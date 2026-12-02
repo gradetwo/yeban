@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Instrumentos de modelado físico — Instrumentos y sintetizadores — 夜半 Yeban</title>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instrumentos de modelado físico — Instrumentos y diseño sonoro de Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Instrumentos y sintetizadores</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Instrumentos y diseño sonoro de Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,204 +12,109 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="instrumentos-de-modelado-físico">Instrumentos de modelado físico</h1>
-<blockquote>
-<p>臣以神遇而不以目视，官知止而神欲行。<br />
-<em>《庄子·养生主》 / Zhuangzi, "The Secret of Caring for Life" (Yang Sheng Zhu)</em><br />
-Traducción: Lo encuentro con el espíritu en lugar de mirarlo con el ojo; los sentidos se detienen y el espíritu se mueve. Nota: la afinación del modelado físico funciona igual — escucha primero la resonancia y luego lee los números.</p>
-</blockquote>
-<p>El modelado físico no es “muestrear un instrumento real y reproducirlo”; usa un conjunto de modos resonantes para simular cómo vibra un objeto tras ser golpeado. La altura, el material, el tamaño y la posición del golpe se convierten en parámetros computables, así que puede producir variaciones continuas que una biblioteca de muestras no puede enumerar. Yeban tiene actualmente solo el núcleo DSP de esta ruta, no un instrumento que pueda colocarse en una pista. Este capítulo, por tanto, escribe “principio + estado actual”, sin fingir que existen controles.</p>
-<h2 id="la-idea-básica-de-la-síntesis-modal">La idea básica de la síntesis modal</h2>
-<p>Un golpe aporta excitación de banda ancha: un impulso corto, una ráfaga de ruido o una mezcla. El objeto en sí es un conjunto de resonadores, cada modo con su propia frecuencia, amortiguación y forma. La excitación entra en todos los modos a la vez, y la salida es una suma ponderada según la posición de pastilla. Cambiar el punto de excitación cambia qué modos se excitan; cambiar el punto de pastilla cambia qué modos se oyen. Ese es el significado físico de “golpear aquí, escuchar allí”.</p>
-<p>El <code>ModalVoice</code> de Yeban deriva la fundamental de la altura MIDI como <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mn>0</mn></msub><mo>=</mo><mn>440</mn><mo>⋅</mo><msup><mn>2</mn><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mi>n</mi><mi>o</mi><mi>t</mi><mi>e</mi><mo>−</mo><mn>69</mn><mo stretchy="true" form="postfix">)</mo></mrow><mi>/</mi><mn>12</mn></mrow></msup></mrow><annotation encoding="application/x-tex">f_0 = 440\cdot2^{(note-69)/12}</annotation></semantics></math> y la fuerza de excitación de la velocidad; la asignación ocurre en el note-on, y la ruta por muestra solo lee coeficientes ya calculados. No tiene anticipación, no reproduce muestras ni depende de una biblioteca de muestras externa.</p>
-<h2 id="cuatro-modelos">Cuatro modelos</h2>
-<p>La diferencia entre los cuatro modelos es <strong>cómo se espacian los parciales</strong>. Con la misma fundamental, los armónicos de cuerda están cerca de múltiplos enteros, los parciales de viga se separan más a medida que suben, la membrana sigue una ley de raíz cuadrada bidimensional y la placa sigue una ley cuadrática bidimensional. Las fórmulas de Yeban son (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mn>0</mn></msub><annotation encoding="application/x-tex">f_0</annotation></semantics></math> es la fundamental, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math> y <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math> son índices de modo):</p>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 14%" />
-<col style="width: 42%" />
-<col style="width: 36%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Modelo</th>
-<th style="text-align: left;">Espaciado de frecuencias</th>
-<th style="text-align: left;">Parámetro clave</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Cuerda</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mi>k</mi></msub><mo>=</mo><msub><mi>f</mi><mn>0</mn></msub><mspace width="0.167em"></mspace><mi>k</mi><msqrt><mrow><mn>1</mn><mo>+</mo><mi>B</mi><msup><mi>k</mi><mn>2</mn></msup></mrow></msqrt></mrow><annotation encoding="application/x-tex">f_k=f_0\,k\sqrt{1+B k^2}</annotation></semantics></math></td>
-<td style="text-align: left;">Rigidez <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>, predeterminado 0.0005; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">B=0</annotation></semantics></math> es armónico puro</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Viga</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mi>n</mi></msub><mo>=</mo><msub><mi>f</mi><mn>0</mn></msub><mspace width="0.167em"></mspace><mi>n</mi><msqrt><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>b</mi><mo stretchy="true" form="postfix">)</mo></mrow><mo>+</mo><mi>b</mi><msup><mi>n</mi><mn>2</mn></msup></mrow></msqrt></mrow><annotation encoding="application/x-tex">f_n=f_0\,n\sqrt{(1-b)+b n^2}</annotation></semantics></math></td>
-<td style="text-align: left;">Mezcla cuerda<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>↔</mo><annotation encoding="application/x-tex">\leftrightarrow</annotation></semantics></math>viga <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>, predeterminado 0; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">b=0</annotation></semantics></math> cuerda blanda, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">b=1</annotation></semantics></math> viga</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Membrana</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>m</mi><mo>,</mo><mi>n</mi></mrow></msub><mo>=</mo><msub><mi>f</mi><mn>0</mn></msub><mfrac displaystyle="true"><msqrt><mrow><msup><mi>m</mi><mn>2</mn></msup><mo>+</mo><msup><mrow><mo stretchy="true" form="prefix">(</mo><mi>n</mi><mi>/</mi><mi>a</mi><mo stretchy="true" form="postfix">)</mo></mrow><mn>2</mn></msup></mrow></msqrt><msqrt><mrow><mn>1</mn><mo>+</mo><mn>1</mn><mi>/</mi><msup><mi>a</mi><mn>2</mn></msup></mrow></msqrt></mfrac></mrow><annotation encoding="application/x-tex">f_{m,n}=f_0\dfrac{\sqrt{m^2+(n/a)^2}}{\sqrt{1+1/a^2}}</annotation></semantics></math></td>
-<td style="text-align: left;">Relación de aspecto <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>, predeterminado 1; bidimensional</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Placa</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>m</mi><mo>,</mo><mi>n</mi></mrow></msub><mo>=</mo><msub><mi>f</mi><mn>0</mn></msub><mfrac displaystyle="true"><mrow><msup><mi>m</mi><mn>2</mn></msup><mo>+</mo><msup><mrow><mo stretchy="true" form="prefix">(</mo><mi>n</mi><mi>/</mi><mi>a</mi><mo stretchy="true" form="postfix">)</mo></mrow><mn>2</mn></msup></mrow><mrow><mn>1</mn><mo>+</mo><mn>1</mn><mi>/</mi><msup><mi>a</mi><mn>2</mn></msup></mrow></mfrac></mrow><annotation encoding="application/x-tex">f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}</annotation></semantics></math></td>
-<td style="text-align: left;">Relación de aspecto <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>, predeterminado 1; bidimensional</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="center">
-<blockquote>
-<p><em>Figura vectorial disponible en la edición PDF.</em></p>
-</blockquote>
-</div>
-<p>Las líneas verticales solo marcan las posiciones de los primeros parciales; la amplitud no está dibujada. Una mayor rigidez de cuerda <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math> tira de los parciales altos hacia arriba; la <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math> de la viga se mueve de forma continua desde armónicos casi enteros hasta la ley cuadrática de la viga; la membrana y la placa son bidimensionales y enumeran <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><mi>m</mi><mo>,</mo><mi>n</mi><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(m,n)</annotation></semantics></math>, y la relación de aspecto cambia el espaciado entre las dos direcciones.</p>
-<h2 id="parámetros-compartidos">Parámetros compartidos</h2>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Parámetro</th>
-<th style="text-align: left;">Significado</th>
-<th style="text-align: left;">Rango</th>
-<th style="text-align: left;">Predeterminado</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>damping</code></td>
-<td style="text-align: left;">Relación de amortiguación base <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ζ</mi><mn>0</mn></msub><annotation encoding="application/x-tex">\zeta_0</annotation></semantics></math></td>
-<td style="text-align: left;">0.0001–1</td>
-<td style="text-align: left;">0.005</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>damping_slope</code></td>
-<td style="text-align: left;">Pendiente de amortiguación frente a la relación de frecuencias <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ζ</mi><mn>1</mn></msub><annotation encoding="application/x-tex">\zeta_1</annotation></semantics></math></td>
-<td style="text-align: left;">0–10</td>
-<td style="text-align: left;">0.02</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>stiffness</code></td>
-<td style="text-align: left;">Rigidez de cuerda <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math></td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.0005</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>mix</code></td>
-<td style="text-align: left;">Mezcla cuerda<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>↔</mo><annotation encoding="application/x-tex">\leftrightarrow</annotation></semantics></math>viga <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math></td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>aspect</code></td>
-<td style="text-align: left;">Relación de aspecto 2D <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>0.01</mn></mrow><annotation encoding="application/x-tex">\ge0.01</annotation></semantics></math></td>
-<td style="text-align: left;">1</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>excitation_x</code> / <code>excitation_y</code></td>
-<td style="text-align: left;">Posición de excitación (normalizada)</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.5</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>pickup_x</code> / <code>pickup_y</code></td>
-<td style="text-align: left;">Posición de pastilla (normalizada)</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.5</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>coupling</code></td>
-<td style="text-align: left;">Acoplamiento de dos resonadores <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math></td>
-<td style="text-align: left;">0–0.2</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>coupling_ratio</code></td>
-<td style="text-align: left;">Relación de altura del segundo resonador</td>
-<td style="text-align: left;">0.25–4</td>
-<td style="text-align: left;">1.0</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>La amortiguación responde a “cuánto tiempo suena”: un <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ζ</mi><mn>0</mn></msub><annotation encoding="application/x-tex">\zeta_0</annotation></semantics></math> mayor decae más rápido, y <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ζ</mi><mn>1</mn></msub><annotation encoding="application/x-tex">\zeta_1</annotation></semantics></math> hace que los parciales altos decaigan más rápido que los bajos. Las posiciones de excitación y de pastilla se ponderan por la forma modal: justo sobre un nodo suprime ese modo. Esto es geometría, no un filtro. Los modelos bidimensionales necesitan tanto <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math> como <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>, porque las líneas nodales de la membrana y la placa son bidimensionales.</p>
-<p>El acoplamiento de dos resonadores es la capacidad de segunda etapa: dos osciladores acoplados por resorte dividen sus frecuencias normales. Con <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">k=0</annotation></semantics></math> degenera en un solo resonador y el segundo queda en silencio; a medida que <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math> crece, la división se hace evidente. <code>coupling_ratio</code> fija la altura del segundo resonador en relación con la fundamental; cerca de 1 significa desafinación. Es para “un objeto con dos cavidades acopladas”, no dos instrumentos independientes apilados.</p>
-<h2 id="excitación-y-voces">Excitación y voces</h2>
-<p>Yeban tiene dos excitaciones: <code>NoiseBurst</code> (una ráfaga de ruido de semilla determinista con caída por muestra) y <code>Mallet</code> (un impulso corto más un paso bajo de un polo; una <code>hardness</code> mayor es más brillante y más corta). La fuerza de excitación se asigna desde la velocidad y se fija en el note-on; la ruta por muestra solo la suaviza. La semilla de ruido es fija, así que la misma entrada se renderiza dos veces idéntica bit a bit — útil para aserciones, pero no varía de forma aleatoria en cada golpe.</p>
-<p>El techo de parciales es 64. La configuración se rellena desde el índice bajo hacia arriba y se detiene cuando la frecuencia alcanza <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.495</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">0.495\times</annotation></semantics></math> la frecuencia de muestreo, así que el recuento activo suele estar por debajo de 64; los modelos bidimensionales enumeran en el orden determinista <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mn>1</mn><mo>,</mo><mn>1</mn><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mrow><mo stretchy="true" form="prefix">(</mo><mn>2</mn><mo>,</mo><mn>1</mn><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mrow><mo stretchy="true" form="prefix">(</mo><mn>2</mn><mo>,</mo><mn>2</mn><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mrow><mo stretchy="true" form="prefix">(</mo><mn>3</mn><mo>,</mo><mn>1</mn><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mi>…</mi></mrow><annotation encoding="application/x-tex">(1,1),(2,1),(2,2),(3,1),\dots</annotation></semantics></math>. El techo de compensación de ganancia de la membrana es 64 y el de los otros tres es 32; es un límite de compensación para caídas largas, no “solo 32 parciales”.</p>
-<h2 id="estado-actual-solo-el-núcleo-dsp">Estado actual: solo el núcleo DSP</h2>
-<p>Comprobado antes de escribir: ‘yeban-dsp/src/modal.rs‘ tiene <code>ModalModel::String/Beam/Membrane/Plate</code>, <code>ModalParams</code>, <code>ModalVoice</code>, acoplamiento de dos resonadores y el techo de 64 parciales. Pero ‘yeban-app‘, ‘yeban-engine‘, ‘yeban-model‘ y ‘yeban-mcp‘ no contienen ninguna referencia a <code>yeban_dsp::modal</code> ni a <code>ModalModel</code>. Eso significa:</p>
-<ul>
-<li><p>no hay ningún dispositivo ni tipo de fuente de “instrumento de modelado físico” que pueda colocarse en una pista;</p></li>
-<li><p>no hay superficie de parámetros en la GUI; la interfaz no tiene mandos de amortiguación/rigidez/aspecto;</p></li>
-<li><p>no hay presets de fábrica ni identidad de instrumento para “guardar como preset”;</p></li>
-<li><p>los instrumentos utilizables siguen siendo el polisintetizador, el sampler SFZ y la caja de ritmos; el modelado físico no está entre ellos.</p></li>
-</ul>
-<p>Este capítulo, por tanto, no puede ser una guía de operación. La entrada de instrumento del rack de dispositivos no tiene categoría de “modelado físico”; si aparece algo parecido, comprueba primero si es otra fuente y no gires controles inexistentes según esta tabla de parámetros.</p>
-<figure class="manual-fig">
-<img src="figures/instrument-rack-synth-presets.png" />
-<figcaption>La entrada de instrumento del rack de dispositivos está abierta; solo se enumeran los presets de sinte actuales y las fuentes SFZ, sin categoría de modelado físico ni panel de parámetros.</figcaption>
-</figure>
-<h2 id="cuándo-importará">Cuándo importará</h2>
-<p>El valor del modelado físico es la “variación continua de parámetros” y las “diferencias de material bajo la misma excitación”: la rigidez de la cuerda, la mezcla de viga, el aspecto de la membrana y la posición de pastilla de la placa pueden producir estados intermedios que una biblioteca de muestras no puede enumerar. Sirve para tonos sostenidos mecánicos, sonidos realistas pulsados/golpeados y diseños que necesitan “el mismo objeto con un material distinto”.</p>
-<p>Pero el modelado físico no es “no hace falta grabar, así que todo está resuelto”: un recuento de modos, una amortiguación o una posición de excitación equivocados pueden sonar a ruido metálico o no producir cola; tampoco puede sustituir el detalle real grabado de una biblioteca de muestras. Yeban aún no tiene esta cadena de instrumentos, así que los usuarios deben seguir usando el sinte o SFZ para hacer sonido. Los parámetros y las fórmulas de aquí son referencia de diseño para una conexión posterior, no controles que existan ahora.</p>
-<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
-<div class="center">
-<table style="width:88%;">
-<colgroup>
-<col style="width: 40%" />
-<col style="width: 48%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Sección</th>
-<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">La idea básica de la síntesis modal</td>
-<td style="text-align: left;"><code>modal-basics</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Cuatro modelos</td>
-<td style="text-align: left;"><code>modal-four-models</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Parámetros compartidos</td>
-<td style="text-align: left;"><code>modal-shared-params</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Excitación y voces</td>
-<td style="text-align: left;"><code>modal-excitation-voices</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Estado actual: solo el núcleo DSP</td>
-<td style="text-align: left;"><code>modal-current-status</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Cuándo importará</td>
-<td style="text-align: left;"><code>modal-use-cases</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
-<ul>
-<li><p><a href="https://ccrma.stanford.edu/~jos/pasp/" class="uri">https://ccrma.stanford.edu/~jos/pasp/</a> — CCRMA Physical Audio Signal Processing: profundiza en las matemáticas y la implementación de modos, guías de onda y resonadores.</p></li>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Técnicas de Sound On Sound: usa ejemplos audibles para comparar el modelado físico con la síntesis basada en muestras.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='05-physical-modeling.html';
+<h1>Instrumentos de modelado físico</h1>
+<blockquote class="classquote"><p>臣以神遇而不以目视，官知止而神欲行。</p><cite>《庄子·养生主》 / Zhuangzi, &quot;The Secret of Caring for Life&quot; (Yang Sheng Zhu)</cite><p class="gloss">Traducción: Lo encuentro con el espíritu en lugar de mirarlo con el ojo; los sentidos se detienen y el espíritu se mueve. Nota: la afinación del modelado físico funciona igual — escucha primero la resonancia y luego lee los números.</p></blockquote>
+<p>El modelado físico no es “muestrear un instrumento real y reproducirlo”; usa un
+conjunto de modos resonantes para simular cómo vibra un objeto tras ser golpeado.
+La altura, el material, el tamaño y la posición del golpe se convierten en parámetros
+computables, así que puede producir variaciones continuas que una biblioteca de
+muestras no puede enumerar. Yeban tiene actualmente solo el núcleo DSP de esta ruta,
+no un instrumento que pueda colocarse en una pista. Este capítulo, por tanto, escribe
+“principio + estado actual”, sin fingir que existen controles.</p>
+<h2>La idea básica de la síntesis modal</h2>
+<p>Un golpe aporta excitación de banda ancha: un impulso corto, una ráfaga de ruido o
+una mezcla. El objeto en sí es un conjunto de resonadores, cada modo con su propia
+frecuencia, amortiguación y forma. La excitación entra en todos los modos a la vez,
+y la salida es una suma ponderada según la posición de pastilla. Cambiar el punto
+de excitación cambia qué modos se excitan; cambiar el punto de pastilla cambia qué
+modos se oyen. Ese es el significado físico de “golpear aquí, escuchar allí”.</p>
+<p>El <code>ModalVoice</code> de Yeban deriva la fundamental de la altura MIDI como
+<span class="math-inline">f<sub>0</sub> = 440cdot2<sup>(note-69)/12</sup></span> y la fuerza de excitación de la velocidad; la
+asignación ocurre en el note-on, y la ruta por muestra solo lee coeficientes ya
+calculados. No tiene anticipación, no reproduce muestras ni depende de una
+biblioteca de muestras externa.</p>
+<h2>Cuatro modelos</h2>
+<p>La diferencia entre los cuatro modelos es <strong>cómo se espacian los parciales</strong>.
+Con la misma fundamental, los armónicos de cuerda están cerca de múltiplos enteros,
+los parciales de viga se separan más a medida que suben, la membrana sigue una ley
+de raíz cuadrada bidimensional y la placa sigue una ley cuadrática bidimensional.
+Las fórmulas de Yeban son (<span class="math-inline">f<sub>0</sub></span> es la fundamental, <span class="math-inline">k</span> y <span class="math-inline">n</span> son índices de modo):</p>
+<table><caption>Leyes de frecuencia de los cuatro modelos modales</caption><thead><tr><th>Modelo</th><th>Espaciado de frecuencias</th><th>Parámetro clave</th></tr></thead><tbody><tr><td>Cuerda</td><td><span class="math-inline">f<sub>k</sub>=f<sub>0</sub> k√(1+B k<sup>2</sup>)</span></td><td>Rigidez <span class="math-inline">B</span>, predeterminado 0.0005; <span class="math-inline">B=0</span> es armónico puro</td></tr><tr><td>Viga</td><td><span class="math-inline">f<sub>n</sub>=f<sub>0</sub> n√((1-b)+b n<sup>2</sup>)</span></td><td>Mezcla cuerda<span class="math-inline">↔</span>viga <span class="math-inline">b</span>, predeterminado 0; <span class="math-inline">b=0</span> cuerda blanda, <span class="math-inline">b=1</span> viga</td></tr><tr><td>Membrana</td><td><span class="math-inline">f<sub>m,n</sub>=f<sub>0</sub>dfrac√(m<sup>2</sup>+(n/a)<sup>2</sup>)√(1+1/a<sup>2</sup>)</span></td><td>Relación de aspecto <span class="math-inline">a</span>, predeterminado 1; bidimensional</td></tr><tr><td>Placa</td><td><span class="math-inline">f<sub>m,n</sub>=f<sub>0</sub>dfracm<sup>2</sup>+(n/a)<sup>2</sup>1+1/a<sup>2</sup></span></td><td>Relación de aspecto <span class="math-inline">a</span>, predeterminado 1; bidimensional</td></tr></tbody></table>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">String</span><span class="diagram-chip">Beam</span><span class="diagram-chip">Membrane</span><span class="diagram-chip">Plate</span></div></figure>
+<p>Las líneas verticales solo marcan las posiciones de los primeros parciales; la
+amplitud no está dibujada. Una mayor rigidez de cuerda <span class="math-inline">B</span> tira de los parciales
+altos hacia arriba; la <span class="math-inline">b</span> de la viga se mueve de forma continua desde armónicos
+casi enteros hasta la ley cuadrática de la viga; la membrana y la placa son
+bidimensionales y enumeran <span class="math-inline">(m,n)</span>, y la relación de aspecto cambia el espaciado
+entre las dos direcciones.</p>
+<h2>Parámetros compartidos</h2>
+<table><caption>Parámetros compartidos del resonador modal</caption><thead><tr><th>Parámetro</th><th>Significado</th><th>Rango</th><th>Predeterminado</th></tr></thead><tbody><tr><td><code>damping</code></td><td>Relación de amortiguación base <span class="math-inline">zeta<sub>0</sub></span></td><td>0.0001–1</td><td>0.005</td></tr><tr><td><code>damping_slope</code></td><td>Pendiente de amortiguación frente a la relación de frecuencias <span class="math-inline">zeta<sub>1</sub></span></td><td>0–10</td><td>0.02</td></tr><tr><td><code>stiffness</code></td><td>Rigidez de cuerda <span class="math-inline">B</span></td><td>0–1</td><td>0.0005</td></tr><tr><td><code>mix</code></td><td>Mezcla cuerda<span class="math-inline">↔</span>viga <span class="math-inline">b</span></td><td>0–1</td><td>0</td></tr><tr><td><code>aspect</code></td><td>Relación de aspecto 2D <span class="math-inline">a</span></td><td><span class="math-inline">ge0.01</span></td><td>1</td></tr><tr><td><code>excitation_x</code> / <code>excitation_y</code></td><td>Posición de excitación (normalizada)</td><td>0–1</td><td>0.5</td></tr><tr><td><code>pickup_x</code> / <code>pickup_y</code></td><td>Posición de pastilla (normalizada)</td><td>0–1</td><td>0.5</td></tr><tr><td><code>coupling</code></td><td>Acoplamiento de dos resonadores <span class="math-inline">k</span></td><td>0–0.2</td><td>0</td></tr><tr><td><code>coupling_ratio</code></td><td>Relación de altura del segundo resonador</td><td>0.25–4</td><td>1.0</td></tr></tbody></table>
+<p>La amortiguación responde a “cuánto tiempo suena”: un <span class="math-inline">zeta<sub>0</sub></span> mayor decae más
+rápido, y <span class="math-inline">zeta<sub>1</sub></span> hace que los parciales altos decaigan más rápido que los bajos.
+Las posiciones de excitación y de pastilla se ponderan por la forma modal: justo
+sobre un nodo suprime ese modo. Esto es geometría, no un filtro. Los modelos
+bidimensionales necesitan tanto <span class="math-inline">x</span> como <span class="math-inline">y</span>, porque las líneas nodales de la
+membrana y la placa son bidimensionales.</p>
+<p>El acoplamiento de dos resonadores es la capacidad de segunda etapa: dos osciladores
+acoplados por resorte dividen sus frecuencias normales. Con <span class="math-inline">k=0</span> degenera en un solo
+resonador y el segundo queda en silencio; a medida que <span class="math-inline">k</span> crece, la división se hace
+evidente. <code>coupling_ratio</code> fija la altura del segundo resonador en relación
+con la fundamental; cerca de 1 significa desafinación. Es para “un objeto con dos
+cavidades acopladas”, no dos instrumentos independientes apilados.</p>
+<h2>Excitación y voces</h2>
+<p>Yeban tiene dos excitaciones: <code>NoiseBurst</code> (una ráfaga de ruido de semilla
+determinista con caída por muestra) y <code>Mallet</code> (un impulso corto más un paso
+bajo de un polo; una <code>hardness</code> mayor es más brillante y más corta). La fuerza
+de excitación se asigna desde la velocidad y se fija en el note-on; la ruta por
+muestra solo la suaviza. La semilla de ruido es fija, así que la misma entrada se
+renderiza dos veces idéntica bit a bit — útil para aserciones, pero no varía de
+forma aleatoria en cada golpe.</p>
+<p>El techo de parciales es 64. La configuración se rellena desde el índice bajo hacia
+arriba y se detiene cuando la frecuencia alcanza <span class="math-inline">0.495×</span> la frecuencia de
+muestreo, así que el recuento activo suele estar por debajo de 64; los modelos
+bidimensionales enumeran en el orden determinista <span class="math-inline">(1,1),(2,1),(2,2),(3,1),…</span>. El
+techo de compensación de ganancia de la membrana es 64 y el de los otros tres es 32;
+es un límite de compensación para caídas largas, no “solo 32 parciales”.</p>
+<h2>Estado actual: solo el núcleo DSP</h2>
+<p>Comprobado antes de escribir: `yeban-dsp/src/modal.rs` tiene
+<code>ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate</code>,
+<code>ModalParams</code>, <code>ModalVoice</code>, acoplamiento de dos resonadores y el
+techo de 64 parciales. Pero `yeban-app`, `yeban-engine`, `yeban-model` y
+`yeban-mcp` no contienen ninguna referencia a <code>yeban_dsp::modal</code> ni a
+<code>ModalModel</code>. Eso significa:</p>
+<ul><li>no hay ningún dispositivo ni tipo de fuente de “instrumento de modelado
+ físico” que pueda colocarse en una pista;</li><li>no hay superficie de parámetros en la GUI; la interfaz no tiene mandos de
+ amortiguación/rigidez/aspecto;</li><li>no hay presets de fábrica ni identidad de instrumento para “guardar como
+ preset”;</li><li>los instrumentos utilizables siguen siendo el polisintetizador, el sampler
+ SFZ y la caja de ritmos; el modelado físico no está entre ellos.</li></ul>
+<p>Este capítulo, por tanto, no puede ser una guía de operación. La entrada de
+instrumento del rack de dispositivos no tiene categoría de “modelado físico”; si
+aparece algo parecido, comprueba primero si es otra fuente y no gires controles
+inexistentes según esta tabla de parámetros.</p>
+<figure class="manual-fig"><img src="figures/instrument-rack-synth-presets.png" alt="La entrada de instrumento del rack de dispositivos está abierta; solo se enumeran los presets de sinte actuales y las fuentes SFZ, sin categoría de modelado físico ni panel de parámetros." loading="lazy"><figcaption>La entrada de instrumento del rack de dispositivos está abierta; solo se enumeran los presets de sinte actuales y las fuentes SFZ, sin categoría de modelado físico ni panel de parámetros.</figcaption></figure>
+<h2>Cuándo importará</h2>
+<p>El valor del modelado físico es la “variación continua de parámetros” y las
+“diferencias de material bajo la misma excitación”: la rigidez de la cuerda, la
+mezcla de viga, el aspecto de la membrana y la posición de pastilla de la placa
+pueden producir estados intermedios que una biblioteca de muestras no puede
+enumerar. Sirve para tonos sostenidos mecánicos, sonidos realistas pulsados/golpeados
+y diseños que necesitan “el mismo objeto con un material distinto”.</p>
+<p>Pero el modelado físico no es “no hace falta grabar, así que todo está resuelto”:
+un recuento de modos, una amortiguación o una posición de excitación equivocados
+pueden sonar a ruido metálico o no producir cola; tampoco puede sustituir el detalle
+real grabado de una biblioteca de muestras. Yeban aún no tiene esta cadena de
+instrumentos, así que los usuarios deben seguir usando el sinte o SFZ para hacer
+sonido. Los parámetros y las fórmulas de aquí son referencia de diseño para una
+conexión posterior, no controles que existan ahora.</p>
+<h2>Mapa de temas de ayuda</h2>
+<table><caption>Mapa de temas de ayuda del capítulo 5</caption><thead><tr><th>Sección</th><th>Ancla de ayuda en la aplicación</th></tr></thead><tbody><tr><td>La idea básica de la síntesis modal</td><td><code>modal-basics</code></td></tr><tr><td>Cuatro modelos</td><td><code>modal-four-models</code></td></tr><tr><td>Parámetros compartidos</td><td><code>modal-shared-params</code></td></tr><tr><td>Excitación y voces</td><td><code>modal-excitation-voices</code></td></tr><tr><td>Estado actual: solo el núcleo DSP</td><td><code>modal-current-status</code></td></tr><tr><td>Cuándo importará</td><td><code>modal-use-cases</code></td></tr></tbody></table>
+<h2>Lecturas recomendadas</h2>
+<ul><li><a href="https://ccrma.stanford.edu/~jos/pasp/">https://ccrma.stanford.edu/~jos/pasp/</a> — CCRMA Physical Audio Signal Processing: profundiza en las matemáticas y la implementación de modos, guías de onda y resonadores.</li><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Técnicas de Sound On Sound: usa ejemplos audibles para comparar el modelado físico con la síntesis basada en muestras.</li></ul>
+<nav class="manual-pager"><a href="04-sampling-sfz.html">← Muestreo y SFZ</a><a href="06-drum-machine.html">Caja de ritmos →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE="05-physical-modeling.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

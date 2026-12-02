@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visão Geral da Mixagem — Mixagem — 夜半 Yeban</title>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visão Geral da Mixagem — Mixagem e Masterização no Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Mixagem</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Mixagem e Masterização no Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,118 +12,95 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="chap:mixing-overview">Visão Geral da Mixagem</h1>
-<blockquote class="classquote">
-<p>审一以定和，比物以饰节，节奏合以成文。</p>
-<p><em>《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)</em></p>
-<p>Tradução: Estabeleça um tom para firmar a harmonia, ordene as coisas para marcar o ritmo, e deixe ritmo e andamento se combinarem em forma. Nota: uma mixagem precisa de uma referência e de uma hierarquia antes da decoração.</p>
-</blockquote>
-<p>Mixagem não é deixar todas as faixas mais altas. É deixar o ouvinte ouvir o que importa em cada momento: vocal principal, groove, graves e espaço, cada um em seu lugar. Este capítulo apresenta o caminho do sinal do Yeban, os pontos de entrada da monitoração e uma ordem prática de mixagem. Parâmetros e efeitos individuais são tratados mais adiante.</p>
-<h2 id="objetivos-da-mixagem">Objetivos da mixagem</h2>
+<h1>Visão Geral da Mixagem</h1>
+<blockquote class="classquote"><p>审一以定和，比物以饰节，节奏合以成文。</p><cite>《礼记·乐记》 / The Book of Rites, &quot;Yue Ji&quot; (Record of Music)</cite><p class="gloss">Tradução: Estabeleça um tom para firmar a harmonia, ordene as coisas para marcar o ritmo, e deixe ritmo e andamento se combinarem em forma. Nota: uma mixagem precisa de uma referência e de uma hierarquia antes da decoração.</p></blockquote>
+<p>Mixagem não é deixar todas as faixas mais altas. É deixar o ouvinte
+ouvir o que importa em cada momento: vocal principal, groove, graves e
+espaço, cada um em seu lugar. Este capítulo apresenta o caminho do sinal
+do Yeban, os pontos de entrada da monitoração e uma ordem prática de
+mixagem. Parâmetros e efeitos individuais são tratados mais adiante.</p>
+<h2>Objetivos da mixagem</h2>
 <p>Uma mixagem precisa satisfazer três coisas ao mesmo tempo:</p>
-<ul>
-<li><p>Inteligibilidade o vocal principal e a melodia principal permanecem claros e não são soterrados por bateria, baixo ou reverb.</p></li>
-<li><p>Equilíbrio nenhuma lacuna ou acúmulo óbvio nas faixas de graves, médios ou agudos; a música inteira não depende de uma só faixa para se sustentar.</p></li>
-<li><p>Controle há headroom do suave ao alto; a exportação não clipa nem desmorona em diferentes dispositivos de reprodução.</p></li>
-</ul>
-<p>“Soa bem” é um julgamento estético. “Inteligível, equilibrado, controlado” são objetivos de engenharia que podem ser verificados um a um. Satisfaça primeiro estes últimos, depois discuta estilo.</p>
-<h2 id="o-caminho-do-sinal-no-yeban">O caminho do sinal no Yeban</h2>
-<p>No Yeban, cada faixa passa pela sua própria cadeia de dispositivos, depois pelo seu fader e pan, e então para um bus auxiliar ou para o master bus. O master bus envia o sinal final para a sala de controle. A ordem da cadeia de dispositivos é a ordem do fluxo de sinal: primeiro o instrumento, depois os efeitos.</p>
-<div class="center">
-<blockquote class="classquote">
-<p><strong>[Figura vetorial disponível no PDF]</strong></p>
-</blockquote>
-</div>
-<p>O Mixer (X / F8) mostra cada faixa como um channel strip: fader, pan, mudo/solo e a entrada para a cadeia de dispositivos daquela faixa. O inspetor à esquerda (I) mostra os detalhes do channel strip da mesma faixa; é o mesmo estado do Mixer, de modo que uma mudança em um lugar aparece no outro. Todas as faixas somam-se por fim no master bus.</p>
-<h2 id="monitoração-confie-nos-medidores-depois-confie-nos-ouvidos">Monitoração: confie nos medidores, depois confie nos ouvidos</h2>
-<p>A sala de controle (F4, ou Mixagem <span class="math inline">→</span> Mostrar/Ocultar Sala de Controle) é uma área separada de monitoração do master. Ela mostra a loudness integrada, a loudness de curto prazo e a leitura de pico do master bus, e oferece as chaves de audição DIM (<span class="math inline">−20</span> dB), MONO e SIDE (<span class="math inline"><em>S</em> = <em>L</em> − <em>R</em></span>). Essas chaves mudam apenas a forma de monitorar; não movem nenhum fader de faixa. O master fader continua sendo estado do projeto, e mudanças nele são salvas.</p>
-<figure>
-<img src="figures/mixer-console.png" />
-<figcaption>O Mixer está aberto com pelo menos três channel strips de faixa; o master fader e o medidor estão visíveis.</figcaption>
-</figure>
-<figure>
-<img src="figures/control-room.png" />
-<figcaption>A sala de controle está expandida e as leituras de LUFS integrado/de curto prazo e de pico em dBTP estão visíveis.</figcaption>
-</figure>
-<p>O próprio ambiente de monitoração pode enganar. Mixar de fone tende a deixar os graves pesados demais; mixar em caixas de sala de estar tende a deixar os agudos brilhantes demais. Confira pelo menos duas vezes: uma nos seus monitores habituais, outra em outro par de fones ou em outro volume. Um equilíbrio que se mantém nos dois tem mais chance de ser real.</p>
-<h2 id="faixas-de-referência">Faixas de referência</h2>
-<p>Uma faixa de referência não serve para copiar a melodia. Ela calibra o quão alto, brilhante e amplo esta música deve ser. Uma rotina prática:</p>
-<ol>
-<li><p>Importe a referência com Arquivo <span class="math inline">→</span> Importar Arquivo de Áudio... para o pool de mídia.</p></li>
-<li><p>Coloque-a em uma faixa de áudio separada; não a empilhe na mesma faixa do seu próprio material.</p></li>
-<li><p>Coloque os efeitos daquela faixa de referência em bypass para que a referência toque o mais próximo possível do seu estado original.</p></li>
-<li><p>Leia a loudness integrada e o pico da referência na sala de controle e anote a magnitude. Volte ao seu projeto e compare parte com parte (refrão com refrão), e não a música inteira com uma só seção.</p></li>
-</ol>
-<p>Use a referência apenas para julgamento A/B; ela não deve entrar na exportação final. Silencie ou remova a faixa de referência antes de exportar, para que ela não seja renderizada junto com a música.</p>
-<h2 id="uma-ordem-prática-de-mixagem">Uma ordem prática de mixagem</h2>
-<p>A ordem abaixo não é obrigatória, mas evita o retrabalho de adicionar reverb primeiro e descobrir que todos os níveis estão errados:</p>
-<ol>
-<li><p>Equilíbrio bruto coloque todos os faders de faixa em um ponto inicial sensato, sem clipping ou distorção; ouça cada faixa em solo para confirmar que não há mudo, solo ou clip acidental.</p></li>
-<li><p>Estrutura de ganho dê a cada faixa um nível de trabalho sensato dentro da sua própria cadeia de dispositivos, e depois use os faders para o equilíbrio relativo. O fader decide “quem está mais alto”, não “quem corrige a distorção”.</p></li>
-<li><p>EQ corrija o mascaramento e as ressonâncias antes de buscar timbre. Em geral, trate primeiro o conflito de graves e o mascaramento de médios; deixe o ajuste fino dos agudos para o fim.</p></li>
-<li><p>Dinâmica adicione compressão, limitação ou gate conforme necessário. Pergunte qual problema você está resolvendo antes de escolher um efeito; não o adicione porque ele está disponível.</p></li>
-<li><p>Espaço prefira reverb e delay compartilhados em buses auxiliares, para que várias faixas compartilhem um só espaço; use espaço em insert apenas para efeitos próximos e locais.</p></li>
-<li><p>Automação escreva as mudanças de seção para seção em volume, pan, sends e parâmetros de efeito. Não faça mudanças manuais bruscas nas fronteiras de seção.</p></li>
-<li><p>Bus e finalização confira loudness e pico na sala de controle, faça o processamento de bus e as verificações pré-exportação, e depois ouça o arquivo exportado, não apenas os medidores dentro do projeto.</p></li>
-</ol>
-<p>Cada passo resolve uma classe de problema. Se um passo piorar as coisas, desfaça-o antes de decidir se tenta outro método; não empilhe mais efeitos sobre um passo não resolvido.</p>
-<h2 id="exercício">Exercício</h2>
-<div class="exercise">
-<ol>
-<li><p>Pegue uma seção de 8 compassos e siga a ordem “equilíbrio bruto <span class="math inline">→</span> estrutura de ganho <span class="math inline">→</span> EQ <span class="math inline">→</span> dinâmica <span class="math inline">→</span> espaço <span class="math inline">→</span> automação <span class="math inline">→</span> finalização de bus”; registre uma decisão por passo.</p></li>
-<li><p>Use a mesma faixa de referência na sala de controle em normal, DIM, MONO e SIDE; escreva pelo menos três diferenças. Não julgue o seu nível pela loudness da referência.</p></li>
-<li><p>Coloque a ordem de sete passos em uma nota do projeto; se um passo foi pulado, escreva o porquê. Não a deixe em branco.</p></li>
-</ol>
-</div>
-<h2 id="mapeamento-de-tópicos-de-ajuda-deste-capítulo">Mapeamento de tópicos de ajuda deste capítulo</h2>
-<table style="width:86%;">
-<caption>Mapeamento de tópicos de ajuda do Capítulo 1</caption>
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr>
-<th style="text-align: left;">Seção</th>
-<th style="text-align: left;">Âncora de ajuda no aplicativo</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;">Objetivos da mixagem</td>
-<td style="text-align: left;"><code>mixing-goals</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">O caminho do sinal no Yeban</td>
-<td style="text-align: left;"><code>mixing-signal-flow</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Monitoração: confie nos medidores, depois confie nos ouvidos</td>
-<td style="text-align: left;"><code>mixing-monitoring</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Faixas de referência</td>
-<td style="text-align: left;"><code>mixing-reference-track</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Uma ordem prática de mixagem</td>
-<td style="text-align: left;"><code>mixing-workflow</code></td>
-</tr>
-</tbody>
-</table>
-<h2 class="unnumbered" id="leitura-complementar">Leitura complementar</h2>
-<ul>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Técnicas da Sound On Sound: preencha o julgamento geral por trás de mixagem, masterização e monitoração.</p></li>
-<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn: use exemplos visuais de frequência e dinâmica para criar o hábito de ouvir o problema antes de tocar em um controle.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='01-overview.html';var BOOK='Mixagem';
-function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
-function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
-var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
-})();
-</script>
-</body></html>
+<ul><li>Inteligibilidade: o vocal principal e a melodia principal
+ permanecem claros e não são soterrados por bateria, baixo ou reverb.</li><li>Equilíbrio: nenhuma lacuna ou acúmulo óbvio nas faixas de
+ graves, médios ou agudos; a música inteira não depende de uma só
+ faixa para se sustentar.</li><li>Controle: há headroom do suave ao alto; a exportação não
+ clipa nem desmorona em diferentes dispositivos de reprodução.</li></ul>
+<p>“Soa bem” é um julgamento estético. “Inteligível, equilibrado, controlado”
+são objetivos de engenharia que podem ser verificados um a um. Satisfaça
+primeiro estes últimos, depois discuta estilo.</p>
+<h2>O caminho do sinal no Yeban</h2>
+<p>No Yeban, cada faixa passa pela sua própria cadeia de dispositivos, depois
+pelo seu fader e pan, e então para um bus auxiliar ou para o master bus.
+O master bus envia o sinal final para a sala de controle. A ordem da
+cadeia de dispositivos é a ordem do fluxo de sinal: primeiro o instrumento,
+depois os efeitos.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Track device chains<br>instrument / effects</span><span class="diagram-chip">Channel strip<br>fader + pan</span><span class="diagram-chip">Aux bus<br>shared effects</span><span class="diagram-chip">Master bus</span><span class="diagram-chip">Control room<br>level / loudness</span></div></figure>
+<p>O Mixer (X / F8) mostra cada faixa como um channel strip: fader, pan,
+mudo/solo e a entrada para a cadeia de dispositivos daquela faixa. O
+inspetor à esquerda (I) mostra os detalhes do channel strip da mesma faixa;
+é o mesmo estado do Mixer, de modo que uma mudança em um lugar aparece no
+outro. Todas as faixas somam-se por fim no master bus.</p>
+<h2>Monitoração: confie nos medidores, depois confie nos ouvidos</h2>
+<p>A sala de controle (F4, ou Mixagem <span class="math-inline">→</span> Mostrar/Ocultar Sala de
+Controle) é uma área separada de monitoração do master. Ela mostra a
+loudness integrada, a loudness de curto prazo e a leitura de pico do
+master bus, e oferece as chaves de audição DIM (<span class="math-inline">-20</span> dB), MONO e SIDE
+(<span class="math-inline">S=L-R</span>). Essas chaves mudam apenas a forma de monitorar; não movem
+nenhum fader de faixa. O master fader continua sendo estado do projeto, e
+mudanças nele são salvas.</p>
+<figure class="manual-fig"><img src="figures/mixer-console.png" alt="O Mixer está aberto com pelo menos três channel strips de faixa; o master fader e o medidor estão visíveis." loading="lazy"><figcaption>O Mixer está aberto com pelo menos três channel strips de faixa; o master fader e o medidor estão visíveis.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/control-room.png" alt="A sala de controle está expandida e as leituras de LUFS integrado/de curto prazo e de pico em dBTP estão visíveis." loading="lazy"><figcaption>A sala de controle está expandida e as leituras de LUFS integrado/de curto prazo e de pico em dBTP estão visíveis.</figcaption></figure>
+<p>O próprio ambiente de monitoração pode enganar. Mixar de fone tende a
+deixar os graves pesados demais; mixar em caixas de sala de estar tende a
+deixar os agudos brilhantes demais. Confira pelo menos duas vezes: uma nos
+seus monitores habituais, outra em outro par de fones ou em outro volume.
+Um equilíbrio que se mantém nos dois tem mais chance de ser real.</p>
+<h2>Faixas de referência</h2>
+<p>Uma faixa de referência não serve para copiar a melodia. Ela calibra o
+quão alto, brilhante e amplo esta música deve ser. Uma rotina prática:</p>
+<ol><li>Importe a referência com Arquivo <span class="math-inline">→</span> Importar Arquivo de
+ Áudio... para o pool de mídia.</li><li>Coloque-a em uma faixa de áudio separada; não a empilhe na mesma
+ faixa do seu próprio material.</li><li>Coloque os efeitos daquela faixa de referência em bypass para que
+ a referência toque o mais próximo possível do seu estado original.</li><li>Leia a loudness integrada e o pico da referência na sala de controle
+ e anote a magnitude. Volte ao seu projeto e compare parte com parte
+ (refrão com refrão), e não a música inteira com uma só seção.</li></ol>
+<p>Use a referência apenas para julgamento A/B; ela não deve entrar na
+exportação final. Silencie ou remova a faixa de referência antes de
+exportar, para que ela não seja renderizada junto com a música.</p>
+<h2>Uma ordem prática de mixagem</h2>
+<p>A ordem abaixo não é obrigatória, mas evita o retrabalho de adicionar
+reverb primeiro e descobrir que todos os níveis estão errados:</p>
+<ol><li>Equilíbrio bruto: coloque todos os faders de faixa em um
+ ponto inicial sensato, sem clipping ou distorção; ouça cada faixa
+ em solo para confirmar que não há mudo, solo ou clip acidental.</li><li>Estrutura de ganho: dê a cada faixa um nível de trabalho
+ sensato dentro da sua própria cadeia de dispositivos, e depois use
+ os faders para o equilíbrio relativo. O fader decide “quem está
+ mais alto”, não “quem corrige a distorção”.</li><li>EQ: corrija o mascaramento e as ressonâncias antes de
+ buscar timbre. Em geral, trate primeiro o conflito de graves e o
+ mascaramento de médios; deixe o ajuste fino dos agudos para o fim.</li><li>Dinâmica: adicione compressão, limitação ou gate conforme
+ necessário. Pergunte qual problema você está resolvendo antes de
+ escolher um efeito; não o adicione porque ele está disponível.</li><li>Espaço: prefira reverb e delay compartilhados em buses
+ auxiliares, para que várias faixas compartilhem um só espaço; use
+ espaço em insert apenas para efeitos próximos e locais.</li><li>Automação: escreva as mudanças de seção para seção em volume,
+ pan, sends e parâmetros de efeito. Não faça mudanças manuais bruscas
+ nas fronteiras de seção.</li><li>Bus e finalização: confira loudness e pico na sala de controle,
+ faça o processamento de bus e as verificações pré-exportação, e depois
+ ouça o arquivo exportado, não apenas os medidores dentro do projeto.</li></ol>
+<p>Cada passo resolve uma classe de problema. Se um passo piorar as coisas,
+desfaça-o antes de decidir se tenta outro método; não empilhe mais efeitos
+sobre um passo não resolvido.</p>
+<h2>Exercício</h2>
+<aside class="note"><ol><li>Pegue uma seção de 8 compassos e siga a ordem “equilíbrio bruto <span class="math-inline">→</span> estrutura de ganho <span class="math-inline">→</span> EQ <span class="math-inline">→</span> dinâmica <span class="math-inline">→</span> espaço <span class="math-inline">→</span> automação <span class="math-inline">→</span> finalização de bus”; registre uma decisão por passo.</li><li>Use a mesma faixa de referência na sala de controle em normal, DIM, MONO e SIDE; escreva pelo menos três diferenças. Não julgue o seu nível pela loudness da referência.</li><li>Coloque a ordem de sete passos em uma nota do projeto; se um passo foi pulado, escreva o porquê. Não a deixe em branco.</li></ol></aside>
+<h2>Mapeamento de tópicos de ajuda deste capítulo</h2>
+<table><caption>Mapeamento de tópicos de ajuda do Capítulo 1</caption><thead><tr><th>Seção</th><th>Âncora de ajuda no aplicativo</th></tr></thead><tbody><tr><td>Objetivos da mixagem</td><td><code>mixing-goals</code></td></tr><tr><td>O caminho do sinal no Yeban</td><td><code>mixing-signal-flow</code></td></tr><tr><td>Monitoração: confie nos medidores, depois confie nos ouvidos</td><td><code>mixing-monitoring</code></td></tr><tr><td>Faixas de referência</td><td><code>mixing-reference-track</code></td></tr><tr><td>Uma ordem prática de mixagem</td><td><code>mixing-workflow</code></td></tr></tbody></table>
+<h2>Leitura complementar</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Técnicas da Sound On Sound: preencha o julgamento geral por trás de mixagem, masterização e monitoração.</li><li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: use exemplos visuais de frequência e dinâmica para criar o hábito de ouvir o problema antes de tocar em um controle.</li></ul>
+<nav class="manual-pager"><span></span><a href="02-gain-structure.html">Estrutura de Ganho →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="pt-BR";var FILE="01-overview.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

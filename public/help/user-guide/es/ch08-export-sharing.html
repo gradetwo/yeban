@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Exportar y compartir — Manual del usuario de Yeban — 夜半 Yeban</title>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exportar y compartir — Guía del usuario de Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Manual del usuario de Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Guía del usuario de Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,91 +12,64 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="exportar-y-compartir">Exportar y compartir</h1>
-<blockquote>
-<p>既以为人己愈有，既以与人己愈多。<br />
-<em>Laozi, Dao De Jing, ch. 81 (《道德经·第八十一章》)</em><br />
-Traducción: “Cuanto más se da a los demás, más se tiene; cuanto más se comparte, más se gana.” Exportar y compartir entregan el trabajo a otros; cuanto más compartes, más ganas.</p>
-</blockquote>
-<p>Cuando una pieza está terminada necesita salir de Yeban: para mezclarla en otro lugar, para masterizarla o simplemente como un archivo reproducible. Este capítulo cubre lo que produce cada ruta de exportación y cómo verificar el resultado — la palabra «completo» por sí sola no significa que se exportara bien.</p>
-<h2 id="exportación-wav">Exportación WAV</h2>
-<h3 id="exportar-la-mezcla-completa">Exportar la mezcla completa</h3>
-<p>Archivo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Exportar audio (WAV)... mezcla toda la pieza en un archivo WAV. El diálogo ofrece:</p>
-<ul>
-<li><p><strong>Ruta de salida</strong>: explora con Ctrl+O.</p></li>
-<li><p><strong>Frecuencia de muestreo</strong>: se puede especificar; por defecto la del proyecto (mostrada como <code>auto</code>).</p></li>
-<li><p><strong>Profundidad de bits</strong>: 24 por defecto.</p></li>
-<li><p><strong>Duración</strong>: en segundos.</p></li>
-<li><p><strong>Limitador de bus</strong>: desactivado por defecto; cuando está activado, el renderizado aplica limitación de picos en el bus para evitar el recorte.</p></li>
-</ul>
-<figure class="manual-fig">
-<img src="figures/ch08-export-wav-dialog.png" />
-<figcaption>El diálogo Exportar audio (WAV) con la ruta, la frecuencia de muestreo, la profundidad de bits, la duración y el conmutador del limitador etiquetados</figcaption>
-</figure>
-<h3 id="leer-el-recibo-de-exportación">Leer el recibo de exportación</h3>
-<p>El recibo de exportación da lecturas medidas: recuento de tramas, pico verdadero y la carga de trabajo del limitador, además de la ubicación de salida. Estos números proceden del renderizado real, no de copiar de vuelta los campos de entrada; si el limitador estaba activado y si hubo recorte debe leerse en el recibo, no adivinarse.</p>
-<h2 id="exportación-de-stems">Exportación de stems</h2>
-<h3 id="cuándo-usar-stems">Cuándo usar stems</h3>
-<p>Archivo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Exportar stems... renderiza cada pista de nodo fuente en su propio WAV, para mezclar en otro programa o para masterizar. El bus maestro no produce ningún archivo, pero aparece en la lista de omitidos — eso no es una pista perdida.</p>
-<p>La exportación corre en un hilo en segundo plano para que la interfaz siga respondiendo; cuando termina, el mensaje de estado informa de cuántos stems se escribieron, cuántos se omitieron y dónde. Cada stem es un WAV Float de 32 bits a la frecuencia de muestreo del proyecto, con un prefijo numérico en el nombre de archivo; un índice <code>stems-manifest.json</code> en el directorio de salida registra la identidad de pista, el nombre, el recuento de bytes y el hash de cada archivo.</p>
-<blockquote>
-<p><em>Figura vectorial disponible en la edición PDF.</em></p>
-</blockquote>
-<h3 id="comprueba-el-recibo-no-solo-completo">Comprueba el recibo, no solo «completo»</h3>
-<p>El recibo de stems empieza con una línea de resumen <code>exported-stems:</code>, seguida de una línea por stem y por pista omitida. Más allá del recuento de «omitidos» a nivel de pista, mira la dimensión de <strong>clips de audio</strong>: recuentos de clips renderizados/omitidos. Si todos los clips de audio de un stem se omitieron, el mensaje debería rebajarse a una advertencia en lugar de seguir diciendo solo «stems completos». Cuando veas «completo», contrastar los recuentos de clips del recibo es un buen hábito.</p>
-<figure class="manual-fig">
-<blockquote>
-<p><em>Figura vectorial disponible en la edición PDF.</em></p>
-</blockquote>
-<figcaption>Flujo de exportación: elegir ruta <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> fijar opciones <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> renderizar <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> escribir <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> verificar con el recibo</figcaption>
-</figure>
-<p>La CLI también puede exportar stems: <code>yeban-app –open X.yeban –export-stems stems/</code>; sin ventana, sin sesión MCP, y con la misma convención de recibo que la interfaz.</p>
-<h2 id="empaquetado-y-archivado-de-proyectos">Empaquetado y archivado de proyectos</h2>
-<p>El archivo <code>.yeban</code> es en sí mismo el paquete: pistas, clips, notas, cadenas de dispositivos y los materiales que usan viven en un solo contenedor, y guardar es atómico (capítulo 2). Así que «compartir un proyecto» suele significar entregar ese archivo con los recursos que referencia; el banco de recursos está direccionado por hash de contenido, así que abrirlo en otro lugar no lo deja en silencio.</p>
-<p>Diagnóstico <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Exportar paquete de diagnóstico del proyecto produce un paquete de solución de problemas, no audio artístico; adjúntalo cuando pidas a alguien que mire un proyecto roto.</p>
-<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Sección</th>
-<th style="text-align: left;">Tema de ayuda</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Mezcla completa / opciones del diálogo</td>
-<td style="text-align: left;"><code>export-wav-dialog</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Leer el recibo WAV</td>
-<td style="text-align: left;"><code>export-wav-receipt</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Cuándo usar stems</td>
-<td style="text-align: left;"><code>export-stems-purpose</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Comprueba el recibo, no solo «completo»</td>
-<td style="text-align: left;"><code>export-stems-receipt</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Empaquetado y archivado de proyectos</td>
-<td style="text-align: left;"><code>export-project-archive</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h5 id="qué-sabrás-hacer">Qué sabrás hacer</h5>
-<p>Elegir la ruta de exportación adecuada, fijar las opciones del diálogo, verificar la salida con el recibo (incluidos los recuentos de clips) y saber que un paquete de diagnóstico no es la pieza.</p>
-<h5 id="ejercicio-práctico">Ejercicio práctico</h5>
-<p>Exporta un WAV de la mezcla completa con el limitador activado y lee el recuento de tramas y el pico verdadero en el recibo; luego exporta stems, comprueba los nombres de archivo y los recuentos de bytes con <code>stems-manifest.json</code> y encuentra los recuentos de clips de audio renderizados/omitidos en el recibo; por último exporta stems del mismo proyecto desde la CLI y compara las muestras de audio de ambas rutas.</p>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='ch08-export-sharing.html';
+<h1>Exportar y compartir</h1>
+<blockquote class="classquote"><p>既以为人己愈有，既以与人己愈多。</p><cite>Laozi, Dao De Jing, ch. 81 (《道德经·第八十一章》)</cite><p class="gloss">Traducción: “Cuanto más se da a los demás, más se tiene; cuanto más se comparte, más se gana.” Exportar y compartir entregan el trabajo a otros; cuanto más compartes, más ganas.</p></blockquote>
+<p>Cuando una pieza está terminada necesita salir de Yeban: para mezclarla en otro
+lugar, para masterizarla o simplemente como un archivo reproducible. Este capítulo
+cubre lo que produce cada ruta de exportación y cómo verificar el resultado — la
+palabra «completo» por sí sola no significa que se exportara bien.</p>
+<h2>Exportación WAV</h2>
+<h3>Exportar la mezcla completa</h3>
+<p>Archivo <span class="math-inline">→</span> Exportar audio (WAV)... mezcla toda la pieza en un archivo WAV. El
+diálogo ofrece:</p>
+<ul><li><strong>Ruta de salida</strong>: explora con Ctrl+O.</li><li><strong>Frecuencia de muestreo</strong>: se puede especificar; por defecto la del proyecto (mostrada como <code>auto</code>).</li><li><strong>Profundidad de bits</strong>: 24 por defecto.</li><li><strong>Duración</strong>: en segundos.</li><li><strong>Limitador de bus</strong>: desactivado por defecto; cuando está activado, el renderizado aplica limitación de picos en el bus para evitar el recorte.</li></ul>
+<figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="El diálogo Exportar audio (WAV) con la ruta, la frecuencia de muestreo, la profundidad de bits, la duración y el conmutador del limitador etiquetados" loading="lazy"><figcaption>El diálogo Exportar audio (WAV) con la ruta, la frecuencia de muestreo, la profundidad de bits, la duración y el conmutador del limitador etiquetados</figcaption></figure>
+<h3>Leer el recibo de exportación</h3>
+<p>El recibo de exportación da lecturas medidas: recuento de tramas, pico verdadero y
+la carga de trabajo del limitador, además de la ubicación de salida. Estos números
+proceden del renderizado real, no de copiar de vuelta los campos de entrada; si el
+limitador estaba activado y si hubo recorte debe leerse en el recibo, no adivinarse.</p>
+<h2>Exportación de stems</h2>
+<h3>Cuándo usar stems</h3>
+<p>Archivo <span class="math-inline">→</span> Exportar stems... renderiza cada pista de nodo fuente en su propio
+WAV, para mezclar en otro programa o para masterizar. El bus maestro no produce
+ningún archivo, pero aparece en la lista de omitidos — eso no es una pista perdida.</p>
+<p>La exportación corre en un hilo en segundo plano para que la interfaz siga
+respondiendo; cuando termina, el mensaje de estado informa de cuántos stems se
+escribieron, cuántos se omitieron y dónde. Cada stem es un WAV Float de 32 bits a la
+frecuencia de muestreo del proyecto, con un prefijo numérico en el nombre de archivo;
+un índice <code>stems-manifest.json</code> en el directorio de salida registra la
+identidad de pista, el nombre, el recuento de bytes y el hash de cada archivo.</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch08-stems-toast"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>El mensaje de finalización de la exportación de stems mostrando el recuento de escritos, el recuento de omitidos y el directorio de salida</figcaption><p class="fig-reason">Screenshot unavailable: stems export does not yet expose a dedicated visible UI toast (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h3>Comprueba el recibo, no solo «completo»</h3>
+<p>El recibo de stems empieza con una línea de resumen <code>exported-stems:</code>,
+seguida de una línea por stem y por pista omitida. Más allá del recuento de
+«omitidos» a nivel de pista, mira la dimensión de <strong>clips de audio</strong>: recuentos
+de clips renderizados/omitidos. Si todos los clips de audio de un stem se omitieron,
+el mensaje debería rebajarse a una advertencia en lugar de seguir diciendo solo
+«stems completos». Cuando veas «completo», contrastar los recuentos de clips del
+recibo es un buen hábito.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick route</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Set options</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Render in background</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Write + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Verify via receipt</span></div><figcaption>Flujo de exportación: elegir ruta <span class="math-inline">→</span> fijar opciones <span class="math-inline">→</span> renderizar <span class="math-inline">→</span> escribir <span class="math-inline">→</span> verificar con el recibo</figcaption></figure>
+<p>La CLI también puede exportar stems: <code>yeban-app --open X.yeban --export-stems stems/</code>;
+sin ventana, sin sesión MCP, y con la misma convención de recibo que la interfaz.</p>
+<h2>Empaquetado y archivado de proyectos</h2>
+<p>El archivo <code>.yeban</code> es en sí mismo el paquete: pistas, clips, notas, cadenas
+de dispositivos y los materiales que usan viven en un solo contenedor, y guardar es
+atómico (capítulo 2). Así que «compartir un proyecto» suele significar entregar ese
+archivo con los recursos que referencia; el banco de recursos está direccionado por
+hash de contenido, así que abrirlo en otro lugar no lo deja en silencio.</p>
+<p>Diagnóstico <span class="math-inline">→</span> Exportar paquete de diagnóstico del proyecto produce un paquete de
+solución de problemas, no audio artístico; adjúntalo cuando pidas a alguien que mire
+un proyecto roto.</p>
+<h2>Mapa de temas de ayuda</h2>
+<table><caption>Secciones de este capítulo <span class="math-inline">→</span> anclas de ayuda en la aplicación</caption><thead><tr><th>Sección</th><th>Tema de ayuda</th></tr></thead><tbody><tr><td>Mezcla completa / opciones del diálogo</td><td><code>export-wav-dialog</code></td></tr><tr><td>Leer el recibo WAV</td><td><code>export-wav-receipt</code></td></tr><tr><td>Cuándo usar stems</td><td><code>export-stems-purpose</code></td></tr><tr><td>Comprueba el recibo, no solo «completo»</td><td><code>export-stems-receipt</code></td></tr><tr><td>Empaquetado y archivado de proyectos</td><td><code>export-project-archive</code></td></tr></tbody></table>
+<p><strong>Qué sabrás hacer</strong> Elegir la ruta de exportación adecuada, fijar las opciones del diálogo, verificar la salida con el recibo (incluidos los recuentos de clips) y saber que un paquete de diagnóstico no es la pieza.</p>
+<p><strong>Ejercicio práctico</strong> Exporta un WAV de la mezcla completa con el limitador activado y lee el recuento de tramas y el pico verdadero en el recibo; luego exporta stems, comprueba los nombres de archivo y los recuentos de bytes con <code>stems-manifest.json</code> y encuentra los recuentos de clips de audio renderizados/omitidos en el recibo; por último exporta stems del mismo proyecto desde la CLI y compara las muestras de audio de ambas rutas.</p>
+<nav class="manual-pager"><a href="ch07-mixer-overview.html">← Vista general del mezclador</a><a href="ch09-shortcuts.html">Atajos y referencia de comandos →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE="ch08-export-sharing.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

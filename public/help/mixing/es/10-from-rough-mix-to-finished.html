@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>De la mezcla preliminar al acabado: un recorrido completo por una canción — Mezcla — 夜半 Yeban</title>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>De la mezcla preliminar al acabado: un recorrido completo por una canción — Mezcla y masterización en Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Mezcla</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Mezcla y masterización en Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,656 +12,69 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="de-la-mezcla-preliminar-al-acabado-un-recorrido-completo-por-una-canción">De la mezcla preliminar al acabado: un recorrido completo por una canción</h1>
-<blockquote>
-<p>道虽迩，不行不至；事虽小，不为不成。<br />
-<em>《荀子·修身》 / Xunzi, "Self-Cultivation" (Xiu Shen)</em><br />
-Traducción: Aunque el camino sea cercano, sin caminar no llegas; aunque la tarea sea pequeña, sin hacerla no la completas. Nota: de la mezcla preliminar al acabado hay una secuencia de acciones pequeñas y reales.</p>
-</blockquote>
+<h1>De la mezcla preliminar al acabado: un recorrido completo por una canción</h1>
+<blockquote class="classquote"><p>道虽迩，不行不至；事虽小，不为不成。</p><cite>《荀子·修身》 / Xunzi, &quot;Self-Cultivation&quot; (Xiu Shen)</cite><p class="gloss">Traducción: Aunque el camino sea cercano, sin caminar no llegas; aunque la tarea sea pequeña, sin hacerla no la completas. Nota: de la mezcla preliminar al acabado hay una secuencia de acciones pequeñas y reales.</p></blockquote>
 <p>Este capítulo deja de explicar los dispositivos uno por uno y recorre una canción entera de principio a fin. El ejemplo es un proyecto de 3:50 con batería, bajo, dos guitarras, voz principal, coros y cuerdas, organizado como intro, estrofa 1, estribillo 1, estrofa 2, estribillo 2, puente, estribillo final y outro. Los números siguientes son puntos de partida basados en la experiencia, no presets integrados de Yeban. Cada paso dice qué cambiar, cuánto cambiarlo y qué tiene que ser verdad antes de que el paso esté hecho.</p>
-<div class="center">
-<blockquote>
-<p><em>Figura vectorial disponible en la edición PDF.</em></p>
-</blockquote>
-</div>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">1 Prep<br>and reference</span><span class="diagram-chip">2 Rough<br>balance</span><span class="diagram-chip">3 Gain<br>staging</span><span class="diagram-chip">4 EQ<br>low shelf first</span><span class="diagram-chip">5 Dynamics<br>and space</span><span class="diagram-chip">6 Automation<br>section curves</span><span class="diagram-chip">7 Bus<br>shared work</span><span class="diagram-chip">8 Export<br>check and measure</span></div></figure>
 <p>Los ocho pasos no son ocho botones aislados; forman una cadena con camino de vuelta. Si un paso no suena bien, vuelve al paso anterior en lugar de forzarlo en el bus maestro. La tabla de secciones da los puntos de control del ejemplo; una canción real puede cambiar los tiempos, pero cada sección sigue necesitando una frase que diga qué debe añadir o quitar en comparación con la sección anterior.</p>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 16%" />
-<col style="width: 15%" />
-<col style="width: 34%" />
-<col style="width: 27%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Sección</th>
-<th style="text-align: left;">Tiempo</th>
-<th style="text-align: left;">Objetivo de esta sección</th>
-<th style="text-align: left;">Acción principal</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Intro</td>
-<td style="text-align: left;">0:00–0:35</td>
-<td style="text-align: left;">Establecer el pulso, mantener el margen dinámico</td>
-<td style="text-align: left;">Balance preliminar, sin procesamiento de bus</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Estrofa 1</td>
-<td style="text-align: left;">0:35–1:10</td>
-<td style="text-align: left;">Palabras de la voz claras; batería y bajo no se pelean</td>
-<td style="text-align: left;">Faders, estante de graves, compresión vocal</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Estribillo 1</td>
-<td style="text-align: left;">1:10–1:45</td>
-<td style="text-align: left;">Un paso más que la estrofa, no forzando los faders</td>
-<td style="text-align: left;">Automatización vocal, espacio, cohesión de bus</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Estrofa 2</td>
-<td style="text-align: left;">1:45–2:20</td>
-<td style="text-align: left;">Textura nueva, no una copia de la estrofa 1</td>
-<td style="text-align: left;">Retardo de guitarra o una parte distinta, dinámica vocal</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Estribillo 2</td>
-<td style="text-align: left;">2:20–2:55</td>
-<td style="text-align: left;">Más grande que el estribillo 1, más capas</td>
-<td style="text-align: left;">Coros, doblaje, retorno auxiliar</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Puente</td>
-<td style="text-align: left;">2:55–3:15</td>
-<td style="text-align: left;">Bajar, exponer la voz</td>
-<td style="text-align: left;">La batería retrocede, la voz sube, reverberación más corta</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Estribillo final</td>
-<td style="text-align: left;">3:15–3:35</td>
-<td style="text-align: left;">El punto más fuerte, aún sin barro</td>
-<td style="text-align: left;">Todas las pistas dentro, el limitador de bus atrapa los picos</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Outro</td>
-<td style="text-align: left;">3:35–3:50</td>
-<td style="text-align: left;">Cola limpia, sin corte brusco</td>
-<td style="text-align: left;">Cola de reverberación, fundido de volumen</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 id="preparación-y-pista-de-referencia">Preparación y pista de referencia</h2>
-<p>Guarda el proyecto una vez y luego comprueba la frecuencia de muestreo en los ajustes de audio. El diálogo de exportación usa <code>auto</code> por defecto, que sigue al proyecto; no cambies la frecuencia de muestreo solo en el momento de exportar. Para una pista de referencia, usa «Archivo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> Importar archivo de audio...». La importación de la interfaz de Yeban acepta solo WAV, AIF y AIFF; otros formatos tienen que pasar por la ruta de importación MCP. Un selector de archivos que ignora un FLAC no es un proyecto roto.</p>
-<p>Después de importar, selecciona una pista de audio y usa «Pista <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> Colocar el audio importado más recientemente en la pista de audio actual». No hay un tipo independiente de «pista de referencia» ni igualación automática de sonoridad: la referencia es una pista de audio ordinaria y sigue pasando por el bus maestro. Para A/B, usa solo/silencio y pon en bypass los dispositivos de esa pista. No afirmes que existe una «bus de referencia que omite el maestro»; Yeban no tiene esa entrada.</p>
+<table><caption>Objetivos de sección para la canción de ejemplo</caption><thead><tr><th>Sección</th><th>Tiempo</th><th>Objetivo de esta sección</th><th>Acción principal</th></tr></thead><tbody><tr><td>Intro</td><td>0:00–0:35</td><td>Establecer el pulso, mantener el margen dinámico</td><td>Balance preliminar, sin procesamiento de bus</td></tr><tr><td>Estrofa 1</td><td>0:35–1:10</td><td>Palabras de la voz claras; batería y bajo no se pelean</td><td>Faders, estante de graves, compresión vocal</td></tr><tr><td>Estribillo 1</td><td>1:10–1:45</td><td>Un paso más que la estrofa, no forzando los faders</td><td>Automatización vocal, espacio, cohesión de bus</td></tr><tr><td>Estrofa 2</td><td>1:45–2:20</td><td>Textura nueva, no una copia de la estrofa 1</td><td>Retardo de guitarra o una parte distinta, dinámica vocal</td></tr><tr><td>Estribillo 2</td><td>2:20–2:55</td><td>Más grande que el estribillo 1, más capas</td><td>Coros, doblaje, retorno auxiliar</td></tr><tr><td>Puente</td><td>2:55–3:15</td><td>Bajar, exponer la voz</td><td>La batería retrocede, la voz sube, reverberación más corta</td></tr><tr><td>Estribillo final</td><td>3:15–3:35</td><td>El punto más fuerte, aún sin barro</td><td>Todas las pistas dentro, el limitador de bus atrapa los picos</td></tr><tr><td>Outro</td><td>3:35–3:50</td><td>Cola limpia, sin corte brusco</td><td>Cola de reverberación, fundido de volumen</td></tr></tbody></table>
+<h2>Preparación y pista de referencia</h2>
+<p>Guarda el proyecto una vez y luego comprueba la frecuencia de muestreo en los ajustes de audio. El diálogo de exportación usa <code>auto</code> por defecto, que sigue al proyecto; no cambies la frecuencia de muestreo solo en el momento de exportar. Para una pista de referencia, usa «Archivo <span class="math-inline">→</span> Importar archivo de audio...». La importación de la interfaz de Yeban acepta solo WAV, AIF y AIFF; otros formatos tienen que pasar por la ruta de importación MCP. Un selector de archivos que ignora un FLAC no es un proyecto roto.</p>
+<p>Después de importar, selecciona una pista de audio y usa «Pista <span class="math-inline">→</span> Colocar el audio importado más recientemente en la pista de audio actual». No hay un tipo independiente de «pista de referencia» ni igualación automática de sonoridad: la referencia es una pista de audio ordinaria y sigue pasando por el bus maestro. Para A/B, usa solo/silencio y pon en bypass los dispositivos de esa pista. No afirmes que existe una «bus de referencia que omite el maestro»; Yeban no tiene esa entrada.</p>
 <p>Usa la referencia para fijar la dirección, no los números: escucha su densidad de graves, el lugar de la voz principal en la mezcla y cuánto se levanta el estribillo. Luego vuelve a tu propio proyecto y toma decisiones relativas. No copies los LUFS de la referencia como tu objetivo, y no dejes la pista de referencia en la exportación final.</p>
-<h2 id="balance-preliminar-y-estructura-de-ganancia">Balance preliminar y estructura de ganancia</h2>
-<p>Pon en solo primero la batería, el bajo y la voz principal; silencia todo lo demás. Empieza los faders alrededor de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dB y mantén el maestro a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB. Fija la relación de picos entre esos tres grupos antes de añadir guitarras y cuerdas. No empujes todos los faders a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB al principio: la posición de un fader no es una «respuesta correcta», solo un control de nivel.</p>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 24%" />
-<col style="width: 22%" />
-<col style="width: 46%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Control</th>
-<th style="text-align: left;">Rango en Yeban</th>
-<th style="text-align: left;">Uso</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Fader de pista</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">+6</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Empieza el balance preliminar a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dB; no lo uses para reparar el recorte de la fuente</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Panorama</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math></td>
-<td style="text-align: left;">Predeterminado <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>; mantén el esqueleto rítmico centrado, desplaza ligeramente las guitarras y los coros</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Ganancia de envío</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">+12</annotation></semantics></math> dB</td>
-<td style="text-align: left;">dB absolutos; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB es la unidad, no un «porcentaje»</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Fader maestro</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">+6</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Mantén en <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> mientras mezclas; subirlo alimenta más nivel a las inserciones maestras y al limitador de exportación</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Medidor de pista</td>
-<td style="text-align: left;">Pico y RMS en dBFS</td>
-<td style="text-align: left;">Puntos de partida: kick alrededor de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>, bajo alrededor de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">-9</annotation></semantics></math>, voz principal alrededor de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>, guitarras alrededor de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math>; no son objetivos automáticos</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Medidor maestro</td>
-<td style="text-align: left;">Pico/RMS en dBFS; LUFS derivados del RMS</td>
-<td style="text-align: left;">Mantén el pico maestro alrededor de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dBFS mientras mezclas, dejando espacio para el trabajo de bus</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>La estructura de ganancia no es «hacer que todas las pistas suenen igual de fuertes». La tira de canal tiene ganancias de entrada y de salida independientes, ambas de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">+24</annotation></semantics></math> dB; hoy ninguna tiene deslizador en la interfaz, así que se escriben mediante MCP o el JSON del proyecto. El fader visible es otro control de nivel. Bajar un fader no repara el recorte de la fuente, y subirlo no da más margen a la cadena de dispositivos. Mira primero el medidor de pico de pista y luego decide si sustituir la fuente, cambiar la ganancia de la tira de canal o mover el fader.</p>
-<p>En un proyecto de 24 bits no hay necesidad de empujar todas las pistas a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dBFS. Deja que el kick, el bajo y la voz principal tengan picos aproximadamente en la región de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">-9</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dBFS, y deja unos <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB en el maestro antes del procesamiento de bus. Entonces es menos probable que los realces de EQ, la compensación del compresor y el nivel húmedo de la reverberación toquen el techo de inmediato. Estos son puntos de partida, no normalización automática; Yeban no decide «lo bastante fuerte» por ti.</p>
-<p>La prueba de escucha del balance preliminar: en la estrofa 1, cada palabra de la voz principal es inteligible sin leer una hoja de letra; cuando el kick y el bajo suenan juntos, los graves del bajo no emborronan el impacto del kick; cuando llega el estribillo 1, toda la mezcla se levanta claramente un paso, pero el pico maestro no se queda en <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>. Si eso falla, vuelve a los faders y al panorama antes de añadir EQ.</p>
-<figure class="manual-fig">
-<img src="figures/walkthrough-console.png" />
-<figcaption>Consola del mezclador con al menos seis pistas; faders, panorama, medidores de pista y medidor maestro en una vista</figcaption>
-</figure>
-<h2 id="eq-dinámica-y-espacio">EQ, dinámica y espacio</h2>
-<p>La primera regla de la EQ es «corta antes de realzar». El dispositivo de EQ de Yeban tiene tres bandas: estante de graves, pico de medios y estante de agudos. Los rangos son ganancia de estante de graves de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB y esquina de estante de graves de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>20</mn><annotation encoding="application/x-tex">20</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> Hz; ganancia de medios de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB, centro de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>200</mn><annotation encoding="application/x-tex">200</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>8000</mn><annotation encoding="application/x-tex">8000</annotation></semantics></math> Hz y <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math> de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">0,3</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>6</mn><annotation encoding="application/x-tex">6</annotation></semantics></math>; ganancia de estante de agudos de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB y esquina de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>16000</mn><annotation encoding="application/x-tex">16000</annotation></semantics></math> Hz. Los valores predeterminados son todos <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB, con el estante de graves a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>200</mn><annotation encoding="application/x-tex">200</annotation></semantics></math> Hz, los medios a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> Hz con <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo>=</mo><mn>0</mn><mo>,</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">Q=0,9</annotation></semantics></math> y el estante de agudos a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>4000</mn><annotation encoding="application/x-tex">4000</annotation></semantics></math> Hz.</p>
-<p>La interfaz, sin embargo, expone solo un deslizador de ganancia de estante de graves. Después de insertar una EQ, el rack de dispositivos te permite arrastrar <code>eq_low_gain</code>; la esquina del estante de graves se mantiene en el valor predeterminado de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>200</mn><annotation encoding="application/x-tex">200</annotation></semantics></math> Hz. Los medios, los agudos, la frecuencia y la <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math> no tienen controles en la interfaz y deben escribirse mediante MCP o el JSON del proyecto. No leas «insertar EQ» como «las cuatro bandas son ajustables en la interfaz»; no hay cuatro mandos ni lectura de frecuencia.</p>
-<p>Así que la pasada de EQ solo con la interfaz tiene que mantenerse estrecha: usa de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>3</mn><annotation encoding="application/x-tex">3</annotation></semantics></math> dB de ganancia de estante de graves y juzga si los graves se vuelven más claros o simplemente más fangosos. Si el objetivo son los graves del bajo de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>80</mn><annotation encoding="application/x-tex">80</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>120</mn><annotation encoding="application/x-tex">120</annotation></semantics></math> Hz, el estante de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>200</mn><annotation encoding="application/x-tex">200</annotation></semantics></math> Hz de la interfaz no es el mismo movimiento; cambia <code>eq_low_freq</code> mediante MCP o acepta que esta versión de la interfaz no puede hacerlo. Para problemas estrechos como aspereza, sibilancia o nasalidad, empieza con un corte de pico de medios de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>2</mn><annotation encoding="application/x-tex">2</annotation></semantics></math> dB y <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo>=</mo><mn>0</mn><mo>,</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">Q=0,9</annotation></semantics></math>; no uses un estante de graves amplio para aplastarlos.</p>
-<figure class="manual-fig">
-<img src="figures/walkthrough-eq-low.png" />
-<figcaption>Panel de EQ del rack de dispositivos que muestra solo el deslizador de ganancia de estante de graves; la frecuencia y las bandas de medios/agudos no están visibles</figcaption>
-</figure>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 12%" />
-<col style="width: 46%" />
-<col style="width: 15%" />
-<col style="width: 17%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Dispositivo</th>
-<th style="text-align: left;">Parámetros clave y rangos</th>
-<th style="text-align: left;">Valores predeterminados</th>
-<th style="text-align: left;">Alcance en la interfaz</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">EQ</td>
-<td style="text-align: left;">Ganancia de graves de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB, esquina de graves de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>20</mn><annotation encoding="application/x-tex">20</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> Hz; ganancia de medios de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB, centro de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>200</mn><annotation encoding="application/x-tex">200</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>8000</mn><annotation encoding="application/x-tex">8000</annotation></semantics></math> Hz, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math> de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">0,3</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>6</mn><annotation encoding="application/x-tex">6</annotation></semantics></math>; ganancia de agudos de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB, esquina de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>16000</mn><annotation encoding="application/x-tex">16000</annotation></semantics></math> Hz</td>
-<td style="text-align: left;">Todas las ganancias <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>; graves <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>200</mn><annotation encoding="application/x-tex">200</annotation></semantics></math> Hz; medios <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> Hz, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo>=</mo><mn>0</mn><mo>,</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">Q=0,9</annotation></semantics></math>; agudos <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>4000</mn><annotation encoding="application/x-tex">4000</annotation></semantics></math> Hz</td>
-<td style="text-align: left;">Solo ganancia de estante de graves; frecuencia, medios y agudos mediante MCP/JSON</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Compresor</td>
-<td style="text-align: left;">Umbral de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>120</mn></mrow><annotation encoding="application/x-tex">-120</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">+24</annotation></semantics></math> dBFS, relación de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math>, rodilla de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>24</mn><annotation encoding="application/x-tex">24</annotation></semantics></math> dB, detector de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>0001</mn></mrow><annotation encoding="application/x-tex">0,0001</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> s, ataque de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>0001</mn></mrow><annotation encoding="application/x-tex">0,0001</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> s, liberación de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>0001</mn></mrow><annotation encoding="application/x-tex">0,0001</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> s, compensación de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">-24</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">+24</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Umbral <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math>, relación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>4</mn><annotation encoding="application/x-tex">4</annotation></semantics></math>, rodilla <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>6</mn><annotation encoding="application/x-tex">6</annotation></semantics></math> dB, detector <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>5</mn><annotation encoding="application/x-tex">5</annotation></semantics></math> ms, ataque <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> ms, liberación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math> ms, compensación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
-<td style="text-align: left;">El menú de pista puede insertar; el rack de dispositivos solo recorre la relación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>/</mi><mn>4</mn><mi>/</mi><mn>8</mn><mi>/</mi><mn>20</mn></mrow><annotation encoding="application/x-tex">2/4/8/20</annotation></semantics></math>; otros parámetros mediante MCP/JSON</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>El valor predeterminado del compresor es umbral <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dBFS, relación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4</mn><mo>:</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">4:1</annotation></semantics></math>, rodilla <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>6</mn><annotation encoding="application/x-tex">6</annotation></semantics></math> dB, detector <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>5</mn><annotation encoding="application/x-tex">5</annotation></semantics></math> ms, ataque <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> ms, liberación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math> ms y compensación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB. La interfaz solo puede hacer dos cosas: insertar uno desde el menú Pista, o hacer clic en la fila del compresor en el rack de dispositivos para recorrer la relación por <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>/</mi><mn>4</mn><mi>/</mi><mn>8</mn><mi>/</mi><mn>20</mn></mrow><annotation encoding="application/x-tex">2/4/8/20</annotation></semantics></math>. No hay deslizadores de umbral, ataque, liberación ni compensación. La fila lee «Compresor: umbral ... relación ... GR 0,0 dB», pero esa <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>G</mi><mi>R</mi></mrow><annotation encoding="application/x-tex">GR</annotation></semantics></math> es una cadena fija, no un medidor de reducción de ganancia en vivo; no la uses para decidir cuánta compresión está ocurriendo. Fija el umbral y las constantes de tiempo mediante MCP; para escuchar, haz A/B con bypass y juzga si los transitorios sobreviven y las sílabas se mantienen claras.</p>
+<h2>Balance preliminar y estructura de ganancia</h2>
+<p>Pon en solo primero la batería, el bajo y la voz principal; silencia todo lo demás. Empieza los faders alrededor de <span class="math-inline">-12</span> dB y mantén el maestro a <span class="math-inline">0</span> dB. Fija la relación de picos entre esos tres grupos antes de añadir guitarras y cuerdas. No empujes todos los faders a <span class="math-inline">0</span> dB al principio: la posición de un fader no es una «respuesta correcta», solo un control de nivel.</p>
+<table><caption>Controles y puntos de partida para el balance preliminar</caption><thead><tr><th>Control</th><th>Rango en Yeban</th><th>Uso</th></tr></thead><tbody><tr><td>Fader de pista</td><td><span class="math-inline">-60</span> a <span class="math-inline">+6</span> dB</td><td>Empieza el balance preliminar a <span class="math-inline">-12</span> dB; no lo uses para reparar el recorte de la fuente</td></tr><tr><td>Panorama</td><td><span class="math-inline">-1</span> a <span class="math-inline">+1</span></td><td>Predeterminado <span class="math-inline">0</span>; mantén el esqueleto rítmico centrado, desplaza ligeramente las guitarras y los coros</td></tr><tr><td>Ganancia de envío</td><td><span class="math-inline">-60</span> a <span class="math-inline">+12</span> dB</td><td>dB absolutos; <span class="math-inline">0</span> dB es la unidad, no un «porcentaje»</td></tr><tr><td>Fader maestro</td><td><span class="math-inline">-60</span> a <span class="math-inline">+6</span> dB</td><td>Mantén en <span class="math-inline">0</span> mientras mezclas; subirlo alimenta más nivel a las inserciones maestras y al limitador de exportación</td></tr><tr><td>Medidor de pista</td><td>Pico y RMS en dBFS</td><td>Puntos de partida: kick alrededor de <span class="math-inline">-6</span>, bajo alrededor de <span class="math-inline">-9</span>, voz principal alrededor de <span class="math-inline">-6</span>, guitarras alrededor de <span class="math-inline">-12</span>; no son objetivos automáticos</td></tr><tr><td>Medidor maestro</td><td>Pico/RMS en dBFS; LUFS es una lectura momentánea BS.1770 (ponderación K, ventana deslizante de 400 ms)</td><td>Mantén el pico maestro alrededor de <span class="math-inline">-6</span> a <span class="math-inline">-3</span> dBFS mientras mezclas, dejando espacio para el trabajo de bus</td></tr></tbody></table>
+<p>La estructura de ganancia no es «hacer que todas las pistas suenen igual de fuertes». La tira de canal tiene ganancias de entrada y de salida independientes, ambas de <span class="math-inline">-60</span> a <span class="math-inline">+24</span> dB; hoy ninguna tiene deslizador en la interfaz, así que se escriben mediante MCP o el JSON del proyecto. El fader visible es otro control de nivel. Bajar un fader no repara el recorte de la fuente, y subirlo no da más margen a la cadena de dispositivos. Mira primero el medidor de pico de pista y luego decide si sustituir la fuente, cambiar la ganancia de la tira de canal o mover el fader.</p>
+<p>En un proyecto de 24 bits no hay necesidad de empujar todas las pistas a <span class="math-inline">0</span> dBFS. Deja que el kick, el bajo y la voz principal tengan picos aproximadamente en la región de <span class="math-inline">-9</span> a <span class="math-inline">-3</span> dBFS, y deja unos <span class="math-inline">-6</span> dB en el maestro antes del procesamiento de bus. Entonces es menos probable que los realces de EQ, la compensación del compresor y el nivel húmedo de la reverberación toquen el techo de inmediato. Estos son puntos de partida, no normalización automática; Yeban no decide «lo bastante fuerte» por ti.</p>
+<p>La prueba de escucha del balance preliminar: en la estrofa 1, cada palabra de la voz principal es inteligible sin leer una hoja de letra; cuando el kick y el bajo suenan juntos, los graves del bajo no emborronan el impacto del kick; cuando llega el estribillo 1, toda la mezcla se levanta claramente un paso, pero el pico maestro no se queda en <span class="math-inline">0</span>. Si eso falla, vuelve a los faders y al panorama antes de añadir EQ.</p>
+<figure class="manual-fig"><img src="figures/walkthrough-console.png" alt="Consola del mezclador con al menos seis pistas; faders, panorama, medidores de pista y medidor maestro en una vista" loading="lazy"><figcaption>Consola del mezclador con al menos seis pistas; faders, panorama, medidores de pista y medidor maestro en una vista</figcaption></figure>
+<h2>EQ, dinámica y espacio</h2>
+<p>La primera regla de la EQ es «corta antes de realzar». El dispositivo de EQ de Yeban tiene tres bandas: estante de graves, pico de medios y estante de agudos. Los rangos son ganancia de estante de graves de <span class="math-inline">-18</span> a <span class="math-inline">+18</span> dB y esquina de estante de graves de <span class="math-inline">20</span> a <span class="math-inline">1000</span> Hz; ganancia de medios de <span class="math-inline">-18</span> a <span class="math-inline">+18</span> dB, centro de <span class="math-inline">200</span> a <span class="math-inline">8000</span> Hz y <span class="math-inline">Q</span> de <span class="math-inline">0,3</span> a <span class="math-inline">6</span>; ganancia de estante de agudos de <span class="math-inline">-18</span> a <span class="math-inline">+18</span> dB y esquina de <span class="math-inline">1000</span> a <span class="math-inline">16000</span> Hz. Los valores predeterminados son todos <span class="math-inline">0</span> dB, con el estante de graves a <span class="math-inline">200</span> Hz, los medios a <span class="math-inline">1000</span> Hz con <span class="math-inline">Q=0,9</span> y el estante de agudos a <span class="math-inline">4000</span> Hz.</p>
+<p>La interfaz, sin embargo, expone solo un deslizador de ganancia de estante de graves. Después de insertar una EQ, el rack de dispositivos te permite arrastrar <code>eq_low_gain</code>; la esquina del estante de graves se mantiene en el valor predeterminado de <span class="math-inline">200</span> Hz. Los medios, los agudos, la frecuencia y la <span class="math-inline">Q</span> no tienen controles en la interfaz y deben escribirse mediante MCP o el JSON del proyecto. No leas «insertar EQ» como «las cuatro bandas son ajustables en la interfaz»; no hay cuatro mandos ni lectura de frecuencia.</p>
+<p>Así que la pasada de EQ solo con la interfaz tiene que mantenerse estrecha: usa de <span class="math-inline">1</span> a <span class="math-inline">3</span> dB de ganancia de estante de graves y juzga si los graves se vuelven más claros o simplemente más fangosos. Si el objetivo son los graves del bajo de <span class="math-inline">80</span> a <span class="math-inline">120</span> Hz, el estante de <span class="math-inline">200</span> Hz de la interfaz no es el mismo movimiento; cambia <code>eq_low_freq</code> mediante MCP o acepta que esta versión de la interfaz no puede hacerlo. Para problemas estrechos como aspereza, sibilancia o nasalidad, empieza con un corte de pico de medios de <span class="math-inline">1</span> a <span class="math-inline">2</span> dB y <span class="math-inline">Q=0,9</span>; no uses un estante de graves amplio para aplastarlos.</p>
+<figure class="manual-fig"><img src="figures/walkthrough-eq-low.png" alt="Panel de EQ del rack de dispositivos que muestra solo el deslizador de ganancia de estante de graves; la frecuencia y las bandas de medios/agudos no están visibles" loading="lazy"><figcaption>Panel de EQ del rack de dispositivos que muestra solo el deslizador de ganancia de estante de graves; la frecuencia y las bandas de medios/agudos no están visibles</figcaption></figure>
+<table><caption>Comprobación de parámetros de EQ y compresor</caption><thead><tr><th>Dispositivo</th><th>Parámetros clave y rangos</th><th>Valores predeterminados</th><th>Alcance en la interfaz</th></tr></thead><tbody><tr><td>EQ</td><td>Ganancia de graves de <span class="math-inline">-18</span> a <span class="math-inline">+18</span> dB, esquina de graves de <span class="math-inline">20</span> a <span class="math-inline">1000</span> Hz; ganancia de medios de <span class="math-inline">-18</span> a <span class="math-inline">+18</span> dB, centro de <span class="math-inline">200</span> a <span class="math-inline">8000</span> Hz, <span class="math-inline">Q</span> de <span class="math-inline">0,3</span> a <span class="math-inline">6</span>; ganancia de agudos de <span class="math-inline">-18</span> a <span class="math-inline">+18</span> dB, esquina de <span class="math-inline">1000</span> a <span class="math-inline">16000</span> Hz</td><td>Todas las ganancias <span class="math-inline">0</span>; graves <span class="math-inline">200</span> Hz; medios <span class="math-inline">1000</span> Hz, <span class="math-inline">Q=0,9</span>; agudos <span class="math-inline">4000</span> Hz</td><td>Solo ganancia de estante de graves; frecuencia, medios y agudos mediante MCP/JSON</td></tr><tr><td>Compresor</td><td>Umbral de <span class="math-inline">-120</span> a <span class="math-inline">+24</span> dBFS, relación de <span class="math-inline">1</span> a <span class="math-inline">1000</span>, rodilla de <span class="math-inline">0</span> a <span class="math-inline">24</span> dB, detector de <span class="math-inline">0,0001</span> a <span class="math-inline">10</span> s, ataque de <span class="math-inline">0,0001</span> a <span class="math-inline">10</span> s, liberación de <span class="math-inline">0,0001</span> a <span class="math-inline">10</span> s, compensación de <span class="math-inline">-24</span> a <span class="math-inline">+24</span> dB</td><td>Umbral <span class="math-inline">-12</span>, relación <span class="math-inline">4</span>, rodilla <span class="math-inline">6</span> dB, detector <span class="math-inline">5</span> ms, ataque <span class="math-inline">10</span> ms, liberación <span class="math-inline">100</span> ms, compensación <span class="math-inline">0</span></td><td>El menú de pista puede insertar; el rack de dispositivos solo recorre la relación <span class="math-inline">2/4/8/20</span>; otros parámetros mediante MCP/JSON</td></tr></tbody></table>
+<p>El valor predeterminado del compresor es umbral <span class="math-inline">-12</span> dBFS, relación <span class="math-inline">4:1</span>, rodilla <span class="math-inline">6</span> dB, detector <span class="math-inline">5</span> ms, ataque <span class="math-inline">10</span> ms, liberación <span class="math-inline">100</span> ms y compensación <span class="math-inline">0</span> dB. La interfaz solo puede hacer dos cosas: insertar uno desde el menú Pista, o hacer clic en la fila del compresor en el rack de dispositivos para recorrer la relación por <span class="math-inline">2/4/8/20</span>. No hay deslizadores de umbral, ataque, liberación ni compensación. La fila lee «Compresor: umbral ... relación ... GR 0,0 dB», pero esa <span class="math-inline">GR</span> es una cadena fija, no un medidor de reducción de ganancia en vivo; no la uses para decidir cuánta compresión está ocurriendo. Fija el umbral y las constantes de tiempo mediante MCP; para escuchar, haz A/B con bypass y juzga si los transitorios sobreviven y las sílabas se mantienen claras.</p>
 <p>La prueba de escucha de la compresión no es «un número de GR mayor es mejor». Después de la compresión vocal, las consonantes siguen claras, las notas largas no bombean y la respiración entre frases no se aplana. Después de la compresión del bajo, los graves no bombean pero los picos ya no golpean el maestro. Después de la compresión de bus, toda la canción se une en lugar de que cada sección se aplaste a la misma sonoridad. Sin un medidor real de GR, no persigas un número.</p>
-<p>El procesamiento de espacio se divide en inserto y envío. Una reverberación de inserto se sitúa en una pista y procesa tanto lo seco como lo húmedo; una reverberación de envío se sitúa en un retorno auxiliar, y la pista de origen solo envía allí una copia de su señal. La reverberación de Yeban usa por defecto el tipo Sala, <code>reverb_size</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>45</mn></mrow><annotation encoding="application/x-tex">0,45</annotation></semantics></math>, <code>reverb_damp</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>35</mn></mrow><annotation encoding="application/x-tex">0,35</annotation></semantics></math>, <code>reverb_wet</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>25</mn></mrow><annotation encoding="application/x-tex">0,25</annotation></semantics></math> y un predelay de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>12</mn><annotation encoding="application/x-tex">12</annotation></semantics></math> ms. <code>reverb_wet</code> es la mezcla húmedo/seco: <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>25</mn></mrow><annotation encoding="application/x-tex">0,25</annotation></semantics></math> significa aproximadamente un cuarto húmedo y tres cuartos seco.</p>
-<p>Esa es la trampa de la reverberación compartida. Pon un <code>reverb_wet</code> predeterminado de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>25</mn></mrow><annotation encoding="application/x-tex">0,25</annotation></semantics></math> en un retorno auxiliar y el retorno devuelve el <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>75</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">75\%</annotation></semantics></math> de la señal seca al maestro, encima de la señal seca de la pista de origen: doble seco. Una reverberación compartida necesita un <code>reverb_wet</code> cercano a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>,</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">1,0</annotation></semantics></math> para que la ruta seca sea cercana a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>. Ese parámetro no tiene hoy deslizador en la interfaz y debe ir mediante MCP/JSON. El «insertar reverberación» de la interfaz sirve para un inserto de pista, no para un retorno compartido con su valor predeterminado.</p>
-<figure class="manual-fig">
-<img src="figures/walkthrough-compressor.png" />
-<figcaption>Fila del compresor que muestra el umbral, la relación y la cadena de GR; la cadena de GR no es un medidor en vivo</figcaption>
-</figure>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 12%" />
-<col style="width: 50%" />
-<col style="width: 14%" />
-<col style="width: 16%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Dispositivo</th>
-<th style="text-align: left;">Parámetros clave y rangos</th>
-<th style="text-align: left;">Valores predeterminados</th>
-<th style="text-align: left;">Alcance en la interfaz</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Reverberación</td>
-<td style="text-align: left;">Tamaño de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>, tipo de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>3</mn><annotation encoding="application/x-tex">3</annotation></semantics></math> (Sala/Placa/Sala de conciertos/Muelle), T60 de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> s, amortiguación de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>, mezcla húmeda de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>, predelay de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">0,1</annotation></semantics></math> s</td>
-<td style="text-align: left;">Sala, tamaño <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>45</mn></mrow><annotation encoding="application/x-tex">0,45</annotation></semantics></math>, amortiguación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>35</mn></mrow><annotation encoding="application/x-tex">0,35</annotation></semantics></math>, húmedo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>25</mn></mrow><annotation encoding="application/x-tex">0,25</annotation></semantics></math>, predelay <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>12</mn><annotation encoding="application/x-tex">12</annotation></semantics></math> ms</td>
-<td style="text-align: left;">Insertar y bypass; parámetros mediante MCP/JSON</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Retardo</td>
-<td style="text-align: left;">Tiempo de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>001</mn></mrow><annotation encoding="application/x-tex">0,001</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>2</mn><annotation encoding="application/x-tex">2</annotation></semantics></math> s, realimentación de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>95</mn></mrow><annotation encoding="application/x-tex">0,95</annotation></semantics></math>, húmedo de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>, amortiguación de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>, ping-pong <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mi>/</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">0/1</annotation></semantics></math>, sincronización <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mi>/</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">0/1</annotation></semantics></math>, numerador/denominador de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>16</mn><annotation encoding="application/x-tex">16</annotation></semantics></math>, puntillo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mi>/</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">0/1</annotation></semantics></math></td>
-<td style="text-align: left;">Tiempo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">0,3</annotation></semantics></math> s, realimentación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">0,3</annotation></semantics></math>, húmedo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>, ping-pong <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>, sincronización desactivada</td>
-<td style="text-align: left;">Sin entrada en la interfaz para insertar; si ya está en el proyecto, solo bypass; parámetros mediante MCP/JSON</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Limitador</td>
-<td style="text-align: left;">Umbral de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>30</mn></mrow><annotation encoding="application/x-tex">-30</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB, techo de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB, liberación de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> ms, anticipación de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>192</mn><annotation encoding="application/x-tex">192</annotation></semantics></math> fotogramas, pico verdadero <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mi>/</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">0/1</annotation></semantics></math></td>
-<td style="text-align: left;">Umbral <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math>, techo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0</mn><mo>,</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-0,3</annotation></semantics></math>, liberación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>80</mn><annotation encoding="application/x-tex">80</annotation></semantics></math> ms, anticipación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>48</mn><annotation encoding="application/x-tex">48</annotation></semantics></math>, pico verdadero activado</td>
-<td style="text-align: left;">Sin entrada en la interfaz para insertar; parámetros mediante MCP/JSON</td>
-</tr>
-</tbody>
-</table>
-</div>
+<p>El procesamiento de espacio se divide en inserto y envío. Una reverberación de inserto se sitúa en una pista y procesa tanto lo seco como lo húmedo; una reverberación de envío se sitúa en un retorno auxiliar, y la pista de origen solo envía allí una copia de su señal. La reverberación de Yeban usa por defecto el tipo Sala, <code>reverb_size</code> <span class="math-inline">0,45</span>, <code>reverb_damp</code> <span class="math-inline">0,35</span>, <code>reverb_wet</code> <span class="math-inline">0,25</span> y un predelay de <span class="math-inline">12</span> ms. <code>reverb_wet</code> es la mezcla húmedo/seco: <span class="math-inline">0,25</span> significa aproximadamente un cuarto húmedo y tres cuartos seco.</p>
+<p>Esa es la trampa de la reverberación compartida. Pon un <code>reverb_wet</code> predeterminado de <span class="math-inline">0,25</span> en un retorno auxiliar y el retorno devuelve el <span class="math-inline">75%</span> de la señal seca al maestro, encima de la señal seca de la pista de origen: doble seco. Una reverberación compartida necesita un <code>reverb_wet</code> cercano a <span class="math-inline">1,0</span> para que la ruta seca sea cercana a <span class="math-inline">0</span>. Ese parámetro no tiene hoy deslizador en la interfaz y debe ir mediante MCP/JSON. El «insertar reverberación» de la interfaz sirve para un inserto de pista, no para un retorno compartido con su valor predeterminado.</p>
+<figure class="manual-fig"><img src="figures/walkthrough-compressor.png" alt="Fila del compresor que muestra el umbral, la relación y la cadena de GR; la cadena de GR no es un medidor en vivo" loading="lazy"><figcaption>Fila del compresor que muestra el umbral, la relación y la cadena de GR; la cadena de GR no es un medidor en vivo</figcaption></figure>
+<table><caption>Comprobación de parámetros de espacio, retardo y limitador</caption><thead><tr><th>Dispositivo</th><th>Parámetros clave y rangos</th><th>Valores predeterminados</th><th>Alcance en la interfaz</th></tr></thead><tbody><tr><td>Reverberación</td><td>Tamaño de <span class="math-inline">0</span> a <span class="math-inline">1</span>, tipo de <span class="math-inline">0</span> a <span class="math-inline">3</span> (Sala/Placa/Sala de conciertos/Muelle), T60 de <span class="math-inline">0</span> a <span class="math-inline">10</span> s, amortiguación de <span class="math-inline">0</span> a <span class="math-inline">1</span>, mezcla húmeda de <span class="math-inline">0</span> a <span class="math-inline">1</span>, predelay de <span class="math-inline">0</span> a <span class="math-inline">0,1</span> s</td><td>Sala, tamaño <span class="math-inline">0,45</span>, amortiguación <span class="math-inline">0,35</span>, húmedo <span class="math-inline">0,25</span>, predelay <span class="math-inline">12</span> ms</td><td>Insertar y bypass; parámetros mediante MCP/JSON</td></tr><tr><td>Retardo</td><td>Tiempo de <span class="math-inline">0,001</span> a <span class="math-inline">2</span> s, realimentación de <span class="math-inline">0</span> a <span class="math-inline">0,95</span>, húmedo de <span class="math-inline">0</span> a <span class="math-inline">1</span>, amortiguación de <span class="math-inline">0</span> a <span class="math-inline">1</span>, ping-pong <span class="math-inline">0/1</span>, sincronización <span class="math-inline">0/1</span>, numerador/denominador de <span class="math-inline">1</span> a <span class="math-inline">16</span>, puntillo <span class="math-inline">0/1</span></td><td>Tiempo <span class="math-inline">0,3</span> s, realimentación <span class="math-inline">0,3</span>, húmedo <span class="math-inline">0</span>, ping-pong <span class="math-inline">1</span>, sincronización desactivada</td><td>Sin entrada en la interfaz para insertar; si ya está en el proyecto, solo bypass; parámetros mediante MCP/JSON</td></tr><tr><td>Limitador</td><td>Umbral de <span class="math-inline">-30</span> a <span class="math-inline">0</span> dB, techo de <span class="math-inline">-6</span> a <span class="math-inline">0</span> dB, liberación de <span class="math-inline">10</span> a <span class="math-inline">1000</span> ms, anticipación de <span class="math-inline">1</span> a <span class="math-inline">192</span> fotogramas, pico verdadero <span class="math-inline">0/1</span></td><td>Umbral <span class="math-inline">-1</span>, techo <span class="math-inline">-0,3</span>, liberación <span class="math-inline">80</span> ms, anticipación <span class="math-inline">48</span>, pico verdadero activado</td><td>Sin entrada en la interfaz para insertar; parámetros mediante MCP/JSON</td></tr></tbody></table>
 <p>No apiles el espacio de la voz principal y la guitarra en la misma pista: usa una reverberación corta para la voz y un retardo para la guitarra; si ambas están húmedas, el estribillo se vuelve papilla. Para la compatibilidad mono, pulsa F4 para abrir la sala de control, cambia a MONO y escucha si se pierden graves o coros, y luego cambia a SIDE para oír solo la diferencia. Estos interruptores solo cambian la monitorización, no la exportación. Si el bajo o la voz principal colapsan en MONO, vuelve al panorama y a la anchura en lugar de forzar una EQ maestra.</p>
-<h2 id="automatización">Automatización</h2>
+<h2>Automatización</h2>
 <p>La automatización debe fijar las diferencias entre secciones, no dibujar cada pulso. Los objetivos de automatización de Yeban son volumen, panorama, ganancia de envío, parámetros de dispositivo, macros y CC MIDI. Hoy la interfaz solo puede hacer clic en un carril existente para añadir o editar puntos; no puede crear ni eliminar un carril, arrastrar un punto, cambiar la curva ni conmutar el modo de lectura/escritura. Cuando no existe ningún carril, créalo primero mediante MCP o el JSON del proyecto; no sigas haciendo clic en un arreglo vacío esperando que aparezca un carril.</p>
-<p>El eje vertical nominal del carril de volumen es de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">+12</annotation></semantics></math> dB, mientras que el propio fader visible es de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">+6</annotation></semantics></math> dB. No son el mismo rango. Usa de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">+3</annotation></semantics></math> dB para los levantamientos normales de sección; no escribas <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">+12</annotation></semantics></math> en la automatización y luego preguntes por qué el sonido está mal. Fija primero el fader estático de la pista cerca del objetivo y luego comprueba si los puntos de automatización son dB absolutos. La lectura está activada por defecto; apágala y la reproducción y la exportación recurren al valor estático.</p>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 21%" />
-<col style="width: 16%" />
-<col style="width: 17%" />
-<col style="width: 36%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Objetivo</th>
-<th style="text-align: left;">Sección</th>
-<th style="text-align: left;">Valor</th>
-<th style="text-align: left;">Motivo</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Volumen de voz principal</td>
-<td style="text-align: left;">Estribillo 1</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn><mo>,</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">+1,5</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Levanta el estribillo sin forzar todo el fader de pista</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Volumen de voz principal</td>
-<td style="text-align: left;">Puente</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Retrocede y expone guitarra/cuerdas</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Volumen de voz principal</td>
-<td style="text-align: left;">Estribillo final</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">+2</annotation></semantics></math> dB</td>
-<td style="text-align: left;">El punto más fuerte, dejando aún margen en el maestro</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Volumen de guitarra</td>
-<td style="text-align: left;">Estrofa 2</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">-2</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Cambia la textura, no pelees con la estrofa 1</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Envío de reverberación</td>
-<td style="text-align: left;">Estribillo 1</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Añade cola sin enviar más señal seca</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Envío de reverberación</td>
-<td style="text-align: left;">Puente</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Acorta el espacio y expone la voz</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Escribe de dos a cuatro puntos por sección, en los límites de sección y en los giros emocionales; no escribas un punto en cada compás o la curva se convierte en ruido. Los puntos se interpolan entre sí con extremos exactos; hacer clic a menos de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>8</mn><annotation encoding="application/x-tex">8</annotation></semantics></math> píxeles de un punto existente lo edita en lugar de crear un duplicado. La prueba de escucha es «no puedes oír la automatización moviéndose»: la voz debe parecer que crece de forma natural de la estrofa al estribillo, no como si alguien tirara de un fader.</p>
-<figure class="manual-fig">
-<img src="figures/walkthrough-automation.png" />
-<figcaption>Vista de arreglo con un carril de volumen y puntos de sección; pista de voz principal y límite de estribillo visibles</figcaption>
-</figure>
-<h2 id="bus-y-exportación">Bus y exportación</h2>
-<p>En la etapa de bus, separa las dos patas: un retorno auxiliar se encarga del procesamiento compartido de un grupo, y el bus maestro se encarga de la pasada final de toda la canción. Crea un retorno auxiliar con «Pista <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> + Nueva pista de bus auxiliar» y luego apunta hacia él las aristas de envío del grupo. Una arista de envío solo lleva ganancia, sin interruptor pre/post; no asumas la convención de punto de envío de otro DAW.</p>
-<p>El rack de dispositivos de la interfaz del bus maestro ofrece solo botones de EQ y reverberación; no hay botón de compresor maestro. Para la cohesión de bus, selecciona un retorno auxiliar, inserta un compresor desde el menú Pista y envía hacia él el grupo de batería o todo el grupo. El deslizador de estante de graves de la EQ maestra también cambia solo la ganancia de estante de graves; la frecuencia y las bandas de medios/agudos van mediante MCP. Mantén el fader maestro a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB; subirlo alimenta más nivel a las inserciones y al limitador de exportación, así que no lo uses para «compensar» el limitador.</p>
-<p>Hay dos limitadores en el momento de la exportación y hay que mantenerlos separados. El limitador de cadena de dispositivos es un inserto ordinario: umbral predeterminado <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> dBFS, techo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0</mn><mo>,</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-0,3</annotation></semantics></math> dBFS, liberación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>80</mn><annotation encoding="application/x-tex">80</annotation></semantics></math> ms, anticipación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>48</mn><annotation encoding="application/x-tex">48</annotation></semantics></math> fotogramas, detección de pico verdadero activada. Hoy la interfaz no tiene botón para insertarlo, y sus parámetros van mediante MCP/JSON. El «limitador de bus» del diálogo de exportación es un limitador distinto de parámetros fijos: umbral <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">0,9</annotation></semantics></math> (aproximadamente <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0</mn><mo>,</mo><mn>92</mn></mrow><annotation encoding="application/x-tex">-0,92</annotation></semantics></math> dBFS), techo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>95</mn></mrow><annotation encoding="application/x-tex">0,95</annotation></semantics></math> (aproximadamente <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0</mn><mo>,</mo><mn>45</mn></mrow><annotation encoding="application/x-tex">-0,45</annotation></semantics></math> dBFS), anticipación <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>33</mn><annotation encoding="application/x-tex">33</annotation></semantics></math> fotogramas, detección de pico verdadero desactivada. Está desactivado por defecto, es un booleano por exportación, no se escribe en el proyecto y no entra en la pila de deshacer.</p>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 18%" />
-<col style="width: 28%" />
-<col style="width: 45%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Control</th>
-<th style="text-align: left;">Valor predeterminado</th>
-<th style="text-align: left;">Notas</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Ruta de salida</td>
-<td style="text-align: left;">Vacía = predeterminada del host</td>
-<td style="text-align: left;">Escríbela o usa «Explorar...»; rellenar el campo no exporta</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Frecuencia de muestreo</td>
-<td style="text-align: left;"><code>auto</code></td>
-<td style="text-align: left;">Sigue al proyecto; introduce Hz solo cuando realmente necesites un cambio</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Profundidad de bits</td>
-<td style="text-align: left;"><code>24</code></td>
-<td style="text-align: left;">Los enteros de 16/24 usan dither TPDF; el flotante de 32f pasa sin dither</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Duración</td>
-<td style="text-align: left;">Final audible del proyecto</td>
-<td style="text-align: left;">Borrarla recurre a 8 segundos; no es un «clip seleccionado»</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Limitador de bus</td>
-<td style="text-align: left;">Desactivado</td>
-<td style="text-align: left;">Solo esta exportación; parámetros fijos, no normalización de sonoridad</td>
-</tr>
-</tbody>
-</table>
-</div>
-<figure class="manual-fig">
-<img src="figures/walkthrough-export.png" />
-<figcaption>Diálogo de exportación WAV con los cinco controles y la línea de medición posterior a la exportación en una vista</figcaption>
-</figure>
-<p>Después de la exportación, el diálogo escribe «Medido · pico verdadero ... dBFS · sonoridad integrada ... LUFS · LRA ... LU». Los tres valores provienen de la misma medición maestra; si un valor no puede medirse, dice «no medido», y no debes leerlo como <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>. El pico verdadero usa un sobremuestreo de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>16</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">16\times</annotation></semantics></math>, la sonoridad integrada lleva puerta, y la LRA es el rango de la sonoridad a corto plazo. No son la LUFS del medidor maestro de la sala de control de «RMS suavizado menos <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>691</mn></mrow><annotation encoding="application/x-tex">0,691</annotation></semantics></math> dB». Para un objetivo de streaming de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">-14</annotation></semantics></math> LUFS o EBU R128 de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>23</mn></mrow><annotation encoding="application/x-tex">-23</annotation></semantics></math> LUFS, la interfaz no tiene campo de objetivo de sonoridad; usa la ruta CLI/MCP. Ambos presets llevan un techo de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> dBTP, usan una tolerancia de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">0,5</annotation></semantics></math> LU y aceptan solo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>44</mn><mo>,</mo><mn>1</mn><mi>/</mi><mn>48</mn><mi>/</mi><mn>88</mn><mo>,</mo><mn>2</mn><mi>/</mi><mn>96</mn></mrow><annotation encoding="application/x-tex">44,1/48/88,2/96</annotation></semantics></math> kHz; otras frecuencias de muestreo fallan en lugar de recurrir silenciosamente a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>48</mn><annotation encoding="application/x-tex">48</annotation></semantics></math> kHz.</p>
-<h2 id="comprobación-previa-a-la-exportación">Comprobación previa a la exportación</h2>
+<p>El eje vertical nominal del carril de volumen es de <span class="math-inline">-60</span> a <span class="math-inline">+12</span> dB, mientras que el propio fader visible es de <span class="math-inline">-60</span> a <span class="math-inline">+6</span> dB. No son el mismo rango. Usa de <span class="math-inline">+1</span> a <span class="math-inline">+3</span> dB para los levantamientos normales de sección; no escribas <span class="math-inline">+12</span> en la automatización y luego preguntes por qué el sonido está mal. Fija primero el fader estático de la pista cerca del objetivo y luego comprueba si los puntos de automatización son dB absolutos. La lectura está activada por defecto; apágala y la reproducción y la exportación recurren al valor estático.</p>
+<table><caption>Puntos de automatización para la canción de ejemplo</caption><thead><tr><th>Objetivo</th><th>Sección</th><th>Valor</th><th>Motivo</th></tr></thead><tbody><tr><td>Volumen de voz principal</td><td>Estribillo 1</td><td><span class="math-inline">+1,5</span> dB</td><td>Levanta el estribillo sin forzar todo el fader de pista</td></tr><tr><td>Volumen de voz principal</td><td>Puente</td><td><span class="math-inline">-3</span> dB</td><td>Retrocede y expone guitarra/cuerdas</td></tr><tr><td>Volumen de voz principal</td><td>Estribillo final</td><td><span class="math-inline">+2</span> dB</td><td>El punto más fuerte, dejando aún margen en el maestro</td></tr><tr><td>Volumen de guitarra</td><td>Estrofa 2</td><td><span class="math-inline">-2</span> dB</td><td>Cambia la textura, no pelees con la estrofa 1</td></tr><tr><td>Envío de reverberación</td><td>Estribillo 1</td><td><span class="math-inline">-6</span> dB</td><td>Añade cola sin enviar más señal seca</td></tr><tr><td>Envío de reverberación</td><td>Puente</td><td><span class="math-inline">-12</span> dB</td><td>Acorta el espacio y expone la voz</td></tr></tbody></table>
+<p>Escribe de dos a cuatro puntos por sección, en los límites de sección y en los giros emocionales; no escribas un punto en cada compás o la curva se convierte en ruido. Los puntos se interpolan entre sí con extremos exactos; hacer clic a menos de <span class="math-inline">8</span> píxeles de un punto existente lo edita en lugar de crear un duplicado. La prueba de escucha es «no puedes oír la automatización moviéndose»: la voz debe parecer que crece de forma natural de la estrofa al estribillo, no como si alguien tirara de un fader.</p>
+<figure class="manual-fig"><img src="figures/walkthrough-automation.png" alt="Vista de arreglo con un carril de volumen y puntos de sección; pista de voz principal y límite de estribillo visibles" loading="lazy"><figcaption>Vista de arreglo con un carril de volumen y puntos de sección; pista de voz principal y límite de estribillo visibles</figcaption></figure>
+<h2>Bus y exportación</h2>
+<p>En la etapa de bus, separa las dos patas: un retorno auxiliar se encarga del procesamiento compartido de un grupo, y el bus maestro se encarga de la pasada final de toda la canción. Crea un retorno auxiliar con «Pista <span class="math-inline">→</span> + Nueva pista de bus auxiliar» y luego apunta hacia él las aristas de envío del grupo. Una arista de envío solo lleva ganancia, sin interruptor pre/post; no asumas la convención de punto de envío de otro DAW.</p>
+<p>El rack de dispositivos de la interfaz del bus maestro ofrece solo botones de EQ y reverberación; no hay botón de compresor maestro. Para la cohesión de bus, selecciona un retorno auxiliar, inserta un compresor desde el menú Pista y envía hacia él el grupo de batería o todo el grupo. El deslizador de estante de graves de la EQ maestra también cambia solo la ganancia de estante de graves; la frecuencia y las bandas de medios/agudos van mediante MCP. Mantén el fader maestro a <span class="math-inline">0</span> dB; subirlo alimenta más nivel a las inserciones y al limitador de exportación, así que no lo uses para «compensar» el limitador.</p>
+<p>Hay dos limitadores en el momento de la exportación y hay que mantenerlos separados. El limitador de cadena de dispositivos es un inserto ordinario: umbral predeterminado <span class="math-inline">-1</span> dBFS, techo <span class="math-inline">-0,3</span> dBFS, liberación <span class="math-inline">80</span> ms, anticipación <span class="math-inline">48</span> fotogramas, detección de pico verdadero activada. Hoy la interfaz no tiene botón para insertarlo, y sus parámetros van mediante MCP/JSON. El «limitador de bus» del diálogo de exportación es un limitador distinto de parámetros fijos: umbral <span class="math-inline">0,9</span> (aproximadamente <span class="math-inline">-0,92</span> dBFS), techo <span class="math-inline">0,95</span> (aproximadamente <span class="math-inline">-0,45</span> dBFS), anticipación <span class="math-inline">33</span> fotogramas, detección de pico verdadero desactivada. Está desactivado por defecto, es un booleano por exportación, no se escribe en el proyecto y no entra en la pila de deshacer.</p>
+<table><caption>Los controles reales del diálogo de exportación WAV</caption><thead><tr><th>Control</th><th>Valor predeterminado</th><th>Notas</th></tr></thead><tbody><tr><td>Ruta de salida</td><td>Vacía = predeterminada del host</td><td>Escríbela o usa «Explorar...»; rellenar el campo no exporta</td></tr><tr><td>Frecuencia de muestreo</td><td><code>auto</code></td><td>Sigue al proyecto; introduce Hz solo cuando realmente necesites un cambio</td></tr><tr><td>Profundidad de bits</td><td><code>24</code></td><td>Los enteros de 16/24 usan dither TPDF; el flotante de 32f pasa sin dither</td></tr><tr><td>Duración</td><td>Final audible del proyecto</td><td>Borrarla recurre a 8 segundos; no es un «clip seleccionado»</td></tr><tr><td>Limitador de bus</td><td>Desactivado</td><td>Solo esta exportación; parámetros fijos, no normalización de sonoridad</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/walkthrough-export.png" alt="Diálogo de exportación WAV con los cinco controles y la línea de medición posterior a la exportación en una vista" loading="lazy"><figcaption>Diálogo de exportación WAV con los cinco controles y la línea de medición posterior a la exportación en una vista</figcaption></figure>
+<p>Después de la exportación, el diálogo escribe «Medido · pico verdadero ... dBFS · sonoridad integrada ... LUFS · LRA ... LU». Los tres valores provienen de la misma medición maestra; si un valor no puede medirse, dice «no medido», y no debes leerlo como <span class="math-inline">0</span>. El pico verdadero usa un sobremuestreo de <span class="math-inline">16×</span>, la sonoridad integrada lleva puerta, y la LRA es el rango de la sonoridad a corto plazo. No son la LUFS del medidor maestro de la sala de control (lectura momentánea BS.1770, con ponderación K, ventana deslizante de 400 ms; no es sonoridad integrada con puerta ni ventana de corto plazo de 3 s). Para un objetivo de streaming de <span class="math-inline">-14</span> LUFS o EBU R128 de <span class="math-inline">-23</span> LUFS, la interfaz no tiene campo de objetivo de sonoridad; usa la ruta CLI/MCP. Ambos presets llevan un techo de <span class="math-inline">-1</span> dBTP, usan una tolerancia de <span class="math-inline">0,5</span> LU y aceptan solo <span class="math-inline">44,1/48/88,2/96</span> kHz; otras frecuencias de muestreo fallan en lugar de recurrir silenciosamente a <span class="math-inline">48</span> kHz.</p>
+<h2>Comprobación previa a la exportación</h2>
 <p>Recorre la siguiente lista antes de exportar. Ninguno de los pasos requiere volver a escuchar toda la canción, pero cada uno debe tener una razón por la que puede aprobar.</p>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 5%" />
-<col style="width: 25%" />
-<col style="width: 62%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;"></th>
-<th style="text-align: left;">Comprobación</th>
-<th style="text-align: left;">Condición de aprobado</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">1</td>
-<td style="text-align: left;">Proyecto guardado</td>
-<td style="text-align: left;">Guarda una vez; la exportación no guarda el proyecto por ti</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">2</td>
-<td style="text-align: left;">Solo/silencio</td>
-<td style="text-align: left;">Todos los solos desactivados; la pista de referencia y las pistas muertas están silenciadas</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">3</td>
-<td style="text-align: left;">Bus maestro</td>
-<td style="text-align: left;">Fader a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB; ningún dispositivo no deseado queda activado en la cadena de inserción</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">4</td>
-<td style="text-align: left;">Margen dinámico</td>
-<td style="text-align: left;">Pico maestro alrededor de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dBFS antes de exportar; no clavado en <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">5</td>
-<td style="text-align: left;">Formato</td>
-<td style="text-align: left;">Frecuencia de muestreo acorde con el proyecto; 24 bits para entrega, 32f para intermedio</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">6</td>
-<td style="text-align: left;">Duración</td>
-<td style="text-align: left;">El valor predeterminado es el final audible del proyecto; borrarlo da 8 segundos, así que no lo borres por accidente</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">7</td>
-<td style="text-align: left;">Limitador</td>
-<td style="text-align: left;">Úsalo solo como red de seguridad; si está activado, recuerda que es de parámetros fijos</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">8</td>
-<td style="text-align: left;">Medición</td>
-<td style="text-align: left;">Lee el pico verdadero, la sonoridad integrada y la LRA; «no medido» no es 0</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Si la exportación informa «el maestro recortó N muestras, ajuste sugerido X dB», baja el maestro o la fuente según esa sugerencia y exporta de nuevo; no lo fuerces hacia abajo con el limitador de exportación. El limitador de exportación solo garantiza su propia región de techo, no «absolutamente ningún recorte». El medidor de pico verdadero de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>16</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">16\times</annotation></semantics></math> sigue teniendo sublectura inherente. Deja aproximadamente <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> dB de margen para la entrega y no te sientes en <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>.</p>
-<h2 id="lecturas-erróneas-comunes-y-límites">Lecturas erróneas comunes y límites</h2>
-<div class="center">
-<table style="width:88%;">
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 54%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Lectura errónea común</th>
-<th style="text-align: left;">Lo que es realmente verdad</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">«El fader es la estructura de ganancia»</td>
-<td style="text-align: left;">El fader es un control de nivel; la tira de canal tiene ganancias de entrada/salida independientes, y una fuente recortada no puede repararse bajando el fader</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">«La LUFS maestra es la sonoridad integrada de entrega»</td>
-<td style="text-align: left;">La LUFS maestra es RMS suavizado menos <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>691</mn></mrow><annotation encoding="application/x-tex">0,691</annotation></semantics></math> dB, no sonoridad integrada con puerta</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">«Compresor GR 0,0 dB significa sin compresión»</td>
-<td style="text-align: left;">Esa GR es una cadena fija, no un medidor de reducción de ganancia en vivo; usa A/B con bypass</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">«La fila del limitador <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0</mn><mo>,</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-0,1</annotation></semantics></math> dBTP es el limitador real»</td>
-<td style="text-align: left;">Esa fila es un marcador estático y aparece incluso sin limitador; no la trates como una medición</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">«La EQ es un mando»</td>
-<td style="text-align: left;">La interfaz solo expone la ganancia de estante de graves; la frecuencia, los medios y los agudos van mediante MCP/JSON</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">«Insertar reverberación significa que el tamaño y lo húmedo son ajustables»</td>
-<td style="text-align: left;">La interfaz solo inserta y pone en bypass; los parámetros van mediante MCP/JSON</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">«La reverberación compartida predeterminada está bien»</td>
-<td style="text-align: left;">El húmedo predeterminado de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>25</mn></mrow><annotation encoding="application/x-tex">0,25</annotation></semantics></math> envía de nuevo el <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>75</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">75\%</annotation></semantics></math> de seco, causando doble seco; un retorno compartido necesita húmedo cercano a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mo>,</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">1,0</annotation></semantics></math></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">«Los envíos tienen pre/post»</td>
-<td style="text-align: left;">Una arista de envío solo tiene ganancia; no hay interruptor pre/post</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">«La interfaz puede crear carriles de automatización»</td>
-<td style="text-align: left;">Solo puede hacer clic en carriles existentes; crear/eliminar, arrastrar puntos y curvas van mediante MCP/JSON</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">«El limitador de exportación es normalización de sonoridad»</td>
-<td style="text-align: left;">Es una red de seguridad de parámetros fijos; los objetivos de sonoridad existen solo en CLI/MCP</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">«El pico verdadero garantiza que no hay recorte»</td>
-<td style="text-align: left;">El pico verdadero de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>16</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">16\times</annotation></semantics></math> tiene sublectura inherente; deja margen, no lo trates como una garantía matemática</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>Lista de comprobación previa a la exportación</caption><thead><tr><th></th><th>Comprobación</th><th>Condición de aprobado</th></tr></thead><tbody><tr><td>1</td><td>Proyecto guardado</td><td>Guarda una vez; la exportación no guarda el proyecto por ti</td></tr><tr><td>2</td><td>Solo/silencio</td><td>Todos los solos desactivados; la pista de referencia y las pistas muertas están silenciadas</td></tr><tr><td>3</td><td>Bus maestro</td><td>Fader a <span class="math-inline">0</span> dB; ningún dispositivo no deseado queda activado en la cadena de inserción</td></tr><tr><td>4</td><td>Margen dinámico</td><td>Pico maestro alrededor de <span class="math-inline">-6</span> a <span class="math-inline">-3</span> dBFS antes de exportar; no clavado en <span class="math-inline">0</span></td></tr><tr><td>5</td><td>Formato</td><td>Frecuencia de muestreo acorde con el proyecto; 24 bits para entrega, 32f para intermedio</td></tr><tr><td>6</td><td>Duración</td><td>El valor predeterminado es el final audible del proyecto; borrarlo da 8 segundos, así que no lo borres por accidente</td></tr><tr><td>7</td><td>Limitador</td><td>Úsalo solo como red de seguridad; si está activado, recuerda que es de parámetros fijos</td></tr><tr><td>8</td><td>Medición</td><td>Lee el pico verdadero, la sonoridad integrada y la LRA; «no medido» no es 0</td></tr></tbody></table>
+<p>Si la exportación informa «el maestro recortó N muestras, ajuste sugerido X dB», baja el maestro o la fuente según esa sugerencia y exporta de nuevo; no lo fuerces hacia abajo con el limitador de exportación. El limitador de exportación solo garantiza su propia región de techo, no «absolutamente ningún recorte». El medidor de pico verdadero de <span class="math-inline">16×</span> sigue teniendo sublectura inherente. Deja aproximadamente <span class="math-inline">1</span> dB de margen para la entrega y no te sientes en <span class="math-inline">0</span>.</p>
+<h2>Lecturas erróneas comunes y límites</h2>
+<table><caption>Lecturas erróneas comunes en el recorrido de la mezcla preliminar al acabado</caption><thead><tr><th>Lectura errónea común</th><th>Lo que es realmente verdad</th></tr></thead><tbody><tr><td>«El fader es la estructura de ganancia»</td><td>El fader es un control de nivel; la tira de canal tiene ganancias de entrada/salida independientes, y una fuente recortada no puede repararse bajando el fader</td></tr><tr><td>«La LUFS maestra es la sonoridad integrada de entrega»</td><td>La LUFS maestra es una lectura momentánea BS.1770 (con ponderación K, ventana deslizante de 400 ms), no sonoridad integrada con puerta</td></tr><tr><td>«Compresor GR 0,0 dB significa sin compresión»</td><td>Esa GR es una cadena fija, no un medidor de reducción de ganancia en vivo; usa A/B con bypass</td></tr><tr><td>«La fila del limitador <span class="math-inline">-0,1</span> dBTP es el limitador real»</td><td>Esa fila es un marcador estático y aparece incluso sin limitador; no la trates como una medición</td></tr><tr><td>«La EQ es un mando»</td><td>La interfaz solo expone la ganancia de estante de graves; la frecuencia, los medios y los agudos van mediante MCP/JSON</td></tr><tr><td>«Insertar reverberación significa que el tamaño y lo húmedo son ajustables»</td><td>La interfaz solo inserta y pone en bypass; los parámetros van mediante MCP/JSON</td></tr><tr><td>«La reverberación compartida predeterminada está bien»</td><td>El húmedo predeterminado de <span class="math-inline">0,25</span> envía de nuevo el <span class="math-inline">75%</span> de seco, causando doble seco; un retorno compartido necesita húmedo cercano a <span class="math-inline">1,0</span></td></tr><tr><td>«Los envíos tienen pre/post»</td><td>Una arista de envío solo tiene ganancia; no hay interruptor pre/post</td></tr><tr><td>«La interfaz puede crear carriles de automatización»</td><td>Solo puede hacer clic en carriles existentes; crear/eliminar, arrastrar puntos y curvas van mediante MCP/JSON</td></tr><tr><td>«El limitador de exportación es normalización de sonoridad»</td><td>Es una red de seguridad de parámetros fijos; los objetivos de sonoridad existen solo en CLI/MCP</td></tr><tr><td>«El pico verdadero garantiza que no hay recorte»</td><td>El pico verdadero de <span class="math-inline">16×</span> tiene sublectura inherente; deja margen, no lo trates como una garantía matemática</td></tr></tbody></table>
 <p>Esta tabla es también el límite del capítulo: Yeban no tiene masterización automática, igualación automática de sonoridad, alineación de nivel de pista de referencia, pre/post de envío, elección de modo de dither/conformado de ruido, ni compresor maestro de un botón. No documentes una capacidad que falta como «llegará más tarde», y no asignes la entrada de otro DAW a Yeban. El orden de bus del capítulo 9 sigue vigente: el fader maestro está antes de la cadena de inserción, y el limitador de exportación está después. Este capítulo solo añade el recorrido, no una segunda ruta de señal.</p>
-<h2 id="ejercicio">Ejercicio</h2>
-<blockquote>
-<p><strong>Ejercicio.</strong></p>
-<ol>
-<li><p>Lleva una canción de 8 compases de la mezcla preliminar al acabado. Cambia una variable por paso y escribe «sensación–evidencia–cambio–reescucha» en la nota del proyecto.</p></li>
-<li><p>Haz al menos una comparación de «exporta con el limitador desactivado para la línea base, y luego activado»; no juzgues la sonoridad por las lecturas de marcador de la sala de control.</p></li>
-<li><p>Antes de la entrega, escucha en normal, DIM, MONO y SIDE; anota los problemas sin resolver en lugar de omitirlos en silencio.</p></li>
-</ol>
-</blockquote>
-<h2 id="términos-capturas-y-mapa-de-ayuda">Términos, capturas y mapa de ayuda</h2>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 21%" />
-<col style="width: 25%" />
-<col style="width: 21%" />
-<col style="width: 25%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Chino</th>
-<th style="text-align: left;">Español</th>
-<th style="text-align: left;">Chino</th>
-<th style="text-align: left;">Español</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">粗混</td>
-<td style="text-align: left;">mezcla preliminar</td>
-<td style="text-align: left;">静态平衡</td>
-<td style="text-align: left;">equilibrio estático</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">增益结构</td>
-<td style="text-align: left;">estructura de ganancia</td>
-<td style="text-align: left;">参考曲</td>
-<td style="text-align: left;">pista de referencia</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">低架</td>
-<td style="text-align: left;">estante de graves</td>
-<td style="text-align: left;">中频峰</td>
-<td style="text-align: left;">pico de medios</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">高架</td>
-<td style="text-align: left;">estante de agudos</td>
-<td style="text-align: left;">软膝</td>
-<td style="text-align: left;">rodilla suave</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">检波窗口</td>
-<td style="text-align: left;">ventana del detector</td>
-<td style="text-align: left;">补偿增益</td>
-<td style="text-align: left;">ganancia de compensación</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">辅助返回</td>
-<td style="text-align: left;">retorno auxiliar</td>
-<td style="text-align: left;">发送边</td>
-<td style="text-align: left;">arista de envío</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">导出限制器</td>
-<td style="text-align: left;">limitador de exportación</td>
-<td style="text-align: left;">门限积分响度</td>
-<td style="text-align: left;">sonoridad integrada con puerta</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">真峰值</td>
-<td style="text-align: left;">pico verdadero</td>
-<td style="text-align: left;">响度范围</td>
-<td style="text-align: left;">rango de sonoridad (LRA)</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">抖动</td>
-<td style="text-align: left;">dither</td>
-<td style="text-align: left;">母线</td>
-<td style="text-align: left;">bus maestro</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="center">
-<table style="width:94%;">
-<colgroup>
-<col style="width: 27%" />
-<col style="width: 36%" />
-<col style="width: 31%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Nombre de captura</th>
-<th style="text-align: left;">Estado de la interfaz</th>
-<th style="text-align: left;">Pasos</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>walkthrough-console</code></td>
-<td style="text-align: left;">Consola del mezclador con al menos seis pistas; faders, panorama, medidores de pista y medidor maestro en una vista</td>
-<td style="text-align: left;">Pulsa X o F8, reproduce la estrofa 1, captura</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>walkthrough-eq-low</code></td>
-<td style="text-align: left;">Panel de EQ del rack de dispositivos que muestra solo el deslizador de ganancia de estante de graves</td>
-<td style="text-align: left;">Selecciona la voz principal, inserta EQ, arrastra la ganancia de estante de graves, captura</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>walkthrough-compressor</code></td>
-<td style="text-align: left;">Fila del compresor que muestra el umbral, la relación y la cadena de GR</td>
-<td style="text-align: left;">Inserta el compresor desde el menú Pista, haz clic en la fila para recorrer la relación, captura</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>walkthrough-automation</code></td>
-<td style="text-align: left;">Carril de volumen del arreglo con puntos de sección; voz principal y límite de estribillo visibles</td>
-<td style="text-align: left;">Pulsa A, haz clic en el carril para añadir o editar puntos, captura</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>walkthrough-export</code></td>
-<td style="text-align: left;">Diálogo de exportación WAV con cinco controles y la línea de medición posterior a la exportación</td>
-<td style="text-align: left;">Menú Archivo, exporta WAV, exporta una vez, captura</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Sección</th>
-<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Preparación y referencia</td>
-<td style="text-align: left;"><code>walkthrough-prep</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Balance preliminar y estructura de ganancia</td>
-<td style="text-align: left;"><code>walkthrough-balance-gain</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">EQ, dinámica y espacio</td>
-<td style="text-align: left;"><code>walkthrough-processing</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Automatización</td>
-<td style="text-align: left;"><code>walkthrough-automation</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Bus y exportación</td>
-<td style="text-align: left;"><code>walkthrough-bus-export</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Comprobación previa a la exportación</td>
-<td style="text-align: left;"><code>walkthrough-export-check</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Lecturas erróneas comunes y límites</td>
-<td style="text-align: left;"><code>walkthrough-boundaries</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
-<ul>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Técnicas de Sound On Sound: completa las comprobaciones de sección, de bus y de entrega en un flujo de trabajo de mezcla completo.</p></li>
-<li><p><a href="https://github.com/gradetwo/yeban" class="uri">https://github.com/gradetwo/yeban</a> — Repositorio de Yeban: comprueba el README y la fuente para conocer las entradas reales de exportación, filas medidas y el limitador del bus maestro.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='10-from-rough-mix-to-finished.html';
+<h2>Ejercicio</h2>
+<aside class="note"><ol><li>Lleva una canción de 8 compases de la mezcla preliminar al acabado. Cambia una variable por paso y escribe «sensación–evidencia–cambio–reescucha» en la nota del proyecto.</li><li>Haz al menos una comparación de «exporta con el limitador desactivado para la línea base, y luego activado»; no juzgues la sonoridad por las lecturas de marcador de la sala de control.</li><li>Antes de la entrega, escucha en normal, DIM, MONO y SIDE; anota los problemas sin resolver en lugar de omitirlos en silencio.</li></ol></aside>
+<h2>Términos, capturas y mapa de ayuda</h2>
+<table><caption>Términos nuevos de este capítulo</caption><thead><tr><th>Chino</th><th>Español</th><th>Chino</th><th>Español</th></tr></thead><tbody><tr><td>粗混</td><td>mezcla preliminar</td><td>静态平衡</td><td>equilibrio estático</td></tr><tr><td>增益结构</td><td>estructura de ganancia</td><td>参考曲</td><td>pista de referencia</td></tr><tr><td>低架</td><td>estante de graves</td><td>中频峰</td><td>pico de medios</td></tr><tr><td>高架</td><td>estante de agudos</td><td>软膝</td><td>rodilla suave</td></tr><tr><td>检波窗口</td><td>ventana del detector</td><td>补偿增益</td><td>ganancia de compensación</td></tr><tr><td>辅助返回</td><td>retorno auxiliar</td><td>发送边</td><td>arista de envío</td></tr><tr><td>导出限制器</td><td>limitador de exportación</td><td>门限积分响度</td><td>sonoridad integrada con puerta</td></tr><tr><td>真峰值</td><td>pico verdadero</td><td>响度范围</td><td>rango de sonoridad (LRA)</td></tr><tr><td>抖动</td><td>dither</td><td>母线</td><td>bus maestro</td></tr></tbody></table>
+<table><caption>Lista de capturas de este capítulo</caption><thead><tr><th>Nombre de captura</th><th>Estado de la interfaz</th><th>Pasos</th></tr></thead><tbody><tr><td><code>walkthrough-console</code></td><td>Consola del mezclador con al menos seis pistas; faders, panorama, medidores de pista y medidor maestro en una vista</td><td>Pulsa X o F8, reproduce la estrofa 1, captura</td></tr><tr><td><code>walkthrough-eq-low</code></td><td>Panel de EQ del rack de dispositivos que muestra solo el deslizador de ganancia de estante de graves</td><td>Selecciona la voz principal, inserta EQ, arrastra la ganancia de estante de graves, captura</td></tr><tr><td><code>walkthrough-\allowbreak compressor</code></td><td>Fila del compresor que muestra el umbral, la relación y la cadena de GR</td><td>Inserta el compresor desde el menú Pista, haz clic en la fila para recorrer la relación, captura</td></tr><tr><td><code>walkthrough-\allowbreak automation</code></td><td>Carril de volumen del arreglo con puntos de sección; voz principal y límite de estribillo visibles</td><td>Pulsa Cmd/Ctrl+Shift+A, haz clic en el carril para añadir o editar puntos, captura</td></tr><tr><td><code>walkthrough-export</code></td><td>Diálogo de exportación WAV con cinco controles y la línea de medición posterior a la exportación</td><td>Menú Archivo, exporta WAV, exporta una vez, captura</td></tr></tbody></table>
+<table><caption>Mapa de temas de ayuda del capítulo 10</caption><thead><tr><th>Sección</th><th>Ancla de ayuda en la aplicación</th></tr></thead><tbody><tr><td>Preparación y referencia</td><td><code>walkthrough-prep</code></td></tr><tr><td>Balance preliminar y estructura de ganancia</td><td><code>walkthrough-balance-gain</code></td></tr><tr><td>EQ, dinámica y espacio</td><td><code>walkthrough-processing</code></td></tr><tr><td>Automatización</td><td><code>walkthrough-\allowbreak automation</code></td></tr><tr><td>Bus y exportación</td><td><code>walkthrough-bus-export</code></td></tr><tr><td>Comprobación previa a la exportación</td><td><code>walkthrough-export-check</code></td></tr><tr><td>Lecturas erróneas comunes y límites</td><td><code>walkthrough-boundaries</code></td></tr></tbody></table>
+<h2>Lecturas recomendadas</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Técnicas de Sound On Sound: completa las comprobaciones de sección, de bus y de entrega en un flujo de trabajo de mezcla completo.</li><li><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — Repositorio de Yeban: comprueba el README y la fuente para conocer las entradas reales de exportación, filas medidas y el limitador del bus maestro.</li></ul>
+<nav class="manual-pager"><a href="09-bus-mastering.html">← Introducción a los buses y la masterización</a><a href="11-advanced-workflow.html">Laboratorio avanzado de mezcla →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE="10-from-rough-mix-to-finished.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

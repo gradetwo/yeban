@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mezcla con automatización — Mezcla — 夜半 Yeban</title>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mezcla con automatización — Mezcla y masterización en Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Mezcla</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Mezcla y masterización en Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,747 +12,84 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="mezcla-con-automatización">Mezcla con automatización</h1>
-<blockquote>
-<p>穷则变，变则通，通则久。<br />
-<em>《周易·系辞下》 / The Book of Changes, "Xi Ci II"</em><br />
-Traducción: Cuando se agota, cambia; habiendo cambiado, pasa a través; habiendo pasado a través, perdura. Nota: la automatización cambia los faders y los parámetros a lo largo del tiempo de la canción; no es un interruptor estático.</p>
-</blockquote>
+<h1>Mezcla con automatización</h1>
+<blockquote class="classquote"><p>穷则变，变则通，通则久。</p><cite>《周易·系辞下》 / The Book of Changes, &quot;Xi Ci II&quot;</cite><p class="gloss">Traducción: Cuando se agota, cambia; habiendo cambiado, pasa a través; habiendo pasado a través, perdura. Nota: la automatización cambia los faders y los parámetros a lo largo del tiempo de la canción; no es un interruptor estático.</p></blockquote>
 <p>La mezcla estática responde a «¿dónde debe estar el fader durante toda la canción?» La automatización responde a «¿dónde debe estar en el compás 5?» En Yeban, la automatización no es un interruptor dentro de un plugin. Es un conjunto de curvas asociadas a cada pista: cada punto guarda un tick y un valor, y la reproducción o la exportación evalúa la curva a través de un único punto de entrada del modelo. El valor resultante sustituye el valor estático del objetivo; no se le suma. Este capítulo documenta solo los objetivos, carriles, indicadores de lectura/escritura y puntos de entrada de edición que existen en el tip en vivo. Las piezas que faltan se enumeran al final.</p>
-<h2 id="las-capas-de-la-automatización">Las capas de la automatización</h2>
+<h2>Las capas de la automatización</h2>
 <p>Un carril de automatización se define por tres cosas: un objetivo, puntos y un estado de lectura/escritura. El objetivo responde a «qué se controla», los puntos responden a «cuándo y cuánto», y el estado de lectura/escritura responde a «debe usarlo la reproducción, y debe escribirlo la grabación».</p>
-<div class="center">
-<table style="width:89%;">
-<colgroup>
-<col style="width: 18%" />
-<col style="width: 25%" />
-<col style="width: 19%" />
-<col style="width: 27%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Variante de objetivo</th>
-<th style="text-align: left;">Direccionamiento</th>
-<th style="text-align: left;">Unidad y rango nominal de pantalla</th>
-<th style="text-align: left;">Valor usado sin automatización</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>TrackVolume</code></td>
-<td style="text-align: left;">ID de pista</td>
-<td style="text-align: left;">dB, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">+12</annotation></semantics></math></td>
-<td style="text-align: left;"><code>volume_db</code> estático</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>TrackPan</code></td>
-<td style="text-align: left;">ID de pista</td>
-<td style="text-align: left;">bipolar, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math></td>
-<td style="text-align: left;"><code>pan</code> estático</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>SendGain</code></td>
-<td style="text-align: left;">ID de pista + ID de arista de enrutado</td>
-<td style="text-align: left;">dB, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">+12</annotation></semantics></math></td>
-<td style="text-align: left;"><code>gain_db</code> de la arista; ausente = unidad 0 dB</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>DeviceParam</code></td>
-<td style="text-align: left;">ID de pista + ranura de dispositivo + índice de parámetro</td>
-<td style="text-align: left;">unidad nativa del parámetro; el modelo no declara rango</td>
-<td style="text-align: left;">valor actual del parámetro de dispositivo</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>Macro</code></td>
-<td style="text-align: left;">ID de pista + índice de macro</td>
-<td style="text-align: left;">normalizado, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math></td>
-<td style="text-align: left;">posición actual de la macro</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>MidiCc</code></td>
-<td style="text-align: left;">ID de pista + número de controlador</td>
-<td style="text-align: left;">valor crudo de 7 bits, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>127</mn><annotation encoding="application/x-tex">127</annotation></semantics></math></td>
-<td style="text-align: left;">valor predeterminado del controlador 0</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>El «rango nominal de pantalla» es solo el eje vertical predeterminado. No es una limitación de escritura: el modelo solo exige valores de punto finitos, y una curva puede situarse fuera del rango mostrado mientras la interfaz solo limita la posición en píxeles. No leas <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">+12</annotation></semantics></math> como «los valores fuera de este rango se rechazan».</p>
-<div class="center">
-<blockquote>
-<p><em>Figura vectorial disponible en la edición PDF.</em></p>
-</blockquote>
-</div>
+<table><caption>Los seis objetivos de automatización en Yeban; este capítulo se centra en los cuatro primeros</caption><thead><tr><th>Variante de objetivo</th><th>Direccionamiento</th><th>Unidad y rango nominal de pantalla</th><th>Valor usado sin automatización</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>ID de pista</td><td>dB, <span class="math-inline">-60</span>–<span class="math-inline">+12</span></td><td><code>volume_db</code> estático</td></tr><tr><td><code>TrackPan</code></td><td>ID de pista</td><td>bipolar, <span class="math-inline">-1</span>–<span class="math-inline">+1</span></td><td><code>pan</code> estático</td></tr><tr><td><code>SendGain</code></td><td>ID de pista + ID de arista de enrutado</td><td>dB, <span class="math-inline">-60</span>–<span class="math-inline">+12</span></td><td><code>gain_db</code> de la arista; ausente = unidad 0 dB</td></tr><tr><td><code>DeviceParam</code></td><td>ID de pista + ranura de dispositivo + índice de parámetro</td><td>unidad nativa del parámetro; el modelo no declara rango</td><td>valor actual del parámetro de dispositivo</td></tr><tr><td><code>Macro</code></td><td>ID de pista + índice de macro</td><td>normalizado, <span class="math-inline">0</span>–<span class="math-inline">1</span></td><td>posición actual de la macro</td></tr><tr><td><code>MidiCc</code></td><td>ID de pista + número de controlador</td><td>valor crudo de 7 bits, <span class="math-inline">0</span>–<span class="math-inline">127</span></td><td>valor predeterminado del controlador 0</td></tr></tbody></table>
+<p>El «rango nominal de pantalla» es solo el eje vertical predeterminado. No es una limitación de escritura: el modelo solo exige valores de punto finitos, y una curva puede situarse fuera del rango mostrado mientras la interfaz solo limita la posición en píxeles. No leas <span class="math-inline">-60</span>–<span class="math-inline">+12</span> como «los valores fuera de este rango se rechazan».</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Song sections<br>editor&#x27;s time map</span><span class="diagram-chip">Lane points<br>tick + value + curve</span><span class="diagram-chip">Model evaluation<br>one entry point</span><span class="diagram-chip">Live monitoring<br>volume/pan; some sends</span><span class="diagram-chip">Offline export<br>all evaluable targets</span></div></figure>
 <p>Una sección de canción no es un contenedor de automatización. Yeban tiene una entidad de sección, pero los carriles de automatización solo conocen ticks en una pista. Mover, copiar o editar una sección no mueve las curvas. Para escribir «más ligero en la estrofa, levantado en el estribillo», coloca tú mismo los puntos en las posiciones de compás.</p>
-<h2 id="cómo-se-muestran-los-carriles">Cómo se muestran los carriles</h2>
-<p>En la vista de arreglo, una pista puede tener varios carriles de automatización. Varios carriles en una pista dividen la fila de la pista en bandas iguales en un orden fijo de objetivos; un objetivo recibe una banda, y las bandas no se solapan. Los carriles son visibles por defecto. <code>Cmd/Ctrl+Shift+A</code> o <em>Ver <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> Mostrar/Ocultar carriles de automatización</em> los alterna. La etiqueta del menú dice «(A)», pero la vinculación real incluye <code>Shift</code>; pulsar la <code>A</code> sola no lo alterna.</p>
-<div class="center">
-<table style="width:84%;">
-<colgroup>
-<col style="width: 24%" />
-<col style="width: 60%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Elemento de la interfaz</th>
-<th style="text-align: left;">Hecho</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Etiqueta del carril</td>
-<td style="text-align: left;">el volumen muestra «Volumen», el panorama muestra «Panorama», el envío muestra «Envío &lt;ID de arista de enrutado&gt;», el parámetro de dispositivo muestra el nombre del parámetro, la macro muestra el nombre de la macro, el CC MIDI muestra «CC &lt;número&gt;»</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Insignia de lectura/escritura</td>
-<td style="text-align: left;">lectura apagada muestra «Lectura desactivada»; un modo de escritura distinto de <code>Off</code> muestra «<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>•</mo><annotation encoding="application/x-tex">\bullet</annotation></semantics></math> Escritura/Toque/Bloqueo»; ambas pueden aparecer juntas</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Color de la curva</td>
-<td style="text-align: left;">brillante cuando la lectura está activada; tenue cuando la lectura está desactivada, pero los puntos permanecen</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Bus maestro</td>
-<td style="text-align: left;">los carriles de la pista del bus maestro no se dibujan en el arreglo; la mezcla maestra permanece en la tira de la consola</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Carril vacío</td>
-<td style="text-align: left;">un carril sin puntos no persiste; la interfaz solo dibuja los carriles que ya existen en el proyecto</td>
-</tr>
-</tbody>
-</table>
-</div>
-<figure class="manual-fig">
-<img src="figures/automation-lane-overview.png" />
-<figcaption>Vista de arreglo con varios carriles de automatización visibles, incluidas bandas de volumen, panorama y parámetro de dispositivo con insignias de lectura/escritura</figcaption>
-</figure>
+<h2>Cómo se muestran los carriles</h2>
+<p>En la vista de arreglo, una pista puede tener varios carriles de automatización. Varios carriles en una pista dividen la fila de la pista en bandas iguales en un orden fijo de objetivos; un objetivo recibe una banda, y las bandas no se solapan. Los carriles son visibles por defecto. <code>Cmd/\allowbreak Ctrl+Shift+A</code> o <em>Ver STASH0 Mostrar/Ocultar carriles de automatización</em> los alterna. La etiqueta del menú dice «(Cmd/Ctrl+Shift+A)» y coincide con la vinculación real; pulsar la <code>A</code> sola no lo alterna.</p>
+<table><caption>Cómo se muestran los carriles de automatización</caption><thead><tr><th>Elemento de la interfaz</th><th>Hecho</th></tr></thead><tbody><tr><td>Etiqueta del carril</td><td>el volumen muestra «Volumen», el panorama muestra «Panorama», el envío muestra «Envío &lt;ID de arista de enrutado&gt;», el parámetro de dispositivo muestra el nombre del parámetro, la macro muestra el nombre de la macro, el CC MIDI muestra «CC &lt;número&gt;»</td></tr><tr><td>Insignia de lectura/escritura</td><td>lectura apagada muestra «Lectura desactivada»; un modo de escritura distinto de <code>Off</code> muestra «<span class="math-inline">bullet</span> Escritura/Toque/Bloqueo»; ambas pueden aparecer juntas</td></tr><tr><td>Color de la curva</td><td>brillante cuando la lectura está activada; tenue cuando la lectura está desactivada, pero los puntos permanecen</td></tr><tr><td>Bus maestro</td><td>los carriles de la pista del bus maestro no se dibujan en el arreglo; la mezcla maestra permanece en la tira de la consola</td></tr><tr><td>Carril vacío</td><td>un carril sin puntos no persiste; la interfaz solo dibuja los carriles que ya existen en el proyecto</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/automation-lane-overview.png" alt="Vista de arreglo con varios carriles de automatización visibles, incluidas bandas de volumen, panorama y parámetro de dispositivo con insignias de lectura/escritura" loading="lazy"><figcaption>Vista de arreglo con varios carriles de automatización visibles, incluidas bandas de volumen, panorama y parámetro de dispositivo con insignias de lectura/escritura</figcaption></figure>
 <p>Hacer clic en una banda de carril añade o edita un punto en esa posición: la posición horizontal se convierte en un tick, la posición vertical se convierte en un valor dentro del rango efectivo de pantalla del carril, y un punto nuevo es lineal por defecto. Si un punto existente se encuentra a menos de 8 píxeles del clic, su valor se actualiza y se conservan su curva original y su identidad; no se crea un segundo punto en el mismo tick. Este punto de entrada por clic solo puede editar puntos de un carril existente. No puede crear un carril, arrastrar un punto, eliminar un punto ni cambiar la forma de una curva.</p>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 20%" />
-<col style="width: 24%" />
-<col style="width: 46%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Acción</th>
-<th style="text-align: left;">Punto de entrada</th>
-<th style="text-align: left;">Límite</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Mostrar/ocultar</td>
-<td style="text-align: left;"><code>Cmd/Ctrl+Shift+A</code>; menú Ver</td>
-<td style="text-align: left;">visibles por defecto; sin filtro «solo pista seleccionada»</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Añadir/editar punto</td>
-<td style="text-align: left;">clic dentro de una banda de carril</td>
-<td style="text-align: left;">solo carriles existentes; a menos de 8 px cuenta como el mismo punto; el punto nuevo es lineal</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Eliminar punto</td>
-<td style="text-align: left;">sin entrada en la interfaz</td>
-<td style="text-align: left;">usa MCP <code>removeAutomationPoint</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Cambiar curva</td>
-<td style="text-align: left;">sin entrada en la interfaz</td>
-<td style="text-align: left;">escribe la <code>curve</code> del punto mediante MCP, o edita el JSON del proyecto</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Crear carril</td>
-<td style="text-align: left;">sin entrada en la interfaz</td>
-<td style="text-align: left;">escribe el primer punto (MCP <code>yeban_edit_automation</code>) o edita el JSON del proyecto</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Indicadores de lectura/escritura</td>
-<td style="text-align: left;">sin entrada en la interfaz</td>
-<td style="text-align: left;">las insignias son solo de pantalla; cambia los atributos mediante MCP <code>setAutomationLane</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<figure class="manual-fig">
-<img src="figures/automation-point-edit.png" />
-<figcaption>Un punto añadido al hacer clic dentro de una banda de carril, con su curva y su insignia de lectura/escritura visibles</figcaption>
-</figure>
-<h2 id="puntos-curvas-y-evaluación">Puntos, curvas y evaluación</h2>
+<table><caption>Puntos de entrada de la interfaz para editar puntos de automatización</caption><thead><tr><th>Acción</th><th>Punto de entrada</th><th>Límite</th></tr></thead><tbody><tr><td>Mostrar/ocultar</td><td><code>Cmd/\allowbreak Ctrl+Shift+A</code>; menú Ver</td><td>visibles por defecto; sin filtro «solo pista seleccionada»</td></tr><tr><td>Añadir/editar punto</td><td>clic dentro de una banda de carril</td><td>solo carriles existentes; a menos de 8 px cuenta como el mismo punto; el punto nuevo es lineal</td></tr><tr><td>Eliminar punto</td><td>sin entrada en la interfaz</td><td>usa MCP <code>removeAutomationPoint</code></td></tr><tr><td>Cambiar curva</td><td>sin entrada en la interfaz</td><td>escribe la <code>curve</code> del punto mediante MCP, o edita el JSON del proyecto</td></tr><tr><td>Crear carril</td><td>sin entrada en la interfaz</td><td>escribe el primer punto (MCP <code>yeban_edit_automation</code>) o edita el JSON del proyecto</td></tr><tr><td>Indicadores de lectura/escritura</td><td>sin entrada en la interfaz</td><td>las insignias son solo de pantalla; cambia los atributos mediante MCP <code>set\allowbreak Automation\allowbreak Lane</code></td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/automation-point-edit.png" alt="Un punto añadido al hacer clic dentro de una banda de carril, con su curva y su insignia de lectura/escritura visibles" loading="lazy"><figcaption>Un punto añadido al hacer clic dentro de una banda de carril, con su curva y su insignia de lectura/escritura visibles</figcaption></figure>
+<h2>Puntos, curvas y evaluación</h2>
 <p>Yeban usa un reloj entero de 960 PPQ, no muestras ni segundos en coma flotante. Conversiones comunes:</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Duración</th>
-<th style="text-align: left;">ticks</th>
-<th style="text-align: left;">Posición en 4/4</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Negra (un pulso)</td>
-<td style="text-align: left;">960</td>
-<td style="text-align: left;">un compás = cuatro pulsos = 3<span>.</span>840 ticks</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Semicorchea</td>
-<td style="text-align: left;">240</td>
-<td style="text-align: left;">un compás = dieciséis semicorcheas</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Un compás</td>
-<td style="text-align: left;">3<span>.</span>840</td>
-<td style="text-align: left;">ocho compases = 30<span>.</span>720 ticks</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>Conversiones de ticks para puntos de automatización</caption><thead><tr><th>Duración</th><th>ticks</th><th>Posición en 4/4</th></tr></thead><tbody><tr><td>Negra (un pulso)</td><td>960</td><td>un compás = cuatro pulsos = 3.840 ticks</td></tr><tr><td>Semicorchea</td><td>240</td><td>un compás = dieciséis semicorcheas</td></tr><tr><td>Un compás</td><td>3.840</td><td>ocho compases = 30.720 ticks</td></tr></tbody></table>
 <p>Entre dos puntos adyacentes, el valor se interpola usando la curva del punto izquierdo. Una curva solo cambia la forma hacia el siguiente punto; no cambia los valores de los extremos. Las cuatro curvas alcanzan ambos extremos exactamente y no se exceden:</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Nombre serializado</th>
-<th style="text-align: left;">Peso normalizado <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>u</mi><mrow><mo stretchy="true" form="prefix">(</mo><mi>t</mi><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">u(t)</annotation></semantics></math></th>
-<th style="text-align: left;">Sensación/uso</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>Linear</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math></td>
-<td style="text-align: left;">fader a velocidad constante; la más común</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>Exponential</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>t</mi><mn>2</mn></msup><annotation encoding="application/x-tex">t^2</annotation></semantics></math></td>
-<td style="text-align: left;">lento y luego rápido; «levantamiento al final»</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>Logarithmic</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>t</mi><mrow><mo stretchy="true" form="prefix">(</mo><mn>2</mn><mo>−</mo><mi>t</mi><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">t(2-t)</annotation></semantics></math></td>
-<td style="text-align: left;">rápido y luego lento; «llega al valor y luego lo mantiene»</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>SCurve</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi>t</mi><mn>2</mn></msup><mrow><mo stretchy="true" form="prefix">(</mo><mn>3</mn><mo>−</mo><mn>2</mn><mi>t</mi><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">t^2(3-2t)</annotation></semantics></math></td>
-<td style="text-align: left;">lento en ambos extremos, rápido en el medio; entregas de sección</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>Curvas de automatización; <span class="math-inline">t</span> es la posición normalizada entre dos puntos adyacentes</caption><thead><tr><th>Nombre serializado</th><th>Peso normalizado <span class="math-inline">u(t)</span></th><th>Sensación/uso</th></tr></thead><tbody><tr><td><code>Linear</code></td><td><span class="math-inline">t</span></td><td>fader a velocidad constante; la más común</td></tr><tr><td><code>Exponential</code></td><td><span class="math-inline">t<sup>2</sup></span></td><td>lento y luego rápido; «levantamiento al final»</td></tr><tr><td><code>Logarithmic</code></td><td><span class="math-inline">t(2-t)</span></td><td>rápido y luego lento; «llega al valor y luego lo mantiene»</td></tr><tr><td><code>SCurve</code></td><td><span class="math-inline">t<sup>2</sup>(3-2t)</span></td><td>lento en ambos extremos, rápido en el medio; entregas de sección</td></tr></tbody></table>
 <p>Reglas de límite:</p>
-<ul>
-<li><p>Antes del primer punto se mantiene el primer valor; después del último punto se mantiene el último valor. No hay extrapolación.</p></li>
-<li><p>Un carril vacío no tiene valor de automatización; la reproducción y la exportación recurren al valor estático.</p></li>
-<li><p>Si varios puntos comparten un tick, gana el punto con el ID de punto mayor. La interfaz actualiza un punto existente, así que la edición normal no crea duplicados en un tick.</p></li>
-<li><p>Un valor fuera del rango de pantalla lo conserva el modelo; la interfaz solo limita la posición en píxeles. No infieras «el valor se limitó» a partir de una curva que toca la parte superior de la banda.</p></li>
-</ul>
-<h2 id="interruptor-de-lectura-y-modos-de-escritura">Interruptor de lectura y modos de escritura</h2>
+<ul><li>Antes del primer punto se mantiene el primer valor; después del último punto se mantiene el último valor. No hay extrapolación.</li><li>Un carril vacío no tiene valor de automatización; la reproducción y la exportación recurren al valor estático.</li><li>Si varios puntos comparten un tick, gana el punto con el ID de punto mayor. La interfaz actualiza un punto existente, así que la edición normal no crea duplicados en un tick.</li><li>Un valor fuera del rango de pantalla lo conserva el modelo; la interfaz solo limita la posición en píxeles. No infieras «el valor se limitó» a partir de una curva que toca la parte superior de la banda.</li></ul>
+<h2>Interruptor de lectura y modos de escritura</h2>
 <p>Cada carril tiene dos estados independientes: <code>readEnabled</code> y <code>writeMode</code>. La lectura está activada por defecto. Apagarla hace que el punto de entrada de evaluación devuelva «sin valor de automatización»; la reproducción y la exportación recurren al valor estático. La curva permanece, pero ya no se aplica. La escritura es <code>Off</code> por defecto. No es un botón de grabación; es una puerta guardada en el documento.</p>
-<div class="center">
-<table style="width:88%;">
-<colgroup>
-<col style="width: 14%" />
-<col style="width: 30%" />
-<col style="width: 44%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Modo de escritura</th>
-<th style="text-align: left;">Significado diseñado</th>
-<th style="text-align: left;">Implementación actual</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>Off</code></td>
-<td style="text-align: left;">no grabar</td>
-<td style="text-align: left;">puerta cerrada; ningún gesto escribe un punto</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>Write</code></td>
-<td style="text-align: left;">escribir siempre que el parámetro cambie durante la reproducción</td>
-<td style="text-align: left;">solo escribe un punto al soltar un gesto de volumen/panorama/ganancia de graves de EQ; no hay «escritura mientras suena»</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>Touch</code></td>
-<td style="text-align: left;">escribir solo mientras se toca el control; parar al soltar</td>
-<td style="text-align: left;">misma ruta de soltado que <code>Write</code>; sin rama adicional</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>Latch</code></td>
-<td style="text-align: left;">seguir escribiendo hasta una parada explícita</td>
-<td style="text-align: left;">misma ruta de soltado que <code>Write</code>; sin «bloqueo hasta parar»</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>La interfaz actualmente pinta el estado de lectura/escritura solo como una insignia. No hay interruptor, armado de grabación ni selector de modo. Para cambiar <code>readEnabled</code>, <code>writeMode</code> o un <code>domain</code> explícito, usa MCP <code>yeban_edit_notes</code> con <code>kind: "setAutomationLane"</code> en <code>ops</code>; para eliminar todo el carril, usa <code>remove: true</code> en la misma forma. Un carril no puede crearse vacío: el modelo se niega a persistir la forma implícita «sin puntos, lectura activada, Off, sin anulación». Escribe el primer punto mediante <code>yeban_edit_automation</code>; el carril aparece con el punto, y luego se pueden cambiar sus atributos.</p>
-<h3 id="la-grabación-realmente-escribe-un-punto">La grabación realmente escribe un punto</h3>
+<table><caption>Significado diseñado de los cuatro modos de escritura y la implementación actual; los tres modos distintos de <code>Off</code> aún no están separados</caption><thead><tr><th>Modo de escritura</th><th>Significado diseñado</th><th>Implementación actual</th></tr></thead><tbody><tr><td><code>Off</code></td><td>no grabar</td><td>puerta cerrada; ningún gesto escribe un punto</td></tr><tr><td><code>Write</code></td><td>escribir siempre que el parámetro cambie durante la reproducción</td><td>solo escribe un punto al soltar un gesto de volumen/panorama/ganancia de graves de EQ; no hay «escritura mientras suena»</td></tr><tr><td><code>Touch</code></td><td>escribir solo mientras se toca el control; parar al soltar</td><td>misma ruta de soltado que <code>Write</code>; sin rama adicional</td></tr><tr><td><code>Latch</code></td><td>seguir escribiendo hasta una parada explícita</td><td>misma ruta de soltado que <code>Write</code>; sin «bloqueo hasta parar»</td></tr></tbody></table>
+<p>La interfaz actualmente pinta el estado de lectura/escritura solo como una insignia. No hay interruptor, armado de grabación ni selector de modo. Para cambiar <code>readEnabled</code>, <code>writeMode</code> o un <code>domain</code> explícito, usa MCP <code>yeban_edit_notes</code> con <code>kind: &quot;set\allowbreak Automation\allowbreak Lane&quot;</code> en <code>ops</code>; para eliminar todo el carril, usa <code>remove: true</code> en la misma forma. Un carril no puede crearse vacío: el modelo se niega a persistir la forma implícita «sin puntos, lectura activada, Off, sin anulación». Escribe el primer punto mediante <code>yeban_edit_automation</code>; el carril aparece con el punto, y luego se pueden cambiar sus atributos.</p>
+<h3>La grabación realmente escribe un punto</h3>
 <p>La grabación de automatización ocurre solo durante la reproducción y solo al soltar un gesto. Exactamente tres gestos escriben actualmente un punto:</p>
-<ol>
-<li><p>el fader de pista del mezclador (<code>TrackVolume</code>);</p></li>
-<li><p>el control de panorama de pista del mezclador (<code>TrackPan</code>);</p></li>
-<li><p>la ganancia de estante de graves de la EQ en el rack de dispositivos (<code>DeviceParam</code>, solo el parámetro de ganancia de graves de la EQ).</p></li>
-</ol>
+<ol><li>el fader de pista del mezclador (<code>TrackVolume</code>);</li><li>el control de panorama de pista del mezclador (<code>TrackPan</code>);</li><li>la ganancia de estante de graves de la EQ en el rack de dispositivos (<code>DeviceParam</code>, solo el parámetro de ganancia de graves de la EQ).</li></ol>
 <p>Al soltar, se captura el tick actual del cabezal de reproducción y se escribe un punto. Los valores intermedios durante el arrastre no forman una curva. Pulsar y soltar sin movimiento, arrastrar de vuelta al valor original, la reproducción detenida, un carril que falta y <code>writeMode: Off</code> no escriben nada. Los deslizadores de ganancia de envío, las macros y el CC MIDI no tienen ruta de grabación automática. El deslizador de ganancia de envío cambia la ganancia de la arista de enrutado; no escribe un punto <code>SendGain</code>.</p>
 <p>Así que en la compilación actual el significado práctico de un modo de escritura es «¿permite este carril que se escriba un punto al soltar?», no cuatro comportamientos distintos de grabación. Para una curva continua, coloca puntos haciendo clic o escríbelos en lote mediante MCP.</p>
-<h2 id="escritura-de-los-cuatro-objetivos-principales">Escritura de los cuatro objetivos principales</h2>
-<h3 id="volumen">Volumen</h3>
-<p>Los valores de <code>TrackVolume</code> son dB absolutos, no un desplazamiento respecto al fader. Cuando existe automatización, el <code>volume_db</code> estático es sustituido por la curva; solo sin automatización se usa el valor estático. Si toda la canción debe situarse cerca de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB, escribe también <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> en la curva; no escribas <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> y esperes que se sume al fader.</p>
-<p>Uso por secciones: baja en la estrofa, restaura en el estribillo, desvanece en el outro. Ejemplo de ocho compases en 4/4 (30<span>.</span>720 ticks):</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Tick</th>
-<th style="text-align: left;">Compás</th>
-<th style="text-align: left;">Valor</th>
-<th style="text-align: left;">Intención</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">0</td>
-<td style="text-align: left;">1</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> dB</td>
-<td style="text-align: left;">la intro empieza muy baja</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">7<span>.</span>680</td>
-<td style="text-align: left;">3</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB</td>
-<td style="text-align: left;">entra la estrofa</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">15<span>.</span>360</td>
-<td style="text-align: left;">5</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB</td>
-<td style="text-align: left;">el estribillo a fader completo</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">23<span>.</span>040</td>
-<td style="text-align: left;">7</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB</td>
-<td style="text-align: left;">se mantiene</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">30<span>.</span>720</td>
-<td style="text-align: left;">9 (final)</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dB</td>
-<td style="text-align: left;">el outro retrocede</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h3 id="panorama">Panorama</h3>
-<p>Los valores de <code>TrackPan</code> son posiciones absolutas de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math>. Usan la ley de panorama y la regla de «identidad central» del capítulo 7: a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> ambos canales se multiplican por 1; en cuanto el valor sale del centro, cae sobre la ley seleccionada. La ley predeterminada de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dB tiene un salto de 3,01 dB entre el centro y el valor distinto de cero más pequeño. Automatizar de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> hacia <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>,</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">0,6</annotation></semantics></math> produce por tanto ese salto cuando la curva sale del centro; no lo uses para una apertura continua desde el medio. Para evitar el salto, mantente en el centro durante la sección o empieza desde un valor distinto de cero y no cruces nunca el <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>.</p>
-<p>Ejemplo: mantén el centro en la estrofa, abre el material estéreo a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>0</mn><mo>,</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">\pm0,6</annotation></semantics></math> en el estribillo, vuelve al centro en el outro:</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Tick</th>
-<th style="text-align: left;">Compás</th>
-<th style="text-align: left;">Valor</th>
-<th style="text-align: left;">Intención</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">0</td>
-<td style="text-align: left;">1</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
-<td style="text-align: left;">intro centrada</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">7<span>.</span>680</td>
-<td style="text-align: left;">3</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
-<td style="text-align: left;">la estrofa sigue centrada</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">15<span>.</span>360</td>
-<td style="text-align: left;">5</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>0</mn><mo>,</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">+0,6</annotation></semantics></math></td>
-<td style="text-align: left;">el estribillo se abre a la derecha</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">23<span>.</span>040</td>
-<td style="text-align: left;">7</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>0</mn><mo>,</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">+0,6</annotation></semantics></math></td>
-<td style="text-align: left;">se mantiene</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">30<span>.</span>720</td>
-<td style="text-align: left;">9 (final)</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
-<td style="text-align: left;">vuelta al centro</td>
-</tr>
-</tbody>
-</table>
-</div>
+<h2>Escritura de los cuatro objetivos principales</h2>
+<h3>Volumen</h3>
+<p>Los valores de <code>TrackVolume</code> son dB absolutos, no un desplazamiento respecto al fader. Cuando existe automatización, el <code>volume_db</code> estático es sustituido por la curva; solo sin automatización se usa el valor estático. Si toda la canción debe situarse cerca de <span class="math-inline">-6</span> dB, escribe también <span class="math-inline">-6</span> en la curva; no escribas <span class="math-inline">0</span> y esperes que se sume al fader.</p>
+<p>Uso por secciones: baja en la estrofa, restaura en el estribillo, desvanece en el outro. Ejemplo de ocho compases en 4/4 (30.720 ticks):</p>
+<table><caption>Ejemplo de automatización de volumen; los valores son dB absolutos</caption><thead><tr><th>Tick</th><th>Compás</th><th>Valor</th><th>Intención</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">-18</span> dB</td><td>la intro empieza muy baja</td></tr><tr><td>7.680</td><td>3</td><td><span class="math-inline">-6</span> dB</td><td>entra la estrofa</td></tr><tr><td>15.360</td><td>5</td><td><span class="math-inline">0</span> dB</td><td>el estribillo a fader completo</td></tr><tr><td>23.040</td><td>7</td><td><span class="math-inline">0</span> dB</td><td>se mantiene</td></tr><tr><td>30.720</td><td>9 (final)</td><td><span class="math-inline">-12</span> dB</td><td>el outro retrocede</td></tr></tbody></table>
+<h3>Panorama</h3>
+<p>Los valores de <code>TrackPan</code> son posiciones absolutas de <span class="math-inline">-1</span> a <span class="math-inline">+1</span>. Usan la ley de panorama y la regla de «identidad central» del capítulo 7: a <span class="math-inline">0</span> ambos canales se multiplican por 1; en cuanto el valor sale del centro, cae sobre la ley seleccionada. La ley predeterminada de <span class="math-inline">-3</span> dB tiene un salto de 3,01 dB entre el centro y el valor distinto de cero más pequeño. Automatizar de <span class="math-inline">0</span> hacia <span class="math-inline">0,6</span> produce por tanto ese salto cuando la curva sale del centro; no lo uses para una apertura continua desde el medio. Para evitar el salto, mantente en el centro durante la sección o empieza desde un valor distinto de cero y no cruces nunca el <span class="math-inline">0</span>.</p>
+<p>Ejemplo: mantén el centro en la estrofa, abre el material estéreo a <span class="math-inline">pm0,6</span> en el estribillo, vuelve al centro en el outro:</p>
+<table><caption>Ejemplo de automatización de panorama; apertura en el estribillo, vuelta al centro en el outro</caption><thead><tr><th>Tick</th><th>Compás</th><th>Valor</th><th>Intención</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">0</span></td><td>intro centrada</td></tr><tr><td>7.680</td><td>3</td><td><span class="math-inline">0</span></td><td>la estrofa sigue centrada</td></tr><tr><td>15.360</td><td>5</td><td><span class="math-inline">+0,6</span></td><td>el estribillo se abre a la derecha</td></tr><tr><td>23.040</td><td>7</td><td><span class="math-inline">+0,6</span></td><td>se mantiene</td></tr><tr><td>30.720</td><td>9 (final)</td><td><span class="math-inline">0</span></td><td>vuelta al centro</td></tr></tbody></table>
 <p>Si la fuente es mono, la automatización de panorama solo cambia la distribución izquierda/derecha; no crea información estéreo nueva. La anchura sigue perteneciendo a la etapa M/S de la tira de canal (capítulo 7).</p>
-<h3 id="envíos">Envíos</h3>
-<p><code>SendGain</code> se dirige a una arista de enrutado, no al «envío número tres». La fila de envío de la interfaz no muestra el ID de la arista; la etiqueta del carril muestra «Envío &lt;ID de arista&gt;». Lee el <code>edgeId</code> de una consulta de proyecto o del JSON del proyecto. El valor es la ganancia absoluta de la arista en dB, no un desplazamiento respecto al envío estático. Cuando el <code>gain_db</code> de la arista es <code>None</code>, el valor estático es la unidad 0 dB. Si el envío estático es <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB, el primer punto de la curva también debe ser <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>; de lo contrario, activar la automatización salta el envío a 0 dB.</p>
-<p>Ejemplo: mantén <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB en la estrofa, haz un breve impulso de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">+3</annotation></semantics></math> dB en el primer pulso del estribillo y luego vuelve a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>:</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Tick</th>
-<th style="text-align: left;">Compás</th>
-<th style="text-align: left;">Valor</th>
-<th style="text-align: left;">Intención</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">0</td>
-<td style="text-align: left;">1</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB</td>
-<td style="text-align: left;">coincide con el envío estático</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">15<span>.</span>360</td>
-<td style="text-align: left;">5</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB</td>
-<td style="text-align: left;">el inicio del estribillo sigue mantenido</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">17<span>.</span>280</td>
-<td style="text-align: left;">5,5</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dB</td>
-<td style="text-align: left;">impulso breve</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">19<span>.</span>200</td>
-<td style="text-align: left;">6</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB</td>
-<td style="text-align: left;">vuelta al envío estático</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">30<span>.</span>720</td>
-<td style="text-align: left;">9 (final)</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB</td>
-<td style="text-align: left;">se mantiene</td>
-</tr>
-</tbody>
-</table>
-</div>
+<h3>Envíos</h3>
+<p><code>SendGain</code> se dirige a una arista de enrutado, no al «envío número tres». La fila de envío de la interfaz no muestra el ID de la arista; la etiqueta del carril muestra «Envío &lt;ID de arista&gt;». Lee el <code>edgeId</code> de una consulta de proyecto o del JSON del proyecto. El valor es la ganancia absoluta de la arista en dB, no un desplazamiento respecto al envío estático. Cuando el <code>gain_db</code> de la arista es <code>None</code>, el valor estático es la unidad 0 dB. Si el envío estático es <span class="math-inline">-6</span> dB, el primer punto de la curva también debe ser <span class="math-inline">-6</span>; de lo contrario, activar la automatización salta el envío a 0 dB.</p>
+<p>Ejemplo: mantén <span class="math-inline">-6</span> dB en la estrofa, haz un breve impulso de <span class="math-inline">+3</span> dB en el primer pulso del estribillo y luego vuelve a <span class="math-inline">-6</span>:</p>
+<table><caption>Ejemplo de automatización de ganancia de envío; los valores son dB absolutos</caption><thead><tr><th>Tick</th><th>Compás</th><th>Valor</th><th>Intención</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">-6</span> dB</td><td>coincide con el envío estático</td></tr><tr><td>15.360</td><td>5</td><td><span class="math-inline">-6</span> dB</td><td>el inicio del estribillo sigue mantenido</td></tr><tr><td>17.280</td><td>5,5</td><td><span class="math-inline">-3</span> dB</td><td>impulso breve</td></tr><tr><td>19.200</td><td>6</td><td><span class="math-inline">-6</span> dB</td><td>vuelta al envío estático</td></tr><tr><td>30.720</td><td>9 (final)</td><td><span class="math-inline">-6</span> dB</td><td>se mantiene</td></tr></tbody></table>
 <p>El deslizador de ganancia de envío no escribe un punto <code>SendGain</code>; la curva anterior debe colocarse haciendo clic en un carril o mediante MCP. El resultado en vivo depende de si la arista realmente lleva audio. Las aristas con aterrizaje en vivo se aplican en la monitorización; las aristas que faltan, solo de sidechain, con origen en un bus o con origen en una pista no renderizable se aplican solo en la exportación sin conexión.</p>
-<h3 id="efectos">Efectos</h3>
+<h3>Efectos</h3>
 <p><code>DeviceParam</code> se dirige a «el parámetro en la ranura de dispositivo N, índice de parámetro M». Los valores están en la unidad nativa del parámetro; el modelo no declara un rango genérico. El eje vertical usa un <code>domain</code> explícito del carril o se adapta al mínimo y al máximo de la curva. En la interfaz, solo la ganancia de estante de graves de la EQ tiene una entrada arrastrable de automatización de parámetros; otros parámetros de dispositivo solo pueden escribirse mediante MCP.</p>
-<p>Ejemplo: ganancia de estante de graves de la EQ (rango de parámetro de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB, predeterminado 0 dB) ligeramente cortada en la estrofa y ligeramente realzada en el estribillo:</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Tick</th>
-<th style="text-align: left;">Compás</th>
-<th style="text-align: left;">Valor</th>
-<th style="text-align: left;">Intención</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">0</td>
-<td style="text-align: left;">1</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">-2</annotation></semantics></math> dB</td>
-<td style="text-align: left;">estrofa ligeramente más delgada</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">15<span>.</span>360</td>
-<td style="text-align: left;">5</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">-2</annotation></semantics></math> dB</td>
-<td style="text-align: left;">se mantiene antes del estribillo</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">17<span>.</span>280</td>
-<td style="text-align: left;">5,5</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">+3</annotation></semantics></math> dB</td>
-<td style="text-align: left;">levanta el estante de graves en el estribillo</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">23<span>.</span>040</td>
-<td style="text-align: left;">7</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">+3</annotation></semantics></math> dB</td>
-<td style="text-align: left;">se mantiene</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">30<span>.</span>720</td>
-<td style="text-align: left;">9 (final)</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">-2</annotation></semantics></math> dB</td>
-<td style="text-align: left;">vuelta al valor de la estrofa</td>
-</tr>
-</tbody>
-</table>
-</div>
-<figure class="manual-fig">
-<img src="figures/automation-device-param.png" />
-<figcaption>La ganancia de estante de graves de la EQ en el rack de dispositivos y el carril de parámetro de dispositivo correspondiente; ambos usan el mismo índice de ranura</figcaption>
-</figure>
+<p>Ejemplo: ganancia de estante de graves de la EQ (rango de parámetro de <span class="math-inline">-18</span> a <span class="math-inline">+18</span> dB, predeterminado 0 dB) ligeramente cortada en la estrofa y ligeramente realzada en el estribillo:</p>
+<table><caption>Ejemplo de automatización de ganancia de estante de graves de la EQ; los valores están en los dB nativos del parámetro</caption><thead><tr><th>Tick</th><th>Compás</th><th>Valor</th><th>Intención</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">-2</span> dB</td><td>estrofa ligeramente más delgada</td></tr><tr><td>15.360</td><td>5</td><td><span class="math-inline">-2</span> dB</td><td>se mantiene antes del estribillo</td></tr><tr><td>17.280</td><td>5,5</td><td><span class="math-inline">+3</span> dB</td><td>levanta el estante de graves en el estribillo</td></tr><tr><td>23.040</td><td>7</td><td><span class="math-inline">+3</span> dB</td><td>se mantiene</td></tr><tr><td>30.720</td><td>9 (final)</td><td><span class="math-inline">-2</span> dB</td><td>vuelta al valor de la estrofa</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/automation-device-param.png" alt="La ganancia de estante de graves de la EQ en el rack de dispositivos y el carril de parámetro de dispositivo correspondiente; ambos usan el mismo índice de ranura" loading="lazy"><figcaption>La ganancia de estante de graves de la EQ en el rack de dispositivos y el carril de parámetro de dispositivo correspondiente; ambos usan el mismo índice de ranura</figcaption></figure>
 <p>Un carril de parámetro de dispositivo guarda un índice de ranura, no una identidad de dispositivo. Insertar o eliminar un dispositivo antes del objetivo hace que la misma ranura apunte al parámetro de otro dispositivo con el mismo índice. Yeban no tiene direccionamiento estable con <code>device_id</code> para este carril. Después de cambiar la cadena de dispositivos, vuelve a comprobar el punto de aterrizaje del carril.</p>
-<h2 id="diseño-de-curvas-por-sección-de-canción">Diseño de curvas por sección de canción</h2>
+<h2>Diseño de curvas por sección de canción</h2>
 <p>Traduce «sección» a un rango de ticks y luego decide qué objetivo lleva cada cambio. No apiles todo sobre el volumen:</p>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 14%" />
-<col style="width: 18%" />
-<col style="width: 24%" />
-<col style="width: 30%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Sección</th>
-<th style="text-align: left;">Rango de ticks</th>
-<th style="text-align: left;">Objetivo principal</th>
-<th style="text-align: left;">Forma</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Intro</td>
-<td style="text-align: left;">0–7<span>.</span>680</td>
-<td style="text-align: left;">volumen</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>, lineal o curva en S</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Estrofa</td>
-<td style="text-align: left;">7<span>.</span>680–15<span>.</span>360</td>
-<td style="text-align: left;">volumen, panorama</td>
-<td style="text-align: left;">volumen <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>; el panorama se mantiene centrado</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Estribillo</td>
-<td style="text-align: left;">15<span>.</span>360–23<span>.</span>040</td>
-<td style="text-align: left;">volumen, envío, efecto</td>
-<td style="text-align: left;">volumen 0; impulso breve de envío; pequeño realce de estante de graves de la EQ</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Outro</td>
-<td style="text-align: left;">23<span>.</span>040–30<span>.</span>720</td>
-<td style="text-align: left;">volumen, panorama</td>
-<td style="text-align: left;">volumen de vuelta a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math>; panorama de vuelta al centro</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>Asignación de automatización para un plan de secciones de ocho compases</caption><thead><tr><th>Sección</th><th>Rango de ticks</th><th>Objetivo principal</th><th>Forma</th></tr></thead><tbody><tr><td>Intro</td><td>0–7.680</td><td>volumen</td><td><span class="math-inline">-18</span> a <span class="math-inline">-6</span>, lineal o curva en S</td></tr><tr><td>Estrofa</td><td>7.680–15.360</td><td>volumen, panorama</td><td>volumen <span class="math-inline">-6</span>; el panorama se mantiene centrado</td></tr><tr><td>Estribillo</td><td>15.360–23.040</td><td>volumen, envío, efecto</td><td>volumen 0; impulso breve de envío; pequeño realce de estante de graves de la EQ</td></tr><tr><td>Outro</td><td>23.040–30.720</td><td>volumen, panorama</td><td>volumen de vuelta a <span class="math-inline">-12</span>; panorama de vuelta al centro</td></tr></tbody></table>
 <p>Flujo de trabajo:</p>
-<ol>
-<li><p>Fija primero los valores estáticos: el fader, el panorama, la cantidad de envío y el parámetro de dispositivo son la línea base «sin automatización».</p></li>
-<li><p>Para crear un carril, escribe el primer punto mediante MCP para que el carril exista; luego fija la lectura/escritura y el dominio de pantalla con <code>setAutomationLane</code>.</p></li>
-<li><p>En la vista de arreglo, usa <code>Cmd/Ctrl+Shift+A</code> para confirmar que el carril es visible; haz clic en los puntos, o escribe un lote mediante MCP.</p></li>
-<li><p>Para grabar, confirma que el <code>writeMode</code> del carril no es <code>Off</code>, inicia la reproducción, arrastra el fader/panorama/estante de graves de la EQ y suelta para escribir un punto.</p></li>
-<li><p>Lee de vuelta mediante <code>yeban_edit_automation</code> con <code>ticks</code>; comprueba si <code>source</code> es <code>automation</code> o <code>static</code>.</p></li>
-<li><p>Antes de exportar, confirma que el interruptor de lectura está activado; un carril apagado tampoco se aplica en la exportación.</p></li>
-</ol>
+<ol><li>Fija primero los valores estáticos: el fader, el panorama, la cantidad de envío y el parámetro de dispositivo son la línea base «sin automatización».</li><li>Para crear un carril, escribe el primer punto mediante MCP para que el carril exista; luego fija la lectura/escritura y el dominio de pantalla con <code>set\allowbreak Automation\allowbreak Lane</code>.</li><li>En la vista de arreglo, usa <code>Cmd/\allowbreak Ctrl+Shift+A</code> para confirmar que el carril es visible; haz clic en los puntos, o escribe un lote mediante MCP.</li><li>Para grabar, confirma que el <code>writeMode</code> del carril no es <code>Off</code>, inicia la reproducción, arrastra el fader/panorama/estante de graves de la EQ y suelta para escribir un punto.</li><li>Lee de vuelta mediante <code>yeban_edit_automation</code> con <code>ticks</code>; comprueba si <code>source</code> es <code>automation</code> o <code>static</code>.</li><li>Antes de exportar, confirma que el interruptor de lectura está activado; un carril apagado tampoco se aplica en la exportación.</li></ol>
 <p>La monitorización en vivo y la exportación sin conexión no tienen los mismos puntos de aterrizaje. Mantenlos separados:</p>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 22%" />
-<col style="width: 26%" />
-<col style="width: 42%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Objetivo</th>
-<th style="text-align: left;">Monitorización en vivo</th>
-<th style="text-align: left;">Exportación sin conexión</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>TrackVolume</code></td>
-<td style="text-align: left;">se aplica</td>
-<td style="text-align: left;">se aplica</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>TrackPan</code></td>
-<td style="text-align: left;">se aplica</td>
-<td style="text-align: left;">se aplica</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>SendGain</code></td>
-<td style="text-align: left;">se aplica cuando la arista lleva audio</td>
-<td style="text-align: left;">se aplica; una arista sin aterrizaje en vivo se aplica solo en la exportación</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>DeviceParam</code></td>
-<td style="text-align: left;">solo <code>output_gain_db</code> en la fuente de la tira de canal se aplica</td>
-<td style="text-align: left;">se aplican los parámetros escalares de la cadena de inserción; los nombres desconocidos no</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>Macro</code></td>
-<td style="text-align: left;">no se aplica</td>
-<td style="text-align: left;">no se aplica</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>MidiCc</code></td>
-<td style="text-align: left;">no se aplica</td>
-<td style="text-align: left;">se aplica</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>Dónde aterriza la automatización en la monitorización y en la exportación</caption><thead><tr><th>Objetivo</th><th>Monitorización en vivo</th><th>Exportación sin conexión</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>se aplica</td><td>se aplica</td></tr><tr><td><code>TrackPan</code></td><td>se aplica</td><td>se aplica</td></tr><tr><td><code>SendGain</code></td><td>se aplica cuando la arista lleva audio</td><td>se aplica; una arista sin aterrizaje en vivo se aplica solo en la exportación</td></tr><tr><td><code>DeviceParam</code></td><td>solo <code>output_gain_db</code> en la fuente de la tira de canal se aplica</td><td>se aplican los parámetros escalares de la cadena de inserción; los nombres desconocidos no</td></tr><tr><td><code>Macro</code></td><td>no se aplica</td><td>no se aplica</td></tr><tr><td><code>MidiCc</code></td><td>no se aplica</td><td>se aplica</td></tr></tbody></table>
 <p>Esto significa que «gire el estante de graves de la EQ mientras monitorizaba y grabé un punto» no significa «oí el cambio de EQ». El estante de graves de la EQ es un <code>DeviceParam</code>; la ruta en vivo no tiene ranura para él. El punto se escribe en el proyecto, pero la monitorización no lo ejecuta; la exportación sí. No juzgues esta curva solo por la monitorización; renderiza al menos una vez para comprobarla.</p>
-<h2 id="aún-no-ofrecido-y-límites">Aún no ofrecido, y límites</h2>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 36%" />
-<col style="width: 54%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Petición</th>
-<th style="text-align: left;">Estado actual en Yeban</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Crear/eliminar carriles en la interfaz</td>
-<td style="text-align: left;">solo escribiendo un punto o editando el proyecto; sin menú «añadir objetivo de automatización»</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Arrastrar puntos, selección por marco, borrado en lote</td>
-<td style="text-align: left;">ninguno; el clic solo añade/edita un punto</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Cambiar la curva de un punto</td>
-<td style="text-align: left;">ninguno; el clic conserva la curva, los puntos nuevos son lineales</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Interruptores de lectura/escritura y selector de modo</td>
-<td style="text-align: left;">ninguno; las insignias son de solo lectura, los atributos cambian mediante MCP</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Separación de <code>Write</code>/<code>Touch</code>/<code>Latch</code></td>
-<td style="text-align: left;">ninguna; los tres modos distintos de <code>Off</code> escriben un punto al soltar</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Grabación continua de fader</td>
-<td style="text-align: left;">ninguna; una soltada escribe un punto</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Grabación del deslizador de ganancia de envío</td>
-<td style="text-align: left;">ninguna; el deslizador solo cambia la ganancia estática de enrutado</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Grabación de macro/CC MIDI</td>
-<td style="text-align: left;">ninguna</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Contenedor de automatización a nivel de sección</td>
-<td style="text-align: left;">ninguno; las curvas viven en el eje de ticks de la pista y no se mueven con las secciones</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Visualización de carriles del bus maestro</td>
-<td style="text-align: left;">el arreglo no dibuja los carriles del bus maestro</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Identidad estable de parámetro de dispositivo</td>
-<td style="text-align: left;">ninguna; los carriles guardan índices de ranura y pueden derivar cuando cambia la cadena</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Adelgazamiento/simplificación de puntos</td>
-<td style="text-align: left;">ninguno; se conserva cada punto guardado</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 id="pista-de-referencia-y-consejo-de-ingeniero-de-mezcla">Pista de referencia y consejo de ingeniero de mezcla</h2>
+<h2>Aún no ofrecido, y límites</h2>
+<table><caption>Límites actuales de la mezcla con automatización</caption><thead><tr><th>Petición</th><th>Estado actual en Yeban</th></tr></thead><tbody><tr><td>Crear/eliminar carriles en la interfaz</td><td>solo escribiendo un punto o editando el proyecto; sin menú «añadir objetivo de automatización»</td></tr><tr><td>Arrastrar puntos, selección por marco, borrado en lote</td><td>ninguno; el clic solo añade/edita un punto</td></tr><tr><td>Cambiar la curva de un punto</td><td>ninguno; el clic conserva la curva, los puntos nuevos son lineales</td></tr><tr><td>Interruptores de lectura/escritura y selector de modo</td><td>ninguno; las insignias son de solo lectura, los atributos cambian mediante MCP</td></tr><tr><td>Separación de <code>Write</code>/<code>Touch</code>/<code>Latch</code></td><td>ninguna; los tres modos distintos de <code>Off</code> escriben un punto al soltar</td></tr><tr><td>Grabación continua de fader</td><td>ninguna; una soltada escribe un punto</td></tr><tr><td>Grabación del deslizador de ganancia de envío</td><td>ninguna; el deslizador solo cambia la ganancia estática de enrutado</td></tr><tr><td>Grabación de macro/CC MIDI</td><td>ninguna</td></tr><tr><td>Contenedor de automatización a nivel de sección</td><td>ninguno; las curvas viven en el eje de ticks de la pista y no se mueven con las secciones</td></tr><tr><td>Visualización de carriles del bus maestro</td><td>el arreglo no dibuja los carriles del bus maestro</td></tr><tr><td>Identidad estable de parámetro de dispositivo</td><td>ninguna; los carriles guardan índices de ranura y pueden derivar cuando cambia la cadena</td></tr><tr><td>Adelgazamiento/simplificación de puntos</td><td>ninguno; se conserva cada punto guardado</td></tr></tbody></table>
+<h2>Pista de referencia y consejo de ingeniero de mezcla</h2>
 <p><strong>Pista de referencia: Adele, «Rolling in the Deep».</strong> Gran parte del impulso dramático de la canción proviene de la automatización de nivel y ambiencia sección por sección: retirar el acompañamiento para la narración íntima de la estrofa y luego elevar la energía vocal y de conjunto hacia el estribillo.</p>
-<blockquote>
-<p><strong>Consejo.</strong> <strong>Enfoque de Andrew Scheps</strong> (fuente: entrevistas de <em>Sound On Sound</em> y <em>Mix With The Masters</em>): No aplanes la dinámica musical con una compresión estática excesiva; deja que la compresión dome los picos y luego escribe automatización de volumen para dar forma a las frases y al levantamiento del estribillo.<br />
-<strong>En Yeban</strong>: Abre los carriles de automatización de volumen de la voz principal y del acompañamiento, añade un levantamiento de estribillo de +0,5 a +1,5 dB en la voz, y sube los envíos de efecto en los finales de frases clave.</p>
-</blockquote>
-<h2 id="ejercicio">Ejercicio</h2>
-<blockquote>
-<p><strong>Ejercicio.</strong></p>
-<ol>
-<li><p>Dibuja cuatro compases de automatización de volumen: compás 1 estático, subida en el compás 2, bajada en el compás 3, compás 4 estático. Confirma que la curva y el sonido coinciden en la reproducción.</p></li>
-<li><p>Compara un fader estático con automatización en la misma sección; anota si la automatización cambia realmente el nivel o solo la pantalla.</p></li>
-<li><p>Comprueba el interruptor de lectura/escritura: graba un punto, para, y confirma que los movimientos manuales posteriores del fader no escribieron puntos nuevos.</p></li>
-</ol>
-</blockquote>
-<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Sección</th>
-<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Las capas de la automatización</td>
-<td style="text-align: left;"><code>automation-layers</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Cómo se muestran los carriles</td>
-<td style="text-align: left;"><code>automation-lanes</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Puntos, curvas y evaluación</td>
-<td style="text-align: left;"><code>automation-points-curves</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Interruptor de lectura y modos de escritura</td>
-<td style="text-align: left;"><code>automation-read-write</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">La grabación escribe un punto</td>
-<td style="text-align: left;"><code>automation-record-one-point</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Automatización de volumen</td>
-<td style="text-align: left;"><code>automation-volume</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Automatización de panorama</td>
-<td style="text-align: left;"><code>automation-pan</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Automatización de envío</td>
-<td style="text-align: left;"><code>automation-send</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Automatización de efectos</td>
-<td style="text-align: left;"><code>automation-device-param</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Diseño por secciones y aterrizaje</td>
-<td style="text-align: left;"><code>automation-section-plan</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Límites actuales</td>
-<td style="text-align: left;"><code>automation-gaps</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
-<ul>
-<li><p><a href="https://www.ableton.com/en/blog/" class="uri">https://www.ableton.com/en/blog/</a> — Blog de Ableton: observa carriles de automatización y casos de cambio de sección, y completa el criterio de cuándo moverse y cuánto.</p></li>
-<li><p><a href="https://github.com/gradetwo/yeban" class="uri">https://github.com/gradetwo/yeban</a> — Repositorio de Yeban: comprueba la fuente para conocer los límites reales de objetivos, carriles e indicadores de lectura/escritura de automatización.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='08-automation.html';
+<aside class="note"><p><strong>Enfoque de Andrew Scheps</strong> (fuente: entrevistas de <em>Sound On Sound</em> y <em>Mix With The Masters</em>): No aplanes la dinámica musical con una compresión estática excesiva; deja que la compresión dome los picos y luego escribe automatización de volumen para dar forma a las frases y al levantamiento del estribillo.<br>
+<strong>En Yeban</strong>: Abre los carriles de automatización de volumen de la voz principal y del acompañamiento, añade un levantamiento de estribillo de +0,5 a +1,5 dB en la voz, y sube los envíos de efecto en los finales de frases clave.</p></aside>
+<h2>Ejercicio</h2>
+<aside class="note"><ol><li>Dibuja cuatro compases de automatización de volumen: compás 1 estático, subida en el compás 2, bajada en el compás 3, compás 4 estático. Confirma que la curva y el sonido coinciden en la reproducción.</li><li>Compara un fader estático con automatización en la misma sección; anota si la automatización cambia realmente el nivel o solo la pantalla.</li><li>Comprueba el interruptor de lectura/escritura: graba un punto, para, y confirma que los movimientos manuales posteriores del fader no escribieron puntos nuevos.</li></ol></aside>
+<h2>Mapa de temas de ayuda</h2>
+<table><caption>Mapa de temas de ayuda del capítulo 8</caption><thead><tr><th>Sección</th><th>Ancla de ayuda en la aplicación</th></tr></thead><tbody><tr><td>Las capas de la automatización</td><td><code>automation-layers</code></td></tr><tr><td>Cómo se muestran los carriles</td><td><code>automation-lanes</code></td></tr><tr><td>Puntos, curvas y evaluación</td><td><code>automation-points-curves</code></td></tr><tr><td>Interruptor de lectura y modos de escritura</td><td><code>automation-read-write</code></td></tr><tr><td>La grabación escribe un punto</td><td><code>automation-record-one-point</code></td></tr><tr><td>Automatización de volumen</td><td><code>automation-volume</code></td></tr><tr><td>Automatización de panorama</td><td><code>automation-pan</code></td></tr><tr><td>Automatización de envío</td><td><code>automation-send</code></td></tr><tr><td>Automatización de efectos</td><td><code>automation-device-param</code></td></tr><tr><td>Diseño por secciones y aterrizaje</td><td><code>automation-section-plan</code></td></tr><tr><td>Límites actuales</td><td><code>automation-gaps</code></td></tr></tbody></table>
+<h2>Lecturas recomendadas</h2>
+<ul><li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Blog de Ableton: observa carriles de automatización y casos de cambio de sección, y completa el criterio de cuándo moverse y cuánto.</li><li><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — Repositorio de Yeban: comprueba la fuente para conocer los límites reales de objetivos, carriles e indicadores de lectura/escritura de automatización.</li></ul>
+<nav class="manual-pager"><a href="07-stereo-image.html">← Imagen estéreo y panorama</a><a href="09-bus-mastering.html">Introducción a los buses y la masterización →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE="08-automation.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

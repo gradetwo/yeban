@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ejercicios de diseño de sonido — Instrumentos y sintetizadores — 夜半 Yeban</title>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ejercicios de diseño de sonido — Instrumentos y diseño sonoro de Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Instrumentos y sintetizadores</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Instrumentos y diseño sonoro de Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,407 +12,142 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="ejercicios-de-diseño-de-sonido">Ejercicios de diseño de sonido</h1>
-<blockquote>
-<p>不积跬步，无以至千里；不积小流，无以成江海。<br />
-<em>《荀子·劝学》 / Xunzi, "Encouraging Learning" (Quan Xue)</em><br />
-Traducción: Sin pequeños pasos no se llega a mil li; sin pequeños arroyos no se forma un río ni un mar. Nota: el diseño de sonido crece a partir de pequeños ejercicios repetidos — cambia un parámetro, escucha una vez.</p>
-</blockquote>
-<p>Este capítulo convierte los nueve parámetros de los dos capítulos anteriores en tres ejercicios con escenas emocionales: un pad, un lead y un bajo. Cada escena pregunta primero “¿quién escucha, a qué distancia está, hay peligro?”, y luego traduce ese juicio a los nueve parámetros; cada ejercicio parte del sintetizador predeterminado y cambia solo los nueve parámetros, sin tocar EQ, reverberación ni compresión, y sin suponer ADSR, LFO, envolvente de filtro, glide ni suboscilador. La emoción no es un efecto que se añade al final; es una decisión sobre dónde debe situarse el sonido.</p>
-<p>Cada uno de los tres ejercicios tiene una coordenada de escucha: el chorus del Juno enseña al pad a ser “fino pero ancho”, el filtro en escalera del Minimoog enseña al lead a ser “escaso pero pesado”, y la larga cola del TR-808 enseña al bajo a ser “profundo, no explosivo”. No están ahí para que repliques el hardware; dan a los parámetros una referencia auditiva. Cuando dudes entre 1600 Hz y 2200 Hz, pregunta primero qué anchura necesita esta habitación y luego gira el mando. La envolvente es siempre el ADSR fijo de 5 ms de ataque, 80 ms de caída, sostenido 0,7 y 50 ms de liberación. Un “pad” aquí es un timbre y un acorde, no un fundido de entrada lento.</p>
-<div class="center">
-<blockquote>
-<p><em>Figura vectorial disponible en la edición PDF.</em></p>
-</blockquote>
-</div>
-<h2 id="antes-de-empezar-nueve-parámetros-y-una-envolvente-fija">Antes de empezar: nueve parámetros y una envolvente fija</h2>
-<p>Los nueve parámetros se dividen en tres grupos: filtro <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>; tablas de ondas de oscilador <code>osc1_wave</code>, <code>osc2_wave</code>; y niveles/desafinación de rama <code>osc1_level</code>, <code>osc1_detune_cents</code>, <code>osc2_level</code>, <code>osc2_detune_cents</code>. Los índices de tabla de ondas son fijos: 0 = hollow, 1 = organ, 2 = vocal, 3 = metallic, 4 = glass.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Parámetro</th>
-<th style="text-align: left;">Rol</th>
-<th style="text-align: left;">Rango</th>
-<th style="text-align: left;">Predeterminado (sin escribir)</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>cutoff_hz</code></td>
-<td style="text-align: left;">esquina del paso bajo en escalera de cuatro polos</td>
-<td style="text-align: left;">20 Hz–0,45×frecuencia de muestreo</td>
-<td style="text-align: left;">filtro omitido</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>resonance</code></td>
-<td style="text-align: left;">resonancia alrededor de la esquina</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>drive</code></td>
-<td style="text-align: left;">drive/saturación previo al filtro</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_wave</code></td>
-<td style="text-align: left;">tabla de ondas de la primera rama</td>
-<td style="text-align: left;">0–4</td>
-<td style="text-align: left;">0 (hollow)</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_wave</code></td>
-<td style="text-align: left;">tabla de ondas de la segunda rama</td>
-<td style="text-align: left;">0–4</td>
-<td style="text-align: left;">0 (hollow)</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_level</code></td>
-<td style="text-align: left;">nivel de la primera rama</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">1.0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_detune_cents</code></td>
-<td style="text-align: left;">desafinación de la primera rama</td>
-<td style="text-align: left;">±4800 cents</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_level</code></td>
-<td style="text-align: left;">nivel de la segunda rama</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0 (apagada)</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_detune_cents</code></td>
-<td style="text-align: left;">desafinación de la segunda rama</td>
-<td style="text-align: left;">±4800 cents</td>
-<td style="text-align: left;">0</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Cada pista tiene como máximo 16 voces sonando. Un acorde de cuatro notas puede apilarse cuatro veces como máximo; más de 16 voces provoca robo, no un engrosamiento automático. Un nivel de rama de 0 omite esa rama con exactitud bit a bit; <code>osc2_level</code> sin escribir es 0, y escrito 0 también está apagado.</p>
-<h3 id="cómo-escribir-los-parámetros">Cómo escribir los parámetros</h3>
-<p>Son recetas de parámetros, no un tutorial de nueve mandos. La interfaz actual solo expone algunas lecturas rápidas; escribe los nueve parámetros a través de la ruta de parámetros de dispositivo (datos del proyecto o <code>setParam</code> de MCP con <code>lane</code> fijado en <code>DeviceParam</code> y direccionando por nombre). Si un mando no está en la interfaz, no supongas que está oculto en otro lugar; puede no tener interfaz. Los nombres de parámetros no distinguen mayúsculas de minúsculas, los índices de tabla de ondas se redondean al entero más cercano y la frecuencia de corte la limita el dispositivo a 20 Hz–0,45×frecuencia de muestreo.</p>
-<h2 id="ejercicio-1-la-habitación-a-las-4-de-la-mañana-pad">Ejercicio 1: La habitación a las 4 de la mañana (Pad)</h2>
-<blockquote>
-<p><strong>Ejercicio.</strong> Objetivo: para “las 4 de la mañana, una habitación con solo lluvia fuera de la ventana”, haz una base ancha que sostenga el lead sin luchar por el rango medio. Esta escena no necesita brillo; necesita el grosor de “todavía hay alguien en la habitación”. Empieza con una nueva pista de sinte MIDI y el sinte predeterminado; no añadas EQ ni reverberación todavía.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Parámetro</th>
-<th style="text-align: left;">Valor</th>
-<th style="text-align: left;">Motivo</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_wave</code></td>
-<td style="text-align: left;">2 (vocal)</td>
-<td style="text-align: left;">color principal con cuerpo vocálico</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_level</code></td>
-<td style="text-align: left;">0.82</td>
-<td style="text-align: left;">rama principal, no del todo completa</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_detune_cents</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">-9</annotation></semantics></math></td>
-<td style="text-align: left;">desplazamiento frente a la segunda rama</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_wave</code></td>
-<td style="text-align: left;">0 (hollow)</td>
-<td style="text-align: left;">añade cuerpo sin competir con la vocal</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_level</code></td>
-<td style="text-align: left;">0.58</td>
-<td style="text-align: left;">segunda rama a cerca del setenta por ciento</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_detune_cents</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">+9</annotation></semantics></math></td>
-<td style="text-align: left;">desplazamiento opuesto al de la primera</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>cutoff_hz</code></td>
-<td style="text-align: left;">1600</td>
-<td style="text-align: left;">elimina sibilancias y aire, conserva los graves medios</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>resonance</code></td>
-<td style="text-align: left;">0.22</td>
-<td style="text-align: left;">ligera énfasis en la esquina</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>drive</code></td>
-<td style="text-align: left;">0.00</td>
-<td style="text-align: left;">mantenlo limpio primero</td>
-</tr>
-</tbody>
-</table>
-</div>
+<h1>Ejercicios de diseño de sonido</h1>
+<blockquote class="classquote"><p>不积跬步，无以至千里；不积小流，无以成江海。</p><cite>《荀子·劝学》 / Xunzi, &quot;Encouraging Learning&quot; (Quan Xue)</cite><p class="gloss">Traducción: Sin pequeños pasos no se llega a mil li; sin pequeños arroyos no se forma un río ni un mar. Nota: el diseño de sonido crece a partir de pequeños ejercicios repetidos — cambia un parámetro, escucha una vez.</p></blockquote>
+<p>Este capítulo convierte los nueve parámetros de los dos capítulos anteriores en tres
+ejercicios con escenas emocionales: un pad, un lead y un bajo. Cada escena pregunta
+primero “¿quién escucha, a qué distancia está, hay peligro?”, y luego traduce ese
+juicio a los nueve parámetros; cada ejercicio parte del sintetizador predeterminado y
+cambia solo los nueve parámetros, sin tocar EQ, reverberación ni compresión, y sin
+suponer ADSR, LFO, envolvente de filtro, glide ni suboscilador. La emoción no es un
+efecto que se añade al final; es una decisión sobre dónde debe situarse el sonido.</p>
+<p>Cada uno de los tres ejercicios tiene una coordenada de escucha: el chorus del Juno
+enseña al pad a ser “fino pero ancho”, el filtro en escalera del Minimoog enseña al
+lead a ser “escaso pero pesado”, y la larga cola del TR-808 enseña al bajo a ser
+“profundo, no explosivo”. No están ahí para que repliques el hardware; dan a los
+parámetros una referencia auditiva. Cuando dudes entre 1600 Hz y 2200 Hz, pregunta
+primero qué anchura necesita esta habitación y luego gira el mando. La envolvente es
+siempre el ADSR fijo de 5 ms de ataque, 80 ms de caída, sostenido 0,7 y 50 ms de
+liberación. Un “pad” aquí es un timbre y un acorde, no un fundido de entrada lento.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">one poly synth<br>nine parameters + fixed ADSR</span><span class="diagram-chip">Exercise 1 pad<br>vocal + hollow</span><span class="diagram-chip">Exercise 2 lead<br>hollow + glass</span><span class="diagram-chip">Exercise 3 bass<br>hollow + organ</span></div></figure>
+<h2>Antes de empezar: nueve parámetros y una envolvente fija</h2>
+<p>Los nueve parámetros se dividen en tres grupos: filtro <code>cutoff_hz</code>,
+<code>resonance</code>, <code>drive</code>; tablas de ondas de oscilador <code>osc1_wave</code>,
+<code>osc2_wave</code>; y niveles/desafinación de rama <code>osc1_level</code>,
+<code>osc1_detune_cents</code>, <code>osc2_level</code>, <code>osc2_detune_cents</code>. Los
+índices de tabla de ondas son fijos: 0 = hollow, 1 = organ, 2 = vocal, 3 = metallic,
+4 = glass.</p>
+<table><caption>Los ejercicios usan solo estos nueve parámetros; no hay ADSR, LFO, envolvente de filtro, glide ni suboscilador</caption><thead><tr><th>Parámetro</th><th>Rol</th><th>Rango</th><th>Predeterminado (sin escribir)</th></tr></thead><tbody><tr><td><code>cutoff_hz</code></td><td>esquina del paso bajo en escalera de cuatro polos</td><td>20 Hz–0,45×frecuencia de muestreo</td><td>filtro omitido</td></tr><tr><td><code>resonance</code></td><td>resonancia alrededor de la esquina</td><td>0–1</td><td>0</td></tr><tr><td><code>drive</code></td><td>drive/saturación previo al filtro</td><td>0–1</td><td>0</td></tr><tr><td><code>osc1_wave</code></td><td>tabla de ondas de la primera rama</td><td>0–4</td><td>0 (hollow)</td></tr><tr><td><code>osc2_wave</code></td><td>tabla de ondas de la segunda rama</td><td>0–4</td><td>0 (hollow)</td></tr><tr><td><code>osc1_level</code></td><td>nivel de la primera rama</td><td>0–1</td><td>1.0</td></tr><tr><td><code>osc1_detune_cents</code></td><td>desafinación de la primera rama</td><td>±4800 cents</td><td>0</td></tr><tr><td><code>osc2_level</code></td><td>nivel de la segunda rama</td><td>0–1</td><td>0 (apagada)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>desafinación de la segunda rama</td><td>±4800 cents</td><td>0</td></tr></tbody></table>
+<p>Cada pista tiene como máximo 16 voces sonando. Un acorde de cuatro notas puede
+apilarse cuatro veces como máximo; más de 16 voces provoca robo, no un engrosamiento
+automático. Un nivel de rama de 0 omite esa rama con exactitud bit a bit;
+<code>osc2_level</code> sin escribir es 0, y escrito 0 también está apagado.</p>
+<h3>Cómo escribir los parámetros</h3>
+<p>Son recetas de parámetros, no un tutorial de nueve mandos. La interfaz actual solo
+expone algunas lecturas rápidas; escribe los nueve parámetros a través de la ruta de
+parámetros de dispositivo (datos del proyecto o <code>setParam</code> de MCP con
+<code>lane</code> fijado en <code>DeviceParam</code> y direccionando por nombre). Si un mando
+no está en la interfaz, no supongas que está oculto en otro lugar; puede no tener
+interfaz. Los nombres de parámetros no distinguen mayúsculas de minúsculas, los
+índices de tabla de ondas se redondean al entero más cercano y la frecuencia de corte
+la limita el dispositivo a 20 Hz–0,45×frecuencia de muestreo.</p>
+<h2>Ejercicio 1: La habitación a las 4 de la mañana (Pad)</h2>
+<aside class="note"><p>Objetivo: para “las 4 de la mañana, una habitación con solo lluvia fuera de la
+ventana”, haz una base ancha que sostenga el lead sin luchar por el rango medio.
+Esta escena no necesita brillo; necesita el grosor de “todavía hay alguien en la
+habitación”. Empieza con una nueva pista de sinte MIDI y el sinte predeterminado;
+no añadas EQ ni reverberación todavía.</p>
+<table><caption>Receta del pad</caption><thead><tr><th>Parámetro</th><th>Valor</th><th>Motivo</th></tr></thead><tbody><tr><td><code>osc1_wave</code></td><td>2 (vocal)</td><td>color principal con cuerpo vocálico</td></tr><tr><td><code>osc1_level</code></td><td>0.82</td><td>rama principal, no del todo completa</td></tr><tr><td><code>osc1_detune_cents</code></td><td><span class="math-inline">-9</span></td><td>desplazamiento frente a la segunda rama</td></tr><tr><td><code>osc2_wave</code></td><td>0 (hollow)</td><td>añade cuerpo sin competir con la vocal</td></tr><tr><td><code>osc2_level</code></td><td>0.58</td><td>segunda rama a cerca del setenta por ciento</td></tr><tr><td><code>osc2_detune_cents</code></td><td><span class="math-inline">+9</span></td><td>desplazamiento opuesto al de la primera</td></tr><tr><td><code>cutoff_hz</code></td><td>1600</td><td>elimina sibilancias y aire, conserva los graves medios</td></tr><tr><td><code>resonance</code></td><td>0.22</td><td>ligera énfasis en la esquina</td></tr><tr><td><code>drive</code></td><td>0.00</td><td>mantenlo limpio primero</td></tr></tbody></table>
 <p>Pasos:</p>
-<ol>
-<li><p>Crea una pista de sinte MIDI llamada “Pad” y escribe los nueve valores de arriba; toca primero un solo C3.</p></li>
-<li><p>Toca un acorde cerrado de tres o cuatro notas (por ejemplo C3–E3–G3) durante dos compases; escucha si las ramas se mezclan. Si suenan como dos flautas separadas, baja <code>osc2_level</code> a 0.50 o estrecha ambas desafinaciones a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">\pm6</annotation></semantics></math>.</p></li>
-<li><p>Barre <code>cutoff_hz</code> de 1600 hasta 2200 y de vuelta hasta 1200, un cambio cada vez; anota los límites de “apertura de aire” y “apagado”. Un pad suele situarse alrededor de 1400–2000.</p></li>
-<li><p>Sube <code>osc2_level</code> de 0.58 a 0.70 y luego bájalo a 0.45; escucha la concesión entre grosor y claridad. Por encima de 0.70 el rango medio empieza a embarrarse; no sigas añadiendo.</p></li>
-<li><p>Por último, toca cuatro acordes de cuatro notas cada uno; confirma que te mantienes dentro de las 16 voces. Si no, reduce el tamaño del acorde en lugar de añadir pistas.</p></li>
-</ol>
-<p>Límites: el ataque fijo de 5 ms no puede producir un fundido de entrada lento. Para que el pad “entre gradualmente”, empieza sus notas más tarde en el arreglo o usa la automatización de volumen después. Vocal es una tabla de ondas de síntesis, no un coro muestreado; no hay controles de letra, vocal ni formante.</p>
-<figure class="manual-fig">
-<img src="figures/synth-pad-recipe.png" />
-<figcaption>Receta de nueve parámetros para el ejercicio del pad</figcaption>
-</figure>
-</blockquote>
-<p><strong>Comprobación emocional.</strong> Escucha con los ojos cerrados durante diez segundos y pregunta: “¿esta habitación está vacía o hay alguien en la puerta de al lado?”. Si la respuesta es “vacía”, baja un poco <code>osc2_level</code>; no subas el volumen.</p>
-<h2 id="ejercicio-2-un-monólogo-en-una-llamada-telefónica-bajo-la-lluvia-lead">Ejercicio 2: Un monólogo en una llamada telefónica bajo la lluvia (Lead)</h2>
-<p>Objetivo: para “una frase dicha por teléfono en una noche de lluvia”, haz un lead monofónico que atraviese el pad, con un filo cristalino pero sin convertirse en una campana. Esta escena debe sentirse cercana, no tan brillante como para doler. Empieza con otra pista de sinte MIDI y el sinte predeterminado.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Parámetro</th>
-<th style="text-align: left;">Valor</th>
-<th style="text-align: left;">Motivo</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_wave</code></td>
-<td style="text-align: left;">0 (hollow)</td>
-<td style="text-align: left;">cuerpo principal estable</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_level</code></td>
-<td style="text-align: left;">0.88</td>
-<td style="text-align: left;">nivel casi completo</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_detune_cents</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math></td>
-<td style="text-align: left;">ligero desplazamiento</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_wave</code></td>
-<td style="text-align: left;">4 (glass)</td>
-<td style="text-align: left;">solo el filo, no el cuerpo</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_level</code></td>
-<td style="text-align: left;">0.32</td>
-<td style="text-align: left;">cerca de un tercio de la rama principal</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_detune_cents</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>7</mn></mrow><annotation encoding="application/x-tex">+7</annotation></semantics></math></td>
-<td style="text-align: left;">empuja la rama de vidrio hacia la derecha</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>cutoff_hz</code></td>
-<td style="text-align: left;">3000</td>
-<td style="text-align: left;">conserva articulación y brillo</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>resonance</code></td>
-<td style="text-align: left;">0.18</td>
-<td style="text-align: left;">un poco de énfasis</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>drive</code></td>
-<td style="text-align: left;">0.10</td>
-<td style="text-align: left;">añade armónicos sin aplastar la dinámica</td>
-</tr>
-</tbody>
-</table>
-</div>
+<ol><li>Crea una pista de sinte MIDI llamada “Pad” y escribe los nueve valores de
+ arriba; toca primero un solo C3.</li><li>Toca un acorde cerrado de tres o cuatro notas (por ejemplo C3–E3–G3) durante
+ dos compases; escucha si las ramas se mezclan. Si suenan como dos flautas
+ separadas, baja <code>osc2_level</code> a 0.50 o estrecha ambas desafinaciones a
+ <span class="math-inline">pm6</span>.</li><li>Barre <code>cutoff_hz</code> de 1600 hasta 2200 y de vuelta hasta 1200, un cambio
+ cada vez; anota los límites de “apertura de aire” y “apagado”. Un pad suele
+ situarse alrededor de 1400–2000.</li><li>Sube <code>osc2_level</code> de 0.58 a 0.70 y luego bájalo a 0.45; escucha la
+ concesión entre grosor y claridad. Por encima de 0.70 el rango medio empieza
+ a embarrarse; no sigas añadiendo.</li><li>Por último, toca cuatro acordes de cuatro notas cada uno; confirma que te
+ mantienes dentro de las 16 voces. Si no, reduce el tamaño del acorde en lugar
+ de añadir pistas.</li></ol>
+<p>Límites: el ataque fijo de 5 ms no puede producir un fundido de entrada lento. Para
+que el pad “entre gradualmente”, empieza sus notas más tarde en el arreglo o usa la
+automatización de volumen después. Vocal es una tabla de ondas de síntesis, no un
+coro muestreado; no hay controles de letra, vocal ni formante.</p>
+<figure class="manual-fig"><img src="figures/synth-pad-recipe.png" alt="Receta de nueve parámetros para el ejercicio del pad" loading="lazy"><figcaption>Receta de nueve parámetros para el ejercicio del pad</figcaption></figure></aside>
+<p><strong>Comprobación emocional.</strong> Escucha con los ojos cerrados durante diez
+segundos y pregunta: “¿esta habitación está vacía o hay alguien en la puerta de al
+lado?”. Si la respuesta es “vacía”, baja un poco <code>osc2_level</code>; no subas el
+volumen.</p>
+<h2>Ejercicio 2: Un monólogo en una llamada telefónica bajo la lluvia (Lead)</h2>
+<p>Objetivo: para “una frase dicha por teléfono en una noche de lluvia”, haz un lead
+monofónico que atraviese el pad, con un filo cristalino pero sin convertirse en una
+campana. Esta escena debe sentirse cercana, no tan brillante como para doler. Empieza
+con otra pista de sinte MIDI y el sinte predeterminado.</p>
+<table><caption>Receta del lead</caption><thead><tr><th>Parámetro</th><th>Valor</th><th>Motivo</th></tr></thead><tbody><tr><td><code>osc1_wave</code></td><td>0 (hollow)</td><td>cuerpo principal estable</td></tr><tr><td><code>osc1_level</code></td><td>0.88</td><td>nivel casi completo</td></tr><tr><td><code>osc1_detune_cents</code></td><td><span class="math-inline">-3</span></td><td>ligero desplazamiento</td></tr><tr><td><code>osc2_wave</code></td><td>4 (glass)</td><td>solo el filo, no el cuerpo</td></tr><tr><td><code>osc2_level</code></td><td>0.32</td><td>cerca de un tercio de la rama principal</td></tr><tr><td><code>osc2_detune_cents</code></td><td><span class="math-inline">+7</span></td><td>empuja la rama de vidrio hacia la derecha</td></tr><tr><td><code>cutoff_hz</code></td><td>3000</td><td>conserva articulación y brillo</td></tr><tr><td><code>resonance</code></td><td>0.18</td><td>un poco de énfasis</td></tr><tr><td><code>drive</code></td><td>0.10</td><td>añade armónicos sin aplastar la dinámica</td></tr></tbody></table>
 <p>Pasos:</p>
-<ol>
-<li><p>Crea una pista “Lead”, escribe la tabla de arriba y toca una línea de una sola nota en C4–C6; no apiles acordes.</p></li>
-<li><p>Baja <code>osc2_level</code> de 0.32 a 0.20 y luego súbelo a 0.45; 0.20 está más cerca del hollow puro, 0.45 empieza a sonar como una campana de vidrio. Un lead suele situarse en 0.28–0.38.</p></li>
-<li><p>Sube el <code>drive</code> de 0.10 a 0.20 y luego de vuelta a 0; escucha los armónicos añadidos sin un gran salto del nivel general. Si ya es penetrante, baja <code>cutoff_hz</code> antes de añadir más drive.</p></li>
-<li><p>Baja <code>cutoff_hz</code> de 3000 a 2000 y luego súbelo a 4200; anota los extremos oscuro y brillante. Un lead se separa del pad más fácilmente alrededor de 2600–3400.</p></li>
-<li><p>Toca con el pad: si el lead queda enterrado, baja primero el fader del pad, o mantén el <code>osc1_level</code> del lead en 0.88; no lo resuelvas subiendo la frecuencia de corte del lead a 6000.</p></li>
-</ol>
-<p>Límites: no hay glide/portamento ni ADSR ajustable; el legato no se desliza hasta la siguiente nota. Para glides de altura, escribe una curva de altura en MIDI (un capítulo posterior), no un mando en este sinte.</p>
-<figure class="manual-fig">
-<img src="figures/synth-lead-recipe.png" />
-<figcaption>Receta de nueve parámetros para el ejercicio del lead</figcaption>
-</figure>
-<p><strong>Comprobación emocional.</strong> Toca el lead y el pad juntos, escucha con los ojos cerrados durante diez segundos; si oyes “brillante” antes que “persona”, baja <code>cutoff_hz</code> entre 200 y 400 Hz. No conviertas un monólogo en una emisión con el fader.</p>
-<h2 id="ejercicio-3-después-de-que-la-caja-de-ritmos-se-detiene-en-el-sótano-bass">Ejercicio 3: Después de que la caja de ritmos se detiene en el sótano (Bass)</h2>
-<p>Objetivo: para “la caja de ritmos acaba de detenerse en el sótano y el aire aún tiembla”, haz un extremo grave sólido que aún hable en altavoces pequeños, sin suboscilador. Esta escena debe sentirse profunda, no explosiva. Empieza con una tercera pista de sinte MIDI y el sinte predeterminado.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Parámetro</th>
-<th style="text-align: left;">Valor</th>
-<th style="text-align: left;">Motivo</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_wave</code></td>
-<td style="text-align: left;">0 (hollow)</td>
-<td style="text-align: left;">cuerpo de baja frecuencia</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_level</code></td>
-<td style="text-align: left;">0.95</td>
-<td style="text-align: left;">casi completo</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_detune_cents</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
-<td style="text-align: left;">no disperses el extremo grave</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_wave</code></td>
-<td style="text-align: left;">1 (organ)</td>
-<td style="text-align: left;">añade sustancia de graves medios</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_level</code></td>
-<td style="text-align: left;">0.30</td>
-<td style="text-align: left;">pequeña cantidad, nunca por encima de la fundamental</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_detune_cents</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">-5</annotation></semantics></math></td>
-<td style="text-align: left;">ligero grosor</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>cutoff_hz</code></td>
-<td style="text-align: left;">360</td>
-<td style="text-align: left;">elimina los armónicos superiores</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>resonance</code></td>
-<td style="text-align: left;">0.40</td>
-<td style="text-align: left;">enfatiza la región de la fundamental</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>drive</code></td>
-<td style="text-align: left;">0.28</td>
-<td style="text-align: left;">saturación, no un pedal de distorsión</td>
-</tr>
-</tbody>
-</table>
-</div>
+<ol><li>Crea una pista “Lead”, escribe la tabla de arriba y toca una línea de una sola
+ nota en C4–C6; no apiles acordes.</li><li>Baja <code>osc2_level</code> de 0.32 a 0.20 y luego súbelo a 0.45; 0.20 está más
+ cerca del hollow puro, 0.45 empieza a sonar como una campana de vidrio. Un lead
+ suele situarse en 0.28–0.38.</li><li>Sube el <code>drive</code> de 0.10 a 0.20 y luego de vuelta a 0; escucha los
+ armónicos añadidos sin un gran salto del nivel general. Si ya es penetrante,
+ baja <code>cutoff_hz</code> antes de añadir más drive.</li><li>Baja <code>cutoff_hz</code> de 3000 a 2000 y luego súbelo a 4200; anota los extremos
+ oscuro y brillante. Un lead se separa del pad más fácilmente alrededor de
+ 2600–3400.</li><li>Toca con el pad: si el lead queda enterrado, baja primero el fader del pad, o
+ mantén el <code>osc1_level</code> del lead en 0.88; no lo resuelvas subiendo la
+ frecuencia de corte del lead a 6000.</li></ol>
+<p>Límites: no hay glide/portamento ni ADSR ajustable; el legato no se desliza hasta la
+siguiente nota. Para glides de altura, escribe una curva de altura en MIDI (un
+capítulo posterior), no un mando en este sinte.</p>
+<figure class="manual-fig"><img src="figures/synth-lead-recipe.png" alt="Receta de nueve parámetros para el ejercicio del lead" loading="lazy"><figcaption>Receta de nueve parámetros para el ejercicio del lead</figcaption></figure>
+<p><strong>Comprobación emocional.</strong> Toca el lead y el pad juntos, escucha con
+los ojos cerrados durante diez segundos; si oyes “brillante” antes que “persona”,
+baja <code>cutoff_hz</code> entre 200 y 400 Hz. No conviertas un monólogo en una emisión
+con el fader.</p>
+<h2>Ejercicio 3: Después de que la caja de ritmos se detiene en el sótano (Bass)</h2>
+<p>Objetivo: para “la caja de ritmos acaba de detenerse en el sótano y el aire aún
+tiembla”, haz un extremo grave sólido que aún hable en altavoces pequeños, sin
+suboscilador. Esta escena debe sentirse profunda, no explosiva. Empieza con una
+tercera pista de sinte MIDI y el sinte predeterminado.</p>
+<table><caption>Receta del bajo</caption><thead><tr><th>Parámetro</th><th>Valor</th><th>Motivo</th></tr></thead><tbody><tr><td><code>osc1_wave</code></td><td>0 (hollow)</td><td>cuerpo de baja frecuencia</td></tr><tr><td><code>osc1_level</code></td><td>0.95</td><td>casi completo</td></tr><tr><td><code>osc1_detune_cents</code></td><td><span class="math-inline">0</span></td><td>no disperses el extremo grave</td></tr><tr><td><code>osc2_wave</code></td><td>1 (organ)</td><td>añade sustancia de graves medios</td></tr><tr><td><code>osc2_level</code></td><td>0.30</td><td>pequeña cantidad, nunca por encima de la fundamental</td></tr><tr><td><code>osc2_detune_cents</code></td><td><span class="math-inline">-5</span></td><td>ligero grosor</td></tr><tr><td><code>cutoff_hz</code></td><td>360</td><td>elimina los armónicos superiores</td></tr><tr><td><code>resonance</code></td><td>0.40</td><td>enfatiza la región de la fundamental</td></tr><tr><td><code>drive</code></td><td>0.28</td><td>saturación, no un pedal de distorsión</td></tr></tbody></table>
 <p>Pasos:</p>
-<ol>
-<li><p>Crea una pista “Bass”, escribe la tabla de arriba y toca notas sueltas en C1–C3, una cada vez.</p></li>
-<li><p>Sube <code>cutoff_hz</code> de 360 a 500 y luego bájala a 250; 500 añade graves medios y habla mejor en altavoces pequeños, 250 es un sub más puro pero puede volverse retumbo. El rango habitual es 300–450.</p></li>
-<li><p>Sube la <code>resonance</code> de 0.40 a 0.55 y luego bájala a 0.25; la resonancia enfatiza la esquina y se hace más evidente en las notas más altas. No la uses como control de volumen.</p></li>
-<li><p>Sube el <code>drive</code> de 0.28 a 0.40 y luego de vuelta a 0.15; escucha los armónicos y la firmeza del extremo grave. Si se embarra, baja primero <code>osc2_level</code>, no más drive.</p></li>
-<li><p>Toca con el pad y el lead: el bajo es dueño del extremo grave; no subas su fader tan alto como el del lead. Usa tus oídos; este capítulo no da ningún valor fijo en dB.</p></li>
-</ol>
-<p>Límites: no hay suboscilador, interruptor de octava, glide ni envolvente separada; el extremo grave procede del paso bajo de 360 Hz y de los niveles de las dos ramas. Para un bajo más complejo, usa el arreglo MIDI y efectos posteriores; una receta no cubre todos los bajos.</p>
-<figure class="manual-fig">
-<img src="figures/synth-bass-recipe.png" />
-<figcaption>Receta de nueve parámetros para el ejercicio del bajo</figcaption>
-</figure>
-<p><strong>Comprobación emocional.</strong> Silencia el lead y el pad, deja solo el bajo durante diez segundos; si se siente como “una máquina bajo el suelo”, baja primero el <code>drive</code> y luego considera bajar <code>osc2_level</code>. Esta escena quiere “el aire aún temblando”, no “la pared temblando”.</p>
-<h2 id="audición-y-comprobaciones-de-tres-pistas">Audición y comprobaciones de tres pistas</h2>
-<p>Pon las tres escenas en una sección de ocho compases: el pad toca acordes largos, el lead toca una frase de dos compases y el bajo toca fundamentales. Pregunta primero si las tres escenas se roban el protagonismo entre sí y luego comprueba en este orden:</p>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 30%" />
-<col style="width: 56%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Síntoma</th>
-<th style="text-align: left;">Cambiar primero</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Lead enterrado bajo el pad</td>
-<td style="text-align: left;">baja primero el fader del pad; luego baja el <code>osc2_level</code> o el <code>cutoff_hz</code> del pad</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Extremo grave embarrado</td>
-<td style="text-align: left;">baja el <code>osc2_level</code> o el <code>drive</code> del bajo; no subas la frecuencia de corte del bajo a 800</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">El pad suena como dos flautas</td>
-<td style="text-align: left;">estrecha ambas desafinaciones o baja la segunda rama; no añadas una tercera rama (no hay ninguna)</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Lead demasiado penetrante</td>
-<td style="text-align: left;">baja <code>cutoff_hz</code> o el <code>drive</code>; no busques una EQ que no está en este capítulo</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Los acordes se tragan notas</td>
-<td style="text-align: left;">comprueba si las voces simultáneas superan las 16; reduce el tamaño del acorde</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Este capítulo no cubre EQ, reverberación, compresión, panorama ni buses; pertenecen al manual de mezcla. Tampoco son “pad”, “lead” y “bajo” tres sintetizadores distintos: son tres conjuntos de parámetros en el mismo polisintetizador, que cambian solo las tablas de ondas, los niveles, la desafinación y el filtrado.</p>
-<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Sección</th>
-<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Nueve parámetros antes de los ejercicios</td>
-<td style="text-align: left;"><code>exercise-common-base</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Ejercicio del pad</td>
-<td style="text-align: left;"><code>exercise-pad</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Ejercicio del lead</td>
-<td style="text-align: left;"><code>exercise-lead</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Ejercicio del bajo</td>
-<td style="text-align: left;"><code>exercise-bass</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Audición y comprobaciones de tres pistas</td>
-<td style="text-align: left;"><code>exercise-three-tracks</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Orden de solución de problemas</td>
-<td style="text-align: left;"><code>exercise-troubleshooting</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
-<ul>
-<li><p><a href="https://www.ableton.com/en/blog/" class="uri">https://www.ableton.com/en/blog/</a> — Blog de Ableton: busca ejercicios de diseño de sonido para seguir y continúa el método de un parámetro cada vez.</p></li>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Técnicas de Sound On Sound: completa el criterio de escucha detrás de las envolventes, los filtros y la dinámica en la producción real.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='08-sound-design-exercises.html';
+<ol><li>Crea una pista “Bass”, escribe la tabla de arriba y toca notas sueltas en
+ C1–C3, una cada vez.</li><li>Sube <code>cutoff_hz</code> de 360 a 500 y luego bájala a 250; 500 añade graves
+ medios y habla mejor en altavoces pequeños, 250 es un sub más puro pero puede
+ volverse retumbo. El rango habitual es 300–450.</li><li>Sube la <code>resonance</code> de 0.40 a 0.55 y luego bájala a 0.25; la resonancia
+ enfatiza la esquina y se hace más evidente en las notas más altas. No la uses
+ como control de volumen.</li><li>Sube el <code>drive</code> de 0.28 a 0.40 y luego de vuelta a 0.15; escucha los
+ armónicos y la firmeza del extremo grave. Si se embarra, baja primero
+ <code>osc2_level</code>, no más drive.</li><li>Toca con el pad y el lead: el bajo es dueño del extremo grave; no subas su fader
+ tan alto como el del lead. Usa tus oídos; este capítulo no da ningún valor fijo
+ en dB.</li></ol>
+<p>Límites: no hay suboscilador, interruptor de octava, glide ni envolvente separada; el
+extremo grave procede del paso bajo de 360 Hz y de los niveles de las dos ramas. Para
+un bajo más complejo, usa el arreglo MIDI y efectos posteriores; una receta no cubre
+todos los bajos.</p>
+<figure class="manual-fig"><img src="figures/synth-bass-recipe.png" alt="Receta de nueve parámetros para el ejercicio del bajo" loading="lazy"><figcaption>Receta de nueve parámetros para el ejercicio del bajo</figcaption></figure>
+<p><strong>Comprobación emocional.</strong> Silencia el lead y el pad, deja solo el bajo
+durante diez segundos; si se siente como “una máquina bajo el suelo”, baja primero el
+<code>drive</code> y luego considera bajar <code>osc2_level</code>. Esta escena quiere “el
+aire aún temblando”, no “la pared temblando”.</p>
+<h2>Audición y comprobaciones de tres pistas</h2>
+<p>Pon las tres escenas en una sección de ocho compases: el pad toca acordes largos, el
+lead toca una frase de dos compases y el bajo toca fundamentales. Pregunta primero si
+las tres escenas se roban el protagonismo entre sí y luego comprueba en este orden:</p>
+<table><caption>Orden de solución de problemas para la audición de tres pistas</caption><thead><tr><th>Síntoma</th><th>Cambiar primero</th></tr></thead><tbody><tr><td>Lead enterrado bajo el pad</td><td>baja primero el fader del pad; luego baja el <code>osc2_level</code> o el <code>cutoff_hz</code> del pad</td></tr><tr><td>Extremo grave embarrado</td><td>baja el <code>osc2_level</code> o el <code>drive</code> del bajo; no subas la frecuencia de corte del bajo a 800</td></tr><tr><td>El pad suena como dos flautas</td><td>estrecha ambas desafinaciones o baja la segunda rama; no añadas una tercera rama (no hay ninguna)</td></tr><tr><td>Lead demasiado penetrante</td><td>baja <code>cutoff_hz</code> o el <code>drive</code>; no busques una EQ que no está en este capítulo</td></tr><tr><td>Los acordes se tragan notas</td><td>comprueba si las voces simultáneas superan las 16; reduce el tamaño del acorde</td></tr></tbody></table>
+<p>Este capítulo no cubre EQ, reverberación, compresión, panorama ni buses; pertenecen
+al manual de mezcla. Tampoco son “pad”, “lead” y “bajo” tres sintetizadores distintos:
+son tres conjuntos de parámetros en el mismo polisintetizador, que cambian solo las
+tablas de ondas, los niveles, la desafinación y el filtrado.</p>
+<h2>Mapa de temas de ayuda</h2>
+<table><caption>Mapa de temas de ayuda del capítulo 8</caption><thead><tr><th>Sección</th><th>Ancla de ayuda en la aplicación</th></tr></thead><tbody><tr><td>Nueve parámetros antes de los ejercicios</td><td><code>exercise-common-base</code></td></tr><tr><td>Ejercicio del pad</td><td><code>exercise-pad</code></td></tr><tr><td>Ejercicio del lead</td><td><code>exercise-lead</code></td></tr><tr><td>Ejercicio del bajo</td><td><code>exercise-bass</code></td></tr><tr><td>Audición y comprobaciones de tres pistas</td><td><code>exercise-three-tracks</code></td></tr><tr><td>Orden de solución de problemas</td><td><code>exercise-troubleshooting</code></td></tr></tbody></table>
+<h2>Lecturas recomendadas</h2>
+<ul><li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Blog de Ableton: busca ejercicios de diseño de sonido para seguir y continúa el método de un parámetro cada vez.</li><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Técnicas de Sound On Sound: completa el criterio de escucha detrás de las envolventes, los filtros y la dinámica en la producción real.</li></ul>
+<nav class="manual-pager"><a href="07-plugin-instruments.html">← Instrumentos plugin</a><a href="09-iconic-instruments.html">Una guía ilustrada del oído para instrumentos icónicos →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE="08-sound-design-exercises.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

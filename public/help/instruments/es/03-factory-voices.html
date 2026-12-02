@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Voces de fábrica integradas — Instrumentos y sintetizadores — 夜半 Yeban</title>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voces de fábrica integradas — Instrumentos y diseño sonoro de Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Instrumentos y sintetizadores</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Instrumentos y diseño sonoro de Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,248 +12,142 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="voces-de-fábrica-integradas">Voces de fábrica integradas</h1>
-<blockquote>
-<p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？<br />
-<em>《论语·阳货》 / The Analects, Book XVII (Yang Huo)</em><br />
-Traducción: El ritual no es solo jade y seda; la música no es solo campanas y tambores. Nota: el nombre de un preset de fábrica es solo un punto de entrada — el registro, la envolvente y la colocación deciden su trabajo en la canción.</p>
-</blockquote>
-<p>El polisintetizador integrado de Yeban tiene seis presets de fábrica. Comparten un mismo motor: dos ramas de oscilador, un filtro paso bajo en escalera de cuatro polos y un ADSR fijo; la única diferencia son los nueve valores de los parámetros. Este capítulo recorre cada preset con sus parámetros, su uso típico y sus límites, para que el nombre de un preset no se confunda con un motor de síntesis distinto.</p>
-<h2 id="la-base-común-de-los-seis-presets">La base común de los seis presets</h2>
-<p>Los seis usan el prefijo <code>synth:</code> y se alcanzan desde la biblioteca de sonidos de la izquierda y el rack de dispositivos inferior. El mismo preset tiene etiquetas ligeramente distintas en la biblioteca izquierda y en el arreglo; usa el ID del preset y el nombre del motor como fuente de verdad.</p>
-<div class="center">
-<blockquote>
-<p><em>Figura vectorial disponible en la edición PDF.</em></p>
-</blockquote>
-</div>
-<p>Ninguno de los seis contiene un ADSR ajustable, LFO, matriz de modulación ni etapas de envolvente separadas. Solo hay nueve parámetros:</p>
-<ul>
-<li><p>Filtro: <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>;</p></li>
-<li><p>Dos ramas de oscilador: <code>osc1_wave</code>, <code>osc2_wave</code>, <code>osc1_level</code>, <code>osc1_detune_cents</code>, <code>osc2_level</code>, <code>osc2_detune_cents</code>.</p></li>
-</ul>
-<p>El índice de la tabla de ondas es fijo: 0 = hollow, 1 = organ, 2 = vocal, 3 = metallic, 4 = glass. Un nivel de rama de 0 omite esa rama con exactitud bit a bit; la desafinación está en cents con un rango del dispositivo de ±4800. El dispositivo limita la frecuencia de corte entre 20 Hz y 0,45 veces la frecuencia de muestreo; la resonancia y el drive son de 0 a 1.</p>
-<h2 id="tablas-de-parámetros-de-los-seis-presets">Tablas de parámetros de los seis presets</h2>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Preset</th>
-<th style="text-align: right;"><code>cutoff_hz</code></th>
-<th style="text-align: right;"><code>resonance</code></th>
-<th style="text-align: right;"><code>drive</code></th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Hollow Lead</td>
-<td style="text-align: right;">2400</td>
-<td style="text-align: right;">0.20</td>
-<td style="text-align: right;">0.00</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Warm Organ</td>
-<td style="text-align: right;">1800</td>
-<td style="text-align: right;">0.15</td>
-<td style="text-align: right;">0.10</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Choir Pad</td>
-<td style="text-align: right;">2200</td>
-<td style="text-align: right;">0.25</td>
-<td style="text-align: right;">0.00</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">FM Bell</td>
-<td style="text-align: right;">4200</td>
-<td style="text-align: right;">0.30</td>
-<td style="text-align: right;">0.15</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Glass Pluck</td>
-<td style="text-align: right;">3600</td>
-<td style="text-align: right;">0.20</td>
-<td style="text-align: right;">0.00</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Sub Bass</td>
-<td style="text-align: right;">420</td>
-<td style="text-align: right;">0.35</td>
-<td style="text-align: right;">0.25</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Preset</th>
-<th style="text-align: right;"><code>osc1_wave</code></th>
-<th style="text-align: right;"><code>osc2_wave</code></th>
-<th style="text-align: right;"><code>osc1_level</code></th>
-<th style="text-align: right;"><code>osc1_detune</code></th>
-<th style="text-align: right;"><code>osc2_level</code></th>
-<th style="text-align: right;"><code>osc2_detune</code></th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Hollow Lead</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">0.90</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">-4</annotation></semantics></math></td>
-<td style="text-align: right;">0.35</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">+5</annotation></semantics></math></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Warm Organ</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">0.80</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">-5</annotation></semantics></math></td>
-<td style="text-align: right;">0.60</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">+6</annotation></semantics></math></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Choir Pad</td>
-<td style="text-align: right;">2</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">0.85</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">-8</annotation></semantics></math></td>
-<td style="text-align: right;">0.55</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">+8</annotation></semantics></math></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">FM Bell</td>
-<td style="text-align: right;">3</td>
-<td style="text-align: right;">4</td>
-<td style="text-align: right;">0.85</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math></td>
-<td style="text-align: right;">0.50</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>11</mn></mrow><annotation encoding="application/x-tex">+11</annotation></semantics></math></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Glass Pluck</td>
-<td style="text-align: right;">4</td>
-<td style="text-align: right;">4</td>
-<td style="text-align: right;">0.85</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">-4</annotation></semantics></math></td>
-<td style="text-align: right;">0.45</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">+4</annotation></semantics></math></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Sub Bass</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">0.95</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
-<td style="text-align: right;">0.35</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">-5</annotation></semantics></math></td>
-</tr>
-</tbody>
-</table>
-</div>
-<figure class="manual-fig">
-<img src="figures/factory-preset-picker.png" />
-<figcaption>La entrada de presets del rack de dispositivos inferior está abierta, los seis presets de sinte están visibles y la pista actual es una pista de sinte MIDI.</figcaption>
-</figure>
-<h3 id="dx7-y-rhodes-las-voces-de-fábrica-no-salen-de-la-nada">DX7 y Rhodes: las voces de fábrica no salen de la nada</h3>
-<p>Los seis presets no recibieron sus nombres por accidente. Detrás de ellos hay instrumentos y sintes reales; saber de dónde vienen evita confundir el nombre de un preset con una especificación del motor.</p>
-<p><strong>El Yamaha DX7 (1983)</strong> usaba síntesis FM digital: seis operadores, treinta y dos algoritmos, y relaciones de frecuencia más realimentación entre operadores para hacer vidrio, campanas y piano eléctrico. Su preset E Piano 1 llevó el piano eléctrico digital a gran parte de la producción pop y le quitó parte del mercado al Rhodes. El FM Bell de este capítulo toma prestada la asociación con “FM”, pero el motor integrado de Yeban no es FM: es un wavetable de dos osciladores más un paso bajo en escalera de cuatro polos, sin relación portadora/moduladora, profundidad de FM ni envolvente de operador. Lo que puedes hacer es usar ramas metálica/de vidrio, una frecuencia de corte de 4200 Hz y un poco de drive para crear una impresión de “vidrio/campana”, no para fingir la tabla de algoritmos del DX7.</p>
-<p><strong>El Fender Rhodes (producido en serie desde 1965)</strong> usaba púas y pastillas electromagnéticas para convertir un golpe en un transitorio parecido a una campana más una larga cola. Su atractivo es el grano del ataque y la cola, no las palabras “piano eléctrico”. La envolvente de este capítulo es fija en 5 ms / 80 ms / 0,7 / 50 ms, así que no puede hacer la cola del Rhodes; para acercarse, usa una voz corta como Glass Pluck y dale la cola al arreglo, a la reverberación o a efectos posteriores. No finjas que es un Rhodes muestreado.</p>
-<p><strong>El Hammond y Warm Organ</strong> siguen la misma regla: los tiradores, la rueda tonal y el altavoz giratorio del Hammond son un sistema electromecánico completo; Warm Organ es una tabla de ondas de órgano más desafinación, no un órgano de tiradores. Para una voz Hammond real, usa una muestra con licencia o un instrumento de terceros.</p>
-<p>Los presets de fábrica son “coordenadas de escucha”, no “certificados de réplica histórica”. Pregunta primero qué grosor, brillo y duración necesita la escena, luego elige un preset y los parámetros a cambiar; el nombre te ayuda a encontrar una dirección, no decide por ti.</p>
-<h2 id="hollow-lead">Hollow Lead</h2>
-<p>Hollow Lead es el predeterminado histórico: la primera rama usa la tabla hollow a nivel 0.90 y −4 cents de desafinación; la segunda rama también usa hollow a nivel 0.35 y +5 cents; frecuencia de corte 2400 Hz, resonancia 0.20, drive 0.</p>
-<p><strong>Uso</strong>: líneas de lead suaves y frases melódicas cortas, o una capa dentro de una base. Dos ramas de la misma tabla, ligeramente desafinadas, suenan más gruesas que una sola rama sin convertirse en un instrumento distinto.</p>
-<p><strong>Límites</strong>: es una sola voz de sinte, no una base de acordes completa; completar la armonía sigue necesitando varias pistas o arreglo. No tiene ADSR ajustable; el ataque, la caída, el sostenido y la liberación son fijos en 5 ms / 80 ms / 0,7 / 50 ms.</p>
-<h2 id="warm-organ">Warm Organ</h2>
-<p>Warm Organ usa la tabla de órgano en ambas ramas: la primera a nivel 0.80 y −5 cents; la segunda a nivel 0.60 y +6 cents; frecuencia de corte 1800 Hz, resonancia 0.15, drive 0.10.</p>
-<p><strong>Uso</strong>: tonos sostenidos parecidos a un órgano, pads de acordes y pasajes que necesitan una altura estable. Ambas ramas de órgano están abiertas y desafinadas para dar grosor; el drive 0.10 añade un poco de contenido armónico sin cambiar la sonoridad general.</p>
-<p><strong>Límites</strong>: no tiene tiradores de órgano, altavoz giratorio ni control de tecla de percusión; “Organ” describe una dirección de timbre. Esos efectos necesitan efectos separados, no un control oculto en este preset.</p>
-<h2 id="choir-pad">Choir Pad</h2>
-<p>Choir Pad usa vocal en la primera rama a nivel 0.85 y −8 cents; hollow en la segunda a nivel 0.55 y +8 cents; frecuencia de corte 2200 Hz, resonancia 0.25, drive 0.</p>
-<p><strong>Uso</strong>: bases de color vocal, secciones ambientales y fondos armónicos. La tabla vocal aporta el color principal mientras la rama hollow añade cuerpo; la desafinación más amplia evita que las dos ramas se alineen exactamente.</p>
-<p><strong>Límites</strong>: vocal es una tabla de ondas de síntesis, no un coro muestreado, y no hay control de formante, letra ni fonema. Las etiquetas “Vocal Lead / Choir Pad” describen un timbre, no un sintetizador de canto. Para voces reales, usa material de pista de audio.</p>
-<h2 id="fm-bell">FM Bell</h2>
-<p>FM Bell usa metallic en la primera rama a nivel 0.85 y −3 cents; glass en la segunda a nivel 0.50 y +11 cents; frecuencia de corte 4200 Hz, resonancia 0.30, drive 0.15.</p>
-<p><strong>Uso</strong>: frases cortas y acentos brillantes, metálicos y parecidos a campanas. Dos tablas altas, una frecuencia de corte alta y un poco de drive producen un transitorio brillante y duro.</p>
-<p><strong>Límites</strong>: la “FM” del nombre es solo el nombre del preset; el sinte integrado de Yeban no es un motor FM. Es un sinte wavetable de dos osciladores con un paso bajo en escalera de cuatro polos, sin relación portadora/moduladora, profundidad de FM ni controles de envolvente de operador. No apliques aquí una tabla de parámetros de un sinte FM.</p>
-<h2 id="glass-pluck">Glass Pluck</h2>
-<p>Glass Pluck usa glass en ambas ramas: la primera a nivel 0.85 y −4 cents; la segunda a nivel 0.45 y +4 cents; frecuencia de corte 3600 Hz, resonancia 0.20, drive 0.</p>
-<p><strong>Uso</strong>: sonidos punteados, cristalinos, cortos y puntuales, y ornamentos brillantes. La ligera desafinación entre dos ramas de la misma tabla evita que el punteo suene fino.</p>
-<p><strong>Límites</strong>: no tiene control separado de caída del punteo, amortiguación de cuerda ni envolvente por nota; la envolvente sigue siendo el ADSR fijo. Para una cola más corta o más larga, usa el arreglo, la duración de las notas o efectos posteriores; no hay control de caída de punteo en este preset.</p>
-<h2 id="sub-bass">Sub Bass</h2>
-<p>Sub Bass usa hollow en la primera rama a nivel 0.95 y 0 cents; organ en la segunda a nivel 0.35 y −5 cents; frecuencia de corte 420 Hz, resonancia 0.35, drive 0.25.</p>
-<p><strong>Uso</strong>: fundamento de graves, subgraves y secciones que necesitan un fondo pesado. El paso bajo de 420 Hz elimina los agudos y deja el extremo grave; la rama de órgano añade un poco de cuerpo de graves medios.</p>
-<p><strong>Límites</strong>: no tiene suboscilador separado, interruptor de octava ni control de glide; el extremo grave procede de la frecuencia de corte baja y de los niveles de las dos ramas. Para líneas de bajo más complejas, resuélvelo en el arreglo MIDI y los efectos en lugar de esperar que un preset cubra todo el diseño del bajo.</p>
-<h2 id="límites-de-selección-y-guardado-de-presets">Límites de selección y guardado de presets</h2>
-<p>Los seis presets de fábrica son combinaciones de parámetros del sinte integrado, no presets de instrumento de la biblioteca del usuario. Una pista de sinte integrado no tiene identidad de instrumento portable y no puede guardarse como preset de instrumento mediante “Guardar la pista actual como preset”. Para conservar toda la configuración de una pista, usa una instantánea de pista o “Guardar como plantilla”. El capítulo 1 ya cubrió este límite; este capítulo no lo repite en detalle.</p>
-<h2 id="mapa-de-temas-de-ayuda-de-este-capítulo">Mapa de temas de ayuda de este capítulo</h2>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Sección</th>
-<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">La base común de los seis presets</td>
-<td style="text-align: left;"><code>voice-common-base</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Tablas de parámetros de los seis presets</td>
-<td style="text-align: left;"><code>voice-parameter-tables</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Hollow Lead</td>
-<td style="text-align: left;"><code>voice-hollow-lead</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Warm Organ</td>
-<td style="text-align: left;"><code>voice-warm-organ</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Choir Pad</td>
-<td style="text-align: left;"><code>voice-choir-pad</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">FM Bell</td>
-<td style="text-align: left;"><code>voice-fm-bell</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Glass Pluck</td>
-<td style="text-align: left;"><code>voice-glass-pluck</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Sub Bass</td>
-<td style="text-align: left;"><code>voice-sub-bass</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Límites de selección y guardado de presets</td>
-<td style="text-align: left;"><code>voice-preset-boundary</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
-<ul>
-<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Reseñas de Sound On Sound: lee reseñas de sintes comparables y entrena la correspondencia nombre–timbre–uso.</p></li>
-<li><p><a href="https://www.yamaha.com/en/musical_instrument_guide/" class="uri">https://www.yamaha.com/en/musical_instrument_guide/</a> — Guía de instrumentos de Yamaha: compara la producción de sonido acústica y sintetizada, y no trates el nombre de un preset como garantía de calidad.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='03-factory-voices.html';
+<h1>Voces de fábrica integradas</h1>
+<blockquote class="classquote"><p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？</p><cite>《论语·阳货》 / The Analects, Book XVII (Yang Huo)</cite><p class="gloss">Traducción: El ritual no es solo jade y seda; la música no es solo campanas y tambores. Nota: el nombre de un preset de fábrica es solo un punto de entrada — el registro, la envolvente y la colocación deciden su trabajo en la canción.</p></blockquote>
+<p>El polisintetizador integrado de Yeban tiene seis presets de fábrica. Comparten un
+mismo motor: dos ramas de oscilador, un filtro paso bajo en escalera de cuatro polos
+y un ADSR fijo; la única diferencia son los nueve valores de los parámetros. Este
+capítulo recorre cada preset con sus parámetros, su uso típico y sus límites, para
+que el nombre de un preset no se confunda con un motor de síntesis distinto.</p>
+<h2>La base común de los seis presets</h2>
+<p>Los seis usan el prefijo <code>synth:</code> y se alcanzan desde la biblioteca de
+sonidos de la izquierda y el rack de dispositivos inferior. El mismo preset tiene
+etiquetas ligeramente distintas en la biblioteca izquierda y en el arreglo; usa el
+ID del preset y el nombre del motor como fuente de verdad.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">One engine: two oscillators + four-pole low-pass + fixed ADSR</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
+<p>Ninguno de los seis contiene un ADSR ajustable, LFO, matriz de modulación ni etapas
+de envolvente separadas. Solo hay nueve parámetros:</p>
+<ul><li>Filtro: <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>;</li><li>Dos ramas de oscilador: <code>osc1_wave</code>, <code>osc2_wave</code>,
+ <code>osc1_level</code>, <code>osc1_detune_cents</code>,
+ <code>osc2_level</code>, <code>osc2_detune_cents</code>.</li></ul>
+<p>El índice de la tabla de ondas es fijo: 0 = hollow, 1 = organ, 2 = vocal, 3 = metallic,
+4 = glass. Un nivel de rama de 0 omite esa rama con exactitud bit a bit; la desafinación
+está en cents con un rango del dispositivo de ±4800. El dispositivo limita la
+frecuencia de corte entre 20 Hz y 0,45 veces la frecuencia de muestreo; la resonancia
+y el drive son de 0 a 1.</p>
+<h2>Tablas de parámetros de los seis presets</h2>
+<table><caption>Parámetros de filtro de los seis presets de fábrica</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
+<table><caption>Parámetros de oscilador de los seis presets de fábrica; la desafinación está en cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/factory-preset-picker.png" alt="La entrada de presets del rack de dispositivos inferior está abierta, los seis presets de sinte están visibles y la pista actual es una pista de sinte MIDI." loading="lazy"><figcaption>La entrada de presets del rack de dispositivos inferior está abierta, los seis presets de sinte están visibles y la pista actual es una pista de sinte MIDI.</figcaption></figure>
+<h3>DX7 y Rhodes: las voces de fábrica no salen de la nada</h3>
+<p>Los seis presets no recibieron sus nombres por accidente. Detrás de ellos hay
+instrumentos y sintes reales; saber de dónde vienen evita confundir el nombre de un
+preset con una especificación del motor.</p>
+<p><strong>El Yamaha DX7 (1983)</strong> usaba síntesis FM digital: seis operadores, treinta
+y dos algoritmos, y relaciones de frecuencia más realimentación entre operadores
+para hacer vidrio, campanas y piano eléctrico. Su preset E Piano 1 llevó el piano
+eléctrico digital a gran parte de la producción pop y le quitó parte del mercado
+al Rhodes. El FM Bell de este capítulo toma prestada la asociación con “FM”, pero
+el motor integrado de Yeban no es FM: es un wavetable de dos osciladores más un
+paso bajo en escalera de cuatro polos, sin relación portadora/moduladora, profundidad
+de FM ni envolvente de operador. Lo que puedes hacer es usar ramas metálica/de
+vidrio, una frecuencia de corte de 4200 Hz y un poco de drive para crear una
+impresión de “vidrio/campana”, no para fingir la tabla de algoritmos del DX7.</p>
+<p><strong>El Fender Rhodes (producido en serie desde 1965)</strong> usaba púas y pastillas
+electromagnéticas para convertir un golpe en un transitorio parecido a una campana
+más una larga cola. Su atractivo es el grano del ataque y la cola, no las palabras
+“piano eléctrico”. La envolvente de este capítulo es fija en 5 ms / 80 ms / 0,7 /
+50 ms, así que no puede hacer la cola del Rhodes; para acercarse, usa una voz corta
+como Glass Pluck y dale la cola al arreglo, a la reverberación o a efectos
+posteriores. No finjas que es un Rhodes muestreado.</p>
+<p><strong>El Hammond y Warm Organ</strong> siguen la misma regla: los tiradores, la rueda
+tonal y el altavoz giratorio del Hammond son un sistema electromecánico completo;
+Warm Organ es una tabla de ondas de órgano más desafinación, no un órgano de
+tiradores. Para una voz Hammond real, usa una muestra con licencia o un instrumento
+de terceros.</p>
+<p>Los presets de fábrica son “coordenadas de escucha”, no “certificados de réplica
+histórica”. Pregunta primero qué grosor, brillo y duración necesita la escena, luego
+elige un preset y los parámetros a cambiar; el nombre te ayuda a encontrar una
+dirección, no decide por ti.</p>
+<h2>Hollow Lead</h2>
+<p>Hollow Lead es el predeterminado histórico: la primera rama usa la tabla hollow a
+nivel 0.90 y −4 cents de desafinación; la segunda rama también usa hollow a nivel
+0.35 y +5 cents; frecuencia de corte 2400 Hz, resonancia 0.20, drive 0.</p>
+<p><strong>Uso</strong>: líneas de lead suaves y frases melódicas cortas, o una capa dentro de
+una base. Dos ramas de la misma tabla, ligeramente desafinadas, suenan más gruesas
+que una sola rama sin convertirse en un instrumento distinto.</p>
+<p><strong>Límites</strong>: es una sola voz de sinte, no una base de acordes completa; completar
+la armonía sigue necesitando varias pistas o arreglo. No tiene ADSR ajustable; el
+ataque, la caída, el sostenido y la liberación son fijos en 5 ms / 80 ms / 0,7 /
+50 ms.</p>
+<h2>Warm Organ</h2>
+<p>Warm Organ usa la tabla de órgano en ambas ramas: la primera a nivel 0.80 y −5 cents;
+la segunda a nivel 0.60 y +6 cents; frecuencia de corte 1800 Hz, resonancia 0.15,
+drive 0.10.</p>
+<p><strong>Uso</strong>: tonos sostenidos parecidos a un órgano, pads de acordes y pasajes que
+necesitan una altura estable. Ambas ramas de órgano están abiertas y desafinadas
+para dar grosor; el drive 0.10 añade un poco de contenido armónico sin cambiar la
+sonoridad general.</p>
+<p><strong>Límites</strong>: no tiene tiradores de órgano, altavoz giratorio ni control de tecla
+de percusión; “Organ” describe una dirección de timbre. Esos efectos necesitan
+efectos separados, no un control oculto en este preset.</p>
+<h2>Choir Pad</h2>
+<p>Choir Pad usa vocal en la primera rama a nivel 0.85 y −8 cents; hollow en la segunda
+a nivel 0.55 y +8 cents; frecuencia de corte 2200 Hz, resonancia 0.25, drive 0.</p>
+<p><strong>Uso</strong>: bases de color vocal, secciones ambientales y fondos armónicos. La tabla
+vocal aporta el color principal mientras la rama hollow añade cuerpo; la desafinación
+más amplia evita que las dos ramas se alineen exactamente.</p>
+<p><strong>Límites</strong>: vocal es una tabla de ondas de síntesis, no un coro muestreado, y no
+hay control de formante, letra ni fonema. Las etiquetas “Vocal Lead / Choir Pad”
+describen un timbre, no un sintetizador de canto. Para voces reales, usa material de
+pista de audio.</p>
+<h2>FM Bell</h2>
+<p>FM Bell usa metallic en la primera rama a nivel 0.85 y −3 cents; glass en la segunda
+a nivel 0.50 y +11 cents; frecuencia de corte 4200 Hz, resonancia 0.30, drive 0.15.</p>
+<p><strong>Uso</strong>: frases cortas y acentos brillantes, metálicos y parecidos a campanas.
+Dos tablas altas, una frecuencia de corte alta y un poco de drive producen un
+transitorio brillante y duro.</p>
+<p><strong>Límites</strong>: la “FM” del nombre es solo el nombre del preset; el sinte integrado
+de Yeban no es un motor FM. Es un sinte wavetable de dos osciladores con un paso bajo
+en escalera de cuatro polos, sin relación portadora/moduladora, profundidad de FM ni
+controles de envolvente de operador. No apliques aquí una tabla de parámetros de un
+sinte FM.</p>
+<h2>Glass Pluck</h2>
+<p>Glass Pluck usa glass en ambas ramas: la primera a nivel 0.85 y −4 cents; la segunda
+a nivel 0.45 y +4 cents; frecuencia de corte 3600 Hz, resonancia 0.20, drive 0.</p>
+<p><strong>Uso</strong>: sonidos punteados, cristalinos, cortos y puntuales, y ornamentos
+brillantes. La ligera desafinación entre dos ramas de la misma tabla evita que el
+punteo suene fino.</p>
+<p><strong>Límites</strong>: no tiene control separado de caída del punteo, amortiguación de
+cuerda ni envolvente por nota; la envolvente sigue siendo el ADSR fijo. Para una cola
+más corta o más larga, usa el arreglo, la duración de las notas o efectos posteriores;
+no hay control de caída de punteo en este preset.</p>
+<h2>Sub Bass</h2>
+<p>Sub Bass usa hollow en la primera rama a nivel 0.95 y 0 cents; organ en la segunda a
+nivel 0.35 y −5 cents; frecuencia de corte 420 Hz, resonancia 0.35, drive 0.25.</p>
+<p><strong>Uso</strong>: fundamento de graves, subgraves y secciones que necesitan un fondo
+pesado. El paso bajo de 420 Hz elimina los agudos y deja el extremo grave; la rama
+de órgano añade un poco de cuerpo de graves medios.</p>
+<p><strong>Límites</strong>: no tiene suboscilador separado, interruptor de octava ni control de
+glide; el extremo grave procede de la frecuencia de corte baja y de los niveles de
+las dos ramas. Para líneas de bajo más complejas, resuélvelo en el arreglo MIDI y
+los efectos en lugar de esperar que un preset cubra todo el diseño del bajo.</p>
+<h2>Límites de selección y guardado de presets</h2>
+<p>Los seis presets de fábrica son combinaciones de parámetros del sinte integrado, no
+presets de instrumento de la biblioteca del usuario. Una pista de sinte integrado no
+tiene identidad de instrumento portable y no puede guardarse como preset de
+instrumento mediante “Guardar la pista actual como preset”. Para conservar toda la
+configuración de una pista, usa una instantánea de pista o “Guardar como plantilla”.
+El capítulo 1 ya cubrió este límite; este capítulo no lo repite en detalle.</p>
+<h2>Mapa de temas de ayuda de este capítulo</h2>
+<table><caption>Mapa de temas de ayuda del capítulo 3</caption><thead><tr><th>Sección</th><th>Ancla de ayuda en la aplicación</th></tr></thead><tbody><tr><td>La base común de los seis presets</td><td><code>voice-common-base</code></td></tr><tr><td>Tablas de parámetros de los seis presets</td><td><code>voice-parameter-tables</code></td></tr><tr><td>Hollow Lead</td><td><code>voice-hollow-lead</code></td></tr><tr><td>Warm Organ</td><td><code>voice-warm-organ</code></td></tr><tr><td>Choir Pad</td><td><code>voice-choir-pad</code></td></tr><tr><td>FM Bell</td><td><code>voice-fm-bell</code></td></tr><tr><td>Glass Pluck</td><td><code>voice-glass-pluck</code></td></tr><tr><td>Sub Bass</td><td><code>voice-sub-bass</code></td></tr><tr><td>Límites de selección y guardado de presets</td><td><code>voice-preset-boundary</code></td></tr></tbody></table>
+<h2>Lecturas recomendadas</h2>
+<ul><li><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a> — Reseñas de Sound On Sound: lee reseñas de sintes comparables y entrena la correspondencia nombre–timbre–uso.</li><li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a> — Guía de instrumentos de Yamaha: compara la producción de sonido acústica y sintetizada, y no trates el nombre de un preset como garantía de calidad.</li></ul>
+<nav class="manual-pager"><a href="02-synth-basics.html">← Fundamentos del sintetizador</a><a href="04-sampling-sfz.html">Muestreo y SFZ →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE="03-factory-voices.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

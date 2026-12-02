@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Solución de problemas — Manual del usuario de Yeban — 夜半 Yeban</title>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solución de problemas — Guía del usuario de Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Manual del usuario de Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Guía del usuario de Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,92 +12,70 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="solución-de-problemas">Solución de problemas</h1>
-<blockquote>
-<p>人谁无过？过而能改，善莫大焉。<br />
-<em>Zuo Zhuan, 2nd year of Duke Xuan (《左传·宣公二年》)</em><br />
-Traducción: “¿Quién de nosotros no tiene faltas? Errar y poder cambiar es el mayor bien.” Los errores no son el final: sigue las pistas, corrige la causa y el proyecto sigue adelante.</p>
-</blockquote>
-<p>Este capítulo está organizado por síntoma: lo que ves y luego qué descartar. Cada sección avanza desde la causa más probable y más fácil de comprobar hacia los niveles de proyecto y dispositivo; cambia una sola cosa cada vez y escucha después de cada una. Una regla guía en todo momento: Yeban registra los datos clave en recibos y en la barra de estado — no concluyas por «parece que está bien».</p>
-<h2 id="sin-sonido">Sin sonido</h2>
-<p>Recorre estos pasos en orden, cambiando solo una cosa por paso y escuchando después de cada uno:</p>
-<ol>
-<li><p><strong>Transporte y cabezal de reproducción</strong>: ¿la reproducción está realmente en marcha? Pulsa Espacio y observa cómo avanza el cabezal de reproducción; Mayús+Espacio reanuda desde el cursor.</p></li>
-<li><p><strong>Silencio / solo</strong>: ¿están activados Silencio o Solo en la cabecera de pista o en el mezclador? Si otra pista está en solo, la actual está en silencio por diseño.</p></li>
-<li><p><strong>Fader y panorama</strong>: ¿el fader de pista o el fader maestro están del todo abajo? Mezcla <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Restablecer el fader maestro a 0 dB restaura el maestro en un paso.</p></li>
-<li><p><strong>Cadena de dispositivos</strong>: ¿se cargó el instrumento? ¿Hay un efecto en bypass? Los dispositivos en bypass no son lo mismo que los dispositivos eliminados.</p></li>
-<li><p><strong>Clip y fundidos</strong>: ¿hay realmente un clip bajo el cabezal de reproducción? ¿Se recortó hasta el silencio, o sus fundidos de entrada/salida se lo están tragando entero?</p></li>
-<li><p><strong>¿Están los materiales?</strong>: una muestra incrustada que falta se registra como MissingSample y la pista se omite (guardar sigue teniendo éxito). Comprueba en el banco de recursos el audio que usa; las rutas SFZ relativas dependen del directorio del proyecto — un proyecto abierto desde archivo usa el directorio real, mientras que un proyecto nuevo sin guardar usa un marcador de posición bajo el directorio de salida, lo que rompe las muestras guardadas solo junto al archivo del proyecto.</p></li>
-<li><p><strong>Sala de control</strong>: ¿el medidor del bus maestro muestra nivel? Nivel presente pero nada audible apunta al dispositivo de salida; sin nivel apunta al lado del proyecto.</p></li>
-</ol>
-<blockquote>
-<p><em>Figura vectorial disponible en la edición PDF.</em></p>
-</blockquote>
-<h2 id="dispositivos-y-controladores">Dispositivos y controladores</h2>
-<h3 id="dispositivo-de-entrada-y-nivel">Dispositivo de entrada y nivel</h3>
-<p>El panel de grabación tiene selección de dispositivo de entrada y una prueba de entrada, así que puedes confirmar que llega una señal antes de grabar realmente. La ruta de grabación usa la frecuencia de muestreo del proyecto (48 kHz por defecto); después de cambiar de dispositivo, la siguiente grabación usa el nuevo.</p>
-<h3 id="salida-y-latencia">Salida y latencia</h3>
-<p>Si el medidor del lado del proyecto muestra nivel pero no oyes nada, comprueba el dispositivo de salida del sistema y la lectura del bus maestro de la sala de control. Yeban apunta a un determinismo de baja latencia y gestiona la compensación interna de retardo de plugins; para trabajo sensible a la latencia, comprueba primero los ajustes del búfer del dispositivo en lugar de buscar interruptores de interfaz.</p>
-<h3 id="valores-seguros-por-defecto">Valores seguros por defecto</h3>
-<p>Los servicios de escucha de red (MCP HTTP) se vinculan solo a la dirección de loopback <code>127.0.0.1</code>, nunca a <code>0.0.0.0</code>; una compilación por defecto no escucha en absoluto a menos que pases explícitamente <code>–enable-mcp-http</code> o fijes <code>YEBAN_MCP_HTTP=1</code>. Si MCP «no conecta» y te tienta abrir la escucha, comprueba primero ese interruptor de tiempo de ejecución — no cambies la dirección de vinculación.</p>
-<h2 id="un-proyecto-no-se-abre">Un proyecto no se abre</h2>
-<ol>
-<li><p><strong>Comprueba el archivo</strong>: <code>.yeban</code> es el único formato de proyecto. Guardar es atómico, así que un corte de corriente a mitad de escritura suele dejar la versión completa anterior en lugar de medio archivo; prueba una copia de seguridad si tienes una.</p></li>
-<li><p><strong>Usa la entrada adecuada</strong>: Archivo <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Abrir / Restaurar proyecto..., o <code>yeban-app –open &lt;path&gt;</code>; la pestaña Proyectos recientes del selector de arranque también te devuelve a trabajos anteriores.</p></li>
-<li><p><strong>¿Están los recursos junto a él?</strong>: el proyecto referencia los materiales del banco de recursos por hash de contenido. Si copiaste solo el archivo <code>.yeban</code> y perdiste los materiales referenciados, el proyecto se abre pero esas pistas quedan en silencio — eso no es «no se abre».</p></li>
-<li><p><strong>Exporta un paquete de diagnóstico</strong>: Diagnóstico <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Exportar paquete de diagnóstico del proyecto produce un paquete de solución de problemas (no audio artístico). Adjuntarlo es mucho más útil que una descripción vaga cuando pides ayuda.</p></li>
-<li><p><strong>Registra los errores al pie de la letra</strong>: si la aplicación informa de un código de error o de una lista que falta, anota el texto original; no sustituyas una medición por «parece el mismo problema que la última vez».</p></li>
-</ol>
-<h2 id="rendimiento-y-umbrales-de-memoria">Rendimiento y umbrales de memoria</h2>
-<h3 id="conoce-el-umbral">Conoce el umbral</h3>
-<p>El objetivo de pruebas de la aplicación es pesado: medido en una máquina de 4 GB, <code>cargo test -p yeban-app</code> es eliminado por el kernel (SIGKILL de rustc) a aproximadamente los 35 minutos, sin dar resultados; mover el mismo tipo de afirmaciones a un crate más ligero (<code>yeban-model</code>) compiló en aproximadamente 1m39s y se ejecutó en aproximadamente 1s. El umbral práctico para la verificación del lado de la aplicación es de al menos 8 GB; por debajo de él, el trabajo del lado de la aplicación solo puede ser cambios estáticos — no afirmes que se ejecutaron pruebas.</p>
-<h3 id="un-conjunto-mínimo-de-verificación-cuando-los-recursos-son-escasos">Un conjunto mínimo de verificación cuando los recursos son escasos</h3>
-<p>Cuando la memoria no basta, usa el conjunto más pequeño que puedas completar realmente: <code>cargo fmt –check</code>, <code>cargo check –all-targets</code> y clippy para el crate objetivo. Registra lo que no pudo ejecutarse honestamente como <code>not_run</code> con el motivo, y deja que CI lo vuelva a ejecutar en una máquina más grande. Para compilar, usa <code>cargo build –profile release-small -p yeban-app</code>; en una máquina sin pantalla añade <code>–headless</code>.</p>
-<h3 id="solo-cuenta-el-veredicto-de-ci">Solo cuenta el veredicto de CI</h3>
-<p>Un verde local es solo una referencia; el veredicto final pertenece a CI. Un veredicto no leído cuenta como pendiente, nunca como «aprobado». Tampoco trates un «éxito» general como prueba de que las afirmaciones objetivo se ejecutaron realmente — confirma que el trabajo se ejecutó (duración distinta de cero) y que su registro contiene líneas de resultado de pruebas.</p>
-<h2 id="mapa-de-temas-de-ayuda">Mapa de temas de ayuda</h2>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Sección</th>
-<th style="text-align: left;">Tema de ayuda</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Sin sonido</td>
-<td style="text-align: left;"><code>troubleshoot-silence</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Dispositivos y controladores</td>
-<td style="text-align: left;"><code>troubleshoot-devices</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Un proyecto no se abre</td>
-<td style="text-align: left;"><code>troubleshoot-project-open</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Rendimiento y umbrales de memoria</td>
-<td style="text-align: left;"><code>troubleshoot-performance</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Verificación mínima y veredicto de CI</td>
-<td style="text-align: left;"><code>troubleshoot-verification</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h5 id="qué-sabrás-hacer">Qué sabrás hacer</h5>
-<p>Recorrer síntoma a síntoma los fallos de silencio, dispositivo y apertura de proyecto, conocer el umbral de 8 GB y el conjunto mínimo de verificación, y entender que el veredicto de CI es definitivo.</p>
-<h5 id="ejercicio-práctico">Ejercicio práctico</h5>
-<p>Reproduce «sin sonido»: silencia una pista y luego quita el silencio, pon un efecto en bypass y luego restáuralo, escuchando después de cada paso y nombrando qué paso restauró el sonido; luego exporta un paquete de diagnóstico y confirma que es un archivo de diagnóstico, no la pieza; por último ejecuta el conjunto mínimo de verificación en un entorno de poca memoria y registra los elementos no ejecutables honestamente como <code>not_run</code>.</p>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='ch11-troubleshooting.html';
+<h1>Solución de problemas</h1>
+<blockquote class="classquote"><p>人谁无过？过而能改，善莫大焉。</p><cite>Zuo Zhuan, 2nd year of Duke Xuan (《左传·宣公二年》)</cite><p class="gloss">Traducción: “¿Quién de nosotros no tiene faltas? Errar y poder cambiar es el mayor bien.” Los errores no son el final: sigue las pistas, corrige la causa y el proyecto sigue adelante.</p></blockquote>
+<p>Este capítulo está organizado por síntoma: lo que ves y luego qué descartar. Cada
+sección avanza desde la causa más probable y más fácil de comprobar hacia los niveles
+de proyecto y dispositivo; cambia una sola cosa cada vez y escucha después de cada
+una. Una regla guía en todo momento: Yeban registra los datos clave en recibos y en
+la barra de estado — no concluyas por «parece que está bien».</p>
+<h2>Sin sonido</h2>
+<p>Recorre estos pasos en orden, cambiando solo una cosa por paso y escuchando después
+de cada uno:</p>
+<ol><li><strong>Transporte y cabezal de reproducción</strong>: ¿la reproducción está realmente en marcha? Pulsa Espacio y observa cómo avanza el cabezal de reproducción; Mayús+Espacio reanuda desde el cursor.</li><li><strong>Silencio / solo</strong>: ¿están activados Silencio o Solo en la cabecera de pista o en el mezclador? Si otra pista está en solo, la actual está en silencio por diseño.</li><li><strong>Fader y panorama</strong>: ¿el fader de pista o el fader maestro están del todo abajo? Mezcla <span class="math-inline">→</span> Restablecer el fader maestro a 0 dB restaura el maestro en un paso.</li><li><strong>Cadena de dispositivos</strong>: ¿se cargó el instrumento? ¿Hay un efecto en bypass? Los dispositivos en bypass no son lo mismo que los dispositivos eliminados.</li><li><strong>Clip y fundidos</strong>: ¿hay realmente un clip bajo el cabezal de reproducción? ¿Se recortó hasta el silencio, o sus fundidos de entrada/salida se lo están tragando entero?</li><li><strong>¿Están los materiales?</strong>: una muestra incrustada que falta se registra como MissingSample y la pista se omite (guardar sigue teniendo éxito). Comprueba en el banco de recursos el audio que usa; las rutas SFZ relativas dependen del directorio del proyecto — un proyecto abierto desde archivo usa el directorio real, mientras que un proyecto nuevo sin guardar usa un marcador de posición bajo el directorio de salida, lo que rompe las muestras guardadas solo junto al archivo del proyecto.</li><li><strong>Sala de control</strong>: ¿el medidor del bus maestro muestra nivel? Nivel presente pero nada audible apunta al dispositivo de salida; sin nivel apunta al lado del proyecto.</li></ol>
+<figure class="fig-placeholder" data-missing-screenshot="ch11-silence-checklist"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>La lista de comprobación de silencio tal como se presenta en el panel de ayuda</figcaption><p class="fig-reason">Screenshot unavailable: there is no dedicated silence-checklist UI view in the app (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h2>Dispositivos y controladores</h2>
+<h3>Dispositivo de entrada y nivel</h3>
+<p>El panel de grabación tiene selección de dispositivo de entrada y una prueba de
+entrada, así que puedes confirmar que llega una señal antes de grabar realmente. La
+ruta de grabación usa la frecuencia de muestreo del proyecto (48 kHz por defecto);
+después de cambiar de dispositivo, la siguiente grabación usa el nuevo.</p>
+<h3>Salida y latencia</h3>
+<p>Si el medidor del lado del proyecto muestra nivel pero no oyes nada, comprueba el
+dispositivo de salida del sistema y la lectura del bus maestro de la sala de
+control. Yeban apunta a un determinismo de baja latencia y gestiona la compensación
+interna de retardo de plugins; para trabajo sensible a la latencia, comprueba primero
+los ajustes del búfer del dispositivo en lugar de buscar interruptores de interfaz.</p>
+<h3>Valores seguros por defecto</h3>
+<p>Los servicios de escucha de red (MCP HTTP) se vinculan solo a la dirección de
+loopback <code>127.0.0.1</code>, nunca a <code>0.0.0.0</code>; una compilación por defecto no
+escucha en absoluto a menos que pases explícitamente <code>--enable-mcp-http</code> o
+fijes <code>YEBAN_MCP_HTTP=1</code>. Si MCP «no conecta» y te tienta abrir la escucha,
+comprueba primero ese interruptor de tiempo de ejecución — no cambies la dirección
+de vinculación.</p>
+<h2>Un proyecto no se abre</h2>
+<ol><li><strong>Comprueba el archivo</strong>: <code>.yeban</code> es el único formato de proyecto. Guardar es atómico, así que un corte de corriente a mitad de escritura suele dejar la versión completa anterior en lugar de medio archivo; prueba una copia de seguridad si tienes una.</li><li><strong>Usa la entrada adecuada</strong>: Archivo <span class="math-inline">→</span> Abrir / Restaurar proyecto..., o <code>yeban-app --open &lt;path&gt;</code>; la pestaña Proyectos recientes del selector de arranque también te devuelve a trabajos anteriores.</li><li><strong>¿Están los recursos junto a él?</strong>: el proyecto referencia los materiales del banco de recursos por hash de contenido. Si copiaste solo el archivo <code>.yeban</code> y perdiste los materiales referenciados, el proyecto se abre pero esas pistas quedan en silencio — eso no es «no se abre».</li><li><strong>Exporta un paquete de diagnóstico</strong>: Diagnóstico <span class="math-inline">→</span> Exportar paquete de diagnóstico del proyecto produce un paquete de solución de problemas (no audio artístico). Adjuntarlo es mucho más útil que una descripción vaga cuando pides ayuda.</li><li><strong>Registra los errores al pie de la letra</strong>: si la aplicación informa de un código de error o de una lista que falta, anota el texto original; no sustituyas una medición por «parece el mismo problema que la última vez».</li></ol>
+<h2>Rendimiento y umbrales de memoria</h2>
+<h3>Conoce el umbral</h3>
+<p>El objetivo de pruebas de la aplicación es pesado: medido en una máquina de 4 GB,
+<code>cargo test -p yeban-app</code> es eliminado por el kernel (SIGKILL de rustc) a
+aproximadamente los 35 minutos, sin dar resultados; mover el mismo tipo de
+afirmaciones a un crate más ligero (<code>yeban-model</code>) compiló en aproximadamente
+1m39s y se ejecutó en aproximadamente 1s. El umbral práctico para la verificación del
+lado de la aplicación es de al menos 8 GB; por debajo de él, el trabajo del lado de
+la aplicación solo puede ser cambios estáticos — no afirmes que se ejecutaron
+pruebas.</p>
+<h3>Un conjunto mínimo de verificación cuando los recursos son escasos</h3>
+<p>Cuando la memoria no basta, usa el conjunto más pequeño que puedas completar
+realmente: <code>cargo fmt --check</code>, <code>cargo check --all-targets</code> y clippy
+para el crate objetivo. Registra lo que no pudo ejecutarse honestamente como
+<code>not_run</code> con el motivo, y deja que CI lo vuelva a ejecutar en una máquina
+más grande. Para compilar, usa <code>cargo build --profile release-small -p yeban-app</code>; en una máquina sin pantalla añade <code>--headless</code>.</p>
+<h3>Solo cuenta el veredicto de CI</h3>
+<p>Un verde local es solo una referencia; el veredicto final pertenece a CI. Un
+veredicto no leído cuenta como pendiente, nunca como «aprobado». Tampoco trates un
+«éxito» general como prueba de que las afirmaciones objetivo se ejecutaron realmente
+— confirma que el trabajo se ejecutó (duración distinta de cero) y que su registro
+contiene líneas de resultado de pruebas.</p>
+<h2>Mapa de temas de ayuda</h2>
+<table><caption>Secciones de este capítulo <span class="math-inline">→</span> anclas de ayuda en la aplicación</caption><thead><tr><th>Sección</th><th>Tema de ayuda</th></tr></thead><tbody><tr><td>Sin sonido</td><td><code>troubleshoot-silence</code></td></tr><tr><td>Dispositivos y controladores</td><td><code>troubleshoot-devices</code></td></tr><tr><td>Un proyecto no se abre</td><td><code>troubleshoot-project-open</code></td></tr><tr><td>Rendimiento y umbrales de memoria</td><td><code>troubleshoot-performance</code></td></tr><tr><td>Verificación mínima y veredicto de CI</td><td><code>troubleshoot-verification</code></td></tr></tbody></table>
+<p><strong>Qué sabrás hacer</strong> Recorrer síntoma a síntoma los fallos de silencio, dispositivo y apertura de proyecto, conocer el umbral de 8 GB y el conjunto mínimo de verificación, y entender que el veredicto de CI es definitivo.</p>
+<p><strong>Ejercicio práctico</strong> Reproduce «sin sonido»: silencia una pista y luego quita el silencio, pon un efecto en bypass y luego restáuralo, escuchando después de cada paso y nombrando qué paso restauró el sonido; luego exporta un paquete de diagnóstico y confirma que es un archivo de diagnóstico, no la pieza; por último ejecuta el conjunto mínimo de verificación en un entorno de poca memoria y registra los elementos no ejecutables honestamente como <code>not_run</code>.</p>
+<nav class="manual-pager"><a href="ch10-entry-points.html">← Puntos de entrada de terminal y automatización</a><span></span></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE="ch11-troubleshooting.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

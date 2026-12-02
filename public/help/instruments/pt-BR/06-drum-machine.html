@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Drum Machine — Instrumentos e Sintetizadores — 夜半 Yeban</title>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drum Machine — Instrumentos e Design Sonoro do Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Instrumentos e Sintetizadores</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Instrumentos e Design Sonoro do Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,255 +12,50 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="chap:drum-machine">Drum Machine</h1>
-<blockquote class="classquote">
-<p>鼓无当于五声，五声弗得不和。</p>
-<p><em>《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)</em></p>
-<p>Tradução: O tambor não tem lugar entre os cinco tons, mas sem ele os cinco tons não podem estar em harmonia. Nota: uma drum machine não carrega melodia, mas decide se o groove se sustenta.</p>
-</blockquote>
-<p>A "drum machine" do Yeban é atualmente um caminho de geração, não uma drum machine de hardware com editor de 16 passos: você escolhe um estilo, define complexidade/intensidade/swing/compassos/semente, e ela gera um padrão de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.</p>
-<h2 id="duas-rotas-de-timbre">Duas rotas de timbre</h2>
-<div id="tab:drum-families">
-<table style="width:86%;">
-<caption>As duas rotas de kit de bateria</caption>
-<colgroup>
-<col style="width: 13%" />
-<col style="width: 24%" />
-<col style="width: 24%" />
-<col style="width: 25%" />
-</colgroup>
-<thead>
-<tr>
-<th style="text-align: left;">Família</th>
-<th style="text-align: left;">Fonte</th>
-<th style="text-align: left;">Teclas</th>
-<th style="text-align: left;">Estilos</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;">Acústica</td>
-<td style="text-align: left;">Kit básico Virtuosity Drums (SFZ, mapeamento GM)</td>
-<td style="text-align: left;">Conforme o mapa de teclas do programa SFZ vinculado</td>
-<td style="text-align: left;">boombap / funk / jazz / pop / rnb / rock</td>
-</tr>
-<tr>
-<td style="text-align: left;">Eletrônica</td>
-<td style="text-align: left;">Drum machine de sintetizador embutida <code>Yeban Drum Kit (Synth)</code></td>
-<td style="text-align: left;">5 teclas principais + 9 teclas opcionais</td>
-<td style="text-align: left;">drill / edm / hiphop / house / lofi / phonk / techno / trap</td>
-</tr>
-</tbody>
-</table>
-</div>
+<h1>Drum Machine</h1>
+<blockquote class="classquote"><p>鼓无当于五声，五声弗得不和。</p><cite>《礼记·学记》 / The Book of Rites, &quot;Xue Ji&quot; (On Learning)</cite><p class="gloss">Tradução: O tambor não tem lugar entre os cinco tons, mas sem ele os cinco tons não podem estar em harmonia. Nota: uma drum machine não carrega melodia, mas decide se o groove se sustenta.</p></blockquote>
+<p>A &quot;drum machine&quot; do Yeban é atualmente um caminho de geração, não uma drum machine de hardware com editor de 16 passos: você escolhe um estilo, define complexidade/intensidade/swing/compassos/semente, e ela gera um padrão de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.</p>
+<h2>Duas rotas de timbre</h2>
+<table><caption>As duas rotas de kit de bateria</caption><thead><tr><th>Família</th><th>Fonte</th><th>Teclas</th><th>Estilos</th></tr></thead><tbody><tr><td>Acústica</td><td>Kit básico Virtuosity Drums (SFZ, mapeamento GM)</td><td>Conforme o mapa de teclas do programa SFZ vinculado</td><td>boombap / funk / jazz / pop / rnb / rock</td></tr><tr><td>Eletrônica</td><td>Drum machine de sintetizador embutida <code>Yeban Drum Kit (Synth)</code></td><td>5 teclas principais + 9 teclas opcionais</td><td>drill / edm / hiphop / house / lofi / phonk / techno / trap</td></tr></tbody></table>
 <p>Uma faixa só pode hospedar uma fonte, então acústico e eletrônico não podem rodar em paralelo na mesma faixa. Para usar tanto um kit amostrado quanto a drum machine de sintetizador, use duas faixas. O mapa de teclas eletrônico é a percussão GM: principais 36 bumbo, 38 caixa, 39 clap, 42 hi-hat fechado, 46 hi-hat aberto; opcionais 37 aro, 43/45/48 tom grave/médio/agudo, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 baixo 808 independente.</p>
 <p>O mapa de teclas acústico segue o programa SFZ vinculado; não aplique a regra do hi-hat aberto 46 da eletrônica às cegas. Alguns programas acústicos dobram o hi-hat aberto no 42 e o controlam com o pedal CC4; qual mapa o kit básico padrão do Yeban usa depende do arquivo SFZ real, não da tabela eletrônica deste capítulo.</p>
-<h2 id="como-os-timbres-de-bateria-são-sintetizados">Como os timbres de bateria são sintetizados</h2>
-<p>A drum machine eletrônica tem 13 vozes, todas receitas de síntese, não modelos de circuito 808/909. Não há transistores, amplificadores operacionais, impedâncias de nó nem tolerâncias de componentes; os mesmos parâmetros sempre produzem o mesmo resultado. Isto precisa ser dito: soar "parecido com 808" não é o mesmo que "modelar um 808".</p>
-<div id="tab:drum-core-voices">
-<table style="width:92%;">
-<caption>Estruturas de síntese das quatro vozes principais</caption>
-<colgroup>
-<col style="width: 12%" />
-<col style="width: 46%" />
-<col style="width: 34%" />
-</colgroup>
-<thead>
-<tr>
-<th style="text-align: left;">Voz</th>
-<th style="text-align: left;">Estrutura de síntese</th>
-<th style="text-align: left;">Parâmetros principais</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;">Bumbo</td>
-<td style="text-align: left;">Um seno varrendo exponencialmente de <code>glide_hz</code> até <code>tune_hz</code> + envelope de amplitude exponencial</td>
-<td style="text-align: left;">Afinação, início do glide, tempo do glide, decaimento, nível, pan</td>
-</tr>
-<tr>
-<td style="text-align: left;">Caixa</td>
-<td style="text-align: left;">Dois senos de frequência fixa somados + uma banda de ruído, com envelopes separados</td>
-<td style="text-align: left;">Frequência/razão/decaimento do tom, bordas da banda de ruído, decaimento do ruído, nível</td>
-</tr>
-<tr>
-<td style="text-align: left;">Hi-hat</td>
-<td style="text-align: left;">Seis ondas quadradas inarmônicas somadas → aproximação de passa-banda → decaimento muito rápido; fechado e aberto compartilham a receita</td>
-<td style="text-align: left;">Frequência base, bordas, decaimento fechado/aberto, nível</td>
-</tr>
-<tr>
-<td style="text-align: left;">Clap</td>
-<td style="text-align: left;">Ruído branco filtrado por passa-banda × múltiplos ataques curtos; o último ataque carrega uma cauda longa</td>
-<td style="text-align: left;">Bordas, número de rajadas, espaçamento/decaimento das rajadas, decaimento da cauda</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>O "passa-banda" aqui é uma aproximação construída a partir de estágios passa-baixa: <code>hihat_highpass_hz</code> é o canto daquele estágio passa-baixa, não a borda inferior de um passa-banda; a banda passante efetiva é mais estreita do que o nome sugere. O <code>tone_level</code> e o <code>noise_level</code> da caixa são níveis de dois componentes, não uma razão RMS. Tratar esses nomes como grandezas físicas de hardware vai girar os controles para o lado errado.</p>
-<p>As outras nove vozes são três toms (grave/médio/agudo, compartilhando um conjunto de parâmetros de tom), aro, shaker, cowbell, crash, ride e baixo 808 independente. Cada uma tem frequência, decaimento, nível e pan próprios, mas a estrutura continua sendo "forma de onda/ruído + envelope + filtro", uma receita e não um modelo de circuito. Bumbo, caixa e 808 são estritamente centralizados em todos os estilos de fábrica; o pan das outras vozes é específico do estilo, não global.</p>
+<h2>Como os timbres de bateria são sintetizados</h2>
+<p>A drum machine eletrônica tem 13 vozes, todas receitas de síntese, não modelos de circuito 808/909. Não há transistores, amplificadores operacionais, impedâncias de nó nem tolerâncias de componentes; os mesmos parâmetros sempre produzem o mesmo resultado. Isto precisa ser dito: soar &quot;parecido com 808&quot; não é o mesmo que &quot;modelar um 808&quot;.</p>
+<table><caption>Estruturas de síntese das quatro vozes principais</caption><thead><tr><th>Voz</th><th>Estrutura de síntese</th><th>Parâmetros principais</th></tr></thead><tbody><tr><td>Bumbo</td><td>Um seno varrendo exponencialmente de <code>glide_hz</code> até <code>tune_hz</code> + envelope de amplitude exponencial</td><td>Afinação, início do glide, tempo do glide, decaimento, nível, pan</td></tr><tr><td>Caixa</td><td>Dois senos de frequência fixa somados + uma banda de ruído, com envelopes separados</td><td>Frequência/razão/decaimento do tom, bordas da banda de ruído, decaimento do ruído, nível</td></tr><tr><td>Hi-hat</td><td>Seis ondas quadradas inarmônicas somadas → aproximação de passa-banda → decaimento muito rápido; fechado e aberto compartilham a receita</td><td>Frequência base, bordas, decaimento fechado/aberto, nível</td></tr><tr><td>Clap</td><td>Ruído branco filtrado por passa-banda × múltiplos ataques curtos; o último ataque carrega uma cauda longa</td><td>Bordas, número de rajadas, espaçamento/decaimento das rajadas, decaimento da cauda</td></tr></tbody></table>
+<p>O &quot;passa-banda&quot; aqui é uma aproximação construída a partir de estágios passa-baixa: <code>hihat_highpass_hz</code> é o canto daquele estágio passa-baixa, não a borda inferior de um passa-banda; a banda passante efetiva é mais estreita do que o nome sugere. O <code>tone_level</code> e o <code>noise_level</code> da caixa são níveis de dois componentes, não uma razão RMS. Tratar esses nomes como grandezas físicas de hardware vai girar os controles para o lado errado.</p>
+<p>As outras nove vozes são três toms (grave/médio/agudo, compartilhando um conjunto de parâmetros de tom), aro, shaker, cowbell, crash, ride e baixo 808 independente. Cada uma tem frequência, decaimento, nível e pan próprios, mas a estrutura continua sendo &quot;forma de onda/ruído + envelope + filtro&quot;, uma receita e não um modelo de circuito. Bumbo, caixa e 808 são estritamente centralizados em todos os estilos de fábrica; o pan das outras vozes é específico do estilo, não global.</p>
 <p>A drum machine tem 16 slots. Um 17º disparo simultâneo rouba um slot que está soando; um disparo de hi-hat fechado desvanece todos os hi-hats abertos que estão soando (o inverso não é verdade: o hi-hat aberto não dá choke no hi-hat fechado). Não há outros grupos de choke, nem saídas independentes por voz, nem sends por voz.</p>
-<h2 id="sequenciamento-por-passos">Sequenciamento por passos</h2>
-<p>Um compasso de estilo de fábrica tem 16 passos de semicolcheia (PPQ 960, 4 tempos/compasso <span class="math inline">⇒</span> 240 ticks por passo). Cada passo guarda três coisas: velocidade, ratchet e nível.</p>
-<div class="center">
-<blockquote class="classquote">
-<p><strong>[Figura vetorial disponível no PDF]</strong></p>
-</blockquote>
-</div>
-<p>As marcas C/S/E apenas indicam o nível 0/1/2; elas não são o padrão real de nenhum estilo. Nível é a camada "esqueleto / padrão / fill": complexidade abaixo de 34 usa só o nível 0; 34–66 usa os níveis 0+1; 67 ou mais usa os três e deixa a caixa adicionar ghost notes de baixa velocidade em passos vazios ao lado de um acerto principal, usando um hash de semente. Complexidade maior significa mais denso, não um estilo diferente.</p>
-<p>A intensidade não muda os níveis, só a velocidade: o fator é <span class="math inline">0.55 + 0.45×</span> intensidade/100. Intensidade 100 equivale à velocidade original do preset; intensidade 0 a comprime para 55</p>
-<p>O fill só tem efeito quando "fill solicitado, preset tem fill e total de compassos <span class="math inline">≥</span> 2": o último compasso é substituído inteiramente pela tabela de pistas do fill, e as pistas ausentes do fill descansam naquele compasso. As pistas melódicas podem carregar um quarto elemento opcional, pitch, mas só para pistas de cowbell e 808; a geração o escreve como uma curva de pitch bend constante, não como transposição por subgolpe.</p>
-<p>O determinismo é um contrato rígido: mesmo estilo, mesmos parâmetros, mesma semente <span class="math inline">⇒</span> clip idêntico byte a byte. A única fonte aleatória é a decisão de ghost note, um hash puro de semente, tecla GM e passo global; ela não lê relógio nem estado global.</p>
-<h2 id="presets-de-bateria-e-o-que-a-geração-produz">Presets de bateria e o que a geração produz</h2>
-<p>Há 14 presets de estilo de fábrica compilados no programa e listados pela interface em ordem fixa; não há entrada de "importar arquivo de estilo" nem de "salvar estilo personalizado". Um estilo não é "um loop"; é uma receita contendo pistas de bateria, níveis, ratchets, camadas, fill, cadeias por pista, efeitos e bus.</p>
+<h2>Sequenciamento por passos</h2>
+<p>Um compasso de estilo de fábrica tem 16 passos de semicolcheia (PPQ 960, 4 tempos/compasso <span class="math-inline">⇒</span> 240 ticks por passo). Cada passo guarda três coisas: velocidade, ratchet e nível.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">step</span><span class="diagram-chip">tier</span></div></figure>
+<p>As marcas C/S/E apenas indicam o nível 0/1/2; elas não são o padrão real de nenhum estilo. Nível é a camada &quot;esqueleto / padrão / fill&quot;: complexidade abaixo de 34 usa só o nível 0; 34–66 usa os níveis 0+1; 67 ou mais usa os três e deixa a caixa adicionar ghost notes de baixa velocidade em passos vazios ao lado de um acerto principal, usando um hash de semente. Complexidade maior significa mais denso, não um estilo diferente.</p>
+<p>A intensidade não muda os níveis, só a velocidade: o fator é <span class="math-inline">0.55 + 0.45 ×</span> intensidade/100. Intensidade 100 equivale à velocidade original do preset; intensidade 0 a comprime para 55</p>
+<p>O fill só tem efeito quando &quot;fill solicitado, preset tem fill e total de compassos <span class="math-inline">≥</span> 2&quot;: o último compasso é substituído inteiramente pela tabela de pistas do fill, e as pistas ausentes do fill descansam naquele compasso. As pistas melódicas podem carregar um quarto elemento opcional, pitch, mas só para pistas de cowbell e 808; a geração o escreve como uma curva de pitch bend constante, não como transposição por subgolpe.</p>
+<p>O determinismo é um contrato rígido: mesmo estilo, mesmos parâmetros, mesma semente <span class="math-inline">⇒</span> clip idêntico byte a byte. A única fonte aleatória é a decisão de ghost note, um hash puro de semente, tecla GM e passo global; ela não lê relógio nem estado global.</p>
+<h2>Presets de bateria e o que a geração produz</h2>
+<p>Há 14 presets de estilo de fábrica compilados no programa e listados pela interface em ordem fixa; não há entrada de &quot;importar arquivo de estilo&quot; nem de &quot;salvar estilo personalizado&quot;. Um estilo não é &quot;um loop&quot;; é uma receita contendo pistas de bateria, níveis, ratchets, camadas, fill, cadeias por pista, efeitos e bus.</p>
 <p>Ao gerar uma nova faixa de bateria, o Yeban faz o seguinte:</p>
-<ol>
-<li><p>Crie uma faixa chamada "&lt;preset&gt; Drums" a −6 dB, roteada para o master bus. Se o preset tiver um bus de bateria, primeiro crie um bus de bateria <code>AuxReturn</code> com compressão glue e Soft Clipper; a faixa de bateria alimenta o bus, e o bus alimenta o master.</p></li>
-<li><p>Se a faixa de destino ainda não tiver fonte, instale o kit padrão por família: a acústica vincula o SFZ básico Virtuosity; a eletrônica insere uma drum machine de sintetizador. Uma fonte existente é deixada como está; o kit do usuário vence.</p></li>
-<li><p>Anexe a camada <code>fx</code> do preset: channel strip e reverb são a base; alguns estilos também carregam tape, delay, modelagem de transientes, bit crushing ou ruído. Não duplique um efeito existente não bypassado da mesma família; os efeitos do usuário vencem.</p></li>
-<li><p>Escreva as <code>lane_chains</code> do preset; as cadeias de pistas existentes do usuário não são sobrescritas.</p></li>
-<li><p>Escreva a <code>automation</code> do preset; uma pista de usuário existente para o mesmo alvo é ignorada.</p></li>
-<li><p>Adicione um clip MIDI e posicionamento: a partir do tick 0, comprimento = compassos × ticks por compasso.</p></li>
-</ol>
+<ol><li>Crie uma faixa chamada &quot;&lt;preset&gt; Drums&quot; a −6 dB, roteada para o master bus. Se o preset tiver um bus de bateria, primeiro crie um bus de bateria <code>AuxReturn</code> com compressão glue e Soft Clipper; a faixa de bateria alimenta o bus, e o bus alimenta o master.</li><li>Se a faixa de destino ainda não tiver fonte, instale o kit padrão por família: a acústica vincula o SFZ básico Virtuosity; a eletrônica insere uma drum machine de sintetizador. Uma fonte existente é deixada como está; o kit do usuário vence.</li><li>Anexe a camada <code>fx</code> do preset: channel strip e reverb são a base; alguns estilos também carregam tape, delay, modelagem de transientes, bit crushing ou ruído. Não duplique um efeito existente não bypassado da mesma família; os efeitos do usuário vencem.</li><li>Escreva as <code>lane_chains</code> do preset; as cadeias de pistas existentes do usuário não são sobrescritas.</li><li>Escreva a <code>automation</code> do preset; uma pista de usuário existente para o mesmo alvo é ignorada.</li><li>Adicione um clip MIDI e posicionamento: a partir do tick 0, comprimento = compassos × ticks por compasso.</li></ol>
 <p>Se a seleção atual for uma faixa MIDI (e não o master bus), a geração cai nela; se a seleção for uma faixa de áudio, uma faixa auxiliar, o master bus ou nada, uma nova faixa de bateria é criada. Só o caminho de faixa nova cria um bus de bateria; uma faixa existente mantém seu roteamento e não ganha bus novo.</p>
-<div class="center">
-<blockquote class="classquote">
-<p><strong>[Figura vetorial disponível no PDF]</strong></p>
-</blockquote>
-</div>
-<h2 id="uso-da-caixa-de-diálogo">Uso da caixa de diálogo</h2>
-<p>A entrada é "Editar <span class="math inline">→</span> Geração de bateria (Bateria)...". A coluna esquerda da caixa de diálogo lista os 14 estilos; a coluna direita tem cinco campos de texto, um interruptor de fill do último compasso, uma linha de faixa de destino e um botão "Gerar".</p>
-<div id="tab:drum-dialog">
-<table>
-<caption>Controles da caixa de diálogo de geração de bateria</caption>
-<thead>
-<tr>
-<th style="text-align: left;">Controle</th>
-<th style="text-align: left;">Significado</th>
-<th style="text-align: left;">Faixa</th>
-<th style="text-align: left;">Padrão</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;">Estilo</td>
-<td style="text-align: left;">Preset de fábrica, escolha um</td>
-<td style="text-align: left;">14 itens</td>
-<td style="text-align: left;">primeiro item</td>
-</tr>
-<tr>
-<td style="text-align: left;">Complexidade</td>
-<td style="text-align: left;">Densidade/camadas</td>
-<td style="text-align: left;">0–100</td>
-<td style="text-align: left;">50</td>
-</tr>
-<tr>
-<td style="text-align: left;">Intensidade</td>
-<td style="text-align: left;">Escala de velocidade</td>
-<td style="text-align: left;">0–100</td>
-<td style="text-align: left;">80</td>
-</tr>
-<tr>
-<td style="text-align: left;">Swing</td>
-<td style="text-align: left;">Atraso de semicolcheia ímpar (por mil)</td>
-<td style="text-align: left;">Interface 500–700</td>
-<td style="text-align: left;">valor do preset</td>
-</tr>
-<tr>
-<td style="text-align: left;">Compassos</td>
-<td style="text-align: left;">Comprimento gerado</td>
-<td style="text-align: left;">1–16</td>
-<td style="text-align: left;">4</td>
-</tr>
-<tr>
-<td style="text-align: left;">Semente base</td>
-<td style="text-align: left;">Sal para o hash de ghost note</td>
-<td style="text-align: left;">u64</td>
-<td style="text-align: left;">semente do projeto</td>
-</tr>
-<tr>
-<td style="text-align: left;">Fill do último compasso</td>
-<td style="text-align: left;">Substituir o último compasso pelo fill</td>
-<td style="text-align: left;">ligado/desligado</td>
-<td style="text-align: left;">ligado</td>
-</tr>
-</tbody>
-</table>
-</div>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">style preset</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">generator<br>3 knobs + seed</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">MIDI clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">drum kit</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">strip/reverb<br>optional FX</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">drum bus<br>glue/clipper</span></div></figure>
+<h2>Uso da caixa de diálogo</h2>
+<p>A entrada é &quot;Editar <span class="math-inline">→</span> Geração de bateria (Bateria)...&quot;. A coluna esquerda da caixa de diálogo lista os 14 estilos; a coluna direita tem cinco campos de texto, um interruptor de fill do último compasso, uma linha de faixa de destino e um botão &quot;Gerar&quot;.</p>
+<table><caption>Controles da caixa de diálogo de geração de bateria</caption><thead><tr><th>Controle</th><th>Significado</th><th>Faixa</th><th>Padrão</th></tr></thead><tbody><tr><td>Estilo</td><td>Preset de fábrica, escolha um</td><td>14 itens</td><td>primeiro item</td></tr><tr><td>Complexidade</td><td>Densidade/camadas</td><td>0–100</td><td>50</td></tr><tr><td>Intensidade</td><td>Escala de velocidade</td><td>0–100</td><td>80</td></tr><tr><td>Swing</td><td>Atraso de semicolcheia ímpar (por mil)</td><td>Interface 500–700</td><td>valor do preset</td></tr><tr><td>Compassos</td><td>Comprimento gerado</td><td>1–16</td><td>4</td></tr><tr><td>Semente base</td><td>Sal para o hash de ghost note</td><td>u64</td><td>semente do projeto</td></tr><tr><td>Fill do último compasso</td><td>Substituir o último compasso pelo fill</td><td>ligado/desligado</td><td>ligado</td></tr></tbody></table>
 <p>Escolher um estilo preenche o campo de swing com o valor fixo daquele estilo; complexidade, intensidade e compassos em branco são preenchidos como 50, 80 e 4; uma semente em branco usa a semente do projeto. Uma falha de análise deixa a caixa de diálogo aberta, escreve o motivo na linha de erro e não envia nada. Gerar duas vezes com o mesmo estilo e parâmetros produz conteúdo de clip idêntico byte a byte.</p>
-<figure>
-<img src="figures/drum-gen-dialog.png" />
-<figcaption>A caixa de diálogo "Geração de bateria" está aberta: lista de estilos à esquerda, complexidade/intensidade/swing/compassos/semente/fill à direita, linha de faixa de destino e botão "Gerar" embaixo.</figcaption>
-</figure>
-<figure>
-<img src="figures/drum-track-device-rack.png" />
-<figcaption>A faixa de bateria eletrônica gerada no rack de dispositivos mostra a drum machine de sintetizador, o channel strip, o reverb e o delay opcional; os parâmetros são somente leitura.</figcaption>
-</figure>
-<figure>
-<img src="figures/drum-clip-piano-roll.png" />
-<figcaption>O clip de bateria gerado aparece como uma coluna de notas MIDI no piano roll, editável por tecla e velocidade.</figcaption>
-</figure>
-<h2 id="o-que-o-yeban-não-tem">O que o Yeban não tem</h2>
-<ul>
-<li><p><strong>Sem editor de 16 passos.</strong> A geração de bateria é "modelo + transformação por regra", não uma grade que se acende passo a passo; o clip MIDI gerado pode ser editado no arranjo e no piano roll, mas não há uma grade dedicada de passos de bateria.</p></li>
-<li><p><strong>Sem entrada para salvar kits/estilos personalizados.</strong> Os 14 estilos são somente leitura de fábrica; o cartão de dispositivo mostra os parâmetros de bateria, mas não pode girar a afinação do bumbo nem o decaimento da caixa.</p></li>
-<li><p><strong>Sem modelagem de circuito 808/909.</strong> As 13 vozes são receitas de síntese; "808/909" é uma receita em nível de parâmetro, não modelagem analógica em nível de transistor, e não há dispersão de componentes.</p></li>
-<li><p><strong>Sem saídas independentes por voz, sends por voz ou compressão paralela.</strong> A drum machine é uma saída somada (com pan por voz), não uma caixa com saídas separadas.</p></li>
-<li><p><strong>Sem segundo grupo de choke.</strong> Só o hi-hat fechado dá choke no hi-hat aberto; crash, toms e outros não têm choke.</p></li>
-<li><p><strong>Sem segunda drum machine de sintetizador na mesma faixa.</strong> Uma faixa, uma fonte; para sobrepor acústico e eletrônico, use duas faixas.</p></li>
-</ul>
-<h2 id="mapeamento-de-tópicos-de-ajuda">Mapeamento de tópicos de ajuda</h2>
-<table style="width:88%;">
-<caption>Mapeamento de tópicos de ajuda do Capítulo 6</caption>
-<colgroup>
-<col style="width: 40%" />
-<col style="width: 48%" />
-</colgroup>
-<thead>
-<tr>
-<th style="text-align: left;">Seção</th>
-<th style="text-align: left;">Âncora de ajuda no aplicativo</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;">Duas rotas de timbre</td>
-<td style="text-align: left;"><code>drum-families</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Como os timbres de bateria são sintetizados</td>
-<td style="text-align: left;"><code>drum-voice-synthesis</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Sequenciamento por passos</td>
-<td style="text-align: left;"><code>drum-step-sequencing</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Presets de bateria e o que a geração produz</td>
-<td style="text-align: left;"><code>drum-presets-generation</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Uso da caixa de diálogo</td>
-<td style="text-align: left;"><code>drum-dialog</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">O que o Yeban não tem</td>
-<td style="text-align: left;"><code>drum-current-limits</code></td>
-</tr>
-</tbody>
-</table>
-<h2 class="unnumbered" id="leitura-complementar">Leitura Complementar</h2>
-<ul>
-<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Resenhas da Sound On Sound: leia resenhas de drum machines e ferramentas de ritmo, e preencha as trocas entre sequenciamento por passos, timbre e groove.</p></li>
-<li><p><a href="https://www.yamaha.com/en/musical_instrument_guide/" class="uri">https://www.yamaha.com/en/musical_instrument_guide/</a> — Guia de instrumentos Yamaha: entenda os papéis do kit de bateria através da produção sonora e da execução da percussão acústica.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='06-drum-machine.html';var BOOK='Instrumentos e Sintetizadores';
-function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
-function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
-var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
-})();
-</script>
-</body></html>
+<figure class="manual-fig"><img src="figures/drum-gen-dialog.png" alt="A caixa de diálogo &amp;quot;Geração de bateria&amp;quot; está aberta: lista de estilos à esquerda, complexidade/intensidade/swing/compassos/semente/fill à direita, linha de faixa de destino e botão &amp;quot;Gerar&amp;quot; embaixo." loading="lazy"><figcaption>A caixa de diálogo &quot;Geração de bateria&quot; está aberta: lista de estilos à esquerda, complexidade/intensidade/swing/compassos/semente/fill à direita, linha de faixa de destino e botão &quot;Gerar&quot; embaixo.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/drum-track-device-rack.png" alt="A faixa de bateria eletrônica gerada no rack de dispositivos mostra a drum machine de sintetizador, o channel strip, o reverb e o delay opcional; os parâmetros são somente leitura." loading="lazy"><figcaption>A faixa de bateria eletrônica gerada no rack de dispositivos mostra a drum machine de sintetizador, o channel strip, o reverb e o delay opcional; os parâmetros são somente leitura.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/drum-clip-piano-roll.png" alt="O clip de bateria gerado aparece como uma coluna de notas MIDI no piano roll, editável por tecla e velocidade." loading="lazy"><figcaption>O clip de bateria gerado aparece como uma coluna de notas MIDI no piano roll, editável por tecla e velocidade.</figcaption></figure>
+<h2>O que o Yeban não tem</h2>
+<ul><li><strong>Sem editor de 16 passos.</strong> A geração de bateria é &quot;modelo + transformação por regra&quot;, não uma grade que se acende passo a passo; o clip MIDI gerado pode ser editado no arranjo e no piano roll, mas não há uma grade dedicada de passos de bateria.</li><li><strong>Sem entrada para salvar kits/estilos personalizados.</strong> Os 14 estilos são somente leitura de fábrica; o cartão de dispositivo mostra os parâmetros de bateria, mas não pode girar a afinação do bumbo nem o decaimento da caixa.</li><li><strong>Sem modelagem de circuito 808/909.</strong> As 13 vozes são receitas de síntese; &quot;808/909&quot; é uma receita em nível de parâmetro, não modelagem analógica em nível de transistor, e não há dispersão de componentes.</li><li><strong>Sem saídas independentes por voz, sends por voz ou compressão paralela.</strong> A drum machine é uma saída somada (com pan por voz), não uma caixa com saídas separadas.</li><li><strong>Sem segundo grupo de choke.</strong> Só o hi-hat fechado dá choke no hi-hat aberto; crash, toms e outros não têm choke.</li><li><strong>Sem segunda drum machine de sintetizador na mesma faixa.</strong> Uma faixa, uma fonte; para sobrepor acústico e eletrônico, use duas faixas.</li></ul>
+<h2>Mapeamento de tópicos de ajuda</h2>
+<table><caption>Mapeamento de tópicos de ajuda do Capítulo 6</caption><thead><tr><th>Seção</th><th>Âncora de ajuda no aplicativo</th></tr></thead><tbody><tr><td>Duas rotas de timbre</td><td><code>drum-families</code></td></tr><tr><td>Como os timbres de bateria são sintetizados</td><td><code>drum-voice-synthesis</code></td></tr><tr><td>Sequenciamento por passos</td><td><code>drum-step-sequencing</code></td></tr><tr><td>Presets de bateria e o que a geração produz</td><td><code>drum-presets-generation</code></td></tr><tr><td>Uso da caixa de diálogo</td><td><code>drum-dialog</code></td></tr><tr><td>O que o Yeban não tem</td><td><code>drum-current-limits</code></td></tr></tbody></table>
+<h2>Leitura Complementar</h2>
+<ul><li><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a> — Resenhas da Sound On Sound: leia resenhas de drum machines e ferramentas de ritmo, e preencha as trocas entre sequenciamento por passos, timbre e groove.</li><li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a> — Guia de instrumentos Yamaha: entenda os papéis do kit de bateria através da produção sonora e da execução da percussão acústica.</li></ul>
+<nav class="manual-pager"><a href="05-physical-modeling.html">← Instrumentos de Modelagem Física</a><a href="07-plugin-instruments.html">Instrumentos plug-in →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="pt-BR";var FILE="06-drum-machine.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

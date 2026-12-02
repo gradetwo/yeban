@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gravação e edição de áudio — Manual do Usuário do Yeban — 夜半 Yeban</title>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gravação e edição de áudio — Guia do Usuário do Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Manual do Usuário do Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Guia do Usuário do Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,95 +12,61 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="ch:recording-audio">Gravação e edição de áudio</h1>
-<blockquote class="classquote">
-<p>感于物而动，故形于声。</p>
-<p><em>Book of Rites, “Record of Music” (《礼记·乐记》)</em></p>
-<p>Tradução: “Movido pelas coisas, o coração toma forma em som.” A gravação transforma um momento de comoção em som editável; edição e processamento servem para mantê-lo fiel.</p>
-</blockquote>
-<p>Este capítulo cobre como trazer som de fora para dentro de um projeto: gravar, importar, colocar clips de áudio em faixas e fazer cortes e fades básicos. O material gravado e importado vai para o pool de assets do projeto e viaja com ele.</p>
-<h2 id="fluxo-de-gravação-e-monitoração-de-entrada">Fluxo de gravação e monitoração de entrada</h2>
-<h3 id="abrir-o-painel-de-gravação">Abrir o painel de gravação</h3>
-<p>Arquivo <span class="math inline">→</span> Gravar WAV em tempo real... abre o painel de gravação. Ele tem uma chave Arm, seleção de dispositivo de entrada e um teste de entrada; o caminho de gravação usa a taxa de amostragem do projeto (48 kHz por padrão). As teclas de transporte levam a gravação em conta: parar encerra a gravação em vez de continuar silenciosamente.</p>
-<figure>
-<img src="figures/ch05-record-panel.png" />
-<figcaption>O painel de gravação com a chave Arm, a seleção de dispositivo de entrada e a monitoração de nível</figcaption>
-</figure>
-<h3 id="onde-as-gravações-vão-parar">Onde as gravações vão parar</h3>
-<p>Após uma parada bem-sucedida, os bytes vão para o pool de assets do projeto com seus fatos reais decodificados (frames, taxa de amostragem, canais, profundidade de bits) e, quando a fiação está completa, uma operação de “adição de clip” é confirmada no projeto — assim a gravação aparece na linha do tempo, não apenas como um WAV no disco. Se a montagem atual não conecta a face de gravação ao projeto, o aplicativo apenas grava no disco e não finge que uma confirmação aconteceu; isso é comportamento existente de headless/diagnóstico.</p>
-<figure id="fig:ch05-record-flow">
-<blockquote class="classquote">
-<p><strong>[Figura vetorial disponível no PDF]</strong></p>
-</blockquote>
-<figcaption>Caminho da gravação: escolher entrada <span class="math inline">→</span> armar/monitorar <span class="math inline">→</span> gravar/parar <span class="math inline">→</span> pool de assets <span class="math inline">→</span> clip na linha do tempo</figcaption>
-</figure>
-<h2 id="corte-fade-infade-out-e-crossfade-de-clips-de-áudio">Corte, fade-in/fade-out e crossfade de clips de áudio</h2>
-<h3 id="importar-e-colocar">Importar e colocar</h3>
-<p>Arquivo <span class="math inline">→</span> Importar arquivo de áudio... lê áudio para dentro do projeto; Faixa <span class="math inline">→</span> Colocar o áudio importado mais recente na faixa de áudio atual o coloca na linha do tempo da faixa de áudio atual. O ponto de chegada segue o playhead e a faixa selecionada, então confira ambos antes de colocar para não pôr material na faixa errada ou na posição errada.</p>
-<h3 id="cortar-e-aplicar-fade">Cortar e aplicar fade</h3>
-<p>Uma vez colocado, arrastar a borda esquerda ou direita de um clip muda seu intervalo de tempo: cortar o silêncio inicial ou o excesso final é a limpeza de áudio mais comum. Um fade-in traz o início a partir do silêncio; um fade-out deixa a cauda morrer; um crossfade na sobreposição de dois clips adjacentes remove uma emenda abrupta.</p>
-<p>Os pontos de entrada exatos dessas operações (área de parâmetros do clip, menu de contexto ou menu Editar) dependem da compilação que você usa; não presuma um controle que não esteja presente. Os fades mudam apenas o envelope de ganho, nunca os bytes originais no pool de assets.</p>
-<figure>
-<img src="figures/ch05-audio-clip-edges.png" />
-<figcaption>Um clip de áudio com bordas esquerda/direita arrastáveis e alças de fade rotuladas</figcaption>
-</figure>
-<h3 id="não-se-deixe-enganar-por-uma-mensagem-de-concluído">Não se deixe enganar por uma mensagem de “concluído”</h3>
-<p>A exportação de stems mede o que foi de fato renderizado e ignorado. Se todos os clips de áudio de um stem foram ignorados, o recibo deve informar a contagem de clips ignorados e rebaixar a mensagem em vez de continuar dizendo apenas “stems complete”. Mesmo quando você vir “complete”, conferir as contagens no recibo é um bom hábito.</p>
-<h2 id="o-pool-de-assets-e-a-gestão-de-assets-de-áudio">O pool de assets e a gestão de assets de áudio</h2>
-<p>Os bytes da gravação e da importação vão para o pool de assets do projeto, endereçados por hash de conteúdo. O benefício direto é um projeto autocontido: copie o arquivo <code>.yeban</code> e os sons que ele usa viajam com o contêiner, então abri-lo em outra máquina não o deixa silencioso.</p>
-<blockquote class="classquote">
-<p><strong>[Imagem indisponível: ch05-asset-pool]</strong></p>
-</blockquote>
-<h2 id="mapeamento-de-tópicos-de-ajuda">Mapeamento de tópicos de ajuda</h2>
-<div id="tab:ch05-help">
-<table>
-<caption>Seções deste capítulo <span class="math inline">→</span> âncoras de ajuda no aplicativo</caption>
-<thead>
-<tr>
-<th style="text-align: left;">Seção</th>
-<th style="text-align: left;">Tópico de ajuda</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;">Painel de gravação / monitoração de entrada</td>
-<td style="text-align: left;"><code>record-panel-input</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Onde as gravações vão parar</td>
-<td style="text-align: left;"><code>record-landing</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Importar e colocar</td>
-<td style="text-align: left;"><code>audio-import-place</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Cortar e aplicar fade</td>
-<td style="text-align: left;"><code>audio-trim-fade</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Não se deixe enganar por “complete”</td>
-<td style="text-align: left;"><code>audio-receipt-honesty</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Pool de assets e assets de áudio</td>
-<td style="text-align: left;"><code>audio-asset-pool</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h5 id="o-que-você-será-capaz-de-fazer">O que você será capaz de fazer</h5>
-<p>Gravar e colocar um clip na faixa pretendida, importar e cortar áudio, adicionar fades e verificar uma exportação com o recibo.</p>
-<h5 id="exercício-prático">Exercício prático</h5>
-<p>Crie uma faixa de áudio e coloque o playhead em 001.01.000; grave dois compassos com Gravar WAV em tempo real... e pare, verificando se o clip aparece na linha do tempo; corte o silêncio inicial e adicione um fade-out; importe outro arquivo e coloque-o em uma segunda faixa com Colocar o áudio importado mais recente...; por fim, exporte os stems e compare as contagens de clips no recibo.</p>
-
-</main>
-<script>
-(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='ch05-recording-audio.html';var BOOK='Manual do Usuário do Yeban';
-function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
-function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
-var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
-})();
-</script>
-</body></html>
+<h1>Gravação e edição de áudio</h1>
+<blockquote class="classquote"><p>感于物而动，故形于声。</p><cite>Book of Rites, “Record of Music” (《礼记·乐记》)</cite><p class="gloss">Tradução: “Movido pelas coisas, o coração toma forma em som.” A gravação transforma um momento de comoção em som editável; edição e processamento servem para mantê-lo fiel.</p></blockquote>
+<p>Este capítulo cobre como trazer som de fora para dentro de um projeto: gravar, importar,
+colocar clips de áudio em faixas e fazer cortes e fades básicos. O material gravado e
+importado vai para o pool de assets do projeto e viaja com ele.</p>
+<h2>Fluxo de gravação e monitoração de entrada</h2>
+<h3>Abrir o painel de gravação</h3>
+<p>Arquivo <span class="math-inline">→</span> Gravar WAV em tempo real... abre o painel de gravação. Ele tem uma chave
+Arm, seleção de dispositivo de entrada e um teste de entrada; o caminho de gravação usa a
+taxa de amostragem do projeto (48 kHz por padrão). As teclas de transporte levam a gravação
+em conta: parar encerra a gravação em vez de continuar silenciosamente.</p>
+<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="O painel de gravação com a chave Arm, a seleção de dispositivo de entrada e a monitoração de nível" loading="lazy"><figcaption>O painel de gravação com a chave Arm, a seleção de dispositivo de entrada e a monitoração de nível</figcaption></figure>
+<h3>Onde as gravações vão parar</h3>
+<p>Após uma parada bem-sucedida, os bytes vão para o pool de assets do projeto com seus fatos
+reais decodificados (frames, taxa de amostragem, canais, profundidade de bits) e, quando a
+fiação está completa, uma operação de “adição de clip” é confirmada no projeto — assim a
+gravação aparece na linha do tempo, não apenas como um WAV no disco. Se a montagem atual
+não conecta a face de gravação ao projeto, o aplicativo apenas grava no disco e não finge
+que uma confirmação aconteceu; isso é comportamento existente de headless/diagnóstico.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick input</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Arm + monitor</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Record / stop</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Bytes to asset pool</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Clip on timeline</span></div><figcaption>Caminho da gravação: escolher entrada <span class="math-inline">→</span> armar/monitorar <span class="math-inline">→</span> gravar/parar <span class="math-inline">→</span> pool de assets <span class="math-inline">→</span> clip na linha do tempo</figcaption></figure>
+<h2>Corte, fade-in/fade-out e crossfade de clips de áudio</h2>
+<h3>Importar e colocar</h3>
+<p>Arquivo <span class="math-inline">→</span> Importar arquivo de áudio... lê áudio para dentro do projeto; Faixa <span class="math-inline">→</span>
+Colocar o áudio importado mais recente na faixa de áudio atual o coloca na linha do tempo
+da faixa de áudio atual. O ponto de chegada segue o playhead e a faixa selecionada, então
+confira ambos antes de colocar para não pôr material na faixa errada ou na posição errada.</p>
+<h3>Cortar e aplicar fade</h3>
+<p>Uma vez colocado, arrastar a borda esquerda ou direita de um clip muda seu intervalo de
+tempo: cortar o silêncio inicial ou o excesso final é a limpeza de áudio mais comum. Um
+fade-in traz o início a partir do silêncio; um fade-out deixa a cauda morrer; um crossfade
+na sobreposição de dois clips adjacentes remove uma emenda abrupta.</p>
+<p>Os pontos de entrada exatos dessas operações (área de parâmetros do clip, menu de contexto
+ou menu Editar) dependem da compilação que você usa; não presuma um controle que não esteja
+presente. Os fades mudam apenas o envelope de ganho, nunca os bytes originais no pool de assets.</p>
+<figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="Um clip de áudio com bordas esquerda/direita arrastáveis e alças de fade rotuladas" loading="lazy"><figcaption>Um clip de áudio com bordas esquerda/direita arrastáveis e alças de fade rotuladas</figcaption></figure>
+<h3>Não se deixe enganar por uma mensagem de “concluído”</h3>
+<p>A exportação de stems mede o que foi de fato renderizado e ignorado. Se todos os clips de
+áudio de um stem foram ignorados, o recibo deve informar a contagem de clips ignorados e
+rebaixar a mensagem em vez de continuar dizendo apenas “stems complete”. Mesmo quando você
+vir “complete”, conferir as contagens no recibo é um bom hábito.</p>
+<h2>O pool de assets e a gestão de assets de áudio</h2>
+<p>Os bytes da gravação e da importação vão para o pool de assets do projeto, endereçados por
+hash de conteúdo. O benefício direto é um projeto autocontido: copie o arquivo
+<code>.yeban</code> e os sons que ele usa viajam com o contêiner, então abri-lo em outra
+máquina não o deixa silencioso.</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch05-asset-pool"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>O painel do pool de assets listando os assets de áudio de um projeto e os hashes de conteúdo</figcaption><p class="fig-reason">Screenshot unavailable: the asset pool panel currently resides in the hidden legacy MixerConsole branch (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h2>Mapeamento de tópicos de ajuda</h2>
+<table><caption>Seções deste capítulo <span class="math-inline">→</span> âncoras de ajuda no aplicativo</caption><thead><tr><th>Seção</th><th>Tópico de ajuda</th></tr></thead><tbody><tr><td>Painel de gravação / monitoração de entrada</td><td><code>record-panel-input</code></td></tr><tr><td>Onde as gravações vão parar</td><td><code>record-landing</code></td></tr><tr><td>Importar e colocar</td><td><code>audio-import-place</code></td></tr><tr><td>Cortar e aplicar fade</td><td><code>audio-trim-fade</code></td></tr><tr><td>Não se deixe enganar por “complete”</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>Pool de assets e assets de áudio</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
+<p><strong>O que você será capaz de fazer</strong> Gravar e colocar um clip na faixa pretendida, importar e cortar áudio, adicionar fades e verificar uma exportação com o recibo.</p>
+<p><strong>Exercício prático</strong> Crie uma faixa de áudio e coloque o playhead em 001.01.000; grave dois compassos com Gravar WAV em tempo real... e pare, verificando se o clip aparece na linha do tempo; corte o silêncio inicial e adicione um fade-out; importe outro arquivo e coloque-o em uma segunda faixa com Colocar o áudio importado mais recente...; por fim, exporte os stems e compare as contagens de clips no recibo.</p>
+<nav class="manual-pager"><a href="ch04-piano-roll.html">← O Piano Roll</a><a href="ch06-automation-modulation.html">Automação e modulação →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="pt-BR";var FILE="ch05-recording-audio.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

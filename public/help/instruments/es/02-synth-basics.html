@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fundamentos del sintetizador — Instrumentos y sintetizadores — 夜半 Yeban</title>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fundamentos del sintetizador — Instrumentos y diseño sonoro de Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Instrumentos y sintetizadores</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentación</a> · <a href="index.html">Instrumentos y diseño sonoro de Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,265 +12,100 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="fundamentos-del-sintetizador">Fundamentos del sintetizador</h1>
-<blockquote>
-<p>不徐不疾，得之于手而应于心。<br />
-<em>《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)</em><br />
-Traducción: Ni demasiado rápido ni demasiado lento — la mano lo encuentra y la mente lo sigue. Nota: los parámetros de un sinte no tienen un único valor correcto; equilibra lo que oyes con lo que sientes.</p>
-</blockquote>
-<p>Este capítulo explica la cadena de señal del polisintetizador integrado, sus nueve parámetros proyectables y los valores exactos de los seis presets de fábrica. Los nombres, rangos y valores predeterminados de los parámetros proceden del código de proyección de dispositivos del motor; los valores se reproducen sin ninguna elaboración más allá del redondeo.</p>
-<h2 id="cadena-de-señal">Cadena de señal</h2>
-<p>El sinte integrado usa un banco de voces de tamaño fijo por pista, con un máximo de 16 voces sonando. Cada voz tiene dos ramas de oscilador, un filtro paso bajo en escalera de cuatro polos y una envolvente de amplitud. Ambas ramas se alimentan de las mismas cinco tablas de ondas: <code>hollow</code>, <code>organ</code>, <code>vocal</code>, <code>metallic</code> y <code>glass</code>. Cada rama tiene su propio nivel y desafinación; las ramas se mezclan antes del paso bajo y la envolvente.</p>
-<div class="center">
-
-</div>
-<p>El filtro es un paso bajo en escalera de cuatro polos. El dispositivo limita la frecuencia de corte entre 20 Hz y 0,45 veces la frecuencia de muestreo; la resonancia y el drive son valores de mando de 0 a 1. Con drive 0, la etapa de distorsión se omite con exactitud bit a bit; con 1 es +36 dB de preganancia, repartida de forma uniforme en dB en los valores intermedios. La salida está autocompensada, así que subir el drive cambia los armónicos en lugar de la sonoridad general.</p>
-<p>La envolvente de amplitud es un ADSR fijo: 5 ms de ataque, 80 ms de caída, 0,7 de sostenido y 50 ms de liberación. La interfaz actual no expone mandos de ADSR ajustables, ni LFO, matriz de modulación ni controles separados de las etapas de la envolvente. No apliques aquí nombres de controles de otros sintetizadores. Si se conectan más adelante, busca primero la proyección de parámetros correspondiente en el código y luego amplía este capítulo.</p>
-<h2 id="los-nueve-parámetros-proyectables">Los nueve parámetros proyectables</h2>
-<p>El sinte integrado lee los nombres de parámetros de la cadena de dispositivos sin distinguir mayúsculas de minúsculas. La tabla enumera los nueve parámetros, sus rangos válidos y sus valores predeterminados. “Ausente” y “escrito como 0” son distintos: un <code>osc2_level</code> ausente significa que la segunda rama está apagada, y un 0 explícito también significa apagada; un <code>cutoff_hz</code> ausente omite todo el filtro, mientras que un 0 explícito lo limita el dispositivo a 20 Hz.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Parámetro</th>
-<th style="text-align: left;">Significado</th>
-<th style="text-align: left;">Rango válido</th>
-<th style="text-align: left;">Predeterminado cuando falta</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>cutoff_hz</code> (alias <code>cutoff</code>)</td>
-<td style="text-align: left;">Corte del paso bajo</td>
-<td style="text-align: left;">20 Hz–0,45×frecuencia de muestreo</td>
-<td style="text-align: left;">Filtro omitido</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>resonance</code> (alias <code>res</code>)</td>
-<td style="text-align: left;">Resonancia del paso bajo</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>drive</code></td>
-<td style="text-align: left;">Drive/distorsión del filtro</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_wave</code></td>
-<td style="text-align: left;">Tabla de ondas de la primera rama</td>
-<td style="text-align: left;">0–4 (redondeado)</td>
-<td style="text-align: left;">0 (hollow)</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_wave</code></td>
-<td style="text-align: left;">Tabla de ondas de la segunda rama</td>
-<td style="text-align: left;">0–4 (redondeado)</td>
-<td style="text-align: left;">0 (hollow)</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_level</code></td>
-<td style="text-align: left;">Nivel de la primera rama</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">1.0 (completo)</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_detune_cents</code></td>
-<td style="text-align: left;">Desafinación de la primera rama</td>
-<td style="text-align: left;">±4800 cents</td>
-<td style="text-align: left;">0.0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_level</code></td>
-<td style="text-align: left;">Nivel de la segunda rama</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.0 (apagada)</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_detune_cents</code></td>
-<td style="text-align: left;">Desafinación de la segunda rama</td>
-<td style="text-align: left;">±4800 cents</td>
-<td style="text-align: left;">0.0</td>
-</tr>
-</tbody>
-</table>
-</div>
-<figure class="manual-fig">
-<img src="figures/synth-device-params.png" />
-<figcaption>Los nueve parámetros del sinte y la lectura de la tarjeta de dispositivo</figcaption>
-</figure>
-<p>La asignación de índices de tabla de ondas es fija: 0 = <code>hollow</code>, 1 = <code>organ</code>, 2 = <code>vocal</code>, 3 = <code>metallic</code>, 4 = <code>glass</code>. Los valores no finitos o negativos se tratan como 0; los enteros mayores que 4 los limita el dispositivo a la última tabla, no los convierte en silencio. Cuando el nivel de una rama es 0, esa rama no ejecuta ninguna muestra; es una omisión exacta bit a bit, no una multiplicación por cero.</p>
-<h2 id="valores-de-los-parámetros-de-los-seis-presets-de-fábrica">Valores de los parámetros de los seis presets de fábrica</h2>
-<p>Las dos tablas siguientes dan los nueve parámetros de cada preset. No hay columna de “envolvente” ni de “LFO” porque los presets actuales no contienen tales parámetros.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Preset</th>
-<th style="text-align: right;"><code>cutoff_hz</code></th>
-<th style="text-align: right;"><code>resonance</code></th>
-<th style="text-align: right;"><code>drive</code></th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Hollow Lead</td>
-<td style="text-align: right;">2400</td>
-<td style="text-align: right;">0.20</td>
-<td style="text-align: right;">0.00</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Warm Organ</td>
-<td style="text-align: right;">1800</td>
-<td style="text-align: right;">0.15</td>
-<td style="text-align: right;">0.10</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Choir Pad</td>
-<td style="text-align: right;">2200</td>
-<td style="text-align: right;">0.25</td>
-<td style="text-align: right;">0.00</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">FM Bell</td>
-<td style="text-align: right;">4200</td>
-<td style="text-align: right;">0.30</td>
-<td style="text-align: right;">0.15</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Glass Pluck</td>
-<td style="text-align: right;">3600</td>
-<td style="text-align: right;">0.20</td>
-<td style="text-align: right;">0.00</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Sub Bass</td>
-<td style="text-align: right;">420</td>
-<td style="text-align: right;">0.35</td>
-<td style="text-align: right;">0.25</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Preset</th>
-<th style="text-align: right;"><code>osc1_wave</code></th>
-<th style="text-align: right;"><code>osc2_wave</code></th>
-<th style="text-align: right;"><code>osc1_level</code></th>
-<th style="text-align: right;"><code>osc1_detune</code></th>
-<th style="text-align: right;"><code>osc2_level</code></th>
-<th style="text-align: right;"><code>osc2_detune</code></th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Hollow Lead</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">0.90</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">-4</annotation></semantics></math></td>
-<td style="text-align: right;">0.35</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">+5</annotation></semantics></math></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Warm Organ</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">0.80</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">-5</annotation></semantics></math></td>
-<td style="text-align: right;">0.60</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">+6</annotation></semantics></math></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Choir Pad</td>
-<td style="text-align: right;">2</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">0.85</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">-8</annotation></semantics></math></td>
-<td style="text-align: right;">0.55</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>8</mn></mrow><annotation encoding="application/x-tex">+8</annotation></semantics></math></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">FM Bell</td>
-<td style="text-align: right;">3</td>
-<td style="text-align: right;">4</td>
-<td style="text-align: right;">0.85</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math></td>
-<td style="text-align: right;">0.50</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>11</mn></mrow><annotation encoding="application/x-tex">+11</annotation></semantics></math></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Glass Pluck</td>
-<td style="text-align: right;">4</td>
-<td style="text-align: right;">4</td>
-<td style="text-align: right;">0.85</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">-4</annotation></semantics></math></td>
-<td style="text-align: right;">0.45</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>4</mn></mrow><annotation encoding="application/x-tex">+4</annotation></semantics></math></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Sub Bass</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">0.95</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
-<td style="text-align: right;">0.35</td>
-<td style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">-5</annotation></semantics></math></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Las tablas <a href="#tab:preset-filter" data-reference-type="ref" data-reference="tab:preset-filter">[tab:preset-filter]</a> y <a href="#tab:preset-osc" data-reference-type="ref" data-reference="tab:preset-osc">[tab:preset-osc]</a> dan a cada preset su carácter directamente: Hollow Lead es una rama hollow al 90% de nivel más una segunda rama de bajo nivel de la misma tabla, adecuada para un lead suave; Warm Organ abre ambas ramas de órgano y usa la desafinación para dar grosor de órgano; Choir Pad usa vocal como rama principal y hollow como rama auxiliar, y su carácter de pad procede de la tabla vocal combinada con una frecuencia de corte más baja; FM Bell y Glass Pluck usan ambas tablas metálica/de vidrio con corte alto, la primera más brillante y la segunda más corta; Sub Bass baja la frecuencia de corte a 420 Hz y conserva solo el extremo grave.</p>
-<h3 id="tres-sintes-históricos-tres-caracteres-de-la-síntesis-sustractiva">Tres sintes históricos: tres caracteres de la síntesis sustractiva</h3>
-<p>Una tabla de parámetros te dice qué hay ahora; no te dice por qué tocarlo así. Tres instrumentos de la historia de la síntesis sustractiva se corresponden con los tres movimientos de este capítulo: el Minimoog convierte “menos” en peso, el Juno convierte “fino” en ancho y el TB-303 convierte “una línea” en groove.</p>
-<p><strong>El Minimoog (1970)</strong> metió el Moog modular del tamaño de una habitación en un instrumento portátil: tres osciladores, un paso bajo en escalera y ningún preset recuperable. Su lección no es “más parámetros es mejor”, sino “cada rama necesita un trabajo”. Este capítulo tiene solo dos ramas, que es justo el ejercicio: deja que <code>osc1</code> establezca la línea y luego usa el nivel y la desafinación de <code>osc2</code> para dar grosor; deja la tercera capa para el arreglo en lugar de forzarla dentro de un solo patch. El Sub Bass de Yeban, con un paso bajo de 420 Hz y una rama de órgano, es otra forma de escribir “menos”.</p>
-<p><strong>El Juno-60/Juno-106 (1982/1984)</strong> usó DCO y chorus para convertir “fino” en “ancho”. Su chorus no añade un tercer oscilador real; modula el tiempo y la posición estéreo. Este capítulo no tiene efecto de chorus, así que solo puedes usar una pequeña desafinación entre dos ramas de la misma tabla, digamos de <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">\pm5</annotation></semantics></math> a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">\pm9</annotation></semantics></math> cents, y dejar el resto de la anchura para efectos posteriores. No afirmes que esto equivale al chorus del Juno; es una aproximación con los parámetros disponibles, no una réplica.</p>
-<p><strong>El TB-303 (1981)</strong> se diseñó como un instrumento de bajo de un solo oscilador más filtro para bajistas, pero la pista de baile lo convirtió en un lead acid. Nos recuerda que la resonancia y la frecuencia de corte no son decoración: cambian la percepción de la altura y el groove. Sube la <code>resonance</code> de 0,2 a 0,5 y los armónicos alrededor de la frecuencia de corte se enfatizan, así que el centro de gravedad melódico se mueve; eso no es volumen, y el <code>drive</code> no debe usarse para compensarlo. Yeban no tiene controles de glide ni de acento de 303; lo que puedes practicar es el criterio de “una línea más un filtro”.</p>
-<p>La lección común: primero haz clara una línea y luego añade la segunda; escucha la fase y la desafinación antes de hablar de grosor. Los parámetros son las manos; la escucha es el oído. No dejes que el nombre de un preset escuche por ti.</p>
-<h2 id="mapa-de-temas-de-ayuda-de-este-capítulo">Mapa de temas de ayuda de este capítulo</h2>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Sección</th>
-<th style="text-align: left;">Ancla de ayuda en la aplicación</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Cadena de señal</td>
-<td style="text-align: left;"><code>synth-signal-chain</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Nueve parámetros proyectables</td>
-<td style="text-align: left;"><code>synth-parameters</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Valores de los parámetros de los seis presets de fábrica</td>
-<td style="text-align: left;"><code>synth-factory-presets</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="lecturas-recomendadas">Lecturas recomendadas</h2>
-<ul>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Técnicas de Sound On Sound: compara osciladores, filtros y envolventes con tutoriales prácticos y ejemplos reales de escucha.</p></li>
-<li><p><a href="https://www.ableton.com/en/blog/" class="uri">https://www.ableton.com/en/blog/</a> — Blog de Ableton: lee desgloses de patches de sinte y flujos de trabajo de productores, y completa el criterio musical detrás de los parámetros.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE='02-synth-basics.html';
+<h1>Fundamentos del sintetizador</h1>
+<blockquote class="classquote"><p>不徐不疾，得之于手而应于心。</p><cite>《庄子·天道》 / Zhuangzi, &quot;The Way of Heaven&quot; (Tian Dao)</cite><p class="gloss">Traducción: Ni demasiado rápido ni demasiado lento — la mano lo encuentra y la mente lo sigue. Nota: los parámetros de un sinte no tienen un único valor correcto; equilibra lo que oyes con lo que sientes.</p></blockquote>
+<p>Este capítulo explica la cadena de señal del polisintetizador integrado, sus nueve
+parámetros proyectables y los valores exactos de los seis presets de fábrica. Los
+nombres, rangos y valores predeterminados de los parámetros proceden del código de
+proyección de dispositivos del motor; los valores se reproducen sin ninguna
+elaboración más allá del redondeo.</p>
+<h2>Cadena de señal</h2>
+<p>El sinte integrado usa un banco de voces de tamaño fijo por pista, con un máximo de
+16 voces sonando. Cada voz tiene dos ramas de oscilador, un filtro paso bajo en
+escalera de cuatro polos y una envolvente de amplitud. Ambas ramas se alimentan de
+las mismas cinco tablas de ondas: <code>hollow</code>, <code>organ</code>, <code>vocal</code>,
+<code>metallic</code> y <code>glass</code>. Cada rama tiene su propio nivel y desafinación;
+las ramas se mezclan antes del paso bajo y la envolvente.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>wavetable + level + detune</span><span class="diagram-chip">OSC 2<br>wavetable + level + detune</span><span class="diagram-chip">+</span><span class="diagram-chip">Four-pole<br>ladder low-pass</span><span class="diagram-chip">Amplitude envelope<br>fixed ADSR</span><span class="diagram-chip">Insert chain<br>and bus</span></div></figure>
+<p>El filtro es un paso bajo en escalera de cuatro polos. El dispositivo limita la
+frecuencia de corte entre 20 Hz y 0,45 veces la frecuencia de muestreo; la resonancia
+y el drive son valores de mando de 0 a 1. Con drive 0, la etapa de distorsión se
+omite con exactitud bit a bit; con 1 es +36 dB de preganancia, repartida de forma
+uniforme en dB en los valores intermedios. La salida está autocompensada, así que
+subir el drive cambia los armónicos en lugar de la sonoridad general.</p>
+<p>La envolvente de amplitud es un ADSR fijo: 5 ms de ataque, 80 ms de caída, 0,7 de
+sostenido y 50 ms de liberación. La interfaz actual no expone mandos de ADSR
+ajustables, ni LFO, matriz de modulación ni controles separados de las etapas de
+la envolvente. No apliques aquí nombres de controles de otros sintetizadores. Si
+se conectan más adelante, busca primero la proyección de parámetros correspondiente
+en el código y luego amplía este capítulo.</p>
+<h2>Los nueve parámetros proyectables</h2>
+<p>El sinte integrado lee los nombres de parámetros de la cadena de dispositivos sin
+distinguir mayúsculas de minúsculas. La tabla enumera los nueve parámetros, sus
+rangos válidos y sus valores predeterminados. “Ausente” y “escrito como 0” son
+distintos: un <code>osc2_level</code> ausente significa que la segunda rama está
+apagada, y un 0 explícito también significa apagada; un <code>cutoff_hz</code> ausente
+omite todo el filtro, mientras que un 0 explícito lo limita el dispositivo a 20 Hz.</p>
+<table><caption>Los nueve parámetros del polisintetizador integrado</caption><thead><tr><th>Parámetro</th><th>Significado</th><th>Rango válido</th><th>Predeterminado cuando falta</th></tr></thead><tbody><tr><td><code>cutoff_hz</code> (alias <code>cutoff</code>)</td><td>Corte del paso bajo</td><td>20 Hz–0,45×frecuencia de muestreo</td><td>Filtro omitido</td></tr><tr><td><code>resonance</code> (alias <code>res</code>)</td><td>Resonancia del paso bajo</td><td>0–1</td><td>0.0</td></tr><tr><td><code>drive</code></td><td>Drive/distorsión del filtro</td><td>0–1</td><td>0.0</td></tr><tr><td><code>osc1_wave</code></td><td>Tabla de ondas de la primera rama</td><td>0–4 (redondeado)</td><td>0 (hollow)</td></tr><tr><td><code>osc2_wave</code></td><td>Tabla de ondas de la segunda rama</td><td>0–4 (redondeado)</td><td>0 (hollow)</td></tr><tr><td><code>osc1_level</code></td><td>Nivel de la primera rama</td><td>0–1</td><td>1.0 (completo)</td></tr><tr><td><code>osc1_detune_cents</code></td><td>Desafinación de la primera rama</td><td>±4800 cents</td><td>0.0</td></tr><tr><td><code>osc2_level</code></td><td>Nivel de la segunda rama</td><td>0–1</td><td>0.0 (apagada)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>Desafinación de la segunda rama</td><td>±4800 cents</td><td>0.0</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="Los nueve parámetros del sinte y la lectura de la tarjeta de dispositivo" loading="lazy"><figcaption>Los nueve parámetros del sinte y la lectura de la tarjeta de dispositivo</figcaption></figure>
+<p>La asignación de índices de tabla de ondas es fija: 0 = <code>hollow</code>, 1 =
+<code>organ</code>, 2 = <code>vocal</code>, 3 = <code>metallic</code>, 4 = <code>glass</code>. Los
+valores no finitos o negativos se tratan como 0; los enteros mayores que 4 los limita
+el dispositivo a la última tabla, no los convierte en silencio. Cuando el nivel de
+una rama es 0, esa rama no ejecuta ninguna muestra; es una omisión exacta bit a bit,
+no una multiplicación por cero.</p>
+<h2>Valores de los parámetros de los seis presets de fábrica</h2>
+<p>Las dos tablas siguientes dan los nueve parámetros de cada preset. No hay columna de
+“envolvente” ni de “LFO” porque los presets actuales no contienen tales parámetros.</p>
+<table><caption>Parámetros de filtro de los presets de fábrica</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
+<table><caption>Parámetros de oscilador de los presets de fábrica; la desafinación está en cents</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<p>Las tablas tab:preset-filter y tab:preset-osc dan a cada preset su carácter
+directamente: Hollow Lead es una rama hollow al 90% de nivel más una segunda rama de
+bajo nivel de la misma tabla, adecuada para un lead suave; Warm Organ abre ambas ramas
+de órgano y usa la desafinación para dar grosor de órgano; Choir Pad usa vocal como
+rama principal y hollow como rama auxiliar, y su carácter de pad procede de la tabla
+vocal combinada con una frecuencia de corte más baja; FM Bell y Glass Pluck usan ambas
+tablas metálica/de vidrio con corte alto, la primera más brillante y la segunda más
+corta; Sub Bass baja la frecuencia de corte a 420 Hz y conserva solo el extremo grave.</p>
+<h3>Tres sintes históricos: tres caracteres de la síntesis sustractiva</h3>
+<p>Una tabla de parámetros te dice qué hay ahora; no te dice por qué tocarlo así. Tres
+instrumentos de la historia de la síntesis sustractiva se corresponden con los tres
+movimientos de este capítulo: el Minimoog convierte “menos” en peso, el Juno convierte
+“fino” en ancho y el TB-303 convierte “una línea” en groove.</p>
+<p><strong>El Minimoog (1970)</strong> metió el Moog modular del tamaño de una habitación en un
+instrumento portátil: tres osciladores, un paso bajo en escalera y ningún preset
+recuperable. Su lección no es “más parámetros es mejor”, sino “cada rama necesita un
+trabajo”. Este capítulo tiene solo dos ramas, que es justo el ejercicio: deja que
+<code>osc1</code> establezca la línea y luego usa el nivel y la desafinación de
+<code>osc2</code> para dar grosor; deja la tercera capa para el arreglo en lugar de
+forzarla dentro de un solo patch. El Sub Bass de Yeban, con un paso bajo de 420 Hz y
+una rama de órgano, es otra forma de escribir “menos”.</p>
+<p><strong>El Juno-60/Juno-106 (1982/1984)</strong> usó DCO y chorus para convertir “fino” en
+“ancho”. Su chorus no añade un tercer oscilador real; modula el tiempo y la posición
+estéreo. Este capítulo no tiene efecto de chorus, así que solo puedes usar una pequeña
+desafinación entre dos ramas de la misma tabla, digamos de <span class="math-inline">pm5</span> a <span class="math-inline">pm9</span> cents, y
+dejar el resto de la anchura para efectos posteriores. No afirmes que esto equivale
+al chorus del Juno; es una aproximación con los parámetros disponibles, no una réplica.</p>
+<p><strong>El TB-303 (1981)</strong> se diseñó como un instrumento de bajo de un solo oscilador
+más filtro para bajistas, pero la pista de baile lo convirtió en un lead acid. Nos
+recuerda que la resonancia y la frecuencia de corte no son decoración: cambian la
+percepción de la altura y el groove. Sube la <code>resonance</code> de 0,2 a 0,5 y los
+armónicos alrededor de la frecuencia de corte se enfatizan, así que el centro de
+gravedad melódico se mueve; eso no es volumen, y el <code>drive</code> no debe usarse
+para compensarlo. Yeban no tiene controles de glide ni de acento de 303; lo que puedes
+practicar es el criterio de “una línea más un filtro”.</p>
+<p>La lección común: primero haz clara una línea y luego añade la segunda; escucha la
+fase y la desafinación antes de hablar de grosor. Los parámetros son las manos; la
+escucha es el oído. No dejes que el nombre de un preset escuche por ti.</p>
+<h2>Mapa de temas de ayuda de este capítulo</h2>
+<table><caption>Mapa de temas de ayuda del capítulo 2</caption><thead><tr><th>Sección</th><th>Ancla de ayuda en la aplicación</th></tr></thead><tbody><tr><td>Cadena de señal</td><td><code>synth-signal-chain</code></td></tr><tr><td>Nueve parámetros proyectables</td><td><code>synth-parameters</code></td></tr><tr><td>Valores de los parámetros de los seis presets de fábrica</td><td><code>synth-factory-presets</code></td></tr></tbody></table>
+<h2>Lecturas recomendadas</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Técnicas de Sound On Sound: compara osciladores, filtros y envolventes con tutoriales prácticos y ejemplos reales de escucha.</li><li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Blog de Ableton: lee desgloses de patches de sinte y flujos de trabajo de productores, y completa el criterio musical detrás de los parámetros.</li></ul>
+<nav class="manual-pager"><a href="01-overview.html">← Instrumentos y pistas</a><a href="03-factory-voices.html">Voces de fábrica integradas →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="es";var FILE="02-synth-basics.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

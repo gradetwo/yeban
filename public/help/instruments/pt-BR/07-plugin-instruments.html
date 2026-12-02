@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Instrumentos plug-in — Instrumentos e Sintetizadores — 夜半 Yeban</title>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instrumentos plug-in — Instrumentos e Design Sonoro do Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Instrumentos e Sintetizadores</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Instrumentos e Design Sonoro do Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,209 +12,47 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="chap:plugin-instruments">Instrumentos plug-in</h1>
-<blockquote class="classquote">
-<p>它山之石，可以攻玉。</p>
-<p><em>《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"</em></p>
-<p>Tradução: Pedras de outra colina podem polir o jade. Nota: os instrumentos plug-in de terceiros trazem fontes de som externas — mas primeiro entenda os limites do escaneamento, do carregamento e da renderização offline.</p>
-</blockquote>
-<p>Um instrumento plug-in traz uma fonte de som de terceiros para o Yeban: você escaneia os VST3 locais, escolhe uma classe de instrumento, o carrega na faixa MIDI atual e o projeto ganha um dispositivo de "instrumento externo". Não é a mesma implementação do sinte integrado ou do sampler SFZ: seus parâmetros não estão no cartão de dispositivo do Yeban, e a reprodução em tempo real não o executa; o som de fato acontece na exportação offline e na prévia da música inteira. Este capítulo segue esse caminho real e não transforma "pode escanear" em "pode tocar ao vivo".</p>
-<h2 id="escopo-suportado">Escopo suportado</h2>
-<div id="tab:plugin-formats">
-<table style="width:89%;">
-<caption>Formatos de plug-in e escopo de execução</caption>
-<colgroup>
-<col style="width: 16%" />
-<col style="width: 20%" />
-<col style="width: 25%" />
-<col style="width: 28%" />
-</colgroup>
-<thead>
-<tr>
-<th style="text-align: left;">Formato</th>
-<th style="text-align: left;">Escaneamento</th>
-<th style="text-align: left;">Carregamento</th>
-<th style="text-align: left;">Execução</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;">Instrumento VST3</td>
-<td style="text-align: left;">Sim</td>
-<td style="text-align: left;">Sim, como <code>ExternalInstrument</code></td>
-<td style="text-align: left;">Sem tempo real; a exportação offline/a prévia da música inteira executa o primeiro</td>
-</tr>
-<tr>
-<td style="text-align: left;">Efeito VST3</td>
-<td style="text-align: left;">Sim</td>
-<td style="text-align: left;">Sim, como <code>ExternalEffect</code></td>
-<td style="text-align: left;">Offline: o primeiro efeito vinculado e não bypassado vence (não é este capítulo)</td>
-</tr>
-<tr>
-<td style="text-align: left;">CLAP</td>
-<td style="text-align: left;">Não disponível</td>
-<td style="text-align: left;">Não disponível</td>
-<td style="text-align: left;">A documentação do host diz "VST3 primeiro, CLAP depois"; não há entrada CLAP agora</td>
-</tr>
-<tr>
-<td style="text-align: left;">AU / Audio Unit</td>
-<td style="text-align: left;">Não disponível</td>
-<td style="text-align: left;">Não disponível</td>
-<td style="text-align: left;">O painel lista apenas VST3</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>A interface lista apenas VST3: escaneamento, estado da linha, caminho, faixa de destino e o botão de carregamento ficam todos no painel "Plug-in e ARA". CLAP e AU não estão no painel atual; não infira o suporte a formatos a partir da nota de licença CLAP do documento de arquitetura.</p>
-<h2 id="entrada-e-escaneamento">Entrada e escaneamento</h2>
-<p>Há duas entradas: o botão "Plug-ins" na linha de ações locais do rack de dispositivos, e "+ Plug-in e ARA..." em uma cadeia de dispositivos vazia. Ambas abrem o mesmo painel "Plug-in e ARA".</p>
-<div id="tab:plugin-panel-controls">
-<table style="width:94%;">
-<caption>Controles de escaneamento e carregamento no painel de plug-ins</caption>
-<colgroup>
-<col style="width: 20%" />
-<col style="width: 30%" />
-<col style="width: 20%" />
-<col style="width: 24%" />
-</colgroup>
-<thead>
-<tr>
-<th style="text-align: left;">Controle</th>
-<th style="text-align: left;">Finalidade</th>
-<th style="text-align: left;">Valor</th>
-<th style="text-align: left;">Nota</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;">Diretórios extras de verificação</td>
-<td style="text-align: left;">Adicionados aos caminhos de pesquisa padrão</td>
-<td style="text-align: left;">Vários, separados por <code>;</code></td>
-<td style="text-align: left;">Afeta apenas o escaneamento; o carregamento ainda passa pelo controle de caminho</td>
-</tr>
-<tr>
-<td style="text-align: left;">Escaneamento</td>
-<td style="text-align: left;">Lê os VST3 locais, uma linha por classe</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">Plug-ins defeituosos permanecem como linhas vermelhas de falha; o painel não é abortado</td>
-</tr>
-<tr>
-<td style="text-align: left;">Linha</td>
-<td style="text-align: left;">Uma classe por linha</td>
-<td style="text-align: left;">Classe/fornecedor/instrumento ou efeito/ARA/disponível</td>
-<td style="text-align: left;">Uma falha em nível de módulo tem o nome de classe vazio</td>
-</tr>
-<tr>
-<td style="text-align: left;">Carregue na faixa atual</td>
-<td style="text-align: left;">Carregamento de validação e escrita de uma definição de dispositivo</td>
-<td style="text-align: left;">Somente linhas disponíveis</td>
-<td style="text-align: left;">O texto de falha vai para a linha de resultado; sem fallback padrão</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Os caminhos de pesquisa padrão dependem da plataforma: o Linux usa <code>~/.vst3</code> e <code>/usr/lib/vst3</code>; o macOS usa <code>~/Library/Audio/Plug-Ins/VST3</code> e <code>/Library/Audio/Plug-Ins/VST3</code>; o Windows usa <code>%COMMONPROGRAMFILES%/VST3</code>. Os diretórios extras são fornecidos pelo operador; diretórios inexistentes são ignorados silenciosamente.</p>
-<p>Aviso: Um diretório de escaneamento não é automaticamente um diretório carregável. O controle de caminho reconhece raízes da variável de ambiente <code>YEBAN_VST3_PATHS</code> mais os padrões da plataforma; os diretórios extras digitados no painel participam apenas do escaneamento e não estão nesse conjunto de raízes. Para carregar um plug-in encontrado em um diretório extra, coloque o diretório em <code>YEBAN_VST3_PATHS</code> e reinicie; caso contrário, você verá "escaneado, mas carregamento rejeitado".</p>
-<h2 id="contrato-de-carregamento">Contrato de carregamento</h2>
-<p>Carregar não é "colocar um caminho de arquivo no projeto"; passa por três controles:</p>
-<ol>
-<li><p><strong>Forma</strong>: somente um pacote <code>.vst3</code> ou uma extensão de biblioteca dinâmica da plataforma.</p></li>
-<li><p><strong>Canonização</strong>: o caminho deve existir; links simbólicos são verificados na forma canônica e não podem escapar.</p></li>
-<li><p><strong>Origem</strong>: o caminho canônico deve estar sob uma raiz de plug-in (<code>YEBAN_VST3_PATHS</code> mais os padrões da plataforma).</p></li>
-</ol>
+<h1>Instrumentos plug-in</h1>
+<blockquote class="classquote"><p>它山之石，可以攻玉。</p><cite>《诗经·小雅·鹤鸣》 / The Book of Songs, &quot;Minor Odes, He Ming&quot;</cite><p class="gloss">Tradução: Pedras de outra colina podem polir o jade. Nota: os instrumentos plug-in de terceiros trazem fontes de som externas — mas primeiro entenda os limites do escaneamento, do carregamento e da renderização offline.</p></blockquote>
+<p>Um instrumento plug-in traz uma fonte de som de terceiros para o Yeban: você escaneia os VST3 locais, escolhe uma classe de instrumento, o carrega na faixa MIDI atual e o projeto ganha um dispositivo de &quot;instrumento externo&quot;. Não é a mesma implementação do sinte integrado ou do sampler SFZ: seus parâmetros não estão no cartão de dispositivo do Yeban, e a reprodução em tempo real não o executa; o som de fato acontece na exportação offline e na prévia da música inteira. Este capítulo segue esse caminho real e não transforma &quot;pode escanear&quot; em &quot;pode tocar ao vivo&quot;.</p>
+<h2>Escopo suportado</h2>
+<table><caption>Formatos de plug-in e escopo de execução</caption><thead><tr><th>Formato</th><th>Escaneamento</th><th>Carregamento</th><th>Execução</th></tr></thead><tbody><tr><td>Instrumento VST3</td><td>Sim</td><td>Sim, como <code>ExternalInstrument</code></td><td>Sem tempo real; a exportação offline/a prévia da música inteira executa o primeiro</td></tr><tr><td>Efeito VST3</td><td>Sim</td><td>Sim, como <code>ExternalEffect</code></td><td>Offline: o primeiro efeito vinculado e não bypassado vence (não é este capítulo)</td></tr><tr><td>CLAP</td><td>Não disponível</td><td>Não disponível</td><td>A documentação do host diz &quot;VST3 primeiro, CLAP depois&quot;; não há entrada CLAP agora</td></tr><tr><td>AU / Audio Unit</td><td>Não disponível</td><td>Não disponível</td><td>O painel lista apenas VST3</td></tr></tbody></table>
+<p>A interface lista apenas VST3: escaneamento, estado da linha, caminho, faixa de destino e o botão de carregamento ficam todos no painel &quot;Plug-in e ARA&quot;. CLAP e AU não estão no painel atual; não infira o suporte a formatos a partir da nota de licença CLAP do documento de arquitetura.</p>
+<h2>Entrada e escaneamento</h2>
+<p>Há duas entradas: o botão &quot;Plug-ins&quot; na linha de ações locais do rack de dispositivos, e &quot;+ Plug-in e ARA...&quot; em uma cadeia de dispositivos vazia. Ambas abrem o mesmo painel &quot;Plug-in e ARA&quot;.</p>
+<table><caption>Controles de escaneamento e carregamento no painel de plug-ins</caption><thead><tr><th>Controle</th><th>Finalidade</th><th>Valor</th><th>Nota</th></tr></thead><tbody><tr><td>Diretórios extras de verificação</td><td>Adicionados aos caminhos de pesquisa padrão</td><td>Vários, separados por <code>;</code></td><td>Afeta apenas o escaneamento; o carregamento ainda passa pelo controle de caminho</td></tr><tr><td>Escaneamento</td><td>Lê os VST3 locais, uma linha por classe</td><td>—</td><td>Plug-ins defeituosos permanecem como linhas vermelhas de falha; o painel não é abortado</td></tr><tr><td>Linha</td><td>Uma classe por linha</td><td>Classe/ fornecedor/ instrumento ou efeito/ ARA/ disponível</td><td>Uma falha em nível de módulo tem o nome de classe vazio</td></tr><tr><td>Carregue na faixa atual</td><td>Carregamento de validação e escrita de uma definição de dispositivo</td><td>Somente linhas disponíveis</td><td>O texto de falha vai para a linha de resultado; sem fallback padrão</td></tr></tbody></table>
+<p>Os caminhos de pesquisa padrão dependem da plataforma: o Linux usa <code>\textasciitilde/.vst3</code> e <code>/usr/lib/vst3</code>; o macOS usa <code>\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3</code> e <code>/Library/Audio/Plug-Ins/VST3</code>; o Windows usa <code>%COMMON\allowbreak PROGRAMFILES%/\allowbreak VST3</code>. Os diretórios extras são fornecidos pelo operador; diretórios inexistentes são ignorados silenciosamente.</p>
+<p>Aviso: Um diretório de escaneamento não é automaticamente um diretório carregável. O controle de caminho reconhece raízes da variável de ambiente <code>YEBAN_VST3_PATHS</code> mais os padrões da plataforma; os diretórios extras digitados no painel participam apenas do escaneamento e não estão nesse conjunto de raízes. Para carregar um plug-in encontrado em um diretório extra, coloque o diretório em <code>YEBAN_VST3_PATHS</code> e reinicie; caso contrário, você verá &quot;escaneado, mas carregamento rejeitado&quot;.</p>
+<h2>Contrato de carregamento</h2>
+<p>Carregar não é &quot;colocar um caminho de arquivo no projeto&quot;; passa por três controles:</p>
+<ol><li><strong>Forma</strong>: somente um pacote <code>.vst3</code> ou uma extensão de biblioteca dinâmica da plataforma.</li><li><strong>Canonização</strong>: o caminho deve existir; links simbólicos são verificados na forma canônica e não podem escapar.</li><li><strong>Origem</strong>: o caminho canônico deve estar sob uma raiz de plug-in (<code>YEBAN_VST3_PATHS</code> mais os padrões da plataforma).</li></ol>
 <p>Só então o carregamento de validação é executado: o host abre o módulo, ativa a classe (ou a primeira classe de instrumento quando nenhuma classe é nomeada) e devolve o erro original em caso de falha — sem nunca recorrer a um plug-in padrão. Em caso de sucesso, o projeto recebe um dispositivo <code>ExternalInstrument</code>:</p>
-<p>- nome do dispositivo = nome da instância do plug-in; - <code>latency_samples</code> = latência informada pelo plug-in, incluída no PDC da faixa; - vínculo <code>plugin</code> = caminho, nome da classe e um instantâneo de estado capturado no momento do carregamento; - <code>params</code> vazio — o Yeban não mapeia os parâmetros do plug-in em seus próprios DeviceParams.</p>
+<p>- nome do dispositivo = nome da instância do plug-in;
+- <code>latency_samples</code> = latência informada pelo plug-in, incluída no PDC da faixa;
+- vínculo <code>plugin</code> = caminho, nome da classe e um instantâneo de estado capturado no momento do carregamento;
+- <code>params</code> vazio — o Yeban não mapeia os parâmetros do plug-in em seus próprios DeviceParams.</p>
 <p>O instantâneo de estado é capturado no carregamento: o estado do processador e o blob do controlador são codificados no vínculo. Uma captura com falha não faz o carregamento falhar, mas o projeto salva um estado vazio e reabre no padrão do plug-in; um estado corrompido durante a renderização falha explicitamente em vez de renderizar os padrões silenciosamente.</p>
-<h2 id="execução-sem-tempo-real-só-exportação">Execução: sem tempo real, só exportação</h2>
+<h2>Execução: sem tempo real, só exportação</h2>
 <p>Este é o limite mais importante do capítulo: <strong>carregar apenas registra; a reprodução em tempo real não executa o plug-in</strong>. O mecanismo em tempo real não tem ciclo de vida de instância de plug-in sem bloqueios; ele toca a fonte integrada da faixa (polysynth, drum machine ou SFZ). Se uma faixa tem apenas um instrumento externo e nenhum parâmetro de fonte integrada, o monitoramento em tempo real toca o polysynth padrão, não o plug-in — não julgue o plug-in pelo monitoramento ao vivo.</p>
-<p>A exportação offline e a prévia da música inteira executam o plug-in: o primeiro instrumento externo vinculado e não bypassado da faixa vence o sinte do mecanismo e o vínculo do sampler; um segundo dispositivo vinculado e dispositivos não vinculados não assumem o controle silenciosamente — eles vão para o recibo de renderização como "segundo dispositivo vinculado, o primeiro vence" ou "plug-in não vinculado". Um dispositivo vinculado que não carrega faz a renderização falhar explicitamente, sem recorrer a uma fonte integrada.</p>
-<div class="center">
-<blockquote class="classquote">
-<p><strong>[Figura vetorial disponível no PDF]</strong></p>
-</blockquote>
-</div>
-<h2 id="uso-do-painel">Uso do painel</h2>
-<figure>
-<img src="figures/plugin-panel-scan.png" />
-<figcaption>O painel "Plug-in e ARA" está aberto; a lista VST3 à esquerda mostra classe, fornecedor, instrumento/efeito, estado disponível/com falha e caminho.</figcaption>
-</figure>
-<figure>
-<img src="figures/plugin-panel-load.png" />
-<figcaption>O painel tem uma linha de instrumento disponível selecionada; embaixo aparece "Faixa de destino: &lt;nome&gt;", o botão de carregamento está ativado e a linha de resultado mostra a nota de "apenas registro".</figcaption>
-</figure>
-<blockquote class="classquote">
-<p><strong>[Imagem indisponível: device-rack-plugin-instrument]</strong></p>
-</blockquote>
-<h2 id="ara-não-é-um-instrumento-plug-in">ARA não é um instrumento plug-in</h2>
-<p>O lado direito do painel são sessões ARA: vincule um caminho de plug-in + wav, consulte uma sessão, renderize a saída. Ele trata de análise/renderização de áudio na faixa, não de "montar um plug-in como instrumento em uma faixa MIDI". As sessões ARA são limitadas a 64; este capítulo não cobre os passos de vinculação/renderização ARA, apenas observa que ele compartilha o painel, mas não é a mesma cadeia.</p>
-<h2 id="limites-e-riscos">Limites e riscos</h2>
-<ul>
-<li><p><strong>Sem execução em tempo real.</strong> Os plug-ins só executam na exportação offline/prévia da música inteira; o monitoramento em tempo real toca uma fonte integrada, possivelmente o polysynth padrão.</p></li>
-<li><p><strong>Sem editor de plug-in residente.</strong> O painel apenas escaneia, carrega e captura instantâneos de estado; a própria GUI do plug-in não aparece, e o Yeban não tem mapeamento de parâmetros. Não é possível "abrir o plug-in e ajustá-lo" após o carregamento.</p></li>
-<li><p><strong>Estado capturado apenas no carregamento.</strong> Mudanças internas do plug-in após o carregamento não são gravadas de volta automaticamente; recarregue ou aguarde um editor posterior.</p></li>
-<li><p><strong>Sem isolamento de falhas entre processos.</strong> A fase 1 é um host em processo; o isolamento entre processos/memória compartilhada/watchdog da arquitetura é a fase 2. Um plug-in defeituoso durante o escaneamento/a renderização offline pode afetar o processo do aplicativo; não o trate como um sandbox.</p></li>
-<li><p><strong>CLAP/AU não disponíveis.</strong> Apenas VST3 é listado; não infira o suporte a formatos a partir das notas de licença da arquitetura.</p></li>
-<li><p><strong>O "Commercial Plugin Host [v2.0.0 · Not implemented]" do rack de dispositivos é um marcador de posição antigo.</strong> Ele se refere a um futuro host comercial isolado, não ao painel atual de registro VST3; as entradas reais são o botão "Plug-ins" do dock inferior e o "+ Plug-in e ARA..." da cadeia vazia.</p></li>
-<li><p><strong>Um segundo instrumento externo não substitui o primeiro.</strong> O primeiro vinculado e não bypassado vence; os demais vão para o recibo, nunca há uma troca silenciosa de fonte.</p></li>
-<li><p><strong>Diretórios extras de escaneamento não são raízes carregáveis.</strong> Para carregar, o diretório deve estar em <code>YEBAN_VST3_PATHS</code>.</p></li>
-</ul>
-<h2 id="mapeamento-de-tópicos-de-ajuda">Mapeamento de tópicos de ajuda</h2>
-<table style="width:88%;">
-<caption>Mapeamento de tópicos de ajuda do Capítulo 7</caption>
-<colgroup>
-<col style="width: 40%" />
-<col style="width: 48%" />
-</colgroup>
-<thead>
-<tr>
-<th style="text-align: left;">Seção</th>
-<th style="text-align: left;">Âncora de ajuda no aplicativo</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;">Escopo suportado</td>
-<td style="text-align: left;"><code>plugin-formats</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Entrada e escaneamento</td>
-<td style="text-align: left;"><code>plugin-scan</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Contrato de carregamento</td>
-<td style="text-align: left;"><code>plugin-load-contract</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Execução: sem tempo real, só exportação</td>
-<td style="text-align: left;"><code>plugin-execution</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Uso do painel</td>
-<td style="text-align: left;"><code>plugin-workflow</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">ARA não é um instrumento plug-in</td>
-<td style="text-align: left;"><code>plugin-ara-boundary</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Limites e riscos</td>
-<td style="text-align: left;"><code>plugin-limits</code></td>
-</tr>
-</tbody>
-</table>
-<h2 class="unnumbered" id="leitura-complementar">Leitura Complementar</h2>
-<ul>
-<li><p><a href="https://github.com/gradetwo/yeban" class="uri">https://github.com/gradetwo/yeban</a> — Repositório do Yeban: consulte o README e o código-fonte para conhecer os limites reais do escaneamento de plug-ins, do carregamento e da renderização offline.</p></li>
-<li><p><a href="https://www.steinberg.net/cubase/" class="uri">https://www.steinberg.net/cubase/</a> — Steinberg Cubase: entenda os formatos de plug-in, o escaneamento e a compatibilidade de projetos do lado do host VST3.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='07-plugin-instruments.html';var BOOK='Instrumentos e Sintetizadores';
-function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
-function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
-var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
-})();
-</script>
-</body></html>
+<p>A exportação offline e a prévia da música inteira executam o plug-in: o primeiro instrumento externo vinculado e não bypassado da faixa vence o sinte do mecanismo e o vínculo do sampler; um segundo dispositivo vinculado e dispositivos não vinculados não assumem o controle silenciosamente — eles vão para o recibo de renderização como &quot;segundo dispositivo vinculado, o primeiro vence&quot; ou &quot;plug-in não vinculado&quot;. Um dispositivo vinculado que não carrega faz a renderização falhar explicitamente, sem recorrer a uma fonte integrada.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">scan VST3</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">usable row<br>pick instrument</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">path gate<br>validate load</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ExternalInstrument<br>binding + latency + state</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">real time: not executed<br>built-in source plays</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">offline export/full preview<br>first one wins</span></div></figure>
+<h2>Uso do painel</h2>
+<figure class="manual-fig"><img src="figures/plugin-panel-scan.png" alt="O painel &amp;quot;Plug-in e ARA&amp;quot; está aberto; a lista VST3 à esquerda mostra classe, fornecedor, instrumento/efeito, estado disponível/com falha e caminho." loading="lazy"><figcaption>O painel &quot;Plug-in e ARA&quot; está aberto; a lista VST3 à esquerda mostra classe, fornecedor, instrumento/efeito, estado disponível/com falha e caminho.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/plugin-panel-load.png" alt="O painel tem uma linha de instrumento disponível selecionada; embaixo aparece &amp;quot;Faixa de destino: &amp;lt;nome&amp;gt;&amp;quot;, o botão de carregamento está ativado e a linha de resultado mostra a nota de &amp;quot;apenas registro&amp;quot;." loading="lazy"><figcaption>O painel tem uma linha de instrumento disponível selecionada; embaixo aparece &quot;Faixa de destino: &lt;nome&gt;&quot;, o botão de carregamento está ativado e a linha de resultado mostra a nota de &quot;apenas registro&quot;.</figcaption></figure>
+<figure class="fig-placeholder" data-missing-screenshot="device-rack-plugin-instrument"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>O cartão de dispositivo da faixa atual no rack de dispositivos mostra o nome do instrumento plug-in e a leitura de latência; não há painel de parâmetros do plug-in.</figcaption><p class="fig-reason">Screenshot unavailable: no real VST3 instrument plugin is available in standard scan paths to populate the device card (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h2>ARA não é um instrumento plug-in</h2>
+<p>O lado direito do painel são sessões ARA: vincule um caminho de plug-in + wav, consulte uma sessão, renderize a saída. Ele trata de análise/renderização de áudio na faixa, não de &quot;montar um plug-in como instrumento em uma faixa MIDI&quot;. As sessões ARA são limitadas a 64; este capítulo não cobre os passos de vinculação/renderização ARA, apenas observa que ele compartilha o painel, mas não é a mesma cadeia.</p>
+<h2>Limites e riscos</h2>
+<ul><li><strong>Sem execução em tempo real.</strong> Os plug-ins só executam na exportação offline/prévia da música inteira; o monitoramento em tempo real toca uma fonte integrada, possivelmente o polysynth padrão.</li><li><strong>Sem editor de plug-in residente.</strong> O painel apenas escaneia, carrega e captura instantâneos de estado; a própria GUI do plug-in não aparece, e o Yeban não tem mapeamento de parâmetros. Não é possível &quot;abrir o plug-in e ajustá-lo&quot; após o carregamento.</li><li><strong>Estado capturado apenas no carregamento.</strong> Mudanças internas do plug-in após o carregamento não são gravadas de volta automaticamente; recarregue ou aguarde um editor posterior.</li><li><strong>Sem isolamento de falhas entre processos.</strong> A fase 1 é um host em processo; o isolamento entre processos/memória compartilhada/watchdog da arquitetura é a fase 2. Um plug-in defeituoso durante o escaneamento/a renderização offline pode afetar o processo do aplicativo; não o trate como um sandbox.</li><li><strong>CLAP/AU não disponíveis.</strong> Apenas VST3 é listado; não infira o suporte a formatos a partir das notas de licença da arquitetura.</li><li><strong>O &quot;Commercial Plugin Host [v2.0.0 · Not implemented]&quot; do rack de dispositivos é um marcador de posição antigo.</strong> Ele se refere a um futuro host comercial isolado, não ao painel atual de registro VST3; as entradas reais são o botão &quot;Plug-ins&quot; do dock inferior e o &quot;+ Plug-in e ARA...&quot; da cadeia vazia.</li><li><strong>Um segundo instrumento externo não substitui o primeiro.</strong> O primeiro vinculado e não bypassado vence; os demais vão para o recibo, nunca há uma troca silenciosa de fonte.</li><li><strong>Diretórios extras de escaneamento não são raízes carregáveis.</strong> Para carregar, o diretório deve estar em <code>YEBAN_VST3_PATHS</code>.</li></ul>
+<h2>Mapeamento de tópicos de ajuda</h2>
+<table><caption>Mapeamento de tópicos de ajuda do Capítulo 7</caption><thead><tr><th>Seção</th><th>Âncora de ajuda no aplicativo</th></tr></thead><tbody><tr><td>Escopo suportado</td><td><code>plugin-formats</code></td></tr><tr><td>Entrada e escaneamento</td><td><code>plugin-scan</code></td></tr><tr><td>Contrato de carregamento</td><td><code>plugin-load-contract</code></td></tr><tr><td>Execução: sem tempo real, só exportação</td><td><code>plugin-execution</code></td></tr><tr><td>Uso do painel</td><td><code>plugin-workflow</code></td></tr><tr><td>ARA não é um instrumento plug-in</td><td><code>plugin-ara-boundary</code></td></tr><tr><td>Limites e riscos</td><td><code>plugin-limits</code></td></tr></tbody></table>
+<h2>Leitura Complementar</h2>
+<ul><li><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — Repositório do Yeban: consulte o README e o código-fonte para conhecer os limites reais do escaneamento de plug-ins, do carregamento e da renderização offline.</li><li><a href="https://www.steinberg.net/cubase/">https://www.steinberg.net/cubase/</a> — Steinberg Cubase: entenda os formatos de plug-in, o escaneamento e a compatibilidade de projetos do lado do host VST3.</li></ul>
+<nav class="manual-pager"><a href="06-drum-machine.html">← Drum Machine</a><a href="08-sound-design-exercises.html">Exercícios de Sound Design →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="pt-BR";var FILE="07-plugin-instruments.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

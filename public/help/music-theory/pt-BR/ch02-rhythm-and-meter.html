@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ritmo e compasso — Teoria Musical para o Yeban — 夜半 Yeban</title>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ritmo e compasso — Teoria Musical do Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Teoria Musical para o Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Teoria Musical do Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,221 +12,68 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="ritmo-e-compasso">Ritmo e compasso</h1>
-<blockquote class="classquote">
-<p>使其曲直、繁瘠、廉肉、节奏，足以感动人之善心而已矣。<br />
-Let its turns and straight lines, its richness and spareness, its high and low, its rhythm be enough to move the goodness in people’s hearts—and no more.</p>
-<p><em>The Book of Rites · The Record of Music, “The Origin of Music”</em></p>
-<p>Curvas versus retas, riqueza versus escassez, agudo versus grave: tudo isso descreve o formato de uma linha. O ritmo é nomeado ao lado deles, não como decoração, mas como o esqueleto do tempo.</p>
-</blockquote>
-<p><span id="sec:rhythm-and-meter" data-label="sec:rhythm-and-meter"></span></p>
-<h2 class="unnumbered" id="o-que-você-poderá-fazer-após-este-capítulo">O que você poderá fazer após este capítulo</h2>
-<ul>
-<li><p>Contar o pulso de uma música e dizer se ela está em 4/4, 3/4 ou 6/8.</p></li>
-<li><p>Ler valores das notas, pontos, ligaduras e pausas, e converter “quanto tempo” em batidas e segundos.</p></li>
-<li><p>Ouvir e escrever síncope e backbeat básicos, em vez de colocar cada nota no tempo forte.</p></li>
-<li><p>No Yeban, ajustar andamento, fórmula de compasso, régua, quantização e metrônomo numa única grade consistente antes de escrever o ritmo.</p></li>
-</ul>
-<h2 id="pulso-batida-e-andamento">Pulso, batida e andamento</h2>
+<h1>Ritmo e compasso</h1>
+<blockquote class="classquote"><p>使其曲直、繁瘠、廉肉、节奏，足以感动人之善心而已矣。<br>
+Let its turns and straight lines, its richness and spareness, its high and low, its rhythm be enough to move the goodness in people’s hearts—and no more.</p><cite>The Book of Rites · The Record of Music, “The Origin of Music”</cite><p class="gloss">Curvas versus retas, riqueza versus escassez, agudo versus grave: tudo isso descreve o formato de uma linha. O ritmo é nomeado ao lado deles, não como decoração, mas como o esqueleto do tempo.</p></blockquote>
+<h2>O que você poderá fazer após este capítulo</h2>
+<ul><li>Contar o pulso de uma música e dizer se ela está em 4/4, 3/4 ou 6/8.</li><li>Ler valores das notas, pontos, ligaduras e pausas, e converter “quanto tempo” em batidas e segundos.</li><li>Ouvir e escrever síncope e backbeat básicos, em vez de colocar cada nota no tempo forte.</li><li>No Yeban, ajustar andamento, fórmula de compasso, régua, quantização e metrônomo numa única grade consistente antes de escrever o ritmo.</li></ul>
+<h2>Pulso, batida e andamento</h2>
 <p>A música primeiro tem um pulso; organizar esse pulso em intervalos iguais dá batidas. Agrupar batidas dá compassos. A fórmula de compasso diz quantas batidas há por compasso; o andamento diz a velocidade de uma batida.</p>
 <p>O andamento é medido em BPM (batidas por minuto). Se uma batida é o valor de nota indicado pelo denominador da fórmula de compasso, então:</p>
-<p><span class="math display">$$T_{\text{beat}} = \frac{60}{\mathrm{BPM}}\ \text{seconds},
-  \qquad
-  T_{\text{bar}} = N_{\text{beats}} \times T_{\text{beat}}.
-  \label{eq:beat-duration}$$</span></p>
+<div class="math-block">T<sub><span class="math-text">beat</span></sub> = <span class="frac"><span class="num">60</span><span class="den"><span class="math-text">BPM</span></span></span> <span class="math-text">seconds</span>,
+    
+  T<sub><span class="math-text">bar</span></sub> = N<sub><span class="math-text">beats</span></sub> × T<sub><span class="math-text">beat</span></sub>.</div>
 <p>A 120 BPM, uma batida dura 0,5 s; um compasso 4/4 dura 2 s e um compasso 3/4 dura 1,5 s. O andamento muda a velocidade, não a altura nem o timbre: a mesma melodia duas vezes mais rápida parece urgente, mas seus nomes de notas não mudam.</p>
-<div class="center">
-<blockquote class="classquote">
-<p><strong>[Figura vetorial disponível no PDF]</strong></p>
-</blockquote>
-<p>Figura 2-1. Grupos de batidas em 4/4 e 3/4. O sombreado marca apenas as posições fortes/fracas; não significa que você deva tocar nesses volumes.</p>
-</div>
-<h2 id="fórmula-de-compasso-batidas-por-compasso-e-a-unidade-de-batida">Fórmula de compasso: batidas por compasso e a unidade de batida</h2>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip"><strong>4/4</strong> (four beats per bar: strong–weak–medium–weak)</span><span class="diagram-chip">strong</span><span class="diagram-chip">medium</span><span class="diagram-chip">two bars</span><span class="diagram-chip"><strong>3/4</strong> (three beats per bar: strong–weak–weak)</span><span class="diagram-chip">bar line</span></div><figcaption>Figura 2-1. Grupos de batidas em 4/4 e 3/4. O sombreado marca apenas as posições fortes/fracas; não significa que você deva tocar nesses volumes.</figcaption></figure>
+<h2>Fórmula de compasso: batidas por compasso e a unidade de batida</h2>
 <p>Uma fórmula de compasso parece uma fração, mas não é aritmética:</p>
-<ul>
-<li><p><strong>Numerador</strong>: número de batidas por compasso.</p></li>
-<li><p><strong>Denominador</strong>: qual valor de nota conta como uma batida: 4 = semínima, 8 = colcheia, 2 = mínima.</p></li>
-</ul>
+<ul><li><strong>Numerador</strong>: número de batidas por compasso.</li><li><strong>Denominador</strong>: qual valor de nota conta como uma batida: 4 = semínima, 8 = colcheia, 2 = mínima.</li></ul>
 <p>4/4 significa quatro batidas por compasso com a semínima como batida; 3/4 significa três; 2/4 significa duas. 6/8 é um compasso composto: seis colcheias por compasso, agrupadas 3+3, com acentos na primeira e na quarta colcheias. Parece “duas batidas, cada uma com três subdivisões”.</p>
-<div class="center">
-<table>
-<thead>
-<tr>
-<th style="text-align: left;">Compasso</th>
-<th style="text-align: left;">Batidas por compasso</th>
-<th style="text-align: left;">Unidade de batida</th>
-<th style="text-align: left;">Acentos típicos</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;">4/4</td>
-<td style="text-align: left;">4</td>
-<td style="text-align: left;">semínima</td>
-<td style="text-align: left;">1 forte, 3 médio, 2/4 fracos</td>
-</tr>
-<tr>
-<td style="text-align: left;">3/4</td>
-<td style="text-align: left;">3</td>
-<td style="text-align: left;">semínima</td>
-<td style="text-align: left;">1 forte, 2/3 fracos (sensação de valsa)</td>
-</tr>
-<tr>
-<td style="text-align: left;">2/4</td>
-<td style="text-align: left;">2</td>
-<td style="text-align: left;">semínima</td>
-<td style="text-align: left;">1 forte, 2 fraco (sensação de marcha)</td>
-</tr>
-<tr>
-<td style="text-align: left;">6/8</td>
-<td style="text-align: left;">6 colcheias</td>
-<td style="text-align: left;">colcheia</td>
-<td style="text-align: left;">1 forte, 4 médio, agrupadas 3+3</td>
-</tr>
-</tbody>
-</table>
+<table><thead><tr><th>Compasso</th><th>Batidas por compasso</th><th>Unidade de batida</th><th>Acentos típicos</th></tr></thead><tbody><tr><td>4/4</td><td>4</td><td>semínima</td><td>1 forte, 3 médio, 2/4 fracos</td></tr><tr><td>3/4</td><td>3</td><td>semínima</td><td>1 forte, 2/3 fracos (sensação de valsa)</td></tr><tr><td>2/4</td><td>2</td><td>semínima</td><td>1 forte, 2 fraco (sensação de marcha)</td></tr><tr><td>6/8</td><td>6 colcheias</td><td>colcheia</td><td>1 forte, 4 médio, agrupadas 3+3</td></tr></tbody></table>
 <p>Tabela 2-1. Quatro compassos para iniciantes. As “batidas” de 6/8 costumam ser contadas na escuta como dois grupos de três.</p>
-</div>
 <p>4/4 e 2/2 (alla breve) são parentes, mas 2/2 tem duas batidas por compasso com a mínima como batida; parece mais rápido e mais amplo. Não anote um como o outro.</p>
-<h2 id="valores-das-notas-da-semibreve-à-semicolcheia">Valores das notas: da semibreve à semicolcheia</h2>
+<h2>Valores das notas: da semibreve à semicolcheia</h2>
 <p>Os valores das notas se dividem pela metade passo a passo a partir da semibreve:</p>
-<div class="center">
-<blockquote class="classquote">
-<p><strong>[Figura vetorial disponível no PDF]</strong></p>
-</blockquote>
-<p>Figura 2-2. Valores relativos das notas semibreve, mínima, semínima, colcheia e semicolcheia a 120 BPM, com a semínima como uma batida.</p>
-</div>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">: beat(s), about s at 120 BPM</span></div><figcaption>Figura 2-2. Valores relativos das notas semibreve, mínima, semínima, colcheia e semicolcheia a 120 BPM, com a semínima como uma batida.</figcaption></figure>
 <p>Um ponto acrescenta metade do valor original: uma semínima pontuada é 1,5 batida, uma mínima pontuada é 3 batidas. Uma ligadura une notas adjacentes da mesma altura num som mais longo, sem novo ataque; um legato liga alturas diferentes para marcar uma frase, em vez de somar durações. Eles parecem semelhantes, mas fazem trabalhos diferentes.</p>
 <p>Uma tercina divide o espaço de duas batidas em três partes iguais, cada uma com 2/3 de batida; é um ritmo de 3-contra-2, não uma mudança de compasso. Iniciantes devem dominar primeiro os valores de mínima, semínima, colcheia e pontuados; as tercinas voltam no Capítulo 7.</p>
-<h2 id="pausas-posições-fracas-e-anacruses">Pausas, posições fracas e anacruses</h2>
+<h2>Pausas, posições fracas e anacruses</h2>
 <p>Uma pausa é “tempo sem som”, e não “sem música”. Pausas de semibreve, mínima, semínima e colcheia duram o mesmo que suas notas correspondentes; elas ainda contam para a duração total do compasso. Não as elimine só porque são silenciosas.</p>
 <p>Uma posição fraca é um ponto dentro de uma batida que não recebe o acento principal. Uma anacruse é uma frase que começa numa posição fraca e deixa o primeiro compasso incompleto. Uma anacruse não é um erro: ela permite que a frase “dê um passo antes de pousar”, e refrãos pop costumam usá-la.</p>
 <p>Julgue as posições fortes e fracas pela subdivisão, não apenas pelo número da batida: em 4/4, a primeira batida é forte, mas a segunda colcheia dessa batida é fraca. A síncope desloca os acentos exatamente para essas posições fracas.</p>
-<h2 id="síncope-e-backbeat">Síncope e backbeat</h2>
+<h2>Síncope e backbeat</h2>
 <p>A síncope coloca o acento numa batida fraca ou numa posição fraca, de modo que o ouvinte sente “o pulso está lá, mas o acento não está no tempo forte”. Duas formas comuns:</p>
-<ul>
-<li><p><strong>Backbeat</strong>: em 4/4, acentue as batidas 2 e 4, enquanto 1 e 3 ficam mais leves; a bateria pop costuma colocar a caixa ali.</p></li>
-<li><p><strong>Síncope de posição fraca</strong>: comece na segunda metade de uma batida, ou deixe uma nota atravessar o próximo tempo forte, criando uma sensação de empurrar ou de atraso.</p></li>
-</ul>
-<div class="center">
-<blockquote class="classquote">
-<p><strong>[Figura vetorial disponível no PDF]</strong></p>
-</blockquote>
-<p>Figura 2-3. Versões direta e sincopada de um compasso 4/4. Em cima: acentos nas posições de colcheia 1, 3, 5, 7; embaixo: os acentos se deslocam para as posições fracas 3, 6, 8. As células são colcheias; os blocos marcam ataques, não durações iguais.</p>
-</div>
+<ul><li><strong>Backbeat</strong>: em 4/4, acentue as batidas 2 e 4, enquanto 1 e 3 ficam mais leves; a bateria pop costuma colocar a caixa ali.</li><li><strong>Síncope de posição fraca</strong>: comece na segunda metade de uma batida, ou deixe uma nota atravessar o próximo tempo forte, criando uma sensação de empurrar ou de atraso.</li></ul>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip"><strong>Straight</strong></span><span class="diagram-chip"><strong>Syncopated</strong></span></div><figcaption>Figura 2-3. Versões direta e sincopada de um compasso 4/4. Em cima: acentos nas posições de colcheia 1, 3, 5, 7; embaixo: os acentos se deslocam para as posições fracas 3, 6, 8. As células são colcheias; os blocos marcam ataques, não durações iguais.</figcaption></figure>
 <p>Síncope não é “tocar errado”. O teste é saber se o pulso subjacente continua contável depois de remover os acentos. Se os ouvintes sentirem “a batida está lá, o acento mudou de lugar”, é síncope; se não conseguirem contar nada, o ritmo está simplesmente desalinhado.</p>
-<h2 id="andamento-groove-e-estilo">Andamento, groove e estilo</h2>
+<h2>Andamento, groove e estilo</h2>
 <p>As mesmas notas em velocidades diferentes criam um groove diferente. 4/4 a 120 BPM parece estável, a 140 BPM parece urgente, a 70 BPM parece pesado. A execução com swing torna as colcheias longa–curta em vez de iguais; a execução direta as mantém uniformes. O swing é um tratamento de execução/arranjo, não uma mudança de compasso: a partitura continua anotando colcheias, e o tratamento vive na execução ou no processamento.</p>
 <p>Não mude andamento, compasso e síncope ao mesmo tempo. Mude uma variável de cada vez: conte primeiro as colcheias diretas, acrescente o backbeat em segundo lugar e só então tente a síncope de posição fraca, para que seu ouvido saiba de onde vem cada mudança.</p>
-<h2 id="como-fazer-no-yeban">Como fazer no Yeban</h2>
-<ol>
-<li><p>Ao criar um projeto, ajuste andamento (BPM), fórmula de compasso e taxa de amostragem nos detalhes da página inicial. O numerador da fórmula de compasso vai de 1 a 32; o denominador oferece 1/2/4/8/16/32. Depois que o projeto existe, a régua desenha compassos e linhas de batida a partir desse compasso.</p></li>
-<li><p>O Transporte mostra um campo de BPM; mudá-lo atualiza tanto a velocidade de reprodução quanto a largura dos compassos. Comece entre 90 e 120 BPM, onde dá para contar com clareza.</p></li>
-<li><p>O menu tem um botão de “metrônomo”. Ligue-o e conte com o clique: quatro por compasso em 4/4, três em 3/4, seis em 6/8. O clique acentua apenas a primeira batida de cada compasso; o 6/8 pode ser sentido como dois grupos de três, mas o início do segundo grupo não é marcado pelo clique, então o agrupamento precisa ser contado por você. Primeiro acompanhe de ouvido, sem olhar para a tela.</p></li>
-<li><p>Na área de arranjo, leia a régua: as linhas verticais são barras de compasso e os números são números de compasso; aproxime o zoom para ver as linhas de batida e as subdivisões. Antes de escrever um clip, confirme em qual compasso ele começa e termina.</p></li>
-<li><p>No Piano Roll, use a ferramenta de desenho (tecla numérica <code>2</code>); a grade se ajusta à quantização atual, então a escrita rápida não sai do lugar. Para corrigir o timing tocado à mão, use “Editar <span class="math inline">→</span> Quantizar Notas (1/16)”.</p></li>
-<li><p>Pressione <code>Space</code> e conte com o Transporte. Se os acentos continuarem caindo nos contratempos, verifique primeiro se as notas estão na segunda metade de cada batida; não culpe a monitoração antes disso.</p></li>
-</ol>
-<figure>
-<img src="figures/piano-roll-rhythm-grid.png" />
-<figcaption>Grade rítmica do Piano Roll e fórmula de compasso</figcaption>
-</figure>
-<p><span>Grade rítmica do Piano Roll e fórmula de compasso</span></p>
+<h2>Como fazer no Yeban</h2>
+<ol><li>Ao criar um projeto, ajuste andamento (BPM), fórmula de compasso e taxa de amostragem nos detalhes da página inicial. O numerador da fórmula de compasso vai de 1 a 32; o denominador oferece 1/2/4/8/16/32. Depois que o projeto existe, a régua desenha compassos e linhas de batida a partir desse compasso.</li><li>O Transporte mostra um campo de BPM; mudá-lo atualiza tanto a velocidade de reprodução quanto a largura dos compassos. Comece entre 90 e 120 BPM, onde dá para contar com clareza.</li><li>O menu tem um botão de “metrônomo”. Ligue-o e conte com o clique: quatro por compasso em 4/4, três em 3/4, seis em 6/8. O clique acentua apenas a primeira batida de cada compasso; o 6/8 pode ser sentido como dois grupos de três, mas o início do segundo grupo não é marcado pelo clique, então o agrupamento precisa ser contado por você. Primeiro acompanhe de ouvido, sem olhar para a tela.</li><li>Na área de arranjo, leia a régua: as linhas verticais são barras de compasso e os números são números de compasso; aproxime o zoom para ver as linhas de batida e as subdivisões. Antes de escrever um clip, confirme em qual compasso ele começa e termina.</li><li>No Piano Roll, use a ferramenta de desenho (tecla numérica <code>2</code>); a grade se ajusta à quantização atual, então a escrita rápida não sai do lugar. Para corrigir o timing tocado à mão, use “Editar <span class="math-inline">→</span> Quantizar Notas (1/16)”.</li><li>Pressione <code>Space</code> e conte com o Transporte. Se os acentos continuarem caindo nos contratempos, verifique primeiro se as notas estão na segunda metade de cada batida; não culpe a monitoração antes disso.</li></ol>
+<figure class="manual-fig"><img src="figures/piano-roll-rhythm-grid.png" alt="Grade rítmica do Piano Roll e fórmula de compasso" loading="lazy"><figcaption>Grade rítmica do Piano Roll e fórmula de compasso</figcaption></figure>
+<p>Grade rítmica do Piano Roll e fórmula de compasso</p>
 <p><strong>Nota de escopo:</strong> este volume trata o swing como conceito de groove e de escrita. O parâmetro de swing no gerador de bateria do Yeban pertence aos volumes de instrumentos/arranjo e não é desenvolvido aqui. Compasso, BPM e operações de grade seguem como descrito neste capítulo.</p>
-<h2 id="groove-e-compasso-em-músicas-reais">Groove e compasso em músicas reais</h2>
-<ul>
-<li><p><strong>Michael Jackson, “Billie Jean”</strong> (4/4, ca. 117 BPM): Quase nenhum fill de bateria; chimbais constantes em colcheias e uma linha de baixo sincopada travam o groove com tanta firmeza que o pocket carrega a faixa inteira.</p></li>
-<li><p><strong>Queen, “We Will Rock You”</strong> (4/4): Dois pisões e uma palma transformam batidas fortes e fracas em memória corporal instantânea, provando que uma célula rítmica mínima pode impulsionar uma música inteira.</p></li>
-<li><p><strong>Jay Chou, “Rice Field” (稻香)</strong> (4/4): Rasgueados de violão fora do tempo se combinam com a síncope vocal parecida com fala para criar um movimento relaxado e ensolarado para a frente.</p></li>
-</ul>
-<h2 id="exercícios">Exercícios</h2>
-<div class="exercise">
-<ol>
-<li><p>Quanto dura um compasso 4/4 a 120 BPM? E a 90 BPM?<br />
-<em>Dica:</em> uma batida dura 60/BPM segundos; 4/4 tem quatro batidas.<br />
-<em>Resposta:</em> 2 s a 120 BPM; <span class="math inline">4 × 60/90 ≈ 2, 67</span> s a 90 BPM.</p></li>
-<li><p>3/4 e 6/8 costumam soar “em grupos de três”. Como difere a contagem de batidas deles?<br />
-<em>Resposta:</em> 3/4 tem três batidas de semínima por compasso; 6/8 tem seis colcheias agrupadas 3+3, com acentos na primeira e na quarta colcheias.</p></li>
-<li><p>Quantas batidas tem uma semínima pontuada? E uma mínima pontuada?<br />
-<em>Resposta:</em> 1,5 batida; 3 batidas.</p></li>
-<li><p>Se você transformar um padrão 4/4 direto em backbeat, quais batidas carregam o acento?<br />
-<em>Resposta:</em> as batidas 2 e 4 (a segunda e a quarta batidas de cada compasso).</p></li>
-<li><p>No Yeban, crie um projeto 4/4 a 100 BPM, ligue o metrônomo e escreva dois compassos de colcheias com padrão forte–fraco–forte–fraco; depois acrescente uma nota na segunda metade da batida 2 no segundo compasso e ouça a síncope.<br />
-<em>Dica:</em> Alinhe primeiro com a barra de compasso e conte as oito semicélulas de cada batida; não adivinhe as posições arrastando.</p></li>
-</ol>
-</div>
-<h2 id="mapa-de-tópicos-de-ajuda">Mapa de tópicos de ajuda</h2>
-<div class="center">
-<table style="width:94%;">
-<colgroup>
-<col style="width: 33%" />
-<col style="width: 44%" />
-<col style="width: 17%" />
-</colgroup>
-<thead>
-<tr>
-<th style="text-align: left;">Seção</th>
-<th style="text-align: left;">Âncora de ajuda no aplicativo</th>
-<th style="text-align: left;">Nota</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;">Pulso, batida e andamento</td>
-<td style="text-align: left;"><code>music-theory-pulse-beat-tempo</code></td>
-<td style="text-align: left;">conceito / Equação <a href="#eq:beat-duration" data-reference-type="eqref" data-reference="eq:beat-duration">[eq:beat-duration]</a></td>
-</tr>
-<tr>
-<td style="text-align: left;">Fórmula de compasso</td>
-<td style="text-align: left;"><code>music-theory-time-signature</code></td>
-<td style="text-align: left;">Tabela 2-1</td>
-</tr>
-<tr>
-<td style="text-align: left;">Valores das notas</td>
-<td style="text-align: left;"><code>music-theory-note-values</code></td>
-<td style="text-align: left;">Figura 2-2</td>
-</tr>
-<tr>
-<td style="text-align: left;">Pausas, posições fracas, anacruses</td>
-<td style="text-align: left;"><code>music-theory-rests-weak-beats</code></td>
-<td style="text-align: left;">conceito</td>
-</tr>
-<tr>
-<td style="text-align: left;">Síncope e backbeat</td>
-<td style="text-align: left;"><code>music-theory-syncopation-backbeat</code></td>
-<td style="text-align: left;">Figura 2-3</td>
-</tr>
-<tr>
-<td style="text-align: left;">Andamento e groove</td>
-<td style="text-align: left;"><code>music-theory-groove-tempo</code></td>
-<td style="text-align: left;">conceito</td>
-</tr>
-<tr>
-<td style="text-align: left;">Como fazer no Yeban</td>
-<td style="text-align: left;"><code>music-theory-timeline-grid</code></td>
-<td style="text-align: left;">procedimento</td>
-</tr>
-<tr>
-<td style="text-align: left;">Exercícios</td>
-<td style="text-align: left;"><code>music-theory-ch2-practice</code></td>
-<td style="text-align: left;">respostas acima</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="leitura-complementar">Leitura complementar</h2>
-<ul>
-<li><p><strong>Open Music Theory, “Meter.”</strong> <a href="https://openmusictheory.github.io/meter.html" class="uri">https://openmusictheory.github.io/meter.html</a> — explica pulso, agrupamento e fórmulas de compasso com exemplos anotados.</p></li>
-<li><p><strong>YouTube, “Music Theory: Rhythm.”</strong> <a href="https://www.youtube.com/watch?v=57GvxD3XRyM" class="uri">https://www.youtube.com/watch?v=57GvxD3XRyM</a> — anima pulso, batida e compasso para que você ouça a grade antes de nomeá-la.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='ch02-rhythm-and-meter.html';var BOOK='Teoria Musical para o Yeban';
-function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
-function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
-var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
-})();
-</script>
-</body></html>
+<h2>Groove e compasso em músicas reais</h2>
+<ul><li><strong>Michael Jackson, “Billie Jean”</strong> (4/4, ca. 117 BPM): Quase nenhum fill de bateria; chimbais constantes em colcheias e uma linha de baixo sincopada travam o groove com tanta firmeza que o pocket carrega a faixa inteira.</li><li><strong>Queen, “We Will Rock You”</strong> (4/4): Dois pisões e uma palma transformam batidas fortes e fracas em memória corporal instantânea, provando que uma célula rítmica mínima pode impulsionar uma música inteira.</li><li><strong>Jay Chou, “Rice Field” (稻香)</strong> (4/4): Rasgueados de violão fora do tempo se combinam com a síncope vocal parecida com fala para criar um movimento relaxado e ensolarado para a frente.</li></ul>
+<h2>Exercícios</h2>
+<aside class="note"><ol><li>Quanto dura um compasso 4/4 a 120 BPM? E a 90 BPM?<br>
+ <em>Dica:</em> uma batida dura 60/BPM segundos; 4/4 tem quatro batidas.<br>
+ <em>Resposta:</em> 2 s a 120 BPM; <span class="math-inline">4 × 60/90 ≈ 2,67</span> s a 90 BPM.</li><li>3/4 e 6/8 costumam soar “em grupos de três”. Como difere a contagem de batidas deles?<br>
+ <em>Resposta:</em> 3/4 tem três batidas de semínima por compasso; 6/8 tem seis colcheias agrupadas 3+3, com acentos na primeira e na quarta colcheias.</li><li>Quantas batidas tem uma semínima pontuada? E uma mínima pontuada?<br>
+ <em>Resposta:</em> 1,5 batida; 3 batidas.</li><li>Se você transformar um padrão 4/4 direto em backbeat, quais batidas carregam o acento?<br>
+ <em>Resposta:</em> as batidas 2 e 4 (a segunda e a quarta batidas de cada compasso).</li><li>No Yeban, crie um projeto 4/4 a 100 BPM, ligue o metrônomo e escreva dois compassos de colcheias com padrão forte–fraco–forte–fraco; depois acrescente uma nota na segunda metade da batida 2 no segundo compasso e ouça a síncope.<br>
+ <em>Dica:</em> Alinhe primeiro com a barra de compasso e conte as oito semicélulas de cada batida; não adivinhe as posições arrastando.</li></ol></aside>
+<h2>Mapa de tópicos de ajuda</h2>
+<p>3pt</p>
+<table><thead><tr><th>Seção</th><th>Âncora de ajuda no aplicativo</th><th>Nota</th></tr></thead><tbody><tr><td>Pulso, batida e andamento</td><td><code>music-theory-pulse-beat-tempo</code></td><td>conceito / Equação (1)</td></tr><tr><td>Fórmula de compasso</td><td><code>music-theory-time-signature</code></td><td>Tabela 2-1</td></tr><tr><td>Valores das notas</td><td><code>music-theory-note-values</code></td><td>Figura 2-2</td></tr><tr><td>Pausas, posições fracas, anacruses</td><td><code>music-theory-rests-weak-beats</code></td><td>conceito</td></tr><tr><td>Síncope e backbeat</td><td><code>music-theory-syncopation-backbeat</code></td><td>Figura 2-3</td></tr><tr><td>Andamento e groove</td><td><code>music-theory-groove-tempo</code></td><td>conceito</td></tr><tr><td>Como fazer no Yeban</td><td><code>music-theory-timeline-grid</code></td><td>procedimento</td></tr><tr><td>Exercícios</td><td><code>music-theory-ch2-practice</code></td><td>respostas acima</td></tr></tbody></table>
+<h2>Leitura complementar</h2>
+<ul><li><strong>Open Music Theory, “Meter.”</strong> <a href="https://openmusictheory.github.io/meter.html">https://openmusictheory.github.io/meter.html</a> — explica pulso, agrupamento e fórmulas de compasso com exemplos anotados.</li><li><strong>YouTube, “Music Theory: Rhythm.”</strong> <a href="https://www.youtube.com/watch?v=57GvxD3XRyM">https://www.youtube.com/watch?v=57GvxD3XRyM</a> — anima pulso, batida e compasso para que você ouça a grade antes de nomeá-la.</li></ul>
+<nav class="manual-pager"><a href="ch01-sound-and-pitch.html">← Som e altura</a><a href="ch03-intervals.html">Intervalos →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="pt-BR";var FILE="ch02-rhythm-and-meter.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>

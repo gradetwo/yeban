@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Visão geral do Mixer — Manual do Usuário do Yeban — 夜半 Yeban</title>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visão geral do Mixer — Guia do Usuário do Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Manual do Usuário do Yeban</a> <label class="doc-lang-label">Idioma / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Guia do Usuário do Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,90 +12,65 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="ch:mixer-overview">Visão geral do Mixer</h1>
-<blockquote class="classquote">
-<p>八音克谐，无相夺伦。</p>
-<p><em>Book of Documents, “Canon of Shun” (《尚书·舜典》)</em></p>
-<p>Tradução: “Que os oito sons se harmonizem, sem que um usurpe o lugar do outro.” A mixagem permite que as faixas coexistam sem se mascararem; o todo importa mais que qualquer som isolado.</p>
-</blockquote>
-<p>Este capítulo acompanha um sinal de uma faixa até o master bus: o que um channel strip guarda, em que ordem os inserts atuam, como os sends e os buses são conectados e onde observar a monitoração do master e o loudness. Os parâmetros individuais de efeitos estão fora do escopo.</p>
-<h2 id="channel-strips-e-cadeias-de-inserts">Channel strips e cadeias de inserts</h2>
-<h3 id="abrir-o-console-do-mixer">Abrir o console do Mixer</h3>
-<p>Pressione X, ou alterne para o console do Mixer no dock inferior (F8 também é uma tecla direta). Cada faixa tem um channel strip: seu fader de volume no topo, pan, mudo/solo e a entrada para a cadeia de dispositivos daquela faixa. Todas as faixas acabam somando no master bus.</p>
-<p>Mixagem <span class="math inline">→</span> Redefinir master fader para 0dB zera o master fader em um passo — isso é um atalho para o master bus e não toca nenhum fader de faixa. O inspetor esquerdo (I) mostra os mesmos detalhes do channel strip para a faixa selecionada; é o mesmo estado que o do Mixer, então mudanças em qualquer um dos lugares concordam.</p>
-<figure>
-<img src="figures/ch07-mixer-console.png" />
-<figcaption>O console do Mixer por inteiro, rotulando channel strips, faders, mudo/solo e o master bus</figcaption>
-</figure>
-<h3 id="cadeia-de-dispositivos-instrumentos-primeiro-efeitos-depois">Cadeia de dispositivos: instrumentos primeiro, efeitos depois</h3>
-<p>Cada faixa tem uma cadeia de dispositivos: instrumentos primeiro, efeitos depois, e a ordem é a ordem do fluxo de sinal. A aba inferior Rack de dispositivos (F9) permite adicionar/remover dispositivos e alternar o bypass; o bypass é por dispositivo e não é o mesmo que excluir um dispositivo.</p>
-<p>O menu Faixa pode inserir três dispositivos comuns diretamente na faixa atual: EQ paramétrico (modelagem de frequência), Reverb espacial (sensação de espaço) e Compressor dinâmico (domar a dinâmica, trazer um som para frente). Os parâmetros de dispositivo podem ser automatizados: expanda uma pista de automação na área de arranjo (A) e as mudanças de parâmetro ao longo do tempo são registradas com o projeto e aplicadas na exportação (Capítulo 6).</p>
-<figure id="fig:ch07-signal-flow">
-<blockquote class="classquote">
-<p><strong>[Figura vetorial disponível no PDF]</strong></p>
-</blockquote>
-<figcaption>Ordem do sinal: instrumento <span class="math inline">→</span> inserts (ordem da cadeia) <span class="math inline">→</span> fader/pan <span class="math inline">→</span> master bus</figcaption>
-</figure>
-<h2 id="sends-buses-e-a-sala-de-controle">Sends, buses e a Sala de Controle</h2>
-<h3 id="sends-e-buses-auxiliares">Sends e buses auxiliares</h3>
-<p>Um send encaminha uma cópia do sinal de um caminho para outro caminho; uma faixa de bus auxiliar (Faixa <span class="math inline">→</span> Nova faixa de bus auxiliar) recebe esses sends para soma ou processamento em grupo. Os sends podem ser criados e removidos pela interface e seu ganho ajustado; quando as condições de criação não são atendidas, a interface informa o motivo em vez de falhar silenciosamente.</p>
-<blockquote class="classquote">
-<p><strong>[Imagem indisponível: ch07-sends]</strong></p>
-</blockquote>
-<h3 id="sala-de-controle">Sala de Controle</h3>
-<p>Mixagem <span class="math inline">→</span> Mostrar/Ocultar Sala de Controle (atalho F4) abre uma área separada de monitoração do master: nível do master bus e leituras de loudness, permitindo definir o volume geral sem tocar em nenhum fader de faixa. Ela é distinta do console inferior do Mixer: a primeira governa “o que você ouve no geral”; o segundo, “como cada faixa está equilibrada”.</p>
-<figure>
-<img src="figures/ch07-control-room.png" />
-<figcaption>O painel da Sala de Controle mostrando o nível do master bus e as leituras de loudness</figcaption>
-</figure>
-<h2 id="divisão-de-trabalho-com-o-manual-de-mixagem">Divisão de trabalho com o manual de mixagem</h2>
-<p>Este capítulo é apenas uma visão geral: onde encontrar os controles, mais ou menos como um sinal flui e como os sends e os buses são conectados. Os parâmetros, faixas e usos típicos de cada efeito pertencem ao manual separado de Mixagem e Efeitos, que os documenta com base nos nomes reais de parâmetros no código. Os dois concordam na abordagem: este capítulo diz “onde”; aquele volume diz “como ajustar”.</p>
-<h2 id="mapeamento-de-tópicos-de-ajuda">Mapeamento de tópicos de ajuda</h2>
-<div id="tab:ch07-help">
-<table>
-<caption>Seções deste capítulo <span class="math inline">→</span> âncoras de ajuda no aplicativo</caption>
-<thead>
-<tr>
-<th style="text-align: left;">Seção</th>
-<th style="text-align: left;">Tópico de ajuda</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;">Abrir o Mixer / channel strip</td>
-<td style="text-align: left;"><code>mixer-channel-strip</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Ordem da cadeia de inserts</td>
-<td style="text-align: left;"><code>mixer-insert-chain</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Sends e buses auxiliares</td>
-<td style="text-align: left;"><code>mixer-sends-buses</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Sala de Controle</td>
-<td style="text-align: left;"><code>mixer-control-room</code></td>
-</tr>
-<tr>
-<td style="text-align: left;">Divisão com o manual de mixagem</td>
-<td style="text-align: left;"><code>mixer-manual-division</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h5 id="o-que-você-será-capaz-de-fazer">O que você será capaz de fazer</h5>
-<p>Encontrar os channel strips e a cadeia de dispositivos, explicar a ordem de um sinal, criar um bus auxiliar com um send e saber onde fica a monitoração do master.</p>
-<h5 id="exercício-prático">Exercício prático</h5>
-<p>Pressione X para abrir o Mixer, insira o EQ paramétrico em uma faixa e alterne o bypass uma vez a partir do rack de dispositivos; crie uma faixa de bus auxiliar, adicione um send da faixa original e abaixe seu ganho; pressione F4 para a Sala de Controle e leia o nível do master bus; por fim, redefina o master fader para 0dB e confirme que os faders das faixas não se moveram.</p>
-
-</main>
-<script>
-(function(){var A=["zh","en","pt-BR"];var C="pt-BR";var FILE='ch07-mixer-overview.html';var BOOK='Manual do Usuário do Yeban';
-function n(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";v=v.split("-")[0];if(v==="zh"||v==="en")return v;return null;}
-function pref(){try{var u=n(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=n(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=n(ls[i]);if(p)return p;}return "en";}
-var p=pref();if(p!==C){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=C;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}
-})();
-</script>
-</body></html>
+<h1>Visão geral do Mixer</h1>
+<blockquote class="classquote"><p>八音克谐，无相夺伦。</p><cite>Book of Documents, “Canon of Shun” (《尚书·舜典》)</cite><p class="gloss">Tradução: “Que os oito sons se harmonizem, sem que um usurpe o lugar do outro.” A mixagem permite que as faixas coexistam sem se mascararem; o todo importa mais que qualquer som isolado.</p></blockquote>
+<p>Este capítulo acompanha um sinal de uma faixa até o master bus: o que um channel strip
+guarda, em que ordem os inserts atuam, como os sends e os buses são conectados e onde
+observar a monitoração do master e o loudness. Os parâmetros individuais de efeitos estão
+fora do escopo.</p>
+<h2>Channel strips e cadeias de inserts</h2>
+<h3>Abrir o console do Mixer</h3>
+<p>Pressione X, ou alterne para o console do Mixer no dock inferior (F8 também é uma tecla
+direta). Cada faixa tem um channel strip: seu fader de volume no topo, pan, mudo/solo e a
+entrada para a cadeia de dispositivos daquela faixa. Todas as faixas acabam somando no
+master bus.</p>
+<p>Mixagem <span class="math-inline">→</span> Redefinir master fader para 0dB zera o master fader em um passo — isso é um
+atalho para o master bus e não toca nenhum fader de faixa. O inspetor esquerdo (I) mostra
+os mesmos detalhes do channel strip para a faixa selecionada; é o mesmo estado que o do
+Mixer, então mudanças em qualquer um dos lugares concordam.</p>
+<figure class="manual-fig"><img src="figures/ch07-mixer-console.png" alt="O console do Mixer por inteiro, rotulando channel strips, faders, mudo/solo e o master bus" loading="lazy"><figcaption>O console do Mixer por inteiro, rotulando channel strips, faders, mudo/solo e o master bus</figcaption></figure>
+<h3>Cadeia de dispositivos: instrumentos primeiro, efeitos depois</h3>
+<p>Cada faixa tem uma cadeia de dispositivos: instrumentos primeiro, efeitos depois, e a ordem
+é a ordem do fluxo de sinal. A aba inferior Rack de dispositivos (F9) permite
+adicionar/remover dispositivos e alternar o bypass; o bypass é por dispositivo e não é o
+mesmo que excluir um dispositivo.</p>
+<p>O menu Faixa pode inserir três dispositivos comuns diretamente na faixa atual: EQ
+paramétrico (modelagem de frequência), Reverb espacial (sensação de espaço) e Compressor
+dinâmico (domar a dinâmica, trazer um som para frente). Os parâmetros de dispositivo podem
+ser automatizados: expanda uma pista de automação na área de arranjo
+(Cmd/Ctrl+Shift+A) e as mudanças de parâmetro ao longo do tempo são registradas
+com o projeto e aplicadas na exportação (Capítulo 6).</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Source / instrument</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Insert 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Insert 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Volume / pan</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Master bus</span></div><figcaption>Ordem do sinal: instrumento <span class="math-inline">→</span> inserts (ordem da cadeia) <span class="math-inline">→</span> fader/pan <span class="math-inline">→</span> master bus</figcaption></figure>
+<h2>Sends, buses e a Sala de Controle</h2>
+<h3>Sends e buses auxiliares</h3>
+<p>Um send encaminha uma cópia do sinal de um caminho para outro caminho; uma faixa de bus
+auxiliar (Faixa <span class="math-inline">→</span> Nova faixa de bus auxiliar) recebe esses sends para soma ou
+processamento em grupo. Os sends podem ser criados e removidos pela interface e seu ganho
+ajustado; quando as condições de criação não são atendidas, a interface informa o motivo em
+vez de falhar silenciosamente.</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch07-sends"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>A área de sends em um channel strip mostrando os buses de destino, o ganho e as entradas de criar/remover</figcaption><p class="fig-reason">Screenshot unavailable: SND A/B sends are placeholder controls and full aux-send strips are not yet wired in the live UI (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h3>Sala de Controle</h3>
+<p>Mixagem <span class="math-inline">→</span> Mostrar/Ocultar Sala de Controle (atalho F4) abre uma área separada de
+monitoração do master: nível do master bus e leituras de loudness, permitindo definir o
+volume geral sem tocar em nenhum fader de faixa. Ela é distinta do console inferior do
+Mixer: a primeira governa “o que você ouve no geral”; o segundo, “como cada faixa está
+equilibrada”.</p>
+<figure class="manual-fig"><img src="figures/ch07-control-room.png" alt="O painel da Sala de Controle mostrando o nível do master bus e as leituras de loudness" loading="lazy"><figcaption>O painel da Sala de Controle mostrando o nível do master bus e as leituras de loudness</figcaption></figure>
+<h2>Divisão de trabalho com o manual de mixagem</h2>
+<p>Este capítulo é apenas uma visão geral: onde encontrar os controles, mais ou menos como um
+sinal flui e como os sends e os buses são conectados. Os parâmetros, faixas e usos típicos de
+cada efeito pertencem ao manual separado de Mixagem e Efeitos, que os documenta com base nos
+nomes reais de parâmetros no código. Os dois concordam na abordagem: este capítulo diz
+“onde”; aquele volume diz “como ajustar”.</p>
+<h2>Mapeamento de tópicos de ajuda</h2>
+<table><caption>Seções deste capítulo <span class="math-inline">→</span> âncoras de ajuda no aplicativo</caption><thead><tr><th>Seção</th><th>Tópico de ajuda</th></tr></thead><tbody><tr><td>Abrir o Mixer / channel strip</td><td><code>mixer-channel-strip</code></td></tr><tr><td>Ordem da cadeia de inserts</td><td><code>mixer-insert-chain</code></td></tr><tr><td>Sends e buses auxiliares</td><td><code>mixer-sends-buses</code></td></tr><tr><td>Sala de Controle</td><td><code>mixer-control-room</code></td></tr><tr><td>Divisão com o manual de mixagem</td><td><code>mixer-manual-division</code></td></tr></tbody></table>
+<p><strong>O que você será capaz de fazer</strong> Encontrar os channel strips e a cadeia de dispositivos, explicar a ordem de um sinal, criar um bus auxiliar com um send e saber onde fica a monitoração do master.</p>
+<p><strong>Exercício prático</strong> Pressione X para abrir o Mixer, insira o EQ paramétrico em uma faixa e alterne o bypass uma vez a partir do rack de dispositivos; crie uma faixa de bus auxiliar, adicione um send da faixa original e abaixe seu ganho; pressione F4 para a Sala de Controle e leia o nível do master bus; por fim, redefina o master fader para 0dB e confirme que os faders das faixas não se moveram.</p>
+<nav class="manual-pager"><a href="ch06-automation-modulation.html">← Automação e modulação</a><a href="ch08-export-sharing.html">Exportação e compartilhamento →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="pt-BR";var FILE="ch07-mixer-overview.html";
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
+function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
+var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
+</script></body></html>
