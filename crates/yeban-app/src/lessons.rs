@@ -61,6 +61,9 @@ pub enum LessonCheck {
         /// 轨道类型：`midi` / `audio`（与 `TrackKind` 的可建类型对应）。
         track_kind: RequiredTrackKind,
     },
+    /// 基准之外的新 MIDI 轨上至少有一个 MIDI 片段（课程先让用户建片段，
+    /// 再让他选中片段打开卷帘；判定按同一动作推进）。
+    ClipOnNewTrack,
     /// 基准之外的新 MIDI 轨上写够了音符（数量 / 不同音高数 / 时间跨度，
     /// 可选音高范围——鼓课用它把判定限制在 GM 鼓音高区）。
     NotesOnNewTrack {
@@ -130,6 +133,25 @@ pub fn evaluate(
             CheckVerdict {
                 done: new >= 1,
                 progress: format!("已新建 {} 轨 {new} 条", track_kind.label()),
+            }
+        }
+        LessonCheck::ClipOnNewTrack => {
+            let clips = new_tracks(project, baseline_track_ids)
+                .filter(|track| track.kind == TrackKind::Midi)
+                .flat_map(|track| track.clips.values())
+                .filter(|placement| {
+                    matches!(
+                        project
+                            .clip_pool
+                            .get(&placement.clip_id)
+                            .map(|entry| &entry.content),
+                        Some(ClipContent::Midi { .. })
+                    )
+                })
+                .count();
+            CheckVerdict {
+                done: clips >= 1,
+                progress: format!("新轨 MIDI 片段 {clips}/1"),
             }
         }
         LessonCheck::NotesOnNewTrack {
@@ -226,7 +248,7 @@ const CATALOG_JSON: &str = r#"[
   {
     "id": "first-melody",
     "title": "写第一段旋律",
-    "summary": "新建一条 MIDI 轨，在钢琴卷帘里写出一段两小节的旋律。",
+    "summary": "新建一条 MIDI 轨、创建片段，在钢琴卷帘里写出一段两小节的旋律。",
     "steps": [
       {
         "id": "new-track",
@@ -235,9 +257,15 @@ const CATALOG_JSON: &str = r#"[
         "check": { "kind": "new_track", "track_kind": "midi" }
       },
       {
+        "id": "new-clip",
+        "title": "在新轨上创建并选中一个片段",
+        "body": "在编曲区找到刚建的新轨，双击这条轨的时间轴空白处创建一个 MIDI 片段（也可以点控制台设备架的「+ 片段」）。片段出现后单击选中它；下一步才打开钢琴卷帘写音符。",
+        "check": { "kind": "clip_on_new_track" }
+      },
+      {
         "id": "first-notes",
         "title": "写出前四个音",
-        "body": "在编曲区选中新轨的片段，打开钢琴卷帘（P），用绘制工具（数字键 2）点下至少 4 个音：用到至少 3 个不同音高，前后跨度至少 1 小节。",
+        "body": "选中刚创建的新轨片段，按 P 打开钢琴卷帘，用绘制工具（数字键 2）点下至少 4 个音：用到至少 3 个不同音高，前后跨度至少 1 小节。",
         "check": { "kind": "notes_on_new_track", "min_notes": 4, "min_distinct_pitches": 3, "min_span_ticks": 3840 }
       },
       {

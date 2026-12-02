@@ -41568,11 +41568,11 @@ fn resolve_roll_target(
             return Ok((track.id, clip_id));
         }
         return Err(format!(
-            "轨道“{}”尚无 MIDI 片段，请先点击“+ 片段”新建 MIDI 片段后再写音符",
+            "轨道“{}”尚无 MIDI 片段，请先双击该轨时间轴空白处创建片段（或点控制台设备架的「+ 片段」）后再写音符",
             track.name
         ));
     }
-    Err("当前工程没有可编辑的 MIDI 片段，请先在 MIDI 轨新建片段".to_owned())
+    Err("当前工程没有可编辑的 MIDI 片段，请先在 MIDI 轨双击时间轴空白处创建片段".to_owned())
 }
 
 type PresetParamSpec = (&'static str, f32, Option<&'static str>);

@@ -330,6 +330,23 @@ fn project_with_new_midi_track(notes: &[(u64, u8, u64)]) -> (YebanProjectV1, BTr
     (project, baseline)
 }
 
+/// 只建一条空的新 MIDI 轨、不建片段：用来钉住「轨道存在 ≠ 片段存在」。
+fn project_with_empty_new_midi_track() -> (YebanProjectV1, BTreeSet<EntityId>) {
+    let mut project = yeban_model::samples::filled_project();
+    let baseline: BTreeSet<EntityId> = project.tracks.keys().copied().collect();
+    let track_id = EntityId::new();
+    project.tracks.insert(
+        track_id,
+        TrackV3 {
+            id: track_id,
+            name: "空练习轨".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        },
+    );
+    (project, baseline)
+}
+
 #[test]
 fn lesson_catalog_is_data_and_round_trips() {
     let catalog = lessons::catalog();
@@ -350,21 +367,78 @@ fn lesson_catalog_is_data_and_round_trips() {
 }
 
 #[test]
+fn melody_lesson_adds_clip_step_before_notes() {
+    let melody = lessons::lesson("first-melody").expect("旋律课必须在");
+    assert_eq!(melody.steps.len(), 4, "建片段必须成为独立一步");
+    assert_eq!(melody.steps[0].id, "new-track");
+    assert_eq!(melody.steps[1].id, "new-clip");
+    assert_eq!(melody.steps[2].id, "first-notes");
+    assert!(
+        melody.steps[1].body.contains("双击")
+            && melody.steps[1].body.contains("时间轴")
+            && melody.steps[1].body.contains("片段"),
+        "建片段步文案必须写明双击新轨时间轴创建片段：{}",
+        melody.steps[1].body
+    );
+    assert!(
+        matches!(melody.steps[1].check, LessonCheck::ClipOnNewTrack),
+        "建片段步判定必须看片段是否存在"
+    );
+    assert!(
+        melody.steps[2].body.contains("钢琴卷帘"),
+        "下一步才是选中片段打开钢琴卷帘写音符：{}",
+        melody.steps[2].body
+    );
+}
+
+#[test]
+fn empty_piano_roll_guidance_tells_user_to_double_click_the_lane() {
+    let host = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/host.rs"))
+        .expect("host.rs 必须可读");
+    assert!(
+        host.contains("请先双击该轨时间轴空白处创建片段"),
+        "空卷帘提示必须与课程里的建片段动作一致"
+    );
+    assert!(
+        host.contains("请先在 MIDI 轨双击时间轴空白处创建片段"),
+        "没有可编辑轨时也必须指向同一个建片段动作"
+    );
+    assert!(
+        !host.contains("请先点击“+ 片段”新建 MIDI 片段后再写音符"),
+        "旧的「点 + 片段」提示不得残留"
+    );
+}
+
+#[test]
 fn lesson_checks_only_count_work_after_the_baseline() {
     let melody = lessons::lesson("first-melody").expect("旋律课必须在");
     let new_track_check = &melody.steps[0].check;
-    let first_notes_check = &melody.steps[1].check;
+    let clip_check = &melody.steps[1].check;
+    let first_notes_check = &melody.steps[2].check;
 
-    // 基准 = 演示工程的全部轨道：工程里音符再多，两步都不许过。
+    // 基准 = 演示工程的全部轨道：工程里音符再多，建轨 / 建片段 / 音符都不许过。
     let project = yeban_model::samples::filled_project();
     let baseline: BTreeSet<EntityId> = project.tracks.keys().copied().collect();
     assert!(!lessons::evaluate(new_track_check, &baseline, &project).done);
+    assert!(!lessons::evaluate(clip_check, &baseline, &project).done);
     assert!(!lessons::evaluate(first_notes_check, &baseline, &project).done);
 
-    // 新轨 + 3 个音：建轨步过，音符步不过（要 4 个）。
+    // 只建空轨、没有片段：建轨步过，建片段步仍不许过（文案要求先双击建片段）。
+    let (project, baseline) = project_with_empty_new_midi_track();
+    assert!(lessons::evaluate(new_track_check, &baseline, &project).done);
+    let clip_verdict = lessons::evaluate(clip_check, &baseline, &project);
+    assert!(!clip_verdict.done, "空轨没有片段，不许推进到画音符");
+    assert!(
+        clip_verdict.progress.contains("0/1"),
+        "片段进度必须报实测数字，实际：{}",
+        clip_verdict.progress
+    );
+
+    // 新轨 + 3 个音：建轨 / 建片段两步过，音符步不过（要 4 个）。
     let (project, baseline) =
         project_with_new_midi_track(&[(0, 60, 480), (960, 62, 480), (1920, 64, 480)]);
     assert!(lessons::evaluate(new_track_check, &baseline, &project).done);
+    assert!(lessons::evaluate(clip_check, &baseline, &project).done);
     let verdict = lessons::evaluate(first_notes_check, &baseline, &project);
     assert!(!verdict.done);
     assert!(
@@ -659,6 +733,13 @@ fn help_system_end_to_end_in_a_live_window() {
         ],
     )
     .expect("片段与摆放必须能提交");
+    // 第二步只建片段：片段存在才推进到画音符。
+    ui.invoke_lesson_check_step();
+    assert_eq!(
+        ui.get_lesson_step_index(),
+        2,
+        "新轨上建出片段后第二步必须通过"
+    );
     let write_notes = |notes: &[(u64, u8)]| {
         let ops: Vec<Op> = notes
             .iter()
@@ -671,18 +752,18 @@ fn help_system_end_to_end_in_a_live_window() {
         undo.commit_ops(NOW_MS, "判据: 写音符", ops)
             .expect("音符必须能提交");
     };
-    // 第二步：4 个音 / 3 音高 / 跨度 ≥1 小节。
+    // 第三步：4 个音 / 3 音高 / 跨度 ≥1 小节。
     write_notes(&[(0, 60), (960, 62), (1920, 64), (3840, 60)]);
     ui.invoke_lesson_check_step();
-    assert_eq!(ui.get_lesson_step_index(), 2, "写够 4 个音后第二步必须通过");
-    // 第三步：累计 8 个音 / ≥4 音高 / 跨度 ≥2 小节 ⇒ 结课。
+    assert_eq!(ui.get_lesson_step_index(), 3, "写够 4 个音后第三步必须通过");
+    // 第四步：累计 8 个音 / ≥4 音高 / 跨度 ≥2 小节 ⇒ 结课。
     write_notes(&[(4800, 65), (5760, 67), (6720, 69), (7680, 71)]);
     ui.invoke_lesson_check_step();
     assert!(!ui.get_lesson_active(), "最后一步通过后应回到课程列表");
     let state = help_state::load_from(&state_path);
     let progress = state.lesson_progress("first-melody");
     assert!(progress.finished, "结课状态必须落盘");
-    assert_eq!(progress.steps_done, 3);
+    assert_eq!(progress.steps_done, 4);
     assert!(state.active_lesson.is_none(), "结课后不许留进行中课程");
     ui.invoke_lessons_close();
     assert!(!ui.get_lessons_open());
