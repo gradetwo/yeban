@@ -438,6 +438,44 @@ export component ArrangementViewport inherits Rectangle {
     function cancel-track-rename() {
         root.rename-track-index = -1;
     }
+    // T-FIX-2004668（返工 T-FIX-451）：片段右键菜单与内联改名。界面传的是摆放身份
+    // （`ClipPlacement::id`）；菜单只给一个「重命名片段」项，确认走 `clip-rename`
+    // 回调（宿主先解析出 `clip_pool` 键再提交 `Op::SetClipName`）。草稿只活在界面，
+    // 不落第二份工程状态。
+    property <string> clip-context-clip-ulid: "";
+    property <string> clip-context-label: "";
+    property <string> rename-clip-ulid: "";
+    property <string> rename-clip-draft: "";
+    property <length> clip-context-menu-x: 0px;
+    property <length> clip-context-menu-y: 0px;
+
+    function open-clip-context-menu(clip-ulid: string, clip-label: string, local-x: length, local-y: length) {
+        root.clip-context-clip-ulid = clip-ulid;
+        root.clip-context-label = clip-label;
+        root.clip-context-menu-x = Math.min(root.width - 250px, Math.max(0px, local-x));
+        root.clip-context-menu-y = Math.min(root.height - 44px, Math.max(0px, local-y));
+        clip-context-popup.show();
+    }
+    function begin-clip-rename() {
+        root.rename-clip-ulid = root.clip-context-clip-ulid;
+        root.rename-clip-draft = root.clip-context-label;
+    }
+    function commit-clip-rename() {
+        let clip_id = root.rename-clip-ulid;
+        if clip_id != "" {
+            // 空名照模型现状允许（`Op::SetClipName` 不查空名）；与轨道改名
+            // 「空名不提交」的取舍不同，回执里写明。
+            root.clip-rename(clip_id, root.rename-clip-draft);
+        }
+        root.rename-clip-ulid = "";
+    }
+    function cancel-clip-rename() {
+        root.rename-clip-ulid = "";
+    }
+    function activate-clip-context-item() {
+        clip-context-popup.close();
+        root.begin-clip-rename();
+    }
     // T-FIX-843：轨道 / 片段选中身份一变，重命名编辑态立即取消（不提交）。
     // 这是“点另一条轨道 / 点片段”路径的兜底：轨道头 `TouchArea` 只负责选中，
     // 原先不会把焦点从输入框拿走；靠这条变化把编辑态收掉，和 `focus-loss-action`
@@ -482,6 +520,8 @@ export component ArrangementViewport inherits Rectangle {
     callback mixer-pan-reset(int);
     callback execute-action(string);
     callback clip-select(string);
+    /// 片段重命名：`(片段身份, 新名称)`；宿主提交 `Op::SetClipName`。
+    callback clip-rename(string, string);
     // ⭐ ISS-MX334N2G-6D50B5：音频片段淡入/淡出手柄（单击 = 一步，复用宿主 clip_fade_ops_for_many）。
     callback clip-fade-step(string, string);
     // ⭐ T-FIX-232：活视图的轨道头手势（从死文件 `workspace/arrangement_view.slint` 搬进活视图）。
@@ -2501,7 +2541,39 @@ export component ArrangementViewport inherits Rectangle {
 
                                         HorizontalLayout {
                                             alignment: space-between;
-                                            Text {
+                                            if root.rename-clip-ulid == blk.clip_ulid : ImeAwareTextInput {
+                                                horizontal-stretch: 1;
+                                                text <=> root.rename-clip-draft;
+                                                single-line: true;
+                                                font-family: Tokens.font-ui;
+                                                font-size: 10px;
+                                                font-weight: 600;
+                                                color: blk.text-color;
+                                                vertical-alignment: center;
+                                                accessible-role: text-input;
+                                                accessible-id: "arrangement-clip-rename-input";
+                                                accessible-label: @tr("重命名片段");
+                                                accessible-value: root.rename-clip-draft;
+                                                accessible-read-only: false;
+                                                select-all-on-focus: true;
+                                                clear-selection-on-composition: true;
+                                                cancel-on-focus-loss: true;
+                                                init => {
+                                                    self.focus();
+                                                    self.select-all();
+                                                }
+                                                accepted => { root.commit-clip-rename(); }
+                                                focus-loss-action => { root.cancel-clip-rename(); }
+                                                key-pressed(event) => {
+                                                    if event.text == Key.Escape {
+                                                        root.cancel-clip-rename();
+                                                        accept
+                                                    } else {
+                                                        reject
+                                                    }
+                                                }
+                                            }
+                                            if root.rename-clip-ulid != blk.clip_ulid : Text {
                                                 text: blk.label;
                                                 font-family: Tokens.font-ui;
                                                 font-size: 10px;
@@ -2676,7 +2748,16 @@ export component ArrangementViewport inherits Rectangle {
                                             mouse-cursor: MouseCursor.pointer;
                                     
                                             pointer-event(event) => {
-                                                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                                                    // T-FIX-2004668（返工 T-FIX-451）：片段右键只开菜单，
+                                                    // 不改选中、不启动拖动；菜单动作按 clip 身份定位目标。
+                                                    root.open-clip-context-menu(
+                                                        blk.clip_ulid,
+                                                        blk.label,
+                                                        root.timeline-origin-x + blk-vis-x + self.mouse-x,
+                                                        arr_lanes_container.y + root.track-ys[idx] + arr_tracks_flickable.content-y + 4px + self.mouse-y,
+                                                    );
+                                                } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
                                                     root.hover-lane-x = blk-vis-x + self.mouse-x;
                                                     root.hover-lane-active = true;
                                                     root.clip-drag-origin-x = self.mouse-x;
@@ -3837,6 +3918,34 @@ export component ArrangementViewport inherits Rectangle {
     // `PopupWindow` + `close-on-click-outside`，点外关闭；默认不显示、不占命中、
     // 不进默认帧。条目只接**已存在**的操作（删轨 / 录音臂 / 建轨 / 效果槽）；
     // 「重命名」走既有 `track-rename` 回调进入轨道头内联编辑，不另开通道。
+    // T-FIX-2004668（返工 T-FIX-451）：片段右键菜单（只给一个重命名项；默认不显示、不进默认帧）。
+    clip-context-popup := PopupWindow {
+        x: root.clip-context-menu-x;
+        y: root.clip-context-menu-y;
+        width: 250px;
+        height: 44px;
+        close-policy: close-on-click-outside;
+
+        Rectangle {
+            background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+            border-width: 1px;
+            border-color: Tokens.gold-deep;
+            border-radius: Tokens.radius-sm;
+            clip: true;
+
+            VerticalLayout {
+                padding: 4px;
+                spacing: 0px;
+
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-rename";
+                    label: @tr("重命名片段");
+                    activate => { root.activate-clip-context-item(); }
+                }
+            }
+        }
+    }
+
     track-context-popup := PopupWindow {
         x: root.track-context-menu-x;
         y: root.track-context-menu-y;

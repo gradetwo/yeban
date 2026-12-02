@@ -2616,6 +2616,9 @@ pub fn build_live_ui_with(
         // 同一族的防线是 `tests/d_ui_11_serve_header_gestures.rs` 的名单对账。
         host::wire_track_select(&window, undo);
         host::wire_track_rename(&window, undo);
+        // T-FIX-2004668（返工 T-FIX-451）：片段改名与轨道改名同一执行面（生产走
+        // wire_edit_surfaces，无头端口测试走这里；两处都必须接）。
+        host::wire_clip_rename(&window, undo);
         host::wire_track_arm(&window);
         host::wire_automation_lane_click(&window, undo);
         host::wire_automation_lane_delete(&window, undo);

@@ -247,6 +247,9 @@ msgstr "Renommer la piste"
 msgid "重命名当前选中轨道"
 msgstr "Renommer la piste sélectionnée"
 
+msgid "重命名片段"
+msgstr "Renommer le clip"
+
 msgid "给当前轨插入 参量均衡 EQ"
 msgstr "Insérer un EQ paramétrique sur la piste actuelle"
 

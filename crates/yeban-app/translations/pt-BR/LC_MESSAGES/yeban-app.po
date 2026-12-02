@@ -247,6 +247,9 @@ msgstr "Renomear faixa"
 msgid "重命名当前选中轨道"
 msgstr "Renomear faixa selecionada"
 
+msgid "重命名片段"
+msgstr "Renomear clipe"
+
 msgid "给当前轨插入 参量均衡 EQ"
 msgstr "Inserir EQ paramétrico na faixa atual"
 

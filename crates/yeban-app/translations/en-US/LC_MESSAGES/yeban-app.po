@@ -247,6 +247,9 @@ msgstr "Rename track"
 msgid "重命名当前选中轨道"
 msgstr "Rename Selected Track"
 
+msgid "重命名片段"
+msgstr "Rename Clip"
+
 msgid "给当前轨插入 参量均衡 EQ"
 msgstr "Insert Parametric EQ on Current Track"
 

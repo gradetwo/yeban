@@ -1213,6 +1213,9 @@ export component MainWindow inherits Window {
     // ⭐ T-FIX-975：自动化泳道命中片段的查询（内容帧 x + 行空间 y → 片段 ULID）。
     callback clip-ulid-at(length, length) -> string;
     callback clip-select(string);
+    // T-FIX-2004668（返工 T-FIX-451）：片段重命名：`(片段身份, 新名称)`；宿主提交
+    // `Op::SetClipName`。
+    callback clip-rename(string, string);
     // ⭐ ISS-MX334N2G-6D50B5：淡入/淡出手柄直接上抛宿主。
     callback clip-fade-handle-step(string, string);
     /// 框选收尾（line/blank-drag-selection）：矩形四边（**时间轴像素帧**的 x
@@ -2387,6 +2390,9 @@ export component MainWindow inherits Window {
                     // T-FIX-195：轨道头内联改名确认 → 根 `track-rename`（宿主既有
                     // `wire_track_rename` 提交 `Op::SetTrackName`）。
                     track-rename(idx, new-name) => { root.track-rename(idx, new-name); }
+                    // T-FIX-2004668（返工 T-FIX-451）：片段右键“重命名”确认 → 根回调 →
+                    // 宿主提交 `Op::SetClipName`。
+                    clip-rename(clip-id, new-name) => { root.clip-rename(clip-id, new-name); }
                     // ⭐ T-FIX-227：泳道点击的落点是宿主既有 `wire_automation_lane_click`。
                     // ⭐ T-FIX-1438：Shift+单击新增的落点是宿主 `wire_automation_lane_add_point`。
                     automation-lane-add-point(x, y) => { root.automation-lane-add-point(x, y); }

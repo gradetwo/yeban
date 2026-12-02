@@ -4338,6 +4338,22 @@ impl ElementRegistry {
             "编曲轨道头内联重命名输入",
             false,
         );
+        // T-FIX-2004668（返工 T-FIX-451）：片段右键菜单与内联改名输入。默认不显示，
+        // 只在片段上右键或进入改名态时出现；与轨道改名同族，静态注册供 a11y 对账。
+        registry.add(
+            "arrangement-clip-context-rename",
+            ElementKind::Button,
+            "arrangement.slint",
+            "编曲片段右键菜单：重命名片段",
+            false,
+        );
+        registry.add(
+            "arrangement-clip-rename-input",
+            ElementKind::TextInput,
+            "arrangement.slint",
+            "编曲片段内联重命名输入",
+            false,
+        );
 
         registry
     }

@@ -2572,6 +2572,58 @@ pub fn wire_track_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
 }
 
+/// 片段重命名：从编曲区片段右键菜单提交 `Op::SetClipName`。
+///
+/// 界面传来的是**摆放身份**（`ClipPlacement::id`，即 `timeline-blocks` 的
+/// `clip_ulid`）；宿主先在各轨的 `clips` 里找到该摆放，再取它的 `clip_id`
+///（`clip_pool` 的键）读旧名、提交改名。空名照模型现状允许，模型
+/// `ClipPoolEntry` 不查空名，因此这里不额外发明非空约束。
+/// T-FIX-2004668（返工 T-FIX-451）：与 `wire_track_rename` 同型。
+pub fn wire_clip_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_clip_rename(
+        move |clip_ulid: slint::SharedString, new_name: slint::SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Ok(placement_id) = clip_ulid.parse::<yeban_model::EntityId>() else {
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            let Some(clip_id) = project.tracks.values().find_map(|track| {
+                track
+                    .clips
+                    .get(&placement_id)
+                    .map(|placement| placement.clip_id)
+            }) else {
+                return;
+            };
+            let Some(entry) = project.clip_pool.get(&clip_id) else {
+                return;
+            };
+            let old_name = entry.name.clone();
+            let new_name = new_name.to_string();
+            if old_name == new_name {
+                return;
+            }
+            let op = yeban_model::ops::Op::SetClipName {
+                clip_id,
+                old_name,
+                new_name,
+            };
+            if port.commit_ops(now_ms(), "rename clip", vec![op]).is_err() {
+                // 与轨道重命名同一条出口：模型拒绝必须有看得见的提示。
+                report_rejected(&ui, "片段重命名");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        },
+    );
+}
+
 /// 录音就绪 (Arm) 开关切换。
 pub fn wire_track_arm(ui: &MainWindow) {
     let weak = ui.as_weak();
@@ -42743,6 +42795,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_arrangement_wheel(ui, port);
     wire_arrangement_hscroll(ui, port);
     wire_track_rename(ui, port);
+    wire_clip_rename(ui, port);
     wire_track_arm(ui);
     wire_automation_lane_click(ui, port);
     wire_automation_lane_add_point(ui, port);
