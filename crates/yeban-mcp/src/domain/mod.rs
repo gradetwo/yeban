@@ -15321,6 +15321,8 @@ mod tests {
                 .as_str()
                 .is_some_and(|h| h.contains("newIndex"))
         );
+    }
+
     /// T-FIX-2003072：插件实例化失败在 MCP 出口必须是 `RENDER_FAILED`，
     /// 不得再冒充 `INVALID_PARAMETER_RANGE`；根因（失败类＋tresult）留在 message。
     #[test]

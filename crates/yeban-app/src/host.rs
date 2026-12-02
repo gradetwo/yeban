@@ -47001,6 +47001,10 @@ mod startup_selection_rebuild_tests {
     #[test]
     fn filtered_out_entry_clears_selection() {
         assert!(!startup_selection_survives_rebuild(2, 2, false));
+    }
+}
+
+#[cfg(test)]
 mod save_as_default_name_tests {
     use super::default_project_file_name;
 
