@@ -91,7 +91,7 @@ for (const book of BOOKS) {
       // H8: no raw LaTeX math / $ leaks in rendered HTML body
       const body = page.replace(/<script>[\s\S]*?<\/script>/g, '');
       if (body.includes('$')) fail('H8', `${book}/${lang}/${chapter} 存在 $ 泄漏`);
-      if (/\\(to|sharpsym|flatsym|frac|approx|times)\b/.test(body))
+      if (/\\(to|sharpsym|flatsym|naturalsym|frac|approx|times|allowbreak|textasciitilde)(?![A-Za-z])/.test(body) || body.includes('tocsection'))
         fail('H8', `${book}/${lang}/${chapter} 存在 LaTeX 源语法泄漏`);
       // H9: every fig-placeholder must be a known missing screenshot with an explicit reason
       for (const pm of body.matchAll(/<figure class="fig-placeholder"([\s\S]*?)<\/figure>/g)) {
