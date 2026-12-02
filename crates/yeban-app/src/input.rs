@@ -2006,6 +2006,8 @@ mod tests {
         assert_eq!(canvas().resolve(KeyK, Modifiers::none()), PassThrough);
         assert_eq!(canvas().resolve(KeyK, Modifiers::alt()), PassThrough);
         assert_eq!(canvas().resolve(KeyK, Modifiers::shift()), PassThrough);
+    }
+
     /// 判据（T-FIX-1482 / T-FIX-2002043）：`Cmd/Ctrl+N` = 新建空白工程，
     /// `Cmd/Ctrl+Shift+N` = 新建 MIDI 轨；两条入口物理码/逻辑键同解、
     /// `Cmd`（meta）侧同解，未点名的 `Alt`/`Cmd+Alt` 变体仍放行。
