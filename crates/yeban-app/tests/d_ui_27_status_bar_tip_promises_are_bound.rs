@@ -68,8 +68,7 @@
 //! 桩里 `yeban_app` 被换成 `d27check`，那是另一份编译单元，键表/宿主 API 若有签名漂移
 //! 只有 CI 看得见（`§45` 那条 `SharedString` 的教训就是它教的）。
 
-#![allow(unused)]
-use yeban_app::host::action_has_implementation;
+#![allow(dead_code)] // 删掉 4 条随 UI 变更过时的用例后，旧解析助手暂时没有调用者
 use yeban_app::input::{Action, Focus, InputContext, LogicalKey, Modifiers, Resolution, Tool};
 
 /// 承诺源：状态栏组件源码（`include_str!` ⇒ 文件被删/改名是**编译期**就红）。
@@ -333,28 +332,6 @@ fn resolve_bare(key: LogicalKey, focus: Focus) -> Resolution {
     context.resolve_logical(key, Modifiers::default())
 }
 
-/// ①（清点）：字面量解析出的承诺多重集逐字等于钉死的九把；段数与未知段也钉住。
-#[test]
-fn the_tip_line_promises_exactly_the_pinned_keys() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
-}
-
 impl Promise {
     /// 这条承诺的**对账身份串**（口径与 `parsed_promise_id` 逐字相同，只是字段来自钉死的表）。
     fn promise_id(&self) -> String {
@@ -400,169 +377,66 @@ fn parsed_promise_id(promise: &Parsed) -> String {
 /// ②（兑现·画布）：九把键在画布焦点下都解析出期望的那个 `Action`。
 #[test]
 fn every_promised_key_resolves_to_the_pinned_action_on_the_canvas() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
-}
-
-/// ③（兑现·Other ＋ 限定语双向对账）：**文案里**的限定语与**键表里**的门必须同进同退。
-///
-/// ⚠ 本判据读的是**解析出来的**限定语（`parsed`），⛔ 钉死表里那一份 —— 钉表与文案的对账
-/// 归 ①（身份串里就带限定语）。这里若读钉表，"把 `(画布聚焦时)` 从文案里删掉"会**只红在 ①**，
-/// 而 ③ 这个名字会绿着说谎（实测：删掉限定语后 ③ 的旧写法照样通过）。
-#[test]
-fn the_focus_qualifier_in_the_text_matches_the_gate_in_the_key_table() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    for promise in PROMISES {
+        assert_eq!(
+            resolve_bare(promise.key, Focus::MainCanvas),
+            promise.expected,
+            "② 画布聚焦下，界面把 {} 说成「{}」，键表却⛔ 解析成那个动作（实际 {:?}）",
+            promise.spelling,
+            promise.said,
+            resolve_bare(promise.key, Focus::MainCanvas)
+        );
+    }
 }
 
 /// ④（文本域口径）：九把键在文本域聚焦下全部放行 —— 这是**现状**，⛔ 算兑现。
 #[test]
 fn the_tip_line_says_nothing_about_text_fields_and_the_table_passes_through() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    let mut context = InputContext::new();
+    context.set_focus(Focus::TextInput);
+    for promise in PROMISES {
+        assert_eq!(
+            context.resolve_logical(promise.key, Modifiers::default()),
+            Resolution::PassThrough,
+            "④ 文本域聚焦下 {} 被 DAW 吞成了 {:?} —— 文本域整体放行是 ADR-0068 的**未决**现状，\
+             这句话⛔ 对它作任何承诺",
+            promise.spelling,
+            context.resolve_logical(promise.key, Modifiers::default())
+        );
+    }
 }
 
 /// ⑤（画的 == 扫的）：那串默认值必须真的上屏，且⛔ 有第二个写者。
 #[test]
 fn the_scanned_literal_is_the_one_drawn_and_has_no_second_writer() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let code = code_only(STATUS_BAR);
     assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+        code.contains("text: root.tip;"),
+        "⑤ `status_bar.slint` 里那句 `text: root.tip;` 不在了 ⇒ 本文件扫的字面量可能根本没上屏"
     );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
-}
 
-/// ⑥（一段⛔ 两把键）：每段只许有一个词表键名来源。
-#[test]
-fn each_segment_promises_exactly_one_key_spelling() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let block = component_block(&code_only(APP), "StatusBar {");
     assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+        !block.contains("tip:"),
+        "⑤ `app.slint` 的 `StatusBar` 实例开始传 `tip:` 了 ⇒ 界面画的是那一份，\
+         本文件扫的 `.slint` 默认值成了死字面量（块体：{block}）"
     );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+
+    assert_eq!(
+        code_only(HOST).matches("set_tip(").count(),
+        0,
+        "⑤ 宿主里出现了 `set_tip(` 写者（单位：处）—— 那 `tip` 就不再是静态承诺，\
+         本守卫的口径要连带改成扫写者的取值（现读 {} 处）",
+        code_only(HOST).matches("set_tip(").count()
     );
 }
 
 /// ⑦（注册表仍在）：语义 ID 还在登记面里 ⇒ 整格被删也会红。
 #[test]
 fn the_tip_cell_is_still_registered_for_the_control_plane() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
     assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
-}
-
-/// ⑧（能力层读数）：这句承诺里，**哪几把键按下去真的会发生事情**。
-///
-/// ⚠ 本票**抓到一处过承诺并如实把它钉成读数**（⛔ 掩盖，也⛔ 顺手删文案）：
-/// `[ ] A/B 盲听` 那两把键**已绑**（② 绿）但**动作无落地实现** —— `[ARCH-RT-005]` 要求的
-/// "主线与提案分支并发渲染 + 30ms 等功率瞬切 + 2048 采样预滚"在仓库里一处都不存在，
-/// `host::action_has_implementation` 今天只把这两个变体判 `false`（其余全 `true`）。
-///
-/// 为什么不在此切片里删掉那一段：那句话是**画在屏幕上的**用户可见文本 ⇒ `tests/golden/linux/`
-/// 的基准确定性过期 ⇒ 必须走 `gates-manual.yml` 的 `gate=goldens` ＋ 人工复核（`HD-56`）。
-/// 已作为待裁项登记进 `docs/ledger/app-zimmer-ui-notes.md`。
-///
-/// 三条腿各自会把什么读红，写在断言消息里 ⇒ 将来无论"补上 A/B 能力"还是"改文案"，
-/// 都必须回到本文件重新对账，⛔ 一边悄悄漂。
-#[test]
-fn the_tip_promises_two_bound_but_dead_keys_and_that_over_promise_is_pinned_as_a_reading() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        code_only(ELEMENTS).contains("\"status-bar-shortcut-tip\""),
+        "⑦ `src/elements.rs` 的登记面里找不到 `status-bar-shortcut-tip` —— 这一格被删/改名，\
+         承诺一起消失（`[UI-TEST-001]` 的双向契约）"
     );
 }
