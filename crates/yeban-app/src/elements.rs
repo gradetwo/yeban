@@ -1772,6 +1772,15 @@ impl ElementRegistry {
                 &format!("轨道 {} 推子", track.name),
                 false,
             );
+            // 推子数值内联输入（`left_panel.slint` 的
+            // `"track-" + (selected-track-id - 1) + "-fader-text"`，T-FIX-2004160）。
+            registry.add(
+                &format!("track-{track_index}-fader-text"),
+                ElementKind::TextInput,
+                "left_panel.slint",
+                &format!("轨道 {} 推子数值（dB）", track.name),
+                false,
+            );
             // 声相读出 / 拖动面（`mixer_console.slint` 的 `"PAN " + root.track-pans[i]`）。
             //
             // 为什么它是一个**独立**的语义 ID 而不是复用推子的：`pan` 到 2026-10-07 为止
