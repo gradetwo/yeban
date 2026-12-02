@@ -33226,11 +33226,15 @@ fn install_roll_note_drag(
         let weak = weak.clone();
         let view = Rc::clone(&fallback_view);
         let port = port.clone();
-        move |x, y| {
+        move |x, y, lane_top| {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return false;
             };
+            // T-FIX-673：活卷帘在每次指针按下把力度车道顶沿（PianoRoll 本地坐标）随
+            // grab 上报。写在派发之前：`clicked` / `double-clicked` / `move` / `release`
+            // 都复用这次按下留下的缓存；一次手势内布局不会变。
+            ui.set_roll_velocity_lane_top(lane_top);
             begin_note_drag(&ui, &view, port.as_ref(), x, y)
                 || begin_velocity_drag(&ui, &view, port.as_ref(), x, y)
                 || begin_sweep_drag(&ui, port.as_ref(), x, y)

@@ -13,10 +13,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use slint::{LogicalPosition, Model};
+use slint::{LogicalPosition, Model, platform::PointerEventButton};
 use yeban_app::bridge::{
     NOTE_INSET_X_PX, NOTE_INSET_Y_PX, PITCH_LANE_HEIGHT_PX, ROLL_HEADER_HEIGHT_PX,
-    ROLL_KEY_COLUMN_WIDTH_PX, ViewState,
+    ROLL_KEY_COLUMN_WIDTH_PX, VelocityLaneGeometry, ViewState,
 };
 use yeban_app::host;
 use yeban_app::host::ProductionLoop;
@@ -48,6 +48,18 @@ fn first_midi_clip(project: &YebanProjectV1) -> (EntityId, std::collections::BTr
         }
     }
     panic!("夹具必须有 MIDI 片段");
+}
+
+/// 按 ulid 在工程里读一颗音符的当前力度（0..=127）。
+fn project_note_velocity(project: &YebanProjectV1, ulid: &str) -> u8 {
+    for entry in project.clip_pool.values() {
+        if let ClipContent::Midi { notes } = &entry.content
+            && let Some(note) = notes.values().find(|n| n.id.to_canonical_string() == ulid)
+        {
+            return note.velocity;
+        }
+    }
+    panic!("音符 {ulid} 不在工程里");
 }
 
 #[test]
@@ -1296,5 +1308,244 @@ fn piano_roll_post_gap_auto_clip_aligns_ui_projection_split_and_audio() {
     assert!(
         toggled_notes.is_empty(),
         "piano-step-toggle 落在 clip_start>0 已有音符的时间线 step=40 (9600) 上时必须删除而非叠加重复音符"
+    );
+}
+
+/// T-FIX-673：力度工具拖力度柱必须真实改力度；双击力度柱必须恢复默认力度 100。
+///
+/// 根因是 `MainWindow::roll-velocity-lane-top` 从未被活 UI 链赋值（恒为 0px），宿主的
+/// `velocity_bar_at` / `begin_velocity_drag` 因此恒返回 `None`，手势被静默丢弃。
+/// 本判据钉住修复后的活链（`PianoRoll.velocity-lane-top` → `UnifiedLowerDock.velocity-lane-top`
+/// → `MainWindow.roll-velocity-lane-top`）与它恢复的两条行为：
+/// 1. 活帧里 `get_roll_velocity_lane_top()` 等于力度泳道实际顶沿（与树几何同坐标系）；
+/// 2. 真实指针拖动任意力度柱，目标音符力度按拖动改变并提交一次撤销记录；
+/// 3. 双击同一根力度柱，力度恢复默认 100（再提交一次撤销记录）。
+///
+/// 既有 `bridge.rs` 几何单测测不到 `.slint` 属性链断裂，不算覆盖；本判据是活窗口判据。
+/// 双击一步用 `invoke_double_clicked`（本文件既有做法）：TouchArea 的 `double-clicked`
+/// 合成是上游 Slint 行为（`click_count % 2 == 1`），工具门 / 命中 / 提交全在宿主派发器里，
+/// 而本票修的正是那条命中链。
+#[test]
+fn velocity_tool_drag_and_double_click_reset_use_the_live_lane_top() {
+    let project = yeban_model::samples::filled_project();
+    let (clip_id, _clip_notes) = first_midi_clip(&project);
+    let view = ViewState::from_project(&project).expect("工程必须能投影");
+    let scene = DemoScene::from_view(&view);
+    let undo = Rc::new(UndoPort::new(
+        UndoSession::open(
+            "<aether-roll-velocity>",
+            "yeban-app",
+            project.clone(),
+            NOW_MS,
+        )
+        .expect("撤销会话必须能打开"),
+    ));
+    let mut live = LivePort::new(Size::new(1440, 900), Permission::Interactive, None, || {
+        host::build_main_window(&view, &scene)
+    })
+    .expect("Tier-1 活窗口");
+    {
+        let ui = live.ui();
+        ui.set_show_lower_dock(true);
+        ui.invoke_apply_dock_tab("pianoroll".into());
+        host::wire_roll_edit(ui, &undo);
+        host::apply_view(ui, &view, 1440.0, 0.0);
+    }
+    live.refresh_tree(None).expect("刷新控件树");
+
+    // ---- 1. 顶沿读数等于树几何（同坐标系）----
+    // 选中首个 MIDI 片段，使卷帘绘制的音符集确定（与本文件首个判据同一入口）。
+    {
+        let ui = live.ui();
+        let placement = ViewState::from_project(&project)
+            .unwrap()
+            .clips
+            .iter()
+            .find(|clip| clip.clip_id == clip_id.to_canonical_string())
+            .map(|clip| (clip.placement_id.clone(), clip.track_index))
+            .expect("片段必须有摆放");
+        ui.invoke_clip_select(placement.0.clone().into());
+    }
+    live.refresh_tree(None).expect("选片段后重抓控件树");
+    let (roll, lane, lane_top_tree) = {
+        let tree = live.tree();
+        let roll = tree
+            .find_by_id("piano-roll")
+            .expect("piano-roll 必须在树里")
+            .bounds
+            .expect("piano-roll 必须有几何");
+        let scroll_area = tree
+            .find_by_id("piano-roll-scroll-area")
+            .expect("piano-roll-scroll-area 必须在树里")
+            .bounds
+            .expect("piano-roll-scroll-area 必须有几何");
+        // 手势面与卷帘根本体同框：指针的绘制帧（TouchArea 本地坐标）与 `velocity-lane.y`
+        // （PianoRoll 本地坐标）是同一帧，宿主的 `painted_y - lane_top` 才成立。
+        assert!(
+            (scroll_area.x - roll.x).abs() <= 1
+                && (scroll_area.y - roll.y).abs() <= 1
+                && (scroll_area.width as i32 - roll.width as i32).abs() <= 1
+                && (scroll_area.height as i32 - roll.height as i32).abs() <= 1,
+            "手势面必须与卷帘根同框：roll={roll:?} scroll-area={scroll_area:?}"
+        );
+        let lane = tree
+            .find_by_id("piano-roll-velocity-lane")
+            .expect("piano-roll-velocity-lane 必须在树里")
+            .bounds
+            .expect("piano-roll-velocity-lane 必须有几何");
+        // 树算得的顶沿（PianoRoll 本地坐标）：力度泳道顶沿相对卷帘根的 y。
+        let lane_top_tree = lane.y as f32 - roll.y as f32;
+        assert!(
+            lane_top_tree > 0.0,
+            "树算得的顶沿必须大于 0（恒为 0 就是本票的缺陷形态）：lane={lane:?} roll={roll:?}"
+        );
+        (roll, lane, lane_top_tree)
+    };
+    // T-FIX-673：`roll-velocity-lane-top` 是宿主侧缓存，指针按下之前是默认值 0；
+    // 活链断言在第 3 步按下之后——grab 把活读数上报给宿主，属性必须等于树几何。
+
+    // ---- 2. 选一根可拖的力度柱 ----
+    let geometry = VelocityLaneGeometry::roll_velocity_lane();
+    let (index, press_x, press_y, expected_velocity) = {
+        let ui = live.ui();
+        ui.set_active_tool(4);
+        assert_eq!(ui.get_active_tool(), 4, "数字键 4 必须是力度工具");
+        let velocities: Vec<f32> = ui.get_note_velocities().iter().collect();
+        let count = ui.get_note_ulids().row_count();
+        assert_eq!(velocities.len(), count, "力度投影必须与音符一一对应");
+        let mut found = None;
+        for (i, &v) in velocities.iter().enumerate() {
+            // 夹具音符力度 100（v = 100/127 ≈ 0.787）：柱高 22px 可抓；向上拖 14px
+            // 后期望 113（≠100、≠拖前），双击重置才测得到。太矮的柱抓不住。
+            if !(0.7..=0.85).contains(&v) {
+                continue;
+            }
+            let Some(bar) = live
+                .tree()
+                .find_by_id(&format!("velocity-{i}-bar"))
+                .and_then(|node| node.bounds)
+            else {
+                continue;
+            };
+            if bar.width < 6 || bar.height < 8 {
+                continue;
+            }
+            let cx = bar.x as f32 + bar.width as f32 / 2.0;
+            let cy = bar.y as f32 + bar.height as f32 / 2.0;
+            if !(0.0..1440.0).contains(&cx)
+                || cy < lane.y as f32
+                || cy > lane.y as f32 + lane.height as f32
+            {
+                continue; // 柱心必须落在窗口内且落在力度泳道里
+            }
+            // 向上拖 14px 后的期望力度（与宿主 `velocity_at_lane_y` 同一口径）；
+            // 恰为 100 或等于拖前时，后面的双击重置 / 变化断言会变成空操作 ⇒ 换一根柱。
+            let lane_y_press = (cy - roll.y as f32) - lane_top_tree;
+            let Some(expected) = geometry.velocity_at_lane_y(lane_y_press - 14.0) else {
+                continue;
+            };
+            let current = (v * 127.0).round();
+            if expected == 100 || expected as f32 == current {
+                continue;
+            }
+            found = Some((i, cx, cy, expected));
+            break;
+        }
+        found.expect("夹具必须至少有一根力度约 100、可见、拖后力度 ≠100 的力度柱")
+    };
+    let note_ulid = {
+        let ui = live.ui();
+        ui.get_note_ulids()
+            .row_data(index)
+            .expect("目标音符必须有 ulid")
+    };
+    let velocity_before = project_note_velocity(&undo.try_project().expect("工程存在"), &note_ulid);
+    let commits_before = undo.display().commit_count;
+
+    // ---- 3. 真实指针拖动：按下 → 4 步上移 → 抬起 ----
+    live.window()
+        .pointer_move(LogicalPosition::new(press_x, press_y));
+    live.window().pointer_down(
+        LogicalPosition::new(press_x, press_y),
+        PointerEventButton::Left,
+    );
+    {
+        let ui = live.ui();
+        // 按下 ⇒ grab 已把活读数上报给宿主：缓存的顶沿必须等于树几何（同坐标系）。
+        let lane_top = ui.get_roll_velocity_lane_top();
+        assert!(
+            (lane_top - lane_top_tree).abs() <= 1.0,
+            "按下后缓存的顶沿必须等于树几何：get_roll_velocity_lane_top()={lane_top}，树算得 {lane_top_tree}（lane={lane:?} roll={roll:?}）"
+        );
+        assert!(
+            ui.get_velocity_drag_active(),
+            "按下力度柱必须接管力度手势（velocity_drag_active）：若否，命中链仍断"
+        );
+        assert_eq!(
+            ui.get_note_drag_ulid().as_str(),
+            note_ulid.as_str(),
+            "接管的手势必须是目标音符"
+        );
+    }
+    let mut previews = vec![live.ui().get_note_drag_preview_velocity()];
+    for step in 1..=4 {
+        let next_y = press_y - (step as f32) * 3.5;
+        live.window()
+            .pointer_move(LogicalPosition::new(press_x, next_y));
+        previews.push(live.ui().get_note_drag_preview_velocity());
+        assert_eq!(
+            undo.display().commit_count,
+            commits_before,
+            "拖动中不得写撤销栈（第 {step} 步）"
+        );
+    }
+    assert!(
+        previews.last().expect("预览非空") > previews.first().expect("预览非空"),
+        "向上拖动必须推高草稿预览力度：{previews:?}"
+    );
+    live.window().pointer_up(
+        LogicalPosition::new(press_x, press_y - 14.0),
+        PointerEventButton::Left,
+    );
+    assert_eq!(
+        undo.display().commit_count,
+        commits_before + 1,
+        "松手必须恰好提交一次撤销记录"
+    );
+    assert!(undo.display().can_undo, "松手后必须可撤销");
+    let velocity_after = project_note_velocity(&undo.try_project().expect("工程存在"), &note_ulid);
+    assert_ne!(velocity_after, velocity_before, "拖动必须改变力度");
+    assert_eq!(
+        velocity_after, expected_velocity,
+        "拖后力度必须等于宿主 `velocity_at_lane_y` 的换算值：拖前 {velocity_before}，期望 {expected_velocity}，实际 {velocity_after}"
+    );
+
+    // ---- 4. 双击同一根柱恢复默认 100 ----
+    live.refresh_tree(None).expect("拖后重抓控件树");
+    let (dbl_x, dbl_y) = {
+        let bar = live
+            .tree()
+            .find_by_id(&format!("velocity-{index}-bar"))
+            .expect("拖后力度柱必须仍在树里")
+            .bounds
+            .expect("拖后力度柱必须有几何");
+        // `invoke_double_clicked` 取绘制帧（PianoRoll 本地坐标）。
+        let cx = bar.x as f32 + bar.width as f32 / 2.0 - roll.x as f32;
+        let cy = bar.y as f32 + bar.height as f32 / 2.0 - roll.y as f32;
+        (cx, cy)
+    };
+    {
+        let ui = live.ui();
+        ui.invoke_double_clicked(dbl_x, dbl_y);
+    }
+    assert_eq!(
+        undo.display().commit_count,
+        commits_before + 2,
+        "双击重置必须再提交一次撤销记录"
+    );
+    let velocity_reset = project_note_velocity(&undo.try_project().expect("工程存在"), &note_ulid);
+    assert_eq!(
+        velocity_reset, 100,
+        "双击力度柱必须把力度恢复默认 100：实际 {velocity_reset}"
     );
 }

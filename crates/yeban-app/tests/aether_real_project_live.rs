@@ -20,6 +20,7 @@ use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig};
 use yeban_model::{EntityId, MidiNote, YebanProjectV1};
 use yeban_ui_test_port::Size;
+use yeban_ui_test_port::inspect::tree_from_element_root;
 use yeban_ui_test_port::port::Permission;
 use yeban_ui_test_port::render::LivePort;
 
@@ -882,8 +883,24 @@ fn real_project_import_edit_and_mix_in_a_live_window() {
     let painted_x = ui.get_note_positions().row_data(ui_idx).unwrap_or(0.0);
     let painted_y = ui.get_note_ys().row_data(ui_idx).unwrap_or(0.0);
     let (px, py) = yeban_app::bridge::host_to_painted(painted_x + 2.0, painted_y + 4.0);
+    // T-FIX-673：`note-drag-grab` 第三参数是活卷帘上报的力度车道顶沿；铅笔路径不读它，
+    // 但直接调回调必须传真值，⛔ 不拿 0 污染缓存。从树几何现算（泳道顶沿 − 卷帘根顶沿）。
+    let lane_top = {
+        let tree = tree_from_element_root(ui, None).expect("[N9] 抓控件树");
+        let roll = tree
+            .find_by_id("piano-roll-scroll-area")
+            .expect("[N9] piano-roll-scroll-area 必须在树里")
+            .bounds
+            .expect("[N9] piano-roll-scroll-area 必须有几何");
+        let lane = tree
+            .find_by_id("piano-roll-velocity-lane")
+            .expect("[N9] piano-roll-velocity-lane 必须在树里")
+            .bounds
+            .expect("[N9] piano-roll-velocity-lane 必须有几何");
+        lane.y as f32 - roll.y as f32
+    };
     assert!(
-        ui.invoke_note_drag_grab(px, py),
+        ui.invoke_note_drag_grab(px, py, lane_top),
         "[N9] ToolDrag::ResizeDuration 必须能抓起音符"
     );
     ui.invoke_note_drag_move(px + 48.0, py);

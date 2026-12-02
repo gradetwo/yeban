@@ -165,7 +165,7 @@ export component UnifiedLowerDock inherits Rectangle {
     callback tool-selected(int);
     callback roll-grid-note-picked(int);
     callback roll-grid-mode-picked(int);
-    callback note-drag-grab(length, length) -> bool;
+    callback note-drag-grab(length, length, length) -> bool;
     callback note-drag-move(length, length);
     callback note-drag-release(length, length);
     callback note-drag-cancel();
@@ -3221,7 +3221,7 @@ export component UnifiedLowerDock inherits Rectangle {
                 tool-selected(tool) => { root.tool-selected(tool); }
                 grid-note-picked(index) => { root.roll-grid-note-picked(index); }
                 grid-mode-picked(index) => { root.roll-grid-mode-picked(index); }
-                note-drag-grab(x, y) => { return root.note-drag-grab(x, y); }
+                note-drag-grab(x, y, lane-top) => { return root.note-drag-grab(x, y, lane-top); }
                 note-drag-move(x, y) => { root.note-drag-move(x, y); }
                 note-drag-release(x, y) => { root.note-drag-release(x, y); }
                 note-drag-cancel() => { root.note-drag-cancel(); }

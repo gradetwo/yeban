@@ -147,7 +147,7 @@ fn knife_drag_across_a_note_splits_it_once() {
     );
 
     assert!(
-        ui.invoke_note_drag_grab(start_x, start_y),
+        ui.invoke_note_drag_grab(start_x, start_y, 0.0),
         "剪刀拖拽必须由宿主接管（不得静默落到滚动臂）"
     );
     ui.invoke_note_drag_move(mid_x, start_y);
@@ -224,7 +224,7 @@ fn eraser_drag_over_two_notes_deletes_both_in_one_undo_step() {
     );
 
     assert!(
-        ui.invoke_note_drag_grab(start.0, start.1),
+        ui.invoke_note_drag_grab(start.0, start.1, 0.0),
         "橡皮擦拖拽必须由宿主接管（不得静默落到滚动臂）"
     );
     ui.invoke_note_drag_move(finish.0, finish.1);
@@ -260,7 +260,7 @@ fn knife_drag_on_blank_is_loud_instead_of_scrolling() {
     let (start_x, start_y, _) = first_anchor(&fixture);
     // 垂直移到琴键/空白区之外仍算网格，但 x 远离音符：用音符左侧 40px。
     let blank_x = (start_x - 40.0).max(20.0);
-    assert!(ui.invoke_note_drag_grab(blank_x, start_y));
+    assert!(ui.invoke_note_drag_grab(blank_x, start_y, 0.0));
     ui.invoke_note_drag_move(blank_x + 30.0, start_y);
     ui.invoke_note_drag_release(blank_x + 30.0, start_y);
     assert_eq!(

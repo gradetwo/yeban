@@ -76,7 +76,7 @@ export component PianoRoll inherits Rectangle {
     // 工具门、命中、草稿与"抬起恰好一个原子 `Op::MoveNote`"全在宿主
     // （`host::wire_roll_edit` → `install_roll_note_drag`）。
     // 返回 `true` = 宿主**接管**这次手势 ⇒ 本组件不再把它当滚动 / 单击（⛔ 不双重处理）。
-    callback note-drag-grab(length, length) -> bool;
+    callback note-drag-grab(length, length, length) -> bool;
     // 接管后的每次指针移动（绘制帧坐标）⇒ 宿主**只**更新草稿，⛔ 不写工程、⛔ 不进撤销栈。
     callback note-drag-move(length, length);
     // 松手（绘制帧坐标）⇒ 宿主**至多提交一个**原子 `Op`。
@@ -941,7 +941,7 @@ export component PianoRoll inherits Rectangle {
                     root.drag-last-x = self.mouse-x;
                     // 先问宿主"这一按是不是**移动音符**"（选择工具 + 命中音符）。
                     // 接管 ⇒ ⛔ 不滚动（两条手势通道互斥，⛔ 不双重处理）。
-                    root.note-dragging = root.note-drag-grab(self.mouse-x, self.mouse-y);
+                    root.note-dragging = root.note-drag-grab(self.mouse-x, self.mouse-y, root.velocity-lane-top);
                     root.dragging = !root.note-dragging;
                     // ⭐ 选择工具（1）+ 空白（宿主没接管音符拖动）⇒ 框选，⛔ 不滚动。
                     // 其它工具与"按在音符上"一律保持原语义（滚动 / 拖音符）。
