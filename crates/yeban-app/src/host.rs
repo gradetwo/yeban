@@ -41760,9 +41760,9 @@ pub fn wire_meter_over_clear(ui: &MainWindow) {
 /// 依赖，不在本函数内（它们仍按启动期装配，见 `main.rs` 的注释）。
 /// ISS-MX334N2G-6D50B5：GUI 淡入/淡出手柄的唯一落点。单击一步 = 24 ticks；
 /// 值合法性 / 音频片段限制 / 越界全走 [`clip_fade_ops_for_many`]，⛔ 不另造判据。
-pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
+pub fn wire_clip_fade_handle(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
-    ui.on_clip_fade_step({
+    ui.on_clip_fade_handle_step({
         let port = Rc::clone(port);
         move |ulid, side| {
             let Some(ui) = weak.upgrade() else {
@@ -41819,7 +41819,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_bpm_commit(ui, port);
     wire_track_strip(ui, port);
     wire_clip_create(ui, port);
-    wire_clip_fade(ui, port);
+    wire_clip_fade_handle(ui, port);
     wire_meter_over_clear(ui);
 }
 
