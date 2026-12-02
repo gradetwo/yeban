@@ -20352,22 +20352,16 @@ fn midi_export_success_line(report: &crate::export_midi::MidiExportReport) -> St
     }
 }
 
-/// T-FIX-2002236：`导出 MIDI` 保存框的**建议文件名** —— `<工程标题>-<UTC 时间戳>.mid`。
+/// T-FIX-2004992：`导出 MIDI` 保存框的**建议文件名** —— `<工程标题>.mid`。
 ///
-/// 为什么不复用 `ui-export.mid`：固定名让连续导出互相覆盖、用户也无法按工程/版本命名
-/// （Issue `ISS-MX332D4I-FA5671`）。这里给一个**可区分的**建议名，用户仍可在对话框里
-/// 改；无对话框的装配（`NoPicker`）不受影响，仍走 [`ModulePaths::export_midi`]。
-fn midi_export_suggested_name(title: &str, now: std::time::SystemTime) -> String {
-    let epoch = now
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
-    // 时间戳取 **UTC**：不引入 `chrono` 之类的时区依赖，产物命名也因此可复现
-    // （同一 epoch 在任何机器上都得到同一串字符）。
-    let (year, month, day, hour, minute, second) = epoch_to_utc_parts(epoch);
-    format!(
-        "{}-{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}.mid",
-        midi_export_name_stem(title)
-    )
+/// 与「另存为」同一口径（[`default_project_file_name`] 取净化后的工程标题）：默认名就是
+/// 工程名本身，用户仍可在对话框里改名、换目录；同一工程再次导出时默认名不变，
+/// 目标已存在那一跳由 [`crate::file_picker::FilePicker::confirm_overwrite`] 问一次
+/// 才覆盖（⛔ 不再靠时间戳避让 —— 时间戳让默认名偏离工程名，新人流程反馈
+/// T-FIX-2004992 点名的正是这一条）。无对话框的装配（`NoPicker`）不受影响，
+/// 仍走 [`ModulePaths::export_midi`]。
+fn midi_export_suggested_name(title: &str) -> String {
+    format!("{}.mid", midi_export_name_stem(title))
 }
 
 /// 建议文件名里的**工程标题分量**：保留字母/数字（含中文）/空格/`-`/`_`，其余字符
@@ -20390,61 +20384,24 @@ fn midi_export_name_stem(title: &str) -> String {
     }
 }
 
-/// epoch 秒 → UTC 的（年，月，日，时，分，秒）。Howard Hinnant 的 civil-from-days
-/// 算法，纯整数运算：⛔ 不新增时区/日历依赖，⛔ 不读系统 `localtime`。
-fn epoch_to_utc_parts(epoch: u64) -> (i64, u32, u32, u64, u64, u64) {
-    let day_seconds = epoch % 86_400;
-    let days = (epoch / 86_400) as i64;
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let year = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = mp + if mp < 10 { 3 } else { -9 };
-    let year = year + i64::from(month <= 2);
-    (
-        year,
-        month as u32,
-        day as u32,
-        day_seconds / 3_600,
-        (day_seconds % 3_600) / 60,
-        day_seconds % 60,
-    )
-}
-
-/// T-FIX-2002236 的判据：建议文件名与时间戳换算都是纯函数，逐个钉死。
+/// T-FIX-2002236 / T-FIX-2004992 的判据：建议文件名是纯函数，逐个钉死。
 #[cfg(test)]
 mod midi_export_filename_tests {
-    use super::{epoch_to_utc_parts, midi_export_name_stem, midi_export_suggested_name};
-    use std::time::{Duration, UNIX_EPOCH};
+    use super::{midi_export_name_stem, midi_export_suggested_name};
 
-    /// UTC 换算对着四个已知时刻（含闰日与年末最后一秒）。
+    /// 建议名 = 净化后的工程标题 + `.mid`（T-FIX-2004992：默认名就是工程名，
+    /// ⛔ 不再缀 UTC 时间戳 —— 时间戳让默认名偏离工程名）。
     #[test]
-    fn utc_parts_match_known_instants() {
-        assert_eq!(epoch_to_utc_parts(0), (1970, 1, 1, 0, 0, 0));
+    fn suggested_name_is_the_plain_project_title() {
         assert_eq!(
-            epoch_to_utc_parts(951_782_400),
-            (2000, 2, 29, 0, 0, 0),
-            "2000-02-29 是可被 100 整除的闰年"
+            midi_export_suggested_name("夜半 工程/01"),
+            "夜半 工程-01.mid"
         );
         assert_eq!(
-            epoch_to_utc_parts(1_735_689_599),
-            (2024, 12, 31, 23, 59, 59)
+            midi_export_suggested_name("Yeban Model Core Sample"),
+            "Yeban Model Core Sample.mid"
         );
-        assert_eq!(epoch_to_utc_parts(1_795_996_800), (2026, 11, 30, 0, 0, 0));
-    }
-
-    /// 建议名 = 净化后的标题 + `YYYYMMDD-HHMMSS` + `.mid`（UTC，可复现）。
-    #[test]
-    fn suggested_name_carries_title_and_timestamp() {
-        let name = midi_export_suggested_name(
-            "夜半 工程/01",
-            UNIX_EPOCH + Duration::from_secs(1_795_996_800),
-        );
-        assert_eq!(name, "夜半 工程-01-20261130-000000.mid");
+        assert_eq!(midi_export_suggested_name(""), "yeban.mid");
     }
 
     /// 净化规则：路径分隔符折成 `-`，首尾的分隔符/空格去掉，空标题回落 `yeban`。
@@ -20454,6 +20411,36 @@ mod midi_export_filename_tests {
         assert_eq!(midi_export_name_stem(" a/b\\c "), "a-b-c");
         assert_eq!(midi_export_name_stem("///"), "yeban");
         assert_eq!(midi_export_name_stem(""), "yeban");
+    }
+
+    /// T-FIX-2004992：成功回执必须写明**实际路径**（`path=` 取落盘报告的真实路径，
+    /// ⛔ 不是对话框原值 / 缺省值）。Tier-1 活窗口里终局回执走
+    /// `upgrade_in_event_loop`，到不了 UI 线程（见
+    /// `tests/export_midi_save_dialog.rs` 的文件头），这一格改在纯函数层钉。
+    #[test]
+    fn success_receipt_names_the_actual_path() {
+        let dir =
+            std::env::temp_dir().join(format!("yeban-2004992-receipt-path-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let target = dir.join("actual-name.mid");
+        let project = yeban_model::samples::filled_project();
+        let report =
+            crate::export_midi::export_project_to_file_with_policy(&project, &target, false)
+                .expect("导出必须成功");
+        assert_eq!(report.path, target, "报告的路径必须是真实落点");
+        let fields = super::midi_export_receipt_fields(&report);
+        assert!(
+            fields.iter().any(|f| f == "outcome=ok"),
+            "成功回执必须带 outcome=ok，实得 {fields:?}"
+        );
+        assert!(
+            fields
+                .iter()
+                .any(|f| f == &format!("path={}", target.display())),
+            "成功回执必须带实际路径 path={}，实得 {fields:?}",
+            target.display()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -27477,14 +27464,15 @@ pub fn wire_module_actions_with_shared(
                 return;
             };
             // ⭐ T-FIX-2002236：有对话框的装配先问一次「保存到哪」——建议名是
-            // 「工程标题 + UTC 时间戳」，用户可改名、可换目录；取消 = 一位不写、
-            // 静默返回（与「导入 MIDI」取消同一口径）。无头 / 装配期已定路径
-            // （`NoPicker`）才回落到 `ModulePaths::export_midi`，行为与 T-FIX-167 一致。
+            // 工程标题本身（T-FIX-2004992：与「另存为」同一口径），用户可改名、
+            // 可换目录；取消 = 一位不写、静默返回（与「导入 MIDI」取消同一口径）。
+            // 无头 / 装配期已定路径（`NoPicker`）才回落到 `ModulePaths::export_midi`，
+            // 行为与 T-FIX-167 一致。
             let default_target = paths.borrow().export_midi.clone();
             let target = if picker.can_prompt() {
                 let request = crate::file_picker::PickerRequest::save(
                     "导出 MIDI",
-                    midi_export_suggested_name(&project.title, std::time::SystemTime::now()),
+                    midi_export_suggested_name(&project.title),
                 )
                 .with_extensions(["mid"]);
                 let Some(mut picked) = picker.choose_save(&request) else {
