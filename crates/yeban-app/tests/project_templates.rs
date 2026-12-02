@@ -515,22 +515,29 @@ fn concurrent_saves_without_overwrite_have_one_winner_and_one_exists() {
     };
 
     fn serialized(archive: &yeban_model::container::ProjectArchive) -> Vec<u8> {
-        let assets: Vec<(&yeban_model::ids::AssetHash, &[u8])> = archive
+        // T-FIX-2004702（返工 T-FIX-602）：保存入口在写出前把 writer_version
+        // 盖成本次构建标识（save::stamped_for_write，T-FIX-2002211），期望字节
+        // 必须带同一个章，否则“胜者字节”逐字节断言永远对不上 —— 与
+        // crates/yeban-app/src/cli.rs 里“除 writer_version 盖章外逐字段保真”
+        // 的做法一致。
+        let mut stamped = archive.clone();
+        stamped.project.writer_version = yeban_model::project::DEFAULT_WRITER_VERSION.to_owned();
+        let assets: Vec<(&yeban_model::ids::AssetHash, &[u8])> = stamped
             .assets
             .iter()
             .map(|(hash, data)| (hash, data.as_slice()))
             .collect();
-        let presets: Vec<(&str, &[u8])> = archive
+        let presets: Vec<(&str, &[u8])> = stamped
             .embedded_presets
             .iter()
             .map(|(name, data)| (name.as_str(), data.as_slice()))
             .collect();
         yeban_model::container::write_project_container_with_proposals_borrowed(
-            &archive.project,
-            &archive.history_dag,
+            &stamped.project,
+            &stamped.history_dag,
             &assets,
             &presets,
-            archive.proposals.as_deref(),
+            stamped.proposals.as_deref(),
         )
         .expect("序列化期望字节")
     }
