@@ -140,9 +140,6 @@ msgstr "Yeban"
 msgid "文件"
 msgstr "Datei"
 
-msgid "新建空白工程"
-msgstr "Neues leeres Projekt"
-
 msgid "打开 / 恢复工程..."
 msgstr "Projekt öffnen / wiederherstellen..."
 
@@ -227,9 +224,6 @@ msgstr "KI-Arrangement-Vorschläge (Musical PR)..."
 msgid "轨道"
 msgstr "Spur"
 
-msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)"
-msgstr "+ Neue MIDI-Synth-Spur (Cmd/Ctrl+N)"
-
 msgid "+ 新建音频轨"
 msgstr "+ Neue Audiospur"
 
@@ -282,9 +276,6 @@ msgstr "Schleife: Ein (C)"
 
 msgid "循环播放开关：关 (C)"
 msgstr "Schleife: Aus (C)"
-
-msgid "节拍器开关"
-msgstr "Metronom umschalten"
 
 msgid "节拍器开关：开 (Cmd/Ctrl+Alt+N)"
 msgstr "Metronom-Schalter: Ein (Cmd/Ctrl+Alt+N)"
@@ -1920,9 +1911,6 @@ msgstr "Der Download-Katalog kann nicht abgerufen werden. Bitte Netzwerk prüfen
 
 msgid "暂无可下载音源"
 msgstr "Noch keine Sounds zum Download verfügbar"
-
-msgid "下载中"
-msgstr "Wird heruntergeladen"
 
 msgid "音源管理状态"
 msgstr "Status des Sound-Library-Managers"

@@ -140,9 +140,6 @@ msgstr "Yeban"
 msgid "文件"
 msgstr "Arquivo"
 
-msgid "新建空白工程"
-msgstr "Novo projeto em branco"
-
 msgid "打开 / 恢复工程..."
 msgstr "Abrir / restaurar projeto..."
 
@@ -227,9 +224,6 @@ msgstr "Gaveta de propostas de arranjo por IA (Musical PR)..."
 msgid "轨道"
 msgstr "Faixa"
 
-msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)"
-msgstr "+ Nova faixa de sintetizador MIDI (Cmd/Ctrl+N)"
-
 msgid "+ 新建音频轨"
 msgstr "+ Nova faixa de áudio"
 
@@ -282,9 +276,6 @@ msgstr "Loop: ligado (C)"
 
 msgid "循环播放开关：关 (C)"
 msgstr "Loop: desligado (C)"
-
-msgid "节拍器开关"
-msgstr "Ativar/desativar metrônomo"
 
 msgid "节拍器开关：开 (Cmd/Ctrl+Alt+N)"
 msgstr "Interruptor do metrônomo: ativado (Cmd/Ctrl+Alt+N)"
@@ -1920,9 +1911,6 @@ msgstr "Não foi possível buscar o catálogo de downloads. Verifique sua rede e
 
 msgid "暂无可下载音源"
 msgstr "Ainda não há sons disponíveis para download"
-
-msgid "下载中"
-msgstr "Baixando"
 
 msgid "音源管理状态"
 msgstr "Status do Gerenciador da Biblioteca de Sons"

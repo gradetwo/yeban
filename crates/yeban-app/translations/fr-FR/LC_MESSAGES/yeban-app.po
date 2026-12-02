@@ -140,9 +140,6 @@ msgstr "Yeban"
 msgid "文件"
 msgstr "Fichier"
 
-msgid "新建空白工程"
-msgstr "Nouveau projet vide"
-
 msgid "打开 / 恢复工程..."
 msgstr "Ouvrir / Restaurer un projet…"
 
@@ -227,9 +224,6 @@ msgstr "Tiroir des propositions d'arrangement IA (Musical PR)…"
 msgid "轨道"
 msgstr "Piste"
 
-msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)"
-msgstr "+ Nouvelle piste de synthé MIDI (Cmd/Ctrl+N)"
-
 msgid "+ 新建音频轨"
 msgstr "+ Nouvelle piste audio"
 
@@ -282,9 +276,6 @@ msgstr "Boucle : activée (C)"
 
 msgid "循环播放开关：关 (C)"
 msgstr "Boucle : désactivée (C)"
-
-msgid "节拍器开关"
-msgstr "Métronome"
 
 msgid "节拍器开关：开 (Cmd/Ctrl+Alt+N)"
 msgstr "Interrupteur métronome : activé (Cmd/Ctrl+Alt+N)"
@@ -1920,9 +1911,6 @@ msgstr "Impossible de récupérer le catalogue de téléchargement. Vérifiez vo
 
 msgid "暂无可下载音源"
 msgstr "Aucun son disponible au téléchargement pour le moment"
-
-msgid "下载中"
-msgstr "Téléchargement"
 
 msgid "音源管理状态"
 msgstr "État du gestionnaire de la bibliothèque de sons"

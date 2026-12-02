@@ -140,9 +140,6 @@ msgstr "Yeban"
 msgid "文件"
 msgstr "파일"
 
-msgid "新建空白工程"
-msgstr "새 빈 프로젝트"
-
 msgid "打开 / 恢复工程..."
 msgstr "프로젝트 열기 / 복원..."
 
@@ -227,9 +224,6 @@ msgstr "AI 편곡 제안 서랍 (Musical PR)..."
 msgid "轨道"
 msgstr "트랙"
 
-msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)"
-msgstr "+ 새 MIDI 신스 트랙 (Cmd/Ctrl+N)"
-
 msgid "+ 新建音频轨"
 msgstr "+ 새 오디오 트랙"
 
@@ -282,9 +276,6 @@ msgstr "반복 재생: 켜짐 (C)"
 
 msgid "循环播放开关：关 (C)"
 msgstr "반복 재생: 꺼짐 (C)"
-
-msgid "节拍器开关"
-msgstr "메트로놈 전환"
 
 msgid "节拍器开关：开 (Cmd/Ctrl+Alt+N)"
 msgstr "메트로놈 스위치: 켬 (Cmd/Ctrl+Alt+N)"
@@ -1920,9 +1911,6 @@ msgstr "다운로드 카탈로그를 가져올 수 없습니다. 네트워크를
 
 msgid "暂无可下载音源"
 msgstr "아직 다운로드할 수 있는 사운드가 없습니다"
-
-msgid "下载中"
-msgstr "다운로드 중"
 
 msgid "音源管理状态"
 msgstr "사운드 라이브러리 관리 상태"

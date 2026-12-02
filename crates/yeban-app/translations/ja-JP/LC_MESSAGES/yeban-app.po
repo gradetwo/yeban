@@ -140,9 +140,6 @@ msgstr "夜半 Yeban"
 msgid "文件"
 msgstr "ファイル"
 
-msgid "新建空白工程"
-msgstr "新規空プロジェクト"
-
 msgid "打开 / 恢复工程..."
 msgstr "プロジェクトを開く／復元…"
 
@@ -227,9 +224,6 @@ msgstr "AIアレンジ提案ドロワー (Musical PR)…"
 msgid "轨道"
 msgstr "トラック"
 
-msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)"
-msgstr "+ 新規MIDIシンセトラック (Cmd/Ctrl+N)"
-
 msgid "+ 新建音频轨"
 msgstr "+ 新規オーディオトラック"
 
@@ -282,9 +276,6 @@ msgstr "ループ再生：オン (C)"
 
 msgid "循环播放开关：关 (C)"
 msgstr "ループ再生：オフ (C)"
-
-msgid "节拍器开关"
-msgstr "メトロノーム切替"
 
 msgid "节拍器开关：开 (Cmd/Ctrl+Alt+N)"
 msgstr "メトロノームスイッチ：オン (Cmd/Ctrl+Alt+N)"
@@ -1920,9 +1911,6 @@ msgstr "ダウンロードカタログを取得できません。ネットワー
 
 msgid "暂无可下载音源"
 msgstr "ダウンロード可能なサウンドはまだありません"
-
-msgid "下载中"
-msgstr "ダウンロード中"
 
 msgid "音源管理状态"
 msgstr "サウンドライブラリ管理の状態"

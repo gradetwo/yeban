@@ -140,9 +140,6 @@ msgstr "Yeban"
 msgid "文件"
 msgstr "Archivo"
 
-msgid "新建空白工程"
-msgstr "Nuevo proyecto vacío"
-
 msgid "打开 / 恢复工程..."
 msgstr "Abrir / restaurar proyecto..."
 
@@ -227,9 +224,6 @@ msgstr "Propuestas de arreglo con IA (Musical PR)..."
 msgid "轨道"
 msgstr "Pista"
 
-msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)"
-msgstr "+ Nueva pista MIDI de sintetizador (Cmd/Ctrl+N)"
-
 msgid "+ 新建音频轨"
 msgstr "+ Nueva pista de audio"
 
@@ -282,9 +276,6 @@ msgstr "Bucle: activado (C)"
 
 msgid "循环播放开关：关 (C)"
 msgstr "Bucle: desactivado (C)"
-
-msgid "节拍器开关"
-msgstr "Activar metrónomo"
 
 msgid "节拍器开关：开 (Cmd/Ctrl+Alt+N)"
 msgstr "Interruptor del metrónomo: activado (Cmd/Ctrl+Alt+N)"
@@ -1920,9 +1911,6 @@ msgstr "No se puede obtener el catálogo de descargas. Comprueba tu red e intén
 
 msgid "暂无可下载音源"
 msgstr "Aún no hay sonidos disponibles para descargar"
-
-msgid "下载中"
-msgstr "Descargando"
 
 msgid "音源管理状态"
 msgstr "Estado del gestor de la biblioteca de sonidos"
