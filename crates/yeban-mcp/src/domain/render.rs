@@ -257,9 +257,12 @@
 //! 交付形态：
 //!
 //! - `data.warnings[]`（**结果质量提示**通道，与提案响应的 `#175`/`#178` 同名同义）：
-//!   两条来源 —— ① `clippedSamples > 0` 时**恰好一条** `code:"exportClipping"`；
-//!   ② 可闻、排了内容、却**一个非零样本都没出**的源 ⇒ **一条** `code:"silentSources"`
-//!   逐源点名（见 [`silent_sources_warning`]）。两条都不出现时是**空数组**。
+//!   三条来源 —— ① `clippedSamples > 0` 时**恰好一条** `code:"exportClipping"`；
+//!   ② 可闻轨上因资产缺字节而没有渲染的片段 ⇒ **一条** `code:"missingAudioAssets"`
+//!   （逐片段带 `hash / track / clip / placement / originalPath`，见
+//!   [`missing_audio_assets_warning`]）；③ 可闻、排了内容、却**一个非零样本都没出**
+//!   的源 ⇒ **一条** `code:"silentSources"` 逐源点名（见 [`silent_sources_warning`]）。
+//!   三条都不出现时是**空数组**。
 //!   （其后另有 `ignoredStripDevices` / `incompleteDrumNoteMap` / `unroutedTracks`
 //!   三条同通道来源，各自的函数文档里写明判据；`unroutedTracks` 点名排了内容
 //!   却不在路由子图里的轨，见 [`unrouted_tracks_warning`]。）
@@ -485,7 +488,9 @@
 //! （`Domain::open_in_memory` + `yeban_model::samples::filled_project()`）里，
 //! 索引在、字节不在 —— 那是"这条会话种子路径本来就不携带资产载荷"，不是工程损坏。
 //! 因此口径是：**索引也没有 ⇒ 明确的 `assetMissing` 错误**；索引有而字节不在 ⇒
-//! 登记 `audioClips` + 静音（并在 `data.audio.assets[]` 里写 `bytesPresent = false`）。
+//! 登记 `audioClips` + 当静音，**并且**在 `data.warnings[]` 里发一条可寻址的
+//! `missingAudioAssets`（逐片段带 `hash / track / clip / placement / originalPath`），
+//! 同时在 `data.audio.assets[]` 里写 `bytesPresent = false`。
 //! 两条路都**不静默**。
 //!
 //! `ADR-0001 D43` 删掉裸 JSON 兼容读路径之后，**唯一**还能造出"有声明无载荷"的路径
@@ -1828,6 +1833,52 @@ fn normalize_true_peak_unverified_warning(
     }))
 }
 
+/// **缺资产音频预警**（`data.warnings[]` 的一条来源）：可闻轨上排了音频片段，
+/// 但资产索引里声明了它、会话 CAS 池里却没有字节 ⇒ 该片段没有进母带。
+///
+/// 与 `unsupported["audioClips"]` 的分工：`unsupported` 是"能力缺口"的计数，
+/// 这里必须给出**可寻址**的 `hash / track / clip / originalPath`，让用户能修。
+/// 被 `mute` / `solo` 门控的摆放不在这里（见 [`SourceReport::audio_clips_gated`]）。
+/// ⛔ 只生成 JSON：不改样本、不改 `bytes`、不改 `sha256`。
+#[must_use]
+fn missing_audio_assets_warning(reports: &[SourceReport]) -> Option<Value> {
+    let count: usize = reports
+        .iter()
+        .map(|report| report.missing_audio_assets.len())
+        .sum();
+    if count == 0 {
+        return None;
+    }
+    let assets: Vec<Value> = reports
+        .iter()
+        .flat_map(|report| {
+            report.missing_audio_assets.iter().map(|missing| {
+                serde_json::json!({
+                    "hash": missing.hash.clone(),
+                    "asset": missing.hash.clone(),
+                    "track": missing.track.clone(),
+                    "node": missing.node.to_canonical_string(),
+                    "clip": missing.clip_id.to_canonical_string(),
+                    "clipId": missing.clip_id.to_canonical_string(),
+                    "placement": missing.placement_id.to_canonical_string(),
+                    "originalPath": missing.original_path.clone(),
+                })
+            })
+        })
+        .collect();
+    Some(serde_json::json!({
+        "code": "missingAudioAssets",
+        "severity": "warning",
+        "blocking": false,
+        "count": count,
+        "assets": assets,
+        "hint": "本次渲染有音频片段引用的资产只在工程索引里、会话资产池里没有字节；\
+                 这些片段在时间线上存在，但没有进入母带（导出文件里对应区间是静音）。\
+                 请检查容器 assets/{sha256} 是否存在且字节完整；\
+                 ⛔ 本工具不自动修，音频一个字节都没动。",
+    }))
+}
+
 /// **静音源预警**（`data.warnings[]` 的第二条来源）：可闻、排了内容，却一个非零样本都没出。
 ///
 /// ## 为什么有它（实测缺陷，G1）
@@ -1840,8 +1891,9 @@ fn normalize_true_peak_unverified_warning(
 /// 三条同时成立才点名：
 /// 1. `audible` —— `mute` / `solo` 门控下本来就应当静音的源**不**报（那不是缺陷）；
 /// 2. `peak == 0.0` —— 源节点输出一个非零样本都没有；
-/// 3. `notes > 0 || audio_clips > 0` —— 它**确实排了**会发声的内容
-///    （空轨不点名；被概率判为不触发的音符不计入 `notes`）。
+/// 3. `notes > 0 || audio_clips + audio_clips_unrendered > 0` —— 它**确实排了**
+///    会发声的内容（空轨不点名；被概率判为不触发的音符不计入 `notes`）。
+///    缺资产的音频摆放虽然没进母带，但它**确实排了**音频 ⇒ 与已渲染片段同权计入。
 ///
 /// ⭐ T-FIX-1085：若静音源带采样器、且 `ccGateCensus.gateSilentRegions > 0`
 /// （同时没有 `missingSamplePaths`），额外点名 **CC 门控**并附门控区域计数与涉及的
@@ -1854,7 +1906,13 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
     let silent: Vec<&SourceReport> = reports
         .iter()
         .filter(|report| {
-            report.audible && report.peak == 0.0 && (report.notes > 0 || report.audio_clips > 0)
+            report.audible
+                && report.peak == 0.0
+                && (report.notes > 0
+                    || report
+                        .audio_clips
+                        .saturating_add(report.audio_clips_unrendered)
+                        > 0)
         })
         .collect();
     if silent.is_empty() {
@@ -1925,6 +1983,7 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
                 "kind": report.kind,
                 "notes": report.notes,
                 "audioClips": report.audio_clips,
+                "audioClipsUnrendered": report.audio_clips_unrendered,
                 "notesSilenced": report.notes_silenced,
                 // ⚠ 不在这里复制 `sampler` 子对象：`sources[].sampler` 是它的**唯一**形状，
                 //    同名键在别处长成另一副样子会让"同名同义"失效（见模块头的读数约定）。
@@ -1950,7 +2009,8 @@ fn silent_sources_warning(reports: &[SourceReport]) -> Option<Value> {
          但源节点输出**一个非零样本都没有** —— 它们没有出现在母带里。\
          请逐条检查：轨是否被别的 solo 门控（`audible` 已按 mute/solo 判过）、\
          轨推子/声相是否为 0、路由边是否断开、采样器是否缺样本\
-         （`sources[].sampler.missingSamplePaths`）。{sample_note}{cc_gate_note}\
+         （`sources[].sampler.missingSamplePaths`）、音频片段引用的资产是否缺字节\
+         （另见同批 `missingAudioAssets`）。{sample_note}{cc_gate_note}\
          ⚠ 若这些轨本来就不该出声，请删掉它们的内容，而不是让「渲染成功」掩盖静音。\
          ⛔ 本工具**不自动修**，音频一个字节都没动。",
         silent.len()
@@ -2806,6 +2866,26 @@ impl SamplerReport {
     }
 }
 
+/// 一个因资产字节缺失而没有进入母带的音频片段摆放。
+///
+/// 只在**可闻**轨上收集；`mute` / `solo` 门控的摆放走
+/// [`SourceReport::audio_clips_gated`]，不在这里（静音轨的坏资产不该让整份导出失败）。
+#[derive(Clone, Debug)]
+pub struct MissingAudioAsset {
+    /// 路由图节点身份（= 音轨身份）。
+    pub node: EntityId,
+    /// 音轨名（人眼可读）。
+    pub track: String,
+    /// 资产内容的 SHA-256（CAS 键）。
+    pub hash: String,
+    /// `clip_pool` 里的片段身份。
+    pub clip_id: EntityId,
+    /// 时间线上的摆放身份（同一片段可被摆多次）。
+    pub placement_id: EntityId,
+    /// 工程 `assets` 索引里的原始路径（仅留痕，不参与寻址）。
+    pub original_path: String,
+}
+
 /// 一个源节点的渲染报告（进响应 `data.sources`）。
 #[derive(Clone, Debug)]
 pub struct SourceReport {
@@ -2827,6 +2907,9 @@ pub struct SourceReport {
     /// （这类摆放**不做解码** —— 静音轨的资产坏了不该让整份母带导出失败，
     /// 但它必须被数出来，而不是看起来"这段工程里没有音频片段"）。
     pub audio_clips_gated: u64,
+    /// 可闻轨上因资产字节缺失而没有渲染的每一个摆放（警告 `missingAudioAssets`
+    /// 的可寻址明细；`audio_clips_unrendered` 是它的计数）。
+    pub missing_audio_assets: Vec<MissingAudioAsset>,
     /// 被 [`yeban_model::MidiNote::triggers`] 的**确定性**概率判定判为"不触发"、
     /// 因而不发声的音符数 [MODEL-AST-005, ARCH-DET-001]。
     ///
@@ -4848,6 +4931,9 @@ pub fn build(
         true_peak_dbfs,
         peak_after,
     ))
+    // ⭐ T-FIX-367：可闻轨上因资产缺字节而没有渲染的片段必须点名（可寻址的
+    // `hash / track / clip / originalPath`），不能只进 `unsupported`。
+    .chain(missing_audio_assets_warning(&reports))
     // ⭐ G1：可闻、有内容、却一个非零样本都没出的源必须被点名（见 `silent_sources_warning`）。
     .chain(silent_sources_warning(&reports))
     // ⭐ 本修复：通道条来源规则忽略的设备必须被点名（见 `ignored_strip_devices_warning`）。
@@ -6226,7 +6312,9 @@ fn prepare_sampler_track(
 /// 解析（必要时解码 + 重采样）一个音频资产；结果按哈希缓存。
 ///
 /// 返回 `Ok(None)` 的**唯一**情形是"工程声明了它、但会话 CAS 池里没有它的字节"
-/// —— 调用方据此登记 `audioClips` 并当静音。其余一切异常都是明确的 `Fault`。
+/// —— 调用方据此登记 `audioClips`、收集 `MissingAudioAsset` 明细并当静音；
+/// 汇总后的 `missingAudioAssets` 预警保证这条路径不会在 `data.warnings[]` 里消失。
+/// 其余一切异常都是明确的 `Fault`。
 fn resolve_asset(
     hash: &AssetHash,
     project: &YebanProjectV1,
@@ -6769,6 +6857,7 @@ fn build_source(
         .collect();
     let mut per_asset: BTreeMap<AssetHash, (Arc<PreparedAsset>, Vec<ClipSpan>)> = BTreeMap::new();
     let mut clips_unrendered = 0u64;
+    let mut missing_audio_assets: Vec<MissingAudioAsset> = Vec::new();
     let mut clips_gated = 0u64;
     let mut notes_silenced = 0u64;
     let mut notes_ratcheted = 0u64;
@@ -6905,8 +6994,22 @@ fn build_source(
                 let Some(prepared) =
                     resolve_asset(asset, project, assets, sample_rate, cache, asset_reports)?
                 else {
+                    // 索引有、字节不在：不静默。登记计数 + 可寻址明细，
+                    // 由 `missing_audio_assets_warning` 汇总进 `data.warnings[]`。
                     note_unsupported(unsupported, counts, "audioClips");
                     clips_unrendered = clips_unrendered.saturating_add(1);
+                    missing_audio_assets.push(MissingAudioAsset {
+                        node: track.id,
+                        track: track.name.clone(),
+                        hash: asset.as_str().to_owned(),
+                        clip_id: placement.clip_id,
+                        placement_id: placement.id,
+                        original_path: project
+                            .assets
+                            .get(asset)
+                            .map(|metadata| metadata.original_path.clone())
+                            .unwrap_or_default(),
+                    });
                     continue;
                 };
                 // 声道布局不支持 ⇒ **拒绝**，而不是悄悄丢声道。
@@ -7301,6 +7404,7 @@ fn build_source(
         audio_clips,
         audio_clips_unrendered: clips_unrendered,
         audio_clips_gated: clips_gated,
+        missing_audio_assets,
         notes_silenced,
         notes_ratcheted,
         ratchet_pulses,

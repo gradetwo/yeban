@@ -926,6 +926,34 @@ fn mute_solo_and_clip_gain_measurably_gate_the_audio_clip() {
     assert_eq!(track_muted_data["sources"][0]["audioClipsGated"], 1);
     assert_eq!(track_muted_data["audio"]["clipsRendered"], 0);
 
+    // (d2) 音轨 mute + 资产缺字节 ⇒ 门控先于解码：不失败、不报 missingAudioAssets，
+    //      只把摆放数进 audioClipsGated。静音轨的坏资产不该让整份母带导出失败。
+    let (gated_missing, gated_missing_data) = render_case(
+        &Tune {
+            track_mute: true,
+            provide_bytes: false,
+            ..Tune::default()
+        },
+        "track-muted-missing.wav",
+    );
+    assert!(
+        peak(&payload_samples(&gated_missing)) <= 2.0 / 8_388_608.0,
+        "mute 且缺资产的音轨不得发声"
+    );
+    assert_eq!(gated_missing_data["sources"][0]["audible"], false);
+    assert_eq!(gated_missing_data["sources"][0]["audioClipsGated"], 1);
+    assert_eq!(gated_missing_data["sources"][0]["audioClipsUnrendered"], 0);
+    assert_eq!(
+        gated_missing_data["warnings"]
+            .as_array()
+            .expect("warnings 必须是数组")
+            .iter()
+            .filter(|warning| warning["code"] == "missingAudioAssets")
+            .count(),
+        0,
+        "被 mute/solo 门控的缺资产片段只计数，不报缺资产警告"
+    );
+
     // (e) 本轨 solo ⇒ 仍然发声（solo 只门控别人）。
     let (solo, solo_data) = render_case(
         &Tune {
@@ -1253,6 +1281,27 @@ fn a_declared_asset_without_payload_is_registered_rather_than_faked() {
     assert_eq!(data["audio"]["assets"][0]["declaredInIndex"], true);
     assert_eq!(data["sources"][0]["audioClips"], 0);
     assert_eq!(data["sources"][0]["audioClipsUnrendered"], 1);
+    let warnings = data["warnings"].as_array().expect("warnings 必须是数组");
+    let missing = warnings
+        .iter()
+        .find(|warning| warning["code"] == "missingAudioAssets")
+        .expect("缺资产必须发 missingAudioAssets 警告，不能只进 unsupported");
+    assert_eq!(missing["blocking"], false);
+    assert_eq!(missing["count"], 1);
+    assert_eq!(missing["assets"][0]["hash"], fixture.asset.as_str());
+    assert_eq!(missing["assets"][0]["asset"], fixture.asset.as_str());
+    assert_eq!(missing["assets"][0]["track"], "Lead");
+    assert_eq!(missing["assets"][0]["clip"], id(10).to_canonical_string());
+    assert_eq!(
+        missing["assets"][0]["placement"],
+        id(20).to_canonical_string()
+    );
+    assert_eq!(missing["assets"][0]["originalPath"], "samples/kick.wav");
+    let silent = warnings
+        .iter()
+        .find(|warning| warning["code"] == "silentSources")
+        .expect("排了音频却一帧没出，必须进入 silentSources");
+    assert_eq!(silent["sources"][0]["audioClipsUnrendered"], 1);
     assert!(
         peak(&payload_samples(&artifact)) <= 2.0 / 8_388_608.0,
         "没有字节就只能当静音"

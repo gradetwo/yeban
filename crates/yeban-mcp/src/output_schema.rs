@@ -491,21 +491,23 @@ const PROPOSAL_WARNING_CODES: [&str; 4] = [
     "unrecognisedInstrumentParam",
 ];
 
-/// `data.warnings[].code` 的逐工具子集（母带）。七条来源 `clipping_warning` +
-/// `silent_sources_warning` + `ignored_strip_devices_warning` +
+/// `data.warnings[].code` 的逐工具子集（母带）。八条来源 `clipping_warning` +
+/// `missing_audio_assets_warning` + `silent_sources_warning` + `ignored_strip_devices_warning` +
 /// `incomplete_drum_note_map_warning` + `unrouted_tracks_warning` +
 /// `master_fader_warning` + `normalize_true_peak_unverified_warning` 只在
-/// `domain/render.rs` 的同一处 `warnings` 装配里链起来（全库现读：这六个函数
+/// `domain/render.rs` 的同一处 `warnings` 装配里链起来（全库现读：这七个函数
 /// 各只有一个调用点，都在那一条 `let warnings =` 上）⇒ 只有 `yeban_render_master`
-/// 发这七枚（台账 §22.16 的现读；`incompleteDrumNoteMap` 为 P2-3 补登记、
+/// 发这八枚（台账 §22.16 的现读；`incompleteDrumNoteMap` 为 P2-3 补登记、
 /// `unroutedTracks` 为未入路由图告警补登记，`masterFaderAboveUnity` 为
-/// 第五份报告 A-4 补登记，与契约 enum 同属新警告码注册链）。
-const RENDER_WARNING_CODES: [&str; 8] = [
+/// 第五份报告 A-4 补登记，`missingAudioAssets` 为 T-FIX-367 补登记，
+/// 与契约 enum 同属新警告码注册链）。
+const RENDER_WARNING_CODES: [&str; 9] = [
     "exportClipping",
     "exportTruePeak",
     "ignoredStripDevices",
     "incompleteDrumNoteMap",
     "masterFaderAboveUnity",
+    "missingAudioAssets",
     "normalizeTruePeakUnverified",
     "silentSources",
     "unroutedTracks",
@@ -567,7 +569,7 @@ fn missing_sample_items() -> Value {
     })
 }
 
-/// 母带 `warnings[]` 的逐条形状：⛔ 只声明 `code` + `hint` 这两条**两条来源都有**的键。
+/// 母带 `warnings[]` 的逐条形状：⛔ 只声明 `code` + `hint` 这两条**每条来源都有**的键。
 /// 其余键的差别不是"没想到"，是**未证**：`clipping_warning` 的 `truePeakDbfs` / `headroomDb`
 /// 走 `json_f32(Option<f32>)`，缺读数时是 `null`（顶层那两条正是这么声明的），
 /// 而 `silentSources` 一条都不带它们 ⇒ 按并集声明会把真实响应**自己拒掉**。
@@ -2324,7 +2326,7 @@ fn render_master() -> Value {
     let mut schema = finish(
         envelope(
             "yeban_render_master 成功响应的 data",
-            "全部字段都是实测值。`peak.before|after` 是归一化前后的浮点母带样本峰值 (⛔ 不是文件峰值); 文件削波读数是顶层 `clippedSamples`, 样本间过冲是顶层 `truePeakDbfs`; 无法测量时是 `null`。`warnings[]` 非阻断：削波一条 `code:\"exportClipping\"` (含 `suggestedTrimDb` / `loudestSource` / `hint`)；可闻静音源一条 `code:\"silentSources\"`，否则空数组；不自动改增益。`sources[].peak` / `.peakDbfs` 是逐源峰值 (源节点输出, ⛔ 不含插入链与路由边增益)。顶层 `midiSource` 明说 MIDI 音源是引擎 `SynthEngine`; 带 SFZ 采样器的轨见 `sources[].sampler`。侧链三读数: `sidechainEdgesSummedAsOrdinaryAudio` 恒为 `0` / `sidechainEdgesInRoutingGraph` / `sidechainEdgesDeclaredWithoutKeyInput`。逐件链两读数: `laneChainsDeclared` / `laneChainsUnapplied`。`contributions:true` 时额外出现 `contributions[]` 与 `contributionsBasis`; 给 `startTick`/`endTick` 时额外出现 `renderRange` (统计与 `targetLufs` 只算区间)。`automation` 是逐泳道读数",
+            "全部字段都是实测值。`peak.before|after` 是归一化前后的浮点母带样本峰值 (⛔ 不是文件峰值); 文件削波读数是顶层 `clippedSamples`, 样本间过冲是顶层 `truePeakDbfs`; 无法测量时是 `null`。`warnings[]` 非阻断：削波一条 `code:\"exportClipping\"` (含 `suggestedTrimDb` / `loudestSource` / `hint`)；可闻轨上资产索引有、CAS 池无字节的片段一条 `code:\"missingAudioAssets\"` (逐片段含 `hash` / `track` / `clip` / `placement` / `originalPath`)；可闻静音源一条 `code:\"silentSources\"`，否则空数组；不自动改增益。`sources[].peak` / `.peakDbfs` 是逐源峰值 (源节点输出, ⛔ 不含插入链与路由边增益)。顶层 `midiSource` 明说 MIDI 音源是引擎 `SynthEngine`; 带 SFZ 采样器的轨见 `sources[].sampler`。侧链三读数: `sidechainEdgesSummedAsOrdinaryAudio` 恒为 `0` / `sidechainEdgesInRoutingGraph` / `sidechainEdgesDeclaredWithoutKeyInput`。逐件链两读数: `laneChainsDeclared` / `laneChainsUnapplied`。`contributions:true` 时额外出现 `contributions[]` 与 `contributionsBasis`; 给 `startTick`/`endTick` 时额外出现 `renderRange` (统计与 `targetLufs` 只算区间)。`automation` 是逐泳道读数",
         ),
         &[
             "rendered",
@@ -3249,7 +3251,7 @@ mod tests {
                 .iter()
                 .map(|code| code.as_str().expect("code 是字符串").to_owned())
                 .collect();
-        assert_eq!(contract.len(), 16, "契约名册现读 16 枚: {contract:?}");
+        assert_eq!(contract.len(), 17, "契约名册现读 17 枚: {contract:?}");
 
         let broadcast = |tool: &str| -> std::collections::BTreeSet<String> {
             let schema = for_tool(tool).expect("schema");
@@ -3322,7 +3324,7 @@ mod tests {
                 "sfzSampleBudgetTruncated".to_owned(),
                 "sfzSamplesUnreadable".to_owned()
             ],
-            "契约里不该被广播的 code 必须是 peakAboveFullScale、sfzCcGatedSilence、sfzParserWarning、sfzSampleBudgetTruncated 与 sfzSamplesUnreadable（其余十一枚都必须广播）"
+            "契约里不该被广播的 code 必须是 peakAboveFullScale、sfzCcGatedSilence、sfzParserWarning、sfzSampleBudgetTruncated 与 sfzSamplesUnreadable（其余十二枚都必须广播）"
         );
     }
 
