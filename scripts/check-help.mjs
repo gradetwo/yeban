@@ -41,8 +41,8 @@ function read(p) { return readFileSync(p, 'utf8'); }
     const cards = (html.match(/class="help-card"/g) || []).length;
     if (cards !== BOOKS.length) fail('H1', `册卡片数量 ${cards} != ${BOOKS.length}`);
     if ((html.match(/class="card-link"/g) || []).length !== BOOKS.length) fail('H1', '册卡片缺少整卡链接');
-    if ((html.match(/class="pdf-link"/g) || []).length !== BOOKS.length * LANGS.length)
-      fail('H1', 'PDF 小链接数量不等于 册 × 语言');
+    if ((html.match(/class="pdf-link"/g) || []).length !== BOOKS.length)
+      fail('H1', 'PDF 小链接数量不等于册数（每册一个当前语言 PDF）');
     ok();
   }
 }

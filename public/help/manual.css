@@ -17,7 +17,7 @@
 .manual-toc li{margin:.35rem 0}
 .doc-lang-label{margin-left:1rem;font-size:.92rem}
 .help-grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));margin:1.5rem 0}
-.help-card{position:relative;border:1px solid rgba(127,127,127,.3);border-radius:.75rem;padding:1rem 1.25rem}
+.help-card{position:relative;border:1px solid rgba(127,127,127,.3);border-radius:.75rem;padding:1.25rem 1.5rem}
 .help-card .card-link::after{content:"";position:absolute;inset:0}
-.help-card .pdf-links{position:relative;z-index:2}
+.help-card .pdf-links{position:relative;z-index:2;margin:.75rem 0 0;font-size:.85em;opacity:.75}
 .help-card .pdf-link{position:relative;z-index:2}
