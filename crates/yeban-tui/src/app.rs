@@ -888,6 +888,16 @@ fn clip_content_fits_track(content: &ClipContent, kind: TrackKind) -> bool {
     }
 }
 
+/// 一页日志行数（查看器 / PgUp/PgDn 共用；底栏仍只显示最后一条）。
+pub const LOG_PAGE_SIZE: usize = 10;
+
+/// `:log` / `:messages` 的查看器状态；只存滚动起点，正文直接读 `App::log`。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LogView {
+    /// 当前页第一行在 `App::log` 里的下标（0 起）。
+    pub offset: usize,
+}
+
 pub struct App {
     /// 当前工程文档（`UndoPort` 当前版的镜像：每次提交/撤销后从端口刷新）。
     pub project: YebanProjectV1,
@@ -970,8 +980,10 @@ pub struct App {
     /// 供 `:template <序号>` / `:new <序号>` 复用；来源仍是
     /// `yeban_app::templates::list_templates`，TUI 不另存模板清单。
     template_search: Vec<yeban_app::templates::TemplateEntry>,
-    /// 日志行（最新在尾；底栏显示最后一条）。
+    /// 日志行（最新在尾；底栏显示最后一条；`:log` 查看器读同一份）。
     pub log: Vec<String>,
+    /// `:log` / `:messages` 打开的多行日志查看器；`None` = 关闭。
+    pub log_view: Option<LogView>,
     /// 有未保存修改。
     pub dirty: bool,
     /// 主总线最新峰值（线性幅度，带衰减保持，供底栏电平条）。
@@ -1422,6 +1434,7 @@ impl App {
             session_search: Vec::new(),
             template_search: Vec::new(),
             log: Vec::new(),
+            log_view: None,
             dirty: false,
             master_peak: 0.0,
             track_peaks: BTreeMap::new(),
@@ -1662,6 +1675,70 @@ impl App {
         self.log.push(line);
         if self.log.len() > 50 {
             self.log.remove(0);
+        }
+    }
+
+    /// 打开多行日志查看器，默认翻到最近一页；`None` 时无动作。
+    pub fn open_log_view(&mut self) {
+        let offset = self.log.len().saturating_sub(LOG_PAGE_SIZE);
+        self.log_view = Some(LogView { offset });
+    }
+
+    /// 当前页第一行（已按日志长度与页大小夹紧）。
+    #[must_use]
+    pub fn log_view_start(&self, view: &LogView) -> usize {
+        let max_start = self.log.len().saturating_sub(LOG_PAGE_SIZE);
+        view.offset.min(max_start)
+    }
+
+    /// 查看器翻页：`delta` 为页数，负数向上；夹在 `0..=max_start`。
+    pub fn scroll_log_view(&mut self, pages: isize) {
+        let Some(view) = self.log_view.as_mut() else {
+            return;
+        };
+        let max_start = self.log.len().saturating_sub(LOG_PAGE_SIZE);
+        let step = LOG_PAGE_SIZE as isize * pages;
+        let next = (view.offset as isize)
+            .saturating_add(step)
+            .clamp(0, max_start as isize);
+        view.offset = next as usize;
+    }
+
+    /// 查看器逐行滚动（`j`/`k`）。
+    pub fn scroll_log_view_lines(&mut self, delta: isize) {
+        let Some(view) = self.log_view.as_mut() else {
+            return;
+        };
+        let max_start = self.log.len().saturating_sub(LOG_PAGE_SIZE);
+        let next = (view.offset as isize)
+            .saturating_add(delta)
+            .clamp(0, max_start as isize);
+        view.offset = next as usize;
+    }
+
+    /// 查看器按键：只认翻页/逐行/Esc/q；其他键吞掉，⛔ 不漏到网格编辑。
+    fn handle_log_view_key(&mut self, event: KeyEvent) {
+        match event.code {
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.log_view = None;
+                self.log_line("关闭日志查看器".to_owned());
+            }
+            KeyCode::PageUp => self.scroll_log_view(-1),
+            KeyCode::PageDown => self.scroll_log_view(1),
+            KeyCode::Char('k') => self.scroll_log_view_lines(-1),
+            KeyCode::Char('j') => self.scroll_log_view_lines(1),
+            KeyCode::Char('g') => {
+                if let Some(view) = self.log_view.as_mut() {
+                    view.offset = 0;
+                }
+            }
+            KeyCode::Char('G') => {
+                let max_start = self.log.len().saturating_sub(LOG_PAGE_SIZE);
+                if let Some(view) = self.log_view.as_mut() {
+                    view.offset = max_start;
+                }
+            }
+            _ => {}
         }
     }
 
@@ -5985,6 +6062,11 @@ impl App {
     }
 
     fn handle_normal_key(&mut self, event: KeyEvent) {
+        // 日志查看器是覆盖态：只认翻页/逐行/Esc/q，先于网格与 Vi 解析。
+        if self.log_view.is_some() {
+            self.handle_log_view_key(event);
+            return;
+        }
         // 跨轨移动是两段式模态：进入后只认 j/k（换目标轨高亮）、Enter（提交）、
         // Esc（取消）。⛔ 不让 h/l/j/k 的常规语义偷走目标轨选择。
         if self.clip_move_target.is_some() {
@@ -6894,6 +6976,13 @@ impl App {
         let verb = parts.next().unwrap_or("");
         let rest = parts.next().map(str::trim).unwrap_or("");
         match verb {
+            "log" | "messages" => {
+                if rest.is_empty() {
+                    self.open_log_view();
+                } else {
+                    self.log_line("用法：:log（打开最近 50 条日志，PgUp/PgDn 翻页）".to_owned());
+                }
+            }
             "rack" => self.execute_rack_command(rest),
             // 工程生命周期：`:new` 空白、`:new <template>` 从模板新建；
             // `!` 才允许替换有未保存修改的当前会话（与 :open! 同一口径）。

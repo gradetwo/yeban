@@ -15,7 +15,7 @@ use yeban_app::input::View;
 use yeban_engine::transport::TransportState;
 use yeban_model::project::{SceneV3, TrackV3};
 
-use crate::app::{App, BrowserRow, ListView, device_kind_label, track_kind_label};
+use crate::app::{App, BrowserRow, LOG_PAGE_SIZE, ListView, device_kind_label, track_kind_label};
 use crate::keymap::{Mode, Pane};
 use crate::theme;
 
@@ -42,6 +42,10 @@ pub fn draw(frame: &mut Frame<'_>, app: &mut App) {
         View::Session => draw_session(frame, body[1], app),
     }
     draw_inspector(frame, body[2], app);
+    // `:log` / `:messages`：多行日志覆盖主体区；底栏（最后一条日志 + 状态行）保持。
+    if app.log_view.is_some() {
+        draw_log_view(frame, root[1], app);
+    }
     draw_bottom(frame, root[2], app);
 }
 
@@ -890,6 +894,44 @@ fn engine_line(app: &App) -> String {
     )
 }
 
+fn draw_log_view(frame: &mut Frame<'_>, area: Rect, app: &App) {
+    let total = app.log.len();
+    let Some(view) = app.log_view.as_ref() else {
+        return;
+    };
+    let start = app.log_view_start(view);
+    let end = (start + LOG_PAGE_SIZE).min(total);
+    let lines: Vec<Line<'_>> = if total == 0 {
+        vec![Line::from(Span::styled(
+            "（暂无日志）",
+            Style::default().fg(theme::INK2),
+        ))]
+    } else {
+        app.log[start..end]
+            .iter()
+            .map(|line| Line::from(Span::styled(line.clone(), Style::default().fg(theme::INK1))))
+            .collect()
+    };
+    let range = if total == 0 {
+        "0-0".to_owned()
+    } else {
+        format!("{}-{}", start + 1, end)
+    };
+    let title = format!(" 日志 {range}/{total} · PgUp/PgDn 翻页 · j/k 行 · g/G 首尾 · Esc 关闭 ");
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(theme::GOLD_BRIGHT))
+        .title(title)
+        .style(Style::default().bg(theme::BG_PANEL));
+    frame.render_widget(ratatui::widgets::Clear, area);
+    frame.render_widget(
+        Paragraph::new(lines)
+            .block(block)
+            .style(Style::default().bg(theme::BG_PANEL)),
+        area,
+    );
+}
+
 fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
     let rows = Layout::vertical([
         Constraint::Length(1),
@@ -980,6 +1022,21 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
                 .map(|count| format!(" 计数 {count}"))
                 .unwrap_or_default();
             let text = match app.list_view {
+                None if app.log_view.is_some() => {
+                    let total = app.log.len();
+                    let start = app
+                        .log_view
+                        .as_ref()
+                        .map(|view| app.log_view_start(view))
+                        .unwrap_or(0);
+                    let end = (start + LOG_PAGE_SIZE).min(total);
+                    format!(
+                        "-- 日志查看器 {}-{}/{} · PgUp/PgDn 翻页 · j/k 行 · Esc 关闭{count} --",
+                        if total == 0 { 0 } else { start + 1 },
+                        end,
+                        total
+                    )
+                }
                 Some(ListView::Notes { .. }) => format!(
                     "-- 音符视图 -- j/k 选 · Ctrl+A 全选 · h/l 移时 · J/K 移高 · a 加 · Del 删选区 · <> 时值 · -/+ 力度 · Esc 返回{count}"
                 ),
@@ -1017,6 +1074,7 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 
@@ -1047,6 +1105,52 @@ mod tests {
         let mut terminal = Terminal::new(backend).expect("terminal");
         terminal.draw(|frame| draw(frame, app)).expect("draw");
         terminal.backend().buffer().clone()
+    }
+
+    #[test]
+    fn log_viewer_pages_through_all_retained_lines() {
+        let mut app = App::with_demo().expect("demo app");
+        app.log.clear();
+        for index in 0..20 {
+            app.log_line(format!("日志行 {index:02}"));
+        }
+        app.execute_command("log");
+        assert!(app.log_view.is_some(), ":log 必须打开查看器");
+
+        // 打开时默认停在最近一页：11-20/20，旧行 00 不在视口里。
+        let latest = render_text(&mut app);
+        assert!(
+            latest.contains("日志 11-20/20"),
+            "页头必须标页范围：{latest}"
+        );
+        assert!(latest.contains("日志行 19"), "最近一页必须有最后一行");
+        assert!(!latest.contains("日志行 00"), "最近一页不应显示第一行");
+
+        // PgUp 翻到第一页：00-09 全部可见，10 不在这一页。
+        app.handle_key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
+        let first = render_text(&mut app);
+        assert!(
+            first.contains("日志 1-10/20"),
+            "PgUp 后页头必须回到第一页：{first}"
+        );
+        assert!(first.contains("日志行 00"), "第一页必须显示第 0 行");
+        assert!(first.contains("日志行 09"), "第一页必须显示第 9 行");
+        assert!(!first.contains("日志行 10"), "第一页不应显示第 10 行");
+
+        // PgDn 回最近一页：10-19 全部可见。
+        app.handle_key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE));
+        let back = render_text(&mut app);
+        assert!(back.contains("日志行 10"), "第二页必须显示第 10 行");
+        assert!(back.contains("日志行 19"), "第二页必须显示第 19 行");
+
+        // 两页合起来覆盖全部 20 行；Esc 关闭后不再画覆盖层。
+        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(app.log_view.is_none(), "Esc 必须关闭查看器");
+        let closed = render_text(&mut app);
+        assert!(
+            !closed.contains("日志 11-20/20"),
+            "关闭后不应再画查看器页头"
+        );
     }
 
     #[test]
