@@ -1,0 +1,25 @@
+Français	English	État	Note
+instrument	instrument	vérifié	Dispositif sonore monté sur une piste MIDI ; une piste audio, auxiliaire ou principale ne porte pas d'instrument.
+source sonore	sound source	vérifié	Une piste porte au plus une source ; l'ordre de dispatch du moteur est boîte à rythmes > SFZ > poly synthé.
+poly synthé	poly synth	vérifié	Synthétiseur intégré Yeban, 16 voix par piste ; instrument par défaut Yeban PolySynth.
+préréglage de synthétiseur d'usine	factory synth preset	vérifié	Six préréglages `synth:*`, définis par `synth_preset_definition`.
+préréglage d'instrument	instrument preset	vérifié	Conserve l'identité et les paramètres de l'instrument ; l'action « enregistrer la piste courante » utilise ce périmètre.
+instantané de piste	track snapshot	vérifié	Conserve chaîne de périphériques, sends, fader, panoramique, mute/solo et macros ; `scope: "track"`.
+bibliothèque de préréglages native	Native Preset Library	vérifié	Entrée du menu Fichier ; liste les préréglages d'usine et de la bibliothèque utilisateur.
+rack d'appareils	device rack	vérifié	Onglet de la console inférieure, ouvert par F9 ; montre la chaîne d'effets de la piste courante.
+table d'ondes	wavetable	vérifié	Cinq tables : hollow, organ, vocal, metallic, glass, indices 0–4.
+branche d'oscillateur	oscillator branch	vérifié	Deux par voix ; chacune avec niveau et détune.
+détune	detune	vérifié	En cents ; plage de l'appareil ±4800 cents.
+fréquence de coupure	cutoff	vérifié	`cutoff_hz` ; limite 20 Hz–0,45×fréquence d'échantillonnage.
+résonance	resonance	vérifié	`resonance` ; valeur de bouton 0–1.
+drive	drive	vérifié	0–1 ; 0 contourne bit à bit, 1 applique +36 dB de pré-gain.
+filtre passe-bas à quatre pôles	four-pole ladder low-pass	vérifié	Filtre de voix du synthétiseur intégré.
+enveloppe d'amplitude	amplitude envelope	vérifié	ADSR fixe : 5 ms / 80 ms / 0,7 / 50 ms.
+ADSR fixe	fixed ADSR	vérifié	Aucun contrôle ADSR réglable par l'utilisateur actuellement.
+LFO	LFO	non fourni	Aucun contrôle LFO dans l'interface ni dans la projection des paramètres.
+matrice de modulation	modulation matrix	non fourni	Aucune matrice de modulation actuellement.
+bibliothèque SFZ	SFZ instrument library	vérifié	Chargeable depuis le menu Fichier ; la piste courante est liée au sampler.
+sampler	sampler	vérifié	Liaison de l'instrument SFZ à la piste ; le registre d'usine décide de la sauvegarde en préréglage d'instrument.
+instrument de modélisation physique	physical-modeling instrument	non fourni (à vérifier)	Aucun instrument autonome corde/poutre/membrane/plaque ni projection de paramètres sur la pointe courante ; aucun paramètre inventé.
+boîte à rythmes	drum machine	vérifié (moteur)	Le moteur possède DrumMachine/DrumVoice ; préréglages et entrées d'interface documentés.
+instrument plugin	plugin instrument	vérifié	Périmètre VST3 et exécution à l'export ; ne pas confondre avec ARA.

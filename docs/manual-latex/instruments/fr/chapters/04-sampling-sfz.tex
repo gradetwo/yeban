@@ -1,0 +1,182 @@
+\chapter{Échantillonnage et SFZ}
+\label{chap:sampling-sfz}
+
+\classquote{荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。}{《庄子·外物》 / Zhuangzi, "Things External" (Wai Wu)}{Traduction: Le piège existe pour le poisson; une fois que vous avez le poisson, vous pouvez oublier le piège. Note : Les fichiers et échantillons SFZ sont le piège ; l'intention musicale est le poisson. Ne laissez pas la gestion de fichier éclipser le son.}
+
+Un synthé calcule le son; un instrument échantillonné joue des enregistrements. Le côté échantillon de Yeban est construit autour de SFZ : un fichier texte décrivant quelle plage de touches, quelle plage de vitesse, quel fichier audio, et comment le transposer. L'audio reste sur disque. Comprendre cette scission est la façon dont vous dites "pas de son" à part un fichier manquant, une clé découverte, ou le mauvais point d'entrée.
+
+\section{Qu'est-ce que SFZ, et ce qu'il n'est pas}
+
+SFZ est un fichier de définition de texte. Il ne contient pas de PCM, et il ne contient pas une bibliothèque d'échantillons entière dans le projet; il énumère les régions et les chemins d'échantillonnage. Yeban analyse la SFZ, aplatit la table régionale en un instrument jouable, et choisit les régions par note et vitesse. Le projet ne stocke que le chemin de la SFZ lié à une piste, de sorte que le fichier du projet reste petit, mais les machines en mouvement, la suppression d'une bibliothèque ou le déplacement d'échantillons peuvent briser ce chemin.
+
+Une seule source principale sonne sur une piste : l'ordre d'expédition est \textbf{drum machine > SFZ > poly synth}. Si une piste transporte une boîte à rythmes, une SFZ et un synthé à la fois, la boîte à rythmes gagne et les deux autres sont ignorés. C'est la règle établie "une source principale par piste", pas un bug.
+
+\section{Trois points d'entrée, trois destinations}
+
+Plusieurs endroits de l'interface utilisateur disent "SFZ" ou "sample library" ; ils ne font pas la même chose :
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.34\linewidth}p{0.30\linewidth}@{}}
+\hline
+Entry point & Actual action & Binds current track? \\
+\hline
+Device rack "+ Load SFZ" / left-library sample entry & Opens the instrument manager; choosing an item loads it onto the current track & Yes, writes the track sampler \\
+Top module bar "Load SFZ" & Chooses an SFZ as the export/audition source and reports regions plus a probe reading & No, does not change track binding \\
+File menu "Load SFZ sound library..." & Same module action as the top bar & No, current implementation does not write track binding \\
+\hline
+\end{tabular}
+\caption{What the three SFZ entry points actually do}
+\label{tab:sfz-entry}
+\end{table}
+
+Pour placer un instrument sur une piste, utilisez le bouton de vide-état de la piste de périphérique ou l'entrée de l'échantillon de la bibliothèque de gauche : sélectionnez un élément et chargez-le sur la piste courante ; le projet engage un \texttt{SetTrackSampler}. Le haut "Load SFZ" est le contournement pour "utiliser cette source pour l'audition/exportation de tout le projet" : il maintient l'instrument dans une fente mémoire pour la prochaine exportation et ne remplace pas la source de la piste actuelle. Si son chemin par défaut n'a pas de fichier, il ouvre le gestionnaire d'instruments au lieu de signaler une erreur de jargon.
+
+\section{Plages de notes, notes de base et couches de vélocité}
+
+Chaque région SFZ répond à au moins quatre questions : quelles clés elle couvre (\texttt{lokey}/\texttt{hikey}), quelles vitesses elle couvre (\texttt{lovel}/\texttt{hivel}), où sa racine est (\texttt{pitch\_keycenter}, par défaut 60), et quel fichier elle joue (\texttt{sample}). Une note ne déclenche que dans la région; quand plusieurs régions couvrent la même clé et la même vitesse, elles recouvrent. C'est ce que signifie l'échantillonnage en couches.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, x=13mm, y=7mm]
+  \foreach \x in {0,1,2,3} { \draw (\x,0) -- (\x,3); }
+  \foreach \y in {0,1,2,3} { \draw (0,\y) -- (3,\y); }
+  \node at (1.5,3.45) {Key range: C2 -- C5};
+  \node[rotate=90] at (-0.7,1.5) {Velocity layer};
+  \node at (-0.35,2.5) {high};
+  \node at (-0.35,1.5) {mid};
+  \node at (-0.35,0.5) {low};
+  \fill[black!18] (0,0) rectangle (1,1);
+  \fill[black!10] (1,0) rectangle (2,1);
+  \fill[black!18] (2,0) rectangle (3,1);
+  \fill[black!10] (0,1) rectangle (1,2);
+  \fill[black!18] (1,1) rectangle (2,2);
+  \fill[black!10] (2,1) rectangle (3,2);
+  \fill[black!18] (0,2) rectangle (1,3);
+  \fill[black!10] (1,2) rectangle (2,3);
+  \fill[black!18] (2,2) rectangle (3,3);
+  \node at (0.5,0.5) {C2};
+  \node at (1.5,0.5) {C3};
+  \node at (2.5,0.5) {C4};
+\end{tikzpicture}
+\end{center}
+
+Chaque cellule est un groupe de « plage de valeurs × couche de vitesse ». Une vraie SFZ n'a pas besoin de remplir la table entière : si seulement C3 à vitesse moyenne est écrit, C4 n'a pas de son ; si seulement la vitesse élevée est écrite, une touche légère ne déclenche pas. Lorsque « certaines clés sonnent, d'autres ne le font pas », vérifiez la couverture de la région avant de soupçonner le moteur.
+
+La clé racine détermine la transposition. Si un échantillon a été enregistré à C3 mais \texttt{pitch\_keycenter} dit 60 (C4), jouer à C3 sonne une octave entière basse. Le rapport de charge d'Yeban effectue une adaptation de notation : lorsque le fichier écrit des noms de clés et que l'échantillon n'a pas de racine intégrée, les preuves sont insuffisantes et aucun changement automatique n'arrive ; le reçu avertit que l'octave peut être éteint. Le modèle de projet prend en charge \texttt{note\_octave\_override}, mais l'interface utilisateur actuelle n'a pas de bouton octave séparé, alors ne vous attendez pas à un clic pour corriger chaque bibliothèque.
+
+La réponse à la vélocité provient de \texttt{amp\_veltrack} (par défaut 100\%, plage $-100$–$100$) plus une table de points optionnelle \texttt{amp\_velcurve\_N}; la sonorité dépendante des clés provient de \texttt{amp\_keytrack} (par défaut 0 dB/key, plage $-96$–$12$). La plupart des bibliothèques n'ont pas besoin de changer; si une couche de vitesse entière est trop forte ou trop douce, inspecter la bibliothèque d'abord, puis envisager de changer le côté Yeban.
+
+\subsection{MPC: l'échantillonnage n'est pas un pack son}
+
+Akai et Roger Linn ont publié le MPC60 en 1988 : échantillonnage 12 bits, seize tampons sensibles à la vitesse, séquenceur intégré et oscillation. DJ Premier, Pete Rock et J Dilla ont tous utilisé des instruments de la série MPC pendant de longues carrières; ce qui a changé la musique n'était pas « il peut échantillonner », mais cet échantillonnage, performance et séquençage est devenu un instrument.
+
+La leçon pour SFZ est directe : une région n'est pas un « fichier son », c'est un déclencheur. Quelle couche racine et vitesse l'échantillon utilise décide ce que vous entendez lorsque vous touchez ce tampon; la sensation du tampon vient de la performance et du timing, pas du format de fichier. La SFZ d'Yeban ne gère que la cartographie de la plage de clés, de la racine, de la vitesse et de l'échantillon; elle ne gère pas le swing MPC. Pour un drag de style MPC, résolvez-le dans le timing MIDI/drum-machine (le chapitre 9 couvre \texttt{micro\_timing\_ticks}); ne vous attendez pas à ce qu'un changement soit apporté à une région SFZ pour la livrer.
+
+Donc, lors de la construction d'un instrument échantillonné, faire deux choses d'abord: choisir la bonne racine et la vitesse couches de sorte que chaque tampon «sent comme cet instrument» quand pressé; puis traiter les performances (vitesse, timing, répétition) comme faisant partie de l'arrangement. Un « sentiment de MPC » n'est pas un ensemble d'échantillons; il s'agit de la sélection d'échantillons plus la performance du tampon plus le timing.
+
+Limites: Yeban n'a actuellement pas d'écran MPC de seize-pad et pas de bouton de bascule MPC. Ce chapitre peut reproduire des couches de cartographie et de vitesse d'échantillonnage; la performance de la calibration et du tampon appartient au côté MIDI/drum-machine. N'utilisez pas un échantillon en boucle pour prétendre qu'il s'agit de « performance MPC ».
+
+\section{Fichiers pris en charge et repli en cas d'échec}
+
+Yeban envoie des échantillons par suffixe: \texttt{.wav}/\texttt{.wave} passer par PCM/float WAV décodage; d'autres formats communs (FLAC, OGG, etc.) passer par le décodeur général. Les deux jambes préservent les canaux, et les échantillons avec plus de deux canaux sont explicitement rejetés plutôt que repliés silencieusement à mono.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.30\linewidth}p{0.60\linewidth}@{}}
+\hline
+Situation & de Yeban behavior \\
+\hline
+Mono/stereo WAV, FLAC, OGG, etc. & Decodes normally; stereo keeps left and right \\
+Sample rate differs from project & No resampling; playback-rate conversion, original rate kept in the report \\
+Sample missing or unreadable & Falls back to a 440 Hz in-memory sine and lists the path under missing; not a silent success \\
+More than two channels & Explicitly rejects that sample \\
+\texttt{sample=*silence} & Built-in silent pseudo-sample: the region exists and triggers, but produces no sound \\
+\texttt{\#include} missing or unmatched & Loading continues; each issue goes into include\_issues \\
+\hline
+\end{tabular}
+\caption{How sample reads succeed and fail}
+\label{tab:sfz-samples}
+\end{table}
+
+Le sinus de repli est un signal diagnostique, pas un timbre de remplacement. Un sinus propre de 440 Hz signifie que l'échantillon n'a pas été lu; inspecter la liste manquante et corriger le chemin ou le fichier au lieu de chercher le QE.
+
+Chaque piste de la base vocale SFZ contient 16 voix. Au-delà de cela, la politique existante de vol remplace les voix anciennes et accumule un nombre de vols. Ce plafond est suffisant pour les arrangements ordinaires, mais de grands ensembles ou des chevauchements à longue portée devraient s'attendre à voler plutôt qu'à une polyphonie infinie.
+
+\screenshot{sample-library-picker}{Le gestionnaire d'instruments est ouvert, les instruments installés sont listés, une entrée a une action charge-à-courant-piste, et la piste actuelle est MIDI.}
+
+
+\section{Comparaison décisionnelle : one-shot, multisample bouclé et multi-micro}
+
+L'échantillonnage ne consiste pas à « toujours plus gros pour être plus réaliste ». Le
+one-shot achète l'impact, le multisample bouclé achète la tenue, le multi-micro achète le
+choix de l'espace. Demandez combien de temps le son doit durer, si l'articulation change et
+si le mix a besoin de choisir une salle.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approche} & \textbf{Atout} & \textbf{Coût / limite} & \textbf{Préférence industrielle et fondement} & \textbf{Entrée dans Yeban} \\
+\midrule
+One-shot & Court, direct et percussif ; les frappes de batterie, effets et phrases brèves gardent leur identité. & Ne peut pas tenir ; variation de hauteur et de vélocité limitée, et la répétition s'entend. & Courant pour la batterie, les percussions et les effets ; fondement : le rôle fondateur du one-shot dans la production rythmique. & Clip audio ou SFZ à zone unique ; jeu par note de base et vélocité. \\
+Multisample bouclé & Tient et couvre les zones et les couches de vélocité ; adapté au piano, aux cordes et aux instruments tenus. & Nombreux fichiers et mapping complexe ; un mauvais point de boucle ou un bord de zone casse le son. & Courant dans les instruments et banques échantillonnés ; fondement : le mapping multisample standard. & Zones, notes de base et couches de vélocité SFZ ; vérifier d'abord les boucles et les bords. \\
+Échantillon multi-micro & Choisit la salle et la profondeur dans le mix ; courant au cinéma et dans l'orchestral. & Fichiers les plus volumineux et chargement le plus lourd ; la phase et l'équilibre des micros demandent un jugement supplémentaire. & Courant dans les banques orchestrales et haut de gamme ; fondement : la pratique du multi-micro. & Disponibilité selon la banque et le mapping SFZ ; ne pas revendiquer la commutation de micros sans mapping. \\
+\bottomrule
+\end{tabular}
+\caption{One-shot, multisample bouclé et multi-micro}
+\label{tab:inst-sample-paths-fr}
+\end{table}
+
+\noindent\textbf{À retenir :} one-shots pour les frappes courtes, multisamples bouclés pour
+les instruments tenus, multi-micro seulement pour le cinéma ou l'orchestral ; ne chargez pas
+une banque orchestrale pour une seule frappe de batterie.
+
+
+\section{Gestion des bibliothèques d'échantillons}
+
+Yeban gère une seule racine de bibliothèque d'échantillon en dehors du répertoire du projet. Lorsqu'aucune bibliothèque n'est installée, le bouton de la bibliothèque d'échantillons de larack de périphérique lit « Télécharger la bibliothèque d'échantillons (environ 9,4 GiB) » ; une fois installé, le même bouton devient « Vérifier la bibliothèque d'échantillons ». Les téléchargements ne se produisent que lorsque l'utilisateur clique, jamais silencieusement en arrière-plan.
+
+Un paquet est vérifié par SHA-256 et la taille avant l'installation; un contrôle échoué n'écrit rien et ne laisse aucun répertoire à moitié installé. Supprimer une bibliothèque énumère les pistes qui lui sont liées et avertit qu'elles perdront leur source; la suppression est explicite, pas le "nettoyage de cache". Les chemins à l'intérieur de la bibliothèque sont stockés par rapport à la racine de la bibliothèque comme \texttt{assets/samples/...}, donc ils survivent à un changement de machine aussi longtemps que la racine est au même endroit. Les chemins absolus en dehors de la bibliothèque ne sont pas migrés et peuvent se rompre ailleurs.
+
+\screenshot{sfz-load-report}{Le récépissé de charge est élargi, montrant le nombre de régions, la source d'échantillon, le nombre de cadres et l'énergie de la sonde; en cas de défaillance, une liste manquante ou incluse est visible.}
+
+\section{Dépannage}
+
+\begin{enumerate}
+\item \textbf{Aucun son à tous} : d'abord confirmer que la piste est en fait liée à une SFZ (pas seulement que le haut "Load SFZ" a été cliqué), puis vérifier la couverture de la région, puis si les échantillons sont manquants.
+\item \textbf{Seulement quelques clés son}: vérifier \texttt{lokey}/\texttt{hikey}. Les bibliothèques en couches n'écrivent généralement pas une région pour chaque demi-ton.
+\item \textbf{Tout est une octave basse/haute}: vérifiez \texttt{pitch\_keycenter} et la notation de la bibliothèque. Il n'y a pas de bouton octave dans l'interface utilisateur actuelle; utilisez d'abord l'indice du reçu.
+\item \textbf{Velocity se sent mal}: vérifiez \texttt{amp\_veltrack} et \texttt{amp\_velcurve\_N}; pas toutes les cartes de bibliothèques 0–127 linéairement.
+\item \textbf{Silent après avoir changé d'ordinateur} : vérifiez si la racine de la bibliothèque a bougé et si le projet stocke un chemin relatif ou un chemin absolu à l'extérieur de la bibliothèque.
+\item \textbf{Bibliothèque installée mais la liste est vide} : cliquez sur « Vérifier la bibliothèque d'échantillons » et vérifiez que la racine est enregistrable et que le paquet est complet ; ne lisez pas une liste vide comme « aucun instrument ».
+\end{enumerate}
+
+\section{Mappage thématique de l'aide}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Section & In-app help anchor \\
+\hline
+What SFZ is, and what it is not & \texttt{sfz-what-it-is} \\
+Three entry points, three destinations & \texttt{sfz-entry-points} \\
+Key ranges, root keys, and velocity layers & \texttt{sfz-zones-velocity} \\
+Supported files and fallbacks & \texttt{sfz-file-fallback} \\
+Sample-library management & \texttt{sfz-library-management} \\
+Troubleshooting & \texttt{sfz-troubleshooting} \\
+\hline
+\end{tabular}
+\caption{Help-topic mapping for Chapter 4}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://sfzformat.com/opcodes/} — SFZ opcode reference: vérifiez la signification réelle de la région, échantillon, pas, vitesse, et les champs connexes un par un.
+\item \url{https://www.soundonsound.com/techniques/sampling} — Prélèvement Sound On Sound: remplir la vitesse d'échantillonnage, les points de boucle, les couches de vitesse et la pratique d'échantillonnage multi-échelle.
+\end{itemize}

@@ -1,0 +1,69 @@
+chapter	section	anchor
+01	Trois chemins de signal	instrument-signal-flow
+01	Pistes et instruments	track-instrument-routing
+01	Six préréglages de synthétiseur d'usine	factory-synth-presets
+01	Enregistrer et charger les préréglages	preset-save-load
+01	Comparaison décisionnelle : échantillonnage, synthèse et modélisation physique	instrument-path-comparison
+02	Chaîne de signal	synth-signal-chain
+02	Les neuf paramètres projectables	synth-parameters
+02	Valeurs paramétriques des six préréglages d'usine	synth-factory-presets
+02	Comparaison décisionnelle : soustractif, FM et table d'ondes	synth-path-comparison
+03	La base commune des six préréglages	voice-common-base
+03	Tableaux paramétriques pour les six préréglages	voice-parameter-tables
+03	Hollow Lead	voice-hollow-lead
+03	Warm Organ	voice-warm-organ
+03	Choir Pad	voice-choir-pad
+03	FM Bell	voice-fm-bell
+03	Glass Pluck	voice-glass-pluck
+03	Sub Bass	voice-sub-bass
+03	Choix et limites de sauvegarde des préréglages	voice-preset-boundary
+04	Qu'est-ce que SFZ, et ce qu'il n'est pas	sfz-what-it-is
+04	Trois points d'entrée, trois destinations	sfz-entry-points
+04	Plages de notes, notes de base et couches de vélocité	sfz-zones-velocity
+04	Fichiers pris en charge et repli en cas d'échec	sfz-file-fallback
+04	Comparaison décisionnelle : one-shot, multisample bouclé et multi-micro	sfz-sample-path-comparison
+04	Gestion des bibliothèques d'échantillons	sfz-library-management
+04	Dépannage	sfz-troubleshooting
+05	L'idée de base de la synthèse modale	modal-basics
+05	Quatre modèles	modal-four-models
+05	Paramètres partagés	modal-shared-params
+05	Excitation et voix	modal-excitation-voices
+05	État actuel : noyau DSP seulement	modal-current-status
+05	Quand l'utiliser	modal-use-cases
+06	Deux itinéraires de timbres	drum-families
+06	Comment les timbres de tambour sont synthétisés	drum-voice-synthesis
+06	Programmation pas à pas	drum-step-sequencing
+06	Préréglages de batterie et résultat de la génération	drum-presets-generation
+06	Utiliser l'interface	drum-dialog
+06	Ce que Yeban n'a pas	drum-current-limits
+07	Périmètre pris en charge	plugin-formats
+07	Entrée et analyse	plugin-scan
+07	Contrat de chargement	plugin-load-contract
+07	Exécution : pas en temps réel, seulement à l'export	plugin-execution
+07	Utiliser l'interface	plugin-workflow
+07	ARA n'est pas un instrument plugin	plugin-ara-boundary
+07	Limites et risques	plugin-limits
+08	Avant de commencer : neuf paramètres et une enveloppe fixe	exercise-common-base
+08	Exercice 1 : La chambre à 4 h du matin (nappe)	exercise-pad
+08	Exercice 2 : Monologue dans un appel sous la pluie (lead)	exercise-lead
+08	Exercice 3 : Après l'arrêt de la boîte à rythmes au sous-sol (basse)	exercise-bass
+08	Audition et contrôles de trois pistes	exercise-three-tracks
+09	Quatre dimensions pour écouter	iconic-listening
+09	TR-808	iconic-drum-808
+09	TR-909	iconic-drum-909
+09	TR-707	iconic-drum-707
+09	LinnDrum	iconic-drum-linn
+09	MPC	iconic-drum-mpc
+09	TB-303	iconic-synth-303
+09	Minimoog	iconic-synth-minimoog
+09	DX7	iconic-synth-dx7
+09	Juno	iconic-synth-juno
+09	Prophet-5	iconic-synth-prophet
+09	Mellotron	iconic-synth-mellotron
+09	Rhodes	iconic-electric-rhodes
+09	Wurlitzer	iconic-electric-wurlitzer
+09	Hammond	iconic-electric-hammond
+09	Six « pourquoi »	iconic-why
+09	Table de correspondance Yeban	iconic-yeban-map
+09	Exercices d'écoute et d'identification	iconic-exercises
+09	Limites des sources et lectures complémentaires	iconic-sources

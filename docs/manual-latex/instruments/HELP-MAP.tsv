@@ -3,9 +3,11 @@ chapter	section	anchor
 01	轨道与乐器	track-instrument-routing
 01	六个工厂合成器预设	factory-synth-presets
 01	预设的保存与加载	preset-save-load
+01	决策对比：采样、合成与物理建模	instrument-path-comparison
 02	信号链	synth-signal-chain
 02	九个可投影参数	synth-parameters
 02	六个工厂预设的参数	synth-factory-presets
+02	决策对比：减法、FM 与波表	synth-path-comparison
 03	六个预设的共同底座	voice-common-base
 03	六个预设的参数总表	voice-parameter-tables
 03	Hollow Lead	voice-hollow-lead
@@ -19,6 +21,7 @@ chapter	section	anchor
 04	三个入口，别走错	sfz-entry-points
 04	音区、根音与力度层	sfz-zones-velocity
 04	支持的文件与失败回退	sfz-file-fallback
+04	决策对比：one-shot、循环采样与多麦克风	sfz-sample-path-comparison
 04	声库管理	sfz-library-management
 04	常见问题排查	sfz-troubleshooting
 05	模态合成的基本思路	modal-basics
