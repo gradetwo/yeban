@@ -8472,6 +8472,11 @@ mod tests {
 
     /// 轨道 id 升序的前 n 个（用于断言确定性顺序）。
     fn simple_snapshot(revision: u64) -> EngineSnapshot {
+        simple_snapshot_at_rate(revision, 48_000)
+    }
+
+    /// 与 [`simple_snapshot`] 同一棵图，只换采样率（T-FIX-73 的换率判据用）。
+    fn simple_snapshot_at_rate(revision: u64, sample_rate: u32) -> EngineSnapshot {
         let master = EntityId::new();
         let track = EntityId::new();
         let mut routing = RoutingGraph {
@@ -8502,7 +8507,7 @@ mod tests {
         );
         EngineSnapshot::from_parts(
             revision,
-            48_000,
+            sample_rate,
             DEFAULT_BLOCK_FRAMES,
             2,
             master,
@@ -9360,6 +9365,44 @@ mod tests {
         assert!(out.iter().all(|&s| s == 0.0), "关闭后仍须是静音");
         rig.runtime.set_band_solo(Some(9));
         assert_eq!(rig.runtime.band_solo(), None, "越界频段须按关闭处理");
+    }
+
+    /// ⭐ 频段独奏（T-FIX-73 / T-FIX-2004605）：工程切采样率后，独奏滤波器必须按新率重配。
+    ///
+    /// 红判据：`EngineRuntime` 只在构造期给 `BandSoloFilter` 一次采样率 ⇒
+    /// 快照从 48 kHz 切到 96 kHz 后，滤波器读到的仍是 48 kHz（中心/Q 全按旧率算）。
+    /// 绿判据：同一 band 在快照边界后读 96 kHz，且 3 162 Hz 处仍 0 dB、十倍频外仍 −20 dB。
+    ///
+    /// 注：核心接线（快照边界调 `band_solo.set_sample_rate`）已由 T-FIX-941 同期的
+    /// b69514490 以改形带入 main；本判据把它钉住，并覆盖原案缺失的引擎层换率路径。
+    #[test]
+    fn band_solo_follows_the_snapshot_sample_rate() {
+        let mut rig = rig();
+        rig.runtime.set_band_solo(Some(5));
+        let center = yeban_dsp::band_solo::band_center_hz(5).expect("频段 5 有中心");
+        assert_eq!(rig.runtime.band_solo.sample_rate(), 48_000.0);
+        assert!(rig.runtime.band_solo.response_db(center).abs() < 0.5);
+
+        rig.slot.publish(simple_snapshot_at_rate(2, 96_000));
+        let mut out = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
+        rig.runtime.process_quantum(&mut out, 2);
+
+        assert_eq!(
+            rig.runtime.band_solo.sample_rate(),
+            96_000.0,
+            "快照换率后独奏滤波器必须跟到新率"
+        );
+        assert_eq!(rig.runtime.band_solo(), Some(5), "换率不得关掉独奏");
+        assert!(
+            rig.runtime.band_solo.response_db(center).abs() < 0.5,
+            "96 kHz 重配后 {center} Hz 应仍 0 dB，实际 {}",
+            rig.runtime.band_solo.response_db(center)
+        );
+        assert!(
+            rig.runtime.band_solo.response_db(center * 10.0) < -20.0,
+            "96 kHz 下高十倍频应仍压 20 dB 以上，实际 {}",
+            rig.runtime.band_solo.response_db(center * 10.0)
+        );
     }
 
     /// ⭐ 频段独奏（Songmap follow-ons (a)）：**事件环里的 `BandSolo` 与直接调用等价**。

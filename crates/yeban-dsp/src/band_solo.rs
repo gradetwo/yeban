@@ -11,7 +11,8 @@
 //! 渲染、不进录音、不改工程。
 //!
 //! 实时纪律（与本 crate 其它器件一致）：`process_in_place` 内零堆分配；
-//! 采样率在构造期给定；`set_band` 只换系数并清状态（换频段时旧递推不带入新频段，
+//! 采样率在构造期给定，并在引擎快照边界随工程采样率用 [`BandSoloFilter::set_sample_rate`]
+//! 重配（独奏中按新率重算中心/Q、清递推状态）；`set_band` 只换系数并清状态（换频段时旧递推不带入新频段，
 //! 避免切换爆音）；无音频设备时滤波器照常存在、只是没有声音可滤（控制面模式下
 //! `process_quantum` 仍被墙钟泵送驱动，状态与有设备时一致）。
 
@@ -50,6 +51,9 @@ pub fn band_q(band: usize) -> Option<f32> {
 ///
 /// 未激活（`band() == None`）时 `process_in_place` 是空操作，输出与输入逐位一致；
 /// 激活时两声道各走同一节 RBJ 带通（状态独立，系数相同）。
+///
+/// 采样率可随工程切换：引擎在每个快照 revision 调 [`BandSoloFilter::set_sample_rate`]，
+/// 独奏中的同一频段会按新率重算中心频率/Q（采样率不变时零开销）。
 pub struct BandSoloFilter {
     filter: Biquad,
     sample_rate: f32,
@@ -80,24 +84,43 @@ impl BandSoloFilter {
         self.sample_rate
     }
 
-    /// 更新采样率（快照边界调用）：非有限 / ≤ 0 时回退到 48 kHz；
-    /// 若已激活某频段，同步按新采样率重算带通系数，否则保持未激活。
+    /// 采样率变化时重新配系数；非法值（非有限 / ≤ 0）忽略，保留原率。
+    ///
+    /// 由引擎在**快照边界**调用（与 `params` / 声相平滑器同一处 revision 门槛）：
+    /// 采样率不变时直接返回，⛔ 不重算 `tan`；独奏中则按新率重配同一频段的
+    /// 中心与 Q 并清递推状态（避免旧率系数带进来的一声爆音）。未激活时只记住
+    /// 新率，下一次 [`Self::set_band`] 直接用新率配系数。
+    ///
+    /// 非法率必须**忽略**而不是回退到 48 kHz：一次瞬态的非法值不得把已武装的
+    /// 独奏打回默认率（T-FIX-73 原案；构造期 `new` 的非法回退不受影响）。
     pub fn set_sample_rate(&mut self, sample_rate: f32) {
-        let sample_rate = if sample_rate.is_finite() && sample_rate > 0.0 {
-            sample_rate
-        } else {
-            DEFAULT_SAMPLE_RATE_HZ
-        };
+        if !sample_rate.is_finite() || sample_rate <= 0.0 {
+            return;
+        }
         if (self.sample_rate - sample_rate).abs() < f32::EPSILON {
             return;
         }
         self.sample_rate = sample_rate;
-        if let Some(band) = self.band
-            && let (Some(fc), Some(q)) = (band_center_hz(band), band_q(band))
-        {
-            let fc = fc.clamp(1.0, self.sample_rate * 0.499);
-            self.filter.bandpass(self.sample_rate, fc, q);
+        if let Some(band) = self.band {
+            self.rebuild_for_band(band);
         }
+    }
+
+    /// 按当前采样率给 `band` 配系数并清状态；频段越界时退回未激活。
+    fn rebuild_for_band(&mut self, band: usize) {
+        let Some(fc) = band_center_hz(band) else {
+            self.band = None;
+            self.filter = Biquad::identity();
+            return;
+        };
+        let Some(q) = band_q(band) else {
+            self.band = None;
+            self.filter = Biquad::identity();
+            return;
+        };
+        let fc = fc.clamp(1.0, self.sample_rate * 0.499);
+        self.filter.bandpass(self.sample_rate, fc, q);
+        self.filter.clear_state();
     }
 
     /// 当前独奏的频段（`None` = 未激活，直通）。
@@ -122,20 +145,8 @@ impl BandSoloFilter {
             self.filter = Biquad::identity();
             return;
         };
-        let Some(fc) = band_center_hz(band) else {
-            self.band = None;
-            self.filter = Biquad::identity();
-            return;
-        };
-        let Some(q) = band_q(band) else {
-            self.band = None;
-            self.filter = Biquad::identity();
-            return;
-        };
-        let fc = fc.clamp(1.0, self.sample_rate * 0.499);
-        self.filter.bandpass(self.sample_rate, fc, q);
-        self.filter.clear_state();
         self.band = Some(band);
+        self.rebuild_for_band(band);
     }
 
     /// 就地滤一对左右声道缓冲（长度取两者较短者）。
@@ -303,6 +314,78 @@ mod tests {
         filter.set_band(None);
         assert_eq!(filter.band(), None, "None 须关闭独奏");
         assert!(!filter.is_active(), "None 之后须未激活");
+    }
+
+    /// 采样率切换后，独奏中的同一频段必须按新率重配：中心仍 0 dB、十倍频仍压 20 dB。
+    /// 未激活时切换只记新率，下一次开独奏直接用新率配系数；非法率不改变已记录值。
+    /// 换率重配必须清递推状态：旧率系数下的历史带入新系数会出一声爆音，换率后的
+    /// 首块输出须与同率新滤波器逐位一致（T-FIX-2004605 残差：原案此点未入 main）。
+    #[test]
+    fn sample_rate_switch_rearms_the_active_band() {
+        let mut filter = BandSoloFilter::new(48_000.0);
+        filter.set_band(Some(5));
+        let center = band_center_hz(5).expect("频段 5 有中心频率");
+        assert!(
+            filter.response_db(center).abs() < 0.5,
+            "48 kHz 下中心应 0 dB，实际 {}",
+            filter.response_db(center)
+        );
+
+        // 先跑一块响信号，把递推状态建起来：不清状态时它会带入新率系数。
+        let input: Vec<f32> = (0..128).map(|i| 0.5 * (i as f32 * 0.05).sin()).collect();
+        let mut left = input.clone();
+        let mut right = input.clone();
+        filter.process_in_place(&mut left, &mut right);
+
+        filter.set_sample_rate(96_000.0);
+        assert_eq!(filter.sample_rate(), 96_000.0);
+        assert_eq!(filter.band(), Some(5), "换率不得关掉独奏");
+        assert!(
+            filter.response_db(center).abs() < 0.5,
+            "96 kHz 重配后 {center} Hz 仍应 0 dB，实际 {}",
+            filter.response_db(center)
+        );
+        assert!(
+            filter.response_db(center * 10.0) < -20.0,
+            "96 kHz 下高十倍频仍应压 20 dB 以上，实际 {}",
+            filter.response_db(center * 10.0)
+        );
+
+        // 换率后首块须与同率新滤波器逐位一致：不清递推状态时这里会红。
+        let mut fresh = BandSoloFilter::new(96_000.0);
+        fresh.set_band(Some(5));
+        let mut want_l = input.clone();
+        let mut want_r = input.clone();
+        fresh.process_in_place(&mut want_l, &mut want_r);
+        let mut got_l = input.clone();
+        let mut got_r = input.clone();
+        filter.process_in_place(&mut got_l, &mut got_r);
+        assert_eq!(
+            got_l, want_l,
+            "换率后左声道首块须与新滤波器逐位一致（状态须清零）"
+        );
+        assert_eq!(
+            got_r, want_r,
+            "换率后右声道首块须与新滤波器逐位一致（状态须清零）"
+        );
+
+        let mut idle = BandSoloFilter::new(48_000.0);
+        idle.set_sample_rate(44_100.0);
+        idle.set_band(Some(5));
+        assert_eq!(idle.sample_rate(), 44_100.0);
+        assert!(
+            idle.response_db(center).abs() < 0.5,
+            "未激活时先换率，开独奏须按 44.1 kHz 配系数，实际 {}",
+            idle.response_db(center)
+        );
+
+        filter.set_sample_rate(0.0);
+        filter.set_sample_rate(f32::NAN);
+        assert_eq!(
+            filter.sample_rate(),
+            96_000.0,
+            "非法率须忽略，不得把已武装的系数打回 48 kHz"
+        );
     }
 
     /// 非法采样率回退到 48 kHz，不 panic、不产 NaN 系数。
