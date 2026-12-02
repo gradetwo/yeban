@@ -1099,23 +1099,47 @@ impl Domain {
         read_only: bool,
         assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
     ) -> Result<(), Fault> {
+        self.open_in_memory_with_assets_and_proposals(path, project, read_only, assets, None)
+    }
+
+    /// 与 [`Self::open_in_memory_with_assets`] **同一条口子**，并消费容器里的
+    /// `proposals.json` 原始字节（T-FIX-2004527）。
+    ///
+    /// 解码口径直接复用 [`store::decode_proposals`]（与 `yeban_open_project` 同一份实现）：
+    /// - `None` ⇒ 空提案集（既有行为不变）；
+    /// - `Some(raw)` ⇒ 按 `proposal::restore_proposals` 恢复未合并提案并写进
+    ///   `Domain::proposals`，损坏或非法段按 `IO_ERROR` 响亮拒绝。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`Self::open_in_memory_with_assets`]，外加 `proposals.json` 损坏/版本不认识/非法类别。
+    pub fn open_in_memory_with_assets_and_proposals(
+        &mut self,
+        path: impl Into<PathBuf>,
+        project: YebanProjectV1,
+        read_only: bool,
+        assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
+        proposals_raw: Option<&[u8]>,
+    ) -> Result<(), Fault> {
         project
             .check_readable()
             .map_err(|error| error::from_model("工程版本门", &error))?;
         project
             .validate()
             .map_err(|error| error::from_model("工程结构校验", &error))?;
+        let path = path.into();
+        let proposals = store::decode_proposals(&path, proposals_raw)?;
         let json = store::serialize_project(&project)?;
         let digest = store::digest_of(json.as_bytes());
         self.reset_history(SessionSeed {
-            path: path.into(),
+            path,
             read_only,
             project,
             digest,
             lock: None,
             history: None,
             assets: assets.into_iter().collect(),
-            proposals: BTreeMap::new(),
+            proposals,
             ephemeral_sample_copy: false,
         })
     }

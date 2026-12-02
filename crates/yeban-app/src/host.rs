@@ -13751,6 +13751,9 @@ pub fn wire_save_with_engine(
         // 既有路径写工程（`embedded_presets` 为空，不新增失败面）。
         #[cfg(not(feature = "in-process-mcp"))]
         let embedded_presets: Vec<(String, Vec<u8>)> = Vec::new();
+        // T-FIX-2004527：无控制面本地保存/另存保留活端口持有的未合并提案段
+        // （挂了控制面权威时 `dispatch_save` 走 `authority.save_to`，由 `Domain` 自己序列化）。
+        let proposals = live_port.as_ref().and_then(|live| live.proposals());
         let request = match live {
             // ⭐ 活会话这一版：工程 ＋ 图谱 ＋ **资产池**（`#132` 补的第三层）。
             Some((project, graph, assets)) => {
@@ -13783,6 +13786,7 @@ pub fn wire_save_with_engine(
                     yeban_model::commit::encode_history_dag(&graph),
                     assets,
                 )
+                .with_proposals(proposals)
                 .with_embedded_presets(embedded_presets)
             }
             // 没有活会话 ⇒ 退回共享的那一份工程（T-ISS-MWW4H8J6：与会话共享同一份
@@ -13791,6 +13795,7 @@ pub fn wire_save_with_engine(
             // ⭐ T-FIX-457：句柄直接交进请求，序列化时只借用 —— 这一步
             // ⛔ 不再整工程深拷贝（`SaveRequest::new_shared`）。
             None => crate::save_action::SaveRequest::new_shared(target, Rc::clone(&port.project))
+                .with_proposals(proposals)
                 .with_embedded_presets(embedded_presets),
         };
         let outcome = crate::save_action::dispatch_save(&request, authority);
@@ -14283,9 +14288,10 @@ impl PortOpenProject {
     /// 从端口借回（[`UndoPort::with_project`]），`after` 自己从端口取快照
     /// （见 [`OpenProjectAfter`]）。
     ///
-    /// 工程 / 资产池 / 内嵌用户预制 **move** 进新会话与端口：内嵌预制的原始字节
+    /// 工程 / 资产池 / 内嵌用户预制 / 未合并提案段 **move** 进新会话与端口：内嵌预制的原始字节
     /// 住在 [`UndoPort::embedded_presets`]（T-FIX-806），供运行期面板与保存回写
-    /// 使用；`history.dag` / `proposals` / `load_notes` 本函数仍**不消费**，随归档
+    /// 使用；提案段（`proposals.json`）原始字节住在 [`UndoPort::proposals`]（T-FIX-2004527），
+    /// 供保存与另存原样保留；`history.dag` / `load_notes` 本函数仍**不消费**，随归档
     /// 一起 drop（会话由 [`UndoSession::open`] 从根提交新建，`history.dag` 不进
     /// 运行期会话 —— 那是启动装配 `open_undo_session` 的另一条腿）。
     ///
@@ -14325,12 +14331,13 @@ impl PortOpenProject {
             ui.set_show_floating_toast(true);
             return Err(message.to_owned());
         }
-        // T-FIX-428：工程、资产池与内嵌用户预制从归档里 **move** 出来
+        // T-FIX-428：工程、资产池、内嵌用户预制与提案段从归档里 **move** 出来
         // （⛔ 不 clone），其余段随归档 drop（见本函数文档）。
         let yeban_model::container::ProjectArchive {
             project,
             assets,
             embedded_presets,
+            proposals,
             ..
         } = archive;
         // ③c 的纯读数先算好（换会话之前借 `project`，换会话之后它已搬进端口）。
@@ -14369,6 +14376,9 @@ impl PortOpenProject {
         // 必须在换会话成功之后写：换会话失败时旧工程与旧预制表都一位不动。
         // 这里保留容器原始字节，运行期面板解析与后续保存回写共用这一份。
         self.port.replace_embedded_presets(embedded_presets);
+        // T-FIX-2004527：未合并提案段随新会话**替换**换入（`None` = 新工程无提案段）。
+        // 必须在换会话成功之后写：换会话失败时旧工程与旧提案段一位不动。
+        self.port.replace_proposals(proposals);
         // ⭐ T-FIX-797：换工程 = 换会话 ⇒ 脏标记基线必须跟着换成**新会话的当前
         // `head` / 指纹**。否则「保存 A → 运行中打开 B → 不编辑 → 退出」仍拿 A 的
         // 保存点比 B 的头 ⇒ 误报未保存。口径与 `wire_quit_guard` 的初值逐字一致

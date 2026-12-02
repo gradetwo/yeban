@@ -469,6 +469,9 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
     // T-FIX-806：启动 `--open` 也是 GUI 打开工程的一条腿 —— 内嵌用户预制必须
     // 与工程一起进运行期端口，否则面板 / 保存侧拿不到副本。
     undo_port.replace_embedded_presets(loaded.archive.embedded_presets.clone());
+    // T-FIX-2004527：未合并提案段同样随 `--open` 进运行期端口，保证无控制面本地保存/另存
+    // 不会把容器里的 `proposals.json` 静默写空。
+    undo_port.replace_proposals(loaded.archive.proposals.clone());
     // ⭐ 任务单 `#136`：把**音频片段字节的来源**交给引擎宿主 —— 就是上面那一池
     // （`UndoPort::asset_bytes`，⛔ 不复制第二份字节）。来源必须在 `start` **之前**
     // 接上：`reload` 的第 1.3 步要当场给快照注入 `ClipContent::Audio` 的 PCM。
@@ -1506,7 +1509,7 @@ fn mount_in_process_mcp(
             std::path::PathBuf::from(format!("sample:{}", sample.name())),
         ),
     };
-    let mounted = match mcp_mount::InProcessMcp::start_for_project(
+    let mounted = match mcp_mount::InProcessMcp::start_for_project_with_proposals(
         requested,
         loaded.archive.project.clone(),
         source,
@@ -1514,6 +1517,9 @@ fn mount_in_process_mcp(
         // 工程经内嵌控制面导出时片段会被当静音（`unsupported: ["audioClips"]`）。
         // 来源与保存路径读的是**同一份** `ProjectArchive::assets`（`#132` 的三层之一）。
         loaded.archive.assets.clone(),
+        // ⭐ T-FIX-2004527：容器里的 `proposals.json` 跟着工程一起进控制面权威
+        // （`Domain::proposals`），否则 `--open` 重开后 `yeban_list_proposals` 与抽屉为 0。
+        loaded.archive.proposals.as_deref(),
     ) {
         Ok(mounted) => mounted,
         // 工程被别的形态排他持有 ⇒ **只**拒绝控制面，界面照常启动。

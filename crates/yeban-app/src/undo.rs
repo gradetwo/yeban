@@ -400,6 +400,10 @@ pub struct UndoPort {
     /// 空 `Vec` 是**一等状态**（新工程 / 内置样本没有内嵌副本）—— 打开时
     /// **替换**整表，⛔ 不合并到上一个工程的预制，避免跨工程串包。
     embedded_presets: RefCell<Vec<(String, Vec<u8>)>>,
+    /// ⭐ 工程容器里的未合并提案段（`proposals.json` 原始字节，T-FIX-2004527）：
+    /// 打开工程时随归档换入，供无控制面本地保存与另存原样写回，避免 GUI 打开再保存
+    /// 把未合并提案段静默抹掉。打开新工程时**替换**（`None` = 新工程没有提案段）。
+    proposals: RefCell<Option<Vec<u8>>>,
     /// 最近一次诊断包导出的可见回执；宿主在 `perform` 之后读它上屏。
     last_diagnostics_export: RefCell<Option<DiagnosticsExport>>,
     /// ⭐ 判据注入开关（T-FIX-303）：非零 ⇒ 下一次 `commit_ops*` 无条件返回
@@ -423,6 +427,7 @@ impl UndoPort {
             last_origin: RefCell::new(None),
             assets: RefCell::new(Vec::new()),
             embedded_presets: RefCell::new(Vec::new()),
+            proposals: RefCell::new(None),
             last_diagnostics_export: RefCell::new(None),
             #[cfg(feature = "test-support")]
             refuse_next_commit: Cell::new(false),
@@ -446,6 +451,7 @@ impl UndoPort {
             last_origin: RefCell::new(None),
             assets: RefCell::new(Vec::new()),
             embedded_presets: RefCell::new(Vec::new()),
+            proposals: RefCell::new(None),
             last_diagnostics_export: RefCell::new(None),
             #[cfg(feature = "test-support")]
             refuse_next_commit: Cell::new(false),
@@ -519,6 +525,19 @@ impl UndoPort {
     #[must_use]
     pub fn embedded_presets(&self) -> Vec<(String, Vec<u8>)> {
         self.embedded_presets.borrow().clone()
+    }
+
+    /// 用一份归档的提案段（`proposals.json` 原始字节）替换运行期副本（T-FIX-2004527）。
+    ///
+    /// `None` = 新工程没有提案段（⛔ 不是保留上一份工程的提案）。
+    pub fn replace_proposals(&self, proposals: Option<Vec<u8>>) {
+        *self.proposals.borrow_mut() = proposals;
+    }
+
+    /// 当前端口持有的未合并提案段原始字节（保存 / 另存回写用）。
+    #[must_use]
+    pub fn proposals(&self) -> Option<Vec<u8>> {
+        self.proposals.borrow().clone()
     }
 
     /// 池里某个哈希的字节（判据 / 渲染读回用；不在池里 ⇒ `None`）。

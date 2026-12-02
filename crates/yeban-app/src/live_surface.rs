@@ -1081,7 +1081,7 @@ impl LiveAdminSurface {
             let archive = yeban_model::container::ProjectArchive {
                 project: save_source.clone(),
                 history_dag: yeban_model::commit::encode_history_dag(&port.graph()),
-                proposals: None,
+                proposals: port.proposals(),
                 assets,
                 embedded_presets,
                 load_notes: Vec::new(),

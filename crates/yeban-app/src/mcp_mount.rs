@@ -835,13 +835,39 @@ impl InProcessMcp {
         source: SessionSource,
         assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
     ) -> Result<Option<Self>, MountError> {
+        Self::start_for_project_with_proposals(requested, project, source, assets, None)
+    }
+
+    /// 与 [`Self::start_for_project`] 同一条挂载路径，但把容器里的 `proposals.json`
+    /// 原始字节一并交进控制面会话（T-FIX-2004527）。
+    ///
+    /// GUI `--open` 打开带未合并提案（例如 `kind=preset`）的 `.yeban` 容器时，
+    /// 必须通过本入口把 `archive.proposals` 装入 `Domain::proposals`，否则重开后
+    /// `yeban_list_proposals` 与提案抽屉会读到 0 条。
+    ///
+    /// # Errors
+    ///
+    /// 同 [`Self::start_for_project`]，外加 `proposals.json` 损坏/不合法时拒绝挂载。
+    pub fn start_for_project_with_proposals(
+        requested: bool,
+        project: YebanProjectV1,
+        source: SessionSource,
+        assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
+        proposals: Option<&[u8]>,
+    ) -> Result<Option<Self>, MountError> {
         match plan(requested)? {
             HttpStartup::Disabled => Ok(None),
             HttpStartup::Enabled => {
                 // 取锁先于绑 socket：这是 fail-closed 的方向（少一个监听口，不是多一个）。
                 let lock = acquire_session_lock(&source)?;
                 let read_only = source.session_read_only();
-                let dispatcher = session_dispatcher(&project, source.path(), read_only, assets)?;
+                let dispatcher = session_dispatcher_with_proposals(
+                    &project,
+                    source.path(),
+                    read_only,
+                    assets,
+                    proposals,
+                )?;
                 Self::start(dispatcher, lock).map(Some)
             }
         }
@@ -1097,11 +1123,22 @@ fn acquire_session_lock(source: &SessionSource) -> Result<Option<AcquiredLock>, 
 /// `mcp_mount/embedded_sfz_tools.rs` 直接调用这**一个**函数（⛔ 不在测试里复制装配）。
 /// 它仍然不是公开 API（`pub(crate)` 不出 crate），生产调用点仍只有
 /// [`InProcessMcp::start_for_project`] 一处。
+#[cfg(test)]
 pub(crate) fn session_dispatcher(
     project: &YebanProjectV1,
     path: &Path,
     read_only: bool,
     assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
+) -> Result<Dispatcher, MountError> {
+    session_dispatcher_with_proposals(project, path, read_only, assets, None)
+}
+
+pub(crate) fn session_dispatcher_with_proposals(
+    project: &YebanProjectV1,
+    path: &Path,
+    read_only: bool,
+    assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
+    proposals: Option<&[u8]>,
 ) -> Result<Dispatcher, MountError> {
     let token = BearerToken::generate().token;
     // scope 给全：`ui:inject` 的硬禁**不在这里**判，而在 `security::authorize`
@@ -1115,7 +1152,13 @@ pub(crate) fn session_dispatcher(
     let provider_assets = Arc::new(asset_map.clone());
     dispatcher
         .domain_mut()
-        .open_in_memory_with_assets(path.to_path_buf(), project.clone(), read_only, asset_map)
+        .open_in_memory_with_assets_and_proposals(
+            path.to_path_buf(),
+            project.clone(),
+            read_only,
+            asset_map,
+            proposals,
+        )
         .map_err(|fault| MountError::Domain(format!("{fault:?}")))?;
     // ⭐ 整曲总览图 Phase 1：注入真实 provider（设计稿 §8）。磁盘腿 SFZ 解析
     // 的工程目录 = 会话工程文件所在目录；内存会话（标签路径）没有目录 ⇒ `None`。

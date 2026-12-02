@@ -247,6 +247,22 @@ impl SaveRequest {
     pub fn embedded_presets(&self) -> &[(String, Vec<u8>)] {
         &self.embedded_presets
     }
+
+    /// 显式接收保存时要保留的未合并提案段（`proposals.json` 原始字节，T-FIX-2004527）。
+    ///
+    /// 无控制面本地保存 / 另存路径由活端口（[`crate::undo::UndoPort::proposals`]）
+    /// 原样交出；`None` = 容器里没有提案段。
+    #[must_use]
+    pub fn with_proposals(mut self, proposals: Option<Vec<u8>>) -> Self {
+        self.proposals = proposals;
+        self
+    }
+
+    /// 当前请求带的提案段原始字节（判据读回）。
+    #[must_use]
+    pub fn proposals(&self) -> Option<&[u8]> {
+        self.proposals.as_deref()
+    }
 }
 
 /// 一次用户保存的结果（**界面拿它渲染状态文本**，不是内部日志）。

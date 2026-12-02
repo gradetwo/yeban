@@ -858,7 +858,7 @@ fn load_container(
 /// - 有段 ⇒ 按 [`super::proposal::restore_proposals`] 恢复；段损坏 / 版本
 ///   不认识 / 内容越界 ⇒ `IO_ERROR` **响亮拒绝打开** —— 与
 ///   [`decode_history_dag`] 同一口径：静默忽略等于把用户未决的工作悄悄丢掉。
-fn decode_proposals(
+pub(super) fn decode_proposals(
     path: &Path,
     raw: Option<&[u8]>,
 ) -> Result<BTreeMap<EntityId, super::proposal::Proposal>, Fault> {
