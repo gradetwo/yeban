@@ -16883,6 +16883,12 @@ fn apply_demo_download_event(
 
     let started = std::time::Instant::now();
     let entry_index = incoming.entry_index;
+    // ⭐ T-FIX-1081：全局在途状态要带 demo 名；在改 state 之前从同一份数据现读。
+    let demo_title = data
+        .borrow()
+        .demos
+        .get(entry_index)
+        .map_or_else(String::new, |entry| entry.title.clone());
     let mut finished_size = None;
     let (state, terminal_fields): (DemoDownloadState, Option<Vec<String>>) = match incoming.event {
         DownloadEvent::Progress { received, total } => {
@@ -16912,6 +16918,11 @@ fn apply_demo_download_event(
             ]),
         ),
     };
+    // 在 `state` 移进 entry 之前留下进度读数，供状态栏全局在途状态使用。
+    let progress = match &state {
+        DemoDownloadState::Downloading { received, total } => Some((*received, *total)),
+        _ => None,
+    };
     {
         let mut guard = data.borrow_mut();
         let Some(entry) = guard.demos.get_mut(entry_index) else {
@@ -16929,7 +16940,18 @@ fn apply_demo_download_event(
             entry.size_bytes = Some(size);
         }
     }
-    // 终态才撤取消把手并写常驻回执；Progress 只刷卡片，⛔ 不刷屏回执区。
+    // ⭐ T-FIX-1081：Progress 也写**全局在途状态**（状态栏两行 + 结构化回执），
+    // 离开演示分类 / 取消选中后仍可查；文案没变就不重写，⛔ 不逐帧刷屏到不可读。
+    if let Some((received, total)) = progress {
+        let (receipt, human) = demo_download_in_progress_status(&demo_title, received, total);
+        if ui.get_module_status_text().as_str() != human {
+            ui.set_module_status(receipt.into());
+            ui.set_module_status_text(human.into());
+            // 在途是中性状态，不是错误档（与 T-FIX-936 的 in-progress 同口径）。
+            ui.set_module_status_succeeded(true);
+        }
+    }
+    // 终态才撤取消把手并写常驻回执（apply_module_receipt 会替换上面的在途两行）。
     if terminal_fields.is_some() {
         flags.borrow_mut().remove(&entry_index);
     }
@@ -19173,6 +19195,36 @@ pub fn stems_mkdir_failure_message(lang: crate::cli::Language) -> &'static str {
             "Stem-Export nicht gestartet: Der Stem-Ausgabeordner konnte nicht erstellt werden. Prüfe, ob der Ausgabeordner beschreibbar ist, oder versuche einen anderen Ort."
         }
     }
+}
+
+/// ⭐ T-FIX-1081：一条下载中的**全局在途状态**（纯函数，判据钉文案与字段）。
+///
+/// 与 T-FIX-936 的 `report_stems_progress` 同通道：`module-status` 写结构化回执、
+/// `module-status-text` 写人话，两行都在状态栏常驻，离开演示分类/取消选中仍可查。
+/// `total=None` 如实写"总量未知"，⛔ 不编造数字。
+#[must_use]
+pub fn demo_download_in_progress_status(
+    title: &str,
+    received: u64,
+    total: Option<u64>,
+) -> (String, String) {
+    use crate::startup_chooser::DemoDownloadState;
+    let progress = DemoDownloadState::Downloading { received, total }.progress_text();
+    let human = format!("正在下载演示工程「{title}」：{progress}（回到演示分类选中该条目可取消）");
+    // 回执字段用 `:` 分隔 ⇒ 标题里的冒号不能混进语法；人话行仍用原标题。
+    let field_title = title.replace(':', "_").replace('"', "'");
+    let total_field = total.map_or_else(|| "unknown".to_owned(), |bytes| bytes.to_string());
+    let receipt = module_receipt(
+        "demo-download",
+        &[
+            "outcome=in-progress".to_owned(),
+            format!("demo={field_title}"),
+            format!("received={received}"),
+            format!("total={total_field}"),
+            "cancel=startup-demo-cancel-download-button".to_owned(),
+        ],
+    );
+    (receipt, human)
 }
 
 /// 分轨导出在途进度写点（T-FIX-936：常驻状态行 ＋ 结构化回执，⛔ 不走 toast）。
@@ -48539,5 +48591,46 @@ mod t_fix_458_acceptance_pin {
             .text_in(ZhCn),
             "音源库扫描失败：permission denied"
         );
+    }
+}
+
+#[cfg(test)]
+mod demo_download_status_tests {
+    /// ⭐ T-FIX-1081 红对照：在途状态必须带 demo 名、进度与取消可达路径，
+    /// 且总量未知时如实写"总量未知"（⛔ 不编造数字）。
+    #[test]
+    fn demo_download_in_progress_status_is_global_and_honest() {
+        let (receipt, human) =
+            super::demo_download_in_progress_status("潮", 1_572_864, Some(24_117_248));
+        assert!(receipt.contains("outcome=in-progress"), "{receipt}");
+        assert!(receipt.contains("demo=潮"), "{receipt}");
+        assert!(receipt.contains("received=1572864"), "{receipt}");
+        assert!(receipt.contains("total=24117248"), "{receipt}");
+        assert!(
+            receipt.contains("cancel=startup-demo-cancel-download-button"),
+            "{receipt}"
+        );
+        assert!(human.contains("潮"), "{human}");
+        assert!(human.contains("1.5 MB / 23.0 MB"), "{human}");
+        assert!(human.contains("回到演示分类选中该条目可取消"), "{human}");
+
+        let (unknown_receipt, unknown_human) =
+            super::demo_download_in_progress_status("失重", 4096, None);
+        assert!(
+            unknown_receipt.contains("total=unknown"),
+            "{unknown_receipt}"
+        );
+        assert!(unknown_human.contains("总量未知"), "{unknown_human}");
+        // 总量未知时不得出现假的总量读数。
+        assert!(!unknown_human.contains(" / 0"), "{unknown_human}");
+    }
+
+    /// ⭐ T-FIX-1081：状态回执字段里的冒号不能破坏 `:` 分隔语法；人话行仍用原标题。
+    #[test]
+    fn demo_download_status_escapes_colon_in_title() {
+        let (receipt, human) = super::demo_download_in_progress_status("A:B", 1, Some(2));
+        assert!(receipt.contains("demo=A_B"), "{receipt}");
+        assert!(!receipt.contains("demo=A:B"), "{receipt}");
+        assert!(human.contains("A:B"), "{human}");
     }
 }
