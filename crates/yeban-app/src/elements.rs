@@ -4224,6 +4224,29 @@ impl ElementRegistry {
             "下载音源包",
             false,
         );
+        // T-FIX-106：下载行的三个动作 —— 暂停（留断点）/ 继续（从断点续传）/ 取消（清断点）。
+        // 只在该行有下载活动时存在 ⇒ `available_at_start = false`。
+        registry.add(
+            "sound-library-pause-button",
+            ElementKind::Button,
+            "dialogs/sound_library_dialog.slint",
+            "暂停下载（保留断点）",
+            false,
+        );
+        registry.add(
+            "sound-library-resume-button",
+            ElementKind::Button,
+            "dialogs/sound_library_dialog.slint",
+            "继续下载（从断点续传）",
+            false,
+        );
+        registry.add(
+            "sound-library-cancel-button",
+            ElementKind::Button,
+            "dialogs/sound_library_dialog.slint",
+            "取消下载（删除断点）",
+            false,
+        );
         // 「用到当前轨」：装好的那一行给的一次点击（面板打开时存在；没有目标轨时仍存在、
         // 点了如实报"先在混音台选一条轨" ⇒ 注册表不按"可用"过滤它）。
         registry.add(

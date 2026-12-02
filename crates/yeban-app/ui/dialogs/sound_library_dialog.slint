@@ -54,6 +54,14 @@ export component SoundLibraryDialog inherits Rectangle {
     // ---- 下载进度（宿主写：正在下的包 id + 百分比，-1 = 没在下）-----------
     in property <string> downloading-id: "";
     in property <int> download-progress: -1;
+    // T-FIX-106：当前这次下载是否停在暂停态（状态区据此把「暂停」换成「继续」）
+    in property <bool> download-paused: false;
+    // T-FIX-106：逐行下载状态（与 pack-ids 同序同长，宿主投影好再灌进来）
+    // 标签形如 `下载中 42%` / `已暂停 · 已下 12.1 / 67.1 MiB` / `可续传 · 已下 12.1 MiB`
+    in property <[string]> row-labels;
+    in property <[int]> row-percents;
+    // 0 = 无下载活动，1 = 下载中，2 = 已暂停，3 = 可续传
+    in property <[int]> row-kinds;
     // ---- 状态行（宿主写：最近一次操作的真实结果）--------------------------
     in property <string> status: "";
     in property <bool> status-is-error: false;
@@ -88,6 +96,10 @@ export component SoundLibraryDialog inherits Rectangle {
     callback download-all();
     /// `T-FIX-554`：取消当前单包 / 一键下载（由宿主置位取消把手）。
     callback cancel-download();
+    // T-FIX-106：暂停留断点、取消清断点、继续从断点续传
+    callback pause-download();
+    callback resume-download(string);
+    callback cancel-pack-download(string);
     /// 把这一件**装好的**音源用到混音台当前那条轨上（一次点击）。
     callback use-pack(string);
 
@@ -1061,26 +1073,31 @@ export component SoundLibraryDialog inherits Rectangle {
                         }
                     }
 
-                    // 正在下的包：进度条 + 读数（替换下载钮的位置）
-                    if !root.pack-installed[i] && root.downloading-id == root.pack-ids[i] : Rectangle {
-                        x: root.list-w - 104px;
+                    // 下载状态区（T-FIX-106）：下载中 / 已暂停 / 可续传 三种行都走这里。
+                    // 标签与百分比由宿主投影（`sound_library::project_row_state`）后灌入，
+                    // ⛔ 界面不自己算状态，否则两处口径迟早打架。
+                    if !root.pack-installed[i] && root.row-kinds[i] != 0 : Rectangle {
+                        x: root.list-w - 182px;
                         y: 0;
-                        width: 92px;
+                        width: 170px;
                         height: parent.height;
                         background: transparent;
 
+                        // 本件进度条（百分比未知时只留底槽，不拿 0 冒充）
                         Rectangle {
                             x: 0;
-                            y: 12px;
-                            width: 92px;
-                            height: 6px;
+                            y: 6px;
+                            width: 170px;
+                            height: 5px;
                             background: Tokens.bg-void;
                             border-radius: 3px;
 
                             Rectangle {
                                 x: 0;
                                 y: 0;
-                                width: 92px * Math.max(0, Math.min(100, root.download-progress)) / 100;
+                                width: root.row-percents[i] >= 0
+                                    ? 170px * Math.max(0, Math.min(100, root.row-percents[i])) / 100
+                                    : 0px;
                                 height: parent.height;
                                 background: Tokens.gold;
                                 border-radius: 3px;
@@ -1089,20 +1106,123 @@ export component SoundLibraryDialog inherits Rectangle {
 
                         UiText {
                             x: 0;
-                            y: 24px;
-                            width: 92px;
-                            height: 16px;
-                            text: root.download-progress >= 0
-                                ? @tr("下载中") + " " + root.download-progress + "%"
-                                : @tr("下载中");
+                            y: 13px;
+                            width: 170px;
+                            height: 14px;
+                            text: root.row-labels[i];
                             color: Tokens.ink-2;
                             font-size: Tokens.font-size-xs;
-                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+
+                        // 「暂停」：只在正在下的时候出现（下载中 → 暂停，断点保留）
+                        if root.row-kinds[i] == 1 : Rectangle {
+                            x: 0;
+                            y: 29px;
+                            width: 96px;
+                            height: 22px;
+                            background: Tokens.bg-raised;
+                            border-radius: Tokens.radius-sm;
+                            border-width: 1px;
+                            border-color: Tokens.gold;
+                            accessible-role: button;
+                            property <string> row-suffix: "-" + i;
+                            accessible-id: "sound-library-pause-button" + self.row-suffix;
+                            accessible-label: @tr("暂停下载");
+                            accessible-action-default => { root.pause-download(); }
+
+                            UiText {
+                                x: 0;
+                                y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                text: @tr("暂停");
+                                color: Tokens.gold-bright;
+                                font-size: Tokens.font-size-xs;
+                                horizontal-alignment: center;
+                            }
+
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => { root.pause-download(); }
+                            }
+                        }
+
+                        // 「继续」：已暂停 / 可续传时出现（从 `.part` 的断点接着下）
+                        if root.row-kinds[i] == 2 || root.row-kinds[i] == 3 : Rectangle {
+                            x: 0;
+                            y: 29px;
+                            width: 96px;
+                            height: 22px;
+                            background: Tokens.bg-raised;
+                            border-radius: Tokens.radius-sm;
+                            border-width: 1px;
+                            border-color: Tokens.gold;
+                            accessible-role: button;
+                            property <string> row-suffix: "-" + i;
+                            accessible-id: "sound-library-resume-button" + self.row-suffix;
+                            accessible-label: @tr("继续下载");
+                            accessible-action-default => { root.resume-download(root.pack-ids[i]); }
+
+                            UiText {
+                                x: 0;
+                                y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                text: @tr("继续");
+                                color: Tokens.gold-bright;
+                                font-size: Tokens.font-size-xs;
+                                horizontal-alignment: center;
+                            }
+
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => { root.resume-download(root.pack-ids[i]); }
+                            }
+                        }
+
+                        // 取消：暂停留断点、取消**清**断点 —— 两个动作必须分开摆
+                        Rectangle {
+                            x: 102px;
+                            y: 29px;
+                            width: 68px;
+                            height: 22px;
+                            background: Tokens.bg-void;
+                            border-radius: Tokens.radius-sm;
+                            border-width: 1px;
+                            border-color: Tokens.gold-deep;
+                            accessible-role: button;
+                            property <string> row-suffix: "-" + i;
+                            accessible-id: "sound-library-cancel-button" + self.row-suffix;
+                            accessible-label: @tr("取消下载");
+                            accessible-action-default => { root.cancel-pack-download(root.pack-ids[i]); }
+
+                            UiText {
+                                x: 0;
+                                y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                text: @tr("取消");
+                                color: Tokens.ink-1;
+                                font-size: Tokens.font-size-xs;
+                                horizontal-alignment: center;
+                            }
+
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => { root.cancel-pack-download(root.pack-ids[i]); }
+                            }
                         }
                     }
 
-                    // 下载钮
-                    if !root.pack-installed[i] && root.downloading-id != root.pack-ids[i] : Rectangle {
+                    // 下载钮（这一行没有下载活动时才出现）
+                    if !root.pack-installed[i] && root.row-kinds[i] == 0 : Rectangle {
                         x: root.list-w - 104px;
                         y: 12px;
                         width: 92px;

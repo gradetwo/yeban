@@ -783,6 +783,15 @@ export component MainWindow inherits Window {
     in-out property <[bool]> sound-pack-installed: [];
     in-out property <string> sound-downloading-id: "";
     in-out property <int> sound-download-progress: -1;
+    // T-FIX-106：当前那次下载是否停在暂停态（行显示「已暂停 · 已下 X」）
+    in-out property <bool> sound-download-paused: false;
+    // T-FIX-106：逐行的下载状态投影（与 sound-pack-ids 同序、同长）。
+    // 标签形如 `下载中 42%` / `已暂停 · 已下 12.1 / 67.1 MiB` / `可续传 · 已下 12.1 MiB`；
+    // 空串 = 这一行没有下载活动（显示「下载」按钮）。百分比 `-1` = 未知。
+    in-out property <[string]> sound-pack-row-labels: [];
+    in-out property <[int]> sound-pack-row-percents: [];
+    // 行状态种类：0 = 无下载活动，1 = 下载中，2 = 已暂停，3 = 可续传（有断点未下完）
+    in-out property <[int]> sound-pack-row-kinds: [];
     in-out property <string> sound-library-status: "";
     in-out property <bool> sound-library-status-is-error: false;
     // 下载失败时"还能一键重来的那一件"（宿主在失败时填包 id，成功/新下载时清空）
@@ -1365,6 +1374,10 @@ export component MainWindow inherits Window {
     callback sound-library-download-all();
     // `T-FIX-554`：取消当前单包 / 一键下载（宿主置位取消把手）。
     callback sound-library-cancel-download();
+    // T-FIX-106：暂停 / 继续 / 按行取消（暂停留断点、取消清断点、继续从断点续传）
+    callback sound-library-pause-download();
+    callback sound-library-resume-download(string);
+    callback sound-library-cancel-pack-download(string);
     // 装好的音源 ⇒ 一次点击用到混音台当前轨（见 `host::wire_sound_library_dialog_with`）
     callback sound-library-use-pack(string);
     // 缺音源救援面板的动作（接线见 `host::wire_missing_sounds_dialog`）：
@@ -3709,6 +3722,10 @@ export component MainWindow inherits Window {
             pack-installed: root.sound-pack-installed;
             downloading-id: root.sound-downloading-id;
             download-progress: root.sound-download-progress;
+            download-paused: root.sound-download-paused;
+            row-labels: root.sound-pack-row-labels;
+            row-percents: root.sound-pack-row-percents;
+            row-kinds: root.sound-pack-row-kinds;
             status: root.sound-library-status;
             status-is-error: root.sound-library-status-is-error;
             retry-pack-id: root.sound-library-retry-id;
@@ -3726,6 +3743,9 @@ export component MainWindow inherits Window {
             filter-changed(text) => { root.sound-library-filter-changed(text); }
             download-all => { root.sound-library-download-all(); }
             cancel-download => { root.sound-library-cancel-download(); }
+            pause-download => { root.sound-library-pause-download(); }
+            resume-download(id) => { root.sound-library-resume-download(id); }
+            cancel-pack-download(id) => { root.sound-library-cancel-pack-download(id); }
             use-pack(id) => { root.sound-library-use-pack(id); }
         }
 

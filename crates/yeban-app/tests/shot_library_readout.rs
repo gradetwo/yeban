@@ -9,6 +9,7 @@
 
 use std::rc::Rc;
 
+use slint::{Model as _, ModelRc, VecModel};
 use yeban_app::bridge;
 use yeban_app::bridge::ViewState;
 use yeban_app::host;
@@ -38,11 +39,14 @@ fn shot_library_readout_and_retry() {
     // 直接 `set_sound_library_open(true)` 只会把面板挂上，列表永远是空的 —— 上一版
     // 截图里"已安装"一片空白就是这么来的（不是产品缺陷，是取景方式错了）。
     ui.invoke_open_sound_library();
-    // 正在下载：进度条 + 一条真实形状的读数（与 `format_download_readout` 同格式）。
+    // 正在下载：进度条 + 一条真实形状的读数（T-FIX-106：行状态走 project_row_state 投影）。
     ui.set_sound_downloading_id("karoryfer-emilyguitar".into());
     ui.set_sound_download_progress(42);
     ui.set_sound_library_status(
-        yeban_app::sound_library::format_download_readout(
+        yeban_app::sound_library::format_pack_download_readout(
+            None,
+            "karoryfer-emilyguitar",
+            None,
             42,
             12_700_000,
             Some(70_000_000),
@@ -51,6 +55,34 @@ fn shot_library_readout_and_retry() {
         .into(),
     );
     ui.set_sound_library_status_is_error(false);
+    {
+        let ids: Vec<String> = ui
+            .get_sound_pack_ids()
+            .iter()
+            .map(|id| id.to_string())
+            .collect();
+        let mut labels: Vec<slint::SharedString> = vec![slint::SharedString::default(); ids.len()];
+        let mut percents: Vec<i32> = vec![-1; ids.len()];
+        let mut kinds: Vec<i32> = vec![0; ids.len()];
+        if let Some(row) = ids.iter().position(|id| id == "karoryfer-emilyguitar") {
+            let state = yeban_app::sound_library::project_row_state(
+                "karoryfer-emilyguitar",
+                "karoryfer-emilyguitar",
+                false,
+                42,
+                12_700_000,
+                Some(70_000_000),
+                0,
+            )
+            .expect("正在下载的行必须有状态");
+            labels[row] = state.label.as_str().into();
+            percents[row] = state.percent;
+            kinds[row] = 1;
+        }
+        ui.set_sound_pack_row_labels(ModelRc::new(VecModel::from(labels)));
+        ui.set_sound_pack_row_percents(ModelRc::new(VecModel::from(percents)));
+        ui.set_sound_pack_row_kinds(ModelRc::new(VecModel::from(kinds)));
+    }
     let frame = live.window().capture().expect("抓帧（下载中）");
     write_artifact("shot-library-readout", &frame).expect("写截图工件（下载中）");
 

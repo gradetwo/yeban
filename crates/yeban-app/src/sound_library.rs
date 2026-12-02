@@ -235,6 +235,13 @@ pub enum SoundError {
     NotFound(String),
     /// 用户请求取消（`T-FIX-554`）：传输在下一块读取前退出，临时区由 [`download_pack`] 清空。
     Cancelled,
+    /// 用户按了暂停（`T-FIX-106`）：`.part` 与已下字节**原样保留**，等待续传。
+    ///
+    /// ⛔ 不是失败：界面据此把行标成「已暂停 · 已下 X」，并给出继续入口。
+    Paused {
+        /// 暂停那一刻 `.part` 里的字节数（＝续传起点）。
+        downloaded: u64,
+    },
 }
 
 impl SoundError {
@@ -264,6 +271,33 @@ impl SoundError {
             Self::BuiltInNotDeletable => "内置音色库不可删除".to_owned(),
             Self::NotFound(id) => format!("找不到要删除的音源库：{id}"),
             Self::Cancelled => "已取消（未安装、未留下半成品）".to_owned(),
+            Self::Paused { downloaded } => format!(
+                "已暂停：已下 {}（断点已保留，点「继续」接着下）",
+                format_size(*downloaded)
+            ),
+        }
+    }
+
+    /// 这个失败**要不要把 `.part` 留下来当断点**（T-FIX-106 判据 6 的唯一口径）。
+    ///
+    /// 留：暂停、以及传输/落盘这类**可重试**的中断（网络断、超时、读流失败）——
+    /// 几百 MiB 的包重下一次代价极高，留下来的字节下次用 `Range` 接着用。
+    ///
+    /// 删：取消（用户明确不要了）、以及**已判定不可用**的归档（超限 / 非 https /
+    /// 压缩壳 / 摘要或大小不符 / 结构损坏）—— 那些字节再续也没用，留着只会让
+    /// 下一次续传拼出一个注定校验不过的文件。
+    #[must_use]
+    pub fn keeps_part(&self) -> bool {
+        match self {
+            Self::Paused { .. } | Self::Download(_) | Self::Io(_) => true,
+            Self::Cancelled
+            | Self::SizeMismatch { .. }
+            | Self::ChecksumMismatch { .. }
+            | Self::BadArchive(_)
+            | Self::DownloadTooLarge { .. }
+            | Self::InsecureUrl(_)
+            | Self::BuiltInNotDeletable
+            | Self::NotFound(_) => false,
         }
     }
 }
@@ -781,18 +815,402 @@ fn extract_and_place(
     })
 }
 
+// ===========================================================================
+// T-FIX-106：暂停 / 取消 / 断点续传的控制面
+// ===========================================================================
+
+/// 下载控制信号（下载线程每 64 KiB 块读一次，无锁）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DownloadSignal {
+    /// 继续（默认）。
+    #[default]
+    Continue,
+    /// 暂停：停手但**保留** `.part`，已下字节就是断点。
+    Pause,
+    /// 取消：停手并**删除** `.part`。
+    Cancel,
+}
+
+impl DownloadSignal {
+    fn as_u8(self) -> u8 {
+        match self {
+            Self::Continue => 0,
+            Self::Pause => 1,
+            Self::Cancel => 2,
+        }
+    }
+
+    fn from_u8(raw: u8) -> Self {
+        match raw {
+            1 => Self::Pause,
+            2 => Self::Cancel,
+            _ => Self::Continue,
+        }
+    }
+}
+
+/// 跨线程的下载控制句柄：界面写、下载线程读。
+#[derive(Clone, Debug, Default)]
+pub struct DownloadControl {
+    flag: std::sync::Arc<std::sync::atomic::AtomicU8>,
+}
+
+impl DownloadControl {
+    /// 新建一个「继续」态的控制句柄。
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 当前信号。
+    #[must_use]
+    pub fn signal(&self) -> DownloadSignal {
+        DownloadSignal::from_u8(self.flag.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// 写一个信号（界面侧）。
+    pub fn request(&self, signal: DownloadSignal) {
+        self.flag
+            .store(signal.as_u8(), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// 请求暂停（保留断点）。
+    pub fn pause(&self) {
+        self.request(DownloadSignal::Pause);
+    }
+
+    /// 清掉暂停 / 取消，回到继续态。
+    pub fn resume(&self) {
+        self.request(DownloadSignal::Continue);
+    }
+
+    /// 请求取消（删除断点）。
+    pub fn cancel(&self) {
+        self.request(DownloadSignal::Cancel);
+    }
+
+    /// 是否处于暂停态。
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        matches!(self.signal(), DownloadSignal::Pause)
+    }
+
+    /// 是否处于取消态。
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        matches!(self.signal(), DownloadSignal::Cancel)
+    }
+}
+
+/// 一次下载过程中**必须让人看见**的事实（⛔ 不许静默）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DownloadNotes {
+    /// 续传时服务器没给 206 / 远端长度与登记不符 ⇒ 已丢弃旧字节、从零重下。
+    /// 值是**被丢弃**的字节数。
+    pub restart_from_zero: Option<u64>,
+    /// 服务器没给 `Content-Length`、目录也没登记 ⇒ 总量未知（读数写「总量未知」）。
+    pub total_unknown: bool,
+}
+
+impl DownloadNotes {
+    /// 界面状态行用的一句话；没有任何异常时是空串。
+    #[must_use]
+    pub fn message(&self) -> String {
+        let mut parts: Vec<String> = Vec::with_capacity(2);
+        if let Some(dropped) = self.restart_from_zero {
+            parts.push(format!(
+                "服务器不支持断点续传（或远端已变），已丢弃旧的 {} 从头重下",
+                format_size(dropped)
+            ));
+        }
+        if self.total_unknown {
+            parts.push("服务器与目录都没给总量，只能显示已下字节".to_owned());
+        }
+        parts.join("；")
+    }
+}
+
+/// 暂存区根（`<library>/.incoming`）：`.part` / `.zip` 的唯一落点。
+#[must_use]
+pub fn staging_root(roots: &SoundRoots) -> std::path::PathBuf {
+    roots.library_root.join(STAGING_DIR_NAME)
+}
+
+/// 某包在暂存区里的 `.part` 路径（唯一拼法，⛔ 不许调用方自己拼）。
+#[must_use]
+pub fn staged_part_path(roots: &SoundRoots, pack_id: &str) -> std::path::PathBuf {
+    staging_root(roots).join(format!("{pack_id}.zip.part"))
+}
+
+/// 某包断点已下的字节数（没有 `.part` 或读不到 ⇒ 0）。
+#[must_use]
+pub fn staged_part_len(roots: &SoundRoots, pack_id: &str) -> u64 {
+    fs::metadata(staged_part_path(roots, pack_id))
+        .map(|meta| meta.len())
+        .unwrap_or(0)
+}
+
+/// 丢掉某包在暂存区里的半成品（`.part` ＋ 改名后的 `.zip`）。
+pub fn discard_staging(roots: &SoundRoots, pack_id: &str) -> u64 {
+    let part = staged_part_path(roots, pack_id);
+    let dropped = fs::metadata(&part).map(|meta| meta.len()).unwrap_or(0);
+    let _ = fs::remove_file(&part);
+    let _ = fs::remove_file(staging_root(roots).join(format!("{pack_id}.zip")));
+    dropped
+}
+
+/// 续传时该发的 `Range` 头；`resume_from == 0` 时不发（`None`）。
+#[must_use]
+pub fn range_header(resume_from: u64) -> Option<String> {
+    (resume_from > 0).then(|| format!("bytes={resume_from}-"))
+}
+
+/// 解析 `Content-Range: bytes 100-999/1000` 的**起点**。
+#[must_use]
+pub fn parse_content_range_start(value: Option<&str>) -> Option<u64> {
+    let rest = value?.trim().strip_prefix("bytes")?.trim_start();
+    let range = rest.split('/').next()?;
+    let start = range.split('-').next()?;
+    start.trim().parse::<u64>().ok()
+}
+
+/// 解析 `Content-Range: bytes 100-999/1000` 的**总量**（`*` ⇒ `None`）。
+#[must_use]
+pub fn parse_content_range_total(value: Option<&str>) -> Option<u64> {
+    let rest = value?.trim().strip_prefix("bytes")?.trim_start();
+    let total = rest.split('/').nth(1)?;
+    let total = total.trim();
+    if total == "*" {
+        return None;
+    }
+    total.parse::<u64>().ok()
+}
+
+/// 一次续传尝试的判定结果（判据 5 的**唯一**决策表，纯函数好钉）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResumePlan {
+    /// 从文件里的哪个字节开始写（0 ＝ 从零重下）。
+    pub start_at: u64,
+    /// 要不要把旧字节丢掉（非 0 时界面必须响亮说明）。
+    pub restart_from_zero: bool,
+    /// 响应侧给的总量（`None` ＝ 服务器也没说）。
+    pub total: Option<u64>,
+}
+
+/// 续传决策（HTTP 状态 ＋ `Content-Range` ＋ 登记长度 ⇒ 怎么下）。
+#[must_use]
+pub fn resume_plan(
+    resume_from: u64,
+    status: u16,
+    content_range: Option<&str>,
+    registry_size: u64,
+) -> ResumePlan {
+    if resume_from == 0 {
+        return ResumePlan {
+            start_at: 0,
+            restart_from_zero: false,
+            total: None,
+        };
+    }
+    if status != 206 {
+        return ResumePlan {
+            start_at: 0,
+            restart_from_zero: true,
+            total: None,
+        };
+    }
+    let start = parse_content_range_start(content_range);
+    let total = parse_content_range_total(content_range);
+    if start != Some(resume_from) {
+        return ResumePlan {
+            start_at: 0,
+            restart_from_zero: true,
+            total,
+        };
+    }
+    if registry_size > 0 && total.is_some_and(|total| total != registry_size) {
+        return ResumePlan {
+            start_at: 0,
+            restart_from_zero: true,
+            total,
+        };
+    }
+    ResumePlan {
+        start_at: resume_from,
+        restart_from_zero: false,
+        total,
+    }
+}
+
+// ===========================================================================
+// T-FIX-106：界面读数 / 行状态 / 大小口径（唯一换算处，纯函数好钉）
+// ===========================================================================
+
+/// 目录行的大小口径（判据 3）。
+#[must_use]
+pub fn format_pack_size(size_bytes: u64, size_is_unpacked_total: bool) -> String {
+    if size_bytes == 0 {
+        return "大小未知".to_owned();
+    }
+    if size_is_unpacked_total {
+        format!("解压后约 {}", format_size(size_bytes))
+    } else {
+        format_size(size_bytes)
+    }
+}
+
+/// 一个包的下载行状态种类（判据 4）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoundRowKind {
+    /// 正在下这一件。
+    Downloading,
+    /// 暂停在这一件上（断点已留）。
+    Paused,
+    /// 没有在跑，但暂存区里有断点 ⇒ 可续传。
+    Resumable,
+}
+
+/// 行状态投影结果（界面直接照抄，⛔ 不在 slint 里算）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SoundRowState {
+    /// 状态种类。
+    pub kind: SoundRowKind,
+    /// 行内徽标文字（`下载中 42%` / `已暂停 · 已下 12.1 / 67.1 MiB` / `可续传 · 已下 12.1 MiB`）。
+    pub label: String,
+    /// 行进度条百分比；`-1` ＝ 未知（⛔ 不拿 0 冒充）。
+    pub percent: i32,
+}
+
+/// 一件包的行状态投影（判据 4 的**唯一**口径）。
+#[must_use]
+pub fn project_row_state(
+    pack_id: &str,
+    active_pack_id: &str,
+    paused: bool,
+    percent: i32,
+    downloaded: u64,
+    total: Option<u64>,
+    staged_part_len: u64,
+) -> Option<SoundRowState> {
+    if !active_pack_id.is_empty() && pack_id == active_pack_id {
+        if paused {
+            return Some(SoundRowState {
+                kind: SoundRowKind::Paused,
+                label: format!("已暂停 · {}", done_of(downloaded, total)),
+                percent,
+            });
+        }
+        let label = if percent >= 0 {
+            format!("下载中 {percent}%")
+        } else {
+            "下载中".to_owned()
+        };
+        return Some(SoundRowState {
+            kind: SoundRowKind::Downloading,
+            label,
+            percent,
+        });
+    }
+    if staged_part_len > 0 {
+        return Some(SoundRowState {
+            kind: SoundRowKind::Resumable,
+            label: format!("可续传 · 已下 {}", format_size(staged_part_len)),
+            percent: download_percent(staged_part_len, total),
+        });
+    }
+    None
+}
+
+/// 「已下 X / Y」；总量未知时如实写「总量未知」（判据 B）。
+#[must_use]
+pub fn done_of(downloaded: u64, total: Option<u64>) -> String {
+    match total {
+        Some(total) if total > 0 => {
+            format!("已下 {} / {}", format_size(downloaded), format_size(total))
+        }
+        _ => format!("已下 {} / 总量未知", format_size(downloaded)),
+    }
+}
+
+/// 一次下载的完整读数（判据 2 的**唯一**口径）。
+#[must_use]
+pub fn format_pack_download_readout(
+    index: Option<(usize, usize)>,
+    name: &str,
+    finished: Option<usize>,
+    percent: i32,
+    done: u64,
+    total: Option<u64>,
+    bytes_per_sec: Option<u64>,
+) -> String {
+    let mut parts: Vec<String> = Vec::with_capacity(6);
+    if let Some((current, count)) = index {
+        parts.push(format!("第 {current} / {count} 个"));
+    }
+    if !name.trim().is_empty() {
+        parts.push(name.trim().to_owned());
+    }
+    if let Some(finished) = finished {
+        parts.push(format!("已完成 {finished} 件"));
+    }
+    let over_declared = total.is_some_and(|total| total > 0 && done > total);
+    if percent >= 0 && !over_declared {
+        parts.push(format!("{percent}%"));
+    }
+    match total {
+        Some(total) if total > 0 && done > total => parts.push(format!(
+            "已下 {} / 宣称 {}（超出 {}）",
+            format_size(done),
+            format_size(total),
+            format_size(done - total)
+        )),
+        Some(total) if total > 0 => parts.push(done_of(done, Some(total))),
+        _ => parts.push(done_of(done, None)),
+    }
+    if let Some(rate) = bytes_per_sec.filter(|rate| *rate > 0) {
+        parts.push(format!("{}/s", format_size(rate)));
+    }
+    parts.join(" · ")
+}
+
+/// 「全部下载」的待办集合（判据 1 的**唯一**口径）：**尊重当前过滤词**。
+#[must_use]
+pub fn filter_pending_packs<'a, F>(
+    packs: &'a [CatalogPack],
+    filter: &str,
+    is_installed: F,
+) -> Vec<&'a CatalogPack>
+where
+    F: Fn(&CatalogPack) -> bool,
+{
+    let needle = filter.trim().to_lowercase();
+    packs
+        .iter()
+        .filter(|pack| {
+            if !needle.is_empty()
+                && !pack.id.to_lowercase().contains(&needle)
+                && !pack.name.to_lowercase().contains(&needle)
+                && !pack.version.to_lowercase().contains(&needle)
+                && !pack.description.to_lowercase().contains(&needle)
+            {
+                return false;
+            }
+            !is_installed(pack)
+        })
+        .collect()
+}
+
 /// 下载一个包并安装：字节先落临时区 `.part`，下完改名 `.zip`，再走
-/// [`install_pack_archive`] 的校验 + 解包 + 落位。任何失败都把临时
-/// 文件清掉，已安装区一位不动。`progress` 在每块字节后回调
+/// [`install_pack_archive`] 的校验 + 解包 + 落位。`progress` 在每块字节后回调
 /// `(已下字节, 总字节)`（总字节取响应头，缺失时用目录登记值）。
 pub fn download_pack(
     pack: &CatalogPack,
     roots: &SoundRoots,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<InstalledLibrary, SoundError> {
-    // 兼容旧调用：没有取消把手 ⇒ 一个永远不置位的 `CancelFlag`（行为与旧版逐字相同）。
-    let cancel = crate::demo_download::CancelFlag::new();
-    download_pack_cancellable(pack, roots, &cancel, progress)
+    let control = DownloadControl::new();
+    let mut notes = DownloadNotes::default();
+    download_pack_controlled(pack, roots, &control, &mut notes, progress)
 }
 
 /// 可取消的 [`download_pack`]（`T-FIX-554`）：`cancel` 置位后传输在下一块前退出，
@@ -803,18 +1221,45 @@ pub fn download_pack_cancellable(
     cancel: &crate::demo_download::CancelFlag,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<InstalledLibrary, SoundError> {
-    fs::create_dir_all(roots.library_root.join(STAGING_DIR_NAME))
-        .map_err(|err| SoundError::Io(format!("建临时区失败：{err}")))?;
-    let staging_root = roots.library_root.join(STAGING_DIR_NAME);
-    let part_path = staging_root.join(format!("{}.zip.part", pack.id));
-    let zip_path = staging_root.join(format!("{}.zip", pack.id));
-    let outcome = if cancel.is_cancelled() {
+    let control = DownloadControl::new();
+    let mut notes = DownloadNotes::default();
+    download_pack_impl(pack, roots, &control, Some(cancel), &mut notes, progress)
+}
+
+/// 支持暂停 / 取消 / 断点续传的 [`download_pack`]（`T-FIX-106`）。
+///
+/// `.part` 不再无条件删除：**暂停**与可重试的传输中断会把它留下当断点（下次
+/// `Range` 接着下）；只有**取消**和"已判定不可用"的失败才清掉。已安装区始终一位不动。
+pub fn download_pack_controlled(
+    pack: &CatalogPack,
+    roots: &SoundRoots,
+    control: &DownloadControl,
+    notes: &mut DownloadNotes,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<InstalledLibrary, SoundError> {
+    download_pack_impl(pack, roots, control, None, notes, progress)
+}
+
+fn download_pack_impl(
+    pack: &CatalogPack,
+    roots: &SoundRoots,
+    control: &DownloadControl,
+    cancel: Option<&crate::demo_download::CancelFlag>,
+    notes: &mut DownloadNotes,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<InstalledLibrary, SoundError> {
+    let staging = staging_root(roots);
+    fs::create_dir_all(&staging).map_err(|err| SoundError::Io(format!("建临时区失败：{err}")))?;
+    let part_path = staging.join(format!("{}.zip.part", pack.id));
+    let zip_path = staging.join(format!("{}.zip", pack.id));
+    let cancelled = || control.is_cancelled() || cancel.is_some_and(|flag| flag.is_cancelled());
+    let outcome = if cancelled() {
         Err(SoundError::Cancelled)
     } else {
-        download_to_file(pack, &part_path, cancel, progress)
+        download_to_file(pack, &part_path, control, cancel, notes, progress)
             .and_then(|()| {
                 // 字节已下完但用户恰在此刻取消 ⇒ 不进入安装（⛔ 不让"取消"装出一个包）。
-                if cancel.is_cancelled() {
+                if cancelled() {
                     return Err(SoundError::Cancelled);
                 }
                 fs::rename(&part_path, &zip_path)
@@ -822,7 +1267,10 @@ pub fn download_pack_cancellable(
             })
             .and_then(|()| install_pack_archive(pack, &zip_path, roots))
     };
-    let _ = fs::remove_file(&part_path);
+    // T-FIX-106 / 判据 6：断点的去留只有一条口径 —— 见 `SoundError::keeps_part`。
+    if !outcome.as_ref().is_err_and(SoundError::keeps_part) {
+        let _ = fs::remove_file(&part_path);
+    }
     let _ = fs::remove_file(&zip_path);
     outcome
 }
@@ -842,34 +1290,37 @@ fn classify_content_encoding(value: Option<&str>) -> Result<(), String> {
     }
 }
 
-/// [`download_pack`] 的传输段：流式写 `.part`，进度逐块回调。
+/// [`download_pack`] 的传输段：流式写 `.part`，支持 `Range` 续传与暂停/取消。
 fn download_to_file(
     pack: &CatalogPack,
     part_path: &Path,
-    cancel: &crate::demo_download::CancelFlag,
+    control: &DownloadControl,
+    cancel: Option<&crate::demo_download::CancelFlag>,
+    notes: &mut DownloadNotes,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<(), SoundError> {
+    let is_cancelled = || control.is_cancelled() || cancel.is_some_and(|flag| flag.is_cancelled());
     // 取消先于任何 I/O：预置的取消请求不得建临时文件 / 发网络请求。
-    if cancel.is_cancelled() {
+    if is_cancelled() {
         return Err(SoundError::Cancelled);
     }
     // P1-7：scheme 白名单只允 https（明文 / file:// 等一律拒），在发起任何请求前。
     if !is_https_url(&pack.url) {
         return Err(SoundError::InsecureUrl(pack.url.clone()));
     }
+    let resume_from = fs::metadata(part_path).map(|meta| meta.len()).unwrap_or(0);
     let agent = http_agent(None);
-    let mut response = agent
-        .get(&pack.url)
+    let mut request = agent.get(&pack.url);
+    if let Some(header) = range_header(resume_from) {
+        request = request.header("Range", &header);
+    }
+    let mut response = request
         .call()
         .map_err(|err| SoundError::Download(err.to_string()))?;
     let final_url = ureq::ResponseExt::get_uri(&response).to_string();
     if !is_https_url(&final_url) {
         return Err(SoundError::InsecureUrl(final_url));
     }
-    // T-FIX-58：本构建的 ureq 只开 rustls、**没有** gzip/brotli 解压特性
-    //（见 workspace Cargo.toml 的 default-features=false）。若服务器对 `.zip`
-    // 再套一层 Content-Encoding，读到的就是压缩壳而不是归档本体：字节数、
-    // sha256、大小对账会全错位。这里在写任何字节前明确拒绝，⛔ 不静默装坏包。
     if let Some(encoding) = response
         .headers()
         .get("content-encoding")
@@ -878,20 +1329,57 @@ fn download_to_file(
     {
         return Err(SoundError::Download(detail));
     }
-    let total = response.body().content_length().or(if pack.size_bytes > 0 {
+    let status = response.status().as_u16();
+    let content_range = response
+        .headers()
+        .get("content-range")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let plan = resume_plan(
+        resume_from,
+        status,
+        content_range.as_deref(),
+        pack.size_bytes,
+    );
+    if plan.restart_from_zero {
+        notes.restart_from_zero = Some(resume_from);
+    }
+    let response_total = plan.total.or_else(|| {
+        response
+            .body()
+            .content_length()
+            .map(|len| plan.start_at + len)
+    });
+    let total = response_total.or(if pack.size_bytes > 0 {
         Some(pack.size_bytes)
     } else {
         None
     });
+    if total.is_none() {
+        notes.total_unknown = true;
+    }
     let mut reader = response.body_mut().as_reader();
-    let mut out = fs::File::create(part_path)
-        .map_err(|err| SoundError::Io(format!("建临时文件失败：{err}")))?;
-    let mut downloaded: u64 = 0;
+    let mut out = if plan.start_at > 0 {
+        fs::OpenOptions::new()
+            .append(true)
+            .open(part_path)
+            .map_err(|err| SoundError::Io(format!("打开断点文件失败：{err}")))?
+    } else {
+        fs::File::create(part_path)
+            .map_err(|err| SoundError::Io(format!("建临时文件失败：{err}")))?
+    };
+    let mut downloaded: u64 = plan.start_at;
     let mut buffer = [0u8; 64 * 1024];
     loop {
-        // `T-FIX-554`：每块读之前检查；取消 ⇒ 调用方清 `.part`、不落安装区。
-        if cancel.is_cancelled() {
+        if is_cancelled() {
+            out.flush()
+                .map_err(|err| SoundError::Io(format!("写临时文件失败：{err}")))?;
             return Err(SoundError::Cancelled);
+        }
+        if control.is_paused() {
+            out.flush()
+                .map_err(|err| SoundError::Io(format!("写临时文件失败：{err}")))?;
+            return Err(SoundError::Paused { downloaded });
         }
         let read = reader
             .read(&mut buffer)
@@ -899,9 +1387,6 @@ fn download_to_file(
         if read == 0 {
             break;
         }
-        // P1-7：边读边累计，超限**立即**中止（先于写盘）—— 旧代码没有上限，
-        // 一个失控/恶意响应会把磁盘写满。这里的 .part 是临时区，超限后由
-        // download_pack 的收尾统一清掉，⛔ 不落进已安装区。
         let Some(next) = accumulate_within_limit(downloaded, read as u64, MAX_DOWNLOAD_BYTES)
         else {
             return Err(SoundError::DownloadTooLarge {
@@ -915,6 +1400,14 @@ fn download_to_file(
     }
     out.flush()
         .map_err(|err| SoundError::Io(format!("写临时文件失败：{err}")))?;
+    if let Some(declared) = response_total
+        && declared > 0
+        && downloaded != declared
+    {
+        return Err(SoundError::Download(format!(
+            "下载不完整：收到 {downloaded} 字节 / 服务器宣称 {declared} 字节（断点已保留，可继续）"
+        )));
+    }
     Ok(())
 }
 
@@ -1720,8 +2213,17 @@ mod tests {
             url: "http://example.invalid/pack.zip".to_owned(),
         };
         let mut progress = |_done: u64, _total: Option<u64>| {};
+        let control = DownloadControl::new();
         let cancel = crate::demo_download::CancelFlag::new();
-        match download_to_file(&pack, &part, &cancel, &mut progress) {
+        let mut notes = DownloadNotes::default();
+        match download_to_file(
+            &pack,
+            &part,
+            &control,
+            Some(&cancel),
+            &mut notes,
+            &mut progress,
+        ) {
             Err(SoundError::InsecureUrl(url)) => assert_eq!(url, pack.url),
             other => panic!("必须因非 https 被拒，实得：{other:?}"),
         }
@@ -1795,6 +2297,209 @@ mod tests {
             .filter(|name| name.contains("backup") || name.starts_with("extract"))
             .collect();
         assert!(leftovers.is_empty(), "临时区不得残留：{leftovers:?}");
+    }
+
+    // -----------------------------------------------------------------------
+    // T-FIX-106 判据 1-6：过滤批量 / 读数带名 / 大小口径 / 行状态 / 续传 / 断点去留
+    // -----------------------------------------------------------------------
+
+    fn t106_pack(id: &str, name: &str, version: &str, description: &str, size: u64) -> CatalogPack {
+        CatalogPack {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            description: description.to_owned(),
+            version: version.to_owned(),
+            size_bytes: size,
+            sha256: "a".repeat(64),
+            url: format!("https://example.invalid/{id}.zip"),
+        }
+    }
+
+    #[test]
+    fn batch_pending_respects_the_search_filter() {
+        let packs = vec![
+            t106_pack(
+                "karoryfer-emilyguitar",
+                "Emilyguitar",
+                "Guitar",
+                "CC0 · 120 files",
+                103_484_350,
+            ),
+            t106_pack(
+                "sfizz-drumset",
+                "Drumset",
+                "Drums",
+                "CC-BY · 40 files",
+                20_000_000,
+            ),
+            t106_pack(
+                "pianobook-uke",
+                "Ukulele",
+                "Keys",
+                "CC0 · 12 files",
+                5_000_000,
+            ),
+        ];
+        assert_eq!(filter_pending_packs(&packs, "", |_| false).len(), 3);
+        let hit = filter_pending_packs(&packs, "emily", |_| false);
+        assert_eq!(hit.len(), 1, "过滤词必须只留命中项");
+        assert_eq!(hit[0].id, "karoryfer-emilyguitar");
+        assert_eq!(filter_pending_packs(&packs, "drums", |_| false).len(), 1);
+        assert_eq!(filter_pending_packs(&packs, "cc-by", |_| false).len(), 1);
+        assert_eq!(filter_pending_packs(&packs, "UKULELE", |_| false).len(), 1);
+        assert!(
+            filter_pending_packs(&packs, "emily", |p| p.id.starts_with("karoryfer")).is_empty()
+        );
+        assert_eq!(filter_pending_packs(&packs, "   ", |_| false).len(), 3);
+    }
+
+    #[test]
+    fn batch_readout_always_carries_the_file_name() {
+        let line = format_pack_download_readout(
+            Some((2, 3)),
+            "karoryfer-emilyguitar",
+            Some(1),
+            42,
+            12_700_000,
+            Some(70_000_000),
+            Some(3_400_000),
+        );
+        assert_eq!(
+            line,
+            "第 2 / 3 个 · karoryfer-emilyguitar · 已完成 1 件 · 42% · 已下 12.1 MiB / 66.8 MiB · 3.2 MiB/s"
+        );
+        let unknown = format_pack_download_readout(None, "Drumset", None, -1, 2048, None, None);
+        assert_eq!(unknown, "Drumset · 已下 2.0 KiB / 总量未知");
+        assert!(unknown.starts_with("Drumset · "));
+        let over = format_pack_download_readout(None, "Uke", None, -1, 200, Some(100), None);
+        assert_eq!(over, "Uke · 已下 200 B / 宣称 100 B（超出 100 B）");
+    }
+
+    #[test]
+    fn pack_size_reports_the_download_unit() {
+        assert_eq!(format_pack_size(103_484_350, false), "98.7 MiB");
+        assert_eq!(format_pack_size(125_500_000, true), "解压后约 119.7 MiB");
+        assert_eq!(format_pack_size(0, false), "大小未知");
+        assert_eq!(format_pack_size(0, true), "大小未知");
+    }
+
+    #[test]
+    fn row_state_projection_follows_progress_and_pause() {
+        let id = "karoryfer-emilyguitar";
+        let start =
+            project_row_state(id, id, false, 0, 1_000, Some(70_000_000), 0).expect("下载中");
+        assert_eq!(start.kind, SoundRowKind::Downloading);
+        assert_eq!(start.label, "下载中 0%");
+        let mid =
+            project_row_state(id, id, false, 42, 29_000_000, Some(70_000_000), 0).expect("下载中");
+        assert_eq!(mid.kind, SoundRowKind::Downloading);
+        assert_eq!((mid.label.as_str(), mid.percent), ("下载中 42%", 42));
+        let paused = project_row_state(id, id, true, 42, 29_000_000, Some(70_000_000), 29_000_000)
+            .expect("已暂停");
+        assert_eq!(paused.kind, SoundRowKind::Paused);
+        assert_eq!(paused.label, "已暂停 · 已下 27.7 MiB / 66.8 MiB");
+        let unknown = project_row_state(id, id, true, -1, 2048, None, 2048).expect("已暂停");
+        assert_eq!(unknown.label, "已暂停 · 已下 2.0 KiB / 总量未知");
+        assert_eq!(unknown.percent, -1);
+        let resumable =
+            project_row_state(id, "", false, -1, 0, Some(70_000_000), 29_000_000).expect("可续传");
+        assert_eq!(resumable.kind, SoundRowKind::Resumable);
+        assert_eq!(resumable.label, "可续传 · 已下 27.7 MiB");
+        assert!(project_row_state(id, "", false, -1, 0, None, 0).is_none());
+        assert!(project_row_state(id, "other-pack", false, 42, 1, Some(2), 0).is_none());
+    }
+
+    #[test]
+    fn resume_sends_range_and_restarts_loudly() {
+        assert_eq!(range_header(0), None);
+        assert_eq!(range_header(29_000_000).as_deref(), Some("bytes=29000000-"));
+        let hit = resume_plan(
+            29_000_000,
+            206,
+            Some("bytes 29000000-103484349/103484350"),
+            103_484_350,
+        );
+        assert_eq!(hit.start_at, 29_000_000);
+        assert!(!hit.restart_from_zero);
+        assert_eq!(hit.total, Some(103_484_350));
+        let miss = resume_plan(29_000_000, 200, None, 103_484_350);
+        assert_eq!(miss.start_at, 0);
+        assert!(miss.restart_from_zero);
+        let off = resume_plan(
+            29_000_000,
+            206,
+            Some("bytes 100-103484349/103484350"),
+            103_484_350,
+        );
+        assert_eq!(off.start_at, 0);
+        assert!(off.restart_from_zero);
+        let changed = resume_plan(
+            29_000_000,
+            206,
+            Some("bytes 29000000-99999999/100000000"),
+            103_484_350,
+        );
+        assert_eq!(changed.start_at, 0);
+        assert!(changed.restart_from_zero);
+        assert_eq!(parse_content_range_total(Some("bytes 0-99/*")), None);
+        assert_eq!(parse_content_range_start(Some("garbage")), None);
+        assert_eq!(parse_content_range_start(Some("bytes 0-99/100")), Some(0));
+        let notes = DownloadNotes {
+            restart_from_zero: Some(29_000_000),
+            total_unknown: true,
+        };
+        let text = notes.message();
+        assert!(text.contains("不支持断点续传"), "{text}");
+        assert!(text.contains("27.7 MiB"), "{text}");
+        assert!(text.contains("都没给总量"), "{text}");
+    }
+
+    #[test]
+    fn pause_keeps_the_breakpoint_cancel_drops_it() {
+        assert!(SoundError::Paused { downloaded: 1 }.keeps_part());
+        assert!(SoundError::Download("网络断了".to_owned()).keeps_part());
+        assert!(SoundError::Io("写盘失败".to_owned()).keeps_part());
+        assert!(!SoundError::Cancelled.keeps_part());
+        assert!(!SoundError::DownloadTooLarge { limit: 1 }.keeps_part());
+        assert!(!SoundError::InsecureUrl("http://x".to_owned()).keeps_part());
+        assert!(!SoundError::BadArchive("坏包".to_owned()).keeps_part());
+        assert!(
+            !SoundError::ChecksumMismatch {
+                expected: "a".to_owned(),
+                actual: "b".to_owned()
+            }
+            .keeps_part()
+        );
+        assert!(
+            !SoundError::SizeMismatch {
+                expected: 1,
+                actual: 2
+            }
+            .keeps_part()
+        );
+
+        let fixture = TestRoots::new("t106-cancel-drops-part");
+        let roots = &fixture.roots;
+        let part = staged_part_path(roots, "p");
+        fs::create_dir_all(staging_root(roots)).expect("建暂存区");
+        fs::write(&part, b"half").expect("写断点");
+        assert_eq!(staged_part_len(roots, "p"), 4, "断点字节数就是续传起点");
+        let control = DownloadControl::new();
+        control.cancel();
+        let mut notes = DownloadNotes::default();
+        let mut progress = |_done: u64, _total: Option<u64>| {};
+        let pack = t106_pack("p", "P", "v", "", 8);
+        match download_pack_controlled(&pack, roots, &control, &mut notes, &mut progress) {
+            Err(SoundError::Cancelled) => {}
+            other => panic!("取消必须先于任何网络请求被识别，实得：{other:?}"),
+        }
+        assert!(!part.exists(), "取消必须删掉断点");
+
+        fs::write(&part, b"half").expect("重新写断点");
+        assert_eq!(staged_part_len(roots, "p"), 4);
+        assert_eq!(discard_staging(roots, "p"), 4);
+        assert!(!part.exists());
+        assert_eq!(staged_part_len(roots, "p"), 0);
     }
 }
 

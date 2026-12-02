@@ -134,6 +134,11 @@ fn lengths(values: &[f32]) -> ModelRc<f32> {
     ModelRc::new(VecModel::from(values.to_vec()))
 }
 
+/// `[int]` 属性 ← `&[i32]`（T-FIX-106 的下载行百分比与状态种类数组）。
+fn ints(values: &[i32]) -> ModelRc<i32> {
+    ModelRc::new(VecModel::from(values.to_vec()))
+}
+
 /// `[bool]` 属性 ← `&[bool]`（过载锁存：`track-meter-overs`）。
 fn booleans(values: &[bool]) -> ModelRc<bool> {
     ModelRc::new(VecModel::from(values.to_vec()))
@@ -20379,8 +20384,9 @@ struct SoundLibraryAsyncState {
     slot: std::sync::Arc<std::sync::Mutex<SoundLibraryAsyncSlot>>,
 }
 
-/// 单包 / 一键下载的失败结局（`T-FIX-554`）：取消与真失败必须分开，界面文案与重试入口都不同。
+/// 单包 / 一键下载的结局（`T-FIX-554` / `T-FIX-106`）：暂停、取消与真失败必须分开，界面文案与重试入口都不同。
 enum SoundDownloadFailure {
+    Paused(String),
     Cancelled(String),
     Failed(String),
 }
@@ -20393,10 +20399,14 @@ struct SoundLibraryAsyncSlot {
         Option<Result<crate::sound_library::Catalog, crate::sound_library::CatalogError>>,
     /// 最近一次进度读数（百分比 ＋ 一行人话读数）。
     progress: Option<DownloadTick>,
-    /// 下载结局 `(包 id, 状态行文本)`；`Err` 的文本进红色状态行。
+    /// 最近一次读数**不清空**的副本：暂停收尾时用它把「已暂停 · 已下 X」重新播一次。
+    last_tick: Option<DownloadTick>,
+    /// 当前这次下载/整批是否停在暂停态（T-FIX-106 / E）。
+    paused: bool,
+    /// 暂停 / 取消的下行通道（界面写、下载线程读）。
+    control: crate::sound_library::DownloadControl,
+    /// 下载结局 `(包 id, 状态行文本)`；`Err(Failed)` 的文本进红色状态行。
     download_outcome: Option<(String, Result<String, SoundDownloadFailure>)>,
-    /// 当前下载的取消把手（`T-FIX-554`）；`begin_download` 建、`finish_download` 清。
-    download_cancel: Option<crate::demo_download::CancelFlag>,
     doctor_in_flight: bool,
     /// SFZ Doctor 结局 `(库 id, 状态行文本)`；读数在工人线程里由
     /// `sfz_doctor::format_doctor_readout` 换算好（与下载读数同一条纪律）。
@@ -20440,8 +20450,12 @@ struct DownloadTick {
     pack_id: String,
     /// 百分比；`-1` = 总量未知（服务器没给长度）。
     percent: i32,
-    /// 一行人话读数（`42% · 12.1 / 66.8 MiB · 3.2 MiB/s`）。
+    /// 一行人话读数（`第 1 / 3 个 · emilyguitar · 42% · 已下 12.1 / 67.1 MiB · 3.2 MiB/s`）。
     readout: String,
+    /// 本件已下字节（行状态「已暂停 · 已下 X / Y」要用原值，⛔ 不从读数文本反解析）。
+    downloaded: u64,
+    /// 本件总量（未知 ⇒ `None`，读数写「总量未知」）。
+    total: Option<u64>,
 }
 
 impl SoundLibraryAsyncState {
@@ -20469,36 +20483,63 @@ impl SoundLibraryAsyncState {
         slot.catalog_outcome = Some(outcome);
     }
 
-    fn begin_download(&self) -> Option<crate::demo_download::CancelFlag> {
+    fn begin_download(&self) -> Option<crate::sound_library::DownloadControl> {
         let mut slot = self.lock();
         if slot.download_in_flight {
             return None;
         }
-        let cancel = crate::demo_download::CancelFlag::new();
         slot.download_in_flight = true;
-        slot.download_cancel = Some(cancel.clone());
-        Some(cancel)
+        // 新一次下载 ⇒ 控制通道回到「继续」，暂停态清掉（否则继续按钮按下去没反应）。
+        slot.control.resume();
+        slot.paused = false;
+        slot.last_tick = None;
+        Some(slot.control.clone())
     }
 
-    /// 请求取消当前下载；返回是否确有在飞下载（`false` ⇒ 按钮已过期，调用方如实提示）。
-    fn cancel_download(&self) -> bool {
-        let slot = self.lock();
-        let Some(cancel) = slot.download_cancel.as_ref() else {
+    /// 暂停当前下载（界面侧）。返回 `false` 表示当前没有在跑的东西。
+    fn request_pause(&self) -> bool {
+        let mut slot = self.lock();
+        if !slot.download_in_flight {
             return false;
-        };
-        cancel.cancel();
+        }
+        slot.paused = true;
+        slot.control.pause();
+        true
+    }
+
+    /// 请求取消当前下载（界面侧）；返回是否确有在飞下载。
+    fn request_cancel(&self) -> bool {
+        let slot = self.lock();
+        if !slot.download_in_flight {
+            return false;
+        }
+        slot.control.cancel();
         true
     }
 
     fn set_progress(&self, tick: DownloadTick) {
-        self.lock().progress = Some(tick);
+        let mut slot = self.lock();
+        slot.progress = Some(tick.clone());
+        slot.last_tick = Some(tick);
     }
 
-    fn finish_download(&self, pack_id: &str, outcome: Result<String, SoundDownloadFailure>) {
+    /// 收尾。`paused` 为真时**保留**读数与暂停态（行显示「已暂停 · 已下 X」），
+    /// 否则清掉进度并把行状态交回「可续传 / 未下载」。
+    fn finish_download(
+        &self,
+        pack_id: &str,
+        paused: bool,
+        outcome: Result<String, SoundDownloadFailure>,
+    ) {
         let mut slot = self.lock();
         slot.download_in_flight = false;
-        slot.progress = None;
-        slot.download_cancel = None;
+        slot.paused = paused;
+        if paused {
+            slot.progress = slot.last_tick.clone();
+        } else {
+            slot.progress = None;
+            slot.last_tick = None;
+        }
         slot.download_outcome = Some((pack_id.to_owned(), outcome));
     }
 
@@ -21633,6 +21674,7 @@ enum SoundLibraryDownloadOutcome {
         first_error: String,
     },
     /// 一键下载的进度 tick 读数（`index` 从 1 计）。
+    #[allow(dead_code)]
     Progress {
         index: usize,
         total: usize,
@@ -23037,6 +23079,59 @@ fn builtin_pack_usable(pack_id: &str) -> bool {
 ///
 /// `filter` 是搜索框的原文（空串 = 不过滤）：按**名字 / 分类 / 许可**三处做
 /// 大小写不敏感的子串匹配。过滤只影响**显示**的数组，`last_catalog` 里的全集
+/// ⭐ **下载行状态的唯一投影处**（T-FIX-106 / C、E、F）。
+fn publish_sound_row_states(
+    ui: &MainWindow,
+    active_pack_id: &str,
+    paused: bool,
+    percent: i32,
+    downloaded: u64,
+    total: Option<u64>,
+) {
+    let ids: Vec<String> = ui
+        .get_sound_pack_ids()
+        .iter()
+        .map(|id| id.to_string())
+        .collect();
+    if ids.is_empty() {
+        return;
+    }
+    let roots = crate::sound_library::SoundRoots::production();
+    let mut labels = Vec::with_capacity(ids.len());
+    let mut percents = Vec::with_capacity(ids.len());
+    let mut kinds = Vec::with_capacity(ids.len());
+    for id in &ids {
+        let staged = crate::sound_library::staged_part_len(&roots, id);
+        match crate::sound_library::project_row_state(
+            id,
+            active_pack_id,
+            paused,
+            percent,
+            downloaded,
+            total,
+            staged,
+        ) {
+            Some(state) => {
+                labels.push(state.label);
+                percents.push(state.percent);
+                kinds.push(match state.kind {
+                    crate::sound_library::SoundRowKind::Downloading => 1,
+                    crate::sound_library::SoundRowKind::Paused => 2,
+                    crate::sound_library::SoundRowKind::Resumable => 3,
+                });
+            }
+            None => {
+                labels.push(String::new());
+                percents.push(-1);
+                kinds.push(0);
+            }
+        }
+    }
+    ui.set_sound_pack_row_labels(strings(&labels));
+    ui.set_sound_pack_row_percents(ints(&percents));
+    ui.set_sound_pack_row_kinds(ints(&kinds));
+}
+
 /// 一位不动（否则清空搜索框就"丢包"了）。
 fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalog, filter: &str) {
     let needle = filter.trim().to_lowercase();
@@ -23077,7 +23172,12 @@ fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalo
         ids.push(pack.id.clone());
         names.push(pack.name.clone());
         versions.push(pack.version.clone());
-        sizes.push(crate::sound_library::format_size(pack.size_bytes));
+        // 判据 3 / D：内置音源的 `sizeBytes` 是**解压后**素材总量，显式标「解压后约 X」。
+        let unpacked_total = pack.sha256.is_empty() && pack.url.contains("/archive/");
+        sizes.push(crate::sound_library::format_pack_size(
+            pack.size_bytes,
+            unpacked_total,
+        ));
         descriptions.push(pack.description.clone());
         installed_flags.push(installed);
     }
@@ -23088,6 +23188,8 @@ fn publish_sound_catalog(ui: &MainWindow, catalog: &crate::sound_library::Catalo
     ui.set_sound_pack_descriptions(strings(&descriptions));
     ui.set_sound_pack_installed(booleans(&installed_flags));
     ui.set_sound_catalog_state(1);
+    // 行 id 换了一批 ⇒ 行状态数组必须跟着重算（否则会错位到别人身上）。
+    publish_sound_row_states(ui, "", false, -1, 0, None);
 }
 
 /// ⭐ **内置音源清单 ⇒ 目录形状**（音源管理「可下载」区的唯一数据源）。
@@ -24085,7 +24187,7 @@ fn wire_sound_library_dialog_inner(
                 ui.set_sound_library_status_is_error(true);
                 return;
             };
-            let Some(cancel) = state.begin_download() else {
+            let Some(control) = state.begin_download() else {
                 ui.set_sound_library_status(
                     SoundLibraryDownloadStatus::AlreadyDownloading
                         .text_in(current_language())
@@ -24097,6 +24199,15 @@ fn wire_sound_library_dialog_inner(
             // 中间态在 spawn 之前同步写 ⇒ 点击后立刻可观察。
             ui.set_sound_downloading_id(pack.id.clone().into());
             ui.set_sound_download_progress(0);
+            ui.set_sound_download_paused(false);
+            publish_sound_row_states(
+                &ui,
+                &pack.id,
+                false,
+                0,
+                0,
+                (pack.size_bytes > 0).then_some(pack.size_bytes),
+            );
             ui.set_sound_library_status("".into());
             ui.set_sound_library_status_is_error(false);
             // 开始新一次下载 ⇒ 上一次的"再试一次"入口必须退场（否则点它下的还是旧包）。
@@ -24146,19 +24257,24 @@ fn wire_sound_library_dialog_inner(
                         ping_state.set_progress(DownloadTick {
                             pack_id: pack_id.clone(),
                             percent,
-                            readout: crate::sound_library::format_download_readout(
-                                percent, downloaded, total, rate,
+                            // 判据 2 / B：单件腿的读数也必须带**文件名**，
+                            // ⛔ 不许再出现只有字节与速度、看不出在下谁的一行。
+                            readout: crate::sound_library::format_pack_download_readout(
+                                None, &pack.name, None, percent, downloaded, total, rate,
                             ),
+                            downloaded,
+                            total,
                         });
                         let _ = ping_weak.upgrade_in_event_loop(|ui| {
                             ui.invoke_sound_library_drain_requested();
                         });
                     }
                 };
-                let outcome = {
+                let mut notes = crate::sound_library::DownloadNotes::default();
+                let raw_outcome = {
                     // ⭐ 内置音源腿：登记表里的包（空 sha256 + GitHub 归档地址）走
-                    // `builtin_sounds::download_builtin` —— 多两步（抹平归档外层目录、
-                    // 装完按文件数/字节数对账），其余与远端包**同一个** `download_pack`。
+                    // `builtin_sounds::download_builtin_controlled` —— 多两步（抹平归档外层目录、
+                    // 装完按文件数/字节数对账），其余与远端包**同一个** `download_pack_controlled`。
                     let builtin = if pack.sha256.is_empty() && pack.url.contains("/archive/") {
                         crate::builtin_sounds::load_builtin_sounds()
                             .ok()
@@ -24167,34 +24283,58 @@ fn wire_sound_library_dialog_inner(
                         None
                     };
                     match builtin {
-                        Some(sound) => crate::builtin_sounds::download_builtin_cancellable(
+                        Some(sound) => crate::builtin_sounds::download_builtin_controlled(
                             &sound,
                             &roots,
-                            &cancel,
+                            &control,
+                            &mut notes,
                             &mut progress,
                         ),
-                        None => crate::sound_library::download_pack_cancellable(
+                        None => crate::sound_library::download_pack_controlled(
                             &pack,
                             &roots,
-                            &cancel,
+                            &control,
+                            &mut notes,
                             &mut progress,
                         ),
                     }
-                    .map(|installed| {
-                        SoundLibraryDownloadOutcome::Installed {
+                };
+                let (paused, outcome) = match raw_outcome {
+                    Ok(installed) => (
+                        false,
+                        Ok(SoundLibraryDownloadOutcome::Installed {
                             name: installed.name,
                         }
-                        .text_in(current_language())
-                    })
-                    .map_err(|err| {
-                        if matches!(err, crate::sound_library::SoundError::Cancelled) {
-                            SoundDownloadFailure::Cancelled(err.message())
-                        } else {
-                            SoundDownloadFailure::Failed(err.message())
-                        }
-                    })
+                        .text_in(current_language())),
+                    ),
+                    Err(err @ crate::sound_library::SoundError::Paused { .. }) => {
+                        (true, Err(SoundDownloadFailure::Paused(err.message())))
+                    }
+                    Err(err @ crate::sound_library::SoundError::Cancelled) => {
+                        let _ = crate::sound_library::discard_staging(&roots, &pack.id);
+                        (false, Err(SoundDownloadFailure::Cancelled(err.message())))
+                    }
+                    Err(err) => (false, Err(SoundDownloadFailure::Failed(err.message()))),
                 };
-                worker_state.finish_download(&pack.id, outcome);
+                // 续传降级 / 总量未知这类「必须让人看见」的事实，追在状态行后面（⛔ 不静默）。
+                let detail = notes.message();
+                let outcome = if detail.is_empty() {
+                    outcome
+                } else {
+                    match outcome {
+                        Ok(text) => Ok(format!("{text}（{detail}）")),
+                        Err(SoundDownloadFailure::Paused(text)) => {
+                            Err(SoundDownloadFailure::Paused(format!("{text}（{detail}）")))
+                        }
+                        Err(SoundDownloadFailure::Cancelled(text)) => Err(
+                            SoundDownloadFailure::Cancelled(format!("{text}（{detail}）")),
+                        ),
+                        Err(SoundDownloadFailure::Failed(text)) => {
+                            Err(SoundDownloadFailure::Failed(format!("{text}（{detail}）")))
+                        }
+                    }
+                };
+                worker_state.finish_download(&pack.id, paused, outcome);
                 let _ = worker_weak.upgrade_in_event_loop(|ui| {
                     ui.invoke_sound_library_drain_requested();
                 });
@@ -24226,29 +24366,41 @@ fn wire_sound_library_dialog_inner(
                 return;
             };
             let installed_ids = ui_sound_installed_library_ids(&ui);
+            // ⭐ 判据 1 / A：**尊重当前过滤词**（与列表显示同一套匹配口径）。
+            let needle = ui.get_sound_library_search().to_string();
             // ⚠ 「已装」与列表同一口径（含仓库自带 `assets/samples` 里能解析的那些）：
             // 否则「全部下载」会把 28 件本机已有的音源再下一次（几百 MB 白花）。
-            let pending: Vec<crate::sound_library::CatalogPack> = catalog
-                .packs
-                .iter()
-                .filter(|pack| {
-                    !builtin_pack_usable(&pack.id)
-                        && !installed_ids
+            let pending: Vec<crate::sound_library::CatalogPack> =
+                crate::sound_library::filter_pending_packs(&catalog.packs, &needle, |pack| {
+                    builtin_pack_usable(&pack.id)
+                        || installed_ids
                             .iter()
                             .any(|id| id == &format!("user:{}", pack.id))
                 })
+                .into_iter()
                 .cloned()
                 .collect();
             if pending.is_empty() {
-                ui.set_sound_library_status(
-                    SoundLibraryDownloadStatus::AllInstalled
-                        .text_in(current_language())
+                if needle.trim().is_empty() {
+                    ui.set_sound_library_status(
+                        SoundLibraryDownloadStatus::AllInstalled
+                            .text_in(current_language())
+                            .into(),
+                    );
+                } else {
+                    ui.set_sound_library_status(
+                        format!(
+                            "当前过滤「{}」里没有待下载的音源（未命中或都已安装）",
+                            needle.trim()
+                        )
+                        .as_str()
                         .into(),
-                );
+                    );
+                }
                 ui.set_sound_library_status_is_error(false);
                 return;
             }
-            let Some(cancel) = state.begin_download() else {
+            let Some(control) = state.begin_download() else {
                 ui.set_sound_library_status(
                     SoundLibraryDownloadStatus::AlreadyDownloading
                         .text_in(current_language())
@@ -24261,47 +24413,70 @@ fn wire_sound_library_dialog_inner(
             let total_bytes: u64 = pending
                 .iter()
                 .fold(0u64, |sum, pack| sum.saturating_add(pack.size_bytes));
-            ui.set_sound_library_status(
+            let unknown = pending.iter().filter(|pack| pack.size_bytes == 0).count();
+            let hint = if unknown > 0 {
+                let mut text = format!("开始下载 {total} 个音源");
+                if total_bytes > 0 {
+                    text.push_str(&format!(
+                        "（合计约 {}）",
+                        crate::sound_library::format_size(total_bytes)
+                    ));
+                }
+                text.push_str(&format!(
+                    "，其中 {unknown} 件大小未知；按顺序进行，可暂停 / 取消，界面照常可用"
+                ));
+                text
+            } else {
                 SoundLibraryDownloadStatus::Started { total, total_bytes }
                     .text_in(current_language())
-                    .into(),
-            );
+            };
+            ui.set_sound_library_status(hint.as_str().into());
             ui.set_sound_library_status_is_error(false);
             ui.set_sound_library_retry_id("".into());
+            ui.set_sound_download_paused(false);
             let worker_state = state.clone();
             let worker_weak = weak.clone();
             std::thread::spawn(move || {
                 let roots = crate::sound_library::SoundRoots::production();
                 let sounds = crate::builtin_sounds::load_builtin_sounds().unwrap_or_default();
                 let mut failed: Vec<String> = Vec::new();
+                let mut warnings: Vec<String> = Vec::new();
                 let mut done: usize = 0;
+                let mut paused = false;
                 let mut cancelled = false;
                 for (index, pack) in pending.iter().enumerate() {
-                    if cancel.is_cancelled() {
+                    if control.is_cancelled() {
                         cancelled = true;
                         break;
                     }
+                    if control.is_paused() {
+                        paused = true;
+                        break;
+                    }
                     let pack_id = pack.id.clone();
-                    // 换到下一条：把"正在下谁 / 第几个"先播出去（字节与速度等第一块回来再刷）。
+                    let finished_before = done;
+                    let this_total = (pack.size_bytes > 0).then_some(pack.size_bytes);
+                    // 换到下一条：把「第几个 / 正在下谁 / 已完成几件」先播出去
+                    // （字节与速度等第一块回来再刷）。⛔ 不许只播"第 N/M 个"就把它覆写成纯字节。
                     worker_state.set_progress(DownloadTick {
                         pack_id: pack_id.clone(),
                         percent: -1,
-                        readout: SoundLibraryDownloadOutcome::Progress {
-                            index: index + 1,
-                            total: pending.len(),
-                            pack_name: pack.name.clone(),
-                        }
-                        .text_in(current_language()),
+                        readout: crate::sound_library::format_pack_download_readout(
+                            Some((index + 1, pending.len())),
+                            &pack.name,
+                            Some(finished_before),
+                            -1,
+                            0,
+                            this_total,
+                            None,
+                        ),
+                        downloaded: 0,
+                        total: this_total,
                     });
                     let ping_weak = worker_weak.clone();
                     let _ = ping_weak.upgrade_in_event_loop(|ui| {
                         ui.invoke_sound_library_drain_requested();
                     });
-                    // T-FIX-24 / #24.2：批量腿旧代码**每 64 KiB 就 set_progress +
-                    // upgrade_in_event_loop 一次**，几十 MiB 的包会洪泛事件循环。
-                    // 这里补齐与单包腿（上面那条）完全一致的口径：≥200 ms 或百分比
-                    // 变化才发一行，且速度读数同样要两次采样（不从 0 算，免得把启动
-                    // 延迟说成几 GiB/s）。
                     let mut last_percent = -1i32;
                     let mut last_sample: Option<(std::time::Instant, u64)> = None;
                     let mut last_emit = std::time::Instant::now()
@@ -24339,15 +24514,21 @@ fn wire_sound_library_dialog_inner(
                         ) {
                             last_percent = percent;
                             last_emit = now;
+                            // 判据 2 / B：全程带**当前文件名 + 第 N/M 个 + 已完成 K 件**。
                             worker_state.set_progress(DownloadTick {
                                 pack_id: pack_id.clone(),
                                 percent,
-                                readout: crate::sound_library::format_download_readout(
+                                readout: crate::sound_library::format_pack_download_readout(
+                                    Some((index + 1, pending.len())),
+                                    &pack.name,
+                                    Some(finished_before),
                                     percent,
                                     downloaded,
                                     total_bytes,
                                     rate,
                                 ),
+                                downloaded,
+                                total: total_bytes,
                             });
                             let _ = worker_weak.upgrade_in_event_loop(|ui| {
                                 ui.invoke_sound_library_drain_requested();
@@ -24359,30 +24540,48 @@ fn wire_sound_library_dialog_inner(
                     } else {
                         None
                     };
+                    let mut notes = crate::sound_library::DownloadNotes::default();
                     let outcome = match builtin {
-                        Some(sound) => crate::builtin_sounds::download_builtin_cancellable(
+                        Some(sound) => crate::builtin_sounds::download_builtin_controlled(
                             sound,
                             &roots,
-                            &cancel,
+                            &control,
+                            &mut notes,
                             &mut progress,
                         ),
-                        None => crate::sound_library::download_pack_cancellable(
+                        None => crate::sound_library::download_pack_controlled(
                             pack,
                             &roots,
-                            &cancel,
+                            &control,
+                            &mut notes,
                             &mut progress,
                         ),
                     };
+                    let detail = notes.message();
                     match outcome {
-                        Ok(_) => done += 1,
+                        Ok(_) => {
+                            done += 1;
+                            if !detail.is_empty() {
+                                warnings.push(format!("{}：{}", pack.name, detail));
+                            }
+                        }
+                        Err(crate::sound_library::SoundError::Paused { .. }) => {
+                            paused = true;
+                            break;
+                        }
                         Err(crate::sound_library::SoundError::Cancelled) => {
+                            let _ = crate::sound_library::discard_staging(&roots, &pack.id);
                             cancelled = true;
                             break;
                         }
                         Err(error) => failed.push(format!("{}：{}", pack.name, error.message())),
                     }
                 }
-                let summary = if cancelled {
+                let mut summary = if paused {
+                    Err(SoundDownloadFailure::Paused(format!(
+                        "已暂停：已完成 {done} / {total} 件（当前件断点已保留，点「继续」接着下）"
+                    )))
+                } else if cancelled {
                     Err(SoundDownloadFailure::Cancelled(
                         SoundLibraryDownloadOutcome::Cancelled { done, total }
                             .text_in(current_language()),
@@ -24400,7 +24599,22 @@ fn wire_sound_library_dialog_inner(
                         .text_in(current_language()),
                     ))
                 };
-                worker_state.finish_download("", summary);
+                if !warnings.is_empty() {
+                    let note = warnings.join("；");
+                    summary = match summary {
+                        Ok(text) => Ok(format!("{text}（续传说明：{note}）")),
+                        Err(SoundDownloadFailure::Paused(text)) => Err(
+                            SoundDownloadFailure::Paused(format!("{text}（续传说明：{note}）")),
+                        ),
+                        Err(SoundDownloadFailure::Cancelled(text)) => Err(
+                            SoundDownloadFailure::Cancelled(format!("{text}（续传说明：{note}）")),
+                        ),
+                        Err(SoundDownloadFailure::Failed(text)) => Err(
+                            SoundDownloadFailure::Failed(format!("{text}（续传说明：{note}）")),
+                        ),
+                    };
+                }
+                worker_state.finish_download("", paused, summary);
                 let _ = worker_weak.upgrade_in_event_loop(|ui| {
                     ui.invoke_sound_library_drain_requested();
                 });
@@ -24408,10 +24622,7 @@ fn wire_sound_library_dialog_inner(
         });
     }
 
-    // ---- 取消当前下载（`T-FIX-554`）-----------------------------------------
-    //
-    // 单包与一键下载共用同一个 `download_cancel`：置位后传输腿在下一块前退出，
-    // `.part` / `.zip` 清掉；批量腿在当前包返回 `Cancelled` 后不再开始下一个。
+    // ---- 取消当前下载（`T-FIX-554`：状态行全局取消入口）---------------------
     {
         let weak = ui.as_weak();
         let state = state.clone();
@@ -24420,7 +24631,7 @@ fn wire_sound_library_dialog_inner(
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            if state.cancel_download() {
+            if state.request_cancel() {
                 ui.set_sound_library_status(
                     SoundLibraryDownloadStatus::Cancelling
                         .text_in(current_language())
@@ -24431,6 +24642,70 @@ fn wire_sound_library_dialog_inner(
                 ui.set_sound_library_status("当前没有可取消的下载".into());
                 ui.set_sound_library_status_is_error(false);
             }
+        });
+    }
+
+    // ---- 暂停 / 继续 / 按行取消（`T-FIX-106` / E、F、G）----------------------
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_sound_library_pause_download(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if state.request_pause() {
+                ui.set_sound_library_status(
+                    "正在暂停…（当前件的断点会保留，可点「继续」接着下）".into(),
+                );
+            } else {
+                ui.set_sound_library_status("现在没有正在进行的下载".into());
+            }
+            ui.set_sound_library_status_is_error(false);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_sound_library_resume_download(move |pack_id| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            // 继续 = 同一件重新起跑；断点在暂存区里，`Range` 会接着要。
+            ui.invoke_sound_library_download(pack_id);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_sound_library_cancel_pack_download(move |pack_id| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if state.request_cancel() {
+                ui.set_sound_library_status(
+                    SoundLibraryDownloadStatus::Cancelling
+                        .text_in(current_language())
+                        .into(),
+                );
+                ui.set_sound_library_status_is_error(false);
+                return;
+            }
+            // 没在跑：这是在取消一条"可续传"的断点 —— 直接删掉。
+            let roots = crate::sound_library::SoundRoots::production();
+            let dropped = crate::sound_library::discard_staging(&roots, pack_id.as_str());
+            publish_sound_row_states(&ui, "", false, -1, 0, None);
+            let text = if dropped > 0 {
+                format!(
+                    "已取消：丢弃断点 {}（这件下次从零开始）",
+                    crate::sound_library::format_size(dropped)
+                )
+            } else {
+                "这件没有可取消的断点".to_owned()
+            };
+            ui.set_sound_library_status(text.into());
+            ui.set_sound_library_status_is_error(false);
         });
     }
 
@@ -24748,6 +25023,7 @@ fn wire_sound_library_dialog_inner(
                 doctor_outcome,
                 doctor_progress,
                 installed_outcome,
+                paused,
             ) = {
                 let mut slot = state.lock();
                 (
@@ -24757,8 +25033,14 @@ fn wire_sound_library_dialog_inner(
                     slot.doctor_outcome.take(),
                     slot.doctor_progress.take(),
                     slot.installed_outcome.take(),
+                    slot.paused,
                 )
             };
+            let mut active_pack = String::new();
+            let mut active_percent = -1i32;
+            let mut active_downloaded = 0u64;
+            let mut active_total: Option<u64> = None;
+            let mut row_state_dirty = false;
             if let Some(outcome) = catalog_outcome {
                 match outcome {
                     Ok(catalog) => {
@@ -24774,18 +25056,32 @@ fn wire_sound_library_dialog_inner(
                 }
             }
             if let Some(tick) = progress {
+                active_pack = tick.pack_id.clone();
+                active_percent = tick.percent;
+                active_downloaded = tick.downloaded;
+                active_total = tick.total;
+                row_state_dirty = true;
                 ui.set_sound_downloading_id(tick.pack_id.into());
                 ui.set_sound_download_progress(tick.percent);
-                // 读数落在**状态行**（那一行够宽）：百分比 · 已下/总量 · 速度。
-                // ⛔ 不把它塞进 92px 的按钮位（会 elide 成 `42% …`，等于没给）。
+                ui.set_sound_download_paused(paused);
+                // 读数落在**状态行**（那一行够宽）：第 N/M 个 · 文件名 · 百分比 · 已下/总量 · 速度。
                 ui.set_sound_library_status(tick.readout.into());
                 ui.set_sound_library_status_is_error(false);
             }
             if let Some((pack_id, outcome)) = download_outcome {
-                ui.set_sound_downloading_id("".into());
-                ui.set_sound_download_progress(-1);
-                // 失败的那一件留着"再试一次"；成功 / 取消则撤掉入口
-                //（取消不是失败，⛔ 不给一个"再试"按钮暗示它有错）。
+                row_state_dirty = true;
+                if paused {
+                    ui.set_sound_downloading_id(active_pack.as_str().into());
+                    ui.set_sound_download_progress(active_percent);
+                    ui.set_sound_download_paused(true);
+                } else {
+                    ui.set_sound_downloading_id("".into());
+                    ui.set_sound_download_progress(-1);
+                    ui.set_sound_download_paused(false);
+                    active_pack.clear();
+                    active_percent = -1;
+                }
+                // 失败的那一件留着"再试一次"；成功 / 暂停 / 取消则撤掉入口。
                 ui.set_sound_library_retry_id(
                     if matches!(outcome.as_ref(), Err(SoundDownloadFailure::Failed(_))) {
                         pack_id.clone().into()
@@ -24796,6 +25092,10 @@ fn wire_sound_library_dialog_inner(
                 let installed_ok = outcome.is_ok();
                 match outcome {
                     Ok(text) => {
+                        ui.set_sound_library_status(text.into());
+                        ui.set_sound_library_status_is_error(false);
+                    }
+                    Err(SoundDownloadFailure::Paused(text)) => {
                         ui.set_sound_library_status(text.into());
                         ui.set_sound_library_status_is_error(false);
                     }
@@ -24812,10 +25112,20 @@ fn wire_sound_library_dialog_inner(
                 request_installed_refresh(&ui, &state, &installed_scan);
                 refresh_sound_pack_installed_flags(&ui);
                 // ⭐ 装好了 ⇒ 救援面板里等着这件音源的轨**立刻**换上（用户只点过一次「下载」）。
-                // ⛔ 失败不换：没装好就换，只是一条死路径加一次新的失败。
+                // ⛔ 失败 / 暂停 / 取消不换：没装好就换，只是一条死路径加一次新的失败。
                 if installed_ok {
                     rescue_after_pack_installed(&ui, &pack_id);
                 }
+            }
+            if row_state_dirty {
+                publish_sound_row_states(
+                    &ui,
+                    &active_pack,
+                    paused,
+                    active_percent,
+                    active_downloaded,
+                    active_total,
+                );
             }
             if let Some(tick) = doctor_progress {
                 // 体检进度读数落在**状态行**（与下载读数同一条纪律）：
