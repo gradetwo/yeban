@@ -731,11 +731,18 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
     // ⛔ 用装配期的 `view.clone()` 会让换工程之后的电平表按**旧**工程的轨道数抽帧
     // （`host::MeterPump::LengthMismatch` ⇒ 电平表停在静音值）。
     let view_cell: Rc<RefCell<ViewState>> = Rc::new(RefCell::new(view.clone()));
+    // T-FIX-2004995：心跳共享总览面板活态格，工程内容变化时立即失效旧分析并切等待态。
+    #[cfg(feature = "in-process-mcp")]
+    let song_overview_slot: Rc<
+        RefCell<Option<Rc<RefCell<yeban_app::song_overview::SongOverviewLive>>>>,
+    > = Rc::new(RefCell::new(None));
     {
         let production_tick = Rc::clone(&production);
         let port = Rc::clone(&undo_port);
         let ui_tick = slint::ComponentHandle::clone_strong(&ui);
         let view_tick = Rc::clone(&view_cell);
+        #[cfg(feature = "in-process-mcp")]
+        let song_overview_tick = Rc::clone(&song_overview_slot);
         let warned = Rc::clone(&meter_mismatch_warned);
         let midi_live = Rc::clone(&midi_live_state);
         // ⭐ 停播降频（性能实测 P2-B）：16 ms 心跳在**不播放**时降到 ~20 Hz，
@@ -791,6 +798,12 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                         project,
                         &mut view_tick.borrow_mut(),
                     );
+                    #[cfg(feature = "in-process-mcp")]
+                    if let Some(overview) = song_overview_tick.borrow().as_ref() {
+                        yeban_app::song_overview::invalidate_song_overview_on_project_change(
+                            &ui_tick, project, overview,
+                        );
+                    }
                 }
                 let mut tick =
                     production.tick(&ui_tick, &view_tick.borrow(), mark, project.as_ref());
@@ -941,6 +954,8 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
         // ⭐ `#283`：场景按钮的投影来源（与心跳同一个 `Rc`）。
         Rc::clone(&view_cell),
         proposal_source.clone(),
+        #[cfg(feature = "in-process-mcp")]
+        Rc::clone(&song_overview_slot),
     );
     // `[UI-A11Y-002]` §7.2 的**事件源**：BPM 敲入控件里真 `TextInput` 的
     // `preedit-text` / `has-focus` 变化 → `ime-composition-changed` / `ime-focus-changed`
@@ -1068,6 +1083,8 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
             // ⭐ 抽屉的来源**不用换**：它拿的是权威的句柄，而换工程不换权威（`Domain` 还是
             // 那一个 `Domain`）。这里只是把同一份读数的第二份克隆交给新那代回调。
             let proposal_source_after = proposal_source.clone();
+            #[cfg(feature = "in-process-mcp")]
+            let song_overview_after = Rc::clone(&song_overview_slot);
             Rc::new(
                 move |ui: &yeban_app::ui::MainWindow,
                       path: &std::path::Path,
@@ -1115,6 +1132,8 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                         // ⭐ `#283`：`view_after` 就是上面刚换过的那份投影（同一个 `Rc`）。
                         Rc::clone(&view_after),
                         proposal_source_after.clone(),
+                        #[cfg(feature = "in-process-mcp")]
+                        Rc::clone(&song_overview_after),
                     );
                     host::wire_keys(
                         ui,
@@ -1652,6 +1671,9 @@ fn wire_callbacks(
     // ⭐ AI 提案抽屉的**来源**（权威 or 没有）。生产窗口两条装配路径传的是同一个来源的
     // 两份克隆 —— 抽屉的数据面只有 [`host::wire_proposal_drawer`] 这一个注册者。
     proposal_source: yeban_app::proposals::ProposalSource,
+    #[cfg(feature = "in-process-mcp")] song_overview_slot: Rc<
+        RefCell<Option<Rc<RefCell<yeban_app::song_overview::SongOverviewLive>>>>,
+    >,
 ) {
     host::wire_transport(ui, Rc::clone(engine), project, undo.clone());
     host::wire_view_callbacks(ui);
@@ -1702,7 +1724,13 @@ fn wire_callbacks(
             undo.clone(),
             phase_align_project_dir,
         );
-        yeban_app::song_overview::wire_song_overview(ui, Rc::clone(engine), Rc::clone(&view), undo);
+        let overview_live = yeban_app::song_overview::wire_song_overview(
+            ui,
+            Rc::clone(engine),
+            Rc::clone(&view),
+            undo,
+        );
+        *song_overview_slot.borrow_mut() = Some(overview_live);
     }
     // T-FIX-429：总览首算已在 `wire_song_overview` 里投给后台线程（回调即返回）；
     // 这里不再同步调 `refresh_song_overview`，否则换工程装配会重新阻塞 UI 线程。

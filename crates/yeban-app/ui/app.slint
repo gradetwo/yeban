@@ -1439,6 +1439,7 @@ export component MainWindow inherits Window {
     callback song-overview-layer-solo(int);
     callback song-overview-layer-toggle(int);
     callback song-overview-profile-cycle();
+    callback song-overview-refresh();
     callback song-overview-seek(float);
     callback song-overview-target-cycle(int);
     callback song-overview-toggle-collapsed();
@@ -2651,15 +2652,30 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    Text {
-                        text: root.song-overview-analysis-status == "" ? root.song-overview-ab-status : root.song-overview-analysis-status;
-                        font-size: Tokens.font-size-xs;
-                        color: root.song-overview-score-only ? Tokens.gold : Tokens.ink-2;
-                        vertical-alignment: TextVerticalAlignment.center;
+                    Rectangle {
                         horizontal-stretch: 1;
-                        overflow: TextOverflow.elide;
-                        accessible-id: "song-overview-analysis-status";
-                        accessible-label: @tr("总览分析状态（纯谱面回退 / 渲染失败原因）");
+                        background: transparent;
+
+                        Text {
+                            width: 100%;
+                            height: 100%;
+                            text: root.song-overview-analysis-status == "" ? root.song-overview-ab-status : root.song-overview-analysis-status;
+                            font-size: Tokens.font-size-xs;
+                            color: root.song-overview-score-only ? Tokens.gold : Tokens.ink-2;
+                            vertical-alignment: TextVerticalAlignment.center;
+                            overflow: TextOverflow.elide;
+                            accessible-id: "song-overview-analysis-status";
+                            accessible-label: @tr("总览分析状态（纯谱面回退 / 渲染失败原因）");
+                        }
+
+                        TouchArea {
+                            mouse-cursor: root.song-overview-analysis-status != "" ? MouseCursor.pointer : MouseCursor.default;
+                            accessible-role: button;
+                            accessible-id: "song-overview-refresh-trigger";
+                            accessible-label: root.song-overview-analysis-status;
+                            accessible-action-default => { root.song-overview-refresh(); }
+                            clicked => { root.song-overview-refresh(); }
+                        }
                     }
                 }
             }

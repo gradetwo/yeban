@@ -813,6 +813,10 @@ pub struct SongOverviewCore {
     pub generation: u64,
     /// 是否有任务在飞（供判据读；UI 回调不依赖它做阻塞）。
     pub in_flight: bool,
+    /// 最近一次已发布分析对应的工程内容哈希（T-FIX-2004995）；用于识别工程内容变化。
+    pub analyzed_project_hash: Option<[u8; 32]>,
+    /// 工程内容已变化但尚未完成新分析（等待用户点击刷新或下一次分析完成）。
+    pub stale: bool,
 }
 
 /// 一次后台总览分析任务的输入（全字段 `Send`，⛔ 不含窗口 / `Rc`）。
@@ -882,6 +886,70 @@ pub struct SongOverviewAnalysisOutcome {
     pub report: RefreshReport,
     /// SFZ 缺口（已按静音渲染；只进日志，不改回执）。
     pub failures: Vec<String>,
+    /// 本次分析所基于的工程内容哈希（无活工程时为 `None`）。
+    pub project_hash: Option<[u8; 32]>,
+}
+
+/// 真空工程（无任何可渲染片段摆放）的中性空状态文案。
+pub const EMPTY_PROJECT_STATUS: &str = "工程为空：暂无可渲染内容";
+
+/// 工程内容已变化但尚未完成新一轮总览分析时的中性等待文案（T-FIX-2004995）。
+pub const STALE_WAITING_STATUS: &str = "工程已变更：等待分析（点击刷新）";
+
+/// 计算工程内容的确定性哈希（独立于曲风预设/等级），用于判断工程内容是否变化。
+fn project_content_hash(project: &yeban_model::YebanProjectV1) -> [u8; 32] {
+    let settings = RenderSettings::new(project.audio_config.sample_rate.hz(), 0);
+    yeban_render::song_overview::song_overview_hash(project, &settings, &AnalysisOptions::default())
+}
+
+/// 工程是否真的为空（所有轨道均无片段摆放）。
+fn project_is_truly_empty(project: &yeban_model::YebanProjectV1) -> bool {
+    for track in project.tracks.values() {
+        if !track.clips.is_empty() {
+            return false;
+        }
+    }
+    true
+}
+
+/// 工程内容变化时失效旧总览分析（T-FIX-2004995）。
+///
+/// - 工程内容哈希与最近一次已发布分析一致且未过期 ⇒ 不动面板，返回 `false`；
+/// - 工程内容已变化：推进 `generation` 以丢弃在途旧分析，并按当前工程是否真为空更新状态：
+///   - 真空工程（无片段摆放）⇒ 显示 [`EMPTY_PROJECT_STATUS`]，标记非过期；
+///   - 非空工程 ⇒ 标记 `stale = true`，显示中性 [`STALE_WAITING_STATUS`]（提供点击刷新入口），
+///     不再沿用旧的「工程为空：暂无可渲染内容」文案。
+pub fn invalidate_song_overview_on_project_change(
+    ui: &MainWindow,
+    project: &yeban_model::YebanProjectV1,
+    state: &Rc<RefCell<SongOverviewLive>>,
+) -> bool {
+    let current_hash = project_content_hash(project);
+    let empty = project_is_truly_empty(project);
+    let core_arc = Arc::clone(&state.borrow().core);
+    let mut core = core_arc
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if core.analyzed_project_hash == Some(current_hash) && !core.stale {
+        return false;
+    }
+    core.generation = core.generation.saturating_add(1);
+    core.in_flight = false;
+    if empty {
+        core.stale = false;
+        core.analyzed_project_hash = Some(current_hash);
+    } else {
+        core.stale = true;
+        core.analyzed_project_hash = None;
+    }
+    drop(core);
+    ui.set_song_overview_score_only(false);
+    if empty {
+        ui.set_song_overview_analysis_status(EMPTY_PROJECT_STATUS.into());
+    } else {
+        ui.set_song_overview_analysis_status(STALE_WAITING_STATUS.into());
+    }
+    true
 }
 
 /// 判据注入的总览分析接缝：输入任务，输出完整结果。
@@ -1073,8 +1141,10 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                 error: Some("没有活工程：总览面板画静音（不留旧工程数据）".to_string()),
             },
             failures: Vec::new(),
+            project_hash: None,
         };
     };
+    let project_hash = Some(project_content_hash(project));
     let settings = RenderSettings::new(project.audio_config.sample_rate.hz(), 0);
     let roots = match job.project_dir.as_ref() {
         Some(dir) => SfzRoots::under_project(dir),
@@ -1101,6 +1171,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                 error: None,
             },
             failures,
+            project_hash,
         };
     }
     let mut cache = job
@@ -1124,6 +1195,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                     error: None,
                 },
                 failures,
+                project_hash,
             }
             .with_bars()
         }
@@ -1143,6 +1215,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                         error: None,
                     },
                     failures,
+                    project_hash,
                 }
                 .with_bars();
             }
@@ -1166,6 +1239,7 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
                     error: Some(message),
                 },
                 failures,
+                project_hash,
             }
             .with_bars()
         }
@@ -1194,6 +1268,8 @@ fn publish_analysis_outcome(
         return None;
     }
     core.in_flight = false;
+    core.stale = false;
+    core.analyzed_project_hash = outcome.project_hash;
     core.data = outcome.data.clone();
     drop(core);
     apply_song_overview(ui, &outcome.data);
@@ -1290,7 +1366,7 @@ pub fn apply_refresh_report(ui: &MainWindow, report: &RefreshReport) {
 fn analysis_status_text(report: &RefreshReport) -> String {
     // T-FIX-815：空工程是中性空状态 —— 不点名回退、不带失败原因。
     if report.empty_project {
-        return "工程为空：暂无可渲染内容".to_owned();
+        return EMPTY_PROJECT_STATUS.to_owned();
     }
     if let Some(error) = report.error.as_deref() {
         return format!("纯谱面回退：{error}；能量/频率为谱面代理值");
@@ -1491,6 +1567,8 @@ pub fn wire_song_overview_with_hooks(
         compare: AbCompare::default(),
         generation: 0,
         in_flight: false,
+        analyzed_project_hash: None,
+        stale: false,
     }));
     let cache = Arc::new(Mutex::new(SongOverviewCache::new()));
     // T-FIX-603：A/B 捕获的常驻 provider（装配时一次；同工程会话内复用其内部缓存）。
@@ -1872,6 +1950,21 @@ pub fn wire_song_overview_with_hooks(
             let summary = ab_summary(&diff);
             drop(core);
             ui.set_song_overview_ab_status(summary.into());
+        }
+    });
+
+    // T-FIX-2004995：显式刷新入口（点击状态提示条或程序调用）⇒ 后台重算总览，
+    // 解除「工程已变更：等待分析（点击刷新）」等待态，⛔ 不阻塞 UI 线程。
+    let weak = ui.as_weak();
+    ui.on_song_overview_refresh({
+        let weak = weak.clone();
+        let state = Rc::clone(&state);
+        let view = Rc::clone(&view);
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let _ = request_song_overview_refresh(&ui, &view.borrow(), &state);
         }
     });
 
