@@ -99,7 +99,7 @@ gate_docs() {
   # Rust 测试变红（`assert_matches_golden` 只读 PNG, 从不读 MANIFEST）。这条判据拿表逐行核对
   # **磁盘上的真实字节**（存在性 + sha256 + 字节数 + 无未登记文件 + 无重复行 + 表头/出处形状）。
   # 实测代价（本机 M2, 5 张各 6,222,418 字节）: 0.05 s ⇒ 属"零编译、任何机器都能跑"的 light 一族。
-  # ⚠ 它是**门禁脚本**, 不是 policy guard: 不占 `G01..G14` 的编号, 「14 条守卫」不受影响。
+  # ⚠ 它是**门禁脚本**, 不是 policy guard: 不占 `G01..G21` 的编号, 现行 20 条守卫（G16 已废除）不受影响。
   run "golden-manifest(linux)" python3 scripts/gates/check_golden_manifest.py
   # `yeban-mcp` 的依赖方向规则（它自己的 Cargo.toml 写着"不拖音频栈进 MCP"）。
   run "mcp-dependency-direction" python3 scripts/gates/check_mcp_dependency_direction.py
