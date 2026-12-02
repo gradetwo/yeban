@@ -108,8 +108,7 @@ use yeban_model::container::ContainerLimits;
 use yeban_model::preset::Preset;
 use yeban_model::{
     AssetHash, ClipContent, CommitDraft, CommitGraph, DeviceDefinition, DeviceKind, EntityId,
-    MacroMapping, Op, OpOrigin, PluginBinding, SessionRuntimeState, StampedOp, TrackV3,
-    YebanProjectV1,
+    MacroMapping, Op, OpOrigin, SessionRuntimeState, StampedOp, TrackV3, YebanProjectV1,
 };
 
 use yeban_plugin_host::{AraClip, AraClipKind, AraPlacement, AraSession, Host, HostError, PcmData};
@@ -7633,17 +7632,18 @@ fn ara_factory_json(descriptor: &yeban_plugin_host::PluginDescriptor) -> Value {
     }
 }
 
-/// `HostError` → `Fault`（与 `plan_load_plugin` 同一条映射：打不开库 ⇒
+/// `HostError` → `Fault`（与 `ara_host_error` 同一条映射：打不开库 ⇒
 /// `IO_ERROR`，其余 ⇒ `INVALID_PARAMETER_RANGE`）。
-/// P0-5：插件路径准入门（`yeban_load_plugin` / `yeban_ara_bind` 共用）。
+/// P0-5：插件路径准入门（`yeban_ara_bind` 使用；`yeban_load_plugin` 已在派发处
+/// 按 VST3 只接 GUI 的裁决硬拒，不再走到这里）。
 ///
 /// 外部实参 `pluginPath` 在交给宿主 `dlopen` 之前必须先过
 /// [`Host::validate_plugin_path`]（形态＋`canonicalize`＋白名单根
 /// containment）；不过门 ⇒ `INVALID_PARAMETER_RANGE` +
 /// `pluginPathNotAllowed` 响亮拒绝，不许放行到加载层再报错。
-/// 调用点：`yeban_load_plugin` 的 plan 本身就验证加载，故在 plan 里验；
-/// `yeban_ara_bind` 的 plan 不打开插件，但解码输入 WAV 会消耗大内存，
-/// 故在 plan 解码之前先验，apply 打开会话前再验一次（纵深防御）。
+/// 调用点在工具真正加载插件的那一步：`yeban_ara_bind` 的 plan 不打开
+/// 插件，但解码输入 WAV 会消耗大内存，故在 plan 解码之前先验，apply
+/// 打开会话前再验一次（纵深防御）。
 fn guard_plugin_path(path: &str) -> Result<(), Fault> {
     Host::validate_plugin_path(path)
         .map(|_| ())
@@ -8011,6 +8011,12 @@ fn apply_ara_render(
 /// 根因留在 `message`（`HostError::InstantiationFailed` 的 `Display` 已带失败类与
 /// `tresult`）；`data` 保持原有 `reason` / `pluginPath` / `pluginId` 三键，⛔ 不为
 /// 本单新增词表键（避免拖 `fault_vocabulary` 的冻结面）。
+///
+/// ⚠ 生产路径**没有**调用者（T-FIX-2004984）：`yeban_load_plugin` 在派发处按 VST3
+/// 只接 GUI 的既有裁决返回 `vst3_gui_only_fault`，原先的 `plan_load_plugin` 已删除。
+/// 本函数只剩判据 `plugin_instantiation_failure_uses_render_failed_not_parameter`
+/// 使用 ⇒ 标 `#[cfg(test)]`，保留映射覆盖，⛔ 不用 `#[allow(dead_code)]` 掩盖。
+#[cfg(test)]
 fn plugin_load_fault(error: HostError, path: &str, class: Option<&str>) -> Fault {
     let code = match &error {
         HostError::LibraryLoad(_) => ErrorCode::IoError,
@@ -8027,97 +8033,6 @@ fn plugin_load_fault(error: HostError, path: &str, class: Option<&str>) -> Fault
             "pluginPath": path,
             "pluginId": class,
         }),
-    )
-}
-
-/// `yeban_load_plugin`：验证加载一个 VST3 插件，经提案路径挂到指定轨道上（ADR-0069 D13）。
-///
-/// 顺序承重：先 `require_active`，再解析 `trackId`、查轨（无则 `TRACK_NOT_FOUND`），
-/// 再过 P0-5 插件路径准入门（[`guard_plugin_path`]，dlopen 前校验），
-/// 再按 `kind` 验证（失败响亮，不写提案 —— 坏插件不配进提案模拟），
-/// 最后 `propose_draft` 挂一台外部设备（`autoMerge` 与
-/// `mergeCommitMessage` 由提案收尾从 `call` 实参读，与 `yeban_edit_notes` 同一条纪律）。
-/// `kind` 缺省 `instrument`（`Host::load` → `ExternalInstrument`）；`effect`
-///（`Host::load_effect` → `ExternalEffect`）；其它值 ⇒ `INVALID_PARAMETER_RANGE`。
-///
-/// 设备字段：`name` = 插件名（VST3 类名；桩 = `stub:` 标识），`latency_samples` =
-/// 验证激活时实例上报的延迟（验证激活循环已读过，停用后缓存值仍在），
-/// `plugin` 绑定记 `path` 与 `class`（`pluginId` 未给时记实际选中的类名）。
-/// 提案类别是新的 `"plugin"`（创建与无过滤清单都走通；T-FIX-419 起
-/// `yeban_list_proposals` 的 `kind` 过滤词表已含 `"plugin"`，可按 kind 列出插件提案）。
-fn plan_load_plugin(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    let project = require_active(domain)?;
-    let track_id = arg_id(call, "trackId")?;
-    let track = project.tracks.get(&track_id).ok_or_else(|| {
-        Fault::domain(
-            ErrorCode::TrackNotFound,
-            format!("目标音轨不存在: {}", track_id.to_canonical_string()),
-        )
-    })?;
-    let path = arg_str(call, "pluginPath").ok_or_else(|| {
-        Fault::domain(ErrorCode::InvalidParameterRange, "`pluginPath` 是必填实参")
-    })?;
-    // P0-5：路径先过准入门（白名单根＋规范形态），才许交给 `Host::load`
-    // 执行 dlopen 验证加载；根外路径在本行即响亮拒绝。
-    guard_plugin_path(path)?;
-    let class = arg_str(call, "pluginId");
-    let kind = arg_str(call, "kind").unwrap_or("instrument");
-    // T-FIX-420：乐器只上 MIDI 轨。Audio 轨没有软件乐器槽位（参照 Logic Pro）：
-    // 静默挂上只会返回成功回执，渲染却从不使用该插件（只走音频片段），输出与
-    // 装载前逐字节相同 —— 成功回执掩盖了目标轨语义不匹配。必须在 `Host::load`
-    // 之前响亮拒绝（INVALID_PARAMETER_RANGE，报文点名目标轨的 kind 与要求）。
-    if kind == "instrument" && track.kind != yeban_model::TrackKind::Midi {
-        return Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!(
-                "目标音轨 kind 为 {:?}，乐器插件只上 MIDI 轨（Audio 轨没有软件乐器槽位）",
-                track.kind
-            ),
-        ));
-    }
-    let (instance, device_kind) = match kind {
-        "instrument" => (Host::load(path, class), DeviceKind::ExternalInstrument),
-        "effect" => (Host::load_effect(path, class), DeviceKind::ExternalEffect),
-        _ => {
-            return Err(Fault::domain(
-                ErrorCode::InvalidParameterRange,
-                format!("`kind` 只能是 instrument 或 effect，实为 `{kind}`"),
-            ));
-        }
-    };
-    let instance = instance.map_err(|error| plugin_load_fault(error, path, class))?;
-    let device = DeviceDefinition {
-        id: EntityId::new(),
-        name: instance.name().to_owned(),
-        kind: device_kind,
-        bypassed: false,
-        params: Vec::new(),
-        latency_samples: instance.latency_samples(),
-        plugin: Some(PluginBinding {
-            path: path.to_owned(),
-            class: Some(
-                class
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| instance.name().to_owned()),
-            ),
-            state: Vec::new(),
-        }),
-    };
-    let title = format!("装载插件: {} → {}", device.name, track.name);
-    // `slot_index` = 链尾（`Op::InsertDevice` 的口径：等于 `len` 即追加）。
-    let slot_index = track.devices.len();
-    propose_draft(
-        domain,
-        project,
-        "plugin",
-        title,
-        format!("load_plugin {} {}", path, track_id.to_canonical_string()),
-        vec![Op::InsertDevice {
-            track_id,
-            slot_index,
-            device,
-        }],
-        call,
     )
 }
 
