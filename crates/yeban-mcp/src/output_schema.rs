@@ -636,6 +636,60 @@ fn nullable_roster(entries: &[(&str, Value)]) -> Value {
 }
 
 /// s30：`yeban_edit_automation` 的 `data.lane.points[]` 逐条形状。
+/// ⭐ T-FIX-563：名字/序号解析的回显（`resolvedIds`）—— 恒为对象。
+///
+/// 生产者是 `domain::apply_propose` / `AutomationEdit::data()`：没有走名字/序号的
+/// 调用为空对象 `{}`；走了名字/序号时含解析出的键（`trackId` / `clipId` / `sectionId`，
+/// 值为规范 ULID 字符串）。键集开放（调用方走了哪种引用就回显哪种），因此
+/// `additionalProperties` 只钉值的类型、不钉键集。
+#[must_use]
+fn resolved_ids_schema() -> Value {
+    json!({
+        "type": "object",
+        "description": "本次调用经名字/序号解析出的身份回显（T-FIX-563）：没有走名字/序号的调用为空对象；走了名字/序号时含解析出的键，值为规范 ULID 字符串",
+        "additionalProperties": {"type": "string"}
+    })
+}
+
+/// ⭐ T-FIX-563：成功回执的下一步建议（`nextStep`）—— 恒为对象。
+///
+/// 两条分支（与 `pendingMerge` 的状态一致）：提案待合并 ⇒ 合并工具 + `proposalId`；
+/// 改动已落 main ⇒ 建议的 render 下一步。只建议，不自动执行额外副作用。
+/// `proposalId` 只在待合并分支出现，因此不进 `required`。
+#[must_use]
+fn next_step_schema() -> Value {
+    json!({
+        "type": "object",
+        "description": "下一步建议（T-FIX-563）：提案待合并时给合并工具与 `proposalId`；改动已落 main 时给建议的 render 下一步。只建议，不自动执行额外副作用",
+        "required": ["tool"],
+        "properties": {
+            "tool": {"type": "string"},
+            "proposalId": {"type": "string"}
+        },
+        "additionalProperties": false
+    })
+}
+
+/// ⭐ T-FIX-563：`yeban_edit_automation` 的 `nextStep`（可空变体）。
+///
+/// 该工具的纪律是"键始终在" ⇒ 只读调用也带该键，值为 `null`（没有改动，无需下一步）；
+/// 写成功时为对象（与 [`next_step_schema`] 同形）。`type` 取 `["object", "null"]`，
+/// 其余与 [`next_step_schema`] 逐字相同。
+#[must_use]
+fn nullable_next_step_schema() -> Value {
+    json!({
+        "type": ["object", "null"],
+        "description": "下一步建议（T-FIX-563）：写成功时给建议的 render 下一步；只读调用为 `null`（没有改动，无需下一步）。只建议，不自动执行额外副作用",
+        "required": ["tool"],
+        "properties": {
+            "tool": {"type": "string"},
+            "proposalId": {"type": "string"}
+        },
+        "additionalProperties": false
+    })
+}
+
+/// ⭐ s30：`yeban_edit_automation` 的 `data.lane.points[]` 逐条形状。
 /// 拼装点唯一（`domain/automation.rs` 里 `lane.insert("points", …)` 那段 `json!`，四键**恒发**）。
 /// `value` 声明成 `["number","null"]` 是诚实话而非保守：`AutomationPoint.value` 是 `f32`，
 /// 而 `serde_json` 把 `NaN`/`Infinity` **静默写成 `null`**（`json_f32` 的文档明说同一件事）。
@@ -1590,7 +1644,7 @@ fn propose_section() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_propose_section 成功响应的 data",
-            "缺省形状: `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。**两种成功形状** (按 `autoMerge` 分支): `autoMerge:true` 时多出 `autoMerged` (恒 `true`) 与 `merge` (= `yeban_merge_proposal` 的全字段回执, 不含嵌套 `commitModel`), 并翻值 `pendingMerge` / `projectUnchanged` → `false`、`mergeTool` → `\"applied-in-process:autoMerge\"`; `autoMerged`/`merge` 不进 `required`。`proposal` 缺省是**摘要**, 仅 `includeOps:true` 时多一个 `ops` 键。`warnings[]` 与 `yeban_edit_notes` 同一份 plan 阶段读数, 可能为空数组。`soundSources[]` 逐条说明每条生成轨的音源（`kind` 三值：`default-instrument` / `drum-machine` / `existing`），恒带。`resolvedParams[]` 回显 theory 路径解析后的结果（`{name,value}`：`scale` / `progression` / `chords`，逐条含 `bar`/`startTick`/`durationTicks`/`root`/`symbol`/`degree`），`materialSource:\"project\"` 时为空数组（恒带）。",
+            "缺省形状: `pendingMerge:true` / `projectUnchanged:true` / `mergeTool:\"yeban_merge_proposal\"`。**两种成功形状** (按 `autoMerge` 分支): `autoMerge:true` 时多出 `autoMerged` (恒 `true`) 与 `merge` (= `yeban_merge_proposal` 的全字段回执, 不含嵌套 `commitModel`), 并翻值 `pendingMerge` / `projectUnchanged` → `false`、`mergeTool` → `\"applied-in-process:autoMerge\"`; `autoMerged`/`merge` 不进 `required`。`proposal` 缺省是**摘要**, 仅 `includeOps:true` 时多一个 `ops` 键。`warnings[]` 与 `yeban_edit_notes` 同一份 plan 阶段读数, 可能为空数组。`soundSources[]` 逐条说明每条生成轨的音源（`kind` 三值：`default-instrument` / `drum-machine` / `existing`），恒带。`resolvedParams[]` 回显 theory 路径解析后的结果（`{name,value}`：`scale` / `progression` / `chords`，逐条含 `bar`/`startTick`/`durationTicks`/`root`/`symbol`/`degree`），`materialSource:\"project\"` 时为空数组（恒带）。`resolvedIds` 恒带（本工具不解析名字/序号，恒为空对象）；`nextStep` 恒带（待合并时给合并工具与 `proposalId`，已落 main 时给渲染建议）。",
         ),
         &[
             "created",
@@ -1630,7 +1684,9 @@ fn propose_section() -> Value {
                 }
             },
             "autoMerged": {"type": "boolean"},
-            "merge": merge_shape_roster()
+            "merge": merge_shape_roster(),
+            "resolvedIds": resolved_ids_schema(),
+            "nextStep": next_step_schema()
         }),
     ))
 }
@@ -1688,6 +1744,10 @@ fn edit_notes() -> Value {
                     "additionalProperties": false
                 }
             },
+            // ⭐ T-FIX-563：名字/序号解析的回显（恒带；没有走名字/序号时为空对象）
+            // 与下一步建议（恒带；待合并时给合并工具与 `proposalId`，已落 main 时给渲染建议）。
+            "resolvedIds": resolved_ids_schema(),
+            "nextStep": next_step_schema(),
             // T-FIX-741 / T-FIX-1051: `clip` / `placement` 是**按调用形态条件出现**的
             // 派生读数（工程级 `setTempo` 合法地两键全无）。它们**刻意不进**本 schema 的
             // `properties`：`validate_complete` 要求声明的每个键必现，声明它们会让
@@ -1747,7 +1807,11 @@ fn set_macro() -> Value {
             "proposal": proposal_detail_schema(),
             "samplerWarnings": {"type": "array", "items": missing_sample_items()},
             "autoMerged": {"type": "boolean"},
-            "merge": merge_shape_roster()
+            "merge": merge_shape_roster(),
+            // ⭐ T-FIX-563：名字/序号解析的回显（恒带；没有走名字/序号时为空对象）
+            // 与下一步建议（恒带；待合并时给合并工具与 `proposalId`，已落 main 时给渲染建议）。
+            "resolvedIds": resolved_ids_schema(),
+            "nextStep": next_step_schema()
         }),
     ))
 }
@@ -1823,10 +1887,10 @@ fn merge_shape_roster() -> Value {
             "appliedOps",
             "baseCommitMoved",
             "persisted",
-            "nextStep",
             "projectDigest",
             "commit",
-            "proposal"
+            "proposal",
+            "nextStep"
         ],
         "properties": merge_shape_properties()
     })
@@ -1973,6 +2037,8 @@ fn edit_automation() -> Value {
             "origin",
             "applied",
             "commitCount",
+            "resolvedIds",
+            "nextStep",
         ],
         json!({
             "trackId": {"type": "string"},
@@ -1983,6 +2049,10 @@ fn edit_automation() -> Value {
             "targetLabel": {"type": "string"},
             "laneKind": {"type": "string"},
             "resolvedParamName": {"type": ["string", "null"]},
+            // ⭐ T-FIX-563：名字/序号解析的回显（恒带；没有走名字/序号时为空对象）
+            // 与下一步建议（写成功时为对象、只读时为 `null`；本工具键始终在）。
+            "resolvedIds": resolved_ids_schema(),
+            "nextStep": nullable_next_step_schema(),
             "readOnly": {"type": "boolean"},
             "lane": {
                 "type": "object",
@@ -4344,6 +4414,8 @@ mod tests {
     ///
     /// `9`／`9`／`8` 三个数是 `domain::apply_merge` 长形状的现读键数，写死在这里当
     /// **防掏空下界**：谁把名册删短，这条就红，⛔ 不会只剩"schema 里有 merge 这个键"这种空话。
+    /// （⭐ T-FIX-563：`nextStep` 进名册前是 `7`／`7`／`8` —— 长形状 7 键、名册 7 键、
+    /// 内层 `commit` 8 键。）
     #[test]
     fn the_three_merge_slots_share_one_roster_and_omit_commit_model() {
         for (label, schema) in [
@@ -4477,7 +4549,7 @@ mod tests {
                 "isMerge": true,
                 "depth": 12
             },
-            "proposal": proposal
+            "proposal": proposal,
         });
         let slot = merge_shape_roster();
 

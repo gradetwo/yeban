@@ -549,6 +549,8 @@ pub(crate) fn apply_deliver(
     }
     // 兜底预检：这批 op 若含绑定变更，绑定当刻的缺样本要如实进响应。
     let sampler_warnings = super::sampler_warnings_for_ops(domain, &draft.ops);
+    // ⭐ T-FIX-563：本工具不解析名字/序号 ⇒ `resolvedIds` 恒为空对象。
+    let resolved_ids = Value::Object(Default::default());
     let mut response = super::apply_propose(
         domain,
         draft,
@@ -561,6 +563,7 @@ pub(crate) fn apply_deliver(
         &sampler_warnings,
         &None,
         &None,
+        &resolved_ids,
     )?;
     let proposal_id = match &response {
         ToolResponse::Success { data } => data

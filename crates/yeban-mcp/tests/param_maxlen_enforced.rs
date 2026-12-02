@@ -83,6 +83,12 @@ fn a_too_long_clip_name_is_rejected_at_the_parameter_layer() {
     assert_max_len_enforced("clipName", 200);
 }
 
+/// ⭐ T-FIX-563：按名寻址的轨名与片段名同一个上界（超长在参数层就拒，不进领域层）。
+#[test]
+fn a_too_long_track_name_is_rejected_at_the_parameter_layer() {
+    assert_max_len_enforced("trackName", 200);
+}
+
 #[test]
 fn a_too_long_commit_message_is_rejected_at_the_parameter_layer() {
     assert_max_len_enforced("commitMessage", 2000);

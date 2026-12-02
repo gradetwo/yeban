@@ -1947,12 +1947,16 @@ mod tests {
     fn invalid_arguments_are_rejected_before_execution() {
         let mut dispatcher = dispatcher();
         let auth = bearer(&dispatcher);
+        // ⭐ T-FIX-563：`trackId` 不再是 `yeban_set_macro` 的必填项（`trackName` /
+        // `trackIndex` 是同权替代）⇒ 缺轨引用不再由分发层 400 拦下，而由领域层
+        // 在执行前以带内错误拒绝（仍是一位都不改）。分发层 400 的口径改由仍必填
+        // 的 `macroIndex` 覆盖。
         let outcome = dispatcher.handle_line(
             Channel::Http,
             Some(&auth),
             &call(
                 "yeban_set_macro",
-                serde_json::json!({"macroIndex": 0, "value": 0.5}),
+                serde_json::json!({"trackId": "01J8ZQ00000000000000000001", "value": 0.5}),
             ),
         );
         assert_eq!(outcome.http_status, 400);
@@ -1962,6 +1966,28 @@ mod tests {
             error.data.expect("data")["detail"]
                 .as_str()
                 .expect("detail")
+                .contains("macroIndex")
+        );
+
+        // 缺轨引用：领域层拒绝（200 带内错误，`INVALID_PARAMETER_RANGE`，点名三种写法）。
+        // 先注工程：`plan_set_macro` 先 `require_active`，无工程时先报 NO_ACTIVE_PROJECT。
+        seed_project(&mut dispatcher, unique_project_path());
+        let outcome = dispatcher.handle_line(
+            Channel::Http,
+            Some(&auth),
+            &call(
+                "yeban_set_macro",
+                serde_json::json!({"macroIndex": 0, "value": 0.5}),
+            ),
+        );
+        assert_eq!(outcome.http_status, 200);
+        let result = outcome.response.expect("响应").result.expect("result");
+        assert_eq!(result["status"], "error");
+        assert_eq!(result["error"]["code"], "INVALID_PARAMETER_RANGE");
+        assert!(
+            result["error"]["message"]
+                .as_str()
+                .expect("message")
                 .contains("trackId")
         );
     }

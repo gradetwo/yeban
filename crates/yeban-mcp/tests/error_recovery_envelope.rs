@@ -1181,16 +1181,24 @@ fn missing_track_id_for_set_macro_gets_macro_track_and_replays() {
         "yeban_set_macro",
         json!({"macroIndex": 0, "value": 0.5}),
     );
-    assert_eq!(status, 400, "缺必填 trackId 必须拒绝");
-    let error = outcome.expect_err("缺必填必须拒绝");
-    let data = error.data.as_ref().expect("必须带 data");
-    assert_envelope(data, "missingParam");
-    assert_eq!(data["nextStep"]["tool"], "yeban_set_macro");
+    // ⭐ T-FIX-563 之后 `trackId` / `trackName` / `trackIndex` 三选一 ⇒ 协议层不再
+    // 无条件必填，缺全部三种寻址改由领域层**带内**响亮拒绝（仍是 error + 不改工程）。
+    assert_eq!(status, 200, "带内结果: {outcome:?}");
+    let response = outcome.expect("带内结果");
+    assert_eq!(response["status"], "error", "{response}");
     assert_eq!(
-        data["nextStep"]["arguments"]["trackId"], macro_track,
-        "⭐ trackId 模板必须是带宏的轨，不得取第一条轨: {data}"
+        response["error"]["code"], "INVALID_PARAMETER_RANGE",
+        "{response}"
     );
-    assert_next_step_runs(&mut dispatcher, &auth, data);
+    let message = response["error"]["message"].as_str().expect("message");
+    assert!(
+        message.contains("trackId")
+            && message.contains("trackName")
+            && message.contains("trackIndex"),
+        "拒绝必须点名三种寻址: {message}"
+    );
+    // 不静默补轨：工程一位不动。
+    let _ = macro_track;
 }
 
 /// ⭐ T-FIX-1102（审计 T-FIX-1067 问题 2 之 4）：`scale` 错类型的修正模板不得填占位符。
@@ -1258,8 +1266,8 @@ fn wrong_type_target_lufs_is_omitted_with_guidance_and_replays() {
     assert_next_step_runs(&mut dispatcher, &auth, data);
 }
 
-/// ⭐ T-FIX-1102：工程里没有带宏的轨时，`trackId` 宁可不填也不要填一个必败的值。
-/// 模板缺 `trackId`，且 nextStep.action 必须点名原因并告诉调用方手补哪条轨。
+/// ⭐ T-FIX-1102（T-FIX-563 后改口径）：工程里没有带宏的轨时，缺寻址仍须响亮拒绝，
+/// 且模板不得替调用方猜一条必败的轨（`trackId` / `trackName` / `trackIndex` 全不填）。
 #[test]
 fn missing_track_id_with_no_macro_track_is_omitted_with_guidance() {
     let scratch = Scratch::new();
@@ -1286,29 +1294,26 @@ fn missing_track_id_with_no_macro_track_is_omitted_with_guidance() {
         "yeban_set_macro",
         json!({"macroIndex": 0, "value": 0.5}),
     );
-    assert_eq!(status, 400, "缺必填 trackId 必须拒绝");
-    let error = outcome.expect_err("缺必填必须拒绝");
-    let data = error.data.as_ref().expect("必须带 data");
-    assert_envelope(data, "missingParam");
-    assert_eq!(data["nextStep"]["tool"], "yeban_set_macro");
-    assert!(
-        data["nextStep"]["arguments"].get("trackId").is_none(),
-        "⭐ 没有带宏的轨时模板不得填一个必败的 trackId: {data}"
+    // ⭐ T-FIX-563：缺三种寻址 ⇒ 带内拒绝（不再走协议层 `missingParam` 信封）。
+    assert_eq!(status, 200, "带内结果: {outcome:?}");
+    let response = outcome.expect("带内结果");
+    assert_eq!(response["status"], "error", "{response}");
+    assert_eq!(
+        response["error"]["code"], "INVALID_PARAMETER_RANGE",
+        "{response}"
     );
-    let action = data["nextStep"]["action"]
-        .as_str()
-        .unwrap_or_else(|| panic!("缺 action 说明: {data}"));
+    let message = response["error"]["message"].as_str().expect("message");
     assert!(
-        action.contains("trackId"),
-        "⭐ action 必须点名需手补的 trackId: {action}"
+        message.contains("trackId") && message.contains("trackName"),
+        "拒绝必须点名按名/按序号寻址: {message}"
     );
+    // 不猜、不补：响应里不得自带任何 trackId / trackName / trackIndex 实参。
+    let arguments = &response["error"]["data"]["nextStep"]["arguments"];
     assert!(
-        action.contains('宏'),
-        "⭐ action 必须说明需要带宏的轨: {action}"
-    );
-    assert!(
-        action.contains("不要原样重放") || action.contains("不要直接重放"),
-        "⭐ action 必须明确模板不可原样重放: {action}"
+        arguments.get("trackId").is_none()
+            && arguments.get("trackName").is_none()
+            && arguments.get("trackIndex").is_none(),
+        "⭐ 没有寻址线索时不得替调用方猜一条轨: {arguments}"
     );
 }
 

@@ -498,8 +498,8 @@
 //!
 //! | 情形 | 结果 |
 //! | :--- | :--- |
-//! | 操作对象里有 `kind` / `sectionId` 之外的键 | `INVALID_PARAMETER_RANGE`（`reason = "unknownRemoveSectionField"`） |
-//! | `sectionId` 缺失 / 不是字符串 / 不是合法 ULID | `INVALID_PARAMETER_RANGE`（缺字段走统一的缺字段错误） |
+//! | 操作对象里有 `kind` / `sectionId` / `sectionName` 之外的键 | `INVALID_PARAMETER_RANGE`（`reason = "unknownRemoveSectionField"`） |
+//! | `sectionId` 与 `sectionName` 并存 / 两者都缺失 / 不是字符串 / 不是合法 ULID | `INVALID_PARAMETER_RANGE`（缺字段走统一的缺字段错误） |
 //! | `project.sections` 里没有这个身份 | `ENTITY_NOT_FOUND`（`reason = "sectionNotFound"`） |
 //!
 //! ⚠ 本层**不**把"段落存在"这条前置条件交给模型去报：`Op::validate` 报的是
@@ -2936,12 +2936,20 @@ pub const REMOVE_SECTION_KIND: &str = "removeSection";
 /// 同一个字面量：三者是三种实体，共用一个词会让"取走的是哪一个"从形状上无法区分。
 pub const SECTION_FIELD: &str = "sectionId";
 
+/// 取走段落形态的**按名寻址**字段名（`ops[].sectionName`，与 [`SECTION_FIELD`] 二选一）。
+///
+/// ⭐ T-FIX-563：与顶层 `trackName` / `clipName` 同一款便捷寻址 —— 按段落名取走，
+/// 名字在 `plan_edit_notes` 里解析成身份（`compile` 只认已解析的身份）；多义
+/// （同名段落）响亮报错并给候选，不猜。
+pub const SECTION_NAME_REF_FIELD: &str = "sectionName";
+
 /// 取走段落形态允许出现的**全部**键（判别键 + 寻址键）。
 ///
-/// 目标音轨、目标片段与段落的旧状态**都不在**这里：本形态自带寻址（[`SECTION_FIELD`]），
-/// 而撤销载荷 `previous_section` 由 [`compile`] 从**当前文档**读。
+/// 目标音轨、目标片段与段落的旧状态**都不在**这里：本形态自带寻址（[`SECTION_FIELD`]
+/// 或 [`SECTION_NAME_REF_FIELD`]），而撤销载荷 `previous_section` 由 [`compile`] 从
+/// **当前文档**读。
 /// 多写一个键是**响亮失败**，不静默丢弃。
-pub const REMOVE_SECTION_FIELDS: [&str; 2] = ["kind", SECTION_FIELD];
+pub const REMOVE_SECTION_FIELDS: [&str; 3] = ["kind", SECTION_FIELD, SECTION_NAME_REF_FIELD];
 
 /// `ops[].kind` 的**取走场景**形态名（写 [`Op::RemoveScene`]）。
 ///
@@ -4489,11 +4497,17 @@ pub enum NoteOp {
     ///
     /// 载荷是**空**的：只有寻址。撤销载荷 `previous_section` 由 [`compile`] 从
     /// **当前文档**读（模型的前置条件要求它逐字段等于文档现值，因此本层不采信
-    /// 调用方声明的旧状态），[`reject_remove_section_fields`] 只认 `kind` 与
-    /// `sectionId`。
+    /// 调用方声明的旧状态），[`reject_remove_section_fields`] 只认 `kind`、
+    /// `sectionId` 与 `sectionName`（后两者二选一，见 [`SECTION_NAME_REF_FIELD`]）。
     RemoveSection {
         /// 曲式段落身份（本形态自带寻址）。
         section_id: EntityId,
+        /// ⭐ T-FIX-563：按名寻址的段落名（`sectionName`，与 `section_id` 二选一）。
+        ///
+        /// 解析期它还挂在身上（`section_id` 此时是占位）；`plan_edit_notes` 在规划期
+        /// 把它解析成身份、写进 `section_id`、再把它取走 ⇒ `compile` 只认已解析的身份，
+        /// 名字还挂在身上进编译是防御性错误。
+        section_name: Option<String>,
     },
     /// 取走**一个场景**（[`Op::RemoveScene`]，即把这个身份从 `project.scenes` 取走）。
     ///
@@ -6364,8 +6378,44 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
         }
         REMOVE_SECTION_KIND => {
             reject_remove_section_fields(object)?;
+            // ⭐ T-FIX-563：`sectionId` / `sectionName` 二选一（并存时响亮拒绝，不猜；
+            // 都不给响亮缺参）。`sectionName` 在 `plan_edit_notes` 里解析成身份，
+            // 解析后 `section_name` 被取走、只剩 `section_id`。
+            let has_id = !matches!(object.get(SECTION_FIELD), None | Some(Value::Null));
+            let section_name = match object.get(SECTION_NAME_REF_FIELD) {
+                None | Some(Value::Null) => None,
+                Some(Value::String(name)) => Some(name.clone()),
+                Some(_) => {
+                    return Err(Fault::domain(
+                        ErrorCode::InvalidParameterRange,
+                        "`removeSection.sectionName` 必须是字符串".to_owned(),
+                    ));
+                }
+            };
+            if has_id && section_name.is_some() {
+                return Err(Fault::domain_with_data(
+                    ErrorCode::InvalidParameterRange,
+                    "`removeSection` 只能给 `sectionId` 与 `sectionName` 其中一个（并存时不猜）"
+                        .to_owned(),
+                    serde_json::json!({
+                        "reason": "sectionRefConflict",
+                        "hint": "只给一个，或确认它们指向同一段落",
+                    }),
+                ));
+            }
+            let section_id = if has_id {
+                read_id(object, SECTION_FIELD)?
+            } else if section_name.is_none() {
+                return Err(Fault::domain(
+                    ErrorCode::InvalidParameterRange,
+                    "缺少必填参数 `sectionId`（或 `sectionName`，按名取走段落）".to_owned(),
+                ));
+            } else {
+                EntityId::default()
+            };
             Ok(NoteOp::RemoveSection {
-                section_id: read_id(object, SECTION_FIELD)?,
+                section_id,
+                section_name,
             })
         }
         REMOVE_SCENE_KIND => {
@@ -7605,7 +7655,7 @@ fn reject_remove_routing_node_fields(object: &Map<String, Value>) -> Result<(), 
 ///
 /// # Errors
 ///
-/// 出现 `kind` / `sectionId` 之外的键 → `INVALID_PARAMETER_RANGE`
+/// 出现 `kind` / `sectionId` / `sectionName` 之外的键 → `INVALID_PARAMETER_RANGE`
 /// （`data.reason = "unknownRemoveSectionField"`）。
 fn reject_remove_section_fields(object: &Map<String, Value>) -> Result<(), Fault> {
     let mut unknown: Vec<&str> = object
@@ -7628,7 +7678,7 @@ fn reject_remove_section_fields(object: &Map<String, Value>) -> Result<(), Fault
             "reason": "unknownRemoveSectionField",
             "unsupportedFields": unknown,
             "supportedRemoveSectionFields": REMOVE_SECTION_FIELDS,
-            "hint": "本形态的载荷是空的 (只认 `kind` 与 `sectionId`); 段落身份取自 \
+            "hint": "本形态的载荷是空的 (只认 `kind` 与 `sectionId` / `sectionName`，后两者二选一); 段落身份取自 \
                      `yeban_query_project` 的 `entities[]` 里 `kind == \"section\"` 的条目, \
                      撤销载荷 `previousSection` 由服务端从当前文档读 (不接受调用方声明)",
         }),
@@ -12347,7 +12397,20 @@ fn compile_inner(
                 }
                 Op::RemoveRoutingNode { node: *node_id }
             }
-            NoteOp::RemoveSection { section_id } => {
+            NoteOp::RemoveSection {
+                section_id,
+                section_name,
+            } => {
+                // ⭐ T-FIX-563：防御性守卫 —— `sectionName` 必须在规划期解析完；
+                // 名字还挂在身上说明规划漏了这一步（绝不把未解析的名字静默当成
+                // "没有身份"去查一个占位身份）。
+                if section_name.is_some() {
+                    return Err(Fault::domain(
+                        ErrorCode::InvalidParameterRange,
+                        "`removeSection.sectionName` 未在规划期解析（内部错误：名字未解析就进了编译）"
+                            .to_owned(),
+                    ));
+                }
                 // 撤销载荷来自**当前文档**的**整条**段落：模型 `RemoveSection` 的前置条件
                 // 要求 `previous_section` 逐字段等于文档现值，因此本层不采信调用方声明的
                 // 旧状态，也不接受调用方送来的载荷（`reject_remove_section_fields` 只认
@@ -19547,7 +19610,13 @@ mod tests {
         assert!(!ops[0].is_note_level(), "段落级不读不写音符");
         assert!(!ops[0].is_routing_level(), "段落不是路由图的一部分");
         assert!(ops[0].is_section_level());
-        assert_eq!(ops[0], NoteOp::RemoveSection { section_id });
+        assert_eq!(
+            ops[0],
+            NoteOp::RemoveSection {
+                section_id,
+                section_name: None
+            }
+        );
 
         let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
         assert_eq!(compiled.len(), 1);
@@ -19595,12 +19664,13 @@ mod tests {
     fn remove_section_field_names_are_pinned() {
         assert_eq!(REMOVE_SECTION_KIND, "removeSection");
         assert_eq!(SECTION_FIELD, "sectionId");
+        assert_eq!(SECTION_NAME_REF_FIELD, "sectionName");
         assert_ne!(
             SECTION_FIELD, ROUTING_NODE_FIELD,
             "段落与路由节点不是同一个字面量"
         );
         assert_ne!(SECTION_FIELD, ROUTING_EDGE_FIELD, "段落不是路由边");
-        assert_eq!(REMOVE_SECTION_FIELDS, ["kind", "sectionId"]);
+        assert_eq!(REMOVE_SECTION_FIELDS, ["kind", "sectionId", "sectionName"]);
         assert!(OP_KINDS.contains(&REMOVE_SECTION_KIND));
         // 与模型自己的变体名同词（不手写第二张会漂移的表）。
         let project = filled_project();
@@ -19663,18 +19733,23 @@ mod tests {
             );
             assert_eq!(
                 lane_fault_data(&fault)["supportedRemoveSectionFields"],
-                serde_json::json!(["kind", "sectionId"]),
+                serde_json::json!(["kind", "sectionId", "sectionName"]),
                 "{broken}"
             );
         }
 
         for broken in [
-            // 缺 `sectionId`。
+            // 缺 `sectionId` 与 `sectionName`（两者都缺）。
             serde_json::json!([{"kind": REMOVE_SECTION_KIND}]),
             // `sectionId` 不是字符串。
             serde_json::json!([{"kind": REMOVE_SECTION_KIND, "sectionId": 70}]),
             // `sectionId` 不是合法 ULID。
             serde_json::json!([{"kind": REMOVE_SECTION_KIND, "sectionId": "not-a-ulid"}]),
+            // `sectionId` 与 `sectionName` 并存（不猜）。
+            serde_json::json!([{"kind": REMOVE_SECTION_KIND, "sectionId": section_text,
+                                "sectionName": "Intro"}]),
+            // `sectionName` 不是字符串。
+            serde_json::json!([{"kind": REMOVE_SECTION_KIND, "sectionName": 70}]),
         ] {
             let fault = parse_ops(&broken).expect_err(&format!("必须被拒: {broken}"));
             assert_eq!(
@@ -19683,6 +19758,27 @@ mod tests {
                 "{broken}"
             );
         }
+
+        // ⭐ T-FIX-563：`sectionName` 单给时解析放行（名字挂在身上，待规划期解析成身份）。
+        let ops = parse_ops(&serde_json::json!([
+            {"kind": REMOVE_SECTION_KIND, "sectionName": "Intro"}
+        ]))
+        .expect("按名形状必须被接受");
+        assert_eq!(
+            ops[0],
+            NoteOp::RemoveSection {
+                section_id: EntityId::default(),
+                section_name: Some("Intro".to_owned())
+            }
+        );
+        // 但名字未解析就进编译是防御性错误（规划漏了这一步绝不静默放行）。
+        let fault =
+            compile(&project, &track_id, &clip_id, &ops).expect_err("未解析的名字进编译必须拒绝");
+        assert_eq!(
+            fault.domain_code(),
+            Some(ErrorCode::InvalidParameterRange),
+            "未解析的名字进编译必须拒绝"
+        );
 
         // 阴性对照: 规范形状必须被接受 —— 上面红的不是"全都拒"。
         let ops = parse_ops(&serde_json::json!([

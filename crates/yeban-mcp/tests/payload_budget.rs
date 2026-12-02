@@ -178,7 +178,7 @@ fn sixteen_bar_section_round_trip_fits_the_baseline_006_json_budget() {
         reading,
         RoundTripPayload {
             request: 196,
-            response: 3754
+            response: 3856
         },
         "BASELINE-006 的 16 小节缺省读数变了"
     );

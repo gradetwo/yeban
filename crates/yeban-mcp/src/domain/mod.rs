@@ -75,6 +75,7 @@ pub mod import_midi;
 pub mod lock;
 pub mod macros;
 pub mod midi_input;
+pub mod name_refs;
 pub mod notes;
 pub mod otcp;
 pub mod phase_align_auto;
@@ -1605,6 +1606,13 @@ pub enum Plan {
         /// 在 `plan` 阶段由领域层一次算清，预览与真正创建读同一份。
         /// 其余提案工具恒 `None`（响应不带该键）。
         sound_sources: Option<Value>,
+        /// ⭐ T-FIX-563：本次调用经名字/序号解析出的身份回显（`resolvedIds`）。
+        ///
+        /// 与 `param_echoes` 同一条纪律：它是**响应的形状**、不是提案内容，在 `plan`
+        /// 阶段由那一次解析产生，预览与真正创建读同一份。恒为对象：没有走名字/序号
+        /// 的调用为空对象 `{}`（ULID 直给不回显，调用方已经知道它）；走了名字/序号
+        /// 时含解析出的键（`trackId` / `clipId` / `sectionId`，值为规范 ULID 字符串）。
+        resolved_ids: Value,
     },
     /// `yeban_merge_proposal`
     Merge {
@@ -2513,6 +2521,7 @@ impl Plan {
                 sampler_warnings,
                 clip_receipt,
                 sound_sources,
+                resolved_ids,
                 ..
             } => {
                 preview.insert("kind".to_owned(), Value::from(draft.kind));
@@ -2554,6 +2563,11 @@ impl Plan {
                 // ⭐ #175：`dryRun` 也必须说清"这是一份提案, 还要 merge"。
                 preview.insert("pendingMerge".to_owned(), Value::from(true));
                 preview.insert("mergeTool".to_owned(), Value::from("yeban_merge_proposal"));
+                // ⭐ T-FIX-563：名字/序号解析的回显（恒带；没有走名字/序号时为空对象）。
+                preview.insert("resolvedIds".to_owned(), resolved_ids.clone());
+                // ⭐ T-FIX-563：预览的 `nextStep`（没有提案，`proposalId` 尚不存在；
+                // `wouldAutoMerge` 时直接给渲染建议，见 `next_step_for_preview`）。
+                preview.insert("nextStep".to_owned(), next_step_for_preview(*auto_merge));
                 // ⭐ #178：预览与真正创建提案用的是**同一份** `warnings`（规划期算好的）。
                 preview.insert("warnings".to_owned(), Value::Array(warnings.clone()));
                 // ⭐ T-FIX-48 后续 ①：绑定当刻缺样本预检，预览与响应同一份。
@@ -2600,6 +2614,8 @@ impl Plan {
                 );
                 preview.insert("proposal".to_owned(), snapshot.summary());
                 preview.insert("batchOpCount".to_owned(), Value::from(snapshot.ops.len()));
+                // ⭐ T-FIX-563：合并预览的 `nextStep`（合并后改动落 main ⇒ 渲染建议）。
+                preview.insert("nextStep".to_owned(), next_step_for_merge_preview());
             }
             Self::Reject {
                 proposal_id,
@@ -3405,8 +3421,8 @@ fn require_envelope_clip(
         return Err(Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
             format!(
-                "`clipId` 是必需的: 这次调用含 {kinds} —— 这些形态/条目**没有自带** \
-                 `clipId`, 读顶层 `clipId` (目标片段)。\
+                "`clipId` / `clipName` 是必需的: 这次调用含 {kinds} —— 这些形态/条目**没有自带** \
+                 `clipId`, 读顶层 `clipId`（或按名解析的 `clipName`，⭐ T-FIX-563）。\
                  ⭐ `delete` 可在条目里自带 `clipId` 避开本要求（第五份报告 B-4：顶层或条目自带二选一）; \
                  `placement` / `create:true` 仍只读顶层。\
                  不读它的形态 (`addTrack` / 设备 / 路由 / 段落 / 场景 / 资产 / 音轨属性 / 文档级) \
@@ -3415,7 +3431,7 @@ fn require_envelope_clip(
             serde_json::json!({
                 "reason": "clipIdRequired",
                 "requiredByKinds": required_by,
-                "hint": "给顶层 `clipId` (26 字符 ULID), 或给 `delete` 条目自带 `clipId`, 或改用不读它的形态 (例如 `addTrack`)",
+                "hint": "给顶层 `clipId` (26 字符 ULID) 或 `clipName`（按名解析）, 或给 `delete` 条目自带 `clipId`, 或改用不读它的形态 (例如 `addTrack`)",
             }),
         ));
     }
@@ -4551,6 +4567,9 @@ fn propose_draft_impl(
         param_echoes,
         clip_receipt,
         sound_sources,
+        // ⭐ T-FIX-563：名字/序号解析的回显由各 `plan_*` 在返回前填进这个槽
+        // （与 `param_echoes` 同一款事后填槽）；不解析名字的工具恒为空对象。
+        resolved_ids: Value::Object(Default::default()),
     })
 }
 
@@ -4951,7 +4970,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .and_then(Value::as_array)
         .is_some_and(|items| items.is_empty())
         && (call.arguments.get(notes::PLACEMENT_FIELD).is_some() || creating);
-    let note_ops = if empty_ops_allowed {
+    let mut note_ops = if empty_ops_allowed {
         Vec::new()
     } else {
         notes::parse_ops(raw_ops)?
@@ -4986,13 +5005,27 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let pool_only_remove = matches!(note_ops.as_slice(), [notes::NoteOp::RemoveClip])
         && placement_raw.is_none()
         && !creating;
+    // ⭐ T-FIX-563：便捷寻址 —— 顶层 `trackId` / `trackName` / `trackIndex`
+    // 三选一（可并存，并存必须指向同一条轨），`clipId` / `clipName` 二选一。
+    // `track` 的解析是**急切**的（与既有 `arg_id` 的 eager 口径一致：引用写错了
+    // 就在这里响亮拒绝，不等到编译）；`clip` 只在**需要它时**才解析（既有纪律：
+    // 不读它的形态连 ULID 都不解析、不查片段池 ⇒ 写错的 `clipName` 也不该卡住
+    // 一次纯音轨级调用）。`clipName` 在 `create:true` 时是**新建片段的名字**
+    // （`notes::CLIP_NAME_PARAM`），不是寻址 ⇒ 建片段时不把它当地址解析。
+    // 顺序纪律（T-FIX-724 回归）：`clip` 的解析放在**信封音轨确立之后** ——
+    // 缺信封音轨的错误必须先报（旧口径），不能让一段写错的 `clipId` 把它盖住；
+    // 自带寻址批（`self_addressed_only`）根本不读 `clip`，也不解析它。
+    let mut resolved_ids = serde_json::Map::new();
+    let track_ref = name_refs::resolve_track(project, &call.arguments)?;
+    if let Some(track_ref) = &track_ref
+        && let Some((key, value)) = &track_ref.echo
+    {
+        resolved_ids.insert(key.clone(), value.clone());
+    }
     // T-FIX-709: `placement.add` 自带的 `trackId` 与顶层同权（不一致由
     // `notes::placement_target_track` 响亮拒绝）；只有 `placement` 给了轨道时
     // 顶层才可以省略。
-    let envelope_track = match call.arguments.get("trackId") {
-        Some(_) => Some(arg_id(call, "trackId")?),
-        None => None,
-    };
+    let envelope_track = track_ref.map(|resolved| resolved.id);
     let placement_track = notes::placement_target_track(envelope_track.as_ref(), &call.arguments)?;
     let (track_id, clip_id) = if self_addressed_only {
         // 缺省的两个身份在这里取**占位**的 nil 身份：本分支下它们一个都不会被读
@@ -5005,6 +5038,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         // T-FIX-652：设备形态省略 `ops[].trackId` 时回退顶层 `trackId`；两处都缺
         // 就把错误点名到具体那个 op（`ops[i].trackId`），而不是笼统的顶层缺参。
         if call.arguments.get("trackId").is_none()
+            && envelope_track.is_none()
             && let Some(index) = notes::NoteOp::first_device_without_track(&note_ops)
         {
             let missing = format!("ops[{index}].trackId");
@@ -5036,6 +5070,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         // （只有 `placement` / `create` 承载调用）没有一条读顶层 `trackId`，
         // 照旧落到下面的顶层/placement 解析（顶层身份是那两件事的语义锚点）。
         if call.arguments.get("trackId").is_none()
+            && envelope_track.is_none()
             && let Some(index) = notes::NoteOp::first_op_needing_envelope_track(&note_ops)
         {
             let required_by = notes::NoteOp::envelope_track_kinds(&note_ops);
@@ -5073,14 +5108,22 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             })?
         };
 
-        let clip_id = if needs_clip {
-            // ⭐ T-FIX-830：`create: true` 省略 `clipId`（含显式 `null`，与
-            // `parse_note` 省略 `note.id` 同口径）⇒ 服务端确定性派生
-            // （`notes::mint_create_clip_id`，与 `parse_note` / `duplicateClip`
-            // 的省略身份同一条纪律：同请求 dryRun 预览与真调用同一身份）。
-            // 显式给了仍走旧的 `require_envelope_clip`；其余需要 `clipId` 的形态
-            // （`placement` 在场、读它的音符形态）缺参时仍响亮拒绝 —— 派生只对
-            // `create` 开口。
+        // ⭐ T-FIX-563：`clip` 在这里才解析（信封音轨已确立、缺轨错误已先报）。
+        let clip_ref = if creating || !needs_clip {
+            None
+        } else {
+            name_refs::resolve_clip(project, &call.arguments)?
+        };
+        if let Some(clip_ref) = &clip_ref
+            && let Some((key, value)) = &clip_ref.echo
+        {
+            resolved_ids.insert(key.clone(), value.clone());
+        }
+
+        let clip_id = if let Some(clip_ref) = clip_ref {
+            clip_ref.id
+        } else if needs_clip {
+            // ⭐ T-FIX-830：`create: true` 省略 `clipId`（含显式 `null`）⇒ 确定性派生。
             if creating && matches!(call.arguments.get("clipId"), None | Some(Value::Null)) {
                 notes::mint_create_clip_id(&track_id, &note_ops)
             } else {
@@ -5128,7 +5171,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         // T-FIX-1051：`create:true` 同样从已编译 op 回显本次新加的音，
         // 不能因为入口不同就把真实新增音符报成空数组。
         let added_notes = added_note_receipts(&compiled);
-        return propose_draft_with_receipt(
+        let mut plan = propose_draft_with_receipt(
             domain,
             project,
             "notes",
@@ -5141,7 +5184,15 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 placement: placed_placement_id.map(|id| (track_id, id)),
                 added_notes,
             },
-        );
+        )?;
+        // ⭐ T-FIX-563：建片段这条路也回显按名/按序号解析出的目标轨。
+        if let Plan::Propose {
+            resolved_ids: slot, ..
+        } = &mut plan
+        {
+            *slot = Value::Object(resolved_ids);
+        }
+        return Ok(plan);
     }
     // 音轨实体级形态（`removeTrack`）**单独成一路**：摘掉一条音轨和"在同一次调用里
     // 编辑它 / 在它上面摆片段"是同一批里互相矛盾的两件事。规则住在 `notes::`
@@ -5167,6 +5218,25 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // 判定时点是**编译之前**（绝不让一个自相矛盾的批去撞一个更难懂的错误）。
     let removing_clip = matches!(note_ops.as_slice(), [notes::NoteOp::RemoveClip]);
     notes::reject_remove_clip_conflicts(&note_ops, placement.is_some())?;
+    // ⭐ T-FIX-563：`removeSection` op 里 `sectionName` 的解析（`sectionId` 的替代写法）。
+    // 解析在规划期做（`compile` 只认已解析的身份；未解析的名字到 `compile` 是防御性
+    // Fault，见 `notes::compile_with_param_echoes` 的 `RemoveSection` 臂）；解析出的
+    // 身份回显进 `resolvedIds`。`create:true` 走不到这里（早在上面返回）。
+    for op in &mut note_ops {
+        if let notes::NoteOp::RemoveSection {
+            section_id,
+            section_name,
+        } = op
+            && let Some(name) = section_name.take()
+        {
+            let resolved = name_refs::resolve_section_by_name(project, &name)?;
+            *section_id = resolved;
+            resolved_ids.insert(
+                "sectionId".to_owned(),
+                Value::from(resolved.to_canonical_string()),
+            );
+        }
+    }
     // 顺序 = 施加顺序: 先改音符, 再施加（此刻内容已确定的）摆放编辑。
     // ⭐ 第五份报告 A-3：编译走带回显的变体 —— 每条 `setParam`（`DeviceParam`）
     // 命中的参数名随回执 `data.resolvedParams` 回给调用方（与
@@ -5412,11 +5482,15 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         receipt,
     )?;
     // ⭐ 第五份报告 A-3：把编译期命中的参数回显随计划带到响应（`data.resolvedParams`）。
+    // ⭐ T-FIX-563：把名字/序号解析的回显随计划带到响应（`data.resolvedIds`）。
     if let Plan::Propose {
-        param_echoes: slot, ..
+        param_echoes: echoes_slot,
+        resolved_ids: ids_slot,
+        ..
     } = &mut plan
     {
-        *slot = param_echoes;
+        *echoes_slot = param_echoes;
+        *ids_slot = Value::Object(resolved_ids);
     }
     Ok(plan)
 }
@@ -5424,7 +5498,10 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// `yeban_set_macro`。
 fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = arg_id(call, "trackId")?;
+    // ⭐ T-FIX-563：便捷寻址 —— `trackId` / `trackName` / `trackIndex` 三选一
+    // （可并存，并存必须指向同一条轨）；`trackId` 不再必填。
+    let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
+    let track_id = track_ref.id;
     let macro_index = arg_u64(call, "macroIndex")?.ok_or_else(|| {
         Fault::domain(ErrorCode::InvalidParameterRange, "`macroIndex` 是必填参数")
     })?;
@@ -5471,7 +5548,7 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             ops
         }
     };
-    propose_draft(
+    let mut plan = propose_draft(
         domain,
         project,
         "macro",
@@ -5479,7 +5556,15 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         format!("set_macro {track_id}#{macro_index}"),
         ops,
         call,
-    )
+    )?;
+    // ⭐ T-FIX-563：名字/序号解析的回显随计划带到响应（`data.resolvedIds`）。
+    if let Plan::Propose {
+        resolved_ids: slot, ..
+    } = &mut plan
+    {
+        *slot = track_ref.echo_value();
+    }
+    Ok(plan)
 }
 
 /// `yeban_move_track`（提案路径；`autoMerge: true` 可一次调用落 main）。
@@ -5532,7 +5617,11 @@ fn move_track_target_out_of_bounds(
 
 fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = arg_id(call, "trackId")?;
+    // ⭐ T-FIX-563：便捷寻址 —— `trackId` / `trackName` / `trackIndex` 三选一
+    // （可并存，并存必须指向同一条轨）；`trackId` 不再必填。`trackIndex` 是**源轨**
+    // 的显示位置（与 `newIndex` 同一标尺，见 `display_track_ids`）。
+    let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
+    let track_id = track_ref.id;
     let new_index = arg_u64(call, "newIndex")?
         .ok_or_else(|| Fault::domain(ErrorCode::InvalidParameterRange, "`newIndex` 是必填参数"))?;
     let new_index = usize::try_from(new_index).map_err(|_| {
@@ -5584,7 +5673,7 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         old_index,
         new_index,
     };
-    propose_draft(
+    let mut plan = propose_draft(
         domain,
         project,
         "move_track",
@@ -5592,7 +5681,15 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         format!("move_track {track_id} {old_index}->{new_index}"),
         vec![op],
         call,
-    )
+    )?;
+    // ⭐ T-FIX-563：名字/序号解析的回显随计划带到响应（`data.resolvedIds`）。
+    if let Plan::Propose {
+        resolved_ids: slot, ..
+    } = &mut plan
+    {
+        *slot = track_ref.echo_value();
+    }
+    Ok(plan)
 }
 
 /// 预置自动化曲线（theory 侧镜像枚举）→ 模型 `CurveType`；生成路径
@@ -6474,7 +6571,6 @@ fn plan_list_presets(call: &ToolCall) -> Result<Plan, Fault> {
 ///
 /// 跳过的发送 / 宏不静默丢弃：写进提案描述（提案摘要随响应回传）。
 fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    let track_id = arg_id(call, "trackId")?;
     let preset_id = arg_str(call, "presetId").ok_or_else(|| {
         Fault::domain(ErrorCode::InvalidParameterRange, "`presetId` 必须是字符串")
     })?;
@@ -6483,6 +6579,10 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // T-FIX-2003912：trackId / presetId / categories 的纯校验先于 NO_ACTIVE_PROJECT，
     // 无工程时坏 preset 先报自己的参数错误（成功路径语义不变）。
     let project = require_active(domain)?;
+    // ⭐ T-FIX-563：便捷寻址 —— `trackId` / `trackName` / `trackIndex` 三选一
+    // （可并存，并存必须指向同一条轨）。解析放在纯校验之后，保住 2003912 的报错顺序。
+    let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
+    let track_id = track_ref.id;
     // T-FIX-661：套用期就判 SFZ 独占组与逐件链的冲突，⛔ 不把不兼容状态留到
     // render_master 才整体失败。有效链口径与 build_apply_ops 一致：目标轨已有
     // 用户逐件链则预置不覆盖，否则用预置自带的 lane_chains。
@@ -6626,6 +6726,13 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     }
     if let Plan::Propose { sfz_load, .. } = &mut drafted {
         *sfz_load = seed_load;
+    }
+    // ⭐ T-FIX-563：名字/序号解析的回显随计划带到响应（`data.resolvedIds`）。
+    if let Plan::Propose {
+        resolved_ids: slot, ..
+    } = &mut drafted
+    {
+        *slot = track_ref.echo_value();
     }
     Ok(drafted)
 }
@@ -7014,8 +7121,13 @@ fn proposal_not_found(domain: &Domain, id: &EntityId) -> Fault {
 /// 拿到的是**同一份**规划数据）。
 fn plan_edit_automation(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
-    let track_id = arg_id(call, "trackId")?;
-    let edit = automation::plan(project, &call.arguments, track_id)?;
+    // ⭐ T-FIX-563：便捷寻址 —— `trackId` / `trackName` / `trackIndex` 三选一
+    // （可并存，并存必须指向同一条轨）；`trackId` 不再必填。解析出的身份随
+    // `AutomationEdit.resolved_ids` 带到响应（`data.resolvedIds`）。
+    let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
+    let track_id = track_ref.id;
+    let mut edit = automation::plan(project, &call.arguments, track_id)?;
+    edit.resolved_ids = track_ref.echo_value();
     Ok(Plan::EditAutomation {
         edit: Box::new(edit),
     })
@@ -8981,6 +9093,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             sampler_warnings,
             clip_receipt,
             sound_sources,
+            resolved_ids,
         } => apply_propose(
             domain,
             *draft,
@@ -8993,6 +9106,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             &sampler_warnings,
             &clip_receipt,
             &sound_sources,
+            &resolved_ids,
         ),
         Plan::Merge {
             proposal_id,
@@ -10125,6 +10239,46 @@ fn remove_ephemeral_sample_copy(path: &Path) -> Result<(), String> {
     }
 }
 
+/// ⭐ T-FIX-563：成功回执统一带的 `nextStep`（下一步建议，只建议，不自动执行额外副作用）。
+///
+/// 两条分支（与 `pendingMerge` 的状态一致，判据钉住）：
+/// - 提案待合并 ⇒ 合并工具 + `proposalId`；
+/// - 改动已落 main（`autoMerge` 或直写）⇒ 建议的 render 下一步（落盘另调 `yeban_save_project`）。
+fn next_step_to_merge(proposal_id: EntityId) -> Value {
+    serde_json::json!({
+        "tool": "yeban_merge_proposal",
+        "proposalId": proposal_id.to_canonical_string(),
+    })
+}
+
+/// 改动已落 main 时的 `nextStep`：建议渲染试听（落盘另调 `yeban_save_project`）。
+fn next_step_after_landed() -> Value {
+    serde_json::json!({
+        "tool": "yeban_render_master",
+    })
+}
+
+/// `dryRun` 预览的 `nextStep`：预览没有提案（`proposalId` 尚不存在），只能给合并工具、
+/// 不能给 `proposalId`；`wouldAutoMerge` 时本次调用会顺带合并 ⇒ 直接给渲染建议。
+fn next_step_for_preview(auto_merge: bool) -> Value {
+    if auto_merge {
+        serde_json::json!({
+            "tool": "yeban_render_master",
+        })
+    } else {
+        serde_json::json!({
+            "tool": "yeban_merge_proposal",
+        })
+    }
+}
+
+/// `yeban_merge_proposal` 干预览的 `nextStep`（合并后改动落 main ⇒ 渲染建议）。
+fn next_step_for_merge_preview() -> Value {
+    serde_json::json!({
+        "tool": "yeban_render_master",
+    })
+}
+
 /// 提案类工具：创建隔离分支 + 提交 + 记录。
 ///
 /// `include_ops` 只选择**回传哪一份记录投影**：`true` ⇒ [`Proposal::detail`]（含逐条
@@ -10139,6 +10293,10 @@ fn remove_ephemeral_sample_copy(path: &Path) -> Result<(), String> {
 /// 进 `data`（无设备参数写入时为空数组，与本响应里 `warnings` / `unwired`
 /// 等数组字段"恒发、可为空"的口径一致；广播 schema 已声明该字段，
 /// `props_176` 的 `validate_complete` 要求声明字段在真实响应里出现）。
+///
+/// `resolved_ids` 是 T-FIX-563 的名字/序号解析回显：**恒**以 `resolvedIds`
+/// 进 `data`（恒为对象；没有走名字/序号的调用为空对象 `{}`，与 `resolvedParams`
+/// 同一款"恒发、可为空"的口径）。
 // 参数面与 [`Plan::Propose`] 的字段一一对应（草稿＋响应形状），不另打包结构体。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_propose(
@@ -10153,6 +10311,7 @@ pub(crate) fn apply_propose(
     sampler_warnings: &[embed_samples::MissingSample],
     clip_receipt: &Option<Value>,
     sound_sources: &Option<Value>,
+    resolved_ids: &Value,
 ) -> Result<ToolResponse, Fault> {
     let project = domain
         .active_project()
@@ -10276,6 +10435,10 @@ pub(crate) fn apply_propose(
         // （`deviceOnSilentTrack`）；它是 `plan` 阶段对模拟后工程算好的同一份读数。
         "warnings": Value::Array(warnings.to_vec()),
         "proposal": wire_projection,
+        // ⭐ T-FIX-563：名字/序号解析的回显（恒带；没有走名字/序号时为空对象）。
+        "resolvedIds": resolved_ids.clone(),
+        // ⭐ T-FIX-563：下一步建议（与 `pendingMerge` 的状态一致；`autoMerge` 时下面翻值）。
+        "nextStep": next_step_to_merge(proposal_id),
     });
     // `insertedDeviceIds` 与 `soundSources[].deviceId` 在段落提案里是同一份
     // 身份的两次出现；段落路径只发后者（BASELINE-006 预算），其余提案工具
@@ -10363,6 +10526,8 @@ pub(crate) fn apply_propose(
                 Value::from("applied-in-process:autoMerge"),
             );
             object.insert("projectUnchanged".to_owned(), Value::from(false));
+            // ⭐ T-FIX-563：改动已落 main ⇒ `nextStep` 翻成渲染建议（与 `pendingMerge: false` 一致）。
+            object.insert("nextStep".to_owned(), next_step_after_landed());
             object.insert("merge".to_owned(), merged_data);
             // `proposal` 投影**跟随合并后的真实状态**（`status:"merged"`），
             // 投影选择规则与上面缺省路径一致（`includeOps` ⇒ detail，否则 summary）。

@@ -1373,11 +1373,14 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "removeSection",
-                "取走一个曲式段落",
-                &["kind", "sectionId"],
+                "取走一个曲式段落（`sectionId` 与 `sectionName` 二选一：后者按名取走，\
+                 多义响亮报错并给候选；两者都缺 / 并存都由解析器响亮拒绝，schema 的 \
+                 `required` 表达不了二选一，只钉 `kind`）",
+                &["kind"],
                 json!({
                     "kind": kind("removeSection"),
                     "sectionId": id("要取走的段落身份"),
+                    "sectionName": non_empty("要取走的段落名（与 `sectionId` 二选一）"),
                 }),
                 true,
             ),

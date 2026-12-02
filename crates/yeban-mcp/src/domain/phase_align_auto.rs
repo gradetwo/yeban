@@ -597,6 +597,8 @@ pub(crate) fn apply_phase_align_auto(
     };
     // 兜底预检：这批 op 若含绑定变更，绑定当刻的缺样本要如实进响应。
     let sampler_warnings = super::sampler_warnings_for_ops(domain, &draft.ops);
+    // ⭐ T-FIX-563：本工具不解析名字/序号 ⇒ `resolvedIds` 恒为空对象。
+    let resolved_ids = Value::Object(Default::default());
     let response = super::apply_propose(
         domain,
         *draft,
@@ -609,6 +611,7 @@ pub(crate) fn apply_phase_align_auto(
         &sampler_warnings,
         &None,
         &None,
+        &resolved_ids,
     )?;
     // 提案响应 data 是对象：把测量键并进去（键集合无交集，见模块文档）。
     match response {

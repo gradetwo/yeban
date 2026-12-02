@@ -233,6 +233,13 @@ pub struct AutomationEdit {
     /// 失败时工程**根本导出不了**（同一处会 `RENDER_FAILED`）⇒ 本字段把"不知道"
     /// 与"没有落点"分开，⛔ 不拿一个残差类冒充。
     pub offline_render_error: Option<String>,
+    /// ⭐ T-FIX-563：本次调用经名字/序号解析出的身份回显（`resolvedIds`）。
+    ///
+    /// 恒为对象：没有走名字/序号的调用为空对象 `{}`（ULID 直给不回显，调用方已经
+    /// 知道它）；走了名字/序号时含解析出的键（`trackId`，值为规范 ULID 字符串）。
+    /// 由 `plan_edit_automation` 在 `plan` 返回后填槽（`automation::plan` 本身
+    /// 不知道调用方给了哪种引用）；`data()` 恒带它进响应（预览与真做共用）。
+    pub resolved_ids: Value,
 }
 
 impl AutomationEdit {
@@ -302,7 +309,7 @@ impl AutomationEdit {
             })
         });
 
-        Ok(serde_json::json!({
+        let mut data = serde_json::json!({
             "trackId": self.track_id.to_canonical_string(),
             // `AutomationTarget` 是 `Copy` ⇒ 按值传（clippy `needless_borrows_for_generic_args`）。
             "target": serde_json::to_value(self.target).unwrap_or(Value::Null),
@@ -311,6 +318,8 @@ impl AutomationEdit {
             // 与母带回执同名的落点名读数：`DeviceParam` 给规范名，其余目标 `null`。
             // 键**始终在**（与本响应其余键同一口径，⛔ 不静默省略）。
             "resolvedParamName": self.resolved_param_name.clone().map_or(Value::Null, Value::from),
+            // ⭐ T-FIX-563：名字/序号解析的回显（恒带；没有走名字/序号时为空对象）。
+            "resolvedIds": self.resolved_ids.clone(),
             "readOnly": self.is_read_only(),
             "lane": Value::Object(lane),
             "read": {
@@ -339,7 +348,20 @@ impl AutomationEdit {
                 "author": super::AGENT_NAME,
                 "note": "MCP 直接编辑 (不创建提案) ⇒ OpOrigin::McpEdit",
             },
-        }))
+        });
+        // ⭐ T-FIX-563：写成功时的 `nextStep`（改动已直写落 main ⇒ 渲染建议）。
+        // 本工具的纪律是"键始终在"（见 `edit_automation` 的 schema 文档）⇒
+        // 只读调用也带该键，值为 `null`（没有改动，无需下一步）；预览与真做共用
+        // 本函数，因此带 `point` 的预览同样带它。
+        if let Value::Object(map) = &mut data {
+            map.insert(
+                "nextStep".to_owned(),
+                self.write
+                    .as_ref()
+                    .map_or(Value::Null, |_| super::next_step_after_landed()),
+            );
+        }
+        Ok(data)
     }
 }
 
@@ -973,6 +995,8 @@ pub fn plan(
         applied_in_offline_render,
         residual_reason,
         offline_render_error,
+        // ⭐ T-FIX-563：`plan_edit_automation` 在返回后填槽（见字段文档）。
+        resolved_ids: Value::Object(Default::default()),
     })
 }
 

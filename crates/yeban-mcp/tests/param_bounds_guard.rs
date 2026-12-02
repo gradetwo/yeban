@@ -30,7 +30,7 @@ use yeban_mcp::tools::{TOOLS, ToolSpec};
 /// ⚠ **allowlist 必须归零**（R157）：注册表 = 全部受约束参数 ⇒ 多一个就红、少一个也红。
 /// T-FIX-2003068：新增 20 个自由文本/路径参数的长度上界，逐项配一条真实行为判据
 /// （见 `tests/param_maxlen_enforced.rs`），证明"超长被拒 + 正常长度通过"。
-const ENFORCED_BOUNDS: [(&str, &str); 23] = [
+const ENFORCED_BOUNDS: [(&str, &str); 24] = [
     (
         "idempotencyKey",
         "the_idempotency_key_boundary_is_emptiness_and_256_codepoints",
@@ -50,6 +50,10 @@ const ENFORCED_BOUNDS: [(&str, &str); 23] = [
     (
         "clipName",
         "a_too_long_clip_name_is_rejected_at_the_parameter_layer",
+    ),
+    (
+        "trackName",
+        "a_too_long_track_name_is_rejected_at_the_parameter_layer",
     ),
     (
         "commitMessage",
@@ -164,7 +168,7 @@ enum BoundStatus {
 }
 
 /// 55 条 string 参数声明（`TOOLS` 里 `json_type == "string"` 的**不同名**）。
-const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 54] = [
+const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 55] = [
     ("idempotencyKey", BoundStatus::Length(None, Some(256))),
     ("name", BoundStatus::Length(Some(1), None)),
     ("license", BoundStatus::Length(Some(1), None)),
@@ -199,6 +203,8 @@ const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 54] = [
     ("port", BoundStatus::Length(None, Some(200))),
     ("title", BoundStatus::Length(None, Some(200))),
     ("clipName", BoundStatus::Length(None, Some(200))),
+    // ⭐ T-FIX-563：按名寻址的轨名，与片段名同一个上界。
+    ("trackName", BoundStatus::Length(None, Some(200))),
     ("commitMessage", BoundStatus::Length(None, Some(2000))),
     // ⭐ `ADR-0029` D6：`autoMerge` 的合并提交信息，与 `commitMessage` 同一个落点
     // （同一条 `Commit` 链）⇒ 与 `commitMessage` 同上界。

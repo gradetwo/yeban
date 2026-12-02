@@ -2883,6 +2883,579 @@ fn create_true_without_clip_id_is_server_minted() {
     assert_ne!(empty_minted, minted, "空片段与有音符的片段身份必须不同");
 }
 
+/// ⭐ T-FIX-563：按名改轨 + 按名编辑片段 —— 名字/序号寻址走完整条管线。
+///
+/// 1. `trackName` 改轨名（`setTrackName` 条目仍自带 `trackId`，那是条目自己的寻址；
+///    顶层 `trackName` 解析的是信封轨）；
+/// 2. `trackName` + `clipName` 加音符；
+/// 3. 两次回执都带 `resolvedIds`（解析出的身份）与 `nextStep`（merge 工具 + proposalId，
+///    与 `pendingMerge: true` 一致）；
+/// 4. 合并后轨名与音符真的落盘。
+#[test]
+fn fix_563_name_addressing_renames_track_and_edits_clip_by_name() {
+    let scratch = Scratch::new("fix-563-name-addressing");
+    let (mut dispatcher, auth) = dispatcher();
+    open(&scratch, &mut dispatcher, &auth);
+    let project = dispatcher.domain().active_project().expect("工程").clone();
+    let lead = project
+        .tracks
+        .values()
+        .find(|track| track.name == "Lead")
+        .expect("样本里必须有 Lead 轨");
+    let lead_id = lead.id.to_canonical_string();
+    let clip = project
+        .clip_pool
+        .values()
+        .find(|entry| entry.name == "Clip")
+        .expect("样本里必须有 Clip 片段");
+    let clip_id = clip.id.to_canonical_string();
+
+    // ① 按名改轨。
+    let renamed = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({
+            "trackName": "Lead",
+            "ops": [{"kind": "setTrackName", "trackId": lead_id, "name": "Lead Renamed"}],
+        }),
+    );
+    assert_eq!(renamed["status"], "success", "{renamed}");
+    assert_eq!(
+        renamed["data"]["resolvedIds"]["trackId"], lead_id,
+        "{renamed}"
+    );
+    assert_eq!(renamed["data"]["pendingMerge"], true, "{renamed}");
+    assert_eq!(
+        renamed["data"]["nextStep"]["tool"], "yeban_merge_proposal",
+        "{renamed}"
+    );
+    assert_eq!(
+        renamed["data"]["nextStep"]["proposalId"], renamed["data"]["proposal"]["proposalId"],
+        "{renamed}"
+    );
+    merge(&mut dispatcher, &auth, &renamed, "T-FIX-563 rename by name");
+    let after = dispatcher.domain().active_project().expect("工程").clone();
+    let track = after
+        .tracks
+        .values()
+        .find(|track| track.id.to_canonical_string() == lead_id)
+        .expect("目标音轨");
+    assert_eq!(track.name, "Lead Renamed");
+
+    // ② 按名编辑片段（用改名后的轨名，证明解析读的是当前工程）。
+    let edited = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({
+            "trackName": "Lead Renamed",
+            "clipName": "Clip",
+            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}],
+        }),
+    );
+    assert_eq!(edited["status"], "success", "{edited}");
+    assert_eq!(
+        edited["data"]["resolvedIds"]["trackId"], lead_id,
+        "{edited}"
+    );
+    assert_eq!(edited["data"]["resolvedIds"]["clipId"], clip_id, "{edited}");
+    assert_eq!(
+        edited["data"]["nextStep"]["tool"], "yeban_merge_proposal",
+        "{edited}"
+    );
+    merge(&mut dispatcher, &auth, &edited, "T-FIX-563 edit by name");
+    let after = dispatcher.domain().active_project().expect("工程").clone();
+    let entry = after
+        .clip_pool
+        .values()
+        .find(|entry| entry.id.to_canonical_string() == clip_id)
+        .expect("目标片段");
+    let notes = entry.content.notes().expect("MIDI 片段必须有音符");
+    assert!(
+        notes
+            .iter()
+            .any(|(_, note)| note.pitch == 72 && note.start_tick == 0),
+        "按名加的音符必须落盘: {notes:?}"
+    );
+}
+
+/// ⭐ T-FIX-563：多义命中响亮报错并给候选（id＋name＋位置），且工程一位不动。
+///
+/// 先把 Bass 改名成 Lead（两条轨同名），再按名寻址 ⇒ 必须拒绝；再建第二个同名
+/// Clip ⇒ 按片段名寻址也必须拒绝。两条拒绝都带 `candidates`，且工程字节不变。
+#[test]
+fn fix_563_ambiguous_name_errors_with_candidates_and_changes_nothing() {
+    let scratch = Scratch::new("fix-563-ambiguous-name");
+    let (mut dispatcher, auth) = dispatcher();
+    open(&scratch, &mut dispatcher, &auth);
+    let project = dispatcher.domain().active_project().expect("工程").clone();
+    let lead_id = project
+        .tracks
+        .values()
+        .find(|track| track.name == "Lead")
+        .expect("样本里必须有 Lead 轨")
+        .id
+        .to_canonical_string();
+    let bass_id = project
+        .tracks
+        .values()
+        .find(|track| track.name == "Bass")
+        .expect("样本里必须有 Bass 轨")
+        .id
+        .to_canonical_string();
+    let clip_id = project
+        .clip_pool
+        .values()
+        .find(|entry| entry.name == "Clip")
+        .expect("样本里必须有 Clip 片段")
+        .id
+        .to_canonical_string();
+
+    // 两条轨同名：Bass → Lead。
+    let renamed = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({
+            "trackId": bass_id,
+            "ops": [{"kind": "setTrackName", "trackId": bass_id, "name": "Lead"}],
+        }),
+    );
+    assert_eq!(renamed["status"], "success", "{renamed}");
+    merge(&mut dispatcher, &auth, &renamed, "T-FIX-563 make two Leads");
+
+    let bytes_before = project_bytes(&dispatcher);
+
+    // ① 多义轨名 ⇒ 拒绝，带 2 条候选（id＋name＋位置）。
+    let ambiguous = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_set_macro",
+        json!({"trackName": "Lead", "macroIndex": 0, "value": 0.5}),
+    );
+    assert_eq!(ambiguous["status"], "error", "{ambiguous}");
+    assert_eq!(
+        ambiguous["error"]["code"], "INVALID_PARAMETER_RANGE",
+        "{ambiguous}"
+    );
+    assert_eq!(
+        ambiguous["error"]["data"]["reason"], "ambiguousTrackName",
+        "{ambiguous}"
+    );
+    let candidates = ambiguous["error"]["data"]["candidates"]
+        .as_array()
+        .expect("候选数组");
+    assert_eq!(candidates.len(), 2, "{ambiguous}");
+    for candidate in candidates {
+        assert_eq!(candidate["name"], "Lead", "{ambiguous}");
+        assert!(candidate["trackId"].as_str().is_some(), "{ambiguous}");
+        assert!(candidate["index"].is_u64(), "{ambiguous}");
+    }
+    assert!(
+        candidates.iter().any(|c| c["trackId"] == lead_id)
+            && candidates.iter().any(|c| c["trackId"] == bass_id),
+        "候选必须覆盖两条同名轨: {ambiguous}"
+    );
+    assert_eq!(
+        project_bytes(&dispatcher),
+        bytes_before,
+        "多义拒绝必须一位都不改工程"
+    );
+
+    // ② 建第二个同名 Clip（create:true 时 clipName 是新建片段的名字）。
+    let second_clip_id =
+        yeban_mcp::domain::ids::deterministic_id("clip:fix-563:second-clip").to_canonical_string();
+    let created = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({
+            "trackId": lead_id,
+            "clipId": second_clip_id,
+            "clipName": "Clip",
+            "create": true,
+            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}],
+        }),
+    );
+    assert_eq!(created["status"], "success", "{created}");
+    merge(&mut dispatcher, &auth, &created, "T-FIX-563 second Clip");
+    let bytes_before = project_bytes(&dispatcher);
+
+    // ③ 多义片段名 ⇒ 拒绝，带 2 条候选（id＋name＋摆放位置）。
+    // 注意：此时已有两条轨同名 "Lead"，轨必须用 `trackId` 定死，只让 `clipName` 多义。
+    let ambiguous = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({
+            "trackId": lead_id,
+            "clipName": "Clip",
+            "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}],
+        }),
+    );
+    assert_eq!(ambiguous["status"], "error", "{ambiguous}");
+    assert_eq!(
+        ambiguous["error"]["code"], "INVALID_PARAMETER_RANGE",
+        "{ambiguous}"
+    );
+    assert_eq!(
+        ambiguous["error"]["data"]["reason"], "ambiguousClipName",
+        "{ambiguous}"
+    );
+    let candidates = ambiguous["error"]["data"]["candidates"]
+        .as_array()
+        .expect("候选数组");
+    assert_eq!(candidates.len(), 2, "{ambiguous}");
+    for candidate in candidates {
+        assert_eq!(candidate["name"], "Clip", "{ambiguous}");
+        assert!(candidate["clipId"].as_str().is_some(), "{ambiguous}");
+        assert!(candidate["placements"].is_array(), "{ambiguous}");
+    }
+    assert!(
+        candidates.iter().any(|c| c["clipId"] == clip_id)
+            && candidates.iter().any(|c| c["clipId"] == second_clip_id),
+        "候选必须覆盖两个同名片段: {ambiguous}"
+    );
+    assert_eq!(
+        project_bytes(&dispatcher),
+        bytes_before,
+        "多义拒绝必须一位都不改工程"
+    );
+}
+
+/// ⭐ T-FIX-563：旧 ULID 路径逐字节兼容 —— 同一份 op，ULID 路径与名字路径
+/// 编译出的 op 载荷逐字节相同，合并后的工程字节也逐字节相同。
+#[test]
+fn fix_563_ulid_path_and_name_path_commit_identical_project_bytes() {
+    let add = json!([{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}]);
+
+    // A：ULID 路径。
+    let scratch_a = Scratch::new("fix-563-ulid-path");
+    let (mut dispatcher_a, auth_a) = dispatcher();
+    open(&scratch_a, &mut dispatcher_a, &auth_a);
+    let project = dispatcher_a
+        .domain()
+        .active_project()
+        .expect("工程")
+        .clone();
+    let lead_id = project
+        .tracks
+        .values()
+        .find(|track| track.name == "Lead")
+        .expect("样本里必须有 Lead 轨")
+        .id
+        .to_canonical_string();
+    let clip_id = project
+        .clip_pool
+        .values()
+        .find(|entry| entry.name == "Clip")
+        .expect("样本里必须有 Clip 片段")
+        .id
+        .to_canonical_string();
+
+    // dryRun 预览：ULID 路径的编译 op。
+    let preview_a = call(
+        &mut dispatcher_a,
+        &auth_a,
+        "yeban_edit_notes",
+        json!({
+            "trackId": lead_id, "clipId": clip_id,
+            "dryRun": true, "includeOps": true, "ops": add,
+        }),
+    );
+    assert_eq!(preview_a["status"], "success", "{preview_a}");
+    assert_eq!(
+        preview_a["data"]["preview"]["resolvedIds"],
+        json!({}),
+        "{preview_a}"
+    );
+
+    let created_a = call(
+        &mut dispatcher_a,
+        &auth_a,
+        "yeban_edit_notes",
+        json!({"trackId": lead_id, "clipId": clip_id, "ops": add}),
+    );
+    assert_eq!(created_a["status"], "success", "{created_a}");
+    assert_eq!(created_a["data"]["resolvedIds"], json!({}), "{created_a}");
+    merge(
+        &mut dispatcher_a,
+        &auth_a,
+        &created_a,
+        "T-FIX-563 ULID path",
+    );
+
+    // B：名字路径（同一份 op，同一份工程）。
+    let scratch_b = Scratch::new("fix-563-name-path");
+    let (mut dispatcher_b, auth_b) = dispatcher();
+    open(&scratch_b, &mut dispatcher_b, &auth_b);
+
+    let preview_b = call(
+        &mut dispatcher_b,
+        &auth_b,
+        "yeban_edit_notes",
+        json!({
+            "trackName": "Lead", "clipName": "Clip",
+            "dryRun": true, "includeOps": true, "ops": add,
+        }),
+    );
+    assert_eq!(preview_b["status"], "success", "{preview_b}");
+    assert_eq!(
+        preview_b["data"]["preview"]["resolvedIds"]["trackId"], lead_id,
+        "{preview_b}"
+    );
+    assert_eq!(
+        preview_b["data"]["preview"]["resolvedIds"]["clipId"], clip_id,
+        "{preview_b}"
+    );
+
+    let created_b = call(
+        &mut dispatcher_b,
+        &auth_b,
+        "yeban_edit_notes",
+        json!({"trackName": "Lead", "clipName": "Clip", "ops": add}),
+    );
+    assert_eq!(created_b["status"], "success", "{created_b}");
+    merge(
+        &mut dispatcher_b,
+        &auth_b,
+        &created_b,
+        "T-FIX-563 name path",
+    );
+
+    // 两层逐字节：预览里的编译 op 相同，合并后的工程字节相同。
+    assert_eq!(
+        preview_a["data"]["preview"]["ops"], preview_b["data"]["preview"]["ops"],
+        "同一份 op，ULID 路径与名字路径编译出的 op 载荷必须逐字节相同"
+    );
+    assert_eq!(
+        project_bytes(&dispatcher_a),
+        project_bytes(&dispatcher_b),
+        "同一份 op，ULID 路径与名字路径合并后的工程字节必须逐字节相同"
+    );
+}
+
+/// ⭐ T-FIX-563：`nextStep` 与 `pendingMerge` 状态一致。
+///
+/// - 提案（pendingMerge）⇒ `nextStep` 是 merge 工具 + proposalId；
+/// - autoMerge 落地 ⇒ `nextStep` 是 render 建议，无 proposalId；
+/// - merge 响应 ⇒ 沿用既有口径：未落盘给 `yeban_save_project`；
+/// - edit_automation 直写 ⇒ `nextStep` 是 render 建议；只读 ⇒ `nextStep` 为 null。
+#[test]
+fn fix_563_next_step_matches_pending_merge_state() {
+    let scratch = Scratch::new("fix-563-next-step");
+    let (mut dispatcher, auth) = dispatcher();
+    open(&scratch, &mut dispatcher, &auth);
+    let project = dispatcher.domain().active_project().expect("工程").clone();
+    let lead = project
+        .tracks
+        .values()
+        .find(|track| track.name == "Lead")
+        .expect("样本里必须有 Lead 轨");
+    let lead_id = lead.id.to_canonical_string();
+    let clip = project
+        .clip_pool
+        .values()
+        .find(|entry| entry.name == "Clip")
+        .expect("样本里必须有 Clip 片段");
+    let clip_id = clip.id.to_canonical_string();
+    let add = json!([{"kind": "add", "note": {"startTick": 0, "pitch": 72, "durationTicks": 480}}]);
+
+    // ① 提案：pendingMerge ⇒ merge 工具 + proposalId。
+    let proposed = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({"trackId": lead_id, "clipId": clip_id, "ops": add}),
+    );
+    assert_eq!(proposed["status"], "success", "{proposed}");
+    assert_eq!(proposed["data"]["pendingMerge"], true, "{proposed}");
+    assert_eq!(
+        proposed["data"]["nextStep"]["tool"], "yeban_merge_proposal",
+        "{proposed}"
+    );
+    assert_eq!(
+        proposed["data"]["nextStep"]["proposalId"], proposed["data"]["proposal"]["proposalId"],
+        "{proposed}"
+    );
+
+    // ② autoMerge：落地 ⇒ render 建议，无 proposalId。
+    // 注意：用另一个音高（74），否则与步骤①的提案撞同一确定性音符身份。
+    let landed = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({"trackId": lead_id, "clipId": clip_id, "autoMerge": true,
+               "ops": [{"kind": "add", "note": {"startTick": 0, "pitch": 74, "durationTicks": 480}}]}),
+    );
+    assert_eq!(landed["status"], "success", "{landed}");
+    assert_eq!(landed["data"]["pendingMerge"], false, "{landed}");
+    assert_eq!(landed["data"]["autoMerged"], true, "{landed}");
+    assert_eq!(
+        landed["data"]["nextStep"]["tool"], "yeban_render_master",
+        "{landed}"
+    );
+    assert!(
+        landed["data"]["nextStep"].get("proposalId").is_none(),
+        "{landed}"
+    );
+
+    // ③ merge 响应：沿用 main 既有口径 —— 只改内存态未落盘 ⇒ `yeban_save_project`。
+    // （T-FIX-563 不改合并回执自己的 `nextStep` 契约；它只给提案类工具补"下一步去哪"。）
+    let merged = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_merge_proposal",
+        json!({
+            "proposalId": proposed["data"]["proposal"]["proposalId"],
+            "commitMessage": "T-FIX-563 merge",
+        }),
+    );
+    assert_eq!(merged["status"], "success", "{merged}");
+    assert_eq!(
+        merged["data"]["nextStep"]["tool"], "yeban_save_project",
+        "{merged}"
+    );
+
+    // ④ edit_automation 直写（按名）：render 建议 + resolvedIds。
+    // 注意：样板在 tick 0 已有 -6.0 的点，写 -12.0 才能证明写真的落了地。
+    let written = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_automation",
+        json!({
+            "trackName": "Lead", "lane": "TrackVolume",
+            "point": {"tick": 0, "value": -12.0},
+        }),
+    );
+    assert_eq!(written["status"], "success", "{written}");
+    assert_eq!(written["data"]["applied"], true, "{written}");
+    assert_eq!(
+        written["data"]["resolvedIds"]["trackId"], lead_id,
+        "{written}"
+    );
+    assert_eq!(
+        written["data"]["nextStep"]["tool"], "yeban_render_master",
+        "{written}"
+    );
+
+    // ⑤ edit_automation 只读（按名）：nextStep 为 null（键始终在），resolvedIds 照常。
+    let read = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_automation",
+        json!({"trackName": "Lead", "lane": "TrackVolume", "ticks": [0]}),
+    );
+    assert_eq!(read["status"], "success", "{read}");
+    assert_eq!(read["data"]["readOnly"], true, "{read}");
+    assert_eq!(read["data"]["nextStep"], Value::Null, "{read}");
+    assert_eq!(read["data"]["resolvedIds"]["trackId"], lead_id, "{read}");
+    assert_eq!(
+        read["data"]["read"]["values"][0]["effectiveValue"], -12.0,
+        "直写的点必须被读侧看见: {read}"
+    );
+}
+
+/// ⭐ T-FIX-563：`trackIndex` 与 `sectionName` 解析。
+///
+/// - `trackIndex: 0` 解析到 `display_track_ids()[0]`；
+/// - `removeSection` 可按 `sectionName` 删段落，resolvedIds 回显段落身份；
+/// - 越界 `trackIndex` 响亮拒绝。
+#[test]
+fn fix_563_track_index_and_section_name_resolve() {
+    let scratch = Scratch::new("fix-563-index-section");
+    let (mut dispatcher, auth) = dispatcher();
+    open(&scratch, &mut dispatcher, &auth);
+    let project = dispatcher.domain().active_project().expect("工程").clone();
+    let first_id = project.display_track_ids()[0].to_canonical_string();
+    let intro_id = project
+        .sections
+        .values()
+        .find(|section| section.name == "Intro")
+        .expect("样本里必须有 Intro 段落")
+        .id
+        .to_canonical_string();
+
+    // ① trackIndex：set_macro 按序号寻址。
+    let macroed = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_set_macro",
+        json!({"trackIndex": 0, "macroIndex": 0, "value": 0.5}),
+    );
+    assert_eq!(macroed["status"], "success", "{macroed}");
+    assert_eq!(
+        macroed["data"]["resolvedIds"]["trackId"], first_id,
+        "{macroed}"
+    );
+    assert_eq!(
+        macroed["data"]["nextStep"]["tool"], "yeban_merge_proposal",
+        "{macroed}"
+    );
+    merge(&mut dispatcher, &auth, &macroed, "T-FIX-563 macro by index");
+
+    // ② sectionName：删 Intro 段落（段落级形态仍按既有口径带顶层轨引用；
+    // 顶层轨缺省时既有缺参守卫会响亮拒绝 —— 那是基线行为，本单不改）。
+    let removed = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({"trackName": "Lead", "ops": [{"kind": "removeSection", "sectionName": "Intro"}]}),
+    );
+    assert_eq!(removed["status"], "success", "{removed}");
+    assert_eq!(
+        removed["data"]["resolvedIds"]["trackId"],
+        project
+            .tracks
+            .values()
+            .find(|track| track.name == "Lead")
+            .expect("样本里必须有 Lead 轨")
+            .id
+            .to_canonical_string(),
+        "{removed}"
+    );
+    assert_eq!(
+        removed["data"]["resolvedIds"]["sectionId"], intro_id,
+        "{removed}"
+    );
+    merge(
+        &mut dispatcher,
+        &auth,
+        &removed,
+        "T-FIX-563 remove section by name",
+    );
+    let after = dispatcher.domain().active_project().expect("工程").clone();
+    // 有界断言（不用 `.all`：段落数 2 → 1 且 Drop 仍在 ⇒ Intro 已被删掉；
+    // 空集时 `len() == 1` 与 `any(Drop)` 双双为假，判据红，不真空）。
+    assert_eq!(after.sections.len(), 1, "删一段后只剩一段");
+    assert!(
+        after
+            .sections
+            .values()
+            .any(|section| section.name == "Drop"),
+        "Drop 段落必须还在"
+    );
+
+    // ③ 越界 trackIndex ⇒ 响亮拒绝。
+    let count = project.display_track_ids().len();
+    let out_of_range = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_set_macro",
+        json!({"trackIndex": count, "macroIndex": 0, "value": 0.5}),
+    );
+    assert_eq!(out_of_range["status"], "error", "{out_of_range}");
+    assert_eq!(
+        out_of_range["error"]["code"], "INDEX_OUT_OF_BOUNDS",
+        "{out_of_range}"
+    );
+    assert_eq!(
+        out_of_range["error"]["data"]["reason"], "trackIndexOutOfBounds",
+        "{out_of_range}"
+    );
+}
+
 /// `create: true` 的三条**响亮失败**口径（端到端；每条都在真实文件系统上）。
 #[test]
 fn needs_8_create_true_refuses_what_it_cannot_honour() {
