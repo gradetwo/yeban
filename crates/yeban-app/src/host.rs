@@ -42725,13 +42725,21 @@ fn aether_note_ref(
 }
 
 /// 提交一批真实 Op 并重投影(与 `wire_mixer_edit` 的松手提交同一条模型路径)。
+///
+/// 普查 F6（T-FIX-632）：模型拒绝时**要被看见**——助手统一写 [`report_rejected`]
+/// （提示条＋模块回执行，动作词取 label 去掉 `aether: ` 前缀），调用方已有的
+/// 失败回执（声像/音色切换）仍会随后覆盖，语义一致不受影响；返回值口径不变
+/// （`false`＝未消费，调用方据此跳过成功分支）。
 fn aether_commit(ui: &MainWindow, port: &UndoPort, ops: Vec<yeban_model::Op>, label: &str) -> bool {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64);
     if let Err(err) = port.commit_ops(now, label, ops) {
-        // 技术原文只进日志；界面由调用点经 `report_commit_rejected` 说人话。
+        // 技术原文只进日志；界面先由助手经 `report_rejected` 兜底说人话，
+        // 若调用点有更具体的 `report_commit_rejected` 随后覆盖。
         eprintln!("[yeban-app] {label} 提交被拒绝：{err}");
+        let action = label.strip_prefix("aether: ").unwrap_or(label);
+        report_rejected(ui, action);
         return false;
     }
     refresh_undo_window(ui, port, true);
