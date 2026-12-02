@@ -2932,3 +2932,6 @@ msgstr "{} löschen"
 
 msgid "{}（不可用：{}）"
 msgstr "{} (Nicht verfügbar: {})"
+
+msgid "显示 / 隐藏自动化泳道 (Cmd+Shift+A)"
+msgstr "Automationsspuren ein-/ausblenden (Cmd+Shift+A)"

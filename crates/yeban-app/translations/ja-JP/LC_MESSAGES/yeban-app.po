@@ -2932,3 +2932,6 @@ msgstr "{} をクリア"
 
 msgid "{}（不可用：{}）"
 msgstr "{}（利用不可：{}）"
+
+msgid "显示 / 隐藏自动化泳道 (Cmd+Shift+A)"
+msgstr "オートメーションレーン表示／非表示 (Cmd+Shift+A)"

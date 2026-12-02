@@ -2932,3 +2932,6 @@ msgstr "Limpar {}"
 
 msgid "{}（不可用：{}）"
 msgstr "{} (Indisponível: {})"
+
+msgid "显示 / 隐藏自动化泳道 (Cmd+Shift+A)"
+msgstr "Mostrar / ocultar as lanes de automação (Cmd+Shift+A)"
