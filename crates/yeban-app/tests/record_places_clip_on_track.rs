@@ -640,3 +640,77 @@ fn two_consecutive_stops_both_land_in_the_project() {
         );
     }
 }
+
+/// ⭐ T-FIX-519：走带「停止」必须结束**当前**正在进行的录音，并落盘 take。
+///
+/// 本判据刻意走分步装配：先 `wire_transport` 接走带，再用 `wire_record_at` 覆盖录音键。
+/// 修前停止回调握着第一次装配的 `RecordControl`，第二次安装的录音器继续跑 ⇒ 界面
+/// `recording` 仍为真、时间线没有新片段；修后停止 / 空格在点击时现读当前控制端口。
+#[test]
+fn the_transport_stop_key_stops_the_recording_installed_after_transport() {
+    let base = fixture_project();
+    let (_tier1, ui, port) = assemble(base.clone());
+    let engine = Rc::new(RefCell::new(EngineHost::new()));
+    host::wire_transport(
+        &ui,
+        engine,
+        Some(Rc::new(RefCell::new(base.clone()))),
+        Some(Rc::clone(&port)),
+    );
+
+    let scratch = Scratch::new("stop-key");
+    let path = scratch.dir.join("stop-key.wav");
+    host::wire_record_at(
+        &ui,
+        Some(Rc::new(RefCell::new(base.clone()))),
+        Some(Rc::clone(&port)),
+        RecordPlan {
+            path: path.clone(),
+            options: options(),
+        },
+        Rc::new(ToneFactory),
+        Rc::new(host::UiRecordOutcome),
+        Rc::new(|| PLAYHEAD_TICK),
+    );
+
+    ui.invoke_toggle_record();
+    assert!(ui.get_recording(), "起录必须成功（工厂能开）");
+    assert!(
+        port.project()
+            .tracks
+            .values()
+            .all(|track| track.clips.is_empty())
+    );
+    std::thread::sleep(Duration::from_millis(80));
+    ui.invoke_stop();
+
+    assert!(
+        !ui.get_recording(),
+        "走带停止键必须结束当前录音；修前只停旧端口，录音器仍在跑"
+    );
+    // T-FIX-430：录音落盘在后台线程完成，通过 UI 定时器泵到工程。
+    let settle_until = std::time::Instant::now() + Duration::from_millis(5000);
+    let mut placements = 0_usize;
+    while std::time::Instant::now() < settle_until {
+        slint::platform::update_timers_and_animations();
+        placements = port
+            .project()
+            .tracks
+            .values()
+            .map(|track| track.clips.len())
+            .sum();
+        if placements >= 1 && path.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(path.exists(), "停止键结束录音后必须留下 WAV");
+    assert_eq!(
+        placements, 1,
+        "停止键结束录音后必须把 take 落成一条时间线片段"
+    );
+    assert!(
+        ui.get_timeline_blocks().row_count() > 0,
+        "落盘后时间线必须立刻出现片段"
+    );
+}

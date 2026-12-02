@@ -10171,9 +10171,9 @@ fn wire_transport_with_wiring(
             }
         });
     }
-    // ⭐ T-FIX-348：录音器由本函数末尾的 [`install_record_control`] 装进来。停止 / 空格
-    // 回调在点击发生前先读这一格；它为空只可能是装配尚未走到底（不会发生）⇒ 不假装停过。
-    let record_control: Rc<RefCell<Option<Rc<RecordControl>>>> = Rc::new(RefCell::new(None));
+    // ⭐ T-FIX-519：停止 / 空格不再捕获“装配那一刻”的 RecordControl。录音键可能在
+    // 本函数之后由 `wire_record_at` 重新安装（判据/分步装配），那份控制端口才是
+    // 真正在录的；点击时从 `TRANSPORT_RECORD_CONTROL` 现读，避免停在旧录音器上。
     // ISS-MX4ODDR1-B73574：起播提示要读**活工程**里有没有外置插件；在闭包搬走
     // `project` 之前先克隆一份，⛔ 不在音频线程读、也不克隆整工程。
     let live_plugin_project = project.as_ref().map(Rc::clone);
@@ -10183,18 +10183,15 @@ fn wire_transport_with_wiring(
     // 又不引入一个可能变成 unused import 的 trait（`-D warnings` 下会直接失败）。
     let toggle_ui = slint::ComponentHandle::as_weak(ui);
     let toggle_head = Rc::clone(&head_stop);
-    let toggle_record = Rc::clone(&record_control);
     ui.on_toggle_play(move || {
-        // ⭐ T-FIX-348：空格是走带命令，不只是引擎命令。录音中按空格必须先结束 take：
+        // ⭐ T-FIX-348 / T-FIX-519：空格是走带命令，不只是引擎命令。录音中按空格必须先结束 take：
         // · 先停录再停走带 ⇒ 落地读到的播放头仍是用户按下空格这一刻的位置（⛔ 不是回起点后的 0）；
         // · 录音器与走带从此只有一个“结束 take”的入口（[`RecordControl::stop_if_recording`]）。
         // ⚠ `#212`：`wire_keys` 可能持着引擎借调进来；落地要读播放头（同一格引擎）。
         // 先做一次**不持有**的可用性检查，借不到就交给下面的 `try_borrow_mut` 统一降级，
         // ⛔ 不让录音落地在持借路径上 panic。
-        if toggle.try_borrow().is_ok()
-            && let Some(control) = toggle_record.borrow().clone()
-        {
-            control.stop_if_recording();
+        if toggle.try_borrow().is_ok() {
+            stop_transport_recording();
         }
         // ⭐⭐ 任务单 `#212` 的**边界兜底**：本回调与 [`wire_keys`] 拿的是**同一个**
         // `Rc<RefCell<EngineHost>>`，而 `wire_keys` 的 `Action::PlayPause` 臂会
@@ -10266,17 +10263,14 @@ fn wire_transport_with_wiring(
     let stop = Rc::clone(&engine);
     let stop_ui = slint::ComponentHandle::as_weak(ui);
     let stop_head = Rc::clone(&head_stop);
-    let stop_record = Rc::clone(&record_control);
     // T-FIX-920：停止按钮的语义是“停止并回到起点”，横向视口也必须一起回开头，
     // 否则播放头在 001 而排列仍停在第 4 小节（用户失去“回到开头”的参照）。
     let stop_undo = undo.clone();
     ui.on_stop(move || {
-        // ⭐ T-FIX-348：停止按钮先结束录音 take（与录音键同一个入口），再停走带回起点。
-        // 顺序不能反：落地要把片段摆在“按下停止”这一刻的播放头，回起点后只剩 0。
-        if stop.try_borrow().is_ok()
-            && let Some(control) = stop_record.borrow().clone()
-        {
-            control.stop_if_recording();
+        // ⭐ T-FIX-348 / T-FIX-519：停止按钮先结束**当前**录音 take（与录音键同一个入口），
+        // 再停走带回起点。顺序不能反：落地要把片段摆在“按下停止”这一刻的播放头，回起点后只剩 0。
+        if stop.try_borrow().is_ok() {
+            stop_transport_recording();
         }
         // UI 的"停止"按钮的语义（`transport.slint` 的 accessible-label）是
         // **停止并回到起始点** ⇒ 引擎侧是 `Stop` + `SeekTicks(0)` 两条命令。
@@ -10409,8 +10403,7 @@ fn wire_transport_with_wiring(
             }
         }
     };
-    let (_recorder, control) = install_record_control(ui, project, undo, wiring);
-    *record_control.borrow_mut() = Some(control);
+    let (_recorder, _control) = install_record_control(ui, project, undo, wiring);
     _recorder
 }
 
@@ -10518,6 +10511,18 @@ thread_local! {
     // 工程切换 / 退出路径才能判断"是否正在录音"。⛔ 不持有第二份录音状态。
     static RECORDER_FOR_SWITCH: RefCell<Option<Rc<RefCell<crate::record_wav::Recorder>>>> =
         const { RefCell::new(None) };
+    // ⭐ T-FIX-519：走带停止 / 空格要结束的**当前录音控制**。
+    // 分步装配（先 `wire_transport`，后 `wire_record_at`）时，`install_record_control`
+    // 每次安装都把它指向最新控制端口，停止 / 空格在点击时现读这一格，避免停在旧端口上。
+    static TRANSPORT_RECORD_CONTROL: RefCell<Option<Rc<RecordControl>>> =
+        const { RefCell::new(None) };
+}
+
+/// ⭐ T-FIX-519：走带停止 / 空格在点击那一刻结束**当前**录音 take。
+fn stop_transport_recording() -> bool {
+    TRANSPORT_RECORD_CONTROL
+        .with(|slot| slot.borrow().clone())
+        .is_some_and(|control| control.stop_if_recording())
 }
 
 /// ⭐ 当前是否真的在录音（读录音器本身，⛔ 不读界面属性）。
@@ -11519,6 +11524,8 @@ fn install_record_control(
     );
     let toggle = Rc::clone(&control);
     ui.on_toggle_record(move || toggle.toggle());
+    // ⭐ T-FIX-519：每次安装都把走带停止 / 空格的目标更新为最新控制端口。
+    TRANSPORT_RECORD_CONTROL.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&control)));
     (recorder, control)
 }
 
