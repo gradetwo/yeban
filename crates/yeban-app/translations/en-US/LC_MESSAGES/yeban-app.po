@@ -1646,17 +1646,11 @@ msgstr "Audio Configuration & Performance Targets"
 msgid "停止"
 msgstr "Stop"
 
-msgid "激发场景 1 (Scene 1) 切片组合"
-msgstr "Launch Scene 1 Clip Combination"
+msgid "当前工程没有场景：没有可启动场景"
+msgstr "This project has no scenes: nothing to launch"
 
-msgid "激发场景 2 (Scene 2) 切片组合"
-msgstr "Launch Scene 2 Clip Combination"
-
-msgid "激发场景 3 (Scene 3) 切片组合"
-msgstr "Launch Scene 3 Clip Combination"
-
-msgid "激发场景 4 (Scene 4) 切片组合"
-msgstr "Launch Scene 4 Clip Combination"
+msgid "当前工程 {} 个场景：S4 不可用"
+msgstr "This project has {} scenes: S4 unavailable"
 
 msgid "激发片段： {}"
 msgstr "Launch Clip: {}"

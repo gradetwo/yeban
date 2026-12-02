@@ -2266,6 +2266,10 @@ export component MainWindow inherits Window {
                     panel-width: root.clip-matrix-width;
                     tracks: root.tracks;
                     selected-track-id: root.selected-track-index;
+                    // ⭐ T-FIX-823：矩阵的场景按钮、当前场景与启动回执都来自根上同一份注入。
+                    scenes: root.scene-names;
+                    current-scene-index: root.current-scene-index;
+                    scene-launch-status: root.scene-launch-status;
 
                     trigger-scene(s-idx) => { root.scene-trigger(s-idx); }
                     trigger-clip(t-id, c-idx) => { root.clip-trigger(t-id, c-idx); }

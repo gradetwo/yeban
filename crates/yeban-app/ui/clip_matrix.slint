@@ -4,6 +4,11 @@ export component HybridClipMatrixDrawer inherits Rectangle {
     in-out property <[TrackData]> tracks;
     in-out property <int> selected-track-id: 1;
     in-out property <length> panel-width: 220px;
+    // ⭐ T-FIX-823：场景按钮的唯一数据源是工程投影的 scenes 数组（⛔ 不再写死 S1–S4）。
+    in-out property <[string]> scenes: [];
+    in-out property <int> current-scene-index: -1;
+    // 启动回执与 Session 视图共用同一份；在矩阵内也必须直接可见。
+    in-out property <string> scene-launch-status: "";
 
     callback trigger-scene(int);
     callback trigger-clip(int, int);
@@ -22,7 +27,7 @@ export component HybridClipMatrixDrawer inherits Rectangle {
 
         // Top Header Row with Scene Launchers
         Rectangle {
-            height: 54px;
+            height: root.scene-launch-status == "" ? (root.scenes.length < 4 ? 80px : 60px) : 92px;
             background: Tokens.bg-shell;
             border-color: Theme.border-subtle;
 
@@ -71,112 +76,65 @@ export component HybridClipMatrixDrawer inherits Rectangle {
                     }
                 }
 
+                // 场景按钮由 root.scenes 生成：3 场景时 S4 不存在，5 场景时 S5 也在同一行可达。
                 HorizontalLayout {
                     spacing: 4px;
-
-                    Rectangle {
+                    for scene-name[scene-index] in root.scenes : Rectangle {
+                        horizontal-stretch: 1;
+                        min-width: 28px;
                         height: 22px;
-                        background: s1_touch.has-hover ? Tokens.skin-chip : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
+                        background: scene-index == root.current-scene-index ? Theme.accent.with-alpha(0.30) : (scene_touch.has-hover ? Tokens.skin-chip : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel));
                         border-radius: 3px;
                         border-width: 1px;
-                        border-color: s1_touch.has-hover ? Theme.accent : Theme.border-subtle;
+                        border-color: scene-index == root.current-scene-index ? Theme.accent : (scene_touch.has-hover ? Theme.accent : Theme.border-subtle);
                         Text {
-                            text: "▶ S1";
+                            text: "▶ S" + (scene-index + 1);
                             font-family: Tokens.font-mono;
-                            font-size: 10px;
+                            font-size: root.scenes.length > 6 ? 8px : 10px;
                             font-weight: 400;
                             color: Theme.accent;
                             horizontal-alignment: center;
                             vertical-alignment: center;
+                            overflow: elide;
                         }
-                        s1_touch := TouchArea {
+                        scene_touch := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.trigger-scene(0); }
+                            accessible-role: button;
+                            accessible-id: "clip-matrix-scene-" + (scene-index + 1);
+                            accessible-label: @tr("激发场景 {}", scene-index + 1);
+                            // 无障碍动作与 `TouchArea.clicked` 逐字同一落点。
+                            accessible-action-default => { root.trigger-scene(scene-index); }
+                            clicked => { root.trigger-scene(scene-index); }
                         }
                         TooltipBubble {
-                            text: @tr("激发场景 1 (Scene 1) 切片组合");
-                            is-visible: s1_touch.has-hover;
+                            text: @tr("激发场景 {}", scene-index + 1) + " · " + scene-name;
+                            is-visible: scene_touch.has-hover;
                             tip-offset-y: 24px;
                         }
                     }
+                }
 
-                    Rectangle {
-                        height: 22px;
-                        background: s2_touch.has-hover ? Tokens.skin-chip : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
-                        border-radius: 3px;
-                        border-width: 1px;
-                        border-color: s2_touch.has-hover ? Theme.accent : Theme.border-subtle;
-                        Text {
-                            text: "▶ S2";
-                            font-family: Tokens.font-mono;
-                            font-size: 10px;
-                            font-weight: 400;
-                            color: Theme.accent;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        s2_touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.trigger-scene(1); }
-                        }
-                        TooltipBubble {
-                            text: @tr("激发场景 2 (Scene 2) 切片组合");
-                            is-visible: s2_touch.has-hover;
-                            tip-offset-y: 24px;
-                        }
-                    }
+                // 场景数不足 4 时，S4 为什么不在必须看得见（⛔ 不留“按钮丢了”的猜测）。
+                if root.scenes.length < 4 : Text {
+                    accessible-role: text;
+                    accessible-id: "clip-matrix-scene-count";
+                    text: root.scenes.length == 0 ? @tr("当前工程没有场景：没有可启动场景") : @tr("当前工程 {} 个场景：S4 不可用", root.scenes.length);
+                    font-family: Tokens.font-ui;
+                    font-size: 9px;
+                    color: Tokens.skin-text-dim;
+                    overflow: elide;
+                }
 
-                    Rectangle {
-                        height: 22px;
-                        background: s3_touch.has-hover ? Tokens.skin-chip : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
-                        border-radius: 3px;
-                        border-width: 1px;
-                        border-color: s3_touch.has-hover ? Theme.accent : Theme.border-subtle;
-                        Text {
-                            text: "▶ S3";
-                            font-family: Tokens.font-mono;
-                            font-size: 10px;
-                            font-weight: 400;
-                            color: Theme.accent;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        s3_touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.trigger-scene(2); }
-                        }
-                        TooltipBubble {
-                            text: @tr("激发场景 3 (Scene 3) 切片组合");
-                            is-visible: s3_touch.has-hover;
-                            tip-offset-y: 24px;
-                        }
-                    }
-
-                    Rectangle {
-                        height: 22px;
-                        background: s4_touch.has-hover ? Tokens.skin-chip : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
-                        border-radius: 3px;
-                        border-width: 1px;
-                        border-color: s4_touch.has-hover ? Theme.accent : Theme.border-subtle;
-                        Text {
-                            text: "▶ S4";
-                            font-family: Tokens.font-mono;
-                            font-size: 10px;
-                            font-weight: 400;
-                            color: Theme.accent;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        s4_touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.trigger-scene(3); }
-                        }
-                        TooltipBubble {
-                            text: @tr("激发场景 4 (Scene 4) 切片组合");
-                            is-visible: s4_touch.has-hover;
-                            tip-offset-y: 24px;
-                        }
-                    }
+                // 启动被拒（没有引擎 / 环满 / 场景已不存在）时，回执在矩阵内就地可见。
+                if root.scene-launch-status != "" : Text {
+                    accessible-role: text;
+                    accessible-id: "clip-matrix-scene-status";
+                    accessible-label: root.scene-launch-status;
+                    text: root.scene-launch-status;
+                    font-family: Tokens.font-ui;
+                    font-size: 9px;
+                    color: Tokens.skin-text-body;
+                    overflow: elide;
                 }
             }
         }
