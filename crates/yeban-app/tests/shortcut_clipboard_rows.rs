@@ -43,5 +43,7 @@ fn clipboard_shortcuts_are_in_the_table_and_resolve() {
             other => panic!("{label} 应解析为 Action，实得 {other:?}"),
         }
     }
-    assert_eq!(rows.len(), 73, "剪贴板三行加入后 SHORTCUTS 应为 73 行");
+    // T-FIX-2005011：钉数随表长走 —— 28f448d89 加 Ctrl+N 两行后表已是 75 行，
+    // 本钉仍写 73（尖端既存失准）；本次补 7 行 ⇒ 82 行，一并校准。
+    assert_eq!(rows.len(), 82, "SHORTCUTS 应为 82 行");
 }

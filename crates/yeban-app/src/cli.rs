@@ -5682,7 +5682,7 @@ pub struct ShortcutRow {
 /// 每一项把**规范写法**、**动作**、**键位**与**落地状态**放在一起。这张表的**意义**是
 /// 让策略表的判定结果可被人与 CI 直接阅读 —— 尤其是 `[UI-A11Y-002]` 的 IME 分支,
 /// 以及"规范点名了、本版本还没做"的那一列（见 [`UNIMPLEMENTED_MARKER`]）。
-const SHORTCUTS: [ShortcutRow; 75] = [
+const SHORTCUTS: [ShortcutRow; 82] = [
     ShortcutRow {
         label: "Space → 播放/暂停",
         action: Action::PlayPause,
@@ -5764,6 +5764,16 @@ const SHORTCUTS: [ShortcutRow; 75] = [
         modifiers: Modifiers::ctrl_shift(),
         implemented: true,
     },
+    // T-FIX-2005011：裸 `Cmd/Ctrl+A` = 卷帘全选（`input.rs` 第 3 步已实现，
+    // 此前只靠解析、主表缺行 ⇒ 用户照表学不到）。`Shift` / `Alt` 两格分别是
+    // 自动化与 AI 抽屉，本格不覆盖它们；修饰用 `ctrl()` 与同族两行同口径。
+    ShortcutRow {
+        label: "Cmd/Ctrl+A → 全选当前卷帘作用域里的音符",
+        action: Action::SelectAllNotes,
+        key: PhysicalKey::KeyA,
+        modifiers: Modifiers::ctrl(),
+        implemented: true,
+    },
     ShortcutRow {
         label: "Cmd/Ctrl+↑ → 音轨垂直缩小",
         action: Action::VerticalZoomOut,
@@ -5836,6 +5846,15 @@ const SHORTCUTS: [ShortcutRow; 75] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
+    // T-FIX-2005011：`Alt+S` 与 F3 同动作（`input.rs` 第 4 步已实现；
+    // T-FIX-356 债：下层叠放标签提示「设备堆叠 [Alt+S]」，此前主表缺行）。
+    ShortcutRow {
+        label: "Alt+S → 控制台「设备堆叠」",
+        action: Action::SelectConsoleTab { index: 3 },
+        key: PhysicalKey::KeyS,
+        modifiers: Modifiers::alt(),
+        implemented: true,
+    },
     ShortcutRow {
         label: "F7 → 控制台「钢琴卷帘」",
         action: Action::SelectConsoleTab { index: 0 },
@@ -5855,6 +5874,16 @@ const SHORTCUTS: [ShortcutRow; 75] = [
         action: Action::SelectConsoleTab { index: 2 },
         key: PhysicalKey::F9,
         modifiers: Modifiers::none(),
+        implemented: true,
+    },
+    // T-FIX-2005011：`Shift+Tab` 与 F9 同动作（`input.rs` 第 5 步已实现，
+    // Backtab 文本 + Shift 位一路解析到设备机架；T-FIX-356 债：面板文案
+    // 「切换底栏：设备机架」承诺这一键，此前主表缺行）。
+    ShortcutRow {
+        label: "Shift+Tab → 控制台「设备机架」",
+        action: Action::SelectConsoleTab { index: 2 },
+        key: PhysicalKey::Tab,
+        modifiers: Modifiers::shift(),
         implemented: true,
     },
     ShortcutRow {
@@ -5979,6 +6008,37 @@ const SHORTCUTS: [ShortcutRow; 75] = [
         label: "1 → 选择工具",
         action: Action::SelectTool(Tool::Select),
         key: PhysicalKey::Digit(1),
+        modifiers: Modifiers::none(),
+        implemented: true,
+    },
+    // T-FIX-2005011：数字键 2–5 与 1 同机（`Tool::from_digit` 已实现，
+    // 判据 `digits_one_to_five_select_the_five_tools` 钉住五格；此前主表只
+    // 有 1 一行 ⇒ 用户照表学不到其余四格）。
+    ShortcutRow {
+        label: "2 → 铅笔工具",
+        action: Action::SelectTool(Tool::Pencil),
+        key: PhysicalKey::Digit(2),
+        modifiers: Modifiers::none(),
+        implemented: true,
+    },
+    ShortcutRow {
+        label: "3 → 剪刀工具",
+        action: Action::SelectTool(Tool::Knife),
+        key: PhysicalKey::Digit(3),
+        modifiers: Modifiers::none(),
+        implemented: true,
+    },
+    ShortcutRow {
+        label: "4 → 力度工具",
+        action: Action::SelectTool(Tool::Velocity),
+        key: PhysicalKey::Digit(4),
+        modifiers: Modifiers::none(),
+        implemented: true,
+    },
+    ShortcutRow {
+        label: "5 → 橡皮擦工具",
+        action: Action::SelectTool(Tool::Eraser),
+        key: PhysicalKey::Digit(5),
         modifiers: Modifiers::none(),
         implemented: true,
     },
