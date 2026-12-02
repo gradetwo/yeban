@@ -1,246 +1,51 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ダイナミクス処理 — 夜半 ミキシング — 夜半 Yeban</title>
+<title>ダイナミクス処理 — Yeban ミキシング＆マスタリング — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ミキシング</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban ミキシング＆マスタリング</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>ダイナミクス処理</h1>
-<h1>ダイナミクス処理</h1>
-<p><blockquote class="classquote"><p>其进锐者其退速。</p>
-
-<cite>《孟子·尽心上》 / Mencius, "Jin Xin I"</cite>
-
-<p class="gloss">日本語訳: 鋭く進むものは、また速く退く。注: コンプレッションとトランジェント整形は、演奏全体を平坦化せずに速いピークを制御する。</p>
-
-</blockquote></p>
+<blockquote class="classquote"><p>其进锐者其退速。</p><cite>《孟子·尽心上》 / Mencius, &quot;Jin Xin I&quot;</cite><p class="gloss">日本語訳: 鋭く進むものは、また速く退く。注: コンプレッションとトランジェント整形は、演奏全体を平坦化せずに速いピークを制御する。</p></blockquote>
 <p>ダイナミクス処理は周波数ではなく、<strong>レベルが時間の中でどう振る舞うか</strong>を変える。大きなピークを引っ込め、小さなディテールを近づけ、不要な音を入れないようにする。コンプレッション、リミッティング、ゲーティング、エキスパンションは四つの異なる目的であり、「大きいこと」だけを目的にすると、ミックスはたいてい平坦になる。</p>
 <h2>四つのデバイス、四つの目的</h2>
-<div id="tab:dynamics-kinds">
-<table style="width:90%;">
-<caption>四つのダイナミクスデバイスの異なる目的</caption>
-<colgroup>
-<col style="width: 16%" />
-<col style="width: 36%" />
-<col style="width: 38%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">デバイス</th>
-<th style="text-align: left;">行うこと</th>
-<th style="text-align: left;">典型的な用途</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">コンプレッサー</td>
-<td style="text-align: left;">しきい値を超えた部分をレシオに従って減らす。しきい値以下はそのまま</td>
-<td style="text-align: left;">ボーカル／ベースのダイナミクス制御。トラックをミックス内で安定させる</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">リミッター</td>
-<td style="text-align: left;">非常に高いレシオと非常に速いアタックで、ピークをシーリング以下に抑える</td>
-<td style="text-align: left;">書き出し前のオーバー防止、後段デバイスの保護</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">ゲート</td>
-<td style="text-align: left;">しきい値以下の部分を減衰または消音する</td>
-<td style="text-align: left;">ノイズフロア、ブリード、不要な余韻の除去</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">エキスパンダー</td>
-<td style="text-align: left;">しきい値以下の部分をさらに下げる。上向きエキスパンションは持ち上げる</td>
-<td style="text-align: left;">コントラストの回復、小さい区間をさらに小さくする。上向きはより珍しい</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>四つのダイナミクスデバイスの異なる目的</caption><thead><tr><th>デバイス</th><th>行うこと</th><th>典型的な用途</th></tr></thead><tbody><tr><td>コンプレッサー</td><td>しきい値を超えた部分をレシオに従って減らす。しきい値以下はそのまま</td><td>ボーカル／ベースのダイナミクス制御。トラックをミックス内で安定させる</td></tr><tr><td>リミッター</td><td>非常に高いレシオと非常に速いアタックで、ピークをシーリング以下に抑える</td><td>書き出し前のオーバー防止、後段デバイスの保護</td></tr><tr><td>ゲート</td><td>しきい値以下の部分を減衰または消音する</td><td>ノイズフロア、ブリード、不要な余韻の除去</td></tr><tr><td>エキスパンダー</td><td>しきい値以下の部分をさらに下げる。上向きエキスパンションは持ち上げる</td><td>コントラストの回復、小さい区間をさらに小さくする。上向きはより珍しい</td></tr></tbody></table>
 <p>コンプレッションとリミッティングの境目は名前ではなく、<strong>アタックがトランジェントを通すかどうか</strong>である。コンプレッサーは遅いアタックを使い、最初のトランジェントを保ったまま持続部分だけを圧縮できる。リミッターのアタックは、ピークがシーリングを越えない程度に速くなければならない。ゲートは「逆コンプレッサー」ではない。しきい値以下で作用し、内容を除去する。エキスパンダーもしきい値以下で作用するが、その目的はレベル差を広げることであり、消音ではない。</p>
 <h2>コンプレッサーのパラメータ</h2>
 <p>Yeban の内蔵デバイスはフィードフォワード型ソフトニーコンプレッサーである。チェーンは、ステレオ連動 RMS 検波 → ソフトニー静的カーブ → 独立したゲインのアタック／リリース → 入力へ乗算して戻す、その後メイクアップ、という順である。ルックアヘッド遅延はなく、出力も見ないため、フィードバックループは存在しない。</p>
-<div class="center">
-
-</div>
-<div id="tab:comp-params">
-<table>
-<caption>Yeban のダイナミクス・パラメータ仕様</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">パラメータ</th>
-<th style="text-align: left;">意味</th>
-<th style="text-align: left;">範囲</th>
-<th style="text-align: left;">初期値</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>threshold_db</code></td>
-<td style="text-align: left;">コンプレッションが始まる位置</td>
-<td style="text-align: left;"><span class="math inline"> − 120</span>〜<span class="math inline">24</span> dBFS</td>
-<td style="text-align: left;"><span class="math inline"> − 12</span> dBFS</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>ratio</code></td>
-<td style="text-align: left;">コンプレッションのレシオ</td>
-<td style="text-align: left;">1〜1000</td>
-<td style="text-align: left;">4:1</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>knee_db</code></td>
-<td style="text-align: left;">ソフトニーの幅</td>
-<td style="text-align: left;">0〜24 dB</td>
-<td style="text-align: left;">6 dB</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>detector_s</code></td>
-<td style="text-align: left;">RMS 検波窓の時定数</td>
-<td style="text-align: left;">0.0001〜10 s</td>
-<td style="text-align: left;">0.005 s</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>attack_s</code></td>
-<td style="text-align: left;">ゲインが下がるときの時定数</td>
-<td style="text-align: left;">0.0001〜10 s</td>
-<td style="text-align: left;">0.01 s</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>release_s</code></td>
-<td style="text-align: left;">ゲインが 1.0 に戻るときの時定数</td>
-<td style="text-align: left;">0.0001〜10 s</td>
-<td style="text-align: left;">0.1 s</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>makeup_db</code></td>
-<td style="text-align: left;">コンプレッション後のメイクアップゲイン</td>
-<td style="text-align: left;"><span class="math inline"> − 24</span>〜<span class="math inline">24</span> dB</td>
-<td style="text-align: left;">0 dB</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>三つの時間値はすべて<strong>時定数 <span class="math inline"><em>τ</em></span></strong>であり、「10%〜90% の立ち上がり時間」ではない。定常状態への 63.2% が <span class="math inline"><em>τ</em></span> で、定常状態から 1 dB の位置は約 <span class="math inline">1.585<em>τ</em></span> である。検波窓は「現在の RMS をどれだけ速く見るか」、アタック／リリースは「ゲインがどれだけ速く追従するか」に答える。これらを一つのアタックつまみにまとめると、表示の数値を整合させられなくなる。</p>
-<p>ソフトニーの式は、しきい値の上下 <span class="math inline"><em>W</em>/2</span> の範囲で二次補間する。ニーより下では透明、ニー内では滑らか、ニーより上ではレシオ圧縮である。<span class="math inline"><em>W</em> = 0</span> は、しきい値に角を持つハードニーに退化する。ソフトニーの目的は、しきい値をわずかに越えた素材を急に潰さないことであり、大きくすることではない。</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">入力 L/R</span><span class="diagram-chip">連動 RMS<br>検波</span><span class="diagram-chip">ソフトニー<br>静的カーブ</span><span class="diagram-chip">アタック／リリース<br>ゲイン特性</span><span class="diagram-chip">乗算して戻す<br>＋メイクアップ</span></div></figure>
+<table><caption>Yeban のダイナミクス・パラメータ仕様</caption><thead><tr><th>パラメータ</th><th>意味</th><th>範囲</th><th>初期値</th></tr></thead><tbody><tr><td><code>threshold_db</code></td><td>コンプレッションが始まる位置</td><td><span class="math-inline">-120</span>〜<span class="math-inline">24</span> dBFS</td><td><span class="math-inline">-12</span> dBFS</td></tr><tr><td><code>ratio</code></td><td>コンプレッションのレシオ</td><td>1〜1000</td><td>4:1</td></tr><tr><td><code>knee_db</code></td><td>ソフトニーの幅</td><td>0〜24 dB</td><td>6 dB</td></tr><tr><td><code>detector_s</code></td><td>RMS 検波窓の時定数</td><td>0.0001〜10 s</td><td>0.005 s</td></tr><tr><td><code>attack_s</code></td><td>ゲインが下がるときの時定数</td><td>0.0001〜10 s</td><td>0.01 s</td></tr><tr><td><code>release_s</code></td><td>ゲインが 1.0 に戻るときの時定数</td><td>0.0001〜10 s</td><td>0.1 s</td></tr><tr><td><code>makeup_db</code></td><td>コンプレッション後のメイクアップゲイン</td><td><span class="math-inline">-24</span>〜<span class="math-inline">24</span> dB</td><td>0 dB</td></tr></tbody></table>
+<p>三つの時間値はすべて<strong>時定数 STASH0</strong>であり、「10%〜90% の立ち上がり時間」ではない。定常状態への 63.2% が <span class="math-inline">τ</span> で、定常状態から 1 dB の位置は約 <span class="math-inline">1.585τ</span> である。検波窓は「現在の RMS をどれだけ速く見るか」、アタック／リリースは「ゲインがどれだけ速く追従するか」に答える。これらを一つのアタックつまみにまとめると、表示の数値を整合させられなくなる。</p>
+<p>ソフトニーの式は、しきい値の上下 <span class="math-inline">W/2</span> の範囲で二次補間する。ニーより下では透明、ニー内では滑らか、ニーより上ではレシオ圧縮である。<span class="math-inline">W=0</span> は、しきい値に角を持つハードニーに退化する。ソフトニーの目的は、しきい値をわずかに越えた素材を急に潰さないことであり、大きくすることではない。</p>
 <h2>Yeban でコンプレッサーが実際にどこにあるか</h2>
 <p>デバイスラックの「Insert Compressor」をクリックすると、内蔵ソフトニーコンプレッサーが現在のトラックに追加される。ラックのコンプレッサー表示にはしきい値、レシオ、GR が表示され、隣のボタンがレシオを循環させる。<strong>2:1 → 4:1 → 8:1 → 20:1</strong>。現在のレシオがこの一覧にない場合、次のクリックは 2:1 から始まる。</p>
-<div id="tab:comp-ui">
-<table style="width:92%;">
-<caption>コンプレッサー UI 要素の実際の動作</caption>
-<colgroup>
-<col style="width: 28%" />
-<col style="width: 34%" />
-<col style="width: 30%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">UI 要素</th>
-<th style="text-align: left;">実際の動作</th>
-<th style="text-align: left;">境界</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">「Insert Compressor」</td>
-<td style="text-align: left;">仕様の初期値でダイナミクスグループを挿入する</td>
-<td style="text-align: left;">一つのトラックに複数挿入できる</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">コンプレッサー表示</td>
-<td style="text-align: left;"><code>ratio</code> を持つ最初のデバイスのしきい値／レシオを表示する</td>
-<td style="text-align: left;">見つからない場合はプレースホルダー値に戻る</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">レシオ循環ボタン</td>
-<td style="text-align: left;">そのデバイスの <code>ratio</code> だけを変える</td>
-<td style="text-align: left;">2／4／8／20 の四値のみ</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">GR 表示</td>
-<td style="text-align: left;">常に 0.0 dB を表示する</td>
-<td style="text-align: left;">ライブのゲインリダクション計ではない</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">コンプレッサーカーブ</td>
-<td style="text-align: left;">しきい値＋レシオからハードニーの伝達カーブを描く</td>
-<td style="text-align: left;">ニー／検波／アタック／リリースを無視する。ソフトニーの測定値ではない</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">しきい値／ニー／検波／アタック／リリース／メイクアップの各つまみ</td>
-<td style="text-align: left;">仕様にはパラメータが存在する</td>
-<td style="text-align: left;">現在のラックに独立した操作子はなく、ドラッグできない</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>最も誤読しやすいのは「GR 0.0 dB」と「測定カーブ」である。GR の文字列は表示側で固定されており、リダクションがないという意味ではない。カーブはハードニーの式 <span class="math inline"><em>y</em> = <em>T</em> + (<em>x</em>−<em>T</em>)/<em>R</em></span> を使うが、デバイス本体は三区分のソフトニー式で動く。コンプレッションが起きているかは、耳、メーター、全体のダイナミクスで判断する。カーブをライブメーターとして扱わない。</p>
+<table><caption>コンプレッサー UI 要素の実際の動作</caption><thead><tr><th>UI 要素</th><th>実際の動作</th><th>境界</th></tr></thead><tbody><tr><td>「Insert Compressor」</td><td>仕様の初期値でダイナミクスグループを挿入する</td><td>一つのトラックに複数挿入できる</td></tr><tr><td>コンプレッサー表示</td><td><code>ratio</code> を持つ最初のデバイスのしきい値／レシオを表示する</td><td>見つからない場合はプレースホルダー値に戻る</td></tr><tr><td>レシオ循環ボタン</td><td>そのデバイスの <code>ratio</code> だけを変える</td><td>2／4／8／20 の四値のみ</td></tr><tr><td>GR 表示</td><td>常に 0.0 dB を表示する</td><td>ライブのゲインリダクション計ではない</td></tr><tr><td>コンプレッサーカーブ</td><td>しきい値＋レシオからハードニーの伝達カーブを描く</td><td>ニー／ 検波／ アタック／ リリースを無視する。ソフトニーの測定値ではない</td></tr><tr><td>しきい値／ ニー／ 検波／ アタック／ リリース／ メイクアップの各つまみ</td><td>仕様にはパラメータが存在する</td><td>現在のラックに独立した操作子はなく、ドラッグできない</td></tr></tbody></table>
+<p>最も誤読しやすいのは「GR 0.0 dB」と「測定カーブ」である。GR の文字列は表示側で固定されており、リダクションがないという意味ではない。カーブはハードニーの式 <span class="math-inline">y=T+(x-T)/R</span> を使うが、デバイス本体は三区分のソフトニー式で動く。コンプレッションが起きているかは、耳、メーター、全体のダイナミクスで判断する。カーブをライブメーターとして扱わない。</p>
+<figure class="manual-fig"><img src="figures/device-rack-compressor.png" alt="現在のトラックにコンプレッサーが挿入され、デバイスラックにコンプレッサー表示とレシオ循環ボタン、コンプレッサーカーブが見えている。" loading="lazy"><figcaption>現在のトラックにコンプレッサーが挿入され、デバイスラックにコンプレッサー表示とレシオ循環ボタン、コンプレッサーカーブが見えている。</figcaption></figure>
 <h2>リミッター、ゲート、エキスパンダーの状態</h2>
-<p>Yeban のエフェクト仕様には独立したリミッターグループがある。しきい値 <span class="math inline"> − 30</span>〜<span class="math inline">0</span> dB（初期値 <span class="math inline"> − 1</span>）、シーリング <span class="math inline"> − 6</span>〜<span class="math inline">0</span> dB（初期値 <span class="math inline"> − 0.3</span>）、リリース 10〜1000 ms（初期値 80）、ルックアヘッド 1〜192 フレームである。しかしワンクリックの内蔵エフェクトは EQ、リバーブ、コンプレッサーだけで、「Insert Limiter」の項目はない。UI の「Limiter: threshold -0.1 dBTP · status normal (no overs)」という行は固定テキストであり、実在するリミッターデバイスから読んだ状態ではない。</p>
+<p>Yeban のエフェクト仕様には独立したリミッターグループがある。しきい値 <span class="math-inline">-30</span>〜<span class="math-inline">0</span> dB（初期値 <span class="math-inline">-1</span>）、シーリング <span class="math-inline">-6</span>〜<span class="math-inline">0</span> dB（初期値 <span class="math-inline">-0.3</span>）、リリース 10〜1000 ms（初期値 80）、ルックアヘッド 1〜192 フレームである。しかしワンクリックの内蔵エフェクトは EQ、リバーブ、コンプレッサーだけで、「Insert Limiter」の項目はない。UI の「Limiter: threshold -0.1 dBTP · status normal (no overs)」という行は固定テキストであり、実在するリミッターデバイスから読んだ状態ではない。</p>
 <p>ゲートとエキスパンダーには対応する内蔵エフェクトグループもラック項目もない。概念として説明できるが、このラック上の既存機能として操作することはできない。これらの処理が必要なら、現在の内蔵仕様の外にある経路を使うか、後のバージョンを待つ。マニュアルは「あるべきもの」を「今あるもの」として書かない。</p>
 <h2>設定の順序とよくある誤り</h2>
-<ol>
-<li><p><strong>コンプレッションの前にレベルを直す</strong>: 演奏のせいでトラックが跳ねるなら、まずフェーダー／オートメーションで区間を平坦にする。コンプレッションは残ったピークと落ち込みを扱う。</p></li>
-<li><p><strong>しきい値は最も大きい区間に合わせる</strong>: すべてのフレーズを圧縮せず、制御が必要なピークより下に置く。よくある出発点は、最も大きい部分で 3〜6 dB のリダクションである。</p></li>
-<li><p><strong>レシオは目的で選ぶ</strong>: 2:1〜4:1 はボーカル／ベースのダイナミクスに向く。8:1 以上はリミッティングに近く、潰れた音になり得る。</p></li>
-<li><p><strong>常に最速のアタックを使わない</strong>: 速すぎるとドラムや撥弦のトランジェントを削り、遅すぎるとピークを通す。10 ms がよくある出発点である。</p></li>
-<li><p><strong>常に最短のリリースを使わない</strong>: 短すぎるとポンピングし、長すぎると次のフレーズの回復が遅れる。100 ms がよくある出発点で、曲に合わせて調整する。</p></li>
-<li><p><strong>メイクアップは音量ボタンではない</strong>: すべてを持ち上げ、バスをクリップさせ得る。ゲインを足す前にコンプレッション後のピークを確認する。</p></li>
-</ol>
+<ol><li><strong>コンプレッションの前にレベルを直す</strong>: 演奏のせいでトラックが跳ねるなら、まずフェーダー／オートメーションで区間を平坦にする。コンプレッションは残ったピークと落ち込みを扱う。</li><li><strong>しきい値は最も大きい区間に合わせる</strong>: すべてのフレーズを圧縮せず、制御が必要なピークより下に置く。よくある出発点は、最も大きい部分で 3〜6 dB のリダクションである。</li><li><strong>レシオは目的で選ぶ</strong>: 2:1〜4:1 はボーカル／ベースのダイナミクスに向く。8:1 以上はリミッティングに近く、潰れた音になり得る。</li><li><strong>常に最速のアタックを使わない</strong>: 速すぎるとドラムや撥弦のトランジェントを削り、遅すぎるとピークを通す。10 ms がよくある出発点である。</li><li><strong>常に最短のリリースを使わない</strong>: 短すぎるとポンピングし、長すぎると次のフレーズの回復が遅れる。100 ms がよくある出発点で、曲に合わせて調整する。</li><li><strong>メイクアップは音量ボタンではない</strong>: すべてを持ち上げ、バスをクリップさせ得る。ゲインを足す前にコンプレッション後のピークを確認する。</li></ol>
 <p>よくある誤りは、コンプレッサーをリミッターとして使うこと（遅いアタックではピークが漏れる）、リミッターを音量ツールとして使うこと（リミッティングが増えるほど平坦になる）、ゲートで演奏を「直す」こと（余韻や息も切る）、固定の GR 0.0 を「圧縮なし」と信じること、ハードニーの図をソフトニーの測定値として読むことである。現在の Yeban にはこれらのパラメータの独立したつまみがない。細かい制御が必要なら、プロジェクトデータで解くか、後の操作子を待つ。カーブドラッグがニーやアタックを変えるふりをしない。</p>
 <h2>リファレンストラックとミキシングエンジニアのヒント</h2>
 <p><strong>リファレンストラック: The Weeknd「Blinding Lights」。</strong> 推進力のあるシンセベースとパンチのあるドラムがボーカルを埋もれさせないのは、安定したボーカルコンプレッションと、ドラムのトランジェントをまとめて制御する処理が、各要素をそれぞれの位置に保っているからである。</p>
-<div class="tipbox">
-<p><strong>Chris Lord-Alge（CLA）のアプローチ</strong>（出典: <em>Sound On Sound</em>「Secrets of the Mix Engineers」インタビュー）: ドラムのパンチと密度の両方を一つのコンプレッサーに無理に担わせるのではなく、ドライなドラムバスを自然なまま残し、強く圧縮した並列のアシストトラックを好みに合わせて混ぜる。<br />
-<strong>Yeban では</strong>: ドラムを高いレシオの Yeban コンプレッサーを挿したアシストリターントラックへ送り、リターンのフェーダーをゆっくり上げて、トランジェントの切れを失わずにキットを厚くする。</p>
-</div>
+<aside class="note"><p><strong>Chris Lord-Alge（CLA）のアプローチ</strong>（出典: <em>Sound On Sound</em>「Secrets of the Mix Engineers」インタビュー）: ドラムのパンチと密度の両方を一つのコンプレッサーに無理に担わせるのではなく、ドライなドラムバスを自然なまま残し、強く圧縮した並列のアシストトラックを好みに合わせて混ぜる。<br>
+<strong>Yeban では</strong>: ドラムを高いレシオの Yeban コンプレッサーを挿したアシストリターントラックへ送り、リターンのフェーダーをゆっくり上げて、トランジェントの切れを失わずにキットを厚くする。</p></aside>
 <h2>演習</h2>
-<div class="exercise">
-<ol>
-<li><p>ダイナミクスの広いトラックにコンプレッサーを挿す。しきい値を固定したまま 2:1 と 8:1 を比較し、トランジェントと持続部分を記録する。</p></li>
-<li><p>GR 表示はプレースホルダーであり、「圧縮なし」の証拠ではないとして扱う。耳、メーター、全体の動きで判断する。</p></li>
-<li><p>「まずレベルを直し、その後コンプレッション」の A/B を行う。フェーダー／オートメーションで区間を平坦にしてから圧縮し、ポンピングとディテールを比較する。</p></li>
-</ol>
-</div>
+<aside class="note"><ol><li>ダイナミクスの広いトラックにコンプレッサーを挿す。しきい値を固定したまま 2:1 と 8:1 を比較し、トランジェントと持続部分を記録する。</li><li>GR 表示はプレースホルダーであり、「圧縮なし」の証拠ではないとして扱う。耳、メーター、全体の動きで判断する。</li><li>「まずレベルを直し、その後コンプレッション」の A/B を行う。フェーダー／オートメーションで区間を平坦にしてから圧縮し、ポンピングとディテールを比較する。</li></ol></aside>
 <h2>ヘルプトピック対応</h2>
-<table style="width:88%;">
-<caption>第4章のヘルプトピック対応</caption>
-<colgroup>
-<col style="width: 40%" />
-<col style="width: 48%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">アプリ内ヘルプのアンカー</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">四つのデバイス、四つの目的</td>
-<td style="text-align: left;"><code>dyn-four-kinds</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">コンプレッサーのパラメータ</td>
-<td style="text-align: left;"><code>dyn-compressor-params</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Yeban でコンプレッサーが実際にどこにあるか</td>
-<td style="text-align: left;"><code>dyn-compressor-ui</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">リミッター、ゲート、エキスパンダーの状態</td>
-<td style="text-align: left;"><code>dyn-limiter-gate-status</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">設定の順序とよくある誤り</td>
-<td style="text-align: left;"><code>dyn-workflow-mistakes</code></td>
-</tr>
-</tbody>
-</table>
-<h2 class="unnumbered" id="参考資料">参考資料</h2>
-<ul>
-<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn。コンプレッション、リミッティング、トランジェント整形の視覚的な説明を見て、操作子の背後にある時間関係を補足する。</p></li>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Sound On Sound の技術記事。制作事例で「ピークを制御する」ことと「演奏を平坦にする」ことを区別する。</p></li>
-</ul>
-<figure class="manual-fig"><img src="figures/device-rack-compressor.png" alt="The current track has a Compressor inserted; the device rack shows the compressor readout and Ratio cycle button, with the compressor curve visible." loading="lazy"><figcaption>The current track has a Compressor inserted; the device rack shows the compressor readout and Ratio cycle button, with the compressor curve visible.</figcaption></figure>
+<table><caption>第4章のヘルプトピック対応</caption><thead><tr><th>節</th><th>アプリ内ヘルプのアンカー</th></tr></thead><tbody><tr><td>四つのデバイス、四つの目的</td><td><code>dyn-four-kinds</code></td></tr><tr><td>コンプレッサーのパラメータ</td><td><code>dyn-compressor-params</code></td></tr><tr><td>Yeban でコンプレッサーが実際にどこにあるか</td><td><code>dyn-compressor-ui</code></td></tr><tr><td>リミッター、ゲート、エキスパンダーの状態</td><td><code>dyn-limiter-gate-status</code></td></tr><tr><td>設定の順序とよくある誤り</td><td><code>dyn-workflow-mistakes</code></td></tr></tbody></table>
+<h2>参考資料</h2>
+<ul><li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn。コンプレッション、リミッティング、トランジェント整形の視覚的な説明を見て、操作子の背後にある時間関係を補足する。</li><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound の技術記事。制作事例で「ピークを制御する」ことと「演奏を平坦にする」ことを区別する。</li></ul>
+<nav class="manual-pager"><a href="03-eq.html">← イコライゼーション（EQ）</a><a href="05-space-effects.html">空間エフェクト →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="04-dynamics.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

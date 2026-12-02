@@ -1,83 +1,44 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>録音とオーディオ編集 — 夜半 ユーザーガイド — 夜半 Yeban</title>
+<title>録音とオーディオ編集 — Yeban ユーザーガイド — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>録音とオーディオ編集</h1>
-<h1>録音とオーディオ編集</h1>
-<p><blockquote class="classquote"><p>感于物而动，故形于声。</p>
-
-<cite>『礼記』「楽記」（『礼记·乐记』）</cite>
-
-<p class="gloss">訳：「物に感じて心が動き、それが音となって表れる。」録音はその瞬間の触れを編集可能な音へと変えます。編集と処理は、その生々しさを保つためのものです。</p>
-
-</blockquote></p>
+<blockquote class="classquote"><p>感于物而动，故形于声。</p><cite>『礼記』「楽記」（『礼记·乐记』）</cite><p class="gloss">訳：「物に感じて心が動き、それが音となって表れる。」録音はその瞬間の触れを編集可能な音へと変えます。編集と処理は、その生々しさを保つためのものです。</p></blockquote>
 <p>この章では、外の音をプロジェクトへ取り込む方法を扱います。録音、読み込み、オーディオクリップのトラックへの配置、そして基本的なトリムとフェードです。録音・読み込みした素材はプロジェクトのアセットプールへ入り、プロジェクトと共に移動します。</p>
 <h2>録音の流れと入力モニタリング</h2>
 <h3>録音パネルを開く</h3>
-<p>「ファイル <span class="math inline">→</span> WAVへリアルタイム録音...」で録音パネルが開きます。ここには録音待機（Arm）スイッチ、入力デバイスの選択、入力テストがあります。録音経路はプロジェクトのサンプルレート（既定は 48 kHz）を使います。トランスポートキーは録音状態を認識します。停止すれば書き込みを終了し、黙って録音を続けることはありません。</p>
+<p>「ファイル <span class="math-inline">→</span> WAVへリアルタイム録音...」で録音パネルが開きます。ここには録音待機（Arm）スイッチ、入力デバイスの選択、入力テストがあります。録音経路はプロジェクトのサンプルレート（既定は 48 kHz）を使います。トランスポートキーは録音状態を認識します。停止すれば書き込みを終了し、黙って録音を続けることはありません。</p>
+<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="録音パネル。録音待機スイッチ、入力デバイス選択、レベルモニタリングを表示" loading="lazy"><figcaption>録音パネル。録音待機スイッチ、入力デバイス選択、レベルモニタリングを表示</figcaption></figure>
 <h3>録音の落下先</h3>
 <p>停録に成功すると、録音されたバイトは実際のデコード情報（フレーム数、サンプルレート、チャンネル数、ビット深度）と共にプロジェクトのアセットプールへ入ります。配線が完了していれば、プロジェクトへ「クリップを追加」操作がコミットされます——つまり録音結果はディスク上の WAV だけでなく、タイムライン上にも現れます。現在の構成が録音の書き込み面をプロジェクトへ接続していない場合、アプリはディスクへ書き込むだけで、コミットがあったふりはしません。これはヘッドレス／診断形態における既存の挙動です。</p>
-<figure id="fig:ch05-record-flow">
-
-<figcaption>録音の経路：入力選択 <span class="math inline">→</span> 待機／モニタリング <span class="math inline">→</span> 録音／停録 <span class="math inline">→</span> アセットプール <span class="math inline">→</span> タイムラインのクリップ</figcaption>
-</figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">入力を選択</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">待機＋モニタリング</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">録音／停録</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">バイトをアセットプールへ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">クリップをタイムラインへ</span></div><figcaption>録音の経路：入力選択 <span class="math-inline">→</span> 待機／モニタリング <span class="math-inline">→</span> 録音／停録 <span class="math-inline">→</span> アセットプール <span class="math-inline">→</span> タイムラインのクリップ</figcaption></figure>
 <h2>オーディオクリップのトリム、フェードイン／アウト、クロスフェード</h2>
 <h3>読み込みと配置</h3>
-<p>「ファイル <span class="math inline">→</span> オーディオファイルを読み込み...」はオーディオをプロジェクトへ読み込みます。「トラック <span class="math inline">→</span> 最新読み込みオーディオを現在のオーディオトラックへ配置」は、それを現在のオーディオトラックのタイムラインへ置きます。落下点は再生ヘッドと選択中のトラックに従うため、配置前に両者を確認し、誤ったトラックや誤った位置へ置かないようにしてください。</p>
+<p>「ファイル <span class="math-inline">→</span> オーディオファイルを読み込み...」はオーディオをプロジェクトへ読み込みます。「トラック <span class="math-inline">→</span> 最新読み込みオーディオを現在のオーディオトラックへ配置」は、それを現在のオーディオトラックのタイムラインへ置きます。落下点は再生ヘッドと選択中のトラックに従うため、配置前に両者を確認し、誤ったトラックや誤った位置へ置かないようにしてください。</p>
 <h3>トリムとフェード</h3>
 <p>配置後、クリップの左右の端をドラッグすると時間範囲が変わります。先頭の無音や末尾の余分を切るのが、最も一般的なオーディオの整理です。フェードインは頭を無音から立ち上げ、フェードアウトは末尾を自然に消えさせ、隣り合う2つのクリップの重なりにかけるクロスフェードは継ぎ目の段差を取り除きます。</p>
 <p>これらの操作の正確な入口（クリップパラメータ領域、コンテキストメニュー、「編集」メニュー）は使用するビルドによって異なります。存在しないコントロールを想定しないでください。フェードはゲインのエンベロープだけを変更し、アセットプールの元バイトは決して変えません。</p>
+<figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="ドラッグ可能な左右の端とフェードハンドルにラベルを付けたオーディオクリップ" loading="lazy"><figcaption>ドラッグ可能な左右の端とフェードハンドルにラベルを付けたオーディオクリップ</figcaption></figure>
 <h3>「完了」メッセージに惑わされない</h3>
 <p>ステム書き出しは、実際にレンダリングしたものとスキップしたものを計測します。あるステムのオーディオクリップがすべてスキップされた場合、回執にはクリップのスキップ数を示し、単に「ステム完了」と言うだけでなくメッセージの格を下げるべきです。「完了」と表示されても、回執の件数を突き合わせて確認してください（第8章）。</p>
 <h2>アセットプールとオーディオ素材の管理</h2>
 <p>録音と読み込みによるバイトは、コンテンツハッシュでアドレス指定され、プロジェクトのアセットプールへ入ります。直接の利点は自己完結したプロジェクトです。<code>.yeban</code> ファイルをコピーすれば、使っている音もコンテナと共に移動するため、別のマシンで開いても無音になりません。</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch05-asset-pool"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>プロジェクトのオーディオ素材とコンテンツハッシュを一覧するアセットプールパネル</figcaption><p class="fig-reason">Screenshot unavailable: the asset pool panel currently resides in the hidden legacy MixerConsole branch (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
 <h2>ヘルプトピックの対応</h2>
-<div id="tab:ch05-help">
-<table>
-<caption>本章の各節 <span class="math inline">→</span> アプリ内ヘルプのアンカー</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">ヘルプトピック</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">録音パネル／入力モニタリング</td>
-<td style="text-align: left;"><code>record-panel-input</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">録音の落下先</td>
-<td style="text-align: left;"><code>record-landing</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">読み込みと配置</td>
-<td style="text-align: left;"><code>audio-import-place</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">トリムとフェード</td>
-<td style="text-align: left;"><code>audio-trim-fade</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">「完了」に惑わされない</td>
-<td style="text-align: left;"><code>audio-receipt-honesty</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">アセットプールとオーディオ素材</td>
-<td style="text-align: left;"><code>audio-asset-pool</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h5>この章でできるようになること</h5>
-<p>録音して意図したトラックへクリップを落下させ、オーディオを読み込んでトリムし、フェードを加え、書き出し結果を回執と突き合わせて確認できます。</p>
-<h5>実践課題</h5>
-<p>オーディオトラックを作成し、再生ヘッドを 001.01.000 に置きます。「WAVへリアルタイム録音...」で2小節録音して停録し、クリップがタイムラインに現れることを確認します。先頭の無音をトリムし、フェードアウトを加えます。別のファイルを読み込み、「最新読み込みオーディオを配置...」で2本目のトラックへ置きます。最後にステムを書き出し、回執のクリップ件数を照合します。</p>
-<figure class="manual-fig"><img src="figures/ch05-record-panel.png" alt="The recording panel with the Arm switch, input-device selection and level monitoring" loading="lazy"><figcaption>The recording panel with the Arm switch, input-device selection and level monitoring</figcaption></figure>
-<figure class="manual-fig"><img src="figures/ch05-audio-clip-edges.png" alt="An audio clip with draggable left/right edges and fade handles labelled" loading="lazy"><figcaption>An audio clip with draggable left/right edges and fade handles labelled</figcaption></figure>
+<table><caption>本章の各節 <span class="math-inline">→</span> アプリ内ヘルプのアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>録音パネル／入力モニタリング</td><td><code>record-panel-input</code></td></tr><tr><td>録音の落下先</td><td><code>record-landing</code></td></tr><tr><td>読み込みと配置</td><td><code>audio-import-place</code></td></tr><tr><td>トリムとフェード</td><td><code>audio-trim-fade</code></td></tr><tr><td>「完了」に惑わされない</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>アセットプールとオーディオ素材</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
+<p><strong>この章でできるようになること</strong> 録音して意図したトラックへクリップを落下させ、オーディオを読み込んでトリムし、フェードを加え、書き出し結果を回執と突き合わせて確認できます。</p>
+<p><strong>実践課題</strong> オーディオトラックを作成し、再生ヘッドを 001.01.000 に置きます。「WAVへリアルタイム録音...」で2小節録音して停録し、クリップがタイムラインに現れることを確認します。先頭の無音をトリムし、フェードアウトを加えます。別のファイルを読み込み、「最新読み込みオーディオを配置...」で2本目のトラックへ置きます。最後にステムを書き出し、回執のクリップ件数を照合します。</p>
+<nav class="manual-pager"><a href="ch04-piano-roll.html">← ピアノロール</a><a href="ch06-automation-modulation.html">オートメーションと変調 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch05-recording-audio.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

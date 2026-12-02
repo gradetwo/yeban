@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="de">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Grundlagen des Synthesizers — Instrumente und Synthesizer — 夜半 Yeban</title>
-<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<title>Grundlagen des Synthesizers — Yeban Instrumente &amp; Sounddesign — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Instrumente und Synthesizer</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban Instrumente &amp; Sounddesign</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -12,700 +12,107 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;2</span><br /><a 
- id="x1-100002"></a>Grundlagen des Synthesizers</h2>
-                                                                                          <div class="flushright" 
->
-<!--l. 4--><p class="noindent" >
-<div class="minipage">                                             <span 
-class="ec-lmr-12x-x-120">&#x4E0D;</span><span 
-class="ec-lmr-12x-x-120">&#x5F90;</span><span 
-class="ec-lmr-12x-x-120">&#x4E0D;</span><span 
-class="ec-lmr-12x-x-120">&#x75BE;</span><span 
-class="ec-lmr-12x-x-120">&#x5F97;</span><span 
-class="ec-lmr-12x-x-120">&#x4E4B;</span><span 
-class="ec-lmr-12x-x-120">&#x4E8E;</span><span 
-class="ec-lmr-12x-x-120">&#x624B;</span><span 
-class="ec-lmr-12x-x-120">&#x800C;</span><span 
-class="ec-lmr-12x-x-120">&#x5E94;</span><span 
-class="ec-lmr-12x-x-120">&#x4E8E;</span><span 
-class="ec-lmr-12x-x-120">&#x5FC3;</span><span 
-class="ec-lmr-12x-x-120">&#x3002;</span>
-                                                             <!--l. 4--><p class="noindent" ><span 
-class="ec-lmr-10">&#8212;</span><span 
-class="ec-lmr-10">&#8212;</span>
-                                                        <span 
-class="ec-lmr-10">&#x300A;</span><span 
-class="ec-lmr-10">&#x5E84;</span><span 
-class="ec-lmr-10">&#x5B50;</span><span 
-class="ec-lmr-10">·</span><span 
-class="ec-lmr-10">&#x5929;</span><span 
-class="ec-lmr-10">&#x9053;</span><span 
-class="ec-lmr-10">&#x300B;</span>
-                                                              <span 
-class="ec-lmr-10">/</span>
-                                                       <span 
-class="ec-lmr-10">Zhuangzi,</span>
-                                                           <span 
-class="ec-lmr-10">"The</span>
-                                                           <span 
-class="ec-lmr-10">Way</span>
-                                                             <span 
-class="ec-lmr-10">of</span>
-                                                        <span 
-class="ec-lmr-10">Heaven"</span>
-                                                          <span 
-class="ec-lmr-10">(Tian</span>
-                                                           <span 
-class="ec-lmr-10">Dao)</span>
-</div></div>
-<!--l. 4--><p class="noindent" ><span 
-class="ec-lmr-10">Übersetzung: Weder zu schnell noch zu langsam </span><span 
-class="ec-lmr-10">&#8212; die Hand findet es, und der Geist folgt. Hinweis: Synth-Parameter</span>
-<span 
-class="ec-lmr-10">haben keinen einzigen richtigen Wert; balancieren Sie das Geh</span><span 
-class="ec-lmr-10">örte mit dem Gef</span><span 
-class="ec-lmr-10">ühlten.</span>
-<!--l. 6--><p class="indent" >   Dieses Kapitel erklärt die Signalkette des eingebauten Poly-Synthesizers, seine neun projizierbaren
-Parameter und die exakten Werte der sechs Werkspresets. Die Parameternamen, Bereiche und
-Standardwerte stammen aus dem Geräteprojektionscode der Engine; die Werte sind ohne jede
-Verarbeitung außer Rundung wiedergegeben.
-<a 
- id="x1-10001r10"></a>
-   <h3 class="sectionHead"><span class="titlemark">2.1   </span> <a 
- id="x1-110001"></a>Signalfluss</h3>
-<!--l. 14--><p class="noindent" >Der eingebaute Synthesizer verwendet pro Spur einen Stimmenpool fester Größe mit höchstens 16
-klingenden Stimmen. Jede Stimme hat zwei Oszillatorzweige, ein vierpoliges Ladder-Tiefpassfilter und eine
-Amplitudenhüllkurve. Beide Zweige greifen auf dieselben fünf Wavetables zu: <span 
-class="ec-lmtt-10x-x-109">hollow</span>, <span 
-class="ec-lmtt-10x-x-109">organ</span>, <span 
-class="ec-lmtt-10x-x-109">vocal</span>,
-<span 
-class="ec-lmtt-10x-x-109">metallic </span>und <span 
-class="ec-lmtt-10x-x-109">glass</span>. Jeder Zweig hat seinen eigenen Pegel und seine eigene Verstimmung; die Zweige
-werden vor dem Tiefpass und der Hüllkurve gemischt.
-<div class="center" 
->
-<!--l. 22--><p class="noindent" >
-<!--l. 23--><p class="noindent" ><img src="main1x.svg" alt="AInmsVpeilreitrpt- KoueldtietgeneshllOOkSSuCCrv12e
-WW+LaaauvvdneedfedttesaartBbb- Teullisseee A + +fDpSPPaReessggeell + + VVeerrssttimimmmuunngg  " ></div>
-<!--l. 44--><p class="indent" >   Das Filter ist ein vierpoliges Ladder-Tiefpass. Das Gerät begrenzt die Grenzfrequenz auf 20 Hz bis
-0,45-mal die Abtastrate; Resonanz und Drive sind Reglerwerte von 0 bis 1. Bei Drive 0 wird die
-Verzerrungsstufe bitgenau umgangen; bei 1 sind es +36 dB Vorverstärkung, dazwischen gleichmäßig in dB
-verteilt. Der Ausgang ist selbstkompensiert, sodass ein höherer Drive-Wert die Obertöne ändert und nicht
-die Gesamtlautstärke.
-<!--l. 51--><p class="indent" >   Die Amplitudenhüllkurve ist ein festes ADSR: Attack 5 ms, Decay 80 ms, Sustain 0,7 und Release 50
-ms. Die aktuelle Oberfläche bietet keine einstellbaren ADSR-Regler und weder LFO noch
-Modulationsmatrix oder getrennte Regler für Hüllkurvenphasen. Tragen Sie hier keine Reglernamen aus
-anderen Synthesizern ein. Wenn diese später verdrahtet werden, suchen Sie zuerst die entsprechende
-Parameterprojektion im Code und erweitern Sie dann dieses Kapitel.
-                                                                                          
-                                                                                          
-<a 
- id="x1-11001r14"></a>
-   <h3 class="sectionHead"><span class="titlemark">2.2   </span> <a 
- id="x1-120002"></a>Die neun projizierbaren Parameter</h3>
-<!--l. 60--><p class="noindent" >Der eingebaute Synthesizer liest Parameternamen der Gerätekette ohne Unterscheidung der Groß- und
-Kleinschreibung. Die Tabelle listet die neun Parameter, ihre gültigen Bereiche und Standardwerte. &#8222;Nicht
-vorhanden&#8220; und &#8222;als 0 geschrieben&#8220; sind verschieden: ein fehlendes <span 
-class="ec-lmtt-10x-x-109">osc2</span><span 
-class="ec-lmtt-10x-x-109">_level </span>bedeutet,
-dass der zweite Zweig aus ist, und ein ausdrückliches 0 bedeutet ebenfalls aus; ein fehlendes
-<span 
-class="ec-lmtt-10x-x-109">cutoff</span><span 
-class="ec-lmtt-10x-x-109">_hz </span>umgeht das gesamte Filter, während ein ausdrückliches 0 vom Gerät auf 20 Hz begrenzt
-wird.
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 68--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<div class="tabular"> <table id="TBL-4" class="tabular" 
- 
-><colgroup id="TBL-4-1g"><col 
-id="TBL-4-1"><col 
-id="TBL-4-2"><col 
-id="TBL-4-3"><col 
-id="TBL-4-4"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-4-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-4-1-1"  
-class="td01"><span 
-class="ec-lmr-10">Parameter                     </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-1-2"  
-class="td11"> <span 
-class="ec-lmr-10">Bedeutung                              </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-1-3"  
-class="td11"> <span 
-class="ec-lmr-10">G</span><span 
-class="ec-lmr-10">ültiger Bereich          </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-1-4"  
-class="td10"> <span 
-class="ec-lmr-10">Standardwert (fehlt)</span></td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-4-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-4-2-1"  
-class="td01"><span 
-class="ec-lmtt-10">cutoff</span><span 
-class="ec-lmtt-10">_hz </span><span 
-class="ec-lmr-10">(Alias </span><span 
-class="ec-lmtt-10">cutoff</span><span 
-class="ec-lmr-10">) </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-2-2"  
-class="td11"> <span 
-class="ec-lmr-10">Tiefpass-Grenzfrequenz             </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-2-3"  
-class="td11"> <span 
-class="ec-lmr-10">20 Hz&#8211;0,45</span><span 
-class="ec-lmr-10">&#xD7;Abtastrate </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-2-4"  
-class="td10"> <span 
-class="ec-lmr-10">Filter umgangen     </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-4-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-4-3-1"  
-class="td01"><span 
-class="ec-lmtt-10">resonance </span><span 
-class="ec-lmr-10">(Alias </span><span 
-class="ec-lmtt-10">res</span><span 
-class="ec-lmr-10">)      </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-3-2"  
-class="td11"> <span 
-class="ec-lmr-10">Tiefpass-Resonanz                    </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-3-3"  
-class="td11"> <span 
-class="ec-lmr-10">0&#8211;1                           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-3-4"  
-class="td10"> <span 
-class="ec-lmr-10">0.0                       </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-4-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-4-4-1"  
-class="td01"><span 
-class="ec-lmtt-10">drive                  </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-4-2"  
-class="td11"> <span 
-class="ec-lmr-10">Filter-Drive/Verzerrung             </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-4-3"  
-class="td11"> <span 
-class="ec-lmr-10">0&#8211;1                           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-4-4"  
-class="td10"> <span 
-class="ec-lmr-10">0.0                       </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-4-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-4-5-1"  
-class="td01"><span 
-class="ec-lmtt-10">osc1</span><span 
-class="ec-lmtt-10">_wave              </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-5-2"  
-class="td11"> <span 
-class="ec-lmr-10">Wavetable des ersten Zweigs       </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-5-3"  
-class="td11"> <span 
-class="ec-lmr-10">0&#8211;4 (gerundet)            </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-5-4"  
-class="td10"> <span 
-class="ec-lmr-10">0 (hollow)              </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-4-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-4-6-1"  
-class="td01"><span 
-class="ec-lmtt-10">osc2</span><span 
-class="ec-lmtt-10">_wave              </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-6-2"  
-class="td11"> <span 
-class="ec-lmr-10">Wavetable des zweiten Zweigs     </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-6-3"  
-class="td11"> <span 
-class="ec-lmr-10">0&#8211;4 (gerundet)            </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-6-4"  
-class="td10"> <span 
-class="ec-lmr-10">0 (hollow)              </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-4-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-4-7-1"  
-class="td01"><span 
-class="ec-lmtt-10">osc1</span><span 
-class="ec-lmtt-10">_level             </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-7-2"  
-class="td11"> <span 
-class="ec-lmr-10">Pegel des ersten Zweigs             </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-7-3"  
-class="td11"> <span 
-class="ec-lmr-10">0&#8211;1                           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-7-4"  
-class="td10"> <span 
-class="ec-lmr-10">1.0 (voll)               </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-4-8-"><td  style="white-space:nowrap; text-align:left;" id="TBL-4-8-1"  
-class="td01"><span 
-class="ec-lmtt-10">osc1</span><span 
-class="ec-lmtt-10">_detune</span><span 
-class="ec-lmtt-10">_cents      </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-8-2"  
-class="td11"> <span 
-class="ec-lmr-10">Verstimmung des ersten Zweigs   </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-8-3"  
-class="td11"> <span 
-class="ec-lmr-10">±4800 Cent                </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-8-4"  
-class="td10"> <span 
-class="ec-lmr-10">0.0                       </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-4-9-"><td  style="white-space:nowrap; text-align:left;" id="TBL-4-9-1"  
-class="td01"><span 
-class="ec-lmtt-10">osc2</span><span 
-class="ec-lmtt-10">_level             </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-9-2"  
-class="td11"> <span 
-class="ec-lmr-10">Pegel des zweiten Zweigs           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-9-3"  
-class="td11"> <span 
-class="ec-lmr-10">0&#8211;1                           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-9-4"  
-class="td10"> <span 
-class="ec-lmr-10">0.0 (aus)               </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-4-10-"><td  style="white-space:nowrap; text-align:left;" id="TBL-4-10-1"  
-class="td01"><span 
-class="ec-lmtt-10">osc2</span><span 
-class="ec-lmtt-10">_detune</span><span 
-class="ec-lmtt-10">_cents      </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-10-2"  
-class="td11"> <span 
-class="ec-lmr-10">Verstimmung des zweiten Zweigs </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-10-3"  
-class="td11"> <span 
-class="ec-lmr-10">±4800 Cent                </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-4-10-4"  
-class="td10"> <span 
-class="ec-lmr-10">0.0                       </span></td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-4-11-"><td  style="white-space:nowrap; text-align:left;" id="TBL-4-11-1"  
-class="td01">                       </td></tr></table></div><a 
- id="x1-12001r1"></a>
-<a 
- id="x1-12002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;2.1: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Die neun Parameter des eingebauten Poly-Synthesizers</span>
-</span></div><!--tex4ht:label?: x1-12001r2 -->
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-<!--l. 92--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<!--l. 92--><p class="noindent" ><img 
-src="figures/synth-device-params.png" alt="PIC"  
-width="472" height="472" ><a 
- id="x1-12003r1"></a>
-<a 
- id="x1-12004"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;2.1: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Die neun Synth-Parameter und die Anzeige der Ger</span><span 
-class="ec-lmr-10">ätekarte</span>                        </span></div><!--tex4ht:label?: x1-12003r2 -->
-                                                                                          
-                                                                                          
-<!--l. 92--><p class="indent" >   </div><hr class="endfigure">
-<!--l. 93--><p class="indent" >   Die Zuordnung der Wavetable-Indizes ist fest: 0 = <span 
-class="ec-lmtt-10x-x-109">hollow</span>, 1 = <span 
-class="ec-lmtt-10x-x-109">organ</span>, 2 = <span 
-class="ec-lmtt-10x-x-109">vocal</span>, 3 = <span 
-class="ec-lmtt-10x-x-109">metallic</span>, 4 =
-<span 
-class="ec-lmtt-10x-x-109">glass</span>. Nicht endliche oder negative Werte werden als 0 behandelt; ganze Zahlen über 4 werden vom Gerät
-auf die letzte Tabelle begrenzt und nicht in Stille verwandelt. Wenn ein Zweigpegel 0 ist, führt dieser
-Zweig überhaupt keine Samples aus; das ist eine bitgenaue Umgehung, keine Multiplikation mit
-null.
-<a 
- id="x1-12005r15"></a>
-   <h3 class="sectionHead"><span class="titlemark">2.3   </span> <a 
- id="x1-130003"></a>Parameterwerte der sechs Werkspresets</h3>
-<!--l. 102--><p class="noindent" >Die beiden folgenden Tabellen geben alle neun Parameter für jedes Preset an. Es gibt keine Spalte
-&#8222;Hüllkurve&#8220; oder &#8222;LFO&#8220;, weil die aktuellen Presets solche Parameter nicht enthalten.
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 106--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<div class="tabular"> <table id="TBL-5" class="tabular" 
- 
-><colgroup id="TBL-5-1g"><col 
-id="TBL-5-1"><col 
-id="TBL-5-2"><col 
-id="TBL-5-3"><col 
-id="TBL-5-4"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-5-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-5-1-1"  
-class="td01"><span 
-class="ec-lmr-10">Preset         </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-1-2"  
-class="td11"> <span 
-class="ec-lmtt-10">cutoff</span><span 
-class="ec-lmtt-10">_hz </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-1-3"  
-class="td11"> <span 
-class="ec-lmtt-10">resonance </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-1-4"  
-class="td10"> <span 
-class="ec-lmtt-10">drive</span></td></tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-5-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-5-2-1"  
-class="td01"><span 
-class="ec-lmr-10">Hollow Lead </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-2-2"  
-class="td11"> <span 
-class="ec-lmr-10">2400 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-2-3"  
-class="td11"> <span 
-class="ec-lmr-10">0.20 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-2-4"  
-class="td10"> <span 
-class="ec-lmr-10">0.00</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-5-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-5-3-1"  
-class="td01"><span 
-class="ec-lmr-10">Warm Organ </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-3-2"  
-class="td11">      <span 
-class="ec-lmr-10">1800 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-3-3"  
-class="td11">      <span 
-class="ec-lmr-10">0.15 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-3-4"  
-class="td10">  <span 
-class="ec-lmr-10">0.10</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-5-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-5-4-1"  
-class="td01"><span 
-class="ec-lmr-10">Choir Pad     </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-4-2"  
-class="td11">      <span 
-class="ec-lmr-10">2200 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-4-3"  
-class="td11">      <span 
-class="ec-lmr-10">0.25 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-4-4"  
-class="td10">  <span 
-class="ec-lmr-10">0.00</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-5-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-5-5-1"  
-class="td01"><span 
-class="ec-lmr-10">FM Bell        </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-5-2"  
-class="td11">      <span 
-class="ec-lmr-10">4200 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-5-3"  
-class="td11">      <span 
-class="ec-lmr-10">0.30 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-5-4"  
-class="td10">  <span 
-class="ec-lmr-10">0.15</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-5-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-5-6-1"  
-class="td01"><span 
-class="ec-lmr-10">Glass Pluck   </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-6-2"  
-class="td11">      <span 
-class="ec-lmr-10">3600 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-6-3"  
-class="td11">      <span 
-class="ec-lmr-10">0.20 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-6-4"  
-class="td10">  <span 
-class="ec-lmr-10">0.00</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-5-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-5-7-1"  
-class="td01"><span 
-class="ec-lmr-10">Sub Bass      </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-7-2"  
-class="td11">       <span 
-class="ec-lmr-10">420 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-7-3"  
-class="td11">      <span 
-class="ec-lmr-10">0.35 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-5-7-4"  
-class="td10">  <span 
-class="ec-lmr-10">0.25</span></td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-5-8-"><td  style="white-space:nowrap; text-align:left;" id="TBL-5-8-1"  
-class="td01">            </td></tr></table></div><a 
- id="x1-13001r2"></a>
-<a 
- id="x1-13002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;2.2: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Filterparameter der Werkspresets</span>
-</span></div><!--tex4ht:label?: x1-13001r2 -->
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 125--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<div class="tabular"> <table id="TBL-6" class="tabular" 
- 
-><colgroup id="TBL-6-1g"><col 
-id="TBL-6-1"><col 
-id="TBL-6-2"><col 
-id="TBL-6-3"><col 
-id="TBL-6-4"><col 
-id="TBL-6-5"><col 
-id="TBL-6-6"><col 
-id="TBL-6-7"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-6-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-1-1"  
-class="td01"><span 
-class="ec-lmr-10">Preset         </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-1-2"  
-class="td11"> <span 
-class="ec-lmtt-10">osc1</span><span 
-class="ec-lmtt-10">_wave </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-1-3"  
-class="td11"> <span 
-class="ec-lmtt-10">osc2</span><span 
-class="ec-lmtt-10">_wave </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-1-4"  
-class="td11"> <span 
-class="ec-lmtt-10">osc1</span><span 
-class="ec-lmtt-10">_level </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-1-5"  
-class="td11"> <span 
-class="ec-lmtt-10">osc1</span><span 
-class="ec-lmtt-10">_detune </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-1-6"  
-class="td11"> <span 
-class="ec-lmtt-10">osc2</span><span 
-class="ec-lmtt-10">_level </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-1-7"  
-class="td10"> <span 
-class="ec-lmtt-10">osc2</span><span 
-class="ec-lmtt-10">_detune</span></td></tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-6-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-2-1"  
-class="td01"><span 
-class="ec-lmr-10">Hollow Lead </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-2-2"  
-class="td11"> <span 
-class="ec-lmr-10">0 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-2-3"  
-class="td11"> <span 
-class="ec-lmr-10">0 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-2-4"  
-class="td11"> <span 
-class="ec-lmr-10">0.90 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-2-5"  
-class="td11"> <span 
-class="cmsy-10">-</span><span 
-class="cmr-10">4 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-2-6"  
-class="td11"> <span 
-class="ec-lmr-10">0.35 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-2-7"  
-class="td10"> <span 
-class="cmr-10">+5</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-6-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-3-1"  
-class="td01"><span 
-class="ec-lmr-10">Warm Organ </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-3-2"  
-class="td11">         <span 
-class="ec-lmr-10">1 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-3-3"  
-class="td11">         <span 
-class="ec-lmr-10">1 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-3-4"  
-class="td11">       <span 
-class="ec-lmr-10">0.80 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-3-5"  
-class="td11">         <span 
-class="cmsy-10">-</span><span 
-class="cmr-10">5 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-3-6"  
-class="td11">       <span 
-class="ec-lmr-10">0.60 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-3-7"  
-class="td10">         <span 
-class="cmr-10">+6</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-6-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-4-1"  
-class="td01"><span 
-class="ec-lmr-10">Choir Pad     </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-4-2"  
-class="td11">         <span 
-class="ec-lmr-10">2 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-4-3"  
-class="td11">         <span 
-class="ec-lmr-10">0 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-4-4"  
-class="td11">       <span 
-class="ec-lmr-10">0.85 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-4-5"  
-class="td11">         <span 
-class="cmsy-10">-</span><span 
-class="cmr-10">8 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-4-6"  
-class="td11">       <span 
-class="ec-lmr-10">0.55 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-4-7"  
-class="td10">         <span 
-class="cmr-10">+8</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-6-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-5-1"  
-class="td01"><span 
-class="ec-lmr-10">FM Bell        </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-5-2"  
-class="td11">         <span 
-class="ec-lmr-10">3 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-5-3"  
-class="td11">         <span 
-class="ec-lmr-10">4 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-5-4"  
-class="td11">       <span 
-class="ec-lmr-10">0.85 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-5-5"  
-class="td11">         <span 
-class="cmsy-10">-</span><span 
-class="cmr-10">3 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-5-6"  
-class="td11">       <span 
-class="ec-lmr-10">0.50 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-5-7"  
-class="td10">        <span 
-class="cmr-10">+11</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-6-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-6-1"  
-class="td01"><span 
-class="ec-lmr-10">Glass Pluck   </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-6-2"  
-class="td11">         <span 
-class="ec-lmr-10">4 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-6-3"  
-class="td11">         <span 
-class="ec-lmr-10">4 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-6-4"  
-class="td11">       <span 
-class="ec-lmr-10">0.85 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-6-5"  
-class="td11">         <span 
-class="cmsy-10">-</span><span 
-class="cmr-10">4 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-6-6"  
-class="td11">       <span 
-class="ec-lmr-10">0.45 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-6-7"  
-class="td10">         <span 
-class="cmr-10">+4</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-6-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-7-1"  
-class="td01"><span 
-class="ec-lmr-10">Sub Bass      </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-7-2"  
-class="td11">         <span 
-class="ec-lmr-10">0 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-7-3"  
-class="td11">         <span 
-class="ec-lmr-10">1 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-7-4"  
-class="td11">       <span 
-class="ec-lmr-10">0.95 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-7-5"  
-class="td11">           <span 
-class="cmr-10">0 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-7-6"  
-class="td11">       <span 
-class="ec-lmr-10">0.35 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-6-7-7"  
-class="td10">         <span 
-class="cmsy-10">-</span><span 
-class="cmr-10">5</span></td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-6-8-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-8-1"  
-class="td01">            </td></tr></table></div><a 
- id="x1-13003r3"></a>
-<a 
- id="x1-13004"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;2.3: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Oszillatorparameter der Werkspresets; Verstimmung in Cent</span>
-</span></div><!--tex4ht:label?: x1-13003r2 -->
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-<!--l. 144--><p class="indent" >   Die Tabellen <a 
-href="#x1-13001r2">2.2<!--tex4ht:ref: tab:preset-filter --></a> und <a 
-href="#x1-13003r3">2.3<!--tex4ht:ref: tab:preset-osc --></a> geben jedem Preset seinen Charakter unmittelbar: Hollow Lead ist ein
-Hollow-Zweig mit 90 %-Pegel plus ein leiser zweiter Zweig derselben Tabelle, geeignet für ein weiches
-Lead; Warm Organ öffnet beide Orgelzweige und nutzt die Verstimmung für orgelartige Dichte;
-Choir Pad verwendet Vocal als Hauptzweig und Hollow als Hilfszweig, und sein Pad-Charakter
-entsteht aus der Vocal-Tabelle zusammen mit einer niedrigeren Grenzfrequenz; FM Bell und
-Glass Pluck nutzen beide Metallic-/Glass-Tabellen bei hoher Grenzfrequenz, ersteres heller und
-letzteres kürzer; Sub Bass drückt die Grenzfrequenz auf 420 Hz und behält nur das untere
-Ende.
-<a 
- id="x1-13005r1"></a>
-   <h4 class="subsectionHead"><span class="titlemark">2.3.1   </span> <a 
- id="x1-140001"></a>Drei Meilenstein-Synthesizer: drei Charaktere der subtraktiven Synthese</h4>
-<!--l. 156--><p class="noindent" >Eine Parametertabelle sagt Ihnen, was vorhanden ist; sie sagt nicht, warum man so spielt. Drei
-Instrumente aus der Geschichte der subtraktiven Synthese entsprechen den drei Bewegungen dieses
-Kapitels: Der Minimoog macht aus &#8222;weniger&#8220; Gewicht, der Juno macht aus &#8222;dünn&#8220; Breite, und der
-TB-303 macht aus &#8222;einer Linie&#8220; Groove.
-<!--l. 161--><p class="indent" >   <strong>Der Minimoog (1970)</strong> packte den raumgroßen modularen Moog in ein tragbares Instrument: drei
-Oszillatoren, ein Ladder-Tiefpass und keine abrufbaren Presets. Seine Lehre lautet nicht &#8222;mehr Parameter
-sind besser&#8220;, sondern &#8222;jeder Zweig braucht eine Aufgabe&#8220;. Dieses Kapitel hat nur zwei Zweige, und genau
-das ist die Übung: Lassen Sie <span 
-class="ec-lmtt-10x-x-109">osc1 </span>die Linie etablieren, und nutzen Sie dann Pegel und Verstimmung von
-<span 
-class="ec-lmtt-10x-x-109">osc2 </span>für Dichte; die dritte Schicht überlassen Sie dem Arrangement, statt sie in einen Patch zu zwingen.
-Yebans Sub Bass mit 420 Hz Tiefpass und einem Orgelzweig ist eine andere Art, &#8222;weniger&#8220; zu
-schreiben.
-<!--l. 171--><p class="indent" >   <strong>Der Juno-60/Juno-106 (1982/1984)</strong> nutzte DCOs und Chorus, um aus &#8222;dünn&#8220; &#8222;breit&#8220; zu machen.
-Sein Chorus fügt keinen echten dritten Oszillator hinzu; er moduliert Zeit und Stereoplatzierung. Dieses
-Kapitel hat keinen Chorus-Effekt, also können Sie nur eine kleine Verstimmung zwischen zwei Zweigen
-derselben Tabelle nutzen, etwa <span 
-class="cmsy-10x-x-109">±</span><span 
-class="cmr-10x-x-109">5 </span>bis <span 
-class="cmsy-10x-x-109">±</span><span 
-class="cmr-10x-x-109">9 </span>Cent, und den Rest der Breite späteren Effekten überlassen.
-Behaupten Sie nicht, das sei gleich dem Juno-Chorus; es ist eine Annäherung mit den verfügbaren
-Parametern, keine Nachbildung.
-<!--l. 179--><p class="indent" >   <strong>Der TB-303 (1981)</strong> wurde als Bassinstrument mit einem Oszillator plus Filter für Bassisten
-entworfen, doch die Tanzfläche machte daraus ein Acid-Lead. Er erinnert uns daran, dass Resonanz und
-Grenzfrequenz keine Dekoration sind: Sie verändern Tonhöhenwahrnehmung und Groove. Schieben Sie
-<span 
-class="ec-lmtt-10x-x-109">resonance </span>von 0.2 auf 0.5, werden die Obertöne um die Grenzfrequenz betont, und der melodische
-Schwerpunkt verschiebt sich; das ist keine Lautstärke, und <span 
-class="ec-lmtt-10x-x-109">drive </span>sollte nicht zum Ausgleich dienen. Yeban
-hat keine 303-Glide- oder Accent-Regler; was Sie üben können, ist das Urteil &#8222;eine Linie plus ein
-Filter&#8220;.
-<!--l. 188--><p class="indent" >   Die gemeinsame Lehre: Machen Sie zuerst eine Linie klar, dann fügen Sie die zweite hinzu; hören Sie
-auf Phase und Verstimmung, bevor Sie über Dichte sprechen. Parameter sind Hände; Hören ist das Ohr.
-Lassen Sie keinen Preset-Namen für sich hören.
-<a 
- id="x1-14001r18"></a>
-   <h3 class="sectionHead"><span class="titlemark">2.4   </span> <a 
- id="x1-150004"></a>Hilfethemen-Zuordnung für dieses Kapitel</h3>
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 195--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<div class="tabular"> <table id="TBL-7" class="tabular" 
- 
-><colgroup id="TBL-7-1g"><col 
-id="TBL-7-1"><col 
-id="TBL-7-2"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-7-1-"><td  style="white-space:normal; text-align:left;" id="TBL-7-1-1"  
-class="td01"><!--l. 200--><p class="noindent" ><span 
-class="ec-lmr-10">Abschnitt</span>                                     </td><td  style="white-space:normal; text-align:left;" id="TBL-7-1-2"  
-class="td10"> <!--l. 200--><p class="noindent" ><span 
-class="ec-lmr-10">Hilfe-Anker in der App</span>                                           </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-7-2-"><td  style="white-space:normal; text-align:left;" id="TBL-7-2-1"  
-class="td01"><!--l. 202--><p class="noindent" ><span 
-class="ec-lmr-10">Signalfluss</span>                                     </td><td  style="white-space:normal; text-align:left;" id="TBL-7-2-2"  
-class="td10"> <!--l. 202--><p class="noindent" ><span 
-class="ec-lmtt-10">synth-signal-chain</span>                             </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-7-3-"><td  style="white-space:normal; text-align:left;" id="TBL-7-3-1"  
-class="td01"><!--l. 203--><p class="noindent" ><span 
-class="ec-lmr-10">Neun projizierbare Parameter</span>           </td><td  style="white-space:normal; text-align:left;" id="TBL-7-3-2"  
-class="td10"> <!--l. 203--><p class="noindent" ><span 
-class="ec-lmtt-10">synth-parameters</span>                               </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-7-4-"><td  style="white-space:normal; text-align:left;" id="TBL-7-4-1"  
-class="td01"><!--l. 204--><p class="noindent" ><span 
-class="ec-lmr-10">Parameterwerte        der        sechs</span>
-<span 
-class="ec-lmr-10">Werkspresets</span>                                 </td><td  style="white-space:normal; text-align:left;" id="TBL-7-4-2"  
-class="td10"> <!--l. 204--><p class="noindent" ><span 
-class="ec-lmtt-10">synth-factory-presets</span>                          </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-7-5-"><td  style="white-space:normal; text-align:left;" id="TBL-7-5-1"  
-class="td01">                                </td></tr></table></div><a 
- id="x1-15001r4"></a>
-<a 
- id="x1-15002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;2.4: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Hilfethemen-Zuordnung f</span><span 
-class="ec-lmr-10">ür Kapitel 2</span>
-</span></div><!--tex4ht:label?: x1-15001r2 -->
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-   <h3 class="likesectionHead"><a 
- id="x1-160004"></a>Weiterführende Literatur</h3>
-   <ul class="itemize1">
-   <li class="itemize">
-   <!--l. 213--><p class="noindent" >    <a 
-href="https://www.soundonsound.com/techniques" class="url" ><span 
-class="ec-lmtt-10x-x-109">https://www.soundonsound.com/techniques</span></a> &#8212; Sound On Sound Techniques: Oszillatoren,
-   Filter und Hüllkurven anhand von Praxis-Tutorials und echten Hörbeispielen vergleichen.
-   </li>
-   <li class="itemize">
-   <!--l. 214--><p class="noindent" >          <a 
-href="https://www.ableton.com/en/blog/" class="url" ><span 
-class="ec-lmtt-10x-x-109">https://www.ableton.com/en/blog/</span></a>  &#8212;   Ableton-Blog:   Synth-Patch-Analysen   und
-   Produzenten-Workflows lesen und das musikalische Urteil hinter den Parametern ergänzen.</li></ul>
-                                                                                          
-                                                                                          
-<!--l. 1--><p class="indent" >
-                                                                                          
-                                                                                          
-   
+<h1>Grundlagen des Synthesizers</h1>
+<blockquote class="classquote"><p>不徐不疾，得之于手而应于心。</p><cite>《庄子·天道》 / Zhuangzi, &quot;The Way of Heaven&quot; (Tian Dao)</cite><p class="gloss">Übersetzung: Weder zu schnell noch zu langsam — die Hand findet es, und der Geist folgt. Hinweis: Synth-Parameter haben keinen einzigen richtigen Wert; balancieren Sie das Gehörte mit dem Gefühlten.</p></blockquote>
+<p>Dieses Kapitel erklärt die Signalkette des eingebauten Poly-Synthesizers, seine
+neun projizierbaren Parameter und die exakten Werte der sechs Werkspresets. Die
+Parameternamen, Bereiche und Standardwerte stammen aus dem
+Geräteprojektionscode der Engine; die Werte sind ohne jede Verarbeitung außer
+Rundung wiedergegeben.</p>
+<h2>Signalfluss</h2>
+<p>Der eingebaute Synthesizer verwendet pro Spur einen Stimmenpool fester Größe mit
+höchstens 16 klingenden Stimmen. Jede Stimme hat zwei Oszillatorzweige, ein
+vierpoliges Ladder-Tiefpassfilter und eine Amplitudenhüllkurve. Beide Zweige
+greifen auf dieselben fünf Wavetables zu: <code>hollow</code>, <code>organ</code>,
+<code>vocal</code>, <code>metallic</code> und <code>glass</code>. Jeder Zweig hat seinen
+eigenen Pegel und seine eigene Verstimmung; die Zweige werden vor dem Tiefpass
+und der Hüllkurve gemischt.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>Wavetable + Pegel + Verstimmung</span><span class="diagram-chip">OSC 2<br>Wavetable + Pegel + Verstimmung</span><span class="diagram-chip">+</span><span class="diagram-chip">Vierpoliges<br>Ladder-Tiefpass</span><span class="diagram-chip">Amplitudenhüllkurve<br>festes ADSR</span><span class="diagram-chip">Insert-Kette<br>und Bus</span></div></figure>
+<p>Das Filter ist ein vierpoliges Ladder-Tiefpass. Das Gerät begrenzt die
+Grenzfrequenz auf 20 Hz bis 0,45-mal die Abtastrate; Resonanz und Drive sind
+Reglerwerte von 0 bis 1. Bei Drive 0 wird die Verzerrungsstufe bitgenau
+umgangen; bei 1 sind es +36 dB Vorverstärkung, dazwischen gleichmäßig in dB
+verteilt. Der Ausgang ist selbstkompensiert, sodass ein höherer Drive-Wert die
+Obertöne ändert und nicht die Gesamtlautstärke.</p>
+<p>Die Amplitudenhüllkurve ist ein festes ADSR: Attack 5 ms, Decay 80 ms, Sustain
+0,7 und Release 50 ms. Die aktuelle Oberfläche bietet keine einstellbaren
+ADSR-Regler und weder LFO noch Modulationsmatrix oder getrennte Regler für
+Hüllkurvenphasen. Tragen Sie hier keine Reglernamen aus anderen Synthesizern ein.
+Wenn diese später verdrahtet werden, suchen Sie zuerst die entsprechende
+Parameterprojektion im Code und erweitern Sie dann dieses Kapitel.</p>
+<h2>Die neun projizierbaren Parameter</h2>
+<p>Der eingebaute Synthesizer liest Parameternamen der Gerätekette ohne
+Unterscheidung der Groß- und Kleinschreibung. Die Tabelle listet die neun
+Parameter, ihre gültigen Bereiche und Standardwerte. „Nicht vorhanden“ und „als
+0 geschrieben“ sind verschieden: ein fehlendes <code>osc2_level</code> bedeutet,
+dass der zweite Zweig aus ist, und ein ausdrückliches 0 bedeutet ebenfalls aus;
+ein fehlendes <code>cutoff_hz</code> umgeht das gesamte Filter, während ein
+ausdrückliches 0 vom Gerät auf 20 Hz begrenzt wird.</p>
+<table><caption>Die neun Parameter des eingebauten Poly-Synthesizers</caption><thead><tr><th>Parameter</th><th>Bedeutung</th><th>Gültiger Bereich</th><th>Standardwert (fehlt)</th></tr></thead><tbody><tr><td><code>cutoff_hz</code> (Alias <code>cutoff</code>)</td><td>Tiefpass-Grenzfrequenz</td><td>20 Hz–0,45×Abtastrate</td><td>Filter umgangen</td></tr><tr><td><code>resonance</code> (Alias <code>res</code>)</td><td>Tiefpass-Resonanz</td><td>0–1</td><td>0.0</td></tr><tr><td><code>drive</code></td><td>Filter-Drive/Verzerrung</td><td>0–1</td><td>0.0</td></tr><tr><td><code>osc1_wave</code></td><td>Wavetable des ersten Zweigs</td><td>0–4 (gerundet)</td><td>0 (hollow)</td></tr><tr><td><code>osc2_wave</code></td><td>Wavetable des zweiten Zweigs</td><td>0–4 (gerundet)</td><td>0 (hollow)</td></tr><tr><td><code>osc1_level</code></td><td>Pegel des ersten Zweigs</td><td>0–1</td><td>1.0 (voll)</td></tr><tr><td><code>osc1_detune_cents</code></td><td>Verstimmung des ersten Zweigs</td><td>±4800 Cent</td><td>0.0</td></tr><tr><td><code>osc2_level</code></td><td>Pegel des zweiten Zweigs</td><td>0–1</td><td>0.0 (aus)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>Verstimmung des zweiten Zweigs</td><td>±4800 Cent</td><td>0.0</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="Die neun Synth-Parameter und die Anzeige der Gerätekarte" loading="lazy"><figcaption>Die neun Synth-Parameter und die Anzeige der Gerätekarte</figcaption></figure>
+<p>Die Zuordnung der Wavetable-Indizes ist fest: 0 = <code>hollow</code>, 1 =
+<code>organ</code>, 2 = <code>vocal</code>, 3 = <code>metallic</code>, 4 = <code>glass</code>.
+Nicht endliche oder negative Werte werden als 0 behandelt; ganze Zahlen über 4
+werden vom Gerät auf die letzte Tabelle begrenzt und nicht in Stille verwandelt.
+Wenn ein Zweigpegel 0 ist, führt dieser Zweig überhaupt keine Samples aus; das ist
+eine bitgenaue Umgehung, keine Multiplikation mit null.</p>
+<h2>Parameterwerte der sechs Werkspresets</h2>
+<p>Die beiden folgenden Tabellen geben alle neun Parameter für jedes Preset an. Es
+gibt keine Spalte „Hüllkurve“ oder „LFO“, weil die aktuellen Presets solche
+Parameter nicht enthalten.</p>
+<table><caption>Filterparameter der Werkspresets</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
+<table><caption>Oszillatorparameter der Werkspresets; Verstimmung in Cent</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<p>Die Tabellen tab:preset-filter und tab:preset-osc geben jedem Preset
+seinen Charakter unmittelbar: Hollow Lead ist ein Hollow-Zweig mit 90 %-Pegel
+plus ein leiser zweiter Zweig derselben Tabelle, geeignet für ein weiches Lead;
+Warm Organ öffnet beide Orgelzweige und nutzt die Verstimmung für orgelartige
+Dichte; Choir Pad verwendet Vocal als Hauptzweig und Hollow als Hilfszweig, und
+sein Pad-Charakter entsteht aus der Vocal-Tabelle zusammen mit einer niedrigeren
+Grenzfrequenz; FM Bell und Glass Pluck nutzen beide Metallic-/Glass-Tabellen bei
+hoher Grenzfrequenz, ersteres heller und letzteres kürzer; Sub Bass drückt die
+Grenzfrequenz auf 420 Hz und behält nur das untere Ende.</p>
+<h3>Drei Meilenstein-Synthesizer: drei Charaktere der subtraktiven Synthese</h3>
+<p>Eine Parametertabelle sagt Ihnen, was vorhanden ist; sie sagt nicht, warum man so
+spielt. Drei Instrumente aus der Geschichte der subtraktiven Synthese entsprechen
+den drei Bewegungen dieses Kapitels: Der Minimoog macht aus „weniger“ Gewicht,
+der Juno macht aus „dünn“ Breite, und der TB-303 macht aus „einer Linie“ Groove.</p>
+<p><strong>Der Minimoog (1970)</strong> packte den raumgroßen modularen Moog in ein
+tragbares Instrument: drei Oszillatoren, ein Ladder-Tiefpass und keine
+abrufbaren Presets. Seine Lehre lautet nicht „mehr Parameter sind besser“,
+sondern „jeder Zweig braucht eine Aufgabe“. Dieses Kapitel hat nur zwei Zweige,
+und genau das ist die Übung: Lassen Sie <code>osc1</code> die Linie etablieren, und
+nutzen Sie dann Pegel und Verstimmung von <code>osc2</code> für Dichte; die dritte
+Schicht überlassen Sie dem Arrangement, statt sie in einen Patch zu zwingen.
+Yebans Sub Bass mit 420 Hz Tiefpass und einem Orgelzweig ist eine andere Art,
+„weniger“ zu schreiben.</p>
+<p><strong>Der Juno-60/Juno-106 (1982/1984)</strong> nutzte DCOs und Chorus, um aus „dünn“
+„breit“ zu machen. Sein Chorus fügt keinen echten dritten Oszillator hinzu; er
+moduliert Zeit und Stereoplatzierung. Dieses Kapitel hat keinen Chorus-Effekt,
+also können Sie nur eine kleine Verstimmung zwischen zwei Zweigen derselben
+Tabelle nutzen, etwa <span class="math-inline">pm5</span> bis <span class="math-inline">pm9</span> Cent, und den Rest der Breite späteren
+Effekten überlassen. Behaupten Sie nicht, das sei gleich dem Juno-Chorus; es ist
+eine Annäherung mit den verfügbaren Parametern, keine Nachbildung.</p>
+<p><strong>Der TB-303 (1981)</strong> wurde als Bassinstrument mit einem Oszillator plus
+Filter für Bassisten entworfen, doch die Tanzfläche machte daraus ein Acid-Lead.
+Er erinnert uns daran, dass Resonanz und Grenzfrequenz keine Dekoration sind: Sie
+verändern Tonhöhenwahrnehmung und Groove. Schieben Sie <code>resonance</code> von 0.2
+auf 0.5, werden die Obertöne um die Grenzfrequenz betont, und der melodische
+Schwerpunkt verschiebt sich; das ist keine Lautstärke, und <code>drive</code> sollte
+nicht zum Ausgleich dienen. Yeban hat keine 303-Glide- oder Accent-Regler; was
+Sie üben können, ist das Urteil „eine Linie plus ein Filter“.</p>
+<p>Die gemeinsame Lehre: Machen Sie zuerst eine Linie klar, dann fügen Sie die
+zweite hinzu; hören Sie auf Phase und Verstimmung, bevor Sie über Dichte sprechen.
+Parameter sind Hände; Hören ist das Ohr. Lassen Sie keinen Preset-Namen für sich
+hören.</p>
+<h2>Hilfethemen-Zuordnung für dieses Kapitel</h2>
+<table><caption>Hilfethemen-Zuordnung für Kapitel 2</caption><thead><tr><th>Abschnitt</th><th>Hilfe-Anker in der App</th></tr></thead><tbody><tr><td>Signalfluss</td><td><code>synth-signal-chain</code></td></tr><tr><td>Neun projizierbare Parameter</td><td><code>synth-parameters</code></td></tr><tr><td>Parameterwerte der sechs Werkspresets</td><td><code>synth-factory-presets</code></td></tr></tbody></table>
+<h2>Weiterführende Literatur</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound Techniques: Oszillatoren, Filter und Hüllkurven anhand von Praxis-Tutorials und echten Hörbeispielen vergleichen.</li><li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Ableton-Blog: Synth-Patch-Analysen und Produzenten-Workflows lesen und das musikalische Urteil hinter den Parametern ergänzen.</li></ul>
+<nav class="manual-pager"><a href="01-overview.html">← Instrumente und Spuren</a><a href="03-factory-voices.html">Werksseitige Factory-Klänge →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="02-synth-basics.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
-var p=CURRENT;
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

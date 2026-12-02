@@ -1,244 +1,66 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>記譜の読み書き — 夜半 楽理ハンドブック — 夜半 Yeban</title>
+<title>記譜の読み書き — Yeban 音楽理論 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 楽理ハンドブック</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban 音楽理論</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>記譜の読み書き</h1>
-<h1>記譜の読み書き</h1>
-<p><blockquote class="classquote"><p>读书百遍，而义自见。</p>
-
-<cite>『三国志』「王粛伝」（Records of the Three Kingdoms, "Biography of Wang Su"）</cite>
-
-<p class="gloss">書を百回読めば、その意味は自然と明らかになる。</p>
-
-<p class="gloss">記譜法は鍵盤で繰り返し読むことによって習熟するものであり、記号を一度暗記しただけでは身につかない。</p>
-
-</blockquote></p>
-<p><span id="sec:reading-notation" label="sec:reading-notation"></span></p>
-<h3 class="unnumbered" id="本章を終えるとできるようになること">本章を終えるとできるようになること</h3>
-<ul>
-<li><p>譜表の音部記号、拍子記号、調号を読み取り、指定された線や間（スペース）の音高を言える。</p></li>
-<li><p>よく使われる音符、休符、付点、タイを拍数と時値に変換でき、形から推測するのではなくなる。</p></li>
-<li><p>強弱記号、テンポ、よく使われる表情記号を認識し、演奏者に何を求めているかを大まかに理解できる。</p></li>
-<li><p>簡単な楽譜を音名、MIDI 番号、ピアノロールの行に変換し、Yeban に手作業で入力できる。</p></li>
-</ul>
+<blockquote class="classquote"><p>读书百遍，而义自见。</p><cite>『三国志』「王粛伝」（Records of the Three Kingdoms, &quot;Biography of Wang Su&quot;）</cite><p class="gloss">記譜法は鍵盤で繰り返し読むことによって習熟するものであり、記号を一度暗記しただけでは身につかない。</p></blockquote>
+<p>[書を百回読めば、その意味は自然と明らかになる。]</p>
+<h3>本章を終えるとできるようになること</h3>
+<ul><li>譜表の音部記号、拍子記号、調号を読み取り、指定された線や間（スペース）の音高を言える。</li><li>よく使われる音符、休符、付点、タイを拍数と時値に変換でき、形から推測するのではなくなる。</li><li>強弱記号、テンポ、よく使われる表情記号を認識し、演奏者に何を求めているかを大まかに理解できる。</li><li>簡単な楽譜を音名、MIDI 番号、ピアノロールの行に変換し、Yeban に手作業で入力できる。</li></ul>
 <h3>譜表：線と間は装飾ではない</h3>
 <p>譜表は5本の平行な水平線からなる。線と線のあいだの隙間を「間（スペース）」と呼ぶ。下から上へ、5本の線と4つの間はそれぞれ1つの全音階的ステップを表す。隣り合う線や間の差は全音階の1段であり、固定された2半音ではない。音部記号はその位置の集合がどの音高から始まるかを固定するため、同じ線でもトレブル記号とバス記号ではまったく別の音を意味する。</p>
 <p>トレブル記号が最も一般的である。5本の線は下から上へ E4、G4、B4、D5、F5 であり、4つの間は F4、A4、C5、E5 である。覚え方として、下から上へ “E G B D F”、間は “F A C E” と覚えるとよい。中央 C（C4）は5本の線の内側にはなく、トレブル譜表の下にある短い加線（レジャーライン）の上に置かれる。D4 は中央 C の上の間にあり、E4 は再び第1線に戻る。</p>
 <p>バス記号の5本の線は下から上へ G2、B2、D3、F3、A3 であり、4つの間は A2、C3、E3、G3 である。中央 C はバス譜表の上の第1加線にある。大譜表（グランドスタッフ）はトレブル譜表とバス譜表を上下に置き、そのあいだに中央 C がある。大譜表を読むときは、まずその音符がどちらの譜表に属するかを見て、その音部記号に従う。</p>
-<div class="center">
-<p>図 9-1：トレブル記号の線と間、および加線の上の中央 C。隣り合う線／間は全音階の1段であり、E–F と B–C は半音だけ離れているが、他の隣り合う段は2半音である。</p>
-</div>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">第5線</span><span class="diagram-chip">第1線</span><span class="diagram-chip">加線</span><span class="diagram-chip">トレブル記号</span></div><figcaption>図 9-1：トレブル記号の線と間、および加線の上の中央 C。隣り合う線／間は全音階の1段であり、E–F と B–C は半音だけ離れているが、他の隣り合う段は2半音である。
+minipage</figcaption></figure>
 <p>最初の音符から毎回すべての線を数えて読んではならない。まず基準点を見つける。トレブル記号では中央 C、第1線の E4、第3線の B4 であり、バス記号では中央 C、第1線の G2、第3線の D3 である。基準点が決まれば、他の音符はその近くの線や間にあるので、はるかに速く読める。</p>
 <h3>音符、休符、時値</h3>
 <p>音符の形が表すのは音高ではなく時値である。全音符は中空の楕円であり、2分音符には符尾（ステム）が付く。4分音符は塗りつぶされ、符尾を持つ。8分音符には旗（フラッグ）が1つ付き、16分音符には2つ付く。旗が多いほど短い値を表し、旗が1つ増えるごとに時値は半分になる。</p>
 <p>4/4 拍子では、全音符は4拍、2分音符は2拍、4分音符は1拍、8分音符は半拍、16分音符は4分の1拍続く。付点は音符の値を半分だけ延ばす。付点2分音符は3拍、付点4分音符は1.5拍である。タイは同じ音高の隣り合う音符を、再びアタックすることなく一つの長い音に繋ぐ。小節線をまたぐタイが最も一般的である。</p>
 <p>休符は「ここでは音を出さない」ことを意味し、時値は音符と同じ名前で呼ばれる。全休符、2分休符、4分休符、8分休符、16分休符である。休符は抜け落ちた音符ではなく、リズムの一部である。休符のない音楽は常に押し迫った感じがし、息をつく余白を欠く。</p>
-<div class="center">
-<p>図 9-2：4/4 における4つの一般的な時値の長さの比例。長さは拍数に従うのであり、音符頭の見た目の大きさに従うのではない。</p>
-</div>
-<div class="center">
-<table style="width:82%;">
-<colgroup>
-<col style="width: 16%" />
-<col style="width: 18%" />
-<col style="width: 16%" />
-<col style="width: 32%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">音符</th>
-<th style="text-align: left;">4/4 の拍数</th>
-<th style="text-align: left;">休符</th>
-<th style="text-align: left;">備考</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">全音符</td>
-<td style="text-align: left;">4</td>
-<td style="text-align: left;">全休符</td>
-<td style="text-align: left;">1小節の基本単位</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">2分音符</td>
-<td style="text-align: left;">2</td>
-<td style="text-align: left;">2分休符</td>
-<td style="text-align: left;">2つで1小節になる</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">4分音符</td>
-<td style="text-align: left;">1</td>
-<td style="text-align: left;">4分休符</td>
-<td style="text-align: left;">最も一般的な拍の単位</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">8分音符</td>
-<td style="text-align: left;">0.5</td>
-<td style="text-align: left;">8分休符</td>
-<td style="text-align: left;">2つで4分音符1つ分</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">16分音符</td>
-<td style="text-align: left;">0.25</td>
-<td style="text-align: left;">16分休符</td>
-<td style="text-align: left;">4つで4分音符1つ分</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">付点4分音符</td>
-<td style="text-align: left;">1.5</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">半分を追加；8分音符と組むことが多い</td>
-</tr>
-</tbody>
-</table>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">拍</span><span class="diagram-chip">4/4、1小節あたり4拍</span></div><figcaption>図 9-2：4/4 における4つの一般的な時値の長さの比例。長さは拍数に従うのであり、音符頭の見た目の大きさに従うのではない。
+minipage</figcaption></figure>
+<table><thead><tr><th>音符</th><th>4/4 の拍数</th><th>休符</th><th>備考</th></tr></thead><tbody><tr><td>全音符</td><td>4</td><td>全休符</td><td>1小節の基本単位</td></tr><tr><td>2分音符</td><td>2</td><td>2分休符</td><td>2つで1小節になる</td></tr><tr><td>4分音符</td><td>1</td><td>4分休符</td><td>最も一般的な拍の単位</td></tr><tr><td>8分音符</td><td>0.5</td><td>8分休符</td><td>2つで4分音符1つ分</td></tr><tr><td>16分音符</td><td>0.25</td><td>16分休符</td><td>4つで4分音符1つ分</td></tr><tr><td>付点4分音符</td><td>1.5</td><td>—</td><td>半分を追加；8分音符と組むことが多い</td></tr></tbody></table>
 <p>表 9-1：4/4 における一般的な音符・休符とその値。付点とタイは発音する長さを変えるので、読み取りの際には別に数える。</p>
-</div>
 <p>拍子記号は譜表の冒頭に置かれ、上の数字が1小節あたりの拍数、下の数字が拍の単位を表す。4/4 は1小節4拍で4分音符が1拍にあたることを意味し、6/8 は1小節6拍で8分音符が1拍にあたることを意味する。拍子記号はテンポではない。テンポは BPM またはテンポ記号で示される。4/4 の 120 BPM は1分間に120個の4分音符を意味し、6/8 の 120 BPM は1分間に120個の8分音符を意味する。</p>
 <h3>調号、強弱、表情</h3>
-<p>調号は拍子記号の脇に置かれ、シャープやフラットによってどの音が上げられるか下げられるかを示す。シャープ1つは通常 Fであり、G 長調または E 短調に対応する。フラット1つは通常 Bであり、F 長調または D 短調に対応する。調号が変化させるのは記された音階の段だけであり、音階内のすべての音を上げるわけではない。調号・音階・旋法の関係は第4章で扱う。</p>
-<p>強弱記号は音符の下や譜表のあいだに置かれる。<span class="math inline"><em>p</em></span>（piano）は弱く、<span class="math inline"><em>m</em><em>p</em></span>（mezzo-piano）はやや弱く、<span class="math inline"><em>m</em><em>f</em></span>（mezzo-forte）はやや強く、<span class="math inline"><em>f</em></span>（forte）は強い。<span class="math inline">&lt;</span> の形はクレッシェンド、<span class="math inline">&gt;</span> の形はディミヌエンドであり、どちらも一つの楽句にわたって連続的に変化する。強弱は同一曲内での相対的なレベルであり、絶対的な音量設定ではない。同じ <span class="math inline"><em>m</em><em>f</em></span> でも、静かな楽句と激しい楽句ではかなり違って聴こえる。</p>
+<p>調号は拍子記号の脇に置かれ、シャープやフラットによってどの音が上げられるか下げられるかを示す。シャープ1つは通常 F♯ であり、G 長調または E 短調に対応する。フラット1つは通常 B♭ であり、F 長調または D 短調に対応する。調号が変化させるのは記された音階の段だけであり、音階内のすべての音を上げるわけではない。調号・音階・旋法の関係は第4章で扱う。</p>
+<p>強弱記号は音符の下や譜表のあいだに置かれる。<span class="math-inline">p</span>（piano）は弱く、<span class="math-inline">mp</span>（mezzo-piano）はやや弱く、<span class="math-inline">mf</span>（mezzo-forte）はやや強く、<span class="math-inline">f</span>（forte）は強い。<span class="math-inline">&lt;</span> の形はクレッシェンド、<span class="math-inline">&gt;</span> の形はディミヌエンドであり、どちらも一つの楽句にわたって連続的に変化する。強弱は同一曲内での相対的なレベルであり、絶対的な音量設定ではない。同じ <span class="math-inline">mf</span> でも、静かな楽句と激しい楽句ではかなり違って聴こえる。</p>
 <p>表情記号と奏法記号は、音符をどのように演奏するかを決める。スラーは滑らかに繋がる楽句を意味し、スタッカートは短く切って演奏すること、アクセントはその音符を際立たせること、フェルマータは音符や休符を保持することを意味する。これらに共通のミリ秒単位の値はない。演奏者は様式に従って解釈する。読み取りの際は、まず記号を認識し、その意図を時値・ベロシティ・音色に変換する。</p>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 18%" />
-<col style="width: 22%" />
-<col style="width: 46%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">記号</th>
-<th style="text-align: left;">名称</th>
-<th style="text-align: left;">読み取りの際に最初にすべきこと</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><span class="math inline"><em>p</em></span> / <span class="math inline"><em>m</em><em>f</em></span> / <span class="math inline"><em>f</em></span></td>
-<td style="text-align: left;">弱 / やや強 / 強</td>
-<td style="text-align: left;">楽句の強弱レベルを決める。音符ごとに急変させない</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><span class="math inline">&lt;</span> / <span class="math inline">&gt;</span></td>
-<td style="text-align: left;">クレッシェンド / ディミヌエンド</td>
-<td style="text-align: left;">最後の音符だけでなく、楽句全体にわたって連続的に変化させる</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">音符頭の点</td>
-<td style="text-align: left;">スタッカート</td>
-<td style="text-align: left;">音符を短くし、あいだに間を空ける</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">音符の上の短い線</td>
-<td style="text-align: left;">テヌート</td>
-<td style="text-align: left;">音符を十分に保持し、やや長くしてもよい</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">音符の上の山形の記号</td>
-<td style="text-align: left;">アクセント</td>
-<td style="text-align: left;">その音符のアタックと重みを強める</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">複数の音符を覆う曲線</td>
-<td style="text-align: left;">スラー</td>
-<td style="text-align: left;">レガートで演奏し、音符のあいだで再アタックしない</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">音符の上の半円</td>
-<td style="text-align: left;">フェルマータ</td>
-<td style="text-align: left;">音符または休符を保持する。長さは演奏者または指揮者が決める</td>
-</tr>
-</tbody>
-</table>
+<table><thead><tr><th>記号</th><th>名称</th><th>読み取りの際に最初にすべきこと</th></tr></thead><tbody><tr><td><span class="math-inline">p</span> / <span class="math-inline">mf</span> / <span class="math-inline">f</span></td><td>弱 / やや強 / 強</td><td>楽句の強弱レベルを決める。音符ごとに急変させない</td></tr><tr><td><span class="math-inline">&lt;</span> / <span class="math-inline">&gt;</span></td><td>クレッシェンド / ディミヌエンド</td><td>最後の音符だけでなく、楽句全体にわたって連続的に変化させる</td></tr><tr><td>音符頭の点</td><td>スタッカート</td><td>音符を短くし、あいだに間を空ける</td></tr><tr><td>音符の上の短い線</td><td>テヌート</td><td>音符を十分に保持し、やや長くしてもよい</td></tr><tr><td>音符の上の山形の記号</td><td>アクセント</td><td>その音符のアタックと重みを強める</td></tr><tr><td>複数の音符を覆う曲線</td><td>スラー</td><td>レガートで演奏し、音符のあいだで再アタックしない</td></tr><tr><td>音符の上の半円</td><td>フェルマータ</td><td>音符または休符を保持する。長さは演奏者または指揮者が決める</td></tr></tbody></table>
 <p>表 9-2：よく使われる強弱記号と表情記号。まず記号を認め、それから時値・強弱・音色を決める。名前を覚えるだけでは不十分である。</p>
-</div>
 <h3>簡譜と TAB が存在する理由</h3>
 <p>簡譜（jianpu）は7つの自然音階の段を 1–7 で表し、休符を 0 で表す。数字の上または下の点はオクターブを上げるまたは下げることを示し、数字の下の線は時値を半分にする。簡譜は唱歌の指導、民族音楽、手早い譜面作成に向いている。数字が唱名（solfège）に直接対応し、移調がひと目で分かるためである。弱点は、譜表のような固定された音高位置や声部の情報がないことである。転回形、稠密な和声、複数の声部は譜表よりも読みにくい。</p>
 <p>TAB（ギター・タブレチュア）は弦とフレットを用いる。6本の線が6本の弦に対応し、各線上の数字がフレット番号を示す。ギターやベースの演奏者に向いているのは、指をどこに置くかが分かるからである。しかし音名、音域、和声機能は直接示されず、チューニングの異なる楽器どうしで同じ TAB を共有できない。TAB は単純化された譜表ではなく、別の演奏用の座標である。</p>
 <p>この3つは互いに置き換わるものではない。譜表は固定音高と複数声部に最適であり、簡譜は唱名と教育に、TAB は特定の楽器の指遣いに向く。書く際には、簡譜で旋律を下書きし、譜表で和声を確認し、ギタリストには TAB を渡す、といった使い分けができる。Yeban では、いずれも最終的に音高の行と時値になる。</p>
 <h3>楽譜をピアノロールに変換する</h3>
 <p>Yeban には現時点で譜表表示も、利用可能な MusicXML 読み込み入口もない。楽譜の読み取りは依然として紙または外部の譜面で行い、音高・時値・ベロシティをピアノロールへ手作業で写す。変換の順序は次のとおりである。</p>
-<ol>
-<li><p>まず音部記号を読んで各線の意味を確定する。次に調号を読んでどの音が上げられるか下げられるかを覚え、それから拍子記号で1小節あたりの拍数を知る。</p></li>
-<li><p>音符の位置を音名に、さらに MIDI 番号に変換する。C4 = 60、D4 = 62、E4 = 64、F4 = 65、G4 = 67、A4 = 69、B4 = 71、C5 = 72 である。</p></li>
-<li><p>隣り合う譜表の線／間は固定された半音ではなく、全音階のステップであることを覚える。E–F と B–C は1半音なので、ロールでは1行だけ離れている。C–D、D–E、F–G、G–A、A–B は2半音なので2行離れる。MIDI 番号は音名で調べること。線の数に2を掛けてはならない。</p></li>
-<li><p>時値を拍に、さらにロールのセルに変換する。4/4・120 BPM では4分音符が1拍であり、ロールのグリッドが16分音符単位なら4分音符は4セル分になる。付点、タイ、小節をまたぐ持続には追加の長さが必要であり、音符の形だけで判断してはならない。</p></li>
-<li><p>強弱をベロシティに変換する。クレッシェンド／ディミヌエンドは楽句にわたる徐々の変化として書き込み、スタッカートの音符は短くして間を空け、スラーの音符は重ねるか、少なくとも繋がるようにする。ロールは記譜の記号を読み取らないため、これらはすべて手作業である。</p></li>
-</ol>
+<ol><li>まず音部記号を読んで各線の意味を確定する。次に調号を読んでどの音が上げられるか下げられるかを覚え、それから拍子記号で1小節あたりの拍数を知る。</li><li>音符の位置を音名に、さらに MIDI 番号に変換する。C4 = 60、D4 = 62、E4 = 64、F4 = 65、G4 = 67、A4 = 69、B4 = 71、C5 = 72 である。</li><li>隣り合う譜表の線／間は固定された半音ではなく、全音階のステップであることを覚える。E–F と B–C は1半音なので、ロールでは1行だけ離れている。C–D、D–E、F–G、G–A、A–B は2半音なので2行離れる。MIDI 番号は音名で調べること。線の数に2を掛けてはならない。</li><li>時値を拍に、さらにロールのセルに変換する。4/4・120 BPM では4分音符が1拍であり、ロールのグリッドが16分音符単位なら4分音符は4セル分になる。付点、タイ、小節をまたぐ持続には追加の長さが必要であり、音符の形だけで判断してはならない。</li><li>強弱をベロシティに変換する。クレッシェンド／ディミヌエンドは楽句にわたる徐々の変化として書き込み、スタッカートの音符は短くして間を空け、スラーの音符は重ねるか、少なくとも繋がるようにする。ロールは記譜の記号を読み取らないため、これらはすべて手作業である。</li></ol>
+<figure class="manual-fig"><img src="figures/piano-roll-staff-mapping.png" alt="譜表の音名とピアノロールの行の対応" loading="lazy"><figcaption>譜表の音名とピアノロールの行の対応</figcaption></figure>
+<p>譜表の音名とピアノロールの行の対応</p>
 <p><strong>範囲に関する注記：</strong> Yeban には譜表、簡譜、TAB の表示、自動楽譜認識、MusicXML 読み込み入口はない。ピアノロールが示すのは音高の行・時値・ベロシティだけで、音部記号、調号、強弱、スラーは示されない。変換は自分で行う必要がある。アプリが調号によって音を上げるかどうかを判断することはなく、スタッカートを自動的に短い音符にすることもない。</p>
 <h3>練習問題</h3>
-<div class="exercise">
-<ol>
-<li><p>トレブル記号で、第1線、第3線、中央 C の音高は何か。それぞれの MIDI 番号も答えよ。</p>
-<p>解答：第1線は E4（64）、第3線は B4（71）、中央 C は C4（60、譜表の下の加線の上）である。</p></li>
-<li><p>4/4 で、付点2分音符と付点4分音符はそれぞれ何拍か。1小節に付点4分音符はいくつ入るか。</p>
-<p>解答：付点2分音符は3拍、付点4分音符は1.5拍である。付点4分音符2つで3拍になり、残り1拍を4分音符1つが埋める。したがって付点4分音符3つ（4.5拍）は1小節に入らない。</p></li>
-<li><p>シャープ1つの調号は通常どの2つの調に対応し、どの音が上げられるか。</p>
-<p>解答：G 長調または E 短調であり、F が Fに上げられる。</p></li>
-<li><p>C4–D4–E4–F4–G4 を MIDI 番号に変換し、ロールでは隣り合う音が何行離れているかを述べよ。</p>
-<p>解答：60、62、64、65、67 である。C–D は2行、D–E は2行、E–F は1行、F–G は2行離れる（半音の行で数える）。</p></li>
-<li><p>Yeban で、C4、E4、G4、C5 の4音を4分音符として書き込み、最後の音を弱くせよ。操作の順序を述べよ。</p>
-<p>解答：4/4 のプロジェクトを作成してピアノロールを開く。C4=60、E4=64、G4=67、C5=72 で行を探す。各音符を1拍分として書き込む。最後の音符を選択してベロシティを下げる。再生して音高と拍数を確認する。</p></li>
-</ol>
-</div>
+<aside class="note"><ol><li>トレブル記号で、第1線、第3線、中央 C の音高は何か。それぞれの MIDI 番号も答えよ。
+ 解答：第1線は E4（64）、第3線は B4（71）、中央 C は C4（60、譜表の下の加線の上）である。</li><li>4/4 で、付点2分音符と付点4分音符はそれぞれ何拍か。1小節に付点4分音符はいくつ入るか。
+ 解答：付点2分音符は3拍、付点4分音符は1.5拍である。付点4分音符2つで3拍になり、残り1拍を4分音符1つが埋める。したがって付点4分音符3つ（4.5拍）は1小節に入らない。</li><li>シャープ1つの調号は通常どの2つの調に対応し、どの音が上げられるか。
+ 解答：G 長調または E 短調であり、F が F♯ に上げられる。</li><li>C4–D4–E4–F4–G4 を MIDI 番号に変換し、ロールでは隣り合う音が何行離れているかを述べよ。
+ 解答：60、62、64、65、67 である。C–D は2行、D–E は2行、E–F は1行、F–G は2行離れる（半音の行で数える）。</li><li>Yeban で、C4、E4、G4、C5 の4音を4分音符として書き込み、最後の音を弱くせよ。操作の順序を述べよ。
+ 解答：4/4 のプロジェクトを作成してピアノロールを開く。C4=60、E4=64、G4=67、C5=72 で行を探す。各音符を1拍分として書き込む。最後の音符を選択してベロシティを下げる。再生して音高と拍数を確認する。</li></ol></aside>
 <h3>ヘルプトピック対応表</h3>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 28%" />
-<col style="width: 46%" />
-<col style="width: 18%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">アプリ内ヘルプアンカー</th>
-<th style="text-align: left;">備考</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">譜表と音部記号</td>
-<td style="text-align: left;"><code>music-theory-staff</code></td>
-<td style="text-align: left;">図 9-1</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">音符と休符</td>
-<td style="text-align: left;"><code>music-theory-staff-note-values</code></td>
-<td style="text-align: left;">表 9-1</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">調号・強弱・表情</td>
-<td style="text-align: left;"><code>music-theory-dynamics</code></td>
-<td style="text-align: left;">表 9-2</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">簡譜と TAB</td>
-<td style="text-align: left;"><code>music-theory-jianpu-tab</code></td>
-<td style="text-align: left;">概念</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">楽譜からピアノロールへ</td>
-<td style="text-align: left;"><code>music-theory-piano-roll-notation</code></td>
-<td style="text-align: left;">手順</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">練習問題</td>
-<td style="text-align: left;"><code>music-theory-ch9-practice</code></td>
-<td style="text-align: left;">章末に解答</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h3 class="unnumbered" id="さらに学ぶために">さらに学ぶために</h3>
-<ul>
-<li><p><strong>Open Music Theory, “Basic notation.”</strong> <a href="https://openmusictheory.github.io/basicNotation.html" class="uri">https://openmusictheory.github.io/basicNotation.html</a> — 譜表、音部記号、音符、休符を体系的に扱う。</p></li>
-<li><p><strong>YouTube, “How to Read Sheet Music from Scratch.”</strong> <a href="https://www.youtube.com/watch?v=6aj-mI_J3ww" class="uri">https://www.youtube.com/watch?v=6aj-mI_J3ww</a> — 譜表と音部記号から始め、簡単な旋律の読み取りを実演する。</p></li>
-</ul>
-<figure class="manual-fig"><img src="figures/piano-roll-staff-mapping.png" alt="Staff note names mapped to piano-roll rows" loading="lazy"><figcaption>Staff note names mapped to piano-roll rows</figcaption></figure>
+<table><thead><tr><th>節</th><th>アプリ内ヘルプアンカー</th><th>備考</th></tr></thead><tbody><tr><td>譜表と音部記号</td><td><code>music-theory-staff</code></td><td>図 9-1</td></tr><tr><td>音符と休符</td><td><code>music-theory-staff-note-values</code></td><td>表 9-1</td></tr><tr><td>調号・強弱・表情</td><td><code>music-theory-dynamics</code></td><td>表 9-2</td></tr><tr><td>簡譜と TAB</td><td><code>music-theory-jianpu-tab</code></td><td>概念</td></tr><tr><td>楽譜からピアノロールへ</td><td><code>music-theory-piano-roll-notation</code></td><td>手順</td></tr><tr><td>練習問題</td><td><code>music-theory-ch9-practice</code></td><td>章末に解答</td></tr></tbody></table>
+<h3>さらに学ぶために</h3>
+<ul><li><strong>Open Music Theory, “Basic notation.”</strong> <a href="https://openmusictheory.github.io/basicNotation.html">https://openmusictheory.github.io/basicNotation.html</a> — 譜表、音部記号、音符、休符を体系的に扱う。</li><li><strong>YouTube, “How to Read Sheet Music from Scratch.”</strong> <a href="https://www.youtube.com/watch?v=6aj-mI_J3ww">https://www.youtube.com/watch?v=6aj-mI_J3ww</a> — 譜表と音部記号から始め、簡単な旋律の読み取りを実演する。</li></ul>
+<nav class="manual-pager"><a href="ch08-form-basics.html">← 曲式の基礎</a><a href="ch10-blues-pentatonic-modal.html">ブルース、五音音階と旋法作曲 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch09-reading-notation.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

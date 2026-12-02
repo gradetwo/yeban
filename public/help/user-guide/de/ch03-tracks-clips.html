@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="de">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Spuren und Clips — Yeban-Benutzerhandbuch — 夜半 Yeban</title>
-<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<title>Spuren und Clips — Yeban Benutzerhandbuch — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban-Benutzerhandbuch</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban Benutzerhandbuch</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -12,341 +12,68 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;3</span><br /><a 
- id="x1-350003"></a>Spuren und Clips</h2>
-                                                                                          <div class="flushright" 
->
-<!--l. 8--><p class="noindent" >
-<div class="minipage">                                                  <span 
-class="ec-lmr-12x-x-120">&#x65B9;</span><span 
-class="ec-lmr-12x-x-120">&#x4EE5;</span><span 
-class="ec-lmr-12x-x-120">&#x7C7B;</span><span 
-class="ec-lmr-12x-x-120">&#x805A;</span><span 
-class="ec-lmr-12x-x-120">&#x7269;</span><span 
-class="ec-lmr-12x-x-120">&#x4EE5;</span><span 
-class="ec-lmr-12x-x-120">&#x7FA4;</span><span 
-class="ec-lmr-12x-x-120">&#x5206;</span><span 
-class="ec-lmr-12x-x-120">&#x3002;</span>
-                                                             <!--l. 8--><p class="noindent" ><span 
-class="ec-lmr-10">&#8212;</span><span 
-class="ec-lmr-10">&#8212;</span>
-                                                           <span 
-class="ec-lmr-10">Book</span>
-                                                             <span 
-class="ec-lmr-10">of</span>
-                                                       <span 
-class="ec-lmr-10">Changes,</span>
-                                                      <span 
-class="ec-lmr-10">&#8220;Appended</span>
-                                                      <span 
-class="ec-lmr-10">Judgments</span>
-                                                             <span 
-class="ec-lmr-10">I</span><span 
-class="ec-lmr-10">&#8221;</span>
-                                                     <span 
-class="ec-lmr-10">(</span><span 
-class="ec-lmr-10">&#x300A;</span><span 
-class="ec-lmr-10">&#x5468;</span><span 
-class="ec-lmr-10">&#x6613;</span><span 
-class="ec-lmr-10">·</span><span 
-class="ec-lmr-10">&#x7CFB;</span><span 
-class="ec-lmr-10">&#x8F9E;</span><span 
-class="ec-lmr-10">&#x4E0A;</span><span 
-class="ec-lmr-10">&#x300B;)</span>
-</div></div>
-<!--l. 8--><p class="noindent" ><span 
-class="ec-lmr-10">&#8222;Dinge sammeln sich nach ihrer Art; Wesen teilen sich nach ihrer Gruppe." Spuren und Clips finden ihren Platz nach</span>
-<span 
-class="ec-lmr-10">ihrer Art; klare Gruppierung macht das Bearbeiten geordnet.</span>
-<!--l. 14--><p class="indent" >   Der Arrangierbereich ist Yebans Hauptarbeitsbereich: Spuren als Zeilen, Clips rechts davon auf der
-Zeitleiste angeordnet. Dieses Kapitel behandelt das Erstellen von Spuren, das Platzieren von Clips und wie
-man ein Stück Material in das Arrangement verwandelt, das man möchte.
-<a 
- id="x1-35001r46"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.1   </span> <a 
- id="x1-360001"></a>Spurtypen und der Spur-Header</h3>
-<a 
- id="x1-36001r39"></a>
-   <h4 class="subsectionHead"><span class="titlemark">3.1.1   </span> <a 
- id="x1-370001"></a>Drei Spurtypen</h4>
-<!--l. 23--><p class="noindent" >Das Spurmenü bietet drei Erstellungseinträge:
-     <ul class="itemize1">
-     <li class="itemize">
-     <!--l. 26--><p class="noindent" ><strong>Neue MIDI-Synth-Spur (Cmd/Ctrl+N)</strong>: klingt über einen eingebauten Synthesizer oder
-     ein Plug-in-Instrument und enthält MIDI-Clips.
-     </li>
-     <li class="itemize">
-     <!--l. 27--><p class="noindent" ><strong>Neue Audiospur</strong>: enthält aufgenommene oder importierte Audioclips.
-     </li>
-     <li class="itemize">
-     <!--l. 28--><p class="noindent" ><strong>Neue  Aux-Bus-Spur</strong>:  empfängt  Sends  von  anderen  Spuren  zum  Summieren  und  zur
-     Gruppenbearbeitung.</li></ul>
-<!--l. 31--><p class="indent" >   Der Eintrag &#8222;Ausgewählte Spur löschen" entfernt die ausgewählte Spur.
-<a 
- id="x1-37001r52"></a>
-   <h4 class="subsectionHead"><span class="titlemark">3.1.2   </span> <a 
- id="x1-380002"></a>Der Spur-Header</h4>
-<!--l. 35--><p class="noindent" >Die linke Seite jeder Spur ist der Header: Name, Stumm-/Solo-Schalter, Lautstärke und die
-Spurmenü-Schaltfläche ganz vorne (die die Operationen dieser Spur sammelt). Stumm schaltet
-die Spur stumm; Solo hört nur sie; beides lässt sich auch im Mischpult bedienen (Kapitel
-7).
-<!--l. 41--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<!--l. 41--><p class="noindent" ><img 
-src="figures/ch03-track-header.png" alt="PIC"  
-width="472" height="472" ><a 
- id="x1-38001r1"></a>
-<a 
- id="x1-38002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;3.1:  </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Nahaufnahme  eines  Spur-Headers  mit  Beschriftung  der  Spurmen</span><span 
-class="ec-lmr-10">ü-Schaltfl</span><span 
-class="ec-lmr-10">äche,  des</span>
-<span 
-class="ec-lmr-10">Namens, von Stumm/Solo und der Lautst</span><span 
-class="ec-lmr-10">ärke</span>                                                   </span></div><!--tex4ht:label?: x1-38001r3 -->
-                                                                                          
-                                                                                          
-<!--l. 41--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-38003r51"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.2   </span> <a 
- id="x1-390002"></a>Clips erstellen, verschieben, kopieren und teilen</h3>
-<a 
- id="x1-39001r53"></a>
-   <h4 class="subsectionHead"><span class="titlemark">3.2.1   </span> <a 
- id="x1-400001"></a>Einen Clip erstellen</h4>
-<!--l. 46--><p class="noindent" >Sobald ein Clip auf einer Spur erstellt ist, erscheint er auf der Zeitleiste. Sein Inhalt hängt vom Spurtyp
-ab: Noten auf einer MIDI-Spur (geschrieben in der Piano-Rolle, Kapitel 4), Audiomaterial auf einer
-Audiospur. Ein leerer MIDI-Clip ist standardmäßig vier Takte lang, seine Tick-Länge leitet sich aus der
-Taktart des Projekts ab; ist die Taktart ungültig, meldet die Anwendung &#8220;invalid time signature, cannot
-compute clip length&#8221; statt eine Länge zu erfinden.
-<a 
- id="x1-40001r56"></a>
-   <h4 class="subsectionHead"><span class="titlemark">3.2.2   </span> <a 
- id="x1-410002"></a>Verschieben, Größe ändern und Ausschneiden/Kopieren/Einfügen</h4>
-     <ul class="itemize1">
-     <li class="itemize">
-     <!--l. 56--><p class="noindent" ><strong>Verschieben</strong>: Ziehen zum Neupositionieren; an einer der Kanten ziehen, um die Größe zu
-     ändern.
-     </li>
-     <li class="itemize">
-     <!--l. 57--><p class="noindent" ><strong>Kopieren  /  Einfügen  /  Ausschneiden</strong>:  Cmd/Ctrl+C,  Cmd/Ctrl+V,  Cmd/Ctrl+X,
-     passend zur Gruppe Bearbeiten im Menü.
-     </li>
-     <li class="itemize">
-     <!--l. 58--><p class="noindent" ><strong>Teilen</strong>: Einen Clip auswählen und Cmd/Ctrl+T drücken, um ihn an der Abspielposition zu
-     teilen.</li></ul>
-<!--l. 61--><p class="noindent" >Das Ziehen zeigt vor dem Loslassen eine Vorschau des Ziels; man kann mitten im Ziehen abbrechen, ohne
-einen halbfertigen Zustand zu hinterlassen.
-<!--l. 64--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<!--l. 66--><p class="noindent" ><img src="main2x.svg" alt="CPCSWrlopreapliacyittetee a/ttnoore lptsoleioaszpyehineardoll  " >
-<a 
- id="x1-41001r2"></a>
-<a 
- id="x1-41002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;3.2: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">G</span><span 
-class="ec-lmr-10">ängiger Clip-Ablauf: Erstellen </span><span 
-class="cmsy-10">&#x2192; </span><span 
-class="ec-lmr-10">Platzieren </span><span 
-class="cmsy-10">&#x2192; </span><span 
-class="ec-lmr-10">Kopieren </span><span 
-class="cmsy-10">&#x2192; </span><span 
-class="ec-lmr-10">Teilen </span><span 
-class="cmsy-10">&#x2192; </span><span 
-class="ec-lmr-10">Noten schreiben</span>
-</span></div><!--tex4ht:label?: x1-41001r3 -->
-                                                                                          
-                                                                                          
-<!--l. 77--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-41003r55"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.3   </span> <a 
- id="x1-420003"></a>Dehnen, Zusammenführen und Bearbeiten mit Mehrfachauswahl</h3>
-<!--l. 81--><p class="noindent" >Das Ziehen an der Kante eines Clips ändert nur seine Zeitspanne, nicht die Tonhöhe oder das relative
-Timing seiner Noten (bei Audio ändert es den Wiedergabebereich). Um benachbarte Clips zu
-einem durchgehenden Stück zu verbinden, richten Sie zuerst ihre Grenzen aus und führen
-Sie sie dann zusammen; die beiden Clips werden zu einem, und Rückgängig stellt sie wieder
-her.
-<!--l. 87--><p class="indent" >   Sind mehrere Clips ausgewählt, gelten Kopieren, Ausschneiden und Löschen für die ganze Gruppe. Ist
-nur ein Teil einer Gruppe ausgewählt, folgt die Operation der Auswahl und berührt keine nicht
-ausgewählten Clips.
-<!--l. 92--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<div class="fbox"><div class="minipage"><strong>Screenshot placeholder</strong><br />
-<span 
-class="ec-lmtt-10x-x-109">ch03-multi-select</span>                                                       </div></div>
-<a 
- id="x1-42001r3"></a>
-<a 
- id="x1-42002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;3.3: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Drei Clips im Arrangierbereich ausgew</span><span 
-class="ec-lmr-10">ählt, mit einer Gruppenziehvorschau</span>            </span></div><!--tex4ht:label?: x1-42001r3 -->
-                                                                                          
-                                                                                          
-<!--l. 92--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-42003r59"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.4   </span> <a 
- id="x1-430004"></a>Clip-Parameter und die Clip-Launch-Matrix</h3>
-<!--l. 95--><p class="noindent" >Das Auswählen eines Clips zeigt seine Identität (Name, besitzende Spur) und bearbeitbare Parameter im
-Inspektor-/Clip-Parameterbereich. Drücken Sie Tab, um die <strong>Clip-Launch-Matrix</strong> (Session-Ansicht) zu
-öffnen: Die Oberfläche wird zu einem Raster aus Clips; klicken Sie auf eine Zelle, um diesen Clip zu starten
-&#8212; geeignet für Live-Starts und improvisierte Arrangements. F5 wechselt ebenfalls zur Session-Ansicht; F6
-kehrt zur Arrangieransicht zurück.
-<!--l. 102--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<!--l. 102--><p class="noindent" ><img 
-src="figures/ch03-clip-matrix.png" alt="PIC"  
-width="472" height="472" ><a 
- id="x1-43001r4"></a>
-<a 
- id="x1-43002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;3.4: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Die Clip-Launch-Matrix mit Zellen, nach Spur angeordnet, eine Zelle startet gerade</span>     </span></div><!--tex4ht:label?: x1-43001r3 -->
-                                                                                          
-                                                                                          
-<!--l. 102--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-43003r61"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.5   </span> <a 
- id="x1-440005"></a>Spurübergreifendes Ziehen und Spurwechsel</h3>
-<!--l. 105--><p class="noindent" >In der aktuellen Version ändert das Ziehen eines Clips nur seine horizontale Position innerhalb derselben
-Spur. Das Verschieben eines Clips von einer Spur auf eine andere ist noch in der Entwicklung
-(Arbeitsposten T-FIX-209). Behandeln Sie &#8220;auf eine andere Spur ziehen&#8221; also nicht als verfügbar: Um
-Material auf eine andere Spur zu legen, kopieren Sie es auf die Zielspur und fügen Sie es dort ein, und
-löschen Sie das Original, bis die Funktion offiziell landet. Yeban tarnt eine nicht implementierte Operation
-nicht als Erfolg.
-<a 
- id="x1-44001r63"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.6   </span> <a 
- id="x1-450006"></a>Zuordnung der Hilfethemen</h3>
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 114--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<a 
- id="x1-45001r1"></a>
-<a 
- id="x1-45002"></a>
-                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;3.1: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Abschnitte dieses Kapitels </span><span 
-class="cmsy-10">&#x2192; </span><span 
-class="ec-lmr-10">Hilfethemen-Anker in der Anwendung</span>                     </span></div><!--tex4ht:label?: x1-45001r3 -->
-<div class="tabular"> <table id="TBL-6" class="tabular" 
- 
-><colgroup id="TBL-6-1g"><col 
-id="TBL-6-1"><col 
-id="TBL-6-2"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-6-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-1-1"  
-class="td11"> Abschnitt                                                                    </td><td  style="white-space:nowrap; text-align:left;" id="TBL-6-1-2"  
-class="td11"> Hilfethema                       </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-6-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-2-1"  
-class="td11"> Spurtypen / Spur-Header                                                 </td><td  style="white-space:nowrap; text-align:left;" id="TBL-6-2-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">tracks-types-header     </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-6-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-3-1"  
-class="td11"> Clips erstellen                                                                </td><td  style="white-space:nowrap; text-align:left;" id="TBL-6-3-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">clips-create            </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-6-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-4-1"  
-class="td11"> Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen </td><td  style="white-space:nowrap; text-align:left;" id="TBL-6-4-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">clips-move-resize       </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-6-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-5-1"  
-class="td11"> Zusammenführen und Bearbeiten mit Mehrfachauswahl         </td><td  style="white-space:nowrap; text-align:left;" id="TBL-6-5-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">clips-merge-multiselect </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-6-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-6-1"  
-class="td11"> Clip-Parameter / Launch-Matrix                                       </td><td  style="white-space:nowrap; text-align:left;" id="TBL-6-6-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">clips-launch-matrix     </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-6-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-7-1"  
-class="td11"> Spurübergreifendes Ziehen und Spurwechsel                         </td><td  style="white-space:nowrap; text-align:left;" id="TBL-6-7-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">clips-cross-track       </span></td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-6-8-"><td  style="white-space:nowrap; text-align:left;" id="TBL-6-8-1"  
-class="td11">                                                     </td></tr></table></div>
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-<!--l. 132--><p class="noindent" ><span class="likeparagraphHead"><a 
- id="x1-460006"></a>Was Sie danach können</span>
-   Die drei Spurtypen erstellen, Clips anordnen und teilen, Clips aus der Launch-Matrix starten und
-wissen, welche spurübergreifenden Operationen noch nicht verfügbar sind.
-<!--l. 134--><p class="noindent" ><span class="likeparagraphHead"><a 
- id="x1-470006"></a>Praktische Übung</span>
-   Erstellen Sie eine MIDI-Synth-Spur und eine Audiospur; erstellen Sie einen viertaktigen MIDI-Clip,
-kopieren Sie ihn in einen zweitaktigen Loop und teilen Sie ihn an der Abspielposition mit
-Cmd/Ctrl+T; drücken Sie Tab für die Session-Ansicht und starten Sie eine Zelle; drücken Sie
-F6, um zur Arrangieransicht zurückzukehren, und prüfen Sie, ob die Clips noch vorhanden
-sind.
-                                                                                          
-                                                                                          
-   
+<h1>Spuren und Clips</h1>
+<blockquote class="classquote"><p>方以类聚，物以群分。</p><cite>Book of Changes, “Appended Judgments I” (《周易·系辞上》)</cite><p class="gloss">„Dinge sammeln sich nach ihrer Art; Wesen teilen sich nach ihrer Gruppe.&quot; Spuren und Clips finden ihren Platz nach ihrer Art; klare Gruppierung macht das Bearbeiten geordnet.</p></blockquote>
+<p>Der Arrangierbereich ist Yebans Hauptarbeitsbereich: Spuren als Zeilen, Clips rechts
+davon auf der Zeitleiste angeordnet. Dieses Kapitel behandelt das Erstellen von Spuren,
+das Platzieren von Clips und wie man ein Stück Material in das Arrangement verwandelt,
+das man möchte.</p>
+<h2>Spurtypen und der Spur-Header</h2>
+<h3>Drei Spurtypen</h3>
+<p>Das Spurmenü bietet drei Erstellungseinträge:</p>
+<ul><li><strong>Neue MIDI-Synth-Spur (Cmd/Ctrl+N)</strong>: klingt über einen eingebauten Synthesizer oder ein Plug-in-Instrument und enthält MIDI-Clips.</li><li><strong>Neue Audiospur</strong>: enthält aufgenommene oder importierte Audioclips.</li><li><strong>Neue Aux-Bus-Spur</strong>: empfängt Sends von anderen Spuren zum Summieren und zur Gruppenbearbeitung.</li></ul>
+<p>Der Eintrag „Ausgewählte Spur löschen&quot; entfernt die ausgewählte Spur.</p>
+<h3>Der Spur-Header</h3>
+<p>Die linke Seite jeder Spur ist der Header: Name, Stumm-/Solo-Schalter, Lautstärke und
+die Spurmenü-Schaltfläche ganz vorne (die die Operationen dieser Spur sammelt). Stumm
+schaltet die Spur stumm; Solo hört nur sie; beides lässt sich auch im Mischpult bedienen
+(Kapitel 7).</p>
+<figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="Nahaufnahme eines Spur-Headers mit Beschriftung der Spurmenü-Schaltfläche, des Namens, von Stumm/Solo und der Lautstärke" loading="lazy"><figcaption>Nahaufnahme eines Spur-Headers mit Beschriftung der Spurmenü-Schaltfläche, des Namens, von Stumm/Solo und der Lautstärke</figcaption></figure>
+<h2>Clips erstellen, verschieben, kopieren und teilen</h2>
+<h3>Einen Clip erstellen</h3>
+<p>Sobald ein Clip auf einer Spur erstellt ist, erscheint er auf der Zeitleiste. Sein Inhalt
+hängt vom Spurtyp ab: Noten auf einer MIDI-Spur (geschrieben in der Piano-Rolle, Kapitel 4),
+Audiomaterial auf einer Audiospur. Ein leerer MIDI-Clip ist standardmäßig vier Takte lang,
+seine Tick-Länge leitet sich aus der Taktart des Projekts ab; ist die Taktart ungültig,
+meldet die Anwendung “invalid time signature, cannot compute clip length” statt eine
+Länge zu erfinden.</p>
+<h3>Verschieben, Größe ändern und Ausschneiden/Kopieren/Einfügen</h3>
+<ul><li><strong>Verschieben</strong>: Ziehen zum Neupositionieren; an einer der Kanten ziehen, um die Größe zu ändern.</li><li><strong>Kopieren / Einfügen / Ausschneiden</strong>: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, passend zur Gruppe Bearbeiten im Menü.</li><li><strong>Teilen</strong>: Einen Clip auswählen und Cmd/Ctrl+T drücken, um ihn an der Abspielposition zu teilen.</li></ul>
+<p>Das Ziehen zeigt vor dem Loslassen eine Vorschau des Ziels; man kann mitten im Ziehen
+abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Create</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Place / resize</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Copy to loop</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Split at playhead</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Write notes in roll</span></div><figcaption>Gängiger Clip-Ablauf: Erstellen <span class="math-inline">→</span> Platzieren <span class="math-inline">→</span> Kopieren <span class="math-inline">→</span> Teilen <span class="math-inline">→</span> Noten schreiben</figcaption></figure>
+<h2>Dehnen, Zusammenführen und Bearbeiten mit Mehrfachauswahl</h2>
+<p>Das Ziehen an der Kante eines Clips ändert nur seine Zeitspanne, nicht die Tonhöhe oder
+das relative Timing seiner Noten (bei Audio ändert es den Wiedergabebereich). Um
+benachbarte Clips zu einem durchgehenden Stück zu verbinden, richten Sie zuerst ihre
+Grenzen aus und führen Sie sie dann zusammen; die beiden Clips werden zu einem, und
+Rückgängig stellt sie wieder her.</p>
+<p>Sind mehrere Clips ausgewählt, gelten Kopieren, Ausschneiden und Löschen für die ganze
+Gruppe. Ist nur ein Teil einer Gruppe ausgewählt, folgt die Operation der Auswahl und
+berührt keine nicht ausgewählten Clips.</p>
+<h2>Clip-Parameter und die Clip-Launch-Matrix</h2>
+<p>Das Auswählen eines Clips zeigt seine Identität (Name, besitzende Spur) und bearbeitbare
+Parameter im Inspektor-/Clip-Parameterbereich. Drücken Sie Tab, um die <strong>Clip-Launch-Matrix</strong>
+(Session-Ansicht) zu öffnen: Die Oberfläche wird zu einem Raster aus Clips; klicken Sie
+auf eine Zelle, um diesen Clip zu starten — geeignet für Live-Starts und improvisierte
+Arrangements. F5 wechselt ebenfalls zur Session-Ansicht; F6 kehrt zur Arrangieransicht zurück.</p>
+<figure class="manual-fig"><img src="figures/ch03-clip-matrix.png" alt="Die Clip-Launch-Matrix mit Zellen, nach Spur angeordnet, eine Zelle startet gerade" loading="lazy"><figcaption>Die Clip-Launch-Matrix mit Zellen, nach Spur angeordnet, eine Zelle startet gerade</figcaption></figure>
+<h2>Spurübergreifendes Ziehen und Spurwechsel</h2>
+<p>In der aktuellen Version ändert das Ziehen eines Clips nur seine horizontale Position
+innerhalb derselben Spur. Das Verschieben eines Clips von einer Spur auf eine andere ist
+noch in der Entwicklung (Arbeitsposten T-FIX-209). Behandeln Sie “auf eine andere Spur
+ziehen” also nicht als verfügbar: Um Material auf eine andere Spur zu legen, kopieren
+Sie es auf die Zielspur und fügen Sie es dort ein, und löschen Sie das Original, bis die
+Funktion offiziell landet. Yeban tarnt eine nicht implementierte Operation nicht als Erfolg.</p>
+<h2>Zuordnung der Hilfethemen</h2>
+<table><caption>Abschnitte dieses Kapitels <span class="math-inline">→</span> Hilfethemen-Anker in der Anwendung</caption><thead><tr><th>Abschnitt</th><th>Hilfethema</th></tr></thead><tbody><tr><td>Spurtypen / Spur-Header</td><td><code>tracks-types-header</code></td></tr><tr><td>Clips erstellen</td><td><code>clips-create</code></td></tr><tr><td>Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen</td><td><code>clips-move-resize</code></td></tr><tr><td>Zusammenführen und Bearbeiten mit Mehrfachauswahl</td><td><code>clips-merge-multiselect</code></td></tr><tr><td>Clip-Parameter / Launch-Matrix</td><td><code>clips-launch-matrix</code></td></tr><tr><td>Spurübergreifendes Ziehen und Spurwechsel</td><td><code>clips-cross-track</code></td></tr></tbody></table>
+<p><strong>Was Sie danach können</strong> Die drei Spurtypen erstellen, Clips anordnen und teilen, Clips aus der Launch-Matrix starten und wissen, welche spurübergreifenden Operationen noch nicht verfügbar sind.</p>
+<p><strong>Praktische Übung</strong> Erstellen Sie eine MIDI-Synth-Spur und eine Audiospur; erstellen Sie einen viertaktigen MIDI-Clip, kopieren Sie ihn in einen zweitaktigen Loop und teilen Sie ihn an der Abspielposition mit Cmd/Ctrl+T; drücken Sie Tab für die Session-Ansicht und starten Sie eine Zelle; drücken Sie F6, um zur Arrangieransicht zurückzukehren, und prüfen Sie, ob die Clips noch vorhanden sind.</p>
+<nav class="manual-pager"><a href="ch02-projects.html">← Projekte</a><a href="ch04-piano-roll.html">Die Piano-Rolle →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="ch03-tracks-clips.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
-var p=CURRENT;
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

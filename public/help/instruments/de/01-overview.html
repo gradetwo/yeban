@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="de">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Instrumente und Spuren — Instrumente und Synthesizer — 夜半 Yeban</title>
-<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<title>Instrumente und Spuren — Yeban Instrumente &amp; Sounddesign — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Instrumente und Synthesizer</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban Instrumente &amp; Sounddesign</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -12,375 +12,79 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;1</span><br /><a 
- id="x1-30001"></a>Instrumente und Spuren</h2>
-                                                                                          <div class="flushright" 
->
-<!--l. 4--><p class="noindent" >
-<div class="minipage">                                               <span 
-class="ec-lmr-12x-x-120">&#x5DE5;</span><span 
-class="ec-lmr-12x-x-120">&#x6B32;</span><span 
-class="ec-lmr-12x-x-120">&#x5584;</span><span 
-class="ec-lmr-12x-x-120">&#x5176;</span><span 
-class="ec-lmr-12x-x-120">&#x4E8B;</span><span 
-class="ec-lmr-12x-x-120">&#x5FC5;</span><span 
-class="ec-lmr-12x-x-120">&#x5148;</span><span 
-class="ec-lmr-12x-x-120">&#x5229;</span><span 
-class="ec-lmr-12x-x-120">&#x5176;</span><span 
-class="ec-lmr-12x-x-120">&#x5668;</span><span 
-class="ec-lmr-12x-x-120">&#x3002;</span>
-                                                             <!--l. 4--><p class="noindent" ><span 
-class="ec-lmr-10">&#8212;</span><span 
-class="ec-lmr-10">&#8212;</span>
-                                                       <span 
-class="ec-lmr-10">&#x300A;</span><span 
-class="ec-lmr-10">&#x8BBA;</span><span 
-class="ec-lmr-10">&#x8BED;</span><span 
-class="ec-lmr-10">·</span><span 
-class="ec-lmr-10">&#x536B;</span><span 
-class="ec-lmr-10">&#x7075;</span><span 
-class="ec-lmr-10">&#x516C;</span><span 
-class="ec-lmr-10">&#x300B;</span>
-                                                              <span 
-class="ec-lmr-10">/</span>
-                                                            <span 
-class="ec-lmr-10">The</span>
-                                                       <span 
-class="ec-lmr-10">Analects,</span>
-                                                           <span 
-class="ec-lmr-10">Book</span>
-                                                            <span 
-class="ec-lmr-10">XV</span>
-                                                           <span 
-class="ec-lmr-10">(Wei</span>
-                                                           <span 
-class="ec-lmr-10">Ling</span>
-                                                          <span 
-class="ec-lmr-10">Gong)</span>
-</div></div>
-<!--l. 4--><p class="noindent" ><span 
-class="ec-lmr-10">Übersetzung: Wer seine Arbeit gut verrichten will, muss zuerst sein Werkzeug sch</span><span 
-class="ec-lmr-10">ärfen. Hinweis: Erst verstehen,</span>
-<span 
-class="ec-lmr-10">wie Spuren, Instrumente und Klangquellen zusammenh</span><span 
-class="ec-lmr-10">ängen, bevor man nach dem n</span><span 
-class="ec-lmr-10">ächsten Preset</span>
-<span 
-class="ec-lmr-10">greift.</span>
-<!--l. 6--><p class="indent" >   Dieses Kapitel erklärt, wie Spuren, Instrumente und Klangquellen in Yeban zusammenhängen und wie
-die werksseitigen Synthesizer-Presets benannt und geladen werden. Es beschreibt nur Verhalten, das
-im laufenden Code existiert und in der Anwendung oder in den Projektdaten beobachtbar
-ist.
-<a 
- id="x1-3001r1"></a>
-   <h3 class="sectionHead"><span class="titlemark">1.1   </span> <a 
- id="x1-40001"></a>Drei Signalwege</h3>
-<!--l. 13--><p class="noindent" >Yebans Spuren zerfallen nach Klangquelle in drei Gruppen. Eine MIDI-Synthesizer-Spur erzeugt Klang
-über ein Instrument. Eine Audiospur gibt Audioclips wieder und hat kein Instrument. Aux- und
-Master-Bus-Spuren tragen nur Summierung, Effekte und Fader; sie beherbergen keine Instrumente. Nach
-dem Instrument durchläuft das Signal einer Spur ihre Insert-Effekte, den Fader und das Panorama, bevor
-es einen Bus erreicht.
-<div class="center" 
->
-<!--l. 20--><p class="noindent" >
-<!--l. 21--><p class="noindent" ><img src="main0x.svg" alt="     InIstnrsuemrte-nEtffekte
-MSEAAAIyQuuuDnxddItiih/-Boo- RuscS/esplyvuipnSe/rthFr-ZbMSap//su D Ktrroeumrmpsressor  " ></div>
-<!--l. 43--><p class="indent" >   Eine Spur hat höchstens eine Klangquelle. Enthält eine Spur auf irgendeine Weise gleichzeitig eine
-Drum-Machine-, eine SFZ- und eine Poly-Synth-Konfiguration, so entscheidet die Engine in der
-Reihenfolge &#8222;erst Drums, dann SFZ, dann Poly Synth&#8220;; die verdrängten Quellen klingen nicht mit. Das ist
-ein Urteil der Engine, kein Schalter in der Oberfläche.
-                                                                                          
-                                                                                          
-<a 
- id="x1-4001r4"></a>
-   <h3 class="sectionHead"><span class="titlemark">1.2   </span> <a 
- id="x1-50002"></a>Spuren und Instrumente</h3>
-<!--l. 51--><p class="noindent" >Wird eine MIDI-Synthesizer-Spur angelegt, setzt die Anwendung das Standard-Yeban PolySynth<a 
- id="dx1-5001"></a> ein und
-stellt sicher, dass die Spur einen Weg zum Master-Bus hat. Audio-, Aux- und Master-Bus-Spuren erhalten
-nie ein Instrument.
-<!--l. 53--><p class="indent" >   Es gibt zwei Einstiegspunkte, um ein Instrument zu wechseln:
-     <ul class="itemize1">
-     <li class="itemize">
-     <!--l. 56--><p class="noindent" >Das untere Geräte-Rack<a 
- id="dx1-5002"></a> (F9): die Gerätekette der aktuellen Spur prüfen und Instrumente
-     sowie Effekte ersetzen oder hinzufügen.
-     </li>
-     <li class="itemize">
-     <!--l. 58--><p class="noindent" >Die linke Klangbibliothek<a 
- id="dx1-5003"></a>: werksseitige Synthesizer-Presets und SFZ-Instrumentbibliotheken
-     durchsuchen; das gewählte Preset wird zum Instrument der aktuellen Spur.</li></ul>
-<!--l. 63--><p class="indent" >   Der Wechsel eines Presets schreibt dessen Geräteparameter in das Instrumentengerät der Spur.
-Vorhandene Noten und Clips gehen beim Timbrewechsel nicht verloren. Hat eine Spur kein brauchbares
-Instrument, setzt die Anwendung vor der Wiedergabe oder Bearbeitung den Standard-Synth
-ein.
-<!--l. 69--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<!--l. 69--><p class="noindent" ><img 
-src="figures/instrument-picker.png" alt="PIC"  
-width="472" height="472" ><a 
- id="x1-5004r1"></a>
-<a 
- id="x1-5005"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;1.1: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Instrumenteneingang und Preset-Zeile im Ger</span><span 
-class="ec-lmr-10">äte-Rack</span>                             </span></div><!--tex4ht:label?: x1-5004r1 -->
-                                                                                          
-                                                                                          
-<!--l. 69--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-5006r5"></a>
-   <h3 class="sectionHead"><span class="titlemark">1.3   </span> <a 
- id="x1-60003"></a>Sechs werksseitige Synthesizer-Presets</h3>
-<!--l. 72--><p class="noindent" >Werksseitige Synthesizer-Presets tragen das Präfix <span 
-class="ec-lmtt-10x-x-109">synth:</span>. Die Oberfläche zeigt dasselbe Preset in
-verschiedenen Bereichen unter verschiedenen Anzeigenamen: die linke Bibliothek nutzt eine
-Timbrebeschreibung, Geräte-Rack und Arrangement dagegen &#8222;Instrumenttyp + Timbre&#8220;. Der
-Engine-Name in der folgenden Tabelle ist der kanonische Name in den Projektdaten und auf der
-Engine-Seite; man verwendet ihn beim Schreiben von Skripten, beim Debuggen eines Projekts oder beim
-Vergleichen von Exporten.
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 80--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<div class="tabular"> <table id="TBL-2" class="tabular" 
- 
-><colgroup id="TBL-2-1g"><col 
-id="TBL-2-1"><col 
-id="TBL-2-2"><col 
-id="TBL-2-3"><col 
-id="TBL-2-4"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-2-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-1-1"  
-class="td01"><span 
-class="ec-lmr-10">Preset-ID          </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-1-2"  
-class="td11"> <span 
-class="ec-lmr-10">Beschriftung linke Bibliothek </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-1-3"  
-class="td11"> <span 
-class="ec-lmr-10">Beschriftung Rack/Arrangement </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-1-4"  
-class="td10"> <span 
-class="ec-lmr-10">Engine-Name</span></td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-2-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-2-1"  
-class="td01"><span 
-class="ec-lmtt-10">synth:hollow   </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-2-2"  
-class="td11"> <span 
-class="ec-lmr-10">Hollow Pad                        </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-2-3"  
-class="td11"> <span 
-class="ec-lmr-10">Hollow Lead                            </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-2-4"  
-class="td10"> <span 
-class="ec-lmr-10">Hollow Lead </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-3-1"  
-class="td01"><span 
-class="ec-lmtt-10">synth:organ    </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-3-2"  
-class="td11"> <span 
-class="ec-lmr-10">Warm Organ                      </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-3-3"  
-class="td11"> <span 
-class="ec-lmr-10">Warm Organ                           </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-3-4"  
-class="td10"> <span 
-class="ec-lmr-10">Warm Organ</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-4-1"  
-class="td01"><span 
-class="ec-lmtt-10">synth:vocal    </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-4-2"  
-class="td11"> <span 
-class="ec-lmr-10">Vocal Lead                         </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-4-3"  
-class="td11"> <span 
-class="ec-lmr-10">Choir Pad                              </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-4-4"  
-class="td10"> <span 
-class="ec-lmr-10">Choir Pad    </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-5-1"  
-class="td01"><span 
-class="ec-lmtt-10">synth:metallic </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-5-2"  
-class="td11"> <span 
-class="ec-lmr-10">Metallic Pluck                    </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-5-3"  
-class="td11"> <span 
-class="ec-lmr-10">FM Bell                                 </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-5-4"  
-class="td10"> <span 
-class="ec-lmr-10">FM Bell       </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-6-1"  
-class="td01"><span 
-class="ec-lmtt-10">synth:glass    </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-6-2"  
-class="td11"> <span 
-class="ec-lmr-10">Glass Bell                          </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-6-3"  
-class="td11"> <span 
-class="ec-lmr-10">Glass Pluck                            </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-6-4"  
-class="td10"> <span 
-class="ec-lmr-10">Glass Pluck  </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-7-1"  
-class="td01"><span 
-class="ec-lmtt-10">synth:bass     </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-7-2"  
-class="td11"> <span 
-class="ec-lmr-10">Neuro Bass                        </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-7-3"  
-class="td11"> <span 
-class="ec-lmr-10">Sub Bass                                </span></td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-7-4"  
-class="td10"> <span 
-class="ec-lmr-10">Sub Bass      </span></td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-2-8-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-8-1"  
-class="td01">               </td></tr></table></div><a 
- id="x1-6001r1"></a>
-<a 
- id="x1-6002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;1.1: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">IDs, Oberfl</span><span 
-class="ec-lmr-10">ächenbeschriftungen und Engine-Namen der sechs werksseitigen Synth-Presets</span>
-</span></div><!--tex4ht:label?: x1-6001r1 -->
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-<!--l. 99--><p class="indent" >   Verschiedene Beschriftungen in verschiedenen Bereichen sind historische Oberflächenformulierungen,
-keine verschiedenen Timbres. Welches Preset eine Spur wirklich nutzt, ermittelt man über die
-Geräteparameter oder die Preset-ID in den Projektdaten, nicht über die Beschriftung eines einzelnen
-Bereichs.
-<a 
- id="x1-6003r7"></a>
-   <h3 class="sectionHead"><span class="titlemark">1.4   </span> <a 
- id="x1-70004"></a>Presets speichern und laden</h3>
-<!--l. 106--><p class="noindent" >Der Eintrag &#8222;Native Preset Library&#8220; im Datei-Menü listet werksseitig eingebettete Presets und Presets der
-Benutzerbibliothek auf. Er kann ein Preset auf die aktuelle Spur anwenden und die aktuelle Spur als
-Preset speichern. Presets haben zwei Geltungsbereiche:
-     <ul class="itemize1">
-     <li class="itemize">
-     <!--l. 112--><p class="noindent" >Instrument-Preset<a 
- id="dx1-7001"></a>                                  (instrument):                                   speichert
-     die Instrumentenidentität und die Instrumentenparameter; auf eine andere Spur angewendet,
-     ersetzt es das Instrument.
-     </li>
-     <li class="itemize">
-     <!--l. 115--><p class="noindent" >Spur-Snapshot<a 
- id="dx1-7002"></a>  (track):  speichert  Gerätekette,  Sends,  Fader,  Panorama,  Mute/Solo  und
-     Makros; er benötigt kein portables Instrument.</li></ul>
-<!--l. 119--><p class="indent" >   Die Schaltfläche &#8222;Save current track as preset&#8220; in der Oberfläche nutzt den Pfad des Instrument-Presets.
-Sie verlangt, dass die aktuelle Spur an ein werksseitig registriertes SFZ-Instrument gebunden ist.
-Eingebaute Synth-Spuren und Audiospuren haben keine portable Instrumentenidentität und werden mit
-dem im Preset-Bereich angezeigten Grund abgelehnt. Um das gesamte Setup einer eingebauten Synth-Spur
-als Vorlage zu sichern, verwendet man einen Spur-Snapshot (<span 
-class="ec-lmtt-10x-x-109">scope: "track" </span>in den Projektdaten) oder
-&#8222;Save as Template&#8220;, kein Instrument-Preset.
-<!--l. 127--><p class="indent" >   Die sechs werksseitigen Synth-Presets sind Parameterkombinationen eingebauter Timbres, keine
-Instrument-Presets der Benutzerbibliothek. Sie erscheinen nicht im Ergebnis von &#8222;Save current track as
-preset&#8220; und hängen nicht von Dateien der Benutzerbibliothek ab.
-<a 
- id="x1-7003r9"></a>
-   <h3 class="sectionHead"><span class="titlemark">1.5   </span> <a 
- id="x1-80005"></a>Zuordnung der Hilfethemen in diesem Kapitel</h3>
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 134--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<div class="tabular"> <table id="TBL-3" class="tabular" 
- 
-><colgroup id="TBL-3-1g"><col 
-id="TBL-3-1"><col 
-id="TBL-3-2"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-3-1-"><td  style="white-space:normal; text-align:left;" id="TBL-3-1-1"  
-class="td01"><!--l. 139--><p class="noindent" ><span 
-class="ec-lmr-10">Abschnitt</span>                                     </td><td  style="white-space:normal; text-align:left;" id="TBL-3-1-2"  
-class="td10"> <!--l. 139--><p class="noindent" ><span 
-class="ec-lmr-10">Hilfe-Anker in der Anwendung</span>                                 </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-3-2-"><td  style="white-space:normal; text-align:left;" id="TBL-3-2-1"  
-class="td01"><!--l. 141--><p class="noindent" ><span 
-class="ec-lmr-10">Drei Signalwege</span>                             </td><td  style="white-space:normal; text-align:left;" id="TBL-3-2-2"  
-class="td10"> <!--l. 141--><p class="noindent" ><span 
-class="ec-lmtt-10">instrument-signal-flow</span>                         </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-3-3-"><td  style="white-space:normal; text-align:left;" id="TBL-3-3-1"  
-class="td01"><!--l. 142--><p class="noindent" ><span 
-class="ec-lmr-10">Spuren und Instrumente</span>                  </td><td  style="white-space:normal; text-align:left;" id="TBL-3-3-2"  
-class="td10"> <!--l. 142--><p class="noindent" ><span 
-class="ec-lmtt-10">track-instrument-routing</span>                       </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-3-4-"><td  style="white-space:normal; text-align:left;" id="TBL-3-4-1"  
-class="td01"><!--l. 143--><p class="noindent" ><span 
-class="ec-lmr-10">Sechs                          werksseitige</span>
-<span 
-class="ec-lmr-10">Synthesizer-Presets</span>                         </td><td  style="white-space:normal; text-align:left;" id="TBL-3-4-2"  
-class="td10"> <!--l. 143--><p class="noindent" ><span 
-class="ec-lmtt-10">factory-synth-presets</span>                          </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-3-5-"><td  style="white-space:normal; text-align:left;" id="TBL-3-5-1"  
-class="td01"><!--l. 144--><p class="noindent" ><span 
-class="ec-lmr-10">Presets speichern und laden</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-3-5-2"  
-class="td10"> <!--l. 144--><p class="noindent" ><span 
-class="ec-lmtt-10">preset-save-load</span>                               </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-3-6-"><td  style="white-space:normal; text-align:left;" id="TBL-3-6-1"  
-class="td01">                                </td></tr></table></div><a 
- id="x1-8001r2"></a>
-<a 
- id="x1-8002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;1.2: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Zuordnung der Hilfethemen f</span><span 
-class="ec-lmr-10">ür Kapitel 1</span>
-</span></div><!--tex4ht:label?: x1-8001r1 -->
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-   <h3 class="likesectionHead"><a 
- id="x1-90005"></a>Weiterführende Literatur</h3>
-   <ul class="itemize1">
-   <li class="itemize">
-   <!--l. 152--><p class="noindent" >     <a 
-href="https://www.soundonsound.com/techniques" class="url" ><span 
-class="ec-lmtt-10x-x-109">https://www.soundonsound.com/techniques</span></a> &#8212; Sound On Sound Techniques: liefert die
-   technischen Details zu Synthese, Sampling und Drum-Programmierung, die dieses Kapitel nur
-   einführt.
-   </li>
-   <li class="itemize">
-   <!--l. 153--><p class="noindent" >   <a 
-href="https://www.yamaha.com/en/musical_instrument_guide/" class="url" ><span 
-class="ec-lmtt-10x-x-109">https://www.yamaha.com/en/musical_instrument_guide/</span></a> &#8212; Yamaha-Instrumentenführer:
-   von      akustischem      Bau      und      Klangerzeugung      zurück      zu      den      Schichten
-   Spur&#8211;Instrument&#8211;Klangquelle.</li></ul>
-                                                                                          
-                                                                                          
-<!--l. 1--><p class="noindent" >
-                                                                                          
-                                                                                          
-   
+<h1>Instrumente und Spuren</h1>
+<blockquote class="classquote"><p>工欲善其事，必先利其器。</p><cite>《论语·卫灵公》 / The Analects, Book XV (Wei Ling Gong)</cite><p class="gloss">Übersetzung: Wer seine Arbeit gut verrichten will, muss zuerst sein Werkzeug schärfen. Hinweis: Erst verstehen, wie Spuren, Instrumente und Klangquellen zusammenhängen, bevor man nach dem nächsten Preset greift.</p></blockquote>
+<p>Dieses Kapitel erklärt, wie Spuren, Instrumente und Klangquellen in Yeban
+zusammenhängen und wie die werksseitigen Synthesizer-Presets benannt und geladen
+werden. Es beschreibt nur Verhalten, das im laufenden Code existiert und in der
+Anwendung oder in den Projektdaten beobachtbar ist.</p>
+<h2>Drei Signalwege</h2>
+<p>Yebans Spuren zerfallen nach Klangquelle in drei Gruppen. Eine MIDI-Synthesizer-Spur
+erzeugt Klang über ein Instrument. Eine Audiospur gibt Audioclips wieder und hat
+kein Instrument. Aux- und Master-Bus-Spuren tragen nur Summierung, Effekte und
+Fader; sie beherbergen keine Instrumente. Nach dem Instrument durchläuft das
+Signal einer Spur ihre Insert-Effekte, den Fader und das Panorama, bevor es einen
+Bus erreicht.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">MIDI-Synth-Spur</span><span class="diagram-chip">Instrument<br>Synth / SFZ / Drums</span><span class="diagram-chip">Insert-Effekte<br>EQ / Reverb / Kompressor</span><span class="diagram-chip">Aux-Bus / Master</span><span class="diagram-chip">Audiospur</span><span class="diagram-chip">Audioclip</span></div></figure>
+<p>Eine Spur hat höchstens eine Klangquelle. Enthält eine Spur auf irgendeine Weise
+gleichzeitig eine Drum-Machine-, eine SFZ- und eine Poly-Synth-Konfiguration,
+so entscheidet die Engine in der Reihenfolge „erst Drums, dann SFZ, dann Poly
+Synth“; die verdrängten Quellen klingen nicht mit. Das ist ein Urteil der Engine,
+kein Schalter in der Oberfläche.</p>
+<h2>Spuren und Instrumente</h2>
+<p>Wird eine MIDI-Synthesizer-Spur angelegt, setzt die Anwendung das Standard-Yeban PolySynth ein und stellt sicher, dass die Spur einen Weg zum Master-Bus hat. Audio-, Aux- und Master-Bus-Spuren erhalten nie ein Instrument.</p>
+<p>Es gibt zwei Einstiegspunkte, um ein Instrument zu wechseln:</p>
+<ul><li>Das untere Geräte-Rack (F9): die Gerätekette der aktuellen Spur
+ prüfen und Instrumente sowie Effekte ersetzen oder hinzufügen.</li><li>Die linke Klangbibliothek: werksseitige Synthesizer-Presets und
+ SFZ-Instrumentbibliotheken durchsuchen; das gewählte Preset wird zum
+ Instrument der aktuellen Spur.</li></ul>
+<p>Der Wechsel eines Presets schreibt dessen Geräteparameter in das Instrumentengerät
+der Spur. Vorhandene Noten und Clips gehen beim Timbrewechsel nicht verloren. Hat
+eine Spur kein brauchbares Instrument, setzt die Anwendung vor der Wiedergabe oder
+Bearbeitung den Standard-Synth ein.</p>
+<figure class="manual-fig"><img src="figures/instrument-picker.png" alt="Instrumenteneingang und Preset-Zeile im Geräte-Rack" loading="lazy"><figcaption>Instrumenteneingang und Preset-Zeile im Geräte-Rack</figcaption></figure>
+<h2>Sechs werksseitige Synthesizer-Presets</h2>
+<p>Werksseitige Synthesizer-Presets tragen das Präfix <code>synth:</code>. Die Oberfläche
+zeigt dasselbe Preset in verschiedenen Bereichen unter verschiedenen Anzeigenamen:
+die linke Bibliothek nutzt eine Timbrebeschreibung, Geräte-Rack und Arrangement
+dagegen „Instrumenttyp + Timbre“. Der Engine-Name in der folgenden Tabelle ist der
+kanonische Name in den Projektdaten und auf der Engine-Seite; man verwendet ihn beim
+Schreiben von Skripten, beim Debuggen eines Projekts oder beim Vergleichen von
+Exporten.</p>
+<table><caption>IDs, Oberflächenbeschriftungen und Engine-Namen der sechs werksseitigen Synth-Presets</caption><thead><tr><th>Preset-ID</th><th>Beschriftung linke Bibliothek</th><th>Beschriftung Rack/Arrangement</th><th>Engine-Name</th></tr></thead><tbody><tr><td><code>synth:hollow</code></td><td>Hollow Pad</td><td>Hollow Lead</td><td>Hollow Lead</td></tr><tr><td><code>synth:organ</code></td><td>Warm Organ</td><td>Warm Organ</td><td>Warm Organ</td></tr><tr><td><code>synth:vocal</code></td><td>Vocal Lead</td><td>Choir Pad</td><td>Choir Pad</td></tr><tr><td><code>synth:metallic</code></td><td>Metallic Pluck</td><td>FM Bell</td><td>FM Bell</td></tr><tr><td><code>synth:glass</code></td><td>Glass Bell</td><td>Glass Pluck</td><td>Glass Pluck</td></tr><tr><td><code>synth:bass</code></td><td>Neuro Bass</td><td>Sub Bass</td><td>Sub Bass</td></tr></tbody></table>
+<p>Verschiedene Beschriftungen in verschiedenen Bereichen sind historische
+Oberflächenformulierungen, keine verschiedenen Timbres. Welches Preset eine Spur
+wirklich nutzt, ermittelt man über die Geräteparameter oder die Preset-ID in den
+Projektdaten, nicht über die Beschriftung eines einzelnen Bereichs.</p>
+<h2>Presets speichern und laden</h2>
+<p>Der Eintrag „Native Preset Library“ im Datei-Menü listet werksseitig eingebettete
+Presets und Presets der Benutzerbibliothek auf. Er kann ein Preset auf die aktuelle
+Spur anwenden und die aktuelle Spur als Preset speichern. Presets haben zwei
+Geltungsbereiche:</p>
+<ul><li>Instrument-Preset (instrument): speichert die Instrumentenidentität
+ und die Instrumentenparameter; auf eine andere Spur angewendet, ersetzt es
+ das Instrument.</li><li>Spur-Snapshot (track): speichert Gerätekette, Sends, Fader,
+ Panorama, Mute/Solo und Makros; er benötigt kein portables Instrument.</li></ul>
+<p>Die Schaltfläche „Save current track as preset“ in der Oberfläche nutzt den Pfad des
+Instrument-Presets. Sie verlangt, dass die aktuelle Spur an ein werksseitig
+registriertes SFZ-Instrument gebunden ist. Eingebaute Synth-Spuren und Audiospuren
+haben keine portable Instrumentenidentität und werden mit dem im Preset-Bereich
+angezeigten Grund abgelehnt. Um das gesamte Setup einer eingebauten Synth-Spur als
+Vorlage zu sichern, verwendet man einen Spur-Snapshot (<code>scope: &quot;track&quot;</code> in den
+Projektdaten) oder „Save as Template“, kein Instrument-Preset.</p>
+<p>Die sechs werksseitigen Synth-Presets sind Parameterkombinationen eingebauter
+Timbres, keine Instrument-Presets der Benutzerbibliothek. Sie erscheinen nicht im
+Ergebnis von „Save current track as preset“ und hängen nicht von Dateien der
+Benutzerbibliothek ab.</p>
+<h2>Zuordnung der Hilfethemen in diesem Kapitel</h2>
+<table><caption>Zuordnung der Hilfethemen für Kapitel 1</caption><thead><tr><th>Abschnitt</th><th>Hilfe-Anker in der Anwendung</th></tr></thead><tbody><tr><td>Drei Signalwege</td><td><code>instrument-signal-flow</code></td></tr><tr><td>Spuren und Instrumente</td><td><code>track-instrument-routing</code></td></tr><tr><td>Sechs werksseitige Synthesizer-Presets</td><td><code>factory-synth-presets</code></td></tr><tr><td>Presets speichern und laden</td><td><code>preset-save-load</code></td></tr></tbody></table>
+<h2>Weiterführende Literatur</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound Techniques: liefert die technischen Details zu Synthese, Sampling und Drum-Programmierung, die dieses Kapitel nur einführt.</li><li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a> — Yamaha-Instrumentenführer: von akustischem Bau und Klangerzeugung zurück zu den Schichten Spur–Instrument–Klangquelle.</li></ul>
+<nav class="manual-pager"><span></span><a href="02-synth-basics.html">Grundlagen des Synthesizers →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="01-overview.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
-var p=CURRENT;
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

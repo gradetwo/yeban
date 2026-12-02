@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="de">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sampling und SFZ — Instrumente und Synthesizer — 夜半 Yeban</title>
-<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<title>Sampling und SFZ — Yeban Instrumente &amp; Sounddesign — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Instrumente und Synthesizer</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban Instrumente &amp; Sounddesign</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -12,640 +12,137 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;4</span><br /><a 
- id="x1-300004"></a>Sampling und SFZ</h2>
-                                                                                          <div class="flushright" 
->
-<!--l. 8--><p class="noindent" >
-<div class="minipage">               <span 
-class="ec-lmr-12x-x-120">&#x8343;</span><span 
-class="ec-lmr-12x-x-120">&#x8005;</span><span 
-class="ec-lmr-12x-x-120">&#x6240;</span><span 
-class="ec-lmr-12x-x-120">&#x4EE5;</span><span 
-class="ec-lmr-12x-x-120">&#x5728;</span><span 
-class="ec-lmr-12x-x-120">&#x9C7C;</span><span 
-class="ec-lmr-12x-x-120">&#x5F97;</span><span 
-class="ec-lmr-12x-x-120">&#x9C7C;</span><span 
-class="ec-lmr-12x-x-120">&#x800C;</span><span 
-class="ec-lmr-12x-x-120">&#x5FD8;</span><span 
-class="ec-lmr-12x-x-120">&#x8343;</span><span 
-class="ec-lmr-12x-x-120">&#x8E44;</span><span 
-class="ec-lmr-12x-x-120">&#x8005;</span><span 
-class="ec-lmr-12x-x-120">&#x6240;</span><span 
-class="ec-lmr-12x-x-120">&#x4EE5;</span><span 
-class="ec-lmr-12x-x-120">&#x5728;</span><span 
-class="ec-lmr-12x-x-120">&#x5154;</span><span 
-class="ec-lmr-12x-x-120">&#x5F97;</span><span 
-class="ec-lmr-12x-x-120">&#x5154;</span><span 
-class="ec-lmr-12x-x-120">&#x800C;</span><span 
-class="ec-lmr-12x-x-120">&#x5FD8;</span><span 
-class="ec-lmr-12x-x-120">&#x8E44;</span><span 
-class="ec-lmr-12x-x-120">&#x8A00;</span><span 
-class="ec-lmr-12x-x-120">&#x8005;</span><span 
-class="ec-lmr-12x-x-120">&#x6240;</span><span 
-class="ec-lmr-12x-x-120">&#x4EE5;</span><span 
-class="ec-lmr-12x-x-120">&#x5728;</span><span 
-class="ec-lmr-12x-x-120">&#x610F;</span><span 
-class="ec-lmr-12x-x-120">&#x5F97;</span><span 
-class="ec-lmr-12x-x-120">&#x610F;</span><span 
-class="ec-lmr-12x-x-120">&#x800C;</span><span 
-class="ec-lmr-12x-x-120">&#x5FD8;</span><span 
-class="ec-lmr-12x-x-120">&#x8A00;</span><span 
-class="ec-lmr-12x-x-120">&#x3002;</span>
-                                                             <!--l. 8--><p class="noindent" ><span 
-class="ec-lmr-10">&#8212;</span><span 
-class="ec-lmr-10">&#8212;</span>
-                                                        <span 
-class="ec-lmr-10">&#x300A;</span><span 
-class="ec-lmr-10">&#x5E84;</span><span 
-class="ec-lmr-10">&#x5B50;</span><span 
-class="ec-lmr-10">·</span><span 
-class="ec-lmr-10">&#x5916;</span><span 
-class="ec-lmr-10">&#x7269;</span><span 
-class="ec-lmr-10">&#x300B;</span>
-                                                              <span 
-class="ec-lmr-10">/</span>
-                                                       <span 
-class="ec-lmr-10">Zhuangzi,</span>
-                                                         <span 
-class="ec-lmr-10">"Things</span>
-                                                       <span 
-class="ec-lmr-10">External"</span>
-                                                           <span 
-class="ec-lmr-10">(Wai</span>
-                                                           <span 
-class="ec-lmr-10">Wu)</span>
-</div></div>
-<!--l. 8--><p class="noindent" ><span 
-class="ec-lmr-10">Übersetzung: Die Reuse ist f</span><span 
-class="ec-lmr-10">ür den Fisch da; hat man den Fisch, kann man die Reuse vergessen. Die Schlinge</span>
-<span 
-class="ec-lmr-10">ist f</span><span 
-class="ec-lmr-10">ür den Hasen da; hat man den Hasen, kann man die Schlinge vergessen. Die Worte sind f</span><span 
-class="ec-lmr-10">ür den</span>
-<span 
-class="ec-lmr-10">Sinn da; hat man den Sinn, kann man die Worte vergessen. Hinweis: SFZ-Dateien und Samples sind</span>
-<span 
-class="ec-lmr-10">die Reuse; die musikalische Absicht ist der Fisch. Der Klang darf nicht hinter der Dateiverwaltung</span>
-<span 
-class="ec-lmr-10">zur</span><span 
-class="ec-lmr-10">ückstehen.</span>
-<!--l. 10--><p class="indent" >   Ein Synth berechnet Klang; ein gesampeltes Instrument spielt Aufnahmen ab. Yebans Sampling-Seite
-ist um SFZ herum gebaut: eine Textdatei, die beschreibt, welcher Tastenbereich, welche Anschlagstärke,
-welche Audiodatei und wie transponiert wird. Die Audiodaten bleiben auf der Festplatte. Wer diese
-Trennung versteht, kann &#8222;kein Klang&#8220; von einer fehlenden Datei, einer nicht abgedeckten Taste oder dem
-falschen Einstiegspunkt unterscheiden.
-<a 
- id="x1-30001r39"></a>
-   <h3 class="sectionHead"><span class="titlemark">4.1   </span> <a 
- id="x1-310001"></a>Was SFZ ist &#8211; und was es nicht ist</h3>
-<!--l. 19--><p class="noindent" >SFZ ist eine Textdefinitionsdatei. Sie enthält kein PCM und packt auch keine ganze Sample-Bibliothek ins
-Projekt; sie listet Regionen und Sample-Pfade auf. Yeban parst die SFZ, flacht die Regionstabelle zu einem
-spielbaren Instrument ab und wählt Regionen nach Note und Anschlagstärke aus. Das Projekt speichert
-nur den Pfad der an eine Spur gebundenen SFZ; dadurch bleibt die Projektdatei klein, aber ein
-Rechnerwechsel, das Löschen einer Bibliothek oder ein verschobenes Sample kann diesen Pfad
-brechen.
-<!--l. 27--><p class="indent" >   Auf einer Spur klingt nur eine Hauptklangquelle: Die Reihenfolge lautet <strong>Drum Machine &#x003E; SFZ &#x003E;
-Poly-Synth</strong>. Trägt eine Spur gleichzeitig eine Drum Machine, eine SFZ und einen Synth, gewinnt die
-Drum Machine, und die anderen beiden werden ignoriert. Das ist die etablierte Regel &#8222;eine
-Hauptklangquelle pro Spur&#8220;, kein Fehler.
-<a 
- id="x1-31001r43"></a>
-   <h3 class="sectionHead"><span class="titlemark">4.2   </span> <a 
- id="x1-320002"></a>Drei Einstiegspunkte, drei Ziele</h3>
-<!--l. 35--><p class="noindent" >Mehrere Stellen der Benutzeroberfläche sagen &#8222;SFZ&#8220; oder &#8222;Sample-Bibliothek&#8220;; sie tun nicht
-dasselbe:
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 38--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<div class="tabular"> <table id="TBL-11" class="tabular" 
- 
-><colgroup id="TBL-11-1g"><col 
-id="TBL-11-1"><col 
-id="TBL-11-2"><col 
-id="TBL-11-3"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-11-1-"><td  style="white-space:normal; text-align:left;" id="TBL-11-1-1"  
-class="td01"><!--l. 43--><p class="noindent" ><span 
-class="ec-lmr-10">Einstiegspunkt</span>                     </td><td  style="white-space:normal; text-align:left;" id="TBL-11-1-2"  
-class="td11"> <!--l. 43--><p class="noindent" ><span 
-class="ec-lmr-10">Tats</span><span 
-class="ec-lmr-10">ächliche Aktion</span>                       </td><td  style="white-space:normal; text-align:left;" id="TBL-11-1-3"  
-class="td10"> <!--l. 43--><p class="noindent" ><span 
-class="ec-lmr-10">Bindet die aktuelle Spur?</span>         </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-11-2-"><td  style="white-space:normal; text-align:left;" id="TBL-11-2-1"  
-class="td01"><!--l. 45--><p class="noindent" ><span 
-class="ec-lmr-10">Ger</span><span 
-class="ec-lmr-10">äte-Rack </span><span 
-class="ec-lmr-10">&#8222;+ SFZ laden</span><span 
-class="ec-lmr-10">&#8220; /</span>
-<span 
-class="ec-lmr-10">Sample-Eintrag  in  der  linken</span>
-<span 
-class="ec-lmr-10">Sound-Bibliothek</span>                   </td><td  style="white-space:normal; text-align:left;" id="TBL-11-2-2"  
-class="td11"> <!--l. 45--><p class="noindent" ><span 
-class="ec-lmr-10">Öffnet  den  Sound-Library-Manager;</span>
-<span 
-class="ec-lmr-10">ein gew</span><span 
-class="ec-lmr-10">ähltes Element wird auf die</span>
-<span 
-class="ec-lmr-10">aktuelle Spur geladen</span>                     </td><td  style="white-space:normal; text-align:left;" id="TBL-11-2-3"  
-class="td10"> <!--l. 45--><p class="noindent" ><span 
-class="ec-lmr-10">Ja, schreibt den Spur-Sampler</span>   </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-11-3-"><td  style="white-space:normal; text-align:left;" id="TBL-11-3-1"  
-class="td01"><!--l. 46--><p class="noindent" ><span 
-class="ec-lmr-10">Obere     Modulleiste     </span><span 
-class="ec-lmr-10">&#8222;SFZ</span>
-<span 
-class="ec-lmr-10">laden</span><span 
-class="ec-lmr-10">&#8220;</span>                                 </td><td  style="white-space:normal; text-align:left;" id="TBL-11-3-2"  
-class="td11"> <!--l. 46--><p class="noindent" ><span 
-class="ec-lmr-10">W</span><span 
-class="ec-lmr-10">ählt         eine         SFZ         als</span>
- <span 
-class="ec-lmr-10">Export-/Vorschauquelle  und  meldet</span>
- <span 
-class="ec-lmr-10">Regionen sowie eine Pr</span><span 
-class="ec-lmr-10">üfmessung</span>     </td><td  style="white-space:normal; text-align:left;" id="TBL-11-3-3"  
-class="td10"> <!--l. 46--><p class="noindent" ><span 
-class="ec-lmr-10">Nein,  </span><span 
-class="ec-lmr-10">ändert  die  Spur-Bindung</span>
- <span 
-class="ec-lmr-10">nicht</span>                                    </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-11-4-"><td  style="white-space:normal; text-align:left;" id="TBL-11-4-1"  
-class="td01"><!--l. 47--><p class="noindent" ><span 
-class="ec-lmr-10">Datei-Men</span><span 
-class="ec-lmr-10">ü   </span><span 
-class="ec-lmr-10">&#8222;SFZ-Bibliothek</span>
-<span 
-class="ec-lmr-10">laden...</span><span 
-class="ec-lmr-10">&#8220;</span>                               </td><td  style="white-space:normal; text-align:left;" id="TBL-11-4-2"  
-class="td11"> <!--l. 47--><p class="noindent" ><span 
-class="ec-lmr-10">Dieselbe Modulaktion wie die obere</span>
- <span 
-class="ec-lmr-10">Leiste</span>                                          </td><td  style="white-space:normal; text-align:left;" id="TBL-11-4-3"  
-class="td10"> <!--l. 47--><p class="noindent" ><span 
-class="ec-lmr-10">Nein,           die           aktuelle</span>
- <span 
-class="ec-lmr-10">Implementierung  schreibt  keine</span>
- <span 
-class="ec-lmr-10">Spur-Bindung</span>                        </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-11-5-"><td  style="white-space:normal; text-align:left;" id="TBL-11-5-1"  
-class="td01">                           </td></tr></table></div><a 
- id="x1-32001r1"></a>
-<a 
- id="x1-32002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;4.1: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Was die drei SFZ-Einstiegspunkte tats</span><span 
-class="ec-lmr-10">ächlich tun</span>
-</span></div><!--tex4ht:label?: x1-32001r4 -->
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-<!--l. 54--><p class="indent" >   Um ein Instrument auf eine Spur zu legen, nutzen Sie die Schaltfläche im Leerzustand des
-Geräte-Racks oder den Sample-Eintrag in der linken Sound-Bibliothek: ein Element auswählen und auf die
-aktuelle Spur laden; das Projekt schreibt dabei ein <span 
-class="ec-lmtt-10x-x-109">SetTrackSampler</span>. Das obere &#8222;SFZ laden&#8220; ist der
-Bypass für &#8222;diese Quelle für Vorschau/Export des ganzen Projekts verwenden&#8220;: Es hält das Instrument in
-einem Speicherslot für den nächsten Export und ersetzt nicht die Klangquelle der aktuellen Spur. Liegt im
-Standardpfad keine Datei, öffnet es den Sound-Library-Manager, statt eine kryptische Fehlermeldung
-auszugeben.
-<a 
- id="x1-32003r44"></a>
-   <h3 class="sectionHead"><span class="titlemark">4.3   </span> <a 
- id="x1-330003"></a>Tastenbereiche, Root-Keys und Anschlagstärke-Ebenen</h3>
-<!--l. 65--><p class="noindent" >Jede SFZ-Region beantwortet mindestens vier Fragen: Welche Tasten deckt sie ab (<span 
-class="ec-lmtt-10x-x-109">lokey</span>/<span 
-class="ec-lmtt-10x-x-109">hikey</span>), welche
-Anschlagstärken deckt sie ab (<span 
-class="ec-lmtt-10x-x-109">lovel</span>/<span 
-class="ec-lmtt-10x-x-109">hivel</span>), wo liegt ihr Root-Key (<span 
-class="ec-lmtt-10x-x-109">pitch</span><span 
-class="ec-lmtt-10x-x-109">_keycenter</span>, Standard 60), und
-welche Datei spielt sie (<span 
-class="ec-lmtt-10x-x-109">sample</span>). Eine Note wird nur innerhalb der Region ausgelöst; wenn mehrere
-Regionen dieselbe Taste und Anschlagstärke abdecken, werden sie geschichtet. Das ist mit Layer-Sampling
-gemeint.
-<div class="center" 
->
-<!--l. 73--><p class="noindent" >
-<!--l. 74--><p class="noindent" ><img src="main3x.svg" alt="TAhmnCCCanoiie234ssctdtechternhlligbaergesticrkhe: C2 &#8211; C5
-" ></div>
-<!--l. 97--><p class="indent" >   Jede Zelle ist eine Gruppe &#8222;Tastenbereich &#xD7; Anschlagstärke-Ebene&#8220;. Eine echte SFZ muss nicht die
-ganze Tabelle füllen: Ist nur C3 bei mittlerer Anschlagstärke geschrieben, klingt C4 nicht; ist nur
-die hohe Anschlagstärke geschrieben, löst ein leichter Anschlag nichts aus. Wenn &#8222;manche
-Tasten klingen, andere nicht&#8220;, prüfen Sie zuerst die Regionsabdeckung, bevor Sie die Engine
-verdächtigen.
-<!--l. 103--><p class="indent" >   Der Root-Key bestimmt die Transposition. Wurde ein Sample bei C3 aufgenommen, aber
-<span 
-class="ec-lmtt-10x-x-109">pitch</span><span 
-class="ec-lmtt-10x-x-109">_keycenter </span>sagt 60 (C4), klingt C3 eine ganze Oktave zu tief. Der Ladebericht von Yeban führt eine
-Notationsanpassung durch: Wenn die Datei Tastennamen schreibt und das Sample keinen eingebetteten
-Root-Key hat, sind die Belege unzureichend und es findet keine automatische Verschiebung statt; die
-Quittung warnt, dass die Oktave falsch sein kann. Das Projektmodell unterstützt <span 
-class="ec-lmtt-10x-x-109">note</span><span 
-class="ec-lmtt-10x-x-109">_octave</span><span 
-class="ec-lmtt-10x-x-109">_override</span>,
-aber die aktuelle Oberfläche hat keinen eigenen Oktavregler; erwarten Sie also nicht, dass ein Klick jede
-Bibliothek repariert.
-<!--l. 112--><p class="indent" >   Die Reaktion auf Anschlagstärke kommt von <span 
-class="ec-lmtt-10x-x-109">amp</span><span 
-class="ec-lmtt-10x-x-109">_veltrack </span>(Standard 100 %, Bereich
-<span 
-class="cmsy-10x-x-109">-</span><span 
-class="cmr-10x-x-109">100</span>&#8211;<span 
-class="cmr-10x-x-109">100</span>) plus einer optionalen Punktetabelle <span 
-class="ec-lmtt-10x-x-109">amp</span><span 
-class="ec-lmtt-10x-x-109">_velcurve</span><span 
-class="ec-lmtt-10x-x-109">_N</span>; die tastenabhängige Lautstärke
-kommt von <span 
-class="ec-lmtt-10x-x-109">amp</span><span 
-class="ec-lmtt-10x-x-109">_keytrack </span>(Standard 0 dB/Taste, Bereich <span 
-class="cmsy-10x-x-109">-</span><span 
-class="cmr-10x-x-109">96</span>&#8211;<span 
-class="cmr-10x-x-109">12</span>). Die meisten Bibliotheken
-brauchen keine der beiden Änderungen; wenn eine ganze Anschlagstärke-Ebene zu laut oder zu
-leise ist, prüfen Sie zuerst die Bibliothek und erwägen Sie erst dann eine Änderung auf der
-Yeban-Seite.
-                                                                                          
-                                                                                          
-<a 
- id="x1-33001r31"></a>
-   <h4 class="subsectionHead"><span class="titlemark">4.3.1   </span> <a 
- id="x1-340001"></a>MPC: Sampling ist kein Sound-Paket</h4>
-<!--l. 122--><p class="noindent" >Akai und Roger Linn brachten 1988 den MPC60 heraus: 12-Bit-Sampling, sechzehn anschlagdynamische
-Pads, eingebauter Sequenzer und Swing. DJ Premier, Pete Rock und J Dilla nutzten über lange Karrieren
-Instrumente der MPC-Serie; was die Musik veränderte, war nicht &#8222;er kann samplen&#8220;, sondern dass
-Sampling, Performance und Sequencing zu einem Instrument wurden.
-<!--l. 128--><p class="indent" >   Die Lehre für SFZ ist direkt: Eine Region ist nicht &#8222;eine Klangdatei&#8220;, sondern ein Trigger. Welcher
-Root-Key und welche Anschlagstärke-Ebene das Sample nutzt, entscheidet, was Sie hören, wenn Sie das
-Pad drücken; das Spielgefühl des Pads kommt aus Performance und Timing, nicht aus dem
-Dateiformat. Yebans SFZ behandelt nur die Zuordnung von Tastenbereich, Root-Key, Anschlagstärke
-und Sample; MPC-Swing behandelt es nicht. Für einen MPC-artigen Timing-Drag ist das
-MIDI-/Drum-Machine-Timing zuständig (Kapitel 9 behandelt <span 
-class="ec-lmtt-10x-x-109">micro</span><span 
-class="ec-lmtt-10x-x-109">_timing</span><span 
-class="ec-lmtt-10x-x-109">_ticks</span>); erwarten Sie nicht,
-dass eine Änderung an einer SFZ-Region das liefert.
-<!--l. 138--><p class="indent" >   Wählen Sie beim Bau eines gesampelten Instruments zuerst zwei Dinge richtig: den passenden
-Root-Key und die Anschlagstärke-Ebenen, damit sich jedes Pad beim Drücken &#8222;wie dieses Instrument&#8220;
-anfühlt; dann behandeln Sie Performance (Anschlagstärke, Timing, Wiederholung) als Teil des
-Arrangements. Ein &#8222;MPC-Gefühl&#8220; ist kein Sample-Paket; es ist Sample-Auswahl plus Pad-Performance
-plus Timing.
-<!--l. 145--><p class="indent" >   Grenzen: Yeban hat derzeit keine MPC-Oberfläche mit sechzehn Pads und keinen MPC-Swing-Regler.
-Dieses Kapitel kann Sample-Zuordnung und Anschlagstärke-Ebenen nachbilden; Timing und
-Pad-Performance gehören zur MIDI-/Drum-Machine-Seite. Verwenden Sie kein gelooptes Sample, um eine
-&#8222;MPC-Performance&#8220; vorzutäuschen.
-<a 
- id="x1-34001r46"></a>
-   <h3 class="sectionHead"><span class="titlemark">4.4   </span> <a 
- id="x1-350004"></a>Unterstützte Dateien und Fallbacks</h3>
-<!--l. 152--><p class="noindent" >Yeban leitet Samples anhand der Endung weiter: <span 
-class="ec-lmtt-10x-x-109">.wav</span>/<span 
-class="ec-lmtt-10x-x-109">.wave </span>laufen durch die PCM-/Float-WAV-Dekodierung;
-andere gängige Formate (FLAC, OGG usw.) laufen durch den allgemeinen Decoder. Beide Pfade erhalten
-die Kanäle; Samples mit mehr als zwei Kanälen werden ausdrücklich abgelehnt, statt still auf Mono
-heruntergemischt zu werden.
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 158--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<div class="tabular"> <table id="TBL-12" class="tabular" 
- 
-><colgroup id="TBL-12-1g"><col 
-id="TBL-12-1"><col 
-id="TBL-12-2"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-12-1-"><td  style="white-space:normal; text-align:left;" id="TBL-12-1-1"  
-class="td01"><!--l. 163--><p class="noindent" ><span 
-class="ec-lmr-10">Situation</span>                                </td><td  style="white-space:normal; text-align:left;" id="TBL-12-1-2"  
-class="td10"> <!--l. 163--><p class="noindent" ><span 
-class="ec-lmr-10">Verhalten von Yeban</span>                                                          </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-12-2-"><td  style="white-space:normal; text-align:left;" id="TBL-12-2-1"  
-class="td01"><!--l. 165--><p class="noindent" ><span 
-class="ec-lmr-10">Mono-/Stereo-WAV,       FLAC,</span>
-<span 
-class="ec-lmr-10">OGG usw.</span>                               </td><td  style="white-space:normal; text-align:left;" id="TBL-12-2-2"  
-class="td10"> <!--l. 165--><p class="noindent" ><span 
-class="ec-lmr-10">Wird normal dekodiert; Stereo beh</span><span 
-class="ec-lmr-10">ält links und rechts</span>              </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-12-3-"><td  style="white-space:normal; text-align:left;" id="TBL-12-3-1"  
-class="td01"><!--l. 166--><p class="noindent" ><span 
-class="ec-lmr-10">Sample-Rate weicht vom Projekt</span>
-<span 
-class="ec-lmr-10">ab</span>                                          </td><td  style="white-space:normal; text-align:left;" id="TBL-12-3-2"  
-class="td10"> <!--l. 166--><p class="noindent" ><span 
-class="ec-lmr-10">Kein    Resampling;    Umrechnung    </span><span 
-class="ec-lmr-10">über    die    Abspielrate,</span>
- <span 
-class="ec-lmr-10">urspr</span><span 
-class="ec-lmr-10">üngliche Rate bleibt im Bericht erhalten</span>                         </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-12-4-"><td  style="white-space:normal; text-align:left;" id="TBL-12-4-1"  
-class="td01"><!--l. 167--><p class="noindent" ><span 
-class="ec-lmr-10">Sample fehlt oder ist unlesbar</span>     </td><td  style="white-space:normal; text-align:left;" id="TBL-12-4-2"  
-class="td10"> <!--l. 167--><p class="noindent" ><span 
-class="ec-lmr-10">F</span><span 
-class="ec-lmr-10">ällt auf einen 440-Hz-Sinus im Speicher zur</span><span 
-class="ec-lmr-10">ück und listet den</span>
- <span 
-class="ec-lmr-10">Pfad unter </span><span 
-class="ec-lmr-10">&#8222;fehlend</span><span 
-class="ec-lmr-10">&#8220;; kein stiller Erfolg</span>                                 </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-12-5-"><td  style="white-space:normal; text-align:left;" id="TBL-12-5-1"  
-class="td01"><!--l. 168--><p class="noindent" ><span 
-class="ec-lmr-10">Mehr als zwei Kan</span><span 
-class="ec-lmr-10">äle</span>                </td><td  style="white-space:normal; text-align:left;" id="TBL-12-5-2"  
-class="td10"> <!--l. 168--><p class="noindent" ><span 
-class="ec-lmr-10">Lehnt dieses Sample ausdr</span><span 
-class="ec-lmr-10">ücklich ab</span>                                     </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-12-6-"><td  style="white-space:normal; text-align:left;" id="TBL-12-6-1"  
-class="td01"><!--l. 169--><p class="noindent" ><span 
-class="ec-lmtt-10">sample=*silence</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-12-6-2"  
-class="td10"> <!--l. 169--><p class="noindent" ><span 
-class="ec-lmr-10">Eingebautes stilles Pseudo-Sample: Die Region existiert und wird</span>
- <span 
-class="ec-lmr-10">ausgel</span><span 
-class="ec-lmr-10">öst, erzeugt aber keinen Klang</span>                                     </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-12-7-"><td  style="white-space:normal; text-align:left;" id="TBL-12-7-1"  
-class="td01"><!--l. 170--><p class="noindent" ><span 
-class="ec-lmtt-10">#include </span><span 
-class="ec-lmr-10">fehlt oder passt nicht</span>   </td><td  style="white-space:normal; text-align:left;" id="TBL-12-7-2"  
-class="td10"> <!--l. 170--><p class="noindent" ><span 
-class="ec-lmr-10">Das Laden l</span><span 
-class="ec-lmr-10">äuft weiter; jedes Problem landet in include</span><span 
-class="ec-lmr-10">_issues</span>   </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-12-8-"><td  style="white-space:normal; text-align:left;" id="TBL-12-8-1"  
-class="td01">                            </td></tr></table></div><a 
- id="x1-35001r2"></a>
-<a 
- id="x1-35002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;4.2: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Wie das Lesen von Samples gelingt und scheitert</span>
-</span></div><!--tex4ht:label?: x1-35001r4 -->
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-<!--l. 177--><p class="indent" >   Der Fallback-Sinus ist ein Diagnosesignal, kein Ersatzklang. Ein sauberer 440-Hz-Sinus bedeutet, dass
-das Sample nicht gelesen wurde; prüfen Sie die Liste der fehlenden Samples und korrigieren Sie Pfad oder
-Datei, statt am EQ zu drehen.
-<!--l. 181--><p class="indent" >   Der SFZ-Stimmenpool jeder Spur fasst 16 Stimmen. Darüber hinaus ersetzt die bestehende Steal-Policy
-ältere Stimmen und zählt die Steals mit. Diese Obergrenze reicht für übliche Arrangements; bei großen
-Ensembles oder langen Release-Überlappungen ist mit Voice-Stealing zu rechnen, nicht mit unendlicher
-Polyphonie.
-<!--l. 188--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<!--l. 188--><p class="noindent" ><img 
-src="figures/sample-library-picker.png" alt="PIC"  
-width="472" height="472" ><a 
- id="x1-35003r1"></a>
-<a 
- id="x1-35004"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;4.1: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Der Sound-Library-Manager ist ge</span><span 
-class="ec-lmr-10">öffnet, installierte Instrumente sind gelistet, ein Eintrag</span>
-<span 
-class="ec-lmr-10">bietet eine Aktion zum Laden auf die aktuelle Spur, und die aktuelle Spur ist MIDI.</span>                    </span></div><!--tex4ht:label?: x1-35003r4 -->
-                                                                                          
-                                                                                          
-<!--l. 188--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-35005r48"></a>
-   <h3 class="sectionHead"><span class="titlemark">4.5   </span> <a 
- id="x1-360005"></a>Verwaltung der Sample-Bibliothek</h3>
-<!--l. 191--><p class="noindent" >Yeban verwaltet einen einzigen Root der Sample-Bibliothek außerhalb des Projektverzeichnisses. Wenn
-keine Bibliothek installiert ist, zeigt die Schaltfläche der Sample-Bibliothek im Geräte-Rack
-&#8222;Sample-Bibliothek herunterladen (ca. 9,4 GiB)&#8220;; nach der Installation wird dieselbe Schaltfläche
-zu &#8222;Sample-Bibliothek prüfen&#8220;. Downloads starten nur auf Klick des Nutzers, nie still im
-Hintergrund.
-<!--l. 198--><p class="indent" >   Ein Paket wird vor der Installation per SHA-256 und Größe geprüft; eine fehlgeschlagene Prüfung
-schreibt nichts und hinterlässt kein halb installiertes Verzeichnis. Beim Löschen einer Bibliothek werden
-die noch daran gebundenen Spuren aufgelistet und es wird gewarnt, dass sie ihre Klangquelle verlieren; das
-Löschen ist ausdrücklich, keine &#8222;Cache-Bereinigung&#8220;. Pfade innerhalb der Bibliothek werden relativ zum
-Bibliotheks-Root als <span 
-class="ec-lmtt-10x-x-109">assets/samples/... </span>gespeichert; sie überstehen einen Rechnerwechsel, solange der
-Root am selben Ort liegt. Absolute Pfade außerhalb der Bibliothek werden nicht migriert und können
-anderswo brechen.
-<!--l. 209--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<div class="fbox"><div class="minipage"><strong>Screenshot placeholder</strong><br />
-<span 
-class="ec-lmtt-10x-x-109">sfz-load-report</span>                                                         </div></div>
-<a 
- id="x1-36001r2"></a>
-<a 
- id="x1-36002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;4.2:  </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Die  Ladequittung  ist  aufgeklappt  und  zeigt  die  Regionsanzahl,  die  Sample-Quelle</span>
-<span 
-class="ec-lmr-10">sowie  Frame-Anzahl  und  Energie  der  Pr</span><span 
-class="ec-lmr-10">üfnote;  bei  einem  Fehler  ist  eine  Liste  fehlender  Samples  oder</span>
-<span 
-class="ec-lmr-10">Include-Dateien sichtbar.</span>                                                                     </span></div><!--tex4ht:label?: x1-36001r4 -->
-                                                                                          
-                                                                                          
-<!--l. 209--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-36003r51"></a>
-   <h3 class="sectionHead"><span class="titlemark">4.6   </span> <a 
- id="x1-370006"></a>Fehlerbehebung</h3>
-     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
-   1. </dt><dd 
-class="enumerate-enumitem"><strong>Gar  kein  Klang</strong>:  Prüfen  Sie  zuerst,  ob  die  Spur  tatsächlich  an  ein  SFZ  gebunden  ist
-     (nicht nur, ob oben &#8222;SFZ laden&#8220; geklickt wurde), dann die Regionsabdeckung, dann fehlende
-     Samples.
-     </dd><dt class="enumerate-enumitem">
-   2. </dt><dd 
-class="enumerate-enumitem"><strong>Nur einige Tasten klingen</strong>: Prüfen Sie <span 
-class="ec-lmtt-10x-x-109">lokey</span>/<span 
-class="ec-lmtt-10x-x-109">hikey</span>. Geschichtete Bibliotheken schreiben
-     meist keine Region für jeden Halbton.
-     </dd><dt class="enumerate-enumitem">
-   3. </dt><dd 
-class="enumerate-enumitem"><strong>Alles klingt eine Oktave zu tief/hoch</strong>: Prüfen Sie <span 
-class="ec-lmtt-10x-x-109">pitch</span><span 
-class="ec-lmtt-10x-x-109">_keycenter </span>und die Notation
-     der Bibliothek. In der aktuellen Oberfläche gibt es keinen Oktavregler; folgen Sie zuerst dem
-     Hinweis in der Quittung.
-     </dd><dt class="enumerate-enumitem">
-   4. </dt><dd 
-class="enumerate-enumitem"><strong>Anschlagstärke fühlt sich falsch an</strong>: Prüfen Sie <span 
-class="ec-lmtt-10x-x-109">amp</span><span 
-class="ec-lmtt-10x-x-109">_veltrack </span>und <span 
-class="ec-lmtt-10x-x-109">amp</span><span 
-class="ec-lmtt-10x-x-109">_velcurve</span><span 
-class="ec-lmtt-10x-x-109">_N</span>; nicht
-     jede Bibliothek bildet 0&#8211;127 linear ab.
-     </dd><dt class="enumerate-enumitem">
-   5. </dt><dd 
-class="enumerate-enumitem"><strong>Nach Rechnerwechsel stumm</strong>: Prüfen Sie, ob sich der Bibliotheks-Root verschoben hat
-     und ob das Projekt einen relativen Pfad oder einen absoluten Pfad außerhalb der Bibliothek
-     speichert.
-     </dd><dt class="enumerate-enumitem">
-   6. </dt><dd 
-class="enumerate-enumitem"><strong>Bibliothek installiert, Liste leer</strong>: Klicken Sie &#8222;Sample-Bibliothek prüfen&#8220; und prüfen Sie,
-     ob der Root beschreibbar und das Paket vollständig ist; lesen Sie eine leere Liste nicht als
-     &#8222;keine Instrumente&#8220;.</dd></dl>
-<a 
- id="x1-37007r53"></a>
-   <h3 class="sectionHead"><span class="titlemark">4.7   </span> <a 
- id="x1-380007"></a>Zuordnung der Hilfethemen</h3>
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 223--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<div class="tabular"> <table id="TBL-13" class="tabular" 
- 
-><colgroup id="TBL-13-1g"><col 
-id="TBL-13-1"><col 
-id="TBL-13-2"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-13-1-"><td  style="white-space:normal; text-align:left;" id="TBL-13-1-1"  
-class="td01"><!--l. 228--><p class="noindent" ><span 
-class="ec-lmr-10">Abschnitt</span>                                             </td><td  style="white-space:normal; text-align:left;" id="TBL-13-1-2"  
-class="td10"> <!--l. 228--><p class="noindent" ><span 
-class="ec-lmr-10">Hilfeanker in der App</span>                                       </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-13-2-"><td  style="white-space:normal; text-align:left;" id="TBL-13-2-1"  
-class="td01"><!--l. 230--><p class="noindent" ><span 
-class="ec-lmr-10">Was SFZ ist </span><span 
-class="ec-lmr-10">&#8211; und was es nicht ist</span>             </td><td  style="white-space:normal; text-align:left;" id="TBL-13-2-2"  
-class="td10"> <!--l. 230--><p class="noindent" ><span 
-class="ec-lmtt-10">sfz-what-it-is</span>                             </td></tr><tr  
- style="vertical-align:baseline;" id="TBL-13-3-"><td  style="white-space:normal; text-align:left;" id="TBL-13-3-1"  
-class="td01"><!--l. 231--><p class="noindent" ><span 
-class="ec-lmr-10">Drei Einstiegspunkte, drei Ziele</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-13-3-2"  
-class="td10"> <!--l. 231--><p class="noindent" ><span 
-class="ec-lmtt-10">sfz-entry-points</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-13-4-"><td  style="white-space:normal; text-align:left;" id="TBL-13-4-1"  
-class="td01"><!--l. 232--><p class="noindent" ><span 
-class="ec-lmr-10">Tastenbereiche,         Root-Keys         und</span>
-<span 
-class="ec-lmr-10">Anschlagst</span><span 
-class="ec-lmr-10">ärke-Ebenen</span>                            </td><td  style="white-space:normal; text-align:left;" id="TBL-13-4-2"  
-class="td10"> <!--l. 232--><p class="noindent" ><span 
-class="ec-lmtt-10">sfz-zones-velocity</span>                         </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-13-5-"><td  style="white-space:normal; text-align:left;" id="TBL-13-5-1"  
-class="td01"><!--l. 233--><p class="noindent" ><span 
-class="ec-lmr-10">Unterst</span><span 
-class="ec-lmr-10">ützte Dateien und Fallbacks</span>            </td><td  style="white-space:normal; text-align:left;" id="TBL-13-5-2"  
-class="td10"> <!--l. 233--><p class="noindent" ><span 
-class="ec-lmtt-10">sfz-file-fallback</span>                          </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-13-6-"><td  style="white-space:normal; text-align:left;" id="TBL-13-6-1"  
-class="td01"><!--l. 234--><p class="noindent" ><span 
-class="ec-lmr-10">Verwaltung der Sample-Bibliothek</span>              </td><td  style="white-space:normal; text-align:left;" id="TBL-13-6-2"  
-class="td10"> <!--l. 234--><p class="noindent" ><span 
-class="ec-lmtt-10">sfz-library-management</span>                     </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-13-7-"><td  style="white-space:normal; text-align:left;" id="TBL-13-7-1"  
-class="td01"><!--l. 235--><p class="noindent" ><span 
-class="ec-lmr-10">Fehlerbehebung</span>                                      </td><td  style="white-space:normal; text-align:left;" id="TBL-13-7-2"  
-class="td10"> <!--l. 235--><p class="noindent" ><span 
-class="ec-lmtt-10">sfz-troubleshooting</span>                        </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-13-8-"><td  style="white-space:normal; text-align:left;" id="TBL-13-8-1"  
-class="td01">                                     </td></tr></table></div><a 
- id="x1-38001r3"></a>
-<a 
- id="x1-38002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;4.3: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Zuordnung der Hilfethemen f</span><span 
-class="ec-lmr-10">ür Kapitel 4</span>
-</span></div><!--tex4ht:label?: x1-38001r4 -->
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-   <h3 class="likesectionHead"><a 
- id="x1-390007"></a>Weiterführende Literatur</h3>
-   <ul class="itemize1">
-   <li class="itemize">
-   <!--l. 243--><p class="noindent" >      <a 
-href="https://sfzformat.com/opcodes/" class="url" ><span 
-class="ec-lmtt-10x-x-109">https://sfzformat.com/opcodes/</span></a> &#8212; SFZ-Opcode-Referenz: Prüfen Sie die tatsächliche
-   Bedeutung von Region, Sample, Pitch, Anschlagstärke und verwandten Feldern einzeln.
-   </li>
-   <li class="itemize">
-   <!--l. 244--><p class="noindent" >      <a 
-href="https://www.soundonsound.com/techniques/sampling" class="url" ><span 
-class="ec-lmtt-10x-x-109">https://www.soundonsound.com/techniques/sampling</span></a> &#8212;  Sound  On  Sound  Sampling:
-   Vertiefen Sie Sample-Rate, Loop-Punkte, Anschlagstärke-Ebenen und Multi-Mikrofon-Sampling
-   in der Praxis.</li></ul>
-                                                                                          
-                                                                                          
-<!--l. 1--><p class="noindent" >
-                                                                                          
-                                                                                          
-   
+<h1>Sampling und SFZ</h1>
+<blockquote class="classquote"><p>荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。</p><cite>《庄子·外物》 / Zhuangzi, &quot;Things External&quot; (Wai Wu)</cite><p class="gloss">Übersetzung: Die Reuse ist für den Fisch da; hat man den Fisch, kann man die Reuse vergessen. Die Schlinge ist für den Hasen da; hat man den Hasen, kann man die Schlinge vergessen. Die Worte sind für den Sinn da; hat man den Sinn, kann man die Worte vergessen. Hinweis: SFZ-Dateien und Samples sind die Reuse; die musikalische Absicht ist der Fisch. Der Klang darf nicht hinter der Dateiverwaltung zurückstehen.</p></blockquote>
+<p>Ein Synth berechnet Klang; ein gesampeltes Instrument spielt Aufnahmen ab. Yebans
+Sampling-Seite ist um SFZ herum gebaut: eine Textdatei, die beschreibt, welcher
+Tastenbereich, welche Anschlagstärke, welche Audiodatei und wie transponiert wird.
+Die Audiodaten bleiben auf der Festplatte. Wer diese Trennung versteht, kann
+„kein Klang“ von einer fehlenden Datei, einer nicht abgedeckten Taste oder dem
+falschen Einstiegspunkt unterscheiden.</p>
+<h2>Was SFZ ist – und was es nicht ist</h2>
+<p>SFZ ist eine Textdefinitionsdatei. Sie enthält kein PCM und packt auch keine ganze
+Sample-Bibliothek ins Projekt; sie listet Regionen und Sample-Pfade auf. Yeban
+parst die SFZ, flacht die Regionstabelle zu einem spielbaren Instrument ab und
+wählt Regionen nach Note und Anschlagstärke aus. Das Projekt speichert nur den
+Pfad der an eine Spur gebundenen SFZ; dadurch bleibt die Projektdatei klein, aber
+ein Rechnerwechsel, das Löschen einer Bibliothek oder ein verschobenes Sample
+kann diesen Pfad brechen.</p>
+<p>Auf einer Spur klingt nur eine Hauptklangquelle: Die Reihenfolge lautet
+<strong>Drum Machine &gt; SFZ &gt; Poly-Synth</strong>. Trägt eine Spur gleichzeitig eine Drum
+Machine, eine SFZ und einen Synth, gewinnt die Drum Machine, und die anderen
+beiden werden ignoriert. Das ist die etablierte Regel „eine Hauptklangquelle pro
+Spur“, kein Fehler.</p>
+<h2>Drei Einstiegspunkte, drei Ziele</h2>
+<p>Mehrere Stellen der Benutzeroberfläche sagen „SFZ“ oder „Sample-Bibliothek“; sie tun nicht
+dasselbe:</p>
+<table><caption>Was die drei SFZ-Einstiegspunkte tatsächlich tun</caption><thead><tr><th>Einstiegspunkt</th><th>Tatsächliche Aktion</th><th>Bindet die aktuelle Spur?</th></tr></thead><tbody><tr><td>Geräte-Rack „+ SFZ laden“ / Sample-Eintrag in der linken Sound-Bibliothek</td><td>Öffnet den Sound-Library-Manager; ein gewähltes Element wird auf die aktuelle Spur geladen</td><td>Ja, schreibt den Spur-Sampler</td></tr><tr><td>Obere Modulleiste „SFZ laden“</td><td>Wählt eine SFZ als Export-/Vorschauquelle und meldet Regionen sowie eine Prüfmessung</td><td>Nein, ändert die Spur-Bindung nicht</td></tr><tr><td>Datei-Menü „SFZ-Bibliothek laden...“</td><td>Dieselbe Modulaktion wie die obere Leiste</td><td>Nein, die aktuelle Implementierung schreibt keine Spur-Bindung</td></tr></tbody></table>
+<p>Um ein Instrument auf eine Spur zu legen, nutzen Sie die Schaltfläche im Leerzustand
+des Geräte-Racks oder den Sample-Eintrag in der linken Sound-Bibliothek: ein
+Element auswählen und auf die aktuelle Spur laden; das Projekt schreibt dabei ein
+<code>SetTrackSampler</code>. Das obere „SFZ laden“ ist der Bypass für „diese Quelle
+für Vorschau/Export des ganzen Projekts verwenden“: Es hält das Instrument in
+einem Speicherslot für den nächsten Export und ersetzt nicht die Klangquelle der
+aktuellen Spur. Liegt im Standardpfad keine Datei, öffnet es den
+Sound-Library-Manager, statt eine kryptische Fehlermeldung auszugeben.</p>
+<h2>Tastenbereiche, Root-Keys und Anschlagstärke-Ebenen</h2>
+<p>Jede SFZ-Region beantwortet mindestens vier Fragen: Welche Tasten deckt sie ab
+(<code>lokey</code>/<code>hikey</code>), welche Anschlagstärken deckt sie ab
+(<code>lovel</code>/<code>hivel</code>), wo liegt ihr Root-Key
+(<code>pitch_keycenter</code>, Standard 60), und welche Datei spielt sie
+(<code>sample</code>). Eine Note wird nur innerhalb der Region ausgelöst; wenn
+mehrere Regionen dieselbe Taste und Anschlagstärke abdecken, werden sie
+geschichtet. Das ist mit Layer-Sampling gemeint.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Tastenbereich: C2 – C5</span><span class="diagram-chip">Anschlagstärke</span><span class="diagram-chip">hoch</span><span class="diagram-chip">mittel</span><span class="diagram-chip">niedrig</span><span class="diagram-chip">C2</span><span class="diagram-chip">C3</span><span class="diagram-chip">C4</span></div></figure>
+<p>Jede Zelle ist eine Gruppe „Tastenbereich × Anschlagstärke-Ebene“. Eine echte SFZ
+muss nicht die ganze Tabelle füllen: Ist nur C3 bei mittlerer Anschlagstärke
+geschrieben, klingt C4 nicht; ist nur die hohe Anschlagstärke geschrieben, löst
+ein leichter Anschlag nichts aus. Wenn „manche Tasten klingen, andere nicht“,
+prüfen Sie zuerst die Regionsabdeckung, bevor Sie die Engine verdächtigen.</p>
+<p>Der Root-Key bestimmt die Transposition. Wurde ein Sample bei C3 aufgenommen, aber
+<code>pitch_keycenter</code> sagt 60 (C4), klingt C3 eine ganze Oktave zu tief. Der
+Ladebericht von Yeban führt eine Notationsanpassung durch: Wenn die Datei
+Tastennamen schreibt und das Sample keinen eingebetteten Root-Key hat, sind die
+Belege unzureichend und es findet keine automatische Verschiebung statt; die
+Quittung warnt, dass die Oktave falsch sein kann. Das Projektmodell unterstützt
+<code>note_octave_override</code>, aber die aktuelle Oberfläche hat keinen eigenen
+Oktavregler; erwarten Sie also nicht, dass ein Klick jede Bibliothek repariert.</p>
+<p>Die Reaktion auf Anschlagstärke kommt von <code>amp_veltrack</code> (Standard 100 %,
+Bereich <span class="math-inline">-100</span>–<span class="math-inline">100</span>) plus einer optionalen Punktetabelle
+<code>amp_velcurve_N</code>; die tastenabhängige Lautstärke kommt von
+<code>amp_keytrack</code> (Standard 0 dB/Taste, Bereich <span class="math-inline">-96</span>–<span class="math-inline">12</span>). Die meisten
+Bibliotheken brauchen keine der beiden Änderungen; wenn eine ganze
+Anschlagstärke-Ebene zu laut oder zu leise ist, prüfen Sie zuerst die Bibliothek
+und erwägen Sie erst dann eine Änderung auf der Yeban-Seite.</p>
+<h3>MPC: Sampling ist kein Sound-Paket</h3>
+<p>Akai und Roger Linn brachten 1988 den MPC60 heraus: 12-Bit-Sampling, sechzehn
+anschlagdynamische Pads, eingebauter Sequenzer und Swing. DJ Premier, Pete Rock
+und J Dilla nutzten über lange Karrieren Instrumente der MPC-Serie; was die Musik
+veränderte, war nicht „er kann samplen“, sondern dass Sampling, Performance und
+Sequencing zu einem Instrument wurden.</p>
+<p>Die Lehre für SFZ ist direkt: Eine Region ist nicht „eine Klangdatei“, sondern ein
+Trigger. Welcher Root-Key und welche Anschlagstärke-Ebene das Sample nutzt,
+entscheidet, was Sie hören, wenn Sie das Pad drücken; das Spielgefühl des Pads
+kommt aus Performance und Timing, nicht aus dem Dateiformat. Yebans SFZ behandelt
+nur die Zuordnung von Tastenbereich, Root-Key, Anschlagstärke und Sample;
+MPC-Swing behandelt es nicht. Für einen MPC-artigen Timing-Drag ist das
+MIDI-/Drum-Machine-Timing zuständig (Kapitel 9 behandelt
+<code>micro_timing_ticks</code>); erwarten Sie nicht, dass eine Änderung an einer
+SFZ-Region das liefert.</p>
+<p>Wählen Sie beim Bau eines gesampelten Instruments zuerst zwei Dinge richtig: den
+passenden Root-Key und die Anschlagstärke-Ebenen, damit sich jedes Pad beim
+Drücken „wie dieses Instrument“ anfühlt; dann behandeln Sie Performance
+(Anschlagstärke, Timing, Wiederholung) als Teil des Arrangements. Ein
+„MPC-Gefühl“ ist kein Sample-Paket; es ist Sample-Auswahl plus Pad-Performance
+plus Timing.</p>
+<p>Grenzen: Yeban hat derzeit keine MPC-Oberfläche mit sechzehn Pads und keinen
+MPC-Swing-Regler. Dieses Kapitel kann Sample-Zuordnung und Anschlagstärke-Ebenen
+nachbilden; Timing und Pad-Performance gehören zur MIDI-/Drum-Machine-Seite.
+Verwenden Sie kein gelooptes Sample, um eine „MPC-Performance“ vorzutäuschen.</p>
+<h2>Unterstützte Dateien und Fallbacks</h2>
+<p>Yeban leitet Samples anhand der Endung weiter: <code>.wav</code>/<code>.wave</code>
+laufen durch die PCM-/Float-WAV-Dekodierung; andere gängige Formate (FLAC, OGG
+usw.) laufen durch den allgemeinen Decoder. Beide Pfade erhalten die Kanäle;
+Samples mit mehr als zwei Kanälen werden ausdrücklich abgelehnt, statt still auf
+Mono heruntergemischt zu werden.</p>
+<table><caption>Wie das Lesen von Samples gelingt und scheitert</caption><thead><tr><th>Situation</th><th>Verhalten von Yeban</th></tr></thead><tbody><tr><td>Mono-/Stereo-WAV, FLAC, OGG usw.</td><td>Wird normal dekodiert; Stereo behält links und rechts</td></tr><tr><td>Sample-Rate weicht vom Projekt ab</td><td>Kein Resampling; Umrechnung über die Abspielrate, ursprüngliche Rate bleibt im Bericht erhalten</td></tr><tr><td>Sample fehlt oder ist unlesbar</td><td>Fällt auf einen 440-Hz-Sinus im Speicher zurück und listet den Pfad unter „fehlend“; kein stiller Erfolg</td></tr><tr><td>Mehr als zwei Kanäle</td><td>Lehnt dieses Sample ausdrücklich ab</td></tr><tr><td><code>sample=*silence</code></td><td>Eingebautes stilles Pseudo-Sample: Die Region existiert und wird ausgelöst, erzeugt aber keinen Klang</td></tr><tr><td><code>#include</code> fehlt oder passt nicht</td><td>Das Laden läuft weiter; jedes Problem landet in include_issues</td></tr></tbody></table>
+<p>Der Fallback-Sinus ist ein Diagnosesignal, kein Ersatzklang. Ein sauberer
+440-Hz-Sinus bedeutet, dass das Sample nicht gelesen wurde; prüfen Sie die
+Liste der fehlenden Samples und korrigieren Sie Pfad oder Datei, statt am EQ zu drehen.</p>
+<p>Der SFZ-Stimmenpool jeder Spur fasst 16 Stimmen. Darüber hinaus ersetzt die
+bestehende Steal-Policy ältere Stimmen und zählt die Steals mit. Diese Obergrenze
+reicht für übliche Arrangements; bei großen Ensembles oder langen
+Release-Überlappungen ist mit Voice-Stealing zu rechnen, nicht mit unendlicher
+Polyphonie.</p>
+<figure class="manual-fig"><img src="figures/sample-library-picker.png" alt="Der Sound-Library-Manager ist geöffnet, installierte Instrumente sind gelistet, ein Eintrag bietet eine Aktion zum Laden auf die aktuelle Spur, und die aktuelle Spur ist MIDI." loading="lazy"><figcaption>Der Sound-Library-Manager ist geöffnet, installierte Instrumente sind gelistet, ein Eintrag bietet eine Aktion zum Laden auf die aktuelle Spur, und die aktuelle Spur ist MIDI.</figcaption></figure>
+<h2>Verwaltung der Sample-Bibliothek</h2>
+<p>Yeban verwaltet einen einzigen Root der Sample-Bibliothek außerhalb des
+Projektverzeichnisses. Wenn keine Bibliothek installiert ist, zeigt die
+Schaltfläche der Sample-Bibliothek im Geräte-Rack „Sample-Bibliothek herunterladen
+(ca. 9,4 GiB)“; nach der Installation wird dieselbe Schaltfläche zu
+„Sample-Bibliothek prüfen“. Downloads starten nur auf Klick des Nutzers, nie
+still im Hintergrund.</p>
+<p>Ein Paket wird vor der Installation per SHA-256 und Größe geprüft; eine
+fehlgeschlagene Prüfung schreibt nichts und hinterlässt kein halb installiertes
+Verzeichnis. Beim Löschen einer Bibliothek werden die noch daran gebundenen
+Spuren aufgelistet und es wird gewarnt, dass sie ihre Klangquelle verlieren; das
+Löschen ist ausdrücklich, keine „Cache-Bereinigung“. Pfade innerhalb der
+Bibliothek werden relativ zum Bibliotheks-Root als
+<code>assets/samples/...</code> gespeichert; sie überstehen einen Rechnerwechsel,
+solange der Root am selben Ort liegt. Absolute Pfade außerhalb der Bibliothek
+werden nicht migriert und können anderswo brechen.</p>
+<figure class="fig-placeholder" data-missing-screenshot="sfz-load-report"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>Die Ladequittung ist aufgeklappt und zeigt die Regionsanzahl, die Sample-Quelle sowie Frame-Anzahl und Energie der Prüfnote; bei einem Fehler ist eine Liste fehlender Samples oder Include-Dateien sichtbar.</figcaption><p class="fig-reason">Screenshot unavailable: the UI currently shows only a single-line summary in module-receipt-line without an expandable SFZ load report panel (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h2>Fehlerbehebung</h2>
+<ol><li><strong>Gar kein Klang</strong>: Prüfen Sie zuerst, ob die Spur tatsächlich an ein SFZ gebunden ist (nicht nur, ob oben „SFZ laden“ geklickt wurde), dann die Regionsabdeckung, dann fehlende Samples.</li><li><strong>Nur einige Tasten klingen</strong>: Prüfen Sie <code>lokey</code>/<code>hikey</code>. Geschichtete Bibliotheken schreiben meist keine Region für jeden Halbton.</li><li><strong>Alles klingt eine Oktave zu tief/hoch</strong>: Prüfen Sie <code>pitch_keycenter</code> und die Notation der Bibliothek. In der aktuellen Oberfläche gibt es keinen Oktavregler; folgen Sie zuerst dem Hinweis in der Quittung.</li><li><strong>Anschlagstärke fühlt sich falsch an</strong>: Prüfen Sie <code>amp_veltrack</code> und <code>amp_velcurve_N</code>; nicht jede Bibliothek bildet 0–127 linear ab.</li><li><strong>Nach Rechnerwechsel stumm</strong>: Prüfen Sie, ob sich der Bibliotheks-Root verschoben hat und ob das Projekt einen relativen Pfad oder einen absoluten Pfad außerhalb der Bibliothek speichert.</li><li><strong>Bibliothek installiert, Liste leer</strong>: Klicken Sie „Sample-Bibliothek prüfen“ und prüfen Sie, ob der Root beschreibbar und das Paket vollständig ist; lesen Sie eine leere Liste nicht als „keine Instrumente“.</li></ol>
+<h2>Zuordnung der Hilfethemen</h2>
+<table><caption>Zuordnung der Hilfethemen für Kapitel 4</caption><thead><tr><th>Abschnitt</th><th>Hilfeanker in der App</th></tr></thead><tbody><tr><td>Was SFZ ist – und was es nicht ist</td><td><code>sfz-what-it-is</code></td></tr><tr><td>Drei Einstiegspunkte, drei Ziele</td><td><code>sfz-entry-points</code></td></tr><tr><td>Tastenbereiche, Root-Keys und Anschlagstärke-Ebenen</td><td><code>sfz-zones-velocity</code></td></tr><tr><td>Unterstützte Dateien und Fallbacks</td><td><code>sfz-file-fallback</code></td></tr><tr><td>Verwaltung der Sample-Bibliothek</td><td><code>sfz-library-management</code></td></tr><tr><td>Fehlerbehebung</td><td><code>sfz-troubleshooting</code></td></tr></tbody></table>
+<h2>Weiterführende Literatur</h2>
+<ul><li><a href="https://sfzformat.com/opcodes/">https://sfzformat.com/opcodes/</a> — SFZ-Opcode-Referenz: Prüfen Sie die tatsächliche Bedeutung von Region, Sample, Pitch, Anschlagstärke und verwandten Feldern einzeln.</li><li><a href="https://www.soundonsound.com/techniques/sampling">https://www.soundonsound.com/techniques/sampling</a> — Sound On Sound Sampling: Vertiefen Sie Sample-Rate, Loop-Punkte, Anschlagstärke-Ebenen und Multi-Mikrofon-Sampling in der Praxis.</li></ul>
+<nav class="manual-pager"><a href="03-factory-voices.html">← Werksseitige Factory-Klänge</a><a href="05-physical-modeling.html">Instrumente mit Physical Modeling →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="04-sampling-sfz.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
-var p=CURRENT;
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

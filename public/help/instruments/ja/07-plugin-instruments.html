@@ -1,197 +1,54 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>プラグイン楽器 — 夜半 楽器・シンセサイザー — 夜半 Yeban</title>
+<title>プラグイン楽器 — Yeban インストゥルメント＆サウンドデザイン — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 楽器・シンセサイザー</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban インストゥルメント＆サウンドデザイン</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>プラグイン楽器</h1>
-<h1>プラグイン楽器</h1>
-<p><blockquote class="classquote"><p>它山之石，可以攻玉。</p>
-
-<cite>《诗经·小雅·鹤鸣》／『詩経』小雅・鶴鳴</cite>
-
-<p class="gloss">訳：他山の石も以て玉を攻（みが）くべし。注：サードパーティのプラグイン楽器は外部の音源を夜半に引き入れるが、まずはスキャン・ロード・オフライン書き出しの境界を正しく把握する必要がある。</p>
-
-</blockquote></p>
+<blockquote class="classquote"><p>它山之石，可以攻玉。</p><cite>《诗经·小雅·鹤鸣》／『詩経』小雅・鶴鳴</cite><p class="gloss">訳：他山の石も以て玉を攻（みが）くべし。注：サードパーティのプラグイン楽器は外部の音源を夜半に引き入れるが、まずはスキャン・ロード・オフライン書き出しの境界を正しく把握する必要がある。</p></blockquote>
 <p>プラグイン楽器はサードパーティの音源を Yeban（夜半）に取り込む仕組みである。ローカルの VST3 をスキャンし、インストゥルメントクラスを選択して現在の MIDI トラックにロードすると、プロジェクトに「外部楽器（ExternalInstrument）」デバイスが追加される。これは内蔵シンセサイザーや SFZ サンプラーとは同じ実装ではない。パラメータは Yeban のデバイスカード上には並ばず、リアルタイム再生でも実行されない。実際の発音はオフライン書き出しと全曲プレビューで行われる。本章はこの実際の経路に沿って解説し、「スキャンできる」ことを「リアルタイムで演奏できる」と誤記しない。</p>
 <h2>対応範囲</h2>
-<div id="tab:plugin-formats">
-<table style="width:89%;">
-<caption>プラグインフォーマットと実行範囲</caption>
-<colgroup>
-<col style="width: 16%" />
-<col style="width: 20%" />
-<col style="width: 25%" />
-<col style="width: 28%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">フォーマット</th>
-<th style="text-align: left;">スキャン</th>
-<th style="text-align: left;">ロード</th>
-<th style="text-align: left;">実行</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">VST3 インストゥルメント</td>
-<td style="text-align: left;">対応</td>
-<td style="text-align: left;">対応（<code>ExternalInstrument</code> として）</td>
-<td style="text-align: left;">リアルタイムでは非実行；オフライン書き出し／全曲プレビューで先頭の1台を実行</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">VST3 エフェクト</td>
-<td style="text-align: left;">対応</td>
-<td style="text-align: left;">対応（<code>ExternalEffect</code> として）</td>
-<td style="text-align: left;">オフライン時：先頭の非バイパス・バインド済みエフェクトが優先（本章の範囲外）</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">CLAP</td>
-<td style="text-align: left;">未提供</td>
-<td style="text-align: left;">未提供</td>
-<td style="text-align: left;">ホスト文書には「VST3 先行、CLAP は後日」と記載；現時点で CLAP の入口はなし</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">AU / Audio Unit</td>
-<td style="text-align: left;">未提供</td>
-<td style="text-align: left;">未提供</td>
-<td style="text-align: left;">パネルには VST3 のみ表示</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>プラグインフォーマットと実行範囲</caption><thead><tr><th>フォーマット</th><th>スキャン</th><th>ロード</th><th>実行</th></tr></thead><tbody><tr><td>VST3 インストゥルメント</td><td>対応</td><td>対応（<code>ExternalInstrument</code> として）</td><td>リアルタイムでは非実行；オフライン書き出し／全曲プレビューで先頭の1台を実行</td></tr><tr><td>VST3 エフェクト</td><td>対応</td><td>対応（<code>ExternalEffect</code> として）</td><td>オフライン時：先頭の非バイパス・バインド済みエフェクトが優先（本章の範囲外）</td></tr><tr><td>CLAP</td><td>未提供</td><td>未提供</td><td>ホスト文書には「VST3 先行、CLAP は後日」と記載；現時点で CLAP の入口はなし</td></tr><tr><td>AU / Audio Unit</td><td>未提供</td><td>未提供</td><td>パネルには VST3 のみ表示</td></tr></tbody></table>
 <p>UI に表示されるのは VST3 のみである。スキャン、行ステータス、パス、対象トラック、ロードボタンはすべて「プラグイン &amp; ARA」パネルにある。CLAP と AU は現在のパネルには存在しない。アーキテクチャ文書の CLAP ライセンス注記からフォーマット対応を推測してはならない。</p>
 <h2>入口とスキャン</h2>
 <p>入口は2つある。デバイスラックのローカル操作行にある「プラグイン」ボタンと、空のデバイスチェーンにある「+ プラグイン &amp; ARA…」である。どちらも同じ「プラグイン &amp; ARA」パネルを開く。</p>
-<div id="tab:plugin-panel-controls">
-<table style="width:94%;">
-<caption>プラグインパネルのスキャンおよびロード用コントロール</caption>
-<colgroup>
-<col style="width: 20%" />
-<col style="width: 30%" />
-<col style="width: 20%" />
-<col style="width: 24%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">コントロール</th>
-<th style="text-align: left;">役割</th>
-<th style="text-align: left;">値</th>
-<th style="text-align: left;">備考</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">追加スキャンディレクトリ</td>
-<td style="text-align: left;">デフォルト検索パスに追加</td>
-<td style="text-align: left;">複数はセミコロン <code>;</code> で区切る</td>
-<td style="text-align: left;">スキャンのみに影響；ロード時は別途パスゲートを通る</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">スキャン</td>
-<td style="text-align: left;">ローカル VST3 を読み取りクラスごとに1行表示</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">不良プラグインは赤い失敗行として残り、パネル全体は中断されない</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">行</td>
-<td style="text-align: left;">1クラスにつき1行</td>
-<td style="text-align: left;">クラス／ベンダー／楽器またはエフェクト／ARA／使用可能</td>
-<td style="text-align: left;">モジュールレベルの失敗ではクラス名が空になる</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">現在のトラックにロード</td>
-<td style="text-align: left;">検証ロードを行いデバイス定義を書き込む</td>
-<td style="text-align: left;">「使用可能」行のみ選択可</td>
-<td style="text-align: left;">失敗メッセージは結果行に表示；デフォルトへのフォールバックなし</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>デフォルトの検索パスはプラットフォームごとに異なる。Linux は <code>~/.vst3</code> と <code>/usr/lib/vst3</code>、macOS は <code>~/Library/Audio/Plug-Ins/VST3</code> と <code>/Library/Audio/Plug-Ins/VST3</code>、Windows は <code>%COMMONPROGRAMFILES%/VST3</code> である。追加ディレクトリはユーザーが明示的に指定し、存在しないディレクトリは黙ってスキップされる。</p>
+<table><caption>プラグインパネルのスキャンおよびロード用コントロール</caption><thead><tr><th>コントロール</th><th>役割</th><th>値</th><th>備考</th></tr></thead><tbody><tr><td>追加スキャンディレクトリ</td><td>デフォルト検索パスに追加</td><td>複数はセミコロン <code>;</code> で区切る</td><td>スキャンのみに影響；ロード時は別途パスゲートを通る</td></tr><tr><td>スキャン</td><td>ローカル VST3 を読み取りクラスごとに1行表示</td><td>—</td><td>不良プラグインは赤い失敗行として残り、パネル全体は中断されない</td></tr><tr><td>行</td><td>1クラスにつき1行</td><td>クラス／ ベンダー／ 楽器またはエフェクト／ ARA／ 使用可能</td><td>モジュールレベルの失敗ではクラス名が空になる</td></tr><tr><td>現在のトラックにロード</td><td>検証ロードを行いデバイス定義を書き込む</td><td>「使用可能」行のみ選択可</td><td>失敗メッセージは結果行に表示；デフォルトへのフォールバックなし</td></tr></tbody></table>
+<p>デフォルトの検索パスはプラットフォームごとに異なる。Linux は <code>\textasciitilde/.vst3</code> と <code>/usr/lib/vst3</code>、macOS は <code>\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3</code> と <code>/Library/Audio/Plug-Ins/VST3</code>、Windows は <code>%COMMON\allowbreak PROGRAMFILES%/\allowbreak VST3</code> である。追加ディレクトリはユーザーが明示的に指定し、存在しないディレクトリは黙ってスキップされる。</p>
 <p>注意：スキャン対象ディレクトリは自動的にロード許可ディレクトリになるわけではない。パスゲートが認識するルートは、環境変数 <code>YEBAN_VST3_PATHS</code> とプラットフォームのデフォルトルートを合わせた集合である。パネル内で入力した追加ディレクトリはスキャンにのみ参加し、そのルート集合には含まれない。追加ディレクトリで見つかったプラグインをロードするには、そのディレクトリを <code>YEBAN_VST3_PATHS</code> に追加してアプリケーションを再起動する必要がある。そうしないと「スキャンされたがロードが拒否される」ことになる。</p>
 <h2>ロード契約</h2>
 <p>ロードとは単に「ファイルパスをプロジェクトに書き込む」ことではなく、以下の3つのゲートを通過する。</p>
-<ol>
-<li><p><strong>形状（Shape）</strong>：<code>.vst3</code> バンドルまたはプラットフォーム固有の動的ライブラリ拡張子のみを受け付ける。</p></li>
-<li><p><strong>正規化（Canonicalization）</strong>：パスが実在しなければならず、シンボリックリンクは正規化された形で検査され、ルート外への脱出は許されない。</p></li>
-<li><p><strong>出自（Origin）</strong>：正規化されたパスがプラグインルート（<code>YEBAN_VST3_PATHS</code>＋プラットフォームデフォルト）の配下に収まっていなければならない。</p></li>
-</ol>
+<ol><li><strong>形状（Shape）</strong>：<code>.vst3</code> バンドルまたはプラットフォーム固有の動的ライブラリ拡張子のみを受け付ける。</li><li><strong>正規化（Canonicalization）</strong>：パスが実在しなければならず、シンボリックリンクは正規化された形で検査され、ルート外への脱出は許されない。</li><li><strong>出自（Origin）</strong>：正規化されたパスがプラグインルート（<code>YEBAN_VST3_PATHS</code>＋プラットフォームデフォルト）の配下に収まっていなければならない。</li></ol>
 <p>これらを通過して初めて検証ロードが走る。ホストはモジュールを開き、指定クラス（クラス名未指定時は最初のインストゥルメントクラス）をアクティベートする。失敗した場合は元のエラーをそのまま返し、デフォルトのプラグインへフォールバックすることは決してない。成功すると、プロジェクトに <code>ExternalInstrument</code> デバイスが書き込まれる。</p>
-<p>- デバイス名 ＝ プラグインのインスタンス名； - <code>latency_samples</code> ＝ プラグインが報告したレイテンシー（トラックの PDC に算入）； - <code>plugin</code> バインディング ＝ パス、クラス名、およびロード時に取得された状態スナップショット； - <code>params</code> は空 —— Yeban はプラグインパラメータを独自の DeviceParams にマッピングしない。</p>
+<p>- デバイス名 ＝ プラグインのインスタンス名；
+- <code>latency_samples</code> ＝ プラグインが報告したレイテンシー（トラックの PDC に算入）；
+- <code>plugin</code> バインディング ＝ パス、クラス名、およびロード時に取得された状態スナップショット；
+- <code>params</code> は空 —— Yeban はプラグインパラメータを独自の DeviceParams にマッピングしない。</p>
 <p>状態スナップショットはロードした瞬間に取得され、プロセッサ状態とコントローラ blob がバインディングにエンコードされる。取得に失敗してもロード自体は失敗しないが、プロジェクトには空の状態が保存され、次回開いたときはプラグインのデフォルト状態に戻る。レンダリング時に破損した状態を復元しようとした場合は、黙ってデフォルトでレンダリングするのではなく、明示的にエラーで失敗する。</p>
 <h2>実行：リアルタイムでは鳴らず、書き出し時に鳴る</h2>
 <p>ここが本章で最も重要な境界である。<strong>ロードは登録のみを行い、リアルタイム再生ではプラグインを実行しない。</strong>リアルタイムエンジンにはロックフリーなプラグインインスタンスのライフサイクルがなく、トラック上の内蔵音源（ポリシンセ、ドラムマシン、または SFZ）を鳴らす。トラックに外部楽器だけがあり内蔵音源パラメータがない場合、リアルタイムモニターで鳴るのはデフォルトのポリシンセであり、プラグインの音ではない——ライブモニターの音でプラグインを判断してはならない。</p>
 <p>オフライン書き出しと全曲プレビューではプラグインが実行される。トラック上で最初の非バイパスかつバインド済みの外部楽器が、エンジン内蔵シンセやサンプラーバインディングに優先して採用される。2台目のバインド済みデバイスや未バインドのデバイスが黙って取って代わることはなく、レンダリングレシートに「2台目のバインド済みデバイス（先頭が優先）」または「未バインドのプラグイン」として記録される。バインド済みデバイスのロードに失敗した場合は、内蔵音源へフォールバックすることなくレンダリングが明示的に失敗する。</p>
-<div class="center">
-
-</div>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">VST3 スキャン</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">使用可能行<br>楽器を選択</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">パスゲート<br>検証ロード</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ExternalInstrument<br>バインド+遅延+状態</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">リアルタイム：非実行<br>内蔵音源が発音</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">オフライン書き出し/全曲プレビュー<br>先頭の1台が優先</span></div></figure>
 <h2>パネルの使い方</h2>
+<figure class="manual-fig"><img src="figures/plugin-panel-scan.png" alt="「プラグイン &amp;amp; ARA」パネルを開いた状態：左側の VST3 一覧にクラス、ベンダー、楽器／エフェクト、使用可能／失敗ステータス、およびパスが表示される。" loading="lazy"><figcaption>「プラグイン &amp; ARA」パネルを開いた状態：左側の VST3 一覧にクラス、ベンダー、楽器／エフェクト、使用可能／失敗ステータス、およびパスが表示される。</figcaption></figure>
+<figure class="manual-fig"><img src="figures/plugin-panel-load.png" alt="パネルで使用可能な楽器行を選択した状態：下部に「対象トラック：&amp;lt;名前&amp;gt;」が表示され、「現在のトラックにロード」ボタンが有効になり、結果行に登録のみの旨が表示される。" loading="lazy"><figcaption>パネルで使用可能な楽器行を選択した状態：下部に「対象トラック：&lt;名前&gt;」が表示され、「現在のトラックにロード」ボタンが有効になり、結果行に登録のみの旨が表示される。</figcaption></figure>
+<figure class="fig-placeholder" data-missing-screenshot="device-rack-plugin-instrument"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>デバイスラック内の現在トラックのデバイスカード：プラグイン楽器名とレイテンシー読取値が表示され、プラグインパラメータパネルは存在しない。</figcaption><p class="fig-reason">Screenshot unavailable: no real VST3 instrument plugin is available in standard scan paths to populate the device card (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
 <h2>ARA はプラグイン楽器ではない</h2>
 <p>パネルの右側は ARA セッション用である。プラグインのパスと wav をバインドし、セッションをクエリし、出力をレンダリングする。これはトラック内オーディオの解析／レンダリングを扱うものであり、「プラグインを楽器として MIDI トラックにマウントする」機能ではない。ARA セッションの上限は 64 件である。本章では ARA のバインドやレンダリング手順には立ち入らず、同じパネルを共有しているものの別の処理系統であることを示すにとどめる。</p>
 <h2>境界とリスク</h2>
-<ul>
-<li><p><strong>リアルタイム実行はされない。</strong> プラグインが動作するのはオフライン書き出し／全曲プレビュー時のみであり、リアルタイムモニターでは内蔵音源（場合によってはデフォルトのポリシンセ）が鳴る。</p></li>
-<li><p><strong>常駐プラグインエディターはない。</strong> パネルが行うのはスキャン、ロード、状態スナップショットのみである。プラグイン自身の GUI は表示されず、Yeban 側へのパラメータマッピングもないため、ロード後に「プラグイン画面を開いてツマミを回す」ことはできない。</p></li>
-<li><p><strong>状態取得はロード時のみ。</strong> ロード後にプラグイン内部の状態が変化しても自動では書き戻されない。再ロードするか、将来のエディター接続を待つ必要がある。</p></li>
-<li><p><strong>プロセス間クラッシュ分離はない。</strong> フェーズ1はインプロセス・ホストであり、アーキテクチャ上のプロセス分離／共有メモリ／ウォッチドッグはフェーズ2の計画である。スキャンやオフラインレンダリング中に不良プラグインがクラッシュするとアプリケーションプロセス自体に影響しうるため、サンドボックスと見なしてはならない。</p></li>
-<li><p><strong>CLAP／AU は未提供。</strong> 一覧に出るのは VST3 のみである。アーキテクチャのライセンス記述からフォーマット対応を推測しないこと。</p></li>
-<li><p><strong>デバイスラックの「商用プラグインホスト [v2.0.0・未実装]」は旧プレースホルダーである。</strong> これは将来のプロセス分離型商用ホストを指すものであり、現在の VST3 登録パネルのことではない。実際の入口は下部ドックの「プラグイン」ボタンまたは空チェーンの「+ プラグイン &amp; ARA…」である。</p></li>
-<li><p><strong>2台目の外部楽器は1台目を置き換えない。</strong> 先頭の非バイパス・バインド済みデバイスが優先され、残りはレシートに記録される。暗黙の音源差し替えは行われない。</p></li>
-<li><p><strong>追加スキャンディレクトリはロード許可ルートではない。</strong> ロードするには、そのディレクトリが <code>YEBAN_VST3_PATHS</code> に含まれている必要がある。</p></li>
-</ul>
+<ul><li><strong>リアルタイム実行はされない。</strong> プラグインが動作するのはオフライン書き出し／全曲プレビュー時のみであり、リアルタイムモニターでは内蔵音源（場合によってはデフォルトのポリシンセ）が鳴る。</li><li><strong>常駐プラグインエディターはない。</strong> パネルが行うのはスキャン、ロード、状態スナップショットのみである。プラグイン自身の GUI は表示されず、Yeban 側へのパラメータマッピングもないため、ロード後に「プラグイン画面を開いてツマミを回す」ことはできない。</li><li><strong>状態取得はロード時のみ。</strong> ロード後にプラグイン内部の状態が変化しても自動では書き戻されない。再ロードするか、将来のエディター接続を待つ必要がある。</li><li><strong>プロセス間クラッシュ分離はない。</strong> フェーズ1はインプロセス・ホストであり、アーキテクチャ上のプロセス分離／共有メモリ／ウォッチドッグはフェーズ2の計画である。スキャンやオフラインレンダリング中に不良プラグインがクラッシュするとアプリケーションプロセス自体に影響しうるため、サンドボックスと見なしてはならない。</li><li><strong>CLAP／AU は未提供。</strong> 一覧に出るのは VST3 のみである。アーキテクチャのライセンス記述からフォーマット対応を推測しないこと。</li><li><strong>デバイスラックの「商用プラグインホスト [v2.0.0・未実装]」は旧プレースホルダーである。</strong> これは将来のプロセス分離型商用ホストを指すものであり、現在の VST3 登録パネルのことではない。実際の入口は下部ドックの「プラグイン」ボタンまたは空チェーンの「+ プラグイン &amp; ARA…」である。</li><li><strong>2台目の外部楽器は1台目を置き換えない。</strong> 先頭の非バイパス・バインド済みデバイスが優先され、残りはレシートに記録される。暗黙の音源差し替えは行われない。</li><li><strong>追加スキャンディレクトリはロード許可ルートではない。</strong> ロードするには、そのディレクトリが <code>YEBAN_VST3_PATHS</code> に含まれている必要がある。</li></ul>
 <h2>ヘルプトピック対応表</h2>
-<table style="width:88%;">
-<caption>第7章のヘルプトピック対応表</caption>
-<colgroup>
-<col style="width: 40%" />
-<col style="width: 48%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">アプリ内ヘルプアンカー</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">対応範囲</td>
-<td style="text-align: left;"><code>plugin-formats</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">入口とスキャン</td>
-<td style="text-align: left;"><code>plugin-scan</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">ロード契約</td>
-<td style="text-align: left;"><code>plugin-load-contract</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">実行：リアルタイムでは鳴らず、書き出し時に鳴る</td>
-<td style="text-align: left;"><code>plugin-execution</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">パネルの使い方</td>
-<td style="text-align: left;"><code>plugin-workflow</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">ARA はプラグイン楽器ではない</td>
-<td style="text-align: left;"><code>plugin-ara-boundary</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">境界とリスク</td>
-<td style="text-align: left;"><code>plugin-limits</code></td>
-</tr>
-</tbody>
-</table>
-<h2 class="unnumbered" id="さらに学ぶために">さらに学ぶために</h2>
-<ul>
-<li><p><a href="https://github.com/gradetwo/yeban" class="uri">https://github.com/gradetwo/yeban</a> — Yeban リポジトリ：README とソースコードから、プラグインのスキャン、ロード、オフラインレンダリングの実際の境界を確認する。</p></li>
-<li><p><a href="https://www.steinberg.net/cubase/" class="uri">https://www.steinberg.net/cubase/</a> — Steinberg Cubase：VST3 ホストの視点から、プラグインフォーマット、スキャン、プロジェクト互換性を理解する。</p></li>
-</ul>
-<figure class="manual-fig"><img src="figures/plugin-panel-scan.png" alt="The "Plugins and ARA" panel is open; the left VST3 list shows class, vendor, instrument/effect, usable/failed state, and path." loading="lazy"><figcaption>The "Plugins and ARA" panel is open; the left VST3 list shows class, vendor, instrument/effect, usable/failed state, and path.</figcaption></figure>
-<figure class="manual-fig"><img src="figures/plugin-panel-load.png" alt="The panel has a usable instrument row selected; the bottom shows "Target track: <name>", the load button is enabled, and the result line shows the "registration only" note." loading="lazy"><figcaption>The panel has a usable instrument row selected; the bottom shows "Target track: <name>", the load button is enabled, and the result line shows the "registration only" note.</figcaption></figure>
+<table><caption>第7章のヘルプトピック対応表</caption><thead><tr><th>節</th><th>アプリ内ヘルプアンカー</th></tr></thead><tbody><tr><td>対応範囲</td><td><code>plugin-formats</code></td></tr><tr><td>入口とスキャン</td><td><code>plugin-scan</code></td></tr><tr><td>ロード契約</td><td><code>plugin-load-contract</code></td></tr><tr><td>実行：リアルタイムでは鳴らず、書き出し時に鳴る</td><td><code>plugin-execution</code></td></tr><tr><td>パネルの使い方</td><td><code>plugin-workflow</code></td></tr><tr><td>ARA はプラグイン楽器ではない</td><td><code>plugin-ara-boundary</code></td></tr><tr><td>境界とリスク</td><td><code>plugin-limits</code></td></tr></tbody></table>
+<h2>さらに学ぶために</h2>
+<ul><li><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — Yeban リポジトリ：README とソースコードから、プラグインのスキャン、ロード、オフラインレンダリングの実際の境界を確認する。</li><li><a href="https://www.steinberg.net/cubase/">https://www.steinberg.net/cubase/</a> — Steinberg Cubase：VST3 ホストの視点から、プラグインフォーマット、スキャン、プロジェクト互換性を理解する。</li></ul>
+<nav class="manual-pager"><a href="06-drum-machine.html">← ドラムマシン</a><a href="08-sound-design-exercises.html">サウンドデザイン演習 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="07-plugin-instruments.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

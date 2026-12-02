@@ -1,481 +1,74 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バスとマスタリング入門 — 夜半 ミキシング — 夜半 Yeban</title>
+<title>バスとマスタリング入門 — Yeban ミキシング＆マスタリング — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ミキシング</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban ミキシング＆マスタリング</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>バスとマスタリング入門</h1>
-<h1>バスとマスタリング入門</h1>
-<p><blockquote class="classquote"><p>治大国若烹小鲜。</p>
-
-<cite>《老子·第六十章》 / Laozi, Chapter 60</cite>
-
-<p class="gloss">日本語訳: 大国を治めるのは小魚を煮るようなものである。注: マスタリングはマスターバスへの軽い接触であり、かき混ぜすぎるとミックスが壊れる。</p>
-
-</blockquote></p>
+<blockquote class="classquote"><p>治大国若烹小鲜。</p><cite>《老子·第六十章》 / Laozi, Chapter 60</cite><p class="gloss">日本語訳: 大国を治めるのは小魚を煮るようなものである。注: マスタリングはマスターバスへの軽い接触であり、かき混ぜすぎるとミックスが壊れる。</p></blockquote>
 <p>バスは複数のトラックが出会い、まとめて処理される場所である。マスタリングは曲が建物を出る前の最後のバス処理と納品確認である。Yeban に独立したマスタリングスイートはない。実在する入口は三つである。AUXリターントラック（<code>AuxReturn</code>）、フェーダーとインサートチェーンを持つマスターバス（<code>Master</code>）、そしてバスリミッター、フォーマット設定、書き出し後の測定行を持つ書き出しダイアログである。ラウドネス目標、トゥルーピークのシーリング、ラウドネス正規化は CLI／MCP 経路にだけ存在する。GUI にそれらのフィールドはなく、この章はそうでないふりをしない。</p>
 <h2>トラックからファイルへの信号流</h2>
-<p>バス経路は一文に縮められる。トラックのデバイスチェーン <span class="math inline">→</span> トラックフェーダー／パン <span class="math inline">→</span> センドエッジ <span class="math inline">→</span> AUXリターン <span class="math inline">→</span> マスター合算 <span class="math inline">→</span> マスターフェーダー <span class="math inline">→</span> マスターインサートチェーン <span class="math inline">→</span> 書き出しリミッター（任意） <span class="math inline">→</span> 量子化／ディザ <span class="math inline">→</span> WAV。</p>
-<div class="center">
-
-</div>
+<p>バス経路は一文に縮められる。トラックのデバイスチェーン <span class="math-inline">→</span> トラックフェーダー／パン <span class="math-inline">→</span> センドエッジ <span class="math-inline">→</span> AUXリターン <span class="math-inline">→</span> マスター合算 <span class="math-inline">→</span> マスターフェーダー <span class="math-inline">→</span> マスターインサートチェーン <span class="math-inline">→</span> 書き出しリミッター（任意） <span class="math-inline">→</span> 量子化／ディザ <span class="math-inline">→</span> WAV。</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">トラック<br>デバイスチェーン <span class="math-inline">→</span> フェーダー</span><span class="diagram-chip">AUXリターン<br>センドエッジ <span class="math-inline">→</span> FX</span><span class="diagram-chip">マスター合算<br>トラック＋AUXリターン</span><span class="diagram-chip">マスターフェーダー<br>インサートチェーンの前</span><span class="diagram-chip">マスターインサート<br>EQ／コンプ／リバーブ</span><span class="diagram-chip">書き出しリミッター<br>任意、固定</span><span class="diagram-chip">量子化／ディザ<br>WAV</span></div></figure>
 <p>マスターフェーダーはインサートチェーンの<strong>前</strong>にあり、後ではない。フェーダーを上げると EQ、コンプレッション、リバーブへ入るレベルも上がる。書き出しリミッターはインサートの後の最終段である。マスターフェーダーでリミッターを補償しない。マスタリングゲインとして扱わない。フェーダーはインサートチェーンへのドライブを変え、リミッターは最終シーリングを変える。</p>
 <h2>AUXリターンとセンド</h2>
 <p>AUXリターントラックは種別 <code>AuxReturn</code> を持ち、楽器を置くためではなく、合算と共有処理のために存在する。作成入口は二つある。</p>
-<ul>
-<li><p>トラックメニューの「+ New auxiliary bus track」</p></li>
-<li><p>デバイスラックのセンド領域にある「+ Aux return」ボタン</p></li>
-</ul>
+<ul><li>トラックメニューの「+ New auxiliary bus track」</li><li>デバイスラックのセンド領域にある「+ Aux return」ボタン</li></ul>
 <p>存在したら、表示トラックのデバイスラックを開き、「New send」をクリックし、その AUXリターンを送り先に選ぶ。センドエッジは一つのゲインフィールド <code>gain_db</code> を運び、プリ／ポスト切替はない。UI に「フェーダー前／後のセンドポイント」選択はないので、他の DAW のプリ／ポスト慣習を仮定しない。</p>
+<figure class="fig-placeholder" data-missing-screenshot="bus-aux-send"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>デバイスラックのセンド領域に、AUXリターンへのセンドエッジが表示され、AUXエフェクトチェーンとセンドゲインが見えている</figcaption><p class="fig-reason">Screenshot unavailable: bus aux-send strips currently reside in an inactive compatibility block (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
 <p>AUXリターンは複数トラックで共有する処理に使う。</p>
-<div id="tab:aux-return-uses">
-<table style="width:90%;">
-<caption>AUXリターンのよくある用途</caption>
-<colgroup>
-<col style="width: 22%" />
-<col style="width: 30%" />
-<col style="width: 38%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">用途</th>
-<th style="text-align: left;">どこに</th>
-<th style="text-align: left;">理由</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">共有リバーブ</td>
-<td style="text-align: left;">AUXリターンにリバーブ。レベルはセンドエッジゲインで</td>
-<td style="text-align: left;">複数トラックが一つのリバーブへ送られ、一つの残響を共有する。全トラックに同じリバーブを挿さない</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">共有ディレイ</td>
-<td style="text-align: left;">AUXリターンにディレイ</td>
-<td style="text-align: left;">整列用に一つのディレイ時間／フィードバック</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">グループコンプレッション</td>
-<td style="text-align: left;">複数トラックを一つの AUXリターンへ送り、その後マスターへ</td>
-<td style="text-align: left;">曲全体ではなくそのグループだけを圧縮する。AUXフェーダーはグループを操作する</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>AUXリターンのよくある用途</caption><thead><tr><th>用途</th><th>どこに</th><th>理由</th></tr></thead><tbody><tr><td>共有リバーブ</td><td>AUXリターンにリバーブ。レベルはセンドエッジゲインで</td><td>複数トラックが一つのリバーブへ送られ、一つの残響を共有する。全トラックに同じリバーブを挿さない</td></tr><tr><td>共有ディレイ</td><td>AUXリターンにディレイ</td><td>整列用に一つのディレイ時間／フィードバック</td></tr><tr><td>グループコンプレッション</td><td>複数トラックを一つの AUXリターンへ送り、その後マスターへ</td><td>曲全体ではなくそのグループだけを圧縮する。AUXフェーダーはグループを操作する</td></tr></tbody></table>
 <p>共有リバーブでは、リバーブデバイスをウェット中心、ドライを少なく設定する。ドライ信号は音源トラックからマスターへ直接流れ続ける。そうでなければ同じドライ信号が AUXリターンにも現れ、二重ドライになる。センドエッジゲインは絶対 dB であり、パーセントではない。下げるとリバーブへ入るレベルが下がるが、音源トラックの直接経路は変わらない。</p>
 <h2>マスターバスチェーン</h2>
 <p>マスターバストラックは種別 <code>Master</code> を持つ。選択して <code>F9</code> を押すとデバイスラックが開き、インサートチェーンが見える。<code>X</code> または <code>F8</code> を押すとミキサーコンソールが開き、マスターフェーダー、メーター、チャンネルストリップが見える。</p>
 <p>マスターバスにできること:</p>
-<div id="tab:master-stages">
-<table style="width:90%;">
-<caption>マスターバスの各段の用途と、用途でないもの</caption>
-<colgroup>
-<col style="width: 22%" />
-<col style="width: 34%" />
-<col style="width: 34%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">段</th>
-<th style="text-align: left;">入口</th>
-<th style="text-align: left;">使わない用途</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">合算</td>
-<td style="text-align: left;">ルーティンググラフが全トラック／AUXリターンを <code>Master</code> へ送る</td>
-<td style="text-align: left;">一つのトラックの周波数特性やダイナミクスを直す</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">フェーダー</td>
-<td style="text-align: left;">ミキサーコンソール（F8／X）のマスターフェーダー</td>
-<td style="text-align: left;">リミッターやラウドネス正規化の代わり</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">インサートチェーン</td>
-<td style="text-align: left;">マスターデバイスラックの EQ、コンプレッサー、リバーブ、ディレイ、リミッターなど</td>
-<td style="text-align: left;">長い「マスタリングプリセット」を積む。各デバイスには明示された理由が必要</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">書き出しリミッター</td>
-<td style="text-align: left;">書き出しダイアログのバスリミッタースイッチ</td>
-<td style="text-align: left;">調整可能なマスタリングリミッター。固定で書き出しごと</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>マスターバスの各段の用途と、用途でないもの</caption><thead><tr><th>段</th><th>入口</th><th>使わない用途</th></tr></thead><tbody><tr><td>合算</td><td>ルーティンググラフが全トラック／AUXリターンを <code>Master</code> へ送る</td><td>一つのトラックの周波数特性やダイナミクスを直す</td></tr><tr><td>フェーダー</td><td>ミキサーコンソール（F8／X）のマスターフェーダー</td><td>リミッターやラウドネス正規化の代わり</td></tr><tr><td>インサートチェーン</td><td>マスターデバイスラックのクイック挿入は EQ とリバーブのみ。コンプレッサー、ディレイ、リミッターは ops/MCP の insertDevice かユーザープリセットでマスターバスに入れる（コンプレッサーはトラックメニューから Aux リターンにも挿せる）</td><td>長い「マスタリングプリセット」を積む。各デバイスには明示された理由が必要</td></tr><tr><td>書き出しリミッター</td><td>書き出しダイアログのバスリミッタースイッチ</td><td>調整可能なマスタリングリミッター。固定で書き出しごと</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/master-bus-chain.png" alt="ミキサーコンソールでマスターバスが選択され、マスターフェーダー、メーター、デバイスラックのマスターインサートチェーンが見えている" loading="lazy"><figcaption>ミキサーコンソールでマスターバスが選択され、マスターフェーダー、メーター、デバイスラックのマスターインサートチェーンが見えている</figcaption></figure>
 <p>バス処理は「まず音源を直し、その後バスを直す」から始まる。明るすぎる、大きすぎる、低域が重すぎる単一トラックは、そのトラックの EQ／コンプレッサー／フェーダーで直す。マスターは全トラックに共通する問題、すなわち全体のダイナミクス、全体の音色バランス、全体の空間だけを扱うべきである。マスターで低域を 3 dB 下げることは、複数トラックの過剰な低域の代償を払うことが多く、その修正は次のアレンジへ引き継がれない。</p>
 <h3>よくある三つのバス段</h3>
-<ol>
-<li><p><strong>マスター EQ</strong>: 小さな修正だけ。チャンネルストリップのローカットで 20〜30 Hz 以下の可聴外／DC 付近のエネルギーを除く。ミックス全体が明るすぎる、または暗すぎるときだけ、ミッド／ハイを 1〜2 dB 動かす。マスターで単一トラックの問題を掃引しない。</p></li>
-<li><p><strong>マスターコンプレッション</strong>: コンプレッサーを接着剤として使い、通常はゲインリダクション 1〜3 dB だけ。2:1 付近から始め、トランジェントを掴まないアタック、ポンピングしないリリースにする。コンプレッサーはインサートチェーン内にあり、フェーダーはその前なので、フェーダーを上げるとコンプレッサーの入力が変わる。まずフェーダー、次にしきい値を設定する。</p></li>
-<li><p><strong>マスターリミッティング</strong>: リミッターデバイスはしきい値、シーリング、リリース、ルックアヘッド、トゥルーピークスイッチを持つ。書き出しダイアログのバスリミッターは別の固定スイッチである。両方を知らずにオンにしない。二つのリミッティング段になり、二つ目は調整できない。</p></li>
-</ol>
+<ol><li><strong>マスター EQ</strong>: 小さな修正だけ。チャンネルストリップのローカットで 20〜30 Hz 以下の可聴外／DC 付近のエネルギーを除く。ミックス全体が明るすぎる、または暗すぎるときだけ、ミッド／ハイを 1〜2 dB 動かす。マスターで単一トラックの問題を掃引しない。</li><li><strong>マスターコンプレッション</strong>: コンプレッサーを接着剤として使い、通常はゲインリダクション 1〜3 dB だけ。2:1 付近から始め、トランジェントを掴まないアタック、ポンピングしないリリースにする。コンプレッサーはインサートチェーン内にあり、フェーダーはその前なので、フェーダーを上げるとコンプレッサーの入力が変わる。まずフェーダー、次にしきい値を設定する。</li><li><strong>マスターリミッティング</strong>: リミッターデバイスはしきい値、シーリング、リリース、ルックアヘッド、トゥルーピークスイッチを持つ。書き出しダイアログのバスリミッターは別の固定スイッチである。両方を知らずにオンにしない。二つのリミッティング段になり、二つ目は調整できない。</li></ol>
 <h3>二つのリミッターは同じリミッターではない</h3>
-<div id="tab:limiters">
-<table style="width:92%;">
-<caption>デバイスチェーンリミッター、書き出しリミッター、ラウドネス正規化は別物</caption>
-<colgroup>
-<col style="width: 18%" />
-<col style="width: 27%" />
-<col style="width: 27%" />
-<col style="width: 20%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;"></th>
-<th style="text-align: left;">デバイスチェーンのリミッター</th>
-<th style="text-align: left;">書き出しダイアログのリミッター</th>
-<th style="text-align: left;">ラウドネス正規化</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">位置</td>
-<td style="text-align: left;">マスターインサートチェーン内</td>
-<td style="text-align: left;">マスターフェーダー／オートメーションの後、量子化の前</td>
-<td style="text-align: left;">レンダリング後、量子化の前</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">パラメータ</td>
-<td style="text-align: left;">しきい値／シーリング／リリース／ルックアヘッド／トゥルーピーク</td>
-<td style="text-align: left;">固定 0.9 しきい値、0.95 シーリング、33フレームルックアヘッド、トゥルーピーク検出オフ</td>
-<td style="text-align: left;">目標 LUFS＋トゥルーピークシーリング（CLI／MCP）</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">初期値</td>
-<td style="text-align: left;">挿入されたときだけ存在</td>
-<td style="text-align: left;">オフ</td>
-<td style="text-align: left;">目標なし、動作なし</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">調整</td>
-<td style="text-align: left;">デバイスパラメータ</td>
-<td style="text-align: left;">オン／オフのみ</td>
-<td style="text-align: left;">目標とシーリング</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">プロジェクト保存</td>
-<td style="text-align: left;">あり（デバイスチェーン）</td>
-<td style="text-align: left;">なし（書き出しごとの修飾）</td>
-<td style="text-align: left;">なし（書き出しごとの修飾）</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>書き出しダイアログのリミッターは33フレームのルックアヘッドを持ち、書き出し経路がその33フレームを補償するので、出力長とタイムラインは変わらない。リニア 0.95 のシーリングは約 <span class="math inline"> − 0.45</span> dBFS、0.9 のしきい値は約 <span class="math inline"> − 0.92</span> dBFS である。トゥルーピークのオーバーサンプリングは行わないため、「トゥルーピークが <span class="math inline"> − 1</span> dBTP 未満」を保証できない。保証が必要なら書き出し後の測定を読み、CLI／MCP のラウドネス正規化／トゥルーピークシーリングを使う。</p>
+<table><caption>デバイスチェーンリミッター、書き出しリミッター、ラウドネス正規化は別物</caption><thead><tr><th></th><th>デバイスチェーンのリミッター</th><th>書き出しダイアログのリミッター</th><th>ラウドネス正規化</th></tr></thead><tbody><tr><td>位置</td><td>マスターインサートチェーン内</td><td>マスターフェーダー／ オートメーションの後、量子化の前</td><td>レンダリング後、量子化の前</td></tr><tr><td>パラメータ</td><td>しきい値／ シーリング／ リリース／ ルックアヘッド／ トゥルーピーク</td><td>固定 0.9 しきい値、0.95 シーリング、33フレームルックアヘッド、トゥルーピーク検出オフ</td><td>目標 LUFS＋トゥルーピークシーリング（CLI／MCP）</td></tr><tr><td>初期値</td><td>挿入されたときだけ存在</td><td>オフ</td><td>目標なし、動作なし</td></tr><tr><td>調整</td><td>デバイスパラメータ</td><td>オン／オフのみ</td><td>目標とシーリング</td></tr><tr><td>プロジェクト保存</td><td>あり（デバイスチェーン）</td><td>なし（書き出しごとの修飾）</td><td>なし（書き出しごとの修飾）</td></tr></tbody></table>
+<p>書き出しダイアログのリミッターは33フレームのルックアヘッドを持ち、書き出し経路がその33フレームを補償するので、出力長とタイムラインは変わらない。リニア 0.95 のシーリングは約 <span class="math-inline">-0.45</span> dBFS、0.9 のしきい値は約 <span class="math-inline">-0.92</span> dBFS である。トゥルーピークのオーバーサンプリングは行わないため、「トゥルーピークが <span class="math-inline">-1</span> dBTP 未満」を保証できない。保証が必要なら書き出し後の測定を読み、CLI／MCP のラウドネス正規化／トゥルーピークシーリングを使う。</p>
 <h2>ラウドネス表示：UI と書き出しは同じではない</h2>
 <p>Yeban の UI は「LUFS」という文字を表示するが、ライブ表示と書き出し表示は分けて扱わなければならない。</p>
-<div id="tab:loudness-readings">
-<table style="width:92%;">
-<caption>UI の LUFS と書き出し後の測定</caption>
-<colgroup>
-<col style="width: 24%" />
-<col style="width: 30%" />
-<col style="width: 38%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">表示</th>
-<th style="text-align: left;">由来</th>
-<th style="text-align: left;">納品基準になり得るか</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">ミキサーのマスター LUFS</td>
-<td style="text-align: left;">マスターの平滑化 RMS から 0.691 dB を引いた値</td>
-<td style="text-align: left;">粗いレベルの目安のみ。BS.1770 のゲート付き積分ラウドネスではないので、これから「曲は <span class="math inline"> − 14</span> LUFS」と報告しない</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">コントロールルームの短期 LUFS</td>
-<td style="text-align: left;">同じマスター表示</td>
-<td style="text-align: left;">同じ。3秒の短期窓もゲーティングもない</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">コントロールルームの積分 LUFS</td>
-<td style="text-align: left;">現行ビルドでは実行時更新なし。UI の既定文字列のみ</td>
-<td style="text-align: left;">表示ではない。証拠としてスクリーンショットを撮らない</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">コントロールルームの dBTP</td>
-<td style="text-align: left;">実行時更新なし。UI の既定文字列のみ</td>
-<td style="text-align: left;">表示ではない。トゥルーピークは書き出し後の測定にだけ存在する</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">書き出し後の測定</td>
-<td style="text-align: left;">16<span class="math inline">×</span> トゥルーピーク、ゲート付き積分 LUFS、LRA</td>
-<td style="text-align: left;">唯一使える納品表示。測定不能値は「not measured」と表示される</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>これは名前の細かい話ではない。マスター表示は「平滑化 RMS から 0.691 dB を引いた値」であり、BS.1770 の K特性、ゲーティング、400 ms／3 s 窓がない。プログラムがどれくらい大きいかの目安にはなるが、「この曲が <span class="math inline"> − 14</span> LUFS に達する」ことを証明できない。コントロールルームの積分 LUFS と dBTP フィールドには現行ビルドで実行時ライターがない。既定文字列はプレースホルダーである。納品表示を得るには一度書き出し、測定行を読む。</p>
+<table><caption>UI の LUFS と書き出し後の測定</caption><thead><tr><th>表示</th><th>由来</th><th>納品基準になり得るか</th></tr></thead><tbody><tr><td>ミキサーのマスター LUFS</td><td>BS.1770 のモーメンタリー読値（K 特性、400 ms スライディングウィンドウ）</td><td>粗いレベルの目安のみ。BS.1770 のゲート付き積分ラウドネスではないので、これから「曲は <span class="math-inline">-14</span> LUFS」と報告しない</td></tr><tr><td>コントロールルームの短期 LUFS</td><td>同じマスター表示</td><td>同じ。3秒の短期窓もゲーティングもない</td></tr><tr><td>コントロールルームの積分 LUFS</td><td>現行ビルドでは実行時更新なし。UI の既定文字列のみ</td><td>表示ではない。証拠としてスクリーンショットを撮らない</td></tr><tr><td>コントロールルームの dBTP</td><td>実行時更新なし。UI の既定文字列のみ</td><td>表示ではない。トゥルーピークは書き出し後の測定にだけ存在する</td></tr><tr><td>書き出し後の測定</td><td>16<span class="math-inline">×</span> トゥルーピーク、ゲート付き積分 LUFS、LRA</td><td>唯一使える納品表示。測定不能値は「not measured」と表示される</td></tr></tbody></table>
+<p>これは名前の細かい話ではない。マスター表示は BS.1770 のモーメンタリー読値（K 特性、400 ms スライディングウィンドウ）であり、ゲート付き積分でも 3 s 短時間窓でもない。プログラムがどれくらい大きいかの目安にはなるが、「この曲が <span class="math-inline">-14</span> LUFS に達する」ことを証明できない。コントロールルームの積分 LUFS と dBTP フィールドには現行ビルドで実行時ライターがない。既定文字列はプレースホルダーである。納品表示を得るには一度書き出し、測定行を読む。</p>
+<figure class="manual-fig"><img src="figures/export-wav-dialog.png" alt="WAV 書き出しダイアログ。サンプルレート、ビット深度、長さ、バスリミッタースイッチ、書き出し後の測定行" loading="lazy"><figcaption>WAV 書き出しダイアログ。サンプルレート、ビット深度、長さ、バスリミッタースイッチ、書き出し後の測定行</figcaption></figure>
 <p>書き出し後の行の三つの数値:</p>
-<ul>
-<li><p><strong>トゥルーピーク</strong>: 16<span class="math inline">×</span> オーバーサンプリングによる dBFS 表示。0 はフルスケール、正値はオーバー。</p></li>
-<li><p><strong>積分ラウドネス</strong>: BS.1770-4 のゲート付き積分 LUFS。400 ms 未満、または絶対ゲート未満のプログラムは「not measured」と表示する。</p></li>
-<li><p><strong>LRA</strong>: 3秒短期ヒストグラムの P95<span class="math inline">−</span>P10 に <span class="math inline"> − 20</span> LU の相対ゲートを適用した値。3秒未満、またはゲートを超える短期値がない場合は「not measured」と表示する。</p></li>
-</ul>
+<ul><li><strong>トゥルーピーク</strong>: 16<span class="math-inline">×</span> オーバーサンプリングによる dBFS 表示。0 はフルスケール、正値はオーバー。</li><li><strong>積分ラウドネス</strong>: BS.1770-4 のゲート付き積分 LUFS。400 ms 未満、または絶対ゲート未満のプログラムは「not measured」と表示する。</li><li><strong>LRA</strong>: 3秒短期ヒストグラムの P95<span class="math-inline">-</span>P10 に <span class="math-inline">-20</span> LU の相対ゲートを適用した値。3秒未満、またはゲートを超える短期値がない場合は「not measured」と表示する。</li></ul>
 <h2>書き出しオプションとラウドネス目標</h2>
 <p>WAV 書き出しダイアログには五つの実在する操作子がある。</p>
-<div id="tab:export-options">
-<table style="width:90%;">
-<caption>WAV 書き出しダイアログの実在する操作子</caption>
-<colgroup>
-<col style="width: 16%" />
-<col style="width: 24%" />
-<col style="width: 50%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">操作子</th>
-<th style="text-align: left;">初期値</th>
-<th style="text-align: left;">意味</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">出力パス</td>
-<td style="text-align: left;">なし</td>
-<td style="text-align: left;">参照または入力。パスを埋めても書き出しは実行されない</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">サンプルレート</td>
-<td style="text-align: left;"><code>auto</code></td>
-<td style="text-align: left;">プロジェクトに従う。プロジェクトのレートを表示しないので、<code>auto</code> を固定 48 kHz と読まない</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">ビット深度</td>
-<td style="text-align: left;"><code>24</code></td>
-<td style="text-align: left;">16／24ビット整数は TPDF ディザを使う。32f 浮動小数点はディザなしで通過</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">秒数</td>
-<td style="text-align: left;">可聴プロジェクト終端</td>
-<td style="text-align: left;">ダイアログを開いたときにシードされる。クリアすると8秒の既定に戻り、曲全体にはならない。長い残響や無音の末尾は自分で確認する</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">バスリミッター</td>
-<td style="text-align: left;">オフ</td>
-<td style="text-align: left;">書き出しごとのブール値。パラメータは固定。プロジェクトに保存されず、元に戻せない</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>GUI にはラウドネス目標（LUFS）、トゥルーピークシーリング、ピーク正規化、ディザモード、ノイズシェイピング、マスタリングクリッパーの操作子が<strong>ない</strong>。書き出しダイアログにはなく、「ここで <span class="math inline"> − 14</span> LUFS を設定する」と主張する GUI 手順を書かない。</p>
+<table><caption>WAV 書き出しダイアログの実在する操作子</caption><thead><tr><th>操作子</th><th>初期値</th><th>意味</th></tr></thead><tbody><tr><td>出力パス</td><td>なし</td><td>参照または入力。パスを埋めても書き出しは実行されない</td></tr><tr><td>サンプルレート</td><td><code>auto</code></td><td>プロジェクトに従う。プロジェクトのレートを表示しないので、<code>auto</code> を固定 48 kHz と読まない</td></tr><tr><td>ビット深度</td><td><code>24</code></td><td>16／24ビット整数は TPDF ディザを使う。32f 浮動小数点はディザなしで通過</td></tr><tr><td>秒数</td><td>可聴プロジェクト終端</td><td>ダイアログを開いたときにシードされる。クリアすると8秒の既定に戻り、曲全体にはならない。長い残響や無音の末尾は自分で確認する</td></tr><tr><td>バスリミッター</td><td>オフ</td><td>書き出しごとのブール値。パラメータは固定。プロジェクトに保存されず、元に戻せない</td></tr></tbody></table>
+<p>GUI にはラウドネス目標（LUFS）、トゥルーピークシーリング、ピーク正規化、ディザモード、ノイズシェイピング、マスタリングクリッパーの操作子が<strong>ない</strong>。書き出しダイアログにはなく、「ここで <span class="math-inline">-14</span> LUFS を設定する」と主張する GUI 手順を書かない。</p>
 <p>ラウドネス正規化は CLI／MCP 経路にだけある。</p>
-<div id="tab:loudness-presets">
-<table style="width:92%;">
-<caption>内蔵ラウドネスプリセット。数値は製品上の選択であり、規範的な義務ではない</caption>
-<colgroup>
-<col style="width: 22%" />
-<col style="width: 20%" />
-<col style="width: 20%" />
-<col style="width: 30%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">プリセット</th>
-<th style="text-align: left;">目標 LUFS</th>
-<th style="text-align: left;">トゥルーピークシーリング</th>
-<th style="text-align: left;">入口</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">ストリーミング</td>
-<td style="text-align: left;"><span class="math inline"> − 14</span></td>
-<td style="text-align: left;"><span class="math inline"> − 1</span> dBTP</td>
-<td style="text-align: left;">CLI／MCP。GUI ではない</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">EBU R128</td>
-<td style="text-align: left;"><span class="math inline"> − 23</span></td>
-<td style="text-align: left;"><span class="math inline"> − 1</span> dBTP</td>
-<td style="text-align: left;">CLI／MCP。GUI ではない</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>MCP レンダリングの <code>targetLufs</code> は <span class="math inline">[−70,0]</span> を受けける。指定時は目標へ達するようゲインを適用し、トゥルーピークシーリング <span class="math inline"> − 1.0</span> dBTP を拘束上限とする。<span class="math inline"> ± 0.5</span> LU の許容で再測定し、目標を外すと <code>RENDER_FAILED</code> で明確に失敗する。目標外のファイルを黙って出荷することはない。CLI にはシーリングを独立設定する <code>–true-peak-ceiling</code> もある。ラウドネス正規化は 44.1／48／88.2／96 kHz でのみ利用できる。他のサンプルレートは 48 kHz 係数へ黙ってフォールバックせず、失敗する。</p>
-<p>範囲書き出しでは、目標は曲全体ではなく<strong>書き出したスライス</strong>で測定される。ステムの目標と曲全体の目標は同じではない。曲全体の <span class="math inline"> − 14</span> を8秒のステムに適用し、なぜ表示が違うのかと問わない。</p>
+<table><caption>内蔵ラウドネスプリセット。数値は製品上の選択であり、規範的な義務ではない</caption><thead><tr><th>プリセット</th><th>目標 LUFS</th><th>トゥルーピークシーリング</th><th>入口</th></tr></thead><tbody><tr><td>ストリーミング</td><td><span class="math-inline">-14</span></td><td><span class="math-inline">-1</span> dBTP</td><td>CLI／MCP。GUI ではない</td></tr><tr><td>EBU R128</td><td><span class="math-inline">-23</span></td><td><span class="math-inline">-1</span> dBTP</td><td>CLI／MCP。GUI ではない</td></tr></tbody></table>
+<p>MCP レンダリングの <code>targetLufs</code> は <span class="math-inline">[-70,0]</span> を受けける。指定時は目標へ達するようゲインを適用し、トゥルーピークシーリング <span class="math-inline">-1.0</span> dBTP を拘束上限とする。<span class="math-inline">pm0.5</span> LU の許容で再測定し、目標を外すと <code>RENDER_FAILED</code> で明確に失敗する。目標外のファイルを黙って出荷することはない。CLI にはシーリングを独立設定する <code>--true-peak-ceiling</code> もある。ラウドネス正規化は 44.1／48／88.2／96 kHz でのみ利用できる。他のサンプルレートは 48 kHz 係数へ黙ってフォールバックせず、失敗する。</p>
+<p>範囲書き出しでは、目標は曲全体ではなく<strong>書き出したスライス</strong>で測定される。ステムの目標と曲全体の目標は同じではない。曲全体の <span class="math-inline">-14</span> を8秒のステムに適用し、なぜ表示が違うのかと問わない。</p>
 <h2>書き出し前チェックリスト</h2>
-<ol>
-<li><p><strong>音源を確認</strong>: 単一トラックが明るすぎる、大きすぎる、低域が重すぎるか。トラックで直し、マスターでは直さない。</p></li>
-<li><p><strong>マスターフェーダー</strong>: 「大きく聞こえる」ためだけに 0 dB を大きく超えていないか。インサートチェーンの前にあり、コンプレッサー／リミッターの入力を変える。</p></li>
-<li><p><strong>インサートチェーン</strong>: バイパス状態とパラメータをデバイスごとに確認する。デバイスチェーンのリミッターと書き出しリミッターを、知らずに両方オンにしない。</p></li>
-<li><p><strong>リミッターオフで一度書き出す</strong>: 書き出し後のトゥルーピーク、積分 LUFS、LRA を制限なしの基準として読む。</p></li>
-<li><p><strong>クリッピング警告</strong>: 「master clipped N samples, reduce by X dB」が出たら、マスターまたは最も大きい音源で提案に従う。無視して出荷しない。</p></li>
-<li><p><strong>目標</strong>: 目標が必要なら GUI ではなく CLI／MCP の <code>targetLufs</code>／<code>–loudness-target</code> を使う。サンプルレートが対応していることを確認する。</p></li>
-<li><p><strong>フォーマット</strong>: 24ビット整数（TPDF）が一般的な納品選択。下流で処理が続くなら 32f。下流が明示的に求めたときだけ 16ビット。納品上の理由がない限り、プロジェクトのサンプルレートを保つ。</p></li>
-<li><p><strong>長さ</strong>: 秒数フィールドが8秒の既定でないことを確認する。アウトロ、無音の末尾、フェードを含める。</p></li>
-<li><p><strong>最終試聴</strong>: F4 コントロールルームで MONO／SIDE を確認する。これらのスイッチは書き出しに影響しないので、MONO をオンにしたまま書き出しレベルを判断しない。</p></li>
-</ol>
-<div id="tab:export-checklist">
-<table style="width:90%;">
-<caption>書き出し前チェックリスト</caption>
-<colgroup>
-<col style="width: 28%" />
-<col style="width: 62%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">チェック</th>
-<th style="text-align: left;">合格条件</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">マスタークリッピング</td>
-<td style="text-align: left;">書き出し後のトゥルーピークが目標シーリング内。クリッピング警告が出たら、まず音源またはマスターを下げる</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">ラウドネス</td>
-<td style="text-align: left;">目標設定時は <span class="math inline"> ± 0.5</span> LU 以内。目標なしでは測定値を記録し、適合を主張しない</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">フォーマット</td>
-<td style="text-align: left;">サンプルレートが納品に一致。ビット深度が下流に一致。整数深度はディザ済み</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">長さ</td>
-<td style="text-align: left;">アウトロを含む曲全体を覆い、8秒のフォールバックではない</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">モニタリング</td>
-<td style="text-align: left;">残すべき部分が MONO で消えない。センターのドライ信号が SIDE を支配しない</td>
-</tr>
-</tbody>
-</table>
-</div>
+<ol><li><strong>音源を確認</strong>: 単一トラックが明るすぎる、大きすぎる、低域が重すぎるか。トラックで直し、マスターでは直さない。</li><li><strong>マスターフェーダー</strong>: 「大きく聞こえる」ためだけに 0 dB を大きく超えていないか。インサートチェーンの前にあり、コンプレッサー／リミッターの入力を変える。</li><li><strong>インサートチェーン</strong>: バイパス状態とパラメータをデバイスごとに確認する。デバイスチェーンのリミッターと書き出しリミッターを、知らずに両方オンにしない。</li><li><strong>リミッターオフで一度書き出す</strong>: 書き出し後のトゥルーピーク、積分 LUFS、LRA を制限なしの基準として読む。</li><li><strong>クリッピング警告</strong>: 「master clipped N samples, reduce by X dB」が出たら、マスターまたは最も大きい音源で提案に従う。無視して出荷しない。</li><li><strong>目標</strong>: 目標が必要なら GUI ではなく CLI／MCP の <code>targetLufs</code>／<code>--loudness-target</code> を使う。サンプルレートが対応していることを確認する。</li><li><strong>フォーマット</strong>: 24ビット整数（TPDF）が一般的な納品選択。下流で処理が続くなら 32f。下流が明示的に求めたときだけ 16ビット。納品上の理由がない限り、プロジェクトのサンプルレートを保つ。</li><li><strong>長さ</strong>: 秒数フィールドが8秒の既定でないことを確認する。アウトロ、無音の末尾、フェードを含める。</li><li><strong>最終試聴</strong>: F4 コントロールルームで MONO／SIDE を確認する。これらのスイッチは書き出しに影響しないので、MONO をオンにしたまま書き出しレベルを判断しない。</li></ol>
+<table><caption>書き出し前チェックリスト</caption><thead><tr><th>チェック</th><th>合格条件</th></tr></thead><tbody><tr><td>マスタークリッピング</td><td>書き出し後のトゥルーピークが目標シーリング内。クリッピング警告が出たら、まず音源またはマスターを下げる</td></tr><tr><td>ラウドネス</td><td>目標設定時は <span class="math-inline">pm0.5</span> LU 以内。目標なしでは測定値を記録し、適合を主張しない</td></tr><tr><td>フォーマット</td><td>サンプルレートが納品に一致。ビット深度が下流に一致。整数深度はディザ済み</td></tr><tr><td>長さ</td><td>アウトロを含む曲全体を覆い、8秒のフォールバックではない</td></tr><tr><td>モニタリング</td><td>残すべき部分が MONO で消えない。センターのドライ信号が SIDE を支配しない</td></tr></tbody></table>
 <h2>未提供のものと境界</h2>
-<div id="tab:mastering-gaps">
-<table style="width:88%;">
-<caption>バスとマスタリングの現行境界</caption>
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 54%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">要望</th>
-<th style="text-align: left;">Yeban の現状</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">独立したマスタリングスイート</td>
-<td style="text-align: left;">なし。マスターインサートチェーンと書き出しオプションのみ</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">マルチバンドコンプレッション／ダイナミック EQ のマスタリングチェーン</td>
-<td style="text-align: left;">独立したマスタリング用マルチバンドコンプレッサーはない。チャンネルストリップに EQ／コンプレッション段があるが、マスタリングスイートではない</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">GUI のラウドネス目標／トゥルーピークシーリング</td>
-<td style="text-align: left;">なし。CLI／MCP のみ</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">UI のライブ積分 LUFS／トゥルーピーク／LRA</td>
-<td style="text-align: left;">なし。コントロールルームの積分と dBTP フィールドに実行時ライターがなく、マスター LUFS は RMS<span class="math inline">−</span>0.691</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">自動ラウドネスマッチング／参照レベル整列</td>
-<td style="text-align: left;">なし。リファレンストラックは A/B 専用で、自動レベルマッチはない</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">センドのプリ／ポスト切替</td>
-<td style="text-align: left;">なし。ルーティングエッジはゲインだけ</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">ディザモード／ノイズシェイピング</td>
-<td style="text-align: left;">なし。整数深度は固定 TPDF、32f は通過</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">絶対的な「絶対にクリップしない」トゥルーピーク保証</td>
-<td style="text-align: left;">なし。16<span class="math inline">×</span> にも固有の読み取り不足があり、表示は数学的保証ではない</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">書き出しリミッター設定のプロジェクト保存</td>
-<td style="text-align: left;">なし。書き出しごとのブール値</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>バスとマスタリングの現行境界</caption><thead><tr><th>要望</th><th>Yeban の現状</th></tr></thead><tbody><tr><td>独立したマスタリングスイート</td><td>なし。マスターインサートチェーンと書き出しオプションのみ</td></tr><tr><td>マルチバンドコンプレッション／ダイナミック EQ のマスタリングチェーン</td><td>独立したマスタリング用マルチバンドコンプレッサーはない。チャンネルストリップに EQ／コンプレッション段があるが、マスタリングスイートではない</td></tr><tr><td>GUI のラウドネス目標／トゥルーピークシーリング</td><td>なし。CLI／MCP のみ</td></tr><tr><td>UI のライブ積分 LUFS／トゥルーピーク／LRA</td><td>なし。コントロールルームの積分と dBTP フィールドに実行時ライターがなく、マスター LUFS は BS.1770 モーメンタリー読値</td></tr><tr><td>自動ラウドネスマッチング／参照レベル整列</td><td>なし。リファレンストラックは A/B 専用で、自動レベルマッチはない</td></tr><tr><td>センドのプリ／ポスト切替</td><td>なし。ルーティングエッジはゲインだけ</td></tr><tr><td>ディザモード／ノイズシェイピング</td><td>なし。整数深度は固定 TPDF、32f は通過</td></tr><tr><td>絶対的な「絶対にクリップしない」トゥルーピーク保証</td><td>なし。16<span class="math-inline">×</span> にも固有の読み取り不足があり、表示は数学的保証ではない</td></tr><tr><td>書き出しリミッター設定のプロジェクト保存</td><td>なし。書き出しごとのブール値</td></tr></tbody></table>
 <h2>リファレンストラックとミキシングエンジニアのヒント</h2>
 <p><strong>リファレンストラック: Daft Punk「Get Lucky」。</strong> ブリックウォール化せず、意図的にダイナミックヘッドルームを保つことが、ストリーミングのラウドネス正規化が支配した後も、このレコードをよりパンチがあり生きているように聞かせた。</p>
-<div class="tipbox">
-<p><strong>Bob Katz のアプローチ</strong>（出典: <em>Mastering Audio: The Art and the Science</em>）: 生のブリックウォールラウドネスを追うのではなく、再生システム間でのトランスレーションとダイナミックな呼吸を目指す。トゥルーピークのヘッドルームを守り、校正されたラウドネスでバランスを判断する。<br />
-<strong>Yeban では</strong>: マスターバスに健全なヘッドルームを保ち、書き出しのラウドネス目標を確認する。1 dB のためにドラムのトランジェントを潰さない。</p>
-</div>
+<aside class="note"><p><strong>Bob Katz のアプローチ</strong>（出典: <em>Mastering Audio: The Art and the Science</em>）: 生のブリックウォールラウドネスを追うのではなく、再生システム間でのトランスレーションとダイナミックな呼吸を目指す。トゥルーピークのヘッドルームを守り、校正されたラウドネスでバランスを判断する。<br>
+<strong>Yeban では</strong>: マスターバスに健全なヘッドルームを保ち、書き出しのラウドネス目標を確認する。1 dB のためにドラムのトランジェントを潰さない。</p></aside>
 <h2>演習</h2>
-<div class="exercise">
-<ol>
-<li><p>リファレンストラックを専用のオーディオトラックへ読み込み、そのエフェクトをバイパスする。A/B にだけ使い、書き出しには含めない。</p></li>
-<li><p>バスリミッターオフで一度書き出し、測定されたトゥルーピーク、積分 LUFS、LRA を読む。リミッターオンでもう一度書き出して比較する。</p></li>
-<li><p>書き出し前チェックリストを実行する。少なくとも、長さが8秒の既定でないこと、ミュート／ソロがリセットされていること、残すべき部分が MONO で消えないことを確認する。</p></li>
-</ol>
-</div>
+<aside class="note"><ol><li>リファレンストラックを専用のオーディオトラックへ読み込み、そのエフェクトをバイパスする。A/B にだけ使い、書き出しには含めない。</li><li>バスリミッターオフで一度書き出し、測定されたトゥルーピーク、積分 LUFS、LRA を読む。リミッターオンでもう一度書き出して比較する。</li><li>書き出し前チェックリストを実行する。少なくとも、長さが8秒の既定でないこと、ミュート／ソロがリセットされていること、残すべき部分が MONO で消えないことを確認する。</li></ol></aside>
 <h2>ヘルプトピック対応</h2>
-<div id="tab:mastering-help-map">
-<table style="width:86%;">
-<caption>第9章のヘルプトピック対応</caption>
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">アプリ内ヘルプのアンカー</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">トラックからファイルへの信号流</td>
-<td style="text-align: left;"><code>master-signal-flow</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">AUXリターンとセンド</td>
-<td style="text-align: left;"><code>aux-return-sends</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">マスターバスチェーン</td>
-<td style="text-align: left;"><code>master-bus-chain</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">二つのリミッターは同じではない</td>
-<td style="text-align: left;"><code>master-limiters</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">ラウドネス表示：UI と書き出し</td>
-<td style="text-align: left;"><code>loudness-readings</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">書き出しオプションとラウドネス目標</td>
-<td style="text-align: left;"><code>export-options-loudness</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">書き出し前チェックリスト</td>
-<td style="text-align: left;"><code>export-checklist</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">現行境界</td>
-<td style="text-align: left;"><code>mastering-gaps</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="参考資料">参考資料</h2>
-<ul>
-<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn。バス処理、リミッター、ラウドネスの入門資料を読み、マスタリングの確認順を補足する。</p></li>
-<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — Sound On Sound のレビュー。マスタリングツールとモニタリングのレビューを読み、軽い接触がプラグインを積むより難しい理由を理解する。</p></li>
-</ul>
-<figure class="manual-fig"><img src="figures/master-bus-chain.png" alt="Mixer console with the master bus selected, showing the master fader, meters and the master insert chain in the device rack" loading="lazy"><figcaption>Mixer console with the master bus selected, showing the master fader, meters and the master insert chain in the device rack</figcaption></figure>
-<figure class="manual-fig"><img src="figures/export-wav-dialog.png" alt="WAV export dialog: sample rate, bit depth, duration, bus limiter switch, and the post-export measurement line" loading="lazy"><figcaption>WAV export dialog: sample rate, bit depth, duration, bus limiter switch, and the post-export measurement line</figcaption></figure>
+<table><caption>第9章のヘルプトピック対応</caption><thead><tr><th>節</th><th>アプリ内ヘルプのアンカー</th></tr></thead><tbody><tr><td>トラックからファイルへの信号流</td><td><code>master-signal-flow</code></td></tr><tr><td>AUXリターンとセンド</td><td><code>aux-return-sends</code></td></tr><tr><td>マスターバスチェーン</td><td><code>master-bus-chain</code></td></tr><tr><td>二つのリミッターは同じではない</td><td><code>master-limiters</code></td></tr><tr><td>ラウドネス表示：UI と書き出し</td><td><code>loudness-readings</code></td></tr><tr><td>書き出しオプションとラウドネス目標</td><td><code>export-options-loudness</code></td></tr><tr><td>書き出し前チェックリスト</td><td><code>export-checklist</code></td></tr><tr><td>現行境界</td><td><code>mastering-gaps</code></td></tr></tbody></table>
+<h2>参考資料</h2>
+<ul><li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn。バス処理、リミッター、ラウドネスの入門資料を読み、マスタリングの確認順を補足する。</li><li><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a> — Sound On Sound のレビュー。マスタリングツールとモニタリングのレビューを読み、軽い接触がプラグインを積むより難しい理由を理解する。</li></ul>
+<nav class="manual-pager"><a href="08-automation.html">← オートメーションミックス</a><a href="10-from-rough-mix-to-finished.html">ラフミックスから完成品まで：1 曲通しウォークスルー →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="09-bus-mastering.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

@@ -1,360 +1,61 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>モジュレーションと音色付け — 夜半 ミキシング — 夜半 Yeban</title>
+<title>モジュレーションと音色付け — Yeban ミキシング＆マスタリング — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ミキシング</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban ミキシング＆マスタリング</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>モジュレーションと音色付け</h1>
-<h1>モジュレーションと音色付け</h1>
-<p><blockquote class="classquote"><p>木直中绳，輮以为轮，其曲中规。</p>
-
-<cite>《荀子·劝学》 / Xunzi, "Encouraging Learning" (Quan Xue)</cite>
-
-<p class="gloss">日本語訳: まっすぐな木も墨縄に沿って曲げれば車輪になり、その曲がりはコンパスにかなう。注: モジュレーションと音色付けは、時間、位相、ピッチ、倍音を意図的に作り直す。</p>
-
-</blockquote></p>
+<blockquote class="classquote"><p>木直中绳，輮以为轮，其曲中规。</p><cite>《荀子·劝学》 / Xunzi, &quot;Encouraging Learning&quot; (Quan Xue)</cite><p class="gloss">日本語訳: まっすぐな木も墨縄に沿って曲げれば車輪になり、その曲がりはコンパスにかなう。注: モジュレーションと音色付けは、時間、位相、ピッチ、倍音を意図的に作り直す。</p></blockquote>
 <p>「モジュレーション」は時間、位相、ピッチをゆっくり動かす。「音色付け（カラレーション）」は非線形性、量子化、フィルタリングによって倍音と質感を加える。両者はしばしば一緒に現れるが同じものではない。コーラスは変調ディレイ、ディストーション／サチュレーションは静的非線形性、ビットクラッシングは量子化誤差である。現在の Yeban には内蔵のコーラス、フランジャー、フェイザーも、独立したディストーションペダルもない。あるのはテープサチュレーション、ソフトクリッピング、ビットクラッシング、そしてトランジェントシェイピング、サンプルディレイ、ノイズ源といった隣接デバイスである。この章は「原理＋現状」を書き、カテゴリ名を実在するデバイスに変えない。</p>
 <h2>三つの原理</h2>
-<div id="tab:mod-coloration-principles">
-<table style="width:84%;">
-<caption>モジュレーションと音色付けの三原理</caption>
-<colgroup>
-<col style="width: 14%" />
-<col style="width: 30%" />
-<col style="width: 40%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">種類</th>
-<th style="text-align: left;">方法</th>
-<th style="text-align: left;">音</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">変調ディレイ</td>
-<td style="text-align: left;">LFO が短いディレイラインの長さを変える。短く／遅く読めばコーラス、フィードバック多め／速めならフランジャー</td>
-<td style="text-align: left;">幅、柔らかさ、またはくし形の動き</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">静的非線形性</td>
-<td style="text-align: left;">信号を tanh、ソフトニー、ハードクリッピングへ通し、新しい倍音を作る</td>
-<td style="text-align: left;">サチュレーション、コンプレッション、硬いエッジ。奇数倍音は「硬く」、偶数倍音は「温かく」聞こえる</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">量子化／ダウンサンプリング</td>
-<td style="text-align: left;">ビット深度または実効サンプルレートを下げる</td>
-<td style="text-align: left;">粒状感、段差、旧式サンプラーの「汚れ」</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>モジュレーションと音色付けの三原理</caption><thead><tr><th>種類</th><th>方法</th><th>音</th></tr></thead><tbody><tr><td>変調ディレイ</td><td>LFO が短いディレイラインの長さを変える。短く／遅く読めばコーラス、フィードバック多め／速めならフランジャー</td><td>幅、柔らかさ、またはくし形の動き</td></tr><tr><td>静的非線形性</td><td>信号を tanh、ソフトニー、ハードクリッピングへ通し、新しい倍音を作る</td><td>サチュレーション、コンプレッション、硬いエッジ。奇数倍音は「硬く」、偶数倍音は「温かく」聞こえる</td></tr><tr><td>量子化／ ダウンサンプリング</td><td>ビット深度または実効サンプルレートを下げる</td><td>粒状感、段差、旧式サンプラーの「汚れ」</td></tr></tbody></table>
 <p>コーラス、フランジャー、フェイザーはすべて第一の種類に属し、違いはディレイ長、LFO レート、フィードバック、ドライ／ウェットだけである。Yeban にはこの三つがいずれも内蔵されていない。ディストーション、オーバードライブ、アンプシミュレーションは第二の種類に属し、Yeban に独立したディストーションペダルもキャビネットシミュレーションもない。ソフトクリッピングとテープサチュレーションが、この一族の実在する二員である。ビットクラッシングは第三の種類に属し、実在する。「コーラスは変調ディレイの一種」と書くほうが、「コーラスはリバーブの一種」と書くより正確である。</p>
 <h2>Yeban の内蔵音色付けチェーン</h2>
 <p>オフライン／全曲書き出しのインサート順は次のとおりである。</p>
-<div class="center">
-
-</div>
-<p>これはオフライン書き出しのチェーンであり、リアルタイムチェーンではない。リアルタイムエンジンの ‘insert.rs‘ は現在、段の一部だけを配線している。チャンネルストリップ、テープ、サンプルディレイ、リバーブ／コンボリューション／ディレイである。一方、トランジェント、クラッシャー、クリッパー、ノイズはオフライン／全曲書き出しにのみ存在する。つまり「リアルタイムで聴くもの」と「書き出すもの」は同じ音色付けではない可能性がある。書き出した音色をリアルタイムモニタリングで判断しないこと。</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">サンプルディレイ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ノイズ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">チャンネルストリップ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">トランジェント</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">テープ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">クラッシャー</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">クリッパー</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">リバーブ／コンボ／ディレイ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">リミッター</span></div></figure>
+<p>これはオフライン書き出しのチェーンであり、リアルタイムチェーンではない。リアルタイムエンジンの `insert.rs` は現在、段の一部だけを配線している。チャンネルストリップ、テープ、サンプルディレイ、リバーブ／コンボリューション／ディレイである。一方、トランジェント、クラッシャー、クリッパー、ノイズはオフライン／全曲書き出しにのみ存在する。つまり「リアルタイムで聴くもの」と「書き出すもの」は同じ音色付けではない可能性がある。書き出した音色をリアルタイムモニタリングで判断しないこと。</p>
 <h2>テープサチュレーション</h2>
-<p>テープサチュレーションは Yeban 唯一の内蔵サチュレーションデバイスである。チェーン段のデバイスであり、‘tape_drive &gt; 0‘ かつ ‘tape_mix &gt; 0‘ のときだけ構築される。どちらかがゼロなら構築されず、独立した有効化スイッチはない。</p>
-<div id="tab:tape-params">
-<table>
-<caption>テープサチュレーションのパラメータ</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">パラメータ</th>
-<th style="text-align: left;">意味</th>
-<th style="text-align: left;">範囲</th>
-<th style="text-align: left;">初期値</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">‘tape_drive‘</td>
-<td style="text-align: left;">サチュレーションのドライブ <span class="math inline"><em>g</em> = 1 + 9<em>d</em></span></td>
-<td style="text-align: left;">0〜1</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">‘tape_mix‘</td>
-<td style="text-align: left;">ドライ／ウェット。0 はドライ通過</td>
-<td style="text-align: left;">0〜1</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">‘tape_trim_db‘</td>
-<td style="text-align: left;">出力トリム</td>
-<td style="text-align: left;">−24〜24 dB</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">‘tape_hf_hz‘</td>
-<td style="text-align: left;">ウェット経路の1ポールローパス。<span class="math inline">≥</span>20000 はバイパス</td>
-<td style="text-align: left;">2000〜20000 Hz</td>
-<td style="text-align: left;">20000</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">‘tape_asym‘</td>
-<td style="text-align: left;">カーブの非対称性。0 は奇数次のみ、&gt;0 で偶数次を追加</td>
-<td style="text-align: left;">0〜0.5</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">‘tape_wow_rate_hz‘</td>
-<td style="text-align: left;">搬送系ワウのレート</td>
-<td style="text-align: left;">0.05〜2 Hz</td>
-<td style="text-align: left;">0.5</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">‘tape_wow_depth_ms‘</td>
-<td style="text-align: left;">ワウの深さ。0 は変調なし</td>
-<td style="text-align: left;">0〜8 ms</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">‘tape_flutter_rate_hz‘</td>
-<td style="text-align: left;">搬送系フラッターのレート</td>
-<td style="text-align: left;">2〜15 Hz</td>
-<td style="text-align: left;">6</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">‘tape_flutter_depth_ms‘</td>
-<td style="text-align: left;">フラッターの深さ。0 は変調なし</td>
-<td style="text-align: left;">0〜2 ms</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">‘tape_seed‘</td>
-<td style="text-align: left;">変調のシード（整数部）</td>
-<td style="text-align: left;">0〜16777215</td>
-<td style="text-align: left;">0</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>カーブは ‘pade_tanh(g·x)/g‘ で、小信号ゲインは約 1 である。‘tape_trim_db‘ はサチュレーション後のレベル低下を補償するもので、「ドライブを増やす」ものではない。‘tape_hf_hz‘ はウェット経路だけをローパスし、20 kHz はそのローパスをバイパスし、ドライブは変えない。</p>
-<p>‘tape_asym &gt; 0‘ は偶数倍音を生み、「温かさ」の源になるが、段が構築されているときだけである。小信号ゲインは約 1 dB 下がるのでトリムを使う。‘tape_wow‘／‘tape_flutter‘ は搬送系のワウとフラッターであり、信号全体（ドライを含む）を変調する。コーラスのようなウェットだけの変調ディレイではない。位相とドリフトは ‘(seed, frame)‘ の純関数なので、同じシードはビット単位で同一に描画される。テープ段には31サンプルのオーバーサンプリング往復遅延があり、デバイスへ報告され、PDC に含まれる。</p>
-<p>警告: チャンネルストリップにも ‘filter_drive‘ がある。これはフィルタのドライブであり、テープサチュレーションではない。またサンプラートラックには適用されない。サンプラートラックをサチュレートするにはテープ段を使い、‘filter_drive‘ を「サンプラー用サチュレーション」として扱わない。</p>
+<p>テープサチュレーションは Yeban 唯一の内蔵サチュレーションデバイスである。チェーン段のデバイスであり、`tape_drive &gt; 0` かつ `tape_mix &gt; 0` のときだけ構築される。どちらかがゼロなら構築されず、独立した有効化スイッチはない。</p>
+<table><caption>テープサチュレーションのパラメータ</caption><thead><tr><th>パラメータ</th><th>意味</th><th>範囲</th><th>初期値</th></tr></thead><tbody><tr><td>`tape_drive`</td><td>サチュレーションのドライブ <span class="math-inline">g=1+9d</span></td><td>0〜1</td><td>0</td></tr><tr><td>`tape_mix`</td><td>ドライ／ウェット。0 はドライ通過</td><td>0〜1</td><td>0</td></tr><tr><td>`tape_trim_db`</td><td>出力トリム</td><td>−24〜24 dB</td><td>0</td></tr><tr><td>`tape_hf_hz`</td><td>ウェット経路の1ポールローパス。<span class="math-inline">≥</span>20000 はバイパス</td><td>2000〜20000 Hz</td><td>20000</td></tr><tr><td>`tape_asym`</td><td>カーブの非対称性。0 は奇数次のみ、&gt;0 で偶数次を追加</td><td>0〜0.5</td><td>0</td></tr><tr><td>`tape_wow_rate_hz`</td><td>搬送系ワウのレート</td><td>0.05〜2 Hz</td><td>0.5</td></tr><tr><td>`tape_wow_depth_ms`</td><td>ワウの深さ。0 は変調なし</td><td>0〜8 ms</td><td>0</td></tr><tr><td>`tape_flutter_rate_hz`</td><td>搬送系フラッターのレート</td><td>2〜15 Hz</td><td>6</td></tr><tr><td>`tape_flutter_depth_ms`</td><td>フラッターの深さ。0 は変調なし</td><td>0〜2 ms</td><td>0</td></tr><tr><td>`tape_seed`</td><td>変調のシード（整数部）</td><td>0〜16777215</td><td>0</td></tr></tbody></table>
+<p>カーブは `pade_tanh(g·x)/g` で、小信号ゲインは約 1 である。`tape_trim_db` はサチュレーション後のレベル低下を補償するもので、「ドライブを増やす」ものではない。`tape_hf_hz` はウェット経路だけをローパスし、20 kHz はそのローパスをバイパスし、ドライブは変えない。</p>
+<p>`tape_asym &gt; 0` は偶数倍音を生み、「温かさ」の源になるが、段が構築されているときだけである。非対称は倍音の分布だけを変え、小信号レベルは変えない（動作点の傾きで正規化済み）。極端なドライブと非対称の組み合わせでは正規化が +18 dB で頭打ち（傾きの下限 1/8）になり、そこでレベルが下がるので、そのときはトリムで補う。`tape_wow`／`tape_flutter` は搬送系のワウとフラッターであり、信号全体（ドライを含む）を変調する。コーラスのようなウェットだけの変調ディレイではない。位相とドリフトは `(seed, frame)` の純関数なので、同じシードはビット単位で同一に描画される。テープ段には31サンプルのオーバーサンプリング往復遅延があり、デバイスへ報告され、PDC に含まれる。</p>
+<p>警告: チャンネルストリップにも `filter_drive` がある。これはフィルタのドライブであり、テープサチュレーションではない。またサンプラートラックには適用されない。サンプラートラックをサチュレートするにはテープ段を使い、`filter_drive` を「サンプラー用サチュレーション」として扱わない。</p>
 <h2>ソフトクリッピングとビットクラッシング</h2>
 <p>ソフトクリッパーは静的非線形性である。ニーより下はリニア、上はシーリングへ漸近する。ディストーションペダルではなく、トーン操作もキャビネットシミュレーションもない。あるのはドライブ、シーリング、ニー、ドライ／ウェット、オーバーサンプリングだけである。テープの後、リバーブの前に位置し、マスターチェーンでは「テープ → クリッパー → リミッター」の中段になる。</p>
-<div id="tab:clipper-params">
-<table>
-<caption>ソフトクリッパーのパラメータ</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">パラメータ</th>
-<th style="text-align: left;">意味</th>
-<th style="text-align: left;">範囲</th>
-<th style="text-align: left;">初期値</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">‘clipper_drive_db‘</td>
-<td style="text-align: left;">入力ドライブ。どれだけクレストを切るか</td>
-<td style="text-align: left;">0〜24 dB</td>
-<td style="text-align: left;">6</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">‘clipper_ceiling_db‘</td>
-<td style="text-align: left;">漸近シーリング。フルウェットでも超えない</td>
-<td style="text-align: left;">−6〜0 dB</td>
-<td style="text-align: left;">−1</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">‘clipper_knee_db‘</td>
-<td style="text-align: left;">ソフトニー幅。0 はほぼハード、6 が最も柔らかい</td>
-<td style="text-align: left;">0〜6 dB</td>
-<td style="text-align: left;">3</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">‘clipper_mix‘</td>
-<td style="text-align: left;">ドライ／ウェットの並列。1 はフルウェット</td>
-<td style="text-align: left;">0〜1</td>
-<td style="text-align: left;">1</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">‘clipper_oversample‘</td>
-<td style="text-align: left;">オーバーサンプリング（1／2／4／8 のみ）</td>
-<td style="text-align: left;">1〜8×</td>
-<td style="text-align: left;">4</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>ビットクラッシングは「量子化してからサンプル＆ホールドでダウンサンプリング」する。‘crush_bits‘ はビット深度、‘crush_down‘ はホールド除数、‘crush_aa‘ は分割前後の1ポールローパスを混ぜてエイリアシングを抑える。テープの後、クリッパーの前に位置し、媒質劣化の段であってモジュレーションではない。</p>
-<div id="tab:crusher-params">
-<table>
-<caption>ビットクラッシャーのパラメータ</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">パラメータ</th>
-<th style="text-align: left;">意味</th>
-<th style="text-align: left;">範囲</th>
-<th style="text-align: left;">初期値</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">‘crush_bits‘</td>
-<td style="text-align: left;">ビット深度。16 はほぼ透明、8 は古典的、4 はほぼ矩形</td>
-<td style="text-align: left;">4〜16 bit</td>
-<td style="text-align: left;">16</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">‘crush_down‘</td>
-<td style="text-align: left;">サンプル＆ホールド除数。実効レートをこれで割る</td>
-<td style="text-align: left;">1〜64×</td>
-<td style="text-align: left;">1</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">‘crush_aa‘</td>
-<td style="text-align: left;">アンチエイリアス量。0 は生のエイリアシング、1 は二段ローパス</td>
-<td style="text-align: left;">0〜1</td>
-<td style="text-align: left;">0</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>ソフトクリッパーのパラメータ</caption><thead><tr><th>パラメータ</th><th>意味</th><th>範囲</th><th>初期値</th></tr></thead><tbody><tr><td>`clipper_drive_db`</td><td>入力ドライブ。どれだけクレストを切るか</td><td>0〜24 dB</td><td>6</td></tr><tr><td>`clipper_ceiling_db`</td><td>漸近シーリング。フルウェットでも超えない</td><td>−6〜0 dB</td><td>−1</td></tr><tr><td>`clipper_knee_db`</td><td>ソフトニー幅。0 はほぼハード、6 が最も柔らかい</td><td>0〜6 dB</td><td>3</td></tr><tr><td>`clipper_mix`</td><td>ドライ／ウェットの並列。1 はフルウェット</td><td>0〜1</td><td>1</td></tr><tr><td>`clipper_oversample`</td><td>オーバーサンプリング（1／2／4／8 のみ）</td><td>1〜8×</td><td>4</td></tr></tbody></table>
+<p>ビットクラッシングは「量子化してからサンプル＆ホールドでダウンサンプリング」する。`crush_bits` はビット深度、`crush_down` はホールド除数、`crush_aa` は分割前後にそれぞれ2段カスケードの1ポールローパスを混ぜてエイリアシングを抑える。テープの後、クリッパーの前に位置し、媒質劣化の段であってモジュレーションではない。</p>
+<table><caption>ビットクラッシャーのパラメータ</caption><thead><tr><th>パラメータ</th><th>意味</th><th>範囲</th><th>初期値</th></tr></thead><tbody><tr><td>`crush_bits`</td><td>ビット深度。16 はほぼ透明、8 は古典的、4 はほぼ矩形</td><td>4〜16 bit</td><td>16</td></tr><tr><td>`crush_down`</td><td>サンプル＆ホールド除数。実効レートをこれで割る</td><td>1〜64×</td><td>1</td></tr><tr><td>`crush_aa`</td><td>アンチエイリアス量。0 は生のエイリアシング、1 は前後各二段ローパス</td><td>0〜1</td><td>0</td></tr></tbody></table>
 <p>警告: クラッシャーの初期値 16 bit／1／0 はビット透明ではない。量子化は実際に下位ビットを変える。デバイスが投影された時点で出力が変わるので、「初期値なら透明」として扱わない。</p>
 <h2>モジュレーションではない隣接デバイス</h2>
-<p>- <strong>トランジェントシェイピング</strong>: 速い／遅いエンベロープの差。‘transient_attack‘／‘transient_sustain‘ はそれぞれ −1〜1、0 は恒等。チャンネルストリップの後、テープの前に位置する。動的な整形であり、モジュレーションではない。 - <strong>サンプルディレイ</strong>: 純粋なディレイでフィードバックなし。‘sample_delay_samples‘ は 0〜48000、‘sample_delay_invert‘ は極性反転。手動の位相合わせであり、コーラスではない。 - <strong>ノイズ源</strong>: チェーン先頭の加算音源。ヒス＋クラックルで、シード再現可能。ローファイの「媒質ノイズ」であり、モジュレーションではない。 - <strong>フィルタドライブ</strong>: チャンネルストリップの ‘filter_drive‘、フィルタ前のドライブ。サンプラー以外のトラックにだけ適用され、フィルタ段の一部である。</p>
+<p>- <strong>トランジェントシェイピング</strong>: 速い／遅いエンベロープの差。`transient_attack`／`transient_sustain` はそれぞれ −1〜1、0 は恒等。チャンネルストリップの後、テープの前に位置する。動的な整形であり、モジュレーションではない。
+- <strong>サンプルディレイ</strong>: 純粋なディレイでフィードバックなし。`sample_delay_samples` は 0〜48000、`sample_delay_invert` は極性反転。手動の位相合わせであり、コーラスではない。
+- <strong>ノイズ源</strong>: チェーン先頭の加算音源。ヒス＋クラックルで、シード再現可能。ローファイの「媒質ノイズ」であり、モジュレーションではない。
+- <strong>フィルタドライブ</strong>: チャンネルストリップの `filter_drive`、フィルタ前のドライブ。サンプラー以外のトラックにだけ適用され、フィルタ段の一部である。</p>
 <p>これらに手動の「インストール」ボタンはない。プロジェクト／MCP が書き込むか、生成トラックでファクトリのドラムスタイルが自動インストールする。デバイスカードは既存デバイスと認識済みパラメータを表示できるが、回せるつまみはない。</p>
 <h2>Yeban にない内蔵デバイス</h2>
-<div id="tab:modulation-gaps">
-<table style="width:90%;">
-<caption>内蔵モジュレーション／音色付けデバイスの欠落</caption>
-<colgroup>
-<col style="width: 22%" />
-<col style="width: 34%" />
-<col style="width: 34%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">デバイス</th>
-<th style="text-align: left;">内蔵か</th>
-<th style="text-align: left;">代替／境界</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">コーラス</td>
-<td style="text-align: left;">提供なし</td>
-<td style="text-align: left;">変調ディレイラインが必要。サードパーティ VST3 エフェクトか外部制作のみ</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">フランジャー</td>
-<td style="text-align: left;">提供なし</td>
-<td style="text-align: left;">同上。短いディレイ＋フィードバック＋LFO</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">フェイザー</td>
-<td style="text-align: left;">提供なし</td>
-<td style="text-align: left;">オールパス縦続が必要。Yeban にその DSP はない</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">ディストーション／オーバードライブペダル</td>
-<td style="text-align: left;">提供なし</td>
-<td style="text-align: left;">テープサチュレーションとソフトクリッピングのみ。ペダル／キャビネットモデルではない</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">アンプシミュレーション</td>
-<td style="text-align: left;">提供なし</td>
-<td style="text-align: left;">キャビネットもマイクモデルもない</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">ビブラート</td>
-<td style="text-align: left;">独立エフェクトとして提供なし</td>
-<td style="text-align: left;">ピッチ／ディレイ変調は内蔵エフェクトグループにない</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>内蔵モジュレーション／音色付けデバイスの欠落</caption><thead><tr><th>デバイス</th><th>内蔵か</th><th>代替／境界</th></tr></thead><tbody><tr><td>コーラス</td><td>提供なし</td><td>変調ディレイラインが必要。サードパーティ VST3 エフェクトか外部制作のみ</td></tr><tr><td>フランジャー</td><td>提供なし</td><td>同上。短いディレイ＋フィードバック＋LFO</td></tr><tr><td>フェイザー</td><td>提供なし</td><td>オールパス縦続が必要。Yeban にその DSP はない</td></tr><tr><td>ディストーション／オーバードライブペダル</td><td>提供なし</td><td>テープサチュレーションとソフトクリッピングのみ。ペダル／キャビネットモデルではない</td></tr><tr><td>アンプシミュレーション</td><td>提供なし</td><td>キャビネットもマイクモデルもない</td></tr><tr><td>ビブラート</td><td>独立エフェクトとして提供なし</td><td>ピッチ／ディレイ変調は内蔵エフェクトグループにない</td></tr></tbody></table>
 <p>サードパーティ VST3 エフェクトは別の経路である。プラグインパネルでエフェクトをスキャンして読み込み、オフライン書き出しでは最初の非バイパス結合エフェクトを実行する。これは「Yeban の内蔵エフェクト」ではなく、リアルタイム再生では実行されない。この章はサードパーティプラグインを内蔵として数えない。</p>
 <h2>使い方と聴き方</h2>
-<ol>
-<li><p>まず「時間の動き」が必要か「倍音の変化」が必要かを決める。コーラス／フランジャー／フェイザーは Yeban に内蔵がない。サチュレーション／クリッピング／粒状感ならテープ／クリッパー／クラッシャーを使う。</p></li>
-<li><p>テープでは、混ざりが聴こえるまで ‘tape_mix‘ を設定し、その後 ‘tape_drive‘ を押す。レベルを戻すには ‘tape_trim_db‘ を使い、フェーダーは使わない。</p></li>
-<li><p>「温かい」には ‘tape_asym‘ を加え、「硬い」には 0 のままにする。明るくするなら ‘tape_hf_hz‘ を上げ、暗くするなら下げる。</p></li>
-<li><p>クリッパーでは、先に ‘clipper_ceiling_db‘ を設定し、その後 ‘clipper_drive_db‘ を押す。‘clipper_knee_db‘ が大きいほど柔らかく、‘clipper_mix‘ が低いほどトランジェントが残る。</p></li>
-<li><p>クラッシャーは ‘crush_bits=8‘、‘crush_down=2‘ から始める。‘crush_aa=0‘ が最も汚く、1 が最も滑らかである。三つを一度に最大にしない。</p></li>
-<li><p>これらの段に手動の入口はない。デバイスカードに表示されなければ、「メニューのどこかにもう一つある」と決め込まない。ドラムスタイルで生成するか MCP で書き、その後で試聴する。</p></li>
-</ol>
+<ol><li>まず「時間の動き」が必要か「倍音の変化」が必要かを決める。コーラス／ フランジャー／ フェイザーは Yeban に内蔵がない。サチュレーション／クリッピング／粒状感ならテープ／クリッパー／クラッシャーを使う。</li><li>テープでは、混ざりが聴こえるまで `tape_mix` を設定し、その後 `tape_drive` を押す。レベルを戻すには `tape_trim_db` を使い、フェーダーは使わない。</li><li>「温かい」には `tape_asym` を加え、「硬い」には 0 のままにする。明るくするなら `tape_hf_hz` を上げ、暗くするなら下げる。</li><li>クリッパーでは、先に `clipper_ceiling_db` を設定し、その後 `clipper_drive_db` を押す。`clipper_knee_db` が大きいほど柔らかく、`clipper_mix` が低いほどトランジェントが残る。</li><li>クラッシャーは `crush_bits=8`、`crush_down=2` から始める。`crush_aa=0` が最も汚く、1 が最も滑らかである。三つを一度に最大にしない。</li><li>これらの段に手動の入口はない。デバイスカードに表示されなければ、「メニューのどこかにもう一つある」と決め込まない。ドラムスタイルで生成するか MCP で書き、その後で試聴する。</li></ol>
+<figure class="manual-fig"><img src="figures/device-rack-tape.png" alt="デバイスラックの生成トラックのデバイスカードにテープサチュレーションと認識済みパラメータの表示がある。ドライブ／ミックスのつまみはない。" loading="lazy"><figcaption>デバイスラックの生成トラックのデバイスカードにテープサチュレーションと認識済みパラメータの表示がある。ドライブ／ミックスのつまみはない。</figcaption></figure>
+<figure class="manual-fig"><img src="figures/device-rack-clipper-crusher.png" alt="デバイスラックにソフトクリッパーとビットクラッシャーのカードが表示されている。パラメータは読み取り専用である。" loading="lazy"><figcaption>デバイスラックにソフトクリッパーとビットクラッシャーのカードが表示されている。パラメータは読み取り専用である。</figcaption></figure>
 <h2>よくある誤り</h2>
-<ul>
-<li><p><strong>コーラスを Yeban の内蔵エフェクトと見なす。</strong> 内蔵のコーラス、フランジャー、フェイザーはない。サードパーティ VST3 エフェクトか外部制作のみである。</p></li>
-<li><p><strong>ソフトクリッピングをディストーションペダルと見なす。</strong> トーン操作もキャビネットモデルもなく、ソフトニークリッピングだけである。</p></li>
-<li><p><strong>チャンネルストリップの ‘filter_drive‘ をサンプラー用サチュレーションと見なす。</strong> サンプラートラックには適用されない。サンプラーのサチュレーションにはテープを使う。</p></li>
-<li><p><strong>テープのワウ／フラッターをコーラスと見なす。</strong> 信号全体（ドライを含む）を変調し、ウェットだけの変調ディレイではない。</p></li>
-<li><p><strong>クラッシャーの初期値を透明と見なす。</strong> 16 bit／1／0 でも下位ビットは変わる。デバイスが投影されれば出力は変わる。</p></li>
-<li><p><strong>リアルタイムモニタリングで音色付けを判断する。</strong> リアルタイムエンジンは段の一部しか配線していない。トランジェント／クラッシャー／クリッパー／ノイズの最終音色はオフライン書き出しで決まる。</p></li>
-<li><p><strong>サードパーティ VST3 エフェクトを内蔵として数える。</strong> プラグイン経路であり、オフラインで実行され、最初の一つが勝つ。内蔵デバイスと同じ入口ではない。</p></li>
-</ul>
+<ul><li><strong>コーラスを Yeban の内蔵エフェクトと見なす。</strong> 内蔵のコーラス、フランジャー、フェイザーはない。サードパーティ VST3 エフェクトか外部制作のみである。</li><li><strong>ソフトクリッピングをディストーションペダルと見なす。</strong> トーン操作もキャビネットモデルもなく、ソフトニークリッピングだけである。</li><li><strong>チャンネルストリップの `filter_drive` をサンプラー用サチュレーションと見なす。</strong> サンプラートラックには適用されない。サンプラーのサチュレーションにはテープを使う。</li><li><strong>テープのワウ／フラッターをコーラスと見なす。</strong> 信号全体（ドライを含む）を変調し、ウェットだけの変調ディレイではない。</li><li><strong>クラッシャーの初期値を透明と見なす。</strong> 16 bit／1／0 でも下位ビットは変わる。デバイスが投影されれば出力は変わる。</li><li><strong>リアルタイムモニタリングで音色付けを判断する。</strong> リアルタイムエンジンは段の一部しか配線していない。トランジェント／クラッシャー／クリッパー／ノイズの最終音色はオフライン書き出しで決まる。</li><li><strong>サードパーティ VST3 エフェクトを内蔵として数える。</strong> プラグイン経路であり、オフラインで実行され、最初の一つが勝つ。内蔵デバイスと同じ入口ではない。</li></ul>
 <h2>演習</h2>
-<div class="exercise">
-<ol>
-<li><p>ドラムまたはベースを選ぶ。‘tape_drive‘ を 0 から 0.3 へ、次に ‘tape_mix‘ を 0 から 0.5 へ動かし、‘tape_trim_db‘ でレベルを戻す。</p></li>
-<li><p>同じモニタリングレベルで A/B する。まずトランジェント、次に低域、次にノイズ／歯擦音。項目ごとに「変化した／しない」を書き、「温かくなった」だけを書かない。</p></li>
-<li><p>リアルタイムチェーンとオフライン書き出しチェーンは完全には同一ではないことを覚えておく。リアルタイムモニタリングから書き出しの音色付けを判断しない。</p></li>
-</ol>
-</div>
+<aside class="note"><ol><li>ドラムまたはベースを選ぶ。`tape_drive` を 0 から 0.3 へ、次に `tape_mix` を 0 から 0.5 へ動かし、`tape_trim_db` でレベルを戻す。</li><li>同じモニタリングレベルで A/B する。まずトランジェント、次に低域、次にノイズ／歯擦音。項目ごとに「変化した／しない」を書き、「温かくなった」だけを書かない。</li><li>リアルタイムチェーンとオフライン書き出しチェーンは完全には同一ではないことを覚えておく。リアルタイムモニタリングから書き出しの音色付けを判断しない。</li></ol></aside>
 <h2>ヘルプトピック対応</h2>
-<table style="width:88%;">
-<caption>第6章のヘルプトピック対応</caption>
-<colgroup>
-<col style="width: 40%" />
-<col style="width: 48%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">アプリ内ヘルプのアンカー</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">三つの原理</td>
-<td style="text-align: left;"><code>mod-three-principles</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Yeban の内蔵音色付けチェーン</td>
-<td style="text-align: left;"><code>mod-coloration-chain</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">テープサチュレーション</td>
-<td style="text-align: left;"><code>mod-tape</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">ソフトクリッピングとビットクラッシング</td>
-<td style="text-align: left;"><code>mod-clipper-crusher</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">モジュレーションではない隣接デバイス</td>
-<td style="text-align: left;"><code>mod-adjacent-devices</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Yeban にない内蔵デバイス</td>
-<td style="text-align: left;"><code>mod-gaps</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">使い方と聴き方</td>
-<td style="text-align: left;"><code>mod-workflow</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">よくある誤り</td>
-<td style="text-align: left;"><code>mod-mistakes</code></td>
-</tr>
-</tbody>
-</table>
-<h2 class="unnumbered" id="参考資料">参考資料</h2>
-<ul>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Sound On Sound の技術記事。モジュレーション、サチュレーション、ディストーションの聴感結果とパラメータ境界を比較する。</p></li>
-<li><p><a href="https://www.native-instruments.com/en/" class="uri">https://www.native-instruments.com/en/</a> — Native Instruments 公式サイト。エフェクトとサウンドデザインツールを見て、モジュレーションデバイス種類の地図を補足する。</p></li>
-</ul>
-<figure class="manual-fig"><img src="figures/device-rack-tape.png" alt="A generated track's device card in the device rack shows tape saturation and recognized parameter readouts; there are no drive/mix knobs." loading="lazy"><figcaption>A generated track's device card in the device rack shows tape saturation and recognized parameter readouts; there are no drive/mix knobs.</figcaption></figure>
-<figure class="manual-fig"><img src="figures/device-rack-clipper-crusher.png" alt="The device rack shows soft clipper and bit crusher cards; parameters are read-only." loading="lazy"><figcaption>The device rack shows soft clipper and bit crusher cards; parameters are read-only.</figcaption></figure>
+<table><caption>第6章のヘルプトピック対応</caption><thead><tr><th>節</th><th>ヘルプテーマ（アプリ内に落点なし）</th></tr></thead><tbody><tr><td>三つの原理</td><td><code>mod-three-principles</code></td></tr><tr><td>Yeban の内蔵音色付けチェーン</td><td><code>mod-coloration-chain</code></td></tr><tr><td>テープサチュレーション</td><td><code>mod-tape</code></td></tr><tr><td>ソフトクリッピングとビットクラッシング</td><td><code>mod-clipper-crusher</code></td></tr><tr><td>モジュレーションではない隣接デバイス</td><td><code>mod-adjacent-devices</code></td></tr><tr><td>Yeban にない内蔵デバイス</td><td><code>mod-gaps</code></td></tr><tr><td>使い方と聴き方</td><td><code>mod-workflow</code></td></tr><tr><td>よくある誤り</td><td><code>mod-mistakes</code></td></tr></tbody></table>
+<h2>参考資料</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound の技術記事。モジュレーション、サチュレーション、ディストーションの聴感結果とパラメータ境界を比較する。</li><li><a href="https://www.native-instruments.com/en/">https://www.native-instruments.com/en/</a> — Native Instruments 公式サイト。エフェクトとサウンドデザインツールを見て、モジュレーションデバイス種類の地図を補足する。</li></ul>
+<nav class="manual-pager"><a href="05-space-effects.html">← 空間エフェクト</a><a href="07-stereo-image.html">ステレオイメージとパンニング →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="06-modulation-coloration.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

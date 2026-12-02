@@ -1,25 +1,26 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ピアノロール — 夜半 ユーザーガイド — 夜半 Yeban</title>
+<title>ピアノロール — Yeban ユーザーガイド — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>ピアノロール</h1>
-<h1>ピアノロール</h1>
-<p><blockquote class="classquote"><p>凡音之起，由人心生也。</p>
-
-<cite>『礼記』「楽記」（『礼记·乐记』）</cite>
-
-<p class="gloss">訳：「すべての音は人の心から生まれる。」ノートがロールに置かれる前に、表すべき想いがあります。技術と規則は、聴こえるものに仕えるためのものです。</p>
-
-</blockquote></p>
+<blockquote class="classquote"><p>凡音之起，由人心生也。</p><cite>『礼記』「楽記」（『礼记·乐记』）</cite><p class="gloss">訳：「すべての音は人の心から生まれる。」ノートがロールに置かれる前に、表すべき想いがあります。技術と規則は、聴こえるものに仕えるためのものです。</p></blockquote>
 <p>ピアノロールは MIDI ノートを書く場所です。時間が横軸、音程が縦軸です。この章では、ロールの開き方、ノートの描画、ベロシティの編集とクオンタイズ、そしてノートドラッグの現在の限界を扱います。</p>
 <h2>ビューのオープンとナビゲーション</h2>
 <h3>ロールを開く</h3>
 <p>P を押すか、ピアノロール（下部コンソールの最初のタブ）へ切り替えます。F7 がそのタブの直达キーです。MIDI シンセトラック上のクリップを選択すると、ロールにそのクリップのノートが表示されます。</p>
 <h3>2つの軸を読む</h3>
 <p>横軸は時間（ティック単位で、プロジェクトの拍子から小節／拍へ換算）です。縦軸は音程で、高いものから低いものへ音程レーンとして並び、左にキー表記（例：C4、Eb5）が目印として付きます。上部の表示は現在見えている音程範囲を示します。下部はベロシティレーンで、各ノートのベロシティが縦棒として現れます。</p>
+<figure class="manual-fig"><img src="figures/ch04-roll-overview.png" alt="ピアノロールの全体像。時間ルーラー、キー表記付きの音程レーン、ベロシティレーンにラベルを付けた図" loading="lazy"><figcaption>ピアノロールの全体像。時間ルーラー、キー表記付きの音程レーン、ベロシティレーンにラベルを付けた図</figcaption></figure>
 <h3>ズームと枠取り</h3>
 <p>Cmd/Ctrl+Up/Down はトラックを縦にズームし、Cmd/Ctrl+=/– はタイムラインを横にズームします。ロールには「枠取り」の概念があり、現在のクリップ、現在のトラック、あるいは全内容を枠で囲めます。可視ウィンドウ外の音程は描画されません。見たい場合は枠取りを変更してください。</p>
 <h2>ノートの入力・選択・移動</h2>
@@ -27,68 +28,23 @@
 <p>ガイドツアーが明示するとおり、<strong>数字キー 2 が描画ツール</strong>です。ロールをクリックするとノートが置かれます。落下位置はクリックから決まり、横が時間、縦は y 座標から音程レーンへ解決されます。描いた後、ノートをドラッグして時刻や音程を変更し、右端をドラッグして長さを変えられます。</p>
 <h3>選択とドラッグ</h3>
 <p>ノートをクリックすると選択されます。現在のバージョンでは、ポインタのドラッグはポインタ下のノートにだけ働きます。複数を選択していても、1つをドラッグしても他はそのままです。したがって「グループドラッグ」と「グループの長さ変更」はまだ機能しません。ノートは1つずつ動かすか、機能が正式に提供されるまで待ってください。Yeban は未実装の操作を成功として見せかけません。</p>
-<figure id="fig:ch04-roll-flow">
-
-<figcaption>ロールの一般的な流れ：クリップ選択 <span class="math inline">→</span> 描画 <span class="math inline">→</span> 音程／長さの編集 <span class="math inline">→</span> クオンタイズ <span class="math inline">→</span> 試聴</figcaption>
-</figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">クリップを選択</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">キー2で描画</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">音程／長さをドラッグ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">クオンタイズ／ヒューマナイズ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">試聴</span></div><figcaption>ロールの一般的な流れ：クリップ選択 <span class="math-inline">→</span> 描画 <span class="math-inline">→</span> 音程／長さの編集 <span class="math-inline">→</span> クオンタイズ <span class="math-inline">→</span> 試聴</figcaption></figure>
 <h2>ベロシティ、クオンタイズ、音階ツール</h2>
 <h3>ベロシティ</h3>
 <p>下部のベロシティレーンでは、各ノートの高さがそのベロシティを表す縦棒になっています。そこでノートのベロシティを直接編集でき、ドラッグ中に値がプレビューされます。</p>
 <h3>クオンタイズとヒューマナイズ</h3>
-<p>「編集 <span class="math inline">→</span> ノートをクオンタイズ (1/16)...」は選択中のノートを 1/16 グリッドへスナップします。「編集 <span class="math inline">→</span> ノートをヒューマナイズ...」は、時間の揺らぎ、ベロシティの揺らぎ、強さ、シードを設定するダイアログを開き、機械的な結果を自然に聞かせます。どちらも選択中のノートにだけ効きます。</p>
+<p>「編集 <span class="math-inline">→</span> ノートをクオンタイズ (1/16)...」は選択中のノートを 1/16 グリッドへスナップします。「編集 <span class="math-inline">→</span> ノートをヒューマナイズ...」は、時間の揺らぎ、ベロシティの揺らぎ、強さ、シードを設定するダイアログを開き、機械的な結果を自然に聞かせます。どちらも選択中のノートにだけ効きますが、選択中のノートがない場合はクリップ全体に効き、ダイアログに適用範囲が明示されます。</p>
+<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="時間の揺らぎ、ベロシティの揺らぎ、強さの入力を表示するヒューマナイズダイアログ" loading="lazy"><figcaption>時間の揺らぎ、ベロシティの揺らぎ、強さの入力を表示するヒューマナイズダイアログ</figcaption></figure>
 <h3>音階と和弦のツール</h3>
-<p>現在のバージョンは、音程の目印として音程レーンにキー表記を提供します。独立した音階／和弦生成ツールが存在するかは使用するビルド次第です。存在しない項目を想定しないでください。「編集 <span class="math inline">→</span> ドラムマシン生成 (Drums)...」は実際に存在し、スタイル、複雑さ、シードからドラムクリップを生成できます。</p>
+<p>現在のバージョンは、音程の目印として音程レーンにキー表記を提供します。独立した音階／和弦生成ツールが存在するかは使用するビルド次第です。存在しない項目を想定しないでください。「編集 <span class="math-inline">→</span> ドラムマシン生成 (Drums)...」は実際に存在し、スタイル、複雑さ、シードからドラムクリップを生成できます。</p>
 <h2>ステップ編集と和弦サポート</h2>
 <p>ここでの「ステップ編集」とは、固定のステップずつノートを書くことです。描画ツールで各対象セルにノートを置き、クオンタイズでタイミングを整えます。ワンクリックのメロディ生成ではありません。</p>
 <p>和弦については、同じ時刻に複数の音程を重ねて描き、耳で確認する方法が利用できます。自動的な和弦進行の生成はこの章の範囲外であり、利用可能とは説明しません。</p>
 <h2>ヘルプトピックの対応</h2>
-<div id="tab:ch04-help">
-<table>
-<caption>本章の各節 <span class="math inline">→</span> アプリ内ヘルプのアンカー</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">ヘルプトピック</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">ロールを開く／2つの軸</td>
-<td style="text-align: left;"><code>roll-open-view</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">ズームと枠取り</td>
-<td style="text-align: left;"><code>roll-zoom-framing</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">ノートの描画と選択</td>
-<td style="text-align: left;"><code>roll-note-entry</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">選択とドラッグ（単一ノートの制限）</td>
-<td style="text-align: left;"><code>roll-note-drag</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">ベロシティレーン</td>
-<td style="text-align: left;"><code>roll-velocity-lane</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">クオンタイズとヒューマナイズ</td>
-<td style="text-align: left;"><code>roll-quantize-humanize</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">音階ツール／ステップ編集</td>
-<td style="text-align: left;"><code>roll-scale-step</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h5>この章でできるようになること</h5>
-<p>メロディを描き、ベロシティを編集し、1/16 へクオンタイズし、ドラッグが現在1つのノートにだけ効くことを説明できます。</p>
-<h5>実践課題</h5>
-<p>MIDI トラックのクリップでロールを開き、数字キー 2 で1小節の C メジャースケールを描きます。ベロシティレーンで最初のノートを強くし、「ノートをクオンタイズ」で 1/16 に整え、Space で試聴します。最後に1つのノートをドラッグし、他が動かないことを確認します。</p>
-<figure class="manual-fig"><img src="figures/ch04-roll-overview.png" alt="The piano roll in full, labelling the time ruler, pitch lanes with key labels and the velocity lane" loading="lazy"><figcaption>The piano roll in full, labelling the time ruler, pitch lanes with key labels and the velocity lane</figcaption></figure>
-<figure class="manual-fig"><img src="figures/ch04-humanize-dialog.png" alt="The Humanize dialog showing time jitter, velocity jitter and strength inputs" loading="lazy"><figcaption>The Humanize dialog showing time jitter, velocity jitter and strength inputs</figcaption></figure>
+<table><caption>本章の各節 <span class="math-inline">→</span> アプリ内ヘルプのアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>ロールを開く／2つの軸</td><td><code>roll-open-view</code></td></tr><tr><td>ズームと枠取り</td><td><code>roll-zoom-framing</code></td></tr><tr><td>ノートの描画と選択</td><td><code>roll-note-entry</code></td></tr><tr><td>選択とドラッグ（単一ノートの制限）</td><td><code>roll-note-drag</code></td></tr><tr><td>ベロシティレーン</td><td><code>roll-velocity-lane</code></td></tr><tr><td>クオンタイズとヒューマナイズ</td><td><code>roll-quantize-humanize</code></td></tr><tr><td>音階ツール／ステップ編集</td><td><code>roll-scale-step</code></td></tr></tbody></table>
+<p><strong>この章でできるようになること</strong> メロディを描き、ベロシティを編集し、1/16 へクオンタイズし、ドラッグが現在1つのノートにだけ効くことを説明できます。</p>
+<p><strong>実践課題</strong> MIDI トラックのクリップでロールを開き、数字キー 2 で1小節の C メジャースケールを描きます。ベロシティレーンで最初のノートを強くし、「ノートをクオンタイズ」で 1/16 に整え、Space で試聴します。最後に1つのノートをドラッグし、他が動かないことを確認します。</p>
+<nav class="manual-pager"><a href="ch03-tracks-clips.html">← トラックとクリップ</a><a href="ch05-recording-audio.html">録音とオーディオ編集 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch04-piano-roll.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

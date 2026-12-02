@@ -1,146 +1,62 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ターミナルとオートメーションの入口 — 夜半 ユーザーガイド — 夜半 Yeban</title>
+<title>ターミナルとオートメーションの入口 — Yeban ユーザーガイド — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>ターミナルとオートメーションの入口</h1>
-<h1>ターミナルとオートメーションの入口</h1>
-<p><blockquote class="classquote"><p>天下同归而殊涂，一致而百虑。</p>
-
-<cite>『周易』繋辞下伝（《周易·系辞下》）</cite>
-
-<p class="gloss">訳：「天下は帰するところを同じくすれども途を殊にし、致すところは一なれども慮（おも）いは百なり。」デスクトップ GUI、ターミナル、MCP はそれぞれ異なる入口であるが、同じ一つのプロジェクトへと通じている。</p>
-
-</blockquote></p>
-<p>同一のプロジェクトを3つの入口から操作できる。デスクトップ GUI、ターミナル TUI、 コマンドライン CLI に加え、AI エージェント向けの MCP ツールサーフェスが用意されている。 これらは単一のプロジェクトモデルとバックエンドを共有しているため、対話スタイルが異なるだけで 同じ処理を実行する。本章ではそれぞれに1節を割り当て、どの状況でどれを使うべきかを説明する。</p>
+<blockquote class="classquote"><p>天下同归而殊涂，一致而百虑。</p><cite>『周易』繋辞下伝（《周易·系辞下》）</cite><p class="gloss">訳：「天下は帰するところを同じくすれども途を殊にし、致すところは一なれども慮（おも）いは百なり。」デスクトップ GUI、ターミナル、MCP はそれぞれ異なる入口であるが、同じ一つのプロジェクトへと通じている。</p></blockquote>
+<p>同一のプロジェクトを3つの入口から操作できる。デスクトップ GUI、ターミナル TUI、
+コマンドライン CLI に加え、AI エージェント向けの MCP ツールサーフェスが用意されている。
+これらは単一のプロジェクトモデルとバックエンドを共有しているため、対話スタイルが異なるだけで
+同じ処理を実行する。本章ではそれぞれに1節を割り当て、どの状況でどれを使うべきかを説明する。</p>
 <h2>TUI</h2>
-<p>Yeban はターミナルユーザーインターフェース（TUI）の入口を提供しており、ソースコードは <code>crates/yeban-tui</code> にある。グラフィカルデスクトップがない環境や、ウィンドウを開かずに ターミナル内で作業したいユーザーに向けたものである。実際に提供されるパネルやキーバインドは その入口自身のヘルプで文書化されており、古くなりやすい手書きの一覧はここには転記しない。</p>
-<div id="tab:ch10-entry-compare">
-<table>
-<caption>各入口に適した用途</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">入口</th>
-<th style="text-align: left;">適した用途</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">デスクトップ GUI</td>
-<td style="text-align: left;">日常のアレンジ、ノート編集、ミキシング、視覚的フィードバック</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">TUI</td>
-<td style="text-align: left;">ターミナル環境、グラフィカルデスクトップなし、リモートシェル</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">CLI</td>
-<td style="text-align: left;">バッチ処理、スクリプト、書き出し、CI</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">MCP</td>
-<td style="text-align: left;">AI エージェントによるツール呼び出しを介した編集とクエリ</td>
-</tr>
-</tbody>
-</table>
-</div>
+<p>Yeban はターミナルユーザーインターフェース（TUI）の入口を提供しており、ソースコードは
+<code>crates/yeban-tui</code> にある。グラフィカルデスクトップがない環境や、ウィンドウを開かずに
+ターミナル内で作業したいユーザーに向けたものである。実際に提供されるパネルやキーバインドは
+その入口自身のヘルプで文書化されており、古くなりやすい手書きの一覧はここには転記しない。</p>
+<table><caption>各入口に適した用途</caption><thead><tr><th>入口</th><th>適した用途</th></tr></thead><tbody><tr><td>デスクトップ GUI</td><td>日常のアレンジ、ノート編集、ミキシング、視覚的フィードバック</td></tr><tr><td>TUI</td><td>ターミナル環境、グラフィカルデスクトップなし、リモートシェル</td></tr><tr><td>CLI</td><td>バッチ処理、スクリプト、書き出し、CI</td></tr><tr><td>MCP</td><td>AI エージェントによるツール呼び出しを介した編集とクエリ</td></tr></tbody></table>
 <h2>CLI</h2>
 <h3>まずヘルプを読む</h3>
-<p>完全なスイッチ一覧と終了コードは <code>yeban-app –help</code> から出力される。本章はガイドであり、 ヘルプ出力の代替ではない。代表的なスイッチは以下のとおりである。</p>
-<dl>
-<dt><code>–open &lt;path&gt;</code></dt>
-<dd>
-<p>指定したプロジェクトを直接開く（GUI・バッチの双方で利用可能）。</p>
-</dd>
-<dt><code>–export-wav</code></dt>
-<dd>
-<p>フルミックスを書き出す。<code>–loudness-target</code> および <code>–true-peak-ceiling</code> と組み合わせることでマスタリングを行う。到達不能なターゲットは黙って劣化させるのではなく、明示的にエラーで失敗する。</p>
-</dd>
-<dt><code>–export-stems &lt;dir&gt;</code></dt>
-<dd>
-<p>MCP ツールと同じバックエンドでステムを書き出す。トラック選択スイッチで指定トラックのみに絞ることもできる。</p>
-</dd>
-<dt><code>–apply-ops</code></dt>
-<dd>
-<p>編集操作ファイルを1つのバッチとしてコミットする。</p>
-</dd>
-<dt><code>–export-song-overview</code></dt>
-<dd>
-<p>楽曲全体の概要（エネルギー／周波数／密度／エモーションの4層と異常サマリー）を書き出す。</p>
-</dd>
-<dt><code>–print-shortcuts</code></dt>
-<dd>
-<p>ショートカットポリシー表を出力する（GUI の「ヘルプ <span class="math inline">→</span> ショートカット一覧」と同一ソース）。</p>
-</dd>
-<dt><code>–headless</code></dt>
-<dd>
-<p>ディスプレイのないマシン上で実行する。</p>
-</dd>
-</dl>
+<p>完全なスイッチ一覧と終了コードは <code>yeban-app --help</code> から出力される。本章はガイドであり、
+ヘルプ出力の代替ではない。代表的なスイッチは以下のとおりである。</p>
+<dl><dt><code>--open &lt;path&gt;</code></dt><dd><p>指定したプロジェクトを直接開く（GUI・バッチの双方で利用可能）。</p></dd><dt><code>--export-wav</code></dt><dd><p>フルミックスを書き出す。<code>--loudness-target</code> および <code>--true-peak-ceiling</code> と組み合わせることでマスタリングを行う。到達不能なターゲットは黙って劣化させるのではなく、明示的にエラーで失敗する。</p></dd><dt><code>--export-stems &lt;dir&gt;</code></dt><dd><p>MCP ツールと同じバックエンドでステムを書き出す。トラック選択スイッチで指定トラックのみに絞ることもできる。</p></dd><dt><code>--apply-ops</code></dt><dd><p>編集操作ファイルを1つのバッチとしてコミットする。</p></dd><dt><code>--export-song-overview</code></dt><dd><p>楽曲全体の概要（エネルギー／周波数／密度／エモーションの4層と異常サマリー）を書き出す。</p></dd><dt><code>--print-shortcuts</code></dt><dd><p>ショートカットポリシー表を出力する（GUI の「ヘルプ <span class="math-inline">→</span> ショートカット一覧」と同一ソース）。</p></dd><dt><code>--headless</code></dt><dd><p>ディスプレイのないマシン上で実行する。</p></dd></dl>
 <h3>フィーチャーゲートを把握する</h3>
-<p>一部のスイッチはビルド時の feature によってゲートされている。デフォルトビルドでは MCP 関連の <code>in-process-mcp</code> が有効になっているが、「コンパイルに含まれている」ことは「リッスンしている」 ことを意味しない。実行時にリッスンさせるには <code>–enable-mcp-http</code> または環境変数 <code>YEBAN_MCP_HTTP=1</code> が必要である。<code>–no-default-features</code> でビルドした場合、ゲートされた スイッチを呼び出すと黙って無視されるのではなく、該当 feature 名を挙げた使用法エラー（終了コード 2）が返る。 <code>–export-als</code> や <code>–export-logic</code> などの実験的な書き出しはデフォルトで無効であり、 明示的に指定したときのみコンパイルされる。</p>
+<p>一部のスイッチはビルド時の feature によってゲートされている。デフォルトビルドでは MCP 関連の
+<code>in-process-mcp</code> が有効になっているが、「コンパイルに含まれている」ことは「リッスンしている」
+ことを意味しない。実行時にリッスンさせるには <code>--enable-mcp-http</code> または環境変数
+<code>YEBAN_MCP_HTTP=1</code> が必要である。<code>--no-default-features</code> でビルドした場合、ゲートされた
+スイッチを呼び出すと黙って無視されるのではなく、該当 feature 名を挙げた使用法エラー（終了コード 2）が返る。
+<code>--export-als</code> や <code>--export-logic</code> などの実験的な書き出しはデフォルトで無効であり、
+明示的に指定したときのみコンパイルされる。</p>
 <h2>MCP</h2>
 <h3>2つの形態、1つのレジストリ</h3>
 <p>MCP には2つの形態があり、単一の <code>TOOLS</code> レジストリと同一のドメイン実装を共有している。</p>
-<dl>
-<dt>形態 A（ライブラリ形態）</dt>
-<dd>
-<p><code>yeban-app</code> のプロセス内でホストされ、実行中の DAW 上で作業する AI エージェント向け。トランスポートはループバック HTTP（<strong>必ず</strong> <code>127.0.0.1</code> のみ）またはプロセス内直接呼び出し。</p>
-</dd>
-<dt>形態 B（バイナリ形態）</dt>
-<dd>
-<p>GUI なしのバッチ処理向けに、標準入出力（stdio）越しに動作するスタンドアロンの <code>yeban-mcp</code> バイナリ。</p>
-</dd>
-</dl>
-<p>ネットワーク待受はループバックアドレスのみにバインドし、<code>0.0.0.0</code> には決してバインドしない——これは 安全上のレッドラインである。<code>yeban-mcp</code> 自身の <code>mcp-http</code> はデフォルト feature に含まれることはなく、 ホスト側から明示的にフォワード有効化するしかない。</p>
-<figure id="fig:ch10-mcp-forms">
-
-<figcaption>MCP の両形態は1つのレジストリを共有し、ネットワーク待受はループバックのみにバインドする</figcaption>
-</figure>
+<dl><dt>形態 A（ライブラリ形態）</dt><dd><p><code>yeban-app</code> のプロセス内でホストされ、実行中の DAW 上で作業する AI エージェント向け。トランスポートはループバック HTTP（<strong>必ず</strong> <code>127.0.0.1</code> のみ）またはプロセス内直接呼び出し。</p></dd><dt>形態 B（バイナリ形態）</dt><dd><p>GUI なしのバッチ処理向けに、標準入出力（stdio）越しに動作するスタンドアロンの <code>yeban-mcp</code> バイナリ。</p></dd></dl>
+<p>ネットワーク待受はループバックアドレスのみにバインドし、<code>0.0.0.0</code> には決してバインドしない——これは
+安全上のレッドラインである。<code>yeban-mcp</code> 自身の <code>mcp-http</code> はデフォルト feature に含まれることはなく、
+ホスト側から明示的にフォワード有効化するしかない。</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch10-mcp-modes"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>MCP の2つの形態：ループバック HTTP 越しのアプリ内マウントと、stdio 越しのスタンドアロンバイナリ</figcaption><p class="fig-reason">Screenshot unavailable: there is no dedicated MCP mode panel in the GUI (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">単一の TOOLS レジストリ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形態 A：アプリ内マウント</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形態 B：スタンドアロンバイナリ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ループバック HTTP 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">stdio バッチ</span></div><figcaption>MCP の両形態は1つのレジストリを共有し、ネットワーク待受はループバックのみにバインドする</figcaption></figure>
 <h3>手書き転記されたツール数を信用しない</h3>
-<p>ツール数は <code>crates/yeban-mcp/src/tools.rs</code> の3つの定数と <code>schemas/mcp-tools.schema.json</code> の enum からライブで読み取る必要がある。文書内の数値は これまで何度も古くなり、旧マニュアル間で互いに矛盾してきた。そのため本章では意図的に具体的な数値を記載しない。</p>
-<p>一部のツールはホストが注入するプロバイダー（外部の SVS 歌声合成サービスなど）に依存している。形態 B には 注入元がないため、そうしたツールを呼び出すと成功を装うのではなく <code>providerUnavailable</code> 契約を返す。</p>
+<p>ツール数は <code>crates/yeban-mcp/src/tools.rs</code> の3つの定数と
+<code>schemas/mcp-tools.schema.json</code> の enum からライブで読み取る必要がある。文書内の数値は
+これまで何度も古くなり、旧マニュアル間で互いに矛盾してきた。そのため本章では意図的に具体的な数値を記載しない。</p>
+<p>一部のツールはホストが注入するプロバイダー（外部の SVS 歌声合成サービスなど）に依存している。形態 B には
+注入元がないため、そうしたツールを呼び出すと成功を装うのではなく <code>providerUnavailable</code> 契約を返す。</p>
 <h2>ヘルプトピック対応表</h2>
-<div id="tab:ch10-help">
-<table>
-<caption>本章の節 <span class="math inline">→</span> アプリ内ヘルプアンカー</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">ヘルプトピック</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">TUI</td>
-<td style="text-align: left;"><code>entry-tui</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">CLI：ヘルプ／よく使うスイッチ</td>
-<td style="text-align: left;"><code>entry-cli-switches</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">CLI：フィーチャーゲート</td>
-<td style="text-align: left;"><code>entry-cli-features</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">MCP：2つの形態</td>
-<td style="text-align: left;"><code>entry-mcp-forms</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">MCP：ツール数とプロバイダー</td>
-<td style="text-align: left;"><code>entry-mcp-tools</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h5>本章でできるようになること</h5>
-<p>状況に応じて適切な入口を選び、主要な CLI スイッチとフィーチャーゲートを把握し、MCP の両形態が1つのレジストリを共有しつつネットワーク待受はループバックのみに限定されることを説明できる。</p>
-<h5>ハンズオン演習</h5>
-<p><code>yeban-app –help</code> を使ってステム書き出しの正確なスイッチを調べ、同じプロジェクトに対して GUI と CLI の両方からステムを書き出してレシートを比較しよう。また <code>yeban-app –print-shortcuts</code> を実行して GUI パネルと照合し、最後に <code>–enable-mcp-http</code> を付けない状態では MCP HTTP ポートがリッスンしていないことを確認しよう。</p>
-
+<table><caption>本章の節 <span class="math-inline">→</span> アプリ内ヘルプアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI：ヘルプ／よく使うスイッチ</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI：フィーチャーゲート</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP：2つの形態</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP：ツール数とプロバイダー</td><td><code>entry-mcp-tools</code></td></tr></tbody></table>
+<p><strong>本章でできるようになること</strong> 状況に応じて適切な入口を選び、主要な CLI スイッチとフィーチャーゲートを把握し、MCP の両形態が1つのレジストリを共有しつつネットワーク待受はループバックのみに限定されることを説明できる。</p>
+<p><strong>ハンズオン演習</strong> <code>yeban-app --help</code> を使ってステム書き出しの正確なスイッチを調べ、同じプロジェクトに対して GUI と CLI の両方からステムを書き出してレシートを比較しよう。また <code>yeban-app --print-shortcuts</code> を実行して GUI パネルと照合し、最後に <code>--enable-mcp-http</code> を付けない状態では MCP HTTP ポートがリッスンしていないことを確認しよう。</p>
+<nav class="manual-pager"><a href="ch09-shortcuts.html">← ショートカットとコマンドリファレンス</a><a href="ch11-troubleshooting.html">トラブルシューティング →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch10-entry-points.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

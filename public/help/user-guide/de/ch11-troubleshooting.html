@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="de">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fehlerbehebung — Yeban-Benutzerhandbuch — 夜半 Yeban</title>
-<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<title>Fehlerbehebung — Yeban Benutzerhandbuch — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban-Benutzerhandbuch</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban Benutzerhandbuch</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -12,331 +12,62 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;11</span><br /><a 
- id="x1-13300011"></a>Fehlerbehebung</h2>
-                                                                                          <div class="flushright" 
->
-<!--l. 9--><p class="noindent" >
-<div class="minipage">                                             <span 
-class="ec-lmr-12x-x-120">&#x4EBA;</span><span 
-class="ec-lmr-12x-x-120">&#x8C01;</span><span 
-class="ec-lmr-12x-x-120">&#x65E0;</span><span 
-class="ec-lmr-12x-x-120">&#x8FC7;</span><span 
-class="ec-lmr-12x-x-120">&#x8FC7;</span><span 
-class="ec-lmr-12x-x-120">&#x800C;</span><span 
-class="ec-lmr-12x-x-120">&#x80FD;</span><span 
-class="ec-lmr-12x-x-120">&#x6539;</span><span 
-class="ec-lmr-12x-x-120">&#x5584;</span><span 
-class="ec-lmr-12x-x-120">&#x83AB;</span><span 
-class="ec-lmr-12x-x-120">&#x5927;</span><span 
-class="ec-lmr-12x-x-120">&#x7109;</span><span 
-class="ec-lmr-12x-x-120">&#x3002;</span>
-                                                             <!--l. 9--><p class="noindent" ><span 
-class="ec-lmr-10">&#8212;</span><span 
-class="ec-lmr-10">&#8212;</span>
-                                                            <span 
-class="ec-lmr-10">Zuo</span>
-                                                         <span 
-class="ec-lmr-10">Zhuan,</span>
-                                                            <span 
-class="ec-lmr-10">2nd</span>
-                                                           <span 
-class="ec-lmr-10">year</span>
-                                                             <span 
-class="ec-lmr-10">of</span>
-                                                           <span 
-class="ec-lmr-10">Duke</span>
-                                                          <span 
-class="ec-lmr-10">Xuan</span>
-                                                    <span 
-class="ec-lmr-10">(</span><span 
-class="ec-lmr-10">&#x300A;</span><span 
-class="ec-lmr-10">&#x5DE6;</span><span 
-class="ec-lmr-10">&#x4F20;</span><span 
-class="ec-lmr-10">·</span><span 
-class="ec-lmr-10">&#x5BA3;</span><span 
-class="ec-lmr-10">&#x516C;</span><span 
-class="ec-lmr-10">&#x4E8C;</span><span 
-class="ec-lmr-10">&#x5E74;</span><span 
-class="ec-lmr-10">&#x300B;)</span>
-</div></div>
-<!--l. 9--><p class="noindent" ><span 
-class="ec-lmr-10">Übersetzung: </span><span 
-class="ec-lmr-10">&#8222;Wer unter uns hat keine Fehler? Irren und sich </span><span 
-class="ec-lmr-10">ändern k</span><span 
-class="ec-lmr-10">önnen ist das gr</span><span 
-class="ec-lmr-10">ö</span><span 
-class="ec-lmr-10">ßte Gut.</span><span 
-class="ec-lmr-10">&#8220;</span>
-<span 
-class="ec-lmr-10">Fehler sind nicht das Ende: Folgen Sie den Hinweisen, beheben Sie die Ursache, und das Projekt kommt</span>
-<span 
-class="ec-lmr-10">weiter.</span>
-<!--l. 15--><p class="indent" >   Dieses Kapitel ist nach Symptom geordnet: was Sie sehen, dann was auszuschließen ist. Jeder
-Abschnitt geht von der wahrscheinlichsten und am leichtesten prüfbaren Ursache zu Projekt- und
-Geräteebenen; ändern Sie jeweils eine Sache und hören Sie danach hin. Eine durchgehende Regel: Yeban
-zeichnet Schlüsselfakten in Abrechnungen und der Statusleiste auf &#8212; schließen Sie nicht aus &#8222;es sieht gut
-aus&#8220;.
-<a 
- id="x1-133001r178"></a>
-   <h3 class="sectionHead"><span class="titlemark">11.1   </span> <a 
- id="x1-1340001"></a>Kein Ton</h3>
-<!--l. 22--><p class="noindent" >Arbeiten Sie diese Punkte der Reihe nach durch, ändern Sie pro Schritt nur eine Sache und hören Sie
-danach hin:
-     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
-   1. </dt><dd 
-class="enumerate-enumitem"><strong>Transport  und  Playhead</strong>:  Läuft  die  Wiedergabe  tatsächlich?  Drücken  Sie  Space  und
-     beobachten Sie, ob der Playhead vorrückt; Shift+Space setzt ab dem Cursor fort.
-     </dd><dt class="enumerate-enumitem">
-   2. </dt><dd 
-class="enumerate-enumitem"><strong>Stumm / Solo</strong>: Sind Stumm oder Solo am Spurkopf oder im Mixer aktiv? Wenn eine andere
-     Spur solo geschaltet ist, ist die aktuelle absichtlich stumm.
-     </dd><dt class="enumerate-enumitem">
-   3. </dt><dd 
-class="enumerate-enumitem"><strong>Fader und Pan</strong>: Steht der Spurfader oder Master-Fader ganz unten? Mix <span 
-class="cmsy-10x-x-109">&#x2192; </span>Master-Fader
-     auf 0 dB zurücksetzen stellt den Master in einem Schritt wieder her.
-     </dd><dt class="enumerate-enumitem">
-   4. </dt><dd 
-class="enumerate-enumitem"><strong>Gerätekette</strong>: Wurde das Instrument geladen? Ist ein Effekt umgangen? Umgangene Geräte
-     sind nicht dasselbe wie gelöschte.
-     </dd><dt class="enumerate-enumitem">
-   5. </dt><dd 
-class="enumerate-enumitem"><strong>Clip und Fades</strong>: Liegt unter dem Playhead tatsächlich ein Clip? Wurde er bis zur Stille
-     gekürzt, oder verschlucken sein Ein-/Ausblenden das Ganze?
-     </dd><dt class="enumerate-enumitem">
-   6. </dt><dd 
-class="enumerate-enumitem"><strong>Materialien  vorhanden?</strong>:  Ein  fehlendes  eingebettetes  Sample  wird  als  MissingSample
-     aufgezeichnet, und die Spur wird übersprungen (Speichern gelingt dennoch). Prüfen Sie den
-     Asset-Pool auf das verwendete Audio; relative SFZ-Pfade hängen vom Projektverzeichnis ab
-                                                                                          
-                                                                                          
-     &#8212; ein aus einer Datei geöffnetes Projekt nutzt das echte Verzeichnis, ein ungespeichertes neues
-     Projekt einen Platzhalter unter dem Ausgabeverzeichnis, was Samples bricht, die nur neben
-     der Projektdatei liegen.
-     </dd><dt class="enumerate-enumitem">
-   7. </dt><dd 
-class="enumerate-enumitem"><strong>Kontrollraum</strong>: Zeigt das Master-Bus-Meter einen Pegel? Pegel vorhanden, aber nichts zu
-     hören, deutet auf das Ausgabegerät; kein Pegel deutet auf die Projektseite.</dd></dl>
-<!--l. 35--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<div class="fbox"><div class="minipage"><strong>Screenshot placeholder</strong><br />
-<span 
-class="ec-lmtt-10x-x-109">ch11-silence-checklist</span>                                                  </div></div>
-<a 
- id="x1-134008r1"></a>
-<a 
- id="x1-134009"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;11.1: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Die Stille-Checkliste, wie sie im Hilfe-Panel dargestellt wird</span>                        </span></div><!--tex4ht:label?: x1-134008r11 -->
-                                                                                          
-                                                                                          
-<!--l. 35--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-134010r183"></a>
-   <h3 class="sectionHead"><span class="titlemark">11.2   </span> <a 
- id="x1-1350002"></a>Geräte und Treiber</h3>
-<a 
- id="x1-135001r177"></a>
-   <h4 class="subsectionHead"><span class="titlemark">11.2.1   </span> <a 
- id="x1-1360001"></a>Eingangsgerät und Pegel</h4>
-<!--l. 40--><p class="noindent" >Das Aufnahmefenster hat eine Eingangsgerät-Auswahl und einen Eingangstest, sodass Sie bestätigen
-können, dass ein Signal ankommt, bevor Sie tatsächlich aufnehmen. Der Aufnahmepfad verwendet die
-Sample-Rate des Projekts (standardmäßig 48 kHz); nach einem Gerätewechsel nutzt die nächste Aufnahme
-das neue Gerät.
-<a 
- id="x1-136001r186"></a>
-   <h4 class="subsectionHead"><span class="titlemark">11.2.2   </span> <a 
- id="x1-1370002"></a>Ausgang und Latenz</h4>
-<!--l. 46--><p class="noindent" >Wenn das projektseitige Meter Pegel zeigt, Sie aber nichts hören, prüfen Sie das System-Ausgabegerät und
-den Master-Bus-Wert des Kontrollraum. Yeban zielt auf niedrige Latenz und Determiniertheit und
-behandelt interne Plug-in-Verzögerungskompensation; bei latenzkritischer Arbeit prüfen Sie zuerst die
-Gerätepuffereinstellungen, statt nach Interface-Schaltern zu suchen.
-<a 
- id="x1-137001r187"></a>
-   <h4 class="subsectionHead"><span class="titlemark">11.2.3   </span> <a 
- id="x1-1380003"></a>Sichere Standardwerte</h4>
-<!--l. 53--><p class="noindent" >Netzwerk-Lauschdienste (MCP HTTP) binden nur die Loopback-Adresse <span 
-class="ec-lmtt-10x-x-109">127.0.0.1</span>, niemals <span 
-class="ec-lmtt-10x-x-109">0.0.0.0</span>; ein
-Standard-Build lauscht überhaupt nicht, außer Sie übergeben ausdrücklich <span 
-class="ec-lmtt-10x-x-109">&#8211;enable-mcp-http</span>
-oder setzen <span 
-class="ec-lmtt-10x-x-109">YEBAN</span><span 
-class="ec-lmtt-10x-x-109">_MCP</span><span 
-class="ec-lmtt-10x-x-109">_HTTP=1</span>. Wenn MCP &#8222;keine Verbindung&#8220; bekommt und Sie versucht
-sind, das Lauschen zu öffnen, prüfen Sie zuerst diesen Laufzeitschalter &#8212; ändern Sie nicht die
-Bind-Adresse.
-<a 
- id="x1-138001r185"></a>
-   <h3 class="sectionHead"><span class="titlemark">11.3   </span> <a 
- id="x1-1390003"></a>Ein Projekt lässt sich nicht öffnen</h3>
-     <dl class="enumerate-enumitem"><dt class="enumerate-enumitem">
-   1. </dt><dd 
-class="enumerate-enumitem"><strong>Die  Datei  prüfen</strong>:  <span 
-class="ec-lmtt-10x-x-109">.yeban </span>ist  das  einzige  Projektformat.  Speichern  ist  atomar,  daher
-     hinterlässt ein Stromausfall mitten im Schreiben meist die vorherige vollständige Version statt
-     einer halben Datei; versuchen Sie eine Sicherung, falls vorhanden.
-     </dd><dt class="enumerate-enumitem">
-   2. </dt><dd 
-class="enumerate-enumitem"><strong>Den  richtigen  Einstieg  nutzen</strong>:  Datei  <span 
-class="cmsy-10x-x-109">&#x2192; </span>Projekt  öffnen  /  wiederherstellen...,  oder
-     <span 
-class="ec-lmtt-10x-x-109">yeban-app &#8211;open &#x003C;path&#x003E;</span>; der Tab &#8222;Zuletzt geöffnet&#8220; der Startauswahl bringt Sie ebenfalls
-     zur früheren Arbeit zurück.
-     </dd><dt class="enumerate-enumitem">
-   3. </dt><dd 
-class="enumerate-enumitem"><strong>Sind  die  Assets  daneben?</strong>:  Das  Projekt  referenziert  Asset-Pool-Materialien  über  den
-     Inhalts-Hash. Wenn Sie nur die <span 
-class="ec-lmtt-10x-x-109">.yeban</span>-Datei kopiert und referenzierte Materialien verloren
-     haben, öffnet sich das Projekt, aber diese Spuren sind stumm &#8212; das ist nicht &#8222;lässt sich nicht
-     öffnen&#8220;.
-     </dd><dt class="enumerate-enumitem">
-   4. </dt><dd 
-class="enumerate-enumitem"><strong>Ein Diagnosepaket exportieren</strong>: Diagnose <span 
-class="cmsy-10x-x-109">&#x2192; </span>Projekt-Diagnosepaket exportieren erzeugt
-     ein Fehlerbehebungspaket (kein Kunst-Audio). Es beizufügen ist viel nützlicher als eine vage
-     Beschreibung, wenn Sie um Hilfe bitten.
-     </dd><dt class="enumerate-enumitem">
-   5. </dt><dd 
-class="enumerate-enumitem"><strong>Fehler wörtlich festhalten</strong>: Wenn die App einen Fehlercode oder eine Fehlliste meldet,
-     notieren Sie den Originaltext; ersetzen Sie keine Messung durch &#8222;es sieht aus wie das gleiche
-     Problem wie letztes Mal&#8220;.</dd></dl>
-                                                                                          
-                                                                                          
-<a 
- id="x1-139006r189"></a>
-   <h3 class="sectionHead"><span class="titlemark">11.4   </span> <a 
- id="x1-1400004"></a>Leistungs- und Speicherschwellen</h3>
-<a 
- id="x1-140001r188"></a>
-   <h4 class="subsectionHead"><span class="titlemark">11.4.1   </span> <a 
- id="x1-1410001"></a>Die Schwelle kennen</h4>
-<!--l. 73--><p class="noindent" >Das App-Testziel ist schwer: Auf einem 4-GB-Rechner wird <span 
-class="ec-lmtt-10x-x-109">cargo test -p yeban-app </span>vom Kernel
-beendet (rustc SIGKILL) nach etwa 35 Minuten ohne Ergebnis; dieselbe Art von Assertions in eine
-leichtere Crate (<span 
-class="ec-lmtt-10x-x-109">yeban-model</span>) zu verschieben, kompilierte in etwa 1m39s und lief in etwa 1s. Die
-praktische Schwelle für app-seitige Verifikation liegt bei mindestens 8 GB; darunter sind app-seitige
-Arbeiten nur statische Änderungen &#8212; behaupten Sie nicht, Tests seien gelaufen.
-<a 
- id="x1-141001r191"></a>
-   <h4 class="subsectionHead"><span class="titlemark">11.4.2   </span> <a 
- id="x1-1420002"></a>Ein minimaler Verifikationssatz bei knappen Ressourcen</h4>
-<!--l. 81--><p class="noindent" >Wenn der Speicher nicht reicht, nutzen Sie den kleinsten Satz, den Sie tatsächlich abschließen können:
-<span 
-class="ec-lmtt-10x-x-109">cargo fmt &#8211;check</span>, <span 
-class="ec-lmtt-10x-x-109">cargo check &#8211;all-targets </span>und clippy für die Ziel- Crate. Halten Sie ehrlich fest,
-was nicht laufen konnte, als <span 
-class="ec-lmtt-10x-x-109">not</span><span 
-class="ec-lmtt-10x-x-109">_run </span>mit dem Grund, und lassen Sie CI es auf einem größeren Rechner
-erneut ausführen. Zum Bauen nutzen Sie <span 
-class="ec-lmtt-10x-x-109">cargo build &#8211;profile release-small -p yeban-app</span>; auf
-einem Headless-Rechner ergänzen Sie <span 
-class="ec-lmtt-10x-x-109">&#8211;headless</span>.
-<a 
- id="x1-142001r192"></a>
-   <h4 class="subsectionHead"><span class="titlemark">11.4.3   </span> <a 
- id="x1-1430003"></a>Nur das CI-Urteil zählt</h4>
-<!--l. 90--><p class="noindent" >Ein lokales Grün ist nur eine Referenz; das endgültige Urteil gehört der CI. Ein ungelesenes Urteil zählt als
-ausstehend, niemals als &#8222;bestanden&#8220;. Vermeiden Sie auch, ein Gesamt-&#8222;success&#8220; als Beweis dafür zu
-nehmen, dass die Zielassertions tatsächlich liefen &#8212; bestätigen Sie, dass der Job ausgeführt wurde (Dauer
-ungleich null) und sein Log Testresultat-Zeilen enthält.
-<a 
- id="x1-143001r190"></a>
-   <h3 class="sectionHead"><span class="titlemark">11.5   </span> <a 
- id="x1-1440005"></a>Zuordnung zu Hilfethemen</h3>
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 97--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<a 
- id="x1-144001r1"></a>
-<a 
- id="x1-144002"></a>
-                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;11.1: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Abschnitte dieses Kapitels </span><span 
-class="cmsy-10">&#x2192; </span><span 
-class="ec-lmr-10">Hilfeanker in der App</span>                                 </span></div><!--tex4ht:label?: x1-144001r11 -->
-<div class="tabular"> <table id="TBL-16" class="tabular" 
- 
-><colgroup id="TBL-16-1g"><col 
-id="TBL-16-1"><col 
-id="TBL-16-2"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-16-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-16-1-1"  
-class="td11"> Abschnitt                                   </td><td  style="white-space:nowrap; text-align:left;" id="TBL-16-1-2"  
-class="td11"> Hilfethema                          </td></tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-16-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-16-2-1"  
-class="td11"> Kein Ton </td><td  style="white-space:nowrap; text-align:left;" id="TBL-16-2-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">troubleshoot-silence</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-16-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-16-3-1"  
-class="td11"> Geräte und Treiber                       </td><td  style="white-space:nowrap; text-align:left;" id="TBL-16-3-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">troubleshoot-devices      </span></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-16-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-16-4-1"  
-class="td11"> Ein Projekt lässt sich nicht öffnen </td><td  style="white-space:nowrap; text-align:left;" id="TBL-16-4-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">troubleshoot-project-open</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-16-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-16-5-1"  
-class="td11"> Leistungs- und Speicherschwellen     </td><td  style="white-space:nowrap; text-align:left;" id="TBL-16-5-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">troubleshoot-performance  </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-16-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-16-6-1"  
-class="td11"> Minimale Verifikation und CI-Urteil </td><td  style="white-space:nowrap; text-align:left;" id="TBL-16-6-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">troubleshoot-verification </span></td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-16-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-16-7-1"  
-class="td11">                               </td></tr></table></div>
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-<!--l. 114--><p class="noindent" ><span class="likeparagraphHead"><a 
- id="x1-1450005"></a>Was Sie danach können</span>
-   Stille-, Geräte- und Projektöffnungsfehler Symptom für Symptom durcharbeiten, die 8-GB-Schwelle
-und den minimalen Verifikationssatz kennen und verstehen, dass das CI-Urteil endgültig ist.
-<!--l. 116--><p class="noindent" ><span class="likeparagraphHead"><a 
- id="x1-1460005"></a>Praktische Übung</span>
-   Reproduzieren Sie &#8222;kein Ton&#8220;: Schalten Sie eine Spur stumm und wieder hörbar, umgehen und stellen
-Sie einen Effekt wieder her, hören Sie nach jedem Schritt hin und benennen Sie, welcher Schritt den
-Ton zurückbrachte; exportieren Sie dann ein Diagnosepaket und bestätigen Sie, dass es eine
-Diagnosedatei und nicht das Stück ist; führen Sie schließlich den minimalen Verifikationssatz in einer
-speicherarmen Umgebung aus und halten Sie die nicht lauffähigen Punkte ehrlich als <span 
-class="ec-lmtt-10x-x-109">not</span><span 
-class="ec-lmtt-10x-x-109">_run</span>
-fest.
-    
-
+<h1>Fehlerbehebung</h1>
+<blockquote class="classquote"><p>人谁无过？过而能改，善莫大焉。</p><cite>Zuo Zhuan, 2nd year of Duke Xuan (《左传·宣公二年》)</cite><p class="gloss">Übersetzung: „Wer unter uns hat keine Fehler? Irren und sich ändern können ist das größte Gut.“ Fehler sind nicht das Ende: Folgen Sie den Hinweisen, beheben Sie die Ursache, und das Projekt kommt weiter.</p></blockquote>
+<p>Dieses Kapitel ist nach Symptom geordnet: was Sie sehen, dann was auszuschließen ist. Jeder Abschnitt
+geht von der wahrscheinlichsten und am leichtesten prüfbaren Ursache zu Projekt- und Geräteebenen;
+ändern Sie jeweils eine Sache und hören Sie danach hin. Eine durchgehende Regel: Yeban
+zeichnet Schlüsselfakten in Abrechnungen und der Statusleiste auf — schließen Sie nicht aus „es sieht gut aus“.</p>
+<h2>Kein Ton</h2>
+<p>Arbeiten Sie diese Punkte der Reihe nach durch, ändern Sie pro Schritt nur eine Sache und hören Sie danach hin:</p>
+<ol><li><strong>Transport und Playhead</strong>: Läuft die Wiedergabe tatsächlich? Drücken Sie Space und beobachten Sie, ob der Playhead vorrückt; Shift+Space setzt ab dem Cursor fort.</li><li><strong>Stumm / Solo</strong>: Sind Stumm oder Solo am Spurkopf oder im Mixer aktiv? Wenn eine andere Spur solo geschaltet ist, ist die aktuelle absichtlich stumm.</li><li><strong>Fader und Pan</strong>: Steht der Spurfader oder Master-Fader ganz unten? Mix <span class="math-inline">→</span> Master-Fader auf 0 dB zurücksetzen stellt den Master in einem Schritt wieder her.</li><li><strong>Gerätekette</strong>: Wurde das Instrument geladen? Ist ein Effekt umgangen? Umgangene Geräte sind nicht dasselbe wie gelöschte.</li><li><strong>Clip und Fades</strong>: Liegt unter dem Playhead tatsächlich ein Clip? Wurde er bis zur Stille gekürzt, oder verschlucken sein Ein-/Ausblenden das Ganze?</li><li><strong>Materialien vorhanden?</strong>: Ein fehlendes eingebettetes Sample wird als MissingSample aufgezeichnet, und die Spur wird übersprungen (Speichern gelingt dennoch). Prüfen Sie den Asset-Pool auf das verwendete Audio; relative SFZ-Pfade hängen vom Projektverzeichnis ab — ein aus einer Datei geöffnetes Projekt nutzt das echte Verzeichnis, ein ungespeichertes neues Projekt einen Platzhalter unter dem Ausgabeverzeichnis, was Samples bricht, die nur neben der Projektdatei liegen.</li><li><strong>Control Room</strong>: Zeigt das Master-Bus-Meter einen Pegel? Pegel vorhanden, aber nichts zu hören, deutet auf das Ausgabegerät; kein Pegel deutet auf die Projektseite.</li></ol>
+<figure class="fig-placeholder" data-missing-screenshot="ch11-silence-checklist"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>Die Stille-Checkliste, wie sie im Hilfe-Panel dargestellt wird</figcaption><p class="fig-reason">Screenshot unavailable: there is no dedicated silence-checklist UI view in the app (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h2>Geräte und Treiber</h2>
+<h3>Eingangsgerät und Pegel</h3>
+<p>Das Aufnahmefenster hat eine Eingangsgerät-Auswahl und einen Eingangstest, sodass Sie bestätigen können,
+dass ein Signal ankommt, bevor Sie tatsächlich aufnehmen. Der Aufnahmepfad verwendet die Sample-Rate des Projekts
+(standardmäßig 48 kHz); nach einem Gerätewechsel nutzt die nächste Aufnahme das neue Gerät.</p>
+<h3>Ausgang und Latenz</h3>
+<p>Wenn das projektseitige Meter Pegel zeigt, Sie aber nichts hören, prüfen Sie das System-Ausgabegerät
+und den Master-Bus-Wert des Control Room. Yeban zielt auf niedrige Latenz und
+Determiniertheit und behandelt interne Plug-in-Verzögerungskompensation; bei latenzkritischer
+Arbeit prüfen Sie zuerst die Gerätepuffereinstellungen, statt nach Interface-Schaltern zu suchen.</p>
+<h3>Sichere Standardwerte</h3>
+<p>Netzwerk-Lauschdienste (MCP HTTP) binden nur die Loopback-Adresse <code>127.0.0.1</code>,
+niemals <code>0.0.0.0</code>; ein Standard-Build lauscht überhaupt nicht, außer Sie übergeben ausdrücklich
+<code>--enable-mcp-http</code> oder setzen <code>YEBAN_MCP_HTTP=1</code>. Wenn MCP „keine Verbindung“ bekommt und
+Sie versucht sind, das Lauschen zu öffnen, prüfen Sie zuerst diesen Laufzeitschalter — ändern Sie nicht
+die Bind-Adresse.</p>
+<h2>Ein Projekt lässt sich nicht öffnen</h2>
+<ol><li><strong>Die Datei prüfen</strong>: <code>.yeban</code> ist das einzige Projektformat. Speichern ist atomar, daher hinterlässt ein Stromausfall mitten im Schreiben meist die vorherige vollständige Version statt einer halben Datei; versuchen Sie eine Sicherung, falls vorhanden.</li><li><strong>Den richtigen Einstieg nutzen</strong>: Datei <span class="math-inline">→</span> Projekt öffnen / wiederherstellen..., oder <code>yeban-app --open &lt;path&gt;</code>; der Tab „Zuletzt geöffnet“ der Startauswahl bringt Sie ebenfalls zur früheren Arbeit zurück.</li><li><strong>Sind die Assets daneben?</strong>: Das Projekt referenziert Asset-Pool-Materialien über den Inhalts-Hash. Wenn Sie nur die <code>.yeban</code>-Datei kopiert und referenzierte Materialien verloren haben, öffnet sich das Projekt, aber diese Spuren sind stumm — das ist nicht „lässt sich nicht öffnen“.</li><li><strong>Ein Diagnosepaket exportieren</strong>: Diagnose <span class="math-inline">→</span> Projekt-Diagnosepaket exportieren erzeugt ein Fehlerbehebungspaket (kein Kunst-Audio). Es beizufügen ist viel nützlicher als eine vage Beschreibung, wenn Sie um Hilfe bitten.</li><li><strong>Fehler wörtlich festhalten</strong>: Wenn die App einen Fehlercode oder eine Fehlliste meldet, notieren Sie den Originaltext; ersetzen Sie keine Messung durch „es sieht aus wie das gleiche Problem wie letztes Mal“.</li></ol>
+<h2>Leistungs- und Speicherschwellen</h2>
+<h3>Die Schwelle kennen</h3>
+<p>Das App-Testziel ist schwer: Auf einem 4-GB-Rechner wird <code>cargo test -p yeban-app</code>
+vom Kernel beendet (rustc SIGKILL) nach etwa 35 Minuten ohne Ergebnis; dieselbe Art von
+Assertions in eine leichtere Crate (<code>yeban-model</code>) zu verschieben, kompilierte in etwa
+1m39s und lief in etwa 1s. Die praktische Schwelle für app-seitige Verifikation liegt bei mindestens
+8 GB; darunter sind app-seitige Arbeiten nur statische Änderungen — behaupten Sie nicht, Tests seien gelaufen.</p>
+<h3>Ein minimaler Verifikationssatz bei knappen Ressourcen</h3>
+<p>Wenn der Speicher nicht reicht, nutzen Sie den kleinsten Satz, den Sie tatsächlich abschließen können:
+<code>cargo fmt --check</code>, <code>cargo check --all-targets</code> und clippy für die Ziel-
+Crate. Halten Sie ehrlich fest, was nicht laufen konnte, als <code>not_run</code> mit dem Grund, und lassen Sie CI
+es auf einem größeren Rechner erneut ausführen. Zum Bauen nutzen Sie
+<code>cargo build --profile release-small -p yeban-app</code>; auf einem Headless-Rechner ergänzen Sie
+<code>--headless</code>.</p>
+<h3>Nur das CI-Urteil zählt</h3>
+<p>Ein lokales Grün ist nur eine Referenz; das endgültige Urteil gehört der CI. Ein ungelesenes Urteil
+zählt als ausstehend, niemals als „bestanden“. Vermeiden Sie auch, ein Gesamt-„success“ als Beweis dafür zu nehmen,
+dass die Zielassertions tatsächlich liefen — bestätigen Sie, dass der Job ausgeführt wurde (Dauer ungleich null)
+und sein Log Testresultat-Zeilen enthält.</p>
+<h2>Zuordnung zu Hilfethemen</h2>
+<table><caption>Abschnitte dieses Kapitels <span class="math-inline">→</span> Hilfeanker in der App</caption><thead><tr><th>Abschnitt</th><th>Hilfethema</th></tr></thead><tbody><tr><td>Kein Ton</td><td><code>troubleshoot-silence</code></td></tr><tr><td>Geräte und Treiber</td><td><code>troubleshoot-devices</code></td></tr><tr><td>Ein Projekt lässt sich nicht öffnen</td><td><code>troubleshoot-project-open</code></td></tr><tr><td>Leistungs- und Speicherschwellen</td><td><code>troubleshoot-performance</code></td></tr><tr><td>Minimale Verifikation und CI-Urteil</td><td><code>troubleshoot-verification</code></td></tr></tbody></table>
+<p><strong>Was Sie danach können</strong> Stille-, Geräte- und Projektöffnungsfehler Symptom für Symptom durcharbeiten, die 8-GB-Schwelle und den minimalen Verifikationssatz kennen und verstehen, dass das CI-Urteil endgültig ist.</p>
+<p><strong>Praktische Übung</strong> Reproduzieren Sie „kein Ton“: Schalten Sie eine Spur stumm und wieder hörbar, umgehen und stellen Sie einen Effekt wieder her, hören Sie nach jedem Schritt hin und benennen Sie, welcher Schritt den Ton zurückbrachte; exportieren Sie dann ein Diagnosepaket und bestätigen Sie, dass es eine Diagnosedatei und nicht das Stück ist; führen Sie schließlich den minimalen Verifikationssatz in einer speicherarmen Umgebung aus und halten Sie die nicht lauffähigen Punkte ehrlich als <code>not_run</code> fest.</p>
+<nav class="manual-pager"><a href="ch10-entry-points.html">← Terminal- und Automatisierungs-Einstiegspunkte</a><span></span></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="ch11-troubleshooting.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
-var p=CURRENT;
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

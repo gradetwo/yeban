@@ -1,158 +1,60 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>プロジェクト — 夜半 ユーザーガイド — 夜半 Yeban</title>
+<title>プロジェクト — Yeban ユーザーガイド — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>プロジェクト</h1>
-<h1>プロジェクト</h1>
-<p><blockquote class="classquote"><p>九层之台，起于累土。</p>
-
-<cite>老子『道徳経』第六十四章（『道德经·第六十四章』）</cite>
-
-<p class="gloss">訳：「九層の台も、一掬の土から始まる。」プロジェクトは空のコンテナと最初のトラックから始まります。まず枠組みを定め、それから内容を加えます。</p>
-
-</blockquote></p>
+<blockquote class="classquote"><p>九层之台，起于累土。</p><cite>老子『道徳経』第六十四章（『道德经·第六十四章』）</cite><p class="gloss">訳：「九層の台も、一掬の土から始まる。」プロジェクトは空のコンテナと最初のトラックから始まります。まず枠組みを定め、それから内容を加えます。</p></blockquote>
 <p>この章では、プロジェクトの作成、オープン、保存、再利用という一連の流れと、Yeban 独自の「取り消し＝バージョン管理」モデルを扱います。読み終える頃には、作業を確実に保存し、再度見つけ出し、過去のどの状態にも戻れるようになっているはずです。</p>
 <h2>作成・オープン・保存</h2>
 <h3>ファイルメニューの5つの項目</h3>
 <p>「ファイル」メニューにはプロジェクト関連の項目が5つあります。</p>
-<ul>
-<li><p><strong>新規空プロジェクト</strong>：マスターバスだけのプロジェクト。</p></li>
-<li><p><strong>テンプレートから新規作成...</strong>：テンプレート選択画面を開き、工場出荷テンプレートまたはユーザーテンプレートから始めます。</p></li>
-<li><p><strong>プロジェクトを開く／復元...</strong>：ファイルダイアログで <code>.yeban</code> ファイルを選びます。</p></li>
-<li><p><strong>プロジェクトを保存（Cmd/Ctrl+S）</strong>：現在のプロジェクトを元のファイルへ書き戻します。</p></li>
-<li><p><strong>名前を付けて保存（Cmd/Ctrl+Shift+S）</strong>：別の名前や場所で保存します。</p></li>
-</ul>
-<p>コマンドラインから直接開くこともできます：<code>yeban-app –open &lt;path&gt;</code>。</p>
+<ul><li><strong>新規空プロジェクト</strong>：マスターバスだけのプロジェクト。</li><li><strong>テンプレートから新規作成...</strong>：テンプレート選択画面を開き、工場出荷テンプレートまたはユーザーテンプレートから始めます。</li><li><strong>プロジェクトを開く／復元...</strong>：ファイルダイアログで <code>.yeban</code> ファイルを選びます。</li><li><strong>プロジェクトを保存（Cmd/Ctrl+S）</strong>：現在のプロジェクトを元のファイルへ書き戻します。</li><li><strong>名前を付けて保存（Cmd/Ctrl+Shift+S）</strong>：別の名前や場所で保存します。</li></ul>
+<p>コマンドラインから直接開くこともできます：<code>yeban-app --open &lt;path&gt;</code>。</p>
+<figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="展開した「ファイル」メニュー。新規空プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存にラベルを付けた図" loading="lazy"><figcaption>展開した「ファイル」メニュー。新規空プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存にラベルを付けた図</figcaption></figure>
 <h3>起動時のプロジェクト選択画面</h3>
 <p>プロジェクトを指定せずに起動すると、起動時プロジェクト選択画面が表示されます。ここでは開始地点を<strong>最近開いたプロジェクト</strong>、<strong>デモプロジェクト</strong>、<strong>工場テンプレート</strong>、<strong>ユーザーテンプレート</strong>に分類し、さらに「新規プロジェクト」タブに空プロジェクトの項目を残しています。デモを使えば自分の作業に触れずに画面を見て回れます。最近開いたプロジェクトを選べば、以前の続きから再開できます。</p>
+<figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="起動時プロジェクト選択画面。4つの分類タブと「新規プロジェクト」タブが並ぶ" loading="lazy"><figcaption>起動時プロジェクト選択画面。4つの分類タブと「新規プロジェクト」タブが並ぶ</figcaption></figure>
 <h3>保存はアトミック</h3>
 <p>保存はアトミックです。内容はまず一時的な場所へ書き込まれ、完全にできてから初めて対象を置き換えます。書き込み中に停電しても中途半端なプロジェクトは残りません——新しい版か、以前の版のどちらかが得られます。</p>
-<figure id="fig:ch02-lifecycle">
-
-<figcaption>プロジェクトのライフサイクル：新規／テンプレートから <span class="math inline">→</span> 編集 <span class="math inline">→</span> 保存 <span class="math inline">→</span> 開き直す。いつでも古い版へ戻れます</figcaption>
-</figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">新規／テンプレートから</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">プロジェクトを編集</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">保存（アトミック）</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">最近／開き直す</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">タイムマシンで戻る</span></div><figcaption>プロジェクトのライフサイクル：新規／テンプレートから <span class="math-inline">→</span> 編集 <span class="math-inline">→</span> 保存 <span class="math-inline">→</span> 開き直す。いつでも古い版へ戻れます</figcaption></figure>
 <h2>プロジェクトファイルとアセットプール</h2>
 <p>プロジェクトの拡張子は <code>.yeban</code> で、これが唯一のプロジェクト形式です。1つのコンテナにトラック、クリップ、ノート、デバイスチェーン、そしてプロジェクトが使う素材（アセットプールに保管され、コンテンツハッシュでアドレス指定されます）が収められます。</p>
 <p>アセットプールは「プロジェクトが素材を自ら運ぶ」ことを意味します。プロジェクトを別のマシンへコピーすれば、使っているオーディオや SFZ サンプルもコンテナと一緒に移動します。ステム書き出しと「テンプレートとして保存」はどちらも同じ元からプールを取り出し、CLI や MCP の挙動と一致します（第8章参照）。</p>
-<div id="tab:ch02-container">
-<table>
-<caption>プロジェクト内部の各要素の置き場所</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">内容</th>
-<th style="text-align: left;">プロジェクト内の位置</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">トラック／クリップ／ノート</td>
-<td style="text-align: left;">アレンジデータ</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">デバイスチェーン</td>
-<td style="text-align: left;">各トラックのデバイス列</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">履歴 DAG</td>
-<td style="text-align: left;">取り消しの連鎖。プロジェクトと共に保存</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">使用中の素材</td>
-<td style="text-align: left;">アセットプール。コンテンツハッシュでアドレス指定</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">プロジェクト設定</td>
-<td style="text-align: left;">テンポ／調号／拍子／サンプルレート</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>プロジェクト内部の各要素の置き場所</caption><thead><tr><th>内容</th><th>プロジェクト内の位置</th></tr></thead><tbody><tr><td>トラック／クリップ／ノート</td><td>アレンジデータ</td></tr><tr><td>デバイスチェーン</td><td>各トラックのデバイス列</td></tr><tr><td>履歴 DAG</td><td>取り消しの連鎖。プロジェクトと共に保存</td></tr><tr><td>使用中の素材</td><td>アセットプール。コンテンツハッシュでアドレス指定</td></tr><tr><td>プロジェクト設定</td><td>テンポ／調号／拍子／サンプルレート</td></tr></tbody></table>
 <h2>テンプレート：新規作成・名前を付けて保存・工場ディレクトリ</h2>
 <h3>テンプレートから新規作成</h3>
-<p>「ファイル <span class="math inline">→</span> テンプレートから新規作成...」はテンプレート選択画面を開き、2種類を一覧表示します。<strong>工場テンプレート</strong>（アプリに同梱）と<strong>ユーザーテンプレート</strong>（あなたが保存したもの）です。いずれかを選ぶと、その骨組みから新しいプロジェクトが作成されます。一覧が長い場合、選択画面は折りたたまれた行数を表示し、項目を黙って落とすことはありません。</p>
+<p>「ファイル <span class="math-inline">→</span> テンプレートから新規作成...」はテンプレート選択画面を開き、2種類を一覧表示します。<strong>工場テンプレート</strong>（アプリに同梱）と<strong>ユーザーテンプレート</strong>（あなたが保存したもの）です。いずれかを選ぶと、その骨組みから新しいプロジェクトが作成されます。一覧が長い場合、選択画面は折りたたまれた行数を表示し、項目を黙って落とすことはありません。</p>
 <h3>テンプレートとして保存</h3>
-<p>「ファイル <span class="math inline">→</span> テンプレートとして保存...」はダイアログを開きます。名前を入力して確定すると、ユーザーテンプレートディレクトリへ書き込まれます。同じ名前のテンプレートが既にある場合、アプリは直接上書きせず、いったん停止して確認を求めます。キャンセルすれば何も書き込まれません。ユーザーテンプレートディレクトリは初回使用時に作成され、利用できない場合はダイアログがエラーを表示し、黙って失敗することはありません。</p>
+<p>「ファイル <span class="math-inline">→</span> テンプレートとして保存...」はダイアログを開きます。名前を入力して確定すると、ユーザーテンプレートディレクトリへ書き込まれます。同じ名前のテンプレートが既にある場合、アプリは直接上書きせず、いったん停止して確認を求めます。キャンセルすれば何も書き込まれません。ユーザーテンプレートディレクトリは初回使用時に作成され、利用できない場合はダイアログがエラーを表示し、黙って失敗することはありません。</p>
+<figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="「テンプレートとして保存」ダイアログ。名前入力欄、ヒント行、同名確認の状態を表示" loading="lazy"><figcaption>「テンプレートとして保存」ダイアログ。名前入力欄、ヒント行、同名確認の状態を表示</figcaption></figure>
 <h2>最近開いたプロジェクトと復元</h2>
 <p>オープンに成功するたび、そのパスが「最近開いたプロジェクト」に記録されます。起動選択画面の「最近開いたプロジェクト」タブにあり、ワンクリックで開けます。一覧には、不要になった記録を削除する項目もあります。最近開いたプロジェクト、言語、レイアウトは同じローカル設定ストアを共有しているため、言語やレイアウトを変更しても最近開いたプロジェクトが押し出されることはありません。</p>
 <p>「プロジェクトを開く／復元...」は通常の保存済みプロジェクトを開くほか、復元にも使われます。コンテナファイルを選ぶと、アプリはそこに記録された履歴 DAG とアセットプールから現場を再構築します。</p>
 <h2>プロジェクト設定：サンプルレート・テンポ・拍子</h2>
 <p>起動選択画面の「新規プロジェクト」タブでは、空プロジェクトの基本項目をいくつか設定でき、それらが新しいプロジェクトへ書き込まれます。</p>
-<ul>
-<li><p><strong>テンポ（BPM）</strong>：受け付ける範囲は 20–999。範囲外や不正な入力は合法な域へ折り戻されます。</p></li>
-<li><p><strong>調号</strong>：未設定も可（正規の空プロジェクトの工場出荷状態は調号なし）、あるいは <span class="math inline"> − 7</span> から <span class="math inline"> + 7</span> のシャープ／フラットを指定。</p></li>
-<li><p><strong>拍子</strong>：分子は 1–32、分母は 1、2、4、8、16、32 のみ。</p></li>
-<li><p><strong>サンプルレート</strong>：プロジェクトの音声サンプルレート（Hz）。</p></li>
-</ul>
+<ul><li><strong>テンポ（BPM）</strong>：受け付ける範囲は 20–999。範囲外や不正な入力は合法な域へ折り戻されます。</li><li><strong>調号</strong>：未設定も可（正規の空プロジェクトの工場出荷状態は調号なし）、あるいは <span class="math-inline">-7</span> から <span class="math-inline">+7</span> のシャープ／フラットを指定。</li><li><strong>拍子</strong>：分子は 1–32、分母は 1、2、4、8、16、32 のみ。</li><li><strong>サンプルレート</strong>：プロジェクトの音声サンプルレート（Hz）。</li></ul>
 <p>これらは後続の換算を駆動します。小節長は拍子から、タイムコード格子はプロジェクトの拍子から求められます。拍子が不正な場合、アプリはその理由をそのまま報告し（例：「拍子が不正で、クリップ長を計算できません」）、黙って既定値に置き換えることはありません。</p>
+<figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="「新規プロジェクト」タブ。テンポ、調号、拍子、サンプルレートの4つの入力を表示" loading="lazy"><figcaption>「新規プロジェクト」タブ。テンポ、調号、拍子、サンプルレートの4つの入力を表示</figcaption></figure>
 <h2>取り消し＝バージョン管理：タイムマシン</h2>
 <p>Yeban には独立した「履歴バージョン」機能はありません。すべての編集がコミットであり、取り消しとやり直しはそのコミット列の上を移動するだけです。</p>
-<ul>
-<li><p><strong>取り消し</strong>：Cmd/Ctrl+Z；<strong>やり直し</strong>：Cmd/Ctrl+Shift+Z。</p></li>
-<li><p><strong>タイムマシン（Undo Tree）</strong>：「編集 <span class="math inline">→</span> アレンジ版タイムマシン (Undo Tree)...」；Cmd/Ctrl+Shift+H でも開けます。</p></li>
-</ul>
+<ul><li><strong>取り消し</strong>：Cmd/Ctrl+Z；<strong>やり直し</strong>：Cmd/Ctrl+Shift+Z。</li><li><strong>タイムマシン（Undo Tree）</strong>：「編集 <span class="math-inline">→</span> アレンジ版タイムマシン (Undo Tree)...」；Cmd/Ctrl+Shift+H でも開けます。</li></ul>
 <p>タイムマシンはコミット列全体をグラフとして描きます。任意のバージョンノードをクリックすると、プロジェクトはその状態に戻ります。古いバージョンが多すぎて描き切れない場合、パネルは描かなかった数を正確に報告し、すべて表示したふりはしません。履歴 DAG はプロジェクトと共に保存されるため、次に開いたときにもそのまま残っています。</p>
+<figure class="manual-fig"><img src="figures/ch02-undo-tree.png" alt="アレンジ版タイムマシンのグラフ。過去のノードを選択してハイライトした状態" loading="lazy"><figcaption>アレンジ版タイムマシンのグラフ。過去のノードを選択してハイライトした状態</figcaption></figure>
 <h2>ヘルプトピックの対応</h2>
-<div id="tab:ch02-help">
-<table>
-<caption>本章の各節 <span class="math inline">→</span> アプリ内ヘルプのアンカー</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">ヘルプトピック</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">ファイルメニューの5つの項目</td>
-<td style="text-align: left;"><code>project-file-menu</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">起動時プロジェクト選択画面</td>
-<td style="text-align: left;"><code>project-startup-chooser</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">保存はアトミック</td>
-<td style="text-align: left;"><code>project-atomic-save</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">プロジェクトファイルとアセットプール</td>
-<td style="text-align: left;"><code>project-container-assets</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">テンプレートから新規作成</td>
-<td style="text-align: left;"><code>project-template-new</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">テンプレートとして保存</td>
-<td style="text-align: left;"><code>project-template-save</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">最近開いたプロジェクトと復元</td>
-<td style="text-align: left;"><code>project-recent-recovery</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">プロジェクト設定</td>
-<td style="text-align: left;"><code>project-settings</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">取り消し＝バージョン管理：タイムマシン</td>
-<td style="text-align: left;"><code>project-undo-tree</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h5>この章でできるようになること</h5>
-<p>プロジェクトの作成、オープン、保存、再利用を行い、タイムマシンで任意の過去バージョンへ戻り、<code>.yeban</code> コンテナに何が収められているかを説明できます。</p>
-<h5>実践課題</h5>
-<p>テンプレートからプロジェクトを作成し、テンポを 96 BPM、拍子を 3/4 に設定します。保存した後、テンプレートとして保存します。いくつか編集を行い、Cmd/Ctrl+Z で取り消し、タイムマシンで最初の版へジャンプします。最後にアプリを終了し、起動選択画面の「最近開いたプロジェクト」から開き直して、設定が残っていることを確認します。</p>
-<figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="The File menu expanded, labelling New Empty Project, New from Template, Open/Restore, Save and Save As" loading="lazy"><figcaption>The File menu expanded, labelling New Empty Project, New from Template, Open/Restore, Save and Save As</figcaption></figure>
-<figure class="manual-fig"><img src="figures/ch02-startup-chooser.png" alt="The startup project chooser with its four category tabs and the “New Project” tab" loading="lazy"><figcaption>The startup project chooser with its four category tabs and the “New Project” tab</figcaption></figure>
-<figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="The Save As Template dialog showing the name field, hint line and same-name confirmation state" loading="lazy"><figcaption>The Save As Template dialog showing the name field, hint line and same-name confirmation state</figcaption></figure>
-<figure class="manual-fig"><img src="figures/ch02-new-project-details.png" alt="The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate" loading="lazy"><figcaption>The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate</figcaption></figure>
-<figure class="manual-fig"><img src="figures/ch02-undo-tree.png" alt="The Undo Tree graph with a historical node selected and highlighted" loading="lazy"><figcaption>The Undo Tree graph with a historical node selected and highlighted</figcaption></figure>
+<table><caption>本章の各節 <span class="math-inline">→</span> アプリ内ヘルプのアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>ファイルメニューの5つの項目</td><td><code>project-file-menu</code></td></tr><tr><td>起動時プロジェクト選択画面</td><td><code>project-startup-chooser</code></td></tr><tr><td>保存はアトミック</td><td><code>project-atomic-save</code></td></tr><tr><td>プロジェクトファイルとアセットプール</td><td><code>project-container-assets</code></td></tr><tr><td>テンプレートから新規作成</td><td><code>project-template-new</code></td></tr><tr><td>テンプレートとして保存</td><td><code>project-template-save</code></td></tr><tr><td>最近開いたプロジェクトと復元</td><td><code>project-recent-recovery</code></td></tr><tr><td>プロジェクト設定</td><td><code>project-settings</code></td></tr><tr><td>取り消し＝バージョン管理：タイムマシン</td><td><code>project-undo-tree</code></td></tr></tbody></table>
+<p><strong>この章でできるようになること</strong> プロジェクトの作成、オープン、保存、再利用を行い、タイムマシンで任意の過去バージョンへ戻り、<code>.yeban</code> コンテナに何が収められているかを説明できます。</p>
+<p><strong>実践課題</strong> テンプレートからプロジェクトを作成し、テンポを 96 BPM、拍子を 3/4 に設定します。保存した後、テンプレートとして保存します。いくつか編集を行い、Cmd/Ctrl+Z で取り消し、タイムマシンで最初の版へジャンプします。最後にアプリを終了し、起動選択画面の「最近開いたプロジェクト」から開き直して、設定が残っていることを確認します。</p>
+<nav class="manual-pager"><a href="ch01-quickstart.html">← はじめに</a><a href="ch03-tracks-clips.html">トラックとクリップ →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch02-projects.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

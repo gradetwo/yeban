@@ -1,202 +1,49 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>物理モデリング楽器 — 夜半 楽器・シンセサイザー — 夜半 Yeban</title>
+<title>物理モデリング楽器 — Yeban インストゥルメント＆サウンドデザイン — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 楽器・シンセサイザー</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban インストゥルメント＆サウンドデザイン</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>物理モデリング楽器</h1>
-<h1>物理モデリング楽器</h1>
-<p><blockquote class="classquote"><p>臣以神遇而不以目视，官知止而神欲行。\\
-私は目で見て判断するのではなく心で向き合い、感覚器官の働きが止まって精神が動くままに従う。</p>
-
-<cite>《庄子·养生主》 / Zhuangzi, "The Secret of Caring for Life" (Yang Sheng Zhu)</cite>
-
-<p class="gloss">物理モデリングの調整も同じです——まず共鳴の響きを耳で聴き、それから数値を確認します。</p>
-
-</blockquote></p>
+<blockquote class="classquote"><p>臣以神遇而不以目视，官知止而神欲行。<br>
+私は目で見て判断するのではなく心で向き合い、感覚器官の働きが止まって精神が動くままに従う。</p><cite>《庄子·养生主》 / Zhuangzi, &quot;The Secret of Caring for Life&quot; (Yang Sheng Zhu)</cite><p class="gloss">物理モデリングの調整も同じです——まず共鳴の響きを耳で聴き、それから数値を確認します。</p></blockquote>
 <p>物理モデリングは「実楽器を録音して再生する」方式ではなく、複数の共鳴モードを用いて物体が打撃された後の振動をシミュレーションする手法です。音高・材質・大きさ・打撃位置がすべて計算可能なパラメータになるため、サンプルライブラリでは網羅しきれない連続的な変化を生み出せます。ただし現在の Yeban にはこの経路の DSP コアのみが存在し、トラックに配置できる楽器としては組み込まれていません。したがって本章では、存在しない操作系をあるかのように書かず、「原理＋現状」を記述します。</p>
 <h2>モーダル合成の基本的な考え方</h2>
 <p>打撃は広帯域の励振（短いインパルス、ノイズバースト、またはその混合）を与えます。物体そのものは一連の共鳴器（レゾネーター）として表され、各モードが固有の周波数・減衰・振動形状を持ちます。励振はすべてのモードに同時に入り、出力はピックアップ位置に応じた重み付き和になります。励振位置を変えると励起されるモードが変わり、ピックアップ位置を変えると聴こえるモードが変わります。これが「ここを叩き、そこで聴く」という物理的な意味です。</p>
-<p>Yeban の <code>ModalVoice</code> は MIDI ノート番号から基本周波数を <span class="math inline"><em>f</em><sub>0</sub> = 440 ⋅ 2<sup>(<em>n</em><em>o</em><em>t</em><em>e</em>−69)/12</sup></span> で算出し、ベロシティから励振強度を割り当てます。マッピングはノートオン時に行われ、サンプル単位の処理経路では計算済みの係数を読み取るだけです。ルックアヘッドもサンプル再生もなく、外部サンプルライブラリへの依存もありません。</p>
+<p>Yeban の <code>ModalVoice</code> は MIDI ノート番号から基本周波数を <span class="math-inline">f<sub>0</sub> = 440cdot2<sup>(note-69)/12</sup></span> で算出し、ベロシティから励振強度を割り当てます。マッピングはノートオン時に行われ、サンプル単位の処理経路では計算済みの係数を読み取るだけです。ルックアヘッドもサンプル再生もなく、外部サンプルライブラリへの依存もありません。</p>
 <h2>4つのモデル</h2>
-<p>4つのモデルの違いは、<strong>倍音（パーシャル）の間隔の取り方</strong>にあります。同じ基本周波数でも、弦（String）の倍音は整数倍に近く、棒（Beam）の倍音は高次になるほど間隔が広がり、膜（Membrane）は2次元の平方根則に、板（Plate）は2次元の二乗則に従います。Yeban の計算式は次の通りです（<span class="math inline"><em>f</em><sub>0</sub></span> は基本周波数、<span class="math inline"><em>k</em></span> と <span class="math inline"><em>n</em></span> はモード番号）：</p>
-<div id="tab:modal-models">
-<table style="width:92%;">
-<caption>4つのモーダルモデルの周波数則</caption>
-<colgroup>
-<col style="width: 14%" />
-<col style="width: 42%" />
-<col style="width: 36%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">モデル</th>
-<th style="text-align: left;">周波数間隔</th>
-<th style="text-align: left;">主なパラメータ</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">弦（String）</td>
-<td style="text-align: left;"><span class="math inline">$f_k=f_0\,k\sqrt{1+B k^2}$</span></td>
-<td style="text-align: left;">剛性 <span class="math inline"><em>B</em></span>、初期値 0.0005；<span class="math inline"><em>B</em> = 0</span> で純粋な整数倍音</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">棒（Beam）</td>
-<td style="text-align: left;"><span class="math inline">$f_n=f_0\,n\sqrt{(1-b)+b n^2}$</span></td>
-<td style="text-align: left;">弦<span class="math inline">↔︎</span>棒ミックス <span class="math inline"><em>b</em></span>、初期値 0；<span class="math inline"><em>b</em> = 0</span> は柔らかい弦、<span class="math inline"><em>b</em> = 1</span> は棒</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">膜（Membrane）</td>
-<td style="text-align: left;"><span class="math inline">$f_{m,n}=f_0\dfrac{\sqrt{m^2+(n/a)^2}}{\sqrt{1+1/a^2}}$</span></td>
-<td style="text-align: left;">アスペクト比 <span class="math inline"><em>a</em></span>、初期値 1；2次元</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">板（Plate）</td>
-<td style="text-align: left;"><span class="math inline">$f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}$</span></td>
-<td style="text-align: left;">アスペクト比 <span class="math inline"><em>a</em></span>、初期値 1；2次元</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="center">
-
-</div>
-<p>縦線は低次の数個の倍音位置のみを示しており、振幅は描いていません。弦の剛性 <span class="math inline"><em>B</em></span> を大きくすると高次倍音が上へ引っ張られます。棒の <span class="math inline"><em>b</em></span> は整数的な倍音から棒の二乗則へ連続的に移行します。膜と板は2次元で <span class="math inline">(<em>m</em>,<em>n</em>)</span> を列挙し、アスペクト比によって2方向の間隔が変化します。</p>
+<p>4つのモデルの違いは、<strong>倍音（パーシャル）の間隔の取り方</strong>にあります。同じ基本周波数でも、弦（String）の倍音は整数倍に近く、棒（Beam）の倍音は高次になるほど間隔が広がり、膜（Membrane）は2次元の平方根則に、板（Plate）は2次元の二乗則に従います。Yeban の計算式は次の通りです（<span class="math-inline">f<sub>0</sub></span> は基本周波数、<span class="math-inline">k</span> と <span class="math-inline">n</span> はモード番号）：</p>
+<table><caption>4つのモーダルモデルの周波数則</caption><thead><tr><th>モデル</th><th>周波数間隔</th><th>主なパラメータ</th></tr></thead><tbody><tr><td>弦（String）</td><td><span class="math-inline">f<sub>k</sub>=f<sub>0</sub> k√(1+B k<sup>2</sup>)</span></td><td>剛性 <span class="math-inline">B</span>、初期値 0.0005；<span class="math-inline">B=0</span> で純粋な整数倍音</td></tr><tr><td>棒（Beam）</td><td><span class="math-inline">f<sub>n</sub>=f<sub>0</sub> n√((1-b)+b n<sup>2</sup>)</span></td><td>弦<span class="math-inline">↔</span>棒ミックス <span class="math-inline">b</span>、初期値 0；<span class="math-inline">b=0</span> は柔らかい弦、<span class="math-inline">b=1</span> は棒</td></tr><tr><td>膜（Membrane）</td><td><span class="math-inline">f<sub>m,n</sub>=f<sub>0</sub>dfrac√(m<sup>2</sup>+(n/a)<sup>2</sup>)√(1+1/a<sup>2</sup>)</span></td><td>アスペクト比 <span class="math-inline">a</span>、初期値 1；2次元</td></tr><tr><td>板（Plate）</td><td><span class="math-inline">f<sub>m,n</sub>=f<sub>0</sub>dfracm<sup>2</sup>+(n/a)<sup>2</sup>1+1/a<sup>2</sup></span></td><td>アスペクト比 <span class="math-inline">a</span>、初期値 1；2次元</td></tr></tbody></table>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">String</span><span class="diagram-chip">Beam</span><span class="diagram-chip">Membrane</span><span class="diagram-chip">Plate</span></div></figure>
+<p>縦線は低次の数個の倍音位置のみを示しており、振幅は描いていません。弦の剛性 <span class="math-inline">B</span> を大きくすると高次倍音が上へ引っ張られます。棒の <span class="math-inline">b</span> は整数的な倍音から棒の二乗則へ連続的に移行します。膜と板は2次元で <span class="math-inline">(m,n)</span> を列挙し、アスペクト比によって2方向の間隔が変化します。</p>
 <h2>共通パラメータ</h2>
-<div id="tab:modal-params">
-<table>
-<caption>モーダル共鳴器の共通パラメータ</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">パラメータ</th>
-<th style="text-align: left;">意味</th>
-<th style="text-align: left;">範囲</th>
-<th style="text-align: left;">初期値</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>damping</code></td>
-<td style="text-align: left;">基本減衰比 <span class="math inline"><em>ζ</em><sub>0</sub></span></td>
-<td style="text-align: left;">0.0001–1</td>
-<td style="text-align: left;">0.005</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>damping_slope</code></td>
-<td style="text-align: left;">周波数比に対する減衰傾き <span class="math inline"><em>ζ</em><sub>1</sub></span></td>
-<td style="text-align: left;">0–10</td>
-<td style="text-align: left;">0.02</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>stiffness</code></td>
-<td style="text-align: left;">弦の剛性 <span class="math inline"><em>B</em></span></td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.0005</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>mix</code></td>
-<td style="text-align: left;">棒モデルの弦<span class="math inline">↔︎</span>棒ミックス <span class="math inline"><em>b</em></span></td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>aspect</code></td>
-<td style="text-align: left;">2次元アスペクト比 <span class="math inline"><em>a</em></span></td>
-<td style="text-align: left;"><span class="math inline"> ≥ 0.01</span></td>
-<td style="text-align: left;">1</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>excitation_x</code> / <code>excitation_y</code></td>
-<td style="text-align: left;">励振位置（正規化）</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.5</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>pickup_x</code> / <code>pickup_y</code></td>
-<td style="text-align: left;">ピックアップ位置（正規化）</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.5</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>coupling</code></td>
-<td style="text-align: left;">2共鳴器結合係数 <span class="math inline"><em>k</em></span></td>
-<td style="text-align: left;">0–0.2</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>coupling_ratio</code></td>
-<td style="text-align: left;">第2共鳴器の音高比</td>
-<td style="text-align: left;">0.25–4</td>
-<td style="text-align: left;">1.0</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>減衰（damping）は「どれだけ長く響くか」を決めます。<span class="math inline"><em>ζ</em><sub>0</sub></span> が大きいほど速く減衰し、<span class="math inline"><em>ζ</em><sub>1</sub></span> は高次倍音を低次倍音より速く減衰させます。励振位置とピックアップ位置はモード形状で重み付けされ、ちょうど節（ノード）の上にあると該当モードが抑えられます。これはフィルターではなく幾何学的な効果です。2次元モデルでは膜や板の節線が2次元になるため、<span class="math inline"><em>x</em></span> と <span class="math inline"><em>y</em></span> の両方が必要です。</p>
-<p>2共鳴器結合（two-resonator coupling）は第2段階の機能で、ばね結合された2つの振動子が固有周波数を分裂させます。<span class="math inline"><em>k</em> = 0</span> では単一共鳴器に退化して第2共鳴器は無音になり、<span class="math inline"><em>k</em></span> が増えるにつれて周波数分裂が明瞭になります。<code>coupling_ratio</code> は基本周波数に対する第2共鳴器の音高比を設定し、1 に近いとデチューン効果になります。これは独立した2つの楽器を重ねるのではなく、「結合した2つの空洞を持つ1つの物体」を表すための機能です。</p>
+<table><caption>モーダル共鳴器の共通パラメータ</caption><thead><tr><th>パラメータ</th><th>意味</th><th>範囲</th><th>初期値</th></tr></thead><tbody><tr><td><code>damping</code></td><td>基本減衰比 <span class="math-inline">zeta<sub>0</sub></span></td><td>0.0001–1</td><td>0.005</td></tr><tr><td><code>damping_slope</code></td><td>周波数比に対する減衰傾き <span class="math-inline">zeta<sub>1</sub></span></td><td>0–10</td><td>0.02</td></tr><tr><td><code>stiffness</code></td><td>弦の剛性 <span class="math-inline">B</span></td><td>0–1</td><td>0.0005</td></tr><tr><td><code>mix</code></td><td>棒モデルの弦<span class="math-inline">↔</span>棒ミックス <span class="math-inline">b</span></td><td>0–1</td><td>0</td></tr><tr><td><code>aspect</code></td><td>2次元アスペクト比 <span class="math-inline">a</span></td><td><span class="math-inline">ge0.01</span></td><td>1</td></tr><tr><td><code>excitation_x</code> / <code>excitation_y</code></td><td>励振位置（正規化）</td><td>0–1</td><td>0.5</td></tr><tr><td><code>pickup_x</code> / <code>pickup_y</code></td><td>ピックアップ位置（正規化）</td><td>0–1</td><td>0.5</td></tr><tr><td><code>coupling</code></td><td>2共鳴器結合係数 <span class="math-inline">k</span></td><td>0–0.2</td><td>0</td></tr><tr><td><code>coupling_ratio</code></td><td>第2共鳴器の音高比</td><td>0.25–4</td><td>1.0</td></tr></tbody></table>
+<p>減衰（damping）は「どれだけ長く響くか」を決めます。<span class="math-inline">zeta<sub>0</sub></span> が大きいほど速く減衰し、<span class="math-inline">zeta<sub>1</sub></span> は高次倍音を低次倍音より速く減衰させます。励振位置とピックアップ位置はモード形状で重み付けされ、ちょうど節（ノード）の上にあると該当モードが抑えられます。これはフィルターではなく幾何学的な効果です。2次元モデルでは膜や板の節線が2次元になるため、<span class="math-inline">x</span> と <span class="math-inline">y</span> の両方が必要です。</p>
+<p>2共鳴器結合（two-resonator coupling）は第2段階の機能で、ばね結合された2つの振動子が固有周波数を分裂させます。<span class="math-inline">k=0</span> では単一共鳴器に退化して第2共鳴器は無音になり、<span class="math-inline">k</span> が増えるにつれて周波数分裂が明瞭になります。<code>coupling_ratio</code> は基本周波数に対する第2共鳴器の音高比を設定し、1 に近いとデチューン効果になります。これは独立した2つの楽器を重ねるのではなく、「結合した2つの空洞を持つ1つの物体」を表すための機能です。</p>
 <h2>励振とボイス</h2>
 <p>Yeban には2種類の励振があります。<code>NoiseBurst</code>（サンプルごとに減衰する固定シードのノイズバースト）と <code>Mallet</code>（短いインパルス＋1次ローパス；<code>hardness</code> が高いほど明るく短くなる）です。励振強度はベロシティからマッピングされてノートオン時に設定され、サンプル単位の処理では平滑化だけを行います。ノイズシードが固定されているため、同じ入力は2回レンダリングしてもビット一致します。アサーション検証には便利ですが、叩くたびにランダムに揺らぐことはありません。</p>
-<p>倍音数の上限は 64 です。構成時は低次番号から順に埋め、周波数がサンプリングレートの <span class="math inline">0.495×</span> に達した時点で停止するため、実際に有効な数は通常 64 未満になります。2次元モデルでは <span class="math inline">(1,1), (2,1), (2,2), (3,1), …</span> という決定論的順序で列挙します。ゲイン補償の上限は膜が 64、他の3モデルが 32 ですが、これは長い減衰に対する補償クランプであり、「32倍音しかない」という意味ではありません。</p>
+<p>倍音数の上限は 64 です。構成時は低次番号から順に埋め、周波数がサンプリングレートの <span class="math-inline">0.495×</span> に達した時点で停止するため、実際に有効な数は通常 64 未満になります。2次元モデルでは <span class="math-inline">(1,1),(2,1),(2,2),(3,1),…</span> という決定論的順序で列挙します。ゲイン補償の上限は膜が 64、他の3モデルが 32 ですが、これは長い減衰に対する補償クランプであり、「32倍音しかない」という意味ではありません。</p>
 <h2>現状：DSP コアのみ実装済み</h2>
-<p>執筆前のコード確認では、‘yeban-dsp/src/modal.rs‘ に <code>ModalModel::String/Beam/Membrane/Plate</code>、<code>ModalParams</code>、<code>ModalVoice</code>、2共鳴器結合、および 64 倍音上限が実装されています。しかし ‘yeban-app‘、‘yeban-engine‘、‘yeban-model‘、‘yeban-mcp‘ のいずれにも <code>yeban_dsp::modal</code> や <code>ModalModel</code> への参照はありません。これは次を意味します。</p>
-<ul>
-<li><p>トラックに配置できる「物理モデリング楽器」デバイスや音源種別は存在しない。</p></li>
-<li><p>GUI のパラメータ画面はなく、UI に damping / stiffness / aspect のノブも存在しない。</p></li>
-<li><p>ファクトリープリセットも、「プリセットとして保存」用の楽器識別子も存在しない。</p></li>
-<li><p>実用できる楽器は引き続きポリシンセ、SFZ サンプラー、ドラムマシンであり、物理モデリングは含まれない。</p></li>
-</ul>
+<p>執筆前のコード確認では、`yeban-dsp/src/modal.rs` に <code>ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate</code>、<code>ModalParams</code>、<code>ModalVoice</code>、2共鳴器結合、および 64 倍音上限が実装されています。しかし `yeban-app`、`yeban-engine`、`yeban-model`、`yeban-mcp` のいずれにも <code>yeban_dsp::modal</code> や <code>ModalModel</code> への参照はありません。これは次を意味します。</p>
+<ul><li>トラックに配置できる「物理モデリング楽器」デバイスや音源種別は存在しない。</li><li>GUI のパラメータ画面はなく、UI に damping / stiffness / aspect のノブも存在しない。</li><li>ファクトリープリセットも、「プリセットとして保存」用の楽器識別子も存在しない。</li><li>実用できる楽器は引き続きポリシンセ、SFZ サンプラー、ドラムマシンであり、物理モデリングは含まれない。</li></ul>
 <p>したがって本章は操作手順書にはできません。デバイスラックの楽器入口には「物理モデリング」カテゴリが存在しません。似た項目が見えた場合はまず別の音源ではないか確認し、上記のパラメータ表を見ながら存在しないツマミを探さないようにしてください。</p>
+<figure class="manual-fig"><img src="figures/instrument-rack-synth-presets.png" alt="デバイスラックの楽器入口を開いた状態。現行のシンセプリセットと SFZ 音源のみが表示され、物理モデリングのカテゴリやパラメータパネルは存在しない。" loading="lazy"><figcaption>デバイスラックの楽器入口を開いた状態。現行のシンセプリセットと SFZ 音源のみが表示され、物理モデリングのカテゴリやパラメータパネルは存在しない。</figcaption></figure>
 <h2>いつ力を発揮するか</h2>
 <p>物理モデリングの価値は「連続的なパラメータ変化」と「同じ励振に対する材質の違い」にあります。弦の剛性、棒のミックス、膜のアスペクト比、板のピックアップ位置はいずれも、サンプルライブラリでは列挙できない中間状態を生み出せます。機械的な持続音、リアルな撥弦・打撃音、あるいは「同じ物体で材質だけ変える」ような音作りに適しています。</p>
 <p>一方で、物理モデリングは「録音不要ですべて解決する」万能策ではありません。モード数・減衰・励振位置を誤ると金属的なノイズになったり余韻が消えたりしますし、実録サンプルライブラリが持つ細部の生々しさを完全に置き換えることもできません。現在の Yeban にはこの楽器チェーンがまだ接続されていないため、実際の音作りには引き続きシンセまたは SFZ を使用してください。本章のパラメータと数式は将来の接続に向けた設計参照であり、いま操作できるコントロールではありません。</p>
 <h2>ヘルプトピック対応表</h2>
-<table style="width:88%;">
-<caption>第5章 ヘルプトピック対応表</caption>
-<colgroup>
-<col style="width: 40%" />
-<col style="width: 48%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">アプリ内ヘルプアンカー</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">モーダル合成の基本的な考え方</td>
-<td style="text-align: left;"><code>modal-basics</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">4つのモデル</td>
-<td style="text-align: left;"><code>modal-four-models</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">共通パラメータ</td>
-<td style="text-align: left;"><code>modal-shared-params</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">励振とボイス</td>
-<td style="text-align: left;"><code>modal-excitation-voices</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">現状：DSP コアのみ実装済み</td>
-<td style="text-align: left;"><code>modal-current-status</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">いつ力を発揮するか</td>
-<td style="text-align: left;"><code>modal-use-cases</code></td>
-</tr>
-</tbody>
-</table>
-<h2 class="unnumbered" id="参考文献関連リンク">参考文献・関連リンク</h2>
-<ul>
-<li><p><a href="https://ccrma.stanford.edu/~jos/pasp/" class="uri">https://ccrma.stanford.edu/~jos/pasp/</a> — CCRMA Physical Audio Signal Processing：モード、ウェーブガイド、共鳴器の数理と実装をさらに深く学べる。</p></li>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques：聴覚的な実例を通じて物理モデリングとサンプルベース合成を比較している。</p></li>
-</ul>
-<figure class="manual-fig"><img src="figures/instrument-rack-synth-presets.png" alt="The device-rack instrument entry is open; only current synth presets and SFZ sources are listed, with no physical-modeling category or parameter panel." loading="lazy"><figcaption>The device-rack instrument entry is open; only current synth presets and SFZ sources are listed, with no physical-modeling category or parameter panel.</figcaption></figure>
+<table><caption>第5章 ヘルプトピック対応表</caption><thead><tr><th>節</th><th>アプリ内ヘルプアンカー</th></tr></thead><tbody><tr><td>モーダル合成の基本的な考え方</td><td><code>modal-basics</code></td></tr><tr><td>4つのモデル</td><td><code>modal-four-models</code></td></tr><tr><td>共通パラメータ</td><td><code>modal-shared-params</code></td></tr><tr><td>励振とボイス</td><td><code>modal-excitation-voices</code></td></tr><tr><td>現状：DSP コアのみ実装済み</td><td><code>modal-current-status</code></td></tr><tr><td>いつ力を発揮するか</td><td><code>modal-use-cases</code></td></tr></tbody></table>
+<h2>参考文献・関連リンク</h2>
+<ul><li><a href="https://ccrma.stanford.edu/~jos/pasp/">https://ccrma.stanford.edu/~jos/pasp/</a> — CCRMA Physical Audio Signal Processing：モード、ウェーブガイド、共鳴器の数理と実装をさらに深く学べる。</li><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques：聴覚的な実例を通じて物理モデリングとサンプルベース合成を比較している。</li></ul>
+<nav class="manual-pager"><a href="04-sampling-sfz.html">← サンプリングと SFZ</a><a href="06-drum-machine.html">ドラムマシン →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="05-physical-modeling.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

@@ -1,265 +1,46 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>シンセサイザーの基礎 — 夜半 楽器・シンセサイザー — 夜半 Yeban</title>
+<title>シンセサイザーの基礎 — Yeban インストゥルメント＆サウンドデザイン — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 楽器・シンセサイザー</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban インストゥルメント＆サウンドデザイン</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>シンセサイザーの基礎</h1>
-<h1>シンセサイザーの基礎</h1>
-<p><blockquote class="classquote"><p>不徐不疾，得之于手而应于心。</p>
-
-<cite>《庄子·天道》</cite>
-
-<p class="gloss">日本語訳：「遅すぎず速すぎず、手に体得して心に呼応する。」注：シンセのパラメーターに唯一の正解はない。耳で聴いた響きと手の感覚との釣り合いを取ることが肝要である。</p>
-
-</blockquote></p>
+<blockquote class="classquote"><p>不徐不疾，得之于手而应于心。</p><cite>《庄子·天道》</cite><p class="gloss">日本語訳：「遅すぎず速すぎず、手に体得して心に呼応する。」注：シンセのパラメーターに唯一の正解はない。耳で聴いた響きと手の感覚との釣り合いを取ることが肝要である。</p></blockquote>
 <p>本章では、内蔵ポリシンセの信号経路、投影可能な 9 つのパラメーター、および 6 つのファクトリープリセットの正確な値を解説する。パラメーター名、有効範囲、既定値はエンジンのデバイス投影コードに由来し、丸め処理以外の加工は加えていない。</p>
 <h2>信号経路</h2>
 <p>内蔵シンセはトラックごとに固定サイズのボイスプールを 1 つ持ち、最大 16 ボイスまで同時発音する。各ボイスは 2 系統のオシレーター、4 極ラダー・ローパスフィルター、および振幅エンベロープで構成される。両系統とも共通の 5 つのウェーブテーブル（<code>hollow</code>、<code>organ</code>、<code>vocal</code>、<code>metallic</code>、<code>glass</code>）から選択できる。各系統は独自のレベルとデチューンを持ち、ローパスフィルターとエンベロープの前段でミックスされる。</p>
-<div class="center">
-
-</div>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">OSC 1<br>wavetable + level + detune</span><span class="diagram-chip">OSC 2<br>wavetable + level + detune</span><span class="diagram-chip">+</span><span class="diagram-chip">Four-pole<br>ladder low-pass</span><span class="diagram-chip">Amplitude envelope<br>fixed ADSR</span><span class="diagram-chip">Insert chain<br>and bus</span></div></figure>
 <p>フィルターは 4 極ラダー・ローパスフィルターである。デバイスはカットオフを 20 Hz からサンプルレートの 0.45 倍までにクランプし、レゾナンスとドライブは 0〜1 のノブ値として扱う。ドライブが 0 のときは歪み段がビット単位で完全にバイパスされ、1 のときは +36 dB のプリゲインとなり、その間は dB 基準で均等に配分される。出力は自動補正されるため、ドライブを上げても全体の音量ではなく倍音構成が変化する。</p>
 <p>振幅エンベロープは固定 ADSR（アタック 5 ms、ディケイ 80 ms、サステイン 0.7、リリース 50 ms）である。現行インターフェースには調整可能な ADSR ノブ、LFO、モジュレーションマトリクス、個別のエンベロープ段階コントロールは公開されていない。他のシンセサイザーの操作子名をここに当てはめてはならない。将来これらが配線された場合は、まずコード内のパラメーター投影を確認したうえで本章を拡張すること。</p>
 <h2>投影可能な 9 つのパラメーター</h2>
 <p>内蔵シンセはデバイスチェーン上のパラメーター名を大文字・小文字を区別せず読み取る。下の表に 9 つのパラメーター、有効範囲、および省略時の既定値を示す。「省略」と「明示的に 0 を記述」は挙動が異なる。<code>osc2_level</code> は省略時も明示的な 0 も第 2 系統オフを意味するが、<code>cutoff_hz</code> は省略するとフィルター全体がバイパスされるのに対し、明示的な 0 はデバイス側で 20 Hz にクランプされる。</p>
-<div id="tab:synth-params">
-<table>
-<caption>内蔵ポリシンセの 9 つのパラメーター</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">パラメーター</th>
-<th style="text-align: left;">意味</th>
-<th style="text-align: left;">有効範囲</th>
-<th style="text-align: left;">省略時の既定値</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>cutoff_hz</code>（別名 <code>cutoff</code>）</td>
-<td style="text-align: left;">ローパス・カットオフ</td>
-<td style="text-align: left;">20 Hz–0.45×サンプルレート</td>
-<td style="text-align: left;">フィルターをバイパス</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>resonance</code>（別名 <code>res</code>）</td>
-<td style="text-align: left;">ローパス・レゾナンス</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>drive</code></td>
-<td style="text-align: left;">フィルター・ドライブ／歪み</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_wave</code></td>
-<td style="text-align: left;">第 1 系統ウェーブテーブル</td>
-<td style="text-align: left;">0–4（丸め）</td>
-<td style="text-align: left;">0（hollow）</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_wave</code></td>
-<td style="text-align: left;">第 2 系統ウェーブテーブル</td>
-<td style="text-align: left;">0–4（丸め）</td>
-<td style="text-align: left;">0（hollow）</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_level</code></td>
-<td style="text-align: left;">第 1 系統レベル</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">1.0（最大）</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_detune_cents</code></td>
-<td style="text-align: left;">第 1 系統デチューン</td>
-<td style="text-align: left;">±4800 セント</td>
-<td style="text-align: left;">0.0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_level</code></td>
-<td style="text-align: left;">第 2 系統レベル</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.0（オフ）</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_detune_cents</code></td>
-<td style="text-align: left;">第 2 系統デチューン</td>
-<td style="text-align: left;">±4800 セント</td>
-<td style="text-align: left;">0.0</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>内蔵ポリシンセの 9 つのパラメーター</caption><thead><tr><th>パラメーター</th><th>意味</th><th>有効範囲</th><th>省略時の既定値</th></tr></thead><tbody><tr><td><code>cutoff_hz</code>（別名 <code>cutoff</code>）</td><td>ローパス・カットオフ</td><td>20 Hz–0.45×サンプルレート</td><td>フィルターをバイパス</td></tr><tr><td><code>resonance</code>（別名 <code>res</code>）</td><td>ローパス・レゾナンス</td><td>0–1</td><td>0.0</td></tr><tr><td><code>drive</code></td><td>フィルター・ドライブ／歪み</td><td>0–1</td><td>0.0</td></tr><tr><td><code>osc1_wave</code></td><td>第 1 系統ウェーブテーブル</td><td>0–4（丸め）</td><td>0（hollow）</td></tr><tr><td><code>osc2_wave</code></td><td>第 2 系統ウェーブテーブル</td><td>0–4（丸め）</td><td>0（hollow）</td></tr><tr><td><code>osc1_level</code></td><td>第 1 系統レベル</td><td>0–1</td><td>1.0（最大）</td></tr><tr><td><code>osc1_detune_cents</code></td><td>第 1 系統デチューン</td><td>±4800 セント</td><td>0.0</td></tr><tr><td><code>osc2_level</code></td><td>第 2 系統レベル</td><td>0–1</td><td>0.0（オフ）</td></tr><tr><td><code>osc2_detune_cents</code></td><td>第 2 系統デチューン</td><td>±4800 セント</td><td>0.0</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="シンセの 9 つのパラメーターとデバイスカード表示" loading="lazy"><figcaption>シンセの 9 つのパラメーターとデバイスカード表示</figcaption></figure>
 <p>ウェーブテーブルのインデックス対応は固定されている：0 = <code>hollow</code>、1 = <code>organ</code>、2 = <code>vocal</code>、3 = <code>metallic</code>、4 = <code>glass</code>。非有限値や負の値は 0 として扱われ、4 を超える整数は無音になるのではなくデバイスによって末尾のテーブルにクランプされる。ある系統のレベルが 0 のとき、その系統はサンプル演算を一切実行しない。これは 0 を掛ける処理ではなくビット完全なバイパスである。</p>
 <h2>6 つのファクトリープリセットのパラメーター値</h2>
 <p>以下の 2 つの表に、各プリセットの全 9 パラメーター値を示す。現行プリセットにエンベロープや LFO のパラメーターは存在しないため、「エンベロープ」「LFO」の列は設けていない。</p>
-<div id="tab:preset-filter">
-<table>
-<caption>ファクトリープリセットのフィルター・パラメーター</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">プリセット</th>
-<th style="text-align: right;"><code>cutoff_hz</code></th>
-<th style="text-align: right;"><code>resonance</code></th>
-<th style="text-align: right;"><code>drive</code></th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Hollow Lead</td>
-<td style="text-align: right;">2400</td>
-<td style="text-align: right;">0.20</td>
-<td style="text-align: right;">0.00</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Warm Organ</td>
-<td style="text-align: right;">1800</td>
-<td style="text-align: right;">0.15</td>
-<td style="text-align: right;">0.10</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Choir Pad</td>
-<td style="text-align: right;">2200</td>
-<td style="text-align: right;">0.25</td>
-<td style="text-align: right;">0.00</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">FM Bell</td>
-<td style="text-align: right;">4200</td>
-<td style="text-align: right;">0.30</td>
-<td style="text-align: right;">0.15</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Glass Pluck</td>
-<td style="text-align: right;">3600</td>
-<td style="text-align: right;">0.20</td>
-<td style="text-align: right;">0.00</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Sub Bass</td>
-<td style="text-align: right;">420</td>
-<td style="text-align: right;">0.35</td>
-<td style="text-align: right;">0.25</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div id="tab:preset-osc">
-<table>
-<caption>ファクトリープリセットのオシレーター・パラメーター（デチューン単位：セント）</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">プリセット</th>
-<th style="text-align: right;"><code>osc1_wave</code></th>
-<th style="text-align: right;"><code>osc2_wave</code></th>
-<th style="text-align: right;"><code>osc1_level</code></th>
-<th style="text-align: right;"><code>osc1_detune</code></th>
-<th style="text-align: right;"><code>osc2_level</code></th>
-<th style="text-align: right;"><code>osc2_detune</code></th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Hollow Lead</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">0.90</td>
-<td style="text-align: right;"><span class="math inline"> − 4</span></td>
-<td style="text-align: right;">0.35</td>
-<td style="text-align: right;"><span class="math inline"> + 5</span></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Warm Organ</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">0.80</td>
-<td style="text-align: right;"><span class="math inline"> − 5</span></td>
-<td style="text-align: right;">0.60</td>
-<td style="text-align: right;"><span class="math inline"> + 6</span></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Choir Pad</td>
-<td style="text-align: right;">2</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">0.85</td>
-<td style="text-align: right;"><span class="math inline"> − 8</span></td>
-<td style="text-align: right;">0.55</td>
-<td style="text-align: right;"><span class="math inline"> + 8</span></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">FM Bell</td>
-<td style="text-align: right;">3</td>
-<td style="text-align: right;">4</td>
-<td style="text-align: right;">0.85</td>
-<td style="text-align: right;"><span class="math inline"> − 3</span></td>
-<td style="text-align: right;">0.50</td>
-<td style="text-align: right;"><span class="math inline"> + 11</span></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Glass Pluck</td>
-<td style="text-align: right;">4</td>
-<td style="text-align: right;">4</td>
-<td style="text-align: right;">0.85</td>
-<td style="text-align: right;"><span class="math inline"> − 4</span></td>
-<td style="text-align: right;">0.45</td>
-<td style="text-align: right;"><span class="math inline"> + 4</span></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Sub Bass</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">0.95</td>
-<td style="text-align: right;"><span class="math inline">0</span></td>
-<td style="text-align: right;">0.35</td>
-<td style="text-align: right;"><span class="math inline"> − 5</span></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>表 <a href="#tab:preset-filter" data-reference-type="ref" data-reference="tab:preset-filter">1.2</a> と表 <a href="#tab:preset-osc" data-reference-type="ref" data-reference="tab:preset-osc">1.3</a> を見れば各プリセットの性格がそのまま読み取れる。Hollow Lead はレベル 90% の hollow 系統に同じテーブルの低い第 2 系統を重ねた柔らかいリード向け音色である。Warm Organ は 2 つの organ 系統を両方開いてデチューンでオルガンらしい厚みを作る。Choir Pad は主系統に vocal、補助系統に hollow を使い、vocal テーブルと低めのカットオフでパッド感を得る。FM Bell と Glass Pluck はともに metallic／glass テーブルと高いカットオフを用いるが、前者のほうが明るく後者のほうが短い印象を与える。Sub Bass はカットオフを 420 Hz まで絞り、低域だけを残す。</p>
+<table><caption>ファクトリープリセットのフィルター・パラメーター</caption><thead><tr><th>プリセット</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
+<table><caption>ファクトリープリセットのオシレーター・パラメーター（デチューン単位：セント）</caption><thead><tr><th>プリセット</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<p>表 tab:preset-filter と表 tab:preset-osc を見れば各プリセットの性格がそのまま読み取れる。Hollow Lead はレベル 90% の hollow 系統に同じテーブルの低い第 2 系統を重ねた柔らかいリード向け音色である。Warm Organ は 2 つの organ 系統を両方開いてデチューンでオルガンらしい厚みを作る。Choir Pad は主系統に vocal、補助系統に hollow を使い、vocal テーブルと低めのカットオフでパッド感を得る。FM Bell と Glass Pluck はともに metallic／glass テーブルと高いカットオフを用いるが、前者のほうが明るく後者のほうが短い印象を与える。Sub Bass はカットオフを 420 Hz まで絞り、低域だけを残す。</p>
 <h3>3 台の象徴的シンセ：減算合成の 3 つの性格</h3>
 <p>パラメーター表は「今そこにあるもの」を示すだけで、「なぜそう弾くのか」までは教えてくれない。減算合成の歴史を代表する 3 台の楽器は、本章の 3 つの発想にそのまま対応する。Minimoog は「少なさ」を重量感に変え、Juno は「細さ」を広がりに変え、TB-303 は「単線」をグルーヴに変えた。</p>
 <p><strong>Minimoog（1970 年）</strong>は部屋を埋めるほど巨大だったモジュラー Moog を可搬楽器へと凝縮した。3 基のオシレーターとラダー・ローパスフィルターを備え、プリセット呼び出しは持たなかった。そこからの教訓は「パラメーターが多いほど良い」ではなく「すべての系統に明確な役割を持たせる」ことである。本章のシンセは 2 系統のみであり、まさにその訓練にふさわしい。<code>osc1</code> で旋律の芯を立て、<code>osc2</code> のレベルとデチューンで厚みを補い、第 3 層は 1 つのパッチに無理やり詰め込まず編曲側へ委ねる。Yeban の Sub Bass が 420 Hz ローパスと 1 つの organ 系統で成り立っているのも、「少なさ」を活かした設計である。</p>
-<p><strong>Juno-60／Juno-106（1982／1984 年）</strong>は DCO とコーラスによって「細さ」を「広がり」へ変えた。そのコーラスは本物の第 3 オシレーターを足しているのではなく、時間とステレオ定位を変調している。本章のシンセにはコーラスエフェクトがないため、同じテーブルの 2 系統に <span class="math inline"> ± 5</span>〜<span class="math inline"> ± 9</span> セント程度の微小なデチューンを与え、残りの広がりは後段のエフェクトに任せることになる。これを Juno コーラスと同一視してはならない——利用可能なパラメーターによる近似であり、再現ではない。</p>
+<p><strong>Juno-60／Juno-106（1982／1984 年）</strong>は DCO とコーラスによって「細さ」を「広がり」へ変えた。そのコーラスは本物の第 3 オシレーターを足しているのではなく、時間とステレオ定位を変調している。本章のシンセにはコーラスエフェクトがないため、同じテーブルの 2 系統に <span class="math-inline">pm5</span>〜<span class="math-inline">pm9</span> セント程度の微小なデチューンを与え、残りの広がりは後段のエフェクトに任せることになる。これを Juno コーラスと同一視してはならない——利用可能なパラメーターによる近似であり、再現ではない。</p>
 <p><strong>TB-303（1981 年）</strong>は本来ベーシスト向けの単一オシレーター＋フィルター型ベース楽器として設計されたが、ダンスフロアがそれをアシッドリードへと変えた。この事例は、レゾナンスとカットオフが単なる飾りではなく音高の知覚とグルーヴそのものを変えることを思い出させる。<code>resonance</code> を 0.2 から 0.5 へ押し上げるとカットオフ付近の倍音が強調されて旋律の重心が動く。これは音量の問題ではないため、<code>drive</code> で埋め合わせるべきではない。Yeban には 303 のグライドやアクセント制御はないが、「1 本のライン＋1 つのフィルター」という判断力はここで十分に鍛えられる。</p>
 <p>共通する教訓は明確である。まず 1 本のラインをはっきりさせ、その後に第 2 系統を足す。厚みを語る前に位相とデチューンを聴く。パラメーターは手であり、聴くことこそが耳である。プリセット名に自分の耳の代わりをさせてはならない。</p>
 <h2>本章のヘルプトピック対応表</h2>
-<table style="width:86%;">
-<caption>第 2 章のヘルプトピック対応表</caption>
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">アプリ内ヘルプアンカー</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">信号経路</td>
-<td style="text-align: left;"><code>synth-signal-chain</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">投影可能な 9 つのパラメーター</td>
-<td style="text-align: left;"><code>synth-parameters</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">6 つのファクトリープリセットのパラメーター値</td>
-<td style="text-align: left;"><code>synth-factory-presets</code></td>
-</tr>
-</tbody>
-</table>
-<h2 class="unnumbered" id="さらに学ぶために">さらに学ぶために</h2>
-<ul>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Sound On Sound Techniques：実践チュートリアルと実際の聴き比べ音源を通して、オシレーター、フィルター、エンベロープを比較できる。</p></li>
-<li><p><a href="https://www.ableton.com/en/blog/" class="uri">https://www.ableton.com/en/blog/</a> — Ableton Blog：シンセパッチの分解解説やプロデューサーの制作手順を読み、パラメーターの背後にある音楽的判断を補える。</p></li>
-</ul>
-<figure class="manual-fig"><img src="figures/synth-device-params.png" alt="Synth nine parameters and device-card readout" loading="lazy"><figcaption>Synth nine parameters and device-card readout</figcaption></figure>
+<table><caption>第 2 章のヘルプトピック対応表</caption><thead><tr><th>節</th><th>アプリ内ヘルプアンカー</th></tr></thead><tbody><tr><td>信号経路</td><td><code>synth-signal-chain</code></td></tr><tr><td>投影可能な 9 つのパラメーター</td><td><code>synth-parameters</code></td></tr><tr><td>6 つのファクトリープリセットのパラメーター値</td><td><code>synth-factory-presets</code></td></tr></tbody></table>
+<h2>さらに学ぶために</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound Techniques：実践チュートリアルと実際の聴き比べ音源を通して、オシレーター、フィルター、エンベロープを比較できる。</li><li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Ableton Blog：シンセパッチの分解解説やプロデューサーの制作手順を読み、パラメーターの背後にある音楽的判断を補える。</li></ul>
+<nav class="manual-pager"><a href="01-overview.html">← 楽器とトラック</a><a href="03-factory-voices.html">内蔵ファクトリー音色 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="02-synth-basics.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

@@ -1,68 +1,33 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>サンプリングと SFZ — 夜半 楽器・シンセサイザー — 夜半 Yeban</title>
+<title>サンプリングと SFZ — Yeban インストゥルメント＆サウンドデザイン — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 楽器・シンセサイザー</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban インストゥルメント＆サウンドデザイン</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>サンプリングと SFZ</h1>
-<h1>サンプリングと SFZ</h1>
-<p><blockquote class="classquote"><p>荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。</p>
-
-<cite>《庄子·外物》</cite>
-
-<p class="gloss">日本語訳：「筌（うえ）は魚を得るための道具であり、魚を得れば筌を忘れる。蹄（わな）は兎を得るための道具であり、兎を得れば蹄を忘れる。言葉は意を伝えるためのものであり、意を得れば言葉を忘れる。」注：SFZ ファイルやサンプルは筌であり、音楽的意図こそが魚である。ファイル管理が音そのものを覆い隠してはならない。</p>
-
-</blockquote></p>
+<blockquote class="classquote"><p>荃者所以在鱼，得鱼而忘荃；蹄者所以在兔，得兔而忘蹄；言者所以在意，得意而忘言。</p><cite>《庄子·外物》</cite><p class="gloss">日本語訳：「筌（うえ）は魚を得るための道具であり、魚を得れば筌を忘れる。蹄（わな）は兎を得るための道具であり、兎を得れば蹄を忘れる。言葉は意を伝えるためのものであり、意を得れば言葉を忘れる。」注：SFZ ファイルやサンプルは筌であり、音楽的意図こそが魚である。ファイル管理が音そのものを覆い隠してはならない。</p></blockquote>
 <p>シンセサイザーが計算で音を生み出すのに対し、サンプラー楽器は録音素材を再生する。Yeban のサンプリング機構は SFZ を軸に構築されている。SFZ とは、どの鍵盤範囲・どのベロシティ範囲で、どのオーディオファイルをどう移調して鳴らすかを記述したテキストファイルであり、音声データ本体はディスク上に残る。この分離を理解しておけば、「音が出ない」原因がファイル欠落なのか、鍵盤範囲外なのか、あるいは入口の誤りなのかを切り分けられる。</p>
 <h2>SFZ とは何か、そして何ではないか</h2>
 <p>SFZ はテキスト定義ファイルである。PCM データを内包するわけではなく、サンプルライブラリ全体をプロジェクトに詰め込むわけでもない。リージョンとサンプルパスを列挙するだけである。Yeban は SFZ を解析してリージョン表を演奏可能な楽器へ平坦化し、ノートとベロシティに応じてリージョンを選択する。プロジェクトにはトラックへ紐づけた SFZ のパスだけが保存されるためプロジェクトファイルは小さく保たれるが、マシン移行、ライブラリ削除、サンプル移動によってパスが切れることがある。</p>
 <p>1 本のトラックで鳴る主音源は 1 つだけである。優先順位は <strong>ドラムマシン &gt; SFZ &gt; ポリシンセ</strong> となっている。1 トラックにドラムマシン、SFZ、シンセが同時に載っている場合、ドラムマシンが勝ち、他の 2 つは無視される。これは確立された「1 トラック 1 主音源」ルールであり、バグではない。</p>
 <h2>3 つの入口と 3 つの行き先</h2>
 <p>UI 上には「SFZ」や「サンプルライブラリ」と書かれた箇所が複数あるが、それぞれの動作は異なる。</p>
-<div id="tab:sfz-entry">
-<table style="width:92%;">
-<caption>3 つの SFZ 入口が実際に行うこと</caption>
-<colgroup>
-<col style="width: 28%" />
-<col style="width: 34%" />
-<col style="width: 30%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">入口</th>
-<th style="text-align: left;">実際の動作</th>
-<th style="text-align: left;">現在のトラックに紐づくか</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">デバイスラックの「+ SFZを読み込む」／左ライブラリのサンプル入口</td>
-<td style="text-align: left;">インストゥルメントマネージャーを開き、選択した項目を現在のトラックへ読み込む</td>
-<td style="text-align: left;">はい（トラックサンプラーを書き込む）</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">上部モジュールバーの「SFZを読み込む」</td>
-<td style="text-align: left;">書き出し／試聴用の音源として SFZ を選び、リージョン数とプローブ読値を報告する</td>
-<td style="text-align: left;">いいえ（トラック紐づけは変更しない）</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">ファイルメニューの「SFZサウンドライブラリを読み込む…」</td>
-<td style="text-align: left;">上部バーと同一のモジュール動作</td>
-<td style="text-align: left;">いいえ（現行実装ではトラック紐づけを書き込まない）</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>3 つの SFZ 入口が実際に行うこと</caption><thead><tr><th>入口</th><th>実際の動作</th><th>現在のトラックに紐づくか</th></tr></thead><tbody><tr><td>デバイスラックの「+ SFZを読み込む」／左ライブラリのサンプル入口</td><td>インストゥルメントマネージャーを開き、選択した項目を現在のトラックへ読み込む</td><td>はい（トラックサンプラーを書き込む）</td></tr><tr><td>上部モジュールバーの「SFZを読み込む」</td><td>書き出し／試聴用の音源として SFZ を選び、リージョン数とプローブ読値を報告する</td><td>いいえ（トラック紐づけは変更しない）</td></tr><tr><td>ファイルメニューの「SFZサウンドライブラリを読み込む…」</td><td>上部バーと同一のモジュール動作</td><td>いいえ（現行実装ではトラック紐づけを書き込まない）</td></tr></tbody></table>
 <p>トラックに楽器を載せたいときは、デバイスラックの空状態ボタンまたは左ライブラリのサンプル入口を使う。項目を選んで現在のトラックへ読み込むと、プロジェクトに <code>SetTrackSampler</code> がコミットされる。上部の「SFZを読み込む」は「プロジェクト全体の試聴／書き出しにこの音源を使う」ためのバイパス入口であり、次回の書き出し用にメモリスロットへ保持するだけで現在のトラック音源は置き換えない。既定パスにファイルが存在しない場合は、専門用語だらけのエラーを出す代わりにインストゥルメントマネージャーを開く。</p>
 <h2>鍵盤範囲、ルートキー、ベロシティレイヤー</h2>
 <p>すべての SFZ リージョンは少なくとも 4 つの問いに答える。どの鍵盤を覆うか（<code>lokey</code>/<code>hikey</code>）、どのベロシティを覆うか（<code>lovel</code>/<code>hivel</code>）、ルートキーはどこか（<code>pitch_keycenter</code>、既定 60）、どのファイルを鳴らすか（<code>sample</code>）である。ノートはリージョン内でのみ発音し、複数のリージョンが同じ鍵盤とベロシティを覆うときは重なって鳴る。これがレイヤード・サンプリングである。</p>
-<div class="center">
-
-</div>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Key range: C2 – C5</span><span class="diagram-chip">Velocity layer</span><span class="diagram-chip">high</span><span class="diagram-chip">mid</span><span class="diagram-chip">low</span><span class="diagram-chip">C2</span><span class="diagram-chip">C3</span><span class="diagram-chip">C4</span></div></figure>
 <p>各マスが 1 つの「鍵盤範囲 × ベロシティレイヤー」群を表す。実際の SFZ が表全体を埋め尽くしているとは限らない。C3 の中ベロシティしか記述されていなければ C4 は鳴らず、強ベロシティしか記述されていなければ弱打は発音しない。「一部の鍵盤だけ鳴る／鳴らない」ときは、エンジンを疑う前にまずリージョンの被覆範囲を確認すること。</p>
 <p>ルートキーは移調量を決める。サンプルが C3 で録音されているのに <code>pitch_keycenter</code> が 60（C4）と書かれていれば、C3 を弾いたときに丸々 1 オクターブ低く鳴る。Yeban の読み込みレポートは記譜法適合を行うが、ファイル側が音名表記でサンプルに埋め込みルート情報がない場合は根拠不十分として自動シフトを行わず、レシート上で「オクターブがずれている可能性」を警告する。プロジェクトモデルは <code>note_octave_override</code> をサポートしているものの、現行 UI には独立したオクターブノブがないため、ワンクリックで全ライブラリが直ると期待してはならない。</p>
-<p>ベロシティ応答は <code>amp_veltrack</code>（既定 100%、範囲 <span class="math inline"> − 100</span>–<span class="math inline">100</span>）と任意の <code>amp_velcurve_N</code> ポイント表によって決まり、鍵盤位置に応じた音量変化は <code>amp_keytrack</code>（既定 0 dB/key、範囲 <span class="math inline"> − 96</span>–<span class="math inline">12</span>）で決まる。多くのライブラリではどちらも変更不要である。特定のベロシティレイヤー全体が大きすぎる・小さすぎるときは、まずライブラリ側を確認したうえで Yeban 側の調整を検討すること。</p>
+<p>ベロシティ応答は <code>amp_veltrack</code>（既定 100%、範囲 <span class="math-inline">-100</span>–<span class="math-inline">100</span>）と任意の <code>amp_velcurve_N</code> ポイント表によって決まり、鍵盤位置に応じた音量変化は <code>amp_keytrack</code>（既定 0 dB/key、範囲 <span class="math-inline">-96</span>–<span class="math-inline">12</span>）で決まる。多くのライブラリではどちらも変更不要である。特定のベロシティレイヤー全体が大きすぎる・小さすぎるときは、まずライブラリ側を確認したうえで Yeban 側の調整を検討すること。</p>
 <h3>MPC：サンプリングは「音色パック」ではない</h3>
 <p>Akai と Roger Linn は 1988 年に MPC60 を世に出した。12 ビットサンプリング、16 個のベロシティ対応パッド、内蔵シーケンサーとスイングを備えていた。DJ Premier、Pete Rock、J Dilla はいずれも長年にわたり MPC シリーズを愛用した。音楽を変えたのは「サンプリングできること」そのものではなく、サンプリング・演奏・シーケンスが 1 台の楽器になった点にある。</p>
 <p>SFZ への教訓は明快である。リージョンは「1 個の音声ファイル」ではなく「1 つのトリガー」だ。サンプルにどのルートとベロシティレイヤーを割り当てるかでパッドを叩いたときの響きが決まり、パッドのノリはファイル形式ではなく演奏とタイミングから生まれる。Yeban の SFZ が担うのは鍵盤範囲・ルート・ベロシティ・サンプルのマッピングだけであり、MPC スイングは担わない。MPC 風のタメを作りたい場合は MIDI／ドラムマシンのタイミング側で解決する（第 9 章で <code>micro_timing_ticks</code> を扱う）。SFZ リージョンを書き換えてそれを実現しようとしてはならない。</p>
@@ -70,107 +35,21 @@
 <p>境界：現行の Yeban には 16 パッドの MPC 画面も MPC スイングノブもない。本章で再現できるのはサンプルマッピングとベロシティレイヤーであり、タイミングとパッド演奏は MIDI／ドラムマシン側の領域に属する。ループ素材を貼るだけで「MPC 演奏」と言い張ってはならない。</p>
 <h2>対応ファイルとフォールバック</h2>
 <p>Yeban は拡張子でサンプルを振り分ける。<code>.wav</code>/<code>.wave</code> は PCM／浮動小数点 WAV デコーダーを通り、その他の一般的な形式（FLAC、OGG など）は汎用デコーダーを通る。どちらの経路もチャンネル構成を保持し、2 チャンネルを超えるサンプルは黙ってモノラルへ畳み込むのではなく明示的に拒否する。</p>
-<div id="tab:sfz-samples">
-<table style="width:90%;">
-<caption>サンプル読み込みの成功・失敗時の挙動</caption>
-<colgroup>
-<col style="width: 30%" />
-<col style="width: 60%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">状況</th>
-<th style="text-align: left;">Yeban の挙動</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">モノ／ステレオ WAV、FLAC、OGG など</td>
-<td style="text-align: left;">正常にデコード；ステレオは左右を保持</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">プロジェクトとサンプルレートが異なる</td>
-<td style="text-align: left;">リサンプリングせず再生レート変換で対応；元のレートはレポートに保持</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">サンプル欠落または読み込み不能</td>
-<td style="text-align: left;">メモリ内の 440 Hz サイン波へフォールバックし、missing 一覧にパスを記録（黙って成功扱いしない）</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">2 チャンネル超過</td>
-<td style="text-align: left;">当該サンプルを明示的に拒否</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>sample=*silence</code></td>
-<td style="text-align: left;">内蔵の無音擬似サンプル：リージョンは存在し発音トリガーされるが音は出ない</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>#include</code> 欠落または不一致</td>
-<td style="text-align: left;">読み込みは継続し、各問題を include_issues へ記録</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>サンプル読み込みの成功・失敗時の挙動</caption><thead><tr><th>状況</th><th>Yeban の挙動</th></tr></thead><tbody><tr><td>モノ／ステレオ WAV、FLAC、OGG など</td><td>正常にデコード；ステレオは左右を保持</td></tr><tr><td>プロジェクトとサンプルレートが異なる</td><td>リサンプリングせず再生レート変換で対応；元のレートはレポートに保持</td></tr><tr><td>サンプル欠落または読み込み不能</td><td>メモリ内の 440 Hz サイン波へフォールバックし、missing 一覧にパスを記録（黙って成功扱いしない）</td></tr><tr><td>2 チャンネル超過</td><td>当該サンプルを明示的に拒否</td></tr><tr><td><code>sample=*silence</code></td><td>内蔵の無音擬似サンプル：リージョンは存在し発音トリガーされるが音は出ない</td></tr><tr><td><code>#include</code> 欠落または不一致</td><td>読み込みは継続し、各問題を include_issues へ記録</td></tr></tbody></table>
 <p>フォールバックのサイン波は代替音色ではなく診断信号である。澄んだ 440 Hz のサイン波が鳴ったらサンプルが読めていない証拠なので、EQ に手を伸ばすのではなく missing 一覧を確認してパスやファイルを修復すること。</p>
 <p>各トラックの SFZ ボイスプールは 16 ボイスを保持する。それを超えると既存のスティール方針が古いボイスを置き換え、スティール回数を累積する。通常の編曲には十分な上限だが、大編成や長いリリースの重なりでは無限ポリフォニーではなくボイススティールが起こり得ることを前提にしておくこと。</p>
+<figure class="manual-fig"><img src="figures/sample-library-picker.png" alt="インストゥルメントマネージャーが開かれ、インストール済み楽器が一覧表示され、項目には現在のトラックへ読み込む操作があり、現在のトラックは MIDI である。" loading="lazy"><figcaption>インストゥルメントマネージャーが開かれ、インストール済み楽器が一覧表示され、項目には現在のトラックへ読み込む操作があり、現在のトラックは MIDI である。</figcaption></figure>
 <h2>サンプルライブラリ管理</h2>
 <p>Yeban はプロジェクトディレクトリの外側に単一のサンプルライブラリ・ルートを管理する。ライブラリ未導入時、デバイスラックのサンプルライブラリボタンは「サンプルライブラリをダウンロード（約 9.4 GiB）」と表示され、導入後は同じボタンが「サンプルライブラリを検証」に変わる。ダウンロードはユーザーがクリックしたときだけ実行され、バックグラウンドで勝手に行われることはない。</p>
 <p>パックはインストール前に SHA-256 とファイルサイズで検証される。検証に失敗した場合は何も書き込まず、中途半端なディレクトリも残さない。ライブラリを削除する際は、まだ紐づいているトラックを一覧表示して音源が失われる旨を警告する。削除は「キャッシュ消去」ではなく明示的な操作である。ライブラリ内部のパスはルートからの相対パス <code>assets/samples/...</code> として保存されるため、同じルート構成を保てばマシン移行後も維持される。ライブラリ外の絶対パスは移行されず、別環境でリンク切れを起こす可能性がある。</p>
+<figure class="fig-placeholder" data-missing-screenshot="sfz-load-report"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>読み込みレシートが展開され、リージョン数、サンプル元、プローブのフレーム数とエネルギーが表示されている。失敗時には missing または include 一覧が表示される。</figcaption><p class="fig-reason">Screenshot unavailable: the UI currently shows only a single-line summary in module-receipt-line without an expandable SFZ load report panel (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
 <h2>トラブルシューティング</h2>
-<ol>
-<li><p><strong>まったく音が出ない</strong>：まずトラックが本当に SFZ に紐づいているか確認する（上部の「SFZを読み込む」を押しただけではないか）。次にリージョンの被覆範囲、さらにサンプル欠落の有無を確認する。</p></li>
-<li><p><strong>一部の鍵盤しか鳴らない</strong>：<code>lokey</code>/<code>hikey</code> を確認する。レイヤー型ライブラリではすべての半音にリージョンが書かれているとは限らない。</p></li>
-<li><p><strong>全体が 1 オクターブ低い／高い</strong>：<code>pitch_keycenter</code> とライブラリの記譜法を確認する。現行 UI にオクターブノブはないため、まずレシートのヒントを手がかりにする。</p></li>
-<li><p><strong>ベロシティの反応がおかしい</strong>：<code>amp_veltrack</code> と <code>amp_velcurve_N</code> を確認する。すべてのライブラリが 0–127 を線形に写像しているわけではない。</p></li>
-<li><p><strong>PC を替えたら無音になった</strong>：ライブラリ・ルートが移動していないか、プロジェクトが相対パスではなくライブラリ外の絶対パスを保存していないか確認する。</p></li>
-<li><p><strong>ライブラリは導入済みなのに一覧が空</strong>：「サンプルライブラリを検証」をクリックし、ルートが書き込み可能でパックが完全か確認する。空一覧を「楽器が存在しない」と早合点してはならない。</p></li>
-</ol>
+<ol><li><strong>まったく音が出ない</strong>：まずトラックが本当に SFZ に紐づいているか確認する（上部の「SFZを読み込む」を押しただけではないか）。次にリージョンの被覆範囲、さらにサンプル欠落の有無を確認する。</li><li><strong>一部の鍵盤しか鳴らない</strong>：<code>lokey</code>/<code>hikey</code> を確認する。レイヤー型ライブラリではすべての半音にリージョンが書かれているとは限らない。</li><li><strong>全体が 1 オクターブ低い／高い</strong>：<code>pitch_keycenter</code> とライブラリの記譜法を確認する。現行 UI にオクターブノブはないため、まずレシートのヒントを手がかりにする。</li><li><strong>ベロシティの反応がおかしい</strong>：<code>amp_veltrack</code> と <code>amp_velcurve_N</code> を確認する。すべてのライブラリが 0–127 を線形に写像しているわけではない。</li><li><strong>PC を替えたら無音になった</strong>：ライブラリ・ルートが移動していないか、プロジェクトが相対パスではなくライブラリ外の絶対パスを保存していないか確認する。</li><li><strong>ライブラリは導入済みなのに一覧が空</strong>：「サンプルライブラリを検証」をクリックし、ルートが書き込み可能でパックが完全か確認する。空一覧を「楽器が存在しない」と早合点してはならない。</li></ol>
 <h2>ヘルプトピック対応表</h2>
-<table style="width:88%;">
-<caption>第 4 章のヘルプトピック対応表</caption>
-<colgroup>
-<col style="width: 40%" />
-<col style="width: 48%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">アプリ内ヘルプアンカー</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">SFZ とは何か、そして何ではないか</td>
-<td style="text-align: left;"><code>sfz-what-it-is</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">3 つの入口と 3 つの行き先</td>
-<td style="text-align: left;"><code>sfz-entry-points</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">鍵盤範囲、ルートキー、ベロシティレイヤー</td>
-<td style="text-align: left;"><code>sfz-zones-velocity</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">対応ファイルとフォールバック</td>
-<td style="text-align: left;"><code>sfz-file-fallback</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">サンプルライブラリ管理</td>
-<td style="text-align: left;"><code>sfz-library-management</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">トラブルシューティング</td>
-<td style="text-align: left;"><code>sfz-troubleshooting</code></td>
-</tr>
-</tbody>
-</table>
-<h2 class="unnumbered" id="さらに学ぶために">さらに学ぶために</h2>
-<ul>
-<li><p><a href="https://sfzformat.com/opcodes/" class="uri">https://sfzformat.com/opcodes/</a> — SFZ Opcode Reference：region、sample、pitch、velocity などの各フィールドの正確な意味を一つずつ確認できる。</p></li>
-<li><p><a href="https://www.soundonsound.com/techniques/sampling" class="uri">https://www.soundonsound.com/techniques/sampling</a> — Sound On Sound Sampling：サンプルレート、ループポイント、ベロシティレイヤー、マルチマイク・サンプリングの実践知識を補える。</p></li>
-</ul>
-<figure class="manual-fig"><img src="figures/sample-library-picker.png" alt="The instrument manager is open, installed instruments are listed, an entry has a load-to-current-track action, and the current track is MIDI." loading="lazy"><figcaption>The instrument manager is open, installed instruments are listed, an entry has a load-to-current-track action, and the current track is MIDI.</figcaption></figure>
+<table><caption>第 4 章のヘルプトピック対応表</caption><thead><tr><th>節</th><th>アプリ内ヘルプアンカー</th></tr></thead><tbody><tr><td>SFZ とは何か、そして何ではないか</td><td><code>sfz-what-it-is</code></td></tr><tr><td>3 つの入口と 3 つの行き先</td><td><code>sfz-entry-points</code></td></tr><tr><td>鍵盤範囲、ルートキー、ベロシティレイヤー</td><td><code>sfz-zones-velocity</code></td></tr><tr><td>対応ファイルとフォールバック</td><td><code>sfz-file-fallback</code></td></tr><tr><td>サンプルライブラリ管理</td><td><code>sfz-library-management</code></td></tr><tr><td>トラブルシューティング</td><td><code>sfz-troubleshooting</code></td></tr></tbody></table>
+<h2>さらに学ぶために</h2>
+<ul><li><a href="https://sfzformat.com/opcodes/">https://sfzformat.com/opcodes/</a> — SFZ Opcode Reference：region、sample、pitch、velocity などの各フィールドの正確な意味を一つずつ確認できる。</li><li><a href="https://www.soundonsound.com/techniques/sampling">https://www.soundonsound.com/techniques/sampling</a> — Sound On Sound Sampling：サンプルレート、ループポイント、ベロシティレイヤー、マルチマイク・サンプリングの実践知識を補える。</li></ul>
+<nav class="manual-pager"><a href="03-factory-voices.html">← 内蔵ファクトリー音色</a><a href="05-physical-modeling.html">物理モデリング楽器 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="04-sampling-sfz.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

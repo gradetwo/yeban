@@ -1,123 +1,42 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>オートメーションと変調 — 夜半 ユーザーガイド — 夜半 Yeban</title>
+<title>オートメーションと変調 — Yeban ユーザーガイド — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Documentation</a> · <a href="index.html">夜半 ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option><option value="en">English</option><option value="es">Español</option><option value="pt-BR">Português (Brasil)</option><option value="ru">Русский</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ja">日本語</option></select></label></nav>
+<nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban ユーザーガイド</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
+<option value="en">English</option>
+<option value="es">Español</option>
+<option value="pt-BR">Português (Brasil)</option>
+<option value="ru">Русский</option>
+<option value="ko">한국어</option>
+<option value="de">Deutsch</option>
+<option value="ja">日本語</option></select></label></nav>
 <h1>オートメーションと変調</h1>
-<h1>オートメーションと変調</h1>
-<p><blockquote class="classquote"><p>易穷则变，变则通，通则久。</p>
-
-<cite>易経『係辞下』（『周易·係辞下』）</cite>
-
-<p class="gloss">訳：「行き詰まれば変わり、変われば通じ、通じれば長く続く。」オートメーションは パラメータを時間と共に変化させます。変化によって音は生き生きとします。</p>
-
-</blockquote></p>
+<blockquote class="classquote"><p>易穷则变，变则通，通则久。</p><cite>易経『係辞下』（『周易·係辞下』）</cite><p class="gloss">訳：「行き詰まれば変わり、変われば通じ、通じれば長く続く。」オートメーションは パラメータを時間と共に変化させます。変化によって音は生き生きとします。</p></blockquote>
 <p>オートメーションは パラメータを時間と共に変化させます。曲線を描くか、再生中に自分の操作を記録します。この章では、レーンの表示、4つの書き込みモードの意味、そして現在のビルドにおける変調の実際の限界を扱います。</p>
 <h2>オートメーション曲線と書き込みモード</h2>
 <h3>レーンを表示する</h3>
-<p>アレンジエリアで A を押すか、「表示」のオートメーション切替（Cmd/Ctrl+Shift+A）でオートメーションレーンを表示します。マスター以外の各トラックは、対象パラメータごとに独自のレーンを持てます。レーンは頂点が時間順に結ばれた折れ線を保持します。その横軸はアレンジのタイムラインと揃っているため、クリップの位置と照らして曲線を直接読み取れます。</p>
+<p>「表示」のオートメーション切替（Cmd/Ctrl+Shift+A）でオートメーションレーンを表示します。マスター以外の各トラックは、対象パラメータごとに独自のレーンを持てます。レーンは頂点が時間順に結ばれた折れ線を保持します。その横軸はアレンジのタイムラインと揃っているため、クリップの位置と照らして曲線を直接読み取れます。</p>
+<figure class="manual-fig"><img src="figures/ch06-automation-lanes.png" alt="アレンジエリアで展開されたオートメーションレーン。頂点を持つパラメータ曲線を表示" loading="lazy"><figcaption>アレンジエリアで展開されたオートメーションレーン。頂点を持つパラメータ曲線を表示</figcaption></figure>
 <h3>曲線を描き、編集する</h3>
 <p>レーンの折れ線は頂点から成ります。頂点を追加すると、ある時点でのパラメータの値が与えられ、隣り合う頂点の間は補間されます。頂点をドラッグして時刻や値を変更でき、削除するとその間をまたいで曲線がつながり直します。曲線はプロジェクトと共に保存され、再生中にパラメータを駆動し、書き出し時にも適用されます。</p>
 <h3>4つの書き込みモード</h3>
 <p>Yeban のモデルは4つのオートメーション書き込みモードを定義しています。これを知っていれば、意図しない曲線を録ってしまうのを避けられます。</p>
-<dl>
-<dt>オフ</dt>
-<dd>
-<p>既定値。再生中は何も書き込まず、手動のパラメータ変更も曲線を変えません。</p>
-</dd>
-<dt>書き込み</dt>
-<dd>
-<p>再生中に パラメータが変更されると、明示的に停止するまで書き込みが続きます。</p>
-</dd>
-<dt>タッチ</dt>
-<dd>
-<p>実際にパラメータに触れている間だけ書き込み、離すと即座に停止します。一度だけの微調整に向きます。</p>
-</dd>
-<dt>ラッチ</dt>
-<dd>
-<p>触れた後、離しても書き込みが続き、明示的に停止するまで及びます。フェーダーの一連の動きを固定するのに向きます。</p>
-</dd>
-</dl>
-<div id="tab:ch06-write-modes">
-<table>
-<caption>書き込みモードの比較</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">モード</th>
-<th style="text-align: left;">離した後</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">オフ</td>
-<td style="text-align: left;">書き込みなし</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">書き込み</td>
-<td style="text-align: left;">書き込みを継続（明示的に停止）</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">タッチ</td>
-<td style="text-align: left;">即座に停止</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">ラッチ</td>
-<td style="text-align: left;">書き込みを継続（明示的に停止）</td>
-</tr>
-</tbody>
-</table>
-</div>
+<dl><dt>オフ</dt><dd><p>既定値。再生中は何も書き込まず、手動のパラメータ変更も曲線を変えません。</p></dd><dt>書き込み</dt><dd><p>再生中に パラメータが変更されると、明示的に停止するまで書き込みが続きます。</p></dd><dt>タッチ</dt><dd><p>実際にパラメータに触れている間だけ書き込み、離すと即座に停止します。一度だけの微調整に向きます。</p></dd><dt>ラッチ</dt><dd><p>触れた後、離しても書き込みが続き、明示的に停止するまで及びます。フェーダーの一連の動きを固定するのに向きます。</p></dd></dl>
+<table><caption>書き込みモードの比較</caption><thead><tr><th>モード</th><th>離した後</th></tr></thead><tbody><tr><td>オフ</td><td>書き込みなし</td></tr><tr><td>書き込み</td><td>書き込みを継続（明示的に停止）</td></tr><tr><td>タッチ</td><td>即座に停止</td></tr><tr><td>ラッチ</td><td>書き込みを継続（明示的に停止）</td></tr></tbody></table>
 <h2>Parameter のバインドと LFO</h2>
 <h3>Parameter をバインドする</h3>
 <p>オートメーションレーンは、特定のトラックの特定のパラメータにバインドされます。対象を選び、そのレーンに描きます。デバイスのパラメータ（インサートエフェクトのもの等）もオートメーション対象にできます。デバイスを挿入し、レーンの対象一覧からそのパラメータを選んでください。パラメータの変更とオートメーションの書き込みは1つのコミット経路を共有するため、取り消しで段階的に復元されます——プロジェクトが記録できていない曲線の変更が残ることはありません。</p>
 <h3>LFO の実際の限界</h3>
 <p>Yeban の DSP コアには<strong>グローバル LFO</strong>（低周波発振器）が実装されています。すべてのボイスで共有され、ブロック単位で評価され、波形を選べます。ただし注意深く述べます。それは<strong>まだシンセサイザーの変調入力へ配線されていません</strong>。GUI で LFO のつまみを回してもビブラートやフィルタースイープが得られると思わないでください。それらの変調経路はなお開発中です。</p>
-<figure id="fig:ch06-automation-flow">
-
-<figcaption>オートメーションの流れと LFO の限界：実線＝利用可能な経路、破線＝未配線の変調</figcaption>
-</figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">対象を選択</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">書き込みモードを選択</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">描画／記録</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">再生がパラメータを駆動</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">LFO：DSP 内にあり、シンセへ未配線</span></div><figcaption>オートメーションの流れと LFO の限界：実線＝利用可能な経路、破線＝未配線の変調</figcaption></figure>
 <p>このため、この章ではビブラートやフィルタースイープを利用可能な機能として説明しません。GUI にそのコントロールが見つからないなら、まだ配線されていないということです。見落としたのではありません。</p>
 <h2>ヘルプトピックの対応</h2>
-<div id="tab:ch06-help">
-<table>
-<caption>本章の各節 <span class="math inline">→</span> アプリ内ヘルプのアンカー</caption>
-<thead>
-<tr class="header">
-<th style="text-align: left;">節</th>
-<th style="text-align: left;">ヘルプトピック</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">レーンの表示</td>
-<td style="text-align: left;"><code>automation-show-lanes</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">曲線の描画と編集</td>
-<td style="text-align: left;"><code>automation-edit-curve</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">書き込みモード</td>
-<td style="text-align: left;"><code>automation-write-modes</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Parameter のバインド</td>
-<td style="text-align: left;"><code>automation-target-binding</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">LFO の限界</td>
-<td style="text-align: left;"><code>modulation-lfo-boundary</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h5>この章でできるようになること</h5>
-<p>オートメーション曲線を表示・編集し、オフ／書き込み／タッチ／ラッチを説明し、LFO が DSP コアに存在するもののシンセサイザーへはまだ配線されていないことを把握できます。</p>
-<h5>実践課題</h5>
-<p>あるトラックでオートメーションレーンを展開し、音量パラメータを選び、タッチモードで再生中に音量を微調整して、触れた区間だけが書き込まれたことを確認します。オフに戻して頂点を手動でドラッグし、耳で比較します。最後に LFO のビブラートコントロールを探し、現在は提供されていないことを確認します。</p>
-<figure class="manual-fig"><img src="figures/ch06-automation-lanes.png" alt="Automation lanes expanded in the arrangement area, showing a parameter curve with vertices" loading="lazy"><figcaption>Automation lanes expanded in the arrangement area, showing a parameter curve with vertices</figcaption></figure>
+<table><caption>本章の各節 <span class="math-inline">→</span> アプリ内ヘルプのアンカー</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>レーンの表示</td><td><code>automation-show-lanes</code></td></tr><tr><td>曲線の描画と編集</td><td><code>automation-edit-curve</code></td></tr><tr><td>書き込みモード</td><td><code>automation-write-modes</code></td></tr><tr><td>Parameter のバインド</td><td><code>automation-target-binding</code></td></tr><tr><td>LFO の限界</td><td><code>modulation-lfo-boundary</code></td></tr></tbody></table>
+<p><strong>この章でできるようになること</strong> オートメーション曲線を表示・編集し、オフ／書き込み／タッチ／ラッチを説明し、LFO が DSP コアに存在するもののシンセサイザーへはまだ配線されていないことを把握できます。</p>
+<p><strong>実践課題</strong> あるトラックでオートメーションレーンを展開し、音量パラメータを選び、タッチモードで再生中に音量を微調整して、触れた区間だけが書き込まれたことを確認します。オフに戻して頂点を手動でドラッグし、耳で比較します。最後に LFO のビブラートコントロールを探し、現在は提供されていないことを確認します。</p>
+<nav class="manual-pager"><a href="ch05-recording-audio.html">← 録音とオーディオ編集</a><a href="ch07-mixer-overview.html">ミキサー概要 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="ch06-automation-modulation.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}

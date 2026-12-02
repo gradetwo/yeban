@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="de">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Werksseitige Factory-Klänge — Instrumente und Synthesizer — 夜半 Yeban</title>
-<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<title>Werksseitige Factory-Klänge — Yeban Instrumente &amp; Sounddesign — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Instrumente und Synthesizer</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban Instrumente &amp; Sounddesign</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -12,651 +12,148 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;3</span><br /><a 
- id="x1-170003"></a>Werksseitige Factory-Klänge</h2>
-                                                                                          <div class="flushright" 
->
-<!--l. 4--><p class="noindent" >
-<div class="minipage">                                     <span 
-class="ec-lmr-12x-x-120">&#x793C;</span><span 
-class="ec-lmr-12x-x-120">&#x4E91;</span><span 
-class="ec-lmr-12x-x-120">&#x793C;</span><span 
-class="ec-lmr-12x-x-120">&#x4E91;</span><span 
-class="ec-lmr-12x-x-120">&#x7389;</span><span 
-class="ec-lmr-12x-x-120">&#x5E1B;</span><span 
-class="ec-lmr-12x-x-120">&#x4E91;</span><span 
-class="ec-lmr-12x-x-120">&#x4E4E;</span><span 
-class="ec-lmr-12x-x-120">&#x54C9;</span><span 
-class="ec-lmr-12x-x-120">&#x4E50;</span><span 
-class="ec-lmr-12x-x-120">&#x4E91;</span><span 
-class="ec-lmr-12x-x-120">&#x4E50;</span><span 
-class="ec-lmr-12x-x-120">&#x4E91;</span><span 
-class="ec-lmr-12x-x-120">&#x949F;</span><span 
-class="ec-lmr-12x-x-120">&#x9F13;</span><span 
-class="ec-lmr-12x-x-120">&#x4E91;</span><span 
-class="ec-lmr-12x-x-120">&#x4E4E;</span><span 
-class="ec-lmr-12x-x-120">&#x54C9;</span>
-                                                             <!--l. 4--><p class="noindent" ><span 
-class="ec-lmr-10">&#8212;</span><span 
-class="ec-lmr-10">&#8212;</span>
-                                                        <span 
-class="ec-lmr-10">&#x300A;</span><span 
-class="ec-lmr-10">&#x8BBA;</span><span 
-class="ec-lmr-10">&#x8BED;</span><span 
-class="ec-lmr-10">·</span><span 
-class="ec-lmr-10">&#x9633;</span><span 
-class="ec-lmr-10">&#x8D27;</span><span 
-class="ec-lmr-10">&#x300B;</span>
-                                                              <span 
-class="ec-lmr-10">/</span>
-                                                            <span 
-class="ec-lmr-10">The</span>
-                                                       <span 
-class="ec-lmr-10">Analects,</span>
-                                                           <span 
-class="ec-lmr-10">Book</span>
-                                                           <span 
-class="ec-lmr-10">XVII</span>
-                                                          <span 
-class="ec-lmr-10">(Yang</span>
-                                                           <span 
-class="ec-lmr-10">Huo)</span>
-</div></div>
-<!--l. 4--><p class="noindent" ><span 
-class="ec-lmr-10">Übersetzung: Ritual ist nicht nur Jade und Seide; Musik ist nicht nur Glocken und Trommeln. Hinweis: Der Name</span>
-<span 
-class="ec-lmr-10">eines Factory-Presets ist nur ein Einstiegspunkt </span><span 
-class="ec-lmr-10">&#8212; Register, H</span><span 
-class="ec-lmr-10">üllkurve und Platzierung entscheiden </span><span 
-class="ec-lmr-10">über seine</span>
-<span 
-class="ec-lmr-10">Aufgabe im Song.</span>
-<!--l. 6--><p class="indent" >   Der eingebaute Poly-Synth von Yeban hat sechs werksseitige Presets. Sie teilen sich eine Engine: zwei
-Oszillatorzweige, ein vierpoliger Ladder-Tiefpass und eine feste ADSR; der einzige Unterschied sind die
-neun Parameterwerte. Dieses Kapitel geht jedes Preset mit seinen Parametern, dem typischen Einsatz und
-seinen Grenzen durch, damit ein Presetname nicht für eine eigene Synthese-Engine gehalten
-wird.
-<a 
- id="x1-17001r22"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.1   </span> <a 
- id="x1-180001"></a>Die gemeinsame Basis der sechs Presets</h3>
-<!--l. 14--><p class="noindent" >Alle sechs verwenden das Präfix <span 
-class="ec-lmtt-10x-x-109">synth: </span>und sind über die linke Klangbibliothek und das Geräterack unten
-erreichbar. Dasselbe Preset trägt in der linken Bibliothek und im Arrangement leicht abweichende
-Beschriftungen; maßgeblich sind Preset-ID und Engine-Name.
-<div class="center" 
->
-<!--l. 17--><p class="noindent" >
-<!--l. 18--><p class="noindent" ><img src="main2x.svg" alt="HWCFGSEoahMluilroabnlomirBss Bewe Pa EOPllsnLradlusgeagcidankne: zwei Oszillatoren +
-vierpoliger Tiefpass + feste ADSR
-" ></div>
-<!--l. 35--><p class="indent" >   Keines der sechs bietet eine einstellbare ADSR, einen LFO, eine Modulationsmatrix oder getrennte
-Hüllkurvenstufen. Es gibt nur neun Parameter:
-     <ul class="itemize1">
-     <li class="itemize">
-     <!--l. 39--><p class="noindent" >Filter: <span 
-class="ec-lmtt-10x-x-109">cutoff</span><span 
-class="ec-lmtt-10x-x-109">_hz</span>, <span 
-class="ec-lmtt-10x-x-109">resonance</span>, <span 
-class="ec-lmtt-10x-x-109">drive</span>;
-     </li>
-                                                                                          
-                                                                                          
-     <li class="itemize">
-     <!--l. 40--><p class="noindent" >Zwei    Oszillatorzweige:    <span 
-class="ec-lmtt-10x-x-109">osc1</span><span 
-class="ec-lmtt-10x-x-109">_wave</span>,    <span 
-class="ec-lmtt-10x-x-109">osc2</span><span 
-class="ec-lmtt-10x-x-109">_wave</span>,    <span 
-class="ec-lmtt-10x-x-109">osc1</span><span 
-class="ec-lmtt-10x-x-109">_level</span>,    <span 
-class="ec-lmtt-10x-x-109">osc1</span><span 
-class="ec-lmtt-10x-x-109">_detune</span><span 
-class="ec-lmtt-10x-x-109">_cents</span>,
-     <span 
-class="ec-lmtt-10x-x-109">osc2</span><span 
-class="ec-lmtt-10x-x-109">_level</span>, <span 
-class="ec-lmtt-10x-x-109">osc2</span><span 
-class="ec-lmtt-10x-x-109">_detune</span><span 
-class="ec-lmtt-10x-x-109">_cents</span>.</li></ul>
-<!--l. 45--><p class="indent" >   Der Wavetable-Index ist fest: 0 = hollow, 1 = organ, 2 = vocal, 3 = metallic, 4 = glass. Ein Zweigpegel
-von 0 umgeht diesen Zweig bitgenau; Die Verstimmung (detune) wird in Cent angegeben, der
-Gerätebereich liegt bei ±4800. Das Gerät begrenzt den Cutoff zwischen 20 Hz und dem 0,45-fachen der
-Samplerate; Resonanz und Drive reichen von 0 bis 1.
-<a 
- id="x1-18001r26"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.2   </span> <a 
- id="x1-190002"></a>Parametertabellen der sechs Presets</h3>
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 53--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<div class="tabular"> <table id="TBL-8" class="tabular" 
- 
-><colgroup id="TBL-8-1g"><col 
-id="TBL-8-1"><col 
-id="TBL-8-2"><col 
-id="TBL-8-3"><col 
-id="TBL-8-4"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-8-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-8-1-1"  
-class="td01"><span 
-class="ec-lmr-10">Preset         </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-1-2"  
-class="td11"> <span 
-class="ec-lmtt-10">cutoff</span><span 
-class="ec-lmtt-10">_hz </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-1-3"  
-class="td11"> <span 
-class="ec-lmtt-10">resonance </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-1-4"  
-class="td10"> <span 
-class="ec-lmtt-10">drive</span></td></tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-8-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-8-2-1"  
-class="td01"><span 
-class="ec-lmr-10">Hollow Lead </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-2-2"  
-class="td11"> <span 
-class="ec-lmr-10">2400 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-2-3"  
-class="td11"> <span 
-class="ec-lmr-10">0.20 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-2-4"  
-class="td10"> <span 
-class="ec-lmr-10">0.00</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-8-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-8-3-1"  
-class="td01"><span 
-class="ec-lmr-10">Warm Organ </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-3-2"  
-class="td11">      <span 
-class="ec-lmr-10">1800 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-3-3"  
-class="td11">      <span 
-class="ec-lmr-10">0.15 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-3-4"  
-class="td10">  <span 
-class="ec-lmr-10">0.10</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-8-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-8-4-1"  
-class="td01"><span 
-class="ec-lmr-10">Choir Pad     </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-4-2"  
-class="td11">      <span 
-class="ec-lmr-10">2200 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-4-3"  
-class="td11">      <span 
-class="ec-lmr-10">0.25 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-4-4"  
-class="td10">  <span 
-class="ec-lmr-10">0.00</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-8-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-8-5-1"  
-class="td01"><span 
-class="ec-lmr-10">FM Bell        </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-5-2"  
-class="td11">      <span 
-class="ec-lmr-10">4200 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-5-3"  
-class="td11">      <span 
-class="ec-lmr-10">0.30 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-5-4"  
-class="td10">  <span 
-class="ec-lmr-10">0.15</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-8-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-8-6-1"  
-class="td01"><span 
-class="ec-lmr-10">Glass Pluck   </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-6-2"  
-class="td11">      <span 
-class="ec-lmr-10">3600 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-6-3"  
-class="td11">      <span 
-class="ec-lmr-10">0.20 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-6-4"  
-class="td10">  <span 
-class="ec-lmr-10">0.00</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-8-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-8-7-1"  
-class="td01"><span 
-class="ec-lmr-10">Sub Bass      </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-7-2"  
-class="td11">       <span 
-class="ec-lmr-10">420 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-7-3"  
-class="td11">      <span 
-class="ec-lmr-10">0.35 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-8-7-4"  
-class="td10">  <span 
-class="ec-lmr-10">0.25</span></td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-8-8-"><td  style="white-space:nowrap; text-align:left;" id="TBL-8-8-1"  
-class="td01">            </td></tr></table></div><a 
- id="x1-19001r1"></a>
-<a 
- id="x1-19002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;3.1: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Filterparameter der sechs werksseitigen Presets</span>
-</span></div><!--tex4ht:label?: x1-19001r3 -->
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 72--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<div class="tabular"> <table id="TBL-9" class="tabular" 
- 
-><colgroup id="TBL-9-1g"><col 
-id="TBL-9-1"><col 
-id="TBL-9-2"><col 
-id="TBL-9-3"><col 
-id="TBL-9-4"><col 
-id="TBL-9-5"><col 
-id="TBL-9-6"><col 
-id="TBL-9-7"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-9-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-9-1-1"  
-class="td01"><span 
-class="ec-lmr-10">Preset         </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-1-2"  
-class="td11"> <span 
-class="ec-lmtt-10">osc1</span><span 
-class="ec-lmtt-10">_wave </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-1-3"  
-class="td11"> <span 
-class="ec-lmtt-10">osc2</span><span 
-class="ec-lmtt-10">_wave </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-1-4"  
-class="td11"> <span 
-class="ec-lmtt-10">osc1</span><span 
-class="ec-lmtt-10">_level </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-1-5"  
-class="td11"> <span 
-class="ec-lmtt-10">osc1</span><span 
-class="ec-lmtt-10">_detune </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-1-6"  
-class="td11"> <span 
-class="ec-lmtt-10">osc2</span><span 
-class="ec-lmtt-10">_level </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-1-7"  
-class="td10"> <span 
-class="ec-lmtt-10">osc2</span><span 
-class="ec-lmtt-10">_detune</span></td></tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-9-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-9-2-1"  
-class="td01"><span 
-class="ec-lmr-10">Hollow Lead </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-2-2"  
-class="td11"> <span 
-class="ec-lmr-10">0 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-2-3"  
-class="td11"> <span 
-class="ec-lmr-10">0 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-2-4"  
-class="td11"> <span 
-class="ec-lmr-10">0.90 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-2-5"  
-class="td11"> <span 
-class="cmsy-10">-</span><span 
-class="cmr-10">4 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-2-6"  
-class="td11"> <span 
-class="ec-lmr-10">0.35 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-2-7"  
-class="td10"> <span 
-class="cmr-10">+5</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-9-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-9-3-1"  
-class="td01"><span 
-class="ec-lmr-10">Warm Organ </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-3-2"  
-class="td11">         <span 
-class="ec-lmr-10">1 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-3-3"  
-class="td11">         <span 
-class="ec-lmr-10">1 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-3-4"  
-class="td11">       <span 
-class="ec-lmr-10">0.80 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-3-5"  
-class="td11">         <span 
-class="cmsy-10">-</span><span 
-class="cmr-10">5 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-3-6"  
-class="td11">       <span 
-class="ec-lmr-10">0.60 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-3-7"  
-class="td10">         <span 
-class="cmr-10">+6</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-9-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-9-4-1"  
-class="td01"><span 
-class="ec-lmr-10">Choir Pad     </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-4-2"  
-class="td11">         <span 
-class="ec-lmr-10">2 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-4-3"  
-class="td11">         <span 
-class="ec-lmr-10">0 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-4-4"  
-class="td11">       <span 
-class="ec-lmr-10">0.85 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-4-5"  
-class="td11">         <span 
-class="cmsy-10">-</span><span 
-class="cmr-10">8 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-4-6"  
-class="td11">       <span 
-class="ec-lmr-10">0.55 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-4-7"  
-class="td10">         <span 
-class="cmr-10">+8</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-9-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-9-5-1"  
-class="td01"><span 
-class="ec-lmr-10">FM Bell        </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-5-2"  
-class="td11">         <span 
-class="ec-lmr-10">3 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-5-3"  
-class="td11">         <span 
-class="ec-lmr-10">4 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-5-4"  
-class="td11">       <span 
-class="ec-lmr-10">0.85 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-5-5"  
-class="td11">         <span 
-class="cmsy-10">-</span><span 
-class="cmr-10">3 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-5-6"  
-class="td11">       <span 
-class="ec-lmr-10">0.50 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-5-7"  
-class="td10">        <span 
-class="cmr-10">+11</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-9-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-9-6-1"  
-class="td01"><span 
-class="ec-lmr-10">Glass Pluck   </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-6-2"  
-class="td11">         <span 
-class="ec-lmr-10">4 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-6-3"  
-class="td11">         <span 
-class="ec-lmr-10">4 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-6-4"  
-class="td11">       <span 
-class="ec-lmr-10">0.85 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-6-5"  
-class="td11">         <span 
-class="cmsy-10">-</span><span 
-class="cmr-10">4 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-6-6"  
-class="td11">       <span 
-class="ec-lmr-10">0.45 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-6-7"  
-class="td10">         <span 
-class="cmr-10">+4</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-9-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-9-7-1"  
-class="td01"><span 
-class="ec-lmr-10">Sub Bass      </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-7-2"  
-class="td11">         <span 
-class="ec-lmr-10">0 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-7-3"  
-class="td11">         <span 
-class="ec-lmr-10">1 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-7-4"  
-class="td11">       <span 
-class="ec-lmr-10">0.95 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-7-5"  
-class="td11">           <span 
-class="cmr-10">0 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-7-6"  
-class="td11">       <span 
-class="ec-lmr-10">0.35 </span></td><td  style="white-space:nowrap; text-align:right;" id="TBL-9-7-7"  
-class="td10">         <span 
-class="cmsy-10">-</span><span 
-class="cmr-10">5</span></td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-9-8-"><td  style="white-space:nowrap; text-align:left;" id="TBL-9-8-1"  
-class="td01">            </td></tr></table></div><a 
- id="x1-19003r2"></a>
-<a 
- id="x1-19004"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;3.2: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Oszillatorparameter der sechs werksseitigen Presets; Verstimmung in Cent</span>
-</span></div><!--tex4ht:label?: x1-19003r3 -->
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-<!--l. 92--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<!--l. 92--><p class="noindent" ><img 
-src="figures/factory-preset-picker.png" alt="PIC"  
-width="472" height="472" ><a 
- id="x1-19005r1"></a>
-<a 
- id="x1-19006"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;3.1:  </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Der  Preset-Eintrag  im  unteren  Ger</span><span 
-class="ec-lmr-10">äterack  ist  ge</span><span 
-class="ec-lmr-10">öffnet,  alle  sechs  Synth-Presets  sind</span>
-<span 
-class="ec-lmr-10">sichtbar, und die aktuelle Spur ist eine MIDI-Synth-Spur.</span>                                          </span></div><!--tex4ht:label?: x1-19005r3 -->
-                                                                                          
-                                                                                          
-<!--l. 92--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-19007r21"></a>
-   <h4 class="subsectionHead"><span class="titlemark">3.2.1   </span> <a 
- id="x1-200001"></a>DX7 und Rhodes: Factory-Klänge kommen nicht von irgendwoher</h4>
-<!--l. 95--><p class="noindent" >Die sechs Presets haben ihre Namen nicht zufällig erhalten. Hinter ihnen stehen echte Instrumente
-und Synthesizer; wer weiß, woher sie kommen, verwechselt einen Presetnamen nicht mit einer
-Engine-Spezifikation.
-<!--l. 99--><p class="indent" >   <strong>Der Yamaha DX7 (1983)</strong> nutzte digitale FM-Synthese: sechs Operatoren, zweiunddreißig
-Algorithmen sowie Frequenzverhältnisse und Rückkopplung zwischen den Operatoren, um Glas, Glocken
-und E-Piano zu erzeugen. Sein Preset E Piano 1 brachte das digitale Elektropiano in einen großen Teil der
-Pop-Produktion und nahm dem Rhodes einen Teil des Marktes weg. Das FM Bell dieses Kapitels leiht sich
-die Assoziation &#8222;FM&#8220;, aber die eingebaute Engine von Yeban ist kein FM: Sie ist ein Wavetable-Synth mit
-zwei Oszillatoren plus vierpoligem Ladder-Tiefpass, ohne Träger/Modulator-Verhältnis, FM-Tiefe oder
-Operator-Hüllkurve. Was möglich ist: metallische bzw. Glas-Zweige, 4200 Hz Cutoff und ein wenig Drive
-verwenden, um einen &#8222;Glas/Glocke&#8220;-Eindruck zu erzeugen &#8212; nicht, um die Algorithmustabelle des DX7
-nachzubauen.
-<!--l. 111--><p class="indent" >   <strong>Das Fender Rhodes (Serienfertigung ab 1965)</strong> nutzte Stimmzungen und elektromagnetische
-Tonabnehmer, um aus einem Anschlag einen glockenartigen Transienten plus einen langen Nachklang zu
-machen. Sein Reiz ist die Körnung im Anschlag und der Nachklang, nicht die Wörter &#8222;Elektropiano&#8220;. Die
-Hüllkurve dieses Kapitels ist fest auf 5 ms / 80 ms / 0,7 / 50 ms eingestellt, kann den Rhodes-Nachklang
-also nicht erzeugen; um sich ihm zu nähern, verwendet man einen kurzen Klang wie Glass Pluck und
-überlässt den Nachklang dem Arrangement, dem Reverb oder späteren Effekten. Man sollte ihn nicht als
-gesampeltes Rhodes ausgeben.
-<!--l. 121--><p class="indent" >   <strong>Hammond und Warm Organ</strong> folgen derselben Regel: Hammonds Zugriegel, Tonewheel und
-Rotary-Lautsprecher sind ein komplettes elektromechanisches System; Warm Organ ist ein
-Orgel-Wavetable plus Verstimmung, keine Zugriegelorgel. Für einen echten Hammond-Klang braucht es ein
-lizenziertes Sample oder ein Drittanbieter-Instrument.
-<!--l. 127--><p class="indent" >   Factory-Presets sind &#8222;Hörkoordinaten&#8220;, keine Belege für historische Treue. Zuerst fragt man, wie dick,
-hell und lang die Szene sein soll, dann wählt man ein Preset und die zu ändernden Parameter; der Name
-hilft, eine Richtung zu finden, er trifft die Entscheidung nicht selbst.
-<a 
- id="x1-20001r27"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.3   </span> <a 
- id="x1-210003"></a>Hollow Lead</h3>
-<!--l. 134--><p class="noindent" >Hollow Lead ist der historische Standard: Der erste Zweig nutzt die Hollow-Tabelle mit Pegel 0,90 und -4
-Cent Verstimmung; der zweite Zweig nutzt ebenfalls Hollow mit Pegel 0,35 und +5 Cent; Cutoff 2400 Hz,
-Resonanz 0,20, Drive 0.
-<!--l. 139--><p class="indent" >   <strong>Einsatz</strong>: weiche Lead-Linien und kurze melodische Phrasen oder eine Lage innerhalb eines Bettes.
-Zwei leicht verstimmte Zweige derselben Tabelle klingen dicker als ein Zweig, ohne zu einem anderen
-Instrument zu werden.
-<!--l. 143--><p class="indent" >   <strong>Grenzen</strong>: Es ist eine Synth-Stimme, kein vollständiges Akkordbett; das Ausfüllen der Harmonik
-braucht weiterhin mehrere Spuren oder das Arrangement. Es gibt keine einstellbare ADSR; Attack, Decay,
-Sustain und Release sind fest auf 5 ms / 80 ms / 0,7 / 50 ms eingestellt.
-                                                                                          
-                                                                                          
-<a 
- id="x1-21001r32"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.4   </span> <a 
- id="x1-220004"></a>Warm Organ</h3>
-<!--l. 150--><p class="noindent" >Warm Organ nutzt die Organ-Tabelle auf beiden Zweigen: der erste mit Pegel 0,80 und -5 Cent; der zweite
-mit Pegel 0,60 und +6 Cent; Cutoff 1800 Hz, Resonanz 0,15, Drive 0,10.
-<!--l. 154--><p class="indent" >   <strong>Einsatz</strong>: orgelartige Haltetöne, Akkordflächen und Passagen, die eine stabile Tonhöhe brauchen. Beide
-Orgelzweige sind offen und für die Dicke verstimmt; Drive 0,10 fügt etwas Obertonanteil hinzu, ohne die
-Gesamtlautheit zu ändern.
-<!--l. 159--><p class="indent" >   <strong>Grenzen</strong>: Es gibt keine Orgelzugriegel, keinen Rotary-Lautsprecher und keine Percussion-Tastensteuerung;
-&#8222;Organ&#8220; beschreibt eine Klangrichtung. Diese Effekte brauchen separate Effekte, nicht einen versteckten
-Regler in diesem Preset.
-<a 
- id="x1-22001r33"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.5   </span> <a 
- id="x1-230005"></a>Choir Pad</h3>
-<!--l. 165--><p class="noindent" >Choir Pad nutzt Vocal auf dem ersten Zweig mit Pegel 0,85 und -8 Cent; Hollow auf dem zweiten mit
-Pegel 0,55 und +8 Cent; Cutoff 2200 Hz, Resonanz 0,25, Drive 0.
-<!--l. 168--><p class="indent" >   <strong>Einsatz</strong>: vokale Flächen, Ambient-Abschnitte und harmonische Hintergründe. Die Vocal-Tabelle liefert
-die Hauptfarbe, der Hollow-Zweig fügt Körper hinzu; die größere Verstimmung verhindert, dass beide
-Zweige exakt übereinanderliegen.
-<!--l. 173--><p class="indent" >   <strong>Grenzen</strong>: Vocal ist ein Synthese-Wavetable, kein gesampelter Chor, und es gibt keine Formant-, Text-
-oder Phonemsteuerung. Die Bezeichnungen &#8222;Vocal Lead / Choir Pad&#8220; beschreiben einen Klang, keinen
-Gesangs-Synthesizer. Für echte Stimmen verwendet man Audiospur-Material.
-<a 
- id="x1-23001r34"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.6   </span> <a 
- id="x1-240006"></a>FM Bell</h3>
-<!--l. 180--><p class="noindent" >FM Bell nutzt Metallic auf dem ersten Zweig mit Pegel 0,85 und -3 Cent; Glas auf dem zweiten mit Pegel
-0,50 und +11 Cent; Cutoff 4200 Hz, Resonanz 0,30, Drive 0,15.
-<!--l. 183--><p class="indent" >   <strong>Einsatz</strong>: helle, metallische, glockenartige kurze Phrasen und Akzente. Zwei hohe Tabellen, ein hoher
-Cutoff und ein wenig Drive erzeugen einen hellen, harten Transienten.
-<!--l. 187--><p class="indent" >   <strong>Grenzen</strong>: Das &#8222;FM&#8220; im Namen ist nur die Presetbenennung; der eingebaute Synth von Yeban ist
-keine FM-Engine. Er ist ein Wavetable-Synth mit zwei Oszillatoren und vierpoligem Ladder-Tiefpass, ohne
-Träger/Modulator-Verhältnis, FM-Tiefe oder Operator-Hüllkurvenregler. Man sollte hier keine
-Parameterkarte eines FM-Synths anwenden.
-<a 
- id="x1-24001r35"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.7   </span> <a 
- id="x1-250007"></a>Glass Pluck</h3>
-<!--l. 195--><p class="noindent" >Glass Pluck nutzt Glas auf beiden Zweigen: der erste mit Pegel 0,85 und -4 Cent; der zweite mit Pegel
-0,45 und +4 Cent; Cutoff 3600 Hz, Resonanz 0,20, Drive 0.
-<!--l. 198--><p class="indent" >   <strong>Einsatz</strong>: gezupfte, glasige, kurze punktartige Klänge und helle Verzierungen. Die leichte Verstimmung
-zwischen zwei Zweigen derselben Tabelle verhindert, dass der Pluck dünn klingt.
-<!--l. 202--><p class="indent" >   <strong>Grenzen</strong>: Es gibt keinen separaten Pluck-Decay, keine Saitendämpfung und keine Hüllkurvensteuerung
-pro Note; die Hüllkurve bleibt die feste ADSR. Für einen kürzeren oder längeren Nachklang
-nutzt man Arrangement, Notendauer oder spätere Effekte; in diesem Preset gibt es keinen
-Pluck-Decay-Regler.
-                                                                                          
-                                                                                          
-<a 
- id="x1-25001r36"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.8   </span> <a 
- id="x1-260008"></a>Sub Bass</h3>
-<!--l. 209--><p class="noindent" >Sub Bass nutzt Hollow auf dem ersten Zweig mit Pegel 0,95 und 0 Cent; Organ auf dem zweiten mit Pegel
-0,35 und -5 Cent; Cutoff 420 Hz, Resonanz 0,35, Drive 0,25.
-<!--l. 212--><p class="indent" >   <strong>Einsatz</strong>: Tieftonfundament, Subbass und Abschnitte, die ein schweres Fundament brauchen. Der
-Tiefpass bei 420 Hz entfernt die Höhen und lässt das Tiefenende stehen; der Organ-Zweig fügt etwas
-tiefmittigen Körper hinzu.
-<!--l. 216--><p class="indent" >   <strong>Grenzen</strong>: Es gibt keinen separaten Sub-Oszillator, keinen Oktavschalter und keine Glide-Steuerung;
-das Tiefenende entsteht aus dem niedrigen Cutoff und den beiden Zweigpegeln. Für komplexere Basslinien
-löst man das im MIDI-Arrangement und über Effekte, statt von einem Preset das gesamte Bassdesign zu
-erwarten.
-<a 
- id="x1-26001r37"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.9   </span> <a 
- id="x1-270009"></a>Preset-Auswahl und Grenzen des Speicherns</h3>
-<!--l. 223--><p class="noindent" >Die sechs werksseitigen Presets sind Parameterkombinationen des eingebauten Synths, keine
-Instrument-Presets in der Benutzerbibliothek. Eine Spur mit eingebautem Synth hat keine portable
-Instrument-Identität und kann nicht über &#8222;Aktuelle Spur als Preset speichern&#8220; als Instrument-Preset
-gespeichert werden. Um ein Set-up für die ganze Spur zu erhalten, verwendet man einen Spur-Snapshot
-oder &#8222;Als Vorlage speichern&#8220;. Kapitel 1 hat diese Grenze behandelt; dieses Kapitel wiederholt sie nicht im
-Detail.
-<a 
- id="x1-27001r38"></a>
-   <h3 class="sectionHead"><span class="titlemark">3.10   </span> <a 
- id="x1-2800010"></a>Zuordnung der Hilfe-Themen für dieses Kapitel</h3>
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 233--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<div class="tabular"> <table id="TBL-10" class="tabular" 
- 
-><colgroup id="TBL-10-1g"><col 
-id="TBL-10-1"><col 
-id="TBL-10-2"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-10-1-"><td  style="white-space:normal; text-align:left;" id="TBL-10-1-1"  
-class="td01"><!--l. 238--><p class="noindent" ><span 
-class="ec-lmr-10">Abschnitt</span>                                     </td><td  style="white-space:normal; text-align:left;" id="TBL-10-1-2"  
-class="td10"> <!--l. 238--><p class="noindent" ><span 
-class="ec-lmr-10">Hilfe-Anker in der App</span>                                           </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-10-2-"><td  style="white-space:normal; text-align:left;" id="TBL-10-2-1"  
-class="td01"><!--l. 240--><p class="noindent" ><span 
-class="ec-lmr-10">Die   gemeinsame   Basis   der   sechs</span>
-<span 
-class="ec-lmr-10">Presets</span>                                         </td><td  style="white-space:normal; text-align:left;" id="TBL-10-2-2"  
-class="td10"> <!--l. 240--><p class="noindent" ><span 
-class="ec-lmtt-10">voice-common-base</span>                              </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-10-3-"><td  style="white-space:normal; text-align:left;" id="TBL-10-3-1"  
-class="td01"><!--l. 241--><p class="noindent" ><span 
-class="ec-lmr-10">Parametertabellen der sechs Presets</span>   </td><td  style="white-space:normal; text-align:left;" id="TBL-10-3-2"  
-class="td10"> <!--l. 241--><p class="noindent" ><span 
-class="ec-lmtt-10">voice-parameter-tables</span>                         </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-10-4-"><td  style="white-space:normal; text-align:left;" id="TBL-10-4-1"  
-class="td01"><!--l. 242--><p class="noindent" ><span 
-class="ec-lmr-10">Hollow Lead</span>                                  </td><td  style="white-space:normal; text-align:left;" id="TBL-10-4-2"  
-class="td10"> <!--l. 242--><p class="noindent" ><span 
-class="ec-lmtt-10">voice-hollow-lead</span>                              </td></tr><tr  
- style="vertical-align:baseline;" id="TBL-10-5-"><td  style="white-space:normal; text-align:left;" id="TBL-10-5-1"  
-class="td01"><!--l. 243--><p class="noindent" ><span 
-class="ec-lmr-10">Warm Organ</span> </td><td  style="white-space:normal; text-align:left;" id="TBL-10-5-2"  
-class="td10"> <!--l. 243--><p class="noindent" ><span 
-class="ec-lmtt-10">voice-warm-organ</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-10-6-"><td  style="white-space:normal; text-align:left;" id="TBL-10-6-1"  
-class="td01"><!--l. 244--><p class="noindent" ><span 
-class="ec-lmr-10">Choir Pad</span>                                     </td><td  style="white-space:normal; text-align:left;" id="TBL-10-6-2"  
-class="td10"> <!--l. 244--><p class="noindent" ><span 
-class="ec-lmtt-10">voice-choir-pad</span>                                </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-10-7-"><td  style="white-space:normal; text-align:left;" id="TBL-10-7-1"  
-class="td01"><!--l. 245--><p class="noindent" ><span 
-class="ec-lmr-10">FM Bell</span>                                        </td><td  style="white-space:normal; text-align:left;" id="TBL-10-7-2"  
-class="td10"> <!--l. 245--><p class="noindent" ><span 
-class="ec-lmtt-10">voice-fm-bell</span>                                  </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-10-8-"><td  style="white-space:normal; text-align:left;" id="TBL-10-8-1"  
-class="td01"><!--l. 246--><p class="noindent" ><span 
-class="ec-lmr-10">Glass Pluck</span>                                   </td><td  style="white-space:normal; text-align:left;" id="TBL-10-8-2"  
-class="td10"> <!--l. 246--><p class="noindent" ><span 
-class="ec-lmtt-10">voice-glass-pluck</span>                              </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-10-9-"><td  style="white-space:normal; text-align:left;" id="TBL-10-9-1"  
-class="td01"><!--l. 247--><p class="noindent" ><span 
-class="ec-lmr-10">Sub Bass</span>                                      </td><td  style="white-space:normal; text-align:left;" id="TBL-10-9-2"  
-class="td10"> <!--l. 247--><p class="noindent" ><span 
-class="ec-lmtt-10">voice-sub-bass</span>                                 </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-10-10-"><td  style="white-space:normal; text-align:left;" id="TBL-10-10-1"  
-class="td01"><!--l. 248--><p class="noindent" ><span 
-class="ec-lmr-10">Preset-Auswahl   und   Grenzen   des</span>
-<span 
-class="ec-lmr-10">Speicherns</span>                                     </td><td  style="white-space:normal; text-align:left;" id="TBL-10-10-2"  
-class="td10"> <!--l. 248--><p class="noindent" ><span 
-class="ec-lmtt-10">voice-preset-boundary</span>                          </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-10-11-"><td  style="white-space:normal; text-align:left;" id="TBL-10-11-1"  
-class="td01">                                </td></tr></table></div><a 
- id="x1-28001r3"></a>
-<a 
- id="x1-28002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;3.3: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Zuordnung der Hilfe-Themen f</span><span 
-class="ec-lmr-10">ür Kapitel 3</span>
-</span></div><!--tex4ht:label?: x1-28001r3 -->
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-   <h3 class="likesectionHead"><a 
- id="x1-2900010"></a>Weiterführende Literatur</h3>
-   <ul class="itemize1">
-   <li class="itemize">
-   <!--l. 256--><p class="noindent" >   <a 
-href="https://www.soundonsound.com/reviews" class="url" ><span 
-class="ec-lmtt-10x-x-109">https://www.soundonsound.com/reviews</span></a> &#8212; Rezensionen von Sound On Sound: Rezensionen
-   vergleichbarer Synths lesen und die Zuordnung Name&#8211;Klang&#8211;Einsatz trainieren.
-   </li>
-   <li class="itemize">
-   <!--l. 257--><p class="noindent" >        <a 
-href="https://www.yamaha.com/en/musical_instrument_guide/" class="url" ><span 
-class="ec-lmtt-10x-x-109">https://www.yamaha.com/en/musical_instrument_guide/</span></a> &#8212;  Yamaha:  Ratgeber  für
-   akustische und synthetische Klangerzeugung; kein Qualitätsversprechen.</li></ul>
-                                                                                          
-                                                                                          
-   
+<h1>Werksseitige Factory-Klänge</h1>
+<blockquote class="classquote"><p>礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？</p><cite>《论语·阳货》 / The Analects, Book XVII (Yang Huo)</cite><p class="gloss">Übersetzung: Ritual ist nicht nur Jade und Seide; Musik ist nicht nur Glocken und Trommeln. Hinweis: Der Name eines Factory-Presets ist nur ein Einstiegspunkt — Register, Hüllkurve und Platzierung entscheiden über seine Aufgabe im Song.</p></blockquote>
+<p>Der eingebaute Poly-Synth von Yeban hat sechs werksseitige Presets. Sie teilen
+sich eine Engine: zwei Oszillatorzweige, ein vierpoliger Ladder-Tiefpass und eine
+feste ADSR; der einzige Unterschied sind die neun Parameterwerte. Dieses Kapitel
+geht jedes Preset mit seinen Parametern, dem typischen Einsatz und seinen Grenzen
+durch, damit ein Presetname nicht für eine eigene Synthese-Engine gehalten wird.</p>
+<h2>Die gemeinsame Basis der sechs Presets</h2>
+<p>Alle sechs verwenden das Präfix <code>synth:</code> und sind über die linke
+Klangbibliothek und das Geräterack unten erreichbar. Dasselbe Preset trägt in der
+linken Bibliothek und im Arrangement leicht abweichende Beschriftungen; maßgeblich
+sind Preset-ID und Engine-Name.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Eine Engine: zwei Oszillatoren + vierpoliger Tiefpass + feste ADSR</span><span class="diagram-chip">Hollow Lead</span><span class="diagram-chip">Warm Organ</span><span class="diagram-chip">Choir Pad</span><span class="diagram-chip">FM Bell</span><span class="diagram-chip">Glass Pluck</span><span class="diagram-chip">Sub Bass</span></div></figure>
+<p>Keines der sechs bietet eine einstellbare ADSR, einen LFO, eine
+Modulationsmatrix oder getrennte Hüllkurvenstufen. Es gibt nur neun Parameter:</p>
+<ul><li>Filter: <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>;</li><li>Zwei Oszillatorzweige: <code>osc1_wave</code>, <code>osc2_wave</code>,
+ <code>osc1_level</code>, <code>osc1_detune_cents</code>,
+ <code>osc2_level</code>, <code>osc2_detune_cents</code>.</li></ul>
+<p>Der Wavetable-Index ist fest: 0 = hollow, 1 = organ, 2 = vocal, 3 = metallic,
+4 = glass. Ein Zweigpegel von 0 umgeht diesen Zweig bitgenau; Die Verstimmung
+(detune) wird in Cent angegeben, der Gerätebereich liegt bei ±4800. Das Gerät
+begrenzt den Cutoff zwischen 20 Hz und dem 0,45-fachen der Samplerate; Resonanz
+und Drive reichen von 0 bis 1.</p>
+<h2>Parametertabellen der sechs Presets</h2>
+<table><caption>Filterparameter der sechs werksseitigen Presets</caption><thead><tr><th>Preset</th><th><code>cutoff_hz</code></th><th><code>resonance</code></th><th><code>drive</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>2400</td><td>0.20</td><td>0.00</td></tr><tr><td>Warm Organ</td><td>1800</td><td>0.15</td><td>0.10</td></tr><tr><td>Choir Pad</td><td>2200</td><td>0.25</td><td>0.00</td></tr><tr><td>FM Bell</td><td>4200</td><td>0.30</td><td>0.15</td></tr><tr><td>Glass Pluck</td><td>3600</td><td>0.20</td><td>0.00</td></tr><tr><td>Sub Bass</td><td>420</td><td>0.35</td><td>0.25</td></tr></tbody></table>
+<table><caption>Oszillatorparameter der sechs werksseitigen Presets; Verstimmung in Cent</caption><thead><tr><th>Preset</th><th><code>osc1_wave</code></th><th><code>osc2_wave</code></th><th><code>osc1_level</code></th><th><code>osc1_detune</code></th><th><code>osc2_level</code></th><th><code>osc2_detune</code></th></tr></thead><tbody><tr><td>Hollow Lead</td><td>0</td><td>0</td><td>0.90</td><td><span class="math-inline">-4</span></td><td>0.35</td><td><span class="math-inline">+5</span></td></tr><tr><td>Warm Organ</td><td>1</td><td>1</td><td>0.80</td><td><span class="math-inline">-5</span></td><td>0.60</td><td><span class="math-inline">+6</span></td></tr><tr><td>Choir Pad</td><td>2</td><td>0</td><td>0.85</td><td><span class="math-inline">-8</span></td><td>0.55</td><td><span class="math-inline">+8</span></td></tr><tr><td>FM Bell</td><td>3</td><td>4</td><td>0.85</td><td><span class="math-inline">-3</span></td><td>0.50</td><td><span class="math-inline">+11</span></td></tr><tr><td>Glass Pluck</td><td>4</td><td>4</td><td>0.85</td><td><span class="math-inline">-4</span></td><td>0.45</td><td><span class="math-inline">+4</span></td></tr><tr><td>Sub Bass</td><td>0</td><td>1</td><td>0.95</td><td><span class="math-inline">0</span></td><td>0.35</td><td><span class="math-inline">-5</span></td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/factory-preset-picker.png" alt="Der Preset-Eintrag im unteren Geräterack ist geöffnet, alle sechs Synth-Presets sind sichtbar, und die aktuelle Spur ist eine MIDI-Synth-Spur." loading="lazy"><figcaption>Der Preset-Eintrag im unteren Geräterack ist geöffnet, alle sechs Synth-Presets sind sichtbar, und die aktuelle Spur ist eine MIDI-Synth-Spur.</figcaption></figure>
+<h3>DX7 und Rhodes: Factory-Klänge kommen nicht von irgendwoher</h3>
+<p>Die sechs Presets haben ihre Namen nicht zufällig erhalten. Hinter ihnen stehen
+echte Instrumente und Synthesizer; wer weiß, woher sie kommen, verwechselt einen
+Presetnamen nicht mit einer Engine-Spezifikation.</p>
+<p><strong>Der Yamaha DX7 (1983)</strong> nutzte digitale FM-Synthese: sechs Operatoren,
+zweiunddreißig Algorithmen sowie Frequenzverhältnisse und Rückkopplung zwischen
+den Operatoren, um Glas, Glocken und E-Piano zu erzeugen. Sein Preset E Piano 1
+brachte das digitale Elektropiano in einen großen Teil der Pop-Produktion und
+nahm dem Rhodes einen Teil des Marktes weg. Das FM Bell dieses Kapitels leiht sich
+die Assoziation „FM“, aber die eingebaute Engine von Yeban ist kein FM: Sie ist
+ein Wavetable-Synth mit zwei Oszillatoren plus vierpoligem Ladder-Tiefpass, ohne
+Träger/Modulator-Verhältnis, FM-Tiefe oder Operator-Hüllkurve. Was möglich ist:
+metallische bzw. Glas-Zweige, 4200 Hz Cutoff und ein wenig Drive verwenden, um
+einen „Glas/Glocke“-Eindruck zu erzeugen — nicht, um die Algorithmustabelle des
+DX7 nachzubauen.</p>
+<p><strong>Das Fender Rhodes (Serienfertigung ab 1965)</strong> nutzte Stimmzungen und
+elektromagnetische Tonabnehmer, um aus einem Anschlag einen glockenartigen
+Transienten plus einen langen Nachklang zu machen. Sein Reiz ist die Körnung im
+Anschlag und der Nachklang, nicht die Wörter „Elektropiano“. Die Hüllkurve dieses
+Kapitels ist fest auf 5 ms / 80 ms / 0,7 / 50 ms eingestellt, kann den
+Rhodes-Nachklang also nicht erzeugen; um sich ihm zu nähern, verwendet man einen
+kurzen Klang wie Glass Pluck und überlässt den Nachklang dem Arrangement, dem
+Reverb oder späteren Effekten. Man sollte ihn nicht als gesampeltes Rhodes
+ausgeben.</p>
+<p><strong>Hammond und Warm Organ</strong> folgen derselben Regel: Hammonds Zugriegel,
+Tonewheel und Rotary-Lautsprecher sind ein komplettes elektromechanisches System;
+Warm Organ ist ein Orgel-Wavetable plus Verstimmung, keine Zugriegelorgel. Für
+einen echten Hammond-Klang braucht es ein lizenziertes Sample oder ein
+Drittanbieter-Instrument.</p>
+<p>Factory-Presets sind „Hörkoordinaten“, keine Belege für historische Treue.
+Zuerst fragt man, wie dick, hell und lang die Szene sein soll, dann wählt man ein
+Preset und die zu ändernden Parameter; der Name hilft, eine Richtung zu finden, er
+trifft die Entscheidung nicht selbst.</p>
+<h2>Hollow Lead</h2>
+<p>Hollow Lead ist der historische Standard: Der erste Zweig nutzt die
+Hollow-Tabelle mit Pegel 0,90 und −4 Cent Verstimmung; der zweite Zweig nutzt
+ebenfalls Hollow mit Pegel 0,35 und +5 Cent; Cutoff 2400 Hz, Resonanz 0,20,
+Drive 0.</p>
+<p><strong>Einsatz</strong>: weiche Lead-Linien und kurze melodische Phrasen oder eine Lage
+innerhalb eines Bettes. Zwei leicht verstimmte Zweige derselben Tabelle klingen
+dicker als ein Zweig, ohne zu einem anderen Instrument zu werden.</p>
+<p><strong>Grenzen</strong>: Es ist eine Synth-Stimme, kein vollständiges Akkordbett; das
+Ausfüllen der Harmonik braucht weiterhin mehrere Spuren oder das Arrangement. Es
+gibt keine einstellbare ADSR; Attack, Decay, Sustain und Release sind fest auf
+5 ms / 80 ms / 0,7 / 50 ms eingestellt.</p>
+<h2>Warm Organ</h2>
+<p>Warm Organ nutzt die Organ-Tabelle auf beiden Zweigen: der erste mit Pegel 0,80
+und −5 Cent; der zweite mit Pegel 0,60 und +6 Cent; Cutoff 1800 Hz, Resonanz 0,15,
+Drive 0,10.</p>
+<p><strong>Einsatz</strong>: orgelartige Haltetöne, Akkordflächen und Passagen, die eine
+stabile Tonhöhe brauchen. Beide Orgelzweige sind offen und für die Dicke
+verstimmt; Drive 0,10 fügt etwas Obertonanteil hinzu, ohne die Gesamtlautheit zu
+ändern.</p>
+<p><strong>Grenzen</strong>: Es gibt keine Orgelzugriegel, keinen Rotary-Lautsprecher und
+keine Percussion-Tastensteuerung; „Organ“ beschreibt eine Klangrichtung. Diese
+Effekte brauchen separate Effekte, nicht einen versteckten Regler in diesem Preset.</p>
+<h2>Choir Pad</h2>
+<p>Choir Pad nutzt Vocal auf dem ersten Zweig mit Pegel 0,85 und −8 Cent; Hollow auf
+dem zweiten mit Pegel 0,55 und +8 Cent; Cutoff 2200 Hz, Resonanz 0,25, Drive 0.</p>
+<p><strong>Einsatz</strong>: vokale Flächen, Ambient-Abschnitte und harmonische
+Hintergründe. Die Vocal-Tabelle liefert die Hauptfarbe, der Hollow-Zweig fügt
+Körper hinzu; die größere Verstimmung verhindert, dass beide Zweige exakt
+übereinanderliegen.</p>
+<p><strong>Grenzen</strong>: Vocal ist ein Synthese-Wavetable, kein gesampelter Chor, und es
+gibt keine Formant-, Text- oder Phonemsteuerung. Die Bezeichnungen
+„Vocal Lead / Choir Pad“ beschreiben einen Klang, keinen Gesangs-Synthesizer. Für
+echte Stimmen verwendet man Audiospur-Material.</p>
+<h2>FM Bell</h2>
+<p>FM Bell nutzt Metallic auf dem ersten Zweig mit Pegel 0,85 und −3 Cent; Glas auf
+dem zweiten mit Pegel 0,50 und +11 Cent; Cutoff 4200 Hz, Resonanz 0,30, Drive 0,15.</p>
+<p><strong>Einsatz</strong>: helle, metallische, glockenartige kurze Phrasen und Akzente.
+Zwei hohe Tabellen, ein hoher Cutoff und ein wenig Drive erzeugen einen hellen,
+harten Transienten.</p>
+<p><strong>Grenzen</strong>: Das „FM“ im Namen ist nur die Presetbenennung; der eingebaute
+Synth von Yeban ist keine FM-Engine. Er ist ein Wavetable-Synth mit zwei
+Oszillatoren und vierpoligem Ladder-Tiefpass, ohne Träger/Modulator-Verhältnis,
+FM-Tiefe oder Operator-Hüllkurvenregler. Man sollte hier keine Parameterkarte
+eines FM-Synths anwenden.</p>
+<h2>Glass Pluck</h2>
+<p>Glass Pluck nutzt Glas auf beiden Zweigen: der erste mit Pegel 0,85 und −4 Cent;
+der zweite mit Pegel 0,45 und +4 Cent; Cutoff 3600 Hz, Resonanz 0,20, Drive 0.</p>
+<p><strong>Einsatz</strong>: gezupfte, glasige, kurze punktartige Klänge und helle
+Verzierungen. Die leichte Verstimmung zwischen zwei Zweigen derselben Tabelle
+verhindert, dass der Pluck dünn klingt.</p>
+<p><strong>Grenzen</strong>: Es gibt keinen separaten Pluck-Decay, keine Saitendämpfung und
+keine Hüllkurvensteuerung pro Note; die Hüllkurve bleibt die feste ADSR. Für einen
+kürzeren oder längeren Nachklang nutzt man Arrangement, Notendauer oder spätere
+Effekte; in diesem Preset gibt es keinen Pluck-Decay-Regler.</p>
+<h2>Sub Bass</h2>
+<p>Sub Bass nutzt Hollow auf dem ersten Zweig mit Pegel 0,95 und 0 Cent; Organ auf
+dem zweiten mit Pegel 0,35 und −5 Cent; Cutoff 420 Hz, Resonanz 0,35, Drive 0,25.</p>
+<p><strong>Einsatz</strong>: Tieftonfundament, Subbass und Abschnitte, die ein schweres
+Fundament brauchen. Der Tiefpass bei 420 Hz entfernt die Höhen und lässt das
+Tiefenende stehen; der Organ-Zweig fügt etwas tiefmittigen Körper hinzu.</p>
+<p><strong>Grenzen</strong>: Es gibt keinen separaten Sub-Oszillator, keinen Oktavschalter
+und keine Glide-Steuerung; das Tiefenende entsteht aus dem niedrigen Cutoff und
+den beiden Zweigpegeln. Für komplexere Basslinien löst man das im MIDI-Arrangement
+und über Effekte, statt von einem Preset das gesamte Bassdesign zu erwarten.</p>
+<h2>Preset-Auswahl und Grenzen des Speicherns</h2>
+<p>Die sechs werksseitigen Presets sind Parameterkombinationen des eingebauten
+Synths, keine Instrument-Presets in der Benutzerbibliothek. Eine Spur mit
+eingebautem Synth hat keine portable Instrument-Identität und kann nicht über
+„Aktuelle Spur als Preset speichern“ als Instrument-Preset gespeichert werden. Um
+ein Set-up für die ganze Spur zu erhalten, verwendet man einen Spur-Snapshot oder
+„Als Vorlage speichern“. Kapitel 1 hat diese Grenze behandelt; dieses Kapitel
+wiederholt sie nicht im Detail.</p>
+<h2>Zuordnung der Hilfe-Themen für dieses Kapitel</h2>
+<table><caption>Zuordnung der Hilfe-Themen für Kapitel 3</caption><thead><tr><th>Abschnitt</th><th>Hilfe-Anker in der App</th></tr></thead><tbody><tr><td>Die gemeinsame Basis der sechs Presets</td><td><code>voice-common-base</code></td></tr><tr><td>Parametertabellen der sechs Presets</td><td><code>voice-parameter-tables</code></td></tr><tr><td>Hollow Lead</td><td><code>voice-hollow-lead</code></td></tr><tr><td>Warm Organ</td><td><code>voice-warm-organ</code></td></tr><tr><td>Choir Pad</td><td><code>voice-choir-pad</code></td></tr><tr><td>FM Bell</td><td><code>voice-fm-bell</code></td></tr><tr><td>Glass Pluck</td><td><code>voice-glass-pluck</code></td></tr><tr><td>Sub Bass</td><td><code>voice-sub-bass</code></td></tr><tr><td>Preset-Auswahl und Grenzen des Speicherns</td><td><code>voice-preset-boundary</code></td></tr></tbody></table>
+<h2>Weiterführende Literatur</h2>
+<ul><li><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a> — Rezensionen von Sound On Sound: Rezensionen vergleichbarer Synths lesen und die Zuordnung Name–Klang–Einsatz trainieren.</li><li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a> — Yamaha: Ratgeber für akustische und synthetische Klangerzeugung; kein Qualitätsversprechen.</li></ul>
+<nav class="manual-pager"><a href="02-synth-basics.html">← Grundlagen des Synthesizers</a><a href="04-sampling-sfz.html">Sampling und SFZ →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="03-factory-voices.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
-var p=CURRENT;
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

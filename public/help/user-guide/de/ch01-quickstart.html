@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="de">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Erste Schritte — Yeban-Benutzerhandbuch — 夜半 Yeban</title>
-<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"><link rel="stylesheet" href="main.css"></head>
+<title>Erste Schritte — Yeban Benutzerhandbuch — 夜半 Yeban</title>
+<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban-Benutzerhandbuch</a> <label class="doc-lang-label">Sprache / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban Benutzerhandbuch</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -12,521 +12,110 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h2 class="chapterHead"><span class="titlemark">Kapitel&#x00A0;1</span><br /><a 
- id="x1-30001"></a>Erste Schritte</h2>
-                                                                                          <div class="flushright" 
->
-<!--l. 9--><p class="noindent" >
-<div class="minipage">                                                 <span 
-class="ec-lmr-12x-x-120">&#x4E0D;</span><span 
-class="ec-lmr-12x-x-120">&#x79EF;</span><span 
-class="ec-lmr-12x-x-120">&#x8DEC;</span><span 
-class="ec-lmr-12x-x-120">&#x6B65;</span><span 
-class="ec-lmr-12x-x-120">&#x65E0;</span><span 
-class="ec-lmr-12x-x-120">&#x4EE5;</span><span 
-class="ec-lmr-12x-x-120">&#x81F3;</span><span 
-class="ec-lmr-12x-x-120">&#x5343;</span><span 
-class="ec-lmr-12x-x-120">&#x91CC;</span><span 
-class="ec-lmr-12x-x-120">&#x3002;</span>
-                                                             <!--l. 9--><p class="noindent" ><span 
-class="ec-lmr-10">&#8212;</span><span 
-class="ec-lmr-10">&#8212;</span>
-                                                          <span 
-class="ec-lmr-10">Xunzi,</span>
-                                                    <span 
-class="ec-lmr-10">&#8220;Encouraging</span>
-                                                       <span 
-class="ec-lmr-10">Learning</span><span 
-class="ec-lmr-10">&#8221;</span>
-                                                      <span 
-class="ec-lmr-10">(</span><span 
-class="ec-lmr-10">&#x300A;</span><span 
-class="ec-lmr-10">&#x8340;</span><span 
-class="ec-lmr-10">&#x5B50;</span><span 
-class="ec-lmr-10">·</span><span 
-class="ec-lmr-10">&#x529D;</span><span 
-class="ec-lmr-10">&#x5B66;</span><span 
-class="ec-lmr-10">&#x300B;)</span>
-</div></div>
-<!--l. 9--><p class="noindent" ><span 
-class="ec-lmr-10">&#8222;Ohne das Ansammeln kleiner Schritte kann man keine tausend Li erreichen." Dieses Kapitel f</span><span 
-class="ec-lmr-10">ührt Sie von der</span>
-<span 
-class="ec-lmr-10">Installation bis zu Ihrem ersten Export, einen Schritt nach dem anderen: erst Klang erzeugen, dann</span>
-<span 
-class="ec-lmr-10">verfeinern.</span>
-<!--l. 15--><p class="indent" >   Yeban ist eine quelloffene Digital Audio Workstation (DAW): eine in reinem Rust geschriebene
-Echtzeit-Audio-Engine mit niedriger Latenz, mit einer nativen Slint-Benutzeroberfläche und einer
-vollständigen MCP-Werkzeugoberfläche. Ein Mensch am Rechner und ein KI-Agent können Seite an Seite
-am selben Projekt arbeiten. Dieses Kapitel führt Sie von der Installation bis zu Ihrem ersten Export und
-verwendet dabei nur Funktionen, die tatsächlich existieren.
-<a 
- id="x1-3001r1"></a>
-   <h3 class="sectionHead"><span class="titlemark">1.1   </span> <a 
- id="x1-40001"></a>Installation und erster Start</h3>
-<a 
- id="x1-4001r1"></a>
-   <h4 class="subsectionHead"><span class="titlemark">1.1.1   </span> <a 
- id="x1-50001"></a>Installationsmethode wählen</h4>
-<!--l. 26--><p class="noindent" >Der einfachste Weg sind die Nightly-Installer in der Download-Tabelle der Datei <span 
-class="ec-lmtt-10x-x-109">README.md </span>(sie folgen
-<span 
-class="ec-lmtt-10x-x-109">main </span>und sind unsigniert): ein MSI-Installationsprogramm für Windows x86_64, DMG-Abbilder für
-macOS (Apple Silicon und Intel) und DEB-Pakete für Linux (x86_64 und arm64). Portable
-<span 
-class="ec-lmtt-10x-x-109">.tar.gz</span>-Archive und <span 
-class="ec-lmtt-10x-x-109">SHA256SUMS </span>finden Sie auf der Nightly-Release-Seite.
-<!--l. 31--><p class="noindent" ><span class="likeparagraphHead"><a 
- id="x1-60001"></a>Aus dem Quellcode bauen</span>
-   erfordert Rust 1.99.0 (festgelegt in <span 
-class="ec-lmtt-10x-x-109">rust-toolchain.toml</span>; <span 
-class="ec-lmtt-10x-x-109">rustup </span>installiert es automatisch), einen
-C++-Compiler und <span 
-class="ec-lmtt-10x-x-109">libclang </span>(<span 
-class="ec-lmtt-10x-x-109">yeban-dsp </span>erzeugt Bindings mit Bindgen). Unter Ubuntu/Debian:
-                                                                                          
-                                                                                          
-   <pre class="verbatim" id="verbatim-1">
-sudo&#x00A0;apt-get&#x00A0;install&#x00A0;-y&#x00A0;clang&#x00A0;libclang-dev&#x00A0;pkg-config&#x00A0;libfontconfig1-dev&#x00A0;\
-&#x00A0;&#x00A0;libfreetype-dev&#x00A0;libxkbcommon-dev&#x00A0;libxkbcommon-x11-0&#x00A0;libwayland-dev&#x00A0;\
-&#x00A0;&#x00A0;libx11-dev&#x00A0;libgl1-mesa-dev&#x00A0;libasound2-dev
-cargo&#x00A0;build&#x00A0;--release&#x00A0;-p&#x00A0;yeban-app
-</pre>
-<!--l. 41--><p class="nopar" >
-<!--l. 43--><p class="indent" >   Starten Sie die Anwendung mit <span 
-class="ec-lmtt-10x-x-109">cargo run &#8211;release -p yeban-app</span>; fügen Sie auf einem Rechner
-ohne Bildschirm <span 
-class="ec-lmtt-10x-x-109">&#8211; &#8211;headless </span>hinzu. Bauen Sie auf einem Rechner mit wenig Arbeitsspeicher mit <span 
-class="ec-lmtt-10x-x-109">cargo</span>
-<span 
-class="ec-lmtt-10x-x-109">build &#8211;profile release-small -p yeban-app</span>.
-<!--l. 47--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<!--l. 49--><p class="noindent" ><img src="main0x.svg" alt="IFOTAEninruxsrbadptastociolaktrlelaritrud+onniW/cncA bhgliVupitoldur  " >
-<a 
- id="x1-6001r1"></a>
-<a 
- id="x1-6002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;1.1:  </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Der  praktische  Weg:  Installieren  </span><span 
-class="cmsy-10">&#x2192; </span><span 
-class="ec-lmr-10">Starten  </span><span 
-class="cmsy-10">&#x2192; </span><span 
-class="ec-lmr-10">Tour  </span><span 
-class="cmsy-10">&#x2192; </span><span 
-class="ec-lmr-10">Arrangieren  </span><span 
-class="cmsy-10">&#x2192; </span><span 
-class="ec-lmr-10">Anh</span><span 
-class="ec-lmr-10">ören  </span><span 
-class="cmsy-10">&#x2192;</span>
-<span 
-class="ec-lmr-10">Exportieren</span>
-</span></div><!--tex4ht:label?: x1-6001r1 -->
-                                                                                          
-                                                                                          
-<!--l. 62--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-6003r5"></a>
-   <h4 class="subsectionHead"><span class="titlemark">1.1.2   </span> <a 
- id="x1-70002"></a>Erster Start und die Einführungstour</h4>
-<!--l. 66--><p class="noindent" >Beim ersten Start öffnet die Anwendung automatisch die Einführungstour (nur wenn der gespeicherte
-Zustand es verlangt: Sie öffnet sich nicht erneut, sobald sie mit &#8220;Nicht mehr anzeigen&#8221; geschlossen oder
-abgeschlossen wurde). Die Tour führt durch die Willkommensseite, die Transportleiste, den
-Arrangierbereich, die Piano-Rolle und das Mischpult und endet beim Inspektor und der Klangbibliothek.
-Jeder Schritt navigiert die Benutzeroberfläche zu dem Bereich, den er beschreibt. Um sie erneut zu sehen,
-wählen Sie Hilfe <span 
-class="cmsy-10x-x-109">&#x2192; </span>Einführungstour.
-<!--l. 75--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<!--l. 75--><p class="noindent" ><img 
-src="figures/ch01-onboarding-tour.png" alt="PIC"  
-width="472" height="472" ><a 
- id="x1-7001r2"></a>
-<a 
- id="x1-7002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;1.2: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Die Einf</span><span 
-class="ec-lmr-10">ührungskarte beim ersten Start, angehalten beim Schritt &#8220;Transportleiste&#8221;</span>     </span></div><!--tex4ht:label?: x1-7001r1 -->
-                                                                                          
-                                                                                          
-<!--l. 75--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-7003r4"></a>
-   <h3 class="sectionHead"><span class="titlemark">1.2   </span> <a 
- id="x1-80002"></a>Überblick über die Benutzeroberfläche</h3>
-<a 
- id="x1-8001r8"></a>
-   <h4 class="subsectionHead"><span class="titlemark">1.2.1   </span> <a 
- id="x1-90001"></a>Menüleiste und Transportleiste</h4>
-<!--l. 80--><p class="noindent" >Die Menüleiste hat neun Gruppen: Datei, Bearbeiten, Spur, Transport, Mix, Ansicht, Diagnose, Einstellungen und Hilfe.
-Die Transportleiste oben enthält Wiedergabe/Pause (Leertaste), Stopp, Rückkehr zu <span 
-class="ec-lmtt-10x-x-109">001.01.000</span>,
-Zyklus-Umschalter (C), Metronom und Count-in sowie die Tempoanzeige (BPM) und die Tap-Eingabe.
-Rechts davon befindet sich der Arbeitsbereich-Umschalter: Übersicht, Live-Start, Lineares Arrangement
-und Mischpult, zugeordnet zu den Zifferntasten 1&#8211;4.
-<!--l. 87--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<!--l. 87--><p class="noindent" ><img 
-src="figures/ch01-main-window.png" alt="PIC"  
-width="472" height="472" ><a 
- id="x1-9001r3"></a>
-<a 
- id="x1-9002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;1.3:  </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Das  Hauptfenster  mit  ge</span><span 
-class="ec-lmr-10">öffnetem,  eingebautem  Demo-Projekt,  mit  Beschriftung  von</span>
-<span 
-class="ec-lmr-10">Men</span><span 
-class="ec-lmr-10">üleiste, Transportleiste, Arrangierbereich, Inspektor und unterer Konsole</span>                          </span></div><!--tex4ht:label?: x1-9001r1 -->
-                                                                                          
-                                                                                          
-<!--l. 87--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-9003r11"></a>
-   <h4 class="subsectionHead"><span class="titlemark">1.2.2   </span> <a 
- id="x1-100002"></a>Mitte: der Arrangierbereich</h4>
-<!--l. 90--><p class="noindent" >Jede Spur ist eine Zeile: links befindet sich der Spur-Header (Name, Stumm/Solo, Lautstärke), rechts
-davon liegen die Clips auf der Zeitleiste. Clips lassen sich ziehen, an ihren Rändern in der Größe ändern,
-kopieren (Cmd/Ctrl+C / Cmd/Ctrl+V), ausschneiden (Cmd/Ctrl+X) und löschen. Darüber befinden sich
-das Taktlineal und Abschnittsmarkierungen; darunter können Sie die Akkordspur und die
-Automationsspuren aufklappen. Drücken Sie Tab, um die Clip-Launch-Matrix (Session-Ansicht) zu öffnen
-und Clips aus ihrem Raster zu starten.
-<a 
- id="x1-10001r13"></a>
-   <h4 class="subsectionHead"><span class="titlemark">1.2.3   </span> <a 
- id="x1-110003"></a>Links: Inspektor und Klangbibliothek</h4>
-<!--l. 99--><p class="noindent" >Der obere linke Bereich ist der Kanal-Inspektor, der den Kanalzug und die Geräteparameter der
-ausgewählten Spur zeigt; I schaltet ihn ein und aus. Der untere linke Bereich ist die Klangbibliothek, in
-der Sie Presets und SFZ-Bibliotheken durchsuchen. Die erste Schaltfläche in der Werkzeugzeile des
-Spur-Headers ist das Spurmenü, das alle Operationen für diese Spur sammelt.
-<a 
- id="x1-11001r14"></a>
-   <h4 class="subsectionHead"><span class="titlemark">1.2.4   </span> <a 
- id="x1-120004"></a>Untere Konsole und Ränder</h4>
-<!--l. 107--><p class="noindent" >Drei untere Registerkarten: Piano-Rolle (P / F7), Mischpult (X / F8) und Geräte-Rack (F9); F3
-maximiert die Konsole bzw. stellt sie wieder her. Rechts können Sie den Kontrollraum (F4) öffnen, der
-Master-Abhöre und Lautheitswerte zeigt. Die Statusleiste unten zeigt Auswahlinformationen,
-Live-Akkorderkennung, Tastenkürzel-Hinweise und die Audiokonfiguration des Projekts (Samplerate / Bittiefe) — also die Vorgabe des Projekts, nicht das ausgehandelte Geräteergebnis; echter Gerätename und Aushandlung stehen in den Einstellungen auf der Seite Audio; darunter befindet sich das Song-Übersicht-Panel. Wenn Sie mit der Maus über ein Steuerelement fahren, erscheint ein Tooltip; T
-schaltet sie ein und aus.
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 114--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<a 
- id="x1-12001r1"></a>
-<a 
- id="x1-12002"></a>
-                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;1.1: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">In diesem Kapitel verwendete Tasten (kanonische Bezeichnungen; Cmd+ unter macOS, Ctrl+</span>
-<span 
-class="ec-lmr-10">sonst)</span>                                                                                     </span></div><!--tex4ht:label?: x1-12001r1 -->
-<div class="tabular"> <table id="TBL-2" class="tabular" 
- 
-><colgroup id="TBL-2-1g"><col 
-id="TBL-2-1"><col 
-id="TBL-2-2"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-2-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-1-1"  
-class="td11"> Taste                                        </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-1-2"  
-class="td11"> Aktion                                                        </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-2-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-2-1"  
-class="td11"> Leertaste                                    </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-2-2"  
-class="td11"> Wiedergabe / Pause                                      </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-3-1"  
-class="td11"> Shift+Leertaste                           </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-3-2"  
-class="td11"> Ab der Cursorposition fortsetzen                     </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-4-1"  
-class="td11"> C                                              </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-4-2"  
-class="td11"> Zyklus-Wiedergabe ein-/ausschalten                 </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-5-1"  
-class="td11"> Eingabetaste                               </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-5-2"  
-class="td11"> Zum Anfang zurückkehren                              </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-6-1"  
-class="td11"> Tab / F5                                    </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-6-2"  
-class="td11"> Ansichtswechsel / Session-Ansicht                    </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-7-1"  
-class="td11"> F6                                            </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-7-2"  
-class="td11"> Arrangieransicht                                           </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-8-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-8-1"  
-class="td11"> P / F7                                       </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-8-2"  
-class="td11"> Piano-Rolle                                                 </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-9-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-9-1"  
-class="td11"> X / F8                                       </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-9-2"  
-class="td11"> Mischpult                                                    </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-10-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-10-1"  
-class="td11"> F9                                            </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-10-2"  
-class="td11"> Geräte-Rack                                                </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-11-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-11-1"  
-class="td11"> I                                               </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-11-2"  
-class="td11"> Linken Inspektor ein-/ausblenden                    </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-12-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-12-1"  
-class="td11"> Cmd/Ctrl+S                               </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-12-2"  
-class="td11"> Projekt speichern                                          </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-13-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-13-1"  
-class="td11"> Cmd/Ctrl+Shift+S                      </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-13-2"  
-class="td11"> Speichern unter                                            </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-14-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-14-1"  
-class="td11"> Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-14-2"  
-class="td11"> Rückgängig / Wiederholen                             </td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-2-15-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-15-1"  
-class="td11"> Cmd/Ctrl+T                              </td><td  style="white-space:nowrap; text-align:left;" id="TBL-2-15-2"  
-class="td11"> Ausgewählten Clip an der Abspielposition teilen </td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-2-16-"><td  style="white-space:nowrap; text-align:left;" id="TBL-2-16-1"  
-class="td11">                               </td></tr></table></div>
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-<a 
- id="x1-12003r10"></a>
-   <h3 class="sectionHead"><span class="titlemark">1.3   </span> <a 
- id="x1-130003"></a>Ihr erstes Projekt</h3>
-<a 
- id="x1-13001r15"></a>
-   <h4 class="subsectionHead"><span class="titlemark">1.3.1   </span> <a 
- id="x1-140001"></a>Leer beginnen oder zuerst die Demo ansehen</h4>
-<!--l. 144--><p class="noindent" >Ein Projekt verwendet die Erweiterung <span 
-class="ec-lmtt-10x-x-109">.yeban </span>und ist das einzige Projektformat: Ein Container enthält
-Spuren, Clips, Noten, Geräteketten und die Assets, die sie verwenden.
-<!--l. 147--><p class="indent" >   Datei <span 
-class="cmsy-10x-x-109">&#x2192; </span>Neues leeres Projekt erzeugt ein Projekt, das nur den Master-Bus enthält. Wenn Sie die
-Anwendung ohne Angabe eines Projekts starten, öffnet sie ein Demo-Projekt (Schlagzeug, Bass, Pad,
-Lead, Streicher, Percussion), damit Sie sich zuerst umsehen können; es ist nicht Ihre Arbeitsdatei, sodass
-das Bearbeiten nichts von Ihnen verlieren kann.
-<a 
- id="x1-14001r18"></a>
-   <h4 class="subsectionHead"><span class="titlemark">1.3.2   </span> <a 
- id="x1-150002"></a>Spur erstellen, Clip platzieren, abspielen</h4>
-<!--l. 154--><p class="noindent" >Erstellen Sie in einem leeren Projekt eine Audiospur über das Spurmenü; wählen Sie ein Preset oder ein
-SFZ-Instrument in der Klangbibliothek und platzieren Sie einen Audioclip auf der Zeitleiste. Drücken Sie
-die Leertaste zum Abspielen &#8212; der Transport zeigt Position und Tempo an. Um eine Passage zu loopen,
-drücken Sie C und wählen Sie einen Bereich aus. Landet ein Clip an der falschen Stelle, ziehen Sie ihn oder
-ziehen Sie an seiner Kante, um seine Größe zu ändern; um ihn an der Abspielposition zu teilen, wählen Sie
-ihn aus und drücken Sie Cmd/Ctrl+T.
-<!--l. 162--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<!--l. 162--><p class="noindent" ><img 
-src="figures/ch01-first-clip.png" alt="PIC"  
-width="472" height="472" ><a 
- id="x1-15001r4"></a>
-<a 
- id="x1-15002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;1.4: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Ein Clip, platziert auf Spur 1 eines leeren Projekts, mit der Abspielposition in der Mitte</span>
-<span 
-class="ec-lmr-10">des Clips</span>                                                                                  </span></div><!--tex4ht:label?: x1-15001r1 -->
-                                                                                          
-                                                                                          
-<!--l. 162--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-15003r19"></a>
-   <h4 class="subsectionHead"><span class="titlemark">1.3.3   </span> <a 
- id="x1-160003"></a>Speichern und Exportieren</h4>
-<!--l. 165--><p class="noindent" >Datei <span 
-class="cmsy-10x-x-109">&#x2192; </span>Projekt speichern (Cmd/Ctrl+S) schreibt in die ursprüngliche Datei zurück; Datei <span 
-class="cmsy-10x-x-109">&#x2192; </span>Speichern
-unter (Cmd/Ctrl+Shift+S) ändert den Namen oder den Speicherort. Das Speichern ist atomar,
-sodass ein Stromausfall während des Schreibens keine halb geschriebene Datei hinterlassen
-kann.
-<!--l. 170--><p class="indent" >   Der WAV-Export des Gesamtmixes befindet sich im Datei-Menü. Der Stem-Export rendert jede
-Quellknoten-Spur in ein 32-Bit-Float-WAV in einem festen Ausgabeverzeichnis und erzeugt einen
-<span 
-class="ec-lmtt-10x-x-109">stems-manifest.json</span>-Index sowie einen einzeiligen Exportbeleg. Der Master-Bus erzeugt keine
-Datei, wird aber in der Liste der übersprungenen Spuren genannt &#8212; das ist keine verworfene
-Spur.
-<!--l. 177--><p class="indent" >   <hr class="figure"><div class="figure" 
->
-                                                                                          
-                                                                                          
-                                                                                          
-                                                                                          
-<!--l. 177--><p class="noindent" ><img 
-src="figures/ch01-export-dialog.png" alt="PIC"  
-width="472" height="472" ><a 
- id="x1-16001r5"></a>
-<a 
- id="x1-16002"></a>
-<br />                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Abbildung</span><span 
-class="ec-lmbx-10">&#x00A0;1.5: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Der Exportdialog und der daraus resultierende Beleg bzw. die Toast-Meldung</span>          </span></div><!--tex4ht:label?: x1-16001r1 -->
-                                                                                          
-                                                                                          
-<!--l. 177--><p class="indent" >   </div><hr class="endfigure">
-<a 
- id="x1-16003r17"></a>
-   <h3 class="sectionHead"><span class="titlemark">1.4   </span> <a 
- id="x1-170004"></a>Zuordnung der Hilfethemen</h3>
-   <div class="table">
-                                                                                          
-                                                                                          
-<!--l. 180--><p class="indent" >   <hr class="float"><div class="float" 
->
-                                                                                          
-                                                                                          
-<a 
- id="x1-17001r2"></a>
-<a 
- id="x1-17002"></a>
-                                                                                          <div class="caption" 
-><span class="id">
-<span 
-class="ec-lmbx-10">Tabelle</span><span 
-class="ec-lmbx-10">&#x00A0;1.2: </span></span><span  
-class="content"><span 
-class="ec-lmr-10">Abschnitte dieses Kapitels </span><span 
-class="cmsy-10">&#x2192; </span><span 
-class="ec-lmr-10">Hilfethemen-Anker in der Anwendung</span>                     </span></div><!--tex4ht:label?: x1-17001r1 -->
-<div class="tabular"> <table id="TBL-3" class="tabular" 
- 
-><colgroup id="TBL-3-1g"><col 
-id="TBL-3-1"><col 
-id="TBL-3-2"></colgroup><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-3-1-"><td  style="white-space:nowrap; text-align:left;" id="TBL-3-1-1"  
-class="td11"> Abschnitt                            </td><td  style="white-space:nowrap; text-align:left;" id="TBL-3-1-2"  
-class="td11"> Hilfethema                             </td></tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-3-2-"><td  style="white-space:nowrap; text-align:left;" id="TBL-3-2-1"  
-class="td11"> Installation und erster Start </td><td  style="white-space:nowrap; text-align:left;" id="TBL-3-2-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">getting-started-install</span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-3-3-"><td  style="white-space:nowrap; text-align:left;" id="TBL-3-3-1"  
-class="td11"> Einführungstour                    </td><td  style="white-space:nowrap; text-align:left;" id="TBL-3-3-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">getting-started-onboarding  </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-3-4-"><td  style="white-space:nowrap; text-align:left;" id="TBL-3-4-1"  
-class="td11"> Menüleiste und Transportleiste </td><td  style="white-space:nowrap; text-align:left;" id="TBL-3-4-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">interface-transport         </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-3-5-"><td  style="white-space:nowrap; text-align:left;" id="TBL-3-5-1"  
-class="td11"> Arrangierbereich                    </td><td  style="white-space:nowrap; text-align:left;" id="TBL-3-5-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">interface-arrangement       </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-3-6-"><td  style="white-space:nowrap; text-align:left;" id="TBL-3-6-1"  
-class="td11"> Inspektor und Klangbibliothek </td><td  style="white-space:nowrap; text-align:left;" id="TBL-3-6-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">interface-inspector-library </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-3-7-"><td  style="white-space:nowrap; text-align:left;" id="TBL-3-7-1"  
-class="td11"> Untere Konsole und Ränder     </td><td  style="white-space:nowrap; text-align:left;" id="TBL-3-7-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">interface-console           </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-3-8-"><td  style="white-space:nowrap; text-align:left;" id="TBL-3-8-1"  
-class="td11"> Neues Projekt / Demo-Projekt </td><td  style="white-space:nowrap; text-align:left;" id="TBL-3-8-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">project-new-demo            </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-3-9-"><td  style="white-space:nowrap; text-align:left;" id="TBL-3-9-1"  
-class="td11"> Spur, Clip und Wiedergabe      </td><td  style="white-space:nowrap; text-align:left;" id="TBL-3-9-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">project-first-arrange       </span></td>
-</tr><tr  
- style="vertical-align:baseline;" id="TBL-3-10-"><td  style="white-space:nowrap; text-align:left;" id="TBL-3-10-1"  
-class="td11"> Speichern und Exportieren       </td><td  style="white-space:nowrap; text-align:left;" id="TBL-3-10-2"  
-class="td11"> <span 
-class="ec-lmtt-10x-x-109">project-save-export         </span></td>
-</tr><tr 
-class="hline"><td><hr></td><td><hr></td></tr><tr  
- style="vertical-align:baseline;" id="TBL-3-11-"><td  style="white-space:nowrap; text-align:left;" id="TBL-3-11-1"  
-class="td11">                           </td></tr></table></div>
-                                                                                          
-                                                                                          
-   </div><hr class="endfloat" />
-   </div>
-<!--l. 201--><p class="noindent" ><span class="likeparagraphHead"><a 
- id="x1-180004"></a>Was Sie danach können</span>
-   Den gesamten Ablauf abschließen &#8212; installieren, starten, eine Spur erstellen, einen Clip
-platzieren, abspielen und exportieren &#8212; und die fünf Hauptbereiche der Benutzeroberfläche
-benennen.
-<!--l. 203--><p class="noindent" ><span class="likeparagraphHead"><a 
- id="x1-190004"></a>Praktische Übung</span>
-   Erstellen Sie ein leeres Projekt, platzieren Sie einen Demo-Audioclip auf Spur 1; drücken Sie die
-Leertaste zum Abspielen und C, um zwei Takte zu loopen; speichern Sie mit Cmd/Ctrl+S;
-exportieren Sie ein WAV des Gesamtmixes und einen Stem-Satz; öffnen Sie das Projekt schließlich
-über Datei <span 
-class="cmsy-10x-x-109">&#x2192;</span>Öffnen / Wiederherstellen erneut und prüfen Sie, ob der Clip noch vorhanden
-ist.
-                                                                                          
-                                                                                          
-<!--l. 6--><p class="indent" >
-                                                                                          
-                                                                                          
-   
+<h1>Erste Schritte</h1>
+<blockquote class="classquote"><p>不积跬步，无以至千里。</p><cite>Xunzi, “Encouraging Learning” (《荀子·劝学》)</cite><p class="gloss">„Ohne das Ansammeln kleiner Schritte kann man keine tausend Li erreichen.&quot; Dieses Kapitel führt Sie von der Installation bis zu Ihrem ersten Export, einen Schritt nach dem anderen: erst Klang erzeugen, dann verfeinern.</p></blockquote>
+<p>Yeban ist eine quelloffene Digital Audio Workstation (DAW): eine in reinem Rust
+geschriebene Echtzeit-Audio-Engine mit niedriger Latenz, mit einer nativen Slint-Benutzeroberfläche
+und einer vollständigen MCP-Werkzeugoberfläche. Ein Mensch am Rechner und ein KI-Agent
+können Seite an Seite am selben Projekt arbeiten. Dieses Kapitel führt Sie von der
+Installation bis zu Ihrem ersten Export und verwendet dabei nur Funktionen, die
+tatsächlich existieren.</p>
+<h2>Installation und erster Start</h2>
+<h3>Installationsmethode wählen</h3>
+<p>Der einfachste Weg sind die Nightly-Installer in der Download-Tabelle der Datei <code>README.md</code>
+(sie folgen <code>main</code> und sind unsigniert): ein MSI-Installationsprogramm für Windows x86_64, DMG-Abbilder für
+macOS (Apple Silicon und Intel) und DEB-Pakete für Linux (x86_64 und arm64).
+Portable <code>.tar.gz</code>-Archive und <code>SHA256SUMS</code> finden Sie auf der Nightly-Release-Seite.</p>
+<p><strong>Aus dem Quellcode bauen</strong> erfordert Rust 1.99.0 (festgelegt in
+<code>rust-toolchain.toml</code>; <code>rustup</code> installiert es automatisch), einen C++-Compiler
+und <code>libclang</code> (<code>yeban-dsp</code> erzeugt Bindings mit Bindgen).
+Unter Ubuntu/Debian:</p>
+<pre><code>sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
+  libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
+  libx11-dev libgl1-mesa-dev libasound2-dev
+cargo build --release -p yeban-app</code></pre>
+<p>Starten Sie die Anwendung mit <code>cargo run --release -p yeban-app</code>; fügen Sie auf einem
+Rechner ohne Bildschirm <code>-- --headless</code> hinzu. Bauen Sie auf einem Rechner mit wenig
+Arbeitsspeicher mit <code>cargo build --profile release-small -p yeban-app</code>.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Installer / build</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">First launch</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Onboarding tour</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Track + clip</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Audition</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Export WAV</span></div><figcaption>Der praktische Weg: Installieren <span class="math-inline">→</span> Starten <span class="math-inline">→</span> Tour <span class="math-inline">→</span> Arrangieren <span class="math-inline">→</span> Anhören <span class="math-inline">→</span> Exportieren</figcaption></figure>
+<h3>Erster Start und die Einführungstour</h3>
+<p>Beim ersten Start öffnet die Anwendung automatisch die Einführungstour (nur wenn der
+gespeicherte Zustand es verlangt: Sie öffnet sich nicht erneut, sobald sie mit “Nicht mehr
+anzeigen” geschlossen oder abgeschlossen wurde). Die Tour führt durch die Willkommensseite,
+die Transportleiste, den Arrangierbereich, die Piano-Rolle und das Mischpult und endet
+beim Inspektor und der Klangbibliothek. Jeder Schritt navigiert die Benutzeroberfläche zu
+dem Bereich, den er beschreibt. Um sie erneut zu sehen, wählen Sie Hilfe <span class="math-inline">→</span>
+Einführungstour.</p>
+<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="Die Einführungskarte beim ersten Start, angehalten beim Schritt “Transportleiste”" loading="lazy"><figcaption>Die Einführungskarte beim ersten Start, angehalten beim Schritt “Transportleiste”</figcaption></figure>
+<h2>Überblick über die Benutzeroberfläche</h2>
+<h3>Menüleiste und Transportleiste</h3>
+<p>Die Menüleiste hat neun Gruppen: Datei, Bearbeiten, Spur, Transport, Mix, Ansicht, Diagnose,
+Einstellungen und Hilfe. Die Transportleiste oben enthält Wiedergabe/Pause (Leertaste), Stopp, Rückkehr zu
+<code>001.01.000</code>, Zyklus-Umschalter (C), Metronom und Count-in sowie die Tempoanzeige (BPM)
+und die Tap-Eingabe. Rechts davon befindet sich der Arbeitsbereich-Umschalter: Übersicht, Live-Start,
+Lineares Arrangement und Mischpult, zugeordnet zu den Zifferntasten 1–4.</p>
+<figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="Das Hauptfenster mit geöffnetem, eingebautem Demo-Projekt, mit Beschriftung von Menüleiste, Transportleiste, Arrangierbereich, Inspektor und unterer Konsole" loading="lazy"><figcaption>Das Hauptfenster mit geöffnetem, eingebautem Demo-Projekt, mit Beschriftung von Menüleiste, Transportleiste, Arrangierbereich, Inspektor und unterer Konsole</figcaption></figure>
+<h3>Mitte: der Arrangierbereich</h3>
+<p>Jede Spur ist eine Zeile: links befindet sich der Spur-Header (Name, Stumm/Solo, Lautstärke),
+rechts davon liegen die Clips auf der Zeitleiste. Clips lassen sich ziehen, an ihren Rändern
+in der Größe ändern, kopieren (Cmd/Ctrl+C / Cmd/Ctrl+V), ausschneiden (Cmd/Ctrl+X) und löschen.
+Darüber befinden sich das Taktlineal und Abschnittsmarkierungen; darunter können Sie die
+Akkordspur und die Automationsspuren aufklappen. Drücken Sie Tab, um die Clip-Launch-Matrix
+(Session-Ansicht) zu öffnen und Clips aus ihrem Raster zu starten.</p>
+<h3>Links: Inspektor und Klangbibliothek</h3>
+<p>Der obere linke Bereich ist der Kanal-Inspektor, der den Kanalzug und die Geräteparameter
+der ausgewählten Spur zeigt; I schaltet ihn ein und aus. Der untere linke Bereich ist die
+Klangbibliothek, in der Sie Presets und SFZ-Bibliotheken durchsuchen. Die erste Schaltfläche
+in der Werkzeugzeile des Spur-Headers ist das Spurmenü, das alle Operationen für diese Spur
+sammelt.</p>
+<h3>Untere Konsole und Ränder</h3>
+<p>Die untere Konsole hat vier Registerkarten: Piano-Rolle (P / F7), Mischpult (X / F8),
+Geräte-Rack (F9) und Konsole-Geräte-Stapel (F3); Cmd/Ctrl+Alt+M maximiert die Konsole bzw.
+stellt sie wieder her. Rechts können Sie den Kontrollraum (F4)
+öffnen, der Master-Abhöre und Lautheitswerte zeigt. Die Statusleiste unten zeigt
+Auswahlinformationen, Live-Akkorderkennung, Tastenkürzel-Hinweise und die
+Audiokonfiguration des Projekts (Samplerate / Bittiefe) — also die Vorgabe des Projekts,
+nicht das ausgehandelte Geräteergebnis; echter Gerätename und Aushandlung stehen in den
+Einstellungen auf der Seite Audio;
+darunter befindet sich das Song-Übersicht-Panel. Wenn Sie mit der Maus über ein Steuerelement
+fahren, erscheint ein Tooltip; T schaltet sie ein und aus.</p>
+<table><caption>In diesem Kapitel verwendete Tasten (kanonische Bezeichnungen; Cmd+ unter macOS, Ctrl+ sonst)</caption><thead><tr><th>Taste</th><th>Aktion</th></tr></thead><tbody><tr><td>Leertaste</td><td>Wiedergabe / Pause</td></tr><tr><td>Shift+Leertaste</td><td>Ab der Cursorposition fortsetzen</td></tr><tr><td>C</td><td>Zyklus-Wiedergabe ein-/ausschalten</td></tr><tr><td>Eingabetaste</td><td>Zum Anfang zurückkehren</td></tr><tr><td>Tab / F5</td><td>Ansichtswechsel / Session-Ansicht</td></tr><tr><td>F6</td><td>Arrangieransicht</td></tr><tr><td>P / F7</td><td>Piano-Rolle</td></tr><tr><td>X / F8</td><td>Mischpult</td></tr><tr><td>F9</td><td>Geräte-Rack</td></tr><tr><td>I</td><td>Linken Inspektor ein-/ausblenden</td></tr><tr><td>Cmd/Ctrl+S</td><td>Projekt speichern</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>Speichern unter</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>Rückgängig / Wiederholen</td></tr><tr><td>Cmd/Ctrl+T</td><td>Ausgewählten Clip an der Abspielposition teilen</td></tr></tbody></table>
+<h2>Ihr erstes Projekt</h2>
+<h3>Leer beginnen oder zuerst die Demo ansehen</h3>
+<p>Ein Projekt verwendet die Erweiterung <code>.yeban</code> und ist das einzige Projektformat: Ein
+Container enthält Spuren, Clips, Noten, Geräteketten und die Assets, die sie verwenden.</p>
+<p>Datei <span class="math-inline">→</span> Neues leeres Projekt erzeugt ein Projekt, das nur den Master-Bus enthält. Wenn Sie
+die Anwendung ohne Angabe eines Projekts starten, öffnet sie ein Demo-Projekt (Schlagzeug, Bass,
+Pad, Lead, Streicher, Percussion), damit Sie sich zuerst umsehen können; es ist nicht Ihre
+Arbeitsdatei, sodass das Bearbeiten nichts von Ihnen verlieren kann.</p>
+<h3>Spur erstellen, Clip platzieren, abspielen</h3>
+<p>Erstellen Sie in einem leeren Projekt eine Audiospur über das Spurmenü; wählen Sie ein Preset
+oder ein SFZ-Instrument in der Klangbibliothek und platzieren Sie einen Audioclip auf der
+Zeitleiste. Drücken Sie die Leertaste zum Abspielen — der Transport zeigt Position und Tempo an.
+Um eine Passage zu loopen, drücken Sie C und wählen Sie einen Bereich aus. Landet ein Clip an
+der falschen Stelle, ziehen Sie ihn oder ziehen Sie an seiner Kante, um seine Größe zu ändern;
+um ihn an der Abspielposition zu teilen, wählen Sie ihn aus und drücken Sie Cmd/Ctrl+T.</p>
+<figure class="manual-fig"><img src="figures/ch01-first-clip.png" alt="Ein Clip, platziert auf Spur 1 eines leeren Projekts, mit der Abspielposition in der Mitte des Clips" loading="lazy"><figcaption>Ein Clip, platziert auf Spur 1 eines leeren Projekts, mit der Abspielposition in der Mitte des Clips</figcaption></figure>
+<h3>Speichern und Exportieren</h3>
+<p>Datei <span class="math-inline">→</span> Projekt speichern (Cmd/Ctrl+S) schreibt in die ursprüngliche Datei zurück;
+Datei <span class="math-inline">→</span> Speichern unter (Cmd/Ctrl+Shift+S) ändert den Namen oder den Speicherort. Das Speichern
+ist atomar, sodass ein Stromausfall während des Schreibens keine halb geschriebene Datei
+hinterlassen kann.</p>
+<p>Der WAV-Export des Gesamtmixes befindet sich im Datei-Menü. Der Stem-Export rendert jede
+Quellknoten-Spur in ein 32-Bit-Float-WAV in einem festen Ausgabeverzeichnis und erzeugt
+einen <code>stems-manifest.json</code>-Index sowie einen einzeiligen Exportbeleg. Der Master-Bus
+erzeugt keine Datei, wird aber in der Liste der übersprungenen Spuren genannt — das ist
+keine verworfene Spur.</p>
+<figure class="manual-fig"><img src="figures/ch01-export-dialog.png" alt="Der Exportdialog und der daraus resultierende Beleg bzw. die Toast-Meldung" loading="lazy"><figcaption>Der Exportdialog und der daraus resultierende Beleg bzw. die Toast-Meldung</figcaption></figure>
+<h2>Zuordnung der Hilfethemen</h2>
+<table><caption>Abschnitte dieses Kapitels <span class="math-inline">→</span> Hilfethemen-Anker in der Anwendung</caption><thead><tr><th>Abschnitt</th><th>Hilfethema</th></tr></thead><tbody><tr><td>Installation und erster Start</td><td><code>getting-started-install</code></td></tr><tr><td>Einführungstour</td><td><code>getting-started-onboarding</code></td></tr><tr><td>Menüleiste und Transportleiste</td><td><code>interface-transport</code></td></tr><tr><td>Arrangierbereich</td><td><code>interface-arrangement</code></td></tr><tr><td>Inspektor und Klangbibliothek</td><td><code>interface-inspector-library</code></td></tr><tr><td>Untere Konsole und Ränder</td><td><code>interface-console</code></td></tr><tr><td>Neues Projekt / Demo-Projekt</td><td><code>project-new-demo</code></td></tr><tr><td>Spur, Clip und Wiedergabe</td><td><code>project-first-arrange</code></td></tr><tr><td>Speichern und Exportieren</td><td><code>project-save-export</code></td></tr></tbody></table>
+<p><strong>Was Sie danach können</strong> Den gesamten Ablauf abschließen — installieren, starten, eine Spur erstellen, einen Clip platzieren, abspielen und exportieren — und die fünf Hauptbereiche der Benutzeroberfläche benennen.</p>
+<p><strong>Praktische Übung</strong> Erstellen Sie ein leeres Projekt, platzieren Sie einen Demo-Audioclip auf Spur 1; drücken Sie die Leertaste zum Abspielen und C, um zwei Takte zu loopen; speichern Sie mit Cmd/Ctrl+S; exportieren Sie ein WAV des Gesamtmixes und einen Stem-Satz; öffnen Sie das Projekt schließlich über Datei <span class="math-inline">→</span> Öffnen / Wiederherstellen erneut und prüfen Sie, ob der Clip noch vorhanden ist.</p>
+<nav class="manual-pager"><span></span><a href="ch02-projects.html">Projekte →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="ch01-quickstart.html";
-function norm(v){if(!v)return null;v=String(v).toLowerCase().split("-")[0];if(AVAILABLE.indexOf(v)>=0)return v;if(SITE.indexOf(v)>=0)return "en";return null;}
+function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
-var p=CURRENT;
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

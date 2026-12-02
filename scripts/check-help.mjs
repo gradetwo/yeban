@@ -88,6 +88,16 @@ for (const book of BOOKS) {
       for (const l of LANGS) if (!page.includes(`<option value="${l}"`)) fail('H3', `${book}/${lang}/${chapter} 缺少语言选项 ${l}`);
       if (!page.includes('location.replace("../"+p+"/"+FILE+location.hash)'))
         fail('H3', `${book}/${lang}/${chapter} 切换未保留当前章节与锚点`);
+      // H8: no raw LaTeX math / $ leaks in rendered HTML body
+      const body = page.replace(/<script>[\s\S]*?<\/script>/g, '');
+      if (body.includes('$')) fail('H8', `${book}/${lang}/${chapter} 存在 $ 泄漏`);
+      if (/\\(to|sharpsym|flatsym|frac|approx|times)\b/.test(body))
+        fail('H8', `${book}/${lang}/${chapter} 存在 LaTeX 源语法泄漏`);
+      // H9: every fig-placeholder must be a known missing screenshot with an explicit reason
+      for (const pm of body.matchAll(/<figure class="fig-placeholder"([\s\S]*?)<\/figure>/g)) {
+        if (!pm[1].includes('data-missing-screenshot=') || !pm[1].includes('class="fig-reason"'))
+          fail('H9', `${book}/${lang}/${chapter} 存在未注明原因的图见 PDF 占位`);
+      }
     }
     refsByLang[lang] = new Set(files);
     for (const f of files) if (!existsSync(join(dir, 'figures', f))) fail('H4', `${book}/${lang} 引用图片不存在: ${f}`);
