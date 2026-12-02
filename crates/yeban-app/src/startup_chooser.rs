@@ -3174,9 +3174,7 @@ mod tests {
         );
         let cover = scan.entries[0].cover.clone();
         assert!(
-            cover
-                .path()
-                .is_some_and(|path| path.ends_with("ok00.png")),
+            cover.path().is_some_and(|path| path.ends_with("ok00.png")),
             "坏封面仍必须被条目发现（解码失败由 UI 侧回执）"
         );
         std::fs::remove_dir_all(&dir).ok();

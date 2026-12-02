@@ -18487,22 +18487,6 @@ pub fn report_rejected_with_reason(ui: &MainWindow, action: &str, reason: &str) 
     );
 }
 
-/// 带逐字原因的可见拒绝（T-ISS-MWX4CZEA）：与 [`report_rejected`] 同形，但把模型
-/// 算出的逐字原因也写进回执——只报“没有生效”不报为什么，等于没告诉用户。
-///
-/// 调用点是设备删除的两处 `Err(reason)` 臂与四处守卫臂：原因早已算出（`bridge` 的
-/// 逐字常量或守卫文案），此前只进了 stderr，桌面双击启动的用户看不到终端。
-pub fn report_rejected_with_reason(ui: &MainWindow, action: &str, reason: &str) {
-    eprintln!("[yeban-app] {action} 提交被拒绝（工程未改）：{reason}");
-    report_notice(
-        ui,
-        &format!(
-            "{action}没有生效：{reason}。工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
-        ),
-        true,
-    );
-}
-
 /// T-FIX-914：四处混音／音色／音符提交拒绝的**闭集动作**。
 ///
 /// 只收本单那四条出口；文案按 [`crate::cli::Language`] 九语闭集取词（Rust 侧
