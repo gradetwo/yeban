@@ -183,6 +183,17 @@ install -d "$root/usr/share/yeban/assets/templates"
 cp -a "$repo_root/assets/templates/." "$root/usr/share/yeban/assets/templates/"
 [[ -f "$root/usr/share/yeban/assets/templates/README.md" ]] \
   || die "deb 暂存树缺工厂模板 README: $root/usr/share/yeban/assets/templates/README.md"
+# T-FIX-852：内置音源清单随 DEB 分发到 /usr/share/yeban/assets/samples/manifest.json。
+install -d "$root/usr/share/yeban/assets/samples"
+if [[ -f "$stage_dir/assets/samples/manifest.json" ]]; then
+  install -m 0644 "$stage_dir/assets/samples/manifest.json" \
+    "$root/usr/share/yeban/assets/samples/manifest.json"
+else
+  install -m 0644 "$repo_root/assets/samples/manifest.json" \
+    "$root/usr/share/yeban/assets/samples/manifest.json"
+fi
+[[ -f "$root/usr/share/yeban/assets/samples/manifest.json" ]] \
+  || die "deb 暂存树缺内置音源清单: $root/usr/share/yeban/assets/samples/manifest.json"
 # T-FIX-2003114：官方 demo 封面随包，选择页打开即显示真实封面（不靠网络）。
 install -d "$root/usr/share/yeban/assets/demo-covers"
 cp -a "$repo_root/assets/demo-covers/." "$root/usr/share/yeban/assets/demo-covers/"
@@ -246,6 +257,7 @@ for want in "./usr/lib/yeban/yeban-app" "./usr/lib/yeban/yeban-mcp" \
             "./usr/share/mime/packages/yeban.xml" \
             "./usr/share/yeban/assets/templates/README.md" \
             "./usr/share/yeban/assets/templates/manifest.json" \
+            "./usr/share/yeban/assets/samples/manifest.json" \
             "./usr/share/yeban/assets/demo-covers/雨声太吵.png" \
             "./usr/share/yeban/assets/demo-covers/潮.png" \
             "./usr/share/yeban/assets/demo-covers/失重.png" \

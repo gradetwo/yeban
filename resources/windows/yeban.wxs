@@ -56,6 +56,12 @@
               <File Id="fil.DemoCoverNage" Source="$(var.SourceDir)\assets\demo-covers\那个午后.png" />
             </Component>
           </Directory>
+          <!-- T-FIX-852：内置音源清单随 MSI 落到 exe 旁 assets\samples\manifest.json。 -->
+          <Directory Id="SamplesFolder" Name="samples">
+            <Component Id="cmp.BuiltinManifest" Guid="{9BC0D3CF-2BCA-4E0D-B117-6F6E1B58D3C4}">
+              <File Id="fil.BuiltinManifest" Source="$(var.SourceDir)\assets\samples\manifest.json" KeyPath="yes" />
+            </Component>
+          </Directory>
         </Directory>
       </Directory>
     </StandardDirectory>
@@ -75,6 +81,7 @@
     <Feature Id="fea.Main" Title="Yeban" Level="1">
       <ComponentRef Id="cmp.MainExecutables" />
       <ComponentRef Id="cmp.DemoCovers" />
+      <ComponentRef Id="cmp.BuiltinManifest" />
       <ComponentRef Id="cmp.BuildInfo" />
       <ComponentRef Id="cmp.PluginProbe" />
       <ComponentRef Id="cmp.StartMenuShortcut" />

@@ -67,4 +67,37 @@ fn declares_release_banner_and_packaging_wiring() {
         nightly.contains("assets/samples/manifest.json"),
         "nightly 发行包必须随包带内置音源清单与许可白名单"
     );
+    // T-FIX-852：release workflow 与三平台安装包脚本/清单同样必须随包带内置音源清单。
+    for (rel, needle) in [
+        (
+            "../../.github/workflows/release.yml",
+            "assets/samples/manifest.json",
+        ),
+        (
+            "../../resources/windows/yeban.wxs",
+            "assets\\samples\\manifest.json",
+        ),
+        (
+            "../../resources/windows/yeban-v3.wxs",
+            "assets\\samples\\manifest.json",
+        ),
+        (
+            "../../scripts/dev/package-windows-msi.sh",
+            "assets/samples/manifest.json",
+        ),
+        (
+            "../../scripts/dev/package-linux-deb.sh",
+            "assets/samples/manifest.json",
+        ),
+        (
+            "../../scripts/dev/bundle-macos.sh",
+            "assets/samples/manifest.json",
+        ),
+    ] {
+        let text = std::fs::read_to_string(root.join(rel)).expect(rel);
+        assert!(
+            text.contains(needle),
+            "{rel} 必须随包带内置音源清单（缺 `{needle}`）"
+        );
+    }
 }

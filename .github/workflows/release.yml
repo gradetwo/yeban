@@ -602,6 +602,14 @@ jobs:
           install -m 0755 target/release/yeban-plugin-probe "stage/$NAME/yeban-plugin-probe"
           # GPLv3 再分发: 许可原文随包。缺了它宁可不发 (LICENSE 是红线 1 保护文件, 只读不动)。
           install -m 0644 LICENSE "stage/$NAME/LICENSE"
+          # T-FIX-852 / T-FIX-1979：发行包形态（无源码树）必须自带内置音源清单，
+          # 否则安装版「音源管理」下载列表恒空。与 nightly.yml 同口径。
+          mkdir -p "stage/$NAME/assets/samples"
+          install -m 0644 assets/samples/manifest.json "stage/$NAME/assets/samples/manifest.json"
+          test -s "stage/$NAME/assets/samples/manifest.json" || {
+            echo "✗ 发行包缺 assets/samples/manifest.json（音源管理与导入白名单会失效）"
+            exit 1
+          }
 
           # T-FIX-1874：机械导出最高 GLIBC 符号版本写进 BUILD-INFO.txt 并守住 <= 2.35 基线。
           MIN_GLIBC_APP="$(readelf --version-info -W "stage/$NAME/yeban-app" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -V | tail -n 1 || true)"

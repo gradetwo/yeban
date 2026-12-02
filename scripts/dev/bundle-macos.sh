@@ -126,6 +126,13 @@ cp -R "$repo_root/assets/templates" "$bundle/Contents/Resources/assets/templates
 [[ -f "$bundle/Contents/Resources/assets/templates/README.md" ]] \
   || die "bundle 工厂模板目录缺 README.md"
 
+# T-FIX-852：内置音源清单随 .app 分发（codesign 之前），运行时按
+# Contents/Resources/assets/samples/manifest.json 解析。
+mkdir -p "$bundle/Contents/Resources/assets/samples"
+cp "$repo_root/assets/samples/manifest.json" "$bundle/Contents/Resources/assets/samples/manifest.json"
+[[ -f "$bundle/Contents/Resources/assets/samples/manifest.json" ]] \
+  || die "bundle 缺内置音源清单: $bundle/Contents/Resources/assets/samples/manifest.json"
+
 # T-FIX-2003114：官方 demo 封面随 .app 分发，选择页打开即显示真实封面。
 cp -R "$repo_root/assets/demo-covers" "$bundle/Contents/Resources/assets/demo-covers"
 [[ -f "$bundle/Contents/Resources/assets/demo-covers/雨声太吵.png" ]] \

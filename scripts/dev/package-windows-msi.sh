@@ -157,7 +157,7 @@ target="${2:?用法: package-windows-msi.sh <stage目录> <target> <输出目录
 out_dir="${3:?用法: package-windows-msi.sh <stage目录> <target> <输出目录>}"
 
 validate_target "$target"
-for f in yeban-app.exe yeban-mcp.exe yeban-plugin-probe.exe LICENSE BUILD-INFO.txt; do
+for f in yeban-app.exe yeban-mcp.exe yeban-plugin-probe.exe LICENSE BUILD-INFO.txt assets/samples/manifest.json; do
   [[ -f "$stage_dir/$f" ]] || die "stage 目录缺 $f: $stage_dir"
 done
 validate_build_info "$stage_dir/BUILD-INFO.txt"
@@ -259,6 +259,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass \
 [[ -f "$admin_dir/Yeban/yeban-mcp.exe" ]] || die "管理安装后 yeban-mcp.exe 没落地: $admin_dir/Yeban"
 [[ -f "$admin_dir/Yeban/yeban-plugin-probe.exe" ]] || die "管理安装后 yeban-plugin-probe.exe 没落地（含插件工程导出会失败）: $admin_dir/Yeban"
 [[ -f "$admin_dir/Yeban/BUILD-INFO.txt" ]] || die "管理安装后 BUILD-INFO.txt 没落地: $admin_dir/Yeban"
+# T-FIX-852：内置音源清单必须随 MSI 落地，且与仓库清单逐字节相同。
+[[ -f "$admin_dir/Yeban/assets/samples/manifest.json" ]] || die "管理安装后 assets/samples/manifest.json 没落地: $admin_dir/Yeban"
+installed_hash="$(sha256sum "$admin_dir/Yeban/assets/samples/manifest.json" | cut -d' ' -f1)"
+repo_hash="$(sha256sum "$repo_root/assets/samples/manifest.json" | cut -d' ' -f1)"
+[[ "$installed_hash" == "$repo_hash" ]] || die "MSI 里清单哈希 $installed_hash != 仓库清单 $repo_hash"
 # T-FIX-2003114：官方 demo 封面必须随 MSI 落到 exe 旁 assets/demo-covers。
 for cover in "雨声太吵.png" "潮.png" "失重.png" "失语.jpg" "呢喃.jpg" "下一个路口.png" "回头路.png" "那个午后.png"; do
   [[ -f "$admin_dir/Yeban/assets/demo-covers/$cover" ]] \

@@ -2024,19 +2024,22 @@ impl SfzDecodeReport {
 /// 按序试：显式环境变量 → 可执行文件同目录 → 安装资源目录 → 安装前缀 → cwd →
 /// 编译期源码根（**仅当它真有清单时**，开发期兼容；发行包里它不存在 ⇒ 绝不出现在错误信息里）。
 /// 一个都没找到时返回相对根 `.`，让错误信息只给出 `./assets/samples/manifest.json` 而不是构建机绝对路径。
-fn runtime_asset_root() -> PathBuf {
+fn runtime_asset_root_for_exe(exe: Option<&Path>) -> PathBuf {
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(root) = std::env::var("YEBAN_ASSETS_ROOT")
         && !root.is_empty()
     {
         candidates.push(PathBuf::from(root));
     }
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
+    if let Some(dir) = exe.and_then(Path::parent) {
         candidates.push(dir.to_path_buf());
         candidates.push(dir.join("Resources"));
         candidates.push(dir.join("resources"));
+        // macOS .app: Contents/MacOS/yeban-app -> Contents/Resources
+        candidates.push(dir.join("../Resources"));
+        // Linux DEB: /usr/bin/yeban -> /usr/share/yeban, /usr/lib/yeban/yeban-app -> /usr/share/yeban
+        candidates.push(dir.join("../share/yeban"));
+        candidates.push(dir.join("../../share/yeban"));
         candidates.push(dir.join(".."));
         candidates.push(dir.join("../.."));
     }
@@ -2052,6 +2055,11 @@ fn runtime_asset_root() -> PathBuf {
     }
     // 没找到也⛔ 不把构建机绝对路径交给调用方（错误里只出现相对路径）。
     PathBuf::from(".")
+}
+
+fn runtime_asset_root() -> PathBuf {
+    let exe = std::env::current_exe().ok();
+    runtime_asset_root_for_exe(exe.as_deref())
 }
 /// ⭐ **仓库根目录**（`CARGO_MANIFEST_DIR/../..`）—— 内置 SFZ 清单相对路径的契约根。
 ///
