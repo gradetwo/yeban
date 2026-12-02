@@ -1646,18 +1646,6 @@ msgstr "Audiokonfiguration & Leistungsziele"
 msgid "停止"
 msgstr "Stopp"
 
-msgid "激发场景 1 (Scene 1) 切片组合"
-msgstr "Szenen-1-Clipkombination (Scene 1) starten"
-
-msgid "激发场景 2 (Scene 2) 切片组合"
-msgstr "Szenen-2-Clipkombination (Scene 2) starten"
-
-msgid "激发场景 3 (Scene 3) 切片组合"
-msgstr "Szenen-3-Clipkombination (Scene 3) starten"
-
-msgid "激发场景 4 (Scene 4) 切片组合"
-msgstr "Szenen-4-Clipkombination (Scene 4) starten"
-
 msgid "激发片段： {}"
 msgstr "Clip starten: {}"
 

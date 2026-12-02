@@ -1646,18 +1646,6 @@ msgstr "오디오 설정 및 성능 목표"
 msgid "停止"
 msgstr "정지"
 
-msgid "激发场景 1 (Scene 1) 切片组合"
-msgstr "장면 1 (Scene 1) 클립 조합 실행"
-
-msgid "激发场景 2 (Scene 2) 切片组合"
-msgstr "장면 2 (Scene 2) 클립 조합 실행"
-
-msgid "激发场景 3 (Scene 3) 切片组合"
-msgstr "장면 3 (Scene 3) 클립 조합 실행"
-
-msgid "激发场景 4 (Scene 4) 切片组合"
-msgstr "장면 4 (Scene 4) 클립 조합 실행"
-
 msgid "激发片段： {}"
 msgstr "클립 실행: {}"
 

@@ -1646,18 +1646,6 @@ msgstr "Configuración de audio y objetivos de rendimiento"
 msgid "停止"
 msgstr "Detener"
 
-msgid "激发场景 1 (Scene 1) 切片组合"
-msgstr "Lanzar la combinación de clips de la escena 1 (Scene 1)"
-
-msgid "激发场景 2 (Scene 2) 切片组合"
-msgstr "Lanzar la combinación de clips de la escena 2 (Scene 2)"
-
-msgid "激发场景 3 (Scene 3) 切片组合"
-msgstr "Lanzar la combinación de clips de la escena 3 (Scene 3)"
-
-msgid "激发场景 4 (Scene 4) 切片组合"
-msgstr "Lanzar la combinación de clips de la escena 4 (Scene 4)"
-
 msgid "激发片段： {}"
 msgstr "Lanzar clip: {}"
 

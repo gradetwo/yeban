@@ -1646,18 +1646,6 @@ msgstr "オーディオ設定とパフォーマンス目標"
 msgid "停止"
 msgstr "停止"
 
-msgid "激发场景 1 (Scene 1) 切片组合"
-msgstr "シーン1 (Scene 1) クリップ組合せをローンチ"
-
-msgid "激发场景 2 (Scene 2) 切片组合"
-msgstr "シーン2 (Scene 2) クリップ組合せをローンチ"
-
-msgid "激发场景 3 (Scene 3) 切片组合"
-msgstr "シーン3 (Scene 3) クリップ組合せをローンチ"
-
-msgid "激发场景 4 (Scene 4) 切片组合"
-msgstr "シーン4 (Scene 4) クリップ組合せをローンチ"
-
 msgid "激发片段： {}"
 msgstr "クリップをローンチ：{}"
 
