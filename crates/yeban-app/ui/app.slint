@@ -413,6 +413,10 @@ export component MainWindow inherits Window {
     callback piano-note-delete(int);
     callback piano-note-velocity(int, int);
     callback piano-key-audition(string, int);
+    // T-FIX-1087：拖动预览的试听 —— 与 `piano-key-audition` 同签名，但宿主侧
+    // **永不提交**（乐器未装 / 轨不存在时静默跳过、不发声）；拖动预览不是用户
+    // 明确的试听动作，不得在拖动中途写下撤销记录。
+    callback piano-key-audition-preview(string, int);
     callback run-acoustic-diagnosis();
     callback console-maximize-toggle();
     callback toggle-play();

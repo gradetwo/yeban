@@ -33806,7 +33806,11 @@ fn preview_note_drag(
         if let Some(note) = view.notes.iter().find(|n| n.id == note_ulid) {
             let preview_pitch =
                 (i32::from(note.pitch) + i32::from(delta_pitch)).clamp(0, 127) as u8;
-            ui.invoke_piano_key_audition(
+            // T-FIX-1087：拖动预览走**不提交**的试听回调
+            // （`piano-key-audition-preview`）—— 走 `piano-key-audition` 会在预览
+            // 音高变格时提交 "piano-roll: auto install instrument"，让一次斜拖
+            // 变成两步撤销、一次来回微拖多一条空步。
+            ui.invoke_piano_key_audition_preview(
                 midi_pitch_name(preview_pitch).into(),
                 84 - i32::from(preview_pitch),
             );
@@ -43704,11 +43708,21 @@ fn publish_project_for_audition(port: &UndoPort, engine: &Rc<RefCell<EngineHost>
 /// 2. 未静音 MIDI 轨缺少乐器/路由时自动安装 `Yeban PolySynth` 并立即发布给引擎；
 /// 3. 明确 `mute == true` 的轨道保留“静音”提示（供测试与用户感知）；
 /// 4. Audio / Aux / Master 轨或被他人 Solo / 鼓机未映射键位阻断时，优先回落到当前可听的 MIDI 合成器轨（无任何 MIDI 轨时自动建一条）。
+///
+/// `prepare == true`（琴键按下 / 和弦试听等用户明确的试听动作）：缺乐器时自动装
+/// 乐器、缺轨时自动建 MIDI 轨（提交 `"piano-roll: auto install instrument"` /
+/// `"piano-roll: auto create midi track"`），与修前一致。
+///
+/// `prepare == false`（拖动预览的试听）：**永不提交** —— 任何需要准备（装乐器 /
+/// 建轨）的情形都直接返回 `None`（调用方静默跳过、不发声）。拖动预览不是用户
+/// 明确的试听动作，T-FIX-1087：预览中途写下的安装提交会变成与手势不对应的
+/// 撤销记录（斜拖变两步、来回微拖变一条空步）。
 fn resolve_and_prepare_audition_target(
     ui: &MainWindow,
     port: &UndoPort,
     engine: &Rc<RefCell<EngineHost>>,
     pitches: &[u8],
+    prepare: bool,
 ) -> Option<(yeban_model::EntityId, Option<&'static str>)> {
     let mut project = port.try_project()?;
     let selected = selected_track_id(ui);
@@ -43717,6 +43731,10 @@ fn resolve_and_prepare_audition_target(
         // 双击空白网格后"什么都没发生"与模型拒绝不可区分（与 N3 回执同源取向）。
         match crate::bridge::track_create_ops(&project, crate::bridge::NewTrackKind::Midi) {
             Ok(ops) => {
+                if !prepare {
+                    // T-FIX-1087：拖动预览的试听不得建轨 —— 需要准备时直接放弃发声。
+                    return None;
+                }
                 let created_id = ops.iter().find_map(|op| match op {
                     yeban_model::ops::Op::AddTrack { track, .. } => Some(track.id),
                     _ => None,
@@ -43744,6 +43762,10 @@ fn resolve_and_prepare_audition_target(
             if !track.mute {
                 let ops = ensure_track_instrument_ops(&project, track.id);
                 if !ops.is_empty() {
+                    if !prepare {
+                        // T-FIX-1087：拖动预览的试听不得装乐器 —— 需要安装时直接放弃发声。
+                        return None;
+                    }
                     if port
                         .commit_ops(now_ms(), "piano-roll: auto install instrument", ops)
                         .is_ok()
@@ -43796,6 +43818,10 @@ fn resolve_and_prepare_audition_target(
             if let Some(candidate) = fallback_candidate {
                 let ops = ensure_track_instrument_ops(&project, candidate.id);
                 if !ops.is_empty() {
+                    if !prepare {
+                        // T-FIX-1087：拖动预览的试听不得装乐器 —— 需要安装时直接放弃发声。
+                        return None;
+                    }
                     if port
                         .commit_ops(now_ms(), "piano-roll: auto install instrument", ops)
                         .is_ok()
@@ -43809,6 +43835,10 @@ fn resolve_and_prepare_audition_target(
             } else {
                 match crate::bridge::track_create_ops(&project, crate::bridge::NewTrackKind::Midi) {
                     Ok(ops) => {
+                        if !prepare {
+                            // T-FIX-1087：拖动预览的试听不得建轨 —— 需要准备时直接放弃发声。
+                            return None;
+                        }
                         let created_id = ops.iter().find_map(|op| match op {
                             yeban_model::ops::Op::AddTrack { track, .. } => Some(track.id),
                             _ => None,
@@ -45646,7 +45676,7 @@ pub fn wire_aether_actions(
                 }
             };
             let Some((track, warning)) =
-                resolve_and_prepare_audition_target(&ui, &port, &engine, &pitches)
+                resolve_and_prepare_audition_target(&ui, &port, &engine, &pitches, true)
             else {
                 ui.set_module_status("试听: 工程里没有音轨".into());
                 ui.set_module_status_succeeded(false);
@@ -45666,13 +45696,37 @@ pub fn wire_aether_actions(
             let pitch =
                 parse_pitch_name(key.as_str()).unwrap_or_else(|| (84 - row).clamp(0, 127) as u8);
             let Some((track, warning)) =
-                resolve_and_prepare_audition_target(&ui, &port, &engine, &[pitch])
+                resolve_and_prepare_audition_target(&ui, &port, &engine, &[pitch], true)
             else {
                 ui.set_module_status("试听: 工程里没有音轨".into());
                 ui.set_module_status_succeeded(false);
                 return;
             };
             dispatch_aether_audition(&ui, &engine, track, &[pitch], 100, "试听琴键", warning);
+        }
+    });
+
+    // T-FIX-1087：拖动预览的试听 —— 与上面 `piano-key-audition` 同形，但解析目标时
+    // `prepare = false`：缺乐器 / 缺轨时**不提交、不发声**，直接静默跳过（连
+    // `module-status` 都不写 —— 拖动中途每越一格泳道就报错会刷屏）。
+    // 拖动预览不是用户明确的试听动作，预览里写下的安装提交会变成与手势不对应的
+    // 撤销记录（斜拖变两步、来回微拖变一条空步）。
+    ui.on_piano_key_audition_preview({
+        let w = weak.clone();
+        let engine = Rc::clone(&engine);
+        let port = Rc::clone(&port);
+        move |key, row| {
+            let Some(ui) = w.upgrade() else {
+                return;
+            };
+            let pitch =
+                parse_pitch_name(key.as_str()).unwrap_or_else(|| (84 - row).clamp(0, 127) as u8);
+            let Some((track, warning)) =
+                resolve_and_prepare_audition_target(&ui, &port, &engine, &[pitch], false)
+            else {
+                return;
+            };
+            dispatch_aether_audition(&ui, &engine, track, &[pitch], 100, "拖动试听", warning);
         }
     });
 
@@ -45696,7 +45750,7 @@ pub fn wire_aether_actions(
                 return;
             };
             let Some((track, warning)) =
-                resolve_and_prepare_audition_target(&ui, &port, &engine, &[pitch])
+                resolve_and_prepare_audition_target(&ui, &port, &engine, &[pitch], true)
             else {
                 ui.set_module_status("试听: 工程里没有音轨".into());
                 ui.set_module_status_succeeded(false);
