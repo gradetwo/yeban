@@ -15359,6 +15359,8 @@ mod tests {
             }
             Fault::Impl { .. } => panic!("插件故障必须是领域故障"),
         }
+    }
+
     /// **T-FIX-2003069**（ISS-MX3CEO0Q-644A0A）：`yeban_list_instruments` 的
     /// `effectGroup:""` 是**未知分组**，默认不能静默——旧实现用
     /// `filter(|group| !group.is_empty())` 把空串吃成"未提供"，既绕过了未知分组
