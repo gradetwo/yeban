@@ -45,7 +45,7 @@
 //!
 //! | 面 | reason 数 | 规范行数 | SHA-256 |
 //! | :--- | ---: | ---: | :--- |
-//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 348 | 1539 | `0051a94bc43c626238f8388249baa874ac536dfe4577975dbfe8f3943652caad` |
+//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 378 | 1740 | `4ee69fb1e139be51a2be8d6001f9cc52869ca9219c816f2c8c6e1d8eec92b236` |
 //!
 //! ⚠ T-FIX-1086（2026-11-29，活尖端 `495f9102`）：`yeban_render_sfz_wav` 的全静音回执
 //! 新增 `silentRender` 对象（`reason` 两值 `allNotesBuiltinSilence` / `allNotesSilent`，
@@ -243,21 +243,19 @@ use yeban_mcp::undo_session::read_rust_sources;
 /// （2026-10-28 起, 见 [`PROPAGATED_REASON_SITES`]）。⛔ 真看不见的运行时站点不进这张表，
 /// 由 [`EXEMPT_DYNAMIC_REASON_SITES`] 逐条登记。
 /// 这是黄金表：任何改名 / 新增 / 删除都必须**故意**改这一行。
-/// ⭐ T-FIX-960：`domain/render.rs` 在 `:755` 有一个**很小的** `#[cfg(test)] mod
-/// master_cap_tests`（22 行），其后 `:777..:7159` 全是生产代码，含 2 处
-/// `"reason": "engineSource"` 字面站点。本文件的 `production_region` 口径是
-/// "**首个** `#[cfg(test)]` 之前的行"，因此这两处被当作测试区挡在扫描之外 ——
-/// 黄金表重钉时把 `engineSource` 丢了，而 `render_master` 的独立核对仍看得见它。
+/// ⭐ T-FIX-960：`domain/render.rs` 的 `master_cap_tests` 曾让旧 `production_region`
+/// 把其后的 `"reason": "engineSource"` 字面站点挡在扫描之外；T-FIX-744 改成抹除
+/// **全部** `#[cfg(test)]` 条目后，这两处已被生产区自然看到。
 ///
-/// ⛔ 本表是**显式盲区登记**，不是"这些值不重要"：每条必须写清为何静态看不见。
-/// 其它同批被挡的词见交付回执逐条列明；本单只修 engineSource、不扩面。
+/// 本表保留为显式审计锚：即使扫描器回归，`engineSource` 仍会被加入集合/载荷，
+/// 不会静默丢词。⛔ 它不是放宽口径；新增盲区仍须逐条登记并复核。
 const SCANNER_BLIND_LITERAL_REASONS: [&str; 1] = ["engineSource"];
 
 /// 与上表配套的载荷形状（两处站点 `json!` 第一层键的并集）。
 const SCANNER_BLIND_LITERAL_PAYLOADS: [(&str, &[&str]); 1] =
     [("engineSource", &["cause", "hint", "reason"])];
 
-pub const GOLDEN_REASONS: [&str; 346] = [
+pub const GOLDEN_REASONS: [&str; 375] = [
     "allNotesBuiltinSilence",
     "allNotesSilent",
     "araSessionLimitReached",
@@ -594,7 +592,6 @@ pub const GOLDEN_REASONS: [&str; 346] = [
     // 服务故障 4 条、任务失败/未完成/回执缺件 4 条——其中 `serviceUrlBadPort` 占 2 站点、
     // `svsJobNotFound` 占 2 站点、`serviceBadResponse` 占 5 站点；另两处 `"reason": reason`
     // 变量站点见 `EXEMPT_DYNAMIC_REASON_SITES` 的 SVS 登记项，不贡献值）。
-    "httpsNotSupported",
     "jobNotCompleted",
     "receiptNotReady",
     "serviceBadJson",
@@ -689,6 +686,37 @@ pub const GOLDEN_REASONS: [&str; 346] = [
     "placeholderArgument",
     // ⭐ T-FIX-1154：预制乐器样本全缺失/解析失败时拒绝套用。
     "presetSamplesMissing",
+    // ⭐ T-FIX-744（本支）：分区修正后暴露的既有 reason（逐条按代码为准补登）。
+    "assetChannelLayout",
+    "assetHashMismatch",
+    "assetMissing",
+    "capacityFramesExceedCap",
+    "drainBatchExceedCap",
+    "insecureHttpService",
+    "invalidOutDir",
+    "loudnessTargetMissed",
+    "missingNoteDuration",
+    "missingOutDir",
+    "missingRenderFormat",
+    "missingTrackKind",
+    "notADirectory",
+    "parentDirectoryMissing",
+    "pluginActivate",
+    "pluginEffectActivate",
+    "pluginEffectLoad",
+    "pluginLoad",
+    "recordDrainFailed",
+    "recordRingCapacityReserveFailed",
+    "rolledBack",
+    "sampleRateUnsupported",
+    "secondsExceedCap",
+    "serviceHttpsError",
+    "svsUnsupportedMethod",
+    "targetLufsOutOfRange",
+    "totalFramesExceedCap",
+    "unknownSetParamField",
+    "unsupportedRenderFormat",
+    "vst3GuiOnly",
 ];
 
 /// 本平台（64 位 `usize`）**不可达**的 `reason`，逐条给机械理由。
@@ -704,17 +732,22 @@ fn manifest_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// 生产区 = 第一个以 `#[cfg(test)]` 开头的行**之前**（与 `undo_session::production_region`
-/// 同一口径：整行开头匹配，不是 `find("#[cfg(test)]")`）。
+/// 生产区 = 去掉**所有** `#[cfg(test)]` 条目后的文本。
+///
+/// ⚠ 历史实现“第一个 `#[cfg(test)]` 行之前”是错的：生产文件允许在中间放一个
+/// 小型测试模块（`domain/render.rs` 的 `master_cap_tests`），它后面的生产代码
+/// 仍必须被普查。旧实现从那里截断，会把中段之后的生产站点静默漏掉。
+///
+/// 新口径：
+/// * `#[cfg(test)]` 标注的 `mod` / `fn` / `use` 等**整条**抹成空格（保留换行 ⇒ 行号不漂）；
+/// * 其余文本一位不动（包括测试属性之间的生产代码）。
 fn production_region(text: &str) -> String {
-    text.lines()
-        .take_while(|line| !line.trim_start().starts_with("#[cfg(test)]"))
-        .collect::<Vec<_>>()
-        .join("\n")
+    region_outside_cfg_test(text)
 }
 
-/// 测试区 = 从第一个 `#[cfg(test)]` 行开始到文件末尾；没有则空串。
-fn test_region(text: &str) -> String {
+/// 与 T-FIX-744 修复前同口径的**本地**遗留规则（只用于红对照，不参与生产扫描）：
+/// 首个 `#[cfg(test)]` 行 → EOF。修复前的 `test_region` 就是它。
+fn legacy_test_region(text: &str) -> String {
     let mut out = Vec::new();
     let mut inside = false;
     for line in text.lines() {
@@ -726,6 +759,134 @@ fn test_region(text: &str) -> String {
         }
     }
     out.join("\n")
+}
+
+/// T-FIX-744 红对照：中段测试模块**之后**的生产 reason 不得算作“已断言”。
+///
+/// 合成样本里 `afterOnly` 只在测试模块之后的生产代码出现，`testOnly` 只在测试里出现。
+/// 旧的“首个 cfg(test) → EOF”会把 `afterOnly` 错算进测试区（所以本判据在旧实现上
+/// 直接红）；新 `test_region` 只保留真正的 `#[cfg(test)]` 条目，`production_region`
+/// 则保留测试模块之后的生产代码。
+#[test]
+fn a_reason_only_in_production_after_an_inline_test_module_is_not_counted_as_asserted() {
+    let text = "fn before() {\n    let _ = serde_json::json!({\"reason\": \"beforeOnly\"});\n}\n\
+                #[cfg(test)]\nmod tests {\n    #[test]\n    fn asserts() {\n        \
+                assert_eq!(serde_json::json!({\"reason\": \"testOnly\"})[\"reason\"], \"testOnly\");\n    }\n}\n\
+                fn after() {\n    let _ = serde_json::json!({\"reason\": \"afterOnly\"});\n}\n";
+    let legacy = legacy_test_region(text);
+    assert!(
+        legacy.contains("\"afterOnly\""),
+        "红对照前提失败：旧规则本就该把测试模块之后的生产代码算进测试区"
+    );
+    let tests = test_region(text);
+    assert!(
+        tests.contains("\"testOnly\""),
+        "真正的测试条目必须保留在测试区"
+    );
+    assert!(
+        !tests.contains("\"afterOnly\""),
+        "测试模块之后的生产 reason 不得算作已断言（旧实现会在这里绿）"
+    );
+    assert!(
+        production_region(text).contains("\"afterOnly\""),
+        "测试模块之后的生产代码必须仍在生产区"
+    );
+    assert!(
+        !production_region(text).contains("\"testOnly\""),
+        "测试条目的 reason 不得混进生产区"
+    );
+}
+
+/// [`production_region`] 与 [`test_region`] 的共用分区。
+///
+/// `keep_test = false` ⇒ 测试条目抹空（生产区）；`true` ⇒ 只剩测试条目（测试区）。
+/// 两边**互补**且都保留换行，所以 `production ∪ test` 覆盖全文（空白分隔符除外），
+/// 不会再把中段测试之后的生产代码算进测试区。
+fn region_outside_cfg_test(text: &str) -> String {
+    masked_region(text, &cfg_test_ranges(text), false)
+}
+
+fn masked_region(text: &str, ranges: &[(usize, usize)], keep_test: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut range_index = 0usize;
+    for (index, character) in text.char_indices() {
+        while range_index < ranges.len() && index >= ranges[range_index].1 {
+            range_index += 1;
+        }
+        let in_test = range_index < ranges.len()
+            && index >= ranges[range_index].0
+            && index < ranges[range_index].1;
+        if character != '\n' && (in_test != keep_test) {
+            out.push(' ');
+        } else {
+            out.push(character);
+        }
+    }
+    out
+}
+
+/// 全文里所有 `#[cfg(test)]` 条目的字节区间（⛔ 不是“首个标记 → EOF”）。
+fn cfg_test_ranges(text: &str) -> Vec<(usize, usize)> {
+    let mask = skipped_offsets(text);
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    let mut line_start = 0usize;
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("#[cfg(test)]") {
+            let attribute_end = line_start + (line.len() - trimmed.len()) + "#[cfg(test)]".len();
+            if let Some(end) = cfg_test_item_end(text, attribute_end, &mask) {
+                ranges.push((line_start, end));
+            }
+        }
+        line_start += line.len();
+    }
+    ranges
+}
+
+/// `#[cfg(test)]` 之后那一条 item 的结束字节（`;` 或配对 `{ … }` 之后）。
+///
+/// 忽略注释 / 字符串里的括号（`skipped_offsets` 与扫描器共用同一份区间掩码）。
+fn cfg_test_item_end(text: &str, from: usize, mask: &[bool]) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut index = from;
+    while index < bytes.len() {
+        if !is_skipped(mask, index) {
+            match bytes[index] {
+                b';' => return Some(index + 1),
+                b'{' => {
+                    let mut depth = 0usize;
+                    while index < bytes.len() {
+                        if !is_skipped(mask, index) {
+                            match bytes[index] {
+                                b'{' => depth += 1,
+                                b'}' => {
+                                    depth = depth.saturating_sub(1);
+                                    if depth == 0 {
+                                        return Some(index + 1);
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        index += 1;
+                    }
+                    return None;
+                }
+                _ => {}
+            }
+        }
+        index += 1;
+    }
+    None
+}
+
+/// 测试区 = **只**保留真正的 `#[cfg(test)]` 条目，其余位置抹空（保留换行）。
+///
+/// ⚠ 历史实现“首个 `#[cfg(test)]` 行 → EOF”在文件中间有测试模块时会把后面全部
+/// 生产代码算进测试区；`every_reason_is_asserted_somewhere` 因此可能把“生产里出现过”
+/// 误当“测试断言过”。现在与 [`production_region`] 互补（T-FIX-744）。
+fn test_region(text: &str) -> String {
+    masked_region(text, &cfg_test_ranges(text), true)
 }
 
 /// [`reasons_in`] 的一次扫描结果。
@@ -1288,7 +1449,7 @@ struct PropagatedReasonSite {
     literals: &'static [&'static str],
 }
 
-/// ⭐ 实测 **4 个站点 / 3 个辅助函数 / 47 个调用点**（2026-10-29 审计 `N10/N11/N16b` 的 5 个整片段 op 各加 1 个 `reject_unknown_keys` 调用点＝25→30；`duplicateClip` 的 `name` 加 1 个 `read_non_empty_string` 调用点＝8→9；T-ISS-MWYVY3CZ-r2：`parse_point_tick` 的 `fault` 闭包改成具名辅助函数 `tick_fault`，8 个调用点送 6 个字面量 `reason`＝新增 1 个站点 / 1 个辅助函数 / 8 个调用点）。
+/// ⭐ 实测 **4 个站点 / 3 个辅助函数 / 48 个调用点**（2026-10-29 审计 `N10/N11/N16b` 的 5 个整片段 op 各加 1 个 `reject_unknown_keys` 调用点＝25→30；`duplicateClip` 的 `name` 加 1 个 `read_non_empty_string` 调用点＝8→9；T-ISS-MWYVY3CZ-r2：`parse_point_tick` 的 `fault` 闭包改成具名辅助函数 `tick_fault`，8 个调用点送 6 个字面量 `reason`＝新增 1 个站点 / 1 个辅助函数 / 8 个调用点）。
 ///
 /// 这三条以前登记在 `EXEMPT_DYNAMIC_REASON_SITES`（运行时盲区），现在值**可分类**：
 /// 词表因此从 162 涨到 **210**（＋30 个 `unknown*Field` ＋9 个 `*MustBeNonEmptyString`
@@ -1306,7 +1467,7 @@ const PROPAGATED_REASON_SITES: [PropagatedReasonSite; 4] = [
         occurrences: 1,
         helper: "reject_unknown_keys",
         suffix: "",
-        call_sites: 40,
+        call_sites: 41,
         literals: &[
             "unknownAddChordField",
             "unknownAddNotesField",
@@ -1332,6 +1493,7 @@ const PROPAGATED_REASON_SITES: [PropagatedReasonSite; 4] = [
             "unknownSetNoteExpressionField",
             "unknownSetNotePitchShapeField",
             "unknownSetNoteTimingField",
+            "unknownSetParamField",
             "unknownSetPitchBendPointField",
             "unknownSetSectionField",
             "unknownSetSectionOpField",
@@ -1744,7 +1906,7 @@ struct DynamicReasonSite {
 ///
 /// ⚠ 这张表是**显式盲区清单**，不是"这些值不重要"：每一条都写清值从哪来、怎么退役。
 /// ⛔ 不许为了让判据变绿而把新的动态站点塞进来 —— 能给出常量/枚举的，先给出名字。
-const EXEMPT_DYNAMIC_REASON_SITES: [DynamicReasonSite; 8] = [
+const EXEMPT_DYNAMIC_REASON_SITES: [DynamicReasonSite; 10] = [
     DynamicReasonSite {
         file: "domain/mod.rs",
         expr: "Value::from(reason.clone())",
@@ -1823,6 +1985,25 @@ const EXEMPT_DYNAMIC_REASON_SITES: [DynamicReasonSite; 8] = [
                    `if` 链，看不见结构体字段。",
         retires_when: "把 `empty_schedule_reason` 改成闭合枚举（每个值一个 `as_str()` 常量）\
                        且扫描器能解析该字段的赋值时退役；在此之前它没有可冻结的词表。",
+    },
+    // ⭐ T-FIX-744：`production_region` 修正后暴露的两处运行时站点。
+    DynamicReasonSite {
+        file: "domain/mod.rs",
+        expr: "issue.reason.warning_reason()",
+        occurrences: 1,
+        forwards: "`probe.issues` 的采样预检告警把 `issue.reason` 经 `warning_reason()` \
+                   转成字符串后放进 `json!` 的 `reason` 键；具体值是运行时按样本/路径失败\
+                   分类算出的，静态扫描器只看见方法调用。",
+        retires_when: "把 `ProbeIssue.reason` 改成闭合枚举，或在扫描器能解析\
+                       `warning_reason()` 的匹配表时退役。",
+    },
+    DynamicReasonSite {
+        file: "domain/render.rs",
+        expr: "reason",
+        occurrences: 2,
+        forwards: "插件状态解码/恢复失败的两处 `render_failed` 把 `reason` 形参原样放进 \
+                   `json!`；值由上游运行时故障分类传入，扫描器只看见形参。",
+        retires_when: "把这两处改成闭合枚举常量，或让 `reason` 成为可传播的尾参时退役。",
     },
     DynamicReasonSite {
         file: "recovery.rs",
@@ -2069,7 +2250,12 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 10] = [
 // 412 = 398 ＋ 参数名 12 ＋ 未分类登记 2）。
 // ⭐ 2026-11-30 CI 修复（main 普查）：`read_required_u64_at_least_one` 新增字面站点
 // ⇒ 字面 377 → 378、键站点 398 → 399、总出现 412 → 413（399 = 378 ＋ 3 ＋ 14 ＋ 4）。
-const REASON_OCCURRENCES_TOTAL: usize = 413;
+// ⭐ T-FIX-744（本支，79550b3 实测）：`production_region` 改为抹除全部 `#[cfg(test)]`
+// 条目后，原本被首个测试模块截断的生产站点重新进入扫描：
+// 出现 464，键站点 450（= 字面 426 ＋ 可解析 let 3 ＋ 运行时 17 ＋ 传播 4），
+// 参数名 12、未分类 2（464 = 450 ＋ 12 ＋ 2）。数值均取自
+// `print_fault_vocabulary_metrics` 的实测读数，不手算。
+const REASON_OCCURRENCES_TOTAL: usize = 464;
 // ⭐ T-FIX-885（2026-11-27，活尖端 `6a3375f2`）：字面 356 ＋ 可解析 `let` 2 ＋
 // 运行时 14 ＋ 传播 3 ＝ 键站点 375；总出现 386 ＝ 375 ＋ 参数名 9 ＋
 // 未分类登记 2（`recovery.rs` 的 `.entry("reason".to_owned())`，见
@@ -2082,10 +2268,10 @@ const REASON_OCCURRENCES_TOTAL: usize = 413;
 // `domain/notes.rs` / `tools.rs` 里新增的 8 处字面 `"reason"` 站点
 // （tick 0、`bpmOutOfRange` 复用、`tempoPointNotFound`、`timeSignaturePointNotFound`
 // 与描述文本里的键形状；逐文件拆分以扫描器读数为准，此处不手数）。
-const REASON_KEY_SITES_TOTAL: usize = 399;
-const REASON_LITERAL_SITES_TOTAL: usize = 378;
+const REASON_KEY_SITES_TOTAL: usize = 450;
+const REASON_LITERAL_SITES_TOTAL: usize = 426;
 const REASON_RESOLVED_SITES_TOTAL: usize = 3;
-const REASON_DYNAMIC_SITES_TOTAL: usize = 14;
+const REASON_DYNAMIC_SITES_TOTAL: usize = 17;
 const REASON_PROPAGATED_SITES_TOTAL: usize = 4;
 const REASON_ARGUMENT_NAME_TOTAL: usize = 12;
 
@@ -2453,7 +2639,7 @@ fn every_reason_is_asserted_somewhere() {
 /// 每条 `reason` 在生产区**字面 `json!` 对象**里带的同级键（排序）。
 /// ⚠ 口径：只收字面 `json!` 里的键；运行时 `map.insert(...)` 加进去的键不在内。
 /// 空数组 = 该 reason 的 `data` 里**没有**同级键（或 Data 由别的构造方式给出）。
-pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 346] = [
+pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 375] = [
     (
         "allNotesBuiltinSilence",
         &[
@@ -2486,7 +2672,16 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 346] = [
         // ⭐ T-FIX-885：本尖端只余四处字面站点；`asset` / 编码器帧数不再由
         // `json!` 第一层给出（历史登记已随站点消失）。
         "assetDecodeFailed",
-        &["decodeError", "detail", "reason", "specId"],
+        &[
+            "asset",
+            "decodeError",
+            "detail",
+            "encoderDelayFrames",
+            "encoderPaddingFrames",
+            "reason",
+            "sourceFrames",
+            "specId",
+        ],
     ),
     // ⭐ `#290`：形态 A 的宿主口没有接上。
     (
@@ -2732,7 +2927,12 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 346] = [
         &["field", "ports", "reason", "requested"],
     ),
     // ⭐ [G18]：三条单边拒绝的字面 `json!` 同级键（排序表）。
-    ("missingField", &["field", "reason"]),
+    (
+        "missingField",
+        &[
+            "allowed", "expected", "field", "hint", "max", "min", "reason",
+        ],
+    ),
     ("missingMode", &["example", "modes", "note", "reason"]),
     ("missingSpaceOrMode", &["modes", "noteNames", "reason"]),
     (
@@ -2780,7 +2980,17 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 346] = [
     ),
     (
         "paramIndexOutOfRange",
-        &["field", "paramIndex", "reason", "slotIndex", "trackId"],
+        &[
+            "availableParamNames",
+            "field",
+            "hint",
+            "paramCount",
+            "paramIndex",
+            "reason",
+            "slotIndex",
+            "trackId",
+            "validRange",
+        ],
     ),
     // ⭐ DeviceParam 按名寻址 (P0-2 残留): 解析失败的载荷面。四个 reason 都由
     // 唯一解析入口 (`resolve_device_param_address`) 或其参数读取处发出。
@@ -3017,11 +3227,37 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 346] = [
         // 另行补的 `cause` / `hint` / `resolvedPath` / `tried` 不在 `json!`
         // 第一层，已随站点迁出本表。
         "samplerUnreadable",
-        &["path", "reason"],
+        &[
+            "cause",
+            "embeddedHash",
+            "hint",
+            "installDir",
+            "manifest",
+            "missingCount",
+            "missingExamples",
+            "missingSfz",
+            "nextSteps",
+            "package",
+            "path",
+            "reason",
+            "resolvedPath",
+            "sampleLibraryEnv",
+            "sampleLibraryRoot",
+            "tried",
+        ],
     ),
     (
         "slotOutOfRange",
-        &["field", "paramIndex", "reason", "slotIndex", "trackId"],
+        &[
+            "field",
+            "hint",
+            "paramIndex",
+            "reason",
+            "slotCount",
+            "slotIndex",
+            "trackId",
+            "validRange",
+        ],
     ),
     ("snapshotMismatch", &["detail", "field", "reason"]),
     ("sourceAmbiguous", &["reason"]),
@@ -3529,7 +3765,6 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 346] = [
         &["field", "reason", "received"],
     ),
     // ⭐ SVS：与 `GOLDEN_REASONS` 的 SVS 批同批（同级键 = 各字面 `json!` 对象的并集）。
-    ("httpsNotSupported", &["field", "reason"]),
     ("jobNotCompleted", &["job_id", "reason", "status"]),
     ("receiptNotReady", &["detail", "job_id", "reason"]),
     ("serviceBadJson", &["reason"]),
@@ -3763,6 +3998,138 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 346] = [
             "nextStep",
         ],
     ),
+    // ⭐ T-FIX-744：分区修正后暴露的既有 reason 的代码载荷（键集照抄生产 `json!`）。
+    (
+        "assetChannelLayout",
+        &[
+            "asset",
+            "reason",
+            "sourceChannels",
+            "supported",
+            "targetChannels",
+        ],
+    ),
+    ("assetHashMismatch", &["actual", "asset", "bytes", "reason"]),
+    (
+        "assetMissing",
+        &["asset", "declaredInIndex", "hint", "reason"],
+    ),
+    (
+        "capacityFramesExceedCap",
+        &["actual", "argument", "max", "min", "reason"],
+    ),
+    (
+        "drainBatchExceedCap",
+        &["actual", "argument", "max", "min", "reason"],
+    ),
+    (
+        "insecureHttpService",
+        &["field", "message", "reason", "severity"],
+    ),
+    (
+        "invalidOutDir",
+        &["expected", "field", "hint", "reason", "received"],
+    ),
+    (
+        "loudnessTargetMissed",
+        &[
+            "achievedIntegratedLufs",
+            "algorithm",
+            "appliedGainDb",
+            "deltaLu",
+            "gainBound",
+            "measuredIntegratedLufs",
+            "measurementNote",
+            "reachability",
+            "reachableIntegratedLufs",
+            "reason",
+            "reasonKind",
+            "suggestedTrimDb",
+            "targetLufs",
+            "toleranceLu",
+            "truePeakCeilingDbtp",
+        ],
+    ),
+    (
+        "missingNoteDuration",
+        &["expected", "field", "hint", "min", "reason"],
+    ),
+    ("missingOutDir", &["expected", "field", "hint", "reason"]),
+    (
+        "missingRenderFormat",
+        &["expected", "field", "hint", "reason", "supportedFormats"],
+    ),
+    (
+        "missingTrackKind",
+        &["allowed", "expected", "field", "hint", "reason"],
+    ),
+    (
+        "notADirectory",
+        &[
+            "expected",
+            "field",
+            "hint",
+            "notADirectory",
+            "reason",
+            "received",
+        ],
+    ),
+    (
+        "parentDirectoryMissing",
+        &["field", "nextStep", "parent", "path", "reason"],
+    ),
+    ("pluginActivate", &["pluginId", "pluginPath", "reason"]),
+    ("pluginEffectActivate", &["node", "reason"]),
+    ("pluginEffectLoad", &["pluginId", "pluginPath", "reason"]),
+    ("pluginLoad", &["pluginId", "pluginPath", "reason"]),
+    ("recordDrainFailed", &["ioError", "reason"]),
+    (
+        "recordRingCapacityReserveFailed",
+        &["capacityFrames", "channels", "reason"],
+    ),
+    (
+        "rolledBack",
+        &["action", "applied", "detail", "failedAt", "reason"],
+    ),
+    (
+        "sampleRateUnsupported",
+        &["actual", "allowed", "argument", "max", "min", "reason"],
+    ),
+    ("secondsExceedCap", &["maxSeconds", "reason", "seconds"]),
+    ("serviceHttpsError", &["reason"]),
+    ("svsUnsupportedMethod", &["reason"]),
+    (
+        "targetLufsOutOfRange",
+        &["detail", "expected", "maxLufs", "minLufs", "reason"],
+    ),
+    (
+        "totalFramesExceedCap",
+        &[
+            "argument",
+            "maxTotalFrames",
+            "minTotalFrames",
+            "reason",
+            "requestedFrames",
+            "sampleRate",
+            "seconds",
+        ],
+    ),
+    (
+        "unknownSetParamField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unsupportedRenderFormat",
+        &[
+            "expected",
+            "field",
+            "hint",
+            "reason",
+            "received",
+            "supportedFormats",
+        ],
+    ),
+    ("vst3GuiOnly", &["decision", "reason", "tool"]),
 ];
 
 /// **非标识符形状**的 `reason` 值（成功路径上的说明性字段），3 条。
@@ -4235,12 +4602,18 @@ fn the_reason_payload_shape_is_the_published_table() {
 /// `ignoredStripParams`（后槽位通道条改走提案侧 blocking 警告）⇒ reason 数
 /// 348 不变、规范行数 1539 → **1541**。新摘要由本判据的 `left:` 报出值照抄。
 pub const FROZEN_REASON_SURFACE_SHA256: &str =
-    "c3863ec437ce04ef53f227869dcadc6def071d7dbc1db857902030a2daf38e08";
+    "4ee69fb1e139be51a2be8d6001f9cc52869ca9219c816f2c8c6e1d8eec92b236";
 
+/// ⭐ T-FIX-744（本支，活尖端 79550b3）：`production_region` / `test_region` 改成
+/// 抹除/只保留全部 `#[cfg(test)]` 条目后，冻结面暴露此前被首个测试模块截断的
+/// 生产代码：reason 数 348 → **378**、规范行数 1546 → **1740**。新摘要
+/// `4ee69fb1e139be51a2be8d6001f9cc52869ca9219c816f2c8c6e1d8eec92b236`
+/// 由本判据 `left:` 报出值照抄。
+///
 /// 规范形式里的 reason 数 / 规范行数（与摘要一起构成"两端"读数）。
-pub const REASON_SURFACE_REASONS: usize = 348;
+pub const REASON_SURFACE_REASONS: usize = 378;
 /// 规范行数（每个 reason 一行 ＋ 每个键一行）。
-pub const REASON_SURFACE_LINES: usize = 1546;
+pub const REASON_SURFACE_LINES: usize = 1740;
 
 /// 单文件里的 `reason` 面：**保留出现顺序**的 `(reason, keys)`。
 ///
@@ -5042,4 +5415,79 @@ fn the_propagated_reason_sites_publish_their_call_site_literals() {
             );
         }
     }
+}
+
+/// 冻结表机械读数（忽略测试，不参与门禁）：
+/// `cargo test -p yeban-mcp --test fault_vocabulary -- --ignored --nocapture print_fault_vocabulary_metrics`
+#[test]
+#[ignore = "regeneration aid: print frozen-table metrics"]
+fn print_fault_vocabulary_metrics() {
+    let files = read_rust_sources(&[manifest_dir().join("src")]);
+    let consts = string_constants(&files);
+    let mut reasons = BTreeSet::new();
+    let mut payloads: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut occurrences = Vec::new();
+    for (path, text) in &files {
+        let production = production_region(text);
+        reasons.extend(reasons_in(path, &production, &consts).accepted);
+        for (reason, keys) in reason_payloads(&production, &consts) {
+            payloads.entry(reason).or_default().extend(keys);
+        }
+        occurrences.extend(reason_occurrences(path, &production, &consts));
+    }
+    let canonical = reason_surface(&files);
+    let literal = occurrences
+        .iter()
+        .filter(|occurrence| matches!(occurrence.kind, ReasonOccurrenceKind::Literal(_)))
+        .count();
+    let resolved = occurrences
+        .iter()
+        .filter(|occurrence| matches!(occurrence.kind, ReasonOccurrenceKind::Resolved(_)))
+        .count();
+    let dynamic = occurrences
+        .iter()
+        .filter(|occurrence| matches!(occurrence.kind, ReasonOccurrenceKind::Dynamic(_)))
+        .count();
+    let propagated = occurrences
+        .iter()
+        .filter(|occurrence| matches!(occurrence.kind, ReasonOccurrenceKind::Propagated(..)))
+        .count();
+    let argument = occurrences
+        .iter()
+        .filter(|occurrence| matches!(occurrence.kind, ReasonOccurrenceKind::ArgumentName(_)))
+        .count();
+    let unclassified = occurrences
+        .iter()
+        .filter(|occurrence| matches!(occurrence.kind, ReasonOccurrenceKind::Unclassified(_)))
+        .count();
+    println!("METRIC files={}", files.len());
+    println!(
+        "METRIC reasons={} accepted={} canonical={} lines={} digest={}",
+        reasons.len(),
+        reasons.len(),
+        canonical
+            .lines()
+            .filter(|line| !line.starts_with("  "))
+            .count(),
+        canonical.lines().count(),
+        yeban_model::AssetHash::of_bytes(canonical.as_bytes()).as_str()
+    );
+    println!(
+        "METRIC occurrences={} literal={} resolved={} dynamic={} propagated={} argument={} unclassified={}",
+        occurrences.len(),
+        literal,
+        resolved,
+        dynamic,
+        propagated,
+        argument,
+        unclassified
+    );
+    println!(
+        "REASONS_JSON={}",
+        serde_json::to_string(&reasons).expect("serialize reasons")
+    );
+    println!(
+        "PAYLOADS_JSON={}",
+        serde_json::to_string(&payloads).expect("serialize payloads")
+    );
 }
