@@ -218,7 +218,7 @@ export component DrumGenDialog inherits Rectangle {
                 opacity: row.available ? 1 : 0.45;
                 accessible-role: button;
                 accessible-id: "drum-gen-style-" + row.style-index;
-                accessible-label: row.available ? row.label : row.label + "（不可用：" + row.unavailable-reason + "）";
+                accessible-label: row.available ? row.label : @tr("{}（不可用：{}）", row.label, row.unavailable-reason);
                 accessible-enabled: row.available;
                 accessible-action-default => { root.pick-style(row.style-index); }
 

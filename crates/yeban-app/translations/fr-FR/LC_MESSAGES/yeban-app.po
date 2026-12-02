@@ -2809,9 +2809,6 @@ msgstr "Emplacement vide"
 msgid "逐格激发状态"
 msgstr "État de lancement par cellule"
 
-msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
-msgstr "Afficher / masquer les voies d'automatisation (Ctrl+Shift+A)"
-
 msgid "淡入一步"
 msgstr "Fondu d'entrée d'un pas"
 
@@ -2845,3 +2842,93 @@ msgstr "Continuer sans enregistrer (abandonner les modifications)"
 
 msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
 msgstr "Enregistrer avant de créer un nouveau projet ? Continuer maintenant fera perdre vos modifications non enregistrées."
+
+msgid "+ 新建 MIDI 合成器轨 (Cmd+Shift+N)"
+msgstr "+ Nouvelle piste de synthé MIDI (Cmd+Shift+N)"
+
+msgid "WAV 导出仍在后台进行"
+msgstr "L'export WAV continue en arrière-plan"
+
+msgid "主题"
+msgstr "Thème"
+
+msgid "关闭设置窗不会停止后台渲染。要取消这次导出，还是让它继续？"
+msgstr "Fermer les Réglages n'arrêtera pas le rendu en arrière-plan. Annuler cet export ou le laisser continuer ?"
+
+msgid "原生"
+msgstr "Natif"
+
+msgid "取消导出并关闭"
+msgstr "Annuler l'export et fermer"
+
+msgid "品牌"
+msgstr "Marque"
+
+msgid "墨泊"
+msgstr "Amarre d'encre"
+
+msgid "孤烟"
+msgstr "Fumée solitaire"
+
+msgid "导出仍在后台进行"
+msgstr "L'export continue en arrière-plan"
+
+msgid "已暂停"
+msgstr "En pause"
+
+msgid "录音中"
+msgstr "Enregistrement"
+
+msgid "播放中"
+msgstr "Lecture"
+
+msgid "新建空白工程 (Cmd+N)"
+msgstr "Nouveau projet vide (Cmd+N)"
+
+msgid "无"
+msgstr "Aucun"
+
+msgid "暂停"
+msgstr "Pause"
+
+msgid "暂停下载"
+msgstr "Mettre le téléchargement en pause"
+
+msgid "未录音"
+msgstr "Pas d'enregistrement"
+
+msgid "淡入"
+msgstr "Fondu entrant"
+
+msgid "淡入淡出 · 步进 120 tick"
+msgstr "Fondu entrant/sortant · Pas 120 ticks"
+
+msgid "淡出"
+msgstr "Fondu sortant"
+
+msgid "清除"
+msgstr "Effacer"
+
+msgid "继续"
+msgstr "Continuer"
+
+msgid "继续下载"
+msgstr "Reprendre le téléchargement"
+
+msgid "继续后台，关闭设置"
+msgstr "Continuer en arrière-plan et fermer les Réglages"
+
+msgid "默认"
+msgstr "Par défaut"
+
+msgid "{} 减少"
+msgstr "Diminuer {}"
+
+msgid "{} 增加"
+msgstr "Augmenter {}"
+
+msgid "{} 清除"
+msgstr "Effacer {}"
+
+msgid "{}（不可用：{}）"
+msgstr "{} (Indisponible : {})"

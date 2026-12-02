@@ -2809,9 +2809,6 @@ msgstr "Empty slot"
 msgid "逐格激发状态"
 msgstr "Per-cell launch state"
 
-msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
-msgstr "Show / hide automation lanes (Ctrl+Shift+A)"
-
 msgid "淡入一步"
 msgstr "Fade in one step"
 
@@ -2845,3 +2842,93 @@ msgstr "Continue Without Saving (Discard Changes)"
 
 msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
 msgstr "Save before creating a new project? Continuing now will discard your unsaved changes."
+
+msgid "+ 新建 MIDI 合成器轨 (Cmd+Shift+N)"
+msgstr "+ New MIDI Synth Track (Cmd+Shift+N)"
+
+msgid "WAV 导出仍在后台进行"
+msgstr "WAV export is still running in the background"
+
+msgid "主题"
+msgstr "Theme"
+
+msgid "关闭设置窗不会停止后台渲染。要取消这次导出，还是让它继续？"
+msgstr "Closing Settings will not stop the background render. Cancel this export, or let it continue?"
+
+msgid "原生"
+msgstr "Native"
+
+msgid "取消导出并关闭"
+msgstr "Cancel Export and Close"
+
+msgid "品牌"
+msgstr "Brand"
+
+msgid "墨泊"
+msgstr "Ink Mooring"
+
+msgid "孤烟"
+msgstr "Lone Smoke"
+
+msgid "导出仍在后台进行"
+msgstr "Export is still running in the background"
+
+msgid "已暂停"
+msgstr "Paused"
+
+msgid "录音中"
+msgstr "Recording"
+
+msgid "播放中"
+msgstr "Playing"
+
+msgid "新建空白工程 (Cmd+N)"
+msgstr "New Empty Project (Cmd+N)"
+
+msgid "无"
+msgstr "None"
+
+msgid "暂停"
+msgstr "Pause"
+
+msgid "暂停下载"
+msgstr "Pause Download"
+
+msgid "未录音"
+msgstr "Not Recording"
+
+msgid "淡入"
+msgstr "Fade In"
+
+msgid "淡入淡出 · 步进 120 tick"
+msgstr "Fade In/Out · Step 120 ticks"
+
+msgid "淡出"
+msgstr "Fade Out"
+
+msgid "清除"
+msgstr "Clear"
+
+msgid "继续"
+msgstr "Continue"
+
+msgid "继续下载"
+msgstr "Resume Download"
+
+msgid "继续后台，关闭设置"
+msgstr "Continue in Background and Close Settings"
+
+msgid "默认"
+msgstr "Default"
+
+msgid "{} 减少"
+msgstr "Decrease {}"
+
+msgid "{} 增加"
+msgstr "Increase {}"
+
+msgid "{} 清除"
+msgstr "Clear {}"
+
+msgid "{}（不可用：{}）"
+msgstr "{} (Unavailable: {})"

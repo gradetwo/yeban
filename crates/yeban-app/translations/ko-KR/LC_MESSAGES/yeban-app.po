@@ -2809,9 +2809,6 @@ msgstr "빈 슬롯"
 msgid "逐格激发状态"
 msgstr "셀별 실행 상태"
 
-msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
-msgstr "오토메이션 레인 표시 / 숨기기 (Ctrl+Shift+A)"
-
 msgid "淡入一步"
 msgstr "한 단계 페이드인"
 
@@ -2845,3 +2842,93 @@ msgstr "저장하지 않고 계속 (변경 사항 버리기)"
 
 msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
 msgstr "새 프로젝트를 만들기 전에 저장하시겠습니까? 지금 계속하면 저장되지 않은 변경 사항이 사라집니다."
+
+msgid "+ 新建 MIDI 合成器轨 (Cmd+Shift+N)"
+msgstr "+ 새 MIDI 신스 트랙 (Cmd+Shift+N)"
+
+msgid "WAV 导出仍在后台进行"
+msgstr "WAV 내보내기가 백그라운드에서 계속 진행 중입니다"
+
+msgid "主题"
+msgstr "테마"
+
+msgid "关闭设置窗不会停止后台渲染。要取消这次导出，还是让它继续？"
+msgstr "설정을 닫아도 백그라운드 렌더링은 멈추지 않습니다. 이 내보내기를 취소할까요, 계속할까요?"
+
+msgid "原生"
+msgstr "네이티브"
+
+msgid "取消导出并关闭"
+msgstr "내보내기 취소하고 닫기"
+
+msgid "品牌"
+msgstr "브랜드"
+
+msgid "墨泊"
+msgstr "먹박"
+
+msgid "孤烟"
+msgstr "외로운 연기"
+
+msgid "导出仍在后台进行"
+msgstr "내보내기가 백그라운드에서 계속 진행 중입니다"
+
+msgid "已暂停"
+msgstr "일시 정지됨"
+
+msgid "录音中"
+msgstr "녹음 중"
+
+msgid "播放中"
+msgstr "재생 중"
+
+msgid "新建空白工程 (Cmd+N)"
+msgstr "새 빈 프로젝트 (Cmd+N)"
+
+msgid "无"
+msgstr "없음"
+
+msgid "暂停"
+msgstr "일시 정지"
+
+msgid "暂停下载"
+msgstr "다운로드 일시 정지"
+
+msgid "未录音"
+msgstr "녹음 안 함"
+
+msgid "淡入"
+msgstr "페이드 인"
+
+msgid "淡入淡出 · 步进 120 tick"
+msgstr "페이드 인/아웃 · 120 tick 단계"
+
+msgid "淡出"
+msgstr "페이드 아웃"
+
+msgid "清除"
+msgstr "지우기"
+
+msgid "继续"
+msgstr "계속"
+
+msgid "继续下载"
+msgstr "다운로드 계속"
+
+msgid "继续后台，关闭设置"
+msgstr "백그라운드에서 계속하고 설정 닫기"
+
+msgid "默认"
+msgstr "기본값"
+
+msgid "{} 减少"
+msgstr "{} 감소"
+
+msgid "{} 增加"
+msgstr "{} 증가"
+
+msgid "{} 清除"
+msgstr "{} 지우기"
+
+msgid "{}（不可用：{}）"
+msgstr "{} (사용 불가: {})"

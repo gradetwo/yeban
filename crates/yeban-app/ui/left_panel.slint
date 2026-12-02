@@ -101,7 +101,7 @@ component RegionFadeRow inherits HorizontalLayout {
         }
         dec_touch := TouchArea {
             accessible-role: button;
-            accessible-label: root.label + " 减少";
+            accessible-label: @tr("{} 减少", root.label);
             accessible-action-default => { root.decrement(); }
             mouse-cursor: MouseCursor.pointer;
             clicked => { root.decrement(); }
@@ -134,7 +134,7 @@ component RegionFadeRow inherits HorizontalLayout {
         }
         inc_touch := TouchArea {
             accessible-role: button;
-            accessible-label: root.label + " 增加";
+            accessible-label: @tr("{} 增加", root.label);
             accessible-action-default => { root.increment(); }
             mouse-cursor: MouseCursor.pointer;
             clicked => { root.increment(); }
@@ -157,7 +157,7 @@ component RegionFadeRow inherits HorizontalLayout {
         }
         clear_touch := TouchArea {
             accessible-role: button;
-            accessible-label: root.label + " 清除";
+            accessible-label: @tr("{} 清除", root.label);
             accessible-action-default => { root.clear(); }
             mouse-cursor: MouseCursor.pointer;
             clicked => { root.clear(); }

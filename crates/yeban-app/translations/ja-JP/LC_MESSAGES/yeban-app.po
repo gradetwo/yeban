@@ -2809,9 +2809,6 @@ msgstr "空きスロット"
 msgid "逐格激发状态"
 msgstr "セル別発火状態"
 
-msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
-msgstr "オートメーションレーンの表示 / 非表示 (Ctrl+Shift+A)"
-
 msgid "淡入一步"
 msgstr "1ステップフェードイン"
 
@@ -2845,3 +2842,93 @@ msgstr "保存せずに続ける（変更を破棄）"
 
 msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
 msgstr "新規プロジェクト作成の前に保存しますか？このまま続けると、保存されていない変更は失われます。"
+
+msgid "+ 新建 MIDI 合成器轨 (Cmd+Shift+N)"
+msgstr "+ 新規 MIDI シンセトラック (Cmd+Shift+N)"
+
+msgid "WAV 导出仍在后台进行"
+msgstr "WAV エクスポートはバックグラウンドで実行中です"
+
+msgid "主题"
+msgstr "テーマ"
+
+msgid "关闭设置窗不会停止后台渲染。要取消这次导出，还是让它继续？"
+msgstr "設定を閉じてもバックグラウンドレンダリングは停止しません。このエクスポートをキャンセルしますか、それとも続けますか？"
+
+msgid "原生"
+msgstr "ネイティブ"
+
+msgid "取消导出并关闭"
+msgstr "エクスポートをキャンセルして閉じる"
+
+msgid "品牌"
+msgstr "ブランド"
+
+msgid "墨泊"
+msgstr "墨泊"
+
+msgid "孤烟"
+msgstr "孤烟"
+
+msgid "导出仍在后台进行"
+msgstr "エクスポートはバックグラウンドで実行中です"
+
+msgid "已暂停"
+msgstr "一時停止中"
+
+msgid "录音中"
+msgstr "録音中"
+
+msgid "播放中"
+msgstr "再生中"
+
+msgid "新建空白工程 (Cmd+N)"
+msgstr "新規空プロジェクト (Cmd+N)"
+
+msgid "无"
+msgstr "なし"
+
+msgid "暂停"
+msgstr "一時停止"
+
+msgid "暂停下载"
+msgstr "ダウンロードを一時停止"
+
+msgid "未录音"
+msgstr "未録音"
+
+msgid "淡入"
+msgstr "フェードイン"
+
+msgid "淡入淡出 · 步进 120 tick"
+msgstr "フェードイン/アウト · 120 tick ステップ"
+
+msgid "淡出"
+msgstr "フェードアウト"
+
+msgid "清除"
+msgstr "クリア"
+
+msgid "继续"
+msgstr "続行"
+
+msgid "继续下载"
+msgstr "ダウンロードを再開"
+
+msgid "继续后台，关闭设置"
+msgstr "バックグラウンドで続行して設定を閉じる"
+
+msgid "默认"
+msgstr "デフォルト"
+
+msgid "{} 减少"
+msgstr "{} を減らす"
+
+msgid "{} 增加"
+msgstr "{} を増やす"
+
+msgid "{} 清除"
+msgstr "{} をクリア"
+
+msgid "{}（不可用：{}）"
+msgstr "{}（利用不可：{}）"
