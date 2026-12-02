@@ -1326,6 +1326,7 @@ export component MainWindow inherits Window {
     callback master-device-remove(string);
     callback midi-in();
     callback midi-in-drain-requested();
+    callback load-sfz-drain-requested();
     callback mixer-cancel-gesture() -> bool;
     callback mixer-fader-drag(int, length);
     // T-FIX-2004160：Shift 细调（0.1 dB/px）与界面内数值输入。

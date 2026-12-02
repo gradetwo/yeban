@@ -271,8 +271,13 @@ fn project_switch_module_paths_follow_the_new_project_dir() {
         "判据 SMF 必须导入 1 条音符: {receipt}"
     );
 
-    // 装载 SFZ：必须从 B 的缺省路径读。
+    // 装载 SFZ：必须从 B 的缺省路径读（T-FIX-2004540 起后台装载 + 确定性排空）。
     ui.invoke_load_sfz();
+    assert!(host::wait_for_pending_load_sfz(), "装载 SFZ 应启动后台线程");
+    assert!(
+        host::drain_pending_load_sfz(&ui),
+        "后台装载 SFZ 结果必须可排空"
+    );
     let receipt = ui.get_module_status().to_string();
     assert!(
         ui.get_module_status_succeeded(),

@@ -47,6 +47,18 @@ fn gui_load_sfz_reports_missing_sample_at_load_time() {
         std::rc::Rc::new(yeban_app::file_picker::NoPicker),
     );
     ui.invoke_load_sfz();
+    assert!(
+        ui.get_module_status().as_str().contains("outcome=pending"),
+        "load-sfz 回调必须立即返回并显示加载中，不得阻塞 UI 线程"
+    );
+    assert!(
+        host::wait_for_pending_load_sfz(),
+        "应存在可确定性等待的后台 load-sfz 工作线程"
+    );
+    assert!(
+        host::drain_pending_load_sfz(ui),
+        "后台 load-sfz 结果必须可确定性排空到 UI 线程"
+    );
 
     let status = ui.get_module_status().to_string();
     assert!(

@@ -20011,6 +20011,14 @@ fn humanize_module_receipt(receipt: &str) -> String {
     if field("outcome").as_deref() == Some("cancelled") {
         return "已取消（未做改动）".to_owned();
     }
+    // T-FIX-2004540：`outcome=pending` 表示后台任务进行中（不是失败）。
+    if field("outcome").as_deref() == Some("pending") {
+        return if action_zh.is_empty() {
+            "正在处理…".to_owned()
+        } else {
+            format!("{action_zh} 加载中…")
+        };
+    }
     let ok = field("outcome").as_deref() == Some("ok");
     let message = field("message").unwrap_or_default();
     // 失败回执的下一步只在失败时显示（成功回执没有 `next` 字段，逐字不变）。
@@ -21001,6 +21009,62 @@ pub fn wait_for_pending_export() -> bool {
         .ok()
         .and_then(|mut worker| worker.take());
     handle.is_some_and(|handle| handle.join().is_ok())
+}
+
+/// ⭐ T-FIX-2004540：后台 `load-sfz` 工作线程的跨线程结果载荷。
+struct LoadSfzResult {
+    started: std::time::Instant,
+    loaded: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        std::path::PathBuf,
+    )>,
+    receipt: String,
+    ok: bool,
+    sample_warning: Option<String>,
+}
+
+/// 后台 `load-sfz` 在途标志（防止并发重入开第二个装载线程）。
+static LOAD_SFZ_IN_FLIGHT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// 后台 `load-sfz` 工作线程句柄（供 [`wait_for_pending_load_sfz`] 做确定性 join）。
+static PENDING_LOAD_SFZ_WORKER: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
+    std::sync::Mutex::new(None);
+
+/// 后台 `load-sfz` 已完成待 UI 线程排空的结果槽。
+static PENDING_LOAD_SFZ_RESULT: std::sync::Mutex<Option<LoadSfzResult>> =
+    std::sync::Mutex::new(None);
+
+/// `load-sfz` 后台装载是否正在进行（在途或等待 UI 排空）。
+#[must_use]
+pub fn load_sfz_in_flight() -> bool {
+    LOAD_SFZ_IN_FLIGHT.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// 确定性等待最近一次后台 `load-sfz` 工作线程完成；返回 `true` 表示确实 join 到一个工作线程。
+pub fn wait_for_pending_load_sfz() -> bool {
+    let handle = PENDING_LOAD_SFZ_WORKER
+        .lock()
+        .ok()
+        .and_then(|mut worker| worker.take());
+    handle.is_some_and(|handle| handle.join().is_ok())
+}
+
+/// 在 UI 线程上确定性排空最近一次已完成的后台 `load-sfz` 结果。
+///
+/// 生产路径由工作线程通过 `upgrade_in_event_loop` 自动调用 `load-sfz-drain-requested`；
+/// 无事件循环的 Tier-1 测试环境在 [`wait_for_pending_load_sfz`] 之后调用本函数即可落终态。
+/// 返回 `true` 表示本次确实消费并落地了一条后台结果。
+pub fn drain_pending_load_sfz(ui: &MainWindow) -> bool {
+    let has_result = PENDING_LOAD_SFZ_RESULT
+        .lock()
+        .ok()
+        .is_some_and(|slot| slot.is_some());
+    if !has_result {
+        return false;
+    }
+    ui.invoke_load_sfz_drain_requested();
+    true
 }
 
 /// 与 [`wire_module_actions`] 相同，但路径／参数由调用方**显式**给出（判据用）。
@@ -27713,7 +27777,6 @@ pub fn wire_module_actions_with_shared(
     // ------------------------------------------------------------- 装载 SFZ
     {
         let weak = ui.as_weak();
-        let loaded_sfz = Rc::clone(&loaded_sfz);
         let paths = Rc::clone(&paths);
         ui.on_load_sfz(move || {
             let Some(ui) = weak.upgrade() else {
@@ -27751,70 +27814,133 @@ pub fn wire_module_actions_with_shared(
                 module_trace("load-sfz", started, &receipt);
                 return;
             }
-            let (receipt, ok, sample_warning) = match crate::sfz_load::load_sfz_with_instrument(
-                &source,
-                Some(crate::sfz_load::DEFAULT_PROBE_NOTE),
-                48_000.0,
-            ) {
-                Ok((report, instrument)) => {
-                    // T-FIX-2002189：装载成功 ≠ 样本齐全。这里在装载当刻解码所有
-                    // `sample=`，把缺样本计数/前几条文件名写进回执；缺样本时另有
-                    // `report_notice` 可见警告。⛔ 不能只写 `sample_source` 让用户
-                    // 误以为样本已经齐全。
-                    let sample_table =
-                        crate::sfz_load::build_region_samples(&instrument, &report.path);
-                    let sample_fields =
-                        sfz_load_sample_health_fields(&sample_table, report.regions);
-                    let sample_warning =
-                        sfz_load_sample_warning(&sample_table, report.regions);
-                    // 记住这份乐器：之后的"导出 WAV"用它发声（与 CLI 的同一语义）。
-                    *loaded_sfz.borrow_mut() =
-                        Some((std::sync::Arc::new(instrument), report.path.clone()));
-                    let fields = vec![
-                        "outcome=ok".to_owned(),
-                        format!("path={}", report.path.display()),
-                        format!("bytes={}", report.bytes),
-                        format!("regions={}", report.regions),
-                        format!("sample_source={}", report.sample_source),
-                        format!(
-                            "probe={}",
-                            report.probe.as_ref().map_or_else(
-                                || "-".to_owned(),
-                                |reading| format!(
-                                    "{}:{}:{}:{}",
-                                    reading.note, reading.velocity, reading.frames, reading.energy
-                                )
-                            )
-                        ),
-                        // 接上之后**一定会**被导出用（下一次 export-wav），如实报 yes。
-                        "wired_to_export=yes".to_owned(),
-                    ];
-                    // ⭐ T-FIX-485：解析告警必须进回执（未知 opcode 名字/行号、截断事实），
-                    // 否则"哪些 opcode 被忽略"只存在于内存里 ⇒ 默认静默。
-                    let mut fields = fields;
-                    fields.extend(sample_fields);
-                    fields.extend(report.warnings.receipt_fields());
-                    // ⭐ T-FIX-2003194：`include_issues` 必须进 GUI 回执；否则缺一个
-                    // include 让整片音区消失时，用户只看到 `regions` 变小。
-                    fields.extend(sfz_load_include_issue_fields(&report.include_issues));
-                    (module_receipt("load-sfz", &fields), true, sample_warning)
-                }
-                Err(error) => (
-                    module_receipt(
-                        "load-sfz",
-                        &module_error_fields("sfz-load", &error.to_string()),
-                    ),
+            // ⭐ T-FIX-2004540：防止并发重入；已有装载在途时响亮拒绝，不排队不开第二个线程。
+            if LOAD_SFZ_IN_FLIGHT
+                .compare_exchange(
                     false,
-                    None,
-                ),
+                    true,
+                    std::sync::atomic::Ordering::SeqCst,
+                    std::sync::atomic::Ordering::SeqCst,
+                )
+                .is_err()
+            {
+                let receipt = module_receipt(
+                    "load-sfz",
+                    &module_error_fields("busy", "已有音源装载正在进行中，请稍候"),
+                );
+                report_notice(&ui, "已有音源装载正在进行中，请稍候。", true);
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("load-sfz", started, &receipt);
+                return;
+            }
+            // 同步写出可见「加载中」状态，立即把控制权还给 UI 线程。
+            let pending_receipt = module_receipt(
+                "load-sfz",
+                &[
+                    "outcome=pending".to_owned(),
+                    format!("path={}", source.display()),
+                ],
+            );
+            apply_module_receipt(&ui, &pending_receipt, true);
+            let worker_weak = weak.clone();
+            let handle = std::thread::spawn(move || {
+                let (loaded, receipt, ok, sample_warning) =
+                    match crate::sfz_load::load_sfz_with_instrument(
+                        &source,
+                        Some(crate::sfz_load::DEFAULT_PROBE_NOTE),
+                        48_000.0,
+                    ) {
+                        Ok((report, instrument)) => {
+                            // T-FIX-2002189：装载成功 ≠ 样本齐全。这里在装载当刻解码所有
+                            // `sample=`，把缺样本计数/前几条文件名写进回执；缺样本时另有
+                            // `report_notice` 可见警告。
+                            let sample_table =
+                                crate::sfz_load::build_region_samples(&instrument, &report.path);
+                            let sample_fields =
+                                sfz_load_sample_health_fields(&sample_table, report.regions);
+                            let sample_warning =
+                                sfz_load_sample_warning(&sample_table, report.regions);
+                            let loaded =
+                                Some((std::sync::Arc::new(instrument), report.path.clone()));
+                            let mut fields = vec![
+                                "outcome=ok".to_owned(),
+                                format!("path={}", report.path.display()),
+                                format!("bytes={}", report.bytes),
+                                format!("regions={}", report.regions),
+                                format!("sample_source={}", report.sample_source),
+                                format!(
+                                    "probe={}",
+                                    report.probe.as_ref().map_or_else(
+                                        || "-".to_owned(),
+                                        |reading| format!(
+                                            "{}:{}:{}:{}",
+                                            reading.note,
+                                            reading.velocity,
+                                            reading.frames,
+                                            reading.energy
+                                        )
+                                    )
+                                ),
+                                "wired_to_export=yes".to_owned(),
+                            ];
+                            fields.extend(sample_fields);
+                            fields.extend(report.warnings.receipt_fields());
+                            fields.extend(sfz_load_include_issue_fields(&report.include_issues));
+                            (loaded, module_receipt("load-sfz", &fields), true, sample_warning)
+                        }
+                        Err(error) => (
+                            None,
+                            module_receipt(
+                                "load-sfz",
+                                &module_error_fields("sfz-load", &error.to_string()),
+                            ),
+                            false,
+                            None,
+                        ),
+                    };
+                if let Ok(mut slot) = PENDING_LOAD_SFZ_RESULT.lock() {
+                    *slot = Some(LoadSfzResult {
+                        started,
+                        loaded,
+                        receipt,
+                        ok,
+                        sample_warning,
+                    });
+                }
+                let _ = worker_weak.upgrade_in_event_loop(|ui| {
+                    ui.invoke_load_sfz_drain_requested();
+                });
+            });
+            if let Ok(mut slot) = PENDING_LOAD_SFZ_WORKER.lock() {
+                *slot = Some(handle);
+            }
+        });
+    }
+    // UI 线程排空后台 `load-sfz` 结果：落乐器槽、挂缺样本可见警告（report_notice）、写回执。
+    {
+        let weak = ui.as_weak();
+        let loaded_sfz = Rc::clone(&loaded_sfz);
+        ui.on_load_sfz_drain_requested(move || {
+            let Some(ui) = weak.upgrade() else {
+                LOAD_SFZ_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                return;
             };
-            // 缺样本/未核对时先挂可见警告，再写结构化回执：`apply_module_receipt`
-            // 不会清掉 toast ⇒ 用户同时看到"装载完成"回执与"缺样本"警告。
-            if let Some(warning) = sample_warning.as_deref() {
+            let result = PENDING_LOAD_SFZ_RESULT
+                .lock()
+                .ok()
+                .and_then(|mut slot| slot.take());
+            let Some(result) = result else {
+                return;
+            };
+            LOAD_SFZ_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+            if let Some(loaded) = result.loaded {
+                *loaded_sfz.borrow_mut() = Some(loaded);
+            }
+            if let Some(warning) = result.sample_warning.as_deref() {
                 report_notice(&ui, warning, true);
             }
-            apply_module_receipt(&ui, &receipt, ok);
-            module_trace("load-sfz", started, &receipt);
+            apply_module_receipt(&ui, &result.receipt, result.ok);
+            module_trace("load-sfz", result.started, &result.receipt);
         });
     }
 
