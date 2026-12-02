@@ -16,11 +16,11 @@
 <h1 id="doc-title">文档</h1>
 <p id="doc-intro">五册手册，八种语言。网页直接读，PDF 可下载。</p>
 <div class="help-grid" id="help-grid">
-<section class="help-card" data-book="user-guide"><h2>用户手册</h2><p>安装、工程、轨道与片段、钢琴卷帘、录音、混音台与导出。</p><p><a class="card-link" data-book="user-guide" href="/help/user-guide/zh/" aria-label="打开用户手册">打开文档</a></p><p class="pdf-links"><a class="pdf-link" data-book="user-guide" href="/help/pdf/yeban-manual-user-guide-zh.pdf">PDF</a></p></section>
-<section class="help-card" data-book="instruments"><h2>乐器与合成器</h2><p>减法合成、采样、SFZ、鼓机与标志性合成器的声音与复现。</p><p><a class="card-link" data-book="instruments" href="/help/instruments/zh/" aria-label="打开乐器与合成器">打开文档</a></p><p class="pdf-links"><a class="pdf-link" data-book="instruments" href="/help/pdf/yeban-manual-instruments-zh.pdf">PDF</a></p></section>
-<section class="help-card" data-book="music-theory"><h2>乐理</h2><p>音高、节奏、和声、调式与旋律，为创作服务的乐理。</p><p><a class="card-link" data-book="music-theory" href="/help/music-theory/zh/" aria-label="打开乐理">打开文档</a></p><p class="pdf-links"><a class="pdf-link" data-book="music-theory" href="/help/pdf/yeban-manual-music-theory-zh.pdf">PDF</a></p></section>
-<section class="help-card" data-book="arrangement"><h2>编曲与配器</h2><p>结构、律动、配器与八种曲风的编排分析。</p><p><a class="card-link" data-book="arrangement" href="/help/arrangement/zh/" aria-label="打开编曲与配器">打开文档</a></p><p class="pdf-links"><a class="pdf-link" data-book="arrangement" href="/help/pdf/yeban-manual-arrangement-zh.pdf">PDF</a></p></section>
-<section class="help-card" data-book="mixing"><h2>混音</h2><p>电平、均衡、动态、空间与母带处理。</p><p><a class="card-link" data-book="mixing" href="/help/mixing/zh/" aria-label="打开混音">打开文档</a></p><p class="pdf-links"><a class="pdf-link" data-book="mixing" href="/help/pdf/yeban-manual-mixing-zh.pdf">PDF</a></p></section>
+<section class="help-card" data-book="user-guide"><h2>用户手册</h2><p>安装、工程、轨道与片段、钢琴卷帘、录音、混音台与导出。</p><p><a class="card-link" data-book="user-guide" href="/help/user-guide/zh/" aria-label="打开用户手册">打开文档</a></p><p class="pdf-links"><a class="pdf-link" data-book="user-guide" href="/help/pdf/#user-guide">PDF 下载</a></p></section>
+<section class="help-card" data-book="instruments"><h2>乐器与合成器</h2><p>减法合成、采样、SFZ、鼓机与标志性合成器的声音与复现。</p><p><a class="card-link" data-book="instruments" href="/help/instruments/zh/" aria-label="打开乐器与合成器">打开文档</a></p><p class="pdf-links"><a class="pdf-link" data-book="instruments" href="/help/pdf/#instruments">PDF 下载</a></p></section>
+<section class="help-card" data-book="music-theory"><h2>乐理</h2><p>音高、节奏、和声、调式与旋律，为创作服务的乐理。</p><p><a class="card-link" data-book="music-theory" href="/help/music-theory/zh/" aria-label="打开乐理">打开文档</a></p><p class="pdf-links"><a class="pdf-link" data-book="music-theory" href="/help/pdf/#music-theory">PDF 下载</a></p></section>
+<section class="help-card" data-book="arrangement"><h2>编曲与配器</h2><p>结构、律动、配器与八种曲风的编排分析。</p><p><a class="card-link" data-book="arrangement" href="/help/arrangement/zh/" aria-label="打开编曲与配器">打开文档</a></p><p class="pdf-links"><a class="pdf-link" data-book="arrangement" href="/help/pdf/#arrangement">PDF 下载</a></p></section>
+<section class="help-card" data-book="mixing"><h2>混音</h2><p>电平、均衡、动态、空间与母带处理。</p><p><a class="card-link" data-book="mixing" href="/help/mixing/zh/" aria-label="打开混音">打开文档</a></p><p class="pdf-links"><a class="pdf-link" data-book="mixing" href="/help/pdf/#mixing">PDF 下载</a></p></section>
 </div>
 </main>
 <script>
@@ -45,7 +45,7 @@ function apply(lang){
   var cards=document.querySelectorAll(".help-card");
   for(var i=0;i<cards.length;i++){
     if(t.cards[i]){cards[i].querySelector("h2").textContent=t.cards[i][0];cards[i].querySelector("p").textContent=t.cards[i][1];}
-    var a=cards[i].querySelector(".card-link");if(a){a.textContent=t.cta;a.setAttribute("href","/help/"+a.getAttribute("data-book")+"/"+lang+"/");}var pf=cards[i].querySelector(".pdf-link");if(pf){pf.setAttribute("href","/help/pdf/yeban-manual-"+pf.getAttribute("data-book")+"-"+lang+".pdf");}
+    var a=cards[i].querySelector(".card-link");if(a){a.textContent=t.cta;a.setAttribute("href","/help/"+a.getAttribute("data-book")+"/"+lang+"/");}var pf=cards[i].querySelector(".pdf-link");if(pf){pf.setAttribute("href","/help/pdf/#"+pf.getAttribute("data-book"));pf.textContent="PDF 下载";}
   }
   var sel=document.getElementById("doc-lang");if(sel)sel.value=lang;
 }
