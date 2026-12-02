@@ -14,11 +14,13 @@
   - 源文件目录不写死: `$(var.SourceDir)` 由打包脚本用 `-d SourceDir=<stage 目录>`
     传入 (stage 目录与 tar.gz 用的是同一份: yeban-app.exe / yeban-mcp.exe /
     yeban-plugin-probe.exe / LICENSE / BUILD-INFO.txt)。
-  - 元数据 (Name / Manufacturer) 刻意只用 ASCII: MSI 的 codepage 处理对 CJK
-    名字没有仓库内实证, 不拿发布物冒险; 中文名留给快捷方式之外的展示面。
+  - 元数据 (Name / Manufacturer) 刻意只用 ASCII; 但 demo 封面文件名是中文,
+    Package 必须声明 Codepage 65001 (UTF-8), 否则 MSI 数据库写不进去
+    (T-FIX-2005022)。
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Yeban" Manufacturer="Yeban Contributors" Version="__YEBAN_VERSION__"
+           Codepage="65001"
            UpgradeCode="{71181B90-2B67-4E6F-A03F-4D5F037B912B}"
            Scope="perMachine" Compressed="yes">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Yeban is already installed." />

@@ -15,6 +15,7 @@
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Id="*" Name="Yeban" Language="1033" Version="__YEBAN_VERSION__"
+           Codepage="65001"
            Manufacturer="Yeban Contributors"
            UpgradeCode="{71181B90-2B67-4E6F-A03F-4D5F037B912B}">
     <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine" />
