@@ -2823,3 +2823,6 @@ msgstr "트랙 {} 페이더 값 (dB)"
 
 msgid "新建空白工程 (Ctrl+N)"
 msgstr "새 빈 프로젝트 (Ctrl+N)"
+
+msgid "+ 新建 MIDI 合成器轨 (Ctrl+Shift+N)"
+msgstr "+ 새 MIDI 신스 트랙 (Ctrl+Shift+N)"

@@ -2823,3 +2823,6 @@ msgstr "Значение фейдера дорожки {} (дБ)"
 
 msgid "新建空白工程 (Ctrl+N)"
 msgstr "Новый пустой проект (Ctrl+N)"
+
+msgid "+ 新建 MIDI 合成器轨 (Ctrl+Shift+N)"
+msgstr "+ Новая MIDI-дорожка синтезатора (Ctrl+Shift+N)"
