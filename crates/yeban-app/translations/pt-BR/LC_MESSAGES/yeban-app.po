@@ -2920,3 +2920,15 @@ msgstr "O projeto atual tem {} cenas: S4 indisponível"
 
 msgid "当前工程没有场景：没有可启动场景"
 msgstr "O projeto atual não tem cenas: nada para lançar"
+
+msgid "VST3 精选（免费/开源，下载走官方地址）"
+msgstr "Seleção VST3 (grátis/código aberto, downloads oficiais)"
+
+msgid "下载中…"
+msgstr "Baixando…"
+
+msgid "从官方地址下载 "
+msgstr "Baixar do site oficial "
+
+msgid "搜索精选插件（名称 / 作者 / 类别 / 标签）"
+msgstr "Buscar na seleção (nome / autor / categoria / tag)"

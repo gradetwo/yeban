@@ -2920,3 +2920,15 @@ msgstr "{} (Unavailable: {})"
 
 msgid "显示 / 隐藏自动化泳道 (Cmd+Shift+A)"
 msgstr "Show / Hide Automation Lanes (Cmd+Shift+A)"
+
+msgid "VST3 精选（免费/开源，下载走官方地址）"
+msgstr "VST3 Picks (Free/Open Source, Official Downloads)"
+
+msgid "下载中…"
+msgstr "Downloading…"
+
+msgid "从官方地址下载 "
+msgstr "Download from official site "
+
+msgid "搜索精选插件（名称 / 作者 / 类别 / 标签）"
+msgstr "Search picks (name / author / category / tag)"
