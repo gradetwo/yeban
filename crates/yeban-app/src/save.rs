@@ -59,6 +59,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use yeban_model::container::{ContainerError, ProjectArchive, write_project_container};
 use yeban_model::ids::{AssetHash, EntityId};
@@ -68,6 +69,80 @@ use crate::project_lock;
 
 /// 临时文件名里的固定中缀（`[ARCH-SEC-004]` 的 `.yeban.tmp-{ulid}` 形态）。
 pub const TEMP_INFIX: &str = ".tmp-";
+
+/// 残留临时文件**变陈旧**的年龄门槛（T-FIX-495）。
+///
+/// 一个合法的临时文件只活在同一次写入调用的"创建 → 重命名"之间 —— 即使是
+/// 很大的容器，在慢盘上也就是秒级；1 小时比任何合法寿命都高出几个量级，
+/// 因此门槛之外的残留只可能是崩溃/断电留下的孤儿。
+///
+/// 另一层保险：工程保存入口在外面取了 `.yeban.lock`，同工程的并发写者本来
+/// 就进不来；但 [`write_file_atomically`] 也写任意产物（元素清单 / `.mid`），
+/// 那些不取锁 —— 年龄门槛保证清扫永远删不到一个**正在写**的临时文件
+/// （它的 mtime 只有几秒）。
+///
+/// 与 `yeban-mcp/src/domain/store.rs` 的同名常量保持一致 —— 两边扫的是
+/// 同一个工程文件的两种临时形态，清扫语义必须相同。
+const STALE_TEMP_MAX_AGE: Duration = Duration::from_secs(3600);
+
+/// 清扫 `target` 同目录下属于**同一份工程文件**的陈旧临时文件残留（T-FIX-495）。
+///
+/// 只删同时满足以下四条的条目，缺一条都不动：
+///
+/// 1. 与目标同目录；
+/// 2. 文件名是 `{目标文件名}.tmp-*` 或 `.{目标文件名}.tmp-*`
+///    —— 前者是本模块的临时形态，后者是 `yeban-mcp` 的 `write_project_atomic`
+///    的形态；同一份工程文件可能被两条路径写过，两边残留都要有人收；
+/// 3. 是**普通文件**（不是目录、不是符号链接 —— `DirEntry::file_type` 不跟随
+///    链接，链接本身永远不是"文件"）；
+/// 4. `mtime` 比 [`STALE_TEMP_MAX_AGE`] 更旧。
+///
+/// 尽力而为：目录列不出、元数据读不到、删不掉 —— 一律静默跳过，**绝不**
+/// 让清扫失败影响保存本身（保存已经成功提交，清扫只是善后）。
+/// 返回实际删掉的个数（判据与排障用；生产调用方忽略它）。
+fn sweep_stale_temp_files(target: &Path) -> usize {
+    let Some(file_name) = target.file_name().and_then(|name| name.to_str()) else {
+        return 0;
+    };
+    let parent = match target.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    let Some(cutoff) = SystemTime::now().checked_sub(STALE_TEMP_MAX_AGE) else {
+        return 0;
+    };
+    let plain_prefix = format!("{file_name}{TEMP_INFIX}");
+    let hidden_prefix = format!(".{file_name}{TEMP_INFIX}");
+    let Ok(entries) = std::fs::read_dir(&parent) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_file() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !(name.starts_with(&plain_prefix) || name.starts_with(&hidden_prefix)) {
+            continue;
+        }
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        let Ok(modified) = metadata.modified() else {
+            continue;
+        };
+        if modified >= cutoff {
+            continue;
+        }
+        if std::fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
 
 /// 写出前把工程的 `writer_version` 更新为**本次构建**的标识。
 ///
@@ -697,6 +772,10 @@ pub fn write_file_atomically(
             };
         }
     }
+
+    // T-FIX-495：保存已提交，顺手收掉同工程的陈旧临时文件残留（崩溃/断电的
+    // 孤儿）。清扫是尽力而为的善后 —— 它失败或删了 0 个都不影响这次保存。
+    sweep_stale_temp_files(&path);
 
     Ok(SaveReport {
         path,
@@ -1390,5 +1469,125 @@ mod tests {
                 .any(|(hash, _)| *hash.0 == audio_ref),
             "音频引用的资产字节必须真的在容器里"
         );
+    }
+
+    /// 在 `dir` 里放一个属于某次保存的临时文件残留（T-FIX-495 夹具）。
+    ///
+    /// `name` 是完整临时文件名（两种形态都由调用方拼）；`age` 是要设置的
+    /// 文件年龄 —— 用 [`File::set_times`] 直接改 `mtime`，不用真的等。
+    fn plant_temp_orphan(dir: &Path, name: &str, age: Duration) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, b"orphan temp bytes").expect("放残留");
+        let old = SystemTime::now()
+            .checked_sub(age)
+            .expect("年龄不能超过系统时间");
+        File::options()
+            .write(true)
+            .open(&path)
+            .expect("打开残留改 mtime")
+            .set_times(std::fs::FileTimes::new().set_modified(old))
+            .expect("改 mtime");
+        path
+    }
+
+    /// 判据 12（T-FIX-495）：**保存成功后清扫同工程的陈旧临时文件残留**。
+    ///
+    /// 两种临时形态各放一个 2 小时前的孤儿（app 的 `{名}.tmp-{ulid}` 与
+    /// mcp 的 `.{名}.tmp-{ulid}`），保存后两个都必须消失，目标文件本身
+    /// 不受影响。红对照：去掉清扫调用后本判据红（孤儿还在）—— 见回执 §3。
+    #[test]
+    fn a_save_sweeps_stale_temp_orphans_of_the_same_project() {
+        let dir = scratch_dir("sweep-stale");
+        let path = dir.join("demo.yeban");
+        let stale = plant_temp_orphan(
+            &dir,
+            "demo.yeban.tmp-01KSTALEORPHAN",
+            Duration::from_secs(7200),
+        );
+        let hidden_stale = plant_temp_orphan(
+            &dir,
+            ".demo.yeban.tmp-01KSTALEORPHAN",
+            Duration::from_secs(7200),
+        );
+
+        let report = write_file_atomically(b"fresh container bytes", &path).expect("保存");
+        assert_eq!(report.bytes, b"fresh container bytes".len());
+        assert_eq!(
+            std::fs::read(&path).expect("读目标"),
+            b"fresh container bytes",
+            "清扫绝不能碰目标文件本身"
+        );
+        assert!(!stale.exists(), "陈旧孤儿必须被清掉: {}", stale.display());
+        assert!(
+            !hidden_stale.exists(),
+            "隐藏形态的陈旧孤儿也必须被清掉: {}",
+            hidden_stale.display()
+        );
+    }
+
+    /// 判据 13（T-FIX-495）：**新鲜的临时文件绝不能被清扫** —— 它可能是
+    /// 另一个并发写者正在写的文件（年龄门槛就是为它设的）。
+    ///
+    /// 本判据在无修法树上也绿（基线根本不扫），它的作用是钉住"只清旧的"
+    /// 这一半：将来有人把门槛改小、改没，本判据先红。
+    #[test]
+    fn a_save_keeps_fresh_temp_files() {
+        let dir = scratch_dir("sweep-fresh");
+        let path = dir.join("demo.yeban");
+        let fresh = plant_temp_orphan(
+            &dir,
+            "demo.yeban.tmp-01KFRESHORPHAN",
+            Duration::from_secs(0),
+        );
+        let hidden_fresh = plant_temp_orphan(
+            &dir,
+            ".demo.yeban.tmp-01KFRESHORPHAN",
+            Duration::from_secs(0),
+        );
+
+        write_file_atomically(b"fresh container bytes", &path).expect("保存");
+
+        assert!(fresh.exists(), "新鲜临时文件必须留着: {}", fresh.display());
+        assert!(
+            hidden_fresh.exists(),
+            "新鲜的隐藏形态临时文件必须留着: {}",
+            hidden_fresh.display()
+        );
+    }
+
+    /// 判据 14（T-FIX-495）：**只清本工程的残留** —— 别的工程的陈旧孤儿、
+    /// 以及名字里没有 `.tmp-` 的旧文件，保存后都必须原样留着。
+    #[test]
+    fn a_save_keeps_other_projects_stale_temp_files() {
+        let dir = scratch_dir("sweep-other");
+        let path = dir.join("demo.yeban");
+        let other = plant_temp_orphan(
+            &dir,
+            "other.yeban.tmp-01KSTALEORPHAN",
+            Duration::from_secs(7200),
+        );
+        let notes = dir.join("notes.txt");
+        std::fs::write(&notes, b"unrelated old file").expect("放无关文件");
+        File::options()
+            .write(true)
+            .open(&notes)
+            .expect("打开无关文件改 mtime")
+            .set_times(
+                std::fs::FileTimes::new().set_modified(
+                    SystemTime::now()
+                        .checked_sub(Duration::from_secs(7200))
+                        .expect("年龄不能超过系统时间"),
+                ),
+            )
+            .expect("改 mtime");
+
+        write_file_atomically(b"fresh container bytes", &path).expect("保存");
+
+        assert!(
+            other.exists(),
+            "别的工程的孤儿绝不能动: {}",
+            other.display()
+        );
+        assert!(notes.exists(), "无关旧文件绝不能动: {}", notes.display());
     }
 }
