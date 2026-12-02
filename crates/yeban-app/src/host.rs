@@ -16376,6 +16376,130 @@ const STARTUP_CATEGORY_USER: i32 = 4;
 
 /// 拍号分母的步进表（模型合法集 {1,2,4,8,16,32}，界面按下标步进）。
 const STARTUP_TIME_DENOMINATORS: [u8; 6] = [1, 2, 4, 8, 16, 32];
+
+/// 后台演示扫描 → 界面的搬运上下文（线程本地：只有 UI 线程读它）。
+struct DemoScanCtx {
+    queue: std::sync::Arc<std::sync::Mutex<Vec<crate::startup_chooser::DemoScan>>>,
+    data: Rc<RefCell<crate::startup_chooser::ChooserData>>,
+    search: Rc<RefCell<String>>,
+}
+
+thread_local! {
+    static DEMO_SCAN_CTX: RefCell<Option<DemoScanCtx>> = const { RefCell::new(None) };
+}
+
+/// 把后台线程已经交回来的扫描结果搬进界面（没有结果 ⇒ `false`，不动界面）。
+/// 生产里由 100 ms 心跳调用；判据里由 [`poll_startup_demo_scan_for_test`] 调用。
+fn apply_pending_demo_scan(ui: &MainWindow) -> bool {
+    let scanned = DEMO_SCAN_CTX.with(|slot| {
+        let borrowed = slot.borrow();
+        let ctx = borrowed.as_ref()?;
+        match ctx.queue.lock() {
+            Ok(mut queue) => queue
+                .pop()
+                .map(|scan| (scan, Rc::clone(&ctx.data), Rc::clone(&ctx.search))),
+            Err(_) => None,
+        }
+    });
+    let Some((scan, data, search)) = scanned else {
+        return false;
+    };
+    {
+        let mut borrowed = data.borrow_mut();
+        // 官方卡片保留在后（T-FIX-951：8 首官方 demo 常驻清单），扫描到的
+        // 文件型 demo 在前；`demos_loading` 翻回 `false`。
+        crate::startup_chooser::apply_scanned_demos(&mut borrowed, scan);
+        if let Some(first) = borrowed.blocked_demos.first() {
+            // 计数回执（"演示为空"与"演示读不了"在日志面分开）。
+            let message = format!(
+                "{} 条演示未进清单；首条 `{}`: {}",
+                borrowed.blocked_demos.len(),
+                first.path.display(),
+                first.reason
+            );
+            let receipt = module_receipt(
+                "startup-chooser",
+                &module_error_fields("demo-scan", &message),
+            );
+            module_trace("startup-chooser", std::time::Instant::now(), &receipt);
+        }
+    }
+    // 只有当前停在演示分类才重灌；其它分类读到的是同一份数据，切过去时自然带上
+    // （⛔ 不为后台回填偷偷换分类）。
+    if ui.get_startup_category() == STARTUP_CATEGORY_DEMOS {
+        apply_startup_category(ui, &data.borrow(), STARTUP_CATEGORY_DEMOS, &search.borrow());
+    }
+    true
+}
+
+/// 判据用：手动把一次后台扫描结果搬进界面（无事件循环的集成测试里代替心跳）。
+/// 返回是否真的搬了一次。
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn poll_startup_demo_scan_for_test(ui: &MainWindow) -> bool {
+    apply_pending_demo_scan(ui)
+}
+
+thread_local! {
+    /// 封面解码缓存：路径 ⇒ (mtime 纳秒, 已解码图像)。
+    ///
+    /// 存在理由（T-FIX-510）：切换分类 / 每敲一个字都会**重灌**行模型
+    /// （`apply_startup_category` 经 [`resolve_demo_cover_states`] 解码封面），
+    /// 旧实现在那里逐行 `load_from_path` ⇒ 同一张封面被反复全尺寸解码。
+    /// 这里按"路径 + mtime"记忆，文件被换掉才重解。
+    /// 上限 64 条，超出整表清空（演示封面是点缀，宁可重解也不无限长）。
+    static DEMO_COVER_CACHE: RefCell<std::collections::HashMap<std::path::PathBuf, (u64, slint::Image)>> =
+        RefCell::new(std::collections::HashMap::new());
+}
+
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    static DEMO_COVER_DECODES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// 判据用：本线程累计的**真实**封面解码次数（缓存命中不计）。
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn demo_cover_decode_count_for_test() -> u64 {
+    DEMO_COVER_DECODES.with(std::cell::Cell::get)
+}
+
+/// 判据用：把封面解码计数清零（每条判据开头调一次）。
+#[cfg(any(test, feature = "test-support"))]
+pub fn reset_demo_cover_decode_count_for_test() {
+    DEMO_COVER_DECODES.with(|count| count.set(0));
+}
+
+fn demo_cover_stamp(path: &std::path::Path) -> u64 {
+    std::fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|since| u64::try_from(since.as_nanos()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
+fn demo_cover_image(path: &std::path::Path) -> Result<slint::Image, String> {
+    let stamp = demo_cover_stamp(path);
+    if let Some((cached_stamp, image)) =
+        DEMO_COVER_CACHE.with(|cache| cache.borrow().get(path).cloned())
+        && cached_stamp == stamp
+    {
+        return Ok(image);
+    }
+    let image = slint::Image::load_from_path(path).map_err(|error| error.to_string())?;
+    #[cfg(any(test, feature = "test-support"))]
+    DEMO_COVER_DECODES.with(|count| count.set(count.get() + 1));
+    DEMO_COVER_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 64 {
+            cache.clear();
+        }
+        cache.insert(path.to_path_buf(), (stamp, image.clone()));
+    });
+    Ok(image)
+}
+
 thread_local! {
     /// 本次重灌前刚解码成功的封面（路径 ⇒ 图像）。`resolve_demo_cover_states`
     /// 填、`apply_startup_category` 读，⛔ 不重复解码、⛔ 不给工作线程碰。
@@ -16397,7 +16521,7 @@ fn resolve_demo_cover_states(data: &mut crate::startup_chooser::ChooserData) {
             continue;
         };
         let path = path.clone();
-        match slint::Image::load_from_path(&path) {
+        match demo_cover_image(&path) {
             Ok(image) => {
                 DEMO_COVER_IMAGES.with(|images| {
                     images.borrow_mut().insert(path, image);
@@ -16480,6 +16604,7 @@ fn apply_startup_category(
         STARTUP_CATEGORY_DEMOS => crate::startup_chooser::demo_rows_matching_with_blocked(
             &data.demos,
             &data.blocked_demos,
+            data.demos_loading,
             lang,
             query,
         ),
@@ -16767,29 +16892,61 @@ pub fn wire_startup_chooser(
     }
     let load_for_cancel = open_load.clone();
 
-    // 汇集一次；块内失败（目录读不了 / 超过列表上限 / 坏容器）已经结构化
-    // 留在 `blocked_demos` 里 ⇒ 这里再写一条**计数回执**，让"演示工程为空"
-    // 和"演示读不了"在日志/回执面上也分得开（界面面见演示分类的置灰行）。
-    let gathered = crate::startup_chooser::gather(&crate::settings::load(), &roots);
-    if !gathered.blocked_demos.is_empty() {
-        let first = &gathered.blocked_demos[0];
-        let message = format!(
-            "{} 条演示未进清单；首条 `{}`: {}",
-            gathered.blocked_demos.len(),
-            first.path.display(),
-            first.reason
-        );
-        let receipt = module_receipt(
-            "startup-chooser",
-            &module_error_fields("demo-scan", &message),
-        );
-        module_trace("startup-chooser", std::time::Instant::now(), &receipt);
-    }
-    let data: Rc<RefCell<crate::startup_chooser::ChooserData>> = Rc::new(RefCell::new(gathered));
+    // ⭐ T-FIX-510：接线期**只汇轻的两份**（最近 + 模板 + 官方卡片）。演示扫描要读盘、
+    // 解容器、解旁挂 meta ⇒ 全部丢到后台线程（`spawn_demo_scan`），本回调
+    // 返回时**一个 demo 文件都没读过**。演示分类先出骨架（`demos_loading` ⇒
+    // 末尾一条置灰的"正在扫描演示…"），扫完在 UI 线程回填行模型与回执。
+    let data: Rc<RefCell<crate::startup_chooser::ChooserData>> = Rc::new(RefCell::new(
+        crate::startup_chooser::gather_static(&crate::settings::load(), &roots),
+    ));
     let taps: Rc<RefCell<Vec<u64>>> = Rc::new(RefCell::new(Vec::new()));
     // 搜索串（T-FIX-293）：输入框是它的唯一写者（两向绑定），宿主只读、
     // ⛔ 不写回；换分类不清空（与左栏搜索同口径）。
     let search_query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
+
+    // 演示扫描：工作线程只交**数据**（`DemoScan` 全是 PathBuf/String，Send），
+    // UI 侧用 100 ms 的心跳把结果取回来再碰界面/共享状态。
+    // ⛔ 不把 `Rc<RefCell<…>>` / `slint::Weak` 丢进工作线程（它们不是 Send，
+    // 也不该被别的线程读）。心跳收到即停表；窗口没了就什么都不做。
+    {
+        let demos_dir = std::env::var_os(crate::startup_chooser::DEMOS_DIR_ENV)
+            .filter(|dir| !dir.is_empty())
+            .map(std::path::PathBuf::from);
+        if let Some(dir) = demos_dir {
+            let queue: std::sync::Arc<std::sync::Mutex<Vec<crate::startup_chooser::DemoScan>>> =
+                std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let queue_push = std::sync::Arc::clone(&queue);
+            crate::startup_chooser::spawn_demo_scan(dir, move |scan| {
+                if let Ok(mut slot) = queue_push.lock() {
+                    slot.push(scan);
+                }
+            });
+            DEMO_SCAN_CTX.with(|slot| {
+                *slot.borrow_mut() = Some(DemoScanCtx {
+                    queue,
+                    data: Rc::clone(&data),
+                    search: Rc::clone(&search_query),
+                });
+            });
+            // 100 ms 心跳：把后台结果搬进界面，搬完即停表。
+            let weak = ui.as_weak();
+            let timer = Rc::new(slint::Timer::default());
+            let timer_for_tick = Rc::clone(&timer);
+            timer.start(
+                slint::TimerMode::Repeated,
+                std::time::Duration::from_millis(100),
+                move || {
+                    let Some(ui) = weak.upgrade() else {
+                        timer_for_tick.stop();
+                        return;
+                    };
+                    if apply_pending_demo_scan(&ui) {
+                        timer_for_tick.stop();
+                    }
+                },
+            );
+        }
+    }
 
     // ---- ⭐ T-FIX-1097：普通点选/键盘选中也立刻刷新下载条 --------------
     // 分类重建路径另有 `apply_startup_category` 的同一口径写入；这里只补
@@ -36791,9 +36948,53 @@ pub fn build_main_window_with_console_tab(
 mod tests {
     use super::DEMO_COVER_IMAGES;
     use super::advance_scroll;
+    use super::demo_cover_decode_count_for_test;
+    use super::demo_cover_image;
+    use super::reset_demo_cover_decode_count_for_test;
     use super::resolve_demo_cover_states;
     use std::cell::RefCell;
     use std::rc::Rc;
+
+    /// ⭐ T-FIX-510 判据②：同一封面（同 mtime）在多次分类切换里只解码一次；
+    /// 文件被改写（mtime 变）才重新解码。
+    #[test]
+    fn demo_cover_is_decoded_once_per_mtime() {
+        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/brand/png/yeban-light-64.png");
+        assert!(
+            source.exists(),
+            "封面判据需要仓内素材：{}",
+            source.display()
+        );
+        reset_demo_cover_decode_count_for_test();
+        demo_cover_image(&source).expect("合法 png 必须解码成功");
+        assert_eq!(demo_cover_decode_count_for_test(), 1, "首次解码一次");
+        for _ in 0..5 {
+            // 切分类 = 反复取同一张封面。
+            demo_cover_image(&source).expect("缓存命中");
+        }
+        assert_eq!(
+            demo_cover_decode_count_for_test(),
+            1,
+            "反复取同一封面只允许解码一次（缓存按 mtime 复用）"
+        );
+        // 改写文件 ⇒ mtime 变 ⇒ 必须重新解码，⛔ 不拿旧图冒充新图。
+        let temp = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/tmp-demo-cover-cache.png");
+        std::fs::create_dir_all(temp.parent().unwrap()).ok();
+        std::fs::copy(&source, &temp).expect("复制封面");
+        demo_cover_image(&temp).expect("首次解码");
+        let before = demo_cover_decode_count_for_test();
+        std::fs::write(&temp, std::fs::read(&source).unwrap()).expect("重新写");
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        std::fs::write(&temp, std::fs::read(&source).unwrap()).expect("再写一次换 mtime");
+        demo_cover_image(&temp).expect("改写后解码");
+        assert!(
+            demo_cover_decode_count_for_test() > before,
+            "mtime 变化必须触发重新解码"
+        );
+        std::fs::remove_file(&temp).ok();
+    }
 
     /// ⭐ T-FIX-970 红对照（纯文案）：修前只有一句合并文案
     /// 「音符剪贴板为空，或播放头不在选中的 MIDI 片段内」，两原因不可分辨；
@@ -38711,6 +38912,7 @@ mod tests {
             author: None,
             genre: None,
             meta: crate::startup_chooser::DemoMeta::default(),
+            meta_error: None,
             bpm: 120.0,
             bars: 0,
             duration_secs: 0.0,
@@ -38724,6 +38926,7 @@ mod tests {
             recent: Vec::new(),
             demos: vec![bad_entry, good_entry],
             blocked_demos: Vec::new(),
+            demos_loading: false,
             templates: Vec::new(),
             template_diagnostics: Vec::new(),
         };

@@ -139,6 +139,10 @@ pub struct DemoEntry {
     /// 许可 / 作者网站；只有文件型 demo 有旁挂文件，无旁挂时恒
     /// 全缺失。曲风也在旁挂里，与 `genre` 字段同源）。
     pub meta: DemoMeta,
+    /// 旁挂 meta 的读取/解析错误（`Some` ⇒ 卡片「详情」里有一行
+    /// "meta 读失败：原因"）。文件**不存在**时是 `None` —— 那是"没写
+    /// meta"，不是失败，⛔ 不把两者混成一种状态。
+    pub meta_error: Option<String>,
     /// 工程速度（样本工程 / 容器自带 `bpm`，实读）。
     pub bpm: f64,
     /// 全曲小节数（按片段末端 tick 与拍号实算，只进「详情」）。
@@ -440,6 +444,9 @@ pub struct ChooserData {
     /// 没能进演示清单的条目（每条带路径与原因，选择器渲染成置灰行）。
     /// ⛔ 不是"静默跳过"的等价物：这些行对用户可见、可读原因。
     pub blocked_demos: Vec<BlockedDemo>,
+    /// 演示清单是否**还在后台扫**：`true` ⇒ 演示分类末尾多一条置灰的
+    /// "正在扫描演示…"行（先出骨架、后回填），扫完由宿主翻回 `false`。
+    pub demos_loading: bool,
     /// 全部模板（工厂在前，与 [`list_templates`] 同序）。
     pub templates: Vec<TemplateEntry>,
     /// 模板扫描被跳过的路径 / 原因（T-ISS-MWXZ1PQZ）。
@@ -490,38 +497,143 @@ pub fn gather(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
     // 本地一首都没有，演示分类也显示这 8 条带下载入口的卡片，⛔ 不再是
     // "还没有演示工程。" 的空态。已下载的走官方元数据卡片（不读整包），
     // 没下载的走固定清单占位卡片；两条路的 `source` 都指向下载落地路径。
+    demos.extend(official_demo_entries(&demos));
+    let templates = list_templates(roots);
+    ChooserData {
+        recent,
+        demos,
+        blocked_demos,
+        demos_loading: false,
+        templates: templates.entries,
+        template_diagnostics: templates.diagnostics,
+    }
+}
+
+/// 官方 8 首 demo 的卡片（T-FIX-951）：不读整包，只按下载态出卡片。
+///
+/// `scanned` 是已经进清单的文件型 demo，用来按 `gather` 同口径去重：
+/// 下载落地路径已在清单里，或 demos 目录里已有同名官方文件（扫描已按
+/// 官方元数据入清单）⇒ 不再补一条目录占位，⛔ 同一首出现两次。
+/// `gather` 传扫描结果，`gather_static` 传空片（还没扫），
+/// [`apply_scanned_demos`] 传后台回填的扫描结果。
+fn official_demo_entries(scanned: &[DemoEntry]) -> Vec<DemoEntry> {
     let demo_root = crate::demo_download::cache_root();
+    let mut entries = Vec::new();
     for spec in crate::demo_download::DEMOS {
         let path = crate::demo_download::cached_project(&demo_root, &spec);
         // 去重：下载落地路径已在清单里，或 demos 目录里已有同名官方文件
         // （扫描已按官方元数据入清单）⇒ 不再补一条目录占位，⛔ 同一首出现两次。
-        if demos.iter().any(|entry| {
+        if scanned.iter().any(|entry| {
             matches!(&entry.source, DemoSource::File(existing) if *existing == path
                 || official_demo_spec(existing).is_some_and(|found| found.file == spec.file))
         }) {
             continue;
         }
         if path.is_file() {
-            demos.push(load_official_demo_entry(&path, &spec));
+            entries.push(load_official_demo_entry(&path, &spec));
         } else {
-            demos.push(pending_official_demo_entry(&spec));
+            entries.push(pending_official_demo_entry(&spec));
         }
     }
+    entries
+}
+
+/// 只汇**轻**的两份（最近清单 + 模板清单 + 官方卡片），演示留空并标
+/// [`ChooserData::demos_loading`]。
+///
+/// 存在理由（T-FIX-510）：演示扫描要读盘 ＋ 解容器，⛔ 不能跑在选择器接线
+/// 的 UI 线程上。宿主用本函数"先出骨架"，同时把演示扫描丢给
+/// [`spawn_demo_scan`]；扫完在 UI 线程上把结果写回这份数据。
+#[must_use]
+pub fn gather_static(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
+    let recent = settings
+        .recent_projects
+        .iter()
+        // ⭐ ISS-MX334H5B-5CD4FB：失效条目**保留**为 exists=false 的行，
+        // 让 UI 的置灰分支、原因文案与点击移除可达（⛔ 不再静默消失）。
+        // 写盘 prune 仍由设置层负责；这里只如实报存在性。
+        .map(|entry: &RecentProject| RecentEntry {
+            name: entry
+                .path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or_default()
+                .to_owned(),
+            exists: entry.path.is_file(),
+            path: entry.path.clone(),
+            opened_at_unix_ms: entry.opened_at_unix_ms,
+        })
+        .collect();
     let templates = list_templates(roots);
     ChooserData {
         recent,
-        demos,
-        blocked_demos,
+        demos: official_demo_entries(&[]),
+        blocked_demos: Vec::new(),
+        demos_loading: std::env::var_os(DEMOS_DIR_ENV).is_some_and(|dir| !dir.is_empty()),
         templates: templates.entries,
         template_diagnostics: templates.diagnostics,
     }
 }
 
+/// 公开的演示目录扫描入口（宿主后台线程调它；判据也可直接喂临时目录）。
+#[must_use]
+pub fn scan_demos(dir: &Path) -> DemoScan {
+    scan_file_demos(dir)
+}
+
+/// 把演示扫描丢到后台线程，完成后用 `deliver` 回传结果。
+///
+/// `deliver` 在**工作线程**上被调用 ⇒ 生产调用方必须自己把结果搬回 UI
+/// 线程才能碰界面（见 `host::wire_startup_chooser`）。返回前⛔ 不做任何读盘 ——
+/// 这正是"接线回调返回时不读盘"那条判据的观测面（见本模块判据
+/// `demo_scan_is_dispatched_before_any_read`）。
+pub fn spawn_demo_scan(dir: PathBuf, deliver: impl FnOnce(DemoScan) + Send + 'static) {
+    spawn_demo_scan_with(deliver, move |dir: &Path| scan_file_demos(dir), dir)
+}
+
+/// [`spawn_demo_scan`] 的注入版：`scan` 由判据替换成计数/睡眠的假扫描器，
+/// 用来证明"返回时还没有发生读盘"。
+pub fn spawn_demo_scan_with<F, G>(deliver: G, scan: F, dir: PathBuf)
+where
+    F: FnOnce(&Path) -> DemoScan + Send + 'static,
+    G: FnOnce(DemoScan) + Send + 'static,
+{
+    std::thread::spawn(move || {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scan(&dir)))
+            .unwrap_or_else(|_| DemoScan {
+                entries: Vec::new(),
+                blocked: vec![BlockedDemo {
+                    path: dir.clone(),
+                    label: dir
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or_default()
+                        .to_owned(),
+                    reason: "演示扫描线程崩溃（已隔离，界面未改）".to_owned(),
+                }],
+            });
+        deliver(result);
+    });
+}
+
+/// 把后台扫描结果并回清单（T-FIX-510）：官方卡片保留在后，扫描到的文件型
+/// demo 在前（与 `gather` 同序）；官方卡片按 `gather` 同口径去重，⛔ 同一首
+/// 不出现两次；`demos_loading` 翻回 `false`。
+pub fn apply_scanned_demos(data: &mut ChooserData, scan: DemoScan) {
+    let mut demos = scan.entries;
+    demos.extend(official_demo_entries(&demos));
+    data.demos = demos;
+    data.blocked_demos = scan.blocked;
+    data.demos_loading = false;
+}
+
 /// [`scan_file_demos`] 的结构化结果：进清单的条目 + 没进的（含原因）。
 #[derive(Debug, Clone, PartialEq)]
-struct DemoScan {
-    entries: Vec<DemoEntry>,
-    blocked: Vec<BlockedDemo>,
+pub struct DemoScan {
+    /// 进清单的演示。
+    pub entries: Vec<DemoEntry>,
+    /// 没进清单的（目录读不了 / 超限 / 坏容器），带原因。
+    pub blocked: Vec<BlockedDemo>,
 }
 
 /// 扫描文件型 demo 目录（实验）：每个 `*.yeban` 文件一条，标题与
@@ -641,7 +753,10 @@ fn load_demo_entry(path: &Path) -> Result<DemoEntry, String> {
         .file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or_default();
-    let meta = read_sidecar_meta(path, stem);
+    let (meta, meta_error) = match read_sidecar_meta(path, stem) {
+        Ok(meta) => (meta, None),
+        Err(message) => (DemoMeta::default(), Some(message)),
+    };
     Ok(DemoEntry {
         source: DemoSource::File(path.to_path_buf()),
         title: project.title.clone(),
@@ -653,6 +768,7 @@ fn load_demo_entry(path: &Path) -> Result<DemoEntry, String> {
         author: author_name(&project.author),
         genre: meta.genre.clone(),
         meta,
+        meta_error,
         bpm: project.bpm,
         bars,
         duration_secs,
@@ -674,7 +790,10 @@ fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) 
         .file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or_default();
-    let meta = read_sidecar_meta(path, stem);
+    let (meta, meta_error) = match read_sidecar_meta(path, stem) {
+        Ok(meta) => (meta, None),
+        Err(message) => (DemoMeta::default(), Some(message)),
+    };
     let cover = official_demo_cover(path, spec);
     // 只读文件元数据，不读整包；元数据拿不到时退回旁挂清单的体积。
     let size_bytes = std::fs::metadata(path)
@@ -692,6 +811,7 @@ fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) 
         duration_secs: meta.duration_secs.unwrap_or(0.0),
         size_bytes,
         meta,
+        meta_error,
         cover,
         download: Some(DemoDownloadState::Downloaded),
     }
@@ -709,7 +829,10 @@ fn pending_official_demo_entry(spec: &crate::demo_download::DemoSpec) -> DemoEnt
         .and_then(|stem| stem.to_str())
         .unwrap_or_default();
     // 还没下载时整包不可读；只有同名旁挂清单能提供字段与体积，缺就留空。
-    let meta = read_sidecar_meta(&path, stem);
+    let (meta, meta_error) = match read_sidecar_meta(&path, stem) {
+        Ok(meta) => (meta, None),
+        Err(message) => (DemoMeta::default(), Some(message)),
+    };
     let track_count = meta.track_count.unwrap_or(0);
     let author = meta.author.clone();
     let genre = meta.genre.clone();
@@ -725,6 +848,7 @@ fn pending_official_demo_entry(spec: &crate::demo_download::DemoSpec) -> DemoEnt
         author,
         genre,
         meta,
+        meta_error,
         bpm,
         bars,
         duration_secs,
@@ -815,10 +939,17 @@ pub struct DemoMeta {
     pub size_bytes: Option<u64>,
 }
 
-fn read_sidecar_meta(path: &Path, stem: &str) -> DemoMeta {
+fn read_sidecar_meta(path: &Path, stem: &str) -> Result<DemoMeta, String> {
     let meta_path = path.with_file_name(format!("{stem}.meta.json"));
-    let Some(text) = std::fs::read_to_string(&meta_path).ok() else {
-        return DemoMeta::default();
+    // 文件**不存在** ⇒ 空 meta（"没写"不是失败）；存在但读不了 → Err。
+    let text = match std::fs::read_to_string(&meta_path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(DemoMeta::default());
+        }
+        Err(error) => {
+            return Err(format!("`{}` 读不了: {error}", meta_path.display()));
+        }
     };
     let field = |value: &serde_json::Value, key: &str| {
         value
@@ -847,7 +978,7 @@ fn read_sidecar_meta(path: &Path, stem: &str) -> DemoMeta {
             .filter(|number| *number > 0)
     };
     match serde_json::from_str::<serde_json::Value>(&text) {
-        Ok(value) => DemoMeta {
+        Ok(value) => Ok(DemoMeta {
             genre: field(&value, "genre"),
             released: field(&value, "released"),
             description: field(&value, "description"),
@@ -861,13 +992,13 @@ fn read_sidecar_meta(path: &Path, stem: &str) -> DemoMeta {
             bars: integer(&value, "bars"),
             duration_secs: number(&value, "durationSecs"),
             size_bytes: bytes(&value, "sizeBytes"),
-        },
+        }),
         Err(error) => {
             eprintln!(
                 "startup-chooser: 旁挂 meta `{}` 解析失败: {error}",
                 meta_path.display()
             );
-            DemoMeta::default()
+            Err(format!("`{}` 解析失败: {error}", meta_path.display()))
         }
     }
 }
@@ -1054,7 +1185,7 @@ pub fn demo_rows(entries: &[DemoEntry], lang: Language) -> Vec<ChooserRow> {
 /// `entry_index` 仍是**全量演示清单**的下标（宿主按它打开文件），⛔ 不因过滤重排。
 #[must_use]
 pub fn demo_rows_matching(entries: &[DemoEntry], lang: Language, query: &str) -> Vec<ChooserRow> {
-    demo_rows_matching_with_blocked(entries, &[], lang, query)
+    demo_rows_matching_with_blocked(entries, &[], false, lang, query)
 }
 
 /// [`demo_rows_matching`] 的带"未进清单条目"版：正常条目之后追加每条
@@ -1065,6 +1196,7 @@ pub fn demo_rows_matching(entries: &[DemoEntry], lang: Language, query: &str) ->
 pub fn demo_rows_matching_with_blocked(
     entries: &[DemoEntry],
     blocked: &[BlockedDemo],
+    loading: bool,
     lang: Language,
     query: &str,
 ) -> Vec<ChooserRow> {
@@ -1084,6 +1216,27 @@ pub fn demo_rows_matching_with_blocked(
             bpm_label: String::new(),
             size_label: String::new(),
             details: blocked_entry.reason.clone(),
+            detail_rows: Vec::new(),
+            details_height_px: 0,
+            details_available: false,
+            entry_index: None,
+            enabled: false,
+            cover: None,
+            cover_error: None,
+            download: None,
+        });
+    }
+    // 后台扫描未完成 ⇒ 末尾一条置灰的"正在扫描演示…"（先出骨架、后回填）。
+    // ⛔ 不把它做成可点条目，也不冒充一条真 demo；`entry_index = None`。
+    if loading {
+        rows.push(ChooserRow {
+            kind: ChooserRowKind::Entry,
+            label: demo_scanning_label(lang).to_owned(),
+            detail: String::new(),
+            genre: String::new(),
+            bpm_label: String::new(),
+            size_label: String::new(),
+            details: String::new(),
             detail_rows: Vec::new(),
             details_height_px: 0,
             details_available: false,
@@ -1358,7 +1511,43 @@ pub fn demo_detail_rows(lang: Language, entry: &DemoEntry) -> Vec<DemoDetailRow>
         DetailField::CoverError,
         entry.cover.failure().map(str::to_owned),
     );
+    if let Some(error) = entry.meta_error.clone() {
+        rows.push(DemoDetailRow {
+            label: meta_error_label(lang).to_owned(),
+            value: error,
+        });
+    }
     rows
+}
+
+/// 「详情」里 meta 读失败那一行的字段标签（九语闭集）。
+fn meta_error_label(lang: Language) -> &'static str {
+    match lang {
+        Language::ZhCn => "meta 读失败",
+        Language::EnUs => "meta read failed",
+        Language::FrFr => "échec de lecture du meta",
+        Language::EsEs => "fallo de lectura de meta",
+        Language::PtBr => "falha ao ler o meta",
+        Language::JaJp => "meta の読み込み失敗",
+        Language::KoKr => "meta 읽기 실패",
+        Language::RuRu => "ошибка чтения meta",
+        Language::DeDe => "Meta-Lesefehler",
+    }
+}
+
+/// 后台扫描未完成时演示分类末尾那行置灰提示（九语闭集）。
+fn demo_scanning_label(lang: Language) -> &'static str {
+    match lang {
+        Language::ZhCn => "正在扫描演示…",
+        Language::EnUs => "Scanning demos…",
+        Language::FrFr => "Analyse des démos…",
+        Language::EsEs => "Analizando demos…",
+        Language::PtBr => "Analisando demos…",
+        Language::JaJp => "デモをスキャン中…",
+        Language::KoKr => "데모 스캔 중…",
+        Language::RuRu => "Сканирование демо…",
+        Language::DeDe => "Demos werden geprüft…",
+    }
 }
 
 /// 展开区高度估算（px，界面层据此把卡片长高、本行架板与下方
@@ -2157,6 +2346,7 @@ mod tests {
             author: None,
             genre: genre.map(ToOwned::to_owned),
             meta: DemoMeta::default(),
+            meta_error: None,
             bpm: 120.0,
             bars: 0,
             duration_secs: 0.0,
@@ -2495,6 +2685,7 @@ mod tests {
         let rows = demo_rows_matching_with_blocked(
             &entries,
             &scan.blocked,
+            false,
             crate::cli::Language::ZhCn,
             "",
         );
@@ -2512,6 +2703,7 @@ mod tests {
         let rows = demo_rows_matching_with_blocked(
             &entries,
             &scan.blocked,
+            false,
             crate::cli::Language::ZhCn,
             "读不了",
         );
@@ -2813,5 +3005,180 @@ mod tests {
             data.recent.iter().any(|entry| !entry.exists),
             "失效条目必须保留为 exists=false 的行"
         );
+    }
+
+    /// T-FIX-510 判据①：扫描**派发**在返回时不允许有任何读盘；扫描本体在
+    /// 后台线程里跑。用闸门把工作线程卡在"还没开始"的状态上再断言。
+    #[test]
+    fn demo_scan_is_dispatched_before_any_read() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let dir = demo_scan_dir("async");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = std::sync::Arc::new(AtomicBool::new(false));
+        let started_scan = std::sync::Arc::clone(&started);
+        let gate = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let gate_worker = std::sync::Arc::clone(&gate);
+        let dispatched_at = std::time::Instant::now();
+        spawn_demo_scan_with(
+            move |scan| {
+                let _ = tx.send(scan);
+            },
+            move |_dir: &Path| {
+                // 先卡住：派发方必须在"工作线程还没进来"时就已经返回。
+                gate_worker.wait();
+                started_scan.store(true, Ordering::SeqCst);
+                DemoScan {
+                    entries: Vec::new(),
+                    blocked: Vec::new(),
+                }
+            },
+            dir.clone(),
+        );
+        let dispatch = dispatched_at.elapsed();
+        assert!(
+            dispatch < std::time::Duration::from_millis(50),
+            "派发必须立即返回，实测 {dispatch:?}"
+        );
+        assert!(
+            !started.load(Ordering::SeqCst),
+            "派发返回时扫描还没开始（更没有读盘）"
+        );
+        gate.wait();
+        rx.recv_timeout(std::time::Duration::from_secs(5))
+            .expect("后台必须把结果交回来");
+        assert!(started.load(Ordering::SeqCst), "扫描确实在后台跑过");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// T-FIX-510 判据②：后台未完成时演示分类末尾有一条置灰的"正在扫描演示…"，
+    /// 完成（`loading = false`）后它消失 —— ⛔ 不冒充一条真 demo。
+    #[test]
+    fn demos_category_shows_a_disabled_scanning_row_while_loading() {
+        let loading_rows =
+            demo_rows_matching_with_blocked(&[], &[], true, crate::cli::Language::ZhCn, "");
+        assert_eq!(loading_rows.len(), 1, "骨架期只有那一条提示行");
+        let row = &loading_rows[0];
+        assert!(!row.enabled, "提示行必须点不动");
+        assert_eq!(row.entry_index, None, "提示行没有可打开的下标");
+        assert!(
+            row.label.contains("正在扫描演示"),
+            "提示行文字必须是「正在扫描演示…」，实测 {:?}",
+            row.label
+        );
+        let landed_rows =
+            demo_rows_matching_with_blocked(&[], &[], false, crate::cli::Language::ZhCn, "");
+        assert!(landed_rows.is_empty(), "扫完且没有 demo ⇒ 不剩提示行");
+    }
+
+    /// T-FIX-510 判据③：旁挂 meta 坏 ⇒ 详情里有一行"meta 读失败：原因"，
+    /// 旁挂不存在 ⇒ `meta_error` 保持 `None`（"没写"不是失败）。
+    #[test]
+    fn meta_failure_is_a_detail_row_not_a_silent_default() {
+        let dir = demo_scan_dir("meta");
+        let project = yeban_model::samples::filled_project();
+        let bytes = yeban_model::container::write_project_container(
+            &project,
+            &[],
+            &std::collections::BTreeMap::new(),
+        )
+        .expect("写容器");
+        std::fs::write(dir.join("bad.yeban"), &bytes).expect("写坏 meta 的 demo");
+        std::fs::write(dir.join("bad.meta.json"), b"{ not json").expect("写坏 meta");
+        std::fs::write(dir.join("clean.yeban"), &bytes).expect("写无 meta 的 demo");
+
+        let scan = scan_demos(&dir);
+        assert_eq!(
+            scan.entries.len(),
+            2,
+            "两条 demo 都进清单（meta 坏不影响容器）"
+        );
+        let bad = scan
+            .entries
+            .iter()
+            .find(|entry| entry.title == project.title && entry.meta_error.is_some())
+            .expect("坏 meta 的条目必须带 meta_error");
+        let rows = demo_detail_rows(crate::cli::Language::ZhCn, bad);
+        let error_row = rows
+            .iter()
+            .find(|row| row.label == "meta 读失败")
+            .expect("详情里必须有 meta 读失败那是一行");
+        assert!(
+            error_row.value.contains("解析失败"),
+            "错误行必须写原因，实测 {:?}",
+            error_row.value
+        );
+        let clean = scan
+            .entries
+            .iter()
+            .find(|entry| entry.meta_error.is_none())
+            .expect("没有旁挂文件的 demo 不该带 meta_error");
+        let rows = demo_detail_rows(crate::cli::Language::ZhCn, clean);
+        assert!(
+            !rows.iter().any(|row| row.label == "meta 读失败"),
+            "没有旁挂文件 ⇒ 详情不列失败行（那是没写、不是坏）"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// T-FIX-510 判据④（场景）：20 条合法 demo ＋ 20 条 ≥1 MiB 的超大文件 ＋
+    /// 1 条坏容器 ＋ 1 张坏封面。派发必须在预算内返回（首帧不被演示读盘拖住），
+    /// 扫完时坏容器/超大文件各有可见置灰行，坏封面留在条目上等 UI 侧报错。
+    #[test]
+    fn dispatch_stays_cheap_with_twenty_large_demos() {
+        let dir = demo_scan_dir("scenario");
+        let project = yeban_model::samples::filled_project();
+        let bytes = yeban_model::container::write_project_container(
+            &project,
+            &[],
+            &std::collections::BTreeMap::new(),
+        )
+        .expect("写容器");
+        for index in 0..20 {
+            std::fs::write(dir.join(format!("ok{index:02}.yeban")), &bytes).expect("写合法 demo");
+            let big = dir.join(format!("big{index:02}.yeban"));
+            let file = std::fs::File::create(&big).expect("建大文件");
+            file.set_len(DEMO_LIST_MAX_BYTES + 1).expect("设置长度");
+            drop(file);
+        }
+        std::fs::write(dir.join("broken.yeban"), b"x").expect("写坏容器");
+        std::fs::write(dir.join("ok00.png"), b"not a png").expect("写坏封面");
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let dispatched_at = std::time::Instant::now();
+        spawn_demo_scan(dir.clone(), move |scan| {
+            let _ = tx.send(scan);
+        });
+        let dispatch = dispatched_at.elapsed();
+        assert!(
+            dispatch < std::time::Duration::from_millis(200),
+            "20 条 ≥1 MiB 在场时派发仍必须在预算内返回，实测 {dispatch:?}"
+        );
+        let scan = rx
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("后台扫描必须在预算内交回");
+        assert_eq!(scan.entries.len(), 20, "20 条合法 demo 必须全进清单");
+        let labels: Vec<&str> = scan
+            .blocked
+            .iter()
+            .map(|blocked| blocked.label.as_str())
+            .collect();
+        assert!(
+            labels.contains(&"broken"),
+            "坏容器必须有自己的置灰行：{labels:?}"
+        );
+        assert_eq!(
+            scan.blocked.len(),
+            21,
+            "20 条超大 + 1 条坏容器各一条置灰行，实测 {labels:?}"
+        );
+        let cover = scan.entries[0].cover.clone();
+        assert!(
+            cover
+                .path()
+                .is_some_and(|path| path.ends_with("ok00.png")),
+            "坏封面仍必须被条目发现（解码失败由 UI 侧回执）"
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

@@ -224,6 +224,7 @@ fn gather_collects_demos_and_templates() {
         author: None,
         genre: None,
         meta: DemoMeta::default(),
+        meta_error: None,
         bpm: filled.bpm,
         bars: 0,
         duration_secs: 0.0,
@@ -811,6 +812,15 @@ fn startup_chooser_live_window_flow() {
     // ---- 5. 演示工程：文件型 demo 以未命名副本打开 -------------------------
     ui.set_startup_chooser_open(true);
     ui.invoke_startup_category_selected(2);
+    // 扫描在后台跑（T-FIX-510）：这里没有事件循环，用判据钩子把结果搬进来。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !yeban_app::host::poll_startup_demo_scan_for_test(ui) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "后台演示扫描必须落地（骨架态不能一直挂着）"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     let rows = ui.get_startup_rows();
     let filled = yeban_model::samples::filled_project();
     let demo_index = rows
