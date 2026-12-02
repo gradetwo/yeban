@@ -534,6 +534,9 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
             .borrow_mut()
             .mark_applied(EditMark::from_display(&undo_port.display()));
         engine.engine_handle().borrow_mut().stop();
+        // ⭐ `T-FIX-268`：启动第一次 `reload` 的音频注入报告也要进界面；桌面双击启动
+        // 的用户看不到终端，不能只靠 `eprintln!`。装配期窗口已经建好，直接投递。
+        engine.announce_audio_clip_skips(&ui, &project_rc.borrow());
     }
     // -----------------------------------------------------------------------
     // 设备腿（本票）：把这一代引擎真的交给声卡 —— **真实时钟驱动音频线程**

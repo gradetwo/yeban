@@ -50,6 +50,7 @@ use yeban_engine::mixer::MonitorBus;
 use yeban_engine::transport::TransportReading;
 use yeban_model::{EntityId, YebanProjectV1};
 
+use crate::audio_inject::AudioClipReport;
 use crate::bridge::{CurrentScene, DEFAULT_TRACK_COLOR, RgbColor, TrackHeightLayout, ViewState};
 use crate::cli::Language;
 use crate::engine_host::{
@@ -9063,6 +9064,12 @@ pub struct ProductionLoop {
     /// ⭐ `T-FIX-1122`：本轮播放是否已因"越过工程结尾"自动停过 —— 防每跳重复发
     /// `Stop` / 刷回执。`!running`（停住）那一跳重置，用户重新起播后可再次触发。
     end_stop_fired: bool,
+    /// ⭐ `T-FIX-268`：最近一次**已经投到界面**（或已确认为空）的音频注入报告修订号。
+    ///
+    /// 60 Hz 心跳每跳都会读 [`EngineHost::audio_clip_report`]，但报告只在
+    /// `reload` / `publish_project` 时换修订号。没有这一格，同一条"片段没发声"
+    /// 会每跳重弹提示条（用户关掉又弹回来）。`None` = 还没投递过任何一份报告。
+    last_audio_clip_report_revision: Option<u64>,
 }
 
 /// 端点看护状态（T-FIX-225）。全部是**控制面**数字，不进实时路径。
@@ -9206,6 +9213,9 @@ impl ProductionLoop {
         project_dir: Option<&std::path::Path>,
     ) -> Result<Self, EngineHostError> {
         let mut engine = EngineHost::new();
+        // ⭐ `T-FIX-268`：GUI 用提示条展示音频注入跳过原因，不再把同一段诊断直写
+        // stderr（与 TUI 的 `set_quiet_diagnostics(true)` 同一条"独占窗口"口径）。
+        engine.set_quiet_diagnostics(true);
         if let Some(source) = audio_source {
             engine.set_audio_asset_source(source);
         }
@@ -9235,6 +9245,7 @@ impl ProductionLoop {
             transport_dropped_seen: 0,
             scene_applied_seen: 0,
             end_stop_fired: false,
+            last_audio_clip_report_revision: None,
         })
     }
 
@@ -9256,6 +9267,7 @@ impl ProductionLoop {
             transport_dropped_seen: 0,
             scene_applied_seen: 0,
             end_stop_fired: false,
+            last_audio_clip_report_revision: None,
         }
     }
 
@@ -9535,6 +9547,42 @@ impl ProductionLoop {
         self.engine.borrow().should_publish(mark)
     }
 
+    /// ⭐ `T-FIX-268`：把**最近一次**音频注入的跳过原因投到界面（同一份报告只投一次）。
+    ///
+    /// 调用点（三条 GUI 入口）：
+    /// - 装配点 [`Self::start_with_audio_source_and_project_dir`] 之后（`run_gui`）；
+    /// - [`Self::tick`] 的 `publish_project` 之后；
+    /// - [`PortOpenProject::open_archive_runtime`] 的 `reload` 成功之后。
+    ///
+    /// 修订号相同 ⇒ 已经投过（成功 / 空报告都算），不重复弹提示条；新的
+    /// `reload` / `publish_project` 会换修订号，才会再次检查。
+    ///
+    /// 返回 `true` = 本次真的写了提示条（判据用它断言"正常素材不产生噪声"）。
+    pub fn announce_audio_clip_skips(
+        &mut self,
+        ui: &MainWindow,
+        project: &yeban_model::YebanProjectV1,
+    ) -> bool {
+        let report = self.engine.borrow().audio_clip_report().clone();
+        if self.last_audio_clip_report_revision == Some(report.revision) {
+            return false;
+        }
+        self.last_audio_clip_report_revision = Some(report.revision);
+        let Some(text) = audio_clip_skip_notice(project, &report) else {
+            return false;
+        };
+        report_notice(ui, &text, true);
+        true
+    }
+
+    /// ⭐ `T-FIX-268`：引擎被整体清空（0 轨 / 无主总线工程）时忘掉上一份注入报告。
+    ///
+    /// 清空后 `EngineHost::new()` 的报告修订号从 0 重新开始；不重置这一格，下一份
+    /// 报告的修订号可能恰好与旧工程相同，于是跳过原因会被误当作"已经投过"。
+    pub fn forget_audio_clip_report_tracking(&mut self) {
+        self.last_audio_clip_report_revision = None;
+    }
+
     /// **一跳**（`run_gui` 的 16 ms 定时器体）。
     ///
     /// 顺序是契约，四步在**同一个** tick 上：
@@ -9706,6 +9754,11 @@ impl ProductionLoop {
         //   不阻塞），即使失败也不影响前三步的读数。
         let clip_launching = engine.is_clip_launching();
         drop(engine);
+        // ⭐ `T-FIX-268`：发布 / 心跳之后读同一份注入报告（修订号没变 ⇒ 不重复弹）。
+        // `project` 只在"标记变了"的那一跳是 `Some`；没有工程可发布时不读报告。
+        if let Some(project) = project {
+            self.announce_audio_clip_skips(ui, project);
+        }
         if let Some(applied) = scene_applied {
             if applied > self.scene_applied_seen {
                 self.scene_applied_seen = applied;
@@ -14639,7 +14692,11 @@ impl PortOpenProject {
                         // 设备腿先放掉（与 `EngineHost::reload` 的第 1.5 步同款），再清空内容。
                         let _ = engine.borrow_mut().close_device();
                         *engine.borrow_mut() = EngineHost::new();
+                        // ⭐ `T-FIX-268`：新宿主同样走 GUI 的提示条口径，不恢复 stderr 直写。
+                        engine.borrow_mut().set_quiet_diagnostics(true);
                     }
+                    // ⭐ `T-FIX-268`：新宿主从修订 0 重新开始 ⇒ 忘掉旧工程的报告去重读数。
+                    production.borrow_mut().forget_audio_clip_report_tracking();
                     // 界面必须停在停止态（与装配点 `ProductionLoop::start` 失败后那一条同款；
                     // `TransportReading::cold` 的 `state` 不是 running ⇒ `playing: false`）。
                     let reading = engine.borrow().transport();
@@ -14678,6 +14735,11 @@ impl PortOpenProject {
                             // 停止态（`ProductionLoop::start` 的文档第 ① 条）。⛔ 不 stop 会让
                             // `playing: false` 的界面背后真的在跑。
                             engine.borrow_mut().stop();
+                            // ⭐ `T-FIX-268`：换工程后的第一份注入报告也要进界面；这里还在
+                            // `with_project` 闭包里，`project` 是端口借出的那一份，只读。
+                            production
+                                .borrow_mut()
+                                .announce_audio_clip_skips(ui, project);
                             // ⭐ **换工程后把设备腿接回去**。离线导出不经过设备腿，所以它会
                             // 一直是好的；实时播放这条腿则必须在 `reload` 之后显式重开。
                             // 只在换工程前设备腿活跃时重开：启动时就没声卡的机器不去反复试，
@@ -19309,6 +19371,104 @@ fn report_commit_rejected_in_roll(ui: &MainWindow, action: CommitRejectionAction
     report_commit_rejected(ui, action);
     let text = ui.get_toast_message();
     ui.set_roll_edit_status(text);
+}
+
+/// ⭐ `T-FIX-268`：把一次音频注入报告里的**跳过原因**写成一条用户能读的提示。
+///
+/// 为什么不能只靠 `eprintln!`：桌面双击启动的用户看不到终端；时间线上明明有音频
+/// 片段、播放却静默无声，会被误判成引擎/声卡坏了。这里把
+/// [`crate::audio_inject::AudioClipSkip`] 的逐条原因接到既有提示条通道
+/// （[`report_notice`]）。
+///
+/// 两类文案分开：
+/// - **整份素材级**（解码失败 / 声道或 PCM 形状非法 / 采样率被引擎拒绝）：素材本身
+///   不可播放，所有引用它的片段都不会发声 ⇒ 提示重新导入或换素材；
+/// - **片段级**（会话资产池缺字节 / 重采样失败）：素材还在工程里，只是这一次引擎
+///   没拿到可播放的字节 ⇒ 提示片段仍在时间线上、但本次播放无声。
+///
+/// 报告为空（没有音频片段 / 全部注入成功）⇒ `None`，正常素材不会产生噪声提示。
+#[must_use]
+pub fn audio_clip_skip_notice(
+    project: &yeban_model::YebanProjectV1,
+    report: &AudioClipReport,
+) -> Option<String> {
+    if report.skipped.is_empty() {
+        return None;
+    }
+    let mut asset_level = Vec::new();
+    let mut clip_level = Vec::new();
+    for skip in &report.skipped {
+        let label = audio_clip_label(project, &skip.asset);
+        let line = format!("{label}：{}", skip.reason);
+        if is_asset_level_audio_skip(&skip.reason) {
+            asset_level.push(line);
+        } else {
+            clip_level.push(line);
+        }
+    }
+    let mut parts = Vec::new();
+    if !asset_level.is_empty() {
+        parts.push(format!(
+            "音频素材无法解码或格式不受支持（整份素材都不会发声）：{}。请重新导入或换一份素材。",
+            asset_level.join("；")
+        ));
+    }
+    if !clip_level.is_empty() {
+        parts.push(format!(
+            "音频片段缺少可播放的字节或重采样失败（片段仍在时间线上，但这次播放不会有声音）：{}。\
+             请检查会话素材池，或重新导入这份素材。",
+            clip_level.join("；")
+        ));
+    }
+    Some(format!(
+        "音频注入有 {} 份素材未发声：{}（报告 revision {}）",
+        report.skipped.len(),
+        parts.join("；"),
+        report.revision
+    ))
+}
+
+/// 一条跳过的素材在界面上的名字：优先列出引用它的片段名（确定性键序）。
+fn audio_clip_label(project: &yeban_model::YebanProjectV1, asset: &str) -> String {
+    let names: Vec<String> = project
+        .clip_pool
+        .values()
+        .filter(|entry| {
+            matches!(
+                &entry.content,
+                yeban_model::project::ClipContent::Audio { asset: hash, .. }
+                    if hash.as_str() == asset
+            )
+        })
+        .map(|entry| {
+            if entry.name.trim().is_empty() {
+                "未命名音频片段".to_owned()
+            } else {
+                entry.name.clone()
+            }
+        })
+        .collect();
+    let short: String = asset.chars().take(12).collect();
+    if names.is_empty() {
+        format!("素材 {short}")
+    } else {
+        format!("「{}」（素材 {short}）", names.join("、"))
+    }
+}
+
+/// 跳过原因是"整份素材不可播放"还是"这一份素材本次没拿到字节/没重采样成"。
+///
+/// 分类只用于选择用户文案，不改报告数据；因此即使未来新增原因文本，最坏也只是
+/// 归到片段级文案，不会把失败静默吞掉。
+fn is_asset_level_audio_skip(reason: &str) -> bool {
+    let lower = reason.to_ascii_lowercase();
+    reason.starts_with("解码失败")
+        || reason.contains("声道")
+        || reason.contains("半帧")
+        || reason.contains("采样率")
+        || lower.contains("channel count")
+        || lower.contains("interleaved")
+        || lower.contains("sample rate")
 }
 
 /// 通用可见回执（**唯一落点**：提示条 ＋ 模块回执行同时写，⛔ 不各写一份）。
