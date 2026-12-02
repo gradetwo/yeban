@@ -43,7 +43,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr as _;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
@@ -6312,7 +6312,7 @@ fn the_tool_surface_binds_two_different_samplers_and_query_reads_them_back() {
     let rhythm = id(3).to_canonical_string();
     let (mut dispatcher, auth) = dispatcher_with(&project, &scratch.join("bind.yeban"));
 
-    // ---- ① tools/list：48 个工具，逐字（T-FIX-832：默认分页，翻页收齐） ----
+    // ---- ① tools/list：50 个工具，逐字（T-FIX-832：默认分页，翻页收齐） ----
     let mut tools: Vec<Value> = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
@@ -6334,8 +6334,8 @@ fn the_tool_surface_binds_two_different_samplers_and_query_reads_them_back() {
     assert_eq!(tools.len(), TOOL_COUNT, "工具面条数必须等于 TOOL_COUNT");
     assert_eq!(
         tools.len(),
-        48,
-        "`#220` 的逐字读数曾是 22；`#290` 新增 `yeban_launch_scene` ⇒ 23；`#345` 新增 `yeban_import_midi` ⇒ 24；`ADR-0030` 新增 `yeban_export_stems` ⇒ 25；审计 `N13` 新增 `yeban_list_instruments` ⇒ 26；插件宿主一期新增 `yeban_scan_plugins` 与 `yeban_load_plugin` ⇒ 28；SVS 新增 `synthesize_singing` 与 `svs_job` ⇒ 30；夜半原生预制新增 `yeban_list_presets` / `yeban_apply_preset` / `yeban_save_preset` / `yeban_preset_bypass` ⇒ 34；songmap 新增 `get_song_overview` ⇒ 35；ARA 宿主新增 `yeban_ara_bind` / `yeban_ara_query` / `yeban_ara_render` ⇒ 38；OTCP 新增 `yeban_correct_pitch` / `yeban_correct_pitch_job` / `yeban_correct_pitch_notes` ⇒ 41；MoveTrack 新增 `yeban_move_track` ⇒ 42；songmap 新增 `compare_song_snapshots` ⇒ 43；自动相位对齐新增 `yeban_auto_align_tracks` ⇒ 44；鼓机一期新增 `yeban_generate_drum_pattern` ⇒ 45；P1-10 补 `yeban_ara_unbind` ⇒ 46；T-FIX-1145 补 Logic/ALS 导出 ⇒ 48"
+        50,
+        "`#220` 的逐字读数曾是 22；`#290` 新增 `yeban_launch_scene` ⇒ 23；`#345` 新增 `yeban_import_midi` ⇒ 24；`ADR-0030` 新增 `yeban_export_stems` ⇒ 25；审计 `N13` 新增 `yeban_list_instruments` ⇒ 26；插件宿主一期新增 `yeban_scan_plugins` 与 `yeban_load_plugin` ⇒ 28；SVS 新增 `synthesize_singing` 与 `svs_job` ⇒ 30；夜半原生预制新增 `yeban_list_presets` / `yeban_apply_preset` / `yeban_save_preset` / `yeban_preset_bypass` ⇒ 34；songmap 新增 `get_song_overview` ⇒ 35；ARA 宿主新增 `yeban_ara_bind` / `yeban_ara_query` / `yeban_ara_render` ⇒ 38；OTCP 新增 `yeban_correct_pitch` / `yeban_correct_pitch_job` / `yeban_correct_pitch_notes` ⇒ 41；MoveTrack 新增 `yeban_move_track` ⇒ 42；songmap 新增 `compare_song_snapshots` ⇒ 43；自动相位对齐新增 `yeban_auto_align_tracks` ⇒ 44；鼓机一期新增 `yeban_generate_drum_pattern` ⇒ 45；P1-10 补 `yeban_ara_unbind` ⇒ 46；T-FIX-1145 补 Logic/ALS 导出 ⇒ 48；T-FIX-2004726 新增 `yeban_render_master_start` / `yeban_render_master_status` ⇒ 50"
     );
 
     // ---- ② `yeban_edit_notes` 的 kind 表：与 `OP_KINDS` 逐字同序 ----
@@ -10896,4 +10896,270 @@ fn master_fader_before_the_limiter_cannot_clip_the_export() {
         "[master-fader] +2 dB clipped = {}，+4 dB clipped = {}（修复前应为大正数，修复后恒 0）",
         counts[0], counts[1]
     );
+}
+
+// ---------------------------------------------------------------------------
+// 异步任务身份与可续查状态（T-FIX-657）
+// ---------------------------------------------------------------------------
+
+/// 轮询状态直到任务离开 `rendering`；超时就让判据红（不允许永远等）。
+fn wait_for_render(dispatcher: &mut Dispatcher, auth: &str, render_id: &str) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let result = call_tool(
+            dispatcher,
+            auth,
+            "yeban_render_master_status",
+            json!({"renderId": render_id}),
+        );
+        assert_eq!(result["status"], "success", "状态查询不应失败: {result}");
+        let data = &result["data"];
+        if data["state"] != "rendering" {
+            return data.clone();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "异步渲染在 30 s 内没有进入终态，renderId = {render_id}: {data}"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn async_render_returns_immediately_and_matches_the_sync_bytes() {
+    let scratch = Scratch::new("async-sync-bytes");
+    let project = project(&Spec::default());
+    let (mut dispatcher, auth) = dispatcher_with(&project, &scratch.join("project.yeban"));
+    let async_path = scratch.join("async.wav");
+    let sync_path = scratch.join("sync.wav");
+
+    let started = Instant::now();
+    let start = call_tool(
+        &mut dispatcher,
+        &auth,
+        "yeban_render_master_start",
+        json!({
+            "format": "wav",
+            "sampleRate": 48000,
+            "path": async_path.display().to_string(),
+        }),
+    );
+    let elapsed = started.elapsed();
+    assert_eq!(start["status"], "success", "{start}");
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "启动必须立即返回 renderId，实测 {elapsed:?}"
+    );
+    let render_id = start["data"]["renderId"]
+        .as_str()
+        .expect("启动响应必须有 renderId");
+    assert_eq!(start["data"]["state"], "rendering");
+    assert_eq!(start["data"]["phase"], "master");
+    assert_eq!(start["data"]["contributions"]["enabled"], false);
+    assert_eq!(start["data"]["contributions"]["extraRenders"], 0);
+
+    // 启动后立刻查一次：小夹具可能已经完成；仍在跑时必须能读到进行中阶段。
+    let first_status = call_tool(
+        &mut dispatcher,
+        &auth,
+        "yeban_render_master_status",
+        json!({"renderId": render_id}),
+    );
+    assert_eq!(first_status["status"], "success", "{first_status}");
+    if first_status["data"]["state"] == "rendering" {
+        assert!(
+            ["master", "contributions", "writing"]
+                .contains(&first_status["data"]["phase"].as_str().unwrap_or_default()),
+            "进行中必须有阶段: {first_status}"
+        );
+    }
+
+    let status = wait_for_render(&mut dispatcher, &auth, render_id);
+    assert_eq!(status["state"], "done", "{status}");
+    assert_eq!(status["phase"], "done");
+    let async_data = &status["result"];
+    assert_eq!(async_data["rendered"], true, "{async_data}");
+    assert_eq!(
+        async_data["path"].as_str(),
+        Some(async_path.to_string_lossy().as_ref())
+    );
+    assert!(
+        async_data["sha256"].as_str().is_some(),
+        "done 必须给 sha256: {async_data}"
+    );
+    let phase_names: Vec<&str> = status["phaseHistory"]
+        .as_array()
+        .expect("phaseHistory 必须是数组")
+        .iter()
+        .filter_map(|step| step["phase"].as_str())
+        .collect();
+    for phase in ["master", "writing", "done"] {
+        assert!(
+            phase_names.contains(&phase),
+            "阶段历史缺少 `{phase}`: {phase_names:?}"
+        );
+    }
+
+    // 同工程、同一注入时钟下的同步渲染：路径不同，字节与哈希必须相同。
+    let sync = call(
+        &mut dispatcher,
+        &auth,
+        json!({
+            "format": "wav",
+            "sampleRate": 48000,
+            "path": sync_path.display().to_string(),
+        }),
+    );
+    assert_eq!(sync["status"], "success", "{sync}");
+    assert_eq!(sync["data"]["sha256"], async_data["sha256"]);
+    assert_eq!(sync["data"]["masterDigest"], async_data["masterDigest"]);
+    assert_eq!(sync["data"]["bytes"], async_data["bytes"]);
+    let async_bytes = fs::read(&async_path).expect("读异步产物");
+    let sync_bytes = fs::read(&sync_path).expect("读同步产物");
+    assert_eq!(
+        async_bytes, sync_bytes,
+        "异步任务完成后的写盘字节必须与同步渲染逐字节相同"
+    );
+    assert_eq!(
+        file_sha256(&async_path),
+        async_data["sha256"].as_str().expect("sha256")
+    );
+}
+
+#[test]
+fn async_contributions_expose_the_extra_render_cost_and_phase() {
+    let scratch = Scratch::new("async-contributions");
+    let project = two_track_clip_project(-3.0, -9.0);
+    let (mut dispatcher, auth) = dispatcher_with(&project, &scratch.join("project.yeban"));
+    let output = scratch.join("async-contributions.wav");
+    let start = call_tool(
+        &mut dispatcher,
+        &auth,
+        "yeban_render_master_start",
+        json!({
+            "format": "wav",
+            "sampleRate": 48000,
+            "path": output.display().to_string(),
+            "contributions": true,
+        }),
+    );
+    assert_eq!(start["status"], "success", "{start}");
+    let render_id = start["data"]["renderId"]
+        .as_str()
+        .expect("启动响应必须有 renderId");
+    let contributions = &start["data"]["contributions"];
+    assert_eq!(contributions["enabled"], true, "{contributions}");
+    assert_eq!(contributions["mode"], "perTrackRerender");
+    assert_eq!(contributions["tracksTotal"], 2);
+    assert_eq!(contributions["extraRenders"], 3);
+    assert!(
+        contributions["costNote"]
+            .as_str()
+            .is_some_and(|note| note.contains("baseline") && note.contains("unmuted")),
+        "成本说明必须明示基线 + 逐轨额外渲染: {contributions}"
+    );
+
+    let status = wait_for_render(&mut dispatcher, &auth, render_id);
+    assert_eq!(status["state"], "done", "{status}");
+    let contributions = &status["contributions"];
+    assert_eq!(contributions["mode"], "perTrackRerender");
+    assert_eq!(contributions["extraRenders"], 3);
+    assert_eq!(contributions["extraRendersCompleted"], 3);
+    assert_eq!(contributions["tracksCompleted"], 2);
+    assert!(
+        status["phaseHistory"]
+            .as_array()
+            .expect("phaseHistory")
+            .iter()
+            .any(|step| step["phase"] == "contributions"),
+        "状态阶段必须能看见逐轨贡献阶段: {status}"
+    );
+    let result = &status["result"];
+    assert_eq!(result["contributions"].as_array().map(Vec::len), Some(2));
+    assert_eq!(result["contributionsBasis"]["renders"], 3);
+}
+
+#[test]
+fn unknown_render_id_is_a_loud_error_with_a_corrective_payload() {
+    let scratch = Scratch::new("unknown-render-id");
+    let project = project(&Spec::default());
+    let (mut dispatcher, auth) = dispatcher_with(&project, &scratch.join("project.yeban"));
+    let result = call_tool(
+        &mut dispatcher,
+        &auth,
+        "yeban_render_master_status",
+        json!({"renderId": "01J8ZR00000000000000NOPE"}),
+    );
+    assert_eq!(result["status"], "error", "{result}");
+    assert_eq!(result["error"]["code"], "ENTITY_NOT_FOUND", "{result}");
+    assert_eq!(result["error"]["data"]["reason"], "renderNotFound");
+    assert_eq!(
+        result["error"]["data"]["renderId"],
+        "01J8ZR00000000000000NOPE"
+    );
+    assert!(
+        result["error"]["data"]["knownRenderIds"]
+            .as_array()
+            .is_some(),
+        "未知 id 的报错必须给出已知任务清单"
+    );
+    assert!(
+        result["error"]["data"]["correctiveHint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("yeban_render_master_start")),
+        "报错必须带可修正信息: {result}"
+    );
+}
+
+#[test]
+fn failed_render_task_reports_a_reason_instead_of_a_fake_success() {
+    let scratch = Scratch::new("failed-render-task");
+    let project = project(&Spec::default());
+    let (mut dispatcher, auth) = dispatcher_with(&project, &scratch.join("project.yeban"));
+    let blocked = scratch.join("master.wav");
+    fs::create_dir_all(&blocked).expect("把目标路径做成目录");
+    let start = call_tool(
+        &mut dispatcher,
+        &auth,
+        "yeban_render_master_start",
+        json!({
+            "format": "wav",
+            "sampleRate": 48000,
+            "path": blocked.display().to_string(),
+        }),
+    );
+    assert_eq!(start["status"], "success", "{start}");
+    let render_id = start["data"]["renderId"]
+        .as_str()
+        .expect("启动响应必须有 renderId");
+    let status = wait_for_render(&mut dispatcher, &auth, render_id);
+    assert_eq!(status["state"], "failed", "{status}");
+    assert_eq!(status["phase"], "failed");
+    let reason = &status["reason"];
+    // T-FIX-2004726 适配（原单只列 IO_ERROR / DISK_FULL）：T-FIX-1023（2026-11-30）
+    // 给全部落盘加了共享输出路径门，目录目标在写盘前就被 `outputPathIsDirectory`
+    // 以 INVALID_PARAMETER_RANGE 拒绝 —— 同步 `yeban_render_master` 对同一输入
+    // 也是这个码，异步 reason 与同步错误一致才是本判据的要点。
+    assert!(
+        ["IO_ERROR", "DISK_FULL", "INVALID_PARAMETER_RANGE"]
+            .contains(&reason["code"].as_str().unwrap_or_default()),
+        "失败 reason 必须带真实错误码: {reason}"
+    );
+    assert!(
+        reason["message"]
+            .as_str()
+            .is_some_and(|message| !message.is_empty()),
+        "失败 reason 必须有 message: {reason}"
+    );
+    assert!(
+        reason["correctiveHint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("yeban_render_master_start")),
+        "失败 reason 必须给修正方向: {reason}"
+    );
+    assert!(
+        status.get("result").is_none(),
+        "失败任务不得带成功 result: {status}"
+    );
+    assert!(blocked.is_dir(), "失败任务不得把目录目标悄悄改写成文件");
 }

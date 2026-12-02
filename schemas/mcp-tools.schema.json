@@ -84,7 +84,9 @@
             "yeban_auto_align_tracks",
             "yeban_generate_drum_pattern",
             "yeban_export_logic",
-            "yeban_export_als"
+            "yeban_export_als",
+            "yeban_render_master_start",
+            "yeban_render_master_status"
           ]
         },
         "arguments": {
@@ -1012,6 +1014,44 @@
             "properties": {
               "arguments": {
                 "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_export_als"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_render_master_start"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_render_master_start"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_render_master_status"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_render_master_status"
               }
             }
           }
@@ -2851,6 +2891,107 @@
           },
           "required": [
             "path"
+          ]
+        },
+        "yeban_render_master_start": {
+          "additionalProperties": false,
+          "description": "启动异步母带渲染并立即返回 renderId。参数与 yeban_render_master 完全一致；contributions:true 的成本 = 1 次基线 + 每条未静音非 master 轨各 1 次额外渲染。",
+          "properties": {
+            "contributions": {
+              "description": "⭐ `ADR-0020`: 逐轨贡献读数。缺省 false = 不额外渲染 (`data.contributions` 不出现, 写盘字节与加这个实参之前逐字节相同)。true = 对每条非 master 轨各渲染一次\"只静音该轨\", 在 `data.contributions[]` 报 `{trackId, name, alreadyMuted, deltaRmsDbfs, deltaPeakDbfs}` (两次**未归一化**母带逐样本差的 RMS / 峰值, dBFS; 逐样本无差异或渲染前已静音 ⇒ null), 口径见 `data.contributionsBasis`。⛔ 不改写盘字节; 成本 = 1 + 未静音轨数 次额外渲染。与 `startTick` / `endTick` 同给 ⇒ INVALID_PARAMETER_RANGE (贡献是全程口径, 与区间没有合成语义)",
+              "type": "boolean"
+            },
+            "dryRun": {
+              "description": "只读模拟校验: 只做参数与领域合法性校验, 不改任何状态",
+              "type": "boolean",
+              "default": false
+            },
+            "durationSeconds": {
+              "description": "⭐ 显式总时长 (秒, 有限且 > 0)。帧数 = round(秒 × sampleRate) (请求的采样率, ⛔ 不是工程采样率)。与 `frames` 二选一 (同给必须一致); 换算后 0 帧或超过 172800000 帧 ⇒ 显式拒绝",
+              "type": "number"
+            },
+            "endTick": {
+              "description": "⭐ 部分渲染区间终点 (tick, ≥ 0, 右开)。语义与校验见 `startTick`; 缺省 = 本次全程渲染的末端",
+              "type": "integer"
+            },
+            "format": {
+              "description": "输出容器/编码 (wav / rf64 / bw64)",
+              "type": "string"
+            },
+            "frames": {
+              "description": "⭐ 显式总帧数 (整数, 1..=172800000 即 1 小时 @ 48 kHz)。缺省 = 按工程末端推导 (默认路径, 与加这个实参之前逐字节相同)。⭐ 用途: 把本工具与 CLI `--export-wav --wav-frames` 的帧数**逐帧**对齐 (帧数是 `#250` 的 `C1` 判据\"两侧同 masterDigest\"的六个前置条件之一)。与 `durationSeconds` 二选一: 同给必须指向同一个帧数, 否则 INVALID_PARAMETER_RANGE。大于工程末端 ⇒ 末尾补静音; 小于 ⇒ 裁掉末端",
+              "type": "integer"
+            },
+            "idempotencyKey": {
+              "description": "幂等重放键: 同一个非空键的第二次调用不执行工具, 直接返回首次结果的缓存; 该响应是 `{\"replayed\":true,\"response\":…}` 信封 (契约 `definitions.ReplayedToolResponse`), 而不是裸 `ToolResponse`; 空串按未提供处理; 作用域 = 工具名 + 键 (缓存键 `<工具名>:<idempotencyKey>`) ⇒ 不同工具复用同一个键**不会**互相命中",
+              "maxLength": 256,
+              "type": "string"
+            },
+            "masteringClipper": {
+              "description": "⭐ C-1 软削波段 (响度目标施加级的**增能**一级): 只与 `targetLufs` 同给时生效 (单独给 ⇒ INVALID_PARAMETER_RANGE, 没有施加级可挂)。给了目标时流程 = clipper 先按本段参数降 crest → 增益伺服补剩余增益 → 真峰值上限 −1.0 dBTP 兜底 (与母带链 / CLI 同一条 `ExportPreset::apply` 复测闭环, ⛔ 不另起第二套伺服)。对象子键全可选, 缺省 = 器件缺省: `driveDb` [0, 24] 缺省 6 (输入驱动, 决定削多少瞬态) / `ceilingDb` [−6, 0] 缺省 −1 (削波渐近线) / `kneeDb` [0, 6] 缺省 3 (软膝宽度) / `mix` [0, 1] 缺省 1 (干湿比; ⚠ 它是**响度可达性开关**不只是音质旋钮: mix<1 时有 (1−mix) 的干声绕过削波器、真峰值回落, `targetLufs` 可能物理上到不了 —— 回执 `data.loudness.reachableIntegratedLufs` 给出当前参数的可达上限, `data.loudness.reachability` 在目标越过上限时给 cause/shortfallDb/remedies) / `oversample` 1|2|4|8 缺省 4。未知子键 / 非数字 / 越界 ⇒ INVALID_PARAMETER_RANGE 并点名子键。回执: `data.loudness.masteringClipper` 回显实际参数、`data.loudness.crestReductionDb` 报削掉的 crest (dB)、`data.request.masteringClipper` 同步回显; 不给本实参 ⇒ 施加级与今天逐位一致",
+              "type": "object"
+            },
+            "maxSampleFiles": {
+              "description": "⭐ 每条采样器轨最多读多少个**不同**样本文件（去重后）；缺省 1024，`0` = 不限。与 `yeban_load_sfz.maxSampleFiles` **同一份**解析实现与同一套缺省值。逐轨记账（一次渲染内已解码 PCM 跨轨共享）。截断如实进 `data.sources[].sampler.sampleReadsTruncated` + `sampleTruncation` + `sampleFailures`，预算本身在 `data.request.sampleLimits` 与 `sampler.sampleLimits` 回显",
+              "type": "integer"
+            },
+            "maxSampleFrames": {
+              "description": "⭐ 每条采样器轨最多读入多少帧（合计，按**解码后**规模算）；缺省 134217728，`0` = 不限。为什么缺省是 134217728：2026-11-18 起缺省取 2^27，等于 256 MiB 单文件门以 16-bit 单声道计的帧数 ⇒ 任何过单文件门的文件必过本门，本门只约束同轨多文件合计。此前缺省 64000000 的来历：八百万帧只够 181 s 单声道，而真实乐器一件就要 4–37 M 帧（VSCO-2-CE 实测：FHornSus 12.66 M / SViolinVib 18.59 M / GM-StylePerc 36.82 M）⇒ 旧缺省下 `FHornSus` 报 `regions=29 samples=17 silent=12`，而采样器轨**没有正弦回退**，那 12 个音区就是数字静音。逐轨记账；已解码 PCM 由一次渲染内的共享池复用 ⇒ 峰值内存 ≈ 全部**不同**样本之和（本仓 12 件乐器实测 157.7 M 帧 ≈ 630 MB）",
+              "type": "integer"
+            },
+            "normalize": {
+              "description": "是否做峰值归一化 (目标满量程)",
+              "type": "boolean"
+            },
+            "path": {
+              "maxLength": 1024,
+              "description": "输出路径; 缺省为 <工程文件 stem>.master.<format> (与工程同目录)",
+              "type": "string"
+            },
+            "sampleRate": {
+              "description": "输出采样率 (Hz); ⭐ 缺省 = 工程采样率 (`audio_config.sample_rate`), 原样导出不必给、也不重采样; 显式给出且与工程不一致时由 rubato sinc 重采样 (ARCH-DSP-002); 非法值 (非正/非有限/超范围) 仍显式拒绝",
+              "type": "integer"
+            },
+            "startTick": {
+              "description": "⭐ 部分渲染区间起点 (tick, ≥ 0, 左闭)。与 `endTick` 一起圈定区间: 真区间渲染 —— 计划只按区间帧数编译, 音源 seek 到起点再从该帧起渲 (成本 ≈ 一次区间渲染, ⛔ 不是先渲全程再切)。起点语义: 跨起点的音符由内置引擎音源预滚追补发声、与全程同段一致, 起点前已结束内容的尾音不带入; 内容全部源于区间内时产物与全程产物同区间切片逐字节相同 (TPDF 抖动同相位)。缺省 = 工程起点 (0); 只给一端时另一端取工程首/尾。回执 `data.renderRange` 回显请求的 tick 与实际帧区间; `peak` / `loudness` 等统计与 `targetLufs` 施加全部只算区间。负数 / 小数 / `startTick >= endTick` / 与 `contributions` 同给 ⇒ INVALID_PARAMETER_RANGE; 换算成帧后为空或超出工程总长 ⇒ RENDER_FAILED 且不落盘",
+              "type": "integer"
+            },
+            "targetLufs": {
+              "description": "响度目标 (LUFS, ITU-R BS.1770-4 门限积分; 闭区间 [−70, 0])。给了就**施加增益**去够它: 与 CLI `--loudness-target` 同一份伺服 (增益 = 目标 − 实测, 真峰值上限 −1.0 dBTP 让步, 上限回显在 `data.request.truePeakCeilingDbtp`), 施加后按 ±0.5 LU 容差复测判定。施加结果在 `data.loudness` (`appliedGainDb` / `gainBound` / `beforeGainLufs`); 已达标时增益恒为 0、产物逐字节不变。施加后仍未达标 ⇒ RENDER_FAILED, 报文带 `reasonKind` 原因分类与可执行诊断 (上限绑定时含 `suggestedTrimDb`); 不给则只报实测读数 (默认路径)。先降 crest 再补增益见 `masteringClipper`",
+              "type": "number"
+            },
+            "threads": {
+              "description": "⭐ 审评 2026-10-31（P1-1）: 显式渲染线程数（正整数）。缺省 = 多线程默认路径（可用并行度；Nightfall v1）。给了就透传给渲染器；输出与单线程逐字节相同（固定顺序汇聚，与线程数无关）。0 / 负数 / 非整数 ⇒ INVALID_PARAMETER_RANGE。`data.request.threads` 回显请求值（缺省为 null）",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "format"
+          ],
+          "type": "object",
+          "title": "yeban_render_master_start"
+        },
+        "yeban_render_master_status": {
+          "title": "yeban_render_master_status",
+          "type": "object",
+          "additionalProperties": false,
+          "description": "按 renderId 查询异步渲染任务。state=rendering/done/failed；done 的 result 与同步 yeban_render_master 的 data 同形；failed 的 reason 带 code/message/data/correctiveHint。未知 renderId ⇒ ENTITY_NOT_FOUND。",
+          "properties": {
+            "renderId": {
+              "type": "string",
+              "description": "yeban_render_master_start 返回的任务身份；未知 id 响亮失败（ENTITY_NOT_FOUND / renderNotFound）"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "renderId"
           ]
         }
       }

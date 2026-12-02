@@ -5101,6 +5101,35 @@ pub fn track_contributions(
     now_ms: u64,
     assets: &dyn AssetStore,
 ) -> Result<Vec<TrackContribution>, Fault> {
+    track_contributions_with_progress(
+        project,
+        project_path,
+        master,
+        request,
+        now_ms,
+        assets,
+        &mut |_, _, _, _| {},
+    )
+}
+
+/// 与 [`track_contributions`] 同一条实现，额外在每个非 master 轨开始处理前回调
+/// `(已处理轨数, 非 master 轨总数, 已完成的额外渲染数, 当前轨名)`。
+///
+/// 异步任务用它把 `phase:"contributions"` 的逐轨进度写进状态；同步路径用上面的
+/// 包装（空回调），**渲染口径与字节结果完全不变**。
+///
+/// # Errors
+///
+/// 同 [`track_contributions`]。
+pub fn track_contributions_with_progress(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    master: &RenderArtifact,
+    request: &RenderRequest,
+    now_ms: u64,
+    assets: &dyn AssetStore,
+    progress: &mut dyn FnMut(usize, usize, usize, &str),
+) -> Result<Vec<TrackContribution>, Fault> {
     let basis = RenderRequest {
         format_index: request.format_index,
         sample_rate: request.sample_rate,
@@ -5125,11 +5154,21 @@ pub fn track_contributions(
     let baseline = build(project, project_path, &basis, now_ms, assets)?;
     let reference = decode_master_payload(&baseline)?;
     let mut rows = Vec::with_capacity(project.tracks.len());
+    let total_tracks = project.tracks.len().saturating_sub(1);
+    let mut tracks_processed = 0_usize;
+    // 基线那一次已经完成；下面每渲染一条未静音轨再 +1。
+    let mut extra_renders_completed = 1_usize;
     // `tracks` 是 `BTreeMap` ⇒ 行序是身份的确定序（跨进程/跨重启一致）[MODEL-AST-003]。
     for (&track_id, track) in &project.tracks {
         if track_id == project.master_bus_track_id {
             continue;
         }
+        progress(
+            tracks_processed,
+            total_tracks,
+            extra_renders_completed,
+            &track.name,
+        );
         if track.mute {
             // 渲染**之前**就已经静音 ⇒ "拿掉它"没有可测的变化，⛔ 不假装量过。
             rows.push(TrackContribution {
@@ -5139,6 +5178,7 @@ pub fn track_contributions(
                 delta_rms_dbfs: None,
                 delta_peak_dbfs: None,
             });
+            tracks_processed = tracks_processed.saturating_add(1);
             continue;
         }
         let mut muted_project = project.clone();
@@ -5157,6 +5197,8 @@ pub fn track_contributions(
             delta_rms_dbfs,
             delta_peak_dbfs,
         });
+        tracks_processed = tracks_processed.saturating_add(1);
+        extra_renders_completed = extra_renders_completed.saturating_add(1);
     }
     Ok(rows)
 }

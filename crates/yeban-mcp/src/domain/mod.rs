@@ -34,6 +34,7 @@
 //! | [`macros`] | `yeban_set_macro` 的宏与级联自动化展开 |
 //! | [`proposal`] | 提案记录（Musical PR 的可追溯性） |
 //! | [`render`] | `yeban_render_master` 的参数校验 **+ 真渲染**（`yeban-render` 接线、原子落盘） |
+//! | [`render_task`] | `yeban_render_master_start` / `_status` 的任务身份、阶段与可续查状态（后台执行同一渲染路径） |
 //! | [`render_math`] | 渲染的**零第三方依赖**纯逻辑（tick→帧、归一化、包络、日历），本机可单独验证 |
 //! | [`render_clip_math`] | 音频片段装配的**零第三方依赖**纯逻辑（帧落位、增益合成、声道矩阵、重采样判定、延迟裁剪、魔数嗅探），本机可单独验证 |
 //! | [`ids`] | 确定性夹具身份（让 `dryRun` 预览与真调用逐字节相同） |
@@ -84,6 +85,7 @@ pub mod record_wav;
 pub mod render;
 pub mod render_clip_math;
 pub mod render_math;
+pub mod render_task;
 // ⭐ `#271`：采样器路径的根推导（MCP 不能依赖 `yeban-app`，这里与 app 同口径重算）。
 mod sample_roots;
 // ⭐ `#290`：场景启动的领域面（只解析 + 排队；引擎由形态 A 的宿主经 attach 口接上）。
@@ -353,6 +355,12 @@ pub struct Domain {
     sfz_instruments: BTreeMap<u64, sfz::SfzLoad>,
     /// 下一个 `instrumentId`（单调；从 1 开始，`0` 从不出现 ⇒ 客户端可把它当"未提供"）。
     sfz_next_id: u64,
+    /// **会话内异步母带渲染任务**（`yeban_render_master_start` 的登记表），键 = `renderId`。
+    ///
+    /// 与 SFZ / ARA registry 同属**会话运行态**（`MODEL-ISO-001` 第 2 层），但不随
+    /// 打开 / 关闭工程清空：后台任务可能仍在写盘，清掉会让调用方永远查不到自己的
+    /// 任务；终态记录保留给客户端超时后的续查。
+    render_tasks: render_task::TaskRegistry,
     /// **会话内嵌的用户预制副本**（设计稿 §5）：打开工程时从容器
     /// `presets/user/*.json` 条目读进来的已解析预制，键 = 预制标识。
     ///
@@ -415,6 +423,7 @@ impl Domain {
             now_ms: Some(0),
             sfz_instruments: BTreeMap::new(),
             sfz_next_id: 1,
+            render_tasks: render_task::TaskRegistry::default(),
             embedded_presets: BTreeMap::new(),
             ara_sessions: BTreeMap::new(),
             ara_session_bytes: BTreeMap::new(),
@@ -1010,6 +1019,24 @@ impl Domain {
             .map(Vec::as_slice)
     }
 
+    /// 会话 CAS 池的**所有权快照**（异步渲染线程用；线程不能借 `Domain`）。
+    ///
+    /// 只克隆当前活跃工程的池；没有活跃工程时为空。快照与工程快照取自同一
+    /// 时刻，因此后台渲染看到的是启动那一刻的一致视图。
+    #[must_use]
+    pub fn asset_snapshot(&self) -> BTreeMap<AssetHash, Vec<u8>> {
+        self.active
+            .as_ref()
+            .map(|active| active.assets.clone())
+            .unwrap_or_default()
+    }
+
+    /// 异步渲染任务表（只读；状态查询与判据用）。
+    #[must_use]
+    pub const fn render_tasks(&self) -> &render_task::TaskRegistry {
+        &self.render_tasks
+    }
+
     /// 把一份资产放进**会话 CAS 池**（`ARCH-SEC-003` 的 `assets/{sha256}`）。
     ///
     /// 内容寻址：哈希由字节**算出**并作为返回值/池键，**不接受**调用方声明的哈希 ——
@@ -1602,6 +1629,18 @@ pub enum Plan {
         /// 已编码的容器字节 + 全部实测数字。
         artifact: Box<render::RenderArtifact>,
     },
+    /// `yeban_render_master_start`：已校验的请求（`apply` 才启动后台线程）
+    RenderMasterStart {
+        /// 与同步工具同一份校验产物。
+        request: Box<render::RenderRequest>,
+        /// 启动时即可见的逐轨贡献成本。
+        contributions: render_task::ContributionsPlan,
+    },
+    /// `yeban_render_master_status`：按 `renderId` 读任务状态（只读）
+    RenderMasterStatus {
+        /// 已解析且确认存在的任务身份。
+        render_id: String,
+    },
     /// `yeban_undo` [ADR-0001 **D45**]
     Undo {
         /// 请求的步数（已校验 ≥ 1）。
@@ -1905,6 +1944,8 @@ impl Plan {
             Self::Merge { .. } => "merge",
             Self::Reject { .. } => "reject",
             Self::RenderMaster { .. } => "render",
+            Self::RenderMasterStart { .. } => "render_start",
+            Self::RenderMasterStatus { .. } => "render_status",
             Self::Undo { .. } => "undo",
             Self::Redo { .. } => "redo",
             Self::EditAutomation { .. } => "edit_automation",
@@ -1978,6 +2019,8 @@ impl Plan {
             | Self::Diagnostics { .. }
             | Self::Reject { .. }
             | Self::RenderMaster { .. }
+            | Self::RenderMasterStart { .. }
+            | Self::RenderMasterStatus { .. }
             // 引擎/会话读数是**只读**的。
             | Self::EngineState { .. }
             // 未合并提案清单也**只读**（不动工程、不动提案记录）。
@@ -2079,6 +2122,8 @@ impl Plan {
             | Self::PhaseAlignAuto { .. }
             | Self::Reject { .. }
             | Self::RenderMaster { .. }
+            | Self::RenderMasterStart { .. }
+            | Self::RenderMasterStatus { .. }
             // 引擎/会话读数是**只读**的。
             | Self::EngineState { .. }
             // 未合并提案清单也**只读**（不动工程、不动提案记录）。
@@ -2276,6 +2321,8 @@ impl Plan {
             | Self::OtcpDeliver { .. }
             | Self::Reject { .. }
             | Self::RenderMaster { .. }
+            | Self::RenderMasterStart { .. }
+            | Self::RenderMasterStatus { .. }
             | Self::EngineState { .. }
             | Self::ListProposals { .. }
             | Self::ListInstruments { .. }
@@ -2653,6 +2700,35 @@ impl Plan {
                         preview.insert(key, value);
                     }
                 }
+            }
+            Self::RenderMasterStart {
+                request,
+                contributions,
+            } => {
+                // dryRun **不启动线程、不渲染**：只回显已校验请求与成本预告。
+                preview.insert("request".to_owned(), request.to_value());
+                preview.insert("wouldStartRenderTask".to_owned(), Value::from(true));
+                preview.insert(
+                    "contributions".to_owned(),
+                    contributions.to_value(0, 0, None),
+                );
+                preview.insert(
+                    "note".to_owned(),
+                    Value::from(
+                        "dryRun validates and previews only; it does not start a background render \
+                         task and does not write a file.",
+                    ),
+                );
+            }
+            Self::RenderMasterStatus { render_id } => {
+                let record = domain.render_tasks.get(render_id).unwrap_or_else(|| {
+                    // `plan_status` 已确认存在；这里只是同一把锁的另一读点。
+                    unreachable!("render task disappeared between plan and describe")
+                });
+                preview.insert(
+                    "renderTask".to_owned(),
+                    render_task::lock(&record).snapshot(),
+                );
             }
             Self::Undo {
                 steps,
@@ -3435,6 +3511,8 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_edit_notes" => plan_edit_notes(domain, call),
         "yeban_set_macro" => plan_set_macro(domain, call),
         "yeban_render_master" => plan_render_master(domain, call),
+        "yeban_render_master_start" => plan_render_master_start(domain, call),
+        "yeban_render_master_status" => plan_render_master_status(domain, call),
         "yeban_merge_proposal" => plan_merge(domain, call),
         "yeban_reject_proposal" => plan_reject(domain, call),
         "yeban_undo" => plan_undo(domain, call),
@@ -6723,6 +6801,38 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     })
 }
 
+/// `yeban_render_master_start`：只校验参数并算出成本预告；**不渲染、不落盘**。
+///
+/// 真正的后台启动在 [`apply_render_start`]；因此 `dryRun` 不启动线程。
+fn plan_render_master_start(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    let project = require_active(domain)?;
+    // 与同步 `plan_render_master` 同一份 `render::validate_with_sample_rate`
+    //（`sampleRate` 可选、省略时回落工程采样率）：异步路径与同步路径的参数语义
+    // 不可能漂移。输出路径护栏也在 `render::build` 里复用同一条，不在本层另写一套。
+    let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
+    let contributions = render_task::ContributionsPlan::for_project(project, &request);
+    Ok(Plan::RenderMasterStart {
+        request: Box::new(request),
+        contributions,
+    })
+}
+
+/// `yeban_render_master_status`：按 `renderId` 找任务；未知 id 必须响亮失败。
+fn plan_render_master_status(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    let render_id = arg_str(call, "renderId").ok_or_else(|| {
+        Fault::domain(
+            ErrorCode::InvalidParameterRange,
+            "yeban_render_master_status 需要非空字符串 renderId",
+        )
+    })?;
+    if domain.render_tasks.get(render_id).is_none() {
+        return Err(render_not_found(domain, render_id));
+    }
+    Ok(Plan::RenderMasterStatus {
+        render_id: render_id.to_owned(),
+    })
+}
+
 /// `yeban_merge_proposal`。
 fn plan_merge(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // 活跃工程前提先于参数/提案查找：没有工程时，merge 的语义是“没有可合并的工程”，
@@ -8786,6 +8896,8 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::Diagnostics { .. }
         | Plan::Reject { .. }
         | Plan::RenderMaster { .. }
+        | Plan::RenderMasterStart { .. }
+        | Plan::RenderMasterStatus { .. }
         | Plan::EngineState { .. }
         | Plan::LaunchScene { .. }
         | Plan::ListProposals { .. }
@@ -8888,6 +9000,11 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         Plan::RenderMaster { artifact } => {
             apply_render(*artifact, render_pending_attachment(domain))
         }
+        Plan::RenderMasterStart {
+            request,
+            contributions,
+        } => apply_render_start(domain, *request, contributions),
+        Plan::RenderMasterStatus { render_id } => apply_render_status(domain, &render_id),
         Plan::Undo { steps, .. } => apply_undo(domain, steps),
         Plan::Redo { steps, .. } => apply_redo(domain, steps),
         // 宿主动作（`ROAD-M4-008` 选项 (a) 第二片）：`plan` 永不产出它，只有
@@ -9159,6 +9276,130 @@ fn apply_render(
         }
     }
     apply_export_artifact(&artifact.path, &artifact.bytes, data)
+}
+
+/// `yeban_render_master_start` 的施加：生成任务身份并启动后台线程，**立即返回**。
+///
+/// 工程、资产池、已校验请求、时钟都在启动时刻取一致快照；后台线程只持有这份
+/// 快照，不借 `Domain`。线程执行的是与同步工具相同的 `render::build` / 逐轨贡献
+/// / `apply_render`，因此完成后 `result.path` / `result.sha256` 与同步渲染一致。
+fn apply_render_start(
+    domain: &mut Domain,
+    request: render::RenderRequest,
+    contributions: render_task::ContributionsPlan,
+) -> Result<ToolResponse, Fault> {
+    let project = require_active(domain)?.clone();
+    let project_path = domain
+        .active_path()
+        .ok_or_else(no_active_project)?
+        .to_path_buf();
+    let now_ms = domain.now_ms();
+    let assets = domain.asset_snapshot();
+    let render_id = EntityId::new().to_canonical_string();
+    let request_value = request.to_value();
+    let contributions_value = contributions.to_value(0, 0, None);
+    let state = render_task::TaskState::new(render_id.clone(), now_ms, contributions);
+    let task = domain.render_tasks.insert(state);
+    let worker_task = Arc::clone(&task);
+    let spawned = std::thread::Builder::new()
+        .name(format!("yeban-render-{render_id}"))
+        .spawn(move || {
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                perform_render_task(
+                    &project,
+                    &project_path,
+                    &request,
+                    now_ms,
+                    &assets,
+                    &worker_task,
+                )
+            }));
+            let mut state = render_task::lock(&worker_task);
+            match outcome {
+                Ok(Ok(data)) => state.mark_done(data),
+                Ok(Err(fault)) => state.mark_failed(render_task::failure_from_fault(&fault)),
+                Err(_) => state.mark_failed(render_task::panic_reason()),
+            }
+        });
+    if let Err(error) = spawned {
+        domain.render_tasks.remove(&render_id);
+        return Err(Fault::domain_with_data(
+            ErrorCode::RenderFailed,
+            format!("无法启动渲染后台线程: {error}"),
+            render_task::spawn_failure_reason(&error.to_string()),
+        ));
+    }
+    Ok(ToolResponse::success(serde_json::json!({
+        "renderId": render_id,
+        "state": "rendering",
+        "phase": "master",
+        "contributions": contributions_value,
+        "request": request_value,
+        "statusTool": "yeban_render_master_status",
+        "pollAfterMs": 1000,
+        "note": "The render runs in the background. Query yeban_render_master_status with this \
+                 renderId; never infer completion from a client timeout.",
+    })))
+}
+
+/// 后台线程的一次完整渲染（与同步 `yeban_render_master` 同一实现）。
+fn perform_render_task(
+    project: &YebanProjectV1,
+    project_path: &std::path::Path,
+    request: &render::RenderRequest,
+    now_ms: u64,
+    assets: &std::collections::BTreeMap<AssetHash, Vec<u8>>,
+    task: &Arc<std::sync::Mutex<render_task::TaskState>>,
+) -> Result<Value, Fault> {
+    render_task::lock(task).set_phase(render_task::Phase::Master);
+    let mut artifact = render::build(project, project_path, request, now_ms, assets)?;
+    if request.contributions {
+        render_task::lock(task).set_phase(render_task::Phase::Contributions);
+        artifact.contributions = Some(render::track_contributions_with_progress(
+            project,
+            project_path,
+            &artifact,
+            request,
+            now_ms,
+            assets,
+            &mut |tracks_completed, _tracks_total, extra_renders_completed, current_track| {
+                render_task::lock(task).set_contribution_progress(
+                    extra_renders_completed,
+                    tracks_completed,
+                    current_track,
+                );
+            },
+        )?);
+    }
+    render_task::lock(task).set_phase(render_task::Phase::Writing);
+    match apply_render(artifact, None)?.with_commit_model("none") {
+        ToolResponse::Success { data } => Ok(data),
+        ToolResponse::Failure { .. } => unreachable!("apply_render 只返回成功"),
+    }
+}
+
+/// `yeban_render_master_status` 的施加：读任务快照（未知 id 已在 `plan` 响亮失败）。
+fn apply_render_status(domain: &Domain, render_id: &str) -> Result<ToolResponse, Fault> {
+    let task = domain
+        .render_tasks
+        .get(render_id)
+        .ok_or_else(|| render_not_found(domain, render_id))?;
+    Ok(ToolResponse::success(render_task::lock(&task).snapshot()))
+}
+
+/// `RENDER_NOT_FOUND` 的载荷（带上已知 `renderId` 与修正方向）。
+fn render_not_found(domain: &Domain, render_id: &str) -> Fault {
+    Fault::domain_with_data(
+        ErrorCode::EntityNotFound,
+        format!("renderId `{render_id}` 不存在"),
+        serde_json::json!({
+            "reason": "renderNotFound",
+            "renderId": render_id,
+            "knownRenderIds": domain.render_tasks.ids(),
+            "correctiveHint": "先用 yeban_render_master_start 启动渲染并保存返回的 renderId；\
+                               未知 id 不会被静默等待或当成成功。",
+        }),
+    )
 }
 
 /// 保存回执的未合并提案读数：数量、可寻址 id，并说明主分支内容没有因保存而改变。
@@ -11779,6 +12020,16 @@ mod tests {
                 "yeban_render_master",
                 serde_json::json!({"format": "wav", "sampleRate": 48000}),
             ),
+            // T-FIX-657：异步启动只规划（不渲染、不启动线程）；状态查未知 id
+            // 必须响亮 `ENTITY_NOT_FOUND`（见下面的 match 分支）。
+            (
+                "yeban_render_master_start",
+                serde_json::json!({"format": "wav", "sampleRate": 48000}),
+            ),
+            (
+                "yeban_render_master_status",
+                serde_json::json!({"renderId": EntityId::new().to_canonical_string()}),
+            ),
             (
                 "yeban_merge_proposal",
                 serde_json::json!({"proposalId": EntityId::new().to_canonical_string(), "commitMessage": "m"}),
@@ -12123,6 +12374,11 @@ mod tests {
                         rendered.contains("engineUnavailable"),
                         "没有引擎必须带结构化 reason: {rendered}"
                     );
+                }
+                "yeban_render_master_status" => {
+                    // 随机 id 在空任务表里不存在 ⇒ 响亮 ENTITY_NOT_FOUND。
+                    let fault = outcome.expect_err("未知 renderId");
+                    assert_eq!(fault.domain_code(), Some(ErrorCode::EntityNotFound));
                 }
                 "yeban_render_sfz_wav" => {
                     // 这个夹具**没有**装载过乐器 ⇒ 规划阶段响亮拒绝（不是 -32005，
