@@ -9,7 +9,8 @@ use sha2::{Digest as _, Sha256};
 use yeban_app::demo_download::{
     CancelFlag, DEMOS, DemoSpec, DownloadError, DownloadEvent, DownloadOutcome, ExpectedKind,
     cached_cover, cached_project, cover_url, download_demo, download_to, download_to_expected,
-    encode_segment, is_complete, is_cover_downloaded, is_downloaded, looks_like_cover, part_path,
+    encode_segment, is_complete, is_cover_downloaded, is_downloaded, looks_like_container,
+    looks_like_cover, part_path,
     project_url,
 };
 
@@ -34,6 +35,50 @@ fn fixture_spec(body: &[u8]) -> DemoSpec {
         size_bytes: body.len() as u64,
         sha256,
     }
+}
+
+/// 一个真实可装载的 `.yeban` 容器（工程 + 空 history，不含资产）。
+fn valid_container() -> Vec<u8> {
+    let project = yeban_model::samples::filled_project();
+    yeban_model::container::write_project_container(
+        &project,
+        &[],
+        &std::collections::BTreeMap::new(),
+    )
+    .expect("写合法容器")
+}
+
+/// 用真实文件路径跑公开的 `looks_like_container`（判据不复制 ZIP 解析逻辑）。
+fn looks_like_container_body(bytes: &[u8]) -> bool {
+    let root = temp_root("precheck");
+    let path = root.join("container.yeban");
+    std::fs::write(&path, bytes).expect("写预检夹具");
+    let ok = looks_like_container(&path);
+    let _ = std::fs::remove_dir_all(&root);
+    ok
+}
+
+/// 把首个中央目录头签名 `PK\x01\x02` 改坏，保留文件头与 EOCD。
+fn corrupt_central_directory(bytes: &[u8]) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    let at = bytes
+        .windows(4)
+        .position(|window| window == b"PK\x01\x02")
+        .expect("合法容器必须有中央目录");
+    bytes[at..at + 4].copy_from_slice(b"BAD!");
+    bytes
+}
+
+/// 翻转中央目录前的一个数据字节：长度不变、中央目录仍可解析，但摘要变了。
+fn mutate_payload_byte(bytes: &[u8]) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    let at = bytes
+        .windows(4)
+        .position(|window| window == b"PK\x01\x02")
+        .expect("合法容器必须有中央目录");
+    let target = at.checked_sub(1).expect("中央目录前必须有数据");
+    bytes[target] ^= 0x01;
+    bytes
 }
 
 /// 起一个只回答 `requests` 次的极简 HTTP 服务器；返回 (基址, 收到的请求路径列表句柄)。
@@ -221,15 +266,23 @@ fn manifest_lists_eight_unique_demos() {
 /// 当成功放行（正式文件落位）；绿态必须返回 `ChecksumMismatch` 且不留文件。
 #[test]
 fn substituted_container_with_matching_size_is_rejected_by_sha256() {
-    let expected_body = b"PK\x03\x04AAAA-original";
-    let served_body = b"PK\x03\x04BBBB-original";
+    let expected_body = valid_container();
+    let served_body = mutate_payload_byte(&expected_body);
     assert_eq!(
         expected_body.len(),
         served_body.len(),
         "夹具必须同长，只测摘要"
     );
-    let spec = fixture_spec(expected_body);
-    let (base, _seen) = serve(served_body.to_vec(), 1);
+    assert!(
+        looks_like_container_body(&expected_body),
+        "期望体必须是合法容器"
+    );
+    assert!(
+        looks_like_container_body(&served_body),
+        "服务体必须是合法容器"
+    );
+    let spec = fixture_spec(&expected_body);
+    let (base, _seen) = serve(served_body, 1);
     let root = temp_root("sha-substitution");
     let target = root.join("demo").join("substitution.yeban");
     let url = format!("{base}/demo/substitution.yeban");
@@ -250,7 +303,7 @@ fn substituted_container_with_matching_size_is_rejected_by_sha256() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// T-FIX-2003143：截断但仍是合法 ZIP（魔数可读）的文件必须按大小拒绝。
+/// T-FIX-2003143：字节数不足、但魔数可读的响应必须先按大小拒绝。
 ///
 /// 旧实现只看 `PK\x03\x04`，这种“可读的短文件”会被当成成功；本判据要求
 /// `SizeMismatch`，且事件终态恰好一次 Failed。
@@ -312,7 +365,7 @@ fn missing_integrity_is_a_loud_preflight_failure() {
 
 #[test]
 fn download_reports_monotonic_progress_and_lands_the_file() {
-    let body = b"PK\x03\x04fake-container-bytes".to_vec();
+    let body = valid_container();
     let spec = fixture_spec(&body);
     let (base, seen) = serve(body.clone(), 1);
     let root = temp_root("ok");
@@ -328,6 +381,7 @@ fn download_reports_monotonic_progress_and_lands_the_file() {
     assert!(target.is_file(), "正式文件必须落位");
     assert!(!part_path(&target).exists(), "半成品必须已改名，不留 .part");
     assert_eq!(std::fs::read(&target).unwrap(), body);
+    assert!(looks_like_container(&target), "合法容器必须通过结构预检");
     assert_eq!(seen.lock().unwrap().as_slice(), ["/demo/a.yeban"]);
 
     let progresses: Vec<(u64, Option<u64>)> = events
@@ -361,6 +415,53 @@ fn corrupt_payload_is_rejected_and_leaves_no_file() {
     assert_eq!(error.0, DownloadError::Corrupt);
     assert!(!target.exists(), "校验失败不得留下正式文件");
     assert!(!part_path(&target).exists(), "校验失败不得留下半成品");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// T-FIX-638：魔数正确但 ZIP 结构被截断的响应必须判为 Corrupt，
+/// 不留正式文件 / `.part`，`is_downloaded` 也不得认它。
+#[test]
+fn truncated_magic_container_is_rejected_and_not_downloaded() {
+    let body = valid_container();
+    let truncated = body[..body.len() / 2].to_vec();
+    assert!(
+        truncated.starts_with(b"PK\x03\x04"),
+        "夹具必须以 ZIP 魔数开头"
+    );
+    let spec = fixture_spec(&truncated);
+    let (base, _seen) = serve(truncated, 1);
+    let root = temp_root("truncated-magic");
+    let target = root.join("demo").join("truncated-magic.yeban");
+    let url = format!("{base}/demo/truncated-magic.yeban");
+    let error = download_to(&url, &spec, &target, &CancelFlag::new(), |_| {})
+        .expect_err("截断容器必须被拒");
+    assert_eq!(error.0, DownloadError::Corrupt);
+    assert!(!target.exists(), "校验失败不得留下正式文件");
+    assert!(!part_path(&target).exists(), "校验失败不得留下半成品");
+    assert!(!is_downloaded(&root, &spec), "截断容器不得判为已下载");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// T-FIX-638：文件头与 EOCD 都在、只坏了中央目录签名的容器也必须拒绝。
+#[test]
+fn bad_central_directory_is_rejected_and_not_downloaded() {
+    let body = corrupt_central_directory(&valid_container());
+    assert!(body.starts_with(b"PK\x03\x04"), "夹具必须以 ZIP 魔数开头");
+    assert!(
+        !looks_like_container_body(&body),
+        "坏中央目录夹具本身必须预检失败"
+    );
+    let spec = fixture_spec(&body);
+    let (base, _seen) = serve(body, 1);
+    let root = temp_root("bad-central");
+    let target = root.join("demo").join("bad-central.yeban");
+    let url = format!("{base}/demo/bad-central.yeban");
+    let error = download_to(&url, &spec, &target, &CancelFlag::new(), |_| {})
+        .expect_err("坏中央目录必须被拒");
+    assert_eq!(error.0, DownloadError::Corrupt);
+    assert!(!target.exists(), "校验失败不得留下正式文件");
+    assert!(!part_path(&target).exists(), "校验失败不得留下半成品");
+    assert!(!is_downloaded(&root, &spec), "坏中央目录不得判为已下载");
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -398,7 +499,7 @@ fn mid_stream_read_failure_cleans_part_and_target() {
 
 #[test]
 fn rename_failure_cleans_part_and_keeps_target() {
-    let body = b"PK\x03\x04rename-failure".to_vec();
+    let body = valid_container();
     let spec = fixture_spec(&body);
     let (base, _seen) = serve(body, 1);
     let root = temp_root("rename-fail");
@@ -436,7 +537,8 @@ fn cancelled_download_cleans_up_partial_file() {
 #[test]
 fn network_failure_is_loud_and_retry_succeeds() {
     // 先指向一个没人监听的端口 ⇒ Network。
-    let spec = fixture_spec(b"PK\x03\x04retry-ok");
+    let body = valid_container();
+    let spec = fixture_spec(&body);
     let root = temp_root("net");
     let target = root.join("demo").join("d.yeban");
     let dead = "http://127.0.0.1:9/demo/d.yeban";
@@ -446,7 +548,7 @@ fn network_failure_is_loud_and_retry_succeeds() {
     assert!(!target.exists());
 
     // 再指向夹具 ⇒ 重试成功（同一个 target）。
-    let (base, _seen) = serve(b"PK\x03\x04retry-ok".to_vec(), 1);
+    let (base, _seen) = serve(body, 1);
     let url = format!("{base}/demo/d.yeban");
     download_to(&url, &spec, &target, &CancelFlag::new(), |_| {}).expect("重试必须成功");
     assert!(target.is_file());
@@ -460,7 +562,7 @@ fn network_failure_is_loud_and_retry_succeeds() {
 /// 一个字节都发不出去。本判据从夹具服务器**收到的请求行**读回线上路径。
 #[test]
 fn chinese_demo_paths_are_encoded_on_the_wire_and_download() {
-    let body = b"PK\x03\x04chinese-demo".to_vec();
+    let body = valid_container();
     let fixture = fixture_spec(&body);
     let (base, seen) = serve(body.clone(), 1);
     let root = temp_root("cn");
@@ -611,7 +713,7 @@ fn network_failure_removes_all_newly_created_empty_dirs() {
 /// IO 失败（改名）：目标已是目录 ⇒ rename(.part → 目录) 失败，终态 Failed 一次。
 #[test]
 fn rename_failure_ends_with_single_failed() {
-    let body = b"PK\x03\x04rename-target".to_vec();
+    let body = valid_container();
     let spec = fixture_spec(&body);
     let (base, _seen) = serve(body, 1);
     let root = temp_root("rename");
@@ -702,7 +804,7 @@ fn incomplete_download_ends_with_single_failed() {
 /// 成功路径终态不变：恰好一次 Finished，零 Failed、零 Cancelled。
 #[test]
 fn success_still_ends_with_single_finished_and_no_failed() {
-    let body = b"PK\x03\x04ok-terminal".to_vec();
+    let body = valid_container();
     let spec = fixture_spec(&body);
     let (base, _seen) = serve(body.clone(), 1);
     let root = temp_root("ok-terminal");
@@ -780,19 +882,20 @@ fn cancel_still_ends_with_single_cancelled_and_no_failed() {
 /// T-FIX-2003143：缓存判定也读清单登记大小，短文件不能冒充“已下载”。
 #[test]
 fn cached_project_must_match_declared_size() {
-    let spec = fixture_spec(b"PK\x03\x04expected-full-body");
+    let body = valid_container();
+    let spec = fixture_spec(&body);
     let root = temp_root("cached-size");
     let target = cached_project(&root, &spec);
     std::fs::create_dir_all(target.parent().expect("有父目录")).expect("建目录");
-    std::fs::write(&target, b"PK\x03\x04short").expect("写短容器");
+    std::fs::write(&target, &body[..body.len() / 2]).expect("写截断容器");
     assert!(
         !is_downloaded(&root, &spec),
         "短于清单大小的合法容器不得判为已下载"
     );
-    std::fs::write(&target, b"PK\x03\x04expected-full-body").expect("写完整夹具");
+    std::fs::write(&target, &body).expect("写完整夹具");
     assert!(
         is_downloaded(&root, &spec),
-        "大小与魔数都匹配才可判为已下载"
+        "大小与中央目录都匹配才可判为已下载"
     );
     let _ = std::fs::remove_dir_all(&root);
 }

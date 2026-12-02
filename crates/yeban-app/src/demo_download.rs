@@ -2,7 +2,7 @@
 //!
 //! 8 首 demo 常驻清单（名字/子目录/工程文件名/封面文件名）＋ 下载执行器：
 //! - 基址可用 `YEBAN_DEMOS_REMOTE_BASE` 覆盖（判据用本地夹具服务器，不依赖真 GitHub）；
-//! - 下载写**临时文件**，容器魔数 + 大小 + SHA-256 校验通过才 `rename` 成正式名
+//! - 下载写**临时文件**，大小 + ZIP 中央目录 + SHA-256 校验通过才 `rename` 成正式名
 //!   （半成品绝不冒充已下载）；期望值随清单入仓，缺失视为清单缺陷并响亮失败；
 //! - 进度事件单调递增；可取消（取消后不留任何文件）；失败带可重试的错误文本。
 //!
@@ -309,15 +309,24 @@ pub fn part_path(target: &Path) -> PathBuf {
     target.with_file_name(name)
 }
 
-/// 容器校验：ZIP 魔数 `PK\x03\x04`（`.yeban` 是自包含 ZIP 容器）。
+/// 容器校验：ZIP 中央目录可解析，且含工程容器必需的
+/// `project.json` / `history.dag` 两个条目。
 ///
-/// 拿不到 LFS 指针 size 时的兜底口径：**至少**能认出是容器；读不出魔数 ⇒ `Corrupt`。
+/// 只读中央目录，不解压资产；不再只看前 4 字节魔数，避免把
+/// `PK\x03\x04` 开头、后续截断或中央目录损坏的响应判成已下载。
 pub fn looks_like_container(path: &Path) -> bool {
-    let Ok(mut file) = std::fs::File::open(path) else {
+    let Ok(file) = std::fs::File::open(path) else {
         return false;
     };
-    let mut magic = [0u8; 4];
-    file.read_exact(&mut magic).is_ok() && magic == *b"PK\x03\x04"
+    let Ok(mut archive) = zip::ZipArchive::new(file) else {
+        return false;
+    };
+    archive
+        .by_name(yeban_model::container::PROJECT_JSON_NAME)
+        .is_ok()
+        && archive
+            .by_name(yeban_model::container::HISTORY_DAG_NAME)
+            .is_ok()
 }
 
 /// 封面校验：PNG 签名（`89 50 4E 47 0D 0A 1A 0A`）或 JPEG 起始（`FF D8 FF`）。
@@ -497,11 +506,11 @@ fn remove_empty_dirs(dirs: &[PathBuf]) {
     }
 }
 
-/// 同步下载到 `target`：临时文件 → 容器/大小/SHA-256 校验 → 改名。返回最终路径。
+/// 同步下载到 `target`：临时文件 → 大小/ZIP 中央目录/SHA-256 校验 → 改名。返回最终路径。
 ///
 /// `spec` 提供**入仓的期望完整性**（大小 + SHA-256）；参数是必填的，调用方
-/// 没有“不校验”的入口。下载边写边算 SHA-256，落盘后先查容器魔数，再对账
-/// 字节数与摘要；任何一项不符都删除半成品并返回可重试的错误，⛔ 不静默放行。
+/// 没有“不校验”的入口。下载边写边算 SHA-256，落盘后先对账字节数与 ZIP
+/// 中央目录，再验摘要；任何一项不符都删除半成品并返回可重试的错误，⛔ 不静默放行。
 ///
 /// `notify` 收到每一次 Progress；取消时返回 `Err(Cancelled)` 且**不留文件**；
 /// 每条失败路径在返回 `Err` 前恰好发一次 `DownloadEvent::Failed`（人读原因，
@@ -795,7 +804,7 @@ pub fn cached_project(root: &Path, spec: &DemoSpec) -> PathBuf {
 
 /// 已下载判定：正式文件存在、字节数与清单一致且是容器（半成品不算）。
 ///
-/// 这里只做便宜的元数据/魔数检查；SHA-256 在**下载时**硬校验（见
+/// 这里只做便宜的元数据/中央目录检查；SHA-256 在**下载时**硬校验（见
 /// [`download_to`]）。若缓存文件的字节数被改短，判据会把它当成未下载并重新下载。
 #[must_use]
 pub fn is_downloaded(root: &Path, spec: &DemoSpec) -> bool {
