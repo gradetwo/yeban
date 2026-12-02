@@ -1001,7 +1001,7 @@ fn cover_that_is_not_an_image_is_corrupt_and_leaves_no_file() {
 #[test]
 fn download_demo_completes_only_when_project_and_cover_both_land() {
     let root = temp_root("demo-complete");
-    let project = b"PK\x03\x04project-bytes".to_vec();
+    let project = valid_container();
     let spec = fixture_spec(&project);
     let png = b"\x89PNG\r\n\x1a\ncover-bytes".to_vec();
     let (base, seen) = serve_sequence(vec![(200, project.clone()), (200, png.clone())]);
@@ -1043,7 +1043,7 @@ fn download_demo_completes_only_when_project_and_cover_both_land() {
 #[test]
 fn cover_failure_keeps_the_project_and_reports_project_only() {
     let root = temp_root("demo-cover-fail");
-    let project = b"PK\x03\x04project-stays".to_vec();
+    let project = valid_container();
     let spec = fixture_spec(&project);
     let (base, _seen) =
         serve_sequence(vec![(200, project.clone()), (200, b"not a cover".to_vec())]);

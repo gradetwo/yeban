@@ -752,6 +752,17 @@ where
             ),
         ));
     }
+    if let Some(expected) = expected_integrity
+        && received != expected.size_bytes
+    {
+        return Err((
+            DownloadError::SizeMismatch,
+            format!(
+                "下载大小与清单不符：期望 {} 字节，实际 {received} 字节；文件可能被截断或替换，已丢弃，请重试。",
+                expected.size_bytes
+            ),
+        ));
+    }
     if !looks_like_expected(&part, expected_kind) {
         return Err((
             DownloadError::Corrupt,
@@ -764,15 +775,6 @@ where
     if let Some(expected) = expected_integrity {
         let digest = hasher.finalize();
         let actual_sha = hex_digest(&digest);
-        if received != expected.size_bytes {
-            return Err((
-                DownloadError::SizeMismatch,
-                format!(
-                    "下载大小与清单不符：期望 {} 字节，实际 {received} 字节；文件可能被截断或替换，已丢弃，请重试。",
-                    expected.size_bytes
-                ),
-            ));
-        }
         if !actual_sha.eq_ignore_ascii_case(expected.sha256) {
             return Err((
                 DownloadError::ChecksumMismatch,
