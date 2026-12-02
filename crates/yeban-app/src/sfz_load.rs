@@ -1225,6 +1225,8 @@ pub fn classify_sample_failure(path: &Path, error: &WavError) -> SampleReadFailu
         WavError::Hound(_)
         | WavError::Io { .. }
         | WavError::FormatMismatch { .. }
+        | WavError::BudgetExceeded { .. }
+        | WavError::AllocationRefused { .. }
         | WavError::RejectedFormat { .. } => SampleReadFailure::Unreadable,
     }
 }
