@@ -22,16 +22,18 @@ authoritative table — for the full list and implementation status, use the in-
 reference.</p>
 <h2>The Policy Table Shared with In-app Help</h2>
 <h3>Why this chapter does not copy the full table</h3>
-<p>The policy table evolves: it marks row by row which keys are implemented and which are
-&quot;bound but not yet implemented&quot; in the host. A hand-copied table goes stale quickly and
-can turn &quot;not implemented&quot; into &quot;available&quot;. So this chapter does only two things:
+<p>The policy table evolves: every row states whether its key is implemented, and any
+future row for a key that is &quot;bound but not yet implemented&quot; in the host will be marked
+row by row as well. A hand-copied table goes stale quickly and can misstate a key&#x27;s
+status. So this chapter does only two things:
 explain the canonical key notation, and pick out high-frequency operations by workflow.</p>
 <h3>Canonical notation and platform folding</h3>
 <p>The table keeps the cross-platform canonical form <code>Cmd/Ctrl+</code>: on macOS it
 renders as <code>Cmd+</code>, elsewhere as <code>Ctrl+</code>. So <code>Ctrl+S</code> on Windows
-and <code>Cmd+S</code> on macOS are the same canonical binding. A key marked &quot;(not
-implemented)&quot; is bound and resolves to an action, but the host has no implementation
-yet and rejects the press — the key is not broken.</p>
+and <code>Cmd+S</code> on macOS are the same canonical binding. If a key is ever marked
+&quot;(not implemented)&quot;, it is bound and resolves to an action, but the host has no
+implementation yet and rejects the press — the key is not broken. No such marked row
+exists in the current version.</p>
 <h2>Common Keys by Workflow</h2>
 <p>The keys below all come from the policy table, grouped in the order you tend to work.</p>
 <h3>Projects and editing</h3>

@@ -21,7 +21,7 @@
 <h2>진입점과 스캔</h2>
 <p>진입점은 두 가지다: 디바이스 랙의 로컬 동작 줄에 있는 “플러그인” 버튼과, 빈 디바이스 체인의 “+ 플러그인 및 ARA...”. 둘 다 같은 “플러그인 및 ARA” 패널을 연다.</p>
 <table><caption>플러그인 패널의 스캔 및 로드 컨트롤</caption><thead><tr><th>컨트롤</th><th>목적</th><th>값</th><th>비고</th></tr></thead><tbody><tr><td>추가 스캔 디렉터리</td><td>기본 검색 경로에 추가</td><td>여러 개, <code>;</code>로 구분</td><td>스캔에만 영향; 로드는 여전히 경로 게이트를 거침</td></tr><tr><td>스캔</td><td>로컬 VST3를 읽어 클래스마다 한 줄</td><td>—</td><td>불량 플러그인은 빨간 실패 행으로 남으며 패널이 중단되지 않음</td></tr><tr><td>행</td><td>한 줄에 한 클래스</td><td>클래스/ 공급자/ 악기 또는 효과/ ARA/ 사용 가능</td><td>모듈 수준 실패는 클래스 이름이 비어 있음</td></tr><tr><td>현재 트랙에 로드</td><td>검증 로드 후 디바이스 정의 기록</td><td>사용 가능한 행만</td><td>실패 텍스트는 결과 줄로; 기본 대체 없음</td></tr></tbody></table>
-<p>기본 검색 경로는 플랫폼별이다: Linux는 <code>\textasciitilde/.vst3</code>와 <code>/usr/lib/vst3</code>를 쓰고, macOS는 <code>\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3</code>와 <code>/Library/Audio/Plug-Ins/VST3</code>를, Windows는 <code>%COMMON\allowbreak PROGRAMFILES%/\allowbreak VST3</code>를 쓴다. 추가 디렉터리는 운영자가 직접 넣으며, 존재하지 않는 디렉터리는 조용히 건너뛴다.</p>
+<p>기본 검색 경로는 플랫폼별이다: Linux는 <code>~/.vst3</code>와 <code>/usr/lib/vst3</code>를 쓰고, macOS는 <code>~/Library/Audio/Plug-Ins/VST3</code>와 <code>/Library/Audio/Plug-Ins/VST3</code>를, Windows는 <code>%COMMONPROGRAMFILES%/VST3</code>를 쓴다. 추가 디렉터리는 운영자가 직접 넣으며, 존재하지 않는 디렉터리는 조용히 건너뛴다.</p>
 <p>주의: 스캔 디렉터리가 곧 로드 가능한 디렉터리는 아니다. 경로 게이트는 <code>YEBAN_VST3_PATHS</code> 환경 변수와 플랫폼 기본값에서 루트를 인식한다; 패널에 직접 입력한 추가 디렉터리는 스캔에만 참여하며 그 루트 집합에는 들어가지 않는다. 추가 디렉터리에서 찾은 플러그인을 로드하려면 그 디렉터리를 <code>YEBAN_VST3_PATHS</code>에 넣고 재시작하라. 그렇지 않으면 “스캔됐으나 로드 거부됨”을 보게 된다.</p>
 <h2>로드 계약</h2>
 <p>로드는 “파일 경로를 프로젝트에 넣는 것”이 아니다. 세 개의 게이트를 통과한다:</p>
@@ -39,7 +39,7 @@
 <h2>패널 사용</h2>
 <figure class="manual-fig"><img src="figures/plugin-panel-scan.png" alt="“플러그인 및 ARA” 패널이 열려 있다; 왼쪽 VST3 목록이 클래스, 공급자, 악기/효과, 사용 가능/실패 상태, 경로를 보여준다." loading="lazy"><figcaption>“플러그인 및 ARA” 패널이 열려 있다; 왼쪽 VST3 목록이 클래스, 공급자, 악기/효과, 사용 가능/실패 상태, 경로를 보여준다.</figcaption></figure>
 <figure class="manual-fig"><img src="figures/plugin-panel-load.png" alt="패널에서 사용 가능한 악기 행이 선택돼 있다; 아래에 “대상 트랙: &amp;lt;name&amp;gt;”이 보이고 로드 버튼이 활성화돼 있으며, 결과 줄에 “등록만 됨” 메모가 나온다." loading="lazy"><figcaption>패널에서 사용 가능한 악기 행이 선택돼 있다; 아래에 “대상 트랙: &lt;name&gt;”이 보이고 로드 버튼이 활성화돼 있으며, 결과 줄에 “등록만 됨” 메모가 나온다.</figcaption></figure>
-<figure class="fig-placeholder" data-missing-screenshot="device-rack-plugin-instrument"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>디바이스 랙에서 현재 트랙의 디바이스 카드가 플러그인 악기 이름과 지연 읽기값을 보여준다; 플러그인 파라미터 패널은 없다.</figcaption><p class="fig-reason">Screenshot unavailable: no real VST3 instrument plugin is available in standard scan paths to populate the device card (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="fig-placeholder" data-missing-screenshot="device-rack-plugin-instrument"><div class="fig-placeholder-title">[PDF판 그림]</div><figcaption>디바이스 랙에서 현재 트랙의 디바이스 카드가 플러그인 악기 이름과 지연 읽기값을 보여준다; 플러그인 파라미터 패널은 없다.</figcaption><p class="fig-reason">Screenshot unavailable: no real VST3 instrument plugin is available in standard scan paths to populate the device card (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
 <h2>ARA는 플러그인 악기가 아니다</h2>
 <p>패널 오른쪽은 ARA 세션이다: 플러그인 경로 + wav를 바인딩하고, 세션을 조회하고, 출력을 렌더링한다. 이는 트랙 내 오디오 분석/렌더링을 다루며, “플러그인을 MIDI 트랙의 악기로 장착”하는 것이 아니다. ARA 세션은 64개로 제한된다; 이 장은 ARA 바인딩/렌더링 단계를 다루지 않고, 패널을 공유하지만 같은 체인이 아니라는 점만 적는다.</p>
 <h2>경계와 위험</h2>

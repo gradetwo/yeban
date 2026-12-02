@@ -31,7 +31,7 @@
 <p>夜半有两种激励：<code>NoiseBurst</code>（确定性种子的噪声 burst，带逐样本衰减）和 <code>Mallet</code>（短脉冲 + 一阶低通，<code>hardness</code> 越高越亮、越短）。激励强度由力度映射，note-on 时设置目标，逐样本只做一阶平滑。噪声 burst 的种子固定，因此同一输入两次渲染逐位一致——这便于判据，也意味着它不会每次随机变化。</p>
 <p>分音上限是 64。配置时从低序号往上排，频率达到 <span class="math-inline">0.495×</span> 采样率就停止，所以实际启用数通常少于 64；二维模型按 <span class="math-inline">(1,1),(2,1),(2,2),(3,1),…</span> 的确定顺序枚举。膜模型的增益补偿上限是 64，其他三模型是 32；这是长衰减时的补偿钳位，不是“只能有 32 个分音”。</p>
 <h2>夜半现状：只有 DSP 核心</h2>
-<p>开写前逐项复核：`yeban-dsp/src/modal.rs` 已有 <code>ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate</code>、<code>ModalParams</code>、<code>ModalVoice</code>、双共振器耦合与 64 分音上限；但 `yeban-app`、`yeban-engine`、`yeban-model`、`yeban-mcp` 都没有引用 <code>yeban_dsp::modal</code> 或 <code>ModalModel</code>。也就是说：</p>
+<p>开写前逐项复核：`yeban-dsp/src/modal.rs` 已有 <code>ModalModel::String/Beam/Membrane/Plate</code>、<code>ModalParams</code>、<code>ModalVoice</code>、双共振器耦合与 64 分音上限；但 `yeban-app`、`yeban-engine`、`yeban-model`、`yeban-mcp` 都没有引用 <code>yeban_dsp::modal</code> 或 <code>ModalModel</code>。也就是说：</p>
 <ul><li>没有可挂到轨道上的“物理建模乐器”设备或音源类型；</li><li>没有 GUI 参数面，界面上没有 damping/stiffness/aspect 这些旋钮；</li><li>没有工厂预置，也没有“另存为预制”的乐器身份；</li><li>当前可用乐器仍是复音合成器、SFZ 采样器和鼓机；物理建模不在其中。</li></ul>
 <p>因此本章不能写成操作指南。设备机架的乐器入口里找不到“物理建模”分类；如果看到类似界面，先核对它是不是别的音源，不要按本章的参数表去拧不存在的控件。</p>
 <figure class="manual-fig"><img src="figures/instrument-rack-synth-presets.png" alt="设备机架乐器入口打开，只显示当前合成器预设与 SFZ 音源，没有物理建模分类或参数面板。" loading="lazy"><figcaption>设备机架乐器入口打开，只显示当前合成器预设与 SFZ 音源，没有物理建模分类或参数面板。</figcaption></figure>
@@ -39,7 +39,7 @@
 <p>物理建模的价值在于“参数连续变化”和“同一激励下的材质差异”：弦的刚度、梁的混合、膜的纵横比、板的拾取位置，都能在同一个乐器里做出采样库难以枚举的中间状态。它适合做有机械感的持续音、拟真的打击/拨弦、以及需要“同一个物体换材质”的设计。</p>
 <p>但物理建模不是“不用录音就万事大吉”：模态数量、阻尼和激励位置设错，声音会像金属噪音或没有尾音；它也不能替代采样库的真实录音细节。夜半当前没有这条乐器链，用户要发声仍应使用合成器或 SFZ；本章的参数与公式是后续接线的设计参考，不是现在可操作的控件。</p>
 <h2>帮助主题映射</h2>
-<table><caption>第 5 章帮助主题映射</caption><thead><tr><th>小节</th><th>应用内帮助锚点</th></tr></thead><tbody><tr><td>模态合成的基本思路</td><td><code>modal-basics</code></td></tr><tr><td>四种模型</td><td><code>modal-four-models</code></td></tr><tr><td>共用的参数</td><td><code>modal-shared-params</code></td></tr><tr><td>激励与声部</td><td><code>modal-excitation-voices</code></td></tr><tr><td>夜半现状：只有 DSP 核心</td><td><code>modal-current-status</code></td></tr><tr><td>什么时候会用到它</td><td><code>modal-use-cases</code></td></tr></tbody></table>
+<table><caption>第 5 章帮助主题映射</caption><thead><tr><th>小节</th><th>帮助锚点</th></tr></thead><tbody><tr><td>模态合成的基本思路</td><td><code>modal-basics</code></td></tr><tr><td>四种模型</td><td><code>modal-four-models</code></td></tr><tr><td>共用的参数</td><td><code>modal-shared-params</code></td></tr><tr><td>激励与声部</td><td><code>modal-excitation-voices</code></td></tr><tr><td>夜半现状：只有 DSP 核心</td><td><code>modal-current-status</code></td></tr><tr><td>什么时候会用到它</td><td><code>modal-use-cases</code></td></tr></tbody></table>
 <h2>延伸阅读</h2>
 <ul><li><a href="https://ccrma.stanford.edu/~jos/pasp/">https://ccrma.stanford.edu/~jos/pasp/</a>——CCRMA 物理音频软件项目：从模态、波导与共振器继续深入物理建模的数学与实现。</li><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a>——Sound On Sound 技术栏目：用可听的案例对照物理建模与采样合成的差异。</li></ul>
 <nav class="manual-pager"><a href="04-sampling-sfz.html">← 采样与 SFZ</a><a href="06-drum-machine.html">鼓机 →</a></nav>

@@ -44,7 +44,7 @@ nas posições dos compassos.</p>
 <p>Na vista de arranjo, uma faixa pode ter várias faixas de automação.
 Várias faixas em uma faixa dividem a linha da faixa em bandas iguais, em
 uma ordem fixa de alvos; um alvo recebe uma banda, e as bandas não se
-sobrepõem. As faixas são visíveis por padrão. <code>Cmd/\allowbreak
+sobrepõem. As faixas são visíveis por padrão. <code>Cmd/
 Ctrl+Shift+A</code> ou <em>Exibir STASH0 Mostrar/Ocultar Faixas de
 Automação</em> as alterna. O rótulo do menu diz “(Cmd/Ctrl+Shift+A)”, em linha com a ligação
 real; pressionar apenas <code>A</code> não a alterna.</p>
@@ -58,7 +58,7 @@ atualizado e sua curva e identidade originais são preservadas; um segundo
 ponto no mesmo tick não é criado. Este ponto de entrada por clique só pode
 editar pontos em uma faixa existente. Não pode criar uma faixa, arrastar
 um ponto, excluir um ponto, nem mudar a forma de uma curva.</p>
-<table><caption>Pontos de entrada de edição na interface para pontos de automação</caption><thead><tr><th>Ação</th><th>Ponto de entrada</th><th>Limite</th></tr></thead><tbody><tr><td>Mostrar/ocultar</td><td><code>Cmd/\allowbreak Ctrl+Shift+A</code>; menu Exibir</td><td>visível por padrão; sem filtro “somente a faixa selecionada”</td></tr><tr><td>Adicionar/editar ponto</td><td>clique dentro de uma banda de faixa</td><td>somente faixas existentes; até 8 px conta como o mesmo ponto; ponto novo é linear</td></tr><tr><td>Excluir ponto</td><td>sem entrada na interface</td><td>use o MCP <code>removeAutomationPoint</code></td></tr><tr><td>Mudar curva</td><td>sem entrada na interface</td><td>escreva a <code>curve</code> do ponto pelo MCP, ou edite o JSON do projeto</td></tr><tr><td>Criar faixa</td><td>sem entrada na interface</td><td>escreva o primeiro ponto (MCP <code>yeban_edit_automation</code>) ou edite o JSON do projeto</td></tr><tr><td>Flags de leitura/escrita</td><td>sem entrada na interface</td><td>os emblemas são só exibição; mude os atributos pelo MCP <code>set\allowbreak Automation\allowbreak Lane</code></td></tr></tbody></table>
+<table><caption>Pontos de entrada de edição na interface para pontos de automação</caption><thead><tr><th>Ação</th><th>Ponto de entrada</th><th>Limite</th></tr></thead><tbody><tr><td>Mostrar/ocultar</td><td><code>Cmd/Ctrl+Shift+A</code>; menu Exibir</td><td>visível por padrão; sem filtro “somente a faixa selecionada”</td></tr><tr><td>Adicionar/editar ponto</td><td>clique dentro de uma banda de faixa</td><td>somente faixas existentes; até 8 px conta como o mesmo ponto; ponto novo é linear</td></tr><tr><td>Excluir ponto</td><td>sem entrada na interface</td><td>use o MCP <code>removeAutomationPoint</code></td></tr><tr><td>Mudar curva</td><td>sem entrada na interface</td><td>escreva a <code>curve</code> do ponto pelo MCP, ou edite o JSON do projeto</td></tr><tr><td>Criar faixa</td><td>sem entrada na interface</td><td>escreva o primeiro ponto (MCP <code>yeban_edit_automation</code>) ou edite o JSON do projeto</td></tr><tr><td>Flags de leitura/escrita</td><td>sem entrada na interface</td><td>os emblemas são só exibição; mude os atributos pelo MCP <code>setAutomationLane</code></td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/automation-point-edit.png" alt="Um ponto adicionado clicando dentro de uma banda de faixa, com sua curva e emblema de leitura/escrita visíveis" loading="lazy"><figcaption>Um ponto adicionado clicando dentro de uma banda de faixa, com sua curva e emblema de leitura/escrita visíveis</figcaption></figure>
 <h2>Pontos, curvas e avaliação</h2>
 <p>O Yeban usa um relógio inteiro de 960 PPQ, e não samples ou segundos em
@@ -88,8 +88,8 @@ gravação; é uma porta guardada no documento.</p>
 <p>Hoje a interface pinta o estado de leitura/escrita apenas como um emblema.
 Não há chave, armação de gravação nem seletor de modo. Para mudar
 <code>readEnabled</code>, <code>writeMode</code> ou um <code>domain</code> explícito,
-use o MCP <code>yeban_edit_notes</code> com <code>kind: &quot;set\allowbreak
-Automation\allowbreak Lane&quot;</code> em <code>ops</code>; para remover a faixa inteira,
+use o MCP <code>yeban_edit_notes</code> com <code>kind: &quot;set
+AutomationLane&quot;</code> em <code>ops</code>; para remover a faixa inteira,
 use <code>remove: true</code> na mesma forma. Uma faixa não pode ser criada
 vazia: o modelo se recusa a persistir a forma implícita “sem pontos,
 leitura ligada, Off, sem override”. Escreva o primeiro ponto por
@@ -184,7 +184,7 @@ cada mudança. Não empilhe tudo no volume:</p>
  send e parâmetro de dispositivo são a linha de base “sem
  automação”.</li><li>Para criar uma faixa, escreva o primeiro ponto pelo MCP para que a
  faixa exista; depois defina leitura/escrita e o domínio de exibição
- com <code>set\allowbreak Automation\allowbreak Lane</code>.</li><li>Na vista de arranjo, use <code>Cmd/\allowbreak Ctrl+Shift+A</code>
+ com <code>setAutomationLane</code>.</li><li>Na vista de arranjo, use <code>Cmd/Ctrl+Shift+A</code>
  para confirmar que a faixa está visível; clique pontos, ou escreva
  um lote pelo MCP.</li><li>Para gravar, confirme que o <code>writeMode</code> da faixa não é
  <code>Off</code>, inicie a reprodução, arraste o fader/pan/prateleira

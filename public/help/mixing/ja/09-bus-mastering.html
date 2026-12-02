@@ -23,7 +23,7 @@
 <p>AUXリターントラックは種別 <code>AuxReturn</code> を持ち、楽器を置くためではなく、合算と共有処理のために存在する。作成入口は二つある。</p>
 <ul><li>トラックメニューの「+ New auxiliary bus track」</li><li>デバイスラックのセンド領域にある「+ Aux return」ボタン</li></ul>
 <p>存在したら、表示トラックのデバイスラックを開き、「New send」をクリックし、その AUXリターンを送り先に選ぶ。センドエッジは一つのゲインフィールド <code>gain_db</code> を運び、プリ／ポスト切替はない。UI に「フェーダー前／後のセンドポイント」選択はないので、他の DAW のプリ／ポスト慣習を仮定しない。</p>
-<figure class="fig-placeholder" data-missing-screenshot="bus-aux-send"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>デバイスラックのセンド領域に、AUXリターンへのセンドエッジが表示され、AUXエフェクトチェーンとセンドゲインが見えている</figcaption><p class="fig-reason">Screenshot unavailable: bus aux-send strips currently reside in an inactive compatibility block (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="fig-placeholder" data-missing-screenshot="bus-aux-send"><div class="fig-placeholder-title">[PDF版の図]</div><figcaption>デバイスラックのセンド領域に、AUXリターンへのセンドエッジが表示され、AUXエフェクトチェーンとセンドゲインが見えている</figcaption><p class="fig-reason">Screenshot unavailable: bus aux-send strips currently reside in an inactive compatibility block (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
 <p>AUXリターンは複数トラックで共有する処理に使う。</p>
 <table><caption>AUXリターンのよくある用途</caption><thead><tr><th>用途</th><th>どこに</th><th>理由</th></tr></thead><tbody><tr><td>共有リバーブ</td><td>AUXリターンにリバーブ。レベルはセンドエッジゲインで</td><td>複数トラックが一つのリバーブへ送られ、一つの残響を共有する。全トラックに同じリバーブを挿さない</td></tr><tr><td>共有ディレイ</td><td>AUXリターンにディレイ</td><td>整列用に一つのディレイ時間／フィードバック</td></tr><tr><td>グループコンプレッション</td><td>複数トラックを一つの AUXリターンへ送り、その後マスターへ</td><td>曲全体ではなくそのグループだけを圧縮する。AUXフェーダーはグループを操作する</td></tr></tbody></table>
 <p>共有リバーブでは、リバーブデバイスをウェット中心、ドライを少なく設定する。ドライ信号は音源トラックからマスターへ直接流れ続ける。そうでなければ同じドライ信号が AUXリターンにも現れ、二重ドライになる。センドエッジゲインは絶対 dB であり、パーセントではない。下げるとリバーブへ入るレベルが下がるが、音源トラックの直接経路は変わらない。</p>

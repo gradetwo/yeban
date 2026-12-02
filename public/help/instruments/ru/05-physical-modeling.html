@@ -77,7 +77,7 @@
 длинных затуханий, а не «только 32 партиала».</p>
 <h2>Текущее состояние: только DSP-ядро</h2>
 <p>Проверено перед написанием: в `yeban-dsp/src/modal.rs` есть
-<code>ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate</code>,
+<code>ModalModel::String/Beam/Membrane/Plate</code>,
 <code>ModalParams</code>, <code>ModalVoice</code>, связь двух резонаторов и потолок
 64 партиалов. Но `yeban-app`, `yeban-engine`, `yeban-model` и `yeban-mcp` не
 содержат ссылки на <code>yeban_dsp::modal</code> или <code>ModalModel</code>. Это

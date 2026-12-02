@@ -21,7 +21,7 @@
 <h2>入口とスキャン</h2>
 <p>入口は2つある。デバイスラックのローカル操作行にある「プラグイン」ボタンと、空のデバイスチェーンにある「+ プラグイン &amp; ARA…」である。どちらも同じ「プラグイン &amp; ARA」パネルを開く。</p>
 <table><caption>プラグインパネルのスキャンおよびロード用コントロール</caption><thead><tr><th>コントロール</th><th>役割</th><th>値</th><th>備考</th></tr></thead><tbody><tr><td>追加スキャンディレクトリ</td><td>デフォルト検索パスに追加</td><td>複数はセミコロン <code>;</code> で区切る</td><td>スキャンのみに影響；ロード時は別途パスゲートを通る</td></tr><tr><td>スキャン</td><td>ローカル VST3 を読み取りクラスごとに1行表示</td><td>—</td><td>不良プラグインは赤い失敗行として残り、パネル全体は中断されない</td></tr><tr><td>行</td><td>1クラスにつき1行</td><td>クラス／ ベンダー／ 楽器またはエフェクト／ ARA／ 使用可能</td><td>モジュールレベルの失敗ではクラス名が空になる</td></tr><tr><td>現在のトラックにロード</td><td>検証ロードを行いデバイス定義を書き込む</td><td>「使用可能」行のみ選択可</td><td>失敗メッセージは結果行に表示；デフォルトへのフォールバックなし</td></tr></tbody></table>
-<p>デフォルトの検索パスはプラットフォームごとに異なる。Linux は <code>\textasciitilde/.vst3</code> と <code>/usr/lib/vst3</code>、macOS は <code>\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3</code> と <code>/Library/Audio/Plug-Ins/VST3</code>、Windows は <code>%COMMON\allowbreak PROGRAMFILES%/\allowbreak VST3</code> である。追加ディレクトリはユーザーが明示的に指定し、存在しないディレクトリは黙ってスキップされる。</p>
+<p>デフォルトの検索パスはプラットフォームごとに異なる。Linux は <code>~/.vst3</code> と <code>/usr/lib/vst3</code>、macOS は <code>~/Library/Audio/Plug-Ins/VST3</code> と <code>/Library/Audio/Plug-Ins/VST3</code>、Windows は <code>%COMMONPROGRAMFILES%/VST3</code> である。追加ディレクトリはユーザーが明示的に指定し、存在しないディレクトリは黙ってスキップされる。</p>
 <p>注意：スキャン対象ディレクトリは自動的にロード許可ディレクトリになるわけではない。パスゲートが認識するルートは、環境変数 <code>YEBAN_VST3_PATHS</code> とプラットフォームのデフォルトルートを合わせた集合である。パネル内で入力した追加ディレクトリはスキャンにのみ参加し、そのルート集合には含まれない。追加ディレクトリで見つかったプラグインをロードするには、そのディレクトリを <code>YEBAN_VST3_PATHS</code> に追加してアプリケーションを再起動する必要がある。そうしないと「スキャンされたがロードが拒否される」ことになる。</p>
 <h2>ロード契約</h2>
 <p>ロードとは単に「ファイルパスをプロジェクトに書き込む」ことではなく、以下の3つのゲートを通過する。</p>
@@ -39,7 +39,7 @@
 <h2>パネルの使い方</h2>
 <figure class="manual-fig"><img src="figures/plugin-panel-scan.png" alt="「プラグイン &amp;amp; ARA」パネルを開いた状態：左側の VST3 一覧にクラス、ベンダー、楽器／エフェクト、使用可能／失敗ステータス、およびパスが表示される。" loading="lazy"><figcaption>「プラグイン &amp; ARA」パネルを開いた状態：左側の VST3 一覧にクラス、ベンダー、楽器／エフェクト、使用可能／失敗ステータス、およびパスが表示される。</figcaption></figure>
 <figure class="manual-fig"><img src="figures/plugin-panel-load.png" alt="パネルで使用可能な楽器行を選択した状態：下部に「対象トラック：&amp;lt;名前&amp;gt;」が表示され、「現在のトラックにロード」ボタンが有効になり、結果行に登録のみの旨が表示される。" loading="lazy"><figcaption>パネルで使用可能な楽器行を選択した状態：下部に「対象トラック：&lt;名前&gt;」が表示され、「現在のトラックにロード」ボタンが有効になり、結果行に登録のみの旨が表示される。</figcaption></figure>
-<figure class="fig-placeholder" data-missing-screenshot="device-rack-plugin-instrument"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>デバイスラック内の現在トラックのデバイスカード：プラグイン楽器名とレイテンシー読取値が表示され、プラグインパラメータパネルは存在しない。</figcaption><p class="fig-reason">Screenshot unavailable: no real VST3 instrument plugin is available in standard scan paths to populate the device card (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="fig-placeholder" data-missing-screenshot="device-rack-plugin-instrument"><div class="fig-placeholder-title">[PDF版の図]</div><figcaption>デバイスラック内の現在トラックのデバイスカード：プラグイン楽器名とレイテンシー読取値が表示され、プラグインパラメータパネルは存在しない。</figcaption><p class="fig-reason">Screenshot unavailable: no real VST3 instrument plugin is available in standard scan paths to populate the device card (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
 <h2>ARA はプラグイン楽器ではない</h2>
 <p>パネルの右側は ARA セッション用である。プラグインのパスと wav をバインドし、セッションをクエリし、出力をレンダリングする。これはトラック内オーディオの解析／レンダリングを扱うものであり、「プラグインを楽器として MIDI トラックにマウントする」機能ではない。ARA セッションの上限は 64 件である。本章では ARA のバインドやレンダリング手順には立ち入らず、同じパネルを共有しているものの別の処理系統であることを示すにとどめる。</p>
 <h2>境界とリスク</h2>

@@ -20,22 +20,23 @@
 以应用内速查为准。</p>
 <h2>与应用内速查同源的策略表</h2>
 <h3>为什么本章不抄一张全表</h3>
-<p>策略表随版本演进：哪些键已落地、哪些「键已绑定但宿主尚未实现」，表里都有
-逐行标记。手抄一份很快就会过期，也会把「未实现」误写成「可用」。因此本章
+<p>策略表随版本演进：每行都标明键是否已落地；若将来出现「键已绑定但宿主尚未实现」
+的条目，表里也会逐行标出。手抄一份很快就会过期，也可能把状态写错。因此本章
 只做两件事：给出键位的规范写法说明，以及按工作流挑出高频操作。</p>
 <h3>规范写法与平台折叠</h3>
 <p>表里保留跨平台的规范写法 <code>Cmd/Ctrl+</code>：macOS 上渲染成 <code>Cmd+</code>，
 其余平台渲染成 <code>Ctrl+</code>。所以你在 Windows 上看到的 <code>Ctrl+S</code>，与
-macOS 上的 <code>Cmd+S</code>，是同一条规范键位。带「（未实现）」标记的键表示
-键已绑定、也能解析出动作，但宿主还没有对应实现，按下会被拒绝——那不是键坏了。</p>
+macOS 上的 <code>Cmd+S</code>，是同一条规范键位。若将来有键带「（未实现）」标记，
+表示该键已绑定、也能解析出动作，但宿主还没有对应实现，按下会被拒绝——那不是
+键坏了。本版本已无未实现条目，表里目前没有带该标记的行。</p>
 <h2>按工作流分组的常用键</h2>
 <p>以下键位均取自策略表，按做事的顺序分组。</p>
 <h3>工程与编辑</h3>
 <dl><dt>Cmd/Ctrl+N</dt><dd><p>新建 MIDI 合成器轨。</p></dd><dt>Cmd/Ctrl+O</dt><dd><p>打开工程。</p></dd><dt>Cmd/Ctrl+S</dt><dd><p>保存工程；Cmd/Ctrl+Shift+S 另存为。</p></dd><dt>Cmd/Ctrl+Z</dt><dd><p>撤销；Cmd/Ctrl+Shift+Z 重做。</p></dd><dt>Tab</dt><dd><p>视图切换（仅画布聚焦）；F5 Session 视图，F6 Arrangement 视图。</p></dd></dl>
 <h3>编排与编辑片段</h3>
-<dl><dt>Space</dt><dd><p>播放 / 暂停；Shift+Space 从光标处续播。</p></dd><dt>Enter</dt><dd><p>回到起点；C 循环播放开关。</p></dd><dt>Cmd/Ctrl+T</dt><dd><p>在播放头处切分选中的剪辑。</p></dd><dt>Cmd/Ctrl+C / V / X</dt><dd><p>复制 / 粘贴 / 剪切片段。</p></dd><dt>Cmd/Ctrl+= / -</dt><dd><p>时间轴水平放大 / 缩小。</p></dd><dt>Cmd/Ctrl+↑ / ↓</dt><dd><p>音轨垂直缩小 / 放大。</p></dd><dt>1–5</dt><dd><p>钢琴卷帘工具切换：1 选择、2 铅笔、3 剪刀、4 力度、5 橡皮擦。</p></dd><dt>Q / H</dt><dd><p>仅底部控制台处于钢琴卷帘页签时：Q 打开量化，H 打开人性化；卷帘外按 H 切换架构热区透视。</p></dd></dl>
+<dl><dt>Space</dt><dd><p>播放 / 暂停；Shift+Space 从光标处续播。</p></dd><dt>Enter</dt><dd><p>回到起点；C 循环播放开关。</p></dd><dt>Cmd/Ctrl+T</dt><dd><p>在播放头处切分选中的剪辑。</p></dd><dt>Cmd/Ctrl+C / V / X</dt><dd><p>复制 / 粘贴 / 剪切片段。</p></dd><dt>Cmd/Ctrl+A</dt><dd><p>全选当前卷帘作用域里的音符。</p></dd><dt>Cmd/Ctrl+= / -</dt><dd><p>时间轴水平放大 / 缩小。</p></dd><dt>Cmd/Ctrl+↑ / ↓</dt><dd><p>音轨垂直缩小 / 放大。</p></dd><dt>1–5</dt><dd><p>钢琴卷帘工具切换：1 选择、2 铅笔、3 剪刀、4 力度、5 橡皮擦。</p></dd><dt>Q / H</dt><dd><p>仅底部控制台处于钢琴卷帘页签时：Q 打开量化，H 打开人性化；卷帘外按 H 切换架构热区透视。</p></dd></dl>
 <h3>底部控制台与面板</h3>
-<dl><dt>P / F7</dt><dd><p>钢琴卷帘；X / F8 混音控制台；D / F9 设备机架（D 与 F9 同动作）；F3 控制台设备堆叠。</p></dd><dt>F4</dt><dd><p>显隐右侧监听控制室（Control Room）。</p></dd><dt>I</dt><dd><p>显隐左侧检查器。</p></dd><dt>Cmd/Ctrl+Shift+A</dt><dd><p>自动化泳道显示。</p></dd><dt>Cmd/Ctrl+Shift+B</dt><dd><p>打开统一浏览器（音色/采样/预设/效果）。</p></dd><dt>E</dt><dd><p>编辑器视图切换。</p></dd></dl>
+<dl><dt>P / F7</dt><dd><p>钢琴卷帘；X / F8 混音控制台；D / F9 设备机架（D 与 F9 同动作）；F3 控制台设备堆叠。</p></dd><dt>Alt+S / Shift+Tab</dt><dd><p>Alt+S 设备堆叠（与 F3 同动作）；Shift+Tab 设备机架（与 F9 同动作）。</p></dd><dt>F4</dt><dd><p>显隐右侧监听控制室（Control Room）。</p></dd><dt>I</dt><dd><p>显隐左侧检查器。</p></dd><dt>Cmd/Ctrl+Shift+A</dt><dd><p>自动化泳道显示。</p></dd><dt>Cmd/Ctrl+Shift+B</dt><dd><p>打开统一浏览器（音色/采样/预设/效果）。</p></dd><dt>E</dt><dd><p>编辑器视图切换。</p></dd></dl>
 <h3>录音与其他</h3>
 <dl><dt>R</dt><dd><p>录制开 / 关。</p></dd><dt>Cmd/Ctrl+Shift+H</dt><dd><p>时光机。</p></dd><dt>Esc</dt><dd><p>关闭命令面板 / 热区透视。</p></dd><dt>F1/Ctrl+Q</dt><dd><p>无绑定：不打开帮助，也不退出程序。</p></dd></dl>
 <h3>常用键补表（30 条）</h3>

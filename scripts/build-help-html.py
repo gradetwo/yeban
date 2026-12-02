@@ -64,6 +64,17 @@ NAV_HOME_LABEL = {
     "ja": "ドキュメント",
 }
 
+FIG_PLACEHOLDER_TITLES = {
+    "zh": "[图见 PDF 版]",
+    "en": "[Figure in PDF]",
+    "es": "[Figura en el PDF]",
+    "pt-BR": "[Figura no PDF]",
+    "ru": "[Рисунок в PDF]",
+    "ko": "[PDF판 그림]",
+    "de": "[Abbildung im PDF]",
+    "ja": "[PDF版の図]",
+}
+
 PDF_DOWNLOAD_LABEL = {
     "zh": "下载 PDF 版",
     "en": "Download PDF",
@@ -620,13 +631,18 @@ def clean_inline_tex(text: str, eq_labels: dict[str, int] | None = None) -> str:
         r"\url",
         lambda u: stash(f'<a href="{html.escape(u.strip())}">{html.escape(u.strip())}</a>'),
     )
-    s = replace_one_arg(
-        s,
-        r"\texttt",
-        lambda c: stash(
-            f'<code>{html.escape(c.replace(r"\_", "_").replace(r"\%", "%").replace(r"\&", "&").replace(r"\#", "#").replace(r"\{", "{").replace(r"\}", "}"))}</code>'
-        ),
-    )
+    def render_texttt(c: str) -> str:
+        c = re.sub(r"\\sharpsym(?![A-Za-z])", "♯", c)
+        c = re.sub(r"\\flatsym(?![A-Za-z])", "♭", c)
+        c = re.sub(r"\\naturalsym(?![A-Za-z])", "♮", c)
+        c = re.sub(r"\\sharp(?![A-Za-z])", "♯", c)
+        c = re.sub(r"\\flat(?![A-Za-z])", "♭", c)
+        c = re.sub(r"\\natural(?![A-Za-z])", "♮", c)
+        c = re.sub(r"\\textasciitilde(?![A-Za-z])", "~", c)
+        c = re.sub(r"\\allowbreak ?", "", c)
+        c = c.replace(r"\_", "_").replace(r"\%", "%").replace(r"\&", "&").replace(r"\#", "#").replace(r"\{", "{").replace(r"\}", "}")
+        return stash(f"<code>{html.escape(c)}</code>")
+    s = replace_one_arg(s, r"\texttt", render_texttt)
     s = replace_one_arg(
         s,
         r"\textbf",
@@ -667,6 +683,7 @@ def clean_inline_tex(text: str, eq_labels: dict[str, int] | None = None) -> str:
         r"\ref",
         lambda lbl: stash(f"{eq_labels.get(lbl.strip(), lbl.strip())}"),
     )
+    s = re.sub(r"\\addcontentsline\{[^{}]*\}\{[^{}]*\}\{[^{}]*\}", "", s)
     s = replace_one_arg(s, r"\label", lambda _: "")
     s = replace_one_arg(s, r"\index", lambda _: "")
     s = replace_one_arg(s, r"\footnote", lambda c: stash(f' <span class="footnote">({clean_inline_tex(c, eq_labels)})</span>'))
@@ -850,9 +867,10 @@ def render_screenshot(name: str, caption_tex: str, available_pngs: set[str], lan
         ),
     )
     reason = reason_zh if lang == "zh" else reason_en
+    title = FIG_PLACEHOLDER_TITLES.get(lang, FIG_PLACEHOLDER_TITLES["en"])
     return (
         f'<figure class="fig-placeholder" data-missing-screenshot="{html.escape(name)}">'
-        f'<div class="fig-placeholder-title">[图见 PDF 版]</div>'
+        f'<div class="fig-placeholder-title">{html.escape(title)}</div>'
         f"<figcaption>{cap_html}</figcaption>"
         f'<p class="fig-reason">{html.escape(reason)}</p>'
         f"</figure>"

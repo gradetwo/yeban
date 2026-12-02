@@ -38,7 +38,7 @@
 <p>어레인지먼트 보기에서 한 트랙은 여러 자동화 레인을 가질 수 있다. 한 트랙의
 여러 레인은 고정된 대상 순서로 트랙 행을 같은 밴드로 나눈다; 한 대상이 한
 밴드를 가지며 밴드는 겹치지 않는다. 레인은 기본으로 보인다.
-<code>Cmd/\allowbreak Ctrl+Shift+A</code> 또는
+<code>Cmd/Ctrl+Shift+A</code> 또는
 <em>보기 STASH0 자동화 레인 표시/숨기기</em>로 전환한다. 메뉴 라벨은
 “(Cmd/Ctrl+Shift+A)”이며 실제 바인딩과 일치한다; 맨 <code>A</code>를
 눌러도 전환되지 않는다.</p>
@@ -50,7 +50,7 @@
 갱신되고 원래 커브와 정체성이 보존된다; 같은 틱에 두 번째 포인트를 만들지
 않는다. 이 클릭 진입점은 기존 레인의 포인트만 편집할 수 있다. 레인 생성,
 포인트 드래그, 포인트 삭제, 커브 모양 변경은 할 수 없다.</p>
-<table><caption>자동화 포인트의 UI 편집 진입점</caption><thead><tr><th>동작</th><th>진입점</th><th>경계</th></tr></thead><tbody><tr><td>표시/숨기기</td><td><code>Cmd/\allowbreak Ctrl+Shift+A</code>; 보기 메뉴</td><td>기본으로 보임; “선택 트랙만” 필터 없음</td></tr><tr><td>포인트 추가/편집</td><td>레인 밴드 안 클릭</td><td>기존 레인만; 8픽셀 안이면 같은 포인트; 새 포인트는 선형</td></tr><tr><td>포인트 삭제</td><td>UI 진입점 없음</td><td>MCP <code>removeAutomationPoint</code> 사용</td></tr><tr><td>커브 변경</td><td>UI 진입점 없음</td><td>MCP로 포인트의 <code>curve</code>를 쓰거나 프로젝트 JSON 편집</td></tr><tr><td>레인 생성</td><td>UI 진입점 없음</td><td>첫 포인트를 쓰거나(MCP <code>yeban_edit_automation</code>) 프로젝트 JSON 편집</td></tr><tr><td>읽기/쓰기 플래그</td><td>UI 진입점 없음</td><td>배지는 표시 전용; MCP <code>set\allowbreak Automation\allowbreak Lane</code>로 속성 변경</td></tr></tbody></table>
+<table><caption>자동화 포인트의 UI 편집 진입점</caption><thead><tr><th>동작</th><th>진입점</th><th>경계</th></tr></thead><tbody><tr><td>표시/숨기기</td><td><code>Cmd/Ctrl+Shift+A</code>; 보기 메뉴</td><td>기본으로 보임; “선택 트랙만” 필터 없음</td></tr><tr><td>포인트 추가/편집</td><td>레인 밴드 안 클릭</td><td>기존 레인만; 8픽셀 안이면 같은 포인트; 새 포인트는 선형</td></tr><tr><td>포인트 삭제</td><td>UI 진입점 없음</td><td>MCP <code>removeAutomationPoint</code> 사용</td></tr><tr><td>커브 변경</td><td>UI 진입점 없음</td><td>MCP로 포인트의 <code>curve</code>를 쓰거나 프로젝트 JSON 편집</td></tr><tr><td>레인 생성</td><td>UI 진입점 없음</td><td>첫 포인트를 쓰거나(MCP <code>yeban_edit_automation</code>) 프로젝트 JSON 편집</td></tr><tr><td>읽기/쓰기 플래그</td><td>UI 진입점 없음</td><td>배지는 표시 전용; MCP <code>setAutomationLane</code>로 속성 변경</td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/automation-point-edit.png" alt="레인 밴드 안 클릭으로 추가한 포인트; 커브와 읽기/쓰기 배지가 보임" loading="lazy"><figcaption>레인 밴드 안 클릭으로 추가한 포인트; 커브와 읽기/쓰기 배지가 보임</figcaption></figure>
 <h2>포인트, 커브, 평가</h2>
 <p>Yeban은 샘플이나 부동소수점 초가 아니라 960 PPQ의 정수 클록을 쓴다. 흔한
@@ -71,7 +71,7 @@
 <p>현재 UI는 읽기/쓰기 상태를 배지로만 칠한다. 스위치, 녹음 암, 모드 선택기가
 없다. <code>readEnabled</code>, <code>writeMode</code> 또는 명시적 <code>domain</code>을
 바꾸려면 MCP <code>yeban_edit_notes</code>에서 <code>ops</code>에
-<code>kind: &quot;set\allowbreak Automation\allowbreak Lane&quot;</code>을 넣는다; 레인
+<code>kind: &quot;setAutomationLane&quot;</code>을 넣는다; 레인
 전체를 제거하려면 같은 모양에 <code>remove: true</code>를 쓴다. 레인을 빈 채로
 만들 수는 없다: 모델은 “포인트 없음, 읽기 켜짐, Off, 오버라이드 없음”이라는
 암시적 모양을 저장하지 않는다. <code>yeban_edit_automation</code>으로 첫
@@ -145,7 +145,7 @@ EQ 저역 셸프 게인만 드래그 가능한 파라미터 자동화 진입점�
 것을 볼륨에 쌓지 말라:</p>
 <table><caption>여덟 마디 섹션 계획의 자동화 배분</caption><thead><tr><th>섹션</th><th>틱 범위</th><th>주요 대상</th><th>모양</th></tr></thead><tbody><tr><td>인트로</td><td>0–7,680</td><td>볼륨</td><td><span class="math-inline">-18</span>에서 <span class="math-inline">-6</span>, 선형 또는 S 커브</td></tr><tr><td>1절</td><td>7,680–15,360</td><td>볼륨, 팬</td><td>볼륨 <span class="math-inline">-6</span>; 팬은 센터 유지</td></tr><tr><td>후렴</td><td>15,360–23,040</td><td>볼륨, 센드, 이펙트</td><td>볼륨 0; 짧은 센드 푸시; 작은 EQ 저역 셸프 리프트</td></tr><tr><td>아웃트로</td><td>23,040–30,720</td><td>볼륨, 팬</td><td>볼륨 <span class="math-inline">-12</span>로 복귀; 팬 센터로 복귀</td></tr></tbody></table>
 <p>워크플로:</p>
-<ol><li>정적 값을 먼저 설정한다: 페이더, 팬, 센드 양, 장치 파라미터가 “자동화 없음” 기준선이다.</li><li>레인을 만들려면 MCP로 첫 포인트를 써서 레인을 존재하게 한 뒤, <code>set\allowbreak Automation\allowbreak Lane</code>로 읽기/쓰기와 표시 도메인을 정한다.</li><li>어레인지먼트 보기에서 <code>Cmd/\allowbreak Ctrl+Shift+A</code>로 레인이 보이는지 확인하고, 포인트를 클릭하거나 MCP로 일괄 작성한다.</li><li>녹음하려면 레인의 <code>writeMode</code>가 <code>Off</code>가 아닌지 확인하고 재생을 시작한 뒤 페이더/팬/EQ 저역 셸프를 드래그하고 놓아 포인트 하나를 쓴다.</li><li><code>yeban_edit_automation</code>에 <code>ticks</code>를 넣어 다시 읽고, <code>source</code>가 <code>automation</code>인지 <code>static</code>인지 확인한다.</li><li>내보내기 전에 읽기 스위치가 켜져 있는지 확인한다; 꺼진 레인은 내보내기에도 적용되지 않는다.</li></ol>
+<ol><li>정적 값을 먼저 설정한다: 페이더, 팬, 센드 양, 장치 파라미터가 “자동화 없음” 기준선이다.</li><li>레인을 만들려면 MCP로 첫 포인트를 써서 레인을 존재하게 한 뒤, <code>setAutomationLane</code>로 읽기/쓰기와 표시 도메인을 정한다.</li><li>어레인지먼트 보기에서 <code>Cmd/Ctrl+Shift+A</code>로 레인이 보이는지 확인하고, 포인트를 클릭하거나 MCP로 일괄 작성한다.</li><li>녹음하려면 레인의 <code>writeMode</code>가 <code>Off</code>가 아닌지 확인하고 재생을 시작한 뒤 페이더/팬/EQ 저역 셸프를 드래그하고 놓아 포인트 하나를 쓴다.</li><li><code>yeban_edit_automation</code>에 <code>ticks</code>를 넣어 다시 읽고, <code>source</code>가 <code>automation</code>인지 <code>static</code>인지 확인한다.</li><li>내보내기 전에 읽기 스위치가 켜져 있는지 확인한다; 꺼진 레인은 내보내기에도 적용되지 않는다.</li></ol>
 <p>라이브 모니터링과 오프라인 내보내기는 같은 적용 지점을 갖지 않는다. 둘을
 분리해 두라:</p>
 <table><caption>모니터링과 내보내기에서 자동화가 적용되는 곳</caption><thead><tr><th>대상</th><th>라이브 모니터링</th><th>오프라인 내보내기</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>적용</td><td>적용</td></tr><tr><td><code>TrackPan</code></td><td>적용</td><td>적용</td></tr><tr><td><code>SendGain</code></td><td>엣지가 오디오를 나를 때 적용</td><td>적용; 라이브 적용이 없는 엣지는 내보내기에만 적용</td></tr><tr><td><code>DeviceParam</code></td><td>채널 스트립 소스의 <code>output_gain_db</code>만 적용</td><td>인서트 체인 스칼라 파라미터 적용; 알 수 없는 이름은 적용 안 됨</td></tr><tr><td><code>Macro</code></td><td>적용 안 됨</td><td>적용 안 됨</td></tr><tr><td><code>MidiCc</code></td><td>적용 안 됨</td><td>적용</td></tr></tbody></table>

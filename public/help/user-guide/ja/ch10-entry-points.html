@@ -44,7 +44,7 @@
 <p>ネットワーク待受はループバックアドレスのみにバインドし、<code>0.0.0.0</code> には決してバインドしない——これは
 安全上のレッドラインである。<code>yeban-mcp</code> 自身の <code>mcp-http</code> はデフォルト feature に含まれることはなく、
 ホスト側から明示的にフォワード有効化するしかない。</p>
-<figure class="fig-placeholder" data-missing-screenshot="ch10-mcp-modes"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>MCP の2つの形態：ループバック HTTP 越しのアプリ内マウントと、stdio 越しのスタンドアロンバイナリ</figcaption><p class="fig-reason">Screenshot unavailable: there is no dedicated MCP mode panel in the GUI (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="fig-placeholder" data-missing-screenshot="ch10-mcp-modes"><div class="fig-placeholder-title">[PDF版の図]</div><figcaption>MCP の2つの形態：ループバック HTTP 越しのアプリ内マウントと、stdio 越しのスタンドアロンバイナリ</figcaption><p class="fig-reason">Screenshot unavailable: there is no dedicated MCP mode panel in the GUI (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">単一の TOOLS レジストリ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形態 A：アプリ内マウント</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形態 B：スタンドアロンバイナリ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ループバック HTTP 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">stdio バッチ</span></div><figcaption>MCP の両形態は1つのレジストリを共有し、ネットワーク待受はループバックのみにバインドする</figcaption></figure>
 <h3>手書き転記されたツール数を信用しない</h3>
 <p>ツール数は <code>crates/yeban-mcp/src/tools.rs</code> の3つの定数と

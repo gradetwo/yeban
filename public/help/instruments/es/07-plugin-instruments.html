@@ -33,10 +33,10 @@ dispositivos, y “+ Plugins y ARA...” en una cadena de dispositivos vacía. A
 abren el mismo panel “Plugins y ARA”.</p>
 <table><caption>Controles de escaneo y carga en el panel de plugins</caption><thead><tr><th>Control</th><th>Propósito</th><th>Valor</th><th>Nota</th></tr></thead><tbody><tr><td>Directorios extra de escaneo</td><td>Se añaden a las rutas de búsqueda predeterminadas</td><td>Varios, separados por <code>;</code></td><td>Solo afecta al escaneo; la carga sigue pasando el control de ruta</td></tr><tr><td>Escaneo</td><td>Lee los VST3 locales, una fila por clase</td><td>—</td><td>Los plugins defectuosos quedan como filas de error en rojo; el panel no se aborta</td></tr><tr><td>Fila</td><td>Una clase por fila</td><td>Clase/ fabricante/ instrumento o efecto/ ARA/ utilizable</td><td>Un fallo a nivel de módulo tiene el nombre de clase vacío</td></tr><tr><td>Cargar en la pista actual</td><td>Carga de validación y escritura de una definición de dispositivo</td><td>Solo filas utilizables</td><td>El texto de fallo va a la línea de resultado; sin respaldo predeterminado</td></tr></tbody></table>
 <p>Las rutas de búsqueda predeterminadas dependen de la plataforma: Linux usa
-<code>\textasciitilde/.vst3</code> y <code>/usr/lib/vst3</code>; macOS usa
-<code>\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3</code>
+<code>~/.vst3</code> y <code>/usr/lib/vst3</code>; macOS usa
+<code>~/Library/Audio/Plug-Ins/VST3</code>
 y <code>/Library/Audio/Plug-Ins/VST3</code>; Windows usa
-<code>%COMMON\allowbreak PROGRAMFILES%/\allowbreak VST3</code>. Los directorios extra
+<code>%COMMONPROGRAMFILES%/VST3</code>. Los directorios extra
 los proporciona el operador; los directorios inexistentes se omiten en silencio.</p>
 <p>Advertencia: un directorio de escaneo no es automáticamente un directorio cargable.
 El control de ruta reconoce las raíces de la variable de entorno
@@ -86,7 +86,7 @@ explícita, sin recurrir a una fuente integrada.</p>
 <h2>Uso del panel</h2>
 <figure class="manual-fig"><img src="figures/plugin-panel-scan.png" alt="El panel “Plugins y ARA” está abierto; la lista VST3 de la izquierda muestra clase, fabricante, instrumento/efecto, estado utilizable/fallido y ruta." loading="lazy"><figcaption>El panel “Plugins y ARA” está abierto; la lista VST3 de la izquierda muestra clase, fabricante, instrumento/efecto, estado utilizable/fallido y ruta.</figcaption></figure>
 <figure class="manual-fig"><img src="figures/plugin-panel-load.png" alt="El panel tiene seleccionada una fila de instrumento utilizable; abajo se muestra “Pista de destino: &amp;lt;nombre&amp;gt;”, el botón de carga está activado y la línea de resultado muestra la nota de “solo registro”." loading="lazy"><figcaption>El panel tiene seleccionada una fila de instrumento utilizable; abajo se muestra “Pista de destino: &lt;nombre&gt;”, el botón de carga está activado y la línea de resultado muestra la nota de “solo registro”.</figcaption></figure>
-<figure class="fig-placeholder" data-missing-screenshot="device-rack-plugin-instrument"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>La tarjeta de dispositivo de la pista actual en el rack de dispositivos muestra el nombre del instrumento plugin y la lectura de latencia; no hay panel de parámetros del plugin.</figcaption><p class="fig-reason">Screenshot unavailable: no real VST3 instrument plugin is available in standard scan paths to populate the device card (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="fig-placeholder" data-missing-screenshot="device-rack-plugin-instrument"><div class="fig-placeholder-title">[Figura en el PDF]</div><figcaption>La tarjeta de dispositivo de la pista actual en el rack de dispositivos muestra el nombre del instrumento plugin y la lectura de latencia; no hay panel de parámetros del plugin.</figcaption><p class="fig-reason">Screenshot unavailable: no real VST3 instrument plugin is available in standard scan paths to populate the device card (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
 <h2>ARA no es un instrumento plugin</h2>
 <p>El lado derecho del panel son sesiones ARA: vincular una ruta de plugin + wav,
 consultar una sesión, renderizar la salida. Gestiona el análisis/renderizado de
