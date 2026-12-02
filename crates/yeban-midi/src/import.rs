@@ -6559,7 +6559,7 @@ pub mod metadata_adoption_tests {
             .ops
             .iter()
             .filter_map(|op| match op {
-                Op::AddTrack { track } => Some(track.name.as_str()),
+                Op::AddTrack { track, .. } => Some(track.name.as_str()),
                 _ => None,
             })
             .collect();
