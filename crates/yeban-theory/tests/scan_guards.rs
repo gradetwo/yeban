@@ -1000,12 +1000,17 @@ fn scan_loops_are_bound_and_the_classifier_has_positive_and_negative_controls() 
         residual.len()
     );
     // ⭐ R93 非真空：扫描域必须达到下界（数字是实测值，改动即红）。
+    // 2026-12-02（f2a73dfa1）：voice_leading 测试新增 3 条
+    // `for (index, pitch) in result.voicings[0].iter().enumerate()` 循环
+    //（:977/:1012/:1047），每条同作用域内都有
+    // `assert_eq!(result.voicings.len(), 1)` 作集合大小界，故 3 条全计入
+    // rooted；counter 与 residual 未动。
     assert_eq!(
-        total_loops, 76,
+        total_loops, 79,
         "runtime-collection loops in the criteria corpus"
     );
     assert_eq!(
-        total_rooted, 73,
+        total_rooted, 76,
         "loops covered by a receiver-bound assertion"
     );
     assert_eq!(
