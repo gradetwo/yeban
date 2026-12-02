@@ -44548,6 +44548,86 @@ pub fn wire_aether_actions(
         }
     });
 
+    // T-FIX-2004996：内联预设菜单的「试听」只做无副作用预览（不写工程）；
+    // 「确认应用」走既有 track-instrument-change 的唯一写路径，并在回执里同时报
+    // 预置显示名与落盘后的实际设备名。
+    ui.on_track_instrument_preview({
+        let w = weak.clone();
+        move |_id: i32, inst: SharedString| {
+            let Some(ui) = w.upgrade() else {
+                return;
+            };
+            let inst_str = inst.as_str();
+            let known = synth_preset_definition(inst_str).is_some()
+                || matches!(
+                    inst_str,
+                    "fx:eq" | "fx:reverb" | "fx:compressor" | "fx:comp" | "sfz:default"
+                )
+                || inst_str.starts_with("sfz:");
+            if !known {
+                let msg = format!("[音色] 未识别的预置: {inst_str}");
+                ui.set_module_status(msg.clone().into());
+                ui.set_module_status_succeeded(false);
+                update_toast(&ui, msg);
+                return;
+            }
+            let label = instrument_display_label(inst_str);
+            let msg = format!("[音色] 试听预置“{label}”（预览不改变当前工程；确认后才应用）");
+            ui.set_module_status(msg.clone().into());
+            ui.set_module_status_succeeded(true);
+            update_toast(&ui, msg);
+        }
+    });
+    ui.on_track_instrument_apply({
+        let w = weak.clone();
+        let port = Rc::clone(&port);
+        move |id: i32, inst: SharedString, label: SharedString| {
+            let Some(ui) = w.upgrade() else {
+                return;
+            };
+            let before = port.fingerprint();
+            ui.invoke_track_instrument_change(id, inst.clone());
+            if port.fingerprint() == before {
+                return;
+            }
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            let tid = if id > 0 {
+                track_id_at(&ui, id - 1)
+                    .and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+                    .or_else(|| display_track(&ui, &project).map(|t| t.id))
+            } else {
+                display_track(&ui, &project).map(|t| t.id)
+            };
+            let Some(tid) = tid.or_else(|| project.tracks.keys().next().copied()) else {
+                return;
+            };
+            let expected = instrument_display_label(inst.as_str());
+            let actual = project
+                .tracks
+                .get(&tid)
+                .and_then(|track| {
+                    track
+                        .devices
+                        .iter()
+                        .find(|device| device.name == expected)
+                        .or_else(|| track.devices.iter().find(|device| !device.name.is_empty()))
+                })
+                .map(|device| device.name.clone())
+                .unwrap_or_else(|| "无设备".to_owned());
+            let preset = if label.trim().is_empty() {
+                expected
+            } else {
+                label.to_string()
+            };
+            let msg = format!("[音色] 已应用预置“{preset}” · 实际设备“{actual}”");
+            ui.set_module_status(msg.clone().into());
+            ui.set_module_status_succeeded(true);
+            update_toast(&ui, msg);
+        }
+    });
+
     // ⭐ T-FIX-190：控制室三开关**真正接进引擎监听输出级**（生产路径）。
     //
     // `.slint` 先翻 `is-dim/is-mono/is-side`（与 MainWindow 的 `control-room-*`

@@ -2944,3 +2944,40 @@ msgstr "Channel +1"
 
 msgid "通道 -1"
 msgstr "Channel -1"
+
+msgid "乐器音色（选择后可先试听）"
+msgstr "Instrument timbres (preview before applying)"
+
+msgid "插入效果器"
+msgstr "Insert effects"
+
+msgid "插入"
+msgstr "Insert"
+
+msgid "无乐器设备"
+msgstr "No instrument device"
+
+msgid "确认应用"
+msgstr "Apply"
+
+msgid "确认应用预置 "
+msgstr "Apply preset "
+
+msgid "确认应用预置："
+msgstr "Apply preset: "
+
+msgid "试听"
+msgstr "Preview"
+
+msgid "试听预设 "
+msgstr "Preview preset "
+
+msgid "选择插入效果 "
+msgstr "Choose effect to insert "
+
+msgid "选择音色预设 "
+msgstr "Choose timbre preset "
+
+msgid "当前设备："
+msgstr "Current device: "
+

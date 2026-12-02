@@ -2944,3 +2944,40 @@ msgstr "Canal +1"
 
 msgid "通道 -1"
 msgstr "Canal -1"
+
+msgid "乐器音色（选择后可先试听）"
+msgstr "Timbres d'instrument (écoute après sélection)"
+
+msgid "插入效果器"
+msgstr "Effets à insérer"
+
+msgid "插入"
+msgstr "Insérer"
+
+msgid "无乐器设备"
+msgstr "Aucun périphérique d'instrument"
+
+msgid "确认应用"
+msgstr "Appliquer"
+
+msgid "确认应用预置 "
+msgstr "Appliquer le préréglage "
+
+msgid "确认应用预置："
+msgstr "Appliquer le préréglage : "
+
+msgid "试听"
+msgstr "Écouter"
+
+msgid "试听预设 "
+msgstr "Écouter le préréglage "
+
+msgid "选择插入效果 "
+msgstr "Choisir l'effet à insérer "
+
+msgid "选择音色预设 "
+msgstr "Choisir le préréglage de timbre "
+
+msgid "当前设备："
+msgstr "Appareil actuel : "
+

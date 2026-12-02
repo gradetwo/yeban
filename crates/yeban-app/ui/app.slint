@@ -343,6 +343,9 @@ export component MainWindow inherits Window {
     // Callbacks to Rust Host
     callback track-pan-changed(int, float);
     callback track-instrument-change(int, string);
+    // T-FIX-2004996：试听（不改工程）/ 确认应用（携带预置显示名，供提示同时报预置与实际设备）。
+    callback track-instrument-preview(int, string);
+    callback track-instrument-apply(int, string, string);
     callback control-room-toggle-dim();
     callback control-room-toggle-mono();
     callback control-room-toggle-side();
@@ -2246,6 +2249,8 @@ export component MainWindow inherits Window {
                     search-changed(q) => { root.sidebar-search-changed(q); }
                     track-pan-change(t-id, p) => { root.track-pan-changed(t-id, p); }
                     track-instrument-change(t-id, inst) => { root.track-instrument-change(t-id, inst); }
+                    track-instrument-preview(t-id, inst) => { root.track-instrument-preview(t-id, inst); }
+                    track-instrument-apply(t-id, inst, label) => { root.track-instrument-apply(t-id, inst, label); }
                     mixer-fader-grab(idx, y) => { root.mixer-fader-grab(idx, y); }
                     mixer-fader-drag(idx, y) => { root.mixer-fader-drag(idx, y); }
                     // T-FIX-2004160：Shift 细调 / 键盘步进 / 数值输入（三条都汇到宿主同一落点）。

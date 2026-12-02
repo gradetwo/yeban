@@ -70,6 +70,59 @@ component SectionHeader inherits Rectangle {
     }
 }
 
+// T-FIX-2004996：内联“更换音色”的一行：预置名 + 试听 + 选择（不直接应用）。
+component PresetQuickRow inherits Rectangle {
+    in property <string> preset-id: "";
+    in property <string> label: "";
+    in property <bool> effect: false;
+    callback preview();
+    callback pick();
+    height: 22px;
+    border-radius: 3px;
+    background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
+
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 4px;
+        spacing: 3px;
+        Text {
+            text: root.label;
+            font-family: Tokens.font-ui;
+            font-size: 9.5px;
+            color: Tokens.skin-text-strong;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Rectangle {
+            width: 30px; height: 17px; border-radius: 3px;
+            background: preview_touch.has-hover ? Theme.accent.with-alpha(0.30) : Tokens.bg-lane2;
+            border-width: 1px; border-color: Theme.border-subtle;
+            Text { text: @tr("试听"); font-family: Tokens.font-ui; font-size: 8.5px; color: Tokens.skin-text-body; horizontal-alignment: center; vertical-alignment: center; }
+            preview_touch := TouchArea {
+                accessible-role: button;
+                accessible-id: "preset-preview-" + root.preset-id;
+                accessible-label: @tr("试听预设 ") + root.label;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.preview(); }
+            }
+        }
+        Rectangle {
+            width: 30px; height: 17px; border-radius: 3px;
+            background: pick_touch.has-hover ? Theme.accent.with-alpha(0.30) : Theme.accent.with-alpha(0.12);
+            border-width: 1px; border-color: Theme.accent.with-alpha(0.50);
+            Text { text: root.effect ? @tr("插入") : @tr("选择"); font-family: Tokens.font-ui; font-size: 8.5px; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
+            pick_touch := TouchArea {
+                accessible-role: button;
+                accessible-id: "preset-pick-" + root.preset-id;
+                accessible-label: (root.effect ? @tr("选择插入效果 ") : @tr("选择音色预设 ")) + root.label;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.pick(); }
+            }
+        }
+    }
+}
+
 // T-FIX-2002201：片段卡的 fade 一行（label · − · 读数 · + · 清除）。
 // 纯控件，不持事实：读数来自宿主投影，点击只上报意图（宿主统一走 `Op` 提交）。
 component RegionFadeRow inherits HorizontalLayout {
@@ -263,6 +316,11 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     ];
 
     in-out property <bool> show-instrument-menu: false;
+    // T-FIX-2004996：选择 ≠ 应用。点「选择/插入」只暂存预置；底部确认条同时显示
+    // 预置名与**当前实际设备名**，点「确认应用」才调宿主写 Op。
+    in-out property <string> pending-preset-id: "";
+    in-out property <string> pending-preset-label: "";
+    property <string> current-device: root.selected-track-inserts.length > 0 && root.selected-track-inserts[0] != "" ? root.selected-track-inserts[0] : @tr("无乐器设备");
 
     callback switch-tab(string);
     // T-FIX-2002201：片段卡 fade 步进 / 清除（side = "in" | "out"）。
@@ -275,6 +333,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     callback focus-devices();
     callback track-pan-change(int, float);
     callback track-instrument-change(int, string);
+    callback track-instrument-preview(int, string);
+    callback track-instrument-apply(int, string, string);
     callback mixer-fader-grab(int, length);
     callback mixer-fader-drag(int, length);
     callback mixer-fader-release(int);
@@ -587,7 +647,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 }
                                 inst_btn_touch := TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
-                                    clicked => { root.show-instrument-menu = !root.show-instrument-menu; }
+                                    clicked => { root.show-instrument-menu = !root.show-instrument-menu; if (!root.show-instrument-menu) { root.pending-preset-id = ""; root.pending-preset-label = ""; } }
                                 }
                                 TooltipBubble { text: @tr("为当前轨道切换内置合成器音色或插入效果器"); is-visible: inst_btn_touch.has-hover; tip-offset-x: -40px; tip-offset-y: 22px; }
                             }
@@ -704,9 +764,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         Rectangle {
                             width: 16px; height: 16px; border-radius: 3px; background: Tokens.line;
                             Text { text: "×"; font-family: Tokens.font-ui; font-size: 11px; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
-                            TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.show-instrument-menu = false; } }
+                            TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.show-instrument-menu = false; root.pending-preset-id = ""; root.pending-preset-label = ""; } }
                         }
                     }
+                    Text { text: @tr("乐器音色（选择后可先试听）"); font-family: Tokens.font-ui; font-size: 8.5px; font-weight: 700; color: Tokens.skin-text-dim; vertical-alignment: center; height: 16px; }
                     for opt in [
                         { id: "synth:hollow",   label: @tr("空灵合成 Pad (Hollow)") },
                         { id: "synth:organ",    label: @tr("温暖风琴 Organ") },
@@ -714,22 +775,63 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         { id: "synth:metallic", label: @tr("金属拨弦 Metallic Pluck") },
                         { id: "synth:glass",    label: @tr("玻璃钟琴 Glass Bell") },
                         { id: "synth:bass",     label: @tr("深沉贝斯 Neuro Bass") },
+                    ] : PresetQuickRow {
+                        preset-id: opt.id; label: opt.label; effect: false;
+                        preview => { root.track-instrument-preview(root.selected-track-id, opt.id); }
+                        pick => { root.pending-preset-id = opt.id; root.pending-preset-label = opt.label; }
+                    }
+                    Text { text: @tr("插入效果器"); font-family: Tokens.font-ui; font-size: 8.5px; font-weight: 700; color: Tokens.skin-text-dim; vertical-alignment: center; height: 16px; }
+                    for opt in [
                         { id: "fx:eq",          label: @tr("+ 插入 参量均衡 EQ") },
                         { id: "fx:reverb",      label: @tr("+ 插入 空间混响 Reverb") },
                         { id: "fx:compressor",  label: @tr("+ 插入 动态压缩 Compressor") },
-                    ] : Rectangle {
-                        height: 20px;
+                    ] : PresetQuickRow {
+                        preset-id: opt.id; label: opt.label; effect: true;
+                        preview => { root.track-instrument-preview(root.selected-track-id, opt.id); }
+                        pick => { root.pending-preset-id = opt.id; root.pending-preset-label = opt.label; }
+                    }
+                    if root.pending-preset-id != "" : Rectangle {
+                        height: 44px;
                         border-radius: 3px;
-                        background: insp_opt_t.has-hover ? Theme.accent.with-alpha(0.22) : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised);
-                        HorizontalLayout {
-                            padding-left: 8px; padding-right: 8px;
-                            Text { text: opt.label; font-family: Tokens.font-ui; font-size: 9.5px; color: Tokens.skin-text-strong; vertical-alignment: center; }
-                        }
-                        insp_opt_t := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => {
-                                root.show-instrument-menu = false;
-                                root.track-instrument-change(root.selected-track-id, opt.id);
+                        background: Theme.accent.with-alpha(0.10);
+                        border-width: 1px;
+                        border-color: Theme.accent.with-alpha(0.45);
+                        VerticalLayout {
+                            padding: 4px;
+                            spacing: 2px;
+                            Text {
+                                text: @tr("确认应用预置：") + root.pending-preset-label;
+                                font-family: Tokens.font-ui; font-size: 8.5px; color: Tokens.skin-text-strong;
+                                vertical-alignment: center; overflow: elide;
+                            }
+                            HorizontalLayout {
+                                spacing: 4px;
+                                Text {
+                                    text: @tr("当前设备：") + root.current-device;
+                                    font-family: Tokens.font-mono; font-size: 8px; color: Tokens.skin-text-dim;
+                                    vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
+                                }
+                                Rectangle {
+                                    width: 30px; height: 16px; border-radius: 3px; background: Tokens.bg-lane2;
+                                    Text { text: @tr("取消"); font-family: Tokens.font-ui; font-size: 8px; color: Tokens.skin-text-body; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.pending-preset-id = ""; root.pending-preset-label = ""; } }
+                                }
+                                Rectangle {
+                                    width: 52px; height: 16px; border-radius: 3px; background: Theme.accent.with-alpha(0.30); border-width: 1px; border-color: Theme.accent;
+                                    Text { text: @tr("确认应用"); font-family: Tokens.font-ui; font-size: 8px; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
+                                    confirm_touch := TouchArea {
+                                        accessible-role: button;
+                                        accessible-id: "preset-confirm-apply";
+                                        accessible-label: @tr("确认应用预置 ") + root.pending-preset-label;
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => {
+                                            root.track-instrument-apply(root.selected-track-id, root.pending-preset-id, root.pending-preset-label);
+                                            root.pending-preset-id = "";
+                                            root.pending-preset-label = "";
+                                            root.show-instrument-menu = false;
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

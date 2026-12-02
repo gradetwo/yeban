@@ -2944,3 +2944,40 @@ msgstr "채널 +1"
 
 msgid "通道 -1"
 msgstr "채널 -1"
+
+msgid "乐器音色（选择后可先试听）"
+msgstr "악기 음색(선택 후 미리 들을 수 있음)"
+
+msgid "插入效果器"
+msgstr "삽입 효과"
+
+msgid "插入"
+msgstr "삽입"
+
+msgid "无乐器设备"
+msgstr "악기 장치 없음"
+
+msgid "确认应用"
+msgstr "적용"
+
+msgid "确认应用预置 "
+msgstr "프리셋 적용 "
+
+msgid "确认应用预置："
+msgstr "프리셋 적용: "
+
+msgid "试听"
+msgstr "미리 듣기"
+
+msgid "试听预设 "
+msgstr "프리셋 미리 듣기 "
+
+msgid "选择插入效果 "
+msgstr "삽입할 효과 선택 "
+
+msgid "选择音色预设 "
+msgstr "음색 프리셋 선택 "
+
+msgid "当前设备："
+msgstr "현재 장치: "
+
