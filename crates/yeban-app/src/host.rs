@@ -17078,6 +17078,18 @@ thread_local! {
     static DEMO_SCAN_CTX: RefCell<Option<DemoScanCtx>> = const { RefCell::new(None) };
 }
 
+/// T-FIX-553：模板扫描的 UI 侧取件槽。工作线程只交 [`TemplateListing`]
+/// （纯 PathBuf/String，`Send`）；`Rc<RefCell<…>>` 与 slint 对象都不跨线程。
+struct TemplateScanCtx {
+    queue: std::sync::Arc<std::sync::Mutex<Vec<crate::templates::TemplateListing>>>,
+    data: Rc<RefCell<crate::startup_chooser::ChooserData>>,
+    search: Rc<RefCell<String>>,
+}
+
+thread_local! {
+    static TEMPLATE_SCAN_CTX: RefCell<Option<TemplateScanCtx>> = const { RefCell::new(None) };
+}
+
 /// 把后台线程已经交回来的扫描结果搬进界面（没有结果 ⇒ `false`，不动界面）。
 /// 生产里由 100 ms 心跳调用；判据里由 [`poll_startup_demo_scan_for_test`] 调用。
 fn apply_pending_demo_scan(ui: &MainWindow) -> bool {
@@ -17128,6 +17140,66 @@ fn apply_pending_demo_scan(ui: &MainWindow) -> bool {
 #[must_use]
 pub fn poll_startup_demo_scan_for_test(ui: &MainWindow) -> bool {
     apply_pending_demo_scan(ui)
+}
+
+/// 把后台模板扫描结果搬进界面（生产由 100 ms 心跳调用，判据手动排空）。
+///
+/// 失败/诊断仍写进 `template_diagnostics`（模板分类的置灰警告行），同时
+/// 写一条用户可见的扫描状态与 module 回执 —— ⛔ 不把诊断只丢在 stderr。
+fn apply_pending_template_scan(ui: &MainWindow) -> bool {
+    let scanned = TEMPLATE_SCAN_CTX.with(|slot| {
+        let borrowed = slot.borrow();
+        let ctx = borrowed.as_ref()?;
+        match ctx.queue.lock() {
+            Ok(mut queue) => queue
+                .pop()
+                .map(|listing| (listing, Rc::clone(&ctx.data), Rc::clone(&ctx.search))),
+            Err(_) => None,
+        }
+    });
+    let Some((listing, data, search)) = scanned else {
+        return false;
+    };
+    let entries = listing.entries.len();
+    let warnings = listing.diagnostics.len();
+    let first_warning = listing.diagnostics.first().cloned();
+    {
+        let mut borrowed = data.borrow_mut();
+        borrowed.templates = listing.entries;
+        borrowed.template_diagnostics = listing.diagnostics;
+    }
+    ui.set_startup_scan_in_flight(false);
+    if let Some(first) = first_warning {
+        let message = format!("模板扫描完成（{entries} 条，{warnings} 处警告）；首条 {first}");
+        let receipt = module_receipt(
+            "startup-chooser",
+            &module_error_fields("template-scan", &message),
+        );
+        module_trace("startup-chooser", std::time::Instant::now(), &receipt);
+        ui.set_startup_scan_status(message.into());
+    } else {
+        let message = format!("模板扫描完成（{entries} 条）");
+        let receipt = module_receipt(
+            "startup-chooser",
+            &["outcome=ok".to_owned(), format!("templates={entries}")],
+        );
+        module_trace("startup-chooser", std::time::Instant::now(), &receipt);
+        ui.set_startup_scan_status(message.into());
+    }
+    // 只有当前停在模板分类才重灌；其它分类切过去时自然读到同一份数据。
+    let category = ui.get_startup_category();
+    if category == STARTUP_CATEGORY_FACTORY || category == STARTUP_CATEGORY_USER {
+        apply_startup_category(ui, &data.borrow(), category, &search.borrow());
+    }
+    true
+}
+
+/// 判据用：手动把一次后台模板扫描结果搬进界面（无事件循环的集成测试里
+/// 代替心跳）。返回是否真的搬了一次。
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn poll_startup_template_scan_for_test(ui: &MainWindow) -> bool {
+    apply_pending_template_scan(ui)
 }
 
 thread_local! {
@@ -17564,6 +17636,33 @@ pub fn wire_startup_chooser(
     roots: crate::templates::TemplateRoots,
     initial_details: crate::startup_chooser::NewProjectDetails,
 ) -> StartupOpenLoad {
+    // 判据 / 兼容路径：模板清单同步汇集（既有集成测试按这个口径读取模型）。
+    wire_startup_chooser_with_scan(ui, picker, titled, untitled, roots, initial_details, false)
+}
+
+/// T-FIX-553：生产装配入口 —— 模板扫描在工作线程完成，接线返回时
+/// 一个模板容器的 EOCD 都还没读。UI 先出轻壳，结果由 100 ms 心跳回填。
+pub fn wire_startup_chooser_async(
+    ui: &MainWindow,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+    titled: Rc<dyn OpenProjectRuntime>,
+    untitled: Rc<PortOpenProject>,
+    roots: crate::templates::TemplateRoots,
+    initial_details: crate::startup_chooser::NewProjectDetails,
+) -> StartupOpenLoad {
+    wire_startup_chooser_with_scan(ui, picker, titled, untitled, roots, initial_details, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn wire_startup_chooser_with_scan(
+    ui: &MainWindow,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
+    titled: Rc<dyn OpenProjectRuntime>,
+    untitled: Rc<PortOpenProject>,
+    roots: crate::templates::TemplateRoots,
+    initial_details: crate::startup_chooser::NewProjectDetails,
+    async_template_scan: bool,
+) -> StartupOpenLoad {
     // ⭐ 本单：三条「打开工程」路径共用 T-FIX-428 的后台加载状态。
     let open_load = OpenProjectLoadState::default();
     let open_pending: Rc<RefCell<Option<StartupOpenRequest>>> = Rc::new(RefCell::new(None));
@@ -17609,9 +17708,14 @@ pub fn wire_startup_chooser(
     // 解容器、解旁挂 meta ⇒ 全部丢到后台线程（`spawn_demo_scan`），本回调
     // 返回时**一个 demo 文件都没读过**。演示分类先出骨架（`demos_loading` ⇒
     // 末尾一条置灰的"正在扫描演示…"），扫完在 UI 线程回填行模型与回执。
-    let data: Rc<RefCell<crate::startup_chooser::ChooserData>> = Rc::new(RefCell::new(
-        crate::startup_chooser::gather_static(&crate::settings::load(), &roots),
-    ));
+    let data: Rc<RefCell<crate::startup_chooser::ChooserData>> =
+        Rc::new(RefCell::new(if async_template_scan {
+            ui.set_startup_scan_in_flight(true);
+            ui.set_startup_scan_status("正在扫描模板…".into());
+            crate::startup_chooser::gather_static_shell(&crate::settings::load())
+        } else {
+            crate::startup_chooser::gather_static(&crate::settings::load(), &roots)
+        }));
     let taps: Rc<RefCell<Vec<u64>>> = Rc::new(RefCell::new(Vec::new()));
     // 搜索串（T-FIX-293）：输入框是它的唯一写者（两向绑定），宿主只读、
     // ⛔ 不写回；换分类不清空（与左栏搜索同口径）。
@@ -17659,6 +17763,42 @@ pub fn wire_startup_chooser(
                 },
             );
         }
+    }
+
+    // ---- T-FIX-553：模板扫描也走后台线程（不再在接线期读容器 EOCD） ----
+    if async_template_scan {
+        let queue: std::sync::Arc<std::sync::Mutex<Vec<crate::templates::TemplateListing>>> =
+            std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let queue_push = std::sync::Arc::clone(&queue);
+        crate::templates::spawn_template_scan(roots, move |listing| {
+            if let Ok(mut slot) = queue_push.lock() {
+                slot.push(listing);
+            }
+        });
+        TEMPLATE_SCAN_CTX.with(|slot| {
+            *slot.borrow_mut() = Some(TemplateScanCtx {
+                queue,
+                data: Rc::clone(&data),
+                search: Rc::clone(&search_query),
+            });
+        });
+        // 100 ms 心跳：把后台结果搬进界面，搬完即停表。
+        let weak = ui.as_weak();
+        let timer = Rc::new(slint::Timer::default());
+        let timer_for_tick = Rc::clone(&timer);
+        timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(100),
+            move || {
+                let Some(ui) = weak.upgrade() else {
+                    timer_for_tick.stop();
+                    return;
+                };
+                if apply_pending_template_scan(&ui) {
+                    timer_for_tick.stop();
+                }
+            },
+        );
     }
 
     // ---- ⭐ T-FIX-1097：普通点选/键盘选中也立刻刷新下载条 --------------

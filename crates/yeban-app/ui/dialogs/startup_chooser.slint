@@ -44,6 +44,9 @@ export component StartupChooserDialog inherits Rectangle {
     // 被行数上限截断、没有画出来的行数（宿主读数；T-FIX-293 起行模型全量写入，
     // 恒为 0 —— 只剩诊断意义）。
     in property <int> hidden-rows: 0;
+    // T-FIX-553：模板扫描进行态与完成/失败回执（宿主写，用户可见）。
+    in property <bool> scan-in-flight: false;
+    in property <string> scan-status: "";
     in property <string> key-label: "—";
     // 搜索串（T-FIX-293）：唯一写者是搜索框的两向绑定，宿主只读。
     in-out property <string> search-text: "";
@@ -2663,6 +2666,24 @@ export component StartupChooserDialog inherits Rectangle {
                 height: parent.height;
                 clicked => { root.cancel(); }
             }
+        }
+
+        // T-FIX-553：模板扫描进行态 / 完成与失败回执。
+        // 旧行为在 UI 线程逐份读模板容器，失败只写 stderr；这条固定在页脚
+        // 左侧，让"还在扫"与"扫完但有警告"都可见。
+        if root.scan-status != "" : UiText {
+            x: 204px;
+            y: parent.height - 52px;
+            width: parent.width - 204px - 264px - 12px;
+            height: 36px;
+            text: (root.scan-in-flight ? "扫描中… " : "") + root.scan-status;
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-sm;
+            overflow: elide;
+            vertical-alignment: center;
+            accessible-role: text;
+            accessible-id: "startup-scan-status";
+            accessible-label: root.scan-status;
         }
 
         // 主操作：新建分类 = 创建新工程；列表分类 = 打开选中条目

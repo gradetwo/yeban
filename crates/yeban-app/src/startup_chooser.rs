@@ -556,6 +556,40 @@ fn official_demo_entries(scanned: &[DemoEntry]) -> Vec<DemoEntry> {
     entries
 }
 
+/// 启动选择器的**轻壳**：最近清单 + 官方演示卡片 + 演示在飞标志，
+/// 模板清单留空（由 [`crate::templates::spawn_template_scan`] 在后台线程
+/// 扫描后回填）。
+///
+/// 存在理由（T-FIX-553）：模板扫描逐份读容器 EOCD，目录很大或落在网络盘
+/// 时会占住 UI 线程。接线期改用本函数"先出骨架"，同时把模板扫描丢给
+/// [`crate::templates::spawn_template_scan`]；扫完在 UI 线程上把结果写回。
+#[must_use]
+pub fn gather_static_shell(settings: &Settings) -> ChooserData {
+    let recent = settings
+        .recent_projects
+        .iter()
+        .map(|entry| RecentEntry {
+            name: entry
+                .path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or_default()
+                .to_owned(),
+            exists: entry.path.is_file(),
+            path: entry.path.clone(),
+            opened_at_unix_ms: entry.opened_at_unix_ms,
+        })
+        .collect();
+    ChooserData {
+        recent,
+        demos: official_demo_entries(&[]),
+        blocked_demos: Vec::new(),
+        demos_loading: std::env::var_os(DEMOS_DIR_ENV).is_some_and(|dir| !dir.is_empty()),
+        templates: Vec::new(),
+        template_diagnostics: Vec::new(),
+    }
+}
+
 /// 只汇**轻**的两份（最近清单 + 模板清单 + 官方卡片），演示留空并标
 /// [`ChooserData::demos_loading`]。
 ///

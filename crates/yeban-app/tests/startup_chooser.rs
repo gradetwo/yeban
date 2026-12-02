@@ -444,7 +444,9 @@ fn startup_chooser_live_window_flow() {
         std::fs::write(roots.factory.join("流行").join("抒情").join(bad), b"bad")
             .expect("写非 UTF-8 模板名");
     }
-    let startup_load = host::wire_startup_chooser(
+    // T-FIX-553：生产装配走异步模板扫描；这里用判据排空口径把它搬回
+    // 界面，再按原口径核对模板行与诊断。
+    let startup_load = host::wire_startup_chooser_async(
         ui,
         {
             let owned: Rc<ScriptedPicker> = Rc::clone(&chooser_picker);
@@ -457,6 +459,43 @@ fn startup_chooser_live_window_flow() {
         NewProjectDetails::from_project(&placeholder),
     );
     ui.set_startup_chooser_open(true);
+    // 接线返回时模板扫描必须还在飞、模板分类仍是空壳（⛔ 没有在 UI 线程
+    // 同步读完容器 EOCD 再返回）。
+    assert!(
+        ui.get_startup_scan_in_flight(),
+        "生产装配返回时模板扫描必须仍在飞"
+    );
+    assert!(
+        ui.get_startup_scan_status().starts_with("正在扫描模板"),
+        "接线期必须给出可见的扫描进行态，实际 {}",
+        ui.get_startup_scan_status()
+    );
+    ui.invoke_startup_category_selected(3);
+    assert_eq!(
+        ui.get_startup_rows().iter().count(),
+        0,
+        "模板扫描未回填前模板分类必须是空壳"
+    );
+    for _ in 0..5_000 {
+        if host::poll_startup_template_scan_for_test(ui) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert!(
+        !ui.get_startup_scan_in_flight(),
+        "模板扫描必须已经回填（判据轮询超时）"
+    );
+    assert!(
+        ui.get_startup_scan_status().contains("模板扫描完成"),
+        "扫描完成必须有用户可见回执，实际 {}",
+        ui.get_startup_scan_status()
+    );
+    assert!(
+        ui.get_startup_scan_status().contains("处警告"),
+        "非 UTF-8 模板名必须让回执报出警告，实际 {}",
+        ui.get_startup_scan_status()
+    );
 
     // ---- 1. 最近：在盘上的记录可点；失效记录（纯函数层另测）不进清单 -----
     ui.invoke_startup_category_selected(1);

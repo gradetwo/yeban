@@ -1256,7 +1256,7 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
         //    带 `--open` ⇒ 路由为 Direct，这里整段跳过、直进工程。
         //    Details 初值取自占位工程（= 规范空工程的出厂字段）。
         if options.startup_route() == cli::StartupRoute::Chooser {
-            host::wire_startup_chooser(
+            host::wire_startup_chooser_async(
                 &ui,
                 Rc::new(yeban_app::file_picker::NativeFilePicker),
                 Rc::clone(&open_runtime),

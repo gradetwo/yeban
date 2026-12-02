@@ -317,6 +317,38 @@ fn inspect_template_container(path: &Path) -> Result<(), String> {
         .map_err(|error| format!("不是可读的工程容器：{error}"))
 }
 
+/// 把模板扫描丢到后台线程，完成后用 `deliver` 回传结果。
+///
+/// `deliver` 在**工作线程**上被调用 ⇒ 生产调用方必须自己把结果搬回 UI
+/// 线程才能碰界面（见 `host::wire_startup_chooser_async`）。返回前⛔ 不做
+/// 任何读盘 —— 启动选择器接线时 UI 线程不等模板目录的 EOCD 预检。
+pub fn spawn_template_scan(
+    roots: TemplateRoots,
+    deliver: impl FnOnce(TemplateListing) + Send + 'static,
+) {
+    spawn_template_scan_with(deliver, list_templates, roots);
+}
+
+/// [`spawn_template_scan`] 的注入版：`scan` 由判据替换成计数/闸门扫描器，
+/// 用来证明"派发返回时还没有发生读盘"。
+pub fn spawn_template_scan_with<F, G>(deliver: G, scan: F, roots: TemplateRoots)
+where
+    F: FnOnce(&TemplateRoots) -> TemplateListing + Send + 'static,
+    G: FnOnce(TemplateListing) + Send + 'static,
+{
+    std::thread::spawn(move || {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scan(&roots)))
+            .unwrap_or_else(|_| TemplateListing {
+                entries: Vec::new(),
+                diagnostics: vec![format!(
+                    "模板扫描线程崩溃（已隔离，界面未改）：`{}`",
+                    roots.user.display()
+                )],
+            });
+        deliver(result);
+    });
+}
+
 /// 扫描两个根目录，返回全部模板**和被跳过的诊断**。
 pub fn list_templates(roots: &TemplateRoots) -> TemplateListing {
     let mut listing = TemplateListing::default();
@@ -1265,6 +1297,80 @@ mod tests {
                 .and_then(|row| row.entry_index),
             Some(69),
             "最后一条的下标必须是全量下标 69"
+        );
+    }
+
+    /// T-FIX-553：扫描线程 panic 必须变成结构化诊断（⛔ 不静默丢结果）。
+    #[test]
+    fn template_scan_panic_is_reported_as_a_diagnostic() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let roots = super::TemplateRoots {
+            factory: std::path::PathBuf::from("/nonexistent/factory"),
+            user: std::path::PathBuf::from("/nonexistent/user"),
+        };
+        super::spawn_template_scan_with(
+            move |listing| {
+                let _ = tx.send(listing);
+            },
+            move |_roots: &super::TemplateRoots| panic!("injected template scan panic"),
+            roots,
+        );
+        let listing = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("扫描线程崩溃后仍必须交回一条结构化结果");
+        assert!(listing.entries.is_empty(), "崩溃后不得假装扫到了模板");
+        assert_eq!(
+            listing.diagnostics.len(),
+            1,
+            "崩溃必须留一条可见诊断，实际 {:?}",
+            listing.diagnostics
+        );
+        assert!(
+            listing.diagnostics[0].contains("崩溃"),
+            "诊断必须写明线程崩溃，实际 {}",
+            listing.diagnostics[0]
+        );
+    }
+
+    /// T-FIX-553：派发返回时工作线程还没开始读盘；扫描本体真的在别的线程。
+    #[test]
+    fn template_scan_is_dispatched_before_any_read() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{Arc, Barrier};
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let started = Arc::new(AtomicBool::new(false));
+        let started_scan = Arc::clone(&started);
+        let gate = Arc::new(Barrier::new(2));
+        let gate_worker = Arc::clone(&gate);
+        let roots = super::TemplateRoots {
+            factory: std::path::PathBuf::from("/nonexistent/factory"),
+            user: std::path::PathBuf::from("/nonexistent/user"),
+        };
+        super::spawn_template_scan_with(
+            move |listing| {
+                let _ = tx.send(listing);
+            },
+            move |_roots: &super::TemplateRoots| {
+                // 先卡住：派发方必须在"工作线程还没进来"时就已经返回。
+                gate_worker.wait();
+                started_scan.store(true, Ordering::SeqCst);
+                super::TemplateListing::default()
+            },
+            roots,
+        );
+        assert!(
+            !started.load(Ordering::SeqCst),
+            "spawn 返回时模板扫描必须还没开始读盘"
+        );
+        gate.wait();
+        let listing = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("后台模板扫描必须交回结果");
+        assert!(listing.entries.is_empty(), "空扫描结果应为空清单");
+        assert!(
+            started.load(Ordering::SeqCst),
+            "放行后扫描必须真的跑在工作线程上"
         );
     }
 }
