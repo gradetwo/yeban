@@ -596,13 +596,13 @@ fn demo_cover_live_window_screenshot() {
         let card_bounds = card.bounds.expect("卡必须有几何包围盒");
         let panel_bounds = panel.bounds.expect("展开区必须有几何包围盒");
         assert!(
-            card_bounds.height > 350,
+            card_bounds.height > 184,
             "展开后卡片必须长高，实际 height={}",
             card_bounds.height
         );
         assert!(
             panel_bounds.x >= card_bounds.x
-                && panel_bounds.y > card_bounds.y + 300
+                && panel_bounds.y > card_bounds.y + 150
                 && panel_bounds.y + panel_bounds.height as i32
                     <= card_bounds.y + card_bounds.height as i32,
             "展开区必须位于卡内下半截且不溢出：卡 y={} h={}，区 y={} h={}",
@@ -917,7 +917,7 @@ fn demo_cover_live_window_screenshot() {
             0,
             "移位二必须同步选中态到第一张"
         );
-        // 切回唱片架：卡片恢复 272×350 架子形态，堆叠信息块消失。
+        // 切回唱片架：卡片恢复 146×184 架子形态，堆叠信息块消失。
         live.dispatch_pointer_down("startup-demo-view-shelf", 31.0, 10.0, PointerButton::Left)
             .expect("唱片架切换钮必须可按下");
         live.dispatch_pointer_up(PointerButton::Left)
@@ -929,8 +929,8 @@ fn demo_cover_live_window_screenshot() {
                 .expect("切回架子后必须有第三张卡 startup-row-2");
             assert_eq!(
                 card2.bounds.expect("卡必须有几何包围盒").height,
-                350,
-                "切回唱片架后卡片必须恢复 350 高"
+                184,
+                "切回唱片架后卡片必须恢复 184 高"
             );
             assert!(
                 tree.find_by_id("startup-stack-info-0").is_none(),

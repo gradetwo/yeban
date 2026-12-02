@@ -230,6 +230,7 @@ fn demo_page_bottom_region_evidence_frames() {
         details: String::new().into(),
         detail_rows: Default::default(),
         details_height: 0.0,
+        details_height_compact: 0.0,
         details_enabled: state == 4,
         entry_index: 0,
         enabled: true,

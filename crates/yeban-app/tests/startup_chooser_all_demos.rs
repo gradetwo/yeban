@@ -498,8 +498,8 @@ fn all_demos_live_window_screenshots() {
             .expect("切到唱片架后必须有第一张卡 startup-row-0");
         assert_eq!(
             card0.bounds.expect("卡必须有几何包围盒").height,
-            350,
-            "唱片架卡片必须恢复 350 高"
+            184,
+            "唱片架卡片必须恢复 184 高"
         );
     }
     live.window().request_redraw();

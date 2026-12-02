@@ -1602,6 +1602,12 @@ export struct StartupChooserRow {
     details: string,
     detail-rows: [StartupChooserDetailRow],
     details-height: length,
+    // 唱片架紧凑卡（146 宽）里同一展开区的高度：值列只有
+    // 42px（122 − 标签 72 − 间距 8），折行比 248 宽的卡多，
+    // 与 details-height 用同一估算、不同每行单位数（见
+    // startup_chooser::detail_rows_height_px）。堆叠信息块
+    // 仍用 details-height；两视图各写各的量，互不干扰。
+    details-height-compact: length,
     // 待下载官方 demo 尚未读包：false ⇒ 「详情」入口禁用（置灰、无动作），
     // ⛔ 不展开一个只有「轨道数 0」的空面板；已下载/文件 demo 为 true。
     details-enabled: bool,

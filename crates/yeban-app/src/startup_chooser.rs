@@ -1372,6 +1372,9 @@ pub struct ChooserRow {
     pub detail_rows: Vec<DemoDetailRow>,
     /// 展开区高度估算（px，界面层据此把卡片长高；非演示行 0）。
     pub details_height_px: u32,
+    /// 同一展开区在唱片架紧凑卡里的高度估算（px；值列窄、折行多，
+    /// 故大于 details_height_px；非演示行 0）。堆叠信息块不用它。
+    pub details_height_compact_px: u32,
     /// 「详情」入口是否可用。待下载官方 demo 尚未读包，没有任何可展示
     /// 的字段；置 false 让界面禁用入口，⛔ 不用 0 占位冒充详情。其余
     /// 条目保持既有语义（含已下载/文件 demo）。
@@ -1400,6 +1403,7 @@ fn header(kind: ChooserRowKind, label: String) -> ChooserRow {
         details: String::new(),
         detail_rows: Vec::new(),
         details_height_px: 0,
+        details_height_compact_px: 0,
         details_available: false,
         entry_index: None,
         enabled: false,
@@ -1456,6 +1460,7 @@ pub fn recent_rows_matching(
             details: String::new(),
             detail_rows: Vec::new(),
             details_height_px: 0,
+            details_height_compact_px: 0,
             details_available: false,
             entry_index: Some(index),
             enabled: entry.exists,
@@ -1512,6 +1517,7 @@ pub fn demo_rows_matching_with_blocked(
             details: blocked_entry.reason.clone(),
             detail_rows: Vec::new(),
             details_height_px: 0,
+            details_height_compact_px: 0,
             details_available: false,
             entry_index: None,
             enabled: false,
@@ -1533,6 +1539,7 @@ pub fn demo_rows_matching_with_blocked(
             details: String::new(),
             detail_rows: Vec::new(),
             details_height_px: 0,
+            details_height_compact_px: 0,
             details_available: false,
             entry_index: None,
             enabled: false,
@@ -1592,7 +1599,8 @@ fn demo_rows_matching_entries(
                 .map(|row| format!("{} {}", row.label, row.value))
                 .collect::<Vec<_>>()
                 .join("\n"),
-            details_height_px: detail_rows_height_px(&detail_rows),
+            details_height_px: detail_rows_height_px(&detail_rows, 28),
+            details_height_compact_px: detail_rows_height_px(&detail_rows, 7),
             details_available,
             detail_rows,
             entry_index: Some(index),
@@ -1847,11 +1855,12 @@ fn demo_scanning_label(lang: Language) -> &'static str {
 /// 展开区高度估算（px，界面层据此把卡片长高、本行架板与下方
 /// 专辑下移）：与 .slint 侧展开区的版式常数对账——分界线 1 +
 /// 线后间距 4 + 每行（估算行数 × 18）+ 行间距 4 × (n − 1) +
-/// 底部留白 10。值列可用宽 = 卡内宽 248 − 标签列 72 − 间距 8
-/// = 168px；12px 字体的字宽估算：宽字（CJK 等）12px、窄字
-/// 6px，即每行约 28 个窄字单位。估算偏大只多留白、偏小会裁
-/// 字，宁可略偏大。
-fn detail_rows_height_px(rows: &[DemoDetailRow]) -> u32 {
+/// 底部留白 10。值列可用宽决定每行容纳的窄字单位数：
+/// 248 宽的卡 / 堆叠信息块是 248 − 标签列 72 − 间距 8 = 168px、
+/// 每行约 28 个窄字单位；唱片架紧凑卡是 122 − 72 − 8 = 42px、
+/// 每行约 7 个窄字单位。12px 字体的字宽估算：宽字（CJK 等）
+/// 12px、窄字 6px。估算偏大只多留白、偏小会裁字，宁可略偏大。
+fn detail_rows_height_px(rows: &[DemoDetailRow], units_per_line: u32) -> u32 {
     if rows.is_empty() {
         return 0;
     }
@@ -1865,7 +1874,7 @@ fn detail_rows_height_px(rows: &[DemoDetailRow]) -> u32 {
             .chars()
             .map(|c| if is_wide_char(c) { 2 } else { 1 })
             .sum();
-        let lines = units.max(1).div_ceil(28);
+        let lines = units.max(1).div_ceil(units_per_line.max(1));
         total += lines * 18;
     }
     total
@@ -1977,6 +1986,7 @@ pub fn template_rows_matching(
             details: String::new(),
             detail_rows: Vec::new(),
             details_height_px: 0,
+            details_height_compact_px: 0,
             details_available: false,
             entry_index: Some(index),
             enabled: entry.valid,
@@ -2012,6 +2022,7 @@ pub fn template_rows_matching_with_diagnostics(
             details: String::new(),
             detail_rows: Vec::new(),
             details_height_px: 0,
+            details_height_compact_px: 0,
             details_available: false,
             entry_index: None,
             enabled: false,
