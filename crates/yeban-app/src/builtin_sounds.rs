@@ -512,12 +512,41 @@ fn catalog_pack_for(sound: &BuiltinSound, url: String) -> crate::sound_library::
 /// 抹平"只有一个子目录"的落位结果（GitHub 归档的 `<repo>-<pin>/`）。
 ///
 /// 只抹**唯一**一层；多子目录时原样保留（那是包本身的结构，⛔ 不猜）。
+/// 抹平中途任何一步失败都**整体删除本次安装目录**，⛔ 不留"搬了一半"的半装目录。
 fn flatten_wrapper_dir(root: &Path) -> Result<(), SoundError> {
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(root)
+    match flatten_wrapper_dir_inner(root) {
+        Ok(()) => Ok(()),
+        Err(error) => match std::fs::remove_dir_all(root) {
+            Ok(()) => Err(error),
+            Err(cleanup_error) => Err(SoundError::Io(format!(
+                "{error:?}；抹平失败后回滚删除 {} 也失败：{cleanup_error}",
+                root.display()
+            ))),
+        },
+    }
+}
+
+/// 测试注入点：第 N 件搬移（从 1 数）失败时返回错误；0 = 不注入。
+#[cfg(test)]
+static FLATTEN_RENAME_FAIL_AT: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(test)]
+static FLATTEN_RENAME_SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn flatten_wrapper_dir_inner(root: &Path) -> Result<(), SoundError> {
+    let mut entries: Vec<PathBuf> = Vec::new();
+    for entry in std::fs::read_dir(root)
         .map_err(|error| SoundError::Io(format!("读 {} 失败：{error}", root.display())))?
-        .filter_map(|entry| entry.ok().map(|e| e.path()))
-        .filter(|path| path.file_name().and_then(|n| n.to_str()) != Some(PACK_MARKER_FILE))
-        .collect();
+    {
+        let entry = entry.map_err(|error| {
+            SoundError::Io(format!("读 {} 的目录条目失败：{error}", root.display()))
+        })?;
+        let path = entry.path();
+        if path.file_name().and_then(|n| n.to_str()) != Some(PACK_MARKER_FILE) {
+            entries.push(path);
+        }
+    }
     if entries.len() != 1 {
         return Ok(());
     }
@@ -525,11 +554,27 @@ fn flatten_wrapper_dir(root: &Path) -> Result<(), SoundError> {
     if !wrapper.is_dir() {
         return Ok(());
     }
-    let children: Vec<PathBuf> = std::fs::read_dir(&wrapper)
+    let mut children: Vec<PathBuf> = Vec::new();
+    for entry in std::fs::read_dir(&wrapper)
         .map_err(|error| SoundError::Io(format!("读 {} 失败：{error}", wrapper.display())))?
-        .filter_map(|entry| entry.ok().map(|e| e.path()))
-        .collect();
+    {
+        let entry = entry.map_err(|error| {
+            SoundError::Io(format!("读 {} 的目录条目失败：{error}", wrapper.display()))
+        })?;
+        children.push(entry.path());
+    }
     for child in children {
+        #[cfg(test)]
+        {
+            let seen = FLATTEN_RENAME_SEEN.load(std::sync::atomic::Ordering::SeqCst) + 1;
+            FLATTEN_RENAME_SEEN.store(seen, std::sync::atomic::Ordering::SeqCst);
+            if FLATTEN_RENAME_FAIL_AT.load(std::sync::atomic::Ordering::SeqCst) == seen {
+                return Err(SoundError::Io(format!(
+                    "模拟第 {seen} 件搬移失败：{}",
+                    child.display()
+                )));
+            }
+        }
         let Some(name) = child.file_name() else {
             continue;
         };
@@ -804,6 +849,32 @@ mod tests {
             .expect("归档大小与解压后登记总量不同是常态，必须装得上");
         flatten_wrapper_dir(&installed.location).expect("抹平 GitHub 归档外层目录");
         verify_extracted(&sound, &installed.location).expect("解压后对账必须通过");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn flatten_failure_removes_the_half_installed_directory() {
+        // 抹平第二件时模拟 rename 失败：第一件已经搬到根，第二件失败 ⇒ 旧代码会留下
+        // “一半在根、一半在外壳”的半装目录；现在必须整体删除安装目录。
+        let (base, _roots) = temp_roots("flatten-fail");
+        let installed = base.join("installed");
+        let wrapper = installed.join("owner-repo-6615047b");
+        std::fs::create_dir_all(&wrapper).expect("建外壳目录");
+        std::fs::write(wrapper.join("first.txt"), b"first").expect("写第一件");
+        std::fs::write(wrapper.join("second.txt"), b"second").expect("写第二件");
+
+        FLATTEN_RENAME_SEEN.store(0, std::sync::atomic::Ordering::SeqCst);
+        FLATTEN_RENAME_FAIL_AT.store(2, std::sync::atomic::Ordering::SeqCst);
+        let error = flatten_wrapper_dir(&installed).expect_err("第二件 rename 失败必须响亮报错");
+        FLATTEN_RENAME_FAIL_AT.store(0, std::sync::atomic::Ordering::SeqCst);
+        assert!(
+            format!("{error:?}").contains("模拟第 2 件搬移失败"),
+            "错误必须保留原始失败原因：{error:?}"
+        );
+        assert!(
+            !installed.exists(),
+            "抹平失败后必须整体删除安装目录，不能留下半装残留"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 
