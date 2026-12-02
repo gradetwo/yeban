@@ -1,5 +1,10 @@
 //! T-FIX-208 判据：退出 / 关窗前的「未保存改动」保护（数据丢失级）。
 //!
+//! ⚠ T-FIX-526：上面若干 `#[test]` 是 `include_str!` 源码文本判据 + 纯逻辑单测，
+//! ⛔ 不冒充行为覆盖。真接线由文件末尾的
+//! [`after_a_runtime_project_switch_the_quit_guard_readout_matches_the_savepoint`]
+//! 用真 `UndoPort` + 真换工程路径覆盖（含红对照）。
+//!
 //! 修前：app-quit 与窗口关闭都直接 `quit_event_loop()` / 关窗，全仓无工程脏标记，
 //!       单次误按即可丢掉全部未保存编辑。
 //!
@@ -260,4 +265,102 @@ fn confirm_dialog_buttons_use_one_shared_standard_layout() {
             "按钮配色/圆角必须走 Tokens（两主题同一份），缺 {token}"
         );
     }
+}
+
+// ============================================================================
+// T-FIX-526 ③ 真接线判据：运行期换工程后，退出守卫的脏读数与保存点一致。
+#[test]
+fn after_a_runtime_project_switch_the_quit_guard_readout_matches_the_savepoint() {
+    use std::rc::Rc;
+
+    use slint::ComponentHandle;
+    use yeban_app::bridge::ViewState;
+    use yeban_app::dirty_guard;
+    use yeban_app::host;
+    use yeban_app::scene::DemoScene;
+    use yeban_app::undo::undo_session::wiring_fixture;
+    use yeban_app::undo::{UiAction, UndoPort, UndoSession};
+    use yeban_model::Op;
+    use yeban_model::container::ProjectArchive;
+    use yeban_ui_test_port::Size;
+    use yeban_ui_test_port::render::Tier1Window;
+
+    const NOW: u64 = 1_760_000_000_000;
+    fn archive(project: yeban_model::YebanProjectV1) -> ProjectArchive {
+        ProjectArchive {
+            project,
+            history_dag: Vec::new(),
+            proposals: None,
+            assets: Vec::new(),
+            embedded_presets: Vec::new(),
+            load_notes: Vec::new(),
+        }
+    }
+
+    let tier1 = Tier1Window::install(Size::new(1440, 900)).expect("Tier-1 平台");
+    let mut project_a = yeban_model::samples::filled_project();
+    let a_bpm = project_a.bpm;
+    let a_fp = yeban_app::undo::project_fingerprint(&project_a).expect("A 指纹");
+    let view = ViewState::from_project(&project_a).expect("投影 A");
+    let scene = DemoScene::from_view(&view);
+    let ui = host::build_main_window_with_console_tab(&view, &scene, 1).expect("窗口");
+    tier1.resize(Size::new(1440, 900)).expect("resize");
+    let port = Rc::new(UndoPort::new(
+        UndoSession::open("<t526-a>", "yeban-app", project_a, NOW).expect("会话 A"),
+    ));
+    host::wire_quit_guard(&ui, &port);
+
+    let opener = host::PortOpenProject {
+        port: Rc::clone(&port),
+        production: None,
+        quanta: 0,
+        after: Rc::new(|_, _, _| Ok(())),
+    };
+    let mut project_b = yeban_model::samples::filled_project();
+    project_b.bpm = a_bpm + 13.0;
+    opener
+        .open_archive_runtime(&ui, "<t526-b>", archive(project_b), None, None)
+        .expect("运行中换工程 B");
+    let b_fp = port.fingerprint().expect("B 干净态指纹");
+    assert_ne!(b_fp, a_fp, "A/B 内容必须不同，否则红对照失去判别力");
+
+    dirty_guard::set_current_fingerprint(port.fingerprint());
+    assert!(
+        !dirty_guard::current_is_dirty(port.display().head),
+        "换工程后不编辑 ⇒ 退出守卫必须放行"
+    );
+
+    let fixture = wiring_fixture(&port.project()).expect("B 夹具");
+    let cur = port.project().clip_pool[&fixture.clip_id]
+        .content
+        .notes()
+        .and_then(|n| n.get(&fixture.note_id))
+        .expect("音符")
+        .velocity;
+    port.commit_ops(
+        NOW + 1,
+        "t526 B 编辑",
+        vec![Op::ModifyNoteVelocity {
+            track_id: fixture.track_id,
+            clip_id: fixture.clip_id,
+            note_id: fixture.note_id,
+            old_vel: cur,
+            new_vel: cur.wrapping_add(23).max(1),
+        }],
+    )
+    .expect("提交 B 编辑");
+    assert_ne!(port.fingerprint().as_deref(), Some(b_fp.as_str()));
+    dirty_guard::set_current_fingerprint(port.fingerprint());
+    assert!(
+        dirty_guard::current_is_dirty(port.display().head),
+        "换工程后编辑 ⇒ 退出守卫必须报脏"
+    );
+
+    port.perform(UiAction::Undo);
+    assert_eq!(port.fingerprint().as_deref(), Some(b_fp.as_str()));
+    dirty_guard::set_current_fingerprint(port.fingerprint());
+    assert!(
+        !dirty_guard::current_is_dirty(port.display().head),
+        "撤销回换工程后的保存点 ⇒ 退出守卫必须放行"
+    );
 }

@@ -1,5 +1,10 @@
 //! **诚实性审计（文本层 + 写者层）** —— 两处"界面声称有数据、却没有宿主写者"的位置。
 //!
+//! ⚠ T-FIX-526：本文件原有的若干 `#[test]` 是**契约面文本判据**，只核对声明与注册，
+//! ⛔ 不冒充行为覆盖；真正的 undo→redo 行为由文件末尾的
+//! [`a_real_undo_then_redo_restores_exact_bytes_and_reprojects_the_ui`] 用真 `UndoPort`
+//! 与活窗口判据覆盖（含红对照）。
+//!
 //! 本文件是 `tests/live_ui_mcp.rs` 的运行时判据的**另一半**：本机不渲染 Slint 时也能跑，
 //! 且多条路径（源码文本 / 属性默认值 / 写者计数 / 结构）各自独立，破坏任何一条都变红。
 //!
@@ -16,6 +21,8 @@
 // assertion_bounds_audit 禁止新增 .all( 站点 ⇒ 此处用 fold,
 // clippy::unnecessary_fold 的常规建议与本仓守卫冲突, 具名豁免。
 #![allow(unused, clippy::unnecessary_fold)]
+#[path = "../src/live_surface.rs"]
+mod live;
 use std::path::{Path, PathBuf};
 
 use yeban_app::elements::DEMO_UNDO_TREE_LITERALS;
@@ -295,5 +302,92 @@ fn the_time_machine_escape_hint_matches_a_real_close_path() {
     assert!(
         aether_host.contains("apply_transport"),
         "宿主接线层必须注册 apply_transport"
+    );
+}
+
+// ============================================================================
+// T-FIX-526 ① 真接线判据：undo → redo 后工程逐字节一致，且 UI 已重投影。
+#[test]
+fn a_real_undo_then_redo_restores_exact_bytes_and_reprojects_the_ui() {
+    use std::rc::Rc;
+
+    use live::{LiveWiringOptions, build_live_ui_with};
+    use slint::{ComponentHandle, Model};
+    use yeban_app::bridge::ViewState;
+    use yeban_app::undo::undo_session::wiring_fixture;
+    use yeban_app::undo::{UndoPort, UndoSession};
+    use yeban_model::Op;
+    use yeban_ui_test_port::port::Permission;
+
+    const NOW: u64 = 1_760_000_000_000;
+    let project = yeban_model::samples::filled_project();
+    let port = Rc::new(UndoPort::new(
+        UndoSession::open("<t526-undo-redo>", "yeban-app", project.clone(), NOW).expect("会话"),
+    ));
+
+    let fixture = wiring_fixture(&project).expect("夹具");
+    let old_vel = project.clip_pool[&fixture.clip_id]
+        .content
+        .notes()
+        .and_then(|n| n.get(&fixture.note_id))
+        .expect("音符")
+        .velocity;
+    let edit = Op::ModifyNoteVelocity {
+        track_id: fixture.track_id,
+        clip_id: fixture.clip_id,
+        note_id: fixture.note_id,
+        old_vel,
+        new_vel: old_vel.wrapping_add(17).max(1),
+    };
+    port.commit_ops(NOW + 1, "t526 真编辑", vec![edit])
+        .expect("提交");
+    let edited = port.project();
+    let fp_edited = port.fingerprint().expect("编辑态指纹");
+    let notes_edited = ViewState::from_project(&edited)
+        .expect("投影编辑态")
+        .notes
+        .len();
+
+    let opts = LiveWiringOptions {
+        permission: Permission::Interactive,
+        console_tab: 0,
+        save_path: None,
+        engine_quanta: 4,
+        undo: Some(Rc::clone(&port)),
+        proposal_source: yeban_app::proposals::ProposalSource::none(),
+    };
+    let live = build_live_ui_with(&edited, &opts).expect("活窗口");
+    let ui = ComponentHandle::clone_strong(live.ui());
+    assert_eq!(
+        ui.get_note_ulids().row_count(),
+        notes_edited,
+        "起点 UI 必须是编辑后那版"
+    );
+
+    ui.invoke_undo_step();
+    assert_eq!(port.display().undone, 1, "undo 必须真改撤销游标");
+    let fp_undone = port.fingerprint().expect("撤销态指纹");
+    assert_ne!(fp_undone, fp_edited, "撤销必须改工程字节");
+    let notes_undone = ViewState::from_project(&port.project())
+        .expect("投影撤销态")
+        .notes
+        .len();
+    assert_eq!(
+        ui.get_note_ulids().row_count(),
+        notes_undone,
+        "撤销后 UI 必须重投影到回退版工程"
+    );
+
+    ui.invoke_redo_step();
+    assert_eq!(port.display().undone, 0, "redo 必须真改撤销游标");
+    assert_eq!(
+        port.fingerprint().as_deref(),
+        Some(fp_edited.as_str()),
+        "redo 后工程指纹必须与编辑后逐字节一致"
+    );
+    assert_eq!(
+        ui.get_note_ulids().row_count(),
+        notes_edited,
+        "redo 后 UI 必须重投影回编辑后那版"
     );
 }
