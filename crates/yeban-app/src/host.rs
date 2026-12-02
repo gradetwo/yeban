@@ -25239,15 +25239,16 @@ pub fn wire_module_actions_with_shared(
             // ⭐ T-FIX-469：保存句柄供 `wait_for_pending_export` 做确定性等待（判据路径）。
             // 生产路径同样存一次，⛔ 不改变导出行为（上一轮的 `let _ =` 丢弃句柄）。
             let worker = std::thread::spawn(move || {
-                let result = crate::export_wav::export_wav_with_sfz_file_and_assets_under_cancellable(
-                    &project,
-                    &target,
-                    wav_options,
-                    sfz,
-                    &assets,
-                    None,
-                    Some(worker_cancel),
-                );
+                let result =
+                    crate::export_wav::export_wav_with_sfz_file_and_assets_under_cancellable(
+                        &project,
+                        &target,
+                        wav_options,
+                        sfz,
+                        &assets,
+                        None,
+                        Some(worker_cancel),
+                    );
                 let sfz_track_names: std::collections::BTreeMap<EntityId, String> = project
                     .tracks
                     .iter()
@@ -25411,9 +25412,10 @@ pub fn wire_module_actions_with_shared(
                             }
                             // T-FIX-503 / T-FIX-2003884：缺样本/静音区域不是“导出完成”的静默附注，
                             // 且必须写明受影响轨道与缺失文件名。
-                            if let Some(sfz_warning) =
-                                sfz_export_warning_with_details(&report.sfz_decoded, &sfz_track_names)
-                            {
+                            if let Some(sfz_warning) = sfz_export_warning_with_details(
+                                &report.sfz_decoded,
+                                &sfz_track_names,
+                            ) {
                                 warnings.push(sfz_warning);
                             }
                             // T-FIX-1144：被忽略的音源不是静默状态，窗口里也要看见。
