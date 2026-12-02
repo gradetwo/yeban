@@ -17528,7 +17528,9 @@ pub fn wire_import_audio(
             return;
         };
         // ② 权威会话必须有一份活跃工程（与撤销 / 重投影同一条不变式）。
-        let Some(project) = port.try_project() else {
+        // ⭐ T-FIX-461：这里只判"有没有"，工程本身由导入函数从端口里借（`with_project`）——
+        // 不再 `try_project()` 快照一份传进去。
+        if port.try_project().is_none() {
             let receipt = module_receipt(
                 "import-audio",
                 &module_error_fields_with_next(
@@ -17540,12 +17542,11 @@ pub fn wire_import_audio(
             apply_module_receipt(&ui, &receipt, false);
             module_trace("import-audio", started, &receipt);
             return;
-        };
+        }
         // ③ 导入 = 规划 + 一次带来源的提交（唯一实现，与 CLI `--import-audio` 同一个函数）。
         let (receipt, ok) = match crate::import_audio::import_audio_file(
             &port,
             &path,
-            &project,
             &crate::import_audio::AudioImportOptions::default(),
             now_ms(),
         ) {
@@ -26293,7 +26294,6 @@ pub fn wire_module_actions_with_shared(
             };
             let (receipt, ok, loss_line) = match crate::import_midi::import_midi_file(
                 port,
-                &project,
                 &source,
                 &import_options,
                 now_ms(),
@@ -27215,7 +27215,7 @@ fn land_captured_notes(
     if pairing.notes.is_empty() {
         return Ok(None);
     }
-    crate::midi_notes::write_notes(port, &project, &pairing, None, now_ms())
+    crate::midi_notes::write_notes(port, &pairing, None, now_ms())
         .map(Some)
         .map_err(MidiInLandingError::Notes)
 }

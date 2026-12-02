@@ -43,7 +43,9 @@
 //! 干跑不碰 `loaded`、不写盘、不要求 `--save-as`；`--dry-run` 与 `--save-as`
 //! 同给 = 用法错误（保存的会是**没改过**的工程，那是静默的假交付）。
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::str::FromStr as _;
 
 use serde_json::Value;
@@ -288,7 +290,9 @@ fn load_and_compile(project: &YebanProjectV1, path: &Path) -> Result<CompiledBat
 ///
 /// # 参数
 ///
-/// * `project`：`--open` 的那份工程（或 `--project-sample`）；
+/// * `project`：调用方持有的**共享工程句柄**（`Rc<RefCell<…>>`，T-FIX-461）——
+///   本函数⛔ 不复制它：编译只借着读，会话走 `open_from_shared` 接同一份句柄，
+///   返回的工程是提交后从句柄里直接搬出来的（`std::mem::take`，⛔ 不克隆）；
 /// * `path`：ops JSON 文件路径。
 ///
 /// 提交是一条 `Op::Batch`（来源 [`OpOrigin::Import`]，消息固定为
@@ -300,15 +304,19 @@ fn load_and_compile(project: &YebanProjectV1, path: &Path) -> Result<CompiledBat
 /// [`ApplyOpsError::Io`]（文件读不到 / 不是合法 JSON）或
 /// [`ApplyOpsError::Fault`]（`parse_ops` / `compile` / 建会话 / 提交被拒）。
 pub fn apply_ops(
-    project: &YebanProjectV1,
+    project: &Rc<RefCell<YebanProjectV1>>,
     path: &Path,
 ) -> Result<(YebanProjectV1, ApplyOpsReport), ApplyOpsError> {
-    let compiled = load_and_compile(project, path)?;
+    // 编译只读工程：借用活在这一段，提交之前放下（⛔ 不与提交的 `borrow_mut()` 撞车）。
+    let compiled = {
+        let borrowed = project.borrow();
+        load_and_compile(&borrowed, path)?
+    };
     if compiled.model_ops.is_empty() {
         // 编译出 0 条 ⇒ ⛔ 不制造"什么也没改"的提交（与 `apply_track_samplers`
-        // 的 `pending == 0` 分支同一条纪律）。
+        // 的 `pending == 0` 分支同一条纪律）。工程原样搬回给调用方，⛔ 不克隆。
         return Ok((
-            project.clone(),
+            std::mem::take(&mut *project.borrow_mut()),
             ApplyOpsReport {
                 file: path.to_path_buf(),
                 note_ops: compiled.note_ops,
@@ -321,15 +329,22 @@ pub fn apply_ops(
     }
     let model_ops_len = compiled.model_ops.len();
     let now = crate::host::now_ms();
-    let session =
-        crate::undo::UndoSession::open("<cli:apply-ops>", "yeban-app", project.clone(), now)
-            .map_err(|error| fault(ErrorCode::Conflict, format!("建撤销会话失败: {error}")))?;
-    let port = crate::undo::UndoPort::new(session);
-    port.commit_ops_with_origin(now, OpOrigin::Import, "cli --apply-ops", compiled.model_ops)
-        .map_err(|error| fault(ErrorCode::Conflict, format!("提交被拒: {error}")))?;
-    let display = port.display();
+    let session = crate::undo::UndoSession::open_from_shared(
+        "<cli:apply-ops>",
+        "yeban-app",
+        Rc::clone(project),
+        now,
+    )
+    .map_err(|error| fault(ErrorCode::Conflict, format!("建撤销会话失败: {error}")))?;
+    let display = {
+        let port = crate::undo::UndoPort::new(session);
+        port.commit_ops_with_origin(now, OpOrigin::Import, "cli --apply-ops", compiled.model_ops)
+            .map_err(|error| fault(ErrorCode::Conflict, format!("提交被拒: {error}")))?;
+        port.display()
+    };
+    // 会话已随端口一起 drop ⇒ 共享句柄只剩调用方这一份，提交后的工程直接搬出来，⛔ 不克隆。
     Ok((
-        port.project(),
+        std::mem::take(&mut *project.borrow_mut()),
         ApplyOpsReport {
             file: path.to_path_buf(),
             note_ops: compiled.note_ops,

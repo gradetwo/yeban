@@ -41,10 +41,12 @@
 //! `ComponentHandle::run`）住在 `main.rs`，它用本模块的 [`load_project`] /
 //! [`project_report`] / [`project_view`] 拿到工程与视图。
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
+use std::rc::Rc;
 
 use yeban_model::EntityId;
 use yeban_model::container::ProjectArchive;
@@ -6771,7 +6773,7 @@ fn selectable_track_list(project: &YebanProjectV1) -> String {
 /// `undoable=`）⇒ **只装 1 份时输出与接线前逐字节相同**。`commit_count` / `undoable`
 /// 是**会话级**读数，N 行里重复出现（每行都能独立读出"这一批提交进了史、可撤销"）。
 fn apply_track_samplers(
-    project: &YebanProjectV1,
+    project: &Rc<RefCell<YebanProjectV1>>,
     installs: &[SamplerInstall],
 ) -> Result<(YebanProjectV1, Vec<String>), CliError> {
     // 每份的**已解析**计划：行里要的两个标签 ＋ 待提交的 ops。
@@ -6783,46 +6785,51 @@ fn apply_track_samplers(
         ops: Vec<yeban_model::Op>,
     }
     let mut planned: Vec<Planned> = Vec::with_capacity(installs.len());
-    for install in installs {
-        let path = &install.path;
-        let sfz_text = path.to_str().ok_or_else(|| CliError::TrackSampler {
-            path: path.to_path_buf(),
-            reason: "路径不是 UTF-8，无法逐字写进 `TrackV3::sampler.path`".to_owned(),
-        })?;
-        // 目标轨：显式身份（`#287`）或展示轨（身份序第一条非主总线轨；CLI 没有选中态
-        // ⇒ 与 GUI 的兜底同一档）。显式身份**没有**第二条解析路径。
-        let track = match install.track.as_deref() {
-            Some(wanted) => Some(
-                resolve_sampler_track(project, wanted)
-                    .map_err(|reason| CliError::TrackSampler {
-                        path: path.to_path_buf(),
-                        reason,
-                    })?
-                    .clone(),
-            ),
-            None => crate::bridge::device_rack_track(project).cloned(),
-        };
-        let track_label = track
-            .as_ref()
-            .map_or_else(|| "<无>".to_owned(), |track| track.name.clone());
-        let ops = crate::bridge::instrument_install_ops_on(track.as_ref(), sfz_text).map_err(
-            |reason| CliError::TrackSampler {
+    {
+        // 规划只读工程：借用活在这一段，提交之前放下（⛔ 不与提交的 `borrow_mut()` 撞车）。
+        let borrowed = project.borrow();
+        for install in installs {
+            let path = &install.path;
+            let sfz_text = path.to_str().ok_or_else(|| CliError::TrackSampler {
                 path: path.to_path_buf(),
-                reason: reason.to_owned(),
-            },
-        )?;
-        planned.push(Planned {
-            track_label,
-            sfz_text: sfz_text.to_owned(),
-            path: path.clone(),
-            ops,
-        });
+                reason: "路径不是 UTF-8，无法逐字写进 `TrackV3::sampler.path`".to_owned(),
+            })?;
+            // 目标轨：显式身份（`#287`）或展示轨（身份序第一条非主总线轨；CLI 没有选中态
+            // ⇒ 与 GUI 的兜底同一档）。显式身份**没有**第二条解析路径。
+            let track = match install.track.as_deref() {
+                Some(wanted) => Some(
+                    resolve_sampler_track(&borrowed, wanted)
+                        .map_err(|reason| CliError::TrackSampler {
+                            path: path.to_path_buf(),
+                            reason,
+                        })?
+                        .clone(),
+                ),
+                None => crate::bridge::device_rack_track(&borrowed).cloned(),
+            };
+            let track_label = track
+                .as_ref()
+                .map_or_else(|| "<无>".to_owned(), |track| track.name.clone());
+            let ops = crate::bridge::instrument_install_ops_on(track.as_ref(), sfz_text).map_err(
+                |reason| CliError::TrackSampler {
+                    path: path.to_path_buf(),
+                    reason: reason.to_owned(),
+                },
+            )?;
+            planned.push(Planned {
+                track_label,
+                sfz_text: sfz_text.to_owned(),
+                path: path.clone(),
+                ops,
+            });
+        }
     }
     let pending: usize = planned.iter().map(|plan| plan.ops.len()).sum();
     if pending == 0 {
         // 每一份都已经是这份乐器：⛔ 不提交（不制造"什么也没改"的提交）。
+        // 工程原样搬回给调用方，⛔ 不克隆。
         return Ok((
-            project.clone(),
+            std::mem::take(&mut *project.borrow_mut()),
             planned
                 .iter()
                 .map(|plan| {
@@ -6835,14 +6842,18 @@ fn apply_track_samplers(
         ));
     }
     let now = crate::host::now_ms();
-    let session =
-        crate::undo::UndoSession::open("<cli:track-sampler>", "yeban-app", project.clone(), now)
-            .map_err(|error| CliError::TrackSampler {
-                path: planned
-                    .first()
-                    .map_or_else(PathBuf::new, |plan| plan.path.clone()),
-                reason: format!("建会话失败: {error}"),
-            })?;
+    let session = crate::undo::UndoSession::open_from_shared(
+        "<cli:track-sampler>",
+        "yeban-app",
+        Rc::clone(project),
+        now,
+    )
+    .map_err(|error| CliError::TrackSampler {
+        path: planned
+            .first()
+            .map_or_else(PathBuf::new, |plan| plan.path.clone()),
+        reason: format!("建会话失败: {error}"),
+    })?;
     let port = crate::undo::UndoPort::new(session);
     let mut batch: Vec<yeban_model::Op> = Vec::with_capacity(pending);
     for plan in &planned {
@@ -6873,8 +6884,10 @@ fn apply_track_samplers(
         })
         .collect();
     // 会话是权威 ⇒ 交给调用方落回归档：同一命令里的 `--export-wav` / `--save-as` /
-    // `--record-wav` 看的是这一份。
-    Ok((port.project(), lines))
+    // `--record-wav` 看的是这一份。工程直接从共享句柄里搬出来，⛔ 不克隆
+    // （`port.project()` 会复制整份工程）；端口已用完，随即 drop。
+    drop(port);
+    Ok((std::mem::take(&mut *project.borrow_mut()), lines))
 }
 
 /// T-FIX-2002193：路径比较用的轻量规范化 —— 能 canonicalize 就用（消掉 `./`/`..`/
@@ -7108,7 +7121,11 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 if options.record_source.as_deref() != Some("tone") && options.sfz.is_none() =>
             {
                 // ⭐ `#331`：批量走同一条应用实现（1 份时与 `#239` 逐字节相同）。
-                Some(apply_track_samplers(&loaded.archive.project, &sampler_installs)?.0)
+                // ⭐ T-FIX-461：录音读的是**工程快照** —— 绑定先在**副本**上应用一次，只喂给录音。
+                // 这份副本是录音路径**有意**要的快照（⛔ 不是残留克隆）：这里显式复制一次，
+                // 之后 `apply_track_samplers` 不再复制；真身仍在原位置应用到归档。
+                let snapshot = Rc::new(RefCell::new(loaded.archive.project.clone()));
+                Some(apply_track_samplers(&snapshot, &sampler_installs)?.0)
             }
             _ => None,
         };
@@ -7248,10 +7265,15 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     // 顺序契约（`--help` 的组合语义一节）：**导入 → 导出 → 保存工程**。
     // 导入是编辑，所以它先发生，同一命令里的导出与保存都能看到导入的音符。
     if let Some(path) = options.import_midi.as_ref() {
-        let session = crate::undo::UndoSession::open(
+        // ⭐ T-FIX-461：工程从归档里**搬**进共享句柄（`std::mem::take`），会话与归档读同一份，
+        // ⛔ 不再 `archive.project.clone()`。注意这里**不用** `open_undo_session`：那条会恢复
+        // `history.dag`，而这条路历来是新会话（图谱从根提交开始）—— 语义一位不动。
+        // 规划读的工程由导入函数自己从端口借（`with_project`），借用在提交前放下。
+        let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+        let session = crate::undo::UndoSession::open_from_shared(
             "<cli:import-midi>",
             "yeban-app",
-            loaded.archive.project.clone(),
+            Rc::clone(&project),
             crate::host::now_ms(),
         )
         .map_err(|error| CliError::ImportMidi {
@@ -7261,7 +7283,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         let port = crate::undo::UndoPort::new(session);
         let report = crate::import_midi::import_midi_file(
             &port,
-            &loaded.archive.project,
             path,
             &crate::import_midi::MidiImportOptions::default(),
             crate::host::now_ms(),
@@ -7271,25 +7292,21 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             source,
         })?;
         // 会话是权威 ⇒ 把导入后的工程落回归档，后续导出/保存看的是这一份。
-        // ⭐ **此处的 `project()` ⛔ 不会 panic**：不变式是「**端口存在 ⇒ 权威会话必有一份
-        // 活跃工程**」，⭐ 出处是 `undo.rs:327-329` 的 `# Panics` 文档（逐字：「`main.rs` 的
-        // 装配路径保证端口存在时工程一定在」）＋ `main.rs` 的装配顺序：端口**由那一份工程
-        // 建起来**、此后不被置空。⚠ 若将来「端口在而工程不在」变成**可达**状态，那正是
-        // **新增 `CliError` 变体**的时机（本单⛔ 不加：那会牵动 `Display` 与退出码映射、
-        // 属**用户可见的 CLI 面变更**，应由一次产品决定带来）。
-        // ⭐ 同上：`project()` 在此⛔ 不会 panic（依据 `undo.rs:327-329` 的不变式）。
-        // ⭐ 同上：`project()` 在此⛔ 不会 panic（依据 `undo.rs:327-329` 的不变式）。
-        loaded.archive.project = port.project();
+        // 工程直接从共享句柄里搬出来，⛔ 不克隆（`port.project()` 会复制整份工程）；端口已用完，随即 drop。
+        drop(port);
+        loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
         lines.push(report.summary());
     }
 
     // `--import-audio`：与 `--import-midi` **同一条**位置与失败语义（导入是编辑 ⇒ 先于
     // 导出与保存；失败 ⇒ 直接 `Err`，⛔ 不继续保存）。
     if let Some(path) = options.import_audio.as_ref() {
-        let session = crate::undo::UndoSession::open(
+        // ⭐ T-FIX-461：与 `--import-midi` 同一条搬法（见上）：工程搬进共享句柄，⛔ 不克隆。
+        let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+        let session = crate::undo::UndoSession::open_from_shared(
             "<cli:import-audio>",
             "yeban-app",
-            loaded.archive.project.clone(),
+            Rc::clone(&project),
             crate::host::now_ms(),
         )
         .map_err(|error| CliError::ImportAudio {
@@ -7300,7 +7317,6 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         let report = crate::import_audio::import_audio_file(
             &port,
             path,
-            &loaded.archive.project,
             &crate::import_audio::AudioImportOptions::default(),
             crate::host::now_ms(),
         )
@@ -7309,7 +7325,9 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             source,
         })?;
         // 会话是权威 ⇒ 把导入后的工程落回归档，后续保存看的是这一份。
-        loaded.archive.project = port.project();
+        // 工程直接从共享句柄里搬出来，⛔ 不克隆；端口已用完，随即 drop。
+        drop(port);
+        loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
         // ⚠ CAS 字节**不是** `Op` 的载荷（模型的 `Op` 全集没有资产变体）⇒ 由**这里**
         // 登记进归档的资产池，`--save-as` 才会把它写成 `assets/{sha256}`。
         register_audio_asset(&mut loaded.archive, &report);
@@ -7323,8 +7341,10 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     // ⭐ 任务单 `#331`：`--track-sampler` 可重复 ⇒ 这里是**批量**落点（N 份一次提交，
     //    每份一行报告行；1 份时输出与接线前逐字节相同）。
     if !sampler_installs.is_empty() {
-        let (project, install_lines) =
-            apply_track_samplers(&loaded.archive.project, &sampler_installs)?;
+        // ⭐ T-FIX-461：工程从归档里**搬**进共享句柄（`std::mem::take`），会话与归档读同一份，
+        // ⛔ 不克隆；应用完工程从句柄里搬回原字段（同样不克隆）。
+        let shared = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+        let (project, install_lines) = apply_track_samplers(&shared, &sampler_installs)?;
         // 会话是权威 ⇒ 落回归档：同一命令里的 `--export-wav` / `--save-as` 看的是这一份。
         loaded.archive.project = project;
         lines.extend(install_lines);
@@ -7347,8 +7367,10 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 })?;
             lines.push(report.line());
         } else {
-            let (project, report) = crate::apply_ops::apply_ops(&loaded.archive.project, path)
-                .map_err(|error| CliError::ApplyOps {
+            // ⭐ T-FIX-461：与 `--track-sampler` 同一条搬法（见上）：工程搬进共享句柄，⛔ 不克隆。
+            let shared = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+            let (project, report) =
+                crate::apply_ops::apply_ops(&shared, path).map_err(|error| CliError::ApplyOps {
                     path: path.clone(),
                     code: error.code(),
                     reason: error.reason(),
@@ -8057,26 +8079,27 @@ pub fn apply_captured_midi(
 
     // ---- ① 谱面：把音符写进工程（走既有 Op + 一次带来源的提交）----
     if options.midi_in_write_notes {
-        let session = crate::undo::UndoSession::open(
+        // ⭐ T-FIX-461：与两条导入同一条搬法：工程从归档里搬进共享句柄，⛔ 不克隆。
+        // 注意本块之前读 `loaded.archive.project` 的几处（速度、选轨、渲染）都在搬之前，
+        // 读的是同一份工程，顺序一位不动。
+        let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+        let session = crate::undo::UndoSession::open_from_shared(
             "<cli:midi-in>",
             "yeban-app",
-            loaded.archive.project.clone(),
+            Rc::clone(&project),
             crate::host::now_ms(),
         )
         .map_err(|error| CliError::MidiNotes {
             source: crate::midi_notes::MidiNoteError::Refused(error.to_string()),
         })?;
         let port = crate::undo::UndoPort::new(session);
-        let report = crate::midi_notes::write_notes(
-            &port,
-            &loaded.archive.project,
-            &pairing,
-            selected,
-            crate::host::now_ms(),
-        )
-        .map_err(|source| CliError::MidiNotes { source })?;
+        let report =
+            crate::midi_notes::write_notes(&port, &pairing, selected, crate::host::now_ms())
+                .map_err(|source| CliError::MidiNotes { source })?;
         // 会话是权威 ⇒ 落回归档，后续 `--save-as` / 导出看到的是**带音符的那一份**。
-        loaded.archive.project = port.project();
+        // 工程直接从共享句柄里搬出来，⛔ 不克隆；端口已用完，随即 drop。
+        drop(port);
+        loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
         lines.push(report.summary());
     }
 

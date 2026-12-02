@@ -130,75 +130,81 @@ impl MidiImportReport {
 /// 解析失败 / 没有目标 / 空文件 / 提交被拒绝。
 pub fn import_midi_bytes(
     port: &UndoPort,
-    project: &YebanProjectV1,
     bytes: &[u8],
     options: &MidiImportOptions,
     now_ms: u64,
 ) -> Result<MidiImportReport, MidiImportError> {
     let parsed = parse_smf(bytes).map_err(|error| MidiImportError::Parse(error.to_string()))?;
-    let plan = match plan_midi_import(project, &parsed, options) {
-        Ok(plan) => plan,
-        // ⭐ T-FIX-720：GUI 导入腿空轨无落点。与 MCP T-FIX-41 同一语义：目标轨
-        // 一条摆放都没有时，先自建空 MIDI 片段 + 摆放；时值按整段内容算，
-        // 与音符同一次原子提交。只在 Destination 失败、且未显式给 clip 时触发，
-        // 已有可导入落点的正常路径逐字不变（⛔ 不改 T-FIX-364 的时长/冲突范围）。
-        Err(MidiImportError::NoDestination(no_destination)) if options.clip_id.is_none() => {
-            let Some(auto_track) = auto_track_for_empty_destination(project, options) else {
-                return Err(MidiImportError::NoDestination(no_destination));
-            };
-            let clip_id = EntityId::new();
-            let placement_id = EntityId::new();
-            let entry = yeban_model::ClipPoolEntry {
-                id: clip_id,
-                name: "Imported MIDI".to_owned(),
-                content: yeban_model::ClipContent::Midi {
-                    notes: std::collections::BTreeMap::new(),
-                },
-            };
-            let span_ticks = parsed
-                .notes
-                .iter()
-                .map(|note| note.end_tick)
-                .max()
-                .unwrap_or(0);
-            let source_ppq = u64::from(parsed.ppq.max(1));
-            let span_in_model = span_ticks
-                .saturating_mul(MODEL_PPQ)
-                .saturating_add(source_ppq - 1)
-                / source_ppq;
-            let placement = yeban_model::ClipPlacement {
-                id: placement_id,
-                clip_id,
-                start_tick: 0,
-                duration_ticks: span_in_model.max(MODEL_PPQ),
-                ..yeban_model::ClipPlacement::default()
-            };
-            let mut patched = project.clone();
-            patched.clip_pool.insert(clip_id, entry.clone());
-            patched
-                .tracks
-                .get_mut(&auto_track)
-                .expect("自建落点的轨必须在工程里")
-                .clips
-                .insert(placement_id, placement);
-            let auto_ops = vec![
-                Op::AddClip { clip: entry },
-                Op::AddClipPlacement {
-                    track_id: auto_track,
-                    placement,
-                },
-            ];
-            let auto_options = MidiImportOptions {
-                track_id: Some(auto_track),
-                clip_id: Some(clip_id),
-                split_tracks: options.split_tracks,
-            };
-            let mut auto_plan = plan_midi_import(&patched, &parsed, &auto_options)?;
-            auto_plan.ops.splice(0..0, auto_ops);
-            auto_plan
-        }
-        Err(error) => return Err(error),
-    };
+    let plan = port
+        .with_project(|project| -> Result<_, MidiImportError> {
+            match plan_midi_import(project, &parsed, options) {
+                Ok(plan) => Ok(plan),
+                // ⭐ T-FIX-720：GUI 导入腿空轨无落点。与 MCP T-FIX-41 同一语义：目标轨
+                // 一条摆放都没有时，先自建空 MIDI 片段 + 摆放；时值按整段内容算，
+                // 与音符同一次原子提交。只在 Destination 失败、且未显式给 clip 时触发，
+                // 已有可导入落点的正常路径逐字不变（⛔ 不改 T-FIX-364 的时长/冲突范围）。
+                Err(MidiImportError::NoDestination(no_destination))
+                    if options.clip_id.is_none() =>
+                {
+                    let Some(auto_track) = auto_track_for_empty_destination(project, options)
+                    else {
+                        return Err(MidiImportError::NoDestination(no_destination));
+                    };
+                    let clip_id = EntityId::new();
+                    let placement_id = EntityId::new();
+                    let entry = yeban_model::ClipPoolEntry {
+                        id: clip_id,
+                        name: "Imported MIDI".to_owned(),
+                        content: yeban_model::ClipContent::Midi {
+                            notes: std::collections::BTreeMap::new(),
+                        },
+                    };
+                    let span_ticks = parsed
+                        .notes
+                        .iter()
+                        .map(|note| note.end_tick)
+                        .max()
+                        .unwrap_or(0);
+                    let source_ppq = u64::from(parsed.ppq.max(1));
+                    let span_in_model = span_ticks
+                        .saturating_mul(MODEL_PPQ)
+                        .saturating_add(source_ppq - 1)
+                        / source_ppq;
+                    let placement = yeban_model::ClipPlacement {
+                        id: placement_id,
+                        clip_id,
+                        start_tick: 0,
+                        duration_ticks: span_in_model.max(MODEL_PPQ),
+                        ..yeban_model::ClipPlacement::default()
+                    };
+                    let mut patched = project.clone();
+                    patched.clip_pool.insert(clip_id, entry.clone());
+                    patched
+                        .tracks
+                        .get_mut(&auto_track)
+                        .expect("自建落点的轨必须在工程里")
+                        .clips
+                        .insert(placement_id, placement);
+                    let auto_ops = vec![
+                        Op::AddClip { clip: entry },
+                        Op::AddClipPlacement {
+                            track_id: auto_track,
+                            placement,
+                        },
+                    ];
+                    let auto_options = MidiImportOptions {
+                        track_id: Some(auto_track),
+                        clip_id: Some(clip_id),
+                        split_tracks: options.split_tracks,
+                    };
+                    let mut auto_plan = plan_midi_import(&patched, &parsed, &auto_options)?;
+                    auto_plan.ops.splice(0..0, auto_ops);
+                    Ok(auto_plan)
+                }
+                Err(error) => Err(error),
+            }
+        })
+        .ok_or_else(|| MidiImportError::Refused("撤销端口此刻没有活跃工程".to_owned()))??;
     let commit = port
         .commit_ops_with_origin(now_ms, OpOrigin::MidiInput, "import midi", plan.ops)
         .map_err(|refusal| MidiImportError::Refused(refusal.to_string()))?;
@@ -247,14 +253,13 @@ fn auto_track_for_empty_destination(
 /// 读文件失败（映射为 [`MidiImportError::Read`]）＋ [`import_midi_bytes`] 的全部失败。
 pub fn import_midi_file(
     port: &UndoPort,
-    project: &YebanProjectV1,
     path: &Path,
     options: &MidiImportOptions,
     now_ms: u64,
 ) -> Result<MidiImportReport, MidiImportError> {
     let bytes = std::fs::read(path)
         .map_err(|error| MidiImportError::Read(format!("`{}`: {error}", path.display())))?;
-    let mut report = import_midi_bytes(port, project, &bytes, options, now_ms)?;
+    let mut report = import_midi_bytes(port, &bytes, options, now_ms)?;
     report.path = Some(path.to_path_buf());
     Ok(report)
 }
@@ -301,14 +306,8 @@ mod tests {
             .filter_map(|entry| entry.content.notes())
             .map(std::collections::BTreeMap::len)
             .sum();
-        let report = import_midi_bytes(
-            &port,
-            &project,
-            &minimal_smf(),
-            &MidiImportOptions::default(),
-            10,
-        )
-        .expect("最小 SMF 必须能导入");
+        let report = import_midi_bytes(&port, &minimal_smf(), &MidiImportOptions::default(), 10)
+            .expect("最小 SMF 必须能导入");
         assert_eq!(report.notes, 1, "只导入了文件里的那一个音符");
         // ① 核心语义：这次提交的来源是 `MidiInput`。
         assert_eq!(
@@ -387,7 +386,6 @@ mod tests {
         let port = crate::undo::UndoPort::new(session);
         let error = import_midi_bytes(
             &port,
-            &project,
             b"this is not a midi file",
             &MidiImportOptions::default(),
             2,
@@ -446,7 +444,6 @@ mod tests {
 
         let report = import_midi_bytes(
             &port,
-            &project,
             &long_note_smf(u32::try_from(SIXTEEN_BARS).expect("16 小节放得进 u32")),
             &MidiImportOptions::default(),
             10,
@@ -531,7 +528,7 @@ mod tests {
             crate::undo::UndoSession::open("<判据:T-FIX-720>", "yeban-app", project.clone(), 1)
                 .expect("打开会话");
         let port = UndoPort::new(session);
-        let report = import_midi_bytes(&port, &project, &minimal_smf(), &options, 10)
+        let report = import_midi_bytes(&port, &minimal_smf(), &options, 10)
             .expect("空轨必须能自建落点并落谱");
         assert_eq!(report.notes, 1, "文件里的音符必须进来");
         assert_eq!(report.track_id, target, "落点必须留在调用方选的轨");
@@ -611,7 +608,6 @@ mod tests {
         let port = UndoPort::new(session);
         let report = import_midi_bytes(
             &port,
-            &project,
             &minimal_smf(),
             &MidiImportOptions {
                 track_id: None,
@@ -649,7 +645,6 @@ mod tests {
         let port = UndoPort::new(session);
         let report = import_midi_bytes(
             &port,
-            &project,
             &minimal_smf(),
             &MidiImportOptions {
                 track_id: Some(track_id),
@@ -749,7 +744,7 @@ mod metadata_adoption_tests {
         .expect("打开会话");
         let port = UndoPort::new(session);
 
-        let report = import_midi_bytes(&port, &project, &bytes, &MidiImportOptions::default(), 10)
+        let report = import_midi_bytes(&port, &bytes, &MidiImportOptions::default(), 10)
             .expect("单 tempo 的 SMF 必须能导入");
 
         assert_eq!(
@@ -798,7 +793,7 @@ mod metadata_adoption_tests {
         )
         .expect("打开会话");
         let port = UndoPort::new(session);
-        let report = import_midi_bytes(&port, &project, &bytes, &MidiImportOptions::default(), 10)
+        let report = import_midi_bytes(&port, &bytes, &MidiImportOptions::default(), 10)
             .expect("两段 tempo 的 SMF 必须能导入");
 
         assert_eq!(report.notes, 1, "控制臂：音符必须真的进来了");

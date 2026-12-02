@@ -530,11 +530,9 @@ fn simulated_ui_places_audio_clip_and_toggles_automation() {
         samples.iter().map(|&x| (x * 32767.0) as i16).collect(),
     );
     yeban_render::wav::write_plain_wav(&wav_path, &fmt, &pcm).expect("写测试 WAV");
-    let current_proj = undo.project();
     let report = yeban_app::import_audio::import_audio_file(
         &undo,
         &wav_path,
-        &current_proj,
         &yeban_app::import_audio::AudioImportOptions::default(),
         1_700_000_000_100,
     )

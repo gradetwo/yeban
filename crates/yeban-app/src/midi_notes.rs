@@ -452,13 +452,19 @@ fn origin_short_name(origin: OpOrigin) -> &'static str {
 /// ⛔ 本函数**不**自己造 `MidiNote` 的规则、⛔ 不绕过 `UndoPort` 直接改工程：
 /// 编辑必须经过撤销图（否则"弹出来的音符"就不能撤销，也不能进提交史）。
 ///
+/// 目标读的工程**就是端口里那一份**：`port.with_project` 现借现算，⛔ 不克隆 ——
+/// 调用方再也不必先 `project.clone()` 一份快照进来（T-FIX-461）。借用只活在选目标这一段，
+/// 提交之前已经放下，⛔ 不会在提交的 `borrow_mut()` 上撞车。权威后端没有共享句柄时
+/// `with_project` 给一份快照（与调用方原来 `try_project()` 那一次克隆同一口径）；
+/// 端口此刻没有活跃工程 ⇒ 响亮拒绝（`Refused`），⛔ 不静默按空工程选目标。
+///
 /// # Errors
 ///
 /// [`MidiNoteError::NoNotes`]（一条音符都没有）、[`MidiNoteError::Destination`]
-/// （没有目标音轨或摆放）、[`MidiNoteError::Refused`]（撤销端口拒绝这次提交）。
+/// （没有目标音轨或摆放）、[`MidiNoteError::Refused`]（撤销端口拒绝这次提交 /
+/// 端口没有活跃工程）。
 pub fn write_notes(
     port: &UndoPort,
-    project: &YebanProjectV1,
     pairing: &PairingReport,
     track: Option<EntityId>,
     now_ms: u64,
@@ -466,15 +472,25 @@ pub fn write_notes(
     if pairing.notes.is_empty() {
         return Err(MidiNoteError::NoNotes);
     }
-    let (track_id, clip_id) = destination(
-        project,
-        &MidiImportOptions {
-            track_id: track,
-            clip_id: None,
-            ..Default::default()
-        },
-    )
-    .map_err(|error| MidiNoteError::Destination(error.to_string()))?;
+    let (track_id, clip_id) = match port.with_project(|project| {
+        destination(
+            project,
+            &MidiImportOptions {
+                track_id: track,
+                clip_id: None,
+                ..Default::default()
+            },
+        )
+    }) {
+        Some(destination) => {
+            destination.map_err(|error| MidiNoteError::Destination(error.to_string()))?
+        }
+        None => {
+            return Err(MidiNoteError::Refused(
+                "撤销端口此刻没有活跃工程".to_owned(),
+            ));
+        }
+    };
 
     let mut ops: Vec<Op> = Vec::with_capacity(pairing.notes.len());
     for note in &pairing.notes {
@@ -1538,8 +1554,7 @@ mod tests {
         let batch_port = UndoPort::new(
             UndoSession::open("<判据>", "yeban-app", project.clone(), NOW).expect("打开"),
         );
-        let batch_report =
-            write_notes(&batch_port, &project, &batch, Some(track), NOW).expect("批次落谱");
+        let batch_report = write_notes(&batch_port, &batch, Some(track), NOW).expect("批次落谱");
 
         // ---- 增量路 ----
         let mut recorder = IncrementalNoteRecorder::new(origin_us, project.tempo());
@@ -1551,8 +1566,7 @@ mod tests {
         let inc_port = UndoPort::new(
             UndoSession::open("<判据>", "yeban-app", project.clone(), NOW).expect("打开"),
         );
-        let inc_report =
-            write_notes(&inc_port, &project, &incremental, Some(track), NOW).expect("增量落谱");
+        let inc_report = write_notes(&inc_port, &incremental, Some(track), NOW).expect("增量落谱");
 
         assert_eq!(inc_report.notes, batch_report.notes, "写入条数");
         assert_eq!(

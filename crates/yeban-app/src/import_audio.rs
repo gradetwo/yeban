@@ -402,17 +402,30 @@ pub fn plan_audio_import(
 /// （`ProjectArchive.assets` ⇒ `assets/{sha256}`），否则工程文档指向的字节不在容器里。
 /// 本函数刻意不碰归档：CAS 池不是 `Op` 的载荷（见模块文档第 3 条）。
 ///
+/// 规划读的工程**就是端口里那一份**：`port.with_project` 现借现算，⛔ 不克隆 ——
+/// 调用方再也不必先 `project.clone()` 一份快照进来（T-FIX-461）。借用只活在规划这一段，
+/// 提交之前已经放下，⛔ 不会在提交的 `borrow_mut()` 上撞车。权威后端没有共享句柄时
+/// `with_project` 给一份快照（与调用方原来 `try_project()` 那一次克隆同一口径）；
+/// 端口此刻没有活跃工程 ⇒ 响亮拒绝（`Refused`），⛔ 不静默按空工程规划。
+///
 /// # Errors
 ///
-/// [`AudioImportError`]：规划的每一种失败 ＋ 提交被拒（[`AudioImportError::Refused`]）。
+/// [`AudioImportError`]：规划的每一种失败 ＋ 提交被拒（[`AudioImportError::Refused`]）
+/// ＋ 端口没有活跃工程。
 pub fn import_audio_file(
     port: &UndoPort,
     path: &Path,
-    project: &YebanProjectV1,
     options: &AudioImportOptions,
     now_ms: u64,
 ) -> Result<AudioImportReport, AudioImportError> {
-    let plan = plan_audio_import(path, project, options)?;
+    let plan = match port.with_project(|project| plan_audio_import(path, project, options)) {
+        Some(plan) => plan?,
+        None => {
+            return Err(AudioImportError::Refused(
+                "撤销端口此刻没有活跃工程".to_owned(),
+            ));
+        }
+    };
     let commit = if plan.ops.is_empty() {
         None
     } else {
@@ -492,7 +505,6 @@ mod tests {
         let first = import_audio_file(
             &port,
             &wav,
-            &project,
             &AudioImportOptions::default(),
             1_760_000_000_001,
         )
@@ -502,11 +514,11 @@ mod tests {
         assert_eq!(first.facts.frames, 128);
         assert_eq!(first.asset, AssetHash::of_bytes(&bytes));
 
-        let after_first = port.project();
+        // ⭐ T-FIX-461：第二次规划直接读端口里那一份工程 —— 第一次提交已经写进去了，
+        // 规划看到的就是"池里已有同内容"的那一份（不必再 `port.project()` 快照一份传进去）。
         let second = import_audio_file(
             &port,
             &wav,
-            &after_first,
             &AudioImportOptions::default(),
             1_760_000_000_002,
         )
@@ -549,7 +561,7 @@ mod tests {
             .expect("开会话");
         let port = UndoPort::new(session);
 
-        let error = import_audio_file(&port, &junk, &project, &AudioImportOptions::default(), 1)
+        let error = import_audio_file(&port, &junk, &AudioImportOptions::default(), 1)
             .expect_err("非音频必须被拒");
         assert!(
             matches!(error, AudioImportError::Decode { .. }),

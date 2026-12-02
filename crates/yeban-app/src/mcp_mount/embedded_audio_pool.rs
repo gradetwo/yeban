@@ -120,14 +120,8 @@ fn the_embedded_mount_carries_the_session_asset_pool_into_the_render() {
     let track = add_track(&mut project, 2, TrackKind::Audio, "Audio");
     let session = UndoSession::open("<test:292>", "yeban-app", project, NOW_MS).expect("开会话");
     let port = UndoPort::new(session);
-    let report = import_audio_file(
-        &port,
-        &wav,
-        &port.project(),
-        &AudioImportOptions::default(),
-        NOW_MS,
-    )
-    .expect("GUI 导入必须成功");
+    let report = import_audio_file(&port, &wav, &AudioImportOptions::default(), NOW_MS)
+        .expect("GUI 导入必须成功");
     // GUI 的字节登记口（`host.rs` 保存路径读的是同一个池）。
     port.replace_assets([(report.asset.clone(), report.bytes.clone())]);
     // 摆到轨上 ＋ 在工程文档里**声明**这条资产（导入只建池条目；声明与摆放是
