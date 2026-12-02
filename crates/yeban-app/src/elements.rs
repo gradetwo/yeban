@@ -7269,7 +7269,8 @@ mod tests {
     ///
     /// 键的口径：`{文件} :: {点击所在元素块首行} :: {空白归一化后的点击落点}`。块首行按
     /// `enclosing_element_header` 取（点击所在行的上一级 `{` 行）；单行 TouchArea 里
-    /// 块首会落到父元素上，但三元组在本树实测唯一（89 条无重键；已含 T-FIX-845 的 automation-lane 项）。
+    /// 块首会落到父元素上，但三元组在本树实测唯一（当前表 81 条无重键；T-FIX-845 的
+    /// automation lane 指针面走 `pointer-event`，因此不在本清单）。
     ///
     /// 注入证明（破坏 ⇒ 红）：删掉 LOOP 的 `accessible-role`（T-FIX-173 补丁 revert）
     /// ⇒ `transport_bar.slint :: btn_loop_touch := TouchArea { :: root.toggle-loop();` 落进
@@ -7378,6 +7379,59 @@ mod tests {
              要么把它登记进本判据并写清理由；\n\
              修好一个 ⇒ 从 `KNOWN_ROLELESS_CLICKABLES` 里删掉它（本判据是活文档）。",
             found.len()
+        );
+    }
+
+    /// T-FIX-856 / T-FIX-845：自动化泳道的指针面**不是** clicked 盘点项。
+    ///
+    /// 旧的 T-FIX-856 提交要给 `lane-touch` 登记 `KNOWN_ROLELESS_CLICKABLES`。当前
+    /// 尖端已经换了解法：该面走 `pointer-event(event)`（需要坐标才能算 automation
+    /// 点和手势），不是 `clicked =>`，因此根本不进入上面那条 clicked 清单；父泳道
+    /// 有 `accessible-id` / `accessible-label`，键盘等价路径由 MCP
+    /// `yeban_edit_automation` 提供。本判据把"为什么不在清单里"钉住，防止后人把
+    /// `clicked` 加回来却忘了 role / 动作，或把旧的 exception 条目重新塞进清单。
+    #[test]
+    fn automation_lane_pointer_surface_stays_outside_clicked_inventory() {
+        let (rel, raw) = slint_sources()
+            .into_iter()
+            .find(|(rel, _)| rel == "arrangement.slint")
+            .expect("缺 arrangement.slint");
+        let code = code_only(&raw);
+        let lines: Vec<&str> = code.lines().collect();
+        let start = lines
+            .iter()
+            .position(|line| line.contains("lane-touch := TouchArea"))
+            .expect("找不到 lane-touch");
+        let mut depth = 0_i32;
+        let mut end = start;
+        for (index, line) in lines.iter().enumerate().skip(start) {
+            for ch in line.chars() {
+                match ch {
+                    '{' => depth += 1,
+                    '}' => depth -= 1,
+                    _ => {}
+                }
+            }
+            if index > start && depth == 0 {
+                end = index;
+                break;
+            }
+        }
+        let body = lines[start..=end].join("\n");
+        assert!(
+            body.contains("pointer-event(event)"),
+            "{rel}: lane-touch 必须继续走 pointer-event（坐标型手势），实际块:\n{body}"
+        );
+        assert!(
+            !body.contains("clicked =>"),
+            "{rel}: lane-touch 若改回 clicked，必须补 role + 同落点 accessible-action；\
+             不能悄悄回到无 role 的 clicked 清单"
+        );
+        assert!(
+            !KNOWN_ROLELESS_CLICKABLES
+                .iter()
+                .any(|entry| entry.contains("automation-lane")),
+            "当前尖端不需要 automation-lane 的 roleless 例外；旧 T-FIX-856 条目不得回填"
         );
     }
 
