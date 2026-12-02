@@ -50,6 +50,8 @@ fn demo_snapshot(view: &ViewState, left: f32, right: f32) -> MeterSnapshot {
         quantum: Some(11),
         nodes_seen: 1,
         stale: false,
+        master_integrated_lufs: None,
+        master_true_peak_dbtp: None,
     }
 }
 
