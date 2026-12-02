@@ -947,7 +947,30 @@ impl ElementRegistry {
                 &format!("场景色标 {}", scene.color_hex),
                 false,
             );
+            // Clip 矩阵场景按钮（`clip_matrix.slint`，下标从 1 起）：与
+            // session 视图的场景激发同一落点 `trigger-scene`。
+            registry.add(
+                &format!("clip-matrix-scene-{}", scene_index + 1),
+                ElementKind::Button,
+                "clip_matrix.slint",
+                &format!("激发场景 {}", scene.name),
+                false,
+            );
         }
+        registry.add(
+            "clip-matrix-scene-count",
+            ElementKind::Text,
+            "clip_matrix.slint",
+            "当前工程场景数",
+            false,
+        );
+        registry.add(
+            "clip-matrix-scene-status",
+            ElementKind::Text,
+            "clip_matrix.slint",
+            "场景启动状态",
+            false,
+        );
         registry.add(
             "session-back-to-arrangement-button",
             ElementKind::Button,
@@ -1326,6 +1349,13 @@ impl ElementRegistry {
             ElementKind::Text,
             "app.slint",
             "总览分析状态（纯谱面回退 / 渲染失败原因）",
+            false,
+        );
+        registry.add(
+            "song-overview-refresh-trigger",
+            ElementKind::Button,
+            "app.slint",
+            "刷新总览分析",
             false,
         );
 
