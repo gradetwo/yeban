@@ -54,14 +54,25 @@ fn between<'a>(line: &'a str, open: &str, close: &str) -> Option<&'a str> {
 fn palette_rows(source: &str) -> Vec<(String, String, String)> {
     code_lines(source)
         .into_iter()
-        .filter(|line| line.contains("id: \"") && line.contains("shortcut: \""))
+        .filter(|line| line.contains("id: \"") && line.contains("shortcut:"))
         .filter_map(|line| {
             let id = between(line, "id: \"", "\"")?.to_owned();
-            let shortcut = between(line, "shortcut: \"", "\"")?.to_owned();
-            let title = between(line, "title: @tr(\"", "\")")
-                .or_else(|| between(line, "title: \"", "\""))
-                .unwrap_or_default()
-                .to_owned();
+            // T-FIX-2004997 起 `shortcut` 可能是 `Tokens.is-macos ? "Cmd+…" : "Ctrl+…"`；
+            // 静态判据取**第一支**（Cmd），由 `resolve_claim` 按 Slint 语义折回 control。
+            let shortcut = between(line, "shortcut: \"", "\"")
+                .map(str::to_owned)
+                .or_else(|| {
+                    let i = line.find("shortcut: ")? + "shortcut: ".len();
+                    let rest = &line[i..];
+                    let q = rest.find('"')?;
+                    let inner = &rest[q + 1..];
+                    let end = inner.find('"')?;
+                    Some(inner[..end].to_owned())
+                })
+                .unwrap_or_default();
+            let title = first_tr_literal(line)
+                .or_else(|| between(line, "title: \"", "\"").map(str::to_owned))
+                .unwrap_or_default();
             Some((id, shortcut, title))
         })
         .collect()
@@ -74,17 +85,46 @@ fn menu_rows(source: &str) -> Vec<(String, String, String)> {
     code_lines(source)
         .into_iter()
         .filter(|line| line.contains("MenuItem") && line.contains("command-execute(\""))
-        .filter_map(|line| {
-            let cmd = between(line, "command-execute(\"", "\"")?.to_owned();
-            let title = between(line, "title: @tr(\"", "\")")
-                .or_else(|| between(line, "title: \"", "\""))?
-                .to_owned();
-            // 括号组必须在**标题末尾**：`(Ctrl+S)` 是键声明，而标题中间的括号
-            //（例如"导出工程诊断报告包（不含工程，默认）"）不是。
-            let key = trailing_paren(&title)?;
-            Some((cmd, title.clone(), key.to_owned()))
+        .flat_map(|line| {
+            let cmd = match between(line, "command-execute(\"", "\"") {
+                Some(cmd) => cmd.to_owned(),
+                None => return Vec::new(),
+            };
+            // T-FIX-2004997：标题可能是 `Tokens.is-macos ? @tr("…Cmd…") : @tr("…Ctrl…")`。
+            // 两个分支都收成一行，逐支验证键声明；⛔ 只验一支会让另一支的谎漏过去。
+            let literals = tr_literals(line);
+            let mut rows = Vec::new();
+            for title in literals {
+                // 括号组必须在**标题末尾**：`(Ctrl+S)` 是键声明，而标题中间的括号
+                //（例如"导出工程诊断报告包（不含工程，默认）"）不是。
+                let Some(key) = trailing_paren(&title).map(str::to_owned) else {
+                    continue;
+                };
+                rows.push((cmd.clone(), title, key));
+            }
+            rows
         })
         .collect()
+}
+
+/// 一行里的第一个 `@tr("…")` 字面量（兼容平台三元的第一支）。
+fn first_tr_literal(line: &str) -> Option<String> {
+    tr_literals(line).into_iter().next()
+}
+
+/// 一行里的全部 `@tr("…")` 字面量（平台三元两支都要收）。
+fn tr_literals(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(i) = line[from..].find("@tr(\"") {
+        let start = from + i + "@tr(\"".len();
+        let Some(end) = line[start..].find("\")") else {
+            break;
+        };
+        out.push(line[start..start + end].to_owned());
+        from = start + end + 2;
+    }
+    out
 }
 
 /// 标题末尾的括号内容（`"… (Ctrl+S)"` → `"Ctrl+S"`）。
@@ -169,7 +209,9 @@ fn resolve_claim(view: &str) -> Option<(LogicalKey, Modifiers)> {
     for token in tokens {
         match token.as_str() {
             "Ctrl" | "Control" | "⌃" => mods.ctrl = true,
-            "Cmd" | "Command" | "⌘" => mods.meta = true,
+            // Slint 的 `modifiers.control` 在 macOS 上就是 Command；平台三元里的
+            // `Cmd+…` 提示必须按同一条语义折回 control，才能在静态解析器里核对落点。
+            "Cmd" | "Command" | "⌘" => mods.ctrl = true,
             "Shift" | "⇧" => mods.shift = true,
             "Alt" | "Option" | "⌥" => mods.alt = true,
             _ => return None,
@@ -252,6 +294,7 @@ fn palette_intent(id: &str) -> Option<Intent> {
 
 fn menu_intent(cmd: &str) -> Option<Intent> {
     Some(match cmd {
+        "file-new" => Intent::Action(Action::NewProject),
         "file-save" => Intent::Action(Action::SaveProject),
         "file-save-as" => Intent::Action(Action::SaveProjectAs),
         "undo-step" => Intent::Action(Action::Undo),

@@ -20,7 +20,7 @@ export component CommandPaletteModal inherits Rectangle {
         { id: "tab-devices",     title: @tr("切换底栏：设备机架 (Devices)"), category: "View", shortcut: "Shift+Tab" },
         { id: "tab-mixer",       title: @tr("切换底栏：混音控制台 (Mixer)"), category: "View", shortcut: "X" },
         { id: "tab-pianoroll",   title: @tr("切换底栏：钢琴卷帘 (Piano Roll)"), category: "View", shortcut: "P" },
-        { id: "action-add-track",title: @tr("新增轨道 (Add Audio/MIDI Track)"), category: "Track", shortcut: "Ctrl+Shift+N" }
+        { id: "action-add-track",title: @tr("新增轨道 (Add Audio/MIDI Track)"), category: "Track", shortcut: Tokens.is-macos ? "Cmd+Shift+N" : "Ctrl+Shift+N" }
     ];
 
     callback execute-command(string);

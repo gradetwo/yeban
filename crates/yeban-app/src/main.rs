@@ -337,6 +337,7 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
     // 质感（`--texture`）：与主题同一个写入口纪律（`host::apply_texture`），
     // 同样在 `run()` 之前。默认 `flat` 与 Slint 初值相同 ⇒ 不给开关时幂等。
     host::apply_texture(&ui, options.texture);
+    host::apply_platform_labels(&ui);
 
     // 语言（`--lang`）：**唯一**的写入口是 `host::apply_language`，紧跟主题之后、
     // 同样在 `run()` 之前。它必须显式调用一次：bundled 词表在首个组件创建时按

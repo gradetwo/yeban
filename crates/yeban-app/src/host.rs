@@ -36781,6 +36781,19 @@ pub fn current_language() -> crate::cli::Language {
 /// 「请求了什么」与「生效了什么」在两个地方各说各话；判据
 /// `tests/texture_selection.rs` 分开钉这两件事）。
 ///
+/// 平台键位口径（T-FIX-2004997）：把 `Tokens.is-macos` 按编译目标注入 UI，
+/// 菜单/命令面板的快捷键提示据此在 Cmd / Ctrl 之间折叠（默认 false = Ctrl）。
+pub fn apply_platform_labels(ui: &MainWindow) {
+    ui.global::<Tokens<'_>>()
+        .set_is_macos(cfg!(target_os = "macos"));
+}
+
+/// 把 CLI 的 `--texture` 注入 `Tokens.texture`（默认 `Flat` 与 Slint 初值同值）。
+///
+/// 统一判定 —— 本函数只如实转发用户的选择，⛔ 不在这里拼配色条件（那会让
+/// 「请求了什么」与「生效了什么」在两个地方各说各话；判据
+/// `tests/texture_selection.rs` 分开钉这两件事）。
+///
 /// 默认值 `Texture::default()` = `Flat` 与 `Tokens.texture` 的 Slint 初值
 /// `TextureMode.flat` 是**同一个**，因此不给 `--texture` 时这一步幂等，
 /// 默认外观一位不动。

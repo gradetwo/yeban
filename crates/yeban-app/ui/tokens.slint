@@ -168,6 +168,11 @@ export global Tokens {
     // 初始注入与主菜单「设置 → 质感」的用户切换都经它)。初值 `flat` = 默认外观一位不动。
     in-out property <TextureMode> texture: TextureMode.flat;
 
+    // 平台键位口径（T-FIX-2004997）：macOS 的 Command 即 Slint 语义里的 control，
+    // 菜单/命令面板的提示按平台折叠成 Cmd / Ctrl。写者 = `host::apply_platform_labels`
+    // （启动时按 cfg!(target_os = "macos") 注入）；测试/无头默认 false ⇒ 维持 Ctrl 文案。
+    in-out property <bool> is-macos: false;
+
     // =====================================================================
     // 1. 网格几何 [UI-GRID-001] —— 规范正文的像素值, 一个都不许改
     // =====================================================================

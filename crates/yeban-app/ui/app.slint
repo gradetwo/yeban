@@ -1506,7 +1506,7 @@ export component MainWindow inherits Window {
     MenuBar {
         Menu {
             title: @tr("文件");
-            MenuItem { title: @tr("新建空白工程 (Ctrl+N)"); activated => { root.command-execute("file-new"); } }
+            MenuItem { title: Tokens.is-macos ? @tr("新建空白工程 (Cmd+N)") : @tr("新建空白工程 (Ctrl+N)"); activated => { root.command-execute("file-new"); } }
             MenuItem { title: @tr("从模板新建..."); activated => { root.command-execute("file-new-from-template"); } }
             MenuItem { title: @tr("打开 / 恢复工程..."); activated => { root.command-execute("file-open"); } }
             MenuItem { title: @tr("保存工程 (Cmd/Ctrl+S)"); activated => { root.command-execute("file-save"); } }
@@ -1583,7 +1583,7 @@ export component MainWindow inherits Window {
         }
         Menu {
             title: @tr("轨道");
-            MenuItem { title: @tr("+ 新建 MIDI 合成器轨 (Ctrl+Shift+N)"); activated => { root.command-execute("track-add-midi"); } }
+            MenuItem { title: Tokens.is-macos ? @tr("+ 新建 MIDI 合成器轨 (Cmd+Shift+N)") : @tr("+ 新建 MIDI 合成器轨 (Ctrl+Shift+N)"); activated => { root.command-execute("track-add-midi"); } }
             MenuItem { title: @tr("+ 新建音频轨"); activated => { root.command-execute("track-add-audio"); } }
             MenuItem { title: @tr("将最新导入音频摆放到当前音频轨"); activated => { root.command-execute("place-audio-clip"); } }
             MenuItem { title: @tr("+ 新建辅助总线轨"); activated => { root.command-execute("track-add-aux"); } }
@@ -1642,8 +1642,9 @@ export component MainWindow inherits Window {
             // （第 6 步只到 `b/m/s/r/z/[/]/1..5/x/e/p/c/=/-`），按下去什么都不发生。
             // 真实键是 `Cmd/Ctrl+Shift+A`（`input.rs` 第 3 步 `('a', true, false)`
             // → `Action::ToggleAutomation`；`SHORTCUTS` 表同一行的 label 也是它）。
-            // 文案按本仓既有口径单写 `Ctrl+`（不是 `⇧⌘`）：见 `tests/ui_shortcut_platform_label.rs`。
-            MenuItem { title: @tr("显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"); activated => { root.command-execute("toggle-automation"); } }
+            // 文案按平台折叠：macOS 显示 `Cmd+`、其余显示 `Ctrl+`（Slint 的 control 在 macOS 即 Command）；
+            // 静态判据见 `tests/ui_shortcut_claims.rs` 与 `tests/ui_shortcut_platform_label.rs`。
+            MenuItem { title: Tokens.is-macos ? @tr("显示 / 隐藏自动化泳道 (Cmd+Shift+A)") : @tr("显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"); activated => { root.command-execute("toggle-automation"); } }
             MenuSeparator {}
             // 网格强度（Logic 13 口径：默认"轻"，只在需要精准对齐时调高）
             MenuItem { title: @tr("网格强度 · 轻（默认）"); activated => { root.command-execute("grid-strength-light"); } }
