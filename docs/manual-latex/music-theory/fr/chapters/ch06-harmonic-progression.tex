@@ -1,0 +1,274 @@
+\clearpage
+\chapter{Progression et fonction harmoniques}
+
+\classquote{乐者，天地之和也；礼者，天地之序也。和，故百物皆化；序，故群物皆别。\\
+Music is the harmony of heaven and earth; ritual is the order of heaven and earth. Because of harmony, all things are transformed; because of order, all things are distinguished.}{The Book of Rites · The Record of Music, “Discourse on Music”}{A progression nécessite à la fois -Harmonie et -order-- : les accords doivent résoudre la tension, et ils doivent également suivre un chemin fonctionnel prévisible. L'harmonie seule dérive; l'ordre seul raidit. Une cadence est la façon dont une phrase musicale obtient son arrêt complet.}
+
+\label{sec:harmonic-progression}
+
+\section*{What you can do after this chapter}
+\begin{itemize}
+\item Classer les accords par fonction tonique, subdominante et dominante et dire où aller un accord « wants ».
+\item Reconnaître les cadences authentiques, plagales, moitiés et trompeuses et entendre si une phrase se ferme vraiment.
+\item Ajoutez de la couleur avec des accords empruntés et des dominants secondaires, et sachez pourquoi ils ont besoin de résolution.
+\item Modulez avec un accord pivot, puis tracez la progression à Yeban et écoutez sa basse et son chemin fonctionnel.
+\end{itemize}
+
+\section{Harmonie fonctionnelle : trois rôles, pas trois étiquettes}
+
+La fonction n'est pas la personnalité d'un accord. C'est la position de l'accord par rapport au tonique et à la traction qui vient avec. Traiter l'accord tonique comme un foyer; les autres accords divisent le travail de « quitter la maison, construire la tension, et revenir »:
+
+\begin{itemize}
+\item \textbf{Fonction tonique T} : Je suis le plus stable ; vi et iii peuvent également supporter un point de repos temporaire, avec moins de stabilité dans cet ordre.
+\item \textbf{Fonction subdominante S}: IV et ii éloignent l'oreille du tonique et préparent le dominant.
+\item \textbf{Fonction dominante D}: V et vii$^\circ$ contiennent la tonalité dominante ou un tritone et résolvent naturellement le tonique.
+\end{itemize}
+
+En C major, les accords communs du groupe comme ceci:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.10\linewidth}p{0.19\linewidth}p{0.38\linewidth}p{0.21\linewidth}}
+\toprule
+Function & Role & Common chords in C major & Tendency \\
+\midrule
+T & tonic & I (C), vi (Am), iii (Em) & stable, resting \\
+S & subdominant & IV (F), ii (Dm) & leave tonic, prepare dominant \\
+D & dominant & V (G), vii$^\circ$ (Bdim) & tense, waits for resolution \\
+\bottomrule
+\end{tabular}
+
+Tableau 6-1. Les trois fonctions et leurs accords communs en C majeur. iii est contestée; elle agit souvent comme une transition tonique faible ou tonique à dominante.
+\end{center}
+
+Le chemin fonctionnel classique est \textbf{T → S → D → T}. C--F--G--C est I--IV--V--I: C établit tonic, F repousse le centre, G tire vers C et C se ferme. Le chemin n'est pas une loi : vous pouvez sauter S, ou remplacer vi par I dans la zone tonique. Mais forcer D à revenir en S, comme G--F--C, semble faire marche arrière à moins que cet effet ne soit intentionnel.
+
+La fonction n'est pas la même qu'un degré d'échelle. Un chiffre romain ne marque que la position de la racine dans la clé; la fonction décrit la poussée que le degré porte dans le contexte. Le même Am est vi (un substitut tonique) en C majeur mais ii (subdominant) en G majeur. Fonction sans clé est sans signification.
+
+\begin{center}
+\begin{minipage}{0.82\linewidth}
+\centering
+\begin{tikzpicture}[font=\small,every node/.style={align=center}]
+  \node (T) at (0,1.7) {\textbf{T}\\ tonic};
+  \node (S) at (-2.1,-1.0) {\textbf{S}\\ subdominant};
+  \node (D) at (2.1,-1.0) {\textbf{D}\\ dominant};
+  \draw[->,thick] (T) to[bend left=12] node[midway,above,font=\tiny]{prepare} (S);
+  \draw[->,thick] (S) to[bend left=12] node[midway,below,font=\tiny]{push} (D);
+  \draw[->,thick] (D) to[bend left=12] node[midway,above,font=\tiny]{resolve} (T);
+  \node[font=\tiny] at (0,-2.0) {stable → leave → tension → home};
+\end{tikzpicture}
+
+Figure 6-1. The functional cycle. T establishes the centre, S pushes away, and D pulls back to T.
+\end{minipage}
+\end{center}
+
+\section{Cadences: ponctuation à la fin d'une phrase}
+
+Une cadence est une formule harmonique à la fin d'une phrase. Ce n'est pas seulement « n'importe quel dernier accord » ; il indique à l'oreille si la phrase est terminée, inachevée ou délibérément laissée ouverte. Quatre cadences communes:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.14\linewidth}p{0.32\linewidth}p{0.42\linewidth}}
+\toprule
+Type & Example in C major & Sound and use \\
+\midrule
+Authentic & C--G--C (I--V--I) & clearest close; dominant returns to tonic \\
+Plagal & C--F--C (I--IV--I) & soft, broad, like an ``amen'' ending \\
+Half & C--Dm--G (I--ii--V) & stops on dominant; phrase continues \\
+Deceptive & C--G--Am (I--V--vi) & vi replaces I and delays the close \\
+\bottomrule
+\end{tabular}
+
+Tableau 6-2. Quatre cadences communes. Les cadences authentiques et plagales peuvent être imparfaites lorsqu'elles sont inversées ou lorsque la mélodie n'est pas sur le tonique.
+\end{center}
+
+Une cadence authentique est V--I : la dominante revient directement au tonique. Quand V et moi sommes en position racine et que la mélodie atterrit sur le tonic, c'est une cadence authentique parfaite; une inversion ou une mélodie sur le troisième ou le cinquième la rend moins complète. Une cadence plagale est IV--I; elle n'a pas de traction de tête, donc elle semble plus douce et plus hymne-like. Une demi-cadence s'arrête sur V, comme une virgule. Une cadence trompeuse remplace vi par moi, libérant une partie de la tension de V sans vraiment rentrer à la maison; il est courant lorsqu'une section a besoin d'une phrase de plus.
+
+Écoutez la basse d'abord: V--I déplace G→C et est le retour le plus fort; IV--I déplace F→C, une version plus douce; V--vi déplace G→A, un pas en avant, donc il ne atterrit pas. Que la mélodie soit assise sur le tonique, troisième ou cinquième change aussi la sensation finale de la cadence.
+
+\section{Accords de lignes: couleur du mineur parallèle}
+
+Un accord emprunté vient du mode parallèle sur le même tonique. C major peut emprunter à C minor:
+
+\begin{itemize}
+\item \textbf{Fm (iv)} : plus bas le tiers de l'IV et obtenir un sous-dominant plus foncé; C--Fm--C est plus lourd que C--F--C.
+\item \textbf{ab (VI)} : médiane inférieure pondérale, souvent placée après C ou Fm et résolue en G ou C.
+\item \textbf{Bb (bVII)}: le " sept plat " commun dans le rock et le folk; il peut retourner directement en C pour un large bVII--I ascenseur.
+\item \textbf{Cm (i)} : faire brièvement le mineur tonique, en changeant la couleur majeure/mineure sur la même racine.
+\end{itemize}
+
+La clé est de revenir. Fm appartient toujours à la zone subdominante; Ab et Bb travaillent habituellement comme couleur et transition. Ne pas empiler une chaîne d'accords empruntés sans résolution, ou la clé tombera en morceaux.
+
+\section{Dominants secondaires: une dominante temporaire pour une cible}
+
+Une dominante secondaire est la dominante d'un autre accord, écrit V/X et lu « la dominante de X. » Il traite X temporairement comme un tonique local et utilise le ton de X pour créer une tension locale :
+
+\begin{itemize}
+\item \textbf{D7 = V/V}: D7 (D--F\sharpsym--A--C) se résolve à G. F\sharpsym est le ton principal de G et C est le septième de G; ensemble, ils forment une tritone qui doit résoudre.
+\item \textbf{A7 = V/ii}: A7 (A--C\sharpsym--E--G) se résout à Dm; C\sharpsym monte à D.
+\item \textbf{E7 = V/vi}: E7 (E--G\sharpsym--B--D) se résout à Am; G\sharpsym monte à A.
+\end{itemize}
+
+Les accords empruntés et les dominants secondaires introduisent des notes chromatiques, mais leurs sources diffèrent : l'emprunt regarde un autre mode sur le même tonique ; un dominant secondaire regarde la dominante d'un accord cible. Le même ab en majeur en C est généralement entendu comme un VI emprunté; le même D7 peut être V/V en C ou devenir V7 lorsque la musique se module en G. Nomme-le par ce qu'il résout.
+
+\section{Modulation: déplacer le centre}
+
+La modulation n'est pas un changement de couleur de l'accord; c'est un changement du tonique entendu. La route la plus facile est un accord pivotant : un accord qui existe dans les deux touches, entendu d'abord dans l'ancienne touche puis poursuivi dans la nouvelle.
+
+C majeur à G majeur:
+
+\[
+\texttt{C \;\; Am \;\; D7 \;\; G}
+\]
+
+\begin{itemize}
+\item C = I en C majeur, établissant l'ancien tonique.
+\item Am = vi en C majeur et ii en G majeur; c'est le pivot, toujours entendu comme un substitut tonique dans l'ancienne clé.
+\item D7 = V/V en C majeur et V7 en G majeur; il fait ressortir la tonalité de leader de G F\sharpsym, et le centre commence à s'incliner vers G.
+\item G = I en G majeur; les nouveaux peuplements toniques.
+\end{itemize}
+
+\begin{center}
+\begin{minipage}{0.92\linewidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize,every node/.style={align=center}]
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (c) at (0,0) {C\\ \tiny I};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (am) at (2.7,0) {Am\\ \tiny vi = ii};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (d7) at (5.4,0) {D7\\ \tiny V/V};
+  \node[draw,rounded corners,fill=gray!10,minimum width=1.9cm,minimum height=0.8cm] (g) at (8.1,0) {G\\ \tiny I};
+  \draw[->,thick] (c) -- (am);
+  \draw[->,thick] (am) -- (d7);
+  \draw[->,thick] (d7) -- (g);
+  \node at (0,-1.0) {C major};
+  \node at (8.1,-1.0) {G major};
+  \node[font=\tiny] at (2.7,0.8) {pivot};
+  \node[font=\tiny] at (5.4,0.8) {new dominant};
+\end{tikzpicture}
+
+Figure 6-2. The C→G modulation path. Am works in both keys, D7 brings out G's leading tone, and G becomes the new tonic.
+\end{minipage}
+\end{center}
+
+La réussite d'une modulation est-elle enfin une question sonore : le nouveau tonique est-il réellement établi, la mélodie s'installe-t-elle dans la nouvelle échelle et la musique continue-t-elle dans la nouvelle clé ? Un seul D7 signifie souvent seulement une couleur secondaire dominante; plusieurs accords de nouvelle clé sans nouveau tonique ne peuvent être que vagues. Par écrit, utilisez d'abord un pivot, puis confirmez avec la nouvelle clé dominante à tonique.
+
+\section{Progressures communes: fonctionne comme boucles}
+
+Transformez les fonctions en boucle et vous obtenez une progression commune. Quatre pour apprendre en premier:
+
+\begin{center}
+\small
+\begin{tabular}{p{0.20\linewidth}p{0.23\linewidth}p{0.23\linewidth}p{0.23\linewidth}}
+\toprule
+Progression & In C major/minor & Functional path & Common use \\
+\midrule
+I--V--vi--IV & C--G--Am--F & T--D--T--S & pop and rock loop \\
+ii--V--I & Dm--G--C & S--D--T & jazz close, pop ending \\
+i--VI--iv--V & Cm--Ab--Fm--G & T--VI--S--D & minor, Yeban chord lane \\
+I--vi--IV--V & C--Am--F--G & T--T--S--D & 1950s pop \\
+\bottomrule
+\end{tabular}
+
+Tableau 6-3. Quatre progressions communes. Le chemin fonctionnel décrit la tendance aurale, et non une règle à suivre littéralement.
+\end{center}
+
+La boucle de I--V--vi--IV vient de « subdominant tonique, dominant, tonique » : vi adoucit la stabilité de I, IV soulève de nouveau le centre, et le retour à I à la fois se résolve et continue. ii--V--I est la proximité jazz : ii est subdominant, V est dominant, I est tonique ; transformer les triades en septièmes (Dm7--G7--Cmaj7) rend la triade plus lisse. i--VI--iv--V est la version mineure; VI et iv portent tous deux une couleur subdominante, et V utilise la triade majeure de mineur harmonique pour donner le ton de tête. I--vi--IV--V apporte vi pour une "faux clôture".
+
+Pour la conduite vocale, gardez les tons communs et déplacez le reste par la plus petite distance; la basse peut pas ou se déplacer par quatrième et cinquième. Ne faites pas sauter chaque voix à la fois dans la poursuite des accords « avancés » ; cela brouille le chemin fonctionnel.
+
+\section{Comparaison décisionnelle: progression fonctionnelle et boucle modale}
+
+La fonction harmonique dit «où l'on va», la boucle modale dit «où l'on est».
+Un même morceau peut pousser dans le couplet et s'arrêter dans le refrain;
+l'essentiel est que l'auditeur entende le changement, et non un tirage au sort
+d'accords.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approche} & \textbf{Atouts} & \textbf{Coût / limite} & \textbf{Usage courant et justification} & \textbf{Entrée dans Yeban} \\
+\midrule
+Progression fonctionnelle & Tension et résolution claires, la section avance; aucune explication nécessaire à l'auditeur. & Facilement prévisible; les émotions complexes demandent plus d'accords. & Courante en pop tonal, en classique et en musique de film; la progression fonctionnelle est la colonne vertébrale de l'harmonie narrative. & Écrire la boucle I--V--vi--IV sur la piste d'accords, puis changer le timbre par des renversements et une ligne de basse. \\
+Boucle modale & Humeur stable, adaptée à la boucle; inutile de résoudre chaque mesure. & Manque de direction, les sections se collent; la modulation se traite à part. & Courante en pop contemporaine, en rock et en électro; usage courant de la boucle modale dans les morceaux cycliques. & Basse continue ou boucle d'accords fixe; la mélodie varie par les notes caractéristiques et le rythme. \\
+Écriture mixte & Couplet en progression fonctionnelle, refrain en modal: direction et ambiance à la fois. & Les deux grammaires doivent rester audibles, sinon on entend deux morceaux recollés. & Courante en écriture de chansons modernes, où sections fonctionnelles et modales alternent; pratique de l'harmonie mixte en musique commerciale. & Changer de basse et de densité d'accords aux frontières de sections pour rendre la bascule audible. \\
+\bottomrule
+\end{tabular}
+\caption{Progression fonctionnelle et boucle modale}
+\label{tab:theory-functional-modal}
+\end{table}
+
+\noindent\textbf{Conclusion du choix:} besoin de direction, écrivez fonctionnel;
+besoin d'ambiance, écrivez en boucle; en mixte, basculez aux frontières de
+sections et ne sautez pas de grammaire à l'intérieur d'une phrase.
+
+\section{Comment faire en Yeban}
+
+\begin{enumerate}
+\item Ouvrez l'élément de menu de la zone de configuration (commande \texttt{toggle-chord-lane}), ou le basculement de l'extension/effondrement au-dessus des en-têtes de piste. Une ligne d'accords global apparaît.
+\item La voie est une démonstration fixe de cinq blocs : \texttt{Cm9}, \texttt{AbMaj7}, \texttt{Fm11}, \texttt{G7\sharpsym9} et \texttt{Cm11}, avec des étiquettes fonctionnelles i9, VI7, iv11, V7\sharpsym9, et i11. Cliquer sur un bloc ou sur son bouton d'audition envoie NoteOn/Off au moteur pour cette corde seulement ; il ne joue pas tout le projet.
+\item Écoutez l'ordre en premier : i--VI--iv--V--i, exactement la boucle mineure de ce chapitre. Rappelez-vous que c'est une démo et ne suit pas les accords réellement écrits dans le projet.
+\item Pour écrire votre propre progression, ouvrez le rouleau de piano (P/F7) et empilez les tons d'accord dans le même rythme. Pour ii--V--I en C majeur: Dm sur D4, F4, A4; G sur G4, B4, D5; C sur C4, E4, G4.
+\item Appuyez sur Espace et écoutez la basse d'abord, puis la troisième et la cinquième. Copier la même barre et ne changer que les deux derniers accords pour comparer une clôture authentique à une fausse.
+\item Pour entendre seul le bas de gamme, utilisez le Solo [S] de l'en-tête de piste et ne gardez que le pad ou la basse ; jugez si la basse est boueuse. Ne mettez pas toutes les notes basses dans la même octave.
+\end{enumerate}
+
+\screenshot{piano-roll-ii-v-i}{ii–V–I progression prévue dans le rouleau de piano}{ii–V–I progression prévue dans le rouleau de piano}
+
+\textbf{Note de la portée:} Yeban n'a actuellement aucune analyse fonctionnelle automatique, détection de cadence ou détection de modulation, ni aucune modification de la ligne d'accord ni aucune action « ~ impell a cord by name ~ ». Les cinq blocs de la voie des accords sont des données de démonstration fixes, des accords de projet non modifiables. L'analyseur d'audition ne couvre que les triades de base et les septièmes accords communs : \texttt{Cm9}, \texttt{Fm11} et \texttt{Cm11} sonnent en fait comme des triades mineures, et \texttt{G7\sharpsym9} sonne en fait comme une triade majeure G ; les extensions 9/11/\sharpsym{}9 ne sont pas ajoutées automatiquement. Pour entendre les extensions complètes, empilez les notes vous-même dans le rouleau. Toutes les décisions d'analyse et de modulation sont prises par l'oreille et sur papier; l'application ne les fait pas pour vous.
+
+\section{Progression de la grille dans les chansons réelles}
+
+\begin{itemize}
+  \item \textbf{Adele, "Quelqu'un comme toi"} (A majeur): Les cycles de choeur \textbf{Je... V...vi... IV} (A--E--F$\sharp$m--D), stabilité d'équilibrage, levage, douleur et relâchement dans quatre barres.
+  \item \textbf{Bart Howard, "Fly Me to the Moon"}: Chaînes une séquence de cinquièmes descendantes (\textbf{- Je suis un peu...}) donc chaque accord tombe naturellement dans le prochain comme la gravité.
+  \item \textbf{Jay Chou, « Commun Jasmin Orange » (-)}Utilisations \textbf{IV--V--iii--vi} mouvement pour adoucir les arrêts de cadence et garder le choeur Mandopop fluide.
+\end{itemize}
+
+\section{Exercises}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Classer I, ii, IV, V et vi en C majeur par fonction.
+\par\noindent Réponse : I=T, ii=S, IV=S, V=D, vi=T (tonique faible).
+\item Nommer chaque date de calibration : C--G--C; C--F--C; C--Dm--G; C--G--Am.
+\par\noindent Réponse : authentique, plat, moitié, trompeur.
+\item Écrire ii--V--I comme triades en G majeur.
+\par\noindent Réponse : Am--D--G.
+\item D'où viennent Fm, Ab et Bb en C majeur, et de quelle couleur chacune ajoute-t-elle?
+\par\noindent  Réponse : emprunté à C mineur comme iv, VI et bVII ; Fm adoucit le subdominant, Ab ajoute du poids, Bb élargit et peut revenir directement à C.
+\item Quel accord est le pivot en C--Am--D7--G, et à quelle clé cela mène-t-il ?
+\par\noindent Réponse : Am (vi en C et ii en G); elle conduit à G majeur, avec D7 comme V7 de G.
+\item Dans la ligne d'accords d'Yeban, cliquez sur Cm9, AbMaj7, Fm11, G7\sharpsym9 et Cm11 dans l'ordre. Écrivez le chemin fonctionnel et expliquez pourquoi G7\sharpsym9 ne sonne pas son \sharpsym{}9.
+\par\noindent  Réponse : i--VI--iv--V--i; l'analyseur d'audition s'arrête aux triades/septièmes de base, de sorte que \texttt{G7\sharpsym9} sonne en fait comme une triade majeure G et que l'extension n'est pas automatiquement ajoutée (voir la note de portée au chapitre 5 et \texttt{ISS-MWW4F0LZ-C8939F}).
+\end{enumerate}
+,\end{exercise}
+
+\section{Aide topic map}
+
+\begin{center}
+\footnotesize
+\begin{tabular}{p{0.22\linewidth}p{0.54\linewidth}p{0.16\linewidth}}
+\toprule
+Section & In-app help anchor & Note \\
+\midrule
+Functional harmony & \texttt{music-theory-harmonic-function} & concept \\
+Cadences & \texttt{music-theory-cadences} & Table 6-2 \\
+Borrowed and secondary & \texttt{music-theory-borrowed-secondary} & colour / resolution \\
+Modulation & \texttt{music-theory-modulation} & Figure 6-2 \\
+Common progressions & \texttt{music-theory-functional-progressions} & Table 6-3 \\
+Bass and voicing & \texttt{music-theory-bass-voicing} & arrangement \\
+How to in Yeban & \texttt{music-theory-piano-roll-progressions} & operation \\
+Exercises & \texttt{music-theory-ch6-practice} & answers at chapter end \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Further reading}
+\begin{itemize}
+  \item \textbf{Théorie de musique ouverte, fonctions -Harmonic.} \url{https://openmusictheory.github.io/harmonicFunctions.html} — explique les fonctions toniques, dominantes et subdominantes comme des directions de mouvement.
+  \item \textbf{YouTube, - - Harmonie fonctionnelle.} \url{https://www.youtube.com/watch?v=D2ltRa2BosE} — marche une carte de fonction du tonique au dominant et au retour à la maison, utile aux côtés de la pratique de la cadence.
+\end{itemize}
+

@@ -1,0 +1,230 @@
+\clearpage
+\chapter{Écrire la mélodie}
+
+\classquote{情发于声，声成文谓之音。\\
+Feeling issues forth in sound; when sound becomes patterned, it is called music.}{The Great Preface to the Mao Poems}{Le bruit devient d'abord le son, seulement lorsque le son est organisé en motif devient -music. L'écriture mélodie n'est pas une poignée de notes agréables jetées ensemble : elle façonne le son dispersé en une ligne que l'autre personne peut se rappeler et respirer avec.}
+
+\label{sec:melody-writing}
+
+\section*{What you can do after this chapter}
+\begin{itemize}
+\item Reconnaître un motif dans une mélodie et dire un motif d'une phrase entière.
+\item Produire un motif en quatre barres avec répétition, séquence, inversion, rétrograde, augmentation ou diminution.
+\item Écrire une question et une réponse à quatre barres : la question se termine sur le ton dominant ou non tonique, et la réponse revient au tonique.
+\item Placez les tons d'accord et les tons de tension avec intention, puis posez la mélodie dans le rouleau de piano d'Yeban.
+\end{itemize}
+
+\section{Motive: la plus petite unité mémorable}
+
+Un motif est une courte idée musicale qui peut être rappelée et réutilisée, généralement de deux à cinq notes ou un rythme frappant. Il n'a pas besoin d'une signification complète, mais il a besoin d'une forme reconnaissable : contour, rythme, accent, ou registre, avec au moins l'un d'eux debout.
+
+Prenez C--D--E--G : le contour augmente bas--milieu--haut--haut, et le rythme peut être long--court--court--long. Lorsque D--E--F--A arrive, vous entendez "la même phrase, déplacée vers le haut". Quand C--B--A--F arrive, vous entendez "la direction est inversée, mais le squelette est toujours là".
+
+Un motif n'est pas "aucune note de quatre". S'il n'y a pas de contour ou de rythme répétables, la phrase suivante ne peut pas le reconnaître. Quand vous écrivez un motif, demandez ce que vous voulez se rappeler : un saut, un rythme, ou un timbre. Protégez cette chose, le reste peut changer.
+
+\section{Phrase et question--réponse: comment quatre barres se tiennent ensemble}
+
+Une phrase est une mélodie qui peut être une phrase; dans l'écriture pop, elle est souvent quatre ou huit barres. La forme la plus courante de quatre barres est deux barres de question et deux barres de réponse:
+
+\begin{itemize}
+\item \textbf{Antécédent (question)} : indique le motif et se termine sur le ton dominant, non tonique ou sur une note élevée non résolue, donc l'oreille attend.
+\item \textbf{Conséquence (réponse)} : prend le motif et se termine sur la fonction tonique ou tonique, donc l'oreille atterrit.
+\end{itemize}
+
+Une question n'a pas à ressembler à une question littérale. Il est tout simplement non fermé : il peut s'arrêter sur G4 (dominant), E4 (troisième), ou un ton de tension. La réponse n'a pas besoin de répéter la question exactement; elle peut changer la fin, le rythme ou l'enregistrement, tant que « non fini » devient « fini ».
+
+Une approche commune consiste à partager les deux premières barres du motif et à ne diverger que dans les deux dernières. L'oreille reconnaît d'abord « il est là encore », puis entend « cette fois elle atterrit ». Si la question et la réponse sont identiques, c'est généralement la répétition, et non une question--réponse paire; si la réponse utilise un matériau entièrement nouveau, il peut sonner comme une phrase différente.
+
+
+\begin{center}
+\begin{minipage}{0.92\linewidth}
+\centering
+\begin{tikzpicture}[x=2.55cm,y=1.0cm,font=\scriptsize]
+  \draw[->,gray] (-0.2,-0.2) -- (4.35,-0.2) node[right,font=\tiny]{bar};
+  \foreach \x/\lab in {0/1,1/2,2/3,3/4} {
+    \draw[gray!45] (\x,-0.2) -- (\x,2.9);
+    \node[below,font=\tiny] at (\x,-0.2) {\lab};
+  }
+  \draw[very thick] (0,0.2) -- (1,1.1) -- (2,2.6) -- (3,1.4) -- (4,0.1);
+  \foreach \x/\y/\n in {0/0.2/C4,2/2.6/G4,4/0.1/C4} {
+    \fill (\x,\y) circle (1.7pt);
+    \node[above=1pt,font=\tiny,fill=white,inner sep=1pt] at (\x,\y) {\n};
+  }
+  \draw[<->] (0,3.05) -- (2,3.05) node[midway,above,font=\tiny]{question};
+  \draw[<->] (2,3.05) -- (4,3.05) node[midway,above,font=\tiny]{answer};
+\end{tikzpicture}
+
+Figure 7-2. Tension and landing points across four bars. The question rises to G4 in bar 2; the answer returns to C4 in bar 4. The curve shows relative tension, not exact pitch.
+\end{minipage}
+\end{center}
+
+\section{Répétition, séquence et variation : croissance du motif}
+
+Un motif grandit de plus en plus que la répétition exacte. Six appareils sont les plus utiles :
+
+\begin{center}
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.26\linewidth}p{0.44\linewidth}}
+\toprule
+Device & What to do & Effect \\
+\midrule
+Repetition & Play it again unchanged & emphasis, memorability \\
+Sequence & Move it to another pitch, keeping contour and rhythm & forward motion, ``same sentence in another voice'' \\
+Inversion & Mirror it around a pitch axis & familiar but strange; good for a turn \\
+Retrograde & Play it backwards from the last note & a sense of review or closing \\
+Augmentation / diminution & Double or halve all durations & same motive slower or faster; mood changes \\
+Ornamentation & Add passing or neighbour tones between structural notes & smoother, but do not bury the skeleton \\
+\bottomrule
+\end{tabular}
+
+Tableau 7-1. Six façons de changer un motif. Utilisez un ou deux à la fois; trop de choses et l'original est perdu.
+\end{center}
+
+Séquence est le dispositif le plus facile à surutiliser : trois ou quatre séquences montantes dans un son de rang comme un escalier, et les auditeurs se fatiguent rapidement. Habituellement, une ou deux séquences suffisent; la troisième devrait changer de direction, de rythme ou simplement s'arrêter. L'inversion et le rétrograde ne devraient pas être utilisés uniquement pour sonner « avancé » ; plus ils se déplacent du contour d'origine, plus le contexte environnant doit expliquer la relation.
+
+\begin{center}
+\begin{minipage}{0.86\linewidth}
+\centering
+\begin{tikzpicture}[x=1.55cm,y=0.55cm,xshift=0.55cm,font=\scriptsize]
+  % original: C D E G
+  \foreach \x/\y/\n in {0/6/C,1/6.9/D,2/7.8/E,3/9.4/G} {
+    \fill (\x,\y) circle (1.6pt);
+    \node[above=1pt] at (\x,\y) {\n};
+  }
+  \draw (0,6) -- (1,6.9) -- (2,7.8) -- (3,9.4);
+  
+  % sequence: D E F A
+  \foreach \x/\y/\n in {0/3/D,1/3.9/E,2/4.8/F,3/6.4/A} {
+    \fill (\x,\y) circle (1.6pt);
+    \node[above=1pt] at (\x,\y) {\n};
+  }
+  \draw (0,3) -- (1,3.9) -- (2,4.8) -- (3,6.4);
+  
+  % inversion: C B A F
+  \foreach \x/\y/\n in {0/0/C,1/-0.9/B,2/-1.8/A,3/-3.4/F} {
+    \fill (\x,\y) circle (1.6pt);
+    \node[below=1pt] at (\x,\y) {\n};
+  }
+  \draw (0,0) -- (1,-0.9) -- (2,-1.8) -- (3,-3.4);
+  \end{tikzpicture}
+
+Figure 7-1. Three contours of the same motive, from top to bottom: original, sequence, inversion. The original rises, the sequence moves the whole shape up, and the inversion reverses direction; this is a contour sketch, not staff notation.
+\end{minipage}
+\end{center}
+
+\section{Mélodie et harmonie : quand atterrir sur un accord, quand utiliser un accord de tension tone}
+
+Une mélodie n'est pas ``jouer chaque ton d'accord dans l'ordre.'' Il se déplace entre stable et instable: atterrir sur les tons d'accord sur les forts battements, utiliser les tons de passage et de voisinage sur les battements faibles pour garder la ligne lisse, et utiliser des tons de tension pour la couleur.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.28\linewidth}p{0.42\linewidth}}
+\toprule
+Type & Example over a C chord & Use \\
+\midrule
+Chord tone & C, E, G & strong beats, phrase endings, landing points; stable \\
+Passing tone & D (between C and E) & weak beat, moves by step to the next chord tone \\
+Neighbour tone & F (above E) & leaves E and returns to E; a small wave \\
+Appoggiatura & F on a strong beat, resolving to E & grabs the ear with tension, then settles \\
+Tension tone & A (6), D (9), B (major 7) & colour and suspense; needs context to resolve or justify \\
+\bottomrule
+\end{tabular}
+
+Tableau 7-2. Mélodie note contre une triade majeure en C. Un ton de tension n'est pas une « mauvaise note », mais il a besoin de résolution ou de support stylistique.
+\end{minipage}
+\end{center}
+
+L'ordre le plus sûr est « écrire la mélodie d'abord, harmoniser la seconde ». Si vous fixez les accords d'abord et remplissez chaque ton de l'accord, la mélodie devient facilement un exercice d'arpège. En pratique, quatre barres de bosse d'abord, puis demander: quel accord ton sur lequel le fort bat-il? La phrase se termine-t-elle par un tonique ou une dominante ? Si les battements forts continuent de frapper les tons de tension, changez la mélodie ou les accords; ne prétendez pas que vous ne pouvez pas l'entendre.
+
+\textbf{Limite de la voie de l'accord:} La voie de l'accord Yeban est fixe de données de démonstration à cinq blocs et ne suit pas les accords réels du projet. Il ne peut servir qu'à titre de référence i--VI--iv--V; il n'est pas «l'harmonie actuelle du projet» pour la mise en place d'une mélodie. Pour harmoniser, écrivez les accords vous-même dans le rouleau, ou jugez par oreille.
+
+\section{Motive rythmique : même emplacement, rythme différent, autre phrase}
+
+Un motif rythmique est un point de mémoire indépendant de la hauteur exacte. Changez les quatre notes C--D--E--G de long--court--court--long à court--court--court--long, et les auditeurs entendent deux phrases musicales différentes, même si les emplacements sont identiques.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.14\linewidth}p{0.30\linewidth}p{0.42\linewidth}}
+\toprule
+Rhythm & In 4/4 & Effect \\
+\midrule
+Even & one note per beat, or one per half beat & steady, forward, good for statement \\
+Dotted & long plus short, ``long--short'' & springy, a little swing \\
+Syncopated & accents on weak beats or off-beats & strong push, common in pop and funk \\
+Triplet & three notes in one beat & flowing, dense; good for transition or ornament \\
+\bottomrule
+\end{tabular}
+
+Tableau 7-3. Quatre motifs rythmiques de base. D'abord, tapez le pouls, puis écrivez-le dans le rouleau.
+\end{center}
+
+Lorsque vous écrivez un motif rythmique, applaudissez ou parlez les accents d'abord, puis décidez quelles notes tombent sur les rythmes forts. La synchronisation n'est pas "mouver une note un demi-breat plus tard au hasard" : elle nécessite une impulsion stable autour de lui, ou elle sonne juste en retard. Les triplettes ne doivent pas courir pour trop de barres; après la densité, revenir à un rythme uniforme pour que l'oreille puisse se reposer.
+
+\section{Comment faire en Yeban}
+
+\begin{enumerate}
+\item Créez un projet 4/4, sélectionnez une piste d'instrument MIDI et ouvrez le rouleau de piano (P/F7).
+\item Dans la barre 1, écrivez un motif à quatre temps : C4, D4, E4, G4, avec un rythme long--court--court--long. Écrivez seulement cette barre d'abord et appuyez sur Espace pour entendre le contour.
+\item Utilisez Copier Clip (Ctrl+C) et Coller Clip (Ctrl+V) pour copier la barre 1 dans la barre 2 ; sélectionnez les quatre notes de la barre 2 et déplacez-les chacune par deux lignes pour obtenir la séquence D--E--F--A.
+\item Dans les barres 3-4, écrivez la réponse : attraper le mobile dans les deux premiers temps et terminer sur C4. La deuxième barre de la question devrait se terminer sur G4, et non sur C.
+\item Allumez le métronome et loopez avec Space ou Loop Playback (C). Écoutez à plusieurs reprises : à la fin de la question, l'oreille en veut-elle encore plus ? A la fin de la réponse, est-ce vraiment arrivé?
+\item Faire deux variations : d'abord changer seulement le rythme (double la première note), puis changer seulement le contour (tourner la montée en inversion); garder les tons de l'accord et le tonique final.
+\end{enumerate}
+
+\screenshot{piano-roll-four-bar-question-answer}{Question et réponse à quatre barres}{Question et réponse à quatre barres}
+
+\textbf{Note de la portée:} Yeban n'a actuellement aucune génération de mélodie automatique, détection de motif, analyse de phrases, ou jugement de questions/réponses; ceux-ci dépendent de vos modifications de notes d'oreille et de notes manuelles. La ligne d'accords est fixe de données démo à cinq blocs et ne suit pas les accords projet; pour harmoniser pour des accords réels, écrire ou une piste audio dans le rouleau. L'application ne décidera pas si une note est un `` ton de tension'' ou une ``note mauvaise''; cela dépend du contexte et du style.
+
+\section{Cinquante mégadique dans les chansons réelles}
+
+\begin{itemize}
+\item \textbf{Ed Sheeran, ``Shape of You''}: Construit le crochet entier à partir d'un motif compact et pentatonique avec de minuscules touches de fin de phrase, ce qui le rend sans effort de se souvenir.
+\item \textbf{Le Weeknd, ``Blinding Lights''}: Garde les lignes de vers rapprochées et pas à pas avant de sauter vers le haut au sommet du chœur afin que voix et synth libèrent l'énergie ensemble.
+\item \textbf{Jay Chou, ``Love Confession'' (-)}: Paire des chiffres courts de versets d'appel et de réponse avec des notes de chœur plus longues pour un ascenseur aéré et doux.
+\end{itemize}
+
+\section{Exercises}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item En utilisant C--D--E--G comme original, écrivez une séquence en haut d'une seconde, une inversion autour de C et un rétrograde.
+\par\noindent Réponse : séquence D--E--F--A; inversion C--B--A--F; rétrograde G--E--D--C.
+\item Rédigez une question et une réponse de quatre barres : la question se termine sur G4 en deux barres, la réponse revient à C4 en deux barres. Expliquez pourquoi vous l'avez fermé comme ça.
+\par\noindent Réponse : pas unique. Une réponse valide termine la question sur un ton non tonique et la réponse sur C4, et la réponse répond audiblement au motif.
+\item Sur une triade majeure en C, quels rôles jouent C, E, G, D, F, A et B ?
+\par\noindent Réponse : C/E/G sont des tons d'accord ; D peut être un ton de passage ou le 9e ; F peut être un ton de voisin, appoggiatura, ou de tension ; A est une 6e tension ; B est une 7e tension majeure ou un ton de tête.
+\item Avec les mêmes quatre notes, qui est plus susceptible de préserver l'identité du mobile : changer seulement le rythme ou changer seulement le pas ? Pourquoi ?
+\par\noindent Réponse : le rythme est généralement plus reconnaissable ; le contour aussi est important, et changer les deux à la fois perd l'original le plus facilement.
+\item Dans Yeban, copiez le motif à quatre temps de la barre 1 à la barre 2 et faites-en une séquence. Quel menu ou quel raccourci avez-vous utilisé?
+\par\noindent Réponse : Copier Clip Ctrl+C et Coller Clip Ctrl+V ; sélectionnez les quatre notes de la barre 2 et déplacez-les deux lignes.
+\end{enumerate}
+\end{exercise}
+
+\section{Aide topic map}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.30\linewidth}p{0.42\linewidth}p{0.20\linewidth}}
+\toprule
+Section & In-app help anchor & Note \\
+\midrule
+Motive & \texttt{music-theory-motive} & concept \\
+Phrase and question--answer & \texttt{music-theory-phrase} & four-bar shape \\
+Repetition and sequence & \texttt{music-theory-sequence} & Table 7-1 \\
+Melody and harmony & \texttt{music-theory-melody-harmony} & Table 7-2 \\
+Rhythmic motive & \texttt{music-theory-rhythm-motive} & Table 7-3 \\
+How to in Yeban & \texttt{music-theory-piano-roll-melody} & operation \\
+Exercises & \texttt{music-theory-ch7-practice} & answers at chapter end \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Further reading}
+\begin{itemize}
+\item \textbf{Open Music Theory, -Les tons embellissants. -} \url{https://openmusictheory.github.io/embellishingTones.html} — montre des tons passants, voisins et suspensions qui donnent une haleine mélodieuse.
+\item \textbf{YouTube, -Comment écrire une chanson.-} \url{https://www.youtube.com/watch?v=c02NrTKWtTA} — exécute un processus d'écriture de chansons complet du motif et des accords à la lyrique et la structure.
+\end{itemize}
+

@@ -1,0 +1,151 @@
+\clearpage
+\chapter{Rhythme, phrasé et forme: Advanced}
+\label{chap:rhythm-phrase-form}
+
+\classquote{异音相从谓之和，同声相应谓之韵。}{Wenxin Diaolong, ``Sound and Rhythm'' (《文心雕龙·声律》)}{Traduction: ``Différents tons se suivent les uns les autres font l'harmonie; les sons correspondants se répondent les uns aux autres font la cadence.''' Balance de texture, variation de motif et compteur composé donnent forme à son souffle.}
+
+\section*{What you can do after this chapter}
+\begin{itemize}
+\item Dites 6/8 de 3/4 par oreille et notez une hémiola (trois contre deux) sans corrompre le mètre.
+\item Divisez un passage de huit barres en motif--développement--phrase--cancérance et marquez le pic de phrase et le rythme de fermeture.
+\item Étiquetez une structure de 16 barres comme vers/chorus/bridge et expliquez le travail rythmique de chaque section, et pas seulement son nom.
+\item Dans Yeban, faire quatre variations d'un motif (séquence, inversion, augmentation, fragmentation) et assembler huit barres.
+\end{itemize}
+
+\section{6/8 n'est pas "six battements de quatre par barre""}
+
+Le 3/4 a trois battements égaux; le 6/8 est un mètre composé de deux grands battements, chacun contenant trois huitièmes. A l'oreille, 3/4 se sent comme une valse, 6/8 comme une barcarole qui oscille. Décidez où se trouve le « grand beat » avant d'écrire :
+
+\begin{center}
+\small
+\begin{tabular}{clll}
+\toprule
+Metre & Large beat & Subdivision & Typical use \\
+\midrule
+3/4 & three quarter-note beats & halves/quarters per beat & waltz, three-beat march \\
+6/8 & two large beats (three eighths each) & three eighths per large beat & barcarolle, lyrical chorus, swing \\
+12/8 & four large beats (three eighths each) & slow blues, gospel & triple feel per beat \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Une hémiola entend temporairement « deux groupes de trois » comme « trois groupes de deux » (ou l'inverse). En 6/8, couper chaque grand battement en deux crée une illusion 3/4 ; en 3/4, étirer deux groupes en trois chacun crée une illusion 6/8. Placez une hémiola près d'une phrase qui se termine pour suggérer un changement de section à venir.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.75cm,y=0.5cm,font=\scriptsize]
+  \foreach \b in {0,...,11} { \draw[gray] (\b,0)--(\b,2.2); }
+  \foreach \b/\lab in {0/1,1/2,2/3,3/4,4/5,5/6} { \node at (\b+0.5,2.35) {\lab}; }
+  \draw[thick] (0,0)--(3,0)--(3,0.8)--(6,0.8);
+  \draw[thick] (6,0)--(9,0)--(9,0.8)--(12,0.8);
+  \node[fill=white,inner sep=1.5pt] at (1.5,1.35) {large beat 1};
+  \node[fill=white,inner sep=1.5pt] at (7.5,1.35) {large beat 2};
+  \node[gray] at (1.5,-0.4) {three eighths};
+  \node[gray] at (7.5,-0.4) {three eighths};
+\end{tikzpicture}
+\caption*{Figure 12-1: The two large beats of 6/8. Each contains three eighths; do not treat the six eighths as six independent beats.}
+\end{figure}
+
+\section{Groove: accents, syncopation et trois-contre-deux}
+
+Groove n'est pas un nom de modèle; c'est la combinaison du cycle d'accent, du timbre et de la durée. Trois règles de travail:
+
+\begin{enumerate}
+\item \textbf{Déplacez l'accent} : poussez un accent fort plus tôt ou plus tard par une demi-forestation pour créer une synchronisation ; laissez une note d'atterrissage sur le prochain rythme, ou la ligne flotte.
+\item \textbf{Trois contre deux} : en 4/4, laissez une voix courir triplets et une autre tourner huitièmes, produisant 3:2 ; les deux ont besoin d'une période stable, pas de aléatoire.
+\item \textbf{Laisser l'espace} : après une synchronisation continue, laisser un demi-breat vide pour que l'oreille puisse réaligner ; syncoper chaque battement fait perdre la direction de la section.
+\end{enumerate}
+
+Esquisse une « carte accente » d'abord : marquez fort, faible, secondaire-fort et faible dans chaque barre, puis comparez les accents mélodiques avec les accents de tambour. Si chaque accent atterrit sur le même rythme, la rainure est plate; si chaque rythme est syncopé, il se disperse.
+
+\section{Phrase : motif, pic et cadence}
+
+Une phrase est une unité mélodique qui peut respirer de son propre chef, généralement de deux à quatre barres. Analysez trois choses :
+
+\begin{itemize}
+\item \textbf{Motif}: le chiffre le plus court reconnaissable, généralement de deux à cinq notes;
+\item \textbf{Phrase pic} : le battement de la tension la plus élevée ou des informations les plus denses, souvent le sommet d'une séquence;
+\item \textbf{Cadence}: comment il se ferme: demi-cadence (sur V), authentique (V--I), plagal (IV--I), trompeur (V--vi).
+\end{itemize}
+
+Quatre façons de développer un motif :
+
+\begin{center}
+\small
+\begin{tabular}{cll}
+\toprule
+Device & Operation & Aural effect \\
+\midrule
+Sequence & move the whole figure up/down & drive, predictability \\
+Inversion & reverse interval direction & familiar yet strange \\
+Augmentation & stretch durations & emphasis, closing \\
+Fragmentation & take only half the motif & acceleration, tension \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Form: le travail d'une section, et non son étiquette}
+
+Une structure commune de 16 barres peut être AABA, vers-chorus, ou intro-vers-chorus--bridge-outro. L'étiquette compte moins que le travail rythmique/harmonique de chaque section :
+
+\begin{itemize}
+\item \textbf{Verse}: narrative, tension inférieure, rythme plus stable, souvent I--vi--IV--V ou une boucle;
+\item \textbf{Chorus} : le crochet, le rythme plus dense ou plus élevé, l'harmonie revient souvent à I, forte cadence à la fin;
+\item \textbf{Bridge}: contraste, rythme peut ralentir ou accélérer, harmonie emprunte souvent ou module;
+\item \textbf{Transition} : utiliser l'hémiola, la syncopation ou une séquence ascendante pour porter l'oreille dans la section suivante.
+\end{itemize}
+
+Huit barres peuvent se diviser en ``2+2+4'': deux barres établissent le motif, deux barres séquence/inverser, quatre barres délivrent le pic et la cadence. Si les huit barres partagent un motif rythmique, ça ressemble à une boucle; si le mètre change toutes les deux barres, ça ressemble à un exercice.
+
+\section{L'architecture de compteur et de phrase en chansons réelles}
+
+\begin{itemize}
+\item \textbf{Metallica, ``Rien d'autre ne compte''} (6/8): Deux battements larges par quatre divisés en trois donnent à l'arpège une impulsion intime qui balance encore en hymne.
+\item \textbf{Queen, ``We Are the Champions''} (6/8): Construise une tension silencieuse sur un verset 6/8 de bascule avant d'ouvrir le chœur dans la libération totale du choeur sur la même impulsion composée.
+\item \textbf{Jay Chou, ``Common Jasmin Orange'' (-)}: Liens de courts motifs de réponse à travers le verset, casse le rythme de phrase dans le pont, et se résolve proprement dans le choeur.
+\end{itemize}
+
+\section{Exercises}
+
+\begin{exercise}
+\begin{enumerate}
+\item 6/8 et 3/4 contiennent tous deux six huitièmes; pourquoi sonnent-ils différents?\\
+\emph{answer:} 6/8 les regroupe en deux grands battements de trois huitièmes; 3/4 a trois battements de quart égaux; le cycle d'accent diffère.
+\item Écrire un rythme 4/4 à deux barres dont la seconde barre implique 3/4 à travers l'hémiola.\\
+\emph{Sample:} bar 1 également quatre battements; barre 2 groupes huitièmes comme 3+3+2.
+\item Appliquer la séquence, l'inversion et l'augmentation au motif à quatre notes ``1 2 3 5''.\\
+\emph{Sample:} séquence 2 3 4 6; inversion 1 7 6 4 (axe 1); augmentation 1 1 2 2 3 3 5 5 (double durée).
+\item Analyser un passage à huit barres et marquer son type de pic et de cadence.\\
+\emph{answer:} le pic est généralement la note supérieure ou la plus élevée de la séquence; lire les deux dernières basses et accords de barres: V--I authentique, V--vi trompeur.
+\item Pourquoi laisser de l'espace après une synchronisation continue ?\\
+\emph{answer:} afin que l'auditeur puisse réaligner le rythme; la synchronisation sans atterrissage perd la direction.
+\item Dans Yeban, faire la séquence, l'inversion, l'augmentation et la fragmentation de ``1 2 3 5'' et assembler huit barres; au moins une variation doit changer de mètre ou ajouter une hémiola.\\
+\emph{Sample:} barres 1--2 original, séquence 3--4, inversion 5--6, augmentation 7--8 plus fragmentation; barre 8 se ferme avec une hémiola 3+3+2.
+\end{enumerate}
+\end{exercise}
+
+\section{Aide à la cartographie de sujets}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.34\linewidth}p{0.45\linewidth}p{0.15\linewidth}}
+\toprule
+Section & In-app help anchor & Note \\
+\midrule
+\endhead
+6/8 and hemiola & \texttt{music-theory-compound-meter} & Figure 12-1 \\
+Accents and 3:2 & \texttt{music-theory-groove-hemiola} & Rules \\
+Phrase and motif & \texttt{music-theory-phrase-motif} & Table 12-1 \\
+Section jobs & \texttt{music-theory-section-function} & Structure \\
+How to do it in Yeban & \texttt{music-theory-motif-variations} & Operation \\
+Exercises & \texttt{music-theory-ch12-practice} & Answers in this chapter \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section*{Further reading}
+\addcontentsline{toc}{section}{Further reading}
+\begin{itemize}
+\item \textbf{Wikipedia: Duple and quadruple meter}: \url{https://en.wikipedia.org/wiki/Duple_and_quadruple_meter}. Contraste les groupes de battements simples et composés tels que 6/8 versus 3/4.
+\item \textbf{Wikipedia: Phrase (musique)}: \url{https://en.wikipedia.org/wiki/Phrase_(music)}. Explique comment les motifs, les phrases et les cadences se rassemblent en formes de chansons plus grandes.
+\end{itemize}

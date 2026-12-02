@@ -1,0 +1,208 @@
+\clearpage
+\chapter{Form Bases}
+
+\classquote{夫人之立言，因字而生句，积句而成章，积章而成篇。\\
+When people set words down, characters give rise to sentences, sentences gather into sections, and sections gather into a whole piece.}{The Literary Mind and the Carving of Dragons · Chapters and Sentences}{Les caractères font des phrases, des phrases font des sections, des sections font un tout – la même échelle que le motif, la phrase, la section, la pièce. Le formulaire n'est pas un modèle à remplir; il s'agit d'un plan pour ce que l'auditeur devrait se rappeler, attendre et enfin recevoir.}
+
+\label{sec:form-basics}
+
+\section*{What you can do after this chapter}
+\begin{itemize}
+\item Découpez une chanson en sections fonctionnelles au lieu de la décrire uniquement comme étant « quelques passages continus ».
+\item Organisez des phrases à quatre barres en huit barres, seize barres ou des structures pleines de chant avec répétition, variation et contraste.
+\item Reconnaissez les formes AABA et verse--chorus, et expliquez les forces et les risques de chacune.
+\item Concevoir une transition qui atterrit, puis mettre la structure dans la vue d'arrangement de Yeban avec copie de clip, coller, et la bande de section.
+\end{itemize}
+
+\section{Forme: diviser le temps en niveaux mémorables}
+
+La forme est l'organisation d'une pièce au fil du temps. Il ne répond pas ``est ce passage bon?'' Il répond ``qu'est chaque passage responsable, et pourquoi le prochain commence ici?'' La même boucle d'accord répété trois fois comme une section de huit barres sonne différent du même matériau disposé comme vers-chorus--vers-chorus. Le matériel n'a pas changé, sa position et sa fonction l'ont fait.
+
+La forme a des niveaux. La plus petite unité est le motif, généralement une ou deux barres. Plusieurs motifs font une phrase, souvent quatre ou huit barres. Plusieurs phrases font une section, souvent de huit à trente-deux barres. Plusieurs sections font la chanson entière. Le chapitre précédent a fait un motif en une phrase; ce chapitre met des phrases en sections et des sections en une chanson.
+
+Les niveaux ne sont pas définis par les nombres de barres seulement. Une section de huit barres peut contenir une phrase longue; une section de quatre barres peut contenir deux phrases de deux barres côte à côte. Pour identifier une section, demandez d'abord si elle a sa propre ouverture, développement et fermeture, puis demandez si elle fait un travail différent de celui de ses voisins. Les noms tels que vers, choeur et pont sont des noms fonctionnels, et non des noms de longueur.
+
+\section{Répétition et variation : quatre outils de base}
+
+La musique utilise la répétition pour construire une carte et une variation pour créer une direction. Sans répétition, les auditeurs ne se souviennent pas; sans variation, ils dérivent. Quatre outils couvrent la plupart des écritures pop.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.18\linewidth}p{0.34\linewidth}p{0.34\linewidth}}
+\toprule
+Tool & How it works & Effect and risk \\
+\midrule
+Exact repeat & The same phrase or section returns with pitch, rhythm, and harmony essentially unchanged & Builds memory and confirms structure; more than two exact passes can stall \\
+Varied repeat & Keep the skeleton; change the ending, rhythm, register, arrangement, or lyric & Familiar but moving; too much change loses the identity of ``the same section'' \\
+Sequence / transposition & Move the whole idea up or down by scale steps or semitones & Creates direction and lift; endless sequences become mechanical climbing \\
+Contrast & New material, key, rhythmic density, register, or timbre & Marks a section boundary and a turn; too much contrast sounds like another song \\
+\bottomrule
+\end{tabular}
+
+Tableau 8-1: les quatre outils d'organisation de base. Décidez ce qu'une section devrait rendre mémorable, puis où répéter et où varier.
+\end{center}
+
+Un rapport utile est de deux à un : deux répétitions reconnaissables pour un changement clair. AABA déclare A trois fois, mais les deuxième et troisième A ne sont généralement pas des copies littérales. Verset--chorus répète le refrain, mais chaque passe peut changer lyrique, arrangement, ou fin. La répétition donne à l'oreille une carte; la variation lui donne un panneau routier.
+
+\section{Forme commune une: AABA}
+
+AABA est l'une des formes courtes classiques, souvent une chanson de trente-deux-bars : quatre sections de huit-bars dans l'ordre A--A--B--A. A indique le thème, le second A change habituellement de lyrique ou d'arrangement, B (le pont) tourne dans une nouvelle direction, et le final A revient à se refermer.
+
+\begin{center}
+\begin{minipage}{0.94\linewidth}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \foreach \i/\lab/\x/\a/\b in {0/A/0/1/8,1/A/3.3/9/16,2/B/6.6/17/24,3/A/9.9/25/32} {
+    \draw[rounded corners=2pt,fill=gray!12] (\x,0) rectangle ++(3.0,0.9);
+    \node at (\x+1.5,0.45) {\textbf{\lab}};
+    \node[below,font=\tiny] at (\x+1.5,-0.04) {bars \a--\b};
+  }
+  \draw[<->,gray] (0,1.05) -- (3.0,1.05) node[midway,above,font=\tiny]{state};
+  \draw[<->,gray] (3.3,1.05) -- (6.3,1.05) node[midway,above,font=\tiny]{confirm};
+  \draw[<->,gray] (6.6,1.05) -- (9.6,1.05) node[midway,above,font=\tiny]{depart};
+  \draw[<->,gray] (9.9,1.05) -- (12.9,1.05) node[midway,above,font=\tiny]{return};
+\end{tikzpicture}
+
+Figure 8-1: a thirty-two-bar AABA map. The four eight-bar blocks state, confirm, depart, and return; B need not be a new key, but it must have a recognisable different direction.
+\end{minipage}
+\end{center}
+
+La force d'AABA est une petite charge mémoire et un retour propre. L'auditeur doit seulement reconnaître un A et se rapprocher de la fin. B offre un départ contrôlé sans démonter la chanson. Le risque est la planéité : si les trois A passent utilisent le même lyrique, arrangement et rythme, le dernier se sent comme un remplissage ; si B continue seulement les accords de A, il n'y a pas de véritable départ.
+
+Pour écrire AABA, réglez d'abord la question de quatre barres et la réponse de quatre barres de A, puis changez la note ou le rythme final de la réponse une fois pour obtenir A'. B peut se déplacer vers le mineur relatif, le subdominant, ou tout simplement changer la densité rythmique et s'enregistrer. La dernière A n'a pas besoin de revenir littéralement; levez la dernière phrase, changez l'instrumentation, ou ajoutez de l'harmonie, donc le retour pèse plus que la première déclaration.
+
+\section{Forme commune deux: verset--chorus}
+
+Verset--chorus est la forme par défaut de pop moderne, rock, et folk. Il ne se fonde pas sur une grande section répétitive; il alterne deux fonctions. Le verset porte narratif, de configuration et d'énergie inférieure. Le refrain porte le titre, le point élevé émotionnel, et le crochet. Un préchoeur monte souvent entre eux, et un pont ou instrumental peut apparaître plus tard.
+
+Un squelette commun en huit parties est intro-versal 1-chorus 1-versal 2-chorus 2-bridge--chorus 3-outro. Chaque verset change de lyrique; chaque choeur garde la même ligne de base; le pont laisse les habitudes harmoniques et rythmiques des deux; le choeur final pousse l'énergie la plus élevée et un court outro le débarque.
+
+Le verset et le choeur diffèrent par plus que la position lyrique. Les versets sont généralement plus bas, utilisent le rythme de la parole et maintiennent l'arrangement plus mince. Les choeurs s'assoient plus haut, utilisent des voyelles ouvertes, remplissent les tambours et les bas de gamme, et atterrissent le titre sur un rythme fort. Le pré-choeur relie les deux extrémités : il raccourcit souvent les phrases, soulève la tension harmonique, ajoute une ligne montante, ou accélère les tambours de sorte que le choeur ait un lancement.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.16\linewidth}p{0.24\linewidth}p{0.22\linewidth}p{0.20\linewidth}}
+\toprule
+Form & Strengths & Risks & Best for \\
+\midrule
+AABA & Small memory load, clean close, good for short pieces & Three A passes can flatten; B can become just ``different chords'' & Jazz standards, classic pop, short narratives \\
+Verse--chorus & Clear emotional arc; the chorus can be reinforced & Verses can become waiting rooms; the bridge can be redundant & Modern pop, rock, folk, short-form songs \\
+\bottomrule
+\end{tabular}
+
+Tableau 8-2: Comment AABA et verset--chorus divisent le travail. Aucune forme n'est supérieure; ils mettent le poids dans différents endroits.
+\end{center}
+
+Pour écrire le verset, fixez d'abord le titre du choeur et son alignement harmonique, puis écrivez un verset qui ne le concurrence pas. Si le verset utilise déjà le registre, la densité et les accents du choeur, celui-ci n'a nulle part où s'élever. Si le refrain n'est qu'un verset plus rapide, il n'a pas de véritable changement de vitesse. Un pré-choeur est facultatif, mais quand les vers et les choeurs sont éloignés dans le registre ou le rythme, c'est le pont le moins cher.
+
+
+\begin{center}
+\begin{minipage}{0.94\linewidth}
+\centering
+\begin{tikzpicture}[x=1.35cm,y=0.85cm,font=\scriptsize]
+  \draw[->,gray] (0,0) -- (7.6,0) node[right,font=\tiny]{section};
+  \draw[->,gray] (0,0) -- (0,4.2) node[above,font=\tiny]{energy};
+  \foreach \x/\lab in {0/In,1/V1,2/C1,3/V2,4/C2,5/Br,6/C3,7/Out} {
+    \draw[gray!30] (\x,0) -- (\x,3.8);
+    \node[below,font=\tiny,rotate=30,anchor=east] at (\x,0) {\lab};
+  }
+  \draw[very thick] plot coordinates {(0,0.8) (1,1.5) (2,3.2) (3,1.8) (4,3.4) (5,1.2) (6,4.0) (7,0.5)};
+  \foreach \x/\y in {0/0.8,1/1.5,2/3.2,3/1.8,4/3.4,5/1.2,6/4.0,7/0.5} {
+    \fill (\x,\y) circle (1.5pt);
+  }
+\end{tikzpicture}
+
+Figure 8-2: the energy curve of verse--chorus. The bridge deliberately dips, the final chorus rises highest, and the outro falls quickly; the curve shows relative energy, not exact pitch or volume.
+\end{minipage}
+\end{center}
+
+\section{Transitions: donnant à la section suivante une raison de démarrer}
+
+La pire transition est une coupe dure dans ce qui ressemble à une autre chanson. Une transition n'a pas besoin d'être longue, mais elle a besoin d'un signal sonore : un changement de tempo, une tension harmonique, un remplissage de tambour, un lifting de registre, un retrait de motif ou un repos clair. Quatre types couvrent la plupart des écritures pop.
+
+\begin{center}
+\small
+\begin{tabular}{p{0.20\linewidth}p{0.38\linewidth}p{0.30\linewidth}}
+\toprule
+Transition & How it works & Watch out for \\
+\midrule
+Hard cut & The previous section ends and the next starts directly on a strong beat & Good for a short, forceful chorus; too abrupt if key or register jumps far \\
+Drum fill & Add snare, toms, or accelerating singles in the last one or two beats & The most general lift; too much fill steals the chorus downbeat \\
+Riser / fall & Use a riser, reverse cymbal, noise, or string glide to push up or down & Align the rise with the chorus landing; too long becomes waiting \\
+Common chord / motive & Pivot on a chord, motive, or melody note shared by both sections & Most natural and easiest to miss; plant it one beat early \\
+\bottomrule
+\end{tabular}
+
+Tableau 8-3 : Quatre transitions communes dans la section. Décidez quel est le temps de la prochaine section commence, puis travaillez en arrière à la longueur de transition.
+\end{center}
+
+Une liste de contrôle pratique : les deux derniers temps de la transition ont-ils une accélération ou une pause claire ? Le premier accent de la section suivante est-il à l'endroit où l'auditeur s'attend? Le motif utilisé dans la transition est-il repris par la section suivante? Si les trois réponses sont non, la transition n'est probablement que deux sections coupées ensemble.
+
+\section{Comment faire en Yeban}
+
+La vue d'arrangement d'Yeban est bonne pour la structure de la structure; elle ne décidera pas de la structure pour vous. Écrivez d'abord les sections et les gammes de barres sur papier, puis placez des clips dans le projet.
+
+\begin{enumerate}
+\item Ecrivez d'abord une table de structure : par exemple, les barres 1--8, A' barres 9--16, B barres 17--24, A' barres 25--32. Placez la fonction de chaque section (état, confirmer, quitter, retourner) à côté.
+\item Sélectionnez un clip et appuyez sur \texttt{Ctrl+C} pour copier, \texttt{Ctrl+V} pour coller. Coller les terres sur la piste sélectionnée à la tête de jeu, et plusieurs clips gardent leur espacement relatif. Coupes \texttt{Ctrl+X}.
+\item Pour répéter le clip sélectionné immédiatement après lui-même, appuyez sur \texttt{Ctrl+D} : sans sélection de note, il duplique le clip d'arrangement sélectionné, place la copie à la fin de l'original et ajoute `` (Copie)' au nom du clip. Si le rouleau de piano a encore une sélection de notes, \texttt{Ctrl+D} duplique les notes plutôt, pas le clip entier.
+\item Utilisez les en-têtes ou mélangeurs de piste pour confirmer le rôle de chaque piste (batterie, basse, accords, mélodie). Les noms de pistes et de clips sont en lecture seule dans l'interface graphique actuelle : l'en-tête de pistes et le mixeur n'ont pas de champ de renommage, et les nouveaux clips obtiennent des noms générés tels que \texttt{Clip} et \texttt{Clip 2}. Pour renommer, utilisez MCP \texttt{setTrackName} / \texttt{setClipName} ; l'entrée de nom de l'interface graphique n'est pas encore disponible.
+\item La bande de section au-dessus de l'arrangement montre \texttt{sections} existant (nom, couleur, position de départ/fin); en cliquant sur une carte de section, vous pouvez voir la tête de jeu jusqu'à son début. L'interface graphique actuelle ne peut pas créer, glisser ou renommer des sections de la bande; les données de la section doivent provenir du fichier de projet ou du MCP \texttt{setSection}.
+\item Ouvrez la liste des chansons et vérifiez que les limites de la section sont alignées avec les numéros de barres. Si la bande est vide, le projet n'a pas de \texttt{sections}; ce n'est pas une interface utilisateur cassée.
+\end{enumerate}
+
+\screenshot{arrangement-aaba-structure}{AABA structure de section dans la vue de l'arrangement}{AABA structure de section dans la vue de l'arrangement}
+
+\textbf{Note de la portée:} Yeban n'a actuellement aucune analyse automatique de formulaire, détection de section, nom de section, ou ``générer une chanson entière à partir d'une structure''. La bande de section lit uniquement \texttt{sections} existant; elle ne les déduit pas de l'audio ou du MIDI. Clip copie reproduit des références de placement et clip, pas des paroles, arrangement, ou accords. Le jugement structurel vient encore de vos oreilles et de la disposition manuelle.
+
+\section{Song et étapes énergétiques dans les chansons réelles}
+
+\begin{itemize}
+\item \textbf{Le Weeknd, ``Blinding Lights''}: Ouvre avec le crochet de synth, se redescend pour le vers, grimpe à travers le pré-choeur et fleurit dans le choeur — un arc pop moderne de manuel.
+\item \textbf{adele, ``Rolling in the Deep''}: Commence par guitare nue et applaudissements, puis ajoute kick, piano, cordes et chants de soutien section par section, de sorte que les marques de densité de disposition forment des limites.
+\item \textbf{Zhao Lei, ``Chengdu'' (-)}: Retient la guitare acoustique et ferme la voix dans le verset avant que les cordes et les voix chorales lèvent le refrain.
+\end{itemize}
+
+\section{Exercises}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Écrire les gammes de barres d'une AABA de trente-deux barres et l'état B de la fonction.
+\par\noindent Réponse : Barres 1--8, Barres A' 9--16, Barres B 17--24, Barres A' 25--32. B s'écarte de la direction principale et fournit un contraste et un virage; la finale A revient à la fermeture.
+\item Où placeriez-vous un pré-choeur entre un verset de huit barres et un choeur de huit barres, et que doit-il accomplir?
+\par\noindent  Réponse : entre la fin du verset et le début du refrain, habituellement de quatre à huit barres ; il devrait raccourcir les phrases, augmenter la tension harmonique, ou accélérer les tambours pour connecter l'énergie inférieure du verset au point élevé du refrain.
+\item Quelle est la différence d'écoute entre répéter une phrase à quatre barres exactement quatre fois et la transformer en AABA ?
+\par\noindent Réponse : quatre passes exactes ne confirment et peuvent s'aplatir ; AABA introduit B sur le troisième passe, donnant à l'oreille un départ contrôlé avant le retour.
+\item Concevoir une transition de deux barres du verset au refrain : nom du signal, de l'atterrissage et du risque.
+\par\noindent Réponse : ouverte. Une réponse valide nécessite un signal sonore (remplissage de tambour, riser, accord commun, ou pont mobile), un battement de chœur clair et un contrôle des risques (par exemple, le riser ne doit pas couvrir le battement de chœur).
+\item Dans Yeban, copiez le clip dans les barres 1--4 aux barres 5--8, puis copiez-le sur une autre piste. Indiquer l'opération et ses conditions préalables.
+\par\noindent Réponse : sélectionnez le clip, \texttt{Ctrl+C}, sélectionnez la piste cible, mettez la tête de lecture à la barre 5, \texttt{Ctrl+V}; pour copier sur une autre piste, changez la piste sélectionnée avant de coller. Pour le répéter immédiatement après, \texttt{Ctrl+D} fonctionne également, mais efface d'abord toute sélection de notes dans le rouleau de piano.
+\end{enumerate}
+\end{exercise}
+
+\section{Aide topic map}
+
+\begin{center}
+\small
+\begin{tabular}{p{0.26\linewidth}p{0.45\linewidth}p{0.18\linewidth}}
+\toprule
+Section & In-app help anchor & Note \\
+\midrule
+Form and levels & \texttt{music-theory-form} & concept \\
+Repetition and variation & \texttt{music-theory-repetition-variation} & Table 8-1 \\
+AABA & \texttt{music-theory-aaba} & Figure 8-1 \\
+Verse--chorus & \texttt{music-theory-verse-chorus} & Table 8-2 \\
+Transitions & \texttt{music-theory-transition} & Table 8-3 \\
+How to in Yeban & \texttt{music-theory-arrangement-structure} & clips and section band \\
+Exercises & \texttt{music-theory-ch8-practice} & answers at chapter end \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Further reading}
+\begin{itemize}
+\item \textbf{Open Music Theory, -Le petit binaire. -} \url{https://openmusictheory.github.io/smallBinary.html} — utilise une forme en deux parties pour montrer la répétition, le contraste et le retour, le squelette structurel le plus simple.
+\item \textbf{YouTube, -La structure cachée derrière chaque chanson que vous avez jamais entendu.-} \url{https://www.youtube.com/watch?v=v8fXuLi9Rb4} — un aperçu de deux minutes qui relie les notes, le rythme, la mélodie, l'harmonie et la forme.
+\end{itemize}
+

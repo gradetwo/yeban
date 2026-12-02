@@ -1,0 +1,45 @@
+% T-FIX-2005018 Music Theory volume, French edition
+% Source: line/lang-src-fr bd1b677a0273 (French translation), reconciled against
+% the current Chinese edition on main.
+% Structure: shared yeban-manual.sty + twelve chapters under chapters/ + outline + glossary appendix
+\documentclass[11pt]{book}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{french}
+\usepackage{xeCJK}
+\setCJKmainfont{Noto Serif CJK SC}
+\usepackage{yeban-manual}
+\usetikzlibrary{decorations.pathreplacing}
+
+\newcommand{\sharpsym}{\ensuremath{\sharp}}
+\newcommand{\flatsym}{\ensuremath{\flat}}
+\newcommand{\yeban}{Yeban}
+\newcommand{\bookname}{Théorie musicale pour Yeban}
+
+\title{\bookname\\[0.3em]\large Hauteur, rythme et harmonie à partir de zéro}
+\author{Équipe de documentation Yeban}
+\date{Novembre 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+\input{outline}
+\input{chapters/ch01-sound-and-pitch}
+\input{chapters/ch02-rhythm-and-meter}
+\input{chapters/ch03-intervals}
+\input{chapters/ch04-scales-and-modes}
+\input{chapters/ch05-chords}
+\input{chapters/ch06-harmonic-progression}
+\input{chapters/ch07-melody-writing}
+\input{chapters/ch08-form-basics}
+\input{chapters/ch09-reading-notation}
+\input{chapters/ch10-blues-pentatonic-modal}
+\input{chapters/ch11-advanced-harmony}
+\input{chapters/ch12-rhythm-phrase-form}
+
+\appendix
+\input{terminology}
+\printindex
+\end{document}
