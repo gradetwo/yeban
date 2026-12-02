@@ -180,7 +180,7 @@ fn empty_project_shows_empty_state_and_adding_notes_invalidates_to_waiting_then_
         NOW + 1,
         "add track and note",
         vec![
-            Op::AddTrack { track },
+            Op::AddTrack { track, index: None },
             Op::AddRoutingNode { node: track_id },
             Op::ConnectRouting { edge },
             Op::AddClip { clip: entry },
