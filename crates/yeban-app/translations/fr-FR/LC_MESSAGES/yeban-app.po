@@ -2411,6 +2411,9 @@ msgstr "Charger dans la piste actuelle"
 msgid "装载选中的插件到当前轨"
 msgstr "Charger le plug-in sélectionné dans la piste actuelle"
 
+msgid "取消插件装载"
+msgstr "Annuler le chargement du plugin"
+
 msgid "设备机架内"
 msgstr "Dans le rack d'appareils"
 

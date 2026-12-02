@@ -4,6 +4,7 @@
 //! ⛔ 桩不走 VST3 ABI；VST3 ABI 本身由 `tests/vst3_loader.rs` 的现场编译夹具证明。
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use crate::error::HostError;
 use crate::types::{MidiEvent, MidiEventKind, ParamInfo, PluginInstance, PluginState};
@@ -13,6 +14,13 @@ pub const STUB_SINE_ID: &str = "stub:sine";
 
 /// `stub:gain` 的注册标识（`Host::load_effect` 的 `stub:` 前缀分发用）。
 pub const STUB_GAIN_ID: &str = "stub:gain";
+
+/// `stub:slow` 的注册标识（`Host::load` 的 `stub:` 前缀分发用；T-FIX-340）。
+pub const STUB_SLOW_ID: &str = "stub:slow";
+
+/// `stub:slow` 装载时睡多久：约 2 秒，慢到能被后台装载判据观测到，又短到
+/// 判据不用等太久。睡在 `Host::load_stub` 的分发处（桩不走验证激活循环）。
+pub const STUB_SLOW_ACTIVATE_DELAY: Duration = Duration::from_secs(2);
 
 /// 增益参数标识（桩乐器与桩效果器共用：两桩各只有一个参数，标识均为 0）。
 pub const STUB_GAIN_PARAM_ID: u32 = 0;
@@ -366,5 +374,79 @@ impl PluginInstance for StubInstrument {
             out_r[sample] = sample_value;
         }
         Ok(())
+    }
+}
+
+/// 慢速桩乐器（`stub:slow`，T-FIX-340）：与 `stub:sine` 同款正弦乐器；
+/// 慢在 `Host::load_stub` 的分发处，仅用于观测后台装载。
+pub struct StubSlowInstrument {
+    inner: StubInstrument,
+}
+
+impl StubSlowInstrument {
+    /// 新桩（内层即 `stub:sine` 的缺省桩）。
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            inner: StubInstrument::new(),
+        }
+    }
+}
+
+impl Default for StubSlowInstrument {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PluginInstance for StubSlowInstrument {
+    fn name(&self) -> &str {
+        "stub:slow"
+    }
+
+    fn is_active(&self) -> bool {
+        self.inner.is_active()
+    }
+
+    fn activate(&mut self, sample_rate: f64, max_block: usize) -> Result<(), HostError> {
+        self.inner.activate(sample_rate, max_block)
+    }
+
+    fn deactivate(&mut self) {
+        self.inner.deactivate();
+    }
+
+    fn latency_samples(&self) -> u32 {
+        self.inner.latency_samples()
+    }
+
+    fn parameters(&mut self) -> Result<Vec<ParamInfo>, HostError> {
+        self.inner.parameters()
+    }
+
+    fn parameter_value(&mut self, id: u32) -> Option<f64> {
+        self.inner.parameter_value(id)
+    }
+
+    fn set_parameter(&mut self, id: u32, value: f64) -> Result<(), HostError> {
+        self.inner.set_parameter(id, value)
+    }
+
+    fn save_state(&mut self) -> Result<PluginState, HostError> {
+        self.inner.save_state()
+    }
+
+    fn restore_state(&mut self, state: &PluginState) -> Result<(), HostError> {
+        self.inner.restore_state(state)
+    }
+
+    fn process(
+        &mut self,
+        events: &[MidiEvent],
+        frames: usize,
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+    ) -> Result<(), HostError> {
+        self.inner.process(events, frames, out_l, out_r)
     }
 }

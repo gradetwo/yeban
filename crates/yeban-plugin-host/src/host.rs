@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::error::{ClassKindObservation, HostError, InstantiationFailure};
-use crate::stub::{StubEffect, StubInstrument};
+use crate::stub::{StubEffect, StubInstrument, StubSlowInstrument};
 use crate::types::{PluginDescriptor, PluginInstance, PluginKind, tuid_hex};
 use crate::vst3::{Vst3Instance, Vst3Module, is_non_component_class};
 
@@ -607,13 +607,18 @@ impl Host {
         Ok(Box::new(instance))
     }
 
-    /// `stub:` 桩分发（`stub:sine` 乐器／`stub:gain` 效果器；kind 不对或未知桩 ⇒ 响亮失败）。
+    /// `stub:` 桩分发（`stub:sine` 乐器／`stub:gain` 效果器／`stub:slow`
+    /// 慢速乐器；kind 不对或未知桩 ⇒ 响亮失败）。
     fn load_stub(name: &str, want_kind: PluginKind) -> Result<Box<dyn PluginInstance>, HostError> {
         match (name, want_kind) {
             ("sine", PluginKind::Instrument) => Ok(Box::new(StubInstrument::new())),
             ("save-state-fails", PluginKind::Instrument) => Ok(Box::new(
                 StubInstrument::new().with_save_state_error("判据注入：save_state 必败"),
             )),
+            ("slow", PluginKind::Instrument) => {
+                std::thread::sleep(crate::stub::STUB_SLOW_ACTIVATE_DELAY);
+                Ok(Box::new(StubSlowInstrument::new()))
+            }
             ("gain", PluginKind::Effect) => Ok(Box::new(StubEffect::new())),
             ("sine", PluginKind::Effect) => Err(HostError::NotAnEffect(
                 "测试桩 `stub:sine` 是乐器，不是效果器".to_owned(),
@@ -621,8 +626,11 @@ impl Host {
             ("gain", PluginKind::Instrument) => Err(HostError::NotAnInstrument(
                 "测试桩 `stub:gain` 是效果器，不是乐器".to_owned(),
             )),
+            ("slow", PluginKind::Effect) => Err(HostError::NotAnEffect(
+                "测试桩 `stub:slow` 是乐器，不是效果器".to_owned(),
+            )),
             _ => Err(HostError::InvalidPluginPath(format!(
-                "未知测试桩 `stub:{name}`（目前仅 `stub:sine`／`stub:gain`／`stub:save-state-fails`）"
+                "未知测试桩 `stub:{name}`（目前仅 `stub:sine`／`stub:gain`／`stub:slow`／`stub:save-state-fails`）"
             ))),
         }
     }

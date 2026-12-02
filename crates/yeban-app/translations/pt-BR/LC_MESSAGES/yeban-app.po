@@ -2411,6 +2411,9 @@ msgstr "Carregue na faixa atual"
 msgid "装载选中的插件到当前轨"
 msgstr "Carregue o plug-in selecionado na faixa atual"
 
+msgid "取消插件装载"
+msgstr "Cancelar o carregamento do plugin"
+
 msgid "设备机架内"
 msgstr "No rack de dispositivos"
 

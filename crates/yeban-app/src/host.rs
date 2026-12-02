@@ -15006,6 +15006,484 @@ pub fn wait_for_pending_open_project(state: &OpenProjectLoadState) -> bool {
     })
 }
 
+// ===========================================================================
+// ⭐ T-FIX-340：插件装载移后台（UI 线程不再同步 dlopen/激活）
+// ===========================================================================
+//
+// `on_plugin_load` 回调此前在 UI 线程上直接调 `load_device` —— 验证加载
+// 要 dlopen + 激活（48 kHz／4096 帧的验证循环），慢插件直接冻住窗口，
+// 且没有任何超时／取消。这一格把装载接成与打开工程（T-FIX-428）同一条形状：
+// UI 回调只置中间态 + spawn 工作线程 + 看门狗，工作线程算好结果放进
+// `Send` 的槽，再请 UI 线程排空提交（`Op::InsertDevice` 的提交点仍在
+// UI 线程，⛔ 不动）。
+//
+// 两枚计数器各管一桩事：
+// - `epoch`：每 `begin` +1；`finish` 只认自己那一轮，看门狗超时后旧工作线程
+//   迟到的交回直接丢弃；
+// - `generation`：工程代际（换工程时 +1 并置取消）；排空时代际不一致 ⇒
+//   旧工程的结果直接丢弃，⛔ 不提交进新工程。
+//
+// 超时默认 30 秒（简报口径 10–30 秒取上限）；超时是失败，⛔ 不是取消。
+// 取消只置标志，⛔ 不杀线程（dlopen 杀不得）；工作线程交回前最后检查它，
+// 取消与完成竞态时取消赢。单飞位挡住第二次点击，⛔ 不并发、不排队。
+
+/// 插件装载超时阈值（T-FIX-340）。
+pub const PLUGIN_LOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// 一次插件装载的结局（工作线程算好，UI 线程只排空）。
+#[derive(Debug)]
+pub enum PluginLoadOutcome {
+    /// 验证加载成功：落进工程的设备定义（实例已在工作线程内丢弃）。
+    Loaded(yeban_model::DeviceDefinition),
+    /// 验证加载失败：`load_device`／`load_device_with_jsfx` 的错误原文。
+    Failed(String),
+    /// 用户取消：⛔ 不是失败（当前工程一位不动）。
+    Cancelled,
+    /// 超时：阈值内未完成，标记失败。
+    TimedOut {
+        /// 超时阈值秒数。
+        seconds: u64,
+    },
+}
+
+/// 一次插件装载的上下文（UI 线程在 `begin` 里写下，排空时读出）。
+#[derive(Debug, Clone, Default)]
+struct PluginLoadContext {
+    track_id: Option<yeban_model::EntityId>,
+    slot_index: usize,
+    track_name: String,
+    generation: u64,
+}
+
+/// ⭐ 后台装载插件的跨线程状态（T-FIX-340）。
+#[derive(Clone)]
+pub struct PluginLoadState {
+    in_flight: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    epoch: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    slot: std::sync::Arc<(
+        std::sync::Mutex<Option<PluginLoadOutcome>>,
+        std::sync::Condvar,
+    )>,
+    worker: std::sync::Arc<std::sync::Mutex<Option<std::thread::JoinHandle<()>>>>,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    timeout_ms: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    context: std::sync::Arc<std::sync::Mutex<PluginLoadContext>>,
+}
+
+impl Default for PluginLoadState {
+    fn default() -> Self {
+        Self {
+            in_flight: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            epoch: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            generation: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            slot: std::sync::Arc::new((std::sync::Mutex::new(None), std::sync::Condvar::new())),
+            worker: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            timeout_ms: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(
+                PLUGIN_LOAD_TIMEOUT.as_millis() as u64,
+            )),
+            context: std::sync::Arc::new(std::sync::Mutex::new(PluginLoadContext::default())),
+        }
+    }
+}
+
+impl PluginLoadState {
+    /// 开始一次装载：占住单飞位、记下目标轨／槽位／代际、清掉上一轮结果；
+    /// 返回本轮 epoch。在飞或槽里还有未排空结局 ⇒ `None`（调用方响亮拒绝）。
+    pub fn begin(
+        &self,
+        track_id: yeban_model::EntityId,
+        slot_index: usize,
+        track_name: String,
+    ) -> Option<u64> {
+        use std::sync::atomic::Ordering;
+        let mut slot = self.slot.0.lock().ok()?;
+        if self.in_flight.load(Ordering::SeqCst) || slot.is_some() {
+            return None;
+        }
+        self.in_flight.store(true, Ordering::SeqCst);
+        *slot = None;
+        self.cancel.store(false, Ordering::SeqCst);
+        if let Ok(mut context) = self.context.lock() {
+            *context = PluginLoadContext {
+                track_id: Some(track_id),
+                slot_index,
+                track_name,
+                generation: self.generation.load(Ordering::SeqCst),
+            };
+        }
+        Some(self.epoch.fetch_add(1, Ordering::SeqCst) + 1)
+    }
+
+    /// 交回一次结局；只认自己那一轮的 epoch，且只在在飞时收。
+    pub fn finish(&self, epoch: u64, outcome: PluginLoadOutcome) -> bool {
+        use std::sync::atomic::Ordering;
+        let Ok(mut slot) = self.slot.0.lock() else {
+            return false;
+        };
+        if self.epoch.load(Ordering::SeqCst) != epoch {
+            return false;
+        }
+        if !self.in_flight.swap(false, Ordering::SeqCst) {
+            return false;
+        }
+        *slot = Some(outcome);
+        self.slot.1.notify_all();
+        true
+    }
+
+    /// 是否在飞。
+    #[must_use]
+    pub fn is_in_flight(&self) -> bool {
+        self.in_flight.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 置取消标志。
+    pub fn request_cancel(&self) {
+        self.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// 取消标志是否已置。
+    #[must_use]
+    pub fn cancel_requested(&self) -> bool {
+        self.cancel.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 工程已切换：代际 +1 并置取消。
+    pub fn note_project_switched(&self) {
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.request_cancel();
+    }
+
+    /// 当前工程代际。
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 超时阈值。
+    #[must_use]
+    pub fn timeout(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(self.timeout_ms.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    /// 改超时阈值（只给判据改短；生产不动）。
+    pub fn set_timeout(&self, timeout: std::time::Duration) {
+        self.timeout_ms.store(
+            timeout.as_millis() as u64,
+            std::sync::atomic::Ordering::SeqCst,
+        );
+    }
+
+    /// 记下工作线程句柄（判据 join 用）。
+    pub fn set_worker(&self, handle: std::thread::JoinHandle<()>) {
+        if let Ok(mut worker) = self.worker.lock() {
+            *worker = Some(handle);
+        }
+    }
+
+    fn take_outcome(&self) -> Option<PluginLoadOutcome> {
+        self.slot.0.lock().ok().and_then(|mut slot| slot.take())
+    }
+
+    fn load_context(&self) -> PluginLoadContext {
+        self.context
+            .lock()
+            .map(|context| context.clone())
+            .unwrap_or_default()
+    }
+
+    /// 确定性等结局进槽（Condvar，⛔ 不用 sleep 轮询）。
+    pub fn wait_for_plugin_load_outcome(&self, timeout: std::time::Duration) -> bool {
+        let deadline = std::time::Instant::now() + timeout;
+        let Ok(mut slot) = self.slot.0.lock() else {
+            return false;
+        };
+        loop {
+            if slot.is_some() {
+                return true;
+            }
+            let now = std::time::Instant::now();
+            if now >= deadline {
+                return false;
+            }
+            slot = match self.slot.1.wait_timeout(slot, deadline - now) {
+                Ok((guard, _)) => guard,
+                Err(poisoned) => poisoned.into_inner().0,
+            };
+        }
+    }
+}
+
+/// 确定性等待：等当前工作线程真的结束（join）。
+pub fn wait_for_pending_plugin_load(state: &PluginLoadState) -> bool {
+    let handle = state
+        .worker
+        .lock()
+        .ok()
+        .and_then(|mut worker| worker.take());
+    handle.is_some_and(|handle| handle.join().is_ok())
+}
+
+/// ⭐ 把已交回的装载结果落到界面上 —— 唯一提交 `Op::InsertDevice` 的地方。
+/// 必须在 UI 线程上调用。返回 `true` = 这一次真的落了一个结果。
+pub fn apply_pending_plugin_load(
+    ui: &MainWindow,
+    state: &PluginLoadState,
+    port: Option<&UndoPort>,
+) -> bool {
+    let Some(outcome) = state.take_outcome() else {
+        return false;
+    };
+    let context = state.load_context();
+    ui.set_plugin_loading(false);
+    if context.generation != state.generation() {
+        // 旧工程的结果：⛔ 不提交、不写回执。
+        ui.set_plugin_notice("".into());
+        return false;
+    }
+    let Some(track_id) = context.track_id else {
+        return false;
+    };
+    let lang = current_language();
+    match outcome {
+        PluginLoadOutcome::Loaded(device) => {
+            let Some(port) = port else {
+                ui.set_plugin_error("没有撤销会话，插件装载未提交".into());
+                ui.set_plugin_notice("".into());
+                return false;
+            };
+            let device_name = device.name.clone();
+            let ops = vec![yeban_model::Op::InsertDevice {
+                track_id,
+                slot_index: context.slot_index,
+                device,
+            }];
+            let commit_label = format!("load plugin: {device_name} -> {}", context.track_name);
+            match port.commit_ops(now_ms(), &commit_label, ops) {
+                Ok(_) => {
+                    ui.set_plugin_error("".into());
+                    ui.set_plugin_notice(
+                        format!(
+                            "已装载 {device_name} → {}（{}）",
+                            context.track_name,
+                            crate::plugin_panel::PLUGIN_REGISTRATION_NOTE
+                        )
+                        .into(),
+                    );
+                    ui.set_plugin_target_label(context.track_name.clone().into());
+                    refresh_undo_window(ui, port, true);
+                }
+                Err(error) => {
+                    ui.set_plugin_error(format!("插件装载提交被拒绝: {error}").into());
+                    ui.set_plugin_notice("".into());
+                }
+            }
+        }
+        PluginLoadOutcome::Failed(message) => {
+            ui.set_plugin_error(message.into());
+            ui.set_plugin_notice("".into());
+        }
+        PluginLoadOutcome::Cancelled => {
+            ui.set_plugin_error("".into());
+            ui.set_plugin_notice(PluginLoadText::Cancelled.text_in(lang).into());
+        }
+        PluginLoadOutcome::TimedOut { seconds } => {
+            ui.set_plugin_error(PluginLoadText::TimedOut { seconds }.text_in(lang).into());
+            ui.set_plugin_notice("".into());
+        }
+    }
+    true
+}
+
+/// 插件后台装载的文案闭集；九语模板表由单测逐语看守。
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PluginLoadText {
+    Loading,
+    Cancelling,
+    Busy,
+    TimedOut { seconds: u64 },
+    Cancelled,
+}
+
+impl PluginLoadText {
+    #[must_use]
+    fn text_in(self, lang: crate::cli::Language) -> String {
+        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+        match self {
+            Self::Loading => match lang {
+                ZhCn => "正在验证加载插件…".to_string(),
+                EnUs => "Verifying and loading plugin…".to_string(),
+                FrFr => "Vérification et chargement du plugin…".to_string(),
+                EsEs => "Verificando y cargando el plugin…".to_string(),
+                PtBr => "Verificando e carregando o plugin…".to_string(),
+                JaJp => "プラグインを検証して読み込んでいます…".to_string(),
+                KoKr => "플러그인을 확인하고 불러오는 중…".to_string(),
+                RuRu => "Проверка и загрузка плагина…".to_string(),
+                DeDe => "Plugin wird geprüft und geladen…".to_string(),
+            },
+            Self::Cancelling => match lang {
+                ZhCn => "正在取消…".to_string(),
+                EnUs => "Cancelling…".to_string(),
+                FrFr => "Annulation…".to_string(),
+                EsEs => "Cancelando…".to_string(),
+                PtBr => "Cancelando…".to_string(),
+                JaJp => "キャンセル中…".to_string(),
+                KoKr => "취소하는 중…".to_string(),
+                RuRu => "Отмена…".to_string(),
+                DeDe => "Wird abgebrochen…".to_string(),
+            },
+            Self::Busy => match lang {
+                ZhCn => "已有插件正在装载，请等它完成或取消".to_string(),
+                EnUs => {
+                    "A plugin is already loading; please wait for it to finish or cancel it"
+                        .to_string()
+                }
+                FrFr => {
+                    "Un plugin est déjà en cours de chargement ; attendez la fin ou annulez"
+                        .to_string()
+                }
+                EsEs => {
+                    "Ya se está cargando un plugin; espere a que termine o cancélelo".to_string()
+                }
+                PtBr => "Já há um plugin carregando; aguarde o término ou cancele".to_string(),
+                JaJp => {
+                    "すでにプラグインを読み込み中です。完了するまで待つか、キャンセルしてください"
+                        .to_string()
+                }
+                KoKr => {
+                    "이미 플러그인을 불러오는 중입니다. 완료될 때까지 기다리거나 취소하세요"
+                        .to_string()
+                }
+                RuRu => {
+                    "Плагин уже загружается; дождитесь завершения или отмените загрузку"
+                        .to_string()
+                }
+                DeDe => {
+                    "Ein Plugin wird bereits geladen; bitte warten Sie bis zum Abschluss oder brechen Sie ab"
+                        .to_string()
+                }
+            },
+            Self::TimedOut { seconds } => match lang {
+                ZhCn => format!("插件装载超时（{seconds} 秒未完成），已取消（当前工程一位不动）"),
+                EnUs => format!(
+                    "Plugin load timed out (not finished within {seconds} seconds); cancelled (the current project is untouched)"
+                ),
+                FrFr => format!(
+                    "Délai de chargement du plugin dépassé (non terminé en {seconds} secondes) ; annulé (le projet actuel est intact)"
+                ),
+                EsEs => format!(
+                    "Se agotó el tiempo de carga del plugin (no terminó en {seconds} segundos); cancelado (el proyecto actual no se ha modificado)"
+                ),
+                PtBr => format!(
+                    "Tempo de carregamento do plugin esgotado (não concluído em {seconds} segundos); cancelado (o projeto atual não foi alterado)"
+                ),
+                JaJp => format!(
+                    "プラグインの読み込みがタイムアウトしました（{seconds} 秒以内に完了しませんでした）。キャンセルしました（現在のプロジェクトは変更されていません）"
+                ),
+                KoKr => format!(
+                    "플러그인 불러오기 시간 초과({seconds}초 안에 완료되지 않음). 취소했습니다(현재 프로젝트는 변경되지 않았습니다)"
+                ),
+                RuRu => format!(
+                    "Время загрузки плагина истекло (не завершено за {seconds} с); отменено (текущий проект не изменён)"
+                ),
+                DeDe => format!(
+                    "Zeitüberschreitung beim Laden des Plugins (nicht innerhalb von {seconds} Sekunden abgeschlossen); abgebrochen (das aktuelle Projekt ist unverändert)"
+                ),
+            },
+            Self::Cancelled => match lang {
+                ZhCn => "已取消插件装载（当前工程一位不动）".to_string(),
+                EnUs => "Plugin load cancelled (the current project is untouched)".to_string(),
+                FrFr => "Chargement du plugin annulé (le projet actuel est intact)".to_string(),
+                EsEs => {
+                    "Carga del plugin cancelada (el proyecto actual no se ha modificado)"
+                        .to_string()
+                }
+                PtBr => {
+                    "Carregamento do plugin cancelado (o projeto atual não foi alterado)"
+                        .to_string()
+                }
+                JaJp => {
+                    "プラグインの読み込みをキャンセルしました（現在のプロジェクトは変更されていません）"
+                        .to_string()
+                }
+                KoKr => {
+                    "플러그인 불러오기를 취소했습니다(현재 프로젝트는 변경되지 않았습니다)"
+                        .to_string()
+                }
+                RuRu => "Загрузка плагина отменена (текущий проект не изменён)".to_string(),
+                DeDe => {
+                    "Laden des Plugins abgebrochen (das aktuelle Projekt ist unverändert)"
+                        .to_string()
+                }
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod plugin_load_text_tests {
+    use super::PluginLoadText;
+    use crate::cli::Language;
+
+    #[test]
+    fn plugin_load_text_zh_cn_is_byte_identical() {
+        assert_eq!(
+            PluginLoadText::Loading.text_in(Language::ZhCn),
+            "正在验证加载插件…"
+        );
+        assert_eq!(
+            PluginLoadText::Cancelling.text_in(Language::ZhCn),
+            "正在取消…"
+        );
+        assert_eq!(
+            PluginLoadText::Busy.text_in(Language::ZhCn),
+            "已有插件正在装载，请等它完成或取消"
+        );
+        assert_eq!(
+            PluginLoadText::TimedOut { seconds: 30 }.text_in(Language::ZhCn),
+            "插件装载超时（30 秒未完成），已取消（当前工程一位不动）"
+        );
+        assert_eq!(
+            PluginLoadText::Cancelled.text_in(Language::ZhCn),
+            "已取消插件装载（当前工程一位不动）"
+        );
+    }
+
+    #[test]
+    fn plugin_load_text_all_languages_have_no_chinese_template_residue() {
+        for lang in Language::ALL {
+            for text in [
+                PluginLoadText::Loading,
+                PluginLoadText::Cancelling,
+                PluginLoadText::Busy,
+                PluginLoadText::TimedOut { seconds: 30 },
+                PluginLoadText::Cancelled,
+            ] {
+                let is_timeout = text == PluginLoadText::TimedOut { seconds: 30 };
+                let rendered = text.text_in(lang);
+                if is_timeout {
+                    assert!(
+                        rendered.contains("30"),
+                        "{lang:?} 的超时文案必须含秒数，实际：{rendered}"
+                    );
+                }
+                if lang != Language::ZhCn {
+                    for fragment in ["正在验证", "正在取消", "已有", "超时", "已取消", "一位不动"]
+                    {
+                        assert!(
+                            !rendered.contains(fragment),
+                            "{lang:?} 模板不许含中文残片「{fragment}」，实际：{rendered}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// 阶段的人话（加载行与判据共读的一份文案；与 [`crate::open::OpenLoadPhase`] 的
 /// 阶段一一对应）。
 fn open_load_phase_label(phase: crate::open::OpenLoadPhase) -> &'static str {
@@ -46483,6 +46961,9 @@ struct PluginPanelState {
     generation: u64,
     rows: Vec<crate::plugin_panel::PluginRow>,
     selected: Option<usize>,
+    /// ⭐ 后台装载插件的跨线程状态（T-FIX-340）：面板只持有一份 `Arc` 句柄；
+    /// 换工程时由 [`reset_plugin_panel_for_project_switch`] 作废在飞装载。
+    load: PluginLoadState,
     scan_rx: Option<std::sync::mpsc::Receiver<crate::plugin_panel::ScanReport>>,
     ara: crate::plugin_panel::AraRegistry,
     ara_rows: Vec<AraRowState>,
@@ -46523,6 +47004,8 @@ pub fn reset_plugin_panel_for_project_switch(ui: &MainWindow) {
         state_borrow
             .bind_cancel
             .store(true, std::sync::atomic::Ordering::SeqCst);
+        // ⭐ 在飞装载也作废：代际 +1 并置取消（排空时按代际丢弃，⛔ 不提交进新工程）。
+        state_borrow.load.note_project_switched();
     }
     let empty: Vec<crate::ui::AraRowData> = Vec::new();
     ui.set_ara_rows(ModelRc::new(VecModel::from(empty)));
@@ -46644,14 +47127,45 @@ fn ara_state_from_query(query: &str) -> String {
     }
 }
 
+/// 判据专用：把一组插件行直接写进面板状态（跳过扫描），并选中其中一行。
+///
+/// 生产路径只走扫描；本入口只给判据用桩行（`stub:sine`／`stub:slow`）驱动
+/// 装载接线。状态与 UI 属性一起写。
+#[doc(hidden)]
+pub fn seed_plugin_panel_rows(
+    ui: &MainWindow,
+    rows: Vec<crate::plugin_panel::PluginRow>,
+    selected: Option<usize>,
+) {
+    let Some(state) = PLUGIN_PANEL_STATE.with(|slot| slot.borrow().clone()) else {
+        return;
+    };
+    {
+        let mut state_borrow = state.borrow_mut();
+        state_borrow.rows = rows;
+        state_borrow.selected = selected;
+    }
+    let rows_for_ui = state.borrow().rows.clone();
+    ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(
+        &rows_for_ui,
+        current_language(),
+    ))));
+    if let Some(index) = selected {
+        ui.set_plugin_selected_row(index as i32);
+    }
+}
+
 /// 插件与 ARA 面板的唯一接线点（`main.rs::wire_callbacks` 调用）。
 ///
 /// `port` 允许 `None`：没有撤销会话时扫描 / 查询 / 绑定 / 渲染仍可用，只有
 /// “装载到轨”会如实拒绝（与鼓机弹窗同一条纪律，⛔ 不静默降级）。
-pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
+pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginLoadState {
     let weak = ui.as_weak();
     let state = Rc::new(RefCell::new(PluginPanelState::default()));
     PLUGIN_PANEL_STATE.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&state)));
+    // ⭐ 后台装载状态：面板与闭包各持一份 `Arc` 句柄；返回给调用方供判据调超时。
+    let load_state = PluginLoadState::default();
+    state.borrow_mut().load = load_state.clone();
 
     ui.on_open_plugin_panel({
         let weak = weak.clone();
@@ -46788,6 +47302,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         let weak = weak.clone();
         let port = port.clone();
         let state = Rc::clone(&state);
+        let load_state = load_state.clone();
         move || {
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -46822,60 +47337,97 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             let track_id = track.id;
             let track_name = track.name.clone();
             let slot_index = track.devices.len();
-            ui.set_plugin_error("".into());
-            ui.set_plugin_notice("正在验证加载插件…".into());
-            let jsfx_path = ui.get_plugin_jsfx_path().to_string();
-            let device = if jsfx_path.trim().is_empty() {
-                match crate::plugin_panel::load_device(
-                    &row.path,
-                    Some(row.class_name.as_str()),
-                    &row.kind,
-                ) {
-                    Ok(device) => device,
-                    Err(error) => {
-                        ui.set_plugin_error(error.into());
-                        ui.set_plugin_notice("".into());
-                        return;
-                    }
-                }
-            } else {
-                match crate::plugin_panel::load_device_with_jsfx(
-                    &row.path,
-                    Some(row.class_name.as_str()),
-                    &row.kind,
-                    &jsfx_path,
-                ) {
-                    Ok(device) => device,
-                    Err(error) => {
-                        ui.set_plugin_error(error.into());
-                        ui.set_plugin_notice("".into());
-                        return;
-                    }
-                }
+            // ⭐ 在飞 ⇒ 响亮拒绝（⛔ 不并发、⛔ 不排队）。
+            let Some(epoch) = load_state.begin(track_id, slot_index, track_name) else {
+                ui.set_plugin_error(PluginLoadText::Busy.text_in(current_language()).into());
+                return;
             };
-            let device_name = device.name.clone();
-            let ops = vec![yeban_model::Op::InsertDevice {
-                track_id,
-                slot_index,
-                device,
-            }];
-            let commit_label = format!("load plugin: {device_name} -> {track_name}");
-            match port.commit_ops(now_ms(), &commit_label, ops) {
-                Ok(_) => {
-                    ui.set_plugin_notice(
-                        format!(
-                            "已装载 {device_name} → {track_name}（{}）",
-                            crate::plugin_panel::plugin_registration_note_in(current_language())
-                        )
+            // ⭐ 中间态：在 spawn 之前同步写 ⇒ 点击后立刻可观察。
+            ui.set_plugin_error("".into());
+            ui.set_plugin_notice(PluginLoadText::Loading.text_in(current_language()).into());
+            ui.set_plugin_loading(true);
+            // ⭐ 验证加载在**工作线程**上跑；UI 线程只等排空。
+            let jsfx_path = ui.get_plugin_jsfx_path().to_string();
+            let path = row.path.clone();
+            let class_name = row.class_name.clone();
+            let kind = row.kind.clone();
+            let worker_state = load_state.clone();
+            let worker_weak = weak.clone();
+            let handle = std::thread::spawn(move || {
+                let outcome = if jsfx_path.trim().is_empty() {
+                    match crate::plugin_panel::load_device(&path, Some(class_name.as_str()), &kind)
+                    {
+                        Ok(device) => PluginLoadOutcome::Loaded(device),
+                        Err(error) => PluginLoadOutcome::Failed(error),
+                    }
+                } else {
+                    match crate::plugin_panel::load_device_with_jsfx(
+                        &path,
+                        Some(class_name.as_str()),
+                        &kind,
+                        &jsfx_path,
+                    ) {
+                        Ok(device) => PluginLoadOutcome::Loaded(device),
+                        Err(error) => PluginLoadOutcome::Failed(error),
+                    }
+                };
+                // 交回前最后再看一眼取消标志 —— 取消与完成竞态时取消赢。
+                let outcome = if worker_state.cancel_requested() {
+                    PluginLoadOutcome::Cancelled
+                } else {
+                    outcome
+                };
+                worker_state.finish(epoch, outcome);
+                let _ = worker_weak.upgrade_in_event_loop(|ui| {
+                    ui.invoke_plugin_load_drain_requested();
+                });
+            });
+            load_state.set_worker(handle);
+            // 看门狗：阈值内没交回 ⇒ 以 TimedOut 交回（⛔ 不杀工作线程）。
+            let watchdog_state = load_state.clone();
+            let watchdog_weak = weak.clone();
+            let timeout = load_state.timeout();
+            std::thread::spawn(move || {
+                std::thread::sleep(timeout);
+                if watchdog_state.finish(
+                    epoch,
+                    PluginLoadOutcome::TimedOut {
+                        seconds: timeout.as_secs().max(1),
+                    },
+                ) {
+                    let _ = watchdog_weak.upgrade_in_event_loop(|ui| {
+                        ui.invoke_plugin_load_drain_requested();
+                    });
+                }
+            });
+        }
+    });
+
+    // 排空（工作线程完成 ⇒ `upgrade_in_event_loop` ⇒ 本回调 ⇒ apply）。
+    ui.on_plugin_load_drain_requested({
+        let weak = weak.clone();
+        let port = port.clone();
+        let load_state = load_state.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            apply_pending_plugin_load(&ui, &load_state, port.as_deref());
+        }
+    });
+
+    // 取消（加载行的按钮）：只置标志，状态行同步写一句“正在取消…”。
+    ui.on_cancel_plugin_load({
+        let weak = weak.clone();
+        let load_state = load_state.clone();
+        move || {
+            load_state.request_cancel();
+            if let Some(ui) = weak.upgrade() {
+                ui.set_plugin_notice(
+                    PluginLoadText::Cancelling
+                        .text_in(current_language())
                         .into(),
-                    );
-                    ui.set_plugin_target_label(track_name.into());
-                    refresh_undo_window(&ui, port, true);
-                }
-                Err(error) => {
-                    ui.set_plugin_error(format!("插件装载提交被拒绝: {error}").into());
-                    ui.set_plugin_notice("".into());
-                }
+                );
             }
         }
     });
@@ -47289,6 +47841,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             }
         }
     });
+    load_state
 }
 
 // ===========================================================================

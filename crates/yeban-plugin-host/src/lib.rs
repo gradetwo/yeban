@@ -52,7 +52,9 @@ pub use ara::{
 };
 pub use error::HostError;
 pub use host::{Host, ScanScope};
-pub use stub::{STUB_GAIN_ID, STUB_SINE_ID, StubEffect, StubInstrument};
+pub use stub::{
+    STUB_GAIN_ID, STUB_SINE_ID, STUB_SLOW_ID, StubEffect, StubInstrument, StubSlowInstrument,
+};
 pub use types::{
     MidiEvent, MidiEventKind, ParamInfo, PluginClass, PluginDescriptor, PluginInstance, PluginKind,
     PluginState,

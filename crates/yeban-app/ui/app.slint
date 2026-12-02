@@ -705,6 +705,9 @@ export component MainWindow inherits Window {
     in-out property <string> plugin-target-label: "";
     in-out property <string> plugin-error: "";
     in-out property <string> plugin-notice: "";
+    // 插件装载在飞（T-FIX-340）：后台线程验证加载期间为 true，加载行可见、
+    // 装载按钮禁用；排空时收掉。
+    in-out property <bool> plugin-loading: false;
     in-out property <bool> plugin-panel-open: false;
     // ⭐ T-FIX-1001：VST3 精选目录（内置快照；安装=从官方地址下载，进度/失败可见）。
     in-out property <[string]> vst3-catalog-ids: [];
@@ -1353,7 +1356,7 @@ export component MainWindow inherits Window {
     callback open-audio-settings();
     callback open-drum-gen();
     // 插件与 ARA（T-FIX-83）：扫描 / 选中 / 装载 / ARA 绑定 / 查询 / 渲染。
-    // 两个 drain 是后台线程回主线程的排空 ping（扫描与渲染各自一条）；
+    // 三个 drain 是后台线程回主线程的排空 ping（扫描、渲染与插件装载各自一条）；
     // 界面不等待，宿主在排空回调里写结果。
     callback open-plugin-panel();
     // ⭐ T-FIX-994：素材池的专用入口（菜单 → 混音台页，素材池面板住在这里）。
@@ -1363,6 +1366,8 @@ export component MainWindow inherits Window {
     callback pick-plugin-jsfx();
     callback plugin-select(int);
     callback plugin-load();
+    callback plugin-load-drain-requested();
+    callback cancel-plugin-load();
     callback plugin-close();
     callback ara-bind();
     callback ara-select(int);
@@ -3402,6 +3407,7 @@ export component MainWindow inherits Window {
             target-label: root.plugin-target-label;
             plugin-error <=> root.plugin-error;
             plugin-notice: root.plugin-notice;
+            loading: root.plugin-loading;
             catalog-ids: root.vst3-catalog-ids;
             catalog-titles: root.vst3-catalog-titles;
             catalog-metas: root.vst3-catalog-metas;
@@ -3429,6 +3435,7 @@ export component MainWindow inherits Window {
             pick-jsfx => { root.pick-plugin-jsfx(); }
             select-plugin(i) => { root.plugin-select(i); }
             load-plugin => { root.plugin-load(); }
+            cancel-load => { root.cancel-plugin-load(); }
             bind-ara => { root.ara-bind(); }
             cancel-ara-bind => { root.ara-bind-cancel(); }
             select-ara(i) => { root.ara-select(i); }

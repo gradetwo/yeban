@@ -4056,6 +4056,20 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "plugin-load-cancel-button",
+            ElementKind::Button,
+            "dialogs/plugin_panel.slint",
+            "取消正在装载的插件",
+            false,
+        );
+        registry.add(
+            "plugin-load-status",
+            ElementKind::Text,
+            "dialogs/plugin_panel.slint",
+            "插件装载中的进度文案",
+            false,
+        );
+        registry.add(
             "ara-plugin-path",
             ElementKind::TextInput,
             "dialogs/plugin_panel.slint",

@@ -108,6 +108,8 @@ export component PluginPanelDialog inherits Rectangle {
     in property <string> target-label: "";
     in-out property <string> plugin-error: "";
     in property <string> plugin-notice: "";
+    // 插件装载在飞（T-FIX-340）：加载行可见、装载按钮禁用；排空时收掉。
+    in property <bool> loading: false;
 
     // ⭐ T-FIX-1001：VST3 精选目录（内置快照；安装=从官方地址下载，全程可见）。
     in property <[string]> catalog-ids: [];
@@ -138,6 +140,7 @@ export component PluginPanelDialog inherits Rectangle {
     callback scan();
     callback select-plugin(int);
     callback load-plugin();
+    callback cancel-load();
     callback pick-jsfx();
     callback bind-ara();
     // T-FIX-352：长音频在后台绑定时的取消入口。
@@ -505,10 +508,35 @@ export component PluginPanelDialog inherits Rectangle {
                         primary: true;
                         enabled: root.plugin-selected-row >= 0
                             && root.plugin-selected-row < root.plugin-rows.length
-                            && root.plugin-rows[root.plugin-selected-row].usable;
+                            && root.plugin-rows[root.plugin-selected-row].usable
+                            && !root.loading;
                         accessible-id: "plugin-load-button";
                         accessible-label: @tr("装载选中的插件到当前轨");
                         clicked => { root.load-plugin(); }
+                    }
+                }
+
+                // 加载行（T-FIX-340）：只在装载在飞时可见 —— 进度文案 + 取消按钮；
+                // 取消只置标志，工作线程交回前最后检查它，取消赢。
+                if root.loading : HorizontalLayout {
+                    height: 26px;
+                    spacing: 6px;
+                    UiText {
+                        horizontal-stretch: 1;
+                        text: root.plugin-notice;
+                        color: Tokens.ink-1;
+                        font-size: Tokens.font-size-xs;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        accessible-role: text;
+                        accessible-id: "plugin-load-status";
+                    }
+                    PanelButton {
+                        width: 74px;
+                        label: @tr("取消");
+                        accessible-id: "plugin-load-cancel-button";
+                        accessible-label: @tr("取消插件装载");
+                        clicked => { root.cancel-load(); }
                     }
                 }
 
