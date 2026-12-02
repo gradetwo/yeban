@@ -24,7 +24,7 @@
 //! 手抄的第二份事实源会在契约改动后变成谎言（同
 //! `src/samples.rs::schema_op_variant_names` 的理由），所以这里一个 `required` 名都不手抄。
 //!
-//! ## 判据清单（11 条 + 1 条 `#[ignore]`）
+//! ## 判据清单（12 条 + 1 条 `#[ignore]`）
 //!
 //! | # | 判据 | 方向 | 测的是什么 |
 //! | :-- | :--- | :--- | :--- |
@@ -38,8 +38,9 @@
 //! | ⑧ | [`ref_resolver_and_required_name_check_have_teeth`] | 契约自身 | 用**合成 schema** 证明 ⑦ 的解析器真的会报错（不是永真判据） |
 //! | ⑨ | [`no_vacuous_required_paths_in_the_ratchet`] | 反空洞 | 每一条"必达"的 `required` 都被夹具真实触达（不许有静默盲区） |
 //! | ⑩ | [`pitch_bend_curve_prefix_items_matches_model_bounds`] | 契约与模型边界 | 验证 `pitch_bend_curve` 的 `prefixItems` 与模型常量严格对齐 |
-//! | ⑪ | [`note_channel_schema_matches_model_bounds`] | 契约与模型边界 | 验证 `channel` 属性的 `minimum`/`maximum` 与模型常量严格对齐 |
-//! | ⑫ | [`print_contract_ratchet_table_for_the_notes`]（`#[ignore]`） | — | 生成 notes 引用的**真实错误文本**表；不进 CI |
+//! | ⑪ | [`note_channel_schema_matches_model_bounds`] | 契约与模型边界 | 验证 `channel` 属性的 `minimum`/`maximum` 与模型常量严格对齐，且显式 `null` 合法 |
+//! | ⑫ | [`phase_align_and_lane_chain_schema_matches_model_bounds`] | 契约与模型边界 | 验证相位对齐三字段（`delay_samples` / `invert_polarity` / `tune_offset_cents`）、`offset_samples` 与逐件链 `gain_db` / `pan` 的类型与区间与模型常量严格对齐，且含新字段 + `channel: null` 的工程样本可读 |
+//! | ⑬ | [`print_contract_ratchet_table_for_the_notes`]（`#[ignore]`） | — | 生成 notes 引用的**真实错误文本**表；不进 CI |
 //!
 //! ## schema 路径记号（本文件的唯一记号，两个方向共用）
 //!
@@ -70,7 +71,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 use yeban_model::YebanProjectV1;
-use yeban_model::samples::filled_project;
+use yeban_model::samples::{filled_project, phase_align_project_json};
 
 // ---------------------------------------------------------------------------
 // §5.4 豁免集（**显式常量**：docs/ledger/model-no-compat-notes.md §5.4）
@@ -99,6 +100,8 @@ use yeban_model::samples::filled_project;
 /// | 34–36 | `#.tracks.*.delay_samples` / `#.tracks.*.invert_polarity` / `#.tracks.*.clips.*.offset_samples` | `tracks[*].delay_samples` / `tracks[*].invert_polarity` / `tracks[*].clips[*].offset_samples` | `None` ⇒ 不落盘（手动相位对齐线新增） |
 /// | 37 | `#.tracks.*.sampler.note_octave_override` | `tracks[*].sampler.note_octave_override` | `None` ⇒ 不落盘（音名八度统一线阶段 2 新增） |
 /// | 38–41 | `#.tracks.*.lane_chains` / `#.tracks.*.lane_chains[].devices[].params[].unit` / `#.tracks.*.lane_chains[].pan` / `#.tracks.*.lane_chains[].gain_db` | `tracks[*].lane_chains` 一组 | 空集 / `None` ⇒ 不落盘（逐件处理线期 2 新增，`gain_db` 为鼓机缺口 P4 补登记） |
+/// | 42 | `#.tracks.*.tune_offset_cents` | `tracks[*].tune_offset_cents` | `None` ⇒ 不落盘（T-FIX-2004534 补登记；模型早有、常量此前漏登） |
+/// | 43 | `#.scenes.*.slots` | `scenes[*].slots` | 空表 ⇒ 不落盘（T-FIX-2004534 补登记；基线判据 ⑥ 已红的盲区） |
 ///
 /// **注意反例**：`clip_pool[*].content.Audio.gain_db` **不在**本表里 —— 那里 `gain_db`
 /// 是裸 `f32`，所以它**是**必需的（§5.4 原文明确点名了这个对比）。
@@ -169,6 +172,20 @@ use yeban_model::samples::filled_project;
 /// 是 `Option<f32>` ＋ 同形，链内设备参数的 `unit` 与第 4 项同形。既有夹具
 /// 一处都不落盘它们（"缺省 = 无逐件链"正是期 2 的序列化兼容裁决本身），
 /// 填进夹具会改掉冻结 sha256 ⇒ 唯一正确的出路同样是登记。账本两处已同步补行。
+///
+/// ⚠ **第 42 项的来历**（T-FIX-2004534，2026-12-02）：`TrackV3::tune_offset_cents`
+/// 是 `Option<f64>`（±100 音分）＋ `#[serde(default)]` + `skip_serializing_if`，
+/// 与第 34–36 项（同属手动相位对齐线）**同形** ⇒ 契约里只能声明为可选属性。
+/// 模型早有本字段，schema 与本常量此前双双漏登（判据 ⑫ 补钉）；既有夹具一处都不落盘它
+/// （"默认不改变既有工程"），填进夹具会改掉冻结 sha256 ⇒ 唯一正确的出路同样是登记。
+/// 账本两处已同步补行。
+///
+/// ⚠ **第 43 项的来历**（T-FIX-2004534，2026-12-02）：`SceneV3::slots`
+/// 是 `BTreeMap<EntityId, EntityId>` ＋ `#[serde(default)]` +
+/// `skip_serializing_if = "BTreeMap::is_empty"`（空表不落盘），与第 32/33 项
+/// **同形** ⇒ 契约里只能声明为可选属性。本项补登记前，判据 ⑥ 在基线 `b16450562`
+/// 上已红（"棘轮盲区"：契约声明了它，夹具的场景全是空表、一处不落盘）；填进夹具
+/// 会改掉冻结 sha256 ⇒ 唯一正确的出路同样是登记。账本两处已同步补行。
 const D43_EXEMPT_REQUIRED_PATHS: &[&str] = &[
     "#.author",
     "#.metadata.description",
@@ -190,6 +207,7 @@ const D43_EXEMPT_REQUIRED_PATHS: &[&str] = &[
     "#.tracks.*.preset.previous.macros",
     "#.tracks.*.delay_samples",
     "#.tracks.*.invert_polarity",
+    "#.tracks.*.tune_offset_cents",
     "#.tracks.*.clips.*.offset_samples",
     "#.tracks.*.lane_chains",
     "#.tracks.*.lane_chains[].devices[].params[].unit",
@@ -198,6 +216,7 @@ const D43_EXEMPT_REQUIRED_PATHS: &[&str] = &[
     "#.sections.*.color",
     "#.scenes.*.tempo",
     "#.scenes.*.color",
+    "#.scenes.*.slots",
     "#.routing_graph.edges[].gain_db",
     "#.clip_pool.*.content.Midi.notes.*.probability",
     "#.clip_pool.*.content.Midi.notes.*.channel",
@@ -224,7 +243,7 @@ const D43_EXEMPT_REQUIRED_PATHS: &[&str] = &[
 /// 判据不会变成跨线的定时炸弹，而**新**漂移不在表里 ⇒ 当场红。
 ///
 /// **现在（契约收紧已合并进 `main`，并经 ADR-0012 实施 `prefixItems`；`schemas/project.schema.json` sha256
-/// `8c5ca136d59e5abd7807287711ce49590555b0157066933b32d1514a48efb815`，根 `required` 18 键）
+/// `6986d162614e10c57d04baf3b6cebec2a7b13632a4c721a8f018ba1a420e6bc0`，根 `required` 18 键）
 /// 这张表已清空 —— 于是判据 ⑥ 退化成一个**硬等式**：任何
 /// "实现要求但契约没要求"的字段都直接变红，没有豁免余地。**
 ///
@@ -1084,8 +1103,8 @@ fn direction_b_d43_exempt_paths_tolerate_missing_keys() {
 
     assert_eq!(
         D43_EXEMPT_REQUIRED_PATHS.len(),
-        43,
-        "D43 豁免集 = §5.4 的 18 项 ＋ 任务单 `#76` 的 `tracks[*].sampler` ＋ `#348` 的 `channel` ＋ 任务单 `#350` 的 `key_signature` ＋ 采样内嵌线的 `embedded_samples` ＋ UI 轨道交互线的 `track_order` ＋ 夜半原生预制线的 `tracks[*].preset` 一组 9 条 ＋ 歌词轨线的 `lyrics` ＋ 手动相位对齐线的 `tracks[*].delay_samples` / `tracks[*].invert_polarity` / `tracks[*].clips[*].offset_samples` 3 条 ＋ 音名八度统一线的 `tracks[*].sampler.note_octave_override` ＋ 逐件处理线期 2 的 `tracks[*].lane_chains` 一组 4 条 ＋ 多 take 线的根 `take_groups` 与其 `comp_regions` 2 条（逐项对应见常量上的表）"
+        45,
+        "D43 豁免集 = §5.4 的 18 项 ＋ 任务单 `#76` 的 `tracks[*].sampler` ＋ `#348` 的 `channel` ＋ 任务单 `#350` 的 `key_signature` ＋ 采样内嵌线的 `embedded_samples` ＋ UI 轨道交互线的 `track_order` ＋ 夜半原生预制线的 `tracks[*].preset` 一组 9 条 ＋ 歌词轨线的 `lyrics` ＋ 手动相位对齐线的 `tracks[*].delay_samples` / `tracks[*].invert_polarity` / `tracks[*].clips[*].offset_samples` 3 条 ＋ 音名八度统一线的 `tracks[*].sampler.note_octave_override` ＋ 逐件处理线期 2 的 `tracks[*].lane_chains` 一组 4 条 ＋ 多 take 线的根 `take_groups` 与其 `comp_regions` 2 条 ＋ T-FIX-2004534 的 `tracks[*].tune_offset_cents` 与 `scenes[*].slots` 2 条（逐项对应见常量上的表）"
     );
     assert!(
         present_paths >= 8,
@@ -1494,6 +1513,10 @@ fn pitch_bend_curve_prefix_items_matches_model_bounds() {
 }
 
 /// 契约中的 `channel` 属性与模型层的 MIDI 通道合法边界完全一致 [MODEL-AST-005, ARCH-EXT-002]。
+///
+/// `MidiNote::channel` 是 `Option<u8>`（默认 `None` = 遵循所属轨道默认通道），
+/// 因此契约的 `type` 必须同时接受整数与显式 `null`；此前只写 `"integer"` 会把
+/// 一份含 `"channel": null` 的合法工程判为非法 [T-FIX-2004534]。
 #[test]
 fn note_channel_schema_matches_model_bounds() {
     let schema = load_schema();
@@ -1503,14 +1526,204 @@ fn note_channel_schema_matches_model_bounds() {
         )
         .expect("契约中必须存在 channel 属性定义");
 
-    assert_eq!(
-        channel_spec.get("type").and_then(Value::as_str),
-        Some("integer")
-    );
+    assert_nullable_type(channel_spec, "integer");
     assert_eq!(channel_spec.get("minimum").and_then(Value::as_i64), Some(0));
     assert_eq!(
         channel_spec.get("maximum").and_then(Value::as_i64),
         Some(i64::from(yeban_model::music::MIDI_CHANNEL_MAX))
+    );
+}
+
+/// 断言某属性的 `type` 恰好是 `["<base>", "null"]`（仓内 `Option<T>` 的 schema 惯例：
+/// 缺省与显式 `null` 都是"用语义默认值"，写入器在 `None` 时省略本键）。
+fn assert_nullable_type(spec: &Value, base: &str) {
+    let types = spec
+        .get("type")
+        .and_then(Value::as_array)
+        .expect("Option 字段的 type 必须是 [base, null] 数组");
+    let names: Vec<&str> = types.iter().filter_map(Value::as_str).collect();
+    assert_eq!(
+        names,
+        [base, "null"],
+        "Option 字段的 type 必须是 [{base}, null]"
+    );
+}
+
+/// 相位对齐字段、逐件链增益与 `channel: null` 样本的契约/模型边界一致 [T-FIX-2004534]。
+///
+/// 覆盖：
+/// - `TrackV3::{delay_samples, invert_polarity, tune_offset_cents}` —— 类型含 `null`，
+///   区间分别与 `music::PHASE_ALIGN_MAX_ABS_SAMPLES`（±4800）与
+///   `music::TRACK_TUNE_MAX_ABS_CENTS`（±100）严格对齐；
+/// - `ClipPlacement::offset_samples` —— 类型含 `null`，区间 ±4800；
+/// - `LaneChainDef::{pan, gain_db}` —— 类型含 `null`，区间分别 −1..=1 与
+///   `project::LANE_CHAIN_GAIN_DB_MIN..=MAX`（−60..=24），且 `lane_chains` 的
+///   `maxItems` 与 `project::MAX_LANE_CHAINS_PER_TRACK`（16）严格对齐；
+/// - 含上述新字段与显式 `"channel": null` 的工程样本
+///   （`samples::phase_align_project_json`）—— JSON 里真实落盘、读取器可读回且
+///   `validate()` 通过（`channel: null` 必须被接受：`MidiNote::channel` 是
+///   `Option<u8>`，`None` = 遵循所属轨道默认通道）。
+#[test]
+fn phase_align_and_lane_chain_schema_matches_model_bounds() {
+    let schema = load_schema();
+    let track_props = schema
+        .pointer("/properties/tracks/additionalProperties/properties")
+        .and_then(Value::as_object)
+        .expect("契约中必须存在 tracks.* properties");
+    let track_spec = |name: &str| {
+        track_props
+            .get(name)
+            .unwrap_or_else(|| panic!("契约 tracks.* 中必须存在 {name} 属性定义"))
+    };
+
+    let delay_spec = track_spec("delay_samples");
+    assert_nullable_type(delay_spec, "integer");
+    assert_eq!(
+        delay_spec.get("minimum").and_then(Value::as_i64),
+        Some(i64::from(-yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES))
+    );
+    assert_eq!(
+        delay_spec.get("maximum").and_then(Value::as_i64),
+        Some(i64::from(yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES))
+    );
+
+    assert_nullable_type(track_spec("invert_polarity"), "boolean");
+
+    let tune_spec = track_spec("tune_offset_cents");
+    assert_nullable_type(tune_spec, "number");
+    assert_eq!(
+        tune_spec.get("minimum").and_then(Value::as_f64),
+        Some(-yeban_model::music::TRACK_TUNE_MAX_ABS_CENTS)
+    );
+    assert_eq!(
+        tune_spec.get("maximum").and_then(Value::as_f64),
+        Some(yeban_model::music::TRACK_TUNE_MAX_ABS_CENTS)
+    );
+
+    let lane_chains_spec = track_spec("lane_chains");
+    assert_eq!(
+        lane_chains_spec.get("type").and_then(Value::as_str),
+        Some("array")
+    );
+    assert_eq!(
+        lane_chains_spec.get("maxItems").and_then(Value::as_u64),
+        Some(yeban_model::project::MAX_LANE_CHAINS_PER_TRACK as u64)
+    );
+    let lane_props = lane_chains_spec
+        .pointer("/items/properties")
+        .and_then(Value::as_object)
+        .expect("契约 lane_chains items 必须有 properties");
+    let lane_spec = |name: &str| {
+        lane_props
+            .get(name)
+            .unwrap_or_else(|| panic!("契约 lane_chains[] 中必须存在 {name} 属性定义"))
+    };
+    let pan_spec = lane_spec("pan");
+    assert_nullable_type(pan_spec, "number");
+    assert_eq!(pan_spec.get("minimum").and_then(Value::as_f64), Some(-1.0));
+    assert_eq!(pan_spec.get("maximum").and_then(Value::as_f64), Some(1.0));
+    let gain_spec = lane_spec("gain_db");
+    assert_nullable_type(gain_spec, "number");
+    assert_eq!(
+        gain_spec.get("minimum").and_then(Value::as_f64),
+        Some(f64::from(yeban_model::project::LANE_CHAIN_GAIN_DB_MIN))
+    );
+    assert_eq!(
+        gain_spec.get("maximum").and_then(Value::as_f64),
+        Some(f64::from(yeban_model::project::LANE_CHAIN_GAIN_DB_MAX))
+    );
+
+    let offset_spec = schema
+        .pointer(
+            "/properties/tracks/additionalProperties/properties/clips/additionalProperties/properties/offset_samples",
+        )
+        .expect("契约 clips.* 中必须存在 offset_samples 属性定义");
+    assert_nullable_type(offset_spec, "integer");
+    assert_eq!(
+        offset_spec.get("minimum").and_then(Value::as_i64),
+        Some(i64::from(-yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES))
+    );
+    assert_eq!(
+        offset_spec.get("maximum").and_then(Value::as_i64),
+        Some(i64::from(yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES))
+    );
+
+    // 含新字段 + channel:null 的工程样本：JSON 里真实落盘，读取器读回后合法。
+    let sample = phase_align_project_json();
+    let tracks = sample
+        .get("tracks")
+        .and_then(Value::as_object)
+        .expect("样本必须有 tracks");
+    let phase_track = tracks
+        .values()
+        .find(|track| track.get("delay_samples").is_some())
+        .expect("样本里必须有一条带 delay_samples 的音轨");
+    assert_eq!(
+        phase_track.get("delay_samples").and_then(Value::as_i64),
+        Some(120),
+        "样本的 delay_samples 必须是 120（+120 采样推后）"
+    );
+    assert_eq!(
+        phase_track.get("invert_polarity").and_then(Value::as_bool),
+        Some(true),
+        "样本的 invert_polarity 必须是 true"
+    );
+    assert_eq!(
+        phase_track.get("tune_offset_cents").and_then(Value::as_f64),
+        Some(-31.8),
+        "样本的 tune_offset_cents 必须是 -31.8（实测锚点）"
+    );
+    let lane_chain = phase_track
+        .get("lane_chains")
+        .and_then(Value::as_array)
+        .and_then(|chains| chains.first())
+        .expect("样本的音轨必须有一条 lane chain");
+    assert_eq!(
+        lane_chain.get("gain_db").and_then(Value::as_f64),
+        Some(-6.0),
+        "样本的 lane chain gain_db 必须是 -6.0"
+    );
+    assert_eq!(
+        lane_chain.get("pan").and_then(Value::as_f64),
+        Some(-0.25),
+        "样本的 lane chain pan 必须是 -0.25"
+    );
+    let placement = phase_track
+        .get("clips")
+        .and_then(Value::as_object)
+        .and_then(|clips| {
+            clips
+                .values()
+                .find(|clip| clip.get("offset_samples").is_some())
+        })
+        .expect("样本的音轨必须有一条带 offset_samples 的摆放");
+    assert_eq!(
+        placement.get("offset_samples").and_then(Value::as_i64),
+        Some(-240),
+        "样本的 offset_samples 必须是 -240（提前 240 采样）"
+    );
+    let notes = sample
+        .get("clip_pool")
+        .and_then(Value::as_object)
+        .and_then(|pool| pool.values().next())
+        .and_then(|entry| entry.pointer("/content/Midi/notes"))
+        .and_then(Value::as_object)
+        .expect("样本必须有 Midi 音符");
+    // 下界（`model_isolation` 的无下界 all/any 扫描要求）：空 notes 时
+    // `.any(…)` 恒假，断言必须先钉住集合非空。
+    assert!(!notes.is_empty(), "样本必须有 Midi 音符");
+    assert!(
+        notes
+            .values()
+            .any(|note| note.get("channel") == Some(&Value::Null)),
+        "样本里必须至少有一个音符显式写出 \"channel\": null"
+    );
+    let round_tripped = serde_json::from_value::<YebanProjectV1>(sample)
+        .expect("含新字段 + channel:null 的样本必须可读");
+    assert_eq!(
+        round_tripped.validate(),
+        Ok(()),
+        "含新字段 + channel:null 的样本必须通过模型层 validate"
     );
 }
 

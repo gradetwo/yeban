@@ -352,6 +352,31 @@
           "solo_safe": {
             "type": "boolean"
           },
+          "delay_samples": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": -4800,
+            "maximum": 4800,
+            "description": "Track delay in samples (signed; + = later). Manual phase alignment, applied after PDC compensation and before summing. Null or an absent key means \"no delay\" and is the semantic default, so the writer omits it. Bounds are PHASE_ALIGN_MAX_ABS_SAMPLES (±4800 samples, ±100 ms at 48 kHz)."
+          },
+          "invert_polarity": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Polarity inversion for this track's output (multiply by -1). Manual phase alignment, same application point as delay_samples. Null or an absent key means \"do not invert\" and is the semantic default, so the writer omits it."
+          },
+          "tune_offset_cents": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -100.0,
+            "maximum": 100.0,
+            "description": "Track-level tuning offset in cents (signed, constant for the whole track). Applied as an increment on top of the SFZ tune / note_to_hz conversion. Null or an absent key means \"no offset\" and is the semantic default, so the writer omits it. Bounds are TRACK_TUNE_MAX_ABS_CENTS (±100 cents)."
+          },
           "folder_id": {
             "type": [
               "string",
@@ -494,6 +519,7 @@
           },
           "lane_chains": {
             "type": "array",
+            "maxItems": 16,
             "description": "Optional per-lane (per-piece) processing chains addressed by GM key groups (LaneChainDef). Absent key or an empty array means \"this track has no per-lane chains\" and is the semantic default, so the writer omits it when empty; projects written before this field existed load unchanged. Groups are normalized: keys strictly ascending and non-empty within a group, groups mutually non-overlapping and ordered by first key, at most 16 groups, every device latency_samples is 0 (lane branches do no PDC).",
             "items": {
               "type": "object",
@@ -581,6 +607,15 @@
                   ],
                   "minimum": -1.0,
                   "maximum": 1.0
+                },
+                "gain_db": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": -60.0,
+                  "maximum": 24.0,
+                  "description": "Per-group gain override in dB (LaneChainDef::gain_db). Null or an absent key means \"do not override, the group signal passes at its original level\" and is the semantic default, so the writer omits it. Bounds are LANE_CHAIN_GAIN_DB_MIN..=LANE_CHAIN_GAIN_DB_MAX (-60..=24 dB)."
                 }
               }
             }
@@ -1022,6 +1057,15 @@
                 },
                 "muted": {
                   "type": "boolean"
+                },
+                "offset_samples": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": -4800,
+                  "maximum": 4800,
+                  "description": "Placement offset in samples (signed). Manual phase alignment: shifts the whole placement along the time axis, applied after the tick-to-frame conversion (a negative result is clamped to 0). Null or an absent key means \"no offset\" and is the semantic default, so the writer omits it. Bounds are PHASE_ALIGN_MAX_ABS_SAMPLES (±4800 samples, ±100 ms at 48 kHz)."
                 }
               }
             }
@@ -1224,10 +1268,13 @@
                               "maximum": 127
                             },
                             "channel": {
-                              "type": "integer",
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
                               "minimum": 0,
                               "maximum": 15,
-                              "description": "MIDI 通道 0..=15；缺省为 null，表示遵循所属轨道默认通道"
+                              "description": "MIDI 通道 0..=15；显式 null 与缺省都表示遵循所属轨道默认通道（MidiNote::channel 是 Option<u8>，默认 None，写入器在 None 时省略本键）"
                             },
                             "probability": {
                               "type": [

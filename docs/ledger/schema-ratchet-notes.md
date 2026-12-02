@@ -171,7 +171,7 @@ if serde_json::from_value::<YebanProjectV1>(document).is_ok() {
 ⚠ **T-FIX-374 fade 两字段（2026-11-25 文档口径补充）**：`tracks[*].clips[*].fade_in_ticks` /
 `fade_out_ticks`（`Option<u64>`，模型 `crates/yeban-model/src/project.rs:1208/1211`）已存在于写入侧，
 `None` 不落盘；`ClipPlacement::validate` 拒绝 `Some(0)` 与越界。但截止本日 `D43_EXEMPT_REQUIRED_PATHS`
-仍为 36 项、`schemas/project.schema.json` 也未声明这两个属性 ⇒ 它们**不在**上表已登记项里，
+现为 45 项、`schemas/project.schema.json` 也未声明这两个属性 ⇒ 它们**不在**上表已登记项里，
 不得按“已登记”理解。补齐 schema 与常量需另立 schema 票；本节只写明边界，不改常量、schema 或代码。
 
 ⚠ **第 21 项（UI 轨道交互线，2026-11-07 追加）**：`YebanProjectV1::track_order`
@@ -206,6 +206,23 @@ if serde_json::from_value::<YebanProjectV1>(document).is_ok() {
 | 33 | `#.tracks.*.lane_chains` | `TrackV3::lane_chains` | 已声明、非 required；**夹具里不落盘**（逐件处理线期 2 新增，见下） |
 | 34 | `#.tracks.*.lane_chains[].devices[].params[].unit` | `LaneChainDef.devices[*].params[*].unit` | 已声明、非 required；夹具里不落盘 |
 | 35 | `#.tracks.*.lane_chains[].pan` | `LaneChainDef::pan` | 已声明、非 required；夹具里不落盘 |
+| 36 | `#.tracks.*.lane_chains[].gain_db` | `LaneChainDef::gain_db` | 已声明（T-FIX-2004534 补声明）、非 required；夹具里不落盘 |
+| 37 | `#.tracks.*.tune_offset_cents` | `TrackV3::tune_offset_cents` | 已声明（T-FIX-2004534 补声明）、非 required；**夹具里不落盘**（此前模型有、常量与 schema 双双漏登） |
+| 38 | `#.scenes.*.slots` | `SceneV3::slots` | 已声明、非 required；**夹具里不落盘**（T-FIX-2004534 补登记；此前 schema 已声明、常量漏登，判据 ⑥ 在基线已红） |
+
+⚠ **第 36–38 项（T-FIX-2004534，2026-12-02 追加）**：`LaneChainDef::gain_db`
+（`Option<f32>`，−60..=24 dB）、`TrackV3::tune_offset_cents`（`Option<f64>`，±100 音分）
+与 `SceneV3::slots`（`BTreeMap`，空表不落盘），三者皆为 `#[serde(default)]` +
+`skip_serializing_if`，与第 19/20/21 项**同形** ⇒ 契约里只能声明为可选属性，而既有夹具
+**刻意不落盘**它们（填进夹具会改变 `project.filled.json` 的冻结 sha256）。
+`gain_db` 与 `tune_offset_cents` 在此前 schema 里根本没有声明（`gain_db` 在常量里早有、
+仅本表漏行；`tune_offset_cents` 常量与 schema 双双漏登），本次随 schema 一并补上；
+`slots` 则是 schema 早已声明、常量漏登，补登记前判据 ⑥ 在基线 `b16450562` 上已红。
+⇒ 不登记 ⇒ 判据 ⑥ 报"棘轮盲区"；唯一出路是登记。本次与该三行同时更新了
+`model-no-compat-notes.md` §5.4 与 `tests/schema_ratchet.rs` 的常量表（常量现共 45 项）。
+它们同样受 ④/⑤ 双向反证：删键必须读成功、且不得进任何 `required`。
+（注：本表编号与常量实际长度早已脱节——`#348` 的 `channel`、任务单 `#350` 的
+`key_signature`、多 take 线的 `take_groups` 两行此前已漂移，本线只标注、不替旧账改数。）
 
 ⚠ **第 19 项（任务单 `#76`，2026-10-16 追加）**：`TrackV3::sampler`
 （`Option<SamplerBinding>`，"这条轨用哪份 SFZ"）与第 6/7 项**同形**

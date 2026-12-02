@@ -238,12 +238,14 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 > ### ⚠ 两条同样重要：§5.1–§5.3 是"该收紧的"，**§5.4 是"绝不能收紧的"**
 >
 > 集成者明确要求把豁免清单放在显眼位置（原话：**豁免比收紧更容易出错：收紧了语义上可选的字段就是 bug**）。
-> 因此：**§5.4 的字段一律不得进任何 `required`** —— 今天共 **37** 项（历史 18 项 ＋ 任务单 `#76`
+> 因此：**§5.4 的字段一律不得进任何 `required`** —— 今天共 **40** 项（历史 18 项 ＋ 任务单 `#76`
 > 新增的 `tracks[*].sampler` ＋ 采样内嵌线新增的根 `embedded_samples` ＋ UI 轨道交互线新增的根
 > `track_order` ＋ 夜半原生预制线新增的 `tracks[*].preset` 一组 9 条 ＋ 歌词轨线新增的根 `lyrics`
 > ＋ 音名八度统一线阶段 2 新增的 `tracks[*].sampler.note_octave_override`
 > ＋ 逐件处理线期 2 新增的 `tracks[*].lane_chains` 一组 3 条
-> ＋ 多 take 线新增的根 `take_groups` 与其 `comp_regions`），其中 34 个本写入器**会在默认值上省略**
+> ＋ 多 take 线新增的根 `take_groups` 与其 `comp_regions`
+> ＋ T-FIX-2004534 新增的 `tracks[*].tune_offset_cents`、`scenes[*].slots`
+> 与 `tracks[*].lane_chains[*].gain_db` 3 条），其中 37 个本写入器**会在默认值上省略**
 > （`Option::None` 或空集 + `skip_serializing_if`），另 3 个（`author` / `description` / `tags`）本写入器总是写出但**读取器接受缺失**。
 > （注：常量 `D43_EXEMPT_REQUIRED_PATHS` 另含 `#348` 的 `channel` 与任务单 `#350` 的 `key_signature`
 > 两项未入本表 —— 此前已漂移，本线只标注、不替旧账改数。）
@@ -337,6 +339,7 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 | `tracks[*]` | `lane_chains` | 空集 ⇒ **不落盘**（**逐件处理线期 2 新增**；`Vec<LaneChainDef>` = "逐件处理链（按 GM 键组寻址）"，缺省 = 无逐件链、旧工程行为逐位不变） |
 | `tracks[*].lane_chains[*].devices[*].params[*]` | `unit` | `None` ⇒ **不落盘** |
 | `tracks[*].lane_chains[*]` | `pan` | `None` ⇒ **不落盘**（`Option<f32>` = "逐件链组声相"，未设 = 居中） |
+| `tracks[*].lane_chains[*]` | `gain_db` | `None` ⇒ **不落盘**（**T-FIX-2004534 补登记**；`Option<f32>` = "逐件链组增益覆盖（dB，−60..=24）"，未设 = 原电平通过；此前 schema 与常量双双漏登） |
 | 根 | `embedded_samples` | 空表 ⇒ **不落盘**（**采样内嵌线新增的第 20 项**；`BTreeMap<渲染根相对路径, SHA-256>` = "用到的采样在容器里的索引"，渲染侧先查表、命中则读 CAS） |
 | 根 | `track_order` | 空表 ⇒ **不落盘**（**UI 轨道交互线新增的第 21 项**；`Vec<EntityId>` = "轨道显示顺序"，缺键/空表时投影按 BTreeMap 的 id 序，旧工程默认顺序不变） |
 | 根 | `take_groups` | 空表 ⇒ **不落盘**（**多 take 线（T-FIX-637）新增**；`BTreeMap<摆放身份, TakeGroup>` = "多 take 候选 + 激活 take + comp 区间"，缺键/空表 ⇒ 每条摆放只播自己的 `clip_id`，旧工程渲染逐位不变） |
@@ -344,10 +347,12 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 | 根 | `lyrics` | 空表 ⇒ **不落盘**（**歌词轨线新增的第 31 项**；`Vec<LyricLine>` = "歌词时间轴（一行 = 一个 LRC 行：起始 tick + 整行文本）"，行文本非空、起始 tick 严格升序由 `validate` 机械检查） |
 | `tracks[*]` | `preset`, `preset.preset_id`, `preset.bypassed`, `preset.auto_load`, `preset.previous`, `previous.strip`, `previous.effects`, `previous.sends`, `previous.macros` | `None` / 缺省值 / 空集 ⇒ **不落盘**（**夜半原生预制线新增的第 20–28 项**；`Option<Box<TrackPresetState>>` = "这条轨当前用的预制、旁通与默认加载开关"，子路径全是 `#[serde(default, skip_serializing_if = …)]`） |
 | `tracks[*]` | `delay_samples`, `invert_polarity` | `None` ⇒ **不落盘**（**手动相位对齐线新增**；`Option<i32>` = "轨延时（采样，±4800）"，`Option<bool>` = "极性反转"，缺省即旧行为：0 延时、不反转） |
+| `tracks[*]` | `tune_offset_cents` | `None` ⇒ **不落盘**（**T-FIX-2004534 补登记**；`Option<f64>` = "轨级调律偏移（音分，±100）"，缺省即旧行为：无偏移；此前 schema 与常量双双漏登） |
 | `tracks[*].clips[*]` | `offset_samples` | `None` ⇒ **不落盘**（**手动相位对齐线新增**；`Option<i32>` = "摆放偏移（采样，±4800）"，缺省即旧行为：0 偏移） |
 | `tracks[*].clips[*]` | `fade_in_ticks`, `fade_out_ticks` | `None` ⇒ **不落盘**（**T-FIX-374 新增**；`Option<u64>` = "显式淡入/淡出 tick"，`Some(0)` 与"单边或两边之和 > `duration_ticks`"由 `ClipPlacement::validate` 拒绝） |
 | `sections[*]` | `color` | `None` ⇒ **不落盘** |
 | `scenes[*]` | `tempo`, `color` | `None` ⇒ **不落盘** |
+| `scenes[*]` | `slots` | 空表 ⇒ **不落盘**（**T-FIX-2004534 补登记**；`BTreeMap<EntityId, EntityId>` = "Session 插槽（音轨身份 → 该轨上的一条摆放身份）"，空表 = 该场景没有装载任何片段；此前 schema 已声明、常量漏登，判据 ⑥ 在基线已红） |
 | `routing_graph.edges[*]` | `gain_db` | `None` ⇒ **不落盘**（对比 `clip_pool[*].content.Audio.gain_db`：那里是裸 `f32`，所以**是**必需） |
 | `clip_pool[*].content.Midi.notes[*]` | `probability`, `ratchet`, `micro_timing_ticks`, `slide`, `pitch_bend_curve`, `syllable`, `phonemes` | `None` / 空集 ⇒ **不落盘**（稀疏编码） |
 
@@ -374,9 +379,19 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 （同一组已同步进 `docs/ledger/schema-ratchet-notes.md` §3 与 `tests/schema_ratchet.rs` 的常量表，
 常量现共 36 项）。
 
+⚠ **T-FIX-2004534 两项的机械后果**（照实登记，与第 19 项同一理由）：`tracks[*].tune_offset_cents`
+（`Option<f64>`，±100 音分）与 `scenes[*].slots`（空表不落盘的 `BTreeMap`）在既有夹具
+`samples::filled_project()` 里**一处都不落盘** —— 那正是"默认不改变既有工程"这条判据本身。
+`scenes[*].slots` 补登记前，判据 ⑥ 在基线 `b16450562` 上已红（契约声明了它、夹具一处不落盘）；
+`tune_offset_cents` 则是模型与常量双双漏登（schema 同样漏声明）。不登记进
+`D43_EXEMPT_REQUIRED_PATHS` 就会**变红**（"棘轮盲区"），而"把它们填进夹具"会改掉
+`project.filled.json` 的冻结 sha256。⇒ 唯一正确的出路同样是**登记**
+（同一组已同步进 `docs/ledger/schema-ratchet-notes.md` §3 与 `tests/schema_ratchet.rs` 的常量表，
+常量现共 45 项；同票另补 `tracks[*].lane_chains[*].gain_db` 一行——该项常量里早有、仅本表漏行）。
+
 ⚠ **T-FIX-374 fade 两字段的边界**：`tracks[*].clips[*].fade_in_ticks` / `fade_out_ticks` 同样是
 `Option` 省略字段，但当前 `schemas/project.schema.json` 与 `tests/schema_ratchet.rs` 的
-`D43_EXEMPT_REQUIRED_PATHS`（仍 36 项）都还没有它们；本行只登记模型写入侧的省略语义，
+`D43_EXEMPT_REQUIRED_PATHS`（现 45 项）都还没有它们；本行只登记模型写入侧的省略语义，
 **不声称** schema / 棘轮已声明。补齐 schema 与常量需另立 schema 票。
 
 一句话记忆法：**"写入器会省略的键，schema 一律不得 required"**；反过来，"schema required 的键，写入器必须总是写出、读取器必须要求存在"。判据 ④ 是这条原则的机械形式。

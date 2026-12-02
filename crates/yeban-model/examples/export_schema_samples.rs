@@ -25,7 +25,7 @@ use yeban_model::samples::{default_out_dir, export_all};
 const USAGE: &str = "\
 用法: export_schema_samples [--out <dir>]
 
-把夜半的规范样本 (project.default/filled.json, ops.default/filled.json) 写到 <dir>。
+把夜半的规范样本 (project.default/filled/phase-align.json, ops.default/filled.json) 写到 <dir>。
 不传 --out 时写到 <repo>/target/schema-samples。
 ";
 

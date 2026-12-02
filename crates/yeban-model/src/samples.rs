@@ -21,6 +21,7 @@
 //! | 文件 | schema |
 //! | :--- | :--- |
 //! | `project.default.json` / `project.filled.json` | `schemas/project.schema.json` |
+//! | `project.phase-align.json` | `schemas/project.schema.json` |
 //! | `ops.default.json` / `ops.filled.json` | `schemas/ops.schema.json` |
 //!
 //! 样本里刻意使用**确定性 ULID**（`fixture_id`）而不是 `EntityId::new()`：
@@ -56,7 +57,7 @@ use crate::ops::{Op, OpOrigin, StampedOp};
 use crate::project::{
     AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, AutomationValueDomain,
     AutomationWriteMode, BitDepth, BlockSize, ClipContent, ClipPlacement, ClipPoolEntry,
-    DEFAULT_RNG_SEED, DeviceDefinition, DeviceKind, LaunchQuantization, LoopConfig,
+    DEFAULT_RNG_SEED, DeviceDefinition, DeviceKind, LaneChainDef, LaunchQuantization, LoopConfig,
     MIN_READER_VERSION, MacroMapping, MacroParameter, MediaKind, PanLaw, ParameterValue,
     ProjectAudioConfig, ProjectMetadata, RoutingEdge, RoutingGraph, RoutingKind, SCHEMA_VERSION,
     SampleRate, SceneV3, SectionV3, TimeSignature, TrackKind, TrackV3, TransportConfig,
@@ -71,6 +72,16 @@ pub const PROJECT_DEFAULT_FILE: &str = "project.default.json";
 
 /// `project` 样本：填满全部子类型的工程。
 pub const PROJECT_FILLED_FILE: &str = "project.filled.json";
+
+/// `project` 样本：相位对齐与逐件链字段齐全的工程 + 显式 `"channel": null`。
+///
+/// 由 [`filled_project`] 派生（不改动 `filled_project` 本身的冻结字节），只改：首条
+/// MIDI 轨的 `delay_samples` / `invert_polarity` / `tune_offset_cents`、一条
+/// `lane_chains`、一条摆放的 `offset_samples`，以及首个音符的 `channel` 显式写 `null`
+/// （`MidiNote::channel` 是 `Option<u8>`，写入器在 `None` 时省略本键，因此本文件的
+/// `null` 由 [`phase_align_project_json`] 在 JSON 层注入——`serde` 读回时与缺省
+/// 同义，但 schema 必须同样接受它 [T-FIX-2004534]）。
+pub const PROJECT_PHASE_ALIGN_FILE: &str = "project.phase-align.json";
 
 /// `ops` 样本：最小 `StampedOp` 信封。
 pub const OPS_DEFAULT_FILE: &str = "ops.default.json";
@@ -647,7 +658,7 @@ pub fn default_out_dir() -> PathBuf {
     target.join(SAMPLES_DIR_NAME)
 }
 
-/// 把四份规范样本写到 `out_dir`，返回实际写出的文件路径（顺序固定）。
+/// 把五份规范样本写到 `out_dir`，返回实际写出的文件路径（顺序固定）。
 ///
 /// 写之前先做 **Rust 侧结构校验**（工程样本 `validate()` + `check_readable()`，
 /// op 样本检查"恰好一个变体键"），因此磁盘上永远不会出现一份连自己都不合法的样本。
@@ -660,19 +671,49 @@ pub fn export_all(out_dir: &Path) -> Result<Vec<PathBuf>, SampleExportError> {
     let written = vec![
         write_project(out_dir, PROJECT_DEFAULT_FILE, &default_project())?,
         write_project(out_dir, PROJECT_FILLED_FILE, &filled_project())?,
+        write_project_json(
+            out_dir,
+            PROJECT_PHASE_ALIGN_FILE,
+            &phase_align_project_json(),
+        )?,
         write_stamped_op(out_dir, OPS_DEFAULT_FILE, &default_stamped_op())?,
         write_stamped_op(out_dir, OPS_FILLED_FILE, &filled_stamped_op())?,
     ];
     Ok(written)
 }
 
-/// 把四份规范样本写到 [`default_out_dir`]。
+/// 把五份规范样本写到 [`default_out_dir`]。
 ///
 /// # Errors
 ///
 /// 同 [`export_all`]。
 pub fn export_to_default_dir() -> Result<Vec<PathBuf>, SampleExportError> {
     export_all(&default_out_dir())
+}
+
+/// 校验并写出一个 JSON 形态的工程样本（`phase_align_project_json` 这类"含显式 null" 的样本）。
+///
+/// 与 [`write_project`] 同一条校验口径：读回 `YebanProjectV1`（`check_readable()` +
+/// `validate()`），因此磁盘上永远不会出现一份连自己都不合法的样本。
+fn write_project_json(
+    out_dir: &Path,
+    file: &str,
+    document: &serde_json::Value,
+) -> Result<PathBuf, SampleExportError> {
+    let project: YebanProjectV1 = serde_json::from_value(document.clone())?;
+    project
+        .check_readable()
+        .map_err(|source| SampleExportError::InvalidProject {
+            file: file.to_owned(),
+            source,
+        })?;
+    project
+        .validate()
+        .map_err(|source| SampleExportError::InvalidProject {
+            file: file.to_owned(),
+            source,
+        })?;
+    write_json(out_dir, file, document)
 }
 
 /// 校验并写出一个工程样本。
@@ -795,6 +836,80 @@ pub fn project_with_notes(note_count: usize) -> YebanProjectV1 {
         notes.insert(id, crate::music::MidiNote::new(id, start_tick, pitch, 240));
     }
     project
+}
+
+/// 相位对齐与逐件链字段齐全的工程（`project.phase-align.json` 的类型化来源）[T-FIX-2004534]。
+///
+/// 由 [`filled_project`] 派生（**不改动** `filled_project` 本身的冻结字节）：首条
+/// MIDI 轨（Lead）补上 `delay_samples = +120`、`invert_polarity = true`、
+/// `tune_offset_cents = -31.8`（模型文档里的实测锚点）、一条 `lane_chains`
+/// （GM 键 36/38、组名 `hats`、`pan = -0.25`、`gain_db = -6.0`），其首条摆放补上
+/// `offset_samples = -240`。取值全部落在模型 `validate()` 的区间内。
+///
+/// `MidiNote::channel` 的显式 `null` 不在这里落盘（`None` 时写入器省略本键）——
+/// 见 [`phase_align_project_json`]。
+#[must_use]
+pub fn phase_align_project() -> YebanProjectV1 {
+    let mut project = filled_project();
+    let Some((_, lead)) = project
+        .tracks
+        .iter_mut()
+        .find(|(_, track)| track.kind == TrackKind::Midi)
+    else {
+        panic!("filled_project() 必须含一条 MIDI 轨");
+    };
+    lead.delay_samples = Some(120);
+    lead.invert_polarity = Some(true);
+    lead.tune_offset_cents = Some(-31.8);
+    lead.lane_chains = vec![LaneChainDef {
+        keys: vec![36, 38],
+        name: "hats".to_owned(),
+        devices: Vec::new(),
+        pan: Some(-0.25),
+        gain_db: Some(-6.0),
+    }];
+    if let Some((_, placement)) = lead.clips.iter_mut().next() {
+        placement.offset_samples = Some(-240);
+    }
+    project
+}
+
+/// `project.phase-align.json` 的 JSON 形态（`phase_align_project()` + 显式 `"channel": null`）。
+///
+/// 先由类型化工程序列化，再把**首个** Midi 音符的 `channel` 显式写成 `null`，最后
+/// 读回 `YebanProjectV1` 自证可读——导出的文件因此同时满足：serde 读回合法、
+/// Python jsonschema 对 `schemas/project.schema.json` 校验通过（`export_all` 的
+/// 对账口径）。显式 `null` 与缺省同义（`MidiNote::channel` 是 `Option<u8>`），
+/// 但 schema 必须同样接受它，否则一份手写含 `null` 的合法工程会被门禁误杀。
+#[must_use]
+pub fn phase_align_project_json() -> serde_json::Value {
+    let mut json =
+        serde_json::to_value(phase_align_project()).expect("phase_align_project 必须可序列化");
+    let notes = json
+        .get_mut("clip_pool")
+        .and_then(serde_json::Value::as_object_mut)
+        .and_then(|pool| {
+            pool.values_mut().find_map(|entry| {
+                entry
+                    .get_mut("content")
+                    .and_then(|content| content.get_mut("Midi"))
+                    .and_then(|midi| midi.get_mut("notes"))
+            })
+        })
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("phase_align_project 必须含 Midi 音符");
+    let first_note = notes.values_mut().next().expect("至少一个音符");
+    first_note
+        .as_object_mut()
+        .expect("音符必须是对象")
+        .insert("channel".to_owned(), serde_json::Value::Null);
+    // 读回自证：显式 null 与缺省同义，读取器必须接受。
+    let round_tripped: YebanProjectV1 =
+        serde_json::from_value(json.clone()).expect("含 channel:null 的样本必须可读");
+    round_tripped
+        .validate()
+        .expect("含 channel:null 的样本必须通过 validate");
+    json
 }
 
 /// **演示工程的夹具**：`src/scene.rs` 里原先那组硬编码常量的模型化形态。
@@ -1487,6 +1602,72 @@ mod tests {
         }
     }
 
+    /// T-FIX-2004534：相位对齐样本的类型化取值（JSON 形态的落盘断言见
+    /// `tests/schema_ratchet.rs` 判据 ⑫；`channel: null` 的注入只存在于 JSON 层，
+    /// 类型化工程里仍是 `None`，此处一并钉住）。
+    #[test]
+    fn phase_align_project_sample_carries_new_fields() {
+        let project = phase_align_project();
+        assert_eq!(project.validate(), Ok(()), "{:?}", project.validate());
+        assert_eq!(project.check_readable(), Ok(()));
+        let lead = project
+            .tracks
+            .values()
+            .find(|track| track.kind == TrackKind::Midi)
+            .expect("必须有一条 MIDI 轨");
+        assert_eq!(lead.delay_samples, Some(120));
+        assert_eq!(lead.invert_polarity, Some(true));
+        assert_eq!(lead.tune_offset_cents, Some(-31.8));
+        assert_eq!(lead.lane_chains.len(), 1);
+        let chain = &lead.lane_chains[0];
+        assert_eq!(chain.keys, vec![36, 38]);
+        assert_eq!(chain.name, "hats");
+        assert_eq!(chain.pan, Some(-0.25));
+        assert_eq!(chain.gain_db, Some(-6.0));
+        // 下界（`model_isolation` 的无下界 all/any 扫描要求）：空 clips 时
+        // `.any(…)` 恒假，断言必须先钉住集合非空。
+        assert!(!lead.clips.is_empty(), "Lead 轨必须有摆放");
+        assert!(
+            lead.clips
+                .values()
+                .any(|placement| placement.offset_samples == Some(-240)),
+            "必须有一条摆放带 offset_samples = -240"
+        );
+        // 类型化层面的 channel 仍是 None（显式 null 只写进 JSON 样本）。
+        let notes: Vec<&MidiNote> = project
+            .clip_pool
+            .values()
+            .filter_map(|entry| entry.content.notes())
+            .flat_map(BTreeMap::values)
+            .collect();
+        assert!(!notes.is_empty(), "样本必须含 MIDI 音符");
+        assert!(
+            notes.iter().all(|note| note.channel.is_none()),
+            "类型化样本的 channel 全是 None（null 只在 JSON 层注入）"
+        );
+        // JSON 形态：首个音符显式写出 null，且读回后与类型化工程一致。
+        let json = phase_align_project_json();
+        let null_channels = json
+            .pointer("/clip_pool")
+            .and_then(serde_json::Value::as_object)
+            .map(|pool| {
+                pool.values()
+                    .filter_map(|entry| entry.pointer("/content/Midi/notes"))
+                    .filter_map(serde_json::Value::as_object)
+                    .flat_map(serde_json::Map::values)
+                    .filter(|note| note.get("channel") == Some(&serde_json::Value::Null))
+                    .count()
+            })
+            .unwrap_or(0);
+        assert_eq!(
+            null_channels, 1,
+            "JSON 样本必须恰好一个音符显式写出 channel:null"
+        );
+        let round_tripped: YebanProjectV1 =
+            serde_json::from_value(json).expect("JSON 样本必须可读回");
+        assert_eq!(round_tripped, project, "JSON 样本读回后必须等于类型化工程");
+    }
+
     #[test]
     fn project_with_notes_has_exactly_the_requested_count() {
         // 判据: **恰好** 10 万个音符, 不是"大约"。
@@ -1615,13 +1796,13 @@ mod tests {
     }
 
     #[test]
-    fn export_all_writes_four_byte_stable_samples() {
+    fn export_all_writes_five_byte_stable_samples() {
         let dir = std::env::temp_dir().join(format!(
             "yeban-model-schema-samples-test-{}",
             std::process::id()
         ));
         let written = export_all(&dir).expect("导出样本");
-        assert_eq!(written.len(), 4, "必须写出 4 份样本: {written:?}");
+        assert_eq!(written.len(), 5, "必须写出 5 份样本: {written:?}");
         let names: Vec<String> = written
             .iter()
             .filter_map(|path| path.file_name())
@@ -1632,6 +1813,7 @@ mod tests {
             vec![
                 PROJECT_DEFAULT_FILE.to_owned(),
                 PROJECT_FILLED_FILE.to_owned(),
+                PROJECT_PHASE_ALIGN_FILE.to_owned(),
                 OPS_DEFAULT_FILE.to_owned(),
                 OPS_FILLED_FILE.to_owned(),
             ]
@@ -1736,7 +1918,7 @@ mod tests {
     /// 原因是 `ops.default.json` / `ops.filled.json` **没有**冻结哈希 ——
     /// `crates/yeban-model/tests/model_isolation.rs` 的逐字节样本表只覆盖
     /// `project.default.json` / `project.filled.json`，而
-    /// `export_all_writes_four_byte_stable_samples` 只比较"两次导出相等"。
+    /// `export_all_writes_five_byte_stable_samples` 只比较"两次导出相等"。
     /// 于是发布用的 ops 样本内容**只有这一条判据看着**。
     #[test]
     fn the_default_op_sample_payload_is_frozen_field_by_field() {

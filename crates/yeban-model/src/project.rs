@@ -4725,7 +4725,7 @@ mod tests {
     fn export_schema_samples_to_target() {
         let dir = crate::samples::default_out_dir();
         let written = crate::samples::export_all(&dir).expect("导出规范样本");
-        assert_eq!(written.len(), 4, "必须导出 4 份样本: {written:?}");
+        assert_eq!(written.len(), 5, "必须导出 5 份样本: {written:?}");
         for path in &written {
             assert!(path.is_file(), "{} 必须存在", path.display());
         }

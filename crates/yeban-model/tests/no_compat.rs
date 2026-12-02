@@ -21,7 +21,7 @@
 //! | ④ | [`production_writer_bytes_round_trip_exactly`] | 本写入器产出的字节 → 读回 → 再写出，**逐字节相同**（宽容读与省略写成对） |
 //! | ⑤ | [`yeban_container_round_trips_the_strict_project`] | `.yeban` 容器往返（工程 + `history.dag` + 写入确定性） |
 //! | ⑥ | [`schema_version_mismatch_is_rejected_and_never_migrated`] | `schema_version` / `min_reader_version` 不匹配 ⇒ 明确拒绝 |
-//! | ⑦ | [`canonical_samples_are_still_legal_and_byte_stable`] | `samples::export_all` 的四份规范样本仍然全部合法且逐字节稳定 |
+//! | ⑦ | [`canonical_samples_are_still_legal_and_byte_stable`] | `samples::export_all` 的五份规范样本仍然全部合法且逐字节稳定 |
 
 use std::collections::BTreeMap;
 use std::str::FromStr as _;
@@ -630,7 +630,7 @@ fn schema_version_mismatch_is_rejected_and_never_migrated() {
 // ⑦ 规范样本仍然全部合法
 // ---------------------------------------------------------------------------
 
-/// ⑦ `samples::export_all` 的四份规范样本：写盘成功（内含 `validate()` +
+/// ⑦ `samples::export_all` 的五份规范样本：写盘成功（内含 `validate()` +
 /// `check_readable()`）、可逐份读回、且两次导出逐字节相同。
 #[test]
 fn canonical_samples_are_still_legal_and_byte_stable() {
@@ -640,7 +640,7 @@ fn canonical_samples_are_still_legal_and_byte_stable() {
 
     let first = export_all(&first_dir).expect("规范样本必须全部合法");
     let second = export_all(&second_dir).expect("第二次导出必须同样合法");
-    assert_eq!(first.len(), 4, "规范样本恒为四份");
+    assert_eq!(first.len(), 5, "规范样本恒为五份");
 
     for (left, right) in first.iter().zip(second.iter()) {
         let left_bytes = std::fs::read(left).expect("读第一个样本");
@@ -664,6 +664,24 @@ fn canonical_samples_are_still_legal_and_byte_stable() {
             serde_json::to_string_pretty(&project).expect("再序列化") + "\n",
             text,
             "{name} 必须逐字节稳定"
+        );
+    }
+
+    // 第五份（`project.phase-align.json`）同样必须能读回并合法；但它**不**要求
+    // "再序列化逐字节稳定"：样本里显式写出的 `"channel": null` 在类型化工程里是
+    // `None`，写入器会省略本键，因此再序列化必然丢掉这个键——这是有意的
+    // （`None` 与显式 `null` 在读取器看来同义，样本的存在就是为了证明 schema
+    // 同样接受显式 `null`；见 `tests/schema_ratchet.rs` 判据 ⑫）。
+    {
+        let name = "project.phase-align.json";
+        let text = std::fs::read_to_string(first_dir.join(name)).expect("读工程样本");
+        let project: YebanProjectV1 =
+            serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name} 读不回来：{error}"));
+        assert_eq!(project.validate(), Ok(()), "{name} 必须合法");
+        assert_eq!(project.check_readable(), Ok(()), "{name} 必须可读");
+        assert!(
+            text.contains("\"channel\": null"),
+            "{name} 必须显式含有一个 channel:null"
         );
     }
 
