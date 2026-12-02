@@ -6777,11 +6777,11 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 return;
             };
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
-                eprintln!("[yeban-app] 删设备被拒绝：设备身份不是合法的 ULID 文本");
+                report_rejected_with_reason(&ui, "删除设备", "设备身份不是合法的 ULID 文本");
                 return;
             };
             let Some(project) = port.try_project() else {
-                eprintln!("[yeban-app] 删设备：权威会话此刻没有活跃工程");
+                report_rejected_with_reason(&ui, "删除设备", "权威会话此刻没有活跃工程");
                 return;
             };
             // ⭐ `#192`：主语 = 选中轨 or 兜底（与投影同一次解析的口径）。
@@ -6791,7 +6791,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
             ) {
                 Ok(ops) => ops,
                 Err(reason) => {
-                    eprintln!("[yeban-app] 删设备被拒绝：{reason}");
+                    report_rejected_with_reason(&ui, "删除设备", reason);
                     refresh_undo_window(&ui, &port, true);
                     return;
                 }
@@ -6839,17 +6839,17 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 return;
             };
             let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
-                eprintln!("[yeban-app] 删主总线设备被拒绝：设备身份不是合法的 ULID 文本");
+                report_rejected_with_reason(&ui, "删除设备", "设备身份不是合法的 ULID 文本");
                 return;
             };
             let Some(project) = port.try_project() else {
-                eprintln!("[yeban-app] 删主总线设备：权威会话此刻没有活跃工程");
+                report_rejected_with_reason(&ui, "删除设备", "权威会话此刻没有活跃工程");
                 return;
             };
             let ops = match crate::bridge::master_device_remove_ops(&project, device_id) {
                 Ok(ops) => ops,
                 Err(reason) => {
-                    eprintln!("[yeban-app] 删主总线设备被拒绝：{reason}");
+                    report_rejected_with_reason(&ui, "删除设备", reason);
                     refresh_undo_window(&ui, &port, true);
                     return;
                 }
@@ -18518,6 +18518,22 @@ pub fn report_rejected_with_reason(ui: &MainWindow, action: &str, reason: &str) 
     report_notice(
         ui,
         &format!("{action}没有生效：{reason}。工程没有变化，界面已按工程里的实况重画。"),
+        true,
+    );
+}
+
+/// 带逐字原因的可见拒绝（T-ISS-MWX4CZEA）：与 [`report_rejected`] 同形，但把模型
+/// 算出的逐字原因也写进回执——只报“没有生效”不报为什么，等于没告诉用户。
+///
+/// 调用点是设备删除的两处 `Err(reason)` 臂与四处守卫臂：原因早已算出（`bridge` 的
+/// 逐字常量或守卫文案），此前只进了 stderr，桌面双击启动的用户看不到终端。
+pub fn report_rejected_with_reason(ui: &MainWindow, action: &str, reason: &str) {
+    eprintln!("[yeban-app] {action} 提交被拒绝（工程未改）：{reason}");
+    report_notice(
+        ui,
+        &format!(
+            "{action}没有生效：{reason}。工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
+        ),
         true,
     );
 }
