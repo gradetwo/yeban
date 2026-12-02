@@ -2934,3 +2934,10 @@ msgstr "공식 사이트에서 다운로드 "
 
 msgid "搜索精选插件（名称 / 作者 / 类别 / 标签）"
 msgstr "추천 검색 (이름 / 제작자 / 카테고리 / 태그)"
+
+# --- T-FIX-578: note channel menu ---
+msgid "通道 +1"
+msgstr "채널 +1"
+
+msgid "通道 -1"
+msgstr "채널 -1"

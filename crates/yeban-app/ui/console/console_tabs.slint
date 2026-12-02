@@ -63,6 +63,7 @@ export component ConsoleTabs inherits Rectangle {
     // ⭐ 卷帘右键上下文菜单的两项透传（本组件**只透传**；播种 / 解析 / 提交全在
     // `host::wire_humanize_dialog`）。菜单默认不显示 ⇒ 默认帧一位不变。
     callback humanize-requested();
+    callback note-channel-step(int);
     callback quantize-requested();
     in property <string> note-drag-ulid: "";
     in property <float> note-drag-preview-dx: 0.0;
@@ -480,6 +481,7 @@ export component ConsoleTabs inherits Rectangle {
         note-drag-release(x, y) => { root.note-drag-release(x, y); }
         note-drag-cancel() => { root.note-drag-cancel(); }
         humanize-requested => { root.humanize-requested(); }
+        note-channel-step(step) => { root.note-channel-step(step); }
         quantize-requested => { root.quantize-requested(); }
         note-drag-ulid: root.note-drag-ulid;
         note-drag-preview-dx: root.note-drag-preview-dx;

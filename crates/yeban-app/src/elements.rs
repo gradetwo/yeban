@@ -4361,6 +4361,20 @@ impl ElementRegistry {
             "卷帘右键菜单：量化…",
             false,
         );
+        registry.add(
+            "piano-roll-context-menu-channel-up",
+            ElementKind::Button,
+            "console/piano_roll.slint",
+            "卷帘右键菜单：通道 +1",
+            false,
+        );
+        registry.add(
+            "piano-roll-context-menu-channel-down",
+            ElementKind::Button,
+            "console/piano_roll.slint",
+            "卷帘右键菜单：通道 -1",
+            false,
+        );
         // T-FIX-166：编曲区选定轨道头的右键菜单（Logic Pro 轨道头口径）。
         // 与卷帘两项同族：默认不显示（只在轨道头右键按下时弹出），因此不进默认帧；
         // 每一项都只落到**已存在**的操作（删轨 / 录音臂 / 建轨 / 效果槽）。

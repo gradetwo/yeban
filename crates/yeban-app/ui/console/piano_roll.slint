@@ -89,6 +89,8 @@ export component PianoRoll inherits Rectangle {
     // 菜单本身默认**不显示**（`PopupWindow`，只在右键按下时 `show()`），因此默认帧
     // 与 `tests/golden/linux/` 的 5 张基准一位不变。
     callback humanize-requested();
+    /// 选中音符的通道步进（+1 / -1；宿主按选区提交 SetNoteChannel）。
+    callback note-channel-step(int);
     callback quantize-requested();
     // Real piano-key hold/glissando/release audition + octave shift callbacks
     callback piano-key-pressed(int);
@@ -908,7 +910,7 @@ export component PianoRoll inherits Rectangle {
                 // 的 `up` 支，会把一次右键误认成左键单击（铅笔会在松手处插音符）。
                 if event.kind == PointerEventKind.down {
                     root.context-menu-x = self.mouse-x > root.width - 150px ? root.width - 150px : self.mouse-x;
-                    root.context-menu-y = self.mouse-y > root.height - 64px ? root.height - 64px : self.mouse-y;
+                    root.context-menu-y = self.mouse-y > root.height - 128px ? root.height - 128px : self.mouse-y;
                     context-menu-popup.show();
                 }
             } else if event.kind == PointerEventKind.down {
@@ -1103,7 +1105,7 @@ export component PianoRoll inherits Rectangle {
         x: root.context-menu-x;
         y: root.context-menu-y;
         width: 150px;
-        height: 64px;
+        height: 128px;
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -1177,6 +1179,70 @@ export component PianoRoll inherits Rectangle {
                     height: parent.height;
                     clicked => {
                         root.quantize-requested();
+                        context-menu-popup.close();
+                    }
+                }
+            }
+
+            Rectangle {
+                x: 0;
+                y: 64px;
+                width: parent.width;
+                height: 32px;
+                accessible-role: button;
+                accessible-id: "piano-roll-context-menu-channel-up";
+                accessible-label: @tr("通道 +1");
+                accessible-action-default => {
+                    root.note-channel-step(1);
+                    context-menu-popup.close();
+                }
+                UiText {
+                    x: 8px;
+                    y: 0;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    text: @tr("通道 +1");
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        root.note-channel-step(1);
+                        context-menu-popup.close();
+                    }
+                }
+            }
+
+            Rectangle {
+                x: 0;
+                y: 96px;
+                width: parent.width;
+                height: 32px;
+                accessible-role: button;
+                accessible-id: "piano-roll-context-menu-channel-down";
+                accessible-label: @tr("通道 -1");
+                accessible-action-default => {
+                    root.note-channel-step(-1);
+                    context-menu-popup.close();
+                }
+                UiText {
+                    x: 8px;
+                    y: 0;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    text: @tr("通道 -1");
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        root.note-channel-step(-1);
                         context-menu-popup.close();
                     }
                 }

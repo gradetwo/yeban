@@ -1373,6 +1373,7 @@ export component MainWindow inherits Window {
     callback ara-bind-drain-requested();
     callback open-export-wav();
     callback open-humanize();
+    callback note-channel-step(int);
     callback open-project();
     // T-FIX-428：后台打开的三个动作 —— 取消（加载行的按钮）/ 排空（工作线程完成
     // 请 UI 线程落结果）/ 进度（工作线程的阶段回调请 UI 线程写属性）。
@@ -2896,6 +2897,7 @@ export component MainWindow inherits Window {
                 note-drag-release(x, y) => { root.note-drag-release(x, y); }
                 note-drag-cancel() => { root.note-drag-cancel(); }
                 humanize-requested => { root.open-humanize(); }
+                note-channel-step(step) => { root.note-channel-step(step); }
                 quantize-requested => { root.open-quantize(); }
                 piano-key-pressed(lane) => { root.piano-key-pressed(lane); }
                 piano-key-released(lane) => { root.piano-key-released(lane); }

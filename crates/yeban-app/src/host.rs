@@ -27504,6 +27504,7 @@ impl MidiInState {
                 note.duration_ticks(),
             );
             model_note.velocity = note.velocity;
+            model_note.channel = Some(note.channel);
             let op = yeban_model::Op::AddNote {
                 track_id: target.track_id,
                 clip_id: target.clip_id,
@@ -31366,6 +31367,82 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     // D-UI-10：滚动**同样**带端口重装 —— 每帧从端口此刻的工程投影，而不是本函数接线那一刻
     // 抓的 `view`（那时工程常常还是空的，于是"随手一拖界面就回到载入态"）。
     install_roll_scroll(ui, view, Some(Rc::clone(port)));
+
+    // ---- 选中音符的通道步进（右键菜单「通道 +1 / -1」）----------------------
+    {
+        let weak = ui.as_weak();
+        let port = Rc::clone(port);
+        ui.on_note_channel_step(move |step: i32| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if step == 0 {
+                return;
+            }
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            let selected: Vec<String> = {
+                use slint::Model as _;
+                ui.get_selected_ulids()
+                    .iter()
+                    .map(|id| id.to_string())
+                    .collect()
+            };
+            if selected.is_empty() {
+                ui.set_roll_edit_status("先选中音符，再改通道".into());
+                return;
+            }
+            let mut ops = Vec::new();
+            for raw in &selected {
+                let Ok(note_id) = raw.parse::<yeban_model::EntityId>() else {
+                    continue;
+                };
+                let Some((clip_id, track_id, _)) = note_identity_for(&project, note_id) else {
+                    continue;
+                };
+                let Some(Some(note)) = project
+                    .clip_pool
+                    .get(&clip_id)
+                    .and_then(|entry| entry.content.notes())
+                    .map(|notes| notes.get(&note_id))
+                else {
+                    continue;
+                };
+                let current = i32::from(note.channel.unwrap_or(0));
+                let next = (current + step).clamp(0, 15);
+                let Ok(next) = u8::try_from(next) else {
+                    continue;
+                };
+                if note.channel == Some(next) {
+                    continue;
+                }
+                // 模型没有单独的 channel 变体：Delete+Add 同 id 一步批，只改 channel 一个字段。
+                let mut changed = note.clone();
+                changed.channel = Some(next);
+                ops.push(yeban_model::Op::DeleteNote {
+                    track_id,
+                    clip_id,
+                    note_id,
+                    previous_note: note.clone(),
+                });
+                ops.push(yeban_model::Op::AddNote {
+                    track_id,
+                    clip_id,
+                    note: changed,
+                });
+            }
+            if ops.is_empty() {
+                ui.set_roll_edit_status("通道已到 0..=15 边界（或音符已不存在）".into());
+                return;
+            }
+            if port.commit_ops(now_ms(), "set note channel", ops).is_err() {
+                report_rejected(&ui, "音符通道");
+                return;
+            }
+            refresh_undo_window(&ui, &port, true);
+        });
+    }
 }
 
 /// 框选命中（ISS-MWTFLI5C-10E44F）：矩形与音符矩形**相交**即命中（rubberband 口径），
@@ -31452,6 +31529,21 @@ pub fn roll_marquee_hits(
 ///
 /// `fallback_view` 只在端口缺席或它此刻没有工程时用于命中测试；端口在场时每次点击都从
 /// **当前**工程重新投影，因此铅笔刚写下的音符也能立刻被点中（不拿一份过期视图做命中）。
+/// 读一个音符的 MIDI 通道（外层 None = 音符不在工程里；内层 None = 跟随轨道默认）。
+fn note_channel_of(
+    project: &yeban_model::YebanProjectV1,
+    note_id: yeban_model::EntityId,
+) -> Option<Option<u8>> {
+    let (clip_id, _, _) = note_identity_for(project, note_id)?;
+    project
+        .clip_pool
+        .get(&clip_id)?
+        .content
+        .notes()?
+        .get(&note_id)
+        .map(|note| note.channel)
+}
+
 fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Option<Rc<UndoPort>>) {
     // 选区的事实源是界面属性 `selected-ulids`（`apply_view` 由它重算标志）⇒ 重装派发器时
     // 从它把内存镜像播种回来，免得"重新接线"把已有选区丢成空集。
@@ -31624,7 +31716,26 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
             // ---- 第二段：按工具落编辑 ----
             // ⭐ 任务单 `#166`：拒绝文本只描述**最近一次**点击 —— 每次点击先清掉上一次的。
             // 写的是**已有**的 `roll-edit-status` 属性（唯一写者就是这里），⛔ 不另造日志通道。
-            ui.set_roll_edit_status("".into());
+            // 单选时顺带显示该音符的 MIDI 通道（右键菜单可改）。
+            let channel_status = if selected_count == 1 {
+                use slint::Model as _;
+                ui.get_selected_ulids()
+                    .iter()
+                    .next()
+                    .and_then(|raw| raw.to_string().parse::<yeban_model::EntityId>().ok())
+                    .and_then(|id| {
+                        project
+                            .as_ref()
+                            .and_then(|project| note_channel_of(project, id))
+                    })
+                    .map_or_else(String::new, |channel| match channel {
+                        Some(channel) => format!("通道 {channel}（右键可改）"),
+                        None => "通道 跟随轨道（右键可改）".to_owned(),
+                    })
+            } else {
+                String::new()
+            };
+            ui.set_roll_edit_status(channel_status.into());
             let active_tool = ui.get_active_tool();
             let Some(tool) = u8::try_from(active_tool)
                 .ok()

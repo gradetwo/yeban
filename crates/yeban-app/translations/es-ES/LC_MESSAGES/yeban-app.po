@@ -2934,3 +2934,10 @@ msgstr "Descargar desde el sitio oficial "
 
 msgid "搜索精选插件（名称 / 作者 / 类别 / 标签）"
 msgstr "Buscar en la selección (nombre / autor / categoría / etiqueta)"
+
+# --- T-FIX-578: note channel menu ---
+msgid "通道 +1"
+msgstr "Canal +1"
+
+msgid "通道 -1"
+msgstr "Canal -1"

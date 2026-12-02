@@ -12,6 +12,7 @@ use yeban_app::undo::{UndoPort, UndoSession};
 fn live_note(pitch: u8, start_tick: u64) -> CapturedNote {
     CapturedNote {
         pitch,
+        channel: 0,
         velocity: 100,
         start_tick,
         end_tick: start_tick + 240,

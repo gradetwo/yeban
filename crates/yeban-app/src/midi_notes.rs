@@ -101,6 +101,8 @@ pub const UNCLOSED_TAIL_TICKS: u64 = 120;
 pub struct CapturedNote {
     /// MIDI 音高（0..=127）。
     pub pitch: u8,
+    /// MIDI 通道（0..=15）—— 配对键的一部分：同音高不同通道是两条独立音符。
+    pub channel: u8,
     /// MIDI 力度（0..=127）。
     pub velocity: u8,
     /// 起始 tick。
@@ -172,7 +174,7 @@ pub fn pair_notes(
     unclosed_tail_ticks: u64,
     tempo: &TempoMap,
 ) -> PairingReport {
-    let mut open: BTreeMap<u8, (u64, u8)> = BTreeMap::new();
+    let mut open: BTreeMap<(u8, u8), (u64, u8)> = BTreeMap::new();
     let mut report = PairingReport::default();
     let mut last_tick = 0_u64;
 
@@ -180,22 +182,26 @@ pub fn pair_notes(
         let tick = crate::midi_in::ticks_from_gap_us(timestamp_us.saturating_sub(origin_us), tempo);
         last_tick = last_tick.max(tick);
         let pitch = data1 & 0x7F;
+        let channel = status & 0x0F;
         match status & 0xF0 {
             0x90 if *data2 > 0 => {
-                if let Some((start_tick, velocity)) = open.insert(pitch, (tick, *data2)) {
+                if let Some((start_tick, velocity)) = open.insert((pitch, channel), (tick, *data2))
+                {
                     // ⭐ 重触发：前一条在**新起点**收尾（时长至少 1 tick）。
                     report.restarted += 1;
                     report.notes.push(CapturedNote {
                         pitch,
+                        channel,
                         velocity,
                         start_tick,
                         end_tick: tick.max(start_tick + 1),
                     });
                 }
             }
-            0x90 | 0x80 => match open.remove(&pitch) {
+            0x90 | 0x80 => match open.remove(&(pitch, channel)) {
                 Some((start_tick, velocity)) => report.notes.push(CapturedNote {
                     pitch,
+                    channel,
                     velocity,
                     start_tick,
                     end_tick: tick.max(start_tick + 1),
@@ -209,9 +215,10 @@ pub fn pair_notes(
     // ⭐ 未闭合的音符按 `last_tick + tail` 收尾（⛔ 不丢弃、⛔ 不留 0 时长）。
     let tail = last_tick.saturating_add(unclosed_tail_ticks);
     report.unclosed = open.len();
-    for (pitch, (start_tick, velocity)) in open {
+    for ((pitch, channel), (start_tick, velocity)) in open {
         report.notes.push(CapturedNote {
             pitch,
+            channel,
             velocity,
             start_tick,
             end_tick: tail.max(start_tick + 1),
@@ -219,7 +226,7 @@ pub fn pair_notes(
     }
     report
         .notes
-        .sort_unstable_by_key(|note| (note.start_tick, note.pitch, note.end_tick));
+        .sort_unstable_by_key(|note| (note.start_tick, note.pitch, note.channel, note.end_tick));
     report
 }
 
@@ -240,7 +247,7 @@ pub struct IncrementalNoteRecorder {
     /// 已闭合（或重触发收尾）的音符，**按收尾顺序**追加。
     notes: Vec<CapturedNote>,
     /// 手上还开着的音符：`pitch ⇒ (start_tick, velocity)`。
-    open: BTreeMap<u8, (u64, u8)>,
+    open: BTreeMap<(u8, u8), (u64, u8)>,
     /// 最近见过的 tick（收尾要用它 ＋ `tail`）。
     last_tick: u64,
     /// 被忽略的消息条数（⛔ 与批次版同口径：非音符消息与孤立的 `NoteOff`）。
@@ -301,13 +308,17 @@ impl IncrementalNoteRecorder {
         );
         self.last_tick = self.last_tick.max(tick);
         let pitch = data1 & 0x7F;
+        let channel = status & 0x0F;
         match status & 0xF0 {
             0x90 if data2 > 0 => {
-                if let Some((start_tick, velocity)) = self.open.insert(pitch, (tick, data2)) {
+                if let Some((start_tick, velocity)) =
+                    self.open.insert((pitch, channel), (tick, data2))
+                {
                     // ⭐ 重触发：前一条在**新起点**收尾（与批次版同一条注释与口径）。
                     self.restarted = self.restarted.saturating_add(1);
                     let note = CapturedNote {
                         pitch,
+                        channel,
                         velocity,
                         start_tick,
                         end_tick: tick.max(start_tick + 1),
@@ -318,9 +329,10 @@ impl IncrementalNoteRecorder {
                 None
             }
             0x80 | 0x90 => {
-                if let Some((start_tick, velocity)) = self.open.remove(&pitch) {
+                if let Some((start_tick, velocity)) = self.open.remove(&(pitch, channel)) {
                     let note = CapturedNote {
                         pitch,
+                        channel,
                         velocity,
                         start_tick,
                         end_tick: tick.max(start_tick + 1),
@@ -346,9 +358,10 @@ impl IncrementalNoteRecorder {
         let tail = self.last_tick.saturating_add(unclosed_tail_ticks);
         let open = core::mem::take(&mut self.open);
         let count = open.len();
-        for (pitch, (start_tick, velocity)) in open {
+        for ((pitch, channel), (start_tick, velocity)) in open {
             self.notes.push(CapturedNote {
                 pitch,
+                channel,
                 velocity,
                 start_tick,
                 end_tick: tail.max(start_tick + 1),
@@ -361,7 +374,9 @@ impl IncrementalNoteRecorder {
     #[must_use]
     pub fn notes(&self) -> Vec<CapturedNote> {
         let mut notes = self.notes.clone();
-        notes.sort_unstable_by_key(|note| (note.start_tick, note.pitch, note.end_tick));
+        notes.sort_unstable_by_key(|note| {
+            (note.start_tick, note.pitch, note.channel, note.end_tick)
+        });
         notes
     }
 
@@ -1337,12 +1352,14 @@ mod tests {
         let notes = vec![
             CapturedNote {
                 pitch: 60,
+                channel: 0,
                 velocity: 100,
                 start_tick: 0,
                 end_tick: 480,
             },
             CapturedNote {
                 pitch: 60,
+                channel: 0,
                 velocity: 90,
                 start_tick: 480,
                 end_tick: 960,
@@ -1430,6 +1447,7 @@ mod tests {
         let schedule = engine_schedule(
             &[CapturedNote {
                 pitch: 60,
+                channel: 0,
                 velocity: 100,
                 start_tick: 0,
                 end_tick: 480,
@@ -1595,6 +1613,7 @@ mod tests {
     fn live_note(pitch: u8, start_tick: u64) -> CapturedNote {
         CapturedNote {
             pitch,
+            channel: 0,
             velocity: 100,
             start_tick,
             end_tick: start_tick + 240,
@@ -1760,5 +1779,112 @@ mod tests {
         assert_eq!(lane.push(live_note(72, 0)), 0, "满了必须如实拒绝");
         assert_eq!(lane.refused(), 1, "收不下的条数必须被记下");
         assert_eq!(lane.pending(), LIVE_NOTE_LANE_CAPACITY, "满了之后不许再涨");
+    }
+}
+
+/// T-FIX-578：同音高、不同通道的两对 NoteOn/NoteOff 必须各成一条音符
+/// （批次版与增量版同一口径）。
+#[cfg(test)]
+mod channel_pairing_tests {
+    use super::*;
+    use yeban_model::time_math::TempoMap;
+
+    #[test]
+    fn same_pitch_on_two_channels_pairs_independently() {
+        let messages = [
+            (0u64, 0x90u8, 60u8, 100u8),
+            (0, 0x91, 60, 80),
+            (500_000, 0x90, 60, 0),
+            (500_000, 0x91, 60, 0),
+        ];
+        let report = pair_notes(&messages, 0, UNCLOSED_TAIL_TICKS, &TempoMap::constant(60.0));
+        assert_eq!(report.notes.len(), 2, "两个通道各一条，⛔ 不合并成一条");
+        let mut channels: Vec<u8> = report.notes.iter().map(|note| note.channel).collect();
+        channels.sort_unstable();
+        assert_eq!(channels, vec![0, 1]);
+        assert!(
+            report
+                .notes
+                .iter()
+                .all(|note| note.pitch == 60 && note.duration_ticks() == 480),
+            "两条都必须保留各自 480 tick 的时值"
+        );
+
+        let mut recorder = IncrementalNoteRecorder::new(0, TempoMap::constant(60.0));
+        for (timestamp, status, data1, data2) in messages {
+            recorder.consume(timestamp, status, data1, data2);
+        }
+        let notes = recorder.notes();
+        assert_eq!(notes.len(), 2, "增量版与批次版同口径");
+        let mut channels: Vec<u8> = notes.iter().map(|note| note.channel).collect();
+        channels.sort_unstable();
+        assert_eq!(channels, vec![0, 1]);
+        assert!(notes.iter().all(|note| note.duration_ticks() == 480));
+    }
+}
+
+/// T-FIX-578：录制落谱时 channel 必须等于输入通道（⛔ 不恒 None）。
+#[cfg(test)]
+mod live_channel_commit_tests {
+    use super::*;
+    use crate::host::{LiveNoteCommit, MidiInState};
+    use crate::undo::{UndoPort, UndoSession};
+    use yeban_model::samples::demo_project;
+
+    #[test]
+    fn recorded_notes_keep_their_input_channel() {
+        let project = demo_project();
+        let master = project.master_bus_track_id;
+        let (track_id, clip_id) = project
+            .tracks
+            .iter()
+            .filter(|(id, _)| **id != master)
+            .find_map(|(id, track)| {
+                track
+                    .clips
+                    .values()
+                    .find(|placement| {
+                        matches!(
+                            project
+                                .clip_pool
+                                .get(&placement.clip_id)
+                                .map(|entry| &entry.content),
+                            Some(yeban_model::ClipContent::Midi { .. })
+                        )
+                    })
+                    .map(|placement| (*id, placement.clip_id))
+            })
+            .expect("演示工程有 MIDI 片段");
+        let port = UndoPort::new(
+            UndoSession::open("<channel>", "yeban-app", project, 0).expect("打开会话"),
+        );
+        let state = MidiInState::new();
+        assert_eq!(
+            state.note_lane().push(CapturedNote {
+                pitch: 60,
+                channel: 9,
+                velocity: 100,
+                start_tick: 0,
+                end_tick: 240,
+            }),
+            1
+        );
+        let target = LiveNoteCommit {
+            port: &port,
+            track_id,
+            clip_id,
+            now_ms: || 0,
+        };
+        assert_eq!(state.commit_live_notes(&target).committed, 1);
+        let after = port.try_project().expect("工程仍可读");
+        let channel_recorded = after
+            .clip_pool
+            .get(&clip_id)
+            .and_then(|entry| entry.content.notes())
+            .is_some_and(|notes| notes.values().any(|note| note.channel == Some(9)));
+        assert!(
+            channel_recorded,
+            "录制后必须有一颗 channel = 9 的音符（输入通道）"
+        );
     }
 }
