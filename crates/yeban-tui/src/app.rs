@@ -4619,7 +4619,7 @@ impl App {
         self.apply_move_track(track_id, old_index, new_index);
     }
 
-    /// 新建一条轨并选中它：`:track` 与 GUI `Cmd/Ctrl+N`（`Action::NewTrack`）
+    /// 新建一条轨并选中它：`:track` 与 GUI `Cmd/Ctrl+Shift+N`（`Action::NewTrack`）
     /// 共用这一条落点，配方来自 `bridge::track_create_ops`（与 GUI 新建轨同源）。
     /// 失败时如实写日志，⛔ 不静默，也不留下半条轨。
     fn create_track_from_kind(&mut self, kind: NewTrackKind, label: &str) {
@@ -6293,9 +6293,17 @@ impl App {
             Action::OpenProject => {
                 self.log_line("打开工程：用 :open <path>".to_owned());
             }
+            // GUI `Cmd/Ctrl+K` 打开命令面板；TUI 的对应形态是 `:` 命令行。
+            Action::OpenCommandPalette => {
+                self.mode = Mode::Command;
+                self.cmdline.clear();
+            }
             Action::ToggleTrackMute => self.toggle_mute(),
             Action::ToggleTrackSolo => self.toggle_solo(),
-            // GUI `Cmd/Ctrl+N` = 新建 MIDI 合成器轨；TUI 与 `:track midi` 同一
+            // GUI `Cmd/Ctrl+N` = 新建空白工程；TUI 与 `:new` 同一入口，脏工程
+            // 先被 `start_blank` 的既有保护拦下，不静默丢弃未保存修改。
+            Action::NewProject => self.start_blank(false),
+            // GUI `Cmd/Ctrl+Shift+N` = 新建 MIDI 合成器轨；TUI 与 `:track midi` 同一
             // `bridge::track_create_ops` 配方（建完自动选中）。
             Action::NewTrack => self.create_track_from_kind(NewTrackKind::Midi, "MIDI"),
             // F2：对选中轨进入内联改名（与 GUI 的轨目标一致，⛔ 不用片段网格的

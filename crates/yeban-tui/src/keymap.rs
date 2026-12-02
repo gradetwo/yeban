@@ -19,6 +19,8 @@
 //! | 回到起点 | `Enter` | `Enter`（同） | 已接 |
 //! | 保存工程 | `Cmd/Ctrl+S` | `Ctrl+S`（同）＋ `:w` | 已接 |
 //! | 打开工程 | `Cmd/Ctrl+O` | `Ctrl+O` 提示＋ `:open <path>` | 已接（命令行形态） |
+//! | 新建工程 | `Cmd/Ctrl+N` | `Ctrl+N`（同）＋ `:new` | 已接（脏工程走既有保护） |
+//! | 命令面板 | `Cmd/Ctrl+K` | `Ctrl+K`（同）→ `:` 命令行 | 已接（形态适配） |
 //! | 撤销 / 重做 | `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z` | 同键＋ Vi `u` / `Ctrl+R` | 已接（二期，走 `UndoPort`） |
 //! | 选中轨静音 | `M` | `M`（同） | 已接 |
 //! | 选中轨独奏 | `S` | `S`（同） | 已接 |
@@ -43,7 +45,7 @@
 //! | 音符增/删/时值/力度 | 卷帘工具 | 视图内 `a` 加、`Delete` 删、`<`/`>` 时值、`-`/`+` 力度 | TUI 新增（三期，视图层） |
 //! | 片段池视图 | （GUI 无池管理面，MCP 有） | `:pool` 开、Esc 关；视图内 `Delete` 删条目 | TUI 新增（三期，视图层） |
 //! | 统一浏览器 | 音色库对话框 + 预制库 + 设备架（GUI 三处） | `:browse` 开、Esc 关；音色/设备/效果三区合一，`Enter` 应用、`Delete` 删设备 | TUI 新增（T-FIX-2002052，视图层；音色走 `bridge::instrument_install_ops_on`，设备走 `device_remove_ops_on`，效果走 `device_insert_ops_on`） |
-//! | 新建轨道 | `Cmd/Ctrl+N` | `Ctrl+N`（同）＋ `:track [midi|audio|aux]` | 已接（T-FIX-1491，`bridge::track_create_ops`） |
+//! | 新建轨道 | `Cmd/Ctrl+Shift+N` | `Ctrl+Shift+N`（同）＋ `:track [midi|audio|aux]` | 已接（T-FIX-1491，`bridge::track_create_ops`） |
 //! | 移轨（显示顺序） | `Cmd/Ctrl+Shift+↑/↓`；轨头拖拽 | `Ctrl+Shift+↑/↓`（同）＋ `J`/`K`（计数 = 格数）＋ `:move <位置>` | 已接（T-FIX-76/1491，`Op::MoveTrack`） |
 //! | 轨道高度 | `Cmd/Ctrl+↓/↑`；轨头拖拽 | `Ctrl+↓/↑`（同，40..300）＋ `Alt+Shift+↑/↓` 每轨 ±16 px、`{`/`}` 全局 ±10%＋ `:height` / `:height%` | 已接（T-FIX-76/1491，`TrackHeightLayout`） |
 //! | 主视图 Session / Arrangement | `F5` / `F6` | 同键＋ `:view session\|arrangement` | 已接（T-FIX-76，同一个 `View` 枚举） |
