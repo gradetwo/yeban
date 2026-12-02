@@ -15328,6 +15328,7 @@ mod tests {
     /// 不得再冒充 `INVALID_PARAMETER_RANGE`；根因（失败类＋tresult）留在 message。
     #[test]
     fn plugin_instantiation_failure_uses_render_failed_not_parameter() {
+        use yeban_plugin_host::PluginKind;
         use yeban_plugin_host::error::InstantiationFailure;
 
         let fault = plugin_load_fault(
