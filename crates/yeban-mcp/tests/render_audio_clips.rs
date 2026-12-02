@@ -219,6 +219,9 @@ struct Tune {
     source_start_samples: Option<u64>,
     /// ⭐ 效果器线：音轨是否挂一台带 `stub:gain` 绑定的外部效果器（缺省增益 1.0＝直通）。
     effect_stub: bool,
+    /// ⭐ 效果器线：再挂第二台带 `stub:gain` 绑定的外部效果器（与 `effect_stub` 叠加，
+    /// 不二选一；first-source 语义下首台胜出，第二台不执行、只登记）。
+    effect_stub_second: bool,
     /// ⭐ 效果器线：坏绑定路径（打不开的插件；与 `effect_stub` 二选一）。
     effect_bad_path: bool,
     /// ⭐ T-FIX-345：给 `stub:gain` 绑定的已保存状态（空 = 插件默认）。
@@ -249,6 +252,7 @@ impl Default for Tune {
             fade_out_ticks: None,
             source_start_samples: None,
             effect_stub: false,
+            effect_stub_second: false,
             effect_bad_path: false,
             effect_state: Vec::new(),
             effect_state_corrupt: false,
@@ -319,6 +323,21 @@ fn fixture(bytes: Vec<u8>, tune: &Tune) -> Fixture {
                 } else {
                     tune.effect_state.clone()
                 },
+            }),
+        });
+    }
+    if tune.effect_stub_second {
+        devices.push(DeviceDefinition {
+            id: id(105),
+            name: "stub-gain-2".to_owned(),
+            kind: DeviceKind::ExternalEffect,
+            bypassed: false,
+            params: Vec::new(),
+            latency_samples: 0,
+            plugin: Some(PluginBinding {
+                path: "stub:gain".to_owned(),
+                class: None,
+                state: Vec::new(),
             }),
         });
     }
@@ -4184,6 +4203,67 @@ fn a_hosted_effect_passes_audio_through_and_leaves_the_receipt() {
     assert!(
         worst <= tolerance,
         "直通效果器不得改样本：最大偏差 {worst} > 容差 {tolerance}"
+    );
+}
+
+/// 效果器线 [③]：第一台 `stub:gain` 被宿主并直通、第二台已绑定效果器未被宿主时，
+/// 渲染仍成功、音频仍过第一台直通，但 MCP 回执必须如实登记第二台：
+/// `unsupported` 为 `["deviceChainDsp", "externalPlugins"]`（各计 1），
+/// `pluginsNotExecuted` 点名第二台（原因“第二台绑定设备，首台胜出”）。
+///
+/// 这是 T-FIX-417 first-source 语义在 MCP 效果器线的钉子：首台胜出，第二台
+/// 不执行、只登记（`hosted_external_device_indices` 仍指第一台，
+/// `unhosted_external_devices` 把第二台写进未执行收据；T-FIX-504）。
+/// 乐器侧同款负向对照在 `render_master.rs`，GUI 导出侧同款在
+/// `export_wav_plugins.rs:298`（`second_bound_effect_is_reported_not_executed`）。
+#[test]
+fn a_second_unhosted_effect_still_registers_unsupported() {
+    let scratch = Scratch::new("effect-second-unhosted");
+    let samples = constant(480, 0.5);
+    let tune = Tune {
+        effect_stub: true,
+        effect_stub_second: true,
+        ..Default::default()
+    };
+    let fixture = fixture(wav_f32(2, 48_000, &samples), &tune);
+    let out = scratch.join("master.wav");
+    let artifact = build_with(&fixture.project, &pool(&fixture), &out, args(&out)).expect("渲染");
+    let data = artifact.response_data();
+    assert_eq!(
+        data["unsupported"],
+        json!(["deviceChainDsp", "externalPlugins"]),
+        "第二台未宿主的效果器必须登记 deviceChainDsp 与 externalPlugins: {}",
+        data["unsupported"]
+    );
+    assert_eq!(data["unsupportedCounts"]["deviceChainDsp"], 1);
+    assert_eq!(data["unsupportedCounts"]["externalPlugins"], 1);
+    // T-FIX-504：首台仍执行，第二台必须被点名 + 带原因。
+    assert_eq!(
+        data["pluginsExecuted"],
+        json!(["Lead: stub-gain [效果器]"]),
+        "首台效果器仍执行: {}",
+        data["pluginsExecuted"]
+    );
+    assert_eq!(
+        data["pluginsNotExecuted"],
+        json!(["Lead: stub-gain-2 [效果器] (未执行: 第二台绑定设备，首台胜出)"]),
+        "第二台绑定效果器必须进 pluginsNotExecuted: {}",
+        data["pluginsNotExecuted"]
+    );
+    let peak = data["sources"][0]["peak"].as_f64().expect("峰值读数");
+    assert!(
+        (peak - 0.5).abs() < 1e-6,
+        "sources[].peak 应含第一台效果器输出（恒定 0.5 素材 ⇒ 0.5），实为 {peak}"
+    );
+    let rendered = payload_samples(&artifact);
+    let tolerance = 2.0 / 8_388_608.0;
+    let mut worst = 0.0f32;
+    for (index, expected) in samples.iter().enumerate() {
+        worst = worst.max((rendered[index] - expected).abs());
+    }
+    assert!(
+        worst <= tolerance,
+        "第二台未执行的效果器不得改样本：最大偏差 {worst} > 容差 {tolerance}"
     );
 }
 
