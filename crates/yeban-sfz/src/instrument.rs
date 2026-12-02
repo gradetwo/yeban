@@ -1678,7 +1678,7 @@ pub fn is_builtin_silence_sample(sample: &str) -> bool {
     sample == BUILTIN_SILENCE_SAMPLE
 }
 
-/// 找到 SFZ 文件的**库根**：最近的、同时含 `Programs/` 与 `Samples/` 的祖先目录。
+/// 找到 SFZ 文件的**库根**：最近的 `Programs/` 祖先目录的父目录。
 ///
 /// 标准 SFZ 库把 `Programs/` 与 `Samples/` 放在同一级；SFZ 文件在 `Programs/` 里，
 /// 采样行写 `sample=..\Samples\...`。沙箱若仍以 SFZ 父目录（`Programs/`）为根，
@@ -1686,23 +1686,25 @@ pub fn is_builtin_silence_sample(sample: &str) -> bool {
 /// **SFZ 父目录**拼接（见 [`resolve_sample_under_roots`]），因此不会改变 SFZ 的
 /// 相对路径语义。
 ///
-/// 找不到 `Programs` + `Samples` 组合时退回 SFZ 父目录，保持旧的严格口径。
+/// `Samples/` 在样本包未安装时可以不存在；找不到 `Programs` 祖先时退回 SFZ 父目录。
 #[must_use]
 pub fn library_root_for_sfz(sfz_path: &Path) -> PathBuf {
     let base = sfz_path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-    let mut saw_programs = false;
     let mut current = Some(base.as_path());
     while let Some(dir) = current {
         if dir
             .file_name()
             .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("Programs"))
         {
-            saw_programs = true;
-        }
-        if saw_programs && dir.join("Samples").is_dir() {
+            // `Samples/` may be absent when the sample pack is not installed;
+            // the library root is still the parent of `Programs/`, otherwise
+            // standard `../Samples/...` declarations are misread as escapes.
+            if let Some(parent) = dir.parent() {
+                return parent.to_path_buf();
+            }
             return dir.to_path_buf();
         }
         current = dir.parent();

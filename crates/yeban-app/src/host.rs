@@ -42427,9 +42427,9 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
                 port.and_then(|port| port.try_project().map(|project| (port, project)))
             {
                 {
-                    if let Some(track) = display_track(&ui, &project) {
+                    if let Some(track) = display_track(ui, &project) {
                         commit_mixer_reset(
-                            &ui,
+                            ui,
                             port,
                             &MixerTarget::Track {
                                 index: 0,

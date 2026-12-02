@@ -210,13 +210,32 @@ const SOURCES: &[(&str, &str)] = &[
         "tests/track_select_keyboard.rs",
         include_str!("track_select_keyboard.rs"),
     ),
+    ("src/autosave.rs", include_str!("../src/autosave.rs")),
+    ("src/export_midi.rs", include_str!("../src/export_midi.rs")),
+    ("src/undo.rs", include_str!("../src/undo.rs")),
+    (
+        "tests/ui_shortcut_claims.rs",
+        include_str!("ui_shortcut_claims.rs"),
+    ),
+    (
+        "tests/ui_action_log_bound.rs",
+        include_str!("ui_action_log_bound.rs"),
+    ),
+    (
+        "tests/help_tour_tab_copy.rs",
+        include_str!("help_tour_tab_copy.rs"),
+    ),
+    (
+        "tests/send_save_reopen.rs",
+        include_str!("send_save_reopen.rs"),
+    ),
 ];
 
 /// 被扫文件数的下界（R93：**下界绑在同一集合根上**，且**等于当前行数**）。
 ///
 /// 主判据是"无界站点数 == 基线"；整组删掉一个被扫文件**不会**让无界站点数增加 ⇒
 /// 本判据仍绿，而 R115 的覆盖面已静默缩水。只有本下界能拦住这种**单向**偷工。
-const MIN_SOURCES: usize = 59;
+const MIN_SOURCES: usize = 66;
 
 /// 注册基线：允许存在的"无界断言站点"数。⭐ **棘轮** —— 只能减，不能增。
 const UNBOUNDED_BASELINE: usize = 0;
