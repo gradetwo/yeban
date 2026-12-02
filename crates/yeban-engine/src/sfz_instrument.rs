@@ -64,7 +64,7 @@
 //! | ⑤ | 无字节预算、无流式 | 未做（PCM 整段 clone 进摊平表；无预算上限、无流式解码）　⭐ ⭐ **追加修订段（任务单 `#125`）—— 被修订的是本行短标签里的「无字节预算」那一支**（⛔ 原文一字未删，口径同台账第 278 条：保留原文 ＋ 追加修订段 ＋ 点名被修订的支）：⭐ 任务单 `#84` 起**字节预算的读数已经落地** —— [`SfzByteBudget`] ／ [`SfzByteUsage`] ／ [`SfzBudgetOverrun`]、[`PreparedSfz::byte_usage`] ／ [`PreparedSfz::budget_overrun`]（判据 S25～S27）⇒ 今天**有**预算读数、**有**超预算报告 ＋ ⭐ **口径是"引擎只报数、控制侧决定"**（⛔ 不报错、⛔ 不截断、⛔ 不改摊平结果；见下面 `sfz-needs-8` 那一行的 `#84` 登记）。⚠ **本行括注里那两条仍逐字成立**：⛔ **不强制上限**（＝ 括注的「无预算上限」）＋ ⛔ **无流式**（PCM 仍整段 clone 进摊平表、无流式解码）。　⭐ **追加修订段（任务单 `#279`）—— 被修订的是括注里「PCM 仍整段 clone 进摊平表」那半句**：`PreparedSample.pcm` 与 `InMemorySample.pcm` 已改 `Arc<Vec<f32>>`，摊平表用 `Arc::clone` **共享**调用方那份已解码 PCM ⇒ ⛔ 不再整段 clone（同一份 PCM 只有一份字节）；⛔ **无流式解码仍逐字成立**。 |
 //! | ⑥ | 同一样本引两次 | ⭐ **步 3 已修**：去重键 ＝ `region.sample_path()`、容器 ＝ `BTreeMap`（确定性 [MODEL-AST-003]）⇒ 同一路径只 materialize **一份** [`PreparedSample`]；读数见 [`PreparedSfz::sample_count`] / [`PreparedSfz::pcm_bytes`] |
 //! | ⑦ | CC 轴交叉淡化 | 未做（回调侧没有 CC 状态 ⇒ 与离线 `playback_spec` 一致地**跳过**该轴）。⭐ ⭐ **任务单 `#108` 已接线**：上面这句是**原文保留**（第 278 条，⛔ 一字未删）；`#107` 之后"回调侧没有 CC 状态"这条**理由已不成立**，三条路现在都读探针 —— 见下面「⭐ CC 轴交叉淡化（任务单 `#108`）」一节 |
-//! | ⑧ | ⭐ **循环**（`loop_mode` / `loop_start` / `loop_end`） | ⭐ **本单已接线**（任务 `#91`：`PreparedRegion` 承载三个字段 ＋ [`mix_span_into`] 回绕；三条路共用唯一归约 [`reduce_loop_window`]）。⚠ 沿革：本行原文是"`loop_window` / `direction` / `pan` / `off_mode` 未做（读数在 `PlaybackSpec` 里，摊平表未携带）" ⇒ 循环已做；⭐ **任务 `#97` 把 `loop_end == pcm_len` 那一档从"不循环"改成"循环 ＋ 插值钳位"**（见下面"`loop_end == pcm_len`"一节）；`off_mode` 已由任务 `#94` 接线（⭐ 但**只作用于 `off_by` 关断**，见下面"独占组"一节），`direction` / `pan` **仍未做**，拆到⑩　⭐ ⭐ **追加修订段（任务单 `#113`）—— 被修订的是本行尾句里 `direction` 那一支**（⛔ 原文一字未删）：`direction` **已接线**、`pan` **仍未做**（见下面「⭐ 播放方向（`direction`，任务单 `#113`）」一节）　⭐ ⭐ **追加修订段（任务单 `T-FIX-282`）—— 被修订的是本行里的循环那一支**（⛔ 原文一字未删）：`loop_count` / `loop_crossfade` **已接线** —— [`PreparedRegion`] 承载 `loop_count` / `loop_crossfade_frames`（解析在 `yeban-sfz` 里；`loop_count` 缺省 0 ＝ 无限，`loop_count=3` ⇒ 循环部分播 4 次 ＋ 尾巴；`loop_crossfade` 缺省 0 ＝ 无淡化）；[`SfzVoicePool`] 池级旁表 `loop_wraps` / `pending_loop_wraps` 记已播回绕次数（⛔ 声部仍 40 B ＋0）；回绕当且仅当 `loop_count == 0 || wraps < loop_count`；淡化只做正向、等功率 sqrt 曲线（见 [`mix_span_into`] 的文档）；`loop_crossfade == 0` ⇒ 与旧输出逐位相同。见判据 `C1`～`C9`（`tests/sfz_loop_count_crossfade.rs`）　⭐ ⭐ **追加修订段（任务单 `T-FIX-645`）—— 被修订的是本行里的循环那一支**（⛔ 原文一字未删）：`count` **已接线**（SFZ v1；整段重复，不是循环窗口） —— `yeban-sfz` 的 [`Region::count`](yeban_sfz::instrument::Region::count) 是独立字段（`count=0` 取 ARIA 口径 ＝ 未给出）；[`PreparedRegion`] 承载生效值 `count`（`None` ⇒ 只播一次）；[`SfzVoicePool`] 池级旁表 `count_plays` / `pending_count_plays` 记已播遍数、`count_restart` / `pending_count_restart` 记重播起点（⛔ 声部仍 40 B ＋0）；整段共播 `count` 次、生效模式强制 `one_shot`、包络重播不重新触发（见 [`mix_span_into`] 的文档）；`count` 与显式 `loop_mode` / `loop_count` 冲突时 `count` 赢。见判据 `K1`～`K10`（`tests/sfz_count.rs`） |
+//! | ⑧ | ⭐ **循环**（`loop_mode` / `loop_start` / `loop_end`） | ⭐ **本单已接线**（任务 `#91`：`PreparedRegion` 承载三个字段 ＋ [`mix_span_into`] 回绕；三条路共用唯一归约 [`reduce_loop_window`]）。⚠ 沿革：本行原文是"`loop_window` / `direction` / `pan` / `off_mode` 未做（读数在 `PlaybackSpec` 里，摊平表未携带）" ⇒ 循环已做；⭐ **任务 `#97` 把 `loop_end == pcm_len` 那一档从"不循环"改成"循环 ＋ 插值钳位"**（见下面"`loop_end == pcm_len`"一节）；`off_mode` 已由任务 `#94` 接线（⭐ 但**只作用于 `off_by` 关断**，见下面"独占组"一节），`direction` / `pan` **仍未做**，拆到⑩　⭐ ⭐ **追加修订段（任务单 `#113`）—— 被修订的是本行尾句里 `direction` 那一支**（⛔ 原文一字未删）：`direction` **已接线**、`pan` **仍未做**（见下面「⭐ 播放方向（`direction`，任务单 `#113`）」一节）　⭐ ⭐ **追加修订段（任务单 `T-FIX-282`）—— 被修订的是本行里的循环那一支**（⛔ 原文一字未删）：`loop_count` / `loop_crossfade` **已接线** —— [`PreparedRegion`] 承载 `loop_count` / `loop_crossfade_frames`（解析在 `yeban-sfz` 里；`loop_count` 缺省 0 ＝ 无限，`loop_count=3` ⇒ 循环部分播 4 次 ＋ 尾巴；`loop_crossfade` 缺省 0 ＝ 无淡化）；[`SfzVoicePool`] 池级旁表 `loop_wraps` / `pending_loop_wraps` 记已播回绕次数（⛔ 声部仍 40 B ＋0）；回绕当且仅当 `loop_count == 0 || wraps < loop_count`；淡化只做正向、等功率 sqrt 曲线（见 [`mix_span_into`] 的文档）；`loop_crossfade == 0` ⇒ 与旧输出逐位相同。见判据 `C1`～`C9`（`tests/sfz_loop_count_crossfade.rs`）　⭐ ⭐ **追加修订段（任务单 `T-FIX-645`）—— 被修订的是本行里的循环那一支**（⛔ 原文一字未删）：`count` **已接线**（SFZ v1；整段重复，不是循环窗口） —— `yeban-sfz` 的 [`Region::count`](yeban_sfz::instrument::Region::count) 是独立字段（`count=0` 取 ARIA 口径 ＝ 未给出）；[`PreparedRegion`] 承载生效值 `count`（`None` ⇒ 只播一次）；[`SfzVoicePool`] 池级旁表 `count_plays` / `pending_count_plays` 记已播遍数、`count_restart` / `pending_count_restart` 记重播起点（⛔ 声部仍 40 B ＋0）；整段共播 `count` 次、生效模式强制 `one_shot`、包络重播不重新触发（见 [`mix_span_into`] 的文档）；`count` 与显式 `loop_mode` / `loop_count` 冲突时 `count` 赢。见判据 `K1`～`K10`（`tests/sfz_count.rs`） ⭐ ⭐ **追加修订段（任务单 `T-FIX-392`）**—— 被修订的是 `T-FIX-282` 修订段里"淡化只做正向"那一支（⛔ 原文一字未删）：反向也做交叉淡化，几何与正向镜像（淡化区 `[loop_start, loop_start + xf]`、混入 `position + loop_len` 的窗口尾；等功率 sqrt 对同口径）；`loop_crossfade == 0` ⇒ 与旧输出逐位相同。见判据 `C7`（`tests/sfz_loop_count_crossfade.rs`） |
 //! | ⑨ | ⭐ **多 `sample=` 每区域各播自己** | ⭐ **步 3 已做**：摊平表持 `samples: Vec<PreparedSample>` ＋ [`PreparedRegion::sample_index`] 指路；⚠ 单样本重载 [`PreparedSfz::prepare`] **仍是广播**（键/力度映射对、**音色内容错** ⇒ 读数 `sample_content=broadcast(1)`） |
 //! | ⑩ | `direction` / `pan` | 未做（读数在 `PlaybackSpec` 里，摊平表未携带）。⚠ 沿革：本行原文把 `off_mode` 也列在这里 —— ⭐ **任务 `#94` 已把它接线**（`PreparedRegion` 承载 ＋ `off_by` 关断期用；⛔ 作用面**不含** MIDI note-off），故本行只剩 `direction` / `pan`　⭐ ⭐ **追加修订段（任务单 `#113`）—— 被修订的是本行里 `direction` 那一支**（⛔ 原文一字未删，含上面那句沿革）：`direction` **已接线**、本行只剩 `pan`（见下面「⭐ 播放方向（`direction`，任务单 `#113`）」一节） |
 //!
@@ -4967,6 +4967,9 @@ pub struct PreparedRegion {
     /// 而接缝淡化是逐样本路径的逐帧读数 —— 摊平期一次换算，⛔ 不进逐样本路径）。
     /// 超过窗口长度时在渲染期钳到窗口长。反向（`direction=reverse`）⛔ 不做
     /// 交叉淡化（登记的局限，见 [`mix_span_into`]）。
+    /// ⭐ ⭐ **追加修订段（任务单 `T-FIX-392`）**—— 被修订的是上面这句
+    /// （⛔ 原文一字未删）：反向**也做**交叉淡化（几何见 [`mix_span_into`]
+    /// 的反向接缝段，与正向镜像）。
     loop_crossfade_frames: u32,
     /// ⭐ **起音时长**（`ampeg_attack`，**秒**；规范 Range 0..=100）。
     ///
@@ -9367,6 +9370,8 @@ pub(crate) fn mix_span_into<'a>(
                     // ⭐ 循环次数（T-FIX-282）：与正向同一档闸门（次数耗尽 ⇒ 不回绕、
                     // 位置照常越过下界、按 `source_end` 退休；`0` ⇒ 无限）。
                     // 交叉淡化只做正向（见下面的接缝段与函数文档的登记）。
+                    // ⭐ ⭐ **追加修订段（任务单 `T-FIX-392`）**—— 被修订的是上面这句
+                    // （⛔ 原文一字未删）：反向也在下面的接缝段做淡化（与正向镜像）。
                     && (loop_count == 0 || *loop_wraps < loop_count)
                     && env.as_ref().is_none_or(|run| run.may_wrap(abs_frame))
                 {
@@ -9592,6 +9597,8 @@ pub(crate) fn mix_span_into<'a>(
         // `crossfade.rs` 同一条口径）。混合在插值之后、滤波之前做
         // （与干声同一条信号序）；`xf == 0` / 无窗口 / 反向 / 次数耗尽 /
         // 释放期不回绕 ⇒ 整段跳过、逐位不变。
+        // ⭐ ⭐ **追加修订段（任务单 `T-FIX-392`）**—— 被修订的是上面这句里的
+        // "反向"那一支（⛔ 原文一字未删）：反向在下面一段做淡化，本段仍只做正向。
         // ⚠ `t == 0`（区段首帧）时 `sqrt(1) == 1`、`sqrt(0) == 0` ⇒ 本帧逐位不变；
         // `head_next` 钳到最后一帧（`loop_end == pcm_len` 且 `xf == 窗口长` 时
         // `head_index + 1` 会落在 PCM 之外，⛔ 不越界读）。
@@ -9611,6 +9618,34 @@ pub(crate) fn mix_span_into<'a>(
             let head = pcm[head_index * stride + src_channel] * (1.0 - head_frac)
                 + pcm[head_next * stride + src_channel] * head_frac;
             sample * libm::sqrtf(1.0 - t) + head * libm::sqrtf(t)
+        } else {
+            sample
+        };
+        // ⭐ 循环接缝交叉淡化（反向，T-FIX-392）：正向的镜像 —— 反向播到窗口下侧回绕，
+        // 淡化区是回绕前最后 `xf` 帧 `[loop_start, loop_start + xf]`（按播放顺序），
+        // 混入"窗口尾同偏移"的那一帧（`position + loop_len`，即下一播开头播的那段，
+        // 与正向"窗口头" `position - loop_len` 对偶）。`t == 0`（区段首帧）时恒等；
+        // `t == 1`（回绕前最后一帧）时输出恰为窗口尾 ⇒ 与回绕后第一帧
+        // （`loop_end − 1` 附近）连续；等功率 `sqrt` 对与正向同一条口径。
+        // `xf == 0` / 无窗口 / 正向 / 次数耗尽 / 释放期不回绕 ⇒ 整段跳过、逐位不变。
+        // ⚠ `tail_pos` 钳到最后一帧（`loop_end == pcm_len` 且 `xf == 窗口长` 时
+        // `tail_pos` 会落在 PCM 之外，⛔ 不越界读）。
+        let sample = if crossfade_frames > 0
+            && reverse
+            && let Some((loop_start, loop_len)) = loop_bounds
+            && *position >= loop_start
+            && *position <= loop_start + crossfade_f
+            && (loop_count == 0 || *loop_wraps < loop_count)
+            && env.as_ref().is_none_or(|run| run.may_wrap(abs_frame))
+        {
+            let t = (loop_start + crossfade_f - *position) / crossfade_f;
+            let tail_pos = (*position + loop_len).min(frames.saturating_sub(1) as f32);
+            let tail_index = tail_pos as usize;
+            let tail_frac = tail_pos - tail_index as f32;
+            let tail_next = tail_index.saturating_add(1).min(frames.saturating_sub(1));
+            let tail = pcm[tail_index * stride + src_channel] * (1.0 - tail_frac)
+                + pcm[tail_next * stride + src_channel] * tail_frac;
+            sample * libm::sqrtf(1.0 - t) + tail * libm::sqrtf(t)
         } else {
             sample
         };

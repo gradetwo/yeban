@@ -27,10 +27,10 @@
 //! | C4 | `loop_crossfade=0.01`（480 帧） | 接缝处最大帧间跳变 < 0.5（无淡化是 ≈3.91）；淡化区之前与尾巴**逐位不变**（⛔ 不整体平移） |
 //! | C5 | `one_shot` ＋两者 | 与不写两者**逐位相同**、写 `9599` 帧（`one_shot` 没有循环窗口） |
 //! | C6 | `loop_sustain` ＋ `loop_count=1` | `1000 + 2×4000 + 4599 = 13599`（sustain 也受次数管） |
-//! | C7 | `direction=reverse` ＋ `loop_crossfade` | 与不写淡化**逐位相同**（反向不做淡化，登记的局限） |
+//! | C7 | `direction=reverse` ＋ `loop_crossfade` | 接缝跳变显著低于无淡化基线（反向淡化与正向镜像，T-FIX-392）；次数仍按既有判据 |
 /// | C8 | 实时池（单声道）＋ `loop_count=3` | 最后一帧非零下标恰为 21598，边界反解与 C1 相同 |
 /// | C9 | 实时池（立体声）＋ `loop_count=3` | 左右声道**逐位相同**（双跑快照带回绕计数）＋ 最后一帧非零下标 21598 |
-/// | C10 | 实时池（立体声）＋ `direction=reverse` ＋ `loop_crossfade` | 与不写淡化**逐位相同**、左右声道**逐位相同** ＋ 最后一帧非零下标 21598 |
+/// | C10 | 实时池（立体声）＋ `direction=reverse` ＋ `loop_crossfade` | 接缝跳变显著低于无淡化基线（反向淡化与正向镜像，T-FIX-392）、左右声道**逐位相同** ＋ 最后一帧非零下标 21598 |
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -49,6 +49,13 @@ const LOOP_LEN: usize = LOOP_END - LOOP_START;
 /// 头（`0..LOOP_START`）与尾巴（`LOOP_END..PCM-1`）的帧数。
 const HEAD: usize = LOOP_START;
 const TAIL: usize = PCM - 1 - LOOP_END;
+/// 反向输出布局（`direction=reverse`：从 `PCM − 1` 起播、步进 −1；与 C1 的正向表镜像）。
+/// 尾巴 `9599..=5000` 占 4600 帧（正向尾巴是 `5000..9598` 的 4599 帧 —— 反向首帧
+/// 恰为 9599）；4 播 × 4000；次数耗尽后播头 `999..=1` 的 999 帧（位置 0 那帧
+/// 写不出来，与正向末帧 9599 写不出来对称 —— 停表都在越界前一格触发）⇒ 共 21599 帧
+/// （T-FIX-392 的 C7/C10 用）。
+const REV_TAIL: usize = PCM - LOOP_END;
+const REV_WRITTEN: usize = REV_TAIL + 4 * LOOP_LEN + HEAD - 1;
 /// 块长（池侧判据用）。
 const BLOCK: usize = 512;
 
@@ -250,24 +257,87 @@ fn c6_loop_sustain_honours_the_count() {
     assert_src(&out, HEAD + 2 * LOOP_LEN, LOOP_END, "尾巴起点");
 }
 
-/// ⭐ C7：反向 ＋ 淡化 ⇒ 与不写淡化逐位相同（反向不做交叉淡化，登记的局限）。
+/// C7 的反向边界反解（无淡化参照上；窗口 `[1000, 5000)`、次数 3 ⇒ 尾巴 ＋ 4 播 ＋ 头）。
+fn assert_c7_reverse_boundaries(out: &[f32]) {
+    assert_src(out, 0, PCM - 1, "尾巴第一帧");
+    assert_src(out, REV_TAIL - 1, LOOP_END, "尾巴最后一帧");
+    assert_src(out, REV_TAIL, LOOP_END - 1, "第一播起点");
+    assert_src(out, REV_TAIL + LOOP_LEN - 1, LOOP_START, "第一播末帧");
+    assert_src(
+        out,
+        REV_TAIL + LOOP_LEN,
+        LOOP_END - 1,
+        "第二播起点（第一次回绕）",
+    );
+    assert_src(out, REV_TAIL + 2 * LOOP_LEN, LOOP_END - 1, "第三播起点");
+    assert_src(out, REV_TAIL + 3 * LOOP_LEN, LOOP_END - 1, "第四播起点");
+    assert_src(out, REV_TAIL + 4 * LOOP_LEN - 1, LOOP_START, "第四播末帧");
+    assert_src(
+        out,
+        REV_TAIL + 4 * LOOP_LEN,
+        LOOP_START - 1,
+        "头起点（次数耗尽、不再回绕）",
+    );
+    assert_src(
+        out,
+        REV_WRITTEN - 1,
+        1,
+        "最后一帧（位置 0 写不出来，见 REV_WRITTEN）",
+    );
+}
+
+/// ⭐ C7：反向 ＋ 淡化 ⇒ 接缝跳变显著低于无淡化基线（T-FIX-392：反向淡化与正向镜像）。
 #[test]
-fn c7_reverse_ignores_crossfade_but_honours_the_count() {
+fn c7_reverse_crossfade_softens_the_seam() {
+    let xf_frames = 480usize; // 0.01 s @ 48 kHz。
+    // 第一播淡化区的输出首帧（位置 1480 那帧，`t == 0`）：比正向多一个 −1，
+    // 因为反向把 `t == 1` 的位置 1000 那帧也写出来才回绕。
+    let zone_start = REV_TAIL + LOOP_LEN - xf_frames - 1; // 8119。
     let (written, out) = render(
         "direction=reverse loop_mode=loop_continuous loop_start=1000 loop_end=5000 loop_count=3 loop_crossfade=0.01",
     );
     let (reference_written, reference) = render(
         "direction=reverse loop_mode=loop_continuous loop_start=1000 loop_end=5000 loop_count=3",
     );
-    assert_eq!(written, reference_written, "写入帧数必须相同");
     assert_eq!(
-        out, reference,
-        "⭐ 反向写了 `loop_crossfade` 也按硬切渲染（登记的局限）"
+        written, REV_WRITTEN,
+        "⭐ 反向 `loop_count=3` ⇒ 尾巴 {REV_TAIL} ＋ 4×{LOOP_LEN} ＋ 头 {HEAD} ＝ {REV_WRITTEN} 帧；实得 {written} 帧"
     );
-    // 次数在反向同样生效：有限次数 ⇒ 写入帧数有限（⛔ 不是写满输出）。
+    assert_eq!(written, reference_written, "淡化不改变总帧数");
+    // ① 反向输出布局先钉在无淡化参照上（几何错了这里先报实际值）。
+    assert_c7_reverse_boundaries(&reference);
+    // ② 淡化区段之前逐位不变（区段首帧 `t == 0` 时淡化恰为恒等）。
+    assert_eq!(
+        out[..=zone_start],
+        reference[..=zone_start],
+        "⭐ 淡化区段之前（含首帧）必须**逐位不变**"
+    );
+    // ③ 次数耗尽后的头逐位不变（第四播结束时不再回绕 ⇒ 也不再淡化）。
+    let head_start = REV_TAIL + 4 * LOOP_LEN;
+    assert_eq!(
+        out[head_start..written],
+        reference[head_start..written],
+        "⭐ 头必须**逐位不变**"
+    );
+    // ④ 接缝处最大帧间跳变：无淡化 ≈ 3.91（`pcm[4999] − pcm[1000]`），
+    // 有淡化必须显著低于它（与正向 C4 同一条 0.5 线）。
+    let seam = |buf: &[f32]| {
+        (zone_start..REV_TAIL + 2 * LOOP_LEN)
+            .map(|t| (buf[t + 1] - buf[t]).abs())
+            .fold(0.0f32, f32::max)
+    };
+    let with_xf = seam(&out);
+    let without_xf = seam(&reference);
+    println!(
+        "[T-FIX-392/C7] seam max |Δ|: without crossfade = {without_xf:.4}, with 0.01 s crossfade = {with_xf:.4}"
+    );
     assert!(
-        written < OUT,
-        "⭐ 反向 `loop_count=3` 也必须停绕、自然结束；实得 {written} 帧"
+        without_xf > 3.0,
+        "⭐ 无淡化基线必须真的有硬切（接缝跳变 {without_xf}，预期 > 3.0）"
+    );
+    assert!(
+        with_xf < 0.5,
+        "⭐ 有淡化时接缝跳变必须显著低于基线：实得 {with_xf}（基线 {without_xf}）"
     );
 }
 
@@ -349,18 +419,17 @@ fn c9_stereo_pool_left_and_right_agree_on_loop_count() {
 }
 
 /// ⭐ C10：实时池（立体声）＋ `direction=reverse` ＋ `loop_crossfade` ⇒
-/// 与不写淡化逐位相同、左右声道逐位相同、次数语义与 C7/C9 一致。
+/// 接缝跳变显著低于无淡化基线、左右声道逐位相同、次数语义与 C7/C9 一致。
 ///
-/// 立体声池是 C7（单声道离线反向）与 C9（立体声池正向）的交叉点：反向不做淡化
-/// 这一登记的局限（见 C7）必须在双跑快照的立体声腿上同样成立 —— 若右遍的快照
-/// 漏带回绕计数或淡化状态，两声道会在回绕点分家；若反向腿误接淡化，写了淡化的
-/// 渲染会与不写淡化的逐位不同。实测行为（本单钉住）：反向 ＋ 淡化 ＝ 硬切，
-/// 与不写淡化逐位相同；次数语义与 C7 相同（有限次数 ⇒ 自然结束，声部退休）。
+/// 立体声池是 C7（单声道离线反向）与 C9（立体声池正向）的交叉点：反向淡化
+/// （T-FIX-392）必须在双跑快照的立体声腿上同样成立 —— 若右遍的快照
+/// 漏带回绕计数或淡化状态，两声道会在回绕点分家；淡化区段之前逐位不变，
+/// 接缝被软化。次数语义与 C7 相同（有限次数 ⇒ 自然结束，声部退休）。
 /// 反向覆盖源 9599…1（区间含 `PCM-1`、不含源 0 —— 与正向末帧源 `PCM-2`
 /// 不对称，见 `reduce_travel` 的反向起止），故末帧是源 1、最后一帧非零下标
 /// 与 C9 相同（21598）；反向首帧是源 9599（`PCM-1`）。
 #[test]
-fn c10_stereo_pool_reverse_ignores_crossfade() {
+fn c10_stereo_pool_reverse_crossfade_softens_the_seam() {
     let render_stereo = |ops: &str| -> (Vec<f32>, Vec<f32>) {
         let text = format!("<region> sample=a.wav key=60 pitch_keycenter=60 {ops}");
         let plan = prepare(&text, &stereo_ramp());
@@ -397,10 +466,33 @@ fn c10_stereo_pool_reverse_ignores_crossfade() {
         left_plain, right_plain,
         "⭐ 立体声反向双跑的左右声道必须**逐位相同**（不写淡化的一路）"
     );
-    // ② 反向 ＋ 淡化 ⇒ 与不写淡化逐位相同（登记的局限，见 C7）。
+    // ② 反向 ＋ 淡化 ⇒ 接缝跳变显著低于无淡化基线（T-FIX-392：反向淡化与正向镜像）。
+    // 立体声腿与 C7/C10 单声道同一份接缝语义：淡化区段之前逐位不变、接缝被软化。
+    let xf_frames = 480usize; // 0.01 s @ 48 kHz。
+    let zone_start = REV_TAIL + LOOP_LEN - xf_frames - 1; // 8119，与 C7 同一个区。
+    let seam = |buf: &[f32]| {
+        (zone_start..REV_TAIL + 2 * LOOP_LEN)
+            .map(|t| (buf[t + 1] - buf[t]).abs())
+            .fold(0.0f32, f32::max)
+    };
+    let with_xf = seam(&left_xf);
+    let without_xf = seam(&left_plain);
+    println!(
+        "[T-FIX-392/C10-stereo] seam max |Δ|: without crossfade = {without_xf:.4}, with 0.01 s crossfade = {with_xf:.4}"
+    );
+    assert!(
+        without_xf > 3.0,
+        "⭐ 无淡化基线必须真的有硬切（接缝跳变 {without_xf}，预期 > 3.0）"
+    );
+    assert!(
+        with_xf < 0.5,
+        "⭐ 有淡化时接缝跳变必须显著低于基线：实得 {with_xf}（基线 {without_xf}）"
+    );
+    // 淡化区段之前逐位不变（区段首帧 `t == 0` 时淡化恰为恒等）。
     assert_eq!(
-        left_xf, left_plain,
-        "⭐ 立体声反向写了 `loop_crossfade` 也按硬切渲染（登记的局限）"
+        left_xf[..=zone_start],
+        left_plain[..=zone_start],
+        "⭐ 淡化区段之前（含首帧）必须**逐位不变**"
     );
     // ③ 次数在立体声反向同样生效：有限次数 ⇒ 自然结束（⛔ 不是写满输出）。
     // 反向播完全程 ＝ 尾巴 ＋ 4×窗口 ＋ 头（共 21599 帧），覆盖源 9599…1。
@@ -414,4 +506,50 @@ fn c10_stereo_pool_reverse_ignores_crossfade() {
     assert_src(&left_xf, 0, PCM - 1, "反向首帧");
     // 反向末帧是源 1（最后一帧非零下标 21598 的另一面）。
     assert_src(&left_xf, HEAD + 4 * LOOP_LEN + TAIL - 1, 1, "反向末帧");
+}
+
+/// ⭐ C10：实时池（单声道）反向淡化与离线路同一份接缝语义（T-FIX-392）。
+#[test]
+fn c10_realtime_pool_reverse_crossfade_softens_the_seam() {
+    let xf_frames = 480usize; // 0.01 s @ 48 kHz。
+    let zone_start = REV_TAIL + LOOP_LEN - xf_frames - 1; // 8119，与 C7 同一个区。
+    let plan = prepare(
+        "<region> sample=a.wav key=60 pitch_keycenter=60 direction=reverse loop_mode=loop_continuous loop_start=1000 loop_end=5000 loop_count=3 loop_crossfade=0.01",
+        &ramp(),
+    );
+    let reference_plan = prepare(
+        "<region> sample=a.wav key=60 pitch_keycenter=60 direction=reverse loop_mode=loop_continuous loop_start=1000 loop_end=5000 loop_count=3",
+        &ramp(),
+    );
+    let out = render_pool_mono(&plan);
+    let reference = render_pool_mono(&reference_plan);
+    let last_nonzero = out.iter().rposition(|v| *v != 0.0).expect("必须出声");
+    assert_eq!(
+        last_nonzero,
+        REV_WRITTEN - 1,
+        "⭐ 最后一帧非零下标必须是头末帧；实得 {last_nonzero}"
+    );
+    assert_eq!(
+        out[..=zone_start],
+        reference[..=zone_start],
+        "⭐ 淡化区段之前（含首帧）必须**逐位不变**"
+    );
+    let seam = |buf: &[f32]| {
+        (zone_start..REV_TAIL + 2 * LOOP_LEN)
+            .map(|t| (buf[t + 1] - buf[t]).abs())
+            .fold(0.0f32, f32::max)
+    };
+    let with_xf = seam(&out);
+    let without_xf = seam(&reference);
+    println!(
+        "[T-FIX-392/C10] seam max |Δ|: without crossfade = {without_xf:.4}, with 0.01 s crossfade = {with_xf:.4}"
+    );
+    assert!(
+        without_xf > 3.0,
+        "⭐ 无淡化基线必须真的有硬切（接缝跳变 {without_xf}，预期 > 3.0）"
+    );
+    assert!(
+        with_xf < 0.5,
+        "⭐ 有淡化时接缝跳变必须显著低于基线：实得 {with_xf}（基线 {without_xf}）"
+    );
 }
