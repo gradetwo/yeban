@@ -22,18 +22,20 @@ reference.
 
 \subsection{Why this chapter does not copy the full table}
 
-The policy table evolves: it marks row by row which keys are implemented and which are
-"bound but not yet implemented" in the host. A hand-copied table goes stale quickly and
-can turn "not implemented" into "available". So this chapter does only two things:
+The policy table evolves: every row states whether its key is implemented, and any
+future row for a key that is "bound but not yet implemented" in the host will be marked
+row by row as well. A hand-copied table goes stale quickly and can misstate a key's
+status. So this chapter does only two things:
 explain the canonical key notation, and pick out high-frequency operations by workflow.
 
 \subsection{Canonical notation and platform folding}
 
 The table keeps the cross-platform canonical form \texttt{Cmd/Ctrl+}: on macOS it
 renders as \texttt{Cmd+}, elsewhere as \texttt{Ctrl+}. So \texttt{Ctrl+S} on Windows
-and \texttt{Cmd+S} on macOS are the same canonical binding. A key marked "(not
-implemented)" is bound and resolves to an action, but the host has no implementation
-yet and rejects the press — the key is not broken.
+and \texttt{Cmd+S} on macOS are the same canonical binding. If a key is ever marked
+"(not implemented)", it is bound and resolves to an action, but the host has no
+implementation yet and rejects the press — the key is not broken. No such marked row
+exists in the current version.
 
 \section{Common Keys by Workflow}
 
