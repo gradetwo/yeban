@@ -37,8 +37,11 @@
 git clone https://github.com/gradetwo/yeban.git
 cd yeban
 
-# 2. 运行完整工作区单元测试与属性测试
-cargo test --workspace
+# 2. 按受影响的 crate 运行单元测试与属性测试
+cargo test -p <crate>
+
+# 注意：本机勿用 `--workspace` 全量形态（AGENTS.md §5 禁止本机全量构建，
+# 守卫脚本 scripts/dev/cargo-local.sh 会直接拒绝）；完整工作区测试交给 CI。
 
 # 3. 运行代码格式化与 Clippy 静态检查
 cargo fmt --all -- --check
