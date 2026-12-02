@@ -1,0 +1,5 @@
+# T-FIX-142 元判据白名单（tests/contract_surface_meta.rs）。
+# 一行一条：file.rs::fn_name  # 降级理由
+# 只有「名字含行为动词、但函数体确实只能做源码契约断言」的用例才允许进来，
+# 且必须写清为什么不能恢复成 build_live_ui_with / live:: 的真实断言。
+arrangement_ruler_seek.rs::contract_arrangement_source_routes_clicks_to_the_shared_seek_entry  # 名字含 routes_ 但以 contract_ 开头、体为静态接线断言：三处 ruler-seek 调用点必须共享同一入口；点击行为本身由活窗口 seek 判据另行看守，本用例只钉接线
