@@ -49,7 +49,7 @@ use std::time::Duration;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{
     BufferSize, Device, Host, SampleFormat, StreamConfig, SupportedBufferSize,
-    SupportedStreamConfigRange,
+    SupportedStreamConfig, SupportedStreamConfigRange,
 };
 use thiserror::Error;
 use yeban_model::YebanProjectV1;
@@ -2995,6 +2995,66 @@ impl TestToneState {
     }
 }
 
+/// ⭐ **测试音配置选择**（T-FIX-2004537）：默认配置不是 `f32` 时，从
+/// `supported_output_configs()` 里挑一条可用的 `f32` 配置 —— 非 Windows 的
+/// 默认声卡是整数格式时，测试音不再直接判死。
+///
+/// 选择优先级（逐级降，第一级命中即返回）：
+/// 1. 默认配置已是 `f32` 且采样率非零 ⇒ 原样使用（不扰动设备默认）；
+/// 2. `f32` 范围里“默认通道数 + 默认采样率”；
+/// 3. 任一通道数，只要采样率落在范围内；
+/// 4. 同通道数范围的最大采样率；
+/// 5. 首个 `f32` 范围的最大采样率。
+///
+/// ⛔ 不做样本格式转换：一条 `f32` 范围都没有 ⇒
+/// [`DeviceError::UnsupportedSampleFormat`]（响亮拒绝，不静默换格式）。
+#[cfg(not(windows))]
+fn select_test_tone_config(
+    default_config: &SupportedStreamConfig,
+    supported: &[SupportedStreamConfigRange],
+) -> Result<SupportedStreamConfig, DeviceError> {
+    if default_config.sample_format() == SampleFormat::F32 && default_config.sample_rate() > 0 {
+        return Ok(*default_config);
+    }
+
+    let f32_ranges: Vec<SupportedStreamConfigRange> = supported
+        .iter()
+        .copied()
+        .filter(|range| range.sample_format() == SampleFormat::F32 && range.max_sample_rate() > 0)
+        .collect();
+    let Some(first) = f32_ranges.first().copied() else {
+        return Err(DeviceError::UnsupportedSampleFormat {
+            format: default_config.sample_format(),
+        });
+    };
+
+    let preferred_rate = default_config.sample_rate().max(1);
+    let preferred_channels = default_config.channels();
+
+    for range in &f32_ranges {
+        if range.channels() == preferred_channels
+            && let Some(config) = range.try_with_sample_rate(preferred_rate)
+        {
+            return Ok(config);
+        }
+    }
+
+    for range in &f32_ranges {
+        if let Some(config) = range.try_with_sample_rate(preferred_rate) {
+            return Ok(config);
+        }
+    }
+
+    if let Some(range) = f32_ranges
+        .iter()
+        .find(|range| range.channels() == preferred_channels)
+    {
+        return Ok(range.with_max_sample_rate());
+    }
+
+    Ok(first.with_max_sample_rate())
+}
+
 /// ⭐ **测试音回调体**（T-FIX-71）：与 [`render_callback`] 同款理由抽成
 /// 具名函数 —— "往测试音里多加一点事"从此是可被判据执行的对象。
 ///
@@ -3074,7 +3134,9 @@ impl TestToneHandle {
 ///
 /// 配置口径：用设备的**默认输出配置**（采样率/通道数/格式），⛔ 不走工程
 /// 协商 —— 测试音要测的是"这台设备本身通不通"，与工程采样率无关。
-/// 格式不是 `f32` ⇒ [`DeviceError::UnsupportedSampleFormat`]（响亮拒绝，
+/// 默认配置不是 `f32` 时（非 Windows 的整数格式声卡），从设备支持列表里挑
+/// 一条 `f32` 配置（[`select_test_tone_config`]，T-FIX-2004537）；一条 `f32`
+/// 配置都没有 ⇒ [`DeviceError::UnsupportedSampleFormat`]（响亮拒绝，
 /// ⛔ 不静默换格式）。指定的设备不在场 ⇒
 /// [`DeviceError::NamedOutputDeviceUnavailable`]（点名，⛔ 不回退默认）。
 ///
@@ -3084,8 +3146,8 @@ impl TestToneHandle {
 /// # Errors
 ///
 /// - [`DeviceError::NoDefaultOutputDevice`] / [`DeviceError::NamedOutputDeviceUnavailable`]：选设备失败；
-/// - [`DeviceError::UnsupportedSampleFormat`]：默认配置不是 `f32`；
-/// - [`DeviceError::Backend`]：读配置 / 建流被后端拒绝。
+/// - [`DeviceError::UnsupportedSampleFormat`]：默认配置不是 `f32` 且设备没有任何 `f32` 支持配置；
+/// - [`DeviceError::Backend`]：读配置 / 枚举配置 / 建流被后端拒绝。
 pub fn play_test_tone(device_name: Option<&str>) -> Result<TestToneHandle, DeviceError> {
     let device_name = device_name.map(str::to_owned);
     let (commands_tx, commands_rx) = std::sync::mpsc::channel();
@@ -3165,13 +3227,16 @@ fn open_test_tone_on_backend(device_name: Option<&str>) -> Result<OpenedTestTone
     let host = cpal::default_host();
     let device: Device = select_output_device(&host, device_name)?;
     let device_name = device.to_string();
-    let config = device.default_output_config()?;
-    let sample_format = config.sample_format();
-    if sample_format != SampleFormat::F32 {
-        return Err(DeviceError::UnsupportedSampleFormat {
-            format: sample_format,
-        });
-    }
+    let default_config = device.default_output_config()?;
+    let config = if default_config.sample_format() == SampleFormat::F32
+        && default_config.sample_rate() > 0
+    {
+        default_config
+    } else {
+        let supported: Vec<SupportedStreamConfigRange> =
+            device.supported_output_configs()?.collect();
+        select_test_tone_config(&default_config, &supported)?
+    };
     let stream_config = StreamConfig {
         channels: config.channels(),
         sample_rate: config.sample_rate(),
@@ -3403,6 +3468,85 @@ mod tests {
         assert!(
             data.iter().all(|value| value.is_finite()),
             "不得写出 NaN/inf"
+        );
+    }
+
+    /// ⭐⭐ **判据（T-FIX-2004537，配置选择·正向腿）**：默认配置是 I16、但设备
+    /// 支持列表里有 `f32` 范围时，测试音必须选中 `f32`（而不是沿用默认 I16
+    /// 直接判死），并保留默认采样率与通道数。
+    #[cfg(not(windows))]
+    #[test]
+    fn test_tone_config_selection_prefers_supported_f32_over_non_f32_default() {
+        let default_config =
+            SupportedStreamConfig::new(2, 48_000, SupportedBufferSize::Unknown, SampleFormat::I16);
+        let supported = [
+            fake_range(
+                2,
+                44_100,
+                48_000,
+                SupportedBufferSize::Unknown,
+                SampleFormat::I16,
+            ),
+            fake_range(
+                2,
+                44_100,
+                48_000,
+                SupportedBufferSize::Unknown,
+                SampleFormat::F32,
+            ),
+        ];
+        let selected = select_test_tone_config(&default_config, &supported)
+            .expect("存在 F32 支持配置时必须选中，不能按默认 I16 拒绝");
+        assert_eq!(selected.sample_format(), SampleFormat::F32);
+        assert_eq!(selected.sample_rate(), 48_000);
+        assert_eq!(selected.channels(), 2);
+    }
+
+    /// **判据（T-FIX-2004537，配置选择·默认已是 `f32`）**：默认 `f32` 配置
+    /// 原样返回 —— 不走支持列表、不改采样率/通道数。
+    #[cfg(not(windows))]
+    #[test]
+    fn test_tone_config_selection_keeps_f32_default_untouched() {
+        let default_config =
+            SupportedStreamConfig::new(2, 44_100, SupportedBufferSize::Unknown, SampleFormat::F32);
+        let supported = [fake_range(
+            2,
+            44_100,
+            48_000,
+            SupportedBufferSize::Unknown,
+            SampleFormat::I16,
+        )];
+        let selected = select_test_tone_config(&default_config, &supported)
+            .expect("默认已是 F32 时必须原样使用");
+        assert_eq!(selected.sample_format(), SampleFormat::F32);
+        assert_eq!(selected.sample_rate(), 44_100);
+        assert_eq!(selected.channels(), 2);
+    }
+
+    /// **判据（T-FIX-2004537，配置选择·反向腿）**：默认不是 `f32` 且支持列表
+    /// 也没有 `f32` ⇒ 必须点名 `UnsupportedSampleFormat`（⛔ 不静默换格式）。
+    #[cfg(not(windows))]
+    #[test]
+    fn test_tone_config_selection_rejects_when_no_f32_range_exists() {
+        let default_config =
+            SupportedStreamConfig::new(2, 44_100, SupportedBufferSize::Unknown, SampleFormat::I16);
+        let supported = [fake_range(
+            2,
+            44_100,
+            48_000,
+            SupportedBufferSize::Unknown,
+            SampleFormat::I16,
+        )];
+        let error = select_test_tone_config(&default_config, &supported)
+            .expect_err("没有 F32 支持配置时必须响亮拒绝");
+        assert!(
+            matches!(
+                error,
+                DeviceError::UnsupportedSampleFormat {
+                    format: SampleFormat::I16
+                }
+            ),
+            "错误必须是点名的 UnsupportedSampleFormat(I16)，实际 {error:?}"
         );
     }
 
