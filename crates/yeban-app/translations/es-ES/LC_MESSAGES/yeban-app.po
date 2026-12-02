@@ -2805,3 +2805,18 @@ msgstr "Ranura vacía"
 
 msgid "逐格激发状态"
 msgstr "Estado de lanzamiento por celda"
+
+msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
+msgstr "Mostrar / ocultar carriles de automatización (Ctrl+Shift+A)"
+
+msgid "淡入一步"
+msgstr "Fundido de entrada de un paso"
+
+msgid "淡出一步"
+msgstr "Fundido de salida de un paso"
+
+msgid "节拍器开关 (Cmd/Ctrl+Alt+N)"
+msgstr "Activar/desactivar metrónomo (Cmd/Ctrl+Alt+N)"
+
+msgid "轨道 {} 推子数值（dB）"
+msgstr "Valor del fader de la pista {} (dB)"

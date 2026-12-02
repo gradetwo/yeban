@@ -2805,3 +2805,18 @@ msgstr "Emplacement vide"
 
 msgid "逐格激发状态"
 msgstr "État de lancement par cellule"
+
+msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
+msgstr "Afficher / masquer les voies d'automatisation (Ctrl+Shift+A)"
+
+msgid "淡入一步"
+msgstr "Fondu d'entrée d'un pas"
+
+msgid "淡出一步"
+msgstr "Fondu de sortie d'un pas"
+
+msgid "节拍器开关 (Cmd/Ctrl+Alt+N)"
+msgstr "Activer/désactiver le métronome (Cmd/Ctrl+Alt+N)"
+
+msgid "轨道 {} 推子数值（dB）"
+msgstr "Valeur du fader de la piste {} (dB)"
