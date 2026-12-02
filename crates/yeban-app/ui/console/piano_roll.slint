@@ -111,6 +111,20 @@ export component PianoRoll inherits Rectangle {
     // 上报（`velocity-lane.y`），⛔ 宿主不在自己那边手写 `height - 44` —— 那会变成第二份
     // 布局算术（帧原点那一族，见 `tests/tool_matrix_wiring.rs` 的禁用常量表）。
     out property <length> velocity-lane-top: velocity-lane.y;
+    // `[T-FIX-2004690 / D5]` 网格画布的**真实高度/宽度**：宿主按它裁掉整块落在网格外
+    // 的音符、并按网格宽（不是整窗宽）算横向视口；它也是 `roll-rows` 的同一份几何来源。
+    // 窗口/下坞一变，`changed` 把新几何上报给宿主；首帧 `init` 主动报一次，避免
+    // 首次 `apply_view` 读到 0 而跳过过滤。
+    out property <length> grid-height: roll_grid.height;
+    callback grid-height-changed(length);
+    out property <length> grid-width: roll_grid.width;
+    callback grid-width-changed(length);
+    init => {
+        root.grid-height-changed(self.grid-height);
+        root.grid-width-changed(self.grid-width);
+    }
+    changed grid-height => { root.grid-height-changed(self.grid-height); }
+    changed grid-width => { root.grid-width-changed(self.grid-width); }
     in property <[length]> note-ys: [];
     in property <[length]> note-widths: [];
     in property <[string]> tool-names: ["select", "pencil", "knife", "velocity", "eraser"];
@@ -581,7 +595,7 @@ export component PianoRoll inherits Rectangle {
         }
     }
     // ---------------------------------------------------------------- 卷帘网格 (高对比黑白键背景 + 清晰格线)
-    Rectangle {
+    roll_grid := Rectangle {
         x: 56px;
         y: 28px;
         width: parent.width - 56px;

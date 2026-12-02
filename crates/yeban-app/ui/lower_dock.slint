@@ -101,6 +101,9 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <int> selected-note-id: 1;
     in-out property <bool> scale-folded: true;
     in-out property <length> playhead-px: 0px;
+    // `[T-FIX-2004690 / D5]` 卷帘网格真实几何（由 PianoRoll 布局上报，宿主据此裁音符）。
+    callback piano-roll-grid-height-changed(length);
+    callback piano-roll-grid-width-changed(length);
 
     in-out property <[PianoStepRow]> piano-rows: [
         { pitch_name: "C4 (Root)", is_root: true,  step0: true,  step1: false, step2: false, step3: true,  step4: false, step5: true,  step6: false, step7: false, step8: true,  step9: false, step10: false, step11: true,  step12: false, step13: true,  step14: false, step15: false },
@@ -3182,6 +3185,8 @@ export component UnifiedLowerDock inherits Rectangle {
             // PANE: 真实钢琴卷帘（与旧控制台同一条投影与同一条编辑链路）
             if root.active-tab == "pianoroll" : PianoRoll {
                 vertical-stretch: 1;
+                grid-height-changed(h) => { root.piano-roll-grid-height-changed(h); }
+                grid-width-changed(w) => { root.piano-roll-grid-width-changed(w); }
                 note-ulids: root.note-ulids;
                 velocities: root.note-velocities;
                 note-positions: root.note-positions;

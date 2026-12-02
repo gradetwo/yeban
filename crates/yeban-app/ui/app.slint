@@ -918,6 +918,10 @@ export component MainWindow inherits Window {
     in-out property <float> roll-scroll-x: 0.0;
     in-out property <int> roll-ticks-per-pixel: 30;
     in-out property <length> roll-velocity-lane-top: 0px;
+    // `[T-FIX-2004690 / D5]` 钢琴卷帘网格画布的真实几何（由 PianoRoll 布局上报）。
+    // 0 表示窗口尚未布局（启动首帧）⇒ 宿主保持旧行为，等下一次带几何的投影再收窄。
+    in-out property <length> piano-roll-grid-height: 0px;
+    in-out property <length> piano-roll-grid-width: 0px;
     in-out property <string> routing-count-label: "";
     in-out property <bool> routing-create-available: false;
     in-out property <bool> routing-delete-available: false;
@@ -2691,6 +2695,8 @@ export component MainWindow inherits Window {
                 asset-pool-details: root.asset-pool-details;
                 import-audio => { root.import-audio(); }
                 console-maximized: root.console-maximized;
+                piano-roll-grid-height-changed(h) => { root.piano-roll-grid-height = h; }
+                piano-roll-grid-width-changed(w) => { root.piano-roll-grid-width = w; }
                 // ⭐ T-FIX-998：宿主已按 ViewState 写入真实发送电平（无发送时空数组）。
                 send-gain-labels: root.send-gain-labels;
                 send-destination-names: root.send-destination-names;

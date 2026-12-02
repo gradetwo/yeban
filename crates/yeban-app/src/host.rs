@@ -235,15 +235,25 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     // 位置**相对视口**（投影侧已减去 `scroll_x`）⇒ `.slint` 不做位置算术, 事件路径传 0.0。
     // ⭐ `[UI-NOTE-001]` 的"当前编辑片段"：选中的剪辑摆放决定**作用域**（片段池条目身份）；
     // 没有选中（空串 / 过期身份）⇒ `None` ⇒ 片段池全部音符，与作用域落地之前逐项相同。
-    // ⭐ T-FIX-435：绘制注入也必须尊重**纵向**音高窗口（与全选/框选同一口径）。
-    // 只按水平窗口过滤会把当前 16 条泳道之外的音符也注入绘制数组，它们的 `ys`
-    // 经 `pitch_lane_with_base` 折叠到顶/底边道，画在可见泳道里。
-    let pitch_window = roll_visible_pitch_window(ui);
+    // D5 横向同口径：卷帘音符只在 `piano-roll-grid` 画布内可见，左侧琴键/工具栏占掉的
+    // 宽度不属于可绘制区。按整窗宽裁会把右沿被网格裁掉的音符也留在注入数组里。
+    // 布局尚未落定（grid-width=0）⇒ 退回调用方给的窗口宽。
+    let roll_viewport_width = {
+        let grid_width = ui.get_piano_roll_grid_width();
+        if grid_width.is_finite() && grid_width > 0.0 {
+            (grid_width - crate::bridge::NOTE_ORIGIN_X_PX).max(0.0)
+        } else {
+            viewport_width
+        }
+    };
+    // D1：窗口外音高先裁掉，⛔ 不能交给 `pitch_lane_with_base` 的 saturating_sub
+    // 钳到 0/15 边道 —— 那会让窗外低音叠在底行、看起来像“有音符但全是同一条”。
+    let pitch_range = roll_visible_pitch_window(ui);
     let visible = view.visible_notes_scoped(
         scroll_x,
-        viewport_width,
+        roll_viewport_width,
         roll_scope(ui, view),
-        Some(pitch_window),
+        Some(pitch_range),
     );
     let mut visible = if roll_scope(ui, view).is_some() {
         visible
@@ -274,18 +284,26 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
             .map(|id| id.to_string())
             .collect()
     };
-    let flags = crate::input::flags_for_ids(&selected_ulids, &visible.ulids);
-    ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
-    // 把偏移留在界面对象上：撤销刷新要复用同一个值（账本第 200/201 轮）。
-    ui.set_roll_scroll_x(scroll_x);
-    let (min_tick, max_tick) = view.visible_tick_range(scroll_x, viewport_width);
-    ui.set_roll_min_tick(tick_to_i32_saturating(min_tick));
-    ui.set_roll_max_tick(tick_to_i32_saturating(max_tick));
-    // 纵向基音平移后的 ys（纵向滚轮/八度平移只改 base，⛔ 不改偏移）。
+    // 纵向投影必须在选区标志之前完成：D5 的网格裁剪会改变数组长度，晚裁会把
+    // `note-selected` 与音符数组错位。
     let roll_base = roll_base_pitch(ui);
     if roll_base != crate::bridge::PITCH_LANE_BASE {
         view.reproject_note_ys_with_base(&visible.ulids, &mut visible.ys, roll_base);
     }
+    // D5：网格实际高度可能只放得下 3–15 行（`.slint` 的 `roll-rows` 自适应）。
+    // 只注入完整落在网格画布里的音符框；`clip: true` 只裁显示，不裁控件树/
+    // 无障碍树，不能靠它。
+    visible.retain_note_boxes_within(
+        ui.get_piano_roll_grid_height(),
+        crate::bridge::NOTE_BLOCK_HEIGHT_PX,
+    );
+    let flags = crate::input::flags_for_ids(&selected_ulids, &visible.ulids);
+    ui.set_note_selected(slint::ModelRc::new(slint::VecModel::from(flags)));
+    // 把偏移留在界面对象上：撤销刷新要复用同一个值（账本第 200/201 轮）。
+    ui.set_roll_scroll_x(scroll_x);
+    let (min_tick, max_tick) = view.visible_tick_range(scroll_x, roll_viewport_width);
+    ui.set_roll_min_tick(tick_to_i32_saturating(min_tick));
+    ui.set_roll_max_tick(tick_to_i32_saturating(max_tick));
     ui.set_note_ulids(strings(&visible.ulids));
     ui.set_note_velocities(lengths(&visible.velocities));
     ui.set_note_positions(lengths(&visible.positions));

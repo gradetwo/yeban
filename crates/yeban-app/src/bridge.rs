@@ -329,6 +329,13 @@ pub const PITCH_LANE_HEIGHT_PX: f32 = 14.0;
 /// 每个音符块都溢出 4px，界面上看起来"方块压在水平线上"）。
 pub const NOTE_INSET_Y_PX: f32 = 2.0;
 
+/// 音符块的绘制高度（逻辑像素；与 `piano_roll.slint` 的 `height: 10px` 同源）。
+pub const NOTE_BLOCK_HEIGHT_PX: f32 = 10.0;
+
+/// 网格画布内部音符的横向起点（逻辑像素；与 `tokens.slint` 的 `space-5: 12px` 同源）。
+/// 宿主用 `grid_width - NOTE_ORIGIN_X_PX` 裁横向视口，⛔ 不再拿整窗宽算“已注入”。
+pub const NOTE_ORIGIN_X_PX: f32 = 12.0;
+
 /// T-FIX-1083：卷帘音符的**最小命中容差**（只放大命中矩形，⛔ 不改绘制尺寸）。
 ///
 /// 默认缩放 30 tick/px 下 120 tick 的音符只画 4px 宽，点偏 3px 就落到矩形外 ⇒
@@ -1247,6 +1254,35 @@ impl VisibleNotes {
     pub fn retain_clip_ids(&mut self, allowed: &BTreeSet<&str>) {
         let keep: Vec<usize> = (0..self.ulids.len())
             .filter(|&index| allowed.contains(self.clip_ids[index].as_str()))
+            .collect();
+        if keep.len() == self.ulids.len() {
+            return;
+        }
+        self.clip_ids = keep.iter().map(|&i| self.clip_ids[i].clone()).collect();
+        self.positions = keep.iter().map(|&i| self.positions[i]).collect();
+        self.widths = keep.iter().map(|&i| self.widths[i]).collect();
+        self.ys = keep.iter().map(|&i| self.ys[i]).collect();
+        self.rows = keep.iter().map(|&i| self.rows[i]).collect();
+        self.ulids = keep.iter().map(|&i| self.ulids[i].clone()).collect();
+        self.velocities = keep.iter().map(|&i| self.velocities[i]).collect();
+        self.has_micro_timing = keep.iter().map(|&i| self.has_micro_timing[i]).collect();
+    }
+
+    /// 只保留**完整落在** `[0, grid_height]` 网格画布内的音符块。
+    ///
+    /// 卷帘的网格高度随下坞/力度泳道变化；16 条音高车道按 14px 投影不保证都放得下。
+    /// 不裁会让底行音符框画到网格外（`clip: true` 只裁显示，控件树/无障碍树仍在），
+    /// 而这正是“看不见音符”的最后一层。`grid_height <= 0` / 非有限 ⇒ 窗口尚未布局，
+    /// 保持原样；与 `ys` 同索引集的七条数组一起裁，⛔ 不允许只裁 `ys` 造成下标错位。
+    pub fn retain_note_boxes_within(&mut self, grid_height: f32, note_height: f32) {
+        if !grid_height.is_finite() || grid_height <= 0.0 || note_height <= 0.0 {
+            return;
+        }
+        let keep: Vec<usize> = (0..self.ulids.len())
+            .filter(|&index| {
+                let y = self.ys[index];
+                y.is_finite() && y >= 0.0 && y + note_height <= grid_height
+            })
             .collect();
         if keep.len() == self.ulids.len() {
             return;
