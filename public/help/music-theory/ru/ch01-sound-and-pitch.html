@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Звук и высота тона — Теория музыки — 夜半 Yeban</title>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Звук и высота тона — Теория музыки Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Теория музыки</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Теория музыки Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,173 +12,64 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="звук-и-высота-тона">Звук и высота тона</h1>
-<blockquote>
-<p>凡音之起，由人心生也。人心之动，物使之然也。感于物而动，故形于声。<br />
-All sound arises from the human heart. When the heart is moved, something outside has made it so. Stirred by things, it takes shape as sound.<br />
-<em>Книга ритуалов · Записки о музыке, «Происхождение музыки»</em><br />
-Звук не выдуман из ничего: мир касается сердца, и сердце отвечает. Высота тона — лишь самая слышимая грань этого ответа; частота, длительность, громкость и тембр вместе создают ноту, которую вы слышите.</p>
-</blockquote>
-<h2 class="unnumbered" id="что-вы-сможете-после-этой-главы">Что вы сможете после этой главы</h2>
-<ul>
-<li><p>По заданному названию ноты (C4, A4, F♯3) находить её на клавиатуре фортепиано и на строках высоты тона в пиано-ролле Yeban.</p></li>
-<li><p>Переводить названия нот, частоты и номера MIDI с помощью формулы частоты; знать опорные точки A4 = 440 Гц, среднее до = C4 и MIDI 60 = C4.</p></li>
-<li><p>Объяснять, какие задачи решают октава, полутон и 12-ступенчатый равномерно-темперированный строй, не путая названия нот, сольфеджио и цифровую нотацию.</p></li>
-</ul>
-<h2 id="четыре-измерения-звука">Четыре измерения звука</h2>
+<h1>Звук и высота тона</h1>
+<blockquote class="classquote"><p>凡音之起，由人心生也。人心之动，物使之然也。感于物而动，故形于声。<br>
+All sound arises from the human heart. When the heart is moved, something outside has made it so. Stirred by things, it takes shape as sound.</p><cite>Книга ритуалов · Записки о музыке, «Происхождение музыки»</cite><p class="gloss">Звук не выдуман из ничего: мир касается сердца, и сердце отвечает. Высота тона — лишь самая слышимая грань этого ответа; частота, длительность, громкость и тембр вместе создают ноту, которую вы слышите.</p></blockquote>
+<h2>Что вы сможете после этой главы</h2>
+<ul><li>По заданному названию ноты (C4, A4, F♯3) находить её на клавиатуре фортепиано и на строках высоты тона в пиано-ролле Yeban.</li><li>Переводить названия нот, частоты и номера MIDI с помощью формулы частоты; знать опорные точки A4 = 440 Гц, среднее до = C4 и MIDI 60 = C4.</li><li>Объяснять, какие задачи решают октава, полутон и 12-ступенчатый равномерно-темперированный строй, не путая названия нот, сольфеджио и цифровую нотацию.</li></ul>
+<h2>Четыре измерения звука</h2>
 <p>То, что мы слышим как «одну ноту», имеет как минимум четыре независимых измерения. Теория в основном управляет первыми двумя; запись и сведение — последними двумя.</p>
-<div class="description">
-<p>Насколько высоким или низким кажется звук; определяется его основной частотой. Чем выше частота, тем выше высота тона. Единица — герц (Гц), колебаний в секунду.</p>
-<p>Как долго длится нота. Она задаётся началом и концом ноты и служит сырьём для ритма и метра.</p>
-<p>Насколько громким кажется звук; связана с амплитудой, спектральным распределением и контролем. В Yeban это отображается на громкость, velocity и фейдеры.</p>
-<p>Почему фортепиано и скрипка при одной высоте тона и громкости звучат по-разному: разные соотношения обертонов и огибающие.</p>
-</div>
-<div class="center">
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-<p>Рисунок 1-1. При уменьшении частоты вдвое период удваивается; 220 Гц и 440 Гц отстоят на октаву. Вертикальная ось — нормированная амплитуда, а не уровень звукового давления.</p>
-</div>
+<dl><dt>Высота тона</dt><dd><p>Насколько высоким или низким кажется звук; определяется его основной частотой. Чем выше частота, тем выше высота тона. Единица — герц (Гц), колебаний в секунду.</p></dd><dt>Длительность</dt><dd><p>Как долго длится нота. Она задаётся началом и концом ноты и служит сырьём для ритма и метра.</p></dd><dt>Громкость</dt><dd><p>Насколько громким кажется звук; связана с амплитудой, спектральным распределением и контролем. В Yeban это отображается на громкость, velocity и фейдеры.</p></dd><dt>Тембр</dt><dd><p>Почему фортепиано и скрипка при одной высоте тона и громкости звучат по-разному: разные соотношения обертонов и огибающие.</p></dd></dl>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">440 Hz (A4)</span><span class="diagram-chip">220 Hz (A3)</span></div><figcaption>Рисунок 1-1. При уменьшении частоты вдвое период удваивается; 220 Гц и 440 Гц отстоят на октаву. Вертикальная ось — нормированная амплитуда, а не уровень звукового давления.</figcaption></figure>
 <p>Если защипнуть струну 440 Гц и струну 220 Гц вместе, вы услышите «ту же ноту, только выше и ниже», а не два несвязанных звука. Ухо объединяет частоты с отношением 2:1 в один класс высоты тона, поэтому названия нот повторяются.</p>
-<h2 id="названия-нот-и-клавиатура-фортепиано">Названия нот и клавиатура фортепиано</h2>
+<h2>Названия нот и клавиатура фортепиано</h2>
 <p>Семь белых клавиш фортепиано образуют одну группу и называются по порядку C, D, E, F, G, A, B. Чёрные клавиши стоят между белыми и получают название с диезом (♯) или бемолем (♭): C♯ и D♭ — два названия одной и той же клавиши, энгармоническая пара.</p>
-<div class="center">
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-<p>Рисунок 1-2. Названия нот и номера MIDI в пределах одной октавы. Пиано-ролл Yeban использует то же соглашение C4 = 60, что и эта клавиатура.</p>
-</div>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">MIDI</span><span class="diagram-chip">White keys: C D E F G A B</span><span class="diagram-chip">Black keys: five, named by ♯/♭</span><span class="diagram-chip">C4 = middle C (MIDI 60)</span><span class="diagram-chip">A4 = 440 Hz (MIDI 69)</span></div><figcaption>Рисунок 1-2. Названия нот и номера MIDI в пределах одной октавы. Пиано-ролл Yeban использует то же соглашение C4 = 60, что и эта клавиатура.</figcaption></figure>
 <p>Расстояние между двумя соседними клавишами, включая чёрные, — полутон. Два полутона составляют целый тон. От C до следующего C — восемь белых клавиш и двенадцать полутонов: одна октава. На фортепиано между E и F и между B и C нет чёрной клавиши, поэтому эти пары уже отстоят на полутон; остальные соседние белые клавиши отстоят на целый тон.</p>
-<h2 id="научная-нотация-высоты-тона-и-номера-midi">Научная нотация высоты тона и номера MIDI</h2>
+<h2>Научная нотация высоты тона и номера MIDI</h2>
 <p>Одно и то же название ноты повторяется в каждой октаве, поэтому для однозначности нужен номер. Научная нотация высоты тона называет среднее до C4, затем C5, C6 вверх и C3, C2 вниз. Номер следует за буквой и не меняется при альтерации. Yeban и файлы MIDI используют C4 для среднего до; это совпадает с метками диапазона высоты тона во встроенном руководстве.</p>
 <p>MIDI кодирует высоту тона целым числом от 0 до 127, где среднее до = 60, а A4 = 69. Преобразование:</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>69</mn><mo>+</mo><mn>12</mn><msub><mo>log</mo><mn>2</mn></msub><mspace width="-0.167em"></mspace><mrow><mo stretchy="true" form="prefix">(</mo><mfrac><mi>f</mi><mn>440</mn></mfrac><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mspace width="2.0em"></mspace><mi>f</mi><mo>=</mo><mn>440</mn><mo>×</mo><msup><mn>2</mn><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mi>n</mi><mo>−</mo><mn>69</mn><mo stretchy="true" form="postfix">)</mo></mrow><mi>/</mi><mn>12</mn></mrow></msup><mi>.</mi></mrow><annotation encoding="application/x-tex">n = 69 + 12\log_2\!\left(\frac{f}{440}\right),
-  \qquad
-  f = 440 \times 2^{(n-69)/12}.</annotation></semantics></math></p>
-<p>Здесь <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math> — номер MIDI, а <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>f</mi><annotation encoding="application/x-tex">f</annotation></semantics></math> — частота в Гц. Уравнение <a href="#eq:midi-frequency" data-reference-type="eqref" data-reference="eq:midi-frequency">[eq:midi-frequency]</a> предполагает 12-ступенчатый равномерно-темперированный строй и делает частоту и номер высоты тона взаимно обратимыми. Подстановка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">n=60</annotation></semantics></math> даёт около 261.63 Гц для C4; C5 — 523.25 Гц, ровно вдвое больше.</p>
-<h2 id="двенадцатиступенчатый-равномерно-темперированный-строй">Двенадцатиступенчатый равномерно-темперированный строй</h2>
+<div class="math-block">n = 69 + 12log<sub>2</sub>(<span class="frac"><span class="num">f</span><span class="den">440</span></span>),
+    
+  f = 440 × 2<sup>(n-69)/12</sup>.</div>
+<p>Здесь <span class="math-inline">n</span> — номер MIDI, а <span class="math-inline">f</span> — частота в Гц. Уравнение (1) предполагает 12-ступенчатый равномерно-темперированный строй и делает частоту и номер высоты тона взаимно обратимыми. Подстановка <span class="math-inline">n=60</span> даёт около 261.63 Гц для C4; C5 — 523.25 Гц, ровно вдвое больше.</p>
+<h2>Двенадцатиступенчатый равномерно-темперированный строй</h2>
 <p>Если октава составляет ровно 2:1, то для деления её на двенадцать равных полутонов каждый полутон должен умножать частоту на:</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>=</mo><msup><mn>2</mn><mrow><mn>1</mn><mi>/</mi><mn>12</mn></mrow></msup><mo>≈</mo><mn>1.059463</mn><mi>.</mi></mrow><annotation encoding="application/x-tex">r = 2^{1/12} \approx 1.059463.</annotation></semantics></math></p>
+<div class="math-block">r = 2<sup>1/12</sup> ≈ 1.059463.</div>
 <p>Один полутон выше A4 = 440 Гц — это A♯4/B♭4:</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>440</mn><mo>×</mo><msup><mn>2</mn><mrow><mn>1</mn><mi>/</mi><mn>12</mn></mrow></msup><mo>≈</mo><mn>466.16</mn><mspace width="0.222em"></mspace><mtext mathvariant="normal">Гц</mtext><mi>.</mi></mrow><annotation encoding="application/x-tex">440 \times 2^{1/12} \approx 466.16\ \text{Гц}.</annotation></semantics></math></p>
+<div class="math-block">440 × 2<sup>1/12</sup> ≈ 466.16 <span class="math-text">Гц</span>.</div>
 <p>Эта система — 12-ступенчатый равномерно-темперированный строй. Она позволяет свободно транспонировать в любой тональности при единой форме клавиатуры; цена — то, что, кроме октавы, большинство интервалов слегка отклоняются от простых целочисленных отношений чистого строя. Поп, рок, джаз и система высоты тона Yeban по умолчанию предполагают её.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Нота</th>
-<th style="text-align: center;">C4</th>
-<th style="text-align: center;">D4</th>
-<th style="text-align: center;">E4</th>
-<th style="text-align: center;">F4</th>
-<th style="text-align: center;">G4</th>
-<th style="text-align: center;">A4</th>
-<th style="text-align: center;">B4</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">MIDI</td>
-<td style="text-align: center;">60</td>
-<td style="text-align: center;">62</td>
-<td style="text-align: center;">64</td>
-<td style="text-align: center;">65</td>
-<td style="text-align: center;">67</td>
-<td style="text-align: center;">69</td>
-<td style="text-align: center;">71</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Частота/Гц</td>
-<td style="text-align: center;">261.63</td>
-<td style="text-align: center;">293.66</td>
-<td style="text-align: center;">329.63</td>
-<td style="text-align: center;">349.23</td>
-<td style="text-align: center;">392.00</td>
-<td style="text-align: center;">440.00</td>
-<td style="text-align: center;">493.88</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 id="названия-нот-сольфеджио-и-цифровая-нотация">Названия нот, сольфеджио и цифровая нотация</h2>
+<table><caption>Частоты белых клавиш в октаве среднего до (равномерно-темперированный строй, A4 = 440 Гц).</caption><thead><tr><th>Нота</th><th>C4</th><th>D4</th><th>E4</th><th>F4</th><th>G4</th><th>A4</th><th>B4</th></tr></thead><tbody><tr><td>MIDI</td><td>60</td><td>62</td><td>64</td><td>65</td><td>67</td><td>69</td><td>71</td></tr><tr><td>Частота/Гц</td><td>261.63</td><td>293.66</td><td>329.63</td><td>349.23</td><td>392.00</td><td>440.00</td><td>493.88</td></tr></tbody></table>
+<h2>Названия нот, сольфеджио и цифровая нотация</h2>
 <p>Высоту тона можно называть четырьмя распространёнными системами, каждая служит своей задаче:</p>
-<ul>
-<li><p><strong>Названия нот</strong>: C, D, E и так далее — фиксированные названия, не меняющиеся с тональностью. Их используют метки пиано-ролла Yeban, файлы MIDI и обозначения аккордов.</p></li>
-<li><p><strong>Сольфеджио</strong>: do, re, mi, fa, sol, la, si. В фиксированном do C всегда do; в подвижном do тоника — do, поэтому звук за слогом меняется при смене тональности.</p></li>
-<li><p><strong>Цифровая нотация</strong>: 1–7 обозначают ступени лада, 1 — тоника. «1 = C» означает, что C — тоника. Она хороша для быстрой мелодической записи, но плоха для точных обращений аккордов.</p></li>
-<li><p><strong>Ступени лада</strong>: римские I, II, III или арабские цифры обозначают положение в ладу; это обычный язык гармонической функции.</p></li>
-</ul>
+<ul><li><strong>Названия нот</strong>: C, D, E и так далее — фиксированные названия, не меняющиеся с тональностью. Их используют метки пиано-ролла Yeban, файлы MIDI и обозначения аккордов.</li><li><strong>Сольфеджио</strong>: do, re, mi, fa, sol, la, si. В фиксированном do C всегда do; в подвижном do тоника — do, поэтому звук за слогом меняется при смене тональности.</li><li><strong>Цифровая нотация</strong>: 1–7 обозначают ступени лада, 1 — тоника. «1 = C» означает, что C — тоника. Она хороша для быстрой мелодической записи, но плоха для точных обращений аккордов.</li><li><strong>Ступени лада</strong>: римские I, II, III или арабские цифры обозначают положение в ладу; это обычный язык гармонической функции.</li></ul>
 <p>Начинающие чаще всего путают названия нот с сольфеджио: названия нот абсолютны, сольфеджио относительно. При виде C4 прежде всего должно возникать «среднее до, MIDI 60, 261.63 Гц», а не автоматическое «do» — C поётся как do только в до мажоре при фиксированном do.</p>
-<h2 id="как-это-сделать-в-yeban">Как это сделать в Yeban</h2>
-<ol>
-<li><p>Нажмите <code>P</code> или <code>F7</code>, чтобы открыть пиано-ролл; это первая вкладка нижней консоли.</p></li>
-<li><p>Вертикальная ось состоит из строк высоты тона. По умолчанию видно 16 строк (C4–E♭5), а слева подписаны только опорные C; прокручивайте вверх или вниз для более высоких или низких октав. Высота строк и названия нот берутся из одного и того же отображения высоты тона, поэтому нет второй системы координат, где строка выглядит как C4, а звучит иначе.</p>
-<div class="center">
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-<p>Рисунок 1-3. Строки высоты тона в пиано-ролле Yeban. Время идёт по горизонтали, высота тона — по вертикали; здесь нарисованы только C4–B4, тогда как вид по умолчанию показывает 16 строк (C4–E♭5).</p>
-</div></li>
-<li><p>Выберите MIDI-клип в области аранжировки, возьмите инструмент рисования (клавиша <code>2</code>) и щёлкните по строке C4, чтобы записать ноту C4; перетащите, чтобы удлинить её.</p></li>
-<li><p>При выбранной ноте <code>↑</code>/<code>↓</code> транспонируют на полутон, а <code>Shift+↑</code>/<code>Shift+↓</code> — на целую октаву. Название ноты и частота следуют уравнению <a href="#eq:midi-frequency" data-reference-type="eqref" data-reference="eq:midi-frequency">[eq:midi-frequency]</a>.</p></li>
-<li><p>Нажмите <code>Space</code>, чтобы играть. Сравните с опорой A4 = 440 Гц: ваша C4 должна быть на девять полутонов ниже (60 против 69).</p></li>
-</ol>
-<figure class="manual-fig">
-<img src="figures/piano-roll-pitch-labels.png" />
-<figcaption>Метки высоты тона в пиано-ролле напротив клавиатуры фортепиано</figcaption>
-</figure>
-<p><span>Метки высоты тона в пиано-ролле напротив клавиатуры фортепиано</span></p>
+<h2>Как это сделать в Yeban</h2>
+<ol><li>Нажмите <code>P</code> или <code>F7</code>, чтобы открыть пиано-ролл; это первая вкладка нижней консоли.</li><li><p>Вертикальная ось состоит из строк высоты тона. По умолчанию видно 16 строк (C4–E♭5), а слева подписаны только опорные C; прокручивайте вверх или вниз для более высоких или низких октав. Высота строк и названия нот берутся из одного и того же отображения высоты тона, поэтому нет второй системы координат, где строка выглядит как C4, а звучит иначе.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">pitch ↑</span><span class="diagram-chip">time →</span></div><figcaption>Рисунок 1-3. Строки высоты тона в пиано-ролле Yeban. Время идёт по горизонтали, высота тона — по вертикали; здесь нарисованы только C4–B4, тогда как вид по умолчанию показывает 16 строк (C4–E♭5).</figcaption></figure></li><li>Выберите MIDI-клип в области аранжировки, возьмите инструмент рисования (клавиша <code>2</code>) и щёлкните по строке C4, чтобы записать ноту C4; перетащите, чтобы удлинить её.</li><li>При выбранной ноте <code>↑</code>/<code>↓</code> транспонируют на полутон, а <code>Shift+↑</code>/<code>Shift+↓</code> — на целую октаву. Название ноты и частота следуют уравнению (1).</li><li>Нажмите <code>Space</code>, чтобы играть. Сравните с опорой A4 = 440 Гц: ваша C4 должна быть на девять полутонов ниже (60 против 69).</li></ol>
+<figure class="manual-fig"><img src="figures/piano-roll-pitch-labels.png" alt="Метки высоты тона в пиано-ролле напротив клавиатуры фортепиано" loading="lazy"><figcaption>Метки высоты тона в пиано-ролле напротив клавиатуры фортепиано</figcaption></figure>
+<p>Метки высоты тона в пиано-ролле напротив клавиатуры фортепиано</p>
 <p><strong>Пока недоступно:</strong> этот том не описывает анализаторы спектра или автоматическое определение высоты тона, которых Yeban сейчас не предоставляет. Если будущая версия добавит их, этот раздел даст ссылку на них, а не покажет несуществующую кнопку.</p>
-<h2 id="высота-тона-и-регистр-в-реальных-песнях">Высота тона и регистр в реальных песнях</h2>
-<ul>
-<li><p><strong>Queen, «Bohemian Rhapsody»</strong>: вступительная баллада держится в тёплой средне-регистровой зоне фортепиано и вокала, прежде чем оперная секция скачком уходит в высокий фальцет и глубокие хоровые низы, создавая театральный контраст одним диапазоном регистров.</p></li>
-<li><p><strong>Adele, «Someone Like You»</strong> (ля мажор): фортепианное арпеджио держит нижне-средний пол, вокал остаётся интимным в куплете и поднимается в верхне-средний диапазон в припеве, поднимая эмоцию только за счёт высотного центра.</p></li>
-<li><p><strong>Jay Chou, «Sunny Day» (晴天)</strong> (соль мажор): чистые обертоны акустической гитары на верхних ладах сразу создают яркий хук, прежде чем вокал входит в близкий разговорный средний регистр.</p></li>
-</ul>
-<h2 id="упражнения">Упражнения</h2>
-<blockquote>
-<p><strong>Упражнение.</strong></p>
-<ol>
-<li><p>Назовите ноту для номеров MIDI 60, 64, 67 и 69.<br />
-<em>Ответ:</em> C4, E4, G4, A4.</p></li>
-<li><p>При A4 = 440 Гц найдите частоты A3 и C5.<br />
-<em>Подсказка:</em> A3 на октаву ниже A4, поэтому частота вдвое меньше; C5 на октаву выше C4, то есть около 261.63 Гц.<br />
-<em>Ответ:</em> A3 = 220 Гц; C5 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>≈</mo><annotation encoding="application/x-tex">\approx</annotation></semantics></math> 523.25 Гц.</p></li>
-<li><p>Сколько полутонов от C4 до G4?<br />
-<em>Ответ:</em> Семь: C–C♯–D–D♯–E–F–F♯–G.</p></li>
-<li><p>Почему между E и F нет чёрной клавиши?<br />
-<em>Ответ:</em> В натуральном звукоряде E–F уже полутон; чёрные клавиши заполняют только полутоны внутри целых тонов.</p></li>
-<li><p>В Yeban запишите C4–D4–E4–G4–G4–F4–E4–D4, сыграйте с <code>Space</code>, затем поднимите последние две ноты на полутон с <code>↑</code> и послушайте изменение.<br />
-<em>Подсказка:</em> Сначала выровняйтесь по строке C4 и щёлкайте ячейка за ячейкой инструментом рисования; не угадывайте высоту тона перетаскиванием.</p></li>
-</ol>
-</blockquote>
-<h2 id="карта-тем-справки">Карта тем справки</h2>
-<div class="center">
-<div class="tabular">
-<p><span>longtable</span><span>p<span>0.33</span>p<span>0.44</span>p<span>0.17</span></span> Раздел &amp; Якорь справки в приложении &amp; Примечание<br />
-</p>
-<p>Четыре измерения звука &amp; <code>music-theory-sound-dimensions</code> &amp; понятие<br />
-Названия нот и клавиатура &amp; <code>music-theory-note-names-keyboard</code> &amp; Рисунок 1-2<br />
-Октава и полутон &amp; <code>music-theory-octave-semitone</code> &amp; Рисунок 1-2<br />
-Научная высота тона и MIDI &amp; <code>music-theory-scientific-pitch-midi</code> &amp; Уравнение <a href="#eq:midi-frequency" data-reference-type="eqref" data-reference="eq:midi-frequency">[eq:midi-frequency]</a><br />
-Равномерно-темперированный строй &amp; <code>music-theory-equal-temperament</code> &amp; Таблица 1-1<br />
-Ноты, сольфеджио, цифры &amp; <code>music-theory-solfege-numbered-notation</code> &amp; понятие<br />
-Как это сделать в Yeban &amp; <code>music-theory-piano-roll-pitch</code> &amp; процедура<br />
-Упражнения &amp; <code>music-theory-ch1-practice</code> &amp; ответы выше<br />
-</p>
-</div>
-</div>
-<h2 class="unnumbered" id="дальнейшее-чтение">Дальнейшее чтение</h2>
-<ul>
-<li><p><strong>Open Music Theory, «Pitches».</strong> <a href="https://openmusictheory.github.io/pitches.html" class="uri">https://openmusictheory.github.io/pitches.html</a> — разделяет высоту тона, класс высоты тона, частоту и октаву, добавляя физическую интуицию этой главы.</p></li>
-<li><p><strong>YouTube, «The Harmonic Series The Language of Sound».</strong> <a href="https://www.youtube.com/watch?v=NBB47aLlj88" class="uri">https://www.youtube.com/watch?v=NBB47aLlj88</a> — показывает, как обертоны складываются внутри одной ноты, связывая высоту тона с тембром.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch01-sound-and-pitch.html';
+<h2>Высота тона и регистр в реальных песнях</h2>
+<ul><li><strong>Queen, «Bohemian Rhapsody»</strong>: вступительная баллада держится в тёплой средне-регистровой зоне фортепиано и вокала, прежде чем оперная секция скачком уходит в высокий фальцет и глубокие хоровые низы, создавая театральный контраст одним диапазоном регистров.</li><li><strong>Adele, «Someone Like You»</strong> (ля мажор): фортепианное арпеджио держит нижне-средний пол, вокал остаётся интимным в куплете и поднимается в верхне-средний диапазон в припеве, поднимая эмоцию только за счёт высотного центра.</li><li><strong>Jay Chou, «Sunny Day» (晴天)</strong> (соль мажор): чистые обертоны акустической гитары на верхних ладах сразу создают яркий хук, прежде чем вокал входит в близкий разговорный средний регистр.</li></ul>
+<h2>Упражнения</h2>
+<aside class="note"><ol><li>Назовите ноту для номеров MIDI 60, 64, 67 и 69.<br>
+ <em>Ответ:</em> C4, E4, G4, A4.</li><li>При A4 = 440 Гц найдите частоты A3 и C5.<br>
+ <em>Подсказка:</em> A3 на октаву ниже A4, поэтому частота вдвое меньше; C5 на октаву выше C4, то есть около 261.63 Гц.<br>
+ <em>Ответ:</em> A3 = 220 Гц; C5 <span class="math-inline">≈</span> 523.25 Гц.</li><li>Сколько полутонов от C4 до G4?<br>
+ <em>Ответ:</em> Семь: C–C♯–D–D♯–E–F–F♯–G.</li><li>Почему между E и F нет чёрной клавиши?<br>
+ <em>Ответ:</em> В натуральном звукоряде E–F уже полутон; чёрные клавиши заполняют только полутоны внутри целых тонов.</li><li>В Yeban запишите C4–D4–E4–G4–G4–F4–E4–D4, сыграйте с <code>Space</code>, затем поднимите последние две ноты на полутон с <code>↑</code> и послушайте изменение.<br>
+ <em>Подсказка:</em> Сначала выровняйтесь по строке C4 и щёлкайте ячейка за ячейкой инструментом рисования; не угадывайте высоту тона перетаскиванием.</li></ol></aside>
+<h2>Карта тем справки</h2>
+<p>3pt</p>
+<table><thead><tr><th>Раздел</th><th>Якорь справки в приложении</th><th>Примечание</th></tr></thead><tbody><tr><td>Четыре измерения звука</td><td><code>music-theory-sound-dimensions</code></td><td>понятие</td></tr><tr><td>Названия нот и клавиатура</td><td><code>music-theory-note-names-keyboard</code></td><td>Рисунок 1-2</td></tr><tr><td>Октава и полутон</td><td><code>music-theory-octave-semitone</code></td><td>Рисунок 1-2</td></tr><tr><td>Научная высота тона и MIDI</td><td><code>music-theory-scientific-pitch-midi</code></td><td>Уравнение (1)</td></tr><tr><td>Равномерно-темперированный строй</td><td><code>music-theory-equal-temperament</code></td><td>Таблица 1-1</td></tr><tr><td>Ноты, сольфеджио, цифры</td><td><code>music-theory-solfege-numbered-notation</code></td><td>понятие</td></tr><tr><td>Как это сделать в Yeban</td><td><code>music-theory-piano-roll-pitch</code></td><td>процедура</td></tr><tr><td>Упражнения</td><td><code>music-theory-ch1-practice</code></td><td>ответы выше</td></tr></tbody></table>
+<h2>Дальнейшее чтение</h2>
+<ul><li><strong>Open Music Theory, «Pitches».</strong> <a href="https://openmusictheory.github.io/pitches.html">https://openmusictheory.github.io/pitches.html</a> — разделяет высоту тона, класс высоты тона, частоту и октаву, добавляя физическую интуицию этой главы.</li><li><strong>YouTube, «The Harmonic Series The Language of Sound».</strong> <a href="https://www.youtube.com/watch?v=NBB47aLlj88">https://www.youtube.com/watch?v=NBB47aLlj88</a> — показывает, как обертоны складываются внутри одной ноты, связывая высоту тона с тембром.</li></ul>
+<nav class="manual-pager"><span></span><a href="ch02-rhythm-and-meter.html">Ритм и размер →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="ch01-sound-and-pitch.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

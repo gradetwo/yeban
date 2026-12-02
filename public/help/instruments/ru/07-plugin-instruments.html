@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Плагинные инструменты — Инструменты и синтезаторы — 夜半 Yeban</title>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Плагинные инструменты — Инструменты и саунд-дизайн Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Инструменты и синтезаторы</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Инструменты и саунд-дизайн Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,206 +12,47 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="плагинные-инструменты">Плагинные инструменты</h1>
-<blockquote>
-<p>它山之石，可以攻玉。<br />
-<em>《诗经·小雅·鹤鸣》 / The Book of Songs, "Minor Odes, He Ming"</em><br />
-Перевод: камни с другой горы могут отшлифовать яшму. Примечание: сторонние плагинные инструменты приносят в проект внешние источники звука — но сначала разберитесь с границами сканирования, загрузки и офлайн-рендера.</p>
-</blockquote>
+<h1>Плагинные инструменты</h1>
+<blockquote class="classquote"><p>它山之石，可以攻玉。</p><cite>《诗经·小雅·鹤鸣》 / The Book of Songs, &quot;Minor Odes, He Ming&quot;</cite><p class="gloss">Перевод: камни с другой горы могут отшлифовать яшму. Примечание: сторонние плагинные инструменты приносят в проект внешние источники звука — но сначала разберитесь с границами сканирования, загрузки и офлайн-рендера.</p></blockquote>
 <p>Плагинный инструмент приносит в Yeban сторонний источник звука: вы сканируете локальные VST3, выбираете класс инструмента, загружаете его на текущую MIDI-дорожку — и в проекте появляется устройство «внешний инструмент». Это не та же реализация, что встроенный синтезатор или SFZ-сэмплер: его параметры не попадают на карточку устройства Yeban, а воспроизведение в реальном времени его не исполняет; настоящий звук появляется при офлайн-экспорте и предпросмотре всей песни. Эта глава идёт по этому реальному пути и не превращает «умеет сканировать» в «играет вживую».</p>
-<h2 id="поддерживаемый-объём">Поддерживаемый объём</h2>
-<div class="center">
-<table style="width:89%;">
-<colgroup>
-<col style="width: 16%" />
-<col style="width: 20%" />
-<col style="width: 25%" />
-<col style="width: 28%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Формат</th>
-<th style="text-align: left;">Сканирование</th>
-<th style="text-align: left;">Загрузка</th>
-<th style="text-align: left;">Исполнение</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">VST3-инструмент</td>
-<td style="text-align: left;">Да</td>
-<td style="text-align: left;">Да, как <code>ExternalInstrument</code></td>
-<td style="text-align: left;">Не в реальном времени; офлайн-экспорт и предпросмотр всей песни запускают первый</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">VST3-эффект</td>
-<td style="text-align: left;">Да</td>
-<td style="text-align: left;">Да, как <code>ExternalEffect</code></td>
-<td style="text-align: left;">Офлайн: побеждает первый необойдённый привязанный эффект (не эта глава)</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">CLAP</td>
-<td style="text-align: left;">Не предусмотрено</td>
-<td style="text-align: left;">Не предусмотрено</td>
-<td style="text-align: left;">Документация хоста: «сначала VST3, CLAP позже»; записи CLAP сейчас нет</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">AU / Audio Unit</td>
-<td style="text-align: left;">Не предусмотрено</td>
-<td style="text-align: left;">Не предусмотрено</td>
-<td style="text-align: left;">Панель перечисляет только VST3</td>
-</tr>
-</tbody>
-</table>
-</div>
+<h2>Поддерживаемый объём</h2>
+<table><caption>Форматы плагинов и объём исполнения</caption><thead><tr><th>Формат</th><th>Сканирование</th><th>Загрузка</th><th>Исполнение</th></tr></thead><tbody><tr><td>VST3-инструмент</td><td>Да</td><td>Да, как <code>ExternalInstrument</code></td><td>Не в реальном времени; офлайн-экспорт и предпросмотр всей песни запускают первый</td></tr><tr><td>VST3-эффект</td><td>Да</td><td>Да, как <code>ExternalEffect</code></td><td>Офлайн: побеждает первый необойдённый привязанный эффект (не эта глава)</td></tr><tr><td>CLAP</td><td>Не предусмотрено</td><td>Не предусмотрено</td><td>Документация хоста: «сначала VST3, CLAP позже»; записи CLAP сейчас нет</td></tr><tr><td>AU / Audio Unit</td><td>Не предусмотрено</td><td>Не предусмотрено</td><td>Панель перечисляет только VST3</td></tr></tbody></table>
 <p>В интерфейсе перечислены только VST3: сканирование, состояние строки, путь, целевая дорожка и кнопка загрузки — всё в панели «Плагин и ARA». CLAP и AU в текущей панели отсутствуют; не выводите поддержку форматов из лицензионной заметки о CLAP в архитектурном документе.</p>
-<h2 id="вход-и-сканирование">Вход и сканирование</h2>
+<h2>Вход и сканирование</h2>
 <p>Точек входа две: кнопка «Плагин» в строке локальных действий рэка устройств и «+ Плагин и ARA…» в пустой цепочке устройств. Обе открывают одну и ту же панель «Плагин и ARA».</p>
-<div class="center">
-<table style="width:94%;">
-<colgroup>
-<col style="width: 20%" />
-<col style="width: 30%" />
-<col style="width: 20%" />
-<col style="width: 24%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Элемент</th>
-<th style="text-align: left;">Назначение</th>
-<th style="text-align: left;">Значение</th>
-<th style="text-align: left;">Примечание</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Доп. каталоги сканирования</td>
-<td style="text-align: left;">Добавляются к путям поиска по умолчанию</td>
-<td style="text-align: left;">Несколько, через <code>;</code></td>
-<td style="text-align: left;">Влияют только на сканирование; загрузка всё равно проходит гейт пути</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Сканировать</td>
-<td style="text-align: left;">Прочитать локальные VST3, одна строка на класс</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;">Плохие плагины остаются красными строками сбоя; панель не прерывается</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Строка</td>
-<td style="text-align: left;">Один класс на строку</td>
-<td style="text-align: left;">Класс/вендор/инструмент или эффект/ARA/доступно</td>
-<td style="text-align: left;">У сбоя уровня модуля имя класса пустое</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Загрузить в текущую дорожку</td>
-<td style="text-align: left;">Проверочная загрузка и запись определения устройства</td>
-<td style="text-align: left;">Только доступные строки</td>
-<td style="text-align: left;">Текст ошибки идёт в строку результата; отката к значению по умолчанию нет</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Пути поиска по умолчанию зависят от платформы: Linux использует <code>~/.vst3</code> и <code>/usr/lib/vst3</code>; macOS — <code>~/Library/Audio/Plug-Ins/VST3</code> и <code>/Library/Audio/Plug-Ins/VST3</code>; Windows — <code>%COMMONPROGRAMFILES%/VST3</code>. Дополнительные каталоги задаёт оператор; несуществующие каталоги пропускаются молча.</p>
+<table><caption>Элементы сканирования и загрузки на панели плагинов</caption><thead><tr><th>Элемент</th><th>Назначение</th><th>Значение</th><th>Примечание</th></tr></thead><tbody><tr><td>Доп. каталоги сканирования</td><td>Добавляются к путям поиска по умолчанию</td><td>Несколько, через <code>;</code></td><td>Влияют только на сканирование; загрузка всё равно проходит гейт пути</td></tr><tr><td>Сканировать</td><td>Прочитать локальные VST3, одна строка на класс</td><td>—</td><td>Плохие плагины остаются красными строками сбоя; панель не прерывается</td></tr><tr><td>Строка</td><td>Один класс на строку</td><td>Класс/ вендор/ инструмент или эффект/ ARA/ доступно</td><td>У сбоя уровня модуля имя класса пустое</td></tr><tr><td>Загрузить в текущую дорожку</td><td>Проверочная загрузка и запись определения устройства</td><td>Только доступные строки</td><td>Текст ошибки идёт в строку результата; отката к значению по умолчанию нет</td></tr></tbody></table>
+<p>Пути поиска по умолчанию зависят от платформы: Linux использует <code>\textasciitilde/.vst3</code> и <code>/usr/lib/vst3</code>; macOS — <code>\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3</code> и <code>/Library/Audio/Plug-Ins/VST3</code>; Windows — <code>%COMMON\allowbreak PROGRAMFILES%/\allowbreak VST3</code>. Дополнительные каталоги задаёт оператор; несуществующие каталоги пропускаются молча.</p>
 <p>Предупреждение: каталог сканирования — не то же самое, что каталог, из которого разрешена загрузка. Гейт пути признаёт корни из переменной окружения <code>YEBAN_VST3_PATHS</code> плюс платформенные значения по умолчанию; дополнительные каталоги, введённые на панели, участвуют только в сканировании и в этот набор корней не входят. Чтобы загрузить плагин, найденный в дополнительном каталоге, внесите каталог в <code>YEBAN_VST3_PATHS</code> и перезапуститесь; иначе увидите «отсканирован, но загрузка отклонена».</p>
-<h2 id="контракт-загрузки">Контракт загрузки</h2>
+<h2>Контракт загрузки</h2>
 <p>Загрузка — это не «положить путь к файлу в проект»; она проходит три гейта:</p>
-<ol>
-<li><p><strong>Форма</strong>: только бандл <code>.vst3</code> или расширение динамической библиотеки платформы.</p></li>
-<li><p><strong>Каноникализация</strong>: путь должен существовать; символические ссылки проверяются в канонической форме и не могут вывести за пределы.</p></li>
-<li><p><strong>Происхождение</strong>: канонический путь должен находиться под корнем плагинов (<code>YEBAN_VST3_PATHS</code> плюс платформенные значения по умолчанию).</p></li>
-</ol>
+<ol><li><strong>Форма</strong>: только бандл <code>.vst3</code> или расширение динамической библиотеки платформы.</li><li><strong>Каноникализация</strong>: путь должен существовать; символические ссылки проверяются в канонической форме и не могут вывести за пределы.</li><li><strong>Происхождение</strong>: канонический путь должен находиться под корнем плагинов (<code>YEBAN_VST3_PATHS</code> плюс платформенные значения по умолчанию).</li></ol>
 <p>Только после этого запускается проверочная загрузка: хост открывает модуль, активирует класс (или первый класс инструмента, если класс не указан) и при сбое возвращает исходную ошибку — никогда не откатываясь к плагину по умолчанию. При успехе в проекте появляется устройство <code>ExternalInstrument</code>:</p>
-<p>- имя устройства = имя экземпляра плагина; - <code>latency_samples</code> = задержка, сообщённая плагином, входит в PDC дорожки; - привязка <code>plugin</code> = путь, имя класса и снимок состояния, снятый при загрузке; - <code>params</code> пуст — Yeban не переносит параметры плагина в свои DeviceParams.</p>
+<p>- имя устройства = имя экземпляра плагина;
+- <code>latency_samples</code> = задержка, сообщённая плагином, входит в PDC дорожки;
+- привязка <code>plugin</code> = путь, имя класса и снимок состояния, снятый при загрузке;
+- <code>params</code> пуст — Yeban не переносит параметры плагина в свои DeviceParams.</p>
 <p>Снимок состояния снимается при загрузке: состояние процессора и blob контроллера кодируются в привязку. Неудачный снимок не валит загрузку, но проект сохранит пустое состояние и при повторном открытии окажется на значениях плагина по умолчанию; повреждённое состояние при рендере падает громко, а не рендерит молча дефолты.</p>
-<h2 id="исполнение-не-вживую-только-экспорт">Исполнение: не вживую, только экспорт</h2>
+<h2>Исполнение: не вживую, только экспорт</h2>
 <p>Это самая важная граница главы: <strong>загрузка только регистрирует; воспроизведение в реальном времени не исполняет плагин</strong>. У realtime-движка нет lock-free жизненного цикла экземпляра плагина; он играет встроенный источник дорожки (полисинтезатор, драм-машина или SFZ). Если на дорожке только внешний инструмент и нет параметров встроенного источника, мониторинг в реальном времени играет встроенный полисинтезатор, а не плагин — не судите о плагине по живому мониторингу.</p>
 <p>Офлайн-экспорт и предпросмотр всей песни плагин исполняют: первый необойдённый привязанный внешний инструмент на дорожке побеждает привязку синтезатора и сэмплера движка; второе привязанное устройство и непривязанные устройства не перехватывают молча — они попадают в квитанцию рендера как «второе привязанное устройство, побеждает первое» или «непривязанный плагин». Привязанное устройство, которое не удалось загрузить, валит рендер громко, без отката к встроенному источнику.</p>
-<div class="center">
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-</div>
-<h2 id="работа-с-панелью">Работа с панелью</h2>
-<figure class="manual-fig">
-<img src="figures/plugin-panel-scan.png" />
-<figcaption>Панель «Плагин и ARA» открыта; левый список VST3 показывает класс, вендора, инструмент/эффект, состояние «доступно/сбой» и путь.</figcaption>
-</figure>
-<figure class="manual-fig">
-<img src="figures/plugin-panel-load.png" />
-<figcaption>На панели выбрана доступная строка инструмента; внизу показано «Целевая дорожка: &lt;имя&gt;», кнопка загрузки активна, а строка результата содержит пометку «только регистрация».</figcaption>
-</figure>
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-<h2 id="ara-не-плагинный-инструмент">ARA — не плагинный инструмент</h2>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">сканировать VST3</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">годная строка<br>выбрать инструмент</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">гейт пути<br>проверить загрузку</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ExternalInstrument<br>привязка + задержка + состояние</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">реальное время: не исполняется<br>играет встроенный источник</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">офлайн-экспорт/полный предпросмотр<br>побеждает первый</span></div></figure>
+<h2>Работа с панелью</h2>
+<figure class="manual-fig"><img src="figures/plugin-panel-scan.png" alt="Панель «Плагин и ARA» открыта; левый список VST3 показывает класс, вендора, инструмент/эффект, состояние «доступно/сбой» и путь." loading="lazy"><figcaption>Панель «Плагин и ARA» открыта; левый список VST3 показывает класс, вендора, инструмент/эффект, состояние «доступно/сбой» и путь.</figcaption></figure>
+<figure class="manual-fig"><img src="figures/plugin-panel-load.png" alt="На панели выбрана доступная строка инструмента; внизу показано «Целевая дорожка: &amp;lt;имя&amp;gt;», кнопка загрузки активна, а строка результата содержит пометку «только регистрация»." loading="lazy"><figcaption>На панели выбрана доступная строка инструмента; внизу показано «Целевая дорожка: &lt;имя&gt;», кнопка загрузки активна, а строка результата содержит пометку «только регистрация».</figcaption></figure>
+<figure class="fig-placeholder" data-missing-screenshot="device-rack-plugin-instrument"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>Карточка устройства текущей дорожки в рэке устройств показывает имя плагинного инструмента и показание задержки; панели параметров плагина нет.</figcaption><p class="fig-reason">Screenshot unavailable: no real VST3 instrument plugin is available in standard scan paths to populate the device card (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h2>ARA — не плагинный инструмент</h2>
 <p>Правая часть панели — сессии ARA: привязать путь плагина + wav, запросить сессию, отрендерить вывод. Это внутридорожный аудиоанализ и рендер, а не «поставить плагин инструментом на MIDI-дорожку». Сессий ARA не больше 64; эта глава не описывает шаги привязки и рендера ARA, а лишь отмечает, что панель общая, но цепочка другая.</p>
-<h2 id="границы-и-риски">Границы и риски</h2>
-<ul>
-<li><p><strong>Нет исполнения в реальном времени.</strong> Плагины работают только при офлайн-экспорте и предпросмотре всей песни; живой мониторинг играет встроенный источник, возможно полисинтезатор по умолчанию.</p></li>
-<li><p><strong>Нет постоянного редактора плагина.</strong> Панель только сканирует, загружает и снимает состояние; собственный GUI плагина не появляется, и сопоставления параметров в Yeban нет. После загрузки нельзя «открыть плагин и покрутить».</p></li>
-<li><p><strong>Состояние снимается только при загрузке.</strong> Внутренние изменения плагина после загрузки не записываются обратно автоматически; перезагрузите или дождитесь будущего редактора.</p></li>
-<li><p><strong>Нет межпроцессной изоляции сбоев.</strong> Фаза 1 — внутрипроцессный хост; межпроцессная изоляция, разделяемая память и watchdog из архитектуры — фаза 2. Плохой плагин при сканировании или офлайн-рендере может затронуть процесс приложения; не считайте это песочницей.</p></li>
-<li><p><strong>CLAP/AU не предусмотрены.</strong> Перечислен только VST3; не выводите поддержку форматов из лицензионных заметок архитектуры.</p></li>
-<li><p><strong>«Хост коммерческих плагинов [v2.0.0 · не реализовано]» в рэке устройств — старый заполнитель.</strong> Он относится к будущему изолированному коммерческому хосту, а не к текущей панели регистрации VST3; реальные входы — кнопка «Плагин» в нижней панели и «+ Плагин и ARA…» в пустой цепочке.</p></li>
-<li><p><strong>Второй внешний инструмент не заменяет первый.</strong> Побеждает первый необойдённый привязанный; остальные идут в квитанцию, молчаливой подмены источника нет.</p></li>
-<li><p><strong>Дополнительные каталоги сканирования не являются корнями загрузки.</strong> Чтобы загрузить, каталог должен быть в <code>YEBAN_VST3_PATHS</code>.</p></li>
-</ul>
-<h2 id="сопоставление-с-разделами-справки">Сопоставление с разделами справки</h2>
-<div class="center">
-<table style="width:88%;">
-<colgroup>
-<col style="width: 40%" />
-<col style="width: 48%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Якорь справки в приложении</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Поддерживаемый объём</td>
-<td style="text-align: left;"><code>plugin-formats</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Вход и сканирование</td>
-<td style="text-align: left;"><code>plugin-scan</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Контракт загрузки</td>
-<td style="text-align: left;"><code>plugin-load-contract</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Исполнение: не вживую, только экспорт</td>
-<td style="text-align: left;"><code>plugin-execution</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Работа с панелью</td>
-<td style="text-align: left;"><code>plugin-workflow</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">ARA — не плагинный инструмент</td>
-<td style="text-align: left;"><code>plugin-ara-boundary</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Границы и риски</td>
-<td style="text-align: left;"><code>plugin-limits</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="дополнительное-чтение">Дополнительное чтение</h2>
-<ul>
-<li><p><a href="https://github.com/gradetwo/yeban" class="uri">https://github.com/gradetwo/yeban</a> — репозиторий Yeban: README и исходники дают реальные границы сканирования, загрузки и офлайн-рендера плагинов.</p></li>
-<li><p><a href="https://www.steinberg.net/cubase/" class="uri">https://www.steinberg.net/cubase/</a> — Steinberg Cubase: форматы плагинов, сканирование и совместимость проектов со стороны хоста VST3.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='07-plugin-instruments.html';
+<h2>Границы и риски</h2>
+<ul><li><strong>Нет исполнения в реальном времени.</strong> Плагины работают только при офлайн-экспорте и предпросмотре всей песни; живой мониторинг играет встроенный источник, возможно полисинтезатор по умолчанию.</li><li><strong>Нет постоянного редактора плагина.</strong> Панель только сканирует, загружает и снимает состояние; собственный GUI плагина не появляется, и сопоставления параметров в Yeban нет. После загрузки нельзя «открыть плагин и покрутить».</li><li><strong>Состояние снимается только при загрузке.</strong> Внутренние изменения плагина после загрузки не записываются обратно автоматически; перезагрузите или дождитесь будущего редактора.</li><li><strong>Нет межпроцессной изоляции сбоев.</strong> Фаза 1 — внутрипроцессный хост; межпроцессная изоляция, разделяемая память и watchdog из архитектуры — фаза 2. Плохой плагин при сканировании или офлайн-рендере может затронуть процесс приложения; не считайте это песочницей.</li><li><strong>CLAP/AU не предусмотрены.</strong> Перечислен только VST3; не выводите поддержку форматов из лицензионных заметок архитектуры.</li><li><strong>«Хост коммерческих плагинов [v2.0.0 · не реализовано]» в рэке устройств — старый заполнитель.</strong> Он относится к будущему изолированному коммерческому хосту, а не к текущей панели регистрации VST3; реальные входы — кнопка «Плагин» в нижней панели и «+ Плагин и ARA…» в пустой цепочке.</li><li><strong>Второй внешний инструмент не заменяет первый.</strong> Побеждает первый необойдённый привязанный; остальные идут в квитанцию, молчаливой подмены источника нет.</li><li><strong>Дополнительные каталоги сканирования не являются корнями загрузки.</strong> Чтобы загрузить, каталог должен быть в <code>YEBAN_VST3_PATHS</code>.</li></ul>
+<h2>Сопоставление с разделами справки</h2>
+<table><caption>Сопоставление с разделами справки для главы 7</caption><thead><tr><th>Раздел</th><th>Якорь справки в приложении</th></tr></thead><tbody><tr><td>Поддерживаемый объём</td><td><code>plugin-formats</code></td></tr><tr><td>Вход и сканирование</td><td><code>plugin-scan</code></td></tr><tr><td>Контракт загрузки</td><td><code>plugin-load-contract</code></td></tr><tr><td>Исполнение: не вживую, только экспорт</td><td><code>plugin-execution</code></td></tr><tr><td>Работа с панелью</td><td><code>plugin-workflow</code></td></tr><tr><td>ARA — не плагинный инструмент</td><td><code>plugin-ara-boundary</code></td></tr><tr><td>Границы и риски</td><td><code>plugin-limits</code></td></tr></tbody></table>
+<h2>Дополнительное чтение</h2>
+<ul><li><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — репозиторий Yeban: README и исходники дают реальные границы сканирования, загрузки и офлайн-рендера плагинов.</li><li><a href="https://www.steinberg.net/cubase/">https://www.steinberg.net/cubase/</a> — Steinberg Cubase: форматы плагинов, сканирование и совместимость проектов со стороны хоста VST3.</li></ul>
+<nav class="manual-pager"><a href="06-drum-machine.html">← Драм-машина</a><a href="08-sound-design-exercises.html">Упражнения по звуковому дизайну →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="07-plugin-instruments.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

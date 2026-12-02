@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ch11-advanced-harmony — Теория музыки — 夜半 Yeban</title>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Продвинутая гармония: септаккорды, голосоведение и перегармонизация — Теория музыки Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Теория музыки</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Теория музыки Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,80 +12,52 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="продвинутая-гармония-септаккорды-голосоведение-и-перегармонизация">Продвинутая гармония: септаккорды, голосоведение и перегармонизация</h1>
-<blockquote>
-<p>声一无听，物一无文，味一无果，物一不讲。<br />
-<em>Guoyu, “Discourses of Zhou” (《国语·周语下》) / «Го юй», «Речи Чжоу»</em><br />
-Перевод: один звук не стоит слушать; один цвет не даёт узора. Септаккорды, голосоведение и перегармонизация превращают простые трезвучия в живую игру линий.</p>
-</blockquote>
-<h2 class="unnumbered" id="что-вы-сможете-после-этой-главы">Что вы сможете после этой главы</h2>
-<ul>
-<li><p>Различать доминантовый, большой, малый, полууменьшённый и уменьшённый септаккорды по строению и функции, а не считать «септаккорд» одним тембром.</p></li>
-<li><p>Проверять четырёхголосие по общим звукам, плавному движению и разрешению, указывать параллельные квинты/октавы и неразрешённую септиму.</p></li>
-<li><p>Использовать обращения, drop-2, педальный бас и секвенционную перегармонизацию, чтобы сделать три версии одной мелодии.</p></li>
-<li><p>В Yeban превращать восьмитактовую схему I–vi–IV–V в ii–V–I и в версию с заимствованным аккордом, затем сравнивать басовую линию и напряжение.</p></li>
-</ul>
-<h2 id="пять-качеств-септаккордов">Пять качеств септаккордов</h2>
+<h1>Продвинутая гармония: септаккорды, голосоведение и перегармонизация</h1>
+<blockquote class="classquote"><p>声一无听，物一无文，味一无果，物一不讲。</p><cite>Guoyu, “Discourses of Zhou” (《国语·周语下》) / «Го юй», «Речи Чжоу»</cite><p class="gloss">Перевод: один звук не стоит слушать; один цвет не даёт узора. Септаккорды, голосоведение и перегармонизация превращают простые трезвучия в живую игру линий.</p></blockquote>
+<h2>Что вы сможете после этой главы</h2>
+<ul><li>Различать доминантовый, большой, малый, полууменьшённый и уменьшённый септаккорды по строению и функции, а не считать «септаккорд» одним тембром.</li><li>Проверять четырёхголосие по общим звукам, плавному движению и разрешению, указывать параллельные квинты/октавы и неразрешённую септиму.</li><li>Использовать обращения, drop-2, педальный бас и секвенционную перегармонизацию, чтобы сделать три версии одной мелодии.</li><li>В Yeban превращать восьмитактовую схему I–vi–IV–V в ii–V–I и в версию с заимствованным аккордом, затем сравнивать басовую линию и напряжение.</li></ul>
+<h2>Пять качеств септаккордов</h2>
 <p>Септаккорд = трезвучие + септима. Его качество задаётся интервалами от основного тона к терции, квинте и септиме:</p>
-<div class="center">
-<table style="width:60%;">
-<colgroup>
-<col />
-<col style="width: 45%" />
-<col style="width: 15%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Якорь справки в приложении</th>
-<th style="text-align: left;">Примечание</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Качества септаккордов</td>
-<td style="text-align: left;"><code>music-theory-seventh-chords</code></td>
-<td style="text-align: left;">Таблица 11-1</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Правила голосоведения</td>
-<td style="text-align: left;"><code>music-theory-voice-leading</code></td>
-<td style="text-align: left;">Рис. 11-1</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Обращения и басовая линия</td>
-<td style="text-align: left;"><code>music-theory-inversions-bass</code></td>
-<td style="text-align: left;">Операция</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Три приёма перегармонизации</td>
-<td style="text-align: left;"><code>music-theory-reharmonisation</code></td>
-<td style="text-align: left;">Таблица 11-2</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Как это делать в Yeban</td>
-<td style="text-align: left;"><code>music-theory-reharmonise-eight-bars</code></td>
-<td style="text-align: left;">Операция</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Упражнения</td>
-<td style="text-align: left;"><code>music-theory-ch11-practice</code></td>
-<td style="text-align: left;">Ответы в этой главе</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="дальнейшее-чтение">Дальнейшее чтение</h2>
-<ul>
-<li><p><strong>Wikipedia: Seventh chord</strong>: <a href="https://en.wikipedia.org/wiki/Seventh_chord" class="uri">https://en.wikipedia.org/wiki/Seventh_chord</a>. Кратко описывает пять распространённых качеств септаккордов и их функциональные обозначения.</p></li>
-<li><p><strong>Wikipedia: Voice leading</strong>: <a href="https://en.wikipedia.org/wiki/Voice_leading" class="uri">https://en.wikipedia.org/wiki/Voice_leading</a>. Разбирает плавное голосоведение, общие звуки и разрешение вводных тонов.</p></li>
-</ul>
+<p>5pt</p>
+<table><thead><tr><th>Качество</th><th>Строение (полутоны)</th><th>Обозначение</th><th>Типичное место</th></tr></thead><tbody><tr><td>Доминантсептаккорд</td><td>4, 7, 10</td><td>X7</td><td>V7; блюзовые I7/IV7</td></tr><tr><td>Большой септаккорд</td><td>4, 7, 11</td><td>Xmaj7</td><td>Imaj7, IVmaj7</td></tr><tr><td>Малый септаккорд</td><td>3, 7, 10</td><td>Xm7</td><td>ii7, vi7, iii7</td></tr><tr><td>Полууменьшённый</td><td>3, 6, 10</td><td>Xm7<span class="math-inline">♭</span>5</td><td>viiø7, iiø7 (минор)</td></tr><tr><td>Уменьшённый септаккорд</td><td>3, 6, 9</td><td>Xdim7</td><td>проходящее/симметричное напряжение, редко устойчивая тоника</td></tr></tbody></table>
+<p>Самая частая функциональная ячейка — ii7–V7–Imaj7: малая септима ii7 содержит сексту тоники, тритон V7 (терция и <span class="math-inline">♭</span>7) указывает на I, а большая септима Imaj7 закрепляет приход. Не считайте <span class="math-inline">♭</span>7 у V7 украшением: она должна понизиться на ступень в терцию I, иначе приход ощущается незавершённым.</p>
+<h2>Голосоведение: три жёстких правила и два мягких</h2>
+<p>Четырёхголосие (SATB или четыре инструмента) читается сначала горизонтально, потом вертикально. Жёсткие правила:</p>
+<ol><li><strong>Разрешайте септиму</strong>: септима V7 понижается на ступень в терцию I; септима ii7 понижается в терцию V7.</li><li><strong>Разрешайте вводный тон</strong>: терция V7 (мажорный вводный тон) поднимается в тонику I; во внутреннем голосе ей можно опуститься в квинту, но нельзя прыгать.</li><li><strong>Никаких параллельных квинт и октав</strong>: два голоса, идущих подобным движением из чистой квинты или октавы в такую же, ослабляют самостоятельность голосоведения.</li></ol>
+<p>Мягкие правила:</p>
+<ul><li>Предпочитайте общие звуки, затем плавное движение, затем скачки; после скачка компенсируйте ходом в противоположную сторону.</li><li>Двигайте бас и мелодию в противоположном движении; избегайте одновременных больших скачков в крайних голосах.</li><li>Удваивайте прежде всего основной тон и квинту; избегайте удвоения терции (вводного тона) и септимы.</li></ul>
 
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch11-advanced-harmony.html';
+<h2>Обращения, drop-2 и басовая линия</h2>
+<p>Обращение меняет бас (терция, квинта или септима), а не качество аккорда. Сначала выстройте басовую линию, затем выбирайте обращение:</p>
+<ul><li><strong>Первое обращение</strong>: в басу терция; удобно для плавного баса (C–E–G–B).</li><li><strong>Второе обращение</strong>: в басу квинта; часто как проходящий аккорд или над педалью.</li><li><strong>Drop-2</strong>: опустите второй сверху голос на октаву для более открытой клавишной или гитарной фактуры; проверьте, что он не сталкивается с басом.</li></ul>
+<p>Пример: C–F–G–C с басом C–F–G–C даёт квартовые скачки; C–F/A–G/B–C даёт плавный C–A–B–C, но не задерживайте второе обращение F/A надолго.</p>
+<h2>Перегармонизация: три способа для одной мелодии</h2>
+<p>Перегармонизация — не «заменить всё странными аккордами»; она меняет то, как гармония трактует мелодию. Три управляемых приёма:</p>
+<ol><li><strong>Функциональная замена</strong>: I может стать vi или iii; IV может стать ii; V может стать viiø7 или замещающей доминантой. Бас и мелодия всё равно должны читаться как та же функция.</li><li><strong>Педальный бас</strong>: бас остаётся неподвижным, верхние аккорды меняются, давая «тот же основной тон, другие краски»; полезно во вступлениях и бриджах.</li><li><strong>Секвенционная перегармонизация</strong>: сдвигайте ту же мотивную гармонию на секунду или терцию вниз/вверх, сохраняя отношения голосов; после двух секвенций возвращайтесь, иначе это станет упражнением.</li></ol>
+<p>5pt</p>
+<table><thead><tr><th>Оригинал</th><th>Замена</th><th>Звучание</th><th>Риск</th></tr></thead><tbody><tr><td>I–vi–IV–V</td><td>ii–V–I–vi</td><td>более джазово, нисходящий бас</td><td>септима ii7 должна разрешиться</td></tr><tr><td>I–IV–V–I</td><td>I–IV–ii–V</td><td>плавнее, откладывает тонику</td><td>считайте цепочку септим ii–V</td></tr><tr><td>I–V–vi–IV</td><td>I–V–vi–IV (заём Fm)</td><td>темнее, контраст перед припевом</td><td>Fm должен вернуться в C</td></tr></tbody></table>
+<p>В Yeban: разделите восемь тактов пополам — I–vi–IV–V, затем ii–V–I–V; сыграйте бас каждого такта соло. Если бас скачет больше кварты, исправьте это обращениями до добавления красок.</p>
+<h2>Септаккорды и голосоведение в реальных песнях</h2>
+<ul><li><strong>Joseph Kosma, «Autumn Leaves»</strong>: связывает малые септаккорды, доминантсептаккорды, большие септаккорды и полууменьшённые аккорды по квинтовому кругу, так что направляющие тоны (терции и септимы) движутся на полутон или тон.</li><li><strong>The Beatles, «Yesterday»</strong> (фа мажор): ведёт бас по ступеням F<span class="math-inline">→</span>E<span class="math-inline">→</span>D через побочную доминанту (A7<span class="math-inline">→</span>Dm), создавая горько-сладкое движение за два такта.</li><li><strong>David Tao, «Regular Friends» (普通朋友)</strong>: раскрашивает грув большими септаккордами и нонаккордовыми фактурами, придавая мандапоп-R&amp;B его гладкий, неторопливый лоск.</li></ul>
+<h2>Упражнения</h2>
+<aside class="note"><ol><li>Напишите четыре звука V7 в до мажоре и скажите, куда разрешаются септима и терция.<br>
+ <em>Ответ:</em> G B D F; F опускается в E, B поднимается в C.</li><li>Почему терция V7 может опуститься во внутреннем голосе, а вводный тон в крайнем голосе обычно поднимается?<br>
+ <em>Ответ:</em> вводный тон в крайнем голосе имеет самое сильное тяготение; внутренний голос может опуститься в квинту, чтобы избежать перекрещивания, но всё равно не может прыгать.</li><li>Напишите плавный бас для C–F–G–C и отметьте обращения.<br>
+ <em>Пример:</em> C–F/A–G/B–C; F в первом обращении, G в первом обращении.</li><li>Замените I–vi–IV–V на ii–V–I–vi и назовите каждую септиму, которая должна разрешиться.<br>
+ <em>Ответ:</em> септима ii7 опускается в терцию V7; затем септима V7 опускается в терцию I.</li><li>Гармонизуйте четырёхтактовую мелодию в до мажоре над педалью C; выпишите верхние аккорды.<br>
+ <em>Пример:</em> педаль C, верхние Cmaj7–Fmaj7/C–Dm7/C–G7/C.</li><li>В Yeban выложите восемь тактов I–vi–IV–V с басом C–A–F–G, затем замените первую половину на ii–V–I–vi; сравните скачки баса и разрешения септим.<br>
+ <em>Пример:</em> исходный бас C–A–F–G имеет скачки на терцию/кварту; переписанный C–D–C–A плавнее, но септима ii7 должна опуститься в терцию V7, а не остановиться на тактовой черте.</li></ol></aside>
+<h2>Соответствие темам справки</h2>
+<p>3pt</p>
+<table><thead><tr><th>Раздел</th><th>Якорь справки в приложении</th><th>Примечание</th></tr></thead><tbody><tr><td>Качества септаккордов</td><td><code>music-theory-seventh-chords</code></td><td>Таблица 11-1</td></tr><tr><td>Правила голосоведения</td><td><code>music-theory-voice-leading</code></td><td>Рис. 11-1</td></tr><tr><td>Обращения и басовая линия</td><td><code>music-theory-inversions-bass</code></td><td>Операция</td></tr><tr><td>Три приёма перегармонизации</td><td><code>music-theory-reharmonisation</code></td><td>Таблица 11-2</td></tr><tr><td>Как это делать в Yeban</td><td><code>music-theory-reharmonise-eight-bars</code></td><td>Операция</td></tr><tr><td>Упражнения</td><td><code>music-theory-ch11-practice</code></td><td>Ответы в этой главе</td></tr></tbody></table>
+<h2>Дальнейшее чтение</h2>
+<p>tocsectionДальнейшее чтение</p>
+<ul><li><strong>Wikipedia: Seventh chord</strong>: <a href="https://en.wikipedia.org/wiki/Seventh_chord">https://en.wikipedia.org/wiki/Seventh_chord</a>. Кратко описывает пять распространённых качеств септаккордов и их функциональные обозначения.</li><li><strong>Wikipedia: Voice leading</strong>: <a href="https://en.wikipedia.org/wiki/Voice_leading">https://en.wikipedia.org/wiki/Voice_leading</a>. Разбирает плавное голосоведение, общие звуки и разрешение вводных тонов.</li></ul>
+<nav class="manual-pager"><a href="ch10-blues-pentatonic-modal.html">← Блюз, пентатоника и модальное письмо</a><a href="ch12-rhythm-phrase-form.html">Ритм, фраза и форма: продвинутый уровень →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="ch11-advanced-harmony.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

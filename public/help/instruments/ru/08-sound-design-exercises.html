@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Упражнения по звуковому дизайну — Инструменты и синтезаторы — 夜半 Yeban</title>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Упражнения по звуковому дизайну — Инструменты и саунд-дизайн Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Инструменты и синтезаторы</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Инструменты и саунд-дизайн Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,407 +12,54 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="упражнения-по-звуковому-дизайну">Упражнения по звуковому дизайну</h1>
-<blockquote>
-<p>不积跬步，无以至千里；不积小流，无以成江海。<br />
-<em>《荀子·劝学》 / Xunzi, "Encouraging Learning" (Quan Xue)</em><br />
-Без малых шагов не пройти тысячи ли; без малых ручьёв не образовать реки или моря. Замечание: звуковой дизайн растёт из повторяемых малых упражнений — измените один параметр, послушайте один раз.</p>
-</blockquote>
+<h1>Упражнения по звуковому дизайну</h1>
+<blockquote class="classquote"><p>不积跬步，无以至千里；不积小流，无以成江海。</p><cite>《荀子·劝学》 / Xunzi, &quot;Encouraging Learning&quot; (Quan Xue)</cite><p class="gloss">Без малых шагов не пройти тысячи ли; без малых ручьёв не образовать реки или моря. Замечание: звуковой дизайн растёт из повторяемых малых упражнений — измените один параметр, послушайте один раз.</p></blockquote>
 <p>Эта глава превращает девять параметров из двух предыдущих глав в три упражнения с эмоциональными сценами: пэд, лид и бас. Каждая сцена сначала спрашивает «кто слушает, как близко он находится, есть ли опасность?», а затем переводит это суждение в девять параметров; каждое упражнение начинается с синтезатора по умолчанию и меняет только девять параметров, не трогая эквалайзер, реверберацию или компрессию и предполагая отсутствие ADSR, LFO, огибающей фильтра, глисса и суб-осциллятора. Эмоция — не эффект, добавленный в конце; это решение о том, где звук должен стоять.</p>
 <p>У каждого из трёх упражнений есть слуховая координата: хорус Juno учит пэд быть «тонким, но широким», лестничный фильтр Minimoog учит лид быть «разреженным, но тяжёлым», а длинный хвост TR-808 учит бас быть «глубоким, не взрывным». Они здесь не для того, чтобы вы копировали железо; они дают параметрам слуховой ориентир. Когда вы колеблетесь между 1600 Гц и 2200 Гц, сначала спросите, насколько широкой должна быть эта комната, а затем поворачивайте ручку. Огибающая всегда фиксирована: атака 5 мс, спад 80 мс, сустейн 0.7 и релиз 50 мс. «Пэд» здесь — тембр и аккорд, а не медленное появление.</p>
-<div class="center">
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-</div>
-<h2 id="перед-началом-девять-параметров-и-фиксированная-огибающая">Перед началом: девять параметров и фиксированная огибающая</h2>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">one poly synth<br>nine parameters + fixed ADSR</span><span class="diagram-chip">Exercise 1 pad<br>vocal + hollow</span><span class="diagram-chip">Exercise 2 lead<br>hollow + glass</span><span class="diagram-chip">Exercise 3 bass<br>hollow + organ</span></div></figure>
+<h2>Перед началом: девять параметров и фиксированная огибающая</h2>
 <p>Девять параметров делятся на три группы: фильтр <code>cutoff_hz</code>, <code>resonance</code>, <code>drive</code>; волновые таблицы осциллятора <code>osc1_wave</code>, <code>osc2_wave</code>; и уровни/расстройка ветвей <code>osc1_level</code>, <code>osc1_detune_cents</code>, <code>osc2_level</code>, <code>osc2_detune_cents</code>. Индексы волновых таблиц фиксированы: 0 = полый, 1 = орган, 2 = вокальный, 3 = металлический, 4 = стеклянный.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Параметр</th>
-<th style="text-align: left;">Роль</th>
-<th style="text-align: left;">Диапазон</th>
-<th style="text-align: left;">По умолчанию (не записано)</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>cutoff_hz</code></td>
-<td style="text-align: left;">угол четырёхполюсного лестничного ФНЧ</td>
-<td style="text-align: left;">20 Гц–0.45×частоты дискретизации</td>
-<td style="text-align: left;">фильтр обойдён</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>resonance</code></td>
-<td style="text-align: left;">резонанс вокруг угла</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>drive</code></td>
-<td style="text-align: left;">драйв/насыщение до фильтра</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_wave</code></td>
-<td style="text-align: left;">волновая таблица первой ветви</td>
-<td style="text-align: left;">0–4</td>
-<td style="text-align: left;">0 (полый)</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_wave</code></td>
-<td style="text-align: left;">волновая таблица второй ветви</td>
-<td style="text-align: left;">0–4</td>
-<td style="text-align: left;">0 (полый)</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_level</code></td>
-<td style="text-align: left;">уровень первой ветви</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">1.0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_detune_cents</code></td>
-<td style="text-align: left;">расстройка первой ветви</td>
-<td style="text-align: left;">±4800 центов</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_level</code></td>
-<td style="text-align: left;">уровень второй ветви</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0 (выкл.)</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_detune_cents</code></td>
-<td style="text-align: left;">расстройка второй ветви</td>
-<td style="text-align: left;">±4800 центов</td>
-<td style="text-align: left;">0</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>Упражнения используют только эти девять параметров; здесь нет ADSR, LFO, огибающей фильтра, глисса и суб-осциллятора</caption><thead><tr><th>Параметр</th><th>Роль</th><th>Диапазон</th><th>По умолчанию (не записано)</th></tr></thead><tbody><tr><td><code>cutoff_hz</code></td><td>угол четырёхполюсного лестничного ФНЧ</td><td>20 Гц–0.45×частоты дискретизации</td><td>фильтр обойдён</td></tr><tr><td><code>resonance</code></td><td>резонанс вокруг угла</td><td>0–1</td><td>0</td></tr><tr><td><code>drive</code></td><td>драйв/насыщение до фильтра</td><td>0–1</td><td>0</td></tr><tr><td><code>osc1_wave</code></td><td>волновая таблица первой ветви</td><td>0–4</td><td>0 (полый)</td></tr><tr><td><code>osc2_wave</code></td><td>волновая таблица второй ветви</td><td>0–4</td><td>0 (полый)</td></tr><tr><td><code>osc1_level</code></td><td>уровень первой ветви</td><td>0–1</td><td>1.0</td></tr><tr><td><code>osc1_detune_cents</code></td><td>расстройка первой ветви</td><td>±4800 центов</td><td>0</td></tr><tr><td><code>osc2_level</code></td><td>уровень второй ветви</td><td>0–1</td><td>0 (выкл.)</td></tr><tr><td><code>osc2_detune_cents</code></td><td>расстройка второй ветви</td><td>±4800 центов</td><td>0</td></tr></tbody></table>
 <p>В каждом треке звучит не более 16 голосов. Четырёхнотный аккорд можно наложить максимум четыре раза; больше 16 голосов вызывает кражу голосов, а не автоматическое утолщение. Уровень ветви 0 обходит эту ветвь бит-в-бит; незаписанный <code>osc2_level</code> равен 0, и записанный 0 тоже означает выключение.</p>
-<h3 id="как-записывать-параметры">Как записывать параметры</h3>
+<h3>Как записывать параметры</h3>
 <p>Это рецепты параметров, а не урок по девяти ручкам. Текущий интерфейс показывает лишь некоторые быстрые показания; записывайте девять параметров через путь параметров устройства (данные проекта или MCP <code>setParam</code> с <code>lane</code>, равным <code>DeviceParam</code>, и адресацией по имени). Если ручки нет в интерфейсе, не предполагайте, что она спрятана где-то ещё; у неё может вообще не быть интерфейса. Имена параметров нечувствительны к регистру, индексы волновых таблиц округляются до ближайшего целого, а срез ограничивается устройством диапазоном 20 Гц–0.45×частоты дискретизации.</p>
-<h2 id="упражнение-1-комната-в-4-утра-пэд">Упражнение 1: комната в 4 утра (пэд)</h2>
-<blockquote>
-<p><strong>Упражнение.</strong> Цель: для «4 утра, комната, за окном только дождь» сделать широкое ложе, которое поддерживает лид, не борясь за середину. Этой сцене не нужна яркость; ей нужна плотность «кто-то ещё в комнате». Начните с нового MIDI-трека синтезатора и синтезатора по умолчанию; пока не добавляйте эквалайзер или реверберацию.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Параметр</th>
-<th style="text-align: left;">Значение</th>
-<th style="text-align: left;">Причина</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_wave</code></td>
-<td style="text-align: left;">2 (вокальный)</td>
-<td style="text-align: left;">основной цвет с телом, похожим на гласный</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_level</code></td>
-<td style="text-align: left;">0.82</td>
-<td style="text-align: left;">основная ветвь, не совсем на полной</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_detune_cents</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">-9</annotation></semantics></math></td>
-<td style="text-align: left;">смещение относительно второй ветви</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_wave</code></td>
-<td style="text-align: left;">0 (полый)</td>
-<td style="text-align: left;">добавляет тело, не конкурируя с гласным</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_level</code></td>
-<td style="text-align: left;">0.58</td>
-<td style="text-align: left;">вторая ветвь примерно на семидесяти процентах</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_detune_cents</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">+9</annotation></semantics></math></td>
-<td style="text-align: left;">противоположное смещение от первой</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>cutoff_hz</code></td>
-<td style="text-align: left;">1600</td>
-<td style="text-align: left;">удаляет шипящие и воздух, сохраняет низкую середину</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>resonance</code></td>
-<td style="text-align: left;">0.22</td>
-<td style="text-align: left;">лёгкий акцент на угле</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>drive</code></td>
-<td style="text-align: left;">0.00</td>
-<td style="text-align: left;">сначала держать чистым</td>
-</tr>
-</tbody>
-</table>
-</div>
+<h2>Упражнение 1: комната в 4 утра (пэд)</h2>
+<aside class="note"><p>Цель: для «4 утра, комната, за окном только дождь» сделать широкое ложе, которое поддерживает лид, не борясь за середину. Этой сцене не нужна яркость; ей нужна плотность «кто-то ещё в комнате». Начните с нового MIDI-трека синтезатора и синтезатора по умолчанию; пока не добавляйте эквалайзер или реверберацию.</p>
+<table><caption>Рецепт пэда</caption><thead><tr><th>Параметр</th><th>Значение</th><th>Причина</th></tr></thead><tbody><tr><td><code>osc1_wave</code></td><td>2 (вокальный)</td><td>основной цвет с телом, похожим на гласный</td></tr><tr><td><code>osc1_level</code></td><td>0.82</td><td>основная ветвь, не совсем на полной</td></tr><tr><td><code>osc1_detune_cents</code></td><td><span class="math-inline">-9</span></td><td>смещение относительно второй ветви</td></tr><tr><td><code>osc2_wave</code></td><td>0 (полый)</td><td>добавляет тело, не конкурируя с гласным</td></tr><tr><td><code>osc2_level</code></td><td>0.58</td><td>вторая ветвь примерно на семидесяти процентах</td></tr><tr><td><code>osc2_detune_cents</code></td><td><span class="math-inline">+9</span></td><td>противоположное смещение от первой</td></tr><tr><td><code>cutoff_hz</code></td><td>1600</td><td>удаляет шипящие и воздух, сохраняет низкую середину</td></tr><tr><td><code>resonance</code></td><td>0.22</td><td>лёгкий акцент на угле</td></tr><tr><td><code>drive</code></td><td>0.00</td><td>сначала держать чистым</td></tr></tbody></table>
 <p>Шаги:</p>
-<ol>
-<li><p>Создайте MIDI-трек синтезатора с именем «Пэд» и запишите девять значений выше; сначала сыграйте одну C3.</p></li>
-<li><p>Сыграйте тесный аккорд из трёх или четырёх нот (например, C3–E3–G3) в течение двух тактов; послушайте, сливаются ли ветви. Если они звучат как две отдельные флейты, снизьте <code>osc2_level</code> до 0.50 или сузьте обе расстройки до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">\pm6</annotation></semantics></math>.</p></li>
-<li><p>Прогоните <code>cutoff_hz</code> с 1600 до 2200 и обратно до 1200, по одному изменению за раз; отметьте границы «открывается воздух» и «глухо». Пэд обычно находится около 1400–2000.</p></li>
-<li><p>Поднимите <code>osc2_level</code> с 0.58 до 0.70, затем снизьте до 0.45; послушайте компромисс между плотностью и ясностью. Выше 0.70 середина начинает размазываться; не продолжайте добавлять.</p></li>
-<li><p>Наконец сыграйте четыре аккорда по четыре ноты; убедитесь, что не выходите за 16 голосов. Если выходите, уменьшите размер аккорда, а не добавляйте треки.</p></li>
-</ol>
+<ol><li>Создайте MIDI-трек синтезатора с именем «Пэд» и запишите девять значений выше; сначала сыграйте одну C3.</li><li>Сыграйте тесный аккорд из трёх или четырёх нот (например, C3–E3–G3) в течение двух тактов; послушайте, сливаются ли ветви. Если они звучат как две отдельные флейты, снизьте <code>osc2_level</code> до 0.50 или сузьте обе расстройки до <span class="math-inline">pm6</span>.</li><li>Прогоните <code>cutoff_hz</code> с 1600 до 2200 и обратно до 1200, по одному изменению за раз; отметьте границы «открывается воздух» и «глухо». Пэд обычно находится около 1400–2000.</li><li>Поднимите <code>osc2_level</code> с 0.58 до 0.70, затем снизьте до 0.45; послушайте компромисс между плотностью и ясностью. Выше 0.70 середина начинает размазываться; не продолжайте добавлять.</li><li>Наконец сыграйте четыре аккорда по четыре ноты; убедитесь, что не выходите за 16 голосов. Если выходите, уменьшите размер аккорда, а не добавляйте треки.</li></ol>
 <p>Границы: фиксированная атака 5 мс не может дать медленное появление. Чтобы пэд «входил постепенно», начните его ноты позже в аранжировке или позже используйте автоматизацию громкости. Вокальный — это синтезированная волновая таблица, а не сэмплированный хор; здесь нет управления текстом, гласными или формантами.</p>
-<figure class="manual-fig">
-<img src="figures/synth-pad-recipe.png" />
-<figcaption>Рецепт из девяти параметров для упражнения с пэдом</figcaption>
-</figure>
-</blockquote>
+<figure class="manual-fig"><img src="figures/synth-pad-recipe.png" alt="Рецепт из девяти параметров для упражнения с пэдом" loading="lazy"><figcaption>Рецепт из девяти параметров для упражнения с пэдом</figcaption></figure></aside>
 <p><strong>Проверка эмоции.</strong> Закройте глаза и слушайте десять секунд, спрашивая: «эта комната пуста или кто-то есть за стеной?» Если ответ «пусто», немного снизьте <code>osc2_level</code>; не поднимайте громкость.</p>
-<h2 id="упражнение-2-монолог-в-дождливом-телефонном-разговоре-лид">Упражнение 2: монолог в дождливом телефонном разговоре (лид)</h2>
+<h2>Упражнение 2: монолог в дождливом телефонном разговоре (лид)</h2>
 <p>Цель: для «одной фразы, произнесённой в телефон дождливой ночью» сделать монофонический лид, который пробивается сквозь пэд, имеет стеклянную кромку, но не становится колоколом. Эта сцена должна ощущаться близкой, а не настолько яркой, чтобы резать слух. Начните с ещё одного MIDI-трека синтезатора и синтезатора по умолчанию.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Параметр</th>
-<th style="text-align: left;">Значение</th>
-<th style="text-align: left;">Причина</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_wave</code></td>
-<td style="text-align: left;">0 (полый)</td>
-<td style="text-align: left;">стабильное основное тело</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_level</code></td>
-<td style="text-align: left;">0.88</td>
-<td style="text-align: left;">почти полный уровень</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_detune_cents</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math></td>
-<td style="text-align: left;">лёгкое смещение</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_wave</code></td>
-<td style="text-align: left;">4 (стеклянный)</td>
-<td style="text-align: left;">только кромка, не тело</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_level</code></td>
-<td style="text-align: left;">0.32</td>
-<td style="text-align: left;">около трети основной ветви</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_detune_cents</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>7</mn></mrow><annotation encoding="application/x-tex">+7</annotation></semantics></math></td>
-<td style="text-align: left;">сдвигает стеклянную ветвь вправо</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>cutoff_hz</code></td>
-<td style="text-align: left;">3000</td>
-<td style="text-align: left;">сохраняет артикуляцию и яркость</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>resonance</code></td>
-<td style="text-align: left;">0.18</td>
-<td style="text-align: left;">небольшой акцент</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>drive</code></td>
-<td style="text-align: left;">0.10</td>
-<td style="text-align: left;">добавляет гармоники, не сминая динамику</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>Рецепт лида</caption><thead><tr><th>Параметр</th><th>Значение</th><th>Причина</th></tr></thead><tbody><tr><td><code>osc1_wave</code></td><td>0 (полый)</td><td>стабильное основное тело</td></tr><tr><td><code>osc1_level</code></td><td>0.88</td><td>почти полный уровень</td></tr><tr><td><code>osc1_detune_cents</code></td><td><span class="math-inline">-3</span></td><td>лёгкое смещение</td></tr><tr><td><code>osc2_wave</code></td><td>4 (стеклянный)</td><td>только кромка, не тело</td></tr><tr><td><code>osc2_level</code></td><td>0.32</td><td>около трети основной ветви</td></tr><tr><td><code>osc2_detune_cents</code></td><td><span class="math-inline">+7</span></td><td>сдвигает стеклянную ветвь вправо</td></tr><tr><td><code>cutoff_hz</code></td><td>3000</td><td>сохраняет артикуляцию и яркость</td></tr><tr><td><code>resonance</code></td><td>0.18</td><td>небольшой акцент</td></tr><tr><td><code>drive</code></td><td>0.10</td><td>добавляет гармоники, не сминая динамику</td></tr></tbody></table>
 <p>Шаги:</p>
-<ol>
-<li><p>Создайте трек «Лид», запишите таблицу выше и сыграйте одноголосную линию в C4–C6; не складывайте аккорды.</p></li>
-<li><p>Снизьте <code>osc2_level</code> с 0.32 до 0.20, затем поднимите до 0.45; 0.20 ближе к чистому полому звуку, 0.45 начинает звучать как стеклянный колокол. Лид обычно находится в диапазоне 0.28–0.38.</p></li>
-<li><p>Поднимите <code>drive</code> с 0.10 до 0.20, затем верните к 0; послушайте добавленные гармоники без большого общего скачка уровня. Если звук уже пронзительный, снизьте <code>cutoff_hz</code> до добавления нового драйва.</p></li>
-<li><p>Снизьте <code>cutoff_hz</code> с 3000 до 2000, затем поднимите до 4200; отметьте тёмный и яркий края. Лид легче всего отделяется от пэда около 2600–3400.</p></li>
-<li><p>Играйте вместе с пэдом: если лид тонет, сначала снизьте фейдер пэда или держите <code>osc1_level</code> лида на 0.88; не решайте это подъёмом среза лида до 6000.</p></li>
-</ol>
+<ol><li>Создайте трек «Лид», запишите таблицу выше и сыграйте одноголосную линию в C4–C6; не складывайте аккорды.</li><li>Снизьте <code>osc2_level</code> с 0.32 до 0.20, затем поднимите до 0.45; 0.20 ближе к чистому полому звуку, 0.45 начинает звучать как стеклянный колокол. Лид обычно находится в диапазоне 0.28–0.38.</li><li>Поднимите <code>drive</code> с 0.10 до 0.20, затем верните к 0; послушайте добавленные гармоники без большого общего скачка уровня. Если звук уже пронзительный, снизьте <code>cutoff_hz</code> до добавления нового драйва.</li><li>Снизьте <code>cutoff_hz</code> с 3000 до 2000, затем поднимите до 4200; отметьте тёмный и яркий края. Лид легче всего отделяется от пэда около 2600–3400.</li><li>Играйте вместе с пэдом: если лид тонет, сначала снизьте фейдер пэда или держите <code>osc1_level</code> лида на 0.88; не решайте это подъёмом среза лида до 6000.</li></ol>
 <p>Границы: здесь нет глисса/портаменто и регулируемого ADSR; легато не скользит в следующую ноту. Для глиссандо по высоте тона записывайте кривую высоты тона в MIDI (в более поздней главе), а не ручку на этом синтезаторе.</p>
-<figure class="manual-fig">
-<img src="figures/synth-lead-recipe.png" />
-<figcaption>Рецепт из девяти параметров для упражнения с лидом</figcaption>
-</figure>
+<figure class="manual-fig"><img src="figures/synth-lead-recipe.png" alt="Рецепт из девяти параметров для упражнения с лидом" loading="lazy"><figcaption>Рецепт из девяти параметров для упражнения с лидом</figcaption></figure>
 <p><strong>Проверка эмоции.</strong> Играйте лид и пэд вместе, слушайте с закрытыми глазами десять секунд; если вы слышите «ярко» раньше, чем «человек», снизьте <code>cutoff_hz</code> на 200–400 Гц. Не превращайте монолог в радиотрансляцию фейдером.</p>
-<h2 id="упражнение-3-после-остановки-драм-машины-в-подвале-бас">Упражнение 3: после остановки драм-машины в подвале (бас)</h2>
+<h2>Упражнение 3: после остановки драм-машины в подвале (бас)</h2>
 <p>Цель: для «драм-машина только что остановилась в подвале, воздух ещё дрожит» сделать плотный низ, который всё ещё говорит на небольших динамиках, без суб-осциллятора. Эта сцена должна ощущаться глубокой, а не взрывной. Начните с третьего MIDI-трека синтезатора и синтезатора по умолчанию.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Параметр</th>
-<th style="text-align: left;">Значение</th>
-<th style="text-align: left;">Причина</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_wave</code></td>
-<td style="text-align: left;">0 (полый)</td>
-<td style="text-align: left;">низкочастотное тело</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc1_level</code></td>
-<td style="text-align: left;">0.95</td>
-<td style="text-align: left;">почти полный</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc1_detune_cents</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
-<td style="text-align: left;">не размазывать низ</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_wave</code></td>
-<td style="text-align: left;">1 (орган)</td>
-<td style="text-align: left;">добавляет низкую середину</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>osc2_level</code></td>
-<td style="text-align: left;">0.30</td>
-<td style="text-align: left;">небольшое количество, никогда выше основного тона</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>osc2_detune_cents</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">-5</annotation></semantics></math></td>
-<td style="text-align: left;">лёгкая плотность</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>cutoff_hz</code></td>
-<td style="text-align: left;">360</td>
-<td style="text-align: left;">удаляет верхние гармоники</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>resonance</code></td>
-<td style="text-align: left;">0.40</td>
-<td style="text-align: left;">подчёркивает область основного тона</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>drive</code></td>
-<td style="text-align: left;">0.28</td>
-<td style="text-align: left;">насыщение, а не педаль дисторшна</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>Рецепт баса</caption><thead><tr><th>Параметр</th><th>Значение</th><th>Причина</th></tr></thead><tbody><tr><td><code>osc1_wave</code></td><td>0 (полый)</td><td>низкочастотное тело</td></tr><tr><td><code>osc1_level</code></td><td>0.95</td><td>почти полный</td></tr><tr><td><code>osc1_detune_cents</code></td><td><span class="math-inline">0</span></td><td>не размазывать низ</td></tr><tr><td><code>osc2_wave</code></td><td>1 (орган)</td><td>добавляет низкую середину</td></tr><tr><td><code>osc2_level</code></td><td>0.30</td><td>небольшое количество, никогда выше основного тона</td></tr><tr><td><code>osc2_detune_cents</code></td><td><span class="math-inline">-5</span></td><td>лёгкая плотность</td></tr><tr><td><code>cutoff_hz</code></td><td>360</td><td>удаляет верхние гармоники</td></tr><tr><td><code>resonance</code></td><td>0.40</td><td>подчёркивает область основного тона</td></tr><tr><td><code>drive</code></td><td>0.28</td><td>насыщение, а не педаль дисторшна</td></tr></tbody></table>
 <p>Шаги:</p>
-<ol>
-<li><p>Создайте трек «Бас», запишите таблицу выше и играйте отдельные ноты в C1–C3, по одной за раз.</p></li>
-<li><p>Поднимите <code>cutoff_hz</code> с 360 до 500, затем снизьте до 250; 500 добавляет низкую середину и лучше говорит на небольших динамиках, 250 — более чистый суб, но может стать гудением. Обычный диапазон — 300–450.</p></li>
-<li><p>Поднимите <code>resonance</code> с 0.40 до 0.55, затем снизьте до 0.25; резонанс подчёркивает угол и становится заметнее на высоких нотах. Не используйте его как регулятор громкости.</p></li>
-<li><p>Поднимите <code>drive</code> с 0.28 до 0.40, затем верните к 0.15; послушайте гармоники и собранность низа. Если появилась мутность, сначала снизьте <code>osc2_level</code>, а не добавляйте драйв.</p></li>
-<li><p>Играйте вместе с пэдом и лидом: бас владеет низом; не поднимайте его фейдер так же громко, как лид. Пользуйтесь слухом; эта глава не даёт фиксированного значения в дБ.</p></li>
-</ol>
+<ol><li>Создайте трек «Бас», запишите таблицу выше и играйте отдельные ноты в C1–C3, по одной за раз.</li><li>Поднимите <code>cutoff_hz</code> с 360 до 500, затем снизьте до 250; 500 добавляет низкую середину и лучше говорит на небольших динамиках, 250 — более чистый суб, но может стать гудением. Обычный диапазон — 300–450.</li><li>Поднимите <code>resonance</code> с 0.40 до 0.55, затем снизьте до 0.25; резонанс подчёркивает угол и становится заметнее на высоких нотах. Не используйте его как регулятор громкости.</li><li>Поднимите <code>drive</code> с 0.28 до 0.40, затем верните к 0.15; послушайте гармоники и собранность низа. Если появилась мутность, сначала снизьте <code>osc2_level</code>, а не добавляйте драйв.</li><li>Играйте вместе с пэдом и лидом: бас владеет низом; не поднимайте его фейдер так же громко, как лид. Пользуйтесь слухом; эта глава не даёт фиксированного значения в дБ.</li></ol>
 <p>Границы: здесь нет суб-осциллятора, переключателя октав, глисса или отдельной огибающей; низ получается из ФНЧ на 360 Гц и уровней двух ветвей. Для более сложного баса используйте MIDI-аранжировку и более поздние эффекты; один рецепт не покрывает любой бас.</p>
-<figure class="manual-fig">
-<img src="figures/synth-bass-recipe.png" />
-<figcaption>Рецепт из девяти параметров для упражнения с басом</figcaption>
-</figure>
+<figure class="manual-fig"><img src="figures/synth-bass-recipe.png" alt="Рецепт из девяти параметров для упражнения с басом" loading="lazy"><figcaption>Рецепт из девяти параметров для упражнения с басом</figcaption></figure>
 <p><strong>Проверка эмоции.</strong> Отключите лид и пэд, оставьте только бас на десять секунд; если он ощущается как «машина под полом», сначала снизьте <code>drive</code>, затем рассмотрите снижение <code>osc2_level</code>. Эта сцена хочет «воздух ещё дрожит», а не «стена дрожит».</p>
-<h2 id="прослушивание-трёх-треков-и-проверки">Прослушивание трёх треков и проверки</h2>
+<h2>Прослушивание трёх треков и проверки</h2>
 <p>Поместите три сцены в один восьмитактовый раздел: пэд играет длинные аккорды, лид — двухтактовую фразу, бас — основные тоны. Сначала спросите, не крадут ли три сцены внимание друг у друга, затем проверяйте в этом порядке:</p>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 30%" />
-<col style="width: 56%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Симптом</th>
-<th style="text-align: left;">Что менять первым</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Лид тонет под пэдом</td>
-<td style="text-align: left;">сначала снизить фейдер пэда; затем <code>osc2_level</code> или <code>cutoff_hz</code> пэда</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Низ мутный</td>
-<td style="text-align: left;">снизить <code>osc2_level</code> или <code>drive</code> баса; не поднимать срез баса до 800</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Пэд звучит как две флейты</td>
-<td style="text-align: left;">сузить обе расстройки или снизить вторую ветвь; не добавлять третью ветвь (её нет)</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Лид слишком пронзительный</td>
-<td style="text-align: left;">снизить <code>cutoff_hz</code> или <code>drive</code>; не искать эквалайзер, которого нет в этой главе</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Аккорды проглатывают ноты</td>
-<td style="text-align: left;">проверить, не превышают ли одновременные голоса 16; уменьшить размер аккорда</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>Порядок поиска неисправностей при прослушивании трёх треков</caption><thead><tr><th>Симптом</th><th>Что менять первым</th></tr></thead><tbody><tr><td>Лид тонет под пэдом</td><td>сначала снизить фейдер пэда; затем <code>osc2_level</code> или <code>cutoff_hz</code> пэда</td></tr><tr><td>Низ мутный</td><td>снизить <code>osc2_level</code> или <code>drive</code> баса; не поднимать срез баса до 800</td></tr><tr><td>Пэд звучит как две флейты</td><td>сузить обе расстройки или снизить вторую ветвь; не добавлять третью ветвь (её нет)</td></tr><tr><td>Лид слишком пронзительный</td><td>снизить <code>cutoff_hz</code> или <code>drive</code>; не искать эквалайзер, которого нет в этой главе</td></tr><tr><td>Аккорды проглатывают ноты</td><td>проверить, не превышают ли одновременные голоса 16; уменьшить размер аккорда</td></tr></tbody></table>
 <p>Эта глава не рассматривает эквалайзер, реверберацию, компрессию, панорамирование или шины; они относятся к руководству по сведению. И «пэд», «лид», «бас» — не три разных синтезатора: это три набора параметров одного полифонического синтезатора, меняющие только волновые таблицы, уровни, расстройку и фильтрацию.</p>
-<h2 id="сопоставление-тем-справки">Сопоставление тем справки</h2>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Якорь справки в приложении</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Девять параметров перед упражнениями</td>
-<td style="text-align: left;"><code>exercise-common-base</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Упражнение с пэдом</td>
-<td style="text-align: left;"><code>exercise-pad</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Упражнение с лидом</td>
-<td style="text-align: left;"><code>exercise-lead</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Упражнение с басом</td>
-<td style="text-align: left;"><code>exercise-bass</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Прослушивание трёх треков и проверки</td>
-<td style="text-align: left;"><code>exercise-three-tracks</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Порядок поиска неисправностей</td>
-<td style="text-align: left;"><code>exercise-troubleshooting</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="дальнейшее-чтение">Дальнейшее чтение</h2>
-<ul>
-<li><p><a href="https://www.ableton.com/en/blog/" class="uri">https://www.ableton.com/en/blog/</a> — блог Ableton: найдите упражнения по звуковому дизайну для повторения и продолжайте метод одного параметра за раз.</p></li>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — техники Sound On Sound: наполните слуховое суждение за огибающими, фильтрами и динамикой в реальном продакшене.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='08-sound-design-exercises.html';
+<h2>Сопоставление тем справки</h2>
+<table><caption>Сопоставление тем справки главы 8</caption><thead><tr><th>Раздел</th><th>Якорь справки в приложении</th></tr></thead><tbody><tr><td>Девять параметров перед упражнениями</td><td><code>exercise-common-base</code></td></tr><tr><td>Упражнение с пэдом</td><td><code>exercise-pad</code></td></tr><tr><td>Упражнение с лидом</td><td><code>exercise-lead</code></td></tr><tr><td>Упражнение с басом</td><td><code>exercise-bass</code></td></tr><tr><td>Прослушивание трёх треков и проверки</td><td><code>exercise-three-tracks</code></td></tr><tr><td>Порядок поиска неисправностей</td><td><code>exercise-troubleshooting</code></td></tr></tbody></table>
+<h2>Дальнейшее чтение</h2>
+<ul><li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — блог Ableton: найдите упражнения по звуковому дизайну для повторения и продолжайте метод одного параметра за раз.</li><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — техники Sound On Sound: наполните слуховое суждение за огибающими, фильтрами и динамикой в реальном продакшене.</li></ul>
+<nav class="manual-pager"><a href="07-plugin-instruments.html">← Плагинные инструменты</a><a href="09-iconic-instruments.html">Иллюстрированный путеводитель по знаковым инструментам →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="08-sound-design-exercises.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

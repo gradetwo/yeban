@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Инструменты физического моделирования — Инструменты и синтезаторы — 夜半 Yeban</title>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Инструменты физического моделирования — Инструменты и саунд-дизайн Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Инструменты и синтезаторы</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Инструменты и саунд-дизайн Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,204 +12,105 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="инструменты-физического-моделирования">Инструменты физического моделирования</h1>
-<blockquote>
-<p>臣以神遇而不以目视，官知止而神欲行。<br />
-<em>《庄子·养生主》 / Zhuangzi, "The Secret of Caring for Life" (Yang Sheng Zhu)</em><br />
-Я встречаю это духом, а не смотрю глазом; чувства останавливаются, а дух движется. Примечание: настройка физической модели работает так же — сначала слушайте резонанс, затем читайте числа.</p>
-</blockquote>
-<p>Физическое моделирование — не «сэмплировать реальный инструмент и воспроизвести его»; оно использует набор резонирующих мод, чтобы имитировать колебания объекта после удара. Высота, материал, размер и позиция удара становятся вычислимыми параметрами, поэтому можно получать непрерывные варианты, которые сэмпловая библиотека не может перечислить. В Yeban сейчас есть только DSP-ядро этого пути, а не инструмент, который можно поместить на дорожку. Поэтому эта глава пишет «принцип + текущее состояние», не притворяясь, что управления существуют.</p>
-<h2 id="основная-идея-модального-синтеза">Основная идея модального синтеза</h2>
-<p>Удар даёт широкополосное возбуждение: короткий импульс, всплеск шума или их смесь. Сам объект — набор резонаторов, у каждой моды своя частота, затухание и форма. Возбуждение входит во все моды сразу, а выход — взвешенная сумма по позиции звукоснимателя. Смена точки возбуждения меняет, какие моды возбуждаются; смена точки звукоснимателя меняет, какие моды слышны. В этом физический смысл «ударь здесь, слушай там».</p>
-<p><code>ModalVoice</code> в Yeban выводит основную частоту из MIDI-высоты как <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mn>0</mn></msub><mo>=</mo><mn>440</mn><mo>⋅</mo><msup><mn>2</mn><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mi>n</mi><mi>o</mi><mi>t</mi><mi>e</mi><mo>−</mo><mn>69</mn><mo stretchy="true" form="postfix">)</mo></mrow><mi>/</mi><mn>12</mn></mrow></msup></mrow><annotation encoding="application/x-tex">f_0 = 440\cdot2^{(note-69)/12}</annotation></semantics></math>, а силу возбуждения — из скорости; отображение происходит при note-on, а путь по сэмплам только читает уже вычисленные коэффициенты. Здесь нет упреждения, нет воспроизведения сэмплов и нет зависимости от внешней сэмпловой библиотеки.</p>
-<h2 id="четыре-модели">Четыре модели</h2>
-<p>Различие четырёх моделей — <strong>в том, как расположены партиалы</strong>. При одной основной частоте гармоники струны близки к целым кратным, партиалы балки расходятся сильнее с ростом номера, мембрана следует двумерному закону квадратного корня, а пластина — двумерному квадратичному закону. Формулы Yeban (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mn>0</mn></msub><annotation encoding="application/x-tex">f_0</annotation></semantics></math> — основная частота, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math> и <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math> — индексы мод):</p>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 14%" />
-<col style="width: 42%" />
-<col style="width: 36%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Модель</th>
-<th style="text-align: left;">Частотный шаг</th>
-<th style="text-align: left;">Ключевой параметр</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Струна</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mi>k</mi></msub><mo>=</mo><msub><mi>f</mi><mn>0</mn></msub><mspace width="0.167em"></mspace><mi>k</mi><msqrt><mrow><mn>1</mn><mo>+</mo><mi>B</mi><msup><mi>k</mi><mn>2</mn></msup></mrow></msqrt></mrow><annotation encoding="application/x-tex">f_k=f_0\,k\sqrt{1+B k^2}</annotation></semantics></math></td>
-<td style="text-align: left;">Жёсткость <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>, по умолчанию 0.0005; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>B</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">B=0</annotation></semantics></math> — чистая гармоника</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Балка</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mi>n</mi></msub><mo>=</mo><msub><mi>f</mi><mn>0</mn></msub><mspace width="0.167em"></mspace><mi>n</mi><msqrt><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>b</mi><mo stretchy="true" form="postfix">)</mo></mrow><mo>+</mo><mi>b</mi><msup><mi>n</mi><mn>2</mn></msup></mrow></msqrt></mrow><annotation encoding="application/x-tex">f_n=f_0\,n\sqrt{(1-b)+b n^2}</annotation></semantics></math></td>
-<td style="text-align: left;">Смешение струна<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>↔</mo><annotation encoding="application/x-tex">\leftrightarrow</annotation></semantics></math>балка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>, по умолчанию 0; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">b=0</annotation></semantics></math> — мягкая струна, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">b=1</annotation></semantics></math> — балка</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Мембрана</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>m</mi><mo>,</mo><mi>n</mi></mrow></msub><mo>=</mo><msub><mi>f</mi><mn>0</mn></msub><mfrac displaystyle="true"><msqrt><mrow><msup><mi>m</mi><mn>2</mn></msup><mo>+</mo><msup><mrow><mo stretchy="true" form="prefix">(</mo><mi>n</mi><mi>/</mi><mi>a</mi><mo stretchy="true" form="postfix">)</mo></mrow><mn>2</mn></msup></mrow></msqrt><msqrt><mrow><mn>1</mn><mo>+</mo><mn>1</mn><mi>/</mi><msup><mi>a</mi><mn>2</mn></msup></mrow></msqrt></mfrac></mrow><annotation encoding="application/x-tex">f_{m,n}=f_0\dfrac{\sqrt{m^2+(n/a)^2}}{\sqrt{1+1/a^2}}</annotation></semantics></math></td>
-<td style="text-align: left;">Аспектное отношение <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>, по умолчанию 1; двумерная</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Пластина</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>f</mi><mrow><mi>m</mi><mo>,</mo><mi>n</mi></mrow></msub><mo>=</mo><msub><mi>f</mi><mn>0</mn></msub><mfrac displaystyle="true"><mrow><msup><mi>m</mi><mn>2</mn></msup><mo>+</mo><msup><mrow><mo stretchy="true" form="prefix">(</mo><mi>n</mi><mi>/</mi><mi>a</mi><mo stretchy="true" form="postfix">)</mo></mrow><mn>2</mn></msup></mrow><mrow><mn>1</mn><mo>+</mo><mn>1</mn><mi>/</mi><msup><mi>a</mi><mn>2</mn></msup></mrow></mfrac></mrow><annotation encoding="application/x-tex">f_{m,n}=f_0\dfrac{m^2+(n/a)^2}{1+1/a^2}</annotation></semantics></math></td>
-<td style="text-align: left;">Аспектное отношение <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>, по умолчанию 1; двумерная</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="center">
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-</div>
-<p>Вертикальные линии отмечают лишь первые позиции партиалов; амплитуда не нарисована. Большая жёсткость струны <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math> тянет высокие партиалы вверх; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math> балки непрерывно переходит от почти целочисленных гармоник к квадратичному закону балки; мембрана и пластина двумерны и перечисляют <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><mi>m</mi><mo>,</mo><mi>n</mi><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(m,n)</annotation></semantics></math>, а аспектное отношение меняет шаг между двумя направлениями.</p>
-<h2 id="общие-параметры">Общие параметры</h2>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Параметр</th>
-<th style="text-align: left;">Значение</th>
-<th style="text-align: left;">Диапазон</th>
-<th style="text-align: left;">По умолчанию</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>damping</code></td>
-<td style="text-align: left;">Базовое отношение затухания <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ζ</mi><mn>0</mn></msub><annotation encoding="application/x-tex">\zeta_0</annotation></semantics></math></td>
-<td style="text-align: left;">0.0001–1</td>
-<td style="text-align: left;">0.005</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>damping_slope</code></td>
-<td style="text-align: left;">Наклон затухания к отношению частот <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ζ</mi><mn>1</mn></msub><annotation encoding="application/x-tex">\zeta_1</annotation></semantics></math></td>
-<td style="text-align: left;">0–10</td>
-<td style="text-align: left;">0.02</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>stiffness</code></td>
-<td style="text-align: left;">Жёсткость струны <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math></td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.0005</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>mix</code></td>
-<td style="text-align: left;">Смешение струна<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>↔</mo><annotation encoding="application/x-tex">\leftrightarrow</annotation></semantics></math>балка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math></td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>aspect</code></td>
-<td style="text-align: left;">Аспектное отношение 2D <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>0.01</mn></mrow><annotation encoding="application/x-tex">\ge0.01</annotation></semantics></math></td>
-<td style="text-align: left;">1</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>excitation_x</code> / <code>excitation_y</code></td>
-<td style="text-align: left;">Позиция возбуждения (нормализованная)</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.5</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>pickup_x</code> / <code>pickup_y</code></td>
-<td style="text-align: left;">Позиция звукоснимателя (нормализованная)</td>
-<td style="text-align: left;">0–1</td>
-<td style="text-align: left;">0.5</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>coupling</code></td>
-<td style="text-align: left;">Связь двух резонаторов <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math></td>
-<td style="text-align: left;">0–0.2</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>coupling_ratio</code></td>
-<td style="text-align: left;">Отношение высоты второго резонатора</td>
-<td style="text-align: left;">0.25–4</td>
-<td style="text-align: left;">1.0</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Затухание отвечает на вопрос «как долго звенит»: большее <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ζ</mi><mn>0</mn></msub><annotation encoding="application/x-tex">\zeta_0</annotation></semantics></math> затухает быстрее, а <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ζ</mi><mn>1</mn></msub><annotation encoding="application/x-tex">\zeta_1</annotation></semantics></math> заставляет высокие партиалы затухать быстрее низких. Позиции возбуждения и звукоснимателя взвешиваются формой моды: точка точно на узле подавляет эту моду. Это геометрия, а не фильтр. Двумерным моделям нужны и <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>, и <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>, потому что узловые линии мембраны и пластины двумерны.</p>
-<p>Связь двух резонаторов — возможность второй ступени: два пружинно связанных осциллятора расщепляют свои собственные частоты. При <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">k=0</annotation></semantics></math> это вырождается в один резонатор, а второй молчит; с ростом <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math> расщепление становится заметным. <code>coupling_ratio</code> задаёт высоту второго резонатора относительно основной частоты; близко к 1 означает расстройку. Это для «одного объекта с двумя связанными полостями», а не для двух независимых инструментов, сложенных вместе.</p>
-<h2 id="возбуждение-и-голоса">Возбуждение и голоса</h2>
-<p>В Yeban два возбуждения: <code>NoiseBurst</code> (всплеск шума с детерминированным семенем и затуханием на каждый сэмпл) и <code>Mallet</code> (короткий импульс плюс однополюсный фильтр нижних частот; выше <code>hardness</code> — ярче и короче). Сила возбуждения отображается из скорости и задаётся при note-on; путь по сэмплам только сглаживает её. Семя шума фиксировано, поэтому один и тот же вход дважды рендерится бит-в-бит идентично — это полезно для проверок, но не меняется случайно при каждом ударе.</p>
-<p>Потолок партиалов — 64. Конфигурация заполняется от низкого индекса вверх и останавливается, когда частота достигает <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0.495</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">0.495\times</annotation></semantics></math> частоты дискретизации, поэтому активное число обычно ниже 64; двумерные модели перечисляют в детерминированном порядке <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mn>1</mn><mo>,</mo><mn>1</mn><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mrow><mo stretchy="true" form="prefix">(</mo><mn>2</mn><mo>,</mo><mn>1</mn><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mrow><mo stretchy="true" form="prefix">(</mo><mn>2</mn><mo>,</mo><mn>2</mn><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mrow><mo stretchy="true" form="prefix">(</mo><mn>3</mn><mo>,</mo><mn>1</mn><mo stretchy="true" form="postfix">)</mo></mrow><mo>,</mo><mi>…</mi></mrow><annotation encoding="application/x-tex">(1,1),(2,1),(2,2),(3,1),\dots</annotation></semantics></math>. Потолок компенсации усиления мембраны — 64, у остальных трёх — 32; это ограничение компенсации для длинных затуханий, а не «только 32 партиала».</p>
-<h2 id="текущее-состояние-только-dsp-ядро">Текущее состояние: только DSP-ядро</h2>
-<p>Проверено перед написанием: в ‘yeban-dsp/src/modal.rs‘ есть <code>ModalModel::String/Beam/Membrane/Plate</code>, <code>ModalParams</code>, <code>ModalVoice</code>, связь двух резонаторов и потолок 64 партиалов. Но ‘yeban-app‘, ‘yeban-engine‘, ‘yeban-model‘ и ‘yeban-mcp‘ не содержат ссылки на <code>yeban_dsp::modal</code> или <code>ModalModel</code>. Это значит:</p>
-<ul>
-<li><p>нет устройства или типа источника «инструмент физического моделирования», который можно поместить на дорожку;</p></li>
-<li><p>нет поверхности параметров GUI; в интерфейсе нет ручек damping/stiffness/aspect;</p></li>
-<li><p>нет заводских пресетов и идентичности инструмента для «сохранить как пресет»;</p></li>
-<li><p>доступные инструменты остаются полисинтезатором, сэмплером SFZ и drum machine; физического моделирования среди них нет.</p></li>
-</ul>
-<p>Поэтому эта глава не может быть руководством по эксплуатации. У входа инструментов в рэке устройств нет категории «физическое моделирование»; если появится что-то похожее, сначала проверьте, не является ли это другим источником, и не крутите несуществующие управления по этой таблице параметров.</p>
-<figure class="manual-fig">
-<img src="figures/instrument-rack-synth-presets.png" />
-<figcaption>Вход инструментов в рэке устройств открыт; перечислены только текущие пресеты синтезатора и источники SFZ, без категории физического моделирования и панели параметров.</figcaption>
-</figure>
-<h2 id="когда-это-будет-важно">Когда это будет важно</h2>
-<p>Ценность физического моделирования — «непрерывное изменение параметров» и «различия материалов при одном возбуждении»: жёсткость струны, смешение балки, аспект мембраны, позиция звукоснимателя пластины могут давать промежуточные состояния, которые сэмпловая библиотека не перечислит. Оно подходит для механических выдержанных тонов, реалистичных щипковых/ударных звуков и конструкций, которым нужен «тот же объект с другим материалом».</p>
-<p>Но физическое моделирование — не «запись не нужна, значит всё решено»: неверное число мод, затухание или позиция возбуждения могут звучать как металлический шум или не давать хвоста; оно также не заменяет реальную записанную детализацию сэмпловой библиотеки. В Yeban этой цепочки инструментов ещё нет, поэтому пользователям по-прежнему нужно издавать звук синтезатором или SFZ. Параметры и формулы здесь — проектный справочник для будущего подключения, а не управления, существующие сейчас.</p>
-<h2 id="связь-с-темами-справки">Связь с темами справки</h2>
-<div class="center">
-<table style="width:88%;">
-<colgroup>
-<col style="width: 40%" />
-<col style="width: 48%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Якорь встроенной справки</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Основная идея модального синтеза</td>
-<td style="text-align: left;"><code>modal-basics</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Четыре модели</td>
-<td style="text-align: left;"><code>modal-four-models</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Общие параметры</td>
-<td style="text-align: left;"><code>modal-shared-params</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Возбуждение и голоса</td>
-<td style="text-align: left;"><code>modal-excitation-voices</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Текущее состояние: только DSP-ядро</td>
-<td style="text-align: left;"><code>modal-current-status</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Когда это будет важно</td>
-<td style="text-align: left;"><code>modal-use-cases</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="дополнительное-чтение">Дополнительное чтение</h2>
-<ul>
-<li><p><a href="https://ccrma.stanford.edu/~jos/pasp/" class="uri">https://ccrma.stanford.edu/~jos/pasp/</a> — CCRMA Physical Audio Signal Processing: глубже в математику и реализацию мод, волноводов и резонаторов.</p></li>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Материалы Sound On Sound: сравнивайте физическое моделирование с сэмпловым синтезом на слуховых примерах.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='05-physical-modeling.html';
+<h1>Инструменты физического моделирования</h1>
+<blockquote class="classquote"><p>臣以神遇而不以目视，官知止而神欲行。</p><cite>《庄子·养生主》 / Zhuangzi, &quot;The Secret of Caring for Life&quot; (Yang Sheng Zhu)</cite><p class="gloss">Я встречаю это духом, а не смотрю глазом; чувства останавливаются, а дух движется. Примечание: настройка физической модели работает так же — сначала слушайте резонанс, затем читайте числа.</p></blockquote>
+<p>Физическое моделирование — не «сэмплировать реальный инструмент и воспроизвести
+его»; оно использует набор резонирующих мод, чтобы имитировать колебания
+объекта после удара. Высота, материал, размер и позиция удара становятся
+вычислимыми параметрами, поэтому можно получать непрерывные варианты, которые
+сэмпловая библиотека не может перечислить. В Yeban сейчас есть только DSP-ядро
+этого пути, а не инструмент, который можно поместить на дорожку. Поэтому эта
+глава пишет «принцип + текущее состояние», не притворяясь, что управления
+существуют.</p>
+<h2>Основная идея модального синтеза</h2>
+<p>Удар даёт широкополосное возбуждение: короткий импульс, всплеск шума или их
+смесь. Сам объект — набор резонаторов, у каждой моды своя частота, затухание и
+форма. Возбуждение входит во все моды сразу, а выход — взвешенная сумма по
+позиции звукоснимателя. Смена точки возбуждения меняет, какие моды
+возбуждаются; смена точки звукоснимателя меняет, какие моды слышны. В этом
+физический смысл «ударь здесь, слушай там».</p>
+<p><code>ModalVoice</code> в Yeban выводит основную частоту из MIDI-высоты как
+<span class="math-inline">f<sub>0</sub> = 440cdot2<sup>(note-69)/12</sup></span>, а силу возбуждения — из скорости; отображение
+происходит при note-on, а путь по сэмплам только читает уже вычисленные
+коэффициенты. Здесь нет упреждения, нет воспроизведения сэмплов и нет
+зависимости от внешней сэмпловой библиотеки.</p>
+<h2>Четыре модели</h2>
+<p>Различие четырёх моделей — <strong>в том, как расположены партиалы</strong>. При одной
+основной частоте гармоники струны близки к целым кратным, партиалы балки
+расходятся сильнее с ростом номера, мембрана следует двумерному закону
+квадратного корня, а пластина — двумерному квадратичному закону. Формулы Yeban
+(<span class="math-inline">f<sub>0</sub></span> — основная частота, <span class="math-inline">k</span> и <span class="math-inline">n</span> — индексы мод):</p>
+<table><caption>Частотные законы четырёх модальных моделей</caption><thead><tr><th>Модель</th><th>Частотный шаг</th><th>Ключевой параметр</th></tr></thead><tbody><tr><td>Струна</td><td><span class="math-inline">f<sub>k</sub>=f<sub>0</sub> k√(1+B k<sup>2</sup>)</span></td><td>Жёсткость <span class="math-inline">B</span>, по умолчанию 0.0005; <span class="math-inline">B=0</span> — чистая гармоника</td></tr><tr><td>Балка</td><td><span class="math-inline">f<sub>n</sub>=f<sub>0</sub> n√((1-b)+b n<sup>2</sup>)</span></td><td>Смешение струна<span class="math-inline">↔</span>балка <span class="math-inline">b</span>, по умолчанию 0; <span class="math-inline">b=0</span> — мягкая струна, <span class="math-inline">b=1</span> — балка</td></tr><tr><td>Мембрана</td><td><span class="math-inline">f<sub>m,n</sub>=f<sub>0</sub>dfrac√(m<sup>2</sup>+(n/a)<sup>2</sup>)√(1+1/a<sup>2</sup>)</span></td><td>Аспектное отношение <span class="math-inline">a</span>, по умолчанию 1; двумерная</td></tr><tr><td>Пластина</td><td><span class="math-inline">f<sub>m,n</sub>=f<sub>0</sub>dfracm<sup>2</sup>+(n/a)<sup>2</sup>1+1/a<sup>2</sup></span></td><td>Аспектное отношение <span class="math-inline">a</span>, по умолчанию 1; двумерная</td></tr></tbody></table>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">String</span><span class="diagram-chip">Beam</span><span class="diagram-chip">Membrane</span><span class="diagram-chip">Plate</span></div></figure>
+<p>Вертикальные линии отмечают лишь первые позиции партиалов; амплитуда не
+нарисована. Большая жёсткость струны <span class="math-inline">B</span> тянет высокие партиалы вверх; <span class="math-inline">b</span> балки
+непрерывно переходит от почти целочисленных гармоник к квадратичному закону
+балки; мембрана и пластина двумерны и перечисляют <span class="math-inline">(m,n)</span>, а аспектное отношение
+меняет шаг между двумя направлениями.</p>
+<h2>Общие параметры</h2>
+<table><caption>Общие параметры модального резонатора</caption><thead><tr><th>Параметр</th><th>Значение</th><th>Диапазон</th><th>По умолчанию</th></tr></thead><tbody><tr><td><code>damping</code></td><td>Базовое отношение затухания <span class="math-inline">zeta<sub>0</sub></span></td><td>0.0001–1</td><td>0.005</td></tr><tr><td><code>damping_slope</code></td><td>Наклон затухания к отношению частот <span class="math-inline">zeta<sub>1</sub></span></td><td>0–10</td><td>0.02</td></tr><tr><td><code>stiffness</code></td><td>Жёсткость струны <span class="math-inline">B</span></td><td>0–1</td><td>0.0005</td></tr><tr><td><code>mix</code></td><td>Смешение струна<span class="math-inline">↔</span>балка <span class="math-inline">b</span></td><td>0–1</td><td>0</td></tr><tr><td><code>aspect</code></td><td>Аспектное отношение 2D <span class="math-inline">a</span></td><td><span class="math-inline">ge0.01</span></td><td>1</td></tr><tr><td><code>excitation_x</code> / <code>excitation_y</code></td><td>Позиция возбуждения (нормализованная)</td><td>0–1</td><td>0.5</td></tr><tr><td><code>pickup_x</code> / <code>pickup_y</code></td><td>Позиция звукоснимателя (нормализованная)</td><td>0–1</td><td>0.5</td></tr><tr><td><code>coupling</code></td><td>Связь двух резонаторов <span class="math-inline">k</span></td><td>0–0.2</td><td>0</td></tr><tr><td><code>coupling_ratio</code></td><td>Отношение высоты второго резонатора</td><td>0.25–4</td><td>1.0</td></tr></tbody></table>
+<p>Затухание отвечает на вопрос «как долго звенит»: большее <span class="math-inline">zeta<sub>0</sub></span> затухает
+быстрее, а <span class="math-inline">zeta<sub>1</sub></span> заставляет высокие партиалы затухать быстрее низких.
+Позиции возбуждения и звукоснимателя взвешиваются формой моды: точка точно на узле
+подавляет эту моду. Это геометрия, а не фильтр. Двумерным моделям нужны и
+<span class="math-inline">x</span>, и <span class="math-inline">y</span>, потому что узловые линии мембраны и пластины двумерны.</p>
+<p>Связь двух резонаторов — возможность второй ступени: два пружинно связанных
+осциллятора расщепляют свои собственные частоты. При <span class="math-inline">k=0</span> это вырождается в
+один резонатор, а второй молчит; с ростом <span class="math-inline">k</span> расщепление становится заметным.
+<code>coupling_ratio</code> задаёт высоту второго резонатора относительно основной
+частоты; близко к 1 означает расстройку. Это для «одного объекта с двумя
+связанными полостями», а не для двух независимых инструментов, сложенных
+вместе.</p>
+<h2>Возбуждение и голоса</h2>
+<p>В Yeban два возбуждения: <code>NoiseBurst</code> (всплеск шума с
+детерминированным семенем и затуханием на каждый сэмпл) и <code>Mallet</code>
+(короткий импульс плюс однополюсный фильтр нижних частот; выше
+<code>hardness</code> — ярче и короче). Сила возбуждения отображается из скорости и
+задаётся при note-on; путь по сэмплам только сглаживает её. Семя шума
+фиксировано, поэтому один и тот же вход дважды рендерится бит-в-бит идентично —
+это полезно для проверок, но не меняется случайно при каждом ударе.</p>
+<p>Потолок партиалов — 64. Конфигурация заполняется от низкого индекса вверх и
+останавливается, когда частота достигает <span class="math-inline">0.495×</span> частоты дискретизации,
+поэтому активное число обычно ниже 64; двумерные модели перечисляют в
+детерминированном порядке <span class="math-inline">(1,1),(2,1),(2,2),(3,1),…</span>. Потолок компенсации
+усиления мембраны — 64, у остальных трёх — 32; это ограничение компенсации для
+длинных затуханий, а не «только 32 партиала».</p>
+<h2>Текущее состояние: только DSP-ядро</h2>
+<p>Проверено перед написанием: в `yeban-dsp/src/modal.rs` есть
+<code>ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate</code>,
+<code>ModalParams</code>, <code>ModalVoice</code>, связь двух резонаторов и потолок
+64 партиалов. Но `yeban-app`, `yeban-engine`, `yeban-model` и `yeban-mcp` не
+содержат ссылки на <code>yeban_dsp::modal</code> или <code>ModalModel</code>. Это
+значит:</p>
+<ul><li>нет устройства или типа источника «инструмент физического моделирования», который можно поместить на дорожку;</li><li>нет поверхности параметров GUI; в интерфейсе нет ручек damping/stiffness/aspect;</li><li>нет заводских пресетов и идентичности инструмента для «сохранить как пресет»;</li><li>доступные инструменты остаются полисинтезатором, сэмплером SFZ и drum machine; физического моделирования среди них нет.</li></ul>
+<p>Поэтому эта глава не может быть руководством по эксплуатации. У входа
+инструментов в рэке устройств нет категории «физическое моделирование»; если
+появится что-то похожее, сначала проверьте, не является ли это другим
+источником, и не крутите несуществующие управления по этой таблице параметров.</p>
+<figure class="manual-fig"><img src="figures/instrument-rack-synth-presets.png" alt="Вход инструментов в рэке устройств открыт; перечислены только текущие пресеты синтезатора и источники SFZ, без категории физического моделирования и панели параметров." loading="lazy"><figcaption>Вход инструментов в рэке устройств открыт; перечислены только текущие пресеты синтезатора и источники SFZ, без категории физического моделирования и панели параметров.</figcaption></figure>
+<h2>Когда это будет важно</h2>
+<p>Ценность физического моделирования — «непрерывное изменение параметров» и
+«различия материалов при одном возбуждении»: жёсткость струны, смешение балки,
+аспект мембраны, позиция звукоснимателя пластины могут давать промежуточные
+состояния, которые сэмпловая библиотека не перечислит. Оно подходит для
+механических выдержанных тонов, реалистичных щипковых/ударных звуков и
+конструкций, которым нужен «тот же объект с другим материалом».</p>
+<p>Но физическое моделирование — не «запись не нужна, значит всё решено»:
+неверное число мод, затухание или позиция возбуждения могут звучать как
+металлический шум или не давать хвоста; оно также не заменяет реальную
+записанную детализацию сэмпловой библиотеки. В Yeban этой цепочки инструментов
+ещё нет, поэтому пользователям по-прежнему нужно издавать звук синтезатором или
+SFZ. Параметры и формулы здесь — проектный справочник для будущего подключения,
+а не управления, существующие сейчас.</p>
+<h2>Связь с темами справки</h2>
+<table><caption>Связь тем справки для главы 5</caption><thead><tr><th>Раздел</th><th>Якорь встроенной справки</th></tr></thead><tbody><tr><td>Основная идея модального синтеза</td><td><code>modal-basics</code></td></tr><tr><td>Четыре модели</td><td><code>modal-four-models</code></td></tr><tr><td>Общие параметры</td><td><code>modal-shared-params</code></td></tr><tr><td>Возбуждение и голоса</td><td><code>modal-excitation-voices</code></td></tr><tr><td>Текущее состояние: только DSP-ядро</td><td><code>modal-current-status</code></td></tr><tr><td>Когда это будет важно</td><td><code>modal-use-cases</code></td></tr></tbody></table>
+<h2>Дополнительное чтение</h2>
+<ul><li><a href="https://ccrma.stanford.edu/~jos/pasp/">https://ccrma.stanford.edu/~jos/pasp/</a> — CCRMA Physical Audio Signal Processing: глубже в математику и реализацию мод, волноводов и резонаторов.</li><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Материалы Sound On Sound: сравнивайте физическое моделирование с сэмпловым синтезом на слуховых примерах.</li></ul>
+<nav class="manual-pager"><a href="04-sampling-sfz.html">← Сэмплирование и SFZ</a><a href="06-drum-machine.html">Драм-машина →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="05-physical-modeling.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

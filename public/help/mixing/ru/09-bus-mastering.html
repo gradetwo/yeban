@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Введение в шины и мастеринг — Микширование — 夜半 Yeban</title>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Введение в шины и мастеринг — Сведение и мастеринг в Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Микширование</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Сведение и мастеринг в Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,481 +12,67 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="введение-в-шины-и-мастеринг">Введение в шины и мастеринг</h1>
-<blockquote>
-<p>治大国若烹小鲜。<br />
-<em>《老子·第六十章》 / Laozi, Chapter 60 / «Лао-цзы», глава 60</em><br />
-Перевод: управлять большим государством — как готовить мелкую рыбу. Замечание: мастеринг — это лёгкое касание мастер-шины; слишком много помешивания разрушает микс.</p>
-</blockquote>
+<h1>Введение в шины и мастеринг</h1>
+<blockquote class="classquote"><p>治大国若烹小鲜。</p><cite>《老子·第六十章》 / Laozi, Chapter 60 / «Лао-цзы», глава 60</cite><p class="gloss">Перевод: управлять большим государством — как готовить мелкую рыбу. Замечание: мастеринг — это лёгкое касание мастер-шины; слишком много помешивания разрушает микс.</p></blockquote>
 <p>Шина — это место, где несколько дорожек встречаются и обрабатываются вместе; мастеринг — финальный проход по шине и проверка перед сдачей, прежде чем песня покинет здание. В Yeban нет отдельного мастеринг-комплекса. Есть три реальные точки входа: вспомогательные возвратные дорожки (<code>AuxReturn</code>), мастер-шина (<code>Master</code>) со своим фейдером и цепочкой вставок и диалог экспорта с его лимитером шины, настройками формата и строкой измерений после экспорта. Цели громкости, потолки истинного пика и нормализация громкости существуют только на пути CLI/MCP; в GUI для них нет полей, и эта глава не делает вид, что они есть.</p>
-<h2 id="путь-сигнала-от-дорожек-к-файлу">Путь сигнала от дорожек к файлу</h2>
-<p>Путь шины можно свести к одному предложению: цепочка устройств дорожки <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> фейдер/панорама дорожки <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> ребро посыла <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> вспомогательный возврат <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> мастер-сумма <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> мастер-фейдер <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> цепочка вставок мастера <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> экспортный лимитер (опционально) <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> квантование/дизер <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> WAV.</p>
-<div class="center">
-
-</div>
+<h2>Путь сигнала от дорожек к файлу</h2>
+<p>Путь шины можно свести к одному предложению: цепочка устройств дорожки <span class="math-inline">→</span> фейдер/панорама дорожки <span class="math-inline">→</span> ребро посыла <span class="math-inline">→</span> вспомогательный возврат <span class="math-inline">→</span> мастер-сумма <span class="math-inline">→</span> мастер-фейдер <span class="math-inline">→</span> цепочка вставок мастера <span class="math-inline">→</span> экспортный лимитер (опционально) <span class="math-inline">→</span> квантование/дизер <span class="math-inline">→</span> WAV.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Цепочка устройств<br><span class="math-inline">→</span> фейдер</span><span class="diagram-chip">Вспом. возврат<br><span class="math-inline">→</span> FX</span><span class="diagram-chip">Мастер-сумма</span><span class="diagram-chip">Мастер-фейдер</span><span class="diagram-chip">Вставки<br>мастера</span><span class="diagram-chip">Экспортный<br>лимитер</span><span class="diagram-chip">Квантование/<br>дизер <span class="math-inline">→</span> WAV</span></div></figure>
 <p>Мастер-фейдер стоит <strong>перед</strong> цепочкой вставок, а не после неё. Поднимите фейдер — и уровень, входящий в EQ, компрессию и реверберацию, поднимется вместе с ним; экспортный лимитер — последняя ступень после вставок. Не используйте мастер-фейдер, чтобы компенсировать лимитер, и не считайте его мастеринг-усилением: фейдер меняет раскачку в цепочку вставок, а лимитер меняет итоговый потолок.</p>
-<h2 id="вспомогательные-возвраты-и-посылы">Вспомогательные возвраты и посылы</h2>
+<h2>Вспомогательные возвраты и посылы</h2>
 <p>Вспомогательная возвратная дорожка имеет вид <code>AuxReturn</code>; она нужна для суммирования и общей обработки, а не для размещения инструмента. Есть две точки создания:</p>
-<ul>
-<li><p>пункт меню дорожек «+ Новая вспомогательная шина»;</p></li>
-<li><p>кнопка «+ Aux return» в области посылов стойки устройств.</p></li>
-</ul>
+<ul><li>пункт меню дорожек «+ Новая вспомогательная шина»;</li><li>кнопка «+ Aux return» в области посылов стойки устройств.</li></ul>
 <p>Когда она создана, откройте стойку устройств отображаемой дорожки, нажмите «Новый посыл» и выберите этот вспомогательный возврат как назначение. Ребро посыла несёт одно поле усиления, <code>gain_db</code>; переключателя pre/post нет. В интерфейсе нет выбора «точка посыла до/после фейдера», поэтому не предполагайте соглашение pre/post другой DAW.</p>
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
+<figure class="fig-placeholder" data-missing-screenshot="bus-aux-send"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>Область посылов стойки устройств показывает ребро посыла на вспомогательный возврат, видны цепочка эффектов возврата и усиление посыла</figcaption><p class="fig-reason">Screenshot unavailable: bus aux-send strips currently reside in an inactive compatibility block (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
 <p>Вспомогательные возвраты нужны для обработки, общей для нескольких дорожек:</p>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 22%" />
-<col style="width: 30%" />
-<col style="width: 38%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Применение</th>
-<th style="text-align: left;">Где</th>
-<th style="text-align: left;">Причина</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Общая реверберация</td>
-<td style="text-align: left;">Реверберация на вспомогательном возврате; уровень через усиление ребра посыла</td>
-<td style="text-align: left;">Несколько дорожек питают одну реверберацию и делят один хвост; не вставляйте одинаковую реверберацию в каждую дорожку</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Общий дилей</td>
-<td style="text-align: left;">Дилей на вспомогательном возврате</td>
-<td style="text-align: left;">Одно время/обратная связь дилея для выравнивания</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Групповая компрессия</td>
-<td style="text-align: left;">Несколько дорожек в один вспомогательный возврат, затем в мастер</td>
-<td style="text-align: left;">Сжимается только эта группа, а не вся песня; фейдер возврата по-прежнему управляет группой</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>Типичные применения вспомогательных возвратов</caption><thead><tr><th>Применение</th><th>Где</th><th>Причина</th></tr></thead><tbody><tr><td>Общая реверберация</td><td>Реверберация на вспомогательном возврате; уровень через усиление ребра посыла</td><td>Несколько дорожек питают одну реверберацию и делят один хвост; не вставляйте одинаковую реверберацию в каждую дорожку</td></tr><tr><td>Общий дилей</td><td>Дилей на вспомогательном возврате</td><td>Одно время/обратная связь дилея для выравнивания</td></tr><tr><td>Групповая компрессия</td><td>Несколько дорожек в один вспомогательный возврат, затем в мастер</td><td>Сжимается только эта группа, а не вся песня; фейдер возврата по-прежнему управляет группой</td></tr></tbody></table>
 <p>Для общей реверберации настройте устройство реверберации в основном на wet и с малым dry; сухой сигнал всё равно идёт напрямую с исходной дорожки в мастер. Иначе тот же сухой сигнал появится снова во вспомогательном возврате и станет двойным сухим. Усиление ребра посыла — абсолютные дБ, а не проценты; его снижение уменьшает уровень, входящий в реверберацию, но не меняет прямой путь исходной дорожки.</p>
-<h2 id="цепочка-мастер-шины">Цепочка мастер-шины</h2>
+<h2>Цепочка мастер-шины</h2>
 <p>Дорожка мастер-шины имеет вид <code>Master</code>. Выберите её и нажмите <code>F9</code>, чтобы открыть стойку устройств и увидеть цепочку вставок; нажмите <code>X</code> или <code>F8</code>, чтобы открыть консоль микшера и увидеть мастер-фейдер, метры и канальную линейку.</p>
 <p>Что умеет мастер-шина:</p>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 20%" />
-<col style="width: 36%" />
-<col style="width: 34%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Ступень</th>
-<th style="text-align: left;">Точка входа</th>
-<th style="text-align: left;">Не используйте её для</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Суммирование</td>
-<td style="text-align: left;">граф маршрутизации сводит каждую дорожку/возврат в <code>Master</code></td>
-<td style="text-align: left;">исправления АЧХ или динамики одной дорожки</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Фейдер</td>
-<td style="text-align: left;">мастер-фейдер в консоли микшера (F8/X)</td>
-<td style="text-align: left;">замены лимитера или нормализации громкости</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Цепочка вставок</td>
-<td style="text-align: left;">EQ, компрессор, реверберация, дилей, лимитер и т. д. в стойке устройств мастера</td>
-<td style="text-align: left;">нагромождения длинного «мастеринг-пресета»; каждому устройству нужна названная причина</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Экспортный лимитер</td>
-<td style="text-align: left;">переключатель лимитера шины в диалоге экспорта</td>
-<td style="text-align: left;">настраиваемого мастеринг-лимитера; он фиксированный и на каждый экспорт</td>
-</tr>
-</tbody>
-</table>
-</div>
-<figure class="manual-fig">
-<img src="figures/master-bus-chain.png" />
-<figcaption>Консоль микшера с выбранной мастер-шиной: видны мастер-фейдер, метры и цепочка вставок мастера в стойке устройств</figcaption>
-</figure>
+<table><caption>Для чего нужна каждая ступень мастер-шины, а для чего нет</caption><thead><tr><th>Ступень</th><th>Точка входа</th><th>Не используйте её для</th></tr></thead><tbody><tr><td>Суммирование</td><td>граф маршрутизации сводит каждую дорожку/возврат в <code>Master</code></td><td>исправления АЧХ или динамики одной дорожки</td></tr><tr><td>Фейдер</td><td>мастер-фейдер в консоли микшера (F8/X)</td><td>замены лимитера или нормализации громкости</td></tr><tr><td>Цепочка вставок</td><td>Стойка устройств мастера: быстрая вставка — только EQ и реверберация; компрессор, дилей и лимитер ставятся на мастер-шину через insertDevice ops/MCP или пользовательский пресет (компрессор можно также вставить на Aux-возврат из меню трека)</td><td>нагромождения длинного «мастеринг-пресета»; каждому устройству нужна названная причина</td></tr><tr><td>Экспортный лимитер</td><td>переключатель лимитера шины в диалоге экспорта</td><td>настраиваемого мастеринг-лимитера; он фиксированный и на каждый экспорт</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/master-bus-chain.png" alt="Консоль микшера с выбранной мастер-шиной: видны мастер-фейдер, метры и цепочка вставок мастера в стойке устройств" loading="lazy"><figcaption>Консоль микшера с выбранной мастер-шиной: видны мастер-фейдер, метры и цепочка вставок мастера в стойке устройств</figcaption></figure>
 <p>Обработка шины начинается с «сначала исправьте источник, потом шину». Отдельную дорожку, которая слишком яркая, слишком громкая или перегружена низом, нужно исправлять на EQ/компрессоре/фейдере этой дорожки; мастер должен решать только проблемы, общие для всех дорожек: общую динамику, общий тональный баланс, общее пространство. Снятие 3 дБ низа на мастере часто оплачивает избыток низа на нескольких дорожках, и исправление не перенесётся на следующую аранжировку.</p>
-<h3 id="три-типичные-ступени-шины">Три типичные ступени шины</h3>
-<ol>
-<li><p><strong>Мастер-EQ</strong>: только небольшие поправки. Используйте низкочастотный срез канальной линейки, чтобы убрать неслышимую/околопостоянную энергию ниже 20–30 Гц; двигайте середину/верх на 1–2 дБ, только когда весь микс слишком яркий или слишком тёмный. Не используйте мастер, чтобы выискивать проблему одной дорожки.</p></li>
-<li><p><strong>Мастер-компрессия</strong>: используйте компрессор как склейку, обычно всего 1–3 дБ снижения усиления; начинайте около 2:1, с атакой, которая не хватает переходные процессы, и восстановлением, которое не качает. Компрессор стоит в цепочке вставок, а фейдер перед ним, поэтому подъём фейдера меняет вход компрессора; сначала настройте фейдер, потом порог.</p></li>
-<li><p><strong>Мастер-лимитирование</strong>: у устройства Limiter есть порог, потолок, восстановление, упреждение и переключатель истинного пика; лимитер шины в диалоге экспорта — другой фиксированный переключатель. Не оставляйте оба включёнными, не зная об этом, иначе получите две ступени лимитирования, и вторая не регулируется.</p></li>
-</ol>
-<h3 id="два-лимитера-не-один-и-тот-же-лимитер">Два лимитера — не один и тот же лимитер</h3>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 18%" />
-<col style="width: 26%" />
-<col style="width: 26%" />
-<col style="width: 22%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;"></th>
-<th style="text-align: left;">Лимитер в цепочке устройств</th>
-<th style="text-align: left;">Лимитер диалога экспорта</th>
-<th style="text-align: left;">Нормализация громкости</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Позиция</td>
-<td style="text-align: left;">внутри цепочки вставок мастера</td>
-<td style="text-align: left;">после мастер-фейдера/автоматизации, до квантования</td>
-<td style="text-align: left;">после рендеринга, до квантования</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Параметры</td>
-<td style="text-align: left;">порог/потолок/восстановление/упреждение/истинный пик</td>
-<td style="text-align: left;">фиксированные: порог 0.9, потолок 0.95, упреждение 33 кадра, детектор истинного пика выключен</td>
-<td style="text-align: left;">целевые LUFS + потолок истинного пика (CLI/MCP)</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">По умолчанию</td>
-<td style="text-align: left;">существует только при вставке</td>
-<td style="text-align: left;">выключен</td>
-<td style="text-align: left;">нет цели, нет действия</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Регулируется</td>
-<td style="text-align: left;">параметры устройства</td>
-<td style="text-align: left;">только вкл/выкл</td>
-<td style="text-align: left;">цель и потолок</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Хранится в проекте</td>
-<td style="text-align: left;">да (цепочка устройств)</td>
-<td style="text-align: left;">нет (модификатор на экспорт)</td>
-<td style="text-align: left;">нет (модификатор на экспорт)</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>У лимитера в диалоге экспорта упреждение 33 кадра; путь экспорта компенсирует эти 33 кадра, поэтому длина вывода и таймлайн не меняются. Его потолок 0.95 линейного — примерно <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0.45</mn></mrow><annotation encoding="application/x-tex">-0.45</annotation></semantics></math> dBFS, а порог 0.9 — примерно <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0.92</mn></mrow><annotation encoding="application/x-tex">-0.92</annotation></semantics></math> dBFS. Он не делает передискретизацию для истинного пика, поэтому не может гарантировать «истинный пик ниже <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> dBTP»; для такой гарантии читайте измерение после экспорта или используйте нормализацию громкости/потолок истинного пика в CLI/MCP.</p>
-<h2 id="показания-громкости-интерфейс-и-экспорт-не-одно-и-то-же">Показания громкости: интерфейс и экспорт — не одно и то же</h2>
+<h3>Три типичные ступени шины</h3>
+<ol><li><strong>Мастер-EQ</strong>: только небольшие поправки. Используйте низкочастотный срез канальной линейки, чтобы убрать неслышимую/околопостоянную энергию ниже 20–30 Гц; двигайте середину/верх на 1–2 дБ, только когда весь микс слишком яркий или слишком тёмный. Не используйте мастер, чтобы выискивать проблему одной дорожки.</li><li><strong>Мастер-компрессия</strong>: используйте компрессор как склейку, обычно всего 1–3 дБ снижения усиления; начинайте около 2:1, с атакой, которая не хватает переходные процессы, и восстановлением, которое не качает. Компрессор стоит в цепочке вставок, а фейдер перед ним, поэтому подъём фейдера меняет вход компрессора; сначала настройте фейдер, потом порог.</li><li><strong>Мастер-лимитирование</strong>: у устройства Limiter есть порог, потолок, восстановление, упреждение и переключатель истинного пика; лимитер шины в диалоге экспорта — другой фиксированный переключатель. Не оставляйте оба включёнными, не зная об этом, иначе получите две ступени лимитирования, и вторая не регулируется.</li></ol>
+<h3>Два лимитера — не один и тот же лимитер</h3>
+<table><caption>Лимитер цепочки устройств, экспортный лимитер и нормализация громкости — разные вещи</caption><thead><tr><th></th><th>Лимитер в цепочке устройств</th><th>Лимитер диалога экспорта</th><th>Нормализация громкости</th></tr></thead><tbody><tr><td>Позиция</td><td>внутри цепочки вставок мастера</td><td>после мастер-фейдера/ автоматизации, до квантования</td><td>после рендеринга, до квантования</td></tr><tr><td>Параметры</td><td>порог/ потолок/ восстановление/ упреждение/ истинный пик</td><td>фиксированные: порог 0.9, потолок 0.95, упреждение 33 кадра, детектор истинного пика выключен</td><td>целевые LUFS + потолок истинного пика (CLI/MCP)</td></tr><tr><td>По умолчанию</td><td>существует только при вставке</td><td>выключен</td><td>нет цели, нет действия</td></tr><tr><td>Регулируется</td><td>параметры устройства</td><td>только вкл/выкл</td><td>цель и потолок</td></tr><tr><td>Хранится в проекте</td><td>да (цепочка устройств)</td><td>нет (модификатор на экспорт)</td><td>нет (модификатор на экспорт)</td></tr></tbody></table>
+<p>У лимитера в диалоге экспорта упреждение 33 кадра; путь экспорта компенсирует эти 33 кадра, поэтому длина вывода и таймлайн не меняются. Его потолок 0.95 линейного — примерно <span class="math-inline">-0.45</span> dBFS, а порог 0.9 — примерно <span class="math-inline">-0.92</span> dBFS. Он не делает передискретизацию для истинного пика, поэтому не может гарантировать «истинный пик ниже <span class="math-inline">-1</span> dBTP»; для такой гарантии читайте измерение после экспорта или используйте нормализацию громкости/потолок истинного пика в CLI/MCP.</p>
+<h2>Показания громкости: интерфейс и экспорт — не одно и то же</h2>
 <p>Интерфейс Yeban показывает буквы «LUFS», но живые показания и показания экспорта нужно держать раздельно:</p>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 22%" />
-<col style="width: 32%" />
-<col style="width: 38%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Показание</th>
-<th style="text-align: left;">Источник</th>
-<th style="text-align: left;">Может ли быть ориентиром для сдачи?</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">LUFS мастера в микшере</td>
-<td style="text-align: left;">сглаженный RMS мастера минус 0.691 дБ</td>
-<td style="text-align: left;">только грубый ориентир уровня; это не интегрированная громкость BS.1770 с гейтированием, поэтому не сообщайте по нему «песня — это <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">-14</annotation></semantics></math> LUFS»</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Кратковременная LUFS в контрольной комнате</td>
-<td style="text-align: left;">то же показание мастера</td>
-<td style="text-align: left;">то же; в нём нет 3-секундного окна и гейтирования</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Интегрированная LUFS в контрольной комнате</td>
-<td style="text-align: left;">в текущей сборке нет обновления во время работы; только строка по умолчанию в интерфейсе</td>
-<td style="text-align: left;">не показание; не делайте скриншот как доказательство</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">dBTP в контрольной комнате</td>
-<td style="text-align: left;">нет обновления во время работы; только строка по умолчанию</td>
-<td style="text-align: left;">не показание; истинный пик существует только в измерении после экспорта</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Измерение после экспорта</td>
-<td style="text-align: left;">истинный пик с 16<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>×</mo><annotation encoding="application/x-tex">\times</annotation></semantics></math> передискретизацией, интегрированная LUFS с гейтированием, LRA</td>
-<td style="text-align: left;">единственное пригодное показание для сдачи; неизмеримые значения печатаются как «not measured»</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Это не придирка к названиям. Показание мастера — «сглаженный RMS минус 0.691 дБ», без K-взвешивания BS.1770, без гейтирования и без окон 400 мс/3 с. Оно может сказать, насколько громкая программа примерно, но не может доказать «эта песня достигает <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">-14</annotation></semantics></math> LUFS». Поля интегрированной LUFS и dBTP в контрольной комнате в текущей сборке не имеют записи во время работы; их строки по умолчанию — заполнители. Чтобы получить показание для сдачи, экспортируйте один раз и прочитайте строку измерений.</p>
-<figure class="manual-fig">
-<img src="figures/export-wav-dialog.png" />
-<figcaption>Диалог экспорта WAV: частота дискретизации, битность, длительность, переключатель лимитера шины и строка измерений после экспорта</figcaption>
-</figure>
+<table><caption>LUFS в интерфейсе против измерения после экспорта</caption><thead><tr><th>Показание</th><th>Источник</th><th>Может ли быть ориентиром для сдачи?</th></tr></thead><tbody><tr><td>LUFS мастера в микшере</td><td>мгновенное (momentary) показание BS.1770, K-взвешивание, скользящее окно 400 мс</td><td>только грубый ориентир уровня; это не интегрированная громкость BS.1770 с гейтированием, поэтому не сообщайте по нему «песня — это <span class="math-inline">-14</span> LUFS»</td></tr><tr><td>Кратковременная LUFS в контрольной комнате</td><td>то же показание мастера</td><td>то же; в нём нет 3-секундного окна и гейтирования</td></tr><tr><td>Интегрированная LUFS в контрольной комнате</td><td>в текущей сборке нет обновления во время работы; только строка по умолчанию в интерфейсе</td><td>не показание; не делайте скриншот как доказательство</td></tr><tr><td>dBTP в контрольной комнате</td><td>нет обновления во время работы; только строка по умолчанию</td><td>не показание; истинный пик существует только в измерении после экспорта</td></tr><tr><td>Измерение после экспорта</td><td>истинный пик с 16<span class="math-inline">×</span> передискретизацией, интегрированная LUFS с гейтированием, LRA</td><td>единственное пригодное показание для сдачи; неизмеримые значения печатаются как «not measured»</td></tr></tbody></table>
+<p>Это не придирка к названиям. Показание мастера — мгновенное (momentary) показание BS.1770, K-взвешивание, скользящее окно 400 мс; без гейтирования и без 3-секундного окна краткосрочной громкости. Оно может сказать, насколько громкая программа примерно, но не может доказать «эта песня достигает <span class="math-inline">-14</span> LUFS». Поля интегрированной LUFS и dBTP в контрольной комнате в текущей сборке не имеют записи во время работы; их строки по умолчанию — заполнители. Чтобы получить показание для сдачи, экспортируйте один раз и прочитайте строку измерений.</p>
+<figure class="manual-fig"><img src="figures/export-wav-dialog.png" alt="Диалог экспорта WAV: частота дискретизации, битность, длительность, переключатель лимитера шины и строка измерений после экспорта" loading="lazy"><figcaption>Диалог экспорта WAV: частота дискретизации, битность, длительность, переключатель лимитера шины и строка измерений после экспорта</figcaption></figure>
 <p>Три числа в строке после экспорта:</p>
-<ul>
-<li><p><strong>Истинный пик</strong>: показание dBFS по передискретизации 16<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>×</mo><annotation encoding="application/x-tex">\times</annotation></semantics></math>; 0 — полная шкала, положительные значения — перегрузка.</p></li>
-<li><p><strong>Интегрированная громкость</strong>: интегрированная LUFS BS.1770-4 с гейтированием; программы короче 400 мс или целиком ниже абсолютного гейта показывают «not measured».</p></li>
-<li><p><strong>LRA</strong>: P95<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>−</mo><annotation encoding="application/x-tex">-</annotation></semantics></math>P10 гистограммы 3-секундной кратковременной громкости с относительным гейтом <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>20</mn></mrow><annotation encoding="application/x-tex">-20</annotation></semantics></math> LU; короче 3 с или без кратковременного значения выше гейта показывает «not measured».</p></li>
-</ul>
-<h2 id="параметры-экспорта-и-цели-громкости">Параметры экспорта и цели громкости</h2>
+<ul><li><strong>Истинный пик</strong>: показание dBFS по передискретизации 16<span class="math-inline">×</span>; 0 — полная шкала, положительные значения — перегрузка.</li><li><strong>Интегрированная громкость</strong>: интегрированная LUFS BS.1770-4 с гейтированием; программы короче 400 мс или целиком ниже абсолютного гейта показывают «not measured».</li><li><strong>LRA</strong>: P95<span class="math-inline">-</span>P10 гистограммы 3-секундной кратковременной громкости с относительным гейтом <span class="math-inline">-20</span> LU; короче 3 с или без кратковременного значения выше гейта показывает «not measured».</li></ul>
+<h2>Параметры экспорта и цели громкости</h2>
 <p>В диалоге экспорта WAV есть пять реальных элементов управления:</p>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 19%" />
-<col style="width: 20%" />
-<col style="width: 51%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Элемент</th>
-<th style="text-align: left;">По умолчанию</th>
-<th style="text-align: left;">Семантика</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Выходной путь</td>
-<td style="text-align: left;">нет</td>
-<td style="text-align: left;">обзор или ввод; заполнение пути не запускает экспорт</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Частота дискретизации</td>
-<td style="text-align: left;"><code>auto</code></td>
-<td style="text-align: left;">следует за проектом; она не показывает частоту проекта, поэтому не читайте <code>auto</code> как фиксированные 48 кГц</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Битность</td>
-<td style="text-align: left;"><code>24</code></td>
-<td style="text-align: left;">/24-битные целые используют дизер TPDF; 32f проходят без дизера</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Секунды</td>
-<td style="text-align: left;">слышимый конец проекта</td>
-<td style="text-align: left;">подставляется при открытии диалога; очистка возвращается к значению по умолчанию 8 с, а не ко всей песне. Длинные хвосты и тихие хвосты проверяйте сами</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Лимитер шины</td>
-<td style="text-align: left;">выключен</td>
-<td style="text-align: left;">логическое значение на экспорт; фиксированные параметры; не хранится в проекте, не отменяется</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>В GUI <strong>нет</strong> элементов управления для: цели громкости (LUFS), потолка истинного пика, нормализации пика, режима дизера, шейпинга шума или мастеринг-клиппера. Их нет в диалоге экспорта; не пишите процедуру для GUI, которая утверждает «здесь задайте <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">-14</annotation></semantics></math> LUFS».</p>
+<table><caption>Реальные элементы управления в диалоге экспорта WAV</caption><thead><tr><th>Элемент</th><th>По умолчанию</th><th>Семантика</th></tr></thead><tbody><tr><td>Выходной путь</td><td>нет</td><td>обзор или ввод; заполнение пути не запускает экспорт</td></tr><tr><td>Частота дискретизации</td><td><code>auto</code></td><td>следует за проектом; она не показывает частоту проекта, поэтому не читайте <code>auto</code> как фиксированные 48 кГц</td></tr><tr><td>Битность</td><td><code>24</code></td><td>16/24-битные целые используют дизер TPDF; 32f проходят без дизера</td></tr><tr><td>Секунды</td><td>слышимый конец проекта</td><td>подставляется при открытии диалога; очистка возвращается к значению по умолчанию 8 с, а не ко всей песне. Длинные хвосты и тихие хвосты проверяйте сами</td></tr><tr><td>Лимитер шины</td><td>выключен</td><td>логическое значение на экспорт; фиксированные параметры; не хранится в проекте, не отменяется</td></tr></tbody></table>
+<p>В GUI <strong>нет</strong> элементов управления для: цели громкости (LUFS), потолка истинного пика, нормализации пика, режима дизера, шейпинга шума или мастеринг-клиппера. Их нет в диалоге экспорта; не пишите процедуру для GUI, которая утверждает «здесь задайте <span class="math-inline">-14</span> LUFS».</p>
 <p>Нормализация громкости есть только на пути CLI/MCP:</p>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 22%" />
-<col style="width: 18%" />
-<col style="width: 22%" />
-<col style="width: 28%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Пресет</th>
-<th style="text-align: left;">Целевые LUFS</th>
-<th style="text-align: left;">Потолок истинного пика</th>
-<th style="text-align: left;">Вход</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Streaming</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">-14</annotation></semantics></math></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> dBTP</td>
-<td style="text-align: left;">CLI/MCP; не GUI</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">EBU R128</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>23</mn></mrow><annotation encoding="application/x-tex">-23</annotation></semantics></math></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> dBTP</td>
-<td style="text-align: left;">CLI/MCP; не GUI</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p><code>targetLufs</code> в рендеринге MCP принимает <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">[</mo><mo>−</mo><mn>70</mn><mo>,</mo><mn>0</mn><mo stretchy="true" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[-70,0]</annotation></semantics></math>; когда он задан, применяется усиление для достижения цели, а потолок истинного пика <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1.0</mn></mrow><annotation encoding="application/x-tex">-1.0</annotation></semantics></math> dBTP служит связывающим ограничением. Он перемеряет с допуском <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\pm0.5</annotation></semantics></math> LU и громко падает с <code>RENDER_FAILED</code>, если цель не достигнута; он никогда молча не отдаёт файл мимо цели. В CLI также есть <code>–true-peak-ceiling</code> для независимой установки потолка. Нормализация громкости доступна только на 44.1/48/88.2/96 кГц; другие частоты дискретизации падают, а не молча откатываются к коэффициентам 48 кГц.</p>
-<p>Для экспорта диапазона цель измеряется на <strong>экспортированном фрагменте</strong>, а не на всей песне. Цель для стема и цель для всей песни — не одно и то же; не применяйте <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">-14</annotation></semantics></math> всей песни к восьмисекундному стему и не спрашивайте, почему показание отличается.</p>
-<h2 id="чек-лист-перед-экспортом">Чек-лист перед экспортом</h2>
-<ol>
-<li><p><strong>Проверьте источники</strong>: нет ли отдельной дорожки слишком яркой, слишком громкой или перегруженной низом? Исправляйте на дорожке, а не на мастере.</p></li>
-<li><p><strong>Мастер-фейдер</strong>: убедитесь, что он не выведен далеко за 0 дБ только чтобы «звучало громче»; он стоит перед цепочкой вставок, поэтому меняет вход компрессора/лимитера.</p></li>
-<li><p><strong>Цепочка вставок</strong>: проверьте состояния обхода и параметры по одному устройству; не оставляйте одновременно включёнными Limiter в цепочке устройств и экспортный лимитер, не зная об этом.</p></li>
-<li><p><strong>Один экспорт с выключенным лимитером</strong>: прочитайте истинный пик, интегрированную LUFS и LRA после экспорта как неограниченную базовую линию.</p></li>
-<li><p><strong>Предупреждение о клиппинге</strong>: если появляется «мастер клиппует N сэмплов, уменьшите на X дБ», следуйте подсказке на мастере или самом громком источнике; не игнорируйте её и не сдавайте всё равно.</p></li>
-<li><p><strong>Цели</strong>: когда цель требуется, используйте <code>targetLufs</code>/<code>–loudness-target</code> в CLI/MCP, а не GUI; убедитесь, что частота дискретизации поддерживается.</p></li>
-<li><p><strong>Формат</strong>: 24-битное целое (TPDF) — обычный выбор для сдачи; используйте 32f, когда downstream-обработка продолжается; используйте 16 бит, только когда downstream явно просит. Сохраняйте частоту дискретизации проекта, если нет причины для сдачи её менять.</p></li>
-<li><p><strong>Длительность</strong>: убедитесь, что поле секунд не равно значению по умолчанию 8 с; включите аутро, тихий хвост и фейд.</p></li>
-<li><p><strong>Финальное прослушивание</strong>: используйте контрольную комнату F4 для проверок MONO/SIDE; эти переключатели не влияют на экспорт, поэтому не судите уровень экспорта с включённым MONO.</p></li>
-</ol>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 26%" />
-<col style="width: 64%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Проверка</th>
-<th style="text-align: left;">Условие прохождения</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Клиппинг мастера</td>
-<td style="text-align: left;">истинный пик после экспорта в пределах целевого потолка; если появилось предупреждение о клиппинге, сначала уменьшите источник или мастер</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Громкость</td>
-<td style="text-align: left;">в пределах <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">\pm0.5</annotation></semantics></math> LU при заданной цели; без цели запишите измерение и не заявляйте о соответствии</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Формат</td>
-<td style="text-align: left;">частота дискретизации соответствует сдаче; битность соответствует downstream; целые битности дизерятся</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Длительность</td>
-<td style="text-align: left;">покрывает всю песню, включая аутро, а не запасные 8 с</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Мониторинг</td>
-<td style="text-align: left;">ни одна обязательная часть не исчезает в MONO; ни один центральный сухой сигнал не доминирует в SIDE</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 id="пока-не-предоставлено-и-границы">Пока не предоставлено, и границы</h2>
-<div class="center">
-<table style="width:88%;">
-<colgroup>
-<col style="width: 32%" />
-<col style="width: 56%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Запрос</th>
-<th style="text-align: left;">Текущее состояние в Yeban</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Отдельный мастеринг-комплекс</td>
-<td style="text-align: left;">нет; только цепочка вставок мастера и параметры экспорта</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Многополосная компрессия/динамический EQ как мастеринг-цепочка</td>
-<td style="text-align: left;">отдельного мастеринг-многополосного компрессора нет; в канальной линейке есть ступени EQ/компрессии, но это не мастеринг-комплекс</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Цель громкости/потолок истинного пика в GUI</td>
-<td style="text-align: left;">нет; только CLI/MCP</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Живые интегрированная LUFS/истинный пик/LRA в интерфейсе</td>
-<td style="text-align: left;">нет; поля интегрированной LUFS и dBTP в контрольной комнате не имеют записи во время работы, а LUFS мастера — это RMS<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>−</mo><annotation encoding="application/x-tex">-</annotation></semantics></math>0.691</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Автоматическое выравнивание громкости/уровня по референсу</td>
-<td style="text-align: left;">нет; референс-трек только для A/B, без автоматического выравнивания уровня</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Переключатель pre/post посыла</td>
-<td style="text-align: left;">нет; у ребра маршрутизации есть только усиление</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Режим дизера/шейпинг шума</td>
-<td style="text-align: left;">нет; целые битности используют фиксированный TPDF, 32f проходит без дизера</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Абсолютная гарантия «никогда не клиппует» по истинному пику</td>
-<td style="text-align: left;">нет; 16<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>×</mo><annotation encoding="application/x-tex">\times</annotation></semantics></math> всё равно имеет врождённое недосчитывание, поэтому показание не является математической гарантией</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Хранение настроек экспортного лимитера в проекте</td>
-<td style="text-align: left;">нет; это логическое значение на экспорт</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 id="референс-трек-и-совет-инженера-микширования">Референс-трек и совет инженера микширования</h2>
+<table><caption>Встроенные пресеты громкости; числа — продуктовый выбор, а не нормативное предписание</caption><thead><tr><th>Пресет</th><th>Целевые LUFS</th><th>Потолок истинного пика</th><th>Вход</th></tr></thead><tbody><tr><td>Streaming</td><td><span class="math-inline">-14</span></td><td><span class="math-inline">-1</span> dBTP</td><td>CLI/MCP; не GUI</td></tr><tr><td>EBU R128</td><td><span class="math-inline">-23</span></td><td><span class="math-inline">-1</span> dBTP</td><td>CLI/MCP; не GUI</td></tr></tbody></table>
+<p><code>targetLufs</code> в рендеринге MCP принимает <span class="math-inline">[-70,0]</span>; когда он задан, применяется усиление для достижения цели, а потолок истинного пика <span class="math-inline">-1.0</span> dBTP служит связывающим ограничением. Он перемеряет с допуском <span class="math-inline">pm0.5</span> LU и громко падает с <code>RENDER_FAILED</code>, если цель не достигнута; он никогда молча не отдаёт файл мимо цели. В CLI также есть <code>--true-peak-ceiling</code> для независимой установки потолка. Нормализация громкости доступна только на 44.1/48/88.2/96 кГц; другие частоты дискретизации падают, а не молча откатываются к коэффициентам 48 кГц.</p>
+<p>Для экспорта диапазона цель измеряется на <strong>экспортированном фрагменте</strong>, а не на всей песне. Цель для стема и цель для всей песни — не одно и то же; не применяйте <span class="math-inline">-14</span> всей песни к восьмисекундному стему и не спрашивайте, почему показание отличается.</p>
+<h2>Чек-лист перед экспортом</h2>
+<ol><li><strong>Проверьте источники</strong>: нет ли отдельной дорожки слишком яркой, слишком громкой или перегруженной низом? Исправляйте на дорожке, а не на мастере.</li><li><strong>Мастер-фейдер</strong>: убедитесь, что он не выведен далеко за 0 дБ только чтобы «звучало громче»; он стоит перед цепочкой вставок, поэтому меняет вход компрессора/лимитера.</li><li><strong>Цепочка вставок</strong>: проверьте состояния обхода и параметры по одному устройству; не оставляйте одновременно включёнными Limiter в цепочке устройств и экспортный лимитер, не зная об этом.</li><li><strong>Один экспорт с выключенным лимитером</strong>: прочитайте истинный пик, интегрированную LUFS и LRA после экспорта как неограниченную базовую линию.</li><li><strong>Предупреждение о клиппинге</strong>: если появляется «мастер клиппует N сэмплов, уменьшите на X дБ», следуйте подсказке на мастере или самом громком источнике; не игнорируйте её и не сдавайте всё равно.</li><li><strong>Цели</strong>: когда цель требуется, используйте <code>targetLufs</code>/<code>--loudness-target</code> в CLI/MCP, а не GUI; убедитесь, что частота дискретизации поддерживается.</li><li><strong>Формат</strong>: 24-битное целое (TPDF) — обычный выбор для сдачи; используйте 32f, когда downstream-обработка продолжается; используйте 16 бит, только когда downstream явно просит. Сохраняйте частоту дискретизации проекта, если нет причины для сдачи её менять.</li><li><strong>Длительность</strong>: убедитесь, что поле секунд не равно значению по умолчанию 8 с; включите аутро, тихий хвост и фейд.</li><li><strong>Финальное прослушивание</strong>: используйте контрольную комнату F4 для проверок MONO/SIDE; эти переключатели не влияют на экспорт, поэтому не судите уровень экспорта с включённым MONO.</li></ol>
+<table><caption>Чек-лист перед экспортом</caption><thead><tr><th>Проверка</th><th>Условие прохождения</th></tr></thead><tbody><tr><td>Клиппинг мастера</td><td>истинный пик после экспорта в пределах целевого потолка; если появилось предупреждение о клиппинге, сначала уменьшите источник или мастер</td></tr><tr><td>Громкость</td><td>в пределах <span class="math-inline">pm0.5</span> LU при заданной цели; без цели запишите измерение и не заявляйте о соответствии</td></tr><tr><td>Формат</td><td>частота дискретизации соответствует сдаче; битность соответствует downstream; целые битности дизерятся</td></tr><tr><td>Длительность</td><td>покрывает всю песню, включая аутро, а не запасные 8 с</td></tr><tr><td>Мониторинг</td><td>ни одна обязательная часть не исчезает в MONO; ни один центральный сухой сигнал не доминирует в SIDE</td></tr></tbody></table>
+<h2>Пока не предоставлено, и границы</h2>
+<table><caption>Текущие границы шин и мастеринга</caption><thead><tr><th>Запрос</th><th>Текущее состояние в Yeban</th></tr></thead><tbody><tr><td>Отдельный мастеринг-комплекс</td><td>нет; только цепочка вставок мастера и параметры экспорта</td></tr><tr><td>Многополосная компрессия/динамический EQ как мастеринг-цепочка</td><td>отдельного мастеринг-многополосного компрессора нет; в канальной линейке есть ступени EQ/компрессии, но это не мастеринг-комплекс</td></tr><tr><td>Цель громкости/потолок истинного пика в GUI</td><td>нет; только CLI/MCP</td></tr><tr><td>Живые интегрированная LUFS/истинный пик/LRA в интерфейсе</td><td>нет; поля интегрированной LUFS и dBTP в контрольной комнате не имеют записи во время работы, а LUFS мастера — это мгновенное показание BS.1770</td></tr><tr><td>Автоматическое выравнивание громкости/уровня по референсу</td><td>нет; референс-трек только для A/B, без автоматического выравнивания уровня</td></tr><tr><td>Переключатель pre/post посыла</td><td>нет; у ребра маршрутизации есть только усиление</td></tr><tr><td>Режим дизера/шейпинг шума</td><td>нет; целые битности используют фиксированный TPDF, 32f проходит без дизера</td></tr><tr><td>Абсолютная гарантия «никогда не клиппует» по истинному пику</td><td>нет; 16<span class="math-inline">×</span> всё равно имеет врождённое недосчитывание, поэтому показание не является математической гарантией</td></tr><tr><td>Хранение настроек экспортного лимитера в проекте</td><td>нет; это логическое значение на экспорт</td></tr></tbody></table>
+<h2>Референс-трек и совет инженера микширования</h2>
 <p><strong>Референс-трек: Daft Punk, «Get Lucky».</strong> Намеренное сохранение динамического запаса вместо «кирпичной стены» сделало запись более панчевой и живой, когда нормализация громкости стриминга взяла верх.</p>
-<blockquote>
-<p><strong>Совет.</strong> <strong>Подход Боба Каца</strong> (источник: <em>Mastering Audio: The Art and the Science</em>): стремитесь к переносимости и динамическому дыханию на разных системах воспроизведения, а не к погоне за сырой громкостью «кирпичной стены»; берегите запас истинного пика и судите баланс на калиброванной громкости.<br />
-<strong>В Yeban</strong>: держите здоровый запас на мастер-шине и проверяйте цели громкости экспорта, вместо того чтобы давить переходные процессы барабанов ради лишнего децибела.</p>
-</blockquote>
-<h2 id="упражнение">Упражнение</h2>
-<blockquote>
-<p><strong>Упражнение.</strong></p>
-<ol>
-<li><p>Импортируйте референс-трек на отдельную аудиодорожку и обойдите его эффекты; используйте его только для A/B, не в экспорте.</p></li>
-<li><p>Экспортируйте один раз с выключенным лимитером шины и прочитайте измеренные истинный пик, интегрированную LUFS и LRA; экспортируйте снова с включённым лимитером и сравните.</p></li>
-<li><p>Отметьте чек-лист перед экспортом; как минимум убедитесь, что длительность не равна значению по умолчанию 8 секунд, mute/solo сброшены, а обязательная часть не исчезает в MONO.</p></li>
-</ol>
-</blockquote>
-<h2 id="соответствие-темам-справки">Соответствие темам справки</h2>
-<div class="center">
-<table style="width:88%;">
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 54%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Якорь справки в приложении</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Путь сигнала от дорожек к файлу</td>
-<td style="text-align: left;"><code>master-signal-flow</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Вспомогательные возвраты и посылы</td>
-<td style="text-align: left;"><code>aux-return-sends</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Цепочка мастер-шины</td>
-<td style="text-align: left;"><code>master-bus-chain</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Два лимитера — не один и тот же</td>
-<td style="text-align: left;"><code>master-limiters</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Показания громкости: интерфейс и экспорт</td>
-<td style="text-align: left;"><code>loudness-readings</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Параметры экспорта и цели громкости</td>
-<td style="text-align: left;"><code>export-options-loudness</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Чек-лист перед экспортом</td>
-<td style="text-align: left;"><code>export-checklist</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Текущие границы</td>
-<td style="text-align: left;"><code>mastering-gaps</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="дальнейшее-чтение">Дальнейшее чтение</h2>
-<ul>
-<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn: прочитайте вводный материал об обработке шины, лимитерах и громкости и заполните порядок мастеринг-проверок.</p></li>
-<li><p><a href="https://www.soundonsound.com/reviews" class="uri">https://www.soundonsound.com/reviews</a> — обзоры Sound On Sound: читайте обзоры мастеринг-инструментов и мониторинга и поймите, почему лёгкое касание труднее нагромождения плагинов.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='09-bus-mastering.html';
+<aside class="note"><p><strong>Подход Боба Каца</strong> (источник: <em>Mastering Audio: The Art and the Science</em>): стремитесь к переносимости и динамическому дыханию на разных системах воспроизведения, а не к погоне за сырой громкостью «кирпичной стены»; берегите запас истинного пика и судите баланс на калиброванной громкости.<br>
+<strong>В Yeban</strong>: держите здоровый запас на мастер-шине и проверяйте цели громкости экспорта, вместо того чтобы давить переходные процессы барабанов ради лишнего децибела.</p></aside>
+<h2>Упражнение</h2>
+<aside class="note"><ol><li>Импортируйте референс-трек на отдельную аудиодорожку и обойдите его эффекты; используйте его только для A/B, не в экспорте.</li><li>Экспортируйте один раз с выключенным лимитером шины и прочитайте измеренные истинный пик, интегрированную LUFS и LRA; экспортируйте снова с включённым лимитером и сравните.</li><li>Отметьте чек-лист перед экспортом; как минимум убедитесь, что длительность не равна значению по умолчанию 8 секунд, mute/solo сброшены, а обязательная часть не исчезает в MONO.</li></ol></aside>
+<h2>Соответствие темам справки</h2>
+<table><caption>Соответствие темам справки для главы 9</caption><thead><tr><th>Раздел</th><th>Якорь справки в приложении</th></tr></thead><tbody><tr><td>Путь сигнала от дорожек к файлу</td><td><code>master-signal-flow</code></td></tr><tr><td>Вспомогательные возвраты и посылы</td><td><code>aux-return-sends</code></td></tr><tr><td>Цепочка мастер-шины</td><td><code>master-bus-chain</code></td></tr><tr><td>Два лимитера — не один и тот же</td><td><code>master-limiters</code></td></tr><tr><td>Показания громкости: интерфейс и экспорт</td><td><code>loudness-readings</code></td></tr><tr><td>Параметры экспорта и цели громкости</td><td><code>export-options-loudness</code></td></tr><tr><td>Чек-лист перед экспортом</td><td><code>export-checklist</code></td></tr><tr><td>Текущие границы</td><td><code>mastering-gaps</code></td></tr></tbody></table>
+<h2>Дальнейшее чтение</h2>
+<ul><li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: прочитайте вводный материал об обработке шины, лимитерах и громкости и заполните порядок мастеринг-проверок.</li><li><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a> — обзоры Sound On Sound: читайте обзоры мастеринг-инструментов и мониторинга и поймите, почему лёгкое касание труднее нагромождения плагинов.</li></ul>
+<nav class="manual-pager"><a href="08-automation.html">← Автоматизация в микшировании</a><a href="10-from-rough-mix-to-finished.html">От чернового микса до готового: разбор целой песни →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="09-bus-mastering.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

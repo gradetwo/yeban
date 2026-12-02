@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Обзор микшера — Руководство пользователя Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Руководство пользователя Yeban</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Руководство пользователя Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,87 +12,63 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="обзор-микшера">Обзор микшера</h1>
-<blockquote>
-<p>八音克谐，无相夺伦。<br />
-<em>Book of Documents, “Canon of Shun” (《尚书·舜典》)</em><br />
-Перевод: «Пусть восемь звуков звучат в согласии, не захватывая места друг друга». Сведение позволяет дорожкам сосуществовать, не заглушая друг друга; целое важнее любого отдельного звука.</p>
-</blockquote>
-<p>Эта глава прослеживает сигнал от дорожки до мастер-шины: что содержит канальная полоса, в каком порядке действуют вставки, как подключены посылы и шины и где наблюдать за мастер-мониторингом и громкостью. Параметры отдельных эффектов не рассматриваются.</p>
-<h2 id="канальные-полосы-и-цепочки-вставок">Канальные полосы и цепочки вставок</h2>
-<h3 id="открытие-микшерного-пульта">Открытие микшерного пульта</h3>
-<p>Нажмите X или переключитесь на микшерный пульт в нижней док-панели (F8 — тоже прямая клавиша). У каждой дорожки есть одна канальная полоса: фейдер громкости вверху, панорама, глушение/соло и вход в цепочку устройств этой дорожки. Все дорожки в конечном счёте суммируются в мастер-шину.</p>
-<p>Правка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Сбросить мастер-фейдер на 0dB обнуляет мастер-фейдер за один шаг — это ярлык именно мастер-шины и он не затрагивает фейдеры дорожек. Левый инспектор (I) показывает те же подробности канальной полосы для выбранной дорожки; это то же самое состояние, что и в микшере, поэтому изменения в любом из двух мест согласованы.</p>
-<figure class="manual-fig">
-<img src="figures/ch07-mixer-console.png" />
-<figcaption>Микшерный пульт целиком: канальные полосы, фейдеры, глушение/соло и мастер-шина</figcaption>
-</figure>
-<h3 id="цепочка-устройств-сначала-инструменты-затем-эффекты">Цепочка устройств: сначала инструменты, затем эффекты</h3>
-<p>У каждой дорожки есть цепочка устройств: сначала инструменты, затем эффекты, и порядок — это порядок прохождения сигнала. Вкладка «Стойка устройств» внизу (F9) позволяет добавлять/удалять устройства и переключать обход; обход задаётся для каждого устройства и не то же самое, что удаление устройства.</p>
-<p>Меню «Дорожка» может вставить три типовых устройства прямо в текущую дорожку: параметрический эквалайзер (формирование частот), пространственную реверберацию (ощущение пространства) и динамический компрессор (усмирение динамики, выдвижение звука вперёд). Параметры устройств можно автоматизировать: разверните дорожку автоматизации в области аранжировки (A), и изменения параметра во времени записываются вместе с проектом и применяются при экспорте (глава 6).</p>
-<figure class="manual-fig">
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-<figcaption>Порядок сигнала: инструмент <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> вставки (по порядку цепочки) <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> фейдер/панорама <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> мастер-шина</figcaption>
-</figure>
-<h2 id="посылы-шины-и-контрольная-комната">Посылы, шины и контрольная комната</h2>
-<h3 id="посылы-и-aux-шины">Посылы и aux-шины</h3>
-<p>Посыл направляет копию сигнала одного тракта в другой; дорожка aux-шины («Дорожка» <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> «Новая дорожка aux-шины») принимает эти посылы для суммирования или групповой обработки. Посылы можно создавать и удалять из интерфейса и регулировать их усиление; если условия создания не выполнены, интерфейс называет причину, а не отказывает молча.</p>
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-<h3 id="контрольная-комната">Контрольная комната</h3>
-<p>Правка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Показать/скрыть контрольную комнату (ярлык F4) открывает отдельную область мастер-мониторинга: уровни и показания громкости мастер-шины, позволяющие задать общую громкость, не затрагивая фейдеры дорожек. Она отличается от нижнего микшерного пульта: первая управляет «тем, что вы слышите в целом», второй — «как сбалансирована каждая дорожка».</p>
-<figure class="manual-fig">
-<img src="figures/ch07-control-room.png" />
-<figcaption>Панель контрольной комнаты с уровнями и показаниями громкости мастер-шины</figcaption>
-</figure>
-<h2 id="разделение-труда-с-руководством-по-сведению">Разделение труда с руководством по сведению</h2>
-<p>Эта глава — только обзор: где найти органы управления, как примерно течёт сигнал и как подключены посылы и шины. Параметры, диапазоны и типичное применение каждого эффекта относятся к отдельному руководству по сведению и эффектам, где они описаны по реальным именам параметров в коде. Оба источника согласованы в подходе: эта глава говорит «где», тот том — «как настраивать».</p>
-<h2 id="соответствие-разделов-справке">Соответствие разделов справке</h2>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Тема справки</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Открытие микшера / канальная полоса</td>
-<td style="text-align: left;"><code>mixer-channel-strip</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Порядок цепочки вставок</td>
-<td style="text-align: left;"><code>mixer-insert-chain</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Посылы и aux-шины</td>
-<td style="text-align: left;"><code>mixer-sends-buses</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Контрольная комната</td>
-<td style="text-align: left;"><code>mixer-control-room</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Разделение с руководством по сведению</td>
-<td style="text-align: left;"><code>mixer-manual-division</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h5 id="что-вы-сможете-делать">Что вы сможете делать</h5>
-<p>Находить канальные полосы и цепочку устройств, объяснять порядок прохождения сигнала, создавать aux-шину с посылом и знать, где находится мастер-мониторинг.</p>
-<h5 id="практическое-задание">Практическое задание</h5>
-<p>Нажмите X, чтобы открыть микшер, вставьте параметрический эквалайзер на дорожку и один раз включите/снимите обход из стойки устройств; создайте дорожку aux-шины, добавьте посыл с исходной дорожки и снизьте его усиление; нажмите F4 для контрольной комнаты и считайте уровень мастер-шины; наконец сбросьте мастер-фейдер на 0dB и убедитесь, что фейдеры дорожек не сдвинулись.</p>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch07-mixer-overview.html';
+<h1>Обзор микшера</h1>
+<blockquote class="classquote"><p>八音克谐，无相夺伦。</p><cite>Book of Documents, “Canon of Shun” (《尚书·舜典》)</cite><p class="gloss">Перевод: «Пусть восемь звуков звучат в согласии, не захватывая места друг друга». Сведение позволяет дорожкам сосуществовать, не заглушая друг друга; целое важнее любого отдельного звука.</p></blockquote>
+<p>Эта глава прослеживает сигнал от дорожки до мастер-шины: что содержит канальная полоса,
+в каком порядке действуют вставки, как подключены посылы и шины и где наблюдать за
+мастер-мониторингом и громкостью. Параметры отдельных эффектов не рассматриваются.</p>
+<h2>Канальные полосы и цепочки вставок</h2>
+<h3>Открытие микшерного пульта</h3>
+<p>Нажмите X или переключитесь на микшерный пульт в нижней док-панели (F8 — тоже прямая
+клавиша). У каждой дорожки есть одна канальная полоса: фейдер громкости вверху, панорама,
+глушение/соло и вход в цепочку устройств этой дорожки. Все дорожки в конечном счёте
+суммируются в мастер-шину.</p>
+<p>Правка <span class="math-inline">→</span> Сбросить мастер-фейдер на 0dB обнуляет мастер-фейдер за один шаг — это
+ярлык именно мастер-шины и он не затрагивает фейдеры дорожек. Левый инспектор (I)
+показывает те же подробности канальной полосы для выбранной дорожки; это то же самое
+состояние, что и в микшере, поэтому изменения в любом из двух мест согласованы.</p>
+<figure class="manual-fig"><img src="figures/ch07-mixer-console.png" alt="Микшерный пульт целиком: канальные полосы, фейдеры, глушение/соло и мастер-шина" loading="lazy"><figcaption>Микшерный пульт целиком: канальные полосы, фейдеры, глушение/соло и мастер-шина</figcaption></figure>
+<h3>Цепочка устройств: сначала инструменты, затем эффекты</h3>
+<p>У каждой дорожки есть цепочка устройств: сначала инструменты, затем эффекты, и порядок —
+это порядок прохождения сигнала. Вкладка «Стойка устройств» внизу (F9) позволяет
+добавлять/удалять устройства и переключать обход; обход задаётся для каждого устройства
+и не то же самое, что удаление устройства.</p>
+<p>Меню «Дорожка» может вставить три типовых устройства прямо в текущую дорожку:
+параметрический эквалайзер (формирование частот), пространственную реверберацию
+(ощущение пространства) и динамический компрессор (усмирение динамики, выдвижение звука
+вперёд). Параметры устройств можно автоматизировать: разверните дорожку автоматизации в
+области аранжировки (Cmd/Ctrl+Shift+A), и изменения параметра во времени записываются вместе с
+проектом и применяются при экспорте (глава 6).</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Источник / инструмент</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Вставка 1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Вставка 2</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Громкость / панорама</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Мастер-шина</span></div><figcaption>Порядок сигнала: инструмент <span class="math-inline">→</span> вставки (по порядку цепочки) <span class="math-inline">→</span> фейдер/панорама <span class="math-inline">→</span> мастер-шина</figcaption></figure>
+<h2>Посылы, шины и контрольная комната</h2>
+<h3>Посылы и aux-шины</h3>
+<p>Посыл направляет копию сигнала одного тракта в другой; дорожка aux-шины («Дорожка»
+<span class="math-inline">→</span> «Новая дорожка aux-шины») принимает эти посылы для суммирования или групповой
+обработки. Посылы можно создавать и удалять из интерфейса и регулировать их усиление;
+если условия создания не выполнены, интерфейс называет причину, а не отказывает молча.</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch07-sends"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>Область посылов на канальной полосе с целевыми шинами, усилением и пунктами создания/удаления</figcaption><p class="fig-reason">Screenshot unavailable: SND A/B sends are placeholder controls and full aux-send strips are not yet wired in the live UI (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h3>Контрольная комната</h3>
+<p>Правка <span class="math-inline">→</span> Показать/скрыть контрольную комнату (ярлык F4) открывает отдельную область
+мастер-мониторинга: уровни и показания громкости мастер-шины, позволяющие задать общую
+громкость, не затрагивая фейдеры дорожек. Она отличается от нижнего микшерного пульта:
+первая управляет «тем, что вы слышите в целом», второй — «как сбалансирована каждая
+дорожка».</p>
+<figure class="manual-fig"><img src="figures/ch07-control-room.png" alt="Панель контрольной комнаты с уровнями и показаниями громкости мастер-шины" loading="lazy"><figcaption>Панель контрольной комнаты с уровнями и показаниями громкости мастер-шины</figcaption></figure>
+<h2>Разделение труда с руководством по сведению</h2>
+<p>Эта глава — только обзор: где найти органы управления, как примерно течёт сигнал и как
+подключены посылы и шины. Параметры, диапазоны и типичное применение каждого эффекта
+относятся к отдельному руководству по сведению и эффектам, где они описаны по реальным
+именам параметров в коде. Оба источника согласованы в подходе: эта глава говорит «где»,
+тот том — «как настраивать».</p>
+<h2>Соответствие разделов справке</h2>
+<table><caption>Разделы этой главы <span class="math-inline">→</span> якоря встроенной справки</caption><thead><tr><th>Раздел</th><th>Тема справки</th></tr></thead><tbody><tr><td>Открытие микшера / канальная полоса</td><td><code>mixer-channel-strip</code></td></tr><tr><td>Порядок цепочки вставок</td><td><code>mixer-insert-chain</code></td></tr><tr><td>Посылы и aux-шины</td><td><code>mixer-sends-buses</code></td></tr><tr><td>Контрольная комната</td><td><code>mixer-control-room</code></td></tr><tr><td>Разделение с руководством по сведению</td><td><code>mixer-manual-division</code></td></tr></tbody></table>
+<p><strong>Что вы сможете делать</strong> Находить канальные полосы и цепочку устройств, объяснять порядок прохождения сигнала, создавать aux-шину с посылом и знать, где находится мастер-мониторинг.</p>
+<p><strong>Практическое задание</strong> Нажмите X, чтобы открыть микшер, вставьте параметрический эквалайзер на дорожку и один раз включите/снимите обход из стойки устройств; создайте дорожку aux-шины, добавьте посыл с исходной дорожки и снизьте его усиление; нажмите F4 для контрольной комнаты и считайте уровень мастер-шины; наконец сбросьте мастер-фейдер на 0dB и убедитесь, что фейдеры дорожек не сдвинулись.</p>
+<nav class="manual-pager"><a href="ch06-automation-modulation.html">← Автоматизация и модуляция</a><a href="ch08-export-sharing.html">Экспорт и совместное использование →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="ch07-mixer-overview.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

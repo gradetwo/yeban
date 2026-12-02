@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>시작하기 — 예반 사용자 안내서 — 夜半 Yeban</title>
+<title>시작하기 — Yeban 사용자 매뉴얼 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">Yeban 사용자 매뉴얼</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,50 +13,93 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>시작하기</h1>
-<p>% Yeban User Guide — Chapter 1 sample (Korean) % T-DOC-001 first package. Section-by-section counterpart of the Chinese sample. % Sources: README.md, docs/manual/01-overview.md, 02-projects.md, % crates/yeban-app/src/help.rs, crates/yeban-app/src/cli.rs SHORTCUTS.</p>
-<h1>시작하기</h1>
 <blockquote class="classquote"><p>不积跬步，无以至千里。</p><cite>Xunzi, “Encouraging Learning” (《荀子·劝学》)</cite><p class="gloss">번역: “작은 걸음을 쌓지 않으면 천 리에 이르지 못한다.” 이 장은 설치에서 첫 내보내기까지 한 걸음씩 안내합니다. 먼저 소리를 내고, 다듬는 일은 그다음입니다.</p></blockquote>
-<p>Yeban은 오픈 소스 디지털 오디오 워크스테이션입니다. 순수 Rust로 작성된 저지연 실시간 오디오 엔진에 네이티브 Slint GUI와 완전한 MCP 도구 표면을 갖추고 있습니다. 데스크톱의 사람과 AI 에이전트가 같은 프로젝트를 나란히 작업할 수 있습니다. 이 장은 실제로 존재하는 기능만 사용해 설치부터 첫 내보내기까지 안내합니다.</p>
+<p>Yeban은 오픈 소스 디지털 오디오 워크스테이션입니다. 순수 Rust로 작성된 저지연
+실시간 오디오 엔진에 네이티브 Slint GUI와 완전한 MCP 도구 표면을 갖추고 있습니다.
+데스크톱의 사람과 AI 에이전트가 같은 프로젝트를 나란히 작업할 수 있습니다. 이 장은
+실제로 존재하는 기능만 사용해 설치부터 첫 내보내기까지 안내합니다.</p>
 <h2>설치와 첫 실행</h2>
 <h3>설치 방법 선택</h3>
-<p>가장 쉬운 길은 <code>README.md</code>의 Download 표에 있는 나이틀리 설치 프로그램입니다 (이들은 <code>main</code>을 따라가며 서명되어 있지 않습니다). Windows x86_64용 MSI, macOS용 DMG 이미지(Apple Silicon과 Intel), Linux용 DEB 패키지(x86_64와 arm64)를 제공합니다. 포터블 <code>.tar.gz</code> 아카이브와 <code>SHA256SUMS</code>는 나이틀리 릴리스 페이지에 있습니다.</p>
-<p>{소스에서 빌드하기}에는 Rust 1.99.0(<code>rust-toolchain.toml</code>로 고정되며 <code>rustup</code>이 자동 설치합니다), C++ 컴파일러, <code>libclang</code>이 필요합니다 (<code>yeban-dsp</code>가 bindgen으로 바인딩을 생성합니다). Ubuntu/Debian에서는:</p>
+<p>가장 쉬운 길은 <code>README.md</code>의 Download 표에 있는 나이틀리 설치 프로그램입니다
+(이들은 <code>main</code>을 따라가며 서명되어 있지 않습니다). Windows x86_64용 MSI,
+macOS용 DMG 이미지(Apple Silicon과 Intel), Linux용 DEB 패키지(x86_64와 arm64)를
+제공합니다. 포터블 <code>.tar.gz</code> 아카이브와 <code>SHA256SUMS</code>는 나이틀리
+릴리스 페이지에 있습니다.</p>
+<p><strong>소스에서 빌드하기</strong> 에는 Rust 1.99.0(<code>rust-toolchain.toml</code>로 고정되며
+<code>rustup</code>이 자동 설치합니다), C++ 컴파일러, <code>libclang</code>이 필요합니다
+(<code>yeban-dsp</code>가 bindgen으로 바인딩을 생성합니다). Ubuntu/Debian에서는:</p>
 <pre><code>sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
-cargo build --release -p yeban-app
-</code></pre>
-<p><code>cargo run –release -p yeban-app</code>으로 실행합니다. 디스플레이가 없는 머신에서는 <code>– –headless</code>를 덧붙입니다. 메모리가 빠듯한 머신에서는 <code>cargo build –profile release-small -p yeban-app</code>으로 빌드하십시오.</p>
-<figure class="fig-placeholder">[도해: 직접 해 보는 경로: 설치 <span class="math">→</span> 실행 <span class="math">→</span> 투어 <span class="math">→</span> 편곡 <span class="math">→</span> 들어 보기 <span class="math">→</span> 내보내기]</figure>
+cargo build --release -p yeban-app</code></pre>
+<p><code>cargo run --release -p yeban-app</code>으로 실행합니다. 디스플레이가 없는
+머신에서는 <code>-- --headless</code>를 덧붙입니다. 메모리가 빠듯한 머신에서는
+<code>cargo build --profile release-small -p yeban-app</code>으로 빌드하십시오.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">설치 / 빌드</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">첫 실행</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">온보딩 투어</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">트랙 + 클립</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">들어 보기</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">WAV 내보내기</span></div><figcaption>직접 해 보는 경로: 설치 <span class="math-inline">→</span> 실행 <span class="math-inline">→</span> 투어 <span class="math-inline">→</span> 편곡 <span class="math-inline">→</span> 들어 보기 <span class="math-inline">→</span> 내보내기</figcaption></figure>
 <h3>첫 실행과 온보딩 투어</h3>
-<p>첫 실행 시 앱은 온보딩 투어를 자동으로 엽니다(저장된 상태가 열어야 한다고 말할 때만 그렇습니다. “다시 표시하지 않음”으로 닫거나 끝까지 마치면 다시 열리지 않습니다). 투어는 환영 페이지, 전송 바, 편곡 영역, 피아노 롤과 믹서 콘솔을 거쳐 인스펙터와 사운드 라이브러리로 끝납니다. 각 단계는 설명하는 영역으로 인터페이스를 이동시킵니다. 다시 보려면 Help <span class="math">→</span> Onboarding Tour를 사용하십시오.</p>
+<p>첫 실행 시 앱은 온보딩 투어를 자동으로 엽니다(저장된 상태가 열어야 한다고 말할 때만
+그렇습니다. “다시 표시하지 않음”으로 닫거나 끝까지 마치면 다시 열리지 않습니다).
+투어는 환영 페이지, 전송 바, 편곡 영역, 피아노 롤과 믹서 콘솔을 거쳐 인스펙터와
+사운드 라이브러리로 끝납니다. 각 단계는 설명하는 영역으로 인터페이스를 이동시킵니다.
+다시 보려면 Help <span class="math-inline">→</span> Onboarding Tour를 사용하십시오.</p>
 <figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="첫 실행 시 표시되는 온보딩 카드, “전송 바” 단계에서 멈춘 모습" loading="lazy"><figcaption>첫 실행 시 표시되는 온보딩 카드, “전송 바” 단계에서 멈춘 모습</figcaption></figure>
 <h2>인터페이스 개요</h2>
 <h3>메뉴 바와 전송 바</h3>
-<p>메뉴 바에는 아홉 그룹이 있습니다: File, Edit, Track, Transport, Mix, View, Diagnostics, Settings, Help. 상단의 전송 바에는 재생/일시정지(Space), 정지, <code>001.01.000</code>으로 돌아가기, 사이클 전환(C), 메트로놈과 카운트인이 있고, 템포(BPM) 표시와 탭 입력이 있습니다. 오른쪽에는 워크스페이스 전환기(Overview, Live Launch, Linear Arrangement, Mixer Console)가 있으며 숫자 키 1–4에 매핑됩니다.</p>
+<p>메뉴 바에는 아홉 그룹이 있습니다: File, Edit, Track, Transport, Mix, View,
+Diagnostics, Settings, Help. 상단의 전송 바에는 재생/일시정지(Space), 정지,
+<code>001.01.000</code>으로 돌아가기, 사이클 전환(C), 메트로놈과 카운트인이 있고,
+템포(BPM) 표시와 탭 입력이 있습니다. 오른쪽에는 워크스페이스 전환기(Overview,
+Live Launch, Linear Arrangement, Mixer Console)가 있으며 숫자 키 1–4에 매핑됩니다.</p>
 <figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="내장 데모 프로젝트를 연 메인 창. 메뉴 바, 전송 바, 편곡 영역, 인스펙터, 하단 콘솔을 표시" loading="lazy"><figcaption>내장 데모 프로젝트를 연 메인 창. 메뉴 바, 전송 바, 편곡 영역, 인스펙터, 하단 콘솔을 표시</figcaption></figure>
 <h3>가운데: 편곡 영역</h3>
-<p>각 트랙은 한 행입니다. 왼쪽은 트랙 헤더(이름, 음소거/솔로, 볼륨)이고, 오른쪽 타임라인 위에 클립이 놓입니다. 클립은 드래그하고, 가장자리로 크기를 바꾸고, 복사(Cmd/Ctrl+C / Cmd/Ctrl+V), 잘라내기(Cmd/Ctrl+X), 삭제할 수 있습니다. 위에는 마디 눈금과 구간 마커가 있고, 아래에서는 코드 트랙과 자동화 레인을 펼칠 수 있습니다. Tab을 누르면 클립 런치 매트릭스(Session 뷰)가 열리고 그리드에서 클립을 발사합니다.</p>
+<p>각 트랙은 한 행입니다. 왼쪽은 트랙 헤더(이름, 음소거/솔로, 볼륨)이고, 오른쪽
+타임라인 위에 클립이 놓입니다. 클립은 드래그하고, 가장자리로 크기를 바꾸고,
+복사(Cmd/Ctrl+C / Cmd/Ctrl+V), 잘라내기(Cmd/Ctrl+X), 삭제할 수 있습니다. 위에는
+마디 눈금과 구간 마커가 있고, 아래에서는 코드 트랙과 자동화 레인을 펼칠 수 있습니다.
+Tab을 누르면 클립 런치 매트릭스(Session 뷰)가 열리고 그리드에서 클립을 발사합니다.</p>
 <h3>왼쪽: 인스펙터와 사운드 라이브러리</h3>
-<p>왼쪽 위 패널은 채널 인스펙터로, 선택한 트랙의 채널 스트립과 장치 파라미터를 보여 줍니다. I로 여닫습니다. 왼쪽 아래 패널은 사운드 라이브러리로, 프리셋과 SFZ 라이브러리를 둘러봅니다. 트랙 헤더 도구 열의 첫 버튼은 Track Menu로, 그 트랙의 모든 작업을 모아 둡니다.</p>
+<p>왼쪽 위 패널은 채널 인스펙터로, 선택한 트랙의 채널 스트립과 장치 파라미터를
+보여 줍니다. I로 여닫습니다. 왼쪽 아래 패널은 사운드 라이브러리로, 프리셋과 SFZ
+라이브러리를 둘러봅니다. 트랙 헤더 도구 열의 첫 버튼은 Track Menu로, 그 트랙의 모든
+작업을 모아 둡니다.</p>
 <h3>하단 콘솔과 가장자리</h3>
-<p>하단 탭은 세 개입니다: 피아노 롤(P / F7), 믹서 콘솔(X / F8), 장치 랙(F9). F3은 콘솔을 최대화/복원합니다. 오른쪽에서는 Control Room(F4)을 열어 마스터 모니터링과 라우드니스 수치를 볼 수 있습니다. 맨 아래 상태 표시줄은 선택 정보, 실시간 코드 인식, 단축키 힌트, 프로젝트 오디오 구성(샘플 레이트 / 비트 뎁스)을 보여 줍니다. 이는 프로젝트 설정값이며 장치가 협상한 결과가 아닙니다. 실제 장치 이름과 협상 결과는 설정의 오디오 페이지에서 확인합니다. 그 아래에는 곡 개요 패널이 있습니다. 컨트롤 위에 마우스를 올리면 툴팁이 뜨며, T로 여닫습니다.</p>
-<p class="table-caption">이 장에서 쓰는 키(정규 표기. macOS에서는 Cmd+, 그 밖에서는 Ctrl+)</p><div class="table-wrap"><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody><tr><td>Space</td><td>재생 / 일시정지</td></tr><tr><td>Shift+Space</td><td>커서 위치에서 다시 시작</td></tr><tr><td>C</td><td>사이클 재생 전환</td></tr><tr><td>Enter</td><td>시작 위치로 복귀</td></tr><tr><td>Tab / F5</td><td>뷰 전환 / Session 뷰</td></tr><tr><td>F6</td><td>편곡 뷰</td></tr><tr><td>P / F7</td><td>피아노 롤</td></tr><tr><td>X / F8</td><td>믹서 콘솔</td></tr><tr><td>F9</td><td>장치 랙</td></tr><tr><td>I</td><td>왼쪽 인스펙터 여닫기</td></tr><tr><td>Cmd/Ctrl+S</td><td>프로젝트 저장</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>다른 이름으로 저장</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>실행 취소 / 다시 실행</td></tr><tr><td>Cmd/Ctrl+T</td><td>재생 헤드에서 선택 클립 분할</td></tr></tbody></table></div>
+<p>하단 콘솔에는 네 개의 탭이 있습니다: 피아노 롤(P / F7), 믹서 콘솔(X / F8), 장치 랙(F9),
+장치 스택(F3). Cmd/Ctrl+Alt+M으로 콘솔을 최대화/복원합니다. 오른쪽에서는 Control Room(F4)을 열어 마스터 모니터링과
+라우드니스 수치를 볼 수 있습니다. 맨 아래 상태 표시줄은 선택 정보, 실시간 코드 인식,
+단축키 힌트, 프로젝트 오디오 구성(샘플 레이트 / 비트 뎁스)을 보여 줍니다. 이는
+프로젝트 설정값이며 장치가 협상한 결과가 아닙니다. 실제 장치 이름과 협상 결과는
+설정의 오디오 페이지에서 확인합니다. 그 아래에는 곡 개요 패널이 있습니다.
+컨트롤 위에 마우스를 올리면 툴팁이 뜨며, T로 여닫습니다.</p>
+<table><caption>이 장에서 쓰는 키(정규 표기. macOS에서는 Cmd+, 그 밖에서는 Ctrl+)</caption><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody><tr><td>Space</td><td>재생 / 일시정지</td></tr><tr><td>Shift+Space</td><td>커서 위치에서 다시 시작</td></tr><tr><td>C</td><td>사이클 재생 전환</td></tr><tr><td>Enter</td><td>시작 위치로 복귀</td></tr><tr><td>Tab / F5</td><td>뷰 전환 / Session 뷰</td></tr><tr><td>F6</td><td>편곡 뷰</td></tr><tr><td>P / F7</td><td>피아노 롤</td></tr><tr><td>X / F8</td><td>믹서 콘솔</td></tr><tr><td>F9</td><td>장치 랙</td></tr><tr><td>I</td><td>왼쪽 인스펙터 여닫기</td></tr><tr><td>Cmd/Ctrl+S</td><td>프로젝트 저장</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>다른 이름으로 저장</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>실행 취소 / 다시 실행</td></tr><tr><td>Cmd/Ctrl+T</td><td>재생 헤드에서 선택 클립 분할</td></tr></tbody></table>
 <h2>첫 프로젝트</h2>
 <h3>빈 프로젝트로 시작하거나 데모를 먼저 둘러보기</h3>
-<p>프로젝트는 <code>.yeban</code> 확장자를 쓰며 유일한 프로젝트 형식입니다. 하나의 컨테이너가 트랙, 클립, 노트, 장치 체인과 그들이 쓰는 자산을 담습니다.</p>
-<p>File <span class="math">→</span> New Empty Project는 마스터 버스만 있는 프로젝트를 만듭니다. 프로젝트를 지정하지 않고 실행하면 앱이 데모 프로젝트(드럼, 베이스, 패드, 리드, 스트링, 퍼커션)를 열어 먼저 둘러볼 수 있게 합니다. 이는 작업 파일이 아니므로 편집해도 사용자의 작업물을 잃지 않습니다.</p>
+<p>프로젝트는 <code>.yeban</code> 확장자를 쓰며 유일한 프로젝트 형식입니다. 하나의
+컨테이너가 트랙, 클립, 노트, 장치 체인과 그들이 쓰는 자산을 담습니다.</p>
+<p>File <span class="math-inline">→</span> New Empty Project는 마스터 버스만 있는 프로젝트를 만듭니다. 프로젝트를
+지정하지 않고 실행하면 앱이 데모 프로젝트(드럼, 베이스, 패드, 리드, 스트링,
+퍼커션)를 열어 먼저 둘러볼 수 있게 합니다. 이는 작업 파일이 아니므로 편집해도
+사용자의 작업물을 잃지 않습니다.</p>
 <h3>트랙 만들기, 클립 놓기, 재생하기</h3>
-<p>빈 프로젝트에서 Track Menu로 오디오 트랙을 만들고, 사운드 라이브러리에서 프리셋이나 SFZ 악기를 고른 뒤 타임라인에 오디오 클립을 놓습니다. Space를 눌러 재생하면 전송 바가 위치와 템포를 보여 줍니다. 한 구간을 반복하려면 C를 누르고 범위를 선택하십시오. 클립이 엉뚱한 곳에 놓였다면 드래그하거나 가장자리를 끌어 크기를 바꾸고, 재생 헤드에서 나누려면 선택한 뒤 Cmd/Ctrl+T를 누릅니다.</p>
+<p>빈 프로젝트에서 Track Menu로 오디오 트랙을 만들고, 사운드 라이브러리에서 프리셋이나
+SFZ 악기를 고른 뒤 타임라인에 오디오 클립을 놓습니다. Space를 눌러 재생하면 전송
+바가 위치와 템포를 보여 줍니다. 한 구간을 반복하려면 C를 누르고 범위를 선택하십시오.
+클립이 엉뚱한 곳에 놓였다면 드래그하거나 가장자리를 끌어 크기를 바꾸고, 재생
+헤드에서 나누려면 선택한 뒤 Cmd/Ctrl+T를 누릅니다.</p>
 <figure class="manual-fig"><img src="figures/ch01-first-clip.png" alt="빈 프로젝트의 1번 트랙에 놓인 클립, 재생 헤드는 클립 가운데" loading="lazy"><figcaption>빈 프로젝트의 1번 트랙에 놓인 클립, 재생 헤드는 클립 가운데</figcaption></figure>
 <h3>저장과 내보내기</h3>
-<p>File <span class="math">→</span> Save Project(Cmd/Ctrl+S)는 원본 파일에 다시 씁니다. File <span class="math">→</span> Save As(Cmd/Ctrl+Shift+S)는 이름이나 위치를 바꿉니다. 저장은 원자적이라 쓰는 도중 전원이 끊겨도 반쯤 쓰인 파일이 남지 않습니다.</p>
-<p>전체 믹스 WAV 내보내기는 File 메뉴에 있습니다. 스템 내보내기는 각 소스 노드 트랙을 32비트 Float WAV로 고정된 출력 디렉터리에 렌더링하고, <code>stems-manifest.json</code> 색인과 한 줄짜리 내보내기 영수증을 만듭니다. 마스터 버스는 파일을 만들지 않지만 건너뛴 목록에 이름이 올라갑니다. 이는 트랙이 누락된 것이 아닙니다.</p>
+<p>File <span class="math-inline">→</span> Save Project(Cmd/Ctrl+S)는 원본 파일에 다시 씁니다.
+File <span class="math-inline">→</span> Save As(Cmd/Ctrl+Shift+S)는 이름이나 위치를 바꿉니다. 저장은 원자적이라
+쓰는 도중 전원이 끊겨도 반쯤 쓰인 파일이 남지 않습니다.</p>
+<p>전체 믹스 WAV 내보내기는 File 메뉴에 있습니다. 스템 내보내기는 각 소스 노드 트랙을
+32비트 Float WAV로 고정된 출력 디렉터리에 렌더링하고,
+<code>stems-manifest.json</code> 색인과 한 줄짜리 내보내기 영수증을 만듭니다. 마스터
+버스는 파일을 만들지 않지만 건너뛴 목록에 이름이 올라갑니다. 이는 트랙이 누락된
+것이 아닙니다.</p>
 <figure class="manual-fig"><img src="figures/ch01-export-dialog.png" alt="내보내기 대화 상자와 그 결과 영수증/토스트 메시지" loading="lazy"><figcaption>내보내기 대화 상자와 그 결과 영수증/토스트 메시지</figcaption></figure>
 <h2>도움말 항목 매핑</h2>
-<p class="table-caption">이 장의 절 <span class="math">→</span> 앱 내 도움말 앵커</p><div class="table-wrap"><table><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>설치와 첫 실행</td><td><code>getting-started-install</code></td></tr><tr><td>온보딩 투어</td><td><code>getting-started-onboarding</code></td></tr><tr><td>메뉴 바와 전송 바</td><td><code>interface-transport</code></td></tr><tr><td>편곡 영역</td><td><code>interface-arrangement</code></td></tr><tr><td>인스펙터와 사운드 라이브러리</td><td><code>interface-inspector-library</code></td></tr><tr><td>하단 콘솔과 가장자리</td><td><code>interface-console</code></td></tr><tr><td>새 프로젝트 / 데모 프로젝트</td><td><code>project-new-demo</code></td></tr><tr><td>트랙, 클립과 재생</td><td><code>project-first-arrange</code></td></tr><tr><td>저장과 내보내기</td><td><code>project-save-export</code></td></tr></tbody></table></div>
-<p>{할 수 있게 되는 것} 전체 흐름 — 설치, 실행, 트랙 만들기, 클립 놓기, 재생, 내보내기 — 를 끝까지 해 내고, 다섯 개의 주요 인터페이스 영역을 이름으로 짚을 수 있습니다.</p>
-<p>{직접 해 보는 연습} 빈 프로젝트를 만들고 1번 트랙에 데모 오디오 클립 하나를 놓습니다. Space로 재생하고 C로 두 마디를 반복합니다. Cmd/Ctrl+S로 저장합니다. 전체 믹스 WAV와 스템 세트를 내보냅니다. 마지막으로 File <span class="math">→</span> Open / Restore로 다시 열어 클립이 그대로 있는지 확인합니다.</p>
+<table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>설치와 첫 실행</td><td><code>getting-started-install</code></td></tr><tr><td>온보딩 투어</td><td><code>getting-started-onboarding</code></td></tr><tr><td>메뉴 바와 전송 바</td><td><code>interface-transport</code></td></tr><tr><td>편곡 영역</td><td><code>interface-arrangement</code></td></tr><tr><td>인스펙터와 사운드 라이브러리</td><td><code>interface-inspector-library</code></td></tr><tr><td>하단 콘솔과 가장자리</td><td><code>interface-console</code></td></tr><tr><td>새 프로젝트 / 데모 프로젝트</td><td><code>project-new-demo</code></td></tr><tr><td>트랙, 클립과 재생</td><td><code>project-first-arrange</code></td></tr><tr><td>저장과 내보내기</td><td><code>project-save-export</code></td></tr></tbody></table>
+<p><strong>할 수 있게 되는 것</strong> 전체 흐름 — 설치, 실행, 트랙 만들기, 클립 놓기, 재생, 내보내기 — 를 끝까지 해 내고, 다섯 개의 주요 인터페이스 영역을 이름으로 짚을 수 있습니다.</p>
+<p><strong>직접 해 보는 연습</strong> 빈 프로젝트를 만들고 1번 트랙에 데모 오디오 클립 하나를 놓습니다. Space로 재생하고 C로 두 마디를 반복합니다. Cmd/Ctrl+S로 저장합니다. 전체 믹스 WAV와 스템 세트를 내보냅니다. 마지막으로 File <span class="math-inline">→</span> Open / Restore로 다시 열어 클립이 그대로 있는지 확인합니다.</p>
 <nav class="manual-pager"><span></span><a href="ch02-projects.html">프로젝트 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch01-quickstart.html";

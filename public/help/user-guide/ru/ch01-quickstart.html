@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Начало работы — Руководство пользователя Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Руководство пользователя Yeban</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Руководство пользователя Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,192 +12,108 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="начало-работы">Начало работы</h1>
-<blockquote>
-<p>不积跬步，无以至千里。<br />
-<em>Xunzi, “Encouraging Learning” (《荀子·劝学》)</em><br />
-Перевод: «Без накопления малых шагов нельзя достичь тысячи ли». Эта глава ведёт вас от установки до первого экспорта, шаг за шагом: сначала звук, потом детали.</p>
-</blockquote>
-<p>Yeban — это открытая цифровая аудиорабочая станция: чисто Rust-овый, низколатентный движок реального времени с нативным GUI на Slint и полным набором инструментов MCP. Человек за рабочим столом и ИИ-агент могут работать над одним проектом бок о бок. Эта глава проведёт вас от установки до первого экспорта, используя только те возможности, которые действительно существуют.</p>
-<h2 id="установка-и-первый-запуск">Установка и первый запуск</h2>
-<h3 id="выбор-способа-установки">Выбор способа установки</h3>
-<p>Самый простой путь — ночные установщики в таблице Download файла <code>README.md</code> (они следуют за <code>main</code> и не подписаны): MSI для Windows x86_64, образы DMG для macOS (Apple Silicon и Intel) и пакеты DEB для Linux (x86_64 и arm64). Переносимые архивы <code>.tar.gz</code> и файл <code>SHA256SUMS</code> находятся на странице ночного релиза.</p>
-<h5 id="сборка-из-исходников">Сборка из исходников</h5>
-<p>требует Rust 1.99.0 (зафиксирован в <code>rust-toolchain.toml</code>; <code>rustup</code> установит его автоматически), C++ компилятор и <code>libclang</code> (<code>yeban-dsp</code> генерирует привязки через bindgen). На Ubuntu/Debian:</p>
+<h1>Начало работы</h1>
+<blockquote class="classquote"><p>不积跬步，无以至千里。</p><cite>Xunzi, “Encouraging Learning” (《荀子·劝学》)</cite><p class="gloss">Перевод: «Без накопления малых шагов нельзя достичь тысячи ли». Эта глава ведёт вас от установки до первого экспорта, шаг за шагом: сначала звук, потом детали.</p></blockquote>
+<p>Yeban — это открытая цифровая аудиорабочая станция: чисто Rust-овый,
+низколатентный движок реального времени с нативным GUI на Slint и полным набором
+инструментов MCP. Человек за рабочим столом и ИИ-агент могут работать над одним
+проектом бок о бок. Эта глава проведёт вас от установки до первого экспорта,
+используя только те возможности, которые действительно существуют.</p>
+<h2>Установка и первый запуск</h2>
+<h3>Выбор способа установки</h3>
+<p>Самый простой путь — ночные установщики в таблице Download файла <code>README.md</code>
+(они следуют за <code>main</code> и не подписаны): MSI для Windows x86_64, образы DMG для
+macOS (Apple Silicon и Intel) и пакеты DEB для Linux (x86_64 и arm64).
+Переносимые архивы <code>.tar.gz</code> и файл <code>SHA256SUMS</code> находятся на странице
+ночного релиза.</p>
+<p><strong>Сборка из исходников</strong> требует Rust 1.99.0 (зафиксирован в
+<code>rust-toolchain.toml</code>; <code>rustup</code> установит его автоматически), C++
+компилятор и <code>libclang</code> (<code>yeban-dsp</code> генерирует привязки через bindgen).
+На Ubuntu/Debian:</p>
 <pre><code>sudo apt-get install -y clang libclang-dev pkg-config libfontconfig1-dev \
   libfreetype-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev \
   libx11-dev libgl1-mesa-dev libasound2-dev
 cargo build --release -p yeban-app</code></pre>
-<p>Запускайте через <code>cargo run –release -p yeban-app</code>; на машине без дисплея добавьте <code>– –headless</code>. На машине с ограниченной памятью собирайте через <code>cargo build –profile release-small -p yeban-app</code>.</p>
-<figure class="manual-fig">
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-<figcaption>Практический маршрут: установка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> запуск <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> тур <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> аранжировка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> прослушивание <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> экспорт</figcaption>
-</figure>
-<h3 id="первый-запуск-и-вводный-тур">Первый запуск и вводный тур</h3>
-<p>При первом запуске приложение автоматически открывает вводный тур (только если сохранённое состояние указывает на это: он не откроется снова, если его закрыли с помощью «больше не показывать» или завершили). Тур проводит по приветственной странице, полосе транспорта, области аранжировки, пиано-роллу и микшеру, завершаясь инспектором и библиотекой звуков. Каждый шаг переводит интерфейс в описываемую область. Чтобы увидеть его снова, используйте Справка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Вводный тур.</p>
-<figure class="manual-fig">
-<img src="figures/ch01-onboarding-tour.png" />
-<figcaption>Вводная карточка при первом запуске, остановленная на шаге «полоса транспорта»</figcaption>
-</figure>
-<h2 id="обзор-интерфейса">Обзор интерфейса</h2>
-<h3 id="меню-и-полоса-транспорта">Меню и полоса транспорта</h3>
-<p>Строка меню содержит девять групп: Файл, Правка, Дорожка, Транспорт, Микширование, Вид, Диагностика, Настройки и Справка. Полоса транспорта вверху содержит воспроизведение/паузу (Space), стоп, возврат на <code>001.01.000</code>, переключатель цикла (C), метроном и вступительные удары, а также отображение темпа (BPM) и ввод по нажатиям. Справа — переключатель рабочих областей: Обзор, Живой запуск, Линейная аранжировка и Микшер, привязанный к клавишам 1–4.</p>
-<figure class="manual-fig">
-<img src="figures/ch01-main-window.png" />
-<figcaption>Главное окно с открытым встроенным демо-проектом: подписаны строка меню, полоса транспорта, область аранжировки, инспектор и нижняя консоль</figcaption>
-</figure>
-<h3 id="центр-область-аранжировки">Центр: область аранжировки</h3>
-<p>Каждая дорожка — это строка: слева заголовок дорожки (имя, mute/solo, громкость), а клипы располагаются на таймлайне справа. Клипы можно перетаскивать, менять размер за края, копировать (Cmd/Ctrl+C / Cmd/Ctrl+V), вырезать (Cmd/Ctrl+X) и удалять. Сверху — линейка тактов и маркеры разделов; снизу можно раскрыть дорожку аккордов и дорожки автоматизации. Нажмите Tab, чтобы открыть матрицу запуска клипов (режим Session) и запускать клипы из её сетки.</p>
-<h3 id="слева-инспектор-и-библиотека-звуков">Слева: инспектор и библиотека звуков</h3>
-<p>Верхняя левая панель — инспектор канала, показывающий канал выбранной дорожки и параметры устройств; он переключается клавишей I. Нижняя левая панель — библиотека звуков, где вы просматриваете пресеты и библиотеки SFZ. Первая кнопка в строке инструментов заголовка дорожки — это меню дорожки, объединяющее все операции с ней.</p>
-<h3 id="нижняя-консоль-и-края">Нижняя консоль и края</h3>
-<p>Три вкладки внизу: пиано-ролл (P / F7), микшер (X / F8) и рэк устройств (F9); F3 разворачивает/восстанавливает консоль. Справа можно открыть контрольную комнату (F4) с мастер-мониторингом и показаниями громкости. Строка состояния внизу показывает информацию о выделении, распознавание аккордов в реальном времени, подсказки горячих клавиш и конфигурацию звука проекта (частота дискретизации / битовая глубина) — то, что задаёт проект, а не результат согласования с устройством; реальное имя устройства и результат согласования — на странице «Аудио» в настройках; ниже находится панель обзора песни. Наведение на элемент управления показывает подсказку; клавиша T переключает их.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Клавиша</th>
-<th style="text-align: left;">Действие</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Space</td>
-<td style="text-align: left;">Воспроизведение / пауза</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Shift+Space</td>
-<td style="text-align: left;">Продолжить с курсора</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">C</td>
-<td style="text-align: left;">Переключатель циклического воспроизведения</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Enter</td>
-<td style="text-align: left;">Вернуться к началу</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Tab / F5</td>
-<td style="text-align: left;">Переключение вида / режим Session</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">F6</td>
-<td style="text-align: left;">Вид аранжировки</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">P / F7</td>
-<td style="text-align: left;">Пиано-ролл</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">X / F8</td>
-<td style="text-align: left;">Микшер</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">F9</td>
-<td style="text-align: left;">Рэк устройств</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">I</td>
-<td style="text-align: left;">Показать/скрыть левый инспектор</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Cmd/Ctrl+S</td>
-<td style="text-align: left;">Сохранить проект</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Cmd/Ctrl+Shift+S</td>
-<td style="text-align: left;">Сохранить как</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td>
-<td style="text-align: left;">Отменить / вернуть</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Cmd/Ctrl+T</td>
-<td style="text-align: left;">Разделить выбранный клип на позиции воспроизведения</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 id="ваш-первый-проект">Ваш первый проект</h2>
-<h3 id="начать-пустым-или-сначала-осмотреть-демо">Начать пустым или сначала осмотреть демо</h3>
-<p>Проект использует расширение <code>.yeban</code> и является единственным форматом проекта: один контейнер хранит дорожки, клипы, ноты, цепочки устройств и используемые ими ассеты.</p>
-<p>Файл <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Новый пустой проект даёт проект только с мастер-шиной. Если запуститься без указания проекта, приложение откроет демо-проект (ударные, бас, педаль, соло, струнные, перкуссия), чтобы вы сначала всё осмотрели; это не ваш рабочий файл, поэтому правки ничего из вашего не потеряют.</p>
-<h3 id="создать-дорожку-разместить-клип-воспроизвести">Создать дорожку, разместить клип, воспроизвести</h3>
-<p>В пустом проекте создайте аудиодорожку через меню дорожки; выберите пресет или инструмент SFZ в библиотеке звуков и поместите аудиоклип на таймлайн. Нажмите Space для воспроизведения — транспорт показывает позицию и темп. Чтобы зациклить фрагмент, нажмите C и выделите диапазон. Если клип попал не туда, перетащите его или затяните за край, чтобы изменить размер; чтобы разделить его на позиции воспроизведения, выделите клип и нажмите Cmd/Ctrl+T.</p>
-<figure class="manual-fig">
-<img src="figures/ch01-first-clip.png" />
-<figcaption>Клип, размещённый на дорожке 1 пустого проекта; курсор воспроизведения в середине клипа</figcaption>
-</figure>
-<h3 id="сохранение-и-экспорт">Сохранение и экспорт</h3>
-<p>Файл <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Сохранить проект (Cmd/Ctrl+S) записывает обратно в исходный файл; Файл <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Сохранить как (Cmd/Ctrl+Shift+S) меняет имя или расположение. Сохранение атомарно, поэтому отключение питания во время записи не оставит полузаписанный файл.</p>
-<p>Экспорт полного микса в WAV находится в меню Файл. Экспорт стемов рендерит каждую дорожку-источник в 32-битный WAV с плавающей точкой в фиксированном каталоге вывода и создаёт индекс <code>stems-manifest.json</code> вместе с однострочным отчётом экспорта. Мастер-шина не создаёт файл, но указана в списке пропущенных — это не потерянная дорожка.</p>
-<figure class="manual-fig">
-<img src="figures/ch01-export-dialog.png" />
-<figcaption>Диалог экспорта и возникшее сообщение-уведомление с отчётом</figcaption>
-</figure>
-<h2 id="соответствие-разделов-справке">Соответствие разделов справке</h2>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Тема справки</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Установка и первый запуск</td>
-<td style="text-align: left;"><code>getting-started-install</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Вводный тур</td>
-<td style="text-align: left;"><code>getting-started-onboarding</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Меню и полоса транспорта</td>
-<td style="text-align: left;"><code>interface-transport</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Область аранжировки</td>
-<td style="text-align: left;"><code>interface-arrangement</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Инспектор и библиотека звуков</td>
-<td style="text-align: left;"><code>interface-inspector-library</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Нижняя консоль и края</td>
-<td style="text-align: left;"><code>interface-console</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Новый проект / демо-проект</td>
-<td style="text-align: left;"><code>project-new-demo</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Дорожка, клип и воспроизведение</td>
-<td style="text-align: left;"><code>project-first-arrange</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Сохранение и экспорт</td>
-<td style="text-align: left;"><code>project-save-export</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h5 id="что-вы-сможете-делать">Что вы сможете делать</h5>
-<p>Пройти весь путь — установить, запустить, создать дорожку, разместить клип, воспроизвести и экспортировать — и назвать пять основных областей интерфейса.</p>
-<h5 id="практическое-упражнение">Практическое упражнение</h5>
-<p>Создайте пустой проект, поместите один демо-аудиоклип на дорожку 1; нажмите Space для воспроизведения и C для зацикливания двух тактов; сохраните через Cmd/Ctrl+S; экспортируйте полный микс в WAV и набор стемов; наконец откройте снова через Файл <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Открыть / Восстановить и убедитесь, что клип на месте.</p>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch01-quickstart.html';
+<p>Запускайте через <code>cargo run --release -p yeban-app</code>; на машине без дисплея
+добавьте <code>-- --headless</code>. На машине с ограниченной памятью собирайте через
+<code>cargo build --profile release-small -p yeban-app</code>.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Установщик / сборка</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Первый запуск</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Вводный тур</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Дорожка + клип</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Прослушивание</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Экспорт WAV</span></div><figcaption>Практический маршрут: установка <span class="math-inline">→</span> запуск <span class="math-inline">→</span> тур <span class="math-inline">→</span> аранжировка <span class="math-inline">→</span> прослушивание <span class="math-inline">→</span> экспорт</figcaption></figure>
+<h3>Первый запуск и вводный тур</h3>
+<p>При первом запуске приложение автоматически открывает вводный тур (только если
+сохранённое состояние указывает на это: он не откроется снова, если его закрыли с
+помощью «больше не показывать» или завершили). Тур проводит по приветственной
+странице, полосе транспорта, области аранжировки, пиано-роллу и микшеру, завершаясь
+инспектором и библиотекой звуков. Каждый шаг переводит интерфейс в описываемую область.
+Чтобы увидеть его снова, используйте Справка <span class="math-inline">→</span> Вводный тур.</p>
+<figure class="manual-fig"><img src="figures/ch01-onboarding-tour.png" alt="Вводная карточка при первом запуске, остановленная на шаге «полоса транспорта»" loading="lazy"><figcaption>Вводная карточка при первом запуске, остановленная на шаге «полоса транспорта»</figcaption></figure>
+<h2>Обзор интерфейса</h2>
+<h3>Меню и полоса транспорта</h3>
+<p>Строка меню содержит девять групп: Файл, Правка, Дорожка, Транспорт, Микширование,
+Вид, Диагностика, Настройки и Справка. Полоса транспорта вверху содержит воспроизведение/паузу
+(Space), стоп, возврат на <code>001.01.000</code>, переключатель цикла (C), метроном и
+вступительные удары, а также отображение темпа (BPM) и ввод по нажатиям. Справа —
+переключатель рабочих областей: Обзор, Живой запуск, Линейная аранжировка и Микшер,
+привязанный к клавишам 1–4.</p>
+<figure class="manual-fig"><img src="figures/ch01-main-window.png" alt="Главное окно с открытым встроенным демо-проектом: подписаны строка меню, полоса транспорта, область аранжировки, инспектор и нижняя консоль" loading="lazy"><figcaption>Главное окно с открытым встроенным демо-проектом: подписаны строка меню, полоса транспорта, область аранжировки, инспектор и нижняя консоль</figcaption></figure>
+<h3>Центр: область аранжировки</h3>
+<p>Каждая дорожка — это строка: слева заголовок дорожки (имя, mute/solo, громкость),
+а клипы располагаются на таймлайне справа. Клипы можно перетаскивать, менять размер
+за края, копировать (Cmd/Ctrl+C / Cmd/Ctrl+V), вырезать (Cmd/Ctrl+X) и удалять.
+Сверху — линейка тактов и маркеры разделов; снизу можно раскрыть дорожку аккордов и
+дорожки автоматизации. Нажмите Tab, чтобы открыть матрицу запуска клипов (режим Session)
+и запускать клипы из её сетки.</p>
+<h3>Слева: инспектор и библиотека звуков</h3>
+<p>Верхняя левая панель — инспектор канала, показывающий канал выбранной дорожки и
+параметры устройств; он переключается клавишей I. Нижняя левая панель — библиотека
+звуков, где вы просматриваете пресеты и библиотеки SFZ. Первая кнопка в строке
+инструментов заголовка дорожки — это меню дорожки, объединяющее все операции с ней.</p>
+<h3>Нижняя консоль и края</h3>
+<p>В нижней консоли четыре вкладки: пиано-ролл (P / F7), микшер (X / F8), рэк устройств
+(F9) и стек устройств (F3); Cmd/Ctrl+Alt+M разворачивает/восстанавливает консоль.
+Справа можно открыть контрольную комнату
+(F4) с мастер-мониторингом и показаниями громкости. Строка состояния внизу показывает
+информацию о выделении, распознавание аккордов в реальном времени, подсказки
+горячих клавиш и конфигурацию аудио проекта (частота дискретизации / битовая глубина) —
+это параметры проекта, а не результат согласования с устройством; реальное имя устройства
+и результат согласования находятся в настройках на странице «Аудио»; ниже находится панель
+обзора песни.
+Наведение на элемент управления показывает подсказку; клавиша T переключает их.</p>
+<table><caption>Клавиши, используемые в этой главе (канонические обозначения; Cmd+ на macOS, Ctrl+ в остальных случаях)</caption><thead><tr><th>Клавиша</th><th>Действие</th></tr></thead><tbody><tr><td>Space</td><td>Воспроизведение / пауза</td></tr><tr><td>Shift+Space</td><td>Продолжить с курсора</td></tr><tr><td>C</td><td>Переключатель циклического воспроизведения</td></tr><tr><td>Enter</td><td>Вернуться к началу</td></tr><tr><td>Tab / F5</td><td>Переключение вида / режим Session</td></tr><tr><td>F6</td><td>Вид аранжировки</td></tr><tr><td>P / F7</td><td>Пиано-ролл</td></tr><tr><td>X / F8</td><td>Микшер</td></tr><tr><td>F9</td><td>Рэк устройств</td></tr><tr><td>I</td><td>Показать/скрыть левый инспектор</td></tr><tr><td>Cmd/Ctrl+S</td><td>Сохранить проект</td></tr><tr><td>Cmd/Ctrl+Shift+S</td><td>Сохранить как</td></tr><tr><td>Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z</td><td>Отменить / вернуть</td></tr><tr><td>Cmd/Ctrl+T</td><td>Разделить выбранный клип на позиции воспроизведения</td></tr></tbody></table>
+<h2>Ваш первый проект</h2>
+<h3>Начать пустым или сначала осмотреть демо</h3>
+<p>Проект использует расширение <code>.yeban</code> и является единственным форматом
+проекта: один контейнер хранит дорожки, клипы, ноты, цепочки устройств и используемые
+ими ассеты.</p>
+<p>Файл <span class="math-inline">→</span> Новый пустой проект даёт проект только с мастер-шиной. Если запуститься без
+указания проекта, приложение откроет демо-проект (ударные, бас, педаль, соло, струнные,
+перкуссия), чтобы вы сначала всё осмотрели; это не ваш рабочий файл, поэтому правки
+ничего из вашего не потеряют.</p>
+<h3>Создать дорожку, разместить клип, воспроизвести</h3>
+<p>В пустом проекте создайте аудиодорожку через меню дорожки; выберите пресет или
+инструмент SFZ в библиотеке звуков и поместите аудиоклип на таймлайн. Нажмите Space
+для воспроизведения — транспорт показывает позицию и темп. Чтобы зациклить фрагмент,
+нажмите C и выделите диапазон. Если клип попал не туда, перетащите его или затяните за
+край, чтобы изменить размер; чтобы разделить его на позиции воспроизведения, выделите
+клип и нажмите Cmd/Ctrl+T.</p>
+<figure class="manual-fig"><img src="figures/ch01-first-clip.png" alt="Клип, размещённый на дорожке 1 пустого проекта; курсор воспроизведения в середине клипа" loading="lazy"><figcaption>Клип, размещённый на дорожке 1 пустого проекта; курсор воспроизведения в середине клипа</figcaption></figure>
+<h3>Сохранение и экспорт</h3>
+<p>Файл <span class="math-inline">→</span> Сохранить проект (Cmd/Ctrl+S) записывает обратно в исходный файл;
+Файл <span class="math-inline">→</span> Сохранить как (Cmd/Ctrl+Shift+S) меняет имя или расположение. Сохранение
+атомарно, поэтому отключение питания во время записи не оставит полузаписанный файл.</p>
+<p>Экспорт полного микса в WAV находится в меню Файл. Экспорт стемов рендерит каждую
+дорожку-источник в 32-битный WAV с плавающей точкой в фиксированном каталоге вывода и
+создаёт индекс <code>stems-manifest.json</code> вместе с однострочным отчётом экспорта.
+Мастер-шина не создаёт файл, но указана в списке пропущенных — это не потерянная дорожка.</p>
+<figure class="manual-fig"><img src="figures/ch01-export-dialog.png" alt="Диалог экспорта и возникшее сообщение-уведомление с отчётом" loading="lazy"><figcaption>Диалог экспорта и возникшее сообщение-уведомление с отчётом</figcaption></figure>
+<h2>Соответствие разделов справке</h2>
+<table><caption>Разделы этой главы <span class="math-inline">→</span> якоря справки в приложении</caption><thead><tr><th>Раздел</th><th>Тема справки</th></tr></thead><tbody><tr><td>Установка и первый запуск</td><td><code>getting-started-install</code></td></tr><tr><td>Вводный тур</td><td><code>getting-started-onboarding</code></td></tr><tr><td>Меню и полоса транспорта</td><td><code>interface-transport</code></td></tr><tr><td>Область аранжировки</td><td><code>interface-arrangement</code></td></tr><tr><td>Инспектор и библиотека звуков</td><td><code>interface-inspector-library</code></td></tr><tr><td>Нижняя консоль и края</td><td><code>interface-console</code></td></tr><tr><td>Новый проект / демо-проект</td><td><code>project-new-demo</code></td></tr><tr><td>Дорожка, клип и воспроизведение</td><td><code>project-first-arrange</code></td></tr><tr><td>Сохранение и экспорт</td><td><code>project-save-export</code></td></tr></tbody></table>
+<p><strong>Что вы сможете делать</strong> Пройти весь путь — установить, запустить, создать дорожку, разместить клип, воспроизвести и экспортировать — и назвать пять основных областей интерфейса.</p>
+<p><strong>Практическое упражнение</strong> Создайте пустой проект, поместите один демо-аудиоклип на дорожку 1; нажмите Space для воспроизведения и C для зацикливания двух тактов; сохраните через Cmd/Ctrl+S; экспортируйте полный микс в WAV и набор стемов; наконец откройте снова через Файл <span class="math-inline">→</span> Открыть / Восстановить и убедитесь, что клип на месте.</p>
+<nav class="manual-pager"><span></span><a href="ch02-projects.html">Проекты →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="ch01-quickstart.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

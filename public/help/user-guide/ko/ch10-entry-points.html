@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>터미널 및 자동화 진입점 — 예반 사용자 안내서 — 夜半 Yeban</title>
+<title>터미널 및 자동화 진입점 — Yeban 사용자 매뉴얼 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">Yeban 사용자 매뉴얼</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,33 +13,31 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>터미널 및 자동화 진입점</h1>
-<p>% Yeban 사용자 가이드 — 제10장: 터미널 및 자동화 진입점 (한국어) % T-FIX-1307: docs/manual-latex/user-guide/en/chapters/ch10-entry-points.tex 에서 번역. % 출처: README.md, docs/README.md, docs/tool-availability.md, % crates/yeban-tui 존재 여부, cli.rs 스위치. 도구 개수는 수기로 복사하지 않는다.</p>
-<h1>터미널 및 자동화 진입점</h1>
 <blockquote class="classquote"><p>天下同归而殊涂，一致而百虑。</p><cite>《周易·系辞下》</cite><p class="gloss">한국어 번역: “천하는 같은 곳으로 돌아가되 길이 다르고, 하나로 일치하되 생각은 백 가지다.” GUI, 터미널, 그리고 MCP는 동일한 프로젝트로 들어가는 서로 다른 진입점이다.</p></blockquote>
 <p>동일한 프로젝트를 세 가지 진입점으로 조작할 수 있다. 데스크톱 GUI, 터미널 TUI 및 명령줄 CLI, 그리고 AI 에이전트를 위한 MCP 도구 표면이다. 이들은 하나의 프로젝트 모델과 백엔드를 공유하므로 상호작용 방식만 다를 뿐 동일한 작업을 수행한다. 이 장에서는 각 진입점을 절별로 다루고 언제 어느 것을 사용할지 설명한다.</p>
 <h2>TUI</h2>
 <p>Yeban은 터미널 사용자 인터페이스(TUI) 진입점을 제공하며, 소스 코드는 <code>crates/yeban-tui</code>에 있다. 그래픽 데스크톱이 없는 환경이나 창을 열지 않고 터미널에서 작업하기를 선호하는 사용자를 위한 진입점이다. 실제로 제공하는 패널과 키는 해당 진입점 자체의 도움말에 문서화되어 있으며, 내용이 낡을 수 있으므로 여기에 수기로 옮겨 적지 않는다.</p>
-<p class="table-caption">각 진입점에 적합한 용도</p><div class="table-wrap"><table><thead><tr><th>진입점</th><th>적합한 작업</th></tr></thead><tbody><tr><td>데스크톱 GUI</td><td>일상적인 편곡, 노트 편집, 믹싱, 시각적 피드백</td></tr><tr><td>TUI</td><td>터미널 환경, 그래픽 데스크톱이 없는 환경, 원격 셸</td></tr><tr><td>CLI</td><td>배치 작업, 스크립트, 내보내기, CI</td></tr><tr><td>MCP</td><td>도구 호출을 통해 편집하고 조회하는 AI 에이전트</td></tr></tbody></table></div>
+<table><caption>각 진입점에 적합한 용도</caption><thead><tr><th>진입점</th><th>적합한 작업</th></tr></thead><tbody><tr><td>데스크톱 GUI</td><td>일상적인 편곡, 노트 편집, 믹싱, 시각적 피드백</td></tr><tr><td>TUI</td><td>터미널 환경, 그래픽 데스크톱이 없는 환경, 원격 셸</td></tr><tr><td>CLI</td><td>배치 작업, 스크립트, 내보내기, CI</td></tr><tr><td>MCP</td><td>도구 호출을 통해 편집하고 조회하는 AI 에이전트</td></tr></tbody></table>
 <h2>CLI</h2>
 <h3>도움말부터 확인하기</h3>
-<p>전체 스위치 목록과 종료 코드는 <code>yeban-app –help</code>에서 제공되며, 이 장은 안내서일 뿐 이를 대체하지 않는다. 자주 쓰이는 항목은 다음과 같다.</p>
-<dl><dt><code>–open &lt;path&gt;</code></dt><dd><p>지정한 프로젝트를 직접 연다(GUI 또는 배치).</p></dd><dt><code>–export-wav</code></dt><dd><p>전체 믹스를 내보낸다. 마스터링을 위해 <code>–loudness-target</code> 및 <code>–true-peak-ceiling</code>과 함께 사용한다. 도달할 수 없는 목표치는 조용히 품질을 낮추는 대신 명시적으로 실패를 보고한다.</p></dd><dt><code>–export-stems &lt;dir&gt;</code></dt><dd><p>MCP 도구와 동일한 백엔드로 스템을 내보낸다. 트랙 선택 스위치를 사용해 지정한 트랙으로만 제한할 수 있다.</p></dd><dt><code>–apply-ops</code></dt><dd><p>편집 작업 파일을 하나의 배치로 커밋한다.</p></dd><dt><code>–export-song-overview</code></dt><dd><p>곡 전체 개요(에너지/주파수/밀도/감정 및 이상 징후 요약)를 내보낸다.</p></dd><dt><code>–print-shortcuts</code></dt><dd><p>단축키 정책 표를 출력한다(GUI의 도움말 <span class="math">→</span> 단축키와 동일한 원본).</p></dd><dt><code>–headless</code></dt><dd><p>디스플레이가 없는 머신에서 실행한다.</p></dd></dl>
+<p>전체 스위치 목록과 종료 코드는 <code>yeban-app --help</code>에서 제공되며, 이 장은 안내서일 뿐 이를 대체하지 않는다. 자주 쓰이는 항목은 다음과 같다.</p>
+<dl><dt><code>--open &lt;path&gt;</code></dt><dd><p>지정한 프로젝트를 직접 연다(GUI 또는 배치).</p></dd><dt><code>--export-wav</code></dt><dd><p>전체 믹스를 내보낸다. 마스터링을 위해 <code>--loudness-target</code> 및 <code>--true-peak-ceiling</code>과 함께 사용한다. 도달할 수 없는 목표치는 조용히 품질을 낮추는 대신 명시적으로 실패를 보고한다.</p></dd><dt><code>--export-stems &lt;dir&gt;</code></dt><dd><p>MCP 도구와 동일한 백엔드로 스템을 내보낸다. 트랙 선택 스위치를 사용해 지정한 트랙으로만 제한할 수 있다.</p></dd><dt><code>--apply-ops</code></dt><dd><p>편집 작업 파일을 하나의 배치로 커밋한다.</p></dd><dt><code>--export-song-overview</code></dt><dd><p>곡 전체 개요(에너지/주파수/밀도/감정 및 이상 징후 요약)를 내보낸다.</p></dd><dt><code>--print-shortcuts</code></dt><dd><p>단축키 정책 표를 출력한다(GUI의 도움말 <span class="math-inline">→</span> 단축키와 동일한 원본).</p></dd><dt><code>--headless</code></dt><dd><p>디스플레이가 없는 머신에서 실행한다.</p></dd></dl>
 <h3>피처 게이트 이해하기</h3>
-<p>일부 스위치는 빌드 피처(feature)로 제어된다. 기본 빌드에서는 MCP 관련 <code>in-process-mcp</code>가 켜져 있지만, “컴파일에 포함됨”이 곧 “수신 대기 중”을 뜻하지는 않는다. 런타임에 여전히 <code>–enable-mcp-http</code> 또는 환경 변수 <code>YEBAN_MCP_HTTP=1</code>이 필요하다. <code>–no-default-features</code>로 빌드한 상태에서 게이트로 막힌 스위치를 호출하면 조용히 무시하지 않고 해당 피처 이름을 알려 주는 사용법 오류(종료 코드 2)를 반환한다. <code>–export-als</code> 및 <code>–export-logic</code> 같은 실험적 내보내기는 기본적으로 꺼져 있으며 요청할 때만 컴파일된다.</p>
+<p>일부 스위치는 빌드 피처(feature)로 제어된다. 기본 빌드에서는 MCP 관련 <code>in-process-mcp</code>가 켜져 있지만, “컴파일에 포함됨”이 곧 “수신 대기 중”을 뜻하지는 않는다. 런타임에 여전히 <code>--enable-mcp-http</code> 또는 환경 변수 <code>YEBAN_MCP_HTTP=1</code>이 필요하다. <code>--no-default-features</code>로 빌드한 상태에서 게이트로 막힌 스위치를 호출하면 조용히 무시하지 않고 해당 피처 이름을 알려 주는 사용법 오류(종료 코드 2)를 반환한다. <code>--export-als</code> 및 <code>--export-logic</code> 같은 실험적 내보내기는 기본적으로 꺼져 있으며 요청할 때만 컴파일된다.</p>
 <h2>MCP</h2>
 <h3>두 가지 형태, 하나의 레지스트리</h3>
 <p>MCP는 단일 <code>TOOLS</code> 레지스트리와 동일한 도메인 구현을 공유하는 두 가지 형태로 제공된다.</p>
 <dl><dt>형태 A (라이브러리 형태)</dt><dd><p>실행 중인 DAW에서 작업하는 AI 에이전트를 위해 <code>yeban-app</code> 프로세스 내부에 호스팅된다. 전송 계층은 루프백 HTTP(<strong>오직</strong> <code>127.0.0.1</code>만 허용) 또는 프로세스 내 직접 호출이다.</p></dd><dt>형태 B (바이너리 형태)</dt><dd><p>GUI 없이 배치 작업을 수행하기 위해 stdio 위에서 동작하는 독립 실행형 <code>yeban-mcp</code> 바이너리다.</p></dd></dl>
 <p>네트워크 수신 대기는 안전 마지노선으로서 오직 루프백 주소에만 바인딩하며, 절대 <code>0.0.0.0</code>에 바인딩하지 않는다. <code>yeban-mcp</code> 자체의 <code>mcp-http</code>는 기본 피처에 절대 포함되지 않으며, 호스트만 이를 전달하여 활성화할 수 있다.</p>
-<figure class="fig-placeholder">[그림: 두 가지 MCP 형태: 루프백 HTTP를 통한 앱 내부 마운트와 stdio를 통한 독립 실행형 바이너리]</figure>
-<figure class="fig-placeholder">[도해: 두 MCP 형태는 하나의 레지스트리를 공유하며, 네트워크 수신 대기는 루프백에만 바인딩된다]</figure>
+<figure class="fig-placeholder" data-missing-screenshot="ch10-mcp-modes"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>두 가지 MCP 형태: 루프백 HTTP를 통한 앱 내부 마운트와 stdio를 통한 독립 실행형 바이너리</figcaption><p class="fig-reason">Screenshot unavailable: there is no dedicated MCP mode panel in the GUI (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">One TOOLS registry</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Form A: in-app mount</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Form B: standalone binary</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Loopback HTTP 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">stdio batch</span></div><figcaption>두 MCP 형태는 하나의 레지스트리를 공유하며, 네트워크 수신 대기는 루프백에만 바인딩된다</figcaption></figure>
 <h3>수기로 복사한 도구 개수를 믿지 말 것</h3>
 <p>도구 개수는 반드시 <code>crates/yeban-mcp/src/tools.rs</code>의 세 상수와 <code>schemas/mcp-tools.schema.json</code>의 열거형에서 실시간으로 읽어야 한다. 문서에 적힌 숫자는 반복해서 낡았으며 이전 매뉴얼끼리도 서로 숫자가 다르다. 따라서 이 장에서는 의도적으로 구체적인 숫자를 적지 않는다.</p>
 <p>일부 도구는 호스트가 주입하는 프로바이더(예: 외부 SVS 보컬 합성 서비스)에 의존한다. 형태 B에는 주입기가 없으므로 이러한 도구를 호출하면 성공한 척하는 대신 <code>providerUnavailable</code> 계약을 반환한다.</p>
 <h2>도움말 토픽 매핑</h2>
-<p class="table-caption">이 장의 각 절 <span class="math">→</span> 앱 내부 도움말 앵커</p><div class="table-wrap"><table><thead><tr><th>절</th><th>도움말 토픽</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI: 도움말 / 주요 스위치</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI: 피처 게이트</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP: 두 가지 형태</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP: 도구 개수와 프로바이더</td><td><code>entry-mcp-tools</code></td></tr></tbody></table></div>
-<p>{할 수 있게 되는 것} 상황에 맞는 진입점을 선택하고, 주요 CLI 스위치와 피처 게이트를 파악하며, 두 MCP 형태가 하나의 레지스트리를 공유하고 네트워크 수신 대기는 루프백에만 바인딩된다는 점을 설명할 수 있다.</p>
-<p>{실습 과제} <code>yeban-app –help</code>를 사용해 정확한 스템 내보내기 스위치를 찾고, 동일한 프로젝트에 대해 GUI와 CLI 양쪽에서 스템을 내보낸 뒤 영수증(receipt)을 비교해 보자. <code>yeban-app –print-shortcuts</code>를 실행해 GUI 패널과 대조해 보고, 마지막으로 <code>–enable-mcp-http</code> 없이는 MCP HTTP 포트가 수신 대기하지 않음을 확인하라.</p>
+<table><caption>이 장의 각 절 <span class="math-inline">→</span> 앱 내부 도움말 앵커</caption><thead><tr><th>절</th><th>도움말 토픽</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI: 도움말 / 주요 스위치</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI: 피처 게이트</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP: 두 가지 형태</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP: 도구 개수와 프로바이더</td><td><code>entry-mcp-tools</code></td></tr></tbody></table>
+<p><strong>할 수 있게 되는 것</strong> 상황에 맞는 진입점을 선택하고, 주요 CLI 스위치와 피처 게이트를 파악하며, 두 MCP 형태가 하나의 레지스트리를 공유하고 네트워크 수신 대기는 루프백에만 바인딩된다는 점을 설명할 수 있다.</p>
+<p><strong>실습 과제</strong> <code>yeban-app --help</code>를 사용해 정확한 스템 내보내기 스위치를 찾고, 동일한 프로젝트에 대해 GUI와 CLI 양쪽에서 스템을 내보낸 뒤 영수증(receipt)을 비교해 보자. <code>yeban-app --print-shortcuts</code>를 실행해 GUI 패널과 대조해 보고, 마지막으로 <code>--enable-mcp-http</code> 없이는 MCP HTTP 포트가 수신 대기하지 않음을 확인하라.</p>
 <nav class="manual-pager"><a href="ch09-shortcuts.html">← 단축키 및 명령 레퍼런스</a><a href="ch11-troubleshooting.html">문제 해결 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch10-entry-points.html";

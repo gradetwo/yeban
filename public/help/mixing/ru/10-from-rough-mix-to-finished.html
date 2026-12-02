@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>От чернового микса до готового: разбор целой песни — Микширование — 夜半 Yeban</title>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>От чернового микса до готового: разбор целой песни — Сведение и мастеринг в Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Микширование</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Сведение и мастеринг в Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,656 +12,69 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="от-чернового-микса-до-готового-разбор-целой-песни">От чернового микса до готового: разбор целой песни</h1>
-<blockquote>
-<p>道虽迩，不行不至；事虽小，不为不成。<br />
-<em>《荀子·修身》 / Xunzi, "Self-Cultivation" (Xiu Shen)</em><br />
-Перевод: хоть дорога и близка, без хождения вы не придёте; хоть дело и мало, без делания вы его не завершите. Примечание: путь от чернового микса до готового — это последовательность малых, реальных действий.</p>
-</blockquote>
+<h1>От чернового микса до готового: разбор целой песни</h1>
+<blockquote class="classquote"><p>道虽迩，不行不至；事虽小，不为不成。</p><cite>《荀子·修身》 / Xunzi, &quot;Self-Cultivation&quot; (Xiu Shen)</cite><p class="gloss">Перевод: хоть дорога и близка, без хождения вы не придёте; хоть дело и мало, без делания вы его не завершите. Примечание: путь от чернового микса до готового — это последовательность малых, реальных действий.</p></blockquote>
 <p>Эта глава перестаёт объяснять устройства одно за другим и проходит целую песню от начала до конца. Пример — проект длительностью 3:50 с ударными, басом, двумя гитарами, ведущим вокалом, бэк-вокалом и струнными, расположенными как вступление, куплет 1, припев 1, куплет 2, припев 2, мост, финальный припев и аутро. Числа ниже — проверенные отправные точки, а не встроенные пресеты Yeban. Каждый шаг говорит, что изменить, насколько изменить и что должно быть верным, прежде чем шаг считается завершённым.</p>
-<div class="center">
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-</div>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">1 Подготовка<br>и референс</span><span class="diagram-chip">2 Черновой<br>баланс</span><span class="diagram-chip">3 Усиление<br>по ступеням</span><span class="diagram-chip">4 EQ<br>сначала низкая полка</span><span class="diagram-chip">5 Динамика<br>и пространство</span><span class="diagram-chip">6 Автоматизация<br>кривые разделов</span><span class="diagram-chip">7 Шина<br>общая работа</span><span class="diagram-chip">8 Экспорт<br>проверка и замер</span></div></figure>
 <p>Восемь шагов — не восемь изолированных кнопок; они образуют цепочку с возвратом назад. Если шаг звучит не так, вернитесь к предыдущему шагу, а не пытайтесь выправить это на главной шине. Таблица разделов даёт контрольные точки для примера; в реальной песне тайминги могут измениться, но для каждого раздела всё равно нужна одна фраза о том, что он должен добавить или убрать по сравнению с предыдущим.</p>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 16%" />
-<col style="width: 15%" />
-<col style="width: 34%" />
-<col style="width: 27%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Время</th>
-<th style="text-align: left;">Цель раздела</th>
-<th style="text-align: left;">Основное действие</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Вступление</td>
-<td style="text-align: left;">0:00–0:35</td>
-<td style="text-align: left;">Установить пульс, сохранить запас</td>
-<td style="text-align: left;">Черновой баланс, без обработки шины</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Куплет 1</td>
-<td style="text-align: left;">0:35–1:10</td>
-<td style="text-align: left;">Слова вокала ясны; ударные и бас не конфликтуют</td>
-<td style="text-align: left;">Фейдеры, низкая полка, компрессия вокала</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Припев 1</td>
-<td style="text-align: left;">1:10–1:45</td>
-<td style="text-align: left;">На ступень выше куплета, не насилуя фейдеры</td>
-<td style="text-align: left;">Автоматизация вокала, пространство, склейка шины</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Куплет 2</td>
-<td style="text-align: left;">1:45–2:20</td>
-<td style="text-align: left;">Новая текстура, не копия куплета 1</td>
-<td style="text-align: left;">Дилей гитары или другая партия, динамика вокала</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Припев 2</td>
-<td style="text-align: left;">2:20–2:55</td>
-<td style="text-align: left;">Больше припева 1, больше слоёв</td>
-<td style="text-align: left;">Бэк-вокал, дублирование, вспомогательный возврат</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Мост</td>
-<td style="text-align: left;">2:55–3:15</td>
-<td style="text-align: left;">Спад, обнажить вокал</td>
-<td style="text-align: left;">Ударные отступают, вокал выше, короче реверб</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Финальный припев</td>
-<td style="text-align: left;">3:15–3:35</td>
-<td style="text-align: left;">Самая громкая точка, всё ещё не кашеобразная</td>
-<td style="text-align: left;">Все дорожки включены, лимитер шины ловит пики</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Аутро</td>
-<td style="text-align: left;">3:35–3:50</td>
-<td style="text-align: left;">Чистый хвост, без резкого обрыва</td>
-<td style="text-align: left;">Хвост реверберации, затухание громкости</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 id="подготовка-и-референсная-песня">Подготовка и референсная песня</h2>
-<p>Один раз сохраните проект, затем проверьте частоту дискретизации в настройках аудио. Диалог экспорта по умолчанию использует <code>auto</code>, что следует за проектом; не меняйте частоту дискретизации только при экспорте. Для референсной песни используйте “File <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> Import audio file...”. Графический импорт Yeban принимает только WAV, AIF и AIFF; другие форматы должны идти через путь импорта MCP. Выбор файла, игнорирующий FLAC, — не сломанный проект.</p>
-<p>После импорта выделите аудиодорожку и используйте “Track <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> Place the most recently imported audio on the current audio track”. Отдельного типа “референсная дорожка” нет, как и автоматического выравнивания громкости: референс — обычная аудиодорожка, и она всё равно проходит через главную шину. Для A/B используйте solo/mute и обход устройств этой дорожки. Не заявляйте о “референсной шине, минующей мастер”; у Yeban такого входа нет.</p>
+<table><caption>Цели разделов для песни-примера</caption><thead><tr><th>Раздел</th><th>Время</th><th>Цель раздела</th><th>Основное действие</th></tr></thead><tbody><tr><td>Вступление</td><td>0:00–0:35</td><td>Установить пульс, сохранить запас</td><td>Черновой баланс, без обработки шины</td></tr><tr><td>Куплет 1</td><td>0:35–1:10</td><td>Слова вокала ясны; ударные и бас не конфликтуют</td><td>Фейдеры, низкая полка, компрессия вокала</td></tr><tr><td>Припев 1</td><td>1:10–1:45</td><td>На ступень выше куплета, не насилуя фейдеры</td><td>Автоматизация вокала, пространство, склейка шины</td></tr><tr><td>Куплет 2</td><td>1:45–2:20</td><td>Новая текстура, не копия куплета 1</td><td>Дилей гитары или другая партия, динамика вокала</td></tr><tr><td>Припев 2</td><td>2:20–2:55</td><td>Больше припева 1, больше слоёв</td><td>Бэк-вокал, дублирование, вспомогательный возврат</td></tr><tr><td>Мост</td><td>2:55–3:15</td><td>Спад, обнажить вокал</td><td>Ударные отступают, вокал выше, короче реверб</td></tr><tr><td>Финальный припев</td><td>3:15–3:35</td><td>Самая громкая точка, всё ещё не кашеобразная</td><td>Все дорожки включены, лимитер шины ловит пики</td></tr><tr><td>Аутро</td><td>3:35–3:50</td><td>Чистый хвост, без резкого обрыва</td><td>Хвост реверберации, затухание громкости</td></tr></tbody></table>
+<h2>Подготовка и референсная песня</h2>
+<p>Один раз сохраните проект, затем проверьте частоту дискретизации в настройках аудио. Диалог экспорта по умолчанию использует <code>auto</code>, что следует за проектом; не меняйте частоту дискретизации только при экспорте. Для референсной песни используйте “File <span class="math-inline">→</span> Import audio file...”. Графический импорт Yeban принимает только WAV, AIF и AIFF; другие форматы должны идти через путь импорта MCP. Выбор файла, игнорирующий FLAC, — не сломанный проект.</p>
+<p>После импорта выделите аудиодорожку и используйте “Track <span class="math-inline">→</span> Place the most recently imported audio on the current audio track”. Отдельного типа “референсная дорожка” нет, как и автоматического выравнивания громкости: референс — обычная аудиодорожка, и она всё равно проходит через главную шину. Для A/B используйте solo/mute и обход устройств этой дорожки. Не заявляйте о “референсной шине, минующей мастер”; у Yeban такого входа нет.</p>
 <p>Используйте референс для задания направления, а не чисел: слушайте плотность низа, место ведущего вокала в миксе и насколько поднимается припев. Затем вернитесь к своему проекту и принимайте относительные решения. Не копируйте LUFS референса как свою цель и не оставляйте референсную дорожку в финальном экспорте.</p>
-<h2 id="черновой-баланс-и-структура-усиления">Черновой баланс и структура усиления</h2>
-<p>Сначала включите solo на ударных, басе и ведущем вокале; остальное заглушите. Начните с фейдеров около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dB и держите мастер на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB. Установите пиковое соотношение между этими тремя группами, прежде чем добавлять гитары и струнные. Не поднимайте все фейдеры до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB в начале: положение фейдера — не “правильный ответ”, а лишь регулятор уровня.</p>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 24%" />
-<col style="width: 22%" />
-<col style="width: 46%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Орган управления</th>
-<th style="text-align: left;">Диапазон Yeban</th>
-<th style="text-align: left;">Применение</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Фейдер дорожки</td>
-<td style="text-align: left;">от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">+6</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Начать черновой баланс с <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dB; не использовать для repairs клиппинга в источнике</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Панорама</td>
-<td style="text-align: left;">от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math></td>
-<td style="text-align: left;">По умолчанию <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>; ритмический скелет по центру, гитары и бэк-вокал слегка сместить</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Усиление посыла</td>
-<td style="text-align: left;">от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">+12</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Абсолютные dB; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB — единица, а не “проценты”</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Мастер-фейдер</td>
-<td style="text-align: left;">от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">+6</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Держать на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> при микшировании; повышение подаёт больше уровня во вставки мастера и лимитер экспорта</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Измеритель дорожки</td>
-<td style="text-align: left;">Пик и RMS в dBFS</td>
-<td style="text-align: left;">Отправные точки: кик около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>, бас около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">-9</annotation></semantics></math>, ведущий вокал около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math>, гитары около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math>; не автоматические цели</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Измеритель мастера</td>
-<td style="text-align: left;">Пик/RMS в dBFS; LUFS из RMS</td>
-<td style="text-align: left;">Держать мастер-пик около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dBFS при микшировании, оставляя место для работы шины</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Структура усиления — не “сделать все дорожки одинаково громкими”. Полоса канала имеет отдельные входное и выходное усиление, оба от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">+24</annotation></semantics></math> dB; сегодня ни у одного нет ползунка в GUI, поэтому они пишутся через MCP или JSON проекта. Видимый фейдер — ещё один регулятор уровня. Опускание фейдера не исправляет клиппинг в источнике, а поднятие не даёт цепочке устройств больше запаса. Сначала смотрите на пиковый измеритель дорожки, затем решайте, заменить ли источник, изменить ли усиление полосы канала или двинуть ли фейдер.</p>
-<p>В 24-битном проекте нет нужды поднимать каждую дорожку до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dBFS. Пусть кик, бас и ведущий вокал пикуют примерно в области <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>9</mn></mrow><annotation encoding="application/x-tex">-9</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dBFS, а на мастере оставьте около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB до обработки шины. Тогда подъёмы EQ, компенсация компрессора и уровень мокрого реверба реже сразу упираются в потолок. Это отправные точки, не автоматическая нормализация; Yeban не решает за вас, что значит “достаточно громко”.</p>
-<p>Проверка на слух для чернового баланса: в куплете 1 каждое слово ведущего вокала разборчиво без чтения текста; когда кик и бас играют вместе, низ баса не размывает удар кика; когда приходит припев 1, весь микс явно поднимается на ступень, но мастер-пик не сидит на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>. Если это не выполняется, вернитесь к фейдерам и панораме, прежде чем добавлять EQ.</p>
-<figure class="manual-fig">
-<img src="figures/walkthrough-console.png" />
-<figcaption>Консоль микшера минимум с шестью дорожками; фейдеры, панорама, измерители дорожек и мастер-измеритель в одном виде</figcaption>
-</figure>
-<h2 id="eq-динамика-и-пространство">EQ, динамика и пространство</h2>
-<p>Первое правило EQ — “срезайте прежде, чем поднимать”. Устройство EQ в Yeban имеет три полосы: низкая полка, средний пик и верхняя полка. Диапазоны: усиление низкой полки от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB и частота среза низкой полки от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>20</mn><annotation encoding="application/x-tex">20</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> Гц; усиление середины от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB, центр от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>200</mn><annotation encoding="application/x-tex">200</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>8000</mn><annotation encoding="application/x-tex">8000</annotation></semantics></math> Гц и <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math> от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.3</mn><annotation encoding="application/x-tex">0.3</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>6</mn><annotation encoding="application/x-tex">6</annotation></semantics></math>; усиление верхней полки от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB и частота среза от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>16000</mn><annotation encoding="application/x-tex">16000</annotation></semantics></math> Гц. Значения по умолчанию все <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB, низкая полка на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>200</mn><annotation encoding="application/x-tex">200</annotation></semantics></math> Гц, середина на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> Гц с <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo>=</mo><mn>0.9</mn></mrow><annotation encoding="application/x-tex">Q=0.9</annotation></semantics></math>, верхняя полка на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>4000</mn><annotation encoding="application/x-tex">4000</annotation></semantics></math> Гц.</p>
-<p>Однако GUI открывает только один ползунок усиления низкой полки. После вставки EQ стойка устройств позволяет перетаскивать <code>eq_low_gain</code>; частота среза низкой полки остаётся на значении по умолчанию <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>200</mn><annotation encoding="application/x-tex">200</annotation></semantics></math> Гц. Середина, верх, частоты и <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math> не имеют органов в GUI и должны писаться через MCP или JSON проекта. Не читайте “вставить EQ” как “все четыре полосы регулируются в GUI”; четырёх ручек и индикатора частоты нет.</p>
-<p>Поэтому проход EQ только через GUI должен оставаться узким: используйте <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>3</mn><annotation encoding="application/x-tex">3</annotation></semantics></math> dB усиления низкой полки и оценивайте, становится ли низ чище или просто кашеобразнее. Если цель — низ баса в области <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>80</mn><annotation encoding="application/x-tex">80</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>120</mn><annotation encoding="application/x-tex">120</annotation></semantics></math> Гц, полка GUI на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>200</mn><annotation encoding="application/x-tex">200</annotation></semantics></math> Гц — не то же действие; либо измените <code>eq_low_freq</code> через MCP, либо примите, что эта версия GUI не может этого сделать. Для узких проблем вроде резкости, шипения или гнусавости начните со среза среднего пика <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>2</mn><annotation encoding="application/x-tex">2</annotation></semantics></math> dB и <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo>=</mo><mn>0.9</mn></mrow><annotation encoding="application/x-tex">Q=0.9</annotation></semantics></math>; не давите их широкой низкой полкой.</p>
-<figure class="manual-fig">
-<img src="figures/walkthrough-eq-low.png" />
-<figcaption>Панель EQ в стойке устройств, показывающая только ползунок усиления низкой полки; частоты и полосы середины/верха не видны</figcaption>
-</figure>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 12%" />
-<col style="width: 46%" />
-<col style="width: 15%" />
-<col style="width: 17%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Устройство</th>
-<th style="text-align: left;">Ключевые параметры и диапазоны</th>
-<th style="text-align: left;">По умолчанию</th>
-<th style="text-align: left;">Доступ в GUI</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">EQ</td>
-<td style="text-align: left;">Низ: усиление <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB, частота <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>20</mn><annotation encoding="application/x-tex">20</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> Гц; середина: усиление <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB, центр <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>200</mn><annotation encoding="application/x-tex">200</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>8000</mn><annotation encoding="application/x-tex">8000</annotation></semantics></math> Гц, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Q</mi><annotation encoding="application/x-tex">Q</annotation></semantics></math> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.3</mn><annotation encoding="application/x-tex">0.3</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>6</mn><annotation encoding="application/x-tex">6</annotation></semantics></math>; верх: усиление <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">-18</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>18</mn></mrow><annotation encoding="application/x-tex">+18</annotation></semantics></math> dB, частота <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>16000</mn><annotation encoding="application/x-tex">16000</annotation></semantics></math> Гц</td>
-<td style="text-align: left;">Все усиления <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>; низ <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>200</mn><annotation encoding="application/x-tex">200</annotation></semantics></math> Гц; середина <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> Гц, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>Q</mi><mo>=</mo><mn>0.9</mn></mrow><annotation encoding="application/x-tex">Q=0.9</annotation></semantics></math>; верх <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>4000</mn><annotation encoding="application/x-tex">4000</annotation></semantics></math> Гц</td>
-<td style="text-align: left;">Только усиление низкой полки; частоты, середина и верх через MCP/JSON</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Компрессор</td>
-<td style="text-align: left;">Порог <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>120</mn></mrow><annotation encoding="application/x-tex">-120</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">+24</annotation></semantics></math> dBFS, соотношение <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math>, колено <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>24</mn><annotation encoding="application/x-tex">24</annotation></semantics></math> dB, детектор <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.0001</mn><annotation encoding="application/x-tex">0.0001</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> с, атака <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.0001</mn><annotation encoding="application/x-tex">0.0001</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> с, восстановление <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.0001</mn><annotation encoding="application/x-tex">0.0001</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> с, компенсация <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">-24</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">+24</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Порог <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math>, соотношение <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>4</mn><annotation encoding="application/x-tex">4</annotation></semantics></math>, колено <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>6</mn><annotation encoding="application/x-tex">6</annotation></semantics></math> dB, детектор <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>5</mn><annotation encoding="application/x-tex">5</annotation></semantics></math> мс, атака <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> мс, восстановление <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math> мс, компенсация <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
-<td style="text-align: left;">Меню дорожки может вставить; стойка устройств только переключает соотношение <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>/</mi><mn>4</mn><mi>/</mi><mn>8</mn><mi>/</mi><mn>20</mn></mrow><annotation encoding="application/x-tex">2/4/8/20</annotation></semantics></math>; остальные параметры через MCP/JSON</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Значения компрессора по умолчанию: порог <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dBFS, соотношение <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4</mn><mo>:</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">4:1</annotation></semantics></math>, колено <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>6</mn><annotation encoding="application/x-tex">6</annotation></semantics></math> dB, детектор <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>5</mn><annotation encoding="application/x-tex">5</annotation></semantics></math> мс, атака <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> мс, восстановление <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math> мс и компенсация <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB. GUI может делать только две вещи: вставить компрессор из меню Track или нажать на строку компрессора в стойке устройств, чтобы переключить соотношение по кругу <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>/</mi><mn>4</mn><mi>/</mi><mn>8</mn><mi>/</mi><mn>20</mn></mrow><annotation encoding="application/x-tex">2/4/8/20</annotation></semantics></math>. Ползунков порога, атаки, восстановления и компенсации нет. Строка показывает “Compressor: threshold ... ratio ... GR 0.0 dB”, но этот <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>G</mi><mi>R</mi></mrow><annotation encoding="application/x-tex">GR</annotation></semantics></math> — фиксированная строка, а не живой измеритель снижения усиления; не используйте его, чтобы судить о степени компрессии. Задавайте порог и временные константы через MCP; для прослушивания используйте обход A/B и оценивайте, выживают ли атаки и остаются ли слоги ясными.</p>
+<h2>Черновой баланс и структура усиления</h2>
+<p>Сначала включите solo на ударных, басе и ведущем вокале; остальное заглушите. Начните с фейдеров около <span class="math-inline">-12</span> dB и держите мастер на <span class="math-inline">0</span> dB. Установите пиковое соотношение между этими тремя группами, прежде чем добавлять гитары и струнные. Не поднимайте все фейдеры до <span class="math-inline">0</span> dB в начале: положение фейдера — не “правильный ответ”, а лишь регулятор уровня.</p>
+<table><caption>Органы управления и отправные точки чернового баланса</caption><thead><tr><th>Орган управления</th><th>Диапазон Yeban</th><th>Применение</th></tr></thead><tbody><tr><td>Фейдер дорожки</td><td>от <span class="math-inline">-60</span> до <span class="math-inline">+6</span> dB</td><td>Начать черновой баланс с <span class="math-inline">-12</span> dB; не использовать для repairs клиппинга в источнике</td></tr><tr><td>Панорама</td><td>от <span class="math-inline">-1</span> до <span class="math-inline">+1</span></td><td>По умолчанию <span class="math-inline">0</span>; ритмический скелет по центру, гитары и бэк-вокал слегка сместить</td></tr><tr><td>Усиление посыла</td><td>от <span class="math-inline">-60</span> до <span class="math-inline">+12</span> dB</td><td>Абсолютные dB; <span class="math-inline">0</span> dB — единица, а не “проценты”</td></tr><tr><td>Мастер-фейдер</td><td>от <span class="math-inline">-60</span> до <span class="math-inline">+6</span> dB</td><td>Держать на <span class="math-inline">0</span> при микшировании; повышение подаёт больше уровня во вставки мастера и лимитер экспорта</td></tr><tr><td>Измеритель дорожки</td><td>Пик и RMS в dBFS</td><td>Отправные точки: кик около <span class="math-inline">-6</span>, бас около <span class="math-inline">-9</span>, ведущий вокал около <span class="math-inline">-6</span>, гитары около <span class="math-inline">-12</span>; не автоматические цели</td></tr><tr><td>Измеритель мастера</td><td>Пик/RMS в dBFS; LUFS — мгновенное значение BS.1770 (K-взвешивание, скользящее окно 400 мс)</td><td>Держать мастер-пик около <span class="math-inline">-6</span> до <span class="math-inline">-3</span> dBFS при микшировании, оставляя место для работы шины</td></tr></tbody></table>
+<p>Структура усиления — не “сделать все дорожки одинаково громкими”. Полоса канала имеет отдельные входное и выходное усиление, оба от <span class="math-inline">-60</span> до <span class="math-inline">+24</span> dB; сегодня ни у одного нет ползунка в GUI, поэтому они пишутся через MCP или JSON проекта. Видимый фейдер — ещё один регулятор уровня. Опускание фейдера не исправляет клиппинг в источнике, а поднятие не даёт цепочке устройств больше запаса. Сначала смотрите на пиковый измеритель дорожки, затем решайте, заменить ли источник, изменить ли усиление полосы канала или двинуть ли фейдер.</p>
+<p>В 24-битном проекте нет нужды поднимать каждую дорожку до <span class="math-inline">0</span> dBFS. Пусть кик, бас и ведущий вокал пикуют примерно в области <span class="math-inline">-9</span> до <span class="math-inline">-3</span> dBFS, а на мастере оставьте около <span class="math-inline">-6</span> dB до обработки шины. Тогда подъёмы EQ, компенсация компрессора и уровень мокрого реверба реже сразу упираются в потолок. Это отправные точки, не автоматическая нормализация; Yeban не решает за вас, что значит “достаточно громко”.</p>
+<p>Проверка на слух для чернового баланса: в куплете 1 каждое слово ведущего вокала разборчиво без чтения текста; когда кик и бас играют вместе, низ баса не размывает удар кика; когда приходит припев 1, весь микс явно поднимается на ступень, но мастер-пик не сидит на <span class="math-inline">0</span>. Если это не выполняется, вернитесь к фейдерам и панораме, прежде чем добавлять EQ.</p>
+<figure class="manual-fig"><img src="figures/walkthrough-console.png" alt="Консоль микшера минимум с шестью дорожками; фейдеры, панорама, измерители дорожек и мастер-измеритель в одном виде" loading="lazy"><figcaption>Консоль микшера минимум с шестью дорожками; фейдеры, панорама, измерители дорожек и мастер-измеритель в одном виде</figcaption></figure>
+<h2>EQ, динамика и пространство</h2>
+<p>Первое правило EQ — “срезайте прежде, чем поднимать”. Устройство EQ в Yeban имеет три полосы: низкая полка, средний пик и верхняя полка. Диапазоны: усиление низкой полки от <span class="math-inline">-18</span> до <span class="math-inline">+18</span> dB и частота среза низкой полки от <span class="math-inline">20</span> до <span class="math-inline">1000</span> Гц; усиление середины от <span class="math-inline">-18</span> до <span class="math-inline">+18</span> dB, центр от <span class="math-inline">200</span> до <span class="math-inline">8000</span> Гц и <span class="math-inline">Q</span> от <span class="math-inline">0.3</span> до <span class="math-inline">6</span>; усиление верхней полки от <span class="math-inline">-18</span> до <span class="math-inline">+18</span> dB и частота среза от <span class="math-inline">1000</span> до <span class="math-inline">16000</span> Гц. Значения по умолчанию все <span class="math-inline">0</span> dB, низкая полка на <span class="math-inline">200</span> Гц, середина на <span class="math-inline">1000</span> Гц с <span class="math-inline">Q=0.9</span>, верхняя полка на <span class="math-inline">4000</span> Гц.</p>
+<p>Однако GUI открывает только один ползунок усиления низкой полки. После вставки EQ стойка устройств позволяет перетаскивать <code>eq_low_gain</code>; частота среза низкой полки остаётся на значении по умолчанию <span class="math-inline">200</span> Гц. Середина, верх, частоты и <span class="math-inline">Q</span> не имеют органов в GUI и должны писаться через MCP или JSON проекта. Не читайте “вставить EQ” как “все четыре полосы регулируются в GUI”; четырёх ручек и индикатора частоты нет.</p>
+<p>Поэтому проход EQ только через GUI должен оставаться узким: используйте <span class="math-inline">1</span> до <span class="math-inline">3</span> dB усиления низкой полки и оценивайте, становится ли низ чище или просто кашеобразнее. Если цель — низ баса в области <span class="math-inline">80</span> до <span class="math-inline">120</span> Гц, полка GUI на <span class="math-inline">200</span> Гц — не то же действие; либо измените <code>eq_low_freq</code> через MCP, либо примите, что эта версия GUI не может этого сделать. Для узких проблем вроде резкости, шипения или гнусавости начните со среза среднего пика <span class="math-inline">1</span> до <span class="math-inline">2</span> dB и <span class="math-inline">Q=0.9</span>; не давите их широкой низкой полкой.</p>
+<figure class="manual-fig"><img src="figures/walkthrough-eq-low.png" alt="Панель EQ в стойке устройств, показывающая только ползунок усиления низкой полки; частоты и полосы середины/верха не видны" loading="lazy"><figcaption>Панель EQ в стойке устройств, показывающая только ползунок усиления низкой полки; частоты и полосы середины/верха не видны</figcaption></figure>
+<table><caption>Проверка параметров EQ и компрессора</caption><thead><tr><th>Устройство</th><th>Ключевые параметры и диапазоны</th><th>По умолчанию</th><th>Доступ в GUI</th></tr></thead><tbody><tr><td>EQ</td><td>Низ: усиление <span class="math-inline">-18</span> до <span class="math-inline">+18</span> dB, частота <span class="math-inline">20</span> до <span class="math-inline">1000</span> Гц; середина: усиление <span class="math-inline">-18</span> до <span class="math-inline">+18</span> dB, центр <span class="math-inline">200</span> до <span class="math-inline">8000</span> Гц, <span class="math-inline">Q</span> <span class="math-inline">0.3</span> до <span class="math-inline">6</span>; верх: усиление <span class="math-inline">-18</span> до <span class="math-inline">+18</span> dB, частота <span class="math-inline">1000</span> до <span class="math-inline">16000</span> Гц</td><td>Все усиления <span class="math-inline">0</span>; низ <span class="math-inline">200</span> Гц; середина <span class="math-inline">1000</span> Гц, <span class="math-inline">Q=0.9</span>; верх <span class="math-inline">4000</span> Гц</td><td>Только усиление низкой полки; частоты, середина и верх через MCP/JSON</td></tr><tr><td>Компрессор</td><td>Порог <span class="math-inline">-120</span> до <span class="math-inline">+24</span> dBFS, соотношение <span class="math-inline">1</span> до <span class="math-inline">1000</span>, колено <span class="math-inline">0</span> до <span class="math-inline">24</span> dB, детектор <span class="math-inline">0.0001</span> до <span class="math-inline">10</span> с, атака <span class="math-inline">0.0001</span> до <span class="math-inline">10</span> с, восстановление <span class="math-inline">0.0001</span> до <span class="math-inline">10</span> с, компенсация <span class="math-inline">-24</span> до <span class="math-inline">+24</span> dB</td><td>Порог <span class="math-inline">-12</span>, соотношение <span class="math-inline">4</span>, колено <span class="math-inline">6</span> dB, детектор <span class="math-inline">5</span> мс, атака <span class="math-inline">10</span> мс, восстановление <span class="math-inline">100</span> мс, компенсация <span class="math-inline">0</span></td><td>Меню дорожки может вставить; стойка устройств только переключает соотношение <span class="math-inline">2/4/8/20</span>; остальные параметры через MCP/JSON</td></tr></tbody></table>
+<p>Значения компрессора по умолчанию: порог <span class="math-inline">-12</span> dBFS, соотношение <span class="math-inline">4:1</span>, колено <span class="math-inline">6</span> dB, детектор <span class="math-inline">5</span> мс, атака <span class="math-inline">10</span> мс, восстановление <span class="math-inline">100</span> мс и компенсация <span class="math-inline">0</span> dB. GUI может делать только две вещи: вставить компрессор из меню Track или нажать на строку компрессора в стойке устройств, чтобы переключить соотношение по кругу <span class="math-inline">2/4/8/20</span>. Ползунков порога, атаки, восстановления и компенсации нет. Строка показывает “Compressor: threshold ... ratio ... GR 0.0 dB”, но этот <span class="math-inline">GR</span> — фиксированная строка, а не живой измеритель снижения усиления; не используйте его, чтобы судить о степени компрессии. Задавайте порог и временные константы через MCP; для прослушивания используйте обход A/B и оценивайте, выживают ли атаки и остаются ли слоги ясными.</p>
 <p>Проверка компрессии на слух — не “больше GR — лучше”. После компрессии вокала согласные остаются ясными, долгие ноты не качают, а дыхание между фразами не сглаживается. После компрессии баса низ не качает, но пики больше не бьют по мастеру. После компрессии шины песня склеивается вместе, а не каждый раздел выравнивается до одной громкости. Без настоящего GR-измерителя не гонитесь за числом.</p>
-<p>Обработка пространства делится на вставку и посыл. Вставной ревербератор стоит на дорожке и обрабатывает и сухой, и мокрый сигнал; посыльной ревербератор sits на вспомогательном возврате, а дорожка-источник лишь отправляет копию своего сигнала туда. Ревербератор Yeban по умолчанию имеет тип Room, <code>reverb_size</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.45</mn><annotation encoding="application/x-tex">0.45</annotation></semantics></math>, <code>reverb_damp</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.35</mn><annotation encoding="application/x-tex">0.35</annotation></semantics></math>, <code>reverb_wet</code> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.25</mn><annotation encoding="application/x-tex">0.25</annotation></semantics></math> и предварительную задержку <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>12</mn><annotation encoding="application/x-tex">12</annotation></semantics></math> мс. <code>reverb_wet</code> — это микс мокрого/сухого: <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.25</mn><annotation encoding="application/x-tex">0.25</annotation></semantics></math> означает примерно четверть мокрого и три четверти сухого.</p>
-<p>В этом ловушка общего ревербератора. Поставьте <code>reverb_wet</code> по умолчанию <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.25</mn><annotation encoding="application/x-tex">0.25</annotation></semantics></math> на вспомогательный возврат, и возврат отправит <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>75</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">75\%</annotation></semantics></math> сухого сигнала обратно в мастер, поверх сухого сигнала дорожки-источника: двойной сухой. Общему ревербератору нужен <code>reverb_wet</code> около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1.0</mn><annotation encoding="application/x-tex">1.0</annotation></semantics></math>, чтобы сухой путь был близок к <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>. У этого параметра сегодня нет ползунка в GUI, он должен идти через MCP/JSON. GUI-опция “вставить ревербератор” подходит для вставки на дорожку, а не для общего возврата со значениями по умолчанию.</p>
-<figure class="manual-fig">
-<img src="figures/walkthrough-compressor.png" />
-<figcaption>Строка компрессора, показывающая порог, соотношение и строку GR; строка GR не является живым измерителем</figcaption>
-</figure>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 12%" />
-<col style="width: 50%" />
-<col style="width: 14%" />
-<col style="width: 16%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Устройство</th>
-<th style="text-align: left;">Ключевые параметры и диапазоны</th>
-<th style="text-align: left;">По умолчанию</th>
-<th style="text-align: left;">Доступ в GUI</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Ревербератор</td>
-<td style="text-align: left;">Размер <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>, вид <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>3</mn><annotation encoding="application/x-tex">3</annotation></semantics></math> (Room/Plate/Hall/Spring), T60 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> с, затухание <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>, мокрый микс <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>, предзадержка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.1</mn><annotation encoding="application/x-tex">0.1</annotation></semantics></math> с</td>
-<td style="text-align: left;">Room, размер <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.45</mn><annotation encoding="application/x-tex">0.45</annotation></semantics></math>, затухание <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.35</mn><annotation encoding="application/x-tex">0.35</annotation></semantics></math>, мокрый <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.25</mn><annotation encoding="application/x-tex">0.25</annotation></semantics></math>, предзадержка <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>12</mn><annotation encoding="application/x-tex">12</annotation></semantics></math> мс</td>
-<td style="text-align: left;">Вставка и обход; параметры через MCP/JSON</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Дилей</td>
-<td style="text-align: left;">Время <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.001</mn><annotation encoding="application/x-tex">0.001</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>2</mn><annotation encoding="application/x-tex">2</annotation></semantics></math> с, обратная связь <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.95</mn><annotation encoding="application/x-tex">0.95</annotation></semantics></math>, мокрый <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>, затухание <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>, пинг-понг <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mi>/</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">0/1</annotation></semantics></math>, синхронизация <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mi>/</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">0/1</annotation></semantics></math>, числитель/знаменатель <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>16</mn><annotation encoding="application/x-tex">16</annotation></semantics></math>, пунктир <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mi>/</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">0/1</annotation></semantics></math></td>
-<td style="text-align: left;">Время <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.3</mn><annotation encoding="application/x-tex">0.3</annotation></semantics></math> с, обратная связь <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.3</mn><annotation encoding="application/x-tex">0.3</annotation></semantics></math>, мокрый <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>, пинг-понг <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math>, синхронизация выкл.</td>
-<td style="text-align: left;">Нет входа в GUI для вставки; если уже в проекте, только обход; параметры через MCP/JSON</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Лимитер</td>
-<td style="text-align: left;">Порог <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>30</mn></mrow><annotation encoding="application/x-tex">-30</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB, потолок <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB, восстановление <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>10</mn><annotation encoding="application/x-tex">10</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> мс, предпросмотр <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>192</mn><annotation encoding="application/x-tex">192</annotation></semantics></math> кадров, истинный пик <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mi>/</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">0/1</annotation></semantics></math></td>
-<td style="text-align: left;">Порог <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math>, потолок <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0.3</mn></mrow><annotation encoding="application/x-tex">-0.3</annotation></semantics></math>, восстановление <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>80</mn><annotation encoding="application/x-tex">80</annotation></semantics></math> мс, предпросмотр <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>48</mn><annotation encoding="application/x-tex">48</annotation></semantics></math>, истинный пик вкл.</td>
-<td style="text-align: left;">Нет входа в GUI для вставки; параметры через MCP/JSON</td>
-</tr>
-</tbody>
-</table>
-</div>
+<p>Обработка пространства делится на вставку и посыл. Вставной ревербератор стоит на дорожке и обрабатывает и сухой, и мокрый сигнал; посыльной ревербератор sits на вспомогательном возврате, а дорожка-источник лишь отправляет копию своего сигнала туда. Ревербератор Yeban по умолчанию имеет тип Room, <code>reverb_size</code> <span class="math-inline">0.45</span>, <code>reverb_damp</code> <span class="math-inline">0.35</span>, <code>reverb_wet</code> <span class="math-inline">0.25</span> и предварительную задержку <span class="math-inline">12</span> мс. <code>reverb_wet</code> — это микс мокрого/сухого: <span class="math-inline">0.25</span> означает примерно четверть мокрого и три четверти сухого.</p>
+<p>В этом ловушка общего ревербератора. Поставьте <code>reverb_wet</code> по умолчанию <span class="math-inline">0.25</span> на вспомогательный возврат, и возврат отправит <span class="math-inline">75%</span> сухого сигнала обратно в мастер, поверх сухого сигнала дорожки-источника: двойной сухой. Общему ревербератору нужен <code>reverb_wet</code> около <span class="math-inline">1.0</span>, чтобы сухой путь был близок к <span class="math-inline">0</span>. У этого параметра сегодня нет ползунка в GUI, он должен идти через MCP/JSON. GUI-опция “вставить ревербератор” подходит для вставки на дорожку, а не для общего возврата со значениями по умолчанию.</p>
+<figure class="manual-fig"><img src="figures/walkthrough-compressor.png" alt="Строка компрессора, показывающая порог, соотношение и строку GR; строка GR не является живым измерителем" loading="lazy"><figcaption>Строка компрессора, показывающая порог, соотношение и строку GR; строка GR не является живым измерителем</figcaption></figure>
+<table><caption>Проверка параметров пространства, дилея и лимитера</caption><thead><tr><th>Устройство</th><th>Ключевые параметры и диапазоны</th><th>По умолчанию</th><th>Доступ в GUI</th></tr></thead><tbody><tr><td>Ревербератор</td><td>Размер <span class="math-inline">0</span> до <span class="math-inline">1</span>, вид <span class="math-inline">0</span> до <span class="math-inline">3</span> (Room/Plate/Hall/Spring), T60 <span class="math-inline">0</span> до <span class="math-inline">10</span> с, затухание <span class="math-inline">0</span> до <span class="math-inline">1</span>, мокрый микс <span class="math-inline">0</span> до <span class="math-inline">1</span>, предзадержка <span class="math-inline">0</span> до <span class="math-inline">0.1</span> с</td><td>Room, размер <span class="math-inline">0.45</span>, затухание <span class="math-inline">0.35</span>, мокрый <span class="math-inline">0.25</span>, предзадержка <span class="math-inline">12</span> мс</td><td>Вставка и обход; параметры через MCP/JSON</td></tr><tr><td>Дилей</td><td>Время <span class="math-inline">0.001</span> до <span class="math-inline">2</span> с, обратная связь <span class="math-inline">0</span> до <span class="math-inline">0.95</span>, мокрый <span class="math-inline">0</span> до <span class="math-inline">1</span>, затухание <span class="math-inline">0</span> до <span class="math-inline">1</span>, пинг-понг <span class="math-inline">0/1</span>, синхронизация <span class="math-inline">0/1</span>, числитель/знаменатель <span class="math-inline">1</span> до <span class="math-inline">16</span>, пунктир <span class="math-inline">0/1</span></td><td>Время <span class="math-inline">0.3</span> с, обратная связь <span class="math-inline">0.3</span>, мокрый <span class="math-inline">0</span>, пинг-понг <span class="math-inline">1</span>, синхронизация выкл.</td><td>Нет входа в GUI для вставки; если уже в проекте, только обход; параметры через MCP/JSON</td></tr><tr><td>Лимитер</td><td>Порог <span class="math-inline">-30</span> до <span class="math-inline">0</span> dB, потолок <span class="math-inline">-6</span> до <span class="math-inline">0</span> dB, восстановление <span class="math-inline">10</span> до <span class="math-inline">1000</span> мс, предпросмотр <span class="math-inline">1</span> до <span class="math-inline">192</span> кадров, истинный пик <span class="math-inline">0/1</span></td><td>Порог <span class="math-inline">-1</span>, потолок <span class="math-inline">-0.3</span>, восстановление <span class="math-inline">80</span> мс, предпросмотр <span class="math-inline">48</span>, истинный пик вкл.</td><td>Нет входа в GUI для вставки; параметры через MCP/JSON</td></tr></tbody></table>
 <p>Не складывайте пространство ведущего вокала и гитары на одной дорожке: используйте короткий ревербератор для вокала и дилей для гитары; если оба мокрые, припев превращается в кашу. Для моно-совместимости нажмите F4, чтобы открыть комнату контроля, переключите MONO и послушайте, не теряется ли низ или бэк-вокал, затем переключите SIDE, чтобы услышать только разницу. Эти переключатели меняют только мониторинг, не экспорт. Если бас или ведущий вокал рушатся в MONO, вернитесь к панораме и ширине, а не пытайтесь выправить это мастер-EQ.</p>
-<h2 id="автоматизация">Автоматизация</h2>
+<h2>Автоматизация</h2>
 <p>Автоматизация должна закреплять различия между разделами, а не рисовать каждый удар. Цели автоматизации Yeban — громкость, панорама, усиление посыла, параметры устройств, макросы и MIDI CC. Сегодня GUI может только нажать на существующую дорожку, чтобы добавить или изменить точки; оно не может создать или удалить дорожку, перетащить точку, изменить кривую или переключить режим чтения/записи. Когда дорожки нет, создайте её через MCP или JSON проекта сначала; не продолжайте нажимать на пустую аранжировку в ожидании, что дорожка появится.</p>
-<p>Номинальная вертикальная ось дорожки громкости — от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">+12</annotation></semantics></math> dB, тогда как видимый фейдер — от <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">+6</annotation></semantics></math> dB. Это не один и тот же диапазон. Используйте <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">+3</annotation></semantics></math> dB для обычных подъёмов разделов; не пишите <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">+12</annotation></semantics></math> в автоматизацию, а затем спрашивайте, почему звук неверный. Сначала поставьте статический фейдер дорожки около цели, затем проверьте, являются ли точки автоматизации абсолютными dB. Чтение включено по умолчанию; отключите его, и воспроизведение и экспорт вернутся к статическому значению.</p>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 21%" />
-<col style="width: 16%" />
-<col style="width: 17%" />
-<col style="width: 36%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Цель</th>
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Значение</th>
-<th style="text-align: left;">Причина</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Громкость ведущего вокала</td>
-<td style="text-align: left;">Припев 1</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1.5</mn></mrow><annotation encoding="application/x-tex">+1.5</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Поднять припев, не выкручивая весь фейдер дорожки</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Громкость ведущего вокала</td>
-<td style="text-align: left;">Мост</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Отступить и обнажить гитару/струнные</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Громкость ведущего вокала</td>
-<td style="text-align: left;">Финальный припев</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">+2</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Самая громкая точка, всё ещё с запасом мастера</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Громкость гитары</td>
-<td style="text-align: left;">Куплет 2</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">-2</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Сменить текстуру, не конфликтовать с куплетом 1</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Посыл реверберации</td>
-<td style="text-align: left;">Припев 1</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Добавить хвост, не посылая больше сухого сигнала</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Посыл реверберации</td>
-<td style="text-align: left;">Мост</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dB</td>
-<td style="text-align: left;">Укоротить пространство и обнажить вокал</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Пишите две–четыре точки на раздел, на границах разделов и эмоциональных поворотах; не пишите точку каждый такт, иначе кривая станет шумом. Точки интерполируются между собой с точными конечными точками; нажатие в пределах <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>8</mn><annotation encoding="application/x-tex">8</annotation></semantics></math> пикселей от существующей точки редактирует её, а не создаёт дубликат. Проверка на слух: “вы не слышите, как автоматизация движется” — вокал должен казаться естественно растущим от куплета к припеву, а не будто кто-то дёрнул фейдер.</p>
-<figure class="manual-fig">
-<img src="figures/walkthrough-automation.png" />
-<figcaption>Вид аранжировки с дорожкой громкости и точками разделов; дорожка ведущего вокала и граница припева видны</figcaption>
-</figure>
-<h2 id="шина-и-экспорт">Шина и экспорт</h2>
-<p>На этапе шины разделите две ветви: вспомогательный возврат обрабатывает общую обработку группы, а главная шина — финальный проход для всей песни. Создайте вспомогательный возврат через “Track <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\rightarrow</annotation></semantics></math> + New auxiliary bus track”, затем направьте на него ребра посыла группы. Ребро посыла несёт только усиление, без переключателя pre/post; не предполагайте соглашение о точке посыла из другого DAW.</p>
-<p>GUI устройств главной шины предлагает только кнопки EQ и реверберации; кнопки мастер-компрессора нет. Для склейки шины выделите вспомогательный возврат, вставьте Compressor из меню Track и отправьте группу ударных или всю группу в него. Ползунок низкой полки мастер-EQ тоже меняет только усиление низкой полки; частоты, середины и верх идут через MCP. Держите мастер-фейдер на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB; повышение подаёт больше уровня во вставки и лимитер экспорта, поэтому не используйте его для “компенсации” лимитера.</p>
-<p>При экспорте есть два лимитера, и их нужно различать. Лимитер цепочки устройств — обычная вставка: порог по умолчанию <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> dBFS, потолок <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0.3</mn></mrow><annotation encoding="application/x-tex">-0.3</annotation></semantics></math> dBFS, восстановление <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>80</mn><annotation encoding="application/x-tex">80</annotation></semantics></math> мс, предпросмотр <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>48</mn><annotation encoding="application/x-tex">48</annotation></semantics></math> кадров, обнаружение истинного пика включено. Сегодня в GUI нет кнопки для его вставки, его параметры идут через MCP/JSON. “Лимитер шины” в диалоге экспорта — другой лимитер с фиксированными параметрами: порог <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.9</mn><annotation encoding="application/x-tex">0.9</annotation></semantics></math> (около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0.92</mn></mrow><annotation encoding="application/x-tex">-0.92</annotation></semantics></math> dBFS), потолок <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.95</mn><annotation encoding="application/x-tex">0.95</annotation></semantics></math> (около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0.45</mn></mrow><annotation encoding="application/x-tex">-0.45</annotation></semantics></math> dBFS), предпросмотр <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>33</mn><annotation encoding="application/x-tex">33</annotation></semantics></math> кадра, обнаружение истинного пика выключено. Он выключен по умолчанию, является логическим значением для одного экспорта, не записывается в проект и не попадает в стек отмены.</p>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 18%" />
-<col style="width: 28%" />
-<col style="width: 45%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Орган управления</th>
-<th style="text-align: left;">По умолчанию</th>
-<th style="text-align: left;">Примечание</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Путь вывода</td>
-<td style="text-align: left;">Пусто = значение хоста</td>
-<td style="text-align: left;">Введите или используйте “Browse...”; заполнение поля ещё не экспортирует</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Частота дискретизации</td>
-<td style="text-align: left;"><code>auto</code></td>
-<td style="text-align: left;">Следует за проектом; вводите Гц только когда действительно нужна смена</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Глубина бита</td>
-<td style="text-align: left;"><code>24</code></td>
-<td style="text-align: left;">16/24 целые используют TPDF-дизеринг; 32f float проходит без дизеринга</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Длительность</td>
-<td style="text-align: left;">Слышимый конец проекта</td>
-<td style="text-align: left;">Очистка даёт 8 секунд; это не “выделенный клип”</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Лимитер шины</td>
-<td style="text-align: left;">Выкл.</td>
-<td style="text-align: left;">Только этот экспорт; фиксированные параметры, не нормализация громкости</td>
-</tr>
-</tbody>
-</table>
-</div>
-<figure class="manual-fig">
-<img src="figures/walkthrough-export.png" />
-<figcaption>Диалог экспорта WAV с пятью органами управления и строкой замера после экспорта в одном виде</figcaption>
-</figure>
-<p>После экспорта диалог пишет “Measured · true peak ... dBFS · integrated loudness ... LUFS · LRA ... LU”. Все три значения приходят из одного замера мастера; если значение нельзя измерить, оно говорит “not measured”, и вы не должны читать его как <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>. Истинный пик использует <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>16</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">16\times</annotation></semantics></math> передискретизацию, интегральная громкость гейтируется, а LRA — это диапазон краткосрочной громкости. Это не LUFS измерителя мастера комнаты контроля “сглаженный RMS минус <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.691</mn><annotation encoding="application/x-tex">0.691</annotation></semantics></math> dB”. Для стриминговой цели <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>14</mn></mrow><annotation encoding="application/x-tex">-14</annotation></semantics></math> LUFS или EBU R128 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>23</mn></mrow><annotation encoding="application/x-tex">-23</annotation></semantics></math> LUFS в GUI нет поля цели громкости; используйте путь CLI/MCP. Оба пресета несут потолок <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> dBTP, используют допуск <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.5</mn><annotation encoding="application/x-tex">0.5</annotation></semantics></math> LU и принимают только <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>44.1</mn><mi>/</mi><mn>48</mn><mi>/</mi><mn>88.2</mn><mi>/</mi><mn>96</mn></mrow><annotation encoding="application/x-tex">44.1/48/88.2/96</annotation></semantics></math> кГц; другие частоты дискретизации завершаются ошибкой, а не молча откатываются на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>48</mn><annotation encoding="application/x-tex">48</annotation></semantics></math> кГц.</p>
-<h2 id="проверка-перед-экспортом">Проверка перед экспортом</h2>
+<p>Номинальная вертикальная ось дорожки громкости — от <span class="math-inline">-60</span> до <span class="math-inline">+12</span> dB, тогда как видимый фейдер — от <span class="math-inline">-60</span> до <span class="math-inline">+6</span> dB. Это не один и тот же диапазон. Используйте <span class="math-inline">+1</span> до <span class="math-inline">+3</span> dB для обычных подъёмов разделов; не пишите <span class="math-inline">+12</span> в автоматизацию, а затем спрашивайте, почему звук неверный. Сначала поставьте статический фейдер дорожки около цели, затем проверьте, являются ли точки автоматизации абсолютными dB. Чтение включено по умолчанию; отключите его, и воспроизведение и экспорт вернутся к статическому значению.</p>
+<table><caption>Точки автоматизации для песни-примера</caption><thead><tr><th>Цель</th><th>Раздел</th><th>Значение</th><th>Причина</th></tr></thead><tbody><tr><td>Громкость ведущего вокала</td><td>Припев 1</td><td><span class="math-inline">+1.5</span> dB</td><td>Поднять припев, не выкручивая весь фейдер дорожки</td></tr><tr><td>Громкость ведущего вокала</td><td>Мост</td><td><span class="math-inline">-3</span> dB</td><td>Отступить и обнажить гитару/струнные</td></tr><tr><td>Громкость ведущего вокала</td><td>Финальный припев</td><td><span class="math-inline">+2</span> dB</td><td>Самая громкая точка, всё ещё с запасом мастера</td></tr><tr><td>Громкость гитары</td><td>Куплет 2</td><td><span class="math-inline">-2</span> dB</td><td>Сменить текстуру, не конфликтовать с куплетом 1</td></tr><tr><td>Посыл реверберации</td><td>Припев 1</td><td><span class="math-inline">-6</span> dB</td><td>Добавить хвост, не посылая больше сухого сигнала</td></tr><tr><td>Посыл реверберации</td><td>Мост</td><td><span class="math-inline">-12</span> dB</td><td>Укоротить пространство и обнажить вокал</td></tr></tbody></table>
+<p>Пишите две–четыре точки на раздел, на границах разделов и эмоциональных поворотах; не пишите точку каждый такт, иначе кривая станет шумом. Точки интерполируются между собой с точными конечными точками; нажатие в пределах <span class="math-inline">8</span> пикселей от существующей точки редактирует её, а не создаёт дубликат. Проверка на слух: “вы не слышите, как автоматизация движется” — вокал должен казаться естественно растущим от куплета к припеву, а не будто кто-то дёрнул фейдер.</p>
+<figure class="manual-fig"><img src="figures/walkthrough-automation.png" alt="Вид аранжировки с дорожкой громкости и точками разделов; дорожка ведущего вокала и граница припева видны" loading="lazy"><figcaption>Вид аранжировки с дорожкой громкости и точками разделов; дорожка ведущего вокала и граница припева видны</figcaption></figure>
+<h2>Шина и экспорт</h2>
+<p>На этапе шины разделите две ветви: вспомогательный возврат обрабатывает общую обработку группы, а главная шина — финальный проход для всей песни. Создайте вспомогательный возврат через “Track <span class="math-inline">→</span> + New auxiliary bus track”, затем направьте на него ребра посыла группы. Ребро посыла несёт только усиление, без переключателя pre/post; не предполагайте соглашение о точке посыла из другого DAW.</p>
+<p>GUI устройств главной шины предлагает только кнопки EQ и реверберации; кнопки мастер-компрессора нет. Для склейки шины выделите вспомогательный возврат, вставьте Compressor из меню Track и отправьте группу ударных или всю группу в него. Ползунок низкой полки мастер-EQ тоже меняет только усиление низкой полки; частоты, середины и верх идут через MCP. Держите мастер-фейдер на <span class="math-inline">0</span> dB; повышение подаёт больше уровня во вставки и лимитер экспорта, поэтому не используйте его для “компенсации” лимитера.</p>
+<p>При экспорте есть два лимитера, и их нужно различать. Лимитер цепочки устройств — обычная вставка: порог по умолчанию <span class="math-inline">-1</span> dBFS, потолок <span class="math-inline">-0.3</span> dBFS, восстановление <span class="math-inline">80</span> мс, предпросмотр <span class="math-inline">48</span> кадров, обнаружение истинного пика включено. Сегодня в GUI нет кнопки для его вставки, его параметры идут через MCP/JSON. “Лимитер шины” в диалоге экспорта — другой лимитер с фиксированными параметрами: порог <span class="math-inline">0.9</span> (около <span class="math-inline">-0.92</span> dBFS), потолок <span class="math-inline">0.95</span> (около <span class="math-inline">-0.45</span> dBFS), предпросмотр <span class="math-inline">33</span> кадра, обнаружение истинного пика выключено. Он выключен по умолчанию, является логическим значением для одного экспорта, не записывается в проект и не попадает в стек отмены.</p>
+<table><caption>Реальные органы управления в диалоге экспорта WAV</caption><thead><tr><th>Орган управления</th><th>По умолчанию</th><th>Примечание</th></tr></thead><tbody><tr><td>Путь вывода</td><td>Пусто = значение хоста</td><td>Введите или используйте “Browse...”; заполнение поля ещё не экспортирует</td></tr><tr><td>Частота дискретизации</td><td><code>auto</code></td><td>Следует за проектом; вводите Гц только когда действительно нужна смена</td></tr><tr><td>Глубина бита</td><td><code>24</code></td><td>16/24 целые используют TPDF-дизеринг; 32f float проходит без дизеринга</td></tr><tr><td>Длительность</td><td>Слышимый конец проекта</td><td>Очистка даёт 8 секунд; это не “выделенный клип”</td></tr><tr><td>Лимитер шины</td><td>Выкл.</td><td>Только этот экспорт; фиксированные параметры, не нормализация громкости</td></tr></tbody></table>
+<figure class="manual-fig"><img src="figures/walkthrough-export.png" alt="Диалог экспорта WAV с пятью органами управления и строкой замера после экспорта в одном виде" loading="lazy"><figcaption>Диалог экспорта WAV с пятью органами управления и строкой замера после экспорта в одном виде</figcaption></figure>
+<p>После экспорта диалог пишет “Measured · true peak ... dBFS · integrated loudness ... LUFS · LRA ... LU”. Все три значения приходят из одного замера мастера; если значение нельзя измерить, оно говорит “not measured”, и вы не должны читать его как <span class="math-inline">0</span>. Истинный пик использует <span class="math-inline">16×</span> передискретизацию, интегральная громкость гейтируется, а LRA — это диапазон краткосрочной громкости. Это не LUFS измерителя мастера комнаты контроля — мгновенное показание BS.1770 (K-взвешивание, скользящее окно 400 мс; не гейтированная интегральная громкость, без 3-секундного окна краткосрочной громкости). Для стриминговой цели <span class="math-inline">-14</span> LUFS или EBU R128 <span class="math-inline">-23</span> LUFS в GUI нет поля цели громкости; используйте путь CLI/MCP. Оба пресета несут потолок <span class="math-inline">-1</span> dBTP, используют допуск <span class="math-inline">0.5</span> LU и принимают только <span class="math-inline">44.1/48/88.2/96</span> кГц; другие частоты дискретизации завершаются ошибкой, а не молча откатываются на <span class="math-inline">48</span> кГц.</p>
+<h2>Проверка перед экспортом</h2>
 <p>Пройдите список ниже перед экспортом. Ни один из шагов не требует прослушать песню целиком заново, но у каждого должна быть причина, по которой он может пройти.</p>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 5%" />
-<col style="width: 25%" />
-<col style="width: 62%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;"></th>
-<th style="text-align: left;">Проверка</th>
-<th style="text-align: left;">Условие прохождения</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">1</td>
-<td style="text-align: left;">Проект сохранён</td>
-<td style="text-align: left;">Сохраните один раз; экспорт не сохраняет проект за вас</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">2</td>
-<td style="text-align: left;">Solo/mute</td>
-<td style="text-align: left;">Все solo выключены; референсная и мёртвые дорожки заглушены</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">3</td>
-<td style="text-align: left;">Главная шина</td>
-<td style="text-align: left;">Фейдер на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB; в цепочке вставок не осталось случайно включённое устройство</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">4</td>
-<td style="text-align: left;">Запас</td>
-<td style="text-align: left;">Мастер-пик около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> до <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dBFS перед экспортом; не прижат к <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">5</td>
-<td style="text-align: left;">Формат</td>
-<td style="text-align: left;">Частота дискретизации совпадает с проектом; 24 бит для доставки, 32f для промежуточного</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">6</td>
-<td style="text-align: left;">Длительность</td>
-<td style="text-align: left;">По умолчанию слышимый конец проекта; очистка даёт 8 секунд, не очищайте случайно</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">7</td>
-<td style="text-align: left;">Лимитер</td>
-<td style="text-align: left;">Используйте только как страховку; если включён, помните, что параметры фиксированы</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">8</td>
-<td style="text-align: left;">Замер</td>
-<td style="text-align: left;">Считайте истинный пик, интегральную громкость и LRA; “not measured” — не 0</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Если экспорт сообщает “master clipped N samples, suggested trim X dB”, опустите мастер или источник на предложенную величину и экспортируйте снова; не вдавливайте это лимитером экспорта. Лимитер экспорта гарантирует только свою область потолка, а не “абсолютно никакого клиппинга”. <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>16</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">16\times</annotation></semantics></math> измеритель истинного пика всё равно имеет присущую недооценку. Оставьте около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> dB запаса для доставки и не сидите на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>.</p>
-<h2 id="частые-неверные-прочтения-и-границы">Частые неверные прочтения и границы</h2>
-<div class="center">
-<table style="width:88%;">
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 54%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Частое неверное прочтение</th>
-<th style="text-align: left;">Что на самом деле верно</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">“Фейдер — это структура усиления”</td>
-<td style="text-align: left;">Фейдер — регулятор уровня; полоса канала имеет отдельные входное/выходное усиление, а клиппованный источник нельзя починить опусканием фейдера</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">“Мастер LUFS — это доставленная интегральная громкость”</td>
-<td style="text-align: left;">Мастер LUFS — это сглаженный RMS минус <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.691</mn><annotation encoding="application/x-tex">0.691</annotation></semantics></math> dB, а не гейтированная интегральная громкость</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">“GR компрессора 0.0 dB означает отсутствие компрессии”</td>
-<td style="text-align: left;">Этот GR — фиксированная строка, а не живой измеритель снижения усиления; используйте обход A/B</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">“Строка лимитера <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>0.1</mn></mrow><annotation encoding="application/x-tex">-0.1</annotation></semantics></math> dBTP — настоящий лимитер”</td>
-<td style="text-align: left;">Эта строка — статический заполнитель и появляется даже без лимитера; не считайте её замером</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">“EQ — одна ручка”</td>
-<td style="text-align: left;">GUI открывает только усиление низкой полки; частоты, середина и верх через MCP/JSON</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">“Вставка ревербератора значит, что размер и мокрый регулируются”</td>
-<td style="text-align: left;">GUI только вставляет и обходит; параметры через MCP/JSON</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">“Ревербератор общего доступа по умолчанию хорош”</td>
-<td style="text-align: left;">Мокрый <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.25</mn><annotation encoding="application/x-tex">0.25</annotation></semantics></math> по умолчанию снова посылает <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>75</mn><mi>%</mi></mrow><annotation encoding="application/x-tex">75\%</annotation></semantics></math> сухого, давая двойной сухой; общему возврату нужен мокрый около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1.0</mn><annotation encoding="application/x-tex">1.0</annotation></semantics></math></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">“У посылов есть pre/post”</td>
-<td style="text-align: left;">Ребро посыла несёт только усиление; переключателя pre/post нет</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">“GUI может создавать дорожки автоматизации”</td>
-<td style="text-align: left;">Оно может только нажимать на существующие; создание/удаление, перетаскивание точек и кривых через MCP/JSON</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">“Лимитер экспорта — это нормализация громкости”</td>
-<td style="text-align: left;">Это страховка с фиксированными параметрами; цели громкости есть только в CLI/MCP</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">“Истинный пик гарантирует отсутствие клиппинга”</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>16</mn><mo>×</mo></mrow><annotation encoding="application/x-tex">16\times</annotation></semantics></math> истинный пик имеет присущую недооценку; оставьте запас, не считайте это математической гарантией</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>Чек-лист перед экспортом</caption><thead><tr><th></th><th>Проверка</th><th>Условие прохождения</th></tr></thead><tbody><tr><td>1</td><td>Проект сохранён</td><td>Сохраните один раз; экспорт не сохраняет проект за вас</td></tr><tr><td>2</td><td>Solo/mute</td><td>Все solo выключены; референсная и мёртвые дорожки заглушены</td></tr><tr><td>3</td><td>Главная шина</td><td>Фейдер на <span class="math-inline">0</span> dB; в цепочке вставок не осталось случайно включённое устройство</td></tr><tr><td>4</td><td>Запас</td><td>Мастер-пик около <span class="math-inline">-6</span> до <span class="math-inline">-3</span> dBFS перед экспортом; не прижат к <span class="math-inline">0</span></td></tr><tr><td>5</td><td>Формат</td><td>Частота дискретизации совпадает с проектом; 24 бит для доставки, 32f для промежуточного</td></tr><tr><td>6</td><td>Длительность</td><td>По умолчанию слышимый конец проекта; очистка даёт 8 секунд, не очищайте случайно</td></tr><tr><td>7</td><td>Лимитер</td><td>Используйте только как страховку; если включён, помните, что параметры фиксированы</td></tr><tr><td>8</td><td>Замер</td><td>Считайте истинный пик, интегральную громкость и LRA; “not measured” — не 0</td></tr></tbody></table>
+<p>Если экспорт сообщает “master clipped N samples, suggested trim X dB”, опустите мастер или источник на предложенную величину и экспортируйте снова; не вдавливайте это лимитером экспорта. Лимитер экспорта гарантирует только свою область потолка, а не “абсолютно никакого клиппинга”. <span class="math-inline">16×</span> измеритель истинного пика всё равно имеет присущую недооценку. Оставьте около <span class="math-inline">1</span> dB запаса для доставки и не сидите на <span class="math-inline">0</span>.</p>
+<h2>Частые неверные прочтения и границы</h2>
+<table><caption>Частые неверные прочтения в проходе от чернового до готового</caption><thead><tr><th>Частое неверное прочтение</th><th>Что на самом деле верно</th></tr></thead><tbody><tr><td>“Фейдер — это структура усиления”</td><td>Фейдер — регулятор уровня; полоса канала имеет отдельные входное/выходное усиление, а клиппованный источник нельзя починить опусканием фейдера</td></tr><tr><td>“Мастер LUFS — это доставленная интегральная громкость”</td><td>Мастер LUFS — это мгновенное (momentary) показание BS.1770 (K-взвешивание, скользящее окно 400 мс), а не гейтированная интегральная громкость</td></tr><tr><td>“GR компрессора 0.0 dB означает отсутствие компрессии”</td><td>Этот GR — фиксированная строка, а не живой измеритель снижения усиления; используйте обход A/B</td></tr><tr><td>“Строка лимитера <span class="math-inline">-0.1</span> dBTP — настоящий лимитер”</td><td>Эта строка — статический заполнитель и появляется даже без лимитера; не считайте её замером</td></tr><tr><td>“EQ — одна ручка”</td><td>GUI открывает только усиление низкой полки; частоты, середина и верх через MCP/JSON</td></tr><tr><td>“Вставка ревербератора значит, что размер и мокрый регулируются”</td><td>GUI только вставляет и обходит; параметры через MCP/JSON</td></tr><tr><td>“Ревербератор общего доступа по умолчанию хорош”</td><td>Мокрый <span class="math-inline">0.25</span> по умолчанию снова посылает <span class="math-inline">75%</span> сухого, давая двойной сухой; общему возврату нужен мокрый около <span class="math-inline">1.0</span></td></tr><tr><td>“У посылов есть pre/post”</td><td>Ребро посыла несёт только усиление; переключателя pre/post нет</td></tr><tr><td>“GUI может создавать дорожки автоматизации”</td><td>Оно может только нажимать на существующие; создание/удаление, перетаскивание точек и кривых через MCP/JSON</td></tr><tr><td>“Лимитер экспорта — это нормализация громкости”</td><td>Это страховка с фиксированными параметрами; цели громкости есть только в CLI/MCP</td></tr><tr><td>“Истинный пик гарантирует отсутствие клиппинга”</td><td><span class="math-inline">16×</span> истинный пик имеет присущую недооценку; оставьте запас, не считайте это математической гарантией</td></tr></tbody></table>
 <p>Эта таблица — также граница главы: у Yeban нет автоматического мастеринга, автоматического выравнивания громкости, выравнивания уровня референсной дорожки, pre/post посылов, выбора режима дизеринга/формирования шума или кнопки мастер-компрессора. Не описывайте отсутствующую способность как “появится позже” и не накладывайте вход из другого DAW на Yeban. Порядок шины из главы 9 сохраняется: мастер-фейдер стоит перед цепочкой вставок, а лимитер экспорта после неё. Эта глава лишь добавляет разбор, а не второй путь сигнала.</p>
-<h2 id="упражнение">Упражнение</h2>
-<blockquote>
-<p><strong>Упражнение.</strong></p>
-<ol>
-<li><p>Проведите 8-тактовую песню от чернового микса до готового. Меняйте по одной переменной на шаг и записывайте “ощущение–доказательство–изменение–прослушивание заново” в примечании проекта.</p></li>
-<li><p>Сделайте хотя бы одно сравнение “экспорт с выключенным лимитером для базы, затем с включённым”; не судите о громкости по замещающим показаниям комнаты контроля.</p></li>
-<li><p>Перед доставкой прослушайте в обычном режиме, DIM, MONO и SIDE; запишите неразрешённые проблемы, а не пропускайте их молча.</p></li>
-</ol>
-</blockquote>
-<h2 id="термины-скриншоты-и-соответствие-справке">Термины, скриншоты и соответствие справке</h2>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 21%" />
-<col style="width: 25%" />
-<col style="width: 21%" />
-<col style="width: 25%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Русский</th>
-<th style="text-align: left;">English</th>
-<th style="text-align: left;">Русский</th>
-<th style="text-align: left;">English</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">черновой микс</td>
-<td style="text-align: left;">rough mix</td>
-<td style="text-align: left;">статический баланс</td>
-<td style="text-align: left;">static balance</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">структура усиления</td>
-<td style="text-align: left;">gain staging</td>
-<td style="text-align: left;">референсная песня</td>
-<td style="text-align: left;">reference track</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">низкая полка</td>
-<td style="text-align: left;">low shelf</td>
-<td style="text-align: left;">средний пик</td>
-<td style="text-align: left;">mid peak</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">верхняя полка</td>
-<td style="text-align: left;">high shelf</td>
-<td style="text-align: left;">мягкое колено</td>
-<td style="text-align: left;">soft knee</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">окно детектора</td>
-<td style="text-align: left;">detector window</td>
-<td style="text-align: left;">компенсирующее усиление</td>
-<td style="text-align: left;">makeup gain</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">вспомогательный возврат</td>
-<td style="text-align: left;">auxiliary return</td>
-<td style="text-align: left;">ребро посыла</td>
-<td style="text-align: left;">send edge</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">экспортный лимитер</td>
-<td style="text-align: left;">export limiter</td>
-<td style="text-align: left;">гейтированная интегральная громкость</td>
-<td style="text-align: left;">gated integrated loudness</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">истинный пик</td>
-<td style="text-align: left;">true peak</td>
-<td style="text-align: left;">диапазон громкости (LRA)</td>
-<td style="text-align: left;">loudness range (LRA)</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">дизеринг</td>
-<td style="text-align: left;">dither</td>
-<td style="text-align: left;">главная шина</td>
-<td style="text-align: left;">master bus</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="center">
-<table style="width:94%;">
-<colgroup>
-<col style="width: 27%" />
-<col style="width: 36%" />
-<col style="width: 31%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Имя снимка</th>
-<th style="text-align: left;">Состояние интерфейса</th>
-<th style="text-align: left;">Шаги</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>walkthrough-console</code></td>
-<td style="text-align: left;">Консоль микшера минимум с шестью дорожками; фейдеры, панорама, измерители дорожек и мастер в одном виде</td>
-<td style="text-align: left;">Нажмите X или F8, проиграйте куплет 1, захватите</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>walkthrough-eq-low</code></td>
-<td style="text-align: left;">Панель EQ в стойке устройств, показывающая только ползунок усиления низкой полки</td>
-<td style="text-align: left;">Выделите ведущий вокал, вставьте EQ, перетащите усиление низкой полки, захватите</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>walkthrough-compressor</code></td>
-<td style="text-align: left;">Строка компрессора, показывающая порог, соотношение и строку GR</td>
-<td style="text-align: left;">Вставьте Compressor из меню Track, нажмите на строку, чтобы переключить соотношение, захватите</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>walkthrough-automation</code></td>
-<td style="text-align: left;">Дорожка громкости в аранжировке с точками разделов; вокал и граница припева видны</td>
-<td style="text-align: left;">Нажмите A, нажмите на дорожку, чтобы добавить/изменить точки, захватите</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>walkthrough-export</code></td>
-<td style="text-align: left;">Диалог экспорта WAV с пятью органами и строкой замера после экспорта</td>
-<td style="text-align: left;">Меню File, экспорт WAV, экспортируйте один раз, захватите</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Якорь справки в приложении</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Подготовка и референс</td>
-<td style="text-align: left;"><code>walkthrough-prep</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Черновой баланс и структура усиления</td>
-<td style="text-align: left;"><code>walkthrough-balance-gain</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">EQ, динамика и пространство</td>
-<td style="text-align: left;"><code>walkthrough-processing</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Автоматизация</td>
-<td style="text-align: left;"><code>walkthrough-automation</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Шина и экспорт</td>
-<td style="text-align: left;"><code>walkthrough-bus-export</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Проверка перед экспортом</td>
-<td style="text-align: left;"><code>walkthrough-export-check</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Частые неверные прочтения и границы</td>
-<td style="text-align: left;"><code>walkthrough-boundaries</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="дополнительное-чтение">Дополнительное чтение</h2>
-<ul>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques: пополните проверки разделов, шины и доставки в рамках полного рабочего процесса микширования.</p></li>
-<li><p><a href="https://github.com/gradetwo/yeban" class="uri">https://github.com/gradetwo/yeban</a> — репозиторий Yeban: проверьте README и исходный код на реальные входы экспорта, строки замера и лимитер главной шины.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='10-from-rough-mix-to-finished.html';
+<h2>Упражнение</h2>
+<aside class="note"><ol><li>Проведите 8-тактовую песню от чернового микса до готового. Меняйте по одной переменной на шаг и записывайте “ощущение–доказательство–изменение–прослушивание заново” в примечании проекта.</li><li>Сделайте хотя бы одно сравнение “экспорт с выключенным лимитером для базы, затем с включённым”; не судите о громкости по замещающим показаниям комнаты контроля.</li><li>Перед доставкой прослушайте в обычном режиме, DIM, MONO и SIDE; запишите неразрешённые проблемы, а не пропускайте их молча.</li></ol></aside>
+<h2>Термины, скриншоты и соответствие справке</h2>
+<table><caption>Новые термины этой главы</caption><thead><tr><th>Русский</th><th>English</th><th>Русский</th><th>English</th></tr></thead><tbody><tr><td>черновой микс</td><td>rough mix</td><td>статический баланс</td><td>static balance</td></tr><tr><td>структура усиления</td><td>gain staging</td><td>референсная песня</td><td>reference track</td></tr><tr><td>низкая полка</td><td>low shelf</td><td>средний пик</td><td>mid peak</td></tr><tr><td>верхняя полка</td><td>high shelf</td><td>мягкое колено</td><td>soft knee</td></tr><tr><td>окно детектора</td><td>detector window</td><td>компенсирующее усиление</td><td>makeup gain</td></tr><tr><td>вспомогательный возврат</td><td>auxiliary return</td><td>ребро посыла</td><td>send edge</td></tr><tr><td>экспортный лимитер</td><td>export limiter</td><td>гейтированная интегральная громкость</td><td>gated integrated loudness</td></tr><tr><td>истинный пик</td><td>true peak</td><td>диапазон громкости (LRA)</td><td>loudness range (LRA)</td></tr><tr><td>дизеринг</td><td>dither</td><td>главная шина</td><td>master bus</td></tr></tbody></table>
+<table><caption>Список снимков этой главы</caption><thead><tr><th>Имя снимка</th><th>Состояние интерфейса</th><th>Шаги</th></tr></thead><tbody><tr><td><code>walkthrough-console</code></td><td>Консоль микшера минимум с шестью дорожками; фейдеры, панорама, измерители дорожек и мастер в одном виде</td><td>Нажмите X или F8, проиграйте куплет 1, захватите</td></tr><tr><td><code>walkthrough-eq-low</code></td><td>Панель EQ в стойке устройств, показывающая только ползунок усиления низкой полки</td><td>Выделите ведущий вокал, вставьте EQ, перетащите усиление низкой полки, захватите</td></tr><tr><td><code>walkthrough-\allowbreak compressor</code></td><td>Строка компрессора, показывающая порог, соотношение и строку GR</td><td>Вставьте Compressor из меню Track, нажмите на строку, чтобы переключить соотношение, захватите</td></tr><tr><td><code>walkthrough-\allowbreak automation</code></td><td>Дорожка громкости в аранжировке с точками разделов; вокал и граница припева видны</td><td>Нажмите Cmd/Ctrl+Shift+A, нажмите на дорожку, чтобы добавить/изменить точки, захватите</td></tr><tr><td><code>walkthrough-export</code></td><td>Диалог экспорта WAV с пятью органами и строкой замера после экспорта</td><td>Меню File, экспорт WAV, экспортируйте один раз, захватите</td></tr></tbody></table>
+<table><caption>Карта разделов справки, глава 10</caption><thead><tr><th>Раздел</th><th>Якорь справки в приложении</th></tr></thead><tbody><tr><td>Подготовка и референс</td><td><code>walkthrough-prep</code></td></tr><tr><td>Черновой баланс и структура усиления</td><td><code>walkthrough-balance-gain</code></td></tr><tr><td>EQ, динамика и пространство</td><td><code>walkthrough-processing</code></td></tr><tr><td>Автоматизация</td><td><code>walkthrough-\allowbreak automation</code></td></tr><tr><td>Шина и экспорт</td><td><code>walkthrough-bus-export</code></td></tr><tr><td>Проверка перед экспортом</td><td><code>walkthrough-export-check</code></td></tr><tr><td>Частые неверные прочтения и границы</td><td><code>walkthrough-boundaries</code></td></tr></tbody></table>
+<h2>Дополнительное чтение</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques: пополните проверки разделов, шины и доставки в рамках полного рабочего процесса микширования.</li><li><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — репозиторий Yeban: проверьте README и исходный код на реальные входы экспорта, строки замера и лимитер главной шины.</li></ul>
+<nav class="manual-pager"><a href="09-bus-mastering.html">← Введение в шины и мастеринг</a><a href="11-advanced-workflow.html">Лаборатория продвинутого сведения →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="10-from-rough-mix-to-finished.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

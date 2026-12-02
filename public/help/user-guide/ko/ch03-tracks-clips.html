@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>트랙과 클립 — 예반 사용자 안내서 — 夜半 Yeban</title>
+<title>트랙과 클립 — Yeban 사용자 매뉴얼 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">Yeban 사용자 매뉴얼</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,38 +13,57 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>트랙과 클립</h1>
-<p>% 예반 사용자 가이드 — 제3장: 트랙과 클립 (한국어) % T-DOC-001 장별 납품, CH03 작업에 앞서 작성. % 출처: app.slint 메뉴 및 clip-drag 콜백, cli.rs SHORTCUTS, docs/manual/01-overview.md.</p>
-<h1>트랙과 클립</h1>
 <blockquote class="classquote"><p>方以类聚，物以群分。</p><cite>Book of Changes, “Appended Judgments I” (《周易·系辞上》)</cite><p class="gloss">번역: “같은 종류끼리 모이고, 무리끼리 나뉜다.” 트랙과 클립도 종류에 따라 제자리를 찾으며, 묶음이 분명해야 편집에도 질서가 생긴다.</p></blockquote>
-<p>편곡 영역은 예반의 주 작업 공간이다: 트랙은 행으로, 클립은 그 오른쪽 타임라인 위에 배치된다. 이 장에서는 트랙 만들기, 클립 배치, 그리고 한 조각의 소재를 원하는 편곡으로 바꾸는 방법을 다룬다.</p>
+<p>편곡 영역은 예반의 주 작업 공간이다: 트랙은 행으로, 클립은 그 오른쪽 타임라인
+위에 배치된다. 이 장에서는 트랙 만들기, 클립 배치, 그리고 한 조각의 소재를
+원하는 편곡으로 바꾸는 방법을 다룬다.</p>
 <h2>트랙 유형과 트랙 헤더</h2>
 <h3>세 가지 트랙 유형</h3>
 <p>트랙 메뉴에는 세 가지 생성 항목이 있다:</p>
-<ul><li><p><strong>새 MIDI 신스 트랙 (Cmd/Ctrl+N)</strong>: 내장 신스 또는 플러그인 악기로 소리를 내며 MIDI 클립을 담는다.</p></li><li><p><strong>새 오디오 트랙</strong>: 녹음하거나 가져온 오디오 클립을 담는다.</p></li><li><p><strong>새 AUX 버스 트랙</strong>: 다른 트랙의 센드를 받아 합산 및 그룹 처리에 사용한다.</p></li></ul>
+<ul><li><strong>새 MIDI 신스 트랙 (Cmd/Ctrl+N)</strong>: 내장 신스 또는 플러그인 악기로 소리를 내며 MIDI 클립을 담는다.</li><li><strong>새 오디오 트랙</strong>: 녹음하거나 가져온 오디오 클립을 담는다.</li><li><strong>새 AUX 버스 트랙</strong>: 다른 트랙의 센드를 받아 합산 및 그룹 처리에 사용한다.</li></ul>
 <p>「선택한 트랙 삭제」는 선택한 트랙을 제거한다.</p>
 <h3>트랙 헤더</h3>
-<p>각 트랙의 왼쪽은 트랙 헤더다: 이름, 음소거/솔로 스위치, 볼륨, 그리고 맨 앞의 트랙 메뉴 버튼(해당 트랙의 작업을 모아 둔다). 음소거는 트랙을 무음으로 만들고, 솔로는 그 트랙만 듣게 한다. 둘 다 믹서 콘솔에서도 조작할 수 있다(제7장).</p>
+<p>각 트랙의 왼쪽은 트랙 헤더다: 이름, 음소거/솔로 스위치, 볼륨, 그리고 맨 앞의
+트랙 메뉴 버튼(해당 트랙의 작업을 모아 둔다). 음소거는 트랙을 무음으로 만들고,
+솔로는 그 트랙만 듣게 한다. 둘 다 믹서 콘솔에서도 조작할 수 있다(제7장).</p>
 <figure class="manual-fig"><img src="figures/ch03-track-header.png" alt="트랙 헤더 확대: 트랙 메뉴 버튼, 이름, 음소거/솔로, 볼륨 표시" loading="lazy"><figcaption>트랙 헤더 확대: 트랙 메뉴 버튼, 이름, 음소거/솔로, 볼륨 표시</figcaption></figure>
 <h2>클립 만들기, 이동, 복사, 분할</h2>
 <h3>클립 만들기</h3>
-<p>트랙에 클립을 만들면 타임라인에 나타난다. 내용은 트랙 유형에 따라 달라진다: MIDI 트랙에는 노트(피아노 롤에서 작성, 제4장), 오디오 트랙에는 오디오 소재가 들어간다. 빈 MIDI 클립의 기본 길이는 4마디이며, 틱 길이는 프로젝트의 박자에서 계산된다. 박자가 유효하지 않으면 앱은 길이를 임의로 만들지 않고 “박자가 유효하지 않아 클립 길이를 계산할 수 없습니다”라고 보고한다.</p>
+<p>트랙에 클립을 만들면 타임라인에 나타난다. 내용은 트랙 유형에 따라 달라진다:
+MIDI 트랙에는 노트(피아노 롤에서 작성, 제4장), 오디오 트랙에는 오디오 소재가
+들어간다. 빈 MIDI 클립의 기본 길이는 4마디이며, 틱 길이는 프로젝트의 박자에서
+계산된다. 박자가 유효하지 않으면 앱은 길이를 임의로 만들지 않고 “박자가
+유효하지 않아 클립 길이를 계산할 수 없습니다”라고 보고한다.</p>
 <h3>이동, 크기 조절, 잘라내기/복사/붙여넣기</h3>
-<ul><li><p><strong>이동</strong>: 드래그하여 위치를 바꾸고, 양쪽 가장자리를 드래그하여 크기를 조절한다.</p></li><li><p><strong>복사 / 붙여넣기 / 잘라내기</strong>: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X로, 편집 메뉴 그룹과 일치한다.</p></li><li><p><strong>분할</strong>: 클립을 선택하고 Cmd/Ctrl+T를 눌러 재생 헤드에서 자른다.</p></li></ul>
-<p>드래그 중에는 놓기 전에 도착 위치를 미리 보여 준다. 드래그 도중 취소할 수 있으며, 중간에 멈춘 상태를 남기지 않는다.</p>
-<figure class="fig-placeholder">[도해: 일반적인 클립 흐름: 만들기 <span class="math">→</span> 배치 <span class="math">→</span> 복사 <span class="math">→</span> 분할 <span class="math">→</span> 노트 작성]</figure>
+<ul><li><strong>이동</strong>: 드래그하여 위치를 바꾸고, 양쪽 가장자리를 드래그하여 크기를 조절한다.</li><li><strong>복사 / 붙여넣기 / 잘라내기</strong>: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X로, 편집 메뉴 그룹과 일치한다.</li><li><strong>분할</strong>: 클립을 선택하고 Cmd/Ctrl+T를 눌러 재생 헤드에서 자른다.</li></ul>
+<p>드래그 중에는 놓기 전에 도착 위치를 미리 보여 준다. 드래그 도중 취소할 수 있으며,
+중간에 멈춘 상태를 남기지 않는다.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">만들기</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">배치 / 크기 조절</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">루프로 복사</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">재생 헤드에서 분할</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">롤에서 노트 작성</span></div><figcaption>일반적인 클립 흐름: 만들기 <span class="math-inline">→</span> 배치 <span class="math-inline">→</span> 복사 <span class="math-inline">→</span> 분할 <span class="math-inline">→</span> 노트 작성</figcaption></figure>
 <h2>늘이기, 병합, 다중 선택 편집</h2>
-<p>클립 가장자리를 드래그하면 시간 범위만 바뀌고, 노트의 음높이와 상대 타이밍은 바뀌지 않는다(오디오의 경우 재생 구간이 바뀐다). 인접한 클립을 하나의 연속된 조각으로 합치려면 먼저 경계를 맞춘 다음 병합한다. 두 클립이 하나가 되고, 실행 취소로 복원할 수 있다.</p>
-<p>여러 클립을 선택하면 복사, 잘라내기, 삭제가 그룹 전체에 적용된다. 그룹의 일부만 선택한 경우 작업은 선택 범위를 따르며, 선택되지 않은 클립은 건드리지 않는다.</p>
-<figure class="fig-placeholder">[그림: 편곡 영역에서 클립 세 개를 선택하고 그룹 드래그를 미리 보는 모습]</figure>
+<p>클립 가장자리를 드래그하면 시간 범위만 바뀌고, 노트의 음높이와 상대 타이밍은
+바뀌지 않는다(오디오의 경우 재생 구간이 바뀐다). 인접한 클립을 하나의 연속된
+조각으로 합치려면 먼저 경계를 맞춘 다음 병합한다. 두 클립이 하나가 되고, 실행
+취소로 복원할 수 있다.</p>
+<p>여러 클립을 선택하면 복사, 잘라내기, 삭제가 그룹 전체에 적용된다. 그룹의 일부만
+선택한 경우 작업은 선택 범위를 따르며, 선택되지 않은 클립은 건드리지 않는다.</p>
 <h2>클립 파라미터와 클립 실행 매트릭스</h2>
-<p>클립을 선택하면 인스펙터/클립 파라미터 영역에 클립의 정체성(이름, 소속 트랙)과 편집 가능한 파라미터가 표시된다. Tab을 누르면 <strong>클립 실행 매트릭스</strong> (Session 보기)가 열린다. 인터페이스가 클립 격자로 바뀌며, 셀을 클릭하면 해당 클립이 실행된다. 라이브 실행과 즉흥 편곡에 적합하다. F5도 Session 보기로 전환하고, F6은 Arrangement 보기로 돌아간다.</p>
+<p>클립을 선택하면 인스펙터/클립 파라미터 영역에 클립의 정체성(이름, 소속 트랙)과
+편집 가능한 파라미터가 표시된다. Tab을 누르면 <strong>클립 실행 매트릭스</strong>
+(Session 보기)가 열린다. 인터페이스가 클립 격자로 바뀌며, 셀을 클릭하면 해당
+클립이 실행된다. 라이브 실행과 즉흥 편곡에 적합하다. F5도 Session 보기로 전환하고,
+F6은 Arrangement 보기로 돌아간다.</p>
 <figure class="manual-fig"><img src="figures/ch03-clip-matrix.png" alt="클립 실행 매트릭스: 트랙별로 배치된 셀, 한 셀이 실행 중" loading="lazy"><figcaption>클립 실행 매트릭스: 트랙별로 배치된 셀, 한 셀이 실행 중</figcaption></figure>
 <h2>트랙 간 드래그와 트랙 변경</h2>
-<p>현재 버전에서 클립 드래그는 같은 트랙 안의 가로 위치만 바꾼다. 클립을 한 트랙에서 다른 트랙으로 옮기는 기능은 아직 개발 중이다(작업 항목 T-FIX-209). 따라서 “다른 트랙 위로 드래그”를 사용 가능한 기능으로 여기지 말아야 한다: 다른 트랙에 소재를 두려면 대상 트랙에 복사/붙여넣기한 뒤 원본을 삭제하는 방식으로, 해당 기능이 공식적으로 제공될 때까지 처리한다. 예반은 구현되지 않은 작업을 성공으로 꾸미지 않는다.</p>
+<p>현재 버전에서 클립 드래그는 같은 트랙 안의 가로 위치만 바꾼다. 클립을 한 트랙에서
+다른 트랙으로 옮기는 기능은 아직 개발 중이다(작업 항목 T-FIX-209). 따라서 “다른
+트랙 위로 드래그”를 사용 가능한 기능으로 여기지 말아야 한다: 다른 트랙에 소재를
+두려면 대상 트랙에 복사/붙여넣기한 뒤 원본을 삭제하는 방식으로, 해당 기능이
+공식적으로 제공될 때까지 처리한다. 예반은 구현되지 않은 작업을 성공으로 꾸미지
+않는다.</p>
 <h2>도움말 항목 매핑</h2>
-<p class="table-caption">이 장의 절 <span class="math">→</span> 앱 내 도움말 앵커</p><div class="table-wrap"><table><thead><tr><th>절</th><th>도움말 항목</th></tr></thead><tbody><tr><td>트랙 유형 / 트랙 헤더</td><td><code>tracks-types-header</code></td></tr><tr><td>클립 만들기</td><td><code>clips-create</code></td></tr><tr><td>이동, 크기 조절, 잘라내기/복사/붙여넣기</td><td><code>clips-move-resize</code></td></tr><tr><td>병합 및 다중 선택 편집</td><td><code>clips-merge-multiselect</code></td></tr><tr><td>클립 파라미터 / 실행 매트릭스</td><td><code>clips-launch-matrix</code></td></tr><tr><td>트랙 간 드래그와 트랙 변경</td><td><code>clips-cross-track</code></td></tr></tbody></table></div>
-<p>{이 장을 마치면} 세 가지 트랙 유형을 만들고, 클립을 배치하고 자르며, 실행 매트릭스에서 클립을 실행하고, 어떤 트랙 간 작업이 아직 제공되지 않는지 알게 된다.</p>
-<p>{실습} MIDI 신스 트랙과 오디오 트랙을 만든다. 4마디 MIDI 클립을 만들고 2마디 루프로 복사한 뒤 Cmd/Ctrl+T로 재생 헤드에서 분할한다. Tab을 눌러 Session 보기에서 셀을 실행하고, F6으로 Arrangement로 돌아와 클립이 그대로 남아 있는지 확인한다.</p>
+<table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>절</th><th>도움말 항목</th></tr></thead><tbody><tr><td>트랙 유형 / 트랙 헤더</td><td><code>tracks-types-header</code></td></tr><tr><td>클립 만들기</td><td><code>clips-create</code></td></tr><tr><td>이동, 크기 조절, 잘라내기/복사/붙여넣기</td><td><code>clips-move-resize</code></td></tr><tr><td>병합 및 다중 선택 편집</td><td><code>clips-merge-multiselect</code></td></tr><tr><td>클립 파라미터 / 실행 매트릭스</td><td><code>clips-launch-matrix</code></td></tr><tr><td>트랙 간 드래그와 트랙 변경</td><td><code>clips-cross-track</code></td></tr></tbody></table>
+<p><strong>이 장을 마치면</strong> 세 가지 트랙 유형을 만들고, 클립을 배치하고 자르며, 실행 매트릭스에서 클립을 실행하고, 어떤 트랙 간 작업이 아직 제공되지 않는지 알게 된다.</p>
+<p><strong>실습</strong> MIDI 신스 트랙과 오디오 트랙을 만든다. 4마디 MIDI 클립을 만들고 2마디 루프로 복사한 뒤 Cmd/Ctrl+T로 재생 헤드에서 분할한다. Tab을 눌러 Session 보기에서 셀을 실행하고, F6으로 Arrangement로 돌아와 클립이 그대로 남아 있는지 확인한다.</p>
 <nav class="manual-pager"><a href="ch02-projects.html">← 프로젝트</a><a href="ch04-piano-roll.html">피아노 롤 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch03-tracks-clips.html";

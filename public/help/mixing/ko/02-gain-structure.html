@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>게인 구조 — 믹싱 — 夜半 Yeban</title>
+<title>게인 구조 — Yeban 믹싱 및 마스터링 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">Yeban 믹싱 및 마스터링</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -14,31 +14,75 @@
 <option value="ja">日本語</option></select></label></nav>
 <h1>게인 구조</h1>
 <blockquote class="classquote"><p>齐之以味，济其不及，以泄其过。</p><cite>《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20</cite><p class="gloss">맛을 고르게 맞추어 부족한 것은 보태고 넘치는 것은 덜어 낸다. 참고: 게인 스테이징은 각 단계가 과부하 없이 충분하도록 만드는 일이다.</p></blockquote>
-<p>게인 구조는 각 단계에서 신호가 얼마나 커야 하는지를 다룬다. 페이더와는 같지 않다: 게인은 다음 단계로 들어가는 레벨을 정하고, 페이더는 이 트랙이 다른 트랙들에 비해 얼마나 크게 들리는지를 정한다. 깨끗한 게인이 먼저이고, 그 다음에야 페이더가 의미를 갖는다.</p>
+<p>게인 구조는 각 단계에서 신호가 얼마나 커야 하는지를 다룬다. 페이더와는 같지
+않다: 게인은 다음 단계로 들어가는 레벨을 정하고, 페이더는 이 트랙이 다른
+트랙들에 비해 얼마나 크게 들리는지를 정한다. 깨끗한 게인이 먼저이고, 그
+다음에야 페이더가 의미를 갖는다.</p>
 <h2>레벨, 게인, 페이더</h2>
-<ul><li><p><strong class="term">레벨</strong>: 특정 순간의 신호 크기로, 보통 dBFS 또는 dB로 표현한다.</p></li><li><p><strong class="term">게인</strong>: 장치가 적용하는 증폭 또는 감쇠. 게인을 올리면 신호가 강해지고, 노이즈와 왜곡도 함께 커진다.</p></li><li><p><strong class="term">페이더</strong>: 채널 스트립의 상대 볼륨 조절. 버스에서 이 트랙이 차지하는 몫을 바꿀 뿐, “왜곡을 고치지” 않는다.</p></li></ul>
-<p>페이더를 만능 볼륨 키로 취급하는 것이 가장 흔한 믹싱 실수다: 트랙이 너무 조용할 때 페이더를 +6 dB로 밀었다가 장치 체인이 이미 클리핑 중이었음을 발견하고, 트랙이 너무 클 때 페이더를 −30 dB로 당겼다가 다이내믹을 모두 잃는다. 올바른 순서는 장치 체인을 먼저 합리적인 레벨에 두고, 그다음 상대 균형을 위해 페이더를 쓰는 것이다.</p>
-<figure class="fig-placeholder">[도해: ]</figure>
-<p>그림의 “Device-chain gain”은 장치 내부의 작업 레벨이지 믹서 페이더가 아니다. Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노출하지 않는다. 장치 체인 내부의 게인은 각 이펙트 자체의 파라미터에서 오며, 이는 3장과 4장에서 다룬다.</p>
+<ul><li>레벨: 특정 순간의 신호 크기로, 보통 dBFS 또는 dB로 표현한다.</li><li>게인: 장치가 적용하는 증폭 또는 감쇠. 게인을 올리면 신호가
+ 강해지고, 노이즈와 왜곡도 함께 커진다.</li><li>페이더: 채널 스트립의 상대 볼륨 조절. 버스에서 이 트랙이 차지하는
+ 몫을 바꿀 뿐, “왜곡을 고치지” 않는다.</li></ul>
+<p>페이더를 만능 볼륨 키로 취급하는 것이 가장 흔한 믹싱 실수다: 트랙이 너무 조용할
+때 페이더를 +6 dB로 밀었다가 장치 체인이 이미 클리핑 중이었음을 발견하고,
+트랙이 너무 클 때 페이더를 −30 dB로 당겼다가 다이내믹을 모두 잃는다. 올바른
+순서는 장치 체인을 먼저 합리적인 레벨에 두고, 그다음 상대 균형을 위해
+페이더를 쓰는 것이다.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Source / clip</span><span class="diagram-chip">Device-chain gain<br>EQ / dynamics / space</span><span class="diagram-chip">Fader<br>relative volume</span><span class="diagram-chip">Bus<br>summing</span><span class="diagram-chip">Master<br>monitor / export</span></div></figure>
+<p>그림의 “Device-chain gain”은 장치 내부의 작업 레벨이지 믹서 페이더가 아니다.
+Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노출하지 않는다.
+장치 체인 내부의 게인은 각 이펙트 자체의 파라미터에서 오며, 이는 3장과
+4장에서 다룬다.</p>
 <h2>Yeban 채널 스트립의 표시값</h2>
-<p>믹서 콘솔(X / F8)의 각 채널 스트립에는 다음 컨트롤과 표시값이 있다. 범위와 기본값은 <code>TrackV3</code>와 페이더 매핑 코드에서 오며, 인터페이스는 소수 한 자리로 손실 표시한다.</p>
-<p class="table-caption">Yeban 채널 스트립 컨트롤과 표시값</p><div class="table-wrap"><table><thead><tr><th>컨트롤/표시값</th><th>범위와 기본값</th><th>동작</th></tr></thead><tbody><tr><td>트랙 페이더 <code>volume_db</code></td><td>−60.0 +6.0 dB; 기본 0.0 dB</td><td>선형 페이더 이동; 0 dB는 이동 범위의 약 90.9% 지점; 더블 클릭 시 0 dB로 재설정</td></tr><tr><td>팬 <code>pan</code></td><td>−1.0 +1.0; 기본 0.0</td><td>좌우로 드래그; 더블 클릭 시 중앙</td></tr><tr><td>뮤트 / 솔로</td><td>불리언; 기본 false</td><td>오디션 도구이며 콘텐츠를 삭제하지 않음</td></tr><tr><td>트랙 미터</td><td>정규화 0.0–1.0</td><td>엔진 <code>MeterFrame</code>에서 오며, 0.8을 넘으면 경고 색으로 바뀜</td></tr><tr><td>마스터 미터</td><td>왼쪽/오른쪽, 각각 0.0–1.0</td><td>60 Hz로 마스터 프레임에서 미러링</td></tr><tr><td>모니터링 라우드니스</td><td>통합/단기 LUFS, 피크 dBTP</td><td>컨트롤 룸에 표시; EBU R128 라벨</td></tr><tr><td><code>IN: 0.0dB</code> / <code>Ø</code></td><td>믹서가 최대화될 때 표시</td><td>현재 정적 표시; 편집 가능한 입력 게인이나 극성 반전 동작은 연결되지 않음</td></tr></tbody></table></div>
+<p>믹서 콘솔(X / F8)의 각 채널 스트립에는 다음 컨트롤과 표시값이 있다. 범위와
+기본값은 <code>TrackV3</code>와 페이더 매핑 코드에서 오며, 인터페이스는 소수 한
+자리로 손실 표시한다.</p>
+<table><caption>Yeban 채널 스트립 컨트롤과 표시값</caption><thead><tr><th>컨트롤/표시값</th><th>범위와 기본값</th><th>동작</th></tr></thead><tbody><tr><td>트랙 페이더 <code>volume_db</code></td><td>−60.0 +6.0 dB; 기본 0.0 dB</td><td>선형 페이더 이동; 0 dB는 이동 범위의 약 90.9% 지점; 더블 클릭 시 0 dB로 재설정</td></tr><tr><td>팬 <code>pan</code></td><td>−1.0 +1.0; 기본 0.0</td><td>좌우로 드래그; 더블 클릭 시 중앙</td></tr><tr><td>뮤트 / 솔로</td><td>불리언; 기본 false</td><td>오디션 도구이며 콘텐츠를 삭제하지 않음</td></tr><tr><td>트랙 미터</td><td>정규화 0.0–1.0</td><td>엔진 <code>MeterFrame</code>에서 오며, 0.8을 넘으면 경고 색으로 바뀜</td></tr><tr><td>마스터 미터</td><td>왼쪽/오른쪽, 각각 0.0–1.0</td><td>60 Hz로 마스터 프레임에서 미러링</td></tr><tr><td>모니터링 라우드니스</td><td>통합/단기 LUFS, 피크 dBTP</td><td>컨트롤 룸에 표시; EBU R128 라벨</td></tr><tr><td><code>IN: 0.0dB</code> / <code>Ø</code></td><td>믹서가 최대화될 때 표시</td><td>현재 정적 표시; 편집 가능한 입력 게인이나 극성 반전 동작은 연결되지 않음</td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/mixer-channel-strip.png" alt="믹서 콘솔이 최대화되고 한 채널 스트립이 완전히 보임: 이름, IN/Ø, 페이더 dB, 팬, 미터." loading="lazy"><figcaption>믹서 콘솔이 최대화되고 한 채널 스트립이 완전히 보임: 이름, IN/Ø, 페이더 dB, 팬, 미터.</figcaption></figure>
-<p>페이더 위치와 dB는 지수 관계가 아니며, 이동은 −60.0 +6.0 dB에 선형으로 매핑된다. 0 dB에서 페이더를 조금 내리면 dB는 아주 조금 바뀌고, 이동 범위의 바닥 근처에서만 −60 dB에 이른다. 캡 높이만 보지 말고 숫자를 읽으라.</p>
-<p>트랙 미터는 dBFS 숫자가 아니라 정규화된 값이다. 신호가 있는지, 과열되는지 보는 데 쓰고, 정확한 피크와 라우드니스는 컨트롤 룸에서 읽는다. 0.8을 넘으면 미터가 경고 색으로 바뀌며, 이는 “꼭대기에 가깝다”는 뜻이지 “이미 클리핑 중”은 아니다. 경고 영역에 계속 머물면 내보내기 전에 고치라.</p>
+<p>페이더 위치와 dB는 지수 관계가 아니며, 이동은 −60.0 +6.0 dB에 선형으로
+매핑된다. 0 dB에서 페이더를 조금 내리면 dB는 아주 조금 바뀌고, 이동 범위의
+바닥 근처에서만 −60 dB에 이른다. 캡 높이만 보지 말고 숫자를 읽으라.</p>
+<p>트랙 미터는 dBFS 숫자가 아니라 정규화된 값이다. 신호가 있는지, 과열되는지
+보는 데 쓰고, 정확한 피크와 라우드니스는 컨트롤 룸에서 읽는다. 0.8을 넘으면
+미터가 경고 색으로 바뀌며, 이는 “꼭대기에 가깝다”는 뜻이지 “이미
+클리핑 중”은 아니다. 경고 영역에 계속 머물면 내보내기 전에 고치라.</p>
 <h2>게인 구조의 세 원칙</h2>
-<ol><li><p><strong class="term">게인 먼저, 페이더 나중</strong>: 장치 체인에서 합리적인 작업 레벨을 정한 뒤 페이더로 균형을 맞춘다. 체인이 이미 클리핑 중이라면 페이더를 내리는 것은 클리핑된 파형을 작게 만들 뿐 고치지 않는다.</p></li><li><p><strong class="term">모든 단계에 헤드룸을 남기기</strong>: 모든 것을 0 dBFS로 밀지 않는다. 다이내믹, 병렬 합산, 버스 프로세싱을 위한 공간을 남긴다; 믹싱 중에는 보통 피크 헤드룸이 “더 크게 들리게 하는 것”보다 중요하다.</p></li><li><p><strong class="term">필요할 때만 증폭하기</strong>: 더 큰 소리가 자동으로 더 좋은 것은 아니다. 트랙이 더 커져야 한다면 먼저 편곡, 음색, 균형을 확인한다; 무작정 게인을 올리면 노이즈, 왜곡, 마스킹이 함께 커진다.</p></li></ol>
-<p>“0 dBFS”는 디지털 풀 스케일이지 표준 볼륨이 아니다. Yeban의 페이더 0 dB는 프로젝트 기준점일 뿐이며, 신호가 0 dBFS에 있다는 뜻이 아니다. 실제 레벨은 소스, 장치 체인, 페이더가 함께 결정한다.</p>
+<ol><li>게인 먼저, 페이더 나중: 장치 체인에서 합리적인 작업 레벨을 정한
+ 뒤 페이더로 균형을 맞춘다. 체인이 이미 클리핑 중이라면 페이더를 내리는
+ 것은 클리핑된 파형을 작게 만들 뿐 고치지 않는다.</li><li>모든 단계에 헤드룸을 남기기: 모든 것을 0 dBFS로 밀지 않는다.
+ 다이내믹, 병렬 합산, 버스 프로세싱을 위한 공간을 남긴다; 믹싱 중에는
+ 보통 피크 헤드룸이 “더 크게 들리게 하는 것”보다 중요하다.</li><li>필요할 때만 증폭하기: 더 큰 소리가 자동으로 더 좋은 것은 아니다.
+ 트랙이 더 커져야 한다면 먼저 편곡, 음색, 균형을 확인한다; 무작정 게인을
+ 올리면 노이즈, 왜곡, 마스킹이 함께 커진다.</li></ol>
+<p>“0 dBFS”는 디지털 풀 스케일이지 표준 볼륨이 아니다. Yeban의 페이더 0 dB는
+프로젝트 기준점일 뿐이며, 신호가 0 dBFS에 있다는 뜻이 아니다. 실제 레벨은
+소스, 장치 체인, 페이더가 함께 결정한다.</p>
 <h2>단계별 점검</h2>
-<ol><li><p>현재 트랙을 솔로로 하고 신호가 있는지 확인한다; 미터가 0에 있으면 안 된다. 신호가 없으면 클립, 뮤트/솔로 상태, 장치 바이패스를 먼저 확인하고 페이더부터 건드리지 않는다.</p></li><li><p>트랙 미터가 0.8 위에 머무는지 확인한다. 그렇다면 장치 체인으로 돌아가 게인과 이펙트 파라미터를 먼저 살피고, 그다음 페이더를 합리적인 위치로 가져간다.</p></li><li><p>페이더로 균형 맞추기: 리드 보컬, 드럼, 베이스 골격부터 시작하고, 그 주변에 다른 트랙을 배치한다. 모든 트랙을 처음부터 끝까지 밀지 않는다.</p></li><li><p>마스터 버스와 컨트롤 룸 확인: 마스터 미터가 꼭대기 근처에 고정됐는지, 통합/단기 LUFS가 기준과 같은 범위인지, 피크 dBTP에 헤드룸이 있는지 본다.</p></li><li><p>내보내기 전에 뮤트/솔로, 기준 트랙, 바이패스된 장치를 한 번 더 확인한다. 이 중 하나만 어긋나도 내보내기 결과가 프로젝트에서 들은 것과 달라질 수 있다.</p></li></ol>
+<ol><li>현재 트랙을 솔로로 하고 신호가 있는지 확인한다; 미터가 0에 있으면 안
+ 된다. 신호가 없으면 클립, 뮤트/솔로 상태, 장치 바이패스를 먼저 확인하고
+ 페이더부터 건드리지 않는다.</li><li>트랙 미터가 0.8 위에 머무는지 확인한다. 그렇다면 장치 체인으로 돌아가
+ 게인과 이펙트 파라미터를 먼저 살피고, 그다음 페이더를 합리적인 위치로
+ 가져간다.</li><li>페이더로 균형 맞추기: 리드 보컬, 드럼, 베이스 골격부터 시작하고, 그
+ 주변에 다른 트랙을 배치한다. 모든 트랙을 처음부터 끝까지 밀지 않는다.</li><li>마스터 버스와 컨트롤 룸 확인: 마스터 미터가 꼭대기 근처에 고정됐는지,
+ 통합/단기 LUFS가 기준과 같은 범위인지, 피크 dBTP에 헤드룸이 있는지
+ 본다.</li><li>내보내기 전에 뮤트/솔로, 기준 트랙, 바이패스된 장치를 한 번 더 확인한다.
+ 이 중 하나만 어긋나도 내보내기 결과가 프로젝트에서 들은 것과 달라질 수
+ 있다.</li></ol>
 <h2>흔한 실수</h2>
-<ul><li><p><strong class="term">페이더로 클리핑 고치기</strong>: 페이더는 이미 클리핑된 신호의 크기만 바꿀 수 있고 파형을 복원하지 못한다.</p></li><li><p><strong class="term">모든 페이더를 올리기</strong>: 모든 트랙이 +6 dB가 되면 마스터 버스는 더 빨리 클리핑될 뿐이다; 상대 균형에는 전체 부스트가 필요 없다.</p></li><li><p><strong class="term">모니터링 볼륨과 믹스 볼륨 혼동</strong>: DIM/MONO/SIDE는 모니터링 방식만 바꾼다. 마스터 페이더는 프로젝트 상태이므로 둘을 혼동하지 않는다.</p></li><li><p><strong class="term">IN:0.0dB를 입력 게인 노브로 착각</strong>: 현재 최대화된 믹서에서 정적 표시값일 뿐이며 편집 동작이 없다. 장치 게인을 바꾸려면 장치 체인의 관련 이펙트 파라미터를 편집한다.</p></li></ul>
+<ul><li>페이더로 클리핑 고치기: 페이더는 이미 클리핑된 신호의 크기만
+ 바꿀 수 있고 파형을 복원하지 못한다.</li><li>모든 페이더를 올리기: 모든 트랙이 +6 dB가 되면 마스터 버스는
+ 더 빨리 클리핑될 뿐이다; 상대 균형에는 전체 부스트가 필요 없다.</li><li>모니터링 볼륨과 믹스 볼륨 혼동: DIM/MONO/SIDE는 모니터링 방식만
+ 바꾼다. 마스터 페이더는 프로젝트 상태이므로 둘을 혼동하지 않는다.</li><li>IN:0.0dB를 입력 게인 노브로 착각: 현재 최대화된 믹서에서 정적
+ 표시값일 뿐이며 편집 동작이 없다. 장치 게인을 바꾸려면 장치 체인의
+ 관련 이펙트 파라미터를 편집한다.</li></ul>
 <h2>연습</h2>
-<div class="exercise"><p class="exercise-title">연습</p><ol><li><p>레벨 변화가 있는 트랙을 고른다. 솔로로 하고 미터가 0에 있지 않은지 확인한 뒤, “장치 체인 게인 <span class="math">→</span> 페이더 <span class="math">→</span> 버스” 순서로 점검한다.</p></li><li><p>페이더를 0 dB에서 <span class="math">-12</span> dB로 내렸다가 장치 체인에서 같은 라우드니스를 되찾고, 트랜지언트와 노이즈 플로어를 비교한다.</p></li><li><p>미터가 0.8 경고 영역에 들어가는 구간을 하나 기록한다; 장치 체인을 먼저 확인한 뒤 페이더로 상대 균형을 맞춘다. 페이더로 클리핑을 고치지 않는다.</p></li></ol></div>
+<aside class="note"><ol><li>레벨 변화가 있는 트랙을 고른다. 솔로로 하고 미터가 0에 있지 않은지
+ 확인한 뒤, “장치 체인 게인 <span class="math-inline">→</span> 페이더 <span class="math-inline">→</span> 버스” 순서로 점검한다.</li><li>페이더를 0 dB에서 <span class="math-inline">-12</span> dB로 내렸다가 장치 체인에서 같은 라우드니스를
+ 되찾고, 트랜지언트와 노이즈 플로어를 비교한다.</li><li>미터가 0.8 경고 영역에 들어가는 구간을 하나 기록한다; 장치 체인을 먼저
+ 확인한 뒤 페이더로 상대 균형을 맞춘다. 페이더로 클리핑을 고치지 않는다.</li></ol></aside>
 <h2>이 장의 도움말 주제 매핑</h2>
-<p class="table-caption">2장의 도움말 주제 매핑</p><div class="table-wrap"><table><thead><tr><th>절</th><th>앱 내 도움말 앵커</th></tr></thead><tbody><tr><td>레벨, 게인, 페이더</td><td><code>gain-level-fader</code></td></tr><tr><td>Yeban 채널 스트립의 표시값</td><td><code>gain-channel-strip</code></td></tr><tr><td>게인 구조의 세 원칙</td><td><code>gain-structure-principles</code></td></tr><tr><td>단계별 점검</td><td><code>gain-check-workflow</code></td></tr><tr><td>흔한 실수</td><td><code>gain-common-mistakes</code></td></tr></tbody></table></div>
+<table><caption>2장의 도움말 주제 매핑</caption><thead><tr><th>절</th><th>앱 내 도움말 앵커</th></tr></thead><tbody><tr><td>레벨, 게인, 페이더</td><td><code>gain-level-fader</code></td></tr><tr><td>Yeban 채널 스트립의 표시값</td><td><code>gain-channel-strip</code></td></tr><tr><td>게인 구조의 세 원칙</td><td><code>gain-structure-principles</code></td></tr><tr><td>단계별 점검</td><td><code>gain-check-workflow</code></td></tr><tr><td>흔한 실수</td><td><code>gain-common-mistakes</code></td></tr></tbody></table>
 <h2>더 읽을거리</h2>
-<ul><li><p><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound 기법: 게인, 레벨, 모니터링 캘리브레이션 실습을 비교하고 “모든 단계에서 충분하다”의 의미를 채워 본다.</p></li><li><p><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: 레벨과 다이내믹 레인지 도표를 공부하고, 헤드룸이 과부하와 노이즈 플로어 사이에 있는 이유를 살펴본다.</p></li></ul>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound 기법: 게인, 레벨, 모니터링 캘리브레이션 실습을 비교하고 “모든 단계에서 충분하다”의 의미를 채워 본다.</li><li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: 레벨과 다이내믹 레인지 도표를 공부하고, 헤드룸이 과부하와 노이즈 플로어 사이에 있는 이유를 살펴본다.</li></ul>
 <nav class="manual-pager"><a href="01-overview.html">← 믹싱 개요</a><a href="03-eq.html">이퀄라이제이션(EQ) →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="02-gain-structure.html";

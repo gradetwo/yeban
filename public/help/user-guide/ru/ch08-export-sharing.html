@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Экспорт и совместное использование — Руководство пользователя Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Руководство пользователя Yeban</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Руководство пользователя Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,91 +12,62 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="экспорт-и-совместное-использование">Экспорт и совместное использование</h1>
-<blockquote>
-<p>既以为人己愈有，既以与人己愈多。<br />
-<em>Laozi, Dao De Jing, ch. 81 (《道德经·第八十一章》)</em><br />
-Чем больше отдаёшь другим, тем больше имеешь; чем больше делишься, тем больше приобретаешь. Экспорт и совместное использование передают работу другим; чем больше вы делитесь, тем больше получаете.</p>
-</blockquote>
-<p>Когда пьеса готова, её нужно вывести из Yeban: для сведения в другой программе, для мастеринга или просто как воспроизводимый файл. Эта глава описывает, что даёт каждый маршрут экспорта и как проверить результат — одно слово «готово» ещё не значит, что экспорт получился правильным.</p>
-<h2 id="экспорт-wav">Экспорт WAV</h2>
-<h3 id="экспорт-полного-микса">Экспорт полного микса</h3>
-<p>«Файл <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Экспорт аудио (WAV)...» сводит всю пьесу в один WAV-файл. В диалоге предлагаются:</p>
-<ul>
-<li><p><strong>Путь вывода</strong>: выбор через Ctrl+O.</p></li>
-<li><p><strong>Частота дискретизации</strong>: можно задать; по умолчанию берётся из проекта (показано как <code>auto</code>).</p></li>
-<li><p><strong>Битовая глубина</strong>: по умолчанию 24.</p></li>
-<li><p><strong>Длительность</strong>: в секундах.</p></li>
-<li><p><strong>Лимитер шины</strong>: по умолчанию выключен; при включении рендеринг применяет пиковое ограничение на шине, чтобы предотвратить клиппинг.</p></li>
-</ul>
-<figure class="manual-fig">
-<img src="figures/ch08-export-wav-dialog.png" />
-<figcaption>Диалог «Экспорт аудио (WAV)» с полями пути, частоты дискретизации, битовой глубины, длительности и переключателем лимитера</figcaption>
-</figure>
-<h3 id="читайте-квитанцию-экспорта">Читайте квитанцию экспорта</h3>
-<p>Квитанция экспорта даёт измеренные показатели: число кадров, истинный пик и нагрузку лимитера, а также место вывода. Эти числа получены из фактического рендеринга, а не из копирования входных полей; был ли включён лимитер и возник ли клиппинг, следует читать из квитанции, а не догадываться.</p>
-<h2 id="экспорт-стемов">Экспорт стемов</h2>
-<h3 id="когда-использовать-стемы">Когда использовать стемы</h3>
-<p>«Файл <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Экспорт стемов...» рендерит каждую дорожку-источник в отдельный WAV — для сведения в другой программе или для мастеринга. Мастер-шина не создаёт файл, но указывается в списке пропущенных — это не потерянная дорожка.</p>
-<p>Экспорт идёт в фоновом потоке, поэтому интерфейс остаётся отзывчивым; по завершении сообщение состояния указывает, сколько стемов записано, сколько пропущено и куда. Каждый стем — 32-битный Float WAV с частотой дискретизации проекта и нумерованным префиксом имени файла; индекс <code>stems-manifest.json</code> в выходном каталоге хранит идентификатор дорожки, имя, число байтов и хеш каждого файла.</p>
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-<h3 id="проверяйте-квитанцию-а-не-только-готово">Проверяйте квитанцию, а не только «готово»</h3>
-<p>Квитанция стемов начинается со сводной строки <code>exported-stems:</code>, затем идёт по строке на каждый стем и на каждую пропущенную дорожку. Помимо счётчика «пропущено» на уровне дорожек, смотрите измерение <strong>аудиоклипов</strong>: число отрендеренных/пропущенных клипов. Если все аудиоклипы в стеме пропущены, сообщение должно понизиться до предупреждения, а не продолжать говорить просто «стемы готовы». Когда видите «готово», сверка счётчиков клипов в квитанции — хорошая привычка.</p>
-<figure class="manual-fig">
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-<figcaption>Поток экспорта: выбрать маршрут <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> задать параметры <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> рендерить <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> записать <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> проверить по квитанции</figcaption>
-</figure>
-<p>CLI тоже умеет экспортировать стемы: <code>yeban-app –open X.yeban –export-stems stems/</code>; без окна, без сессии MCP и с той же конвенцией квитанции, что и в GUI.</p>
-<h2 id="упаковка-и-архивирование-проекта">Упаковка и архивирование проекта</h2>
-<p>Файл <code>.yeban</code> сам является пакетом: дорожки, клипы, ноты, цепочки устройств и используемые ими материалы живут в одном контейнере, а сохранение атомарное (глава 2). Поэтому «поделиться проектом» обычно значит передать этот файл вместе с ресурсами, на которые он ссылается; пул ресурсов адресуется по хешу содержимого, так что открытие в другом месте не делает проект молчаливым.</p>
-<p>«Диагностика <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mo>→</mo><annotation encoding="application/x-tex">\to</annotation></semantics></math> Экспорт диагностического пакета проекта» создаёт пакет для разбора, а не аудио произведения; прикладывайте его, когда просите кого-то посмотреть на сломанный проект.</p>
-<h2 id="связь-с-темами-справки">Связь с темами справки</h2>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Тема справки</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Полный микс / параметры диалога</td>
-<td style="text-align: left;"><code>export-wav-dialog</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Чтение квитанции WAV</td>
-<td style="text-align: left;"><code>export-wav-receipt</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Когда использовать стемы</td>
-<td style="text-align: left;"><code>export-stems-purpose</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Проверка квитанции, а не только «готово»</td>
-<td style="text-align: left;"><code>export-stems-receipt</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Упаковка и архивирование проекта</td>
-<td style="text-align: left;"><code>export-project-archive</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h5 id="чему-вы-научитесь">Чему вы научитесь</h5>
-<p>Выбирать правильный маршрут экспорта, задавать параметры диалога, проверять вывод по квитанции (включая счётчики клипов) и знать, что диагностический пакет — не произведение.</p>
-<h5 id="практическое-упражнение">Практическое упражнение</h5>
-<p>Экспортируйте WAV полного микса с включённым лимитером и прочитайте в квитанции число кадров и истинный пик; затем экспортируйте стемы, сверьте имена файлов и число байтов с <code>stems-manifest.json</code> и найдите в квитанции число отрендеренных/пропущенных аудиоклипов; наконец экспортируйте стемы того же проекта из CLI и сравните аудиосэмплы обоих маршрутов.</p>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='ch08-export-sharing.html';
+<h1>Экспорт и совместное использование</h1>
+<blockquote class="classquote"><p>既以为人己愈有，既以与人己愈多。</p><cite>Laozi, Dao De Jing, ch. 81 (《道德经·第八十一章》)</cite><p class="gloss">Чем больше отдаёшь другим, тем больше имеешь; чем больше делишься, тем больше приобретаешь. Экспорт и совместное использование передают работу другим; чем больше вы делитесь, тем больше получаете.</p></blockquote>
+<p>Когда пьеса готова, её нужно вывести из Yeban: для сведения в другой программе, для
+мастеринга или просто как воспроизводимый файл. Эта глава описывает, что даёт каждый
+маршрут экспорта и как проверить результат — одно слово «готово» ещё не значит, что
+экспорт получился правильным.</p>
+<h2>Экспорт WAV</h2>
+<h3>Экспорт полного микса</h3>
+<p>«Файл <span class="math-inline">→</span> Экспорт аудио (WAV)...» сводит всю пьесу в один WAV-файл. В диалоге
+предлагаются:</p>
+<ul><li><strong>Путь вывода</strong>: выбор через Ctrl+O.</li><li><strong>Частота дискретизации</strong>: можно задать; по умолчанию берётся из проекта (показано как <code>auto</code>).</li><li><strong>Битовая глубина</strong>: по умолчанию 24.</li><li><strong>Длительность</strong>: в секундах.</li><li><strong>Лимитер шины</strong>: по умолчанию выключен; при включении рендеринг применяет пиковое ограничение на шине, чтобы предотвратить клиппинг.</li></ul>
+<figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="Диалог «Экспорт аудио (WAV)» с полями пути, частоты дискретизации, битовой глубины, длительности и переключателем лимитера" loading="lazy"><figcaption>Диалог «Экспорт аудио (WAV)» с полями пути, частоты дискретизации, битовой глубины, длительности и переключателем лимитера</figcaption></figure>
+<h3>Читайте квитанцию экспорта</h3>
+<p>Квитанция экспорта даёт измеренные показатели: число кадров, истинный пик и
+нагрузку лимитера, а также место вывода. Эти числа получены из фактического
+рендеринга, а не из копирования входных полей; был ли включён лимитер и возник ли
+клиппинг, следует читать из квитанции, а не догадываться.</p>
+<h2>Экспорт стемов</h2>
+<h3>Когда использовать стемы</h3>
+<p>«Файл <span class="math-inline">→</span> Экспорт стемов...» рендерит каждую дорожку-источник в отдельный WAV —
+для сведения в другой программе или для мастеринга. Мастер-шина не создаёт файл,
+но указывается в списке пропущенных — это не потерянная дорожка.</p>
+<p>Экспорт идёт в фоновом потоке, поэтому интерфейс остаётся отзывчивым; по завершении
+сообщение состояния указывает, сколько стемов записано, сколько пропущено и куда.
+Каждый стем — 32-битный Float WAV с частотой дискретизации проекта и нумерованным
+префиксом имени файла; индекс <code>stems-manifest.json</code> в выходном каталоге
+хранит идентификатор дорожки, имя, число байтов и хеш каждого файла.</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch08-stems-toast"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>Сообщение о завершении экспорта стемов с числом записанных, числом пропущенных и выходным каталогом</figcaption><p class="fig-reason">Screenshot unavailable: stems export does not yet expose a dedicated visible UI toast (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
+<h3>Проверяйте квитанцию, а не только «готово»</h3>
+<p>Квитанция стемов начинается со сводной строки <code>exported-stems:</code>, затем идёт
+по строке на каждый стем и на каждую пропущенную дорожку. Помимо счётчика
+«пропущено» на уровне дорожек, смотрите измерение <strong>аудиоклипов</strong>: число
+отрендеренных/пропущенных клипов. Если все аудиоклипы в стеме пропущены, сообщение
+должно понизиться до предупреждения, а не продолжать говорить просто «стемы готовы».
+Когда видите «готово», сверка счётчиков клипов в квитанции — хорошая привычка.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Pick route</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Set options</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Render in background</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Write + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Verify via receipt</span></div><figcaption>Поток экспорта: выбрать маршрут <span class="math-inline">→</span> задать параметры <span class="math-inline">→</span> рендерить <span class="math-inline">→</span> записать <span class="math-inline">→</span> проверить по квитанции</figcaption></figure>
+<p>CLI тоже умеет экспортировать стемы: <code>yeban-app --open X.yeban --export-stems stems/</code>;
+без окна, без сессии MCP и с той же конвенцией квитанции, что и в GUI.</p>
+<h2>Упаковка и архивирование проекта</h2>
+<p>Файл <code>.yeban</code> сам является пакетом: дорожки, клипы, ноты, цепочки устройств
+и используемые ими материалы живут в одном контейнере, а сохранение атомарное
+(глава 2). Поэтому «поделиться проектом» обычно значит передать этот файл вместе с
+ресурсами, на которые он ссылается; пул ресурсов адресуется по хешу содержимого,
+так что открытие в другом месте не делает проект молчаливым.</p>
+<p>«Диагностика <span class="math-inline">→</span> Экспорт диагностического пакета проекта» создаёт пакет для
+разбора, а не аудио произведения; прикладывайте его, когда просите кого-то
+посмотреть на сломанный проект.</p>
+<h2>Связь с темами справки</h2>
+<table><caption>Разделы этой главы <span class="math-inline">→</span> якоря встроенной справки</caption><thead><tr><th>Раздел</th><th>Тема справки</th></tr></thead><tbody><tr><td>Полный микс / параметры диалога</td><td><code>export-wav-dialog</code></td></tr><tr><td>Чтение квитанции WAV</td><td><code>export-wav-receipt</code></td></tr><tr><td>Когда использовать стемы</td><td><code>export-stems-purpose</code></td></tr><tr><td>Проверка квитанции, а не только «готово»</td><td><code>export-stems-receipt</code></td></tr><tr><td>Упаковка и архивирование проекта</td><td><code>export-project-archive</code></td></tr></tbody></table>
+<p><strong>Чему вы научитесь</strong> Выбирать правильный маршрут экспорта, задавать параметры диалога, проверять вывод по квитанции (включая счётчики клипов) и знать, что диагностический пакет — не произведение.</p>
+<p><strong>Практическое упражнение</strong> Экспортируйте WAV полного микса с включённым лимитером и прочитайте в квитанции число кадров и истинный пик; затем экспортируйте стемы, сверьте имена файлов и число байтов с <code>stems-manifest.json</code> и найдите в квитанции число отрендеренных/пропущенных аудиоклипов; наконец экспортируйте стемы того же проекта из CLI и сравните аудиосэмплы обоих маршрутов.</p>
+<nav class="manual-pager"><a href="ch07-mixer-overview.html">← Обзор микшера</a><a href="ch09-shortcuts.html">Горячие клавиши и справочник команд →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="ch08-export-sharing.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Инструменты и дорожки — Инструменты и синтезаторы — 夜半 Yeban</title>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Инструменты и дорожки — Инструменты и саунд-дизайн Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Инструменты и синтезаторы</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Инструменты и саунд-дизайн Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,136 +12,78 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="инструменты-и-дорожки">Инструменты и дорожки</h1>
-<blockquote>
-<p>工欲善其事，必先利其器。<br />
-<em>《论语·卫灵公》 / The Analects, Book XV (Wei Ling Gong)</em><br />
-Чтобы хорошо выполнить работу, сначала отточите инструменты. Примечание: прежде чем брать другой пресет, разберитесь, как связаны дорожки, инструменты и источники звука.</p>
-</blockquote>
-<p>Эта глава объясняет, как в Yeban связаны дорожки, инструменты и источники звука, а также как именуются и загружаются заводские пресеты синтезатора. Она описывает только то поведение, которое существует в работающем коде и может наблюдаться в приложении или в данных проекта.</p>
-<h2 id="три-пути-сигнала">Три пути сигнала</h2>
-<p>Дорожки Yeban делятся на три группы по источнику звука. Дорожка MIDI-синтезатора создаёт звук через один инструмент. Аудиодорожка воспроизводит аудиоклипы и не имеет инструмента. Вспомогательные дорожки и дорожки мастер-шины только выполняют суммирование, эффекты и фейдеры; инструменты на них не размещаются. После инструмента сигнал дорожки проходит через вставные эффекты, фейдер и панораму, прежде чем попасть на шину.</p>
-<div class="center">
-
-</div>
-<p>У дорожки не более одного источника звука. Если дорожка каким-то образом одновременно содержит конфигурацию drum machine, SFZ и полисинтезатора, движок выбирает порядок «сначала барабаны, затем SFZ, затем полисинтезатор»; подавлённые источники не звучат вместе. Это решение движка, а не переключатель в интерфейсе.</p>
-<h2 id="дорожки-и-инструменты">Дорожки и инструменты</h2>
-<p>При создании дорожки MIDI-синтезатора приложение устанавливает по умолчанию <strong>Yeban PolySynth</strong>и обеспечивает маршрут дорожки к мастер-шине. Аудио-, вспомогательные дорожки и дорожки мастер-шины никогда не получают инструмент.</p>
+<h1>Инструменты и дорожки</h1>
+<blockquote class="classquote"><p>工欲善其事，必先利其器。</p><cite>《论语·卫灵公》 / The Analects, Book XV (Wei Ling Gong)</cite><p class="gloss">Чтобы хорошо выполнить работу, сначала отточите инструменты. Примечание: прежде чем брать другой пресет, разберитесь, как связаны дорожки, инструменты и источники звука.</p></blockquote>
+<p>Эта глава объясняет, как в Yeban связаны дорожки, инструменты и источники звука,
+а также как именуются и загружаются заводские пресеты синтезатора. Она описывает
+только то поведение, которое существует в работающем коде и может наблюдаться в
+приложении или в данных проекта.</p>
+<h2>Три пути сигнала</h2>
+<p>Дорожки Yeban делятся на три группы по источнику звука. Дорожка MIDI-синтезатора
+создаёт звук через один инструмент. Аудиодорожка воспроизводит аудиоклипы и не
+имеет инструмента. Вспомогательные дорожки и дорожки мастер-шины только выполняют
+суммирование, эффекты и фейдеры; инструменты на них не размещаются. После
+инструмента сигнал дорожки проходит через вставные эффекты, фейдер и панораму,
+прежде чем попасть на шину.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">MIDI synth track</span><span class="diagram-chip">Instrument<br>synth / SFZ / drums</span><span class="diagram-chip">Insert effects<br>EQ / Reverb / Compressor</span><span class="diagram-chip">Aux bus / Master</span><span class="diagram-chip">Audio track</span><span class="diagram-chip">Audio clip</span></div></figure>
+<p>У дорожки не более одного источника звука. Если дорожка каким-то образом
+одновременно содержит конфигурацию drum machine, SFZ и полисинтезатора, движок
+выбирает порядок «сначала барабаны, затем SFZ, затем полисинтезатор»; подавлённые
+источники не звучат вместе. Это решение движка, а не переключатель в интерфейсе.</p>
+<h2>Дорожки и инструменты</h2>
+<p>При создании дорожки MIDI-синтезатора приложение устанавливает по умолчанию
+Yeban PolySynth и обеспечивает маршрут дорожки к мастер-шине. Аудио-,
+вспомогательные дорожки и дорожки мастер-шины никогда не получают инструмент.</p>
 <p>Есть две точки входа для смены инструмента:</p>
-<ul>
-<li><p>Нижний <strong>рэк устройств</strong>(F9): просмотр цепочки устройств текущей дорожки и замена или добавление инструментов и эффектов.</p></li>
-<li><p>Левая <strong>библиотека звуков</strong>: просмотр заводских пресетов синтезатора и библиотек SFZ-инструментов; выбранный пресет становится инструментом текущей дорожки.</p></li>
-</ul>
-<p>Смена пресета записывает параметры устройств этого пресета в устройство инструмента дорожки. Существующие ноты и клипы не теряются при смене тембра. Если у дорожки нет пригодного инструмента, приложение устанавливает встроенный синтезатор по умолчанию перед воспроизведением или редактированием.</p>
-<figure class="manual-fig">
-<img src="figures/instrument-picker.png" />
-<figcaption>Точка входа инструмента и строка пресета в рэке устройств</figcaption>
-</figure>
-<h2 id="шесть-заводских-пресетов-синтезатора">Шесть заводских пресетов синтезатора</h2>
-<p>Заводские пресеты синтезатора используют префикс <code>synth:</code>. Интерфейс даёт одному и тому же пресету разные отображаемые имена в разных панелях: левая библиотека использует описание тембра, а рэк устройств и аранжировка — «тип инструмента + тембр». Имя в движке в таблице ниже — каноническое имя, используемое в данных проекта и на стороне движка; применяйте его при написании скриптов, отладке проекта или сравнении экспортов.</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">ID пресета</th>
-<th style="text-align: left;">Метка левой библиотеки</th>
-<th style="text-align: left;">Метка рэка/аранжировки</th>
-<th style="text-align: left;">Имя в движке</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>synth:hollow</code></td>
-<td style="text-align: left;">Hollow Pad</td>
-<td style="text-align: left;">Hollow Lead</td>
-<td style="text-align: left;">Hollow Lead</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>synth:organ</code></td>
-<td style="text-align: left;">Warm Organ</td>
-<td style="text-align: left;">Warm Organ</td>
-<td style="text-align: left;">Warm Organ</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>synth:vocal</code></td>
-<td style="text-align: left;">Vocal Lead</td>
-<td style="text-align: left;">Choir Pad</td>
-<td style="text-align: left;">Choir Pad</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>synth:metallic</code></td>
-<td style="text-align: left;">Metallic Pluck</td>
-<td style="text-align: left;">FM Bell</td>
-<td style="text-align: left;">FM Bell</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>synth:glass</code></td>
-<td style="text-align: left;">Glass Bell</td>
-<td style="text-align: left;">Glass Pluck</td>
-<td style="text-align: left;">Glass Pluck</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>synth:bass</code></td>
-<td style="text-align: left;">Neuro Bass</td>
-<td style="text-align: left;">Sub Bass</td>
-<td style="text-align: left;">Sub Bass</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Разные метки в разных панелях — исторические формулировки интерфейса, а не разные тембры. Чтобы определить, какой пресет действительно использует дорожка, смотрите параметры устройств или ID пресета в данных проекта, а не метку одной панели.</p>
-<h2 id="сохранение-и-загрузка-пресетов">Сохранение и загрузка пресетов</h2>
-<p>Пункт «Библиотека встроенных пресетов» в меню «Файл» перечисляет встроенные заводские пресеты и пресеты пользовательской библиотеки. Он может применить пресет к текущей дорожке и сохранить текущую дорожку как пресет. У пресетов две области действия:</p>
-<ul>
-<li><p><strong>Пресет инструмента</strong>(instrument): хранит идентичность инструмента и его параметры; применение к другой дорожке заменяет инструмент.</p></li>
-<li><p><strong>Снимок дорожки</strong>(track): хранит цепочку устройств, посылы, фейдер, панораму, mute/solo и макросы; ему не нужен переносимый инструмент.</p></li>
-</ul>
-<p>Кнопка интерфейса «Сохранить текущую дорожку как пресет» использует путь пресета инструмента. Она требует, чтобы текущая дорожка была привязана к SFZ-инструменту, зарегистрированному как заводской. Встроенные синтезаторные дорожки и аудиодорожки не имеют переносимой идентичности инструмента и отклоняются с причиной, показанной в панели пресетов. Чтобы сохранить всю конфигурацию встроенной синтезаторной дорожки как шаблон, используйте снимок дорожки (<code>scope: "track"</code> в данных проекта) или «Сохранить как шаблон», а не пресет инструмента.</p>
-<p>Шесть заводских пресетов синтезатора — это комбинации параметров встроенных тембров, а не пресеты инструментов в пользовательской библиотеке. Они не появляются в результате «Сохранить текущую дорожку как пресет» и не зависят от файлов пользовательской библиотеки.</p>
-<h2 id="связь-с-темами-справки">Связь с темами справки</h2>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Якорь встроенной справки</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Три пути сигнала</td>
-<td style="text-align: left;"><code>instrument-signal-flow</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Дорожки и инструменты</td>
-<td style="text-align: left;"><code>track-instrument-routing</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Шесть заводских пресетов синтезатора</td>
-<td style="text-align: left;"><code>factory-synth-presets</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Сохранение и загрузка пресетов</td>
-<td style="text-align: left;"><code>preset-save-load</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="дополнительное-чтение">Дополнительное чтение</h2>
-<ul>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — Материалы Sound On Sound: инженерные подробности синтеза, сэмплирования и программирования барабанов, которые эта глава лишь вводит.</p></li>
-<li><p><a href="https://www.yamaha.com/en/musical_instrument_guide/" class="uri">https://www.yamaha.com/en/musical_instrument_guide/</a> — Руководство по инструментам Yamaha: от акустического устройства и производства звука обратно к слоям дорожки—инструмента—источника.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='01-overview.html';
+<ul><li>Нижний рэк устройств (F9): просмотр цепочки устройств текущей
+ дорожки и замена или добавление инструментов и эффектов.</li><li>Левая библиотека звуков: просмотр заводских пресетов синтезатора
+ и библиотек SFZ-инструментов; выбранный пресет становится инструментом
+ текущей дорожки.</li></ul>
+<p>Смена пресета записывает параметры устройств этого пресета в устройство
+инструмента дорожки. Существующие ноты и клипы не теряются при смене тембра.
+Если у дорожки нет пригодного инструмента, приложение устанавливает встроенный
+синтезатор по умолчанию перед воспроизведением или редактированием.</p>
+<figure class="manual-fig"><img src="figures/instrument-picker.png" alt="Точка входа инструмента и строка пресета в рэке устройств" loading="lazy"><figcaption>Точка входа инструмента и строка пресета в рэке устройств</figcaption></figure>
+<h2>Шесть заводских пресетов синтезатора</h2>
+<p>Заводские пресеты синтезатора используют префикс <code>synth:</code>. Интерфейс
+даёт одному и тому же пресету разные отображаемые имена в разных панелях: левая
+библиотека использует описание тембра, а рэк устройств и аранжировка —
+«тип инструмента + тембр». Имя в движке в таблице ниже — каноническое имя,
+используемое в данных проекта и на стороне движка; применяйте его при написании
+скриптов, отладке проекта или сравнении экспортов.</p>
+<table><caption>ID, метки интерфейса и имена в движке шести заводских пресетов синтезатора</caption><thead><tr><th>ID пресета</th><th>Метка левой библиотеки</th><th>Метка рэка/аранжировки</th><th>Имя в движке</th></tr></thead><tbody><tr><td><code>synth:hollow</code></td><td>Hollow Pad</td><td>Hollow Lead</td><td>Hollow Lead</td></tr><tr><td><code>synth:organ</code></td><td>Warm Organ</td><td>Warm Organ</td><td>Warm Organ</td></tr><tr><td><code>synth:vocal</code></td><td>Vocal Lead</td><td>Choir Pad</td><td>Choir Pad</td></tr><tr><td><code>synth:metallic</code></td><td>Metallic Pluck</td><td>FM Bell</td><td>FM Bell</td></tr><tr><td><code>synth:glass</code></td><td>Glass Bell</td><td>Glass Pluck</td><td>Glass Pluck</td></tr><tr><td><code>synth:bass</code></td><td>Neuro Bass</td><td>Sub Bass</td><td>Sub Bass</td></tr></tbody></table>
+<p>Разные метки в разных панелях — исторические формулировки интерфейса, а не разные
+тембры. Чтобы определить, какой пресет действительно использует дорожка, смотрите
+параметры устройств или ID пресета в данных проекта, а не метку одной панели.</p>
+<h2>Сохранение и загрузка пресетов</h2>
+<p>Пункт «Библиотека встроенных пресетов» в меню «Файл» перечисляет встроенные
+заводские пресеты и пресеты пользовательской библиотеки. Он может применить пресет
+к текущей дорожке и сохранить текущую дорожку как пресет. У пресетов две области
+действия:</p>
+<ul><li>Пресет инструмента (instrument): хранит идентичность инструмента и
+ его параметры; применение к другой дорожке заменяет инструмент.</li><li>Снимок дорожки (track): хранит цепочку устройств, посылы, фейдер,
+ панораму, mute/solo и макросы; ему не нужен переносимый инструмент.</li></ul>
+<p>Кнопка интерфейса «Сохранить текущую дорожку как пресет» использует путь пресета
+инструмента. Она требует, чтобы текущая дорожка была привязана к
+SFZ-инструменту, зарегистрированному как заводской. Встроенные синтезаторные
+дорожки и аудиодорожки не имеют переносимой идентичности инструмента и
+отклоняются с причиной, показанной в панели пресетов. Чтобы сохранить всю
+конфигурацию встроенной синтезаторной дорожки как шаблон, используйте снимок
+дорожки (<code>scope: &quot;track&quot;</code> в данных проекта) или «Сохранить как шаблон»,
+а не пресет инструмента.</p>
+<p>Шесть заводских пресетов синтезатора — это комбинации параметров встроенных
+тембров, а не пресеты инструментов в пользовательской библиотеке. Они не
+появляются в результате «Сохранить текущую дорожку как пресет» и не зависят от
+файлов пользовательской библиотеки.</p>
+<h2>Связь с темами справки</h2>
+<table><caption>Связь тем справки для главы 1</caption><thead><tr><th>Раздел</th><th>Якорь встроенной справки</th></tr></thead><tbody><tr><td>Три пути сигнала</td><td><code>instrument-signal-flow</code></td></tr><tr><td>Дорожки и инструменты</td><td><code>track-instrument-routing</code></td></tr><tr><td>Шесть заводских пресетов синтезатора</td><td><code>factory-synth-presets</code></td></tr><tr><td>Сохранение и загрузка пресетов</td><td><code>preset-save-load</code></td></tr></tbody></table>
+<h2>Дополнительное чтение</h2>
+<ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Материалы Sound On Sound: инженерные подробности синтеза, сэмплирования и программирования барабанов, которые эта глава лишь вводит.</li><li><a href="https://www.yamaha.com/en/musical_instrument_guide/">https://www.yamaha.com/en/musical_instrument_guide/</a> — Руководство по инструментам Yamaha: от акустического устройства и производства звука обратно к слоям дорожки—инструмента—источника.</li></ul>
+<nav class="manual-pager"><span></span><a href="02-synth-basics.html">Основы синтезатора →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="01-overview.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>

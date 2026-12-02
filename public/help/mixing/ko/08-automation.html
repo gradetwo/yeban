@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>자동화 믹싱 — 믹싱 — 夜半 Yeban</title>
+<title>자동화 믹싱 — Yeban 믹싱 및 마스터링 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">믹싱</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">Yeban 믹싱 및 마스터링</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,77 +13,161 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>자동화 믹싱</h1>
-<blockquote class="classquote"><p>穷则变，变则通，通则久。</p><cite>《周易·系辞下》 / The Book of Changes, "Xi Ci II"</cite><p class="gloss">고갈되면 변하고, 변하면 통하며, 통하면 오래간다. 참고: 자동화는 곡 시간에 따라 페이더와 파라미터를 바꾸는 것이지 정적 스위치가 아니다.</p></blockquote>
-<p>정적 믹싱은 “곡 전체에서 페이더가 어디에 있어야 하는가”에 답한다. 자동화는 “5마디에서는 어디에 있어야 하는가”에 답한다. Yeban에서 자동화는 플러그인 내부의 스위치가 아니다. 각 트랙에 붙는 커브 집합이다: 모든 포인트가 틱과 값을 저장하고, 재생이나 내보내기는 하나의 모델 진입점을 통해 커브를 평가한다. 결과 값은 대상의 정적 값을 대체하며, 더하지 않는다. 이 장은 현재 팁에 존재하는 대상, 레인, 읽기/쓰기 플래그, 편집 진입점만 문서화한다. 빠진 부분은 끝에 정리한다.</p>
+<blockquote class="classquote"><p>穷则变，变则通，通则久。</p><cite>《周易·系辞下》 / The Book of Changes, &quot;Xi Ci II&quot;</cite><p class="gloss">고갈되면 변하고, 변하면 통하며, 통하면 오래간다. 참고: 자동화는 곡 시간에 따라 페이더와 파라미터를 바꾸는 것이지 정적 스위치가 아니다.</p></blockquote>
+<p>정적 믹싱은 “곡 전체에서 페이더가 어디에 있어야 하는가”에 답한다. 자동화는
+“5마디에서는 어디에 있어야 하는가”에 답한다. Yeban에서 자동화는 플러그인
+내부의 스위치가 아니다. 각 트랙에 붙는 커브 집합이다: 모든 포인트가 틱과 값을
+저장하고, 재생이나 내보내기는 하나의 모델 진입점을 통해 커브를 평가한다. 결과
+값은 대상의 정적 값을 대체하며, 더하지 않는다. 이 장은 현재 팁에 존재하는
+대상, 레인, 읽기/쓰기 플래그, 편집 진입점만 문서화한다. 빠진 부분은 끝에
+정리한다.</p>
 <h2>자동화의 층</h2>
-<p>자동화 레인은 세 가지로 정의된다: 대상, 포인트, 읽기/쓰기 상태. 대상은 “무엇이 제어되는가”, 포인트는 “언제 얼마나”, 읽기/쓰기 상태는 “재생이 그것을 사용해야 하는가, 녹음이 그것을 써야 하는가”에 답한다.</p>
-<p class="table-caption">Yeban의 여섯 자동화 대상; 이 장은 앞의 네 가지에 집중한다</p><div class="table-wrap"><table><thead><tr><th>대상 변형</th><th>주소 지정</th><th>단위와 명목 표시 범위</th><th>자동화 없이 쓰는 값</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>트랙 ID</td><td>dB, <span class="math">-60</span>–<span class="math">+12</span></td><td>정적 <code>volume_db</code></td></tr><tr><td><code>TrackPan</code></td><td>트랙 ID</td><td>양극, <span class="math">-1</span>–<span class="math">+1</span></td><td>정적 <code>pan</code></td></tr><tr><td><code>SendGain</code></td><td>트랙 ID + 라우팅 엣지 ID</td><td>dB, <span class="math">-60</span>–<span class="math">+12</span></td><td>엣지 <code>gain_db</code>; 없으면 유니티 0 dB</td></tr><tr><td><code>DeviceParam</code></td><td>트랙 ID + 장치 슬롯 + 파라미터 인덱스</td><td>네이티브 파라미터 단위; 모델은 범위를 선언하지 않음</td><td>현재 장치 파라미터 값</td></tr><tr><td><code>Macro</code></td><td>트랙 ID + 매크로 인덱스</td><td>정규화, <span class="math">0</span>–<span class="math">1</span></td><td>현재 매크로 위치</td></tr><tr><td><code>MidiCc</code></td><td>트랙 ID + 컨트롤러 번호</td><td>원시 7비트 값, <span class="math">0</span>–<span class="math">127</span></td><td>컨트롤러 기본값 0</td></tr></tbody></table></div>
-<p>“명목 표시 범위”는 기본 세로축일 뿐이다. 쓰기 클램프가 아니다: 모델은 유한 포인트 값만 요구하고, 커브는 표시 범위를 벗어날 수 있으며 UI는 픽셀 위치만 클램프한다. <span class="math">-60</span>–<span class="math">+12</span>를 “이 범위를 벗어난 값은 거부된다”로 읽지 말라.</p>
-<figure class="fig-placeholder">[도해: ]</figure>
-<p>곡 섹션은 자동화의 컨테이너가 아니다. Yeban에는 섹션 엔티티가 있지만 자동화 레인은 트랙 위의 틱만 안다. 섹션을 이동, 복사, 편집해도 커브는 움직이지 않는다. “1절에서는 가볍게, 후렴에서는 올려서”를 쓰려면 마디 위치에 직접 포인트를 놓아야 한다.</p>
+<p>자동화 레인은 세 가지로 정의된다: 대상, 포인트, 읽기/쓰기 상태. 대상은
+“무엇이 제어되는가”, 포인트는 “언제 얼마나”, 읽기/쓰기 상태는 “재생이
+그것을 사용해야 하는가, 녹음이 그것을 써야 하는가”에 답한다.</p>
+<table><caption>Yeban의 여섯 자동화 대상; 이 장은 앞의 네 가지에 집중한다</caption><thead><tr><th>대상 변형</th><th>주소 지정</th><th>단위와 명목 표시 범위</th><th>자동화 없이 쓰는 값</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>트랙 ID</td><td>dB, <span class="math-inline">-60</span>–<span class="math-inline">+12</span></td><td>정적 <code>volume_db</code></td></tr><tr><td><code>TrackPan</code></td><td>트랙 ID</td><td>양극, <span class="math-inline">-1</span>–<span class="math-inline">+1</span></td><td>정적 <code>pan</code></td></tr><tr><td><code>SendGain</code></td><td>트랙 ID + 라우팅 엣지 ID</td><td>dB, <span class="math-inline">-60</span>–<span class="math-inline">+12</span></td><td>엣지 <code>gain_db</code>; 없으면 유니티 0 dB</td></tr><tr><td><code>DeviceParam</code></td><td>트랙 ID + 장치 슬롯 + 파라미터 인덱스</td><td>네이티브 파라미터 단위; 모델은 범위를 선언하지 않음</td><td>현재 장치 파라미터 값</td></tr><tr><td><code>Macro</code></td><td>트랙 ID + 매크로 인덱스</td><td>정규화, <span class="math-inline">0</span>–<span class="math-inline">1</span></td><td>현재 매크로 위치</td></tr><tr><td><code>MidiCc</code></td><td>트랙 ID + 컨트롤러 번호</td><td>원시 7비트 값, <span class="math-inline">0</span>–<span class="math-inline">127</span></td><td>컨트롤러 기본값 0</td></tr></tbody></table>
+<p>“명목 표시 범위”는 기본 세로축일 뿐이다. 쓰기 클램프가 아니다: 모델은 유한
+포인트 값만 요구하고, 커브는 표시 범위를 벗어날 수 있으며 UI는 픽셀 위치만
+클램프한다. <span class="math-inline">-60</span>–<span class="math-inline">+12</span>를 “이 범위를 벗어난 값은 거부된다”로 읽지 말라.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">Song sections<br>editor&#x27;s time map</span><span class="diagram-chip">Lane points<br>tick + value + curve</span><span class="diagram-chip">Model evaluation<br>one entry point</span><span class="diagram-chip">Live monitoring<br>volume/pan; some sends</span><span class="diagram-chip">Offline export<br>all evaluable targets</span></div></figure>
+<p>곡 섹션은 자동화의 컨테이너가 아니다. Yeban에는 섹션 엔티티가 있지만 자동화
+레인은 트랙 위의 틱만 안다. 섹션을 이동, 복사, 편집해도 커브는 움직이지 않는다.
+“1절에서는 가볍게, 후렴에서는 올려서”를 쓰려면 마디 위치에 직접 포인트를
+놓아야 한다.</p>
 <h2>레인 표시 방식</h2>
-<p>어레인지먼트 보기에서 한 트랙은 여러 자동화 레인을 가질 수 있다. 한 트랙의 여러 레인은 고정된 대상 순서로 트랙 행을 같은 밴드로 나눈다; 한 대상이 한 밴드를 가지며 밴드는 겹치지 않는다. 레인은 기본으로 보인다. <code>Cmd/ Ctrl+Shift+A</code> 또는 <em>보기 <span class="math">→</span> 자동화 레인 표시/숨기기</em>로 전환한다. 메뉴 라벨은 “(A)”라고 하지만 실제 바인딩에는 <code>Shift</code>가 포함된다; 맨 <code>A</code>를 눌러도 전환되지 않는다.</p>
-<p class="table-caption">자동화 레인의 표시 방식</p><div class="table-wrap"><table><thead><tr><th>UI 요소</th><th>사실</th></tr></thead><tbody><tr><td>레인 라벨</td><td>볼륨은 “Volume”, 팬은 “Pan”, 센드는 “Send &lt;라우팅 엣지 ID&gt;”, 장치 파라미터는 파라미터 이름, 매크로는 매크로 이름, MIDI CC는 “CC &lt;번호&gt;”를 표시</td></tr><tr><td>읽기/쓰기 배지</td><td>읽기 꺼짐은 “Read off”; <code>Off</code>가 아닌 쓰기 모드는 “<span class="math">bullet</span> Write/Touch/Latch”; 둘 다 함께 나타날 수 있음</td></tr><tr><td>커브 색</td><td>읽기가 켜지면 밝게; 읽기가 꺼지면 어둡게, 하지만 포인트는 남음</td></tr><tr><td>마스터 버스</td><td>마스터 버스 트랙의 레인은 어레인지먼트에 그려지지 않음; 마스터 믹싱은 콘솔 스트립에 남음</td></tr><tr><td>빈 레인</td><td>포인트가 없는 레인은 저장되지 않음; UI는 프로젝트에 이미 존재하는 레인만 그림</td></tr></tbody></table></div>
+<p>어레인지먼트 보기에서 한 트랙은 여러 자동화 레인을 가질 수 있다. 한 트랙의
+여러 레인은 고정된 대상 순서로 트랙 행을 같은 밴드로 나눈다; 한 대상이 한
+밴드를 가지며 밴드는 겹치지 않는다. 레인은 기본으로 보인다.
+<code>Cmd/\allowbreak Ctrl+Shift+A</code> 또는
+<em>보기 STASH0 자동화 레인 표시/숨기기</em>로 전환한다. 메뉴 라벨은
+“(Cmd/Ctrl+Shift+A)”이며 실제 바인딩과 일치한다; 맨 <code>A</code>를
+눌러도 전환되지 않는다.</p>
+<table><caption>자동화 레인의 표시 방식</caption><thead><tr><th>UI 요소</th><th>사실</th></tr></thead><tbody><tr><td>레인 라벨</td><td>볼륨은 “Volume”, 팬은 “Pan”, 센드는 “Send &lt;라우팅 엣지 ID&gt;”, 장치 파라미터는 파라미터 이름, 매크로는 매크로 이름, MIDI CC는 “CC &lt;번호&gt;”를 표시</td></tr><tr><td>읽기/쓰기 배지</td><td>읽기 꺼짐은 “Read off”; <code>Off</code>가 아닌 쓰기 모드는 “<span class="math-inline">bullet</span> Write/Touch/Latch”; 둘 다 함께 나타날 수 있음</td></tr><tr><td>커브 색</td><td>읽기가 켜지면 밝게; 읽기가 꺼지면 어둡게, 하지만 포인트는 남음</td></tr><tr><td>마스터 버스</td><td>마스터 버스 트랙의 레인은 어레인지먼트에 그려지지 않음; 마스터 믹싱은 콘솔 스트립에 남음</td></tr><tr><td>빈 레인</td><td>포인트가 없는 레인은 저장되지 않음; UI는 프로젝트에 이미 존재하는 레인만 그림</td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/automation-lane-overview.png" alt="여러 자동화 레인이 보이는 어레인지먼트 보기; 볼륨, 팬, 장치 파라미터 밴드와 읽기/쓰기 배지 포함" loading="lazy"><figcaption>여러 자동화 레인이 보이는 어레인지먼트 보기; 볼륨, 팬, 장치 파라미터 밴드와 읽기/쓰기 배지 포함</figcaption></figure>
-<p>레인 밴드를 클릭하면 그 위치에 포인트를 추가하거나 편집한다: 가로 위치는 틱이 되고, 세로 위치는 레인의 유효 표시 범위 안 값이 되며, 새 포인트는 기본적으로 선형이다. 기존 포인트가 클릭 지점 8픽셀 안에 있으면 그 값이 갱신되고 원래 커브와 정체성이 보존된다; 같은 틱에 두 번째 포인트를 만들지 않는다. 이 클릭 진입점은 기존 레인의 포인트만 편집할 수 있다. 레인 생성, 포인트 드래그, 포인트 삭제, 커브 모양 변경은 할 수 없다.</p>
-<p class="table-caption">자동화 포인트의 UI 편집 진입점</p><div class="table-wrap"><table><thead><tr><th>동작</th><th>진입점</th><th>경계</th></tr></thead><tbody><tr><td>표시/숨기기</td><td><code>Cmd/ Ctrl+Shift+A</code>; 보기 메뉴</td><td>기본으로 보임; “선택 트랙만” 필터 없음</td></tr><tr><td>포인트 추가/편집</td><td>레인 밴드 안 클릭</td><td>기존 레인만; 8픽셀 안이면 같은 포인트; 새 포인트는 선형</td></tr><tr><td>포인트 삭제</td><td>UI 진입점 없음</td><td>MCP <code>removeAutomationPoint</code> 사용</td></tr><tr><td>커브 변경</td><td>UI 진입점 없음</td><td>MCP로 포인트의 <code>curve</code>를 쓰거나 프로젝트 JSON 편집</td></tr><tr><td>레인 생성</td><td>UI 진입점 없음</td><td>첫 포인트를 쓰거나(MCP <code>yeban_edit_automation</code>) 프로젝트 JSON 편집</td></tr><tr><td>읽기/쓰기 플래그</td><td>UI 진입점 없음</td><td>배지는 표시 전용; MCP <code>set Automation Lane</code>로 속성 변경</td></tr></tbody></table></div>
+<p>레인 밴드를 클릭하면 그 위치에 포인트를 추가하거나 편집한다: 가로 위치는
+틱이 되고, 세로 위치는 레인의 유효 표시 범위 안 값이 되며, 새 포인트는
+기본적으로 선형이다. 기존 포인트가 클릭 지점 8픽셀 안에 있으면 그 값이
+갱신되고 원래 커브와 정체성이 보존된다; 같은 틱에 두 번째 포인트를 만들지
+않는다. 이 클릭 진입점은 기존 레인의 포인트만 편집할 수 있다. 레인 생성,
+포인트 드래그, 포인트 삭제, 커브 모양 변경은 할 수 없다.</p>
+<table><caption>자동화 포인트의 UI 편집 진입점</caption><thead><tr><th>동작</th><th>진입점</th><th>경계</th></tr></thead><tbody><tr><td>표시/숨기기</td><td><code>Cmd/\allowbreak Ctrl+Shift+A</code>; 보기 메뉴</td><td>기본으로 보임; “선택 트랙만” 필터 없음</td></tr><tr><td>포인트 추가/편집</td><td>레인 밴드 안 클릭</td><td>기존 레인만; 8픽셀 안이면 같은 포인트; 새 포인트는 선형</td></tr><tr><td>포인트 삭제</td><td>UI 진입점 없음</td><td>MCP <code>removeAutomationPoint</code> 사용</td></tr><tr><td>커브 변경</td><td>UI 진입점 없음</td><td>MCP로 포인트의 <code>curve</code>를 쓰거나 프로젝트 JSON 편집</td></tr><tr><td>레인 생성</td><td>UI 진입점 없음</td><td>첫 포인트를 쓰거나(MCP <code>yeban_edit_automation</code>) 프로젝트 JSON 편집</td></tr><tr><td>읽기/쓰기 플래그</td><td>UI 진입점 없음</td><td>배지는 표시 전용; MCP <code>set\allowbreak Automation\allowbreak Lane</code>로 속성 변경</td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/automation-point-edit.png" alt="레인 밴드 안 클릭으로 추가한 포인트; 커브와 읽기/쓰기 배지가 보임" loading="lazy"><figcaption>레인 밴드 안 클릭으로 추가한 포인트; 커브와 읽기/쓰기 배지가 보임</figcaption></figure>
 <h2>포인트, 커브, 평가</h2>
-<p>Yeban은 샘플이나 부동소수점 초가 아니라 960 PPQ의 정수 클록을 쓴다. 흔한 변환:</p>
-<p class="table-caption">자동화 포인트의 틱 변환</p><div class="table-wrap"><table><thead><tr><th>길이</th><th>틱</th><th>4/4에서 위치</th></tr></thead><tbody><tr><td>4분음표(한 박)</td><td>960</td><td>한 마디 = 네 박 = 3{,}840틱</td></tr><tr><td>16분음표</td><td>240</td><td>한 마디 = 열여섯 16분음표</td></tr><tr><td>한 마디</td><td>3{,}840</td><td>여덟 마디 = 30{,}720틱</td></tr></tbody></table></div>
-<p>인접한 두 포인트 사이 값은 왼쪽 포인트의 커브로 보간된다. 커브는 다음 포인트를 향한 모양만 바꾸며 끝점 값을 바꾸지 않는다. 네 커브 모두 두 끝점에 정확히 닿고 오버슈트하지 않는다:</p>
-<p class="table-caption">자동화 커브; <span class="math">t</span>는 인접한 두 포인트 사이의 정규화 위치</p><div class="table-wrap"><table><thead><tr><th>직렬화 이름</th><th>정규화 가중치 <span class="math">u(t)</span></th><th>느낌/용도</th></tr></thead><tbody><tr><td><code>Linear</code></td><td><span class="math">t</span></td><td>일정 속도 페이더; 가장 흔함</td></tr><tr><td><code>Exponential</code></td><td><span class="math">t^2</span></td><td>느리다가 빠르게; “끝에서 올리기”</td></tr><tr><td><code>Logarithmic</code></td><td><span class="math">t(2-t)</span></td><td>빠르다가 느리게; “값에 도달한 뒤 유지”</td></tr><tr><td><code>SCurve</code></td><td><span class="math">t^2(3-2t)</span></td><td>양 끝은 느리고 중간은 빠름; 섹션 핸드오프</td></tr></tbody></table></div>
+<p>Yeban은 샘플이나 부동소수점 초가 아니라 960 PPQ의 정수 클록을 쓴다. 흔한
+변환:</p>
+<table><caption>자동화 포인트의 틱 변환</caption><thead><tr><th>길이</th><th>틱</th><th>4/4에서 위치</th></tr></thead><tbody><tr><td>4분음표(한 박)</td><td>960</td><td>한 마디 = 네 박 = 3,840틱</td></tr><tr><td>16분음표</td><td>240</td><td>한 마디 = 열여섯 16분음표</td></tr><tr><td>한 마디</td><td>3,840</td><td>여덟 마디 = 30,720틱</td></tr></tbody></table>
+<p>인접한 두 포인트 사이 값은 왼쪽 포인트의 커브로 보간된다. 커브는 다음
+포인트를 향한 모양만 바꾸며 끝점 값을 바꾸지 않는다. 네 커브 모두 두 끝점에
+정확히 닿고 오버슈트하지 않는다:</p>
+<table><caption>자동화 커브; <span class="math-inline">t</span>는 인접한 두 포인트 사이의 정규화 위치</caption><thead><tr><th>직렬화 이름</th><th>정규화 가중치 <span class="math-inline">u(t)</span></th><th>느낌/용도</th></tr></thead><tbody><tr><td><code>Linear</code></td><td><span class="math-inline">t</span></td><td>일정 속도 페이더; 가장 흔함</td></tr><tr><td><code>Exponential</code></td><td><span class="math-inline">t<sup>2</sup></span></td><td>느리다가 빠르게; “끝에서 올리기”</td></tr><tr><td><code>Logarithmic</code></td><td><span class="math-inline">t(2-t)</span></td><td>빠르다가 느리게; “값에 도달한 뒤 유지”</td></tr><tr><td><code>SCurve</code></td><td><span class="math-inline">t<sup>2</sup>(3-2t)</span></td><td>양 끝은 느리고 중간은 빠름; 섹션 핸드오프</td></tr></tbody></table>
 <p>경계 규칙:</p>
-<ul><li><p>첫 포인트 앞에서는 첫 값이 유지되고, 마지막 포인트 뒤에서는 마지막 값이 유지된다. 외삽은 없다.</p></li><li><p>빈 레인에는 자동화 값이 없다; 재생과 내보내기는 정적 값으로 돌아간다.</p></li><li><p>여러 포인트가 같은 틱을 공유하면 가장 큰 포인트 ID가 이긴다. UI는 기존 포인트를 갱신하므로 정상 편집은 한 틱에 중복을 만들지 않는다.</p></li><li><p>표시 범위를 벗어난 값은 모델이 보존한다; UI는 픽셀 위치만 클램프한다. 밴드 꼭대기에 닿는 커브를 보고 “값이 클램프됐다”고 추론하지 말라.</p></li></ul>
+<ul><li>첫 포인트 앞에서는 첫 값이 유지되고, 마지막 포인트 뒤에서는 마지막 값이 유지된다. 외삽은 없다.</li><li>빈 레인에는 자동화 값이 없다; 재생과 내보내기는 정적 값으로 돌아간다.</li><li>여러 포인트가 같은 틱을 공유하면 가장 큰 포인트 ID가 이긴다. UI는 기존 포인트를 갱신하므로 정상 편집은 한 틱에 중복을 만들지 않는다.</li><li>표시 범위를 벗어난 값은 모델이 보존한다; UI는 픽셀 위치만 클램프한다. 밴드 꼭대기에 닿는 커브를 보고 “값이 클램프됐다”고 추론하지 말라.</li></ul>
 <h2>읽기 스위치와 쓰기 모드</h2>
-<p>각 레인에는 독립된 두 상태가 있다: <code>readEnabled</code>와 <code>writeMode</code>. 읽기는 기본으로 켜져 있다. 끄면 평가 진입점이 “자동화 값 없음”을 반환하고 재생과 내보내기는 정적 값으로 돌아간다. 커브는 남지만 더 이상 적용되지 않는다. 쓰기는 기본 <code>Off</code>다. 녹음 버튼이 아니라 문서에 저장되는 게이트다.</p>
-<p class="table-caption">네 쓰기 모드의 설계 의미와 현재 구현; {Off</p><div class="table-wrap"><table><thead><tr><th>쓰기 모드</th><th>설계된 의미</th><th>현재 구현</th></tr></thead><tbody><tr><td><code>Off</code></td><td>녹음하지 않음</td><td>게이트 닫힘; 어떤 제스처도 포인트를 쓰지 않음</td></tr><tr><td><code>Write</code></td><td>재생 중 파라미터가 바뀔 때마다 씀</td><td>볼륨/팬/EQ 저역 게인 제스처를 놓을 때 포인트 하나만 씀; “재생 중 쓰기” 없음</td></tr><tr><td><code>Touch</code></td><td>컨트롤을 만지는 동안만 쓰고 놓으면 멈춤</td><td><code>Write</code>와 같은 릴리스 경로; 추가 분기 없음</td></tr><tr><td><code>Latch</code></td><td>명시적으로 멈출 때까지 계속 씀</td><td><code>Write</code>와 같은 릴리스 경로; “멈출 때까지 래치” 없음</td></tr></tbody></table></div>
-<p>현재 UI는 읽기/쓰기 상태를 배지로만 칠한다. 스위치, 녹음 암, 모드 선택기가 없다. <code>readEnabled</code>, <code>writeMode</code> 또는 명시적 <code>domain</code>을 바꾸려면 MCP <code>yeban_edit_notes</code>에서 <code>ops</code>에 <code>kind: "set Automation Lane"</code>을 넣는다; 레인 전체를 제거하려면 같은 모양에 <code>remove: true</code>를 쓴다. 레인을 빈 채로 만들 수는 없다: 모델은 “포인트 없음, 읽기 켜짐, Off, 오버라이드 없음”이라는 암시적 모양을 저장하지 않는다. <code>yeban_edit_automation</code>으로 첫 포인트를 쓰면 레인이 포인트와 함께 나타나고, 그다음 속성을 바꿀 수 있다.</p>
+<p>각 레인에는 독립된 두 상태가 있다: <code>readEnabled</code>와 <code>writeMode</code>.
+읽기는 기본으로 켜져 있다. 끄면 평가 진입점이 “자동화 값 없음”을 반환하고
+재생과 내보내기는 정적 값으로 돌아간다. 커브는 남지만 더 이상 적용되지 않는다.
+쓰기는 기본 <code>Off</code>다. 녹음 버튼이 아니라 문서에 저장되는 게이트다.</p>
+<table><caption>네 쓰기 모드의 설계 의미와 현재 구현; <code>Off</code>가 아닌 세 모드는 아직 분리되지 않음</caption><thead><tr><th>쓰기 모드</th><th>설계된 의미</th><th>현재 구현</th></tr></thead><tbody><tr><td><code>Off</code></td><td>녹음하지 않음</td><td>게이트 닫힘; 어떤 제스처도 포인트를 쓰지 않음</td></tr><tr><td><code>Write</code></td><td>재생 중 파라미터가 바뀔 때마다 씀</td><td>볼륨/팬/EQ 저역 게인 제스처를 놓을 때 포인트 하나만 씀; “재생 중 쓰기” 없음</td></tr><tr><td><code>Touch</code></td><td>컨트롤을 만지는 동안만 쓰고 놓으면 멈춤</td><td><code>Write</code>와 같은 릴리스 경로; 추가 분기 없음</td></tr><tr><td><code>Latch</code></td><td>명시적으로 멈출 때까지 계속 씀</td><td><code>Write</code>와 같은 릴리스 경로; “멈출 때까지 래치” 없음</td></tr></tbody></table>
+<p>현재 UI는 읽기/쓰기 상태를 배지로만 칠한다. 스위치, 녹음 암, 모드 선택기가
+없다. <code>readEnabled</code>, <code>writeMode</code> 또는 명시적 <code>domain</code>을
+바꾸려면 MCP <code>yeban_edit_notes</code>에서 <code>ops</code>에
+<code>kind: &quot;set\allowbreak Automation\allowbreak Lane&quot;</code>을 넣는다; 레인
+전체를 제거하려면 같은 모양에 <code>remove: true</code>를 쓴다. 레인을 빈 채로
+만들 수는 없다: 모델은 “포인트 없음, 읽기 켜짐, Off, 오버라이드 없음”이라는
+암시적 모양을 저장하지 않는다. <code>yeban_edit_automation</code>으로 첫
+포인트를 쓰면 레인이 포인트와 함께 나타나고, 그다음 속성을 바꿀 수 있다.</p>
 <h3>녹음은 실제로 포인트 하나를 쓴다</h3>
-<p>자동화 녹음은 재생 중에, 제스처를 놓을 때만 일어난다. 현재 정확히 세 제스처가 포인트를 쓴다:</p>
-<ol><li><p>믹서 트랙 페이더(<code>TrackVolume</code>);</p></li><li><p>믹서 트랙 팬 컨트롤(<code>TrackPan</code>);</p></li><li><p>장치 랙 EQ 저역 셸프 게인(<code>DeviceParam</code>, EQ 저역 게인 파라미터만).</p></li></ol>
-<p>놓을 때 현재 재생헤드 틱을 캡처하고 포인트 하나를 쓴다. 드래그 중간 값은 커브를 만들지 않는다. 움직임 없는 누름-놓음, 원래 값으로 되돌리는 드래그, 멈춘 재생, 없는 레인, <code>writeMode: Off</code>는 모두 아무것도 쓰지 않는다. 센드 게인 슬라이더, 매크로, MIDI CC에는 자동 녹음 경로가 없다. 센드 게인 슬라이더는 라우팅 엣지 게인을 바꾸며 <code>SendGain</code> 포인트를 쓰지 않는다.</p>
-<p>따라서 현재 빌드에서 쓰기 모드의 실용적 의미는 “이 레인이 릴리스 시 포인트 하나를 쓰도록 허용하는가”이지, 네 가지 구분된 녹음 동작이 아니다. 연속 커브는 클릭으로 포인트를 놓거나 MCP로 일괄 작성한다.</p>
+<p>자동화 녹음은 재생 중에, 제스처를 놓을 때만 일어난다. 현재 정확히 세
+제스처가 포인트를 쓴다:</p>
+<ol><li>믹서 트랙 페이더(<code>TrackVolume</code>);</li><li>믹서 트랙 팬 컨트롤(<code>TrackPan</code>);</li><li>장치 랙 EQ 저역 셸프 게인(<code>DeviceParam</code>, EQ 저역 게인 파라미터만).</li></ol>
+<p>놓을 때 현재 재생헤드 틱을 캡처하고 포인트 하나를 쓴다. 드래그 중간 값은
+커브를 만들지 않는다. 움직임 없는 누름-놓음, 원래 값으로 되돌리는 드래그,
+멈춘 재생, 없는 레인, <code>writeMode: Off</code>는 모두 아무것도 쓰지 않는다.
+센드 게인 슬라이더, 매크로, MIDI CC에는 자동 녹음 경로가 없다. 센드 게인
+슬라이더는 라우팅 엣지 게인을 바꾸며 <code>SendGain</code> 포인트를 쓰지 않는다.</p>
+<p>따라서 현재 빌드에서 쓰기 모드의 실용적 의미는 “이 레인이 릴리스 시 포인트
+하나를 쓰도록 허용하는가”이지, 네 가지 구분된 녹음 동작이 아니다. 연속
+커브는 클릭으로 포인트를 놓거나 MCP로 일괄 작성한다.</p>
 <h2>네 가지 주요 대상 쓰기</h2>
 <h3>볼륨</h3>
-<p><code>TrackVolume</code> 값은 페이더로부터의 오프셋이 아니라 절대 dB다. 자동화가 있으면 정적 <code>volume_db</code>는 커브로 대체된다; 자동화가 없을 때만 정적 값을 쓴다. 곡 전체가 <span class="math">-6</span> dB 근처에 있어야 한다면 커브에도 <span class="math">-6</span>을 쓰라; <span class="math">0</span>을 쓰고 페이더에 더해지기를 기대하지 말라.</p>
-<p>섹션 사용: 1절에서 내리고, 후렴에서 복원하고, 아웃트로에서 페이드 인한다. 4/4의 여덟 마디(30{,}720틱) 예:</p>
-<p class="table-caption">볼륨 자동화 예; 값은 절대 dB</p><div class="table-wrap"><table><thead><tr><th>틱</th><th>마디</th><th>값</th><th>의도</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math">-18</span> dB</td><td>인트로는 아주 낮게 시작</td></tr><tr><td>7{,}680</td><td>3</td><td><span class="math">-6</span> dB</td><td>1절 진입</td></tr><tr><td>15{,}360</td><td>5</td><td><span class="math">0</span> dB</td><td>후렴은 페이더 최대</td></tr><tr><td>23{,}040</td><td>7</td><td><span class="math">0</span> dB</td><td>유지</td></tr><tr><td>30{,}720</td><td>9 (끝)</td><td><span class="math">-12</span> dB</td><td>아웃트로에서 물러남</td></tr></tbody></table></div>
+<p><code>TrackVolume</code> 값은 페이더로부터의 오프셋이 아니라 절대 dB다. 자동화가
+있으면 정적 <code>volume_db</code>는 커브로 대체된다; 자동화가 없을 때만 정적
+값을 쓴다. 곡 전체가 <span class="math-inline">-6</span> dB 근처에 있어야 한다면 커브에도 <span class="math-inline">-6</span>을 쓰라;
+<span class="math-inline">0</span>을 쓰고 페이더에 더해지기를 기대하지 말라.</p>
+<p>섹션 사용: 1절에서 내리고, 후렴에서 복원하고, 아웃트로에서 페이드 인한다.
+4/4의 여덟 마디(30,720틱) 예:</p>
+<table><caption>볼륨 자동화 예; 값은 절대 dB</caption><thead><tr><th>틱</th><th>마디</th><th>값</th><th>의도</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">-18</span> dB</td><td>인트로는 아주 낮게 시작</td></tr><tr><td>7,680</td><td>3</td><td><span class="math-inline">-6</span> dB</td><td>1절 진입</td></tr><tr><td>15,360</td><td>5</td><td><span class="math-inline">0</span> dB</td><td>후렴은 페이더 최대</td></tr><tr><td>23,040</td><td>7</td><td><span class="math-inline">0</span> dB</td><td>유지</td></tr><tr><td>30,720</td><td>9 (끝)</td><td><span class="math-inline">-12</span> dB</td><td>아웃트로에서 물러남</td></tr></tbody></table>
 <h3>팬</h3>
-<p><code>TrackPan</code> 값은 <span class="math">-1</span>에서 <span class="math">+1</span>까지의 절대 위치다. 7장의 팬 법칙과 “센터 아이덴티티” 규칙을 쓴다: <span class="math">0</span>에서는 두 채널이 1로 곱해지고, 값이 센터를 벗어나면 선택된 법칙으로 떨어진다. 기본 <span class="math">-3</span> dB 법칙은 센터와 가장 작은 0 아닌 값 사이에 3.01 dB 계단이 있다. 따라서 <span class="math">0</span>에서 <span class="math">0.6</span>으로 자동화하면 커브가 센터를 떠날 때 그 계단이 생긴다; 중앙에서 매끄럽게 펼치는 데 쓰지 말라. 계단을 피하려면 섹션 동안 센터에 머물거나, 0 아닌 값에서 시작해 <span class="math">0</span>을 건너지 않는다.</p>
-<p>예: 1절에서는 센터 유지, 후렴에서 스테레오 소재를 <span class="math">pm0.6</span>으로 펼치고, 아웃트로에서 센터로 복귀:</p>
-<p class="table-caption">팬 자동화 예; 후렴에서 펼치고 아웃트로에서 센터로 복귀</p><div class="table-wrap"><table><thead><tr><th>틱</th><th>마디</th><th>값</th><th>의도</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math">0</span></td><td>인트로 센터</td></tr><tr><td>7{,}680</td><td>3</td><td><span class="math">0</span></td><td>1절도 센터</td></tr><tr><td>15{,}360</td><td>5</td><td><span class="math">+0.6</span></td><td>후렴 오른쪽으로 펼침</td></tr><tr><td>23{,}040</td><td>7</td><td><span class="math">+0.6</span></td><td>유지</td></tr><tr><td>30{,}720</td><td>9 (끝)</td><td><span class="math">0</span></td><td>센터로 복귀</td></tr></tbody></table></div>
-<p>소스가 모노라면 팬 자동화는 좌우 분포만 바꾸며 새로운 스테레오 정보를 만들지 않는다. 폭은 여전히 채널 스트립의 M/S 단계(7장)에 속한다.</p>
+<p><code>TrackPan</code> 값은 <span class="math-inline">-1</span>에서 <span class="math-inline">+1</span>까지의 절대 위치다. 7장의 팬 법칙과
+“센터 아이덴티티” 규칙을 쓴다: <span class="math-inline">0</span>에서는 두 채널이 1로 곱해지고, 값이
+센터를 벗어나면 선택된 법칙으로 떨어진다. 기본 <span class="math-inline">-3</span> dB 법칙은 센터와 가장
+작은 0 아닌 값 사이에 3.01 dB 계단이 있다. 따라서 <span class="math-inline">0</span>에서 <span class="math-inline">0.6</span>으로
+자동화하면 커브가 센터를 떠날 때 그 계단이 생긴다; 중앙에서 매끄럽게 펼치는
+데 쓰지 말라. 계단을 피하려면 섹션 동안 센터에 머물거나, 0 아닌 값에서
+시작해 <span class="math-inline">0</span>을 건너지 않는다.</p>
+<p>예: 1절에서는 센터 유지, 후렴에서 스테레오 소재를 <span class="math-inline">pm0.6</span>으로 펼치고,
+아웃트로에서 센터로 복귀:</p>
+<table><caption>팬 자동화 예; 후렴에서 펼치고 아웃트로에서 센터로 복귀</caption><thead><tr><th>틱</th><th>마디</th><th>값</th><th>의도</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">0</span></td><td>인트로 센터</td></tr><tr><td>7,680</td><td>3</td><td><span class="math-inline">0</span></td><td>1절도 센터</td></tr><tr><td>15,360</td><td>5</td><td><span class="math-inline">+0.6</span></td><td>후렴 오른쪽으로 펼침</td></tr><tr><td>23,040</td><td>7</td><td><span class="math-inline">+0.6</span></td><td>유지</td></tr><tr><td>30,720</td><td>9 (끝)</td><td><span class="math-inline">0</span></td><td>센터로 복귀</td></tr></tbody></table>
+<p>소스가 모노라면 팬 자동화는 좌우 분포만 바꾸며 새로운 스테레오 정보를 만들지
+않는다. 폭은 여전히 채널 스트립의 M/S 단계(7장)에 속한다.</p>
 <h3>센드</h3>
-<p><code>SendGain</code>은 “센드 번호 3”이 아니라 라우팅 엣지를 주소 지정한다. UI의 센드 행은 엣지 ID를 보여주지 않으며 레인 라벨이 “Send &lt;엣지 ID&gt;”를 보여준다. <code>edgeId</code>는 프로젝트 쿼리나 프로젝트 JSON에서 읽는다. 값은 엣지의 절대 게인 dB이지 정적 센드로부터의 오프셋이 아니다. 엣지의 <code>gain_db</code>가 <code>None</code>이면 정적 값은 유니티 0 dB다. 정적 센드가 <span class="math">-6</span> dB라면 첫 커브 포인트도 <span class="math">-6</span>이어야 한다; 그렇지 않으면 자동화를 켜는 순간 센드가 0 dB로 점프한다.</p>
-<p>예: 1절에서 <span class="math">-6</span> dB 유지, 후렴 첫 박에서 짧게 <span class="math">+3</span> dB 푸시, 그다음 <span class="math">-6</span>으로 복귀:</p>
-<p class="table-caption">센드 게인 자동화 예; 값은 절대 dB</p><div class="table-wrap"><table><thead><tr><th>틱</th><th>마디</th><th>값</th><th>의도</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math">-6</span> dB</td><td>정적 센드와 맞춤</td></tr><tr><td>15{,}360</td><td>5</td><td><span class="math">-6</span> dB</td><td>후렴 시작까지 유지</td></tr><tr><td>17{,}280</td><td>5.5</td><td><span class="math">-3</span> dB</td><td>짧은 푸시</td></tr><tr><td>19{,}200</td><td>6</td><td><span class="math">-6</span> dB</td><td>정적 센드로 복귀</td></tr><tr><td>30{,}720</td><td>9 (끝)</td><td><span class="math">-6</span> dB</td><td>유지</td></tr></tbody></table></div>
-<p>센드 게인 슬라이더는 <code>SendGain</code> 포인트를 쓰지 않는다; 위 커브는 레인 클릭이나 MCP로 놓아야 한다. 라이브 결과는 엣지가 실제로 오디오를 나르는지에 달려 있다. 라이브 적용이 있는 엣지는 모니터링에 적용되고, 없거나 사이드체인 전용이거나 버스에서 오거나 렌더 불가능한 트랙에서 오는 엣지는 오프라인 내보내기에만 적용된다.</p>
+<p><code>SendGain</code>은 “센드 번호 3”이 아니라 라우팅 엣지를 주소 지정한다.
+UI의 센드 행은 엣지 ID를 보여주지 않으며 레인 라벨이 “Send &lt;엣지 ID&gt;”를
+보여준다. <code>edgeId</code>는 프로젝트 쿼리나 프로젝트 JSON에서 읽는다. 값은
+엣지의 절대 게인 dB이지 정적 센드로부터의 오프셋이 아니다. 엣지의
+<code>gain_db</code>가 <code>None</code>이면 정적 값은 유니티 0 dB다. 정적 센드가
+<span class="math-inline">-6</span> dB라면 첫 커브 포인트도 <span class="math-inline">-6</span>이어야 한다; 그렇지 않으면 자동화를 켜는
+순간 센드가 0 dB로 점프한다.</p>
+<p>예: 1절에서 <span class="math-inline">-6</span> dB 유지, 후렴 첫 박에서 짧게 <span class="math-inline">+3</span> dB 푸시, 그다음 <span class="math-inline">-6</span>으로
+복귀:</p>
+<table><caption>센드 게인 자동화 예; 값은 절대 dB</caption><thead><tr><th>틱</th><th>마디</th><th>값</th><th>의도</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">-6</span> dB</td><td>정적 센드와 맞춤</td></tr><tr><td>15,360</td><td>5</td><td><span class="math-inline">-6</span> dB</td><td>후렴 시작까지 유지</td></tr><tr><td>17,280</td><td>5.5</td><td><span class="math-inline">-3</span> dB</td><td>짧은 푸시</td></tr><tr><td>19,200</td><td>6</td><td><span class="math-inline">-6</span> dB</td><td>정적 센드로 복귀</td></tr><tr><td>30,720</td><td>9 (끝)</td><td><span class="math-inline">-6</span> dB</td><td>유지</td></tr></tbody></table>
+<p>센드 게인 슬라이더는 <code>SendGain</code> 포인트를 쓰지 않는다; 위 커브는 레인
+클릭이나 MCP로 놓아야 한다. 라이브 결과는 엣지가 실제로 오디오를 나르는지에
+달려 있다. 라이브 적용이 있는 엣지는 모니터링에 적용되고, 없거나 사이드체인
+전용이거나 버스에서 오거나 렌더 불가능한 트랙에서 오는 엣지는 오프라인
+내보내기에만 적용된다.</p>
 <h3>이펙트</h3>
-<p><code>DeviceParam</code>은 “장치 슬롯 N의 파라미터 인덱스 M”을 주소 지정한다. 값은 파라미터의 네이티브 단위이며 모델은 일반 범위를 선언하지 않는다. 세로축은 명시적 레인 <code>domain</code>을 쓰거나 커브의 최소/최대에 적응한다. UI에서는 EQ 저역 셸프 게인만 드래그 가능한 파라미터 자동화 진입점이 있다; 다른 장치 파라미터는 MCP로만 쓸 수 있다.</p>
-<p>예: EQ 저역 셸프 게인(파라미터 범위 <span class="math">-18</span>–<span class="math">+18</span> dB, 기본 0 dB)을 1절에서 조금 자르고 후렴에서 조금 올림:</p>
-<p class="table-caption">EQ 저역 셸프 자동화 예; 값은 파라미터의 네이티브 dB</p><div class="table-wrap"><table><thead><tr><th>틱</th><th>마디</th><th>값</th><th>의도</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math">-2</span> dB</td><td>1절을 조금 얇게</td></tr><tr><td>15{,}360</td><td>5</td><td><span class="math">-2</span> dB</td><td>후렴 전까지 유지</td></tr><tr><td>17{,}280</td><td>5.5</td><td><span class="math">+3</span> dB</td><td>후렴에서 저역 셸프 올림</td></tr><tr><td>23{,}040</td><td>7</td><td><span class="math">+3</span> dB</td><td>유지</td></tr><tr><td>30{,}720</td><td>9 (끝)</td><td><span class="math">-2</span> dB</td><td>1절 값으로 복귀</td></tr></tbody></table></div>
+<p><code>DeviceParam</code>은 “장치 슬롯 N의 파라미터 인덱스 M”을 주소 지정한다.
+값은 파라미터의 네이티브 단위이며 모델은 일반 범위를 선언하지 않는다. 세로축은
+명시적 레인 <code>domain</code>을 쓰거나 커브의 최소/최대에 적응한다. UI에서는
+EQ 저역 셸프 게인만 드래그 가능한 파라미터 자동화 진입점이 있다; 다른 장치
+파라미터는 MCP로만 쓸 수 있다.</p>
+<p>예: EQ 저역 셸프 게인(파라미터 범위 <span class="math-inline">-18</span>–<span class="math-inline">+18</span> dB, 기본 0 dB)을 1절에서
+조금 자르고 후렴에서 조금 올림:</p>
+<table><caption>EQ 저역 셸프 자동화 예; 값은 파라미터의 네이티브 dB</caption><thead><tr><th>틱</th><th>마디</th><th>값</th><th>의도</th></tr></thead><tbody><tr><td>0</td><td>1</td><td><span class="math-inline">-2</span> dB</td><td>1절을 조금 얇게</td></tr><tr><td>15,360</td><td>5</td><td><span class="math-inline">-2</span> dB</td><td>후렴 전까지 유지</td></tr><tr><td>17,280</td><td>5.5</td><td><span class="math-inline">+3</span> dB</td><td>후렴에서 저역 셸프 올림</td></tr><tr><td>23,040</td><td>7</td><td><span class="math-inline">+3</span> dB</td><td>유지</td></tr><tr><td>30,720</td><td>9 (끝)</td><td><span class="math-inline">-2</span> dB</td><td>1절 값으로 복귀</td></tr></tbody></table>
 <figure class="manual-fig"><img src="figures/automation-device-param.png" alt="장치 랙의 EQ 저역 셸프 게인과 대응하는 장치 파라미터 레인; 둘 다 같은 슬롯 인덱스를 씀" loading="lazy"><figcaption>장치 랙의 EQ 저역 셸프 게인과 대응하는 장치 파라미터 레인; 둘 다 같은 슬롯 인덱스를 씀</figcaption></figure>
-<p>장치 파라미터 레인은 장치 정체성이 아니라 슬롯 인덱스를 저장한다. 대상 앞에 장치를 삽입하거나 삭제하면 같은 슬롯이 같은 인덱스의 다른 장치 파라미터를 가리킨다. Yeban에는 이 레인을 위한 안정적인 <code>device_id</code> 주소 지정이 없다. 장치 체인을 바꾼 뒤에는 레인의 적용 지점을 다시 확인하라.</p>
+<p>장치 파라미터 레인은 장치 정체성이 아니라 슬롯 인덱스를 저장한다. 대상 앞에
+장치를 삽입하거나 삭제하면 같은 슬롯이 같은 인덱스의 다른 장치 파라미터를
+가리킨다. Yeban에는 이 레인을 위한 안정적인 <code>device_id</code> 주소 지정이
+없다. 장치 체인을 바꾼 뒤에는 레인의 적용 지점을 다시 확인하라.</p>
 <h2>곡 섹션별 커브 설계</h2>
-<p>“섹션”을 틱 범위로 번역한 뒤, 각 변화를 어느 대상이 나를지 정한다. 모든 것을 볼륨에 쌓지 말라:</p>
-<p class="table-caption">여덟 마디 섹션 계획의 자동화 배분</p><div class="table-wrap"><table><thead><tr><th>섹션</th><th>틱 범위</th><th>주요 대상</th><th>모양</th></tr></thead><tbody><tr><td>인트로</td><td>0–7{,}680</td><td>볼륨</td><td><span class="math">-18</span>에서 <span class="math">-6</span>, 선형 또는 S 커브</td></tr><tr><td>1절</td><td>7{,}680–15{,}360</td><td>볼륨, 팬</td><td>볼륨 <span class="math">-6</span>; 팬은 센터 유지</td></tr><tr><td>후렴</td><td>15{,}360–23{,}040</td><td>볼륨, 센드, 이펙트</td><td>볼륨 0; 짧은 센드 푸시; 작은 EQ 저역 셸프 리프트</td></tr><tr><td>아웃트로</td><td>23{,}040–30{,}720</td><td>볼륨, 팬</td><td>볼륨 <span class="math">-12</span>로 복귀; 팬 센터로 복귀</td></tr></tbody></table></div>
+<p>“섹션”을 틱 범위로 번역한 뒤, 각 변화를 어느 대상이 나를지 정한다. 모든
+것을 볼륨에 쌓지 말라:</p>
+<table><caption>여덟 마디 섹션 계획의 자동화 배분</caption><thead><tr><th>섹션</th><th>틱 범위</th><th>주요 대상</th><th>모양</th></tr></thead><tbody><tr><td>인트로</td><td>0–7,680</td><td>볼륨</td><td><span class="math-inline">-18</span>에서 <span class="math-inline">-6</span>, 선형 또는 S 커브</td></tr><tr><td>1절</td><td>7,680–15,360</td><td>볼륨, 팬</td><td>볼륨 <span class="math-inline">-6</span>; 팬은 센터 유지</td></tr><tr><td>후렴</td><td>15,360–23,040</td><td>볼륨, 센드, 이펙트</td><td>볼륨 0; 짧은 센드 푸시; 작은 EQ 저역 셸프 리프트</td></tr><tr><td>아웃트로</td><td>23,040–30,720</td><td>볼륨, 팬</td><td>볼륨 <span class="math-inline">-12</span>로 복귀; 팬 센터로 복귀</td></tr></tbody></table>
 <p>워크플로:</p>
-<ol><li><p>정적 값을 먼저 설정한다: 페이더, 팬, 센드 양, 장치 파라미터가 “자동화 없음” 기준선이다.</p></li><li><p>레인을 만들려면 MCP로 첫 포인트를 써서 레인을 존재하게 한 뒤, <code>set Automation Lane</code>로 읽기/쓰기와 표시 도메인을 정한다.</p></li><li><p>어레인지먼트 보기에서 <code>Cmd/ Ctrl+Shift+A</code>로 레인이 보이는지 확인하고, 포인트를 클릭하거나 MCP로 일괄 작성한다.</p></li><li><p>녹음하려면 레인의 <code>writeMode</code>가 <code>Off</code>가 아닌지 확인하고 재생을 시작한 뒤 페이더/팬/EQ 저역 셸프를 드래그하고 놓아 포인트 하나를 쓴다.</p></li><li><p><code>yeban_edit_automation</code>에 <code>ticks</code>를 넣어 다시 읽고, <code>source</code>가 <code>automation</code>인지 <code>static</code>인지 확인한다.</p></li><li><p>내보내기 전에 읽기 스위치가 켜져 있는지 확인한다; 꺼진 레인은 내보내기에도 적용되지 않는다.</p></li></ol>
-<p>라이브 모니터링과 오프라인 내보내기는 같은 적용 지점을 갖지 않는다. 둘을 분리해 두라:</p>
-<p class="table-caption">모니터링과 내보내기에서 자동화가 적용되는 곳</p><div class="table-wrap"><table><thead><tr><th>대상</th><th>라이브 모니터링</th><th>오프라인 내보내기</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>적용</td><td>적용</td></tr><tr><td><code>TrackPan</code></td><td>적용</td><td>적용</td></tr><tr><td><code>SendGain</code></td><td>엣지가 오디오를 나를 때 적용</td><td>적용; 라이브 적용이 없는 엣지는 내보내기에만 적용</td></tr><tr><td><code>DeviceParam</code></td><td>채널 스트립 소스의 <code>output_gain_db</code>만 적용</td><td>인서트 체인 스칼라 파라미터 적용; 알 수 없는 이름은 적용 안 됨</td></tr><tr><td><code>Macro</code></td><td>적용 안 됨</td><td>적용 안 됨</td></tr><tr><td><code>MidiCc</code></td><td>적용 안 됨</td><td>적용</td></tr></tbody></table></div>
-<p>이는 “모니터링 중 EQ 저역 셸프를 돌리고 포인트를 녹음했다”가 “EQ 변화를 들었다”는 뜻이 아니라는 것이다. EQ 저역 셸프는 <code>DeviceParam</code>이며 라이브 경로에 그 자리가 없다. 포인트는 프로젝트에 기록되지만 모니터링은 그것을 실행하지 않고 내보내기는 실행한다. 이 커브를 모니터링만으로 판단하지 말고 적어도 한 번 렌더해 확인하라.</p>
+<ol><li>정적 값을 먼저 설정한다: 페이더, 팬, 센드 양, 장치 파라미터가 “자동화 없음” 기준선이다.</li><li>레인을 만들려면 MCP로 첫 포인트를 써서 레인을 존재하게 한 뒤, <code>set\allowbreak Automation\allowbreak Lane</code>로 읽기/쓰기와 표시 도메인을 정한다.</li><li>어레인지먼트 보기에서 <code>Cmd/\allowbreak Ctrl+Shift+A</code>로 레인이 보이는지 확인하고, 포인트를 클릭하거나 MCP로 일괄 작성한다.</li><li>녹음하려면 레인의 <code>writeMode</code>가 <code>Off</code>가 아닌지 확인하고 재생을 시작한 뒤 페이더/팬/EQ 저역 셸프를 드래그하고 놓아 포인트 하나를 쓴다.</li><li><code>yeban_edit_automation</code>에 <code>ticks</code>를 넣어 다시 읽고, <code>source</code>가 <code>automation</code>인지 <code>static</code>인지 확인한다.</li><li>내보내기 전에 읽기 스위치가 켜져 있는지 확인한다; 꺼진 레인은 내보내기에도 적용되지 않는다.</li></ol>
+<p>라이브 모니터링과 오프라인 내보내기는 같은 적용 지점을 갖지 않는다. 둘을
+분리해 두라:</p>
+<table><caption>모니터링과 내보내기에서 자동화가 적용되는 곳</caption><thead><tr><th>대상</th><th>라이브 모니터링</th><th>오프라인 내보내기</th></tr></thead><tbody><tr><td><code>TrackVolume</code></td><td>적용</td><td>적용</td></tr><tr><td><code>TrackPan</code></td><td>적용</td><td>적용</td></tr><tr><td><code>SendGain</code></td><td>엣지가 오디오를 나를 때 적용</td><td>적용; 라이브 적용이 없는 엣지는 내보내기에만 적용</td></tr><tr><td><code>DeviceParam</code></td><td>채널 스트립 소스의 <code>output_gain_db</code>만 적용</td><td>인서트 체인 스칼라 파라미터 적용; 알 수 없는 이름은 적용 안 됨</td></tr><tr><td><code>Macro</code></td><td>적용 안 됨</td><td>적용 안 됨</td></tr><tr><td><code>MidiCc</code></td><td>적용 안 됨</td><td>적용</td></tr></tbody></table>
+<p>이는 “모니터링 중 EQ 저역 셸프를 돌리고 포인트를 녹음했다”가 “EQ 변화를
+들었다”는 뜻이 아니라는 것이다. EQ 저역 셸프는 <code>DeviceParam</code>이며
+라이브 경로에 그 자리가 없다. 포인트는 프로젝트에 기록되지만 모니터링은
+그것을 실행하지 않고 내보내기는 실행한다. 이 커브를 모니터링만으로 판단하지
+말고 적어도 한 번 렌더해 확인하라.</p>
 <h2>아직 제공되지 않는 것과 경계</h2>
-<p class="table-caption">자동화 믹싱의 현재 경계</p><div class="table-wrap"><table><thead><tr><th>요청</th><th>Yeban의 현재 상태</th></tr></thead><tbody><tr><td>UI에서 레인 생성/삭제</td><td>포인트를 쓰거나 프로젝트를 편집하는 방법뿐; “자동화 대상 추가” 메뉴 없음</td></tr><tr><td>포인트 드래그, 영역 선택, 일괄 삭제</td><td>없음; 클릭은 포인트 하나 추가/편집만</td></tr><tr><td>포인트 커브 변경</td><td>없음; 클릭은 커브를 보존하고 새 포인트는 선형</td></tr><tr><td>읽기/쓰기 스위치와 모드 선택기</td><td>없음; 배지는 읽기 전용이며 속성은 MCP로 변경</td></tr><tr><td><code>Write</code>/<code>Touch</code>/<code>Latch</code> 분리</td><td>없음; <code>Off</code>가 아닌 세 모드 모두 릴리스 시 포인트 하나를 씀</td></tr><tr><td>연속 페이더 녹음</td><td>없음; 릴리스 하나가 포인트 하나를 씀</td></tr><tr><td>센드 게인 슬라이더 녹음</td><td>없음; 슬라이더는 정적 라우팅 게인만 바꿈</td></tr><tr><td>매크로/MIDI CC 녹음</td><td>없음</td></tr><tr><td>섹션 수준 자동화 컨테이너</td><td>없음; 커브는 트랙의 틱 축에 살고 섹션과 함께 움직이지 않음</td></tr><tr><td>마스터 버스 레인 시각화</td><td>어레인지먼트가 마스터 버스 레인을 그리지 않음</td></tr><tr><td>안정적인 장치 파라미터 정체성</td><td>없음; 레인은 슬롯 인덱스를 저장하며 체인이 바뀌면 드리프트할 수 있음</td></tr><tr><td>포인트 솎아내기/단순화</td><td>없음; 저장된 모든 포인트를 유지</td></tr></tbody></table></div>
+<table><caption>자동화 믹싱의 현재 경계</caption><thead><tr><th>요청</th><th>Yeban의 현재 상태</th></tr></thead><tbody><tr><td>UI에서 레인 생성/삭제</td><td>포인트를 쓰거나 프로젝트를 편집하는 방법뿐; “자동화 대상 추가” 메뉴 없음</td></tr><tr><td>포인트 드래그, 영역 선택, 일괄 삭제</td><td>없음; 클릭은 포인트 하나 추가/편집만</td></tr><tr><td>포인트 커브 변경</td><td>없음; 클릭은 커브를 보존하고 새 포인트는 선형</td></tr><tr><td>읽기/쓰기 스위치와 모드 선택기</td><td>없음; 배지는 읽기 전용이며 속성은 MCP로 변경</td></tr><tr><td><code>Write</code>/<code>Touch</code>/<code>Latch</code> 분리</td><td>없음; <code>Off</code>가 아닌 세 모드 모두 릴리스 시 포인트 하나를 씀</td></tr><tr><td>연속 페이더 녹음</td><td>없음; 릴리스 하나가 포인트 하나를 씀</td></tr><tr><td>센드 게인 슬라이더 녹음</td><td>없음; 슬라이더는 정적 라우팅 게인만 바꿈</td></tr><tr><td>매크로/MIDI CC 녹음</td><td>없음</td></tr><tr><td>섹션 수준 자동화 컨테이너</td><td>없음; 커브는 트랙의 틱 축에 살고 섹션과 함께 움직이지 않음</td></tr><tr><td>마스터 버스 레인 시각화</td><td>어레인지먼트가 마스터 버스 레인을 그리지 않음</td></tr><tr><td>안정적인 장치 파라미터 정체성</td><td>없음; 레인은 슬롯 인덱스를 저장하며 체인이 바뀌면 드리프트할 수 있음</td></tr><tr><td>포인트 솎아내기/단순화</td><td>없음; 저장된 모든 포인트를 유지</td></tr></tbody></table>
 <h2>레퍼런스 트랙과 믹싱 엔지니어 팁</h2>
-<p><strong>레퍼런스 트랙: Adele, “Rolling in the Deep”.</strong> 이 곡의 극적 상승의 상당 부분은 섹션별 레벨과 앰비언스 자동화에서 온다: 친밀한 1절 이야기를 위해 반주를 뒤로 당겼다가, 후렴으로 갈수록 보컬과 앙상블 에너지를 끌어올린다.</p>
-<div class="tipbox"><p><strong>Andrew Scheps 접근</strong> (출처: <em>Sound On Sound</em>와 <em>Mix With The Masters</em> 인터뷰): 과도한 정적 컴프레션으로 음악적 다이내믹을 평평하게 만들지 말고, 컴프레션이 피크를 길들이다. 그다음 볼륨 자동화를 써서 프레이즈와 후렴의 상승을 빚어라.<br> <strong>Yeban에서</strong>: 리드 보컬과 반주의 볼륨 자동화 레인을 열고, 보컬에 +0.5 +1.5 dB 후렴 리프트를 더하며, 주요 프레이즈 끝에서 이펙트 센드를 조절하라.</p></div>
+<p><strong>레퍼런스 트랙: Adele, “Rolling in the Deep”.</strong> 이 곡의 극적 상승의
+상당 부분은 섹션별 레벨과 앰비언스 자동화에서 온다: 친밀한 1절 이야기를 위해
+반주를 뒤로 당겼다가, 후렴으로 갈수록 보컬과 앙상블 에너지를 끌어올린다.</p>
+<aside class="note"><p><strong>Andrew Scheps 접근</strong> (출처: <em>Sound On Sound</em>와 <em>Mix With The Masters</em> 인터뷰): 과도한 정적 컴프레션으로 음악적 다이내믹을 평평하게 만들지 말고, 컴프레션이 피크를 길들이다. 그다음 볼륨 자동화를 써서 프레이즈와 후렴의 상승을 빚어라.<br>
+<strong>Yeban에서</strong>: 리드 보컬과 반주의 볼륨 자동화 레인을 열고, 보컬에 +0.5 +1.5 dB 후렴 리프트를 더하며, 주요 프레이즈 끝에서 이펙트 센드를 조절하라.</p></aside>
 <h2>연습</h2>
-<div class="exercise"><p class="exercise-title">연습</p><ol><li><p>네 마디 볼륨 자동화를 그려라: 1마디 정적, 2마디 상승, 3마디 하강, 4마디 정적. 재생에서 커브와 소리가 일치하는지 확인한다.</p></li><li><p>같은 섹션에서 정적 페이더와 자동화를 비교하라; 자동화가 실제로 레벨을 바꾸는지 아니면 표시만 바꾸는지 기록한다.</p></li><li><p>읽기/쓰기 스위치를 확인하라: 포인트 하나를 녹음하고 멈춘 뒤, 이후 수동 페이더 이동이 새 포인트를 쓰지 않았는지 확인한다.</p></li></ol></div>
+<aside class="note"><ol><li>네 마디 볼륨 자동화를 그려라: 1마디 정적, 2마디 상승, 3마디 하강, 4마디 정적. 재생에서 커브와 소리가 일치하는지 확인한다.</li><li>같은 섹션에서 정적 페이더와 자동화를 비교하라; 자동화가 실제로 레벨을 바꾸는지 아니면 표시만 바꾸는지 기록한다.</li><li>읽기/쓰기 스위치를 확인하라: 포인트 하나를 녹음하고 멈춘 뒤, 이후 수동 페이더 이동이 새 포인트를 쓰지 않았는지 확인한다.</li></ol></aside>
 <h2>도움말 주제 매핑</h2>
-<p class="table-caption">8장 도움말 주제 매핑</p><div class="table-wrap"><table><thead><tr><th>절</th><th>앱 내 도움말 앵커</th></tr></thead><tbody><tr><td>자동화의 층</td><td><code>automation-layers</code></td></tr><tr><td>레인 표시 방식</td><td><code>automation-lanes</code></td></tr><tr><td>포인트, 커브, 평가</td><td><code>automation-points-curves</code></td></tr><tr><td>읽기 스위치와 쓰기 모드</td><td><code>automation-read-write</code></td></tr><tr><td>녹음은 포인트 하나를 씀</td><td><code>automation-record-one-point</code></td></tr><tr><td>볼륨 자동화</td><td><code>automation-volume</code></td></tr><tr><td>팬 자동화</td><td><code>automation-pan</code></td></tr><tr><td>센드 자동화</td><td><code>automation-send</code></td></tr><tr><td>이펙트 자동화</td><td><code>automation-device-param</code></td></tr><tr><td>섹션 설계와 적용</td><td><code>automation-section-plan</code></td></tr><tr><td>현재 경계</td><td><code>automation-gaps</code></td></tr></tbody></table></div>
+<table><caption>8장 도움말 주제 매핑</caption><thead><tr><th>절</th><th>앱 내 도움말 앵커</th></tr></thead><tbody><tr><td>자동화의 층</td><td><code>automation-layers</code></td></tr><tr><td>레인 표시 방식</td><td><code>automation-lanes</code></td></tr><tr><td>포인트, 커브, 평가</td><td><code>automation-points-curves</code></td></tr><tr><td>읽기 스위치와 쓰기 모드</td><td><code>automation-read-write</code></td></tr><tr><td>녹음은 포인트 하나를 씀</td><td><code>automation-record-one-point</code></td></tr><tr><td>볼륨 자동화</td><td><code>automation-volume</code></td></tr><tr><td>팬 자동화</td><td><code>automation-pan</code></td></tr><tr><td>센드 자동화</td><td><code>automation-send</code></td></tr><tr><td>이펙트 자동화</td><td><code>automation-device-param</code></td></tr><tr><td>섹션 설계와 적용</td><td><code>automation-section-plan</code></td></tr><tr><td>현재 경계</td><td><code>automation-gaps</code></td></tr></tbody></table>
 <h2>더 읽을거리</h2>
-<ul><li><p><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Ableton 블로그: 자동화 레인과 섹션 변화 사례를 보고, 언제 얼마나 움직일지의 판단을 채워 본다.</p></li><li><p><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — Yeban 저장소: 자동화 대상, 레인, 읽기/쓰기 플래그의 실제 경계를 소스에서 확인한다.</p></li></ul>
+<ul><li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Ableton 블로그: 자동화 레인과 섹션 변화 사례를 보고, 언제 얼마나 움직일지의 판단을 채워 본다.</li><li><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — Yeban 저장소: 자동화 대상, 레인, 읽기/쓰기 플래그의 실제 경계를 소스에서 확인한다.</li></ul>
 <nav class="manual-pager"><a href="07-stereo-image.html">← 스테레오 이미지와 패닝</a><a href="09-bus-mastering.html">버스와 마스터링 입문 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="08-automation.html";

@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>내보내기와 공유 — 예반 사용자 안내서 — 夜半 Yeban</title>
+<title>내보내기와 공유 — Yeban 사용자 매뉴얼 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">예반 사용자 안내서</a> <label class="doc-lang-label">언어 / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">Yeban 사용자 매뉴얼</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -13,33 +13,49 @@
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
 <h1>내보내기와 공유</h1>
-<p>% 밤반(Yeban) 사용자 매뉴얼 — 제8장: 내보내기와 공유 (한국어) % T-FIX-1305: 영어판 ch08-export-sharing.tex를 원본으로 한 장별 번역. % 출처: app.slint 내보내기 대화상자 속성, docs/manual/06-export.md, % export_stems.rs (스템 영수증 및 매니페스트), README.md (CLI 진입점).</p>
-<h1>내보내기와 공유</h1>
 <blockquote class="classquote"><p>既以为人己愈有，既以与人己愈多。</p><cite>노자, 『도덕경』 제81장 (《道德经·第八十一章》)</cite><p class="gloss">번역: “남을 위할수록 자신은 더욱 풍요로워지고, 남에게 베풀수록 자신은 더욱 많아진다.” 내보내기와 공유는 작품을 다른 이의 손에 건네는 일이다. 많이 나눌수록 얻는 것도 많아진다.</p></blockquote>
-<p>곡이 완성되면 Yeban 밖으로 내보내야 한다. 다른 환경에서 믹싱하거나 마스터링하기 위해서일 수도 있고, 단순히 재생 가능한 파일로 남기기 위해서일 수도 있다. 이 장에서는 각 내보내기 경로가 무엇을 생성하고 그 결과를 어떻게 검증하는지 다룬다. 단순히 “완료”라는 단어만으로는 올바르게 내보내졌다고 단정할 수 없기 때문이다.</p>
+<p>곡이 완성되면 Yeban 밖으로 내보내야 한다. 다른 환경에서 믹싱하거나 마스터링하기 위해서일 수도 있고,
+단순히 재생 가능한 파일로 남기기 위해서일 수도 있다. 이 장에서는 각 내보내기 경로가 무엇을 생성하고
+그 결과를 어떻게 검증하는지 다룬다. 단순히 “완료”라는 단어만으로는 올바르게 내보내졌다고 단정할 수 없기 때문이다.</p>
 <h2>WAV 내보내기</h2>
 <h3>전체 믹스 내보내기</h3>
-<p>「파일 <span class="math">→</span> 오디오 내보내기 (WAV)...」(File <span class="math">→</span> Export Audio (WAV)...)는 곡 전체를 하나의 WAV 파일로 믹스다운한다. 대화상자에서는 다음 옵션을 설정할 수 있다.</p>
-<ul><li><p><strong>출력 경로</strong>: Ctrl+O로 찾아볼 수 있다.</p></li><li><p><strong>샘플 레이트</strong>: 직접 지정할 수 있으며, 기본값은 프로젝트를 따른다(<code>auto</code>로 표시).</p></li><li><p><strong>비트 뎁스</strong>: 기본값은 24비트이다.</p></li><li><p><strong>길이(내보내기 길이)</strong>: 초 단위로 지정한다.</p></li><li><p><strong>마스터 리미터</strong>: 기본값은 꺼짐이다. 켜면 렌더링 시 버스에서 피크 리미팅을 적용해 클리핑을 방지한다.</p></li></ul>
+<p>「파일 <span class="math-inline">→</span> 오디오 내보내기 (WAV)...」(File <span class="math-inline">→</span> Export Audio (WAV)...)는 곡 전체를 하나의 WAV 파일로
+믹스다운한다. 대화상자에서는 다음 옵션을 설정할 수 있다.</p>
+<ul><li><strong>출력 경로</strong>: Ctrl+O로 찾아볼 수 있다.</li><li><strong>샘플 레이트</strong>: 직접 지정할 수 있으며, 기본값은 프로젝트를 따른다(<code>auto</code>로 표시).</li><li><strong>비트 뎁스</strong>: 기본값은 24비트이다.</li><li><strong>길이(내보내기 길이)</strong>: 초 단위로 지정한다.</li><li><strong>마스터 리미터</strong>: 기본값은 꺼짐이다. 켜면 렌더링 시 버스에서 피크 리미팅을 적용해 클리핑을 방지한다.</li></ul>
 <figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자" loading="lazy"><figcaption>출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자</figcaption></figure>
 <h3>내보내기 영수증 읽기</h3>
-<p>내보내기 영수증(receipt)은 실측값을 제공한다. 프레임 수, 트루 피크(true peak), 리미터의 작동량, 그리고 출력 위치가 여기에 포함된다. 이 수치들은 입력 필드를 그대로 복사한 것이 아니라 실제 렌더링에서 측정된 값이다. 리미터가 켜져 있었는지, 클리핑이 발생했는지는 추측하지 말고 영수증에서 확인해야 한다.</p>
+<p>내보내기 영수증(receipt)은 실측값을 제공한다. 프레임 수, 트루 피크(true peak), 리미터의 작동량, 그리고
+출력 위치가 여기에 포함된다. 이 수치들은 입력 필드를 그대로 복사한 것이 아니라 실제 렌더링에서 측정된 값이다.
+리미터가 켜져 있었는지, 클리핑이 발생했는지는 추측하지 말고 영수증에서 확인해야 한다.</p>
 <h2>스템 내보내기</h2>
 <h3>스템을 사용하는 경우</h3>
-<p>「파일 <span class="math">→</span> 스템 내보내기...」(File <span class="math">→</span> Export Stems...)는 다른 프로그램에서 믹싱하거나 마스터링할 수 있도록 각 소스 노드 트랙을 개별 WAV 파일로 렌더링한다. 마스터 버스는 파일을 생성하지 않지만 건너뛴 목록(skipped list)에 이름이 표시된다. 이는 트랙이 누락된 것이 아니다.</p>
-<p>내보내기는 백그라운드 스레드에서 실행되므로 인터페이스의 반응성이 유지된다. 작업이 끝나면 상태 메시지에 기록된 스템 수, 건너뛴 수, 출력 위치가 보고된다. 각 스템은 프로젝트의 샘플 레이트를 따르는 32-bit Float WAV이며, 파일 이름 앞에 번호 접두사가 붙는다. 출력 디렉터리의 <code>stems-manifest.json</code> 색인에는 각 파일의 트랙 ID, 이름, 바이트 수, 해시가 기록된다.</p>
-<figure class="fig-placeholder">[그림: 기록된 스템 수, 건너뛴 수, 출력 디렉터리를 보여주는 스템 내보내기 완료 메시지]</figure>
+<p>「파일 <span class="math-inline">→</span> 스템 내보내기...」(File <span class="math-inline">→</span> Export Stems...)는 다른 프로그램에서 믹싱하거나 마스터링할 수 있도록
+각 소스 노드 트랙을 개별 WAV 파일로 렌더링한다. 마스터 버스는 파일을 생성하지 않지만 건너뛴 목록(skipped list)에
+이름이 표시된다. 이는 트랙이 누락된 것이 아니다.</p>
+<p>내보내기는 백그라운드 스레드에서 실행되므로 인터페이스의 반응성이 유지된다. 작업이 끝나면 상태 메시지에
+기록된 스템 수, 건너뛴 수, 출력 위치가 보고된다. 각 스템은 프로젝트의 샘플 레이트를 따르는 32-bit Float WAV이며,
+파일 이름 앞에 번호 접두사가 붙는다. 출력 디렉터리의 <code>stems-manifest.json</code> 색인에는 각 파일의 트랙 ID,
+이름, 바이트 수, 해시가 기록된다.</p>
+<figure class="fig-placeholder" data-missing-screenshot="ch08-stems-toast"><div class="fig-placeholder-title">[图见 PDF 版]</div><figcaption>기록된 스템 수, 건너뛴 수, 출력 디렉터리를 보여주는 스템 내보내기 완료 메시지</figcaption><p class="fig-reason">Screenshot unavailable: stems export does not yet expose a dedicated visible UI toast (tracked as blocked in SCREENSHOT-STATUS.md).</p></figure>
 <h3>단순한 “완료”가 아니라 영수증을 확인하기</h3>
-<p>스템 영수증은 <code>exported-stems:</code> 요약 줄로 시작하며, 그 뒤에 각 스템과 건너뛴 트랙이 한 줄씩 이어진다. 트랙 단위의 “건너뜀” 횟수뿐만 아니라 <strong>오디오 클립</strong> 차원의 렌더링/건너뜀 횟수도 확인해야 한다. 어떤 스템 안의 오디오 클립이 모두 건너뛰어졌다면, 메시지는 단순히 “스템 완료”라고만 표시하는 대신 경고로 격하되어야 한다. “완료”가 표시되더라도 영수증의 클립 수를 교차 확인하는 습관을 들이는 것이 좋다.</p>
-<figure class="fig-placeholder">[도해: 내보내기 흐름: 경로 선택 <span class="math">→</span> 옵션 설정 <span class="math">→</span> 렌더링 <span class="math">→</span> 기록 <span class="math">→</span> 영수증으로 검증]</figure>
-<p>CLI에서도 스템을 내보낼 수 있다. <code>yeban-app –open X.yeban –export-stems stems/</code>를 실행하면 창을 열거나 MCP 세션을 만들지 않고도 GUI와 동일한 영수증 규약으로 내보내기가 수행된다.</p>
+<p>스템 영수증은 <code>exported-stems:</code> 요약 줄로 시작하며, 그 뒤에 각 스템과 건너뛴 트랙이 한 줄씩 이어진다.
+트랙 단위의 “건너뜀” 횟수뿐만 아니라 <strong>오디오 클립</strong> 차원의 렌더링/건너뜀 횟수도 확인해야 한다.
+어떤 스템 안의 오디오 클립이 모두 건너뛰어졌다면, 메시지는 단순히 “스템 완료”라고만 표시하는 대신 경고로
+격하되어야 한다. “완료”가 표시되더라도 영수증의 클립 수를 교차 확인하는 습관을 들이는 것이 좋다.</p>
+<figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">경로 선택</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">옵션 설정</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">백그라운드 렌더</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">기록 + manifest</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">영수증으로 검증</span></div><figcaption>내보내기 흐름: 경로 선택 <span class="math-inline">→</span> 옵션 설정 <span class="math-inline">→</span> 렌더링 <span class="math-inline">→</span> 기록 <span class="math-inline">→</span> 영수증으로 검증</figcaption></figure>
+<p>CLI에서도 스템을 내보낼 수 있다. <code>yeban-app --open X.yeban --export-stems stems/</code>를 실행하면
+창을 열거나 MCP 세션을 만들지 않고도 GUI와 동일한 영수증 규약으로 내보내기가 수행된다.</p>
 <h2>프로젝트 패키징과 아카이빙</h2>
-<p><code>.yeban</code> 파일 자체가 패키지이다. 트랙, 클립, 노트, 디바이스 체인과 사용된 소재가 모두 하나의 컨테이너에 담기며, 저장은 원자적으로 이루어진다(제2장 참조). 따라서 “프로젝트를 공유한다”는 것은 보통 이 파일과 그가 참조하는 에셋을 함께 건네는 것을 뜻한다. 에셋 풀은 콘텐츠 해시로 주소가 지정되므로 다른 환경에서 열어도 무음으로 변하지 않는다.</p>
-<p>「진단 <span class="math">→</span> 프로젝트 진단 보고서 패키지 내보내기」(Diagnostics <span class="math">→</span> Export Project Diagnostic Bundle)는 작품 오디오가 아니라 문제 해결용 번들을 생성한다. 손상된 프로젝트의 점검을 요청할 때 이를 첨부하면 된다.</p>
+<p><code>.yeban</code> 파일 자체가 패키지이다. 트랙, 클립, 노트, 디바이스 체인과 사용된 소재가 모두 하나의 컨테이너에
+담기며, 저장은 원자적으로 이루어진다(제2장 참조). 따라서 “프로젝트를 공유한다”는 것은 보통 이 파일과
+그가 참조하는 에셋을 함께 건네는 것을 뜻한다. 에셋 풀은 콘텐츠 해시로 주소가 지정되므로 다른 환경에서 열어도
+무음으로 변하지 않는다.</p>
+<p>「진단 <span class="math-inline">→</span> 프로젝트 진단 보고서 패키지 내보내기」(Diagnostics <span class="math-inline">→</span> Export Project Diagnostic Bundle)는
+작품 오디오가 아니라 문제 해결용 번들을 생성한다. 손상된 프로젝트의 점검을 요청할 때 이를 첨부하면 된다.</p>
 <h2>도움말 토픽 매핑</h2>
-<p class="table-caption">이 장의 절 <span class="math">→</span> 앱 내 도움말 앵커</p><div class="table-wrap"><table><thead><tr><th>절</th><th>도움말 토픽</th></tr></thead><tbody><tr><td>전체 믹스 / 대화상자 옵션</td><td><code>export-wav-dialog</code></td></tr><tr><td>WAV 영수증 읽기</td><td><code>export-wav-receipt</code></td></tr><tr><td>스템을 사용하는 경우</td><td><code>export-stems-purpose</code></td></tr><tr><td>단순한 “완료”가 아니라 영수증 확인하기</td><td><code>export-stems-receipt</code></td></tr><tr><td>프로젝트 패키징과 아카이빙</td><td><code>export-project-archive</code></td></tr></tbody></table></div>
-<p>{이 장을 마치면 할 수 있는 것} 알맞은 내보내기 경로를 선택하고, 대화상자 옵션을 설정하며, 영수증(클립 수 포함)으로 출력을 검증하고, 진단 번들이 작품 오디오가 아님을 이해할 수 있다.</p>
-<p>{실습 과제} 리미터를 켠 상태로 전체 믹스 WAV를 내보내고 영수증에서 프레임 수와 트루 피크를 읽어 보자. 이어서 스템을 내보낸 뒤 <code>stems-manifest.json</code>과 파일 이름 및 바이트 수를 대조하고, 영수증에서 렌더링/건너뜀 오디오 클립 수를 찾아보자. 마지막으로 같은 프로젝트를 CLI에서 스템으로 내보내고 두 경로의 오디오 샘플을 비교해 보자.</p>
+<table><caption>이 장의 절 <span class="math-inline">→</span> 앱 내 도움말 앵커</caption><thead><tr><th>절</th><th>도움말 토픽</th></tr></thead><tbody><tr><td>전체 믹스 / 대화상자 옵션</td><td><code>export-wav-dialog</code></td></tr><tr><td>WAV 영수증 읽기</td><td><code>export-wav-receipt</code></td></tr><tr><td>스템을 사용하는 경우</td><td><code>export-stems-purpose</code></td></tr><tr><td>단순한 “완료”가 아니라 영수증 확인하기</td><td><code>export-stems-receipt</code></td></tr><tr><td>프로젝트 패키징과 아카이빙</td><td><code>export-project-archive</code></td></tr></tbody></table>
+<p><strong>이 장을 마치면 할 수 있는 것</strong> 알맞은 내보내기 경로를 선택하고, 대화상자 옵션을 설정하며, 영수증(클립 수 포함)으로 출력을 검증하고, 진단 번들이 작품 오디오가 아님을 이해할 수 있다.</p>
+<p><strong>실습 과제</strong> 리미터를 켠 상태로 전체 믹스 WAV를 내보내고 영수증에서 프레임 수와 트루 피크를 읽어 보자. 이어서 스템을 내보낸 뒤 <code>stems-manifest.json</code>과 파일 이름 및 바이트 수를 대조하고, 영수증에서 렌더링/건너뜀 오디오 클립 수를 찾아보자. 마지막으로 같은 프로젝트를 CLI에서 스템으로 내보내고 두 경로의 오디오 샘플을 비교해 보자.</p>
 <nav class="manual-pager"><a href="ch07-mixer-overview.html">← 믹서 개요</a><a href="ch09-shortcuts.html">단축키 및 명령 레퍼런스 →</a></nav>
 </main><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch08-export-sharing.html";

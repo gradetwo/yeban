@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Стереообраз и панорамирование — Микширование — 夜半 Yeban</title>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Стереообраз и панорамирование — Сведение и мастеринг в Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
 <body><main class="manual-page">
-<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Микширование</a> <label class="doc-lang-label">Язык / Language <select id="doc-lang"><option value="zh">中文</option>
+<nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Сведение и мастеринг в Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
 <option value="pt-BR">Português (Brasil)</option>
@@ -11,381 +12,76 @@
 <option value="ko">한국어</option>
 <option value="de">Deutsch</option>
 <option value="ja">日本語</option></select></label></nav>
-<h1 id="стереообраз-и-панорамирование">Стереообраз и панорамирование</h1>
-<blockquote>
-<p>有无相生，难易相成，长短相形，高下相倾，音声相和，前后相随。<br />
-<em>《老子·第二章》 / Laozi, Chapter 2</em><br />
-Бытие и небытие порождают друг друга; длинное и короткое определяют друг друга; высокое и низкое опираются друг на друга; звук и голос гармонируют; переднее и заднее следуют друг за другом. Стерео — отношение: левое значит что-то только против правого.</p>
-</blockquote>
+<h1>Стереообраз и панорамирование</h1>
+<blockquote class="classquote"><p>有无相生，难易相成，长短相形，高下相倾，音声相和，前后相随。</p><cite>《老子·第二章》 / Laozi, Chapter 2</cite><p class="gloss">Бытие и небытие порождают друг друга; длинное и короткое определяют друг друга; высокое и низкое опираются друг на друга; звук и голос гармонируют; переднее и заднее следуют друг за другом. Стерео — отношение: левое значит что-то только против правого.</p></blockquote>
 <p>Pan отвечает «где этот звук помещён слева или справа», стереоширина — «насколько далеко друг от друга его две стороны», а моносовместимость — «сколько остаётся после суммирования левого и правого каналов». Эти три часто сваливают в одну ручку «образа», но в Yeban они живут на разных слоях: панорама трека у источника, ширина в M/S-ступени канальной полосы, сужение низа в mono-maker полосы и моно-проверка в мониторном пути контрольной комнаты. Эта глава следует этим четырём слоям и отмечает управления, которых нет.</p>
-<h2 id="три-разных-слоя">Три разных слоя</h2>
+<h2>Три разных слоя</h2>
 <p>В Yeban нет одного глобального управления образом. Есть три независимых семейства параметров:</p>
-<div class="center">
-<table style="width:88%;">
-<colgroup>
-<col style="width: 17%" />
-<col style="width: 31%" />
-<col style="width: 40%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Слой</th>
-<th style="text-align: left;">Параметр / вход</th>
-<th style="text-align: left;">Область и граница</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Трек</td>
-<td style="text-align: left;"><code>TrackV3.pan</code>, ячейка панорамы каждой полосы микшера</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math>; у каждого трека, шины и мастера своя; можно автоматизировать как <code>TrackPan</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Канальная полоса</td>
-<td style="text-align: left;"><code>strip_width</code>, <code>mono_below_hz</code>, <code>ms_mid_*</code></td>
-<td style="text-align: left;">Существует только когда у трека есть канальная полоса; не ручка ширины рядом с фейдером</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Регион SFZ</td>
-<td style="text-align: left;"><code>pan</code>, <code>width</code>, <code>position</code></td>
-<td style="text-align: left;">На регион сэмплера; только в файле SFZ, без редактора в интерфейсе</td>
-</tr>
-</tbody>
-</table>
-</div>
+<table><caption>Три слоя параметров образа в Yeban</caption><thead><tr><th>Слой</th><th>Параметр / вход</th><th>Область и граница</th></tr></thead><tbody><tr><td>Трек</td><td><code>TrackV3.pan</code>, ячейка панорамы каждой полосы микшера</td><td><span class="math-inline">-1</span>–<span class="math-inline">+1</span>; у каждого трека, шины и мастера своя; можно автоматизировать как <code>TrackPan</code></td></tr><tr><td>Канальная полоса</td><td><code>strip_width</code>, <code>mono_below_hz</code>, <code>ms_mid_*</code></td><td>Существует только когда у трека есть канальная полоса; не ручка ширины рядом с фейдером</td></tr><tr><td>Регион SFZ</td><td><code>pan</code>, <code>width</code>, <code>position</code></td><td>На регион сэмплера; только в файле SFZ, без редактора в интерфейсе</td></tr></tbody></table>
 <p>Панорама трека двигает весь трек влево или вправо; ширина канальной полосы расширяет или сжимает его левые/правые компоненты; панорама региона SFZ помещает определённый срез сэмплированного инструмента. Их можно комбинировать, но одно не может делать работу другого.</p>
-<div class="center">
-<blockquote>
-<p><em>Векторный рисунок доступен в PDF-издании.</em></p>
-</blockquote>
-</div>
-<figure class="manual-fig">
-<img src="figures/mixer-pan-strip.png" />
-<figcaption>В полосе микшера выбран трек; ячейка панорамы показывает C или L50/R50, а значения фейдера и панорамы видны.</figcaption>
-</figure>
-<h2 id="панорама-трека-и-четыре-закона-панорамирования">Панорама трека и четыре закона панорамирования</h2>
-<p>Панорама трека ограничена <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math>: <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">-1</annotation></semantics></math> — жёстко влево, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> — центр, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math> — жёстко вправо. Интерфейс преобразует целое в тысячных в показания вроде <code>C</code>, <code>L50</code> и <code>R50</code>: центр показывает <code>C</code>, отрицательные значения — <code>L</code> плюс целый процент, положительные — <code>R</code> плюс процент. Ячейка панорамы полосы микшера, инспектор и аранжировка делят одно значение.</p>
+<figure class="manual-diagram"><div class="diagram-labels"><span class="diagram-chip">source: audio clip<br>or SFZ region</span><span class="diagram-chip">track pan<br><span class="math-inline"><span class="math-text">pan</span>=-1..+1</span></span><span class="diagram-chip">channel strip<br>width/mid/mono</span><span class="diagram-chip">bus and master<br>their own pan</span><span class="diagram-chip">control room<br>MONO/SIDE/DIM</span><span class="diagram-chip">audio output<br>export bypasses monitor</span><span class="diagram-chip">SFZ region image<br>pan→width→position</span></div></figure>
+<figure class="manual-fig"><img src="figures/mixer-pan-strip.png" alt="В полосе микшера выбран трек; ячейка панорамы показывает C или L50/R50, а значения фейдера и панорамы видны." loading="lazy"><figcaption>В полосе микшера выбран трек; ячейка панорамы показывает C или L50/R50, а значения фейдера и панорамы видны.</figcaption></figure>
+<h2>Панорама трека и четыре закона панорамирования</h2>
+<p>Панорама трека ограничена <span class="math-inline">-1</span>–<span class="math-inline">+1</span>: <span class="math-inline">-1</span> — жёстко влево, <span class="math-inline">0</span> — центр, <span class="math-inline">+1</span> — жёстко вправо. Интерфейс преобразует целое в тысячных в показания вроде <code>C</code>, <code>L50</code> и <code>R50</code>: центр показывает <code>C</code>, отрицательные значения — <code>L</code> плюс целый процент, положительные — <code>R</code> плюс процент. Ячейка панорамы полосы микшера, инспектор и аранжировка делят одно значение.</p>
 <p>Pan — не простая пара левого/правого усиления. Он следует проектному <code>audio_config.pan_law</code>. В Yeban четыре закона:</p>
-<div class="center">
-<table style="width:88%;">
-<colgroup>
-<col style="width: 30%" />
-<col style="width: 22%" />
-<col style="width: 20%" />
-<col style="width: 16%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Сериализованное имя</th>
-<th style="text-align: left;">Кривая</th>
-<th style="text-align: left;">Центр кривой (до правила тождества)</th>
-<th style="text-align: left;">Уровень центра</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>Linear</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mn>1</mn><mo>−</mo><mi>p</mi></mrow><annotation encoding="application/x-tex">L=1-p</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>R</mi><mo>=</mo><mi>p</mi></mrow><annotation encoding="application/x-tex">R=p</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>p</mi><mo>=</mo><mrow><mo stretchy="true" form="prefix">(</mo><mi>p</mi><mi>a</mi><mi>n</mi><mo>+</mo><mn>1</mn><mo stretchy="true" form="postfix">)</mo></mrow><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">p=(pan+1)/2</annotation></semantics></math></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><mn>0.5</mn><mo>,</mo><mn>0.5</mn><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(0.5,0.5)</annotation></semantics></math></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6.02</mn></mrow><annotation encoding="application/x-tex">-6.02</annotation></semantics></math> dB</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>ConstantPowerMinus3dB</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><mo>cos</mo><mi>θ</mi></mrow><annotation encoding="application/x-tex">L=\cos\theta</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>R</mi><mo>=</mo><mo>sin</mo><mi>θ</mi></mrow><annotation encoding="application/x-tex">R=\sin\theta</annotation></semantics></math></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><msqrt><mn>2</mn></msqrt><mi>/</mi><mn>2</mn><mo>,</mo><msqrt><mn>2</mn></msqrt><mi>/</mi><mn>2</mn><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(\sqrt2/2,\sqrt2/2)</annotation></semantics></math></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3.01</mn></mrow><annotation encoding="application/x-tex">-3.01</annotation></semantics></math> dB</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>ConstantPowerMinus4_5dB</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><msup><mo>cos</mo><mi>α</mi></msup><mi>θ</mi></mrow><annotation encoding="application/x-tex">L=\cos^{\alpha}\theta</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>R</mi><mo>=</mo><msup><mo>sin</mo><mi>α</mi></msup><mi>θ</mi></mrow><annotation encoding="application/x-tex">R=\sin^{\alpha}\theta</annotation></semantics></math></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><mn>0.5957</mn><mo>,</mo><mn>0.5957</mn><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(0.5957,0.5957)</annotation></semantics></math></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4.50</mn></mrow><annotation encoding="application/x-tex">-4.50</annotation></semantics></math> dB</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>ConstantPowerMinus6dB</code></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>=</mo><msup><mo>cos</mo><mn>2</mn></msup><mi>θ</mi></mrow><annotation encoding="application/x-tex">L=\cos^2\theta</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>R</mi><mo>=</mo><msup><mo>sin</mo><mn>2</mn></msup><mi>θ</mi></mrow><annotation encoding="application/x-tex">R=\sin^2\theta</annotation></semantics></math></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><mn>0.5</mn><mo>,</mo><mn>0.5</mn><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(0.5,0.5)</annotation></semantics></math></td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6.02</mn></mrow><annotation encoding="application/x-tex">-6.02</annotation></semantics></math> dB</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>По умолчанию <code>ConstantPowerMinus3dB</code>: сумма энергий левого и правого равна ровно единице, поэтому свип панорамы не сжимает общую энергию. Линейный закон держит сумму амплитуд равной единице и теряет 6 dB в центре; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4.5</mn></mrow><annotation encoding="application/x-tex">-4.5</annotation></semantics></math> dB и <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB — две другие кривые постоянной мощности. Поле проекта принимает четыре сериализованных имени выше, но в текущем интерфейсе нет селектора закона панорамы; меняйте <code>audio_config.pan_law</code> прямо в JSON проекта и учитывайте, что у MCP сейчас нет писателя для него.</p>
-<h3 id="тождество-центра-и-шаг-3-db">Тождество центра и шаг 3 dB</h3>
+<table><caption>Четыре закона панорамирования; <span class="math-inline">θ=(pan+1)π/4</span>, <span class="math-inline">α=0.45/log<sub>10</sub>2approx1.4948677</span></caption><thead><tr><th>Сериализованное имя</th><th>Кривая</th><th>Центр кривой (до правила тождества)</th><th>Уровень центра</th></tr></thead><tbody><tr><td><code>Linear</code></td><td><span class="math-inline">L=1-p</span>, <span class="math-inline">R=p</span>, <span class="math-inline">p=(pan+1)/2</span></td><td><span class="math-inline">(0.5,0.5)</span></td><td><span class="math-inline">-6.02</span> dB</td></tr><tr><td><code>ConstantPower\allowbreak Minus3dB</code></td><td><span class="math-inline">L=cosθ</span>, <span class="math-inline">R=sinθ</span></td><td><span class="math-inline">(√2/2,√2/2)</span></td><td><span class="math-inline">-3.01</span> dB</td></tr><tr><td><code>ConstantPower\allowbreak Minus4_5dB</code></td><td><span class="math-inline">L=cos<sup>α</sup>θ</span>, <span class="math-inline">R=sin<sup>α</sup>θ</span></td><td><span class="math-inline">(0.5957,0.5957)</span></td><td><span class="math-inline">-4.50</span> dB</td></tr><tr><td><code>ConstantPower\allowbreak Minus6dB</code></td><td><span class="math-inline">L=cos<sup>2</sup>θ</span>, <span class="math-inline">R=sin<sup>2</sup>θ</span></td><td><span class="math-inline">(0.5,0.5)</span></td><td><span class="math-inline">-6.02</span> dB</td></tr></tbody></table>
+<p>По умолчанию <code>ConstantPower\allowbreak Minus3dB</code>: сумма энергий левого и правого равна ровно единице, поэтому свип панорамы не сжимает общую энергию. Линейный закон держит сумму амплитуд равной единице и теряет 6 dB в центре; <span class="math-inline">-4.5</span> dB и <span class="math-inline">-6</span> dB — две другие кривые постоянной мощности. Поле проекта принимает четыре сериализованных имени выше, но в текущем интерфейсе нет селектора закона панорамы; меняйте <code>audio_config.pan_law</code> прямо в JSON проекта и учитывайте, что у MCP сейчас нет писателя для него.</p>
+<h3>Тождество центра и шаг 3 dB</h3>
 <p>В точном центре Yeban не использует центр кривой. Он использует тождество:</p>
-<div class="center">
-<p><code>centered_pan_gains(pan, law)</code>: <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mtext mathvariant="monospace">𝚙𝚊𝚗</mtext><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\texttt{pan}=0</annotation></semantics></math> или не конечное <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>⇒</mo><mrow><mo stretchy="true" form="prefix">(</mo><mn>1.0</mn><mo>,</mo><mn>1.0</mn><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">\Rightarrow (1.0,1.0)</annotation></semantics></math>; иначе <code>pan_gains</code>.</p>
-</div>
-<p>Поэтому трек с показанием <code>C</code> умножает обе стороны на единицу, и мониторинг и экспорт совпадают бит в бит. Как только панорама покидает центр, она попадает на выбранную кривую. Для закона по умолчанию <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>3</mn></mrow><annotation encoding="application/x-tex">-3</annotation></semantics></math> dB, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">p</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">n</mi></mrow><mo>=</mo><mo>±</mo><mi>ϵ</mi></mrow><annotation encoding="application/x-tex">\mathrm{pan}=\pm\epsilon</annotation></semantics></math> даёт около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.7071</mn><annotation encoding="application/x-tex">0.7071</annotation></semantics></math> на каждой стороне, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>3.01</mn><annotation encoding="application/x-tex">3.01</annotation></semantics></math> dB ниже центра; шаг <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>6.02</mn><annotation encoding="application/x-tex">6.02</annotation></semantics></math> dB для линейного закона, около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>4.50</mn><annotation encoding="application/x-tex">4.50</annotation></semantics></math> dB для <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>4.5</mn></mrow><annotation encoding="application/x-tex">-4.5</annotation></semantics></math> dB и <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>6.02</mn><annotation encoding="application/x-tex">6.02</annotation></semantics></math> dB для <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>6</mn></mrow><annotation encoding="application/x-tex">-6</annotation></semantics></math> dB. Это существующий контракт Yeban, а не опечатка: центр должен совпадать с офлайн-случаем «панорама не тронута», и цена — слышимый шаг между точным центром и крошечной ненулевой панорамой.</p>
-<p>Показание интерфейса округляется до тысячных, поэтому очень маленькая ненулевая панорама может отображаться как <code>C</code>, хотя обработка уже следует кривой. Не выводите «тождество» из отображаемого <code>C</code>; чтобы сбросить точно, запишите значение обратно в <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>.</p>
-<h3 id="треки-шины-и-автоматизация">Треки, шины и автоматизация</h3>
+<p><code>centered_pan_gains(pan, law)</code>:
+<span class="math-inline">textttpan=0</span> или не конечное <span class="math-inline">⇒ (1.0,1.0)</span>; иначе <code>pan_gains</code>.</p>
+<p>Поэтому трек с показанием <code>C</code> умножает обе стороны на единицу, и мониторинг и экспорт совпадают бит в бит. Как только панорама покидает центр, она попадает на выбранную кривую. Для закона по умолчанию <span class="math-inline">-3</span> dB, <span class="math-inline"><span class="math-text">pan</span>=±ε</span> даёт около <span class="math-inline">0.7071</span> на каждой стороне, <span class="math-inline">3.01</span> dB ниже центра; шаг <span class="math-inline">6.02</span> dB для линейного закона, около <span class="math-inline">4.50</span> dB для <span class="math-inline">-4.5</span> dB и <span class="math-inline">6.02</span> dB для <span class="math-inline">-6</span> dB. Это существующий контракт Yeban, а не опечатка: центр должен совпадать с офлайн-случаем «панорама не тронута», и цена — слышимый шаг между точным центром и крошечной ненулевой панорамой.</p>
+<p>Показание интерфейса округляется до тысячных, поэтому очень маленькая ненулевая панорама может отображаться как <code>C</code>, хотя обработка уже следует кривой. Не выводите «тождество» из отображаемого <code>C</code>; чтобы сбросить точно, запишите значение обратно в <span class="math-inline">0</span>.</p>
+<h3>Треки, шины и автоматизация</h3>
 <p>Треки, вспомогательные шины и мастер каждый несут <code>pan</code>, и все используют одни <code>centered_pan_gains</code>. Панорама мастера — не выходной баланс и не усиление мастера; она двигает весь микс влево или вправо. Не используйте её, чтобы исправить позицию одного инструмента.</p>
 <p>Pan можно записать как автоматизационную дорожку <code>TrackPan</code>. Когда автоматизация есть, она заменяет статический <code>pan</code> трека, сглаживаясь по сэмплам с постоянной времени 5 ms; статическое значение используется только когда автоматизации нет. Рисование и чтение — в главе об автоматизации; эта глава их не повторяет.</p>
-<h2 id="ширина-ms-масштабирование-канальной-полосы">Ширина: M/S-масштабирование канальной полосы</h2>
-<p>В Yeban нет фейдера ширины на трек и нет параметра трека с именем <code>width</code>. Настоящая ширина живёт в устройстве канальной полосы как <code>strip_width</code> (алиас <code>channel_width</code>), диапазон <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.0</mn><annotation encoding="application/x-tex">0.0</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>2.0</mn><annotation encoding="application/x-tex">2.0</annotation></semantics></math>, по умолчанию <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1.0</mn><annotation encoding="application/x-tex">1.0</annotation></semantics></math>:</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Параметр</th>
-<th style="text-align: left;">Значение</th>
-<th style="text-align: left;">Диапазон</th>
-<th style="text-align: left;">По умолчанию</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>strip_width</code></td>
-<td style="text-align: left;">M/S-масштабирование ширины; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1</mn><annotation encoding="application/x-tex">1</annotation></semantics></math> нейтрально, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> моно, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>2</mn><annotation encoding="application/x-tex">2</annotation></semantics></math> удвоение</td>
-<td style="text-align: left;">0.0–2.0</td>
-<td style="text-align: left;">1.0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>mono_below_hz</code></td>
-<td style="text-align: left;">Угол mono-maker; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≤</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\le0</annotation></semantics></math> bypass</td>
-<td style="text-align: left;">0–1000 Hz</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>ms_mid_gain_db</code></td>
-<td style="text-align: left;">Пиковое усиление только на mid</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>24</mn><annotation encoding="application/x-tex">24</annotation></semantics></math> dB</td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>ms_mid_freq_hz</code></td>
-<td style="text-align: left;">Центр M/S-пика mid</td>
-<td style="text-align: left;">100–12000 Hz</td>
-<td style="text-align: left;">2000</td>
-</tr>
-</tbody>
-</table>
-</div>
+<h2>Ширина: M/S-масштабирование канальной полосы</h2>
+<p>В Yeban нет фейдера ширины на трек и нет параметра трека с именем <code>width</code>. Настоящая ширина живёт в устройстве канальной полосы как <code>strip_width</code> (алиас <code>channel_width</code>), диапазон <span class="math-inline">0.0</span>–<span class="math-inline">2.0</span>, по умолчанию <span class="math-inline">1.0</span>:</p>
+<table><caption>Параметры ширины и M/S канальной полосы</caption><thead><tr><th>Параметр</th><th>Значение</th><th>Диапазон</th><th>По умолчанию</th></tr></thead><tbody><tr><td><code>strip_width</code></td><td>M/S-масштабирование ширины; <span class="math-inline">1</span> нейтрально, <span class="math-inline">0</span> моно, <span class="math-inline">2</span> удвоение</td><td>0.0–2.0</td><td>1.0</td></tr><tr><td><code>mono_below_hz</code></td><td>Угол mono-maker; <span class="math-inline">le0</span> bypass</td><td>0–1000 Hz</td><td>0</td></tr><tr><td><code>ms_mid_gain_db</code></td><td>Пиковое усиление только на mid</td><td><span class="math-inline">-60</span>–<span class="math-inline">24</span> dB</td><td>0</td></tr><tr><td><code>ms_mid_freq_hz</code></td><td>Центр M/S-пика mid</td><td>100–12000 Hz</td><td>2000</td></tr></tbody></table>
 <p>Ступень ширины вычисляет:</p>
-<div class="center">
-<p><code>mid = 0.5(L+R)</code>;<code>side = 0.5(L-R) * strip_width</code>; <code>(L,R) = (mid+side, mid-side)</code>.</p>
-</div>
-<p>При <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1.0</mn><annotation encoding="application/x-tex">1.0</annotation></semantics></math> ступень пропускается бит в бит: без M/S-оборота, потому что в <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>f</mi><mn>32</mn></mrow><annotation encoding="application/x-tex">f32</annotation></semantics></math> <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mi>m</mi><mo>+</mo><mi>s</mi><mo stretchy="true" form="postfix">)</mo></mrow><mo>+</mo><mrow><mo stretchy="true" form="prefix">(</mo><mi>m</mi><mo>−</mo><mi>s</mi><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">(m+s)+(m-s)</annotation></semantics></math> не гарантированно равно <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mi>m</mi></mrow><annotation encoding="application/x-tex">2m</annotation></semantics></math>. При <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.0</mn><annotation encoding="application/x-tex">0.0</annotation></semantics></math> side умножается на ноль, оба канала держат только mid, и весь трек становится моно. При <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>2.0</mn><annotation encoding="application/x-tex">2.0</annotation></semantics></math> side удваивается, разница левого/правого преувеличивается, и образ кажется шире, а фазовое отношение центра и низа не меняется. Ширина никогда не трогает mid, поэтому центр вокала или кика не дрейфует вбок.</p>
+<p><code>mid = 0.5(L+R)</code>; <code>side = 0.5(L-R) * strip_width</code>;
+<code>(L,R) = (mid+side, mid-side)</code>.</p>
+<p>При <span class="math-inline">1.0</span> ступень пропускается бит в бит: без M/S-оборота, потому что в <span class="math-inline">f32</span> <span class="math-inline">(m+s)+(m-s)</span> не гарантированно равно <span class="math-inline">2m</span>. При <span class="math-inline">0.0</span> side умножается на ноль, оба канала держат только mid, и весь трек становится моно. При <span class="math-inline">2.0</span> side удваивается, разница левого/правого преувеличивается, и образ кажется шире, а фазовое отношение центра и низа не меняется. Ширина никогда не трогает mid, поэтому центр вокала или кика не дрейфует вбок.</p>
 <p>Ступень ширины сидит внутри канальной полосы: входное усиление → high-pass → EQ → динамический EQ → фильтр → компрессор → <strong>ширина</strong> → M/S mid → mono-maker → выходное усиление. Она существует только когда у трека есть канальная полоса; без неё нет <code>strip_width</code>. В интерфейсе нет ручки ширины; карточка устройства показывает только распознанные параметры и кривую. Чтобы изменить ширину, используйте MCP <code>setParam</code> с <code>lane</code>, установленным в <code>DeviceParam</code>, и адресуйте <code>strip_width</code> по имени, или редактируйте параметры устройства в проекте. Текущая версия <strong>не предоставляет</strong> ручку ширины на уровне трека, выделенную автоматизационную дорожку с именем «width» или метр ширины; автоматизируйте ширину через дорожку <code>DeviceParam</code>.</p>
-<figure class="manual-fig">
-<img src="figures/device-rack-strip-width.png" />
-<figcaption>F9 стойка устройств с выбранным треком канальной полосы; карточка показывает распознанные показания параметров и кривые, без ручки ширины.</figcaption>
-</figure>
-<h2 id="сужение-низа-mono-maker">Сужение низа: mono-maker</h2>
-<p><code>mono_below_hz</code> — ступень канальной полосы для сужения энергии side низких частот, диапазон <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>1000</mn><annotation encoding="application/x-tex">1000</annotation></semantics></math> Hz, по умолчанию <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> (bypass). Её контракт:</p>
-<div class="center">
-<p><code>mid</code> без изменений;<code>side</code> через high-pass Баттерворта второго порядка;реконструкция в левый/правый.</p>
-</div>
-<p>Это не кирпичная граница: при угле <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>120</mn><annotation encoding="application/x-tex">120</annotation></semantics></math> Hz side на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>60</mn><annotation encoding="application/x-tex">60</annotation></semantics></math> Hz около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>12</mn></mrow><annotation encoding="application/x-tex">-12</annotation></semantics></math> dB, на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>30</mn><annotation encoding="application/x-tex">30</annotation></semantics></math> Hz около <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>24</mn></mrow><annotation encoding="application/x-tex">-24</annotation></semantics></math> dB, а выше <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>240</mn><annotation encoding="application/x-tex">240</annotation></semantics></math> Hz практически нетронут. Она прикрепляет низ к центру; она не делает всё ниже <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>120</mn><annotation encoding="application/x-tex">120</annotation></semantics></math> Hz абсолютно моно. Для полнополосного моно установите <code>strip_width</code> в <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math>, а не mono-maker.</p>
+<figure class="manual-fig"><img src="figures/device-rack-strip-width.png" alt="F9 стойка устройств с выбранным треком канальной полосы; карточка показывает распознанные показания параметров и кривые, без ручки ширины." loading="lazy"><figcaption>F9 стойка устройств с выбранным треком канальной полосы; карточка показывает распознанные показания параметров и кривые, без ручки ширины.</figcaption></figure>
+<h2>Сужение низа: mono-maker</h2>
+<p><code>mono_below_hz</code> — ступень канальной полосы для сужения энергии side низких частот, диапазон <span class="math-inline">0</span>–<span class="math-inline">1000</span> Hz, по умолчанию <span class="math-inline">0</span> (bypass). Её контракт:</p>
+<p><code>mid</code> без изменений; <code>side</code> через high-pass Баттерворта второго порядка; реконструкция в левый/правый.</p>
+<p>Это не кирпичная граница: при угле <span class="math-inline">120</span> Hz side на <span class="math-inline">60</span> Hz около <span class="math-inline">-12</span> dB, на <span class="math-inline">30</span> Hz около <span class="math-inline">-24</span> dB, а выше <span class="math-inline">240</span> Hz практически нетронут. Она прикрепляет низ к центру; она не делает всё ниже <span class="math-inline">120</span> Hz абсолютно моно. Для полнополосного моно установите <code>strip_width</code> в <span class="math-inline">0</span>, а не mono-maker.</p>
 <p>Mono-maker работает после ширины: ширина масштабирует весь side (включая низкие частоты), затем mono-maker удаляет низкочастотный side. Обратный порядок оставляет другой низкочастотный остаток. Он тоже существует только внутри канальной полосы.</p>
-<h2 id="ms-mid-только-центр-стороны-нетронуты">M/S mid: только центр, стороны нетронуты</h2>
-<p><code>ms_mid_gain_db</code> — пиковый EQ, применённый только к mid, диапазон <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>60</mn></mrow><annotation encoding="application/x-tex">-60</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>24</mn><annotation encoding="application/x-tex">24</annotation></semantics></math> dB, по умолчанию <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> (bypass); <code>ms_mid_freq_hz</code> — <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>12000</mn><annotation encoding="application/x-tex">12000</annotation></semantics></math> Hz, по умолчанию <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>2000</mn><annotation encoding="application/x-tex">2000</annotation></semantics></math> Hz, с фиксированным Q <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.9</mn><annotation encoding="application/x-tex">0.9</annotation></semantics></math>. Это не обычная середина EQ: <code>eq.mid_*</code> полнополосный, поэтому подъём 3 kHz поднимает и тарелки, и хвост реверберации в side. M/S mid поднимает только центр, выдвигая лид-вокал или мелодию вперёд, не делая стороны ярче. При <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> dB ступень обходится и не делает M/S-оборота вообще.</p>
+<h2>M/S mid: только центр, стороны нетронуты</h2>
+<p><code>ms_mid_gain_db</code> — пиковый EQ, применённый только к mid, диапазон <span class="math-inline">-60</span>–<span class="math-inline">24</span> dB, по умолчанию <span class="math-inline">0</span> (bypass); <code>ms_mid_freq_hz</code> — <span class="math-inline">100</span>–<span class="math-inline">12000</span> Hz, по умолчанию <span class="math-inline">2000</span> Hz, с фиксированным Q <span class="math-inline">0.9</span>. Это не обычная середина EQ: <code>eq.mid_*</code> полнополосный, поэтому подъём 3 kHz поднимает и тарелки, и хвост реверберации в side. M/S mid поднимает только центр, выдвигая лид-вокал или мелодию вперёд, не делая стороны ярче. При <span class="math-inline">0</span> dB ступень обходится и не делает M/S-оборота вообще.</p>
 <p>Это ни ширина, ни инструмент моносовместимости. Подъём mid не заменяет mono-maker; он делает центр громче, а не заставляет низкочастотный side исчезнуть.</p>
-<h2 id="семейство-образа-региона-sfz">Семейство образа региона SFZ</h2>
+<h2>Семейство образа региона SFZ</h2>
 <p>Регион SFZ может объявить три параметра образа, все в процентах:</p>
-<div class="center">
-<table>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Параметр SFZ</th>
-<th style="text-align: left;">Значение</th>
-<th style="text-align: left;">Диапазон</th>
-<th style="text-align: left;">По умолчанию</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>pan</code></td>
-<td style="text-align: left;">Панорама региона; размещение для моно-сэмплов, баланс для стерео</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>100</mn></mrow><annotation encoding="application/x-tex">-100</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math></td>
-<td style="text-align: left;">0</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>width</code></td>
-<td style="text-align: left;">Стереоширина; <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math> нейтрально, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> моно, отрицательное меняет L/R</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>100</mn></mrow><annotation encoding="application/x-tex">-100</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math></td>
-<td style="text-align: left;">100</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>position</code></td>
-<td style="text-align: left;">Двигает весь образ после ширины</td>
-<td style="text-align: left;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>100</mn></mrow><annotation encoding="application/x-tex">-100</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math></td>
-<td style="text-align: left;">0</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Порядок: <code>pan</code> → <code>width</code> → <code>position</code>. <code>width</code> и <code>position</code> применяются только к стерео-сэмплам; голос моно-сэмпла не входит в путь разделённых каналов, и значения не применяются. Комбинация по умолчанию (<code>width=100</code>, <code>position=0</code>) закорачивается бит в бит и не выполняет плавающую работу. Все три ограничиваются <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>100</mn></mrow><annotation encoding="application/x-tex">-100</annotation></semantics></math>–<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>100</mn><annotation encoding="application/x-tex">100</annotation></semantics></math> при загрузке; значения вне диапазона вызывают предупреждение <code>ClampedStaticValue</code>.</p>
+<table><caption>Параметры образа региона SFZ</caption><thead><tr><th>Параметр SFZ</th><th>Значение</th><th>Диапазон</th><th>По умолчанию</th></tr></thead><tbody><tr><td><code>pan</code></td><td>Панорама региона; размещение для моно-сэмплов, баланс для стерео</td><td><span class="math-inline">-100</span>–<span class="math-inline">100</span></td><td>0</td></tr><tr><td><code>width</code></td><td>Стереоширина; <span class="math-inline">100</span> нейтрально, <span class="math-inline">0</span> моно, отрицательное меняет L/R</td><td><span class="math-inline">-100</span>–<span class="math-inline">100</span></td><td>100</td></tr><tr><td><code>position</code></td><td>Двигает весь образ после ширины</td><td><span class="math-inline">-100</span>–<span class="math-inline">100</span></td><td>0</td></tr></tbody></table>
+<p>Порядок: <code>pan</code> → <code>width</code> → <code>position</code>. <code>width</code> и <code>position</code> применяются только к стерео-сэмплам; голос моно-сэмпла не входит в путь разделённых каналов, и значения не применяются. Комбинация по умолчанию (<code>width=100</code>, <code>position=0</code>) закорачивается бит в бит и не выполняет плавающую работу. Все три ограничиваются <span class="math-inline">-100</span>–<span class="math-inline">100</span> при загрузке; значения вне диапазона вызывают предупреждение <code>ClampedStaticValue</code>.</p>
 <p>Yeban умеет читать моно- и стерео-файлы сэмплов, но в интерфейсе нет редактора образа региона SFZ; эти значения существуют только в файле SFZ. Текущая версия <strong>не предоставляет</strong> графический редактор для <code>pan</code>/<code>width</code>/<code>position</code> региона.</p>
-<h2 id="проверка-моносовместимости">Проверка моносовместимости</h2>
+<h2>Проверка моносовместимости</h2>
 <p>Моносовместимость — не плагин; это набор переключателей в мониторном пути контрольной комнаты. Нажмите F4, чтобы показать контрольную комнату и метры громкости. На её правой стороне есть <code>DIM</code>, <code>MONO</code> и <code>SIDE</code>; нижняя мастер-полоса тоже имеет <code>MONO</code>, который является тем же булевым значением, что и в контрольной комнате, а не вторым состоянием.</p>
-<figure class="manual-fig">
-<img src="figures/control-room-mono-side.png" />
-<figcaption>F4 контрольная комната; кнопки DIM/MONO/SIDE видны, MONO или SIDE горит.</figcaption>
-</figure>
-<div class="center">
-<table style="width:92%;">
-<colgroup>
-<col style="width: 14%" />
-<col style="width: 30%" />
-<col style="width: 26%" />
-<col style="width: 22%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Переключатель</th>
-<th style="text-align: left;">Обработка</th>
-<th style="text-align: left;">Использование</th>
-<th style="text-align: left;">Граница</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><code>MONO</code></td>
-<td style="text-align: left;">оба канала становятся <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mi>L</mi><mo>+</mo><mi>R</mi><mo stretchy="true" form="postfix">)</mo></mrow><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">(L+R)/2</annotation></semantics></math></td>
-<td style="text-align: left;">проверять отмену и утончение низа</td>
-<td style="text-align: left;">только мониторинг, не экспорт</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><code>SIDE</code></td>
-<td style="text-align: left;">оба канала становятся <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>L</mi><mo>−</mo><mi>R</mi></mrow><annotation encoding="application/x-tex">L-R</annotation></semantics></math></td>
-<td style="text-align: left;">слышать разностный сигнал реверберации/широких источников</td>
-<td style="text-align: left;">только мониторинг, не экспорт</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><code>DIM</code></td>
-<td style="text-align: left;">оба канала умножаются на <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0.1</mn><annotation encoding="application/x-tex">0.1</annotation></semantics></math> (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>−</mo><mn>20</mn></mrow><annotation encoding="application/x-tex">-20</annotation></semantics></math> dB)</td>
-<td style="text-align: left;">временно понизить уровень мониторинга</td>
-<td style="text-align: left;">только мониторинг, не экспорт</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Порядок трёх переключателей — контракт: <strong>сначала SIDE, затем MONO, затем DIM</strong>. Поэтому <code>SIDE</code> и <code>MONO</code> вместе всё равно дают разностный сигнал, а не тишину; MONO первым и SIDE вторым вычло бы две копии <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mo stretchy="true" form="prefix">(</mo><mi>L</mi><mo>+</mo><mi>R</mi><mo stretchy="true" form="postfix">)</mo></mrow><mi>/</mi><mn>2</mn></mrow><annotation encoding="application/x-tex">(L+R)/2</annotation></semantics></math> и дало ноль, чего Yeban не делает. Когда все три выключены, ступень полностью пропускается и не трогает ни один сэмпл.</p>
+<figure class="manual-fig"><img src="figures/control-room-mono-side.png" alt="F4 контрольная комната; кнопки DIM/MONO/SIDE видны, MONO или SIDE горит." loading="lazy"><figcaption>F4 контрольная комната; кнопки DIM/MONO/SIDE видны, MONO или SIDE горит.</figcaption></figure>
+<table><caption>Мониторные переключатели контрольной комнаты</caption><thead><tr><th>Переключатель</th><th>Обработка</th><th>Использование</th><th>Граница</th></tr></thead><tbody><tr><td><code>MONO</code></td><td>оба канала становятся <span class="math-inline">(L+R)/2</span></td><td>проверять отмену и утончение низа</td><td>только мониторинг, не экспорт</td></tr><tr><td><code>SIDE</code></td><td>оба канала становятся <span class="math-inline">L-R</span></td><td>слышать разностный сигнал реверберации/широких источников</td><td>только мониторинг, не экспорт</td></tr><tr><td><code>DIM</code></td><td>оба канала умножаются на <span class="math-inline">0.1</span> (<span class="math-inline">-20</span> dB)</td><td>временно понизить уровень мониторинга</td><td>только мониторинг, не экспорт</td></tr></tbody></table>
+<p>Порядок трёх переключателей — контракт: <strong>сначала SIDE, затем MONO, затем DIM</strong>. Поэтому <code>SIDE</code> и <code>MONO</code> вместе всё равно дают разностный сигнал, а не тишину; MONO первым и SIDE вторым вычло бы две копии <span class="math-inline">(L+R)/2</span> и дало ноль, чего Yeban не делает. Когда все три выключены, ступень полностью пропускается и не трогает ни один сэмпл.</p>
 <p>Порядок проверки:</p>
-<ol>
-<li><p>Слушайте нормально и отметьте, где вокал, кик и бас сидят в центре.</p></li>
-<li><p>Нажмите <code>MONO</code>; слушайте более тонкий вокал, кик, теряющий низ, или реверберацию, которая вдруг разрастается. Инструмент, почти исчезающий в моно, опирается на разницу левого/правого.</p></li>
-<li><p>Нажмите <code>SIDE</code>; подтвердите, что разностный сигнал не содержит сухого центра, который вы хотите сохранить. <code>SIDE</code>+<code>MONO</code> вместе всё ещё разностный сигнал, а не тишина.</p></li>
-<li><p>Выключите <code>MONO</code>/<code>SIDE</code> и вернитесь к нормальному мониторингу; используйте <code>DIM</code>, если нужен более низкий уровень мониторинга.</p></li>
-</ol>
+<ol><li>Слушайте нормально и отметьте, где вокал, кик и бас сидят в центре.</li><li>Нажмите <code>MONO</code>; слушайте более тонкий вокал, кик, теряющий низ, или реверберацию, которая вдруг разрастается. Инструмент, почти исчезающий в моно, опирается на разницу левого/правого.</li><li>Нажмите <code>SIDE</code>; подтвердите, что разностный сигнал не содержит сухого центра, который вы хотите сохранить. <code>SIDE</code>+<code>MONO</code> вместе всё ещё разностный сигнал, а не тишина.</li><li>Выключите <code>MONO</code>/<code>SIDE</code> и вернитесь к нормальному мониторингу; используйте <code>DIM</code>, если нужен более низкий уровень мониторинга.</li></ol>
 <p>Текущая версия <strong>не предоставляет</strong> автоматический анализ моносовместимости, метр корреляции левого/правого, предупреждение о фазовой отмене или метр разницы до/после моно-свёртки. <code>MONO</code> — ручной переключатель мониторинга, не анализатор; он не скажет «этот трек потерял 3 dB в моно». Путь экспорта обходит эти переключатели, поэтому не судите уровень экспорта, пока <code>MONO</code> включён.</p>
-<h2 id="частые-ошибки">Частые ошибки</h2>
-<div class="center">
-<table style="width:90%;">
-<colgroup>
-<col style="width: 38%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Ошибка</th>
-<th style="text-align: left;">Фактическое поведение</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">«Pan — это ширина»</td>
-<td style="text-align: left;">Pan двигает весь трек; ширина масштабирует только side, оставляя mid</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">«Центр значит 0 dB на кривой»</td>
-<td style="text-align: left;">Центр — тождество на 0 dB; выход из центра попадает на кривую, шаг <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>3.01</mn><annotation encoding="application/x-tex">3.01</annotation></semantics></math> dB для закона по умолчанию</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">«Ширина 0 — то же, что mono-maker на 120 Hz»</td>
-<td style="text-align: left;">Ширина 0 — полнополосное моно; mono-maker только спадает низкочастотный side вторым порядком</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">«Если в файле SFZ написано width, это должно быть слышно»</td>
-<td style="text-align: left;">Применяется только к стерео-сэмплам; моно-сэмплы его игнорируют</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">«MONO делает экспорт моно»</td>
-<td style="text-align: left;">Мониторные переключатели обходят экспорт</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">«Ширину канальной полосы можно тянуть как фейдер»</td>
-<td style="text-align: left;">Ручки ширины не существует; используйте параметры устройства/MCP или файл проекта</td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 id="референсный-трек-и-совет-микс-инженера">Референсный трек и совет микс-инженера</h2>
+<h2>Частые ошибки</h2>
+<table><caption>Частые ошибки о панораме и стерео</caption><thead><tr><th>Ошибка</th><th>Фактическое поведение</th></tr></thead><tbody><tr><td>«Pan — это ширина»</td><td>Pan двигает весь трек; ширина масштабирует только side, оставляя mid</td></tr><tr><td>«Центр значит 0 dB на кривой»</td><td>Центр — тождество на 0 dB; выход из центра попадает на кривую, шаг <span class="math-inline">3.01</span> dB для закона по умолчанию</td></tr><tr><td>«Ширина 0 — то же, что mono-maker на 120 Hz»</td><td>Ширина 0 — полнополосное моно; mono-maker только спадает низкочастотный side вторым порядком</td></tr><tr><td>«Если в файле SFZ написано width, это должно быть слышно»</td><td>Применяется только к стерео-сэмплам; моно-сэмплы его игнорируют</td></tr><tr><td>«MONO делает экспорт моно»</td><td>Мониторные переключатели обходят экспорт</td></tr><tr><td>«Ширину канальной полосы можно тянуть как фейдер»</td><td>Ручки ширины не существует; используйте параметры устройства/MCP или файл проекта</td></tr></tbody></table>
+<h2>Референсный трек и совет микс-инженера</h2>
 <p><strong>Референсный трек: Michael Jackson, «Thriller».</strong> Кик, бас и лид-вокал прикрепляют центр как сталь, пока синтезаторы, ритмические гитары и бэк-гармонии широко расходятся по сторонам — контраст с твёрдым центром и заставляет стороны казаться огромными.</p>
-<blockquote>
-<p><strong>Совет.</strong> <strong>Подход Bruce Swedien</strong> (источник: <em>Make Mine Music</em> и интервью <em>Sound On Sound</em>): если сделать широким всё, ничто не звучит широко; прикрепляйте низ и лид-вокал плотно к центру, чтобы избирательные жёстко панорамированные контрасты действительно раскрывали стереополе.<br />
-<strong>В Yeban</strong>: включите mono-maker на низких треках, держите лид-вокал в центре, панорамируйте удвоенные гитары или гармонии широко и проверяйте в моно.</p>
-</blockquote>
-<h2 id="упражнение">Упражнение</h2>
-<blockquote>
-<p><strong>Упражнение.</strong></p>
-<ol>
-<li><p>Двигайте панораму трека от <code>C</code> к <code>L50</code>, затем к <code>R50</code>; после каждого движения возвращайтесь к полному миксу и слушайте центр и стороны.</p></li>
-<li><p>Запишите панораму обратно в истинный <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mn>0</mn><annotation encoding="application/x-tex">0</annotation></semantics></math> и подтвердите, что дисплей читает <code>C</code>. Не выводите обработку тождества из отображения «C».</p></li>
-<li><p>Проверьте трек через MONO/SIDE контрольной комнаты; запишите, что теряется в моно, и не используйте уровень мониторинга как уровень экспорта.</p></li>
-</ol>
-</blockquote>
-<h2 id="сопоставление-тем-справки">Сопоставление тем справки</h2>
-<div class="center">
-<table style="width:86%;">
-<colgroup>
-<col style="width: 34%" />
-<col style="width: 52%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Раздел</th>
-<th style="text-align: left;">Якорь справки в приложении</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Три слоя</td>
-<td style="text-align: left;"><code>stereo-layers</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Панорама трека и четыре закона</td>
-<td style="text-align: left;"><code>track-pan-laws</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Тождество центра и шаг</td>
-<td style="text-align: left;"><code>pan-center-identity</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Ширина и параметры M/S</td>
-<td style="text-align: left;"><code>channel-strip-width</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">mono-maker</td>
-<td style="text-align: left;"><code>mono-maker</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Семейство образа региона SFZ</td>
-<td style="text-align: left;"><code>sfz-pan-family</code></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Проверка моносовместимости</td>
-<td style="text-align: left;"><code>mono-compatibility</code></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Частые ошибки</td>
-<td style="text-align: left;"><code>stereo-mistakes</code></td>
-</tr>
-</tbody>
-</table>
-</div>
-<h2 class="unnumbered" id="дальнейшее-чтение">Дальнейшее чтение</h2>
-<ul>
-<li><p><a href="https://www.izotope.com/en/learn.html" class="uri">https://www.izotope.com/en/learn.html</a> — iZotope Learn: изучайте диаграммы панорамирования, ширины и моносовместимости и дополняйте отношение левого–правого.</p></li>
-<li><p><a href="https://www.soundonsound.com/techniques" class="uri">https://www.soundonsound.com/techniques</a> — техники Sound On Sound: сравнивайте решения панорамирования в реальных миксах и учитесь, почему шире не автоматически лучше.</p></li>
-</ul>
-
-</main>
-<script>
-(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE='07-stereo-image.html';
+<aside class="note"><p><strong>Подход Bruce Swedien</strong> (источник: <em>Make Mine Music</em> и интервью <em>Sound On Sound</em>): если сделать широким всё, ничто не звучит широко; прикрепляйте низ и лид-вокал плотно к центру, чтобы избирательные жёстко панорамированные контрасты действительно раскрывали стереополе.<br>
+<strong>В Yeban</strong>: включите mono-maker на низких треках, держите лид-вокал в центре, панорамируйте удвоенные гитары или гармонии широко и проверяйте в моно.</p></aside>
+<h2>Упражнение</h2>
+<aside class="note"><ol><li>Двигайте панораму трека от <code>C</code> к <code>L50</code>, затем к <code>R50</code>; после каждого движения возвращайтесь к полному миксу и слушайте центр и стороны.</li><li>Запишите панораму обратно в истинный <span class="math-inline">0</span> и подтвердите, что дисплей читает <code>C</code>. Не выводите обработку тождества из отображения «C».</li><li>Проверьте трек через MONO/SIDE контрольной комнаты; запишите, что теряется в моно, и не используйте уровень мониторинга как уровень экспорта.</li></ol></aside>
+<h2>Сопоставление тем справки</h2>
+<table><caption>Сопоставление тем справки главы 7</caption><thead><tr><th>Раздел</th><th>Якорь справки в приложении</th></tr></thead><tbody><tr><td>Три слоя</td><td><code>stereo-layers</code></td></tr><tr><td>Панорама трека и четыре закона</td><td><code>track-pan-laws</code></td></tr><tr><td>Тождество центра и шаг</td><td><code>pan-center-identity</code></td></tr><tr><td>Ширина и параметры M/S</td><td><code>channel-strip-width</code></td></tr><tr><td>mono-maker</td><td><code>mono-maker</code></td></tr><tr><td>Семейство образа региона SFZ</td><td><code>sfz-pan-family</code></td></tr><tr><td>Проверка моносовместимости</td><td><code>mono-compatibility</code></td></tr><tr><td>Частые ошибки</td><td><code>stereo-mistakes</code></td></tr></tbody></table>
+<h2>Дальнейшее чтение</h2>
+<ul><li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: изучайте диаграммы панорамирования, ширины и моносовместимости и дополняйте отношение левого–правого.</li><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — техники Sound On Sound: сравнивайте решения панорамирования в реальных миксах и учитесь, почему шире не автоматически лучше.</li></ul>
+<nav class="manual-pager"><a href="06-modulation-coloration.html">← Модуляция и окраска</a><a href="08-automation.html">Автоматизация в микшировании →</a></nav>
+</main><script>
+(function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="07-stereo-image.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
 var p=pref();if(p!==CURRENT){location.replace("../"+p+"/"+FILE+location.hash);return;}
-var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});})();
+var sel=document.getElementById("doc-lang");if(sel){sel.value=CURRENT;sel.addEventListener("change",function(){try{localStorage.setItem("yeban-lang",sel.value==="pt-BR"?"pt":sel.value);}catch(e){}location.href="../"+sel.value+"/"+FILE+location.hash;});}})();
 </script></body></html>
