@@ -134,3 +134,39 @@ export component PortFixture inherits Window {
         accessible-label: "时间码";
     }
 }
+
+// T-FIX-2004546：根元素自身带 `accessible-id` 的独立夹具。
+//
+// `PortFixture` 的根故意无 ID（见上方注释），因此无法覆盖"根元素能不能被查到"。
+// 这里单独给根挂 ID，并用两层几何明显不同的容器验证父指针：
+//   rooted-fixture（根，240×160） ⊃ rooted-rack（240×100） ⊃ rooted-chip（80×40）。
+export component RootedFixture inherits Window {
+    width: 240px;
+    height: 160px;
+    background: rgb(12, 18, 26);
+    accessible-id: "rooted-fixture";
+    accessible-role: region;
+    accessible-label: "根容器";
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 240px;
+        height: 100px;
+        background: rgb(30, 42, 58);
+        accessible-id: "rooted-rack";
+        accessible-role: groupbox;
+        accessible-label: "机架";
+
+        Rectangle {
+            x: 10px;
+            y: 10px;
+            width: 80px;
+            height: 40px;
+            background: rgb(226, 199, 126);
+            accessible-id: "rooted-chip";
+            accessible-role: button;
+            accessible-label: "芯片";
+        }
+    }
+}

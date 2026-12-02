@@ -237,6 +237,16 @@ pub enum KeyCode {
     F10,
     /// Shift+F10：轨道右键菜单（T-FIX-1481）。
     ShiftF10,
+    /// Delete：删除键（编辑区 / 片段 / 轨道重命名）。
+    Delete,
+    /// 方向键：左。
+    ArrowLeft,
+    /// 方向键：右。
+    ArrowRight,
+    /// 方向键：上。
+    ArrowUp,
+    /// 方向键：下。
+    ArrowDown,
 }
 
 impl KeyCode {
@@ -261,6 +271,11 @@ impl KeyCode {
             "f2" => Self::F2,
             "f10" => Self::F10,
             "shift+f10" => Self::ShiftF10,
+            "delete" | "del" => Self::Delete,
+            "left" | "arrowleft" | "leftarrow" => Self::ArrowLeft,
+            "right" | "arrowright" | "rightarrow" => Self::ArrowRight,
+            "up" | "arrowup" | "uparrow" => Self::ArrowUp,
+            "down" | "arrowdown" | "downarrow" => Self::ArrowDown,
             _ => {
                 let mut chars = normalized.chars();
                 match (chars.next(), chars.next()) {
@@ -293,6 +308,11 @@ impl KeyCode {
             Self::F2 => "F2".to_owned(),
             Self::F10 => "F10".to_owned(),
             Self::ShiftF10 => "Shift+F10".to_owned(),
+            Self::Delete => "Delete".to_owned(),
+            Self::ArrowLeft => "Left".to_owned(),
+            Self::ArrowRight => "Right".to_owned(),
+            Self::ArrowUp => "Up".to_owned(),
+            Self::ArrowDown => "Down".to_owned(),
             Self::Character(ch) => ch.to_string(),
         }
     }
@@ -689,9 +709,10 @@ pub trait UiTestPort {
     /// 注入键盘按下（`Interactive`）。
     fn dispatch_key_press_impl(&mut self, key: KeyCode) -> Result<(), PortError>;
 
-    /// 注入键盘释放（`Interactive`）。只对**修饰键**有意义（Alt / Shift / Ctrl / Meta 的按下
-    /// 会保持修饰态 —— 见 `render.rs` 的 `ShiftEnter` 臂注：只按下不释放会让后续按键
-    /// 一直被当成组合，那是一条隐蔽的状态泄漏）。
+    /// 注入键盘释放（`Interactive`）。修饰键的按下会保持修饰态，释放必须显式发；
+    /// 普通键（方向键 / Delete / Tab 等）同样走这里补一条 `KeyReleased`，覆盖
+    /// "按住移动 / 按下再松"这类编辑器路径。字符与 chord（`Shift+Enter` / `Shift+F10`）
+    /// 没有单一键码，如实拒绝。
     ///
     /// 默认实现如实报"没有载体"（与 [`Self::dispatch_key_chord_impl`] 同一族）：
     /// 泛型执行面不知道哪个键有修饰态可放。真实载体是 `LivePort`（见 `render.rs`）。
@@ -1209,6 +1230,11 @@ mod tests {
             ("alt", KeyCode::Alt),
             ("Meta", KeyCode::Meta),
             ("Cmd", KeyCode::Meta),
+            ("Delete", KeyCode::Delete),
+            ("Left", KeyCode::ArrowLeft),
+            ("ArrowRight", KeyCode::ArrowRight),
+            ("Up", KeyCode::ArrowUp),
+            ("Down", KeyCode::ArrowDown),
             ("a", KeyCode::Character('a')),
             ("7", KeyCode::Character('7')),
         ] {

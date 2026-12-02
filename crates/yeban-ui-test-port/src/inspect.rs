@@ -223,6 +223,12 @@ pub fn tree_from_element_root(
     if let Some(err) = failure {
         return Err(err);
     }
+    // 上游 `ElementHandle` 没有公开父句柄（1.18.1 只有 `visit_descendants` / 几何 /
+    // `accessible-*`）。用包围盒包含关系补"最近的语义祖先"：父矩形必须完全包住子矩形，
+    // 且面积严格更大；多个候选取面积最小者（最内层容器），仍并列时按 ID 字典序定序。
+    // 没有 `accessible-id` 的布局容器不进树，因此父指针指向的是**最近的语义祖先**，
+    // 不是每一个中间图元 —— 这也正是自动化脚本按 ID 选择器需要的那一层。
+    assign_geometry_parents(&mut pending);
     for node in pending {
         tree.insert(node)?;
     }
@@ -232,16 +238,69 @@ pub fn tree_from_element_root(
     Ok(tree)
 }
 
-/// 按语义 ID 在运行时树里查找元素句柄（`[UI-TEST-001]`：只按语义 ID 寻址）。
+/// 给运行时树补父指针：父矩形必须完全包含子矩形，且面积严格更大。
+///
+/// 上游 `ElementHandle` 不暴露父元素（见 [`tree_from_element_root`] 的注），因此只能
+/// 从几何推"最近的语义祖先"。规则是确定性的：先比面积（越小越近），再比 ID（升序），
+/// 与 `BTreeMap` 的输出顺序同一口径。根节点没有更大容器 ⇒ `parent` 保持 `None`。
+fn assign_geometry_parents(nodes: &mut [ControlNode]) {
+    let snapshot: Vec<(String, Rect)> = nodes
+        .iter()
+        .filter_map(|node| node.bounds.map(|bounds| (node.id.clone(), bounds)))
+        .collect();
+    for node in nodes.iter_mut() {
+        let Some(bounds) = node.bounds else {
+            continue;
+        };
+        if bounds.is_empty() {
+            continue;
+        }
+        let mut best: Option<(u64, &str)> = None;
+        for (id, candidate) in &snapshot {
+            if id == &node.id
+                || candidate.is_empty()
+                || candidate.area() <= bounds.area()
+                || !rect_contains(*candidate, bounds)
+            {
+                continue;
+            }
+            let area = candidate.area();
+            let better = match best {
+                Some((best_area, best_id)) => (area, id.as_str()) < (best_area, best_id),
+                None => true,
+            };
+            if better {
+                best = Some((area, id.as_str()));
+            }
+        }
+        node.parent = best.map(|(_, id)| id.to_owned());
+    }
+}
+
+/// `outer` 是否完全包住 `inner`（边界含端点）。
+fn rect_contains(outer: Rect, inner: Rect) -> bool {
+    outer.x <= inner.x
+        && outer.y <= inner.y
+        && outer.right() >= inner.right()
+        && outer.bottom() >= inner.bottom()
+}
+
 ///
 /// 上游**没有** `find_by_accessible_id`（只有 `find_by_element_id`，键是 `组件名::局部名`
-/// 这种"限定 id"，见 `docs/ledger/ui-shell-notes.md` §2 第 15/16 条），因此这里用
-/// `query_descendants().match_predicate(...)` 实现。
+/// 这种"限定 id"，见 `docs/ledger/ui-shell-notes.md` §2 第 15/16 条）。本函数先查
+/// **根元素自身**，再查后代 —— `query_descendants` 只覆盖后代，漏掉根会让"根上挂了
+/// `accessible-id` 的控件"表现为不存在。
 #[must_use]
 pub fn find_by_accessible_id(root: &impl ElementRoot, id: &str) -> Option<ElementHandle> {
     let wanted = id.to_owned();
-    root.root_element()
-        .query_descendants()
+    let root = root.root_element();
+    if root
+        .accessible_id()
+        .is_some_and(|candidate| candidate.as_str() == wanted)
+    {
+        return Some(root);
+    }
+    root.query_descendants()
         .match_predicate(move |handle| {
             handle
                 .accessible_id()

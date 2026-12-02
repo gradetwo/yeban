@@ -456,6 +456,11 @@ fn physical_key_of(key: KeyCode) -> Option<(PhysicalKey, Modifiers)> {
         KeyCode::F2 => (PhysicalKey::F2, bare),
         KeyCode::F10 => (PhysicalKey::F10, bare),
         KeyCode::ShiftF10 => (PhysicalKey::F10, Modifiers::shift()),
+        KeyCode::Delete => (PhysicalKey::Delete, bare),
+        KeyCode::ArrowLeft => (PhysicalKey::LeftArrow, bare),
+        KeyCode::ArrowRight => (PhysicalKey::RightArrow, bare),
+        KeyCode::ArrowUp => (PhysicalKey::UpArrow, bare),
+        KeyCode::ArrowDown => (PhysicalKey::DownArrow, bare),
         KeyCode::Character(ch) => match ch.to_ascii_lowercase() {
             'b' => (PhysicalKey::KeyB, bare),
             'z' => (PhysicalKey::KeyZ, bare),

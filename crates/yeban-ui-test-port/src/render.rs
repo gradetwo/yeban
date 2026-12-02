@@ -500,6 +500,29 @@ impl<T: ComponentHandle> LivePort<T> {
     }
 }
 
+/// `KeyCode` → Slint `Key`（字符与 chord 没有单一键码，返回值 `None`）。
+fn slint_key(key: KeyCode) -> Option<Key> {
+    match key {
+        KeyCode::Tab => Some(Key::Tab),
+        KeyCode::Escape => Some(Key::Escape),
+        KeyCode::Return => Some(Key::Return),
+        KeyCode::Space => Some(Key::Space),
+        KeyCode::Backspace => Some(Key::Backspace),
+        KeyCode::Shift => Some(Key::Shift),
+        KeyCode::Control => Some(Key::Control),
+        KeyCode::Alt => Some(Key::Alt),
+        KeyCode::Meta => Some(Key::Meta),
+        KeyCode::F2 => Some(Key::F2),
+        KeyCode::F10 => Some(Key::F10),
+        KeyCode::Delete => Some(Key::Delete),
+        KeyCode::ArrowLeft => Some(Key::LeftArrow),
+        KeyCode::ArrowRight => Some(Key::RightArrow),
+        KeyCode::ArrowUp => Some(Key::UpArrow),
+        KeyCode::ArrowDown => Some(Key::DownArrow),
+        KeyCode::Character(_) | KeyCode::ShiftEnter | KeyCode::ShiftF10 => None,
+    }
+}
+
 impl<T: ComponentHandle> UiTestPort for LivePort<T> {
     fn permission(&self) -> Permission {
         self.permission
@@ -620,15 +643,7 @@ impl<T: ComponentHandle> UiTestPort for LivePort<T> {
 
     fn dispatch_key_press_impl(&mut self, key: KeyCode) -> Result<(), PortError> {
         match key {
-            KeyCode::Tab => self.window.key_press(Key::Tab),
-            KeyCode::Escape => self.window.key_press(Key::Escape),
-            KeyCode::Return => self.window.key_press(Key::Return),
-            KeyCode::Space => self.window.key_press(Key::Space),
-            KeyCode::Backspace => self.window.key_press(Key::Backspace),
-            KeyCode::Shift => self.window.key_press(Key::Shift),
-            KeyCode::Control => self.window.key_press(Key::Control),
-            KeyCode::Alt => self.window.key_press(Key::Alt),
-            KeyCode::Meta => self.window.key_press(Key::Meta),
+            KeyCode::Character(ch) => self.window.type_char(ch),
             KeyCode::ShiftEnter => {
                 // 修饰键必须**用完就放**：只按下不释放会让后续按键一直被当成 Shift 组合,
                 // 那是一条隐蔽的状态泄漏。
@@ -636,36 +651,32 @@ impl<T: ComponentHandle> UiTestPort for LivePort<T> {
                 self.window.key_press(Key::Return);
                 self.window.key_release(Key::Shift);
             }
-            KeyCode::F2 => self.window.key_press(Key::F2),
-            KeyCode::F10 => self.window.key_press(Key::F10),
             KeyCode::ShiftF10 => {
                 self.window.key_press(Key::Shift);
                 self.window.key_press(Key::F10);
                 self.window.key_release(Key::Shift);
             }
-            KeyCode::Character(ch) => self.window.type_char(ch),
+            other => {
+                let key = slint_key(other).ok_or_else(|| PortError::UnknownKey {
+                    key: other.as_str(),
+                })?;
+                self.window.key_press(key);
+            }
         }
         Ok(())
     }
 
     fn dispatch_key_release_impl(&mut self, key: KeyCode) -> Result<(), PortError> {
-        match key {
-            // 修饰键的按下会保持修饰态（上游 `InternalKeyboardModifierState`），
-            // 释放必须走同一条 `key_release` 才能清掉 —— 只按不放会让后续注入
-            // 一直带修饰位（与 `ShiftEnter` 臂"用完就放"同一条理由）。
-            KeyCode::Alt => self.window.key_release(Key::Alt),
-            KeyCode::Shift => self.window.key_release(Key::Shift),
-            KeyCode::Control => self.window.key_release(Key::Control),
-            KeyCode::Meta => self.window.key_release(Key::Meta),
-            other => {
-                return Err(PortError::Rejected {
-                    message: format!(
-                        "这个键没有可释放的修饰态（`KeyCode::{other:?}` 的按下已自带释放，\
-                         或它根本不是修饰键；见 `UiTestPort::dispatch_key_release_impl`）"
-                    ),
-                });
-            }
-        }
+        // 非修饰键也要能发释放事件（方向键按住移动、Delete 按下再松都是编辑器常用路径）。
+        // 上游 `key_release` 对普通键只派发 KeyReleased；对修饰键还会清修饰态。
+        // `Character` / `ShiftEnter` 没有可映射的 `Key`（字符走 type_char，chord 已自行释放）。
+        let key = slint_key(key).ok_or_else(|| PortError::Rejected {
+            message: format!(
+                "这个键没有可释放的键码（`KeyCode::{key:?}` 的按下走字符/组合路径，\
+                 或它根本不是可映射的键；见 `UiTestPort::dispatch_key_release_impl`）"
+            ),
+        })?;
+        self.window.key_release(key);
         Ok(())
     }
 
