@@ -34,6 +34,34 @@
 //!   （它由 `tests/clip_selection.rs` 钉住），因此不为它再冒一次命中测试的不确定性。
 //!   ⛔ 由此本文件**不**证明"鼠标点包头再按 Delete"整条像素级链 —— 那一格由两份判据合起来覆盖。
 //!
+//! ## T-FIX-1088（本文件追加的判据）：卷帘里空音符选区按 Delete 不得删剪辑
+//!
+//! ## 缺陷
+//!
+//! `DeleteSelection` 的回落（D-UI-15）只看"音符 ops 为空"，而卷帘就住在编曲视图里
+//! —— `delete_selected_clip_placement` 的唯一上下文门是 `arrangement-view`，卷帘
+//! 里按 Delete 也满足它。于是：用户在卷帘里点空白处（音符选区清空）、按 Delete 想
+//! "什么都不删"，结果整条剪辑被删掉，且成功没有任何回执。
+//!
+//! ## 为什么上下文不能从焦点/属性读（已实测，见回执）
+//!
+//! Delete/Backspace 是全局键：唯一的 `key-handler` FocusScope 包住整窗，Slint 焦点
+//! 分不出卷帘/编曲；而 `selected-clip-ulid`、空音符选区、`console-tab`（默认 0＝卷帘页）、
+//! `arrangement-view`（真）、`roll-framed-scope`（正框着那条剪辑）在"卷帘里空选区"与
+//! "编曲里点剪辑"两种场景下逐位相同 ⇒ 上下文只能由**最后一次指针落点**记。
+//! 新窗口属性 `last-edit-surface`（"arrangement" | "roll"，默认 "arrangement"）就是这
+//! 一格：卷帘点击/框选写 "roll"，剪辑包头单击/编曲框选写 "arrangement"，双击剪辑打开卷帘
+//! 写 "roll"（在 `invoke_clip_select` 之后，盖掉单击写的那一次）。
+//!
+//! ## 本单钉住的口径
+//!
+//! | 口径 | 判据 |
+//! | :--- | :--- |
+//! | 卷帘面空选区按 Delete **不消费、不删剪辑**，选中态保留 | `roll_click_with_empty_note_selection_does_not_delete_the_clip` |
+//! | 双击剪辑打开卷帘后按 Delete 同样不删 | `double_click_opening_the_roll_then_delete_does_not_delete_the_clip` |
+//! | 编曲面按 Delete 照旧删剪辑，**且成功有可见回执**（"已删除 N 个片段"，提示条＋模块回执） | `arrangement_click_then_delete_removes_the_clip_and_reports_success` |
+//! | 撤销放回摆放（逐字段相同），但**不恢复剪辑选中态**（与音符选区同规则：选区是视图态，撤销不回滚它） | `undo_after_clip_delete_restores_the_placement_but_not_the_selection` |
+//!
 //! ## 平台约束
 //!
 //! `slint::platform::set_platform` 是线程局部的 ⇒ 每个 `#[test]` 自己装配一个活窗口
@@ -534,5 +562,199 @@ fn the_view_state_projects_a_project_with_the_placement_removed() {
     assert!(
         aether_host.contains("on_key_action"),
         "宿主接线层必须注册 on_key_action"
+    );
+}
+
+// ============================== T-FIX-1088 ==============================
+// 以下四条是**行为判据**（走真窗口＋真按键链），不是本文件上半部分的源码文本桩。
+// 它们共用本文件的 `assemble()`（`build_live_ui_with` 已装 `wire_keys` /
+// `wire_clip_scope` / `wire_roll_edit`，与生产进程同一批接线）。
+
+/// 卷帘音符框高（与 `host::NOTE_HEIGHT_PX` 同一读数）。
+const NOTE_HEIGHT: f32 = 10.0;
+
+/// 卷帘内空白点取样的 y（宿主帧；与 `tests/roll_edit_tools.rs` 的 `HIT_Y_IN_ROLL` 同款）。
+const HIT_Y_IN_ROLL: f32 = 100.0;
+
+/// 在卷帘里找一个宿主帧空白点（`HIT_Y_IN_ROLL` 高度上没有任何音符），再换算成绘制帧
+/// （`invoke_clicked` 吃绘制帧，派发器里再 `painted_to_host` 换回来）。
+///
+/// 只问"空不空"，不问铅笔能不能写（与 `roll_edit_tools.rs` 的 `blank_pencil_x` 差这一条）。
+/// 作用域取 `None`（全工程音符）—— 对全部音符都空的点，对"只看选中剪辑"的作用域也一定空。
+fn blank_roll_point(window: &MainWindow, project: &YebanProjectV1) -> (f32, f32) {
+    let view = ViewState::from_project(project).expect("投影");
+    let width = slint::ComponentHandle::window(window).size().width as f32;
+    let base = window.get_roll_base_pitch().clamp(0, 127) as u8;
+    let host_x = (1..240)
+        .map(|step| 10.0 * f32::from(u8::try_from(step).unwrap_or(0)))
+        .find(|x| {
+            view.hit_test_visible_scoped_with_base(
+                window.get_roll_scroll_x(),
+                width,
+                *x,
+                HIT_Y_IN_ROLL,
+                NOTE_HEIGHT,
+                None,
+                base,
+            )
+            .is_none()
+        })
+        .expect("夹具里必须存在一个没有音符的卷帘空白点");
+    yeban_app::bridge::host_to_painted(host_x, HIT_Y_IN_ROLL)
+}
+
+/// ① 主判据：卷帘面空音符选区按 Delete **不消费、不删剪辑**，剪辑选中态保留。
+///
+/// 序列即用户原样：点剪辑包头（编曲面）→ 点卷帘空白处（音符选区清空、面记 "roll"）
+/// → 按 Delete。两臂只差最后一次指针落点，于是差值只能归因于 `last-edit-surface`。
+#[test]
+fn roll_click_with_empty_note_selection_does_not_delete_the_clip() {
+    let (window, port, _plane, _input) = assemble();
+    let before = port.project();
+    assert!(
+        placements(&before).len() >= 2,
+        "夹具前提：至少两条摆放（删没删、别的在不在，两句都要有对照）"
+    );
+    let (target, _) = placements(&before)[0].clone();
+    select_clip(&window, &target);
+    assert_eq!(
+        window.get_last_edit_surface().as_str(),
+        "arrangement",
+        "点剪辑包头必须记编曲面"
+    );
+    let (px, py) = blank_roll_point(&window, &before);
+    window.invoke_clicked(px, py, false);
+    assert_eq!(
+        window.get_selected_note_count(),
+        0,
+        "点卷帘空白处后音符选区必须为空（否则下面按的不是空选区那一臂）"
+    );
+    assert_eq!(
+        window.get_last_edit_surface().as_str(),
+        "roll",
+        "点卷帘空白处必须记卷帘面"
+    );
+    let consumed = window.invoke_key_action(DELETE_TEXT.into(), false, false, false, false);
+    assert!(!consumed, "卷帘面空音符选区按 Delete 必须不消费");
+    let after = port.project();
+    assert_eq!(
+        placements(&after).len(),
+        placements(&before).len(),
+        "摆放条数必须一位不少"
+    );
+    assert!(
+        placement_by_ulid(&after, &target).is_some(),
+        "目标摆放必须还在"
+    );
+    assert_eq!(
+        window.get_selected_clip_ulid().as_str(),
+        target,
+        "剪辑选中态必须保留（没删的东西不许顺手清选区）"
+    );
+}
+
+/// ② 双击剪辑打开卷帘后按 Delete 同样不删。
+///
+/// 双击先调 `invoke_clip_select`（写 "arrangement"），再开下 dock、把 `console-tab`
+/// 拨到卷帘页 —— 本单要求双击回调在 `invoke_clip_select` 之后把面改写成 "roll"。
+/// 若改写漏了，这里会把剪辑删掉而变红。
+#[test]
+fn double_click_opening_the_roll_then_delete_does_not_delete_the_clip() {
+    let (window, port, _plane, _input) = assemble();
+    let before = port.project();
+    let (target, _) = placements(&before)[0].clone();
+    window.invoke_clip_double_click(target.clone().into());
+    assert_eq!(
+        window.get_last_edit_surface().as_str(),
+        "roll",
+        "双击打开卷帘必须记卷帘面"
+    );
+    assert_eq!(window.get_console_tab(), 0, "双击必须把下 dock 拨到卷帘页");
+    let consumed = window.invoke_key_action(DELETE_TEXT.into(), false, false, false, false);
+    assert!(!consumed, "双击开卷帘后按 Delete 必须不消费");
+    assert!(
+        placement_by_ulid(&port.project(), &target).is_some(),
+        "摆放必须还在"
+    );
+}
+
+/// ③ 编曲面按 Delete 照旧删剪辑，**且成功有可见回执**。
+///
+/// 回执读点与 `roll_edit_rejection_receipt_913.rs` 同款（`module_status_text` ＋
+/// `module_status_succeeded` ＋ toast 错误标志）；文案只报条数。
+#[test]
+fn arrangement_click_then_delete_removes_the_clip_and_reports_success() {
+    let (window, port, _plane, _input) = assemble();
+    let before = port.project();
+    assert!(placements(&before).len() >= 2, "夹具前提：至少两条摆放");
+    let (target, _) = placements(&before)[0].clone();
+    let (other, _) = placements(&before)[1].clone();
+    select_clip(&window, &target);
+    assert_eq!(
+        window.get_last_edit_surface().as_str(),
+        "arrangement",
+        "点剪辑包头必须记编曲面"
+    );
+    let consumed = window.invoke_key_action(DELETE_TEXT.into(), false, false, false, false);
+    assert!(consumed, "编曲面按 Delete 必须消费");
+    let after = port.project();
+    assert_eq!(
+        placements(&after).len(),
+        placements(&before).len() - 1,
+        "摆放条数必须恰好减一"
+    );
+    assert!(
+        placement_by_ulid(&after, &target).is_none(),
+        "目标摆放必须被删掉"
+    );
+    assert!(
+        placement_by_ulid(&after, &other).is_some(),
+        "另一条摆放必须还在"
+    );
+    assert_eq!(
+        window.get_module_status_text().as_str(),
+        "已删除 1 个片段",
+        "成功回执必须点名删掉的条数"
+    );
+    assert!(window.get_module_status_succeeded(), "成功回执必须标成功");
+    assert!(!window.get_toast_is_error(), "成功 toast 不得标错误");
+    assert_eq!(
+        window.get_selected_clip_ulid().as_str(),
+        "",
+        "删后剪辑选中态必须清空（被删的身份已经不存在）"
+    );
+}
+
+/// ④ 撤销放回摆放（逐字段相同），但**不恢复剪辑选中态**。
+///
+/// 明确口径（不是缺口）：选区是视图态，撤销不回滚它 —— 与音符选区同规则
+/// （`Duplicate` 臂的注释："`selected-ulids` 是视图态，撤销不回滚它"）。
+/// 撤销/重做都走人用的键（`Ctrl+Z` / `Ctrl+Shift+Z`，与 `clip_duration.rs` 同款注入），
+/// ⛔ 不是 `port.perform(UiAction::Undo)`（端口碰不到 Slint，读不到重投影后的画面）。
+#[test]
+fn undo_after_clip_delete_restores_the_placement_but_not_the_selection() {
+    let (window, port, _plane, _input) = assemble();
+    let before = port.project();
+    let (target, placement) = placements(&before)[0].clone();
+    select_clip(&window, &target);
+    let consumed = window.invoke_key_action(DELETE_TEXT.into(), false, false, false, false);
+    assert!(consumed, "编曲面按 Delete 必须消费（否则下面撤的是空操作）");
+    assert!(
+        placement_by_ulid(&port.project(), &target).is_none(),
+        "删后摆放必须不在"
+    );
+    let undone = window.invoke_key_action("z".into(), false, true, false, false);
+    assert!(undone, "Ctrl+Z 必须消费");
+    let restored = placement_by_ulid(&port.project(), &target).expect("撤销必须放回摆放");
+    assert_eq!(restored, placement, "放回的摆放必须逐字段相同");
+    assert_eq!(
+        window.get_selected_clip_ulid().as_str(),
+        "",
+        "撤销不恢复剪辑选中态（视图态规则，见本判据文档）"
+    );
+    assert_eq!(
+        window.get_selected_clip_ulids().row_count(),
+        0,
+        "选区集同样不恢复"
     );
 }

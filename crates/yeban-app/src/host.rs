@@ -12506,6 +12506,9 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             debug_assert!(false, "MainWindow 在回调执行期间被销毁");
             return;
         };
+        // ⭐ T-FIX-1088：点剪辑包头 ⇒ 最后编辑面记 "arrangement"（`DeleteSelection`
+        //    空音符选区时的剪辑回落吃它）。放在最前面：身份非法那条早退臂也是编曲里的点击。
+        ui.set_last_edit_surface("arrangement".into());
         let known = ui.get_clip_ulids();
         if !known.iter().any(|id| id.as_str() == clip_ulid.as_str()) {
             return;
@@ -12589,6 +12592,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             let Some(ui) = weak.upgrade() else {
                 return;
             };
+            ui.set_last_edit_surface("arrangement".into());
             // T-FIX-1054：工程留一份给 REGION 投影重算（与命中判定同源，
             // ⛔ 不发第二遍 try_project，免得选区与卡片读到两代工程）。
             let project = undo_for_marquee
@@ -12644,6 +12648,9 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
                 return;
             };
             ui.invoke_clip_select(clip_ulid);
+            // ⭐ T-FIX-1088：双击打开卷帘 ⇒ 最后编辑面记 "roll"，盖掉上面
+            //    `on_clip_select` 写的 "arrangement"（用户接下来是在卷帘里干活）。
+            ui.set_last_edit_surface("roll".into());
             ui.set_show_lower_dock(true);
             ui.set_console_tab(-1);
             ui.set_console_tab(0);
@@ -28487,6 +28494,16 @@ fn apply_action(
             if ops.is_empty() {
                 // 选区的对象一个都不在工程里 ⇒ 先看**编曲视图选中的剪辑**（`D-UI-15`：
                 // 剪辑从前只能移动、不能删）。两条都不成立才如实不消费。
+                // ⭐ T-FIX-1088：卷帘面不回落 —— 最后一次指针交互落在卷帘里时，空音符选区
+                //    按 Delete 的意思是"卷帘里没东西可删"，不是"删掉卷帘正在编的那条剪辑"。
+                //    （Delete 是全局键：唯一的 `key-handler` FocusScope 包住整窗，Slint 焦点
+                //    分不出卷帘/编曲；而 `selected-clip-ulid`、空音符选区、`console-tab`、
+                //    `arrangement-view`、`roll-framed-scope` 在两种场景下逐位相同 ⇒ 上下文
+                //    只能由 `last-edit-surface` 记指针落点。默认 "arrangement"，与今天一致；
+                //    双击剪辑打开卷帘后也记 "roll"。）
+                if ui.get_last_edit_surface().as_str() == "roll" {
+                    return false;
+                }
                 return delete_selected_clip_placement(ui, port, &project);
             }
             if port.commit_ops(now_ms(), "delete selection", ops).is_err() {
@@ -31340,6 +31357,10 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
+            // ⭐ T-FIX-1088：指针落在卷帘里 ⇒ 最后编辑面记 "roll"（`DeleteSelection`
+            //    空音符选区时的剪辑回落不吃它）。放在派发器最前面：琴键列试听那条早退臂也是
+            //    卷帘里的交互，同样算数。
+            ui.set_last_edit_surface("roll".into());
             // 剪刀/橡皮按下时先接管（`note-drag-active=true` + 空身份 = 扫动占位）。
             // 若这一抬没有越过 4px 阈值，`.slint` 会走 `clicked` 而不是 `note-drag-release`；
             // 这里必须清掉占位，否则下一次 move/release 会把陈旧起点当成一次扫动。
@@ -31746,6 +31767,8 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
             let Some(ui) = weak.upgrade() else {
                 return;
             };
+            // ⭐ T-FIX-1088：卷帘框选 ⇒ 最后编辑面记 "roll"（与单击派发器同款）。
+            ui.set_last_edit_surface("roll".into());
             // ⭐ T-FIX-213（204 复验否决 V1）：选区事实源是界面属性 `selected-ulids`，
             //    `Cmd+A`（`SelectAllNotes` 臂）只写界面、不碰本镜像 ⇒ 框选前必须像单击
             //    派发器那样**先从界面重建镜像**，否则 additive 并集是在陈旧（空/旧）
@@ -33877,6 +33900,9 @@ fn delete_selected_clip_placement(
         );
         return false;
     }
+    // ⭐ T-FIX-1088：条数按实际提交的 op 数（解析不到的身份贡献零条，见
+    //    `clip_delete_ops_for_many` 的文档）—— ⛔ 不按选区集长度报，否则陈旧身份会虚报。
+    let deleted = ops.len();
     if port.commit_ops(now_ms(), "delete clip", ops).is_err() {
         // 与音符那条 `delete selection` 同一出口（T-FIX-303 口径）：模型拒绝必须
         // 在提示条 ＋ 模块回执上点名动作，⛔ 不只 `return false`（用户只看到按键没反应）。
@@ -33889,6 +33915,11 @@ fn delete_selected_clip_placement(
     apply_clip_selection(ui, &[], "");
     clear_region_card(ui);
     refresh_undo_window(ui, port, true);
+    // ⭐ T-FIX-1088：删剪辑成功也要有可见回执（与 T-FIX-303 的拒绝回执同口径：
+    //    提示条 ＋ 模块回执同时写；`report_notice` 是唯一落点）。写在重投影之后，
+    //    ⛔ 不被任何一次重投影抹掉。文案只报条数（与 `report_rejected` 同款纯中文，
+    //    不另起九语表 —— 本单不改回执语言口径）。
+    report_notice(ui, &format!("已删除 {deleted} 个片段"), false);
     true
 }
 

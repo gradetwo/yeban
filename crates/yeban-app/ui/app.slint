@@ -297,6 +297,15 @@ export component MainWindow inherits Window {
     // 「设置 → 语言」的当前态勾选读的镜像，.slint 侧不自己翻它。
     in-out property <string> language-code: "zh-CN";
     in-out property <string> language-name: "中文";
+    // ⭐ T-FIX-1088：用户最后一次指针交互落在哪个编辑面上（"arrangement" | "roll"）。
+    //
+    // 为什么需要它：Delete/Backspace 是全局键（唯一的 `key-handler` FocusScope 包住整窗，
+    // Slint 焦点分不出卷帘/编曲），而窗口属性在"卷帘里空选区"与"编曲里点剪辑"两种场景下逐位相同
+    // （同一条选中剪辑、空音符选区、console-tab 0、arrangement-view 真、卷帘正框着那条剪辑）⇒
+    // 上下文只能由指针落点记。写者：卷帘点击/框选（"roll"）、剪辑包头单击/编曲框选（"arrangement"）、
+    // 双击剪辑打开卷帘（"roll"，在 `invoke_clip_select` 之后）；唯一读者是 `host::apply_action`
+    // 的 `DeleteSelection` 臂（空音符选区时才回落删剪辑）。默认 "arrangement"（指针还没动过时与今天一致）。
+    in-out property <string> last-edit-surface: "arrangement";
     // 调试输出开关的当前态镜像（T-FIX-70）：主菜单「设置 → 调试输出」
     // 的勾选读它；唯一写入口是 host::apply_debug_output，.slint 侧
     // 不自己翻它（与 language-code 同款）。开关本体住在宿主的
