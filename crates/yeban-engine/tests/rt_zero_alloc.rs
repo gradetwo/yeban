@@ -3221,8 +3221,9 @@ fn scenario_device_callback_body_converted(report: &mut Report) {
     rig.send_transport(TransportCommand::Play);
 
     let runtime = rig.runtime;
-    let mut state = yeban_engine::device::ConvertedOutput::with_rates(runtime, 48_000, 44_100, 2)
-        .expect("异率（48000 → 44100）必须能组装转换状态");
+    let mut state =
+        yeban_engine::device::ConvertedOutput::with_rates(Box::new(runtime), 48_000, 44_100, 2)
+            .expect("异率（48000 → 44100）必须能组装转换状态");
     let mut buffer = vec![0.0f32; CONVERTED_CALLBACK_FRAMES * 2];
 
     let mut scenario = Scenario::new("㊻异率设备回调体");

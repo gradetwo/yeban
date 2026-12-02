@@ -2131,7 +2131,9 @@ pub fn render_callback_with_gap(
 /// [`crate::resample::RateConverter`] 换成**设备率**填进 cpal 的缓冲。
 /// 转换器与暂存都在构造期分配 ⇒ 回调稳态零分配（判据 ㊻ 与 ⑳ 同口径钉住）。
 pub struct ConvertedOutput {
-    runtime: EngineRuntime,
+    /// T-FIX-2004545：运行时**恒装箱**。`EngineRuntime` 约 180 KiB，按值内联进
+    /// 本结构会让"异率转换腿"在构造闭包时把整份运行时搬上调用栈（栈溢出隐患）。
+    runtime: Box<EngineRuntime>,
     converter: crate::resample::RateConverter,
     /// 一个工程率量子的交错暂存（`DEFAULT_BLOCK_FRAMES × channels`，构造期分配）。
     scratch: Box<[f32]>,
@@ -2142,7 +2144,7 @@ impl ConvertedOutput {
     /// （调用方必须走 [`render_callback`] 的逐位直通路径，⛔ 不许"顺手"过一遍
     /// 转换器 —— 等率直通是回归判据钉住的现行为）。
     #[must_use]
-    pub fn new(runtime: EngineRuntime, negotiated: &NegotiatedConfig) -> Option<Self> {
+    pub fn new(runtime: Box<EngineRuntime>, negotiated: &NegotiatedConfig) -> Option<Self> {
         let converter = crate::resample::RateConverter::new(
             negotiated.source_rate,
             negotiated.sample_rate,
@@ -2159,7 +2161,7 @@ impl ConvertedOutput {
     /// 但必须与产品路径共用同一个组装点，⛔ 不许判据专用近路）。
     #[must_use]
     pub fn with_rates(
-        runtime: EngineRuntime,
+        runtime: Box<EngineRuntime>,
         source_rate: u32,
         device_rate: u32,
         channels: u16,
@@ -2172,7 +2174,7 @@ impl ConvertedOutput {
     /// 转换器来决定走哪条腿，再把运行时装进来 —— 避免"先按值交出运行时、
     /// 失败再退回"的借用死结，也不需要任何 panic 路径）。
     pub(crate) fn from_converter(
-        runtime: EngineRuntime,
+        runtime: Box<EngineRuntime>,
         converter: crate::resample::RateConverter,
         channels: u16,
     ) -> Self {
@@ -2542,7 +2544,7 @@ fn open_stream_on_this_thread(
         channels,
     );
     let fill: wasapi_output::Fill = if let Some(converter) = converter {
-        let mut state = ConvertedOutput::from_converter(*runtime, converter, channels);
+        let mut state = ConvertedOutput::from_converter(runtime, converter, channels);
         Box::new(move |data: &mut [f32], channels: u16, gap: u64| {
             render_callback_converted_with_gap(&mut state, data, channels, gap);
         })
@@ -2605,7 +2607,7 @@ fn open_stream_on_this_thread(
         negotiated.channels,
     );
     let stream = if let Some(converter) = converter {
-        let mut state = ConvertedOutput::from_converter(*runtime, converter, channels);
+        let mut state = ConvertedOutput::from_converter(runtime, converter, channels);
         let mut gap_observer = CallbackGapObserver::new(negotiated.sample_rate);
         device.build_output_stream::<f32, _, _>(
             stream_config,
@@ -4806,6 +4808,28 @@ mod tests {
         assert_eq!(
             audio_callback_health_line(&lagging, 0),
             "音频回调：xrun 3 次 · 最大间隔 240 帧"
+        );
+    }
+
+    /// **判据（T-FIX-2004545）**：`ConvertedOutput` 只持有 `Box` 指针，⛔ 不内联
+    /// `EngineRuntime`。
+    ///
+    /// 红对照：把字段退回 `runtime: EngineRuntime`（或把 `from_converter` 的参数
+    /// 退回按值）⇒ 本结构体积立刻涨到运行本体量级（约 180 KiB），第二条断言红。
+    /// 这条尺子只看类型的**静态布局**，不需要打开音频设备，CI 无声卡也照样跑。
+    #[test]
+    fn converted_output_holds_the_runtime_behind_a_box() {
+        let runtime_bytes = std::mem::size_of::<EngineRuntime>();
+        assert!(
+            runtime_bytes > 16_000,
+            "夹具前提：运行时本体必须足够大（实际 {runtime_bytes} 字节），\
+             按值内联才会成为调用栈负担"
+        );
+        let output_bytes = std::mem::size_of::<ConvertedOutput>();
+        assert!(
+            output_bytes * 4 < runtime_bytes,
+            "ConvertedOutput 不得内联 EngineRuntime：实际 {output_bytes} 字节，\
+             运行本体 {runtime_bytes} 字节"
         );
     }
 }
