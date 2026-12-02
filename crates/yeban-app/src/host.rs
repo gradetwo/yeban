@@ -33702,6 +33702,13 @@ fn delete_selected_clip_placement(
     if ops.is_empty() {
         // 选中的身份不在工程里（换工程 / 外部编辑留下的陈旧读数）⇒ 不消费，
         // ⛔ 也不"顺手"清掉那个陈旧选中态：那是另一件事，不归这一键。
+        // ⭐ T-FIX-493：不消费也要看得见（桌面双击启动看不到 stderr）；措辞如实区分
+        // "陈旧选中"与模型拒绝 —— 这里没有模型可拒，⛔ 不冒用 [`report_rejected`]。
+        report_notice(
+            ui,
+            "删除片段没有生效：选中的剪辑不在工程里（陈旧选中），工程没有变化。",
+            true,
+        );
         return false;
     }
     if port.commit_ops(now_ms(), "delete clip", ops).is_err() {
@@ -33807,6 +33814,13 @@ fn duplicate_selected_clip_placement(
         }
     }
     if ops.is_empty() {
+        // ⭐ T-FIX-493：陈旧选区（身份不在工程里）不消费，但要有看得见的未改动回执；
+        // 这里没有模型可拒，措辞如实，⛔ 不冒用 [`report_rejected`]。
+        report_notice(
+            ui,
+            "复制片段没有生效：选中的剪辑不在工程里（陈旧选中），工程没有变化。",
+            true,
+        );
         return false;
     }
     if port
@@ -34825,6 +34839,13 @@ fn toggle_selected_clip_mute(
     }
     let ops = clip_mute_ops_for_many(project, &selected);
     if ops.is_empty() {
+        // ⭐ T-FIX-493：陈旧选区（身份不在工程里）不消费，但要有看得见的未改动回执；
+        // 措辞如实（无模型可拒），⛔ 不冒用 [`report_rejected`]。
+        report_notice(
+            ui,
+            "静音片段没有生效：选中的剪辑不在工程里（陈旧选中），工程没有变化。",
+            true,
+        );
         return false;
     }
     if port.commit_ops(now_ms(), "mute clip", ops).is_err() {
