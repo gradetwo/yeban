@@ -235,7 +235,16 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     // 位置**相对视口**（投影侧已减去 `scroll_x`）⇒ `.slint` 不做位置算术, 事件路径传 0.0。
     // ⭐ `[UI-NOTE-001]` 的"当前编辑片段"：选中的剪辑摆放决定**作用域**（片段池条目身份）；
     // 没有选中（空串 / 过期身份）⇒ `None` ⇒ 片段池全部音符，与作用域落地之前逐项相同。
-    let visible = view.visible_notes_scoped(scroll_x, viewport_width, roll_scope(ui, view), None);
+    // ⭐ T-FIX-435：绘制注入也必须尊重**纵向**音高窗口（与全选/框选同一口径）。
+    // 只按水平窗口过滤会把当前 16 条泳道之外的音符也注入绘制数组，它们的 `ys`
+    // 经 `pitch_lane_with_base` 折叠到顶/底边道，画在可见泳道里。
+    let pitch_window = roll_visible_pitch_window(ui);
+    let visible = view.visible_notes_scoped(
+        scroll_x,
+        viewport_width,
+        roll_scope(ui, view),
+        Some(pitch_window),
+    );
     let mut visible = if roll_scope(ui, view).is_some() {
         visible
     } else if let Some(index) = view
