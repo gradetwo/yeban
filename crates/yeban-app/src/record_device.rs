@@ -617,14 +617,15 @@ mod tests {
             "转换路径必须恰好排出请求的 {want} 帧（实得 {got}）"
         );
         assert!(
-            out[want * 2..].iter().all(|sample| *sample == 7.5),
+            out.len() > want * 2 && out[want * 2..].iter().all(|sample| *sample == 7.5),
             "want 之后的样本必须保持哨兵值（写穿请求帧数）"
         );
         // 窗已全为直流的稳态区（第 50 帧起）必须是转换后的直流 0.5。
         assert!(
-            out[50 * 2..want * 2]
-                .iter()
-                .all(|sample| (*sample - 0.5).abs() < 1e-6),
+            want > 50
+                && out[50 * 2..want * 2]
+                    .iter()
+                    .all(|sample| (*sample - 0.5).abs() < 1e-6),
             "want 帧之内的稳态区必须是转换后的直流 0.5"
         );
     }

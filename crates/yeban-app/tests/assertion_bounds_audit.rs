@@ -64,6 +64,14 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("record_count_in_sounds.rs"),
     ),
     (
+        "src/record_device.rs",
+        include_str!("../src/record_device.rs"),
+    ),
+    (
+        "tests/record_places_clip_on_track.rs",
+        include_str!("record_places_clip_on_track.rs"),
+    ),
+    (
         "tests/device_rack_send_visible.rs",
         include_str!("device_rack_send_visible.rs"),
     ),
@@ -235,7 +243,7 @@ const SOURCES: &[(&str, &str)] = &[
 ///
 /// 主判据是"无界站点数 == 基线"；整组删掉一个被扫文件**不会**让无界站点数增加 ⇒
 /// 本判据仍绿，而 R115 的覆盖面已静默缩水。只有本下界能拦住这种**单向**偷工。
-const MIN_SOURCES: usize = 66;
+const MIN_SOURCES: usize = 68;
 
 /// 注册基线：允许存在的"无界断言站点"数。⭐ **棘轮** —— 只能减，不能增。
 const UNBOUNDED_BASELINE: usize = 0;

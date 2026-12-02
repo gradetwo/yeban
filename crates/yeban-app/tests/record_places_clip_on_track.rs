@@ -676,10 +676,12 @@ fn the_transport_stop_key_stops_the_recording_installed_after_transport() {
     ui.invoke_toggle_record();
     assert!(ui.get_recording(), "起录必须成功（工厂能开）");
     assert!(
-        port.project()
-            .tracks
-            .values()
-            .all(|track| track.clips.is_empty())
+        !port.project().tracks.is_empty()
+            && port
+                .project()
+                .tracks
+                .values()
+                .all(|track| track.clips.is_empty())
     );
     std::thread::sleep(Duration::from_millis(80));
     ui.invoke_stop();
