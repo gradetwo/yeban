@@ -7641,9 +7641,9 @@ fn ara_factory_json(descriptor: &yeban_plugin_host::PluginDescriptor) -> Value {
 /// [`Host::validate_plugin_path`]（形态＋`canonicalize`＋白名单根
 /// containment）；不过门 ⇒ `INVALID_PARAMETER_RANGE` +
 /// `pluginPathNotAllowed` 响亮拒绝，不许放行到加载层再报错。
-/// 调用点在各工具真正加载插件的那一步：`yeban_load_plugin` 的 plan
-/// 本身就验证加载，故在 plan 里验；`yeban_ara_bind` 的 plan 不打开
-/// 插件，故在 apply 打开会话前验。
+/// 调用点：`yeban_load_plugin` 的 plan 本身就验证加载，故在 plan 里验；
+/// `yeban_ara_bind` 的 plan 不打开插件，但解码输入 WAV 会消耗大内存，
+/// 故在 plan 解码之前先验，apply 打开会话前再验一次（纵深防御）。
 fn guard_plugin_path(path: &str) -> Result<(), Fault> {
     Host::validate_plugin_path(path)
         .map(|_| ())
@@ -7750,10 +7750,14 @@ fn plan_ara_bind(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         ));
     }
     let muted = arg_bool(call, "muted", false);
+    // P0-5：插件路径准入门必须早于 `decode_wav_to_pcm`。非法 `pluginPath`
+    // 在 plan / dryRun 阶段就响亮拒绝，既不把它放行到 apply，也不让它
+    // 先诱发一次全量 WAV 解码（大文件可打爆内存）。
+    guard_plugin_path(plugin_path)?;
     let active_bytes: u64 = domain.ara_session_bytes.values().copied().sum();
     let (pcm, estimated_bytes) = ara::decode_wav_to_pcm(Path::new(wav_path), active_bytes)?;
-    // P0-5：插件路径校验不在 plan 做——plan 不打开插件（本函数头注的
-    // 切分），校验落在 apply 打开会话（dlopen）之前，见 `apply_ara_bind`。
+    // P0-5：插件路径校验已在解码之前完成（见上），plan 不打开插件；
+    // apply 在 `AraSession::open`（dlopen）之前仍会再验一次（纵深防御）。
     Ok(Plan::AraBind {
         plugin_path: plugin_path.to_owned(),
         plugin_id,
@@ -7914,8 +7918,8 @@ fn apply_ara_bind(domain: &mut Domain, request: AraBindRequest) -> Result<ToolRe
         loop_iterations,
         muted,
     };
-    // P0-5：打开会话即 dlopen，之前必须先过插件路径准入门（plan 不打开
-    // 插件，故校验落在这里；apply 也可能被单独调用，同一函数同一口径）。
+    // P0-5：打开会话即 dlopen，之前必须再过一次插件路径准入门
+    // （plan 已在解码前验过；apply 也可能被单独调用，同一函数同一口径）。
     guard_plugin_path(&plugin_path)?;
     let session = AraSession::open(&plugin_path, plugin_id.as_deref(), clip, placement)
         .map_err(ara_host_error)?;
@@ -11418,7 +11422,9 @@ mod tests {
             let mut arguments = Map::new();
             arguments.insert(
                 "pluginPath".to_owned(),
-                Value::String("/nonexistent/plugin.vst3".to_owned()),
+                // 桩路径能过 P0-5 的路径准入门（`stub:` 前缀不按文件校验），
+                // 这样上限内那一例才真的走到解码，不被路径门提前挡下。
+                Value::String("stub:sine".to_owned()),
             );
             arguments.insert(
                 "wavPath".to_owned(),
@@ -12082,8 +12088,8 @@ mod tests {
                     "targetTrackId": other_track.to_canonical_string(),
                 }),
             ),
-            // ARA2 宿主原型：绑定只做解码（不打开插件）⇒ 指向不存在的插件路径
-            // 也规划成功（真 wav 夹具）；打开失败只在 apply 里响亮。
+            // ARA2 宿主原型：非法 `pluginPath` 在 plan 阶段、解码 wav 之前就被
+            // 路径准入门拒绝（带 `pluginPathNotAllowed`）；不再"先解码、apply 才拒"。
             (
                 "yeban_ara_bind",
                 serde_json::json!({
@@ -12178,6 +12184,17 @@ mod tests {
                     // `sfz_load_then_render_writes_a_non_silent_wav` 覆盖。
                     let fault = outcome.expect_err("会话里没有已装载的 SFZ");
                     assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+                }
+                "yeban_ara_bind" => {
+                    // 非法插件路径 ⇒ 规划阶段响亮拒绝（`pluginPathNotAllowed`），
+                    // 且拒绝发生在解码 WAV 之前（正向绑定由 live 测试覆盖）。
+                    let fault = outcome.expect_err("非法 pluginPath 必须规划失败");
+                    assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+                    let rendered = format!("{fault:?}");
+                    assert!(
+                        rendered.contains("pluginPathNotAllowed"),
+                        "非法插件路径必须带 `pluginPathNotAllowed`: {rendered}"
+                    );
                 }
                 "yeban_ara_query" | "yeban_ara_render" | "yeban_ara_unbind" => {
                     // 这个夹具**没有**绑定过 ARA 会话 ⇒ 规划阶段响亮拒绝
@@ -12391,23 +12408,22 @@ mod tests {
         assert_eq!(data.expect("结构化补充")["reason"], "vst3GuiOnly");
     }
 
-    /// P0-5：`yeban_ara_bind` 的 `pluginPath` 在白名单根外 ⇒ plan 照常
-    /// 成功（plan 不打开插件），apply 在 `AraSession::open`（dlopen）
-    /// 之前响亮拒绝（同上 reason）。
+    /// P0-5：`yeban_ara_bind` 的 `pluginPath` 在白名单根外 ⇒ **plan 阶段**
+    /// 就在解码 WAV 之前响亮拒绝（`INVALID_PARAMETER_RANGE` +
+    /// `pluginPathNotAllowed`）；非法路径不得先诱发一次全量解码。
     #[test]
-    fn ara_bind_rejects_plugin_path_outside_roots() {
-        let mut domain = domain();
+    fn ara_bind_rejects_plugin_path_outside_roots_before_decode() {
+        let domain = domain();
         let wav = ara_sine_wav_fixture();
         let fake = outside_roots_fake_plugin();
-        let call = call(
+        let request = call(
             "yeban_ara_bind",
             serde_json::json!({
                 "pluginPath": fake.display().to_string(),
                 "wavPath": wav.display().to_string(),
             }),
         );
-        let planned = plan(&domain, &call).expect("ARA 绑定规划不打开插件，应成功");
-        let error = apply(&mut domain, planned).expect_err("根外插件路径必须在打开插件前被拒绝");
+        let error = plan(&domain, &request).expect_err("根外插件路径必须在 plan 阶段被拒绝");
         let Fault::Domain { code, data, .. } = error else {
             panic!("根外路径应报领域失败，实为 {error:?}");
         };
@@ -12415,6 +12431,31 @@ mod tests {
         assert_eq!(
             data.expect("拒绝须带结构化补充")["reason"],
             "pluginPathNotAllowed"
+        );
+
+        // 解码前拒绝的最硬证据：WAV 指向不存在的文件，报错仍是插件路径，
+        // 而不是解码的 IO_ERROR（若校验晚于解码，这里会先撞文件不存在）。
+        let missing = std::env::temp_dir().join(format!(
+            "yeban-mcp-unit-ara-missing-{}-{}.wav",
+            std::process::id(),
+            EntityId::new().to_canonical_string()
+        ));
+        let request = call(
+            "yeban_ara_bind",
+            serde_json::json!({
+                "pluginPath": fake.display().to_string(),
+                "wavPath": missing.display().to_string(),
+            }),
+        );
+        let error = plan(&domain, &request).expect_err("非法插件路径必须先于解码被拒绝");
+        let Fault::Domain { code, data, .. } = error else {
+            panic!("非法插件路径应报领域失败，实为 {error:?}");
+        };
+        assert_eq!(code, ErrorCode::InvalidParameterRange);
+        assert_eq!(
+            data.expect("拒绝须带结构化补充")["reason"],
+            "pluginPathNotAllowed",
+            "必须先报插件路径，不能先因 wav 不存在报解码错误"
         );
     }
 
