@@ -6,7 +6,7 @@
 //! | ② | 键盘连续切换能到达最后一行，且该行始终落在面板可见区 | `keyboard_down_reaches_last_style_and_keeps_it_visible` |
 //! | ③ | 每一行的无障碍默认动作仍可触发（最后一行也能选） | `accessible_action_still_reaches_last_style` |
 //!
-//! 布局前提：固定两列网格，10 行 × 39px，底沿 461px < 面板 520px；不再依赖滚动。
+//! 布局前提：乐句在风格摘要下方，两列风格行在窄窗可完整显示。
 //! 语言前提：只断言语义 ID / 几何 / 下标，不断言 UI 文案，故与当前语言无关。
 
 use std::cell::RefCell;
@@ -71,7 +71,7 @@ fn assert_last_row_visible(port: &mut LivePort<MainWindow>) {
     );
 }
 
-/// 20 个出厂风格必须同时出现在面板内，而不是只保证最后一行可见。
+/// 所有出厂风格和乐句都必须同时出现在面板内。
 fn assert_all_styles_visible(port: &mut LivePort<MainWindow>) {
     port.refresh_tree(None).expect("树可重抓");
     let panel = port
@@ -92,6 +92,21 @@ fn assert_all_styles_visible(port: &mut LivePort<MainWindow>) {
         assert!(
             row.y as f32 >= py - 1.0 && row.y as f32 + row.height as f32 <= py + ph + 1.0,
             "{id} 不在面板可见区: row={row:?} panel={panel:?}"
+        );
+    }
+    for index in 0..yeban_theory::DrumLoopRole::ALL.len() {
+        let id = format!("drum-gen-loop-{index}");
+        let bounds = port
+            .tree()
+            .find_by_id(&id)
+            .unwrap_or_else(|| panic!("控件树缺少 {id}"))
+            .bounds
+            .expect("乐句几何");
+        assert!(
+            bounds.y >= panel.y
+                && i64::from(bounds.y) + i64::from(bounds.height)
+                    <= i64::from(panel.y) + i64::from(panel.height),
+            "{id} 不在面板可见区: row={bounds:?} panel={panel:?}"
         );
     }
 }

@@ -32,7 +32,7 @@
 use thiserror::Error;
 
 use crate::TheoryError;
-use crate::drum_preset::{DrumLanePreset, DrumStylePreset, STEPS_PER_BAR};
+use crate::drum_preset::{DrumLanePreset, DrumLoopRole, DrumStylePreset, STEPS_PER_BAR};
 use crate::swing::swung_onset_offset;
 
 /// 一小节的 tick 数（PPQ 960 × 4 拍）。
@@ -57,7 +57,7 @@ pub struct DrumGenParams {
     pub seed: u64,
     /// 生成小节数 1..=16（预置 pattern 循环取用）。
     pub bars: u32,
-    /// 是否在最后一小节落 fill（预置无 fill 时无效果）。
+    /// 是否在结尾以过门乐句替换最后的段落（保留至少一小节主乐句）。
     pub fill: bool,
 }
 
@@ -152,6 +152,19 @@ pub fn generate_drum_pattern(
     preset: &DrumStylePreset,
     params: &DrumGenParams,
 ) -> Result<Vec<GeneratedDrumNote>, DrumGenError> {
+    generate_drum_pattern_for_role(preset, params, DrumLoopRole::MainA)
+}
+
+/// 生成指定乐句，按目标长度循环。选中过门时直接播放它的道表。
+///
+/// # Errors
+///
+/// 旋钮或预置无效时返回 [DrumGenError]。
+pub fn generate_drum_pattern_for_role(
+    preset: &DrumStylePreset,
+    params: &DrumGenParams,
+    role: DrumLoopRole,
+) -> Result<Vec<GeneratedDrumNote>, DrumGenError> {
     if params.complexity > KNOB_MAX {
         return Err(DrumGenError::KnobOutOfRange {
             field: "complexity",
@@ -178,55 +191,39 @@ pub fn generate_drum_pattern(
     let tier_cap = max_tier(params.complexity);
     let velocity_factor = 0.55 + 0.45 * (f64::from(params.intensity) / 100.0);
     let total_steps = params.bars as usize * STEPS_PER_BAR;
-    let source_steps = preset.bars as usize * STEPS_PER_BAR;
-    if source_steps == 0 {
-        return Err(DrumGenError::InvalidPreset {
-            message: "preset.bars must be >= 1",
-        });
-    }
-    for lane in &preset.lanes {
-        if lane.steps.len() < source_steps {
+    let phrase = preset.drum_loop(role);
+    let fill = preset.drum_loop(DrumLoopRole::FillPhrase);
+    let fill_bars = if params.fill && role != DrumLoopRole::FillPhrase {
+        fill.bars.min(params.bars - 1)
+    } else {
+        0
+    };
+    for source in std::iter::once(phrase).chain((fill_bars > 0).then_some(fill)) {
+        let expected_steps = source.bars as usize * STEPS_PER_BAR;
+        if expected_steps == 0
+            || source
+                .lanes
+                .iter()
+                .any(|lane| lane.steps.len() != expected_steps)
+        {
             return Err(DrumGenError::InvalidPreset {
-                message: "preset lane has fewer steps than preset.bars * 16",
+                message: "loop bars and lane step counts must agree",
             });
         }
     }
-    let use_fill = params.fill && preset.fill_lanes.is_some() && params.bars >= 2;
-    if use_fill && let Some(fill_lanes) = &preset.fill_lanes {
-        for lane in fill_lanes {
-            if lane.steps.len() < STEPS_PER_BAR {
-                return Err(DrumGenError::InvalidPreset {
-                    message: "preset fill lane has fewer than 16 steps",
-                });
-            }
-        }
-    }
-
+    let fill_start = total_steps - fill_bars as usize * STEPS_PER_BAR;
     let mut notes: Vec<GeneratedDrumNote> = Vec::new();
-    for lane in &preset.lanes {
-        // fill 小节的取源：fill 道表里同键的道；无同键道 ⇒ 该小节休止。
-        let fill_lane: Option<&DrumLanePreset> = if use_fill {
-            preset
-                .fill_lanes
-                .as_ref()
-                .and_then(|lanes| lanes.iter().find(|l| l.gm_key == lane.gm_key))
+    for global_step in 0..total_steps {
+        let from_fill = global_step >= fill_start;
+        let (source, source_step) = if from_fill {
+            (fill, global_step - fill_start)
         } else {
-            None
+            (phrase, global_step)
         };
-        let in_fill_bar =
-            |global_step: usize| -> bool { use_fill && global_step >= total_steps - STEPS_PER_BAR };
-        for global_step in 0..total_steps {
-            let step_in_bar = global_step % STEPS_PER_BAR;
-            // 取源道：fill 小节用 fill 道（步进与叠层都跟源道走，
-            // fill 道按主键与主道同键，其叠层是 fill 自己的定值）。
-            let (src_lane, step, from_fill) = if in_fill_bar(global_step) {
-                match fill_lane {
-                    Some(fl) => (fl, fl.steps[step_in_bar], true),
-                    None => continue,
-                }
-            } else {
-                (lane, lane.steps[global_step % source_steps], false)
-            };
+        let source_steps = source.bars as usize * STEPS_PER_BAR;
+        let step_in_bar = global_step % STEPS_PER_BAR;
+        for lane in &source.lanes {
+            let step = lane.steps[source_step % source_steps];
             let base_tick = global_step as u64 * STEP_TICKS;
             let swing_delay = if step_in_bar % 2 == 1 { odd_delay } else { 0 };
             if step.is_hit() {
@@ -236,7 +233,7 @@ pub fn generate_drum_pattern(
                 emit_step(
                     &mut notes,
                     base_tick + swing_delay,
-                    src_lane.gm_key,
+                    lane.gm_key,
                     f64::from(step.velocity),
                     step.ratchet,
                     velocity_factor,
@@ -246,7 +243,7 @@ pub fn generate_drum_pattern(
                 // 电平按 dB 缩放写力度后走同一条 emit 变换（含
                 // ratchet 展开与时值口径，时值按叠层键取）。叠层
                 // 是另一件鼓件，⛔ 不跟随主道的逐拍音高（恒 0）。
-                for layer in &src_lane.layers {
+                for layer in &lane.layers {
                     if layer.fires_on(step.velocity) {
                         let gain = 10f64.powf(f64::from(layer.level_db) / 20.0);
                         emit_step(
@@ -465,7 +462,7 @@ mod tests {
     #[test]
     fn fill_replaces_last_bar() {
         let preset = trap();
-        assert!(preset.fill_lanes.is_some());
+        assert_eq!(preset.drum_loop(DrumLoopRole::FillPhrase).bars, 1);
         let with = generate_drum_pattern(
             &preset,
             &DrumGenParams {
@@ -523,24 +520,28 @@ mod tests {
     /// 一条带叠层的军鼓道：step 0 写力度 120（窗内）、step 4 写
     /// 力度 60（窗外）；叠层 = clap 39、−20 dB（×0.1）、窗 100..=127。
     fn layered_snare_preset() -> DrumStylePreset {
-        let text = r#"{
-            "format": "yeban-drum-style", "version": 1,
-            "id": "layered", "name": "Layered", "name_zh": "分层",
-            "source": {"kind": "test", "groove_genre_id": "x",
-                       "repo": "t", "license": "MIT",
-                       "converted": "2026-11-19", "tuning": []},
-            "kit_family": "electronic",
-            "bpm": {"default": 90, "min": 80, "max": 100},
-            "swing_permille": 500, "bars": 1,
-            "lanes": [{"role": "snare", "gm_key": 38,
+        let loops = crate::drum_preset::test_style_loops(
+            &DrumLoopRole::ALL,
+            r#"[{"role": "snare", "gm_key": 38,
                        "layers": [{"gm_key": 39, "level_db": -20.0,
                                    "vel_min": 100, "vel_max": 127}],
                        "steps": [
                 [120,1,0],[0,1,0],[0,1,0],[0,1,0],[60,1,0],[0,1,0],[0,1,0],[0,1,0],
                 [0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0]
-            ]}]
-        }"#;
-        DrumStylePreset::from_json(text).expect("valid layered preset")
+            ]}]"#,
+        );
+        let text = format!(
+            r#"{{
+            "format": "yeban-drum-style", "version": 2,
+            "id": "layered", "name": "Layered", "name_zh": "分层",
+            "source": {{"kind": "test", "groove_genre_id": "x", "tuning": []}},
+            "kit_family": "electronic",
+            "bpm": {{"default": 90, "min": 80, "max": 100}},
+            "swing_permille": 500,
+            "loops": [{loops}]
+        }}"#
+        );
+        DrumStylePreset::from_json(&text).expect("valid layered preset")
     }
 
     #[test]
@@ -692,27 +693,25 @@ mod tests {
     fn invalid_preset_bars_or_short_lane_steps_returns_error_without_panicking() {
         let styles = crate::drum_preset::factory_drum_styles().expect("factory presets");
         let mut zero_bars = styles[0].clone();
-        zero_bars.bars = 0;
+        zero_bars.drum_loop_mut(DrumLoopRole::MainA).bars = 0;
         assert!(matches!(
             generate_drum_pattern(&zero_bars, &DrumGenParams::default()),
             Err(DrumGenError::InvalidPreset { .. })
         ));
 
         let mut short_lane = styles[0].clone();
-        short_lane.lanes[0].steps.pop();
+        short_lane.drum_loop_mut(DrumLoopRole::MainA).lanes[0]
+            .steps
+            .pop();
         assert!(matches!(
             generate_drum_pattern(&short_lane, &DrumGenParams::default()),
             Err(DrumGenError::InvalidPreset { .. })
         ));
 
-        let mut short_fill = styles
-            .iter()
-            .find(|s| s.fill_lanes.is_some())
-            .expect("at least one style has fill lanes")
-            .clone();
-        if let Some(fills) = &mut short_fill.fill_lanes {
-            fills[0].steps.truncate(STEPS_PER_BAR - 1);
-        }
+        let mut short_fill = styles[0].clone();
+        short_fill.drum_loop_mut(DrumLoopRole::FillPhrase).lanes[0]
+            .steps
+            .truncate(STEPS_PER_BAR - 1);
         assert!(matches!(
             generate_drum_pattern(
                 &short_fill,

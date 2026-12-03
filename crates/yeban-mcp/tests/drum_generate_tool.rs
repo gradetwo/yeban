@@ -159,18 +159,22 @@ fn generates_into_new_track_with_synth_kit() {
         panic!("片段必须是 MIDI");
     };
     assert!(!notes.is_empty());
-    // GM 键只来自 trap 预置的道。改钉依据（鼓机 v2）：trap.json 的道
-    // 为 kick 36 / snare 38 / hihat 42 / crash 49 / shaker 82——v2 以
-    // crash 道取代 v1 的开镲 46 道，故白名单 46 → 49（此断言原被同测
-    // 的器件数断言挡在前面，改钉器件数后才暴露）。期 5 追加 35：
-    // trap 新增 808 道（gm_key 35，steps 镜像 kick）承载出厂侧链。
+    // Trap 的主循环与过门各有自己的道表。开镲属于过门，
+    // 结尾必须发声，前三小节仍只使用原主循环的键位。
+    let fill_start = 3 * yeban_theory::TICKS_PER_BAR;
     for note in notes.values() {
-        assert!(
-            [35_u8, 36, 38, 42, 49, 82].contains(&note.pitch),
-            "非法 GM 键 {}",
-            note.pitch
-        );
+        let allowed: &[u8] = if note.start_tick < fill_start {
+            &[35, 36, 38, 42, 49, 82]
+        } else {
+            &[36, 38, 46]
+        };
+        assert!(allowed.contains(&note.pitch), "非法 GM 键 {}", note.pitch);
     }
+    assert!(
+        notes
+            .values()
+            .any(|note| note.start_tick >= fill_start && note.pitch == 46)
+    );
 }
 
 /// T-FIX-2004991：137.5 BPM 的工程里按缺省参数生成鼓型 ⇒ 新建鼓轨承载片段，
@@ -306,6 +310,64 @@ fn notes_match_theory_generation() {
         .collect();
     want.sort();
     assert_eq!(got, want);
+}
+
+#[test]
+fn loop_role_selects_real_notes_and_keeps_default_identity() {
+    let run = |role: Option<&str>| {
+        let mut dispatcher = dispatcher_with_project(filled_project());
+        let mut arguments = json!({"style":"house","bars":1,"fill":false,"autoMerge":true});
+        if let Some(role) = role {
+            arguments["loop"] = json!(role);
+        }
+        let result = generate(&mut dispatcher, arguments);
+        assert_eq!(result["status"], "success", "{result}");
+        let project = project(&dispatcher);
+        let track = drum_track(project, "House Drums");
+        let clip = &project.clip_pool[&track.clips.values().next().unwrap().clip_id];
+        let mut notes = clip
+            .content
+            .notes()
+            .unwrap()
+            .values()
+            .map(|note| (note.start_tick, note.pitch, note.velocity))
+            .collect::<Vec<_>>();
+        notes.sort();
+        (clip.id, notes)
+    };
+    let default = run(None);
+    assert_eq!(default, run(Some("main_a")));
+    let fill = run(Some("fill_phrase"));
+    assert_ne!(default.0, fill.0);
+    assert_ne!(default.1, fill.1);
+    let preset = yeban_theory::factory_drum_style("house").unwrap().unwrap();
+    let expected = yeban_theory::generate_drum_pattern_for_role(
+        &preset,
+        &yeban_theory::DrumGenParams {
+            bars: 1,
+            fill: false,
+            ..yeban_theory::DrumGenParams::default()
+        },
+        yeban_theory::DrumLoopRole::FillPhrase,
+    )
+    .unwrap()
+    .into_iter()
+    .map(|note| (note.tick, note.gm_key, note.velocity))
+    .collect::<Vec<_>>();
+    assert_eq!(fill.1, expected);
+}
+
+#[test]
+fn unknown_loop_role_is_rejected_without_mutation() {
+    let mut dispatcher = dispatcher_with_project(filled_project());
+    let count = project(&dispatcher).clip_pool.len();
+    let result = generate(
+        &mut dispatcher,
+        json!({"style":"house","loop":"nope","autoMerge":true}),
+    );
+    assert_eq!(result["status"], "error", "{result}");
+    assert!(result.to_string().contains("loop"), "{result}");
+    assert_eq!(project(&dispatcher).clip_pool.len(), count);
 }
 
 /// 第三批（T-FIX-1453，重做 T-FIX-2004836）：speed-garage 的 4 小节 loop

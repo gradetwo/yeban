@@ -33,6 +33,8 @@ export component DrumGenDialog inherits Rectangle {
     in property <[DrumStyleRow]> rows: [];
     // ---- 当前选中风格下标（唯一写者 = 宿主播种 + style-picked 回调）------
     in-out property <int> style-index: 0;
+    in property <int> loop-index: 1;
+    in property <[string]> loop-names: [];
     // ---- 五格可编辑文本（唯一写者 = 宿主打开时播种；此后用户输入）--------
     in-out property <string> complexity: "";
     in-out property <string> intensity: "";
@@ -62,6 +64,7 @@ export component DrumGenDialog inherits Rectangle {
     in-out property <bool> preview-once: false;
 
     callback style-picked(int);
+    callback loop-picked(int);
     callback apply();
     callback close();
     /// 文本格 → 旋钮：文本仍是精确输入权威；宿主只在能解析成 0..=100 时同步旋钮。
@@ -125,6 +128,11 @@ export component DrumGenDialog inherits Rectangle {
             } else if (event.text == "\u{1b}") {
                 root.close();
                 accept
+            } else if (event.modifiers.control && root.loop-names.length > 0
+                    && (event.text == Key.UpArrow || event.text == Key.DownArrow)) {
+                let delta = event.text == Key.UpArrow ? -1 : 1;
+                root.loop-picked(Math.mod(root.loop-index + delta + root.loop-names.length, root.loop-names.length));
+                accept
             } else if (event.text == Key.UpArrow) {
                 root.pick-style(max(0, root.style-index - 1));
                 accept
@@ -139,7 +147,7 @@ export component DrumGenDialog inherits Rectangle {
         Rectangle {
             // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
             width: Math.max(Tokens.modal-inset, Math.min(680px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(520px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(596px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
@@ -224,14 +232,12 @@ export component DrumGenDialog inherits Rectangle {
                 accessible-label: root.selected-summary.is-empty ? @tr("风格（选一）") : root.selected-summary;
             }
 
-            // T-FIX-2004994：固定两列铺开全部 20 个出厂风格，名称与
-            // “原声采样 / 电子合成”说明都允许换行、不再 elide；10 行 × 39px
-            // 底沿 461px，仍在 520px 面板内（窄窗同样可见）。
+            // 乐句在已选风格摘要下方。紧凑行高让 26 种风格在窄窗仍一屏可见。
             for row in root.rows : Rectangle {
                 x: Tokens.space-6 + Math.mod(row.style-index, 2) * 136px;
-                y: 72px + Math.floor(row.style-index / 2) * 39px;
+                y: 112px + Math.floor(row.style-index / 2) * 36px;
                 width: 132px;
-                height: 38px;
+                height: 35px;
                 background: Tokens.texture-physical ? (row.style-index == root.style-index ? Tokens.raised-brush : Tokens.void-brush) : (row.style-index == root.style-index ? Tokens.bg-raised : Tokens.bg-void);
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
@@ -260,9 +266,9 @@ export component DrumGenDialog inherits Rectangle {
 
                 UiText {
                     x: 6px;
-                    y: 16px;
+                    y: 15px;
                     width: parent.width - 12px;
-                    height: 21px;
+                    height: 20px;
                     text: row.detail;
                     color: Tokens.ink-1;
                     font-size: 9px;
@@ -286,6 +292,34 @@ export component DrumGenDialog inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     clicked => { root.pick-style(row.style-index); }
+                }
+            }
+
+            for name[index] in root.loop-names : Rectangle {
+                x: Tokens.space-6 + Math.mod(index, 4) * 68px;
+                y: 66px + Math.floor(index / 4) * 22px;
+                width: 64px;
+                height: 20px;
+                background: index == root.loop-index ? Tokens.bg-raised : Tokens.bg-void;
+                border-width: 1px;
+                border-radius: Tokens.radius-sm;
+                border-color: index == root.loop-index ? Tokens.gold : Tokens.gold-deep;
+                accessible-role: button;
+                accessible-id: "drum-gen-loop-" + index;
+                accessible-label: index == root.loop-index ? @tr("已选：{}", name) : name;
+                accessible-action-default => { root.loop-picked(index); }
+                UiText {
+                    text: index == root.loop-index ? "✓ " + name : name;
+                    color: index == root.loop-index ? Tokens.gold-bright : Tokens.ink-1;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    font-size: Tokens.font-size-xs;
+                }
+                TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.loop-picked(index); }
                 }
             }
 

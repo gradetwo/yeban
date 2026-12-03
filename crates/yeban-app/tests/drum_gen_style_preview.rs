@@ -89,6 +89,72 @@ fn clip_ids(project: &yeban_model::YebanProjectV1) -> BTreeSet<EntityId> {
     project.clip_pool.keys().copied().collect()
 }
 
+/// 真指针点选过门角色，草稿音符随角色变化，控件树同步读出选中状态。
+#[test]
+fn picking_fill_phrase_replaces_the_preview_with_the_selected_loop() {
+    let mut fx = Fixture::new();
+    let before = clip_ids(&fx.undo.project());
+    let ui = fx.ui().clone_strong();
+    fx.click_style(1);
+    let preset = yeban_theory::factory_drum_styles().unwrap().remove(1);
+    for (index, phrase) in preset.loops().iter().enumerate() {
+        let expected = if index == 1 {
+            format!("已选：{}", phrase.name_zh)
+        } else {
+            phrase.name_zh.clone()
+        };
+        assert_eq!(fx.tree_label(&format!("drum-gen-loop-{index}")), expected);
+    }
+    let previous = clip_ids(&fx.undo.project());
+
+    fx.port
+        .dispatch_pointer_down("drum-gen-loop-7", 4.0, 4.0, PointerButton::Left)
+        .unwrap();
+    fx.port.dispatch_pointer_up(PointerButton::Left).unwrap();
+
+    assert!(ui.get_drum_gen_open());
+    assert_eq!(ui.get_drum_gen_error(), "");
+    assert_eq!(ui.get_drum_gen_loop_index(), 7);
+    assert_eq!(fx.tree_label("drum-gen-loop-7"), "已选：过门乐句");
+    let project = fx.undo.project();
+    let mut clips = project
+        .clip_pool
+        .values()
+        .filter(|clip| !before.contains(&clip.id));
+    let clip = clips.next().expect("新草稿");
+    assert!(clips.next().is_none());
+    assert!(!previous.contains(&clip.id));
+    let mut actual = clip
+        .content
+        .notes()
+        .unwrap()
+        .values()
+        .map(|note| {
+            (
+                note.start_tick,
+                note.pitch,
+                note.velocity,
+                note.duration_ticks,
+            )
+        })
+        .collect::<Vec<_>>();
+    actual.sort();
+    let params = yeban_theory::DrumGenParams {
+        seed: project.rng_seed,
+        ..yeban_theory::DrumGenParams::default()
+    };
+    let expected = yeban_theory::generate_drum_pattern_for_role(
+        &preset,
+        &params,
+        yeban_theory::DrumLoopRole::FillPhrase,
+    )
+    .unwrap()
+    .into_iter()
+    .map(|note| (note.tick, note.gm_key, note.velocity, note.duration_ticks))
+    .collect::<Vec<_>>();
+    assert_eq!(actual, expected);
+}
+
 /// 点第二行风格 ⇒ 立即生成一条已摆放、可走带预听的 loop；弹窗留在原地。
 #[test]
 fn picking_a_style_generates_one_placed_pattern_immediately() {

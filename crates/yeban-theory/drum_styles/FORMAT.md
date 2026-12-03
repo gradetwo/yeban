@@ -1,4 +1,4 @@
-# Drum style preset format (`yeban-drum-style`, version 1)
+# Drum style preset format (`yeban-drum-style`, version 2)
 
 One JSON file per style. This format is the contract between style content
 (factory presets in this directory today, downloadable packs from
@@ -11,7 +11,7 @@ unknown shapes and out-of-range values are loud errors, never guesses.
 | field | type | meaning |
 |---|---|---|
 | `format` | string | must be `"yeban-drum-style"` |
-| `version` | integer | must be `1` |
+| `version` | integer | must be `2` |
 | `id` | string | stable ASCII id (`a-z`, `0-9`, `-`), e.g. `trap` |
 | `name` | string | English display name |
 | `name_zh` | string | Chinese display name |
@@ -19,9 +19,7 @@ unknown shapes and out-of-range values are loud errors, never guesses.
 | `kit_family` | string | `"acoustic"` (SFZ sampled kit) or `"electronic"` (synth drum machine) |
 | `bpm` | object | `{"default": int, "min": int, "max": int}`, `0 < min <= default <= max` |
 | `swing_permille` | integer | default swing, 500 = straight, range 500..=1000 |
-| `bars` | integer | pattern length in bars, 1..=8 (factory presets: 2) |
-| `lanes` | array | drum lanes (see below) |
-| `fill` | object, optional | `{"lanes": [...]}` with exactly 16 steps per lane (1 bar) |
+| `loops` | array | exactly eight loops, ordered by role as below |
 | `fx` | object, optional | per-style insert FX layer (see below); absent = dry generation. All 26 factory presets carry one, each tuned individually |
 | `bus` | object, optional | drum-bus chain (see below); absent = drum track connects straight to the master bus. All 26 factory presets carry one |
 | `lane_chains` | array, optional | per-lane (per-piece) processing chains by GM key group (see below); absent = no per-lane chains |
@@ -35,6 +33,27 @@ unbundled `virtuosity-drums-basic` pack declared in
 443 MB, CC0). The drum-generation dialog reports the exact number of referenced
 but missing sample files and the pack to install; a missing pack is a prompt,
 not a generation failure.
+
+## `loops` array
+
+`intro` (引子), `main_a` (主循环甲), `main_b` (主循环乙), `sparse`
+(简版), `busy` (繁版), `breakdown` (间奏), `drop` (高潮), and
+`fill_phrase` (过门乐句) are required in that order, once each.
+
+| field | type | meaning |
+|---|---|---|
+| `role` | string | one of the eight role identifiers above |
+| `name` | string | English display name |
+| `name_zh` | string | Chinese display name |
+| `bars` | integer | source length in bars, 1..=8 |
+| `lanes` | nonempty array | drum lanes with exactly 16 steps per bar |
+| `derived` | boolean, optional | true for a temporary copy derived from `main_a`, defaults to false |
+
+Version 1 is rejected. For migration, the former top-level pattern becomes
+`main_a`, the former one-bar fill becomes `fill_phrase`, and the other six
+roles can start as derived copies of `main_a`. Top-level `bars`, `lanes`, and
+`fill` are invalid in version 2. Style automation offsets are validated
+against the `main_a` length.
 
 ## `fx` object
 
@@ -76,14 +95,14 @@ Per-piece processing chains addressed by GM key groups — one group is one
 drum piece (or one choke family) with its own EQ/comp/space/pan, installed
 alongside the whole-track `fx` chain. Absent = no per-lane chains
 (generation behaves exactly as before this field existed). The format
-version stays 1: the field is additive and optional.
+the field is optional.
 
 Each entry is `{name, keys, chain}`:
 
 | field | type | meaning |
 |---|---|---|
 | `name` | string | group name (e.g. `"hats"`); carried into the project's lane chain and the generation plan text |
-| `keys` | array of int | GM keys of this group, strictly ascending, non-empty. Every key must be one of the preset's lane keys (main lanes ∪ fill lanes). Groups are mutually non-overlapping, ordered by first key, at most 16 groups |
+| `keys` | array of int | GM keys of this group, strictly ascending, non-empty. Every key must be one of the preset's lane keys across all eight loops. Groups are mutually non-overlapping, ordered by first key, at most 16 groups |
 | `chain` | object | the group's processing; every sub-object is optional, but a group whose chain declares nothing at all is a parse error |
 
 `chain` sub-objects (when an object is present, all of its fields are
@@ -233,7 +252,7 @@ The layer fires only when the step's **written** velocity lies inside
 intensity/ratchet factors. Layers follow the step's tier gate and
 ratchet expansion; ghost notes never trigger layers. A layer key must
 not collide with any lane key or other layer key in the same lane
-table (main lanes and fill lanes are separate tables), and an empty
+table (each loop has its own lane table), and an empty
 `layers` array is invalid — violations are rejected at parse time.
 Layer keys count as sounding keys for the coverage rule below.
 Absent `layers` = single-key lane; generation is bit-identical to
@@ -260,7 +279,9 @@ those programs must not use the missing keys.
 - PPQ 960; one 16th step = 240 ticks.
 - Swing delays every odd 16th step by the pair offset of
   `yeban-theory`'s `swung_onset_offset(480, permille)`.
-- The fill (when requested and present) replaces the **last** bar
-  entirely; lanes absent from the fill rest during that bar.
+- The requested role repeats to reach the output length. The default role
+  is `main_a`. Selecting `fill_phrase` directly repeats the fill itself.
+- With the fill option, the end uses the `fill_phrase` lanes in full,
+  preserving at least one bar of the requested role.
 - Same preset + same parameters + same seed ⇒ byte-identical note list.
   Randomness (ghost notes) is a pure hash of `(seed, gm_key, step)`.

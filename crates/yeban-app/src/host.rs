@@ -27157,6 +27157,16 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         }
     }
 
+    fn seed_loop_rows(ui: &MainWindow, preset: &yeban_theory::DrumStylePreset) {
+        let rows = preset
+            .loops()
+            .iter()
+            .map(|phrase| phrase.name_zh.clone().into())
+            .collect::<Vec<slint::SharedString>>();
+        ui.set_drum_gen_loop_names(slint::ModelRc::new(slint::VecModel::from(rows)));
+        ui.set_drum_gen_loop_index(yeban_theory::DrumLoopRole::MainA as i32);
+    }
+
     fn seed_drum_gen_fields(ui: &MainWindow, port: Option<&Rc<UndoPort>>) {
         let Ok(styles) = yeban_theory::factory_drum_styles() else {
             ui.set_drum_gen_error("出厂风格预置读取失败".into());
@@ -27229,6 +27239,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         if ui.get_drum_gen_bars().trim().is_empty() {
             ui.set_drum_gen_bars("4".into());
         }
+        seed_loop_rows(ui, &styles[style_index]);
         sync_drum_gen_knobs_from_text(ui);
         ui.set_drum_gen_kit_note(drum_gen_kit_note_for(&styles[style_index]).into());
         ui.set_drum_gen_target_label(drum_gen_target_label(&styles[style_index]).into());
@@ -27247,8 +27258,8 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             // 重开 = 新的预听会话：忘掉上一次的草稿身份（上一次关窗时留下的片段
             // 已算用户内容，⛔ 不在下次预听里被替换）。
             *draft_for_open.borrow_mut() = None;
-            seed_drum_gen_fields(&ui, port_for_seed.as_ref());
             ui.set_drum_gen_error("".into());
+            seed_drum_gen_fields(&ui, port_for_seed.as_ref());
             // 新开一轮：上一轮的成功回执不许留在面板里冒充本轮结果。
             ui.set_drum_gen_receipt("".into());
             ui.set_drum_gen_open(true);
@@ -27272,11 +27283,31 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 return;
             };
             ui.set_drum_gen_style_index(index);
+            seed_loop_rows(&ui, preset);
             ui.set_drum_gen_swing(preset.swing_permille.to_string().into());
             ui.set_drum_gen_kit_note(drum_gen_kit_note_for(preset).into());
             ui.set_drum_gen_target_label(drum_gen_target_label(preset).into());
             // 选风格即出 loop：复用下方同一条 apply 生成通道；预听标记只让成功路径
             // 不关窗，便于继续挑风格。生成失败仍由 apply 写 error，弹窗不关。
+            ui.set_drum_gen_preview_once(true);
+            ui.invoke_apply_drum_gen();
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_drum_gen_loop_picked(move |index| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if !usize::try_from(index)
+                .ok()
+                .is_some_and(|i| i < yeban_theory::DrumLoopRole::ALL.len())
+            {
+                ui.set_drum_gen_error(format!("乐句下标 {index} 越界，未生成").into());
+                return;
+            }
+            ui.set_drum_gen_loop_index(index);
             ui.set_drum_gen_preview_once(true);
             ui.invoke_apply_drum_gen();
         });
@@ -27450,6 +27481,14 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ui.set_drum_gen_error("请先选择一个风格".into());
                 return;
             };
+            let loop_index = ui.get_drum_gen_loop_index();
+            let Some(role) = usize::try_from(loop_index)
+                .ok()
+                .and_then(|index| yeban_theory::DrumLoopRole::ALL.get(index).copied())
+            else {
+                ui.set_drum_gen_error(format!("乐句下标 {loop_index} 越界，未生成").into());
+                return;
+            };
             let Some(project) = port.try_project() else {
                 ui.set_drum_gen_error("没有活跃工程".into());
                 return;
@@ -27458,7 +27497,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             // 不再成为落点；生成批次里没有 SetTempo。
             let target: Option<yeban_model::TrackV3> = None;
             let target_name = format!("{} Drums", preset.name);
-            let ops = match crate::bridge::drum_gen_ops(
+            let ops = match crate::bridge::drum_gen_ops_for_role(
                 &project,
                 preset,
                 &yeban_theory::DrumGenParams {
@@ -27470,6 +27509,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     fill: ui.get_drum_gen_fill(),
                 },
                 target.as_ref(),
+                role,
             ) {
                 Ok(ops) => ops,
                 Err(msg) => {

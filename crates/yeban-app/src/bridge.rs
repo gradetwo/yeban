@@ -3753,6 +3753,27 @@ pub fn drum_gen_ops(
     params: &yeban_theory::DrumGenParams,
     target: Option<&TrackV3>,
 ) -> Result<Vec<Op>, String> {
+    drum_gen_ops_for_role(
+        project,
+        preset,
+        params,
+        target,
+        yeban_theory::DrumLoopRole::MainA,
+    )
+}
+
+/// 将指定乐句生成成与默认鼓机路径相同的工程操作。
+///
+/// # Errors
+///
+/// 鼓轨目标、鼓组预置或生成参数无效时返回原因。
+pub fn drum_gen_ops_for_role(
+    project: &YebanProjectV1,
+    preset: &yeban_theory::DrumStylePreset,
+    params: &yeban_theory::DrumGenParams,
+    target: Option<&TrackV3>,
+    role: yeban_theory::DrumLoopRole,
+) -> Result<Vec<Op>, String> {
     // 击点覆盖审计（默认不能静默，与 MCP 路径同一守卫）：有击点但绑
     // 不到音色的鼓道 ⇒ 响亮拒绝，不许整道无声地生成出去。
     let uncovered = yeban_theory::uncovered_pattern_keys(preset);
@@ -4126,10 +4147,14 @@ pub fn drum_gen_ops(
         });
     }
 
-    let generated = yeban_theory::generate_drum_pattern(preset, params)
+    let generated = yeban_theory::generate_drum_pattern_for_role(preset, params, role)
         .map_err(|error| format!("鼓型生成失败: {error}"))?;
     if generated.is_empty() {
-        return Err(format!("风格 `{}` 在当前参数下生成不出任何鼓点", preset.id));
+        return Err(format!(
+            "风格 `{}` 的 {} 在当前参数下生成不出任何鼓点",
+            preset.id,
+            role.as_str()
+        ));
     }
     let mut notes = BTreeMap::new();
     for note in &generated {
@@ -4149,7 +4174,11 @@ pub fn drum_gen_ops(
         notes.insert(id, midi);
     }
     let clip_id = EntityId::new();
-    let clip_name = drum_gen_clip_name(preset, params);
+    let mut clip_name = drum_gen_clip_name(preset, params);
+    if role != yeban_theory::DrumLoopRole::MainA {
+        clip_name.push_str(" · ");
+        clip_name.push_str(&preset.drum_loop(role).name);
+    }
     ops.push(Op::AddClip {
         clip: ClipPoolEntry {
             id: clip_id,
@@ -13614,16 +13643,27 @@ mod tests {
                 format!("{{\"role\": \"lane{key}\", \"gm_key\": {key}, \"steps\": {steps}}}")
             })
             .collect();
+        let loops = yeban_theory::DrumLoopRole::ALL
+            .iter()
+            .map(|role| {
+                format!(
+                    r#"{{"role":"{}","name":"Fixture","name_zh":"夹具","bars":1,"lanes":[{}]}}"#,
+                    role.as_str(),
+                    lanes.join(", "),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",");
         let json = format!(
             "{{\
-                \"format\": \"yeban-drum-style\", \"version\": 1,\
+                \"format\": \"yeban-drum-style\", \"version\": 2,\
                 \"id\": \"fixture-sc\", \"name\": \"Fixture SC\", \"name_zh\": \"夹具\",\
                 \"source\": {{\"kind\": \"constructed\", \"groove_genre_id\": \"none\",\
                            \"tuning\": []}},\
                 \"kit_family\": \"electronic\",\
                 \"bpm\": {{\"default\": 120, \"min\": 100, \"max\": 140}},\
-                \"swing_permille\": 500, \"bars\": 1,\
-                \"lanes\": [{}],\
+                \"swing_permille\": 500,\
+                \"loops\": [{loops}],\
                 \"lane_chains\": [\
                     {{\"name\": \"bass\", \"keys\": [35], \"chain\": {{\
                         \"comp\": {{\"threshold_db\": -18, \"ratio\": 3, \"knee_db\": 6,\
@@ -13634,8 +13674,7 @@ mod tests {
                                 \"low_hz\": 200, \"mid_hz\": 1000, \"mid_q\": 0.9,\
                                 \"high_hz\": 6000, \"hpf_hz\": 20, \"cutoff_hz\": 20000}}}}}}\
                 ]\
-            }}",
-            lanes.join(", ")
+            }}"
         );
         let preset = yeban_theory::DrumStylePreset::from_json(&json).expect("侧链预置必须可解析");
         let ops = drum_gen_ops(&project, &preset, &drum_params(), None).expect("新轨批次");

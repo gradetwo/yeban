@@ -3863,6 +3863,15 @@ impl ElementRegistry {
                 false,
             );
         }
+        for loop_index in 0..yeban_theory::DrumLoopRole::ALL.len() {
+            registry.add(
+                &format!("drum-gen-loop-{loop_index}"),
+                ElementKind::Button,
+                "dialogs/drum_gen_dialog.slint",
+                &format!("鼓机风格第 {loop_index} 行（出厂预置顺序）"),
+                false,
+            );
+        }
         registry.add(
             "status-bar-marquee-hint",
             ElementKind::Text,
@@ -6090,6 +6099,7 @@ mod tests {
         for meta in filled.iter() {
             if DEMO_NAME_STATIC_EXEMPTIONS.contains(&meta.id.as_str())
                 || meta.id.starts_with("drum-gen-style-")
+                || meta.id.starts_with("drum-gen-loop-")
             {
                 let demo_meta = demo
                     .get(&meta.id)

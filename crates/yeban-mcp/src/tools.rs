@@ -3121,7 +3121,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-DRUM-GENERATE",
         name: "yeban_generate_drum_pattern",
-        summary: "按 25 种内置风格预置生成鼓型并落成 MIDI 片段（提案路径，`autoMerge` 可直接落 main），同参数同 `seed` 逐字节复现。`trackId` 缺省时新建鼓轨，目标轨无音源时按风格族装默认鼓组；未知风格 ⇒ `STYLE_NOT_FOUND`（附 `availableStyles`）；响应字段见 outputSchema。",
+        summary: "按内置风格与乐句角色生成鼓型并落成 MIDI 片段（提案路径，`autoMerge` 可直接落 main），同参数同 `seed` 逐字节复现。`trackId` 缺省时新建鼓轨，目标轨无音源时按风格族装默认鼓组；未知风格 ⇒ `STYLE_NOT_FOUND`（附 `availableStyles`）；响应字段见 outputSchema。",
         scope: Scope::AppAdmin,
         // 提案路径：建提案（ProjectState），autoMerge 时同一调用内合并；⛔ 不直写 main。
         side_effect: SideEffect::ProjectState,
@@ -3133,7 +3133,18 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "style",
                 "string",
                 true,
-                "风格预置 id（出厂 25 个：trap/drill/phonk/lofi/boombap/afro-house/guofeng-pop/kpop/house/techno/edm/pop/rock/jazz/funk/city-pop/rnb/hiphop/pluggnb/amapiano/melodic-techno/rage/tech-house/speed-garage/bedroom-pop）；不存在 ⇒ STYLE_NOT_FOUND",
+                "内置风格预置 id；不存在 ⇒ STYLE_NOT_FOUND",
+            ),
+            enum_param(
+                "loop",
+                false,
+                "乐句角色（缺省 main_a）：intro 引子、main_a 主循环甲、main_b 主循环乙、sparse 简版、busy 繁版、breakdown 间奏、drop 高潮、fill_phrase 过门乐句。",
+                || {
+                    yeban_theory::DrumLoopRole::ALL
+                        .iter()
+                        .map(|role| role.as_str().to_owned())
+                        .collect()
+                },
             ),
             param(
                 "trackId",
@@ -3175,7 +3186,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "fill",
                 "boolean",
                 false,
-                "缺省 true = 最后一小节落 fill（风格带 fill 时）；false = 全程主 pattern",
+                "缺省 true = 在结尾使用过门乐句；选择 fill_phrase 时直接生成过门乐句；false = 全程主 pattern",
             ),
             param("startTick", "integer", false, "摆放起始 tick（缺省 0）"),
             param(

@@ -175,7 +175,7 @@ pub use drum::{
 };
 pub use drum_gen::{
     DrumGenError, DrumGenParams, GeneratedDrumNote, KNOB_MAX, STEP_TICKS, TICKS_PER_BAR,
-    generate_drum_pattern,
+    generate_drum_pattern, generate_drum_pattern_for_role,
 };
 pub use drum_preset::{
     ACOUSTIC_KIT_KEYS, ACOUSTIC_KIT_SFZ_PATH, DRUM_STYLE_FORMAT, DRUM_STYLE_FORMAT_VERSION,
@@ -183,11 +183,12 @@ pub use drum_preset::{
     DrumAutomationTarget, DrumBusClipperPreset, DrumBusGluePreset, DrumBusPreset, DrumCompPreset,
     DrumDelayPreset, DrumEqPreset, DrumFactoryLevels, DrumFxDeviceSpec, DrumFxFamilies,
     DrumFxPreset, DrumKitSetup, DrumLaneChainPreset, DrumLaneLayer, DrumLanePreset,
-    DrumLaneSidechainPreset, DrumPresetError, DrumReverbPreset, DrumStep, DrumStylePreset,
-    DrumStyleSfzStatus, DrumTapePreset, KitFamily, MAX_RATCHET, STEPS_PER_BAR, choke_groups,
-    drum_bus_device_specs, drum_fx_device_specs, drum_fx_param_domain, drum_lane_device_specs,
-    factory_drum_levels, factory_drum_style, factory_drum_style_ids, factory_drum_style_sfz_status,
-    factory_drum_styles, kit_setup, lane_chain_generation_violations, uncovered_pattern_keys,
+    DrumLaneSidechainPreset, DrumLoopRole, DrumPresetError, DrumReverbPreset, DrumStep,
+    DrumStyleLoop, DrumStylePreset, DrumStyleSfzStatus, DrumTapePreset, KitFamily, MAX_RATCHET,
+    STEPS_PER_BAR, choke_groups, drum_bus_device_specs, drum_fx_device_specs, drum_fx_param_domain,
+    drum_lane_device_specs, factory_drum_levels, factory_drum_style, factory_drum_style_ids,
+    factory_drum_style_sfz_status, factory_drum_styles, kit_setup,
+    lane_chain_generation_violations, uncovered_pattern_keys,
 };
 pub use error::TheoryError;
 pub use genre::{GenreLibrary, GenreRule};

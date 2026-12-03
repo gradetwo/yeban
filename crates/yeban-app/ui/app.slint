@@ -755,6 +755,8 @@ export component MainWindow inherits Window {
     in-out property <[DrumStyleRow]> drum-gen-rows: [];
     in-out property <string> drum-gen-seed: "";
     in-out property <int> drum-gen-style-index: 0;
+    in-out property <int> drum-gen-loop-index: 1;
+    in-out property <[string]> drum-gen-loop-names: [];
     in-out property <string> drum-gen-swing: "";
     in-out property <string> drum-gen-target-label: "";
     // 插件与 ARA 面板（T-FIX-83）：入口在设备机架；默认关着 ⇒ 默认帧不变。
@@ -1419,6 +1421,7 @@ export component MainWindow inherits Window {
     callback device-eq-release();
     callback device-insert-eq();
     callback drum-gen-style-picked(int);
+    callback drum-gen-loop-picked(int);
     callback drum-gen-complexity-text-edited(string);
     callback drum-gen-intensity-text-edited(string);
     callback drum-gen-complexity-knob-changed(float);
@@ -3650,6 +3653,8 @@ export component MainWindow inherits Window {
             height: Math.max(240px, root.height - key-handler.absolute-position.y);
             rows: root.drum-gen-rows;
             style-index <=> root.drum-gen-style-index;
+            loop-index: root.drum-gen-loop-index;
+            loop-names: root.drum-gen-loop-names;
             complexity <=> root.drum-gen-complexity;
             intensity <=> root.drum-gen-intensity;
             complexity-value <=> root.drum-gen-complexity-value;
@@ -3664,6 +3669,7 @@ export component MainWindow inherits Window {
             error <=> root.drum-gen-error;
             kit-note <=> root.drum-gen-kit-note;
             style-picked(i) => { root.drum-gen-style-picked(i); }
+            loop-picked(i) => { root.drum-gen-loop-picked(i); }
             complexity-text-edited(text) => { root.drum-gen-complexity-text-edited(text); }
             intensity-text-edited(text) => { root.drum-gen-intensity-text-edited(text); }
             complexity-knob-changed(v) => { root.drum-gen-complexity-knob-changed(v); }

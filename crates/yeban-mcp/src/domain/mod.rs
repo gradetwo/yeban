@@ -5916,6 +5916,16 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                 }),
             )
         })?;
+    let role = match call.arguments.get("loop") {
+        None => yeban_theory::DrumLoopRole::MainA,
+        Some(value) => value.as_str()
+            .and_then(yeban_theory::DrumLoopRole::from_name)
+            .ok_or_else(|| Fault::domain(
+                ErrorCode::InvalidParameterRange,
+                format!("未知鼓机乐句 loop={value}；可用角色为 intro/main_a/main_b/sparse/busy/breakdown/drop/fill_phrase"),
+            ))?,
+    };
+    let role_name = role.as_str();
     // T-FIX-2003912：坏风格名的 STYLE_NOT_FOUND 先于 NO_ACTIVE_PROJECT 判（无会话依赖）。
     let project = require_active(domain)?;
     let knob = |name: &str, default: u64| -> Result<u8, Fault> {
@@ -5994,10 +6004,14 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
     } else {
         None
     };
-    let label = format!(
+    let mut label = format!(
         "{}:{style}:{seed}:{complexity}:{intensity}:{swing_resolved}:{bars}:{fill}:{start_tick}",
         requested_track.map_or_else(|| "new".to_owned(), |id| id.to_canonical_string()),
     );
+    if role != yeban_theory::DrumLoopRole::MainA {
+        label.push(':');
+        label.push_str(role_name);
+    }
     let levels = yeban_theory::factory_drum_levels(&preset);
     let mut ops: Vec<Op> = Vec::new();
     let mut bus_note = "无鼓总线（预置未带 bus 段）".to_owned();
@@ -6475,7 +6489,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
     }
 
     // 生成音符列 ⇒ MIDI 片段 + 摆放。
-    let generated = yeban_theory::generate_drum_pattern(
+    let generated = yeban_theory::generate_drum_pattern_for_role(
         &preset,
         &yeban_theory::DrumGenParams {
             complexity,
@@ -6485,6 +6499,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
             bars,
             fill,
         },
+        role,
     )
     .map_err(|error| {
         Fault::domain(
@@ -6495,7 +6510,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
     if generated.is_empty() {
         return Err(Fault::domain(
             ErrorCode::InvalidParameterRange,
-            format!("风格 `{style}` 在当前参数下生成不出任何鼓点"),
+            format!("风格 `{style}` 的 {role_name} 在当前参数下生成不出任何鼓点"),
         ));
     }
     let mut notes = std::collections::BTreeMap::new();
@@ -6545,7 +6560,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
         kinds::GENERATE_DRUM_PATTERN,
         format!("生成鼓型：{} → 音轨 {track_id}", preset.name),
         format!(
-            "generate_drum_pattern {style} seed={seed} complexity={complexity} intensity={intensity} swing={swing_resolved} bars={bars} fill={fill} notes={}；{kit_note}；{fx_note}；{bus_note}；{lane_note}；{auto_note}",
+            "generate_drum_pattern {style} loop={role_name} seed={seed} complexity={complexity} intensity={intensity} swing={swing_resolved} bars={bars} fill={fill} notes={}；{kit_note}；{fx_note}；{bus_note}；{lane_note}；{auto_note}",
             generated.len(),
         ),
         ops,

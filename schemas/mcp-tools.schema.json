@@ -2810,11 +2810,17 @@
         "yeban_generate_drum_pattern": {
           "title": "yeban_generate_drum_pattern",
           "type": "object",
-          "description": "鼓机一期：按风格预置生成鼓型并落成目标轨上的 MIDI 片段（提案路径，autoMerge 可一次调用落 main）。风格 = 出厂 22 预置（trap/drill/phonk/lofi/boombap/afro-house/guofeng-pop/kpop/house/techno/edm/pop/rock/jazz/funk/city-pop/rnb/hiphop/pluggnb/amapiano/melodic-techno/speed-garage）；三旋钮 complexity/intensity/swingPermille + seed（同种子同参数逐字节可复现）。trackId 缺省 ⇒ 新建鼓轨；目标轨尚无音源时按风格族装默认鼓组（原声 SFZ / 电子合成），已有音源则沿用。风格不存在 ⇒ STYLE_NOT_FOUND。",
+          "description": "按内置风格与乐句角色生成 MIDI 鼓片段。autoMerge 可一次调用落 main。同参数同 seed 逐字节复现。trackId 缺省新建鼓轨，未知风格返回 STYLE_NOT_FOUND。",
           "properties": {
             "style": {
               "type": "string",
-              "description": "风格预置 id（出厂 22 个：trap/drill/phonk/lofi/boombap/afro-house/guofeng-pop/kpop/house/techno/edm/pop/rock/jazz/funk/city-pop/rnb/hiphop/pluggnb/amapiano/melodic-techno/speed-garage）；不存在 ⇒ STYLE_NOT_FOUND"
+              "description": "内置风格预置 id，不存在时返回 STYLE_NOT_FOUND"
+            },
+            "loop": {
+              "type": "string",
+              "enum": ["intro", "main_a", "main_b", "sparse", "busy", "breakdown", "drop", "fill_phrase"],
+              "default": "main_a",
+              "description": "intro 引子、main_a 主循环甲、main_b 主循环乙、sparse 简版、busy 繁版、breakdown 间奏、drop 高潮、fill_phrase 过门乐句"
             },
             "trackId": {
               "type": "string",
@@ -2842,7 +2848,7 @@
             },
             "fill": {
               "type": "boolean",
-              "description": "缺省 true = 最后一小节落 fill（风格带 fill 时）"
+              "description": "缺省 true，在结尾使用过门乐句。选择 fill_phrase 时直接生成过门乐句"
             },
             "startTick": {
               "type": "integer",

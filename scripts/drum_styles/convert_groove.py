@@ -523,9 +523,35 @@ def convert(style: dict) -> dict:
         fill_lanes, fill_note = fill_electronic(main_gms, snare_gm)
     tuning.append(fill_note)
 
+    roles = (
+        ("intro", "Intro", "引子"),
+        ("main_a", "Main A", "主循环甲"),
+        ("main_b", "Main B", "主循环乙"),
+        ("sparse", "Sparse", "简版"),
+        ("busy", "Busy", "繁版"),
+        ("breakdown", "Breakdown", "间奏"),
+        ("drop", "Drop", "高潮"),
+        ("fill_phrase", "Fill Phrase", "过门乐句"),
+    )
+    main = lanes_json(lanes, 32)
+    fill = lanes_json(fill_lanes, 16)
+    loops = []
+    for role, name, name_zh in roles:
+        is_fill = role == "fill_phrase"
+        phrase = {
+            "role": role,
+            "name": name,
+            "name_zh": name_zh,
+            "bars": 1 if is_fill else 2,
+            "lanes": fill if is_fill else main,
+        }
+        if role not in ("main_a", "fill_phrase"):
+            phrase["derived"] = True
+        loops.append(phrase)
+
     doc = {
         "format": "yeban-drum-style",
-        "version": 1,
+        "version": 2,
         "id": style["id"],
         "name": style["name"],
         "name_zh": style["name_zh"],
@@ -540,9 +566,7 @@ def convert(style: dict) -> dict:
         "kit_family": style["kit_family"],
         "bpm": style["bpm"],
         "swing_permille": style["swing_permille"],
-        "bars": 2,
-        "lanes": lanes_json(lanes, 32),
-        "fill": {"lanes": lanes_json(fill_lanes, 16)},
+        "loops": loops,
     }
     return doc
 

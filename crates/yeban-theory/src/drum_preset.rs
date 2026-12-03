@@ -2,7 +2,7 @@
 //!
 //! 格式是 JSON，模式见 `crates/yeban-theory/drum_styles/FORMAT.md`。本模块
 //! 只做三件事：把 JSON 文本解析成 [`DrumStylePreset`]、校验形状与值域、
-//! 给出仓内出厂的 17 个风格（`include_str!` 嵌入，解析逻辑与将来从
+//! 给出仓内出厂风格（`include_str!` 嵌入，解析逻辑与将来从
 //! yeban-extras 下载的同格式文件共用同一条路径）。
 //!
 //! 数据来源：出厂 10 风格改编自 groove 仓（`gradetwo/groove`，MIT）的
@@ -25,7 +25,7 @@ use thiserror::Error;
 pub const DRUM_STYLE_FORMAT: &str = "yeban-drum-style";
 
 /// 预置格式版本（JSON 顶层 `version` 字段的唯一合法值）。
-pub const DRUM_STYLE_FORMAT_VERSION: u64 = 1;
+pub const DRUM_STYLE_FORMAT_VERSION: u64 = 2;
 
 /// 一小节的步数（16 分音符网格）。
 pub const STEPS_PER_BAR: usize = 16;
@@ -764,6 +764,80 @@ fn drum_fx_family_known(family: &str) -> bool {
         .any(|(fam, _, _, _)| *fam == family)
 }
 
+/// 风格内可选择的固定乐句角色，顺序与 v2 格式一致。
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum DrumLoopRole {
+    /// 引子。
+    Intro,
+    /// 默认主循环。
+    #[default]
+    MainA,
+    /// 第二主循环。
+    MainB,
+    /// 简版。
+    Sparse,
+    /// 繁版。
+    Busy,
+    /// 间奏。
+    Breakdown,
+    /// 高潮。
+    Drop,
+    /// 过门乐句。
+    FillPhrase,
+}
+
+impl DrumLoopRole {
+    /// v2 格式约定的顺序。
+    pub const ALL: [Self; 8] = [
+        Self::Intro,
+        Self::MainA,
+        Self::MainB,
+        Self::Sparse,
+        Self::Busy,
+        Self::Breakdown,
+        Self::Drop,
+        Self::FillPhrase,
+    ];
+
+    /// 规范的 JSON / MCP 字符串。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Intro => "intro",
+            Self::MainA => "main_a",
+            Self::MainB => "main_b",
+            Self::Sparse => "sparse",
+            Self::Busy => "busy",
+            Self::Breakdown => "breakdown",
+            Self::Drop => "drop",
+            Self::FillPhrase => "fill_phrase",
+        }
+    }
+
+    /// 按规范字符串查找角色。
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|role| role.as_str() == name)
+    }
+}
+
+/// 一条 v2 风格乐句。
+#[derive(Debug, Clone, PartialEq)]
+pub struct DrumStyleLoop {
+    /// 乐句角色。
+    pub role: DrumLoopRole,
+    /// 英文显示名。
+    pub name: String,
+    /// 中文显示名。
+    pub name_zh: String,
+    /// 乐句小节数（1..=8）。
+    pub bars: u32,
+    /// 鼓道表。
+    pub lanes: Vec<DrumLanePreset>,
+    /// 从主循环派生的占位乐句。
+    pub derived: bool,
+}
+
 /// 一个风格预置。（不派生 `Eq`：`fx` 段含 `f32`。）
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrumStylePreset {
@@ -787,12 +861,7 @@ pub struct DrumStylePreset {
     pub bpm_max: u16,
     /// 缺省 swing（千分比，500 = 平直，合法域 500..=1000）。
     pub swing_permille: u16,
-    /// pattern 小节数（出厂恒为 2）。
-    pub bars: u32,
-    /// 鼓道表（顺序即生成时的道序；同 tick 内按此序输出）。
-    pub lanes: Vec<DrumLanePreset>,
-    /// fill（1 小节）的鼓道表；`None` = 该风格一期无 fill。
-    pub fill_lanes: Option<Vec<DrumLanePreset>>,
+    loops: [DrumStyleLoop; DrumLoopRole::ALL.len()],
     /// 逐件链预置（`lane_chains` 段）；空表 = 文件未带逐件链段，
     /// 生成不写逐件链（与本字段引入前行为一致）。
     pub lane_chains: Vec<DrumLaneChainPreset>,
@@ -875,30 +944,20 @@ impl DrumStylePreset {
         let swing_permille = get_u16(obj, "swing_permille")?;
         crate::swing::validate_swing_permille(swing_permille)
             .map_err(|e| field_err("swing_permille", e.to_string()))?;
-        let bars = u32::try_from(get_u64(obj, "bars")?)
-            .map_err(|_| field_err("bars", "bars out of range"))?;
-        if bars == 0 || bars > 8 {
-            return Err(field_err("bars", format!("bars must be 1..=8, got {bars}")));
-        }
-        let lanes = parse_lanes(obj, "lanes", bars as usize * STEPS_PER_BAR, kit_family)?;
-        if lanes.is_empty() {
-            return Err(field_err("lanes", "at least one lane is required"));
-        }
-        let fill_lanes = match get_opt(obj, "fill") {
-            None => None,
-            Some(fill) => {
-                let fill_obj = fill
-                    .as_object()
-                    .ok_or_else(|| field_err("fill", "fill must be an object"))?;
-                Some(parse_lanes(fill_obj, "lanes", STEPS_PER_BAR, kit_family)?)
+        for legacy in ["bars", "lanes", "fill"] {
+            if get_opt(obj, legacy).is_some() {
+                return Err(field_err(
+                    legacy,
+                    "v2 stores bars and lanes inside loops and uses fill_phrase for the fill",
+                ));
             }
-        };
+        }
+        let loops = parse_loops(obj, kit_family)?;
         let sfz_raw = match get_opt(obj, "sfz_path") {
             Some(Json::Str(s)) => Some(s.as_str()),
             _ => None,
         };
-        let lane_chains =
-            parse_lane_chains(obj, &lanes, fill_lanes.as_deref(), kit_family, sfz_raw)?;
+        let lane_chains = parse_lane_chains(obj, &loops, kit_family, sfz_raw)?;
         let fx = match get_opt(obj, "fx") {
             None => None,
             Some(fx_json) => {
@@ -919,7 +978,8 @@ impl DrumStylePreset {
         };
         // 自动化段在 fx 之后解析：器件目标要对 fx 的在场形状校验
         // （无 fx 段 / 无对应子段 ⇒ 目标无处落，解析期响亮拒绝）。
-        let automation = parse_automation(obj, fx.as_ref(), bars)?;
+        let automation =
+            parse_automation(obj, fx.as_ref(), loops[DrumLoopRole::MainA as usize].bars)?;
         let sfz_path = match get_opt(obj, "sfz_path") {
             None => None,
             Some(raw) => {
@@ -947,9 +1007,7 @@ impl DrumStylePreset {
             bpm_min,
             bpm_max,
             swing_permille,
-            bars,
-            lanes,
-            fill_lanes,
+            loops,
             lane_chains,
             fx,
             bus,
@@ -958,11 +1016,114 @@ impl DrumStylePreset {
         })
     }
 
+    /// 按格式顺序列出全部乐句。
+    #[must_use]
+    pub fn loops(&self) -> &[DrumStyleLoop; DrumLoopRole::ALL.len()] {
+        &self.loops
+    }
+
+    /// 读取已经校验过的指定乐句。
+    #[must_use]
+    pub fn drum_loop(&self, role: DrumLoopRole) -> &DrumStyleLoop {
+        &self.loops[role as usize]
+    }
+
+    #[cfg(test)]
+    pub(crate) fn drum_loop_mut(&mut self, role: DrumLoopRole) -> &mut DrumStyleLoop {
+        &mut self.loops[role as usize]
+    }
+
     /// 按 GM 键找鼓道（生成与校验用）。
     #[must_use]
     pub fn lane_by_key(&self, gm_key: u8) -> Option<&DrumLanePreset> {
-        self.lanes.iter().find(|lane| lane.gm_key == gm_key)
+        self.drum_loop(DrumLoopRole::MainA)
+            .lanes
+            .iter()
+            .find(|lane| lane.gm_key == gm_key)
     }
+}
+
+fn parse_loops(
+    obj: &[(String, Json)],
+    kit_family: KitFamily,
+) -> Result<[DrumStyleLoop; DrumLoopRole::ALL.len()], DrumPresetError> {
+    let entries = get_arr(obj, "loops")?;
+    let mut loops = Vec::with_capacity(DrumLoopRole::ALL.len());
+    for (index, entry) in entries.iter().enumerate() {
+        let prefix = format!("loops[{index}]");
+        let parse_entry = || {
+            let entry = entry
+                .as_object()
+                .ok_or_else(|| field_err("", "expected an object"))?;
+            let role_name = get_str(entry, "role")?;
+            let role = DrumLoopRole::from_name(role_name).ok_or_else(|| {
+                field_err("role", format!("unknown drum loop role {role_name:?}"))
+            })?;
+            if loops
+                .iter()
+                .any(|phrase: &DrumStyleLoop| phrase.role == role)
+            {
+                return Err(field_err(
+                    "role",
+                    format!("duplicate drum loop role {role_name:?}"),
+                ));
+            }
+            let bars = get_u64(entry, "bars")?;
+            if !(1..=8).contains(&bars) {
+                return Err(field_err("bars", format!("bars must be 1..=8, got {bars}")));
+            }
+            let lanes = parse_lanes(entry, "lanes", bars as usize * STEPS_PER_BAR, kit_family)?;
+            if lanes.is_empty() {
+                return Err(field_err("lanes", "at least one lane is required"));
+            }
+            let derived = match get_opt(entry, "derived") {
+                None => false,
+                Some(Json::Bool(value)) => *value,
+                Some(_) => return Err(field_err("derived", "expected a boolean")),
+            };
+            Ok(DrumStyleLoop {
+                role,
+                name: get_str(entry, "name")?.to_owned(),
+                name_zh: get_str(entry, "name_zh")?.to_owned(),
+                bars: bars as u32,
+                lanes,
+                derived,
+            })
+        };
+        let phrase = parse_entry().map_err(|error| match error {
+            DrumPresetError::Field { field, message } if field.is_empty() => {
+                field_err(&prefix, message)
+            }
+            DrumPresetError::Field { field, message } => {
+                field_err(&format!("{prefix}.{field}"), message)
+            }
+            other => other,
+        })?;
+        loops.push(phrase);
+    }
+    let loops: [DrumStyleLoop; DrumLoopRole::ALL.len()] =
+        loops.try_into().map_err(|received: Vec<DrumStyleLoop>| {
+            let missing = DrumLoopRole::ALL
+                .into_iter()
+                .filter(|role| !received.iter().any(|phrase| phrase.role == *role))
+                .map(DrumLoopRole::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+            field_err("loops", format!("expected eight roles, missing: {missing}"))
+        })?;
+    for (index, (phrase, expected)) in loops.iter().zip(DrumLoopRole::ALL).enumerate() {
+        if phrase.role != expected {
+            return Err(field_err(
+                &format!("loops[{index}].role"),
+                format!(
+                    "expected {:?}, got {:?}",
+                    expected.as_str(),
+                    phrase.role.as_str()
+                ),
+            ));
+        }
+    }
+    Ok(loops)
 }
 
 fn parse_lanes(
@@ -984,8 +1145,14 @@ fn parse_lanes(
             .as_object()
             .ok_or_else(|| field_err(key, format!("lane {idx} must be an object")))?;
         let role = get_str(lane_obj, "role")?.to_owned();
-        let gm_key = u8::try_from(get_u64(lane_obj, "gm_key")?)
-            .map_err(|_| field_err("gm_key", format!("lane {idx} gm_key out of range")))?;
+        let gm_key = get_u64(lane_obj, "gm_key")?;
+        if gm_key > 127 {
+            return Err(field_err(
+                "gm_key",
+                format!("lane {idx} gm_key {gm_key} out of 0..=127"),
+            ));
+        }
+        let gm_key = gm_key as u8;
         if layer_keys.contains(&gm_key) {
             return Err(field_err(
                 "layers",
@@ -1155,12 +1322,16 @@ fn parse_lane_layers(
                 format!("lane {lane_idx} ({role}) layer {layer_idx} must be an object"),
             )
         })?;
-        let gm_key = u8::try_from(get_u64(layer_obj, "gm_key")?).map_err(|_| {
-            field_err(
+        let gm_key = get_u64(layer_obj, "gm_key")?;
+        if gm_key > 127 {
+            return Err(field_err(
                 "layers",
-                format!("lane {lane_idx} ({role}) layer {layer_idx} gm_key out of range"),
-            )
-        })?;
+                format!(
+                    "lane {lane_idx} ({role}) layer {layer_idx} gm_key {gm_key} out of 0..=127"
+                ),
+            ));
+        }
+        let gm_key = gm_key as u8;
         let level_db = match get_opt(layer_obj, "level_db") {
             None => 0.0,
             Some(Json::Num(n)) => {
@@ -1864,8 +2035,7 @@ fn parse_key_group(
 /// [`lane_chain_generation_violations`]）。
 fn parse_lane_chains(
     obj: &[(String, Json)],
-    lanes: &[DrumLanePreset],
-    fill_lanes: Option<&[DrumLanePreset]>,
+    loops: &[DrumStyleLoop],
     kit_family: KitFamily,
     sfz_path: Option<&str>,
 ) -> Result<Vec<DrumLaneChainPreset>, DrumPresetError> {
@@ -1881,10 +2051,11 @@ fn parse_lane_chains(
             format!("at most 16 lane chain groups per preset, got {}", arr.len()),
         ));
     }
-    let mut lane_keys: Vec<u8> = lanes.iter().map(|lane| lane.gm_key).collect();
-    if let Some(fill) = fill_lanes {
-        lane_keys.extend(fill.iter().map(|lane| lane.gm_key));
-    }
+    let lane_keys: Vec<u8> = loops
+        .iter()
+        .flat_map(|phrase| &phrase.lanes)
+        .map(|lane| lane.gm_key)
+        .collect();
     // 可认领键 = 鼓道键 ∪ 与鼓道键同 choke 组的程序键（原声族）。
     let mut claimable: Vec<u8> = lane_keys.clone();
     if kit_family == KitFamily::Acoustic {
@@ -4338,10 +4509,11 @@ pub fn uncovered_pattern_keys(preset: &DrumStylePreset) -> Vec<(String, u8)> {
             }
         }
     };
-    check(&preset.lanes);
-    if let Some(fill) = &preset.fill_lanes {
-        check(fill);
+    for phrase in preset.loops() {
+        check(&phrase.lanes);
     }
+    uncovered.sort();
+    uncovered.dedup();
     uncovered
 }
 
@@ -5020,24 +5192,107 @@ impl JsonParser<'_> {
 }
 
 #[cfg(test)]
+pub(crate) fn test_style_loops(roles: &[DrumLoopRole], lanes_json: &str) -> String {
+    roles.iter().map(|role| {
+        format!(
+            r#"{{"role":"{role}","name":"Fixture","name_zh":"夹具","bars":1,"lanes":{lanes_json}}}"#,
+            role = role.as_str(),
+        )
+    }).collect::<Vec<_>>().join(",")
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::drum_gen::{DrumGenParams, generate_drum_pattern};
 
-    const MINIMAL: &str = r#"{
-        "format": "yeban-drum-style", "version": 1,
-        "id": "trap", "name": "Trap", "name_zh": "陷阱 Trap",
-        "source": {"kind": "groove-adapted", "groove_genre_id": "edm-trap",
-                   "repo": "gradetwo/groove", "license": "MIT",
-                   "converted": "2026-11-17", "tuning": ["expanded to 2 bars"]},
-        "kit_family": "electronic",
-        "bpm": {"default": 140, "min": 130, "max": 150},
-        "swing_permille": 515, "bars": 1,
-        "lanes": [{"role": "kick", "gm_key": 36, "steps": [
+    const MINIMAL_LANES: &str = r#"[{"role": "kick", "gm_key": 36, "steps": [
             [120,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],[0,1,0],
             [0,1,0],[0,1,0],[105,1,1],[0,1,0],[0,1,0],[80,1,1],[0,1,0],[0,1,0]
-        ]}]
-    }"#;
+        ]}]"#;
+
+    fn minimal_with_roles(roles: &[DrumLoopRole]) -> String {
+        let loops = test_style_loops(roles, MINIMAL_LANES);
+        format!(
+            r#"{{
+            "format": "yeban-drum-style", "version": 2,
+            "id": "trap", "name": "Trap", "name_zh": "陷阱 Trap",
+            "source": {{"kind": "groove-adapted", "groove_genre_id": "edm-trap",
+                       "repo": "gradetwo/groove", "license": "MIT",
+                       "converted": "2026-11-17", "tuning": ["expanded to 2 bars"]}},
+            "kit_family": "electronic",
+            "bpm": {{"default": 140, "min": 130, "max": 150}},
+            "swing_permille": 515,
+            "loops": [{loops}]
+        }}"#
+        )
+    }
+
+    fn minimal() -> String {
+        minimal_with_roles(&DrumLoopRole::ALL)
+    }
+
+    #[test]
+    fn drum_style_rejects_v1_before_reading_pattern_fields() {
+        let old = r#"{"format":"yeban-drum-style","version":1,"lanes":[]}"#;
+        assert_eq!(
+            DrumStylePreset::from_json(old).unwrap_err(),
+            field_err("version", "expected 2, got 1"),
+        );
+    }
+
+    #[test]
+    fn drum_style_rejects_missing_loop_role() {
+        let roles = &DrumLoopRole::ALL[..7];
+        let error = DrumStylePreset::from_json(&minimal_with_roles(roles)).unwrap_err();
+        assert_eq!(
+            error,
+            field_err("loops", "expected eight roles, missing: fill_phrase")
+        );
+    }
+
+    #[test]
+    fn drum_style_rejects_duplicate_loop_role() {
+        let mut roles = DrumLoopRole::ALL;
+        roles[7] = DrumLoopRole::Intro;
+        let error = DrumStylePreset::from_json(&minimal_with_roles(&roles)).unwrap_err();
+        assert_eq!(
+            error,
+            field_err("loops[7].role", "duplicate drum loop role \"intro\"")
+        );
+    }
+
+    #[test]
+    fn drum_style_validates_lanes_after_main_a() {
+        let tree = minimal().replace(
+            &format!("[{}]", test_style_loops(&DrumLoopRole::ALL, MINIMAL_LANES)),
+            &format!(
+                "[{},{}]",
+                test_style_loops(&DrumLoopRole::ALL[..7], MINIMAL_LANES),
+                test_style_loops(&[DrumLoopRole::FillPhrase], "[]"),
+            ),
+        );
+        assert_eq!(
+            DrumStylePreset::from_json(&tree).unwrap_err(),
+            field_err("loops[7].lanes", "at least one lane is required")
+        );
+    }
+
+    #[test]
+    fn drum_style_names_an_out_of_range_gm_key_in_fill() {
+        let loop_marker = r#""role":"fill_phrase""#;
+        let json = minimal();
+        let (first, last) = json.split_once(loop_marker).unwrap();
+        let malformed = format!(
+            "{first}{loop_marker}{}",
+            last.replace(r#""gm_key": 36"#, r#""gm_key": 128"#)
+        );
+        let error = DrumStylePreset::from_json(&malformed).unwrap_err();
+        assert_eq!(
+            error,
+            field_err("loops[7].gm_key", "lane 0 gm_key 128 out of 0..=127")
+        );
+    }
 
     /// T-FIX-2002037（返工 T-FIX-1449）：旋律 R&B Pluggnb 出厂风格必须在
     /// 产品里真正可用——能按 id 取到、走电子合成鼓组、并生成非空且确定性的
@@ -5189,14 +5444,20 @@ mod tests {
 
     #[test]
     fn parses_minimal_preset() {
-        let preset = DrumStylePreset::from_json(MINIMAL).expect("valid preset");
+        let preset = DrumStylePreset::from_json(&minimal()).expect("valid preset");
         assert_eq!(preset.id, "trap");
         assert_eq!(preset.kit_family, KitFamily::Electronic);
-        assert_eq!(preset.lanes.len(), 1);
-        assert_eq!(preset.lanes[0].steps.len(), 16);
-        assert!(preset.lanes[0].steps[0].is_hit());
-        assert_eq!(preset.lanes[0].steps[10].tier, 1);
-        assert!(preset.fill_lanes.is_none());
+        assert_eq!(preset.drum_loop(DrumLoopRole::MainA).lanes.len(), 1);
+        assert_eq!(
+            preset.drum_loop(DrumLoopRole::MainA).lanes[0].steps.len(),
+            16
+        );
+        assert!(preset.drum_loop(DrumLoopRole::MainA).lanes[0].steps[0].is_hit());
+        assert_eq!(
+            preset.drum_loop(DrumLoopRole::MainA).lanes[0].steps[10].tier,
+            1
+        );
+        assert_eq!(preset.drum_loop(DrumLoopRole::FillPhrase).bars, 1);
         assert!(preset.fx.is_none(), "no fx section means dry generation");
     }
 
@@ -5204,7 +5465,7 @@ mod tests {
     /// `null` 与缺省三元素同义（无音高）。
     #[test]
     fn parses_per_step_pitch_on_melodic_lanes() {
-        let text = MINIMAL
+        let text = minimal()
             .replace(
                 "\"role\": \"kick\", \"gm_key\": 36",
                 "\"role\": \"cowbell\", \"gm_key\": 56",
@@ -5213,7 +5474,7 @@ mod tests {
             .replace("[105,1,1]", "[105,1,1,null]")
             .replace("[80,1,1]", "[80,1,1,-12]");
         let preset = DrumStylePreset::from_json(&text).expect("pitched cowbell lane parses");
-        let steps = &preset.lanes[0].steps;
+        let steps = &preset.drum_loop(DrumLoopRole::MainA).lanes[0].steps;
         assert_eq!(steps[0].pitch, Some(3));
         assert_eq!(steps[10].pitch, None, "null pitch = no pitch");
         assert_eq!(steps[13].pitch, Some(-12), "range edge -12 is legal");
@@ -5223,14 +5484,17 @@ mod tests {
     /// T-DRUM-15：808 道（键 35）同样可带音高。
     #[test]
     fn parses_per_step_pitch_on_bass808_lane() {
-        let text = MINIMAL
+        let text = minimal()
             .replace(
                 "\"role\": \"kick\", \"gm_key\": 36",
                 "\"role\": \"bass808\", \"gm_key\": 35",
             )
             .replace("[120,1,0]", "[120,1,0,-2]");
         let preset = DrumStylePreset::from_json(&text).expect("pitched 808 lane parses");
-        assert_eq!(preset.lanes[0].steps[0].pitch, Some(-2));
+        assert_eq!(
+            preset.drum_loop(DrumLoopRole::MainA).lanes[0].steps[0].pitch,
+            Some(-2)
+        );
     }
 
     /// T-DRUM-15：非法音高一律**响亮**解析失败（默认不能静默）——
@@ -5238,7 +5502,7 @@ mod tests {
     #[test]
     fn illegal_step_pitch_fails_loudly() {
         let cowbell = || {
-            MINIMAL.replace(
+            minimal().replace(
                 "\"role\": \"kick\", \"gm_key\": 36",
                 "\"role\": \"cowbell\", \"gm_key\": 56",
             )
@@ -5257,7 +5521,7 @@ mod tests {
                 "pitch on a rest step",
             ),
             (
-                MINIMAL.replace("[120,1,0]", "[120,1,0,3]"),
+                minimal().replace("[120,1,0]", "[120,1,0,3]"),
                 "pitch on the kick lane (not a melodic key)",
             ),
             (
@@ -5289,6 +5553,7 @@ mod tests {
             .expect("factory styles parse")
             .expect("phonk exists");
         let cowbell = preset
+            .drum_loop(DrumLoopRole::MainA)
             .lanes
             .iter()
             .find(|lane| lane.role == "cowbell")
@@ -5321,6 +5586,7 @@ mod tests {
             "tier-0 skeleton alone is the riff (bar 2 a whole step down)"
         );
         let bass = preset
+            .drum_loop(DrumLoopRole::MainA)
             .lanes
             .iter()
             .find(|lane| lane.role == "bass808")
@@ -5338,6 +5604,7 @@ mod tests {
             "808 follows the riff roots (bar 1 root 0, bar 2 root -2)"
         );
         let hat_hits = preset
+            .drum_loop(DrumLoopRole::MainA)
             .lanes
             .iter()
             .find(|lane| lane.role == "hihat")
@@ -5352,6 +5619,7 @@ mod tests {
                 .expect("factory styles parse")
                 .expect("style exists");
             let other_steps: Vec<_> = other
+                .drum_loop(DrumLoopRole::MainA)
                 .lanes
                 .iter()
                 .flat_map(|lane| lane.steps.iter())
@@ -5366,13 +5634,13 @@ mod tests {
 
     #[test]
     fn parses_lane_layers_with_defaults() {
-        let text = MINIMAL.replace(
+        let text = minimal().replace(
             "\"gm_key\": 36,",
             "\"gm_key\": 36, \"layers\": [{\"gm_key\": 39}, \
              {\"gm_key\": 37, \"level_db\": -6.0, \"vel_min\": 40, \"vel_max\": 100}],",
         );
         let preset = DrumStylePreset::from_json(&text).expect("valid layered preset");
-        let layers = &preset.lanes[0].layers;
+        let layers = &preset.drum_loop(DrumLoopRole::MainA).lanes[0].layers;
         assert_eq!(layers.len(), 2);
         // 缺省：电平 0 dB、力度窗全开。
         assert_eq!(layers[0].gm_key, 39);
@@ -5389,7 +5657,7 @@ mod tests {
     #[test]
     fn rejects_invalid_layers_loudly() {
         let with_layers = |layers: &str| {
-            MINIMAL.replace(
+            minimal().replace(
                 "\"gm_key\": 36,",
                 &format!("\"gm_key\": 36, \"layers\": {layers},"),
             )
@@ -5436,17 +5704,18 @@ mod tests {
         // 叠层键撞另一道的主键（两个先后方向都拒）或撞另一道的
         // 叠层键，都必须响亮失败；不撞的组合放行。
         let mk = |lanes: &str| {
+            let loops = test_style_loops(&DrumLoopRole::ALL, &format!("[{lanes}]"));
             format!(
                 r#"{{
-                    "format": "yeban-drum-style", "version": 1,
+                    "format": "yeban-drum-style", "version": 2,
                     "id": "x", "name": "X", "name_zh": "X",
                     "source": {{"kind": "test", "groove_genre_id": "x",
                                "repo": "t", "license": "MIT",
                                "converted": "2026-11-19", "tuning": []}},
                     "kit_family": "electronic",
                     "bpm": {{"default": 90, "min": 80, "max": 100}},
-                    "swing_permille": 500, "bars": 1,
-                    "lanes": [{lanes}]
+                    "swing_permille": 500,
+                    "loops": [{loops}]
                 }}"#
             )
         };
@@ -5500,13 +5769,13 @@ mod tests {
     fn uncovered_pattern_keys_includes_firing_layers() {
         // 电子族合成键位表没有 60：叠层键无覆盖且力度窗内有击点
         // ⇒ 与主键同口径被点名；力度窗避开全部写力度 ⇒ 不点名。
-        let firing = MINIMAL.replace(
+        let firing = minimal().replace(
             "\"gm_key\": 36,",
             "\"gm_key\": 36, \"layers\": [{\"gm_key\": 60}],",
         );
         let preset = DrumStylePreset::from_json(&firing).expect("valid layered preset");
         assert!(uncovered_pattern_keys(&preset).contains(&("kick".to_owned(), 60)));
-        let windowed_out = MINIMAL.replace(
+        let windowed_out = minimal().replace(
             "\"gm_key\": 36,",
             "\"gm_key\": 36, \"layers\": [{\"gm_key\": 60, \"vel_min\": 121}],",
         );
@@ -5551,7 +5820,10 @@ mod tests {
         assert_eq!(styles.len(), FACTORY_SOURCES.len());
         for style in &styles {
             let mut layered: Vec<(&str, u8, u8)> = Vec::new();
-            for lane in style.lanes.iter().chain(style.fill_lanes.iter().flatten()) {
+            for lane in [DrumLoopRole::MainA, DrumLoopRole::FillPhrase]
+                .into_iter()
+                .flat_map(|role| &style.drum_loop(role).lanes)
+            {
                 for layer in &lane.layers {
                     layered.push((style.id.as_str(), lane.gm_key, layer.gm_key));
                 }
@@ -5560,6 +5832,7 @@ mod tests {
                 // 主道与 fill 道各一条：军鼓(38) 叠 clap(39)。
                 assert_eq!(layered, vec![("hiphop", 38, 39), ("hiphop", 38, 39)]);
                 let snare = style
+                    .drum_loop(DrumLoopRole::MainA)
                     .lanes
                     .iter()
                     .find(|lane| lane.gm_key == 38)
@@ -5590,7 +5863,10 @@ mod tests {
 
     #[test]
     fn parses_fx_section_with_tape_and_delay() {
-        let text = MINIMAL.replace("\"bars\": 1,", &format!("\"bars\": 1, {MINIMAL_FX},"));
+        let text = minimal().replace(
+            "\"swing_permille\": 515,",
+            &format!("\"swing_permille\": 515, {MINIMAL_FX},"),
+        );
         let preset = DrumStylePreset::from_json(&text).expect("valid fx preset");
         let fx = preset.fx.expect("fx parsed");
         assert_eq!(fx.eq_low_db, 2.0);
@@ -5613,7 +5889,10 @@ mod tests {
 
     #[test]
     fn rejects_out_of_range_or_incomplete_fx() {
-        let base = MINIMAL.replace("\"bars\": 1,", &format!("\"bars\": 1, {MINIMAL_FX},"));
+        let base = minimal().replace(
+            "\"swing_permille\": 515,",
+            &format!("\"swing_permille\": 515, {MINIMAL_FX},"),
+        );
         let wet_out = base.replace("\"wet\": 0.15", "\"wet\": 1.5");
         assert!(
             DrumStylePreset::from_json(&wet_out).is_err(),
@@ -5751,7 +6030,7 @@ mod tests {
     /// 未知键 99；原声族在完整键位图程序上用开镲键 46）。
     #[test]
     fn the_guard_names_hits_bound_to_missing_voices() {
-        let electronic = MINIMAL.replace("\"gm_key\": 36", "\"gm_key\": 99");
+        let electronic = minimal().replace("\"gm_key\": 36", "\"gm_key\": 99");
         let preset = DrumStylePreset::from_json(&electronic).expect("parses");
         assert_eq!(
             uncovered_pattern_keys(&preset),
@@ -5759,14 +6038,14 @@ mod tests {
             "电子族键 99 无音色必须被点名"
         );
 
-        let acoustic = MINIMAL
+        let acoustic = minimal()
             .replace(
                 "\"kit_family\": \"electronic\"",
                 "\"kit_family\": \"acoustic\"",
             )
             .replace(
-                "\"swing_permille\": 515, \"bars\": 1,",
-                "\"swing_permille\": 515, \"bars\": 1, \
+                "\"swing_permille\": 515,",
+                "\"swing_permille\": 515, \
                  \"sfz_path\": \"assets/samples/virtuosity-drums/Programs/07-room-mic.sfz\",",
             )
             .replace("\"gm_key\": 36", "\"gm_key\": 46");
@@ -6065,9 +6344,9 @@ mod tests {
     #[test]
     fn rejects_bad_format_and_bad_steps() {
         assert!(DrumStylePreset::from_json("{}").is_err());
-        let bad_steps = MINIMAL.replace("[120,1,0]", "[300,1,0]");
+        let bad_steps = minimal().replace("[120,1,0]", "[300,1,0]");
         assert!(DrumStylePreset::from_json(&bad_steps).is_err());
-        let bad_swing = MINIMAL.replace("515", "1200");
+        let bad_swing = minimal().replace("515", "1200");
         assert!(DrumStylePreset::from_json(&bad_swing).is_err());
     }
 
@@ -6098,18 +6377,18 @@ mod tests {
                 format!("{{\"role\": \"lane{key}\", \"gm_key\": {key}, \"steps\": {STEPS16}}}")
             })
             .collect();
+        let loops = test_style_loops(&DrumLoopRole::ALL, &format!("[{}]", lanes.join(", ")));
         format!(
             "{{\
-                \"format\": \"yeban-drum-style\", \"version\": 1,\
+                \"format\": \"yeban-drum-style\", \"version\": 2,\
                 \"id\": \"fixture\", \"name\": \"Fixture\", \"name_zh\": \"夹具\",\
                 \"source\": {{\"kind\": \"constructed\", \"groove_genre_id\": \"none\",\
                            \"tuning\": []}},\
                 \"kit_family\": \"{family}\",\
                 \"bpm\": {{\"default\": 120, \"min\": 100, \"max\": 140}},\
-                \"swing_permille\": 500, \"bars\": 1,\
-                \"lanes\": [{}]{extra}\
-            }}",
-            lanes.join(", ")
+                \"swing_permille\": 500,\
+                \"loops\": [{loops}]{extra}\
+            }}"
         )
     }
 
@@ -6453,11 +6732,13 @@ mod tests {
             assert_eq!(style.lane_chains[2].keys, hats_keys);
             // 808 道与 kick 同步点（steps 镜像）：生成出的 808 音符数与 kick 相等。
             let bass_lane = style
+                .drum_loop(DrumLoopRole::MainA)
                 .lanes
                 .iter()
                 .find(|lane| lane.gm_key == 35)
                 .expect("出厂侧链风格必须带 808 道（键 35）");
             let kick_lane = style
+                .drum_loop(DrumLoopRole::MainA)
                 .lanes
                 .iter()
                 .find(|lane| lane.gm_key == 36)
@@ -6527,11 +6808,13 @@ mod tests {
                 "{id} 的 key 必须是 kick 键 36"
             );
             let bass_lane = style
+                .drum_loop(DrumLoopRole::MainA)
                 .lanes
                 .iter()
                 .find(|lane| lane.gm_key == 35)
                 .expect("必须带 808 道（键 35）");
             let kick_lane = style
+                .drum_loop(DrumLoopRole::MainA)
                 .lanes
                 .iter()
                 .find(|lane| lane.gm_key == 36)
@@ -6787,9 +7070,9 @@ mod tests {
     #[test]
     fn shaping_sections_parse_and_reject_loudly() {
         // fx 两段齐备。
-        let text = MINIMAL.replace(
-            "\"bars\": 1,",
-            "\"bars\": 1, \"fx\": {\
+        let text = minimal().replace(
+            "\"swing_permille\": 515,",
+            "\"swing_permille\": 515, \"fx\": {\
              \"eq\": {\"low_db\": 0, \"mid_db\": 0, \"high_db\": 0, \"low_hz\": 200,\
                     \"mid_hz\": 1000, \"mid_q\": 0.9, \"high_hz\": 6000,\
                     \"hpf_hz\": 0, \"cutoff_hz\": 20000},\
@@ -6908,9 +7191,9 @@ mod tests {
     /// 坏类型响亮拒绝；只带噪声段的逐件链不算空链。
     #[test]
     fn noise_sections_parse_and_reject_loudly() {
-        let text = MINIMAL.replace(
-            "\"bars\": 1,",
-            "\"bars\": 1, \"fx\": {\"eq\": {\"low_db\": 0, \"mid_db\": 0, \"high_db\": 0, \"low_hz\": 200, \"mid_hz\": 1000, \"mid_q\": 0.9, \"high_hz\": 6000, \"hpf_hz\": 0, \"cutoff_hz\": 20000}, \"comp\": {\"threshold_db\": -16, \"ratio\": 3, \"knee_db\": 6, \"attack_s\": 0.01, \"release_s\": 0.12, \"makeup_db\": 0}, \"output_db\": 0, \"reverb\": {\"size\": 0.4, \"damp\": 0.45, \"wet\": 0.15, \"predelay_s\": 0.01}, \"noise\": {\"level\": 0.03, \"color\": 0.5, \"crackle_density\": 4, \"crackle_level\": 0.3, \"seed\": 99}},",
+        let text = minimal().replace(
+            "\"swing_permille\": 515,",
+            "\"swing_permille\": 515, \"fx\": {\"eq\": {\"low_db\": 0, \"mid_db\": 0, \"high_db\": 0, \"low_hz\": 200, \"mid_hz\": 1000, \"mid_q\": 0.9, \"high_hz\": 6000, \"hpf_hz\": 0, \"cutoff_hz\": 20000}, \"comp\": {\"threshold_db\": -16, \"ratio\": 3, \"knee_db\": 6, \"attack_s\": 0.01, \"release_s\": 0.12, \"makeup_db\": 0}, \"output_db\": 0, \"reverb\": {\"size\": 0.4, \"damp\": 0.45, \"wet\": 0.15, \"predelay_s\": 0.01}, \"noise\": {\"level\": 0.03, \"color\": 0.5, \"crackle_density\": 4, \"crackle_level\": 0.3, \"seed\": 99}},",
         );
         let preset = DrumStylePreset::from_json(&text).expect("valid noise fx");
         let fx = preset.fx.expect("fx parsed");
@@ -6979,7 +7262,7 @@ mod tests {
 
     #[test]
     fn automation_absent_means_empty_and_factory_only_edm_carries_it() {
-        let plain = DrumStylePreset::from_json(MINIMAL).expect("valid preset");
+        let plain = DrumStylePreset::from_json(&minimal()).expect("valid preset");
         assert!(plain.automation.is_empty(), "无 automation 段 = 空表");
 
         // 出厂 26 风格全部可解析（本单 T-FIX-2004954 返工 T-FIX-1457 加 anison；此前 melodic-techno、pluggnb、city-pop、amapiano、rage、tech-house、speed-garage、bedroom-pop 已入表）；
@@ -7253,7 +7536,7 @@ mod tests {
     /// RED on the unpatched code (no precheck existed at all).
     #[test]
     fn drum_style_sfz_status_detects_missing_and_present_files() {
-        let acoustic_json = MINIMAL.replace(
+        let acoustic_json = minimal().replace(
             "\"kit_family\": \"electronic\"",
             "\"kit_family\": \"acoustic\", \
                  \"sfz_path\": \"assets/samples/virtuosity-drums/Programs/07-room-mic.sfz\"",
@@ -7296,7 +7579,7 @@ mod tests {
         );
 
         // 电子族不碰文件系统，恒可用。
-        let electronic = DrumStylePreset::from_json(MINIMAL).expect("electronic probe parses");
+        let electronic = DrumStylePreset::from_json(&minimal()).expect("electronic probe parses");
         let no_root = std::path::Path::new("/definitely/not/a/real/root");
         assert_eq!(
             drum_style_sfz_status(&electronic, no_root),

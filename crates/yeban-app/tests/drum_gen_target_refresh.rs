@@ -144,14 +144,19 @@ fn target_label_always_names_the_new_drum_track() {
         "说明必须与刚建出的轨名一致"
     );
 
-    // 再选 style1：仍默认新建下一条鼓轨，说明随即将新建的轨名刷新。
+    // 再选 style1：59dd3e0e2 已让预听草稿整批替换，说明刷新为新轨名。
+    let previous_drum_id = drums[0].id;
     let tracks_before = project.tracks.len();
     fx.click_style(1);
     let after = fx.undo.project();
     assert_eq!(
         after.tracks.len(),
-        tracks_before + 2,
-        "第二次选风格同样必须新建鼓轨 + 鼓总线，不得复用上一条"
+        tracks_before,
+        "第二次预听要替换鼓轨与总线，草稿轨数保持不变"
+    );
+    assert!(
+        !after.tracks.contains_key(&previous_drum_id),
+        "旧草稿轨须移除"
     );
     let style1_name = format!("{} Drums", styles[1].name);
     assert!(
