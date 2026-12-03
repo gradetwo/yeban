@@ -167,8 +167,8 @@ enum BoundStatus {
     Unbounded(&'static str),
 }
 
-/// 55 条 string 参数声明（`TOOLS` 里 `json_type == "string"` 的**不同名**）。
-const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 55] = [
+/// 57 条 string 参数声明（`TOOLS` 里 `json_type == "string"` 的**不同名**）。
+const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 57] = [
     ("idempotencyKey", BoundStatus::Length(None, Some(256))),
     ("name", BoundStatus::Length(Some(1), None)),
     ("license", BoundStatus::Length(Some(1), None)),
@@ -182,6 +182,8 @@ const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 55] = [
     ("proposalId", BoundStatus::Identity),
     // ⭐ `#290`：场景身份（26 字符 ULID；解析在 `scene_launch::resolve`）。
     ("sceneId", BoundStatus::Identity),
+    // 异步母带渲染任务身份：`EntityId::new().to_canonical_string()`（26 字符 ULID）。
+    ("renderId", BoundStatus::Identity),
     ("assetHash", BoundStatus::Hash),
     ("lane", BoundStatus::WordList),
     // #176：`yeban_list_proposals` 的类别过滤 —— 取值是固定词表（section / notes / macro）。
@@ -189,6 +191,10 @@ const STRING_PARAM_BOUNDS: [(&str, BoundStatus); 55] = [
     // 鼓机一期：`yeban_generate_drum_pattern` 的风格 id —— 取值是出厂预置
     // 固定词表（`yeban_theory::factory_drum_style_ids`），查不到即 STYLE_NOT_FOUND。
     ("style", BoundStatus::WordList),
+    // 鼓 loop 格式 v2：`yeban_generate_drum_pattern` 的 loop 角色 —— 取值是固定
+    // 8 角色词表（intro/main_a/main_b/sparse/busy/breakdown/drop/fill_phrase），
+    // 未知值由 theory 的 loop 角色解析拒绝。
+    ("loop", BoundStatus::WordList),
     ("format", BoundStatus::WordList),
     // 内置样本名：固定词表（default/filled/empty + demo 别名），未知名字响亮拒绝。
     ("sample", BoundStatus::WordList),
