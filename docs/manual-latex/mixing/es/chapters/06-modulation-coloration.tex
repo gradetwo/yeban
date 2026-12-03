@@ -84,7 +84,7 @@ La curva es `pade_tanh(g·x)/g`; la ganancia de señal pequeña es aproximadamen
 
 `tape_asym > 0` produce armónicos pares, la fuente de la «calidez», pero solo cuando la etapa está construida; la asimetría solo cambia la distribución de armónicos, no el nivel de señal pequeña (la pendiente en el punto de trabajo se normaliza). En el caso extremo de drive más asimetría, la normalización tope es +18 dB (pendiente mínima 1/8); ahí el nivel sí cae, y es entonces cuando se usa el trim. `tape_wow` / `tape_flutter` son el wow y el flutter del transporte: modulan toda la señal (la seca incluida), no un retardo modulado húmedo al estilo chorus. Su fase y su deriva son funciones puras de `(seed, frame)`, así que la misma semilla se renderiza de forma bit-identica. La etapa de cinta tiene 31 muestras de latencia de ida y vuelta por sobremuestreo, comunicadas al dispositivo e incluidas en la PDC.
 
-Advertencia: La tira de canal también tiene `filter_drive`; eso es drive de filtro, no saturación de cinta, y no se aplica a las pistas de sampler. Para saturar una pista de sampler, usa la etapa de cinta; no trates `filter_drive` como «saturación de sampler».
+Advertencia: La tira de canal también tiene `filter_drive`; eso es drive de filtro (una etapa de filtro de la tira de canal), no saturación de cinta. Se aplica a todas las pistas, incluidas las de sampler, porque la tira deposita `StripField::Drive` en la cadena de inserción de cada pista. Lo que *no* llega a las pistas de sampler es la proyección `drive` de la voz de sintetizador (`ToneParams::from_devices`), que solo alimenta a las voces de sintetizador. Para saturar una pista de sampler, la etapa de cinta sigue siendo la primera opción — una recomendación, no porque `filter_drive` sea inerte ahí.
 
 \section{Recorte suave y bit crushing}
 
@@ -133,7 +133,7 @@ Advertencia: El valor predeterminado del crusher de 16 bits / 1 / 0 no es transp
 - \textbf{Modelado de transitorios}: diferencia de envolvente rápida/lenta; `transient_attack` / `transient_sustain` cada uno de −1 a 1, 0 es identidad; se sitúa después de la tira de canal y antes de la cinta. Es modelado dinámico, no modulación.
 - \textbf{Retardo de muestras}: retardo puro, sin realimentación; `sample_delay_samples` de 0 a 48000, `sample_delay_invert` invierte la polaridad; es alineación manual de fase, no chorus.
 - \textbf{Fuente de ruido}: fuente aditiva al inicio de la cadena, siseo + crujido, reproducible por semilla; es «ruido de medio» lofi, no modulación.
-- \textbf{Drive de filtro}: el `filter_drive` de la tira de canal, drive antes del filtro; solo se aplica a las pistas que no son de sampler y forma parte de la etapa de filtro.
+- \textbf{Drive de filtro}: el `filter_drive` de la tira de canal, drive antes del filtro; forma parte de la etapa de filtro y se aplica a todas las pistas, incluidas las de sampler: el parámetro de la tira de canal, `StripField::Drive` (`ChannelStripParams::filter.drive`), cae en la cadena de inserción de cada pista. Solo la proyección `drive` de la voz de sintetizador (`ToneParams::from_devices`) omite las pistas de sampler. Para saturar una pista de sampler, la primera opción sigue siendo el `tape_drive` de la cadena — una recomendación, no porque la tira sea ineficaz.
 
 Ninguno de estos tiene un botón manual de «instalación»; los escribe el proyecto/MCP, o los instalan automáticamente los estilos de batería de fábrica en las pistas generadas. La tarjeta del dispositivo puede mostrar un dispositivo existente y sus parámetros reconocidos, pero no hay mandos que girar.
 
@@ -180,7 +180,7 @@ Los efectos VST3 de terceros son otra ruta: el panel de plugins puede escanear y
 \begin{itemize}
   \item \textbf{Tratar el chorus como un efecto integrado de Yeban.} No hay chorus, flanger ni phaser integrados; solo efectos VST3 de terceros o producción externa.
   \item \textbf{Tratar el recorte suave como un pedal de distorsión.} No tiene control de tono ni modelo de caja; es solo recorte de rodilla suave.
-  \item \textbf{Tratar el \texttt{filter\_drive} de la tira de canal como saturación de sampler.} No se aplica a las pistas de sampler; usa la cinta para la saturación de sampler.
+  \item \textbf{Tratar el \texttt{filter\_drive} de la tira de canal como saturación de sampler.} Sí se aplica a las pistas de sampler (a través de la cadena de inserción); la cinta es solo la primera opción para la saturación musical, y el `drive` de la voz de sintetizador es lo que las pistas de sampler nunca leen.
   \item \textbf{Tratar el wow/flutter de cinta como chorus.} Modula toda la señal (la seca incluida), no un retardo modulado solo húmedo.
   \item \textbf{Tratar el valor predeterminado del crusher como transparente.} 16 bits / 1 / 0 sigue cambiando los bits bajos; si el dispositivo está proyectado, la salida cambia.
   \item \textbf{Juzgar la coloración por la monitorización en tiempo real.} El motor en tiempo real cablea solo parte de las etapas; el timbre final de transitorios/crusher/clipper/ruido lo define la exportación sin conexión.

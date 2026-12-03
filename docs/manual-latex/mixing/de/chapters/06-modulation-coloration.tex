@@ -86,7 +86,7 @@ Die Kurve ist `pade_tanh(g·x)/g`; die Kleinsignalverstärkung beträgt etwa 1. 
 
 `tape_asym > 0` erzeugt gerade Obertöne, die Quelle von „Wärme“, aber nur wenn die Stufe gebaut ist; die Asymmetrie ändert nur die Obertonverteilung, nicht den Kleinsignalpegel (die Steigung am Arbeitspunkt wird herausgerechnet). Erst bei extremer Ansteuerung plus Asymmetrie ist die Normierung auf +18 dB gedeckelt (Steigungs-Untergrenze 1/8); dann fällt der Pegel, und dann hilft Trim. `tape_wow` / `tape_flutter` sind Transport-Wow und -Flutter: Sie modulieren das ganze Signal (inklusive Dry), nicht eine chorusartige, nur den Wet-Pfad betreffende modulierte Verzögerung. Ihre Phase und Drift sind reine Funktionen von `(seed, frame)`, sodass derselbe Seed bit-identisch rendert. Die Tape-Stufe hat 31 Samples Oversampling-Roundtrip-Latenz, die ins Gerät gemeldet und in die PDC eingerechnet wird.
 
-Warnung: Der Channel Strip hat ebenfalls `filter_drive`; das ist Filter-Drive, nicht Tape-Sättigung, und es gilt nicht für Sampler-Spuren. Um eine Sampler-Spur zu sättigen, die Tape-Stufe nutzen; `filter_drive` nicht als „Sampler-Sättigung“ behandeln.
+Warnung: Der Channel Strip hat ebenfalls `filter_drive`; das ist Filter-Drive (eine Filterstufe des Channel Strips), nicht Tape-Sättigung. Er gilt für jede Spur, Sampler-Spuren eingeschlossen, weil der Strip `StripField::Drive` in die Insert-Kette jeder Spur legt. Was Sampler-Spuren *nicht* erreicht, ist die `drive`-Projektion der Synthesizer-Stimme (`ToneParams::from_devices`), die nur die Synthesizer-Stimmen speist. Um eine Sampler-Spur zu sättigen, bleibt die Tape-Stufe die erste Wahl — eine Empfehlung, nicht weil `filter_drive` dort wirkungslos wäre.
 
 \section{Soft Clipping und Bit Crushing}
 
@@ -137,7 +137,7 @@ Warnung: Die Standardwerte des Crushers 16 bit / 1 / 0 sind nicht bit-transparen
 - \textbf{Transient Shaping}: Differenz zwischen schneller/langsamer Hüllkurve; `transient_attack` / `transient_sustain` je $-$1–1, 0 ist Identität; es sitzt nach dem Channel Strip und vor Tape. Es ist dynamische Formung, keine Modulation.
 - \textbf{Sample Delay}: reine Verzögerung, keine Rückkopplung; `sample_delay_samples` 0–48000, `sample_delay_invert` Polaritätsumkehr; es ist manuelle Phasenausrichtung, kein Chorus.
 - \textbf{Rauschquelle}: additive Quelle am Kettenkopf, Rauschen + Knacken, seed-reproduzierbar; es ist Lofi-„Medium Noise“, keine Modulation.
-- \textbf{Filter-Drive}: der `filter_drive` des Channel Strips, Drive vor dem Filter; er gilt nur für Nicht-Sampler-Spuren und ist Teil der Filterstufe.
+- \textbf{Filter-Drive}: der `filter_drive` des Channel Strips, Drive vor dem Filter; er ist Teil der Filterstufe und gilt für jede Spur, Sampler-Spuren eingeschlossen: Der Channel-Strip-Parameter (`StripField::Drive` $\Rightarrow$ `ChannelStripParams::filter.drive`) fällt in die Insert-Kette jeder Spur. Nur die `drive`-Projektion der Synthesizer-Stimme (`ToneParams::from_devices`) erreicht Sampler-Spuren nicht; sie speist nur die Synthesizer-Stimmen. Für Sampler-Sättigung bleibt die Tape-Stufe (`tape_drive`) auf Kettenebene die erste Wahl.
 
 Keines davon hat einen manuellen „Installieren“-Knopf; sie werden vom Projekt/MCP geschrieben oder von werksseitigen Drum-Styles auf generierten Spuren automatisch eingebaut. Die Gerätekarte kann ein vorhandenes Gerät und seine erkannten Parameter zeigen, aber es gibt keine Regler zum Drehen.
 
@@ -184,7 +184,7 @@ Third-Party-VST3-Effekte sind ein anderer Weg: Das Plugin-Panel kann Effekte sca
 \begin{itemize}
   \item \textbf{Chorus als eingebauten Yeban-Effekt behandeln.} Es gibt keinen eingebauten Chorus, Flanger oder Phaser; nur Third-Party-VST3-Effekte oder externe Produktion.
   \item \textbf{Soft Clipping als Verzerrerpedal behandeln.} Es hat keine Klangregelung und kein Cabinet-Modell; es ist nur Clipping mit weichem Knie.
-  \item \textbf{Den \texttt{filter\_drive} des Channel Strips als Sampler-Sättigung behandeln.} Er gilt nicht für Sampler-Spuren; für Sampler-Sättigung Tape nutzen.
+  \item \textbf{Den \texttt{filter\_drive} des Channel Strips als Sampler-Sättigung behandeln.} Er gilt durchaus für Sampler-Spuren (über die Insert-Kette); Tape ist nur die erste Wahl für musikalische Sättigung, und der `drive` der Synthesizer-Stimme ist das, was Sampler-Spuren nie lesen.
   \item \textbf{Tape-Wow/Flutter als Chorus behandeln.} Es moduliert das ganze Signal (inklusive Dry), nicht eine nur den Wet-Pfad betreffende modulierte Verzögerung.
   \item \textbf{Den Crusher-Standard als transparent behandeln.} 16 bit / 1 / 0 ändert noch die unteren Bits; ist das Gerät projiziert, ändert sich der Ausgang.
   \item \textbf{Kolorierung am Echtzeit-Monitoring beurteilen.} Die Echtzeit-Engine verdrahtet nur einen Teil der Stufen; das endgültige Timbre von Transient/Crusher/Clipper/Noise definiert der Offline-Export.

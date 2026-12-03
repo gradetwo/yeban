@@ -123,9 +123,15 @@ de ida e volta de oversampling, reportadas ao dispositivo e incluídas no
 PDC.
 
 Aviso: o channel strip também tem \texttt{filter\_drive}; isso é drive de
-filtro, não saturação de fita, e não se aplica a faixas de sampler. Para
-saturar uma faixa de sampler, use o estágio de fita; não trate
-\texttt{filter\_drive} como ``saturação de sampler''.
+filtro (um estágio de filtro do channel strip), não saturação de fita. Ele
+se aplica a todas as faixas, faixas de sampler incluídas, porque
+\texttt{StripField::Drive} cai na cadeia de inserts de cada faixa. O que
+não chega a faixas de sampler é a projeção de \texttt{drive} da voz do
+sintetizador (\texttt{ToneParams::from\_devices}), que alimenta só as
+vozes do sintetizador. Para saturar uma faixa de sampler, o estágio de
+fita continua sendo a primeira escolha — uma recomendação, não porque o
+channel strip seja ineficaz ali; não trate \texttt{filter\_drive} como
+``saturação de sampler''.
 
 \section{Soft clipping e bit crushing}
 
@@ -192,8 +198,15 @@ projetado, ele muda a saída; não o trate como ``transparente por padrão''.
   crackle, reproduzível por semente; é ``ruído de meio'' lofi, não
   modulação.
 - \textbf{Drive de filtro}: o \texttt{filter\_drive} do channel strip,
-  drive antes do filtro; aplica-se apenas a faixas que não são de sampler
-  e faz parte do estágio de filtro.
+  drive antes do filtro; faz parte do estágio de filtro e se aplica a
+  todas as faixas, faixas de sampler incluídas. O parâmetro do channel
+  strip (\texttt{StripField::Drive}) cai na cadeia de inserts de cada
+  faixa, por isso a faixa de sampler também é colorida de verdade. Só a
+  projeção de \texttt{drive} da voz do sintetizador
+  (\texttt{ToneParams::from\_devices}) não chega a faixas de sampler.
+  Para saturar uma faixa de sampler, o \texttt{tape\_drive} em nível de
+  cadeia continua sendo a primeira escolha — uma recomendação, não porque
+  o channel strip seja ineficaz ali.
 
 Nenhum deles tem botão manual de ``instalação''; são escritos pelo
 projeto/MCP, ou instalados automaticamente por estilos de bateria de
@@ -268,8 +281,10 @@ capítulo não conta plug-ins de terceiros como embutidos.
         controle de tom nem modelo de gabinete; é apenas clipping de joelho
         suave.
   \item \textbf{Tratar o \texttt{filter\_drive} do channel strip como
-        saturação de sampler.} Não se aplica a faixas de sampler; use a
-        fita para a saturação de sampler.
+        saturação de sampler.} Ele se aplica, sim, a faixas de sampler
+        (pela cadeia de inserts); a fita é apenas a primeira escolha
+        para saturação musical, e o \texttt{drive} da voz do
+        sintetizador é o que as faixas de sampler nunca leem.
   \item \textbf{Tratar wow/flutter de fita como chorus.} Modula o sinal
         inteiro (seco incluído), não um delay modulado só do molhado.
   \item \textbf{Tratar o padrão do crusher como transparente.} 16 bit /
