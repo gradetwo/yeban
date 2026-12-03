@@ -644,6 +644,15 @@ impl ElementRegistry {
             "切换 Session / Arrangement (Tab, 仅画布聚焦时)",
             "顶栏没有视图切换键",
         );
+        // T-FIX-1926：AI 抽屉里唯一能去提案审核的可点控件。它现在是宿主回调
+        // `open-musical-pr` 的落点（旧实现直接写 `musical-pr-open`，绕过了现读权威）。
+        registry.add(
+            "ai-drawer-open-proposals-button",
+            ElementKind::Button,
+            "app.slint",
+            "打开 AI 提案审核抽屉",
+            false,
+        );
         registry.add_known_absent(
             "transport-ai-drawer-button",
             ElementKind::Button,
@@ -8108,7 +8117,7 @@ mod tests {
     ///
     /// | 文件 | 条数 | 内容 |
     /// | :--- | :---: | :--- |
-    /// | `app.slint` | 2 | AI 抽屉开关、音乐 PR 抽屉开关 |
+    /// | `app.slint` | 1 | AI 抽屉关闭 |
     /// | `clip_matrix.slint` | 10 | +轨道、停止、S1–S4 场景激发、clip1–4 激发 |
     /// | `control_room.slint` | 6 | 复位、监听 A/B、Dim、Mono、Side |
     /// | `left_panel.slint` | 17 | 面板折叠、inspector/browser 标签、乐器菜单开关、normalize、总线条开关、乐器菜单 × 关闭、乐器选项、空乐器区、focus-devices、EQ 快捷、清空搜索、4 个 tag 筛选、load-item |
@@ -8122,9 +8131,8 @@ mod tests {
     /// | `dialogs/preset_library.slint` | 1 | 预设行点击 |
     /// | `dialogs/startup_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
     /// | `dialogs/template_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
-    const KNOWN_ROLELESS_CLICKABLES: [&str; 77] = [
+    const KNOWN_ROLELESS_CLICKABLES: [&str; 76] = [
         "app.slint :: Rectangle { :: root.engine-error = \"\";",
-        "app.slint :: TouchArea { :: root.ai-drawer-open = false; root.musical-pr-open = true;",
         // T-FIX-845：自动化泳道单击面 —— 坐标型指针控件：点击的全部语义在
         // (mouse-x, mouse-y) 里（x→时刻，y→参数值），无障碍动作没有坐标，给不出同
         // 落点的默认动作；把 clicked 体逐字抄进 accessible-action-default，会在读屏

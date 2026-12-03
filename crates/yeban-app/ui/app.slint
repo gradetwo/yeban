@@ -1758,6 +1758,8 @@ export component MainWindow inherits Window {
             // 文案按平台折叠：macOS 显示 `Cmd+`、其余显示 `Ctrl+`（Slint 的 control 在 macOS 即 Command）；
             // 静态判据见 `tests/ui_shortcut_claims.rs` 与 `tests/ui_shortcut_platform_label.rs`。
             MenuItem { title: Tokens.is-macos ? @tr("显示 / 隐藏自动化泳道 (Cmd+Shift+A)") : @tr("显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"); activated => { root.command-execute("toggle-automation"); } }
+            // T-FIX-1926：AI 提案抽屉的可点入口；走宿主回调，打开时现读权威清单。
+            MenuItem { title: @tr("打开提案审核"); activated => { root.open-musical-pr(); } }
             MenuSeparator {}
             // 网格强度（Logic 13 口径：默认"轻"，只在需要精准对齐时调高）
             MenuItem { title: @tr("网格强度 · 轻（默认）"); activated => { root.command-execute("grid-strength-light"); } }
@@ -4035,6 +4037,15 @@ export component MainWindow inherits Window {
                     height: 32px;
                     background: root.musical-pr-proposal-count > 0 ? Tokens.gold : Tokens.bg-raised;
                     border-radius: 4px;
+                    accessible-role: button;
+                    accessible-id: "ai-drawer-open-proposals-button";
+                    accessible-label: @tr("打开提案审核");
+                    // T-FIX-1926：唯一落点是宿主回调；musical-pr-open 的写者只有
+                    // host::wire_proposal_drawer，直写属性会绕过打开时现读权威那一跳。
+                    accessible-action-default => {
+                        root.ai-drawer-open = false;
+                        root.open-musical-pr();
+                    }
 
                     Text {
                         text: @tr("打开提案审核");
@@ -4046,7 +4057,7 @@ export component MainWindow inherits Window {
                     TouchArea {
                         clicked => {
                             root.ai-drawer-open = false;
-                            root.musical-pr-open = true;
+                            root.open-musical-pr();
                         }
                     }
                 }
