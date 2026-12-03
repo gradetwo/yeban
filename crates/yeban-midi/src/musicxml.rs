@@ -29,6 +29,8 @@
 //! | `attributes/divisions` | 每四分音符的单位数；**缺省 = 1**（见下） |
 //! | `attributes/time/beats` + `beat-type` | 拍号记录（`numerator` / `denominator_pow2`） |
 //! | `direction/…/sound@tempo` | 速度记录（`mpqn = round(60_000_000 / bpm)`） |
+//! | `direction/…/dynamics/<mark>` | 常见力度记号（`ppp`…`fff`、`sf`/`fp` 等）设定后续音符的 MIDI 力度 |
+//! | `direction/…/sound@dynamics` | 以最大力度的百分比设定后续音符的 MIDI 力度（`100` = 127） |
 //! | `note/pitch/step+alter+octave` | MIDI 音高（`(octave+1)*12 + step + alter`；C4 = 60） |
 //! | `note/duration` | 时值（`divisions` 单位 ⇒ 960 PPQ tick） |
 //! | `note/chord` | 与**上一个**音符同起点，不推进 cursor |
@@ -83,9 +85,11 @@
 //!    - `unpitched` 音符不发声，但按 `duration` 推进 cursor；
 //!    - `transpose` 被忽略 ⇒ 移调乐器按**记谱音高**读入，与听到的音高相差 `chromatic`。
 //! 5. ⛔ **完整 MusicXML 4.0 语义**：`key` / `clef` / `lyric` / `beam` / `slur` /
-//!    `articulations` / `dynamics` / 反复与跳转（`repeat` / `ending` / `segno` / `coda`）/
-//!    装饰音语义 / 力度（力度恒为 [`DEFAULT_VELOCITY`](crate::musicxml::DEFAULT_VELOCITY)）/ 多 `divisions` 变更
-//!    （只认**第一次**出现的 `divisions`）都不实现。
+//!    `articulations` / 反复与跳转（`repeat` / `ending` / `segno` / `coda`）/
+//!    装饰音语义 / 多 `divisions` 变更（只认**第一次**出现的 `divisions`）都不实现。
+//!    力度只支持常见 `<dynamics>` 记号与 `<sound dynamics>` 百分比；渐变
+//!    （`crescendo` / `diminuendo`）、`<other-dynamics>` 的自由文本仍不实现，并逐次登记在
+//!    [`MusicXmlScore::ignored_elements`](crate::musicxml::MusicXmlScore::ignored_elements)。
 //! 6. ⛔ **`cue` 音符不区分**（按普通音符处理）。
 //! 7. ⛔ **延音配对只认"恰好相接"的同一个 `part` 内、同 `(voice, staff, key)` 的音符**；
 //!    跨声部、跨越缺口、`let-ring` 都不配对（不配对时如实落成两个音符，⛔ 不猜）。
@@ -117,10 +121,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::midi::{DEFAULT_PPQ, MidiTempo};
 
-/// 解析时使用的**默认力度**。
+/// 解析时使用的**默认力度**（无任何 `<dynamics>` / `<sound dynamics>` 时的初值）。
 ///
-/// MusicXML 的 `<note>` 默认不带力度 ⇒ 本 MVP 用固定值。
-/// `<sound dynamics="…">` 未被读取（见模块文档的未实现清单）。
+/// 常见 `<dynamics>` 记号按 [`dynamic_mark_velocity`] 映射；`<sound dynamics="…">`
+/// 按最大力度的百分比映射（`100` ⇒ 127），见模块文档的白名单。
 pub const DEFAULT_VELOCITY: u8 = 80;
 
 /// 元素嵌套深度上限（超过 ⇒ [`MusicXmlError::DepthExceeded`]）。
@@ -134,7 +138,7 @@ pub const MAX_DEPTH: usize = 256;
 pub struct MusicXmlNote {
     /// MIDI 音高 0..=127。
     pub key: u8,
-    /// 力度（本 MVP 恒为 [`DEFAULT_VELOCITY`]）。
+    /// MIDI 力度：随最近的 `<dynamics>` / `<sound dynamics>` 变化；默认 [`DEFAULT_VELOCITY`]。
     pub velocity: u8,
     /// 起始绝对 tick（960 PPQ）。
     pub start_tick: u64,
@@ -823,6 +827,8 @@ struct Parser<'a> {
     backup_duration: u64,
     beats: Option<u8>,
     beat_type: Option<u32>,
+    in_dynamics: bool,
+    current_velocity: u8,
     ignored: BTreeMap<String, u64>,
     unsupported: BTreeMap<String, u64>,
     /// 当前 `<part>` 的 id / 名称（用于把跳过位置记到具体小节）。
@@ -859,6 +865,8 @@ impl<'a> Parser<'a> {
             backup_duration: 0,
             beats: None,
             beat_type: None,
+            in_dynamics: false,
+            current_velocity: DEFAULT_VELOCITY,
             ignored: BTreeMap::new(),
             unsupported: BTreeMap::new(),
             current_part_id: String::new(),
@@ -981,6 +989,8 @@ impl<'a> Parser<'a> {
                 self.current_measure = None;
                 self.cursor = 0;
                 self.last_note_start = 0;
+                self.in_dynamics = false;
+                self.current_velocity = DEFAULT_VELOCITY;
             }
             "measure" => {
                 self.measure_seq = self.measure_seq.saturating_add(1);
@@ -1037,6 +1047,9 @@ impl<'a> Parser<'a> {
                     note.tied_stop = true;
                 }
             }
+            "dynamics" => {
+                self.in_dynamics = true;
+            }
             "sound" => {
                 if let Some(text) = attr_value(attrs, "tempo") {
                     let bpm =
@@ -1057,6 +1070,14 @@ impl<'a> Parser<'a> {
                         numerator: None,
                         denominator_pow2: None,
                     });
+                }
+                if let Some(text) = attr_value(attrs, "dynamics") {
+                    self.current_velocity = parse_sound_dynamics(text)?;
+                }
+            }
+            name if self.in_dynamics => {
+                if let Some(velocity) = dynamic_mark_velocity(name) {
+                    self.current_velocity = velocity;
                 }
             }
             _ => {}
@@ -1091,6 +1112,7 @@ impl<'a> Parser<'a> {
                 }
             }
             "note" => self.finish_note()?,
+            "dynamics" => self.in_dynamics = false,
             "backup" => {
                 let amount = ticks_from_units(self.backup_duration, self.divisions)?;
                 if self.cursor < amount {
@@ -1257,7 +1279,7 @@ impl<'a> Parser<'a> {
         if !merged {
             part.notes.push(MusicXmlNote {
                 key,
-                velocity: DEFAULT_VELOCITY,
+                velocity: self.current_velocity,
                 start_tick: note.start_tick,
                 duration_ticks: duration,
                 voice: note.voice,
@@ -1441,11 +1463,63 @@ fn is_whitelisted(name: &str) -> bool {
             | "staff"
             | "backup"
             | "sound"
+            | "dynamics"
             | "notations"
             | "part-list"
             | "score-part"
             | "part-name"
-    )
+    ) || is_dynamic_mark(name)
+}
+
+/// 是否是常见 `<dynamics>` 记号（大小写敏感，MusicXML 用小写）。
+fn is_dynamic_mark(name: &str) -> bool {
+    dynamic_mark_velocity(name).is_some()
+}
+
+/// 常见 MusicXML `<dynamics>` 记号 ⇒ MIDI 力度。
+///
+/// 表是**产品选择**：`mf` 对齐 [`DEFAULT_VELOCITY`] = 80；`ppp`…`fff` 线性分布；
+/// `sf` / `fp` / `rf` / `rfz` 取**起始**力度。未知记号返回 `None`，由
+/// [`is_whitelisted`] 之外的容错路径登记到 `ignored_elements`。
+#[must_use]
+fn dynamic_mark_velocity(name: &str) -> Option<u8> {
+    match name {
+        "pppp" => Some(24),
+        "ppp" => Some(32),
+        "pp" => Some(40),
+        "p" => Some(52),
+        "mp" => Some(64),
+        "mf" => Some(DEFAULT_VELOCITY),
+        "f" => Some(96),
+        "ff" => Some(112),
+        "fff" => Some(120),
+        "ffff" => Some(127),
+        "sf" | "sfp" | "fz" | "rf" | "rfz" | "sforzando" => Some(112),
+        "fp" => Some(96),
+        _ => None,
+    }
+}
+
+/// `<sound dynamics="…">` 的百分比 ⇒ MIDI 力度。
+///
+/// MusicXML 的 `dynamics` 属性是**最大力度**的百分比；`100` ⇒ 127。非有限、
+/// 负数或无法解析的文本明确报 [`MusicXmlError::InvalidNumber`]，⛔ 不静默回落。
+fn parse_sound_dynamics(text: &str) -> Result<u8, MusicXmlError> {
+    let percent = text
+        .trim()
+        .parse::<f64>()
+        .map_err(|_| MusicXmlError::InvalidNumber {
+            element: "sound dynamics",
+            text: text.to_owned(),
+        })?;
+    if !percent.is_finite() || percent < 0.0 {
+        return Err(MusicXmlError::InvalidNumber {
+            element: "sound dynamics",
+            text: text.to_owned(),
+        });
+    }
+    let velocity = (percent / 100.0 * 127.0).round();
+    Ok(velocity.clamp(1.0, 127.0) as u8)
 }
 
 /// 音级字母 ⇒ `C=0 .. B=6`。

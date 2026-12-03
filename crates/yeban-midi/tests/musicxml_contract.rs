@@ -3060,3 +3060,93 @@ fn the_encryption_bit_is_read_from_the_central_directory() {
         "加密位以**中央目录**为准 ⇒ 本地头那一位必须被忽略"
     );
 }
+
+/// 判据 (类别: dynamics → velocity): 常见 `<dynamics>` 标记与
+/// `<sound dynamics>` 百分比必须改变后续音符的 MIDI 力度。
+///
+/// 补的是哪个缺口（本票注入实测）：修复前 `finish_note` 恒写
+/// `DEFAULT_VELOCITY = 80`，`<dynamics><pp/></dynamics>` 与
+/// `<sound dynamics="…"/>` 都被跳过 ⇒ 本判据的 5 个读数
+/// 会全部相等（80 / 80 / 80 / 80 / 80），第一条断言即红。
+#[test]
+fn common_dynamics_and_sound_percent_drive_note_velocity() {
+    let bytes = br#"<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list>
+    <score-part id="P1"><part-name>Dynamics</part-name></score-part>
+  </part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>1</divisions></attributes>
+      <note>
+        <pitch><step>C</step><octave>4</octave></pitch>
+        <duration>1</duration>
+      </note>
+      <direction><direction-type><dynamics><pp/></dynamics></direction-type></direction>
+      <note>
+        <pitch><step>D</step><octave>4</octave></pitch>
+        <duration>1</duration>
+      </note>
+      <direction><direction-type><dynamics><mf/></dynamics></direction-type></direction>
+      <note>
+        <pitch><step>E</step><octave>4</octave></pitch>
+        <duration>1</duration>
+      </note>
+      <direction><sound dynamics="50"/></direction>
+      <note>
+        <pitch><step>F</step><octave>4</octave></pitch>
+        <duration>1</duration>
+      </note>
+      <direction><sound dynamics="100"/></direction>
+      <note>
+        <pitch><step>G</step><octave>4</octave></pitch>
+        <duration>1</duration>
+      </note>
+    </measure>
+  </part>
+</score-partwise>
+"#;
+    let score = parse_musicxml(bytes).expect("dynamics 夹具必须可解析");
+    let velocities: Vec<u8> = score.parts[0]
+        .notes
+        .iter()
+        .map(|note| note.velocity)
+        .collect();
+    assert_eq!(
+        velocities,
+        vec![80, 40, 80, 64, 127],
+        "默认 = 80；pp = 40；mf = 80；sound 50% = 64；sound 100% = 127"
+    );
+    for name in ["dynamics", "pp", "mf"] {
+        assert!(
+            !score.ignored_elements.contains_key(name),
+            "{name} 已被读取，不应登记为 ignored"
+        );
+    }
+}
+
+/// 判据 (类别: 非法 `<sound dynamics>`): 无法解析的百分比必须明确报错。
+///
+/// 补的是哪个缺口（本票注入实测）：删掉 `parse_sound_dynamics` 的
+/// `parse::<f64>()` 错误分支（或把它改成 `unwrap_or(DEFAULT_VELOCITY)`）后，
+/// 本判据会读到 `Ok` 而不是 `InvalidNumber`。
+#[test]
+fn invalid_sound_dynamics_is_reported_not_silently_defaulted() {
+    let bytes = br#"<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Bad</part-name></score-part></part-list>
+  <part id="P1"><measure number="1">
+    <attributes><divisions>1</divisions></attributes>
+    <direction><sound dynamics="loud"/></direction>
+    <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>
+  </measure></part>
+</score-partwise>
+"#;
+    match parse_musicxml(bytes) {
+        Err(MusicXmlError::InvalidNumber { element, text }) => {
+            assert_eq!(element, "sound dynamics");
+            assert_eq!(text, "loud");
+        }
+        other => panic!("非法 sound dynamics 必须报 InvalidNumber，得到 {other:?}"),
+    }
+}
