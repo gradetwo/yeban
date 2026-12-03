@@ -2555,6 +2555,7 @@ mod tests {
         assert_eq!(key_choice_index(next_key_choice(c_major)), 9);
     }
 
+    #[test]
     fn key_choice_round_trips_all_slots() {
         for index in 0..KEY_CHOICE_COUNT {
             assert_eq!(key_choice_index(key_choice(index)), index, "下标 {index}");
