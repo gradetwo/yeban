@@ -359,12 +359,10 @@ fn unknown_style_is_style_not_found() {
     let available = result["error"]["data"]["availableStyles"]
         .as_array()
         .expect("availableStyles 数组");
-    // 改钉依据：出厂风格在本尖端为 20（含 amapiano），本单 T-FIX-1450 加
-    // melodic-techno 后为 23（T-FIX-2004838 加 rage、T-FIX-2004840 加 tech-house）；FACTORY_SOURCES 在 drum_preset.rs 钉为 23 条。
-    // melodic-techno 沿用连字符文件名与 id，手工创作的电子鼓组（无外部采样）。
-    // 改钉依据：出厂风格在本尖端为 21（T-FIX-1450 加 melodic-techno），本单
-    // T-FIX-2004836 重做 T-FIX-1453 加 speed-garage 后为 22；FACTORY_SOURCES
-    // 在 drum_preset.rs 钉为 22 条。
+    // 改钉依据：出厂风格数在 FACTORY_SOURCES 与 drum_preset.rs 的 styles.len()
+    // 判据上同为 25（T-FIX-2004838 加 rage、T-FIX-2004840 加 tech-house、
+    // T-FIX-2004836 加 speed-garage、T-FIX-2004843 加 bedroom-pop 之后）。
+    // 此处钉一处总数并与派生清单逐项比对，两份清单若漂移直接报出。
     assert_eq!(available.len(), 25);
     let factory_ids = yeban_theory::factory_drum_style_ids();
     assert_eq!(
