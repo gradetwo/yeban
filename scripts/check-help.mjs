@@ -10,6 +10,7 @@
  *   H5 每册每语引用图片数一致（当前为 74），且与 docs/manual-latex/<volume>/figures 计数一致（若源码树可用）。
  *   H6 根入口 5 个册卡片的「整卡可热区」与「PDF 小链接独立」样式存在。
  *   H7 每册每语 PDF 非空且可被 pdfinfo 读出页数。
+ *   H10 章节页语言路由显式地址优先（fromPath），且无旧 SITE 覆盖脚本。
  *
  * 用法: node scripts/check-help.mjs [--manual-root=../main/docs/manual-latex]
  */
@@ -88,6 +89,9 @@ for (const book of BOOKS) {
       for (const l of LANGS) if (!page.includes(`<option value="${l}"`)) fail('H3', `${book}/${lang}/${chapter} 缺少语言选项 ${l}`);
       if (!page.includes('location.replace("../"+p+"/"+FILE+location.hash)'))
         fail('H3', `${book}/${lang}/${chapter} 切换未保留当前章节与锚点`);
+      // H10: explicit path language wins over storage/browser language
+      if (!page.includes('function fromPath()') || page.includes('var SITE='))
+        fail('H10', `${book}/${lang}/${chapter} 语言路由未显式地址优先`);
       // H8: no raw LaTeX math / $ leaks in rendered HTML body
       const body = page.replace(/<script>[\s\S]*?<\/script>/g, '');
       if (body.includes('$')) fail('H8', `${book}/${lang}/${chapter} 存在 $ 泄漏`);
