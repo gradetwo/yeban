@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Экспорт и совместное использование — Руководство пользователя Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Главы</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Руководство пользователя Yeban</div><div class="manual-sidebar-label">Главы</div><ol class="manual-sidebar-list"><li><a href="ch01-quickstart.html">Начало работы</a></li><li><a href="ch02-projects.html">Проекты</a></li><li><a href="ch03-tracks-clips.html">Дорожки и клипы</a></li><li><a href="ch04-piano-roll.html">Пиано-ролл</a></li><li><a href="ch05-recording-audio.html">Запись и редактирование аудио</a></li><li><a href="ch06-automation-modulation.html">Автоматизация и модуляция</a></li><li><a href="ch07-mixer-overview.html">Обзор микшера</a></li><li class="is-current"><a href="ch08-export-sharing.html" aria-current="page">Экспорт и совместное использование</a></li><li><a href="ch09-shortcuts.html">Горячие клавиши и справочник команд</a></li><li><a href="ch10-entry-points.html">Терминальные и автоматизационные точки входа</a></li><li><a href="ch11-troubleshooting.html">Диагностика проблем</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Руководство пользователя Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -64,7 +67,9 @@
 <p><strong>Чему вы научитесь</strong> Выбирать правильный маршрут экспорта, задавать параметры диалога, проверять вывод по квитанции (включая счётчики клипов) и знать, что диагностический пакет — не произведение.</p>
 <p><strong>Практическое упражнение</strong> Экспортируйте WAV полного микса с включённым лимитером и прочитайте в квитанции число кадров и истинный пик; затем экспортируйте стемы, сверьте имена файлов и число байтов с <code>stems-manifest.json</code> и найдите в квитанции число отрендеренных/пропущенных аудиоклипов; наконец экспортируйте стемы того же проекта из CLI и сравните аудиосэмплы обоих маршрутов.</p>
 <nav class="manual-pager"><a href="ch07-mixer-overview.html">← Обзор микшера</a><a href="ch09-shortcuts.html">Горячие клавиши и справочник команд →</a></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="ch08-export-sharing.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

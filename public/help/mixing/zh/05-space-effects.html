@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>空间效果 — 夜半混音与母带手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">章节目录</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">夜半混音与母带手册</div><div class="manual-sidebar-label">章节目录</div><ol class="manual-sidebar-list"><li><a href="01-overview.html">混音总览</a></li><li><a href="02-gain-structure.html">增益结构</a></li><li><a href="03-eq.html">均衡（EQ）</a></li><li><a href="04-dynamics.html">动态处理</a></li><li class="is-current"><a href="05-space-effects.html" aria-current="page">空间效果</a></li><li><a href="06-modulation-coloration.html">调制与染色效果</a></li><li><a href="07-stereo-image.html">声像与立体声</a></li><li><a href="08-automation.html">自动化混音</a></li><li><a href="09-bus-mastering.html">总线与母带入门</a></li><li><a href="10-from-rough-mix-to-finished.html">实作：从粗混到成品</a></li><li><a href="11-advanced-workflow.html">混音进阶实验</a></li><li><a href="12-hiphop-rap-mixing.html">说唱与嘻哈混音</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">夜半混音与母带手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -60,7 +63,9 @@
 <h2>延伸阅读</h2>
 <ul><li><a href="https://www.soundonsound.com/reviews">https://www.soundonsound.com/reviews</a>——Sound On Sound 评测库：读混响、延迟与空间设备的评测，补足房间感与尾巴长度的取舍。</li><li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a>——Ableton 博客：查看制作人如何使用发送—返回搭共享空间，理解“一条轨一个混响”之外的路径。</li></ul>
 <nav class="manual-pager"><a href="04-dynamics.html">← 动态处理</a><a href="06-modulation-coloration.html">调制与染色效果 →</a></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="05-space-effects.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Acordes — Teoria Musical do Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Capítulos</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Teoria Musical do Yeban</div><div class="manual-sidebar-label">Capítulos</div><ol class="manual-sidebar-list"><li><a href="ch01-sound-and-pitch.html">Som e altura</a></li><li><a href="ch02-rhythm-and-meter.html">Ritmo e compasso</a></li><li><a href="ch03-intervals.html">Intervalos</a></li><li><a href="ch04-scales-and-modes.html">Escalas e modos</a></li><li class="is-current"><a href="ch05-chords.html" aria-current="page">Acordes</a></li><li><a href="ch06-harmonic-progression.html">Progressão harmônica e função</a></li><li><a href="ch07-melody-writing.html">Escrita de melodia</a></li><li><a href="ch08-form-basics.html">Fundamentos da forma</a></li><li><a href="ch09-reading-notation.html">Leitura e escrita de notação</a></li><li><a href="ch10-blues-pentatonic-modal.html">Blues, pentatônica e escrita modal</a></li><li><a href="ch11-advanced-harmony.html">Harmonia avançada: sétimas, condução de vozes e rearmonização</a></li><li><a href="ch12-rhythm-phrase-form.html">Ritmo, frase e forma: avançado</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Teoria Musical do Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -70,7 +73,9 @@ minipage</figcaption></figure>
 <h2>Leitura complementar</h2>
 <ul><li><strong>Open Music Theory, “Triads and seventh chords.”</strong> <a href="https://openmusictheory.github.io/triads.html">https://openmusictheory.github.io/triads.html</a> — trata tríades, acordes de sétima, inversões e nomes num só lugar.</li><li><strong>YouTube, “What are the triads (chords) that appear in the major scale?”</strong> <a href="https://www.youtube.com/watch?v=E1ke56nbAeg">https://www.youtube.com/watch?v=E1ke56nbAeg</a> — empilha as sete tríades dentro de uma escala maior e mostra por que elas se encaixam.</li></ul>
 <nav class="manual-pager"><a href="ch04-scales-and-modes.html">← Escalas e modos</a><a href="ch06-harmonic-progression.html">Progressão harmônica e função →</a></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="pt-BR";var FILE="ch05-chords.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

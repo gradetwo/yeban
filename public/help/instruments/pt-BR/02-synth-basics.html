@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fundamentos de Sintetizadores — Instrumentos e Design Sonoro do Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Capítulos</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Instrumentos e Design Sonoro do Yeban</div><div class="manual-sidebar-label">Capítulos</div><ol class="manual-sidebar-list"><li><a href="01-overview.html">Instrumentos e Faixas</a></li><li class="is-current"><a href="02-synth-basics.html" aria-current="page">Fundamentos de Sintetizadores</a></li><li><a href="03-factory-voices.html">Vozes de Fábrica Integradas</a></li><li><a href="04-sampling-sfz.html">Amostragem e SFZ</a></li><li><a href="05-physical-modeling.html">Instrumentos de Modelagem Física</a></li><li><a href="06-drum-machine.html">Drum Machine</a></li><li><a href="07-plugin-instruments.html">Instrumentos plug-in</a></li><li><a href="08-sound-design-exercises.html">Exercícios de Sound Design</a></li><li><a href="09-iconic-instruments.html">Um guia ilustrado para ouvir instrumentos icônicos</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Instrumentos e Design Sonoro do Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -91,7 +94,9 @@ falar de espessura. Parâmetros são mãos; ouvir é o ouvido. Não deixe um nom
 <h2>Leitura Complementar</h2>
 <ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques: compare osciladores, filtros e envelopes com tutoriais práticos e exemplos reais de escuta.</li><li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — Ableton blog: leia análises de patches de sintetizador e fluxos de trabalho de produtores, e preencha o julgamento musical por trás dos parâmetros.</li></ul>
 <nav class="manual-pager"><a href="01-overview.html">← Instrumentos e Faixas</a><a href="03-factory-voices.html">Vozes de Fábrica Integradas →</a></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="pt-BR";var FILE="02-synth-basics.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

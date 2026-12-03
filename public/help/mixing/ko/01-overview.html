@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>믹싱 개요 — Yeban 믹싱 및 마스터링 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">챕터</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Yeban 믹싱 및 마스터링</div><div class="manual-sidebar-label">챕터</div><ol class="manual-sidebar-list"><li class="is-current"><a href="01-overview.html" aria-current="page">믹싱 개요</a></li><li><a href="02-gain-structure.html">게인 구조</a></li><li><a href="03-eq.html">이퀄라이제이션(EQ)</a></li><li><a href="04-dynamics.html">다이내믹 프로세싱</a></li><li><a href="05-space-effects.html">공간 효과</a></li><li><a href="06-modulation-coloration.html">모듈레이션과 컬러레이션</a></li><li><a href="07-stereo-image.html">스테레오 이미지와 패닝</a></li><li><a href="08-automation.html">자동화 믹싱</a></li><li><a href="09-bus-mastering.html">버스와 마스터링 입문</a></li><li><a href="10-from-rough-mix-to-finished.html">러프 믹스에서 완성본까지: 한 곡 전체 워크스루</a></li><li><a href="11-advanced-workflow.html">고급 믹싱 실험실</a></li><li><a href="12-hiphop-rap-mixing.html">힙합과 랩 믹싱</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">Yeban 믹싱 및 마스터링</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -43,7 +46,9 @@
 <h2>더 읽을거리</h2>
 <ul><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound 테크닉: 믹싱, 마스터링, 모니터링 뒤의 개요 판단을 채운다.</li><li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: 주파수와 다이내믹스의 시각 예를 통해 컨트롤을 만지기 전에 문제를 듣는 습관을 만든다.</li></ul>
 <nav class="manual-pager"><span></span><a href="02-gain-structure.html">게인 구조 →</a></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="01-overview.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

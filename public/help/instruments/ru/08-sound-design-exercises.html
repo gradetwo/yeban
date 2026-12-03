@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Упражнения по звуковому дизайну — Инструменты и саунд-дизайн Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Главы</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Инструменты и саунд-дизайн Yeban</div><div class="manual-sidebar-label">Главы</div><ol class="manual-sidebar-list"><li><a href="01-overview.html">Инструменты и дорожки</a></li><li><a href="02-synth-basics.html">Основы синтезатора</a></li><li><a href="03-factory-voices.html">Встроенные заводские тембры</a></li><li><a href="04-sampling-sfz.html">Сэмплирование и SFZ</a></li><li><a href="05-physical-modeling.html">Инструменты физического моделирования</a></li><li><a href="06-drum-machine.html">Драм-машина</a></li><li><a href="07-plugin-instruments.html">Плагинные инструменты</a></li><li class="is-current"><a href="08-sound-design-exercises.html" aria-current="page">Упражнения по звуковому дизайну</a></li><li><a href="09-iconic-instruments.html">Иллюстрированный путеводитель по знаковым инструментам</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">Документация</a> · <a href="index.html">Инструменты и саунд-дизайн Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -56,7 +59,9 @@
 <h2>Дальнейшее чтение</h2>
 <ul><li><a href="https://www.ableton.com/en/blog/">https://www.ableton.com/en/blog/</a> — блог Ableton: найдите упражнения по звуковому дизайну для повторения и продолжайте метод одного параметра за раз.</li><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — техники Sound On Sound: наполните слуховое суждение за огибающими, фильтрами и динамикой в реальном продакшене.</li></ul>
 <nav class="manual-pager"><a href="07-plugin-instruments.html">← Плагинные инструменты</a><a href="09-iconic-instruments.html">Иллюстрированный путеводитель по знаковым инструментам →</a></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ru";var FILE="08-sound-design-exercises.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

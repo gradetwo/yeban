@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>시작하기 — Yeban 사용자 매뉴얼 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">챕터</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Yeban 사용자 매뉴얼</div><div class="manual-sidebar-label">챕터</div><ol class="manual-sidebar-list"><li class="is-current"><a href="ch01-quickstart.html" aria-current="page">시작하기</a></li><li><a href="ch02-projects.html">프로젝트</a></li><li><a href="ch03-tracks-clips.html">트랙과 클립</a></li><li><a href="ch04-piano-roll.html">피아노 롤</a></li><li><a href="ch05-recording-audio.html">녹음과 오디오 편집</a></li><li><a href="ch06-automation-modulation.html">오토메이션과 모듈레이션</a></li><li><a href="ch07-mixer-overview.html">믹서 개요</a></li><li><a href="ch08-export-sharing.html">내보내기와 공유</a></li><li><a href="ch09-shortcuts.html">단축키 및 명령 레퍼런스</a></li><li><a href="ch10-entry-points.html">터미널 및 자동화 진입점</a></li><li><a href="ch11-troubleshooting.html">문제 해결</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">Yeban 사용자 매뉴얼</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -101,7 +104,9 @@ File <span class="math-inline">→</span> Save As(Cmd/Ctrl+Shift+S)는 이름이
 <p><strong>할 수 있게 되는 것</strong> 전체 흐름 — 설치, 실행, 트랙 만들기, 클립 놓기, 재생, 내보내기 — 를 끝까지 해 내고, 다섯 개의 주요 인터페이스 영역을 이름으로 짚을 수 있습니다.</p>
 <p><strong>직접 해 보는 연습</strong> 빈 프로젝트를 만들고 1번 트랙에 데모 오디오 클립 하나를 놓습니다. Space로 재생하고 C로 두 마디를 반복합니다. Cmd/Ctrl+S로 저장합니다. 전체 믹스 WAV와 스템 세트를 내보냅니다. 마지막으로 File <span class="math-inline">→</span> Open / Restore로 다시 열어 클립이 그대로 있는지 확인합니다.</p>
 <nav class="manual-pager"><span></span><a href="ch02-projects.html">프로젝트 →</a></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch01-quickstart.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

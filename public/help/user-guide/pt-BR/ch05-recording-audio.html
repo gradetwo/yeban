@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gravação e edição de áudio — Guia do Usuário do Yeban — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Capítulos</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Guia do Usuário do Yeban</div><div class="manual-sidebar-label">Capítulos</div><ol class="manual-sidebar-list"><li><a href="ch01-quickstart.html">Primeiros passos</a></li><li><a href="ch02-projects.html">Projetos</a></li><li><a href="ch03-tracks-clips.html">Faixas e clips</a></li><li><a href="ch04-piano-roll.html">O Piano Roll</a></li><li class="is-current"><a href="ch05-recording-audio.html" aria-current="page">Gravação e edição de áudio</a></li><li><a href="ch06-automation-modulation.html">Automação e modulação</a></li><li><a href="ch07-mixer-overview.html">Visão geral do Mixer</a></li><li><a href="ch08-export-sharing.html">Exportação e compartilhamento</a></li><li><a href="ch09-shortcuts.html">Atalhos e referência de comandos</a></li><li><a href="ch10-entry-points.html">Terminal e pontos de entrada de automação</a></li><li><a href="ch11-troubleshooting.html">Solução de problemas</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">Documentação</a> · <a href="index.html">Guia do Usuário do Yeban</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -63,7 +66,9 @@ máquina não o deixa silencioso.</p>
 <p><strong>O que você será capaz de fazer</strong> Gravar e colocar um clip na faixa pretendida, importar e cortar áudio, adicionar fades e verificar uma exportação com o recibo.</p>
 <p><strong>Exercício prático</strong> Crie uma faixa de áudio e coloque o playhead em 001.01.000; grave dois compassos com Gravar WAV em tempo real... e pare, verificando se o clip aparece na linha do tempo; corte o silêncio inicial e adicione um fade-out; importe outro arquivo e coloque-o em uma segunda faixa com Colocar o áudio importado mais recente...; por fim, exporte os stems e compare as contagens de clips no recibo.</p>
 <nav class="manual-pager"><a href="ch04-piano-roll.html">← O Piano Roll</a><a href="ch06-automation-modulation.html">Automação e modulação →</a></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="pt-BR";var FILE="ch05-recording-audio.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

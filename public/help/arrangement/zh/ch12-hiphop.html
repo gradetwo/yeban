@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>嘻哈：一条 loop 里的世界 — 夜半编曲手册 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">章节目录</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">夜半编曲手册</div><div class="manual-sidebar-label">章节目录</div><ol class="manual-sidebar-list"><li><a href="ch00-plan.html">本册结构与学习路线</a></li><li><a href="ch01-overview.html">编曲总览：先把层次搭起来</a></li><li><a href="ch02-structure.html">歌曲结构：用段落管理听众的注意力</a></li><li><a href="ch03-rhythm.html">节奏组：让鼓、贝斯与伴奏咬在同一拍上</a></li><li><a href="ch04-harmony.html">和声层：让和弦听得见，又不挡住旋律</a></li><li><a href="ch05-melody.html">旋律与对位：让一句话被记住，再让第二句接得住</a></li><li><a href="ch06-strings.html">弦乐配器：把五条声部写成一支队伍</a></li><li><a href="ch07-winds-brass.html">木管与铜管：用颜色说话，用重音表态</a></li><li><a href="ch08-electronic.html">电子与流行：用层次做质感，不用堆音色</a></li><li><a href="ch09-vocals.html">人声编排：让主唱站在前面，让伴唱补在后面</a></li><li><a href="ch10-walkthrough.html">实作走查：用两首短歌把全册走一遍</a></li><li><a href="ch11-genres.html">曲风与配器：八种真实写法</a></li><li><a href="ch12-edm.html">电子舞曲：先把身体叫醒</a></li><li><a href="ch12-film.html">影视配乐：替画面说出没说的话</a></li><li><a href="ch12-folk.html">民谣：一把吉他能装下多少人间</a></li><li><a href="ch12-guofeng.html">国风：在五声里留出气口</a></li><li class="is-current"><a href="ch12-hiphop.html" aria-current="page">嘻哈：一条 loop 里的世界</a></li><li><a href="ch12-jazz.html">爵士：把对话写进和声里</a></li><li><a href="ch12-pop.html">流行：把情绪做成钩子</a></li><li><a href="ch12-rock.html">摇滚：把电流变成心跳</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">文档</a> · <a href="index.html">夜半编曲手册</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -86,7 +89,9 @@
 <aside class="note"><table><thead><tr><th>小节</th><th>帮助锚点</th></tr></thead><tbody><tr><td>什么是嘻哈</td><td><code>arrangement-genre-hiphop-what</code></td></tr><tr><td>来路</td><td><code>arrangement-genre-hiphop-history</code></td></tr><tr><td>配器与编排</td><td><code>arrangement-genre-hiphop-craft</code></td></tr><tr><td>四首歌的编配拆解</td><td><code>arrangement-genre-hiphop-cases</code></td></tr><tr><td>夜半骨架</td><td><code>arrangement-genre-hiphop-yeban</code></td></tr><tr><td>练习</td><td><code>arrangement-genre-hiphop-practice</code></td></tr><tr><td>章末扩展阅读</td><td><code>arrangement-genre-hiphop-reading</code></td></tr></tbody></table></aside>
 <figure class="manual-diagram"><figcaption>嘻哈频段分工、鼓组网格与段落能量曲线</figcaption></figure>
 <nav class="manual-pager"><a href="ch12-guofeng.html">← 国风：在五声里留出气口</a><a href="ch12-jazz.html">爵士：把对话写进和声里 →</a></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="zh";var FILE="ch12-hiphop.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

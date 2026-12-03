@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>プラグイン楽器 — Yeban インストゥルメント＆サウンドデザイン — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">章</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Yeban インストゥルメント＆サウンドデザイン</div><div class="manual-sidebar-label">章</div><ol class="manual-sidebar-list"><li><a href="01-overview.html">楽器とトラック</a></li><li><a href="02-synth-basics.html">シンセサイザーの基礎</a></li><li><a href="03-factory-voices.html">内蔵ファクトリー音色</a></li><li><a href="04-sampling-sfz.html">サンプリングと SFZ</a></li><li><a href="05-physical-modeling.html">物理モデリング楽器</a></li><li><a href="06-drum-machine.html">ドラムマシン</a></li><li class="is-current"><a href="07-plugin-instruments.html" aria-current="page">プラグイン楽器</a></li><li><a href="08-sound-design-exercises.html">サウンドデザイン演習</a></li><li><a href="09-iconic-instruments.html">象徴的な名機の聴き分け図鑑</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">ドキュメント</a> · <a href="index.html">Yeban インストゥルメント＆サウンドデザイン</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -49,7 +52,9 @@
 <h2>さらに学ぶために</h2>
 <ul><li><a href="https://github.com/gradetwo/yeban">https://github.com/gradetwo/yeban</a> — Yeban リポジトリ：README とソースコードから、プラグインのスキャン、ロード、オフラインレンダリングの実際の境界を確認する。</li><li><a href="https://www.steinberg.net/cubase/">https://www.steinberg.net/cubase/</a> — Steinberg Cubase：VST3 ホストの視点から、プラグインフォーマット、スキャン、プロジェクト互換性を理解する。</li></ul>
 <nav class="manual-pager"><a href="06-drum-machine.html">← ドラムマシン</a><a href="08-sound-design-exercises.html">サウンドデザイン演習 →</a></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ja";var FILE="07-plugin-instruments.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

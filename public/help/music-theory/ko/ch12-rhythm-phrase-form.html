@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>리듬, 악구와 형식: 심화 — Yeban 음악 이론 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">챕터</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Yeban 음악 이론</div><div class="manual-sidebar-label">챕터</div><ol class="manual-sidebar-list"><li><a href="ch01-sound-and-pitch.html">소리와 음높이</a></li><li><a href="ch02-rhythm-and-meter.html">리듬과 박자</a></li><li><a href="ch03-intervals.html">음정 (Intervals)</a></li><li><a href="ch04-scales-and-modes.html">음계와 조식</a></li><li><a href="ch05-chords.html">화음</a></li><li><a href="ch06-harmonic-progression.html">화음 진행과 기능</a></li><li><a href="ch07-melody-writing.html">멜로디 작곡 (Melody Writing)</a></li><li><a href="ch08-form-basics.html">곡식의 기초</a></li><li><a href="ch09-reading-notation.html">악보 읽기와 쓰기</a></li><li><a href="ch10-blues-pentatonic-modal.html">블루스, 펜타토닉, 모달 작법</a></li><li><a href="ch11-advanced-harmony.html">고급 화성학: 7화음, 성부 진행, 리하모니제이션</a></li><li class="is-current"><a href="ch12-rhythm-phrase-form.html" aria-current="page">리듬, 악구와 형식: 심화</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">Yeban 음악 이론</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -45,7 +48,9 @@
 <p>3pt</p>
 <table><thead><tr><th>절</th><th>앱 내 도움말 앵커</th><th>비고</th></tr></thead><tbody><tr><td>6/8과 헤미올라</td><td><code>music-theory-compound-meter</code></td><td>그림 12-1</td></tr><tr><td>강세와 3:2</td><td><code>music-theory-groove-hemiola</code></td><td>규칙</td></tr><tr><td>악구와 동기</td><td><code>music-theory-phrase-motif</code></td><td>표 12-1</td></tr><tr><td>섹션의 역할</td><td><code>music-theory-section-function</code></td><td>구조</td></tr><tr><td>여비안에서 하는 법</td><td><code>music-theory-motif-variations</code></td><td>조작</td></tr><tr><td>연습 문제</td><td><code>music-theory-ch12-practice</code></td><td>정답은 이 장에 있음</td></tr></tbody></table>
 <nav class="manual-pager"><a href="ch11-advanced-harmony.html">← 고급 화성학: 7화음, 성부 진행, 리하모니제이션</a><span></span></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch12-rhythm-phrase-form.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

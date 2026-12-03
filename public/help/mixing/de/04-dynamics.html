@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dynamikbearbeitung — Yeban Mixing &amp; Mastering — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Kapitel</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Yeban Mixing &amp; Mastering</div><div class="manual-sidebar-label">Kapitel</div><ol class="manual-sidebar-list"><li><a href="01-overview.html">Überblick über das Mixing</a></li><li><a href="02-gain-structure.html">Aussteuerung (Gain Structure)</a></li><li><a href="03-eq.html">Entzerrung (EQ)</a></li><li class="is-current"><a href="04-dynamics.html" aria-current="page">Dynamikbearbeitung</a></li><li><a href="05-space-effects.html">Raumeffekte</a></li><li><a href="06-modulation-coloration.html">Modulation und Kolorierung</a></li><li><a href="07-stereo-image.html">Stereobild und Panning</a></li><li><a href="08-automation.html">Automations-Mixing</a></li><li><a href="09-bus-mastering.html">Einführung in Busse und Mastering</a></li><li><a href="10-from-rough-mix-to-finished.html">Vom Roughmix zum fertigen Song: Ein kompletter Song-Durchlauf</a></li><li><a href="11-advanced-workflow.html">Fortgeschrittenes Mixing-Labor</a></li><li><a href="12-hiphop-rap-mixing.html">Hip-Hop- und Rap-Mixing</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban Mixing &amp; Mastering</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -46,7 +49,9 @@
 <h2>Weiterführende Literatur</h2>
 <ul><li><a href="https://www.izotope.com/en/learn.html">https://www.izotope.com/en/learn.html</a> — iZotope Learn: visuelle Erklärungen zu Kompression, Limiting und Transientenformung ansehen und die Zeitverhältnisse hinter den Reglern einordnen.</li><li><a href="https://www.soundonsound.com/techniques">https://www.soundonsound.com/techniques</a> — Sound On Sound techniques: an Produktionsfällen „Spitzen kontrollieren“ von „Darbietung platt drücken“ trennen.</li></ul>
 <nav class="manual-pager"><a href="03-eq.html">← Entzerrung (EQ)</a><a href="05-space-effects.html">Raumeffekte →</a></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="04-dynamics.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

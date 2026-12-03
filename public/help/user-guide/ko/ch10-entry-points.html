@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>터미널 및 자동화 진입점 — Yeban 사용자 매뉴얼 — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">챕터</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Yeban 사용자 매뉴얼</div><div class="manual-sidebar-label">챕터</div><ol class="manual-sidebar-list"><li><a href="ch01-quickstart.html">시작하기</a></li><li><a href="ch02-projects.html">프로젝트</a></li><li><a href="ch03-tracks-clips.html">트랙과 클립</a></li><li><a href="ch04-piano-roll.html">피아노 롤</a></li><li><a href="ch05-recording-audio.html">녹음과 오디오 편집</a></li><li><a href="ch06-automation-modulation.html">오토메이션과 모듈레이션</a></li><li><a href="ch07-mixer-overview.html">믹서 개요</a></li><li><a href="ch08-export-sharing.html">내보내기와 공유</a></li><li><a href="ch09-shortcuts.html">단축키 및 명령 레퍼런스</a></li><li class="is-current"><a href="ch10-entry-points.html" aria-current="page">터미널 및 자동화 진입점</a></li><li><a href="ch11-troubleshooting.html">문제 해결</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">문서</a> · <a href="index.html">Yeban 사용자 매뉴얼</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -39,7 +42,9 @@
 <p><strong>할 수 있게 되는 것</strong> 상황에 맞는 진입점을 선택하고, 주요 CLI 스위치와 피처 게이트를 파악하며, 두 MCP 형태가 하나의 레지스트리를 공유하고 네트워크 수신 대기는 루프백에만 바인딩된다는 점을 설명할 수 있다.</p>
 <p><strong>실습 과제</strong> <code>yeban-app --help</code>를 사용해 정확한 스템 내보내기 스위치를 찾고, 동일한 프로젝트에 대해 GUI와 CLI 양쪽에서 스템을 내보낸 뒤 영수증(receipt)을 비교해 보자. <code>yeban-app --print-shortcuts</code>를 실행해 GUI 패널과 대조해 보고, 마지막으로 <code>--enable-mcp-http</code> 없이는 MCP HTTP 포트가 수신 대기하지 않음을 확인하라.</p>
 <nav class="manual-pager"><a href="ch09-shortcuts.html">← 단축키 및 명령 레퍼런스</a><a href="ch11-troubleshooting.html">문제 해결 →</a></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="ko";var FILE="ch10-entry-points.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}

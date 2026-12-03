@@ -3,7 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fehlerbehebung — Yeban Benutzerhandbuch — 夜半 Yeban</title>
 <link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>
-<body><main class="manual-page">
+<body><div class="manual-shell">
+<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">Kapitel</button>
+<aside class="manual-sidebar" id="manual-sidebar"><div class="manual-sidebar-title">Yeban Benutzerhandbuch</div><div class="manual-sidebar-label">Kapitel</div><ol class="manual-sidebar-list"><li><a href="ch01-quickstart.html">Erste Schritte</a></li><li><a href="ch02-projects.html">Projekte</a></li><li><a href="ch03-tracks-clips.html">Spuren und Clips</a></li><li><a href="ch04-piano-roll.html">Die Piano-Rolle</a></li><li><a href="ch05-recording-audio.html">Aufnahme und Audiobearbeitung</a></li><li><a href="ch06-automation-modulation.html">Automation und Modulation</a></li><li><a href="ch07-mixer-overview.html">Mischpult-Übersicht</a></li><li><a href="ch08-export-sharing.html">Export und Weitergabe</a></li><li><a href="ch09-shortcuts.html">Kurzbefehle und Befehlsreferenz</a></li><li><a href="ch10-entry-points.html">Terminal- und Automatisierungs-Einstiegspunkte</a></li><li class="is-current"><a href="ch11-troubleshooting.html" aria-current="page">Fehlerbehebung</a></li></ol></aside>
+<main class="manual-page">
 <nav class="manual-nav"><a href="/help/">Dokumentation</a> · <a href="index.html">Yeban Benutzerhandbuch</a> <label class="doc-lang-label">语言 / Language <select id="doc-lang"><option value="zh">中文</option>
 <option value="en">English</option>
 <option value="es">Español</option>
@@ -64,7 +67,9 @@ und sein Log Testresultat-Zeilen enthält.</p>
 <p><strong>Was Sie danach können</strong> Stille-, Geräte- und Projektöffnungsfehler Symptom für Symptom durcharbeiten, die 8-GB-Schwelle und den minimalen Verifikationssatz kennen und verstehen, dass das CI-Urteil endgültig ist.</p>
 <p><strong>Praktische Übung</strong> Reproduzieren Sie „kein Ton“: Schalten Sie eine Spur stumm und wieder hörbar, umgehen und stellen Sie einen Effekt wieder her, hören Sie nach jedem Schritt hin und benennen Sie, welcher Schritt den Ton zurückbrachte; exportieren Sie dann ein Diagnosepaket und bestätigen Sie, dass es eine Diagnosedatei und nicht das Stück ist; führen Sie schließlich den minimalen Verifikationssatz in einer speicherarmen Umgebung aus und halten Sie die nicht lauffähigen Punkte ehrlich als <code>not_run</code> fest.</p>
 <nav class="manual-pager"><a href="ch10-entry-points.html">← Terminal- und Automatisierungs-Einstiegspunkte</a><span></span></nav>
-</main><script>
+</main></div><script>
+(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();
+</script><script>
 (function(){var AVAILABLE=["zh","en","es","pt-BR","ru","ko","de","ja"];var SITE=["zh","en","fr","es","pt","ja","ko","ru","de"];var CURRENT="de";var FILE="ch11-troubleshooting.html";
 function norm(v){if(!v)return null;v=String(v).toLowerCase();if(v==="pt"||v==="pt-br")return "pt-BR";var b=v.split("-")[0];if(b==="zh"||b==="en"||b==="es"||b==="ru"||b==="ko"||b==="de"||b==="ja")return b;return null;}
 function pref(){try{var u=norm(new URLSearchParams(location.search).get("lang"));if(u)return u;}catch(e){}try{var s=norm(localStorage.getItem("yeban-lang"));if(s)return s;}catch(e){}var ls=navigator.languages||[navigator.language];for(var i=0;i<ls.length;i++){var p=norm(ls[i]);if(p)return p;}return "en";}
