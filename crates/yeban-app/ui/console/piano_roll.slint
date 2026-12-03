@@ -1118,7 +1118,11 @@ export component PianoRoll inherits Rectangle {
                 // ⭐ T-FIX-1127：按在走带光标竖线上（±6px 容差，且不在琴键列/工具行）⇒
                 // 这一拖是"拖动光标定位", 立即上报一次定位并接管手势；⛔ 不走框选
                 // （现象：拖光标把音符选区清空了）。局部 x 直接交给 main 的标尺入口。
-                if self.mouse-x >= 56px && self.mouse-y >= root.content-top
+                // T-FIX-1130 基线修复：走带光标拖动只在选择工具下成立。T-FIX-1127 的
+                // 命中窗口（±6px）在 tick 0 与铅笔 / 剪刀 / 橡皮的落点重叠，会把编辑
+                // 单击吞成 seek（`roll_edit_tools` 4 条红）。编辑工具必须优先落到网格。
+                if root.active-tool == 1 && self.mouse-x >= 56px
+                    && self.mouse-y >= root.content-top
                     && (self.mouse-x - root.playhead-hit-x > -6px
                         && self.mouse-x - root.playhead-hit-x < 6px) {
                     root.playhead-dragging = true;

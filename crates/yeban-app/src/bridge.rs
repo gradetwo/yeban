@@ -355,8 +355,8 @@ pub const ROLL_KEY_COLUMN_WIDTH_PX: f32 = 56.0;
 /// `x: Tokens.space-5 + …`（`Tokens.space-5` = 12px）同一读数。
 pub const NOTE_INSET_X_PX: f32 = 12.0;
 
-/// 卷帘表头（工具行）高度（逻辑像素）—— 与 `piano_roll.slint` 里琴键列 / 网格画布的
-/// `y: 28px` 同一读数。
+/// 卷帘表头（工具行 28px + T-FIX-1130 小节标尺 18px）高度（逻辑像素）—— 与
+/// `piano_roll.slint` 里琴键列 / 网格画布的 `y: root.content-top` 同一读数。
 pub const ROLL_HEADER_HEIGHT_PX: f32 = 46.0;
 
 /// 卷帘**绘制坐标 → 宿主坐标**的**唯一**换算点。

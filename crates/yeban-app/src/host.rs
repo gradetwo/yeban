@@ -31499,9 +31499,8 @@ fn apply_action(
         // 时间轴水平缩放
         Action::ZoomIn => zoom_horizontal_step(ui, undo.map(|u| u.as_ref()), true, None),
         Action::ZoomOut => zoom_horizontal_step(ui, undo.map(|u| u.as_ref()), false, None),
-        // 音轨垂直高度缩放
-        // ⭐ T-FIX-1130：底部控制台停在卷帘页（`console-tab == 0`）时，
-        // `Cmd/Ctrl+↑/↓` 是**卷帘专用**纵向缩放（音高车道），⛔ 不改编曲轨高。
+        // 音轨垂直高度缩放；⭐ T-FIX-1130：当底部控制台停在卷帘页（`console-tab == 0`）
+        // 时，`Cmd/Ctrl+↓/↑` 是**卷帘专用**纵向缩放（音高车道），⛔ 不改编曲轨高。
         Action::VerticalZoomIn => {
             if ui.get_console_tab() == 0 {
                 step_roll_y_zoom(ui, true);

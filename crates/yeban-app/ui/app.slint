@@ -2744,7 +2744,7 @@ export component MainWindow inherits Window {
 
 
             // 3. BOTTOM UNIFIED MULTI-MODAL DOCK (Resizable Height & Fullscreen Maximize)
-            if (root.show-lower-dock || root.console-maximized) && !root.song-overview-fullscreen : UnifiedLowerDock {
+            if (root.show-lower-dock || root.console-maximized) && !root.song-overview-fullscreen : lower-dock := UnifiedLowerDock {
                 // T-FIX-566：后台打开工程的加载行 —— 活帧下坞里可见、可取消。
                 open-project-loading: root.open-project-loading;
                 open-project-status: root.open-project-status;
@@ -2943,7 +2943,6 @@ export component MainWindow inherits Window {
                 roll-seek(x) => { root.ruler-seek(x); }
                 roll-zoom-step(axis, zoom_in) => { root.roll-zoom-step(axis, zoom_in); }
                 roll-zoom-reset => { root.roll-zoom-reset(); }
-
                 tool-selected(tool) => { root.tool-selected(tool); }
                 roll-grid-note-picked(index) => { root.roll-grid-note-picked(index); }
                 roll-grid-mode-picked(index) => { root.roll-grid-mode-picked(index); }

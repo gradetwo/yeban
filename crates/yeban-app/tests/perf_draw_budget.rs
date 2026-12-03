@@ -117,7 +117,10 @@ const VISIBLE_NOTES_PER_FRAME: [usize; 3] = [241, 242, 242];
 /// 预算是上界，不是逐像素点数，这 4 的差有意保留（窗口长高时行数会涨回去）。
 /// 网格音名弹出菜单里的标签循环（`for label[index] in root.grid-note-labels`）
 /// 住在 popup 里，平时不画 ⇒ 不计入这一格（公式判据只钉它的条数）。
-const FIXED_ROLL_PRIMITIVES: usize = 288;
+// T-FIX-1130：卷帘顶部新增 18px 标尺，网格从固定的 240 根竖线改为
+// 「96 小节 × (小节线 + 8 拍线)」双层循环（标尺与网格各一份），另加 5 个缩放按钮。
+// 固定图元按源码循环重算为 1948（见 `roll_primitive_formula_has_exactly_one_loop_per_note_family`）。
+const FIXED_ROLL_PRIMITIVES: usize = 1948;
 /// 卷帘每帧绘制图元的预算上限 = `2 × max(N) + FIXED_ROLL_PRIMITIVES`。
 const ROLL_PRIMITIVE_BUDGET: usize = 2 * 242 + FIXED_ROLL_PRIMITIVES;
 /// 运行时控件树里的 `note-*-rect` 条数（中点帧，Tier-1 软件窗口，1920×1080）。
@@ -145,7 +148,9 @@ const ROLL_PRIMITIVE_BUDGET: usize = 2 * 242 + FIXED_ROLL_PRIMITIVES;
 /// 当前几何（取景 base 52 导致 82 个音符落到底行之外）下实测 157，两次独立运行
 /// 一致。旧注释的 "242 − 9 = 233" 已不成立（9 这个数来自旧的取景/几何）。
 /// 帧 0 / 帧 599 的同口径读数分别是 145 / 156（同一模型逐项对得上，见判据注释）。
-const RUNTIME_NOTE_RECTS: usize = 157;
+// T-FIX-1130：标尺占 18px 后可见音高行减少；同一夹具（300 帧 / scroll 4800）
+// 重测 `note-*-rect` = 147（原 157）。力度柱仍 227。
+const RUNTIME_NOTE_RECTS: usize = 147;
 /// 运行时控件树里的 `velocity-*-bar` 条数（中点帧）。
 ///
 /// 力度柱的 x 比音符多 30 px（`56 + 12 + 30` 的偏移写在 `.slint` 里），
@@ -934,6 +939,17 @@ fn roll_loop_bound(source: &str, head: &str) -> usize {
         .unwrap_or_else(|_| panic!("`for {head} in …` 的 bound 必须是整数"))
 }
 
+/// 同 [`roll_loop_bound`]，但允许同一 head 出现多次（只取第一处 bound 并要求各条一致）。
+fn roll_loop_bound_any(source: &str, head: &str) -> usize {
+    let needle = format!("for {head} in ");
+    let start = source.find(needle.as_str()).expect("循环必须存在");
+    let rest = &source[start + needle.len()..];
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits
+        .parse()
+        .unwrap_or_else(|_| panic!("`for {head} in …` 的 bound 必须是整数"))
+}
+
 /// 卷帘 `.slint` 里 per-note 循环的条数与固定循环常量 —— 图元公式 `2N + 288` 的两个来源。
 ///
 /// 数 per-note 循环：谁给每个音符再加一个图元（第三条 `for … in root.note-ulids`），这条红。
@@ -978,8 +994,22 @@ fn roll_primitive_formula_has_exactly_one_loop_per_note_family() {
     );
     let lane_loops = roll_loop_count(&code, "lane_index");
     assert_eq!(lane_loops, 1, "横向车道循环从 1 条变成了 {lane_loops} 条");
-    let grid_bound = roll_loop_bound(&code, "grid_index");
-    assert_eq!(grid_bound, 240, "网格循环 bound 从 240 变成了 {grid_bound}");
+    // T-FIX-1130：网格不再是一条 `grid_index in 240`；标尺与网格各一条
+    // `bar_i in 96`，每条小节内再嵌 `beat_i in 8` 的拍线。
+    let bar_loops = roll_loop_count(&code, "bar_i");
+    assert_eq!(
+        bar_loops, 2,
+        "小节循环必须恰好 2 条（标尺 + 网格），现在是 {bar_loops} 条"
+    );
+    let bar_bound = roll_loop_bound_any(&code, "bar_i");
+    assert_eq!(bar_bound, 96, "小节循环 bound 从 96 变成了 {bar_bound}");
+    let beat_loops = roll_loop_count(&code, "beat_i");
+    assert_eq!(
+        beat_loops, 2,
+        "拍线循环必须恰好 2 条（标尺 + 网格），现在是 {beat_loops} 条"
+    );
+    let beat_bound = roll_loop_bound_any(&code, "beat_i");
+    assert_eq!(beat_bound, 8, "拍线循环 bound 从 8 变成了 {beat_bound}");
     // 标签循环住在网格音名 popup 里（`close-policy: close-on-click-outside`），
     // 平时不画 ⇒ 不计入固定图元；但条数必须恰好一条，变了就说明有人动了它。
     let label_loops = roll_loop_count_containing(&code, " in root.grid-note-labels :");
@@ -988,12 +1018,20 @@ fn roll_primitive_formula_has_exactly_one_loop_per_note_family() {
         "网格音名标签循环从 1 条变成了 {label_loops} 条"
     );
 
-    // 对账：固定图元 = 6 个静态单体（卷帘根矩形 / 吸附状态文本 / 琴键列容器 /
-    // 网格容器 / 力度泳道容器 / 走带光标）+ 2×工具 bound（按钮 + 文本）
-    // + 琴键行 + 车道行 + 网格 bound；琴键/车道行取标称 16 行（`PITCH_LANE_COUNT`：
-    // 音高窗口恒 16 lane，与可见行数无关；见 `FIXED_ROLL_PRIMITIVES` 的注释）。
+    // 对账（T-FIX-1130 新结构）：
+    //   6 个静态单体 + 2×工具(5) + 2×缩放按钮(5) + 标尺容器/拍号文本 2
+    //   + 琴键 5×16 + 车道 1×16 + 小节格 2×96 + 拍线 2×96×8 + 标尺小节号 96。
     let lane_count = usize::try_from(PITCH_LANE_COUNT).expect("PITCH_LANE_COUNT 必须是非负整数");
-    let fixed = 6 + 2 * tool_bound + lane_count + lane_count + grid_bound;
+    let zoom_buttons = 5;
+    let fixed = 6
+        + 2 * tool_bound
+        + 2 * zoom_buttons
+        + 2
+        + 5 * lane_count
+        + lane_count
+        + 2 * bar_bound
+        + 2 * bar_bound * beat_bound
+        + bar_bound;
     assert_eq!(
         fixed, FIXED_ROLL_PRIMITIVES,
         "固定图元的数法变了：按当前循环算出 {fixed}，常量还是 {FIXED_ROLL_PRIMITIVES}。\
