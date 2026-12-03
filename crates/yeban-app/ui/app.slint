@@ -2214,9 +2214,6 @@ export component MainWindow inherits Window {
                 // ⭐ T-FIX-889：循环区间只读读数（根 → 走带栏单向）。
                 cycle-range-readout: root.cycle-range-readout;
                 metronome-on: root.metronome-on;
-                punch-in-ticks: root.punch-in-ticks;
-                punch-out-ticks: root.punch-out-ticks;
-                launch-quantization: root.launch-quantization;
                 timecode-text: root.timecode-text;
                 bpm-val: root.bpm-val;
                 bpm-display: root.bpm-display;
@@ -2252,14 +2249,10 @@ export component MainWindow inherits Window {
                 stop() => { root.stop(); }
                 toggle-rec() => { root.toggle-record(); }
                 toggle-record => { root.toggle-record(); }
-                set-punch-in() => { root.set-punch-in(); }
-                set-punch-out() => { root.set-punch-out(); }
-                clear-punch() => { root.clear-punch(); }
                 toggle-loop() => { root.transport-toggle-loop(); }
                 // ⭐ T-FIX-889：「按选区设循环」—— 走带栏按钮 → 根回调 → 宿主。
                 set-loop-from-selection() => { root.set-loop-from-selection(); }
                 toggle-metronome() => { root.toggle-metronome(); }
-                set-launch-quantization(choice) => { root.transport-set-launch-quantization(choice); }
                 rewind() => { root.transport-rewind(); }
                 revert-to-last-commit => { root.revert-to-last-commit(); }
                 // T-FIX-1158：主工作区默认面的打开入口复用既有 open-project。

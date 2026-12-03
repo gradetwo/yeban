@@ -20809,6 +20809,66 @@ pub fn wav_progress_start_message(lang: crate::cli::Language) -> &'static str {
     }
 }
 
+/// WAV 渲染进行中的"已耗时"人话文案（T-FIX-2004932 重做 T-FIX-2003132 的 WAV 一半，九语闭集）。
+///
+/// 渲染 25–30 秒期间一个 ticker 每 2 秒刷新一次这条，让用户看得出导出还在推进
+/// （此前只有 spawn 前的一条 start marker，渲染全程零反馈 = T-FIX-2002377 的缺口）。
+/// `{}` 是已过秒数，由宿主按 ticker 计数填入；目标路径由调用方另拼。
+pub fn wav_progress_elapsed_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "正在导出 WAV…（已进行 {} 秒）",
+        EnUs => "Exporting WAV… ({} s elapsed)",
+        FrFr => "Export WAV en cours… ({} s écoulées)",
+        EsEs => "Exportando WAV… ({} s transcurridos)",
+        PtBr => "Exportando WAV… ({} s decorridos)",
+        JaJp => "WAV を書き出し中…（経過 {} 秒）",
+        KoKr => "WAV 내보내는 중… ({}초 경과)",
+        RuRu => "Экспорт WAV… (прошло {} с)",
+        DeDe => "WAV-Export läuft… ({} s vergangen)",
+    }
+}
+
+/// WAV 渲染期的省时进度 ticker（T-FIX-2004932 重做 T-FIX-2003132 的 WAV 一半）。
+///
+/// 渲染 25–30 秒期间，每 2 秒经事件循环把 `module-status-text` 刷新成
+/// 「正在导出 WAV…（已进行 N 秒）· 目标」，让用户看得出导出仍在推进；只改
+/// 人话行，⛔ 不碰 `module-status` 结构化回执（保持 start 的 in-progress），
+/// 也不碰终局写点。渲染结束由调用方 `stop.store(true)` 后 `join` 收尾，
+/// 保证终局人话行不被 ticker 覆盖。窗口升级失败（无事件循环代理）时静默退出，
+/// ⛔ 不影响导出本身。
+fn spawn_wav_progress_ticker(
+    weak: slint::Weak<MainWindow>,
+    target: std::path::PathBuf,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let mut elapsed = 0u64;
+        while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            if stop.load(std::sync::atomic::Ordering::SeqCst) {
+                break;
+            }
+            elapsed += 2;
+            let target = target.clone();
+            let lang = current_language();
+            let line = format!(
+                "{} · {}",
+                wav_progress_elapsed_message(lang).replace("{}", &elapsed.to_string()),
+                target.display()
+            );
+            if weak
+                .upgrade_in_event_loop(move |ui| {
+                    ui.set_module_status_text(line.into());
+                })
+                .is_err()
+            {
+                break;
+            }
+        }
+    })
+}
+
 /// 导出 WAV 正在进行中时的重复点击文案（九语闭集）。
 ///
 /// 给出明确状态与下一步（等这次完成），⛔ 不静默丢弃第二次点击。
@@ -28590,6 +28650,15 @@ pub fn wire_module_actions_with_shared(
             // ⭐ T-FIX-469：保存句柄供 `wait_for_pending_export` 做确定性等待（判据路径）。
             // 生产路径同样存一次，⛔ 不改变导出行为（上一轮的 `let _ =` 丢弃句柄）。
             let worker = std::thread::spawn(move || {
+                // ⭐ T-FIX-2004932：渲染期省时进度 ticker（重做 T-FIX-2003132 的 WAV 一半）——
+                // 此前 25–30 秒渲染全程只有 spawn 前一条 start marker（T-FIX-2002377 缺口）。
+                // 每 2 秒刷新一次人话行带已耗时；只改人话行，不碰结构化回执与终局写点。
+                let progress_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let progress_ticker = spawn_wav_progress_ticker(
+                    weak2.clone(),
+                    target.clone(),
+                    std::sync::Arc::clone(&progress_stop),
+                );
                 let result =
                     crate::export_wav::export_wav_with_sfz_file_and_assets_under_cancellable(
                         &project,
@@ -28600,6 +28669,9 @@ pub fn wire_module_actions_with_shared(
                         None,
                         Some(worker_cancel),
                     );
+                // 渲染结束先停 ticker 并 join，保证终局人话行不被后续 tick 覆盖。
+                progress_stop.store(true, std::sync::atomic::Ordering::SeqCst);
+                let _ = progress_ticker.join();
                 let sfz_track_names: std::collections::BTreeMap<EntityId, String> = project
                     .tracks
                     .iter()
