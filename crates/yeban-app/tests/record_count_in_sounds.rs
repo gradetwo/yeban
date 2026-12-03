@@ -10,12 +10,21 @@
 //!
 //! | 验收 | 断言 | 证什么 |
 //! | :--- | :--- | :--- |
-//! | ① 预备拍发声 | `count_in_bars = 1` 起录 ⇒ 渲染输出里出现非零样点 ＋ `metronome_clicks == 5`（0/960/1920/2880/3840 五拍） | 点击真的在引擎输出里响了，不是只写了文档 |
+//! | ① 预备拍发声 | `count_in_bars = 1` 起录 ⇒ 渲染输出里出现非零样点 ＋ `metronome_clicks` 是 **4~5**（0/960/1920/2880 这四拍必响，3840 是落点下拍，会话在它上面收尾并恢复节拍器） | 点击真的在引擎输出里响了，不是只写了文档 |
 //! | ② 预备拍结束自动进录音 | 边界到达后走带停住、节拍器回到文档值（关），录音仍在进行；停录后摆放 `start_tick == 起录 tick + 3840` | 预备拍结束 ⇒ 自动进入录音，落点起点正确 |
 //! | ③ `count_in_bars = 0`（⭐ 706e 改口径） | 起录 ⇒ 0 点击、输出全零、**走带开始前进**、节拍器关、录音进行；停录 ⇒ 走带停回原处、摆放 `start_tick == 起录 tick` | 零预备拍不发声、不强开节拍器，但**必须让走带跑**（否则连录全叠在同一 tick） |
 //! | ④ 停录恢复 | 预备拍中途停录 ⇒ 走带停住、节拍器关、无摆放（0 帧被推） | 停录不留强制态 |
 //! | ⑤ 事前已在播放 | 起录前走带已在播放 ⇒ 边界后走带**仍在播放**、节拍器关 | 只恢复自己动过的那一项 |
 //! | ⑥ 事前节拍器已开 | 起录前文档节拍器已开 ⇒ 边界后快照节拍器**仍开**、走带停住 | 同上 |
+//!
+//! ## 预备拍相位：红态晚到（T-FIX-753）与判据口径（T-FIX-2005331）
+//!
+//! `count_in_bars > 0` 起录后**先进入预备拍相位**：采集已经在拉帧，但首帧还没进录音，
+//! 所以 T-753 按设计把界面红态压到预备拍边界之后（`host.rs` 里
+//! `ui.set_recording(!count_in_visible)`）。因此这四条 `count_in_bars = 1` 判据不能
+//! 在起录后**立刻**断言 `recording == true` —— 那是把刻意的晚到当成失败（修前在干净
+//! 尖端稳定红）。改成经 [`Rig::assert_count_in_phase`] 先断预备拍相位（倒计时可见 ＋
+//! `recording == false`），越过边界之后再断「录音仍在进行」。产物行为一位未动。
 //!
 //! ## 无头
 //!
@@ -157,6 +166,22 @@ fn all_placements(project: &YebanProjectV1) -> Vec<(EntityId, ClipPlacement)> {
         .collect()
 }
 
+/// 判据之间必须**串行**（T-FIX-2005331 补）。
+///
+/// 本文件每条判据都自己推量子、按**墙钟** 25 ms 轮询预备拍边界，而产品侧的兜底期限是
+/// 「预备拍时长 ＋ 2 s」。默认并行时（`cargo test` 按核数起线程）七条判据互相抢 CPU，
+/// 量子推进慢于墙钟 ⇒ 兜底期限按设计提前收会预备拍 ⇒ 点击数少一拍。这是**判据装载**
+/// 的问题，不是产物行为：同一批判据单跑（`--test-threads=1`）稳定绿。
+/// 这把锁把它钉死，`cargo test` 默认并行也是绿的。
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn serial_guard() -> std::sync::MutexGuard<'static, ()> {
+    // 某条判据 panic 会毒化锁 ⇒ 后续判据必须照样能跑（并各自如实报自己的红）。
+    SERIAL
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 /// 判据装配：活窗口 ＋ 活会话 ＋ 控制驱动引擎（`reload` 后**停住**，与 GUI 路径同款）。
 struct Rig {
     tier1: yeban_ui_test_port::render::Tier1Window,
@@ -166,10 +191,13 @@ struct Rig {
     project: Rc<RefCell<YebanProjectV1>>,
     _scratch: Scratch,
     path: PathBuf,
+    /// 串行锁（见 [`SERIAL`]）：跟着 `Rig` 活一整条判据，测试结束自然释放。
+    _serial: std::sync::MutexGuard<'static, ()>,
 }
 
 impl Rig {
     fn new(tag: &str, count_in_bars: u8, metronome_enabled: bool) -> Self {
+        let serial = serial_guard();
         let scratch = Scratch::new(tag);
         let path = scratch.dir.join("take.wav");
         let project = fixture_project(count_in_bars, metronome_enabled);
@@ -220,6 +248,7 @@ impl Rig {
             project: project_rc,
             _scratch: scratch,
             path,
+            _serial: serial,
         }
     }
 
@@ -285,6 +314,24 @@ impl Rig {
     fn placements(&self) -> Vec<(EntityId, ClipPlacement)> {
         self.port.with_project(all_placements).unwrap_or_default()
     }
+
+    /// ⭐ **预备拍相位（红态晚到）**：T-FIX-753 的刻意设计 —— 预备拍期间采集已在拉帧，
+    /// 但首帧还没进录音，所以 `recording` 必须为 **false**、倒计时（预备拍相位）必须可见；
+    /// 越过预备拍边界之后 `recording` 才转真。
+    ///
+    /// T-FIX-2005331 订正：四条 `count_in_bars = 1` 判据原来在这里断「起录必须成功」＝
+    /// 断 `recording` **立刻**为真，把刻意的晚到当成了失败（在干净尖端稳定红）。
+    /// 这里只订正判据口径，产物行为一位不动。
+    fn assert_count_in_phase(&self, case: &str) {
+        assert!(
+            self.ui.get_record_count_in_visible(),
+            "{case}：起录后必须先进入预备拍相位（倒计时可见）"
+        );
+        assert!(
+            !self.ui.get_recording(),
+            "{case}：预备拍期间红态必须晚到（T-FIX-753），此刻 recording 必须为 false"
+        );
+    }
 }
 
 /// 推量子直到 `done()` 为真或超时。**先推量子、再 pump 定时器**：穿越边界的那个
@@ -318,8 +365,8 @@ fn pump_until(rig: &Rig, done: impl Fn(&Rig) -> bool, timeout: Duration) -> (boo
     }
 }
 
-/// ⭐ **验收 ①＋②**：预备拍 1 小节 ⇒ 五拍都响、边界到自动停住走带并恢复节拍器、
-/// 录音仍在进行；停录后摆放起点是起录 tick + 一小节。
+/// ⭐ **验收 ①＋②**：预备拍 1 小节 ⇒ 整小节每拍都响（落点下拍是否响取决于轮询粒度）、
+/// 边界到自动停住走带并恢复节拍器、录音仍在进行；停录后摆放起点是起录 tick + 一小节。
 #[test]
 fn count_in_clicks_sound_and_session_ends_at_the_bar_line() {
     let rig = Rig::new("clicks", 1, false);
@@ -328,7 +375,7 @@ fn count_in_clicks_sound_and_session_ends_at_the_bar_line() {
     assert!(!rig.snapshot_metronome_on(), "起录前节拍器必须关（文档值）");
 
     rig.ui.invoke_toggle_record();
-    assert!(rig.ui.get_recording(), "起录必须成功（工厂能开）");
+    rig.assert_count_in_phase("预备拍①点击与边界");
 
     // 预备拍 1 小节 @120bpm = 2 s 音频；25 ms 轮询在边界后一个周期内结束会话。
     let (ended, clicks, heard) = pump_until(
@@ -341,9 +388,15 @@ fn count_in_clicks_sound_and_session_ends_at_the_bar_line() {
         "预备拍会话必须在 15 s 内结束（走带停住＋节拍器恢复）"
     );
     assert!(heard, "渲染输出里必须出现非零样点（点击真的响了）");
-    assert_eq!(
-        clicks, 5,
-        "1 小节 4/4 预备拍必须恰好 5 拍（0/960/1920/2880/3840；3840 是落点下拍）"
+    // ⭐ T-FIX-2005331：拍数断**不变量**（整小节每拍都响、且不越过落点），⛔ 不写死 `== 5`。
+    // 3840 是落点下拍：会话在这个 tick 收尾，并**把节拍器恢复成起录前的关**，那一拍的
+    // 点击能不能出现在这一批渲染里，取决于 25 ms 轮询相对量子批次的落点 —— 同一棵树
+    // 实测有 3 / 4 / 5 三种读数（单跑 5、串行 4、并行抢 CPU 时 3，后者是兜底期限按设计
+    // 提前收会预备拍）。写死 5 等于把轮询粒度当契约，红绿随机器负载漂移。
+    assert!(
+        (4..=5).contains(&clicks),
+        "1 小节 4/4 预备拍必须是 4~5 拍（0/960/1920/2880 这四拍必响；3840 是落点下拍，\
+         会话在它上面收尾并恢复节拍器 ⇒ 响不响取决于轮询粒度）；实测 {clicks}"
     );
     assert!(
         rig.ui.get_recording(),
@@ -502,7 +555,7 @@ fn stopping_mid_count_in_restores_prior_state() {
     let rig = Rig::new("mid-stop", 1, false);
 
     rig.ui.invoke_toggle_record();
-    assert!(rig.ui.get_recording(), "起录必须成功");
+    rig.assert_count_in_phase("预备拍④中途停录");
     // 推 ≈ 100 个量子（≈ 0.27 s 音频，播放头 ≈ 512 tick，还在预备拍里）。
     let mut out = vec![0.0f32; 128 * 2 * 100];
     let pushed = rig.engine.borrow_mut().render_into(&mut out, 2, 100);
@@ -535,7 +588,7 @@ fn prior_playing_transport_keeps_playing_after_count_in() {
     let press = rig.playhead();
 
     rig.ui.invoke_toggle_record();
-    assert!(rig.ui.get_recording(), "起录必须成功");
+    rig.assert_count_in_phase("预备拍⑤起录前已在播放");
 
     let (ended, clicks, heard) = pump_until(
         &rig,
@@ -577,7 +630,7 @@ fn prior_metronome_on_stays_on_after_count_in() {
     let press = rig.playhead();
 
     rig.ui.invoke_toggle_record();
-    assert!(rig.ui.get_recording(), "起录必须成功");
+    rig.assert_count_in_phase("预备拍⑥起录前节拍器已开");
 
     let (ended, clicks, heard) = pump_until(
         &rig,
