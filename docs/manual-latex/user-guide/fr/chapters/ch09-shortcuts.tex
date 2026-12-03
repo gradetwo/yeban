@@ -1,0 +1,189 @@
+% Guide de l'utilisateur Yeban — Chapitre 9 : Raccourcis et référence des commandes (français)
+% T-DOC-001, livraison chapitre par chapitre, rédigé avant la tâche CH09.
+% Sources : cli.rs SHORTCUTS (le seul tableau faisant autorité), help.rs référence in-app,
+% docs/manual/README.md règle d'écriture (pas de second tableau de touches recopié à la main).
+
+\chapter{Raccourcis et référence des commandes}
+\label{ch:shortcuts}
+
+\classquote{以无厚入有间，恢恢乎其于游刃必有余地矣。}{Zhuangzi, “The Secret of Caring for Life” (《庄子·养生主》)}{Les raccourcis font des actions fréquentes sans effort ; une fois que les mains connaissent le chemin, l'esprit peut rester avec la musique.}
+
+
+
+
+
+Yeban dispose d'un seul tableau de stratégie des raccourcis faisant autorité : celui affiché sous Aide $\to$
+Raccourcis clavier, qui est la même table imprimée par \texttt{yeban-app --print-shortcuts}.
+Ce chapitre regroupe les raccourcis courants par flux de travail comme aide à la mémoire ; ce n'est pas un second
+tableau faisant autorité — pour la liste complète des raccourcis et leur état de mise en œuvre, se reporter à la
+référence in-app.
+
+\section{Le tableau des stratégies, de même source que la référence in-app}
+
+\subsection{Pourquoi ce chapitre ne copie pas le tableau complet}
+
+Le tableau des stratégies évolue avec les versions : chaque ligne indique si la touche est mise en œuvre ; si une
+entrée « touche liée mais hôte pas encore implémenté » apparaît un jour, le tableau l'indiquera ligne par ligne.
+Une table recopiée à la main devient vite obsolète et peut fausser les états. Ce chapitre ne fait donc que deux
+choses : expliquer la notation canonique des touches, et choisir les opérations fréquentes par flux de travail.
+
+\subsection{Notation canonique et repli par plateforme}
+
+Le tableau conserve la notation canonique multiplateforme \texttt{Cmd/Ctrl+} : sur macOS, elle s'affiche comme
+\texttt{Cmd+}, ailleurs comme \texttt{Ctrl+}. Ainsi, le \texttt{Ctrl+S} que vous voyez sous Windows et le
+\texttt{Cmd+S} sur macOS sont une seule et même liaison canonique. Si une touche porte un jour la marque
+« (non implémenté) », cela signifie qu'elle est liée et résolue en une action, mais que l'hôte n'a pas encore
+d'implémentation correspondante et rejette la pression — ce n'est pas la touche qui est défectueuse. Cette version
+ne comporte plus d'entrée non implémentée ; le tableau ne contient actuellement aucune ligne portant cette marque.
+
+\section{Raccourcis courants par flux de travail}
+
+Les raccourcis ci-dessous proviennent tous du tableau des stratégies, regroupés dans l'ordre où l'on travaille.
+
+\subsection{Projets et édition}
+
+\begin{description}
+  \item[Cmd/Ctrl+N] Nouvelle piste de synthétiseur MIDI.
+  \item[Cmd/Ctrl+O] Ouvrir le projet.
+  \item[Cmd/Ctrl+S] Enregistrer le projet ; Cmd/Ctrl+Maj+S enregistrer sous.
+  \item[Cmd/Ctrl+Z] Annuler ; Cmd/Ctrl+Maj+Z rétablir.
+  \item[Tab] Basculer de vue (focus sur le canevas seulement) ; F5 vue Session, F6 vue Arrangement.
+\end{description}
+
+\subsection{Arrangement et montage de clips}
+
+\begin{description}
+  \item[Space] Lecture / pause ; Maj+Espace reprendre depuis le curseur.
+  \item[Enter] Revenir au début ; C : activer/désactiver la lecture en boucle.
+  \item[Cmd/Ctrl+T] Découper le clip sélectionné à la tête de lecture.
+  \item[Cmd/Ctrl+C / V / X] Copier / coller / couper des clips.
+  \item[Cmd/Ctrl+A] Tout sélectionner : les notes dans la portée du piano roll courant.
+  \item[Cmd/Ctrl+= / -] Zoom avant / arrière sur la ligne de temps (horizontalement).
+  \item[Cmd/Ctrl+↑ / ↓] Zoom arrière / avant sur les pistes (verticalement).
+  \item[1–5] Basculer d'outil dans le piano roll : 1 sélection, 2 crayon, 3 ciseaux, 4 vélocité, 5 gomme.
+  \item[Q / H] Seulement quand la console inférieure est sur l'onglet du piano roll : Q ouvre la quantification, H ouvre l'humanisation ; en dehors du piano roll, H bascule la vue des zones actives de l'architecture.
+\end{description}
+
+\subsection{Console inférieure et panneaux}
+
+\begin{description}
+  \item[P / F7] Piano roll ; X / F8 Console de mixage ; D / F9 rack de périphériques (D et F9 ont la même action) ; F3 pile de périphériques de la console.
+  \item[Alt+S / Shift+Tab] Alt+S : pile de périphériques (même action que F3) ; Maj+Tab : rack de périphériques (même action que F9).
+  \item[F4] Afficher / masquer la salle de contrôle à droite (Control Room).
+  \item[I] Afficher / masquer l'inspecteur de gauche.
+  \item[Cmd/Ctrl+Shift+A] Afficher les voies d'automatisation.
+  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (sons / échantillons / préréglages / effets).
+  \item[E] Basculer la vue de l'éditeur.
+\end{description}
+
+\subsection{Enregistrement et autres}
+
+\begin{description}
+  \item[R] Enregistrement en marche / arrêt.
+  \item[Cmd/Ctrl+Shift+H] Machine à remonter le temps.
+  \item[Esc] Fermer la palette de commandes / la vue des zones actives.
+  \item[F1/Ctrl+Q] Aucune liaison : n'ouvre pas l'aide et ne quitte pas le programme.
+\end{description}
+
+\subsection{Tableau complémentaire des raccourcis courants (30 entrées)}
+
+Le tableau ci-dessous énumère les 30 liaisons courantes déjà mises en œuvre qui ne figuraient pas encore dans ce
+chapitre ; les noms de touches conservent la notation canonique du tableau des stratégies, avec la même règle de
+repli par plateforme. Pour la liste complète et l'état de mise en œuvre, se reporter à la référence in-app.
+
+\begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
+\caption{30 raccourcis déjà mis en œuvre ajoutés à ce chapitre depuis le tableau des stratégies}\label{tab:ch09-common-30}\\
+\toprule
+Touche & Action \\
+\midrule
+\endfirsthead
+\toprule
+Touche & Action \\
+\midrule
+\endhead
+\texttt{F2} & Renommer la piste courante \\
+\texttt{Shift+F10} & Menu contextuel de la piste \\
+\texttt{Delete/Backspace} & Supprimer \\
+\texttt{B} & Basculer entre flèche et crayon \\
+\texttt{Cmd/Ctrl+F} & Mettre le focus sur le champ de recherche de la colonne de gauche \\
+\texttt{Z} & Étendre la sélection à toute la fenêtre \\
+\texttt{Shift+Z} & Vue d'ensemble de tout le morceau \\
+\texttt{Cmd/Ctrl+Alt+N} & Activer/désactiver le métronome \\
+\texttt{←} & Déplacer la sélection d'une grille vers la gauche \\
+\texttt{→} & Déplacer la sélection d'une grille vers la droite \\
+\texttt{Alt+←} & Déplacer la sélection de 1 tick vers la gauche \\
+\texttt{Alt+→} & Déplacer la sélection de 1 tick vers la droite \\
+\texttt{Shift+←} & Raccourcir la durée d'une grille (notes sélectionnées ; si la sélection est vide, sélectionne le clip) \\
+\texttt{Shift+→} & Allonger la durée d'une grille (notes sélectionnées ; si la sélection est vide, sélectionne le clip) \\
+\texttt{Cmd/Ctrl+Alt+↑} & Volume de la piste sélectionnée +1.0 dB \\
+\texttt{Cmd/Ctrl+Alt+↓} & Volume de la piste sélectionnée -1.0 dB \\
+\texttt{Cmd/Ctrl+Alt+→} & Panoramique de la piste sélectionnée de 0.1 vers la droite \\
+\texttt{Cmd/Ctrl+Alt+←} & Panoramique de la piste sélectionnée de 0.1 vers la gauche \\
+\texttt{Cmd/Ctrl+Alt+A} & Ouvrir/fermer le tiroir IA \\
+\texttt{Alt+↑} & Sélectionner la piste précédente \\
+\texttt{Alt+↓} & Sélectionner la piste suivante \\
+\texttt{Cmd/Ctrl+Shift+↑} & Déplacer la piste sélectionnée d'un cran vers le haut \\
+\texttt{Cmd/Ctrl+Shift+↓} & Déplacer la piste sélectionnée d'un cran vers le bas \\
+\texttt{Cmd/Ctrl+Shift+←} & Déplacer le clip audio sélectionné de 1 ms vers la gauche \\
+\texttt{Cmd/Ctrl+Shift+→} & Déplacer le clip audio sélectionné de 1 ms vers la droite \\
+\texttt{Cmd/Ctrl+Shift+Alt+←} & Déplacer le clip audio sélectionné de 0.1 ms vers la gauche \\
+\texttt{Cmd/Ctrl+Shift+Alt+→} & Déplacer le clip audio sélectionné de 0.1 ms vers la droite \\
+\texttt{Shift+Enter} & Accepter la suggestion de l'IA \\
+\texttt{[} & Écouter la ligne principale \\
+\texttt{]} & Écouter la branche proposée par l'IA \\
+\bottomrule
+\end{longtable}
+
+\subsection{L'exception IME}
+
+En mode texte et en composition IME, chaque touche sauf F5/F6 est avalée par la méthode de saisie et ne déclenche
+pas les actions ci-dessus — c'est voulu, pour éviter de déclencher accidentellement un raccourci en tapant. Le
+tableau des stratégies comporte deux colonnes distinctes qui expliquent la différence entre « focus sur le canevas »
+et « saisie de texte + composition IME ».
+
+\screenshot{ch09-shortcuts-panel}{Panneau « Aide $\to$ Raccourcis clavier » montrant la notation canonique, les touches, les actions et les colonnes d'état de mise en œuvre}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.2cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
+  \node[box] (a) {Help $\to$ Shortcuts};
+  \node[box, right=of a] (b) {--print-shortcuts};
+  \node[box, below=of a] (c) {This chapter: by workflow};
+  \draw[<->] (a)--(b); \draw[->] (a)--(c);
+\end{tikzpicture}
+\caption{La source faisant autorité est le tableau unique des stratégies derrière la référence in-app et \texttt{--print-shortcuts} ; ce chapitre n'est qu'un guide}
+\label{fig:ch09-shortcut-source}
+\end{figure}
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections of this chapter $\to$ in-app help anchors}
+\label{tab:ch09-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+Tableau des stratégies / notation & \texttt{shortcuts-policy-table} \\
+Projets et édition & \texttt{shortcuts-project-edit} \\
+Arrangement et montage de clips & \texttt{shortcuts-arrange} \\
+Console inférieure et panneaux & \texttt{shortcuts-panels} \\
+Enregistrement et autres & \texttt{shortcuts-record-misc} \\
+Tableau complémentaire des raccourcis courants (30 entrées) & \texttt{shortcuts-policy-table} \\
+Exception IME & \texttt{shortcuts-ime-exception} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Trouver les raccourcis fréquents par flux de travail, comprendre la règle de repli par plateforme de \texttt{Cmd/Ctrl+}, et savoir que la liste complète se trouve dans la référence in-app, et non dans ce chapitre.
+
+\begin{exercise}
+Ouvrir l'aide $\to$ Raccourcis et choisissez trois touches de ce chapitre que vous utilisez souvent mais que vous connaissez moins bien; lancez \texttt{yeban-app --print-shortcuts} et confirmer qu'il affiche les mêmes liaisons; enfin, en utilisant seulement le clavier, faire "projet ouvert $\to$ fractionner un clip $\to$ sauver".
+\end{exercise}
+
+\section*{Further Reading}
+\begin{itemize}
+  \item \url{https://developer.apple.com/design/human-interface-guidelines/keyboards} — Le chapitre sur le clavier du guide d'interface humaine d'Apple : lire les principes généraux de l'interaction au clavier et de la conception des raccourcis, pour comprendre pourquoi les raccourcis sont regroupés par flux de travail.
+\end{itemize}

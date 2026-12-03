@@ -1,0 +1,268 @@
+% Guide de l'utilisateur Yeban — Chapitre 8 : Exportation et partage (français)
+% T-DOC-001, livraison chapitre par chapitre, rédigé avant la tâche CH08.
+% Sources : propriétés de la boîte de dialogue d'exportation dans app.slint, docs/manual/06-export.md,
+% export_stems.rs (reçu et manifest des stems), README.md (entrée CLI).
+
+\chapter{Exportation et partage}
+\label{ch:export-sharing}
+
+\classquote{既以为人己愈有，既以与人己愈多。}{Laozi, Dao De Jing, ch. 81 (《道德经·第八十一章》)}{Plus on donne aux autres, plus on a; plus on partage, plus on gagne.}
+
+
+
+
+
+Une fois la pièce terminée, elle doit quitter Yeban : pour être mixée ailleurs, pour le mastering,
+ou simplement comme un fichier à écouter. Ce chapitre porte sur ce que chaque route d'exportation produit et
+sur la façon de vérifier le résultat — le seul mot « terminé » ne signifie pas que l'exportation est correcte.
+
+\section{Exportation WAV}
+
+\subsection{Exporter le mixage complet}
+
+« Fichier $\to$ Exporter l'audio (WAV)… » mélange toute la pièce dans un fichier WAV. La boîte de dialogue
+permet de régler :
+
+\begin{itemize}
+  \item \textbf{Chemin de sortie} : peut être choisi avec Ctrl+O.
+  \item \textbf{Fréquence d'échantillonnage} : peut être spécifiée ; par défaut, elle suit le projet (l'interface affiche \texttt{auto}).
+  \item \textbf{Profondeur de bits} : 24 bits par défaut.
+  \item \textbf{Durée d'exportation} : en secondes.
+  \item \textbf{Limiteur master} : désactivé par défaut ; quand il est activé, le rendu applique une limitation de crête sur le bus pour éviter l'écrêtage.
+\end{itemize}
+
+\screenshot{ch08-export-wav-dialog}{Boîte de dialogue Exporter l'audio (WAV), avec le chemin, la fréquence d'échantillonnage, la profondeur de bits, la durée et le limiteur}
+
+\subsection{Lire le reçu d'exportation}
+
+Le reçu d'exportation donne des valeurs mesurées : nombre de trames, pic réel et charge de travail du limiteur,
+ainsi que l'emplacement de sortie. Ces chiffres proviennent du rendu réel, et non des champs de saisie recopiés ;
+que le limiteur soit activé ou non, qu'il y ait eu écrêtage ou non, c'est le reçu qu'il faut lire, et non deviner.
+
+\section{Exportation des Stems}
+
+\subsection{Quand utiliser les stems}
+
+« Fichier $\to$ Exporter les stems… » rend chaque piste de nœud source dans son propre WAV, pour le mixage
+dans un autre programme ou pour le mastering. Le bus principal ne produit pas de fichier, mais il est nommé dans
+la liste des pistes ignorées — ce n'est pas une piste perdue.
+
+L'exportation s'exécute sur un thread d'arrière-plan, donc l'interface reste réactive ; une fois terminée,
+le message d'état indique combien de stems ont été exportés, combien ont été ignorés, et le répertoire de sortie.
+Chaque stem est un WAV 32 bits flottant à la fréquence d'échantillonnage du projet, avec un préfixe numérique
+dans le nom de fichier ; un index \texttt{stems-manifest.json} est écrit dans le répertoire de sortie,
+consignant pour chaque fichier l'identité de la piste, le nom de fichier, le nombre d'octets et le hachage.
+
+\screenshot{ch08-stems-toast}{Message d'état à la fin de l'exportation des stems, indiquant le nombre exporté, le nombre ignoré et le répertoire de sortie}
+
+\subsection{Vérifier le reçu, pas seulement « terminé »}
+
+Le reçu des stems commence par une ligne de résumé \texttt{exported-stems:}, suivie d'une ligne par stem et par
+piste ignorée. Au-delà du nombre de pistes ignorées, regardez aussi le compte des \textbf{clips audio} rendus ou
+ignorés : si tous les clips audio d'un stem ont été ignorés, le message devrait être rétrogradé en avertissement
+plutôt que de continuer à dire simplement « stems terminés ». Quand vous voyez « terminé », il est prudent de
+vérifier le compte des clips dans le reçu.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.8cm}]
+  \node[box] (a) {Pick route};
+  \node[box, right=of a] (b) {Set options};
+  \node[box, right=of b] (c) {Render in background};
+  \node[box, right=of c] (d) {Write + manifest};
+  \node[box, right=of d] (e) {Verify via receipt};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}}
+\caption{Flux d'exportation : choisir la sortie $\to$ régler les paramètres $\to$ rendre $\to$ écrire $\to$ vérifier}
+\label{fig:ch08-export-flow}
+\end{figure}
+
+La CLI peut aussi exporter des stems : \texttt{yeban-app --open X.yeban --export-stems stems/} ;
+pas de fenêtre, pas de session MCP, et la même convention de reçu que l'interface graphique.
+
+\section{MIDI, Logic et ALS : échanger avec d'autres DAW}
+
+\subsection{MIDI : entrées et sorties SMF standard}
+
+« Fichier $\to$ Exporter un fichier MIDI… » écrit le projet courant dans un fichier MIDI standard (SMF 1) :
+la piste conductor écrit le tempo et la signature rythmique au tick 0, chaque piste contenant du MIDI donne
+une piste MTrk, les canaux sont numérotés à partir de 0 dans l'ordre d'exportation, et le PPQ est celui du
+projet (960). Les constructions autres que les notes ne sont pas garanties de tenir dans un SMF ; pour un
+projet complet, continuez à utiliser le conteneur \texttt{.yeban}.
+
+Cette entrée de l'interface n'a pas de boîte de sélection de fichier : le fichier est écrit selon la
+convention de chemin du module — pour un projet déjà enregistré, dans le répertoire du projet ; pour un
+projet non enregistré, dans \texttt{Yeban/} sous le répertoire Documents, sous le nom \texttt{ui-export.mid} ;
+on peut le remplacer par \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}. Pour spécifier un chemin quelconque,
+utilisez la ligne de commande \texttt{--export-midi <chemin>} ; sans \texttt{--open} en ligne de commande,
+c'est le projet de démonstration qui est exporté.
+
+Côté import, « Fichier $\to$ Importer un fichier MIDI… » lit le même ensemble de chemins de module (par
+défaut \texttt{ui-import.mid}, remplaçable par \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}) et importe toutes
+les notes dans un même clip cible : d'abord le clip MIDI sélectionné, sinon la première piste non principale
+et son premier placement ; il n'y a pas de séparation par canal ni par piste du fichier. L'import est une
+modification annulable, et l'interface affiche un résumé des pertes. Pour spécifier directement le fichier
+source, utilisez \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
+
+\subsection{Exportations expérimentales vers Logic et ALS}
+
+Ces deux exportations n'existent qu'en ligne de commande, et toutes deux se trouvent derrière des
+fonctionnalités non activées par défaut ; dans une compilation par défaut, passer ces options est considéré
+comme une erreur d'usage (code de sortie 2), et le message d'erreur nomme la fonctionnalité à activer.
+Toutes deux écrivent le tableau des pertes de correspondance ligne par ligne sur stdout ; ne vous contentez
+pas de « export terminé ».
+
+\begin{itemize}
+  \item \texttt{--export-logic <répertoire>} : écrit un bundle de projet Logic Pro (\texttt{.logicx} est un
+        répertoire). Si le chemin n'a pas le suffixe \texttt{.logicx}, il est ajouté automatiquement ; s'il
+        l'a déjà, il n'est pas doublé. Le produit a été vérifié manuellement sur 3 pistes dans Logic Pro 12.2,
+        mais ne l'extrapolez pas à n'importe quel projet, n'importe quelle version ou n'importe quel contenu
+        de plug-in.
+  \item \texttt{--export-als <chemin>} : écrit un XML LiveSet compressé en Gzip (\texttt{.als}). Le produit
+        est « de style Ableton » ; le dépôt ne contient pas de \texttt{.als} de référence, donc on ne
+        prétend pas qu'il puisse être ouvert par Live 11/12.
+  \item \texttt{--import-logic <bundle> --save-as <sortie.yeban>} : importe un projet Logic en
+        \texttt{.yeban}, en spécifiant explicitement la destination. Les régions sans événement de placement
+        sont placées par rotation provisional, et le tableau des pertes les énumère ; ne considérez pas ces
+        régions comme positionnées avec précision.
+\end{itemize}
+
+Pour utiliser ces fonctionnalités expérimentales, recompilez selon les instructions de compilation du dépôt.
+Les trois noms de fonctionnalités non activées par défaut sont :
+\begin{itemize}
+  \item \texttt{experimental-logic-export}
+  \item \texttt{experimental-als-export}
+  \item \texttt{experimental-logic-import}
+\end{itemize}
+Pour les échanges quotidiens, privilégiez MIDI et \texttt{.yeban} ; ne traitez pas les exportations
+expérimentales comme des formats stables.
+
+\section{Emballage et archivage des projets}
+
+Le fichier \texttt{.yeban} est lui-même le format de paquet : pistes, clips, notes, chaînes de périphériques
+et matériaux utilisés vivent tous dans un même conteneur, et la sauvegarde est une écriture atomique (voir
+chapitre 2). « Partager un projet » signifie donc généralement remettre ce fichier avec les actifs qu'il
+référence ; le pool d'actifs est adressé par hachage de contenu, donc l'ouvrir sur une autre machine ne le
+rendra pas silencieux.
+
+« Diagnostic $\to$ Exporter le pack de diagnostic du projet » produit un pack de diagnostic, et non l'audio
+de la pièce ; joignez-le quand vous demandez à quelqu'un d'examiner un projet cassé.
+
+\section{Comparaison : WAV entier, Stems et archivage du projet}
+
+Une même pièce a trois sorties : une à écouter, un ensemble à modifier, une pour revenir sur place. Demandez
+d'abord ce que votre interlocuteur va faire ensuite, puis choisissez la sortie.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approche} & \textbf{Avantages} & \textbf{Coûts / limites} & \textbf{Préférence du métier et justification} & \textbf{Entrée dans Yeban} \\
+\midrule
+WAV entier & Un seul fichier à écouter et à envoyer ; la livraison et l'écoute les plus directes. & Pas de modification par piste ; le mastering ou le mixage doit repartir de zéro. & Courant pour la livraison finale et l'écoute ; fondement : le statut de livraison du mixdown WAV. & « Fichier → Exporter l'audio (WAV)… » ; vérifier le nombre de trames, le pic réel et l'emplacement de sortie. \\
+Stems & Chaque piste de nœud source dans son propre fichier ; le mixage, le mastering et les collaborateurs peuvent modifier. & Beaucoup de fichiers, volume important ; il faut vérifier le manifest et le compte des ignorés. & Courant pour la passation mixage/mastering ; fondement : le flux de collaboration des stems. & « Fichier → Exporter les stems… » ; lire le reçu et stems-manifest.json. \\
+Archivage du projet & Conserve le projet, le routage et l'état des appareils ; on peut revenir en arrière et vérifier. & Volume maximal, sensible à la version ; l'interlocuteur a besoin de la même version de Yeban. & Courant pour l'archivage et la passation de production ; fondement : la récupérabilité de l'archive de projet. & « Fichier → Enregistrer le projet / emballer » ; livrer avec les matériaux et les notes de version. \\
+\bottomrule
+\end{tabular}
+\caption{WAV entier, Stems et archivage du projet}
+\label{tab:ug-export-three}
+\end{table}
+
+\noindent\textbf{Conclusion :} pour l'écoute ou la diffusion, livrez un WAV ; pour le mixage ou le mastering,
+livrez des Stems ; pour les retouches ou l'archivage, livrez le projet. Ne livrez pas un seul WAV en demandant
+à votre interlocuteur de « modifier une piste ».
+
+\section{Comparaison : audio seul, projet + audio, plus manifest}
+
+« Livrer » ne consiste pas seulement à envoyer des fichiers ; il faut aussi décider si votre interlocuteur
+peut reproduire le résultat. L'audio seul est le plus léger, le projet plus l'audio est modifiable, et
+l'ajout d'un manifest permet l'audit.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approche} & \textbf{Avantages} & \textbf{Coûts / limites} & \textbf{Préférence du métier et justification} & \textbf{Entrée dans Yeban} \\
+\midrule
+Audio rendu seul & Le plus petit, le plus universel ; n'importe quel appareil peut l'écouter. & Perte de l'éditabilité ; l'interlocuteur ne peut que déduire à partir du produit fini. & Courant pour la diffusion et l'écoute par le client ; fondement : l'universalité de la livraison audio rendue. & Exporter WAV/Stems ; joindre un reçu et un numéro de version. \\
+Projet + audio & À écouter et à modifier ; convient à la passation de production et à l'archivage. & Volume important, dépendance à la version ; il faut préciser les chemins des matériaux et les plug-ins. & Courant pour les sociétés de production et les projets collaboratifs ; fondement : la pratique de passation session + audio. & Enregistrer le projet et exporter WAV/Stems ; emballer les matériaux et les notes. \\
+Projet + audio + manifest & Auditable et reproductible ; convient à l'archivage à long terme et à la collaboration à plusieurs. & Coût de maintenance le plus élevé ; le manifest et les fichiers doivent être mis à jour ensemble. & Courant pour l'archivage professionnel et la livraison ; fondement : la valeur d'audit du manifest de livraison. & Livrer ensemble le projet, l'audio, stems-manifest.json et les notes de version. \\
+\bottomrule
+\end{tabular}
+\caption{Audio seul, projet + audio, plus manifest}
+\label{tab:ug-delivery-depth}
+\end{table}
+
+\noindent\textbf{Conclusion :} pour l'écoute par le client, livrez seulement l'audio ; pour la passation de
+production, livrez le projet plus l'audio ; pour l'archivage à long terme, ajoutez le manifest et les notes
+de version.
+
+\section{Comparaison : MIDI, Logic et ALS}
+
+Pour livrer d'une DAW à l'autre, décidez d'abord si vous livrez « des notes » ou « un projet ». MIDI est le
+plus universel mais perd l'audio et les appareils ; Logic et ALS conservent le projet mais enferment votre
+interlocuteur dans la DAW et la version correspondantes.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approche} & \textbf{Avantages} & \textbf{Coûts / limites} & \textbf{Préférence du métier et justification} & \textbf{Entrée dans Yeban} \\
+\midrule
+MIDI & Universel, notes et rythmes modifiables ; presque toutes les DAW peuvent le recevoir. & Ne transporte ni audio, ni plug-ins, ni état des appareils ; les détails d'interprétation se perdent. & Courant pour l'échange entre DAW et la collaboration d'arrangement ; fondement : le statut d'échange universel de MIDI. & « Fichier → Exporter MIDI » ; vérifier la correspondance des pistes et les rythmes. \\
+Projet Logic & Conserve l'arrangement et l'état des plug-ins de Logic ; collaboration facile dans l'écosystème Apple. & Format propriétaire, fonctionnalité expérimentale ; l'interlocuteur a besoin de Logic, et les différences de version doivent être vérifiées. & Courant pour la passation entre utilisateurs de Logic ; fondement : l'habitude de collaboration sur les projets natifs de DAW. & Fonctionnalité expérimentale CLI --export-logic ; l'entrée GUI suit cette version et, si elle n'est pas compilée, l'application l'indique sans ambiguïté. \\
+ALS & Conserve la session et les appareils d'Ableton Live ; collaboration facile en électronique. & Format propriétaire, fonctionnalité expérimentale ; forte dépendance à la version et aux plug-ins. & Courant pour les utilisateurs d'Ableton ; fondement : l'habitude de collaboration sur les projets natifs de Live. & Fonctionnalité expérimentale CLI --export-als ; l'entrée GUI suit cette version et, si elle n'est pas compilée, l'application l'indique sans ambiguïté. \\
+\bottomrule
+\end{tabular}
+\caption{MIDI, Logic et ALS}
+\label{tab:ug-interchange}
+\end{table}
+
+\noindent\textbf{Conclusion :} si vous n'avez besoin que des notes et des rythmes, livrez du MIDI ; si vous
+voulez conserver l'arrangement et les appareils, livrez du Logic ou de l'ALS. Les deux sont des
+fonctionnalités expérimentales : confirmez d'abord la DAW et la version de votre interlocuteur.
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections of this chapter $\to$ in-app help anchors}
+\label{tab:ch08-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+Exportation du mixage complet / options de la boîte de dialogue & \texttt{export-wav-dialog} \\
+Lire le reçu WAV & \texttt{export-wav-receipt} \\
+Quand utiliser les stems & \texttt{export-stems-purpose} \\
+Vérifier le reçu, pas seulement « terminé » & \texttt{export-stems-receipt} \\
+Emballage et archivage du projet & \texttt{export-project-archive} \\
+MIDI : entrées et sorties SMF standard & \texttt{export-midi-import} \\
+Exportations expérimentales vers Logic et ALS & \texttt{export-logic-als} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Choisissez la bonne méthode d'exportation selon l'usage, réglez les
+paramètres de la boîte de dialogue, vérifiez le produit avec le reçu (y compris le compte des clips), et
+sachez qu'un pack de diagnostic n'est pas la pièce.
+
+\begin{exercise}
+Exportez d'abord un WAV du mixage complet avec le limiteur activé, et lisez dans le reçu le nombre de trames
+et le pic réel ; exportez ensuite les stems, vérifiez les noms de fichiers et les nombres d'octets par rapport
+à \texttt{stems-manifest.json}, et trouvez dans le reçu le compte des clips audio rendus ou ignorés ; enfin,
+exportez une fois les stems pour le même projet depuis la ligne de commande et comparez les échantillons audio
+des deux routes.
+\end{exercise}
+
+\section*{Further Reading}
+\begin{itemize}
+  \item \url{https://www.soundonsound.com/techniques} — Sound On Sound, rubrique Techniques : lecture de fond sur la livraison, le mastering et la conversion de formats, pour compléter l'ordre des vérifications avant l'exportation.
+\end{itemize}
