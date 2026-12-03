@@ -1,11 +1,11 @@
-.manual-shell{position:relative;display:grid;grid-template-columns:16rem minmax(0,44rem);justify-content:center;column-gap:2.5rem;max-width:72rem;margin:0 auto;padding:0 1.25rem}
+.manual-shell{position:relative;display:grid;grid-template-columns:16.5rem minmax(0,44rem);justify-content:center;column-gap:2.25rem;max-width:72rem;margin:0 auto;padding:0 1.25rem}
 .manual-shell.sidebar-collapsed{grid-template-columns:minmax(0,44rem)}
 .manual-shell.sidebar-collapsed .manual-sidebar{display:none}
-.manual-sidebar-toggle{position:fixed;left:1rem;top:5.25rem;z-index:30;border:1px solid var(--border-strong,rgba(127,127,127,.45));border-radius:999px;background:var(--surface,rgba(127,127,127,.12));color:var(--text,inherit);padding:.45rem .8rem;font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:.88rem;cursor:pointer;box-shadow:var(--shadow,none)}
+.manual-sidebar-toggle{position:fixed;left:max(1.25rem,calc(50% - 34.75rem));top:5.25rem;z-index:30;border:1px solid var(--border-strong,rgba(127,127,127,.45));border-radius:999px;background:var(--surface,rgba(127,127,127,.12));color:var(--text,inherit);padding:.45rem .8rem;font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:.88rem;cursor:pointer;box-shadow:var(--shadow,none)}
+.manual-shell.sidebar-collapsed .manual-sidebar-toggle{left:max(1.25rem,calc(50% - 22rem))}
 .manual-sidebar-toggle:hover{background:var(--surface-2,rgba(127,127,127,.2))}
-.manual-sidebar{position:sticky;top:5.25rem;align-self:start;max-height:calc(100vh - 6.5rem);overflow:auto;padding:2.5rem .25rem 3rem 0;font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:.92rem;line-height:1.55}
-.manual-sidebar-title{font-weight:700;font-size:1rem;margin-bottom:.35rem}
-.manual-sidebar-label{opacity:.65;font-size:.82rem;margin-bottom:.8rem}
+.manual-sidebar{position:sticky;top:8.4rem;align-self:start;max-height:calc(100vh - 9.8rem);overflow:auto;margin-top:3.8rem;padding:1.1rem 1rem 1.3rem;background:var(--surface,rgba(127,127,127,.08));border:1px solid var(--border,rgba(127,127,127,.28));border-right:2px solid var(--border-strong,rgba(127,127,127,.5));border-radius:14px;box-shadow:var(--shadow,none);font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:.92rem;line-height:1.55}
+.manual-sidebar-title{font-weight:700;font-size:1rem;margin-bottom:.7rem;padding-bottom:.55rem;border-bottom:1px solid var(--border,rgba(127,127,127,.3))}
 .manual-sidebar-list{margin:0;padding-left:1.35rem}
 .manual-sidebar-list li{margin:.38rem 0}
 .manual-sidebar-list a{text-decoration:none;opacity:.82}
@@ -61,5 +61,14 @@
 .help-card .card-link::after{content:"";position:absolute;inset:0}
 .help-card .pdf-links{position:relative;z-index:2;margin:.75rem 0 0;font-size:.85em;opacity:.75}
 .help-card .pdf-link{position:relative;z-index:2}
-@media (max-width:900px){.manual-shell{grid-template-columns:minmax(0,44rem);padding:0 1rem}.manual-sidebar{position:fixed;left:0;top:0;z-index:29;width:min(18rem,82vw);height:100vh;max-height:none;padding:5.5rem 1rem 2rem;background:var(--bg,#fff);border-right:1px solid var(--border,rgba(127,127,127,.3));box-shadow:var(--shadow,none)}.manual-sidebar-toggle{top:1rem}}
+@media (max-width:900px){.manual-shell{grid-template-columns:minmax(0,44rem);padding:0 1rem}.manual-sidebar{position:fixed;left:0;top:0;z-index:29;width:min(18rem,82vw);height:100vh;max-height:none;margin-top:0;padding:5.5rem 1rem 2rem;background:var(--bg,#fff);border:none;border-right:2px solid var(--border-strong,rgba(127,127,127,.5));border-radius:0;box-shadow:var(--shadow,none)}.manual-sidebar-toggle{top:1rem;left:1rem}.manual-shell.sidebar-collapsed .manual-sidebar-toggle{left:1rem}}
 @media (max-width:640px){.manual-page{font-size:1rem;line-height:1.85;padding:1.8rem 1rem 3.5rem}.manual-shell .manual-page{padding-left:0;padding-right:0}.classquote{max-width:88%}}
+:root{--m-serif:Georgia,"Songti SC","Noto Serif CJK SC",STSong,serif;--m-sans:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+html:lang(en),html:lang(de),html:lang(es),html:lang(pt),html:lang(fr){--m-serif:"Source Serif 4","Iowan Old Style",Georgia,"Times New Roman",serif;--m-sans:-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif}
+html:lang(ru){--m-serif:Georgia,"PT Serif","Times New Roman",serif;--m-sans:"Segoe UI",Arial,"Helvetica Neue",sans-serif}
+html:lang(ja){--m-serif:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;--m-sans:"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif}
+html:lang(ko){--m-serif:"Noto Serif KR","AppleMyungjo","Nanum Myeongjo",serif;--m-sans:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif}
+.manual-page{font-family:var(--m-serif)}
+.manual-sidebar,.manual-sidebar-toggle,.manual-nav,.manual-page h1,.manual-page h2,.manual-page h3,.manual-page h4,.manual-page thead th,.fig-placeholder-title,.diagram-flow,.diagram-labels,.manual-pager{font-family:var(--m-sans)}
+html:lang(en) .manual-page,html:lang(de) .manual-page,html:lang(es) .manual-page,html:lang(pt) .manual-page,html:lang(fr) .manual-page,html:lang(ru) .manual-page{line-height:1.78;letter-spacing:0}
+html:lang(en) .manual-page p,html:lang(de) .manual-page p,html:lang(es) .manual-page p,html:lang(pt) .manual-page p,html:lang(fr) .manual-page p,html:lang(ru) .manual-page p{hyphens:auto}

@@ -1248,7 +1248,6 @@ def sidebar_html(book: str, lang: str, chapters: list[tuple[str, str]], current_
     return (
         '<aside class="manual-sidebar" id="manual-sidebar">'
         f'<div class="manual-sidebar-title">{html.escape(BOOK_TITLES[book][lang])}</div>'
-        f'<div class="manual-sidebar-label">{html.escape(CHAPTER_NAV_LABEL[lang])}</div>'
         f'<ol class="manual-sidebar-list">{"".join(items)}</ol>'
         "</aside>"
     )
