@@ -61,6 +61,23 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("读不到 {}：{err}", path.display()))
 }
 
+/// 从 `fn <needle>` 起截到下一个顶层 `fn` 之前，即**函数体全文**。
+///
+/// ⛔ 不要用固定行数窗口代替：函数体一旦增长，窗口尾部的断言会被悄悄挤出窗口，
+/// 守卫就变成「代码没坏、守卫却红」的假红（`T-FIX-2004791` 在
+/// `apply_demo_download_event` 里加 22 行后即发生）。
+fn fn_body(src: &str, needle: &str) -> String {
+    let lines: Vec<&str> = src.lines().collect();
+    let Some(start) = lines.iter().position(|line| line.contains(needle)) else {
+        return String::new();
+    };
+    let end = lines[start + 1..]
+        .iter()
+        .position(|line| line.starts_with("fn ") || line.starts_with("pub fn "))
+        .map_or(lines.len(), |offset| start + 1 + offset);
+    lines[start..end].join("\n")
+}
+
 /// 取包含 `needle` 的所有行的前后窗口文本（把「标识 + 邻近契约」圈在一起）。
 fn line_window(src: &str, needle: &str, before: usize, after: usize) -> String {
     let lines: Vec<&str> = src.lines().collect();
@@ -147,7 +164,7 @@ fn download_success_auto_opens(host: &str) -> bool {
 /// 长操作全程有持续状态：进度事件逐条刷新卡片并保住选中项；打开阶段
 /// 有「正在打开」文本 + 进度条；选择器还开着（= 没成功）时撤掉 loading。
 fn long_op_status_visible(host: &str) -> bool {
-    let event = line_window(host, "fn apply_demo_download_event", 0, 90);
+    let event = fn_body(host, "fn apply_demo_download_event(");
     let open = line_window(
         host,
         "crate::startup_chooser::download_settles_open(",
