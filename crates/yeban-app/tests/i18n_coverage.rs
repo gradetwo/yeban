@@ -42,14 +42,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// 白名单：见文件头注释逐条理由。只许按**解析后的值**精确匹配。
-const WHITELIST: &[&str] = &[
-    "C Minor (自然小调)",
-    "D Dorian (多利亚)",
-    "F Major (大调)",
-    "夜半",
-    "中文",
-    "日本語",
-];
+const WHITELIST: &[&str] = &["夜半", "中文", "日本語"];
 
 /// 全部八个目标语言的词表目录名（源语言 zh-CN 没有词表目录，不在内）。
 const TARGET_LOCALES: &[&str] = &[

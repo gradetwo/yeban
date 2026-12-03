@@ -5416,6 +5416,8 @@ pub struct ViewState {
     pub title: String,
     /// 工程速度（`YebanProjectV1::bpm`）。
     pub bpm: f64,
+    /// 工程调式（`YebanProjectV1::key_signature`）：走带栏读数的唯一事实源。
+    pub key_signature: Option<yeban_model::KeySignature>,
     /// 速度显示文本（`{:.2}`，与 `.slint` 的 `bpm-display` 对齐）。
     pub bpm_display: String,
     /// 速度的整数千分之一（给需要整数的判据 / 无障碍值用，避免界面层碰浮点）。
@@ -6183,6 +6185,7 @@ impl ViewState {
             project_id: project.id.to_canonical_string(),
             title: project.title.clone(),
             bpm: project.bpm,
+            key_signature: project.key_signature,
             bpm_display: format!("{:.2}", project.bpm),
             bpm_millis: bpm_millis(project.bpm),
             count_in_bars: project.transport.count_in_bars,

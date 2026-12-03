@@ -2258,6 +2258,13 @@ pub fn key_choice_index(key: Option<KeySignature>) -> i32 {
     }
 }
 
+/// 下一格调号：`key_choice` 步进表的下一项（越过末格回绕）。界面点击只回送这一格
+/// 的稳定身份，⛔ 不再由界面写死“C Minor → D Dorian → F Major”三连候选。
+#[must_use]
+pub fn next_key_choice(key: Option<KeySignature>) -> Option<KeySignature> {
+    key_choice((key_choice_index(key) + 1).rem_euclid(KEY_CHOICE_COUNT))
+}
+
 /// 大调根音名（按升降号数查表，标准调号表）。
 const MAJOR_ROOTS: [&str; 15] = [
     "C♭", "G♭", "D♭", "A♭", "E♭", "B♭", "F", "C", "G", "D", "A", "E", "B", "F♯", "C♯",
@@ -2529,6 +2536,25 @@ mod tests {
     }
 
     #[test]
+    fn next_key_choice_wraps_all_slots_and_steps_from_c_major() {
+        // 走满 31 格必须回到起点（含末格 → 首格的回绕）。
+        let mut cursor = key_choice(0);
+        for _ in 0..KEY_CHOICE_COUNT {
+            cursor = next_key_choice(cursor);
+        }
+        assert_eq!(key_choice_index(cursor), 0, "走满一圈必须回到 key:none");
+        // C 大调（下标记 8）的下一格是下标 9。
+        let c_major = key_choice(8);
+        assert_eq!(
+            c_major,
+            Some(KeySignature {
+                sharps_flats: 0,
+                is_minor: false
+            })
+        );
+        assert_eq!(key_choice_index(next_key_choice(c_major)), 9);
+    }
+
     fn key_choice_round_trips_all_slots() {
         for index in 0..KEY_CHOICE_COUNT {
             assert_eq!(key_choice_index(key_choice(index)), index, "下标 {index}");

@@ -60,6 +60,7 @@ use crate::engine_host::{
 use crate::input::{Action, Focus, InputContext, LogicalKey, Modifiers, Resolution, View};
 use crate::meters::{MeterRuntime, MeterSnapshot, silent_snapshot};
 use crate::scene::DemoScene;
+use crate::startup_chooser::key_signature_label;
 use crate::ui::{ImeState, MainWindow, TextureMode, ThemeState, Tokens, YebanTheme};
 // `Tokens` 原本只在 linux / windows 的字体注入分支里用（见
 // build_main_window_with_console_tab），故旧版 import 带 cfg 门；拟物线
@@ -666,6 +667,14 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     // 写整数 BPM（四舍五入；显示文本仍由 `bpm-display` 给两位小数）。
     // ⛔ 编辑中不回填整数读数之外的草稿：`bpm-val` 只表示权威工程的整数速度。
     ui.set_bpm_val(i32::try_from((view.bpm_millis + 500) / 1000).unwrap_or(0));
+    // ⭐ T-FIX-1018：调式读数是**工程**读数，不是界面默认值。每次重投影都从同一份
+    // `ViewState` 回填本地化标签，并把“下一格”的稳定身份一起投影下去；界面点击只回送
+    // token，⛔ 不在 Slint 里写死候选字符串。
+    ui.set_scale_text(key_signature_label(view.key_signature, current_language()).into());
+    ui.set_scale_key_token(scale_key_token(view.key_signature).into());
+    ui.set_scale_next_key_token(
+        scale_key_token(crate::startup_chooser::next_key_choice(view.key_signature)).into(),
+    );
     // ⭐ T-FIX-754：预备拍档位是**文档**读数 ⇒ 每次重投影都从同一份 `ViewState` 回填。
     // 旧界面只认 0/1，2 小节工程打开后菜单就显示不出真实档位；这里补上第三档。
     ui.set_count_in_bars(i32::from(view.count_in_bars));
@@ -40617,6 +40626,10 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) {
         if let Some(text) = relabel_status_device(ui.get_status_device().as_str(), lang) {
             ui.set_status_device(text.into());
         }
+        // T-FIX-1018：调式读数按**稳定身份**重标，不解析上一语言的显示词。
+        if let Some(key) = parse_scale_key_token(ui.get_scale_key_token().as_str()) {
+            ui.set_scale_text(key_signature_label(key, lang).into());
+        }
         // 常驻面板/设置区里由 Rust 直接写入的派生文案：不在 .po 的 @tr
         // 覆盖范围内，切语言时必须在这里按新 current_language() 重标一次。
         refresh_missing_sounds_language(ui);
@@ -43660,6 +43673,35 @@ mod pencil_op_tests {
             matches!(result, Err(PencilRefusal::NoteAlreadyExists)),
             "同一 (pitch, tick) 必须先被拒绝，⛔ 不能生成重叠 AddNote"
         );
+    }
+
+    #[test]
+    fn scale_key_token_round_trips_without_localized_text() {
+        for key in [
+            None,
+            Some(yeban_model::KeySignature {
+                sharps_flats: -7,
+                is_minor: true,
+            }),
+            Some(yeban_model::KeySignature {
+                sharps_flats: 0,
+                is_minor: false,
+            }),
+            Some(yeban_model::KeySignature {
+                sharps_flats: 7,
+                is_minor: false,
+            }),
+        ] {
+            let token = scale_key_token(key);
+            assert!(!token.contains('大') && !token.contains('小'), "{token}");
+            assert_eq!(parse_scale_key_token(&token), Some(key), "{token}");
+        }
+        // 认不出的 token 必须响亮返回 None，不落回某个默认调。
+        for bad in [
+            "key:", "key:8:0", "key:-9:1", "key:0:2", "key:0", "c minor", "",
+        ] {
+            assert_eq!(parse_scale_key_token(bad), None, "{bad}");
+        }
     }
 
     #[test]
@@ -48073,7 +48115,8 @@ pub fn wire_aether_actions(
     // ⛔ 不是 toast。每个都可由 tests/aether_callback_matrix.rs 在活窗口逐个验证。
     // =====================================================================
 
-    // ① transport-set-scale: 写 scale-text 显示态 + 提交 Op::SetKeySignature(改工程)。
+    // ① transport-set-scale: 提交 Op::SetKeySignature(改工程)。读数只由 `apply_view`
+    // 投影回填；⛔ 不再先写 `scale-text`（那会让非法输入冒充权威读数、点击双写）。
     ui.on_transport_set_scale({
         let w = weak.clone();
         let port = Rc::clone(&port);
@@ -48081,8 +48124,19 @@ pub fn wire_aether_actions(
             let Some(ui) = w.upgrade() else {
                 return;
             };
-            ui.set_scale_text(text.clone());
-            let new_key_signature = Some(parse_key_signature_text(text.as_str()));
+            let new_key_signature = if text.as_str().starts_with("key:") {
+                // T-FIX-1018：界面回送的是稳定身份 token；认不出就响亮报错并拒绝提交。
+                match parse_scale_key_token(text.as_str()) {
+                    Some(key) => key,
+                    None => {
+                        report_notice(&ui, &format!("无法识别的调式身份：{text}"), true);
+                        return;
+                    }
+                }
+            } else {
+                // 兼容旧的可读调号文本（外部脚本与旧界面仍可能回送）。
+                Some(parse_key_signature_text(text.as_str()))
+            };
             let Some(project) = port.try_project() else {
                 return;
             };
@@ -48839,6 +48893,37 @@ pub fn wire_help_system(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
         }
     });
+}
+
+/// T-FIX-1018：调式的**稳定身份** token（与显示语言无关）：
+/// `key:none` 表示无调号，`key:<sharps_flats>:<0|1>` 表示升降号数与大小调。
+fn scale_key_token(key: Option<yeban_model::KeySignature>) -> String {
+    match key {
+        None => "key:none".to_owned(),
+        Some(key) => format!("key:{}:{}", key.sharps_flats, u8::from(key.is_minor)),
+    }
+}
+
+/// [`scale_key_token`] 的逆。外层 `None` = 认不出的 token（⛔ 不猜、不静默降级）。
+fn parse_scale_key_token(token: &str) -> Option<Option<yeban_model::KeySignature>> {
+    let body = token.strip_prefix("key:")?;
+    if body == "none" {
+        return Some(None);
+    }
+    let (signed, minor) = body.rsplit_once(':')?;
+    let sharps_flats: i8 = signed.parse().ok()?;
+    if !(-7..=7).contains(&sharps_flats) {
+        return None;
+    }
+    let is_minor = match minor {
+        "0" => false,
+        "1" => true,
+        _ => return None,
+    };
+    Some(Some(yeban_model::KeySignature {
+        sharps_flats,
+        is_minor,
+    }))
 }
 
 fn parse_key_signature_text(text: &str) -> yeban_model::KeySignature {

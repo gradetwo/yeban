@@ -57,14 +57,8 @@ msgstr "현재 타임코드: 마디.박.틱"
 msgid "工程主速度： 点击编辑输入 (20-999, 支持小数)"
 msgstr "프로젝트 템포: 클릭하여 편집 (20-999, 소수 지원)"
 
-msgid "C Minor (自然小调)"
-msgstr "C Minor (자연 단조)"
 
-msgid "D Dorian (多利亚)"
-msgstr "D Dorian (도리안)"
 
-msgid "F Major (大调)"
-msgstr "F Major (장조)"
 
 msgid "全局工程调式： 点击循环切换"
 msgstr "프로젝트 키 / 스케일: 클릭하여 순환 전환"

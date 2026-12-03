@@ -243,7 +243,7 @@ fn all_registered_aether_callbacks_reach_real_handlers_in_a_live_window() {
     let key = undo.try_project().expect("工程").key_signature;
     hit!(
         "transport-set-scale",
-        key.is_some() && ui.get_scale_text().as_str() == "D Major",
+        key.is_some() && ui.get_scale_text().as_str() == "D 大调",
         format!(
             "key_signature = {key:?}, scale-text = {}",
             ui.get_scale_text()

@@ -174,7 +174,7 @@ fn simulated_human_ui_composition_mixing_and_wav_export_without_mcp() {
         }),
         "C minor 必须正确解析为 3 个降号的小调"
     );
-    assert_eq!(ui.get_scale_text().as_str(), "C minor");
+    assert_eq!(ui.get_scale_text().as_str(), "C 小调");
     let lead_track_row = ui
         .get_tracks()
         .row_data(ui_track_pos(ui, lead_id))

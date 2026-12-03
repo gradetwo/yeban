@@ -57,14 +57,8 @@ msgstr "Aktueller Timecode: Takt.Schlag.Tick"
 msgid "工程主速度： 点击编辑输入 (20-999, 支持小数)"
 msgstr "Projekttempo: Klicken zum Bearbeiten (20-999, Dezimalzahlen unterstützt)"
 
-msgid "C Minor (自然小调)"
-msgstr "C-Moll (natürliches Moll)"
 
-msgid "D Dorian (多利亚)"
-msgstr "D-Dorisch (Dorisch)"
 
-msgid "F Major (大调)"
-msgstr "F-Dur (Dur)"
 
 msgid "全局工程调式： 点击循环切换"
 msgstr "Projekttonart / Tonleiter: Klicken zum Wechseln"

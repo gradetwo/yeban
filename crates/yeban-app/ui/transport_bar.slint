@@ -683,7 +683,10 @@ export component TransportHeaderBar inherits Rectangle {
     // （草稿随 editing 关闭作废，读数仍是权威 bpm-display）。⛔ 不直接改 bpm-display，
     // 否则敲一半的非法值会冒充权威读数。
     property <string> bpm-draft: "120.00";
-    in-out property <string> scale-text: "C Minor (自然小调)";
+    in-out property <string> scale-text: "—";
+    // T-FIX-1018：下一格的稳定身份由宿主投影（`startup_chooser::key_choice` 闭合表），
+    // 点击只回送身份；⛔ 界面不再持有三个硬编码候选字符串。
+    in-out property <string> scale-next-key: "key:none";
 
     // ⭐ T-FIX-2001986：进入 BPM 编辑态的**唯一落点** —— 无障碍默认动作与鼠标单击
     // 共用本函数（判据 `every_clickable_control_binds_a_matching_accessibility_action`
@@ -1702,8 +1705,7 @@ export component TransportHeaderBar inherits Rectangle {
                         accessible-id: "transport-scale-button";
                         accessible-label: @tr("全局工程调式： 点击循环切换");
                         accessible-action-default => {
-                            let next-scale = root.scale-text == "C Minor (自然小调)" ? "D Dorian (多利亚)" : (root.scale-text == "D Dorian (多利亚)" ? "F Major (大调)" : "C Minor (自然小调)");
-                            root.change-scale(next-scale);
+                            root.change-scale(root.scale-next-key);
                         }
                         // F2：溢出档离场，读数与循环切换动作收进 ⋯ 弹出层（见右岛 Group F0）。
                         visible: !root.overflow;
@@ -1723,7 +1725,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 // 调式名是**规范值**（循环逻辑按中文原文比较/赋值，
                                 // 见下方 scale_touch），只在显示点映射翻译；三个已知
                                 // 取值之外（工程数据带来的其它调式）原样显示。
-                                text: root.scale-text == "C Minor (自然小调)" ? @tr("C Minor (自然小调)") : root.scale-text == "D Dorian (多利亚)" ? @tr("D Dorian (多利亚)") : root.scale-text == "F Major (大调)" ? @tr("F Major (大调)") : root.scale-text;
+                                text: root.scale-text;
                                 font-family: Tokens.font-ui;
                                 font-size: 10.5px;
                                 color: Theme.status-ok;
@@ -1733,8 +1735,7 @@ export component TransportHeaderBar inherits Rectangle {
                         scale_touch := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
                             clicked => {
-                                let next-scale = root.scale-text == "C Minor (自然小调)" ? "D Dorian (多利亚)" : (root.scale-text == "D Dorian (多利亚)" ? "F Major (大调)" : "C Minor (自然小调)");
-                                root.change-scale(next-scale);
+                                root.change-scale(root.scale-next-key);
                             }
                         }
                         TooltipBubble { text: @tr("全局工程调式： 点击循环切换"); is-visible: scale_touch.has-hover; }
@@ -1933,8 +1934,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 accessible-id: "transport-overflow-scale-row";
                                 accessible-label: @tr("全局工程调式： 点击循环切换");
                                 accessible-action-default => {
-                                    let next-scale = root.scale-text == "C Minor (自然小调)" ? "D Dorian (多利亚)" : (root.scale-text == "D Dorian (多利亚)" ? "F Major (大调)" : "C Minor (自然小调)");
-                                    root.change-scale(next-scale);
+                                    root.change-scale(root.scale-next-key);
                                     overflow-popup.close();
                                 }
 
@@ -1954,7 +1954,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     }
                                     Text {
                                         // 与 LCD 原格逐字同一显示映射（规范值只在显示点映射翻译）。
-                                        text: root.scale-text == "C Minor (自然小调)" ? @tr("C Minor (自然小调)") : root.scale-text == "D Dorian (多利亚)" ? @tr("D Dorian (多利亚)") : root.scale-text == "F Major (大调)" ? @tr("F Major (大调)") : root.scale-text;
+                                        text: root.scale-text;
                                         font-family: Tokens.font-ui;
                                         font-size: 10.5px;
                                         color: Theme.status-ok;
@@ -1966,8 +1966,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 scale_row_touch := TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => {
-                                        let next-scale = root.scale-text == "C Minor (自然小调)" ? "D Dorian (多利亚)" : (root.scale-text == "D Dorian (多利亚)" ? "F Major (大调)" : "C Minor (自然小调)");
-                                        root.change-scale(next-scale);
+                                        root.change-scale(root.scale-next-key);
                                         overflow-popup.close();
                                     }
                                 }

@@ -57,14 +57,8 @@ msgstr "Timecode atual: compasso.batimento.tick"
 msgid "工程主速度： 点击编辑输入 (20-999, 支持小数)"
 msgstr "Tempo do projeto: clique para editar (20-999, suporta decimais)"
 
-msgid "C Minor (自然小调)"
-msgstr "C menor (menor natural)"
 
-msgid "D Dorian (多利亚)"
-msgstr "D dórico (dórico)"
 
-msgid "F Major (大调)"
-msgstr "F maior (maior)"
 
 msgid "全局工程调式： 点击循环切换"
 msgstr "Tom/escala do projeto: clique para alternar"

@@ -282,7 +282,10 @@ export component MainWindow inherits Window {
     in-out property <bool> is-looping: false;
     in-out property <string> timecode-text: "001.01.000";
     in-out property <int> bpm-val: 124;
-    in-out property <string> scale-text: "C Minor (自然小调)";
+    // T-FIX-1018：读数与“下一格”身份都由宿主投影（`ViewState` + `startup_chooser`）。
+    in-out property <string> scale-text: "—";
+    in-out property <string> scale-key-token: "key:none";
+    in-out property <string> scale-next-key-token: "key:none";
     in-out property <int> buffer-samples: 128;
     in-out property <int> dsp-cpu-percent: 14;
     in-out property <length> playhead-px: (root.playhead-ticks / max(1, root.roll-ticks-per-pixel)) * 1px;
@@ -2264,6 +2267,7 @@ export component MainWindow inherits Window {
                 bpm-val: root.bpm-val;
                 bpm-display: root.bpm-display;
                 scale-text: root.scale-text;
+                scale-next-key: root.scale-next-key-token;
                 buffer-samples: root.buffer-samples;
                 dsp-cpu-percent: root.dsp-cpu-percent;
                 overflow: root.transport-overflow;

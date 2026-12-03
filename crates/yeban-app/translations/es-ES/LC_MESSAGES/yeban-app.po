@@ -57,14 +57,8 @@ msgstr "Código de tiempo actual: compás.pulso.tic"
 msgid "工程主速度： 点击编辑输入 (20-999, 支持小数)"
 msgstr "Tempo del proyecto: clic para editar (20-999, admite decimales)"
 
-msgid "C Minor (自然小调)"
-msgstr "Do menor (menor natural)"
 
-msgid "D Dorian (多利亚)"
-msgstr "Re dórico (dórico)"
 
-msgid "F Major (大调)"
-msgstr "Fa mayor (mayor)"
 
 msgid "全局工程调式： 点击循环切换"
 msgstr "Tonalidad / escala del proyecto: clic para cambiar"
