@@ -16,7 +16,7 @@
 //! | ①' 预备拍 | `count_in_bars = 1` 时 `start_tick == 起录 tick + 预备拍 tick` | 第一帧真正被推入的位置才是起点 |
 //! | ② 选中轨 | 两条音频轨，选中第二条 ⇒ 摆放在第二条（⛔ 不是键序第一条） | 选中真的决定目标轨 |
 //! | ②' 待录轨（生产 `track-arms`） | 两条音频轨，待录 Vox 行 ⇒ 摆放在那条轨 | 生产待录真的决定目标轨 |
-//! | ②'' 待录轨（旧式 `TrackData.armed`） | 无头装配窗口里待录行 ⇒ 摆放在那条轨 | 旧式待录也被落点方认 |
+//! | ②'' 待录轨（旧式 `TrackData.armed`） | 无头装配窗口以旧式行数据提供待录状态 ⇒ 摆放在那条轨 | 旧式待录也被落点方认 |
 //! | ②''' 无选择 | 两条音频轨，既不选也不待录 ⇒ 响亮的错误（报告含"没有进工程"＋"被选中"），工程一位不动 | ⛔ 不静默落到第一条 |
 //! | ②'''' 单轨 | 只有一条音频轨，不选不待录 ⇒ 仍落到那条轨 | "没得选"不是"静默猜" |
 //!
@@ -638,22 +638,22 @@ fn host_arm_state_drives_landing_after_record_control_installed() {
     );
 }
 
-/// ⭐ **验收 ②''（旧式路径）**：无头装配／判据窗口里 `wire_aether_actions`
-/// 没接管时，待录按钮翻的是 `TrackData.armed`（`wire_aether_callbacks` 的
-/// 旧处理器）；落点方同样认它。
-///
-/// ⚠ 旧处理器会**整个替换**轨道模型 ⇒ 断言必须重新 `ui.get_tracks()` 取新
-/// 模型（⛔ 不能拿点待录之前的那一份句柄重读）。
+/// ⭐ **验收 ②''（旧式路径）**：录音控制安装时兼容只在 `TrackData.armed` 有待录状态
+/// 的窗口。当前待录回调使用 `track-arms`，这里直接装入旧式行数据。
 #[test]
 fn landing_goes_to_the_row_armed_audio_track_in_a_bare_window() {
     let scratch = Scratch::new("armed-track-legacy");
     let (project, _, second) = two_audio_tracks_project();
     let (_tier1, ui, port) = assemble(project.clone());
     let vox_row = find_vox_row(&ui, &project, second);
-    ui.invoke_track_toggle_arm(i32::try_from(vox_row + 1).expect("行号"));
+    let rows = ui.get_tracks();
+    let mut vox = rows.row_data(vox_row).expect("行必须可读");
+    vox.armed = true;
+    rows.set_row_data(vox_row, vox);
+    assert!(rows.row_data(vox_row).expect("行必须可读").armed);
     assert!(
-        ui.get_tracks().row_data(vox_row).expect("行必须可读").armed,
-        "⭐ 点待录之后那一行必须真的 armed"
+        ui.get_track_arms().iter().all(|armed| !armed),
+        "旧式夹具只通过 TrackData.armed 提供待录状态"
     );
     let path = scratch.dir.join("take.wav");
     record_once(

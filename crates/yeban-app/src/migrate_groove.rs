@@ -619,6 +619,8 @@ fn migrate_bytes(
             metronome_enabled,
             count_in_bars,
             launch_quantization: LaunchQuantization::Bar,
+            punch_in_tick: None,
+            punch_out_tick: None,
         },
         ..YebanProjectV1::default()
     };

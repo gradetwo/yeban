@@ -5340,6 +5340,8 @@ mod tests {
                     metronome_enabled: true,
                     count_in_bars: 2,
                     launch_quantization: LaunchQuantization::TwoBars,
+                    punch_in_tick: None,
+                    punch_out_tick: None,
                 },
             },
             // 速度：夹具的 `bpm` 是 `DEFAULT_BPM`（`YebanProjectV1::default()`）⇒

@@ -423,6 +423,9 @@ export component MainWindow inherits Window {
     callback console-maximize-toggle();
     callback toggle-play();
     callback toggle-record();
+    callback set-punch-in();
+    callback set-punch-out();
+    callback clear-punch();
     // 界面语言选择（九语 i18n）：由主菜单「设置 → 语言」触发，入参为
     // 语言规范名（"fr-FR" 等），宿主接管（host::apply_language 是唯一
     // 写入口，.slint 侧不自己改语言状态；显式选择同时写回设置文件，
@@ -938,6 +941,9 @@ export component MainWindow inherits Window {
     // T-FIX-675：微时值标记（与上面五个数组同一索引集的第六个注入面）。
     in-out property <[bool]> note-has-micro-timing: [];
     in-out property <int> playhead-ticks: 0;
+    // ⭐ T-FIX-840：punch 区间的唯一显示面，值由走带配置投影（见宿主 wire_aether_actions）。
+    in-out property <int> punch-in-ticks: -1;
+    in-out property <int> punch-out-ticks: -1;
     in-out property <bool> playing: false;
     // T-FIX-2004162：走带**停在工程内容末尾**（T-FIX-1122 的自动停位置保留）。
     // 每跳由宿主写（`ProductionLoop::tick`），结尾态**持久可读**；`Space` 据此
@@ -2153,6 +2159,8 @@ export component MainWindow inherits Window {
                 // ⭐ T-FIX-889：循环区间只读读数（根 → 走带栏单向）。
                 cycle-range-readout: root.cycle-range-readout;
                 metronome-on: root.metronome-on;
+                punch-in-ticks: root.punch-in-ticks;
+                punch-out-ticks: root.punch-out-ticks;
                 timecode-text: root.timecode-text;
                 bpm-val: root.bpm-val;
                 bpm-display: root.bpm-display;
@@ -2188,6 +2196,9 @@ export component MainWindow inherits Window {
                 stop() => { root.stop(); }
                 toggle-rec() => { root.toggle-record(); }
                 toggle-record => { root.toggle-record(); }
+                set-punch-in() => { root.set-punch-in(); }
+                set-punch-out() => { root.set-punch-out(); }
+                clear-punch() => { root.clear-punch(); }
                 toggle-loop() => { root.transport-toggle-loop(); }
                 // ⭐ T-FIX-889：「按选区设循环」—— 走带栏按钮 → 根回调 → 宿主。
                 set-loop-from-selection() => { root.set-loop-from-selection(); }

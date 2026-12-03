@@ -689,6 +689,10 @@ export component TransportHeaderBar inherits Rectangle {
     in property <bool> hide-brand: false;
     in property <bool> hide-tips: false;
     in property <bool> hide-cmd: false;
+    // ⭐ T-FIX-840：punch 区间状态由走带配置（模型）投影，不在 UI 里另存一份。
+    // -1 = 未设打点。
+    in property <int> punch-in-ticks: -1;
+    in property <int> punch-out-ticks: -1;
 
     callback toggle-zone(string);
     callback select-tool(string);
@@ -698,6 +702,9 @@ export component TransportHeaderBar inherits Rectangle {
     callback stop();
     callback toggle-rec();
     callback toggle-record();
+    callback set-punch-in();
+    callback set-punch-out();
+    callback clear-punch();
     callback toggle-loop();
     // ⭐ T-FIX-889：「按选区设循环」—— 按钮 → app.slint 根回调 → 宿主落点。
     callback set-loop-from-selection();
@@ -1129,7 +1136,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("播放 / 暂停走带 [Space]"); is-visible: btn_play_touch.has-hover; }
                     }
 
-                    // 4. Record Arm / Punch-in Button (●)
+                    // 4. Record Button (●)
                     btn_rec := Rectangle {
                         width: 32px;
                         height: 24px;
@@ -1162,7 +1169,80 @@ export component TransportHeaderBar inherits Rectangle {
                                 root.toggle-record();
                             }
                         }
-                        TooltipBubble { text: @tr("录音准备 / 穿插录音 [R]"); is-visible: btn_rec_touch.has-hover; }
+                        TooltipBubble { text: @tr("录音 [R]"); is-visible: btn_rec_touch.has-hover; }
+                    }
+
+                    // ⭐ T-FIX-840：Punch-in / Punch-out 真打点入口（此前只有假承诺注释）。
+                    btn_punch_in := Rectangle {
+                        width: 32px;
+                        height: 24px;
+                        border-radius: 3px;
+                        accessible-role: button;
+                        accessible-id: "transport-punch-in-button";
+                        accessible-label: @tr("设置 Punch-in 打点（当前播放头）");
+                        accessible-value: root.punch-in-ticks >= 0 ? "" + root.punch-in-ticks : "";
+                        accessible-action-default => { root.set-punch-in(); }
+                        background: root.punch-in-ticks >= 0 ? Tokens.skin-arm.with-alpha(0.32) : Tokens.bg-void;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        Text {
+                            text: "IN";
+                            font-family: Tokens.font-mono;
+                            font-size: 9px;
+                            color: root.punch-in-ticks >= 0 ? Theme.accent : Tokens.skin-text-dim;
+                        }
+                        btn_punch_in_touch := TouchArea { clicked => { root.set-punch-in(); } }
+                        TooltipBubble { text: root.punch-in-ticks >= 0
+                                ? "Punch-in: " + root.punch-in-ticks + " ticks"
+                                : @tr("设置 Punch-in 打点（当前播放头）");
+                            is-visible: btn_punch_in_touch.has-hover; }
+                    }
+                    btn_punch_out := Rectangle {
+                        width: 32px;
+                        height: 24px;
+                        border-radius: 3px;
+                        accessible-role: button;
+                        accessible-id: "transport-punch-out-button";
+                        accessible-label: @tr("设置 Punch-out 打点（当前播放头）");
+                        accessible-value: root.punch-out-ticks >= 0 ? "" + root.punch-out-ticks : "";
+                        accessible-action-default => { root.set-punch-out(); }
+                        background: root.punch-out-ticks >= 0 ? Tokens.skin-arm.with-alpha(0.32) : Tokens.bg-void;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        Text {
+                            text: "OUT";
+                            font-family: Tokens.font-mono;
+                            font-size: 9px;
+                            color: root.punch-out-ticks >= 0 ? Theme.accent : Tokens.skin-text-dim;
+                        }
+                        btn_punch_out_touch := TouchArea { clicked => { root.set-punch-out(); } }
+                        TooltipBubble { text: root.punch-out-ticks >= 0
+                                ? "Punch-out: " + root.punch-out-ticks + " ticks"
+                                : @tr("设置 Punch-out 打点（当前播放头）");
+                            is-visible: btn_punch_out_touch.has-hover; }
+                    }
+
+                    if root.punch-in-ticks >= 0 || root.punch-out-ticks >= 0 : Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 3px;
+                        background: Tokens.bg-void;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        accessible-role: button;
+                        accessible-id: "transport-punch-clear-button";
+                        accessible-label: @tr("清除 Punch 打点");
+                        accessible-action-default => { root.clear-punch(); }
+                        Text {
+                            text: "×";
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            color: Tokens.skin-text-strong;
+                        }
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.clear-punch(); }
+                        }
                     }
 
                     // ⭐ T-FIX-1909：预备拍剩余（⛔ 不再只靠红色录音键让用户猜）。

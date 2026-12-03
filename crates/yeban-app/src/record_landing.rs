@@ -286,6 +286,34 @@ pub enum RecordLandingError {
     /// ⭐ 工程里没有音频轨 —— 录音已经落盘，但**没有地方可摆**（T-FIX-331）。
     /// 这是落点方的响亮拒绝（⛔ 不是“成功但 placement=None”）。
     NoAudioTrack,
+    /// ⭐ T-FIX-840：punch 区间本身非法（落盘数据里 `out <= in`）。
+    PunchInvalidRange {
+        /// punch-in 打点（tick）。
+        in_tick: u64,
+        /// punch-out 打点（tick）。
+        out_tick: u64,
+    },
+    /// ⭐ T-FIX-840：这段录音没有覆盖整个 punch 区间 ⇒ ⛔ 不落地。
+    PunchNotCovered {
+        /// punch-in 打点（tick）。
+        in_tick: u64,
+        /// punch-out 打点（tick）。
+        out_tick: u64,
+        /// 这段录音实际覆盖的起点（tick）。
+        record_start: u64,
+        /// 这段录音实际覆盖的终点（tick）。
+        record_end: u64,
+    },
+    /// ⭐ T-FIX-840：punch 区间只与旧摆放**部分**重叠 ⇒ 现有 Op 无法裁剪其头部，
+    /// 响亮拒绝并列出冲突身份（整条落在区间内的旧摆放由同一批次移除，一步撤销）。
+    PunchPartialOverlap {
+        /// 只部分重叠、无法裁剪的旧摆放身份。
+        conflicts: Vec<EntityId>,
+    },
+    /// ⭐ T-FIX-840：punch 区间与起录 tick 的换算无解。
+    PunchTicks,
+    /// 工程内只有 Punch-out，无法确定区间起点。
+    PunchMissingIn,
 }
 
 impl std::fmt::Display for RecordLandingError {
@@ -318,6 +346,33 @@ impl std::fmt::Display for RecordLandingError {
                 track.to_canonical_string()
             ),
             Self::NoAudioTrack => f.write_str("工程里没有音频轨，录音未进工程"),
+            Self::PunchInvalidRange { in_tick, out_tick } => write!(
+                f,
+                "punch 区间非法（in={in_tick}, out={out_tick}，必须 out > in）⇒ ⛔ 不摆放"
+            ),
+            Self::PunchNotCovered {
+                in_tick,
+                out_tick,
+                record_start,
+                record_end,
+            } => write!(
+                f,
+                "这段录音 [{record_start}, {record_end}) 没有覆盖 punch 区间 [{in_tick}, {out_tick}) ⇒ ⛔ 不摆放"
+            ),
+            Self::PunchPartialOverlap { conflicts } => write!(
+                f,
+                "punch 区间只与 {} 条旧摆放部分重叠；现有 Op 无法裁剪其头部 ⇒ ⛔ 不摆放（冲突: {}）",
+                conflicts.len(),
+                conflicts
+                    .iter()
+                    .map(EntityId::to_canonical_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            Self::PunchTicks => {
+                f.write_str("punch 区间的 tick → 帧换算无解或区间小于一帧 ⇒ ⛔ 不摆放")
+            }
+            Self::PunchMissingIn => f.write_str("Punch-out 没有对应的 Punch-in ⇒ ⛔ 不摆放"),
         }
     }
 }
@@ -421,6 +476,86 @@ pub fn land_recording(
     land_recording_at(port, path, now_ms, 0, RecordTarget::NoAudioTrack)
 }
 
+/// ⭐ T-FIX-840：把 punch 区间应用到这次落地的摆放。
+///
+/// 区间外音频**不落摆放**：用 `ClipPlacement::source_start_samples` 从素材里跳过
+/// `punch_in − 起录 tick` 对应的帧，摆放起点/时值改为 punch 区间本身。
+/// 区间内**整条**旧摆放由同一批次 `Op::RemoveClipPlacement` 移除 ⇒ 一步撤销可恢复；
+/// 只部分重叠的旧摆放无法用现有 Op 裁剪头部，响亮拒绝并列出身份。
+fn apply_punch_interval(
+    project: &yeban_model::YebanProjectV1,
+    plan: &RecordingPlan,
+    placed: &mut PlacedRecording,
+) -> Result<Vec<Op>, RecordLandingError> {
+    let transport = &project.transport;
+    let Some(out_tick) = transport.punch_out_tick else {
+        // An IN marker alone does not define a replacement interval.
+        return Ok(Vec::new());
+    };
+    let in_tick = transport
+        .punch_in_tick
+        .ok_or(RecordLandingError::PunchMissingIn)?;
+    if out_tick <= in_tick {
+        return Err(RecordLandingError::PunchInvalidRange { in_tick, out_tick });
+    }
+    let record_start = placed.placement.start_tick;
+    let record_end = record_start
+        .checked_add(placed.placement.duration_ticks)
+        .ok_or(RecordLandingError::PunchTicks)?;
+    let not_covered = RecordLandingError::PunchNotCovered {
+        in_tick,
+        out_tick,
+        record_start,
+        record_end,
+    };
+    if in_tick < record_start || out_tick > record_end {
+        return Err(not_covered);
+    }
+    let tempo = project.tempo();
+    let end_frame = tempo
+        .frames_between_ticks(record_start, out_tick, PPQ, plan.facts.sample_rate)
+        .ok_or(RecordLandingError::PunchTicks)?;
+    if end_frame > plan.facts.frames {
+        return Err(not_covered);
+    }
+    let skip_frames = tempo
+        .frames_between_ticks(record_start, in_tick, PPQ, plan.facts.sample_rate)
+        .ok_or(RecordLandingError::PunchTicks)?;
+    if skip_frames >= end_frame {
+        return Err(RecordLandingError::PunchTicks);
+    }
+    placed.placement.start_tick = in_tick;
+    placed.placement.duration_ticks = out_tick - in_tick;
+    placed.placement.source_start_samples = (skip_frames > 0).then_some(skip_frames);
+
+    let mut removals = Vec::new();
+    let mut partial = Vec::new();
+    if let Some(track) = project.tracks.get(&placed.track_id) {
+        for (id, old) in track.clips.iter() {
+            if old.muted || old.duration_ticks == 0 {
+                continue;
+            }
+            let old_end = old.start_tick.saturating_add(old.duration_ticks);
+            if old_end <= in_tick || out_tick <= old.start_tick {
+                continue;
+            }
+            if old.start_tick >= in_tick && old_end <= out_tick {
+                removals.push(Op::RemoveClipPlacement {
+                    track_id: placed.track_id,
+                    placement_id: *id,
+                    previous_placement: *old,
+                });
+            } else {
+                partial.push(*id);
+            }
+        }
+    }
+    if !partial.is_empty() {
+        return Err(RecordLandingError::PunchPartialOverlap { conflicts: partial });
+    }
+    Ok(removals)
+}
+
 /// ⭐⭐ **停录成功之后的唯一落地函数**（任务单 `#132` 的 L2＋L3，`#134` 补上 L5）。
 ///
 /// 顺序是承重的：
@@ -468,8 +603,14 @@ pub fn land_recording_at(
     if target == RecordTarget::NoAudioTrack {
         return Err(RecordLandingError::NoAudioTrack);
     }
-    let placement = plan_placement(&project, &plan, start_tick, target)?;
+    let mut placement = plan_placement(&project, &plan, start_tick, target)?;
+    let punch_removals = match &mut placement {
+        Some(placed) => apply_punch_interval(&project, &plan, placed)?,
+        None => Vec::new(),
+    };
     let mut ops = plan.ops;
+    // 整条落在 punch 区间内的旧摆放：与 AddClip 同一次提交 ⇒ 一步撤销恢复。
+    ops.extend(punch_removals);
     // ⭐ T-FIX-468：录音落地与 CAS 池**双登记**。
     //
     // `UndoPort::insert_asset`（本函数末尾那次）只写会话池 —— 那是保存时落进

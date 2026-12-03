@@ -245,6 +245,13 @@ impl ElementRegistry {
             "录音",
             false,
         );
+        for (id, label) in [
+            ("transport-punch-in-button", "设置 Punch-in 打点"),
+            ("transport-punch-out-button", "设置 Punch-out 打点"),
+            ("transport-punch-clear-button", "清除 Punch 打点"),
+        ] {
+            registry.add(id, ElementKind::Button, "transport_bar.slint", label, false);
+        }
         // T-FIX-1909：录音预备拍剩余与缺口警告是动态文本，注册表只作静态语义登记。
         registry.add(
             "transport-record-count-in-status",

@@ -475,6 +475,8 @@ pub fn filled_project() -> YebanProjectV1 {
             metronome_enabled: false,
             count_in_bars: 2,
             launch_quantization: LaunchQuantization::Bar,
+            punch_in_tick: None,
+            punch_out_tick: None,
         },
         sections: BTreeMap::from([
             (

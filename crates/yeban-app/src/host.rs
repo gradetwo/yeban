@@ -29308,8 +29308,8 @@ pub fn next_count_in_bars(current: u8) -> u8 {
 ///
 /// ## 为什么必须是这一个函数，而不是两条臂各写一遍
 ///
-/// `Op::SetTransportConfig` 是**整体替换**那三个字段的 op ⇒ 每个"拨走带开关"的落点都要
-/// 先读**当前文档**、再把它不关心那两格**逐字带上**。写两遍就会有两个"下一个值"的算法
+/// `Op::SetTransportConfig` 整体替换走带配置 ⇒ 每个走带编辑落点都要
+/// 先读**当前文档**、再保留此手势不涉及的字段。写两遍就会有两个"下一个值"的算法
 /// （必分叉），而本仓的判据（`tests/d_ui_23_count_in_writes_the_document.rs` 的 ⑨）
 /// 从源码文本钉住"`Op::SetTransportConfig {` 的构造点恰好 1 处"。
 ///
@@ -29338,6 +29338,70 @@ fn commit_transport_config(
     }
     refresh_undo_window(ui, port, true);
     true
+}
+
+/// Project punch markers are mirrored into the transport view.
+fn sync_punch_view(ui: &MainWindow, transport: yeban_model::TransportConfig) {
+    ui.set_punch_in_ticks(transport.punch_in_tick.map_or(-1, tick_to_i32_saturating));
+    ui.set_punch_out_ticks(transport.punch_out_tick.map_or(-1, tick_to_i32_saturating));
+}
+
+#[derive(Clone, Copy)]
+enum PunchEdit {
+    SetIn,
+    SetOut,
+    Clear,
+}
+
+fn edit_punch_markers(ui: &MainWindow, port: &UndoPort, edit: PunchEdit) {
+    let Some(project) = port.try_project() else {
+        report_punch_rejection(ui, "没有活跃工程，无法设置 Punch 打点");
+        return;
+    };
+    if ui.get_recording() || ui.get_is_recording() {
+        report_punch_rejection(ui, "录音进行中，不能更改 Punch 打点");
+        return;
+    }
+    let old = project.transport;
+    let mut new = old;
+    let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or_default();
+    let label = match edit {
+        PunchEdit::SetIn => {
+            if old.punch_out_tick.is_some_and(|out| tick >= out) {
+                report_punch_rejection(ui, "Punch-in 必须早于 Punch-out");
+                return;
+            }
+            new.punch_in_tick = Some(tick);
+            "set punch in"
+        }
+        PunchEdit::SetOut => {
+            let Some(start) = old.punch_in_tick else {
+                report_punch_rejection(ui, "请先设置 Punch-in");
+                return;
+            };
+            if tick <= start {
+                report_punch_rejection(ui, "Punch-out 必须晚于 Punch-in");
+                return;
+            }
+            new.punch_out_tick = Some(tick);
+            "set punch out"
+        }
+        PunchEdit::Clear => {
+            new.punch_in_tick = None;
+            new.punch_out_tick = None;
+            "clear punch markers"
+        }
+    };
+    if new != old {
+        commit_transport_config(ui, port, label, old, new);
+    }
+}
+
+fn report_punch_rejection(ui: &MainWindow, message: &str) {
+    ui.set_status_selection(message.into());
+    ui.set_toast_message(message.into());
+    ui.set_toast_is_error(true);
+    ui.set_show_floating_toast(true);
 }
 
 fn apply_action(
@@ -38083,6 +38147,7 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
         eprintln!("[yeban-app] 撤销后没有可投影的工程: 权威会话此刻没有活跃工程");
         return;
     };
+    sync_punch_view(ui, project.transport);
     // ⭐ T-FIX-1489：工程变了 ⇒ 选中片段的检查器读数跟着变。`fill_region_card`
     // 此前只在选中回调（`on_clip_select`）里调一次，延长 / 撤销 / 重做之后
     // 旧读数会一直留着；这里是提交后统一重投影的漏斗，顺手把当前选中片段的
@@ -44906,6 +44971,39 @@ pub fn wire_aether_actions(
     view: Rc<RefCell<ViewState>>,
 ) {
     let weak = ui.as_weak();
+
+    if let Some(project) = port.try_project() {
+        sync_punch_view(ui, project.transport);
+    } else {
+        sync_punch_view(ui, yeban_model::TransportConfig::default());
+    }
+    ui.on_set_punch_in({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                edit_punch_markers(&ui, &port, PunchEdit::SetIn);
+            }
+        }
+    });
+    ui.on_set_punch_out({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                edit_punch_markers(&ui, &port, PunchEdit::SetOut);
+            }
+        }
+    });
+    ui.on_clear_punch({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                edit_punch_markers(&ui, &port, PunchEdit::Clear);
+            }
+        }
+    });
 
     // ---- 轨道 / 混音 (新 UI 传 1-based TrackData.id, 旧回调要 0-based 索引) ----
     // 推子: 没有同义旧回调, 直接提交 Op::SetParam(TrackVolume), 与 wire_mixer_edit

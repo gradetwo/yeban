@@ -9239,6 +9239,9 @@ fn parse_transport_config(object: &Map<String, Value>) -> Result<TransportConfig
         metronome_enabled: read_required_bool(object, TRANSPORT_METRONOME_FIELD)?,
         count_in_bars: read_required_u8(object, TRANSPORT_COUNT_IN_FIELD)?,
         launch_quantization: read_required_launch_quantization(object, TRANSPORT_LAUNCH_FIELD)?,
+        // MCP 的 setTransportConfig 仍只接受原三字段；punch 由 UI 打点写入。
+        punch_in_tick: None,
+        punch_out_tick: None,
     })
 }
 
@@ -12037,7 +12040,11 @@ fn compile_inner(
                 // ⚠ 本形态**不是**音轨实体级、也不寻址音轨 ⇒ 只用 `project.transport`。
                 Op::SetTransportConfig {
                     old_config: project.transport,
-                    new_config: *new_config,
+                    new_config: TransportConfig {
+                        punch_in_tick: project.transport.punch_in_tick,
+                        punch_out_tick: project.transport.punch_out_tick,
+                        ..*new_config
+                    },
                 }
             }
             NoteOp::SetLane { edit } => {
@@ -26544,7 +26551,9 @@ mod tests {
         }
 
         // ④ `compile` 的 `old_config` 来自**当前工程**（`filled_project` 的走带配置）。
-        let project = filled_project();
+        let mut project = filled_project();
+        project.transport.punch_in_tick = Some(960);
+        project.transport.punch_out_tick = Some(1920);
         let (track, clip) = lead_clip(&project);
         let compiled = compile(&project, &track, &clip, &ops).expect("编译");
         assert_eq!(compiled.len(), 1);
@@ -26554,6 +26563,8 @@ mod tests {
                 new_config,
             } => {
                 assert_eq!(*old_config, project.transport, "old 必须等于文档现值");
+                assert_eq!(new_config.punch_in_tick, Some(960));
+                assert_eq!(new_config.punch_out_tick, Some(1920));
                 assert!(new_config.metronome_enabled);
                 assert_eq!(new_config.count_in_bars, 2);
                 assert_eq!(new_config.launch_quantization, LaunchQuantization::TwoBars);

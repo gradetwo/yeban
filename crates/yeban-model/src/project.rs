@@ -421,10 +421,13 @@ pub enum LaunchQuantization {
 /// 有意**不含** `bpm`/`time_signature`（顶层唯一权威）与播放头位置
 /// （属于 `MODEL-ISO-001` 的挥发性运行态，严禁持久化）。
 ///
-/// 三个字段全部**必需** [ADR-0001 D43]：它们都是"会改变走带/录音行为"的配置 ——
+/// 前三个字段全部**必需** [ADR-0001 D43]：它们都是"会改变走带/录音行为"的配置 ——
 /// 缺 `metronome_enabled` 会静默关掉节拍器、缺 `count_in_bars` 会静默取消预备拍、
 /// 缺 `launch_quantization` 会静默换成一小节量化。这里的默认值不是"空值"，
 /// 而是**伪造一个作者从未做过的选择**。
+///
+/// 后两个 punch 打点是**后来追加的可选区间** [ADR-0001 D43 对 `Option<T>` 的豁免]：
+/// `None` 是"未设 punch"的一等状态，旧工程没有这两个键时按未设读取，逐字节行为不变。
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TransportConfig {
     /// 节拍器是否默认开启。
@@ -433,6 +436,15 @@ pub struct TransportConfig {
     pub count_in_bars: u8,
     /// 场景启动的默认量化。
     pub launch_quantization: LaunchQuantization,
+    /// ⭐ Punch-in 打点（tick）。`None` = 未设区间 ⇒ 录音走整段旧口径。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub punch_in_tick: Option<u64>,
+    /// ⭐ Punch-out 打点（tick）。`None` = 未设区间。
+    ///
+    /// 与 `punch_in_tick` 同属一个区间：两者同时存在且 `out > in` 才构成合法 punch
+    /// 区间（打点时由宿主响亮校验，⛔ 不存非法区间）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub punch_out_tick: Option<u64>,
 }
 
 /// 音轨类型 [MODEL-AST-002]（规范枚举）。
@@ -3398,6 +3410,30 @@ mod tests {
         assert_eq!(back.frames, Some(96_000));
         assert_eq!(back.sample_rate, Some(48_000));
     }
+    #[test]
+    fn transport_punch_ticks_are_optional_on_disk() {
+        let old = serde_json::json!({
+            "metronome_enabled": false,
+            "count_in_bars": 0,
+            "launch_quantization": "Bar",
+        });
+        let mut decoded: TransportConfig = serde_json::from_value(old.clone()).expect("old config");
+        assert_eq!(
+            (decoded.punch_in_tick, decoded.punch_out_tick),
+            (None, None)
+        );
+        assert_eq!(serde_json::to_value(decoded).expect("serialize"), old);
+        decoded.punch_in_tick = Some(960);
+        decoded.punch_out_tick = Some(1920);
+        let encoded = serde_json::to_value(decoded).expect("serialize punch");
+        assert_eq!(encoded["punch_in_tick"], 960);
+        assert_eq!(encoded["punch_out_tick"], 1920);
+        assert_eq!(
+            serde_json::from_value::<TransportConfig>(encoded).expect("round trip"),
+            decoded
+        );
+    }
+
     #[test]
     fn source_start_samples_is_absent_when_none_and_defaults_on_old_load() {
         let placement = ClipPlacement::default();

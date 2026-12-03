@@ -3072,3 +3072,15 @@ msgstr "ОК"
 
 msgid "扫描中…"
 msgstr "Сканирование…"
+
+msgid "录音 [R]"
+msgstr "Запись [R]"
+
+msgid "设置 Punch-in 打点（当前播放头）"
+msgstr "Поставить метку входа на курсоре"
+
+msgid "设置 Punch-out 打点（当前播放头）"
+msgstr "Поставить метку выхода на курсоре"
+
+msgid "清除 Punch 打点"
+msgstr "Очистить метки записи"

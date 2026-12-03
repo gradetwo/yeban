@@ -3072,3 +3072,15 @@ msgstr "확인"
 
 msgid "扫描中…"
 msgstr "스캔 중…"
+
+msgid "录音 [R]"
+msgstr "녹음 [R]"
+
+msgid "设置 Punch-in 打点（当前播放头）"
+msgstr "재생 헤드에 펀치 인 설정"
+
+msgid "设置 Punch-out 打点（当前播放头）"
+msgstr "재생 헤드에 펀치 아웃 설정"
+
+msgid "清除 Punch 打点"
+msgstr "펀치 마커 지우기"

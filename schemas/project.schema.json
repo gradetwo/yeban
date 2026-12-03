@@ -258,6 +258,16 @@
             "EighthBeat",
             "SixteenthBeat"
           ]
+        },
+        "punch_in_tick": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Optional recording punch-in marker in project ticks."
+        },
+        "punch_out_tick": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Optional exclusive recording punch-out marker in project ticks."
         }
       }
     },

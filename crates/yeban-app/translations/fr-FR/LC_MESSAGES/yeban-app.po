@@ -3072,3 +3072,15 @@ msgstr "OK"
 
 msgid "扫描中…"
 msgstr "Analyse…"
+
+msgid "录音 [R]"
+msgstr "Enregistrer [R]"
+
+msgid "设置 Punch-in 打点（当前播放头）"
+msgstr "Placer le point d’entrée sur la tête de lecture"
+
+msgid "设置 Punch-out 打点（当前播放头）"
+msgstr "Placer le point de sortie sur la tête de lecture"
+
+msgid "清除 Punch 打点"
+msgstr "Effacer les points d’enregistrement"

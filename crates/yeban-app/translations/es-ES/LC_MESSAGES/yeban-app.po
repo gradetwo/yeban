@@ -3072,3 +3072,15 @@ msgstr "Aceptar"
 
 msgid "扫描中…"
 msgstr "Escaneando…"
+
+msgid "录音 [R]"
+msgstr "Grabar [R]"
+
+msgid "设置 Punch-in 打点（当前播放头）"
+msgstr "Marcar entrada en el cursor de reproducción"
+
+msgid "设置 Punch-out 打点（当前播放头）"
+msgstr "Marcar salida en el cursor de reproducción"
+
+msgid "清除 Punch 打点"
+msgstr "Borrar marcas de grabación"

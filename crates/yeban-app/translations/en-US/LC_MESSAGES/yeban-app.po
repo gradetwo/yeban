@@ -3072,3 +3072,15 @@ msgstr "OK"
 
 msgid "扫描中…"
 msgstr "Scanning…"
+
+msgid "录音 [R]"
+msgstr "Record [R]"
+
+msgid "设置 Punch-in 打点（当前播放头）"
+msgstr "Set punch-in at the playhead"
+
+msgid "设置 Punch-out 打点（当前播放头）"
+msgstr "Set punch-out at the playhead"
+
+msgid "清除 Punch 打点"
+msgstr "Clear punch markers"
