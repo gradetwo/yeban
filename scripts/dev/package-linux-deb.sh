@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 把 workflow 已生成的 stage 目录 (yeban-app / yeban-mcp / yeban-plugin-probe /
-# LICENSE, 与 tar.gz 同一份)
+# LICENSE, 与 tar.gz 同一份; yeban-tui 在时也带上, 见下)
 # 打成 Debian/Ubuntu 的 .deb 安装包。
 #
 # 用法:
@@ -17,6 +17,9 @@
 #                                                  ← 本体 (0755 / 0755 / 0755 / 0644)
 #   yeban-plugin-probe 必须与 yeban-app 同目录: 宿主按 current_exe 的同目录回退找它,
 #   缺了含插件工程的导出 WAV 会失败 (T-FIX-2004130)。
+#   yeban-tui 是条件纳入 (T-FIX-2005122): stage 里有就装到 /usr/lib/yeban/
+#   yeban-tui + /usr/bin/yeban-tui 软链, 没有就跳过 —— 本脚本与 release.yml
+#   共用, release 的 staging 不含 yeban-tui, 强制要求会让 release 构建红。
 #   /usr/bin/yeban, /usr/bin/yeban-mcp             ← 指向 ../lib/yeban/* 的软链
 #   /usr/share/applications/dev.yeban.app.desktop  ← resources/linux/dev.yeban.app.desktop
 #   /usr/share/icons/hicolor/scalable/apps/yeban.svg + {64,128,256,512}x*/apps/yeban.png
@@ -134,6 +137,13 @@ done
 [[ -x "$stage_dir/yeban-app" ]] || die "stage 里的 yeban-app 不可执行: $stage_dir/yeban-app"
 [[ -x "$stage_dir/yeban-mcp" ]] || die "stage 里的 yeban-mcp 不可执行: $stage_dir/yeban-mcp"
 [[ -x "$stage_dir/yeban-plugin-probe" ]] || die "stage 里的 yeban-plugin-probe 不可执行（插件导出会失败）: $stage_dir/yeban-plugin-probe"
+# T-FIX-2005122：yeban-tui 条件纳入 —— stage 里有才带上（nightly 的 stage
+# 一定有；release 的 staging 没有，缺了不许让本脚本红）。
+include_tui=0
+if [[ -f "$stage_dir/yeban-tui" ]]; then
+  [[ -x "$stage_dir/yeban-tui" ]] || die "stage 里的 yeban-tui 不可执行: $stage_dir/yeban-tui"
+  include_tui=1
+fi
 
 version="$(read_version)"
 [[ -n "$version" ]] || die "版本解析为空"
@@ -174,6 +184,10 @@ install -m 0755 "$stage_dir/yeban-plugin-probe" "$root/usr/lib/yeban/yeban-plugi
 install -m 0644 "$stage_dir/LICENSE"   "$root/usr/lib/yeban/LICENSE"
 ln -s ../lib/yeban/yeban-app "$root/usr/bin/yeban"
 ln -s ../lib/yeban/yeban-mcp "$root/usr/bin/yeban-mcp"
+if [[ "$include_tui" == "1" ]]; then
+  install -m 0755 "$stage_dir/yeban-tui" "$root/usr/lib/yeban/yeban-tui"
+  ln -s ../lib/yeban/yeban-tui "$root/usr/bin/yeban-tui"
+fi
 install -m 0644 "$repo_root/resources/linux/dev.yeban.app.desktop" \
   "$root/usr/share/applications/dev.yeban.app.desktop"
 install -m 0644 "$repo_root/resources/linux/yeban-mime.xml" \
@@ -274,11 +288,22 @@ for want in "./usr/lib/yeban/yeban-app" "./usr/lib/yeban/yeban-mcp" \
   printf '%s\n' "$contents" | grep -q -- "$want" \
     || die "--contents 缺预期路径: $want"
 done
+if [[ "$include_tui" == "1" ]]; then
+  for want in "./usr/lib/yeban/yeban-tui" "./usr/bin/yeban-tui"; do
+    printf '%s\n' "$contents" | grep -q -- "$want" \
+      || die "--contents 缺预期路径: $want"
+  done
+fi
 extract="$work/extract"
 dpkg-deb -x "$out_dir/$name.deb" "$extract"
 [[ -x "$extract/usr/lib/yeban/yeban-app" ]] || die "解开后 yeban-app 不可执行"
 [[ -x "$extract/usr/lib/yeban/yeban-mcp" ]] || die "解开后 yeban-mcp 不可执行"
 [[ -x "$extract/usr/lib/yeban/yeban-plugin-probe" ]] || die "解开后 yeban-plugin-probe 不可执行（插件导出会失败）"
+if [[ "$include_tui" == "1" ]]; then
+  [[ -x "$extract/usr/lib/yeban/yeban-tui" ]] || die "解开后 yeban-tui 不可执行"
+  [[ "$(readlink "$extract/usr/bin/yeban-tui")" == "../lib/yeban/yeban-tui" ]] \
+    || die "/usr/bin/yeban-tui 软链指向不对"
+fi
 [[ -L "$extract/usr/bin/yeban" ]] || die "解开后 /usr/bin/yeban 不是软链"
 [[ "$(readlink "$extract/usr/bin/yeban")" == "../lib/yeban/yeban-app" ]] \
   || die "/usr/bin/yeban 软链指向不对: $(readlink "$extract/usr/bin/yeban")"
@@ -300,6 +325,10 @@ if [[ "${YEBAN_PKG_INSTALL_TEST:-}" == "1" ]]; then
     "yeban-app $version"|"yeban-app $version+"*) ;;
     *) die "实装后 --version '$got' != 'yeban-app $version[+...]'" ;;
   esac
+  if [[ "$include_tui" == "1" ]]; then
+    /usr/lib/yeban/yeban-tui --help >/dev/null \
+      || die "实装后 yeban-tui --help 跑不起来"
+  fi
   sudo dpkg -r yeban
   echo "[pkg-deb] 实装验证通过 (已卸载)"
 fi

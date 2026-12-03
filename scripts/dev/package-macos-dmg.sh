@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 把 workflow 已生成的 stage 目录里的 yeban-app + yeban-plugin-probe
-# (与 tar.gz 同一份) 装配成
+# (与 tar.gz 同一份; stage 里有 yeban-tui 时也随 .app 带上, 见下) 装配成
 # Yeban.app (复用 scripts/dev/bundle-macos.sh), 再打成 macOS .dmg 安装包。
 #
 # 用法:
@@ -117,6 +117,12 @@ trap cleanup EXIT
 dmgroot="$work/dmgroot"
 mkdir -p "$dmgroot"
 step "装配 Yeban.app (bundle-macos.sh, 二进制 = stage/yeban-app)"
+# T-FIX-2005122：yeban-tui 条件纳入 —— stage 里有才随 .app 带上（nightly 的
+# stage 一定有；release 的 staging 没有，缺了不许让本脚本红）。bundle-macos.sh
+# 只在 YEBAN_BUNDLE_TUI_BINARY 给定时装入，见该脚本头部。
+if [[ -x "$stage_dir/yeban-tui" ]]; then
+  export YEBAN_BUNDLE_TUI_BINARY="$stage_dir/yeban-tui"
+fi
 YEBAN_BUNDLE_BINARY="$stage_dir/yeban-app" \
 YEBAN_BUNDLE_PROBE_BINARY="$stage_dir/yeban-plugin-probe" \
 YEBAN_BUNDLE_OUT="$dmgroot/Yeban.app" \
@@ -164,6 +170,10 @@ mounted=1
 [[ -d "$mount/Yeban.app" ]] || die "DMG 里没有 Yeban.app"
 [[ -x "$mount/Yeban.app/Contents/MacOS/yeban-plugin-probe" ]] \
   || die "DMG 的 Yeban.app 里缺可执行的 yeban-plugin-probe（含插件工程导出会失败）"
+if [[ -n "${YEBAN_BUNDLE_TUI_BINARY:-}" ]]; then
+  [[ -x "$mount/Yeban.app/Contents/MacOS/yeban-tui" ]] \
+    || die "DMG 的 Yeban.app 里缺可执行的 yeban-tui（终端界面未随包发布）"
+fi
 [[ -L "$mount/Applications" ]] || die "DMG 里没有 Applications 软链"
 codesign --verify --deep --strict --verbose=2 "$mount/Yeban.app"
 if [[ "${YEBAN_PKG_SKIP_RUN:-}" == "1" ]]; then

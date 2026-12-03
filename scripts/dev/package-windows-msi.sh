@@ -16,6 +16,9 @@
 #   注册卸载项、MajorUpgrade 就地升级。perMachine, 需要管理员权限安装 ——
 #   桌面 DAW 的常态。BUILD-INFO.txt 与 Linux 包字段一致 (commit / rustc /
 #   features / sha256), 用于确认 nightly 构建来源。
+#   yeban-tui.exe 是条件纳入 (T-FIX-2005122): stage 里有才装, 没有就跳过 ——
+#   本脚本与 release.yml 共用, release 的 staging 不含 yeban-tui, 强制要求
+#   会让 release 构建红。开关经 WiX 预处理变量 YEBAN_INCLUDE_TUI 传入 .wxs。
 #
 # 工具来源 (仓库纪律: 只用发行版工具, 不下随机二进制):
 #   PATH 里有现成的就用; 没有就 `choco install wixtoolset -y` (Chocolatey 是
@@ -36,6 +39,7 @@
 #   Start-Process -Wait 调用 (msiexec 本体不等完成, 裸调会假绿) ——
 #   断言 yeban-app.exe / yeban-mcp.exe / yeban-plugin-probe.exe / BUILD-INFO.txt
 #   落地, 再跑解出的 yeban-app.exe --version 与清单版本逐字对账;
+#   yeban-tui.exe 在 stage 里有时也断言落地, 且与 BUILD-INFO 的 sha256(yeban-tui) 对账;
 #   BUILD-INFO.txt 必须与 stage 源文件逐字相同 (即与 Linux tar.gz 里的构建元数据
 #   同源), 且其中 sha256(yeban-plugin-probe) 必须与落地探针的实算哈希一致。
 #
@@ -126,6 +130,23 @@ print(f"[pkg-msi] 探针哈希与 BUILD-INFO 一致: {actual}")
 PY
 }
 
+# T-FIX-2005122：与探针同一口径；只在 stage 里有 yeban-tui.exe 时调用。
+assert_tui_sha256() {
+  local stage="$1" installed_dir="$2"
+  python3 - "$stage/BUILD-INFO.txt" "$installed_dir/yeban-tui.exe" <<'PY'
+import hashlib, pathlib, sys
+info = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+declared = [line.split(":", 1)[1].strip() for line in info
+            if line.startswith("sha256(yeban-tui):")]
+if len(declared) != 1:
+    raise SystemExit("BUILD-INFO.txt 必须恰有一行 sha256(yeban-tui)")
+actual = hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes()).hexdigest()
+if actual != declared[0]:
+    raise SystemExit(f"yeban-tui 哈希不一致: {actual} != {declared[0]}")
+print(f"[pkg-msi] yeban-tui 哈希与 BUILD-INFO 一致: {actual}")
+PY
+}
+
 assert_same_bytes() {
   python3 - "$1" "$2" <<'PY'
 import pathlib, sys
@@ -161,6 +182,13 @@ for f in yeban-app.exe yeban-mcp.exe yeban-plugin-probe.exe LICENSE BUILD-INFO.t
   [[ -f "$stage_dir/$f" ]] || die "stage 目录缺 $f: $stage_dir"
 done
 validate_build_info "$stage_dir/BUILD-INFO.txt"
+# T-FIX-2005122：yeban-tui 条件纳入 —— stage 里有才装进 MSI（nightly 的 stage
+# 一定有；release 的 staging 没有，缺了不许让本脚本红）。开关以 WiX 预处理变量
+# YEBAN_INCLUDE_TUI 传给 .wxs（v4 与 v3 皆用 -d 定义，见下）。
+include_tui=false
+if [[ -f "$stage_dir/yeban-tui.exe" ]]; then
+  include_tui=true
+fi
 
 version="$(read_version)"
 [[ -n "$version" ]] || die "版本解析为空"
@@ -222,9 +250,9 @@ if [[ -n "$WIX4" ]]; then
     "$repo_root/resources/windows/yeban.wxs" > "$work/yeban.wxs"
   grep -q -- "$msi_version" "$work/yeban.wxs" || die ".wxs 版本占位符替换失败"
   step "wix build → $out_dir/$name.msi"
-  if ! "$WIX4" build -arch x64 -d "SourceDir=$src_win" -o "$out_win" "$(cygpath -w "$work/yeban.wxs")"; then
+  if ! "$WIX4" build -arch x64 -d "SourceDir=$src_win" -d "YEBAN_INCLUDE_TUI=$include_tui" -o "$out_win" "$(cygpath -w "$work/yeban.wxs")"; then
     echo "[pkg-msi] 首次 build 失败, 带 -acceptEula wix0001 重试一次 (WiX v5+ 的 EULA 门)"
-    "$WIX4" build -acceptEula wix0001 -arch x64 -d "SourceDir=$src_win" -o "$out_win" "$(cygpath -w "$work/yeban.wxs")" \
+    "$WIX4" build -acceptEula wix0001 -arch x64 -d "SourceDir=$src_win" -d "YEBAN_INCLUDE_TUI=$include_tui" -o "$out_win" "$(cygpath -w "$work/yeban.wxs")" \
       || die "wix build 两次都失败 (原因见上面输出)"
   fi
 else
@@ -236,7 +264,7 @@ else
     "$repo_root/resources/windows/yeban-v3.wxs" > "$work/yeban.wxs"
   grep -q -- "$msi_version" "$work/yeban.wxs" || die ".wxs 版本占位符替换失败"
   step "candle + light → $out_dir/$name.msi"
-  ( cd "$work" && "$CANDLE" -arch x64 -d"SourceDir=$src_win" yeban.wxs \
+  ( cd "$work" && "$CANDLE" -arch x64 -d"SourceDir=$src_win" -d"YEBAN_INCLUDE_TUI=$include_tui" yeban.wxs \
       && "$LIGHT" -o "$out_win" yeban.wixobj ) \
     || die "candle/light 失败 (原因见上面输出)"
 fi
@@ -258,6 +286,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass \
 [[ -f "$admin_dir/Yeban/yeban-app.exe" ]] || die "管理安装后 yeban-app.exe 没落地: $admin_dir/Yeban"
 [[ -f "$admin_dir/Yeban/yeban-mcp.exe" ]] || die "管理安装后 yeban-mcp.exe 没落地: $admin_dir/Yeban"
 [[ -f "$admin_dir/Yeban/yeban-plugin-probe.exe" ]] || die "管理安装后 yeban-plugin-probe.exe 没落地（含插件工程导出会失败）: $admin_dir/Yeban"
+if [[ "$include_tui" == "true" ]]; then
+  [[ -f "$admin_dir/Yeban/yeban-tui.exe" ]] || die "管理安装后 yeban-tui.exe 没落地: $admin_dir/Yeban"
+  assert_tui_sha256 "$stage_abs" "$admin_dir/Yeban" \
+    || die "MSI 内 yeban-tui 与 BUILD-INFO 哈希不一致 (终端界面缺失或被改写)"
+fi
 [[ -f "$admin_dir/Yeban/BUILD-INFO.txt" ]] || die "管理安装后 BUILD-INFO.txt 没落地: $admin_dir/Yeban"
 # T-FIX-852：内置音源清单必须随 MSI 落地，且与仓库清单逐字节相同。
 [[ -f "$admin_dir/Yeban/assets/samples/manifest.json" ]] || die "管理安装后 assets/samples/manifest.json 没落地: $admin_dir/Yeban"

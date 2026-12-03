@@ -17,6 +17,10 @@
 #   YEBAN_BUNDLE_PROBE_BINARY  插件隔离探针 (yeban-plugin-probe); 给定时必须可执行,
 #                          会装到 Contents/MacOS/ 与 app 同目录。打包线必给, 本机
 #                          裸跑可不给 (不给就不装; 含插件工程导出会报未隔离)。
+#   YEBAN_BUNDLE_TUI_BINARY    终端界面 (yeban-tui); 给定时必须可执行, 会装到
+#                          Contents/MacOS/yeban-tui, 与探针同一口径。打包线在
+#                          stage 里有 yeban-tui 时给 (T-FIX-2005122); 不给就不装,
+#                          release 的 bundle 不变。
 #   YEBAN_BUNDLE_OUT       bundle 输出路径 (缺省 $repo/target/Yeban.app)。
 #   YEBAN_BUNDLE_SKIP_SMOKE=1
 #                          跳过第 7 步的包内二进制冒烟 (交叉腿: 在 arm64 runner
@@ -113,6 +117,12 @@ if [[ -n "${YEBAN_BUNDLE_PROBE_BINARY:-}" ]]; then
   [[ -x "$probe_binary" ]] || die "YEBAN_BUNDLE_PROBE_BINARY 不存在或不可执行: $probe_binary"
   install -m 0755 "$probe_binary" "$bundle/Contents/MacOS/yeban-plugin-probe"
   step "随包装入插件探针: $probe_binary"
+fi
+if [[ -n "${YEBAN_BUNDLE_TUI_BINARY:-}" ]]; then
+  tui_binary="$YEBAN_BUNDLE_TUI_BINARY"
+  [[ -x "$tui_binary" ]] || die "YEBAN_BUNDLE_TUI_BINARY 不存在或不可执行: $tui_binary"
+  install -m 0755 "$tui_binary" "$bundle/Contents/MacOS/yeban-tui"
+  step "随包装入终端界面: $tui_binary"
 fi
 cp "$template" "$bundle/Contents/Info.plist"
 plist="$bundle/Contents/Info.plist"

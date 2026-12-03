@@ -12,6 +12,8 @@
   candle 的 `-d SourceDir=<stage 目录>` 传入; 元数据只用 ASCII (codepage 无实证)。
   stage 目录与 tar.gz 同一份: yeban-app.exe / yeban-mcp.exe /
   yeban-plugin-probe.exe / LICENSE / BUILD-INFO.txt。
+  yeban-tui.exe 条件纳入 (T-FIX-2005122): 打包脚本以 `-d YEBAN_INCLUDE_TUI=
+  true|false` 传入预处理变量; true 时 cmp.Tui 组件才编译进 MSI。
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Id="*" Name="Yeban" Language="1033" Version="__YEBAN_VERSION__"
@@ -39,6 +41,15 @@
           <Component Id="cmp.PluginProbe" Guid="{A7C3E1F2-9B4D-4E6A-8C1F-2D5B7E9A3C61}">
             <File Id="fil.PluginProbe" Source="$(var.SourceDir)\yeban-plugin-probe.exe" KeyPath="yes" />
           </Component>
+          <!-- T-FIX-2005122：终端界面独立成组件（新 GUID），随 nightly 包发布。
+               条件纳入：只在打包脚本传 YEBAN_INCLUDE_TUI=true 时编译进 MSI
+               （nightly 的 stage 有 yeban-tui.exe；release 的 staging 没有，
+               强制要求会让 release 构建红）。 -->
+          <?if $(var.YEBAN_INCLUDE_TUI) = "true" ?>
+          <Component Id="cmp.Tui" Guid="{1D3BD20B-2FB6-42B2-B1CE-6DC0F67D0CE1}">
+            <File Id="fil.YebanTui" Source="$(var.SourceDir)\yeban-tui.exe" KeyPath="yes" />
+          </Component>
+          <?endif ?>
           <!-- T-FIX-2003114：官方 demo 封面随 MSI 落到 exe 旁 assets/demo-covers，
                选择页打开即显示真实封面（runtime 的 assets 根是 exe/../assets）。 -->
           <Directory Id="AssetsFolder" Name="assets">
@@ -82,6 +93,9 @@
       <ComponentRef Id="cmp.BuiltinManifest" />
       <ComponentRef Id="cmp.BuildInfo" />
       <ComponentRef Id="cmp.PluginProbe" />
+    <?if $(var.YEBAN_INCLUDE_TUI) = "true" ?>
+    <ComponentRef Id="cmp.Tui" />
+    <?endif ?>
       <ComponentRef Id="cmp.StartMenuShortcut" />
     </Feature>
   </Product>
