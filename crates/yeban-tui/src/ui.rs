@@ -1096,7 +1096,7 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
                 }
                 None if app.view == View::Session => {
                     format!(
-                        "-- SESSION -- j/k 选场景 · Enter 启动 · F6 回编曲 · Space 播放 · : 命令{count}"
+                        "-- SESSION -- j/k 选场景 · i 改名 · Del 删 · F6 回编曲 · Space 播放 · :scene{count}"
                     )
                 }
                 None => format!(

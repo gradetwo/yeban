@@ -831,6 +831,8 @@ enum RenameTarget {
     Track(EntityId),
     /// 片段池条目名（`Op::SetClipName`，三期新增）。
     Clip(EntityId),
+    /// Session 场景名（`Op::SetScene`，T-FIX-2002074）。
+    Scene(EntityId),
 }
 
 /// 当前墙钟（毫秒，Unix 纪元）：撤销会话的提交时间戳来源（与 GUI 同一口径，
@@ -5375,6 +5377,199 @@ impl App {
         flag.load(Ordering::Relaxed)
     }
 
+    pub fn selected_scene(&self) -> Option<&SceneV3> {
+        let count = self.project.scenes.len();
+        if count == 0 {
+            return None;
+        }
+        let idx = self.scene_selected.min(count - 1);
+        self.project.scenes.values().nth(idx)
+    }
+
+    fn delete_selected_scene(&mut self) {
+        let Some(scene) = self.selected_scene().cloned() else {
+            self.log_line("当前没有可删除的场景".to_owned());
+            return;
+        };
+        let scene_id = scene.id;
+        let name = scene.name.clone();
+        self.commit_edit(
+            "tui: remove scene",
+            vec![Op::RemoveScene {
+                scene_id,
+                previous_scene: scene,
+            }],
+            &format!("已删除场景「{name}」"),
+        );
+        let remaining = self.project.scenes.len();
+        self.scene_selected = self.scene_selected.min(remaining.saturating_sub(1));
+    }
+
+    fn command_scene(&mut self, rest: &str) {
+        let trimmed = rest.trim();
+        if trimmed.is_empty() || trimmed == "list" {
+            if self.project.scenes.is_empty() {
+                self.log_line("本工程没有场景（用法：:scene add <名称> [BPM]）".to_owned());
+                return;
+            }
+            let selected = self.scene_selected.min(self.project.scenes.len() - 1);
+            let lines: Vec<String> = self
+                .project
+                .scenes
+                .values()
+                .enumerate()
+                .map(|(i, s)| {
+                    let mark = if i == selected { "▸" } else { " " };
+                    match s.tempo {
+                        Some(bpm) => format!("{mark} {}. {} ({bpm:.0} BPM)", i + 1, s.name),
+                        None => format!("{mark} {}. {}", i + 1, s.name),
+                    }
+                })
+                .collect();
+            for line in lines {
+                self.log_line(line);
+            }
+            return;
+        }
+        let (sub, arg) = match trimmed.split_once(char::is_whitespace) {
+            Some((cmd, rest)) => (cmd, rest.trim()),
+            None => (trimmed, ""),
+        };
+        match sub {
+            "add" | "new" => {
+                if arg.is_empty() {
+                    self.log_line("用法：:scene add <名称> [BPM]".to_owned());
+                    return;
+                }
+                let (name, tempo) = match arg.rsplit_once(char::is_whitespace) {
+                    Some((prefix, tail)) if !prefix.trim().is_empty() => {
+                        if let Ok(bpm) = tail.parse::<f64>() {
+                            if !bpm.is_finite() || !(MIN_BPM..=MAX_BPM).contains(&bpm) {
+                                self.log_line(format!(
+                                    "场景速度越界：BPM 须为 {MIN_BPM:.0}..={MAX_BPM:.0} 之间的有限值"
+                                ));
+                                return;
+                            }
+                            (prefix.trim().to_owned(), Some(bpm))
+                        } else {
+                            (arg.to_owned(), None)
+                        }
+                    }
+                    _ => (arg.to_owned(), None),
+                };
+                let scene_id = EntityId::new();
+                let new_scene = SceneV3 {
+                    id: scene_id,
+                    name: name.clone(),
+                    tempo,
+                    color: None,
+                    slots: std::collections::BTreeMap::new(),
+                };
+                let msg = match tempo {
+                    Some(bpm) => format!("已新建场景「{name}」（{bpm:.0} BPM）"),
+                    None => format!("已新建场景「{name}」"),
+                };
+                self.commit_edit(
+                    "tui: add scene",
+                    vec![Op::SetScene {
+                        scene_id,
+                        old_scene: None,
+                        new_scene,
+                    }],
+                    &msg,
+                );
+                if let Some(pos) = self.project.scenes.keys().position(|id| *id == scene_id) {
+                    self.scene_selected = pos;
+                }
+            }
+            "rename" => {
+                if arg.is_empty() {
+                    self.log_line("用法：:scene rename <新名称>".to_owned());
+                    return;
+                }
+                let Some(old) = self.selected_scene().cloned() else {
+                    self.log_line("当前没有可改名的场景".to_owned());
+                    return;
+                };
+                let new_name = arg.to_owned();
+                if old.name == new_name {
+                    self.log_line(format!("场景名未变：「{new_name}」"));
+                    return;
+                }
+                let scene_id = old.id;
+                let mut new_scene = old.clone();
+                new_scene.name = new_name.clone();
+                self.commit_edit(
+                    "tui: rename scene",
+                    vec![Op::SetScene {
+                        scene_id,
+                        old_scene: Some(old),
+                        new_scene,
+                    }],
+                    &format!("场景改名为「{new_name}」"),
+                );
+            }
+            "tempo" => {
+                if arg.is_empty() {
+                    self.log_line(format!(
+                        "用法：:scene tempo <BPM|clear>（{MIN_BPM:.0}..={MAX_BPM:.0}）"
+                    ));
+                    return;
+                }
+                let next_tempo = if matches!(arg, "clear" | "none" | "off") {
+                    None
+                } else {
+                    match arg.parse::<f64>() {
+                        Ok(bpm) if bpm.is_finite() && (MIN_BPM..=MAX_BPM).contains(&bpm) => {
+                            Some(bpm)
+                        }
+                        Ok(_) => {
+                            self.log_line(format!(
+                                "场景速度越界：BPM 须为 {MIN_BPM:.0}..={MAX_BPM:.0} 之间的有限值"
+                            ));
+                            return;
+                        }
+                        Err(_) => {
+                            self.log_line(format!(
+                                "用法：:scene tempo <BPM|clear>（{MIN_BPM:.0}..={MAX_BPM:.0}）"
+                            ));
+                            return;
+                        }
+                    }
+                };
+                let Some(old) = self.selected_scene().cloned() else {
+                    self.log_line("当前没有可设速度的场景".to_owned());
+                    return;
+                };
+                let scene_id = old.id;
+                let mut new_scene = old.clone();
+                new_scene.tempo = next_tempo;
+                let msg = match next_tempo {
+                    Some(bpm) => format!("场景「{}」速度设为 {bpm:.0} BPM", old.name),
+                    None => format!("场景「{}」速度已清除（跟随工程）", old.name),
+                };
+                self.commit_edit(
+                    "tui: set scene tempo",
+                    vec![Op::SetScene {
+                        scene_id,
+                        old_scene: Some(old),
+                        new_scene,
+                    }],
+                    &msg,
+                );
+            }
+            "del" | "rm" | "remove" => {
+                self.delete_selected_scene();
+            }
+            _ => {
+                self.log_line(
+                    "用法：:scene [list | add <名称> [BPM] | rename <新名称> | tempo <BPM|clear> | del]"
+                        .to_owned(),
+                );
+            }
+        }
+    }
+
     // ------------------------------------------------------------------
     // 轨道高度（每轨基准 + 全局乘子）—— T-FIX-76 第 2 项
     // ------------------------------------------------------------------
@@ -7506,6 +7701,7 @@ impl App {
                     Some(ListView::Automation { .. }) => self.remove_automation_point_at_cursor(),
                     Some(ListView::Browser { .. }) => self.delete_selected_browser_device(),
                     None => match self.focus {
+                        Pane::Grid if self.view == View::Session => self.delete_selected_scene(),
                         Pane::Grid => self.delete_clip_at_cursor(),
                         Pane::Tracks => self.delete_selected_track(),
                         Pane::Inspector => {
@@ -7539,6 +7735,17 @@ impl App {
     }
 
     fn begin_rename(&mut self) {
+        if self.focus == Pane::Grid && self.view == View::Session {
+            let Some(scene) = self.selected_scene().cloned() else {
+                self.log_line("当前没有可改名的场景".to_owned());
+                return;
+            };
+            self.rename = Some(scene.name);
+            self.rename_target = Some(RenameTarget::Scene(scene.id));
+            self.mode = Mode::Insert;
+            self.log_line("场景改名中：Ctrl+U 清空 · Enter 提交 · Esc 取消".to_owned());
+            return;
+        }
         if self.focus == Pane::Grid {
             // 三期：片段网格焦点下改的是光标处片段的池条目名
             // （`Op::SetClipName`；二期时此处只有轨道改名、片段改名未接）。
@@ -7608,6 +7815,23 @@ impl App {
                                     &format!("片段改名为「{trimmed}」"),
                                 );
                             }
+                        }
+                    }
+                    Some(RenameTarget::Scene(scene_id)) => {
+                        if let Some(old) = self.project.scenes.get(&scene_id).cloned()
+                            && old.name != trimmed
+                        {
+                            let mut new_scene = old.clone();
+                            new_scene.name = trimmed.clone();
+                            self.commit_edit(
+                                "tui: set scene name",
+                                vec![Op::SetScene {
+                                    scene_id,
+                                    old_scene: Some(old),
+                                    new_scene,
+                                }],
+                                &format!("场景改名为「{trimmed}」"),
+                            );
                         }
                     }
                     None => {}
@@ -8045,6 +8269,7 @@ impl App {
             "instrument" => self.command_instrument(rest),
             "sfz" => self.command_sfz(rest),
             "effect" => self.command_effect(rest),
+            "scene" => self.command_scene(rest),
             "view" => {
                 // :view session|arrangement —— 与 F5/F6 同一落点（View 白名单同一个）。
                 match rest {
@@ -9970,5 +10195,68 @@ mod tests {
             lister.log
         );
         assert!(lister.project_path.is_none());
+    }
+
+    #[test]
+    fn session_view_navigation_rename_delete_and_scene_commands_work_and_undo() {
+        let mut app = App::with_project(yeban_model::samples::demo_project()).expect("demo app");
+        app.set_view(View::Session);
+        app.focus = Pane::Grid;
+        assert_eq!(app.view(), View::Session);
+        let initial_scenes = app.project.scenes.len();
+        assert!(
+            initial_scenes >= 2,
+            "demo project must have multiple scenes"
+        );
+
+        // j / k / G / gg navigate scene_selected in Session view
+        assert_eq!(app.scene_selected, 0);
+        app.apply_motion(ViMotion::TrackDown, 1);
+        assert_eq!(app.scene_selected, 1);
+        app.apply_motion(ViMotion::TrackUp, 1);
+        assert_eq!(app.scene_selected, 0);
+        app.apply_motion(ViMotion::Last, 1);
+        assert_eq!(app.scene_selected, initial_scenes - 1);
+        app.apply_motion(ViMotion::First, 1);
+        assert_eq!(app.scene_selected, 0);
+
+        // :scene add creates a new scene with optional tempo and selects it
+        app.execute_command("scene add Bridge 128");
+        assert_eq!(app.project.scenes.len(), initial_scenes + 1);
+        let added = app.selected_scene().expect("added scene selected").clone();
+        assert_eq!(added.name, "Bridge");
+        assert_eq!(added.tempo, Some(128.0));
+
+        // :scene tempo updates and clears tempo
+        app.execute_command("scene tempo 132");
+        assert_eq!(app.selected_scene().and_then(|s| s.tempo), Some(132.0));
+        app.execute_command("scene tempo clear");
+        assert_eq!(app.selected_scene().and_then(|s| s.tempo), None);
+
+        // i -> Insert rename updates selected scene and u undoes
+        app.begin_rename();
+        assert_eq!(app.mode, Mode::Insert);
+        app.rename = Some("Chorus".to_owned());
+        app.handle_insert_key(KeyEvent::from(KeyCode::Enter));
+        assert_eq!(app.mode, Mode::Normal);
+        assert_eq!(
+            app.selected_scene().map(|s| s.name.as_str()),
+            Some("Chorus")
+        );
+        app.undo(1);
+        assert_eq!(
+            app.selected_scene().map(|s| s.name.as_str()),
+            Some("Bridge")
+        );
+
+        // DeleteSelection removes selected scene and undo restores it
+        app.dispatch_gui_action(Action::DeleteSelection);
+        assert_eq!(app.project.scenes.len(), initial_scenes);
+        app.undo(1);
+        assert_eq!(app.project.scenes.len(), initial_scenes + 1);
+
+        // :scene list logs scenes without error
+        app.execute_command("scene list");
+        assert!(app.log.iter().any(|l| l.contains("Bridge")));
     }
 }
