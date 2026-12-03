@@ -1317,7 +1317,7 @@ pub enum Action {
     /// `Cmd/Ctrl+Shift+B`: 打开**统一浏览器**（音色/采样/预设/效果链/位置一个入口，
     /// Logic Pro 13 的 `B` 对齐）。裸 `b` 已被铅笔工具占用，故走带修饰的组合键。
     ToggleBrowser,
-    /// `A`: 展开/收起自动化泳道显示 (Logic Pro `A` 对齐)。
+    /// `Cmd/Ctrl+Shift+A`: 展开/收起自动化泳道显示。裸 `A` 未绑定，保持放行。
     ToggleAutomation,
     /// `C`: 走带循环区 (Cycle/Loop) 开关 (Logic Pro `C` 对齐)。
     ToggleCycle,

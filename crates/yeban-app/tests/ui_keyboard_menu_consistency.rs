@@ -94,9 +94,11 @@ fn save_as_is_wired_from_menu_to_host() {
 fn menu_labels_use_cross_platform_prefix() {
     let app = code_lines(APP);
     for line in app.lines().filter(|l| l.contains("MenuItem")) {
+        let platform_fold =
+            line.contains("Tokens.is-macos") && line.contains("Cmd+") && line.contains("Ctrl+");
         assert!(
-            !line.contains("(Ctrl+") && !line.contains("⇧⌘"),
-            "菜单项仍写死单平台快捷键：{line}"
+            (!line.contains("(Ctrl+") || platform_fold) && !line.contains("⇧⌘"),
+            "菜单项仍写死单平台快捷键（既不是 `Cmd/Ctrl+`，也不是 Cmd/Ctrl 平台折叠）：{line}"
         );
     }
     assert!(
@@ -181,4 +183,31 @@ fn trigger_shortcut_no_longer_duplicates_function_key_handling() {
 fn aether_contract_declarations_are_preserved() {
     assert!(APP.contains("callback accept-ai-proposal("));
     assert!(HOST.contains("on_accept_ai_proposal"));
+}
+
+/// T-FIX-2003161：自动化泳道菜单与 `Action::ToggleAutomation` 文档必须对齐真实绑定。
+#[test]
+fn automation_lane_menu_and_action_doc_match_the_real_binding() {
+    assert!(
+        APP.contains("Tokens.is-macos ? @tr(\"显示 / 隐藏自动化泳道 (Cmd+Shift+A)\") : @tr(\"显示 / 隐藏自动化泳道 (Ctrl+Shift+A)\")"),
+        "自动化泳道菜单必须按平台显示真实快捷键"
+    );
+    assert!(
+        !APP.contains("显示 / 隐藏自动化泳道 (A)"),
+        "菜单不得再承诺不存在的裸 A"
+    );
+    assert!(
+        INPUT.contains(
+            "(Key::Character('a'), true, false) => Resolution::Action(Action::ToggleAutomation)"
+        ),
+        "真实绑定必须是 command+A"
+    );
+    assert!(
+        INPUT.contains("/// `Cmd/Ctrl+Shift+A`: 展开/收起自动化泳道显示"),
+        "Action 文档必须写真实快捷键"
+    );
+    assert!(
+        !INPUT.contains("/// `A`: 展开/收起自动化泳道显示"),
+        "Action 文档不得再写裸 A"
+    );
 }
