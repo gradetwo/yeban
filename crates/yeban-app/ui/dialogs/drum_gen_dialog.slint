@@ -123,7 +123,7 @@ export component DrumGenDialog inherits Rectangle {
             height: Math.max(Tokens.modal-inset, Math.min(520px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
-            background: Tokens.bg-panel;
+            background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
             border-radius: Tokens.radius-lg;
             border-width: 1px;
             border-color: Tokens.gold-deep;
@@ -149,7 +149,7 @@ export component DrumGenDialog inherits Rectangle {
                 y: Tokens.space-4;
                 width: 24px;
                 height: 24px;
-                background: Tokens.bg-void;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                 border-radius: Tokens.radius-sm;
                 accessible-role: button;
                 accessible-id: "drum-gen-close-button";
@@ -210,7 +210,7 @@ export component DrumGenDialog inherits Rectangle {
                 y: 72px + Math.floor(row.style-index / 2) * 39px;
                 width: 132px;
                 height: 38px;
-                background: row.style-index == root.style-index ? Tokens.bg-raised : Tokens.bg-void;
+                background: Tokens.texture-physical ? (row.style-index == root.style-index ? Tokens.raised-brush : Tokens.void-brush) : (row.style-index == root.style-index ? Tokens.bg-raised : Tokens.bg-void);
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
                 border-color: row.style-index == root.style-index ? Tokens.gold : Tokens.gold-deep;
@@ -475,7 +475,7 @@ export component DrumGenDialog inherits Rectangle {
                 y: 266px;
                 width: 160px;
                 height: 32px;
-                background: Tokens.bg-raised;
+                background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
                 border-color: Tokens.gold;
@@ -542,7 +542,7 @@ export component DrumGenDialog inherits Rectangle {
                 y: 332px;
                 width: 160px;
                 height: 32px;
-                background: Tokens.bg-raised;
+                background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
                 border-color: Tokens.gold;

@@ -34,7 +34,7 @@ export component ConfirmDialogButton inherits Rectangle {
     horizontal-stretch: 0;
     vertical-stretch: 0;
 
-    background: root.primary ? Tokens.gold-bright : Tokens.bg-void;
+    background: Tokens.texture-physical ? (root.primary ? Tokens.gold-bright : Tokens.void-brush) : (root.primary ? Tokens.gold-bright : Tokens.bg-void);
     border-radius: Tokens.radius-sm;
 
     accessible-role: button;

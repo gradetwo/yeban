@@ -40,7 +40,7 @@ export component ManualDialog inherits Rectangle {
         height: Math.max(Tokens.modal-inset, Math.min(620px, root.height - Tokens.modal-inset * 2));
         x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
         y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
-        background: Tokens.bg-panel;
+        background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
         border-radius: Tokens.radius-lg;
         border-width: 1px;
         border-color: Tokens.gold-deep;
@@ -65,7 +65,7 @@ export component ManualDialog inherits Rectangle {
             y: Tokens.space-4;
             width: 24px;
             height: 24px;
-            background: Tokens.bg-void;
+            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
             border-radius: Tokens.radius-sm;
             accessible-role: button;
             accessible-id: "help-manual-close-button";
@@ -92,7 +92,7 @@ export component ManualDialog inherits Rectangle {
             y: 48px;
             width: 188px;
             height: parent.height - 64px;
-            background: Tokens.bg-panel-alt;
+            background: Tokens.texture-physical ? (Tokens.panel-alt-brush) : (Tokens.bg-panel-alt);
             border-radius: Tokens.radius-md;
 
             VerticalLayout {
@@ -103,7 +103,7 @@ export component ManualDialog inherits Rectangle {
 
                 for title[i] in root.chapters: Rectangle {
                     height: 28px;
-                    background: i == root.chapter-index ? Tokens.bg-raised : transparent;
+                    background: Tokens.texture-physical ? (i == root.chapter-index ? Tokens.raised-brush : transparent) : (i == root.chapter-index ? Tokens.bg-raised : transparent);
                     border-radius: Tokens.radius-sm;
                     accessible-role: button;
                     accessible-id: "help-manual-chapter-" + i;

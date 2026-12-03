@@ -38,7 +38,7 @@ export component LessonsDrawer inherits Rectangle {
     callback exit-lesson();
     callback close();
 
-    background: Tokens.bg-panel;
+    background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
     border-width: 1px;
     border-color: Tokens.gold-deep;
     clip: true;
@@ -52,7 +52,7 @@ export component LessonsDrawer inherits Rectangle {
         y: 0;
         width: parent.width;
         height: 36px;
-        background: Tokens.bg-panel-alt;
+        background: Tokens.texture-physical ? (Tokens.panel-alt-brush) : (Tokens.bg-panel-alt);
 
         UiTitleText {
             x: Tokens.space-4;
@@ -69,7 +69,7 @@ export component LessonsDrawer inherits Rectangle {
             y: 8px;
             width: 20px;
             height: 20px;
-            background: Tokens.bg-void;
+            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
             border-radius: Tokens.radius-sm;
             accessible-role: button;
             accessible-id: "lessons-close-button";
@@ -100,7 +100,7 @@ export component LessonsDrawer inherits Rectangle {
 
         for row in root.rows: Rectangle {
             height: 76px;
-            background: Tokens.bg-panel-alt;
+            background: Tokens.texture-physical ? (Tokens.panel-alt-brush) : (Tokens.bg-panel-alt);
             border-radius: Tokens.radius-md;
             accessible-role: button;
             accessible-id: "lesson-row-" + row.lesson-id;
@@ -210,7 +210,7 @@ export component LessonsDrawer inherits Rectangle {
 
         Rectangle {
             height: 28px;
-            background: Tokens.bg-raised;
+            background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
             border-radius: Tokens.radius-sm;
             accessible-role: button;
             accessible-id: "lesson-exit-button";

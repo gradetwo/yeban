@@ -31,7 +31,7 @@ component SmallButton inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     width: 76px;
     height: 28px;
-    background: hit.has-hover ? (accent ? Tokens.accent : Tokens.bg-raised) : (accent ? Tokens.accent : Tokens.bg-control);
+    background: Tokens.texture-physical ? (hit.has-hover ? (accent ? Tokens.accent : Tokens.raised-brush) : (accent ? Tokens.accent : Tokens.raised-brush)) : (hit.has-hover ? (accent ? Tokens.accent : Tokens.bg-raised) : (accent ? Tokens.accent : Tokens.bg-control));
     border-color: accent ? Tokens.accent : Tokens.line;
     border-width: 1px;
     border-radius: 4px;
@@ -54,7 +54,7 @@ component Field inherits Rectangle {
     in property <string> a11y-id: "";
     in property <string> a11y-label: "";
     height: 28px;
-    background: Tokens.bg-control;
+    background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-control);
     border-color: Tokens.line;
     border-width: 1px;
     border-radius: 4px;
@@ -129,7 +129,7 @@ export component OtcpDialog inherits Rectangle {
             height: Math.max(Tokens.modal-inset, Math.min(520px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
-            background: Tokens.bg-panel;
+            background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
             border-color: Tokens.line-strong;
             border-width: 1px;
             border-radius: 8px;
@@ -316,7 +316,7 @@ export component OtcpDialog inherits Rectangle {
 
                 Rectangle {
                     height: 54px;
-                    background: Tokens.bg-panel-alt;
+                    background: Tokens.texture-physical ? (Tokens.panel-alt-brush) : (Tokens.bg-panel-alt);
                     border-color: Tokens.line;
                     border-width: 1px;
                     border-radius: 4px;
@@ -349,7 +349,7 @@ export component OtcpDialog inherits Rectangle {
                     accessible-role: region;
                     accessible-id: "otcp-notes-table";
                     accessible-label: @tr("OTCP 音符表");
-                    background: Tokens.bg-panel-alt;
+                    background: Tokens.texture-physical ? (Tokens.panel-alt-brush) : (Tokens.bg-panel-alt);
                     border-color: Tokens.line;
                     border-width: 1px;
                     border-radius: 4px;

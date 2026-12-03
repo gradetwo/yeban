@@ -177,7 +177,7 @@ export component SoundLibraryDialog inherits Rectangle {
             y: (root.height - Math.min(720px, root.height - 24px)) / 2;
             width: Math.min(820px, root.width - 32px);
             height: Math.min(720px, root.height - 24px);
-            background: Tokens.bg-panel;
+            background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
             border-radius: Tokens.radius-lg;
             border-width: 1px;
             border-color: Tokens.gold-deep;
@@ -245,7 +245,7 @@ export component SoundLibraryDialog inherits Rectangle {
                 y: 300px;
                 width: Math.max(140px, root.list-w - 84px - 320px);
                 height: 28px;
-                background: Tokens.bg-void;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                 border-radius: Tokens.radius-sm;
                 border-width: 1px;
                 border-color: Tokens.line;
@@ -293,7 +293,7 @@ export component SoundLibraryDialog inherits Rectangle {
                     y: i * 40px;
                     width: root.list-w;
                     height: 38px;
-                    background: Tokens.bg-raised;
+                    background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                     border-radius: Tokens.radius-md;
 
                     UiText {
@@ -371,7 +371,7 @@ export component SoundLibraryDialog inherits Rectangle {
                         y: 8px;
                         width: 92px;
                         height: 28px;
-                        background: Tokens.bg-void;
+                        background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                         border-radius: Tokens.radius-sm;
                         border-width: row-delete-focus.has-focus ? 2px : 1px;
                         border-color: row-delete-focus.has-focus ? Tokens.gold : Tokens.gold-deep;
@@ -428,14 +428,14 @@ export component SoundLibraryDialog inherits Rectangle {
                         y: 0;
                         width: 216px;
                         height: parent.height;
-                        background: Tokens.bg-panel;
+                        background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
 
                         Rectangle {
                             x: 0;
                             y: 8px;
                             width: 104px;
                             height: 28px;
-                            background: Tokens.bg-void;
+                            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                             border-radius: Tokens.radius-sm;
                             border-width: row-delete-confirm-focus.has-focus ? 2px : 1px;
                             border-color: row-delete-confirm-focus.has-focus ? Tokens.gold : Tokens.record-red;
@@ -491,7 +491,7 @@ export component SoundLibraryDialog inherits Rectangle {
                             y: 8px;
                             width: 92px;
                             height: 28px;
-                            background: Tokens.bg-void;
+                            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                             border-radius: Tokens.radius-sm;
                             border-width: row-delete-cancel-focus.has-focus ? 2px : 1px;
                             border-color: row-delete-cancel-focus.has-focus ? Tokens.gold : Tokens.gold-deep;
@@ -548,7 +548,7 @@ export component SoundLibraryDialog inherits Rectangle {
                         y: 8px;
                         width: 74px;
                         height: 28px;
-                        background: Tokens.bg-void;
+                        background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                         border-radius: Tokens.radius-sm;
                         border-width: 1px;
                         border-color: Tokens.gold-deep;
@@ -575,7 +575,7 @@ export component SoundLibraryDialog inherits Rectangle {
                         y: 8px;
                         width: 74px;
                         height: 28px;
-                        background: Tokens.bg-void;
+                        background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                         border-radius: Tokens.radius-sm;
                         border-width: row-doctor-focus.has-focus ? 2px : 1px;
                         border-color: row-doctor-focus.has-focus ? Tokens.gold : Tokens.gold-deep;
@@ -631,7 +631,7 @@ export component SoundLibraryDialog inherits Rectangle {
                         y: 8px;
                         width: 74px;
                         height: 28px;
-                        background: Tokens.bg-void;
+                        background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                         border-radius: Tokens.radius-sm;
                         border-width: row-doctor-cancel-focus.has-focus ? 2px : 1px;
                         border-color: row-doctor-cancel-focus.has-focus ? Tokens.gold : Tokens.gold-deep;
@@ -692,7 +692,7 @@ export component SoundLibraryDialog inherits Rectangle {
                         y: 0;
                         width: 472px;
                         height: parent.height;
-                        background: Tokens.bg-panel;
+                        background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
 
                         UiText {
                             x: 8px;
@@ -712,7 +712,7 @@ export component SoundLibraryDialog inherits Rectangle {
                             y: 8px;
                             width: 104px;
                             height: 28px;
-                            background: Tokens.bg-void;
+                            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                             border-radius: Tokens.radius-sm;
                             border-width: row-doctor-confirm-focus.has-focus ? 2px : 1px;
                             border-color: row-doctor-confirm-focus.has-focus ? Tokens.gold : Tokens.gold-deep;
@@ -766,7 +766,7 @@ export component SoundLibraryDialog inherits Rectangle {
                             y: 8px;
                             width: 92px;
                             height: 28px;
-                            background: Tokens.bg-void;
+                            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                             border-radius: Tokens.radius-sm;
                             border-width: row-doctor-decline-focus.has-focus ? 2px : 1px;
                             border-color: row-doctor-decline-focus.has-focus ? Tokens.gold : Tokens.gold-deep;
@@ -847,7 +847,7 @@ export component SoundLibraryDialog inherits Rectangle {
                 y: 300px;
                 width: 96px;
                 height: 28px;
-                background: Tokens.bg-raised;
+                background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                 border-radius: Tokens.radius-sm;
                 border-width: download-all-focus.has-focus ? 2px : 1px;
                 border-color: Tokens.gold;
@@ -900,7 +900,7 @@ export component SoundLibraryDialog inherits Rectangle {
                 y: 300px;
                 width: 92px;
                 height: 28px;
-                background: Tokens.bg-raised;
+                background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                 border-radius: Tokens.radius-sm;
                 border-width: catalog-retry-focus.has-focus ? 2px : 1px;
                 border-color: Tokens.gold;
@@ -994,7 +994,7 @@ export component SoundLibraryDialog inherits Rectangle {
                     y: i * 54px;
                     width: root.list-w;
                     height: 52px;
-                    background: Tokens.bg-raised;
+                    background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                     border-radius: Tokens.radius-md;
 
                     UiText {
@@ -1048,7 +1048,7 @@ export component SoundLibraryDialog inherits Rectangle {
                         y: 12px;
                         width: 92px;
                         height: 28px;
-                        background: Tokens.bg-void;
+                        background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                         border-radius: Tokens.radius-sm;
                         border-width: row-use-focus.has-focus ? 2px : 1px;
                         border-color: row-use-focus.has-focus ? Tokens.gold : Tokens.gold-deep;
@@ -1113,7 +1113,7 @@ export component SoundLibraryDialog inherits Rectangle {
                             y: 6px;
                             width: 170px;
                             height: 5px;
-                            background: Tokens.bg-void;
+                            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                             border-radius: 3px;
 
                             Rectangle {
@@ -1145,7 +1145,7 @@ export component SoundLibraryDialog inherits Rectangle {
                             y: 29px;
                             width: 96px;
                             height: 22px;
-                            background: Tokens.bg-raised;
+                            background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                             border-radius: Tokens.radius-sm;
                             border-width: 1px;
                             border-color: Tokens.gold;
@@ -1180,7 +1180,7 @@ export component SoundLibraryDialog inherits Rectangle {
                             y: 29px;
                             width: 96px;
                             height: 22px;
-                            background: Tokens.bg-raised;
+                            background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                             border-radius: Tokens.radius-sm;
                             border-width: 1px;
                             border-color: Tokens.gold;
@@ -1215,7 +1215,7 @@ export component SoundLibraryDialog inherits Rectangle {
                             y: 29px;
                             width: 68px;
                             height: 22px;
-                            background: Tokens.bg-void;
+                            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                             border-radius: Tokens.radius-sm;
                             border-width: 1px;
                             border-color: Tokens.gold-deep;
@@ -1251,7 +1251,7 @@ export component SoundLibraryDialog inherits Rectangle {
                         y: 12px;
                         width: 92px;
                         height: 28px;
-                        background: Tokens.bg-raised;
+                        background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                         border-radius: Tokens.radius-sm;
                         border-width: row-download-focus.has-focus ? 2px : 1px;
                         border-color: Tokens.gold;
@@ -1331,7 +1331,7 @@ export component SoundLibraryDialog inherits Rectangle {
                     y: -4px;
                     width: 96px;
                     height: 28px;
-                    background: Tokens.bg-raised;
+                    background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                     border-radius: Tokens.radius-sm;
                     border-width: cancel-focus.has-focus ? 2px : 1px;
                     border-color: Tokens.gold;
@@ -1385,7 +1385,7 @@ export component SoundLibraryDialog inherits Rectangle {
                     y: -4px;
                     width: 96px;
                     height: 28px;
-                    background: Tokens.bg-raised;
+                    background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                     border-radius: Tokens.radius-sm;
                     border-width: status-retry-focus.has-focus ? 2px : 1px;
                     border-color: status-retry-focus.has-focus ? Tokens.gold : Tokens.line;
@@ -1440,7 +1440,7 @@ export component SoundLibraryDialog inherits Rectangle {
                 y: Tokens.space-4;
                 width: 24px;
                 height: 24px;
-                background: Tokens.bg-void;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                 border-radius: Tokens.radius-sm;
                 border-width: sound-library-close-focus.has-focus ? 2px : 0px;
                 border-color: Tokens.gold;

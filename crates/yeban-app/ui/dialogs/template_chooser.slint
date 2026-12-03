@@ -68,7 +68,7 @@ export component TemplateChooserDialog inherits Rectangle {
         height: Math.max(Tokens.modal-inset, Math.min(520px, root.height - Tokens.modal-inset * 2));
         x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
         y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
-        background: Tokens.bg-panel;
+        background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
         border-radius: Tokens.radius-lg;
         border-width: 1px;
         border-color: Tokens.gold-deep;
@@ -105,7 +105,7 @@ export component TemplateChooserDialog inherits Rectangle {
             y: Tokens.space-4;
             width: 24px;
             height: 24px;
-            background: Tokens.bg-void;
+            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
             border-radius: Tokens.radius-sm;
             accessible-role: button;
             accessible-id: "template-chooser-close-button";
@@ -139,7 +139,7 @@ export component TemplateChooserDialog inherits Rectangle {
             y: 56px;
             width: parent.width - 48px;
             height: 26px;
-            background: Tokens.bg-raised;
+            background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
             border-radius: Tokens.radius-sm;
             clip: true;
 
@@ -170,7 +170,7 @@ export component TemplateChooserDialog inherits Rectangle {
             y: root.has-scan-summary ? 86px : 60px;
             width: parent.width - 48px;
             height: root.has-scan-summary ? parent.height - 86px - 40px : parent.height - 60px - 40px;
-            background: Tokens.bg-void;
+            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
             border-radius: Tokens.radius-md;
             border-width: 1px;
             border-color: Tokens.line;
@@ -187,7 +187,7 @@ export component TemplateChooserDialog inherits Rectangle {
                 y: 0;
                 width: parent.width;
                 height: 36px;
-                background: Tokens.bg-panel;
+                background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
 
                 HorizontalLayout {
                     x: Tokens.space-4;
@@ -269,7 +269,7 @@ export component TemplateChooserDialog inherits Rectangle {
                     if row.kind == 3 && row.enabled : Rectangle {
                         width: parent.width;
                         height: parent.height;
-                        background: row-touch.has-hover ? Tokens.bg-raised : transparent;
+                        background: Tokens.texture-physical ? (row-touch.has-hover ? Tokens.raised-brush : transparent) : (row-touch.has-hover ? Tokens.bg-raised : transparent);
                         accessible-role: list-item;
                         accessible-id: "template-row-" + row-index;
                         accessible-label: row.label;
@@ -355,7 +355,7 @@ export component TemplateChooserDialog inherits Rectangle {
             y: 200px;
             width: parent.width - 48px;
             height: 40px;
-            background: Tokens.bg-void;
+            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
             border-radius: Tokens.radius-md;
             border-width: 1px;
             border-color: Tokens.line;

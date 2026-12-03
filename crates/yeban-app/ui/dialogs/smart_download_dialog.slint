@@ -164,7 +164,7 @@ export component SmartDownloadDialog inherits Rectangle {
                 y: 26px;
                 width: parent.width;
                 height: 4px;
-                background: Tokens.bg-raised;
+                background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
                 border-radius: 2px;
 
                 Rectangle {

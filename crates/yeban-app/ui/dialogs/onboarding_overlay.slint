@@ -54,7 +54,7 @@ export component OnboardingOverlay inherits Rectangle {
         // < 316px 时溢底），无夹取时卡片被窗口边缘裁掉、出口按钮点不到。
         x: Math.max(Tokens.modal-inset, Math.min(root.card-zone == 3 ? 340px : (root.width - self.width) / 2, root.width - self.width - Tokens.modal-inset));
         y: Math.max(Tokens.modal-inset, Math.min(root.card-zone == 1 ? 72px : (root.card-zone == 2 ? root.height - self.height - 400px : (root.height - self.height) / 2), root.height - self.height - Tokens.modal-inset));
-        background: Tokens.bg-panel;
+        background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
         border-radius: Tokens.radius-lg;
         border-width: 1px;
         border-color: Tokens.gold-deep;
@@ -101,7 +101,7 @@ export component OnboardingOverlay inherits Rectangle {
             y: parent.height - 44px;
             width: 76px;
             height: 28px;
-            background: Tokens.bg-raised;
+            background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
             border-radius: Tokens.radius-sm;
             visible: root.step-index > 0;
             accessible-role: button;
@@ -129,7 +129,7 @@ export component OnboardingOverlay inherits Rectangle {
             y: parent.height - 44px;
             width: 76px;
             height: 28px;
-            background: Tokens.bg-raised;
+            background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
             border-radius: Tokens.radius-sm;
             accessible-role: button;
             accessible-id: "onboarding-skip-button";
@@ -156,7 +156,7 @@ export component OnboardingOverlay inherits Rectangle {
             y: parent.height - 44px;
             width: 76px;
             height: 28px;
-            background: Tokens.bg-raised;
+            background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
             border-radius: Tokens.radius-sm;
             accessible-role: button;
             accessible-id: "onboarding-dismiss-button";

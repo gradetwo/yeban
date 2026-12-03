@@ -169,7 +169,7 @@ export component PluginPanelDialog inherits Rectangle {
         y: (parent.height - self.height) / 2;
         width: min(parent.width - 40px, 1180px);
         height: min(parent.height - 40px, 760px);
-        background: Tokens.bg-panel;
+        background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
         border-radius: Tokens.radius-md;
         border-width: 1px;
         border-color: Tokens.line-strong;

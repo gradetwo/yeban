@@ -58,7 +58,7 @@ component CandidateButton inherits Rectangle {
     min-width: 150px;
     preferred-width: max(150px, min(200px, label.preferred-width + 16px));
     height: 26px;
-    background: Tokens.bg-void;
+    background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
     border-radius: Tokens.radius-sm;
     border-width: 1px;
     border-color: installed ? Tokens.line : Tokens.gold-deep;
@@ -225,7 +225,7 @@ export component MissingSoundsDialog inherits Rectangle {
             y: (root.height - root.panel-h) / 2;
             width: root.panel-w;
             height: root.panel-h;
-            background: Tokens.bg-panel;
+            background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
             border-radius: Tokens.radius-lg;
             border-width: 1px;
             border-color: Tokens.gold-deep;
@@ -262,7 +262,7 @@ export component MissingSoundsDialog inherits Rectangle {
                 y: Tokens.space-4;
                 width: 24px;
                 height: 24px;
-                background: Tokens.bg-void;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                 border-radius: Tokens.radius-sm;
                 accessible-role: button;
                 accessible-id: "missing-sounds-close-button";
@@ -317,7 +317,7 @@ export component MissingSoundsDialog inherits Rectangle {
                     y: i * 102px + 2px;
                     width: parent.width - 4px;
                     height: 96px;
-                    background: Tokens.bg-panel-alt;
+                    background: Tokens.texture-physical ? (Tokens.panel-alt-brush) : (Tokens.bg-panel-alt);
                     border-radius: Tokens.radius-md;
                     border-width: 1px;
                     border-color: Tokens.line;
@@ -342,7 +342,7 @@ export component MissingSoundsDialog inherits Rectangle {
                             y: 8px;
                             width: 76px;
                             height: 22px;
-                            background: Tokens.bg-void;
+                            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                             border-radius: Tokens.radius-sm;
                             border-width: 1px;
                             border-color: Tokens.line;
@@ -452,7 +452,7 @@ export component MissingSoundsDialog inherits Rectangle {
                             if root.can-download[i] : Rectangle {
                                 width: 104px;
                                 height: 26px;
-                                background: Tokens.bg-void;
+                                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                                 border-radius: Tokens.radius-sm;
                                 border-width: 1px;
                                 border-color: Tokens.gold-deep;
@@ -510,7 +510,7 @@ export component MissingSoundsDialog inherits Rectangle {
                             if root.s1-name[i] == "" : Rectangle {
                                 width: 96px;
                                 height: 26px;
-                                background: Tokens.bg-void;
+                                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                                 border-radius: Tokens.radius-sm;
                                 border-width: 1px;
                                 border-color: Tokens.gold-deep;
@@ -581,7 +581,7 @@ export component MissingSoundsDialog inherits Rectangle {
                 y: parent.height - 38px;
                 width: 76px;
                 height: 26px;
-                background: Tokens.bg-void;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
                 border-radius: Tokens.radius-sm;
                 border-width: 1px;
                 border-color: Tokens.line;

@@ -47,7 +47,7 @@ export component PresetLibraryDialog inherits Rectangle {
         height: Math.max(Tokens.modal-inset, Math.min(600px, root.height - Tokens.modal-inset * 2));
         x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
         y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
-        background: Tokens.bg-panel;
+        background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
         border-radius: Tokens.radius-lg;
         border-width: 1px;
         border-color: Tokens.gold-deep;
@@ -84,7 +84,7 @@ export component PresetLibraryDialog inherits Rectangle {
             y: Tokens.space-4;
             width: 24px;
             height: 24px;
-            background: Tokens.bg-void;
+            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
             border-radius: Tokens.radius-sm;
             accessible-role: button;
             accessible-id: "preset-library-close-button";
@@ -116,7 +116,7 @@ export component PresetLibraryDialog inherits Rectangle {
             y: 62px;
             width: parent.width - 48px;
             height: 36px;
-            background: Tokens.bg-void;
+            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
             border-radius: Tokens.radius-md;
             border-width: 1px;
             border-color: Tokens.line;
@@ -138,7 +138,7 @@ export component PresetLibraryDialog inherits Rectangle {
                 y: 6px;
                 width: 168px;
                 height: 24px;
-                background: root.has-current-preset ? (root.current-bypassed ? Tokens.bg-raised : Tokens.gold-deep) : Tokens.bg-raised;
+                background: Tokens.texture-physical ? (root.has-current-preset ? (root.current-bypassed ? Tokens.raised-brush : Tokens.gold-deep) : Tokens.raised-brush) : (root.has-current-preset ? (root.current-bypassed ? Tokens.bg-raised : Tokens.gold-deep) : Tokens.bg-raised);
                 border-radius: Tokens.radius-sm;
                 border-width: 1px;
                 border-color: root.has-current-preset ? Tokens.gold-deep : Tokens.line;
@@ -256,7 +256,7 @@ export component PresetLibraryDialog inherits Rectangle {
             y: 150px;
             width: parent.width - 48px;
             height: 32px;
-            background: Tokens.bg-void;
+            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
             border-radius: Tokens.radius-sm;
             border-width: 1px;
             border-color: Tokens.record-red;
@@ -280,7 +280,7 @@ export component PresetLibraryDialog inherits Rectangle {
             y: root.error != "" ? 190px : 154px;
             width: parent.width - 48px;
             height: parent.height - self.y - 24px;
-            background: Tokens.bg-void;
+            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
             border-radius: Tokens.radius-md;
             border-width: 1px;
             border-color: Tokens.line;
@@ -315,7 +315,7 @@ export component PresetLibraryDialog inherits Rectangle {
                     width: parent.width;
                     height: 44px;
                     clip: true;
-                    background: row-touch.has-hover ? Tokens.bg-raised : transparent;
+                    background: Tokens.texture-physical ? (row-touch.has-hover ? Tokens.raised-brush : transparent) : (row-touch.has-hover ? Tokens.bg-raised : transparent);
 
                     UiText {
                         x: Tokens.space-4;
