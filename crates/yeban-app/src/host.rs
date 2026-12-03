@@ -21559,6 +21559,7 @@ pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
     // ⛔ 不把「定位到片段起点」留到无关提示上。
     ui.set_toast_action_visible(false);
     ui.set_toast_action_label("".into());
+    ui.set_toast_action_opens_stems_dir(false);
     ui.set_toast_message(text.into());
     ui.set_toast_is_error(error);
     ui.set_show_floating_toast(true);
@@ -21671,6 +21672,97 @@ pub fn stems_render_failure_message(lang: crate::cli::Language) -> &'static str 
             "Stem-Export nicht abgeschlossen: Projekt und Quelldateien wurden nicht verändert. Versuche es erneut; falls es weiter fehlschlägt, exportiere eine WAV zur Kontrolle oder prüfe, ob der Stem-Ausgabeordner beschreibbar ist."
         }
     }
+}
+
+/// T-FIX-2005079：分轨落点冲突的人话主文案（九语闭集）。
+///
+/// 与 [`stems_render_failure_message`] **必须是两条文案**：那条说"渲染/写盘失败、
+/// 先重试或查目录可写"，在冲突场景会误导用户去查权限（目录明明可写，是**同名
+/// 文件已存在**）。这里点名首个冲突文件、冲突总数与输出目录，并给出两条真正的
+/// 下一步：移走冲突文件，或换一个空目录重试。
+#[must_use]
+pub fn stems_conflict_message(
+    lang: crate::cli::Language,
+    first_conflict: &str,
+    count: usize,
+    dir: &std::path::Path,
+) -> String {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    let dir = dir.display();
+    match lang {
+        ZhCn => format!(
+            "分轨导出没有完成：输出目录里已有同名文件，没有覆盖、也没有写半成品。首个冲突：{first_conflict}（共 {count} 个）。请先移走这些文件，或换一个空目录后重试。输出目录：{dir}"
+        ),
+        EnUs => format!(
+            "Stem export didn't finish: the output folder already has files with the same names. Nothing was overwritten and no partial batch was written. First conflict: {first_conflict} ({count} total). Move those files away, or pick an empty folder and retry. Output folder: {dir}"
+        ),
+        FrFr => format!(
+            "L'export des stems n'a pas abouti : le dossier de sortie contient déjà des fichiers portant les mêmes noms. Rien n'a été écrasé et aucune demi-bonne n'a été écrite. Premier conflit : {first_conflict} ({count} au total). Déplacez ces fichiers ou choisissez un dossier vide, puis réessayez. Dossier de sortie : {dir}"
+        ),
+        EsEs => format!(
+            "La exportación de stems no terminó: la carpeta de salida ya contiene archivos con los mismos nombres. No se sobrescribió nada ni se escribió un lote parcial. Prima conflicto: {first_conflict} ({count} en total). Mueve esos archivos o elige una carpeta vacía y reinténtalo. Carpeta de salida: {dir}"
+        ),
+        PtBr => format!(
+            "A exportação de stems não foi concluída: a pasta de saída já tem arquivos com os mesmos nomes. Nada foi sobrescrito e nenhum lote parcial foi gravado. Primeiro conflito: {first_conflict} ({count} no total). Mova esses arquivos ou escolha uma pasta vazia e tente novamente. Pasta de saída: {dir}"
+        ),
+        JaJp => format!(
+            "ステム書き出しは完了しませんでした：出力先フォルダーに同名ファイルがあります。上書きも中途半端な書き込みもしていません。最初の衝突：{first_conflict}（全 {count} 件）。これらのファイルを移すか、空のフォルダーを選んで再試行してください。出力先：{dir}"
+        ),
+        KoKr => format!(
+            "스템 내보내기가 완료되지 않았습니다: 출력 폴더에 같은 이름의 파일이 이미 있습니다. 덮어쓰지 않았고 일부만 기록하지도 않았습니다. 첫 충돌: {first_conflict} (총 {count}개). 해당 파일을 옮기거나 빈 폴더를 골라 다시 시도하세요. 출력 폴더: {dir}"
+        ),
+        RuRu => format!(
+            "Экспорт стемов не завершён: в папке вывода уже есть файлы с теми же именами. Ничего не перезаписано и частичный набор не записан. Первый конфликт: {first_conflict} (всего {count}). Перенесите эти файлы или выберите пустую папку и повторите. Папка вывода: {dir}"
+        ),
+        DeDe => format!(
+            "Stem-Export nicht abgeschlossen: Im Ausgabeordner liegen bereits Dateien mit denselben Namen. Nichts wurde überschrieben, kein Teilbatch geschrieben. Erster Konflikt: {first_conflict} ({count} insgesamt). Verschiebe diese Dateien oder wähle einen leeren Ordner und versuche es erneut. Ausgabeordner: {dir}"
+        ),
+    }
+}
+
+/// T-FIX-2005079：冲突横幅上「打开分轨输出目录」的按钮文案（九语闭集）。
+#[must_use]
+pub fn stems_open_dir_action_label(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "打开分轨目录",
+        EnUs => "Open stems folder",
+        FrFr => "Ouvrir le dossier",
+        EsEs => "Abrir carpeta",
+        PtBr => "Abrir pasta",
+        JaJp => "出力先を開く",
+        KoKr => "출력 폴더 열기",
+        RuRu => "Открыть папку",
+        DeDe => "Ordner öffnen",
+    }
+}
+
+/// T-FIX-2005079：冲突失败的结构化回执字段（纯函数；判据见同名单元测试）。
+///
+/// 字段口径：`outcome=error` / `error=CONFLICT` / `message=` 人话，
+/// 再追加机器可读的 `dir=` / `conflicts=` / `first_conflict=` / `hint=` / `why=`。
+/// 既有 `detail=` 由 [`report_module_failure`] 写；冲突臂⛔ 不走它，改由这组字段
+/// 保留后端结构化信息（判据读 `first_conflict`，⛔ 不解析 `message` 文本）。
+fn stems_conflict_receipt_fields(
+    details: &crate::export_stems::StemConflictDetails,
+    dir: &std::path::Path,
+    code: &str,
+    human: &str,
+) -> Vec<String> {
+    let field = |value: &str| value.replace('"', "'").replace('\n', " ");
+    vec![
+        "outcome=error".to_owned(),
+        format!("error={code}"),
+        format!("message=\"{}\"", field(human)),
+        format!("dir={}", dir.display()),
+        format!("conflicts={}", details.count),
+        format!(
+            "first_conflict=\"{}\"",
+            field(details.paths.first().map_or("", String::as_str))
+        ),
+        format!("hint=\"{}\"", field(&details.hint)),
+        format!("why=\"{}\"", field(&details.why)),
+    ]
 }
 
 /// T-FIX-936：分轨导出在途进度的起始文案（九语闭集）。
@@ -23261,6 +23353,13 @@ static STEMS_EXPORT_CANCEL: std::sync::Mutex<
 /// `PENDING_EXPORT_WORKER` 只留一个位置，并发导出时会被互相覆盖，退出时
 /// 无法确定 join 的是哪一批。这里单独存，取消/退出都能精确等到本批 worker。
 static STEMS_EXPORT_WORKER: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
+    std::sync::Mutex::new(None);
+
+/// T-FIX-2005079：最近一次分轨落点冲突的输出目录（「打开分轨输出目录」的读点）。
+///
+/// 只在冲突失败臂写入；按钮回调读它并交给系统文件管理器。⛔ 不从
+/// `stems_output_dir()` 现推 —— 用户看到的必须是**这一批**实际撞了的目录。
+static STEMS_CONFLICT_DIR: std::sync::Mutex<Option<std::path::PathBuf>> =
     std::sync::Mutex::new(None);
 
 /// WAV 导出是否正在进行（判据用：终局后必须是 `false`，否则第二次点击会被拒绝）。
@@ -29832,6 +29931,43 @@ pub fn wire_module_actions_with_shared(
                     ui.set_export_wav_preflight(reason.as_str().into());
                     report_notice(&ui, &reason, true);
                 }
+            }
+        });
+    }
+    // ------------------------------------------------------------ 分轨冲突恢复入口
+    // T-FIX-2005079：冲突横幅上的「打开分轨输出目录」——目录读点是
+    // `STEMS_CONFLICT_DIR`（冲突失败臂写入的那一批实际目录），⛔ 不现场重推
+    // `stems_output_dir()`。打开失败也响亮回报，并给出可手动到达的路径。
+    {
+        let weak = ui.as_weak();
+        ui.on_open_stems_output_directory(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let directory = STEMS_CONFLICT_DIR.lock().ok().and_then(|slot| slot.clone());
+            let Some(directory) = directory else {
+                report_notice(
+                    &ui,
+                    "还没有分轨落点冲突记录：先执行一次分轨导出，冲突后再从这里打开目录",
+                    true,
+                );
+                return;
+            };
+            match open_output_directory(&directory) {
+                Ok(()) => report_notice(
+                    &ui,
+                    &format!("已在系统文件管理器打开：{}", directory.display()),
+                    false,
+                ),
+                Err(error) => report_notice(
+                    &ui,
+                    &format!(
+                        "打开分轨输出目录失败：{error}；请在文件管理器手动打开 {}",
+                        directory.display()
+                    ),
+                    true,
+                ),
             }
         });
     }
@@ -43137,6 +43273,57 @@ mod tests {
         );
     }
 
+    /// T-FIX-2005079：冲突回执必须点名首个冲突、总数、hint 与输出目录，
+    /// 且人话文案不再误导用户"查目录可写"。
+    #[test]
+    fn stems_conflict_receipt_keeps_paths_count_and_hint() {
+        use crate::cli::Language::ZhCn;
+        let details = crate::export_stems::StemConflictDetails {
+            paths: vec![
+                "/tmp/stems-out/0001.Lead.wav".to_owned(),
+                "/tmp/stems-out/0002.Pad.wav".to_owned(),
+            ],
+            count: 2,
+            hint: "换一个空目录 (outDir), 或先移走这些文件".to_owned(),
+            why: "目标文件已存在".to_owned(),
+        };
+        let dir = std::path::Path::new("/tmp/stems-out");
+        let human = super::stems_conflict_message(ZhCn, &details.paths[0], details.count, dir);
+        let fields = super::stems_conflict_receipt_fields(&details, dir, "CONFLICT", &human);
+        assert!(fields.contains(&"outcome=error".to_owned()));
+        assert!(fields.contains(&"error=CONFLICT".to_owned()));
+        assert!(fields.contains(&"dir=/tmp/stems-out".to_owned()));
+        assert!(fields.contains(&"conflicts=2".to_owned()));
+        assert!(
+            fields
+                .iter()
+                .any(|field| field.contains("first_conflict=") && field.contains("0001.Lead.wav")),
+            "首个冲突必须进结构化回执: {fields:?}"
+        );
+        assert!(
+            fields
+                .iter()
+                .any(|field| field.contains("hint=") && field.contains("空目录")),
+            "hint 必须进结构化回执: {fields:?}"
+        );
+        assert!(
+            human.contains("已有同名文件")
+                && human.contains("0001.Lead.wav")
+                && human.contains("共 2 个")
+                && human.contains("/tmp/stems-out"),
+            "冲突人话必须点名同名文件、首个路径、总数与目录: {human}"
+        );
+        assert!(
+            !human.contains("可写"),
+            "冲突不是权限问题，⛔ 不再让用户去查目录可写: {human}"
+        );
+        assert_ne!(
+            human,
+            super::stems_render_failure_message(ZhCn),
+            "冲突与通用渲染失败必须是两条文案"
+        );
+    }
+
     /// T-FIX-990：分轨导出有持久化警告时 —— 计数保留，再多一条首条原文；
     /// 第二条警告只计条数，⛔ 不进人话行（与保存"首条原因"同口径）。
     #[test]
@@ -49434,14 +49621,56 @@ pub fn wire_aether_actions(
                                         }
                                     }
                                     Err(err) => {
-                                        let human = stems_render_failure_message(lang);
-                                        report_module_failure(
-                                            &ui,
-                                            "export-stems",
-                                            "stems-render-failed",
-                                            human,
-                                            Some(&err.to_string()),
-                                        );
+                                        // T-FIX-2005079：落点冲突不是"渲染失败"。
+                                        // 后端在 CONFLICT 的 data 里已带
+                                        // conflictingPaths / why / hint —— 这里原样
+                                        // 保进结构化回执并点名首个冲突与总数，再把
+                                        // 用户能做的两步写进人话文案，并挂"打开分轨
+                                        // 输出目录"的动作键；⛔ 不再回落到"查目录可写"。
+                                        if let Some(details) = err.conflict_details() {
+                                            let first = details
+                                                .paths
+                                                .first()
+                                                .map_or("", String::as_str)
+                                                .to_owned();
+                                            let human = stems_conflict_message(
+                                                lang,
+                                                &first,
+                                                details.count,
+                                                &out_for_msg,
+                                            );
+                                            let fields = stems_conflict_receipt_fields(
+                                                &details,
+                                                &out_for_msg,
+                                                err.code(),
+                                                &human,
+                                            );
+                                            let receipt = module_receipt("export-stems", &fields);
+                                            apply_module_receipt(&ui, &receipt, false);
+                                            ui.set_module_status_text(human.clone().into());
+                                            ui.set_toast_message(human.clone().into());
+                                            ui.set_toast_is_error(true);
+                                            ui.set_show_floating_toast(true);
+                                            ui.set_toast_action_visible(true);
+                                            ui.set_toast_action_label(
+                                                stems_open_dir_action_label(lang).into(),
+                                            );
+                                            ui.set_toast_action_opens_stems_dir(true);
+                                            if let Ok(mut slot) = STEMS_CONFLICT_DIR.lock() {
+                                                *slot = Some(out_for_msg.clone());
+                                            }
+                                            eprintln!("[yeban-app] {receipt}\n  {human}");
+                                        } else {
+                                            ui.set_toast_action_opens_stems_dir(false);
+                                            let human = stems_render_failure_message(lang);
+                                            report_module_failure(
+                                                &ui,
+                                                "export-stems",
+                                                "stems-render-failed",
+                                                human,
+                                                Some(&err.to_string()),
+                                            );
+                                        }
                                     }
                                 }
                                 // 终局（完成 / 取消 / 失败）统一清 UI 态、在途标志

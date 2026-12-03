@@ -256,6 +256,10 @@ export component MainWindow inherits Window {
     // 空 label / visible=false 时不显示，⛔ 不在 Slint 侧另存播放头镜像。
     in-out property <string> toast-action-label: "";
     in-out property <bool> toast-action-visible: false;
+    // T-FIX-2005079：动作键有两种落点 —— `false` 走越界粘贴的一键定位，
+    // `true` 走「打开分轨输出目录」。宿主写动作时**同时**写这一位，Slint 侧
+    // 只按位分派，⛔ 不靠 label 文本猜动作。
+    in-out property <bool> toast-action-opens-stems-dir: false;
 
     // Zone Visibility State (Default: clean arrangement workspace with side/dock panels folded)
     in-out property <bool> show-left-inspector: true;
@@ -392,6 +396,9 @@ export component MainWindow inherits Window {
     callback set-loop-from-selection();
     // ⭐ T-FIX-970：音符粘贴失败（播放头越界）时，横幅上的「定位到片段起点」入口。
     callback toast-locate-playhead();
+    // T-FIX-2005079：分轨落点冲突后，横幅上的「打开分轨输出目录」入口。
+    // 目录由宿主记在冲突回执里，Slint 侧⛔ 不自己拼路径。
+    callback open-stems-output-directory();
     callback transport-rewind();
     callback transport-set-bpm(int);
     callback transport-set-scale(string);
@@ -2309,6 +2316,7 @@ export component MainWindow inherits Window {
                 root.show-floating-toast = false;
                 root.toast-action-visible = false;
                 root.toast-action-label = "";
+                root.toast-action-opens-stems-dir = false;
             }
         }
 
@@ -3374,7 +3382,13 @@ export component MainWindow inherits Window {
                     accessible-role: button;
                     accessible-id: "toast-locate-playhead-button";
                     accessible-label: root.toast-action-label;
-                    accessible-action-default => { root.toast-locate-playhead(); }
+                    accessible-action-default => {
+                        if root.toast-action-opens-stems-dir {
+                            root.open-stems-output-directory();
+                        } else {
+                            root.toast-locate-playhead();
+                        }
+                    }
                     Text {
                         width: parent.width;
                         height: parent.height;
@@ -3386,7 +3400,13 @@ export component MainWindow inherits Window {
                         vertical-alignment: TextVerticalAlignment.center;
                     }
                     TouchArea {
-                        clicked => { root.toast-locate-playhead(); }
+                        clicked => {
+                            if root.toast-action-opens-stems-dir {
+                                root.open-stems-output-directory();
+                            } else {
+                                root.toast-locate-playhead();
+                            }
+                        }
                     }
                 }
 
@@ -3413,6 +3433,7 @@ export component MainWindow inherits Window {
                         root.show-floating-toast = false;
                         root.toast-action-visible = false;
                         root.toast-action-label = "";
+                        root.toast-action-opens-stems-dir = false;
                     }
                     Text {
                         width: parent.width;

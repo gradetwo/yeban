@@ -256,6 +256,62 @@ pub enum ExportStemsError {
     Fault(Box<Fault>),
 }
 
+/// 落点冲突的**结构化读点**（T-FIX-2005079）。
+///
+/// 后端 `stems::collisions_fault` 一直在 `CONFLICT` 的 `data` 里带
+/// `conflictingPaths` / `why` / `hint`；GUI 之前只把整条 `err.to_string()`
+/// 塞进 `detail=`，用户看不到"哪几个文件撞了、下一步做什么"。
+/// 这里把那份结构原样读出来，⛔ 不从中文 `message` 里正则抠路径。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StemConflictDetails {
+    /// 冲突的目标文件（绝对路径，来自后端）。
+    pub paths: Vec<String>,
+    /// 冲突总数（= `paths.len()`，单独给判据读，不为难调用方）。
+    pub count: usize,
+    /// 后端给的可执行下一步（`data.hint`，缺省时用同一句话的兜底）。
+    pub hint: String,
+    /// 后端给的冲突原因（`data.why`，如「目标文件已存在」）。
+    pub why: String,
+}
+
+impl ExportStemsError {
+    /// 落点冲突的结构化读点；不是 `CONFLICT` 或没带结构化路径 ⇒ `None`
+    /// （调用方据此回落到通用失败文案，⛔ 不把建目录失败 / 渲染失败误读成冲突）。
+    #[must_use]
+    pub fn conflict_details(&self) -> Option<StemConflictDetails> {
+        let Self::Fault(fault) = self;
+        let Fault::Domain { code, data, .. } = fault.as_ref() else {
+            return None;
+        };
+        if code.as_str() != "CONFLICT" {
+            return None;
+        }
+        let data = data.as_ref()?;
+        let paths: Vec<String> = data
+            .get("conflictingPaths")?
+            .as_array()?
+            .iter()
+            .filter_map(|value| value.as_str().map(str::to_owned))
+            .collect();
+        if paths.is_empty() {
+            return None;
+        }
+        Some(StemConflictDetails {
+            count: paths.len(),
+            hint: data.get("hint").and_then(Value::as_str).map_or_else(
+                || "换一个空目录, 或先移走这些文件".to_owned(),
+                str::to_owned,
+            ),
+            why: data
+                .get("why")
+                .and_then(Value::as_str)
+                .unwrap_or("目标文件已存在")
+                .to_owned(),
+            paths,
+        })
+    }
+}
+
 impl ExportStemsError {
     /// 稳定错误码（`CliError::ExportStems::code` 的**唯一**来源，⛔ 不从文案里正则抠）。
     #[must_use]
@@ -542,6 +598,47 @@ mod tests {
             !toast.contains("分轨完成"),
             "警告文案里不得再出现\"分轨完成\"，实得 {toast}"
         );
+    }
+
+    /// T-FIX-2005079：`CONFLICT` 的结构化路径 / 总数 / hint 必须被读出来。
+    #[test]
+    fn conflict_details_survive_the_gui_error_boundary() {
+        let fault = Fault::domain_with_data(
+            yeban_mcp::tools::ErrorCode::Conflict,
+            "分轨落点冲突: 目标文件已存在",
+            serde_json::json!({
+                "conflictingPaths": ["/tmp/stems-out/0001.Lead.wav", "/tmp/stems-out/0002.Pad.wav"],
+                "why": "目标文件已存在",
+                "hint": "换一个空目录 (outDir), 或先移走这些文件",
+            }),
+        );
+        let error = ExportStemsError::from(fault);
+        let details = error
+            .conflict_details()
+            .expect("CONFLICT 必须带结构化冲突读点");
+        assert_eq!(details.paths.len(), 2, "两个冲突文件都要保留");
+        assert_eq!(details.count, 2, "冲突总数必须与路径条数一致");
+        assert!(details.paths[0].ends_with("0001.Lead.wav"));
+        assert!(
+            details.hint.contains("空目录"),
+            "hint 必须原样带出: {}",
+            details.hint
+        );
+        assert_eq!(details.why, "目标文件已存在");
+    }
+
+    /// T-FIX-2005079：非冲突失败不能被误读成冲突（建目录 / 渲染失败都走通用文案）。
+    #[test]
+    fn non_conflict_faults_do_not_report_conflict_details() {
+        for fault in [
+            Fault::domain(yeban_mcp::tools::ErrorCode::IoError, "建目录失败"),
+            Fault::domain(yeban_mcp::tools::ErrorCode::RenderFailed, "渲染失败"),
+        ] {
+            assert!(
+                ExportStemsError::from(fault).conflict_details().is_none(),
+                "非 CONFLICT 不得给出冲突读点"
+            );
+        }
     }
 
     /// 上条判据的反面（T-FIX-990）：无持久化警告时 toast 与从前逐字一致。
