@@ -2828,7 +2828,6 @@ impl ElementRegistry {
             "macro-panel",
             ElementKind::Region,
             "dialogs/macro_panel.slint",
-            "dialogs/mcp_status_panel.slint",
             "宏面板",
             false,
         );
