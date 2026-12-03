@@ -1175,11 +1175,28 @@ impl TimecodeGrid {
     /// 也不需要 `Result`。
     #[must_use]
     pub fn timecode_at(self, ticks: u64) -> String {
-        let bar = ticks / self.ticks_per_bar + 1;
-        let in_bar = ticks % self.ticks_per_bar;
-        let beat = in_bar / self.ticks_per_beat + 1;
-        let in_beat = in_bar % self.ticks_per_beat;
-        format!("{bar:03}.{beat:02}.{in_beat:03}")
+        self.timecode_at_with_grid(ticks, None)
+    }
+
+    /// tick → 时间码文本，拍号变化按**逐小节网格**取。
+    ///
+    /// `bar_grid == None` ⇒ 与 [`Self::timecode_at`] 逐字节相同（恒速工程不变）。
+    /// `Some(grid)` ⇒ 小节号 / 小节内 offset / 本小节一拍 tick 全部来自
+    /// [`yeban_model::BarGrid`]，⛔ 不再用固定的 `ticks_per_bar` 除到底。
+    #[must_use]
+    pub fn timecode_at_with_grid(
+        self,
+        ticks: u64,
+        bar_grid: Option<&yeban_model::BarGrid>,
+    ) -> String {
+        let Some(grid) = bar_grid else {
+            let bar = ticks / self.ticks_per_bar + 1;
+            let in_bar = ticks % self.ticks_per_bar;
+            let beat = in_bar / self.ticks_per_beat + 1;
+            let in_beat = in_bar % self.ticks_per_beat;
+            return format!("{bar:03}.{beat:02}.{in_beat:03}");
+        };
+        grid.timecode_at(ticks)
     }
 }
 
@@ -1190,8 +1207,18 @@ impl TimecodeGrid {
 /// 缺陷（上一版 `src/host.rs` 把 `4` 刻在常量 `BEATS_PER_BAR` 里）。
 #[must_use]
 pub fn timecode_for_ticks(grid: Option<TimecodeGrid>, ticks: u64) -> String {
+    timecode_for_ticks_with_grid(grid, None, ticks)
+}
+
+/// [`timecode_for_ticks`] 的逐小节版本：`bar_grid` 为 `None` 时逐字节同旧路径。
+#[must_use]
+pub fn timecode_for_ticks_with_grid(
+    grid: Option<TimecodeGrid>,
+    bar_grid: Option<&yeban_model::BarGrid>,
+    ticks: u64,
+) -> String {
     match grid {
-        Some(grid) => grid.timecode_at(ticks),
+        Some(grid) => grid.timecode_at_with_grid(ticks, bar_grid),
         None => format!("tick {ticks}"),
     }
 }
@@ -4972,10 +4999,10 @@ pub struct ViewState {
     pub time_signature_denominator: u8,
     /// 拍号显示文本（`"4/4"`）。
     pub time_signature_display: String,
-    /// ⭐ T-FIX-1442：拍号变化映射（`tick > 0` → 拍号），逐字投影自工程
-    /// `YebanProjectV1::time_signature_map`。它是时间码**逐段解析**的唯一输入：
-    /// 走带读数不再把顶层拍号套到全曲（[`Self::timecode_at`]）。
-    pub time_signature_map: BTreeMap<u64, TimeSignature>,
+    /// 预建的小节网格，标尺与实时读数共享。
+    pub bar_grid: Option<std::sync::Arc<yeban_model::BarGrid>>,
+    /// 工程使用拍号变化图（图无效时仍需要区别于单拍号）。
+    pub has_meter_changes: bool,
     /// 状态栏「音频配置」那一格的整串文本（台账 R9）。
     ///
     /// 由 [`audio_config_display`] 从 `project.audio_config` 算出，**在投影期算一次**
@@ -4985,7 +5012,7 @@ pub struct ViewState {
     pub ppq: u64,
     /// 缩放：每逻辑像素多少 tick。
     pub ticks_per_pixel: u64,
-    /// 一小节的 tick 数。
+    /// 一小节的 tick 数（**顶层拍号**；逐小节网格见 [`Self::bar_grid`]）。
     pub bar_length_ticks: u64,
     /// 工程**内容末尾** tick（T-FIX-1122）：全部剪辑摆放 / 段落的 `end_tick` 最大值
     /// （与 [`Self::bar_count`] 标尺同源），`0` = 空工程。
@@ -5448,6 +5475,8 @@ impl ViewState {
         }
 
         let bar_ticks = bar_length_ticks(project.time_signature)?;
+        let bar_grid =
+            yeban_model::BarGrid::new(project.time_signature, &project.time_signature_map);
 
         // ⭐ 任务单 `#192`：**投影里解析一次**"选中轨 or 兜底"。设备架第一段 / 发送条 /
         // 轨路由四键 / 乐器 / 建片段 / 各可用性全部读这**一个** `display` ⇒
@@ -5677,16 +5706,19 @@ impl ViewState {
         for section in &sections {
             end_tick = end_tick.max(section.end_tick);
         }
-        let bars_in_project = end_tick.div_ceil(bar_ticks.max(1));
+        let bars_in_project = match &bar_grid {
+            Some(grid) => grid.bar_count_through(end_tick),
+            None => end_tick.div_ceil(bar_ticks.max(1)),
+        };
         let bar_count =
             usize::try_from(bars_in_project.max(MIN_BAR_COUNT as u64)).unwrap_or(MIN_BAR_COUNT);
         // ⭐ T-FIX-1442：小节边界**唯一来自模型层 bar grid**（拍号图逐段解析）；
         // `bar_positions` 只是它的逐项像素投影，⛔ 不再用单一 `bar_ticks` 外推整曲。
-        let bar_tick_boundaries = yeban_model::bar_grid::bar_boundaries(
-            project.time_signature,
-            &project.time_signature_map,
-            bar_count,
-        );
+        let bar_tick_boundaries: Vec<u64> = bar_grid.as_ref().map_or_else(Vec::new, |grid| {
+            (0..bar_count)
+                .map_while(|bar| grid.bar_start_tick(bar as u64))
+                .collect()
+        });
         let mut bar_positions = Vec::with_capacity(bar_tick_boundaries.len());
         for &tick in &bar_tick_boundaries {
             bar_positions.push(as_px(tick_to_px(tick, ticks_per_pixel)?));
@@ -5705,7 +5737,8 @@ impl ViewState {
                 "{}/{}",
                 project.time_signature.numerator, project.time_signature.denominator
             ),
-            time_signature_map: project.time_signature_map.clone(),
+            bar_grid: bar_grid.map(std::sync::Arc::new),
+            has_meter_changes: !project.time_signature_map.is_empty(),
             audio_config_display: self::audio_config_display(
                 project.audio_config.sample_rate,
                 project.audio_config.bit_depth,
@@ -5826,26 +5859,13 @@ impl ViewState {
         )
     }
 
-    /// 走带位置（tick）在这份投影下的时间码读数 —— 判据与宿主共用同一个入口，
-    /// 因此"界面上显示的读数"与"投影算出的读数"不可能各说各话。
-    ///
-    /// ⭐ T-FIX-1442：小节序号与每小节拍号都来自模型层 bar grid
-    /// （[`yeban_model::bar_grid::timecode_at`]），拍号图生效后同一 tick 的读数
-    /// 逐段解析；无 `time_signature_map` 的工程与改前单一拍号网格**逐位一致**。
+    /// 将绝对 tick 格式化为走带时间码；无效拍号如实显示绝对 tick。
     #[must_use]
     pub fn timecode_at(&self, ticks: u64) -> String {
-        if self.timecode_grid().is_none() {
+        if self.has_meter_changes && self.bar_grid.is_none() {
             return format!("tick {ticks}");
         }
-        yeban_model::bar_grid::timecode_at(
-            TimeSignature {
-                numerator: self.time_signature_numerator,
-                denominator: self.time_signature_denominator,
-            },
-            &self.time_signature_map,
-            &self.bar_ticks,
-            ticks,
-        )
+        timecode_for_ticks_with_grid(self.timecode_grid(), self.bar_grid.as_deref(), ticks)
     }
 
     /// 非主总线轨道的名称（`[UI-GRID-001]` 轨道包头列的文本源）。
@@ -9570,6 +9590,8 @@ mod tests {
             (6, 8, 8_000, "003.05.320"),
         ] {
             let mut project = filled_project();
+            // 本判据只钉顶层拍号；`filled_project` 自带的拍号变化点会覆盖它。
+            project.time_signature_map.clear();
             project.time_signature = TimeSignature {
                 numerator,
                 denominator,
@@ -9582,6 +9604,7 @@ mod tests {
         // `ViewState` 仍然能投影（`bar_length_ticks` 只拒绝 0 分母），
         // 但时间码**退回 tick 文本** —— 不按写死的 4/4 编一个假的小节读数。
         let mut degenerate = filled_project();
+        degenerate.time_signature_map.clear();
         degenerate.time_signature = TimeSignature {
             numerator: 4,
             denominator: 7,

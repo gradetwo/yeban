@@ -136,3 +136,67 @@ fn one_tick_after_stop_shows_the_engines_position() {
         "宿主接线层必须注册 apply_transport"
     );
 }
+
+/// ARCH-UI-005 / TEST-SPEC-004: the visible and accessible transport share the live meter grid.
+#[test]
+fn live_timecode_and_ruler_use_the_project_meter_map() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use yeban_engine::transport::TransportReading;
+    use yeban_model::TimeSignature;
+    use yeban_ui_test_port::{UiTestPort, artifact_dir};
+
+    let mut project = demo_project();
+    project.time_signature = TimeSignature {
+        numerator: 4,
+        denominator: 4,
+    };
+    project.time_signature_map.clear();
+    let mut window = Window::new(&project);
+    let reading = TransportReading {
+        position_ticks: 6720,
+        ..TransportReading::cold()
+    };
+    let capture = |window: &mut Window, label: &str, expected: &str| {
+        host::apply_transport(window.port.ui(), reading);
+        let tree = window.port.refresh_tree(None).expect("control tree");
+        let text = tree
+            .find_by_id("transport-timecode")
+            .expect("transport timecode");
+        assert_eq!(text.value.as_deref(), Some(expected));
+        let dir = artifact_dir();
+        std::fs::create_dir_all(&dir).expect("artifact directory");
+        std::fs::write(dir.join(format!("t2004760-{label}.json")), tree.dump_json())
+            .expect("write control tree");
+        let png = window.port.capture_png().expect("capture timecode");
+        std::fs::write(dir.join(format!("t2004760-{label}.png")), &png).expect("write screenshot");
+        png
+    };
+    let before = capture(&mut window, "uniform", "002.04.000");
+    project.time_signature_map.insert(
+        3840,
+        TimeSignature {
+            numerator: 3,
+            denominator: 4,
+        },
+    );
+    window.view = ViewState::from_project(&project).expect("meter projection");
+    host::apply_view(window.port.ui(), &window.view, 1440.0, 0.0);
+    let after = capture(&mut window, "variable", "003.01.000");
+    assert_ne!(
+        before, after,
+        "updated timecode must render different pixels"
+    );
+
+    let engine = ProductionLoop::start(&project, 0).expect("engine");
+    engine.engine_handle().borrow_mut().stop();
+    let view = Rc::new(RefCell::new(window.view));
+    host::wire_ruler_seek(window.port.ui(), engine.engine_handle(), view);
+    window.port.ui().invoke_ruler_seek_bar("003.02.042".into());
+    assert_eq!(window.port.ui().get_playhead_ticks(), 7722);
+    window.port.ui().invoke_ruler_seek_bar("002.04.000".into());
+    assert_eq!(window.port.ui().get_playhead_ticks(), 7722);
+    window.port.ui().invoke_ruler_step(1);
+    assert_eq!(window.port.ui().get_playhead_ticks(), 9600);
+}

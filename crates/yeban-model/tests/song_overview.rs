@@ -399,3 +399,42 @@ fn meter_changes_are_reported_as_a_known_score_axis_gap() {
     assert_eq!(meter_gap_notice(&constant), None, "空映射不得打扰");
     assert_eq!(score_input_from_project(&constant).beats_per_bar, 4);
 }
+
+#[test]
+fn section_markers_follow_the_time_signature_map() {
+    let mut project = fixture_project();
+    let meter = TimeSignature {
+        numerator: 3,
+        denominator: 4,
+    };
+    project.time_signature_map.insert(3840, meter);
+    project.sections.clear();
+    for (index, tick, name) in [
+        (50, 6000, "Verse"),
+        (51, 6720, "Chorus"),
+        (52, 7000, "Later in chorus"),
+    ] {
+        let section_id = id(index);
+        project.sections.insert(
+            section_id,
+            SectionV3 {
+                id: section_id,
+                name: name.to_owned(),
+                start_tick: tick,
+                end_tick: tick + 120,
+                color: None,
+            },
+        );
+    }
+    let score = score_input_from_project(&project);
+    assert_eq!(
+        score
+            .markers
+            .iter()
+            .map(|marker| marker.bar)
+            .collect::<Vec<_>>(),
+        [2, 3]
+    );
+    assert_eq!(score.markers[1].label, "Chorus");
+    assert_eq!(score.beats_per_bar, 4);
+}

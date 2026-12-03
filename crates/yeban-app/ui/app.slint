@@ -1156,6 +1156,8 @@ export component MainWindow inherits Window {
     in-out property <string> timecode: "001.01.000";
     in-out property <int> timecode-ticks-bar: 0;
     in-out property <int> timecode-ticks-beat: 0;
+    // Rust 投影提供的只读拍号图，由窗口托管。
+    in-out property <[string]> timecode-meter-map: [];
     in-out property <[bool]> track-arms: [];
     in-out property <bool> track-height-drag-active: false;
     in-out property <int> track-height-drag-start-px: 0;

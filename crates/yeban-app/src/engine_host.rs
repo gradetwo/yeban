@@ -3489,11 +3489,24 @@ impl EngineHost {
         if duration_ticks == 0 {
             return ClipLaunchDisposition::EmptySpan;
         }
-        let switch_tick = yeban_engine::transport::next_launch_quantization_tick(
+        let bar_grid = if project.time_signature_map.is_empty() {
+            None
+        } else {
+            let Some(grid) = yeban_model::BarGrid::new(time_signature, &project.time_signature_map)
+            else {
+                return ClipLaunchDisposition::ProjectionError;
+            };
+            Some(grid)
+        };
+        let switch_tick = yeban_engine::transport::next_launch_quantization_tick_with_grid(
             reading.position_ticks,
             quantization,
             time_signature,
+            bar_grid.as_ref(),
         );
+        if switch_tick == u64::MAX {
+            return ClipLaunchDisposition::ProjectionError;
+        }
         // 停住态点击：量化点只是**起播时刻**，走带从当前停住位置开始跑；
         // 片段必须摆在这个停住位置（通常是 0），否则起播后还要空等一个量化档才响。
         let clip_start_tick = if start_transport {

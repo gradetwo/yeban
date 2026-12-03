@@ -1374,15 +1374,17 @@ fn scene_launch_switch_frame(
     transport: &Transport,
     quantization: yeban_model::LaunchQuantization,
     time_signature: yeban_model::TimeSignature,
+    bar_grid: Option<&yeban_model::BarGrid>,
 ) -> u64 {
     let position_frames = transport.position_frames();
     match quantization {
         yeban_model::LaunchQuantization::Off => position_frames,
         other => {
-            let tick = crate::transport::next_launch_quantization_tick(
+            let tick = crate::transport::next_launch_quantization_tick_with_grid(
                 transport.position_ticks(),
                 other,
                 time_signature,
+                bar_grid,
             );
             transport.frames_for_tick(tick)
         }
@@ -1402,9 +1404,10 @@ fn arm_scene_launch(
     tempo_bpm: f64,
     quantization: yeban_model::LaunchQuantization,
     time_signature: yeban_model::TimeSignature,
+    bar_grid: Option<&yeban_model::BarGrid>,
 ) {
     let position_frames = transport.position_frames();
-    let switch_frame = scene_launch_switch_frame(transport, quantization, time_signature);
+    let switch_frame = scene_launch_switch_frame(transport, quantization, time_signature, bar_grid);
     *pending = Some(PendingSceneLaunch::arm(
         scene_id,
         tempo_bpm,
@@ -3960,6 +3963,8 @@ pub struct EngineRuntime {
     armed_metronome_ticks_per_beat: u64,
     /// 本快照武装的一小节拍数（拍号分子）。
     armed_metronome_beats_per_bar: u64,
+    /// 本快照武装的**逐小节网格摘要**（含顶层拍号；换档 ⇒ 重对齐）。
+    armed_metronome_grid_digest: u64,
     /// **节拍器运行态**（游标 / 下一拍 / 累计触发数）。
     ///
     /// 像走带位置一样属于挥发性会话运行态（[MODEL-ISO-001]），**不进快照**；
@@ -4779,6 +4784,7 @@ impl EngineRuntime {
             put!(armed_metronome_enabled, false);
             put!(armed_metronome_ticks_per_beat, 0);
             put!(armed_metronome_beats_per_bar, 0);
+            put!(armed_metronome_grid_digest, 0);
             put!(metronome, MetronomeVoice::new());
             put!(limiter_gain_reductions, 0);
             put!(limiter_max_reduction, 0.0);
@@ -5008,7 +5014,7 @@ impl EngineRuntime {
     /// [`crate::transport::next_launch_quantization_tick`] ＋ `frames_for_tick` 落到采样点。
     /// `Off` ⇒ 取**当前帧**（立即生效，⭐ 这就是"控制臂"：证明量化那条红是因为量化）。
     ///
-    /// ⚠ `time_signature` 由控制面给出（引擎的快照里没有拍号 ⇒ ⛔ 不在这里发明）；
+    /// 逐段拍号来自快照；没有拍号变化时沿用调用方的顶层拍号。
     /// ⚠ 本函数不分配、不取锁。
     pub fn queue_scene_launch(
         &mut self,
@@ -5017,6 +5023,10 @@ impl EngineRuntime {
         quantization: yeban_model::LaunchQuantization,
         time_signature: yeban_model::TimeSignature,
     ) {
+        let bar_grid = self
+            .snapshot
+            .begin_block()
+            .and_then(|snapshot| snapshot.bar_grid());
         arm_scene_launch(
             &self.transport,
             &mut self.pending_launch,
@@ -5024,7 +5034,9 @@ impl EngineRuntime {
             tempo_bpm,
             quantization,
             time_signature,
+            bar_grid,
         );
+        self.snapshot.end_block();
     }
 
     /// ⭐ 控制路径：**取消**尚未生效的启动（幂等；⛔ 已生效的不受影响）。
@@ -6255,6 +6267,7 @@ impl EngineRuntime {
             armed_metronome_enabled,
             armed_metronome_ticks_per_beat,
             armed_metronome_beats_per_bar,
+            armed_metronome_grid_digest,
             metronome,
             armed_scheduled_notes,
             armed_note_schedule_drops,
@@ -6290,20 +6303,13 @@ impl EngineRuntime {
         // —— ⭐ 那是**更正确**的行为（⭐ 而不是看到过期默认值）。⭐ 参数/走带/声相那一段
         // **位置与取值都没动** ⇒ ⭐ ⭐ **本次改动的语义影响只剩音符路径**。
         //
-        // ⚠ **必须有 skip 机制**：⭐ 实测（⭐ 判据 `insert_slot_exhaustion_is_counted_and_never_panics`
-        // 抓到 `left: 2, right: 1`）`begin_block()` 在**同一量子第二次并不返回 `None`**
-        // ⇒ ⭐ 不守就会把武装**跑两遍**（⭐ `track_drops` 由 1 变 2）⇒ ⭐ 故下面原处那三个
-        // `synth.` 调用必须用 `early_armed` 守住。
-        //
-        // ⚠ **借用为什么合法**：⭐ `snapshot` 是上面 `let EngineRuntime { … } = self;` 解构出的
-        // **字段之一** ⇒ ⭐ 它与下面闭包捕获的 `params`／`synth`／`transport`／`metronome`
-        // 是**不相交的 `&mut`** ⇒ ⭐ `current: &Arc<EngineSnapshot>` 在本 `if let` 内、
-        // **闭包之前**存活是合法的（⭐ 闭包从不碰 `snapshot`；⭐ 借用在此 `if let` 结束即止）。
+        // 每个量子借同一份快照。场景事件也用它计算边界；参数和走带仍在出队后武装。
+        let current_snapshot = snapshot.begin_block();
         let mut early_armed = false;
         if !synth.has_armed_tracks()
-            && let Some(current) = snapshot.begin_block()
+            && let Some(current) = current_snapshot
         {
-            // ⭐ 与后一个块各自取一次（⭐ 那个块里也是这么绑的）。
+            // 事件出队和后续武装共用这次借出的快照。
             let master = current.master();
             synth.begin_snapshot(
                 current.sample_rate(),
@@ -6506,10 +6512,8 @@ impl EngineRuntime {
                     // ⭐ `#231`：记下"本量子定位过"。游标的实际搬回在快照借出之后
                     // （见下面 `synth.realign_cursors(...)` 的调用点）。
                     seeked = true;
-                    // 节拍器也要重新对齐：从第 8 小节跳回第 1 小节之后，下一拍必须落在
-                    // 新位置之后的拍栅格上，而不是继续等第 9 小节的强拍（`ticks_per_beat`
-                    // 为 0 = 还没有任何快照被武装 ⇒ `resync` 不发明栅格）。
-                    metronome.resync(transport.position_ticks(), *armed_metronome_ticks_per_beat);
+                    // 用待渲染快照的拍号图，在第一次渲染前重新对齐。
+                    metronome.request_resync(transport.position_ticks());
                 }
             }
             // ⭐ 环音符事件延迟到步骤 2 快照武装之后统一按真实音源（鼓机 ＞ SFZ ＞ 复音）派发，
@@ -6555,6 +6559,7 @@ impl EngineRuntime {
                 time_signature,
             } = event
             {
+                let bar_grid = current_snapshot.and_then(|snapshot| snapshot.bar_grid());
                 arm_scene_launch(
                     transport,
                     pending_launch,
@@ -6562,6 +6567,7 @@ impl EngineRuntime {
                     tempo_bpm,
                     quantization,
                     time_signature,
+                    bar_grid,
                 );
             }
             // ⭐ 频段独奏（Songmap follow-ons (a)）：与 SceneLaunch 同一条路 ——
@@ -6590,9 +6596,7 @@ impl EngineRuntime {
                 if end_frame > switch_frame && !*audition_active {
                     if let Some(branch) = audition.as_mut() {
                         branch.prepare(
-                            snapshot
-                                .held()
-                                .map_or(48_000, |snapshot| snapshot.sample_rate()),
+                            current_snapshot.map_or(48_000, |snapshot| snapshot.sample_rate()),
                             switch_frame,
                             position_frames,
                         );
@@ -6610,7 +6614,7 @@ impl EngineRuntime {
 
         // --- 2) 快照边界处的无锁切换 [ARCH-RT-002] ---
         let mut produced = 0usize;
-        if let Some(current) = snapshot.begin_block() {
+        if let Some(current) = current_snapshot {
             // 母线（master）虽然通常也在 tracks() 里，但它是**总线**：单独出一帧
             // stereo-linked 的母线电平，绝不按"轨道"重复计量；它也不参与声部合成
             // （母线是汇流点，没有自己的声源）。
@@ -6727,8 +6731,7 @@ impl EngineRuntime {
                 // --- 2b) 声部池对齐到新快照的轨道集合（每修订一次, 非逐样本）---
                 // 新轨道占槽、消失的轨道标记 absent（状态保留）、游标**只增不减**地校正
                 // ⇒ 已触发过的音符绝不重复触发，在鸣的音符不被快照切换切断。
-                // ⭐ 首块已提前做过这三件 ⇒ ⭐ 这里守住（⭐ 否则武装跑两遍：⭐ `begin_block()`
-                // 同一量子第二次**不返回 `None`**，⭐ 由 `track_drops` 判据实测）。
+                // 首块提前完成声部武装后，跳过本处的重复更新。
                 if !early_armed {
                     synth.begin_snapshot(
                         current.sample_rate(),
@@ -7445,18 +7448,20 @@ impl EngineRuntime {
                 // 偏半格 —— 因此这里显式重对齐一次（整数比较 + 一次 `div_ceil`，零分配）。
                 match current.metronome() {
                     Some(plan) => {
-                        let grid_changed = *armed_metronome_ticks_per_beat != plan.ticks_per_beat();
+                        let grid_changed = *armed_metronome_grid_digest != plan.grid_digest();
                         *armed_metronome_enabled = true;
                         *armed_metronome_ticks_per_beat = plan.ticks_per_beat();
                         *armed_metronome_beats_per_bar = plan.beats_per_bar();
+                        *armed_metronome_grid_digest = plan.grid_digest();
                         if grid_changed {
-                            metronome.resync(transport.position_ticks(), plan.ticks_per_beat());
+                            metronome.request_resync(transport.position_ticks());
                         }
                     }
                     None => {
                         *armed_metronome_enabled = false;
                         *armed_metronome_ticks_per_beat = 0;
                         *armed_metronome_beats_per_bar = 0;
+                        *armed_metronome_grid_digest = 0;
                         metronome.silence();
                     }
                 }
@@ -9054,6 +9059,96 @@ mod tests {
             numerator: 4,
             denominator: 4,
         }
+    }
+
+    /// 判据：场景量化按逐小节拍号算边界；4/4 起、3840 切 3/4，
+    /// 在 tick 5760 请求 `Bar` ⇒ 目标 tick 6720（旧单拍号会算到 7680）。
+    #[test]
+    fn scene_quantisation_uses_the_time_signature_map() {
+        let mut transport = Transport::free_running(48_000, 120.0);
+        transport.apply(crate::ring::TransportCommand::SeekTicks(5_760));
+        let mut changes = std::collections::BTreeMap::new();
+        changes.insert(
+            3_840,
+            yeban_model::TimeSignature {
+                numerator: 3,
+                denominator: 4,
+            },
+        );
+        let grid = yeban_model::BarGrid::new(common_time(), &changes).expect("网格");
+        assert_eq!(
+            scene_launch_switch_frame(
+                &transport,
+                yeban_model::LaunchQuantization::Bar,
+                common_time(),
+                Some(&grid),
+            ),
+            transport.frames_for_tick(6_720),
+            "3/4 的下一小节线是 6720"
+        );
+        assert_eq!(
+            scene_launch_switch_frame(
+                &transport,
+                yeban_model::LaunchQuantization::Bar,
+                common_time(),
+                None,
+            ),
+            transport.frames_for_tick(7_680),
+            "无网格时必须保留旧的 4/4 边界（恒速路径对照）"
+        );
+    }
+
+    #[test]
+    fn scene_quantisation_reads_new_meter_on_both_normal_entry_points() {
+        let mut project = yeban_model::samples::default_project();
+        project.time_signature_map.insert(
+            3840,
+            yeban_model::TimeSignature {
+                numerator: 3,
+                denominator: 4,
+            },
+        );
+        let snapshot = || EngineSnapshot::from_project(&project, 2).unwrap();
+        let mut direct = rig_with_snapshot(snapshot());
+        direct
+            .runtime
+            .transport
+            .apply(crate::ring::TransportCommand::SeekTicks(5760));
+        direct.runtime.queue_scene_launch(
+            None,
+            110.0,
+            yeban_model::LaunchQuantization::Bar,
+            common_time(),
+        );
+        let expected = direct.runtime.transport.frames_for_tick(6720);
+        assert_eq!(
+            direct.runtime.pending_launch.unwrap().switch_frame,
+            expected
+        );
+
+        let mut device = rig();
+        let mut out = [0.0; DEFAULT_BLOCK_FRAMES * 2];
+        device.runtime.process_quantum(&mut out, 2);
+        device.slot.publish(snapshot());
+        assert_eq!(
+            device.sender.publish(&[
+                EngineEvent::Transport {
+                    command: crate::ring::TransportCommand::SeekTicks(5760),
+                },
+                EngineEvent::SceneLaunch {
+                    scene_id: None,
+                    tempo_bpm: 110.0,
+                    quantization: yeban_model::LaunchQuantization::Bar,
+                    time_signature: common_time(),
+                },
+            ]),
+            2
+        );
+        device.runtime.process_quantum(&mut out, 2);
+        assert_eq!(
+            device.runtime.pending_launch.unwrap().switch_frame,
+            device.runtime.transport.frames_for_tick(6720)
+        );
     }
 
     /// 跑到 `pending_scene_launch` 生效（或量子预算耗尽）⇒ 返回实际用的量子数。

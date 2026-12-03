@@ -32,8 +32,8 @@
 //!   `bpm`），`tempo_map` 的点按 tick 升序换算；非法速度（非有限、≤ 0）丢弃，
 //!   丢完 0 拍条目时 dsp 侧回退到 120 BPM（[`ScoreInput`] 的约定）。
 //! - 每小节拍数 = `numerator × 4 / denominator`（四分音符拍数）：4/4 → 4，
-//!   6/8 → 3。`time_signature_map` 的拍号变化**当前不展开**（dsp 契约只有
-//!   一个 `beats_per_bar`），整曲音符与段落小节号都按顶层拍号计。
+//!   6/8 → 3。DSP 的音符拍轴仍只收一个 `beats_per_bar`，因此音符归属沿用顶层
+//!   拍号。段落标记的小节号来自拍号图。
 //!
 //!   ⚠ 这是**响亮登记的已知缺口**，不是静默行为：只要
 //!   `time_signature_map` 非空，[`meter_gap_notice`] 必须返回提示，产品总览
@@ -45,8 +45,7 @@
 //!    `meter_changes: Vec<MeterChange>`，`MeterChange { start_beat: f32,
 //!    beats_per_bar: u32 }`（按 `start_beat` 升序；空表走单值
 //!    `beats_per_bar()`）。`yeban-dsp` 仍不依赖 `yeban-model`。
-//! 2. `score_input_from_project` 从模型的逐小节拍号助手（T-FIX-836 的
-//!    `BarGrid`，合入后）把变化点 `start_tick / PPQ` 写入 `meter_changes`；
+//! 2. `score_input_from_project` 从模型的逐小节拍号助手 `BarGrid` 把变化点 `start_tick / PPQ` 写入 `meter_changes`；
 //!    空映射写空表 ⇒ 旧路径逐位不变。
 //! 3. `yeban-dsp` 增加唯一助手 `bar_ranges(total_beats)` / `bar_for_beat(beat)`：
 //!    变化点截短前一节，返回每节的 `[start_beat, end_beat)`；`score_bar_hash`、
@@ -58,8 +57,8 @@
 //!    逐小节小节号一致；恒速工程逐位等于旧 `bar × bpb`。
 //! - 调号：升降号数沿五度圈换算主音（`sharps × 7 mod 12`），小调取关系小调
 //!   （主音 − 3 半音）；无调号 ⇒ C 大调。
-//! - 段落 Marker：`sections` 按起始 tick 升序，小节号 = `floor(起始拍 /
-//!   每小节拍数) + 1`；同一小节多个段落只留最早一个。
+//! - 段落 Marker：`sections` 按起始 tick 升序，小节号 = `BarGrid` 在起始 tick
+//!   给出的 0 基小节 + 1；同一小节多个段落只留最早一个。
 //! - 打击轨判定（Phase 1 启发式，模型里**没有**打击轨标记）：采样器绑定路径
 //!   含 `drum` 或 `perc`（不分大小写），或任一音符的 MIDI 通道为 9（通道 10）。
 //!   内置鼓机设备（`DrumsParams`）的轨同样走这条判定 —— 它的设备名不带
@@ -84,6 +83,8 @@ pub const METER_GAP_NOTICE: &str =
 pub fn meter_gap_notice(project: &YebanProjectV1) -> Option<&'static str> {
     if project.time_signature_map.is_empty() {
         None
+    } else if crate::BarGrid::new(project.time_signature, &project.time_signature_map).is_none() {
+        Some("拍号图无效：总览无法标记段落小节，音符拍轴仍按顶层拍号")
     } else {
         Some(METER_GAP_NOTICE)
     }
@@ -96,6 +97,9 @@ pub fn meter_gap_notice(project: &YebanProjectV1) -> Option<&'static str> {
 #[must_use]
 pub fn score_input_from_project(project: &YebanProjectV1) -> ScoreInput {
     let beats_per_bar = beats_per_bar(project);
+    let bar_grid = (!project.time_signature_map.is_empty())
+        .then(|| crate::BarGrid::new(project.time_signature, &project.time_signature_map))
+        .flatten();
     let (key_tonic_pc, is_minor) = key_tonic_pc(project.key_signature);
     ScoreInput {
         notes: project_notes(project),
@@ -103,7 +107,11 @@ pub fn score_input_from_project(project: &YebanProjectV1) -> ScoreInput {
         beats_per_bar,
         key_tonic_pc,
         is_minor,
-        markers: project_markers(project, beats_per_bar),
+        markers: if !project.time_signature_map.is_empty() && bar_grid.is_none() {
+            Vec::new()
+        } else {
+            project_markers(project, beats_per_bar, bar_grid.as_ref())
+        },
     }
 }
 
@@ -284,14 +292,23 @@ fn project_tempo_map(project: &YebanProjectV1) -> Vec<TempoChange> {
     map
 }
 
-/// 段落 Marker：按起始 tick 升序，小节号 = `floor(起始拍 / 每小节拍数) + 1`；
-/// 同一小节只留最早一个段落。
-fn project_markers(project: &YebanProjectV1, beats_per_bar: u32) -> Vec<SectionMarker> {
+/// 按拍号图投影段落标记；同一小节只保留最早的段落。
+fn project_markers(
+    project: &YebanProjectV1,
+    beats_per_bar: u32,
+    bar_grid: Option<&crate::BarGrid>,
+) -> Vec<SectionMarker> {
     let mut sections: Vec<_> = project.sections.values().collect();
     sections.sort_by_key(|section| (section.start_tick, section.id));
     let mut markers = Vec::with_capacity(sections.len());
     for section in sections {
-        let bar = (ticks_to_beats(section.start_tick) / beats_per_bar as f32).floor() as u32 + 1;
+        let bar = match bar_grid {
+            Some(grid) => u32::try_from(grid.position_at(section.start_tick).bar)
+                .unwrap_or(u32::MAX)
+                .saturating_add(1),
+            None => ((ticks_to_beats(section.start_tick) / beats_per_bar as f32).floor() as u32)
+                .saturating_add(1),
+        };
         if markers
             .last()
             .is_some_and(|last: &SectionMarker| last.bar == bar)

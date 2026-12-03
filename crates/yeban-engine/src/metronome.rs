@@ -37,8 +37,10 @@
 //! ⇒ 实时侧 `armed_metronome_enabled = false` ⇒ **整段咔哒声代码不被执行**
 //! ⇒ 输出与接线前**逐字节相同**（这是本切片的硬判据，见 `tests/metronome_render.rs`）。
 
-use yeban_model::PPQ;
-use yeban_model::TimeSignature;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use yeban_model::{BarGrid, PPQ, TimeSignature};
 
 use crate::block::{AudioBlock, DEFAULT_BLOCK_FRAMES};
 use crate::transport::Transport;
@@ -150,11 +152,15 @@ impl ClickWave {
 ///
 /// 它随 [`crate::snapshot::EngineSnapshot`] 走（`Arc` 共享、不可变），
 /// 因此音频线程读到的波形与拍栅格**来自同一份快照**（换快照时两者一起换）。
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MetronomePlan {
     click: ClickWave,
     ticks_per_beat: u64,
     beats_per_bar: u64,
+    /// 逐小节拍号网格；`None` = 无拍号变化（渲染路径与旧实现逐字节相同）。
+    bar_grid: Option<Arc<BarGrid>>,
+    /// 网格摘要（含顶层拍号）：实时侧用它判断"是不是换了一档网格"。
+    grid_digest: u64,
 }
 
 impl MetronomePlan {
@@ -177,12 +183,102 @@ impl MetronomePlan {
     /// 非法输入（0）在这里兜底成 1，绝不产生 0 分母。
     #[must_use]
     pub fn new(sample_rate: u32, time_signature: TimeSignature) -> Self {
+        Self::with_grid(sample_rate, time_signature, None)
+    }
+
+    /// 从工程的顶层拍号 + `time_signature_map` 构造（拍号变化按逐小节网格）。
+    ///
+    /// 变化映射为空 ⇒ 与 [`Self::new`] **逐字节相同**（`bar_grid = None`）。
+    /// 拍号图无效时返回 `None`，由创建录音/走带计划的一端报告。
+    #[must_use]
+    pub fn from_project(
+        sample_rate: u32,
+        time_signature: TimeSignature,
+        changes: &BTreeMap<u64, TimeSignature>,
+    ) -> Option<Self> {
+        let grid = if changes.is_empty() {
+            None
+        } else {
+            Some(Arc::new(BarGrid::new(time_signature, changes)?))
+        };
+        Some(Self::with_grid(sample_rate, time_signature, grid))
+    }
+
+    pub(crate) fn with_grid(
+        sample_rate: u32,
+        time_signature: TimeSignature,
+        bar_grid: Option<Arc<BarGrid>>,
+    ) -> Self {
         let denominator = u64::from(time_signature.denominator.max(1));
         let ticks_per_beat = (PPQ * 4 / denominator).max(1);
+        let beats_per_bar = u64::from(time_signature.numerator.max(1));
+        let grid_digest = bar_grid.as_deref().map_or_else(
+            || {
+                let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+                for value in [
+                    u64::from(time_signature.numerator),
+                    u64::from(time_signature.denominator),
+                    ticks_per_beat,
+                    beats_per_bar,
+                ] {
+                    hash ^= value;
+                    hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+                }
+                hash
+            },
+            BarGrid::digest,
+        );
         Self {
             click: ClickWave::new(sample_rate),
             ticks_per_beat,
-            beats_per_bar: u64::from(time_signature.numerator.max(1)),
+            beats_per_bar,
+            bar_grid,
+            grid_digest,
+        }
+    }
+
+    /// 逐小节网格；`None` = 恒速 / 单拍号工程（旧路径）。
+    #[must_use]
+    pub fn bar_grid(&self) -> Option<&BarGrid> {
+        self.bar_grid.as_deref()
+    }
+
+    /// 网格摘要（含顶层拍号）。换档 ⇒ 实时侧重对齐一次。
+    #[must_use]
+    pub const fn grid_digest(&self) -> u64 {
+        self.grid_digest
+    }
+
+    /// `tick` 之后（含）的第一拍：有网格走逐小节，否则走固定 `ticks_per_beat`。
+    #[must_use]
+    pub fn first_beat_at_or_after(&self, tick: u64) -> u64 {
+        match &self.bar_grid {
+            Some(grid) => grid.first_beat_at_or_after(tick),
+            None => next_beat_at_or_after(tick, self.ticks_per_beat),
+        }
+    }
+
+    /// `tick` 之后（**严格**）的第一拍。
+    #[must_use]
+    pub fn next_beat_after(&self, tick: u64) -> u64 {
+        match &self.bar_grid {
+            Some(grid) => grid.next_beat_after(tick),
+            None => tick.saturating_add(self.ticks_per_beat),
+        }
+    }
+
+    /// 该拍是强拍还是弱拍。
+    #[must_use]
+    pub fn accent_at(&self, tick: u64) -> f32 {
+        match &self.bar_grid {
+            Some(grid) => {
+                if grid.is_bar_start(tick) {
+                    STRONG_GAIN
+                } else {
+                    WEAK_GAIN
+                }
+            }
+            None => accent_gain(tick, self.ticks_per_beat, self.beats_per_bar),
         }
     }
 
@@ -219,6 +315,8 @@ pub struct MetronomeVoice {
     next_beat_tick: u64,
     /// 累计触发过的咔哒声次数（诊断/覆盖度判据用）。
     clicks: u64,
+    /// 定位后等下一次 `render_quantum` 用**当前快照的计划**重对齐。
+    pending_resync: bool,
 }
 
 impl Default for MetronomeVoice {
@@ -236,6 +334,7 @@ impl MetronomeVoice {
             gain: 0.0,
             next_beat_tick: 0,
             clicks: 0,
+            pending_resync: false,
         }
     }
 
@@ -254,6 +353,14 @@ impl MetronomeVoice {
     /// 咔哒声会一直等到第 9 小节的强拍才再响。
     pub fn resync(&mut self, position_ticks: u64, ticks_per_beat: u64) {
         self.next_beat_tick = next_beat_at_or_after(position_ticks, ticks_per_beat);
+        self.pending_resync = false;
+    }
+
+    /// 定位后的**延迟重对齐**：本刻不知道当前快照有没有逐小节网格，先把标记立起来，
+    /// 下一次 `render_quantum` 拿到 `plan` 后再用 `first_beat_at_or_after` 解。
+    pub fn request_resync(&mut self, position_ticks: u64) {
+        self.next_beat_tick = position_ticks;
+        self.pending_resync = true;
     }
 
     /// 累计触发过的咔哒声次数。
@@ -329,12 +436,10 @@ pub fn render_quantum(
         return;
     }
 
-    let ticks_per_beat = plan.ticks_per_beat();
-    let beats_per_bar = plan.beats_per_bar();
     let position = transport.position_ticks();
-    if voice.next_beat_tick < position {
-        // 陈旧对齐（停住期间时间没走、或上一份快照的速度不同）：拉回拍栅格。
-        voice.resync(position, ticks_per_beat);
+    if voice.pending_resync || voice.next_beat_tick < position {
+        voice.next_beat_tick = plan.first_beat_at_or_after(position);
+        voice.pending_resync = false;
     }
 
     // --- 1) 拍点扫描（**每拍一次**，不是每样本一次）---
@@ -348,9 +453,9 @@ pub fn render_quantum(
             break;
         }
         starts[count] = usize::try_from(offset).unwrap_or(usize::MAX);
-        gains[count] = accent_gain(tick, ticks_per_beat, beats_per_bar);
+        gains[count] = plan.accent_at(tick);
         count += 1;
-        tick = tick.saturating_add(ticks_per_beat);
+        tick = plan.next_beat_after(tick);
     }
     voice.next_beat_tick = tick;
 
@@ -485,6 +590,34 @@ mod tests {
             .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
         assert_eq!(peak, STRONG_GAIN, "强拍峰值 = STRONG_GAIN");
         assert_eq!(block.left()[12], block.right()[12], "左右同值（无声相）");
+    }
+
+    /// 判据：4/4 起、tick 3840 切 3/4 ⇒ tick 6720 是**小节第一拍**（强拍），
+    /// 5760 是第 2 小节第 3 拍（弱拍）；旧单拍号实现会在 6720 打弱拍。
+    #[test]
+    fn accent_follows_the_time_signature_map() {
+        let mut changes = BTreeMap::new();
+        changes.insert(3_840, signature(3, 4));
+        let plan =
+            MetronomePlan::from_project(48_000, signature(4, 4), &changes).expect("valid meter");
+        assert_eq!(
+            plan.accent_at(5_760),
+            WEAK_GAIN,
+            "5760 = 3/4 第 2 小节第 3 拍"
+        );
+        assert_eq!(
+            plan.accent_at(6_720),
+            STRONG_GAIN,
+            "6720 = 3/4 第 3 小节第 1 拍"
+        );
+        assert_eq!(plan.next_beat_after(5_760), 6_720, "3/4 的下一拍");
+        assert_eq!(plan.next_beat_after(6_720), 7_680, "3/4 的再下一拍");
+        assert_eq!(plan.accent_at(7_680), WEAK_GAIN);
+        // 恒速工程：同一批读数必须与旧路径逐位相同。
+        let legacy = MetronomePlan::new(48_000, signature(4, 4));
+        assert_eq!(legacy.accent_at(6_720), WEAK_GAIN);
+        assert_eq!(legacy.next_beat_after(5_760), 6_720);
+        assert_ne!(legacy.grid_digest(), plan.grid_digest());
     }
 
     /// 停住 ⇒ 立即静音（不留 4 ms 尾巴）且不再触发。

@@ -650,13 +650,25 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     ui.set_count_in_bars(i32::from(view.count_in_bars));
     // 时间码的拍号网格：**唯一**的注入点（本函数）。`None`（模型层拒绝该拍号）
     // 一律写 0，`apply_transport` 见到 0 就如实退回 tick 文本 —— 见 `timecode_grid_of`。
-    let grid = view.timecode_grid();
+    let grid = if view.has_meter_changes && view.bar_grid.is_none() {
+        None
+    } else {
+        view.timecode_grid()
+    };
     ui.set_timecode_ticks_beat(
         grid.map_or(0, |grid| i32::try_from(grid.ticks_per_beat()).unwrap_or(0)),
     );
     ui.set_timecode_ticks_bar(
         grid.map_or(0, |grid| i32::try_from(grid.ticks_per_bar()).unwrap_or(0)),
     );
+    let meter_map = if view.has_meter_changes {
+        view.bar_grid
+            .as_ref()
+            .map(|grid| slint::ModelRc::new(TransportMeterMap(std::sync::Arc::clone(grid))))
+    } else {
+        None
+    };
+    ui.set_timecode_meter_map(meter_map.unwrap_or_default());
     write_strings_if_changed(ui.get_track_names(), &view.track_names(), |model| {
         ui.set_track_names(model)
     });
@@ -9998,8 +10010,7 @@ pub fn apply_transport(ui: &MainWindow, reading: TransportReading) {
     let running = reading.state.is_running();
     ui.set_playing(running);
     ui.set_is_playing(running);
-    let grid = timecode_grid_of(ui);
-    let tc = crate::bridge::timecode_for_ticks(grid, reading.position_ticks);
+    let tc = transport_timecode(ui, reading.position_ticks);
     ui.set_timecode(tc.clone().into());
     ui.set_timecode_text(tc.into());
     // 走带光标（编曲 / 卷帘两条）的唯一写点：位置 = 引擎读数，x 由 `.slint` 用
@@ -10008,16 +10019,53 @@ pub fn apply_transport(ui: &MainWindow, reading: TransportReading) {
     ui.set_playhead_ticks(i32::try_from(reading.position_ticks).unwrap_or(i32::MAX));
 }
 
-/// 从窗口上**投影注入的**两个整数重建时间码网格（唯一读点）。
-///
-/// 两个 `0`（= 模型层拒绝该拍号 ⇒ [`apply_view`] 写的就是 0）以及任何畸形组合
-/// 都会退化成 `None`，于是 [`crate::bridge::timecode_for_ticks`] 如实写 `tick N` ——
-/// 不会退回写死的 4/4。
+/// 随窗口托管不可变拍号图，保留完整 tick 精度并避免每个走带心跳重建。
+struct TransportMeterMap(std::sync::Arc<yeban_model::BarGrid>);
+
+impl slint::Model for TransportMeterMap {
+    type Data = SharedString;
+
+    fn row_count(&self) -> usize {
+        self.0.segments().len()
+    }
+
+    fn row_data(&self, row: usize) -> Option<Self::Data> {
+        let segment = self.0.segments().get(row)?;
+        let signature = segment.time_signature;
+        Some(
+            format!(
+                "{} {}/{}",
+                segment.start_tick, signature.numerator, signature.denominator
+            )
+            .into(),
+        )
+    }
+
+    fn model_tracker(&self) -> &dyn slint::ModelTracker {
+        &()
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
 fn timecode_grid_of(ui: &MainWindow) -> Option<crate::bridge::TimecodeGrid> {
     crate::bridge::TimecodeGrid::from_injected(
         ui.get_timecode_ticks_beat(),
         ui.get_timecode_ticks_bar(),
     )
+}
+
+fn transport_timecode(ui: &MainWindow, tick: u64) -> String {
+    let meter_map = ui.get_timecode_meter_map();
+    if let Some(projected) = meter_map.as_any().downcast_ref::<TransportMeterMap>() {
+        projected.0.timecode_at(tick)
+    } else if meter_map.row_count() == 0 {
+        crate::bridge::timecode_for_ticks(timecode_grid_of(ui), tick)
+    } else {
+        format!("tick {tick}")
+    }
 }
 
 /// ⭐ **走带切换的语义**（任务单 `#227`：负责人裁决"用 Logic 方案"）。
@@ -10592,12 +10640,19 @@ pub fn record_count_in_ticks(undo: Option<&UndoPort>, frozen: Option<&YebanProje
 fn count_in_facts(
     undo: Option<&UndoPort>,
     frozen: Option<&YebanProjectV1>,
-) -> Option<(yeban_model::TimeSignature, bool)> {
+    sample_rate: u32,
+) -> Option<(MetronomePlan, bool)> {
+    let project_facts = |project: &YebanProjectV1| {
+        let plan = MetronomePlan::from_project(
+            sample_rate,
+            project.time_signature,
+            &project.time_signature_map,
+        )?;
+        Some((plan, project.transport.metronome_enabled))
+    };
     match undo {
-        Some(port) => {
-            port.with_project(|live| (live.time_signature, live.transport.metronome_enabled))
-        }
-        None => frozen.map(|project| (project.time_signature, project.transport.metronome_enabled)),
+        Some(port) => port.with_project(project_facts).flatten(),
+        None => frozen.and_then(project_facts),
     }
 }
 
@@ -11265,14 +11320,14 @@ impl RecordControl {
             );
             return;
         };
-        let Some((time_signature, metronome_on)) = count_in_facts(self.undo.as_deref(), frozen)
+        let Some((plan, metronome_on)) =
+            count_in_facts(self.undo.as_deref(), frozen, self.plan.options.sample_rate)
         else {
             eprintln!(
-                "[yeban-app] 预备拍 {count_in_ticks} tick 没有发声：读不到工程拍号/节拍器开关（无声预备拍；录音照常开始）"
+                "[yeban-app] 预备拍 {count_in_ticks} tick 没有发声：缺少工程拍号或拍号图无效（无声预备拍；录音照常开始）"
             );
             return;
         };
-        let plan = MetronomePlan::new(self.plan.options.sample_rate, time_signature);
         // 兜底期限：预备拍时长（帧 → 墙钟）＋ 2 s —— 播放头读数停滞时也必须恢复。
         let deadline = std::time::Instant::now()
             + std::time::Duration::from_secs_f64(
@@ -13046,6 +13101,46 @@ pub fn ruler_span_ticks(bar_lines: usize, bar_length_ticks: u64) -> u64 {
         .unwrap_or(u64::MAX)
 }
 
+fn ruler_step_tick_grid(current: u64, steps: i32, grid: &yeban_model::BarGrid, span: u64) -> u64 {
+    if steps == 0 {
+        return current.min(span);
+    }
+    let bar = grid
+        .position_at(current)
+        .bar
+        .saturating_add_signed(i64::from(steps));
+    grid.bar_start_tick(bar).unwrap_or(span).min(span)
+}
+
+fn ruler_seek_tick_from_meter_map(
+    text: &str,
+    grid: &yeban_model::BarGrid,
+    span: u64,
+) -> Option<u64> {
+    let text = text.trim();
+    if let Ok(bar) = text.parse::<u64>() {
+        return Some(
+            grid.bar_start_tick(bar.saturating_sub(1))
+                .unwrap_or(span)
+                .min(span),
+        );
+    }
+    let mut parts = text.split('.');
+    let bar = parts.next()?.parse().ok()?;
+    let beat = parts.next()?.parse().ok()?;
+    let in_beat = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    grid.tick_at(bar, beat, in_beat).map(|tick| tick.min(span))
+}
+
+fn ruler_span_ticks_grid(bar_lines: usize, bar_grid: &yeban_model::BarGrid) -> u64 {
+    bar_grid
+        .bar_start_tick(bar_lines as u64)
+        .unwrap_or(u64::MAX)
+}
+
 /// 走带定位的**唯一提交口**（标尺点击 / 无障碍步进 / 章节跳转共用）。
 ///
 /// ⭐ `#212` 同款两道防线：这些回调与 `on_toggle_play` 共用同一个引擎 `Rc`，
@@ -13137,17 +13232,25 @@ pub fn wire_ruler_seek(
         // 网格右缘与小节边界来自**投影自己**的读数，⛔ 不在这里重算 `bar_count`
         // 或拍号（那两条公式在 `bridge` 里，重算一遍就是第二个事实源）。
         // ⭐ T-FIX-1442：吸附网格用逐段 `bar_ticks`（拍号图），⛔ 不再用单一 bar。
-        let (span, bar_ticks) = {
+        let tick = {
             let state = click_view.borrow();
-            (
-                ruler_span_ticks(state.bar_positions.len(), state.bar_length_ticks),
-                state.bar_ticks.clone(),
+            let absolute_x = x + ui.get_roll_scroll_x().max(0.0);
+            let span = state.bar_grid.as_ref().map_or_else(
+                || ruler_span_ticks(state.bar_positions.len(), state.bar_length_ticks),
+                |grid| ruler_span_ticks_grid(state.bar_positions.len(), grid),
+            );
+            if state.has_meter_changes && state.bar_grid.is_none() {
+                report_notice(&ui, "拍号图无效，无法按小节定位", true);
+                return;
+            }
+            ruler_seek_tick_on_grid(
+                absolute_x,
+                roll_ticks_per_pixel(&ui),
+                span,
+                &state.bar_ticks,
             )
         };
-        let absolute_x = x + ui.get_roll_scroll_x().max(0.0);
-        let Some(tick) =
-            ruler_seek_tick_on_grid(absolute_x, roll_ticks_per_pixel(&ui), span, &bar_ticks)
-        else {
+        let Some(tick) = tick else {
             return;
         };
         commit_seek(&ui, &click_engine, tick, "ruler-seek");
@@ -13162,18 +13265,24 @@ pub fn wire_ruler_seek(
             debug_assert!(false, "MainWindow 在回调执行期间被销毁");
             return;
         };
-        let (span, bar) = {
+        let current = step_engine.borrow().transport().position_ticks;
+        let tick = {
             let state = step_view.borrow();
-            (
-                ruler_span_ticks(state.bar_positions.len(), state.bar_length_ticks),
-                state.bar_length_ticks,
-            )
+            let lines = state.bar_positions.len();
+            match (state.has_meter_changes, state.bar_grid.as_deref()) {
+                (true, Some(grid)) => {
+                    ruler_step_tick_grid(current, steps, grid, ruler_span_ticks_grid(lines, grid))
+                }
+                (true, None) => {
+                    report_notice(&ui, "拍号图无效，无法按小节定位", true);
+                    return;
+                }
+                (false, _) => {
+                    let bar = state.bar_length_ticks;
+                    ruler_step_tick(current, steps, bar, ruler_span_ticks(lines, bar))
+                }
+            }
         };
-        let current = {
-            let engine = step_engine.borrow();
-            engine.transport().position_ticks
-        };
-        let tick = ruler_step_tick(current, steps, bar, span);
         commit_seek(&ui, &step_engine, tick, "ruler-step");
     });
 
@@ -13188,17 +13297,27 @@ pub fn wire_ruler_seek(
             debug_assert!(false, "MainWindow 在回调执行期间被销毁");
             return;
         };
-        let (span, bar) = {
+        let tick = {
             let state = bar_view.borrow();
-            (
-                ruler_span_ticks(state.bar_positions.len(), state.bar_length_ticks),
-                state.bar_length_ticks,
-            )
+            let lines = state.bar_positions.len();
+            match (state.has_meter_changes, state.bar_grid.as_deref()) {
+                (true, Some(grid)) => {
+                    ruler_seek_tick_from_meter_map(&value, grid, ruler_span_ticks_grid(lines, grid))
+                }
+                (true, None) => None,
+                (false, _) => {
+                    let bar = state.bar_length_ticks;
+                    ruler_seek_tick_from_text(
+                        &value,
+                        timecode_grid_of(&ui),
+                        bar,
+                        ruler_span_ticks(lines, bar),
+                    )
+                }
+            }
         };
-        // 时间码里的「拍」要用投影注入的拍号换算；两个 0（坏投影）⇒ grid=None，
-        // 此时只认小节号、时间码语法返回 None（如实不定位，⛔ 不按写死的 4/4 编）。
-        let grid = timecode_grid_of(&ui);
-        let Some(tick) = ruler_seek_tick_from_text(&value, grid, bar, span) else {
+        let Some(tick) = tick else {
+            report_notice(&ui, "无法定位：小节号或时间码无效", true);
             return;
         };
         commit_seek(&ui, &bar_engine, tick, "ruler-seek-bar");
@@ -37818,9 +37937,8 @@ fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
     let summary = view.selection_summary(&selected);
     let selection = match summary {
         Some(ref summary) => {
-            let grid = view.timecode_grid();
-            let start = crate::bridge::timecode_for_ticks(grid, summary.start_tick);
-            let end = crate::bridge::timecode_for_ticks(grid, summary.end_tick);
+            let start = view.timecode_at(summary.start_tick);
+            let end = view.timecode_at(summary.end_tick);
             if summary.count > 0 {
                 status_selection_notes_full(summary, &start, &end, lang)
             } else {

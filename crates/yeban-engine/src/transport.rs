@@ -226,8 +226,7 @@ pub fn next_bar_tick(position_ticks: u64, time_signature: TimeSignature) -> u64 
 /// [T-FIX-1442]：**拍号图逐段解析**的下一小节边界（严格大于 `position_ticks`）。
 ///
 /// 与 [`next_bar_tick`] 同一个"严格大于"口径，但小节长度按**每条边界起点的生效拍号**
-/// 逐段算出（[`yeban_model::bar_grid::next_bar_tick_in_map`]）：拍号切换点落在小节内时，
-/// 下一条边界按新拍号重算。`map` 为空时与 [`next_bar_tick`] 逐位一致。
+/// 逐段算出：落在小节内的拍号切换点本身就是新小节线。`map` 为空时与 [`next_bar_tick`] 逐位一致。
 ///
 /// ⚠ 本函数不进 RT 热路径（场景启动量化用单一拍号的 [`next_bar_tick`]）；走带 UI 的
 /// 小节号 / 标尺由投影层 [`yeban_model::bar_grid::bar_boundaries`] 提供，两者同源于
@@ -257,46 +256,71 @@ pub fn next_beat_fraction_tick(
 ) -> u64 {
     let denominator = u64::from(time_signature.denominator.max(1));
     let beat_ticks = (4 * PPQ / denominator).max(1);
-    let step = if fraction != 0 && beat_ticks.is_multiple_of(fraction) {
+    let step = subdivision_step(beat_ticks, fraction);
+    next_uniform_tick(position_ticks, step)
+}
+
+fn subdivision_step(beat_ticks: u64, fraction: u64) -> u64 {
+    if fraction != 0 && beat_ticks.is_multiple_of(fraction) {
         beat_ticks / fraction
     } else {
         (PPQ / fraction.max(1)).max(1)
-    };
-    (position_ticks / step + 1) * step
+    }
 }
 
-/// [ARCH-RT-005 族]：场景启动量化档的**唯一边界助手**。
-///
-/// `Off` ⇒ 当前位置；小节档从 [`next_bar_tick`] 起顺延；拍内档走
-/// [`next_beat_fraction_tick`]。控制面、事件环与判据共用本函数 ⇒ ⛔ 不各写一套边界。
-/// 拍号图（`time_signature_map`）的逐小节助手落地后，只需在这里替换小节边界来源。
+fn next_uniform_tick(position_ticks: u64, step: u64) -> u64 {
+    (position_ticks / step)
+        .saturating_add(1)
+        .saturating_mul(step)
+}
+
+/// [ARCH-RT-005] 单拍号量化入口。
 #[must_use]
 pub fn next_launch_quantization_tick(
     position_ticks: u64,
     quantization: LaunchQuantization,
     time_signature: TimeSignature,
 ) -> u64 {
+    next_launch_quantization_tick_with_grid(position_ticks, quantization, time_signature, None)
+}
+
+/// [ARCH-RT-005] 计算场景和片段的下一量化边界；音频回调只借用预建网格。
+#[must_use]
+pub fn next_launch_quantization_tick_with_grid(
+    position_ticks: u64,
+    quantization: LaunchQuantization,
+    time_signature: TimeSignature,
+    grid: Option<&yeban_model::BarGrid>,
+) -> u64 {
     use LaunchQuantization as Q;
+    let subdivision = |fraction| match grid {
+        Some(grid) => {
+            let beat = grid.position_at(position_ticks).ticks_per_beat;
+            grid.next_subdivision_after(position_ticks, subdivision_step(beat, fraction))
+        }
+        None => next_beat_fraction_tick(position_ticks, time_signature, fraction),
+    };
     match quantization {
         Q::Off => position_ticks,
         Q::Bar | Q::TwoBars | Q::FourBars | Q::EightBars => {
             let bars = match quantization {
-                Q::Bar => 1,
                 Q::TwoBars => 2,
                 Q::FourBars => 4,
                 Q::EightBars => 8,
                 _ => 1,
             };
-            let mut tick = next_bar_tick(position_ticks, time_signature);
-            for _ in 1..bars {
-                tick = next_bar_tick(tick, time_signature);
+            if let Some(grid) = grid {
+                grid.next_bar_tick(position_ticks, bars).unwrap_or(u64::MAX)
+            } else {
+                (0..bars).fold(position_ticks, |tick, _| {
+                    next_bar_tick(tick, time_signature)
+                })
             }
-            tick
         }
-        Q::HalfBeat => next_beat_fraction_tick(position_ticks, time_signature, 2),
-        Q::QuarterBeat => next_beat_fraction_tick(position_ticks, time_signature, 4),
-        Q::EighthBeat => next_beat_fraction_tick(position_ticks, time_signature, 8),
-        Q::SixteenthBeat => next_beat_fraction_tick(position_ticks, time_signature, 16),
+        Q::HalfBeat => subdivision(2),
+        Q::QuarterBeat => subdivision(4),
+        Q::EighthBeat => subdivision(8),
+        Q::SixteenthBeat => subdivision(16),
     }
 }
 

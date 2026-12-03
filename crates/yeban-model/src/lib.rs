@@ -68,6 +68,7 @@ pub mod song_overview;
 pub mod time_math;
 
 pub use automation::{NOMINAL_GAIN_MAX_DB, NOMINAL_GAIN_MIN_DB};
+pub use bar_grid::{BarGrid, BarPosition, BarSegment};
 pub use commit::{
     ANONYMOUS_BRANCH_PREFIX, BranchHead, Commit, CommitDraft, CommitGraph, CommitGraphError,
     DEFAULT_MAX_COMMITS, HistoryDagError, HistoryStats, SNAPSHOT_INTERVAL, UndoCursor,

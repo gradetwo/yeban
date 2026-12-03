@@ -206,6 +206,9 @@ pub enum SnapshotError {
     /// 或者它不在 `routing_graph.nodes` 里。
     #[error("engine snapshot: project has no usable master bus node")]
     NoMasterBus,
+    /// 工程的拍号图无法投影为有效小节网格。
+    #[error("engine snapshot: invalid time signature map")]
+    InvalidMeterGrid,
 }
 
 /// 音频线程需要的单轨参数（`TrackV3` 的**只读投影**）。
@@ -838,6 +841,11 @@ pub struct EngineSnapshot {
     /// 只能在构造期算（与 [`TrackParams::pan_gains`] 的 `cos`/`sin`、
     /// [`Self::master_gain`] 的 `exp2` 同一条理由，见 `crate::metronome` 模块文档）。
     metronome: Option<MetronomePlan>,
+    /// 逐小节拍号网格（顶层拍号 + `time_signature_map`）；`None` = 恒速 / 单拍号工程。
+    ///
+    /// 场景量化的"下一条小节线"由引擎在控制面/事件面**现算**，⛔ 不再只拿一个
+    /// `TimeSignature` 除到底。本字段随快照不可变，实时侧只读。
+    bar_grid: Option<Arc<yeban_model::BarGrid>>,
     /// ⭐ **每轨音频片段摆放表**（任务单 `#135`；`BTreeMap` ⇒ 迭代顺序确定 [MODEL-AST-003]）。
     ///
     /// 形状与分工见 [`crate::audio_clip`] 的模块文档：
@@ -1057,6 +1065,14 @@ impl EngineSnapshot {
         // 增益 ＋ 素材哈希）；PCM 仍由控制侧解码后经 [`Self::with_audio_asset`] 注入
         // ⇒ 引擎⛔ 不读盘、回调里⛔ 不解码（见 [`crate::audio_clip`]）。
         let audio_clips = project_audio_clips_with_tempo(project, tempo);
+        let bar_grid = if project.time_signature_map.is_empty() {
+            None
+        } else {
+            let grid =
+                yeban_model::BarGrid::new(project.time_signature, &project.time_signature_map)
+                    .ok_or(SnapshotError::InvalidMeterGrid)?;
+            Some(Arc::new(grid))
+        };
         Self::from_parts(
             revision,
             project.audio_config.sample_rate.hz(),
@@ -1079,11 +1095,13 @@ impl EngineSnapshot {
                 .with_pan_law(PanLaw::from_model(project.audio_config.pan_law))
                 .with_bpm(project.bpm)
                 .with_metronome(project.transport.metronome_enabled.then(|| {
-                    MetronomePlan::new(
+                    MetronomePlan::with_grid(
                         project.audio_config.sample_rate.hz(),
                         project.time_signature,
+                        bar_grid.clone(),
                     )
                 }))
+                .with_bar_grid(bar_grid)
         })
     }
 
@@ -1157,6 +1175,7 @@ impl EngineSnapshot {
             limiter_enabled: false,
             routing: routing_plan,
             metronome: None,
+            bar_grid: None,
             // ⛔ `from_parts` **不**填音频片段：摆放只能由 [`Self::from_project`] 投影、
             // PCM 只能由 [`Self::with_audio_asset`] 注入（见 [`crate::audio_clip`]）。
             audio_clips: BTreeMap::new(),
@@ -1399,6 +1418,17 @@ impl EngineSnapshot {
     pub const fn with_revision(mut self, revision: u64) -> Self {
         self.revision = revision;
         self
+    }
+
+    fn with_bar_grid(mut self, bar_grid: Option<Arc<yeban_model::BarGrid>>) -> Self {
+        self.bar_grid = bar_grid;
+        self
+    }
+
+    /// 预建的逐小节拍号网格，供量化路径借用。
+    #[must_use]
+    pub fn bar_grid(&self) -> Option<&yeban_model::BarGrid> {
+        self.bar_grid.as_deref()
     }
 
     /// 节拍器计划：`None` = 本快照关闭（`transport.metronome_enabled = false`）。
