@@ -515,6 +515,25 @@ const RENDER_WARNING_CODES: [&str; 9] = [
     "unroutedTracks",
 ];
 
+/// 通道条遮挡预警的 `nextStep` 形状（T-FIX-2005124）：`yeban_edit_notes` 的
+/// setParam 修正。`arguments` 缺席 = 没有可执行的修正（来源无法确定，见
+/// `action` / `reason`）；`targets[]` 逐条点名来源设备。内层 `ops` 不再往下钉
+/// （op 形状的名册在 `op_schema::ops_items`，⛔ 不在这里抄第二份）。
+#[must_use]
+fn strip_next_step_schema() -> Value {
+    json!({
+        "type": "object",
+        "required": ["tool", "action"],
+        "properties": {
+            "tool": {"type": "string"},
+            "action": {"type": "string"},
+            "reason": {"type": "string"},
+            "arguments": {"type": "object"},
+            "targets": {"type": "array", "items": {"type": "object"}}
+        }
+    })
+}
+
 /// 提案族 `warnings[]` 的**逐条形状** —— 三个工具共用一份，因为它们的读数来自同一拼装点
 /// （⛔ 不是三份手抄：`edit_notes` 原本内联了这一份，只是 `code` 没带名册）。
 ///
@@ -525,6 +544,8 @@ const RENDER_WARNING_CODES: [&str; 9] = [
 /// 通道条遮挡那条的 `devices[]` 只声明到"对象数组"这一层（元素内键与母带那条同形，
 /// 见 `domain::render::ignored_strip_devices_warning` —— 元素键逐字取自拼装点，
 /// 但本 schema 与母带 schema 一样只核到 `code` + `hint` 的并集层，不再往下钉）。
+/// 通道条遮挡那条的 `nextStep`（T-FIX-2005124）只声明到对象这一层（`tool` + `action`
+/// 必带；`arguments` / `targets` / `reason` 随可定位与否变化），同样不再往下钉。
 #[must_use]
 fn proposal_warning_items() -> Value {
     json!({
@@ -549,6 +570,7 @@ fn proposal_warning_items() -> Value {
             "blocking": {"type": "boolean"},
             "count": {"type": "integer"},
             "devices": {"type": "array", "items": {"type": "object"}},
+            "nextStep": strip_next_step_schema(),
             "hint": {"type": "string"}
         }
     })
@@ -579,6 +601,9 @@ fn missing_sample_items() -> Value {
 /// 走 `json_f32(Option<f32>)`，缺读数时是 `null`（顶层那两条正是这么声明的），
 /// 而 `silentSources` 一条都不带它们 ⇒ 按并集声明会把真实响应**自己拒掉**。
 /// 假广播比弱广播更糟，所以这里宁可弱。
+/// 唯一的例外是通道条遮挡那条的 `nextStep`（T-FIX-2005124）：它是**可选**键，
+/// 只有 `ignoredStripDevices` 这一条带，其余七条一律不带 ⇒ 声明它不会把别条拒掉，
+/// 反而让这条的修正形状真的被广播核对。
 #[must_use]
 fn render_warning_items() -> Value {
     json!({
@@ -586,6 +611,7 @@ fn render_warning_items() -> Value {
         "required": ["code", "hint"],
         "properties": {
             "code": {"type": "string", "enum": RENDER_WARNING_CODES.to_vec()},
+            "nextStep": strip_next_step_schema(),
             "hint": {"type": "string"}
         }
     })
@@ -3264,6 +3290,8 @@ mod tests {
     /// 广播 —— 提案侧与母带侧共用同一判定、同一形状，`code` 进了 `PROPOSAL_WARNING_CODES`
     /// 还不够，`severity` / `blocking` / `count` / `devices[]` 各键的类型声明也必须
     /// 与真实值对得上，否则广播会把自家响应拒掉。
+    /// T-FIX-2005124：真实形状带 `nextStep`（可执行的 setParam 修正，目标指向来源
+    /// 设备）—— `nextStep` 的类型声明必须与真实值对得上。
     #[test]
     fn the_strip_warning_shape_passes_the_proposal_broadcast() {
         let warnings =
@@ -3277,11 +3305,62 @@ mod tests {
                              "slot": 1, "device": "Compressor",
                              "deviceId": "01J8ZR00000000000000000051",
                              "ignoredParams": ["threshold_db", "ratio"]}],
-                "hint": "本次渲染里有 1 台设备的通道条参数**没有被采纳**"
+                "hint": "本次渲染里有 1 台设备的通道条参数**没有被采纳**",
+                "nextStep": {
+                    "tool": "yeban_edit_notes",
+                    "action": "把被忽略的通道条参数并进每轨首台被采纳的通道条来源设备",
+                    "arguments": {"ops": [{"kind": "setParam", "lane": "DeviceParam",
+                                            "trackId": "01J8ZR00000000000000000002",
+                                            "slotIndex": 0, "paramName": "threshold_db",
+                                            "value": -12.0}]},
+                    "targets": [{"track": "Lead",
+                                 "trackNode": "01J8ZR00000000000000000002",
+                                 "sourceSlot": 0,
+                                 "sourceDeviceId": "01J8ZR00000000000000000050",
+                                 "paramName": "threshold_db", "value": -12.0,
+                                 "locatable": true}]
+                }
             }]),
             "$.warnings",
         )
         .expect("真实通道条遮挡预警必须通过提案广播");
+    }
+
+    /// T-FIX-2005124：同一条带 `nextStep` 的真实形状也必须通过母带自己的广播 ——
+    /// 提案侧与母带侧共用同一判定、同一形状，两边的 `nextStep` 声明必须同时在，
+    /// 否则其中一边会把自家响应拒掉。
+    #[test]
+    fn the_strip_warning_with_next_step_passes_the_render_broadcast() {
+        let warnings =
+            for_tool("yeban_render_master").expect("schema")["properties"]["warnings"].clone();
+        check_declared_field(
+            &warnings,
+            &json!([{
+                "code": "ignoredStripDevices", "severity": "warning", "blocking": false,
+                "count": 1,
+                "devices": [{"track": "Lead", "trackNode": "01J8ZR00000000000000000002",
+                             "slot": 1, "device": "Compressor",
+                             "deviceId": "01J8ZR00000000000000000051",
+                             "ignoredParams": ["threshold_db", "ratio"]}],
+                "hint": "本次渲染里有 1 台设备的通道条参数**没有被采纳**",
+                "nextStep": {
+                    "tool": "yeban_edit_notes",
+                    "action": "把被忽略的通道条参数并进每轨首台被采纳的通道条来源设备",
+                    "arguments": {"ops": [{"kind": "setParam", "lane": "DeviceParam",
+                                            "trackId": "01J8ZR00000000000000000002",
+                                            "slotIndex": 0, "paramName": "threshold_db",
+                                            "value": -12.0}]},
+                    "targets": [{"track": "Lead",
+                                 "trackNode": "01J8ZR00000000000000000002",
+                                 "sourceSlot": 0,
+                                 "sourceDeviceId": "01J8ZR00000000000000000050",
+                                 "paramName": "threshold_db", "value": -12.0,
+                                 "locatable": true}]
+                }
+            }]),
+            "$.warnings",
+        )
+        .expect("带 nextStep 的真实通道条遮挡预警必须通过母带广播");
     }
 
     /// T-FIX-827：同名片段预警的**真实形状**也必须通过提案族自己的广播 ——

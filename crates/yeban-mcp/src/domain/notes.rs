@@ -30675,6 +30675,50 @@ mod tests {
             compile(&project, &track, &clip_id, &ops_front).is_ok(),
             "插到首槽成为来源设备必须放行"
         );
+
+        // ⭐ T-FIX-2005124：提案侧与渲染侧的警告都带结构化 nextStep，且按 nextStep
+        // 执行 setParam 后参数落到被采纳设备（不是只断言形状）。
+        let mut warned = project.clone();
+        warned
+            .tracks
+            .get_mut(&track)
+            .expect("音轨")
+            .devices
+            .push(DeviceDefinition {
+                id: EntityId::new(),
+                name: "Drum EQ".to_owned(),
+                kind: DeviceKind::InternalEffect,
+                bypassed: false,
+                params: vec![ParameterValue {
+                    name: "hpf_hz".to_owned(),
+                    value: 800.0,
+                    unit: None,
+                }],
+                latency_samples: 0,
+                plugin: None,
+            });
+        let warning = super::super::render::ignored_strip_devices_warning(&warned.tracks, &[track])
+            .expect("后槽位设备必须出预警");
+        let step = &warning["nextStep"];
+        assert_eq!(step["tool"], "yeban_edit_notes");
+        // 提案侧包装只改 blocking 与 hint，nextStep 原样过。
+        let proposed = super::super::proposal_strip_warning(warning.clone(), true);
+        assert_eq!(proposed["blocking"], true);
+        assert_eq!(proposed["nextStep"], *step);
+        // 按 nextStep 执行：解析 + 编译 + 施加，值必须落到被采纳设备（槽 0）。
+        let step_ops = step["arguments"]["ops"].clone();
+        let note_ops = parse_ops(&step_ops).expect("nextStep 的 ops 必须可解析");
+        let compiled =
+            compile(&warned, &track, &clip_id, &note_ops).expect("nextStep 的 setParam 必须可编译");
+        let mut fixed = warned.clone();
+        for op in &compiled {
+            op.apply(&mut fixed).expect("施加 nextStep 的 setParam");
+        }
+        assert!(
+            (fixed.tracks[&track].devices[0].params[0].value - 800.0).abs() < 1e-6,
+            "按 nextStep 执行后，来源设备（槽 0）的 hpf_hz 必须是 800.0: {:?}",
+            fixed.tracks[&track].devices[0].params
+        );
     }
 
     /// **T-FIX-1824**：两个映射点 `tick` 的 0 / 负数共用“必须是 ≥ 1 的整数”文案。
