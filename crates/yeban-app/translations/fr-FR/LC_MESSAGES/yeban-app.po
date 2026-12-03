@@ -1330,8 +1330,6 @@ msgstr "Préparation"
 msgid "当前分支"
 msgstr "Branche actuelle"
 
-msgid "分支： {}"
-msgstr "Branche : {}"
 
 msgid "提交当前编辑为一个 Commit"
 msgstr "Valider les modifications actuelles en un commit"

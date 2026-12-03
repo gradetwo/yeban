@@ -1330,8 +1330,6 @@ msgstr "Preparación"
 msgid "当前分支"
 msgstr "Rama actual"
 
-msgid "分支： {}"
-msgstr "Rama: {}"
 
 msgid "提交当前编辑为一个 Commit"
 msgstr "Confirmar los cambios actuales como un commit"

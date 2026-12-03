@@ -1330,8 +1330,6 @@ msgstr "준비"
 msgid "当前分支"
 msgstr "현재 브랜치"
 
-msgid "分支： {}"
-msgstr "브랜치: {}"
 
 msgid "提交当前编辑为一个 Commit"
 msgstr "현재 편집을 커밋으로 제출"

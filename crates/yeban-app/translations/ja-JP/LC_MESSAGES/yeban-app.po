@@ -1330,8 +1330,6 @@ msgstr "準備"
 msgid "当前分支"
 msgstr "現在のブランチ"
 
-msgid "分支： {}"
-msgstr "ブランチ：{}"
 
 msgid "提交当前编辑为一个 Commit"
 msgstr "現在の編集をコミットとして保存"

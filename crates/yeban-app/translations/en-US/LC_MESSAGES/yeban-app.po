@@ -1330,8 +1330,6 @@ msgstr "Preparing"
 msgid "当前分支"
 msgstr "Current Branch"
 
-msgid "分支： {}"
-msgstr "Branch: {}"
 
 msgid "提交当前编辑为一个 Commit"
 msgstr "Commit the Current Edits"

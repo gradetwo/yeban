@@ -1330,8 +1330,6 @@ msgstr "Vorbereitung"
 msgid "当前分支"
 msgstr "Aktueller Branch"
 
-msgid "分支： {}"
-msgstr "Branch: {}"
 
 msgid "提交当前编辑为一个 Commit"
 msgstr "Aktuelle Bearbeitung als Commit speichern"
