@@ -1,5 +1,5 @@
 % T-DOC-003 夜半 楽理ハンドブック 日本語版 メインファイル
-% 構造：共通スタイル yeban-manual.sty + 12 章 chapters/ + 用語索引
+% 構造：共通スタイル yeban-manual.sty + 概要 + 12 章 chapters/ + 用語索引
 % 英語版 main.tex の章構成に準拠。書体は Noto CJK JP で全字形をカバー。
 \documentclass[UTF8,zihao=-4]{ctexbook}
 \usepackage{yeban-manual}
@@ -14,7 +14,7 @@
 \newcommand{\bookname}{夜半 楽理ハンドブック}
 
 \title{\bookname\\[0.3em]\large 零からの音高・リズム・和声}
-\author{Yeban ドキュメントチーム}
+\author{Yeban}
 \date{2026 年 12 月}
 
 \begin{document}
@@ -22,6 +22,7 @@
 \tableofcontents
 \clearpage
 
+\input{outline}
 \input{chapters/ch01-sound-and-pitch}
 \input{chapters/ch02-rhythm-and-meter}
 \input{chapters/ch03-intervals}
@@ -35,5 +36,7 @@
 \input{chapters/ch11-advanced-harmony}
 \input{chapters/ch12-rhythm-phrase-form}
 
+\appendix
+\input{terminology}
 \printindex
 \end{document}

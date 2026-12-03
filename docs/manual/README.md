@@ -6,14 +6,12 @@
 
 ## 章节
 
-| 章节文件 | 标题 |
-| :--- | :--- |
-| `01-overview.md` | 界面总览 |
-| `02-projects.md` | 新建与保存工程 |
-| `03-tracks-clips.md` | 轨道与片段 |
-| `04-piano-roll.md` | 钢琴卷帘编辑 |
-| `05-mixer-effects.md` | 混音台与效果 |
-| `06-export.md` | 导出音频 |
+- `01-overview.md` 界面总览
+- `02-projects.md` 新建与保存工程
+- `03-tracks-clips.md` 轨道与片段
+- `04-piano-roll.md` 钢琴卷帘编辑
+- `05-mixer-effects.md` 混音台与效果
+- `06-export.md` 导出音频
 
 ## 写作约束
 
