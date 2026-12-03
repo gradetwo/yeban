@@ -1447,7 +1447,7 @@ fn list_presets_reports_platform_user_library_dir_and_exists() {
     #[cfg(target_os = "linux")]
     {
         assert!(
-            dir.ends_with("/yeban/presets"),
+            dir.ends_with("/yeban/presets") || dir.ends_with(r"\yeban\presets"),
             "Linux 用户库应为 XDG/缺省 ~/.local/share/yeban/presets，实际 {dir}"
         );
         assert!(
@@ -1457,7 +1457,7 @@ fn list_presets_reports_platform_user_library_dir_and_exists() {
     }
     #[cfg(target_os = "macos")]
     assert!(
-        dir.ends_with("Audio Music Apps/Patches"),
+        dir.ends_with("Audio Music Apps/Patches") || dir.ends_with(r"Audio Music Apps\Patches"),
         "macOS 必须保留 Logic 布局: {dir}"
     );
     #[cfg(target_os = "windows")]

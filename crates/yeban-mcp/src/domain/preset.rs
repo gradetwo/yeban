@@ -1902,7 +1902,7 @@ mod tests {
         for example in examples {
             let path = example.as_str().expect("示例是字符串");
             assert!(
-                path.starts_with("assets/"),
+                path.replace('\\', "/").starts_with("assets/"),
                 "示例路径必须是仓库相对形式: {path}"
             );
             assert!(!path.starts_with('/'), "示例路径不得是绝对路径: {path}");

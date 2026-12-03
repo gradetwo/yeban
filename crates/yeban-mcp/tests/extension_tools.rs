@@ -2522,6 +2522,10 @@ fn diagnostics_include_project_without_an_active_project_is_a_loud_rejection() {
     let mut dispatcher = Dispatcher::new(token, ScopeSet::all(), RunMode::Production);
     let out_dir = diagnostics_out_dir("no-project");
     std::fs::create_dir_all(&out_dir).expect("建诊断包输出目录");
+    // R93：拒绝后断言"目录里什么都没写出"时，空目录本身就是真空——若 out_dir
+    // 指错了地方（或根本没被扫描），测试照样绿。先放一个哨兵文件，再断言
+    // 目录里恰好只有哨兵：计数 1 既证明扫到了活目录，也证明工具没多写任何东西。
+    std::fs::write(out_dir.join("sentinel.txt"), "sentinel").expect("写哨兵文件");
     let response = call_tool(
         &mut dispatcher,
         "yeban_export_diagnostics",
@@ -2535,12 +2539,21 @@ fn diagnostics_include_project_without_an_active_project_is_a_loud_rejection() {
         response["error"]["code"], "INVALID_PARAMETER_RANGE",
         "无活跃工程时 includeProject=true 必须响亮拒绝: {response}"
     );
-    assert!(
-        std::fs::read_dir(&out_dir)
-            .expect("读输出目录")
-            .next()
-            .is_none(),
-        "拒绝时不得写出任何诊断包"
+    let entries: Vec<_> = std::fs::read_dir(&out_dir)
+        .expect("读输出目录")
+        .collect::<Result<Vec<_>, _>>()
+        .expect("读输出目录条目");
+    // `scanned` 计数即下界声明（R93 惯用形态）：目录里恰好 1 条（哨兵），
+    // 既证明扫到了活目录，也证明工具没多写任何东西。
+    let scanned = entries.len();
+    assert_eq!(
+        scanned, 1,
+        "拒绝时不得写出任何诊断包，目录里只能有哨兵文件: {entries:?}"
+    );
+    assert_eq!(
+        entries[0].file_name().to_string_lossy(),
+        "sentinel.txt",
+        "目录里唯一条目必须是哨兵文件"
     );
     std::fs::remove_dir_all(&out_dir).ok();
 }
