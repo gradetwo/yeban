@@ -1508,6 +1508,7 @@ pub const OP_KINDS: &[&str] = &[
     SET_TRACK_SAMPLER_KIND,
     SET_CLIP_PLACEMENT_DURATION_KIND,
     SET_CLIP_PLACEMENT_OFFSET_KIND,
+    SET_CLIP_PLACEMENT_FADE_KIND,
     SET_AUTOMATION_LANE_KIND,
     REMOVE_AUTOMATION_POINT_KIND,
     SET_ROUTING_GAIN_KIND,
@@ -2588,6 +2589,31 @@ pub const SET_CLIP_PLACEMENT_DURATION_FIELDS: [&str; 4] = [
     SET_CLIP_PLACEMENT_DURATION_TRACK_FIELD,
     SET_CLIP_PLACEMENT_DURATION_PLACEMENT_FIELD,
     SET_CLIP_PLACEMENT_DURATION_DURATION_FIELD,
+];
+
+/// `ops[].kind` 的**设置摆放淡入淡出**形态名（写 [`Op::SetClipPlacementFade`]）。
+///
+/// 补上的是“摆放建好之后改不了 fade”：`add` 形态能在创建时给
+/// `fadeInTicks` / `fadeOutTicks`，`move` 只写起点，`setClipPlacementDuration` 只写长度
+/// ⇒ 想微调 comp 接缝只能 `remove` + `add`，而那会换掉摆放身份。
+pub const SET_CLIP_PLACEMENT_FADE_KIND: &str = "setClipPlacementFade";
+
+/// 设置摆放淡入淡出形态的**目标音轨**字段名（`ops[].trackId`，必填，ULID）。
+pub const SET_CLIP_PLACEMENT_FADE_TRACK_FIELD: &str = "trackId";
+
+/// 设置摆放淡入淡出形态的**目标摆放**字段名（`ops[].placementId`，必填，ULID）。
+pub const SET_CLIP_PLACEMENT_FADE_PLACEMENT_FIELD: &str = "placementId";
+
+/// 设置摆放淡入淡出形态允许出现的**全部**键（判别键 + 目标音轨 + 目标摆放 + 一对淡值）。
+///
+/// `fadeInTicks` / `fadeOutTicks` **两个都必须给**（`null` = 该端不淡）：
+/// 本形态是**整体替换**、⛔ 不是逐字段合并 ⇒ 缺一个就等于替作者擅自清掉另一端。
+pub const SET_CLIP_PLACEMENT_FADE_FIELDS: [&str; 5] = [
+    "kind",
+    SET_CLIP_PLACEMENT_FADE_TRACK_FIELD,
+    SET_CLIP_PLACEMENT_FADE_PLACEMENT_FIELD,
+    FADE_IN_TICKS_FIELD,
+    FADE_OUT_TICKS_FIELD,
 ];
 
 /// `ops[].kind` 的**设置摆放偏移**形态名（写 [`Op::SetClipPlacementOffset`]）。
@@ -4167,6 +4193,31 @@ pub enum NoteOp {
         /// ±[`yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES`] 内）。
         new_offset_samples: i32,
     },
+    /// **整体替换**一条摆放的淡入/淡出（[`Op::SetClipPlacementFade`]）。
+    ///
+    /// 补上的是“摆放建好之后改不了 fade”：`add` 能在创建时给，`move` 只写起点，
+    /// `setClipPlacementDuration` 只写长度 ⇒ 微调 comp 接缝只能 `remove` + `add`，
+    /// 那会换掉摆放身份、断掉选区与自动化引用。
+    ///
+    /// ⚠ **两个新值都必填**（`null` = 该端不淡）：本形态是整体替换，⛔ 不是逐字段合并。
+    /// 旧值由 [`compile`] 从当前文档读，⛔ 不接受调用方声明。
+    /// ⚠ **只适用于音频片段**：MIDI / 乐器片段的渲染路径不读 fade，给了就响亮拒绝。
+    /// ⚠ 值域沿用 [`ClipPlacement::validate`]：`Some(0)` 非法，且
+    /// `fade_in + fade_out <= duration_ticks`。
+    SetClipPlacementFade {
+        /// 目标音轨（摆放的容器）。
+        track_id: EntityId,
+        /// 目标摆放身份。
+        placement_id: EntityId,
+        /// 修改前的淡入（来自当前文档；`None` = 不淡入）。
+        old_fade_in_ticks: Option<u64>,
+        /// 修改前的淡出（来自当前文档；`None` = 不淡出）。
+        old_fade_out_ticks: Option<u64>,
+        /// 修改后的淡入（`None` = 不淡入）。
+        new_fade_in_ticks: Option<u64>,
+        /// 修改后的淡出（`None` = 不淡出）。
+        new_fade_out_ticks: Option<u64>,
+    },
     /// 设置**音轨色标**（[`Op::SetTrackColor`]，寻址到一条音轨）。
     ///
     /// ⭐ **本形态补上了什么**：⭐ 在它之前 `TrackV3::color` **只能在建轨时给**
@@ -4782,6 +4833,7 @@ impl NoteOp {
             Self::SetTrackSampler { .. } => SET_TRACK_SAMPLER_KIND,
             Self::SetClipPlacementDuration { .. } => SET_CLIP_PLACEMENT_DURATION_KIND,
             Self::SetClipPlacementOffset { .. } => SET_CLIP_PLACEMENT_OFFSET_KIND,
+            Self::SetClipPlacementFade { .. } => SET_CLIP_PLACEMENT_FADE_KIND,
             Self::SetLane { .. } => SET_AUTOMATION_LANE_KIND,
             Self::RemovePoint { .. } => REMOVE_AUTOMATION_POINT_KIND,
             Self::RemoveClip => REMOVE_CLIP_KIND,
@@ -5963,6 +6015,18 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 )?,
             })
         }
+        SET_CLIP_PLACEMENT_FADE_KIND => {
+            reject_set_clip_placement_fade_fields(object)?;
+            Ok(NoteOp::SetClipPlacementFade {
+                track_id: read_id(object, SET_CLIP_PLACEMENT_FADE_TRACK_FIELD)?,
+                placement_id: read_id(object, SET_CLIP_PLACEMENT_FADE_PLACEMENT_FIELD)?,
+                // ⚠ 旧值是**占位**：真值由 `compile` 从当前文档读（⛔ 载荷只带新值）。
+                old_fade_in_ticks: None,
+                old_fade_out_ticks: None,
+                new_fade_in_ticks: read_required_optional_u64(object, FADE_IN_TICKS_FIELD)?,
+                new_fade_out_ticks: read_required_optional_u64(object, FADE_OUT_TICKS_FIELD)?,
+            })
+        }
         SET_TRACK_COLOR_KIND => {
             reject_set_track_color_fields(object)?;
             Ok(NoteOp::SetTrackColor {
@@ -6665,6 +6729,38 @@ fn reject_set_clip_placement_offset_fields(object: &Map<String, Value>) -> Resul
         &SET_CLIP_PLACEMENT_OFFSET_FIELDS,
         SET_CLIP_PLACEMENT_OFFSET_KIND,
         "unknownSetClipPlacementOffsetField",
+    )
+}
+
+/// 拒绝 `setClipPlacementFade` 里 [`SET_CLIP_PLACEMENT_FADE_FIELDS`] 之外的键。
+fn reject_set_clip_placement_fade_fields(object: &Map<String, Value>) -> Result<(), Fault> {
+    reject_unknown_keys(
+        object,
+        &SET_CLIP_PLACEMENT_FADE_FIELDS,
+        SET_CLIP_PLACEMENT_FADE_KIND,
+        "unknownSetClipPlacementFadeField",
+    )
+}
+
+/// 非音频片段用 `setClipPlacementFade` 改淡值时的结构化拒绝。
+///
+/// 复用既有 `placementFieldNotApplicable`（“字段已知、但这个目标上不适用”）：
+/// MIDI / 乐器片段的排程路径不读 `fade_in_ticks` / `fade_out_ticks`，接了只会持久化
+/// 一个永远不生效的旋钮。⛔ 不新增 `reason` 名。
+fn reject_set_clip_placement_fade_on_non_audio(clip_id: &EntityId) -> Fault {
+    Fault::domain_with_data(
+        ErrorCode::InvalidParameterRange,
+        format!(
+            "`{SET_CLIP_PLACEMENT_FADE_KIND}` 只适用于**音频**片段: 片段 {clip_id} 是 MIDI/乐器内容，渲染路径不使用淡入淡出"
+        ),
+        serde_json::json!({
+            "reason": "placementFieldNotApplicable",
+            "field": FADE_IN_TICKS_FIELD,
+            "placementKind": SET_CLIP_PLACEMENT_FADE_KIND,
+            "clipId": clip_id.to_canonical_string(),
+            "clipContent": "midi",
+            "hint": "MIDI 片段没有可淡的音频包络；要淡入淡出就把音频片段摆上来，或改用音频片段",
+        }),
     )
 }
 
@@ -9071,6 +9167,33 @@ fn read_required_bool(object: &Map<String, Value>, field: &str) -> Result<bool, 
             serde_json::json!({
                 "field": field,
                 "reason": "valueMustBeBoolean",
+                "received": raw,
+            }),
+        )
+    })
+}
+
+/// 读一个**必填**、值可为 `null` 的非负整数（`null` = 不启用该端）。
+///
+/// 与 [`read_optional_u64`] 的区别只有一条：**缺键必须响亮失败**。`setClipPlacementFade`
+/// 是整体替换一对淡值 ⇒ 缺一端就等于替作者擅自清掉另一端，⛔ 不能把缺键与 `null` 混同。
+fn read_required_optional_u64(
+    object: &Map<String, Value>,
+    field: &str,
+) -> Result<Option<u64>, Fault> {
+    let raw = object
+        .get(field)
+        .ok_or_else(|| missing(field, "非负整数或 null"))?;
+    if raw.is_null() {
+        return Ok(None);
+    }
+    raw.as_u64().map(Some).ok_or_else(|| {
+        Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("`{field}` 必须是非负整数或 null, 实际收到 {raw}"),
+            serde_json::json!({
+                "field": field,
+                "reason": "valueMustBeUnsignedIntegerOrNull",
                 "received": raw,
             }),
         )
@@ -11608,6 +11731,86 @@ fn compile_inner(
                     placement_id: *placement_id,
                     old_offset_samples: placement.offset_samples.unwrap_or(0),
                     new_offset_samples: *new_offset_samples,
+                }
+            }
+            NoteOp::SetClipPlacementFade {
+                track_id,
+                placement_id,
+                new_fade_in_ticks,
+                new_fade_out_ticks,
+                ..
+            } => {
+                let track = project.track(track_id).map_err(|_| {
+                    Fault::domain_with_data(
+                        ErrorCode::EntityNotFound,
+                        format!("工程里没有身份 {track_id} 的音轨, 没有摆放可以改淡入淡出"),
+                        serde_json::json!({
+                            "trackId": track_id.to_canonical_string(),
+                            "reason": "placementTrackNotFound",
+                            "hint": "音轨的身份由 `yeban_query_project` 的 `tracks` 字段报出",
+                        }),
+                    )
+                })?;
+                let placement = track.clips.get(placement_id).ok_or_else(|| {
+                    Fault::domain_with_data(
+                        ErrorCode::ClipNotFound,
+                        format!("音轨 {track_id} 上没有身份 {placement_id} 的摆放"),
+                        serde_json::json!({
+                            "trackId": track_id.to_canonical_string(),
+                            "placementId": placement_id.to_canonical_string(),
+                            "reason": "clipPlacementNotFound",
+                            "hint": clip_placement_not_found_hint(track, placement_id),
+                        }),
+                    )
+                })?;
+                let entry = project.clip_pool.get(&placement.clip_id).ok_or_else(|| {
+                    Fault::domain_with_data(
+                        ErrorCode::ClipNotFound,
+                        format!(
+                            "摆放 {placement_id} 引用的片段 {} 不在片段池里, 不能改淡入淡出",
+                            placement.clip_id
+                        ),
+                        serde_json::json!({
+                            "reason": "placementClipNotFound",
+                            "placementId": placement_id.to_canonical_string(),
+                            "clipId": placement.clip_id.to_canonical_string(),
+                        }),
+                    )
+                })?;
+                if !matches!(entry.content, ClipContent::Audio { .. }) {
+                    return Err(reject_set_clip_placement_fade_on_non_audio(
+                        &placement.clip_id,
+                    ));
+                }
+                let fade_in = new_fade_in_ticks.unwrap_or(0);
+                let fade_out = new_fade_out_ticks.unwrap_or(0);
+                if *new_fade_in_ticks == Some(0)
+                    || *new_fade_out_ticks == Some(0)
+                    || fade_in
+                        .checked_add(fade_out)
+                        .is_none_or(|total| total > placement.duration_ticks)
+                {
+                    return Err(Fault::domain_with_data(
+                        ErrorCode::OutOfRange,
+                        format!(
+                            "摆放淡入淡出越界: fadeIn={fade_in}, fadeOut={fade_out}，摆放长度={} (每端必须 > 0 且两端之和 <= 长度)",
+                            placement.duration_ticks
+                        ),
+                        serde_json::json!({
+                            "reason": "clipFadeOutOfRange",
+                            "fadeInTicks": fade_in,
+                            "fadeOutTicks": fade_out,
+                            "durationTicks": placement.duration_ticks,
+                        }),
+                    ));
+                }
+                Op::SetClipPlacementFade {
+                    track_id: *track_id,
+                    placement_id: *placement_id,
+                    old_fade_in_ticks: placement.fade_in_ticks,
+                    old_fade_out_ticks: placement.fade_out_ticks,
+                    new_fade_in_ticks: *new_fade_in_ticks,
+                    new_fade_out_ticks: *new_fade_out_ticks,
                 }
             }
             NoteOp::SetTrackSampler {
@@ -16270,6 +16473,10 @@ mod tests {
                 serde_json::json!({"kind": "setClipPlacementDuration", "trackId": ulid, "placementId": ulid, "durationTicks": 960}),
             ),
             (
+                SET_CLIP_PLACEMENT_FADE_KIND,
+                serde_json::json!({"kind": SET_CLIP_PLACEMENT_FADE_KIND, "trackId": ulid, "placementId": ulid, "fadeInTicks": 60, "fadeOutTicks": 60}),
+            ),
+            (
                 "setTrackName",
                 serde_json::json!({"kind": "setTrackName", "trackId": ulid, "name": "A"}),
             ),
@@ -18244,7 +18451,7 @@ mod tests {
         // 本票新增 `setLyrics`（顶层文档字段，整体替换歌词时间轴）后为 59 —— 同样与真实 `kind` 同步。
         // 本票新增 `setTrackTune`（音轨属性，写 `tune_offset_cents`）后为 60 —— 同样与真实 `kind` 同步。
         // 本票新增 `addChord` / `addNotes`（批量加音：一次写一个和弦 / 一批音符）后为 62 —— 同样与真实 `kind` 同步。
-        assert_eq!(OP_KINDS.len(), 63);
+        assert_eq!(OP_KINDS.len(), 64);
         assert!(OP_KINDS.contains(&SET_KEY_SIGNATURE_KIND));
         assert_eq!(
             TrackFlag::NAMES,
@@ -24070,6 +24277,136 @@ mod tests {
         assert_eq!(value["error"]["data"]["isMidi"], false);
     }
 
+    /// T-FIX-726：`setClipPlacementFade` 编译语义。
+    ///
+    /// 判据：(①) 已有音频摆放 120/240 → 60/60 后 `placementId` 不变、两字段真改；
+    /// (②) 逆操作把两端原样放回；(③) 和超过 `duration_ticks` 时 `OUT_OF_RANGE`
+    /// 且工程一位不变；(④) MIDI 片段给 fade 时 `placementFieldNotApplicable`。
+    #[test]
+    fn set_clip_placement_fade_compiles_changes_and_refuses_overflow() {
+        let (mut project, track_id, clip_id) = unplaced_audio_clip();
+        let placement_id = EntityId::new();
+        project.tracks.get_mut(&track_id).expect("轨").clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 960,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: Some(120),
+                fade_out_ticks: Some(240),
+                source_start_samples: None,
+            },
+        );
+        let ops = parse_ops(&serde_json::json!([{
+            "kind": SET_CLIP_PLACEMENT_FADE_KIND,
+            "trackId": track_id.to_canonical_string(),
+            "placementId": placement_id.to_canonical_string(),
+            "fadeInTicks": 60,
+            "fadeOutTicks": 60,
+        }]))
+        .expect("形状合法");
+        let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译必须成功");
+        assert_eq!(compiled.len(), 1);
+        let Op::SetClipPlacementFade {
+            old_fade_in_ticks,
+            old_fade_out_ticks,
+            new_fade_in_ticks,
+            new_fade_out_ticks,
+            ..
+        } = &compiled[0]
+        else {
+            panic!("必须编译成 SetClipPlacementFade");
+        };
+        assert_eq!(
+            (*old_fade_in_ticks, *old_fade_out_ticks),
+            (Some(120), Some(240)),
+            "旧值必须从当前文档读"
+        );
+        assert_eq!(
+            (*new_fade_in_ticks, *new_fade_out_ticks),
+            (Some(60), Some(60))
+        );
+        compiled[0].apply(&mut project).expect("apply 必须成");
+        let placement = project.tracks[&track_id].clips[&placement_id];
+        assert_eq!(placement.id, placement_id, "摆放身份必须不变");
+        assert_eq!(
+            (placement.fade_in_ticks, placement.fade_out_ticks),
+            (Some(60), Some(60)),
+            "工程读数必须改"
+        );
+        compiled[0]
+            .apply_inverse(&mut project)
+            .expect("逆必须能放回");
+        let placement = project.tracks[&track_id].clips[&placement_id];
+        assert_eq!(
+            (placement.fade_in_ticks, placement.fade_out_ticks),
+            (Some(120), Some(240)),
+            "逆必须恢复两端原值"
+        );
+
+        // 和超过长度 ⇒ 响亮拒绝且工程不变。
+        let before = serde_json::to_value(&project).expect("可序列化");
+        let too_long = parse_ops(&serde_json::json!([{
+            "kind": SET_CLIP_PLACEMENT_FADE_KIND,
+            "trackId": track_id.to_canonical_string(),
+            "placementId": placement_id.to_canonical_string(),
+            "fadeInTicks": 700,
+            "fadeOutTicks": 300,
+        }]))
+        .expect("形状本身合法");
+        let fault =
+            compile(&project, &track_id, &clip_id, &too_long).expect_err("和超过 960 必须被拒");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::OutOfRange));
+        let data = lane_fault_data(&fault);
+        assert_eq!(data["reason"], "clipFadeOutOfRange", "{data}");
+        assert_eq!(data["fadeInTicks"], 700);
+        assert_eq!(data["fadeOutTicks"], 300);
+        assert_eq!(data["durationTicks"], 960);
+        assert_eq!(
+            serde_json::to_value(&project).expect("可序列化"),
+            before,
+            "拒绝后工程必须一位不变"
+        );
+
+        // MIDI 片段给 fade ⇒ 响亮拒绝（渲染路径不读 fade）。
+        let (mut midi_project, midi_track, midi_clip) = unplaced_midi_clip();
+        let midi_placement = EntityId::new();
+        midi_project
+            .tracks
+            .get_mut(&midi_track)
+            .expect("轨")
+            .clips
+            .insert(
+                midi_placement,
+                ClipPlacement {
+                    id: midi_placement,
+                    clip_id: midi_clip,
+                    duration_ticks: 960,
+                    ..ClipPlacement::default()
+                },
+            );
+        let midi_ops = parse_ops(&serde_json::json!([{
+            "kind": SET_CLIP_PLACEMENT_FADE_KIND,
+            "trackId": midi_track.to_canonical_string(),
+            "placementId": midi_placement.to_canonical_string(),
+            "fadeInTicks": 60,
+            "fadeOutTicks": 60,
+        }]))
+        .expect("形状本身合法");
+        let fault = compile(&midi_project, &midi_track, &midi_clip, &midi_ops)
+            .expect_err("MIDI 片段上的 fade 必须被拒");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        assert_eq!(
+            lane_fault_data(&fault)["reason"],
+            "placementFieldNotApplicable"
+        );
+        assert_eq!(lane_fault_data(&fault)["clipContent"], "midi");
+    }
+
     /// T-FIX-374 + T-FIX-439：fade 字段**只**对音频片段成立。
     ///
     /// 本判据改用**音频**片段：淡入淡出在渲染层只由音频路径读（`audio_clip.rs` /
@@ -24958,7 +25295,7 @@ mod tests {
     fn every_catalog_kind_parses_and_round_trips() {
         let ulid = "01J8ZQ00000000000000000999";
         // 每个 kind 的**最小合法形状**（只到解析期为止；文档相关的前置条件在 `compile`）。
-        let table: [(&str, serde_json::Value); 63] = [
+        let table: [(&str, serde_json::Value); 64] = [
             (
                 "add",
                 serde_json::json!({"note": {"startTick": 0, "pitch": 60, "durationTicks": 480}}),
@@ -25176,6 +25513,15 @@ mod tests {
                 }),
             ),
             (
+                SET_CLIP_PLACEMENT_FADE_KIND,
+                serde_json::json!({
+                    "trackId": ulid,
+                    "placementId": ulid,
+                    "fadeInTicks": 60,
+                    "fadeOutTicks": 60,
+                }),
+            ),
+            (
                 "setAutomationLane",
                 serde_json::json!({"lane": {"lane": "TrackVolume"}}),
             ),
@@ -25264,6 +25610,7 @@ mod tests {
                 "setTrackSampler",
                 "setClipPlacementDuration",
                 "setClipPlacementOffset",
+                "setClipPlacementFade",
                 "setAutomationLane",
                 "removeAutomationPoint",
                 "setRoutingGain",
@@ -25629,6 +25976,26 @@ mod tests {
                 )
             })
             .expect("样本里必须有带摆放的音轨");
+        // `setClipPlacementFade` 只能落在**音频**摆放上（MIDI 摆放会响亮拒绝）。
+        let (fade_track, fade_placement) = project
+            .tracks
+            .iter()
+            .find_map(|(track_id, track)| {
+                track
+                    .clips
+                    .iter()
+                    .find(|(_, placement)| {
+                        matches!(
+                            project
+                                .clip_pool
+                                .get(&placement.clip_id)
+                                .map(|entry| &entry.content),
+                            Some(ClipContent::Audio { .. })
+                        )
+                    })
+                    .map(|(placement_id, _)| (*track_id, *placement_id))
+            })
+            .expect("样本里必须有带音频摆放的音轨");
         // ⚠ 类型别名：⭐ `clippy::type_complexity` 在这个宽度上会红（⭐ 5 元组 × 定长数组），
         // ⭐ 按 clippy 的建议**提取别名**（⛔ 不用 `#[allow]` 掩盖 —— 那只是把复杂度留下）。
         type Row<'a> = (
@@ -25638,7 +26005,7 @@ mod tests {
             Value,
             &'a str,
         );
-        let rows: [Row<'_>; 64] = [
+        let rows: [Row<'_>; 65] = [
             (
                 "add",
                 None,
@@ -26074,6 +26441,18 @@ mod tests {
                 "SetClipPlacementOffset",
             ),
             (
+                "setClipPlacementFade",
+                None,
+                None,
+                serde_json::json!({
+                    "trackId": fade_track.to_canonical_string(),
+                    "placementId": fade_placement.to_canonical_string(),
+                    "fadeInTicks": 60,
+                    "fadeOutTicks": 60,
+                }),
+                "SetClipPlacementFade",
+            ),
+            (
                 "setAutomationLane#patch",
                 None,
                 None,
@@ -26181,7 +26560,7 @@ mod tests {
         assert_eq!(
             rows.len(),
             OP_KINDS.len() + 1,
-            "62 个 kind ＋ 1 个额外载荷分支"
+            "64 个 kind ＋ 1 个额外载荷分支"
         );
 
         let mut seen: Vec<&str> = Vec::new();
@@ -26335,7 +26714,8 @@ mod tests {
         // 本票的 `setTrackTune`（独占 `SetTrackTune` 变体）⇒ 53 → **54**。
         // 本票的 `moveDevice`（独占 `MoveDevice` 变体）⇒ 54 → **55**。
         // 本票的 `addChord` / `addNotes` 是展开形态（产 `AddNote`，已有变体）⇒ 55 不变。
-        assert_eq!(seen.len(), 55);
+        // T-FIX-726 的 `setClipPlacementFade`（独占 `SetClipPlacementFade` 变体）⇒ 55 → **56**。
+        assert_eq!(seen.len(), 56);
         // ⭐ `#179`：音符级分支集合**恰好是十七个**，且逐字等于发布清单。
         assert_eq!(
             NOTE_LEVEL_KINDS,

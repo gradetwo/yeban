@@ -997,6 +997,27 @@ pub fn ops_items() -> Value {
                 true,
             ),
             op(
+                "setClipPlacementFade",
+                "整体替换一条已有音频摆放的淡入/淡出（两个值都必须给，`null` = 该端不淡；保留 placementId，只适用于音频片段）",
+                &["kind", "trackId", "placementId", "fadeInTicks", "fadeOutTicks"],
+                json!({
+                    "kind": kind("setClipPlacementFade"),
+                    "trackId": id("摆放所在的音轨身份"),
+                    "placementId": id("摆放身份"),
+                    "fadeInTicks": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "description": "新淡入（tick；`null` = 不淡入；`0` 由模型 `ClipFadeOutOfRange` 拒绝；必填）",
+                    },
+                    "fadeOutTicks": {
+                        "type": ["integer", "null"],
+                        "minimum": 1,
+                        "description": "新淡出（tick；`null` = 不淡出；`0` 由模型 `ClipFadeOutOfRange` 拒绝；必填）",
+                    },
+                }),
+                true,
+            ),
+            op(
                 "setTrackColor",
                 "写一条音轨的色标（`null` = 清空回主题默认色）",
                 &["kind", "trackId", "color"],

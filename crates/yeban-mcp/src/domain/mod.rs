@@ -13102,6 +13102,89 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// T-FIX-726：`setClipPlacementFade` 走**真**工具路径。
+    ///
+    /// 判据：(①) 已有音频摆放 120/240 → 60/60 后 `placementId` 不变、工程读数真改；
+    /// (②) 映射表与 schema 的 kind 行由 catalog 总账判据覆盖。
+    ///
+    /// 红对照：删掉 `parse_one` 的 `SET_CLIP_PLACEMENT_FADE_KIND` 分支 ⇒ 本判据在
+    /// “未知 kind: setClipPlacementFade”处变红。
+    #[test]
+    fn edit_notes_sets_audio_placement_fade_without_changing_placement_id() {
+        let mut project = yeban_model::samples::filled_project();
+        let (track, placement_id, clip_id) = project
+            .tracks
+            .iter()
+            .find_map(|(track_id, track)| {
+                track
+                    .clips
+                    .iter()
+                    .find(|(_, placement)| {
+                        matches!(
+                            project
+                                .clip_pool
+                                .get(&placement.clip_id)
+                                .map(|entry| &entry.content),
+                            Some(yeban_model::ClipContent::Audio { .. })
+                        )
+                    })
+                    .map(|(placement_id, _)| {
+                        (*track_id, *placement_id, track.clips[placement_id].clip_id)
+                    })
+            })
+            .expect("filled_project 必须有音频摆放");
+        project
+            .tracks
+            .get_mut(&track)
+            .expect("轨")
+            .clips
+            .get_mut(&placement_id)
+            .expect("摆放")
+            .fade_in_ticks = Some(120);
+        project
+            .tracks
+            .get_mut(&track)
+            .expect("轨")
+            .clips
+            .get_mut(&placement_id)
+            .expect("摆放")
+            .fade_out_ticks = Some(240);
+
+        let mut domain = Domain::new();
+        domain.set_now_ms(1_760_000_000_000);
+        domain
+            .open_in_memory(unique_path(), project, false)
+            .expect("注入工程");
+        let response = execute(
+            &mut domain,
+            &call(
+                "yeban_edit_notes",
+                serde_json::json!({
+                    "trackId": track.to_canonical_string(),
+                    "clipId": clip_id.to_canonical_string(),
+                    "ops": [{
+                        "kind": "setClipPlacementFade",
+                        "trackId": track.to_canonical_string(),
+                        "placementId": placement_id.to_canonical_string(),
+                        "fadeInTicks": 60,
+                        "fadeOutTicks": 60,
+                    }],
+                    "autoMerge": true,
+                }),
+            ),
+        )
+        .expect("工具必须成功");
+        assert_eq!(response["status"], "success", "{response}");
+        let project = domain.active_project().expect("工程存在");
+        let placement = project.tracks[&track].clips[&placement_id];
+        assert_eq!(placement.id, placement_id, "摆放身份必须不变");
+        assert_eq!(
+            (placement.fade_in_ticks, placement.fade_out_ticks),
+            (Some(60), Some(60)),
+            "工程读数必须改"
+        );
+    }
+
     /// T-FIX-705：乐器设备的参数不得按效果词表判噪音；效果设备拼错仍须警告。
     ///
     /// 工厂鼓组（`DeviceKind::InternalInstrument`）装的是 `kick_note` / `snare_note`
