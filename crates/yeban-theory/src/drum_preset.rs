@@ -3904,6 +3904,7 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_level", 1.064),
             ("bass808_drive", 0.12),
             ("bass808_pan", 0.0000),
+        ],
         // 声像（T-DRUM-1448）：tech-house 紧凑俱乐部声场——hats/ride 右翼、cowbell 右翼做人声切片点缀，
         // 性格：短促闭镲（closed 0.028 s）+ 中频紧 clap + 偏高 808 反拍泵感；
         // 整表与既有电子风格逐值不同。
