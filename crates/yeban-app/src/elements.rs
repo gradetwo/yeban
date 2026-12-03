@@ -1423,58 +1423,170 @@ impl ElementRegistry {
         }
 
         // ---- Hub #711：Songmap Phase 2 A/B 快照（会话态，隐藏于折叠态）----
-        // ⭐ T-FIX-402：这三键是活的 —— 住在 `ui/app.slint` 的 A/B 对比条里
-        // （`if !root.console-maximized`，默认开启），component 已由已删除的
-        // 死文件重指向 `app.slint`。
+        // ⭐ T-FIX-130：总览面板重新接回活树后，A/B 三键与整块面板的 20 个
+        // accessible-id 都住在 `ui/workspace/song_overview_panel.slint`；
+        // app.slint 里那条 30px 的替身 A/B 条已删，避免 DuplicateId。
         registry.add(
             "song-overview-capture-a-button",
             ElementKind::Button,
-            "app.slint",
+            "workspace/song_overview_panel.slint",
             "存 A",
             false,
         );
         registry.add(
             "song-overview-capture-b-button",
             ElementKind::Button,
-            "app.slint",
+            "workspace/song_overview_panel.slint",
             "存 B",
             false,
         );
         registry.add(
             "song-overview-compare-button",
             ElementKind::Button,
-            "app.slint",
+            "workspace/song_overview_panel.slint",
             "对比 A→B",
             false,
         );
-        // T-FIX-301：刷新回执落点 —— 产品窗口里的 A/B 条状态文字。
         registry.add(
-            "song-overview-analysis-status",
+            "song-overview-ab-status",
             ElementKind::Text,
-            "app.slint",
-            "总览分析状态（纯谱面回退 / 渲染失败原因）",
+            "workspace/song_overview_panel.slint",
+            "Songmap A/B 对比摘要",
             false,
         );
         registry.add(
             "song-overview-refresh-trigger",
             ElementKind::Button,
-            "app.slint",
+            "workspace/song_overview_panel.slint",
             "刷新总览分析",
             false,
         );
 
-        // ------------------------------------------------- 整曲多层总览图（Song Overview Phase 1）—— T-FIX-402 已删
+        // ------------------------------------------------- 整曲多层总览图（Song Overview Phase 1）
         //
-        // `song-overview-panel` / `-canvas` / `-playhead` / `-viewport` /
-        // `-viewport-resize` / `-hover-readout` / `-density-strip` /
-        // `-layer-{tension,energy,bands,density}-pill` / `-collapse-button` /
-        // `-fullscreen-button` / `-profile-button` / `-band-solo-outline` /
-        // `song-overview-ab-status` / `song-overview-panel-analysis-status`
-        // 这 17 条曾登记在一个从未被任何活 `.slint` import 的死文件上
-        // （`docs/DEAD-SLINT-FILES.md` §1，无活树对应文件；该文件已由
-        // T-FIX-670 从磁盘删除），其中 16 个 id 在活树里根本不存在
-        // （`song-overview-ab-status` 只有 `app.slint` 里的无 id 文本绑定）。
-        // 上面仅剩的 A/B 三键是活的，已重指向 `app.slint`。
+        // 面板本体 `ui/workspace/song_overview_panel.slint`（底部、状态栏之上、可折叠
+        // 104 px）。标签必须与 `.slint` 的 `accessible-label` **逐字相同**
+        // （运行时树对账断言 label 相等）。
+        // `song-overview-playhead` / `song-overview-hover-readout` 是动态区：
+        // 走带光标与悬停读数每帧变 ⇒ 截图遮罩按包围盒置黑。
+        registry.add(
+            "song-overview-panel",
+            ElementKind::Region,
+            "workspace/song_overview_panel.slint",
+            "整曲多层总览图",
+            false,
+        );
+        registry.add(
+            "song-overview-canvas",
+            ElementKind::Image,
+            "workspace/song_overview_panel.slint",
+            "整曲总览图：频率热力图、能量面积与情绪曲线",
+            false,
+        );
+        registry.add(
+            "song-overview-playhead",
+            ElementKind::Slider,
+            "workspace/song_overview_panel.slint",
+            "总览图走带光标",
+            true,
+        );
+        registry.add(
+            "song-overview-viewport",
+            ElementKind::Slider,
+            "workspace/song_overview_panel.slint",
+            "当前编排视口",
+            false,
+        );
+        registry.add(
+            "song-overview-viewport-resize",
+            ElementKind::Slider,
+            "workspace/song_overview_panel.slint",
+            "拖动缩放编排视口",
+            false,
+        );
+        registry.add(
+            "song-overview-hover-readout",
+            ElementKind::Text,
+            "workspace/song_overview_panel.slint",
+            "悬停小节读数",
+            true,
+        );
+        registry.add(
+            "song-overview-density-strip",
+            ElementKind::Image,
+            "workspace/song_overview_panel.slint",
+            "疏密条码与小节标尺",
+            false,
+        );
+        registry.add(
+            "song-overview-layer-tension-pill",
+            ElementKind::Button,
+            "workspace/song_overview_panel.slint",
+            "情绪层开关",
+            false,
+        );
+        registry.add(
+            "song-overview-layer-energy-pill",
+            ElementKind::Button,
+            "workspace/song_overview_panel.slint",
+            "能量层开关",
+            false,
+        );
+        registry.add(
+            "song-overview-layer-bands-pill",
+            ElementKind::Button,
+            "workspace/song_overview_panel.slint",
+            "频段层开关",
+            false,
+        );
+        registry.add(
+            "song-overview-layer-density-pill",
+            ElementKind::Button,
+            "workspace/song_overview_panel.slint",
+            "疏密层开关",
+            false,
+        );
+        registry.add(
+            "song-overview-collapse-button",
+            ElementKind::Button,
+            "workspace/song_overview_panel.slint",
+            "折叠 / 展开总览面板",
+            false,
+        );
+        // 全屏键标签必须与 `.slint` 的 `accessible-label` 逐字相同。
+        registry.add(
+            "song-overview-fullscreen-button",
+            ElementKind::Button,
+            "workspace/song_overview_panel.slint",
+            "全屏 / 退出全屏总览面板",
+            false,
+        );
+        // Phase 2 曲风预设键（设计稿 §3.6）：标签与 `.slint` 的
+        // `accessible-label` 逐字相同（"曲风预设"）。
+        registry.add(
+            "song-overview-profile-button",
+            ElementKind::Button,
+            "workspace/song_overview_panel.slint",
+            "曲风预设",
+            false,
+        );
+        // Songmap follow-ons (a) 频段独奏金框：标签与 `.slint` 的
+        // `accessible-label` 逐字相同（"独奏频段行"）；角色 image（图形载体）。
+        registry.add(
+            "song-overview-band-solo-outline",
+            ElementKind::Image,
+            "workspace/song_overview_panel.slint",
+            "独奏频段行",
+            false,
+        );
+        // T-FIX-301：刷新回执落点 —— 面板顶部那条纯谱面回退 / 渲染失败提示。
+        registry.add(
+            "song-overview-panel-analysis-status",
+            ElementKind::Text,
+            "workspace/song_overview_panel.slint",
+            "总览分析状态（纯谱面回退 / 渲染失败原因）",
+            false,
+        );
 
         // ------------------------------------------------------------ 控制台导轨
         registry.add(
@@ -4905,6 +5017,9 @@ pub const SLINT_MANIFEST: [&str; 46] = [
     "tokens.slint",
     "workspace/session_view.slint",
     "workspace/arrangement_view.slint",
+    // T-FIX-130：总览面板重新接回活树（T-FIX-670 曾按死文件删除；现由 app.slint
+    // import 并实例化在底部坞上方）。
+    "workspace/song_overview_panel.slint",
     "console/console_tabs.slint",
     "console/piano_roll.slint",
     "console/mixer_console.slint",
@@ -5677,10 +5792,9 @@ mod tests {
     ///
     /// 死文件清单以 `docs/DEAD-SLINT-FILES.md` §1 为准（4 个）。T-FIX-394 把 22 处
     /// `workspace/arrangement_view.slint` 指针改成了 `arrangement.slint`；T-FIX-402
-    /// 又删掉了剩下两组死文件指针（`module_actions.slint` 与总览面板文件），
-    /// 登记余量因此清空；总览面板文件已由 T-FIX-670 从磁盘删除，不再是死文件。
-    /// `controls/knob.slint` 曾是死文件，T-FIX-2002076 把它接回活树（鼓机对话
-    /// 框实例化 3 个旋钮），T-FIX-2004644 将其移出本清单与文档。
+    /// 删掉了 `module_actions.slint` 指针。总览面板文件一度被 T-FIX-670 当死文件删除，
+    /// T-FIX-130 已把它重新接回活树（app.slint import + 实例化，注册表 20 条指回
+    /// `workspace/song_overview_panel.slint`）⇒ `DEAD_FILES` 里不许再登记它。
     /// 新出现死文件指针时本判据即红。
     /// 另外：每个指针都必须对应 `ui/` 下真实存在的文件（防 `x.slint` 类幽灵路径）。
     #[test]
@@ -5787,16 +5901,17 @@ mod tests {
         );
     }
 
-    /// T-FIX-402：26 条死文件注册已删、3 条 A/B 重指向活文件 ——
-    /// 注册表里不许再有 component 指向 `module_actions.slint` 的条目
-    /// （总览面板文件已由 T-FIX-670 删除，指向它的指针另由“指针必须对应
-    /// 真实文件”判据拦截）；A/B 三键必须指着 `app.slint`；26 个已删 id
-    /// 必须一个都不剩。
+    /// T-FIX-130：总览面板重新接回活树后，A/B 三键与面板 21 个 accessible-id
+    /// 必须指回 `workspace/song_overview_panel.slint`；`module_actions.slint` 仍是
+    /// 死文件，10 条 module-* 不得回到注册表。`DEAD_FILES` 里也不许再登记面板文件
+    /// （登记了就会被 `registry_components_never_point_at_dead_files_except_declared`
+    /// 判红）。
     ///
-    /// 红证法：把任一已删条目加回注册表（或把 A/B 三键指回死文件），
-    /// 本条即红。活窗口那一侧由 `tests/registry_repointed_ids_live.rs` 另钉。
+    /// 红证法：把面板文件加回 `DEAD_FILES`（elements 判据即红），或把 A/B 三键
+    /// 指回 `app.slint`（本条即红）。
     #[test]
-    fn no_registry_entry_points_at_the_two_dead_files_fixed_by_t_fix_402() {
+    fn remounted_song_overview_owns_its_registry_and_module_actions_stays_dead() {
+        const PANEL_FILE: &str = "workspace/song_overview_panel.slint";
         let registry = registry();
         for meta in registry.iter() {
             assert_ne!(
@@ -5805,23 +5920,11 @@ mod tests {
                 meta.id
             );
         }
-        // A/B 三键是活的，必须指着 app.slint。
+        // 面板 A/B 三键 + 整块面板 18 个静态/动态 id + T-301 状态条 = 21 条。
         for id in [
             "song-overview-capture-a-button",
             "song-overview-capture-b-button",
             "song-overview-compare-button",
-        ] {
-            let meta = registry
-                .get(id)
-                .unwrap_or_else(|| panic!("A/B 键 `{id}` 必须在注册表里"));
-            assert_eq!(
-                meta.component, "app.slint",
-                "`{id}` 必须重指向 app.slint，实为 {}",
-                meta.component
-            );
-        }
-        // 26 个已删 id 一个都不许剩。
-        for id in [
             "song-overview-ab-status",
             "song-overview-panel",
             "song-overview-canvas",
@@ -5838,6 +5941,19 @@ mod tests {
             "song-overview-fullscreen-button",
             "song-overview-profile-button",
             "song-overview-band-solo-outline",
+            "song-overview-panel-analysis-status",
+        ] {
+            let meta = registry
+                .get(id)
+                .unwrap_or_else(|| panic!("总览面板 id `{id}` 必须在注册表里"));
+            assert_eq!(
+                meta.component, PANEL_FILE,
+                "`{id}` 必须指向重新接回的面板文件，实为 {}",
+                meta.component
+            );
+        }
+        // 10 个 module-actions 死 id 一个都不许剩。
+        for id in [
             "module-export-wav-button",
             "module-import-midi-button",
             "module-load-sfz-button",
@@ -7935,7 +8051,7 @@ mod tests {
     /// | `dialogs/preset_library.slint` | 1 | 预设行点击 |
     /// | `dialogs/startup_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
     /// | `dialogs/template_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
-    const KNOWN_ROLELESS_CLICKABLES: [&str; 76] = [
+    const KNOWN_ROLELESS_CLICKABLES: [&str; 77] = [
         "app.slint :: Rectangle { :: root.engine-error = \"\";",
         "app.slint :: TouchArea { :: root.ai-drawer-open = false; root.musical-pr-open = true;",
         // T-FIX-845：自动化泳道单击面 —— 坐标型指针控件：点击的全部语义在
@@ -8028,6 +8144,12 @@ mod tests {
         "modals.slint :: close_hotspot_touch := TouchArea { :: root.close-overlay();",
         "modals.slint :: cmd_touch := TouchArea { :: root.execute-command(cmd.id); root.close-modal();",
         "modals.slint :: esc_touch := TouchArea { :: root.close-modal();",
+        // T-FIX-130：总览图段落标签点击面。命中区是画布上 8px 高的段落起格，
+        // 语义是“点第 i 段 ⇒ 期望等级 None→1→…→5→None 循环”；目标由动态
+        // `section-index` 决定，没有稳定 accessible-id，也没有单一“默认动作”
+        // 能表达第 i 段（读屏路径给不出指针坐标）。父面板/画布已有 region/image
+        // 语义；脚本等价路径是 `song-overview-target-cycle(index)` 回调。
+        "workspace/song_overview_panel.slint :: for _[section-index] in root.section-names : TouchArea { :: root.target-cycle(section-index);",
     ];
 
     /// [`controls_without_any_click_source_are_exactly_the_known_empty_ones`] 的期望集合。

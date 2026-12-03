@@ -1,21 +1,11 @@
-//! T-FIX-402：重指向的 3 条 A/B 键必须在活窗口里可寻址，26 条已删 id 必须不在树里。
+//! T-FIX-130：总览面板重新接回活树后，A/B 三键与面板 id 必须可寻址；
+//! `module_actions.slint` 仍是死文件，10 条 module-* 不得回到树里。
 //!
-//! 背景：`elements.rs` 的注册表曾有 27 条 component 指着两个死文件
-//! （`workspace/song_overview_panel.slint` 20 条、`module_actions.slint` 7 条，
-//! 其中 2 条是 `SLINT_MANIFEST` 行）；两个文件从未被任何活 `.slint` import
-//! （`docs/DEAD-SLINT-FILES.md` §1，无活树对应文件）。T-FIX-402 的裁决是
-//! **重指向 3 + 删除 26**：
-//! - 重指向：`song-overview-capture-a-button` / `-capture-b-button` /
-//!   `-compare-button` —— 它们是活的，住在 `ui/app.slint` 的 A/B 对比条里
-//!   （`if !root.console-maximized`，默认开启），标签与注册表逐字相同；
-//! - 删除：其余 26 个 id（16 个 song-overview + 10 个 module-actions），
-//!   在活树里根本不存在，没法诚实重指向。
-//!
-//! 本片钉的是**活窗口**那一侧（注册表自身那一侧由 `elements.rs` 里
-//! `no_registry_entry_points_at_the_two_dead_files_fixed_by_t_fix_402` 钉）：
-//! 3 个重指向 id 必须在运行时控件树里、标签是注册表原文在当前区域的译文；
-//! 26 个已删 id 必须一个都不在树里
-//! （与 T-FIX-356 重写的 `song_overview_panel.rs` 同款口径：死 id 不在树里才是对的）。
+//! T-FIX-402 曾把面板判成死文件：A/B 三键重指向 `app.slint` 的替身条，其余
+//! 16 个面板 id 判为已删。T-FIX-130 把 `workspace/song_overview_panel.slint`
+//! 重新 import + 实例化，替身条已删除 ⇒ A/B 三键和面板本体回到面板文件。
+//! 本片只钉活窗口那一侧；注册表那一侧由 `elements.rs` 的
+//! `remounted_song_overview_owns_its_registry_and_module_actions_stays_dead` 钉。
 //!
 //! 平台约束：`slint::platform::set_platform` 线程局部、每线程一次 ⇒ 每个 `#[test]`
 //! 只建一个 `LivePort`（与 `tests/song_overview_threshold.rs` 同款）。
@@ -46,29 +36,14 @@ fn fresh_tree(port: &mut LivePort<MainWindow>) {
 }
 
 /// 3 个重指向 id 必须在树里；26 个已删 id 必须不在树里。
-const REPOINTED: [(&str, &str); 3] = [
+const AB_PANEL: [(&str, &str); 3] = [
     ("song-overview-capture-a-button", "存 A"),
     ("song-overview-capture-b-button", "存 B"),
     ("song-overview-compare-button", "对比 A→B"),
 ];
 
-const DELETED: [&str; 26] = [
-    "song-overview-ab-status",
-    "song-overview-panel",
-    "song-overview-canvas",
-    "song-overview-playhead",
-    "song-overview-viewport",
-    "song-overview-viewport-resize",
-    "song-overview-hover-readout",
-    "song-overview-density-strip",
-    "song-overview-layer-tension-pill",
-    "song-overview-layer-energy-pill",
-    "song-overview-layer-bands-pill",
-    "song-overview-layer-density-pill",
-    "song-overview-collapse-button",
-    "song-overview-fullscreen-button",
-    "song-overview-profile-button",
-    "song-overview-band-solo-outline",
+/// `module_actions.slint` 的 10 条死 id（T-FIX-402 删除，T-FIX-130 不复活）。
+const DELETED_MODULE_IDS: [&str; 10] = [
     "module-export-wav-button",
     "module-import-midi-button",
     "module-load-sfz-button",
@@ -82,49 +57,53 @@ const DELETED: [&str; 26] = [
 ];
 
 fn assert_tree_shape(port: &mut LivePort<MainWindow>, label: &str) {
-    // A/B 条的门：`console-maximized` 默认 false，否则三键根本不进树。
     assert!(
         !port.ui().get_console_maximized(),
-        "[{label}] 新窗口 console-maximized 必须默认 false（否则 A/B 条不进树）"
+        "[{label}] 新窗口 console-maximized 必须默认 false（否则总览面板不进树）"
     );
     fresh_tree(port);
     let tree = port.tree();
-    for (id, expected_label) in REPOINTED {
-        let node = tree
-            .find_by_id(id)
-            .unwrap_or_else(|| panic!("[{label}] 重指向的 `{id}` 必须在活窗口树里"));
-        // 注册表存的是 @tr 的中文原文，运行时标签是它的译文 —— 默认区域（en_US）
-        // 下逐字比中文原文必红（T-FIX-171 同款坑）；按当前区域取对应译文再比
-        // （与 `tests/console_maximize.rs` 的同名 helper 同款口径）。
-        assert_eq!(
-            node.label,
-            expected_label_for_current_locale(expected_label),
-            "[{label}] `{id}` 的活树标签必须是注册表原文在当前区域的译文"
-        );
-        report_line(&format!(
-            "[T-FIX-402 {label}] `{id}` 在树里 label={:?}",
-            node.label
-        ));
+    // 面板根节点两种宽度都应可寻址；小窗口折叠只隐藏子件，不隐藏面板根。
+    assert!(
+        tree.contains("song-overview-panel"),
+        "[{label}] 总览面板根 `song-overview-panel` 必须在活窗口树里"
+    );
+    // 1440 默认折叠 ⇒ A/B 子件不在树；1920 展开 ⇒ A/B 在树且标签按当前区域翻译。
+    if !port.ui().get_song_overview_collapsed() {
+        for (id, expected_label) in AB_PANEL {
+            let node = tree
+                .find_by_id(id)
+                .unwrap_or_else(|| panic!("[{label}] 展开态 `{id}` 必须在活窗口树里"));
+            assert_eq!(
+                node.label,
+                expected_label_for_current_locale(expected_label),
+                "[{label}] `{id}` 的活树标签必须是注册表原文在当前区域的译文"
+            );
+            report_line(&format!(
+                "[T-FIX-130 {label}] `{id}` 在树里 label={:?}",
+                node.label
+            ));
+        }
     }
-    for id in DELETED {
+    for id in DELETED_MODULE_IDS {
         assert!(
             !tree.contains(id),
             "[{label}] 已删的 `{id}` 不许再出现在活窗口树里"
         );
     }
     report_line(&format!(
-        "[T-FIX-402 {label}] 3 个重指向在树、26 个已删不在树"
+        "[T-FIX-130 {label}] 面板根在树、module-actions 死 id 不在树"
     ));
 }
 
 #[test]
-fn repointed_ab_buttons_are_addressable_at_1440x900() {
+fn remounted_panel_is_addressable_at_1440x900() {
     let mut port = build(Size::new(1440, 900));
     assert_tree_shape(&mut port, "1440x900");
 }
 
 #[test]
-fn repointed_ab_buttons_are_addressable_at_1920x1080() {
+fn remounted_panel_is_addressable_at_1920x1080() {
     let mut port = build(Size::new(1920, 1080));
     assert_tree_shape(&mut port, "1920x1080");
 }

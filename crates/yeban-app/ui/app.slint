@@ -12,6 +12,8 @@ import { ArrangementViewport } from "arrangement.slint";
 // ⭐ T-FIX-223：Session 视图复活（`workspace/session_view.slint` 此前从未被 import ⇒
 //   F5/F6 只翻属性、画面不变，编辑却被宿主的 `arrangement-view` 守卫禁掉）。
 import { SessionView } from "workspace/session_view.slint";
+// T-FIX-130: mount the song overview panel (previously exported, never instantiated).
+import { SongOverviewPanel } from "workspace/song_overview_panel.slint";
 import { ControlRoomMeters } from "control_room.slint";
 import { UnifiedLowerDock } from "lower_dock.slint";
 import { ConsoleTabs } from "console/console_tabs.slint";
@@ -1070,7 +1072,18 @@ export component MainWindow inherits Window {
     // `root.height` 同理（各弹窗的同款表达式也读缓存）。宽度臂不动（它直读
     // WindowItem.width）。窗口真高 = key-handler 的 y + 高：该 FocusScope 占满
     // 顶栏以下整块区域（y = 1 号格起点，底边即窗口底边），故高度臂改读两者之和。
-    in-out property <bool> song-overview-collapsed: self.width < 1920px || key-handler.absolute-position.y + key-handler.height < 1080px;
+    // T-FIX-130: 只绑窗口自身尺寸（平台给定、不经布局回授）。旧式
+    // key-handler.absolute-position.y + height < 1080px 会经由
+    // absolute-position -> 布局缓存 -> 面板高度 -> collapsed 形成
+    // layoutinfo-v 绑定环（2026-11-26 重挂载实测：Slint 报
+    // root.layoutinfo-v -> height -> layout-cache -> root-child.y ->
+    // key-handler.absolute-position -> song-overview-collapsed -> collapsed -> ...）。
+    // 只看窗口**宽度**：这是平台给定的 Window 尺寸，不经布局回授（与 compact /
+    // transport-overflow 同一形态，见上面的注释）。高度不能读 self.height /
+    // key-handler.absolute-position —— 那会经 布局缓存 -> 面板高度 -> collapsed
+    // 形成 layoutinfo-v 绑定环（2026-11-26 重挂载实测，Slint 报了 10 条）。
+    // 窄窗（< 1920）默认折叠 22 px；1920 及以上展开 104 px。
+    in-out property <bool> song-overview-collapsed: self.width < 1920px;
     in-out property <[float]> song-overview-density-duty: [];
     in-out property <[float]> song-overview-density-perc: [];
     in-out property <[float]> song-overview-density-pitched: [];
@@ -2284,7 +2297,8 @@ export component MainWindow inherits Window {
             // （`vertical-stretch` 在最大化时本已是 0），不占布局空间（与 `if` 等价）；
             // 子元素不可见 ⇒ 不画像素、不入运行树。
             HorizontalLayout {
-                visible: !root.console-maximized;
+                // T-FIX-130: 总览全屏时整行离场（零高不够——布局仍按内容最小高占位）。
+                visible: !root.console-maximized && !root.song-overview-fullscreen;
                 spacing: 0px;
                 vertical-stretch: (root.console-maximized || root.song-overview-fullscreen) ? 0 : Tokens.workspace-stretch;
                 // 最大化时行高必须压到 0：`max-height` 单独压不住，布局以内容最小高
@@ -2292,8 +2306,8 @@ export component MainWindow inherits Window {
                 // 只上移到 y=243 而不是 y=89）。`154px` 是左栏的内容最小高（子页签条
                 // 34px + 检查器/浏览器最小高 120px，见 `left_panel.slint`）；若那两处改了，
                 // 这里必须跟着改（`tests/console_maximize.rs` 把最大化顶栏钉在 y=89）。
-                min-height: root.console-maximized ? 0px : 154px;
-                max-height: root.console-maximized ? 0px : 100000px;
+                min-height: (root.console-maximized || root.song-overview-fullscreen) ? 0px : 154px;
+                max-height: (root.console-maximized || root.song-overview-fullscreen) ? 0px : 100000px;
 
                 // Zone A: Dual Inspector & Browser (Left, Resizable [min: 200px, max: 380px])
                 // T-FIX-131：`if` 改为 `visible:` 门控（与弹窗同理）—— `if` 内声明
@@ -2665,7 +2679,7 @@ export component MainWindow inherits Window {
             }
 
             // Workspace-to-Dock Resizing Splitter Bar (min: 180px, max: 480px)
-            if (root.show-lower-dock && !root.console-maximized) : Rectangle {
+            if (root.show-lower-dock && !root.console-maximized && !root.song-overview-fullscreen) : Rectangle {
                 height: 5px;
                 background: transparent;
                 accessible-role: slider;
@@ -2701,126 +2715,9 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // 2.5 SONGMAP A/B BAR（Hub #711）：只放 A/B 对比动作，不铺整块总览
-            // 面板（整面板实例在 1600px 窗口下既会触发纵向 binding loop，也把
-            // Slint codegen 从分钟级拖到 20 分钟以上）。入口就近安放在工作区上沿。
-            if !root.console-maximized : Rectangle {
-                height: 30px;
-                background: Tokens.bg-panel;
-                border-color: Theme.border-subtle;
-                border-width: 1px;
-
-                HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    spacing: 8px;
-
-                    Text {
-                        text: @tr("Songmap A/B");
-                        font-size: Tokens.font-size-xs;
-                        color: Tokens.ink-1;
-                        vertical-alignment: TextVerticalAlignment.center;
-                    }
-
-                    Rectangle {
-                        width: 62px;
-                        height: 22px;
-                        background: Tokens.bg-control;
-                        border-color: Tokens.line;
-                        border-width: 1px;
-                        border-radius: 4px;
-                        Text {
-                            text: @tr("存 A");
-                            font-size: Tokens.font-size-xs;
-                            color: Tokens.ink-0;
-                            horizontal-alignment: TextHorizontalAlignment.center;
-                            vertical-alignment: TextVerticalAlignment.center;
-                        }
-                        TouchArea {
-                            accessible-role: button;
-                            accessible-id: "song-overview-capture-a-button";
-                            accessible-label: @tr("存 A");
-                            accessible-action-default => { root.song-overview-capture-a(); }
-                            clicked => { root.song-overview-capture-a(); }
-                        }
-                    }
-
-                    Rectangle {
-                        width: 62px;
-                        height: 22px;
-                        background: Tokens.bg-control;
-                        border-color: Tokens.line;
-                        border-width: 1px;
-                        border-radius: 4px;
-                        Text {
-                            text: @tr("存 B");
-                            font-size: Tokens.font-size-xs;
-                            color: Tokens.ink-0;
-                            horizontal-alignment: TextHorizontalAlignment.center;
-                            vertical-alignment: TextVerticalAlignment.center;
-                        }
-                        TouchArea {
-                            accessible-role: button;
-                            accessible-id: "song-overview-capture-b-button";
-                            accessible-label: @tr("存 B");
-                            accessible-action-default => { root.song-overview-capture-b(); }
-                            clicked => { root.song-overview-capture-b(); }
-                        }
-                    }
-
-                    Rectangle {
-                        width: 84px;
-                        height: 22px;
-                        background: Tokens.bg-control;
-                        border-color: Tokens.line;
-                        border-width: 1px;
-                        border-radius: 4px;
-                        Text {
-                            text: @tr("对比 A→B");
-                            font-size: Tokens.font-size-xs;
-                            color: Tokens.ink-0;
-                            horizontal-alignment: TextHorizontalAlignment.center;
-                            vertical-alignment: TextVerticalAlignment.center;
-                        }
-                        TouchArea {
-                            accessible-role: button;
-                            accessible-id: "song-overview-compare-button";
-                            accessible-label: @tr("对比 A→B");
-                            accessible-action-default => { root.song-overview-compare-ab(); }
-                            clicked => { root.song-overview-compare-ab(); }
-                        }
-                    }
-
-                    Rectangle {
-                        horizontal-stretch: 1;
-                        background: transparent;
-
-                        Text {
-                            width: 100%;
-                            height: 100%;
-                            text: root.song-overview-analysis-status == "" ? root.song-overview-ab-status : root.song-overview-analysis-status;
-                            font-size: Tokens.font-size-xs;
-                            color: root.song-overview-score-only ? Tokens.gold : Tokens.ink-2;
-                            vertical-alignment: TextVerticalAlignment.center;
-                            overflow: TextOverflow.elide;
-                            accessible-id: "song-overview-analysis-status";
-                            accessible-label: @tr("总览分析状态（纯谱面回退 / 渲染失败原因）");
-                        }
-
-                        TouchArea {
-                            mouse-cursor: root.song-overview-analysis-status != "" ? MouseCursor.pointer : MouseCursor.default;
-                            accessible-role: button;
-                            accessible-id: "song-overview-refresh-trigger";
-                            accessible-label: root.song-overview-analysis-status;
-                            accessible-action-default => { root.song-overview-refresh(); }
-                            clicked => { root.song-overview-refresh(); }
-                        }
-                    }
-                }
-            }
 
             // 3. BOTTOM UNIFIED MULTI-MODAL DOCK (Resizable Height & Fullscreen Maximize)
-            if (root.show-lower-dock || root.console-maximized) : UnifiedLowerDock {
+            if (root.show-lower-dock || root.console-maximized) && !root.song-overview-fullscreen : UnifiedLowerDock {
                 // ⭐ T-FIX-215：下坞 MONO 与控制室共用**同一份**状态。修前这里没绑，
                 //   下坞有独立 `master-mono`：先用控制室开 MONO，下坞按钮仍显示灭，
                 //   点它会把按钮点亮却把实际监听关掉（灯与声音相反）。
@@ -3077,6 +2974,67 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
+            }
+
+            // 3.9 整曲多层总览图（底部、状态栏之上；T-FIX-130 重新挂载）。
+            //
+            // 折叠/展开由 root.song-overview-collapsed 决定（22 / 104 px，面板自身
+            // min-height == max-height ⇒ 不参与弹性分配）；只有全屏态 vertical-stretch: 1
+            // 才吃弹性高度（此时中段与控制台已塌掉）。
+            if !root.console-maximized : SongOverviewPanel {
+                vertical-stretch: root.song-overview-fullscreen ? 1 : 0;
+                time-origin-x: root.song-overview-fullscreen ? 0px : Tokens.left-rail-width + 168px;
+                right-reserve: root.song-overview-fullscreen ? 0px : (root.compact ? 0px : Tokens.right-rail-width);
+                total-bars: root.song-overview-total-bars;
+                tension: root.song-overview-tension;
+                tension-colors: root.song-overview-tension-colors;
+                lufs: root.song-overview-lufs;
+                band-colors: root.song-overview-band-colors;
+                density-pitched: root.song-overview-density-pitched;
+                density-perc: root.song-overview-density-perc;
+                density-duty: root.song-overview-density-duty;
+                section-names: root.song-overview-section-names;
+                section-start-bars: root.song-overview-section-start-bars;
+                ruler-labels: root.song-overview-ruler-labels;
+                span-ticks: root.song-overview-span-ticks;
+                key-signature: root.song-overview-key-signature;
+                score-dyn: root.song-overview-score-dyn;
+                envelope-lo: root.song-overview-envelope-lo;
+                envelope-hi: root.song-overview-envelope-hi;
+                envelope-alert: root.song-overview-envelope-alert;
+                profile: root.song-overview-profile;
+                collapsed: root.song-overview-collapsed;
+                fullscreen: root.song-overview-fullscreen;
+                show-tension: root.song-overview-show-tension;
+                show-energy: root.song-overview-show-energy;
+                show-bands: root.song-overview-show-bands;
+                show-density: root.song-overview-show-density;
+                hover-visible: root.song-overview-hover-visible;
+                hover-fraction: root.song-overview-hover-fraction;
+                hover-text: root.song-overview-hover-text;
+                band-solo: root.song-overview-band-solo;
+                viewport-scroll-x: root.roll-scroll-x;
+                viewport-ticks-per-pixel: root.roll-ticks-per-pixel;
+                playhead-ticks: root.playhead-ticks;
+                playhead-timecode: root.timecode;
+                seek-requested(fraction) => { root.song-overview-seek(fraction); }
+                hover-requested(fraction) => { root.song-overview-hover(fraction); }
+                layer-toggle(index) => { root.song-overview-layer-toggle(index); }
+                layer-solo(index) => { root.song-overview-layer-solo(index); }
+                band-solo-requested(band) => { root.song-overview-band-solo-requested(band); }
+                viewport-scroll-requested(target) => { root.song-overview-viewport-scroll(target); }
+                viewport-zoom-requested(target) => { root.song-overview-viewport-zoom(target); }
+                toggle-collapsed() => { root.song-overview-toggle-collapsed(); }
+                toggle-fullscreen() => { root.song-overview-toggle-fullscreen(); }
+                profile-cycle() => { root.song-overview-profile-cycle(); }
+                target-cycle(index) => { root.song-overview-target-cycle(index); }
+                ab-status: root.song-overview-ab-status;
+                score-only: root.song-overview-score-only;
+                analysis-status: root.song-overview-analysis-status;
+                capture-a() => { root.song-overview-capture-a(); }
+                capture-b() => { root.song-overview-capture-b(); }
+                compare-ab() => { root.song-overview-compare-ab(); }
+                refresh-requested() => { root.song-overview-refresh(); }
             }
 
             // 4. BOTTOM STATUS BAR (Real host-driven selection, save receipt, audio config)
