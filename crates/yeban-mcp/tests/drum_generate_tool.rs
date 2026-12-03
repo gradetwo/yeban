@@ -359,18 +359,10 @@ fn unknown_style_is_style_not_found() {
     let available = result["error"]["data"]["availableStyles"]
         .as_array()
         .expect("availableStyles 数组");
-<<<<<<< ours
     // 改钉依据：出厂风格数在 FACTORY_SOURCES 与 drum_preset.rs 的 styles.len()
-    // 判据上同为 25（T-FIX-2004838 加 rage、T-FIX-2004840 加 tech-house、
-    // T-FIX-2004836 加 speed-garage、T-FIX-2004843 加 bedroom-pop 之后）。
-    // 此处钉一处总数并与派生清单逐项比对，两份清单若漂移直接报出。
-    assert_eq!(available.len(), 25);
-=======
-    // 改钉依据：本尖端为 25（含 amapiano / rage / tech-house / speed-garage /
-    // bedroom-pop）；本单 T-FIX-2004954 返工 T-FIX-1457 加 anison 后为 26；
-    // FACTORY_SOURCES 在 drum_preset.rs 钉为 26 条。anison 为原声族，绑 02-full-kit.sfz。
+    // 判据上同为 26（T-FIX-2004954 加 anison 之后）。此处钉一处总数并与
+    // 派生清单逐项比对，两份清单若漂移直接报出。
     assert_eq!(available.len(), 26);
->>>>>>> theirs
     let factory_ids = yeban_theory::factory_drum_style_ids();
     assert_eq!(
         available,
