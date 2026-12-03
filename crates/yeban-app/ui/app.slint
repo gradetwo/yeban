@@ -491,6 +491,10 @@ export component MainWindow inherits Window {
     in-out property <[string]> track-sampler-key-ranges: [];
     in-out property <[int]> track-sampler-shift-kinds: [];
     in-out property <[string]> track-sampler-shift-amounts: [];
+    // ⭐ T-FIX-999：SFZ 装载报告面板（逐轨绑定位 + 告警/缺口文本 + 告警位）。
+    in-out property <[bool]> track-sfz-report-bound: [];
+    in-out property <[string]> track-sfz-report-lines: [];
+    in-out property <[bool]> track-sfz-report-issues: [];
     in-out property <[color]> track-colors: [];
     in-out property <[string]> track-color-labels: [];
     in-out property <[string]> track-volumes: [];
@@ -2365,6 +2369,10 @@ export component MainWindow inherits Window {
                         root.tracks[root.safe-selected-idx].insert2,
                         root.tracks[root.safe-selected-idx].insert3
                     ] : [];
+                    sfz-report-track-names: root.track-names;
+                    sfz-report-bound: root.track-sfz-report-bound;
+                    sfz-report-lines: root.track-sfz-report-lines;
+                    sfz-report-issues: root.track-sfz-report-issues;
                     // T-FIX-567：总线通道条读主控事实源（与主控通道条 / 下坞推子同源），
                     // ⛔ 不再有"左栏推子 <=> 下坞推子"那份只改数字的本地假状态网。
                     bus-volume-fraction: root.master-volume-fraction;

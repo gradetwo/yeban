@@ -4575,6 +4575,11 @@ struct SamplerDisplay {
     shift_kind: i32,
     /// 总移位量文本（`"+12"` ＝ (a) 首值 ＋ 外部移位）；无徽标 ⇒ 空串。
     shift_amount: String,
+    /// ⭐ T-FIX-999：装载报告面板文本（空 ⇒ 干净；由 `SfzLoadReport::panel_lines`
+    /// 产生，⛔ 不是第二份报告）。
+    report_lines: Vec<String>,
+    /// ⭐ T-FIX-999：本轨装载报告是否有实际告警/缺口（面板用警示色）。
+    report_issue: bool,
 }
 
 /// ⭐ 阶段 2：取一条轨的显示读数（进程缓存，键 ＝ `(路径原文, 覆盖)`）。
@@ -4598,7 +4603,11 @@ fn sampler_display(track: &TrackView) -> SamplerDisplay {
     let Ok(resolved) =
         crate::sfz_load::resolve_sampler_path(path, crate::sfz_load::SfzRoots::none())
     else {
-        return SamplerDisplay::default();
+        return SamplerDisplay {
+            report_lines: vec![format!("装载失败：{path}")],
+            report_issue: true,
+            ..SamplerDisplay::default()
+        };
     };
     let Ok((report, _instrument)) = crate::sfz_load::load_sfz_adapted(
         &resolved,
@@ -4606,8 +4615,14 @@ fn sampler_display(track: &TrackView) -> SamplerDisplay {
         INSTRUMENT_PROBE_ENGINE_HZ,
         track.sampler_octave_override,
     ) else {
-        return SamplerDisplay::default();
+        return SamplerDisplay {
+            report_lines: vec![format!("装载失败：{}", path)],
+            report_issue: true,
+            ..SamplerDisplay::default()
+        };
     };
+    let report_issue = report.warnings.total > 0 || !report.include_issues.is_empty();
+    let report_lines = report.panel_lines();
     let declared_first = report
         .declared_shifts
         .first()
@@ -4637,6 +4652,8 @@ fn sampler_display(track: &TrackView) -> SamplerDisplay {
         } else {
             format!("{total_shift:+}")
         },
+        report_lines,
+        report_issue,
     };
     if let Ok(mut cache) = CACHE.lock() {
         cache.insert(key, display.clone());
@@ -6320,6 +6337,35 @@ impl ViewState {
         self.tracks
             .iter()
             .map(|track| sampler_display(track).shift_amount)
+            .collect()
+    }
+
+    /// ⭐ T-FIX-999：每条轨是否**绑定了采样器**（面板据此区分「未绑定」与
+    /// 「已装载但干净」；⛔ 空文本不能同时表达这两件事）。
+    #[must_use]
+    pub fn track_sfz_report_bound(&self) -> Vec<bool> {
+        self.tracks
+            .iter()
+            .map(|track| track.sampler_path.is_some())
+            .collect()
+    }
+
+    /// ⭐ T-FIX-999：每条轨的 SFZ 装载报告文本（同一份 [`SfzLoadReport`]；
+    /// 多行用 `\n` 连接，空 ⇒ 已装载且无告警）。
+    #[must_use]
+    pub fn track_sfz_report_lines(&self) -> Vec<String> {
+        self.tracks
+            .iter()
+            .map(|track| sampler_display(track).report_lines.join("\n"))
+            .collect()
+    }
+
+    /// ⭐ T-FIX-999：每条轨装载报告是否含实际告警/缺口（面板警示色）。
+    #[must_use]
+    pub fn track_sfz_report_issues(&self) -> Vec<bool> {
+        self.tracks
+            .iter()
+            .map(|track| sampler_display(track).report_issue)
             .collect()
     }
 

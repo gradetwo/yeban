@@ -362,6 +362,17 @@ pub struct SfzWarningsSummary {
     pub kept: usize,
     /// 截断时被丢弃的实质告警条数（未截断 ⇒ 0）。
     pub dropped: usize,
+    /// 前若干条**全部类别**的告警原文（`Truncated` 标记除外，最多
+    /// [`MAX_UNKNOWN_OPCODE_PREVIEW`] 条）。
+    ///
+    /// 为什么单独留这一列：面板要把**钳位告警**（`ClampedStaticValue` /
+    /// `ClampedModulationDepth`）与未知 opcode 一起显示；旧摘要只数 unknown
+    /// opcode，钳位告警虽进了 `total`，用户却看不到具体是哪一条。本列与
+    /// [`Self::unknown_opcodes`] 同源（都从 `from_warnings` 的唯一入口折叠），
+    /// ⛔ 不是第二份解析结果。
+    pub warning_lines: Vec<String>,
+    /// 钳位类告警的条数（`ClampedStaticValue` ＋ `ClampedModulationDepth`）。
+    pub clamped_count: usize,
 }
 
 /// 未知 opcode 预览最多列几条（其余靠计数交代）。
@@ -376,6 +387,17 @@ impl SfzWarningsSummary {
             ..Self::default()
         };
         for warning in warnings {
+            if !matches!(warning, Warning::Truncated { .. }) {
+                if summary.warning_lines.len() < MAX_UNKNOWN_OPCODE_PREVIEW {
+                    summary.warning_lines.push(warning.to_string());
+                }
+                if matches!(
+                    warning,
+                    Warning::ClampedModulationDepth { .. } | Warning::ClampedStaticValue { .. }
+                ) {
+                    summary.clamped_count += 1;
+                }
+            }
             match warning {
                 Warning::UnknownOpcode { line, name } => {
                     summary.unknown_opcode_count += 1;
@@ -422,6 +444,7 @@ impl SfzWarningsSummary {
         vec![
             format!("warnings={}", self.total),
             format!("unknownOpcodes={}", self.unknown_opcode_count),
+            format!("clampedWarnings={}", self.clamped_count),
             format!("unknownOpcodeList={}", self.preview()),
             format!(
                 "warningsTruncated={}",
@@ -523,6 +546,40 @@ impl SfzLoadReport {
             self.notation_shift,
             self.notation.as_ref(),
         )
+    }
+
+    /// ⭐ T-FIX-999：GUI「SFZ 装载报告」面板的**逐轨文本**（空 ⇒ 无装载告警）。
+    ///
+    /// 只读**这一份** [`SfzLoadReport`]：解析告警（未知 opcode / 钳位 /
+    /// effect 未处理等）来自 [`SfzWarningsSummary::warning_lines`]，include
+    /// 缺口来自 [`Self::include_issues`]，记法适配行来自
+    /// [`Self::notation_lines`]。⛔ 不重读 SFZ、⛔ 不另建报告结构。
+    #[must_use]
+    pub fn panel_lines(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        if self.warnings.total > 0 {
+            lines.push(format!(
+                "解析告警 {} 条（钳位 {}，未知 opcode {}）",
+                self.warnings.total,
+                self.warnings.clamped_count,
+                self.warnings.unknown_opcode_count
+            ));
+            lines.extend(self.warnings.warning_lines.iter().cloned());
+            if self.warnings.truncated {
+                lines.push(format!(
+                    "告警表被截断：保留 {} 条，丢弃 {} 条",
+                    self.warnings.kept, self.warnings.dropped
+                ));
+            }
+        }
+        for issue in &self.include_issues {
+            lines.push(format!(
+                "include 缺口：第 {} 行 `#include \"{}\"` {}",
+                issue.line, issue.path, issue.kind
+            ));
+        }
+        lines.extend(self.notation_lines());
+        lines
     }
 }
 
@@ -3770,6 +3827,68 @@ mod tests {
             fields.contains("unknownOpcodeList=zz_capped@7"),
             "回执字段: {fields}"
         );
+    }
+
+    /// ⭐ T-FIX-999：钳位告警虽计入 `total`，旧摘要只留 unknown opcode 的
+    /// 名字；面板要看到具体是哪一条钳位，所以 `warning_lines` 必须收
+    /// 全部类别（去截断标记），并单独给出 `clamped_count`。
+    #[test]
+    fn clamp_warnings_are_kept_for_the_gui_panel() {
+        let warnings = vec![
+            Warning::UnknownOpcode {
+                line: 2,
+                name: "zz_unknown".to_owned(),
+            },
+            Warning::ClampedStaticValue {
+                line: 3,
+                opcode: "pan".to_owned(),
+                value: "180".to_owned(),
+                clamped: "100".to_owned(),
+            },
+            Warning::ClampedModulationDepth {
+                line: 4,
+                opcode: "pan_oncc10".to_owned(),
+                value: "200".to_owned(),
+                clamped: "100".to_owned(),
+            },
+            Warning::Truncated {
+                kept: 3,
+                dropped: 7,
+            },
+        ];
+        let summary = SfzWarningsSummary::from_warnings(&warnings);
+        assert_eq!(summary.total, 4);
+        assert_eq!(summary.clamped_count, 2, "两条钳位必须计数");
+        assert_eq!(summary.warning_lines.len(), 3, "截断标记不进明细");
+        assert!(
+            summary
+                .warning_lines
+                .iter()
+                .any(|line| line.contains("pan")),
+            "钳位明细必须进面板源: {:?}",
+            summary.warning_lines
+        );
+        assert!(
+            summary
+                .warning_lines
+                .iter()
+                .any(|line| line.contains("zz_unknown")),
+            "未知 opcode 明细必须保留: {:?}",
+            summary.warning_lines
+        );
+        let fields = summary.receipt_fields().join(" ");
+        assert!(fields.contains("clampedWarnings=2"), "{fields}");
+    }
+
+    /// ⭐ T-FIX-999：空报告必须明确为空（面板据此显示「无装载告警」）。
+    #[test]
+    fn a_clean_sfz_panel_has_no_lines() {
+        let dir = temp_dir("panel-clean");
+        let path = dir.join("clean.sfz");
+        std::fs::write(&path, "<region> sample=a.wav key=60\n").expect("写夹具");
+        let report = load_sfz(&path, None, 48_000.0).expect("装载");
+        assert!(report.panel_lines().is_empty(), "干净文件不得编造告警");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// ⭐ T-FIX-485：没有告警时不得误报（计数为 0、不出现 truncated=yes）。

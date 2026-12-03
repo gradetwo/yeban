@@ -753,6 +753,23 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.track_sampler_shift_amounts(),
         |model| ui.set_track_sampler_shift_amounts(model),
     );
+    // ⭐ T-FIX-999：SFZ 装载报告面板（逐轨告警/缺口 + 是否绑定）。与上面的
+    // key-range 读数同源（`bridge::sampler_display`），⛔ 不另建报告模型。
+    write_slice_if_changed(
+        ui.get_track_sfz_report_bound(),
+        &view.track_sfz_report_bound(),
+        |model| ui.set_track_sfz_report_bound(model),
+    );
+    write_strings_if_changed(
+        ui.get_track_sfz_report_lines(),
+        &view.track_sfz_report_lines(),
+        |model| ui.set_track_sfz_report_lines(model),
+    );
+    write_slice_if_changed(
+        ui.get_track_sfz_report_issues(),
+        &view.track_sfz_report_issues(),
+        |model| ui.set_track_sfz_report_issues(model),
+    );
     write_strings_if_changed(ui.get_scene_names(), &view.scene_names(), |model| {
         ui.set_scene_names(model)
     });

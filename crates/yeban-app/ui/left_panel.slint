@@ -281,6 +281,12 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in-out property <bool> show-group-region: true;
     in-out property <bool> show-group-track: true;
     in-out property <bool> show-group-channel: true;
+    // ⭐ T-FIX-999：SFZ 装载报告面板（与 `app.slint` 的同名属性是唯一写者）。
+    in-out property <bool> show-group-sfz-report: true;
+    in property <[string]> sfz-report-track-names: [];
+    in property <[bool]> sfz-report-bound: [];
+    in property <[string]> sfz-report-lines: [];
+    in property <[bool]> sfz-report-issues: [];
 
     in-out property <string> search-query: "";
 
@@ -470,6 +476,49 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                 height: Math.max(insp_flick.height, self.preferred-height);
                 padding: 8px;
                 spacing: 8px;
+
+            // ⭐ T-FIX-999：SFZ 装载报告面板（按轨列出未知 opcode / 钳位 /
+            // include 缺口 / 记法适配告警；数据只读既有的 `SfzLoadReport`）。
+            SectionHeader {
+                title: @tr("SFZ 装载报告");
+                meta: @tr("按轨列出装载告警与缺口");
+                open: root.show-group-sfz-report;
+                toggle => { root.show-group-sfz-report = !root.show-group-sfz-report; }
+            }
+            if root.show-group-sfz-report : Rectangle {
+                min-height: 40px;
+                accessible-role: list;
+                accessible-id: "sfz-load-report-panel";
+                background: Tokens.texture-physical ? Tokens.panel-brush : Theme.bg-surface;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 5px;
+                    for report_line[i] in root.sfz-report-lines : VerticalLayout {
+                        spacing: 1px;
+                        Text {
+                            text: root.sfz-report-track-names[i];
+                            font-family: Tokens.font-mono;
+                            font-size: 9px;
+                            font-weight: 600;
+                            color: Tokens.skin-text-body;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: !root.sfz-report-bound[i] ? @tr("未绑定采样器") : (report_line == "" ? @tr("无装载告警") : report_line);
+                            font-family: Tokens.font-mono;
+                            font-size: 9px;
+                            color: root.sfz-report-issues[i] ? Theme.status-warn : Tokens.skin-text-dim;
+                            wrap: word-wrap;
+                            accessible-id: "sfz-report-line-" + i;
+                            accessible-label: !root.sfz-report-bound[i] ? @tr("未绑定采样器") : (report_line == "" ? @tr("无装载告警") : report_line);
+                        }
+                    }
+                }
+            }
 
             // ── 组 1：片段级参数（Region）────────────────────────────────────
             SectionHeader {
