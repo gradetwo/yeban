@@ -20656,6 +20656,19 @@ impl ModulePaths {
     }
 }
 
+/// T-FIX-2005098：手动导出路径的扩展名归一化。
+///
+/// 只补**缺失**的扩展名；用户已经写了扩展名时逐字保留（⛔ 不把 `.tmp` 偷改成 `.wav`）。
+fn ensure_wav_extension(mut path: std::path::PathBuf) -> std::path::PathBuf {
+    if path
+        .extension()
+        .is_none_or(|extension| extension.is_empty())
+    {
+        path.set_extension("wav");
+    }
+    path
+}
+
 /// 工程**可闻末端**的秒数（向上取整到毫秒）——「导出 WAV」时长格的缺省播种值。
 ///
 /// T-FIX-467：本函数⛔ 不再持有自己的公式与上限常量，统一委托
@@ -30076,6 +30089,8 @@ pub fn wire_module_actions_with_shared(
                     std::path::PathBuf::from(trimmed)
                 }
             };
+            // T-FIX-2005098：手敲路径不带扩展名时补 `.wav`，⛔ 不落一个无扩展名文件。
+            let target = ensure_wav_extension(target);
             // 三格选项文本 → `WavExportOptions::resolve` 的**唯一**口径。
             // 解析失败 ⇒ `error=invalid-options`，⛔ 不落盘半成品文件。
             let (sample_rate, bit_depth, seconds) = match parse_wav_export_options(&ui) {
@@ -30141,7 +30156,16 @@ pub fn wire_module_actions_with_shared(
             // 用户手改过（`seconds-auto=false`）则把文本当作显式覆盖，起点仍取范围起点。
             let auto_range_duration =
                 range.mode != ExportRangeMode::Full && ui.get_export_wav_seconds_auto();
-            let seconds_override = if auto_range_duration { None } else { seconds };
+            let seconds_override = if auto_range_duration {
+                None
+            } else if range.mode == ExportRangeMode::Full && seconds.is_none() {
+                // T-FIX-2005098：全曲导出的时长格被清空（或从未播种）时，
+                // 回退到**工程可闻末端**，⛔ 不落回后端 8 秒缺省。空工程仍是
+                // `None` ⇒ 保留既有 8 秒最小缺省。
+                crate::export_wav::project_audible_end_seconds(&project).map(|seconds| seconds as f32)
+            } else {
+                seconds
+            };
             let frames_override = auto_range_duration.then_some(range.frames);
             // ⭐ 与 CLI 的 `--export-wav` **共用唯一解析处**（⛔ 不各写一份缺省）：
             // 三个选项都给 `None` 时与 CLI 不给 `--wav-*` 的产物**逐字节相同**
