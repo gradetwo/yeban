@@ -2213,6 +2213,12 @@ export component MainWindow inherits Window {
                         root.startup-demo-confirm-cancel();
                         return accept;
                     }
+                    // T-FIX-2005047：启动选择器里的试听音源面板先于启动选择器本身收起
+                    //（与 T-FIX-2004182 的下载确认面板同理）；走取消回调，取消下载并收起面板。
+                    if (root.startup-demo-sound-open) {
+                        root.startup-demo-sound-cancel();
+                        return accept;
+                    }
                     // 启动选择器开着时 `Esc` = 关闭选择器、回占位工程
                     //（T-FIX-1480：⛔ 不再退出进程），先于下面的一切关闭动作。
                     if (root.startup-chooser-open) {
@@ -2227,6 +2233,9 @@ export component MainWindow inherits Window {
                     if (root.humanize-open) { root.humanize-open = false; return accept; }
                     if (root.drum-gen-open) { root.drum-gen-open = false; return accept; }
                     if (root.sound-library-open) { root.sound-library-open = false; return accept; }
+                    // T-FIX-2005047：缺音源「智能下载」对话框（T-FIX-2005008）压在救援面板
+                    // 之上（z 9680 > 9650），先于救援面板收起；走取消回调，回到手工救援页。
+                    if (root.smart-download-open) { root.smart-download-cancel(); return accept; }
                     if (root.missing-sounds-open) { root.missing-sounds-open = false; return accept; }
                     if (root.audio-settings-open) { root.audio-settings-open = false; return accept; }
                     if (root.midi-input-settings-open) { root.close-midi-input-settings(); return accept; }
@@ -2253,6 +2262,9 @@ export component MainWindow inherits Window {
                         root.macro-panel-open = false;
                         return accept;
                     }
+                    // T-FIX-2005047：MCP 控制面状态面板（T-FIX-2005132）；与 × 按钮写同一个
+                    // `mcp-panel-open`，不另立真相源。
+                    if (root.mcp-panel-open) { root.mcp-panel-open = false; return accept; }
                     // T-FIX-2003218：一次 Escape 只收一层。旧写法把模板选择器 / 另存为
                     // 模板 / 命令面板 / 热区四个属性在同一次按键里一起写 false，等于
                     // 一次 Esc 关多层；这里按「最外层优先」逐层早退，第二次 Esc 才收下一层。
