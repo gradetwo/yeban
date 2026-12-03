@@ -717,23 +717,41 @@ fn production_tick_does_not_inject_when_the_window_track_count_disagrees() {
 ///   要判"接上了没有"，靠的是本文件前三条判据，以及下一条**混音台档**的像素判据。
 #[test]
 fn the_default_frame_is_byte_reproducible_and_unaffected_by_the_meter_leg() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+    let demo = demo_project();
+    let window = Window::new(&demo);
+
+    // 命题一：默认帧逐字节可复现。
+    let first = window.port.window().capture().expect("抓第一帧");
+    let second = window.port.window().capture().expect("再抓一帧");
+    let (changed, bounds) = pixel_diff(&first, &second);
+    assert_eq!(
+        changed, 0,
+        "默认帧必须逐字节可复现, 实际 {changed} 个像素不同, 包围盒 {bounds:?}"
     );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+
+    // 命题二：驱动引擎电平腿之后，编曲画布一位不动（电平条只住在混音台那一档）。
+    // 引擎一跳会推进走带（主时间码、播放/停止键因此变色）—— 那不是电平腿；
+    // 判据的对象是**画布矩形**，它由语义控件树给出（⛔ 不是手写坐标）。
+    let mut production = ProductionLoop::start(&demo, 0).expect("引擎重建");
+    let (mut publisher, collector) = meter_channel(64);
+    production.meters_mut().adopt(collector);
+    for quantum in 0..8u64 {
+        publisher.publish(&[MeterFrame::new(demo.master_bus_track_id, quantum, 1.0, 1.0)]);
+        let _ = production.tick(window.ui(), &window.view, EditMark::new(None, 0), None);
+    }
+    let after = window.port.window().capture().expect("驱动电平腿后再抓帧");
+    let tree = yeban_ui_test_port::inspect::tree_from_element_root(window.ui(), None)
+        .expect("运行时控件树");
+    let canvas = tree
+        .find_by_id("workspace-arrangement-canvas")
+        .and_then(|node| node.bounds)
+        .expect("运行时要能寻址到编曲画布");
+    let (changed, bounds) = pixel_diff_in_rect(&first, &after, canvas);
+    assert_eq!(
+        changed, 0,
+        "编曲画布不得因电平腿变化, 实际 {changed} 个像素不同, 画布={canvas:?} 差异包围盒={bounds:?}"
     );
+    report_line("[meter-leg] 默认帧: 可复现；编曲画布不随电平腿变化");
 }
 
 /// 判据 5（**像素，命题二**）：**混音台那一档**的画面真的随电平腿变化。
@@ -742,23 +760,76 @@ fn the_default_frame_is_byte_reproducible_and_unaffected_by_the_meter_leg() {
 /// （真引擎），再抓一帧 —— 两帧必须不同，并给出不同像素数与包围盒。
 #[test]
 fn the_mixer_console_frame_changes_when_the_meter_leg_runs() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let demo = demo_project();
+    // tab 1 = 混音台 ⇒ 电平条这一档才在控件树里。
+    let window = Window::with_console_tab(&demo, 1);
+    let before = window
+        .port
+        .window()
+        .capture()
+        .expect("抓电平腿之前的混音台帧");
+
+    let mut production = ProductionLoop::start(&demo, 0).expect("引擎重建");
+    let (mut publisher, collector) = meter_channel(64);
+    production.meters_mut().adopt(collector);
+    for quantum in 0..8u64 {
+        publisher.publish(&[MeterFrame::new(demo.master_bus_track_id, quantum, 1.0, 1.0)]);
+        let _ = production.tick(window.ui(), &window.view, EditMark::new(None, 0), None);
+    }
     assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+        window.levels().iter().any(|level| *level > 0.0) || window.master_level() > 0.0,
+        "8 跳之后界面上的电平柱必须离开零位, levels={:?} master={}",
+        window.levels(),
+        window.master_level()
     );
+
+    let after = window
+        .port
+        .window()
+        .capture()
+        .expect("抓电平腿之后的混音台帧");
+    let (changed, bounds) = pixel_diff_from_row(&before, &after, TOP_BAR_HEIGHT);
     assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        changed > 0,
+        "混音台档的画面必须真的随电平腿变化（顶栏以下 0 像素说明电平没画出来）"
     );
+    report_line(&format!(
+        "[meter-leg] 混音台帧: {changed} 个像素随电平变化, 包围盒 {bounds:?}"
+    ));
+}
+
+/// 只统计 `rect` 内的逐像素差异。
+fn pixel_diff_in_rect(
+    left: &yeban_ui_test_port::Rgb8Image,
+    right: &yeban_ui_test_port::Rgb8Image,
+    rect: yeban_ui_test_port::Rect,
+) -> (usize, Option<(u32, u32, u32, u32)>) {
+    assert_eq!(
+        (left.width(), left.height()),
+        (right.width(), right.height())
+    );
+    let (lhs, rhs) = (left.pixels(), right.pixels());
+    let mut changed = 0usize;
+    let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0u32, 0u32);
+    let x_end = (rect.x + rect.width as i32).min(left.width() as i32);
+    let y_end = (rect.y + rect.height as i32).min(left.height() as i32);
+    for y in rect.y.max(0)..y_end {
+        for x in rect.x.max(0)..x_end {
+            let offset = (y as usize * left.stride()) + (x as usize * 3);
+            if lhs[offset..offset + 3] != rhs[offset..offset + 3] {
+                changed += 1;
+                x0 = x0.min(x as u32);
+                y0 = y0.min(y as u32);
+                x1 = x1.max(x as u32);
+                y1 = y1.max(y as u32);
+            }
+        }
+    }
+    if changed == 0 {
+        (0, None)
+    } else {
+        (changed, Some((x0, y0, x1, y1)))
+    }
 }
 
 /// 逐像素差异计数 + 包围盒 `(x0, y0, x1, y1)`（`None` = 两帧相同）。

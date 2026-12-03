@@ -197,49 +197,48 @@ fn assert_instrument_pins(example: &str) {
     );
 }
 
-/// `[BASELINE-003]` 的**文字契约**：仪器必须仍是"GPU 路径 + 绘制回调 ≤2ms + 墙钟标注为环境"。
+/// `[BASELINE-003]` 的**文字契约**：仪器必须仍是"GPU 路径 + 绘制回调 <=2ms + 墙钟标注为环境"。
 ///
-/// 为什么单独一条：真正出数字的那条要开 winit 窗口，只能在手动档 `fps` 里跑；若把文字契约
-/// 只放在它里面，常规 `cargo test` 就**永远不执行**这些 PIN。本条不需要窗口、不需要 GPU、
-/// 不产生任何数字，因此能在每次 `cargo test -p yeban-app --tests` 里跑。
+/// 为什么单独一条：真正出数字的那条要开 winit 窗口，只能在手动档 fps 里跑；若把文字契约
+/// 只放在它里面，常规 cargo test 就**永远不执行**这些 PIN。本条不需要窗口、不需要 GPU、
+/// 不产生任何数字，因此能在每次 cargo test -p yeban-app --tests 里跑。
 #[test]
 fn baseline_003_instrument_pins_hold_without_a_window() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
+    let example = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/fps_gpu.rs"),
     )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    .expect("读 examples/fps_gpu.rs");
+    assert_instrument_pins(&example);
 }
 
+/// `[BASELINE-003]` 的**读数路径契约**：报告行必须把测量值绑在"GPU 路径"和"已测"上，
+/// 并且把墙钟帧间隔明确标成环境口径（非门限）。
+///
+/// 与上一条的分工：上一条钉住仪器**入口**（请求值、require_opengl、PIN 表）；
+/// 本条钉住仪器**输出**（量的是绘制回调、写的是 GPU 路径、墙钟不许冒充门限）。
 #[test]
 fn baseline_003_reading_comes_from_the_gpu_path() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
+    let example = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/fps_gpu.rs"),
     )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    .expect("读 examples/fps_gpu.rs");
+    for needle in [
+        "路径=GPU(winit+FemtoVG/OpenGL)",
+        "结果=已测",
+        "绘制回调(正式门限 p99<=",
+        "见证绘制API=",
+        "环境(非门限)",
+    ] {
+        assert!(
+            example.contains(needle),
+            "GPU 档读数行缺少约定串：读数无法证明它量的是 GPU 路径的绘制回调",
+        );
+    }
+    // 反向：软件渲染器不许出现在请求值里，墙钟不许被写成门限。
+    for forbidden in ["renderer_name=software", "门限=墙钟"] {
+        assert!(
+            !example.contains(forbidden),
+            "GPU 档出现了禁止的约定串：软件路径或墙钟被当成正式口径",
+        );
+    }
 }

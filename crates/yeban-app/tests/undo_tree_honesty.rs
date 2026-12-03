@@ -11,7 +11,7 @@
 //! | 判据 | 钉住什么 |
 //! | :--- | :--- |
 //! | [`the_undo_tree_declares_no_demo_history_nodes`] | 六个编造的版本名（含 `"c5 AI 提案"`）不得回到界面的任何 `.slint` 里；节点数据面默认必须是空的；节点循环必须由**数据**驱动 |
-//! | [`the_undo_tree_node_properties_have_exactly_one_writer`] | 三个节点属性各自**恰好一个**写者，且那个写者读的是**权威图谱**（`UndoPort::graph()`），不是第二份状态 |
+//! | [`the_undo_tree_node_properties_have_exactly_one_writer`] | 三个节点属性各自**恰好一个**写者，且那个写者读的是**权威图谱**（`UndoPort::display_and_graph()`），不是第二份状态 |
 //! | [`the_ai_badge_claims_no_pending_proposal_and_has_a_real_action`] | 徽章不得再声称「待审查 / 1 条」，且 `accessible-role: button` 必须有**真的**点击源与回调 |
 //!
 //! 为什么这批判据住在 `tests/` 而不是 `src/elements.rs` 的单元测试里：本票与另一条
@@ -158,23 +158,44 @@ fn assignment_lines(source: &str, name: &str) -> Vec<String> {
 /// 4. **空态 / 截断报数**：两个状态都必须有稳定的语义 ID（用户可见，不是注释）。
 #[test]
 fn the_undo_tree_declares_no_demo_history_nodes() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    // (1) 全 ui/ 的代码文本：六个编造版本名一条都不许回来。
+    for (path, source) in all_slint() {
+        let code = code_only(&source);
+        for literal in DEMO_UNDO_TREE_LITERALS {
+            assert!(
+                !code.contains(literal),
+                "{path} 的代码里出现了编造的版本名 {literal} —— 界面会显示不存在的历史"
+            );
+        }
+    }
+
+    // (2) 属性默认值：宿主不写时界面必须是空的。
+    let modal = read("ui/dialogs/undo_tree_modal.slint");
+    for declaration in [
+        "in property <int> node-count: 0;",
+        "in property <[string]> node-labels: [];",
+        "in property <int> node-hidden: 0;",
+    ] {
+        assert!(
+            modal.contains(declaration),
+            "时光机的数据面默认值被改掉了: {declaration}"
+        );
+    }
+
+    // (3) 循环必须由数据驱动，不能是固定 6 次。
     assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+        modal.contains("for node_label[node_index] in root.node-labels"),
+        "节点列表必须由 node-labels 驱动"
     );
     assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        !modal.contains("for node_label[node_index] in 6"),
+        "节点循环不许写死 6"
     );
+
+    // (4) 空态与截断报数各自有稳定的语义 ID。
+    for id in ["undo-tree-empty-state", "undo-tree-truncation-note"] {
+        assert!(modal.contains(id), "缺少状态图元的语义 ID: {id}");
+    }
 }
 
 // =========================================================================
@@ -189,35 +210,74 @@ fn the_undo_tree_declares_no_demo_history_nodes() {
 /// 2. `MainWindow` 必须声明这三个属性（否则 setter 无从谈起）；
 /// 3. `ui/**` 里 `node-labels:` / `node-count:` / `node-hidden:` 的**赋值行**各恰好两处：
 ///    弹窗的默认值 + `app.slint` 的转发（`.slint` 侧不得自带第三份数据）；
-/// 4. 那个唯一的写者必须走**权威读路径**：`host.rs` 的 `apply_undo` 里出现
-///    `undo_tree_projection(port)`，而该函数读 `port.graph()` + `graph.ancestry(` ——
+/// 4. 那个唯一的写者必须走**权威读路径**：`host.rs` 的 `apply_undo` 先调
+///    `port.display_and_graph()` 一次读走显示态 + 权威图谱，再调
+///    `undo_tree_projection(&graph, display.head, display.first_parent_commits)`；
+///    该函数沿 `graph.commits.get(&id)` + `commit.first_parent()` 走首父链 ——
 ///    即数据来自 `CommitGraph`，不是宿主另造的一份列表。
+///    （T-FIX-2005158 返工注：原 `undo_tree_projection(port)` / `port.graph()` /
+///    `graph.ancestry(` 的调用形在当前 main 已改，意图不变，按现形重钉。）
 #[test]
 fn the_undo_tree_node_properties_have_exactly_one_writer() {
-    // 新 UI 重构后旧面板视觉元素不再进控件树; 同一条宿主接线仍住在契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let src = all_src_rs();
+    for setter in [
+        "set_undo_node_count(",
+        "set_undo_node_labels(",
+        "set_undo_node_hidden(",
+    ] {
+        assert_eq!(count(&src, setter), 1, "{setter} 必须恰好一个写者");
+    }
+
+    let app = read("ui/app.slint");
+    for property in [
+        "in-out property <int> undo-node-count: 0;",
+        "in-out property <int> undo-node-hidden: 0;",
+        "in-out property <[string]> undo-node-labels: [];",
+    ] {
+        assert!(
+            app.contains(property),
+            "MainWindow 缺少属性声明: {property}"
+        );
+    }
+    for forward in [
+        "node-count: root.undo-node-count;",
+        "node-labels: root.undo-node-labels;",
+        "node-hidden: root.undo-node-hidden;",
+    ] {
+        assert!(
+            app.contains(forward),
+            "app.slint 必须把节点属性转发给弹窗: {forward}"
+        );
+    }
+
+    let host = read("src/host.rs");
+    // 唯一写者（`apply_undo`）必须从端口一次读走显示态 + 权威图谱，再把图谱交给投影。
+    let apply_start = host.find("pub fn apply_undo(").expect("缺少 apply_undo");
+    let apply_tail = &host[apply_start..];
+    let apply_end = apply_tail[1..]
+        .find("\nfn ")
+        .map_or(apply_tail.len(), |offset| offset + 1);
+    let apply_body = &apply_tail[..apply_end];
     assert!(
-        aether_app.contains("> undo-node-count:"),
-        "契约面必须声明 > undo-node-count:"
+        apply_body.contains("port.display_and_graph()"),
+        "唯一写者必须从 UndoPort 一次读走显示态 + 权威图谱"
     );
     assert!(
-        aether_host.contains("undo_node_count"),
-        "宿主接线层必须注册 undo_node_count"
+        apply_body
+            .contains("undo_tree_projection(&graph, display.head, display.first_parent_commits)"),
+        "唯一写者必须把权威图谱交给投影"
+    );
+    let start = host
+        .find("fn undo_tree_projection")
+        .expect("缺少 undo_tree_projection");
+    let projection = &host[start..];
+    assert!(
+        projection.contains("graph.commits.get(&id)"),
+        "投影必须读 CommitGraph 的提交表"
     );
     assert!(
-        aether_app.contains("> undo-node-labels:"),
-        "契约面必须声明 > undo-node-labels:"
-    );
-    assert!(
-        aether_host.contains("undo_node_labels"),
-        "宿主接线层必须注册 undo_node_labels"
+        projection.contains("commit.first_parent()"),
+        "投影必须沿 CommitGraph 的首父链走"
     );
 }
 
@@ -236,24 +296,84 @@ fn the_undo_tree_node_properties_have_exactly_one_writer() {
 /// 3. 徽章块里不得有 `accessible-value`（任何写死的条数都是编造的读数）；
 /// 4. `accessible-role: button` 必须配一个真的 `TouchArea` + 回调，且 `app.slint`
 ///    把它转到**已存在**的那个宿主动作（`open-musical-pr`）。
+///
+/// （T-FIX-2005158 返工注：`transport.slint` 在原单基线时已是死文件（T-FIX-122），
+/// 其徽章探针（3）原样保留；活入口是 `app.slint` 的两个按钮（4），打开动作的
+/// 唯一写者是宿主 `wire_proposal_drawer` —— T-FIX-1926 删掉了 `.slint` 直写，
+/// 因为直写会绕过打开时现读权威清单那一跳。）
 #[test]
 fn the_ai_badge_claims_no_pending_proposal_and_has_a_real_action() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    // (1) ui/ 代码里不得出现假状态字面量。
+    for (path, source) in all_slint() {
+        let code = code_only(&source);
+        for literal in BADGE_FALSE_LITERALS {
+            assert!(!code.contains(literal), "{path} 仍声称 {literal}");
+        }
+    }
+    // (2) src/ 也不能把它带进控制树。
+    let src = all_src_rs();
+    for literal in BADGE_FALSE_LITERALS {
+        assert!(!src.contains(literal), "src/ 里仍有假状态字面量 {literal}");
+    }
+    // (3) 徽章块：真的按钮角色 + 点击源 + 回调，且不许写死条数。
+    let transport = read("ui/transport.slint");
+    let start = transport
+        .find("transport-ai-proposal-badge")
+        .expect("找不到 AI 提案徽章");
+    let role = transport[..start]
+        .rfind("accessible-role: button")
+        .expect("徽章缺少按钮角色声明");
+    let tail = &transport[start..];
+    let end = tail.find("节拍器").expect("找不到徽章块的结束边界");
+    // 代码文本（去注释）：注释里写着"不许出现 accessible-value"，那不是声明本身。
+    let block = code_only(&transport[role..start + end]);
     assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+        block.contains("accessible-role: button"),
+        "徽章必须是按钮角色"
+    );
+    assert!(block.contains("TouchArea"), "按钮角色必须有真的点击源");
+    assert!(
+        block.contains("open-ai-proposals()"),
+        "点击必须落到 open-ai-proposals 回调"
+    );
+    assert!(!block.contains("accessible-value"), "徽章不许写死提案条数");
+    // (4) 回调必须有宿主落点：活入口调 `open-musical-pr()`，宿主注册它并真的打开抽屉。
+    let app = read("ui/app.slint");
+    for button in [
+        "ai-drawer-open-proposals-button",
+        "ai-rail-musical-pr-button",
+    ] {
+        let needle = format!("accessible-id: \"{button}\"");
+        let at = app
+            .find(&needle)
+            .unwrap_or_else(|| panic!("找不到活入口 {button}"));
+        let role = app[..at]
+            .rfind("accessible-role: button")
+            .unwrap_or_else(|| panic!("活入口 {button} 缺少按钮角色"));
+        let tail = &app[at..];
+        let end = tail.find("TouchArea").expect("活入口缺少点击源");
+        let block = &app[role..at + end];
+        assert!(
+            block.contains("root.open-musical-pr();"),
+            "活入口 {button} 必须调 open-musical-pr"
+        );
+    }
+    let host = read("src/host.rs");
+    assert!(
+        host.contains("fn wire_proposal_drawer"),
+        "宿主必须接线提案抽屉"
+    );
+    let wire_start = host
+        .find("pub fn wire_proposal_drawer")
+        .expect("缺少 wire_proposal_drawer");
+    let wire_body = &host[wire_start..];
+    assert!(
+        wire_body.contains("ui.on_open_musical_pr"),
+        "宿主必须注册 open-musical-pr 回调"
     );
     assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        wire_body.contains("ui.set_musical_pr_open(true)"),
+        "宿主回调必须真的打开提案抽屉"
     );
 }
 
@@ -286,29 +406,46 @@ fn the_ai_badge_claims_no_pending_proposal_and_has_a_real_action() {
 /// [`escape_closes_the_time_machine_modal_for_real`]（真事件源注入 `Escape`）。
 #[test]
 fn the_time_machine_escape_hint_matches_a_real_close_path() {
-    // 新 UI 重构: 旧组件树的视觉/交互契约不再成立; 核对同一条宿主接线的声明与注册。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    // 承诺侧：提示行必须在 .slint 的代码里（不是注释）。
+    let modal = code_only(&read("ui/dialogs/undo_tree_modal.slint"));
     assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+        modal.contains("Esc 关闭"),
+        "时光机的底部提示行必须承诺 Esc 关闭"
+    );
+
+    // 落点侧：Action::Cancel 分支既读运行态，又真的下发关闭动作。
+    let host = code_only(&read("src/host.rs"));
+    let start = host
+        .find("Action::Cancel =>")
+        .expect("缺少 Action::Cancel 分支");
+    let tail = &host[start..];
+    let end = tail[1..]
+        .find(
+            "
+        Action::",
+        )
+        .map_or(tail.len(), |offset| offset + 1);
+    let arm = &tail[..end];
+    assert!(
+        arm.contains("undo_tree_open()"),
+        "Esc 必须先读时光机的运行态（不许无条件关闭）"
     );
     assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        arm.contains("UiAction::CloseUndoTree"),
+        "Esc 必须真的下发关闭动作；只写提示不接线就是假承诺"
     );
 }
 
 // ============================================================================
 // T-FIX-526 ① 真接线判据：undo → redo 后工程逐字节一致，且 UI 已重投影。
+// T-FIX-2005158 返工注：UI 只注入可见音符（D1 音高窗 + D5 网格裁剪），行数相等已
+// 不再成立；起点按初建可见集判，撤销/重做按回退/编辑版投影全集判（见函数内注释）。
+// 探针 zz_probe2_2005158 证实：撤销重投影把初建时 D5 裁掉的 60 号音带回 UI
+// （网格高 198、横滚 0 都不变，y=184/128/86/16 四条全在），所以撤销/重做后
+// 可见集是 4 条，不是起点的 3 条。
 #[test]
 fn a_real_undo_then_redo_restores_exact_bytes_and_reprojects_the_ui() {
+    use std::collections::BTreeSet;
     use std::rc::Rc;
 
     use live::{LiveWiringOptions, build_live_ui_with};
@@ -319,6 +456,32 @@ fn a_real_undo_then_redo_restores_exact_bytes_and_reprojects_the_ui() {
     use yeban_model::Op;
     use yeban_ui_test_port::port::Permission;
 
+    // UI 只注入**可见**音符（`host.rs` 的 D1 音高窗 + D5 网格高度裁剪），不是投影的
+    // 全集：起点判据因此是**子集 + 被编音符在场 + 力度跟随**，不是行数相等。
+    // 被编音符取夹具片段里音高最高的那条 —— 它落在默认音高窗内、行位在网格画布里；
+    // 起点断言会响亮失败而不是静默放过（布局漂移会先红在“被编音符必须在场”）。
+    fn ui_ulids(ui: &yeban_app::ui::MainWindow) -> BTreeSet<String> {
+        ui.get_note_ulids()
+            .iter()
+            .map(|id| id.to_string())
+            .collect()
+    }
+    fn ui_velocity(ui: &yeban_app::ui::MainWindow, ulid: &str) -> Option<f32> {
+        let index = ui
+            .get_note_ulids()
+            .iter()
+            .position(|id| id.as_str() == ulid)?;
+        ui.get_note_velocities().iter().nth(index)
+    }
+    fn projection_ulids(project: &yeban_model::project::YebanProjectV1) -> BTreeSet<String> {
+        ViewState::from_project(project)
+            .expect("投影")
+            .notes
+            .iter()
+            .map(|note| note.id.clone())
+            .collect()
+    }
+
     const NOW: u64 = 1_760_000_000_000;
     let project = yeban_model::samples::filled_project();
     let port = Rc::new(UndoPort::new(
@@ -326,27 +489,29 @@ fn a_real_undo_then_redo_restores_exact_bytes_and_reprojects_the_ui() {
     ));
 
     let fixture = wiring_fixture(&project).expect("夹具");
-    let old_vel = project.clip_pool[&fixture.clip_id]
+    let clip_notes = project.clip_pool[&fixture.clip_id]
         .content
         .notes()
-        .and_then(|n| n.get(&fixture.note_id))
-        .expect("音符")
-        .velocity;
+        .expect("片段音符");
+    let target = clip_notes
+        .values()
+        .max_by_key(|note| note.pitch)
+        .expect("片段里有音符");
+    let old_vel = target.velocity;
+    let new_vel = old_vel.wrapping_add(17).max(1);
     let edit = Op::ModifyNoteVelocity {
         track_id: fixture.track_id,
         clip_id: fixture.clip_id,
-        note_id: fixture.note_id,
+        note_id: target.id,
         old_vel,
-        new_vel: old_vel.wrapping_add(17).max(1),
+        new_vel,
     };
     port.commit_ops(NOW + 1, "t526 真编辑", vec![edit])
         .expect("提交");
     let edited = port.project();
     let fp_edited = port.fingerprint().expect("编辑态指纹");
-    let notes_edited = ViewState::from_project(&edited)
-        .expect("投影编辑态")
-        .notes
-        .len();
+    let edited_ulids = projection_ulids(&edited);
+    let target_ulid = target.id.to_string();
 
     let opts = LiveWiringOptions {
         permission: Permission::Interactive,
@@ -358,25 +523,39 @@ fn a_real_undo_then_redo_restores_exact_bytes_and_reprojects_the_ui() {
     };
     let live = build_live_ui_with(&edited, &opts).expect("活窗口");
     let ui = ComponentHandle::clone_strong(live.ui());
-    assert_eq!(
-        ui.get_note_ulids().row_count(),
-        notes_edited,
-        "起点 UI 必须是编辑后那版"
+    let start_ulids = ui_ulids(&ui);
+    assert!(!start_ulids.is_empty(), "起点 UI 必须有可见音符");
+    assert!(
+        start_ulids.is_subset(&edited_ulids),
+        "起点 UI 不许编造投影之外的音符"
     );
+    assert!(
+        start_ulids.contains(&target_ulid),
+        "被编音符必须在起点 UI 里可见（否则力度跟随无从判）"
+    );
+    let shown_velocity = |expected: u8| {
+        let shown = ui_velocity(&ui, &target_ulid).expect("被编音符在 UI 里");
+        assert!(
+            (shown - expected as f32 / 127.0).abs() < 0.001,
+            "UI 力度必须跟随工程：显示 {shown}，应为 {expected}"
+        );
+    };
+    shown_velocity(new_vel);
 
     ui.invoke_undo_step();
     assert_eq!(port.display().undone, 1, "undo 必须真改撤销游标");
     let fp_undone = port.fingerprint().expect("撤销态指纹");
     assert_ne!(fp_undone, fp_edited, "撤销必须改工程字节");
-    let notes_undone = ViewState::from_project(&port.project())
-        .expect("投影撤销态")
-        .notes
-        .len();
+    let undone_ulids = projection_ulids(&port.project());
+    // 撤销重投影注入回退版投影全集：起点只见 3 条是初建时 D5 网格裁剪掉了
+    // 60 号音（y=184，网格 198），撤销后它回到 UI 里（探针证实网格高/横滚
+    // 都不变）；可见集因此是 undone 全集，不是起点那 3 条。力度必须回退。
     assert_eq!(
-        ui.get_note_ulids().row_count(),
-        notes_undone,
-        "撤销后 UI 必须重投影到回退版工程"
+        ui_ulids(&ui),
+        undone_ulids,
+        "撤销后 UI 必须重投影到回退版工程（全集在场，力度回退）"
     );
+    shown_velocity(old_vel);
 
     ui.invoke_redo_step();
     assert_eq!(port.display().undone, 0, "redo 必须真改撤销游标");
@@ -386,8 +565,9 @@ fn a_real_undo_then_redo_restores_exact_bytes_and_reprojects_the_ui() {
         "redo 后工程指纹必须与编辑后逐字节一致"
     );
     assert_eq!(
-        ui.get_note_ulids().row_count(),
-        notes_edited,
-        "redo 后 UI 必须重投影回编辑后那版"
+        ui_ulids(&ui),
+        edited_ulids,
+        "redo 后 UI 必须重投影回编辑后那版（全集在场，力度跟随）"
     );
+    shown_velocity(new_vel);
 }
