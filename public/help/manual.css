@@ -80,3 +80,5 @@ html:lang(en) .manual-page p,html:lang(de) .manual-page p,html:lang(es) .manual-
 @media (max-width:900px){.manual-sidebar-toggle{position:fixed;left:1rem;top:1rem}.manual-shell.sidebar-collapsed .manual-sidebar-toggle{left:1rem}.manual-shell main{padding-top:3.4rem}}
 .manual-sidebar-toggle{left:max(1.25rem,calc(50% - 31.375rem))}
 @media (max-width:900px){.manual-sidebar{background:#fff;box-shadow:0 0 24px rgba(0,0,0,.18)}}
+.manual-page{line-height:1.65}
+html:lang(en) .manual-page,html:lang(de) .manual-page,html:lang(es) .manual-page,html:lang(pt) .manual-page,html:lang(fr) .manual-page,html:lang(ru) .manual-page{line-height:1.55}
