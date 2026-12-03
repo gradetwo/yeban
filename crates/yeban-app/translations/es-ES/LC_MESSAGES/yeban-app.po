@@ -708,11 +708,14 @@ msgstr "Slot de efecto • Insertar reverb"
 msgid "效果槽 • 插入 动态压缩 Compressor"
 msgstr "Slot de efecto • Insertar compresor"
 
-msgid "双击或点击此区域添加新轨道"
-msgstr "Haz doble clic o haz clic aquí para añadir una pista nueva"
-
 msgid "添加新轨道"
 msgstr "Añadir pista nueva"
+
+msgid "点击添加新轨道"
+msgstr "Haga clic para añadir una pista"
+
+msgid "双击以新增轨道"
+msgstr "Doble clic para añadir una pista"
 
 # --- lower_dock.slint ---
 

@@ -728,6 +728,13 @@ export component ArrangementViewport inherits Rectangle {
                                     }
                                     add-track-top-touch := TouchArea {
                                         mouse-cursor: MouseCursor.pointer;
+                                        // T-FIX-1487：空/非空工程都可见的「+ 轨道」入口此前没有
+                                        // accessible-id ⇒ 运行时控件树不可寻址，指针注入也无法命中。
+                                        // T-FIX-2004908：在当前 main 上重做（原补丁已贴不上）。
+                                        accessible-role: button;
+                                        accessible-id: "arrangement-add-track-top-button";
+                                        accessible-label: @tr("添加新轨道");
+                                        accessible-action-default => { root.add-track(); }
                                         clicked => { root.add-track(); }
                                         scroll-event(event) => {
                                             root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, false, self.absolute-position.x, self.absolute-position.y)
@@ -3547,6 +3554,11 @@ export component ArrangementViewport inherits Rectangle {
                                     }
                                     add-track-btm-touch := TouchArea {
                                         mouse-cursor: MouseCursor.pointer;
+                                        // T-FIX-1487：底部「+ 点击添加新轨道」入口同样补可寻址身份。
+                                        accessible-role: button;
+                                        accessible-id: "arrangement-add-track-bottom-button";
+                                        accessible-label: @tr("点击添加新轨道");
+                                        accessible-action-default => { root.add-track(); }
                                         clicked => { root.add-track(); }
                                         scroll-event(event) => {
                                             root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, true, self.absolute-position.x, self.absolute-position.y)
@@ -3610,13 +3622,22 @@ export component ArrangementViewport inherits Rectangle {
                             }
                             drop_zone_touch := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
-                                clicked => { root.add-track(); }
+                                // T-FIX-1487：空态入口可寻址；文案写「双击」，因此只挂
+                                // `double-clicked`，不挂 `clicked` —— 否则一次双击的两次
+                                // click 各建一条轨（旧行为实测建两条）。
+                                accessible-role: button;
+                                accessible-id: "arrangement-empty-drop-zone";
+                                accessible-label: @tr("双击以新增轨道");
+                                accessible-action-default => { root.add-track(); }
+                                double-clicked => { root.add-track(); }
                                 scroll-event(event) => {
                                     root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, true, self.absolute-position.x, self.absolute-position.y)
                                 }
                             }
                             TooltipBubble {
-                                text: @tr("双击或点击此区域添加新轨道");
+                                // T-FIX-1487：空态已收成「只认双击」，提示文案必须同口径
+                                //（旧文案「双击或点击」在只挂 double-clicked 后会撒谎）。
+                                text: @tr("双击以新增轨道");
                                 is-visible: drop_zone_touch.has-hover;
                                 tip-offset-y: 20px;
                             }

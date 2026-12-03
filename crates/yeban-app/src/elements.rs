@@ -1314,6 +1314,30 @@ impl ElementRegistry {
             "小节与拍标尺",
             false,
         );
+        // T-FIX-1487（T-FIX-2004908 在当前 main 重做）：空工程编曲区三个「新增轨道」
+        // 入口此前没有 accessible-id ⇒ 运行时控件树里不可寻址（真人点击与指针注入都
+        // 无法按身份命中）。这里把三条身份登记进语义注册表，与 `.slint` 逐字对账。
+        registry.add(
+            "arrangement-add-track-top-button",
+            ElementKind::Button,
+            "arrangement.slint",
+            "添加新轨道（顶部）",
+            false,
+        );
+        registry.add(
+            "arrangement-add-track-bottom-button",
+            ElementKind::Button,
+            "arrangement.slint",
+            "添加新轨道（底部）",
+            false,
+        );
+        registry.add(
+            "arrangement-empty-drop-zone",
+            ElementKind::Button,
+            "arrangement.slint",
+            "双击以新增轨道",
+            false,
+        );
         for (track_index, track) in view.tracks.iter().enumerate() {
             registry.add(
                 &format!("track-{track_index}-header"),
@@ -8544,7 +8568,7 @@ mod tests {
     /// | `left_panel.slint` | 17 | 面板折叠、inspector/browser 标签、乐器菜单开关、normalize、总线条开关、乐器菜单 × 关闭、乐器选项、空乐器区、focus-devices、EQ 快捷、清空搜索、4 个 tag 筛选、load-item |
     /// | `modals.slint` | 4 | ESC 按钮、命令项、关闭热点、toast 收起 |
     /// | `app.slint`（横幅） | 1 | engine-error 横幅 × 收起 |
-    /// | `arrangement.slint` | 20 | 本地菜单开关、和弦轨开关、add-track ×5（含 drop_zone）、缩放 H−/H+/V−/V+、和弦试听 ×5、菜单遮罩 ×1、菜单项 ×2、自动化泳道单击 ×1（T-FIX-845，坐标型指针面） |
+    /// | `arrangement.slint` | 17 | 本地菜单开关、和弦轨开关、add-track ×2（右侧模式 btm-r/right；T-FIX-1487 只修顶部/底部/空态三入口，已带 accessible-id）、缩放 H−/H+/V−/V+、和弦试听 ×5、菜单遮罩 ×1、菜单项 ×2、自动化泳道单击 ×1（T-FIX-845，坐标型指针面） |
     /// | `lower_dock.slint` | 20 | 乐器菜单、EQ/混响插入、量化、空位添加 ×4、bypass、删除、设备参数 ×2、swap、轨道选择、插入菜单、mute、solo、add track、菜单遮罩 ×1、菜单选项 ×1 |
     /// | `console/device_rack.slint` | 3 | 匿名 TouchArea：sidechain 循环、压缩比循环、乐器翻页 |
     /// | `console/mixer_console.slint` | 1 | 轨道选择匿名 TouchArea（4 个 PushButton 走回调组件，不计） |
@@ -8552,7 +8576,7 @@ mod tests {
     /// | `dialogs/preset_library.slint` | 1 | 预设行点击 |
     /// | `dialogs/startup_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
     /// | `dialogs/template_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
-    const KNOWN_ROLELESS_CLICKABLES: [&str; 76] = [
+    const KNOWN_ROLELESS_CLICKABLES: [&str; 73] = [
         "app.slint :: Rectangle { :: root.engine-error = \"\";",
         // T-FIX-845：自动化泳道单击面 —— 坐标型指针控件：点击的全部语义在
         // (mouse-x, mouse-y) 里（x→时刻，y→参数值），无障碍动作没有坐标，给不出同
@@ -8562,9 +8586,7 @@ mod tests {
         // 随播放头的当前值）；无指针的等价写点路径是 MCP yeban_edit_automation
         //（显式 {tick, value}，同一 Op 族，可逆）。
         "arrangement.slint :: add-track-btm-r-touch := TouchArea { :: root.add-track();",
-        "arrangement.slint :: add-track-btm-touch := TouchArea { :: root.add-track();",
         "arrangement.slint :: add-track-right-touch := TouchArea { :: root.add-track();",
-        "arrangement.slint :: add-track-top-touch := TouchArea { :: root.add-track();",
         "arrangement.slint :: arr-menu-touch := TouchArea { :: root.active-local-menu = root.active-local-menu == \"tracks\" ? \"\" : \"tracks\";",
         "arrangement.slint :: chord-1-touch := TouchArea { :: root.audition-chord(\"Cm9\");",
         "arrangement.slint :: chord-2-touch := TouchArea { :: root.audition-chord(\"AbMaj7\");",
@@ -8572,7 +8594,6 @@ mod tests {
         "arrangement.slint :: chord-4-touch := TouchArea { :: root.audition-chord(\"G7#9\");",
         "arrangement.slint :: chord-5-touch := TouchArea { :: root.audition-chord(\"Cm11\");",
         "arrangement.slint :: chord-toggle-touch := TouchArea { :: root.show-chord-track = !root.show-chord-track;",
-        "arrangement.slint :: drop_zone_touch := TouchArea { :: root.add-track();",
         "arrangement.slint :: if root.active-local-menu != \"\" : TouchArea { :: root.active-local-menu = \"\";",
         "arrangement.slint :: inst-m-touch := TouchArea { :: root.active-local-menu = \"\"; root.track-instrument-change( root.local-menu-track-id > 0 ? root.local-menu-track-id : root.selected-track-id, preset.id );",
         "arrangement.slint :: trk-m-touch := TouchArea { :: root.active-local-menu = \"\"; root.execute-action(opt.id);",
@@ -8689,5 +8710,12 @@ mod tests {
     /// `host::wire_sidebar_contents` 钳到 `0..=2` 后写 `sidebar-category`（纯视图态：
     /// 选中背景 / 文字色 / `accessible-item-selected` 三处读同一个属性）。
     /// 判据 `tests/sidebar_category.rs`。
-    const KNOWN_ACTIONLESS_CONTROLS: [&str; 1] = ["app.slint :: \"ai-rail-intent-button\""];
+    /// ⭐ **T-FIX-1487 加回一条**（`1 → 2`）：`arrangement-empty-drop-zone` 有 role /
+    /// id / `accessible-action-default`，但**刻意不挂** `clicked` —— 文案写「双击以
+    /// 新增轨道」，若同时挂 `clicked`，一次双击的两次 click 会各建一条轨（实测两条）。
+    /// 因此它是「唯一双击语义例外」，按本判据文档的要求登记并写清理由。
+    const KNOWN_ACTIONLESS_CONTROLS: [&str; 2] = [
+        "app.slint :: \"ai-rail-intent-button\"",
+        "arrangement.slint :: \"arrangement-empty-drop-zone\"",
+    ];
 }
