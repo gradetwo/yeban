@@ -2399,6 +2399,8 @@ fn check_session_view(width: u32, height: u32, breakpoint: bool) {
     for id in [
         "session-back-to-arrangement-button",
         "session-scene-launch-status",
+        // ⭐ T-FIX-2005025：底带第三件（逐格激发回执），与场景回执并列恒在场。
+        "session-clip-launch-status",
     ] {
         assert!(
             tree.find_by_id(id).is_some(),
