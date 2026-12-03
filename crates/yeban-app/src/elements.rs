@@ -4125,6 +4125,13 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "startup-chooser-errors",
+            ElementKind::Text,
+            "dialogs/startup_chooser.slint",
+            "演示读取失败",
+            false,
+        );
+        registry.add(
             "startup-chooser-warnings",
             ElementKind::Text,
             "dialogs/startup_chooser.slint",

@@ -42,8 +42,11 @@ export component StartupChooserDialog inherits Rectangle {
     in property <int> category: 0;
     in property <[StartupChooserRow]> rows: [];
     // T-FIX-2004679（返工 T-FIX-290）：旁挂 meta 解析失败等非阻塞警告，非空时在演示分类顶部给出可见横幅。
+    in property <[string]> errors: [];
     in property <[string]> warnings: [];
+    property <length> demo-errors-height: root.category == 2 ? 36px * Math.min(root.errors.length, 2) : 0px;
     property <length> demo-warnings-height: root.category == 2 && root.warnings.length > 0 ? 18px * Math.min(root.warnings.length, 2) : 0px;
+    property <length> demo-diagnostics-height: root.demo-errors-height + root.demo-warnings-height;
     // 被行数上限截断、没有画出来的行数（宿主读数；T-FIX-293 起行模型全量写入，
     // 恒为 0 —— 只剩诊断意义）。
     in property <int> hidden-rows: 0;
@@ -1589,10 +1592,44 @@ export component StartupChooserDialog inherits Rectangle {
             // 卡内版式同步收紧（封面 116、标题中字、曲风小字、
             // BPM 与「详情」并在一行）；展开区另有紧凑高度
             // details-height-compact（值列 42px，见宿主估算）。
+            if root.demo-errors-height > 0px : Rectangle {
+                x: 0;
+                y: 72px;
+                width: parent.width;
+                height: root.demo-errors-height;
+                background: Tokens.bg-lane2;
+                border-radius: Tokens.radius-sm;
+                clip: true;
+                accessible-role: banner;
+                accessible-id: "startup-chooser-errors";
+                accessible-label: @tr("演示读取失败") + " · " + root.errors[0];
+
+                Flickable {
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: self.width;
+                    content-height: Math.max(self.height, root.errors.length * 36px);
+                    interactive: true;
+                    for error[index] in root.errors : UiText {
+                        x: 6px;
+                        y: 2px + index * 36px;
+                        width: parent.width - 12px;
+                        height: 32px;
+                        text: error;
+                        color: Tokens.record-red;
+                        font-size: Tokens.font-size-xs;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        accessible-role: text;
+                        accessible-label: error;
+                    }
+                }
+            }
+
             // T-FIX-2004679：旁挂 meta 解析失败的回执必须可见，不再只进 stderr。
             if root.category == 2 && root.warnings.length > 0 : Rectangle {
                 x: 0;
-                y: 72px;
+                y: 72px + root.demo-errors-height;
                 width: parent.width;
                 height: root.demo-warnings-height;
                 background: Tokens.bg-lane2;
@@ -1614,9 +1651,9 @@ export component StartupChooserDialog inherits Rectangle {
 
             if root.category == 2 && root.demo-view == 0 : demo-shelf := Flickable {
                 x: 0;
-                y: 72px + root.demo-warnings-height;
+                y: 72px + root.demo-diagnostics-height;
                 width: parent.width;
-                height: parent.height - 72px - root.demo-warnings-height;
+                height: parent.height - 72px - root.demo-diagnostics-height;
                 property <int> cols: max(1, Math.floor((self.width - 20px) / 158px));
                 property <int> grid-rows: max(1, Math.floor((root.rows.length + self.cols - 1) / self.cols));
                 // 展开卡所在的行（展开状态存根上的
@@ -1967,9 +2004,9 @@ export component StartupChooserDialog inherits Rectangle {
             // 别传裸 float、也别按弧度传。
             if root.category == 2 && root.demo-view == 1 : demo-stack := Flickable {
                 x: 0;
-                y: 72px + root.demo-warnings-height;
+                y: 72px + root.demo-diagnostics-height;
                 width: parent.width;
-                height: parent.height - 72px - root.demo-warnings-height;
+                height: parent.height - 72px - root.demo-diagnostics-height;
                 property <int> count: root.rows.length;
                 property <length> cx: self.width / 2;
                 property <length> ring-rx: min(150px, max(0px, (self.width - 320px) / 2));

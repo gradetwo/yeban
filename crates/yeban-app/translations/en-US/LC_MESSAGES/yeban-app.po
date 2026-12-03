@@ -3323,6 +3323,9 @@ msgstr "Disabled"
 msgid "演示读取警告"
 msgstr "Demo load warning"
 
+msgid "演示读取失败"
+msgstr "Failed to read demos"
+
 
 msgid "禁用"
 msgstr "Disable"

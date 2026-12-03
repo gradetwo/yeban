@@ -3323,6 +3323,9 @@ msgstr "비활성화됨"
 msgid "演示读取警告"
 msgstr "데모 로드 경고"
 
+msgid "演示读取失败"
+msgstr "데모를 읽지 못했습니다"
+
 
 msgid "禁用"
 msgstr "비활성화"

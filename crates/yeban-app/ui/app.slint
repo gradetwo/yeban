@@ -1203,6 +1203,7 @@ export component MainWindow inherits Window {
     in-out property <int> startup-rate-index: 1;
     in-out property <[StartupChooserRow]> startup-rows: [];
     // T-FIX-2004679（返工 T-FIX-290）：演示旁挂 meta 解析失败等非阻塞警告（宿主写、选择器读）。
+    in property <[string]> startup-errors: [];
     in property <[string]> startup-warnings: [];
     // ⭐ T-FIX-951：选中 demo 的下载面板三格（宿主写、对话框读）。
     in property <int> startup-demo-download-state: 0;
@@ -4030,6 +4031,7 @@ export component MainWindow inherits Window {
             details-open <=> root.startup-details-open;
             empty-selected <=> root.startup-empty-selected;
             rows: root.startup-rows;
+            errors: root.startup-errors;
             warnings: root.startup-warnings;
             demo-download-state: root.startup-demo-download-state;
             demo-download-progress: root.startup-demo-download-progress;

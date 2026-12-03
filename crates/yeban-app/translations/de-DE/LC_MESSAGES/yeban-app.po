@@ -3323,6 +3323,9 @@ msgstr "Deaktiviert"
 msgid "演示读取警告"
 msgstr "Warnung beim Laden der Demo"
 
+msgid "演示读取失败"
+msgstr "Fehler beim Lesen der Demos"
+
 
 msgid "禁用"
 msgstr "Deaktivieren"

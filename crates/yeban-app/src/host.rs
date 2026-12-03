@@ -18058,7 +18058,15 @@ fn apply_pending_demo_scan(ui: &MainWindow) -> bool {
             module_trace("startup-chooser", std::time::Instant::now(), &receipt);
         }
     }
-    // T-FIX-2004679：旁挂 meta 等非阻塞警告进界面横幅；阻塞失败仍走置灰行。
+    // 演示架与唱片堆只显示卡片信息，阻塞原因由独立横幅呈现。
+    let error_texts: Vec<slint::SharedString> = data
+        .borrow()
+        .blocked_demos
+        .iter()
+        .map(|blocked| format!("{} · {}", blocked.reason, blocked.path.display()).into())
+        .collect();
+    ui.set_startup_errors(ModelRc::new(VecModel::from(error_texts)));
+    // 旁挂 meta 等非阻塞警告继续显示在警告横幅。
     let warning_texts: Vec<slint::SharedString> = data
         .borrow()
         .warnings
@@ -19030,6 +19038,7 @@ fn wire_startup_chooser_with_scan(
         } else {
             crate::startup_chooser::gather_static(&crate::settings::load(), &roots)
         }));
+    ui.set_startup_errors(ModelRc::default());
     let taps: Rc<RefCell<Vec<u64>>> = Rc::new(RefCell::new(Vec::new()));
     // 搜索串（T-FIX-293）：输入框是它的唯一写者（两向绑定），宿主只读、
     // ⛔ 不写回；换分类不清空（与左栏搜索同口径）。
@@ -53914,6 +53923,113 @@ mod missing_reason_copy_tests {
         let line = missing_reason_detail(&item);
         assert!(line.contains("gone.wav（文件不存在）"), "{line}");
         assert!(line.contains("escape.wav（路径逃逸）"), "{line}");
+    }
+}
+
+#[cfg(test)]
+mod startup_demo_diagnostic_tests {
+    use super::{DEMO_SCAN_CTX, DemoScanCtx, MainWindow, apply_pending_demo_scan};
+    use crate::startup_chooser::{gather_static_shell, scan_demos};
+    use slint::ComponentHandle as _;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::{Arc, Mutex};
+    use yeban_ui_test_port::render::LivePort;
+    use yeban_ui_test_port::{Permission, Size, UiTestPort as _};
+
+    #[test]
+    fn startup_demo_scan_failures_are_visible_in_both_demo_views() {
+        let directory = std::env::temp_dir().join(format!(
+            "yeban-startup-demo-diagnostics-{}",
+            yeban_model::EntityId::new()
+        ));
+        std::fs::create_dir(&directory).unwrap();
+        std::fs::write(directory.join("broken.yeban"), b"not a project container").unwrap();
+        let project = yeban_model::samples::filled_project();
+        let bytes = yeban_model::container::write_project_container(
+            &project,
+            &[],
+            &std::collections::BTreeMap::new(),
+        )
+        .unwrap();
+        std::fs::write(directory.join("sidecar.yeban"), bytes).unwrap();
+        std::fs::write(directory.join("sidecar.meta.json"), b"{ broken").unwrap();
+        let scan = scan_demos(&directory);
+        assert_eq!(scan.blocked.len(), 1);
+        assert_eq!(scan.warnings.len(), 1);
+        let reason = scan.blocked[0].reason.clone();
+        std::fs::remove_dir_all(&directory).unwrap();
+        let unreadable = scan_demos(&directory);
+        assert_eq!(unreadable.blocked.len(), 1);
+        let read_reason = unreadable.blocked[0].reason.clone();
+
+        let mut live = LivePort::new(
+            Size::new(1440, 900),
+            Permission::Interactive,
+            None,
+            MainWindow::new,
+        )
+        .unwrap();
+        let ui = live.ui().clone_strong();
+        ui.set_startup_chooser_open(true);
+        ui.set_startup_category(2);
+        let queue = Arc::new(Mutex::new(vec![scan]));
+        DEMO_SCAN_CTX.with(|slot| {
+            *slot.borrow_mut() = Some(DemoScanCtx {
+                queue: Arc::clone(&queue),
+                data: Rc::new(RefCell::new(gather_static_shell(
+                    &crate::settings::Settings::default(),
+                ))),
+                search: Rc::new(RefCell::new(String::new())),
+            });
+        });
+
+        if let Some(path) = std::env::var_os("YEBAN_STARTUP_SCAN_UI_EVIDENCE") {
+            let path = std::path::PathBuf::from(path);
+            std::fs::write(path.join("before-scan.png"), live.capture_png().unwrap()).unwrap();
+        }
+        assert!(apply_pending_demo_scan(&ui));
+        for view in ["stack", "shelf"] {
+            let selector = format!("startup-demo-view-{view}");
+            let toggle = yeban_ui_test_port::inspect::find_by_accessible_id(&ui, &selector)
+                .expect("demo view selector");
+            toggle.invoke_accessible_default_action();
+            live.refresh_tree(None).unwrap();
+            let banner = live
+                .tree()
+                .find_by_id("startup-chooser-errors")
+                .expect("blocked demo reason must have a visible banner");
+            assert!(banner.label.contains(&reason), "{}", banner.label);
+            assert!(banner.label.contains("broken.yeban"), "{}", banner.label);
+            assert!(live.tree().contains("startup-chooser-warnings"));
+            if let Some(path) = std::env::var_os("YEBAN_STARTUP_SCAN_UI_EVIDENCE") {
+                let path = std::path::PathBuf::from(path);
+                std::fs::write(
+                    path.join(format!("{view}-diagnostics.png")),
+                    live.capture_png().unwrap(),
+                )
+                .unwrap();
+            }
+        }
+
+        queue.lock().unwrap().push(unreadable);
+        assert!(apply_pending_demo_scan(&ui));
+        live.refresh_tree(None).unwrap();
+        let banner = live.tree().find_by_id("startup-chooser-errors").unwrap();
+        assert!(banner.label.contains(&read_reason), "{}", banner.label);
+        assert!(!live.tree().contains("startup-chooser-warnings"));
+        queue
+            .lock()
+            .unwrap()
+            .push(crate::startup_chooser::DemoScan {
+                entries: Vec::new(),
+                blocked: Vec::new(),
+                warnings: Vec::new(),
+            });
+        assert!(apply_pending_demo_scan(&ui));
+        live.refresh_tree(None).unwrap();
+        assert!(!live.tree().contains("startup-chooser-errors"));
+        DEMO_SCAN_CTX.with(|slot| *slot.borrow_mut() = None);
     }
 }
 
