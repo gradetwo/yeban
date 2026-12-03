@@ -1939,12 +1939,14 @@ pub struct DeviceRowView {
     pub name: String,
     /// 是否旁通（`DeviceDefinition::bypassed`）。
     pub bypassed: bool,
-    /// 已识别参数的**逐字读数**：`"已识别 2 · EQ：eq_low_gain=6 dB, eq_low_freq=200 Hz"`；
-    /// 一个都没有时是空串（界面据此不画这一行）。
+    /// 已识别参数的**用户文案**：`"EQ：低架增益 6 dB、低架转折频率 200 Hz"`
+    /// （分组标题＋人话标签＋值；T-FIX-2002019：⛔ 不拼原始参数名、不带
+    /// "已识别 N ·"诊断前缀）；一个都没有时是空串（界面据此不画这一行）。
     pub recognised: String,
-    /// 未识别参数的逐字读数：`"未识别 1 · cutoff=1200 Hz"`；一个都没有时是空串。
+    /// 未生效参数的用户文案：`"1 个参数未生效：cutoff"`（只报名字，值是诊断串、
+    /// 不上卡片）；一个都没有时是空串。
     ///
-    /// "未识别"= 引擎的 `insert.rs` 不认这个拼写 ⇒ 写进设备也**不会**生效
+    /// "未生效"= 引擎的 `insert.rs` 不认这个拼写 ⇒ 写进设备也**不会**生效
     /// （`effect_params` 的模块文档逐字写着这一点）。
     ///
     /// 字段名（连同 `recognised` / Slint 属性 `device-unrecognised`）是内部绑定标识，
@@ -8268,6 +8270,21 @@ fn live_execution_note(
         "不执行（首台胜出）".to_owned()
     }
 }
+/// 设备卡上一个已识别参数的**显示名**：取契约 `doc` 的第一分句
+/// （截至第一个 `（` / `；` / `。` / `：`）。
+///
+/// `doc` 本身是一句话语义，首分句就是人话标签（"低架增益"、"压缩阈值"、
+/// "低切转折频率"）；后面的分句是开发向的补充（值域、开关语义、任务单编号），
+/// 不上卡片。T-FIX-2002019：卡片不许再拼 `eq_low_gain` 这类原始参数名。
+fn param_display_label(spec: &crate::effect_params::EffectParam) -> &str {
+    let first = spec
+        .doc
+        .split(['（', '；', '。', '：'])
+        .next()
+        .unwrap_or(spec.doc);
+    let first = first.trim();
+    if first.is_empty() { spec.doc } else { first }
+}
 
 /// 设备链 + EQ 旋钮的投影本体（[`ViewState`] 与宿主提交路径**共用**这一份口径）。
 ///
@@ -8296,9 +8313,11 @@ fn device_rack_projection(
                     } else {
                         format!(" {}", spec.unit)
                     };
+                    // T-FIX-2002019：卡片写人话标签（`spec.doc` 的第一分句），
+                    // ⛔ 不拼 `eq_low_gain` 这类原始参数名 —— 那是诊断串。
                     recognised_parts.push(format!(
-                        "{}= {}{}",
-                        param.name,
+                        "{} {}{}",
+                        param_display_label(spec),
                         format_param_number(param.value),
                         unit
                     ));
@@ -8319,36 +8338,31 @@ fn device_rack_projection(
                     }
                 }
                 None => {
-                    let unit = param
-                        .unit
-                        .as_deref()
-                        .map_or(String::new(), |unit| format!(" {unit}"));
-                    unrecognised_parts.push(format!(
-                        "{}= {}{}",
-                        param.name,
-                        format_param_number(param.value),
-                        unit
-                    ));
+                    // T-FIX-2002019：未生效行只报参数名 —— 名字是用户能动手改的
+                    // 唯一线索；`= 值 单位` 是诊断串倾倒，不上卡片。
+                    unrecognised_parts.push(param.name.clone());
                 }
             }
         }
+        // T-FIX-2002019：两行都是给用户看的文案，⛔ 不再是诊断串倾倒。
+        // 已识别行：分组标题＋人话标签＋值（不拼原始参数名，不带"已识别 N ·"计数前缀）；
+        // 未生效行：只报参数名（值是诊断串，不上卡片）。
         let recognised = if recognised_parts.is_empty() {
             String::new()
         } else {
             format!(
-                "已识别 {} · {}：{}",
-                recognised_parts.len(),
+                "{}：{}",
                 recognised_groups.join("/"),
-                recognised_parts.join(", ")
+                recognised_parts.join("、")
             )
         };
         let unrecognised = if unrecognised_parts.is_empty() {
             String::new()
         } else {
             format!(
-                "未识别 {} · {}",
+                "{} 个参数未生效：{}",
                 unrecognised_parts.len(),
-                unrecognised_parts.join(", ")
+                unrecognised_parts.join("、")
             )
         };
         devices.push(DeviceRowView {
@@ -13828,6 +13842,106 @@ mod tests {
         assert_eq!(
             binding.path,
             crate::samples::normalize_sampler_path_for_storage("new.sfz")
+        );
+    }
+    /// T-FIX-2002019：设备卡上一个已识别参数的显示名取契约 `doc` 的第一分句
+    /// （人话标签），而不是原始参数名。
+    #[test]
+    fn device_card_param_label_is_the_first_clause_of_the_contract_doc() {
+        for (name, want) in [
+            ("eq_low_gain", "低架增益"),
+            ("eq_low_freq", "低架转折频率"),
+            ("threshold_db", "压缩阈值"),
+            ("input_gain_db", "输入增益"),
+            ("hpf_hz", "低切转折频率"),
+            ("limiter_threshold_db", "阈值"),
+            ("drive", "驱动量"),
+            ("reverb_kind", "空间类型"),
+            ("conv_ir_seed", "合成 IR 的随机种子"),
+            ("ratio", "压缩比"),
+        ] {
+            let (_, spec) = crate::effect_params::recognise(name)
+                .unwrap_or_else(|| panic!("契约里必须有 {name}"));
+            assert_eq!(
+                param_display_label(spec),
+                want,
+                "参数 {name} 的卡片显示名必须是人话标签"
+            );
+        }
+    }
+
+    /// T-FIX-2002019：设备卡的两行文案必须是给用户看的，不许再是诊断串倾倒。
+    ///
+    /// 已识别行写人话标签（不许出现原始标识符与"已识别 N ·"诊断前缀）；
+    /// 未识别行只报参数名（不许再倾倒 `= 值 单位` 的诊断串）。
+    #[test]
+    fn device_card_copy_is_user_facing_not_a_diagnostic_dump() {
+        let mut project = filled_project();
+        let track_id = device_rack_track(&project)
+            .expect("演示工程必须有展示轨")
+            .id;
+        let track = project
+            .tracks
+            .values_mut()
+            .find(|t| t.id == track_id)
+            .expect("展示轨");
+        track.devices = vec![DeviceDefinition {
+            id: EntityId::new(),
+            name: "Yeban EQ".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "eq_low_gain".to_owned(),
+                    value: -1.5,
+                    unit: Some("dB".to_owned()),
+                },
+                ParameterValue {
+                    name: "eq_low_freq".to_owned(),
+                    value: 200.0,
+                    unit: Some("Hz".to_owned()),
+                },
+                ParameterValue {
+                    name: "mystery".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+            ],
+            latency_samples: 0,
+            plugin: None,
+        }];
+        let track = device_rack_track(&project).expect("展示轨");
+        let (_title, rows, _) = device_rack_projection(Some(track));
+        assert_eq!(rows.len(), 1, "一台设备应投一行");
+        let row = &rows[0];
+        assert!(
+            row.recognised.contains("低架增益"),
+            "已识别行应写人话标签，实际：{}",
+            row.recognised
+        );
+        assert!(
+            row.recognised.contains("低架转折频率"),
+            "已识别行应写人话标签，实际：{}",
+            row.recognised
+        );
+        assert!(
+            !row.recognised.contains("eq_low_gain"),
+            "已识别行不许再拼原始参数名，实际：{}",
+            row.recognised
+        );
+        assert!(
+            !row.recognised.contains("eq_low_freq"),
+            "已识别行不许再拼原始参数名，实际：{}",
+            row.recognised
+        );
+        assert!(
+            !row.recognised.contains("已识别"),
+            "已识别行不许再带诊断前缀，实际：{}",
+            row.recognised
+        );
+        assert_eq!(
+            row.unrecognised, "1 个参数未生效：mystery",
+            "未识别行只报参数名，不许再倾倒诊断串"
         );
     }
 }

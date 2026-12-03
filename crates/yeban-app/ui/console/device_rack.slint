@@ -112,9 +112,10 @@ export component DeviceRack inherits Rectangle {
     in property <[string]> device-ids: [];
     /// 每台的旁通位（`DeviceDefinition::bypassed`，⛔ 不是界面状态）。
     in property <[bool]> device-bypassed: [];
-    /// 每台的**已识别**参数读数（引擎白名单认得；空串 = 这一台没有）。
+    /// 每台的**已识别**参数文案（人话标签＋值；T-FIX-2002019：⛔ 不拼原始参数名；
+    /// 空串 = 这一台没有）。
     in property <[string]> device-recognised: [];
-    /// 每台的**未识别**参数读数（空串 = 全部都被引擎认）。
+    /// 每台的**未生效**参数文案（只报名字；空串 = 全部都被引擎认）。
     in property <[string]> device-unrecognised: [];
     /// 本轨有没有可编辑的 `eq_low_gain`。
     in property <bool> eq-available: false;
@@ -162,9 +163,10 @@ export component DeviceRack inherits Rectangle {
     /// 每台的**设备身份**（26 字符文本）—— 删除按钮只报它，⛔ 不报行下标
     /// （这台设备链自己也能增删，下标会漂移；身份不会）。
     in property <[string]> master-device-ids: [];
-    /// 每台的**已识别**参数读数（引擎白名单认得；空串 = 这一台没有）。
+    /// 每台的**已识别**参数文案（人话标签＋值；T-FIX-2002019：⛔ 不拼原始参数名；
+    /// 空串 = 这一台没有）。
     in property <[string]> master-device-recognised: [];
-    /// 每台的**未识别**参数读数（空串 = 全部都被引擎认）。
+    /// 每台的**未生效**参数文案（只报名字；空串 = 全部都被引擎认）。
     in property <[string]> master-device-unrecognised: [];
     /// "给主总线装 EQ / 装混响"此刻能不能用（工程里得有一条主总线）。
     in property <bool> master-device-insert-available: false;
@@ -1841,7 +1843,7 @@ export component DeviceRack inherits Rectangle {
             overflow: elide;
         }
 
-        // 已识别参数（引擎白名单认得的拼写 + 值 + 单位；来自契约）
+        // 已识别参数（人话标签 + 值 + 单位；来自契约；T-FIX-2002019：⛔ 不拼原始参数名）
         UiMonoText {
             x: Tokens.space-4;
             y: 18px;
@@ -1856,7 +1858,7 @@ export component DeviceRack inherits Rectangle {
             accessible-id: "device-" + device_index + "-recognised";
         }
 
-        // 未识别参数（引擎不认 ⇒ 写进设备也不会生效）
+        // 未生效参数（引擎不认 ⇒ 写进设备也不会生效；只报名字）
         UiMonoText {
             x: Tokens.space-4;
             y: 30px;
