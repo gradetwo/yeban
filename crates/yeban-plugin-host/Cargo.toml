@@ -18,7 +18,26 @@ path = "src/lib.rs"
 name = "yeban-plugin-probe"
 path = "src/bin/plugin_probe.rs"
 
+# T-FIX-1943：真机 GUI 编辑器冒烟（须主线程，libtest 工作线程不满足）。
+[[bin]]
+name = "yeban-editor-smoke"
+path = "src/bin/editor_smoke.rs"
+
 [dependencies]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# T-FIX-1943：VST3 插件 GUI 编辑器一期桥接。objc2* 已在 Cargo.lock 中
+# （winit/rfd 的传递依赖），这里只加直接依赖边，不引入新包。
+objc2 = { workspace = true }
+objc2-app-kit = { workspace = true, default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSResponder",
+    "NSView",
+    "NSWindow",
+    "NSGraphics",
+] }
+objc2-foundation = { version = "0.3.2", features = ["NSGeometry"] }
 
 [lints]
 workspace = true

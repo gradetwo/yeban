@@ -259,6 +259,19 @@ fn main() -> ExitCode {
         yeban_app::debug_out::emit(&first);
     }
 
+    // T-FIX-1943：VST3 插件 GUI 编辑器入口（macOS 一期）。模态运行直到用户关闭窗口。
+    #[cfg(target_os = "macos")]
+    if let Some(path) = &options.open_plugin_editor {
+        return cli::finish(run_plugin_editor(path));
+    }
+    // 非 macOS 一期不支持：给了本开关就响亮报错，⛔ 不静默落回 GUI/批处理。
+    #[cfg(not(target_os = "macos"))]
+    if options.open_plugin_editor.is_some() {
+        return cli::finish(Err(cli::CliError::Ui {
+            detail: "VST3 插件 GUI 编辑器一期只实现 macOS；本平台未实现（不静默）".to_owned(),
+        }));
+    }
+
     // 四条路径，判定顺序是**承重**的：
     //   `--headless-idle` 也在 `batch()` 里（它确实不建 OS 窗口），但它是唯一
     //   **会构造 Slint 对象**的无窗口开关 ⇒ 必须在 `wants_gui()` 之前先分流出去，
@@ -279,6 +292,54 @@ fn main() -> ExitCode {
     } else {
         cli::finish(cli::run_batch(&options))
     }
+}
+
+/// T-FIX-1943：`--open-plugin-editor <path>` 的执行面。
+/// `.vst3` 包路径自动解析到 `Contents/MacOS/<名字>`；失败一律响亮上抛。
+#[cfg(target_os = "macos")]
+fn run_plugin_editor(path: &std::path::Path) -> Result<Vec<String>, cli::CliError> {
+    use yeban_plugin_host::{Vst3Instance, Vst3Module};
+
+    let detail = |message: String| cli::CliError::Ui { detail: message };
+    let binary = if path.is_dir() {
+        let stem = path
+            .file_stem()
+            .ok_or_else(|| detail("插件包路径没有文件名".to_owned()))?
+            .to_string_lossy()
+            .into_owned();
+        path.join("Contents/MacOS").join(stem)
+    } else {
+        path.to_path_buf()
+    };
+    let display = binary.display().to_string();
+    let module = Vst3Module::load(&binary.to_string_lossy())
+        .map_err(|error| detail(format!("插件编辑器：打不开 {display}: {error}")))?;
+    let classes = module
+        .classes()
+        .map_err(|error| detail(format!("插件编辑器：类表读取失败: {error}")))?;
+    let class = classes
+        .first()
+        .ok_or_else(|| detail("插件编辑器：工厂没有类".to_owned()))?;
+    let mut instance = Vst3Instance::open(&module, &class.id, &class.name)
+        .map_err(|error| detail(format!("插件编辑器：实例打开失败: {error}")))?;
+    let editor = instance
+        .open_editor()
+        .map_err(|error| detail(format!("插件编辑器：视图打开失败: {error}")))?;
+    let rect = editor
+        .size()
+        .map_err(|error| detail(format!("插件编辑器：尺寸读取失败: {error}")))?;
+    eprintln!(
+        "plugin-editor: class={} size={}x{}",
+        class.name,
+        rect.right - rect.left,
+        rect.bottom - rect.top
+    );
+    editor.run_modal();
+    Ok(vec![format!(
+        "plugin-editor closed: path={} class={}",
+        path.display(),
+        class.name
+    )])
 }
 
 /// 正常 GUI 路径（`--open` 时用它打开的那个工程驱动界面）。

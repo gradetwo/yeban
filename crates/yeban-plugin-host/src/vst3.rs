@@ -120,6 +120,26 @@ fn check(method: &'static str, code: i32) -> Result<(), HostError> {
     }
 }
 
+#[cfg(target_os = "macos")]
+/// T-FIX-1943：调用 `IEditController::createView`（虚表最后一槽）取编辑器视图。
+/// 返回空指针不是“没有编辑器”而是**响亮失败**（⛔ 不静默给宿主一个空窗口）。
+pub(crate) fn controller_create_view(
+    controller: *mut c_void,
+    view_type: *const c_char,
+) -> Result<*mut c_void, HostError> {
+    // SAFETY: `controller` 是本实例的有效控制器指针（由 Vst3Instance 持有）。
+    let vtbl = unsafe { vtbl::<EditControllerVtbl>(controller) };
+    // SAFETY: controller 是本实例持有的有效控制器；create_view 是 SDK 虚表末槽。
+    let view = unsafe { (vtbl.create_view)(controller, view_type) };
+    if view.is_null() {
+        Err(HostError::Other(
+            "IEditController::createView 返回空指针（插件没有编辑器视图）".to_owned(),
+        ))
+    } else {
+        Ok(view)
+    }
+}
+
 /// 校验 `queryInterface`（严格等于 `kResultOk` 才算拿到接口）。
 fn check_query(method: &'static str, code: i32) -> Result<(), HostError> {
     if code != RESULT_OK {
@@ -1252,6 +1272,13 @@ pub struct Vst3Module {
 }
 
 impl Vst3Module {
+    /// T-FIX-1943：列出工厂里的类（判据/应用侧拿 `Tuid` 用，避免重复 dlopen）。
+    ///
+    /// # Errors
+    /// 工厂信息读取失败。
+    pub fn classes(&self) -> Result<Vec<PluginClass>, HostError> {
+        inspect_loaded_module(self).map(|(_vendor, classes)| classes)
+    }
     /// 打开模块（`dlopen` → `GetPluginFactory` → 工厂指针）。
     ///
     /// # Errors
@@ -1628,6 +1655,28 @@ pub(crate) fn is_non_component_class(category: &str) -> bool {
 }
 
 impl Vst3Instance {
+    #[cfg(target_os = "macos")]
+    /// T-FIX-1943：暴露控制器裸指针给同 crate 的 GUI 编辑器桥接。
+    /// 返回的是插件持有的接口指针（不增加引用），本实例存活期间有效。
+    pub(crate) fn controller_ptr(&self) -> Option<*mut c_void> {
+        self.controller
+    }
+
+    /// T-FIX-1943：打开这个插件实例的 GUI 编辑器（macOS 一期）。
+    ///
+    /// # Errors
+    /// 控制器缺席 / `createView` 空 / 不支持 NSView / `attached` 拒绝 ⇒ 响亮上抛。
+    #[cfg(target_os = "macos")]
+    pub fn open_editor(&mut self) -> Result<crate::editor::PluginEditor, HostError> {
+        crate::editor::open_editor(self.controller_ptr())
+    }
+    /// 非 macOS 一期不支持 GUI 编辑器：⛔ 响亮报错，不静默降级。
+    #[cfg(not(target_os = "macos"))]
+    pub fn open_editor(&mut self) -> Result<(), HostError> {
+        Err(HostError::Other(
+            "VST3 插件 GUI 编辑器一期只实现 macOS；本平台未实现（不静默）".to_owned(),
+        ))
+    }
     /// 打开一个类并初始化到“可探针”状态（⛔ 不激活：激活要采样率，渲染时才定）。
     ///
     /// 顺序（SDK 要求）：`createInstance(IComponent)` → `setIoMode(kSimple)` →

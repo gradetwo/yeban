@@ -38,6 +38,7 @@
 
 pub mod ara;
 pub mod dylib;
+pub mod editor;
 pub mod error;
 pub mod host;
 pub mod isolated;
@@ -50,6 +51,8 @@ pub use ara::{
     AraClip, AraClipKind, AraFactoryInfo, AraNote, AraPlacement, AraRenderedAudio,
     AraRestoreOutcome, AraSession, PcmData, inspect_ara_factory,
 };
+#[cfg(target_os = "macos")]
+pub use editor::{PluginEditor, ViewRect, open_editor};
 pub use error::HostError;
 pub use host::{Host, ScanScope};
 pub use stub::{

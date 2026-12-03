@@ -2039,6 +2039,8 @@ pub struct Options {
     pub export_logic: Option<PathBuf>,
     /// `--open <path>`：当前工程来自这个文件（否则来自 [`Self::sample`]）。
     pub open: Option<PathBuf>,
+    /// `--open-plugin-editor <path>`（T-FIX-1943）：打开 VST3 插件 GUI 编辑器（macOS 一期）。
+    pub open_plugin_editor: Option<PathBuf>,
     /// `--save-as <path>`：把当前工程原子落盘到这里。
     pub save_as: Option<PathBuf>,
     /// `--project-sample <default|filled|empty>`。
@@ -3309,6 +3311,14 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             "--open" => {
                 let value = take_value("--open", inline, args, &mut cursor)?;
                 set_once(&mut options.open, "--open", PathBuf::from(value))?;
+            }
+            "--open-plugin-editor" => {
+                let value = take_value("--open-plugin-editor", inline, args, &mut cursor)?;
+                set_once(
+                    &mut options.open_plugin_editor,
+                    "--open-plugin-editor",
+                    PathBuf::from(value),
+                )?;
             }
             "--save-as" => {
                 let value = take_value("--save-as", inline, args, &mut cursor)?;
@@ -8579,6 +8589,24 @@ pub fn finish(result: Result<Vec<String>, CliError>) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    /// T-FIX-1943：`--open-plugin-editor` 必须被解析成独立字段（不是未识别参数）。
+    #[test]
+    fn open_plugin_editor_flag_is_parsed() {
+        let options = super::parse(&[
+            "--open-plugin-editor".to_owned(),
+            "/tmp/Dexed.vst3".to_owned(),
+        ])
+        .expect("flag 必须可解析");
+        assert_eq!(
+            options.open_plugin_editor,
+            Some(std::path::PathBuf::from("/tmp/Dexed.vst3"))
+        );
+        assert!(
+            super::parse(&["--open-plugin-editor".to_owned(), "--headless".to_owned()]).is_err(),
+            "缺值时必须响亮报用法错"
+        );
+    }
+
     use super::*;
     use yeban_model::container::{ContainerLimits, write_project_container};
     use yeban_model::ids::{AssetHash, EntityId};
