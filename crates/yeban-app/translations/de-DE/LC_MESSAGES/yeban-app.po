@@ -3360,3 +3360,15 @@ msgstr "Deaktiviert"
 
 msgid "演示读取警告"
 msgstr "Warnung beim Laden der Demo"
+
+msgid "中文"
+msgstr "Chinesisch"
+
+msgid "禁用"
+msgstr "Deaktivieren"
+
+msgid "禁用并跳过该插件"
+msgstr "Dieses Plugin deaktivieren und überspringen"
+
+msgid "重新启用该插件"
+msgstr "Dieses Plugin wieder aktivieren"

@@ -3360,3 +3360,15 @@ msgstr "비활성화됨"
 
 msgid "演示读取警告"
 msgstr "데모 로드 경고"
+
+msgid "中文"
+msgstr "중국어"
+
+msgid "禁用"
+msgstr "비활성화"
+
+msgid "禁用并跳过该插件"
+msgstr "이 플러그인 비활성화 및 건너뛰기"
+
+msgid "重新启用该插件"
+msgstr "이 플러그인 다시 활성화"
