@@ -3881,6 +3881,7 @@ mod tests {
         };
         let cc = ExportControlChange {
             tick: 0,
+            channel: 0,
             controller: 7,
             value: 100,
         };
