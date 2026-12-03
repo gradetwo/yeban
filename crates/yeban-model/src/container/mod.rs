@@ -911,15 +911,6 @@ pub fn read_project_document_header(
         });
     }
     if probe.schema_version > crate::project::READER_SCHEMA_VERSION {
-        return Err(ContainerError::SchemaRejected {
-            detail: format!(
-                "文档 schema_version={} 低于最低支持的 {}",
-                probe.schema_version,
-                crate::project::MIN_SCHEMA_VERSION
-            ),
-        });
-    }
-    if probe.schema_version > crate::project::READER_SCHEMA_VERSION {
         return Err(ContainerError::VersionTooNew {
             kind: VersionTooNewKind::SchemaTooNew,
             required: probe.schema_version,
