@@ -627,11 +627,6 @@ component IconTransportMetronome inherits Rectangle {
     }
 }
 
-struct LaunchQuantizationOption {
-    suffix: string,
-    label: string,
-}
-
 export component TransportHeaderBar inherits Rectangle {
     in-out property <bool> show-browser: true;
     in-out property <bool> show-clipmatrix: true;
@@ -653,22 +648,6 @@ export component TransportHeaderBar inherits Rectangle {
     // 节拍器开/关镜面：唯一写者是 `host::apply_action` 的 `ToggleMetronome` 臂
     // （`ui.set_metronome_on`）；按钮与 `Cmd/Ctrl+Alt+N` 共用同一个落点。
     in-out property <bool> metronome-on: false;
-    in property <int> launch-quantization: 1;
-    // Keep the option order aligned with the host's LaunchQuantization mapping.
-    private property <[LaunchQuantizationOption]> quantization-options: [
-        { suffix: "off", label: @tr("不量化") },
-        { suffix: "bar", label: @tr("1 小节") },
-        { suffix: "two-bars", label: @tr("2 小节") },
-        { suffix: "four-bars", label: @tr("4 小节") },
-        { suffix: "eight-bars", label: @tr("8 小节") },
-        { suffix: "half-beat", label: @tr("1/2 拍") },
-        { suffix: "quarter-beat", label: @tr("1/4 拍") },
-        { suffix: "eighth-beat", label: @tr("1/8 拍") },
-        { suffix: "sixteenth-beat", label: @tr("1/16 拍") },
-    ];
-    private property <string> launch-quantization-label:
-        root.launch-quantization >= 0 && root.launch-quantization < root.quantization-options.length
-        ? root.quantization-options[root.launch-quantization].label : @tr("未知量化档位");
     in-out property <string> timecode-text: "003.02.01";
     // ⭐ T-FIX-889：循环区间只读读数（`"{start} - {end}"`，未设为 `"—"`）。
     //    根 → 走带栏单向（app.slint 绑 `root.cycle-range-readout`）；唯一写者是
@@ -710,10 +689,6 @@ export component TransportHeaderBar inherits Rectangle {
     in property <bool> hide-brand: false;
     in property <bool> hide-tips: false;
     in property <bool> hide-cmd: false;
-    // ⭐ T-FIX-840：punch 区间状态由走带配置（模型）投影，不在 UI 里另存一份。
-    // -1 = 未设打点。
-    in property <int> punch-in-ticks: -1;
-    in property <int> punch-out-ticks: -1;
 
     callback toggle-zone(string);
     callback select-tool(string);
@@ -723,14 +698,10 @@ export component TransportHeaderBar inherits Rectangle {
     callback stop();
     callback toggle-rec();
     callback toggle-record();
-    callback set-punch-in();
-    callback set-punch-out();
-    callback clear-punch();
     callback toggle-loop();
     // ⭐ T-FIX-889：「按选区设循环」—— 按钮 → app.slint 根回调 → 宿主落点。
     callback set-loop-from-selection();
     callback toggle-metronome();
-    callback set-launch-quantization(int);
     callback rewind();
     callback change-bpm(int);
     // ⭐ T-FIX-2001986：BPM 敲入提交（回车 / accepted）。界面只把用户敲完的
@@ -791,7 +762,7 @@ export component TransportHeaderBar inherits Rectangle {
                 Image {
                     // 扁平支用抠掉底色的月亮 (`yeban-moon-keyed-64.png`，由 dark 版图标
                     // 逐像素 alpha key 得到)：品牌按钮不再带一块深蓝方块；拟物支保留实体铭牌图。
-                    source: Tokens.texture-physical ? @image-url("../../../assets/brand/png/yeban-dark-64.png") : @image-url("../../../assets/brand/png/yeban-moon-keyed-64.png");
+                    source: @image-url("../../../assets/brand/png/yeban-dark-64.png");
                     width: 24px;
                     height: 24px;
                     x: (parent.width - self.width) / 2;
@@ -1158,7 +1129,7 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("播放 / 暂停走带 [Space]"); is-visible: btn_play_touch.has-hover; }
                     }
 
-                    // 4. Record Button (●)
+                    // 4. Record Arm / Punch-in Button (●)
                     btn_rec := Rectangle {
                         width: 32px;
                         height: 24px;
@@ -1191,80 +1162,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 root.toggle-record();
                             }
                         }
-                        TooltipBubble { text: @tr("录音 [R]"); is-visible: btn_rec_touch.has-hover; }
-                    }
-
-                    // ⭐ T-FIX-840：Punch-in / Punch-out 真打点入口（此前只有假承诺注释）。
-                    btn_punch_in := Rectangle {
-                        width: 32px;
-                        height: 24px;
-                        border-radius: 3px;
-                        accessible-role: button;
-                        accessible-id: "transport-punch-in-button";
-                        accessible-label: @tr("设置 Punch-in 打点（当前播放头）");
-                        accessible-value: root.punch-in-ticks >= 0 ? "" + root.punch-in-ticks : "";
-                        accessible-action-default => { root.set-punch-in(); }
-                        background: root.punch-in-ticks >= 0 ? Tokens.skin-arm.with-alpha(0.32) : Tokens.bg-void;
-                        border-width: 1px;
-                        border-color: Tokens.line;
-                        Text {
-                            text: "IN";
-                            font-family: Tokens.font-mono;
-                            font-size: 9px;
-                            color: root.punch-in-ticks >= 0 ? Theme.accent : Tokens.skin-text-dim;
-                        }
-                        btn_punch_in_touch := TouchArea { clicked => { root.set-punch-in(); } }
-                        TooltipBubble { text: root.punch-in-ticks >= 0
-                                ? "Punch-in: " + root.punch-in-ticks + " ticks"
-                                : @tr("设置 Punch-in 打点（当前播放头）");
-                            is-visible: btn_punch_in_touch.has-hover; }
-                    }
-                    btn_punch_out := Rectangle {
-                        width: 32px;
-                        height: 24px;
-                        border-radius: 3px;
-                        accessible-role: button;
-                        accessible-id: "transport-punch-out-button";
-                        accessible-label: @tr("设置 Punch-out 打点（当前播放头）");
-                        accessible-value: root.punch-out-ticks >= 0 ? "" + root.punch-out-ticks : "";
-                        accessible-action-default => { root.set-punch-out(); }
-                        background: root.punch-out-ticks >= 0 ? Tokens.skin-arm.with-alpha(0.32) : Tokens.bg-void;
-                        border-width: 1px;
-                        border-color: Tokens.line;
-                        Text {
-                            text: "OUT";
-                            font-family: Tokens.font-mono;
-                            font-size: 9px;
-                            color: root.punch-out-ticks >= 0 ? Theme.accent : Tokens.skin-text-dim;
-                        }
-                        btn_punch_out_touch := TouchArea { clicked => { root.set-punch-out(); } }
-                        TooltipBubble { text: root.punch-out-ticks >= 0
-                                ? "Punch-out: " + root.punch-out-ticks + " ticks"
-                                : @tr("设置 Punch-out 打点（当前播放头）");
-                            is-visible: btn_punch_out_touch.has-hover; }
-                    }
-
-                    if root.punch-in-ticks >= 0 || root.punch-out-ticks >= 0 : Rectangle {
-                        width: 24px;
-                        height: 24px;
-                        border-radius: 3px;
-                        background: Tokens.bg-void;
-                        border-width: 1px;
-                        border-color: Tokens.line;
-                        accessible-role: button;
-                        accessible-id: "transport-punch-clear-button";
-                        accessible-label: @tr("清除 Punch 打点");
-                        accessible-action-default => { root.clear-punch(); }
-                        Text {
-                            text: "×";
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            color: Tokens.skin-text-strong;
-                        }
-                        TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.clear-punch(); }
-                        }
+                        TooltipBubble { text: @tr("录音准备 / 穿插录音 [R]"); is-visible: btn_rec_touch.has-hover; }
                     }
 
                     // ⭐ T-FIX-1909：预备拍剩余（⛔ 不再只靠红色录音键让用户猜）。
@@ -1575,96 +1473,6 @@ export component TransportHeaderBar inherits Rectangle {
                             clicked => { root.enter-bpm-edit(); }
                         }
                         TooltipBubble { text: @tr("工程主速度： 点击编辑输入 (20-999, 支持小数)"); is-visible: bpm_touch.has-hover; }
-                    }
-
-                    Rectangle {
-                        height: 24px;
-                        width: 74px;
-                        accessible-role: button;
-                        accessible-id: "transport-launch-quantization-button";
-                        accessible-label: @tr("启动量化");
-                        accessible-value: root.launch-quantization-label;
-                        accessible-action-default => { launch-quantization-popup.show(); }
-                        border-radius: Tokens.radius-sm;
-                        background: quantization-touch.has-hover ? Tokens.bg-lane2 : transparent;
-
-                        VerticalLayout {
-                            alignment: center;
-                            Text {
-                                text: @tr("启动量化");
-                                font-family: Tokens.font-mono;
-                                font-size: 8.5px;
-                                color: Tokens.skin-text-dim;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: root.launch-quantization-label;
-                                font-family: Tokens.font-mono;
-                                font-size: 11px;
-                                color: Theme.accent;
-                                overflow: elide;
-                            }
-                        }
-
-                        quantization-touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { launch-quantization-popup.show(); }
-                        }
-
-                        launch-quantization-popup := PopupWindow {
-                            x: parent.width - self.width;
-                            y: parent.height + 6px;
-                            width: 164px;
-                            height: 8px + root.quantization-options.length * 27px;
-                            close-policy: close-on-click-outside;
-
-                            Rectangle {
-                                background: Tokens.bg-panel;
-                                border-width: 1px;
-                                border-color: Tokens.line-strong;
-                                border-radius: Tokens.radius-sm;
-
-                                VerticalLayout {
-                                    padding: 4px;
-                                    for choice[index] in root.quantization-options : quantization-row := Rectangle {
-                                        height: 27px;
-                                        accessible-role: button;
-                                        accessible-id: "transport-launch-quantization-" + choice.suffix + "-row";
-                                        accessible-label: choice.label;
-                                        accessible-checked: root.launch-quantization == index;
-                                        accessible-action-default => { quantization-row.choose(); }
-                                        background: choice-touch.has-hover ? Tokens.bg-lane2 : transparent;
-
-                                        function choose() {
-                                            root.set-launch-quantization(index);
-                                            launch-quantization-popup.close();
-                                        }
-
-                                        HorizontalLayout {
-                                            padding-left: 8px;
-                                            padding-right: 8px;
-                                            spacing: 8px;
-                                            Text {
-                                                width: 12px;
-                                                text: root.launch-quantization == index ? "●" : "";
-                                                color: Theme.accent;
-                                                vertical-alignment: center;
-                                            }
-                                            Text {
-                                                text: choice.label;
-                                                font-size: 12px;
-                                                color: Tokens.skin-text-body;
-                                                vertical-alignment: center;
-                                            }
-                                        }
-                                        choice-touch := TouchArea {
-                                            mouse-cursor: MouseCursor.pointer;
-                                            clicked => { quantization-row.choose(); }
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
 
                     // F2：分隔线随 KEY/SCALE 一起离场（读数在 ⋯ 弹出层里）。
