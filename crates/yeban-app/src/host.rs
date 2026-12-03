@@ -23658,7 +23658,7 @@ mod sound_library_download_status_tests {
 /// 结局汇总（全成 / 有失败）/ 一键下载的进度 tick 读数，均经跨线程槽
 /// 排空进音源库状态行；渲染点在工人线程，`current_language` 读原子
 /// 变量，线程安全（与 454 的 `format_doctor_readout` 同款）。包名与
-/// 首个失败的错误原文按 §4 口径不译，原样进占位；计数口径与 §15 同款
+/// 失败件名与错误原文按 §4 口径不译，原样进占位（最多列三件）；计数口径与 §15 同款
 /// （英/法/西/葡/俄/德用「标签：数量」形态避单复数错）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum SoundLibraryDownloadOutcome {
@@ -23666,12 +23666,12 @@ enum SoundLibraryDownloadOutcome {
     Installed { name: String },
     /// 一键下载全部：全部成功。
     AllDone { done: usize },
-    /// 一键下载全部：有失败（首个失败的错误原文原样进占位）。
+    /// 一键下载全部：有失败（失败件逐条点名，最多列三件，其余写「另有 N 件」；
+    /// 错误原文原样进占位）。
     Partial {
         done: usize,
         total: usize,
-        failed: usize,
-        first_error: String,
+        failures: Vec<String>,
     },
     /// 一键下载的进度 tick 读数（`index` 从 1 计）。
     #[allow(dead_code)]
@@ -23715,37 +23715,69 @@ impl SoundLibraryDownloadOutcome {
             Self::Partial {
                 done,
                 total,
-                failed,
-                first_error,
-            } => match lang {
-                ZhCn => {
-                    format!("完成 {done} / {total}；失败 {failed} 个 —— 首个失败：{first_error}")
+                failures,
+            } => {
+                // 失败件必须点名（最多列三件，其余写「另有 N 件」）：只说「首个失败」
+                // 等于让用户自己去列表里猜还有哪些没成功。多件失败名按语言惯用分隔符
+                // 连接（中/日用「；」，其余用 "; "）。
+                let separator = match lang {
+                    ZhCn | JaJp => "；",
+                    _ => "; ",
+                };
+                let mut named = failures
+                    .iter()
+                    .take(3)
+                    .map(String::as_str)
+                    .collect::<Vec<&str>>()
+                    .join(separator);
+                if failures.len() > 3 {
+                    let rest = failures.len() - 3;
+                    named.push_str(separator);
+                    named.push_str(&match lang {
+                        ZhCn => format!("另有 {rest} 件失败"),
+                        EnUs => format!("{rest} more failed"),
+                        FrFr => format!("{rest} autres échecs"),
+                        EsEs => format!("{rest} fallos más"),
+                        PtBr => format!("mais {rest} falhas"),
+                        JaJp => format!("他 {rest} 件失敗"),
+                        KoKr => format!("그 외 {rest}건 실패"),
+                        RuRu => format!("ещё {rest} не удалось"),
+                        DeDe => format!("{rest} weitere fehlgeschlagen"),
+                    });
                 }
-                EnUs => format!(
-                    "Done: {done} / {total}; Failed: {failed} — First failure: {first_error}"
-                ),
-                FrFr => format!(
-                    "Terminé : {done} / {total} ; Échecs : {failed} — Premier échec : {first_error}"
-                ),
-                EsEs => format!(
-                    "Completado: {done} / {total}; Fallidos: {failed} — Primer fallo: {first_error}"
-                ),
-                PtBr => format!(
-                    "Concluído: {done} / {total}; Falhas: {failed} — Primeira falha: {first_error}"
-                ),
-                JaJp => {
-                    format!("完了：{done} / {total}；失敗 {failed} 件 —— 最初の失敗：{first_error}")
+                let failed = failures.len();
+                let (head, tail) = match lang {
+                    ZhCn => (format!("完成 {done} / {total}；失败 {failed} 个"), " —— "),
+                    EnUs => (format!("Done: {done} / {total}; Failed: {failed}"), " — "),
+                    FrFr => (
+                        format!("Terminé : {done} / {total} ; Échecs : {failed}"),
+                        " — ",
+                    ),
+                    EsEs => (
+                        format!("Completado: {done} / {total}; Fallidos: {failed}"),
+                        " — ",
+                    ),
+                    PtBr => (
+                        format!("Concluído: {done} / {total}; Falhas: {failed}"),
+                        " — ",
+                    ),
+                    JaJp => (format!("完了：{done} / {total}；失敗 {failed} 件"), " —— "),
+                    KoKr => (format!("완료: {done} / {total}; 실패 {failed}개"), " — "),
+                    RuRu => (
+                        format!("Готово: {done} / {total}; Не удалось: {failed}"),
+                        " — ",
+                    ),
+                    DeDe => (
+                        format!("Fertig: {done} / {total}; Fehlgeschlagen: {failed}"),
+                        " — ",
+                    ),
+                };
+                if named.is_empty() {
+                    head
+                } else {
+                    format!("{head}{tail}{named}")
                 }
-                KoKr => {
-                    format!("완료: {done} / {total}; 실패 {failed}개 — 첫 번째 실패: {first_error}")
-                }
-                RuRu => format!(
-                    "Готово: {done} / {total}; Не удалось: {failed} — Первая ошибка: {first_error}"
-                ),
-                DeDe => format!(
-                    "Fertig: {done} / {total}; Fehlgeschlagen: {failed} — Erster Fehler: {first_error}"
-                ),
-            },
+            }
             Self::Cancelled { done, total } => match lang {
                 ZhCn => format!("已取消：本次未安装（完成 {done} / {total}）"),
                 EnUs => format!("Cancelled — nothing installed this run (Done: {done} / {total})"),
@@ -23813,11 +23845,10 @@ mod sound_library_download_outcome_tests {
             SoundLibraryDownloadOutcome::Partial {
                 done: 2,
                 total: 3,
-                failed: 1,
-                first_error: "pack-x：connection reset".to_string(),
+                failures: vec!["pack-x：connection reset".to_string()],
             }
             .text_in(Language::ZhCn),
-            "完成 2 / 3；失败 1 个 —— 首个失败：pack-x：connection reset"
+            "完成 2 / 3；失败 1 个 —— pack-x：connection reset"
         );
         assert_eq!(
             SoundLibraryDownloadOutcome::Progress {
@@ -23828,6 +23859,62 @@ mod sound_library_download_outcome_tests {
             .text_in(Language::ZhCn),
             "第 2 / 3 个 · ext-pack"
         );
+    }
+
+    /// 判据 E：汇总必须点名失败件——最多列三件，其余写「另有 N 件失败」；
+    /// 只有一件时直接点名（不再说「首个失败」，用户不必回列表里猜）。
+    #[test]
+    fn sound_library_partial_names_up_to_three_failures_and_counts_the_rest() {
+        let one = SoundLibraryDownloadOutcome::Partial {
+            done: 2,
+            total: 3,
+            failures: vec!["pack-x：connection reset".to_string()],
+        }
+        .text_in(Language::ZhCn);
+        assert_eq!(one, "完成 2 / 3；失败 1 个 —— pack-x：connection reset");
+
+        let four = SoundLibraryDownloadOutcome::Partial {
+            done: 1,
+            total: 5,
+            failures: vec![
+                "a：boom".to_string(),
+                "b：boom".to_string(),
+                "c：boom".to_string(),
+                "d：boom".to_string(),
+            ],
+        }
+        .text_in(Language::ZhCn);
+        assert_eq!(
+            four,
+            "完成 1 / 5；失败 4 个 —— a：boom；b：boom；c：boom；另有 1 件失败"
+        );
+        // ⛔ 第四件名不许出现：列表里点名三件已经够定位，剩下的交给「另有 N 件」。
+        assert!(!four.contains("d：boom"));
+
+        let en = SoundLibraryDownloadOutcome::Partial {
+            done: 1,
+            total: 5,
+            failures: vec![
+                "a: boom".to_string(),
+                "b: boom".to_string(),
+                "c: boom".to_string(),
+                "d: boom".to_string(),
+            ],
+        }
+        .text_in(Language::EnUs);
+        assert_eq!(
+            en,
+            "Done: 1 / 5; Failed: 4 — a: boom; b: boom; c: boom; 1 more failed"
+        );
+
+        // 空失败表（理论上不会走到，防御性）：只报计数，不留孤零零的分隔符。
+        let none = SoundLibraryDownloadOutcome::Partial {
+            done: 3,
+            total: 3,
+            failures: Vec::new(),
+        }
+        .text_in(Language::ZhCn);
+        assert_eq!(none, "完成 3 / 3；失败 0 个");
     }
 
     /// 英文态四处逐条钉死；错误原文原样进占位。
@@ -23848,11 +23935,10 @@ mod sound_library_download_outcome_tests {
             SoundLibraryDownloadOutcome::Partial {
                 done: 2,
                 total: 3,
-                failed: 1,
-                first_error: "pack-x：connection reset".to_string(),
+                failures: vec!["pack-x：connection reset".to_string()],
             }
             .text_in(Language::EnUs),
-            "Done: 2 / 3; Failed: 1 — First failure: pack-x：connection reset"
+            "Done: 2 / 3; Failed: 1 — pack-x：connection reset"
         );
         assert_eq!(
             SoundLibraryDownloadOutcome::Progress {
@@ -23879,8 +23965,7 @@ mod sound_library_download_outcome_tests {
             let partial = SoundLibraryDownloadOutcome::Partial {
                 done: 2,
                 total: 3,
-                failed: 1,
-                first_error: "pack-x：connection reset".to_string(),
+                failures: vec!["pack-x：connection reset".to_string()],
             }
             .text_in(lang);
             let progress = SoundLibraryDownloadOutcome::Progress {
@@ -26381,8 +26466,7 @@ fn start_pack_download_batch(
                 SoundLibraryDownloadOutcome::Partial {
                     done,
                     total,
-                    failed: failed.len(),
-                    first_error: failed.first().cloned().unwrap_or_default(),
+                    failures: failed.clone(),
                 }
                 .text_in(current_language()),
             ))
@@ -50562,15 +50646,10 @@ mod t_fix_458_acceptance_pin {
             &SoundLibraryDownloadOutcome::Partial {
                 done: 2,
                 total: 3,
-                failed: 1,
-                first_error: "connection reset".to_string(),
+                failures: vec!["connection reset".to_string()],
             }
             .text_in(EnUs),
-            &[
-                "Done: 2 / 3",
-                "Failed: 1",
-                "First failure: connection reset",
-            ],
+            &["Done: 2 / 3", "Failed: 1", "connection reset"],
         );
     }
 
