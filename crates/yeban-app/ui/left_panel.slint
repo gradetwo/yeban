@@ -825,6 +825,12 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         accessible-role: button;
                                         accessible-id: "preset-confirm-apply";
                                         accessible-label: @tr("确认应用预置 ") + root.pending-preset-label;
+                                        accessible-action-default => {
+                                            root.track-instrument-apply(root.selected-track-id, root.pending-preset-id, root.pending-preset-label);
+                                            root.pending-preset-id = "";
+                                            root.pending-preset-label = "";
+                                            root.show-instrument-menu = false;
+                                        }
                                         mouse-cursor: MouseCursor.pointer;
                                         clicked => {
                                             root.track-instrument-apply(root.selected-track-id, root.pending-preset-id, root.pending-preset-label);

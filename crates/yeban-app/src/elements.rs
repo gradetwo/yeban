@@ -452,6 +452,13 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "preset-confirm-apply",
+            ElementKind::Button,
+            "left_panel.slint",
+            "确认应用预置",
+            false,
+        );
+        registry.add(
             "transport-lower-dock-button",
             ElementKind::Button,
             "transport_bar.slint",
@@ -7784,7 +7791,7 @@ mod tests {
     /// | `dialogs/preset_library.slint` | 1 | 预设行点击 |
     /// | `dialogs/startup_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
     /// | `dialogs/template_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
-    const KNOWN_ROLELESS_CLICKABLES: [&str; 76] = [
+    const KNOWN_ROLELESS_CLICKABLES: [&str; 77] = [
         "app.slint :: Rectangle { :: root.engine-error = \"\";",
         "app.slint :: TouchArea { :: root.ai-drawer-open = false; root.musical-pr-open = true;",
         // T-FIX-845：自动化泳道单击面 —— 坐标型指针控件：点击的全部语义在
@@ -7833,7 +7840,8 @@ mod tests {
         // 本单不碰词表 ⇒ 先登记为例外，后续按 LOOP 模式逐个修）。
         "dialogs/startup_chooser.slint :: clear_q_t := TouchArea { :: root.search-text = \"\"; root.search-changed(\"\");",
         "dialogs/template_chooser.slint :: clear_q_t := TouchArea { :: root.search-text = \"\"; root.search-changed(\"\");",
-        "left_panel.slint :: Rectangle { :: root.show-instrument-menu = false;",
+        "left_panel.slint :: Rectangle { :: root.pending-preset-id = \"\"; root.pending-preset-label = \"\";",
+        "left_panel.slint :: Rectangle { :: root.show-instrument-menu = false; root.pending-preset-id = \"\"; root.pending-preset-label = \"\";",
         "left_panel.slint :: TouchArea { :: root.active-tag = \"all\";",
         "left_panel.slint :: TouchArea { :: root.active-tag = \"effect\";",
         "left_panel.slint :: TouchArea { :: root.active-tag = \"instrument\";",
@@ -7844,7 +7852,7 @@ mod tests {
         "left_panel.slint :: header_touch := TouchArea { :: root.toggle();",
         "left_panel.slint :: ins_touch := TouchArea { :: root.focus-devices();",
         "left_panel.slint :: insp_opt_t := TouchArea { :: root.show-instrument-menu = false; root.track-instrument-change(root.selected-track-id, opt.id);",
-        "left_panel.slint :: inst_btn_touch := TouchArea { :: root.show-instrument-menu = !root.show-instrument-menu;",
+        "left_panel.slint :: inst_btn_touch := TouchArea { :: root.show-instrument-menu = !root.show-instrument-menu; if (!root.show-instrument-menu) { root.pending-preset-id = \"\"; root.pending-preset-label = \"\"; }",
         "left_panel.slint :: item_touch := TouchArea { :: root.load-item(item.name);",
         "left_panel.slint :: tab_brow_touch := TouchArea { :: root.active-tab = \"browser\"; root.switch-tab(\"browser\");",
         "left_panel.slint :: tab_insp_touch := TouchArea { :: root.active-tab = \"inspector\"; root.switch-tab(\"inspector\");",
