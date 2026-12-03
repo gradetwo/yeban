@@ -2867,6 +2867,22 @@ impl ElementRegistry {
                 &format!("设备 {} 的延迟", row.name),
                 false,
             );
+            // 设备重排按钮（上移/下移一格，按身份寻址）：控制台设备架与活下坞
+            // 两处各有一套模板（`device-{i}-move-up/down`），逐处登记。
+            registry.add(
+                &format!("device-{device_index}-move-up"),
+                ElementKind::Button,
+                "console/device_rack.slint",
+                &format!("上移设备 {}", row.name),
+                false,
+            );
+            registry.add(
+                &format!("device-{device_index}-move-down"),
+                ElementKind::Button,
+                "console/device_rack.slint",
+                &format!("下移设备 {}", row.name),
+                false,
+            );
             // ⭐ 任务单 `#163`：每台一个删除按钮（参数是**设备身份**，⛔ 不是行下标）。
             registry.add(
                 &format!("device-{device_index}-remove-button"),
@@ -6037,6 +6053,7 @@ mod tests {
             "drum-gen-apply-button",
             "drum-gen-error-line",
             "drum-gen-kit-note",
+            "drum-gen-receipt-line",
         ];
         for meta in filled.iter() {
             if DEMO_NAME_STATIC_EXEMPTIONS.contains(&meta.id.as_str())
