@@ -3404,3 +3404,6 @@ msgstr "Exportar o pacote de diagnóstico do projeto"
 
 msgid "取消后继续使用内置演示工程（未保存）。"
 msgstr "Cancelar mantém o projeto de demonstração integrado (não salvo)."
+
+msgid "取消扫描"
+msgstr "Cancelar verificação"

@@ -3404,3 +3404,6 @@ msgstr "Projektdiagnose-Paket exportieren"
 
 msgid "取消后继续使用内置演示工程（未保存）。"
 msgstr "Abbrechen behält das integrierte Demo-Projekt (ungespeichert)."
+
+msgid "取消扫描"
+msgstr "Scan abbrechen"

@@ -446,6 +446,59 @@ fn marker_name(dir: &Path) -> Option<String> {
 /// 一眼可查；内置仍**不可删**（它在仓库里）。
 #[must_use]
 pub fn scan_installed(roots: &SoundRoots) -> Vec<InstalledLibrary> {
+    // 无进度、不可取消的形态与旧实现逐位相同（生产走可取消版本，见下）。
+    scan_installed_cancellable(roots, |_progress| {}, || false).expect("永不取消的扫描必须完成")
+}
+
+/// ⭐ `T-FIX-626`：一次已安装扫描的**按库进度**（`done` 已处理、`total` 总数、
+/// `current` 正在扫的库目录名）。
+///
+/// 只在工作线程与 UI 线程之间搬这三个读数，⛔ 不进实时路径；`current` 是**目录名**
+/// （不是完整路径）—— 状态行只有一行，完整路径会把库名挤没。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InstalledScanProgress<'a> {
+    /// 已经处理完的库数（正在处理的这一件还没计入）。
+    pub done: usize,
+    /// 本次要处理的库总数（内置逐件 ＋ 库根子目录）。
+    pub total: usize,
+    /// 正在处理的库目录名。
+    pub current: &'a str,
+}
+
+/// ⭐ `T-FIX-626`：跨线程搬运用的一份进度（`current` 拥有 `String`，⛔ 不借栈）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstalledScanProgressOwned {
+    /// 已经处理完的库数。
+    pub done: usize,
+    /// 本次要处理的库总数。
+    pub total: usize,
+    /// 正在处理的库目录名。
+    pub current: String,
+}
+
+impl InstalledScanProgressOwned {
+    /// 借用形态（渲染文案时用）。
+    #[must_use]
+    pub fn borrowed(&self) -> InstalledScanProgress<'_> {
+        InstalledScanProgress {
+            done: self.done,
+            total: self.total,
+            current: &self.current,
+        }
+    }
+}
+
+/// ⭐ `T-FIX-626`：**可取消**的已安装扫描 —— 每件库处理前查一次 `cancelled()`，
+/// 命中就直接返回 `None`（**不留半份列表**，调用方保持上一份完整快照）。
+///
+/// 顺序与 [`scan_installed`] 逐位相同（内置在前，两组各自按目录名排序），因此
+/// "没取消时"的结果与旧实现完全一致；`on_progress` 在每件库**处理前**报一次
+/// （`done` 是已处理数），调用方据此把"扫到哪一件"写进状态行。
+pub fn scan_installed_cancellable(
+    roots: &SoundRoots,
+    mut on_progress: impl FnMut(InstalledScanProgress<'_>),
+    mut cancelled: impl FnMut() -> bool,
+) -> Option<Vec<InstalledLibrary>> {
     let mut out = Vec::new();
     let mut builtin_dirs: Vec<(String, PathBuf)> = Vec::new();
     if let Ok(entries) = fs::read_dir(&roots.builtin_root) {
@@ -464,17 +517,6 @@ pub fn scan_installed(roots: &SoundRoots) -> Vec<InstalledLibrary> {
         }
     }
     builtin_dirs.sort();
-    for (dir_name, path) in builtin_dirs {
-        let size = dir_size_report(&path);
-        out.push(InstalledLibrary {
-            id: format!("{BUILTIN_ID_PREFIX}{dir_name}"),
-            name: marker_name(&path).unwrap_or_else(|| dir_name.clone()),
-            size_bytes: size.size_bytes,
-            scan_errors: size.errors,
-            location: path,
-            deletable: false,
-        });
-    }
     let mut user_dirs: Vec<(String, PathBuf)> = Vec::new();
     if let Ok(entries) = fs::read_dir(&roots.library_root) {
         for entry in entries.flatten() {
@@ -492,7 +534,37 @@ pub fn scan_installed(roots: &SoundRoots) -> Vec<InstalledLibrary> {
         }
     }
     user_dirs.sort();
+    let total = builtin_dirs.len() + user_dirs.len();
+    let mut done = 0usize;
+    for (dir_name, path) in builtin_dirs {
+        if cancelled() {
+            return None;
+        }
+        on_progress(InstalledScanProgress {
+            done,
+            total,
+            current: &dir_name,
+        });
+        let size = dir_size_report(&path);
+        out.push(InstalledLibrary {
+            id: format!("{BUILTIN_ID_PREFIX}{dir_name}"),
+            name: marker_name(&path).unwrap_or_else(|| dir_name.clone()),
+            size_bytes: size.size_bytes,
+            scan_errors: size.errors,
+            location: path,
+            deletable: false,
+        });
+        done += 1;
+    }
     for (dir_name, path) in user_dirs {
+        if cancelled() {
+            return None;
+        }
+        on_progress(InstalledScanProgress {
+            done,
+            total,
+            current: &dir_name,
+        });
         let size = dir_size_report(&path);
         out.push(InstalledLibrary {
             id: format!("{USER_ID_PREFIX}{dir_name}"),
@@ -502,8 +574,10 @@ pub fn scan_installed(roots: &SoundRoots) -> Vec<InstalledLibrary> {
             location: path,
             deletable: true,
         });
+        done += 1;
     }
-    out
+    debug_assert_eq!(done, total);
+    Some(out)
 }
 
 /// 解析目录 JSON（判据与生产共用同一条路径）。
@@ -1695,6 +1769,59 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.base);
         }
+    }
+
+    /// ⭐ `T-FIX-626`：按库进度与取消的键形 —— 顺序与 [`scan_installed`] 逐位相同，
+    /// 不取消时结果与旧实现等价；取消时返回 `None`（**不留半份列表**）。
+    #[test]
+    fn cancellable_scan_reports_per_library_progress_and_yields_none_on_cancel() {
+        let fixture = TestRoots::new("cancellable");
+        // 用户库两件，按目录名排序（alpha < zeta）；内置一件（`pack-a`）。
+        for name in ["zeta", "alpha"] {
+            fs::create_dir_all(fixture.roots.library_root.join(name)).expect("建用户库子目录");
+        }
+
+        let mut readings: Vec<(usize, usize, String)> = Vec::new();
+        let complete = scan_installed_cancellable(
+            &fixture.roots,
+            |progress| {
+                readings.push((progress.done, progress.total, progress.current.to_owned()));
+            },
+            || false,
+        )
+        .expect("永不取消的扫描必须完成");
+        assert_eq!(
+            readings,
+            vec![
+                (0, 3, "pack-a".to_owned()),
+                (1, 3, "alpha".to_owned()),
+                (2, 3, "zeta".to_owned()),
+            ],
+            "每件库处理前报一次进度（内置在前，两组各自按目录名排序）"
+        );
+        assert_eq!(
+            complete,
+            scan_installed(&fixture.roots),
+            "不取消时必须与旧实现逐位相同"
+        );
+
+        // 第 2 次检查（处理第二件库之前）取消 ⇒ `None`，且进度已报过一件。
+        let mut checked = 0usize;
+        let mut readings_on_cancel: Vec<(usize, String)> = Vec::new();
+        let cancelled = scan_installed_cancellable(
+            &fixture.roots,
+            |progress| readings_on_cancel.push((progress.done, progress.current.to_owned())),
+            || {
+                checked += 1;
+                checked > 1
+            },
+        );
+        assert!(cancelled.is_none(), "取消必须返回 None（⛔ 不留半份列表）");
+        assert_eq!(
+            readings_on_cancel,
+            vec![(0, "pack-a".to_owned())],
+            "取消发生在第二件之前：只报过第一件的进度"
+        );
     }
 
     /// 包内子目录读不到 ⇒ 该行带 `scan_errors`、大小只是可读部分；真空目录仍是

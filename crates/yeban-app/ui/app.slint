@@ -910,6 +910,8 @@ export component MainWindow inherits Window {
     // 行状态种类：0 = 无下载活动，1 = 下载中，2 = 已暂停，3 = 可续传（有断点未下完）
     in-out property <[int]> sound-pack-row-kinds: [];
     in-out property <string> sound-library-status: "";
+    /// ⭐ T-FIX-626：已安装扫描是否在飞（面板状态行里的「取消」钮由它显示）。
+    in-out property <bool> sound-library-scanning: false;
     in-out property <bool> sound-library-status-is-error: false;
     // 下载失败时"还能一键重来的那一件"（宿主在失败时填包 id，成功/新下载时清空）
     in-out property <string> sound-library-retry-id: "";
@@ -1588,6 +1590,8 @@ export component MainWindow inherits Window {
     callback open-sound-library();
     callback close-sound-library();
     callback sound-library-refresh-catalog();
+    /// ⭐ T-FIX-626：取消正在跑的已安装扫描（列表保持上一份完整快照）。
+    callback sound-library-cancel-scan();
     callback sound-library-download(string);
     callback sound-library-delete(string);
     callback sound-library-doctor-check(string);
@@ -4290,6 +4294,8 @@ export component MainWindow inherits Window {
             //（`if` 门控时代是重建带来的复位，见对话框文件头的删除确认一节）。
             close => { sound-library-dialog.reset-confirm-state(); root.close-sound-library(); }
             refresh-catalog => { root.sound-library-refresh-catalog(); }
+            scanning: root.sound-library-scanning;
+            cancel-scan => { root.sound-library-cancel-scan(); }
             download-pack(id) => { root.sound-library-download(id); }
             delete-library(id) => { root.sound-library-delete(id); }
             doctor-check(id) => { root.sound-library-doctor-check(id); }

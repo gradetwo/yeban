@@ -3404,3 +3404,6 @@ msgstr "Export Project Diagnostics Bundle"
 
 msgid "取消后继续使用内置演示工程（未保存）。"
 msgstr "Cancel keeps the built-in demo project (unsaved)."
+
+msgid "取消扫描"
+msgstr "Cancel scan"

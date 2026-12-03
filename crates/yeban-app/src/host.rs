@@ -24165,13 +24165,51 @@ pub struct SoundInstalledSnapshot {
     pub quarantine_failed: Vec<String>,
 }
 
-/// 判据注入的已安装扫描接缝：输入根，输出快照或**整体失败**文本。
+/// ⭐ `T-FIX-626`：一次扫描的**取消令牌**（跨线程；`AtomicBool`，工作线程每件库查一次）。
+#[doc(hidden)]
+#[derive(Debug, Clone, Default)]
+pub struct SoundInstalledScanRun {
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl SoundInstalledScanRun {
+    /// 用户是否已经按下「取消扫描」。
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// 置取消（状态槽与工作线程共用同一个 `Arc`）。
+    pub fn cancel(&self) {
+        self.cancel
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// ⭐ `T-FIX-626`：判据注入的**目录来源**接缝（默认 [`builtin_catalog`]）。
+///
+/// 生产实现读 `assets/samples` 清单；慢箱上「按 `pack.id` 逐包验字节」是既有
+/// 行为（`builtin_pack_usable`），判据不该被它拖住，因此把"目录从哪来"也钉成
+/// 可注入的一件 —— ⛔ 只换数据源，⛔ 不改下载 / 安装语义。
+#[doc(hidden)]
+pub type SoundCatalogHook = std::sync::Arc<
+    dyn Fn() -> Result<crate::sound_library::Catalog, crate::sound_library::CatalogError>
+        + Send
+        + Sync,
+>;
+
+/// 判据注入的已安装扫描接缝：输入根 ＋ 取消令牌 ＋ 按库进度回调；
+/// `Ok(None)` = **被取消**（不留半份列表），`Err` = 整体失败文本。
 ///
 /// 生产实现是 [`scan_sound_installed_snapshot`]；慢扫描判据用它把工作线程按住，
 /// 证明打开回调不会被扫描拖住。
 #[doc(hidden)]
 pub type SoundInstalledScanHook = std::sync::Arc<
-    dyn Fn(&crate::sound_library::SoundRoots) -> Result<SoundInstalledSnapshot, String>
+    dyn Fn(
+            &crate::sound_library::SoundRoots,
+            &SoundInstalledScanRun,
+            &mut dyn FnMut(crate::sound_library::InstalledScanProgress<'_>),
+        ) -> Result<Option<SoundInstalledSnapshot>, String>
         + Send
         + Sync,
 >;
@@ -24229,8 +24267,13 @@ struct SoundLibraryAsyncSlot {
     installed_in_flight: bool,
     /// 在飞行期间又来了新请求 ⇒ 旧结果作废，完成后再起一次。
     installed_pending: bool,
-    /// 最近一次**当前代号**的扫描结局（δ 结果），由 UI 线程排空。
-    installed_outcome: Option<(u64, Result<SoundInstalledSnapshot, String>)>,
+    /// ⭐ `T-FIX-626`：当前这次扫描的取消令牌（工作线程每件库查一次）。
+    installed_cancel: SoundInstalledScanRun,
+    /// ⭐ `T-FIX-626`：最近一次**按库进度**（已处理 / 总数 / 当前库），由 UI 排空。
+    installed_progress: Option<crate::sound_library::InstalledScanProgressOwned>,
+    /// 最近一次**当前代号**的扫描结局（δ 结果），由 UI 线程排空；
+    /// `Ok(None)` = 用户取消（列表保持上一份完整快照）。
+    installed_outcome: Option<(u64, Result<Option<SoundInstalledSnapshot>, String>)>,
 }
 
 /// 一次 SFZ Doctor 体检进度采样（T-FIX-628：跨线程槽里的体检进度载体 ——
@@ -24401,6 +24444,9 @@ impl SoundLibraryAsyncState {
         let mut slot = self.lock();
         slot.installed_epoch += 1;
         slot.installed_requested = true;
+        // 新一次请求 ⇒ 新的取消令牌与进度（上一次的取消不继承）。
+        slot.installed_cancel = SoundInstalledScanRun::default();
+        slot.installed_progress = None;
         if slot.installed_in_flight {
             slot.installed_pending = true;
             None
@@ -24416,6 +24462,29 @@ impl SoundLibraryAsyncState {
         slot.installed_epoch += 1;
         slot.installed_requested = false;
         slot.installed_pending = false;
+        // 在飞的工作线程也该停下：面板关了没人要这份列表。
+        slot.installed_cancel.cancel();
+    }
+
+    /// ⭐ `T-FIX-626`：用户按下「取消扫描」——只置令牌（工作线程在**下一件库**
+    /// 边界收尾，⛔ 不在磁盘递归中途硬中断）；返回本次是否真有扫描在飞。
+    fn cancel_installed_scan(&self) -> bool {
+        let slot = self.lock();
+        if !slot.installed_in_flight {
+            return false;
+        }
+        slot.installed_cancel.cancel();
+        true
+    }
+
+    /// ⭐ `T-FIX-626`：工作线程报一件库的进度（并让 UI 线程排空）。
+    fn set_installed_progress(&self, progress: crate::sound_library::InstalledScanProgressOwned) {
+        self.lock().installed_progress = Some(progress);
+    }
+
+    /// 当前扫描的取消令牌（工作线程持有同一份 `Arc`）。
+    fn installed_scan_run(&self) -> SoundInstalledScanRun {
+        self.lock().installed_cancel.clone()
     }
 
     /// 工作线程完成一次扫描：只有代号仍是当前请求才收结果；若期间有新请求，
@@ -24423,10 +24492,11 @@ impl SoundLibraryAsyncState {
     fn finish_installed(
         &self,
         generation: u64,
-        outcome: Result<SoundInstalledSnapshot, String>,
+        outcome: Result<Option<SoundInstalledSnapshot>, String>,
     ) -> Option<u64> {
         let mut slot = self.lock();
         slot.installed_in_flight = false;
+        slot.installed_progress = None;
         let current = generation == slot.installed_epoch && slot.installed_requested;
         if current {
             slot.installed_outcome = Some((generation, outcome));
@@ -24460,7 +24530,9 @@ impl SoundLibraryAsyncState {
 /// 坏条目仍**不删行**（一条坏条目不让整包从列表消失），但也不再被一个 0 B 的空包外表掩盖。
 fn scan_sound_installed_snapshot(
     roots: &crate::sound_library::SoundRoots,
-) -> Result<SoundInstalledSnapshot, String> {
+    run: &SoundInstalledScanRun,
+    on_progress: &mut dyn FnMut(crate::sound_library::InstalledScanProgress<'_>),
+) -> Result<Option<SoundInstalledSnapshot>, String> {
     // 目录不存在 = 合法的空库（首次运行）；存在但读不了 = 整体失败。
     for root in [&roots.library_root, &roots.builtin_root] {
         match std::fs::read_dir(root) {
@@ -24471,7 +24543,13 @@ fn scan_sound_installed_snapshot(
             }
         }
     }
-    let installed = crate::sound_library::scan_installed(roots);
+    // ⭐ `T-FIX-626`：按库回报进度、每件库查一次取消；取消 ⇒ `None`，
+    // **不产出半份列表**（调用方保留上一份完整快照）。
+    let Some(installed) =
+        crate::sound_library::scan_installed_cancellable(roots, on_progress, || run.is_cancelled())
+    else {
+        return Ok(None);
+    };
     let mut snapshot = SoundInstalledSnapshot::default();
     for library in &installed {
         snapshot.ids.push(library.id.clone());
@@ -24512,7 +24590,7 @@ fn scan_sound_installed_snapshot(
         snapshot.scan_failed.push(!library.scan_errors.is_empty());
         snapshot.deletable.push(library.deletable);
     }
-    Ok(snapshot)
+    Ok(Some(snapshot))
 }
 
 /// 把一份已算好的快照写进界面（唯一写 `sound-installed-*` 的地方）。
@@ -26185,6 +26263,29 @@ impl SoundLibraryUsePackStatus {
             },
         }
     }
+
+    /// ⭐ `T-FIX-626`：这条状态行是否仍是"扫描中"（`Scanning` 或任一语的
+    /// `ScanningAt`）—— 成功收尾只在它上面清空，⛔ 不抢坏记录警告。
+    fn is_scan_in_progress_text(text: &str) -> bool {
+        crate::cli::Language::ALL.iter().any(|lang| {
+            let scanning = Self::Scanning.text_in(*lang);
+            if text == scanning.as_str() {
+                return true;
+            }
+            // `ScanningAt` 的占位随库名变；按前缀认（前缀到 `(done/total` 之前的固定文案）。
+            let sample = Self::ScanningAt {
+                done: 0,
+                total: 0,
+                library_name: String::new(),
+            }
+            .text_in(*lang);
+            let prefix = sample
+                .split("（")
+                .next()
+                .or_else(|| sample.split('(').next());
+            prefix.is_some_and(|prefix| prefix.len() > 4 && text.starts_with(prefix.trim_end()))
+        })
+    }
 }
 
 #[cfg(test)]
@@ -26307,6 +26408,16 @@ mod sound_library_use_pack_status_tests {
 enum SoundLibraryScanStatus {
     /// 正在扫描已安装音源库。
     Scanning,
+    /// ⭐ `T-FIX-626`：按库进度（已处理 / 总数 / 当前库目录名；库名不译，原样进占位）。
+    ScanningAt {
+        done: usize,
+        total: usize,
+        library_name: String,
+    },
+    /// ⭐ `T-FIX-626`：取消已受理，等当前这件库收尾。
+    Cancelling,
+    /// ⭐ `T-FIX-626`：已取消，列表仍是上一次完整快照（⛔ 不留半份列表）。
+    Cancelled,
     /// 安装快照扫描整体失败（错误原文原样进占位，不译）。
     ScanFailed { error: String },
 }
@@ -26327,6 +26438,75 @@ impl SoundLibraryScanStatus {
                 KoKr => "사운드 라이브러리를 검사하고 있습니다…".to_string(),
                 RuRu => "Сканирование библиотеки звуков…".to_string(),
                 DeDe => "Sound-Bibliothek wird gescannt…".to_string(),
+            },
+            Self::ScanningAt {
+                done,
+                total,
+                library_name,
+            } => match lang {
+                ZhCn => format!("正在扫描音源库…（{done}/{total}：{library_name}）"),
+                EnUs => format!("Scanning the sound library… ({done}/{total}: {library_name})"),
+                FrFr => {
+                    format!("Analyse de la bibliothèque de sons… ({done}/{total} : {library_name})")
+                }
+                EsEs => {
+                    format!("Escaneando la biblioteca de sonidos… ({done}/{total}: {library_name})")
+                }
+                PtBr => {
+                    format!("Verificando a biblioteca de sons… ({done}/{total}: {library_name})")
+                }
+                JaJp => format!("音源ライブラリをスキャン中…（{done}/{total}：{library_name}）"),
+                KoKr => format!(
+                    "사운드 라이브러리를 검사하고 있습니다…({done}/{total}: {library_name})"
+                ),
+                RuRu => format!("Сканирование библиотеки звуков… ({done}/{total}: {library_name})"),
+                DeDe => format!("Sound-Bibliothek wird gescannt… ({done}/{total}: {library_name})"),
+            },
+            Self::Cancelling => match lang {
+                ZhCn => "正在取消扫描（列表仍是上次完整快照）…".to_string(),
+                EnUs => "Cancelling the scan (the list is still the last complete snapshot)…"
+                    .to_string(),
+                FrFr => "Annulation de l’analyse (la liste reste la dernière copie complète)…"
+                    .to_string(),
+                EsEs => "Cancelando el escaneo (la lista sigue siendo la última copia completa)…"
+                    .to_string(),
+                PtBr => {
+                    "Cancelando a verificação (a lista continua sendo a última cópia completa)…"
+                        .to_string()
+                }
+                JaJp => {
+                    "スキャンをキャンセルしています（リストは前回の完全なスナップショットのまま）…"
+                        .to_string()
+                }
+                KoKr => {
+                    "검사를 취소하는 중입니다(목록은 마지막 전체 스냅샷 그대로입니다)…".to_string()
+                }
+                RuRu => {
+                    "Отмена сканирования (список остаётся последней полной копией)…".to_string()
+                }
+                DeDe => "Scan wird abgebrochen (die Liste bleibt der letzte vollständige Stand)…"
+                    .to_string(),
+            },
+            Self::Cancelled => match lang {
+                ZhCn => "扫描已取消（列表仍是上次完整快照）".to_string(),
+                EnUs => "Scan cancelled (the list is still the last complete snapshot)".to_string(),
+                FrFr => "Analyse annulée (la liste reste la dernière copie complète)".to_string(),
+                EsEs => {
+                    "Escaneo cancelado (la lista sigue siendo la última copia completa)".to_string()
+                }
+                PtBr => "Verificação cancelada (a lista continua sendo a última cópia completa)"
+                    .to_string(),
+                JaJp => {
+                    "スキャンはキャンセルされました（リストは前回の完全なスナップショットのまま）"
+                        .to_string()
+                }
+                KoKr => "검사가 취소되었습니다(목록은 마지막 전체 스냅샷 그대로입니다)".to_string(),
+                RuRu => {
+                    "Сканирование отменено (список остаётся последней полной копией)".to_string()
+                }
+                DeDe => {
+                    "Scan abgebrochen (die Liste bleibt der letzte vollständige Stand)".to_string()
+                }
             },
             Self::ScanFailed { error } => match lang {
                 ZhCn => format!("音源库扫描失败：{error}"),
@@ -26942,7 +27122,28 @@ fn spawn_installed_scan(
     generation: u64,
 ) {
     std::thread::spawn(move || {
-        let outcome = scanner(&crate::sound_library::SoundRoots::production());
+        // ⭐ `T-FIX-626`：本次扫描的取消令牌从状态槽取（用户按「取消扫描」置位）。
+        let run = state.installed_scan_run();
+        let progress_state = state.clone();
+        let progress_weak = weak.clone();
+        let mut on_progress = |progress: crate::sound_library::InstalledScanProgress<'_>| {
+            // 一件库一行进度：写进状态槽，再请 UI 线程排空（⛔ 不直接碰 Slint）。
+            progress_state.set_installed_progress(
+                crate::sound_library::InstalledScanProgressOwned {
+                    done: progress.done,
+                    total: progress.total,
+                    current: progress.current.to_owned(),
+                },
+            );
+            let _ = progress_weak.upgrade_in_event_loop(|ui| {
+                ui.invoke_sound_library_drain_requested();
+            });
+        };
+        let outcome = scanner(
+            &crate::sound_library::SoundRoots::production(),
+            &run,
+            &mut on_progress,
+        );
         let restart = state.finish_installed(generation, outcome);
         if let Some(next) = restart {
             spawn_installed_scan(weak.clone(), state.clone(), scanner.clone(), next);
@@ -26960,6 +27161,8 @@ fn request_installed_refresh(
     scanner: &SoundInstalledScanHook,
 ) {
     if let Some(generation) = state.request_installed() {
+        // ⭐ `T-FIX-626`：新一轮扫描 ⇒ 面板上的「取消扫描」重新可用。
+        ui.set_sound_library_scanning(true);
         spawn_installed_scan(ui.as_weak(), state.clone(), scanner.clone(), generation);
     } else {
         // 已有线程在飞：它完成后会按新代号补扫，这里只保证 pending 已登记。
@@ -28247,7 +28450,12 @@ pub fn wire_vst3_catalog(ui: &MainWindow) {
 
 /// 打开采样库对话框（只读装配，无撤销端口）。
 pub fn wire_sound_library_dialog(ui: &MainWindow) {
-    wire_sound_library_dialog_inner(ui, None, std::sync::Arc::new(scan_sound_installed_snapshot));
+    wire_sound_library_dialog_inner(
+        ui,
+        None,
+        std::sync::Arc::new(scan_sound_installed_snapshot),
+        std::sync::Arc::new(builtin_catalog),
+    );
 }
 
 /// 带撤销端口的装配（生产 GUI 走这条）：装好的音源可以**一次点击**用到混音台当前轨。
@@ -28255,7 +28463,12 @@ pub fn wire_sound_library_dialog(ui: &MainWindow) {
 /// `port = None` ⇒ 保留旧的只读行为（列表 / 下载 / 删除照旧，但「用到当前轨」如实报
 /// "这个装配没有撤销会话"）—— 判据与无端口的装配因此一位都不变。
 pub fn wire_sound_library_dialog_with(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
-    wire_sound_library_dialog_inner(ui, port, std::sync::Arc::new(scan_sound_installed_snapshot));
+    wire_sound_library_dialog_inner(
+        ui,
+        port,
+        std::sync::Arc::new(scan_sound_installed_snapshot),
+        std::sync::Arc::new(builtin_catalog),
+    );
 }
 
 /// 判据专用：注入已安装扫描接缝（慢扫描 / 确定性陈旧结果）。
@@ -28267,8 +28480,9 @@ pub fn wire_sound_library_dialog_with_installed_scan(
     ui: &MainWindow,
     port: Option<Rc<UndoPort>>,
     installed_scan: SoundInstalledScanHook,
+    catalog_source: SoundCatalogHook,
 ) {
-    wire_sound_library_dialog_inner(ui, port, installed_scan);
+    wire_sound_library_dialog_inner(ui, port, installed_scan, catalog_source);
 }
 
 /// T-FIX-2005008：把一批包按顺序下完 —— 单包下载 / 一键全下 / 缺音源智能下载
@@ -28501,6 +28715,7 @@ fn wire_sound_library_dialog_inner(
     ui: &MainWindow,
     port: Option<Rc<UndoPort>>,
     installed_scan: SoundInstalledScanHook,
+    catalog_source: SoundCatalogHook,
 ) {
     let state = SoundLibraryAsyncState::default();
     // 最近一份目录只活在 UI 线程（下载点击时按 id 查包），不进跨线程槽。
@@ -28514,17 +28729,19 @@ fn wire_sound_library_dialog_inner(
     let start_catalog_fetch = {
         let weak = ui.as_weak();
         let state = state.clone();
+        let catalog_source = catalog_source.clone();
         move || {
             if !state.begin_catalog() {
                 return;
             }
             let worker_state = state.clone();
             let worker_weak = weak.clone();
+            let worker_catalog = catalog_source.clone();
             std::thread::spawn(move || {
                 // ⭐ 列表来源 = **内置音源清单**（`assets/samples/manifest.json`），
                 // ⛔ 不再等远端 `catalog.json`：远端长期不可达 ⇒ 列表永远是空的，
                 // 那正是"音源管理里什么都没有"的根因。
-                let outcome = builtin_catalog();
+                let outcome = worker_catalog();
                 worker_state.finish_catalog(outcome);
                 let _ = worker_weak.upgrade_in_event_loop(|ui| {
                     ui.invoke_sound_library_drain_requested();
@@ -28562,11 +28779,39 @@ fn wire_sound_library_dialog_inner(
                 ui.set_sound_library_status_is_error(false);
             }
             ui.set_sound_library_open(true);
+            // ⭐ `T-FIX-626`：扫描从一开始就可取消（面板上那只钮由它显示）。
+            ui.set_sound_library_scanning(true);
             // T-FIX-182：打开即取焦（与五只已修模态同一顺序）。
             ui.invoke_focus_sound_library_dialog();
             start_catalog_fetch();
             // T-FIX-434：扫描（含 dir_size_report / 体检 / 隔离）全部在工作线程；回调只起线程。
             request_installed_refresh(&ui, &state, &installed_scan);
+        });
+    }
+
+    // ---- ⭐ `T-FIX-626`：取消扫描（面板状态行右侧那只「取消」）-----------------
+    //
+    // 只置取消令牌：工作线程在**下一件库**边界收尾（磁盘递归中途不硬中断，⛔ 不做
+    // 半份列表）。受理后状态行立刻写"正在取消…"，收尾时写"扫描已取消（列表仍是上次完整快照）"。
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_sound_library_cancel_scan(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if state.cancel_installed_scan() {
+                ui.set_sound_library_status(
+                    SoundLibraryScanStatus::Cancelling
+                        .text_in(current_language())
+                        .into(),
+                );
+                ui.set_sound_library_status_is_error(false);
+            } else {
+                // 没有扫描在飞：如实说清，⛔ 不假装受理（界面状态一位不动）。
+                eprintln!("[yeban-app] 忽略取消扫描：当前没有扫描在飞行");
+            }
         });
     }
 
@@ -28603,6 +28848,8 @@ fn wire_sound_library_dialog_inner(
                 ui.set_sound_doctor_checking_id("".into());
             }
             let was_open = ui.get_sound_library_open();
+            // ⭐ `T-FIX-626`：面板关了就没有"扫描中"可言（下次打开由打开回调重开）。
+            ui.set_sound_library_scanning(false);
             ui.set_sound_library_open(false);
             if was_open {
                 ui.invoke_focus_shortcut_layer();
@@ -29341,6 +29588,7 @@ fn wire_sound_library_dialog_inner(
                 download_outcome,
                 doctor_outcome,
                 doctor_progress,
+                installed_progress,
                 installed_outcome,
                 paused,
             ) = {
@@ -29351,6 +29599,7 @@ fn wire_sound_library_dialog_inner(
                     slot.download_outcome.take(),
                     slot.doctor_outcome.take(),
                     slot.doctor_progress.take(),
+                    slot.installed_progress.take(),
                     slot.installed_outcome.take(),
                     slot.paused,
                 )
@@ -29486,19 +29735,32 @@ fn wire_sound_library_dialog_inner(
                 }
                 request_installed_refresh(&ui, &state, &installed_scan);
             }
+            // ⭐ `T-FIX-626`：一件库一行进度 —— 状态行写明"扫到哪件、几件里第几件"。
+            if let Some(scan) = installed_progress {
+                ui.set_sound_library_status(
+                    SoundLibraryScanStatus::ScanningAt {
+                        done: scan.done,
+                        total: scan.total,
+                        library_name: scan.current,
+                    }
+                    .text_in(current_language())
+                    .into(),
+                );
+                ui.set_sound_library_status_is_error(false);
+            }
             if let Some((_generation, outcome)) = installed_outcome {
+                ui.set_sound_library_scanning(false);
                 match outcome {
-                    Ok(snapshot) => {
+                    Ok(Some(snapshot)) => {
                         *last_installed.borrow_mut() = Some(snapshot.clone());
                         publish_sound_installed_snapshot(&ui, &snapshot);
                         announce_sound_installed_warnings(&ui, &snapshot);
                         // 只有状态行还停在"正在扫描"时才清；坏记录警告不抢。
                         // 比对按九语全量比（任一语的「正在扫描」都认），语言
                         // 中途切换也不留一条僵死的旧提示。
-                        if crate::cli::Language::ALL.iter().any(|lang| {
-                            ui.get_sound_library_status().as_str()
-                                == SoundLibraryScanStatus::Scanning.text_in(*lang).as_str()
-                        }) {
+                        if SoundLibraryScanStatus::is_scan_in_progress_text(
+                            ui.get_sound_library_status().as_str(),
+                        ) {
                             ui.set_sound_library_status("".into());
                             ui.set_sound_library_status_is_error(false);
                         }
@@ -29508,6 +29770,16 @@ fn wire_sound_library_dialog_inner(
                             let filter = ui.get_sound_library_search().to_string();
                             publish_sound_catalog(&ui, &catalog, &filter);
                         }
+                    }
+                    // ⭐ `T-FIX-626`：取消 ⇒ 状态行响亮写"已取消"，列表**保持**
+                    // 上一次完整快照（上面 `Ok(Some)` 分支一位没走，⛔ 不留半份列表）。
+                    Ok(None) => {
+                        ui.set_sound_library_status(
+                            SoundLibraryScanStatus::Cancelled
+                                .text_in(current_language())
+                                .into(),
+                        );
+                        ui.set_sound_library_status_is_error(false);
                     }
                     Err(error) => {
                         // 整体失败必须红字，⛔ 不伪装成空库成功。
@@ -53362,7 +53634,7 @@ mod sound_library_async_tests {
         assert_eq!(state.request_installed(), None);
 
         // 旧 generation 完成 ⇒ 不收结果，返回**当前**代号让调用方补扫一次。
-        let restart = state.finish_installed(1, Ok(SoundInstalledSnapshot::default()));
+        let restart = state.finish_installed(1, Ok(Some(SoundInstalledSnapshot::default())));
         assert_eq!(restart, Some(2), "陈旧结果必须触发一次补扫");
         assert!(
             state.lock().installed_outcome.is_none(),
@@ -53370,7 +53642,7 @@ mod sound_library_async_tests {
         );
 
         // 新 generation 完成 ⇒ 收结果，不再补扫。
-        let restart = state.finish_installed(2, Ok(SoundInstalledSnapshot::default()));
+        let restart = state.finish_installed(2, Ok(Some(SoundInstalledSnapshot::default())));
         assert_eq!(restart, None);
         let (generation, outcome) = state
             .lock()
@@ -53387,12 +53659,48 @@ mod sound_library_async_tests {
         assert_eq!(state.request_installed(), Some(1));
         state.cancel_installed();
         assert_eq!(
-            state.finish_installed(1, Ok(SoundInstalledSnapshot::default())),
+            state.finish_installed(1, Ok(Some(SoundInstalledSnapshot::default()))),
             None,
             "关闭后旧扫描不得补扫"
         );
         assert!(state.lock().installed_outcome.is_none());
         assert!(!state.lock().installed_in_flight);
+    }
+
+    /// ⭐ `T-FIX-626`：取消令牌只在该次扫描在飞时受理；新一次请求换新令牌，
+    /// 上一次的取消**不继承**（否则重开面板后的第一轮扫描会立刻被自己的旧旗标停掉）。
+    #[test]
+    fn installed_cancel_token_is_fresh_per_request_and_only_accepted_in_flight() {
+        let state = SoundLibraryAsyncState::default();
+        // 没有扫描在飞：取消必须被如实拒绝（⛔ 不假装受理）。
+        assert!(!state.cancel_installed_scan(), "空闲时不得受理取消");
+
+        assert_eq!(state.request_installed(), Some(1));
+        let run = state.installed_scan_run();
+        assert!(!run.is_cancelled(), "新扫描的令牌必须是干净的");
+        assert!(state.cancel_installed_scan(), "在飞时取消必须受理");
+        assert!(run.is_cancelled(), "工作线程持有的同一份 Arc 必须看到取消");
+
+        // 完成这一轮后重新请求：新令牌、无进度残留。
+        state.set_installed_progress(crate::sound_library::InstalledScanProgressOwned {
+            done: 1,
+            total: 3,
+            current: "beta".to_owned(),
+        });
+        assert_eq!(
+            state.finish_installed(1, Ok(None)),
+            None,
+            "取消结局是当前代号，不触发补扫"
+        );
+        assert!(
+            state.lock().installed_progress.is_none(),
+            "收尾必须清掉进度（下一轮从 0/0 起）"
+        );
+        assert_eq!(state.request_installed(), Some(2));
+        assert!(
+            !state.installed_scan_run().is_cancelled(),
+            "新一次请求必须换新令牌，旧取消不得继承"
+        );
     }
 }
 

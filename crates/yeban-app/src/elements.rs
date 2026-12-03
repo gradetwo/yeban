@@ -4970,6 +4970,15 @@ impl ElementRegistry {
             "取消下载音源",
             false,
         );
+        // ⭐ T-FIX-626：扫描在飞时状态行右侧的「取消」—— 与下载取消/重试同槽位、
+        // 不同生命周期（scanning 期间出现，收尾即收起）。
+        registry.add(
+            "sound-library-scan-cancel-button",
+            ElementKind::Button,
+            "dialogs/sound_library_dialog.slint",
+            "取消正在进行的音源库扫描",
+            false,
+        );
         registry.add(
             "sound-library-download-retry-button",
             ElementKind::Button,

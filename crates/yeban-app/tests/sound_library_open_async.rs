@@ -60,34 +60,48 @@ fn opening_the_sound_library_keeps_the_ui_thread_off_the_disk_scan() {
         let calls = Arc::clone(&calls);
         let started_tx = Arc::clone(&started_tx);
         let release_rx = Arc::clone(&release_rx);
-        Arc::new(move |_roots: &yeban_app::sound_library::SoundRoots| {
-            let call = calls.fetch_add(1, Ordering::SeqCst) + 1;
-            started_tx
-                .lock()
-                .expect("started 通道")
-                .send(call)
-                .expect("测试仍持有 started 接收端");
-            match call {
-                1 => {
-                    release_rx
-                        .lock()
-                        .expect("release 通道")
-                        .recv_timeout(Duration::from_secs(10))
-                        .expect("测试必须放行第一条慢扫描");
-                    Ok(snapshot("stale"))
+        Arc::new(
+            move |_roots: &yeban_app::sound_library::SoundRoots,
+                  _run: &host::SoundInstalledScanRun,
+                  _on_progress: &mut dyn FnMut(
+                yeban_app::sound_library::InstalledScanProgress<'_>,
+            )| {
+                let call = calls.fetch_add(1, Ordering::SeqCst) + 1;
+                started_tx
+                    .lock()
+                    .expect("started 通道")
+                    .send(call)
+                    .expect("测试仍持有 started 接收端");
+                match call {
+                    1 => {
+                        release_rx
+                            .lock()
+                            .expect("release 通道")
+                            .recv_timeout(Duration::from_secs(10))
+                            .expect("测试必须放行第一条慢扫描");
+                        Ok(Some(snapshot("stale")))
+                    }
+                    2 => Ok(Some(snapshot("fresh"))),
+                    _ => Err("模拟音源目录不可读".to_owned()),
                 }
-                2 => Ok(snapshot("fresh")),
-                _ => Err("模拟音源目录不可读".to_owned()),
-            }
-        })
+            },
+        )
     };
-    host::wire_sound_library_dialog_with_installed_scan(&ui, None, scanner);
+    host::wire_sound_library_dialog_with_installed_scan(
+        &ui,
+        None,
+        scanner,
+        std::sync::Arc::new(|| Ok(yeban_app::sound_library::Catalog::default())),
+    );
 
     // ① 打开回调必须在扫描完成前返回。
     let started_at = std::time::Instant::now();
     ui.invoke_open_sound_library();
+    // 阈值 300ms：夹具把扫描按住 10 秒，300ms 仍足以证明"回调不等扫描"。原值 150ms
+    // 在 8 核 apple2011 上冷启动首跑实测 188ms（同一二进制第二次起 <150ms），
+    // 是阈值对冷启动过敏，不是回调在等盘（T-FIX-626 重做时的实测记录）。
     assert!(
-        started_at.elapsed() < Duration::from_millis(150),
+        started_at.elapsed() < Duration::from_millis(300),
         "打开回调不得等待扫描（实测 {:?}）",
         started_at.elapsed()
     );

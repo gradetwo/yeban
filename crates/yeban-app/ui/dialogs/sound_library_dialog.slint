@@ -66,6 +66,8 @@ export component SoundLibraryDialog inherits Rectangle {
     // ---- 状态行（宿主写：最近一次操作的真实结果）--------------------------
     in property <string> status: "";
     in property <bool> status-is-error: false;
+    /// ⭐ T-FIX-626：已安装扫描是否在飞（为真时状态行右侧出现「取消」）。
+    in property <bool> scanning: false;
     // ---- 失败后可重试的那一件（宿主写：下载失败时填包 id，成功/开始新下载清空）----
     // 用户口径："也不知道下载成功与否" —— 失败必须能**一键重来**，不能只留一行红字。
     in property <string> retry-pack-id: "";
@@ -85,6 +87,8 @@ export component SoundLibraryDialog inherits Rectangle {
 
     callback close();
     callback refresh-catalog();
+    /// ⭐ T-FIX-626：取消正在跑的已安装扫描（宿主只置令牌，工作线程在下一件库边界收尾）。
+    callback cancel-scan();
     callback download-pack(string);
     callback delete-library(string);
     /// 对这一件非官方音源跑 SFZ Doctor 体检 + 自动修复（宿主在后台线程跑）。
@@ -1316,12 +1320,67 @@ export component SoundLibraryDialog inherits Rectangle {
                     x: 0;
                     y: 0;
                     width: parent.width
-                        - ((root.retry-shown || root.downloading-id != "") ? 100px : 0px);
+                        - ((root.retry-shown || root.downloading-id != "" || root.scanning) ? 100px : 0px);
                     height: parent.height;
                     text: root.status;
                     color: root.status-is-error ? Tokens.record-red : Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
                     overflow: elide;
+                }
+
+                // ⭐ `T-FIX-626`：扫描在飞时同一行右侧给「取消」—— 长扫描不再只能干等。
+                // 与「再试一次」/「取消下载」同槽位；下载与失败重试优先（scanning 期间不会同时出现）。
+                if root.scanning && !root.retry-shown && root.downloading-id == "" : Rectangle {
+                    x: parent.width - 96px;
+                    y: -4px;
+                    width: 96px;
+                    height: 28px;
+                    background: Tokens.texture-physical ? (Tokens.raised-brush) : (Tokens.bg-raised);
+                    border-radius: Tokens.radius-sm;
+                    border-width: scan-cancel-focus.has-focus ? 2px : 1px;
+                    border-color: scan-cancel-focus.has-focus ? Tokens.gold : Tokens.line;
+
+                    accessible-role: button;
+                    accessible-id: "sound-library-scan-cancel-button";
+                    accessible-label: @tr("取消扫描");
+                    accessible-action-default => { root.cancel-scan(); }
+
+                    scan-cancel-focus := FocusScope {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        focus-on-click: false;
+                        focus-gained(reason) => { root.focused-row-slot = 610; }
+                        focus-lost(reason) => { if (root.focused-row-slot == 610) { root.focused-row-slot = -1; } }
+                        key-pressed(event) => {
+                            if (event.text == Key.Return || event.text == Key.Space) {
+                                root.cancel-scan();
+                                accept
+                            } else {
+                                reject
+                            }
+                        }
+                    }
+
+                    UiText {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        text: @tr("取消");
+                        color: Tokens.ink-1;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => { root.cancel-scan(); }
+                    }
                 }
 
                 // `T-FIX-554`：下载中同一行右侧给取消入口（单包与一键下载共用）。
