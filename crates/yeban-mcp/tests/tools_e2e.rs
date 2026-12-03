@@ -1866,6 +1866,20 @@ fn no_tool_answers_with_a_blanket_not_implemented() {
             "yeban_export_als",
             json!({ "path": scratch.text("out.als") }),
         ),
+        // T-FIX-2004726：异步母带渲染。start 与 render_master 同参，
+        // 真实落盘到 scratch（后台线程渲染，不阻塞本轮）；status 用
+        // 未知 renderId 续查 ⇒ 带内 ENTITY_NOT_FOUND + renderNotFound
+        //（工具摘要的明文行为；id 取自 render_master.rs 的同名判据
+        // `unknown_render_id_is_a_loud_error_with_a_corrective_payload`；
+        // 与 correct_pitch_job 的 no-such-job 用例同一写法）。
+        (
+            "yeban_render_master_start",
+            json!({ "format": "wav", "sampleRate": 48000, "path": scratch.text("async-master.wav") }),
+        ),
+        (
+            "yeban_render_master_status",
+            json!({ "renderId": "01J8ZR00000000000000NOPE" }),
+        ),
         // 关闭放最后: 前面的用例都要有活跃工程。
         ("yeban_close_project", json!({ "saveFirst": false })),
     ];

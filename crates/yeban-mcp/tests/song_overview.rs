@@ -524,9 +524,9 @@ fn struct_round_trip_and_rounding() {
 #[test]
 fn registry_and_schema_counts_agree() {
     // 注册表三常量（现读，不抄文档手抄数）。
-    assert_eq!(TOOL_COUNT, 48);
-    assert_eq!(EXTENSION_TOOL_COUNT, 38);
-    assert_eq!(EXTENSION_NAMES.last(), Some(&"yeban_export_als"));
+    assert_eq!(TOOL_COUNT, 50);
+    assert_eq!(EXTENSION_TOOL_COUNT, 40);
+    assert_eq!(EXTENSION_NAMES.last(), Some(&"yeban_render_master_status"));
     assert!(EXTENSION_NAMES.contains(&"get_song_overview"));
     // §8.2 的形状由 structs + 本文件钉住，不进 `COVERED_TOOLS` 的广播
     // （见 `output_schema.rs` 的决策说明：不改他人的十工具广播测试）。
@@ -537,18 +537,23 @@ fn registry_and_schema_counts_agree() {
     let enum_names = parsed["definitions"]["ToolCall"]["properties"]["name"]["enum"]
         .as_array()
         .expect("name enum");
-    assert_eq!(enum_names.len(), 48);
-    assert_eq!(enum_names.last().expect("末位"), "yeban_export_als");
+    assert_eq!(enum_names.len(), 50);
+    assert_eq!(
+        enum_names.last().expect("末位"),
+        "yeban_render_master_status"
+    );
     let defs = parsed["definitions"]["ExtensionToolArguments"]["$defs"]
         .as_object()
         .expect("$defs");
-    assert_eq!(defs.len(), 38);
+    assert_eq!(defs.len(), 40);
     assert!(defs.contains_key("get_song_overview"));
     assert!(defs.contains_key("compare_song_snapshots"));
     assert!(defs.contains_key("yeban_auto_align_tracks"));
     assert!(defs.contains_key("yeban_generate_drum_pattern"));
     assert!(defs.contains_key("yeban_export_logic"));
     assert!(defs.contains_key("yeban_export_als"));
+    assert!(defs.contains_key("yeban_render_master_start"));
+    assert!(defs.contains_key("yeban_render_master_status"));
 }
 
 // ---------------------------------------------------------------------------
