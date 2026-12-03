@@ -11028,6 +11028,38 @@ fn wire_transport_with_wiring(
         }
     });
 
+    // ⭐ **T-FIX-2005107：跳转到循环起点**（走带菜单「跳转到循环起点」→
+    // `transport-jump-to-loop-start` 命令的唯一落点）。
+    //
+    // 读界面现有的 `cycle-start/end-ticks`（与 `current_loop_plan` 同款钳制：
+    // 负值钳到 0），区间合法（`loop_range_is_valid`：结束严格大于开始）⇒
+    // 用 `commit_seek` 定位到循环起点（播放状态不变）；区间未设/非法 ⇒
+    // 响亮提示，⛔ 不静默吞掉（与「按选区设循环」的无效区间同款口径）。
+    let jump_to_loop_start_engine = Rc::clone(&engine);
+    let jump_to_loop_start_ui = slint::ComponentHandle::as_weak(ui);
+    ui.on_jump_to_loop_start(move || {
+        let Some(ui) = jump_to_loop_start_ui.upgrade() else {
+            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return;
+        };
+        let start = u64::try_from(ui.get_cycle_start_ticks()).unwrap_or(0);
+        let end = u64::try_from(ui.get_cycle_end_ticks()).unwrap_or(0);
+        if !loop_range_is_valid(start, end) {
+            report_notice(
+                &ui,
+                "未设置循环区间：请先用「按选区设循环」设置循环区间，再跳转到循环起点。",
+                true,
+            );
+            return;
+        }
+        commit_seek(&ui, &jump_to_loop_start_engine, start, "jump-to-loop-start");
+        report_notice(
+            &ui,
+            &format!("[走带] 已跳转到循环起点：{start} ticks。"),
+            false,
+        );
+    });
+
     // ⭐ **节拍器开关**（`[ARCH-RT-001]` 的界面侧）：`ui/transport.slint` 的
     // `transport-metronome-button` 与 `Cmd/Ctrl+Alt+N` 走**同一个落点** [`apply_action`]
     // （`D-UI-29`；⛔ 不是两条腿各算一次"下一个值"），`metronome-on` 的写者也只剩
@@ -48745,6 +48777,7 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
         }
         "transport-play" => ui.invoke_toggle_play(),
         "transport-stop" => ui.invoke_stop(),
+        "transport-jump-to-loop-start" => ui.invoke_jump_to_loop_start(),
         "transport-rewind" => {
             ui.invoke_stop();
             update_toast(ui, "[走带] 播放头已归零至 001.01.000");

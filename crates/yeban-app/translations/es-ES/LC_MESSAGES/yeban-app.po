@@ -2729,6 +2729,11 @@ msgstr "Ajuste {} · PPQ 960 · {}"
 msgid "按选区设循环"
 msgstr "Establecer bucle desde la selección"
 
+# --- T-FIX-2005107: jump to loop start (app.slint) ---
+#: crates/yeban-app/ui/app.slint
+msgid "跳转到循环起点"
+msgstr "Ir al inicio del bucle"
+
 msgid "把选中片段的范围设为循环区间"
 msgstr "Establecer la región de bucle en los clips seleccionados"
 

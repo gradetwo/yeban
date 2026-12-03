@@ -2729,6 +2729,11 @@ msgstr "Encaixe {} · PPQ 960 · {}"
 msgid "按选区设循环"
 msgstr "Definir loop a partir da seleção"
 
+# --- T-FIX-2005107: jump to loop start (app.slint) ---
+#: crates/yeban-app/ui/app.slint
+msgid "跳转到循环起点"
+msgstr "Ir para o início do loop"
+
 msgid "把选中片段的范围设为循环区间"
 msgstr "Definir a região de loop para os clipes selecionados"
 

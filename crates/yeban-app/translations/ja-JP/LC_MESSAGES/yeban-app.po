@@ -2729,6 +2729,11 @@ msgstr "スナップ {} · PPQ 960 · {}"
 msgid "按选区设循环"
 msgstr "選択範囲をループに設定"
 
+# --- T-FIX-2005107: jump to loop start (app.slint) ---
+#: crates/yeban-app/ui/app.slint
+msgid "跳转到循环起点"
+msgstr "ループ開始位置へ移動"
+
 msgid "把选中片段的范围设为循环区间"
 msgstr "選択したクリップの範囲をループ区間に設定"
 

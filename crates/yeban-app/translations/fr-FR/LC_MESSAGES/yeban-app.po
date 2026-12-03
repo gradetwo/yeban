@@ -2729,6 +2729,11 @@ msgstr "Aimantation {} · PPQ 960 · {}"
 msgid "按选区设循环"
 msgstr "Définir la boucle depuis la sélection"
 
+# --- T-FIX-2005107: jump to loop start (app.slint) ---
+#: crates/yeban-app/ui/app.slint
+msgid "跳转到循环起点"
+msgstr "Aller au début de la boucle"
+
 msgid "把选中片段的范围设为循环区间"
 msgstr "Définir la zone de boucle sur les clips sélectionnés"
 

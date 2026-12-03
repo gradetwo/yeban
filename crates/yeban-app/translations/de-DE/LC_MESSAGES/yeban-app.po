@@ -2729,6 +2729,11 @@ msgstr "Einrasten {} · PPQ 960 · {}"
 msgid "按选区设循环"
 msgstr "Loop aus Auswahl setzen"
 
+# --- T-FIX-2005107: jump to loop start (app.slint) ---
+#: crates/yeban-app/ui/app.slint
+msgid "跳转到循环起点"
+msgstr "Zum Loop-Anfang springen"
+
 msgid "把选中片段的范围设为循环区间"
 msgstr "Loop-Bereich auf die ausgewählten Clips setzen"
 
