@@ -3877,6 +3877,13 @@ impl ElementRegistry {
             "原声鼓组采样库提示（空 = 电子风格或采样已齐）",
             false,
         );
+        registry.add(
+            "drum-gen-receipt-line",
+            ElementKind::Text,
+            "dialogs/drum_gen_dialog.slint",
+            "鼓型生成成功回执（空 = 尚未生成）",
+            false,
+        );
         // 工程模板选择器（从模板新建）：默认关闭（`template-chooser-open=false`），
         // 因此不进运行时控件树、不改任何金帧。行模型由宿主从
         // `templates::build_chooser_rows` 写入（分组标题 + 条目同列），界面不自己分组。
