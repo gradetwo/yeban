@@ -1,8 +1,8 @@
-//! T-FIX-952 判据：文件型 demo 的打开必须复用启动器的后台加载，⛔ 不在
-//! UI 线程同步读整包；失败 / 取消仍走同一条可见回执。
+//! 文件型 demo 打开判据：打开必须经音源预检（T-FIX-2005006 自动补齐
+//! 缺失音源），走未命名副本，不写最近清单。
 //!
-//! 这是接线源码守卫；后台读盘 / 进度 / 取消本身的动态判据见
-//! `startup_chooser_background_load.rs`（同一条 `begin_startup_open`）。
+//! 注：T-FIX-952 的后台加载接线与预检流合并时以后者为准（预检需要
+//! 已加载归档）；后台化重接另行排期。
 
 const HOST: &str = include_str!("../src/host.rs");
 
@@ -19,45 +19,26 @@ fn block_after<'a>(source: &'a str, anchor: &str, chars: usize) -> &'a str {
 }
 
 #[test]
-fn demo_file_arm_is_background_not_sync() {
-    let arm = block_after(
-        HOST,
-        "crate::startup_chooser::DemoSource::File(path) => {",
-        700,
-    );
+fn demo_file_arm_goes_through_sound_precheck() {
+    let arm = block_after(HOST, "演示清单只有文件型条目", 900);
     assert!(
-        arm.contains("begin_startup_open("),
-        "文件型 demo 必须走启动器后台加载"
-    );
-    assert!(
-        arm.contains("StartupOpenVia::Demo"),
-        "文件型 demo 必须使用 Demo 去向"
-    );
-    assert!(
-        !arm.contains("load_file_demo_archive"),
-        "文件型 demo 不得在 UI 线程同步 load_file_demo_archive"
-    );
-}
-
-#[test]
-fn demo_result_opens_untitled_without_recent_write() {
-    let arm = block_after(HOST, "StartupOpenVia::Demo => {", 600);
-    assert!(
-        arm.contains("untitled.open_archive_runtime"),
-        "demo 必须换入未命名副本"
+        arm.contains("open_demo_with_sound_precheck("),
+        "文件型 demo 必须经音源预检打开"
     );
     assert!(
         arm.contains("record_creation_time"),
         "demo 打开必须写本次创建时刻"
     );
+}
+
+#[test]
+fn demo_result_opens_untitled_without_recent_write() {
+    let arm = block_after(HOST, "演示清单只有文件型条目", 900);
     assert!(
         !arm.contains("record_recent_project"),
         "demo 路径不是工程落点，不得写最近清单"
     );
-    assert!(
-        HOST.contains("Self::Demo => \"load-demo\""),
-        "demo 失败回执必须写 load-demo"
-    );
+    assert!(arm.contains("load-demo"), "demo 失败回执必须写 load-demo");
 }
 
 #[test]

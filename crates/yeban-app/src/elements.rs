@@ -3836,6 +3836,13 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "startup-chooser-warnings",
+            ElementKind::Text,
+            "dialogs/startup_chooser.slint",
+            "启动选择器警告",
+            false,
+        );
+        registry.add(
             "startup-chooser-close-button",
             ElementKind::Button,
             "dialogs/startup_chooser.slint",
