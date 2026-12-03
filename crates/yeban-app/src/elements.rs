@@ -1311,6 +1311,14 @@ impl ElementRegistry {
             "纵向放大（Alt+滚轮）",
             false,
         );
+        // T-FIX-977：胶囊里的全曲总览 / Fit；与 View 菜单和 Shift+Z 同一动作。
+        registry.add(
+            "arrangement-zoom-fit-button",
+            ElementKind::Button,
+            "arrangement.slint",
+            "全曲总览 Fit Arrangement (Shift+Z)",
+            false,
+        );
         registry.add(
             "arrangement-hscroll",
             ElementKind::Slider,

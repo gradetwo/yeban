@@ -45,6 +45,7 @@ fn zoom_entries_are_visible_in_the_control_tree_with_shortcut_labels() {
     let mut ui = setup();
     let tree = ui.tree_snapshot();
     for id in [
+        "arrangement-zoom-fit-button",
         "arrangement-zoom-h-out-button",
         "arrangement-zoom-h-in-button",
         "arrangement-zoom-v-out-button",
@@ -55,7 +56,12 @@ fn zoom_entries_are_visible_in_the_control_tree_with_shortcut_labels() {
             .unwrap_or_else(|| panic!("控件树必须含缩放入口 `{id}`"));
         let label = node.label.as_str();
         // 修饰键名不随语言变（滚轮一词随语言变），只钉修饰键本身。
-        if id.contains("-h-") {
+        if id == "arrangement-zoom-fit-button" {
+            assert!(
+                label.contains("Fit Arrangement") && label.contains("Shift+Z"),
+                "Fit 入口标签必须写明全曲总览与快捷键: {label}"
+            );
+        } else if id.contains("-h-") {
             assert!(
                 label.contains("Shift+Alt"),
                 "横向缩放标签必须写明滚轮修饰键: {label}"
@@ -106,6 +112,7 @@ fn hovering_zoom_buttons_shows_the_full_shortcut_tip() {
     theme.set_show_tooltips(true);
 
     let cases = [
+        ("arrangement-zoom-fit-button", "Fit", "Shift+Z"),
         ("arrangement-zoom-h-out-button", "↔−", "Shift+Alt"),
         ("arrangement-zoom-h-in-button", "↔+", "Shift+Alt"),
         ("arrangement-zoom-v-out-button", "↕−", "Alt"),
@@ -143,6 +150,7 @@ fn hovering_zoom_buttons_shows_the_full_shortcut_tip() {
 fn contract_button_source_segments_carry_glyph_size_and_tooltip() {
     let source = include_str!("../ui/arrangement.slint");
     let cases = [
+        ("arrangement-zoom-fit-button", "Fit"),
         ("arrangement-zoom-h-out-button", "↔−"),
         ("arrangement-zoom-h-in-button", "↔+"),
         ("arrangement-zoom-v-out-button", "↕−"),
@@ -182,7 +190,7 @@ fn contract_button_source_segments_carry_glyph_size_and_tooltip() {
     // 胶囊与标尺带的静止帧区分：浅色半透明描边 + 轻投影，而不是旧
     // alpha 0.07 的 hairline（那层在标尺带上几乎不可见）。
     let capsule_start = source
-        .find("x: parent.width - 130px")
+        .find("x: parent.width - 164px")
         .expect("缩放胶囊锚点");
     let capsule_end = source[capsule_start..]
         .find("HorizontalLayout")
@@ -195,5 +203,99 @@ fn contract_button_source_segments_carry_glyph_size_and_tooltip() {
     assert!(
         capsule.contains("drop-shadow-blur: 4px"),
         "胶囊必须有脱离标尺带的轻投影"
+    );
+}
+
+/// T-FIX-977：View 菜单里必须有 `Fit Arrangement (Shift+Z)`，且它命令的是
+/// `zoom-to-fit`（宿主落到 `Action::ZoomToFit`，与 Shift+Z 同一动作）。
+///
+/// 原生 `MenuItem` 不是 `accessible-id` 控件树节点（Slint 的 MenuBar 不暴露叶子；
+/// 控件树只登记带 `accessible-id` 的可寻址节点），所以菜单项这一半是**源码精确行 +
+/// 命令实跑**两条证据；胶囊那一半由下面的真控件树 + 真点击补足。没有拿字符串
+/// 冒充点击行为：命令的 `apply_action` 结果在下一个测试里被真实读数验证。
+#[test]
+fn fit_menu_item_is_declared_and_commands_the_shared_fit_action() {
+    let app = include_str!("../ui/app.slint");
+    let view_at = app.find("title: @tr(\"视图\");").expect("必须有视图菜单");
+    let diagnostic_at = app[view_at..]
+        .find("title: @tr(\"诊断\");")
+        .expect("视图菜单之后必须有诊断菜单");
+    let view_menu = &app[view_at..view_at + diagnostic_at];
+    assert!(
+        view_menu.contains("全曲总览 Fit Arrangement (Shift+Z)"),
+        "View 菜单必须出现 Fit Arrangement (Shift+Z) 可见文案"
+    );
+    assert!(
+        view_menu.contains("command-execute(\"zoom-to-fit\")"),
+        "View 菜单项必须命令 zoom-to-fit（与 Shift+Z 同一落点）"
+    );
+    assert!(
+        !app.contains("全曲总览 Fit Arrangement") || view_menu.contains("全曲总览 Fit Arrangement"),
+        "Fit Arrangement 文案必须在视图菜单内，不许只藏在 Help"
+    );
+
+    let host = include_str!("../src/host.rs");
+    assert_eq!(
+        host.matches("\"zoom-to-fit\" =>").count(),
+        1,
+        "宿主必须恰有一个 zoom-to-fit 命令臂"
+    );
+    let arm_at = host.find("\"zoom-to-fit\" =>").expect("命令臂");
+    let arm: String = host[arm_at..].chars().take(400).collect();
+    assert!(
+        arm.contains("Action::ZoomToFit"),
+        "zoom-to-fit 必须落到既有 Action::ZoomToFit，不许另造 Fit 语义"
+    );
+    let status = include_str!("../ui/status_bar.slint");
+    assert!(
+        status.contains("Fit Arrangement (Shift+Z)"),
+        "状态栏必须让用户看见 Fit 的 Shift+Z 提示"
+    );
+}
+
+/// T-FIX-977：胶囊 Fit 是控件树里可寻址的真按钮；点击它、菜单命令和 Shift+Z
+/// 三个入口必须落到同一个横向结果。
+#[test]
+fn fit_capsule_button_is_in_the_control_tree_and_all_entries_share_one_fit() {
+    let mut ui = setup();
+    let tree = ui.tree_snapshot();
+    let node = tree
+        .find_by_id("arrangement-zoom-fit-button")
+        .expect("控件树必须含胶囊 Fit 按钮");
+    assert!(
+        node.label.contains("Fit Arrangement") && node.label.contains("Shift+Z"),
+        "Fit 按钮的无障碍标签必须公开动作与快捷键: {}",
+        node.label
+    );
+    assert!(node.bounds.is_some(), "Fit 按钮必须有几何包围盒");
+
+    // 起点远大于全曲 fit 档，确保“回到全曲”是可观测的缩小。
+    ui.ui().set_roll_ticks_per_pixel(1200);
+    let before = ui.ui().get_roll_ticks_per_pixel();
+    ui.click_element("arrangement-zoom-fit-button", 15.0, 9.0)
+        .expect("胶囊 Fit 按钮必须可真实点击");
+    let via_button = ui.ui().get_roll_ticks_per_pixel();
+    assert!(
+        via_button < before,
+        "点击胶囊 Fit 必须把时间轴缩回全曲: {before} -> {via_button}"
+    );
+
+    ui.ui().set_roll_ticks_per_pixel(1200);
+    ui.ui().invoke_command_execute("zoom-to-fit".into());
+    let via_menu_command = ui.ui().get_roll_ticks_per_pixel();
+    assert_eq!(
+        via_button, via_menu_command,
+        "菜单命令和胶囊按钮必须是同一个全曲 fit 结果"
+    );
+
+    ui.ui().set_roll_ticks_per_pixel(1200);
+    let consumed = ui
+        .ui()
+        .invoke_key_action("z".into(), true, false, false, false);
+    let via_shift_z = ui.ui().get_roll_ticks_per_pixel();
+    assert!(consumed, "Shift+Z 必须仍被既有输入表消费");
+    assert_eq!(
+        via_button, via_shift_z,
+        "Fit 按钮、菜单命令、Shift+Z 必须共用 Action::ZoomToFit 的同一结果"
     );
 }

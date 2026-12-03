@@ -1055,9 +1055,9 @@ export component ArrangementViewport inherits Rectangle {
                             // ⇒ 上沿贴住带顶（`y: 0px`、高 22px）：编号区占带上部 12px，
                             //    浮层若从 2px 起，编号顶端仍会有 2px 从上沿露出。
                             Rectangle {
-                                x: parent.width - 130px;
+                                x: parent.width - 164px;
                                 y: 0px;
-                                width: 124px;
+                                width: 158px;
                                 height: 22px;
                                 clip: true;
                                 background: Tokens.bg-void;
@@ -1077,6 +1077,32 @@ export component ArrangementViewport inherits Rectangle {
                                     padding-right: 3px;
                                     spacing: 2px;
                                     alignment: space-between;
+
+                                    // T-FIX-977：全曲总览 / Fit。与 Shift+Z、View 菜单
+                                    // `zoom-to-fit` 同一条宿主 `Action::ZoomToFit`；胶囊里
+                                    // 必须有**可见**文字与快捷键提示，不再只藏在 Help 二级弹窗。
+                                    Rectangle {
+                                        width: 30px;
+                                        height: 18px;
+                                        border-radius: 2px;
+                                        accessible-role: button;
+                                        accessible-id: "arrangement-zoom-fit-button";
+                                        accessible-label: @tr("全曲总览 Fit Arrangement (Shift+Z)");
+                                        accessible-action-default => { root.execute-action("zoom-to-fit"); }
+                                        background: fit-touch.has-hover ? Tokens.skin-chip : transparent;
+                                        Text { text: "Fit"; font-family: Tokens.font-ui; font-size: 11px; font-weight: 700; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
+                                        fit-touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.execute-action("zoom-to-fit"); } }
+                                        TooltipBubble {
+                                            text: @tr("全曲总览 Fit Arrangement (Shift+Z)");
+                                            is-visible: fit-touch.has-hover;
+                                            tip-offset-y: 22px;
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: 1px;
+                                        height: 16px;
+                                        background: Tokens.line;
+                                    }
 
                                     Rectangle {
                                         width: 26px;

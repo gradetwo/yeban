@@ -144,7 +144,7 @@ export component StatusBar inherits Rectangle {
     // 注入（`selection` / `device`），`chord` 则永远停在无读数形态（能力不存在）。
     in property <string> selection: @tr("选区 无");
     in property <string> chord: "(none)";
-    in property <string> tip: @tr("空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z");
+    in property <string> tip: @tr("空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)");
     in property <string> device: "—";
     // `ROAD-M4-008` 选项 (a)：最近一次**保存**的结果原话（宿主唯一写者）。
     // 它取代"快捷键提示"这一格（提示仍然在 `accessible-label` 里）；

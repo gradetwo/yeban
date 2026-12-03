@@ -2681,8 +2681,12 @@ msgstr "Horizontal vergrößern (= oder Shift+Alt+Mausrad) [= / Cmd/Ctrl+=]"
 msgid "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）"
 msgstr "Horizontal verkleinern (- oder Shift+Alt+Mausrad) [= / Cmd/Ctrl+=]"
 
-msgid "空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
-msgstr "Leertaste Wiedergabe/Pause · Tab Fokus verschieben (Arrangement) · F5/F6 Ansicht wechseln · 1–5 Werkzeuge · [ ] A/B-Blindtest · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Shift+Z"
+msgid "空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
+msgstr "Leertaste Wiedergabe/Pause · Tab Fokus verschieben (Arrangement) · F5/F6 Ansicht wechseln · 1–5 Werkzeuge · [ ] A/B-Blindtest · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
+
+# T-FIX-977: explicit View menu + arrangement capsule Fit entry.
+msgid "全曲总览 Fit Arrangement (Shift+Z)"
+msgstr "Gesamtansicht Fit Arrangement (Shift+Z)"
 
 
 msgid "主控推子 (dB)"

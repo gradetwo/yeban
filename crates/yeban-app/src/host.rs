@@ -45418,6 +45418,12 @@ pub fn wire_aether_actions(
                             format!("最近工程清单清空失败（settings.json 未变）：{reason}"),
                         ),
                     },
+                    // T-FIX-977：View 菜单 / 编曲区胶囊的 Fit 都走这里，最终落到
+                    // `Action::ZoomToFit` —— 与 Shift+Z 的 `on_key_action` 同一条
+                    // `apply_action` 落点，⛔ 不另写一套「全曲跨度 / 视口宽度」换算。
+                    "zoom-to-fit" => {
+                        let _ = apply_action(&ui, Some(&port), None, Action::ZoomToFit);
+                    }
                     // ⭐ T-FIX-487：按锚点打开帮助（`help-topic:<anchor>`），
                     // 落点是 `crate::help::open_help_topic`（注册表精确匹配，
                     // 表外锚点只报提示、不打开）。必须放在 `other` 臂之前。

@@ -1702,6 +1702,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("素材池"); activated => { root.open-asset-pool(); } }
             MenuItem { title: @tr("设备机架"); activated => { root.command-execute("tab-devices"); } }
             MenuItem { title: @tr("设备堆叠 (Stacked)"); activated => { root.command-execute("tab-stacked"); } }
+            MenuItem { title: @tr("全曲总览 Fit Arrangement (Shift+Z)"); activated => { root.command-execute("zoom-to-fit"); } }
             MenuSeparator {}
             MenuItem { title: @tr("最大化/还原底部控制台"); activated => { root.command-execute("toggle-maximize-dock"); } }
             MenuItem { title: @tr("显隐左侧通道检查器 (I)"); activated => { root.command-execute("toggle-inspector"); } }
