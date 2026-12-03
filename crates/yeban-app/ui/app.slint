@@ -1430,6 +1430,7 @@ export component MainWindow inherits Window {
     callback plugin-scan-drain-requested();
     callback pick-plugin-jsfx();
     callback plugin-select(int);
+    callback plugin-toggle-disabled(int);
     callback plugin-load();
     callback plugin-load-drain-requested();
     callback cancel-plugin-load();
@@ -3503,6 +3504,7 @@ export component MainWindow inherits Window {
             scan => { root.plugin-scan(); }
             pick-jsfx => { root.pick-plugin-jsfx(); }
             select-plugin(i) => { root.plugin-select(i); }
+            toggle-plugin-disabled(i) => { root.plugin-toggle-disabled(i); }
             load-plugin => { root.plugin-load(); }
             cancel-load => { root.cancel-plugin-load(); }
             bind-ara => { root.ara-bind(); }

@@ -47,6 +47,7 @@ fn stub_row(path: &str) -> PluginRow {
         skipped: false,
         error: None,
         ara: false,
+        disabled: false,
     }
 }
 

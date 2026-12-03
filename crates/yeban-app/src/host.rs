@@ -48656,6 +48656,7 @@ fn plugin_ui_rows(
             kind: row.kind.clone().into(),
             usable: row.usable,
             ara: row.ara,
+            disabled: row.disabled,
         })
         .collect()
 }
@@ -48682,7 +48683,7 @@ fn plugin_set_rows(
     let mut rows = report.rows;
     // T-FIX-2004126：失败行稳定置顶，损坏插件不会被可用插件挤到列表下方。
     crate::plugin_panel::prioritize_failed_rows(&mut rows);
-    let first_usable = rows.iter().position(|row| row.usable);
+    let first_usable = rows.iter().position(|row| row.usable && !row.disabled);
     let row_count = rows.len();
     state.rows = rows;
     state.selected = first_usable;
@@ -48921,6 +48922,65 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
             ui.set_ara_plugin_path(path.into());
             ui.set_plugin_error("".into());
             ui.set_plugin_notice(format!("已选中: {title}").into());
+        }
+    });
+
+    ui.on_plugin_toggle_disabled({
+        let weak = weak.clone();
+        let state = Rc::clone(&state);
+        move |index| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Some(row) = state
+                .borrow()
+                .rows
+                .get(usize::try_from(index).unwrap_or(usize::MAX))
+                .cloned()
+            else {
+                ui.set_plugin_error("没有选中可切换的插件行".into());
+                return;
+            };
+            let entry = crate::settings::PluginStatusEntry {
+                path: row.path.clone(),
+                class_id: row.class_id.clone(),
+                class_name: row.class_name.clone(),
+                vendor: row.vendor.clone(),
+                kind: row.kind.clone(),
+                disabled: !row.disabled,
+            };
+            let want_disabled = !row.disabled;
+            if !crate::settings::set_plugin_disabled(&entry, want_disabled) {
+                ui.set_plugin_error(
+                    "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态".into(),
+                );
+            } else {
+                ui.set_plugin_error("".into());
+            }
+            {
+                let mut state = state.borrow_mut();
+                if let Some(row) = state
+                    .rows
+                    .get_mut(usize::try_from(index).unwrap_or(usize::MAX))
+                {
+                    row.disabled = want_disabled;
+                    row.usable = false;
+                    row.error = None;
+                    if want_disabled && row.class_id.is_empty() {
+                        row.class_name.clear();
+                        row.vendor.clear();
+                        row.kind = "unknown".to_owned();
+                    }
+                }
+                ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(
+                    &state.rows,
+                    current_language(),
+                ))));
+                ui.set_plugin_selected_row(index);
+            }
+            // 禁用要让“失败行”立即消失；启用要让隐藏的类重新出现 —— 两者都靠
+            // 重新扫描应用持久化表（后台线程，不阻塞 UI）。
+            ui.invoke_plugin_scan();
         }
     });
 

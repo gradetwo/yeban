@@ -139,6 +139,7 @@ export component PluginPanelDialog inherits Rectangle {
 
     callback scan();
     callback select-plugin(int);
+    callback toggle-plugin-disabled(int);
     callback load-plugin();
     callback cancel-load();
     callback pick-jsfx();
@@ -421,59 +422,91 @@ export component PluginPanelDialog inherits Rectangle {
                             width: root.plugin-rows.length == 0 ? parent.width : parent.width - 12px;
                             spacing: 0px;
 
-                            for row[idx] in root.plugin-rows : Rectangle {
-                                height: 38px;
-                                width: parent.width;
-                                background: root.plugin-selected-row == idx
-                                    ? Tokens.gold.with-alpha(0.16)
-                                    : (row-touch.has-hover ? Tokens.bg-lane2 : transparent);
-                                border-width: 1px;
-                                border-color: root.plugin-selected-row == idx ? Tokens.gold.with-alpha(0.55) : transparent;
-                                clip: true;
-
-                                accessible-role: list-item;
-                                accessible-id: "plugin-row-" + idx;
-                                accessible-label: row.name + "，" + row.state;
-                                accessible-action-default => { root.select-plugin(idx); }
-
+                            HorizontalLayout {
+                                spacing: 0px;
                                 VerticalLayout {
-                                    padding-left: 8px;
-                                    padding-right: 8px;
-                                    padding-top: 3px;
-                                    spacing: 1px;
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        UiText {
-                                            horizontal-stretch: 1;
-                                            text: row.name;
-                                            color: Tokens.ink-0;
-                                            font-size: Tokens.font-size-xs;
-                                            font-weight: 700;
-                                            overflow: elide;
+                                    width: parent.width - 64px;
+                                    spacing: 0px;
+                                    for row[idx] in root.plugin-rows : Rectangle {
+                                        height: 38px;
+                                        width: parent.width;
+                                        background: root.plugin-selected-row == idx
+                                            ? Tokens.gold.with-alpha(0.16)
+                                            : (row-touch.has-hover ? Tokens.bg-lane2 : transparent);
+                                        border-width: 1px;
+                                        border-color: root.plugin-selected-row == idx ? Tokens.gold.with-alpha(0.55) : transparent;
+                                        clip: true;
+
+                                        accessible-role: list-item;
+                                        accessible-id: "plugin-row-" + idx;
+                                        accessible-label: row.name + "，" + row.state;
+                                        accessible-action-default => { root.select-plugin(idx); }
+
+                                        VerticalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            padding-top: 3px;
+                                            spacing: 1px;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                UiText {
+                                                    horizontal-stretch: 1;
+                                                    text: row.name;
+                                                    color: Tokens.ink-0;
+                                                    font-size: Tokens.font-size-xs;
+                                                    font-weight: 700;
+                                                    overflow: elide;
+                                                }
+                                                UiText {
+                                                    width: 42px;
+                                                    text: row.disabled ? @tr("已禁用") : (row.usable ? @tr("可用") : @tr("失败"));
+                                                    color: row.disabled ? Tokens.ink-1 : (row.usable ? Tokens.gold : Tokens.skin-arm);
+                                                    font-size: 9px;
+                                                    font-weight: 700;
+                                                    // T-FIX-1498: de-DE Fehlgeschlagen 66px 在 42px 内两行。
+                                                    wrap: word-wrap;
+                                                    horizontal-alignment: right;
+                                                }
+                                            }
+                                            UiMonoText {
+                                                height: 13px;
+                                                text: row.meta + " · " + row.state;
+                                                color: row.disabled ? Tokens.ink-1 : (row.usable ? Tokens.ink-2 : Tokens.skin-arm);
+                                                font-size: 8.5px;
+                                                overflow: elide;
+                                            }
                                         }
-                                        UiText {
-                                            width: 42px;
-                                            text: row.usable ? @tr("可用") : @tr("失败");
-                                            color: row.usable ? Tokens.gold : Tokens.skin-arm;
-                                            font-size: 9px;
-                                            font-weight: 700;
-                                            // T-FIX-1498: de-DE Fehlgeschlagen 66px 在 42px 内两行。
-                                            wrap: word-wrap;
-                                            horizontal-alignment: right;
+
+                                        row-touch := TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => { root.select-plugin(idx); }
                                         }
-                                    }
-                                    UiMonoText {
-                                        height: 13px;
-                                        text: row.meta + " · " + row.state;
-                                        color: row.usable ? Tokens.ink-2 : Tokens.skin-arm;
-                                        font-size: 8.5px;
-                                        overflow: elide;
                                     }
                                 }
 
-                                row-touch := TouchArea {
-                                    mouse-cursor: MouseCursor.pointer;
-                                    clicked => { root.select-plugin(idx); }
+                                // T-FIX-2002209：禁用/启用按钮必须是行的**兄弟节点**，
+                                // 不能塞进 list-item 的点击块里 —— 否则读屏会把“选中”和
+                                // “禁用”当成同一个节点的动作（UI-A11Y-003）。
+                                VerticalLayout {
+                                    width: 64px;
+                                    spacing: 0px;
+                                    for row[idx] in root.plugin-rows : Rectangle {
+                                        height: 38px;
+                                        width: parent.width;
+                                        background: root.plugin-selected-row == idx
+                                            ? Tokens.gold.with-alpha(0.16)
+                                            : transparent;
+                                        PanelButton {
+                                            x: 5px;
+                                            y: 6px;
+                                            width: 54px;
+                                            height: 26px;
+                                            label: row.disabled ? @tr("启用") : @tr("禁用");
+                                            accessible-id: "plugin-toggle-" + idx;
+                                            accessible-label: row.disabled ? @tr("重新启用该插件") : @tr("禁用并跳过该插件");
+                                            clicked => { root.toggle-plugin-disabled(idx); }
+                                        }
+                                    }
                                 }
                             }
                         }

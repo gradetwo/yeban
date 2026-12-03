@@ -390,11 +390,30 @@ impl Host {
     /// 混成一句无信息量的“0 可用”。
     #[must_use]
     pub fn scan_with_scope(dirs: &[PathBuf]) -> (Vec<PluginDescriptor>, ScanScope) {
+        Self::scan_with_scope_skipping(dirs, &[])
+    }
+
+    /// 与 [`Host::scan_with_scope`] 相同，但按**模块路径**跳过已禁用插件
+    /// （T-FIX-2002209）。
+    ///
+    /// `skip_paths` 里的路径在候选收集完成后、任何 `dlopen`/探针子进程启动前
+    /// 被剔除：坏包（abort/SIGSEGV/加载失败）不会每次重扫都再触发一次崩溃，
+    /// 也不会出现在返回的 descriptor 列表里。匹配按路径字符串逐字相等
+    /// （调用方存的就是扫描器返回的 `PluginDescriptor::path`）。
+    ///
+    /// 类级禁用无法在探针前安全跳过（类的存在与元数据只有加载后才知道），
+    /// 由 `yeban-app` 在结果行上过滤并用合成“已禁用”行保留入口。
+    #[must_use]
+    pub fn scan_with_scope_skipping(
+        dirs: &[PathBuf],
+        skip_paths: &[String],
+    ) -> (Vec<PluginDescriptor>, ScanScope) {
         let mut scope = ScanScope {
             roots: dirs.to_vec(),
             depth_limit: MAX_SCAN_DEPTH,
             ..ScanScope::default()
         };
+        let skip: HashSet<&str> = skip_paths.iter().map(String::as_str).collect();
         let mut candidates: Vec<PathBuf> = Vec::new();
         for dir in dirs {
             if dir.is_dir() {
@@ -420,6 +439,9 @@ impl Host {
         let isolated = crate::probe::probe_binary_path().is_some();
         for candidate in candidates {
             let path_string = candidate.to_string_lossy().into_owned();
+            if skip.contains(path_string.as_str()) {
+                continue;
+            }
             if isolated {
                 let result = crate::probe::spawn_scan(&candidate, crate::probe::probe_timeout())
                     .expect("isolated 已确认探针可用");
@@ -830,6 +852,23 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).expect("建 P0-5 测试目录");
         dir
+    }
+
+    /// T-FIX-2002209：`scan_with_scope_skipping` 在候选进入探针前按路径剔除；
+    /// 同一坏包在普通扫描里仍是失败行（红对照）。
+    #[test]
+    fn scan_skipping_known_bad_path_does_not_probe_or_return_it() {
+        let root = p05_test_dir("skip-bad");
+        let broken = root.join("Broken.vst3");
+        std::fs::write(&broken, b"not a real vst3").expect("写假插件");
+        let path = broken.display().to_string();
+        let red = Host::scan_with_scope(std::slice::from_ref(&root));
+        assert_eq!(red.0.len(), 1, "修复前同一坏包必须返回失败行");
+        assert!(red.0[0].error.is_some(), "坏包必须带失败原因");
+        let green = Host::scan_with_scope_skipping(std::slice::from_ref(&root), &[path]);
+        assert!(green.0.is_empty(), "跳过路径不得出现在结果里");
+        assert_eq!(green.1.candidates, 1, "候选仍统计，但未进入探针");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

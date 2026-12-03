@@ -160,6 +160,7 @@ fn main() {
             kind: SharedString::from("instrument"),
             usable: true,
             ara: false,
+            disabled: false,
         },
         PluginRowData {
             name: SharedString::from("Pro-Q 3"),
@@ -170,6 +171,7 @@ fn main() {
             kind: SharedString::from("effect"),
             usable: true,
             ara: false,
+            disabled: false,
         },
         PluginRowData {
             name: SharedString::from("BrokenAmp"),
@@ -180,6 +182,18 @@ fn main() {
             kind: SharedString::from(""),
             usable: false,
             ara: false,
+            disabled: false,
+        },
+        PluginRowData {
+            name: SharedString::from("OldVerb"),
+            meta: SharedString::from("VST3 · 用户已禁用"),
+            state: SharedString::from("已禁用"),
+            path: SharedString::from(r"C:\VST3\OldVerb.vst3"),
+            class_id: SharedString::from(""),
+            kind: SharedString::from("unknown"),
+            usable: false,
+            ara: false,
+            disabled: true,
         },
     ])));
     ui.set_plugin_selected_row(1);

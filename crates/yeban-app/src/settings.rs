@@ -201,6 +201,8 @@ pub enum SaveFailureSubject {
     WindowLayout,
     /// 帮助状态折入（`help_state::load`）。
     HelpStateFold,
+    /// 插件扫描禁用表（T-FIX-2002209）。
+    PluginStatus,
 }
 
 impl SaveFailureSubject {
@@ -307,6 +309,17 @@ impl SaveFailureSubject {
                 KoKr => "도움말 상태",
                 RuRu => "Состояние справки",
                 DeDe => "Hilfestatus",
+            },
+            Self::PluginStatus => match lang {
+                ZhCn => "插件禁用表",
+                EnUs => "Plugin disable list",
+                FrFr => "Liste des plugins désactivés",
+                EsEs => "Lista de plugins desactivados",
+                PtBr => "Lista de plugins desativados",
+                JaJp => "プラグイン無効化リスト",
+                KoKr => "플러그인 비활성화 목록",
+                RuRu => "Список отключённых плагинов",
+                DeDe => "Plugin-Deaktivierungsliste",
             },
         }
     }
@@ -611,6 +624,11 @@ pub struct Settings {
     /// `None` = 从未存过 ⇒ 默认**勾选**（见 [`resolve_smart_download`]）；
     /// `Some(false)` = 用户取消勾选后落盘。键缺失与 `None` 同义。
     pub smart_download: Option<bool>,
+    /// T-FIX-2002209：插件扫描禁用/忽略表（本机配置，不进工程）。
+    /// 键是 `path + class_id`；`class_id` 为空表示模块级（整包失败）禁用。
+    /// 扫描时模块级条目在 dlopen 前跳过；类级条目在该模块探针结果中过滤，
+    /// 但仍以合成行显示，供用户重新启用。
+    pub plugin_status: Vec<PluginStatusEntry>,
 }
 
 /// T-FIX-2005008：智能下载开关的启动判决（纯函数）。从未存过 ⇒ 默认开
@@ -628,6 +646,39 @@ pub struct RecentProject {
     pub path: std::path::PathBuf,
     /// 最近一次打开的时刻（Unix 毫秒）。
     pub opened_at_unix_ms: u64,
+}
+
+/// 插件扫描禁用表的一条（T-FIX-2002209）。
+///
+/// `class_id` 为空 = 模块级禁用（整包路径不再 dlopen/探针）；非空 = 只禁用
+/// 该类，其它类仍可扫描。`class_name` / `vendor` / `kind` 仅供禁用行在 UI
+/// 上继续显示，不参与匹配。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PluginStatusEntry {
+    /// 扫描器给出的模块路径（与 `PluginRow.path` 同源）。
+    pub path: String,
+    /// 类标识十六进制；空串 = 模块级禁用。
+    pub class_id: String,
+    /// 类名（仅展示；模块级为空）。
+    pub class_name: String,
+    /// 厂商名（仅展示）。
+    pub vendor: String,
+    /// `instrument` / `effect` / `unknown`（仅展示）。
+    pub kind: String,
+    /// 是否禁用；正常只存 `true`，保留布尔便于未来“忽略一次/软禁用”。
+    pub disabled: bool,
+}
+
+/// 插件禁用表上限：避免设置文件被异常扫描结果无限撑大。
+pub const PLUGIN_STATUS_MAX: usize = 512;
+
+impl PluginStatusEntry {
+    /// 两个条目的身份是否相同：路径逐字相等，类标识大小写不敏感
+    /// （十六进制由 `tuid_hex` 小写输出，但旧配置可能大写）。
+    #[must_use]
+    pub fn same_key(&self, other: &Self) -> bool {
+        self.path == other.path && self.class_id.eq_ignore_ascii_case(&other.class_id)
+    }
 }
 
 /// 最近清单的上限：超出时从尾部（最旧）丢弃。
@@ -874,6 +925,7 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         smart_download: value
             .get("smart_download")
             .and_then(serde_json::Value::as_bool),
+        plugin_status: parse_plugin_status(&value),
     }
 }
 
@@ -884,6 +936,111 @@ fn parse_audio_device_name(root: &serde_json::Value, key: &str) -> Option<String
         .and_then(serde_json::Value::as_str)
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
+}
+
+/// 解析插件禁用表（T-FIX-2002209）。逐项容错：路径为空 / 类型不对的条目丢弃；
+/// 只保留 `disabled: true` 的有效条目；同键去重并截到 [`PLUGIN_STATUS_MAX`]。
+/// 键缺失 ⇒ 空表（旧设置文件无此键是正常态，不是损坏）。
+fn parse_plugin_status(root: &serde_json::Value) -> Vec<PluginStatusEntry> {
+    let mut out: Vec<PluginStatusEntry> = Vec::new();
+    let Some(items) = root
+        .get("plugin_status")
+        .and_then(serde_json::Value::as_array)
+    else {
+        return out;
+    };
+    for item in items {
+        let Some(object) = item.as_object() else {
+            continue;
+        };
+        let path = object
+            .get("path")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+            .map(str::to_owned);
+        let Some(path) = path else {
+            continue;
+        };
+        let class_id = object
+            .get("class_id")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let class_name = object
+            .get("class_name")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let vendor = object
+            .get("vendor")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let kind = object
+            .get("kind")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("unknown")
+            .to_owned();
+        let disabled = object
+            .get("disabled")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true);
+        if !disabled {
+            continue;
+        }
+        let entry = PluginStatusEntry {
+            path,
+            class_id,
+            class_name,
+            vendor,
+            kind,
+            disabled: true,
+        };
+        if out.iter().any(|existing| existing.same_key(&entry)) {
+            continue;
+        }
+        out.push(entry);
+        if out.len() == PLUGIN_STATUS_MAX {
+            break;
+        }
+    }
+    out
+}
+
+/// 一条禁用记录写成设置 JSON。
+fn plugin_status_to_json(entry: &PluginStatusEntry) -> serde_json::Value {
+    let mut object = serde_json::Map::new();
+    object.insert(
+        "path".to_owned(),
+        serde_json::Value::String(entry.path.clone()),
+    );
+    if !entry.class_id.is_empty() {
+        object.insert(
+            "class_id".to_owned(),
+            serde_json::Value::String(entry.class_id.clone()),
+        );
+    }
+    if !entry.class_name.is_empty() {
+        object.insert(
+            "class_name".to_owned(),
+            serde_json::Value::String(entry.class_name.clone()),
+        );
+    }
+    if !entry.vendor.is_empty() {
+        object.insert(
+            "vendor".to_owned(),
+            serde_json::Value::String(entry.vendor.clone()),
+        );
+    }
+    if !entry.kind.is_empty() {
+        object.insert(
+            "kind".to_owned(),
+            serde_json::Value::String(entry.kind.clone()),
+        );
+    }
+    object.insert("disabled".to_owned(), serde_json::json!(true));
+    serde_json::Value::Object(object)
 }
 
 /// 把一条最近工程记录写成 JSON：UTF-8 路径保留可读的 `path`；
@@ -1330,6 +1487,61 @@ pub(crate) fn update(mutate: impl FnOnce(&mut Settings)) -> io::Result<Settings>
     update_at(&settings_path(), mutate)
 }
 
+/// 读当前插件禁用表（T-FIX-2002209）。路径与锁口径和 `load()` 相同；
+/// 读失败时 `load()` 已自行响亮记录，这里只返回它能给出的表。
+#[must_use]
+pub fn plugin_status() -> Vec<PluginStatusEntry> {
+    load().plugin_status
+}
+
+/// 把一次禁用/启用写进内存表（纯函数，供 `set_plugin_disabled` 与单测共用）。
+pub(crate) fn apply_plugin_status(
+    list: &mut Vec<PluginStatusEntry>,
+    entry: &PluginStatusEntry,
+    disabled: bool,
+) {
+    if !disabled {
+        list.retain(|existing| !existing.same_key(entry));
+        return;
+    }
+    if entry.class_id.is_empty() {
+        // 模块级禁用覆盖整包：清掉同路径的类级条目，避免重复行。
+        list.retain(|existing| existing.path != entry.path);
+    } else {
+        list.retain(|existing| !existing.same_key(entry));
+    }
+    list.push(entry.clone());
+    if list.len() > PLUGIN_STATUS_MAX {
+        let excess = list.len() - PLUGIN_STATUS_MAX;
+        list.drain(0..excess);
+    }
+}
+
+/// 禁用或重新启用一条插件记录（T-FIX-2002209）。
+///
+/// `entry.class_id` 为空 = 模块级禁用：先清掉同路径所有类级条目（模块级
+/// 已覆盖全部类），再写入这一条。`disabled=false` 只按键删除，不影响其它。
+/// 写回失败按 [`SaveFailureSubject::PluginStatus`] 响亮告警；本次会话的调用方
+/// 仍应把内存表改掉（返回 `false` 表示没有落盘）。
+#[must_use]
+pub fn set_plugin_disabled(entry: &PluginStatusEntry, disabled: bool) -> bool {
+    let mut entry = entry.clone();
+    entry.path = entry.path.trim().to_owned();
+    if entry.path.is_empty() {
+        return false;
+    }
+    entry.disabled = disabled;
+    match update(|settings| {
+        apply_plugin_status(&mut settings.plugin_status, &entry, disabled);
+    }) {
+        Ok(_) => true,
+        Err(error) => {
+            record_save_failure(SaveFailureSubject::PluginStatus, &error);
+            false
+        }
+    }
+}
+
 /// ⭐ **剔除失效的最近条目**（T-FIX-312；纯函数）。
 ///
 /// 判据只有一条：`path.is_file()`。目录 / 不存在 / 无权限都算"失效" ——
@@ -1419,6 +1631,14 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
     // 与 `debug_output` 同款"只写真值"策略。
     if settings.smart_download == Some(false) {
         object.insert("smart_download".to_owned(), serde_json::json!(false));
+    }
+    if !settings.plugin_status.is_empty() {
+        let items: Vec<serde_json::Value> = settings
+            .plugin_status
+            .iter()
+            .map(plugin_status_to_json)
+            .collect();
+        object.insert("plugin_status".to_owned(), serde_json::Value::Array(items));
     }
     let text = serde_json::to_string_pretty(&serde_json::Value::Object(object))
         .expect("内存里的设置对象一定能序列化成 JSON");
@@ -2110,6 +2330,7 @@ mod tests {
             audio_input_device: None,
             scroll_in_play: false,
             smart_download: None,
+            plugin_status: Vec::new(),
         };
         save_to(&path, &settings).expect("临时目录写设置必须成功");
         let text = std::fs::read_to_string(&path).expect("刚写的文件必须能读");
@@ -2123,6 +2344,61 @@ mod tests {
             "文件须存 theme: {text}"
         );
         assert_eq!(load_from(&path), settings);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-FIX-2002209：插件禁用表往返；模块级禁用覆盖同路径类级；
+    /// 解除只删同键，不动别的。
+    #[test]
+    fn plugin_status_roundtrip_and_apply() {
+        let dir = test_dir("plugin-status");
+        let path = dir.join("settings.json");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("建测试目录");
+        let class_entry = PluginStatusEntry {
+            path: "/plugins/Acme.vst3".to_owned(),
+            class_id: "AABB".to_owned(),
+            class_name: "Acme Class".to_owned(),
+            vendor: "Acme".to_owned(),
+            kind: "effect".to_owned(),
+            disabled: true,
+        };
+        let settings = Settings {
+            plugin_status: vec![class_entry.clone()],
+            ..Settings::default()
+        };
+        save_to(&path, &settings).expect("写设置必须成功");
+        let text = std::fs::read_to_string(&path).expect("读设置");
+        assert!(
+            text.contains("\"plugin_status\""),
+            "禁用表必须落 plugin_status 键: {text}"
+        );
+        assert_eq!(load_from(&path), settings, "禁用表必须原样读回");
+        // 模块级禁用覆盖同路径的类级条目，避免 UI 出现两行。
+        let module_entry = PluginStatusEntry {
+            class_id: String::new(),
+            class_name: String::new(),
+            kind: "unknown".to_owned(),
+            ..class_entry.clone()
+        };
+        let mut list = vec![class_entry.clone()];
+        apply_plugin_status(&mut list, &module_entry, true);
+        assert_eq!(list, vec![module_entry.clone()]);
+        // 解除只按同键删；别的路径/类不受影响。
+        apply_plugin_status(&mut list, &module_entry, false);
+        assert!(list.is_empty());
+        // 坏条目丢弃，不让设置文件把扫描器污染成空路径。
+        let raw = serde_json::json!({
+            "plugin_status": [
+                {"path": "  ", "class_id": "AA"},
+                {"class_id": "BB"},
+                {"path": "/ok.vst3", "class_id": "cc", "disabled": false},
+                {"path": "/ok2.vst3", "class_id": "DD", "disabled": true}
+            ]
+        });
+        let parsed = parse_plugin_status(&raw);
+        assert_eq!(parsed.len(), 1, "只保留路径非空且 disabled=true 的条目");
+        assert_eq!(parsed[0].path, "/ok2.vst3");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2334,7 +2610,7 @@ mod tests {
     }
 
     /// T-FIX-432：中文态渲染与 299 原文逐字相同 —— 五种模板全钉死，
-    /// 七种事项各钉一条（其余事项只钉称呼，模板共用同一条）。
+    /// 八种事项各钉一条（其余事项只钉称呼，模板共用同一条）。
     #[test]
     fn settings_warning_chinese_rendering_matches_t_fix_299_wording() {
         let error = "拒绝访问";
@@ -2391,7 +2667,7 @@ mod tests {
             lock.message_in(Language::ZhCn),
             "设置文件加锁失败（/home/u/.config/yeban/settings.json），本次读取未执行最近清单清理：拒绝访问"
         );
-        // 七种事项的中文称呼逐一钉死（模板共用写回失败那条）。
+        // 八种事项的中文称呼逐一钉死（模板共用写回失败那条）。
         let subjects = [
             (SaveFailureSubject::Language, "语言选择"),
             (SaveFailureSubject::RecentProjects, "最近工程清单"),
@@ -2400,6 +2676,7 @@ mod tests {
             (SaveFailureSubject::FollowMode, "跟随模式"),
             (SaveFailureSubject::WindowLayout, "窗口布局"),
             (SaveFailureSubject::HelpStateFold, "帮助状态折入"),
+            (SaveFailureSubject::PluginStatus, "插件禁用表"),
         ];
         for (subject, label) in subjects {
             let warning = SettingsWarning::SaveFailure {
@@ -2603,6 +2880,7 @@ mod tests {
             audio_input_device: None,
             scroll_in_play: false,
             smart_download: None,
+            plugin_status: Vec::new(),
         };
         save_to(&path, &settings).expect("临时目录写设置必须成功");
         let text = std::fs::read_to_string(&path).expect("刚写的文件必须能读");
@@ -2847,6 +3125,7 @@ mod tests {
             audio_input_device: None,
             scroll_in_play: false,
             smart_download: None,
+            plugin_status: Vec::new(),
         };
         save_to(&path, &initial).expect("写初始设置");
         // 改语言（save_language 的读-改-写形态）。

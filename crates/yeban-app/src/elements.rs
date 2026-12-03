@@ -5671,6 +5671,7 @@ mod tests {
         // T-FIX-83：插件扫描结果与 ARA 会话表的行模板。行来自运行时扫描 / 绑定结果，
         // 静态注册表不持插件数据 ⇒ 干净启动 0 行；扫描到插件或绑定会话后同一模板即实例化。
         ("plugin-row-", ""),
+        ("plugin-toggle-", ""),
         ("ara-session-row-", ""),
         // T-FIX-1046：SFZ Doctor 行级持久结果徽标。模板是**单段**
         // （`"sound-library-doctor-result" + i`）。注册表由**工程投影**实例化，而

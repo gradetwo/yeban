@@ -23,6 +23,7 @@ use yeban_plugin_host::{Host, PluginInstance, PluginKind, PluginState, ScanScope
 
 use crate::cli::Language;
 use crate::save::write_file_atomically;
+use crate::settings::{self, PluginStatusEntry};
 
 /// ARA 会话同时存活的上限；与 MCP `MAX_ARA_SESSIONS` 同一个数。
 pub const MAX_ARA_SESSIONS: usize = 64;
@@ -148,6 +149,9 @@ pub struct PluginRow {
     pub error: Option<String>,
     /// 模块是否带 ARA factory。
     pub ara: bool,
+    /// T-FIX-2002209：用户在设置里禁用/忽略本插件（模块级或类级）。
+    /// 禁用行是合成的保留行，可重新启用；不计入可用或失败。
+    pub disabled: bool,
 }
 
 impl PluginRow {
@@ -243,6 +247,20 @@ impl PluginRow {
     #[must_use]
     pub fn state_in(&self, lang: Language) -> String {
         use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+        if self.disabled {
+            return match lang {
+                ZhCn => "已禁用",
+                EnUs => "Disabled",
+                FrFr => "Désactivé",
+                EsEs => "Desactivado",
+                PtBr => "Desativado",
+                JaJp => "無効",
+                KoKr => "비활성화됨",
+                RuRu => "Отключено",
+                DeDe => "Deaktiviert",
+            }
+            .to_owned();
+        }
         if self.usable {
             return match lang {
                 ZhCn => "可用",
@@ -320,6 +338,8 @@ pub struct ScanReport {
     pub failed: usize,
     /// 控制器／兼容类跳过行数（T-FIX-819）。
     pub skipped: usize,
+    /// 用户禁用/忽略的插件行数（T-FIX-2002209）；不计入失败。
+    pub disabled: usize,
     /// 扫描覆盖范围（T-FIX-817）：0 行时用它给出“扫了哪里”的响亮提示。
     pub scope: ScanScope,
     /// GUI 额外目录里**不存在**的路径（T-FIX-2003169）：即使默认路径解析出插件，
@@ -332,14 +352,22 @@ impl ScanReport {
     /// 控制器／兼容类单列 [`Self::skipped`]（T-FIX-819）。
     #[must_use]
     pub fn from_rows(rows: Vec<PluginRow>, scope: ScanScope) -> Self {
-        let usable = rows.iter().filter(|row| row.usable).count();
-        let skipped = rows.iter().filter(|row| row.skipped).count();
-        let failed = rows.len().saturating_sub(usable + skipped);
+        let usable = rows
+            .iter()
+            .filter(|row| row.usable && !row.disabled)
+            .count();
+        let skipped = rows
+            .iter()
+            .filter(|row| row.skipped && !row.disabled)
+            .count();
+        let disabled = rows.iter().filter(|row| row.disabled).count();
+        let failed = rows.len().saturating_sub(usable + skipped + disabled);
         Self {
             rows,
             usable,
             failed,
             skipped,
+            disabled,
             scope,
             missing_roots: Vec::new(),
         }
@@ -349,7 +377,16 @@ impl ScanReport {
     /// 任何不存在的额外扫描路径都逐条点名（默认不能静默）。
     #[must_use]
     pub fn status_text(&self) -> String {
-        let base = if self.skipped == 0 {
+        let base = if self.disabled > 0 {
+            format!(
+                "扫描 {} 个类：{} 可用，{} 失败，{} 跳过（控制器／兼容类），{} 已禁用",
+                self.rows.len(),
+                self.usable,
+                self.failed,
+                self.skipped,
+                self.disabled
+            )
+        } else if self.skipped == 0 {
             format!(
                 "扫描 {} 个类：{} 可用，{} 失败",
                 self.rows.len(),
@@ -389,8 +426,11 @@ impl ScanReport {
 /// 失败口径与 [`ScanReport::from_rows`] 一致：`!usable && !skipped`。只调整顺序，
 /// 不改行内容与计数；`sort_by_key` 是稳定排序，失败行之间、非失败行之间都保持
 /// 扫描原顺序（界面不跳位）。
+///
+/// T-FIX-2002209：已禁用行不参与失败置顶 —— 它们是用户状态行，留在最后
+/// （原补丁的“禁用行放在最后”）；否则每次扫描都会把禁用行顶到第一屏。
 pub fn prioritize_failed_rows(rows: &mut [PluginRow]) {
-    rows.sort_by_key(|row| row.usable || row.skipped);
+    rows.sort_by_key(|row| row.usable || row.skipped || row.disabled);
 }
 
 /// 同一 `class_id` 的多行按此规则塌成一行（纯函数，红对照可先红）。
@@ -412,6 +452,12 @@ pub fn dedup_rows_by_class_id(rows: Vec<PluginRow>) -> Vec<PluginRow> {
     for row in rows {
         if row.class_id.is_empty() {
             // 模块级失败无身份 ⇒ 各自保留（按 path 区分）。
+            out.push(row);
+            continue;
+        }
+        if row.disabled {
+            // T-FIX-2002209：合成的“已禁用”行不是扫描产物，不能塌进失败行
+            // （否则同 classId 的失败行会把它吞掉、重新启用入口就没了）。
             out.push(row);
             continue;
         }
@@ -489,9 +535,16 @@ impl PluginFailureLedger {
 
     /// 用一次扫描结果更新台账：失败 `crash_count+1`，成功归零。
     /// 返回更新后的台账（不可变风格，便于判据直接比对）。
+    ///
+    /// T-FIX-2002209：合成的“已禁用”行不是扫描结果 —— 它没有被探针过，
+    /// 不能记成失败（否则用户一禁用，台账里该类的 crash_count 就每扫一次
+    /// 涨一次）。禁用行跳过，台账只记真实探针结果。
     #[must_use]
     pub fn updated_from(mut self, rows: &[PluginRow]) -> Self {
         for row in rows {
+            if row.disabled {
+                continue;
+            }
             if row.class_id.is_empty() {
                 continue;
             }
@@ -540,7 +593,8 @@ pub fn scan(extra_paths: &str) -> ScanReport {
             paths.push(root);
         }
     }
-    let report = scan_paths(&paths);
+    let blacklist = settings::plugin_status();
+    let report = scan_paths_with_blacklist(&paths, &blacklist);
     // T-FIX-2003169：只点名 GUI 额外目录里不存在的路径（默认路径中的空目录
     // 是平台常态，不为它们刷屏）；即使默认路径已解析出插件也要报。
     let missing_roots: Vec<PathBuf> = extra_roots
@@ -567,11 +621,56 @@ pub fn scan(extra_paths: &str) -> ScanReport {
 ///
 /// 生产入口 [`scan`] 负责合并默认搜索路径与 GUI 的额外目录；单元测试用本函数
 /// 只扫临时目录，避免开发机默认路径下的真插件把行数断言污染成偶发失败。
+#[cfg(test)]
 fn scan_paths(paths: &[PathBuf]) -> ScanReport {
-    let (descriptors, scope) = Host::scan_with_scope(paths);
+    scan_paths_with_blacklist(paths, &[])
+}
+
+/// 某条类级记录是否命中一个具体类（T-FIX-2002209；纯函数）。
+///
+/// 模块级记录（`class_id` 为空）不在这里匹配：它走 Host 的路径跳过。
+fn class_is_disabled(blacklist: &[PluginStatusEntry], path: &str, class_id: &str) -> bool {
+    blacklist.iter().any(|entry| {
+        entry.disabled
+            && entry.path == path
+            && !entry.class_id.is_empty()
+            && entry.class_id.eq_ignore_ascii_case(class_id)
+    })
+}
+
+/// 同路径是否有类级禁用（模块级失败行要让位给合成禁用行）。
+fn any_class_disabled_on_path(blacklist: &[PluginStatusEntry], path: &str) -> bool {
+    blacklist
+        .iter()
+        .any(|entry| entry.disabled && !entry.class_id.is_empty() && entry.path == path)
+}
+
+/// 扫描给定路径并应用插件禁用表（T-FIX-2002209）。
+///
+/// 规则：
+/// - `class_id` 为空的条目是**模块级禁用**：把路径交给
+///   [`Host::scan_with_scope_skipping`]，在候选 dlopen/探针前剔除；
+/// - `class_id` 非空的条目是**类级禁用**：模块仍要加载才能知道类，但该类
+///   行从结果中过滤，最后补一条合成“已禁用”行供重新启用。
+///
+/// 合成的禁用行不依赖本次扫描成功：即使插件包已删除/路径已失效，用户仍能看到
+/// 自己禁用过什么并取消禁用。
+fn scan_paths_with_blacklist(paths: &[PathBuf], blacklist: &[PluginStatusEntry]) -> ScanReport {
+    let skip_paths: Vec<String> = blacklist
+        .iter()
+        .filter(|entry| entry.disabled && entry.class_id.is_empty())
+        .map(|entry| entry.path.clone())
+        .collect();
+    let (descriptors, scope) = Host::scan_with_scope_skipping(paths, &skip_paths);
     let mut rows = Vec::new();
     for descriptor in descriptors {
         if descriptor.classes.is_empty() {
+            // 模块级失败行也不能绕过类级过滤：同路径只要有一条类级禁用，
+            // 保留模块失败行反而会让用户以为仍会重扫失败。
+            let class_level_disabled = any_class_disabled_on_path(blacklist, &descriptor.path);
+            if class_level_disabled {
+                continue;
+            }
             rows.push(PluginRow {
                 path: descriptor.path,
                 vendor: descriptor.vendor,
@@ -582,15 +681,21 @@ fn scan_paths(paths: &[PathBuf]) -> ScanReport {
                 skipped: false,
                 error: descriptor.error,
                 ara: descriptor.ara.is_some(),
+                disabled: false,
             });
             continue;
         }
         for class in descriptor.classes {
+            let class_id = tuid_hex(&class.id);
+            let class_disabled = class_is_disabled(blacklist, &descriptor.path, &class_id);
+            if class_disabled {
+                continue;
+            }
             rows.push(PluginRow {
                 path: descriptor.path.clone(),
                 vendor: descriptor.vendor.clone(),
                 class_name: class.name,
-                class_id: tuid_hex(&class.id),
+                class_id,
                 kind: match class.kind {
                     PluginKind::Instrument => "instrument",
                     PluginKind::Effect => "effect",
@@ -601,8 +706,24 @@ fn scan_paths(paths: &[PathBuf]) -> ScanReport {
                 skipped: class.non_component,
                 error: class.error,
                 ara: descriptor.ara.is_some(),
+                disabled: false,
             });
         }
+    }
+    // 禁用行放在最后：它们不是本次扫描产物，但必须是可操作、可恢复的。
+    for entry in blacklist.iter().filter(|entry| entry.disabled) {
+        rows.push(PluginRow {
+            path: entry.path.clone(),
+            vendor: entry.vendor.clone(),
+            class_name: entry.class_name.clone(),
+            class_id: entry.class_id.clone(),
+            kind: entry.kind.clone(),
+            usable: false,
+            skipped: false,
+            error: None,
+            ara: false,
+            disabled: true,
+        });
     }
     ScanReport::from_rows(rows, scope)
 }
@@ -1353,6 +1474,9 @@ mod tests {
             skipped: false,
             error: error.map(str::to_owned),
             ara: false,
+            // T-FIX-2002209：本夹具的行默认未禁用（2002208 时代的 helper，
+            // 原补丁基线之后才有 disabled 字段）。
+            disabled: false,
         }
     }
 
@@ -1504,6 +1628,85 @@ mod tests {
         );
     }
 
+    /// T-FIX-2002209：模块级禁用必须在扫描前跳过坏包，结果只留一条合成
+    /// “已禁用”行（红对照：未应用禁用表时同一夹具是失败行）。
+    #[test]
+    fn module_level_disable_skips_the_broken_bundle_before_probe() {
+        let dir = temp_dir("disabled-module");
+        let broken = dir.join("Broken.vst3");
+        std::fs::write(&broken, b"not a real vst3").expect("假插件");
+        let path = broken.display().to_string();
+        let entry = PluginStatusEntry {
+            path,
+            class_id: String::new(),
+            class_name: String::new(),
+            vendor: String::new(),
+            kind: "unknown".to_owned(),
+            disabled: true,
+        };
+        // 红对照：不加禁用表时，同一个包必定是失败行。
+        let red = scan_paths(std::slice::from_ref(&dir));
+        assert_eq!(red.rows.len(), 1);
+        assert_eq!(red.failed, 1, "修复前必须能复现坏包失败");
+        let green = scan_paths_with_blacklist(std::slice::from_ref(&dir), &[entry]);
+        assert_eq!(green.rows.len(), 1, "禁用后只留合成禁用行");
+        assert!(green.rows[0].disabled, "行必须是禁用态");
+        assert!(green.rows[0].error.is_none(), "禁用行不再带上次失败原文");
+        assert_eq!(green.failed, 0, "禁用不得计成失败");
+        assert_eq!(green.disabled, 1);
+        assert_eq!(green.rows[0].state(), "已禁用");
+        assert!(
+            green.status_text().ends_with("1 已禁用"),
+            "{}",
+            green.status_text()
+        );
+    }
+
+    /// T-FIX-2002209：类级记录按 `path + class_id`（大小写不敏感）匹配；
+    /// 模块级记录不参与类级匹配。
+    #[test]
+    fn class_level_disable_matches_path_and_class_id() {
+        let class = PluginStatusEntry {
+            path: "/plugins/Acme.vst3".to_owned(),
+            class_id: "ABCD".to_owned(),
+            class_name: "Acme".to_owned(),
+            vendor: "Acme".to_owned(),
+            kind: "effect".to_owned(),
+            disabled: true,
+        };
+        assert!(class_is_disabled(
+            std::slice::from_ref(&class),
+            "/plugins/Acme.vst3",
+            "abcd"
+        ));
+        assert!(!class_is_disabled(
+            std::slice::from_ref(&class),
+            "/plugins/Other.vst3",
+            "abcd"
+        ));
+        assert!(!class_is_disabled(
+            std::slice::from_ref(&class),
+            "/plugins/Acme.vst3",
+            "0000"
+        ));
+        let module = PluginStatusEntry {
+            class_id: String::new(),
+            ..class
+        };
+        assert!(
+            !class_is_disabled(std::slice::from_ref(&module), "/plugins/Acme.vst3", ""),
+            "模块级禁用只走 Host 路径跳过"
+        );
+        assert!(any_class_disabled_on_path(
+            &[PluginStatusEntry {
+                path: "/plugins/Acme.vst3".to_owned(),
+                class_id: "ABCD".to_owned(),
+                ..module
+            }],
+            "/plugins/Acme.vst3"
+        ));
+    }
+
     #[test]
     fn scan_summary_keeps_skipped_non_component_classes_out_of_failures() {
         let mut rows = Vec::new();
@@ -1518,6 +1721,7 @@ mod tests {
                 skipped: false,
                 error: Some(format!("createInstance failed #{index}")),
                 ara: false,
+                disabled: false,
             });
         }
         for index in 0..12 {
@@ -1531,6 +1735,7 @@ mod tests {
                 skipped: true,
                 error: Some("控制器／兼容类：不作组件实例化（VST3 正常现象）".to_owned()),
                 ara: false,
+                disabled: false,
             });
         }
         let report = ScanReport::from_rows(rows, ScanScope::default());
@@ -1566,6 +1771,7 @@ mod tests {
             skipped: false,
             error: None,
             ara: true,
+            disabled: false,
         };
         assert_eq!(row.meta_in(ZhCn), "Acme · 乐器 · ARA");
         assert_eq!(row.meta_in(EnUs), "Acme · Instrument · ARA");
@@ -1577,6 +1783,13 @@ mod tests {
             ..row.clone()
         };
         assert_eq!(broken.state_in(EnUs), "Failed: probe failed");
+        let disabled = PluginRow {
+            disabled: true,
+            error: None,
+            ..row.clone()
+        };
+        assert_eq!(disabled.state_in(ZhCn), "已禁用");
+        assert_eq!(disabled.state_in(EnUs), "Disabled");
         for lang in Language::ALL {
             assert!(!plugin_registration_note_in(lang).is_empty());
             assert!(!plugin_crash_risk_note_in(lang).is_empty());
