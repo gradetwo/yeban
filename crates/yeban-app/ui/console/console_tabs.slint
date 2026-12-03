@@ -228,6 +228,7 @@ export component ConsoleTabs inherits Rectangle {
     callback mixer-pan-grab(int, length);
     callback mixer-pan-drag(int, length);
     callback mixer-pan-release(int);
+    callback mixer-pan-a11y-set-value(int, float);
     // ⭐ **双击复位**（推子 → `0 dB`、声相 → 中央）：与上面六条手势同族、同一条纪律 ——
     // 本组件只上抛，⛔ 换算、⛔ 提交（落点 `host::wire_mixer_edit` 的 `on_*_reset`）。
     callback mixer-fader-reset(int);
@@ -343,6 +344,8 @@ export component ConsoleTabs inherits Rectangle {
     // ⭐ 主控的**双击复位**（推子 → `0 dB`、声相 → 中央）：同样只上抛。
     callback mixer-master-fader-reset();
     callback mixer-master-pan-reset();
+    // UIA SetValue：主控声相已可读，这一格补上写入口（百分比 -100..100）。
+    callback mixer-master-pan-a11y-set-value(float);
 
     min-height: 32px;
     background: Tokens.bg-panel;
@@ -567,6 +570,9 @@ export component ConsoleTabs inherits Rectangle {
         mixer-pan-release(index) => {
             root.mixer-pan-release(index);
         }
+        mixer-pan-a11y-set-value(index, value) => {
+            root.mixer-pan-a11y-set-value(index, value);
+        }
         // **双击复位**：同样只上抛（宿主 `host::wire_mixer_edit` 的 `on_*_reset` 是唯一落点）。
         mixer-fader-reset(index) => {
             root.mixer-fader-reset(index);
@@ -645,6 +651,9 @@ export component ConsoleTabs inherits Rectangle {
         }
         mixer-master-pan-release() => {
             root.mixer-master-pan-release();
+        }
+        mixer-master-pan-a11y-set-value(value) => {
+            root.mixer-master-pan-a11y-set-value(value);
         }
         // 主控的**双击复位**：同样只上抛、**不带下标**（身份由宿主从权威工程取）。
         mixer-master-fader-reset() => {

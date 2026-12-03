@@ -215,6 +215,7 @@ export component UnifiedLowerDock inherits Rectangle {
     callback mixer-pan-drag(int, length);
     callback mixer-pan-release(int);
     callback mixer-pan-reset(int);
+    callback mixer-pan-a11y-set-value(int, float);
     callback mixer-master-fader-grab(length);
     callback mixer-master-fader-drag(length);
     callback mixer-master-fader-release();
@@ -2442,6 +2443,11 @@ export component UnifiedLowerDock inherits Rectangle {
                                     accessible-value-maximum: 100;
                                     accessible-value-step: 1;
                                     accessible-value: "PAN " + trk.pan;
+                                    accessible-action-set-value(v) => {
+                                        if v.is-float() {
+                                            root.mixer-pan-a11y-set-value(trk.id - 1, v.to-float());
+                                        }
+                                    }
                                     accessible-action-default => { root.mixer-pan-reset(trk.id - 1); }
                                     Text {
                                         text: "PAN " + trk.pan;

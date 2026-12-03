@@ -1517,12 +1517,14 @@ export component MainWindow inherits Window {
     callback mixer-master-pan-grab(length);
     callback mixer-master-pan-release();
     callback mixer-master-pan-reset();
+    callback mixer-master-pan-a11y-set-value(float);
     callback mixer-master-solo-toggle();
     callback mixer-mute-toggle(int);
     callback mixer-pan-drag(int, length);
     callback mixer-pan-grab(int, length);
     callback mixer-pan-release(int);
     callback mixer-pan-reset(int);
+    callback mixer-pan-a11y-set-value(int, float);
     callback mixer-sampler-browse(int);
     callback mixer-sampler-clear(int);
     callback mixer-sampler-octave-step(int, int);
@@ -3120,6 +3122,7 @@ export component MainWindow inherits Window {
                 mixer-pan-drag(idx, x) => { root.mixer-pan-drag(idx, x); }
                 mixer-pan-release(idx) => { root.mixer-pan-release(idx); }
                 mixer-pan-reset(idx) => { root.mixer-pan-reset(idx); }
+                mixer-pan-a11y-set-value(idx, value) => { root.mixer-pan-a11y-set-value(idx, value); }
                 mixer-master-fader-grab(y) => { root.mixer-master-fader-grab(y); }
                 mixer-master-fader-drag(y) => { root.mixer-master-fader-drag(y); }
                 mixer-master-fader-release() => { root.mixer-master-fader-release(); }

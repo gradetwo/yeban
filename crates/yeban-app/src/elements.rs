@@ -6470,6 +6470,82 @@ mod tests {
         }
     }
 
+    /// 判据（T-FIX-2005324）：混音台声相不仅**读得回**（`accessible-value`），还必须
+    /// 有 UIA `SetValue` 写入口 —— Slider 语义 + `accessible-action-set-value` +
+    /// 逐层回调链 + 宿主唯一提交点 `commit_mixer_pan`。
+    ///
+    /// 红对照：删掉 `lower_dock.slint` / `console/mixer_console.slint` 任一处的
+    /// `accessible-action-set-value`，本判据立刻红；删掉 `host.rs` 的
+    /// `on_mixer_pan_a11y_set_value` 也会红。
+    #[test]
+    fn mixer_pans_expose_accessible_set_value_and_share_the_gesture_commit() {
+        let ui = ui_dir();
+        let lower = decode_bom(
+            &std::fs::read_to_string(ui.join("lower_dock.slint"))
+                .expect("读取 lower_dock.slint 失败"),
+        );
+        let mixer = decode_bom(
+            &std::fs::read_to_string(ui.join("console/mixer_console.slint"))
+                .expect("读取 mixer_console.slint 失败"),
+        );
+        let tabs = decode_bom(
+            &std::fs::read_to_string(ui.join("console/console_tabs.slint"))
+                .expect("读取 console_tabs.slint 失败"),
+        );
+        let app = decode_bom(
+            &std::fs::read_to_string(ui.join("app.slint")).expect("读取 app.slint 失败"),
+        );
+        let host =
+            std::fs::read_to_string(ui_dir().join("../src/host.rs")).expect("读取 host.rs 失败");
+
+        let lower_code = code_only(&lower);
+        assert!(
+            lower_code.contains("accessible-action-set-value"),
+            "下坞声相缺少 `accessible-action-set-value` ⇒ 没有 UIA 写入口"
+        );
+        assert!(
+            lower_code.contains("root.mixer-pan-a11y-set-value(trk.id - 1"),
+            "下坞声相的写值必须落到既有 `mixer-pan-a11y-set-value` 回调"
+        );
+        assert!(
+            lower_code.contains("\"track-\" + (trk.id - 1) + \"-pan\""),
+            "下坞声相的语义 id 必须保持 `track-{{i}}-pan`"
+        );
+
+        let mixer_code = code_only(&mixer);
+        for needle in [
+            "accessible-action-set-value",
+            "mixer-pan-a11y-set-value(track_index",
+            "mixer-master-pan-a11y-set-value",
+        ] {
+            assert!(
+                mixer_code.contains(needle),
+                "console/mixer_console.slint 缺少 `{needle}` ⇒ 声相没有 UIA 写入口"
+            );
+        }
+        assert!(
+            code_only(&tabs).contains("mixer-pan-a11y-set-value"),
+            "console_tabs.slint 没有透传声相写值回调"
+        );
+        assert!(
+            code_only(&app).contains("callback mixer-pan-a11y-set-value(int, float)"),
+            "app.slint 没有声明声相写值根回调"
+        );
+
+        let host_code = code_only(&host);
+        for needle in [
+            "on_mixer_pan_a11y_set_value",
+            "on_mixer_master_pan_a11y_set_value",
+            "fn commit_mixer_pan",
+            "pan_from_set_value",
+        ] {
+            assert!(
+                host_code.contains(needle),
+                "host.rs 缺少 `{needle}` ⇒ 声相写值没有落到唯一提交点"
+            );
+        }
+    }
+
     #[test]
     fn dump_lines_reproduce_the_registry() {
         let registry = registry();

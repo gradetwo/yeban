@@ -3991,6 +3991,20 @@ pub fn dragged_pan(start_pan: f32, delta_px: f32) -> f32 {
     (start + delta_px / MIXER_PAN_TRAVEL_PX * 2.0).clamp(-1.0, 1.0)
 }
 
+/// 声相 UIA `SetValue` 的纯函数：百分比（`-100..=100`，与 `accessible-value-minimum/
+/// maximum` 同一量程）→ 归一化声相（`-1.0..=1.0`）。
+///
+/// - 非有限值 ⇒ `None`（调用方响亮拒绝，一个字节都不写）；
+/// - 越界按量程夹紧（与拖动收尾的 [`dragged_pan`] 同一个值域）；
+/// - `0` ⇒ 位级 `+0.0`（居中），与双击复位同一条口径。
+#[must_use]
+pub fn pan_from_set_value(value: f32) -> Option<f32> {
+    if !value.is_finite() {
+        return None;
+    }
+    Some((value / 100.0).clamp(-1.0, 1.0))
+}
+
 /// 声相 `f32` → 千分之一整数（**唯一**口径，与投影同源：`bridge.rs:2093`）。
 fn pan_millis_of(pan: f32) -> i32 {
     (f64::from(pan) * 1000.0).round() as i32
@@ -4447,6 +4461,68 @@ fn commit_mixer_fader_volume(
     true
 }
 
+/// 拖动收尾与 UIA `SetValue` 共用的**单次声相提交**（唯一工程写入路径）。
+///
+/// - `old_pan` 来自权威工程（手势起点或 [`mixer_track_state`]），`new_pan` 已由
+///   调用方 clamp；`old == new`（位相等）⇒ 不提交空编辑；
+/// - 落点 = `Op::SetParam { AutomationTarget::TrackPan }`，与鼠标拖动收尾逐字同一条；
+/// - 播放中且目标是通道条时，按既有规则追加 automation touch 记录；主控不追加；
+/// - 返回 `false` = 控制面拒绝/工程关闭（已打 stderr，不静默）。
+fn commit_mixer_pan(
+    ui: &MainWindow,
+    port: &UndoPort,
+    target: &MixerTarget,
+    old_pan: f32,
+    new_pan: f32,
+    commit_label: &str,
+    reject_label: &str,
+) -> bool {
+    if old_pan.to_bits() == new_pan.to_bits() {
+        return true;
+    }
+    let track_id = match target {
+        MixerTarget::Track { track_id, .. } | MixerTarget::Master { track_id } => track_id,
+    };
+    let Ok(id) = track_id.parse::<yeban_model::EntityId>() else {
+        return false;
+    };
+    let automation_target = yeban_model::AutomationTarget::TrackPan { track_id: id };
+    let mut ops = vec![yeban_model::Op::SetParam {
+        target: automation_target,
+        old_val: old_pan,
+        new_val: new_pan,
+    }];
+    let mut is_auto_record = false;
+    if matches!(target, MixerTarget::Track { .. })
+        && let Some(project) = port.try_project()
+        && ui.get_playing()
+    {
+        let tick = playhead_tick(ui);
+        let auto_ops =
+            crate::bridge::record_automation_touch_ops(&project, &automation_target, tick, new_pan);
+        if !auto_ops.is_empty() {
+            ops.extend(auto_ops);
+            is_auto_record = true;
+        }
+    }
+    let res = if is_auto_record {
+        port.commit_ops_with_origin(
+            now_ms(),
+            yeban_model::OpOrigin::AutomationRecord,
+            "record automation: track pan",
+            ops,
+        )
+    } else {
+        port.commit_ops(now_ms(), commit_label, ops)
+    };
+    if res.is_err() {
+        report_rejected(ui, reject_label);
+        return false;
+    }
+    refresh_undo_window(ui, port, true);
+    true
+}
+
 /// **混音台写入面的接线**（唯一实现；`main.rs` 与 `live_surface` 调的是同一个函数）。
 ///
 /// 入口分四类：
@@ -4741,46 +4817,16 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
             // 提交的是 `drag` 算出来的那个 `f32`（位比较，理由同推子）。
             // 界面上那一格文本是它的函数（`pan_display(pan_millis_of(..))`），
             // 因此"用户看到的数"与"提交的数"不可能两说。
-            if last_pan.to_bits() == start_pan.to_bits() {
-                return;
-            }
-            let Ok(track_id) = track_id.parse::<yeban_model::EntityId>() else {
-                return;
-            };
-            let target = yeban_model::AutomationTarget::TrackPan { track_id };
-            let op = yeban_model::Op::SetParam {
-                target,
-                old_val: start_pan,
-                new_val: last_pan,
-            };
-            let mut ops = vec![op];
-            let mut is_auto_record = false;
-            if let Some(project) = port.try_project()
-                && ui.get_playing()
-            {
-                let tick = playhead_tick(&ui);
-                let auto_ops =
-                    crate::bridge::record_automation_touch_ops(&project, &target, tick, last_pan);
-                if !auto_ops.is_empty() {
-                    ops.extend(auto_ops);
-                    is_auto_record = true;
-                }
-            }
-            let res = if is_auto_record {
-                port.commit_ops_with_origin(
-                    now_ms(),
-                    yeban_model::OpOrigin::AutomationRecord,
-                    "record automation: track pan",
-                    ops,
-                )
-            } else {
-                port.commit_ops(now_ms(), "mixer: set track pan", ops)
-            };
-            if res.is_err() {
-                report_rejected(&ui, "声相调整");
-                return;
-            }
-            refresh_undo_window(&ui, &port, true);
+            let target = MixerTarget::Track { index, track_id };
+            commit_mixer_pan(
+                &ui,
+                &port,
+                &target,
+                start_pan,
+                last_pan,
+                "mixer: set track pan",
+                "声相调整",
+            );
         }
     });
 
@@ -4959,6 +5005,38 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
             );
         }
     });
+    // UIA `SetValue`：声相（百分比 -100..100）→ 归一化声相 → 与拖动收尾同一个
+    // [`commit_mixer_pan`]。⛔ 不新增第二条声相写入路径。
+    ui.on_mixer_pan_a11y_set_value({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |index, value| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(track_id) = track_id_at(&ui, index) else {
+                return;
+            };
+            let Some(state) = mixer_track_state(&port, &track_id) else {
+                return;
+            };
+            let Some(next_pan) = pan_from_set_value(value) else {
+                report_rejected(&ui, "声相设置");
+                return;
+            };
+            let target = MixerTarget::Track { index, track_id };
+            commit_mixer_pan(
+                &ui,
+                &port,
+                &target,
+                state.pan,
+                next_pan,
+                "mixer: set track pan",
+                "声相设置",
+            );
+        }
+    });
     ui.on_mixer_master_fader_a11y_step({
         let weak = weak.clone();
         let port = Rc::clone(port);
@@ -5018,6 +5096,38 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
 
     // ---------------------------------------------------------------- 主控声相
+    // UIA `SetValue`：主控声相同款；身份从权威工程取（`master_track_id`），
+    // 提交落点与拖动收尾同一个 [`commit_mixer_pan`]。
+    ui.on_mixer_master_pan_a11y_set_value({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |value| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(track_id) = master_track_id(&port) else {
+                return;
+            };
+            let Some(state) = mixer_track_state(&port, &track_id) else {
+                return;
+            };
+            let Some(next_pan) = pan_from_set_value(value) else {
+                report_rejected(&ui, "主控声相设置");
+                return;
+            };
+            let target = MixerTarget::Master { track_id };
+            commit_mixer_pan(
+                &ui,
+                &port,
+                &target,
+                state.pan,
+                next_pan,
+                "mixer: set master pan",
+                "主控声相设置",
+            );
+        }
+    });
     ui.on_mixer_master_pan_grab({
         let weak = weak.clone();
         let gesture = Rc::clone(&gesture);
@@ -5109,25 +5219,16 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
             if !moved {
                 return;
             }
-            if last_pan.to_bits() == start_pan.to_bits() {
-                return;
-            }
-            let Ok(track_id) = track_id.parse::<yeban_model::EntityId>() else {
-                return;
-            };
-            let op = yeban_model::Op::SetParam {
-                target: yeban_model::AutomationTarget::TrackPan { track_id },
-                old_val: start_pan,
-                new_val: last_pan,
-            };
-            if port
-                .commit_ops(now_ms(), "mixer: set master pan", vec![op])
-                .is_err()
-            {
-                report_rejected(&ui, "主控声相调整");
-                return;
-            }
-            refresh_undo_window(&ui, &port, true);
+            let target = MixerTarget::Master { track_id };
+            commit_mixer_pan(
+                &ui,
+                &port,
+                &target,
+                start_pan,
+                last_pan,
+                "mixer: set master pan",
+                "主控声相调整",
+            );
         }
     });
 
@@ -44695,6 +44796,30 @@ mod tests {
         // 起点越界（模型不该给，但投影不假设输入可信）：先夹再施加位移。
         assert_eq!(dragged_pan(5.0, 0.0), 1.0);
         assert_eq!(dragged_pan(-5.0, 0.0), -1.0);
+    }
+
+    /// 判据（T-FIX-2005324）：UIA `SetValue` 的百分比 → 归一化声相。
+    ///
+    /// 红对照：若把换算改成直接把 UIA 数值当归一化值（`value` 而不是 `value/100`），
+    /// 前两条断言立刻红；若 `NaN` 被放行，最后一条红。
+    #[test]
+    fn pan_set_value_is_percent_and_rejects_non_finite() {
+        use super::pan_from_set_value;
+
+        assert_eq!(
+            pan_from_set_value(0.0).map(f32::to_bits),
+            Some(0.0_f32.to_bits())
+        );
+        assert_eq!(pan_from_set_value(50.0), Some(0.5));
+        assert_eq!(pan_from_set_value(-50.0), Some(-0.5));
+        assert_eq!(pan_from_set_value(100.0), Some(1.0));
+        assert_eq!(pan_from_set_value(-100.0), Some(-1.0));
+        // 越界夹紧到滑块量程端点。
+        assert_eq!(pan_from_set_value(500.0), Some(1.0));
+        assert_eq!(pan_from_set_value(-500.0), Some(-1.0));
+        assert_eq!(pan_from_set_value(f32::NAN), None);
+        assert_eq!(pan_from_set_value(f32::INFINITY), None);
+        assert_eq!(pan_from_set_value(f32::NEG_INFINITY), None);
     }
 
     /// 判据（**主总线身份的取法**）：`master_track_id` 只认权威工程里非 nil、且真的在

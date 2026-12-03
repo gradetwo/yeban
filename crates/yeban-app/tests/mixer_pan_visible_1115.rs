@@ -119,3 +119,74 @@ fn mixer_pan_is_labelled_visible_inside_the_strip_and_draggable() {
         .expect("通道条几何");
     assert_eq!(strip_after.width, strip.width, "修复不得改变通道条宽度");
 }
+
+/// T-FIX-2005324 的同族判据（本切片新增）：活声相控件必须是一台**可写**滑块 ——
+/// UIA `SetValue` 的百分比（`-100..=100`，与 `accessible-value-minimum/maximum`
+/// 同一量程）必须换算成归一化声相并落到权威工程，且只提交**一步**撤销。
+#[test]
+fn mixer_pan_accepts_an_accessible_set_value_and_commits_once() {
+    use yeban_ui_test_port::inspect::{find_by_accessible_id, role_name};
+
+    let mut project = filled_project();
+    for track in project.tracks.values_mut() {
+        track.pan = 0.0;
+    }
+    let view = ViewState::from_project(&project).expect("演示工程必须能投影");
+    let scene = DemoScene::from_view(&view);
+    let mut port = LivePort::new(WINDOW, Permission::Interactive, None, || {
+        host::build_main_window_with_console_tab(&view, &scene, 1)
+    })
+    .expect("Tier-1 平台 + 混音台窗口");
+    let undo = std::rc::Rc::new(yeban_app::undo::UndoPort::new(
+        yeban_app::undo::UndoSession::open(
+            "<mixer-pan-5193>",
+            "yeban-app",
+            project.clone(),
+            1_700_000_000_000,
+        )
+        .expect("撤销会话必须能打开"),
+    ));
+    host::wire_mixer_edit(port.ui(), &undo);
+    port.window().capture().expect("渲染一帧");
+    port.refresh_tree(None).expect("抓混音台控件树");
+
+    let handle =
+        find_by_accessible_id(port.ui(), "track-0-pan").expect("活声相控件必须进入运行时控件树");
+    assert_eq!(
+        role_name(handle.accessible_role().expect("声相必须声明无障碍角色")),
+        "slider",
+        "声相的无障碍角色必须是 slider"
+    );
+
+    handle.set_accessible_value("50");
+    port.refresh_tree(None).expect("写值后重抓控件树");
+
+    let project = undo.try_project().expect("撤销端口必须持有权威工程");
+    let track_id = view.track_ids()[0].clone();
+    let id = track_id.parse().expect("轨道 id 必须是实体 id");
+    let pan = project
+        .tracks
+        .get(&id)
+        .map(|track| track.pan)
+        .expect("第 0 轨必须在工程里");
+    assert!(
+        (pan - 0.5).abs() < 1e-6,
+        "UIA SetValue `50` 必须落到工程 pan=+0.5，实得 {pan}"
+    );
+    assert_eq!(
+        undo.display().undoable,
+        1,
+        "一次 UIA 写值必须只提交一步撤销"
+    );
+
+    let after = port
+        .tree()
+        .find_by_id("track-0-pan")
+        .expect("写值后声相控件仍在活树")
+        .value
+        .clone();
+    assert!(
+        after.as_deref().is_some_and(|value| value.contains("R50")),
+        "写值后声相读数必须变成 R50，实得 {after:?}"
+    );
+}

@@ -122,6 +122,9 @@ export component MixerConsole inherits Rectangle {
     callback mixer-fader-a11y-step(int, int);
     callback mixer-fader-a11y-set-value(int, float);
     callback mixer-pan-reset(int);
+    // UIA SetValue：声相读回已存在（`accessible-value`，百分比量程 -100..100），
+    // 这一格补上写入口。数值换算 / 工程提交全在宿主，⛔ 不新开第二条声相路径。
+    callback mixer-pan-a11y-set-value(int, float);
     callback mixer-mute-toggle(int);
     callback mixer-solo-toggle(int);
     // ⭐ 主控通道条的静音 / 独奏（与上面两个同一条纪律，只是目标**不是下标**）。
@@ -251,6 +254,8 @@ export component MixerConsole inherits Rectangle {
     callback mixer-master-pan-grab(length);
     callback mixer-master-pan-drag(length);
     callback mixer-master-pan-release();
+    // UIA SetValue：主控声相同款（`accessible-value` 读回已存在，补写入口）。
+    callback mixer-master-pan-a11y-set-value(float);
 
     // ---- 由 src/host.rs 注入的**电平**数据 (60Hz 抽帧的结果) ----
     // `track-meter-peaks` / `track-meter-rmss` 是 `{:.1}` dBFS 文本（**已按 -120 下限钳位**，
@@ -660,6 +665,11 @@ export component MixerConsole inherits Rectangle {
                 accessible-value-maximum: 100;
                 accessible-value-step: 1;
                 accessible-value: root.track-pans[track_index];
+                accessible-action-set-value(v) => {
+                    if v.is-float() {
+                        root.mixer-pan-a11y-set-value(track_index, v.to-float());
+                    }
+                }
             }
 
             // 轨道色标 —— 与 arrangement 的 `track-{i}-color-swatch` 同源（同一个投影字段），
@@ -1160,6 +1170,11 @@ export component MixerConsole inherits Rectangle {
             accessible-value-maximum: 100;
             accessible-value-step: 1;
             accessible-value: root.master-pan;
+            accessible-action-set-value(v) => {
+                if v.is-float() {
+                    root.mixer-master-pan-a11y-set-value(v.to-float());
+                }
+            }
         }
 
         Rectangle {
