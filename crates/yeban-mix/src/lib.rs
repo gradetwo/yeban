@@ -350,6 +350,9 @@ struct StripEq {
     mid_gain: Option<f32>,
     mid_freq: Option<f32>,
     mid_q: Option<f32>,
+    mid2_gain: Option<f32>,
+    mid2_freq: Option<f32>,
+    mid2_q: Option<f32>,
     high_gain: Option<f32>,
     high_freq: Option<f32>,
 }
@@ -399,6 +402,18 @@ impl StripProjection {
             }
             "eq_mid_q" | "mid_q" => {
                 self.eq.mid_q = Some(value);
+                self.eq.seen = true;
+            }
+            "eq_mid2_gain" | "mid2_gain" => {
+                self.eq.mid2_gain = Some(value);
+                self.eq.seen = true;
+            }
+            "eq_mid2_freq" | "mid2_freq" => {
+                self.eq.mid2_freq = Some(value);
+                self.eq.seen = true;
+            }
+            "eq_mid2_q" | "mid2_q" => {
+                self.eq.mid2_q = Some(value);
                 self.eq.seen = true;
             }
             "eq_high_gain" | "high_gain" => {
@@ -509,6 +524,15 @@ impl StripProjection {
         }
         if let Some(value) = self.eq.mid_q {
             eq.mid_q = value;
+        }
+        if let Some(value) = self.eq.mid2_gain {
+            eq.mid2_gain = value;
+        }
+        if let Some(value) = self.eq.mid2_freq {
+            eq.mid2_freq = value;
+        }
+        if let Some(value) = self.eq.mid2_q {
+            eq.mid2_q = value;
         }
         if let Some(value) = self.eq.high_gain {
             eq.high_gain = value;

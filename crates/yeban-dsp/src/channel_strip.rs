@@ -466,6 +466,9 @@ impl ChannelStripParams {
             mid_gain: 0.0,
             mid_freq: 1000.0,
             mid_q: 0.9,
+            mid2_gain: 0.0,
+            mid2_freq: 3000.0,
+            mid2_q: 0.9,
             high_gain: 0.0,
             high_freq: 4000.0,
         },
@@ -1503,6 +1506,9 @@ fn sanitise_eq(params: EqParams) -> EqParams {
         mid_gain: clamp_or(params.mid_gain, -18.0, 18.0, 0.0),
         mid_freq: clamp_or(params.mid_freq, 200.0, 8000.0, 1000.0),
         mid_q: clamp_or(params.mid_q, 0.3, 6.0, 0.9),
+        mid2_gain: clamp_or(params.mid2_gain, -18.0, 18.0, 0.0),
+        mid2_freq: clamp_or(params.mid2_freq, 200.0, 8000.0, 3000.0),
+        mid2_q: clamp_or(params.mid2_q, 0.3, 6.0, 0.9),
         high_gain: clamp_or(params.high_gain, -18.0, 18.0, 0.0),
         high_freq: clamp_or(params.high_freq, 1000.0, 16000.0, 4000.0),
     }
@@ -1624,6 +1630,9 @@ mod tests {
                 mid_gain: -1.0e9,
                 mid_freq: 1.0e9,
                 mid_q: f32::NEG_INFINITY,
+                mid2_gain: -1.0e9,
+                mid2_freq: 1.0e9,
+                mid2_q: f32::NEG_INFINITY,
                 high_gain: 1.0e9,
                 high_freq: f32::NAN,
             },
@@ -1672,6 +1681,9 @@ mod tests {
         assert_eq!(p.eq.mid_gain, -18.0);
         assert_eq!(p.eq.mid_freq, 8000.0);
         assert_eq!(p.eq.mid_q, 0.9, "非有限 mid_q 取 shaping 的 fallback");
+        assert_eq!(p.eq.mid2_gain, -18.0);
+        assert_eq!(p.eq.mid2_freq, 8000.0);
+        assert_eq!(p.eq.mid2_q, 0.9, "非有限 mid2_q 取 shaping 的 fallback");
         assert_eq!(p.eq.high_gain, 18.0);
         assert_eq!(
             p.eq.high_freq, 4000.0,

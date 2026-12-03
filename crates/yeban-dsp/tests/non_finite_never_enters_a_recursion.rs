@@ -230,6 +230,9 @@ fn run_shaping_eq(hostile: f32) -> Vec<f32> {
         mid_gain: 6.0,
         mid_freq: 1_000.0,
         mid_q: 0.9,
+        mid2_gain: 6.0,
+        mid2_freq: 3_000.0,
+        mid2_q: 0.9,
         high_gain: 6.0,
         high_freq: 6_000.0,
     };

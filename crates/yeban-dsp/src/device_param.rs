@@ -13,7 +13,7 @@
 //!
 //! | 类型 | 内容 |
 //! | :--- | :--- |
-//! | [`StripField`] | 通道条 32 个可自动化字段（`61` 个拼写） |
+//! | [`StripField`] | 通道条 35 个可自动化字段（`67` 个拼写） |
 //! | [`TapeField`] | 磁带饱和与 wow/flutter 的 10 个标量字段（`20` 个拼写） |
 //! | [`ReverbField`] | Freeverb 的 6 个字段（`9` 个拼写；含类型档位与混响时间） |
 //! | [`ConvolutionField`] | 卷积混响的 4 个标量字段（`8` 个拼写；IR 形状不落点） |
@@ -102,6 +102,12 @@ pub enum StripField {
     EqMidFreq,
     /// EQ 中频 Q。`eq_mid_q` / `mid_q`。
     EqMidQ,
+    /// EQ 第二中频增益（dB，T-FIX-2005119：规范 §5.1 的 high-mid）。`eq_mid2_gain` / `mid2_gain`。
+    EqMid2Gain,
+    /// EQ 第二中频中心频率（Hz）。`eq_mid2_freq` / `mid2_freq`。
+    EqMid2Freq,
+    /// EQ 第二中频 Q。`eq_mid2_q` / `mid2_q`。
+    EqMid2Q,
     /// EQ 高频增益（dB）。`eq_high_gain` / `high_gain`。
     EqHighGain,
     /// EQ 高频转折频率（Hz）。`eq_high_freq` / `high_freq`。
@@ -170,6 +176,9 @@ impl StripField {
         Self::EqMidGain,
         Self::EqMidFreq,
         Self::EqMidQ,
+        Self::EqMid2Gain,
+        Self::EqMid2Freq,
+        Self::EqMid2Q,
         Self::EqHighGain,
         Self::EqHighFreq,
         Self::CutoffHz,
@@ -195,7 +204,7 @@ impl StripField {
         Self::MsMidFreqHz,
     ];
 
-    /// **全部拼写** → 字段（`61` 条；这是"哪个名字能落点"的**唯一**名字表）。
+    /// **全部拼写** → 字段（`67` 条；这是"哪个名字能落点"的**唯一**名字表）。
     ///
     /// 与 `yeban_render::inserts::StripProjection::apply` 的通道条分支逐字同集：7 个参数各有 2 个拼写，
     /// 两个增益各有 3 个，两个开关与 `cutoff_hz` 各 1 个；⭐ `#304` 起压缩的 8 个
@@ -221,6 +230,12 @@ impl StripField {
         ("mid_freq", Self::EqMidFreq),
         ("eq_mid_q", Self::EqMidQ),
         ("mid_q", Self::EqMidQ),
+        ("eq_mid2_gain", Self::EqMid2Gain),
+        ("mid2_gain", Self::EqMid2Gain),
+        ("eq_mid2_freq", Self::EqMid2Freq),
+        ("mid2_freq", Self::EqMid2Freq),
+        ("eq_mid2_q", Self::EqMid2Q),
+        ("mid2_q", Self::EqMid2Q),
         ("eq_high_gain", Self::EqHighGain),
         ("high_gain", Self::EqHighGain),
         ("eq_high_freq", Self::EqHighFreq),
@@ -296,6 +311,9 @@ impl StripField {
             Self::EqMidGain => "eq_mid_gain",
             Self::EqMidFreq => "eq_mid_freq",
             Self::EqMidQ => "eq_mid_q",
+            Self::EqMid2Gain => "eq_mid2_gain",
+            Self::EqMid2Freq => "eq_mid2_freq",
+            Self::EqMid2Q => "eq_mid2_q",
             Self::EqHighGain => "eq_high_gain",
             Self::EqHighFreq => "eq_high_freq",
             Self::CutoffHz => "cutoff_hz",
@@ -347,6 +365,9 @@ impl StripField {
             Self::EqMidGain => params.eq.mid_gain,
             Self::EqMidFreq => params.eq.mid_freq,
             Self::EqMidQ => params.eq.mid_q,
+            Self::EqMid2Gain => params.eq.mid2_gain,
+            Self::EqMid2Freq => params.eq.mid2_freq,
+            Self::EqMid2Q => params.eq.mid2_q,
             Self::EqHighGain => params.eq.high_gain,
             Self::EqHighFreq => params.eq.high_freq,
             Self::CutoffHz => params.filter.cutoff_hz,
@@ -389,6 +410,9 @@ impl StripField {
             Self::EqMidGain => params.eq.mid_gain = value,
             Self::EqMidFreq => params.eq.mid_freq = value,
             Self::EqMidQ => params.eq.mid_q = value,
+            Self::EqMid2Gain => params.eq.mid2_gain = value,
+            Self::EqMid2Freq => params.eq.mid2_freq = value,
+            Self::EqMid2Q => params.eq.mid2_q = value,
             Self::EqHighGain => params.eq.high_gain = value,
             Self::EqHighFreq => params.eq.high_freq = value,
             Self::CutoffHz => params.filter.cutoff_hz = value,

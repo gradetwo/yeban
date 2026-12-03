@@ -39,8 +39,8 @@
 //!
 //! - 只接 [`AutomationTarget::TrackVolume`]（含主总线）、[`AutomationTarget::SendGain`]、
 //!   [`AutomationTarget::TrackPan`] 与 [`AutomationTarget::DeviceParam`] 里**插入链能改的
-//!   标量字段**（[`APPLIED_DEVICE_PARAM_NAMES`]：137 个拼写 = 83 个字段，含别名；
-//!   通道条 32（14 增益/EQ/滤波 ＋ 8 压缩 ＋ 1 低切 ＋ 5 动态 EQ ＋ 1 宽度 ＋ 1 mono-maker ＋ 2 ms_mid）＋ 磁带饱和 10 ＋ Freeverb 6 ＋ 卷积标量 4 ＋ 延迟 9 ＋ 限制器 5 ＋ 软削波 5 ＋ 瞬态塑形 2 ＋ 比特碾碎 3 ＋ 噪声源 5 ＋ 采样延迟 2）；**卷积
+//!   标量字段**（[`APPLIED_DEVICE_PARAM_NAMES`]：143 个拼写 = 86 个字段，含别名；
+//!   通道条 35（17 增益/EQ/滤波 ＋ 8 压缩 ＋ 1 低切 ＋ 5 动态 EQ ＋ 1 宽度 ＋ 1 mono-maker ＋ 2 ms_mid）＋ 磁带饱和 10 ＋ Freeverb 6 ＋ 卷积标量 4 ＋ 延迟 9 ＋ 限制器 5 ＋ 软削波 5 ＋ 瞬态塑形 2 ＋ 比特碾碎 3 ＋ 噪声源 5 ＋ 采样延迟 2）；**卷积
 //!   IR 形状**（`conv_ir_decay*` / `conv_ir_seed` / `conv_ir_stereo`）如实登记（⛔ 不冒充已支持）；
 //!   ⭐ `#304` 起**压缩 8 字段**也在这张表里（`compressor_enabled` + 7 个标量），
 //!   静态投影与自动化因此读**同一张**名字表；
@@ -1029,7 +1029,7 @@ impl TrackPanAutomation {
     }
 }
 
-/// 本切片**真的会落点**的设备参数名（**含别名**，`137` 个拼写 = `83` 个字段）。
+/// 本切片**真的会落点**的设备参数名（**含别名**，`143` 个拼写 = `86` 个字段）。
 ///
 /// `#266` 只开 `output_gain_db`；`#267` 扩到**通道条那一整组**（27 拼写 / 14 字段）；
 /// `#293` 再扩到 **Freeverb 的 4 个标量字段**（6 拼写）与**卷积混响的 4 个标量字段**
@@ -1095,7 +1095,7 @@ impl TrackPanAutomation {
 ///    泳道）⇒ `pan != 0` 时检波器仍在声相之前（三档 `GR` 相对差 < 1e-5，
 ///    app/MCP 的 `#308` 判据改名后钉住）。
 pub const APPLIED_DEVICE_PARAM_NAMES: &[&str] = &[
-    // 通道条（27 = 14 个增益/EQ/滤波字段，含别名）。
+    // 通道条（33 = 17 个增益/EQ/滤波字段，含别名）。
     "input_gain_db",
     "input_gain",
     "trim_db",
@@ -1114,6 +1114,12 @@ pub const APPLIED_DEVICE_PARAM_NAMES: &[&str] = &[
     "mid_freq",
     "eq_mid_q",
     "mid_q",
+    "eq_mid2_gain",
+    "mid2_gain",
+    "eq_mid2_freq",
+    "mid2_freq",
+    "eq_mid2_q",
+    "mid2_q",
     "eq_high_gain",
     "high_gain",
     "eq_high_freq",
@@ -3321,7 +3327,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------------
-    // ⭐ `#267`/`#293`/`#304`：通道条整组（51 拼写 = 27 字段）＋ 混响/卷积标量（14 拼写 = 8 字段）
+    // ⭐ `#267`/`#293`/`#304`：通道条整组（57 拼写 = 30 字段）＋ 混响/卷积标量（14 拼写 = 8 字段）
     // -----------------------------------------------------------------------
 
     /// 每个字段的：规范名、静态值、渐变的终点值。
@@ -3338,6 +3344,9 @@ mod tests {
         (StripField::EqMidGain, "eq_mid_gain", -3.0, 6.0),
         (StripField::EqMidFreq, "eq_mid_freq", 2_000.0, 500.0),
         (StripField::EqMidQ, "eq_mid_q", 1.5, 0.4),
+        (StripField::EqMid2Gain, "eq_mid2_gain", -3.0, 6.0),
+        (StripField::EqMid2Freq, "eq_mid2_freq", 2_000.0, 500.0),
+        (StripField::EqMid2Q, "eq_mid2_q", 1.5, 0.4),
         (StripField::EqHighGain, "eq_high_gain", -3.0, 6.0),
         (StripField::EqHighFreq, "eq_high_freq", 6_000.0, 1_500.0),
         (StripField::CutoffHz, "cutoff_hz", 5_000.0, 800.0),
@@ -3819,8 +3828,8 @@ mod tests {
         // 3. 名单与各张**唯一名字表**的并集逐字相等（⛔ 少一个、多一个、重复都红）。
         assert_eq!(
             StripField::ALL.len(),
-            32,
-            "通道条 32 个字段（14 增益/EQ/滤波 ＋ 8 压缩 ＋ 1 低切 ＋ 5 动态 EQ ＋ 1 宽度 ＋ 1 mono-maker ＋ 2 ms_mid）；             低切、动态 EQ、宽度与 mono-maker 是 `#341` / `#342` / `#343` / `#344` 新增的四级，Q/比率与 ms_mid 是 nightfall v14 落地补的四级"
+            35,
+            "通道条 35 个字段（17 增益/EQ/滤波 ＋ 8 压缩 ＋ 1 低切 ＋ 5 动态 EQ ＋ 1 宽度 ＋ 1 mono-maker ＋ 2 ms_mid）；             低切、动态 EQ、宽度与 mono-maker 是 `#341` / `#342` / `#343` / `#344` 新增的四级，Q/比率与 ms_mid 是 nightfall v14 落地补的四级，第二中频段 3 字段是 T-FIX-2005119 新增"
         );
         assert_eq!(
             ReverbField::ALL.len(),
@@ -3836,8 +3845,8 @@ mod tests {
         );
         assert_eq!(
             StripField::SPELLINGS.len(),
-            61,
-            "通道条 61 个拼写（27 ＋ 压缩 14 ＋ 低切 2 ＋ 动态 EQ 10 ＋ 宽度 2 ＋ mono-maker 2 ＋ ms_mid 4；⛔ 只有这一张表）"
+            67,
+            "通道条 67 个拼写（33 ＋ 压缩 14 ＋ 低切 2 ＋ 动态 EQ 10 ＋ 宽度 2 ＋ mono-maker 2 ＋ ms_mid 4；⛔ 只有这一张表）"
         );
         let expected_len = StripField::SPELLINGS.len()
             + ReverbField::SPELLINGS.len()
@@ -3851,8 +3860,8 @@ mod tests {
             + yeban_dsp::device_param::NoiseField::SPELLINGS.len()
             + yeban_dsp::device_param::SampleDelayField::SPELLINGS.len();
         assert_eq!(
-            expected_len, 137,
-            "61 + 9 + 8 + 15 + 20 + 5 + 5 + 2 + 3 + 5 + 4 = 137 个拼写"
+            expected_len, 143,
+            "67 + 9 + 8 + 15 + 20 + 5 + 5 + 2 + 3 + 5 + 4 = 143 个拼写"
         );
         assert_eq!(
             APPLIED_DEVICE_PARAM_NAMES.len(),
@@ -3922,7 +3931,7 @@ mod tests {
         }
     }
 
-    /// ⭐ `#267`/`#293`/`#304` 判据 1/2：**83 个字段各一条**（137 个拼写逐个跑）—— 泳道从静态值
+    /// ⭐ `#267`/`#293`/`#304` 判据 1/2：**86 个字段各一条**（143 个拼写逐个跑）—— 泳道从静态值
     /// 渐变到终点值 ⇒ 求值器把**这个字段**接上（`field()` / `param_name()` / 静态值），
     /// 曲线在块边界上单调，且恒等判定为假。别名与规范名解析到**同一个**落点。
     #[test]

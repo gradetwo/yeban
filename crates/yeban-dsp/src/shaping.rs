@@ -169,6 +169,12 @@ pub struct EqParams {
     pub mid_freq: f32,
     /// 中频品质因数，钳制到 0.3..6。
     pub mid_q: f32,
+    /// 第二中频峰值增益（dB），钳制到 ±18（T-FIX-2005119：规范 §5.1 的 high-mid）。
+    pub mid2_gain: f32,
+    /// 第二中频中心频率（Hz），钳制到 200..8000。
+    pub mid2_freq: f32,
+    /// 第二中频品质因数，钳制到 0.3..6。
+    pub mid2_q: f32,
     /// 高架增益（dB），钳制到 ±18。
     pub high_gain: f32,
     /// 高架转折频率（Hz），钳制到 1000..16000。
@@ -184,6 +190,9 @@ impl Default for EqParams {
             mid_gain: 0.0,
             mid_freq: 1000.0,
             mid_q: 0.9,
+            mid2_gain: 0.0,
+            mid2_freq: 3000.0,
+            mid2_q: 0.9,
             high_gain: 0.0,
             high_freq: 4000.0,
         }
@@ -191,7 +200,7 @@ impl Default for EqParams {
 }
 
 impl EqParams {
-    /// 计算指定频率 `freq`（Hz）在采样率 `sample_rate` 下的三段 EQ 复合幅频响应（单位：dB）。
+    /// 计算指定频率 `freq`（Hz）在采样率 `sample_rate` 下的四段 EQ 复合幅频响应（单位：dB）。
     #[must_use]
     pub fn response_db(&self, freq: f32, sample_rate: f32) -> f32 {
         let sr = sanitise_sample_rate(sample_rate);
@@ -208,13 +217,23 @@ impl EqParams {
             clamp_or(self.mid_q, 0.3, 6.0, 0.9),
             clamp_or(self.mid_gain, -18.0, 18.0, 0.0),
         );
+        let mut mid2 = Biquad::identity();
+        mid2.peaking(
+            sr,
+            clamp_or(self.mid2_freq, 200.0, 8000.0, 3000.0),
+            clamp_or(self.mid2_q, 0.3, 6.0, 0.9),
+            clamp_or(self.mid2_gain, -18.0, 18.0, 0.0),
+        );
         let mut high = Biquad::identity();
         high.high_shelf(
             sr,
             clamp_or(self.high_freq, 1000.0, 16000.0, 4000.0),
             clamp_or(self.high_gain, -18.0, 18.0, 0.0),
         );
-        low.response_db(freq, sr) + mid.response_db(freq, sr) + high.response_db(freq, sr)
+        low.response_db(freq, sr)
+            + mid.response_db(freq, sr)
+            + mid2.response_db(freq, sr)
+            + high.response_db(freq, sr)
     }
 }
 
@@ -603,6 +622,7 @@ impl Biquad {
 pub struct ShapingEq {
     low: Biquad,
     mid: Biquad,
+    mid2: Biquad,
     high: Biquad,
 }
 
@@ -613,6 +633,7 @@ impl ShapingEq {
         Self {
             low: Biquad::identity(),
             mid: Biquad::identity(),
+            mid2: Biquad::identity(),
             high: Biquad::identity(),
         }
     }
@@ -651,6 +672,12 @@ impl ShapingEq {
             clamp_or(params.mid_q, 0.3, 6.0, 0.9),
             clamp_or(params.mid_gain, -18.0, 18.0, 0.0),
         );
+        self.mid2.peaking(
+            sample_rate,
+            clamp_or(params.mid2_freq, 200.0, 8000.0, 3000.0),
+            clamp_or(params.mid2_q, 0.3, 6.0, 0.9),
+            clamp_or(params.mid2_gain, -18.0, 18.0, 0.0),
+        );
         self.high.high_shelf(
             sample_rate,
             clamp_or(params.high_freq, 1000.0, 16000.0, 4000.0),
@@ -669,6 +696,7 @@ impl ShapingEq {
         }
         self.low.process_in_place(out_l, out_r, frames);
         self.mid.process_in_place(out_l, out_r, frames);
+        self.mid2.process_in_place(out_l, out_r, frames);
         self.high.process_in_place(out_l, out_r, frames);
     }
 }
@@ -1558,6 +1586,9 @@ mod tests {
                     low_freq: 20.0 + (index % 50) as f32 * 20.0,
                     high_freq: 1000.0 + (index % 60) as f32 * 250.0,
                     mid_q: 0.3 + (index % 20) as f32 * 0.3,
+                    mid2_gain: (index % 37) as f32 - 18.0,
+                    mid2_freq: 200.0 + (index % 40) as f32 * 195.0,
+                    mid2_q: 0.3 + (index % 20) as f32 * 0.3,
                 },
                 SR,
             );

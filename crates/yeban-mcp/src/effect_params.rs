@@ -185,11 +185,11 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
     ],
 };
 
-/// EQ：三段塑形（低架 / 中峰 / 高架）。
+/// EQ：四段塑形（低架 / 中峰 / 第二中峰 / 高架）。
 const EQ: EffectGroup = EffectGroup {
     id: "eq",
     title: "EQ",
-    summary: "三段塑形 EQ（低架 + 中峰 + 高架）；名字见 `eq_*`，别名是去掉 `eq_` 前缀的短名",
+    summary: "四段塑形 EQ（低架 + 中峰 ×2 + 高架）；名字见 `eq_*`，别名是去掉 `eq_` 前缀的短名",
     params: &[
         EffectParam {
             name: "eq_low_gain",
@@ -235,6 +235,33 @@ const EQ: EffectGroup = EffectGroup {
             max: 6.0,
             default: 0.9,
             doc: "中频品质因数（频带宽度）",
+        },
+        EffectParam {
+            name: "eq_mid2_gain",
+            aliases: &["mid2_gain"],
+            unit: "dB",
+            min: -18.0,
+            max: 18.0,
+            default: 0.0,
+            doc: "第二中频增益（规范 §5.1 的 high-mid）",
+        },
+        EffectParam {
+            name: "eq_mid2_freq",
+            aliases: &["mid2_freq"],
+            unit: "Hz",
+            min: 200.0,
+            max: 8_000.0,
+            default: 3_000.0,
+            doc: "第二中频中心频率",
+        },
+        EffectParam {
+            name: "eq_mid2_q",
+            aliases: &["mid2_q"],
+            unit: "Q",
+            min: 0.3,
+            max: 6.0,
+            default: 0.9,
+            doc: "第二中频品质因数（频带宽度）",
         },
         EffectParam {
             name: "eq_high_gain",

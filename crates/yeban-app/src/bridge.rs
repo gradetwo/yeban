@@ -3067,7 +3067,7 @@ pub fn track_delete_ops_on(
 /// ⛔ 本模块不写第二份参数名表，也不硬编码任何缺省数字。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuiltinEffect {
-    /// 三段塑形 EQ（契约分组 `eq`）—— 含 `eq_low_gain` ⇒ 装上之后 `#157` 的滑块立刻可用。
+    /// 四段塑形 EQ（契约分组 `eq`）—— 含 `eq_low_gain` ⇒ 装上之后 `#157` 的滑块立刻可用。
     Eq,
     /// 插入式 Freeverb（契约分组 `reverb`）—— 参数是 `reverb_*`。
     Reverb,
@@ -6927,7 +6927,7 @@ impl ViewState {
     /// ⭐ **C2**：设备链每一格的**真实参数曲线**（420×100 SVG Path，与
     /// [`Self::device_names`] 同索引集）。
     ///
-    /// EQ ⇒ 三段塑形的真实幅频响应；动态压缩器 ⇒ 真实传递曲线；其余设备 ⇒ 空串。
+    /// EQ ⇒ 四段塑形的真实幅频响应；动态压缩器 ⇒ 真实传递曲线；其余设备 ⇒ 空串。
     /// 投影已在 [`device_rack_projection`] 里算好（每帧一次，43 个采样点），
     /// ⛔ Slint 不重算、⛔ 不画常量曲线。
     #[must_use]
@@ -8628,7 +8628,7 @@ fn effect_param_default(canonical_name: &str) -> f32 {
 }
 
 /// 单台设备的真实参数曲线（C2）：
-/// * 识别组 `eq` ⇒ 三段塑形幅频响应（`yeban_dsp::shaping::EqParams::response_db`）；
+/// * 识别组 `eq` ⇒ 四段塑形幅频响应（`yeban_dsp::shaping::EqParams::response_db`）；
 /// * 识别组 `dynamics` ⇒ 压缩器硬拐点传递曲线；
 /// * 其余设备 ⇒ 空串（无"EQ/压缩曲线"语义，界面保留显式占位）。
 ///
@@ -9010,7 +9010,7 @@ pub fn eq_curve_projection(track: Option<&TrackV3>) -> (String, String, String) 
     (curve_svg, fill_svg, info)
 }
 
-/// 从设备定义中提取三段 EQ 参数与低通截止频率。
+/// 从设备定义中提取四段 EQ 参数与低通截止频率。
 #[must_use]
 pub fn extract_eq_params_from_device(
     device: Option<&DeviceDefinition>,
@@ -9036,7 +9036,7 @@ pub fn extract_eq_params_from_device(
     (params, cutoff)
 }
 
-/// 将三段 EQ 与滤波参数计算为 420x100 视口上的 SVG Path 指令（采样 43 个点，对数频率轴 20Hz~20kHz）。
+/// 将四段 EQ 与滤波参数计算为 420x100 视口上的 SVG Path 指令（采样 43 个点，对数频率轴 20Hz~20kHz）。
 #[must_use]
 pub fn calculate_eq_curve_svg(
     params: &yeban_dsp::shaping::EqParams,

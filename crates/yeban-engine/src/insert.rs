@@ -96,6 +96,9 @@
 //! | `eq.mid_gain` | `eq_mid_gain`、`mid_gain` |
 //! | `eq.mid_freq` | `eq_mid_freq`、`mid_freq` |
 //! | `eq.mid_q` | `eq_mid_q`、`mid_q` |
+//! | `eq.mid2_gain` | `eq_mid2_gain`、`mid2_gain` |
+//! | `eq.mid2_freq` | `eq_mid2_freq`、`mid2_freq` |
+//! | `eq.mid2_q` | `eq_mid2_q`、`mid2_q` |
 //! | `eq.high_gain` | `eq_high_gain`、`high_gain` |
 //! | `eq.high_freq` | `eq_high_freq`、`high_freq` |
 //! | `filter_enabled` | `filter_enabled` |
@@ -786,6 +789,30 @@ mod tests {
     /// 这条判据是"沉默地启用平坦 EQ"这类缺陷的机械判据：平坦 EQ 仍会改变低位
     /// （`crates/yeban-dsp/src/channel_strip.rs` §3 实测 `4.566e-5`），
     /// 因此"写了 `eq_low_gain`"与"没写"必须在**启用位**上可区分。
+    /// 判据：第二中频段（T-FIX-2005119）的三个名字经 `from_devices` 落到
+    /// `ChannelStripParams.eq.mid2_*`，且只写第二中频段也能武装通道条。
+    #[test]
+    fn second_mid_band_params_project_through_from_devices() {
+        let strip = from_devices(&[device(
+            DeviceKind::InternalEffect,
+            false,
+            &[
+                ("eq_mid2_gain", -4.0),
+                ("eq_mid2_freq", 3_500.0),
+                ("mid2_q", 1.2),
+            ],
+        )])
+        .strip()
+        .expect("第二中频段名字是已识别参数");
+        assert!(strip.eq_enabled);
+        assert_eq!(strip.eq.mid2_gain.to_bits(), (-4.0f32).to_bits());
+        assert_eq!(strip.eq.mid2_freq.to_bits(), 3_500.0f32.to_bits());
+        assert_eq!(strip.eq.mid2_q.to_bits(), 1.2f32.to_bits());
+        // 未写的既有段保持缺省。
+        assert_eq!(strip.eq.mid_gain.to_bits(), 0.0f32.to_bits());
+        assert_eq!(strip.eq.high_gain.to_bits(), 0.0f32.to_bits());
+    }
+
     #[test]
     fn stage_enable_flags_follow_the_written_knobs() {
         // 只有 EQ 旋钮。
