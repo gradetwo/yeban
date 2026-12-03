@@ -60,24 +60,59 @@ def main() -> int:
         else:
             lane_ok = str(lanes)
 
-    # 第六处：宿主常量 `NOTE_HEIGHT_PX` 必须等于 `.slint` 里音符矩形的 `height`。
+    # 第六处：宿主常量 `NOTE_HEIGHT_PX` 必须等于 `.slint` 里音符矩形的 `height` 基数。
     # 实测教训（第 501 轮）: 我写了 6.0 而 `.slint` 是 12px, 命中测试于是对下半截无效; 判据没抓到。
     # 2026-11-19 更正：块高与宽度之间允许夹注释行（卷帘在那里写"块高必须留在本行之内"）。
+    # 2026-12-04 更正（T-FIX-2005348）: 音符框高改为 v-zoom 缩放形式
+    # `height: 10px * Math.max(1.0, Math.min(2.0, root.v-zoom));`, 裸 `height: <N>px;` 的
+    # 旧正则匹配不到 ⇒ 判据失效。本处接受裸形式与缩放形式：基数仍与 `NOTE_HEIGHT_PX` 对账；
+    # 缩放表达式与 `row-height` 的做归一化文本比对（不一致即 fail, 防只放宽正则留盲区）；
+    # 音符基数不得超过行高基数（`bridge.rs` 的 `NOTE_INSET_Y_PX + NOTE_BLOCK_HEIGHT_PX
+    # <= PITCH_LANE_HEIGHT_PX` 是一条车道内的硬约束, 音符块跨过行底线就是第 501 轮同款缺陷）。
+    def _norm_scale(expr: str | None) -> str | None:
+        return None if expr is None else re.sub(r"\s+", "", expr)
+
     m_height = re.search(
-        r"width: root\.note-widths\[[^\]]+\];(?:\s*\n\s*//[^\n]*)*\s*\n\s*height: (\d+)px;", roll
+        r"width: root\.note-widths\[[^\]]+\];(?:\s*\n\s*//[^\n]*)*\s*\n\s*height: (\d+)px"
+        r"(?:\s*\*\s*([^;]+?))?;",
+        roll,
+    )
+    m_row = re.search(
+        r"property <length> row-height: (\d+)px(?:\s*\*\s*([^;]+?))?;",
+        roll,
     )
     m_const = re.search(r"const NOTE_HEIGHT_PX: f32 = (\d+)\.0;", host)
     if m_height is None:
-        problems.append("piano_roll.slint 里找不到音符矩形的 `height: <N>px;` ⇒ 本判据失效, 需更新")
+        problems.append(
+            "piano_roll.slint 里找不到音符矩形的 `height: <N>px[ * v-zoom 缩放];` ⇒ 本判据失效, 需更新"
+        )
     elif m_const is None:
         problems.append("host.rs 里找不到 `const NOTE_HEIGHT_PX: f32 = <N>.0;`")
+    elif m_row is None:
+        problems.append(
+            "piano_roll.slint 里找不到 `row-height: <N>px[ * v-zoom 缩放];` ⇒ 本判据失效, 需更新"
+        )
     elif m_height.group(1) != m_const.group(1):
         problems.append(
             f"音符框高不一致: .slint 是 {m_height.group(1)}px, 宿主常量是 {m_const.group(1)}"
             " ⇒ 命中测试对下半截无效"
         )
+    elif _norm_scale(m_height.group(2)) != _norm_scale(m_row.group(2)):
+        problems.append(
+            f"缩放语义不一致: 音符框高用 `{m_height.group(2) or '无缩放'}`,"
+            f" row-height 用 `{m_row.group(2) or '无缩放'}`"
+            " ⇒ v-zoom 下两者漂移, 音符块会错位或溢出行"
+        )
+    elif int(m_height.group(1)) > int(m_row.group(1)):
+        problems.append(
+            f"音符框高基数 {m_height.group(1)}px 超过 row-height 基数 {m_row.group(1)}px"
+            " ⇒ 音符块跨过行底线（见 bridge.rs 的 NOTE_INSET_Y_PX + NOTE_BLOCK_HEIGHT_PX"
+            " <= PITCH_LANE_HEIGHT_PX）"
+        )
     else:
-        height_ok = m_height.group(1)
+        height_ok = f"{m_height.group(1)}px" + (
+            " × v-zoom 缩放, 与 row-height 同式" if m_height.group(2) else ""
+        )
 
     # 第七处：`note-selected` —— 与可见数组**同一索引集**的第七个数组, 必须三级齐全且宿主真的设置。
     # 账本第 181/223 轮: 平行数组各写各的会错位; 只有"三处都在"才说明它真的被接上。
