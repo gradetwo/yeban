@@ -2716,7 +2716,7 @@ mod tests {
         let mut local = demo_entry(spec.title, None);
         local.path = PathBuf::from("local-demos").join(spec.file);
 
-        let pending = super::official_demo_entries(&[]);
+        let pending = super::official_demo_entries(&[], &mut Vec::new());
         assert!(pending.iter().any(|entry| {
             super::official_demo_spec(&entry.path).is_some_and(|found| found.file == spec.file)
         }));
@@ -2727,12 +2727,14 @@ mod tests {
             demos_loading: true,
             templates: Vec::new(),
             template_diagnostics: Vec::new(),
+            warnings: Vec::new(),
         };
         super::apply_scanned_demos(
             &mut chooser,
             super::DemoScan {
                 entries: vec![local.clone()],
                 blocked: Vec::new(),
+                warnings: Vec::new(),
             },
         );
         let matching: Vec<_> = chooser
