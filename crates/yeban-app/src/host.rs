@@ -50779,6 +50779,9 @@ mod export_failure_code_receipt_tests {
         );
         let plain = super::export_error_fields("export-logic", "IO_ERROR", "目录建不出来");
         assert!(plain.contains(&"code=IO_ERROR".to_owned()));
+    }
+}
+
 #[cfg(test)]
 mod sound_installed_snapshot_tests {
     use super::{SoundInstalledSnapshot, remove_sound_installed_row};
