@@ -795,6 +795,13 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "silence-check-row-",
+            ElementKind::ListItem,
+            "dialogs/silence_checklist.slint",
+            "静音排查清单行",
+            true,
+        );
+        registry.add(
             "silence-checklist-close-button",
             ElementKind::Button,
             "dialogs/silence_checklist.slint",
@@ -8648,7 +8655,7 @@ mod tests {
         assert_eq!(
             clicks,
             vec![
-                "root.toast-message = \"\"; root.show-floating-toast = false; root.toast-action-visible = false; root.toast-action-label = \"\";"
+                "root.toast-message = \"\"; root.show-floating-toast = false; root.toast-action-visible = false; root.toast-action-label = \"\"; root.toast-action-opens-stems-dir = false;"
                     .to_owned()
             ],
             "toast 收起键的点击落点必须是清文案 + 关横幅 + 清动作键"
