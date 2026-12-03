@@ -1353,7 +1353,7 @@ pub enum Op {
     /// [`ModelError::TrackTuneOutOfRange`]（与 [`TrackV3::validate`] 同一条口径）。
     ///
     /// ⚠ 本变体只写这一个字段：⛔ 不碰 `volume_db` / `pan` / `mute` / `solo` /
-    /// `delay_samples` / `invert_polarity`。`apply` 时 `0.0` 归一化为 `None`
+    /// `delay_samples` / `invert_polarity`。`apply` 时 `0.0` / `−0.0` 归一化为 `None`
     /// （缺省即无偏移，落盘不变）。⛔ 不改 SFZ region 自带的 `tune`（那是库文件值），
     /// 两者在渲染时**相加**（轨偏移是增量）。
     /// ⚠ 命名用 `old_*` / `new_*`（**set** 类），⛔ 不是 `previous_*`。
@@ -2605,13 +2605,14 @@ impl Op {
                 }
                 // ⚠ 新值必须有限且在窗口内：与 [`TrackV3::validate`] 同一条口径
                 // （非有限与越界走同一个错误码，与 `SetTempo` 的 `BpmOutOfRange` 同口径）。
-                if !new_tune_cents.is_finite()
+                let normalized_new = canonical_zero(*new_tune_cents);
+                if !normalized_new.is_finite()
                     || !(-crate::music::TRACK_TUNE_MAX_ABS_CENTS
                         ..=crate::music::TRACK_TUNE_MAX_ABS_CENTS)
-                        .contains(new_tune_cents)
+                        .contains(&normalized_new)
                 {
                     return Err(ModelError::TrackTuneOutOfRange {
-                        value: *new_tune_cents,
+                        value: normalized_new,
                     });
                 }
                 Ok(())
@@ -3560,8 +3561,8 @@ impl Op {
                 new_tune_cents,
             } => Self::SetTrackTune {
                 track_id: *track_id,
-                old_tune_cents: *new_tune_cents,
-                new_tune_cents: *old_tune_cents,
+                old_tune_cents: canonical_zero(*new_tune_cents),
+                new_tune_cents: canonical_zero(*old_tune_cents),
             },
             Self::SetTrackPolarity {
                 track_id,
@@ -4205,16 +4206,17 @@ impl Op {
                 Ok(())
             }
             // 只写那**一个**调律偏移字段：⛔ 不碰 `volume_db` / `pan` / `mute` / `solo` /
-            // `delay_samples` / `invert_polarity`。0.0 归一化为 `None`（缺省即无偏移，落盘不变）。
+            // `delay_samples` / `invert_polarity`。0.0 / −0.0 归一化为 `None`（缺省即无偏移，落盘不变）。
             Self::SetTrackTune {
                 track_id,
                 new_tune_cents,
                 ..
             } => {
-                doc.track_mut(track_id)?.tune_offset_cents = if *new_tune_cents == 0.0 {
+                let normalized = canonical_zero(*new_tune_cents);
+                doc.track_mut(track_id)?.tune_offset_cents = if normalized == 0.0 {
                     None
                 } else {
-                    Some(*new_tune_cents)
+                    Some(normalized)
                 };
                 Ok(())
             }
@@ -6765,6 +6767,59 @@ mod tests {
         stale
             .apply(&mut doc)
             .expect("旧值 -0.0 与现值 +0.0 语义相同，不得拒收");
+    }
+
+    /// 判据：`SetTrackTune` 的逆操作载荷本身必须是规范零值 —— `structural_inverse`
+    /// 不得把 `-0.0` 原样带进逆操作。`precondition` 里的 `canonical_zero` 只是兜底：
+    /// 逆操作序列化进日志/历史后，逐位比较仍会看到非规范的 `-0.0`。
+    ///
+    /// 怎么变红：把 `structural_inverse` 里的 `canonical_zero` 去掉，
+    /// `(0.0 -> -0.0)` 的逆的 `old_tune_cents` 逐位仍是 `-0.0`。
+    #[test]
+    fn set_track_tune_inverse_carries_canonical_zero() {
+        let f = fixture();
+        let mut doc = fixture_document();
+        assert_eq!(
+            doc.track(&f.lead).expect("lead").tune_offset_cents,
+            None,
+            "夹具起点必须是无偏移"
+        );
+        for (old_tune_cents, new_tune_cents) in [(-0.0_f64, 0.0_f64), (0.0, -0.0)] {
+            let before = doc.clone();
+            let op = Op::SetTrackTune {
+                track_id: f.lead,
+                old_tune_cents,
+                new_tune_cents,
+            };
+            let inverse = op.invert(&doc).expect("±0.0 的逆必须可构造");
+            match &inverse {
+                Op::SetTrackTune {
+                    old_tune_cents: inv_old,
+                    new_tune_cents: inv_new,
+                    ..
+                } => {
+                    assert_eq!(
+                        inv_old.to_bits(),
+                        0.0_f64.to_bits(),
+                        "逆的 old 不得携带 -0.0"
+                    );
+                    assert_eq!(
+                        inv_new.to_bits(),
+                        0.0_f64.to_bits(),
+                        "逆的 new 不得携带 -0.0"
+                    );
+                }
+                _ => panic!("逆操作必须是 SetTrackTune"),
+            }
+            op.apply(&mut doc).expect("−0.0 作为旧值或新值都必须可应用");
+            assert_eq!(
+                doc.track(&f.lead).expect("lead").tune_offset_cents,
+                None,
+                "±0.0 都必须提交为 None"
+            );
+            inverse.apply(&mut doc).expect("±0.0 的逆必须可应用");
+            assert_eq!(doc, before, "±0.0 往返后文档必须逐位还原");
+        }
     }
 
     /// 判据：轨延时与片段偏移的范围校验（`TrackV3::validate` /
