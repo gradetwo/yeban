@@ -27,7 +27,11 @@ use crate::cli::Language;
 use crate::help_state::{self, ActiveLesson, HelpState};
 use crate::lessons::{self, Lesson};
 use crate::manual;
-use crate::ui::{HelpShortcutRow, LessonRow, MainWindow, ManualLine as UiManualLine};
+use crate::silence_check::{self, Snapshot};
+use crate::ui::{
+    HelpShortcutRow, LessonRow, MainWindow, ManualLine as UiManualLine,
+    SilenceCheckRow as UiSilenceCheckRow,
+};
 use crate::undo::UndoPort;
 
 // --------------------------------------------------------------------- 手册
@@ -296,6 +300,87 @@ pub fn open_shortcuts(ui: &MainWindow) {
 /// 关闭快捷键速查。
 pub fn close_shortcuts(ui: &MainWindow) {
     ui.set_help_shortcuts_open(false);
+}
+
+// ----------------------------------------------------------- 静音排查清单（T-FIX-2005133）
+
+/// 打开静音排查清单：**现取**当前运行状态再判定，⛔ 不缓存上一次的「通过」。
+///
+/// 四项检查的数据来源：
+/// * 输出设备 / 采样率 —— 「设置 → 音频」状态行（引擎宿主的活读数）；
+/// * 轨道静音 —— 当前工程主总线之外各轨的 `mute` / `solo` 位；
+/// * 总线电平 —— 走带是否在播放 + 主总线电平表读数。
+///
+/// 工程未开或读数未刷新 ⇒ 对应项由 [`crate::silence_check`] 写「未检测」，
+/// 界面不会自行补绿灯。
+pub fn open_silence_checklist(ui: &MainWindow, port: &Rc<UndoPort>, output_status: Option<&str>) {
+    refresh_silence_checklist(ui, port, output_status);
+    ui.set_silence_checklist_open(true);
+}
+
+/// 用最新运行状态重算清单（「重新检测」按钮与打开时共用）。
+pub fn refresh_silence_checklist(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    output_status: Option<&str>,
+) {
+    let project = port.try_project();
+    let (project_rate_hz, track_mutes, track_solos, master_mute) = match &project {
+        Some(project) => {
+            let ids = project.display_track_ids();
+            let mutes = ids
+                .iter()
+                .filter_map(|id| project.tracks.get(id).map(|track| track.mute))
+                .collect::<Vec<_>>();
+            let solos = ids
+                .iter()
+                .filter_map(|id| project.tracks.get(id).map(|track| track.solo))
+                .collect::<Vec<_>>();
+            let master_mute = project
+                .tracks
+                .get(&project.master_bus_track_id)
+                .map(|track| track.mute);
+            (
+                Some(project.audio_config.sample_rate.hz()),
+                Some(mutes),
+                Some(solos),
+                master_mute,
+            )
+        }
+        None => (None, None, None, None),
+    };
+
+    let snapshot = Snapshot {
+        // 生产入口会传入引擎的活读数（不依赖用户先开过设置面板）；测试/无引擎
+        // 装配退回界面已有的状态行，仍然只认真实文本。
+        output_status: output_status
+            .map_or_else(|| ui.get_audio_device_status().to_string(), str::to_owned),
+        project_rate_hz,
+        track_mutes,
+        track_solos,
+        master_mute,
+        is_playing: Some(ui.get_playing()),
+        master_level: Some(ui.get_master_meter_level()),
+    };
+    let rows = silence_check::evaluate(&snapshot);
+    let summary = silence_check::Summary::of(&rows).text();
+    let ui_rows: Vec<UiSilenceCheckRow> = rows
+        .iter()
+        .map(|row| UiSilenceCheckRow {
+            item: SharedString::from(row.item),
+            state: row.state.code(),
+            status: SharedString::from(row.state.label()),
+            detail: SharedString::from(row.detail.as_str()),
+            action: SharedString::from(row.action.as_str()),
+        })
+        .collect();
+    ui.set_silence_check_rows(ModelRc::new(VecModel::from(ui_rows)));
+    ui.set_silence_check_summary(SharedString::from(summary));
+}
+
+/// 关闭静音排查清单（保留上次结果，重新打开时会再算一遍）。
+pub fn close_silence_checklist(ui: &MainWindow) {
+    ui.set_silence_checklist_open(false);
 }
 
 /// 把策略表的规范写法 `Cmd/Ctrl+S → 保存工程` 拆成（键位， 说明），

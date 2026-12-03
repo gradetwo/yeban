@@ -1,9 +1,9 @@
-import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, LessonRow, PresetRowData } from "tokens.slint";
+import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 // ⭐ 审计 #20：`ImeState` 必须进这份 `export` 列表。
 // `export global` 只让**同一 .slint 文档树内**的组件可见；Rust 侧
 // `ui.global::<ImeState>()` 要拿到的类型，只有在被**本文件导出**后才会出现在
 // `crate::ui` 模块里（未导出时 E0432: no `ImeState` in `ui`）。
-export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, LessonRow, PresetRowData } from "tokens.slint";
+export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 
 import { TransportHeaderBar } from "transport_bar.slint";
 import { ZoneBrowserAndInspector } from "left_panel.slint";
@@ -30,6 +30,7 @@ import { PhaseAlignDialog } from "dialogs/phase_align_dialog.slint";
 import { UndoTreeModal } from "dialogs/undo_tree_modal.slint";
 import { ManualDialog } from "dialogs/help_manual.slint";
 import { ShortcutsDialog } from "dialogs/help_shortcuts.slint";
+import { SilenceChecklistDialog } from "dialogs/silence_checklist.slint";
 import { OnboardingOverlay } from "dialogs/onboarding_overlay.slint";
 import { LessonsDrawer } from "dialogs/lessons_drawer.slint";
 import { HumanizeDialog } from "dialogs/humanize_dialog.slint";
@@ -1348,6 +1349,10 @@ export component MainWindow inherits Window {
     in-out property <[ManualLine]> manual-lines: [];
     in-out property <bool> help-shortcuts-open: false;
     in-out property <[HelpShortcutRow]> help-shortcut-rows: [];
+    // 静音排查清单（T-FIX-2005133）：四项检查全部由宿主按真实运行状态现算。
+    in-out property <bool> silence-checklist-open: false;
+    in-out property <[SilenceCheckRow]> silence-check-rows: [];
+    in-out property <string> silence-check-summary: "";
     in-out property <bool> onboarding-open: false;
     in-out property <int> onboarding-step-index: 0;
     in-out property <int> onboarding-step-count: 0;
@@ -1463,6 +1468,8 @@ export component MainWindow inherits Window {
     callback help-manual-close();
     callback help-manual-select(int);
     callback help-shortcuts-close();
+    callback silence-checklist-refresh();
+    callback silence-checklist-close();
     callback ime-composition-changed(bool);
     callback ime-focus-changed(bool);
     callback import-audio();
@@ -1975,6 +1982,7 @@ export component MainWindow inherits Window {
             title: @tr("帮助");
             MenuItem { title: @tr("用户手册"); activated => { root.command-execute("help-manual"); } }
             MenuItem { title: @tr("快捷键速查"); activated => { root.command-execute("help-shortcuts"); } }
+            MenuItem { title: @tr("静音排查清单"); activated => { root.command-execute("help-silence"); } }
             MenuItem { title: @tr("新手引导"); activated => { root.command-execute("help-onboarding"); } }
             MenuItem { title: @tr("教学课程"); activated => { root.command-execute("help-lessons"); } }
         }
@@ -4465,6 +4473,19 @@ export component MainWindow inherits Window {
             height: Math.max(240px, root.height - key-handler.absolute-position.y);
             rows: root.help-shortcut-rows;
             close => { root.help-shortcuts-close(); }
+        }
+
+        // Visible Silence Checklist Dialog（帮助 → 静音排查清单；T-FIX-2005133）
+        if root.silence-checklist-open : SilenceChecklistDialog {
+            z: 9600;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: Math.max(240px, root.height - key-handler.absolute-position.y);
+            rows: root.silence-check-rows;
+            summary: root.silence-check-summary;
+            refresh => { root.silence-checklist-refresh(); }
+            close => { root.silence-checklist-close(); }
         }
 
         // Visible Lessons Drawer（帮助 → 教学课程；非模态，上课时要能同时写音符）

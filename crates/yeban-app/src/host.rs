@@ -5564,6 +5564,15 @@ pub fn audio_device_status_line(
     line
 }
 
+/// 静音排查清单专用：从引擎宿主的活读数取当前输出状态行。
+///
+/// 不复用「设置 → 音频」面板的缓存——用户没开过设置面板时那份缓存是空的，
+/// 清单会把明明在响的输出误报成「未检测」。本函数只读引擎，不枚举设备、不改界面。
+fn live_audio_device_status_line(engine: &Rc<RefCell<EngineHost>>) -> String {
+    let engine = engine.borrow();
+    audio_device_status_line(engine.device_name(), engine.device_negotiated())
+}
+
 /// 「设置 → 音频」面板的接线状态（T-FIX-71）。全部住在 UI 线程
 /// （`Rc<RefCell<..>>`，与其它 `wire_*` 的状态同款）。
 struct AudioPanelState {
@@ -49773,6 +49782,7 @@ pub fn wire_aether_actions(
     ui.on_command_execute({
         let w = weak.clone();
         let port = Rc::clone(&port);
+        let silence_engine = Rc::clone(&engine);
         // ⭐ T-FIX-167：分轨臂读真实工程目录（见下）；`engine` 是生产那同一个
         // `Rc<RefCell<EngineHost>>`（`engine_handle`），打开/另存为时已写下
         // `project_dir`，点击时现读 ⇒ 换工程之后不陈旧。
@@ -50102,6 +50112,10 @@ pub fn wire_aether_actions(
                     // `crate::help`，数据面由那一层写进 MainWindow 属性。
                     "help-manual" => crate::help::open_manual(&ui),
                     "help-shortcuts" => crate::help::open_shortcuts(&ui),
+                    "help-silence" => {
+                        let line = live_audio_device_status_line(&silence_engine);
+                        crate::help::open_silence_checklist(&ui, &port, Some(line.as_str()));
+                    }
                     "help-onboarding" => crate::help::open_onboarding(&ui),
                     "help-lessons" => crate::help::open_lessons(&ui, &port),
                     // ⭐ T-FIX-312：最近工程清单的清空入口（命令面板 / 菜单
@@ -50819,13 +50833,13 @@ pub fn wire_aether_actions(
 
     // 帮助系统（line/onboarding-help）：手册 / 速查 / 引导 / 课程的全部回调。
     // 放在本函数最后：引导切步要 invoke command-execute，必须等它注册完。
-    wire_help_system(ui, &port);
+    wire_help_system(ui, &port, Rc::clone(&engine));
 }
 
 /// 帮助系统的回调注册（line/onboarding-help）。落点全在 `crate::help`；
 /// 本函数只做弱句柄装配，保证真实装配（main.rs）与无头装配
 /// （tests 的 build_main_window 路径）拿到同一套接线。
-pub fn wire_help_system(ui: &MainWindow, port: &Rc<UndoPort>) {
+pub fn wire_help_system(ui: &MainWindow, port: &Rc<UndoPort>, engine: Rc<RefCell<EngineHost>>) {
     let weak = ui.as_weak();
 
     ui.on_help_manual_select({
@@ -50849,6 +50863,25 @@ pub fn wire_help_system(ui: &MainWindow, port: &Rc<UndoPort>) {
         move || {
             if let Some(ui) = w.upgrade() {
                 crate::help::close_shortcuts(&ui);
+            }
+        }
+    });
+    ui.on_silence_checklist_refresh({
+        let w = weak.clone();
+        let port = Rc::clone(port);
+        let engine = Rc::clone(&engine);
+        move || {
+            if let Some(ui) = w.upgrade() {
+                let line = live_audio_device_status_line(&engine);
+                crate::help::refresh_silence_checklist(&ui, &port, Some(line.as_str()));
+            }
+        }
+    });
+    ui.on_silence_checklist_close({
+        let w = weak.clone();
+        move || {
+            if let Some(ui) = w.upgrade() {
+                crate::help::close_silence_checklist(&ui);
             }
         }
     });

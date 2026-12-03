@@ -1654,6 +1654,16 @@ export struct HelpShortcutRow {
     status: string,
 }
 
+// 帮助系统：静音排查清单一行。state 与 crates/yeban-app/src/silence_check.rs
+// 的 CheckState::code 同义：0 通过 / 1 异常 / 2 未检测。
+export struct SilenceCheckRow {
+    item: string,
+    state: int,
+    status: string,
+    detail: string,
+    action: string,
+}
+
 // 帮助系统：课程列表一行（status 由宿主按持久化进度算好后写入）。
 export struct LessonRow {
     lesson-id: string,

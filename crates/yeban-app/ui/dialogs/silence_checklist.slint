@@ -1,0 +1,266 @@
+// 夜半 (Yeban) — 静音排查清单对话框（T-FIX-2005133）
+//
+// 数据面由宿主 crate::help::refresh_silence_checklist 写入：四项检查全部取自
+// 当前运行状态；取不到状态的项由宿主写「未检测」，⛔ 界面不自己补"通过"。
+// 本文件只画行、发「重新检测 / 关闭」两个回调。
+
+import { Tokens, UiText, UiMediumText, UiTitleText, UiMonoText, SilenceCheckRow } from "../tokens.slint";
+
+export component SilenceChecklistDialog inherits Rectangle {
+    in property <[SilenceCheckRow]> rows: [];
+    in property <string> summary: "";
+
+    callback refresh();
+    callback close();
+
+    background: Tokens.mask-black.with-alpha(0.65);
+    clip: true;
+
+    accessible-role: region;
+    accessible-id: "silence-checklist-dialog";
+    accessible-label: @tr("静音排查清单");
+
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    Rectangle {
+        x: (root.width - 960px) / 2;
+        y: Math.max(12px, (root.height - 600px) / 2);
+        width: 960px;
+        height: Math.min(600px, root.height - 24px);
+        background: Tokens.bg-panel;
+        border-radius: Tokens.radius-lg;
+        border-width: 1px;
+        border-color: Tokens.gold-deep;
+        clip: true;
+
+        accessible-role: region;
+        accessible-id: "silence-checklist-panel";
+        accessible-label: @tr("静音排查清单面板");
+
+        UiTitleText {
+            x: Tokens.space-6;
+            y: Tokens.space-4;
+            width: parent.width - 260px;
+            height: 28px;
+            text: @tr("静音排查清单");
+            color: Tokens.gold-bright;
+            font-size: Tokens.font-size-xl;
+        }
+
+        UiText {
+            x: Tokens.space-6;
+            y: 46px;
+            width: parent.width - 220px;
+            height: 22px;
+            text: root.summary;
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-md;
+        }
+
+        UiText {
+            x: Tokens.space-6;
+            y: 70px;
+            width: parent.width - 220px;
+            height: 22px;
+            text: @tr("每项都来自当前运行状态；未播放或取不到读数时会明确标为未检测。");
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-sm;
+        }
+
+        // 重新检测：所有读数现取，不缓存上一次的"通过"。
+        refresh_button := Rectangle {
+            x: parent.width - 192px;
+            y: Tokens.space-4;
+            width: 112px;
+            height: 28px;
+            background: Tokens.bg-void;
+            border-radius: Tokens.radius-sm;
+            border-width: 1px;
+            border-color: Tokens.gold-deep;
+            accessible-role: button;
+            accessible-id: "silence-checklist-refresh-button";
+            accessible-label: @tr("重新检测静音排查清单");
+            accessible-action-default => { root.refresh(); }
+
+            UiText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: @tr("重新检测");
+                color: Tokens.gold;
+                horizontal-alignment: center;
+                font-size: Tokens.font-size-md;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.refresh(); }
+            }
+        }
+
+        Rectangle {
+            x: parent.width - 68px;
+            y: Tokens.space-4;
+            width: 28px;
+            height: 28px;
+            background: Tokens.bg-void;
+            border-radius: Tokens.radius-sm;
+            accessible-role: button;
+            accessible-id: "silence-checklist-close-button";
+            accessible-label: @tr("关闭静音排查清单");
+            accessible-action-default => { root.close(); }
+
+            UiText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "×";
+                horizontal-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.close(); }
+            }
+        }
+
+        // 表头
+        UiMediumText {
+            x: Tokens.space-6;
+            y: 108px;
+            width: 128px;
+            height: 22px;
+            text: @tr("检查项");
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-sm;
+        }
+        UiMediumText {
+            x: 168px;
+            y: 108px;
+            width: 72px;
+            height: 22px;
+            text: @tr("结论");
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-sm;
+        }
+        UiMediumText {
+            x: 252px;
+            y: 108px;
+            width: parent.width - 552px;
+            height: 22px;
+            text: @tr("读数 / 原因");
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-sm;
+        }
+        UiMediumText {
+            x: parent.width - 284px;
+            y: 108px;
+            width: 260px;
+            height: 22px;
+            text: @tr("下一步动作");
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-sm;
+        }
+
+        Rectangle {
+            x: Tokens.space-6;
+            y: 132px;
+            width: parent.width - 48px;
+            height: 1px;
+            background: Tokens.gold-deep.with-alpha(0.45);
+        }
+
+        rows_flick := Flickable {
+            x: Tokens.space-6;
+            y: 140px;
+            width: parent.width - 32px;
+            height: parent.height - 156px;
+            content-width: self.width;
+            content-height: Math.max(self.height, rows_layout.preferred-height);
+
+            rows_layout := VerticalLayout {
+                x: 0;
+                y: 0;
+                width: rows_flick.width;
+                spacing: 0;
+
+                for row in root.rows: Rectangle {
+                    height: 96px;
+                    background: row.state == 1 ? Tokens.record-red.with-alpha(0.045) : (row.state == 2 ? Tokens.warn-amber.with-alpha(0.045) : transparent);
+
+                    accessible-role: list-item;
+                    accessible-id: "silence-check-row-" + row.item;
+                    accessible-label: row.item + "：" + row.status;
+
+                    UiMonoText {
+                        x: 0;
+                        y: 10px;
+                        width: 128px;
+                        height: 22px;
+                        text: row.item;
+                        color: Tokens.ink-0;
+                        font-size: Tokens.font-size-md;
+                    }
+
+                    Rectangle {
+                        x: 128px;
+                        y: 12px;
+                        width: 72px;
+                        height: 22px;
+                        background: row.state == 1 ? Tokens.record-red.with-alpha(0.16) : (row.state == 2 ? Tokens.warn-amber.with-alpha(0.16) : Tokens.ok-green.with-alpha(0.16));
+                        border-radius: Tokens.radius-sm;
+
+                        UiText {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: row.status;
+                            color: row.state == 1 ? Tokens.record-red : (row.state == 2 ? Tokens.warn-amber : Tokens.ok-green);
+                            horizontal-alignment: center;
+                            font-size: Tokens.font-size-sm;
+                            font-weight: Tokens.font-weight-medium;
+                        }
+                    }
+
+                    UiText {
+                        x: 212px;
+                        y: 8px;
+                        width: parent.width - 512px;
+                        height: 80px;
+                        text: row.detail;
+                        color: Tokens.ink-1;
+                        font-size: Tokens.font-size-sm;
+                        wrap: word-wrap;
+                        vertical-alignment: top;
+                    }
+
+                    UiText {
+                        x: parent.width - 284px;
+                        y: 8px;
+                        width: 276px;
+                        height: 80px;
+                        text: row.action == "" ? "—" : "下一步：" + row.action;
+                        color: row.action == "" ? Tokens.ink-2 : Tokens.gold;
+                        font-size: Tokens.font-size-sm;
+                        wrap: word-wrap;
+                        vertical-alignment: top;
+                    }
+
+                    Rectangle {
+                        x: 0;
+                        y: parent.height - 1px;
+                        width: parent.width;
+                        height: 1px;
+                        background: Tokens.gold-deep.with-alpha(0.20);
+                    }
+                }
+            }
+        }
+    }
+}

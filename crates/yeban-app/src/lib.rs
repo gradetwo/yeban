@@ -142,6 +142,7 @@ pub mod host;
 pub mod import_audio;
 #[cfg(target_os = "macos")]
 pub mod macos_drop;
+pub mod silence_check;
 // ⭐ **真导入 `.logicx`**（任务单 `#149`，刀 2）：读 `yeban-render` 的只读探针读数，
 // 建 `YebanProjectV1`，原子落成 `.yeban`。非默认 feature `experimental-logic-import`；
 // 默认构建里这个模块**不存在**（`yeban-render` 的 `logic_read` 也关着）。
