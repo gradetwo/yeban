@@ -10532,9 +10532,11 @@ pub(crate) fn apply_propose(
     // `insertedDeviceIds` 与 `soundSources[].deviceId` 在段落提案里是同一份
     // 身份的两次出现；段落路径只发后者（BASELINE-006 预算），其余提案工具
     // 没有 `soundSources`，照常发 `insertedDeviceIds`。
-    if !created_track_ids.is_empty()
-        && let Some(object) = data.as_object_mut()
-    {
+    // T-FIX-2005355：`createdTrackIds` **恒带**（无新增时为空数组）—— `edit_notes` 的
+    // schema 声明了它，`validate_complete` 要求声明字段必现；与 `addedNotes` /
+    // `insertedDeviceIds` 同口径（旧口径"无新增时省略"让声明与真实响应互相矛盾，
+    // `props_176` :770 正红在这里）。只限 notes：section/macro 的 schema 不声明该字段。
+    if is_notes && let Some(object) = data.as_object_mut() {
         object.insert(
             "createdTrackIds".to_owned(),
             Value::Array(created_track_ids),
