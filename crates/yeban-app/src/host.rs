@@ -21889,7 +21889,7 @@ fn module_trace(action: &str, started: std::time::Instant, receipt: &str) {
 /// | `export-wav` | [`crate::export_wav::export_wav_with_sfz_file`] | 不会（只写目标 WAV） |
 /// | `export-midi` | [`crate::export_midi::export_project_to_file`] | 不会（只写目标 `.mid`；= CLI `--export-midi` **同一个**函数） |
 /// | `import-midi` | [`crate::import_midi::import_midi_file`]（经 `UndoPort`） | **会**（`OpOrigin::MidiInput`，可撤销） |
-/// | `load-sfz` | [`crate::sfz_load::load_sfz_with_instrument`] | 不会（只读 SFZ；之后给导出用） |
+/// | `load-sfz` | [`crate::sfz_load::load_sfz_with_instrument`] ＋ [`crate::sfz_load::decode_sfz_plan`] 样本门槛 | 不会（只读 SFZ／样本；缺样本即失败，之后给导出用） |
 /// | `record-wav` | [`crate::record_wav::record_test_tone`] | 不会（只写目标 WAV） |
 /// | `midi-in` | [`crate::midi_in::capture_messages`] ＋ `midi_notes` 的配对/写入原语 | **会**（`OpOrigin::MidiInput`，可撤销；= CLI `--midi-in` **＋** `--midi-in-write-notes`） |
 ///
@@ -29126,6 +29126,48 @@ pub fn wire_module_actions_with_shared(
                                 sfz_load_sample_health_fields(&sample_table, report.regions);
                             let sample_warning =
                                 sfz_load_sample_warning(&sample_table, report.regions);
+                            // T-FIX-2003037：样本字节门槛——缺样本或一份 PCM 都没解出时
+                            // 不进成功臂，也不写 loaded_sfz。判据与 bridge 的字节探测同源。
+                            let missing_total = sample_table.missing.len();
+                            if sample_table.samples.is_empty() || missing_total > 0 {
+                                const PREVIEW: usize = 5;
+                                let preview = sample_table
+                                    .missing
+                                    .iter()
+                                    .take(PREVIEW)
+                                    .map(|(sample, _)| sample.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(", ");
+                                let next = "下载采样库 / 修正 sample= 路径 / 更换音源";
+                                let message = if missing_total == 0 {
+                                    format!(
+                                        "SFZ 样本不可用：{} 份样本都没解出 PCM。下一步：{next}",
+                                        sample_table.samples.len()
+                                    )
+                                } else if missing_total > PREVIEW {
+                                    format!("SFZ 样本不全：缺 {missing_total} 个文件；前 {PREVIEW} 个：{preview}。下一步：{next}")
+                                } else {
+                                    format!("SFZ 样本不全：缺 {missing_total} 个文件：{preview}。下一步：{next}")
+                                };
+                                let mut fields = module_error_fields_with_next(
+                                    "sfz-missing-samples",
+                                    &message,
+                                    next,
+                                );
+                                fields.push(format!("missing_samples={missing_total}"));
+                                if !preview.is_empty() {
+                                    fields.push(format!(
+                                        "missing_sample_files=\"{}\"",
+                                        receipt_quoted_text(&preview)
+                                    ));
+                                }
+                                break 'load (
+                                    None,
+                                    module_receipt("load-sfz", &fields),
+                                    false,
+                                    sample_warning,
+                                );
+                            }
                             let loaded =
                                 Some((std::sync::Arc::new(instrument), report.path.clone()));
                             let mut fields = vec![
@@ -29155,8 +29197,7 @@ pub fn wire_module_actions_with_shared(
                             (loaded, module_receipt("load-sfz", &fields), true, sample_warning)
                         }
                         Err(error) => (
-                            None,
-                            module_receipt(
+                            None,                            module_receipt(
                                 "load-sfz",
                                 &module_error_fields("sfz-load", &error.to_string()),
                             ),
@@ -29172,8 +29213,7 @@ pub fn wire_module_actions_with_shared(
                         receipt,
                         ok,
                         sample_warning,
-                    });
-                }
+                    });                }
                 let _ = worker_weak.upgrade_in_event_loop(|ui| {
                     ui.invoke_load_sfz_drain_requested();
                 });
