@@ -26477,28 +26477,6 @@ impl SoundLibraryUsePackStatus {
         }
     }
 
-    /// ⭐ `T-FIX-626`：这条状态行是否仍是"扫描中"（`Scanning` 或任一语的
-    /// `ScanningAt`）—— 成功收尾只在它上面清空，⛔ 不抢坏记录警告。
-    fn is_scan_in_progress_text(text: &str) -> bool {
-        crate::cli::Language::ALL.iter().any(|lang| {
-            let scanning = Self::Scanning.text_in(*lang);
-            if text == scanning.as_str() {
-                return true;
-            }
-            // `ScanningAt` 的占位随库名变；按前缀认（前缀到 `(done/total` 之前的固定文案）。
-            let sample = Self::ScanningAt {
-                done: 0,
-                total: 0,
-                library_name: String::new(),
-            }
-            .text_in(*lang);
-            let prefix = sample
-                .split("（")
-                .next()
-                .or_else(|| sample.split('(').next());
-            prefix.is_some_and(|prefix| prefix.len() > 4 && text.starts_with(prefix.trim_end()))
-        })
-    }
 }
 
 #[cfg(test)]
@@ -26733,6 +26711,29 @@ impl SoundLibraryScanStatus {
                 DeDe => format!("Scan der Sound-Bibliothek fehlgeschlagen: {error}"),
             },
         }
+    }
+
+    /// ⭐ `T-FIX-626`：这条状态行是否仍是"扫描中"（`Scanning` 或任一语的
+    /// `ScanningAt`）—— 成功收尾只在它上面清空，⛔ 不抢坏记录警告。
+    fn is_scan_in_progress_text(text: &str) -> bool {
+        crate::cli::Language::ALL.iter().any(|lang| {
+            let scanning = Self::Scanning.text_in(*lang);
+            if text == scanning.as_str() {
+                return true;
+            }
+            // `ScanningAt` 的占位随库名变；按前缀认（前缀到 `(done/total` 之前的固定文案）。
+            let sample = Self::ScanningAt {
+                done: 0,
+                total: 0,
+                library_name: String::new(),
+            }
+            .text_in(*lang);
+            let prefix = sample
+                .split("（")
+                .next()
+                .or_else(|| sample.split('(').next());
+            prefix.is_some_and(|prefix| prefix.len() > 4 && text.starts_with(prefix.trim_end()))
+        })
     }
 }
 

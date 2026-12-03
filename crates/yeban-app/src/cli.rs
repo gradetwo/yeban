@@ -8984,6 +8984,7 @@ fn project_name_slug(name: &str) -> String {
     }
 }
 
+#[cfg(feature = "experimental-als-export")]
 fn exported_als_line(report: &crate::export_als::AlsExportReport, loaded: &Loaded) -> String {
     format!(
         "exported-als: path={} bytes={} tracks={} clips={} notes={} losses={} temp={} from={}",
