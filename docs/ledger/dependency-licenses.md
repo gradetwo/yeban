@@ -3,30 +3,30 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `6a7a02473c9b86ca`
-- 外部依赖包数: **694**（不含 31 个 workspace 成员）
+- `Cargo.lock` SHA-256（前 16 位）: `e563f1434c2baf1a`
+- 外部依赖包数: **715**（不含 31 个 workspace 成员）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
 ## 许可族分布
 
 | SPDX 表达式 | 包数 |
 | :--- | ---: |
-| `MIT OR Apache-2.0` | 319 |
-| `MIT` | 147 |
+| `MIT OR Apache-2.0` | 330 |
+| `MIT` | 152 |
 | `Apache-2.0 OR MIT` | 54 |
 | `Unicode-3.0` | 27 |
+| `MIT/Apache-2.0` | 21 |
 | `Apache-2.0` | 20 |
-| `MIT/Apache-2.0` | 18 |
 | `Zlib OR Apache-2.0 OR MIT` | 16 |
 | `GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0` | 14 |
 | `MPL-2.0` | 10 |
 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 9 |
 | `BSD-3-Clause` | 7 |
 | `MIT OR Apache-2.0 OR Zlib` | 7 |
-| `Apache-2.0/MIT` | 5 |
+| `Apache-2.0/MIT` | 6 |
+| `ISC` | 4 |
 | `Unlicense OR MIT` | 4 |
 | `Zlib` | 4 |
-| `ISC` | 3 |
 | `BSD-2-Clause OR Apache-2.0 OR MIT` | 2 |
 | `BSD-3-Clause OR Apache-2.0` | 2 |
 | `BSD-3-Clause OR MIT OR Apache-2.0` | 2 |
@@ -74,6 +74,7 @@
 | `alsa` | `0.11.0` | `Apache-2.0/MIT` | 传递 | — |
 | `alsa-sys` | `0.4.0` | `MIT` | 传递 | — |
 | `android-activity` | `0.6.1` | `MIT OR Apache-2.0` | 传递 | — |
+| `android-build` | `0.1.4` | `MIT` | 传递 | — |
 | `android-properties` | `0.2.2` | `MIT` | 传递 | — |
 | `android_system_properties` | `0.1.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `annotate-snippets` | `0.12.16` | `MIT OR Apache-2.0` | 传递 | — |
@@ -127,6 +128,7 @@
 | `calloop-wayland-source` | `0.3.0` | `MIT` | 传递 | — |
 | `castaway` | `0.2.4` | `MIT` | 传递 | — |
 | `cc` | `1.6.0` | `MIT OR Apache-2.0` | 直接 | `signalsmith-stretch` |
+| `cesu8` | `1.1.0` | `Apache-2.0/MIT` | 传递 | — |
 | `cexpr` | `0.6.0` | `Apache-2.0/MIT` | 传递 | — |
 | `cfg-if` | `1.0.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `cfg_aliases` | `0.2.2` | `MIT` | 传递 | — |
@@ -146,11 +148,14 @@
 | `const-oid` | `0.10.2` | `Apache-2.0 OR MIT` | 传递 | — |
 | `constant_time_eq` | `0.6.1` | `CC0-1.0 OR MIT-0 OR Apache-2.0` | 传递 | — |
 | `convert_case` | `0.10.0` | `MIT` | 传递 | — |
+| `core-foundation` | `0.10.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `core-foundation` | `0.9.4` | `MIT OR Apache-2.0` | 传递 | — |
 | `core-foundation-sys` | `0.8.7` | `MIT OR Apache-2.0` | 传递 | — |
 | `core-graphics` | `0.23.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `core-graphics-types` | `0.1.3` | `MIT OR Apache-2.0` | 传递 | — |
 | `coreaudio-rs` | `0.14.2` | `MIT/Apache-2.0` | 传递 | — |
+| `coremidi` | `0.9.2` | `MIT` | 传递 | — |
+| `coremidi-sys` | `3.2.1` | `MIT` | 传递 | — |
 | `countme` | `3.0.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `cpal` | `0.18.2` | `Apache-2.0` | 直接 | `signalsmith-stretch`, `yeban-engine` |
 | `cpufeatures` | `0.3.1` | `MIT OR Apache-2.0` | 传递 | — |
@@ -189,6 +194,7 @@
 | `dispatch2` | `0.3.1` | `Zlib OR Apache-2.0 OR MIT` | 传递 | — |
 | `displaydoc` | `0.2.7` | `MIT OR Apache-2.0` | 传递 | — |
 | `dlib` | `0.5.3` | `MIT` | 传递 | — |
+| `dlopen2` | `0.9.0` | `MIT` | 传递 | — |
 | `document-features` | `0.2.12` | `MIT OR Apache-2.0` | 传递 | — |
 | `downcast-rs` | `1.2.1` | `MIT/Apache-2.0` | 传递 | — |
 | `dpi` | `0.1.2` | `Apache-2.0 AND MIT` | 传递 | — |
@@ -315,8 +321,11 @@
 | `itertools` | `0.14.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `itertools` | `0.15.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `itoa` | `1.0.18` | `MIT OR Apache-2.0` | 传递 | — |
+| `java-locator` | `0.1.9` | `MIT/Apache-2.0` | 传递 | — |
+| `jni` | `0.21.1` | `MIT/Apache-2.0` | 传递 | — |
 | `jni` | `0.22.4` | `MIT OR Apache-2.0` | 传递 | — |
 | `jni-macros` | `0.22.4` | `MIT OR Apache-2.0` | 传递 | — |
+| `jni-min-helper` | `0.3.4` | `MIT OR Apache-2.0` | 传递 | — |
 | `jni-sys` | `0.3.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `jni-sys` | `0.4.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `jni-sys-macros` | `0.4.1` | `MIT OR Apache-2.0` | 传递 | — |
@@ -328,6 +337,7 @@
 | `kurbo` | `0.13.1` | `Apache-2.0 OR MIT` | 传递 | — |
 | `lazy_static` | `1.5.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `libc` | `0.2.190` | `MIT OR Apache-2.0` | 直接 | `yeban-engine`, `yeban-mcp` |
+| `libloading` | `0.7.4` | `ISC` | 传递 | — |
 | `libloading` | `0.8.9` | `ISC` | 传递 | — |
 | `libm` | `0.2.16` | `MIT` | 直接 | `yeban-app`, `yeban-dsp`, `yeban-engine`, `yeban-mcp`, `yeban-midi`, `yeban-mix`, `yeban-render`, `yeban-theory` |
 | `libredox` | `0.1.25` | `MIT` | 传递 | — |
@@ -352,6 +362,7 @@
 | `memchr` | `2.8.3` | `Unlicense OR MIT` | 传递 | — |
 | `memmap2` | `0.9.11` | `MIT OR Apache-2.0` | 传递 | — |
 | `memoffset` | `0.9.1` | `MIT` | 传递 | — |
+| `midir` | `0.11.1` | `MIT` | 直接 | `yeban-midi-io` |
 | `midly` | `0.5.3` | `Unlicense` | 直接 | `yeban-midi`, `yeban-render` |
 | `minimal-lexical` | `0.2.1` | `MIT/Apache-2.0` | 传递 | — |
 | `miniz_oxide` | `0.8.9` | `MIT OR Zlib OR Apache-2.0` | 传递 | — |
@@ -378,10 +389,10 @@
 | `num_enum_derive` | `0.7.6` | `BSD-3-Clause OR MIT OR Apache-2.0` | 传递 | — |
 | `num_threads` | `0.1.8` | `MIT OR Apache-2.0` | 传递 | — |
 | `objc-sys` | `0.3.5` | `MIT` | 传递 | — |
-| `objc2` | `0.5.2` | `MIT` | 直接 | `yeban-app` |
-| `objc2` | `0.6.4` | `MIT` | 直接 | `yeban-app` |
-| `objc2-app-kit` | `0.2.2` | `MIT` | 直接 | `yeban-app` |
-| `objc2-app-kit` | `0.3.2` | `Zlib OR Apache-2.0 OR MIT` | 直接 | `yeban-app` |
+| `objc2` | `0.5.2` | `MIT` | 直接 | `yeban-app`, `yeban-plugin-host` |
+| `objc2` | `0.6.4` | `MIT` | 直接 | `yeban-app`, `yeban-plugin-host` |
+| `objc2-app-kit` | `0.2.2` | `MIT` | 直接 | `yeban-app`, `yeban-plugin-host` |
+| `objc2-app-kit` | `0.3.2` | `Zlib OR Apache-2.0 OR MIT` | 直接 | `yeban-app`, `yeban-plugin-host` |
 | `objc2-audio-toolbox` | `0.3.2` | `Zlib OR Apache-2.0 OR MIT` | 传递 | — |
 | `objc2-avf-audio` | `0.3.2` | `Zlib OR Apache-2.0 OR MIT` | 传递 | — |
 | `objc2-cloud-kit` | `0.2.2` | `MIT` | 传递 | — |
@@ -395,8 +406,8 @@
 | `objc2-core-location` | `0.2.2` | `MIT` | 传递 | — |
 | `objc2-core-text` | `0.3.2` | `Zlib OR Apache-2.0 OR MIT` | 传递 | — |
 | `objc2-encode` | `4.1.0` | `MIT` | 传递 | — |
-| `objc2-foundation` | `0.2.2` | `MIT` | 传递 | — |
-| `objc2-foundation` | `0.3.2` | `MIT` | 传递 | — |
+| `objc2-foundation` | `0.2.2` | `MIT` | 直接 | `yeban-app`, `yeban-plugin-host` |
+| `objc2-foundation` | `0.3.2` | `MIT` | 直接 | `yeban-app`, `yeban-plugin-host` |
 | `objc2-io-surface` | `0.3.2` | `Zlib OR Apache-2.0 OR MIT` | 传递 | — |
 | `objc2-link-presentation` | `0.2.2` | `MIT` | 传递 | — |
 | `objc2-metal` | `0.2.2` | `MIT` | 传递 | — |
@@ -452,6 +463,7 @@
 | `primal-check` | `0.3.4` | `MIT OR Apache-2.0` | 传递 | — |
 | `proc-macro-crate` | `3.5.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `proc-macro2` | `1.0.107` | `MIT OR Apache-2.0` | 传递 | — |
+| `process_path` | `0.1.4` | `MIT/Apache-2.0` | 传递 | — |
 | `profiling` | `1.0.18` | `MIT OR Apache-2.0` | 传递 | — |
 | `proptest` | `1.11.0` | `MIT OR Apache-2.0` | 直接 | `yeban-decode`, `yeban-model`, `yeban-render`, `yeban-theory` |
 | `pulldown-cmark` | `0.13.6` | `MIT` | 传递 | — |
@@ -472,7 +484,7 @@
 | `ratatui-core` | `0.1.2` | `MIT` | 传递 | — |
 | `ratatui-crossterm` | `0.1.2` | `MIT` | 传递 | — |
 | `ratatui-widgets` | `0.3.2` | `MIT` | 传递 | — |
-| `raw-window-handle` | `0.6.2` | `MIT OR Apache-2.0 OR Zlib` | 传递 | — |
+| `raw-window-handle` | `0.6.2` | `MIT OR Apache-2.0 OR Zlib` | 直接 | `yeban-app` |
 | `raw-window-metal` | `1.1.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `rayon` | `1.12.0` | `MIT OR Apache-2.0` | 直接 | `yeban-dsp`, `yeban-render` |
 | `rayon-core` | `1.13.0` | `MIT OR Apache-2.0` | 传递 | — |
@@ -521,7 +533,7 @@
 | `sha2` | `0.11.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-diagnostics`, `yeban-model`, `yeban-render` |
 | `shlex` | `1.3.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `shlex` | `2.0.1` | `MIT OR Apache-2.0` | 传递 | — |
-| `signal-hook` | `0.3.18` | `Apache-2.0/MIT` | 传递 | — |
+| `signal-hook` | `0.3.18` | `Apache-2.0/MIT` | 直接 | `yeban-tui` |
 | `signal-hook-mio` | `0.2.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `signal-hook-registry` | `1.4.8` | `MIT OR Apache-2.0` | 传递 | — |
 | `simd-adler32` | `0.3.10` | `MIT` | 传递 | — |
@@ -673,35 +685,44 @@
 | `windows-numerics` | `0.3.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-result` | `0.4.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-strings` | `0.5.1` | `MIT OR Apache-2.0` | 传递 | — |
+| `windows-sys` | `0.45.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp` |
 | `windows-sys` | `0.48.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp` |
 | `windows-sys` | `0.52.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp` |
 | `windows-sys` | `0.59.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp` |
 | `windows-sys` | `0.60.2` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp` |
 | `windows-sys` | `0.61.2` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-otcp` |
+| `windows-targets` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-targets` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-targets` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-targets` | `0.53.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-threading` | `0.2.1` | `MIT OR Apache-2.0` | 传递 | — |
+| `windows_aarch64_gnullvm` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_aarch64_gnullvm` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_aarch64_gnullvm` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_aarch64_gnullvm` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
+| `windows_aarch64_msvc` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_aarch64_msvc` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_aarch64_msvc` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_aarch64_msvc` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
+| `windows_i686_gnu` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_gnu` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_gnu` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_gnu` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_gnullvm` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_gnullvm` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
+| `windows_i686_msvc` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_msvc` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_msvc` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_i686_msvc` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
+| `windows_x86_64_gnu` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_gnu` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_gnu` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_gnu` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
+| `windows_x86_64_gnullvm` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_gnullvm` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_gnullvm` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_gnullvm` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
+| `windows_x86_64_msvc` | `0.42.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_msvc` | `0.48.5` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_msvc` | `0.52.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows_x86_64_msvc` | `0.53.1` | `MIT OR Apache-2.0` | 传递 | — |
