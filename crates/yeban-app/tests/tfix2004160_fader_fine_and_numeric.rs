@@ -27,7 +27,7 @@ use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_model::samples::filled_project;
 use yeban_ui_test_port::Size;
-use yeban_ui_test_port::port::Permission;
+use yeban_ui_test_port::port::{Permission, UiTestPort as _};
 use yeban_ui_test_port::render::LivePort;
 
 const NOW_MS: u64 = 1_760_000_000_000;
@@ -183,8 +183,25 @@ fn the_live_fader_is_an_accessible_slider_that_accepts_a_written_value() {
 
     let harness = assemble("<t-fix-2004160-a11y>");
     let ui = harness.ui();
-    let handle = find_by_accessible_id(ui, "track-0-inspector-fader")
-        .expect("活推子必须进入运行时控件树并挂无障碍 id");
+    // 检查器通道条（推子）在 1440×900 下位于滚动视口之下：Slint 测试后端的
+    // 控件树只含视口内元素（视口外元素 `is_visible() == false`，不进
+    // `visit_descendants` 的树），因此须先把检查器滚到推子可见再查树 —— 与
+    // 真实用户 / 读屏器的操作一致（Windows UIA 的 accesskit 树本身含视口外
+    // 节点，仅标 hidden，产品侧无需改动）。滚轮向下直至找到，至多 12 次，
+    // 找不到则响亮失败（不写死滚动量，内容高度变化时仍成立）。
+    let mut handle = find_by_accessible_id(ui, "track-0-inspector-fader");
+    for _ in 0..12 {
+        if handle.is_some() {
+            break;
+        }
+        harness
+            .live
+            .dispatch_wheel(128.0, 450.0, 0.0, -120.0)
+            .expect("滚轮下滚检查器");
+        harness.live.window().capture().expect("滚动后渲染一帧");
+        handle = find_by_accessible_id(ui, "track-0-inspector-fader");
+    }
+    let handle = handle.expect("活推子必须进入运行时控件树并挂无障碍 id");
     use yeban_ui_test_port::inspect::role_name;
     let role = handle.accessible_role().expect("推子必须声明无障碍角色");
     assert_eq!(role_name(role), "slider", "推子的无障碍角色必须是 slider");
