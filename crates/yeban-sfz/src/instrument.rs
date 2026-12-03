@@ -1022,6 +1022,20 @@ impl Default for Polyphony {
     }
 }
 
+/// 一个 `delay_ccN` 调制项：有效延迟 = `delay + Σ(seconds_per_full_scale × CC_N/127)`。
+///
+/// 规范（<https://sfzformat.com/legacy/>）把 `delay_ccN` 的取值域定为
+/// `-100 to 100`（秒），负值可以把区域提前（相对 `delay` 基值）；
+/// 本类型保存的是**满量程（CC=127）时的秒数**，求值见
+/// [`Region::delay_seconds_at`]。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DelayCc {
+    /// CC 编号（0..=127）。
+    pub cc: u8,
+    /// `delay_ccN` 原值：CC=127 时叠加的秒数（可为负）。
+    pub seconds_per_full_scale: f32,
+}
+
 /// 一个 MIDI CC 门控：`loccN` / `hiccN` 归约成 `[lo, hi]` 闭区间。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CcGate {
@@ -1318,8 +1332,8 @@ pub struct Region<'a> {
     /// ⭐ `ampeg_delay`：延迟段时长（**秒**；规范 Range 0..=100，Default 0；SFZ 包络族片）。
     ///
     /// 出处 <https://sfzformat.com/opcodes/ampeg_delay/>。延迟段内电平恒
-    /// ＝ [`Region::ampeg_start`]；本仓没有 region 级 `delay`（审计 C11 未做）
-    /// ⇒ EG 的 delay 自 note-on 起算（格式页注记的分工见 [`crate::eg`]）。
+    /// ＝ [`Region::ampeg_start`]；其起点以 [`Region::delay`] 的区域延迟之后为
+    /// 0 点（EG 自实际起播那一刻起算，见 `yeban-engine` 的离线/实时延迟接线）。
     pub ampeg_delay: f32,
     /// ⭐ `ampeg_start`：起始电平（**百分比**；规范 Range 0..=100，Default **0**）。
     ///
@@ -1402,6 +1416,20 @@ pub struct Region<'a> {
     pub lfos: Vec<GenericLfo>,
     /// 采样起始偏移（`offset`，单位采样点，规范默认 0）。
     pub offset: u32,
+    /// ⭐ **区域起播延迟基值**（`delay`，SFZ v1，单位秒；缺省 `0.0`）。
+    ///
+    /// 规范（<https://sfzformat.com/legacy/>）：`delay` 为 region 级延迟播放秒数，
+    /// 取值域 `0 to 100`。它**不是** `ampeg_delay`（包络段），而是整条 region
+    /// 的起播调度量；引擎在触发期把它按引擎采样率换算成帧（见
+    /// `PreparedRegion::delay_frames`）。
+    pub delay: f32,
+    /// ⭐ **`delay_ccN` / `delay_onccN` 的归约表**（按 CC 号升序；空 ＝ 无调制）。
+    ///
+    /// 规范：每个 `delay_ccN` 在 CC N 的当前值上叠加
+    /// `delay_ccN × CC_N/127` 秒；`delay_ccN` 取值域 `-100 to 100`。
+    /// 别名 `delay_onccN`（SFZ v2 拼写）归一到同一个键；同一 `(作用域, CC)`
+    /// 后写胜（与 `loccN` / `hiccN` 的归约同形）。
+    pub delay_ccs: Vec<DelayCc>,
     /// ⭐ **随机起始偏移**（`offset_random`，单位采样点，缺省 0）。
     ///
     /// 规范出处 <https://sfzformat.com/opcodes/offset_random/> 的表格行：
@@ -2194,6 +2222,23 @@ impl<'a> Region<'a> {
     #[must_use]
     pub fn is_builtin_silence(&self) -> bool {
         is_builtin_silence_sample(self.sample.as_ref())
+    }
+
+    /// ⭐ **区域起播延迟的秒数**（`delay` ＋ `delay_ccN` 按当前 CC 求值）。
+    ///
+    /// 公式：`delay + Σ(delay_ccN × CC_N/127)`；`cc == None` ⇒ 不猜 CC 状态，
+    /// 只返回 `delay` 基值。结果夹到非负（`delay_ccN` 可为负）。
+    /// 帧换算由消费方用引擎采样率完成（与 `ampeg_*` / `off_time` 同一条舍入口径）。
+    #[must_use]
+    pub fn delay_seconds_at(&self, cc: Option<&dyn Fn(u8) -> u8>) -> f32 {
+        let mut seconds = self.delay;
+        if let Some(probe) = cc {
+            for modulation in &self.delay_ccs {
+                seconds +=
+                    modulation.seconds_per_full_scale * f32::from(probe(modulation.cc)) / 127.0;
+            }
+        }
+        seconds.max(0.0)
     }
 
     /// 播放路径：把 `default_path` 拼到 `sample` 上（`sample` 以 `/` 开头时不拼）。
@@ -3755,6 +3800,26 @@ pub(crate) fn build_region<'a>(
         Some(value) => Some(value.as_f32()?),
         None => None,
     };
+    // ---- ⭐ 区域起播延迟（`delay` / `delay_ccN`，SFZ v1） ----
+    // `delay` 是**整条 region** 的起播秒数（不是 `ampeg_delay`）；规范范围 0..=100。
+    let delay = match scopes.get("delay") {
+        Some(value) => {
+            let seconds = value.as_f32()?;
+            if !(0.0..=100.0).contains(&seconds) {
+                return Err(SfzError::FloatOutOfRange {
+                    line,
+                    opcode: "delay".to_string(),
+                    value: seconds,
+                    min: 0.0,
+                    max: 100.0,
+                });
+            }
+            seconds
+        }
+        None => 0.0,
+    };
+    let delay_ccs = read_delay_ccs(&scopes, line)?;
+
     // ⭐ 释放采样随按住时长衰减（`rt_decay`）：表格 Range 0 to 200、缺省 0；
     // 越界是明确 `FloatOutOfRange`（⛔ 不静默钳位）。只对 release 家族生效。
     let rt_decay = match scopes.get("rt_decay") {
@@ -4315,6 +4380,8 @@ pub(crate) fn build_region<'a>(
             off_time,
             off_curve,
             off_shape,
+            delay,
+            delay_ccs,
             rt_decay,
             lovel,
             hivel,
@@ -5276,6 +5343,56 @@ fn read_cc_mods(
     Ok(mods)
 }
 
+/// 识别 `delay_ccN` / `delay_onccN`，返回 CC 号；其它形态（`delay_cc`、
+/// `delay_cc128`、`delay_ccfoo`）返回 `None`，按未知 opcode 处理。
+fn parse_delay_cc_name(name: &str) -> Option<u8> {
+    let digits = name
+        .strip_prefix("delay_cc")
+        .or_else(|| name.strip_prefix("delay_oncc"))?;
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let cc: u8 = digits.parse().ok()?;
+    if cc > 127 { None } else { Some(cc) }
+}
+
+/// 归约一条 `<region>` 生效链上的 `delay_ccN` / `delay_onccN`。
+///
+/// * 作用域链 `global → master → group → region`（弱到强），同一 CC 后写胜；
+/// * 别名 `delay_ccN`（SFZ v1）与 `delay_onccN`（SFZ v2）落同一个键；
+/// * 取值域 `-100..=100` 秒，越界是明确 `FloatOutOfRange`（⛔ 不静默钳位）；
+/// * 缺失 ⇒ 空 `Vec`（无调制，与接线前逐位相同）。
+fn read_delay_ccs(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<DelayCc>, SfzError> {
+    let mut table: BTreeMap<u8, f32> = BTreeMap::new();
+    for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
+        for (name, value) in map {
+            let name = name.as_ref();
+            let Some(cc) = parse_delay_cc_name(name) else {
+                continue;
+            };
+            scopes.note_consumed(name);
+            let seconds = OpcodeValue::new(name, value.clone(), line).as_f32()?;
+            if !(-100.0..=100.0).contains(&seconds) {
+                return Err(SfzError::FloatOutOfRange {
+                    line,
+                    opcode: name.to_string(),
+                    value: seconds,
+                    min: -100.0,
+                    max: 100.0,
+                });
+            }
+            table.insert(cc, seconds);
+        }
+    }
+    Ok(table
+        .into_iter()
+        .map(|(cc, seconds_per_full_scale)| DelayCc {
+            cc,
+            seconds_per_full_scale,
+        })
+        .collect())
+}
+
 /// ⭐ 归约一条 `<region>` 生效链上的 **`ampeg_vel2*`**（力度调制；任务单 `#106`）。
 ///
 /// 与 [`read_cc_mods`] 是**两支独立输入**：这一支载的是**力度**调制量
@@ -6234,6 +6351,8 @@ mod tests {
             off_time: None,
             off_curve: None,
             off_shape: None,
+            delay: 0.0,
+            delay_ccs: Vec::new(),
             rt_decay: 0.0,
             lovel: 0,
             hivel: 127,

@@ -2003,8 +2003,8 @@ use yeban_sfz::effect::EffectBus;
 use yeban_sfz::eg::{EgDef, EgParam};
 use yeban_sfz::error::SfzError;
 use yeban_sfz::instrument::{
-    CcGate, EqBand, FilterType, Instrument, LoopMode, NotePolyphony, OffMode, PlayDirection,
-    Polyphony, Region, RegionQuery, Trigger, is_builtin_silence_sample,
+    CcGate, DelayCc, EqBand, FilterType, Instrument, LoopMode, NotePolyphony, OffMode,
+    PlayDirection, Polyphony, Region, RegionQuery, Trigger, is_builtin_silence_sample,
 };
 use yeban_sfz::lfo::{GenericLfo, V1Lfo};
 // ⭐ 任务单 `#104`：CC 调制（`ccN` / `_ccN` / `_onccN` / `_curveccN`）；
@@ -3188,6 +3188,22 @@ impl SfzInstrument {
                 } else {
                     held_frames
                 };
+                // ⭐ **区域起播延迟（`delay` / `delay_ccN`，SFZ v1）**：
+                // 先按当前 CC 求帧数；note-on 家族若在延迟结束前收到 note-off，
+                // 规范要求该 region **不播放** ⇒ 整条跳过（不进入任何包络/混音）。
+                let delay_frames = seconds_to_frames(region.delay_seconds_at(cc), engine_hz);
+                let delay_frames_usize = usize::try_from(delay_frames).unwrap_or(usize::MAX);
+                if event == yeban_sfz::instrument::TriggerEvent::NoteOn
+                    && held_frames.is_some_and(|end| {
+                        end < frame_offset.saturating_add(u64::from(delay_frames))
+                    })
+                {
+                    continue;
+                }
+                if delay_frames_usize >= out.len() {
+                    continue;
+                }
+                let delayed_base = frame_offset.saturating_add(u64::from(delay_frames));
                 // ⭐⭐ **没有 `ampeg_*` 的区域也必须响应 note-off**（任务 `#310`）：
                 //    `ampeg_run_from` 对"五个值全在透明缺省上"短路成 `None`，而
                 //    `mix_span_into` 对 `env == None` 的读数是 `env_gain = 1.0`（恒等）
@@ -3213,7 +3229,8 @@ impl SfzInstrument {
                         held.unwrap_or(u64::MAX),
                         // ⭐ 引擎绝对帧的基准（本片）：释放采样从 `frame_offset` 起 ⇒
                         // 包络的释放进度必须以它为 0 点（旧入口 0 ⇒ 逐位不变）。
-                        frame_offset,
+                        // ⭐ 区域 delay 起播：包络自延迟结束那一帧起算 ⇒ 基值再加 delay。
+                        delayed_base,
                         loop_during_release,
                     )
                 });
@@ -3266,7 +3283,7 @@ impl SfzInstrument {
                             baked.as_deref().unwrap_or(&[]),
                             cc,
                         )
-                        .map(|run| ModEgRun::new(run, eg_frame, 0))
+                        .map(|run| ModEgRun::new(run, eg_frame, delayed_base))
                     }),
                     pitch: eg_run_from_with_cc(
                         &region.pitcheg,
@@ -3275,7 +3292,7 @@ impl SfzInstrument {
                         baked.as_deref().unwrap_or(&[]),
                         cc,
                     )
-                    .map(|run| ModEgRun::new(run, eg_frame, 0)),
+                    .map(|run| ModEgRun::new(run, eg_frame, delayed_base)),
                     base_cutoff_hz: base_hz.unwrap_or(0.0),
                 };
                 let mut filter = match base_hz {
@@ -3370,9 +3387,9 @@ impl SfzInstrument {
                         cc,
                     ),
                     None,
-                    out,
+                    &mut out[delay_frames_usize..],
                 );
-                written = written.max(region_written);
+                written = written.max(delay_frames_usize.saturating_add(region_written));
             }
             written
         })
@@ -5027,6 +5044,17 @@ pub struct PreparedRegion {
     /// 只在**释放声部**的触发期乘 `yeban_sfz::instrument::rt_decay_gain`（⛔ 不改
     /// note-on 声部的增益）。
     rt_decay: f32,
+    /// ⭐ **区域起播延迟基值**（`delay`，SFZ v1，秒；缺省 `0.0`）。
+    ///
+    /// 解析与取值域在 `yeban-sfz`（`0 ..= 100`、越界 `FloatOutOfRange`）。
+    /// 触发期经 [`Self::delay_frames`] 按 `engine_hz` 换算成帧；该换算只在
+    /// 触发期做一次，⛔ 不进逐样本路径。
+    delay_seconds: f32,
+    /// ⭐ **`delay_ccN` / `delay_onccN` 的归约表**（按 CC 号升序；空 ＝ 无调制）。
+    ///
+    /// 求值见 [`Self::delay_frames`]：`base + Σ(seconds × CC/127)`，负项可提前；
+    /// 最终秒数夹到非负后再换算成帧。`Vec` 只为带 `delay_ccN` 的区域分配。
+    delay_ccs: Vec<DelayCc>,
     /// ⭐ `#341`：`trigger` opcode 的取值。
     ///
     /// `first` / `legato` 的"其它音符按住数"是**会话运行态**，⛔ 不能烘进掩码
@@ -5538,6 +5566,23 @@ impl PreparedRegion {
     #[must_use]
     pub fn rt_decay_gain(&self, held_seconds: f32) -> f32 {
         yeban_sfz::instrument::rt_decay_gain(self.rt_decay, held_seconds)
+    }
+
+    /// ⭐ **区域起播延迟的帧数**（`delay` ＋ `delay_ccN`；触发期一次）。
+    ///
+    /// `delay_ccN` 按**当前** CC 值叠加：`Σ(seconds × CC_N/127)`；`cc == None`
+    /// ⇒ 无 CC 状态 ⇒ 只算 `delay` 基值（⛔ 不猜缺省 CC）。和值夹到非负后走
+    /// 全仓唯一换算 [`seconds_to_frames`]（与 `ampeg_*` / `off_time` 同一舍入口径）。
+    #[must_use]
+    pub fn delay_frames(&self, cc: Option<&dyn Fn(u8) -> u8>, engine_hz: f32) -> u32 {
+        let mut seconds = self.delay_seconds;
+        if let Some(probe) = cc {
+            for modulation in &self.delay_ccs {
+                seconds +=
+                    modulation.seconds_per_full_scale * f32::from(probe(modulation.cc)) / 127.0;
+            }
+        }
+        seconds_to_frames(seconds.max(0.0), engine_hz)
     }
 
     /// ⭐ 释放族键掩码的**只读副本**（判据用）。
@@ -8345,6 +8390,8 @@ fn flatten_regions(
                 position: region.position,
                 width: region.width,
                 rt_decay: region.rt_decay,
+                delay_seconds: region.delay,
+                delay_ccs: region.delay_ccs.clone(),
                 vel_mask,
                 trigger: region.trigger,
                 rate_per_note,
@@ -10370,6 +10417,17 @@ pub struct SfzVoicePool {
     /// ⭐ 挂起声部的音符起始帧（与 [`Self::pending`] 同步写入、提升时同步搬运；
     /// 128 B / 池）。
     pending_note_start: [u64; SFZ_VOICES_PER_TRACK],
+    /// ⭐ **该槽声部的起播延迟帧数**（`delay` / `delay_ccN`；相对
+    /// [`Self::note_start`] 的帧数，0 ＝ 无延迟；128 B / 池）。
+    ///
+    /// 触发期由 [`PreparedRegion::delay_frames`] 一次算出；渲染期用
+    /// `position + offset − note_start` 扣掉已过去帧数。note-off 早于
+    /// `note_start + delay_frames` ⇒ 声部整条取消（规范：延迟期内 note-off
+    /// 则不播）。
+    delay_frames: [u32; SFZ_VOICES_PER_TRACK],
+    /// ⭐ 挂起声部的起播延迟帧数（与 [`Self::pending`] 同步写入、提升时搬运；
+    /// 相对 [`Self::pending_note_start`]，128 B / 池）。
+    pending_delay_frames: [u32; SFZ_VOICES_PER_TRACK],
     /// ⭐ **每槽声部的已回绕次数**（T-FIX-282：`loop_count` 的计数器）。
     ///
     /// # 为什么在池上而不是在 [`SfzVoice`] 里
@@ -10522,6 +10580,8 @@ struct SlotRenderSnapshot {
     pending_pitch_shape: u16,
     note_start: u64,
     pending_note_start: u64,
+    delay_frames: u32,
+    pending_delay_frames: u32,
     /// ⭐ 每槽的已回绕次数（T-FIX-282；与 `position` 同一条快照纪律）。
     loop_wraps: u32,
     /// ⭐ 挂起侧的已回绕次数（T-FIX-282；同上）。
@@ -10621,6 +10681,8 @@ impl SfzVoicePool {
             pending_pitch_shape: self.pending_pitch_shape[index],
             note_start: self.note_start[index],
             pending_note_start: self.pending_note_start[index],
+            delay_frames: self.delay_frames[index],
+            pending_delay_frames: self.pending_delay_frames[index],
             loop_wraps: self.loop_wraps[index],
             pending_loop_wraps: self.pending_loop_wraps[index],
             count_plays: self.count_plays[index],
@@ -10643,6 +10705,8 @@ impl SfzVoicePool {
         self.pending_pitch_shape[index] = snapshot.pending_pitch_shape;
         self.note_start[index] = snapshot.note_start;
         self.pending_note_start[index] = snapshot.pending_note_start;
+        self.delay_frames[index] = snapshot.delay_frames;
+        self.pending_delay_frames[index] = snapshot.pending_delay_frames;
         self.loop_wraps[index] = snapshot.loop_wraps;
         self.pending_loop_wraps[index] = snapshot.pending_loop_wraps;
         self.count_plays[index] = snapshot.count_plays;
@@ -10839,6 +10903,8 @@ impl SfzVoicePool {
             pending_pitch_shape: [NO_PITCH_SHAPE; SFZ_VOICES_PER_TRACK],
             note_start: [0; SFZ_VOICES_PER_TRACK],
             pending_note_start: [0; SFZ_VOICES_PER_TRACK],
+            delay_frames: [0; SFZ_VOICES_PER_TRACK],
+            pending_delay_frames: [0; SFZ_VOICES_PER_TRACK],
             loop_wraps: [0; SFZ_VOICES_PER_TRACK],
             pending_loop_wraps: [0; SFZ_VOICES_PER_TRACK],
             count_plays: [0; SFZ_VOICES_PER_TRACK],
@@ -11276,6 +11342,10 @@ impl SfzVoicePool {
             let voice_gain = track_gain
                 * region.amp_random_gain(rand.unwrap_or(0.0))
                 * region.rt_decay_gain(held_seconds);
+            // ⭐ **区域起播延迟（`delay` / `delay_ccN`，SFZ v1）**：
+            // 触发期只算一次帧数；渲染期以 `note_start` 为 0 点扣掉已过去帧数，
+            // note-off 早于 `note_start + delay_frames` 则由 `release_note` 整条取消。
+            let delay_frames = region.delay_frames(cc, plan.engine_hz());
             let voice = SfzVoice::new(
                 note,
                 velocity,
@@ -11312,6 +11382,8 @@ impl SfzVoicePool {
                     // 挂起侧复位为哨兵（该槽此刻没有挂起声部）。
                     self.pitch_shape[index] = pitch_shape;
                     self.note_start[index] = start_sample;
+                    self.delay_frames[index] = delay_frames;
+                    self.pending_delay_frames[index] = 0;
                     self.pending_pitch_shape[index] = NO_PITCH_SHAPE;
                     self.pending_active[index] = false;
                     // ⭐ 回绕计数与声部**同刻**清零（新声部自 0 次起；挂起侧同刻清零）。
@@ -11354,7 +11426,7 @@ impl SfzVoicePool {
                     created += 1;
                 }
                 // ⭐ 池满 ⇒ **窃取**（sfz-needs-2 的落地点）；⛔ 不再丢弃。
-                None => self.steal(plan, voice, pitch_shape, start_sample),
+                None => self.steal(plan, voice, pitch_shape, start_sample, delay_frames),
             }
         }
         created
@@ -11679,7 +11751,14 @@ impl SfzVoicePool {
     ///
     /// ⚠ 若选中的 victim **已经有挂起者**（还没轮到发声），那个挂起者被换掉
     /// ⇒ 它是一次**真丢弃**：计入 [`Self::dropped`]（⛔ 不静默）。
-    fn steal(&mut self, plan: &PreparedSfz, voice: SfzVoice, pitch_shape: u16, note_start: u64) {
+    fn steal(
+        &mut self,
+        plan: &PreparedSfz,
+        voice: SfzVoice,
+        pitch_shape: u16,
+        note_start: u64,
+        delay_frames: u32,
+    ) {
         let Some(victim) = self.select_victim() else {
             // 不可达：容量 ≥ 1 且"池满"意味至少一个槽 active。
             self.dropped = self.dropped.saturating_add(1);
@@ -11695,6 +11774,8 @@ impl SfzVoicePool {
             // 挂起侧复位为哨兵）。
             self.pitch_shape[victim] = pitch_shape;
             self.note_start[victim] = note_start;
+            self.delay_frames[victim] = delay_frames;
+            self.pending_delay_frames[victim] = 0;
             self.pending_pitch_shape[victim] = NO_PITCH_SHAPE;
             // ⭐ 回绕计数随声部一起换（硬窃取：新声部自 0 次起；挂起侧同刻清零）。
             self.loop_wraps[victim] = 0;
@@ -11743,6 +11824,7 @@ impl SfzVoicePool {
         // ⭐ 软窃取：新声部先挂起 ⇒ 弯音伴随状态进挂起侧，提升时再搬进活侧。
         self.pending_pitch_shape[victim] = pitch_shape;
         self.pending_note_start[victim] = note_start;
+        self.pending_delay_frames[victim] = delay_frames;
         // ⭐ 回绕计数同款进挂起侧（挂起声部还没发声 ⇒ 恒 0；提升时搬运）。
         self.pending_loop_wraps[victim] = 0;
         // ⭐ `count` 已播遍数同款进挂起侧（恒 0；提升时搬运）；重播起点进挂起侧
@@ -12231,6 +12313,8 @@ impl SfzVoicePool {
             // ⭐ 弯音伴随状态随挂起声部一起提升（形状下标 ＋ 起始帧）。
             self.pitch_shape[index] = self.pending_pitch_shape[index];
             self.note_start[index] = self.pending_note_start[index];
+            self.delay_frames[index] = self.pending_delay_frames[index];
+            self.pending_delay_frames[index] = 0;
             // ⭐ 回绕计数随挂起声部一起提升（与弯音伴随状态同一条搬运纪律）。
             self.loop_wraps[index] = self.pending_loop_wraps[index];
             // ⭐ `count` 已播遍数与重播起点随挂起声部一起提升（同一条搬运纪律）。
@@ -12271,6 +12355,21 @@ impl SfzVoicePool {
         let voice = self.voices[index];
         if !voice.active {
             return;
+        }
+        // ⭐ **区域起播延迟（`delay` / `delay_ccN`，SFZ v1）**：延迟帧数由触发期
+        // 一次算好；本块先静音跳过尚未走完的部分，延迟走完才进入包络/混音。
+        // 已过去帧数从 `note_start` 起算（跨块自然递减）。跳过量按 `out` 剩余
+        // 空间钳位；整块都在延迟内 ⇒ 直接返回（本块输出保持 0）。
+        let elapsed = (position + offset as u64).saturating_sub(self.note_start[index]);
+        let remaining_delay = u64::from(self.delay_frames[index]).saturating_sub(elapsed);
+        if remaining_delay > 0 {
+            let skip = usize::try_from(remaining_delay)
+                .unwrap_or(usize::MAX)
+                .min(out.len() - offset);
+            offset += skip;
+            if offset >= out.len() {
+                return;
+            }
         }
         let Some(readings) = self.slot_readings(plan, index, voice, plan.engine_hz(), cc) else {
             self.silence_slot(index);
@@ -12688,6 +12787,8 @@ impl SfzVoicePool {
         self.pending_pitch_shape[index] = NO_PITCH_SHAPE;
         self.note_start[index] = 0;
         self.pending_note_start[index] = 0;
+        self.delay_frames[index] = 0;
+        self.pending_delay_frames[index] = 0;
         // ⭐ 回绕计数一并退休（理由同上）。
         self.loop_wraps[index] = 0;
         self.pending_loop_wraps[index] = 0;
@@ -12870,8 +12971,22 @@ impl SfzVoicePool {
     pub fn release_note(&mut self, plan: &PreparedSfz, note: u8, note_off_frame: u64) -> bool {
         let mut released = false;
         let regions = plan.regions();
-        for voice in &mut self.voices {
+        for index in 0..SFZ_VOICES_PER_TRACK {
+            let voice = self.voices[index];
             if !voice.active || voice.note() != note {
+                continue;
+            }
+            // 规范：延迟结束前收到 note-off ⇒ 该 region **不播放**（整条取消，
+            // 而不是先起播再释放）。终点 = 触发帧 + 触发期算好的延迟帧数。
+            let delay_end =
+                self.note_start[index].saturating_add(u64::from(self.delay_frames[index]));
+            if note_off_frame < delay_end {
+                // 只结束**本槽活声部**；同槽挂起者（若有）是另一次触发的声部，
+                // ⛔ 不能被这条 note-off 连带清掉（它会在本块第 2 步照常接管）。
+                self.voices[index].silence();
+                self.delay_frames[index] = 0;
+                self.fade[index] = FadeRamp::NONE;
+                released = true;
                 continue;
             }
             let ignores = regions
@@ -12881,17 +12996,33 @@ impl SfzVoicePool {
                 released = true;
                 continue;
             }
+            let voice = &mut self.voices[index];
             if voice.env_stage & ENV_RELEASING == 0 && voice.end_sample > note_off_frame {
                 voice.end_sample = note_off_frame;
                 released = true;
             }
         }
-        for (index, active) in self.pending_active.iter().enumerate() {
-            if !*active {
+        for index in 0..SFZ_VOICES_PER_TRACK {
+            if !self.pending_active[index] {
                 continue;
             }
-            let pending = &mut self.pending[index];
+            let pending = self.pending[index];
             if pending.note() != note {
+                continue;
+            }
+            // 挂起声部同样受延迟门控：note-off 早于延迟终点 ⇒ 取消挂起（不接管）。
+            let delay_end = self.pending_note_start[index]
+                .saturating_add(u64::from(self.pending_delay_frames[index]));
+            if note_off_frame < delay_end {
+                self.pending[index].silence();
+                self.pending_delay_frames[index] = 0;
+                self.pending_active[index] = false;
+                self.pending_pitch_shape[index] = NO_PITCH_SHAPE;
+                self.pending_note_start[index] = 0;
+                self.pending_loop_wraps[index] = 0;
+                self.pending_count_plays[index] = 0;
+                self.pending_count_restart[index] = 0.0;
+                released = true;
                 continue;
             }
             let ignores = regions
@@ -12901,6 +13032,7 @@ impl SfzVoicePool {
                 released = true;
                 continue;
             }
+            let pending = &mut self.pending[index];
             if pending.end_sample > note_off_frame {
                 pending.end_sample = note_off_frame;
                 released = true;

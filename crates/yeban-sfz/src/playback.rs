@@ -1785,6 +1785,8 @@ mod tests {
                             off_curve: None,
                             off_shape: None,
                             rt_decay: 0.0,
+                            delay: 0.0,
+                            delay_ccs: Vec::new(),
                             lovel: 0,
                             hivel: 127,
                             lochan: 1,
