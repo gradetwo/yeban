@@ -90,7 +90,7 @@ use yeban_render::mastering::{
 use yeban_render::engine_source::EngineTrackSource;
 use yeban_render::render::{AudioSource, BlockContext, RenderError, RenderOutput};
 use yeban_render::rng::DeterministicDitherRng;
-use yeban_render::wav::{format_of, write_plain_wav_with_durability};
+use yeban_render::wav::{WavPublishError, WavWriteTarget, format_of, write_plain_wav_to_target};
 
 /// WAV 位深的**唯一**可接受文本（CLI 与 GUI 共用）。
 ///
@@ -438,6 +438,9 @@ pub struct WavExportReport {
     /// `true` 时 [`Self::silence_note`] 给出用户可读原因，GUI 回执另加
     /// `silent_export=true`，CLI 行另加 `silent=true`；⛔ 不再只打在 stderr。
     pub render_empty: bool,
+    /// Whether a replace-mode export found an existing target before writing.
+    /// Create-only exports always report false.
+    pub overwritten: bool,
 }
 
 /// ⭐ 响度归一化报告：用户给的目标／上限 ＋ 落盘文件的实测值 ＋ 谁定下了增益。
@@ -948,6 +951,11 @@ pub enum WavExportError {
     Loudness(String),
     /// 调用方在渲染／量化／落盘前取消了导出；目标文件**一位不动**。
     Cancelled,
+    /// The export target already exists under the create-only policy.
+    TargetExists {
+        /// The target that would have been replaced.
+        path: PathBuf,
+    },
     /// ⭐ **插件装载／激活失败**（T-FIX-338）：路径门、宿主加载、状态恢复、
     /// 激活任一步失败。⛔ 不静默回退到引擎音色或干声；报文自带
     /// “插件装载失败／效果器装载失败／插件激活失败／插件状态损坏……”前缀，
@@ -973,11 +981,18 @@ impl WavExportError {
         match self {
             Self::Render(_) | Self::Engine(_) => "RENDER_FAILED",
             Self::Write(_) | Self::Io(_) => "IO_ERROR",
+<<<<<<< ours
             Self::Empty(_)
             | Self::Sfz(_)
             | Self::Loudness(_)
             | Self::Plugin(_)
             | Self::SampleRateMismatch { .. } => "INVALID_PARAMETER_RANGE",
+=======
+            Self::TargetExists { .. } => "CONFLICT",
+            Self::Empty(_) | Self::Sfz(_) | Self::Loudness(_) | Self::Plugin(_) => {
+                "INVALID_PARAMETER_RANGE"
+            }
+>>>>>>> theirs
             Self::Cancelled => crate::export_failure_code::UNMAPPED_EXPORT_CODE,
         }
     }
@@ -999,6 +1014,13 @@ impl core::fmt::Display for WavExportError {
                 "导出采样率 {requested} Hz 与工程采样率 {project} Hz 不一致。请按工程率 {project} Hz 导出，或先把工程采样率改为 {requested} Hz"
             ),
             Self::Cancelled => formatter.write_str("导出已取消（目标文件未改动）"),
+            Self::TargetExists { path } => {
+                write!(
+                    formatter,
+                    "导出目标已存在：{}。请更换文件名或路径。",
+                    path.display()
+                )
+            }
         }
     }
 }
@@ -1401,7 +1423,7 @@ pub fn export_wav_with_sfz_file_and_assets_under(
     assets: &[(yeban_model::AssetHash, Vec<u8>)],
     project_dir: Option<&Path>,
 ) -> Result<WavExportReport, WavExportError> {
-    export_wav_with_sfz_file_and_assets_under_impl(
+    export_wav_with_sfz_file_and_assets_under_cancellable(
         project,
         path,
         options,
@@ -1427,9 +1449,9 @@ pub fn export_wav_with_sfz_file_and_assets_under_cancellable(
     project_dir: Option<&Path>,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 ) -> Result<WavExportReport, WavExportError> {
-    export_wav_with_sfz_file_and_assets_under_impl(
+    export_wav_with_sfz_file_and_assets_to_target(
         project,
-        path,
+        WavWriteTarget::Replace(path),
         options,
         sfz,
         assets,
@@ -1438,9 +1460,15 @@ pub fn export_wav_with_sfz_file_and_assets_under_cancellable(
     )
 }
 
-fn export_wav_with_sfz_file_and_assets_under_impl(
+/// Render a WAV with archive assets, cancellation and an explicit output policy.
+///
+/// # Errors
+///
+/// Returns render, validation, cancellation or write errors. For a create-only
+/// target, an existing file is rejected before rendering and at publication.
+pub fn export_wav_with_sfz_file_and_assets_to_target(
     project: &YebanProjectV1,
-    path: &Path,
+    target: WavWriteTarget<'_>,
     options: WavExportOptions,
     sfz: Option<(
         std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
@@ -1459,12 +1487,31 @@ fn export_wav_with_sfz_file_and_assets_under_impl(
     if wav_export_cancelled(cancel.as_ref()) {
         return Err(WavExportError::Cancelled);
     }
+<<<<<<< ours
     let project_rate = project.sample_rate().hz();
     if options.sample_rate != project_rate {
         return Err(WavExportError::SampleRateMismatch {
             requested: options.sample_rate,
             project: project_rate,
         });
+=======
+    let path = target.path();
+    if let WavWriteTarget::CreateNew(_) = target {
+        match path.symlink_metadata() {
+            Ok(_) => {
+                return Err(WavExportError::TargetExists {
+                    path: path.to_path_buf(),
+                });
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(WavExportError::Write(format!(
+                    "无法检查导出目标 `{}`：{error}",
+                    path.display()
+                )));
+            }
+        }
+>>>>>>> theirs
     }
     let rendered = crate::render_core::render_project_f32_with_assets_under_cancellable(
         project,
@@ -1543,8 +1590,10 @@ fn export_wav_with_sfz_file_and_assets_under_impl(
     if wav_export_cancelled(cancel.as_ref()) {
         return Err(WavExportError::Cancelled);
     }
-    let (bytes, bits, durability_warning) = write_interleaved_wav_with_durability(
-        path,
+    let overwritten =
+        matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
+    let (bytes, bits, durability_warning) = write_interleaved_wav_to_target(
+        target,
         &samples,
         u16::try_from(options.channels).unwrap_or(u16::MAX),
         options.sample_rate,
@@ -1581,6 +1630,7 @@ fn export_wav_with_sfz_file_and_assets_under_impl(
         plugins_executed: rendered.plugins_executed,
         plugins_not_executed: rendered.plugins_not_executed,
         render_empty: rendered.render_empty,
+        overwritten,
     })
 }
 
@@ -1632,13 +1682,34 @@ pub fn write_interleaved_wav_with_durability(
     seed: u64,
     bit_depth: BitDepth,
 ) -> Result<(u64, u16, Option<String>), WavExportError> {
+    write_interleaved_wav_to_target(
+        WavWriteTarget::Replace(path),
+        samples,
+        channels,
+        sample_rate,
+        seed,
+        bit_depth,
+    )
+}
+
+fn write_interleaved_wav_to_target(
+    target: WavWriteTarget<'_>,
+    samples: &[f32],
+    channels: u16,
+    sample_rate: u32,
+    seed: u64,
+    bit_depth: BitDepth,
+) -> Result<(u64, u16, Option<String>), WavExportError> {
     let mut rng =
         DeterministicDitherRng::new(u32::try_from(seed & u64::from(u32::MAX)).unwrap_or(1));
     let buffer = quantize(samples, bit_depth, &mut rng);
     let format = format_of(&buffer, channels.max(1), sample_rate);
-    let durability = write_plain_wav_with_durability(path, &format, &buffer)
-        .map_err(|error| WavExportError::Write(error.to_string()))?;
-    let bytes = std::fs::metadata(path)
+    let durability =
+        write_plain_wav_to_target(target, &format, &buffer).map_err(|error| match error {
+            WavPublishError::TargetExists { path } => WavExportError::TargetExists { path },
+            other => WavExportError::Write(other.to_string()),
+        })?;
+    let bytes = std::fs::metadata(target.path())
         .map_err(|error| WavExportError::Io(error.to_string()))?
         .len();
     Ok((

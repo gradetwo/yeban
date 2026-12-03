@@ -20358,9 +20358,13 @@ const WAV_EXPORT_SFZ_NEXT: &str = "先修 sample= 相对路径并确认样本字
 fn export_wav_failure_next(error: &crate::export_wav::WavExportError) -> &'static str {
     match error {
         crate::export_wav::WavExportError::Sfz(_) => WAV_EXPORT_SFZ_NEXT,
+<<<<<<< ours
         crate::export_wav::WavExportError::SampleRateMismatch { .. } => {
             "把 WAV 导出采样率设为工程采样率，或先调整工程采样率再导出。"
         }
+=======
+        crate::export_wav::WavExportError::TargetExists { .. } => "更换导出文件名或路径后重试。",
+>>>>>>> theirs
         crate::export_wav::WavExportError::Write(_) | crate::export_wav::WavExportError::Io(_) => {
             WAV_EXPORT_DISK_NEXT
         }
@@ -28906,6 +28910,7 @@ pub fn wire_module_actions_with_shared(
             // ⭐ T-FIX-469：保存句柄供 `wait_for_pending_export` 做确定性等待（判据路径）。
             // 生产路径同样存一次，⛔ 不改变导出行为（上一轮的 `let _ =` 丢弃句柄）。
             let worker = std::thread::spawn(move || {
+<<<<<<< ours
                 // ⭐ T-FIX-2004932：渲染期省时进度 ticker（重做 T-FIX-2003132 的 WAV 一半）——
                 // 此前 25–30 秒渲染全程只有 spawn 前一条 start marker（T-FIX-2002377 缺口）。
                 // 每 2 秒刷新一次人话行带已耗时；只改人话行，不碰结构化回执与终局写点。
@@ -28928,6 +28933,17 @@ pub fn wire_module_actions_with_shared(
                 // 渲染结束先停 ticker 并 join，保证终局人话行不被后续 tick 覆盖。
                 progress_stop.store(true, std::sync::atomic::Ordering::SeqCst);
                 let _ = progress_ticker.join();
+=======
+                let result = crate::export_wav::export_wav_with_sfz_file_and_assets_to_target(
+                    &project,
+                    yeban_render::wav::WavWriteTarget::CreateNew(&target),
+                    wav_options,
+                    sfz,
+                    &assets,
+                    None,
+                    Some(worker_cancel),
+                );
+>>>>>>> theirs
                 let sfz_track_names: std::collections::BTreeMap<EntityId, String> = project
                     .tracks
                     .iter()
@@ -28957,6 +28973,7 @@ pub fn wire_module_actions_with_shared(
                                 format!("bytes={}", report.bytes),
                                 format!("source={}", report.source),
                                 format!("digest={}", report.digest),
+                                format!("overwritten={}", report.overwritten),
                                 // T-FIX-357: make the asset-pool outcome visible in the
                                 // structured receipt (CLI already reports the same numbers).
                                 format!("audio_clips_rendered={}", report.audio_clips_rendered),

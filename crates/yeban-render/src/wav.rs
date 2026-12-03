@@ -249,7 +249,7 @@ pub enum WavDurability {
     /// 文件内容与目录项都已落盘（rename 后的刷目录成功；`Windows` 分支不刷目录，
     /// 也归这里 —— 与 app 侧"目录刷盘只在 Unix 执行"一致）。
     Durable,
-    /// 文件内容已落盘（`rename` 成功），但**目录项**持久化未能确认（Unix 刷目录失败）。
+    /// 文件内容已提交，但目录项持久化或临时文件清理未能确认。
     ///
     /// 断电后文件可能回退到旧内容 —— 这是"持久化警告"，不是写入失败；调用方
     /// （导出回执 / 界面）必须把它与真正的"什么都没写"分开显示。
@@ -317,10 +317,90 @@ pub fn write_plain_wav_with_durability(
     format: &PcmFormat,
     buffer: &PcmBuffer,
 ) -> Result<WavDurability, WavError> {
+    write_plain_wav_to_target(WavWriteTarget::Replace(path.as_ref()), format, buffer).map_err(
+        |failure| match failure {
+            WavPublishError::Write(error) => error,
+            WavPublishError::TargetExists { path } => WavError::Io {
+                path,
+                action: "原子重命名 WAV",
+                detail: "目标已存在".to_owned(),
+            },
+        },
+    )
+}
+
+/// The requested publication behavior for a complete WAV file.
+#[derive(Clone, Copy)]
+pub enum WavWriteTarget<'a> {
+    /// Atomically replace any existing output.
+    Replace(&'a Path),
+    /// Atomically publish only if the output name is still unused.
+    CreateNew(&'a Path),
+}
+
+impl<'a> WavWriteTarget<'a> {
+    /// The requested output path.
+    #[must_use]
+    pub const fn path(self) -> &'a Path {
+        match self {
+            Self::Replace(path) | Self::CreateNew(path) => path,
+        }
+    }
+}
+
+/// An error while staging or publishing a completed WAV.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WavPublishError {
+    /// Staging or publishing the file failed.
+    Write(WavError),
+    /// The create-only target is already occupied.
+    TargetExists {
+        /// The existing output path.
+        path: PathBuf,
+    },
+}
+
+impl From<WavError> for WavPublishError {
+    fn from(error: WavError) -> Self {
+        Self::Write(error)
+    }
+}
+
+impl core::fmt::Display for WavPublishError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Write(error) => write!(formatter, "{error}"),
+            Self::TargetExists { path } => {
+                write!(formatter, "WAV 导出目标已存在：{}", path.display())
+            }
+        }
+    }
+}
+
+impl core::error::Error for WavPublishError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Write(error) => Some(error),
+            Self::TargetExists { .. } => None,
+        }
+    }
+}
+
+/// Stage and sync a WAV before publishing it with the requested target policy.
+///
+/// # Errors
+///
+/// Returns an error if the WAV or an I/O operation is rejected. Create-only
+/// publication returns [`WavPublishError::TargetExists`] if another file occupies the
+/// target at commit time.
+pub fn write_plain_wav_to_target(
+    target: WavWriteTarget<'_>,
+    format: &PcmFormat,
+    buffer: &PcmBuffer,
+) -> Result<WavDurability, WavPublishError> {
     check_match(format, buffer)?;
     let spec = hound_spec(format)?;
-    let path = path.as_ref();
-    let temp_path = temporary_sibling(path)?;
+    let temp_path = temporary_sibling(target.path())?;
     let file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -330,7 +410,7 @@ pub fn write_plain_wav_with_durability(
             action: "创建临时 WAV",
             detail: source.to_string(),
         })?;
-    let outcome = write_temporary_then_commit(&temp_path, path, spec, buffer, file);
+    let outcome = write_temporary_then_commit(&temp_path, target, spec, buffer, file);
     if outcome.is_err() {
         // 临时文件可能还没建出来，也可能已经写完；两种情况都清一次。
         let _ = fs::remove_file(&temp_path);
@@ -366,15 +446,15 @@ fn temporary_sibling(path: &Path) -> Result<PathBuf, WavError> {
     Ok(path.with_file_name(temp_name))
 }
 
-/// 把样本写进临时文件，`finalize` 与刷盘成功后才替换目标；`rename` 成功后
-/// 再刷父目录（第 3.5 步），返回持久化读数。
+/// Finalize and sync the temporary WAV, publish it, then sync the directory.
 fn write_temporary_then_commit(
     temp_path: &Path,
-    target: &Path,
+    destination: WavWriteTarget<'_>,
     spec: hound::WavSpec,
     buffer: &PcmBuffer,
     file: File,
-) -> Result<WavDurability, WavError> {
+) -> Result<WavDurability, WavPublishError> {
+    let target = destination.path();
     let mut writer = WavWriter::new(BufWriter::new(file), spec).map_err(|source| WavError::Io {
         path: target.to_path_buf(),
         action: "写 WAV 头",
@@ -395,11 +475,49 @@ fn write_temporary_then_commit(
             action: "刷盘临时 WAV",
             detail: source.to_string(),
         })?;
-    fs::rename(temp_path, target).map_err(|source| WavError::Io {
-        path: target.to_path_buf(),
-        action: "原子重命名 WAV",
-        detail: source.to_string(),
-    })?;
+    let mut warnings = Vec::new();
+    match destination {
+        WavWriteTarget::Replace(_) => {
+            fs::rename(temp_path, target).map_err(|source| WavError::Io {
+                path: target.to_path_buf(),
+                action: "原子重命名 WAV",
+                detail: source.to_string(),
+            })?;
+        }
+        WavWriteTarget::CreateNew(_) => {
+            let staged =
+                tempfile::TempPath::try_from_path(temp_path).map_err(|source| WavError::Io {
+                    path: temp_path.to_path_buf(),
+                    action: "准备发布临时 WAV",
+                    detail: source.to_string(),
+                })?;
+            staged.persist_noclobber(target).map_err(|error| {
+                let source = error.error;
+                if source.kind() == std::io::ErrorKind::AlreadyExists {
+                    WavPublishError::TargetExists {
+                        path: target.to_path_buf(),
+                    }
+                } else {
+                    WavError::Io {
+                        path: target.to_path_buf(),
+                        action: "原子发布新 WAV",
+                        detail: source.to_string(),
+                    }
+                    .into()
+                }
+            })?;
+            // Some filesystems publish via a hard link and may leave the
+            // old name behind. Retry its removal before syncing the directory.
+            if let Err(source) = fs::remove_file(temp_path)
+                && source.kind() != std::io::ErrorKind::NotFound
+            {
+                warnings.push(format!(
+                    "文件已写出，但无法清理临时 WAV `{}`：{source}",
+                    temp_path.display()
+                ));
+            }
+        }
+    }
 
     // 第 3.5 步（Unix 追加）：把**目录项**也刷下去，否则"文件在了"这件事本身可能还在
     // 页缓存里。Windows 分支不猜（见 app `save.rs` 的同款注释）。
@@ -414,16 +532,24 @@ fn write_temporary_then_commit(
         let parent = target.parent().filter(|dir| !dir.as_os_str().is_empty());
         let dir = parent.unwrap_or_else(|| Path::new("."));
         if let Err(source) = sync_directory(dir) {
-            return Ok(WavDurability::Warning {
-                message: format!(
-                    "文件已替换，但目录项未确认持久化（刷目录 `{}` 失败: {source}）",
-                    dir.display()
-                ),
-            });
+            let committed = match destination {
+                WavWriteTarget::Replace(_) => "文件已替换",
+                WavWriteTarget::CreateNew(_) => "文件已写出",
+            };
+            warnings.push(format!(
+                "{committed}，但目录项未确认持久化（刷目录 `{}` 失败: {source}）",
+                dir.display()
+            ));
         }
     }
 
-    Ok(WavDurability::Durable)
+    if warnings.is_empty() {
+        Ok(WavDurability::Durable)
+    } else {
+        Ok(WavDurability::Warning {
+            message: warnings.join("；"),
+        })
+    }
 }
 
 /// 第 3.5 步的本体（Unix）：打开目录并 `sync_all`。
@@ -1381,6 +1507,47 @@ mod tests {
                 t * 1.6 - 0.8
             })
             .collect()
+    }
+
+    #[test]
+    fn competing_create_only_wav_writes_keep_the_first_publish() {
+        let directory = tempfile::tempdir().expect("scratch directory");
+        let path = directory.path().join("race.wav");
+        let format = PcmFormat::integer(1, 48_000, 16);
+        let barrier = std::sync::Barrier::new(2);
+        let first = PcmBuffer::Int16(vec![100; 32]);
+        let second = PcmBuffer::Int16(vec![200; 32]);
+        let publish = |buffer: &PcmBuffer| {
+            barrier.wait();
+            write_plain_wav_to_target(WavWriteTarget::CreateNew(&path), &format, buffer)
+        };
+
+        let (left, right) = std::thread::scope(|scope| {
+            let left = scope.spawn(|| publish(&first));
+            let right = publish(&second);
+            (left.join().expect("writer thread"), right)
+        });
+        let winner = match (left, right) {
+            (Ok(WavDurability::Durable), Err(WavPublishError::TargetExists { path: conflict })) => {
+                assert_eq!(conflict, path);
+                first
+            }
+            (Err(WavPublishError::TargetExists { path: conflict }), Ok(WavDurability::Durable)) => {
+                assert_eq!(conflict, path);
+                second
+            }
+            results => panic!("expected one successful publish and one conflict: {results:?}"),
+        };
+        let (_, samples) = read_plain_wav(&path).expect("read the winning file");
+        assert_eq!(samples, winner);
+        let entries = fs::read_dir(directory.path()).expect("list the directory");
+        for entry in entries {
+            assert_eq!(
+                entry.expect("directory entry").path(),
+                path,
+                "temporary file leaked"
+            );
+        }
     }
 
     /// 判据 1: `hound` 能读回本 crate 写出的普通 RIFF WAV（逐样本一致）。

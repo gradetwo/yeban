@@ -2725,6 +2725,11 @@ pub enum ParseError {
     /// `.yeban` 容器（扩展名还骗人地留在 `.mid`），用户只拿到一份被覆盖的文件。
     /// 这不是"哪一个优先"的口径问题，而是两个输出必须在**参数校验阶段**就不同。
     ExportMidiSaveAsSamePath,
+    /// WAV and another output in this batch share the same destination.
+    ExportWavOutputSamePath {
+        /// The output flag that conflicts with `--export-wav`.
+        other: &'static str,
+    },
     /// 给了 `--inspect-logic`，但这次构建**没有**编译 [`LOGIC_INSPECT_FEATURE`]（`#143`）。
     ///
     /// 与 [`Self::LogicNotCompiled`] 同一条纪律：默认构建里 `yeban-render` 的
@@ -3016,6 +3021,10 @@ impl fmt::Display for ParseError {
                 formatter,
                 "`{DRY_RUN_SWITCH}` 不写盘, 与 `--save-as` 同给时保存的会是**没改过**的工程 —— \
                  静默的假交付, 必须二选一"
+            ),
+            Self::ExportWavOutputSamePath { other } => write!(
+                formatter,
+                "`--export-wav` 与 `{other}` 指向同一路径。请为两个输出指定不同的文件名或路径。"
             ),
             Self::ExportMidiSaveAsSamePath => write!(
                 formatter,
@@ -4078,6 +4087,18 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
         && same_output_target(midi, save_as)
     {
         return Err(ParseError::ExportMidiSaveAsSamePath);
+    }
+    if let Some(wav) = &options.export_wav {
+        for (other, destination) in [
+            ("--save-as", &options.save_as),
+            ("--export-midi", &options.export_midi),
+        ] {
+            if let Some(destination) = destination
+                && same_output_target(wav, destination)
+            {
+                return Err(ParseError::ExportWavOutputSamePath { other });
+            }
+        }
     }
     // `--edit-samples` 的配对检查（与 `--overview-score-only` 同一条纪律）：
     // 输出目录必须给；修饰开关单独给 = 用法错误，⛔ 不静默忽略。
@@ -8307,15 +8328,16 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         //    ⇒ "样本放在工程旁边"在**任意 cwd** 下都读得到。样本形态（没有 `--open`）
         //    给 `None`，解析从仓库根开始（旧口径）。
         let project_dir = loaded.project_dir();
-        let report = crate::export_wav::export_wav_with_sfz_file_and_assets_under(
+        let report = crate::export_wav::export_wav_with_sfz_file_and_assets_to_target(
             &loaded.archive.project,
-            path,
+            yeban_render::wav::WavWriteTarget::CreateNew(path),
             wav_options,
             loaded_sfz
                 .clone()
                 .map(|(instrument, sfz_path)| (instrument, Some(sfz_path))),
             &loaded.archive.assets,
             project_dir.as_deref(),
+            None,
         )
         .map_err(|source| CliError::ExportWav {
             path: path.clone(),
@@ -8766,7 +8788,11 @@ fn exported_wav_line(
     let durability = exported_wav_durability_suffix(report.durability_warning.as_deref());
     format!(
         "exported-wav: path={} bytes={} frames={} sample_rate={} channels={} bits={} digest={} \
+<<<<<<< ours
          source={}{sfz}{fallback}{silent} secondsSource={} projectEndSeconds={} from={}{durability}",
+=======
+         source={}{sfz}{silent} secondsSource={} projectEndSeconds={} overwritten={} from={}{durability}",
+>>>>>>> theirs
         report.path.display(),
         report.bytes,
         report.frames,
@@ -8777,6 +8803,7 @@ fn exported_wav_line(
         report.source,
         duration.source.as_str(),
         project_end,
+        report.overwritten,
         loaded.source.save_origin(),
     )
 }

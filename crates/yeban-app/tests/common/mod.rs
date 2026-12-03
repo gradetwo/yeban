@@ -56,7 +56,11 @@ use yeban_app::file_picker::{FilePicker, PickerRequest};
 #[must_use]
 pub fn wav_export_receipt(report: &WavExportReport, path: &Path, limiter: bool) -> String {
     format!(
+<<<<<<< ours
         "module:action=export-wav:outcome=ok:path={}:frames={}:sample_rate={}:channels={}:bits={}:bytes={}:source={}:digest={}:audio_clips_rendered={}:audio_clips_skipped={}:limiter={}:limiter_reductions={}:true_peak_dbtp={}:headroom_db={}:integrated_lufs={}:loudness_range_lu={}",
+=======
+        "module:action=export-wav:outcome=ok:path={}:frames={}:sample_rate={}:channels={}:bits={}:bytes={}:source={}:digest={}:overwritten={}:audio_clips_rendered={}:audio_clips_skipped={}:limiter={}:limiter_reductions={}:true_peak_dbfs={}:headroom_db={}:integrated_lufs={}:loudness_range_lu={}",
+>>>>>>> theirs
         path.display(),
         report.frames,
         report.sample_rate,
@@ -65,6 +69,7 @@ pub fn wav_export_receipt(report: &WavExportReport, path: &Path, limiter: bool) 
         report.bytes,
         report.source,
         report.digest,
+        report.overwritten,
         report.audio_clips_rendered,
         report.audio_clips_skipped.len(),
         if limiter { "on" } else { "off" },

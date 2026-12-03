@@ -30,11 +30,11 @@ fn gui_wav_export_passes_asset_pool_and_reports_skipped_clips() {
         "asset pool must be cloned on the UI thread before the worker starts"
     );
     assert!(
-        host_src.contains("export_wav_with_sfz_file_and_assets("),
+        host_src.contains("export_wav_with_sfz_file_and_assets_to_target("),
         "GUI export must call the asset-aware exporter"
     );
     assert!(
-        export.contains("pub fn export_wav_with_sfz_file_and_assets("),
+        export.contains("pub fn export_wav_with_sfz_file_and_assets_to_target("),
         "asset-aware exporter must exist"
     );
     assert!(
@@ -129,6 +129,24 @@ fn gui_export_renders_a_nonzero_pcm_audio_clip_from_the_asset_pool() {
     let bytes = std::fs::read(&target).expect("读导出产物");
     let nonzero = bytes.windows(2).any(|pair| pair[0] != 0 || pair[1] != 0);
     assert!(nonzero, "导出成品不能全静音（音频资产必须进了母带）");
+    assert_eq!(field_of(&receipt, "overwritten").as_deref(), Some("false"));
 
-    std::fs::remove_dir_all(&dir).ok();
+    ui.invoke_export_wav();
+    assert!(
+        host::wait_for_pending_export(),
+        "wait for the conflicting export"
+    );
+    slint::quit_event_loop().expect("request exit after the result callback");
+    slint::run_event_loop().expect("process the export result");
+
+    let conflict = ui.get_module_status().to_string();
+    assert!(!ui.get_module_status_succeeded(), "{conflict}");
+    assert_eq!(field_of(&conflict, "code").as_deref(), Some("CONFLICT"));
+    let visible = ui.get_module_status_text().to_string();
+    assert!(visible.contains("目标已存在"), "{visible}");
+    assert!(visible.contains("更换"), "{visible}");
+    assert!(!ui.get_export_wav_exporting());
+    assert_eq!(std::fs::read(&target).expect("unchanged WAV"), bytes);
+
+    std::fs::remove_dir_all(&dir).expect("remove export fixtures");
 }
