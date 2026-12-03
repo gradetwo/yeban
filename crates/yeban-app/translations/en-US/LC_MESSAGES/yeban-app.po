@@ -3084,3 +3084,18 @@ msgstr "Set punch-out at the playhead"
 
 msgid "清除 Punch 打点"
 msgstr "Clear punch markers"
+
+msgid "示意曲线（尚未接入实测）"
+msgstr "Preview curve (no measured response yet)"
+
+msgid "第 {} 件"
+msgstr "Unit {}"
+
+msgid "位置 {}%"
+msgstr "Position {}%"
+
+msgid "低频 {}"
+msgstr "Low {}"
+
+msgid "截止 {} Hz"
+msgstr "Cutoff {} Hz"

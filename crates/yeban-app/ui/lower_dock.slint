@@ -1412,7 +1412,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         }
 
                         // Real Device Visualizer / EQ Preview Box
-                        // 矮窗紧凑档：这块 64px 现在只是「曲线示意 · 未连接参数」占位（等引擎给频响），
+                        // 矮窗紧凑档：这块 64px 现在只是「示意曲线（尚未接入实测）」占位（等引擎给频响），
                         // 但它是卡片里最高的一行，压得最低那一行 `POS / 4800Hz / 切换` 整排被裁掉 ——
                         // 用户在下坞里唯一能操作设备的按钮就没了。所以紧凑档先摘掉它。
                         if !root.strip-compact : Rectangle {
@@ -1491,7 +1491,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 y: 3px;
                                 text: idx < root.device-curve-svgs.length
                                     && root.device-curve-svgs[idx] != ""
-                                    ? @tr("实测曲线") : @tr("曲线示意 · 未连接参数");
+                                    ? @tr("实测曲线") : @tr("示意曲线（尚未接入实测）");
                                 font-family: Tokens.font-mono;
                                 font-size: 8px;
                                 // ⭐ WCAG AA：同 arrangement「▶ 试听」，8px 小字不得低于 Tokens.ink-2。
@@ -1516,7 +1516,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     // 露内部主键，一读不懂、二长到被卡片右缘裁断。改成
                                     // **1 起的槽位号**（与左面板 `"" + (idx + 1)` 同款写法），
                                     // 只表达"这是链上第几件"这件创作者真正需要的事。
-                                    text: "#" + (idx + 1);
+                                    text: @tr("第 {} 件", idx + 1);
                                     font-family: Tokens.font-mono;
                                     font-size: 9px;
                                     color: Tokens.skin-text-dim;
@@ -1539,7 +1539,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: center;
                                     Text {
-                                        text: idx == 0 ? ("POS: " + root.wt-pos-val + "%") : ("LOW: " + root.eq-low-gain-db + "dB");
+                                        text: idx == 0
+                                            ? @tr("位置 {}%", root.wt-pos-val)
+                                            : @tr("低频 {}", root.eq-low-gain-db + "dB");
                                         font-family: Tokens.font-mono;
                                         font-size: 9.5px;
                                         font-weight: 400;
@@ -1569,7 +1571,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: center;
                                     Text {
-                                        text: "" + root.wt-cutoff-hz + "Hz";
+                                        text: @tr("截止 {} Hz", root.wt-cutoff-hz);
                                         font-family: Tokens.font-mono;
                                         font-size: 9.5px;
                                         font-weight: 400;

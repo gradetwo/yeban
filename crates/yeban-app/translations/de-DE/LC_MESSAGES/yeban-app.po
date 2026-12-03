@@ -3084,3 +3084,18 @@ msgstr "Punch-out an der Abspielposition setzen"
 
 msgid "清除 Punch 打点"
 msgstr "Punch-Marken löschen"
+
+msgid "示意曲线（尚未接入实测）"
+msgstr "Beispielkurve (noch keine Messkurve)"
+
+msgid "第 {} 件"
+msgstr "Gerät {}"
+
+msgid "位置 {}%"
+msgstr "Position {} %"
+
+msgid "低频 {}"
+msgstr "Tiefen {}"
+
+msgid "截止 {} Hz"
+msgstr "Grenzfrequenz {} Hz"

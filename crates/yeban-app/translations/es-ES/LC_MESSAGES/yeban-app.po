@@ -3084,3 +3084,18 @@ msgstr "Marcar salida en el cursor de reproducción"
 
 msgid "清除 Punch 打点"
 msgstr "Borrar marcas de grabación"
+
+msgid "示意曲线（尚未接入实测）"
+msgstr "Curva orientativa (sin respuesta medida)"
+
+msgid "第 {} 件"
+msgstr "Unidad {}"
+
+msgid "位置 {}%"
+msgstr "Posición {} %"
+
+msgid "低频 {}"
+msgstr "Graves {}"
+
+msgid "截止 {} Hz"
+msgstr "Corte {} Hz"
