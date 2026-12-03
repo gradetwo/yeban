@@ -282,7 +282,7 @@ fn note_object() -> Value {
                 "description": "起点偏移（可选，tick）",
             },
             "pitchBendCurve": pitch_bend_curve_schema(&format!(
-                "弯音曲线（可选，缺省 = 无弯音）：`[tick, cents]` 二元组数组。tick 是**音符局部**坐标（0 = 音符起点）且严格升序；首点可为任意 tick ≥ 0（首点之前 cents 取 0）；cents 相对 `pitch`，闭区间 -{max}..={max}。形状/值域由模型 `MidiNote::validate` 把关（`ADR-0012` D1-D7）",
+                "弯音曲线（可选，缺省无弯音）：`[tick, cents]` 数组，tick 为音符局部坐标（0 = 起点）且严格升序，cents 相对 `pitch`（-{max}..={max}，模型 `MidiNote::validate` 把关，`ADR-0012` D1-D7）",
                 max = PITCH_BEND_CENTS_MAX_ABS
             )),
             "slide": slide_schema("滑音（可选，缺省 = 无滑音）。`durationTicks` 与 `targetPitch` **必填**（没有目标的滑音不是滑音）；未知键响亮拒绝"),

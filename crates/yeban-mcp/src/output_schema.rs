@@ -366,7 +366,7 @@ fn commit_model_schema() -> Value {
     json!({
         "type": "string",
         "enum": crate::domain::COMMIT_MODEL_VALUES.to_vec(),
-        "description": "本次调用的**提交模型** (`ADR-0032`): `proposal` = 工程头没动, 必须再调 `yeban_merge_proposal` 才落盘; `proposalAutoMerged` = 同一次调用里已当场合并, 不必再合并; `direct` = 当场生效、没有下一步; `none` = 本次不产生任何提交 (⛔ 不等于\"没有副作用\", 也⛔ 不等于\"工程没有提交历史\" —— 是否写盘读 `path` / `sideEffect` / `appliedInOfflineRender`, 本次提交数读 `commitDelta` / `committed`, 工程级提交历史读 `historyCommits` / `commitCount`)"
+        "description": "本次调用的**提交模型** (`ADR-0032`)：`proposal` = 工程头没动，需再调 `yeban_merge_proposal` 才落盘；`proposalAutoMerged` = 同次调用已合并；`direct` = 当场生效，无下一步；`none` = 本次无提交（提交数读 `commitDelta`/`committed`）。"
     })
 }
 
@@ -1907,7 +1907,7 @@ fn merge_shape_properties() -> Value {
 fn merge_shape_roster() -> Value {
     json!({
         "type": "object",
-        "description": "`autoMerge:true` 时**才出现**的那一键 (缺省形状里没有 `autoMerged` / `merge` 两键), 逐字等于 `yeban_merge_proposal` 成功响应的 `data` (除 `commitModel`)。这一槽只有一种形状: 合并的是本次刚创建的提案, 幂等短形状不可达 ⇒ 九个键恒发",
+        "description": "`autoMerge:true` 时才出现的一键，逐字等于 `yeban_merge_proposal` 成功响应的 `data`（除 `commitModel`）；合并的是本次刚创建的提案，九个键恒发。",
         "required": [
             "merged",
             "alreadyMerged",

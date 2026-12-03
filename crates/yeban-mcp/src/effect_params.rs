@@ -1222,7 +1222,7 @@ fn param_schema(group: &'static EffectGroup, param: &'static EffectParam) -> Val
             },
             "unit": {
                 "type": ["string", "null"],
-                "description": format!("可选；建议写 \"{}\"（引擎不读这个字段，只作注记）", param.unit),
+                "description": format!("可选；注记单位 \"{}\"（引擎不读）", param.unit),
             },
         },
         "additionalProperties": false,

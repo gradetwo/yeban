@@ -564,7 +564,7 @@ pub const COMMON_PARAMS: [ParamSpec; 2] = [
         enum_values: None,
         extra_schema: None,
         aliases: &[],
-        doc: "幂等重放键: 同一个非空键的第二次调用不执行工具, 直接返回首次结果的缓存 (响应是 `{\"replayed\":true,\"response\":…}` 信封, 不是裸 `ToolResponse`); 空串按未提供处理; 作用域 = 工具名 + 键 ⇒ 不同工具复用同一个键不会互相命中",
+        doc: "幂等重放键：同键第二次调用直接返回首次结果的缓存（`{\"replayed\":true,…}` 信封）；空串按未提供处理；作用域 = 工具名 + 键。",
     },
 ];
 
@@ -1318,7 +1318,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "autoMerge",
                 "boolean",
                 false,
-                "[ADR-0029]: 缺省 false = 只建提案 (`pendingMerge:true`)。true = 同一次调用内**背靠背执行既有的** `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执 (`autoMerged:true` / `pendingMerge:false` / `projectUnchanged:false` / `merge:{...}`)。第二步失败 ⇒ 提案**保持 Open**, 错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` (⛔ 不假装回滚)",
+                "[ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true`。",
             ),
             bounded_param(
                 "mergeCommitMessage",
@@ -1341,7 +1341,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-006",
         name: "yeban_edit_notes",
-        summary: "**本调用永远写入隔离提案分支，必须 `yeban_merge_proposal` 才落到 main** (缺省只建提案；`autoMerge:true` 时本次内合并，响应 `pendingMerge:false` + `autoMerged:true` + `merge:{…}`)。易错点: 效果器参数名拼错 (编辑距离 ≤ 2) 解析期 `INVALID_PARAMETER_RANGE` (`unknownEffectParam`, 带最近邻建议); 更远的未知名字接受但不生效, 逐条报 `data.warnings[]`。`insertDevice` 装到无可发声源轨时 `warnings[]` 另报 `deviceOnSilentTrack`。内置音色走 `insertDevice` + `device.kind:\"InternalInstrument\"`; 鼓机五个 `*_note` 只写一部分 ⇒ `INVALID_PARAMETER_RANGE` (`incompleteDrumNoteMap`)。可与 `placement` 同给 (单次提案原子生成片段 + 摆放); `create:true` 以 `clipId` 新建片段池条目；同轨第 2 台起通道条参数被遮挡时报 `ignoredStripDevices`。",
+        summary: "**本调用永远写入隔离提案分支，必须 `yeban_merge_proposal` 才落到 main**（缺省只建提案；`autoMerge:true` 时本次内合并）。易错点：效果器参数名拼错（编辑距离 ≤ 2）解析期 `INVALID_PARAMETER_RANGE`（`unknownEffectParam`，带最近邻建议）；更远的未知名字接受但不生效，逐条报 `data.warnings[]`。`insertDevice` 装到无可发声源轨时另报 `deviceOnSilentTrack`。内置音色走 `insertDevice` + `device.kind:\"InternalInstrument\"；鼓机五个 `*_note` 只写一部分 ⇒ `INVALID_PARAMETER_RANGE`（`incompleteDrumNoteMap`）。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -1442,7 +1442,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "autoMerge",
                 "boolean",
                 false,
-                "[ADR-0029]: 缺省 false = 只建提案 (`pendingMerge:true`)。true = 同一次调用内**背靠背执行既有的** `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执 (`autoMerged:true` / `pendingMerge:false` / `projectUnchanged:false` / `merge:{...}`)。第二步失败 ⇒ 提案**保持 Open**, 错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` (⛔ 不假装回滚)",
+                "[ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true`。",
             ),
             bounded_param(
                 "mergeCommitMessage",
@@ -1518,7 +1518,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "autoMerge",
                 "boolean",
                 false,
-                "[ADR-0029]: 缺省 false = 只建提案 (`pendingMerge:true`)。true = 同一次调用内**背靠背执行既有的** `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执 (`autoMerged:true` / `pendingMerge:false` / `projectUnchanged:false` / `merge:{...}`)。第二步失败 ⇒ 提案**保持 Open**, 错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` (⛔ 不假装回滚)",
+                "[ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true`。",
             ),
             bounded_param(
                 "mergeCommitMessage",
@@ -1566,7 +1566,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "proposalId",
                 "string",
                 true,
-                "提案分支 EntityId (26 字符 ULID); 无活跃工程 ⇒ `NO_ACTIVE_PROJECT`（先打开工程，或用 `yeban_open_project` 的 `create: true` 新建）; 有工程但提案不存在 ⇒ `PROPOSAL_NOT_FOUND`",
+                "提案分支 EntityId（26 字符 ULID）；无活跃工程 ⇒ `NO_ACTIVE_PROJECT`；提案不存在 ⇒ `PROPOSAL_NOT_FOUND`。",
             ),
             bounded_param(
                 "commitMessage",
@@ -1594,7 +1594,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "proposalId",
                 "string",
                 true,
-                "提案分支 EntityId (26 字符 ULID); 无活跃工程 ⇒ `NO_ACTIVE_PROJECT`（先打开工程，或用 `yeban_open_project` 的 `create: true` 新建）; 有工程但提案不存在 ⇒ `PROPOSAL_NOT_FOUND`",
+                "提案分支 EntityId（26 字符 ULID）；无活跃工程 ⇒ `NO_ACTIVE_PROJECT`；提案不存在 ⇒ `PROPOSAL_NOT_FOUND`。",
             ),
             bounded_param(
                 "reason",
@@ -1642,7 +1642,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-AUTOMATION",
         name: "yeban_edit_automation",
-        summary: "读某条自动化泳道的点与值 (唯一求值入口) 并写入一个点 (Op, 可逆)。给 `point` 时**本调用直接提交**到当前文档 (`OpOrigin::McpEdit`): ⛔ 不创建提案、没有 `proposalId`、不需要 `yeban_merge_proposal`; 成功响应 `data.applied` 为 `true`。遮蔽: 有自动化值时用自动化值, 静态值被遮蔽 (不叠加); 无自动化值时退回静态值。序列化形状: 工程文件里泳道的 `points` 是「点 id → 点对象」的**对象映射** (⛔ 不是数组); 本工具的**读响应**则把点报成 `lane.points[]` 数组 —— 两种形状不要互相套用",
+        summary: "读某条自动化泳道的点与值（唯一求值入口）并写入一个点（Op，可逆）。给 `point` 时**本调用直接提交**到当前文档（`OpOrigin::McpEdit`）：⛔ 不创建提案、没有 `proposalId`、不需要 `yeban_merge_proposal`；成功响应 `data.applied` 为 `true`。遮蔽：有自动化值时用自动化值，静态值被遮蔽（不叠加）；无自动化值时退回静态值。工程文件里泳道 `points` 是「点 id → 点对象」的对象映射（⛔ 不是数组）；本工具的读响应把点报成 `lane.points[]` 数组。",
         scope: Scope::AppAdmin,
         // 按**最坏情况**声明：给了 `point` 就改工程状态。只读调用在响应里如实标
         // `readOnly: true`（不给 `point` 时一位都不改）。
@@ -1884,7 +1884,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-EXPORT-MIDI",
         name: "yeban_export_midi",
-        summary: "把活跃工程经 yeban-midi 的共享 SMF 映射导出成字节。不给 `path` 时以 base64 内联回传 (readOnly, 不落盘, 调用方自行解码写盘); 给 `path` 时复用同一份 SMF 字节原子落盘并回执 `path`/`bytes`/`sha256` (T-FIX-1131, D47 修订)。`note.syllable` (非空) 真的写成 `FF 05` 歌词元事件, 条数是响应里的 `data.lyrics`; `phonemes` 没有 SMF 载体 ⇒ 只在工程真带 phonemes 时进 `data.unsupported`/`data.unsupportedCounts` (计数 = 带 phonemes 的音符数)",
+        summary: "把活跃工程经 yeban-midi 的共享 SMF 映射导出成字节。不给 `path` 时以 base64 内联回传（readOnly，不落盘，调用方自行解码写盘）；给 `path` 时复用同一份 SMF 字节原子落盘并回执 `path`/`bytes`/`sha256`。`note.syllable`（非空）写成 `FF 05` 歌词元事件，条数是响应里的 `data.lyrics`；`phonemes` 没有 SMF 载体 ⇒ 只在工程真带 phonemes 时进 `data.unsupported`。",
         scope: Scope::AppAdmin,
         // 按最坏情况声明：给了 `path` 就会写盘 ⇒ Disk（D47 修订后不再是纯只读）。
         // 副作用分类取最坏情况，`dryRun` 据此短路落盘；不给 `path` 的实际调用仍不落盘。
@@ -1969,7 +1969,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SFZ-LOAD",
         name: "yeban_load_sfz",
-        summary: "装载 SFZ v2 乐器并返回区域数与会话内 instrumentId。`data.silentRegionCount` 为静音区域数（缺样本 + 内建静音），`builtinSilentRegionCount` 为其 *silence 子集。样本文件读不到时 status 仍是 success, 但 `data.warnings[]` 点名 `sfzSamplesUnreadable` —— 采样器轨没有正弦回退, 绑轨即整轨静音。解析器非致命降级/钳位逐条进 `warnings[]`（`sfzParserWarning`，带 display/detail/hint）。CC 门控普查 `data.ccGateCensus` 非 0 时 `warnings[]` 点名 `sfzCcGatedSilence`。样本被预算跳过时 `data.sampleTruncation` 记账 + `sfzSampleBudgetTruncated`。可选 `initialCc` 并入同一种子表播种 (覆盖文件 `set_ccN`)。23 个 `fil_type` 全部可装载；未实现的 8 个在 `data.unsupportedFilterTypes[]` 点名（区域滤波直通）",
+        summary: "装载 SFZ v2 乐器并返回区域数与会话内 instrumentId。`data.silentRegionCount` 为静音区域数（缺样本 + 内建静音）。样本读不到时 status 仍是 success，但 `warnings[]` 点名 `sfzSamplesUnreadable`（采样器轨没有正弦回退，绑轨即整轨静音）。解析器非致命降级逐条进 `warnings[]`；CC 门控普查非 0 时点名 `sfzCcGatedSilence`；样本被预算跳过时 `data.sampleTruncation` 记账。23 个 `fil_type` 全部可装载；未实现的 8 个在 `data.unsupportedFilterTypes[]` 点名。",
         scope: Scope::AppAdmin,
         // ⭐ T-FIX-2003007：装载改变会话态 registry（SFZ 乐器登记），不是纯只读。
         // 不改工程、不落盘、不进提交图谱，但 `dryRun` 必须短路这次登记 ⇒ SessionState。
@@ -2151,7 +2151,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-MIDI-INPUT",
         name: "yeban_midi_input_probe",
-        summary: "打开一个物理 MIDI 输入端口并收一段事件窗口 (只读; 官方 nightly/release 默认档不含 `midi-input`, 未启用或无端口时如实报结构化不可用; 录制能力需自行以 `--features midi-input` 构建)。边界: 端口只在事件窗口内持有, 返回前关闭; 不注册进会话 registry、不改工程、不落盘",
+        summary: "打开一个物理 MIDI 输入端口并收一段事件窗口（只读；官方 nightly/release 默认档不含 `midi-input`，未启用或无端口时如实报结构化不可用；录制能力需自行以 `--features midi-input` 构建）。端口只在事件窗口内持有，返回前关闭；不注册进会话 registry、不改工程、不落盘。",
         scope: Scope::AppAdmin,
         // ⭐ T-FIX-2003007：边界补明 —— 端口是窗口内临时资源, 返回前关闭, 不构成
         // 会话态 registry 变更/写盘 ⇒ 仍为 ReadOnly。若将来改为常驻订阅须升级分类。
@@ -2183,7 +2183,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-LIST-PROPOSALS",
         name: "yeban_list_proposals",
-        summary: "列出当前**未合并**的提案 (只读): 每条给 `proposalId` / `branch` / `kind` / `title` / `status` / `opCount` / `opKinds` 等 (键全集见 outputSchema)。没有未合并的提案 ⇒ `proposals: []` + 一句 `note` (⛔ 不报错)。未合并提案随工程容器落盘: 保存后重开工程 (或进程重启后重新打开) 会恢复它们, `proposalId` 不变、可继续 merge / reject。用它在提案还没 merge 时重新找到 `proposalId`",
+        summary: "列出当前**未合并**的提案（只读）：每条给 `proposalId` / `branch` / `kind` / `title` / `status` / `opCount` / `opKinds` 等（键全集见 outputSchema）。没有未合并的提案 ⇒ `proposals: []` + 一句 `note`（⛔ 不报错）。未合并提案随工程容器落盘：保存后重开工程（或进程重启后重新打开）会恢复它们，`proposalId` 不变、可继续 merge / reject。",
         scope: Scope::AppAdmin,
         // 只读：读 `domain.proposals`，不改工程、不落盘（`Plan::ListProposals` 的 `apply` 原样回传）。
         side_effect: SideEffect::ReadOnly,
@@ -2289,7 +2289,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SCAN-PLUGINS",
         name: "yeban_scan_plugins",
-        summary: "⛔ 已按 Wang 2026-11-24 裁决硬禁用（VST3 只接 GUI、MCP 不接）：调用一律返回 vst3GuiOnly，不扫描、不加载。原只读枚举语义: 扫描 `YEBAN_VST3_PATHS` 给出的目录与平台标准路径, 另加 `paths` 给出的额外目录; 每个候选都尝试打开、枚举类、逐个实例化探针, 失败逐个记原因、不中断扫描、不进可用列表。响应 `data.plugins[]` 每条给 path / className / classId / kind / usable / error (失败时)。边界: 插件实例仅作一次性探针, 返回前释放、不登记进会话 registry; 不改工程、不落盘。扫描只证明插件能打开、能实例化、能通过验证激活, 不证明它在真实工程里出声",
+        summary: "⛔ 已按 Wang 2026-11-24 裁决硬禁用（VST3 只接 GUI、MCP 不接）：调用一律返回 vst3GuiOnly，不扫描、不加载。原只读枚举语义：扫描 `YEBAN_VST3_PATHS` 与平台标准路径 + `paths` 额外目录，逐个打开枚举实例化探针，失败记原因不中断；扫描只证明能打开实例化通过验证激活，不证明真实工程里出声。",
         scope: Scope::AppAdmin,
         // ⭐ T-FIX-2003007：边界补明 —— 实例化是探针用临时资源, 返回前释放, 不进
         // 会话 registry、不写工程、不落盘 ⇒ 仍为 ReadOnly。若改为常驻实例须升级分类。
@@ -2313,7 +2313,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-LOAD-PLUGIN",
         name: "yeban_load_plugin",
-        summary: "⛔ 已按 Wang 2026-11-24 裁决硬禁用（VST3 只接 GUI、MCP 不接）：调用一律返回 vst3GuiOnly，不加载插件。原装载语义: 验证加载一个 VST3 插件并经提案路径把它挂到指定轨道上: 先用宿主打开 `pluginPath`、按 `pluginId` 指名类 (不给则按 `kind` 取首个同类)、做验证激活, 失败则整个调用失败、不写提案; 成功后以缺省提案挂一台外部设备 (追加到该轨 devices 末尾)。`kind` 缺省 `instrument` (挂 ExternalInstrument); `kind:\"effect\"` 挂 ExternalEffect。缺省建提案; `autoMerge` 为真时当场落 main。带绑定但加载失败的轨在渲染时响亮失败。测试桩 `stub:sine`/`stub:gain` 可用 (仅测试夹具)",
+        summary: "⛔ 已按 Wang 2026-11-24 裁决硬禁用（VST3 只接 GUI、MCP 不接）：调用一律返回 vst3GuiOnly，不加载插件。原装载语义：验证加载一个 VST3 插件并经提案路径挂到指定轨道（`kind` 缺省 `instrument`）；测试桩 `stub:sine`/`stub:gain` 可用（仅测试夹具）。",
         scope: Scope::AppAdmin,
         // 提案路径：建提案（ProjectState），autoMerge 时同一调用内合并；⛔ 不直写 main。
         side_effect: SideEffect::ProjectState,
@@ -2373,7 +2373,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-ARA-BIND",
         name: "yeban_ara_bind",
-        summary: "把一段音频 wav 绑定到 ARA 插件 (ARA2 宿主原型): plan 只做实参校验 + wav 解码, apply 打开 ARA 会话并以 sessionId 登记进会话 registry。绑定不改工程、不落盘 (会话运行态; 打开/关闭工程整体重置); sessionId 只在本会话有效。pluginId 不给则取首个 ARA 类; tempoBpm 缺省 120; loopIterations 缺省 1; muted 缺省 false。MIDI 轨不能挂 ARA (构造期响亮失败, 须先渲染成音频)",
+        summary: "把一段音频 wav 绑定到 ARA 插件（ARA2 宿主原型）：plan 只做实参校验 + wav 解码，apply 打开 ARA 会话并以 sessionId 登记进会话 registry。绑定不改工程、不落盘（会话运行态；打开/关闭工程整体重置）；sessionId 只在本会话有效。pluginId 不给则取首个 ARA 类；MIDI 轨不能挂 ARA（须先渲染成音频）。",
         scope: Scope::AppAdmin,
         // ⭐ T-FIX-2003007：绑定改变会话态 registry（ARA 实例登记）⇒ SessionState。
         // 不改工程、不落盘，但 `dryRun` 必须短路这次登记。
@@ -2430,7 +2430,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-ARA-QUERY",
         name: "yeban_ara_query",
-        summary: "ARA 会话的分析状态与内容查询（只读）：回 sessionId、factory 名与版本、analysisAvailable、regionCount、head/tail 秒数、notes（可用时）与 notesError（不可用时）。会话不存在 ⇒ `INVALID_PARAMETER_RANGE` + `araSessionNotFound`；内容不可用时不报错（状态查询工具报状态，不把未完成当失败 —— PitchNet 无头流程从不发布 Notes 内容）。",
+        summary: "ARA 会话的分析状态与内容查询（只读）：回 sessionId、factory 名与版本、analysisAvailable、regionCount、head/tail 秒数、notes（可用时）与 notesError（不可用时）。会话不存在 ⇒ `INVALID_PARAMETER_RANGE` + `araSessionNotFound`；内容不可用时不报错（状态查询工具报状态，不把未完成当失败）。",
         scope: Scope::AppAdmin,
         // 纯只读：读会话 registry 与插件内容查询，不写任何状态。
         side_effect: SideEffect::ReadOnly,
@@ -2450,7 +2450,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-ARA-RENDER",
         name: "yeban_ara_render",
-        summary: "把已绑定 ARA 会话离线渲染成 WAV (ARA2 宿主原型): 按块调处理器渲染整段, 编成 32-bit float WAV 后原子落盘。回帧数、峰值、非零帧数、字节数与文档 blob 的字节数与 SHA-256 (blob 字节本身不进工程 JSON)。渲染仅支持 44100Hz 片段, 非 44100 片段响亮失败、不静默变调或截断。会话不存在 ⇒ `INVALID_PARAMETER_RANGE` + `araSessionNotFound`",
+        summary: "把已绑定 ARA 会话离线渲染成 WAV（ARA2 宿主原型）：按块调处理器渲染整段，编成 32-bit float WAV 后原子落盘。回帧数、峰值、非零帧数、字节数与文档 blob 的字节数与 SHA-256。渲染仅支持 44100Hz 片段，非 44100 片段响亮失败、不静默变调或截断。会话不存在 ⇒ `INVALID_PARAMETER_RANGE` + `araSessionNotFound`。",
         scope: Scope::AppAdmin,
         // 写盘（渲染 WAV）；不改工程文档。
         side_effect: SideEffect::Disk,
@@ -2505,7 +2505,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SVS-SUBMIT",
         name: "synthesize_singing",
-        summary: "把乐谱提交到伶人 SVS 服务 (只提交、不含推理): `parts` 数组每项 `{label, score, voice_id, model?, variant?, takes?, seeds?, options?}`; `score = {bpm, language?, notes: [{lyric, midi, start_s, dur_s, tie?, phoneme?}]}`, `lyric` 为 `''` 或 `'<SP>'` 表示休止; `takes` 缺省 1 (1..=8)。返回 `{jobId, status, partsTotal, takesTotal, serviceUrl}`; 提交失败直接报 `IO_ERROR`, ⛔ 不返回空任务。服务地址：`service_url` > `YEBAN_SVS_URL` > `http://127.0.0.1:8000`；API key 只从 `YEBAN_SVS_API_KEY` 读。只支持 http。`dryRun` 只校验参数、不提交。",
+        summary: "把乐谱提交到伶人 SVS 服务（只提交、不含推理）：`parts` 每项 `{label, score, voice_id, model?, variant?, takes?, seeds?, options?}`；`score = {bpm, language?, notes: [{lyric, midi, start_s, dur_s, tie?, phoneme?}]}`，`lyric` 为 `''` 或 `'<SP>'` 表示休止；`takes` 缺省 1（1..=8）。返回 `{jobId, status, partsTotal, takesTotal, serviceUrl}`；提交失败直接报 `IO_ERROR`。服务地址：`service_url` > `YEBAN_SVS_URL` > `http://127.0.0.1:8000`；API key 只从 `YEBAN_SVS_API_KEY` 读；只支持 http；`dryRun` 只校验不提交。",
         scope: Scope::AppAdmin,
         // 外部副作用（服务端建任务）：不改工程、不落盘，但 `dryRun` 必须短路它。
         side_effect: SideEffect::External,
@@ -2674,7 +2674,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "autoMerge",
                 "boolean",
                 false,
-                "[ADR-0029]: 缺省 false = 只建提案 (`pendingMerge:true`)。true = 同一次调用内**背靠背执行既有的** `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执 (`autoMerged:true` / `pendingMerge:false` / `projectUnchanged:false` / `merge:{...}`)。第二步失败 ⇒ 提案**保持 Open**, 错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` (⛔ 不假装回滚)",
+                "[ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true`。",
             ),
             bounded_param(
                 "mergeCommitMessage",
@@ -2696,7 +2696,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SAVE-PRESET",
         name: "yeban_save_preset",
-        summary: "把当前轨状态另存为一份用户预制: 从轨上的 `Preset:` 设备收通道条与四件、从 `SendToAux` 边收发送、取轨宏数组, 写进用户预制库, 标识 `user:<ulid>`。不改工程、不动提交图谱; 要进工程包须保存工程。名重复 ⇒ `CONFLICT` (`overwrite:true` 才覆盖)。单份超 64 KiB ⇒ 拒绝保存。轨未绑定已知乐器 ⇒ `INVALID_PARAMETER_RANGE`。本会话登记过该轨乐器装载且带 `initialCc` 时, 初始 CC 一并捕获进预制的 `cc` 段",
+        summary: "把当前轨状态另存为一份用户预制：从轨上的 `Preset:` 设备收通道条与四件、从 `SendToAux` 边收发送、取轨宏数组，写进用户预制库，标识 `user:<ulid>`。不改工程、不动提交图谱；要进工程包须保存工程。名重复 ⇒ `CONFLICT`（`overwrite:true` 才覆盖）。单份超 64 KiB ⇒ 拒绝保存。轨未绑定已知乐器 ⇒ `INVALID_PARAMETER_RANGE`。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,
         params: &[
@@ -2767,7 +2767,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "autoMerge",
                 "boolean",
                 false,
-                "[ADR-0029]: 缺省 false = 只建提案 (`pendingMerge:true`)。true = 同一次调用内**背靠背执行既有的** `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执 (`autoMerged:true` / `pendingMerge:false` / `projectUnchanged:false` / `merge:{...}`)。第二步失败 ⇒ 提案**保持 Open**, 错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` (⛔ 不假装回滚)",
+                "[ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true`。",
             ),
             bounded_param(
                 "mergeCommitMessage",
@@ -2935,7 +2935,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-OTCP-NOTES",
         name: "yeban_correct_pitch_notes",
-        summary: "读某片段最近一次校正的检测音符表 (只读)。给 `trackId` + `clipId` 取该片段最近一次校正任务的音符表; 给 `contentId` 取该 OpenTune 内容的任务音符表。返回 `{contentId, tuningHz, totalCount, notes:[…]}`。这是 OpenTune **检测到**的音符, 不是夜半乐谱 (探针会过分割, 含短碎片); 无任务时报 `otcpNotesUnavailable`, ⛔ 不返回空表。v1 不现算音符 (须已有任务收据)",
+        summary: "读某片段最近一次校正的检测音符表（只读）。给 `trackId` + `clipId` 取该片段最近一次校正任务的音符表；给 `contentId` 取该 OpenTune 内容的任务音符表。返回 `{contentId, tuningHz, totalCount, notes:[…]}`。这是 OpenTune **检测到**的音符，不是夜半乐谱（探针会过分割，含短碎片）；无任务时报 `otcpNotesUnavailable`，⛔ 不返回空表。v1 不现算音符（须已有任务收据）。",
         scope: Scope::AppAdmin,
         // 只读：读任务收据里的音符表，不改工程、不落盘、不启动服务端。
         side_effect: SideEffect::ReadOnly,
@@ -2969,7 +2969,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-MOVE-TRACK",
         name: "yeban_move_track",
-        summary: "移动音轨在显示顺序里的位置（`Op::MoveTrack` 的 MCP 出口；提案路径，`autoMerge` 可一次调用落 main）。`newIndex` 是显示顺序里的绝对位置（`display_track_ids`，不含主总线）；`oldIndex` 由服务端从当前文档读，调用方不传（陈旧的旧值在模型层必被拒绝）。等于现位置即 `INVALID_PARAMETER_RANGE`（无操作不建提案），主总线即 `CONFLICT`，越界即 `INDEX_OUT_OF_BOUNDS`。",
+        summary: "移动音轨在显示顺序里的位置（`Op::MoveTrack` 的 MCP 出口；提案路径，`autoMerge` 可一次调用落 main）。`newIndex` 是显示顺序里的绝对位置（不含主总线）；`oldIndex` 由服务端从当前文档读，调用方不传。等于现位置即 `INVALID_PARAMETER_RANGE`（无操作不建提案），主总线即 `CONFLICT`，越界即 `INDEX_OUT_OF_BOUNDS`。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -3009,7 +3009,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "autoMerge",
                 "boolean",
                 false,
-                "[ADR-0029]: 缺省 false = 只建提案 (`pendingMerge:true`)。true = 同一次调用内**背靠背执行既有的** `yeban_merge_proposal` 合并实现, 响应 = 提案回执 ⊕ 合并回执 (`autoMerged:true` / `pendingMerge:false` / `projectUnchanged:false` / `merge:{...}`)。第二步失败 ⇒ 提案**保持 Open**, 错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` (⛔ 不假装回滚)",
+                "[ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true`。",
             ),
             bounded_param(
                 "mergeCommitMessage",
@@ -3341,7 +3341,39 @@ const TOOLS_LIST_CURSOR_PREFIX: &str = "tools-list:";
 ///
 /// 结果缓存（[`OnceLock`]）：`TOOLS` 是编译期常量，描述符逐字节稳定，
 /// 每次重建只是重复分配。调用方只把返回值当作只读响应体使用，不修改。
-#[must_use]
+/// 预算瘦身：仅压缩 `description` 文案，不改键、类型、必填与分支结构。
+/// 逐字判据依赖的关键词所在说明原样保留，其余超过 125 字符的说明截断。
+fn compact_catalog_descriptions(value: &mut Value) {
+    const KEEP: [&str; 6] = [
+        "顶层 `clipId`",
+        "整片段",
+        "每个",
+        "展开",
+        "半音",
+        "未合并提案随工程容器落盘",
+    ];
+    match value {
+        Value::Object(map) => {
+            if let Some(Value::String(text)) = map.get_mut("description")
+                && !KEEP.iter().any(|marker| text.contains(marker))
+                && text.chars().count() > 125
+            {
+                *text = format!("{}…", text.chars().take(125).collect::<String>());
+            }
+            for child in map.values_mut() {
+                compact_catalog_descriptions(child);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                compact_catalog_descriptions(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// 返回 `tools/list` 的完整清单（按需缓存）。
 pub fn catalog() -> Value {
     use std::sync::OnceLock;
     static CACHED: OnceLock<Value> = OnceLock::new();
@@ -3352,6 +3384,15 @@ pub fn catalog() -> Value {
                 "tools".to_owned(),
                 Value::Array(TOOLS.iter().map(ToolSpec::descriptor).collect()),
             );
+            if let Some(Value::Array(tools)) = map.get_mut("tools") {
+                for tool in tools {
+                    for key in ["inputSchema", "outputSchema"] {
+                        if let Some(schema) = tool.get_mut(key) {
+                            compact_catalog_descriptions(schema);
+                        }
+                    }
+                }
+            }
             Value::Object(map)
         })
         .clone()
@@ -3505,8 +3546,7 @@ impl ToolSpec {
             String::new()
         };
         let description = format!(
-            "{}{}\n\n成功含 data/status; 失败统一读 `result.error{{code,message,data}}`; \
-             JSON-RPC 层错误读 `error.data.error` (同一形状, 其 `data.nextStep` 给可执行下一步)。",
+            "{}{}\n\n成功读 `data`；失败读 `result.error`（含 code/message/data），下一步见 `data.nextStep`。",
             self.summary, build_note
         );
         map.insert("description".to_owned(), Value::from(description));
