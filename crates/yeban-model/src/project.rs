@@ -76,6 +76,10 @@ pub const MIN_READER_VERSION: u32 = 1;
 /// 本读取器自身实现的 schema 版本（版本门的比较基准）。
 pub const READER_SCHEMA_VERSION: u32 = 1;
 
+/// 本读取器接受的最低 `schema_version`（ISS-MX332R4W-B04D64）：
+/// 0 与伪造的旧版本不得进入完整反序列化。
+pub const MIN_SCHEMA_VERSION: u32 = 1;
+
 /// 写入程序版本标记：workspace 语义版本 + **本次构建**的 build metadata。
 ///
 /// 形如 `0.0.1+g<12 位提交短 SHA>`（`build.rs` 注入 `YEBAN_BUILD_VERSION`）。
@@ -2673,6 +2677,7 @@ impl YebanProjectV1 {
     /// 版本门：判断本文档能否被本读取器安全读取 [ROAD-M1-001, RSK-16]。
     ///
     /// 规则（拒绝而不是猜测）：
+    /// 0. `schema_version < MIN_SCHEMA_VERSION` → [`ModelError::SchemaVersionTooOld`]；
     /// 1. `schema_version > READER_SCHEMA_VERSION` → [`ModelError::SchemaVersionTooNew`]；
     /// 2. `min_reader_version > READER_SCHEMA_VERSION` → [`ModelError::ReaderTooOld`]。
     ///
@@ -2680,6 +2685,12 @@ impl YebanProjectV1 {
     ///
     /// 上述两条之一成立时返回对应错误。
     pub fn check_readable(&self) -> Result<(), ModelError> {
+        if self.schema_version < MIN_SCHEMA_VERSION {
+            return Err(ModelError::SchemaVersionTooOld {
+                found: self.schema_version,
+                required: MIN_SCHEMA_VERSION,
+            });
+        }
         if self.schema_version > READER_SCHEMA_VERSION {
             return Err(ModelError::SchemaVersionTooNew {
                 found: self.schema_version,
@@ -8845,5 +8856,45 @@ mod tests {
             "默认工程必须把当前构建标识写进 writer_version"
         );
         eprintln!("WRITER-VERSION={DEFAULT_WRITER_VERSION}");
+    }
+}
+
+#[cfg(test)]
+mod schema_lower_bound_tests {
+    use super::*;
+    #[test]
+    fn schema_version_zero_is_rejected_by_check_readable() {
+        let project = YebanProjectV1 {
+            schema_version: 0,
+            ..Default::default()
+        };
+        assert_eq!(
+            project.check_readable(),
+            Err(ModelError::SchemaVersionTooOld {
+                found: 0,
+                required: MIN_SCHEMA_VERSION
+            }),
+            "schema_version=0 不得过版本门"
+        );
+    }
+}
+
+#[cfg(test)]
+mod schema_lower_bound_tests {
+    use super::*;
+    #[test]
+    fn schema_version_zero_is_rejected_by_check_readable() {
+        let project = YebanProjectV1 {
+            schema_version: 0,
+            ..Default::default()
+        };
+        assert_eq!(
+            project.check_readable(),
+            Err(ModelError::SchemaVersionTooOld {
+                found: 0,
+                required: MIN_SCHEMA_VERSION
+            }),
+            "schema_version=0 不得过版本门"
+        );
     }
 }

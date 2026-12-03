@@ -211,6 +211,15 @@ pub enum ModelError {
         value: String,
     },
 
+    /// 文档 schema 版本低于本读取器支持的下界（0 / 伪造旧文件不得进入反序列化）。
+    #[error("document schema_version {found} is below the minimum supported {required}")]
+    SchemaVersionTooOld {
+        /// 文档声明的 schema 版本。
+        found: u32,
+        /// 本读取器支持的最低版本。
+        required: u32,
+    },
+
     /// 文档 schema 版本高于本读取器支持的上限，必须拒绝而不是猜测。
     #[error("document schema_version {found} is newer than supported {supported}")]
     SchemaVersionTooNew {
@@ -218,6 +227,15 @@ pub enum ModelError {
         found: u32,
         /// 本读取器支持的最大版本。
         supported: u32,
+    },
+
+    /// 文档 schema 版本低于本读取器支持的下界（0 / 伪造旧文件不得进入反序列化）。
+    #[error("document schema_version {found} is below the minimum supported {required}")]
+    SchemaVersionTooOld {
+        /// 文档声明的 schema 版本。
+        found: u32,
+        /// 本读取器支持的最低版本。
+        required: u32,
     },
 
     /// 文档 schema 版本低于 `min_reader_version`，读取器太旧。

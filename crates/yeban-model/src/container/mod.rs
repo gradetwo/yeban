@@ -899,6 +899,24 @@ pub fn read_project_document_header(
             detail: error.to_string(),
         }
     })?;
+    if probe.schema_version < crate::project::MIN_SCHEMA_VERSION {
+        return Err(ContainerError::SchemaRejected {
+            detail: format!(
+                "文档 schema_version={} 低于最低支持的 {}",
+                probe.schema_version,
+                crate::project::MIN_SCHEMA_VERSION
+            ),
+        });
+    }
+    if probe.schema_version > crate::project::READER_SCHEMA_VERSION {
+        return Err(ContainerError::SchemaRejected {
+            detail: format!(
+                "文档 schema_version={} 低于最低支持的 {}",
+                probe.schema_version,
+                crate::project::MIN_SCHEMA_VERSION
+            ),
+        });
+    }
     if probe.schema_version > crate::project::READER_SCHEMA_VERSION {
         return Err(ContainerError::VersionTooNew {
             kind: VersionTooNewKind::SchemaTooNew,
@@ -1069,6 +1087,18 @@ mod header_probe_schema_tests {
         assert!(
             serde_json::from_slice::<super::ProjectHeaderProbe>(complete).is_ok(),
             "完整版本头必须可解析"
+        );
+    }
+}
+
+#[cfg(test)]
+mod header_schema_lower_bound_tests {
+    #[test]
+    fn header_probe_shares_the_min_schema_version_bound() {
+        let source = include_str!("mod.rs");
+        assert!(
+            source.contains("crate::project::MIN_SCHEMA_VERSION"),
+            "头部探针必须引用与 check_readable 相同的下界常量"
         );
     }
 }
