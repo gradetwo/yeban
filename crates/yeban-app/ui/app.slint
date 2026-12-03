@@ -24,6 +24,7 @@ import { MacroPanel } from "dialogs/macro_panel.slint";
 import { McpStatusPanel } from "dialogs/mcp_status_panel.slint";
 import { ExportWavDialog } from "dialogs/export_wav_dialog.slint";
 import { AudioSettingsDialog } from "dialogs/audio_settings_dialog.slint";
+import { MidiInputSettingsDialog } from "dialogs/midi_input_settings_dialog.slint";
 import { OtcpDialog } from "dialogs/otcp_dialog.slint";
 import { PhaseAlignDialog } from "dialogs/phase_align_dialog.slint";
 import { UndoTreeModal } from "dialogs/undo_tree_modal.slint";
@@ -623,6 +624,12 @@ export component MainWindow inherits Window {
     // 弹窗关着 ⇒ 对应的实例不在树里 ⇒ 读数回到对话框自己的默认值（`-1` / `false`）。
     in-out property <int> audio-settings-focused-control: audio-settings-dialog.focused-control;
     in-out property <bool> audio-settings-open: false;
+    in-out property <bool> midi-input-settings-open: false;
+    in property <bool> midi-input-available: false;
+    in property <[string]> midi-input-port-labels: [];
+    in property <string> midi-input-active-port: "";
+    in property <string> midi-input-settings-status: "";
+    public function focus-midi-input-settings() { midi-input-settings.focus-controls(); }
     in-out property <[string]> asset-pool-details: [];
     in-out property <[string]> asset-pool-kinds: [];
     in-out property <[string]> asset-pool-names: [];
@@ -1504,6 +1511,11 @@ export component MainWindow inherits Window {
     callback onboarding-next();
     callback onboarding-skip();
     callback open-audio-settings();
+    callback open-midi-input-settings();
+    callback close-midi-input-settings();
+    callback refresh-midi-input-ports();
+    callback select-midi-input-port(int);
+    callback disable-midi-input();
     callback open-drum-gen();
     // 插件与 ARA（T-FIX-83）：扫描 / 选中 / 装载 / ARA 绑定 / 查询 / 渲染。
     // 三个 drain 是后台线程回主线程的排空 ping（扫描、渲染与插件装载各自一条）；
@@ -1926,6 +1938,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("恢复默认布局"); activated => { root.reset-window-layout(); } }
             MenuSeparator {}
             MenuItem { title: @tr("音频..."); activated => { root.command-execute("open-audio-settings"); } }
+            MenuItem { title: @tr("MIDI 输入..."); activated => { root.open-midi-input-settings(); } }
             MenuItem { title: @tr("音源管理..."); activated => { root.command-execute("open-sound-library"); } }
         }
         Menu {
@@ -2199,6 +2212,7 @@ export component MainWindow inherits Window {
                     if (root.sound-library-open) { root.sound-library-open = false; return accept; }
                     if (root.missing-sounds-open) { root.missing-sounds-open = false; return accept; }
                     if (root.audio-settings-open) { root.audio-settings-open = false; return accept; }
+                    if (root.midi-input-settings-open) { root.close-midi-input-settings(); return accept; }
                     if (root.otcp-open) { root.otcp-open = false; return accept; }
                     if (root.phase-align-open) { root.phase-align-open = false; return accept; }
                     if (root.plugin-panel-open) { root.plugin-panel-open = false; return accept; }
@@ -3518,6 +3532,23 @@ export component MainWindow inherits Window {
             input-picked(i) => { root.audio-input-picked(i); }
             refresh-devices => { root.audio-refresh-devices(); }
             play-test-tone => { root.audio-play-test-tone(); }
+        }
+
+        midi-input-settings := MidiInputSettingsDialog {
+            visible: root.midi-input-settings-open;
+            x: 0px;
+            y: 0px;
+            z: 9601;
+            width: root.width;
+            height: Math.max(240px, root.height - key-handler.absolute-position.y);
+            available: root.midi-input-available;
+            ports: root.midi-input-port-labels;
+            active-port: root.midi-input-active-port;
+            status: root.midi-input-settings-status;
+            close => { root.close-midi-input-settings(); }
+            refresh => { root.refresh-midi-input-ports(); }
+            pick(index) => { root.select-midi-input-port(index); }
+            disable => { root.disable-midi-input(); }
         }
 
         // OTCP 音高校正（Hub #711）

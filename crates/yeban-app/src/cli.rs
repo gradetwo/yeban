@@ -1800,8 +1800,8 @@ pub struct Options {
     ///
     /// ⭐ 取值接受**端口序号**（全十进制）或**端口名子串**（⭐ 大小写敏感）⇒
     /// ⭐ 命中 0 个 ⇒ 结构化错误**列出可用端口**；⭐ 命中 >1 个 ⇒ 结构化错误**列出候选**
-    /// （⛔ 不猜）。⚠ 本开关**只在** `midi-input` feature 下可用；⭐ 默认档给的是
-    /// **结构化错误**（⭐ 点名 feature ＋ 一句怎么开），⛔ 不是"未知参数"。
+    /// （⛔ 不猜）。默认构建启用 `midi-input`。明确关闭该特性的构建返回结构化错误，
+    /// 点名 feature 并提示如何重新启用。
     pub midi_in: Option<String>,
     /// `--midi-in-seconds <n>`：`--midi-in` 的采集时长（秒；默认 [`crate::midi_in::DEFAULT_SECONDS`]）。
     ///
@@ -7477,7 +7477,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         return Ok(vec![version_text()]);
     }
     // T-FIX-1882：`--midi-in` 的**真实根因**优先于任何参数组合校验。
-    // 默认档没有编 `midi-input`；用户把 `--record-seconds`/`--midi-in-*` 调对也仍然
+    // 未编译 `midi-input` 的构建里，即使调整 `--record-seconds`/`--midi-in-*` 也仍然
     // 跑不起来。若让后面的 `--record-seconds` 配对检查先报用法错，用户会先改
     // 错方向。这里在进入所有组合守卫之前直接给结构化 `FeatureDisabled`，特性编进来
     // 时这条 `cfg` 不存在，原参数校验顺序与文案完全不变。
@@ -7772,7 +7772,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         }
     }
 
-    // ⚠ 组合性/用法检查**先于**任何工作：默认档下 `capture_messages()` 会先撞
+    // ⚠ 组合性/用法检查**先于**任何工作：未编译 MIDI 输入时 `capture_messages()` 会返回
     // `FeatureDisabled`，若把用法错误放在它之后，用户永远看不到那条用法提示。
     for (given, name) in [
         (options.midi_in_seconds.is_some(), "--midi-in-seconds"),
@@ -11872,14 +11872,14 @@ mod tests {
         assert_eq!(error.exit_code(), EXIT_USAGE);
     }
 
-    /// T-FIX-1882：默认档未编 `midi-input` ⇒ 含 `--midi-in` 的调用**先报特性根因**，
+    /// T-FIX-1882：关闭 `midi-input` 的构建先报告特性根因，
     /// 不能被 `--record-seconds` 单独给的配对错误遮蔽；错误文案必须说清怎么开。
     #[cfg(not(feature = "midi-input"))]
     #[test]
     fn midi_feature_root_wins_over_record_seconds_pairing() {
         let options =
             parse(&argv(&["--midi-in", "0", "--record-seconds", "1"])).expect("参数语法本身成立");
-        let error = run_batch(&options).expect_err("默认档 --midi-in 必须失败");
+        let error = run_batch(&options).expect_err("关闭特性后 --midi-in 必须失败");
         assert!(
             matches!(
                 error,

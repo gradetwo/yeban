@@ -3371,3 +3371,11 @@ msgstr "시작"
 
 msgid "终点"
 msgstr "끝"
+msgid "MIDI 输入..."
+msgstr "MIDI 입력..."
+
+msgid "MIDI 输入设置"
+msgstr "MIDI 입력 설정"
+
+msgid "停用 MIDI 输入"
+msgstr "MIDI 입력 끄기"

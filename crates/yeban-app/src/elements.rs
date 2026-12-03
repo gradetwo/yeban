@@ -3435,6 +3435,33 @@ impl ElementRegistry {
             "关闭音频设置面板",
             false,
         );
+        for (id, kind, label) in [
+            (
+                "midi-input-settings-dialog",
+                ElementKind::Region,
+                "MIDI 输入设置",
+            ),
+            (
+                "midi-input-settings-status",
+                ElementKind::Text,
+                "MIDI 输入状态",
+            ),
+            ("midi-input-refresh", ElementKind::Button, "刷新 MIDI 设备"),
+            ("midi-input-disable", ElementKind::Button, "停用 MIDI 输入"),
+            (
+                "midi-input-settings-close",
+                ElementKind::Button,
+                "关闭 MIDI 输入设置",
+            ),
+        ] {
+            registry.add(
+                id,
+                kind,
+                "dialogs/midi_input_settings_dialog.slint",
+                label,
+                false,
+            );
+        }
         registry.add(
             "export-wav-sample-rate-input",
             ElementKind::TextInput,
@@ -5969,6 +5996,8 @@ mod tests {
         // ⛔ 不是"UI 加了 id 却忘了登记"：`.slint` 里 `for … in root.rows` 明写在那儿，
         // 用户存下第一条预制后同一模板就会实例化。
         ("preset-apply-", ""),
+        // MIDI device rows come from the machine, outside the project view.
+        ("midi-input-port-", ""),
         // 左栏预设行的试听 / 选择按钮（`preset-preview-` / `preset-pick-` + preset-id）：
         // 行来自宿主按预设库投影喂入，干净夹具今天 0 行；有预设行后同一模板即实例化，
         // 两键均有 role + accessible-action-default，不是漏登记。

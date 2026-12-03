@@ -616,6 +616,8 @@ pub struct Settings {
     /// 用户选定的**输入**设备显示名（T-FIX-71）：与输出侧同款语义，
     /// `None` = 系统默认输入设备。
     pub audio_input_device: Option<String>,
+    /// Selected physical MIDI port on this machine. None disables GUI MIDI input.
+    pub midi_input_device: Option<String>,
     /// T-FIX-157：编曲视图的跟随模式。`false`（默认）= Logic 经典 Catch
     /// （播放头贴左缘、越界整页跳）；`true` = Scroll in Play（播放头钉中央、
     /// 视图逐跳平滑滚动）。键缺失与 `false` 同义（默认行为不变）。
@@ -915,6 +917,7 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         // 每次启动都撞一遍"指定设备不在场"的响亮错误。
         audio_output_device: parse_audio_device_name(&value, "audio_output_device"),
         audio_input_device: parse_audio_device_name(&value, "audio_input_device"),
+        midi_input_device: parse_audio_device_name(&value, "midi_input_device"),
         // T-FIX-157：键缺失 / 非布尔 ⇒ 默认经典 Catch（行为不变）。
         scroll_in_play: value
             .get("scroll_in_play")
@@ -1624,6 +1627,12 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
             serde_json::Value::String(name.clone()),
         );
     }
+    if let Some(name) = &settings.midi_input_device {
+        object.insert(
+            "midi_input_device".to_owned(),
+            serde_json::Value::String(name.clone()),
+        );
+    }
     if settings.scroll_in_play {
         object.insert("scroll_in_play".to_owned(), serde_json::json!(true));
     }
@@ -2328,6 +2337,7 @@ mod tests {
             debug_output: false,
             audio_output_device: None,
             audio_input_device: None,
+            midi_input_device: None,
             scroll_in_play: false,
             smart_download: None,
             plugin_status: Vec::new(),
@@ -2878,6 +2888,7 @@ mod tests {
             debug_output: false,
             audio_output_device: None,
             audio_input_device: None,
+            midi_input_device: None,
             scroll_in_play: false,
             smart_download: None,
             plugin_status: Vec::new(),
@@ -3123,6 +3134,7 @@ mod tests {
             debug_output: false,
             audio_output_device: None,
             audio_input_device: None,
+            midi_input_device: None,
             scroll_in_play: false,
             smart_download: None,
             plugin_status: Vec::new(),

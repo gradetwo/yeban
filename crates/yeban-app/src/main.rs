@@ -812,6 +812,10 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
     // 里面的电平消费端随之 drop ⇒ tick 停 ⇒ **不再 poll**。
     // 走带回调拿的是**同一个** `EngineHost`（`engine_handle()` 只是 `Rc` 计数 +1）。
     let production = Rc::new(RefCell::new(engine));
+    #[cfg(feature = "midi-input")]
+    let midi_input_settings = yeban_app::midi_settings::wire(&ui);
+    #[cfg(not(feature = "midi-input"))]
+    yeban_app::midi_settings::wire(&ui);
     // ⭐ **心跳的对齐基准是共享格**（任务单 `#93`）：心跳闭包在**装配期**建好，而工程可以在
     // **运行期**换（`host::wire_open_project`）⇒ 基准必须是"此刻那一份"。
     // ⛔ 用装配期的 `view.clone()` 会让换工程之后的电平表按**旧**工程的轨道数抽帧
@@ -831,6 +835,10 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
         let song_overview_tick = Rc::clone(&song_overview_slot);
         let warned = Rc::clone(&meter_mismatch_warned);
         let midi_live = Rc::clone(&midi_live_state);
+        #[cfg(feature = "midi-input")]
+        let settings_midi = Rc::clone(&midi_input_settings);
+        #[cfg(feature = "midi-input")]
+        let settings_engine = production.borrow().engine_handle();
         // ⭐ 停播降频（性能实测 P2-B）：16 ms 心跳在**不播放**时降到 ~20 Hz，
         // 播放时保持 60 Hz（走带/电平要跟手）。空闲 CPU / 风扇的主要来源就是这条
         // 常驻 60 Hz；工程越大（轨数越多）降频收益越大。
@@ -851,6 +859,13 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                 #[cfg(feature = "in-process-mcp")]
                 if let Some(handle) = mcp_activity_tick.as_ref() {
                     host::publish_mcp_activity(&ui_tick, handle.active_requests());
+                }
+                // Audition incoming MIDI at the heartbeat rate even while transport is stopped.
+                #[cfg(feature = "midi-input")]
+                {
+                    settings_midi
+                        .borrow_mut()
+                        .tick(&ui_tick, &port, &settings_engine);
                 }
                 // 停播时每 40 ms 才做一次重活（≈20 Hz）；播放时每跳都做（60 Hz）。
                 if !ui_tick.get_playing() {

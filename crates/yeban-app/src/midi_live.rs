@@ -265,8 +265,8 @@ impl LivePumpReport {
 /// ⭐ **判据喂一个桩源**就能驱动**产品用的那一个**会话循环（[`crate::midi_in::monitor_session`]），
 /// 于是"到达即泵"这件事**不需要 MIDI 硬件也能判**。
 ///
-/// ⚠ 它**不是**第二条通路：真实现只有 [`MidiEventReceiver`]（＝ `yeban-midi-io` 既有的
-/// 事件环接收侧），产品路径上那个实现就是**唯一**的生产者消费者配对。
+/// 诊断会话通过 [`MidiEventReceiver`] 取出事件，Settings 路由由持有会话的
+/// [`yeban_midi_io::input::MidiInputSession`] 读取同一种有界事件环。
 pub trait LiveEventSource {
     /// ⭐ 弹出**此刻**已到达的下一条事件（`None` ＝ 现在没有）。
     fn pop(&mut self) -> Option<MidiEvent>;
@@ -304,7 +304,7 @@ impl LiveEventSource for MidiEventReceiver {
 #[must_use]
 pub fn pump_once_with<S, F>(source: &mut S, track: EntityId, mut publish: F) -> LivePumpReport
 where
-    S: LiveEventSource,
+    S: LiveEventSource + ?Sized,
     F: FnMut(&[EngineEvent]) -> usize,
 {
     // ---- ① 弹出至多 PUMP_CHUNK 条（FIFO ⇒ 顺序就是到达顺序）----

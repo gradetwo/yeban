@@ -114,6 +114,7 @@ fn reset_restores_defaults_clears_stored_layout_and_keeps_language() {
         debug_output: false,
         audio_output_device: None,
         audio_input_device: None,
+        midi_input_device: Some("Fixture MIDI Controller".to_owned()),
         scroll_in_play: false,
         // T-FIX-2005008：Settings 加字段后的机械补位（缺键 = 默认勾选）。
         smart_download: None,
@@ -152,6 +153,11 @@ fn reset_restores_defaults_clears_stored_layout_and_keeps_language() {
         after.language,
         Some(Language::FrFr),
         "恢复默认布局不许动语言选择"
+    );
+    assert_eq!(
+        after.midi_input_device.as_deref(),
+        Some("Fixture MIDI Controller"),
+        "恢复默认布局不许动 MIDI 输入设备"
     );
     assert_eq!(after.layout, None, "已存布局须被清掉（下次启动不再恢复）");
 

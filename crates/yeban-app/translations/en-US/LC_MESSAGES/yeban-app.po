@@ -3371,3 +3371,11 @@ msgstr "Start"
 
 msgid "终点"
 msgstr "End"
+msgid "MIDI 输入..."
+msgstr "MIDI Input..."
+
+msgid "MIDI 输入设置"
+msgstr "MIDI Input Settings"
+
+msgid "停用 MIDI 输入"
+msgstr "Disable MIDI Input"
