@@ -2724,6 +2724,24 @@ pub struct SfzTrackSource {
     /// [`Self::sample_source`] 优先用 `per_note`（历史口径逐字不变），只在它为空时用本字段
     /// —— 也就是"共享表的注入路径"（[`Self::with_shared_samples`]）。
     describe: String,
+    /// ⭐ T-FIX-2003195：本轨样本表里**读不到**的条目（`(.sfz 里的 sample= 原文, 原因)`）。
+    ///
+    /// ## 为什么必须留在这里（修前是 `drop(built.missing)`）
+    ///
+    /// 本类型走的是**控制侧回退**：读不到的 `sample=` 在表里对应一份 440 Hz 内存正弦
+    /// ⇒ 导出照常出声（⛔ 不改渲染行为）。这与**摊平表**那条腿的语义**不同** ——
+    /// 引擎收到的提供表里**没有**那条路径 ⇒ 区域标
+    /// [`yeban_engine::sfz_instrument::PreparedRegion::NO_SAMPLE`] ⇒ 不建声部 ⇒ 静音 ＋ 计数。
+    ///
+    /// 两条腿的差别本身是裁决过的（台账 `R711`：引擎出静音，**合成替代内容是控制侧的决定**），
+    /// ⛔ 但"用户能不能看出来"不该分叉：修前本入口把失败清单**直接扔掉**
+    /// （注释说"`render_core` 统一打一次"——那是**共享表**那条路，逐轨自建表的入口没人打），
+    /// ⇒ 同一份 `.sfz`，走 `--sfz` 出声但没人说"这是正弦"，走模型采样器链却静音。
+    ///
+    /// 现在失败清单留在这里，由 [`Self::sample_source`] 写进来源文案
+    /// （`, fallback=sine(missing=N)`）⇒ 回执层面两条腿都**明说**发生了什么。
+    /// 空 = 全部读到（来源文案**一个字都不多**，既有判据逐字不变）。
+    missing: Vec<(String, String)>,
     /// ⭐ **每个音符的轮替序号**（任务 `#310`）：同一音高上**第几次**触发（`0` 起，
     /// 按 `notes` 给定顺序）。喂给 [`SfzInstrument::render_note_into_from_samples`] 的
     /// `occurrence` ⇒ 与实时声部 [`yeban_engine::sfz_instrument::SfzVoicePool::trigger_note`]
@@ -2837,6 +2855,9 @@ impl SfzTrackSource {
             // ⭐ `None` ⇒ 渲染退回"所有区域共用内存正弦"（判据对照路径的字节一位不变）。
             samples: None,
             describe: String::new(),
+            // ⭐ T-FIX-2003195：`new()`（无表 = 全部走内存正弦）**没有**"读不到"这回事
+            //    —— 它不是回退，是这条对照路径的设计 ⇒ 失败清单恒空。
+            missing: Vec::new(),
             // ⭐ 轮替序号：同一音高按 `notes` 顺序计数（`0` 起）。
             occurrences: occurrences_of(notes),
         }
@@ -2864,10 +2885,13 @@ impl SfzTrackSource {
         let built = build_region_samples(&instrument, sfz_path)?;
         source.samples = Some(built.samples);
         source.describe = built.describe;
-        // ⚠ 本入口（逐轨自建表）**不回报** `missing`：它只被 `--sfz` 的共享表路径使用
-        //    （[`Self::with_shared_samples`] ＋ `render_core` 统一打印一次，⛔ 不是每轨一遍）。
-        //    诊断不丢：`decode_sfz_plan` 那条路本来就有 `missing_sample_paths`。
-        drop(built.missing);
+        // ⭐ T-FIX-2003195：**不再 `drop` 失败清单**（修前那句 `drop(built.missing)` 连同
+        //    "`render_core` 会统一打一次"的解释一起删掉 —— 那句只对**共享表**那条路成立：
+        //    `render_core` 打的是它自己 `build_region_samples` 的那一份；本入口逐轨自建表，
+        //    打的人根本不存在 ⇒ 缺样本在这里是**彻底静默**的）。
+        //    现在清单进字段（[`Self::missing_samples`]），来源文案带
+        //    `, fallback=sine(missing=N)` ⇒ 回执层面两条消费腿都明说"这是正弦不是采样"。
+        source.missing = built.missing;
         // ⚠ `per_note` 只服务来源文案：从表里查，⛔ 不再逐音符重复读盘。
         // T-FIX-2192：`region_sample_for` 现在透出解析错误（`Err(reason)`）；这里不静默
         // 丢掉它 —— 把原因写进回退正弦的来源文案（响亮、逐字可查），与函数内"读不到"
@@ -2888,15 +2912,47 @@ impl SfzTrackSource {
     }
 
     /// 本次导出用的样本来源文案（**文件样本优先**，取第一条；否则内存正弦）。
+    ///
+    /// ⭐ T-FIX-2003195：当表里**有读不到的条目**时，文案尾部追加
+    /// `, fallback=sine(missing=N)`（`N` ＝ [`Self::missing_samples`] 的条数）。
+    ///
+    /// ## 为什么需要这个尾巴（两条消费腿的对称性）
+    ///
+    /// 只有**第一条**样本失败时，`describe` 才会自带 `回退:` 字样；**第一条成功、后面失败**
+    /// 时（多区域音色的常态：钢琴读到了、某个力度层没读到），旧文案会逐字是
+    /// `file(...)` ⇒ 用户看到"文件样本"，实际有一部分区域在播正弦。
+    /// 摊平表那条腿对同一批路径是**静音 ＋ 计数**（引擎 `NO_SAMPLE`）——
+    /// 两条腿的**声音**不同是 `R711` 的裁决，但"有没有如实说"不该不同。
+    ///
+    /// ⚠ 失败清单为空时**一个字都不追加** ⇒ 健康工程的 `source=` 逐字不变。
     #[must_use]
     pub fn sample_source(&self) -> String {
-        self.per_note
+        let base = self
+            .per_note
             .iter()
             .flatten()
             .map(|(_, describe)| describe.clone())
             .next()
             .or_else(|| (!self.describe.is_empty()).then(|| self.describe.clone()))
-            .unwrap_or_else(|| SAMPLE_SOURCE.to_owned())
+            .unwrap_or_else(|| SAMPLE_SOURCE.to_owned());
+        // 第一条样本就失败 ⇒ `base` 自己已经是 `in-memory-sine(440Hz, 回退: …)`，
+        // ⛔ 不再叠一条（重复报同一件事只会让回执更难读）。
+        if self.missing.is_empty() || base.starts_with("in-memory-sine") {
+            return base;
+        }
+        format!(
+            "{base}, fallback=sine(missing={})",
+            self.missing_samples().len()
+        )
+    }
+
+    /// ⭐ T-FIX-2003195：本轨有几条样本是**回退的正弦**（＝ [`Self::missing_samples`] 条数）。
+    ///
+    /// 与**摊平表**那条腿的 `silent_region_count` 是同一批缺文件在两条腿上的两个读数：
+    /// 这里 `N` 条在出声（正弦），那里 `N` 条在**静音**。两个数都该出现在回执里。
+    #[must_use]
+    pub const fn fallback_sine_count(&self) -> usize {
+        self.missing.len()
     }
 
     /// ⭐ 写入**引擎层的轨增益门**（推子 × 静音/独奏；构造期一次）。
@@ -2950,6 +3006,27 @@ impl SfzTrackSource {
         self.samples = Some(samples);
         self.describe = describe;
         self
+    }
+
+    /// ⭐ T-FIX-2003195：把**共享表**的失败清单也接进来（与 [`Self::with_shared_samples`] 配对用）。
+    ///
+    /// 共享表的 `missing` 属于**整张表**（全工程一份），⛔ 不是本轨独有 —— 但来源文案是
+    /// **逐轨**印的（`render_core` 的 `labels`），所以每一条轨都要能说出"我的表里有 N 条
+    /// 是正弦"。调用方传同一份清单的克隆即可（`BTreeMap` 的 `Arc` 已经共享，清单本身很小）。
+    #[must_use]
+    pub fn with_missing_samples(mut self, missing: Vec<(String, String)>) -> Self {
+        self.missing = missing;
+        self
+    }
+
+    /// ⭐ T-FIX-2003195：本轨样本表里**读不到**的条目（`sample=` 原文 ＋ 原因）。
+    ///
+    /// 空 = 表里的样本全部真读到了文件。非空 ⇒ 这些路径在渲染时是 **440 Hz 内存正弦**
+    /// （控制侧回退），而**摊平表**那条腿对同一批路径是**静音**（引擎
+    /// `NO_SAMPLE`）—— 两条腿的差别是 `R711` 的裁决，本读数让它在回执里可见。
+    #[must_use]
+    pub fn missing_samples(&self) -> &[(String, String)] {
+        &self.missing
     }
 
     /// 保证第 `index` 个音符**整段**渲染完成（只做一次）。

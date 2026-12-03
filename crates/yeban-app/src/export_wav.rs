@@ -369,6 +369,14 @@ pub struct WavExportReport {
     ///
     /// ⚠ **缺样本在这里可见**（`missing_sample_paths` / `silent_region_count`）⇒ 报告⛔ 不静默。
     pub sfz_decoded: Vec<(EntityId, crate::sfz_load::SfzDecodeReport)>,
+    /// ⭐ T-FIX-2003195：`--sfz` 旁路里**回退成 440 Hz 正弦**的条目
+    /// （`(.sfz 里的 sample= 原文, 原因)`）。
+    ///
+    /// 与 [`Self::sfz_decoded`] 是**同一次缺文件的两条腿**：那里（模型采样器链）是引擎
+    /// `NO_SAMPLE` ⇒ 静音 ＋ `silent_region_count`；这里（`--sfz` 旁路）是控制侧回退
+    /// ⇒ 出声但音色不对。修前这条腿在回执层面**一个字都没有**（只有 stderr 的
+    /// `sample-missing:` 行）⇒ 管道/GUI 读回执的人看不见。空 = 没有回退（回执逐字不变）。
+    pub sfz_fallback_sine: Vec<(String, String)>,
     /// ⭐ 会被 24-bit 量化器钳住的**样本数**（`|sample| > 1.0`；严格大于 —— `±1.0`
     /// 恰好落在满量程端点，不需要钳位）。对象是抖动／量化**之前**的浮点母带。
     pub clipped_samples: u64,
@@ -1557,6 +1565,7 @@ fn export_wav_with_sfz_file_and_assets_under_impl(
         audio_clips_skipped: rendered.audio_clips_skipped,
         source_coexistence_notes: rendered.source_coexistence_notes,
         sfz_decoded: rendered.sfz_decoded,
+        sfz_fallback_sine: rendered.sfz_fallback_sine,
         clipped_samples,
         true_peak_dbfs,
         integrated_lufs,

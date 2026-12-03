@@ -501,7 +501,8 @@ pub fn usage_text() -> String {
   --sfz <path>             装载一份 SFZ 乐器: 报告区域数 + 一次音符探测(帧数与能量);
                            与 --export-wav 同时给 ⇒ **导出的声音来自这份 SFZ**;
                            `sample=<path>` 会被**真读** (只支持本仓 read_plain_wav 能读的
-                           PCM WAV; 读不到 ⇒ 如实回退到内存正弦并把原因写进 source=)
+                           PCM WAV; 读不到 ⇒ 如实回退到内存正弦, 原因写进 source=,
+                           并**在导出回执里**标 `fallback=sine(missing=N)` [T-FIX-2003195])
   --track-sampler <path>   把这份 SFZ **装到一条轨** (TrackV3::sampler), 走既有的
                            Op::SetTrackSampler ⇒ 一次提交、可撤销;
                            **可重复**: N 份乐器 = N 条轨, 整批**一次**提交 (一次撤销全撤);
@@ -8317,6 +8318,18 @@ fn exported_wav_line(
     } else {
         ""
     };
+    // ⭐ T-FIX-2003195：`--sfz` 旁路的**回退正弦**必须在回执里明说。
+    //    修前这条路上只有 stderr 的 `sample-missing:`（开发者盯着终端才看得到），
+    //    管道/GUI 读 `exported-wav:` 的人只会看到 `source=sfz(file(…))`，
+    //    完全不知道有一部分区域在播 440 Hz 正弦。
+    //    ⚠ 与摊平表那条腿对称：那里写 `sfz(… silent=N missing=[…])`（引擎静音），
+    //    这里写 `fallback=sine(missing=N)`（控制侧出声）—— 同一批缺文件，两种行为，
+    //    两个读数都在回执里。空 ⇒ 这一段**一个字都不加**（健康工程逐字不变）。
+    let fallback = if report.sfz_fallback_sine.is_empty() {
+        String::new()
+    } else {
+        format!(" fallback=sine(missing={})", report.sfz_fallback_sine.len())
+    };
     // T-FIX-360：时长来源可见，⛔ 不只在调试档打印（静默截断的缺陷正是看不见造成的）。
     let project_end = duration
         .project_end_seconds
@@ -8324,7 +8337,7 @@ fn exported_wav_line(
     let durability = exported_wav_durability_suffix(report.durability_warning.as_deref());
     format!(
         "exported-wav: path={} bytes={} frames={} sample_rate={} channels={} bits={} digest={} \
-         source={}{sfz}{silent} secondsSource={} projectEndSeconds={} from={}{durability}",
+         source={}{sfz}{fallback}{silent} secondsSource={} projectEndSeconds={} from={}{durability}",
         report.path.display(),
         report.bytes,
         report.frames,

@@ -439,6 +439,19 @@ pub struct RenderProjectOutput {
     /// （缺样本也**如实登记**）；`--sfz` 旁路若有读不到的样本，T-FIX-2003038 起也会
     /// 通过 `bypass_decode_report` 在此登记一条同形读数，供导出回执显示 `sfz_missing`。
     pub sfz_decoded: Vec<(EntityId, crate::sfz_load::SfzDecodeReport)>,
+    /// ⭐ T-FIX-2003195：`--sfz` 旁路里**回退成 440 Hz 正弦**的条目
+    /// （`(.sfz 里的 sample= 原文, 原因)`，按 `.sfz` 内的出现序，去重同 [`crate::sfz_load::RegionSampleTable::missing`]）。
+    ///
+    /// 空 = 本次没有回退（回执逐字不变）。非空 ⇒ 回执里写 `fallback=sine(missing=N)`。
+    ///
+    /// ## 与 [`Self::sfz_decoded`] 的关系（同一次缺文件，两条腿）
+    ///
+    /// 走**摊平表**链条（`TrackV3.sampler`）时：缺文件的区域被引擎标 `NO_SAMPLE`
+    /// ⇒ **静音**，读数在 [`Self::sfz_decoded`] 的 `silent_region_count` /
+    /// `missing_sample_paths` 里。走 **`--sfz` 旁路**时：控制侧回退成正弦 ⇒ **出声**，
+    /// 读数在本字段。两者是 `R711` 裁决的两不同行为，⛔ 不是"哪条腿更对"，
+    /// 但**两条腿都必须能被回执看见**（修前只有前者有）。
+    pub sfz_fallback_sine: Vec<(String, String)>,
     /// ⭐ 任务单 `#302`：母线限制器**累计压过的帧数**（立体声联动按帧计；
     /// `limiter: false` 时恒为 `0`）。这是"on 态真的在工作"的机械读数。
     pub limiter_reductions: u64,
@@ -1219,6 +1232,10 @@ fn render_project_f32_with_plans_under_impl(
     let mut plugins_executed: Vec<String> = Vec::new();
     let mut plugins_not_executed: Vec<String> = Vec::new();
     let mut sources: BTreeMap<EntityId, Box<dyn AudioSource>> = BTreeMap::new();
+    // ⭐ T-FIX-2003195：`--sfz` 旁路里**回退成正弦**的条目（`sample=` 原文 ＋ 原因）。
+    //    与摊平表那条腿的 `silent_region_count` 是同一批缺文件的两个读数：那里静音、
+    //    这里出声（正弦）⇒ 两个数都要进回执。空 = 没有回退（回执逐字不变）。
+    let mut sfz_fallback_sine: Vec<(String, String)> = Vec::new();
     let mut source_label: String = if let Some((instrument, sfz_path)) = sfz.as_ref() {
         let mut labels: Vec<String> = Vec::new();
         // ⭐ **轨增益门**（推子 × 静音/独奏）：`any_solo` 与引擎同口径（含主总线那一份）。
@@ -1239,19 +1256,25 @@ fn render_project_f32_with_plans_under_impl(
         // 用户只听到"音色完全不对"。一次真实排查里我先怀疑了音源、采样率、包络三条错路。
         // ⇒ 现在逐条报到 stderr（`sample-missing:` 前缀，与 `loaded-sfz:` 同族的机器可读行），
         //    并给出**上限**（坏掉一百个采样时不要刷屏 —— 剩下的只报条数）。
-        if let Some(table) = shared_samples.as_ref()
-            && !table.missing.is_empty()
-        {
-            const SHOWN: usize = 10;
-            eprintln!(
-                "sample-missing: {} 个区域的采样读不到，已**回退为 440 Hz 正弦**（音色会完全不对）：",
-                table.missing.len()
-            );
-            for (raw, why) in table.missing.iter().take(SHOWN) {
-                eprintln!("  - {raw}: {why}");
-            }
-            if table.missing.len() > SHOWN {
-                eprintln!("  …… 另有 {} 个，未列出", table.missing.len() - SHOWN);
+        //
+        // ⭐ T-FIX-2003195：**同一份失败清单还要进回执**。stderr 是给盯着终端的开发者的，
+        //    而"回执"（`exported-wav:` 行 / `WavExportReport.source`）才是管道与 GUI
+        //    读的那一份；修前它在这条路上一个字都没有 ⇒ 同一个缺文件，走 `--sfz` 出声
+        //    却没人说"这是正弦"，走模型采样器链却静音（引擎 `NO_SAMPLE`）。两条腿的
+        //    **声音**不同是 `R711` 的裁决，**说不说**不该不同。
+        if let Some(table) = shared_samples.as_ref() {
+            if !table.missing.is_empty() {
+                const SHOWN: usize = 10;
+                eprintln!(
+                    "sample-missing: {} 个区域的采样读不到，已**回退为 440 Hz 正弦**（音色会完全不对）：",
+                    table.missing.len()
+                );
+                for (raw, why) in table.missing.iter().take(SHOWN) {
+                    eprintln!("  - {raw}: {why}");
+                }
+                if table.missing.len() > SHOWN {
+                    eprintln!("  …… 另有 {} 个，未列出", table.missing.len() - SHOWN);
+                }
             }
             // ⭐ T-FIX-2003038：stderr 只是一半 —— 同步产出结构化读数进 `sfz_decoded`，
             // 让 `--sfz` 旁路的 GUI/CLI 导出回执也带 `sfz_missing` 与可见警告。
@@ -1262,6 +1285,7 @@ fn render_project_f32_with_plans_under_impl(
                     crate::sfz_load::bypass_decode_report(path, table, instrument.region_count()),
                 ));
             }
+            sfz_fallback_sine.clone_from(&table.missing);
         }
         for track_id in sourced.clone() {
             let notes = track_notes_in_frames(project, track_id, options.sample_rate);
@@ -1282,7 +1306,10 @@ fn render_project_f32_with_plans_under_impl(
                 .with_shared_samples(
                     std::sync::Arc::clone(&table.samples),
                     table.describe.clone(),
-                ),
+                )
+                // ⭐ T-FIX-2003195：失败清单跟到**每一条**轨的来源文案上
+                //（清单属于共享表，文案是逐轨印的）。
+                .with_missing_samples(table.missing.clone()),
                 None => crate::sfz_load::SfzTrackSource::new(
                     instrument.clone(),
                     &notes,
@@ -1744,6 +1771,7 @@ fn render_project_f32_with_plans_under_impl(
         audio_clip_spans,
         audio_clips_skipped: audio_skipped,
         sfz_decoded,
+        sfz_fallback_sine,
         source_peaks,
         limiter_reductions,
         unrouted_tracks,
