@@ -3333,3 +3333,6 @@ msgstr "Frequenzband"
 
 msgid "频段层开关"
 msgstr "Frequenzband-Ebenen-Schalter"
+
+msgid "可调参数"
+msgstr "Einstellbare Parameter"

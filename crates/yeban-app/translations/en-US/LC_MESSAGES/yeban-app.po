@@ -3333,3 +3333,6 @@ msgstr "Band"
 
 msgid "频段层开关"
 msgstr "Band Layer Toggle"
+
+msgid "可调参数"
+msgstr "Adjustable parameters"

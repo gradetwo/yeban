@@ -3333,3 +3333,6 @@ msgstr "Banda"
 
 msgid "频段层开关"
 msgstr "Interruptor da camada de banda"
+
+msgid "可调参数"
+msgstr "Parâmetros ajustáveis"

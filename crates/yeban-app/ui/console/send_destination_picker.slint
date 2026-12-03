@@ -30,7 +30,7 @@ export component SendDestinationPicker inherits Rectangle {
     accessible-label: root.current-name.is-empty ? @tr("发送目的地")
         : @tr("发送目的地") + ": " + root.current-name;
     accessible-value: root.can-change ? root.position-label : root.position-label;
-    accessible-action-default => { root.select-next(); }
+    accessible-action-default => { picker-focus.focus(); root.select-next(); }
 
     picker-focus := FocusScope {
         enabled: root.can-change;

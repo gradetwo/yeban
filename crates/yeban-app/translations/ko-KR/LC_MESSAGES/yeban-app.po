@@ -3333,3 +3333,6 @@ msgstr "밴드"
 
 msgid "频段层开关"
 msgstr "밴드 레이어 스위치"
+
+msgid "可调参数"
+msgstr "조정 가능한 매개변수"

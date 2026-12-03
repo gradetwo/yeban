@@ -8332,6 +8332,7 @@ mod tests {
         "control_room.slint :: mon_b_touch := TouchArea { :: root.active-monitor = \"alt\"; root.switch-monitor(\"alt\");",
         "control_room.slint :: mono_touch := TouchArea { :: root.is-mono = !root.is-mono; root.toggle-mono();",
         "control_room.slint :: side_touch := TouchArea { :: root.is-side = !root.is-side; root.toggle-side();",
+        "console/send_destination_picker.slint :: TouchArea { :: picker-focus.focus(); root.select-next();",
         "controls/knob.slint :: TouchArea { :: keyboard-scope.focus();",
         "dialogs/preset_library.slint :: row-touch := TouchArea { :: root.apply-preset(row.id);",
         // T-FIX-293 新增的两个搜索框清空 ×（左栏 `clear_q_t` 同款：只清搜索串，
