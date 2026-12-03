@@ -3213,3 +3213,21 @@ msgstr "ピアノロールのズームを 1:1 に戻す"
 
 msgid "钢琴卷帘小节与拍号标尺"
 msgstr "ピアノロールの小節・拍ルーラー"
+
+msgid "SFZ 装载报告"
+msgstr "SFZ 読み込みレポート"
+
+msgid "按轨列出装载告警与缺口"
+msgstr "トラック別に読み込み警告と欠落を表示"
+
+msgid "未绑定采样器"
+msgstr "サンプラー未接続"
+
+msgid "无装载告警"
+msgstr "読み込み警告なし"
+
+msgid "正在打开工程"
+msgstr "プロジェクトを開いています…"
+
+msgid "Shift 加选 · Ctrl/Cmd 减选"
+msgstr "Shift 追加 · Ctrl/Cmd 減算"

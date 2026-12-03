@@ -3213,3 +3213,21 @@ msgstr "Klavierrollen-Zoom auf 1:1 zurücksetzen"
 
 msgid "钢琴卷帘小节与拍号标尺"
 msgstr "Takt- und Schlaglineal der Klavierrolle"
+
+msgid "SFZ 装载报告"
+msgstr "SFZ-Ladebericht"
+
+msgid "按轨列出装载告警与缺口"
+msgstr "Ladehinweise und Lücken pro Spur auflisten"
+
+msgid "未绑定采样器"
+msgstr "Kein Sampler gebunden"
+
+msgid "无装载告警"
+msgstr "Keine Ladehinweise"
+
+msgid "正在打开工程"
+msgstr "Projekt wird geöffnet…"
+
+msgid "Shift 加选 · Ctrl/Cmd 减选"
+msgstr "Shift hinzufügen · Ctrl/Cmd abziehen"

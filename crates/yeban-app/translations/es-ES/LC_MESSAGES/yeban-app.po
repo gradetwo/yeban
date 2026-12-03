@@ -3213,3 +3213,21 @@ msgstr "Restablecer el zoom del piano roll a 1:1"
 
 msgid "钢琴卷帘小节与拍号标尺"
 msgstr "Regla de compases y pulsos del piano roll"
+
+msgid "SFZ 装载报告"
+msgstr "Informe de carga SFZ"
+
+msgid "按轨列出装载告警与缺口"
+msgstr "Listar alertas y lagunas de carga por pista"
+
+msgid "未绑定采样器"
+msgstr "Sin sampler vinculado"
+
+msgid "无装载告警"
+msgstr "Sin alertas de carga"
+
+msgid "正在打开工程"
+msgstr "Abriendo el proyecto…"
+
+msgid "Shift 加选 · Ctrl/Cmd 减选"
+msgstr "Mayús Añadir · Ctrl/Cmd Quitar"

@@ -3213,3 +3213,21 @@ msgstr "피아노 롤 확대/축소를 1:1로 초기화"
 
 msgid "钢琴卷帘小节与拍号标尺"
 msgstr "피아노 롤 마디·박 눈금자"
+
+msgid "SFZ 装载报告"
+msgstr "SFZ 로드 보고서"
+
+msgid "按轨列出装载告警与缺口"
+msgstr "트랙별 로드 경고 및 누락 표시"
+
+msgid "未绑定采样器"
+msgstr "샘플러 미연결"
+
+msgid "无装载告警"
+msgstr "로드 경고 없음"
+
+msgid "正在打开工程"
+msgstr "프로젝트를 여는 중…"
+
+msgid "Shift 加选 · Ctrl/Cmd 减选"
+msgstr "Shift 추가 · Ctrl/Cmd 빼기"
