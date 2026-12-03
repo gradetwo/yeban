@@ -254,6 +254,8 @@ pub struct SweepReport {
     pub complete_drafts: Vec<PathBuf>,
     /// 残缺草稿（显式告警并隔离）。
     pub corrupt_drafts: Vec<PathBuf>,
+    /// 主文件已更新（mtime ≥ 草稿）的过期草稿：不得再当可恢复，宿主清理并告警。
+    pub stale_drafts: Vec<PathBuf>,
     /// 残留临时文件（**属于本工程**；显式告警并清理）。
     pub stale_temps: Vec<PathBuf>,
     /// **本工程**前缀命中、但**不能确认**是残留的临时文件（年龄不足/id 形态不认识）：
@@ -271,18 +273,62 @@ impl SweepReport {
     pub fn has_findings(&self) -> bool {
         !(self.complete_drafts.is_empty()
             && self.corrupt_drafts.is_empty()
+            && self.stale_drafts.is_empty()
             && self.stale_temps.is_empty()
             && self.pending_temps.is_empty()
             && self.foreign.is_empty())
     }
 }
 
-/// ZIP 容器的 magic：`yeban-model` 的容器是 ZIP，完整草稿至少应以 PK 开头且有内容。
+/// 完整草稿必须是可被模型层读取的工程容器，而不只是 ZIP magic。
 fn looks_like_container(bytes: &[u8]) -> bool {
-    bytes.len() > 22 && bytes.starts_with(b"PK\x03\x04")
+    bytes.len() > 22
+        && bytes.starts_with(b"PK\x03\x04")
+        && yeban_model::container::read_project_container(
+            bytes,
+            &yeban_model::container::ContainerLimits::default(),
+        )
+        .is_ok()
 }
 
-/// 扫描工程目录下的草稿与残留临时文件，并按「完整/残缺/本工程/别家」分类。
+/// 草稿是否已被正式工程的一次更新覆盖：主文件存在且 mtime 不早于草稿。
+fn is_shadowed_by_main(draft: &Path, project: &Path) -> bool {
+    let Ok(main_meta) = std::fs::metadata(project) else {
+        return false;
+    };
+    let Ok(main_time) = main_meta.modified() else {
+        return false;
+    };
+    let Ok(draft_time) = std::fs::metadata(draft).and_then(|meta| meta.modified()) else {
+        return false;
+    };
+    main_time >= draft_time
+}
+
+/// 删除自动保存草稿（精确路径）；文件不存在视为已清理。
+///
+/// # Errors
+/// 删除失败时返回可被宿主写进 UI/回执的错误，不得只写 stderr。
+pub fn discard(path: &Path) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!(
+            "无法删除自动保存草稿 {}（{error}）",
+            path.display()
+        )),
+    }
+}
+
+/// 删除指定正式工程对应的自动保存草稿。
+///
+/// # Errors
+/// 同 [`discard`]。
+pub fn discard_for_project(project_path: &Path) -> Result<(), String> {
+    discard(&draft_path(project_path))
+}
+
+/// 扫描工程目录下的草稿与残留临时文件，并按「完整/残缺/过期/本工程/别家」分类。
 ///
 /// 只读：不删除、不改名；处置由宿主写入回执后执行，保持默认不静默。
 ///
@@ -305,10 +351,12 @@ pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport {
         }
         if path == own_draft {
             let bytes = std::fs::read(&path).unwrap_or_default();
-            if looks_like_container(&bytes) {
-                report.complete_drafts.push(path);
-            } else {
+            if !looks_like_container(&bytes) {
                 report.corrupt_drafts.push(path);
+            } else if is_shadowed_by_main(&path, project_path) {
+                report.stale_drafts.push(path);
+            } else {
+                report.complete_drafts.push(path);
             }
             continue;
         }
@@ -524,16 +572,22 @@ mod tests {
     /// 26 个 Crockford base32 字符（`EntityId::to_canonical_string` 的形态）。
     const ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 
+    fn valid_draft_bytes() -> Vec<u8> {
+        use std::collections::BTreeMap;
+        yeban_model::container::write_project_container(
+            &yeban_model::samples::filled_project(),
+            b"history-dag",
+            &BTreeMap::new(),
+        )
+        .expect("构造合法草稿容器")
+    }
+
     #[test]
     fn sweep_classifies_complete_corrupt_pending_and_foreign() {
         let dir = scratch("sweep");
         let project = dir.join("song.yeban");
         let temp_name = format!("song.yeban.tmp-{ID}");
-        std::fs::write(
-            dir.join("song.yeban.autosave"),
-            b"PK\x03\x04rest-of-zip-container-minimum-length",
-        )
-        .unwrap();
+        std::fs::write(dir.join("song.yeban.autosave"), valid_draft_bytes()).unwrap();
         // 同目录**另一个**工程的草稿：⛔ 不许进本工程的恢复候选，也不许删。
         std::fs::write(dir.join("other.yeban.autosave"), b"PK\x03\x04xx").unwrap();
         // 本工程的临时文件，但**刚写出**（年龄不足）⇒ 只报告、不删。
@@ -545,6 +599,7 @@ mod tests {
             "只有本工程的那份草稿可恢复"
         );
         assert_eq!(report.corrupt_drafts.len(), 0, "本工程没有残缺草稿");
+        assert_eq!(report.stale_drafts.len(), 0, "没有更新的主文件");
         assert_eq!(
             report.stale_temps.len(),
             0,
@@ -603,6 +658,33 @@ mod tests {
         assert!(!is_stale_temp_for_at(&odd, &project, later));
         // 6) 旧口径仍成立：`is_stale_temp` 只判形态（所以它不能单独做删除依据）
         assert!(is_stale_temp(&unrelated));
+    }
+
+    #[test]
+    fn stale_draft_is_not_offered_for_recovery() {
+        let dir = scratch("stale-draft");
+        let target = dir.join("song.yeban");
+        let draft = dir.join("song.yeban.autosave");
+        std::fs::write(&draft, valid_draft_bytes()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&target, b"newer-main").unwrap();
+        let report = sweep(&dir, &target);
+        assert!(
+            report.complete_drafts.is_empty(),
+            "主文件更新后，旧自动保存草稿不得再列为可恢复: {:?}",
+            report.complete_drafts
+        );
+        assert_eq!(report.stale_drafts, vec![draft]);
+    }
+
+    #[test]
+    fn discard_removes_draft_and_missing_is_ok() {
+        let dir = scratch("discard");
+        let draft = dir.join("song.yeban.autosave");
+        std::fs::write(&draft, b"draft").unwrap();
+        discard(&draft).expect("删除草稿");
+        assert!(!draft.exists());
+        discard(&draft).expect("已不存在视为已清理");
     }
 
     #[test]

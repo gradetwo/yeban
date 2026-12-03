@@ -1681,6 +1681,13 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                     "恢复副本清理失败：{message}。下次启动会显示过期提示；请手动删除它或检查目录权限。"
                 )]);
             }
+            // T-FIX-2003157：正常退出同样消费自动保存草稿；失败在终端响亮告警，
+            // 下一次启动还会按主文件 mtime 把旧草稿排除出恢复列表。
+            if let Some(path) = yeban_app::autosave::current_target().as_ref()
+                && let Err(message) = yeban_app::autosave::discard_for_project(path)
+            {
+                cli::emit(&[format!("自动保存草稿清理失败：{message}")]);
+            }
             Ok(Vec::new())
         }
         Err(error) => Err(cli::CliError::Ui {

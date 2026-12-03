@@ -3317,6 +3317,12 @@ fn publish_recovery_scan(
             )),
         }
     }
+    for stale in &report.stale_drafts {
+        match crate::autosave::discard(stale) {
+            Ok(()) => notices.push(format!("过期自动保存草稿已清理: {}", stale.display())),
+            Err(error) => notices.push(error),
+        }
+    }
     // ⚠ 这里**只**删 `stale_temps`：它已由 `autosave::sweep` 三重确认
     // （本工程文件名前缀 ＋ id 形态 ＋ mtime 年龄 ≥ 60 s）。别家的/不能确认的
     // 在 `foreign` / `pending_temps` 里，只进 notices。
@@ -3542,40 +3548,41 @@ pub fn wire_autosave_and_recovery(
                     )
                 });
             let result = runtime.open_runtime(&ui, &path);
-            let (receipt, ok) = match &result {
-                Ok(()) => (
-                    module_receipt(
-                        "autosave-recovery",
-                        &[
-                            "outcome=recovered".to_owned(),
-                            format!("path={}", path.display()),
-                            // T-FIX-1485：草稿带没带历史必须说出来；资产不随草稿保存。
-                            history_status.0.to_owned(),
-                            history_status.1.to_owned(),
-                        ],
-                    ),
-                    true,
-                ),
-                Err(message) => (
-                    module_receipt(
-                        "autosave-recovery",
-                        &[
-                            "outcome=error".to_owned(),
-                            format!("path={}", path.display()),
-                            format!("message={message}"),
-                        ],
-                    ),
-                    false,
-                ),
-            };
-            if ok {
-                ui.set_recovery_prompt_open(false);
-                // 恢复出来的内容以当前 head 为保存点：不把恢复误判成未保存改动。
-                if port.try_project().is_some() {
-                    crate::dirty_guard::mark_saved(port.display().head);
-                }
+            if let Err(message) = &result {
+                let receipt = module_receipt(
+                    "autosave-recovery",
+                    &[
+                        "outcome=error".to_owned(),
+                        format!("path={}", path.display()),
+                        format!("message={message}"),
+                    ],
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                return;
             }
-            apply_module_receipt(&ui, &receipt, ok);
+            ui.set_recovery_prompt_open(false);
+            // 恢复出来的内容以当前 head 为保存点：不把恢复误判成未保存改动。
+            if port.try_project().is_some() {
+                crate::dirty_guard::mark_saved(port.display().head);
+            }
+            // 恢复成功后立即消费被接受的草稿，避免下次启动重复提示。
+            let cleanup = crate::autosave::discard(&path);
+            let draft_state = match &cleanup {
+                Ok(()) => "draft=consumed".to_owned(),
+                Err(error) => format!("draft=cleanup-error:message={error}"),
+            };
+            let receipt = module_receipt(
+                "autosave-recovery",
+                &[
+                    "outcome=recovered".to_owned(),
+                    format!("path={}", path.display()),
+                    // T-FIX-1485：草稿带没带历史必须说出来；资产不随草稿保存。
+                    history_status.0.to_owned(),
+                    history_status.1.to_owned(),
+                    draft_state,
+                ],
+            );
+            apply_module_receipt(&ui, &receipt, cleanup.is_ok());
         });
     }
 
@@ -15119,6 +15126,15 @@ pub fn wire_save_with_engine(
                     &format!(
                         "工程已保存，但{message}。下次启动会显示恢复副本过期提示；请手动删除它或检查目录权限。"
                     ),
+                    true,
+                );
+            }
+            // T-FIX-2003157：正式文件已更新 ⇒ 同目录自动保存草稿失效并消费；
+            // 删除失败必须进 UI 回执，不能只写 stderr。
+            if let Err(message) = crate::autosave::discard_for_project(path) {
+                report_notice(
+                    &ui,
+                    &format!("工程已保存，但{message}；下次启动会按主文件时间忽略这份草稿。"),
                     true,
                 );
             }
