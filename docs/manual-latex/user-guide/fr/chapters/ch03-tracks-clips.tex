@@ -1,0 +1,143 @@
+% Manuel utilisateur de Yeban · Chapitre 3 : Pistes et clips (français)
+% T-DOC-001 livraison chapitre par chapitre (pré-rédigé avant l'arrivée de la tâche CH03, à soumettre une fois la tâche arrivée).
+% Sources factuelles : menus app.slint et callbacks clip-drag, cli.rs SHORTCUTS, docs/manual/01-overview.md.
+
+\chapter{Pistes et clips}
+\label{ch:tracks-clips}
+
+\classquote{壹引其纲，万目皆张。}{Lüshi Chunqiu, "Using the People" (《吕氏春秋·用民》)}{Traduction : Tirez le cordon principal du filet, et toutes les mailles s'ouvrent. Note : nommez pistes et clips selon leur fonction ; une fois le regroupement principal clair, chaque édition a sa place.}
+
+
+
+
+
+La zone d'arrangement est l'espace de travail principal de Yeban : une piste par ligne, les clips placés sur la timeline à droite. Ce chapitre explique comment créer des pistes, placer des clips et transformer un morceau de matériau en l'arrangement que vous voulez.
+
+\section{Types de piste et en-tête de piste}
+
+\subsection{Trois types de pistes}
+
+Le menu Track propose trois entrées de création :
+
+\begin{itemize}
+  \item \textbf{Nouvelle piste de synthèse MIDI (Cmd/Ctrl+N)} : sons via un synthétiseur intégré ou un plugin, contenant des clips MIDI.
+  \item \textbf{Nouvelle piste audio} : contient des clips audio enregistrés ou importés.
+  \item \textbf{Nouvelle piste de bus auxiliaire} : reçoit des envois d'autres pistes pour la sommation et le traitement de groupe.
+\end{itemize}
+
+« Supprimer la piste sélectionnée » retire la piste sélectionnée du menu.
+
+\subsection{L'en-tête de piste}
+
+Le côté gauche de chaque piste est l'en-tête : nom, commutateurs mute/solo, volume, et le bouton « Menu de piste » tout devant (qui regroupe les opérations de la piste). Mute coupe le son de la piste, solo ne laisse écouter que celle-ci ; les deux peuvent aussi être actionnés dans la console de mixage (chapitre 7).
+
+\screenshot{ch03-track-header}{Gros plan d'un en-tête de piste indiquant le bouton Menu de piste, le nom, mute/solo et le volume}
+
+\section{Créer, déplacer, copier et diviser des clips}
+
+\subsection{Créer un clip}
+
+Une fois un clip créé sur une piste, il apparaît sur la timeline. Son contenu dépend du type de piste : des notes sur une piste MIDI (à écrire dans le piano roll, chapitre 4), du matériau audio sur une piste audio. Un clip MIDI vide mesure par défaut quatre mesures, sa longueur en ticks étant calculée à partir de la signature temporelle du projet ; si la signature temporelle est invalide, l'application signale « invalid time signature, ne peut pas calculer la longueur du clip » au lieu d'inventer une longueur.
+
+\subsection{Déplacer, étirer et couper/copier/coller}
+
+\begin{itemize}
+  \item \textbf{Déplacer} : glisser pour repositionner ; glisser les deux bords pour changer la longueur.
+  \item \textbf{Copier / Coller / Couper} : Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, comme dans le groupe de menu « Édition ».
+  \item \textbf{Séparer} : sélectionnez un clip et appuyez sur Cmd/Ctrl+T pour le couper à la tête de lecture.
+\end{itemize}
+
+Le glisser-déposer offre un aperçu : l'application montre où le clip va atterrir, et ce n'est qu'au relâchement que le déplacement est réellement écrit dans le projet ; on peut annuler en cours de glisser, sans laisser d'état à moitié terminé.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
+  \node[box] (a) {Créer};
+  \node[box, right=of a] (b) {Placer / étirer};
+  \node[box, right=of b] (c) {Copier en boucle};
+  \node[box, right=of c] (d) {Couper à la tête de lecture};
+  \node[box, right=of d] (e) {Écrire des notes};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}
+\caption{Chaîne d'opérations courantes sur les clips : créer $\to$ placer $\to$ copier $\to$ couper $\to$ écrire des notes}
+\label{fig:ch03-clip-flow}
+\end{figure}
+
+\section{Étirement, fusion et multi-sélection}
+
+Étirer le bord d'un clip ne change que sa durée, pas la hauteur ni le timing relatif de ses notes (pour l'audio, cela change la plage de lecture). Pour joindre des clips adjacents en un seul morceau continu, alignez d'abord leurs limites, puis fusionnez ; les deux clips deviennent un seul, et annuler permet de revenir en arrière.
+
+Avec plusieurs clips sélectionnés, copier, couper et supprimer s'appliquent à l'ensemble du groupe. Si seulement une partie d'un groupe est sélectionnée, l'opération suit la sélection et ne touche pas les clips non sélectionnés.
+
+\section{Paramètres du clip et matrice de lancement du clip}
+
+Sélectionner un clip montre son identité (nom, piste d'appartenance) et les paramètres modifiables dans la zone inspecteur / paramètres du clip. Appuyez sur Tab pour ouvrir la \textbf{Matrice de lancement Clip} (vue Session) : l'interface devient une grille de clips ; cliquez sur une cellule pour déclencher le clip correspondant, ce qui convient au lancement en direct et aux arrangements improvisés. F5 bascule aussi vers la vue Session ; F6 revient à la vue Arrangement (arrangement linéaire).
+
+\screenshot{ch03-clip-matrix}{La matrice de lancement Clip, avec des cellules disposées par piste, dont une en cours de déclenchement}
+
+\section{Glisser-déposer inter-pistes et changement de piste}
+
+Glisser un clip ne change pas seulement sa position horizontale : le glisser verticalement sur une autre piste effectue le changement de piste. Avec plusieurs clips sélectionnés, tout le groupe change de piste ensemble — le groupe se déplace d'un même décalage en gardant les espacements internes ; si un seul membre dépasserait la plage des pistes, le groupe entier ne change pas de piste et un accusé visible est affiché, sans qu'un clip change de piste pendant qu'un autre reste en place. Si l'interface ne peut pas lire la géométrie des lignes de piste, le comportement retombe sur un déplacement purement horizontal, sans changement de piste. Pour déplacer un groupe entier sur une autre piste, sélectionnez d'abord les clips à déplacer dans une même sélection, puis glissez verticalement l'un d'entre eux.
+
+\section{Plugins, SFZ et bibliothèque d'échantillons}
+
+\subsection{VST3 et ARA : balayage, chargement et liaison}
+
+L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage : le bouton « Plugins » de la ligne d'action locale, ou « + Plugins et ARA… » sur une chaîne d'appareils vide. Une fois le panneau « Plugins et ARA » ouvert, VST3 est à gauche et ARA à droite :
+
+\begin{enumerate}
+  \item \textbf{Balayage} : dans « Répertoires de balayage supplémentaires », saisissez un ou plusieurs répertoires (plusieurs, séparés par des points-virgules), puis cliquez sur « Balayer ». L'application lit aussi les emplacements VST3 standard de la machine ; un module défectueux n'interrompt pas tout le balayage : il reste dans la liste sur une ligne « Échec » en rouge, avec la raison de l'échec.
+  \item \textbf{Chargement} : sélectionnez une ligne « Disponible », puis cliquez sur « Charger sur la piste courante ». Le chargement effectue un chargement de validation ; en cas d'échec, le message d'erreur d'origine s'affiche sur une ligne d'erreur rouge, sans qu'un autre plugin par défaut soit substitué.
+  \item \textbf{Limites de la lecture en temps réel} : le panneau indique explicitement « Inscription seule : la lecture en temps réel n'exécute pas ce plugin ; l'export hors ligne et l'aperçu de tout le morceau exécutent le premier plugin chargé ». Ne comprenez pas « chargement réussi » comme si le jeu en temps réel passait déjà par ce plugin.
+  \item \textbf{ARA} : dans la colonne de droite, saisissez le chemin du plugin et le chemin du WAV d'entrée, le tempo (BPM), le nombre de boucles, cochez « Muet » si besoin, puis cliquez sur « Lier » ; une session sélectionnée peut être « Interrogée » pour connaître l'état de l'analyse, les régions et le nombre de notes en tête/queue ; après avoir saisi le chemin de sortie et la taille de bloc, « Rendre » produit un WAV, la progression et le résultat étant affichés dans le panneau.
+\end{enumerate}
+
+Dans cette version, l'entrée de balayage et de chargement VST3 n'existe que dans le panneau « Plugins et ARA » de l'interface graphique ; la ligne de commande n'a pas de commutateur de plugin correspondant. Les sessions ARA sont conservées au maximum 64 à la fois ; au-delà, il faut d'abord en délier une.
+
+\subsection{SFZ et gestion de la bibliothèque d'échantillons}
+
+« Réglages $\to$ Gestion des sources sonores... » ouvre le gestionnaire de sources sonores, où les éléments installés et téléchargeables sont listés séparément :
+
+\begin{itemize}
+  \item \textbf{Téléchargement} : la zone téléchargeable affiche la version, la taille et la description ; le téléchargement a une progression, un échec peut être réessayé, et l'installation n'a lieu qu'après vérification. Un élément installé peut être appliqué à la piste courante en un clic (« Utiliser sur la piste courante »).
+  \item \textbf{Suppression} : une bibliothèque intégrée n'affiche que la marque « Intégré » et ne peut pas être supprimée ; une bibliothèque utilisateur supprimable passe par une confirmation en deux étapes, elle ne disparaît pas d'un seul clic.
+  \item \textbf{SFZ Doctor} : une source sonore non officielle incite à un contrôle dans la liste ; après confirmation, SFZ Doctor inspecte et tente une réparation automatique ; un refus de contrôle est conservé et ne sera plus redemandé.
+\end{itemize}
+
+Un SFZ seul a deux autres entrées : « Fichier $\to$ Charger la bibliothèque de sons SFZ... » charge un SFZ, rapporte le nombre de régions et sonde une note ; la zone de chemin SFZ de la tranche de console de mixage permet de saisir un chemin puis de lier avec SET, ou de délier avec CLR. La première entrée de menu lit le chemin du module (par défaut \texttt{ui-instrument.sfz} dans le répertoire du projet, remplaçable par \texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH}) ; pour choisir un fichier quelconque, la zone de chemin de la console de mixage et son bouton de navigation sont plus directs.
+
+Quand des échantillons référencés par un SFZ sont manquants, la région correspondante est rendue muette, sans empêcher l'ouverture de tout le projet ; vérifiez d'abord si les échantillons ont été copiés avec le son, puis effectuez un contrôle avec SFZ Doctor.
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections de ce chapitre $\to$ ancres d'aide dans l'application}
+\label{tab:ch03-help}
+\begin{tabular}{ll}
+\hline
+Section & Rubrique d'aide \\
+\hline
+Trois types de pistes / en-tête de piste & \texttt{tracks-types-header} \\
+Créer des clips & \texttt{clips-create} \\
+Déplacer, étirer et couper/copier/coller & \texttt{clips-move-resize} \\
+Étirement, fusion et multi-sélection & \texttt{clips-merge-multiselect} \\
+Paramètres du clip / matrice de lancement Clip & \texttt{clips-launch-matrix} \\
+Glisser-déposer inter-pistes et changement de piste & \texttt{clips-cross-track} \\
+Plugins et ARA : balayage, chargement et liaison & \texttt{plugins-ara-panel} \\
+SFZ et gestion de la bibliothèque d'échantillons & \texttt{sfz-sample-library} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Créer les trois types de pistes, placer et couper les clips pour obtenir la structure voulue, déclencher des clips depuis la matrice de lancement Clip, et savoir utiliser le glisser-déposer inter-pistes pour changer de piste (y compris le changement de piste d'un groupe multi-sélectionné et le repli en cas de dépassement).
+
+\begin{exercise}
+Créez une piste synthé MIDI et une piste audio ; créez un clip MIDI de quatre mesures, copiez-le en une boucle de deux mesures et coupez-le à la tête de lecture avec Cmd/Ctrl+T ; appuyez sur Tab pour passer en vue Session et déclenchez une cellule ; enfin, appuyez sur F6 pour revenir en vue Arrangement et vérifiez que les clips sont toujours là.
+\end{exercise}
+
+\section*{Further Reading}
+\begin{itemize}
+  \item \url{https://sfzformat.com/opcodes/} — Référence des opcodes du format SFZ : pour vérifier la signification réelle des paramètres de région, de boucle et de filtre quand vous écrivez un instrument échantillonné personnalisé.
+\end{itemize}
