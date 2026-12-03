@@ -436,6 +436,15 @@ pub fn lane_element_id(track_index: usize, target_key: &str) -> String {
     format!("track-{track_index}-automation-{target_key}-lane")
 }
 
+/// 泳道写模式按钮的语义元素 ID（与 [`lane_element_id`] 同一套字面段，后缀 `-write-mode`）。
+///
+/// `ui/arrangement.slint` 在每条泳道的标签层画一个按钮，ID 逐字由本函数拼出；
+/// `elements.rs` 的注册表用同一个函数登记，因此控件树与无头注册表不会各说一套。
+#[must_use]
+pub fn write_mode_element_id(track_index: usize, target_key: &str) -> String {
+    format!("track-{track_index}-automation-{target_key}-write-mode")
+}
+
 /// 值 → 文本（**唯一**的数值格式化口径）。
 ///
 /// dB 用一位小数（与 `TrackView::volume_display` 的 `{:.1}` 同形态，界面上不会出现
@@ -2029,6 +2038,17 @@ mod tests {
                 "\"-automation-\" + root.automation-lane-target-keys[lane_index] + \"-lane\""
             ),
             "泳道 ID 的第二/三段必须是 `-automation-` + 目标键 + `-lane`"
+        );
+        // T-FIX-2003633：写模式按钮与泳道同段，只换后缀。
+        assert!(
+            code.contains(
+                "\"-automation-\" + root.automation-lane-target-keys[lane_index] + \"-write-mode\""
+            ),
+            "写模式按钮 ID 必须复用同一目标键 + `-write-mode`"
+        );
+        assert_eq!(
+            write_mode_element_id(2, "volume"),
+            "track-2-automation-volume-write-mode"
         );
         for forbidden in [
             "automatic-lane",

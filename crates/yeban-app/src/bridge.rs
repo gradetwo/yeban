@@ -7702,6 +7702,15 @@ impl ViewState {
             .collect()
     }
 
+    /// 泳道的写模式短名（`关` / `触碰`）—— 与角标同源，供写模式按钮直接显示。
+    #[must_use]
+    pub fn automation_lane_write_labels(&self) -> Vec<String> {
+        self.automation_lanes
+            .iter()
+            .map(|lane| lane.write_label.to_owned())
+            .collect()
+    }
+
     /// 泳道是否未落地（T-FIX-529：实时侧没有落点 ⇒ 角标含「未落地（仅导出）」标记）。
     ///
     /// 与 [`crate::engine_host::unapplied_automation_lanes`] 同一个谓词 ⇒ 标 `true` 的

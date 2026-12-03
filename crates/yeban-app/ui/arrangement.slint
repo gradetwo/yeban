@@ -185,6 +185,8 @@ export component ArrangementViewport inherits Rectangle {
     in property <[length]> automation-lane-band-heights: [];
     in property <[bool]> automation-lane-read-enabled: [];
     in property <[string]> automation-lane-badges: [];
+    // 写模式按钮的当前短名（`关` / `触碰`），与角标同源自 `AutomationLaneView::write_label`。
+    in property <[string]> automation-lane-write-labels: [];
     // T-FIX-529：泳道是否未落地（与 `automation-lane-badges` 同序；角标文本由下
     // 面的 `lane-badge-text` 按它拼「未落地（仅导出）」标记）。
     in property <[bool]> automation-lane-unapplied: [];
@@ -193,6 +195,9 @@ export component ArrangementViewport inherits Rectangle {
     // 坐标口径与死文件一致：x 是时间轴像素（tick 0 起，不含 scroll），
     // y 是**行区帧**（首行顶 = 0），宿主按 `band_y − 42` 找泳道。
     callback automation-lane-click(length, length);
+    // 每条泳道标签层的写模式按钮：按泳道序号切换 Off/Touch，宿主走
+    // `cycle_automation_write_mode_ops`（与旧测试同一入口），⛔ 界面不自己改模型。
+    callback automation-lane-cycle-write-mode(int);
     // T-FIX-715：Ctrl/⌘ + 单击命中既有点时循环曲线形状；无修饰键仍走增/改点。
     callback automation-lane-cycle-curve(length, length);
     // T-FIX-1438：Shift+单击 = 明确新增（宿主 `wire_automation_lane_add_point`），
@@ -2896,8 +2901,9 @@ export component ArrangementViewport inherits Rectangle {
                             }
 
                             // ⭐ T-FIX-968：自动化泳道的**标签层**（折线/手势面已移到片段循环之前）。
-                            //   本层没有 TouchArea、没有 accessible-id：只让轴标签与角标继续可见，
-                            //   ⛔ 不再吞片段命中（同一棵树里也不重复登记泳道 ID）。
+                            //   本层只承载轴标签、角标和每条泳道的写模式按钮；写模式按钮的
+                            //   TouchArea 只切换写入模式，⛔ 不吞片段 / 泳道曲线命中，也不重复
+                            //   登记泳道本身的 accessible-id。
                             for _lane[lane_index] in root.automation-lane-target-keys : Rectangle {
                                 visible: root.automation-visible
                                     && root.automation-lane-track-indexes[lane_index] == idx;
@@ -2931,12 +2937,47 @@ export component ArrangementViewport inherits Rectangle {
                                     visible: parent.lane-badge-text != "";
                                     x: 168px;
                                     y: 0px;
-                                    width: parent.width - 168px;
+                                    width: Math.max(0px, parent.width - 168px - 132px);
                                     height: parent.height;
                                     text: parent.lane-badge-text;
                                     color: root.automation-lane-read-enabled[lane_index] ? Tokens.gold-deep : Tokens.ink-2;
                                     font-size: Tokens.font-size-xs;
                                     overflow: elide;
+                                }
+
+                                // T-FIX-2003633：泳道写模式入口（每条泳道一个按钮）。
+                                // 状态直接显示 `关` / `触碰`；点击与无障碍默认动作走同一个
+                                // `root.automation-lane-cycle-write-mode(lane_index)`，宿主再走
+                                // `cycle_automation_write_mode_ops` ⇒ 界面不自己改模型、可撤销。
+                                Rectangle {
+                                    x: parent.width - 128px;
+                                    y: 2px;
+                                    width: 120px;
+                                    height: Math.max(20px, parent.height - 4px);
+                                    background: automation_write_touch.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
+                                    border-radius: Tokens.radius-sm;
+                                    border-width: 1px;
+                                    border-color: root.automation-lane-read-enabled[lane_index] ? Theme.accent.with-alpha(0.65) : Tokens.line;
+                                    accessible-role: button;
+                                    accessible-id: "track-" + root.automation-lane-track-indexes[lane_index] + "-automation-" + root.automation-lane-target-keys[lane_index] + "-write-mode";
+                                    accessible-label: @tr("写入模式 {}（点击切换）", root.automation-lane-write-labels[lane_index]);
+                                    accessible-action-default => { root.automation-lane-cycle-write-mode(lane_index); }
+
+                                    UiText {
+                                        x: 6px;
+                                        y: 0px;
+                                        width: parent.width - 12px;
+                                        height: parent.height;
+                                        text: @tr("写入模式 {}", root.automation-lane-write-labels[lane_index]);
+                                        color: Tokens.ink-1;
+                                        font-size: Tokens.font-size-xs;
+                                        overflow: elide;
+                                    }
+
+                                    automation_write_touch := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.automation-lane-cycle-write-mode(lane_index); }
+                                    }
                                 }
                             }
 

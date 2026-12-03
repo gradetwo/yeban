@@ -334,6 +334,12 @@ msgstr "Clip-Launch-Matrix ein-/ausblenden"
 msgid "显示 / 隐藏和弦轨"
 msgstr "Akkordspur ein-/ausblenden"
 
+msgid "写入模式 {}（点击切换）"
+msgstr "Schreibmodus {} (zum Umschalten klicken)"
+
+msgid "写入模式 {}"
+msgstr "Schreibmodus {}"
+
 msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
 msgstr "Automationsspuren ein-/ausblenden (Cmd/Ctrl+Shift+A)"
 

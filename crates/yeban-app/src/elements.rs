@@ -1475,6 +1475,20 @@ impl ElementRegistry {
                 &lane.label,
                 false,
             );
+            // T-FIX-2003633：每条泳道标签层的写模式按钮。
+            // ID 与 `.slint` 的 `"track-" + i + "-automation-" + key + "-write-mode"`
+            // 逐字同形；标签只陈述当前状态，不把旧工程的 Write/Latch 说成可选
+            // （同一份 `write_label` 已把它们归一到 Touch）。
+            registry.add(
+                &crate::automation::write_mode_element_id(lane.track_index, &lane.target_key),
+                ElementKind::Button,
+                "arrangement.slint",
+                &format!(
+                    "{} · {} 写入模式 {}",
+                    lane.track_name, lane.target_label, lane.write_label
+                ),
+                false,
+            );
         }
 
         // ---- Hub #711：Songmap Phase 2 A/B 快照（会话态，隐藏于折叠态）----

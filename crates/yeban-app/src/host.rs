@@ -1147,6 +1147,11 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.automation_lane_badges(),
         |model| ui.set_automation_lane_badges(model),
     );
+    write_strings_if_changed(
+        ui.get_automation_lane_write_labels(),
+        &view.automation_lane_write_labels(),
+        |model| ui.set_automation_lane_write_labels(model),
+    );
     // T-FIX-529：未落地标记（与 `automation_lane_badges` 同序；`.slint` 侧拼
     // 「未落地（仅导出）」文本，见 `ui/arrangement.slint`）。
     write_slice_if_changed(
@@ -3092,6 +3097,87 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
                 .is_err()
             {
                 report_rejected(&ui, "自动化曲线切换");
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+}
+
+// ===========================================================================
+/// T-FIX-2003633：自动化泳道写模式按钮 → `cycle_automation_write_mode_ops`。
+///
+/// 每条泳道的标签层有一个按钮（`track-{i}-automation-{key}-write-mode`），
+/// 点击与无障碍默认动作都落到这里。这里**只**按投影的泳道序号取目标，再调
+/// `bridge::cycle_automation_write_mode_ops`（与离线测试同一个入口）⇒ 当前实现
+/// 仍只暴露 Off/Touch 两态；旧工程里的 Write/Latch 按 Touch 显示并切回 Off。
+///
+/// 提交走 `UndoPort` 的既有写路径（`OpOrigin::UserUi` + 可撤销 `SetAutomationLane` /
+/// `RemoveAutomationLane`），成功后写一条状态栏回执并重投影；失败响亮拒绝。
+pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_automation_lane_cycle_write_mode({
+        let weak = weak.clone();
+        let port = Rc::clone(&port);
+        move |lane_index: i32| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if !ui.get_automation_visible() {
+                report_rejected(&ui, "自动化写入模式：泳道未显示");
+                return;
+            }
+            let Ok(lane_index) = usize::try_from(lane_index) else {
+                report_rejected(&ui, "自动化写入模式：泳道序号非法");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                return;
+            };
+            let Ok(view) = crate::bridge::ViewState::from_project(&project) else {
+                report_rejected(&ui, "自动化写入模式：工程投影失败");
+                return;
+            };
+            let Some(lane) = view.automation_lanes.get(lane_index) else {
+                report_rejected(&ui, "自动化写入模式：泳道不在当前投影里");
+                return;
+            };
+            let ops = crate::bridge::cycle_automation_write_mode_ops(&project, &lane.target);
+            if ops.is_empty() {
+                report_rejected(&ui, "自动化写入模式：目标轨不在工程里");
+                return;
+            }
+            let next_mode = ops.iter().find_map(|op| match op {
+                yeban_model::Op::SetAutomationLane { new_lane, .. } => Some(new_lane.write_mode),
+                yeban_model::Op::RemoveAutomationLane { .. } => {
+                    Some(yeban_model::AutomationWriteMode::Off)
+                }
+                _ => None,
+            });
+            if port
+                .commit_ops_with_origin(
+                    now_ms(),
+                    yeban_model::OpOrigin::UserUi,
+                    "cycle automation write mode",
+                    ops,
+                )
+                .is_err()
+            {
+                report_rejected(&ui, "自动化写入模式切换");
+                return;
+            }
+            if let Some(next_mode) = next_mode {
+                report_notice(
+                    &ui,
+                    &format!(
+                        "自动化写入模式：{} → {}（{} · {}）",
+                        lane.write_label,
+                        crate::automation::write_label(next_mode),
+                        lane.track_name,
+                        lane.target_label
+                    ),
+                    false,
+                );
             }
             refresh_undo_window(&ui, &port, true);
         }
@@ -46681,6 +46767,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_automation_lane_drag(ui, port);
     wire_automation_lane_cycle_curve(ui, port);
     wire_automation_lane_delete(ui, port);
+    wire_automation_lane_cycle_write_mode(ui, port);
     wire_mixer_edit(ui, port);
     wire_device_rack(ui, port);
     wire_send_strip(ui, port);

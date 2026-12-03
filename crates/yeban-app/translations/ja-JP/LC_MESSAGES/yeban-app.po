@@ -334,6 +334,12 @@ msgstr "クリップ・ローンチ・マトリクス表示切替"
 msgid "显示 / 隐藏和弦轨"
 msgstr "コードトラック表示／非表示"
 
+msgid "写入模式 {}（点击切换）"
+msgstr "書き込みモード {}（クリックで切り替え）"
+
+msgid "写入模式 {}"
+msgstr "書き込みモード {}"
+
 msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
 msgstr "オートメーションレーン表示／非表示 (Cmd/Ctrl+Shift+A)"
 

@@ -334,6 +334,12 @@ msgstr "클립 실행 매트릭스 표시 / 숨기기"
 msgid "显示 / 隐藏和弦轨"
 msgstr "코드 트랙 표시 / 숨기기"
 
+msgid "写入模式 {}（点击切换）"
+msgstr "쓰기 모드 {} (클릭하여 전환)"
+
+msgid "写入模式 {}"
+msgstr "쓰기 모드 {}"
+
 msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
 msgstr "오토메이션 레인 표시 / 숨기기 (Cmd/Ctrl+Shift+A)"
 

@@ -334,6 +334,12 @@ msgstr "Mostrar/ocultar a matriz de disparo de Clips"
 msgid "显示 / 隐藏和弦轨"
 msgstr "Mostrar / ocultar a faixa de acordes"
 
+msgid "写入模式 {}（点击切换）"
+msgstr "Modo de gravação {} (clique para alternar)"
+
+msgid "写入模式 {}"
+msgstr "Modo de gravação {}"
+
 msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
 msgstr "Mostrar / ocultar as lanes de automação (Cmd/Ctrl+Shift+A)"
 

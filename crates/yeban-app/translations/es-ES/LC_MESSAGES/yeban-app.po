@@ -334,6 +334,12 @@ msgstr "Mostrar / ocultar la matriz de lanzamiento de clips"
 msgid "显示 / 隐藏和弦轨"
 msgstr "Mostrar / ocultar la pista de acordes"
 
+msgid "写入模式 {}（点击切换）"
+msgstr "Modo de escritura {} (clic para cambiar)"
+
+msgid "写入模式 {}"
+msgstr "Modo de escritura {}"
+
 msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
 msgstr "Mostrar / ocultar los carriles de automatización (Cmd/Ctrl+Shift+A)"
 
