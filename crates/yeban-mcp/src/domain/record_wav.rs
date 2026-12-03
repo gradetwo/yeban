@@ -695,3 +695,47 @@ fn io_fault(error: &std::io::Error) -> Fault {
 pub fn guard_output_path(output: &Path, project_path: &Path) -> Result<(), Fault> {
     store::guard_file_output(output, Some(project_path), "wav")
 }
+
+#[cfg(test)]
+mod record_reason_tests {
+    use super::*;
+
+    /// T-FIX-989（返工）：`secondsExceedCap` 的 fault 形状（与 `validate` 的
+    /// `json!` 站点同一份契约）——reason 是稳定错误码，附带实测秒数与上限。
+    #[test]
+    fn seconds_above_the_shared_cap_fail_with_their_reason() {
+        let mut args = serde_json::Map::new();
+        args.insert(
+            "path".to_owned(),
+            serde_json::Value::String("out.wav".to_owned()),
+        );
+        args.insert("seconds".to_owned(), serde_json::json!(MAX_SECONDS + 1.0));
+        let fault = validate(&args).expect_err("超限秒数必须拒绝");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        let value = fault.into_result().expect("领域失败走 ToolResponse");
+        let data = &value["error"]["data"];
+        assert_eq!(
+            data["reason"].as_str(),
+            Some("secondsExceedCap"),
+            "reason 必须是稳定错误码"
+        );
+        assert_eq!(data["maxSeconds"].as_f64(), Some(MAX_SECONDS));
+        assert_eq!(data["seconds"].as_f64(), Some(MAX_SECONDS + 1.0));
+    }
+
+    /// T-FIX-989（返工）：抽干失败的 fault 形状——`recordDrainFailed` + I/O 种类。
+    #[test]
+    fn drain_failure_carries_its_reason_and_io_kind() {
+        let error = std::io::Error::other("drain boom");
+        let fault = io_fault(&error);
+        assert_eq!(fault.domain_code(), Some(ErrorCode::IoError));
+        let value = fault.into_result().expect("领域失败走 ToolResponse");
+        let data = &value["error"]["data"];
+        assert_eq!(
+            data["reason"].as_str(),
+            Some("recordDrainFailed"),
+            "reason 必须是稳定错误码"
+        );
+        assert!(data["ioError"].is_string(), "ioError 必须是错误种类字符串");
+    }
+}
