@@ -807,6 +807,10 @@ fn playhead_aligns_with_timeline_origin_across_seek_rewind_scroll_and_zoom() {
         ui.set_show_lower_dock(true);
         ui.invoke_apply_dock_tab("pianoroll".into());
         ui.invoke_clip_select(placement_id.to_canonical_string().into());
+        // T-FIX-1130：卷帘顶部标尺占 18px 后，900 高窗口的 12 行可见音高里
+        // 取景最底一行会落到标尺下沿之外；本测试只钉播放头 x 对齐，把取景基音
+        // 抬到 56 让 tick 0 的音符完整可见，⛔ 不是改产品默认基音。
+        ui.set_roll_base_pitch(56);
         host::apply_view(ui, &view, 1440.0, 0.0);
         host::apply_transport(ui, engine.borrow().transport());
         host::sync_aether_display(ui);

@@ -3192,3 +3192,24 @@ msgstr "Commit nicht verdrahtet"
 
 msgid "线性撤销一步（不是版本回滚）"
 msgstr "Einen Schritt rückgängig (lineares Undo, kein Versions-Rollback)"
+
+msgid "卷帘拍号"
+msgstr "Klavierrollen-Taktmaß"
+
+msgid "卷帘横向放大（快捷键 + / Alt+滚轮）"
+msgstr "Klavierrolle horizontal vergrößern (Kürzel + / Alt+Mausrad)"
+
+msgid "卷帘横向缩小（快捷键 - / Alt+滚轮）"
+msgstr "Klavierrolle horizontal verkleinern (Kürzel - / Alt+Mausrad)"
+
+msgid "卷帘纵向放大音高车道（Cmd/Ctrl+↓）"
+msgstr "Klavierrolle Tonhöhenspuren vertikal vergrößern (Cmd/Ctrl+↓)"
+
+msgid "卷帘纵向缩小音高车道（Cmd/Ctrl+↑）"
+msgstr "Klavierrolle Tonhöhenspuren vertikal verkleinern (Cmd/Ctrl+↑)"
+
+msgid "卷帘缩放复位 1:1"
+msgstr "Klavierrollen-Zoom auf 1:1 zurücksetzen"
+
+msgid "钢琴卷帘小节与拍号标尺"
+msgstr "Takt- und Schlaglineal der Klavierrolle"

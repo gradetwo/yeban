@@ -624,6 +624,12 @@ export component MainWindow inherits Window {
     in-out property <int> bar-start-index: 0;
     in-out property <int> bar-count: 0;
     in-out property <length> bar-width-px: 0px;
+    in-out property <string> roll-meter-label: "4/4";
+    // T-FIX-1130：卷帘纵向专用缩放（1.0..2.0；只缩卷帘音高车道，⛔ 不改编曲轨高）。
+    in-out property <float> roll-y-zoom: 1.0;
+
+    callback roll-zoom-step(int, bool);
+    callback roll-zoom-reset();
     // 拍刻度 / 拍线的拍位来源：投影的拍号分子（与小节读数同批写入）。
     in-out property <int> beats-per-bar: 4;
     // 网格密度读数（五版自适应）：编号步长 / 线条单位 / 拍刻度与车道拍线
@@ -2773,7 +2779,16 @@ export component MainWindow inherits Window {
                 //   下坞内固定占用已经比上一轮小 —— 标签栏 34 + 卷帘工具行 28 + 力度泳道 44
                 //   ≈ 106（上一轮记的 169 是力度泳道仍为 64px 时的旧账）。留出 ~90px 音符画布
                 //   ⇒ 200px 起还剩 2 行可视，⛔ 不要再往 180 试：那一档实机塌成 0 的记录仍在。
-                dock-height: Math.max(200px, Math.min(root.lower-dock-height, root.window-h - 420px));
+                // T-FIX-1130：卷帘顶部标尺占 18px（28px 工具行 + 18px 小节/拍号标尺）。
+                // 下坞在卷帘页补回这 18px，否则网格少一行、选中片段的音符会被裁掉
+                // （既有投影判据：选中片段必须整段可见）。
+                dock-height: Math.max(
+                    200px,
+                    Math.min(
+                        root.lower-dock-height + (Theme.active-dock-tab == "pianoroll" ? 18px : 0px),
+                        root.window-h - 420px
+                    )
+                );
                 active-tab: Theme.active-dock-tab;
                 selected-track-color: root.tracks.length > 0 ? root.tracks[root.safe-selected-idx].color : Theme.track-synth;
                 focus-track-name: root.tracks.length > 0 ? root.tracks[root.safe-selected-idx].name : "";
@@ -2803,6 +2818,11 @@ export component MainWindow inherits Window {
                 note-has-micro-timing: root.note-has-micro-timing;
                 playhead-ticks: root.playhead-ticks;
                 ticks-per-pixel: root.roll-ticks-per-pixel;
+                bar-start-index: root.bar-start-index;
+                bar-width-px: root.bar-width-px;
+                beats-per-bar: root.beats-per-bar;
+                meter-label: root.roll-meter-label;
+                roll-y-zoom: root.roll-y-zoom;
                 scroll-x: root.roll-scroll-x;
                 playhead-timecode: root.timecode;
                 active-tool: root.active-tool;
@@ -2905,6 +2925,9 @@ export component MainWindow inherits Window {
                 // ⭐ T-FIX-1127：卷帘走带光标 → 与编曲标尺同一个 host 定位入口。
                 roll-seek-bar(v) => { root.ruler-seek-bar(v); }
                 roll-seek(x) => { root.ruler-seek(x); }
+                roll-zoom-step(axis, zoom_in) => { root.roll-zoom-step(axis, zoom_in); }
+                roll-zoom-reset => { root.roll-zoom-reset(); }
+
                 tool-selected(tool) => { root.tool-selected(tool); }
                 roll-grid-note-picked(index) => { root.roll-grid-note-picked(index); }
                 roll-grid-mode-picked(index) => { root.roll-grid-mode-picked(index); }

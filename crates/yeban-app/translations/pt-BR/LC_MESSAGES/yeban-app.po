@@ -3192,3 +3192,24 @@ msgstr "Commit não conectado"
 
 msgid "线性撤销一步（不是版本回滚）"
 msgstr "Desfazer um passo (desfazer linear, não uma reversão de versão)"
+
+msgid "卷帘拍号"
+msgstr "Métrica do piano roll"
+
+msgid "卷帘横向放大（快捷键 + / Alt+滚轮）"
+msgstr "Ampliar horizontalmente o piano roll (atalho + / Alt+roda)"
+
+msgid "卷帘横向缩小（快捷键 - / Alt+滚轮）"
+msgstr "Reduzir horizontalmente o piano roll (atalho - / Alt+roda)"
+
+msgid "卷帘纵向放大音高车道（Cmd/Ctrl+↓）"
+msgstr "Ampliar verticalmente as faixas de altura (Cmd/Ctrl+↓)"
+
+msgid "卷帘纵向缩小音高车道（Cmd/Ctrl+↑）"
+msgstr "Reduzir verticalmente as faixas de altura (Cmd/Ctrl+↑)"
+
+msgid "卷帘缩放复位 1:1"
+msgstr "Redefinir o zoom do piano roll para 1:1"
+
+msgid "钢琴卷帘小节与拍号标尺"
+msgstr "Régua de compassos e pulsações do piano roll"

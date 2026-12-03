@@ -3192,3 +3192,24 @@ msgstr "Commit not wired"
 
 msgid "线性撤销一步（不是版本回滚）"
 msgstr "Undo one step (linear undo, not a version rollback)"
+
+msgid "卷帘拍号"
+msgstr "Piano Roll Meter"
+
+msgid "卷帘横向放大（快捷键 + / Alt+滚轮）"
+msgstr "Piano Roll Zoom In (Shortcut + / Alt+Wheel)"
+
+msgid "卷帘横向缩小（快捷键 - / Alt+滚轮）"
+msgstr "Piano Roll Zoom Out (Shortcut - / Alt+Wheel)"
+
+msgid "卷帘纵向放大音高车道（Cmd/Ctrl+↓）"
+msgstr "Piano Roll Pitch Lane Zoom In (Cmd/Ctrl+↓)"
+
+msgid "卷帘纵向缩小音高车道（Cmd/Ctrl+↑）"
+msgstr "Piano Roll Pitch Lane Zoom Out (Cmd/Ctrl+↑)"
+
+msgid "卷帘缩放复位 1:1"
+msgstr "Reset Piano Roll Zoom to 1:1"
+
+msgid "钢琴卷帘小节与拍号标尺"
+msgstr "Piano Roll Bar & Beat Ruler"

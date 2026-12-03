@@ -357,7 +357,7 @@ pub const NOTE_INSET_X_PX: f32 = 12.0;
 
 /// 卷帘表头（工具行）高度（逻辑像素）—— 与 `piano_roll.slint` 里琴键列 / 网格画布的
 /// `y: 28px` 同一读数。
-pub const ROLL_HEADER_HEIGHT_PX: f32 = 28.0;
+pub const ROLL_HEADER_HEIGHT_PX: f32 = 46.0;
 
 /// 卷帘**绘制坐标 → 宿主坐标**的**唯一**换算点。
 ///
@@ -11874,7 +11874,7 @@ mod tests {
         for required in [
             "for key_index in root.roll-rows",
             "for lane_index in root.roll-rows",
-            "14px * lane_index",
+            "root.row-height * lane_index",
             "root.note-positions[note_index]",
             "root.note-ys[note_index]",
             "root.note-widths[note_index]",
@@ -12001,12 +12001,12 @@ mod tests {
             "琴键列 / 网格必须仍从 x = 56px 起（`x: 56px;` 且网格宽 `parent.width - 56px`）"
         );
         assert_eq!(
-            ROLL_HEADER_HEIGHT_PX, 28.0,
-            "表头高必须与 .slint 的 `y: 28px` 一致"
+            ROLL_HEADER_HEIGHT_PX, 46.0,
+            "表头高必须与 .slint 的 `y: root.content-top`（28px 工具行 + 18px 标尺）一致"
         );
         assert!(
-            code.matches("y: 28px;").count() >= 2,
-            "琴键列与网格画布都必须仍在表头之下（`y: 28px;` 至少两处）"
+            code.matches("y: root.content-top;").count() >= 2,
+            "琴键列与网格画布都必须仍在表头+标尺之下（`y: root.content-top;` 至少两处）"
         );
         let space5 = tokens
             .lines()

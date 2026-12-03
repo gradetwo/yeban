@@ -95,6 +95,16 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <string> comp-gr-text: "—";
 
     // Traditional Piano Roll State & Notes
+    // T-FIX-1130：卷帘标尺 / 专用缩放状态（由 MainWindow 注入并回传）。
+    in-out property <int> bar-start-index: 0;
+    in-out property <length> bar-width-px: 0px;
+    in-out property <int> beats-per-bar: 4;
+    in-out property <string> meter-label: "4/4";
+    in-out property <float> roll-y-zoom: 1.0;
+
+    callback roll-zoom-step(int, bool);
+    callback roll-zoom-reset();
+
     in-out property <int> roll-tool: 1; // 1: Select, 2: Pencil, 3: Split, 4: Erase
     in-out property <string> roll-snap: "1/16";
     in-out property <bool> show-velocity: true;
@@ -3186,7 +3196,7 @@ export component UnifiedLowerDock inherits Rectangle {
 
             // PANE: TRADITIONAL PIANO ROLL (Visible when pianoroll tab active)
             // PANE: 真实钢琴卷帘（与旧控制台同一条投影与同一条编辑链路）
-            if root.active-tab == "pianoroll" : PianoRoll {
+            if root.active-tab == "pianoroll" : piano-roll := PianoRoll {
                 vertical-stretch: 1;
                 grid-height-changed(h) => { root.piano-roll-grid-height-changed(h); }
                 grid-width-changed(w) => { root.piano-roll-grid-width-changed(w); }
@@ -3214,6 +3224,11 @@ export component UnifiedLowerDock inherits Rectangle {
                 note-drag-preview-dy: root.note-drag-preview-dy;
                 note-drag-preview-velocity: root.note-drag-preview-velocity;
                 show-velocity-lane: root.show-velocity;
+                bar-start-index: root.bar-start-index;
+                bar-width-px: root.bar-width-px;
+                beats-per-bar: root.beats-per-bar;
+                meter-label: root.meter-label;
+                v-zoom: root.roll-y-zoom;
 
                 scroll-requested(d) => { root.scroll-requested(d); }
                 roll-seek-bar(v) => { root.roll-seek-bar(v); }
@@ -3235,6 +3250,9 @@ export component UnifiedLowerDock inherits Rectangle {
                 piano-key-released(lane) => { root.piano-key-released(lane); }
                 pitch-range-shift(delta) => { root.piano-roll-octave-shift(delta); }
                 roll-wheel(dx, dy, shift, alt) => { root.piano-roll-wheel(dx, dy, shift, alt); }
+                roll-zoom-step(axis, zoom_in) => { root.roll-zoom-step(axis, zoom_in); }
+                roll-zoom-reset => { root.roll-zoom-reset(); }
+
             }
         }
     }

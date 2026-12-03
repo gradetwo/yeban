@@ -3192,3 +3192,24 @@ msgstr "Validation non câblée"
 
 msgid "线性撤销一步（不是版本回滚）"
 msgstr "Annuler une étape (annulation linéaire, pas un retour de version)"
+
+msgid "卷帘拍号"
+msgstr "Métrique du piano roll"
+
+msgid "卷帘横向放大（快捷键 + / Alt+滚轮）"
+msgstr "Agrandir horizontalement le piano roll (raccourci + / Alt+molette)"
+
+msgid "卷帘横向缩小（快捷键 - / Alt+滚轮）"
+msgstr "Réduire horizontalement le piano roll (raccourci - / Alt+molette)"
+
+msgid "卷帘纵向放大音高车道（Cmd/Ctrl+↓）"
+msgstr "Agrandir verticalement les pistes de hauteur (Cmd/Ctrl+↓)"
+
+msgid "卷帘纵向缩小音高车道（Cmd/Ctrl+↑）"
+msgstr "Réduire verticalement les pistes de hauteur (Cmd/Ctrl+↑)"
+
+msgid "卷帘缩放复位 1:1"
+msgstr "Réinitialiser le zoom du piano roll à 1:1"
+
+msgid "钢琴卷帘小节与拍号标尺"
+msgstr "Règle de mesures et de temps du piano roll"

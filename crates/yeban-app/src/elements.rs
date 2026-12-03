@@ -1669,6 +1669,36 @@ impl ElementRegistry {
             "卷帘吸附与音域状态",
             false,
         );
+        // T-FIX-1130：卷帘顶部小节/拍号标尺 + 卷帘专用缩放入口。
+        registry.add(
+            "piano-roll-bar-ruler",
+            ElementKind::Region,
+            "console/piano_roll.slint",
+            "钢琴卷帘小节与拍号标尺",
+            false,
+        );
+        registry.add(
+            "piano-roll-meter-label",
+            ElementKind::Text,
+            "console/piano_roll.slint",
+            "卷帘拍号读数",
+            false,
+        );
+        for (id, label) in [
+            ("piano-roll-zoom-h-out", "卷帘横向缩小"),
+            ("piano-roll-zoom-h-in", "卷帘横向放大"),
+            ("piano-roll-zoom-v-out", "卷帘纵向缩小"),
+            ("piano-roll-zoom-v-in", "卷帘纵向放大"),
+            ("piano-roll-zoom-reset", "卷帘缩放复位 1:1"),
+        ] {
+            registry.add(
+                id,
+                ElementKind::Button,
+                "console/piano_roll.slint",
+                label,
+                false,
+            );
+        }
         // T-FIX-579：网格音符值下拉 + 修饰循环（默认 1/16 · 均分）。
         registry.add(
             "piano-roll-grid-note-button",

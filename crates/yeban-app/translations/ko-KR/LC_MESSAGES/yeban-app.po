@@ -3192,3 +3192,24 @@ msgstr "커밋 미연결"
 
 msgid "线性撤销一步（不是版本回滚）"
 msgstr "한 단계 실행 취소(선형 실행 취소이며 버전 롤백이 아님)"
+
+msgid "卷帘拍号"
+msgstr "피아노 롤 박자"
+
+msgid "卷帘横向放大（快捷键 + / Alt+滚轮）"
+msgstr "피아노 롤 가로 확대 (단축키 + / Alt+휠)"
+
+msgid "卷帘横向缩小（快捷键 - / Alt+滚轮）"
+msgstr "피아노 롤 가로 축소 (단축키 - / Alt+휠)"
+
+msgid "卷帘纵向放大音高车道（Cmd/Ctrl+↓）"
+msgstr "피치 레인 세로 확대 (Cmd/Ctrl+↓)"
+
+msgid "卷帘纵向缩小音高车道（Cmd/Ctrl+↑）"
+msgstr "피치 레인 세로 축소 (Cmd/Ctrl+↑)"
+
+msgid "卷帘缩放复位 1:1"
+msgstr "피아노 롤 확대/축소를 1:1로 초기화"
+
+msgid "钢琴卷帘小节与拍号标尺"
+msgstr "피아노 롤 마디·박 눈금자"

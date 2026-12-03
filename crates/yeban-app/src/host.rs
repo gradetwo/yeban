@@ -214,6 +214,14 @@ fn demo_cover_initial(label: &str) -> String {
 /// 写点收在一处（标尺读数、网格密度、可见音符五连数组 + 选中标志、`roll-scroll-x`、
 /// 可见 tick 上下界）；其余属性与偏移无关，快路径⛔ 不碰。
 pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll_x: f32) {
+    // T-FIX-1130：卷帘标尺的拍号原文（与投影同一次注入；网格/标尺标签共用）。
+    ui.set_roll_meter_label(
+        format!(
+            "{}/{}",
+            view.time_signature_numerator, view.time_signature_denominator
+        )
+        .into(),
+    );
     // 标尺 / 网格 / 片段块共用同一条水平刻度：小节数与小节宽都从 `bar_positions` 求。
     let (bar_start, bar_count, bar_width_px) =
         bar_ruler_readout(&view.bar_positions, viewport_width, scroll_x);
@@ -2194,6 +2202,40 @@ pub fn wire_zoom_controls(ui: &MainWindow, port: &Rc<UndoPort>) {
             };
             if set_track_height_percent(&ui, zoom_v_percent(fraction)) {
                 reproject_track_heights(&ui, &port);
+            }
+        }
+    });
+    // T-FIX-1130：卷帘标尺右端的专用缩放按钮。横向与既有 `zoom_horizontal_step`
+    // 同一条算法（只从卷帘入口进入）；纵向只改窗口的 `roll-y-zoom`，⛔ 不动
+    // `track-height-*`（编曲轨高与卷帘音高车道是两份视图态）。
+    let weak = ui.as_weak();
+    ui.on_roll_zoom_step({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |axis, zoom_in| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if axis == 0 {
+                zoom_horizontal_step(&ui, Some(port.as_ref()), zoom_in, None);
+                return;
+            }
+            step_roll_y_zoom(&ui, zoom_in);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_roll_zoom_reset({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            ui.set_roll_y_zoom(1.0);
+            if set_roll_ticks_per_pixel(&ui, crate::bridge::DEFAULT_TICKS_PER_PIXEL) {
+                reproject_with_scroll(&ui, &port, ui.get_roll_scroll_x());
             }
         }
     });
@@ -31175,8 +31217,24 @@ fn apply_action(
         Action::ZoomIn => zoom_horizontal_step(ui, undo.map(|u| u.as_ref()), true, None),
         Action::ZoomOut => zoom_horizontal_step(ui, undo.map(|u| u.as_ref()), false, None),
         // 音轨垂直高度缩放
-        Action::VerticalZoomIn => zoom_vertical_step(ui, undo.map(|u| u.as_ref()), true, None),
-        Action::VerticalZoomOut => zoom_vertical_step(ui, undo.map(|u| u.as_ref()), false, None),
+        // ⭐ T-FIX-1130：底部控制台停在卷帘页（`console-tab == 0`）时，
+        // `Cmd/Ctrl+↑/↓` 是**卷帘专用**纵向缩放（音高车道），⛔ 不改编曲轨高。
+        Action::VerticalZoomIn => {
+            if ui.get_console_tab() == 0 {
+                step_roll_y_zoom(ui, true);
+                true
+            } else {
+                zoom_vertical_step(ui, undo.map(|u| u.as_ref()), true, None)
+            }
+        }
+        Action::VerticalZoomOut => {
+            if ui.get_console_tab() == 0 {
+                step_roll_y_zoom(ui, false);
+                true
+            } else {
+                zoom_vertical_step(ui, undo.map(|u| u.as_ref()), false, None)
+            }
+        }
         // ⭐ **A/B 盲听**（`[ARCH-RT-005]` 的两键，T-FIX-259 于 2026-11-28 接线）：
         // `[` / `]` 共用**同一个**落点——提案分支（干跑合并形态）＋引擎准入开关。
         //
@@ -33592,6 +33650,30 @@ pub fn roll_marquee_hits(
     hits
 }
 
+/// T-FIX-1130：卷帘纵向专用缩放（`roll-y-zoom`，1.0..=2.0）。
+fn roll_y_zoom(ui: &MainWindow) -> f32 {
+    ui.get_roll_y_zoom().clamp(1.0, 2.0)
+}
+
+/// 卷帘纵向专用缩放的唯一步进（按钮与 `Cmd/Ctrl+↑/↓` 共用）。
+fn step_roll_y_zoom(ui: &MainWindow, zoom_in: bool) {
+    let current = roll_y_zoom(ui);
+    let next = if zoom_in {
+        (current + 0.25).min(2.0)
+    } else {
+        (current - 0.25).max(1.0)
+    };
+    ui.set_roll_y_zoom(next);
+}
+
+/// 绘制帧 → 卷帘网格局部坐标：表头/标尺由 `painted_to_host` 扣掉，纵向再按
+/// `roll-y-zoom` 还原成投影的 14px 车道坐标。横向不乘（横向缩放本身就是投影的
+/// `ticks-per-pixel`，命中投影已按该值重建）。
+fn roll_painted_to_host(ui: &MainWindow, x: f32, y: f32) -> (f32, f32) {
+    let (x, y) = crate::bridge::painted_to_host(x, y);
+    (x, y / roll_y_zoom(ui))
+}
+
 /// `[UI-NOTE-003]` 卷帘点击的**唯一派发器**（`src/**` 里 `ui.on_clicked(` 只有这一处写者）。
 ///
 /// # 派发顺序（顺序本身是契约）
@@ -33697,8 +33779,8 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                 && painted.1 >= crate::bridge::ROLL_HEADER_HEIGHT_PX
             {
                 let lane = ((painted.1 - crate::bridge::ROLL_HEADER_HEIGHT_PX)
-                    / crate::bridge::PITCH_LANE_HEIGHT_PX)
-                    .floor() as i32;
+                    / (crate::bridge::PITCH_LANE_HEIGHT_PX * roll_y_zoom(&ui)))
+                .floor() as i32;
                 if let Some(pitch) =
                     crate::bridge::pitch_for_roll_row_with_base(lane, roll_base_pitch(&ui))
                 {
@@ -33713,13 +33795,19 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                 }
                 return;
             }
-            let (x, y) = crate::bridge::painted_to_host(x, y);
+            let (x, y) = roll_painted_to_host(&ui, x, y);
             // 权威会话可能被控制面关掉工程（`try_project` 如实返回 `None`）——
             // 那时退回装配时的视图，而不是在一个 Slint 回调里 panic。
             let project = port.as_ref().and_then(|port| port.try_project());
+            // T-FIX-1130：命中必须用**画面此刻的横向缩放**重建投影。旧实现固定
+            // `ViewState::from_project`（默认 30 tick/px）⇒ 卷帘一旦不是默认缩放，
+            // 命中框与绘制坐标就是两套刻度，视觉覆盖的最后一颗会掉出选区。
+            let tpp = crate::bridge::clamp_ticks_per_pixel(
+                u64::try_from(ui.get_roll_ticks_per_pixel()).unwrap_or(1),
+            );
             let fresh = project
                 .as_ref()
-                .and_then(|project| ViewState::from_project(project).ok());
+                .and_then(|project| ViewState::from_project_with_zoom(project, tpp).ok());
             let view: &ViewState = fresh.as_ref().unwrap_or(&fallback_view);
             // ⭐ 作用域与 `apply_view` **同一口径**：卷帘只画作用域内的音符 ⇒ 命中与选中标志
             // 也必须只看这些音符，否则会"选中一个看不见的音符"或多出对齐不上的标志位。
@@ -34108,12 +34196,17 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                     sel.insert(id.as_str());
                 }
             }
-            let (x1, y1) = crate::bridge::painted_to_host(x1, y1);
-            let (x2, y2) = crate::bridge::painted_to_host(x2, y2);
+            let (x1, y1) = roll_painted_to_host(&ui, x1, y1);
+            let (x2, y2) = roll_painted_to_host(&ui, x2, y2);
             let Some(project) = port.as_ref().and_then(|port| port.try_project()) else {
                 return;
             };
-            let Ok(view) = ViewState::from_project(&project) else {
+            // T-FIX-1130：与单击派发器同一条刻度 —— 框选命中使用的投影必须由窗口
+            // 当前 `roll-ticks-per-pixel` 重建，否则缩放后矩形与画面分叉。
+            let tpp = crate::bridge::clamp_ticks_per_pixel(
+                u64::try_from(ui.get_roll_ticks_per_pixel()).unwrap_or(1),
+            );
+            let Ok(view) = ViewState::from_project_with_zoom(&project, tpp) else {
                 return;
             };
             let scroll = ui.get_roll_scroll_x();
@@ -34661,11 +34754,14 @@ fn begin_note_drag(
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     let scroll = ui.get_roll_scroll_x();
     // 界面报的是**绘制坐标** ⇒ 与点击派发器同一次、同一个 `painted_to_host` 换算。
-    let (x, y) = crate::bridge::painted_to_host(x, y);
+    let (x, y) = roll_painted_to_host(ui, x, y);
     let project = port.and_then(|port| port.try_project());
+    let tpp = crate::bridge::clamp_ticks_per_pixel(
+        u64::try_from(ui.get_roll_ticks_per_pixel()).unwrap_or(1),
+    );
     let fresh = project
         .as_ref()
-        .and_then(|project| ViewState::from_project(project).ok());
+        .and_then(|project| ViewState::from_project_with_zoom(project, tpp).ok());
     let view: &ViewState = fresh.as_ref().unwrap_or(fallback_view);
     // ---- 工具门：`Tool::drag()` 的**第一个生产消费者**（在此之前整列是死代码）----
     let Some(tool) = u8::try_from(ui.get_active_tool())
@@ -34722,7 +34818,7 @@ fn preview_note_drag(
     if !ui.get_note_drag_active() || ui.get_note_drag_ulid().is_empty() {
         return;
     }
-    let (x, y) = crate::bridge::painted_to_host(x, y);
+    let (x, y) = roll_painted_to_host(ui, x, y);
     let scroll = ui.get_roll_scroll_x();
     let origin = (ui.get_note_drag_origin_x(), ui.get_note_drag_origin_y());
     let Some((delta_tick, delta_pitch)) = note_move_delta_for(
@@ -34797,7 +34893,7 @@ fn commit_note_drag(
         .and_then(crate::input::Tool::from_digit)
         .is_some_and(|tool| tool.drag() == crate::input::ToolDrag::ResizeDuration);
     clear_note_drag(ui);
-    let (x, y) = crate::bridge::painted_to_host(x, y);
+    let (x, y) = roll_painted_to_host(ui, x, y);
     let scroll = ui.get_roll_scroll_x();
     let Some((delta_tick, delta_pitch)) = note_move_delta_for(
         fallback_view,
@@ -35292,7 +35388,7 @@ fn begin_sweep_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, x: f32, y: f32
     if ViewState::from_project(&project).is_err() {
         return false;
     }
-    let (x, y) = crate::bridge::painted_to_host(x, y);
+    let (x, y) = roll_painted_to_host(ui, x, y);
     ui.set_note_drag_ulid("".into());
     ui.set_note_drag_origin_x(x);
     ui.set_note_drag_origin_y(y);
@@ -35337,7 +35433,7 @@ fn commit_sweep_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, x: f32, y: f3
         return;
     }
     let start = (ui.get_note_drag_origin_x(), ui.get_note_drag_origin_y());
-    let end = crate::bridge::painted_to_host(x, y);
+    let end = roll_painted_to_host(ui, x, y);
     clear_note_drag(ui);
     let Some(port) = port else {
         let reason = "剪刀/橡皮拖拽被拒：没有撤销端口，工程未改动";
@@ -38498,7 +38594,7 @@ fn install_roll_scroll(
 
             let mut pitch_changed = false;
             if !shift && delta_y != 0.0 {
-                let step_px = crate::bridge::PITCH_LANE_HEIGHT_PX.max(1.0);
+                let step_px = (crate::bridge::PITCH_LANE_HEIGHT_PX * roll_y_zoom(&ui)).max(1.0);
                 let prev_accum = pitch_scroll_accum.get();
                 // 反向滚动时清零残留的反向小数像素，避免切方向的第一格需要多划一段抵消残差
                 let base_accum = if prev_accum != 0.0 && prev_accum.signum() != delta_y.signum() {

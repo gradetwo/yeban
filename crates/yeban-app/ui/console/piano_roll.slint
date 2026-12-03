@@ -162,6 +162,18 @@ export component PianoRoll inherits Rectangle {
     property <bool> edit-status-shown: root.edit-status != "";
 
     in property <bool> show-velocity-lane: true;
+    // ⭐ T-FIX-1130：卷帘顶部独立小节/拍号标尺。横向刻度与投影的
+    // `bar-start-index` / `bar-width-px` 同一份读数 ⇒ 标尺、网格、音符不会各算一套。
+    in property <int> bar-start-index: 0;
+    in property <length> bar-width-px: 0px;
+    in property <int> beats-per-bar: 4;
+    in property <string> meter-label: "4/4";
+    // ⭐ T-FIX-1130：卷帘专用缩放状态。横向走宿主窗口的 `roll-ticks-per-pixel`，
+    // 纵向只放大卷帘自己的音高车道（`roll-y-zoom`），⛔ 不改编曲轨高。
+    in property <float> v-zoom: 1.0;
+    callback roll-zoom-step(int, bool);
+    callback roll-zoom-reset();
+
     // 十二平均律一个八度里的白键位置 (C C# D D# E F F# G G# A A# B)。
     // 用「查表 + 取模」而不是 5 个 `||` 串起来的黑键判断: Slint 的 `&&` / `||`
     // 在优先级表里是 **non-associative**, 串联不安全 (见 reference/language/operators)。
@@ -199,7 +211,18 @@ export component PianoRoll inherits Rectangle {
     //    （200 − 标签栏 34 − 工具行 28 − 力度泳道 44），8 行 = 112px > 94px ⇒
     //    多出来的行被 `clip: true` 从**行中间**切掉，实机上底部琴键是一条半截黑键。
     //    改成"放得下几行就画几行"，下界退到 3 行（面板被拖到极矮时仍保留一个最小窗口）。
-    property <int> visible-rows: Math.max(3, Math.floor((self.height - 28px - root.velocity-lane-height) / 14px));
+    property <length> ruler-height: 18px;
+    // 表头 28px + 标尺 18px。`bridge::ROLL_HEADER_HEIGHT_PX` 与本行同一数值。
+    property <length> content-top: 28px + root.ruler-height;
+    property <length> row-height: 14px * Math.max(1.0, Math.min(2.0, root.v-zoom));
+
+    property <length> bar-px: root.bar-width-px > 0px
+        ? root.bar-width-px
+        : max(16px, (960px / max(1, root.ticks-per-pixel)) * max(1, root.beats-per-bar));
+    property <length> beat-px: root.bar-px / max(1, root.beats-per-bar);
+    // 可见区第一根小节线相对视口左沿的偏移；标尺与网格共用。
+    property <length> bar-phase: root.scroll-x * 1px - root.bar-start-index * root.bar-px;
+    property <int> visible-rows: Math.max(3, Math.floor((self.height - root.content-top - root.velocity-lane-height) / root.row-height));
     property <int> roll-rows: Math.min(self.visible-rows, Math.max(8, root.base-midi-pitch - 8));
     function row-pitch(row: int) -> int { return root.base-midi-pitch + 15 - row; }
     function row-is-white(row: int) -> bool { return root.white-key-pattern[root.row-pitch(row).mod(12)]; }
@@ -506,16 +529,185 @@ export component PianoRoll inherits Rectangle {
         }
     }
 
+    // ---------------------------------------------------------------- T-FIX-1130 小节/拍号标尺
+    // 独立一条，随 `scroll-x` 与 `bar-start-index` 同步；小节线、拍线、标签全部由
+    // 同一份 `bar-px` 派生。标尺占 18px，网格与琴键整体下移到 `content-top`。
+    Rectangle {
+        x: 56px;
+        y: 28px;
+        width: parent.width - 56px;
+        height: root.ruler-height;
+        background: Tokens.bg-panel-alt;
+        border-width: 1px;
+        border-color: Tokens.line;
+        clip: true;
+        accessible-role: region;
+        accessible-id: "piano-roll-bar-ruler";
+        accessible-label: @tr("钢琴卷帘小节与拍号标尺");
+
+        UiMonoText {
+            x: 2px;
+            y: 0;
+            width: 44px;
+            height: parent.height;
+            text: root.meter-label;
+            color: Tokens.ink-2;
+            font-size: 9px;
+            vertical-alignment: center;
+            accessible-role: text;
+            accessible-id: "piano-roll-meter-label";
+            accessible-label: @tr("卷帘拍号");
+            accessible-value: root.meter-label;
+        }
+
+        // 每小节一格：左沿一条实线 + 小节号；格内按 `beats-per-bar` 画拍线。
+        for bar_i in 96 : Rectangle {
+            x: Tokens.space-5 + bar_i * root.bar-px - root.bar-phase;
+            y: 0;
+            width: max(0px, root.bar-px);
+            height: parent.height;
+            background: transparent;
+
+            Rectangle {
+                x: 0;
+                y: 0;
+                width: 1px;
+                height: parent.height;
+                background: Tokens.grid-bar;
+            }
+            UiMonoText {
+                x: 3px;
+                y: 0;
+                width: max(0px, parent.width - 6px);
+                height: parent.height;
+                text: "" + (root.bar-start-index + bar_i + 1);
+                color: Tokens.ink-1;
+                font-size: 9px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            for beat_i in 8 : Rectangle {
+                visible: beat_i > 0 && beat_i < max(1, root.beats-per-bar);
+                x: beat_i * root.beat-px;
+                y: 11px;
+                width: 1px;
+                height: parent.height - 11px;
+                background: Tokens.bg-lane2.with-alpha(0.85);
+            }
+        }
+
+        // 卷帘专用缩放：水平 H−/H+，纵向 V−/V+，复位 1:1。
+        HorizontalLayout {
+            x: parent.width - 150px;
+            y: 2px;
+            width: 148px;
+            height: 14px;
+            spacing: 2px;
+            z: 1;
+
+            Rectangle {
+                width: 28px;
+                height: 14px;
+                border-radius: 2px;
+                border-width: 1px;
+                border-color: Tokens.line;
+                background: hz-out.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
+                accessible-role: button;
+                accessible-id: "piano-roll-zoom-h-out";
+                accessible-label: @tr("卷帘横向缩小（快捷键 - / Alt+滚轮）");
+                accessible-action-default => { root.roll-zoom-step(0, false); }
+                UiText {
+                    width: parent.width; height: parent.height; text: "H−";
+                    color: Tokens.ink-1; font-size: 8px;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                hz-out := TouchArea { clicked => { root.roll-zoom-step(0, false); } }
+            }
+            Rectangle {
+                width: 28px;
+                height: 14px;
+                border-radius: 2px;
+                border-width: 1px;
+                border-color: Tokens.line;
+                background: hz-in.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
+                accessible-role: button;
+                accessible-id: "piano-roll-zoom-h-in";
+                accessible-label: @tr("卷帘横向放大（快捷键 + / Alt+滚轮）");
+                accessible-action-default => { root.roll-zoom-step(0, true); }
+                UiText {
+                    width: parent.width; height: parent.height; text: "H+";
+                    color: Tokens.ink-1; font-size: 8px;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                hz-in := TouchArea { clicked => { root.roll-zoom-step(0, true); } }
+            }
+            Rectangle {
+                width: 28px;
+                height: 14px;
+                border-radius: 2px;
+                border-width: 1px;
+                border-color: Tokens.line;
+                background: vz-out.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
+                accessible-role: button;
+                accessible-id: "piano-roll-zoom-v-out";
+                accessible-label: @tr("卷帘纵向缩小音高车道（Cmd/Ctrl+↑）");
+                accessible-action-default => { root.roll-zoom-step(1, false); }
+                UiText {
+                    width: parent.width; height: parent.height; text: "V−";
+                    color: Tokens.ink-1; font-size: 8px;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                vz-out := TouchArea { clicked => { root.roll-zoom-step(1, false); } }
+            }
+            Rectangle {
+                width: 28px;
+                height: 14px;
+                border-radius: 2px;
+                border-width: 1px;
+                border-color: Tokens.line;
+                background: vz-in.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
+                accessible-role: button;
+                accessible-id: "piano-roll-zoom-v-in";
+                accessible-label: @tr("卷帘纵向放大音高车道（Cmd/Ctrl+↓）");
+                accessible-action-default => { root.roll-zoom-step(1, true); }
+                UiText {
+                    width: parent.width; height: parent.height; text: "V+";
+                    color: Tokens.ink-1; font-size: 8px;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                vz-in := TouchArea { clicked => { root.roll-zoom-step(1, true); } }
+            }
+            Rectangle {
+                width: 30px;
+                height: 14px;
+                border-radius: 2px;
+                border-width: 1px;
+                border-color: Tokens.line;
+                background: zr.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
+                accessible-role: button;
+                accessible-id: "piano-roll-zoom-reset";
+                accessible-label: @tr("卷帘缩放复位 1:1");
+                accessible-action-default => { root.roll-zoom-reset(); }
+                UiText {
+                    width: parent.width; height: parent.height; text: "1:1";
+                    color: Tokens.ink-2; font-size: 8px;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                zr := TouchArea { clicked => { root.roll-zoom-reset(); } }
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- 琴键列 (真实黑白键: 白键连成平面, 黑键短一段插在上面)
     // 2026-11-18 负责人口径：键列不再是"每行一块方砖"，改成真实钢琴的观感 ——
     // 白键是一整片连续的浅色平面（只在 E|F、B|C 这种两个白键直接相邻处画
     // 分隔线），黑键是从左缘伸出、比白键短一段的窄键帽，压在平面之上。
     Rectangle {
         x: 0;
-        y: 28px;
+        y: root.content-top;
         width: 56px;
         // 与网格同源止于泳道上沿，避免琴键"漏"到力度泳道背后。
-        height: parent.height - 28px - root.velocity-lane-height;
+        height: parent.height - root.content-top - root.velocity-lane-height;
         // 白键平面（physical 走 §12 键刷的纵向明暗，flat 仍旧平色）
         background: Tokens.roll-key-white-brush;
         clip: true;
@@ -527,7 +719,7 @@ export component PianoRoll inherits Rectangle {
         for key_index in root.roll-rows : Rectangle {
             visible: root.row-is-white(key_index);
             x: 0px;
-            y: 14px * key_index + 13px;
+            y: root.row-height * key_index + root.row-height - 1px;
             width: parent.width;
             height: 1px;
             background: Tokens.roll-key-split;
@@ -541,9 +733,9 @@ export component PianoRoll inherits Rectangle {
         for key_index in root.roll-rows : Rectangle {
             visible: !root.row-is-white(key_index);
             x: 0px;
-            y: 14px * key_index + 1px;
+            y: root.row-height * key_index + 1px;
             width: 30px;
-            height: 12px;
+            height: 12px * Math.max(1.0, Math.min(2.0, root.v-zoom));
             border-radius: 1px;
             background: root.audition-active-row == key_index ? Tokens.selection : (Tokens.texture-physical ? Tokens.roll-key-cap-brush : Tokens.roll-key-black-brush);
             border-width: 1px;
@@ -563,9 +755,9 @@ export component PianoRoll inherits Rectangle {
         for key_index in root.roll-rows : Rectangle {
             visible: root.audition-active-row == key_index && root.row-is-white(key_index);
             x: 0px;
-            y: 14px * key_index;
+            y: root.row-height * key_index;
             width: parent.width;
-            height: 14px;
+            height: root.row-height;
             background: Tokens.selection.with-alpha(0.55);
         }
 
@@ -573,7 +765,7 @@ export component PianoRoll inherits Rectangle {
         for key_index in root.roll-rows : Rectangle {
             visible: root.row-pitch(key_index).mod(12) == 0;
             x: 6px;
-            y: 14px * key_index + 6px;
+            y: root.row-height * key_index + 6px * root.v-zoom;
             width: 4px;
             height: 4px;
             border-radius: 2px;
@@ -585,9 +777,9 @@ export component PianoRoll inherits Rectangle {
             // 信息降噪（2026-11-18）：整列只标 C 音锚点，其余音名靠键面形状识别。
             visible: key_index < root.lane-key-labels.length && root.row-pitch(key_index).mod(12) == 0;
             x: 36px;
-            y: 14px * key_index;
+            y: root.row-height * key_index;
             width: parent.width - 38px;
-            height: 14px;
+            height: root.row-height;
             text: key_index < root.lane-key-labels.length ? root.lane-key-labels[key_index] : "";
             color: Tokens.roll-key-ink;
             font-size: 9px;
@@ -599,10 +791,10 @@ export component PianoRoll inherits Rectangle {
     // ---------------------------------------------------------------- 卷帘网格 (高对比黑白键背景 + 清晰格线)
     roll_grid := Rectangle {
         x: 56px;
-        y: 28px;
+        y: root.content-top;
         width: parent.width - 56px;
         // 止于力度泳道上沿（此前是 `parent.height - 28px`，底部 44px 被泳道盖住）。
-        height: parent.height - 28px - root.velocity-lane-height;
+        height: parent.height - root.content-top - root.velocity-lane-height;
         // 网格底 (2026-11-17 口径): flat 回平 Tokens.bg-lane 平色;
         // physical 按 Bitwig 截图采样提亮到 #20272e (Wang 定:
         // 拟物版卷帘背景太深), 下方车道三档与分隔线同幅上移。
@@ -617,9 +809,9 @@ export component PianoRoll inherits Rectangle {
         // 前 16 行的色档与旧版逐像素一致（根音行 / 白键行 / 黑键行）。
         for lane_index in root.roll-rows : Rectangle {
             x: 0;
-            y: 14px * lane_index;
+            y: root.row-height * lane_index;
             width: parent.width;
-            height: 14px;
+            height: root.row-height;
             // C 行不再整行铺一条亮线（一整条 14px 的 #414751 会在整屏横着切出
             // 一道"灰带"，抢音符的视线）；根部只把底边线加重一档，行本身走车道色。
             background: (!root.row-is-white(lane_index)) ? Tokens.roll-lane-black : Tokens.roll-lane-white;
@@ -634,26 +826,32 @@ export component PianoRoll inherits Rectangle {
                 background: (root.row-pitch(lane_index).mod(12) == 0) ? Tokens.grid-bar : Tokens.bg-lane2;
             }
         }
-        // 纵向网格：**拍线 + 小节线**两级，随 scroll-x 无缝横向平铺。
-        // 间距必须是"真实时间线"：PPQ=960、4/4 ⇒ 1 拍 = 240 tick；默认 30 tick/px
-        // ⇒ **1 拍 = 8px、1 小节 = 32px**（此前固定 48px，等于 3 拍一条线，
-        // 与 MIDI 刻度完全对不上，手画的音符一个都不落线）。
-        // 条数按可视宽度铺满（1920px / 8px = 240 条）——旧版只有 24 条，
-        // 平铺公式越界后右半边整片没有网格。
-        for grid_index in 240 : Rectangle {
-            x: Tokens.space-5 + 8px * (grid_index + 240 * Math.max(0, Math.floor((root.scroll-x - 8 * grid_index + 1919) / 1920))) - root.scroll-x * 1px;
+        // 纵向网格：**小节线 + 拍线**两级，与顶部标尺共用 `bar-px` / `beat-px`。
+        // T-FIX-1130：旧实现把 8px 一拍写死，和投影的 `ticks-per-pixel` 是两套刻度；
+        // 现在小节线落在 `bar_i * bar-px`，拍线落在小节内 `beat_i * beat-px`，
+        // 与标尺标签、音符块同一条水平刻度（缩放后也逐线对齐）。
+        for bar_i in 96 : Rectangle {
+            x: Tokens.space-5 + bar_i * root.bar-px - root.bar-phase;
             y: 0;
-            width: 1px;
+            width: root.beat-px;
             height: parent.height;
-            // 分档（2026-11-19 定稿）：
-            //   小节线（每 4 拍）→ `grid-bar`，是唯一"看得清"的那一档；
-            //   拍线（每 1 拍）→ `bg-lane2` 降到 60% 不透明度，只留节奏底纹；
-            //   ⛔ 不再给 8px 那级补第二套线：整屏 ~170 根竖线叠起来就是"竖栅栏"，
-            //   远看变成方格纸、音符退到背景里（用户两次点名"网格线太扎眼"）。
-            //   Logic Pro 的卷帘同样只把**小节**画实，拍线只做微弱的呼吸感。
-            background: grid_index.mod(4) == 0
-                ? Tokens.grid-bar
-                : Tokens.bg-lane2.with-alpha(0.60);
+            background: transparent;
+
+            Rectangle {
+                x: 0;
+                y: 0;
+                width: 1px;
+                height: parent.height;
+                background: Tokens.grid-bar;
+            }
+            for beat_i in 8 : Rectangle {
+                visible: beat_i > 0 && beat_i < max(1, root.beats-per-bar);
+                x: beat_i * root.beat-px;
+                y: 0;
+                width: 1px;
+                height: parent.height;
+                background: Tokens.bg-lane2.with-alpha(0.60);
+            }
         }
 
         // ------------------------------------------------------------ 音符图元
@@ -665,12 +863,12 @@ export component PianoRoll inherits Rectangle {
             // ⇒ 未拖动时与旧基准**逐像素相同**（避免无谓的基准重生成）。
             x: Tokens.space-5 + root.note-positions[note_index]
                 + (note_ulid == root.note-drag-ulid ? root.note-drag-preview-dx * 1px : 0px);
-            y: root.note-ys[note_index]
-                + (note_ulid == root.note-drag-ulid ? root.note-drag-preview-dy * 1px : 0px);
+            y: root.note-ys[note_index] * Math.max(1.0, Math.min(2.0, root.v-zoom))
+                + (note_ulid == root.note-drag-ulid ? root.note-drag-preview-dy * Math.max(1.0, Math.min(2.0, root.v-zoom)) * 1px : 0px);
             width: root.note-widths[note_index];
             // 块高必须留在本行之内：`NOTE_INSET_Y_PX(2) + 10 <= 14`。原先是 12px
             // 配 6px 内缩（6+12=18），每个块都跨过行底线 4px —— 就是"方块压在水平线上"。
-            height: 10px;
+            height: 10px * Math.max(1.0, Math.min(2.0, root.v-zoom));
             // 力度 → 底色（对齐 Logic：音符块按力度上色）。三档走同一支色相的
             // 明度阶梯，不铺彩虹：低力度压暗、高力度提亮，整屏仍只有一个视觉重心。
             background: root.velocities[note_index] < 0.35 ? Tokens.note-vel-low
@@ -813,10 +1011,10 @@ export component PianoRoll inherits Rectangle {
         - root.scroll-x * 1px;
     Rectangle {
         x: 56px;
-        y: 28px;
+        y: root.content-top;
         width: parent.width - 56px;
         // 走带光标同样止于泳道上沿：否则光标会穿过力度柱画到组件最底。
-        height: parent.height - 28px - root.velocity-lane-height;
+        height: parent.height - root.content-top - root.velocity-lane-height;
         clip: true;
 
         Rectangle {
@@ -920,7 +1118,7 @@ export component PianoRoll inherits Rectangle {
                 // ⭐ T-FIX-1127：按在走带光标竖线上（±6px 容差，且不在琴键列/工具行）⇒
                 // 这一拖是"拖动光标定位", 立即上报一次定位并接管手势；⛔ 不走框选
                 // （现象：拖光标把音符选区清空了）。局部 x 直接交给 main 的标尺入口。
-                if self.mouse-x >= 56px && self.mouse-y >= 28px
+                if self.mouse-x >= 56px && self.mouse-y >= root.content-top
                     && (self.mouse-x - root.playhead-hit-x > -6px
                         && self.mouse-x - root.playhead-hit-x < 6px) {
                     root.playhead-dragging = true;
@@ -929,9 +1127,9 @@ export component PianoRoll inherits Rectangle {
                     root.marquee-active = false;
                     root.drag-moved = false;
                     root.roll-seek(self.mouse-x - 56px - Tokens.space-5);
-                } else if self.mouse-x < 56px && self.mouse-y >= 28px {
+                } else if self.mouse-x < 56px && self.mouse-y >= root.content-top {
                     // T-FIX-764：按 roll-rows 全量映射，不能夹到 15（低行会弹成第 16 行的音）。
-                    root.audition-active-row = Math.min(root.roll-rows - 1, Math.max(0, Math.floor((self.mouse-y - 28px) / 14px)));
+                    root.audition-active-row = Math.min(root.roll-rows - 1, Math.max(0, Math.floor((self.mouse-y - root.content-top) / root.row-height)));
                     root.dragging = false;
                     root.note-dragging = false;
                     root.drag-moved = false;
@@ -1011,9 +1209,9 @@ export component PianoRoll inherits Rectangle {
                     root.roll-seek(self.mouse-x - 56px - Tokens.space-5);
                 } else if root.audition-active-row >= 0 {
                     // 琴键列滑动滑奏（glissando）：越过新琴键行时先释放前音再触发新音
-                    if self.mouse-y >= 28px {
+                    if self.mouse-y >= root.content-top {
                         // T-FIX-764：滑奏同样按 roll-rows 全量映射，越过 16 行后继续取真实行。
-                        let hovered = Math.min(root.roll-rows - 1, Math.max(0, Math.floor((self.mouse-y - 28px) / 14px)));
+                        let hovered = Math.min(root.roll-rows - 1, Math.max(0, Math.floor((self.mouse-y - root.content-top) / root.row-height)));
                         if hovered != root.audition-active-row {
                             let prev = root.audition-active-row;
                             root.piano-key-released(prev);

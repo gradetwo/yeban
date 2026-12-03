@@ -3192,3 +3192,24 @@ msgstr "Confirmación sin conectar"
 
 msgid "线性撤销一步（不是版本回滚）"
 msgstr "Deshacer un paso (deshacer lineal, no una reversión de versión)"
+
+msgid "卷帘拍号"
+msgstr "Compás del piano roll"
+
+msgid "卷帘横向放大（快捷键 + / Alt+滚轮）"
+msgstr "Ampliar horizontal del piano roll (atajo + / Alt+rueda)"
+
+msgid "卷帘横向缩小（快捷键 - / Alt+滚轮）"
+msgstr "Reducir horizontal del piano roll (atajo - / Alt+rueda)"
+
+msgid "卷帘纵向放大音高车道（Cmd/Ctrl+↓）"
+msgstr "Ampliar vertical de los carriles de altura (Cmd/Ctrl+↓)"
+
+msgid "卷帘纵向缩小音高车道（Cmd/Ctrl+↑）"
+msgstr "Reducir vertical de los carriles de altura (Cmd/Ctrl+↑)"
+
+msgid "卷帘缩放复位 1:1"
+msgstr "Restablecer el zoom del piano roll a 1:1"
+
+msgid "钢琴卷帘小节与拍号标尺"
+msgstr "Regla de compases y pulsos del piano roll"
