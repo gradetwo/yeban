@@ -10341,12 +10341,25 @@ pub(crate) fn apply_propose(
     // "将要新建哪些实体"的派生清单：与 `dryRun` 预览同源（同一个 `summarize_ops`），
     // 因此"预览说的"与"提交的"不可能漂移。
     let will_create = section_build::summarize_ops(&draft.ops);
+    // T-FIX-1731：`addTrack` 省略 `ops[].trackId` 时身份由服务端确定性派生。
+    // `willCreate` 是对**顶层** op 的派生摘要，而自动接线的 `addTrack` 编译成
+    // `Op::Batch`（AddTrack 在批次内）⇒ 这里单独递归收集实际新建的音轨身份，
+    // 让调用方在缺省 `includeOps:false` 时也能直接拿派生身份继续寻址。
+    let is_notes = draft.kind == "notes";
+    let mut created_track_ids = Vec::new();
+    if is_notes {
+        walk_ops(&draft.ops, &mut |op| {
+            if let Op::AddTrack { track, .. } = op {
+                created_track_ids.push(Value::String(track.id.to_canonical_string()));
+            }
+        });
+    }
     // T-FIX-725：`yeban_edit_notes` 的 `placement.add` 在 `autoMerge:true` 落地后，
     // 顶层回传新建摆放身份，供调用方不查 project 就继续 move/fade。只接受**恰好一条**
     // `AddClipPlacement`（本工具的 `placement` 每次只产一条）；未合并 / dryRun 不报
     // `createdPlacementId` —— 那一步只有 `willCreate.placements[0].id` 这份计划身份。
     // 其他提案类工具（section/macro）不在此列：它们的响应 schema 不声明该字段。
-    let auto_merged_placement_id = if draft.kind == "notes" {
+    let auto_merged_placement_id = if is_notes {
         let mut ids = draft.ops.iter().filter_map(|op| match op {
             Op::AddClipPlacement { placement, .. } => Some(placement.id.to_canonical_string()),
             _ => None,
@@ -10457,6 +10470,14 @@ pub(crate) fn apply_propose(
     // `insertedDeviceIds` 与 `soundSources[].deviceId` 在段落提案里是同一份
     // 身份的两次出现；段落路径只发后者（BASELINE-006 预算），其余提案工具
     // 没有 `soundSources`，照常发 `insertedDeviceIds`。
+    if !created_track_ids.is_empty()
+        && let Some(object) = data.as_object_mut()
+    {
+        object.insert(
+            "createdTrackIds".to_owned(),
+            Value::Array(created_track_ids),
+        );
+    }
     if sound_sources.is_none()
         && let Some(object) = data.as_object_mut()
     {
@@ -16179,6 +16200,72 @@ mod tests {
             "回显必须是实际身份"
         );
         assert_eq!(device.latency_samples, 0, "省略延迟必须按 0 处理并回显");
+    }
+
+    /// T-FIX-1731：`addTrack` 省略 `ops[].trackId` 的工具面判据。
+    /// 红对照：去掉 `createdTrackIds` 回显 ⇒ 第一条身份断言红；把派生改回随机
+    /// `EntityId::new()` ⇒ dryRun 与提交 ops 逐字相等那条红。
+    #[test]
+    fn add_track_derived_id_is_echoed_and_dry_run_equals_commit() {
+        let mut domain = domain();
+        let arguments = serde_json::json!({
+            "includeOps": true,
+            "ops": [{
+                "kind": "addTrack",
+                "name": "Derived Track",
+                "trackKind": "Audio"
+            }]
+        });
+        let tool_call = call("yeban_edit_notes", arguments);
+        let planned = preview(&domain, &tool_call).expect("dryRun");
+        let planned_ops = planned["ops"].clone();
+        assert!(
+            planned_ops
+                .as_array()
+                .and_then(|ops| ops.first())
+                .and_then(|op| op.get("Batch"))
+                .is_some(),
+            "addTrack 在完整工程里必须编译成自动接线批次: {planned_ops}"
+        );
+
+        let created = execute(&mut domain, &tool_call).expect("创建提案");
+        assert_eq!(created["status"], "success", "{created}");
+        let echoed = created["data"]["createdTrackIds"][0]
+            .as_str()
+            .expect("派生出的 trackId 必须显式回显")
+            .to_owned();
+        assert!(!echoed.is_empty(), "回显身份不得为空");
+
+        let proposal_id = created["data"]["proposal"]["proposalId"]
+            .as_str()
+            .expect("proposalId");
+        let record = domain
+            .proposal(&EntityId::from_str(proposal_id).expect("ULID"))
+            .expect("提案记录")
+            .clone();
+        let committed: Vec<Value> = record
+            .ops
+            .iter()
+            .map(|stamped| serde_json::to_value(&stamped.op).expect("序列化 op"))
+            .collect();
+        assert_eq!(
+            planned_ops,
+            Value::Array(committed),
+            "同一请求 dryRun 预览 ops 必须与实际提交 ops 逐字相等"
+        );
+        let derived = match &record.ops[0].op {
+            Op::Batch { ops, .. } => match &ops[0] {
+                Op::AddTrack { track, .. } => track.id,
+                other => panic!("批次首条应当是 AddTrack: {other:?}"),
+            },
+            Op::AddTrack { track, .. } => track.id,
+            other => panic!("应当是 AddTrack 或接线批次: {other:?}"),
+        };
+        assert_eq!(
+            derived.to_canonical_string(),
+            echoed,
+            "回显必须是编译出的实际身份"
+        );
     }
 
     // ---- T-FIX-1103：nextStep 占位符不得作为字面参数被执行 ----

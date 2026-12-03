@@ -1392,11 +1392,11 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "addTrack",
-                "新增一条空形状音轨；Midi/Audio/AuxReturn 轨会自动加入 routing_graph.nodes 并连到主总线（不要同批再补 addRoutingNode）；Master 轨或无主总线时不接线",
-                &["kind", "trackId", "name", "trackKind"],
+                "新增一条空形状音轨；Midi/Audio/AuxReturn 轨会自动加入 routing_graph.nodes 并连到主总线（不要同批再补 addRoutingNode）；Master 轨或无主总线时不接线。`trackId` 可省略：省略时服务端按 `(name, trackKind, 批内序号)` 确定性派生并在成功回执的 `createdTrackIds[]` 点名；显式给出且已存在 ⇒ `CONFLICT/trackAlreadyExists`（幂等拒绝），请改用省略形态或换一个未被占用的 26 字符 ULID",
+                &["kind", "name", "trackKind"],
                 json!({
                     "kind": kind("addTrack"),
-                    "trackId": id("新音轨身份"),
+                    "trackId": id("新音轨身份（可选；省略 = 服务端确定性派生，显式重复 ⇒ CONFLICT/trackAlreadyExists）"),
                     "name": non_empty("音轨显示名"),
                     "trackKind": {
                         "type": "string",

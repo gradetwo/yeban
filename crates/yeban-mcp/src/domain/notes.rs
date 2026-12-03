@@ -2845,11 +2845,15 @@ pub const DUPLICATE_CLIP_FIELDS: [&str; 6] = [
 /// 的配器骨架里发生）⇒ 一个**已存在的**工程无法被逐步扩展。
 pub const ADD_TRACK_KIND: &str = "addTrack";
 
-/// 新增音轨形态的目标字段名（`ops[].trackId`，必填）。
+/// 新增音轨形态的目标字段名（`ops[].trackId`，**可选**）。
 ///
 /// ⚠ 这个名字与工具**顶层**的 `trackId` 逐字相同，但**不是**同一个东西：
 /// 顶层那个是"目标片段所在的音轨"，本形态这个是"**要新建**的那条音轨的身份"
 /// （与 [`REMOVE_TRACK_KIND`] 的自带 `trackId` 同一条口径）。
+///
+/// ⭐ T-FIX-1731：省略本键 = 服务端按 `(name, trackKind, 批内序号)` 确定性派生，
+/// 并在冲突时按确定性序号递增重派；显式给出则逐字保留，已在 `tracks` 里时
+/// `CONFLICT/trackAlreadyExists`。⛔ `null` 不是省略（与 [`read_optional_id`] 同口径）。
 pub const ADD_TRACK_TRACK_FIELD: &str = "trackId";
 
 /// 新增音轨形态的**显示名**字段名（`ops[].name`，必填，非空字符串）。
@@ -2862,7 +2866,7 @@ pub const ADD_TRACK_NAME_FIELD: &str = "name";
 /// `serde` 名，因此本层**不另发明**一套拼写。
 pub const ADD_TRACK_KIND_FIELD: &str = "trackKind";
 
-/// 新增音轨形态允许出现的**全部**键（判别键 + 三个必填字段）。
+/// 新增音轨形态允许出现的**全部**键（判别键 + 两个必填字段 + 可选 `trackId`）。
 ///
 /// ⚠⭐ **四个集合与 `folderId`/`color` 以及五个混音标量都**不在**这里** —— 那是
 /// **决定**，理由 = **新实体无内容可清**：`ADR-0001 D43` 的必需性立法理由是
@@ -4460,9 +4464,17 @@ pub enum NoteOp {
     /// `BusToMaster`，`Master` 不接线）；节点/边已存在时不重复发。
     /// ⚠ 因此 `addTrack` 之后**不要**再显式补 `addRoutingNode`：会撞
     /// `routingNodeAlreadyExists` 的响亮拒绝（预期行为）。
+    ///
+    /// ⭐ T-FIX-1731：`ops[].trackId` **可省略**。省略时解析期留占位、编译期按
+    /// `(name, trackKind, 批内序号, 冲突递增序号)` 确定性派生；成功回执的
+    /// `data.createdTrackIds` 点名实际身份。显式给出
+    /// 且已在 `tracks` 里时仍是 `CONFLICT/trackAlreadyExists`（幂等拒绝）。
     AddTrack {
         /// 要新建的音轨（四个集合与两个可选字段已是空形状）。
         track: TrackV3,
+        /// T-FIX-1731：`ops[].trackId` 省略时 = 批内序号，编译期据此确定性派生身份；
+        /// 显式给了 `trackId` 时 = `None`（逐字保留，重复则响亮 `CONFLICT`）。
+        derived_id_from_batch: Option<usize>,
     },
     /// 新建**一个路由节点**（[`Op::AddRoutingNode`]，即把这个身份加进
     /// `routing_graph.nodes`）。
@@ -6459,9 +6471,13 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                 edge_id: read_id(object, ROUTING_EDGE_FIELD)?,
             })
         }
-        ADD_TRACK_KIND => Ok(NoteOp::AddTrack {
-            track: parse_new_track(object)?,
-        }),
+        ADD_TRACK_KIND => {
+            let (track, derived_id_from_batch) = parse_new_track(object, index)?;
+            Ok(NoteOp::AddTrack {
+                track,
+                derived_id_from_batch,
+            })
+        }
         ADD_ROUTING_NODE_KIND => {
             reject_add_routing_node_fields(object)?;
             Ok(NoteOp::AddRoutingNode {
@@ -7696,19 +7712,89 @@ fn read_required_track_kind(object: &Map<String, Value>, field: &str) -> Result<
     }
 }
 
-/// 解析 `addTrack` 的载荷（三个字段**全部必填**）⇒ 一条**空形状**的音轨。
+/// 解析 `addTrack` 的载荷（`name` / `trackKind` 必填；`trackId` **可选**）⇒ 一条
+/// **空形状**的音轨。
+///
+/// ⭐ T-FIX-1731：`trackId` 省略时返回 `EntityId::default()` 作为占位，并把
+/// **批内序号**交给编译层；真正的身份在 [`derived_track_id`] 里按
+/// `(name, trackKind, 批内序号, 冲突递增序号)` 确定性派生（与设备身份同一条
+/// 纪律：同一基线同一请求（含 `dryRun` 与真调用）逐字节同值）。
 ///
 /// ⚠ **四个集合与 `folderId`/`color`/五个混音标量都取 `TrackV3::default()`** ——
 /// 那是**决定**（见 [`NoteOp::AddTrack`]）。因此一条"新建空轨"**不会**改动混音：
 /// `volume_db = 0.0`、`pan = 0.0`、`mute = solo = solo_safe = false`。
-fn parse_new_track(object: &Map<String, Value>) -> Result<TrackV3, Fault> {
+fn parse_new_track(
+    object: &Map<String, Value>,
+    batch_index: usize,
+) -> Result<(TrackV3, Option<usize>), Fault> {
     reject_add_track_fields(object)?;
-    Ok(TrackV3 {
-        id: read_id(object, ADD_TRACK_TRACK_FIELD)?,
-        name: read_required_non_empty_string(object, ADD_TRACK_NAME_FIELD)?,
-        kind: read_required_track_kind(object, ADD_TRACK_KIND_FIELD)?,
-        // ⚠ 空形状：理由见本函数与 `NoteOp::AddTrack` 的文档。
-        ..TrackV3::default()
+    // `null` 不是省略：给了任何键都按 ULID 逐字解析（与 `read_optional_id` 同口径）。
+    let track_id = read_optional_add_track_id(object, batch_index)?;
+    let name = read_required_non_empty_string(object, ADD_TRACK_NAME_FIELD)?;
+    let kind = read_required_track_kind(object, ADD_TRACK_KIND_FIELD)?;
+    let derived_id_from_batch = track_id.is_none().then_some(batch_index);
+    Ok((
+        TrackV3 {
+            id: track_id.unwrap_or_default(),
+            name,
+            kind,
+            // ⚠ 空形状：理由见本函数与 `NoteOp::AddTrack` 的文档。
+            ..TrackV3::default()
+        },
+        derived_id_from_batch,
+    ))
+}
+
+/// T-FIX-1731：`addTrack` 省略 `trackId` 时的**纯函数**身份派生。
+///
+/// 输入含显示名、音轨类型、批内序号与冲突递增序号。`salt` 只在派生结果已经
+/// 存在于 `project.tracks` 时递增 —— 同一请求在同一基线上仍得到同一身份，而
+/// 同名同类型的重复新建会得到不同身份（⛔ 不静默覆盖、⛔ 不用随机身份）。
+fn derived_track_id(name: &str, kind: TrackKind, batch_index: usize, salt: u64) -> EntityId {
+    deterministic_id(&format!("add-track:{name}:{kind:?}:{batch_index}:{salt}"))
+}
+
+/// 读 `addTrack` 的**可选** `ops[].trackId`；错误点名 `ops[i]` 与期望形态。
+///
+/// 与 [`read_optional_id`] 的区别只在错误署名：本形态的字段嵌在 `ops[i]` 里，
+/// 只报裸 `trackId` 会让调用方误以为工具顶层信封缺参。
+fn read_optional_add_track_id(
+    object: &Map<String, Value>,
+    batch_index: usize,
+) -> Result<Option<EntityId>, Fault> {
+    let Some(value) = object.get(ADD_TRACK_TRACK_FIELD) else {
+        return Ok(None);
+    };
+    let field = format!("ops[{batch_index}].{}", ADD_TRACK_TRACK_FIELD);
+    let text = value.as_str().ok_or_else(|| {
+        Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!("`{field}` 必须是字符串, 实际收到 {value}"),
+            serde_json::json!({
+                "field": field,
+                "reason": "addTrackIdMustBeString",
+                "opIndex": batch_index,
+                "expected": "26 字符 Crockford Base32 ULID 字符串",
+                "hint": "省略 `ops[i].trackId` 可由服务端确定性派生；显式给出时必须是字符串",
+            }),
+        )
+    })?;
+    EntityId::from_str(text).map(Some).map_err(|error| {
+        Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!(
+                "`{field}` 不是合法 ULID: {error} \
+                 (期望 26 字符 Crockford Base32 ULID; 省略该键则由服务端确定性派生)"
+            ),
+            serde_json::json!({
+                "field": field,
+                "reason": "invalidAddTrackId",
+                "opIndex": batch_index,
+                "received": text,
+                "expected": "26 字符 Crockford Base32 ULID",
+                "hint": "显式身份必须是 26 字符 ULID；不确定身份时省略 `ops[i].trackId`，服务端会在成功回执里点名派生出的 `createdTrackIds[]`",
+            }),
+        )
     })
 }
 
@@ -12499,7 +12585,27 @@ fn compile_inner(
                     previous_edge,
                 }
             }
-            NoteOp::AddTrack { track } => {
+            NoteOp::AddTrack {
+                track,
+                derived_id_from_batch,
+            } => {
+                // T-FIX-1731：省略 `ops[].trackId` 时在编译期确定性派生（与
+                // `insertDevice` 的 `deviceId` 同一条纪律：显式身份逐字保留；
+                // 派生身份按冲突序号递增重派，⛔ 不静默换随机身份、⛔ 不吞冲突）。
+                let mut track = track.clone();
+                if let Some(batch_index) = derived_id_from_batch {
+                    track.id = derived_track_id(&track.name, track.kind, *batch_index, 0);
+                    let mut salt = 0_u64;
+                    while project.tracks.contains_key(&track.id) {
+                        salt = salt.checked_add(1).ok_or_else(|| {
+                            Fault::domain(
+                                ErrorCode::InvalidParameterRange,
+                                "确定性音轨身份重派次数耗尽，拒绝新建".to_owned(),
+                            )
+                        })?;
+                        track.id = derived_track_id(&track.name, track.kind, *batch_index, salt);
+                    }
+                }
                 // 载荷就是整条 `TrackV3`（四个集合与两个可选字段已是空形状），
                 // 因此这里**没有**撤销载荷要读：`AddTrack` 的逆操作是 `RemoveTrack`
                 // （它自带整条 `previous_track`），模型那两条互为逆。
@@ -12507,6 +12613,8 @@ fn compile_inner(
                 // 一条提前拒绝（与 `removeTrack` 的 `trackNotFound` 同一纪律 ——
                 // 让"身份打错 / 重复"在**编译期**就带上 `reason` 与 `hint`，而不是在
                 // 提案模拟那一步冒出一个泛化消息）：这个身份**必须不在** `tracks` 里。
+                // 派生身份已在上面的递增序列里避开既有身份，因此这里只会命中**显式**
+                // 给出的重复身份。
                 if project.tracks.contains_key(&track.id) {
                     return Err(Fault::domain_with_data(
                         ErrorCode::Conflict,
@@ -12519,7 +12627,9 @@ fn compile_inner(
                                      `yeban_query_project` 的 `tracks` 报出。若你想改一条\
                                      已有音轨, 用 `setParam` (音量/声相) / `setTrackMute` / \
                                      `setTrackSolo` / `setTrackName` / `setTrackColor` / \
-                                     `setTrackSampler`",
+                                     `setTrackSampler`; 若想**再建一条新轨**, 省略 \
+                                     `ops[i].trackId` 让服务端确定性派生, 或换一个未被占用的 \
+                                     26 字符 ULID",
                         }),
                     ));
                 }
@@ -27115,7 +27225,7 @@ mod tests {
         assert!(!ops[0].is_note_level(), "音轨实体级不读不写音符");
         assert!(!ops[0].is_routing_level(), "音轨**不是**路由图的一部分");
         match &ops[0] {
-            NoteOp::AddTrack { track } => {
+            NoteOp::AddTrack { track, .. } => {
                 assert_eq!(track.id, new_id);
                 assert_eq!(track.name, "New Track");
                 assert_eq!(track.kind, TrackKind::Audio, "`trackKind` 必须逐字映射");
@@ -27125,7 +27235,7 @@ mod tests {
 
         // ---- ②⭐ 空形状是**决定**：四个集合为空 + 两个可选字段为 None ----
         let parsed_track = match &ops[0] {
-            NoteOp::AddTrack { track } => track.clone(),
+            NoteOp::AddTrack { track, .. } => track.clone(),
             other => panic!("{other:?}"),
         };
         assert!(parsed_track.devices.is_empty(), "devices 必须是空形状");
@@ -27231,6 +27341,99 @@ mod tests {
             serde_json::to_string(&project).expect("序列化"),
             bytes_before,
             "一步撤销必须逐字节回到原状"
+        );
+    }
+
+    /// `addTrack` 省略 `trackId`：解析接受、编译期确定性派生、回执摘要点名同一身份；
+    /// 显式重复仍 `CONFLICT/trackAlreadyExists` 且 hint 指路“省略或换 ULID”；
+    /// 非法长度点名 `ops[i].trackId` 与期望形态。
+    ///
+    /// 注入（实测红）：① 把 `trackId` 改回必填 ⇒ 第一条“省略必须被接受”红；
+    /// ② 把 [`derived_track_id`] 换成 `EntityId::new()` ⇒ 两次编译同一基线身份不相等红；
+    /// ③ 把错误署名去掉 `ops[i]` ⇒ 非法长度那条 `data.field` 断言红。
+    #[test]
+    fn add_track_without_track_id_derives_a_stable_id_and_reports_it() {
+        let project = filled_project();
+        let (track_id, clip_id) = lead_clip(&project);
+        let ops = parse_ops(&serde_json::json!([
+            {"kind": ADD_TRACK_KIND, "name": "Derived", "trackKind": "Audio"}
+        ]))
+        .expect("省略 trackId 必须被接受");
+        match &ops[0] {
+            NoteOp::AddTrack {
+                track,
+                derived_id_from_batch,
+            } => {
+                assert_eq!(*derived_id_from_batch, Some(0), "省略必须标记为待派生");
+                assert!(track.id.is_nil(), "解析期身份是占位，编译期才派生");
+            }
+            other => panic!("应当是 AddTrack: {other:?}"),
+        }
+
+        let first = compile(&project, &track_id, &clip_id, &ops).expect("第一次编译");
+        let second = compile(&project, &track_id, &clip_id, &ops).expect("第二次编译");
+        let derived_from = |compiled: &[Op]| match &compiled[0] {
+            Op::Batch { ops, .. } => match &ops[0] {
+                Op::AddTrack { track, .. } => track.id,
+                other => panic!("批次首条应当是 AddTrack: {other:?}"),
+            },
+            Op::AddTrack { track, .. } => track.id,
+            other => panic!("应当是 AddTrack 或接线批次: {other:?}"),
+        };
+        let first_id = derived_from(&first);
+        let second_id = derived_from(&second);
+        assert_eq!(
+            first_id, second_id,
+            "同一基线同一请求必须逐字节同值（dryRun 与真调用不能分叉）"
+        );
+        assert!(!first_id.is_nil(), "派生身份不能是占位");
+        assert!(
+            !project.tracks.contains_key(&first_id),
+            "派生身份必须避开既有 tracks"
+        );
+
+        // 显式重复：仍是响亮 CONFLICT，且 hint 给出两条修正路径。
+        let existing = *project.tracks.keys().next().expect("样本音轨");
+        let duplicate = parse_ops(&serde_json::json!([
+            {"kind": ADD_TRACK_KIND, "trackId": existing.to_canonical_string(),
+             "name": "Dup", "trackKind": "Midi"}
+        ]))
+        .expect("解析不查文档");
+        let fault =
+            compile(&project, &track_id, &clip_id, &duplicate).expect_err("显式重复身份必须被拒");
+        assert_eq!(reason_of(&fault).as_deref(), Some("trackAlreadyExists"));
+        let Fault::Domain { data, .. } = &fault else {
+            panic!("必须是领域失败: {fault:?}");
+        };
+        let hint = data.as_ref().expect("必须带 hint")["hint"]
+            .as_str()
+            .expect("hint 必须是字符串");
+        assert!(
+            hint.contains("省略") && hint.contains("trackId"),
+            "hint 必须指引省略 trackId 由服务端派生: {hint}"
+        );
+
+        // 非法长度：错误点名 `ops[0].trackId`、期望 26 字符 ULID，并给修正 hint。
+        let bad = parse_ops(&serde_json::json!([
+            {"kind": ADD_TRACK_KIND, "trackId": "01J8ZQ", "name": "Bad", "trackKind": "Midi"}
+        ]))
+        .expect_err("长度不对必须响亮拒绝");
+        assert_eq!(reason_of(&bad).as_deref(), Some("invalidAddTrackId"));
+        let Fault::Domain { data, .. } = &bad else {
+            panic!("必须是领域失败: {bad:?}");
+        };
+        let data = data.as_ref().expect("必须带结构化字段");
+        assert_eq!(data["field"], "ops[0].trackId", "错误必须点名批内下标");
+        assert_eq!(data["opIndex"], 0, "必须带 0 基 opIndex");
+        assert_eq!(
+            data["expected"], "26 字符 Crockford Base32 ULID",
+            "必须说明期望形态"
+        );
+        assert!(
+            data["hint"]
+                .as_str()
+                .is_some_and(|hint| hint.contains("省略")),
+            "非法长度也要给出省略派生这条修正路径"
         );
     }
 

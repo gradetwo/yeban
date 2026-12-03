@@ -1349,7 +1349,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "trackId",
                 "string",
                 false,
-                "音轨 EntityId (26 字符 ULID); **按 `ops[].kind` 条件必需**: 批内每条自带 `ops[].trackId`、或为 `removeTrack`/`addTrack`/路由级形态 (寻址在 `nodeId`/`edgeId`) 时顶层可省略；`setParam`/`setTrackMute`/`setTrackSolo`/`setTrackPolarity`/`setTrackDelay`/`setTrackTune`/`insertDevice`/`removeDevice` 可用 `ops[].trackId` 逐条点名, 省缺回退顶层；`setTrackName`/`setTrackColor` 的 `ops[].trackId` 必填。需要而缺 ⇒ `INVALID_PARAMETER_RANGE` (`reason: \"trackIdRequired\"`): 设备形态点名 `ops[i].trackId`; 其余点名顶层 `trackId`、`requiredByKinds` 与 `opIndex`。顶层与逐条不一致时以逐条为准；⭐ T-FIX-563：顶层也可用 `trackName` / `trackIndex`（与 `trackId` 三选一或并存，并存必须同一条轨；解析出的身份回显在 `data.resolvedIds.trackId`）",
+                "音轨 EntityId (26 字符 ULID); **按 `ops[].kind` 条件必需**: 批内每条自带 `ops[].trackId`、或为 `removeTrack`/`addTrack`/路由级形态 (寻址在 `nodeId`/`edgeId`) 时顶层可省略；`setParam`/`setTrackMute`/`setTrackSolo`/`setTrackPolarity`/`setTrackDelay`/`setTrackTune`/`insertDevice`/`removeDevice` 可用 `ops[].trackId` 逐条点名, 省缺回退顶层；`setTrackName`/`setTrackColor` 的 `ops[].trackId` 必填。需要而缺 ⇒ `INVALID_PARAMETER_RANGE` (`reason: \"trackIdRequired\"`): 设备形态点名 `ops[i].trackId`; 其余点名顶层 `trackId`、`requiredByKinds` 与 `opIndex`。顶层与逐条不一致时以逐条为准；⭐ T-FIX-563：顶层也可用 `trackName` / `trackIndex`（与 `trackId` 三选一或并存，并存必须同一条轨；解析出的身份回显在 `data.resolvedIds.trackId`）。`addTrack` 的逐条 `trackId` 可省略，派生值见 `data.createdTrackIds`；显式身份重复时返回 `CONFLICT`。",
             ),
             param(
                 "clipId",

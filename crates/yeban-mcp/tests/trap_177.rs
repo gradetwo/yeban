@@ -140,6 +140,39 @@ fn the_old_call_with_a_clip_id_still_works() {
     );
 }
 
+/// 判据 ①′（T-FIX-1731）：`addTrack` 的 `ops[].trackId` 给了非字符串 ⇒
+/// `INVALID_PARAMETER_RANGE/addTrackIdMustBeString`，错误点名 `ops[0].trackId`。
+#[test]
+fn add_track_non_string_track_id_names_the_ops_index() {
+    let (mut dispatcher, auth, project) = dispatcher();
+    let (track_id, _clip_id) = track_and_clip(&project);
+    let response = call(
+        &mut dispatcher,
+        &auth,
+        "yeban_edit_notes",
+        json!({
+            "trackId": track_id.to_canonical_string(),
+            "dryRun": false,
+            "ops": [{
+                "kind": "addTrack",
+                "trackId": 42,
+                "name": "Bad Track",
+                "trackKind": "Midi"
+            }],
+        }),
+    );
+    assert_eq!(response["status"], "error", "{response}");
+    assert_eq!(response["error"]["code"], "INVALID_PARAMETER_RANGE");
+    assert_eq!(
+        response["error"]["data"]["reason"], "addTrackIdMustBeString",
+        "{response}"
+    );
+    assert_eq!(
+        response["error"]["data"]["field"], "ops[0].trackId",
+        "错误必须点名批内下标，而不是工具顶层信封"
+    );
+}
+
 /// 判据 ②（§2.2）：**需要 `clipId` 的 kind 缺它 ⇒ 响亮**（五个音符形态各一条）。
 #[test]
 fn kinds_that_read_the_envelope_clip_report_a_loud_missing_error() {
