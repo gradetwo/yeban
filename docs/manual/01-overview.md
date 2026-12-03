@@ -55,7 +55,8 @@
 - 播放 / 暂停：Space。
 - 保存 / 另存为：Ctrl+S / Ctrl+Shift+S。
 - 撤销 / 重做：Ctrl+Z / Ctrl+Shift+Z。
-- 新建 MIDI 合成器轨：Ctrl+N。
+- 新建空白工程：Cmd/Ctrl+N。
+- 新建 MIDI 合成器轨：Cmd/Ctrl+Shift+N。
 - 展开 / 收起自动化泳道：Ctrl+Shift+A。
 - 切换选中片段的静音：Cmd/Ctrl+M；作用域是选中的摆放，整条轨静音用 M。
 - 钢琴卷帘：P 或 F7；混音台：X 或 F8；设备机架：D 或 F9；设备堆叠：F3；监听控制室：F4。

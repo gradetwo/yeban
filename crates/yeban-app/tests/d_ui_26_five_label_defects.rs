@@ -43,12 +43,10 @@ fn ui_source(name: &str) -> String {
 
 /// 从命令面板的一行里取出 `shortcut: "..."` 的字面。
 fn shortcut_of(line: &str) -> &str {
-    let marker = "shortcut: \"";
-    let start = line
-        .find(marker)
-        .unwrap_or_else(|| panic!("行里没有 shortcut 字段：{line}"))
-        + marker.len();
-    let rest = &line[start..];
+    let (_, field) = line
+        .split_once("shortcut: ")
+        .expect("行里必须有 shortcut 字段");
+    let (_, rest) = field.split_once('"').expect("shortcut 必须有引号");
     let end = rest
         .find('"')
         .unwrap_or_else(|| panic!("shortcut 没有闭合引号：{line}"));
@@ -103,28 +101,28 @@ fn ctrl_k_opens_the_command_palette_it_prints() {
     );
 }
 
-/// **缺陷 2**：命令面板"新增轨道"那行印的必须是**真绑的那把**。
-///
-/// 不硬编码某一把和弦：从 `modals.slint` 读出文案，再按文案按键，要求解出 `NewTrack`。
-/// ⇒ 改文案不改键、或改键不改文案，都会红。
+/// **缺陷 2**：命令面板必须分别标注新建空工程和新增 MIDI 轨。
 #[test]
-fn the_add_track_row_prints_the_chord_that_actually_adds_a_track() {
+fn palette_labels_the_two_new_commands_with_their_own_chords() {
     let modals = ui_source("modals.slint");
-    let row = modals
-        .lines()
-        .find(|line| line.contains(r#"id: "action-add-track""#))
-        .expect("modals.slint 里必须有 action-add-track 这一行");
-    let printed = shortcut_of(row);
-    assert_ne!(
-        printed, "Ctrl+T",
-        "Ctrl+T 是切分（Logic 口径），⛔ 不能印在新增轨道行"
-    );
-    let (key, modifiers) = chord(printed);
-    assert_eq!(
-        canvas().resolve_logical(key, modifiers),
-        Resolution::Action(Action::NewTrack),
-        "新增轨道行印着 `{printed}`，但这一格解不出 NewTrack"
-    );
+    let row = |id: &str| {
+        modals
+            .lines()
+            .find(|line| line.contains(&format!(r#"id: "{id}""#)))
+            .unwrap_or_else(|| panic!("modals.slint 缺少 {id}"))
+    };
+    assert_eq!(shortcut_of(row("action-add-track")), "");
+    for (id, expected) in [
+        ("file-new", Action::NewProject),
+        ("track-add-midi", Action::NewTrack),
+    ] {
+        let (key, modifiers) = chord(shortcut_of(row(id)));
+        assert_eq!(
+            canvas().resolve_logical(key, modifiers),
+            Resolution::Action(expected),
+            "{id}"
+        );
+    }
     // 两侧邻居不动：Ctrl+N 是新建工程、Ctrl+T 仍是切分。
     assert_eq!(
         canvas().resolve_logical(LogicalKey::Character('n'), Modifiers::ctrl()),

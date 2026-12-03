@@ -253,7 +253,7 @@ const CATALOG_JSON: &str = r#"[
       {
         "id": "new-track",
         "title": "新建一条 MIDI 轨",
-        "body": "从「轨道」菜单选「+ 新建 MIDI 合成器轨」（Cmd/Ctrl+N）。新轨会出现在编曲区里。本步只认现在新建的轨道，工程里原有的轨道不算。",
+        "body": "从「轨道」菜单选「+ 新建 MIDI 合成器轨」（Cmd/Ctrl+Shift+N）。新轨会出现在编曲区里。本步只认现在新建的轨道，工程里原有的轨道不算。",
         "check": { "kind": "new_track", "track_kind": "midi" }
       },
       {
@@ -284,7 +284,7 @@ const CATALOG_JSON: &str = r#"[
       {
         "id": "new-track",
         "title": "新建一条 MIDI 轨当鼓轨",
-        "body": "夜半没有单独的鼓轨类型：鼓就是一条 MIDI 轨，音高对到 GM 鼓音色区。从「轨道」菜单选「+ 新建 MIDI 合成器轨」（Cmd/Ctrl+N），再给它装一份带鼓组的音色。",
+        "body": "夜半没有单独的鼓轨类型：鼓就是一条 MIDI 轨，音高对到 GM 鼓音色区。从「轨道」菜单选「+ 新建 MIDI 合成器轨」（Cmd/Ctrl+Shift+N），再给它装一份带鼓组的音色。",
         "check": { "kind": "new_track", "track_kind": "midi" }
       },
       {

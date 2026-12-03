@@ -10,6 +10,9 @@ export component CommandPaletteModal inherits Rectangle {
     // ⛔ 不要为了填空而发明 `Alt+1..4`：`Alt+1`/`Alt+2` 已是 `ShowView(Session/Arrangement)`
     // 的既有语义（`[UI-NOTE-005]` 点名的备选视图切换），复用它会把两件事说成一件事。
     in-out property <[CommandPaletteItem]> commands: [
+        { id: "file-new", title: @tr("新建空白工程"), category: "File", shortcut: Tokens.is-macos ? "Cmd+N" : "Ctrl+N" },
+        { id: "track-add-midi", title: @tr("新建 MIDI 轨"), category: "Track", shortcut: Tokens.is-macos ? "Cmd+Shift+N" : "Ctrl+Shift+N" },
+        { id: "action-add-track", title: @tr("新增轨道 (Add Audio/MIDI Track)"), category: "Track", shortcut: "" },
         { id: "persona-default", title: @tr("切换至：夜半全景工作区 (默认 Production)"), category: "Layout", shortcut: "" },
         { id: "persona-ableton", title: @tr("切换至：现场激发工作区 (Clip 矩阵 Performance)"), category: "Layout", shortcut: "" },
         { id: "persona-logic",   title: @tr("切换至：线性编曲工作区 (时间轴编曲 Arrange)"), category: "Layout", shortcut: "" },
@@ -20,11 +23,15 @@ export component CommandPaletteModal inherits Rectangle {
         { id: "tab-devices",     title: @tr("切换底栏：设备机架 (Devices)"), category: "View", shortcut: "Shift+Tab" },
         { id: "tab-mixer",       title: @tr("切换底栏：混音控制台 (Mixer)"), category: "View", shortcut: "X" },
         { id: "tab-pianoroll",   title: @tr("切换底栏：钢琴卷帘 (Piano Roll)"), category: "View", shortcut: "P" },
-        { id: "action-add-track",title: @tr("新增轨道 (Add Audio/MIDI Track)"), category: "Track", shortcut: Tokens.is-macos ? "Cmd+Shift+N" : "Ctrl+Shift+N" }
     ];
 
     callback execute-command(string);
     callback close-modal();
+
+    function activate-command(id: string) {
+        root.execute-command(id);
+        root.close-modal();
+    }
 
     if root.is-open : Rectangle {
         background: Tokens.bg-void.with-alpha(0.73);
@@ -108,83 +115,90 @@ export component CommandPaletteModal inherits Rectangle {
                             }
                         }
 
-                        // Command List
-                        VerticalLayout {
-                            padding: 10px;
-                            spacing: 5px;
+                        Flickable {
                             vertical-stretch: 1;
+                            content-width: self.width;
+                            content-height: command-list.preferred-height;
 
-                            for cmd in root.commands : Rectangle {
-                                height: 32px;
-                                background: cmd_touch.has-hover ? Tokens.skin-chip-hover : (Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel-alt);
-                                border-radius: 4px;
-                                border-width: 1px;
-                                border-color: cmd_touch.has-hover ? Theme.accent : Tokens.line;
+                            command-list := VerticalLayout {
+                                width: parent.width;
+                                height: self.preferred-height;
+                                padding: 10px;
+                                spacing: 5px;
 
-                                HorizontalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    alignment: space-between;
-                                    Text {
-                                        text: cmd.title;
-                                        font-family: Tokens.font-ui;
-                                        font-size: 11px;
-                                        font-weight: 600;
-                                        color: Tokens.skin-text-strong;
-                                        vertical-alignment: center;
-                                    }
+                                for cmd in root.commands : Rectangle {
+                                    accessible-role: button;
+                                    accessible-id: "command-palette-" + cmd.id;
+                                    accessible-label: cmd.title;
+                                    accessible-action-default => { root.activate-command(cmd.id); }
+                                    height: 32px;
+                                    background: cmd_touch.has-hover ? Tokens.skin-chip-hover : (Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel-alt);
+                                    border-radius: 4px;
+                                    border-width: 1px;
+                                    border-color: cmd_touch.has-hover ? Theme.accent : Tokens.line;
 
                                     HorizontalLayout {
-                                        spacing: 6px;
-                                        alignment: end;
-                                        Rectangle {
-                                            background: Tokens.bg-panel;
-                                            border-radius: 3px;
-                                            border-width: 1px;
-                                            border-color: Tokens.line;
-                                            height: 18px;
-                                            HorizontalLayout {
-                                                padding-left: 6px;
-                                                padding-right: 6px;
-                                                Text {
-                                                    text: cmd.category;
-                                                    font-family: Tokens.font-mono;
-                                                    font-size: 9.5px;
-                                                    font-weight: 400;
-                                                    color: Tokens.skin-text-body;
-                                                    vertical-alignment: center;
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        alignment: space-between;
+                                        Text {
+                                            text: cmd.title;
+                                            font-family: Tokens.font-ui;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            color: Tokens.skin-text-strong;
+                                            vertical-alignment: center;
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            alignment: end;
+                                            Rectangle {
+                                                background: Tokens.bg-panel;
+                                                border-radius: 3px;
+                                                border-width: 1px;
+                                                border-color: Tokens.line;
+                                                height: 18px;
+                                                HorizontalLayout {
+                                                    padding-left: 6px;
+                                                    padding-right: 6px;
+                                                    Text {
+                                                        text: cmd.category;
+                                                        font-family: Tokens.font-mono;
+                                                        font-size: 9.5px;
+                                                        font-weight: 400;
+                                                        color: Tokens.skin-text-body;
+                                                        vertical-alignment: center;
+                                                    }
                                                 }
                                             }
-                                        }
-                                        // T-FIX-2003220：空 `shortcut` = 本命令没有快捷键，
-                                        // 此时不画键徽标（否则会留一个空胶囊，"空白"看起来像坏数据）。
-                                        if (cmd.shortcut != "") : Rectangle {
-                                            background: Theme.accent.with-alpha(0.18);
-                                            border-radius: 3px;
-                                            border-width: 1px;
-                                            border-color: Theme.accent.with-alpha(0.35);
-                                            height: 18px;
-                                            HorizontalLayout {
-                                                padding-left: 6px;
-                                                padding-right: 6px;
-                                                Text {
-                                                    text: cmd.shortcut;
-                                                    font-family: Tokens.font-mono;
-                                                    font-size: 9.5px;
-                                                    font-weight: 400;
-                                                    color: Theme.accent;
-                                                    vertical-alignment: center;
+                                            // T-FIX-2003220：空 `shortcut` = 本命令没有快捷键，
+                                            // 此时不画键徽标（否则会留一个空胶囊，"空白"看起来像坏数据）。
+                                            if (cmd.shortcut != "") : Rectangle {
+                                                background: Theme.accent.with-alpha(0.18);
+                                                border-radius: 3px;
+                                                border-width: 1px;
+                                                border-color: Theme.accent.with-alpha(0.35);
+                                                height: 18px;
+                                                HorizontalLayout {
+                                                    padding-left: 6px;
+                                                    padding-right: 6px;
+                                                    Text {
+                                                        text: cmd.shortcut;
+                                                        font-family: Tokens.font-mono;
+                                                        font-size: 9.5px;
+                                                        font-weight: 400;
+                                                        color: Theme.accent;
+                                                        vertical-alignment: center;
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                }
 
-                                cmd_touch := TouchArea {
-                                    mouse-cursor: MouseCursor.pointer;
-                                    clicked => {
-                                        root.execute-command(cmd.id);
-                                        root.close-modal();
+                                    cmd_touch := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.activate-command(cmd.id); }
                                     }
                                 }
                             }

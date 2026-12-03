@@ -1741,7 +1741,7 @@ fn selected_track_id(ui: &MainWindow) -> Option<String> {
 ///
 /// 优先读界面刚报上来的 `arrangement-focused-track-header`（Tab / 点击进焦点时由
 /// Slint 的 `FocusScope.focus-gained` 写入）；没有焦点头时回落到当前选中轨；
-/// 两者都没有但工程有轨道时取第 0 条 —— 与 `Ctrl+N` 新建轨后立即按 F2 的直觉一致。
+/// 两者都没有但工程有轨道时取第 0 条 —— 与 `Cmd/Ctrl+Shift+N` 新建轨后立即按 F2 的直觉一致。
 /// 空工程返回 `None`，调用方据此**不消费**并提示，⛔ 不静默吞掉。
 fn keyboard_track_index(ui: &MainWindow) -> Option<usize> {
     let track_ids = read_strings(&ui.get_track_ids());
@@ -31101,8 +31101,6 @@ fn apply_action(
             ui.set_is_looping(!current);
             true
         }
-        // Cmd/Ctrl+N：新建 MIDI 合成器轨（界面决定；与菜单 `track-add-midi` 走
-        // 同一个界面回调 `invoke_track_create_midi` ⇒ 同一条 Op 链，⛔ 不另造一条）。
         // `Cmd/Ctrl+N`：新建空白工程（T-FIX-1482 / T-FIX-2002043）。
         // 落点只能是界面回调：`wire_new_project` 注册的 `on_new_project` 是文件菜单
         // 「新建空白工程」的同一条实现（含未保存改动的三选保护）。⛔ 不在宿主里
@@ -31111,6 +31109,7 @@ fn apply_action(
             ui.invoke_new_project();
             true
         }
+        // Cmd/Ctrl+Shift+N 与菜单「新建 MIDI 合成器轨」复用同一个回调。
         Action::NewTrack => {
             ui.invoke_track_create_midi();
             true
@@ -31127,7 +31126,11 @@ fn apply_action(
                 return false;
             }
             let Some(index) = keyboard_track_index(ui) else {
-                report_notice(ui, "还没有可重命名的轨道：先按 Ctrl+N 新建一条。", true);
+                report_notice(
+                    ui,
+                    "还没有可重命名的轨道：先按 Cmd/Ctrl+Shift+N 新建一条。",
+                    true,
+                );
                 return false;
             };
             ui.invoke_track_select(index as i32);
@@ -31144,7 +31147,11 @@ fn apply_action(
                 return false;
             }
             let Some(index) = keyboard_track_index(ui) else {
-                report_notice(ui, "还没有可打开菜单的轨道：先按 Ctrl+N 新建一条。", true);
+                report_notice(
+                    ui,
+                    "还没有可打开菜单的轨道：先按 Cmd/Ctrl+Shift+N 新建一条。",
+                    true,
+                );
                 return false;
             };
             ui.invoke_track_select(index as i32);

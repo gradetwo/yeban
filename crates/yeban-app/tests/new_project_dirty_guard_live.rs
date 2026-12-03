@@ -39,6 +39,9 @@ use yeban_app::scene::DemoScene;
 use yeban_app::ui::MainWindow;
 use yeban_app::undo::{UndoPort, UndoSession, undo_session};
 use yeban_model::Op;
+use yeban_ui_test_port::inspect::{find_by_accessible_id, tree_from_element_root};
+use yeban_ui_test_port::port::UiTestPort;
+use yeban_ui_test_port::tree::ControlTree;
 use yeban_ui_test_port::{LivePort, Permission, Size};
 
 /// 撤销会话的"现在"（与 `open_project_ui.rs` 的常量同款）。
@@ -286,6 +289,19 @@ fn dirty_new_project_offers_save_discard_cancel_and_failed_save_stays_visible() 
     dirty_guard::set_current_fingerprint(undo.fingerprint());
     assert!(!is_dirty_now(&undo), "刚落盘的起点工程必须干净");
 
+    host::wire_keys(
+        &window,
+        Rc::clone(&input),
+        Some(Rc::clone(&undo)),
+        Some(Rc::clone(&engine_handle)),
+        Some(host::shared_project_for_session(&undo, &project)),
+    );
+    host::wire_aether_actions(
+        &window,
+        Rc::clone(&undo),
+        Rc::clone(&engine_handle),
+        Rc::clone(&view_cell),
+    );
     let picker = ScriptedPicker::answering_save(&target);
     host::wire_new_project(&window, picker, Rc::clone(&runtime), Some(&undo));
 
@@ -293,10 +309,13 @@ fn dirty_new_project_offers_save_discard_cancel_and_failed_save_stays_visible() 
     commit_velocity(&undo, 1);
     assert!(is_dirty_now(&undo), "提交改动后必须脏，否则三选框不会弹");
     let dirty_fingerprint = undo.fingerprint();
-    window.invoke_new_project();
+    input
+        .borrow_mut()
+        .set_focus(yeban_app::input::Focus::MainCanvas);
+    assert!(window.invoke_key_action("n".into(), false, true, false, false));
     assert!(
         window.get_new_project_confirm_open(),
-        "脏时新建必须弹三选框（new-project-confirm-open=true）"
+        "脏时按 Ctrl+N 必须弹三选保护"
     );
     assert!(!target.exists(), "三选框开着时不得提前建文件");
     window.invoke_new_project_cancel();
@@ -313,6 +332,34 @@ fn dirty_new_project_offers_save_discard_cancel_and_failed_save_stays_visible() 
         "取消后工程指纹一位不动（改动还在，只是没换工程）"
     );
     assert!(is_dirty_now(&undo), "取消后改动仍是未保存的");
+
+    // 命令面板用稳定 ID 暴露两条命令，空白工程入口走同一个脏保护。
+    let evidence_dir = std::env::var_os("YEBAN_NEW_COMMAND_EVIDENCE").map(PathBuf::from);
+    if let Some(dir) = &evidence_dir {
+        std::fs::write(dir.join("palette-closed.png"), live.capture_png().unwrap()).unwrap();
+    }
+    window.set_show_cmd_palette(true);
+    let json = tree_from_element_root(&window, None)
+        .expect("运行时控件树")
+        .dump_json();
+    let tree = ControlTree::from_json(&json).expect("控件树 JSON");
+    for id in ["command-palette-file-new", "command-palette-track-add-midi"] {
+        assert!(tree.find_by_id(id).is_some(), "面板必须含 {id}");
+    }
+    if let Some(dir) = &evidence_dir {
+        std::fs::write(dir.join("palette-tree.json"), json).unwrap();
+        std::fs::write(dir.join("palette-open.png"), live.capture_png().unwrap()).unwrap();
+    }
+    find_by_accessible_id(&window, "command-palette-file-new")
+        .expect("新建空白工程命令")
+        .invoke_accessible_default_action();
+    assert!(!window.get_show_cmd_palette());
+    assert!(
+        window.get_new_project_confirm_open(),
+        "面板入口必须走未保存保护"
+    );
+    window.invoke_new_project_cancel();
+    assert_eq!(undo.fingerprint(), dirty_fingerprint);
 
     // ---- 腿 2：保存并继续 ----
     let saved_before = std::fs::read(&current_path).expect("旧工程文件必须在");
@@ -331,8 +378,10 @@ fn dirty_new_project_offers_save_discard_cancel_and_failed_save_stays_visible() 
         saved_after, saved_before,
         "保存并继续必须先把旧工程写回磁盘（改动后的字节与落盘前不同）"
     );
-    let written = std::fs::read(&target).expect("新建工程文件必须已生成");
-    assert_eq!(written.len(), 1187, "新建工程必须是 1187 B 空工程容器");
+    let written = yeban_app::open::open_project_file(&target).expect("新建工程文件必须可重新打开");
+    assert_eq!(written.tracks.len(), 1, "新建文件只含主总线");
+    assert!(written.tracks.contains_key(&written.master_bus_track_id));
+    assert!(written.clip_pool.is_empty(), "新建文件不含旧工程的片段");
     assert!(
         window.as_weak().upgrade().is_some(),
         "保存并继续后窗口必须还活着"
@@ -381,4 +430,21 @@ fn dirty_new_project_offers_save_discard_cancel_and_failed_save_stays_visible() 
     assert!(!unwritable.exists(), "保存失败不得建出文件");
     let still = undo.try_project().expect("保存失败后端口里必须仍有活工程");
     assert_eq!(still.tracks.len(), 1, "保存失败后端口里仍是新空工程");
+
+    window.set_show_cmd_palette(true);
+    find_by_accessible_id(&window, "command-palette-track-add-midi")
+        .expect("新建 MIDI 轨命令")
+        .invoke_accessible_default_action();
+    assert!(!window.get_show_cmd_palette());
+    assert!(!window.get_new_project_confirm_open());
+    let current = undo.project();
+    assert_eq!(current.tracks.len(), 2, "新增恰好一条轨");
+    let added = current
+        .tracks
+        .values()
+        .find(|track| !still.tracks.contains_key(&track.id));
+    assert_eq!(
+        added.map(|track| track.kind),
+        Some(yeban_model::TrackKind::Midi)
+    );
 }

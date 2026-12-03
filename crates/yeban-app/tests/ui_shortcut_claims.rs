@@ -287,7 +287,9 @@ fn palette_intent(id: &str) -> Option<Intent> {
         "tab-devices" => Intent::Action(Action::SelectConsoleTab { index: 2 }),
         "tab-mixer" => Intent::Action(Action::ToggleMixer),
         "tab-pianoroll" => Intent::Action(Action::ToggleEditor),
-        "action-add-track" => Intent::Action(Action::NewTrack),
+        "action-add-track" => Intent::NoShortcut,
+        "file-new" => Intent::Action(Action::NewProject),
+        "track-add-midi" => Intent::Action(Action::NewTrack),
         _ => return None,
     })
 }

@@ -1527,7 +1527,7 @@ impl InputContext {
                 (Key::Character('n'), false, false) => Resolution::Action(Action::NewProject),
                 (Key::Character('n'), true, false) => Resolution::Action(Action::NewTrack),
                 // ADR-0074 D2（Wang 2026-11-16 确认，Logic Pro R1）：解析表为唯一事实源，
-                // Ctrl+T = 在播放头处切分选中的剪辑（Logic Cmd+T）；新建轨道已有 Cmd/Ctrl+N。
+                // Ctrl+T = 在播放头处切分选中的剪辑（Logic Cmd+T）；新建轨道使用 Cmd/Ctrl+Shift+N。
                 (Key::Character('t'), false, false) => Resolution::Action(Action::SplitAtPlayhead),
                 // 横向缩放：Cmd+= / Cmd++ / Cmd+-（`=`/`-` 备用，见第 6 步）
                 (Key::Character('='), false, false) | (Key::Character('+'), _, false) => {
