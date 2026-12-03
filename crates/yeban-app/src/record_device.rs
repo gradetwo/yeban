@@ -49,12 +49,52 @@
 //! 纯函数、可判）或直接注入自己的工厂实现。
 
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
-use yeban_engine::device::{EngineConfig, InputStreamHandle, ShareMode, open_input_named};
+use yeban_engine::device::{
+    EndpointHealth, EngineConfig, InputStreamHandle, ShareMode, open_input_named,
+};
 use yeban_engine::record::{RecordReceiver, RecordSender, record_channel};
 
-use crate::record_wav::{InputBackendHealth, InputSource, RecordOptions, SilenceSource};
+use crate::record_wav::{
+    CaptureHealth, InputBackendHealth, InputSource, RecordOptions, SilenceSource,
+};
+
+/// ⭐ **零帧持续多久开始重建捕获流**（毫秒；T-FIX-538）。
+///
+/// 取值理由：真设备回调的块长是几十毫秒量级，**连续** 800 ms 一帧不来已经不可能
+/// 是正常抖动；再等下去只会让用户以为"录到了"。与输出侧"量子不前进就打 `stalled`"
+/// 同一口径（那边按 1 Hz 看护，门槛同样是"明显不是在跑"）。
+const CAPTURE_STALL_REBUILD_MS: u64 = 800;
+
+/// 零帧期间**端点健康轮询**的间隔（毫秒）。
+///
+/// [`yeban_engine::device::InputEndpointProbe::poll`] 会枚举输入设备（有分配、要后端线程）⇒ ⛔ 不能每个
+/// 1 ms 的拉取都问一次；250 ms 足够在"失效 → 重建"之间只多等一两拍。
+const CAPTURE_POLL_INTERVAL_MS: u64 = 250;
+
+/// 重建退避上限（毫秒）：与输出侧看护的 30 s 同口径（设备一时回不来时不打满枚举）。
+const CAPTURE_REBUILD_BACKOFF_MAX_MS: u64 = 30_000;
+
+/// 首次重建失败后的退避（毫秒），之后翻倍（1 s → 2 s → 4 s … 30 s）。
+const CAPTURE_REBUILD_BACKOFF_BASE_MS: u64 = 1_000;
+
+/// 两个时刻之间的毫秒数（饱和）。
+fn elapsed_ms(now: Instant, since: Instant) -> u64 {
+    u64::try_from(now.duration_since(since).as_millis()).unwrap_or(u64::MAX)
+}
+
+/// 端点健康 → **一行日志里的短原因**（`no-frames` / `invalidated:xrun` …）。
+fn endpoint_reason(health: &EndpointHealth) -> String {
+    match health {
+        EndpointHealth::Ok => "no-frames".to_owned(),
+        EndpointHealth::DefaultChanged { .. } => "default-changed".to_owned(),
+        EndpointHealth::DeviceGone { .. } => "device-gone".to_owned(),
+        EndpointHealth::Invalidated { kind } => format!("invalidated:{kind}"),
+        EndpointHealth::Unknown => "unknown".to_owned(),
+    }
+}
 
 /// ⭐ **输入源工厂**（本单新增的**唯一**接线缝）。
 ///
@@ -261,6 +301,10 @@ impl InputSourceFactory for DeviceInputFactory {
             .map_err(|error| format!("启动输入流失败（{error}）"))?;
         // ⭐ 声道数**取自环本身**（`DeviceInputSource::new`）：源报的宽度与环的宽度
         // 因此在结构上不可能分叉 ⇒ `#130` 那条"逐帧拒收"的缺陷无法再出现。
+        //
+        // ⭐ T-FIX-538：**先**取端点探针（它克隆三样值，不借用句柄）⇒ 句柄交给源之后
+        // 看护仍能读端点健康。
+        let probe = handle.endpoint_probe();
         let mut source = DeviceInputSource::new(receiver, handle);
         // ⭐ 转换器按**最终**协商结果挂：设备率 → 请求率；等率 ⇒ `None`（直通）。
         source.attach_converter(yeban_engine::resample::RateConverter::new(
@@ -268,6 +312,46 @@ impl InputSourceFactory for DeviceInputFactory {
             options.sample_rate,
             negotiated.channels,
         ));
+        // ⭐⭐ **捕获看护**（T-FIX-538）：端点失效或零帧超门槛时按**同一份**打开参数
+        // 重建输入流。重建器只做"建环 → 开流 → 校验协商 → `play()`"——
+        // 协商结果必须与原流逐项一致，否则环宽 / 转换器会分叉（⛔ 宁可响亮失败）。
+        let rebuild_options = *options;
+        let rebuild_device = self.device_name.clone();
+        let expected = negotiated;
+        source.attach_supervisor(
+            move || probe.poll(),
+            Box::new(
+                move |channels: u16| -> Result<(RecordReceiver, InputStreamHandle), String> {
+                    let (sender, receiver) = device_ring(&rebuild_options, channels);
+                    let handle = open_input_named(
+                        &DeviceInputFactory::engine_config_for(&rebuild_options, channels),
+                        sender,
+                        rebuild_device.as_deref(),
+                    )
+                    .map_err(|error| format!("重建输入流失败（{error}）"))?;
+                    let again = *handle.negotiated();
+                    if again.channels.max(1) != channels
+                        || again.sample_rate != expected.sample_rate
+                        || again.source_rate != expected.source_rate
+                    {
+                        return Err(format!(
+                            "重建后的协商（{} 声道 / 设备 {} Hz / 工程 {} Hz）与原流\
+                             （{channels} 声道 / 设备 {} Hz / 工程 {} Hz）不一致 ⇒ 拒绝换流\
+                             （环的宽度与转换器会分叉）",
+                            again.channels,
+                            again.sample_rate,
+                            again.source_rate,
+                            expected.sample_rate,
+                            expected.source_rate
+                        ));
+                    }
+                    handle
+                        .play()
+                        .map_err(|error| format!("重建后启动输入流失败（{error}）"))?;
+                    Ok((receiver, handle))
+                },
+            ),
+        );
         Ok(Box::new(source))
     }
 
@@ -275,6 +359,15 @@ impl InputSourceFactory for DeviceInputFactory {
         Self::LABEL
     }
 }
+
+/// 端点健康探针的闭包形态（T-FIX-538）：见
+/// [`DeviceInputSource::attach_supervisor`]。抽成别名只为把可读性留在**名字**上，
+/// 语义就是"问一次端点还在不在"。
+pub type CaptureProbeFn = Box<dyn FnMut() -> EndpointHealth + Send>;
+
+/// 重建器的闭包形态（T-FIX-538）：按当前声道数重开设备流，交出新的
+/// `(环接收端, 句柄)`，失败给一条人能读的原因。
+pub type CaptureRebuildFn<H> = Box<dyn FnMut(u16) -> Result<(RecordReceiver, H), String> + Send>;
 
 /// ⭐ **真设备输入源**：**同时持有**设备环的接收端与已打开的输入流句柄。
 ///
@@ -291,7 +384,6 @@ impl InputSourceFactory for DeviceInputFactory {
 ///   ⭐ 理由：补静音会把"设备没喂上"伪装成**内容**（本单要消灭的正是这种伪装），
 ///   而调用方（[`crate::record_wav::Recorder`] 的工作线程）对 0 的语义是
 ///   "这一轮没有数据，下一轮再问" —— 预备拍因此按**帧**计数而不是按墙钟（正确）。
-#[derive(Debug)]
 pub struct DeviceInputSource<H> {
     /// 设备回调填的那一半的接收端。
     receiver: RecordReceiver,
@@ -304,6 +396,48 @@ pub struct DeviceInputSource<H> {
     /// [`DeviceInputSource::attach_converter`] 挂上；`next_block` 据此把
     /// **设备率**帧换成**请求率**帧再交出去。`None` = 等率直通（现行为）。
     converter: Option<yeban_engine::resample::RateConverter>,
+    /// ⭐ **端点健康探针**（T-FIX-538）：真设备腿由工厂经
+    /// [`DeviceInputSource::attach_supervisor`] 装上；判据/静音腿没有。
+    ///
+    /// ⚠ 探针只读"端点还在不在"，**不**读"帧有没有在来"—— 后者由本类型的零帧计时
+    /// （`stall_since`）判，两者合成重建决策（本机实测：端点失效时健康仍可能是 `Ok`，
+    /// 只有帧停止这一条读数会变）。
+    ///
+    /// 形态是**闭包**（⛔ 不是写死的 `yeban_engine::device::InputEndpointProbe`）：产品传
+    /// `move || probe.poll()`，判据可以注入脚本化的健康序列 —— 两者都走同一条看护。
+    probe: Option<CaptureProbeFn>,
+    /// ⭐ **重建器**（T-FIX-538）：按**当前**声道数重开设备流，交出新的
+    /// `(环接收端, 句柄)`；失败给一条人能读的原因。
+    ///
+    /// 为什么是闭包而不是本类型自己调 `open_input_named`：重建要知道**打开时的设备
+    /// 选择与请求配置**，那些属于工厂（`DeviceInputFactory`），⛔ 不属于"拉帧"的源。
+    rebuild: Option<CaptureRebuildFn<H>>,
+    /// ⭐ 重建记账（T-FIX-538）：进 [`CaptureHealth`] ⇒ `RecordReport::capture`。
+    capture: CaptureHealth,
+    /// 当前**零帧段**的起点（`next_block` 连续返回 0 的第一拍）。
+    stall_since: Option<Instant>,
+    /// 上次问端点健康的时刻（节流：枚举设备有分配）。
+    last_poll: Option<Instant>,
+    /// 下次允许重建的时刻（指数退避）。
+    next_rebuild_at: Option<Instant>,
+    /// 当前退避（毫秒；重建成功后归零）。
+    rebuild_backoff_ms: u64,
+    /// 重建成功、等帧恢复的时刻（用于打 `state=recovered` 那一行）。
+    awaiting_recovery: Option<Instant>,
+}
+
+/// 手写 `Debug`（⛔ 不用 derive）：看护的两个字段是 `dyn FnMut`，本来就没有 `Debug`；
+/// 打印它们的**在场与否**足够判"这条源装没装看护"。
+impl<H: std::fmt::Debug> std::fmt::Debug for DeviceInputSource<H> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeviceInputSource")
+            .field("channels", &self.channels)
+            .field("handle", &self.handle)
+            .field("resampling", &self.converter.is_some())
+            .field("supervised", &self.probe.is_some())
+            .field("capture", &self.capture)
+            .finish()
+    }
 }
 
 impl<H> DeviceInputSource<H> {
@@ -321,7 +455,34 @@ impl<H> DeviceInputSource<H> {
             handle,
             channels,
             converter: None,
+            probe: None,
+            rebuild: None,
+            capture: CaptureHealth::default(),
+            stall_since: None,
+            last_poll: None,
+            next_rebuild_at: None,
+            rebuild_backoff_ms: 0,
+            awaiting_recovery: None,
         }
+    }
+
+    /// ⭐ **装上看护**（T-FIX-538）：端点探针 ＋ 重建器。
+    ///
+    /// 只有**真设备腿**（`DeviceInputFactory::open`）会装；判据的假源、显式静音腿
+    /// 不装 ⇒ 它们的 `next_block` 只做拉帧，行为与修前逐字相同。
+    ///
+    /// 装上之后，`next_block` 在**连续零帧**时按
+    /// [`CAPTURE_STALL_REBUILD_MS`] 的门槛问一次端点健康并重建流：
+    ///
+    /// - 端点失效（`needs_rebuild()`）**或**零帧超门槛 ⇒ 重建（两条都触发：本机实测的
+    ///   失效形态是"只报 XRun、健康仍 Ok、帧永久停"，只靠健康读数抓不到）；
+    /// - 重建失败 ⇒ 指数退避重试，并把次数与原因记进 [`CaptureHealth`]（⛔ 不静默停帧）。
+    pub fn attach_supervisor<P>(&mut self, probe: P, rebuild: CaptureRebuildFn<H>)
+    where
+        P: FnMut() -> EndpointHealth + Send + 'static,
+    {
+        self.probe = Some(Box::new(probe));
+        self.rebuild = Some(rebuild);
     }
 
     /// ⭐ 挂上采样率转换器（T-FIX-72）：由工厂在打开设备、协商落定后调用。
@@ -407,6 +568,26 @@ impl<H: InputBackendHealthReader> InputSource for DeviceInputSource<H> {
     }
 
     fn next_block(&mut self, frames: usize, out: &mut [f32]) -> usize {
+        let got = self.pull_block(frames, out);
+        // ⭐ T-FIX-538：拉完这一拍立刻过一遍捕获看护（零帧计时 → 端点健康 → 重建）。
+        self.track_capture(got);
+        got
+    }
+
+    fn label(&self) -> &'static str {
+        DeviceInputFactory::LABEL
+    }
+
+    fn capture_health(&self) -> CaptureHealth {
+        // ⚠ 只交**源的记账**（重建次数/失败）；`wall_ms` / `stalled_ms` 由
+        // `Recorder` 的工作线程按它自己的窗口覆盖 —— 源不知道录音何时开始。
+        self.capture.clone()
+    }
+}
+
+impl<H> DeviceInputSource<H> {
+    /// 真正的一次拉取（T-FIX-72 的两条路都在这里；看护不计入本函数）。
+    fn pull_block(&mut self, frames: usize, out: &mut [f32]) -> usize {
         let channels = usize::from(self.channels.max(1));
         let capacity_frames = out.len() / channels;
         let want = frames.min(capacity_frames);
@@ -431,8 +612,112 @@ impl<H: InputBackendHealthReader> InputSource for DeviceInputSource<H> {
         got
     }
 
-    fn label(&self) -> &'static str {
-        DeviceInputFactory::LABEL
+    /// ⭐ **捕获看护**（T-FIX-538）：零帧计时 → 门槛到了问端点 → 需要就重建。
+    ///
+    /// 只在**录音工作线程**上跑（`next_block` 的唯一调用方），⛔ 不在音频回调里。
+    fn track_capture(&mut self, frames: usize) {
+        let now = Instant::now();
+        if frames > 0 {
+            self.stall_since = None;
+            // 重建过 ⇒ 帧恢复了，打一行收尾（重建次数与"重建到复帧"的时延进同一行；
+            // 缺帧总时长在 `state=rebuild` 那行的 `frame-gap-ms`）。
+            if let Some(since) = self.awaiting_recovery.take() {
+                eprintln!(
+                    "DEVICE-ENDPOINT direction=input state=recovered recovery-ms={} \
+rebuilds={} rebuild-failures={}",
+                    elapsed_ms(now, since),
+                    self.capture.rebuilds,
+                    self.capture.rebuild_failures,
+                );
+            }
+            self.rebuild_backoff_ms = 0;
+            self.next_rebuild_at = None;
+            return;
+        }
+        let since = *self.stall_since.get_or_insert(now);
+        let stalled_ms = elapsed_ms(now, since);
+        self.supervise(now, stalled_ms);
+    }
+
+    /// 零帧期间的决策：到门槛就问端点；端点要重建**或**零帧超门槛 ⇒ 重建。
+    fn supervise(&mut self, now: Instant, stalled_ms: u64) {
+        // 没装看护（判据假源 / 静音腿）⇒ 什么都不做（行为与修前逐字相同）。
+        if self.probe.is_none() {
+            return;
+        }
+        if stalled_ms < CAPTURE_STALL_REBUILD_MS {
+            return;
+        }
+        // 节流：枚举设备有分配；退避未到点也不再试。
+        if self.last_poll.is_some_and(|at| {
+            now.duration_since(at) < Duration::from_millis(CAPTURE_POLL_INTERVAL_MS)
+        }) {
+            return;
+        }
+        if self.next_rebuild_at.is_some_and(|at| now < at) {
+            return;
+        }
+        self.last_poll = Some(now);
+        let health = match self.probe.as_mut() {
+            Some(probe) => probe(),
+            None => return,
+        };
+        // ⚠ 端点健康**不是**唯一触发条件：本机实测（`ISS-MWWZ84O9-74AE6F`）失效时
+        // 后端只报 `XRun`（12，不是端点失效种类）、设备 id 仍在 ⇒ 健康读数是 `Ok`，
+        // 而帧永久不再增长。因此"零帧超门槛"本身也触发重建，`reason=` 如实写 `no-frames`。
+        self.rebuild_stream(now, &health, stalled_ms);
+    }
+
+    /// 重建捕获流；失败按指数退避重试，**如实记账**（⛔ 不静默停帧）。
+    fn rebuild_stream(&mut self, now: Instant, health: &EndpointHealth, stalled_ms: u64) {
+        let Some(rebuild) = self.rebuild.as_mut() else {
+            // 有探针却没重建器 ⇒ 配置错误，如实记一次失败（不假装恢复）。
+            self.capture.rebuild_failures = self.capture.rebuild_failures.saturating_add(1);
+            self.capture.last_rebuild_error = Some("捕获源装了端点探针但没有重建器".to_owned());
+            self.back_off(now);
+            return;
+        };
+        self.capture.rebuilds = self.capture.rebuilds.saturating_add(1);
+        match rebuild(self.channels) {
+            Ok((receiver, handle)) => {
+                self.receiver = receiver;
+                self.handle = handle;
+                self.rebuild_backoff_ms = 0;
+                // ⭐ 新流也要有**自己的**观察窗：否则"旧零帧段"的计时会让下一拍立刻再重建
+                // （新回调还没开始推帧就会被判死）⇒ 窗口从重建这一刻重新算。
+                self.stall_since = Some(now);
+                self.next_rebuild_at = Some(now + Duration::from_millis(CAPTURE_STALL_REBUILD_MS));
+                self.awaiting_recovery = Some(now);
+                eprintln!(
+                    "DEVICE-ENDPOINT direction=input state=rebuild action=reopen ok=1 \
+attempt={} reason={} frame-gap-ms={stalled_ms}",
+                    self.capture.rebuilds,
+                    endpoint_reason(health),
+                );
+            }
+            Err(error) => {
+                self.capture.rebuild_failures = self.capture.rebuild_failures.saturating_add(1);
+                self.capture.last_rebuild_error = Some(error.clone());
+                self.back_off(now);
+                eprintln!(
+                    "DEVICE-ENDPOINT direction=input state=rebuild action=reopen ok=0 \
+attempt={} backoff-ms={} error={}",
+                    self.capture.rebuilds,
+                    self.rebuild_backoff_ms,
+                    error.replace(char::is_whitespace, "_"),
+                );
+            }
+        }
+    }
+
+    /// 失败退避：1 s → 2 s → 4 s … 封顶 30 s（与输出侧看护同口径）。
+    fn back_off(&mut self, now: Instant) {
+        self.rebuild_backoff_ms = if self.rebuild_backoff_ms == 0 {
+            CAPTURE_REBUILD_BACKOFF_BASE_MS
+        } else {
+            (self.rebuild_backoff_ms * 2).min(CAPTURE_REBUILD_BACKOFF_MAX_MS)
+        };
+        self.next_rebuild_at = Some(now + Duration::from_millis(self.rebuild_backoff_ms));
     }
 }
 

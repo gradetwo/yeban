@@ -185,6 +185,20 @@ impl EndpointHealth {
             Self::Unknown => "DEVICE-ENDPOINT state=unknown".to_owned(),
         }
     }
+
+    /// 带**方向**的同款机器行（`DEVICE-ENDPOINT direction=input state=...`；T-FIX-538）。
+    ///
+    /// 输出侧沿用不带方向的 [`Self::machine_line`]（既有日志解析一位不动）；输入侧的
+    /// 看护与输出侧**同一条**流里跑，不带方向就分不清是谁的端点 —— 因此这里只加一个
+    /// 键，其余键名与取值口径逐字相同。
+    #[must_use]
+    pub fn machine_line_for(&self, direction: &str) -> String {
+        let line = self.machine_line();
+        let body = line
+            .strip_prefix("DEVICE-ENDPOINT ")
+            .unwrap_or(line.as_str());
+        format!("DEVICE-ENDPOINT direction={direction} {body}")
+    }
 }
 
 /// 把一段文本压成**不含空白**的日志值，但**保留非 ASCII**（T-FIX-225）。
@@ -245,6 +259,110 @@ fn poll_endpoint_here(opened_id: Option<&str>, opened_default: bool) -> Endpoint
         None => true,
     };
     classify_endpoint(opened_id, false, None, present, None)
+}
+
+/// [`InputStreamHandle::poll_endpoint`] 里**碰后端**的那一半：只在后端线程上执行。
+///
+/// ⚠ 输入腿**始终**走 cpal（[`open_input_on_backend`] 在所有平台上都是它），所以这里
+/// 不需要像输出侧那样分 `wasapi_output` / cpal 两条腿 —— 读数必须与**打开那条流**的
+/// 枚举器同源，否则"设备还在不在"会因为两套 id 口径而误判。
+fn poll_input_endpoint_here(opened_id: Option<&str>, opened_default: bool) -> EndpointHealth {
+    let host = cpal::default_host();
+    if opened_default {
+        let current = host
+            .default_input_device()
+            .and_then(|device| device.id().ok())
+            .map(|id| id.to_string());
+        return classify_endpoint(opened_id, true, current.as_deref(), true, None);
+    }
+
+    // 点名设备：还在不在**输入**清单里（按 id 比，不按名字比 —— 名字会重）。
+    let present = match opened_id {
+        Some(want) => host
+            .input_devices()
+            .map(|devices| {
+                devices
+                    .into_iter()
+                    .filter_map(|device| device.id().ok())
+                    .any(|id| id.to_string() == want)
+            })
+            .unwrap_or(true),
+        // 打开时也没拿到 id ⇒ 无从判定，宁可报 Unknown 也不谎报 DeviceGone。
+        None => true,
+    };
+    classify_endpoint(opened_id, false, None, present, None)
+}
+
+/// 捕获流的端点健康读数（[`InputStreamHandle::poll_endpoint`] 的**唯一实现**）。
+///
+/// 判定顺序与输出侧 [`OutputStreamHandle::poll_endpoint`] **逐条相同**：
+///
+/// 1. 流自己报的端点失效（[`is_endpoint_loss_kind`]：`DeviceChanged` /
+///    `DeviceNotAvailable` / `StreamInvalidated`）⇒ 直接判失效，⛔ 不再枚举设备；
+/// 2. 打开时是默认设备 ⇒ 比当前默认端点的 id；
+/// 3. 点名设备 ⇒ 看它还在不在输入清单里。
+///
+/// ⚠ `XRun`(12) 这种"抖动一下还能继续"的错误**不算**端点失效（与输出侧同一张表）；
+/// 但它也不保证流还能继续 —— "帧不再增长"由调用方的帧看护另判
+/// （见 `crates/yeban-app/src/record_device.rs` 的捕获看护）。
+///
+/// 枚举设备有分配，且必须走后端线程（同公寓）⇒ **只在控制面/录音工作线程上按低频调**。
+#[must_use]
+pub fn input_endpoint_health(
+    backend_errors: &BackendErrorLog,
+    opened_id: Option<&str>,
+    opened_default: bool,
+) -> EndpointHealth {
+    let (lost, lost_kind) = backend_errors.endpoint_losses();
+    // 同输出侧：`lost > 0` 但种类编号还是 0 不可能发生，这里把编号也当判据。
+    let lost_kind = (lost > 0 && lost_kind != 0).then_some(lost_kind);
+    if lost_kind.is_some() {
+        return classify_endpoint(opened_id, opened_default, None, true, lost_kind);
+    }
+    let opened_id = opened_id.map(str::to_owned);
+    backend::dispatch(move || poll_input_endpoint_here(opened_id.as_deref(), opened_default))
+        // 后端线程不在 ⇒ 读不出来，按 Unknown 处理（⛔ 不当成 Ok）。
+        .unwrap_or(EndpointHealth::Unknown)
+}
+
+/// 捕获流端点健康的**可分离探针**（T-FIX-538）。
+///
+/// ## 为什么需要它（⛔ 不是包装癖）
+///
+/// 录音源（`DeviceInputSource`）在**持有句柄的同时**还要反复问"端点还在不在"。
+/// 探针只克隆三样**值**（错误日志的 `Arc`、打开时的设备 id、是不是默认设备），
+/// 于是"读健康"与"持句柄"在所有权上解耦；判定逻辑仍只有
+/// [`input_endpoint_health`] **一份** ⇒ ⛔ 不会与 [`InputStreamHandle::poll_endpoint`]
+/// 漂移（那正是"同类情形两处政策不同"的形态）。
+#[derive(Clone, Debug)]
+pub struct InputEndpointProbe {
+    backend_errors: Arc<BackendErrorLog>,
+    opened_id: Option<String>,
+    opened_default: bool,
+}
+
+impl InputEndpointProbe {
+    /// 此刻的端点健康（语义与 [`InputStreamHandle::poll_endpoint`] 完全一致）。
+    #[must_use]
+    pub fn poll(&self) -> EndpointHealth {
+        input_endpoint_health(
+            &self.backend_errors,
+            self.opened_id.as_deref(),
+            self.opened_default,
+        )
+    }
+
+    /// 打开时那台设备的稳定标识（与 [`InputStreamHandle::device_id`] 同值）。
+    #[must_use]
+    pub fn device_id(&self) -> Option<&str> {
+        self.opened_id.as_deref()
+    }
+
+    /// 打开时是不是系统默认输入设备。
+    #[must_use]
+    pub const fn opened_default(&self) -> bool {
+        self.opened_default
+    }
 }
 
 /// 端点健康的**纯判决**（无 cpal、无系统调用 ⇒ 可在 CI 上逐格覆盖）。
@@ -2712,6 +2830,13 @@ pub struct InputStreamHandle {
     /// 与输出侧同口径，见 [`OutputStreamHandle::negotiation_trace`]）。
     negotiation_trace: Vec<String>,
     backend_errors: Arc<BackendErrorLog>,
+    /// 打开时那台设备的稳定标识（`"wasapi:{...}"`；后端不报 id 时 `None`）。
+    ///
+    /// ⭐ **T-FIX-538**：输入侧端点健康的两个事实源之一（另一个是"是不是默认设备"），
+    /// 与 [`OutputStreamHandle`] 的 `device_id` **同一口径**。
+    device_id: Option<String>,
+    /// 打开时用的是不是**系统默认**输入设备（见 [`InputStreamHandle::opened_default_device`]）。
+    opened_default: bool,
 }
 
 impl InputStreamHandle {
@@ -2752,6 +2877,53 @@ impl InputStreamHandle {
     #[must_use]
     pub fn endpoint_losses(&self) -> (u64, u8) {
         self.backend_errors.endpoint_losses()
+    }
+
+    /// 这条捕获流的**端点健康**（T-FIX-538；与 [`OutputStreamHandle::poll_endpoint`]
+    /// 同一份判定、同一种读数）。
+    ///
+    /// 三个事实源与输出侧逐条相同：
+    ///
+    /// 1. **流自己报的失效**（[`is_endpoint_loss_kind`]）—— 最可信；
+    /// 2. **系统默认端点换了**（只在打开时选的是默认设备时成立）；
+    /// 3. **点名设备不见了**（输入清单里按 id 找不到）。
+    ///
+    /// ⚠ 本函数会枚举输入设备（有分配），所以**只在控制面 / 录音工作线程上按低频调**
+    /// （`crates/yeban-app/src/record_device.rs` 的捕获看护就是那个消费方）。
+    ///
+    /// ⚠ **它不覆盖"帧不增长"**：本机实测（`ISS-MWWZ84O9-74AE6F`）端点失效时后端只报
+    /// `XRun`（不是端点失效种类），设备 id 也还在，健康读数是 `Ok` —— 那种形态由
+    /// 调用方的帧看护按"零帧持续时长"另判并触发重建。
+    #[must_use]
+    pub fn poll_endpoint(&self) -> EndpointHealth {
+        input_endpoint_health(
+            &self.backend_errors,
+            self.device_id.as_deref(),
+            self.opened_default,
+        )
+    }
+
+    /// 端点健康的**可分离探针**（见 [`InputEndpointProbe`]）：与 [`Self::poll_endpoint`]
+    /// 同一份实现，但不借用句柄 ⇒ 长命的录音源可以在持有句柄的同时读健康。
+    #[must_use]
+    pub fn endpoint_probe(&self) -> InputEndpointProbe {
+        InputEndpointProbe {
+            backend_errors: Arc::clone(&self.backend_errors),
+            opened_id: self.device_id.clone(),
+            opened_default: self.opened_default,
+        }
+    }
+
+    /// 这条流打开时所用的设备稳定标识（`"wasapi:{...}"`；后端不报 id 时 `None`）。
+    #[must_use]
+    pub fn device_id(&self) -> Option<&str> {
+        self.device_id.as_deref()
+    }
+
+    /// 这条流打开时是不是用的**系统默认**输入设备。
+    #[must_use]
+    pub const fn opened_default_device(&self) -> bool {
+        self.opened_default
     }
 
     /// 启动捕获。
@@ -2871,6 +3043,8 @@ fn open_input_impl(
         negotiated: info.negotiated,
         negotiation_trace: info.negotiation_trace,
         backend_errors: info.backend_errors,
+        device_id: info.device_id,
+        opened_default: info.opened_default,
     })
 }
 
@@ -2880,6 +3054,15 @@ struct InputStreamInfo {
     negotiated: NegotiatedConfig,
     negotiation_trace: Vec<String>,
     backend_errors: Arc<BackendErrorLog>,
+    /// 打开时那台设备的稳定标识（`"wasapi:{...}"`；后端不报 id 时 `None`）。
+    ///
+    /// ⭐ **T-FIX-538**：与输出侧 [`StreamInfo`] 同口径 —— 判"点名设备还在不在"只能靠
+    /// 打开这一刻记下的 id（名字会重、会变），⛔ 不拿显示名比。
+    device_id: Option<String>,
+    /// 打开时是不是用的**系统默认**输入设备（`device_name.is_none()`）。
+    ///
+    /// ⭐ 同样与输出侧同口径：只有"打开时就是默认"的流，系统默认端点换掉才算失效。
+    opened_default: bool,
 }
 
 /// 捕获流 + 读数：流不出后端线程。
@@ -2897,6 +3080,10 @@ fn open_input_on_backend(
 ) -> Result<OpenedInput, DeviceError> {
     let host = cpal::default_host();
     let device: Device = select_input_device(&host, device_name)?;
+    // ⭐ **T-FIX-538**：与输出侧 `open_stream_on_this_thread` 同一口径 —— 打开这一刻
+    // 就把"哪台设备（稳定 id）、是不是默认"记下来。之后判端点只能靠这两个数与当前读数比。
+    let opened_default = device_name.is_none();
+    let device_id = device.id().ok().map(|id| id.to_string());
     let device_name = device.to_string();
     let supported: Vec<SupportedStreamConfigRange> = device.supported_input_configs()?.collect();
     let (negotiated, negotiation_trace) = negotiate_input_traced(&supported, want);
@@ -2932,6 +3119,8 @@ fn open_input_on_backend(
             negotiated,
             negotiation_trace,
             backend_errors,
+            device_id,
+            opened_default,
         },
     })
 }

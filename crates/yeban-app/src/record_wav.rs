@@ -45,6 +45,21 @@ pub const TEST_TONE_AMPLITUDE: f32 = 0.5;
 /// 样本来源的**如实**文案（⛔ 不是声卡）。
 pub const SOURCE_LABEL: &str = "in-memory-sine(440Hz)";
 
+/// ⭐ **零帧告警阈值**（毫秒；T-FIX-538）。
+///
+/// 录音期间连续零帧超过这个时长 ⇒ 必须有一条可见告警（`RECORD-CAPTURE state=stalled`）
+/// 并进报告（[`RecordReport::capture`]）。取值理由：正常捕获的设备块长是几十毫秒量级，
+/// 1.5 s 一帧不来已经**不可能**是正常抖动；再长就会让用户以为"录到了"。
+pub const CAPTURE_STALL_WARN_MS: u64 = 1_500;
+
+/// 持续停帧时告警行的最小间隔（毫秒）：⛔ 不每个 tick 刷屏。
+const CAPTURE_STALL_WARN_REPEAT_MS: u64 = 5_000;
+
+/// 两个时刻之间的毫秒数（饱和到 `u64::MAX`；T-FIX-538 的读数换算唯一处）。
+fn elapsed_ms(now: std::time::Instant, since: std::time::Instant) -> u64 {
+    u64::try_from(now.duration_since(since).as_millis()).unwrap_or(u64::MAX)
+}
+
 /// ⭐ **T-FIX-508**：输入源连续这么久只返回 0 帧，就判定设备已停止送帧。
 ///
 /// 工作线程按 1 ms 轮询；真实设备在正常工作时应不断有块（即使内容是静音）。
@@ -117,6 +132,9 @@ pub struct RecordReport {
     /// ⭐ **T-FIX-759**：录音期间输入流后端错误读数（运行期累计，停录时带入报告）。
     /// `errors == 0` = 后端没报错；非零不必然截断 WAV，但必须响亮上报。
     pub backend: InputBackendHealth,
+
+    /// ⭐ **捕获健康读数**（T-FIX-538）：墙钟、零帧累计、输入流重建次数与失败。
+    pub capture: CaptureHealth,
 }
 
 /// ⭐ **T-FIX-759：输入源的后端健康读数**。
@@ -334,10 +352,14 @@ impl RecordReport {
     }
 
     /// 一行可读摘要（CLI 打印它）。
+    ///
+    /// ⭐ T-FIX-538 起**追加**捕获健康键（`wall-ms` / `stalled-ms` / `rebuilds` /
+    /// `rebuild-failures`）：既有键与键序一位不动（既有解析器不受影响）。
     #[must_use]
     pub fn summary(&self) -> String {
         format!(
-            "recorded-wav: path={} frames={} dropped={} bytes={} source={} start-tick={} {} {}",
+            "recorded-wav: path={} frames={} dropped={} bytes={} source={} start-tick={} {} {} \
+wall-ms={} stalled-ms={} rebuilds={} rebuild-failures={}",
             self.path.display(),
             self.frames,
             self.dropped,
@@ -347,6 +369,74 @@ impl RecordReport {
                 .map_or_else(|| "<none>".to_owned(), |tick| tick.to_string()),
             self.gaps.summary(),
             self.backend.summary(),
+            self.capture.wall_ms,
+            self.capture.stalled_ms,
+            self.capture.rebuilds,
+            self.capture.rebuild_failures,
+        )
+    }
+}
+
+/// ⭐ **捕获健康读数**（T-FIX-538）：墙钟与帧数的一致性、零帧累计、重建记账。
+///
+/// 口径（三条都要在报告里能读出来）：
+///
+/// - `wall_ms`：从录音工作线程起跑到停录信号被看到的总墙钟（含预备拍）；
+/// - `stalled_ms`：其中**连续零帧**的累计毫秒（`next_block` 连续返回 0 的时段之和）；
+/// - `rebuilds` / `rebuild_failures`：输入流的重建**尝试**次数与其中失败次数
+///   （成功 = `rebuilds - rebuild_failures`）。
+///
+/// ⚠ 判"设备零帧"的**唯一**正确姿势是比较 `wall_ms` 与 `frames`（用
+/// [`Self::expected_frames`] 换算），⛔ 不是看 `dropped`：后者只说明"环满了拒帧"，
+/// 设备一帧没送来时它恒为 0。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CaptureHealth {
+    /// 采集窗口的墙钟毫秒（工作线程起跑 → 停录）。
+    pub wall_ms: u64,
+    /// 窗口内**连续零帧**时段的累计毫秒。
+    pub stalled_ms: u64,
+    /// 输入流重建**尝试**次数（含失败）。
+    pub rebuilds: u64,
+    /// 重建失败次数。
+    pub rebuild_failures: u64,
+    /// 最后一次重建失败的原因（成功重建不清它 —— "这条 take 里失败过"是事实）。
+    pub last_rebuild_error: Option<String>,
+}
+
+impl CaptureHealth {
+    /// 按墙钟与采样率换算的**应有**帧数（与 `frames` 比 ⇒ 一致性读数）。
+    #[must_use]
+    pub fn expected_frames(&self, sample_rate: u32) -> u64 {
+        self.wall_ms
+            .saturating_mul(u64::from(sample_rate))
+            .saturating_div(1_000)
+    }
+
+    /// 零帧累计是否超过给定阈值（毫秒）。
+    #[must_use]
+    pub const fn is_stalled(&self, threshold_ms: u64) -> bool {
+        self.stalled_ms >= threshold_ms
+    }
+
+    /// 一行机器可读读数（`RECORD-CAPTURE wall-ms=... stalled-ms=...`）。
+    #[must_use]
+    pub fn machine_line(&self) -> String {
+        format!(
+            "RECORD-CAPTURE wall-ms={} stalled-ms={} rebuilds={} rebuild-failures={} last-error={}",
+            self.wall_ms,
+            self.stalled_ms,
+            self.rebuilds,
+            self.rebuild_failures,
+            self.last_rebuild_error.as_deref().map_or_else(
+                || "none".to_owned(),
+                |text| {
+                    let mut token = String::with_capacity(text.len());
+                    for ch in text.chars() {
+                        token.push(if ch.is_whitespace() { '_' } else { ch });
+                    }
+                    token
+                }
+            ),
         )
     }
 }
@@ -516,6 +606,8 @@ pub fn record_test_tone(path: &Path, options: &RecordOptions) -> Result<RecordRe
         audio_clips_skipped: Vec::new(),
         gaps: RecordGaps::default(),
         backend: InputBackendHealth::default(),
+        // ⭐ 测试音不是"从设备采集"⇒ 没有捕获健康读数（T-FIX-538）。
+        capture: CaptureHealth::default(),
     })
 }
 
@@ -591,6 +683,16 @@ pub trait InputSource {
     /// 报成产品源）；每条产品/判据实现都应当覆盖它。
     fn label(&self) -> &'static str {
         "input-source(unlabelled)"
+    }
+
+    /// ⭐ **捕获健康读数**（T-FIX-538）：源自己知道的重建次数与失败原因。
+    ///
+    /// 默认实现是"没有可重建的设备流"（全 0）—— 假源、静音源、斜坡源都走它。
+    /// 真设备源（`DeviceInputSource`）覆盖它，把端点看护的重建记账交出来；
+    /// `wall_ms` / `stalled_ms` 由 [`Recorder`] 的工作线程按实际拉取读数**覆盖**，
+    /// ⛔ 不要由源自己填（源不知道录音窗口的起止）。
+    fn capture_health(&self) -> CaptureHealth {
+        CaptureHealth::default()
     }
 }
 
@@ -757,7 +859,9 @@ struct RecorderSession {
     /// 停止信号（工作线程每轮检查）。
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// 工作线程（停录时收尸）。
-    worker: Option<std::thread::JoinHandle<(SampleSink, RecordGaps, InputBackendHealth)>>,
+    worker: Option<
+        std::thread::JoinHandle<(SampleSink, RecordGaps, InputBackendHealth, CaptureHealth)>,
+    >,
     /// 这次录音的落盘路径。
     path: PathBuf,
     /// 建环参数（落盘时要同一组）。
@@ -937,6 +1041,13 @@ impl Recorder {
             // ⭐ T-FIX-759：周期读取输入后端健康；⛔ 只读、不重建流。
             let mut backend_health = InputBackendHealth::default();
             let mut next_backend_poll = std::time::Instant::now();
+            // ⭐ **T-FIX-538 捕获一致性读数**：墙钟从工作线程起跑算起（含预备拍），
+            // 零帧时段按"连续 `next_block` 返回 0"累计 —— 与 `dropped`（环满拒帧）
+            // 是**两件不同的事**：设备一帧没送来时 `dropped` 恒为 0。
+            let capture_started = std::time::Instant::now();
+            let mut stall_since: Option<std::time::Instant> = None;
+            let mut stalled_ms: u64 = 0;
+            let mut warned_at_ms: u64 = 0;
             // ⭐ T-FIX-508：连续 0 帧的起点。真设备正常时即使录到静音也会**送帧**；
             // 连续 0 帧只可能是后端失效/设备断开，超过阈值就停录并留错误。
             let mut zero_since: Option<std::time::Instant> = None;
@@ -969,7 +1080,45 @@ impl Recorder {
                 // ⚠ 真设备源（`crate::record_device::DeviceInputSource`）的这一拉发生在
                 // **本后台线程**上：设备回调只做无锁推入，⛔ 不在这一层分配/加锁。
                 let frames = source.next_block(block_frames, &mut block);
-                if frames > 0 {
+                let now = std::time::Instant::now();
+                if frames == 0 {
+                    // ⭐ 零帧：开始/继续计"这一段落停帧多久了"。
+                    let since = *stall_since.get_or_insert(now);
+                    let stalled = stalled_ms.saturating_add(elapsed_ms(now, since));
+                    // ⭐ 超过阈值 ⇒ **可见告警**（持续停帧时每 5 s 最多一行）。
+                    if recording
+                        && stalled >= CAPTURE_STALL_WARN_MS
+                        && stalled.saturating_sub(warned_at_ms) >= CAPTURE_STALL_WARN_REPEAT_MS
+                    {
+                        eprintln!(
+                            "RECORD-CAPTURE state=stalled no-frames-ms={stalled} \
+wall-ms={} frames={}",
+                            elapsed_ms(now, capture_started),
+                            pulled_so_far,
+                        );
+                        warned_at_ms = stalled;
+                    }
+                    // ⭐ T-FIX-508：连续 0 帧超阈值 ⇒ 响亮停录（538 的重建先给流恢复机会，
+                    // 恢复不了时这条看门狗再收尾；两者是"重建"与"收尾"的分工，⛔ 不是二选一）。
+                    let zero = *zero_since.get_or_insert_with(std::time::Instant::now);
+                    if zero.elapsed() >= INPUT_STALL_TIMEOUT {
+                        let reason = format!(
+                            "输入源 `{source_label}` 连续 {} ms 返回 0 帧（设备可能被拔掉、\
+                             音频服务重启或后端流失效）",
+                            zero.elapsed().as_millis()
+                        );
+                        eprintln!(
+                            "[yeban-app] T-FIX-508 input-watchdog: {reason} ⇒ 停止录音，不落短 WAV"
+                        );
+                        if let Ok(mut slot) = input_failure_worker.lock() {
+                            *slot = Some(RecordError::InputLost(reason));
+                        }
+                        break;
+                    }
+                } else {
+                    if let Some(since) = stall_since.take() {
+                        stalled_ms = stalled_ms.saturating_add(elapsed_ms(now, since));
+                    }
                     zero_since = None;
                     // ⭐ ⭐ **照拉、只不推**：预备拍期间**照常**从源拉块（⛔ 不能停止拉取，
                     // 否则真设备的回调会积压、甚至丢帧/溢出 —— 那会把"不录预备拍"变成
@@ -1016,28 +1165,17 @@ impl Recorder {
                             *live = gap_meter.snapshot();
                         }
                     }
-                } else {
-                    let since = *zero_since.get_or_insert_with(std::time::Instant::now);
-                    if since.elapsed() >= INPUT_STALL_TIMEOUT {
-                        let reason = format!(
-                            "输入源 `{source_label}` 连续 {} ms 返回 0 帧（设备可能被拔掉、\
-                             音频服务重启或后端流失效）",
-                            since.elapsed().as_millis()
-                        );
-                        eprintln!(
-                            "[yeban-app] T-FIX-508 input-watchdog: {reason} ⇒ 停止录音，不落短 WAV"
-                        );
-                        if let Ok(mut slot) = input_failure_worker.lock() {
-                            *slot = Some(RecordError::InputLost(reason));
-                        }
-                        break;
-                    }
                 }
                 let _ = drain.pump(batch);
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
             // ⭐ T-FIX-759：停录前再读一次，保证最后一段运行期的错误也进报告。
             backend_health.merge(source.backend_health());
+            // 收尾前把**还开着**的零帧段闭合（否则最后一段停帧不会进报告）。
+            if let Some(since) = stall_since.take() {
+                stalled_ms =
+                    stalled_ms.saturating_add(elapsed_ms(std::time::Instant::now(), since));
+            }
             // ⭐ 收尾：把环里剩下的**全部**抽干（⛔ 不丢最后一截）。
             loop {
                 match drain.pump(batch) {
@@ -1049,7 +1187,11 @@ impl Recorder {
             if let Ok(mut live) = live_gaps_worker.lock() {
                 *live = final_gaps;
             }
-            (drain.into_inner(), final_gaps, backend_health)
+            // ⭐ **源的记账（重建次数/失败）＋ 本线程的墙钟读数**：两者合进报告。
+            let mut health = source.capture_health();
+            health.wall_ms = elapsed_ms(std::time::Instant::now(), capture_started);
+            health.stalled_ms = stalled_ms;
+            (drain.into_inner(), final_gaps, backend_health, health)
         });
         self.session = Some(RecorderSession {
             sender,
@@ -1123,7 +1265,7 @@ impl Recorder {
         session
             .stop
             .store(true, std::sync::atomic::Ordering::Relaxed);
-        let (sink, gaps, backend) = match session.worker.take() {
+        let (sink, gaps, backend, capture) = match session.worker.take() {
             Some(handle) => handle
                 .join()
                 .map_err(|_| RecordError::Invalid("录音线程 panic".to_owned()))?,
@@ -1131,6 +1273,7 @@ impl Recorder {
                 SampleSink::default(),
                 RecordGaps::default(),
                 InputBackendHealth::default(),
+                CaptureHealth::default(),
             ),
         };
         // ⭐ T-FIX-508：工作线程已判定输入源失效 ⇒ **响亮失败，不落一条短 WAV**。
@@ -1146,8 +1289,9 @@ impl Recorder {
             .dropped_frames
             .load(std::sync::atomic::Ordering::Relaxed);
         // ② 量化 ＋ 落盘搬到后台线程：本函数立即返回句柄，调用方（UI）轮询它完成。
-        let handle =
-            std::thread::spawn(move || land_sink(sink, session, pushed, dropped, gaps, backend));
+        let handle = std::thread::spawn(move || {
+            land_sink(sink, session, pushed, dropped, gaps, backend, capture)
+        });
         Ok(RecordLanding {
             handle: Some(handle),
         })
@@ -1208,6 +1352,7 @@ fn land_sink(
     dropped: u64,
     gaps: RecordGaps,
     backend: InputBackendHealth,
+    capture: CaptureHealth,
 ) -> Result<RecordReport, RecordError> {
     // 量化 ＋ **一次**落盘（与 `record_test_tone` 同一个落盘点与同一个抖动种子）。
     let mut rng = DeterministicDitherRng::new(1);
@@ -1238,6 +1383,7 @@ fn land_sink(
         audio_clips_skipped: Vec::new(),
         gaps,
         backend,
+        capture,
     })
 }
 
@@ -1323,6 +1469,8 @@ where
         audio_clips_skipped: Vec::new(),
         gaps: RecordGaps::default(),
         backend: InputBackendHealth::default(),
+        // ⭐ 注入帧不是"从设备采集"⇒ 没有捕获健康读数（T-FIX-538）。
+        capture: CaptureHealth::default(),
     })
 }
 
@@ -1493,6 +1641,8 @@ pub fn record_project_under(
         audio_clips_skipped,
         gaps: RecordGaps::default(),
         backend: InputBackendHealth::default(),
+        // ⭐ 工程渲染不是"从设备采集"⇒ 没有捕获健康读数（T-FIX-538）。
+        capture: CaptureHealth::default(),
     })
 }
 
@@ -2442,6 +2592,7 @@ mod tests {
                 audio_clips_skipped: Vec::new(),
                 gaps: RecordGaps::default(),
                 backend: InputBackendHealth::default(),
+                capture: CaptureHealth::default(),
             })
         });
         let mut landing = RecordLanding {

@@ -11412,11 +11412,23 @@ impl RecordControl {
     ) {
         let empty_report = match &stopped {
             Ok(report) if report.frames == 0 => Some(format!(
-                "录音写入 0 帧（pushed={} dropped={} source={}）⇒ 输入设备没有送来任何帧；\
+                "录音写入 0 帧（pushed={} dropped={} source={}；墙钟 {} ms 里连续零帧 {} ms，\
+                 输入流重建 {} 次、失败 {} 次{}）⇒ 输入设备没有送来任何帧；\
                  {} 是一条**空** WAV",
                 report.pushed,
                 report.dropped,
                 report.source,
+                report.capture.wall_ms,
+                report.capture.stalled_ms,
+                report.capture.rebuilds,
+                report.capture.rebuild_failures,
+                report
+                    .capture
+                    .last_rebuild_error
+                    .as_deref()
+                    .map_or_else(String::new, |error| format!(
+                        "（最后一次重建失败：{error}）"
+                    )),
                 report.path.display()
             )),
             _ => None,
