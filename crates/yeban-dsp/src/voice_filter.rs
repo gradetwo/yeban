@@ -600,6 +600,127 @@ impl VoiceFilter {
     }
 }
 
+/// ⭐ **ARIA 三段参数 EQ**（`eq1_*` / `eq2_*` / `eq3_*` 的 DSP 落点）。
+///
+/// 三段都是 RBJ 峰值 EQ（ARIA `eqN_type` 的规范缺省 `peak`），参数面是
+/// `(中心 Hz, 带宽八度, 增益 dB)`；带宽 → Q 用 RBJ 的
+/// `Q = sqrt(2^bw) / (2^bw − 1)`。**单声道**、`Copy`，与 [`VoiceFilter`]
+/// 同一条转置直接 II 递推；直通（`active == 0`）的 [`Self::process`]
+/// 原样返回输入（未写 EQ 的语料逐位不变）。
+///
+/// 尺寸是 **92 B**（3 节 × 28 B ＋ `active`/`configured` 各 1 B ＋ 对齐）：
+/// 左右声道各一只 × 16 槽 ≈ 2.9 KiB / 池，仍在实时对象余量内。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ThreeBandEq {
+    sections: [Section; 3],
+    active: u8,
+    configured: bool,
+}
+
+impl ThreeBandEq {
+    /// 直通 EQ：`process` 原样返回输入，一个递推都不跑。
+    pub const BYPASSED: ThreeBandEq = ThreeBandEq {
+        sections: [Section::IDENTITY; 3],
+        active: 0,
+        configured: false,
+    };
+
+    /// 按三段生效读数配置/更新系数。**第一次**配置状态清零（note-on 语义）；
+    /// 之后的更新保留递推状态（CC/力度逐块变化时不爆音）。
+    ///
+    /// `active == false` 的段写成恒等节；三段都恒等时 `active = 0` ⇒ 直通。
+    /// `q` 由调用方从带宽八度换算（`yeban-sfz` 的 `EqBand::reading` 只给
+    /// 八度，不越界依赖本 crate）。
+    pub fn configure(&mut self, bands: [ThreeBandEqBand; 3], sample_rate: f32) {
+        let sample_rate = sanitise_sample_rate(sample_rate);
+        let states = [
+            (self.sections[0].v1, self.sections[0].v2),
+            (self.sections[1].v1, self.sections[1].v2),
+            (self.sections[2].v1, self.sections[2].v2),
+        ];
+        let mut active = 0u8;
+        for (index, band) in bands.into_iter().enumerate() {
+            let section = &mut self.sections[index];
+            if band.active && band.gain_db != 0.0 && band.freq_hz.is_finite() {
+                let freq = band
+                    .freq_hz
+                    .clamp(MIN_CUTOFF_HZ, sample_rate * MAX_CUTOFF_FRACTION);
+                let q = bandwidth_q(band.bw_octaves);
+                section.peaking(sample_rate, freq, q, band.gain_db);
+                active += 1;
+            } else {
+                *section = Section::IDENTITY;
+            }
+            if self.configured {
+                section.v1 = if states[index].0.is_finite() {
+                    states[index].0
+                } else {
+                    0.0
+                };
+                section.v2 = if states[index].1.is_finite() {
+                    states[index].1
+                } else {
+                    0.0
+                };
+            }
+        }
+        self.active = active;
+        self.configured = true;
+    }
+
+    /// 复位为直通（新声部触发 / 槽退休时调用）。
+    pub fn reset(&mut self) {
+        *self = ThreeBandEq::BYPASSED;
+    }
+
+    /// 逐样本处理单声道输入；直通时**原样返回**。
+    #[inline]
+    pub fn process(&mut self, x: f32) -> f32 {
+        if self.active == 0 {
+            return x;
+        }
+        if self
+            .sections
+            .iter()
+            .take(usize::from(self.active))
+            .any(|section| !section.v1.is_finite() || !section.v2.is_finite())
+        {
+            for section in self.sections.iter_mut().take(usize::from(self.active)) {
+                section.v1 = 0.0;
+                section.v2 = 0.0;
+            }
+            return 0.0;
+        }
+        let mut y = x;
+        for section in self.sections.iter_mut().take(usize::from(self.active)) {
+            y = section.process(y);
+        }
+        y
+    }
+}
+
+/// 一段 EQ 的 DSP 入参（`q` 已由带宽八度换算好）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ThreeBandEqBand {
+    /// 中心频率（Hz）。
+    pub freq_hz: f32,
+    /// 带宽（八度）。
+    pub bw_octaves: f32,
+    /// 峰值增益（dB）。
+    pub gain_db: f32,
+    /// 该段是否进 DSP（`false` ⇒ 恒等节）。
+    pub active: bool,
+}
+
+/// RBJ 的"带宽八度 → Q"换算（`Q = sqrt(2^bw) / (2^bw − 1)`），钳进
+/// `[0.05, 1000]` 防退化。
+#[must_use]
+fn bandwidth_q(bw_octaves: f32) -> f32 {
+    let bw = bw_octaves.clamp(0.001, 4.0);
+    let two_pow = libm::exp2f(bw);
+    (libm::sqrtf(two_pow) / (two_pow - 1.0)).clamp(MIN_Q, 1000.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -913,6 +1034,55 @@ mod tests {
         }
         for _ in 0..64 {
             assert!(filter.process(0.25).is_finite());
+        }
+    }
+}
+
+#[cfg(test)]
+mod eq_tests {
+    use super::{ThreeBandEq, ThreeBandEqBand};
+
+    fn rms_after_settle(eq: &mut ThreeBandEq, freq: f32) -> f32 {
+        let sample_rate = 48_000.0;
+        let mut sum = 0.0f64;
+        let mut count = 0usize;
+        for frame in 0..4800 {
+            let phase = core::f32::consts::TAU * freq * frame as f32 / sample_rate;
+            let input = 0.25 * libm::sinf(phase);
+            let output = eq.process(input);
+            if frame >= 600 {
+                sum += f64::from(output) * f64::from(output);
+                count += 1;
+            }
+        }
+        (sum / count as f64).sqrt() as f32
+    }
+
+    #[test]
+    fn a_peaking_band_changes_the_frequency_response() {
+        let bands = [ThreeBandEqBand {
+            freq_hz: 440.0,
+            bw_octaves: 1.0,
+            gain_db: 6.0,
+            active: true,
+        }; 3];
+        let mut eq = ThreeBandEq::BYPASSED;
+        eq.configure(bands, 48_000.0);
+        let boosted = rms_after_settle(&mut eq, 440.0);
+
+        let mut bypass = ThreeBandEq::BYPASSED;
+        let flat = rms_after_settle(&mut bypass, 440.0);
+        assert!(
+            boosted > flat * 1.7,
+            "eq1_gain=+6 dB 必须让 440 Hz 的频响变高: boosted={boosted}, flat={flat}"
+        );
+    }
+
+    #[test]
+    fn bypass_is_bit_identical() {
+        let mut eq = ThreeBandEq::BYPASSED;
+        for value in [0.0, 0.25, -0.5, 1.0] {
+            assert_eq!(eq.process(value).to_bits(), value.to_bits());
         }
     }
 }

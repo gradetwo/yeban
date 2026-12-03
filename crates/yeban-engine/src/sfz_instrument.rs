@@ -987,7 +987,7 @@
 //!   算**一次**；离线/摊平/实时三条路共用 `yeban-sfz` 的同一份自由函数
 //!   （离线读数即 [`PlaybackSpec::filter_cutoff`]），⛔ 引擎不另抄、
 //!   ⛔ 不做逐采样调制（`*_onccN` / `fileg_*` / LFO 属后续线）。
-//! * **信号序**：插值采样 → 滤波 → `× gain × fade × env`
+//! * **信号序**：插值采样 → 滤波 → EQ → `× gain × fade × env`
 //!   （[`mix_span_into`] 内，全仓唯一的逐样本循环，三条路共用）。
 //! * **状态持有**：递推状态是**声部状态** ⇒ 放池侧 `SfzVoicePool::filters`
 //!   （每槽一只，100 B），`SfzVoice` **不加字段**（判据 `S9` 仍 40 B）；
@@ -1997,14 +1997,14 @@ use yeban_dsp::reverb::{Reverb, ReverbParams};
 // ⭐ 逐声部静态滤波器（SFZ 滤波静态族）：系数与递推在 `yeban-dsp`，
 // 本模块只做 (类型映射, 有效截止折算后的配置, 池侧持有)，见
 // [`PreparedRegion::voice_filter`] 与模块头「滤波静态族」一节。
-use yeban_dsp::voice_filter::{VoiceFilter, VoiceFilterKind};
+use yeban_dsp::voice_filter::{ThreeBandEq, ThreeBandEqBand, VoiceFilter, VoiceFilterKind};
 use yeban_sfz::crossfade::{Crossfade, XfAxis, XfCurve, XfDirection, XfRange};
 use yeban_sfz::effect::EffectBus;
 use yeban_sfz::eg::{EgDef, EgParam};
 use yeban_sfz::error::SfzError;
 use yeban_sfz::instrument::{
-    CcGate, FilterType, Instrument, LoopMode, NotePolyphony, OffMode, PlayDirection, Polyphony,
-    Region, RegionQuery, Trigger, is_builtin_silence_sample,
+    CcGate, EqBand, FilterType, Instrument, LoopMode, NotePolyphony, OffMode, PlayDirection,
+    Polyphony, Region, RegionQuery, Trigger, is_builtin_silence_sample,
 };
 use yeban_sfz::lfo::{GenericLfo, V1Lfo};
 // ⭐ 任务单 `#104`：CC 调制（`ccN` / `_ccN` / `_onccN` / `_curveccN`）；
@@ -3299,6 +3299,9 @@ impl SfzInstrument {
                     ),
                     None => VoiceFilter::BYPASSED,
                 };
+                // ⭐ ARIA EQ：离线一次性路径按 (velocity, cc) 求三段生效读数。
+                let mut eq = ThreeBandEq::BYPASSED;
+                eq.configure(eq_dsp_bands_from(&region.eq, velocity, cc), engine_hz);
                 // ⭐ LFO（SFZ LFO 片）：离线路由 [`region_lfo_defs`] 现场归约
                 // （与摊平路**同一份**），状态自 INERT 起算；基准与 `filter`
                 // 的配置用同一个 `base_hz` / `region.resonance`（⛔ 不许第二份）。
@@ -3338,6 +3341,7 @@ impl SfzInstrument {
                     &mut env,
                     &mut filter,
                     &mut filter2,
+                    &mut eq,
                     &mut egs,
                     &mut lfos,
                     // ⭐ stage 6：静态基准 ＋ `cutoff_onccN` 的增量（`cc == None` ⇒ 0.0
@@ -5468,6 +5472,10 @@ pub struct PreparedRegion {
     fil2_keycenter: i32,
     fil2_veltrack: i32,
     fil2_gain: f32,
+    /// ⭐ **ARIA 三段 EQ**（`eq1_*` / `eq2_*` / `eq3_*`）：静态中心/带宽/增益
+    /// 与 `_onccN` / `vel2` 调制量；DSP 状态在 `SfzVoicePool` 的池级旁表，
+    /// ⛔ 不进 40 B 的 `SfzVoice`。三段都 0 dB 且无增益调制 ⇒ 直通。
+    eq: [EqBand; 3],
 }
 
 impl PreparedRegion {
@@ -5761,6 +5769,19 @@ impl PreparedRegion {
             self.fil2_gain,
             sample_rate,
         )
+    }
+
+    /// ⭐ **ARIA 三段 EQ 的 DSP 生效读数**（`eq1_*` / `eq2_*` / `eq3_*`）。
+    ///
+    /// 只做 `EqBand::reading` 的搬运；带宽仍是八度，由
+    /// [`ThreeBandEq::configure`] 统一换算 Q。`cc == None` ⇒ `_onccN` 增量
+    /// 不施加（与既有 `_oncc` 口径一致）。
+    pub(crate) fn eq_dsp_bands(
+        &self,
+        velocity: u8,
+        cc: Option<&dyn Fn(u8) -> u8>,
+    ) -> [ThreeBandEqBand; 3] {
+        eq_dsp_bands_from(&self.eq, velocity, cc)
     }
 
     /// ⭐ 本区域在 (note, velocity) 上的**静态有效截止**（Hz；
@@ -7967,6 +7988,9 @@ impl PreparedSfz {
             let mut filter = region.voice_filter(self.engine_hz, note, velocity);
             // T-FIX-279：第二级（摊平一次性路径；无 cutoff2 ⇒ BYPASSED）。
             let mut filter2 = region.voice_filter2(self.engine_hz, note, velocity);
+            // ⭐ ARIA EQ：摊平一次性路径，与离线/实时同一份 `eq_dsp_bands`。
+            let mut eq = ThreeBandEq::BYPASSED;
+            eq.configure(region.eq_dsp_bands(velocity, cc), self.engine_hz);
             // ⭐ 调制包络（SFZ 包络族片）：与离线/实时两条路**同一份归约**
             // （[`PreparedRegion::fileg_run`] / [`PreparedRegion::pitcheg_run`]）。
             // 一次性调用没有 note-off ⇒ `frame = u64::MAX`（与 `env` 同款）；
@@ -8027,6 +8051,7 @@ impl PreparedSfz {
                 &mut env,
                 &mut filter,
                 &mut filter2,
+                &mut eq,
                 &mut egs,
                 &mut lfos,
                 filter_base_hz,
@@ -8435,6 +8460,7 @@ fn flatten_regions(
                 fil2_keycenter: region.fil2_keycenter,
                 fil2_veltrack: region.fil2_veltrack,
                 fil2_gain: region.fil2_gain,
+                eq: region.eq,
                 effect_sends: region.effect_sends,
             });
         }
@@ -9107,6 +9133,23 @@ impl EnvRun {
 /// （`bpf_1p` / `brf_1p` / `*_sv` / `comb` / `pink`）返回 `None` ⇒
 /// 调用方**直通**，控制面装载回执点名（见 `FilterType` 文档）。⛔ 不拿
 /// RBJ 冒充近似拓扑。
+/// 三段 [`EqBand`] 的 DSP 读数搬运（`Region` 与 `PreparedRegion` 共用）。
+fn eq_dsp_bands_from(
+    bands: &[EqBand; 3],
+    velocity: u8,
+    cc: Option<&dyn Fn(u8) -> u8>,
+) -> [ThreeBandEqBand; 3] {
+    std::array::from_fn(|index| {
+        let reading = bands[index].reading(velocity, cc);
+        ThreeBandEqBand {
+            freq_hz: reading.freq_hz,
+            bw_octaves: reading.bw_octaves,
+            gain_db: reading.gain_db,
+            active: reading.active,
+        }
+    })
+}
+
 fn voice_filter_kind(fil_type: FilterType) -> Option<VoiceFilterKind> {
     match fil_type {
         FilterType::Lowpass1p => Some(VoiceFilterKind::Lowpass1p),
@@ -9407,6 +9450,9 @@ pub(crate) fn mix_span_into<'a>(
     filter: &mut VoiceFilter,
     // T-FIX-279：第二级滤波器；与第一级同口径（缺席即 BYPASSED，逐位直通）。
     filter2: &mut VoiceFilter,
+    // ⭐ ARIA 三段 EQ：挂在滤波器之后、静态增益之前；三段全直通时
+    // `process` 原样返回（逐位不变）。系数由调用方每块 `configure`。
+    eq: &mut ThreeBandEq,
     // ⭐ 调制包络束（`fileg_*` / `pitcheg_*`；SFZ 包络族片）：两族都缺席
     // （[`EgSpan::NONE`]）⇒ 逐样本**一项运算都不加**、输出逐位不变。
     egs: &mut EgSpan,
@@ -9780,10 +9826,15 @@ pub(crate) fn mix_span_into<'a>(
         // ⭐ 滤波在增益之前（见本函数文档的信号序）；直通时 `process`
         // 原样返回 `sample` ⇒ 整个表达式与接线前逐位相同。
         // ⭐ LFO 增益同理：缺席时 `lfo_gain == 1.0` ⇒ 再乘一次逐位不变。
-        // T-FIX-279：信号序「第一级 → 第二级 → 增益/包络」；第二级 BYPASSED
-        // 时 process 原样返回 ⇒ 与接线前逐位相同。
-        let voice_out =
-            filter2.process(filter.process(sample)) * gain * fade.gain * env_gain * lfo_gain;
+        // T-FIX-279：信号序「第一级 → 第二级 → EQ → 增益/包络」；第二级 BYPASSED
+        // 时 process 原样返回 ⇒ 与接线前逐位相同。EQ 全直通时同理。
+        // T-FIX-2004937 返工修正：原补丁此处写成 EQ 在滤波之前（eq.process 最内层），
+        // 与其 REPORT／文档／参数注释的「滤波器之后」不一致；本单按文档意图改回滤波之后。
+        let voice_out = eq.process(filter2.process(filter.process(sample)))
+            * gain
+            * fade.gain
+            * env_gain
+            * lfo_gain;
         *slot += voice_out;
         // ⭐ 加性发送（`ADR-0077` D2）：干声不扣，总线另收 `干 × send%`。
         // `bus == None` ⇒ 这段一次都不进 ⇒ 逐位不变。
@@ -10128,6 +10179,32 @@ impl SfzVoice {
 /// ⭐ 本条同时裁决了模块头登记的那处"立即接管 vs 额外 slack 槽"：**slack 就在槽内**
 /// （`pending` 与 victim 共用同一个槽，与 `PolySynth` 的 `PendingNote` 同款）
 /// ⇒ 定容池不需要第 17 个槽，⛔ 也不是"立即接管"。
+/// ⭐ **ARIA EQ 的逐槽状态**：左右声道各 16 只三段 EQ。
+///
+/// 直接内联在 `SfzVoicePool`（每轨池各一份）：构造期零堆分配，渲染回调里
+/// 只就地 `configure`/`process`，⛔ 不做堆分配 [MUST-GATE-001]。
+/// 代价是池从 14 232 B 增至 17 048 B；`EngineRuntime` 不含池本体，红线不变。
+#[derive(Debug)]
+struct EqBank {
+    left: [ThreeBandEq; SFZ_VOICES_PER_TRACK],
+    right: [ThreeBandEq; SFZ_VOICES_PER_TRACK],
+}
+
+impl EqBank {
+    fn new() -> Self {
+        Self {
+            left: [ThreeBandEq::BYPASSED; SFZ_VOICES_PER_TRACK],
+            right: [ThreeBandEq::BYPASSED; SFZ_VOICES_PER_TRACK],
+        }
+    }
+
+    fn reset(&mut self, index: usize) {
+        self.left[index].reset();
+        self.right[index].reset();
+    }
+}
+
+/// 每轨的 **SFZ 声部池**：定长 `[SfzVoice; 16]`，全 `Copy`；EQ 状态内联在池级 `EqBank`。
 #[derive(Debug)]
 pub struct SfzVoicePool {
     /// 定长声部表（下标稳定 ⇒ 触发分配是确定性的：取最低空闲槽 [ARCH-DET-001]）。
@@ -10151,6 +10228,9 @@ pub struct SfzVoicePool {
     stolen: u64,
     /// ⭐ **效果总线运行态**（`ADR-0077` D5）：无 `<effect bus=fxN>` ⇒ `None`。
     buses: Option<Box<BusBank>>,
+    /// ⭐ **ARIA 三段 EQ 的逐槽状态**（左右各一只 `ThreeBandEq`；
+    /// 见 [`EqBank`]）。内联存放 ⇒ 构造与渲染都不分配堆内存。
+    eq: EqBank,
     /// 本池至今重建过几次总线（判据仪器：稳态渲染必须**不增长**）。
     ///
     /// 为什么需要它：`warm_buses` 的"参数没变 ⇒ 严格空操作"是无分配的**前提**，
@@ -10704,6 +10784,7 @@ impl SfzVoicePool {
             dropped: 0,
             stolen: 0,
             buses: None,
+            eq: EqBank::new(),
             bus_builds: 0,
             seq_occurrence: [0; 128],
             release_occurrence: [0; 128],
@@ -11218,6 +11299,8 @@ impl SfzVoicePool {
                     // ⭐ 右声道滤波同刻同值（本片；见 `filters_r` 字段文档）。
                     self.filters_r[index] = self.filters[index];
                     self.filters2_r[index] = self.filters2[index];
+                    // ⭐ EQ 状态与声部同刻退休（新声部自直通起算）。
+                    self.eq.reset(index);
                     // ⭐ 调制包络状态与声部**同刻**清零（新声部自 IDLE 起）。
                     self.eg_states[index] = (EgVoiceState::INERT, EgVoiceState::INERT);
                     // ⭐ LFO 状态同刻清零（新声部自触发起算）。
@@ -11607,6 +11690,8 @@ impl SfzVoicePool {
             // ⭐ 右声道滤波随声部一起换（本片；同值）。
             self.filters_r[victim] = self.filters[victim];
             self.filters2_r[victim] = self.filters2[victim];
+            // ⭐ EQ 状态随硬窃取的新声部重置（⛔ 不继承 victim 的递推）。
+            self.eq.reset(victim);
             // ⭐ 调制包络状态随声部一起换（硬窃取：新声部自 IDLE 起）。
             self.eg_states[victim] = (EgVoiceState::INERT, EgVoiceState::INERT);
             // ⭐ LFO 状态随声部一起换（同上）。
@@ -12018,6 +12103,26 @@ impl SfzVoicePool {
                     )
                 },
             );
+            // ⭐ ARIA EQ：victim 用自己槽的左右声道状态；三段读数按当前 CC 重配。
+            let mut eq = if channel == 0 {
+                self.eq.left[index]
+            } else {
+                self.eq.right[index]
+            };
+            let inactive = ThreeBandEqBand {
+                freq_hz: 0.0,
+                bw_octaves: 1.0,
+                gain_db: 0.0,
+                active: false,
+            };
+            eq.configure(
+                plan.regions()
+                    .get(usize::from(voice.region_index))
+                    .map_or([inactive; 3], |region| {
+                        region.eq_dsp_bands(voice.velocity(), cc)
+                    }),
+                plan.engine_hz(),
+            );
             let written = mix_span_into(
                 sample.pcm(),
                 usize::from(sample.channels().max(1)),
@@ -12042,6 +12147,7 @@ impl SfzVoicePool {
                 &mut env,
                 &mut filter,
                 &mut filter2,
+                &mut eq,
                 &mut egs,
                 &mut lfos,
                 plan.region_base_cutoff_hz(
@@ -12072,9 +12178,11 @@ impl SfzVoicePool {
             if channel == 0 {
                 self.filters[index] = filter;
                 self.filters2[index] = filter2;
+                self.eq.left[index] = eq;
             } else {
                 self.filters_r[index] = filter;
                 self.filters2_r[index] = filter2;
+                self.eq.right[index] = eq;
             }
             offset = written;
             // 源/引擎终点在淡出走完之前先到 ⇒ victim 已经静音（见下面第 2 步）。
@@ -12113,6 +12221,8 @@ impl SfzVoicePool {
             // ⭐ 右声道滤波同刻同值（本片）。
             self.filters_r[index] = self.filters[index];
             self.filters2_r[index] = self.filters2[index];
+            // ⭐ EQ 状态在提升这一刻重置（被提升声部自 note-on 起算）。
+            self.eq.reset(index);
             // ⭐ 调制包络状态在**提升这一刻**清零：被提升声部的包络自接管
             // 那一帧起算（与 ampeg 在提升后以 IDLE/0 组装 `EnvRun` 同款；
             // victim 的残余状态随淡出段一起结束，⛔ 不继承）。
@@ -12159,6 +12269,27 @@ impl SfzVoicePool {
         } else {
             self.filters2_r[index]
         };
+        // ⭐ ARIA EQ：与滤波同一条本地副本 / 回写纪律；按当前 CC 重配系数
+        // （第一次 configure 清零、之后保状态，见 `ThreeBandEq::configure`）。
+        let mut eq = if channel == 0 {
+            self.eq.left[index]
+        } else {
+            self.eq.right[index]
+        };
+        let inactive = ThreeBandEqBand {
+            freq_hz: 0.0,
+            bw_octaves: 1.0,
+            gain_db: 0.0,
+            active: false,
+        };
+        eq.configure(
+            plan.regions()
+                .get(usize::from(voice.region_index))
+                .map_or([inactive; 3], |region| {
+                    region.eq_dsp_bands(voice.velocity(), cc)
+                }),
+            plan.engine_hz(),
+        );
         // ⭐ 本段的取数声道（按本声部样本的声道数钳位，见签名处 `channel` 文档）。
         let fetch_channel = channel.min(usize::from(sample.channels().max(1)) - 1);
         let mut env = readings.env.map(|run| {
@@ -12264,6 +12395,7 @@ impl SfzVoicePool {
             &mut env,
             &mut filter,
             &mut filter2,
+            &mut eq,
             &mut egs,
             &mut lfos,
             plan.region_base_cutoff_hz(
@@ -12293,9 +12425,11 @@ impl SfzVoicePool {
         if channel == 0 {
             self.filters[index] = filter;
             self.filters2[index] = filter2;
+            self.eq.left[index] = eq;
         } else {
             self.filters_r[index] = filter;
             self.filters2_r[index] = filter2;
+            self.eq.right[index] = eq;
         }
         // ⭐ portamento 的时间源推进（`pitch == None` 时 `eg_frame` 恒 `0`，
         // 这次 `saturating_add` 不改变任何读数）。
@@ -12521,6 +12655,7 @@ impl SfzVoicePool {
         self.filters2[index] = VoiceFilter::BYPASSED;
         self.filters_r[index] = VoiceFilter::BYPASSED;
         self.filters2_r[index] = VoiceFilter::BYPASSED;
+        self.eq.reset(index);
         // ⭐ 调制包络状态一并退休（理由同上）。
         self.eg_states[index] = (EgVoiceState::INERT, EgVoiceState::INERT);
         // ⭐ LFO 状态一并退休（理由同上）。

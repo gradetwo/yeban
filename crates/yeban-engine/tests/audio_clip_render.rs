@@ -587,7 +587,7 @@ fn the_shape_costs_are_read_not_hand_written() {
     // T-FIX-2004827: EngineRuntime 现读 52_704 B = 52_656 + 48 B（T-FIX-2004761 场景启动字段 active_scene_id/scene_slots_applied，提交 c84d56d63；实测）。
     assert_eq!(
         runtime, 52_704,
-        "EngineRuntime 的现读值。**T-FIX-68 两容量计数 ＋16 ⇒ 47904；T-FIX-238 回调观测 ＋16 ⇒ 47920**；**`P2`（轨道槽可配）之后从 200112 降到 45648**：\
+        "EngineRuntime 的现读值。⭐ T-FIX-2004937 返工重钉：52_656 → 52_704（T-FIX-2004761 场景启动片后基线实测已是 52704 B，原钉值过期；本单 EQ 不动 EngineRuntime）。**T-FIX-68 两容量计数 ＋16 ⇒ 47904；T-FIX-238 回调观测 ＋16 ⇒ 47920**；**`P2`（轨道槽可配）之后从 200112 降到 45648**：\
          声部池（默认 1024 槽）、插入池（65 槽）、混响池、卷积池、声相表、键抽头表\
          全部改成**构造期堆分配**（`Box<[_]>`）⇒ 结构体本身只剩瘦指针，\
          而「每槽一格」的表不再随容量增长把它撑大。⛔ 这不是「省掉了功能」：\
@@ -600,7 +600,7 @@ fn the_shape_costs_are_read_not_hand_written() {
     );
     assert!(
         (4_496..=4_896).contains(&snapshot),
-        "EngineSnapshot 上限随 T-FIX-2004761 场景启动字段放宽到 4896（+48 B，c84d56d63；4736 ＋ lane_chains／lane_schedules 两表各 24 B ＋ RoutingPlan 的 lane 键路由两表各 24 B 与声明/求值计数 16 B；实测 {snapshot} B；门槛不是本单的约束，但⛔ 不许长出重数据）"
+        "EngineSnapshot 上限随逐件＋侧链期 5 放宽到 4896（4736 ＋ lane_chains／lane_schedules 两表各 24 B ＋ RoutingPlan 的 lane 键路由两表各 24 B 与声明/求值计数 16 B；⭐ T-FIX-2004761 场景启动片（c84d56d63）新增 scene_slots 表等再 ＋48 B；实测 {snapshot} B；门槛不是本单的约束，但⛔ 不许长出重数据）"
     );
 }
 
