@@ -7851,7 +7851,6 @@ mod tests {
         "left_panel.slint :: eq_touch := TouchArea { :: root.track-instrument-change(root.selected-track-id, \"fx:eq\");",
         "left_panel.slint :: header_touch := TouchArea { :: root.toggle();",
         "left_panel.slint :: ins_touch := TouchArea { :: root.focus-devices();",
-        "left_panel.slint :: insp_opt_t := TouchArea { :: root.show-instrument-menu = false; root.track-instrument-change(root.selected-track-id, opt.id);",
         "left_panel.slint :: inst_btn_touch := TouchArea { :: root.show-instrument-menu = !root.show-instrument-menu; if (!root.show-instrument-menu) { root.pending-preset-id = \"\"; root.pending-preset-label = \"\"; }",
         "left_panel.slint :: item_touch := TouchArea { :: root.load-item(item.name);",
         "left_panel.slint :: tab_brow_touch := TouchArea { :: root.active-tab = \"browser\"; root.switch-tab(\"browser\");",
