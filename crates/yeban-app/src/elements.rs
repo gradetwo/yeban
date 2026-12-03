@@ -1861,7 +1861,6 @@ impl ElementRegistry {
             "missing-sounds-dialog",
             ElementKind::Region,
             "dialogs/missing_sounds_dialog.slint",
-    "dialogs/silence_checklist.slint",
             "缺音源救援面板",
             false,
         );
@@ -5582,6 +5581,7 @@ pub const SLINT_MANIFEST: [&str; 51] = [
     // 缺音源救援面板（Wang 2026-11-19）：隐藏模态，默认关闭 ⇒ 金帧不变。
     // ⚠ 新增一个 .slint 就必须在这张清单里显式登记（同 `sound_library_dialog`）。
     "dialogs/missing_sounds_dialog.slint",
+    "dialogs/silence_checklist.slint",
     // 原生预制库面板（T-FIX-95，commit ff2205116）：隐藏模态，默认关闭 ⇒ 金帧不变。
     // ⚠ T-FIX-117：文件落地时漏了这张清单与下面的 id 注册表 —— 两条
     // `elements::tests` 判据在尖端上正是这样红的（见 `slint_manifest_matches_adr_0001_d2`
