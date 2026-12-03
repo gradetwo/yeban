@@ -107,13 +107,14 @@ fn startup_route_follows_open_argument() {
     );
 }
 
-/// 最近行模型：顺序 = 记录顺序；**失效条目不进选择器**（T-FIX-312，
-/// `gather` 过滤 + 设置层 load 时 prune 写回）；相对时间跟打开时刻走。
+/// 最近行模型：顺序 = 记录顺序；**失效条目保留为置灰行**（ISS-MX334H5B-5CD4FB，
+/// `gather` 保留 exists=false 的行，见 ee5105fe1「keep missing recent projects
+/// visible and removable」）；相对时间跟打开时刻走。
 ///
-/// `recent_rows` 本身仍保留"置灰"分支（单独传死条目时逐字如实），
-/// 但正常装配路径先把他剔掉，⛔ 不让死行占满 10 槽。
+/// `recent_rows` 的置灰分支：失效条目 enabled=false，副文字写明失效原因，
+/// 让 UI 的置灰分支、原因文案与点击移除可达（⛔ 不再静默消失）。
 #[test]
-fn recent_rows_keep_order_and_drop_missing_files() {
+fn recent_rows_keep_order_and_keep_missing_files_as_disabled() {
     let scratch = Scratch::new();
     let alive = scratch.join("活着.yeban");
     write_project_file(&alive);
@@ -134,14 +135,16 @@ fn recent_rows_keep_order_and_drop_missing_files() {
     let data = gather(&settings, &scratch.roots());
     assert_eq!(
         data.recent.len(),
-        1,
-        "T-FIX-312：文件已删除的条目不得再进选择器（⛔ 占位）"
+        2,
+        "ISS-MX334H5B-5CD4FB：一活一死两条，顺序与输入一致，失效条目保留为 exists=false"
     );
     assert!(data.recent[0].exists, "在盘上的条目必须判为存在");
     assert_eq!(data.recent[0].path, alive);
+    assert!(!data.recent[1].exists, "已删除的条目必须判为不存在");
+    assert_eq!(data.recent[1].path, ghost);
 
     let rows = recent_rows(&data.recent, Language::ZhCn, NOW_MS);
-    assert_eq!(rows.len(), 1, "最近清单一条一行");
+    assert_eq!(rows.len(), 2, "最近清单一条一行，失效条目也占一行");
     assert_eq!(rows[0].label, "活着");
     assert!(rows[0].enabled, "存在的条目可点");
     assert!(
@@ -149,7 +152,14 @@ fn recent_rows_keep_order_and_drop_missing_files() {
         "副文字必须带相对时间，实际 {}",
         rows[0].detail
     );
-    // 纯行模型层：即使调用方硬塞一条死条目，也必须置灰并写明原因。
+    assert_eq!(rows[1].label, "已删除");
+    assert!(!rows[1].enabled, "失效条目必须置灰不可点");
+    assert!(
+        rows[1].detail.contains("文件已不存在"),
+        "失效条目的副文字必须写明原因，实际 {}",
+        rows[1].detail
+    );
+    // 只有死条目时：gather 返回 1 条 exists=false，recent_rows 输出 1 行置灰行。
     let dead = [RecentProject {
         path: ghost,
         opened_at_unix_ms: 0,
@@ -161,8 +171,22 @@ fn recent_rows_keep_order_and_drop_missing_files() {
         },
         &scratch.roots(),
     );
+    assert_eq!(
+        data.recent.len(),
+        1,
+        "只有死条目时 gather 也必须保留 1 条 exists=false"
+    );
+    assert!(!data.recent[0].exists, "死条目必须判为不存在");
     let rows = recent_rows(&data.recent, Language::ZhCn, NOW_MS);
-    assert!(rows.is_empty(), "gather 对死条目一律过滤");
+    assert_eq!(rows.len(), 1, "只有死条目时 recent_rows 输出 1 行置灰行");
+    assert_eq!(rows[0].label, "已删除");
+    assert!(!rows[0].enabled, "失效条目必须置灰不可点");
+    assert!(
+        rows[0].detail.contains("文件已不存在"),
+        "失效条目的副文字必须写明原因，实际 {}",
+        rows[0].detail
+    );
+    // 纯行模型层：即使调用方硬塞一条死条目，也必须置灰并写明原因。
     let rows = recent_rows(
         &[yeban_app::startup_chooser::RecentEntry {
             name: "已删除".to_owned(),
