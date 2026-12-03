@@ -1283,6 +1283,39 @@ msgstr "Aufnahme"
 msgid "速度 BPM"
 msgstr "Tempo BPM"
 
+msgid "启动量化"
+msgstr "Start-Quantisierung"
+
+msgid "不量化"
+msgstr "Aus"
+
+msgid "1 小节"
+msgstr "1 Takt"
+
+msgid "2 小节"
+msgstr "2 Takte"
+
+msgid "4 小节"
+msgstr "4 Takte"
+
+msgid "8 小节"
+msgstr "8 Takte"
+
+msgid "1/2 拍"
+msgstr "1/2 Schlag"
+
+msgid "1/4 拍"
+msgstr "1/4 Schlag"
+
+msgid "1/8 拍"
+msgstr "1/8 Schlag"
+
+msgid "1/16 拍"
+msgstr "1/16 Schlag"
+
+msgid "未知量化档位"
+msgstr "Unbekannte Quantisierung"
+
 msgid "主时间码"
 msgstr "Haupt-Timecode"
 msgid "预备"

@@ -338,6 +338,29 @@ impl ElementRegistry {
             "循环区间",
             false,
         );
+        registry.add(
+            "transport-launch-quantization-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "启动量化",
+            false,
+        );
+        for (id, label) in [
+            ("transport-launch-quantization-off-row", "不量化"),
+            ("transport-launch-quantization-bar-row", "1 小节"),
+            ("transport-launch-quantization-two-bars-row", "2 小节"),
+            ("transport-launch-quantization-four-bars-row", "4 小节"),
+            ("transport-launch-quantization-eight-bars-row", "8 小节"),
+            ("transport-launch-quantization-half-beat-row", "1/2 拍"),
+            ("transport-launch-quantization-quarter-beat-row", "1/4 拍"),
+            ("transport-launch-quantization-eighth-beat-row", "1/8 拍"),
+            (
+                "transport-launch-quantization-sixteenth-beat-row",
+                "1/16 拍",
+            ),
+        ] {
+            registry.add(id, ElementKind::Button, "transport_bar.slint", label, false);
+        }
         // ⭐ 节拍器开关（`[ARCH-RT-001]` 的界面侧）：`Cmd/Ctrl+Alt+N` 的可点等价物。
         // T-FIX-867：旧 `transport.slint` 的 `transport-metronome-button` 已落到
         // 新顶栏 `transport_bar.slint` 的 `btn_metronome`；`accessible-label` 随

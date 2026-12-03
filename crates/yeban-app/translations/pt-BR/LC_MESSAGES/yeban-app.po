@@ -1283,6 +1283,39 @@ msgstr "Gravar"
 msgid "速度 BPM"
 msgstr "Tempo BPM"
 
+msgid "启动量化"
+msgstr "Quantização do lançamento"
+
+msgid "不量化"
+msgstr "Desligado"
+
+msgid "1 小节"
+msgstr "1 compasso"
+
+msgid "2 小节"
+msgstr "2 compassos"
+
+msgid "4 小节"
+msgstr "4 compassos"
+
+msgid "8 小节"
+msgstr "8 compassos"
+
+msgid "1/2 拍"
+msgstr "1/2 tempo"
+
+msgid "1/4 拍"
+msgstr "1/4 tempo"
+
+msgid "1/8 拍"
+msgstr "1/8 tempo"
+
+msgid "1/16 拍"
+msgstr "1/16 tempo"
+
+msgid "未知量化档位"
+msgstr "Quantização desconhecida"
+
 msgid "主时间码"
 msgstr "Timecode principal"
 msgid "预备"

@@ -48,7 +48,7 @@ use slint::{ModelRc, SharedString, VecModel};
 use yeban_engine::metronome::MetronomePlan;
 use yeban_engine::mixer::MonitorBus;
 use yeban_engine::transport::TransportReading;
-use yeban_model::{EntityId, YebanProjectV1};
+use yeban_model::{EntityId, LaunchQuantization, YebanProjectV1};
 
 use crate::audio_inject::AudioClipReport;
 use crate::bridge::{CurrentScene, DEFAULT_TRACK_COLOR, RgbColor, TrackHeightLayout, ViewState};
@@ -648,6 +648,7 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     // ⭐ T-FIX-754：预备拍档位是**文档**读数 ⇒ 每次重投影都从同一份 `ViewState` 回填。
     // 旧界面只认 0/1，2 小节工程打开后菜单就显示不出真实档位；这里补上第三档。
     ui.set_count_in_bars(i32::from(view.count_in_bars));
+    ui.set_launch_quantization(launch_quantization_index(view.launch_quantization));
     // 时间码的拍号网格：**唯一**的注入点（本函数）。`None`（模型层拒绝该拍号）
     // 一律写 0，`apply_transport` 见到 0 就如实退回 tick 文本 —— 见 `timecode_grid_of`。
     let grid = if view.has_meter_changes && view.bar_grid.is_none() {
@@ -10319,6 +10320,33 @@ fn wire_transport_with_wiring(
     undo: Option<Rc<UndoPort>>,
     wiring: Option<RecordWiring>,
 ) -> Rc<RefCell<crate::record_wav::Recorder>> {
+    let quantization_ui = slint::ComponentHandle::as_weak(ui);
+    let quantization_undo = undo.clone();
+    ui.on_transport_set_launch_quantization(move |index| {
+        let Some(ui) = quantization_ui.upgrade() else {
+            return;
+        };
+        let Some(value) = launch_quantization_from_index(index) else {
+            report_notice(&ui, &format!("启动量化档位无效（{index}）"), true);
+            return;
+        };
+        let Some(port) = quantization_undo.as_deref() else {
+            report_notice(&ui, "没有活跃工程，无法设置启动量化", true);
+            return;
+        };
+        let Some(old) = port.with_project(|project| project.transport) else {
+            report_notice(&ui, "没有活跃工程，无法设置启动量化", true);
+            return;
+        };
+        if old.launch_quantization != value {
+            let new = yeban_model::TransportConfig {
+                launch_quantization: value,
+                ..old
+            };
+            commit_transport_config(&ui, port, "set launch quantization", old, new);
+        }
+    });
+
     // ⭐ 任务单 `#227`：**连按 `Space` 回起点**的唯一状态。
     //
     // 只存"上一次 `Space` 停住"的时刻（`Cell<Option<Instant>>`：`Instant` 是 `Copy`，
@@ -29912,6 +29940,37 @@ pub fn next_count_in_bars(current: u8) -> u8 {
         1 => 2,
         _ => 0,
     }
+}
+
+fn launch_quantization_index(value: LaunchQuantization) -> i32 {
+    match value {
+        LaunchQuantization::Off => 0,
+        LaunchQuantization::Bar => 1,
+        LaunchQuantization::TwoBars => 2,
+        LaunchQuantization::FourBars => 3,
+        LaunchQuantization::EightBars => 4,
+        LaunchQuantization::HalfBeat => 5,
+        LaunchQuantization::QuarterBeat => 6,
+        LaunchQuantization::EighthBeat => 7,
+        LaunchQuantization::SixteenthBeat => 8,
+    }
+}
+
+fn launch_quantization_from_index(index: i32) -> Option<LaunchQuantization> {
+    use LaunchQuantization::*;
+    [
+        Off,
+        Bar,
+        TwoBars,
+        FourBars,
+        EightBars,
+        HalfBeat,
+        QuarterBeat,
+        EighthBeat,
+        SixteenthBeat,
+    ]
+    .get(usize::try_from(index).ok()?)
+    .copied()
 }
 
 /// ⭐ **`TransportConfig` 文档级提交的唯一落点**（`D-UI-23` 开的道，`D-UI-29` 让节拍器也走它）。

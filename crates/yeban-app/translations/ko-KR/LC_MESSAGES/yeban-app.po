@@ -1283,6 +1283,39 @@ msgstr "녹음"
 msgid "速度 BPM"
 msgstr "템포 BPM"
 
+msgid "启动量化"
+msgstr "실행 퀀타이즈"
+
+msgid "不量化"
+msgstr "끔"
+
+msgid "1 小节"
+msgstr "1 마디"
+
+msgid "2 小节"
+msgstr "2 마디"
+
+msgid "4 小节"
+msgstr "4 마디"
+
+msgid "8 小节"
+msgstr "8 마디"
+
+msgid "1/2 拍"
+msgstr "1/2 박자"
+
+msgid "1/4 拍"
+msgstr "1/4 박자"
+
+msgid "1/8 拍"
+msgstr "1/8 박자"
+
+msgid "1/16 拍"
+msgstr "1/16 박자"
+
+msgid "未知量化档位"
+msgstr "알 수 없는 퀀타이즈"
+
 msgid "主时间码"
 msgstr "메인 타임코드"
 msgid "预备"

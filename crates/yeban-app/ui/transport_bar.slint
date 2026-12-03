@@ -627,6 +627,11 @@ component IconTransportMetronome inherits Rectangle {
     }
 }
 
+struct LaunchQuantizationOption {
+    id: string,
+    label: string,
+}
+
 export component TransportHeaderBar inherits Rectangle {
     in-out property <bool> show-browser: true;
     in-out property <bool> show-clipmatrix: true;
@@ -648,6 +653,22 @@ export component TransportHeaderBar inherits Rectangle {
     // 节拍器开/关镜面：唯一写者是 `host::apply_action` 的 `ToggleMetronome` 臂
     // （`ui.set_metronome_on`）；按钮与 `Cmd/Ctrl+Alt+N` 共用同一个落点。
     in-out property <bool> metronome-on: false;
+    in property <int> launch-quantization: 1;
+    // Keep the option order aligned with the host's LaunchQuantization mapping.
+    private property <[LaunchQuantizationOption]> quantization-options: [
+        { id: "transport-launch-quantization-off-row", label: @tr("不量化") },
+        { id: "transport-launch-quantization-bar-row", label: @tr("1 小节") },
+        { id: "transport-launch-quantization-two-bars-row", label: @tr("2 小节") },
+        { id: "transport-launch-quantization-four-bars-row", label: @tr("4 小节") },
+        { id: "transport-launch-quantization-eight-bars-row", label: @tr("8 小节") },
+        { id: "transport-launch-quantization-half-beat-row", label: @tr("1/2 拍") },
+        { id: "transport-launch-quantization-quarter-beat-row", label: @tr("1/4 拍") },
+        { id: "transport-launch-quantization-eighth-beat-row", label: @tr("1/8 拍") },
+        { id: "transport-launch-quantization-sixteenth-beat-row", label: @tr("1/16 拍") },
+    ];
+    private property <string> launch-quantization-label:
+        root.launch-quantization >= 0 && root.launch-quantization < root.quantization-options.length
+        ? root.quantization-options[root.launch-quantization].label : @tr("未知量化档位");
     in-out property <string> timecode-text: "003.02.01";
     // ⭐ T-FIX-889：循环区间只读读数（`"{start} - {end}"`，未设为 `"—"`）。
     //    根 → 走带栏单向（app.slint 绑 `root.cycle-range-readout`）；唯一写者是
@@ -709,6 +730,7 @@ export component TransportHeaderBar inherits Rectangle {
     // ⭐ T-FIX-889：「按选区设循环」—— 按钮 → app.slint 根回调 → 宿主落点。
     callback set-loop-from-selection();
     callback toggle-metronome();
+    callback set-launch-quantization(int);
     callback rewind();
     callback change-bpm(int);
     // ⭐ T-FIX-2001986：BPM 敲入提交（回车 / accepted）。界面只把用户敲完的
@@ -1553,6 +1575,96 @@ export component TransportHeaderBar inherits Rectangle {
                             clicked => { root.enter-bpm-edit(); }
                         }
                         TooltipBubble { text: @tr("工程主速度： 点击编辑输入 (20-999, 支持小数)"); is-visible: bpm_touch.has-hover; }
+                    }
+
+                    Rectangle {
+                        height: 24px;
+                        width: 74px;
+                        accessible-role: button;
+                        accessible-id: "transport-launch-quantization-button";
+                        accessible-label: @tr("启动量化");
+                        accessible-value: root.launch-quantization-label;
+                        accessible-action-default => { launch-quantization-popup.show(); }
+                        border-radius: Tokens.radius-sm;
+                        background: quantization-touch.has-hover ? Tokens.bg-lane2 : transparent;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: @tr("启动量化");
+                                font-family: Tokens.font-mono;
+                                font-size: 8.5px;
+                                color: Tokens.skin-text-dim;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: root.launch-quantization-label;
+                                font-family: Tokens.font-mono;
+                                font-size: 11px;
+                                color: Theme.accent;
+                                overflow: elide;
+                            }
+                        }
+
+                        quantization-touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { launch-quantization-popup.show(); }
+                        }
+
+                        launch-quantization-popup := PopupWindow {
+                            x: parent.width - self.width;
+                            y: parent.height + 6px;
+                            width: 164px;
+                            height: 8px + root.quantization-options.length * 27px;
+                            close-policy: close-on-click-outside;
+
+                            Rectangle {
+                                background: Tokens.bg-panel;
+                                border-width: 1px;
+                                border-color: Tokens.line-strong;
+                                border-radius: Tokens.radius-sm;
+
+                                VerticalLayout {
+                                    padding: 4px;
+                                    for choice[index] in root.quantization-options : quantization-row := Rectangle {
+                                        height: 27px;
+                                        accessible-role: button;
+                                        accessible-id: choice.id;
+                                        accessible-label: choice.label;
+                                        accessible-checked: root.launch-quantization == index;
+                                        accessible-action-default => { quantization-row.choose(); }
+                                        background: choice-touch.has-hover ? Tokens.bg-lane2 : transparent;
+
+                                        function choose() {
+                                            root.set-launch-quantization(index);
+                                            launch-quantization-popup.close();
+                                        }
+
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 8px;
+                                            Text {
+                                                width: 12px;
+                                                text: root.launch-quantization == index ? "●" : "";
+                                                color: Theme.accent;
+                                                vertical-alignment: center;
+                                            }
+                                            Text {
+                                                text: choice.label;
+                                                font-size: 12px;
+                                                color: Tokens.skin-text-body;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        choice-touch := TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => { quantization-row.choose(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // F2：分隔线随 KEY/SCALE 一起离场（读数在 ⋯ 弹出层里）。

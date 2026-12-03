@@ -1283,6 +1283,39 @@ msgstr "録音"
 msgid "速度 BPM"
 msgstr "テンポ BPM"
 
+msgid "启动量化"
+msgstr "起動クオンタイズ"
+
+msgid "不量化"
+msgstr "オフ"
+
+msgid "1 小节"
+msgstr "1 小節"
+
+msgid "2 小节"
+msgstr "2 小節"
+
+msgid "4 小节"
+msgstr "4 小節"
+
+msgid "8 小节"
+msgstr "8 小節"
+
+msgid "1/2 拍"
+msgstr "1/2 拍"
+
+msgid "1/4 拍"
+msgstr "1/4 拍"
+
+msgid "1/8 拍"
+msgstr "1/8 拍"
+
+msgid "1/16 拍"
+msgstr "1/16 拍"
+
+msgid "未知量化档位"
+msgstr "不明なクオンタイズ"
+
 msgid "主时间码"
 msgstr "メインタイムコード"
 msgid "预备"

@@ -275,6 +275,7 @@ export component MainWindow inherits Window {
     // ⭐ T-FIX-754：预备拍档位（0 / 1 / 2 小节）。模型支持 2 小节，旧界面只认 0/1；
     // 菜单标题由这一个属性驱动，⛔ 不在 Slint 里再写一份“下一个值”的算法。
     in-out property <int> count-in-bars: 0;
+    in-out property <int> launch-quantization: 1;
     in-out property <bool> is-looping: false;
     in-out property <string> timecode-text: "001.01.000";
     in-out property <int> bpm-val: 124;
@@ -368,6 +369,7 @@ export component MainWindow inherits Window {
     in-out property <int> track-context-menu-index: -1;
     callback transport-toggle-play();
     callback transport-toggle-rec();
+    callback transport-set-launch-quantization(int);
     callback transport-toggle-loop();
     // ⭐ T-FIX-889：「按选区设循环」—— 走带栏按钮 → 宿主按选中剪辑写区间。
     callback set-loop-from-selection();
@@ -2185,6 +2187,7 @@ export component MainWindow inherits Window {
                 metronome-on: root.metronome-on;
                 punch-in-ticks: root.punch-in-ticks;
                 punch-out-ticks: root.punch-out-ticks;
+                launch-quantization: root.launch-quantization;
                 timecode-text: root.timecode-text;
                 bpm-val: root.bpm-val;
                 bpm-display: root.bpm-display;
@@ -2227,6 +2230,7 @@ export component MainWindow inherits Window {
                 // ⭐ T-FIX-889：「按选区设循环」—— 走带栏按钮 → 根回调 → 宿主。
                 set-loop-from-selection() => { root.set-loop-from-selection(); }
                 toggle-metronome() => { root.toggle-metronome(); }
+                set-launch-quantization(choice) => { root.transport-set-launch-quantization(choice); }
                 rewind() => { root.transport-rewind(); }
                 revert-to-last-commit => { root.revert-to-last-commit(); }
                 // T-FIX-1158：主工作区默认面的打开入口复用既有 open-project。
