@@ -835,6 +835,32 @@ mod tests {
         );
     }
 
+    /// ⭐ T-FIX-1153 判据补钉：新建工程的 `project.id` 必须非零，且在
+    /// 保存到容器、再读回之后保持不变（`#215` 之外的另一条持久化腿）。
+    ///
+    /// T-FIX-710 已用 `created_project_id_is_nonzero_and_distinct_per_title_and_path`
+    /// 钉住"非零 + 按标题/路径可区分 + 同请求确定"；这里补上原 T-FIX-1153 判据中
+    /// **落盘往返**这一段，防止后续改容器字段时把 `project.id` 静默丢掉。
+    #[test]
+    fn created_project_id_is_nonzero_path_specific_and_persisted() {
+        let built = build_with_clock(&CreateConfig::default(), &path(), || FIXED_CREATED_AT_MS)
+            .expect("建工程");
+        assert!(!built.project.id.is_nil(), "project.id 必须是真实非零身份");
+        let id = built.project.id;
+        let bytes = yeban_model::container::write_project_container(
+            &built.project,
+            &[],
+            &std::collections::BTreeMap::new(),
+        )
+        .expect("写容器");
+        let archive = yeban_model::container::read_project_container(
+            &bytes,
+            &yeban_model::container::ContainerLimits::default(),
+        )
+        .expect("读回容器");
+        assert_eq!(archive.project.id, id, "保存重开后 project.id 必须不变");
+    }
+
     /// ⭐ `#215`：**同一请求 ＋ 同一创建时刻** ⇒ 同一文档。
     ///
     /// 创建时刻是**输入**（不是"建的时候顺便读的墙钟"）：判据把时钟钉死成一个值，
