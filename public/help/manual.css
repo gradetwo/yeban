@@ -1,4 +1,18 @@
+.manual-shell{position:relative;display:grid;grid-template-columns:16rem minmax(0,44rem);justify-content:center;column-gap:2.5rem;max-width:72rem;margin:0 auto;padding:0 1.25rem}
+.manual-shell.sidebar-collapsed{grid-template-columns:minmax(0,44rem)}
+.manual-shell.sidebar-collapsed .manual-sidebar{display:none}
+.manual-sidebar-toggle{position:fixed;left:1rem;top:5.25rem;z-index:30;border:1px solid var(--border-strong,rgba(127,127,127,.45));border-radius:999px;background:var(--surface,rgba(127,127,127,.12));color:var(--text,inherit);padding:.45rem .8rem;font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:.88rem;cursor:pointer;box-shadow:var(--shadow,none)}
+.manual-sidebar-toggle:hover{background:var(--surface-2,rgba(127,127,127,.2))}
+.manual-sidebar{position:sticky;top:5.25rem;align-self:start;max-height:calc(100vh - 6.5rem);overflow:auto;padding:2.5rem .25rem 3rem 0;font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:.92rem;line-height:1.55}
+.manual-sidebar-title{font-weight:700;font-size:1rem;margin-bottom:.35rem}
+.manual-sidebar-label{opacity:.65;font-size:.82rem;margin-bottom:.8rem}
+.manual-sidebar-list{margin:0;padding-left:1.35rem}
+.manual-sidebar-list li{margin:.38rem 0}
+.manual-sidebar-list a{text-decoration:none;opacity:.82}
+.manual-sidebar-list a:hover{text-decoration:underline;opacity:1}
+.manual-sidebar-list li.is-current a{font-weight:700;opacity:1;text-decoration:underline;text-underline-offset:.18em}
 .manual-page{max-width:44rem;margin:0 auto;padding:2.5rem 1.25rem 4.5rem;font-family:"Noto Serif CJK SC","Songti SC",STSong,SimSun,"Noto Serif",Georgia,serif;font-size:1.06rem;line-height:1.9;letter-spacing:.01em}
+.manual-shell .manual-page{width:100%;margin:0;padding-left:0;padding-right:0}
 .manual-page p{margin:0 0 1.05em;text-align:justify;text-justify:inter-ideograph}
 .manual-nav{margin-bottom:2rem;font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:.92rem;opacity:.85}
 .manual-page h1{font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:2rem;line-height:1.35;font-weight:700;margin:0 0 1.6rem;padding-bottom:.9rem;border-bottom:2px solid rgba(127,127,127,.45)}
@@ -47,4 +61,5 @@
 .help-card .card-link::after{content:"";position:absolute;inset:0}
 .help-card .pdf-links{position:relative;z-index:2;margin:.75rem 0 0;font-size:.85em;opacity:.75}
 .help-card .pdf-link{position:relative;z-index:2}
-@media (max-width:640px){.manual-page{font-size:1rem;line-height:1.85;padding:1.8rem 1rem 3.5rem}.classquote{max-width:88%}}
+@media (max-width:900px){.manual-shell{grid-template-columns:minmax(0,44rem);padding:0 1rem}.manual-sidebar{position:fixed;left:0;top:0;z-index:29;width:min(18rem,82vw);height:100vh;max-height:none;padding:5.5rem 1rem 2rem;background:var(--bg,#fff);border-right:1px solid var(--border,rgba(127,127,127,.3));box-shadow:var(--shadow,none)}.manual-sidebar-toggle{top:1rem}}
+@media (max-width:640px){.manual-page{font-size:1rem;line-height:1.85;padding:1.8rem 1rem 3.5rem}.manual-shell .manual-page{padding-left:0;padding-right:0}.classquote{max-width:88%}}

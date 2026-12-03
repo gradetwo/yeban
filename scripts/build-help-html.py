@@ -75,6 +75,17 @@ FIG_PLACEHOLDER_TITLES = {
     "ja": "[PDF版の図]",
 }
 
+CHAPTER_NAV_LABEL = {
+    "zh": "章节目录",
+    "en": "Chapters",
+    "es": "Capítulos",
+    "pt-BR": "Capítulos",
+    "ru": "Главы",
+    "ko": "챕터",
+    "de": "Kapitel",
+    "ja": "章",
+}
+
 PDF_DOWNLOAD_LABEL = {
     "zh": "下载 PDF 版",
     "en": "Download PDF",
@@ -1228,6 +1239,33 @@ def lang_select_html() -> str:
     return f'<label class="doc-lang-label">语言 / Language <select id="doc-lang">{opts}</select></label>'
 
 
+def sidebar_html(book: str, lang: str, chapters: list[tuple[str, str]], current_stem: str | None) -> str:
+    items = []
+    for stem, title in chapters:
+        cls = ' class="is-current"' if stem == current_stem else ""
+        aria = ' aria-current="page"' if stem == current_stem else ""
+        items.append(f'<li{cls}><a href="{stem}.html"{aria}>{html.escape(title)}</a></li>')
+    return (
+        '<aside class="manual-sidebar" id="manual-sidebar">'
+        f'<div class="manual-sidebar-title">{html.escape(BOOK_TITLES[book][lang])}</div>'
+        f'<div class="manual-sidebar-label">{html.escape(CHAPTER_NAV_LABEL[lang])}</div>'
+        f'<ol class="manual-sidebar-list">{"".join(items)}</ol>'
+        "</aside>"
+    )
+
+
+def sidebar_script() -> str:
+    return (
+        "<script>\n"
+        "(function(){var shell=document.querySelector('.manual-shell');var btn=document.getElementById('manual-sidebar-toggle');if(!shell||!btn)return;"
+        "function set(collapsed){shell.classList.toggle('sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',collapsed?'false':'true');try{localStorage.setItem('yeban-help-sidebar',collapsed?'collapsed':'open');}catch(e){}}"
+        "var saved=null;try{saved=localStorage.getItem('yeban-help-sidebar');}catch(e){}"
+        "set(saved==='collapsed'||(!saved&&window.matchMedia('(max-width: 900px)').matches));"
+        "btn.addEventListener('click',function(){set(!shell.classList.contains('sidebar-collapsed'));});})();\n"
+        "</script>"
+    )
+
+
 def build_chapter_page(
     book: str,
     lang: str,
@@ -1236,6 +1274,7 @@ def build_chapter_page(
     body_html: str,
     prev_ch: tuple[str, str] | None,
     next_ch: tuple[str, str] | None,
+    chapters: list[tuple[str, str]],
 ) -> str:
     book_title = BOOK_TITLES[book][lang]
     home_lbl = NAV_HOME_LABEL[lang]
@@ -1248,11 +1287,14 @@ def build_chapter_page(
         '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{html.escape(title)} — {html.escape(book_title)} — 夜半 Yeban</title>\n"
         '<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>\n'
-        '<body><main class="manual-page">\n'
+        '<body><div class="manual-shell">\n'
+        f'<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">{html.escape(CHAPTER_NAV_LABEL[lang])}</button>\n'
+        f"{sidebar_html(book, lang, chapters, stem)}\n"
+        '<main class="manual-page">\n'
         f'<nav class="manual-nav"><a href="/help/">{html.escape(home_lbl)}</a> · <a href="index.html">{html.escape(book_title)}</a> {lang_select_html()}</nav>\n'
         f"{body_html}\n"
         f'<nav class="manual-pager">{prev_html}{next_html}</nav>\n'
-        f"</main>{lang_switcher_script(lang, filename)}</body></html>\n"
+        f"</main></div>{sidebar_script()}{lang_switcher_script(lang, filename)}</body></html>\n"
     )
 
 
@@ -1267,12 +1309,15 @@ def build_index_page(book: str, lang: str, chapters: list[tuple[str, str]]) -> s
         '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{html.escape(book_title)} — 夜半 Yeban</title>\n"
         '<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/help/manual.css"></head>\n'
-        '<body><main class="manual-page">\n'
+        '<body><div class="manual-shell">\n'
+        f'<button class="manual-sidebar-toggle" id="manual-sidebar-toggle" type="button" aria-controls="manual-sidebar" aria-expanded="true">{html.escape(CHAPTER_NAV_LABEL[lang])}</button>\n'
+        f"{sidebar_html(book, lang, chapters, None)}\n"
+        '<main class="manual-page">\n'
         f'<nav class="manual-nav"><a href="/help/">{html.escape(home_lbl)}</a> {lang_select_html()}</nav>\n'
         f"<h1>{html.escape(book_title)}</h1>\n"
         f'<p><a href="/help/pdf/yeban-manual-{book}-{lang}.pdf">{html.escape(pdf_lbl)}</a></p>\n'
         f'<ol class="manual-toc">{toc_items}</ol>\n'
-        f"</main>{lang_switcher_script(lang, 'index.html')}</body></html>\n"
+        f"</main></div>{sidebar_script()}{lang_switcher_script(lang, 'index.html')}</body></html>\n"
     )
 
 
@@ -1344,7 +1389,7 @@ def build_all(manual_root: Path, help_root: Path) -> None:
                 body_html = convert_body(raw, available_pngs, lang, eq_labels)
                 prev_ch = toc_pairs[idx - 1] if idx > 0 else None
                 next_ch = toc_pairs[idx + 1] if idx + 1 < len(toc_pairs) else None
-                page = build_chapter_page(book, lang, stem, title, body_html, prev_ch, next_ch)
+                page = build_chapter_page(book, lang, stem, title, body_html, prev_ch, next_ch, toc_pairs)
                 (out_dir / f"{stem}.html").write_text(page, encoding="utf-8")
                 total_pages += 1
 
