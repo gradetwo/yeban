@@ -1,0 +1,115 @@
+\chapter{Hip-Hop et le mélange de rap}
+\label{chap:hiphop-rap-mixing}
+
+\classquote{鼓舞而节之，以尽其意。}{Huainanzi, ``Originating in the Way'' (《淮南子·原道训》)}{Traduction: ``Rousez le rythme et mesurez-le avec retenue, de sorte que l'intention est portée en plein.'' L'impact hip-hop vient non pas d'une orchestration dense, mais de laisser les tambours, 808 sous et voix chaque commande leur propre espace.}
+
+\section{Pourquoi hip-hop et rap méritent un chapitre dédié}
+
+Contrairement au mixage pop ou rock, qui consiste souvent à équilibrer par soustraction un arrangement complet d'instruments, le rap et le hip-hop modernes (boom-bap, trap, rap mélodique) reposent sur des parties extrêmement épurées : la voix principale, le kick et les basses 808, la caisse claire et le charleston, plus une ou deux couches mélodiques ou un sample. Précisément parce que les éléments sont peu nombreux, \textbf{tout choc de basses, toute voix étouffée ou sibilance agressive se remarque immédiatement}. Ce chapitre ramène les quatre piliers du mixage rap — la séparation kick/808, la voix au premier plan, la profondeur des ad-libs et l'écrêtage doux du bus principal — à des étapes concrètes dans Yeban.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.55cm, every node/.style={font=\small}]
+  \node[draw,rounded corners,fill=yebanboxbg,minimum width=3.4cm,minimum height=0.95cm,align=center] (sub) {Sub 30--90 Hz\\Mono 808 centre};
+  \node[draw,rounded corners,fill=yebanboxbg,minimum width=3.4cm,minimum height=0.95cm,align=center,right=0.6cm of sub] (kick) {Low-mid 60--150 Hz\\Kick transient punch};
+  \node[draw,rounded corners,fill=yebanwarnbg,minimum width=3.4cm,minimum height=0.95cm,align=center,right=0.6cm of kick] (vox) {Mid-high 1--5 kHz\\Dry up-front lead vocal};
+  \node[draw,rounded corners,fill=yebanboxbg,minimum width=5.4cm,minimum height=0.85cm,align=center,below=0.65cm of kick] (adlib) {Sides and depth: band-limited ad-libs + ping-pong delay / short reverb};
+  \draw[->,thick,yebanblue] (kick.west) -- node[above,font=\scriptsize]{duck / carve} (sub.east);
+  \draw[->,thick,yebanblue] (vox.south) -- (adlib.north east);
+\end{tikzpicture}
+\caption{Les bandes de fréquences principales et la répartition avant-plan et arrière-plan du mixage hip-hop et rap}
+\label{fig:hiphop-mix-map}
+\end{figure}
+
+\section{Deux façons principales de séparer kick et 808}
+
+L'erreur la plus fréquente dans le mixage rap est de laisser le kick et le 808 se heurter entre 50 et 90 Hz : les compteurs s'affolent dans le rouge alors que le son reste mou et sans force. Deux approches coexistent dans la pratique professionnelle :
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{p{0.20\textwidth}p{0.25\textwidth}p{0.24\textwidth}p{0.23\textwidth}}
+\toprule
+Approach & Advantage & Trade-off & Industry preference \\
+\midrule
+\textbf{Option A: Sidechain ducking 808 from kick} & Ducks the 808 by 3--5 dB only on the kick hit, keeping transient punch intact & Overly slow release causes obvious pumping & Default in modern trap and club rap \\
+\textbf{Option B: Band carving + envelope offset} & Gives kick the 60--100 Hz punch and 808 the 35--65 Hz floor, or nudges 808 attack slightly & Requires phase check and careful tuning across notes & Favoured in boom-bap and sustained sub grooves \\
+\bottomrule
+\end{tabular}
+\caption{Comparison of kick and 808 low-end separation methods}
+\end{table}
+
+\textbf{Étapes dans Yeban}:
+\begin{enumerate}
+\item Sur la piste 808, ouvrez la bande de canal, puis activez \textbf{mono-maker} pour ramener tout ce qui est sous 120 Hz en mono et concentrer la phase des basses.
+\item Si vous choisissez l'option A : placez un compresseur sur la piste 808, réglez une attaque rapide (environ 2 à 5 ms) et une libération courte (environ 40 à 80 ms), pour que l'attaque du kick perce d'abord avant que la tenue du 808 ne revienne.
+\item Pour que le 808 reste audible sur un téléphone ou une petite enceinte : ajoutez légèrement de la \textbf{saturation magnétique} ou de l'\textbf{écrêtage doux} sur la piste 808 pour faire ressortir les harmoniques de 150 à 400 Hz, puis atténuez légèrement les bas-médiums avec l'EQ sculptant à 3 bandes pour éviter que le son ne devienne boueux.
+\end{enumerate}
+
+\section{Voix rap au premier plan et espace ad-lib}
+
+La voix principale de rap doit rester \textbf{intelligible, au premier plan et bien calée sur le rythme}, sans être noyée dans une réverbération épaisse :
+\begin{enumerate}
+  \item \textbf{Nettoyage et modelage} : avec l'EQ sculptant à 3 bandes de Yeban, coupez le ronflement inutile sous 80 à 100 Hz ; si la voix est étouffée, atténuez doucement de 2 à 3 dB autour de 250 à 350 Hz ; si les sifflantes sont agressives, resserrez modérément entre 5 et 8 kHz.
+  \item \textbf{Contrôle de la dynamique} : le rap est rapide et les accents varient fortement ; réglez le compresseur de Yeban sur une attaque assez rapide (5 à 15 ms) et une libération moyenne-courte (50 à 100 ms), en maintenant la réduction de gain entre 4 et 6 dB, pour que les syllabes légères comme les syllabes accentuées restent bien calées à l'avant de l'accompagnement.
+  \item \textbf{Ad-libs et chœurs en retrait} : gardez la voix principale centrée et plutôt sèche, avec seulement un peu de réverbération courte ou de délai court ; écartez les pistes d'ad-lib à gauche et à droite, resserrez-les avec un passe-haut/passe-bas pour obtenir une bande « effet téléphone », puis envoyez-les au \textbf{délai ping-pong} ou au \textbf{Freeverb} de Yeban, pour obtenir un premier plan direct et un arrière-plan large.
+\end{enumerate}
+
+\section{Écrêtage doux du bus principal et sonorité sur les plateformes}
+
+Les transitoires de la batterie hip-hop sont très marqués : compter uniquement sur un limiteur dur risque d'écraser le kick. En fin de chaîne du bus principal de Yeban, commencez par un léger \textbf{écrêtage doux} pour raboter les pics transitoires isolés les plus aigus de 1 à 2 dB, puis vérifiez la sonorité globale et la compatibilité mono à l'aide de la mesure de sonorité d'exportation, pour garder à la fois du punch et l'absence de distorsion.
+
+\section{Analyse de morceaux de référence et conseils pratiques de mixeurs}
+
+\begin{itemize}
+\item \textbf{Kendrick Lamar, ``HUMBLE.''} : La voix est presque entièrement au premier plan et centrée, avec de très courtes réflexions de pièce à la place d'une grande réverbération, pour concentrer toute l'émotion sur l'articulation et la pulsation des temps forts ; un espace net est laissé entre le kick et les basses, ce qui donne un son percutant.
+\item \textbf{Travis Scott, ``SICKO MODE''} : À travers les changements de section, les basses 808 restent solidement centrées, tandis que les ad-libs et les harmonies d'ambiance sont projetés sur les côtés et au loin grâce à des délais et des filtres marqués, ce qui rend l'arrangement épuré extrêmement spatial.
+\item \textbf{Dr.\ Dre, ``Still D.R.E.''} : Une caisse claire nette et des lignes de basses propres sans traîne montrent comment un accompagnement rap minimal atteint une grande clarté grâce à des niveaux précis et à des bandes de fréquences laissées libres.
+\end{itemize}
+
+\begin{tipbox}
+\textbf{MixedByAli (Derek Ali) approach} (source : \emph{Sound On Sound} et \emph{Mix With The Masters}) : Placez d'abord la voix et la batterie au premier plan, comme la colonne vertébrale du morceau, puis laissez l'accompagnement s'effacer autour de la voix. Si la voix semble étouffée, vérifiez d'abord s'il y a un conflit avec l'accompagnement dans les zones 200--400 Hz et 2--4 kHz, plutôt que de simplement pousser le fader de la voix.\\
+\textbf{Dans Yeban} : mettez d'abord en solo la voix principale + la batterie + le 808 pour obtenir un équilibre brut solide, puis ouvrez les couches mélodiques une par une et soustrayez les fréquences en conflit avec l'EQ sculptant à 3 bandes.
+\end{tipbox}
+
+\begin{tipbox}
+\textbf{Alex Tumay approach} (source : interviews \emph{Pensado's Place} et \emph{Tape Op}) : En trap, le 808 ne doit pas reposer uniquement sur l'énergie fondamentale de 40 Hz, sinon les basses disparaissent sur les petits haut-parleurs. Une saturation modérée génère des harmoniques de bas-médiums, ce qui permet aux petites enceintes d'entendre le contour des basses et donne aux basses un son plus solide ; en même temps, filtrez et retardez les ad-libs pour les éloigner de la voix principale en profondeur.\\
+\textbf{Dans Yeban} : insérez la saturation magnétique de Yeban sur la piste 808 et ajustez finement la quantité de drive, puis créez une piste auxiliaire avec un délai ping-pong dédié à recevoir les envois d'ad-libs.
+\end{tipbox}
+
+\begin{tipbox}
+\textbf{Jaycen Joshua approach} (source : \emph{Pensado's Place} et \emph{Mix With The Masters}) : Pour un son moderne et compétitif sans perdre l'impact, l'essentiel est d'abord d'adoucir les pics avec un écrêtage doux sur la batterie et en amont du bus principal, puis de confier le tout au contrôle final de sonorité, afin d'éviter que le limiteur ne soit déclenché par un seul coup de kick et ne pompe tout le mélange.\\
+\textbf{Dans Yeban} : écrêtez légèrement de 1 à 2 dB les pics transitoires isolés avec l'écrêtage doux de Yeban sur la batterie ou le bus principal, puis vérifiez avec la mesure de sonorité d'exportation que les pics ne sont pas écrêtés.
+\end{tipbox}
+
+\section{Exercises}
+
+\begin{exercise}
+Créez dans Yeban une boucle rap de 8 mesures à 90--140 BPM (avec un kick, une caisse claire, un charleston, un 808, une voix principale et une piste d'ad-lib) :
+\begin{enumerate}
+\item Activez le mono-maker sur la piste 808 (tout ce qui est sous 120 Hz en mono), puis comparez les deux traitements des basses — « l'esquive par sidechain » et « la répartition par bandes » — et notez lequel convient le mieux à votre batterie.
+\item Nettoyez la voix principale avec un passe-haut et compressez-la de 4 à 6 dB pour la garder au premier plan ; écartez les ad-libs en stéréo et envoyez-les au délai ping-pong.
+\item Basculez en écoute mono pour vérifier que le kick, le 808 et la voix principale restent nets sans s'effondrer, puis exportez en WAV et réécoutez.
+\end{enumerate}
+\end{exercise}
+
+\section*{Further reading}
+\addcontentsline{toc}{section}{Further reading}
+\begin{itemize}
+\item \textbf{Wikipedia: Roland TR-808}: \url{https://en.wikipedia.org/wiki/Roland_TR-808}. Contexte sur le timbre de basse 808 et son rôle fondamental dans le hip-hop.
+\item \textbf{Wikipedia: Mixage audio (musique enregistrée)}: \url{https://en.wikipedia.org/wiki/Audio_mixing_(recorded_music)}. Aperçu du flux de signal multipiste et du traitement des bus.
+\item \textbf{Wikipedia: compression de la dynamique}: \url{https://en.wikipedia.org/wiki/Dynamic_range_compression}. Explique l'attaque, la libération et le comportement de la chaîne latérale sur la batterie et les transitoires vocaux.
+\end{itemize}
+
+\section{Mappage thématique de l'aide}
+
+\begin{helpmapping}
+\begin{tabular}{ll}
+\toprule
+Section & Help anchor \\
+\midrule
+Two mainstream ways to separate kick and 808 & \texttt{mixing-hiphop-808-kick} \\
+Up-front rap vocals and ad-lib space & \texttt{mixing-hiphop-vocal-adlib} \\
+Bus soft clipping and loudness translation & \texttt{mixing-hiphop-clipping-loudness} \\
+\bottomrule
+\end{tabular}
+\end{helpmapping}
