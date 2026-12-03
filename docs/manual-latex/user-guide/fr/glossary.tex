@@ -1,0 +1,69 @@
+% Guide utilisateur de Yeban — Glossaire (français)
+
+\section*{Glossaire}
+\addcontentsline{toc}{section}{Glossaire}
+
+\begin{description}
+  \item[projet] Le fichier de travail, extension \texttt{.yeban} ; un conteneur qui regroupe pistes, clips, notes, chaînes d'appareils et ressources utilisées. 工程。
+  \item[pool d'assets] La collection d'échantillons et de matériaux intégrée au projet, adressée par hachage de contenu ; elle accompagne le projet lors de l'enregistrement et de l'exportation. 资产池。
+  \item[hachage d'asset] L'identité SHA-256 d'un asset dans le pool. 资产哈希。
+  \item[piste] Une ligne / un chemin dans la zone d'arrangement, qui porte des clips et une chaîne d'appareils. 轨道。
+  \item[bus principal] La piste spéciale vers laquelle toutes les pistes sont sommées ; elle ne produit aucun fichier lors de l'exportation par stems, mais elle est nommée dans la liste des éléments ignorés. 主总线。
+  \item[clip] Un segment de notes MIDI ou d'audio sur la timeline. 片段。
+  \item[rouleau de piano] Un éditeur de notes MIDI avec le temps en abscisse et la hauteur en ordonnée. 钢琴卷帘。
+  \item[note] Un événement MIDI dans le rouleau, avec hauteur, vélocité et temps de début et de fin. 音符。
+  \item[vélocité] La valeur d'intensité d'une note. 力度。
+  \item[quantification] Le fait d'aimanter le timing des notes sur la grille. 量化。
+  \item[édition pas à pas] La saisie des notes une par une, à pas fixe. 步进编辑。
+  \item[tête de lecture] Le curseur temporel qui indique la position actuelle de lecture ou d'édition. 播放头。
+  \item[barre de transport] La barre supérieure avec les contrôles de lecture/pause, d'arrêt, de retour au début, de boucle, de métronome et de tempo. 走带栏。
+  \item[boucle] La lecture répétée d'une plage donnée ; touche C. 循环。
+  \item[métronome et décompte] Un repère rythmique donné avant l'enregistrement. 节拍器与预备拍。
+  \item[tempo] La vitesse de lecture exprimée en BPM. 速度。
+  \item[signature rythmique] Le nombre de temps par mesure et la valeur du temps. 拍号。
+  \item[mesure] Une unité de temps définie par la signature rythmique. 小节。
+  \item[zone d'arrangement] La zone de travail centrale, avec les pistes en lignes et le temps en colonnes. 编曲区。
+  \item[espace de travail] L'une des quatre dispositions — Vue d'ensemble, Lancement live, Arrangement linéaire et Console de mixage — basculables avec les touches numériques 1 à 4. 工作区。
+  \item[inspecteur] Le volet supérieur gauche, qui affiche la tranche de console et les paramètres d'appareils de la piste sélectionnée ; I l'affiche ou le masque. 检查器。
+  \item[bibliothèque de sons] Le volet inférieur gauche, pour parcourir les presets et les bibliothèques SFZ. 音色库。
+  \item[chaîne d'appareils] La séquence d'instruments et d'effets sur une piste ; elle se consulte et se modifie dans le rack d'appareils (F9). 设备链。
+  \item[instrument] Un appareil qui produit du son, comme un synthétiseur, un instrument échantillonné ou un instrument en plug-in. 乐器。
+  \item[effet] Un appareil qui transforme un son existant, comme un filtre, une réverbération ou un compresseur. 效果器。
+  \item[synthétiseur] Un moteur sonore construit à partir d'oscillateurs, de filtres, d'enveloppes, de LFO et de modules similaires. 合成器。
+  \item[oscillateur] Un module de synthétiseur qui génère une forme d'onde de base. 振荡器。
+  \item[filtre] Un module de synthétiseur qui façonne le spectre. 滤波器。
+  \item[enveloppe] Un contour de paramètre dans le temps, par exemple une enveloppe d'amplitude. 包络。
+  \item[LFO] Un oscillateur basse fréquence utilisé pour le vibrato, le balayage de filtre et d'autres modulations périodiques. 低频振荡器。
+  \item[matrice de modulation] Une table de routage qui relie les sources de modulation aux paramètres cibles. 调制矩阵。
+  \item[preset] Une combinaison de paramètres d'appareils enregistrable et rechargeable. 预设。
+  \item[SFZ] Un format de description d'instrument échantillonné ; Yeban peut charger des fichiers SFZ. SFZ。
+  \item[JSFX / ysfx] Un format d'effet audio scripté ; l'interface graphique de Yeban peut injecter un fichier \texttt{.jsfx} pour qu'ysfx le rende. JSFX / ysfx。
+  \item[plug-in] Un module externe d'instrument ou d'effet. 插件。
+  \item[console de mixage] Un onglet inférieur avec une tranche de console par piste ; ouvert avec X / F8. 混音控制台。
+  \item[tranche de console] Les contrôles de volume, de panoramique, d'inserts et de sends pour un chemin dans la console. 通道条。
+  \item[chaîne d'inserts] Des effets placés en série sur le chemin du signal d'un canal. 插入链。
+  \item[send] Une copie du signal d'un chemin routée vers un bus. 发送。
+  \item[bus] Un chemin qui reçoit et somme plusieurs sends. 总线。
+  \item[régie d'écoute] Un panneau à droite avec l'écoute principale et les lectures de sonie ; F4 l'affiche ou le masque. 监听控制室。
+  \item[muet / solo] Les deux commutateurs d'en-tête de piste : couper le son de la piste / n'écouter que cette piste. 静音 / 独奏。
+  \item[automatisation] Une courbe de paramètre enregistrée et rejouée dans le temps ; Cmd/Ctrl+Maj+A affiche les voies d'automatisation. 自动化。
+  \item[matrice de lancement de clips] Une vue Session qui déclenche des clips depuis une grille ; Tab / F5 permet de basculer. Clip 激发矩阵。
+  \item[Time Machine] Un panneau qui dessine la chaîne de commits d'annulation sous forme de graphe et revient à n'importe quelle version. 时光机。
+  \item[graphe d'historique] Le graphe orienté acyclique formé par chaque commit d'édition. 提交图谱。
+  \item[journal des opérations] Le journal dans lequel Yeban consigne chaque édition sous forme d'opération ajoutée. 操作日志。
+  \item[fondu entrant / fondu sortant] Un changement graduel de gain au début / à la fin d'un clip. 淡入 / 淡出。
+  \item[fondu enchaîné] Une transition de gain sur le chevauchement de deux clips adjacents. 交叉淡化。
+  \item[stems] Des fichiers audio exportés, un par piste. 分轨。
+  \item[export WAV] L'exportation du mixage complet du projet sous forme de fichier WAV. WAV 导出。
+  \item[archivage de projet] L'empaquetage d'un projet avec les matériaux dont il a besoin. 工程打包。
+  \item[modèle] Un squelette de projet réutilisable, pour créer un projet à partir d'un modèle ou enregistrer un projet comme modèle. 模板。
+  \item[projets récents] La liste des projets ouverts récemment, enregistrée localement. 最近工程。
+  \item[MissingSample] Un échantillon référencé par SFZ mais absent du pool d'assets ; il est enregistré, la piste est ignorée et l'enregistrement continue. 缺失样本。
+  \item[reçu] La synthèse des mesures produite après une opération, par exemple un reçu d'exportation de stems. 回执。
+  \item[critère de test] Un élément de vérification automatisé et vérifiable par assertion. 判据。
+  \item[TUI] Le point d'entrée de l'interface utilisateur en terminal. TUI。
+  \item[CLI] Le point d'entrée en ligne de commande, par exemple \texttt{yeban-app --open X.yeban --export-stems stems/}. CLI。
+  \item[MCP] Le point d'entrée du protocole de contexte de modèle, qui expose l'ensemble d'outils \texttt{yeban_*} de Yeban. MCP。
+  \item[ULID] Une représentation d'identifiant unique triable, utilisée pour les entités. ULID。
+  \item[sujet d'aide] Une ancre de sujet d'aide nommée en anglais minuscule avec des traits d'union ; la plupart des sujets ne sont actuellement disponibles qu'en dehors de l'application. 帮助主题。
+\end{description}

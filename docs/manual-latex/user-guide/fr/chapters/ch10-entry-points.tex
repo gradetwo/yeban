@@ -1,0 +1,144 @@
+% Yeban User Guide — Chapter 10: Terminal and Automation Entry Points (English)
+% T-DOC-001 chapter-by-chapter delivery, written ahead of the CH10 task.
+% Sources: README.md, docs/README.md, docs/tool-availability.md,
+% presence of crates/yeban-tui, cli.rs switches. Tool counts are never hand-copied.
+
+\chapter{Points d'entrée des terminaux et de l'automatisation}
+\label{ch:entry-points}
+
+\classquote{天下同归而殊涂，一致而百虑。}{Book of Changes, “Appended Judgments II” (《周易·系辞下》)}{Traduction: Tout sous le ciel revient à une extrémité bien que les routes diffèrent; tous atteignent un but bien que les pensées sont nombreuses.}
+
+
+
+
+
+Le même projet peut être exécuté par trois points d'entrée : l'interface graphique de bureau,
+terminal TUI et la ligne de commande CLI, plus une surface d'outil MCP pour les agents d'IA. Ils
+partager un modèle de projet et backend, donc ils font le même travail avec différents
+styles d'interaction. Ce chapitre donne une section chacun et indique quand utiliser lequel.
+
+\section{TUI}
+
+Yeban fournit un point d'entrée d'interface utilisateur terminal (TUI), avec source dans
+\texttt{crates/yeban-tui}. Il sert les configurations sans un bureau graphique, ou les utilisateurs qui
+préfèrent travailler dans un terminal, sans ouvrir une fenêtre; les panneaux et les touches en fait
+les offres sont documentées par l'aide propre de ce point d'entrée, non-copié à la main ici où ils
+Ça pourrait être une impasse.
+
+\begin{table}[htbp]
+\centering
+\caption{À quoi convient chaque point d'entrée}
+\label{tab:ch10-entry-compare}
+\begin{tabular}{ll}
+\hline
+Entry & Best for \\
+\hline
+Desktop GUI & Everyday arranging, notes, mixing, visual feedback \\
+TUI & Terminal environments, no graphical desktop, remote shells \\
+CLI & Batch work, scripts, export, CI \\
+MCP & AI agents editing and querying through tool calls \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{CLI}
+
+\subsection{Lisez l'aide d'abord}
+
+La liste complète des commutateurs et les codes de sortie proviennent de \texttt{yeban-app --help}; cette
+chapitre est un guide, pas un remplacement. Entrées communes:
+
+\begin{description}
+  \item[\texttt{--open <path>}] Ouvrir directement un projet donné (GUI ou lot).
+  \item[\texttt{--export-wav}] Exporter le mélange complet; couple avec \texttt{--loudness-target} et \texttt{--true-peak-ceiling} pour la maîtrise. Une cible inaccessible échoue fort plutôt qu'en silence.
+  \item[\texttt{--export-stems <dir>}] Exporter les tiges avec le même moteur que l'outil MCP; les commutateurs de sélection des pistes peuvent limiter les pistes nommées.
+  \item[\texttt{--apply-ops}] Commit un fichier d'opérations d'édition en un seul lot.
+  \item[\texttt{--export-song-overview}] Exporter l'ensemble de la chanson (énergie/fréquence/densité/émotion avec un résumé d'anomalie).
+  \item[\texttt{--print-shortcuts}] Imprimer la table de politique de raccourci (la même source que l'aide de l'interface graphique) $\to$ Raccourcis).
+  \item[\texttt{--headless}] Exécuter sur une machine sans affichage.
+\end{description}
+
+\subsection{Connaître les portes des caractéristiques}
+
+Certains commutateurs sont équipés de fonctions de construction. Dans une construction par défaut, le MCP
+\texttt{in-process-mcp} est sur — mais "compilé dans" n'est pas "écoute": à l'exécution vous
+besoin \texttt{--enable-mcp-http} ou la variable environnementale
+\texttt{YEBAN\_MCP\_HTTP=1}. Avec \texttt{--no-default-features}, appeler une barrière
+switch produit une erreur d'utilisation nommant la fonction (code de sortie 2), jamais un silence ignorer.
+Exportations expérimentales telles que \texttt{--export-als} et \texttt{--export-logic} sont éteints
+par défaut et compiler uniquement sur demande.
+
+\section{MCP}
+
+\subsection{Deux formulaires, un registre}
+
+MCP a deux formulaires partageant un seul \texttt{TOOLS} registre et le même domaine
+mise en œuvre:
+
+\begin{description}
+  \item[Form A (library form)] En cours de préparation par \texttt{yeban-app}, pour un agent AI travaillant sur un DAW en cours d'exécution; le transport est loopback HTTP (\textbf{seulement} \texttt{127.0.0.1}) ou des appels directs en cours de traitement.
+  \item[Form B (binary form)] Une seule \texttt{yeban-mcp} binaire sur stdio pour le travail en lot sans interface graphique.
+\end{description}
+
+L'écoute réseau ne relie que l'adresse loopback, jamais \texttt{0.0.0.0} — une sécurité
+ligne rouge. \texttt{yeban-mcp}propres \texttt{mcp-http} n'est jamais dans ses fonctionnalités par défaut;
+Seul l'hôte peut l'activer.
+
+\screenshot{ch10-mcp-modes}{Les deux formulaires MCP : montage in-app sur loopback HTTP, binaire autonome sur stdio}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=1.2cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=2.4cm, minimum height=0.9cm}]
+  \node[box] (a) {One TOOLS registry};
+  \node[box, below left=of a] (b) {Form A: in-app mount};
+  \node[box, below right=of a] (c) {Form B: standalone binary};
+  \node[box, below=of b] (d) {Loopback HTTP 127.0.0.1};
+  \node[box, below=of c] (e) {stdio batch};
+  \draw[->] (a)--(b); \draw[->] (a)--(c); \draw[->] (b)--(d); \draw[->] (c)--(e);
+\end{tikzpicture}
+\caption{Les deux formulaires MCP partagent un registre; l'écoute réseau ne relie que le loopback}
+\label{fig:ch10-mcp-forms}
+\end{figure}
+
+\subsection{Ne faites pas confiance au nombre d'outils copiés à la main}
+
+Le nombre d'outils doit être lu en direct à partir des trois constantes suivantes:
+\path{crates/yeban-mcp/src/tools.rs} et l'enum en
+\path{schemas/mcp-tools.schema.json}: nombres dans la documentation sont restés inexistants
+plusieurs fois et les vieux manuels ne sont pas d'accord. Ce chapitre donne délibérément
+Pas de numéro concret.
+
+Certains outils dépendent d'un fournisseur injecté par l'hôte (p. ex.\ un chant SVS externe
+service). Le formulaire B n'a pas d'injecteur, donc appeler un tel outil renvoie le
+\texttt{providerUnavailable} le contrat plutôt que de faire semblant de succès.
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections of this chapter $\to$ help topics (outside the app)}
+\label{tab:ch10-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+TUI & \texttt{entry-tui} \\
+CLI : aide d'abord / commutateurs courants & \texttt{entry-cli-switches} \\
+CLI : portes des fonctionnalités & \texttt{entry-cli-features} \\
+MCP : deux formulaires & \texttt{entry-mcp-forms} \\
+MCP : nombre d'outils et fournisseurs & \texttt{entry-mcp-tools} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Choisissez la bonne entrée pour la situation, connaissez les commutateurs CLI communs et les portes de fonction, et expliquez que les deux formulaires MCP partagent un registre tandis que l'écoute réseau ne relie que loopback.
+
+\begin{exercise}
+Utilisation \texttt{yeban-app --help} pour trouver le slot-export exact, l'exportation provient à la fois de l'interface graphique et de la CLI pour le même projet et comparer les recettes; exécuter \texttt{yeban-app --print-shortcuts} contre le panel de l'IGU; enfin confirmer que sans \texttt{--enable-mcp-http} le port HTTP de MCP n'écoute pas.
+\end{exercise}
+
+\section*{Further Reading}
+\begin{itemize}
+  \item \url{https://clig.dev/} — Command Line Interface Guidelines : principes généraux de conception des interfaces en ligne de commande, pour compléter la lecture des commutateurs CLI, des codes de sortie et des textes d'aide.
+\end{itemize}

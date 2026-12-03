@@ -1,0 +1,134 @@
+% Yeban User Guide — Chapitre 11 : Dépannage (français)
+% T-DOC-001, livraison chapitre par chapitre (chapitre 11, dernier chapitre du plan).
+% Sources : chapitres du manuel docs/manual, discipline d'exécution AGENTS.md, seuil de mémoire T-FIX-196,
+% entrées d'appareils / diagnostic dans app.slint.
+
+\chapter{Dépannage}
+\label{ch:troubleshooting}
+
+\classquote{人谁无过？过而能改，善莫大焉。}{Zuo Zhuan, 2nd year of Duke Xuan (《左传·宣公二年》)}{Traduction: Qui parmi nous n'a aucun défaut? Les erreurs ne sont pas la fin : suivez les indices, corrigez la cause, et le projet avance.}
+
+
+
+
+
+Ce chapitre est organisé par symptôme : d'abord ce que vous voyez, puis ce qu'il faut
+exclure, un élément à la fois. Chaque section va de la cause la plus probable et la plus
+facile à vérifier vers les niveaux du projet et du périphérique ; ne changez qu'une chose
+à la fois et écoutez après chaque changement. Une règle de conduite : Yeban consigne les
+faits essentiels dans les reçus et la barre de statut — ne concluez pas sur la seule
+impression que « ça a l'air normal ».
+
+\section{Pas de son}
+
+Travaillez dans l'ordre, en ne changeant qu'une chose par étape et en écoutant après chaque étape :
+
+\begin{enumerate}
+  \item \textbf{Transport et tête de jeu} : la lecture est-elle réellement en cours ? Appuyez sur Espace et regardez si la tête de jeu avance ; Maj + Espace reprend depuis le curseur.
+  \item \textbf{La sourdine / le solo} : la sourdine ou le solo sont-ils activés sur l'en-tête de piste ou dans la console de mixage ? Si une autre piste est en solo, la piste actuelle est silencieuse par conception.
+  \item \textbf{Fader et panoramique} : le fader de piste ou le fader master est-il tout en bas ? « Mixage $\to$ Remettre le fader master à 0 dB » remet le fader master à zéro en une seule action.
+  \item \textbf{Chaîne de périphériques} : l'instrument est-il chargé ? Un effet est-il contourné ? Un périphérique contourné n'est pas un périphérique supprimé.
+  \item \textbf{Clips et fondus} : y a-t-il un clip sous la tête de jeu ? A-t-il été rogné jusqu'à ne plus contenir que du silence, ou ses fondus d'entrée et de sortie avalent-ils tout le segment ?
+  \item \textbf{Les matériaux sont-ils en place ?} : un échantillon intégré manquant est consigné comme MissingSample et la piste est ignorée (l'enregistrement réussit quand même). Vérifiez dans le pool d'actifs si l'audio utilisé s'y trouve ; les chemins SFZ relatifs dépendent du répertoire du projet — un projet ouvert depuis un fichier utilise le répertoire réel, tandis qu'un nouveau projet non enregistré utilise un chemin de substitution sous le répertoire de sortie, qui fait échouer la résolution des échantillons conservés uniquement à côté du fichier du projet.
+  \item \textbf{Régie d'écoute} : la régie d'écoute affiche-t-elle un niveau ? S'il y a du niveau mais que vous n'entendez rien, le problème est dans le périphérique de sortie ; s'il n'y a pas de niveau, le problème est du côté du projet.
+\end{enumerate}
+
+\screenshot{ch11-silence-checklist}{La liste de contrôle du silence telle qu'elle apparaît dans le panneau d'aide}
+
+\section{Périphériques et pilotes}
+
+\subsection{Périphérique d'entrée et niveau}
+
+« Paramètres $\to$ Audio... » propose le choix du périphérique d'entrée et le « Niveau d'entrée »
+(affiché en temps réel pendant que le panneau est ouvert) : vérifiez que le signal arrive avant
+d'enregistrer. Le chemin d'enregistrement utilise la même fréquence d'échantillonnage que le projet
+(48 kHz par défaut) ; après un changement de périphérique, l'enregistrement suivant utilise le nouveau.
+
+\subsection{Sortie et latence}
+
+Si vous n'entendez rien alors que les niveaux côté projet sont normaux, vérifiez le périphérique
+de sortie système et la lecture du bus principal dans la régie d'écoute. Yeban vise une faible
+latence et le déterminisme, et gère en interne la compensation des délais des plug-ins ; pour les
+cas sensibles à la latence, vérifiez d'abord les réglages du tampon du périphérique plutôt que de
+chercher des interrupteurs dans l'interface.
+
+\subsection{Valeurs sûres par défaut}
+
+Les services d'écoute réseau (MCP HTTP) ne se lient qu'à l'adresse de loopback \texttt{127.0.0.1},
+jamais à \texttt{0.0.0.0} ; la build par défaut n'écoute rien du tout, sauf si vous passez explicitement
+\texttt{--enable-mcp-http} ou définissez \texttt{YEBAN\_MCP\_HTTP=1}. Si vous pensez que « MCP ne se
+connecte pas » et que vous êtes tenté d'ouvrir l'écoute, vérifiez d'abord ce commutateur d'exécution —
+ne changez pas l'adresse de liaison.
+
+\section{Un projet ne s'ouvre pas}
+
+\begin{enumerate}
+  \item \textbf{Vérifiez le fichier lui-même} : \texttt{.yeban} est le seul format de projet. L'enregistrement est atomique : une coupure de courant en pleine écriture laisse généralement la version complète précédente plutôt qu'un demi-fichier ; essayez une sauvegarde si vous en avez une.
+  \item \textbf{Utilisez la bonne entrée} : « Fichier $\to$ Ouvrir / restaurer le projet... » ou \texttt{yeban-app --open <chemin>} ; la catégorie « Récemment ouverts » dans la navigation de gauche du sélecteur de démarrage (une catégorie, pas un onglet) vous ramène aussi à votre travail précédent.
+  \item \textbf{Les actifs suivent-ils ?} : le projet référence les matériaux du pool par hachage de contenu. Si vous n'avez copié que le fichier \texttt{.yeban} et perdu les matériaux référencés, le projet s'ouvre mais les pistes concernées sont silencieuses — ce n'est pas un projet qui refuse de s'ouvrir.
+  \item \textbf{Exportez un paquet de diagnostic} : « Diagnostic $\to$ Exporter le pack de diagnostic du projet » produit un paquet de diagnostic (pas l'audio du morceau). Le joindre quand vous demandez de l'aide est bien plus utile qu'une vague description du phénomène.
+  \item \textbf{Consignez fidèlement les erreurs} : si l'application donne un code d'erreur ou une liste d'éléments manquants, notez le texte original ; ne remplacez pas une mesure réelle par « ça a l'air d'être le même problème que la dernière fois ».
+\end{enumerate}
+
+\section{Performances et seuils de mémoire}
+
+\subsection{Connaître le seuil}
+
+La cible de test de l'application est lourde : sur une machine de 8 Go, la build et les tests de
+\texttt{yeban-app} ont déjà été observés en manque de mémoire (consigné dans
+\texttt{docs/ledger/T-FIX-940-piano-roll-ui-sim.md}) ; la vérification côté application demande donc
+en pratique au moins 8 Go de mémoire. En dessous, les tickets côté application ne peuvent être que
+des modifications statiques — ne prétendez pas avoir exécuté les tests. Les durées exactes et la
+mémoire de pointe varient selon la machine et la version de la chaîne d'outils ; ce chapitre ne fige
+donc plus ce genre de chiffres.
+
+\subsection{L'ensemble minimal de vérifications quand les ressources sont limitées}
+
+Quand la mémoire est insuffisante, adoptez le plus petit ensemble de vérifications que vous pouvez
+réellement mener à bien : \texttt{cargo fmt --check}, \texttt{cargo check --all-targets} et le clippy
+de la crate cible ; consignez honnêtement ce qui n'a pas pu tourner dans le reçu sous la forme
+\texttt{not\_run} en indiquant la raison, et laissez la CI le relancer sur une machine plus puissante.
+Pour alléger la build, utilisez \texttt{cargo build --profile release-small -p yeban-app} ; sur une
+machine sans écran, ajoutez \texttt{--headless}.
+
+\subsection{Seul le verdict de la CI compte.}
+
+Un feu vert local n'est qu'une référence ; le verdict final appartient à la CI. Un verdict non lu
+compte comme en attente, jamais comme « passé ». Évitez aussi de prendre un « succès » global pour la
+preuve que les assertions de la cible ont vraiment été exécutées — confirmez que le travail a bien
+été exécuté (durée non nulle) et que son journal contient des lignes de résultats de tests.
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections of this chapter $\to$ help topics (outside the app)}
+\label{tab:ch11-help}
+\begin{tabular}{ll}
+\hline
+Section & Help topic \\
+\hline
+Pas de son & \texttt{troubleshoot-silence} \\
+Périphériques et pilotes & \texttt{troubleshoot-devices} \\
+Un projet ne s'ouvre pas & \texttt{troubleshoot-project-open} \\
+Performances et seuils de mémoire & \texttt{troubleshoot-performance} \\
+Vérification minimale et verdict de la CI & \texttt{troubleshoot-verification} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Éliminez les problèmes symptôme par symptôme — absence de son, périphériques, projet qui ne s'ouvre pas —, connaissez le seuil de mémoire de 8 Go et l'ensemble minimal de vérifications quand les ressources sont insuffisantes, et comprenez que le verdict de la CI est définitif.
+
+\begin{exercise}
+Reproduisez une « absence de son » : mettez une piste en sourdine puis retirez la sourdine,
+contournez puis restaurez un effet, écoutez après chaque étape et dites quelle étape a
+rétabli le son ; exportez ensuite un paquet de diagnostic et confirmez qu'il s'agit d'un
+fichier de diagnostic et non de l'audio du morceau ; enfin, exécutez l'ensemble minimal
+de vérifications dans un environnement à faible mémoire et consignez honnêtement les
+éléments impossibles à exécuter comme \texttt{not\_run}.
+\end{exercise}
+
+\section*{Further Reading}
+\begin{itemize}
+  \item \url{https://manual.audacityteam.org/man/faq.html} — FAQ d'Audacity : questions-réponses de dépannage sur l'absence de son, les périphériques et les formats, qui complètent l'ordre de vérification général des pannes audio.
+\end{itemize}
