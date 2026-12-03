@@ -131,8 +131,13 @@
 - `user-guide/ch11-silence-checklist` — blocked：无对应帮助章节/静音检查清单界面
 - `instruments/device-rack-plugin-instrument` — blocked：`905f79a` 实机扫描标准 VST3 根 0 个候选、0 个可用；`Documents\tfix199-fake-common` 仅有 17 B 测试假件，不能装载出设备卡上的插件乐器名/延迟
 - `instruments/sfz-load-report` — blocked：`905f79a` 的 `module-receipt-line` 只有单行人话摘要（装载音源 完成/没做成 + 缺样本/include），不显示 regions、样本来源与 probe 帧数/能量，也没有展开面板；完整字段仅在结构化 `module-status`/日志
+<<<<<<< ours
 - `mixing/bus-aux-send` — done：总线发送条活界面重拍（T-FIX-2005129）
 - `mixing/send-aux-reverb` — done：发送混响活界面重拍（T-FIX-2005129）
+=======
+- `mixing/bus-aux-send` — blocked：旧理由（发送条在 if false 兼容块）已不成立——`4f4f31f04` 起「发送」区活在 `ui/lower_dock.slint`（devices/stacked 页首项，`dock_send_panel`）并经 `app.slint` 的 `UnifiedLowerDock` 实例化；nightly 实物件 `c2f84465` 早于该提交 124 个提交，故在该件上不可拍。原交付已在含该 UI 的开发构建上以 1920×1080 实拍到发送区，但图形证据只能留在 Windows 盒（跨环境无法入库），待含该提交的 nightly 重拍入库
+- `mixing/send-aux-reverb` — blocked：同上——「+ 辅助返回」「新建发送」与发送行同在该活面板，源码可达、现有 nightly 不可拍；原交付在开发构建上已实拍「发送 → Aux 1」且 Aux 1 装 Reverb 的整窗帧，同样因跨环境无法入库，待含该提交的 nightly 重拍入库
+>>>>>>> theirs
 
 编译时 `\screenshot` 对缺失图输出 `!! yeban-manual: MISSING SCREENSHOT` 与 `PackageWarning`，并保留灰框占位；不复制其他图充数。
 
