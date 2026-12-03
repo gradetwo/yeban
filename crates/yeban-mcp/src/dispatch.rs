@@ -761,6 +761,20 @@ fn wrap_mcp_call_result(value: Value, tool_name: &str) -> Value {
         Value::Array(vec![serde_json::json!({ "type": "text", "text": summary })]),
     );
     map.insert("isError".to_owned(), Value::Bool(is_error));
+    if is_error {
+        // 失败回执的 `data` 同样顶置：老调用方读 `status` / `data`，成功分支
+        // 的读数在顶层 `data`；失败时读数只放在 `error.data` 里，同一份读数
+        // 就读不到（T-FIX-1150 缺口：渲染失败回执的 pending 读数只能从
+        // `error.data` 读，而判据与老调用方都读顶层 `data`）。`error.data`
+        // 本身不动，只是多一份同一对象的顶层镜像。
+        if let Some(data) = value
+            .get("error")
+            .and_then(|error| error.get("data"))
+            .cloned()
+        {
+            map.insert("data".to_owned(), data);
+        }
+    }
     if !is_error {
         // T-FIX-1916：探索型工具的标准字段必须是完整 data；其余工具保持紧凑投影。
         let structured = if carries_full_data(tool_name) {

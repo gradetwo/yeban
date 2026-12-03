@@ -6927,18 +6927,22 @@ fn plan_render_master(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let request = render::validate_with_sample_rate(&call.arguments, Some(project.sample_rate()))?;
     // 资产字节的唯一来源是会话 CAS 池（`assets/{sha256}`）；`Domain` 自己实现
     // `render::AssetStore`，因此渲染层不需要认识 `Domain` 的任何内部结构。
-    let mut artifact = render::build(project, project_path, &request, domain.now_ms(), domain)?;
+    let mut artifact = render::build(project, project_path, &request, domain.now_ms(), domain)
+        .map_err(|fault| attach_render_pending(domain, fault))?;
     // ⭐ `ADR-0020`：逐轨贡献是 `1 + N` 次**额外**渲染（不是 `build` 的一部分），
     // 因此只在这里按需追加；缺省 `false` 时一位都不多渲染。
     if request.contributions {
-        artifact.contributions = Some(render::track_contributions(
-            project,
-            project_path,
-            &artifact,
-            &request,
-            domain.now_ms(),
-            domain,
-        )?);
+        artifact.contributions = Some(
+            render::track_contributions(
+                project,
+                project_path,
+                &artifact,
+                &request,
+                domain.now_ms(),
+                domain,
+            )
+            .map_err(|fault| attach_render_pending(domain, fault))?,
+        );
     }
     Ok(Plan::RenderMaster {
         artifact: Box::new(artifact),
@@ -9633,6 +9637,49 @@ fn render_pending_attachment(domain: &Domain) -> Option<Value> {
             "arguments": {"proposalId": first_id},
         },
     }))
+}
+
+/// 渲染失败回执同样带未合并提案读数（T-FIX-1150 的缺口）。
+///
+/// 成功路径由 `apply_render` + [`render_pending_attachment`] 挂附件；失败时
+/// `plan` 根本到不了 `apply`，`RENDER_FAILED` 的 `error.data` 里只有失败
+/// 本身的原因。调用方在最需要知道"还有未保存提案"的失败时刻看不到计数。
+/// 因此在 `plan_render_master` 的失败出口上同样挂附件，与成功路径同口径：
+/// `pendingProposals` + `warnings` 里压一条 `pendingProposals` 警告；
+/// 只有主分支无可闻内容（`blocking`）时才把 `nextStep` 换成合并入口——
+/// 其它失败原因（缺资产、响度未达标……）的 `nextStep` 仍指向本次失败的
+/// 纠正动作，不被合并入口盖掉。
+fn attach_render_pending(domain: &Domain, fault: Fault) -> Fault {
+    let Some(pending) = render_pending_attachment(domain) else {
+        return fault;
+    };
+    let Fault::Domain {
+        code,
+        message,
+        data,
+    } = fault
+    else {
+        return fault;
+    };
+    let mut data = data.unwrap_or_else(|| serde_json::json!({}));
+    if let Value::Object(map) = &mut data {
+        map.insert(
+            "pendingProposals".to_owned(),
+            pending["pendingProposals"].clone(),
+        );
+        let warning = pending["warning"].clone();
+        let blocking = warning["blocking"].as_bool().unwrap_or(false);
+        let warnings = map
+            .entry("warnings".to_owned())
+            .or_insert_with(|| Value::Array(Vec::new()));
+        if let Value::Array(warnings) = warnings {
+            warnings.push(warning);
+        }
+        if blocking {
+            map.insert("nextStep".to_owned(), pending["nextStep"].clone());
+        }
+    }
+    Fault::domain_with_data(code, message, data)
 }
 
 /// ⭐ T-FIX-986：渲染 / 母带 SFZ / 录音三路导出共用的落盘＋回执口径。
