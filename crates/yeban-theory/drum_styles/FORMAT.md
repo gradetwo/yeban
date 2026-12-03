@@ -116,6 +116,7 @@ themselves, nothing is silently dropped):
 - Lane-chain parameters are not automatable in v1.
 
 Factory opt-ins: lane chains now ship in 17 of the 23 factory presets
+Factory opt-ins: lane chains now ship in 17 of the 22 factory presets
 (all but edm, techno and kpop). The original three were house (hats 42+46,
 hat EQ), trap (closed hat 42, hat EQ) and lofi (kick 36, darkening EQ);
 the acoustic presets carry per-piece chains matched to their mic
@@ -129,7 +130,9 @@ copied between styles): electronic styles place per-voice pans in the
 synth parameter table (kick / snare / 808 always dead centre; trap and
 drill spread a wide percussion field, phonk's cowbell leads at -0.40,
 house keeps its clap dead centre with hats/ride right, techno stays
-narrow within +/-0.25, lofi near-mono within +/-0.18). Acoustic styles
+narrow within +/-0.25, lofi near-mono within +/-0.18, speed-garage
+leads its shuffle from the right shaker (+0.42) with the clap held left
+(-0.18) against the two-step backbeat). Acoustic styles
 place group pans in `lane_chains[].chain.pan`; their kick/snare groups
 carry no pan (centre, no override). Jazz's ride group leads right
 (+0.45), rock is the widest acoustic kit (hats +0.30, shaker +0.15),

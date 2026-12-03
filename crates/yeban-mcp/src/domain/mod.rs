@@ -5851,7 +5851,7 @@ fn ensure_default_drum_kit_readable(
 
 /// `yeban_generate_drum_pattern`（鼓机一期；提案路径，`autoMerge` 可一次调用落 main）。
 ///
-/// 风格预置（`yeban_theory::factory_drum_style`，出厂 10 风格）+ 三旋钮
+/// 风格预置（`yeban_theory::factory_drum_style`，出厂 22 风格）+ 三旋钮
 /// （`complexity` / `intensity` / `swingPermille`）+ `seed` 经
 /// `yeban_theory::generate_drum_pattern` 生成音符列，落成目标轨上的一个
 /// MIDI 片段（`Op::AddClip` + `Op::AddClipPlacement`，片段可在编曲区与

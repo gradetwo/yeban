@@ -16,6 +16,7 @@
 //! | ⑫ | 既有轨只有默认合成器 ⇒ 移走它再装鼓组 | `existing_track_with_default_synth_gets_drum_kit` |
 //! | ⑬ | 既有轨只有默认合成器 + 原声族 ⇒ 移走它再绑 SFZ 鼓组 | `existing_track_with_default_synth_gets_sfz_kit` |
 //! | ⑭ | 缺省生成不改工程 BPM（137.5 BPM 空工程 + 选中旋律轨仍建新鼓轨） | `default_generation_keeps_project_bpm` |
+//! | ⑮ | 第三批 speed-garage 生成 4 小节 loop（15360 ticks）且落新鼓轨 | `speed_garage_generates_a_four_bar_loop` |
 
 use std::path::PathBuf;
 use std::str::FromStr as _;
@@ -307,6 +308,48 @@ fn notes_match_theory_generation() {
     assert_eq!(got, want);
 }
 
+/// 第三批（T-FIX-1453，重做 T-FIX-2004836）：speed-garage 的 4 小节 loop
+/// 必须真的落成一条 15360-tick 的 MIDI 片段并带音符，且风格表 / 出厂计数
+/// 已接通 MCP 入口（`availableStyles` 也要含它）。
+#[test]
+fn speed_garage_generates_a_four_bar_loop() {
+    let mut dispatcher = dispatcher_with_project(filled_project());
+    let result = generate(
+        &mut dispatcher,
+        json!({
+            "style": "speed-garage",
+            "bars": 4,
+            "fill": true,
+            "seed": 1453,
+            "autoMerge": true,
+        }),
+    );
+    assert_eq!(result["status"], "success", "{result}");
+    let data = &result["data"];
+    assert_eq!(data["trackCreated"], true, "{data}");
+    let placements = data["willCreate"]["placements"]
+        .as_array()
+        .expect("placements 数组");
+    assert_eq!(placements.len(), 1, "{data}");
+    assert_eq!(placements[0]["durationTicks"], 15_360, "{data}");
+    let volume = drum_track(project(&dispatcher), "Speed Garage Drums").volume_db;
+    assert_eq!(volume, -6.0, "电子族鼓轨必须留 -6 dB 余量");
+    // 片段里必须真有音符（⛔ 不拿空片段充数）。
+    let track = drum_track(project(&dispatcher), "Speed Garage Drums");
+    let placement = track.clips.values().next().expect("摆放必须落轨");
+    let clip = project(&dispatcher)
+        .clip_pool
+        .get(&placement.clip_id)
+        .expect("speed-garage 片段必须存在");
+    let ClipContent::Midi { notes } = &clip.content else {
+        panic!("speed-garage 片段必须是 MIDI");
+    };
+    assert!(
+        !notes.is_empty(),
+        "speed-garage 4 小节 loop 必须带音符，实际 0"
+    );
+}
+
 #[test]
 fn unknown_style_is_style_not_found() {
     let mut dispatcher = dispatcher_with_project(filled_project());
@@ -320,6 +363,10 @@ fn unknown_style_is_style_not_found() {
     // melodic-techno 后为 23（T-FIX-2004838 加 rage、T-FIX-2004840 加 tech-house）；FACTORY_SOURCES 在 drum_preset.rs 钉为 23 条。
     // melodic-techno 沿用连字符文件名与 id，手工创作的电子鼓组（无外部采样）。
     assert_eq!(available.len(), 23);
+    // 改钉依据：出厂风格在本尖端为 21（T-FIX-1450 加 melodic-techno），本单
+    // T-FIX-2004836 重做 T-FIX-1453 加 speed-garage 后为 22；FACTORY_SOURCES
+    // 在 drum_preset.rs 钉为 22 条。
+    assert_eq!(available.len(), 22);
 }
 
 #[test]
