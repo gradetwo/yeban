@@ -6,7 +6,8 @@
 //! - 最近：`settings.json` 里存的是 `�` ⇒ 重启后仍打不开；
 //! - 新建：落盘写到 `�` 路径。
 //!
-//! 本判据用**真实** `0xFF` 文件名走完三条腿：
+//! 本判据在 Linux 等允许非 UTF-8 文件名的 Unix 系统上使用真实 `0xFF` 路径。
+//! macOS 使用含中文的 UTF-8 路径，继续验证相同的往返流程：
 //! 写出工程 → 最近清单存盘/重启回读 → `PortOpenProject::open_runtime` 真换工程
 //! → `create_new_project_file` 把空工程写到另一个非 UTF-8 路径。
 //!
@@ -16,7 +17,9 @@
 #![cfg(unix)]
 
 use std::ffi::OsString;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStrExt;
+#[cfg(not(target_os = "macos"))]
+use std::os::unix::ffi::OsStringExt;
 use std::rc::Rc;
 
 use yeban_app::bridge::ViewState;
@@ -31,20 +34,32 @@ use yeban_ui_test_port::render::LivePort;
 const WINDOW: Size = Size::new(1440, 900);
 const NOW_MS: u64 = 1_760_000_000_000;
 
-fn non_utf8_name(stem: &[u8], suffix: &[u8]) -> OsString {
-    let mut bytes = stem.to_vec();
+#[cfg(target_os = "macos")]
+fn fixture_name(stem: &str, suffix: &str) -> OsString {
+    OsString::from(format!("{stem}工程{suffix}"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn fixture_name(stem: &str, suffix: &str) -> OsString {
+    let mut bytes = stem.as_bytes().to_vec();
     bytes.push(0xFF);
-    bytes.extend_from_slice(suffix);
+    bytes.extend_from_slice(suffix.as_bytes());
     OsString::from_vec(bytes)
 }
 
 #[test]
 fn non_utf8_project_paths_survive_open_recent_and_new_project_round_trip() {
-    let dir = std::env::temp_dir().join(non_utf8_name(b"yeban-non-utf8-", b""));
+    #[cfg(target_os = "macos")]
+    eprintln!("跳过非 UTF-8 文件名：macOS APFS 要求有效 UTF-8，继续验证中文路径的打开、最近与新建");
+
+    let dir = std::env::temp_dir().join(fixture_name(
+        &format!("yeban-project-path-{}-", std::process::id()),
+        "",
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("建临时目录");
 
-    // ---- ① 磁盘上真有一份文件名含 0xFF 的工程 ----
+    // ---- ① 先按平台所选路径写出工程 ----
     //
     // ⭐ T-FIX-436：落盘必须按**生产装载形态**带上资产字节。
     // `filled_project()` 的 Audio 片段引用会话资产池里的 kick，而
@@ -64,7 +79,7 @@ fn non_utf8_project_paths_survive_open_recent_and_new_project_round_trip() {
             .any(|(hash, _)| project.assets.contains_key(hash)),
         "夹具前提：filled 工程的资产索引必须引用这份 kick"
     );
-    let project_path = dir.join(non_utf8_name(b"fixture-", b".yeban"));
+    let project_path = dir.join(fixture_name("fixture-", ".yeban"));
     let kick_hash = referenced_assets[0].0.clone();
     let archive = yeban_model::container::ProjectArchive {
         project,
@@ -88,9 +103,13 @@ fn non_utf8_project_paths_survive_open_recent_and_new_project_round_trip() {
         "容器必须真的带上被 Audio 片段引用的 kick 字节（否则 ③ 的严格打开必报缺资产）"
     );
     assert!(project_path.exists(), "工程必须真的落在原路径上");
-    assert!(
-        project_path.to_str().is_none(),
-        "夹具前提：文件名必须真的不是 UTF-8"
+    assert_eq!(
+        project_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some(),
+        cfg!(target_os = "macos"),
+        "夹具文件名必须符合平台所选的编码"
     );
 
     // ---- ② 最近清单写盘 → 模拟重启回读：路径必须逐字节回来 ----
@@ -115,7 +134,8 @@ fn non_utf8_project_paths_survive_open_recent_and_new_project_round_trip() {
     let reloaded = settings::load_from(&settings_path);
     assert_eq!(reloaded.recent_projects.len(), 1, "最近条目不得丢");
     assert_eq!(
-        reloaded.recent_projects[0].path, project_path,
+        reloaded.recent_projects[0].path,
+        std::fs::canonicalize(&project_path).expect("读取工程路径身份"),
         "重启后最近路径必须逐字节一致（⛔ 不能被 to_string_lossy 换成 �）"
     );
     let recent_path = reloaded.recent_projects[0].path.clone();
@@ -141,15 +161,15 @@ fn non_utf8_project_paths_survive_open_recent_and_new_project_round_trip() {
     };
     runtime
         .open_runtime(ui, &recent_path)
-        .expect("非 UTF-8 路径必须能打开");
+        .expect("最近清单返回的工程路径必须能打开");
     let rows = slint::Model::row_count(&ui.get_track_names());
     assert!(
         rows > 0,
         "打开后界面必须换成新工程（轨道行数应 > 0，实际 {rows}）"
     );
 
-    // ---- ④ 新建工程到另一个非 UTF-8 路径：必须落盘到原路径 ----
-    let new_path = dir.join(non_utf8_name(b"new-", b".yeban"));
+    // ---- ④ 新建工程到同类路径：必须落盘到原路径 ----
+    let new_path = dir.join(fixture_name("new-", ".yeban"));
     host::create_new_project_file(&new_path).expect("新建工程落盘");
     assert!(
         new_path.exists(),

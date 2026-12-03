@@ -317,8 +317,8 @@ fn startup_chooser_live_window_flow() {
 
     let scratch = Scratch::new();
     let roots = scratch.roots();
-    // 用户模板根不存在会额外产生一条“模板根不存在”诊断；本判据只钉
-    // 非 UTF-8 文件名的扫描警告，故先把用户根建出来，避免诊断行数漂移。
+    // macOS 保留缺失用户模板根以验证扫描诊断，其余平台创建该目录。
+    #[cfg(not(target_os = "macos"))]
     std::fs::create_dir_all(&roots.user).expect("建用户模板根");
 
     // ---- 夹具：磁盘工程 B、工厂模板 T、失效的最近条目 -------------------
@@ -446,10 +446,8 @@ fn startup_chooser_live_window_flow() {
     });
     let titled: Rc<dyn host::OpenProjectRuntime> = titled_port;
     let chooser_picker = ScriptedPicker::answering_open(project_b_path.clone());
-    // T-ISS-MWXZ1PQZ：启动选择器也要显示模板扫描诊断；注入非 UTF-8 文件后，
-    // 正常模板行仍在前，末尾多一条置灰警告行。必须在 wire 之前注入，
-    // 选择器的清单在接线时汇集一次。
-    #[cfg(unix)]
+    // T-ISS-MWXZ1PQZ：文件名异常在接线前注入，扫描后显示一条置灰警告行。
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         use std::os::unix::ffi::OsStringExt as _;
         let mut bad = std::ffi::OsString::from_vec(vec![b't', 0xFF, b'm', b'p', b'l']);
@@ -457,6 +455,8 @@ fn startup_chooser_live_window_flow() {
         std::fs::write(roots.factory.join("流行").join("抒情").join(bad), b"bad")
             .expect("写非 UTF-8 模板名");
     }
+    #[cfg(target_os = "macos")]
+    eprintln!("跳过非 UTF-8 模板名：macOS APFS 要求有效 UTF-8，改用缺失的用户模板根验证扫描警告");
     // T-FIX-553：生产装配走异步模板扫描；这里用判据排空口径把它搬回
     // 界面，再按原口径核对模板行与诊断。
     let startup_load = host::wire_startup_chooser_async(
@@ -504,9 +504,10 @@ fn startup_chooser_live_window_flow() {
         "扫描完成必须有用户可见回执，实际 {}",
         ui.get_startup_scan_status()
     );
+    #[cfg(unix)]
     assert!(
-        ui.get_startup_scan_status().contains("处警告"),
-        "非 UTF-8 模板名必须让回执报出警告，实际 {}",
+        ui.get_startup_scan_status().contains("1 处警告"),
+        "扫描回执必须报告一条警告，实际 {}",
         ui.get_startup_scan_status()
     );
 
@@ -560,8 +561,7 @@ fn startup_chooser_live_window_flow() {
     );
 
     // ---- 3. 工程模板：未命名副本打开，模板字节不变，不记最近 -------------
-    // T-ISS-MWXZ1PQZ：启动选择器也要显示模板扫描诊断；注入非 UTF-8 文件后，
-    // 正常模板行仍在前，末尾多一条置灰警告行。
+    // Unix 夹具触发的扫描诊断排在正常模板行之后。
     ui.set_startup_chooser_open(true);
     ui.invoke_startup_category_selected(3);
     let rows = ui.get_startup_rows();
@@ -598,9 +598,13 @@ fn startup_chooser_live_window_flow() {
             .expect("扫描警告行必须存在");
         assert!(!warning.enabled, "扫描警告行必须置灰不可打开");
         assert_eq!(warning.entry_index, -1, "警告行不得指到任何模板条目");
+        #[cfg(target_os = "macos")]
+        let diagnostic = "模板根不存在";
+        #[cfg(not(target_os = "macos"))]
+        let diagnostic = "不是 UTF-8";
         assert!(
-            warning.detail.contains("不是 UTF-8"),
-            "警告行必须带扫描器原文，实际 {}",
+            warning.detail.contains(diagnostic),
+            "警告行必须带扫描器原文 {diagnostic}，实际 {}",
             warning.detail
         );
     }
