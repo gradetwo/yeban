@@ -1,0 +1,108 @@
+% Guide de l'utilisateur Yeban — Chapitre 5 : Enregistrement et édition audio (français)
+% Livraison chapitre par chapitre T-DOC-001, écrit avant la tâche CH05.
+% Sources : menus et rappels de app.slint, câblage d'enregistrement de host.rs, record_landing.rs,
+% docs/manual/03-tracks-clips.md, SHORTCUTS de cli.rs.
+
+\chapter{Enregistrement et édition audio}
+\label{ch:recording-audio}
+
+\classquote{感于物而动，故形于声。}{Book of Rites, "Record of Music" (《礼记·乐记》)}{L'enregistrement transforme un moment de toucher en son modifiable; l'édition et le traitement servent à le garder vrai.}
+
+
+
+
+
+Ce chapitre explique comment faire entrer le son extérieur dans un projet : enregistrer, importer, placer des clips audio sur les pistes, et les opérations de base que sont le rognage et les fondus. Les sons enregistrés ou importés entrent dans le pool d'actifs du projet et voyagent avec lui.
+
+\section{Flux d'enregistrement et monitoring d'entrée}
+
+\subsection{Commencer l'enregistrement}
+
+Yeban n'a pas d'interface d'enregistrement séparée : l'enregistrement se fait en trois étapes. D'abord, allez dans « Paramètres $\to$ Audio... » pour choisir le périphérique d'entrée et vérifiez que le signal arrive en regardant le « Niveau d'entrée » (affiché en temps réel pendant que le panneau est ouvert). Ensuite, cliquez sur « Armement (Arm) [R] » dans l'en-tête de la piste cible. Enfin, appuyez sur le bouton d'enregistrement (\ensuremath{\bullet}) de la barre de transport pour commencer, puis appuyez une seconde fois pour arrêter. Le chemin d'enregistrement utilise la même fréquence d'échantillonnage que le projet (48 kHz par défaut). Les touches de transport sont elles aussi affectées par l'état d'enregistrement : arrêter met fin à l'écriture au lieu de continuer à enregistrer en douce.
+
+\subsection{Où vont les enregistrements}
+
+Après un arrêt réussi, les octets enregistrés entrent dans le pool d'actifs du projet avec leurs faits de décodage réels (nombre d'images, fréquence d'échantillonnage, canaux, profondeur de bits) et, quand le câblage est complet, une opération « ajouter un clip » est soumise au projet — le résultat de l'enregistrement apparaît donc directement sur la timeline, et pas seulement comme un fichier WAV sur le disque. Si l'assemblage actuel ne relie pas la face d'écriture de l'enregistrement au projet, l'application se contente d'écrire sur le disque sans prétendre avoir soumis quoi que ce soit ; c'est le comportement existant des formes sans tête ou de diagnostic.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{\begin{tikzpicture}[node distance=0.5cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
+  \node[box] (a) {Pick input};
+  \node[box, right=of a] (b) {Arm + monitor};
+  \node[box, right=of b] (c) {Record / stop};
+  \node[box, right=of c] (d) {Bytes to asset pool};
+  \node[box, right=of d] (e) {Clip on timeline};
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\end{tikzpicture}}
+\caption{Chaîne d'enregistrement : périphérique $\to$ monitoring $\to$ enregistrement/arrêt $\to$ pool d'actifs $\to$ timeline}
+\label{fig:ch05-record-flow}
+\end{figure}
+
+\subsection{Entrée MIDI matérielle}
+
+Cette fonction n'a qu'une entrée en ligne de commande, sans élément de menu ni bouton dans l'interface : \texttt{--midi-in} ouvre un port d'entrée MIDI physique, capture pendant une durée fixe (\texttt{--midi-in-seconds}, 3 secondes par défaut, 600 secondes maximum, avec sortie garantie à l'échéance), puis dépose les événements sur la partition ou en son.
+
+\begin{itemize}
+  \item Partition : \texttt{--midi-in-write-notes} écrit chaque note comme une opération « ajouter une note », marquée comme provenant de l'entrée MIDI, en une seule soumission $\Rightarrow$ annulable et inscrite dans l'historique des soumissions ; l'exportation et l'enregistrement sous du même appel les voient.
+  \item Son : \texttt{--midi-in-render} pousse le même lot d'événements dans la boucle d'événements du moteur et rend un WAV 24 bits hors ligne, sans avoir besoin d'écrire d'abord le projet ; les deux options peuvent être données ensemble, et les lignes du rapport décrivent chacune leur résultat.
+  \item Piste cible : \texttt{--midi-in-track} choisit la piste par numéro ou par sous-chaîne de nom (mêmes règles que pour la sélection du port), par défaut la première piste qui n'est pas le bus principal.
+  \item Prérequis de build : la build par défaut n'inclut pas la fonctionnalité \texttt{midi-input} ; sans elle, l'option renvoie une erreur structurée qui explique comment recompiler.
+\end{itemize}
+
+Ce n'est pas un enregistrement synchronisé sur le transport : la capture démarre et s'arrête avec l'option, ne lit pas la position du transport, n'utilise pas de compte à rebours et ne produit pas de clip audio ; les événements sont d'abord mis en mémoire tampon et traités seulement à la fin de la capture (« capturer un passage, traiter une fois », pas une écoute en temps réel).
+
+\section{Rognage, fondus et fondus enchaînés des clips audio}
+
+\subsection{Importer et placer}
+
+« Fichier $\to$ Importer un fichier audio... » lit l'audio dans le projet ; « Piste $\to$ Placer le dernier audio importé sur la piste audio actuelle » le met sur la timeline de la piste audio actuelle. Le point de chute du clip dépend de la tête de lecture et de la piste sélectionnée : vérifiez donc la position de la tête de lecture et la piste sélectionnée avant de placer, pour éviter de déposer le matériel sur la mauvaise piste ou au mauvais endroit.
+
+\subsection{Rognage et fondus}
+
+Une fois le clip placé, glisser son bord gauche ou droit change sa plage temporelle : couper le silence de tête ou l'excédent de queue est la retouche audio la plus courante. Un fondu entrant fait monter le début du clip depuis le silence, un fondu sortant fait mourir la fin en douceur ; deux clips adjacents qui se chevauchent reçoivent un fondu enchaîné sur leur zone de recouvrement, pour que la jonction ne présente pas de rupture brutale.
+
+Les points d'entrée exacts de ces opérations (zone des paramètres du clip, menu contextuel ou menu Édition) dépendent de l'interface de la version que vous utilisez ; ils peuvent varier d'une version à l'autre, et un contrôle absent ne doit pas être tenu pour fourni. Les fondus ne changent que l'enveloppe de gain, jamais les octets originaux du pool d'actifs.
+
+\screenshot{ch05-audio-clip-edges}{Un clip audio avec des bords gauche/droite déplaçables et des poignées de fondu étiquetées}
+
+\subsection{Ne vous laissez pas tromper par le message « terminé »}
+
+Lors de l'exportation des stems, ce qui est mesuré, c'est le rendu réel et les éléments ignorés ; si tous les clips audio d'un stem ont été ignorés, le reçu doit donner honnêtement le nombre de clips ignorés et dégrader le message, au lieu de dire simplement « stems terminés ». Même quand vous voyez « terminé », vérifiez les comptes dans le reçu (chapitre 8).
+
+\section{Pool d'actifs et gestion des actifs audio}
+
+Les octets audio obtenus par enregistrement ou importation entrent tous dans le pool d'actifs du projet, adressés par hachage de contenu. L'avantage direct est un projet autonome : copiez le fichier \texttt{.yeban} et les sons qu'il utilise voyagent avec le conteneur, donc l'ouvrir sur une autre machine ne le rend pas muet.
+
+\screenshot{ch05-asset-pool}{Le pool d'actifs liste les actifs audio d'un projet et leurs hachages de contenu}
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\caption{Sections du chapitre $\to$ ancres d'aide dans l'application}
+\label{tab:ch05-help}
+\begin{tabular}{ll}
+\hline
+Section & Sujet d'aide \\
+\hline
+Commencer l'enregistrement / Monitoring d'entrée & \texttt{record-panel-input} \\
+Où vont les enregistrements & \texttt{record-landing} \\
+Importer et placer & \texttt{audio-import-place} \\
+Rognage et fondus & \texttt{audio-trim-fade} \\
+Ne vous laissez pas tromper par le message « terminé » & \texttt{audio-receipt-honesty} \\
+Pool d'actifs et gestion des actifs audio & \texttt{audio-asset-pool} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Ce que vous pourrez faire} Enregistrez une fois et déposez le clip sur la piste cible, importez de l'audio, coupez le début et la fin, ajoutez des fondus entrants et sortants, et vérifiez le résultat de l'exportation par rapport au reçu.
+
+\begin{exercise}
+Créez une piste audio et mettez la tête de lecture à 001.01.000 ; confirmez d'abord le périphérique d'entrée et le niveau d'entrée dans « Paramètres $\to$ Audio... », cliquez sur « Armement (Arm) [R] » pour cette piste, puis enregistrez deux mesures avec le bouton d'enregistrement de la barre de transport et appuyez une seconde fois pour arrêter, et vérifiez que le clip apparaît sur la timeline ; coupez le silence de tête et ajoutez un fondu sortant à la fin ; importez ensuite un autre fichier avec « Importer un fichier audio... » et placez-le sur une deuxième piste avec « Placer le dernier audio importé sur la piste audio actuelle » ; enfin, exportez les stems et comparez le nombre de clips dans le reçu.
+\end{exercise}
+
+\section*{Further Reading}
+\begin{itemize}
+  \item \url{https://manual.audacityteam.org/} — Manuel Audacity : une introduction à l'enregistrement, au rognage, aux fondus et aux formats audio, pour compléter les opérations de base de l'édition audio.
+\end{itemize}
