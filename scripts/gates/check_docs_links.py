@@ -148,6 +148,19 @@ def check_links() -> tuple[list[str], list[str], int]:
     return errors, warnings, checked
 
 
+def _readme_logo_exists(text: str, filename: str) -> bool:
+    """README 里引用 `filename` 的 logo 路径是否真实存在（相对仓库根解析）。
+
+    只认 `src` / `srcset` 属性里的引用：字串在正文里出现过，不等于文件在。
+    """
+    for match in re.finditer(r"""(?:srcset|src)=["']([^"']+)["']""", text):
+        target = match.group(1)
+        if filename in target:
+            clean = target.split("#")[0].split("?")[0]
+            return (REPO / clean).is_file()
+    return False
+
+
 def check_readme_pair() -> list[str]:
     problems: list[str] = []
     en = REPO / "README.md"
@@ -168,12 +181,24 @@ def check_readme_pair() -> list[str]:
     if "README.md" not in zh_text:
         problems.append("R2 README.zh-CN.md 没有链接回 README.md")
 
+    # R3 品牌图口径（T-FIX-2005357）：README 已按品牌决策改用 lockup 图
+    #（`yeban-lockup-dark/light.png`），旧 256 文件名不再出现。R3 的立法本意是
+    #「顶部 `<picture>` + 明暗两套源且文件真实存在」，所以接受任一命名家族，
+    # 并校验被引用的文件确实落在仓库里 —— 光有字串不够。
     for name, text in (("README.md", en_text), ("README.zh-CN.md", zh_text)):
         if "<picture>" not in text:
             problems.append(f"R3 {name} 顶部缺少 <picture> 品牌 logo")
-        for variant in ("yeban-dark-256.png", "yeban-light-256.png"):
-            if variant not in text:
-                problems.append(f"R3 {name} 缺少 {variant}（明暗两套 logo 源）")
+        for scheme, candidates in (
+            ("暗色", ("yeban-lockup-dark.png", "yeban-dark-256.png")),
+            ("亮色", ("yeban-lockup-light.png", "yeban-light-256.png")),
+        ):
+            found = next((c for c in candidates if c in text), None)
+            if found is None:
+                problems.append(
+                    f"R3 {name} 缺少{scheme} logo 源（{' 或 '.join(candidates)}）"
+                )
+            elif not _readme_logo_exists(text, found):
+                problems.append(f"R3 {name} 的{scheme} logo 源 {found} 指向不存在的文件")
         if not text.lstrip().startswith("<p align=\"center\">"):
             problems.append(f"R3 {name} 的 logo 不在文件顶部")
 
