@@ -3739,24 +3739,10 @@ impl ElementRegistry {
             false,
         );
         registry.add(
-            "drum-gen-complexity-knob",
-            ElementKind::Slider,
-            "dialogs/drum_gen_dialog.slint",
-            "复杂度大旋钮（0..=100，拖动/方向键调整，双击回中）",
-            false,
-        );
-        registry.add(
             "drum-gen-intensity-input",
             ElementKind::TextInput,
             "dialogs/drum_gen_dialog.slint",
             "强度（0..=100，决定力度层级）",
-            false,
-        );
-        registry.add(
-            "drum-gen-intensity-knob",
-            ElementKind::Slider,
-            "dialogs/drum_gen_dialog.slint",
-            "强度大旋钮（0..=100，拖动/方向键调整，双击回中）",
             false,
         );
         registry.add(
@@ -8304,6 +8290,7 @@ mod tests {
         "control_room.slint :: mon_b_touch := TouchArea { :: root.active-monitor = \"alt\"; root.switch-monitor(\"alt\");",
         "control_room.slint :: mono_touch := TouchArea { :: root.is-mono = !root.is-mono; root.toggle-mono();",
         "control_room.slint :: side_touch := TouchArea { :: root.is-side = !root.is-side; root.toggle-side();",
+        "controls/knob.slint :: TouchArea { :: keyboard-scope.focus();",
         "dialogs/preset_library.slint :: row-touch := TouchArea { :: root.apply-preset(row.id);",
         // T-FIX-293 新增的两个搜索框清空 ×（左栏 `clear_q_t` 同款：只清搜索串，
         // 键盘全选 + 删除可达同一效果；补 role 需要新的 @tr 标签文案，
@@ -8352,7 +8339,6 @@ mod tests {
         "lower_dock.slint :: insert1_touch := TouchArea { :: root.select-track(trk.id); root.dock-instrument-target-id = trk.id; root.dock-instrument-menu-open = !root.dock-instrument-menu-open;",
         "modals.slint :: TouchArea { :: root.toast-text = \"\"; root.show-toast = false;",
         "modals.slint :: close_hotspot_touch := TouchArea { :: root.close-overlay();",
-        "modals.slint :: cmd_touch := TouchArea { :: root.execute-command(cmd.id); root.close-modal();",
         "modals.slint :: esc_touch := TouchArea { :: root.close-modal();",
         // T-FIX-130：总览图段落标签点击面。命中区是画布上 8px 高的段落起格，
         // 语义是“点第 i 段 ⇒ 期望等级 None→1→…→5→None 循环”；目标由动态

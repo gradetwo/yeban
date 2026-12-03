@@ -115,8 +115,8 @@ fn drum_gen_knobs_sync_with_parameters_and_do_not_overlap_inputs() {
     port.dispatch_pointer_up(PointerButton::Left)
         .expect("释放生成按钮");
     assert!(
-        !port.ui().get_drum_gen_open(),
-        "经大旋钮调参后点击生成应提交并关闭弹窗"
+        port.ui().get_drum_gen_open(),
+        "生成成功按现行语义保留弹窗（草稿替换，可继续调参再生成）"
     );
     assert_eq!(
         undo.display().undoable,

@@ -514,7 +514,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             color: root.sfz-report-issues[i] ? Theme.status-warn : Tokens.skin-text-dim;
                             wrap: word-wrap;
                             accessible-id: "sfz-report-line-" + i;
-                            accessible-label: !root.sfz-report-bound[i] ? @tr("未绑定采样器") : (report_line == "" ? @tr("无装载告警") : report_line);
+                            accessible-label: !root.sfz-report-bound[i] ? @tr("未绑定采样器") : (report_line.is-empty ? @tr("无装载告警") : report_line);
                         }
                     }
                 }
