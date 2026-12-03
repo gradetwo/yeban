@@ -702,7 +702,7 @@ fn mixer_channel_strips_follow_the_projected_project_on_the_same_window() {
     );
 }
 
-/// 判据 7（**混音台的四项写入能力**）：推子 / 声相 / 静音 / 独奏各走**自己的**语义元素
+/// 判据 7（**活下坞混音条的四项写入能力**）：推子 / 声相 / 静音 / 独奏各走**自己的**语义元素
 /// 与**自己的**轨道下标，并且各自满足"拖动期只写视图态 ＋ 松手恰一次提交 ＋ `Cmd+Z` 复原"。
 ///
 /// ## 为什么四项用四个不同的轨道下标（序号化 / 多路径探针）
@@ -712,7 +712,7 @@ fn mixer_channel_strips_follow_the_projected_project_on_the_same_window() {
 ///
 /// | # | 能力 | 语义元素 | 轨道下标 | 模型字段 |
 /// | :--- | :--- | :--- | :--- | :--- |
-/// | ① | 音量 | `track-0-fader` | 0 | `TrackV3::volume_db` |
+/// | ① | 音量 | `track-0-dock-fader` | 0 | `TrackV3::volume_db` |
 /// | ② | 声相 | `track-1-pan` | 1 | `TrackV3::pan` |
 /// | ③ | 静音 | `track-2-mixer-mute-button` | 2 | `TrackV3::mute` |
 /// | ④ | 独奏 | `track-3-mixer-solo-button` | 3 | `TrackV3::solo` |
@@ -723,11 +723,11 @@ fn mixer_channel_strips_follow_the_projected_project_on_the_same_window() {
 ///
 /// | 注入 | 位置 | 现象 |
 /// | :--- | :--- | :--- |
-/// | 删掉推子的 `TouchArea`（"混音台回退成无输入面"） | `ui/console/mixer_console.slint` | ① 段：注入后 `track-volumes[0]` 与注入前逐字相同 ⇒ 红 |
+/// | 删掉推子的 `TouchArea`（"下坞混音条回退成无输入面"） | `ui/lower_dock.slint` | ① 段：注入后 `track-volumes[0]` 与注入前逐字相同 ⇒ 红 |
 /// | 把提交从 `release` 挪到 `drag`（"拖动不原子"） | `src/host.rs` 的 `on_mixer_fader_drag` | ① 段：`拖动之后 undoable == 0` 与 `工程字段仍是起点值` 两条同时红 |
 /// | 删掉 `wire_mixer_edit(&window, undo)` | `src/live_surface.rs` | 四段一起红（没有任何 `.slint` 回调被接到端口上） |
 #[test]
-fn the_mixer_strip_writes_volume_pan_mute_and_solo_back_into_the_project() {
+fn the_live_dock_mixer_strip_writes_volume_pan_mute_and_solo_back_into_the_project() {
     use std::rc::Rc;
 
     use serde_json::json;
@@ -750,7 +750,7 @@ fn the_mixer_strip_writes_volume_pan_mute_and_solo_back_into_the_project() {
     assert!(!before[2].2, "2 号轨（铺底）起点不静音");
     assert!(!before[3].3, "3 号轨（主音）起点不独奏");
 
-    // 混音台（控制台 Tab 1）必须**可见**，否则它的元素不在运行时树里。
+    // 下坞混音条（控制台 Tab 1 → 下坞 mixer 页）必须**可见**，否则它的元素不在运行时树里。
     //
     // 端口先于装配建好，并交给 [`LiveWiringOptions::undo`]：装配路径
     // （`build_live_ui_with`）拿它去接**生产形态**的两条线 —— `host::wire_keys`
@@ -773,7 +773,7 @@ fn the_mixer_strip_writes_volume_pan_mute_and_solo_back_into_the_project() {
     )
     .expect("装配");
     let window = slint::ComponentHandle::clone_strong(live.ui());
-    // ---- 像素：**未注入任何拖动**的默认外观（`console_tab = 1` ⇒ 混音台可见）----
+    // ---- 像素：**未注入任何拖动**的默认外观（`console_tab = 1` ⇒ 下坞切到 mixer 页）----
     //
     // 本切片给混音台加的全是**不画像素**的东西（`TouchArea` 与 `accessible-*`），
     // 因此默认帧必须逐字节不变。读数记为 PNG **字节**的 sha256（不是文件大小：
@@ -794,7 +794,7 @@ fn the_mixer_strip_writes_volume_pan_mute_and_solo_back_into_the_project() {
     assert_eq!(port.display().undoable, 0, "起点不该有可撤销的编辑");
 
     // ================================================================ ① 音量（推子竖直拖）
-    let fader = element_bounds(&mut plane, 301, "track-0-fader");
+    let fader = element_bounds(&mut plane, 301, "track-0-dock-fader");
     let fader_x = fader["x"].as_f64().expect("x") + 11.0;
     let fader_y = fader["y"].as_f64().expect("y") + 8.0;
     let before_text = injected_strings(&window.get_track_volumes())[0].clone();
@@ -802,7 +802,7 @@ fn the_mixer_strip_writes_volume_pan_mute_and_solo_back_into_the_project() {
     let down = plane.plane().try_line(&yeban_ui_mcp::live::request_line(
         302,
         METHOD_DISPATCH_POINTER_DOWN,
-        Some(json!({"elementId": "track-0-fader", "xOffset": 11.0, "yOffset": 8.0, "button": "left"})),
+        Some(json!({"elementId": "track-0-dock-fader", "xOffset": 11.0, "yOffset": 8.0, "button": "left"})),
     ));
     assert!(!down.is_error(), "① 推子按下必须落到真实窗口: {down:?}");
     // 向下拖 40px：88px 走完 66 dB（`-60..=6`）⇒ 40 ÷ 88 × 66 = 30 dB ⇒ -3.2 − 30 = -33.2。
@@ -862,7 +862,7 @@ fn the_mixer_strip_writes_volume_pan_mute_and_solo_back_into_the_project() {
          → 松手 {committed_volume:.4} dB / undoable {} → `ui/property` 读数 {:?}",
         before[0].0,
         port.display().undoable,
-        read_property(&mut plane, 305, "track-0-fader", "value")
+        read_property(&mut plane, 305, "track-0-dock-fader", "value")
     ));
 
     // `Cmd+Z` 复原（走 `.slint` 的 `key-action` 那**同一格**：与平台事件源同一条链）。
