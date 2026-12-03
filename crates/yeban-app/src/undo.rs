@@ -53,6 +53,7 @@ pub mod undo_session;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use yeban_model::{AssetHash, CommitGraph, EntityId, Op, OpOrigin, YebanProjectV1};
 
@@ -745,17 +746,31 @@ impl UndoPort {
             .expect("撤销端口必须有一份工程（权威会话此刻没有活跃工程）")
     }
 
-    /// 提交图谱的一份拷贝（**只读**用途：时光机画版本树、保存 `history.dag`）。
-    ///
-    /// 为什么给拷贝而不是 `&CommitGraph`：端口内部用 `RefCell` 持有会话，
-    /// 借出去的引用会与 `perform` 的借用撞车。图谱本身是 `BTreeMap` 集合，
-    /// 拷贝的代价是 O(提交数)。
+    /// Shared history snapshot for read-only consumers such as save and recovery.
+    #[must_use]
+    pub fn graph_arc(&self) -> Arc<CommitGraph> {
+        match &*self.session.borrow() {
+            UndoBackend::Local(session) => session.graph_arc(),
+            #[cfg(feature = "in-process-mcp")]
+            UndoBackend::Authority(authority) => authority.graph_arc(),
+        }
+    }
+
+    /// Owned history for callers that need an independent copy.
     #[must_use]
     pub fn graph(&self) -> CommitGraph {
+        (*self.graph_arc()).clone()
+    }
+
+    /// Reads the cursor and its graph version together.
+    pub(crate) fn display_and_graph(&self) -> (UndoDisplay, Arc<CommitGraph>) {
         match &*self.session.borrow() {
-            UndoBackend::Local(session) => session.graph().clone(),
+            UndoBackend::Local(session) => (session.display(), session.graph_arc()),
             #[cfg(feature = "in-process-mcp")]
-            UndoBackend::Authority(authority) => authority.graph(),
+            UndoBackend::Authority(authority) => {
+                let (display, graph) = authority.undo_display_and_graph();
+                (display_from_authority(display), graph)
+            }
         }
     }
 
@@ -889,10 +904,9 @@ impl UndoPort {
     /// `input.rs` 的策略表都汇到这里）。
     pub fn perform(&self, action: UiAction) -> ActionOutcome {
         let before_fingerprint = self.fingerprint();
-        let (undone_before, commits_before) = {
-            let display = self.display();
-            (display.undone, display.commit_count)
-        };
+        let display_before = self.display();
+        let undone_before = display_before.undone;
+        let commits_before = display_before.commit_count;
 
         let outcome = match action {
             // `[UI-NOTE-003]` 工具选择是**视图状态**：端口碰不到 Slint, 因此这里只报告结果,
@@ -994,10 +1008,13 @@ impl UndoPort {
         };
 
         let after_fingerprint = self.fingerprint();
-        let (undone_after, undoable_after, commits_after) = {
-            let display = self.display();
-            (display.undone, display.undoable, display.commit_count)
-        };
+        let display_after =
+            if !outcome.changed() && matches!(&*self.session.borrow(), UndoBackend::Local(_)) {
+                display_before
+            } else {
+                // The mounted authority can receive changes independently of this action.
+                self.display()
+            };
         let mut actions = self.actions.borrow_mut();
         if actions.len() == ACTION_LOG_CAPACITY {
             actions.pop_front();
@@ -1008,10 +1025,10 @@ impl UndoPort {
             fingerprint_before: before_fingerprint,
             fingerprint_after: after_fingerprint,
             undone_before,
-            undone_after,
-            undoable_after,
+            undone_after: display_after.undone,
+            undoable_after: display_after.undoable,
             commits_before,
-            commits_after,
+            commits_after: display_after.commit_count,
             undo_tree_open: self.open.get(),
         });
         drop(actions);
@@ -1103,6 +1120,7 @@ fn display_from_authority(display: yeban_mcp::undo_session::UndoDisplay) -> Undo
         branch: display.branch,
         head: display.head,
         commit_count: display.commit_count,
+        first_parent_commits: display.first_parent_commits,
         branch_count: display.branch_count,
         undone: display.undone,
         undoable: display.undoable,
@@ -1128,6 +1146,35 @@ fn refusal_from_fault(fault: Fault) -> UndoRefusal {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_graph_read_snapshot_is_shared_until_the_next_write() {
+        let project = filled_project();
+        let old_title = project.title.clone();
+        let port = UndoPort::new(UndoSession::open("<history>", "fixture", project, 0).unwrap());
+        let (display, graph) = port.display_and_graph();
+        assert!(Arc::ptr_eq(&graph, &port.graph_arc()));
+        assert_eq!(display.commit_count, graph.commit_count());
+
+        let commit = port
+            .commit_ops(
+                1,
+                "rename",
+                vec![Op::SetTitle {
+                    old_title,
+                    new_title: "New title".to_owned(),
+                }],
+            )
+            .unwrap();
+        let (current_display, current_graph) = port.display_and_graph();
+        assert_eq!(current_display.head, Some(commit));
+        assert!(current_graph.commit(&commit).is_ok());
+        assert!(
+            graph.commit(&commit).is_err(),
+            "the earlier snapshot remains immutable"
+        );
+        assert!(Arc::ptr_eq(&current_graph, &port.graph_arc()));
+    }
+
     #[test]
     fn a_planned_note_commits_through_the_port_and_undo_returns_it() {
         // `[UI-NOTE-003]` 第 259 轮第 4 步的两半: **恰 +1** 与**撤销可反转**。

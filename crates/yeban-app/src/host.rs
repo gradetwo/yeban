@@ -3384,7 +3384,7 @@ pub fn wire_autosave_and_recovery(
             let Some(project) = port.try_project() else {
                 return;
             };
-            let graph = port.graph();
+            let graph = port.graph_arc();
             let archive = autosave_archive(project, &graph, port.assets());
             match crate::save::save_archive_file(&archive, &draft_path) {
                 Ok(report) => {
@@ -14134,7 +14134,7 @@ pub fn wire_save_with_engine(
             live.try_project().map(|project| {
                 // T-FIX-1135：保存只写「当前工程仍引用」的资产字节，撤销导入/录音留下的
                 // 孤儿字节不进容器（字节仍留在会话池 ⇒ 重做可恢复）。见 UndoPort::assets_for_save。
-                (project, live.graph(), live.assets_for_save())
+                (project, live.graph_arc(), live.assets_for_save())
             })
         });
         // T-FIX-808：保存前按**当前工程 + 当前内嵌副本表**收集被引用 user 预制。
@@ -31613,7 +31613,7 @@ pub fn undo_refusal_feedback(action: &str, outcome: &ActionOutcome) -> Option<(S
 ///
 /// 只读端口显示态，⛔ 不在这里解读动作结果（拒绝反馈走 [`undo_refusal_feedback`]）。
 pub fn apply_undo(ui: &MainWindow, port: &UndoPort) {
-    let display = port.display();
+    let (display, graph) = port.display_and_graph();
     let clamp = |value: usize| i32::try_from(value).unwrap_or(i32::MAX);
     let open = port.undo_tree_open();
     let was_open = ui.get_undo_tree_open();
@@ -31635,7 +31635,8 @@ pub fn apply_undo(ui: &MainWindow, port: &UndoPort) {
     ui.set_undo_commit_count(clamp(display.commit_count));
     ui.set_branch_name(display.branch.into());
     // 图谱节点 = 真实提交链（同一个权威图谱的读数；见 `undo_tree_projection`）。
-    let (node_labels, node_hidden) = undo_tree_projection(port);
+    let (node_labels, node_hidden) =
+        undo_tree_projection(&graph, display.head, display.first_parent_commits);
     ui.set_undo_node_count(clamp(node_labels.len()));
     ui.set_undo_node_labels(strings(&node_labels));
     ui.set_undo_node_hidden(clamp(node_hidden));
@@ -31651,37 +31652,26 @@ pub const UNDO_TREE_MAX_NODES: usize = 6;
 
 /// 时光机图谱的**真实**节点标签，以及**被画布截掉**的版本数。
 ///
-/// 数据来源是**权威提交图谱**（[`UndoPort::graph`]）—— 不是界面自己算的，
-/// 也不是第二份状态：
-///
-/// 1. `CommitGraph::ancestry(head)` 给出活跃分支的祖先链 `[head, parent, …, root]`
-///    （**最新的在前**）；
-/// 2. 每个节点的标签 = 那条 `Commit` 的 `message`（提交时给出的原话）；
-/// 3. 只取最近 [`UNDO_TREE_MAX_NODES`] 个（画布放不下更多），**其余如实计数**交给
-///    界面报出来 —— 不静默截断。
-///
-/// 只调**一次** `UndoPort::graph()`（它返回一份 `CommitGraph` 拷贝，代价 `O(提交数)`），
-/// 因此本函数不引入第二次拷贝。
-fn undo_tree_projection(port: &UndoPort) -> (Vec<String>, usize) {
-    let graph = port.graph();
-    // `head` 为 `None` = 图谱还没有头（例如权威侧此刻没有活跃工程）⇒ 一个真实节点都没有。
-    let Some(head) = port.display().head else {
-        return (Vec::new(), 0);
-    };
-    let Ok(chain) = graph.ancestry(&head) else {
-        return (Vec::new(), 0);
-    };
-    let labels = chain
-        .iter()
-        .take(UNDO_TREE_MAX_NODES)
-        .map(|id| {
-            graph
-                .commits
-                .get(id)
-                .map_or_else(String::new, |commit| commit.message.clone())
-        })
-        .collect();
-    (labels, chain.len().saturating_sub(UNDO_TREE_MAX_NODES))
+/// The cached first-parent count includes the entire chain. Only the visible
+/// labels need to be read from the graph when the display refreshes.
+fn undo_tree_projection(
+    graph: &yeban_model::CommitGraph,
+    head: Option<EntityId>,
+    first_parent_commits: usize,
+) -> (Vec<String>, usize) {
+    let mut labels = Vec::with_capacity(first_parent_commits.min(UNDO_TREE_MAX_NODES));
+    let mut cursor = head;
+    for _ in 0..first_parent_commits.min(UNDO_TREE_MAX_NODES) {
+        let Some(commit) = cursor.and_then(|id| graph.commits.get(&id)) else {
+            return (Vec::new(), 0);
+        };
+        labels.push(commit.message.clone());
+        cursor = commit.first_parent();
+    }
+    (
+        labels,
+        first_parent_commits.saturating_sub(UNDO_TREE_MAX_NODES),
+    )
 }
 
 /// 把撤销入口接到界面上（`toggle-undo-tree`、× 关闭、时光机的"撤销一步"/"重做一步"按钮、节点点击）。

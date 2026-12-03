@@ -616,6 +616,8 @@ pub fn describe(import: &MidiImport) -> Value {
 
 /// 执行 MIDI 导入：原子提交所有 ops 到撤销历史中。
 pub fn apply(domain: &mut super::Domain, import: &MidiImport) -> Result<ToolResponse, Fault> {
+    super::undo_session::check_batch_size(import.ops.len())
+        .map_err(super::undo_refusal_to_fault)?;
     let now_ms = domain.now_ms();
     let commit_id = {
         let super::Domain {
@@ -626,7 +628,7 @@ pub fn apply(domain: &mut super::Domain, import: &MidiImport) -> Result<ToolResp
         } = domain;
         let active = active.as_mut().ok_or_else(super::no_active_project)?;
         super::undo_session::commit(
-            graph,
+            graph.make_mut(),
             &mut active.project,
             undo,
             CommitRequest {

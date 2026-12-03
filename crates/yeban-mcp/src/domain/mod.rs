@@ -237,7 +237,7 @@ fn wall_clock_ms() -> u64 {
 #[derive(Debug)]
 pub struct Domain {
     active: Option<Active>,
-    graph: CommitGraph,
+    graph: undo_session::UndoGraph,
     proposals: BTreeMap<EntityId, Proposal>,
     /// 撤销会话态（游标 + 活跃分支）[`crate::undo_session`]。
     ///
@@ -406,7 +406,7 @@ impl Domain {
     pub fn new() -> Self {
         Self {
             active: None,
-            graph: CommitGraph::new(),
+            graph: undo_session::UndoGraph::default(),
             proposals: BTreeMap::new(),
             undo: undo_session::UndoState::new(AGENT_NAME),
             session: SessionRuntimeState::new(),
@@ -871,8 +871,14 @@ impl Domain {
 
     /// 提交图谱（只读）。
     #[must_use]
-    pub const fn graph(&self) -> &CommitGraph {
+    pub fn graph(&self) -> &CommitGraph {
         &self.graph
+    }
+
+    /// Shared read snapshot of the authoritative commit graph.
+    #[must_use]
+    pub fn graph_arc(&self) -> Arc<CommitGraph> {
+        self.graph.snapshot()
     }
 
     /// 主分支头。
@@ -909,7 +915,7 @@ impl Domain {
     /// 撤销能力的显示态（模型读数）。
     #[must_use]
     pub fn undo_display(&self) -> undo_session::UndoDisplay {
-        self.undo.display(&self.graph)
+        self.graph.display(&self.undo)
     }
 
     /// 提案记录。
@@ -1184,7 +1190,7 @@ impl Domain {
     /// 换一个工程之后，游标与活跃分支都从头开始（判据
     /// `undo_does_not_cross_a_project_open_boundary`）。
     fn reset_history(&mut self, seed: SessionSeed) -> Result<(), Fault> {
-        self.graph = CommitGraph::new();
+        self.graph = undo_session::UndoGraph::default();
         // 未合并提案随工程恢复（T-FIX-43）：种子带来的就是本次打开的提案集
         // （无段 / 内存注入时为空集，与此前"打开即清空"的读数一致）。
         self.proposals = seed.proposals;
@@ -1215,7 +1221,7 @@ impl Domain {
         }
         self.undo = undo_session::UndoState::new(AGENT_NAME);
         if let Some(history) = seed.history {
-            self.graph = history;
+            self.graph = history.into();
             // 采纳别人的图谱之前先确认它有一条活跃分支（`main`），否则宁可拒绝；
             // 随后按（文档, 图谱）**推导**游标 —— "撤销 → 保存 → 重开"之后
             // 重做栈仍然是对的，而游标一个字节都没落盘 [MODEL-ISO-001]。
@@ -1227,7 +1233,7 @@ impl Domain {
             // 在那两个参数求值后再调 `self.now_ms()` 会撞借用检查。
             let now_ms = self.now_ms();
             undo_session::genesis(
-                &mut self.graph,
+                self.graph.make_mut(),
                 &mut self.undo,
                 now_ms,
                 &format!("open {}", seed.path.display()),
@@ -1261,7 +1267,7 @@ impl Domain {
         // UndoState 留在内存里等下一次 open 才回收。与 `reset_history` 同一口径：
         // 空图 + 新 UndoState；`commit_count()` 在无活跃工程时因此返回 0。
         // ⛔ 不再把"下一次 open 会重置"当作关闭释放（它会让关闭后内存一直挂着）。
-        self.graph = CommitGraph::new();
+        self.graph = undo_session::UndoGraph::default();
         self.undo = undo_session::UndoState::new(AGENT_NAME);
         // 会话运行态随工程关闭一起作废（与 `reset_history` 同口径）。
         self.pending_scene_launches.clear();
@@ -3642,10 +3648,16 @@ pub fn commit_summary(commit: &yeban_model::Commit) -> Value {
 fn plan_undo(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     require_active(domain)?;
     let steps = parse_steps(call)?;
-    let undoable = domain
-        .undo_state()
-        .undoable(domain.graph())
+    let head = domain
+        .undo
+        .head(domain.graph())
         .map_err(undo_refusal_to_fault)?;
+    let undoable = domain
+        .graph
+        .first_parent_stats(head, domain.undo.branch())
+        .map_err(undo_refusal_to_fault)?
+        .ops
+        .saturating_sub(domain.undo.undone());
     let op_kinds = undo_session::undo_op_kinds(domain.graph(), domain.undo_state(), steps)
         .map_err(undo_refusal_to_fault)?;
     Ok(Plan::Undo {
@@ -4290,7 +4302,7 @@ fn save_material(domain: &Domain, include_user_presets: bool) -> Result<SaveMate
     let json = store::serialize_project(&project)?;
     let digest = store::digest_of(json.as_bytes());
     // ④ 上限预检（写容器路径本身不执行这三道上限 —— 读侧才查 —— 因此保存侧先算）。
-    let history_dag = serde_json::to_vec(&domain.graph).map_err(|error| {
+    let history_dag = serde_json::to_vec(domain.graph()).map_err(|error| {
         Fault::domain_with_data(
             ErrorCode::IoError,
             format!("序列化提交图谱失败: {error}"),
@@ -8898,6 +8910,7 @@ fn apply_host_commit(
             "宿主动作提交必须携带至少一个 op（空批不改工程）",
         ));
     }
+    undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
     let id = {
         let Domain {
             active,
@@ -8907,7 +8920,7 @@ fn apply_host_commit(
         } = domain;
         let active = active.as_mut().ok_or_else(no_active_project)?;
         undo_session::commit(
-            graph,
+            graph.make_mut(),
             &mut active.project,
             undo,
             CommitRequest {
@@ -10366,12 +10379,11 @@ pub(crate) fn apply_propose(
         // `history.dag` 无法说出这个提案是从哪儿分出来的。两处的差别只在图谱写什么，
         // 主分支的头、工程字节与 op 日志都不动（`create_branch` **不**写提交，
         // 且**不**动任何既有分支头）。
-        domain
-            .graph
+        let graph = domain.graph.make_mut();
+        graph
             .create_branch(branch.clone(), &draft.base_commit)
             .map_err(|failure| error::from_model("提案分支", &failure))?;
-        domain
-            .graph
+        graph
             .append(
                 CommitDraft::new(
                     EntityId::new(),
@@ -11398,6 +11410,7 @@ fn apply_merge(
         .validate()
         .map_err(|failure| error::from_model("合并结果校验", &failure))?;
 
+    undo_session::check_batch_size(ops.len()).map_err(undo_refusal_to_fault)?;
     let merge_commit = {
         let Domain {
             active,
@@ -11410,7 +11423,7 @@ fn apply_merge(
         // 额外父 = 提案分支的头提交 ⇒ `history.dag` 自己就说得清"这次合并并了谁"。
         // 第一父仍是活跃分支头（`append_merge` 的既定语义）⇒ 主干方向与撤销不变。
         undo_session::commit_merge(
-            graph,
+            graph.make_mut(),
             &mut active.project,
             undo,
             CommitRequest {

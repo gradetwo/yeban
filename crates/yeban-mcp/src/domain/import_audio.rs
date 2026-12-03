@@ -1042,6 +1042,8 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
     }
     // 2) 提交片段（与摆放，如果有）—— 唯一会改工程文档的那一步。
     if !import.ops.is_empty() {
+        super::undo_session::check_batch_size(import.ops.len())
+            .map_err(super::undo_refusal_to_fault)?;
         let now_ms = domain.now_ms();
         {
             let super::Domain {
@@ -1052,7 +1054,7 @@ pub fn apply(domain: &mut super::Domain, import: &AudioImport) -> Result<ToolRes
             } = domain;
             let active = active.as_mut().ok_or_else(super::no_active_project)?;
             super::undo_session::commit(
-                graph,
+                graph.make_mut(),
                 &mut active.project,
                 undo,
                 super::CommitRequest {

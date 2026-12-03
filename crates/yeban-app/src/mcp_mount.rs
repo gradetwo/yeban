@@ -666,10 +666,21 @@ impl ProjectAuthorityHandle {
         self.server.host_domain(Domain::undo_display)
     }
 
-    /// 权威的**提交图谱**（一份拷贝；只读用途：时光机画版本树、保存 `history.dag`）。
+    /// Shared snapshot of the authoritative commit graph.
+    #[must_use]
+    pub fn graph_arc(&self) -> Arc<CommitGraph> {
+        self.server.host_domain(Domain::graph_arc)
+    }
+
+    /// Owned history for callers that need an independent copy.
     #[must_use]
     pub fn graph(&self) -> CommitGraph {
-        self.server.host_domain(|domain| domain.graph().clone())
+        (*self.graph_arc()).clone()
+    }
+
+    pub(crate) fn undo_display_and_graph(&self) -> (UndoDisplay, Arc<CommitGraph>) {
+        self.server
+            .host_domain(|domain| (domain.undo_display(), domain.graph_arc()))
     }
 
     /// 权威的**未合并提案清单**（一份拷贝；只读用途：AI 提案抽屉的数据面）。

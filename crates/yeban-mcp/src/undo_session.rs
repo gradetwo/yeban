@@ -73,14 +73,16 @@
 //! `crates/yeban-mcp/tests/undo_wiring.rs`（工具面）与 `crates/yeban-app/src/undo.rs` 的判据
 //! + `crates/yeban-app/tests/undo_wiring_ui.rs`（界面面）。
 
-use std::cell::{Ref, RefCell};
+use std::cell::{OnceCell, Ref, RefCell};
 use std::fmt;
+use std::ops::Deref;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use yeban_model::{
-    AssetHash, CommitDraft, CommitGraph, EntityId, Op, OpOrigin, StampedOp, UndoCursor,
-    YebanProjectV1, container,
+    AssetHash, CommitDraft, CommitGraph, EntityId, HistoryStats, Op, OpOrigin, StampedOp,
+    UndoCursor, YebanProjectV1, container,
 };
 
 /// 主分支名（与 `yeban-model` / `domain::MAIN_BRANCH` 同一个字面量，只此一处）。
@@ -321,22 +323,7 @@ impl UndoState {
     ///
     /// 分支不存在或图谱损坏 → 对应的 [`UndoRefusal`]。
     pub fn reachable_ops(&self, graph: &CommitGraph) -> Result<usize, UndoRefusal> {
-        let mut total = 0_usize;
-        let mut cursor = Some(self.head(graph)?);
-        // 防御：正常图谱是 DAG（父链必然终止）。上限用提交总数，超了就是损坏。
-        let mut guard = graph.commit_count() + 1;
-        while let Some(id) = cursor {
-            if guard == 0 {
-                return Err(UndoRefusal::Model {
-                    detail: format!("分支 `{}` 的父链出现环", self.branch),
-                });
-            }
-            guard -= 1;
-            let commit = graph.commit(&id).map_err(model_refusal)?;
-            total += commit.ops.len();
-            cursor = commit.first_parent();
-        }
-        Ok(total)
+        Ok(scan_first_parent(graph, self.head(graph)?, &self.branch)?.ops)
     }
 
     /// 还能撤销多少步（**模型读数**减去已撤销步数）。
@@ -364,15 +351,28 @@ impl UndoState {
     #[must_use]
     pub fn display(&self, graph: &CommitGraph) -> UndoDisplay {
         let head = self.head(graph).ok();
-        let stats = graph.history_stats();
+        let chain = head
+            .and_then(|head| scan_first_parent(graph, head, &self.branch).ok())
+            .unwrap_or_default();
+        self.display_from(head, chain, &graph.history_stats())
+    }
+
+    fn display_from(
+        &self,
+        head: Option<EntityId>,
+        chain: FirstParentStats,
+        stats: &HistoryStats,
+    ) -> UndoDisplay {
+        let undoable = chain.ops.saturating_sub(self.cursor.skip);
         UndoDisplay {
             branch: self.branch.clone(),
             head,
-            commit_count: graph.commit_count(),
-            branch_count: graph.branch_count(),
+            commit_count: stats.commits,
+            first_parent_commits: chain.commits,
+            branch_count: stats.branches,
             undone: self.cursor.skip,
-            undoable: self.undoable(graph).unwrap_or(0),
-            can_undo: self.can_undo(graph),
+            undoable,
+            can_undo: undoable > 0,
             can_redo: self.can_redo(),
             history_ops: stats.ops,
             history_estimated_bytes: stats.estimated_bytes,
@@ -388,6 +388,106 @@ impl Default for UndoState {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct FirstParentStats {
+    commits: usize,
+    pub(crate) ops: usize,
+}
+
+fn scan_first_parent(
+    graph: &CommitGraph,
+    head: EntityId,
+    branch: &str,
+) -> Result<FirstParentStats, UndoRefusal> {
+    record_first_parent_scan();
+
+    let mut stats = FirstParentStats::default();
+    let mut cursor = Some(head);
+    let mut guard = graph.commit_count() + 1;
+    while let Some(id) = cursor {
+        if guard == 0 {
+            return Err(UndoRefusal::Model {
+                detail: format!("分支 `{branch}` 的父链出现环"),
+            });
+        }
+        guard -= 1;
+        let commit = graph.commit(&id).map_err(model_refusal)?;
+        stats.commits += 1;
+        stats.ops += commit.ops.len();
+        cursor = commit.first_parent();
+    }
+    Ok(stats)
+}
+
+/// Holds the session's graph and readouts for the current graph version.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct UndoGraph {
+    graph: Arc<CommitGraph>,
+    stats: OnceCell<HistoryStats>,
+    first_parent: RefCell<Option<(EntityId, FirstParentStats)>>,
+}
+
+impl From<CommitGraph> for UndoGraph {
+    fn from(graph: CommitGraph) -> Self {
+        Self {
+            graph: Arc::new(graph),
+            stats: OnceCell::new(),
+            first_parent: RefCell::new(None),
+        }
+    }
+}
+
+impl Deref for UndoGraph {
+    type Target = CommitGraph;
+
+    fn deref(&self) -> &Self::Target {
+        &self.graph
+    }
+}
+
+impl UndoGraph {
+    pub(crate) fn snapshot(&self) -> Arc<CommitGraph> {
+        Arc::clone(&self.graph)
+    }
+
+    pub(crate) fn make_mut(&mut self) -> &mut CommitGraph {
+        self.stats.take();
+        self.first_parent.get_mut().take();
+        Arc::make_mut(&mut self.graph)
+    }
+
+    pub(crate) fn first_parent_stats(
+        &self,
+        head: EntityId,
+        branch: &str,
+    ) -> Result<FirstParentStats, UndoRefusal> {
+        let mut cached = self.first_parent.borrow_mut();
+        if let Some((cached_head, stats)) = *cached
+            && cached_head == head
+        {
+            return Ok(stats);
+        }
+        let stats = scan_first_parent(self, head, branch)?;
+        *cached = Some((head, stats));
+        Ok(stats)
+    }
+
+    fn history_stats(&self) -> &HistoryStats {
+        self.stats.get_or_init(|| {
+            record_history_stats_scan();
+            self.graph.history_stats()
+        })
+    }
+
+    pub(crate) fn display(&self, state: &UndoState) -> UndoDisplay {
+        let head = state.head(self).ok();
+        let chain = head
+            .and_then(|head| self.first_parent_stats(head, state.branch()).ok())
+            .unwrap_or_default();
+        state.display_from(head, chain, self.history_stats())
+    }
+}
+
 /// 撤销能力的**显示态**：界面与工具响应都从这里取数，谁都不许自己算。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UndoDisplay {
@@ -397,6 +497,8 @@ pub struct UndoDisplay {
     pub head: Option<EntityId>,
     /// 提交总数（模型读数）。
     pub commit_count: usize,
+    /// 从活跃分支头沿第一父走到根的提交数（含头与根）。
+    pub first_parent_commits: usize,
     /// 分支总数（含匿名分支与提案分支）。
     pub branch_count: usize,
     /// 已撤销的步数（= 可重做步数）。
@@ -993,7 +1095,7 @@ fn fork_point(graph: &CommitGraph, state: &UndoState) -> Result<Option<EntityId>
 #[derive(Clone, Debug)]
 pub struct UndoSession {
     project: Rc<RefCell<YebanProjectV1>>,
-    graph: CommitGraph,
+    graph: UndoGraph,
     state: UndoState,
     label: String,
 }
@@ -1034,7 +1136,7 @@ impl UndoSession {
         genesis(&mut graph, &mut state, now_ms, &format!("open {label}"))?;
         Ok(Self {
             project,
-            graph,
+            graph: graph.into(),
             state,
             label,
         })
@@ -1085,7 +1187,7 @@ impl UndoSession {
         }
         let mut session = Self {
             project,
-            graph,
+            graph: graph.into(),
             state: UndoState::new(author),
             label: label.into(),
         };
@@ -1122,8 +1224,14 @@ impl UndoSession {
 
     /// 提交图谱（只读）。
     #[must_use]
-    pub const fn graph(&self) -> &CommitGraph {
+    pub fn graph(&self) -> &CommitGraph {
         &self.graph
+    }
+
+    /// Shared read snapshot of the current graph. Writes preserve outstanding snapshots.
+    #[must_use]
+    pub fn graph_arc(&self) -> Arc<CommitGraph> {
+        self.graph.snapshot()
     }
 
     /// 会话态（只读）。
@@ -1141,7 +1249,7 @@ impl UndoSession {
     /// 显示态（模型读数）。
     #[must_use]
     pub fn display(&self) -> UndoDisplay {
-        self.state.display(&self.graph)
+        self.graph.display(&self.state)
     }
 
     /// 提交一批 op（见自由函数 [`commit`]）。
@@ -1150,8 +1258,9 @@ impl UndoSession {
     ///
     /// 见 [`commit`]。
     pub fn commit(&mut self, request: CommitRequest) -> Result<EntityId, UndoRefusal> {
+        check_batch_size(request.ops.len())?;
         commit(
-            &mut self.graph,
+            self.graph.make_mut(),
             &mut self.project.borrow_mut(),
             &mut self.state,
             request,
@@ -1459,6 +1568,22 @@ pub fn read_rust_sources(roots: &[PathBuf]) -> Vec<SourceFile> {
 // 判据
 // ---------------------------------------------------------------------------
 
+fn record_first_parent_scan() {
+    #[cfg(test)]
+    FIRST_PARENT_SCANS.with(|count| count.set(count.get() + 1));
+}
+
+fn record_history_stats_scan() {
+    #[cfg(test)]
+    HISTORY_STATS_SCANS.with(|count| count.set(count.get() + 1));
+}
+
+#[cfg(test)]
+thread_local! {
+    static FIRST_PARENT_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static HISTORY_STATS_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1471,6 +1596,92 @@ mod tests {
         let fixture = wiring_fixture(&project).expect("规范样本工程里有 MIDI 音符");
         let session = UndoSession::open("<fixture>", "yeban-app", project, NOW).expect("打开");
         (session, fixture)
+    }
+
+    #[test]
+    fn a_hundred_thousand_commit_session_scans_once_across_undo_redo_and_save() {
+        use std::time::Instant;
+        use yeban_model::commit::encode_history_dag;
+
+        const COMMITS: usize = 100_000;
+        let mut graph = CommitGraph::new();
+        graph.set_max_commits(0);
+        genesis(&mut graph, &mut UndoState::new("fixture"), NOW, "root").unwrap();
+        let mut project = filled_project();
+        for index in 1..COMMITS {
+            let title = format!("version {index}");
+            let op = Op::SetTitle {
+                old_title: std::mem::replace(&mut project.title, title.clone()),
+                new_title: title,
+            };
+            graph
+                .append(
+                    CommitDraft::new(EntityId::new(), MAIN_BRANCH, "fixture", "rename")
+                        .with_created_at(NOW)
+                        .with_ops(vec![StampedOp::new(OpOrigin::UserUi, NOW, op)]),
+                )
+                .expect("append fixture commit");
+        }
+        let mut session =
+            UndoSession::open_with_graph("<long history>", "fixture", project, graph, NOW).unwrap();
+        FIRST_PARENT_SCANS.with(|count| count.set(0));
+        HISTORY_STATS_SCANS.with(|count| count.set(0));
+
+        let started = Instant::now();
+        let display = session.display();
+        let first = started.elapsed();
+        let save_graph = session.graph_arc();
+        assert_eq!(display.commit_count, COMMITS);
+        assert_eq!(display.first_parent_commits, COMMITS);
+        assert_eq!(display.undoable, COMMITS - 1);
+
+        let started = Instant::now();
+        assert_eq!(session.undo_steps(1).unwrap().steps, 1);
+        assert_eq!(session.display().undoable, COMMITS - 2);
+        assert_eq!(session.redo_steps(1).unwrap().steps, 1);
+        assert_eq!(session.display(), display);
+        let round_trip = started.elapsed();
+
+        let time_machine_graph = session.graph_arc();
+        assert!(Arc::ptr_eq(&save_graph, &time_machine_graph));
+        assert!(std::ptr::eq(save_graph.as_ref(), session.graph()));
+        let encoded = encode_history_dag(&save_graph);
+        assert!(!encoded.is_empty());
+        FIRST_PARENT_SCANS.with(|count| assert_eq!(count.get(), 1, "one first-parent scan"));
+        HISTORY_STATS_SCANS.with(|count| assert_eq!(count.get(), 1, "one history totals scan"));
+        eprintln!(
+            "{COMMITS} commits; cold display {first:?}; undo + redo + displays {round_trip:?}; encoded {} bytes; one scan of each kind; zero full graph copies for readers",
+            encoded.len()
+        );
+    }
+
+    #[test]
+    fn snapshot_and_readouts_refresh_on_writes_even_when_the_active_head_is_unchanged() {
+        let (mut session, fixture) = session();
+        commit_fixture(&mut session, &fixture);
+        let initial = session.display();
+        let snapshot = session.graph_arc();
+        let head = initial.head.unwrap();
+
+        session
+            .graph
+            .make_mut()
+            .create_branch("proposal".to_owned(), &head)
+            .unwrap();
+        let with_proposal = session.display();
+        assert_eq!(with_proposal.head, initial.head);
+        assert_eq!(with_proposal.branch_count, initial.branch_count + 1);
+        assert_eq!(snapshot.branch_count(), initial.branch_count);
+        assert!(!Arc::ptr_eq(&snapshot, &session.graph_arc()));
+
+        let graph = session.graph.make_mut();
+        graph.branches.remove("proposal").expect("proposal branch");
+        assert_eq!(graph.set_max_commits(1), initial.commit_count - 1);
+        let pruned = session.display();
+        assert_eq!(pruned.head, initial.head);
+        assert_eq!(pruned.first_parent_commits, 1);
+        assert_eq!(pruned.history_pruned_total, initial.commit_count - 1);
+        assert_eq!(snapshot.commit_count(), initial.commit_count);
     }
 
     fn commit_fixture(session: &mut UndoSession, fixture: &WiringFixture) {

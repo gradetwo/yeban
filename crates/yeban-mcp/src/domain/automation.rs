@@ -1311,7 +1311,7 @@ pub fn apply(
             } = domain;
             let active = active.as_mut().ok_or_else(super::no_active_project)?;
             super::undo_session::commit(
-                graph,
+                graph.make_mut(),
                 &mut active.project,
                 undo,
                 super::CommitRequest {

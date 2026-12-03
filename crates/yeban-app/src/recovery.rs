@@ -259,7 +259,7 @@ pub fn start_autosave(
             let Some(live) = live_port.as_ref() else {
                 return;
             };
-            let graph = live.graph();
+            let graph = live.graph_arc();
             let history_dag = yeban_model::commit::encode_history_dag(&graph);
             let assets = live.assets();
             match write_snapshot(&target, &project, &history_dag, &assets) {

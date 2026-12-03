@@ -1080,7 +1080,7 @@ impl LiveAdminSurface {
             let embedded_count = embedded_presets.len();
             let archive = yeban_model::container::ProjectArchive {
                 project: save_source.clone(),
-                history_dag: yeban_model::commit::encode_history_dag(&port.graph()),
+                history_dag: yeban_model::commit::encode_history_dag(&port.graph_arc()),
                 proposals: port.proposals(),
                 assets,
                 embedded_presets,
