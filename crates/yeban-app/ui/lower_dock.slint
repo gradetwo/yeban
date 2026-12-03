@@ -6,6 +6,28 @@ import { Knob } from "controls/knob.slint";
 
 export component UnifiedLowerDock inherits Rectangle {
     in-out property <string> active-tab: "devices"; // "devices" | "mixer" | "pianoroll" | "stacked"
+    // ⭐ T-FIX-572：活卷帘力度车道顶沿上报。宿主 `velocity_lane_y`（host.rs）用
+    // `MainWindow::roll-velocity-lane-top` 把绘制帧 y 反解成车道内 y —— 顶沿必须来自
+    // 真实布局，宿主⛔ 不许手写 `height - 44` 第二份算术（`tool_matrix_wiring` 禁用常量
+    // 表口径）。这里只透传活卷帘（`roll`）的 `velocity-lane.y`，与 `piano_roll.slint`
+    // 既有 `out property velocity-lane-top` / `console_tabs.slint` 透传同一口径。
+    // ⚠ Slint 1.18 的 `if` 子元素 id 不在组件作用域可读
+    // （`lower_dock.slint: Cannot access id 'roll'），所以卷帘不再用 `if` 创建/销毁，
+    // 改用 `visible:` 门控（Slint 把 `visible` 降为零尺寸 Clip，不占布局）。
+    // 非 pianoroll 页显式回报 0px：卷帘不可见本就无命中。
+    out property <length> velocity-lane-top: root.active-tab == "pianoroll" ? roll.velocity-lane-top : 0px;
+    callback lane-top-changed(length);
+    // 上报链：值一变就推给宿主可读的 `MainWindow::roll-velocity-lane-top`。
+    // `init` 补的是"创建时就已经是目标值、`changed` 不会再响"那一路（同
+    // `missing_sounds_dialog.slint` 的 pending-focus 口径）。
+    changed velocity-lane-top => { root.lane-top-changed(root.velocity-lane-top); }
+    // 换页必须显式推 0：卷帘只是 `visible: false`（Slint 不销毁元素），它的
+    // `velocity-lane.y` 在不可见时仍保留上一帧值 —— 不推 0 就会把旧顶沿留在
+    // `roll-velocity-lane-top` 上，宿主按旧值反解车道内 y。
+    changed active-tab => {
+        root.lane-top-changed(root.active-tab == "pianoroll" ? root.velocity-lane-top : 0px);
+    }
+    init => { root.lane-top-changed(root.velocity-lane-top); }
     in-out property <color> selected-track-color: Theme.track-synth;
     in-out property <string> focus-track-name: "01. Lead Neuro Bass";
     in-out property <[TrackData]> tracks;
@@ -3348,7 +3370,13 @@ export component UnifiedLowerDock inherits Rectangle {
 
             // PANE: TRADITIONAL PIANO ROLL (Visible when pianoroll tab active)
             // PANE: 真实钢琴卷帘（与旧控制台同一条投影与同一条编辑链路）
-            if root.active-tab == "pianoroll" : piano-roll := PianoRoll {
+            // ⭐ T-FIX-572：命名实例 `roll` —— 顶沿上报链 `velocity-lane-top` 的源头
+            // （组件头 `out property velocity-lane-top: ... ? roll.velocity-lane-top : 0px`）。
+            // 为什么不是 `if root.active-tab == "pianoroll" : roll := PianoRoll`：Slint 1.18
+            // 不让组件作用域读 `if` 子元素的 id（编译即报 `Cannot access id 'roll'`），
+            // 而删掉属性就等于维持"恒 0px"的原缺陷 ⇒ 用 `visible:` 门控保住 id 可达。
+            roll := PianoRoll {
+                visible: root.active-tab == "pianoroll";
                 vertical-stretch: 1;
                 grid-height-changed(h) => { root.piano-roll-grid-height-changed(h); }
                 grid-width-changed(w) => { root.piano-roll-grid-width-changed(w); }

@@ -670,6 +670,9 @@ export component MainWindow inherits Window {
     in-out property <bool> compressor-available: false;
     in-out property <string> compressor-info: @tr("压缩器： 阈值 -12.0 dBFS · 比率 4∶1 · GR 0.0 dB");
     in-out property <int> console-height-px: 0;
+    // ⭐ T-FIX-572：`console-height-readout`（恒 0px 死属性）已删除 —— 全树零读零写
+    // （ISS-MWX3K0BU-31BFEB 普查发现）。控制台高度的真实落点是 `console-height-px`
+    // （host.rs `console-height-requested` 钳位写、`states [console-pinned]` 消费）。
     in-out property <int> console-tab: 0;
     in-out property <int> current-scene-index: -1;
     in-out property <string> current-scene-name: "";
@@ -2825,6 +2828,16 @@ export component MainWindow inherits Window {
                 track-volumes: root.track-volumes;
                 master-volume-db: Math.round((-60.0 + root.master-volume-fraction * 66.0) * 10.0) / 10.0;
                 master-volume-display: root.master-volume-display;
+                // ⭐ T-FIX-572：力度车道顶沿上报 —— 活卷帘（dock 内 `roll`）的
+                // `velocity-lane.y` 经本双向绑定进 `root.roll-velocity-lane-top`，宿主
+                // `velocity_lane_y`（host.rs）据它反解车道内 y。⛔ 不在宿主手写
+                // `height - 44` 第二份布局算术（`tool_matrix_wiring` 禁用常量表口径）。
+                // ⚠ 只能走回调：在 dock 实例块内写 `roll-velocity-lane-top: ...`
+                // 被解为“给 dock 设同名属性”（dock 没有这属性 ⇒ Unknown property）；
+                // `dock` 这个 id 在 `if` 块内、不可从 MainWindow 作用域读；
+                // `<=>` 将把右侧（root 默认 0px）当成源头、把 dock 侧的绑定吞掉。
+                // 所以由 dock 在值变化时把上报值推过来（测得与否见回执）。
+                lane-top-changed(v) => { root.roll-velocity-lane-top = v; }
                 // T-FIX-567：下坞总线推子读主控事实源，删掉那份双向绑定的本地假状态。
                 // 那份只改数字的本地状态。
                 selected-track-id: root.selected-track-index;
