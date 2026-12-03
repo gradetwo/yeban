@@ -3452,3 +3452,28 @@ msgstr "Bajar el volumen del metrónomo"
 
 msgid "提高节拍器音量"
 msgstr "Subir el volumen del metrónomo"
+# --- T-FIX-636: clip context menu (arrangement.slint) ---
+#: crates/yeban-app/ui/arrangement.slint
+msgid "切分于播放头"
+msgstr "Dividir en el cabezal"
+
+msgid "修剪起点至播放头"
+msgstr "Recortar inicio al cabezal"
+
+msgid "修剪终点至播放头"
+msgstr "Recortar fin al cabezal"
+
+msgid "淡入 1 拍"
+msgstr "Fundido de entrada 1 pulso"
+
+msgid "淡出 1 拍"
+msgstr "Fundido de salida 1 pulso"
+
+msgid "淡入 1 小节"
+msgstr "Fundido de entrada 1 compás"
+
+msgid "淡出 1 小节"
+msgstr "Fundido de salida 1 compás"
+
+msgid "移除淡入淡出"
+msgstr "Quitar fundidos"

@@ -47,6 +47,15 @@ pub enum ModelError {
         placement: crate::ids::EntityId,
     },
 
+    /// MIDI 片段的摆放带了音频素材内起点（T-FIX-636：MIDI 没有音频采样，
+    /// `source_start_samples` 只能是静默 no-op ⇒ 在 op 边界响亮拒绝，与
+    /// [`ModelError::ClipFadeOnMidiPlacement`] 同一条纪律，⛔ 不假装生效）。
+    #[error("midi placement {placement} carries an audio source start offset")]
+    ClipSourceStartOnMidiPlacement {
+        /// 出问题的摆放身份。
+        placement: crate::ids::EntityId,
+    },
+
     /// MIDI 通道越界 (允许 0..=15)。
     #[error("note channel {channel} out of range 0..=15")]
     NoteChannelOutOfRange {

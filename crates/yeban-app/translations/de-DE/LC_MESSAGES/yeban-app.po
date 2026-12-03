@@ -3452,3 +3452,28 @@ msgstr "Metronomlautstärke verringern"
 
 msgid "提高节拍器音量"
 msgstr "Metronomlautstärke erhöhen"
+# --- T-FIX-636: clip context menu (arrangement.slint) ---
+#: crates/yeban-app/ui/arrangement.slint
+msgid "切分于播放头"
+msgstr "Am Abspielkopf teilen"
+
+msgid "修剪起点至播放头"
+msgstr "Anfang am Abspielkopf trimmen"
+
+msgid "修剪终点至播放头"
+msgstr "Ende am Abspielkopf trimmen"
+
+msgid "淡入 1 拍"
+msgstr "1 Schlag einblenden"
+
+msgid "淡出 1 拍"
+msgstr "1 Schlag ausblenden"
+
+msgid "淡入 1 小节"
+msgstr "1 Takt einblenden"
+
+msgid "淡出 1 小节"
+msgstr "1 Takt ausblenden"
+
+msgid "移除淡入淡出"
+msgstr "Fades entfernen"

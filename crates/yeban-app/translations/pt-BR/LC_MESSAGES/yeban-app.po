@@ -3452,3 +3452,28 @@ msgstr "Baixar volume do metrônomo"
 
 msgid "提高节拍器音量"
 msgstr "Aumentar volume do metrônomo"
+# --- T-FIX-636: clip context menu (arrangement.slint) ---
+#: crates/yeban-app/ui/arrangement.slint
+msgid "切分于播放头"
+msgstr "Dividir no cabeçote de reprodução"
+
+msgid "修剪起点至播放头"
+msgstr "Aparar início até ao cabeçote"
+
+msgid "修剪终点至播放头"
+msgstr "Aparar fim até ao cabeçote"
+
+msgid "淡入 1 拍"
+msgstr "Fade in de 1 tempo"
+
+msgid "淡出 1 拍"
+msgstr "Fade out de 1 tempo"
+
+msgid "淡入 1 小节"
+msgstr "Fade in de 1 compasso"
+
+msgid "淡出 1 小节"
+msgstr "Fade out de 1 compasso"
+
+msgid "移除淡入淡出"
+msgstr "Remover fades"

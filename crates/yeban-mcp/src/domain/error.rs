@@ -168,6 +168,9 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::ClipFadeOnMidiPlacement { .. }
         | ModelError::AudioClipStretchOutOfRange { .. }
         | ModelError::AudioClipPitchOutOfRange { .. }
+        // T-FIX-636：MIDI 摆放带音频素材内起点 —— 与 `ClipFadeOnMidiPlacement`
+        // 同一条纪律（音频专属字段落到 MIDI 上 ⇒ "量/形状不合法"，OUT_OF_RANGE 组）。
+        | ModelError::ClipSourceStartOnMidiPlacement { .. }
         // B8 轨级调律偏移越界：与轨延时同组（同是音轨级标量）。
         | ModelError::TrackTuneOutOfRange { .. }
         | ModelError::ZeroDuration

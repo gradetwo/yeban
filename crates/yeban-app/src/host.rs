@@ -43890,6 +43890,423 @@ fn preview_clip_drag(
     }
 }
 
+/// 片段编辑（修剪 / 淡值）的**拒绝理由**（T-FIX-636）。
+///
+/// 任务纪律：拒绝与越界一律**响亮报错**（默认不能静默）⇒ 这批构造函数不像
+/// [`clip_mute_ops_for`] 那样"解析不到就回空"，而是返回带理由的 [`Result`]，
+/// 由菜单包装层把理由写成可见回执（toast）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipEditRefusal {
+    /// 选中身份解析不到摆放。
+    NoPlacement,
+    /// 目标片段不是音频片段（淡化 / 素材起点只对音频有意义：T-FIX-443 的
+    /// `ClipFadeOnMidiPlacement` 同一条纪律在用户路径上的前移）。
+    NotAudioClip,
+    /// 目标位置不严格落在片段内部（播放头在片段外 ⇒ 无从修剪 / 切分）。
+    TargetOutsideClip,
+    /// 淡值非法：`Some(0)` 或 `fade_in + fade_out > duration_ticks`
+    /// （与 [`yeban_model::project::ClipPlacement::validate`] 同一条口径）。
+    FadeOutOfRange {
+        /// 拒收的淡入。
+        fade_in: u64,
+        /// 拒收的淡出。
+        fade_out: u64,
+        /// 当时的片段长度。
+        duration: u64,
+    },
+}
+
+/// 淡值菜单档位（1 拍 / 1 小节 / 清除；另一侧保留现值）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipFadeMenu {
+    /// 淡入 1 拍（960 tick）。
+    InBeat,
+    /// 淡出 1 拍。
+    OutBeat,
+    /// 淡入 1 小节（按当前拍号）。
+    InBar,
+    /// 淡出 1 小节。
+    OutBar,
+    /// 移除两端淡化。
+    Clear,
+}
+
+/// 淡值档位 ⇒（淡入， 淡出）目标值；`Clear` 归 `(None, None)`。
+///
+/// 单侧档位**保留另一侧现值**（任务单只说"设置淡入/淡出"，没说重置对面）。
+/// 「1 小节」按当前拍号换算；拍号网格不可用（分母 0 / 溢出）⇒ `Err`
+/// —— 拒绝一律**响亮**（T-FIX-636），⛔ 不许拿 4/4 假读数顶上。
+fn clip_fade_menu_targets(
+    project: &yeban_model::YebanProjectV1,
+    menu: ClipFadeMenu,
+    current_fade_in: Option<u64>,
+    current_fade_out: Option<u64>,
+) -> Result<(Option<u64>, Option<u64>), String> {
+    match menu {
+        ClipFadeMenu::InBeat => Ok((Some(yeban_model::PPQ), current_fade_out)),
+        ClipFadeMenu::OutBeat => Ok((current_fade_in, Some(yeban_model::PPQ))),
+        ClipFadeMenu::InBar => {
+            let bar = crate::bridge::bar_length_ticks(project.time_signature).map_err(|_| {
+                "[编曲] 设置淡化失败：拍号网格不可用，无法换算 1 小节长度".to_owned()
+            })?;
+            Ok((Some(bar), current_fade_out))
+        }
+        ClipFadeMenu::OutBar => {
+            let bar = crate::bridge::bar_length_ticks(project.time_signature).map_err(|_| {
+                "[编曲] 设置淡化失败：拍号网格不可用，无法换算 1 小节长度".to_owned()
+            })?;
+            Ok((current_fade_in, Some(bar)))
+        }
+        ClipFadeMenu::Clear => Ok((None, None)),
+    }
+}
+
+/// 选中片段 ⇒ 待提交的 `Op::SetClipPlacementFade`（T-FIX-636 淡值的**用户路径** op 构造点）。
+///
+/// 纯函数（只读工程、不碰界面、不提交）⇒ 判据直接喂合成工程逐字段对账。
+/// 与 [`clip_mute_ops_for`] 的差别：**拒绝有理由**（[`ClipEditRefusal`]），
+/// 不再静默回空 —— 模型层同一条口径（`Some(0)` 拒收、总和 ≤ 长度）在这里
+/// 先预演一遍，把"为什么"带给界面，模型层再做最后一道门。
+///
+/// 返回 `Ok(vec![])` 表示"目标值与现值相同"（没有可提交的变化），调用方据此
+/// 给一条"淡值未变"的可见回执，⛔ 不提交空批。
+pub fn clip_fade_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    new_fade_in_ticks: Option<u64>,
+    new_fade_out_ticks: Option<u64>,
+) -> Result<Vec<yeban_model::ops::Op>, ClipEditRefusal> {
+    let Some((track_id, placement_id, placement)) = clip_placement_for(project, selected_clip_ulid)
+    else {
+        return Err(ClipEditRefusal::NoPlacement);
+    };
+    // T-FIX-443：fade 是**音频专属**（MIDI 摆放带淡值在装载时就被拒）。
+    // 用户路径同一条纪律：MIDI 片段选了淡化菜单 ⇒ 响亮拒绝，⛔ 不假装生效。
+    let clip_entry = project
+        .clip_pool
+        .get(&placement.clip_id)
+        .ok_or(ClipEditRefusal::NoPlacement)?;
+    if !matches!(
+        clip_entry.content,
+        yeban_model::project::ClipContent::Audio { .. }
+    ) {
+        return Err(ClipEditRefusal::NotAudioClip);
+    }
+    let fade_in = new_fade_in_ticks.unwrap_or(0);
+    let fade_out = new_fade_out_ticks.unwrap_or(0);
+    if new_fade_in_ticks == Some(0) || new_fade_out_ticks == Some(0) {
+        return Err(ClipEditRefusal::FadeOutOfRange {
+            fade_in,
+            fade_out,
+            duration: placement.duration_ticks,
+        });
+    }
+    if fade_in > placement.duration_ticks
+        || fade_out > placement.duration_ticks
+        || fade_in.saturating_add(fade_out) > placement.duration_ticks
+    {
+        return Err(ClipEditRefusal::FadeOutOfRange {
+            fade_in,
+            fade_out,
+            duration: placement.duration_ticks,
+        });
+    }
+    if new_fade_in_ticks == placement.fade_in_ticks
+        && new_fade_out_ticks == placement.fade_out_ticks
+    {
+        // 目标值 == 现值：没有可提交的变化（调用方给"淡值未变"回执）。
+        return Ok(Vec::new());
+    }
+    Ok(vec![yeban_model::ops::Op::SetClipPlacementFade {
+        track_id,
+        placement_id,
+        old_fade_in_ticks: placement.fade_in_ticks,
+        old_fade_out_ticks: placement.fade_out_ticks,
+        new_fade_in_ticks,
+        new_fade_out_ticks,
+    }])
+}
+
+/// 选中片段 ＋ 修剪边 ＋ 目标 tick ⇒ 待提交的修剪 op 批（T-FIX-636）。
+///
+/// 纯函数（只读工程、不碰界面、不提交）⇒ 判据直接喂合成工程逐条对账。
+///
+/// 三条口径：
+/// 1. **目标必须严格落在片段内部**（`start < target < end`）⇒ 否则
+///    [`ClipEditRefusal::TargetOutsideClip`]（响亮拒绝，⛔ 不夹紧到边界 ——
+///    "把播放头拖到片段外再点修剪"是用户的误操作，得让他知道）；
+/// 2. **音频修剪起点必须同步前进素材帧**（T-FIX-488 的同一条 tick→帧口径：
+///    [`yeban_model::TempoMap::frames_between_ticks`] 按拍号分段积分）——
+///    ⛔ 只挪 `start_tick` 会让修剪后的片段从素材第 0 帧重放（静默错位）；
+/// 3. **淡值按被剪掉的长度收窄**（`fade − removed`，砍进淡区 ⇒ 归 `None`）：
+///    两端和 ≤ 长度的不变量在新长度下自动保持（旧和 ≤ 旧长 − 被剪量 = 新长），
+///    与切分（T-FIX-489）的"硬起点 / 收窄"同一族；fade 收窄 op 必须排在
+///    `SetClipPlacementDuration` **之前**（模型对"长度短于现淡值"响亮拒绝）。
+///
+/// MIDI 片段：没有淡值 / 素材帧 ⇒ 批里只有 `MoveClipPlacement`（仅起点边）＋
+/// `SetClipPlacementDuration`；越界音符由引擎裁到摆放窗口（`snapshot.rs` 的
+/// 音符裁剪口径），⛔ 不另做音符手术。
+///
+/// 返回 `Ok(vec![])` 表示"目标就在片段边界上已被夹住"？—— 不会：口径 1 已拒绝。
+/// 空 `Ok` 只在"起点修剪且位移为零"这种被口径 1 排除的情形之外出现，防御性保留。
+pub fn clip_trim_ops_at_tick(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    edge: ClipTrimEdge,
+    target_tick: u64,
+) -> Result<Vec<yeban_model::ops::Op>, ClipEditRefusal> {
+    let Some((track_id, placement_id, placement)) = clip_placement_for(project, selected_clip_ulid)
+    else {
+        return Err(ClipEditRefusal::NoPlacement);
+    };
+    let clip_start = placement.start_tick;
+    let clip_end = placement
+        .start_tick
+        .saturating_add(placement.duration_ticks);
+    if target_tick <= clip_start || target_tick >= clip_end {
+        return Err(ClipEditRefusal::TargetOutsideClip);
+    }
+    let is_audio = project
+        .clip_pool
+        .get(&placement.clip_id)
+        .is_some_and(|entry| {
+            matches!(
+                entry.content,
+                yeban_model::project::ClipContent::Audio { .. }
+            )
+        });
+    let mut ops = Vec::new();
+    match edge {
+        ClipTrimEdge::End => {
+            let new_duration = target_tick - clip_start;
+            let removed = placement.duration_ticks - new_duration;
+            // 淡出按被剪掉的长度收窄（砍进淡区 ⇒ `None`）；淡入不变 ——
+            // "和 ≤ 长"不变量保证新值合法（见函数文档口径 3）。
+            let new_fade_out = placement
+                .fade_out_ticks
+                .map(|fade| fade.saturating_sub(removed))
+                .filter(|fade| *fade > 0);
+            if new_fade_out != placement.fade_out_ticks {
+                ops.push(yeban_model::ops::Op::SetClipPlacementFade {
+                    track_id,
+                    placement_id,
+                    old_fade_in_ticks: placement.fade_in_ticks,
+                    old_fade_out_ticks: placement.fade_out_ticks,
+                    new_fade_in_ticks: placement.fade_in_ticks,
+                    new_fade_out_ticks: new_fade_out,
+                });
+            }
+            ops.push(yeban_model::ops::Op::SetClipPlacementDuration {
+                track_id,
+                placement_id,
+                old_duration_ticks: placement.duration_ticks,
+                new_duration_ticks: new_duration,
+            });
+        }
+        ClipTrimEdge::Start => {
+            let delta = target_tick - clip_start;
+            let new_duration = clip_end - target_tick;
+            if is_audio {
+                // 淡入按被剪掉的长度收窄（砍进淡区 ⇒ `None`）；淡出不变。
+                let new_fade_in = placement
+                    .fade_in_ticks
+                    .map(|fade| fade.saturating_sub(delta))
+                    .filter(|fade| *fade > 0);
+                if new_fade_in != placement.fade_in_ticks {
+                    ops.push(yeban_model::ops::Op::SetClipPlacementFade {
+                        track_id,
+                        placement_id,
+                        old_fade_in_ticks: placement.fade_in_ticks,
+                        old_fade_out_ticks: placement.fade_out_ticks,
+                        new_fade_in_ticks: new_fade_in,
+                        new_fade_out_ticks: placement.fade_out_ticks,
+                    });
+                }
+                // 素材帧同步前进（T-FIX-488 口径：两个**绝对 tick** 相减，
+                // 按拍号分段积分；空表逐位等于旧 `ticks_to_frames`）。
+                let source_new = project
+                    .tempo()
+                    .frames_between_ticks(
+                        clip_start,
+                        target_tick,
+                        yeban_model::PPQ,
+                        project.audio_config.sample_rate.hz(),
+                    )
+                    .unwrap_or(0)
+                    .saturating_add(placement.source_start_samples.unwrap_or(0));
+                let source_new = (source_new != 0).then_some(source_new);
+                if source_new != placement.source_start_samples {
+                    ops.push(yeban_model::ops::Op::SetClipPlacementSourceStart {
+                        track_id,
+                        placement_id,
+                        old_source_start_samples: placement.source_start_samples,
+                        new_source_start_samples: source_new,
+                    });
+                }
+            }
+            ops.push(yeban_model::ops::Op::MoveClipPlacement {
+                track_id,
+                placement_id,
+                old_start_tick: clip_start,
+                new_start_tick: target_tick,
+            });
+            ops.push(yeban_model::ops::Op::SetClipPlacementDuration {
+                track_id,
+                placement_id,
+                old_duration_ticks: placement.duration_ticks,
+                new_duration_ticks: new_duration,
+            });
+        }
+    }
+    Ok(ops)
+}
+
+/// 拒绝理由 ⇒ 人类可读的 toast 行（T-FIX-636：拒绝必须**响亮**，给下一步）。
+fn clip_edit_refusal_message(refusal: ClipEditRefusal, verb: &str) -> String {
+    match refusal {
+        ClipEditRefusal::NoPlacement => format!("[编曲] {verb}失败：选中片段不存在"),
+        ClipEditRefusal::NotAudioClip => {
+            format!("[编曲] {verb}失败：淡化只对音频片段生效（MIDI 片段没有采样）")
+        }
+        ClipEditRefusal::TargetOutsideClip => {
+            format!("[编曲] {verb}失败：播放头不在选中片段内部")
+        }
+        ClipEditRefusal::FadeOutOfRange {
+            fade_in,
+            fade_out,
+            duration,
+        } => format!(
+            "[编曲] {verb}失败：淡化 {fade_in}+{fade_out} tick 超过片段长度 {duration} tick"
+        ),
+    }
+}
+
+/// 片段右键菜单「切分于播放头」：先**响亮预检**（选中存在 / 播放头在片段内），
+/// 再走与 `Cmd+T`（[`Action::SplitAtPlayhead`]）完全相同的实现。
+fn clip_menu_split(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let Some(project) = port.try_project() else {
+        update_toast(ui, "[编曲] 切分失败：没有打开的工程");
+        return;
+    };
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        update_toast(ui, "[编曲] 切分失败：先选中一个片段");
+        return;
+    }
+    let tick = playhead_tick(ui);
+    let inside = clip_placement_for(&project, &selected[0]).is_some_and(|(_, _, placement)| {
+        tick > placement.start_tick
+            && tick
+                < placement
+                    .start_tick
+                    .saturating_add(placement.duration_ticks)
+    });
+    if !inside {
+        update_toast(ui, "[编曲] 切分失败：播放头不在选中片段内部");
+        return;
+    }
+    if !split_selected_clip_at_playhead(ui, port, &project) {
+        update_toast(ui, "[编曲] 切分失败：片段无法在播放头处切分");
+    }
+}
+
+/// 片段右键菜单「修剪起点 / 终点至播放头」：拒绝理由逐条上 toast（T-FIX-636）。
+fn clip_menu_trim(ui: &MainWindow, port: &Rc<UndoPort>, edge: ClipTrimEdge) {
+    let Some(project) = port.try_project() else {
+        update_toast(ui, "[编曲] 修剪失败：没有打开的工程");
+        return;
+    };
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        update_toast(ui, "[编曲] 修剪失败：先选中一个片段");
+        return;
+    }
+    let tick = playhead_tick(ui);
+    match clip_trim_ops_at_tick(&project, &selected[0], edge, tick) {
+        Err(refusal) => update_toast(ui, clip_edit_refusal_message(refusal, "修剪")),
+        Ok(ops) => {
+            if port
+                .commit_ops(now_ms(), "trim clip edge at playhead", ops)
+                .is_err()
+            {
+                report_rejected(ui, "修剪片段");
+                return;
+            }
+            refresh_undo_window(ui, port, true);
+            update_toast(
+                ui,
+                match edge {
+                    ClipTrimEdge::Start => "[编曲] 已把片段起点修剪到播放头",
+                    ClipTrimEdge::End => "[编曲] 已把片段终点修剪到播放头",
+                },
+            );
+        }
+    }
+}
+
+/// 片段右键菜单「淡入 / 淡出 1 拍 / 1 小节 / 移除」：拒绝理由逐条上 toast。
+fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFadeMenu) {
+    let Some(project) = port.try_project() else {
+        update_toast(ui, "[编曲] 设置淡化失败：没有打开的工程");
+        return;
+    };
+    let selected = selected_clip_ulids_or_primary(ui);
+    if selected.is_empty() {
+        update_toast(ui, "[编曲] 设置淡化失败：先选中一个片段");
+        return;
+    }
+    let (new_fade_in, new_fade_out) = match clip_placement_for(&project, &selected[0]) {
+        Some((_, _, placement)) => {
+            match clip_fade_menu_targets(
+                &project,
+                menu,
+                placement.fade_in_ticks,
+                placement.fade_out_ticks,
+            ) {
+                Ok(targets) => targets,
+                Err(message) => {
+                    update_toast(ui, message);
+                    return;
+                }
+            }
+        }
+        None => {
+            update_toast(
+                ui,
+                clip_edit_refusal_message(ClipEditRefusal::NoPlacement, "设置淡化"),
+            );
+            return;
+        }
+    };
+    match clip_fade_ops_for(&project, &selected[0], new_fade_in, new_fade_out) {
+        Err(refusal) => update_toast(ui, clip_edit_refusal_message(refusal, "设置淡化")),
+        Ok(ops) if ops.is_empty() => {
+            update_toast(
+                ui,
+                match menu {
+                    ClipFadeMenu::Clear => "[编曲] 该片段本来就没有淡化",
+                    _ => "[编曲] 淡值未变",
+                },
+            );
+        }
+        Ok(ops) => {
+            if port.commit_ops(now_ms(), "set clip fade", ops).is_err() {
+                report_rejected(ui, "设置淡化");
+                return;
+            }
+            refresh_undo_window(ui, port, true);
+            update_toast(
+                ui,
+                match menu {
+                    ClipFadeMenu::InBeat | ClipFadeMenu::InBar => "[编曲] 已设置片段淡入",
+                    ClipFadeMenu::OutBeat | ClipFadeMenu::OutBar => "[编曲] 已设置片段淡出",
+                    ClipFadeMenu::Clear => "[编曲] 已移除片段淡化",
+                },
+            );
+        }
+    }
+}
+
 /// 松手：**至多一次**原子提交（吸附后起点没变、行也没换 ⇒ 一次都没有）。
 ///
 /// 手势读数在函数**入口处**条件清零（身份对得上才清）：无论下面走哪条出口，
@@ -53075,6 +53492,17 @@ pub fn wire_aether_actions(
                             }
                         }
                     }
+                    // ⭐ T-FIX-636：片段右键菜单（编曲区片段上右键）的 split / trim /
+                    // fade 入口 —— 与键盘 `Cmd+T` / 检查器同一批 op 构造函数，
+                    // 拒绝理由逐条上 toast（默认不能静默）。
+                    "clip-split-playhead" => clip_menu_split(&ui, &port),
+                    "clip-trim-start-playhead" => clip_menu_trim(&ui, &port, ClipTrimEdge::Start),
+                    "clip-trim-end-playhead" => clip_menu_trim(&ui, &port, ClipTrimEdge::End),
+                    "clip-fade-in-beat" => clip_menu_fade(&ui, &port, ClipFadeMenu::InBeat),
+                    "clip-fade-out-beat" => clip_menu_fade(&ui, &port, ClipFadeMenu::OutBeat),
+                    "clip-fade-in-bar" => clip_menu_fade(&ui, &port, ClipFadeMenu::InBar),
+                    "clip-fade-out-bar" => clip_menu_fade(&ui, &port, ClipFadeMenu::OutBar),
+                    "clip-fade-clear" => clip_menu_fade(&ui, &port, ClipFadeMenu::Clear),
                     // ⭐ 分轨导出 GUI 入口（ADR-0076 B5）：后端与 CLI / MCP **同一份**
                     // （`crate::export_stems::export_stems`）；这里只补「定输出目录 + 线程 + 回执」。
                     // ⚠ 本回调（`wire_aether_actions`）没有 `ModulePaths` 捕获 ⇒ 目录按
@@ -58826,6 +59254,647 @@ mod endpoint_watch_owner_tests {
         assert!(
             body.contains("let (rebuild, line) = endpoint_watch_step"),
             "watch_device 必须走纯判决，禁止内联复制判决逻辑"
+        );
+    }
+}
+
+/// T-FIX-636：片段编辑（修剪 / 淡值）的 op 构造判据与**用户路径**渲染判据。
+///
+/// 纪律：判据里**没有一处手工写 `Some`** —— 每一处淡值 / 修剪都经 app 层的
+/// op 构造函数（[`clip_fade_ops_for`] / [`clip_trim_ops_for`]，与右键菜单 /
+/// 键盘同一份）＋ 模型 `apply`。这与任务验收口径逐字对齐："经用户路径
+/// （op 或 GUI 回调，不手工写 Some）设置 fade 后，实时与离线渲染的重叠区
+/// 采样被交叉淡化"。
+#[cfg(test)]
+mod clip_edit_ops_tests {
+    use super::{ClipEditRefusal, ClipTrimEdge, clip_fade_ops_for, clip_trim_ops_at_tick};
+    use crate::export_wav::WavExportOptions;
+    use crate::render_core::render_project_f32_with_assets;
+    use std::collections::BTreeMap;
+    use yeban_model::ops::Op;
+    use yeban_model::project::{
+        BitDepth, BlockSize, ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig,
+        ProjectAudioConfig, RoutingEdge, RoutingGraph, RoutingKind, SampleRate, TimeSignature,
+        TrackKind, TrackV3,
+    };
+    use yeban_model::{EntityId, YebanProjectV1};
+
+    /// 120 BPM / 48 kHz / 960 PPQ ⇒ 每 tick **25** 帧（本模块的算术基准）。
+    const FRAMES_PER_TICK: u64 = 25;
+
+    /// 单声道 f32 → 32 位浮点 WAV 字节（用产品同一条 WAV 写入器，避免手搓头）。
+    fn wav_f32_mono(sample_rate: u32, samples: &[f32]) -> Vec<u8> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "yeban-t636-{}-{}.wav",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        yeban_render::wav::write_plain_wav(
+            &path,
+            &yeban_render::rf64::PcmFormat::float(1, sample_rate, 32),
+            &yeban_render::dither::PcmBuffer::Float32(samples.to_vec()),
+        )
+        .expect("写夹具 WAV");
+        let bytes = std::fs::read(&path).expect("读夹具 WAV");
+        std::fs::remove_file(&path).expect("删夹具 WAV");
+        bytes
+    }
+
+    /// 恒定值单声道素材（48 kHz，`frames` 帧）。
+    fn constant_wav(frames: usize, value: f32) -> Vec<u8> {
+        wav_f32_mono(48_000, &vec![value; frames])
+    }
+
+    /// 线性爬升单声道素材：第 `i` 帧的样本 = `i / frames`（修剪连续性判据用）。
+    fn ramp_wav(frames: usize) -> Vec<u8> {
+        wav_f32_mono(
+            48_000,
+            &(0..frames)
+                .map(|i| i as f32 / frames as f32)
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    struct Fixture {
+        project: YebanProjectV1,
+        audio_track: EntityId,
+        placement_a: EntityId,
+        placement_b: EntityId,
+        midi_placement: EntityId,
+        asset_hash: yeban_model::AssetHash,
+        asset_bytes: Vec<u8>,
+    }
+
+    /// 音频轨「鼓组」上两条**重叠**的恒值音频摆放（A: 0..1920，B: 960..2880 tick）
+    /// ＋ 一条 MIDI 轨（负腿）。1920 tick × 25 帧 = 48_000 帧（1 s）恒值素材。
+    fn fixture() -> Fixture {
+        let audio_track = EntityId::new();
+        let midi_track = EntityId::new();
+        let master = EntityId::new();
+        let clip_a = EntityId::new();
+        let placement_a = EntityId::new();
+        let placement_b = EntityId::new();
+        let midi_clip = EntityId::new();
+        let midi_placement = EntityId::new();
+        let edge = EntityId::new();
+        let asset_bytes = constant_wav(48_000, 0.5);
+        let asset_hash = yeban_model::AssetHash::of_bytes(&asset_bytes);
+        let project = YebanProjectV1 {
+            bpm: 120.0,
+            time_signature: TimeSignature {
+                numerator: 4,
+                denominator: 4,
+            },
+            audio_config: ProjectAudioConfig {
+                sample_rate: SampleRate::Hz48000,
+                block_size: BlockSize::Frames256,
+                bit_depth: BitDepth::Float32,
+                pan_law: yeban_model::project::PanLaw::ConstantPowerMinus3dB,
+            },
+            tracks: BTreeMap::from([
+                (
+                    master,
+                    TrackV3 {
+                        id: master,
+                        name: "Master".to_owned(),
+                        kind: TrackKind::Master,
+                        ..TrackV3::default()
+                    },
+                ),
+                (
+                    audio_track,
+                    TrackV3 {
+                        id: audio_track,
+                        // 中文轨名：修剪 / 淡值 / 切分不得碰它（验收口径）。
+                        name: "鼓组".to_owned(),
+                        kind: TrackKind::Audio,
+                        clips: BTreeMap::from([
+                            (
+                                placement_a,
+                                ClipPlacement {
+                                    id: placement_a,
+                                    clip_id: clip_a,
+                                    start_tick: 0,
+                                    duration_ticks: 1920,
+                                    loop_config: LoopConfig::default(),
+                                    muted: false,
+                                    offset_samples: None,
+                                    fade_in_ticks: None,
+                                    fade_out_ticks: None,
+                                    source_start_samples: None,
+                                },
+                            ),
+                            (
+                                placement_b,
+                                ClipPlacement {
+                                    id: placement_b,
+                                    clip_id: clip_a,
+                                    start_tick: 960,
+                                    duration_ticks: 1920,
+                                    loop_config: LoopConfig::default(),
+                                    muted: false,
+                                    offset_samples: None,
+                                    fade_in_ticks: None,
+                                    fade_out_ticks: None,
+                                    source_start_samples: None,
+                                },
+                            ),
+                        ]),
+                        ..TrackV3::default()
+                    },
+                ),
+                (
+                    midi_track,
+                    TrackV3 {
+                        id: midi_track,
+                        name: "合成器".to_owned(),
+                        kind: TrackKind::Midi,
+                        clips: BTreeMap::from([(
+                            midi_placement,
+                            ClipPlacement {
+                                id: midi_placement,
+                                clip_id: midi_clip,
+                                start_tick: 0,
+                                duration_ticks: 1920,
+                                loop_config: LoopConfig::default(),
+                                muted: false,
+                                offset_samples: None,
+                                fade_in_ticks: None,
+                                fade_out_ticks: None,
+                                source_start_samples: None,
+                            },
+                        )]),
+                        ..TrackV3::default()
+                    },
+                ),
+            ]),
+            master_bus_track_id: master,
+            routing_graph: RoutingGraph {
+                nodes: vec![master, audio_track, midi_track],
+                edges: BTreeMap::from([(
+                    edge,
+                    RoutingEdge {
+                        id: edge,
+                        source_node: audio_track,
+                        destination_node: master,
+                        kind: RoutingKind::TrackToBus,
+                        gain_db: None,
+                        source_lane: None,
+                        dest_lane: None,
+                    },
+                )]),
+            },
+            clip_pool: BTreeMap::from([
+                (
+                    clip_a,
+                    ClipPoolEntry {
+                        id: clip_a,
+                        name: "恒值".to_owned(),
+                        content: ClipContent::Audio {
+                            asset: asset_hash.clone(),
+                            gain_db: 0.0,
+                            stretch_ratio: 1.0,
+                            pitch_shift_cents: 0.0,
+                        },
+                    },
+                ),
+                (
+                    midi_clip,
+                    ClipPoolEntry {
+                        id: midi_clip,
+                        name: "MIDI".to_owned(),
+                        content: ClipContent::Midi {
+                            notes: BTreeMap::new(),
+                        },
+                    },
+                ),
+            ]),
+            ..YebanProjectV1::default()
+        };
+        project.validate().expect("夹具工程必须合法");
+        Fixture {
+            project,
+            audio_track,
+            placement_a,
+            placement_b,
+            midi_placement,
+            asset_hash,
+            asset_bytes,
+        }
+    }
+
+    /// 按身份读摆放（测试专用只读）。
+    fn placement_of(project: &YebanProjectV1, id: EntityId) -> &ClipPlacement {
+        project
+            .tracks
+            .values()
+            .find_map(|track| track.clips.get(&id))
+            .expect("摆放必须存在")
+    }
+
+    /// **用户路径**设淡值：构造 op → 模型 apply（判据全程不手写 `Some`）。
+    fn apply_fade(
+        project: &mut YebanProjectV1,
+        ulid: &str,
+        fade_in: Option<u64>,
+        fade_out: Option<u64>,
+    ) {
+        let ops =
+            clip_fade_ops_for(project, ulid, fade_in, fade_out).expect("合法淡值必须能构造 op");
+        assert_eq!(ops.len(), 1, "淡值批恰好一条 SetClipPlacementFade");
+        for op in ops {
+            op.apply(project).expect("用户路径 op 必须能施加");
+        }
+    }
+
+    /// **用户路径**修剪：构造 op 批 → 逐条模型 apply。
+    fn apply_trim(project: &mut YebanProjectV1, ulid: &str, edge: ClipTrimEdge, target_tick: u64) {
+        let ops =
+            clip_trim_ops_at_tick(project, ulid, edge, target_tick).expect("合法修剪必须能构造 op");
+        assert!(!ops.is_empty(), "修剪批不许为空");
+        for op in ops {
+            op.apply(project).expect("用户路径 op 必须能施加");
+        }
+        project.validate().expect("修剪后的工程必须仍合法");
+    }
+
+    /// 淡值 op 构造的三条硬性质：写入 / `Some(0)` 拒收 / 总和越界拒收。
+    #[test]
+    fn clip_fade_ops_are_loud_about_invalid_values() {
+        let mut f = fixture();
+        let ulid = f.placement_a.to_canonical_string();
+
+        // ① 用户路径写入：`None, None → Some(480), Some(480)`。
+        apply_fade(&mut f.project, &ulid, Some(480), Some(480));
+        let placement = placement_of(&f.project, f.placement_a);
+        assert_eq!(placement.fade_in_ticks, Some(480));
+        assert_eq!(placement.fade_out_ticks, Some(480));
+
+        // ② `Some(0)`：模型与用户路径都拒绝（`None` 才是"不淡"）。
+        let error =
+            clip_fade_ops_for(&f.project, &ulid, Some(0), None).expect_err("Some(0) 必须被拒");
+        assert!(
+            matches!(error, ClipEditRefusal::FadeOutOfRange { .. }),
+            "错误必须是 FadeOutOfRange: {error:?}"
+        );
+
+        // ③ 总和 > 长度：拒收（与 `ClipPlacement::validate` 同一条口径）。
+        let error = clip_fade_ops_for(&f.project, &ulid, Some(1200), Some(1200))
+            .expect_err("1200+1200 > 1920 必须被拒");
+        assert!(matches!(error, ClipEditRefusal::FadeOutOfRange { .. }));
+
+        // ④ MIDI 片段：淡化是音频专属 ⇒ 响亮拒绝，⛔ 不假装生效。
+        let midi_ulid = f.midi_placement.to_canonical_string();
+        let error = clip_fade_ops_for(&f.project, &midi_ulid, Some(480), None)
+            .expect_err("MIDI 摆放带淡化必须被拒");
+        assert!(
+            matches!(error, ClipEditRefusal::NotAudioClip),
+            "错误必须是 NotAudioClip: {error:?}"
+        );
+
+        // ⑤ 同值重复设置：没有可提交的变化（空批，调用方给"淡值未变"回执）。
+        let ops =
+            clip_fade_ops_for(&f.project, &ulid, Some(480), Some(480)).expect("同值设置不是错误");
+        assert!(ops.is_empty(), "同值 ⇒ 空批");
+    }
+
+    /// 修剪终点：长度收短 + 淡出按被剪长度收窄；越界目标响亮拒绝。
+    #[test]
+    fn clip_trim_end_narrows_duration_and_fade() {
+        let mut f = fixture();
+        let ulid = f.placement_a.to_canonical_string();
+        apply_fade(&mut f.project, &ulid, Some(480), Some(480));
+
+        // 目标在片段内：1440（新长度 1440，被剪 480 ⇒ 淡出 480-480 → None）。
+        apply_trim(&mut f.project, &ulid, ClipTrimEdge::End, 1440);
+        let placement = placement_of(&f.project, f.placement_a);
+        assert_eq!(placement.start_tick, 0, "修剪终点不动起点");
+        assert_eq!(placement.duration_ticks, 1440);
+        assert_eq!(placement.fade_in_ticks, Some(480), "淡入不受终点修剪影响");
+        assert_eq!(placement.fade_out_ticks, None, "淡出被整段剪掉 ⇒ None");
+
+        // 越界目标（在片段外 / 就在边界上）：响亮拒绝。
+        for target in [0, 1440, 5000] {
+            let error = clip_trim_ops_at_tick(&f.project, &ulid, ClipTrimEdge::End, target)
+                .expect_err("边界外目标必须被拒");
+            assert!(
+                matches!(error, ClipEditRefusal::TargetOutsideClip),
+                "目标 {target} 必须是 TargetOutsideClip: {error:?}"
+            );
+        }
+    }
+
+    /// 修剪起点：音频素材帧同步前进（`SetClipPlacementSourceStart`）＋ 起点平移；
+    /// MIDI 片段没有素材帧/淡值，批里只有平移＋长度两条。
+    #[test]
+    fn clip_trim_start_advances_source_frames_and_moves_the_start() {
+        let mut f = fixture();
+        let audio_ulid = f.placement_a.to_canonical_string();
+        let midi_ulid = f.midi_placement.to_canonical_string();
+
+        apply_fade(&mut f.project, &audio_ulid, Some(480), Some(480));
+        apply_trim(&mut f.project, &audio_ulid, ClipTrimEdge::Start, 480);
+
+        let placement = placement_of(&f.project, f.placement_a);
+        assert_eq!(placement.start_tick, 480);
+        assert_eq!(placement.duration_ticks, 1440);
+        assert_eq!(placement.fade_in_ticks, None, "淡入被整段剪掉 ⇒ None");
+        assert_eq!(placement.fade_out_ticks, Some(480), "淡出不受起点修剪影响");
+        assert_eq!(
+            placement.source_start_samples,
+            Some(480 * FRAMES_PER_TICK),
+            "素材帧必须前进 480 tick × 25 帧/tick（T-FIX-488 同口径）"
+        );
+
+        // MIDI：没有素材帧 / 淡值 ⇒ 批 = [MoveClipPlacement, SetClipPlacementDuration]。
+        let ops = clip_trim_ops_at_tick(&f.project, &midi_ulid, ClipTrimEdge::Start, 480)
+            .expect("MIDI 修剪必须成立");
+        assert_eq!(ops.len(), 2, "MIDI 修剪批恰好两条 op");
+        assert!(matches!(ops[0], Op::MoveClipPlacement { .. }));
+        assert!(matches!(ops[1], Op::SetClipPlacementDuration { .. }));
+        for op in ops {
+            op.apply(&mut f.project).expect("MIDI 修剪 op 必须能施加");
+        }
+        let midi = placement_of(&f.project, f.midi_placement);
+        assert_eq!(midi.start_tick, 480);
+        assert_eq!(midi.duration_ticks, 1440);
+        assert_eq!(midi.source_start_samples, None, "MIDI 没有素材帧");
+    }
+
+    /// 验收①（离线腿）：用户路径设淡值后，重叠区的采样被**等功率交叉淡化**
+    /// （峰值 0.5·(√½+√½) ≈ 0.707，而不是无淡化硬切的 1.0）；中文轨名不变。
+    #[test]
+    fn fades_set_via_the_user_path_crossfade_the_overlap_offline() {
+        let mut f = fixture();
+        // 用户路径给两条摆放各设 1 拍淡出 / 淡入（960 tick = 24_000 帧）。
+        apply_fade(
+            &mut f.project,
+            &f.placement_a.to_canonical_string(),
+            None,
+            Some(960),
+        );
+        apply_fade(
+            &mut f.project,
+            &f.placement_b.to_canonical_string(),
+            Some(960),
+            None,
+        );
+
+        // 中文轨名不变（验收口径；两条 op 都不该碰它）。
+        let track = f.project.tracks.get(&f.audio_track).expect("轨存在");
+        assert_eq!(track.name, "鼓组", "淡值 op 之后中文轨名必须原样");
+
+        let options = WavExportOptions {
+            frames: 2880 * FRAMES_PER_TICK,
+            sample_rate: 48_000,
+            channels: 2,
+            seed: 7,
+            use_engine_source: false,
+            ..WavExportOptions::default()
+        };
+        let rendered = render_project_f32_with_assets(
+            &f.project,
+            options,
+            None,
+            &[(f.asset_hash.clone(), f.asset_bytes.clone())],
+        )
+        .expect("离线渲染必须成功");
+        let left = &rendered.samples;
+
+        let peak_at = |frame: usize| -> f32 {
+            (frame * 2..frame * 2 + 2)
+                .map(|i| left[i].abs())
+                .fold(0.0_f32, f32::max)
+        };
+        // 重叠区中心 = tick 1440 = 帧 36_000：等功率交叉淡化 ⇒ 0.5·2·√0.5 ≈ 0.7071。
+        let center = peak_at(36_000);
+        let expected = 0.5 * (0.5_f32.sqrt() + 0.5_f32.sqrt());
+        assert!(
+            (center - expected).abs() < 0.02,
+            "重叠区中心应为等功率交叉淡化 {expected}，实测 {center}"
+        );
+        // 无淡化的硬切是两条 0.5 直接相加 = 1.0；交叉淡化必须明显低于它。
+        assert!(center < 0.9, "交叉淡化峰值必须低于硬切 1.0，实测 {center}");
+        // 非重叠区（tick 0，只有 A）仍是 0.5。
+        let solo = peak_at(100);
+        assert!((solo - 0.5).abs() < 0.02, "非重叠区应保持 0.5，实测 {solo}");
+    }
+
+    /// 验收①（实时腿）：同一份用户路径淡值，经引擎快照 + `EngineTrackSource`
+    /// （rt.rs 的实时片段混入路径）渲染，重叠区同样被交叉淡化（幅度带引擎
+    /// 等功率居中声相的 1/√2）。
+    #[test]
+    fn fades_set_via_the_user_path_crossfade_the_overlap_in_the_realtime_engine() {
+        let mut f = fixture();
+        apply_fade(
+            &mut f.project,
+            &f.placement_a.to_canonical_string(),
+            None,
+            Some(960),
+        );
+        apply_fade(
+            &mut f.project,
+            &f.placement_b.to_canonical_string(),
+            Some(960),
+            None,
+        );
+
+        // 实时腿走生产同一条引擎源（`use_engine_source`），而不是手搭
+        // `EngineTrackSource`：后者不叠加音频片段，直接用它会把实时路径测成静音。
+        let options = WavExportOptions {
+            frames: 2880 * FRAMES_PER_TICK,
+            sample_rate: 48_000,
+            channels: 2,
+            seed: 7,
+            use_engine_source: true,
+            ..WavExportOptions::default()
+        };
+        let rendered = render_project_f32_with_assets(
+            &f.project,
+            options,
+            None,
+            &[(f.asset_hash.clone(), f.asset_bytes.clone())],
+        )
+        .expect("实时引擎路径渲染必须成功");
+        let out = &rendered.samples;
+        let peak_at = |frame: usize| -> f32 {
+            (frame * 2..frame * 2 + 2)
+                .map(|i| out[i].abs())
+                .fold(0.0_f32, f32::max)
+        };
+        // 两条 0.5 片段在重叠中心各按等功率 √0.5 ⇒ 交叉项合计 0.7071；
+        // 无淡化的硬切是 0.5 + 0.5 = 1.0，必须明显更低。
+        let center = peak_at(36_000);
+        let expected = 0.5 * (0.5_f32.sqrt() + 0.5_f32.sqrt());
+        assert!(
+            (center - expected).abs() < 0.02,
+            "实时重叠中心应为 {expected}，实测 {center}"
+        );
+        assert!(
+            center < 0.9,
+            "实时交叉淡化必须明显低于硬切 1.0，实测 {center}"
+        );
+    }
+
+    /// 验收②（离线腿）：修剪后的片段**边界与渲染结果一致** ——
+    /// 修剪终点 ⇒ 终点之后静音；修剪起点 ⇒ 起点之前静音、起点之后素材
+    /// **逐帧连续**（爬升素材：第 f 帧的样本 = f / frames，素材帧没错位）。
+    #[test]
+    fn trimmed_boundaries_match_the_offline_render() {
+        let mut f = fixture();
+        // 爬升素材替换恒值素材（连续性才看得出来）；只留 A 一条摆放。
+        f.asset_bytes = ramp_wav(48_000);
+        f.asset_hash = yeban_model::AssetHash::of_bytes(&f.asset_bytes);
+        for entry in f.project.clip_pool.values_mut() {
+            if let ClipContent::Audio { asset, .. } = &mut entry.content {
+                *asset = f.asset_hash.clone();
+            }
+        }
+        f.project
+            .tracks
+            .get_mut(&f.audio_track)
+            .expect("轨")
+            .clips
+            .remove(&f.placement_b);
+        let ulid = f.placement_a.to_canonical_string();
+
+        // 修剪终点到 1440 tick ⇒ 帧 36_000 处收声。
+        apply_trim(&mut f.project, &ulid, ClipTrimEdge::End, 1440);
+        let options = WavExportOptions {
+            frames: 1920 * FRAMES_PER_TICK,
+            sample_rate: 48_000,
+            channels: 2,
+            seed: 7,
+            use_engine_source: false,
+            ..WavExportOptions::default()
+        };
+        let rendered = render_project_f32_with_assets(
+            &f.project,
+            options,
+            None,
+            &[(f.asset_hash.clone(), f.asset_bytes.clone())],
+        )
+        .expect("离线渲染必须成功");
+        let left = &rendered.samples;
+        let peak_at = |frame: usize| -> f32 {
+            (frame * 2..frame * 2 + 2)
+                .map(|i| left[i].abs())
+                .fold(0.0_f32, f32::max)
+        };
+        assert!(
+            peak_at(35_999) > 0.49,
+            "终点前最后一帧必须有声，实测 {}",
+            peak_at(35_999)
+        );
+        assert!(
+            peak_at(36_000) < 0.01,
+            "终点之后必须静音，实测 {}",
+            peak_at(36_000)
+        );
+        assert!(peak_at(39_999) < 0.01, "尾巴必须静音");
+        // 边界内的样本 = 素材原样（未修剪区间一位不变）。
+        assert!((peak_at(10_000) - 10_000.0 / 48_000.0).abs() < 0.01);
+
+        // 修剪起点到 480 tick ⇒ 帧 12_000 前静音、之后素材**连续**
+        // （渲染帧 f 的样本 = f / 48_000 —— 素材帧同步前进的证据）。
+        apply_trim(&mut f.project, &ulid, ClipTrimEdge::Start, 480);
+        let rendered = render_project_f32_with_assets(
+            &f.project,
+            options,
+            None,
+            &[(f.asset_hash.clone(), f.asset_bytes.clone())],
+        )
+        .expect("离线渲染必须成功");
+        let left = &rendered.samples;
+        let peak_at = |frame: usize| -> f32 {
+            (frame * 2..frame * 2 + 2)
+                .map(|i| left[i].abs())
+                .fold(0.0_f32, f32::max)
+        };
+        assert!(
+            peak_at(11_999) < 0.01,
+            "起点之前必须静音，实测 {}",
+            peak_at(11_999)
+        );
+        assert!(
+            peak_at(12_000) > 0.2,
+            "起点之后必须立即有声，实测 {}",
+            peak_at(12_000)
+        );
+        // 素材连续性：第 f 帧的值 = 素材第 f 帧（若素材帧没前进，这里会是 (f-12_000)/48_000）。
+        let sample_at = |frame: usize| left[frame * 2].abs();
+        // 终点已被前一步修剪到 1440 tick（帧 36_000 静音），连续性取样放在
+        // 仍位于片段内的 30_000 帧：显示帧 == 素材帧（source_start 已同步前进）。
+        assert!(
+            (sample_at(30_000) - 30_000.0 / 48_000.0).abs() < 0.01,
+            "修剪起点后素材必须从切点帧继续（帧连续性），实测 {}",
+            sample_at(30_000)
+        );
+        // 中文轨名不变。
+        let track = f.project.tracks.get(&f.audio_track).expect("轨存在");
+        assert_eq!(track.name, "鼓组", "修剪 op 之后中文轨名必须原样");
+    }
+
+    /// 验收③：切分后两半的边界与渲染结果一致（既有 `clip_split_ops_for` 的
+    /// 用户路径对账：右半从切点素材帧续读，两半拼接后素材逐帧连续）。
+    #[test]
+    fn split_halves_keep_the_material_continuous_offline() {
+        let mut f = fixture();
+        f.asset_bytes = ramp_wav(48_000);
+        f.asset_hash = yeban_model::AssetHash::of_bytes(&f.asset_bytes);
+        for entry in f.project.clip_pool.values_mut() {
+            if let ClipContent::Audio { asset, .. } = &mut entry.content {
+                *asset = f.asset_hash.clone();
+            }
+        }
+        f.project
+            .tracks
+            .get_mut(&f.audio_track)
+            .expect("轨")
+            .clips
+            .remove(&f.placement_b);
+        let ulid = f.placement_a.to_canonical_string();
+
+        // 用户路径（与右键菜单同一份实现）：切分于 960 tick。
+        let (ops, right_id) =
+            super::clip_split_ops_for(&f.project, &ulid, 960).expect("切分必须成立");
+        for op in ops {
+            op.apply(&mut f.project).expect("切分 op 必须能施加");
+        }
+        f.project.validate().expect("切分后的工程必须仍合法");
+
+        let options = WavExportOptions {
+            frames: 1920 * FRAMES_PER_TICK,
+            sample_rate: 48_000,
+            channels: 2,
+            seed: 7,
+            use_engine_source: false,
+            ..WavExportOptions::default()
+        };
+        let rendered = render_project_f32_with_assets(
+            &f.project,
+            options,
+            None,
+            &[(f.asset_hash.clone(), f.asset_bytes.clone())],
+        )
+        .expect("离线渲染必须成功");
+        let left = &rendered.samples;
+        let sample_at = |frame: usize| left[frame * 2].abs();
+        // 两半拼起来素材逐帧连续（右半 source_start 前进 ⇒ 切点处不重放素材第 0 帧）。
+        for frame in [0, 12_000, 23_999, 24_001, 36_000, 47_999] {
+            let expected = frame as f32 / 48_000.0;
+            assert!(
+                (sample_at(frame) - expected).abs() < 0.02,
+                "切分后第 {frame} 帧应为 {expected}，实测 {}（素材必须逐帧连续）",
+                sample_at(frame)
+            );
+        }
+        // 右半身份可解析（选中态由切分返回值接管）。
+        assert!(
+            super::clip_placement_for(&f.project, &right_id).is_some(),
+            "切分必须返回右半的新身份"
         );
     }
 }

@@ -5549,6 +5549,45 @@ impl ElementRegistry {
         ] {
             registry.add(id, ElementKind::Button, "arrangement.slint", label, false);
         }
+        // T-FIX-636：编曲区片段右键菜单（split / trim / fade）。与轨道头右键菜单同族：
+        // 默认不显示（只在片段右键按下时弹出）；每一项都落到**已存在**的 op 构造函数
+        // （切分 / 修剪 / 淡值），拒绝理由逐条上 toast。
+        for (id, label) in [
+            (
+                "arrangement-clip-context-split",
+                "编曲片段右键菜单：切分于播放头",
+            ),
+            (
+                "arrangement-clip-context-trim-start",
+                "编曲片段右键菜单：修剪起点至播放头",
+            ),
+            (
+                "arrangement-clip-context-trim-end",
+                "编曲片段右键菜单：修剪终点至播放头",
+            ),
+            (
+                "arrangement-clip-context-fade-in-beat",
+                "编曲片段右键菜单：淡入 1 拍",
+            ),
+            (
+                "arrangement-clip-context-fade-out-beat",
+                "编曲片段右键菜单：淡出 1 拍",
+            ),
+            (
+                "arrangement-clip-context-fade-in-bar",
+                "编曲片段右键菜单：淡入 1 小节",
+            ),
+            (
+                "arrangement-clip-context-fade-out-bar",
+                "编曲片段右键菜单：淡出 1 小节",
+            ),
+            (
+                "arrangement-clip-context-fade-clear",
+                "编曲片段右键菜单：移除淡入淡出",
+            ),
+        ] {
+            registry.add(id, ElementKind::Button, "arrangement.slint", label, false);
+        }
         registry.add(
             "arrangement-track-rename-input",
             ElementKind::TextInput,

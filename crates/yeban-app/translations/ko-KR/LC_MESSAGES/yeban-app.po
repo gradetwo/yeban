@@ -3452,3 +3452,28 @@ msgstr "메트로놈 볼륨 낮추기"
 
 msgid "提高节拍器音量"
 msgstr "메트로놈 볼륨 높이기"
+# --- T-FIX-636: clip context menu (arrangement.slint) ---
+#: crates/yeban-app/ui/arrangement.slint
+msgid "切分于播放头"
+msgstr "재생 헤드에서 분할"
+
+msgid "修剪起点至播放头"
+msgstr "시작점을 재생 헤드까지 자르기"
+
+msgid "修剪终点至播放头"
+msgstr "끝점을 재생 헤드까지 자르기"
+
+msgid "淡入 1 拍"
+msgstr "1박 페이드 인"
+
+msgid "淡出 1 拍"
+msgstr "1박 페이드 아웃"
+
+msgid "淡入 1 小节"
+msgstr "1마디 페이드 인"
+
+msgid "淡出 1 小节"
+msgstr "1마디 페이드 아웃"
+
+msgid "移除淡入淡出"
+msgstr "페이드 제거"

@@ -485,10 +485,17 @@ export component ArrangementViewport inherits Rectangle {
     property <length> clip-context-menu-y: 0px;
 
     function open-clip-context-menu(clip-ulid: string, clip-label: string, local-x: length, local-y: length) {
+        // T-FIX-636：右键按下先选中该片段，菜单动作按选中身份定位目标。
+        if root.selected-clip-ulid != clip-ulid {
+            root.clip-select(clip-ulid);
+        }
         root.clip-context-clip-ulid = clip-ulid;
         root.clip-context-label = clip-label;
         root.clip-context-menu-x = Math.min(root.width - 250px, Math.max(0px, local-x));
-        root.clip-context-menu-y = Math.min(root.height - 44px, Math.max(0px, local-y));
+        // T-FIX-2005067：菜单从 1 项长到 9 项（高 278px），夹紧仍按旧的 44px
+        // 会把底部条目顶出画布 ⇒ 用户点了「淡出/移除」也看不见。夹紧须与弹窗
+        // 实际高度同源（250×278）。
+        root.clip-context-menu-y = Math.min(root.height - 278px, Math.max(0px, local-y));
         clip-context-popup.show();
     }
     function begin-clip-rename() {
@@ -4172,7 +4179,7 @@ export component ArrangementViewport inherits Rectangle {
         x: root.clip-context-menu-x;
         y: root.clip-context-menu-y;
         width: 250px;
-        height: 44px;
+        height: 278px;
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -4191,6 +4198,47 @@ export component ArrangementViewport inherits Rectangle {
                     label: @tr("重命名片段");
                     activate => { root.activate-clip-context-item(); }
                 }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-split";
+                    label: @tr("切分于播放头");
+                    activate => { root.execute-action("clip-split-playhead"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-trim-start";
+                    label: @tr("修剪起点至播放头");
+                    activate => { root.execute-action("clip-trim-start-playhead"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-trim-end";
+                    label: @tr("修剪终点至播放头");
+                    activate => { root.execute-action("clip-trim-end-playhead"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-fade-in-beat";
+                    label: @tr("淡入 1 拍");
+                    activate => { root.execute-action("clip-fade-in-beat"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-fade-out-beat";
+                    label: @tr("淡出 1 拍");
+                    activate => { root.execute-action("clip-fade-out-beat"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-fade-in-bar";
+                    label: @tr("淡入 1 小节");
+                    activate => { root.execute-action("clip-fade-in-bar"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-fade-out-bar";
+                    label: @tr("淡出 1 小节");
+                    activate => { root.execute-action("clip-fade-out-bar"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-fade-clear";
+                    label: @tr("移除淡入淡出");
+                    activate => { root.execute-action("clip-fade-clear"); }
+                }
+
             }
         }
     }

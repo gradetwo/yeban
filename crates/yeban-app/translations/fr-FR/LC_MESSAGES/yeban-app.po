@@ -3452,3 +3452,28 @@ msgstr "Baisser le volume du métronome"
 
 msgid "提高节拍器音量"
 msgstr "Augmenter le volume du métronome"
+# --- T-FIX-636: clip context menu (arrangement.slint) ---
+#: crates/yeban-app/ui/arrangement.slint
+msgid "切分于播放头"
+msgstr "Diviser à la tête de lecture"
+
+msgid "修剪起点至播放头"
+msgstr "Rogner le début jusqu'à la tête de lecture"
+
+msgid "修剪终点至播放头"
+msgstr "Rogner la fin jusqu'à la tête de lecture"
+
+msgid "淡入 1 拍"
+msgstr "Fondu d'entrée 1 temps"
+
+msgid "淡出 1 拍"
+msgstr "Fondu de sortie 1 temps"
+
+msgid "淡入 1 小节"
+msgstr "Fondu d'entrée 1 mesure"
+
+msgid "淡出 1 小节"
+msgstr "Fondu de sortie 1 mesure"
+
+msgid "移除淡入淡出"
+msgstr "Supprimer les fondus"
