@@ -3105,3 +3105,12 @@ msgstr "Falha na verificação"
 
 msgid "未知"
 msgstr "Desconhecido"
+
+msgid "正在准备演示所需音源"
+msgstr "Preparando os sons necessários para esta demo"
+
+msgid "这首 demo 需要的音源不在本机，正在自动下载；完成后工程会自动打开。"
+msgstr "Os sons necessários para esta demo não estão neste computador. Baixando agora; o projeto abrirá automaticamente ao concluir."
+
+msgid "手动选择音源"
+msgstr "Escolher sons manualmente"

@@ -104,6 +104,14 @@ export component StartupChooserDialog inherits Rectangle {
     // 下载完自动打开）。确认态由宿主写 `demo-confirm-open` / `demo-confirm-index`。
     callback demo-confirm-download(int);
     callback demo-confirm-cancel();
+    // ⭐ T-FIX-2005006：demo 打开前自动补装音源的下载面板（下什么/多大/进度/
+    // 取消/失败重试）。⛔ 与上面「工程 + 随包音源」下载条不是一回事：那条是
+    // 下载 demo 本身，这条是工程已在本机、只差它引用的内置音源包。
+    callback demo-sound-cancel();
+    callback demo-sound-retry();
+    callback demo-sound-manual();
+    // 工作线程把「音源下载事件」交回 UI 线程的排空请求（与 demo 下载同款）。
+    callback demo-sound-drain-requested();
     // ⭐ T-FIX-1097：选中任何演示行都上抛，宿主据此立刻刷新下载条三格。
     callback demo-selection-changed(int);
     // T-ISS：启动器「打开工程」的取消入口（Esc/✕/页脚取消在宿主里改走这里）。
@@ -117,6 +125,11 @@ export component StartupChooserDialog inherits Rectangle {
     // T-FIX-2004182：双击未下载官方 demo 后的确认面板（默认关）。
     in-out property <bool> demo-confirm-open: false;
     in property <int> demo-confirm-index: -1;
+    // T-FIX-2005006：音源补装面板（宿主写；进度/错误文案由宿主按九语渲染）。
+    in-out property <bool> demo-sound-open: false;
+    in property <bool> demo-sound-failed: false;
+    in property <string> demo-sound-progress: "";
+    in property <string> demo-sound-error: "";
     // T-ISS：启动器自己的「打开工程」后台加载三格（与主控制台 loading 同源）。
     in property <bool> open-loading: false;
     in property <float> open-progress: 0.0;
@@ -2618,6 +2631,160 @@ export component StartupChooserDialog inherits Rectangle {
                         width: parent.width; height: parent.height;
                         mouse-cursor: MouseCursor.pointer;
                         clicked => { root.demo-confirm-cancel(); }
+                    }
+                }
+            }
+        }
+
+        // ⭐ T-FIX-2005006：demo 工程打开前的音源补装面板。
+        // 下载的是工程引用的内置音源包（不是工程本身）：标题、进度、错误都在
+        // 这里，失败给「重试」与「手动选择音源」，不给用户逐条挑同类音源。
+        Rectangle {
+            visible: root.demo-sound-open;
+            z: 61;
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            background: rgba(0, 0, 0, 0.55);
+
+            Rectangle {
+                x: (parent.width - 480px) / 2;
+                y: (parent.height - 236px) / 2;
+                width: 480px;
+                height: 236px;
+                background: Tokens.bg-panel;
+                border-radius: Tokens.radius-lg;
+                border-width: 1px;
+                border-color: Tokens.line;
+                accessible-role: text;
+                accessible-id: "startup-demo-sound-panel";
+                accessible-label: @tr("正在准备演示所需音源");
+
+                UiTitleText {
+                    x: 20px;
+                    y: 16px;
+                    width: parent.width - 40px;
+                    height: 30px;
+                    text: @tr("正在准备演示所需音源");
+                    color: Tokens.ink-0;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                UiText {
+                    x: 20px;
+                    y: 50px;
+                    width: parent.width - 40px;
+                    height: 44px;
+                    text: @tr("这首 demo 需要的音源不在本机，正在自动下载；完成后工程会自动打开。");
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-md;
+                    wrap: word-wrap;
+                }
+
+                UiText {
+                    x: 20px;
+                    y: 98px;
+                    width: parent.width - 40px;
+                    height: 24px;
+                    text: root.demo-sound-progress;
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-md;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-id: "startup-demo-sound-progress";
+                    accessible-value: root.demo-sound-progress;
+                }
+
+                UiText {
+                    visible: root.demo-sound-failed;
+                    x: 20px;
+                    y: 124px;
+                    width: parent.width - 40px;
+                    height: 48px;
+                    text: root.demo-sound-error;
+                    color: Tokens.warn-amber;
+                    font-size: Tokens.font-size-md;
+                    wrap: word-wrap;
+                    accessible-id: "startup-demo-sound-error";
+                    accessible-value: root.demo-sound-error;
+                }
+
+                // 取消：随时可用；取消后不换工程、不留半成品（.part 由下载腿清理）。
+                Rectangle {
+                    x: 20px;
+                    y: parent.height - 20px - 34px;
+                    width: 96px;
+                    height: 34px;
+                    background: Tokens.bg-raised;
+                    border-radius: Tokens.radius-md;
+                    accessible-role: button;
+                    accessible-id: "startup-demo-sound-cancel-button";
+                    accessible-label: @tr("取消");
+                    accessible-action-default => { root.demo-sound-cancel(); }
+                    UiText {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        text: @tr("取消");
+                        color: Tokens.ink-1; font-size: Tokens.font-size-md;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                    TouchArea {
+                        width: parent.width; height: parent.height;
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.demo-sound-cancel(); }
+                    }
+                }
+
+                // 手动选择音源：失败才出现，直接打开工程并进入既有救援页。
+                Rectangle {
+                    visible: root.demo-sound-failed;
+                    x: parent.width - 20px - 132px;
+                    y: parent.height - 20px - 34px;
+                    width: 132px;
+                    height: 34px;
+                    background: Tokens.bg-raised;
+                    border-radius: Tokens.radius-md;
+                    accessible-role: button;
+                    accessible-id: "startup-demo-sound-manual-button";
+                    accessible-label: @tr("手动选择音源");
+                    accessible-action-default => { root.demo-sound-manual(); }
+                    UiText {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        text: @tr("手动选择音源");
+                        color: Tokens.ink-1; font-size: Tokens.font-size-md;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                    TouchArea {
+                        width: parent.width; height: parent.height;
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.demo-sound-manual(); }
+                    }
+                }
+
+                // 重试：失败才出现，从第一件重来（已装好的包会被 is_installed 跳过）。
+                Rectangle {
+                    visible: root.demo-sound-failed;
+                    x: parent.width - 20px - 132px - 12px - 96px;
+                    y: parent.height - 20px - 34px;
+                    width: 96px;
+                    height: 34px;
+                    background: Tokens.accent;
+                    border-radius: Tokens.radius-md;
+                    accessible-role: button;
+                    accessible-id: "startup-demo-sound-retry-button";
+                    accessible-label: @tr("重试");
+                    accessible-action-default => { root.demo-sound-retry(); }
+                    UiText {
+                        x: 0; y: 0; width: parent.width; height: parent.height;
+                        text: @tr("重试");
+                        color: Tokens.ink-0; font-size: Tokens.font-size-md;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                    TouchArea {
+                        width: parent.width; height: parent.height;
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.demo-sound-retry(); }
                     }
                 }
             }

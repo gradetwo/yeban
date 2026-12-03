@@ -17742,6 +17742,376 @@ fn apply_demo_download_event(
     }
 }
 
+/// ⭐ T-FIX-2005006：demo 工程打开前补装音源时，工作线程交回 UI 线程的一条事件。
+#[derive(Debug, Clone)]
+enum DemoSoundEvent {
+    /// 当前包已下字节（`total` 未知时只报已下）。
+    Progress {
+        pack_index: usize,
+        received: u64,
+        total: Option<u64>,
+    },
+    /// 当前包装好了，可以进下一件。
+    PackDone { pack_index: usize },
+    /// 下载 / 安装失败（响亮，不许静默跳过）。
+    Failed(String),
+    /// 用户取消（`.part` 已由下载腿清理，不留半成品）。
+    Cancelled,
+}
+
+/// 一件「工程已就位、等音源下完再打开」的挂起请求。
+///
+/// `archive` 用 `Option` 是为了「手动选择音源」那条腿把它 move 出去后不可能
+/// 再被打开一次；`next` 是下一条要下的包下标，重试时归零。
+struct DemoPendingOpen {
+    label: String,
+    archive: Option<yeban_model::container::ProjectArchive>,
+    project_dir: Option<std::path::PathBuf>,
+    source_path: Option<std::path::PathBuf>,
+    packs: Vec<crate::demo_sounds::NeededPack>,
+    next: usize,
+}
+
+/// 音源补装的三份共享状态（全部由 UI 线程持有；工作线程只碰队列与控制句柄）。
+struct DemoSoundWire {
+    pending: Rc<RefCell<Option<DemoPendingOpen>>>,
+    /// 当前包的取消句柄（跨线程）；无下载在跑时为 `None`。
+    control: Rc<RefCell<Option<crate::sound_library::DownloadControl>>>,
+    events: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<DemoSoundEvent>>>,
+    catalog: Rc<Vec<crate::builtin_sounds::BuiltinSound>>,
+    roots: crate::sound_library::SoundRoots,
+}
+
+/// 懒建 [`DemoSoundWire`]：清单 8.7 MB，没点 demo 就不该付解析成本。
+fn demo_sound_wire(
+    cell: &Rc<RefCell<Option<Rc<DemoSoundWire>>>>,
+) -> Result<Rc<DemoSoundWire>, String> {
+    if let Some(wire) = cell.borrow().clone() {
+        return Ok(wire);
+    }
+    let catalog = crate::builtin_sounds::load_builtin_sounds()
+        .map_err(|reason| format!("内置音源清单读不出来（{}）", reason.trim()))?;
+    let wire = Rc::new(DemoSoundWire {
+        pending: Rc::new(RefCell::new(None)),
+        control: Rc::new(RefCell::new(None)),
+        events: std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new())),
+        catalog: Rc::new(catalog),
+        roots: crate::sound_library::SoundRoots::production(),
+    });
+    *cell.borrow_mut() = Some(Rc::clone(&wire));
+    Ok(wire)
+}
+
+/// 把「当前第几件」写成面板上的进度行（第几件 / 包名 / 已下 / 总量）。
+fn demo_sound_progress_line(
+    wire: &DemoSoundWire,
+    pack_index: usize,
+    received: u64,
+    total: Option<u64>,
+) -> String {
+    let pending = wire.pending.borrow();
+    let Some(pending) = pending.as_ref() else {
+        return String::new();
+    };
+    let Some(pack) = pending.packs.get(pack_index) else {
+        return String::new();
+    };
+    // 服务器没给总量时才用清单登记的**归档**字节兜底；清单也没登记（0）就只报
+    // 已下字节，⛔ 不拿解包总量编一个假总量。
+    let total = total.or(Some(pack.bytes).filter(|bytes| *bytes > 0));
+    crate::demo_sounds::progress_text(
+        current_language(),
+        pack_index + 1,
+        pending.packs.len(),
+        &pack.name,
+        received,
+        total,
+    )
+}
+
+/// 起下一件（或发现全部完成时请求排空去收尾）。
+///
+/// ⛔ 工作线程不碰任何 Slint 对象：只把事件塞进 `Send` 队列并请求 UI 线程排空。
+fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
+    let (index, pack, control) = {
+        let pending = wire.pending.borrow();
+        let Some(pending) = pending.as_ref() else {
+            return;
+        };
+        let Some(pack) = pending.packs.get(pending.next).cloned() else {
+            // 全部下完：让排空腿走「打开工程」那一支。
+            ui.invoke_startup_demo_sound_drain_requested();
+            return;
+        };
+        (
+            pending.next,
+            pack,
+            crate::sound_library::DownloadControl::new(),
+        )
+    };
+    let Some(sound) = wire.catalog.iter().find(|s| s.id == pack.id).cloned() else {
+        // 计划里的包一定来自同一份清单；走到这里说明缓存被换掉了 —— 响亮报错。
+        wire.events
+            .lock()
+            .expect("demo sound queue poisoned")
+            .push_back(DemoSoundEvent::Failed(format!(
+                "内置音源清单里找不到「{}」（{}），无法继续自动下载",
+                pack.name, pack.id
+            )));
+        ui.invoke_startup_demo_sound_drain_requested();
+        return;
+    };
+    *wire.control.borrow_mut() = Some(control.clone());
+    ui.set_startup_demo_sound_failed(false);
+    ui.set_startup_demo_sound_error("".into());
+    ui.set_startup_demo_sound_progress(demo_sound_progress_line(wire, index, 0, None).into());
+
+    let roots = wire.roots.clone();
+    let events = std::sync::Arc::clone(&wire.events);
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let mut notes = crate::sound_library::DownloadNotes::default();
+        let mut last_reported = 0u64;
+        let result = crate::builtin_sounds::download_builtin_controlled(
+            &sound,
+            &roots,
+            &control,
+            &mut notes,
+            &mut |received, total| {
+                // 限流：每 128 KiB 或到达终点才报一条，避免把队列刷爆。
+                let at_end = total.is_some_and(|total| received >= total);
+                if received == 0 || at_end || received.saturating_sub(last_reported) >= 128 * 1024 {
+                    last_reported = received;
+                    if let Ok(mut queue) = events.lock() {
+                        queue.push_back(DemoSoundEvent::Progress {
+                            pack_index: index,
+                            received,
+                            total,
+                        });
+                    }
+                }
+            },
+        );
+        let event = match result {
+            Ok(_) => DemoSoundEvent::PackDone { pack_index: index },
+            Err(crate::sound_library::SoundError::Cancelled) => DemoSoundEvent::Cancelled,
+            Err(error) => DemoSoundEvent::Failed(error.message()),
+        };
+        if let Ok(mut queue) = events.lock() {
+            queue.push_back(event);
+        }
+        if let Some(ui) = weak.upgrade() {
+            ui.invoke_startup_demo_sound_drain_requested();
+        }
+    });
+}
+
+/// 打开一份挂起的 demo 归档（成功 / 手动两条腿共用）。
+fn demo_sound_open_pending(
+    ui: &MainWindow,
+    untitled: &Rc<PortOpenProject>,
+    pending: DemoPendingOpen,
+) -> Result<(), String> {
+    let Some(archive) = pending.archive else {
+        return Err("这次打开的归档已经被取走，无法再次打开".to_owned());
+    };
+    untitled.open_archive_runtime(
+        ui,
+        &pending.label,
+        archive,
+        pending.project_dir.as_deref(),
+        pending.source_path.as_deref(),
+    )
+}
+
+/// 写一条 `startup-chooser` 回执（成功 / 失败都走同一个通道）。
+fn demo_sound_receipt(ui: &MainWindow, started: std::time::Instant, fields: &[String], ok: bool) {
+    let receipt = module_receipt("startup-chooser", fields);
+    apply_module_receipt(ui, &receipt, ok);
+    module_trace("startup-chooser", started, &receipt);
+}
+
+/// ⭐ T-FIX-2005006：demo 打开前的音源预检。
+///
+/// 空计划 ⇒ 原样打开（行为与修前逐字一致）；有计划 ⇒ 暂存归档、开面板、
+/// 顺序下载；清单读不出来 ⇒ **响亮**报错但照旧打开（救援页仍在）。
+fn open_demo_with_sound_precheck(
+    ui: &MainWindow,
+    untitled: &Rc<PortOpenProject>,
+    cell: &Rc<RefCell<Option<Rc<DemoSoundWire>>>>,
+    label: String,
+    archive: yeban_model::container::ProjectArchive,
+    project_dir: Option<std::path::PathBuf>,
+    source_path: Option<std::path::PathBuf>,
+) -> Result<(), String> {
+    let started = std::time::Instant::now();
+    let wire = match demo_sound_wire(cell) {
+        Ok(wire) => wire,
+        Err(reason) => {
+            // 清单坏了不等于工程不能开：照旧打开，由救援页接管，同时把原因写进回执。
+            untitled.open_archive_runtime(
+                ui,
+                &label,
+                archive,
+                project_dir.as_deref(),
+                source_path.as_deref(),
+            )?;
+            ui.set_startup_chooser_open(false);
+            let fields = vec![
+                "outcome=degraded".to_owned(),
+                "via=demo".to_owned(),
+                format!("source={label}"),
+                format!("demo-sound-download=unavailable reason={reason}"),
+            ];
+            demo_sound_receipt(ui, started, &fields, false);
+            return Ok(());
+        }
+    };
+    let packs = crate::demo_sounds::plan_for_project(
+        &archive.project,
+        project_dir.as_deref(),
+        &wire.catalog,
+        &wire.roots,
+    );
+    if packs.is_empty() {
+        untitled.open_archive_runtime(
+            ui,
+            &label,
+            archive,
+            project_dir.as_deref(),
+            source_path.as_deref(),
+        )?;
+        ui.set_startup_chooser_open(false);
+        let fields = vec![
+            "outcome=ok".to_owned(),
+            "via=demo".to_owned(),
+            format!("source={label}"),
+            "demo-sound-download=not-needed".to_owned(),
+            format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
+        ];
+        demo_sound_receipt(ui, started, &fields, true);
+        return Ok(());
+    }
+    let pack_count = packs.len();
+    // 清单登记了归档大小的包才有字节总量；未登记的如实记「未知」，不拿解包总量凑数。
+    let known_bytes: u64 = packs.iter().map(|pack| pack.bytes).sum();
+    let unknown_bytes = packs.iter().filter(|pack| pack.bytes == 0).count();
+    *wire.pending.borrow_mut() = Some(DemoPendingOpen {
+        label: label.clone(),
+        archive: Some(archive),
+        project_dir,
+        source_path,
+        packs,
+        next: 0,
+    });
+    // 确认面板与补装面板不同时叠着：下载确认那条腿已经进了打开流程。
+    ui.set_startup_demo_confirm_open(false);
+    ui.set_startup_demo_sound_failed(false);
+    ui.set_startup_demo_sound_error("".into());
+    ui.set_startup_demo_sound_open(true);
+    demo_sound_start_next(ui, &wire);
+    let fields = vec![
+        "outcome=ok".to_owned(),
+        "via=demo".to_owned(),
+        "demo-sound-download=started".to_owned(),
+        format!("packs={pack_count}"),
+        format!("bytes_known={known_bytes}"),
+        format!("bytes_unknown={unknown_bytes}"),
+        format!("source={label}"),
+    ];
+    demo_sound_receipt(ui, started, &fields, true);
+    Ok(())
+}
+
+/// 在 UI 线程消化一条音源补装事件（终态才换工程 / 收面板）。
+fn apply_demo_sound_event(
+    ui: &MainWindow,
+    untitled: &Rc<PortOpenProject>,
+    wire: &Rc<DemoSoundWire>,
+    event: DemoSoundEvent,
+) {
+    let started = std::time::Instant::now();
+    match event {
+        DemoSoundEvent::Progress {
+            pack_index,
+            received,
+            total,
+        } => {
+            let line = demo_sound_progress_line(wire, pack_index, received, total);
+            if !line.is_empty() {
+                ui.set_startup_demo_sound_progress(line.into());
+            }
+        }
+        DemoSoundEvent::PackDone { pack_index } => {
+            *wire.control.borrow_mut() = None;
+            let finished = {
+                let mut pending = wire.pending.borrow_mut();
+                let Some(pending) = pending.as_mut() else {
+                    return;
+                };
+                if pending.next != pack_index {
+                    return;
+                }
+                pending.next += 1;
+                pending.next >= pending.packs.len()
+            };
+            if !finished {
+                demo_sound_start_next(ui, wire);
+                return;
+            }
+            let Some(pending) = wire.pending.borrow_mut().take() else {
+                return;
+            };
+            ui.set_startup_demo_sound_open(false);
+            let pack_count = pending.packs.len();
+            let label = pending.label.clone();
+            match demo_sound_open_pending(ui, untitled, pending) {
+                Ok(()) => {
+                    ui.set_startup_chooser_open(false);
+                    let fields = vec![
+                        "outcome=ok".to_owned(),
+                        "via=demo".to_owned(),
+                        "demo-sound-download=finished".to_owned(),
+                        format!("packs={pack_count}"),
+                        format!("source={label}"),
+                        format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
+                    ];
+                    demo_sound_receipt(ui, started, &fields, true);
+                }
+                Err(message) => {
+                    let fields = module_error_fields("open-demo", &message);
+                    demo_sound_receipt(ui, started, &fields, false);
+                }
+            }
+        }
+        DemoSoundEvent::Failed(message) => {
+            *wire.control.borrow_mut() = None;
+            ui.set_startup_demo_sound_failed(true);
+            ui.set_startup_demo_sound_error(
+                format!("音源下载失败，工程尚未打开：{message}").into(),
+            );
+            let fields = module_error_fields("demo-sound-download", &message);
+            demo_sound_receipt(ui, started, &fields, false);
+        }
+        DemoSoundEvent::Cancelled => {
+            *wire.control.borrow_mut() = None;
+            let cancelled = wire.pending.borrow_mut().take();
+            ui.set_startup_demo_sound_open(false);
+            ui.set_startup_demo_sound_failed(false);
+            ui.set_startup_demo_sound_error("".into());
+            let fields = vec![
+                "outcome=cancelled".to_owned(),
+                "demo-sound-download=cancelled".to_owned(),
+                format!(
+                    "packs={}",
+                    cancelled.map_or(0, |pending| pending.packs.len())
+                ),
+            ];
+            demo_sound_receipt(ui, started, &fields, false);
+        }
+    }
+}
+
 /// ⭐ **运行期「启动工程选择器」的唯一接线**（line/startup-chooser）：
 /// `.slint` 的 `startup-*` 回调 ⇒ [`crate::startup_chooser`] 的纯
 /// 逻辑 ⇒ **既有**的换工程实现（文件走
@@ -17962,6 +18332,121 @@ fn wire_startup_chooser_with_scan(
     // ⭐ T-FIX-2004182：等待下载完成后自动打开的条目（Some = 本次下载由确认面板 /
     // 下载按钮发起，成功即打开；失败/取消清空，⛔ 不留下自动打开意图）。
     let open_after_download: Rc<RefCell<Option<usize>>> = Rc::new(RefCell::new(None));
+    // ⭐ T-FIX-2005006：demo 工程「已在本机、只差音源」的补装状态。
+    let demo_sound_state: Rc<RefCell<Option<Rc<DemoSoundWire>>>> = Rc::new(RefCell::new(None));
+    let untitled_for_sound = Rc::clone(&untitled);
+    // 工作线程塞事件 ⇒ UI 线程排空（与 demo 下载同款）。
+    {
+        let weak = ui.as_weak();
+        let state_drain = Rc::clone(&demo_sound_state);
+        let untitled_drain = Rc::clone(&untitled_for_sound);
+        ui.on_startup_demo_sound_drain_requested(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(wire) = state_drain.borrow().clone() else {
+                return;
+            };
+            loop {
+                let next = wire
+                    .events
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .pop_front();
+                let Some(event) = next else { break };
+                apply_demo_sound_event(&ui, &untitled_drain, &wire, event);
+            }
+        });
+    }
+    // 取消：请求下载腿停下（`.part` 由下载腿清理）；失败态没有下载在跑则直接收面板。
+    {
+        let weak = ui.as_weak();
+        let state_cancel = Rc::clone(&demo_sound_state);
+        ui.on_startup_demo_sound_cancel(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(wire) = state_cancel.borrow().clone() else {
+                return;
+            };
+            let control = wire.control.borrow().clone();
+            match control {
+                Some(control) => {
+                    control.cancel();
+                    ui.set_startup_demo_sound_progress(
+                        crate::demo_sounds::cancelling_text(current_language()).into(),
+                    );
+                }
+                None => {
+                    let cancelled = wire.pending.borrow_mut().take();
+                    ui.set_startup_demo_sound_open(false);
+                    ui.set_startup_demo_sound_failed(false);
+                    ui.set_startup_demo_sound_error("".into());
+                    let fields = vec![
+                        "outcome=cancelled".to_owned(),
+                        "demo-sound-download=aborted".to_owned(),
+                        format!(
+                            "packs={}",
+                            cancelled.map_or(0, |pending| pending.packs.len())
+                        ),
+                    ];
+                    demo_sound_receipt(&ui, std::time::Instant::now(), &fields, false);
+                }
+            }
+        });
+    }
+    // 重试：从第一件重来（已装好的包被 `is_installed` 跳过，不重复下）。
+    {
+        let weak = ui.as_weak();
+        let state_retry = Rc::clone(&demo_sound_state);
+        ui.on_startup_demo_sound_retry(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(wire) = state_retry.borrow().clone() else {
+                return;
+            };
+            {
+                let mut pending = wire.pending.borrow_mut();
+                let Some(pending) = pending.as_mut() else {
+                    return;
+                };
+                pending.next = 0;
+            }
+            ui.set_startup_demo_sound_failed(false);
+            ui.set_startup_demo_sound_error("".into());
+            demo_sound_start_next(&ui, &wire);
+        });
+    }
+    // 手动选择音源：失败后用户不重试 ⇒ 打开工程并进既有救援页逐条挑。
+    {
+        let weak = ui.as_weak();
+        let state_manual = Rc::clone(&demo_sound_state);
+        let untitled_manual = Rc::clone(&untitled_for_sound);
+        ui.on_startup_demo_sound_manual(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(wire) = state_manual.borrow().clone() else {
+                return;
+            };
+            let Some(pending) = wire.pending.borrow_mut().take() else {
+                return;
+            };
+            ui.set_startup_demo_sound_open(false);
+            ui.set_startup_demo_sound_failed(false);
+            ui.set_startup_demo_sound_error("".into());
+            let label = pending.label.clone();
+            match demo_sound_open_pending(&ui, &untitled_manual, pending) {
+                Ok(()) => {
+                    ui.set_startup_chooser_open(false);
+                    let fields = vec![
+                        "outcome=ok".to_owned(),
+                        "via=demo-sound-manual".to_owned(),
+                        format!("source={label}"),
+                        "demo-sound-download=skipped".to_owned(),
+                    ];
+                    demo_sound_receipt(&ui, std::time::Instant::now(), &fields, true);
+                }
+                Err(message) => {
+                    let fields = module_error_fields("open-demo", &message);
+                    demo_sound_receipt(&ui, std::time::Instant::now(), &fields, false);
+                }
+            }
+        });
+    }
 
     // 工作线程塞事件 ⇒ 请求 UI 线程排空（与 midi-in / instrument-probe 同款）。
     {
@@ -18243,6 +18728,7 @@ fn wire_startup_chooser_with_scan(
     {
         let weak = ui.as_weak();
         let data_open = Rc::clone(&data);
+        let demo_sound_entry = Rc::clone(&demo_sound_state);
         let open_load_entry = open_load.clone();
         let open_pending_entry = Rc::clone(&open_pending);
         ui.on_startup_entry_activated(move |index| {
@@ -18262,20 +18748,6 @@ fn wire_startup_chooser_with_scan(
                 let receipt =
                     module_receipt("startup-chooser", &module_error_fields(code, message));
                 apply_module_receipt(ui, &receipt, false);
-                module_trace("startup-chooser", started, &receipt);
-            };
-            let done = |ui: &MainWindow, via: &str, detail: String| {
-                ui.set_startup_chooser_open(false);
-                let receipt = module_receipt(
-                    "startup-chooser",
-                    &[
-                        "outcome=ok".to_owned(),
-                        format!("via={via}"),
-                        detail,
-                        format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
-                    ],
-                );
-                apply_module_receipt(ui, &receipt, true);
                 module_trace("startup-chooser", started, &receipt);
             };
             let idx = usize::try_from(index).unwrap_or(usize::MAX);
@@ -18373,7 +18845,8 @@ fn wire_startup_chooser_with_scan(
                     }
                     // 演示清单只有文件型条目（选择器不再产出内置样本）：
                     // 从磁盘真实加载归档，走未命名副本装入路径（不记最近、
-                    // 不回写源文件）。
+                    // 不回写源文件）。工程引用的音源若不在本机，先自动补齐
+                    // 再打开（T-FIX-2005006；空计划时行为与修前一致）。
                     let path = demo.path.as_path();
                     match crate::startup_chooser::load_file_demo_archive(path) {
                         Ok(mut archive) => {
@@ -18386,15 +18859,16 @@ fn wire_startup_chooser_with_scan(
                             // 为根解析（demo 包的 samples/ 就在
                             // 工程旁边），传 None 会让引擎换代
                             // 在摊平 SFZ 时找不到文件。
-                            match untitled.open_archive_runtime(
+                            if let Err(message) = open_demo_with_sound_precheck(
                                 &ui,
-                                &label,
+                                &untitled,
+                                &demo_sound_entry,
+                                label,
                                 archive,
-                                path.parent(),
-                                Some(path),
+                                path.parent().map(std::path::Path::to_path_buf),
+                                Some(path.to_path_buf()),
                             ) {
-                                Ok(()) => done(&ui, "demo", format!("source={label}")),
-                                Err(message) => fail(&ui, "open-demo", &message),
+                                fail(&ui, "open-demo", &message);
                             }
                         }
                         Err(message) => fail(&ui, "load-demo", &message),

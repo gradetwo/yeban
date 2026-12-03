@@ -82,6 +82,8 @@ pub mod audition;
 pub mod automation;
 pub mod bridge;
 pub mod demo_download;
+// ⭐ T-FIX-2005006：demo 工程打开前补齐缺失音源（计划层；下载走既有安装腿）。
+pub mod demo_sounds;
 pub mod vst3_catalog;
 // ⭐ **内置音源清单**（音源管理的「内置音源」区）：读 `assets/samples/manifest.json`，
 // 拼 GitHub 归档直链，交给 `sound_library` 的既有安装腿。⛔ 不手写第二份清单。

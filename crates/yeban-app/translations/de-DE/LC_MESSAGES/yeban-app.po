@@ -3105,3 +3105,12 @@ msgstr "Scan fehlgeschlagen"
 
 msgid "未知"
 msgstr "Unbekannt"
+
+msgid "正在准备演示所需音源"
+msgstr "Benötigte Sounds für diese Demo werden vorbereitet"
+
+msgid "这首 demo 需要的音源不在本机，正在自动下载；完成后工程会自动打开。"
+msgstr "Die für diese Demo benötigten Sounds sind nicht auf diesem Rechner. Sie werden jetzt automatisch geladen; danach öffnet sich das Projekt von selbst."
+
+msgid "手动选择音源"
+msgstr "Sounds manuell auswählen"

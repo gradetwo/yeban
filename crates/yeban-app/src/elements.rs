@@ -3910,6 +3910,50 @@ impl ElementRegistry {
             "取消演示工程下载",
             false,
         );
+        // ⭐ T-FIX-2005006：demo 打开前的音源补装面板。工程已在本机、只差它
+        // 引用的内置音源包时出现；失败态多两个按钮（重试 / 手动选择音源）。
+        registry.add(
+            "startup-demo-sound-panel",
+            ElementKind::Text,
+            "dialogs/startup_chooser.slint",
+            "演示工程音源补装面板（进度 / 取消 / 失败重试）",
+            false,
+        );
+        registry.add(
+            "startup-demo-sound-progress",
+            ElementKind::ProgressIndicator,
+            "dialogs/startup_chooser.slint",
+            "演示工程音源下载进度（第几件 / 包名 / 已下字节）",
+            false,
+        );
+        registry.add(
+            "startup-demo-sound-error",
+            ElementKind::Text,
+            "dialogs/startup_chooser.slint",
+            "演示工程音源下载失败原因",
+            false,
+        );
+        registry.add(
+            "startup-demo-sound-cancel-button",
+            ElementKind::Button,
+            "dialogs/startup_chooser.slint",
+            "取消演示工程音源下载",
+            false,
+        );
+        registry.add(
+            "startup-demo-sound-retry-button",
+            ElementKind::Button,
+            "dialogs/startup_chooser.slint",
+            "重试演示工程音源下载",
+            false,
+        );
+        registry.add(
+            "startup-demo-sound-manual-button",
+            ElementKind::Button,
+            "dialogs/startup_chooser.slint",
+            "手动选择音源（打开工程并进入救援页）",
+            false,
+        );
         // 另存为模板对话框：默认关闭（`template-save-open=false`），不进默认帧。
         // 三格文本（曲风 / 子曲风 / 模板名）不在 UI 侧校验：校验、落盘、同名
         // 覆盖确认全在宿主（`host::wire_project_templates`）与 `crate::templates`。

@@ -1124,6 +1124,11 @@ export component MainWindow inherits Window {
     // ⭐ T-FIX-2004182：双击未下载官方 demo 的确认面板开关与条目下标（宿主写）。
     in-out property <bool> startup-demo-confirm-open: false;
     in property <int> startup-demo-confirm-index: -1;
+    // ⭐ T-FIX-2005006：demo 工程打开前补装缺失音源的面板（宿主写）。
+    in-out property <bool> startup-demo-sound-open: false;
+    in property <bool> startup-demo-sound-failed: false;
+    in property <string> startup-demo-sound-progress: "";
+    in property <string> startup-demo-sound-error: "";
     in-out property <int> startup-selected-entry: -1;
     // 启动选择器搜索串（T-FIX-293）：唯一写者是搜索框的两向绑定，宿主只读。
     in-out property <string> startup-search-text: "";
@@ -1543,6 +1548,11 @@ export component MainWindow inherits Window {
     // ⭐ T-FIX-2004182：确认面板「下载并打开」/「取消」。
     callback startup-demo-confirm-download(int);
     callback startup-demo-confirm-cancel();
+    // ⭐ T-FIX-2005006：音源补装面板的取消 / 重试 / 手动选择。
+    callback startup-demo-sound-cancel();
+    callback startup-demo-sound-retry();
+    callback startup-demo-sound-manual();
+    callback startup-demo-sound-drain-requested();
     callback startup-cycle-key(int);
     callback startup-entry-activated(int);
     callback startup-new-project();
@@ -3839,6 +3849,10 @@ export component MainWindow inherits Window {
             demo-download-title: root.startup-demo-download-title;
             demo-confirm-open: root.startup-demo-confirm-open;
             demo-confirm-index: root.startup-demo-confirm-index;
+            demo-sound-open: root.startup-demo-sound-open;
+            demo-sound-failed: root.startup-demo-sound-failed;
+            demo-sound-progress: root.startup-demo-sound-progress;
+            demo-sound-error: root.startup-demo-sound-error;
             open-loading: root.startup-open-loading;
             open-progress: root.startup-open-progress;
             open-status: root.startup-open-status;
@@ -3856,6 +3870,10 @@ export component MainWindow inherits Window {
             demo-download(i) => { root.startup-demo-download(i); }
             demo-confirm-download(i) => { root.startup-demo-confirm-download(i); }
             demo-confirm-cancel => { root.startup-demo-confirm-cancel(); }
+            demo-sound-cancel => { root.startup-demo-sound-cancel(); }
+            demo-sound-retry => { root.startup-demo-sound-retry(); }
+            demo-sound-manual => { root.startup-demo-sound-manual(); }
+            demo-sound-drain-requested => { root.startup-demo-sound-drain-requested(); }
             demo-selection-changed(i) => { root.startup-demo-selection-changed(i); }
             demo-cancel-download(i) => { root.startup-demo-cancel-download(i); }
             demo-download-drain-requested => { root.startup-demo-download-drain-requested(); }
