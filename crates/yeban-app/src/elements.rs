@@ -794,13 +794,15 @@ impl ElementRegistry {
             "重新检测静音排查清单",
             false,
         );
-        registry.add(
-            "silence-check-row-",
-            ElementKind::ListItem,
-            "dialogs/silence_checklist.slint",
-            "静音排查清单行",
-            true,
-        );
+        for row_index in 0..16 {
+            registry.add(
+                &format!("silence-check-row-{row_index}"),
+                ElementKind::ListItem,
+                "dialogs/silence_checklist.slint",
+                &format!("静音排查清单第 {row_index} 行"),
+                false,
+            );
+        }
         registry.add(
             "silence-checklist-close-button",
             ElementKind::Button,

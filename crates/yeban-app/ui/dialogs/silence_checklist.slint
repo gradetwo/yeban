@@ -189,12 +189,12 @@ export component SilenceChecklistDialog inherits Rectangle {
                 width: rows_flick.width;
                 spacing: 0;
 
-                for row in root.rows: Rectangle {
+                for row[idx] in root.rows: Rectangle {
                     height: 96px;
                     background: row.state == 1 ? Tokens.record-red.with-alpha(0.045) : (row.state == 2 ? Tokens.warn-amber.with-alpha(0.045) : transparent);
 
                     accessible-role: list-item;
-                    accessible-id: "silence-check-row-" + row.item;
+                    accessible-id: "silence-check-row-" + idx;
                     accessible-label: row.item + "：" + row.status;
 
                     UiMonoText {
