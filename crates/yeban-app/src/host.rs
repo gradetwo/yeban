@@ -9437,6 +9437,29 @@ fn device_log_token(text: &str) -> String {
     out
 }
 
+/// ⭐ T-FIX-2003137：自动重连**成功**那一行必须带本次真实打开的协商读数
+/// （设备率 / 声道 / 工程率与是否转换 / 缓冲），⛔ 不再只打设备名。
+///
+/// 依据：issue `ISS-MX3ERRAK-5F15EB` 指出 `DEVICE-ENDPOINT action=reopen ok=1`
+/// 只写 `device=`，排障时看不出重连后的实际采样率，也看不出是否启用了工程率↔设备率
+/// 转换（[`DeviceOpening::status_line`] 里明明有这几项）。这里把读数压成**机器可读的
+/// 一行**（空格分隔 `key=value`，设备名过 [`device_log_token`] 去空白）；人话全文仍由
+/// `status_line()` 在装配点打印。
+fn device_reopen_success_line(opening: &DeviceOpening, attempts: u32) -> String {
+    format!(
+        "DEVICE-ENDPOINT action=reopen ok=1 device={} attempts={} rate={} channels={} \
+         source_rate={} resampling={} block_frames={} fixed_block={}",
+        device_log_token(&opening.device_name),
+        attempts,
+        opening.sample_rate,
+        opening.channels,
+        opening.source_rate,
+        opening.source_rate != opening.sample_rate,
+        opening.block_frames,
+        opening.fixed_block_accepted,
+    )
+}
+
 /// 端点看护的节拍与退避（T-FIX-225）。
 ///
 /// 1 s 是"用户插上耳机到听见声音"的可接受上限；退避上限 30 s 是"设备一直不在场时
@@ -9785,11 +9808,10 @@ impl ProductionLoop {
         }
         match self.open_device(config) {
             Ok(opening) => {
-                eprintln!(
-                    "DEVICE-ENDPOINT action=reopen ok=1 device={} attempts={}",
-                    device_log_token(&opening.device_name),
-                    self.device_watch.failures + 1,
-                );
+                // ⭐ T-FIX-2003137：把这次真实协商的读数一起打出来（⛔ 不只设备名）。
+                let success_line =
+                    device_reopen_success_line(&opening, self.device_watch.failures + 1);
+                eprintln!("{success_line}");
                 self.device_watch.failures = 0;
                 self.device_watch.next_attempt = None;
                 self.device_watch.unknown_streak = 0;
@@ -41394,6 +41416,59 @@ mod tests {
         assert_eq!(secs(u32::MAX), 30, "极端值也不许溢出");
         // 0 次失败（理论上不该被调用）也给出一个正数间隔，⛔ 不返回 0。
         assert!(super::device_watch_backoff(0) > Duration::ZERO);
+    }
+
+    /// ⭐ T-FIX-2003137：自动重连**成功**那行必须带这次真实打开的协商读数。
+    ///
+    /// 红对照：把 `device_reopen_success_line` 退回"只有 device= + attempts="
+    /// （即修前的形状），本条即红（`rate=` 断言失败）。
+    #[test]
+    fn a_reopen_success_line_carries_the_negotiated_readings() {
+        use yeban_engine::device::ShareMode;
+        use yeban_engine::transport::TransportState;
+
+        let opening = super::DeviceOpening {
+            device_name: "USB 声卡 (2- 输出)".to_owned(),
+            channels: 2,
+            sample_rate: 44_100,
+            source_rate: 48_000,
+            share_mode: ShareMode::Shared,
+            fixed_block_accepted: true,
+            block_frames: 256,
+            carryover_quanta: 0,
+            carryover_position_ticks: 0,
+            carryover_state: TransportState::Stopped,
+            negotiation_trace: Vec::new(),
+        };
+        let line = super::device_reopen_success_line(&opening, 4);
+        assert!(
+            line.starts_with("DEVICE-ENDPOINT action=reopen ok=1"),
+            "{line}"
+        );
+        assert!(
+            line.contains("rate=44100"),
+            "必须打出设备真正跑的率：{line}"
+        );
+        assert!(line.contains("channels=2"), "必须打出声道数：{line}");
+        assert!(
+            line.contains("source_rate=48000") && line.contains("resampling=true"),
+            "工程率与是否转换必须响亮写明（⛔ 不许静默转换）：{line}"
+        );
+        assert!(
+            line.contains("block_frames=256") && line.contains("fixed_block=true"),
+            "缓冲协商结果必须可见：{line}"
+        );
+        assert!(line.contains("attempts=4"), "重试计数保留：{line}");
+        // 设备名走 `device_log_token`：空白换成下划线 ⇒ 这一行按空格切分仍是 key=value。
+        assert!(
+            line.contains("device=USB_声卡_(2-_输出)"),
+            "设备名必须去空白：{line}"
+        );
+        assert!(
+            line.split(' ')
+                .all(|token| token.contains('=') || token.starts_with("DEVICE-ENDPOINT")),
+            "每个空白分隔段都必须是 key=value（否则设备名里的空白会拆散字段）：{line}"
+        );
     }
 
     /// 日志值里没有空白：设备名 `"扬声器 (2- Clouddesk Audio Driver)"` 会被压平。
