@@ -1836,6 +1836,7 @@ mod tests {
                             fil2_keycenter: crate::instrument::FIL_KEYCENTER_DEFAULT,
                             fil2_veltrack: crate::instrument::FIL_VELTRACK_DEFAULT,
                             fil2_gain: 0.0,
+                            eq: crate::instrument::EQ_BAND_DEFAULTS,
                             bend_up: crate::BEND_UP_DEFAULT_CENTS,
                             bend_down: crate::BEND_DOWN_DEFAULT_CENTS,
                             volume: 0.0,

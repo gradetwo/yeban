@@ -116,7 +116,7 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <string> sample-rate: "auto";
     in-out property <string> bit-depth: "24";
     in-out property <string> seconds: "";
-    // ⭐ `D-EX-1`：母线限制器开关。第五格，但**不是**文本框 —— 它是布尔量，
+    // ⭐ `D-EX-1`：主总线限制器开关。第五格，但**不是**文本框 —— 它是布尔量，
     // 用 `switch` 而不是"再开一个能填错的输入框"。默认 `false` 逐字等于 CLI 不给
     // `--limiter`（`WavExportOptions::default()`）。
     //
@@ -485,7 +485,7 @@ export component ExportWavDialog inherits Rectangle {
                 y: 164px;
                 // T-FIX-1498: 标题高度 16->20px 容纳两行（与 y184 输入框相接不重叠）。
                 // ⭐ `D-EX-1`：原来这格标题**通栏**（`parent.width - 48px`），因为这一行右边
-                // 什么都没有。第五格（母线限制器）落在同一行的右半 ⇒ 标题收窄到与它自己的
+                // 什么都没有。第五格（主总线限制器）落在同一行的右半 ⇒ 标题收窄到与它自己的
                 // 输入框同宽（200px，与上面「采样率」那格的标题同款），⛔ 两个标题的矩形
                 // 不许重叠 —— 面板高度一位不改（弹窗默认关着 ⇒ 默认帧与 5 张金帧不动）。
                 width: 200px;
@@ -523,7 +523,7 @@ export component ExportWavDialog inherits Rectangle {
                 accepted => { root.run(); } // 同「导出」钮
             }
 
-            // ------------------------------------------------------------ 母线限制器
+            // ------------------------------------------------------------ 主总线限制器
             // ⭐ `D-EX-1`：限制器**本来就存在**（`WavExportOptions.limiter`；CLI `--limiter`
             // 与 MCP `yeban_render` 的 `limiter` 都能开，`render_core` 真的消费它），
             // 缺的只是 GUI 这条路到不了它 —— 本控件就是补那条路。
@@ -535,7 +535,7 @@ export component ExportWavDialog inherits Rectangle {
                 width: parent.width - 48px - 216px;
                 // T-FIX-1498: 两行呈现（16->20px），与 y184 的开关不重叠。
                 height: 20px;
-                text: @tr("母线限制器（仅本次导出）");
+                text: @tr("主总线限制器（仅本次导出）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
                 // T-FIX-1498: 长译文两行呈现，不再省略号截掉核心语义
@@ -554,7 +554,7 @@ export component ExportWavDialog inherits Rectangle {
 
                 accessible-role: switch;
                 accessible-id: "export-wav-limiter-switch";
-                accessible-label: @tr("母线限制器（仅本次导出）");
+                accessible-label: @tr("主总线限制器（仅本次导出）");
                 accessible-checkable: true;
                 accessible-checked: root.limiter;
                 // `[UI-A11Y-003]` §7.3：无障碍动作、下面 `TouchArea.clicked`、与

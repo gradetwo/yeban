@@ -302,6 +302,20 @@ between SFZ players"，因此本仓**不实现**具体效果器 DSP 是合规裁
 > `SfzAuxBank::send_for`／`send_for_scaled`（`:13411`／`:13417`）真正把样本送进总线。
 > ⇒ 「`<effect>` 只声明不处理」这条**继续成立**（本仓不实现具体效果器 DSP），
 > 但「发送量不读」已不成立。顺序见 `docs/sfz-support-matrix.md` §3 的 `effect1..4` 行。
+### §5.6 ARIA 三段 EQ（`eqN_*`）：**已支持 peak**；`var01_*` **明确未支持**
+
+`eq1_*` / `eq2_*` / `eq3_*` 不再落入 unknown 清单。当前支持：
+
+| 形式 | 语义 | 现状 |
+| :--- | :--- | :--- |
+| `eqN_freq` / `eqN_bw` / `eqN_gain` | 三段峰值 EQ 的中心频率（Hz）、带宽（八度）、增益（dB） | ✅ 解析进 `Region.eq`，经 `PreparedRegion.eq` 进 DSP；混音顺序 `filter1 → filter2 → EQ → gain × fade × env × lfo` |
+| `eqN_freq_onccN` / `eqN_freqccN`、`eqN_bw_onccN` / `eqN_bwccN`、`eqN_gain_onccN` / `eqN_gainccN` | CC 对三段参数的线性增量（按 `cc/127` 折算） | ✅ 逐块读取 CC，静止值 0 时不改变频响；`gain_oncc` 存在即令该段 `active` |
+| `eqN_vel2freq` / `eqN_vel2gain` | 力度对频率／增益的线性增量 | ✅ 按 `velocity/127` 折算 |
+| `eqN_type` / `eqN_mode` | ARIA 的 EQ 类型／模式 | ⚠ **未支持**：`peak`（缺省）已实现；其它值仍落 `Warning::UnknownOpcode`，不静默 |
+| `var01_mod` / `var01_cutoff` / `var01_onccN` 等 `var01_*` | ARIA 的变体／调制参数 | ⛔ **本阶段未实现**：落 `Warning::UnsupportedOpcode`（已查规范、明确不实现，见 `crates/yeban-sfz/src/parser.rs` 的 `unsupported_opcode_reason` 登记表；原补丁所称 UnknownOpcode 已被 aa6614e24 的分类取代），装载回执可见；本表即为未支持清单 |
+
+未支持项均保留可见 warning，不静默忽略。判据见 `crates/yeban-engine/tests/sfz_eq.rs`
+（静态增益改变频响／`eq1_gain_oncc77` 随 CC 改变增益／无 EQ 逐位直通）。
 
 ---
 
@@ -314,6 +328,8 @@ between SFZ players"，因此本仓**不实现**具体效果器 DSP 是合规裁
 | `crates/yeban-engine/tests/sfz_off_time.rs` | 5 | `off_time` 决定长度／独立于 release／缺省 6 ms／0 秒硬停／`normal` 负对照 |
 | `crates/yeban-engine/tests/sfz_sample_loop.rs` | 5 | 样本 loop 成窗口／真回绕（斜坡反解）／SFZ 优先／无 loop 不变／退化判 `None` |
 | `crates/yeban-app/tests/sfz_wav_smpl_loop.rs` | 5 | `smpl` 读出 `+1`／无块／零 loop／退化／截断不毁解码 |
+| `crates/yeban-engine/tests/sfz_eq.rs` | 4 | 静态 `eq1_gain` 改频响／`eq1_gain_oncc77` 随 CC 改增益（离线＋实时池）／无 EQ 逐位直通 |
+| `crates/yeban-sfz/tests/eq_opcodes.rs` | 5 | 14 个语料 EQ 名解析／CC 增量／`var01_*` 保留 UnsupportedOpcode、非 peak `eqN_type` 保留 UnknownOpcode |
 
 合计 **27 条**（新增 21）。
 

@@ -1463,7 +1463,7 @@ msgstr "Duración en segundos (predeterminada = final de la canción)"
 msgid "导出时长（秒）"
 msgstr "Duración de exportación (segundos)"
 
-msgid "母线限制器（仅本次导出）"
+msgid "主总线限制器（仅本次导出）"
 msgstr "Limitador maestro (solo esta exportación)"
 
 msgid "限制器：开"

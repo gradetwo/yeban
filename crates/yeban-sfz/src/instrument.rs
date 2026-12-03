@@ -299,6 +299,127 @@ impl FilterType {
     }
 }
 
+/// ⭐ **ARIA EQ 的一个参数**（`eqN_gain_onccN` 一族）：CC 号与 CC=127 时的增量。
+///
+/// 语义与 SFZ 的 `_onccN` 同一条：CC 在 `0..=127` 上线性归一，增量按 `cc/127`
+/// 折算；未提供 CC 探针（`None`）时增量不施加（与 `_oncc` 一律“未给出 = 0”
+/// 的既有口径一致）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EqCcDelta {
+    /// MIDI CC 号（`0..=127`）。
+    pub cc: u8,
+    /// CC=127 时的增量（Hz / 八度 / dB，随所属参数而定）。
+    pub amount: f32,
+}
+
+/// ⭐ **ARIA EQ 的单段静态参数与调制量**（`eq1_*` / `eq2_*` / `eq3_*`）。
+///
+/// 出处 <https://sfzformat.com/opcodes/> 的 EQ 表：
+/// * `eqN_freq`：Hz，缺省 `eq1=50` / `eq2=500` / `eq3=5000`，Range `0..=30000`；
+/// * `eqN_bw`：带宽（八度），缺省 1，Range `0.001..=4`；
+/// * `eqN_gain`：dB，缺省 0，Range `-96..=24`；
+/// * `eqN_gainccN`（别名 `eqN_gain_onccN`）与 `eqN_vel2gain`。
+///
+/// 本仓只实现 `eqN_type=peak`（缺省也是 peak）；`eqN_type` 的其它值**不**
+/// 由本结构假装支持（仍按未识别 opcode 报 warning）。`var01_*` 不在本族内，
+/// 见 `docs/ledger/sfz-opcode-gaps-notes.md` 的未支持清单。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EqBand {
+    /// 静态中心频率（Hz）。
+    pub freq_hz: f32,
+    /// 静态带宽（八度，RBJ 的 bandwidth 参数）。
+    pub bw_octaves: f32,
+    /// 静态增益（dB）。
+    pub gain_db: f32,
+    /// `eqN_freq_onccN`（`eqN_freqccN` 别名）的增量。
+    pub freq_oncc: Option<EqCcDelta>,
+    /// `eqN_bw_onccN`（`eqN_bwccN` 别名）的增量。
+    pub bw_oncc: Option<EqCcDelta>,
+    /// `eqN_gain_onccN`（`eqN_gainccN` 别名）的增量。
+    pub gain_oncc: Option<EqCcDelta>,
+    /// `eqN_vel2freq`（力度从 0 到 127 的总频率增量，Hz）。
+    pub freq_vel2: f32,
+    /// `eqN_vel2gain`（力度从 0 到 127 的总增益增量，dB）。
+    pub gain_vel2: f32,
+}
+
+/// 三段 EQ 的规范缺省：`eq1_freq=50`、`eq2_freq=500`、`eq3_freq=5000`，
+/// 带宽 1 八度，增益 0 dB（<https://sfzformat.com/opcodes/> 的 EQ 表）。
+pub const EQ_BAND_DEFAULTS: [EqBand; 3] = [
+    EqBand {
+        freq_hz: 50.0,
+        bw_octaves: 1.0,
+        gain_db: 0.0,
+        freq_oncc: None,
+        bw_oncc: None,
+        gain_oncc: None,
+        freq_vel2: 0.0,
+        gain_vel2: 0.0,
+    },
+    EqBand {
+        freq_hz: 500.0,
+        bw_octaves: 1.0,
+        gain_db: 0.0,
+        freq_oncc: None,
+        bw_oncc: None,
+        gain_oncc: None,
+        freq_vel2: 0.0,
+        gain_vel2: 0.0,
+    },
+    EqBand {
+        freq_hz: 5000.0,
+        bw_octaves: 1.0,
+        gain_db: 0.0,
+        freq_oncc: None,
+        bw_oncc: None,
+        gain_oncc: None,
+        freq_vel2: 0.0,
+        gain_vel2: 0.0,
+    },
+];
+
+/// ⭐ 一段 EQ 在给定 (velocity, CC) 下的生效读数（引擎配置三段 EQ 的最小面）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EqBandReading {
+    /// 生效中心频率（Hz，已按 `0..=30000` 钳制）。
+    pub freq_hz: f32,
+    /// 生效带宽（八度，已按 `0.001..=4` 钳制）。
+    pub bw_octaves: f32,
+    /// 生效增益（dB，已按 `-96..=24` 钳制）。
+    pub gain_db: f32,
+    /// 该段是否需要进 DSP（`gain_db == 0` 且没有增益调制 ⇒ 恒等 ⇒ 可跳过）。
+    pub active: bool,
+}
+
+impl EqBand {
+    /// 求一段 EQ 在给定力度与 CC 探针下的生效读数。
+    ///
+    /// 调制顺序与 `_oncc` / `vel2` 的既有口径同一条：静态基准 ＋ 力度增量
+    /// （`× velocity/127`）＋ CC 增量（`× cc/127`）；`cc == None` ⇒ CC 增量
+    /// 不施加（⛔ 不把“没有探针”猜成 0）。
+    #[must_use]
+    pub fn reading(&self, velocity: u8, cc: Option<&dyn Fn(u8) -> u8>) -> EqBandReading {
+        let vel = f32::from(velocity) / 127.0;
+        let cc_scale = |delta: Option<EqCcDelta>| match (delta, cc) {
+            (Some(delta), Some(probe)) => delta.amount * f32::from(probe(delta.cc)) / 127.0,
+            _ => 0.0,
+        };
+        let freq_hz =
+            (self.freq_hz + self.freq_vel2 * vel + cc_scale(self.freq_oncc)).clamp(0.0, 30_000.0);
+        let bw_octaves = (self.bw_octaves + cc_scale(self.bw_oncc)).clamp(0.001, 4.0);
+        let gain_db =
+            (self.gain_db + self.gain_vel2 * vel + cc_scale(self.gain_oncc)).clamp(-96.0, 24.0);
+        EqBandReading {
+            freq_hz,
+            bw_octaves,
+            gain_db,
+            // 有增益调制（即使静态 0 dB）也必须进 DSP：否则 `eq1_gain_oncc77`
+            // 在 CC 变化时永远没有效果（issue 的核心判据之一）。
+            active: gain_db != 0.0 || self.gain_oncc.is_some() || self.gain_vel2 != 0.0,
+        }
+    }
+}
+
 /// region 收到的 MIDI 事件：`trigger` 门控的**事件口径**。
 ///
 /// 本枚举只描述「发生了哪一类事件」，不含「由哪个 region 播放」的判断 ——
@@ -1410,6 +1531,15 @@ pub struct Region<'a> {
     pub fil2_veltrack: i32,
     /// `fil2_gain`：第二级滤波之后的增益（**dB**，SFZ v2，缺省 0）。
     pub fil2_gain: f32,
+    /// ⭐ **ARIA 三段 EQ**（`eq1_*` / `eq2_*` / `eq3_*`；本片）。
+    ///
+    /// 三段固定为参数均衡（`eqN_type=peak`，规范缺省也是 peak）；缺省
+    /// `[50, 500, 5000] Hz / 1 八度 / 0 dB` 见 [`EQ_BAND_DEFAULTS`]。
+    /// 三段都“静态 0 dB、无增益调制”时 DSP 直通 ⇒ 未写 EQ 的语料逐位不变。
+    ///
+    /// ⚠ `var01_*` 是另一族 ARIA 扩展，本结构**不**承载；未支持清单见
+    /// `docs/ledger/sfz-opcode-gaps-notes.md`。
+    pub eq: [EqBand; 3],
     /// `bend_up`：弯音轮**向上**时的弯音范围，单位音分（规范缺省
     /// [`BEND_UP_DEFAULT_CENTS`]，范围 -9600..=9600）。
     ///
@@ -3424,6 +3554,120 @@ fn clamp_static_amplitude(value: f32, line: usize, warnings: &mut Vec<Warning>) 
 // + 行号是互不相关的输入维度（消费登记是未知 opcode 告警的依据，由
 // 解析器持有、跨 region 累积），与引擎侧同款裁决一致地就地 allow。
 /// `effect1..4` 的 opcode 名（`scopes.get` 要 `&'static str`）。
+/// `eq1_freq` / `eq2_freq` / `eq3_freq` 的静态键（`Scopes::get` 要 `&'static str`）。
+const EQ_FREQ_KEYS: [&str; 3] = ["eq1_freq", "eq2_freq", "eq3_freq"];
+/// `eq1_bw` / `eq2_bw` / `eq3_bw` 的静态键。
+const EQ_BW_KEYS: [&str; 3] = ["eq1_bw", "eq2_bw", "eq3_bw"];
+/// `eq1_gain` / `eq2_gain` / `eq3_gain` 的静态键。
+const EQ_GAIN_KEYS: [&str; 3] = ["eq1_gain", "eq2_gain", "eq3_gain"];
+/// `eq1_vel2freq` / `eq2_vel2freq` / `eq3_vel2freq` 的静态键。
+const EQ_VEL2FREQ_KEYS: [&str; 3] = ["eq1_vel2freq", "eq2_vel2freq", "eq3_vel2freq"];
+/// `eq1_vel2gain` / `eq2_vel2gain` / `eq3_vel2gain` 的静态键。
+const EQ_VEL2GAIN_KEYS: [&str; 3] = ["eq1_vel2gain", "eq2_vel2gain", "eq3_vel2gain"];
+
+/// 读一个静态 EQ 浮点（缺失 ⇒ `None`；出现但越界 ⇒ 响亮 `FloatOutOfRange`）。
+fn read_eq_static(
+    scopes: &Scopes<'_, '_>,
+    key: &'static str,
+    min: f32,
+    max: f32,
+) -> Result<Option<f32>, SfzError> {
+    let Some(value) = scopes.get(key) else {
+        return Ok(None);
+    };
+    let parsed = value.as_f32()?;
+    if !(min..=max).contains(&parsed) {
+        return Err(SfzError::FloatOutOfRange {
+            line: scopes.line,
+            opcode: key.to_string(),
+            value: parsed,
+            min,
+            max,
+        });
+    }
+    Ok(Some(parsed))
+}
+
+/// 读一个 `eqN_<param>_onccN`（或 `eqN_<param>ccN` 别名）的 CC 调制。
+///
+/// 名字里的 N 只能运行期拼，故直接扫四个作用域的名字；继承序与
+/// [`Scopes::get`] 相同（region 先命中即覆盖）。同一个作用域同时写
+/// `_onccN` 与 `ccN` 时取 BTreeMap 序里的**第一条**（规范说二者等价，
+/// 本仓不为冲突值发明第二条优先级）。
+fn read_eq_cc_delta(
+    scopes: &Scopes<'_, '_>,
+    band: usize,
+    param: &str,
+    min: f32,
+    max: f32,
+) -> Result<Option<EqCcDelta>, SfzError> {
+    let prefix = format!("eq{}_{}", band + 1, param);
+    for map in [scopes.region, scopes.group, scopes.master, scopes.global] {
+        for (name, raw) in map {
+            let name = name.as_ref();
+            let Some(rest) = name.strip_prefix(&prefix) else {
+                continue;
+            };
+            let Some(cc_text) = rest
+                .strip_prefix("_oncc")
+                .or_else(|| rest.strip_prefix("cc"))
+            else {
+                continue;
+            };
+            let Ok(cc) = cc_text.parse::<u8>() else {
+                continue;
+            };
+            if cc > 127 {
+                continue;
+            }
+            scopes.note_consumed(name);
+            let parsed = OpcodeValue::new(name, raw.clone(), scopes.line).as_f32()?;
+            if !(min..=max).contains(&parsed) {
+                return Err(SfzError::FloatOutOfRange {
+                    line: scopes.line,
+                    opcode: name.to_string(),
+                    value: parsed,
+                    min,
+                    max,
+                });
+            }
+            return Ok(Some(EqCcDelta { cc, amount: parsed }));
+        }
+    }
+    Ok(None)
+}
+
+/// ⭐ **ARIA EQ 三段归约**（`eq1_*` / `eq2_*` / `eq3_*`）。
+///
+/// 静态键走 [`Scopes::get`]；`_onccN` / `ccN` 走 [`read_eq_cc_delta`]；
+/// 缺省见 [`EQ_BAND_DEFAULTS`]。`eqN_type` / `eqN_mode` **不**在此认领：
+/// 它们仍是未识别 opcode，由装载回执的 warning 暴露（⛔ 不假装支持）。
+fn read_eq_bands(scopes: &Scopes<'_, '_>) -> Result<[EqBand; 3], SfzError> {
+    let mut bands = EQ_BAND_DEFAULTS;
+    for band in 0..3 {
+        let freq = read_eq_static(scopes, EQ_FREQ_KEYS[band], 0.0, 30_000.0)?
+            .unwrap_or(bands[band].freq_hz);
+        let bw =
+            read_eq_static(scopes, EQ_BW_KEYS[band], 0.001, 4.0)?.unwrap_or(bands[band].bw_octaves);
+        let gain =
+            read_eq_static(scopes, EQ_GAIN_KEYS[band], -96.0, 24.0)?.unwrap_or(bands[band].gain_db);
+        let freq_vel2 =
+            read_eq_static(scopes, EQ_VEL2FREQ_KEYS[band], -30_000.0, 30_000.0)?.unwrap_or(0.0);
+        let gain_vel2 = read_eq_static(scopes, EQ_VEL2GAIN_KEYS[band], -96.0, 24.0)?.unwrap_or(0.0);
+        bands[band] = EqBand {
+            freq_hz: freq,
+            bw_octaves: bw,
+            gain_db: gain,
+            freq_oncc: read_eq_cc_delta(scopes, band, "freq", -30_000.0, 30_000.0)?,
+            bw_oncc: read_eq_cc_delta(scopes, band, "bw", -4.0, 4.0)?,
+            gain_oncc: read_eq_cc_delta(scopes, band, "gain", -96.0, 24.0)?,
+            freq_vel2,
+            gain_vel2,
+        };
+    }
+    Ok(bands)
+}
+
 const EFFECT_SEND_KEYS: [&str; 4] = ["effect1", "effect2", "effect3", "effect4"];
 
 #[allow(clippy::too_many_arguments)]
@@ -4045,6 +4289,9 @@ pub(crate) fn build_region<'a>(
     // ---- portamento 的 pitch 包络（egN_*，见 crate::pitch_eg） ----
     let pitch_eg = crate::pitch_eg::read_pitch_eg(&scopes, &mut warnings)?;
 
+    // ---- ARIA 三段 EQ（`eq1_*` / `eq2_*` / `eq3_*`，本片） ----
+    let eq = read_eq_bands(&scopes)?;
+
     // ---- 交叉淡化（xfin_* / xfout_*，见 crate::crossfade） ----
     let crossfades = read_crossfades(&scopes, line)?;
 
@@ -4120,6 +4367,7 @@ pub(crate) fn build_region<'a>(
             fil2_keycenter,
             fil2_veltrack,
             fil2_gain,
+            eq,
             bend_up,
             bend_down,
             volume,
@@ -6038,6 +6286,7 @@ mod tests {
             fil2_keycenter: FIL_KEYCENTER_DEFAULT,
             fil2_veltrack: FIL_VELTRACK_DEFAULT,
             fil2_gain: 0.0,
+            eq: EQ_BAND_DEFAULTS,
             bend_up: BEND_UP_DEFAULT_CENTS,
             bend_down: BEND_DOWN_DEFAULT_CENTS,
             volume: 0.0,

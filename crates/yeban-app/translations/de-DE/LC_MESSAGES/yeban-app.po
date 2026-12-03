@@ -1463,7 +1463,7 @@ msgstr "Dauer in Sekunden (Standard = Songende)"
 msgid "导出时长（秒）"
 msgstr "Exportdauer (Sekunden)"
 
-msgid "母线限制器（仅本次导出）"
+msgid "主总线限制器（仅本次导出）"
 msgstr "Master-Limiter (nur für diesen Export)"
 
 msgid "限制器：开"
