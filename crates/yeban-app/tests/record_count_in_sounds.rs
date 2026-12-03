@@ -159,7 +159,7 @@ fn all_placements(project: &YebanProjectV1) -> Vec<(EntityId, ClipPlacement)> {
 
 /// 判据装配：活窗口 ＋ 活会话 ＋ 控制驱动引擎（`reload` 后**停住**，与 GUI 路径同款）。
 struct Rig {
-    _tier1: yeban_ui_test_port::render::Tier1Window,
+    tier1: yeban_ui_test_port::render::Tier1Window,
     ui: yeban_app::ui::MainWindow,
     port: Rc<UndoPort>,
     engine: Rc<RefCell<EngineHost>>,
@@ -213,7 +213,7 @@ impl Rig {
             },
         );
         Self {
-            _tier1: tier1,
+            tier1,
             ui,
             port,
             engine,
@@ -242,6 +242,29 @@ impl Rig {
     /// 走带是否在播放。
     fn transport_running(&self) -> bool {
         self.engine.borrow().transport().state.is_running()
+    }
+
+    fn tree(&self) -> yeban_ui_test_port::tree::ControlTree {
+        yeban_ui_test_port::inspect::tree_from_element_root(&self.ui, None)
+            .expect("读取走带栏控件树")
+    }
+
+    fn fixed_start_warning_visible(&self) -> bool {
+        self.tree()
+            .find_by_id("transport-record-fixed-start-warning")
+            .is_some()
+    }
+
+    fn capture(&self, name: &str) {
+        let Some(dir) = std::env::var_os("YEBAN_RECORD_WARNING_EVIDENCE").map(PathBuf::from) else {
+            return;
+        };
+        let frame = self.tier1.capture().expect("渲染走带栏");
+        let png = yeban_ui_test_port::png::encode_rgb8_limited(&frame, 8 * 1024 * 1024)
+            .expect("编码无头截图");
+        std::fs::write(dir.join(format!("{name}.png")), png).expect("保存截图");
+        std::fs::write(dir.join(format!("{name}.json")), self.tree().dump_json())
+            .expect("保存语义树");
     }
 
     /// 当前播放头（tick）。
@@ -358,8 +381,31 @@ fn count_in_zero_behaves_exactly_as_today() {
     let rig = Rig::new("zero", 0, false);
     let press = rig.playhead();
 
+    assert!(!rig.fixed_start_warning_visible(), "起录前没有警告");
+    rig.capture("record-stopped-idle");
+
     rig.ui.invoke_toggle_record();
     assert!(rig.ui.get_recording(), "起录必须成功");
+
+    assert!(
+        rig.fixed_start_warning_visible(),
+        "静止录音时明确提示固定落点"
+    );
+    rig.capture("record-stopped-active");
+
+    rig.ui.set_record_gap_warning_visible(true);
+    rig.ui.set_record_gap_count(47);
+    rig.ui.set_record_gap_total_ms(105);
+    rig.ui.set_record_gap_max_ms(21);
+    rig.ui.set_record_gap_ratio("4.4".into());
+    let both = rig.tree();
+    assert!(both.find_by_id("transport-record-gap-warning").is_some());
+    assert!(
+        both.find_by_id("transport-record-fixed-start-warning")
+            .is_some()
+    );
+    rig.capture("record-stopped-with-gaps");
+    rig.ui.set_record_gap_warning_visible(false);
 
     // 全速推 200 个量子（≈ 0.5 s 音频）：没有轮询会话，速度无所谓。
     let mut out = vec![0.0f32; 128 * 2 * 200];
@@ -378,6 +424,7 @@ fn count_in_zero_behaves_exactly_as_today() {
     std::thread::sleep(Duration::from_millis(300));
     rig.ui.invoke_toggle_record();
     assert!(!rig.ui.get_recording(), "停录之后必须归零");
+    assert!(!rig.fixed_start_warning_visible(), "停录立即清除实时警告");
     rig.settle_landing();
     let placements = rig.placements();
     assert_eq!(placements.len(), 1, "必须恰好落下一个摆放");
@@ -385,6 +432,34 @@ fn count_in_zero_behaves_exactly_as_today() {
         placements[0].1.start_tick, press,
         "零预备拍 ⇒ 摆放起点就是起录 tick（无偏移）"
     );
+}
+
+#[test]
+fn fixed_start_warning_is_hidden_during_count_in() {
+    let rig = Rig::new("warning-count-in", 1, false);
+    rig.ui.invoke_toggle_record();
+    assert!(rig.ui.get_record_count_in_visible(), "生产接线显示预备拍");
+    assert!(!rig.fixed_start_warning_visible(), "预备拍使用倒计时");
+    rig.ui.invoke_toggle_record();
+    rig.settle_landing();
+    assert!(!rig.fixed_start_warning_visible());
+}
+
+#[test]
+fn fixed_start_warning_is_hidden_while_transport_is_playing() {
+    let rig = Rig::new("warning-playing", 0, false);
+    let _ = rig.engine.borrow_mut().play();
+    host::apply_transport(&rig.ui, rig.engine.borrow().transport());
+    assert!(rig.ui.get_is_playing());
+
+    rig.ui.invoke_toggle_record();
+    assert!(rig.ui.get_recording(), "走带播放时同样能起录");
+    assert!(
+        !rig.fixed_start_warning_visible(),
+        "走带播放时不显示静止录音提示"
+    );
+    rig.ui.invoke_toggle_record();
+    rig.settle_landing();
 }
 
 /// ⭐ **验收 ④**：预备拍中途停录 ⇒ 走带/节拍器恢复、无摆放（0 帧被推）。

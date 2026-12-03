@@ -261,6 +261,13 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "transport-record-fixed-start-warning",
+            ElementKind::Text,
+            "transport_bar.slint",
+            "走带停止 · 录音落点固定",
+            false,
+        );
+        registry.add(
             "transport-record-gap-warning",
             ElementKind::Text,
             "transport_bar.slint",

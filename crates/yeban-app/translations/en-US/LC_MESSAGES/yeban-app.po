@@ -2881,6 +2881,9 @@ msgstr "Export Project Diagnostics Bundle (with project document JSON)"
 msgid "录音缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）"
 msgstr "Recording gaps: {} segments, {} ms total (max {} ms, {}%)"
 
+msgid "走带停止 · 录音落点固定"
+msgstr "Transport stopped · Fixed recording start"
+
 msgid "预备拍剩余 {} 秒"
 msgstr "Count-in remaining: {}s"
 

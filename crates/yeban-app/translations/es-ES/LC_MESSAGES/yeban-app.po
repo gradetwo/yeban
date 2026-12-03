@@ -2875,6 +2875,9 @@ msgstr "Exportar paquete de diagnóstico del proyecto (con JSON del proyecto)"
 msgid "录音缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）"
 msgstr "Huecos de grabación: {} segmentos, {} ms en total (máx. {} ms, {} %)"
 
+msgid "走带停止 · 录音落点固定"
+msgstr "Transporte detenido · Inicio de grabación fijo"
+
 msgid "预备拍剩余 {} 秒"
 msgstr "Cuenta atrás restante: {} s"
 

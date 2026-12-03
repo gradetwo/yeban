@@ -1292,6 +1292,28 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                     }
 
+                    // The first captured frame stays at the tick chosen when recording starts.
+                    if root.is-recording && !root.is-playing && !root.record-count-in-visible : Rectangle {
+                        height: 24px;
+                        width: fixed_start_label.width + 16px;
+                        border-radius: 3px;
+                        background: Tokens.bg-lane2;
+                        border-width: 1px;
+                        border-color: Tokens.skin-arm;
+                        accessible-role: text;
+                        accessible-id: "transport-record-fixed-start-warning";
+                        accessible-label: fixed_start_label.text;
+                        fixed_start_label := Text {
+                            x: 8px;
+                            y: 0;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            text: @tr("走带停止 · 录音落点固定");
+                            color: Tokens.skin-text-strong;
+                            font-size: 11px;
+                        }
+                    }
+
                     // ⭐ T-FIX-1909：录音中跨过响亮阈值 ⇒ 立即显示缺口读数；⛔ 不擅自停录。
                     if root.record-gap-warning-visible : Rectangle {
                         height: 24px;

@@ -2875,6 +2875,9 @@ msgstr "Projekt-Diagnosepaket exportieren (mit Projekt-JSON)"
 msgid "录音缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）"
 msgstr "Aufnahmelücken: {} Abschnitte, gesamt {} ms (max. {} ms, {} %)"
 
+msgid "走带停止 · 录音落点固定"
+msgstr "Transport gestoppt · Aufnahmebeginn fixiert"
+
 msgid "预备拍剩余 {} 秒"
 msgstr "Vorzählzeit übrig: {} s"
 

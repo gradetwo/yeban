@@ -10764,6 +10764,36 @@ impl RecordOutcomePort for UiRecordOutcome {
     }
 }
 
+// A failed placement must stay visible even when recording also reported input loss.
+fn record_landing_warning(landing: Option<String>, capture: Option<String>) -> Option<String> {
+    match (landing, capture) {
+        (Some(landing), Some(capture)) => Some(format!("{landing}\n{capture}")),
+        (landing, capture) => landing.or(capture),
+    }
+}
+
+#[cfg(test)]
+mod record_landing_warning_tests {
+    use super::record_landing_warning;
+
+    #[test]
+    fn overlap_refusal_stays_first_when_capture_has_gaps() {
+        let overlap = "录音已落盘但没有进工程：停录后发现摆放重叠";
+        let gap = "录音存在输入缺口";
+        let both = record_landing_warning(Some(overlap.into()), Some(gap.into())).unwrap();
+        assert_eq!(both, format!("{overlap}\n{gap}"));
+        assert_eq!(
+            record_landing_warning(None, Some(gap.into())).as_deref(),
+            Some(gap)
+        );
+        assert_eq!(
+            record_landing_warning(Some(overlap.into()), None).as_deref(),
+            Some(overlap)
+        );
+        assert_eq!(record_landing_warning(None, None), None);
+    }
+}
+
 /// ⭐ 任务单 `#213`：录音器已被同一线程借用时的**一行**降级文案。
 ///
 /// 单独提成常量：① 判据按**逐字子串**数 stderr 行数（子进程读回）；② 让这条边界的
@@ -11687,7 +11717,7 @@ impl RecordControl {
                                 }
                                 Err(error) => {
                                     landing_report = Some(format!(
-                                        "录音已落盘但没有进工程（{}）: {error}",
+                                        "录音已落盘但没有进工程：{error}。WAV：{}",
                                         report.path.display()
                                     ));
                                 }
@@ -11719,10 +11749,12 @@ impl RecordControl {
                     .err()
                     .map(|error| error.to_string())
                     .or(empty_report)
-                    .or(backend_report)
-                    .or(gap_report)
-                    .or(clip_skip_report)
-                    .or(landing_report),
+                    .or_else(|| {
+                        record_landing_warning(
+                            landing_report,
+                            backend_report.or(gap_report).or(clip_skip_report),
+                        )
+                    }),
             );
         }
     }
