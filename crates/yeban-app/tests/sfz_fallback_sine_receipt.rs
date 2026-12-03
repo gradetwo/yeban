@@ -101,14 +101,16 @@ fn bypass_source(
     let (_, instrument) =
         load_sfz_with_instrument(&path, None, RATE).expect("装载夹具 SFZ 必须成功");
     let instrument = std::sync::Arc::new(instrument);
-    let table = yeban_app::sfz_load::build_region_samples(&instrument, &path);
+    let table = yeban_app::sfz_load::build_region_samples(&instrument, &path)
+        .expect("构建区域采样表必须成功");
     let source = SfzTrackSource::new_from_sfz_path(
         std::sync::Arc::clone(&instrument),
         &path,
         &[(0, 960, 60, 100), (0, 960, 61, 100)],
         RATE,
         2,
-    );
+    )
+    .expect("构建 SFZ 轨源必须成功");
     (source, table)
 }
 
