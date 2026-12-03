@@ -121,7 +121,10 @@ use crate::tools::{ErrorCode, ToolCall, ToolResponse};
 use crate::undo_session::{self, CommitRequest, UndoRefusal};
 
 use error::Fault;
-use proposal::{Proposal, ProposalDraft, ProposalRow, ProposalStatus, draft_ops_value};
+use proposal::{
+    PROPOSAL_KINDS, Proposal, ProposalDraft, ProposalRow, ProposalStatus, canonical_kind,
+    draft_ops_value, kinds,
+};
 use store::AcquiredLock;
 
 /// 主分支名。
@@ -4803,7 +4806,7 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     propose_draft_with_sound_sources(
         domain,
         project,
-        "section",
+        kinds::SECTION,
         format!("章节骨架: {section_name} ({style_preset}, {bars} 小节)"),
         format!("propose_section {section_name}"),
         section_plan.ops,
@@ -5551,7 +5554,7 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let mut plan = propose_draft(
         domain,
         project,
-        "macro",
+        kinds::MACRO,
         format!("宏调整: 音轨 {track_id} 宏 #{macro_index} → {value}"),
         format!("set_macro {track_id}#{macro_index}"),
         ops,
@@ -5676,7 +5679,7 @@ fn plan_move_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let mut plan = propose_draft(
         domain,
         project,
-        "move_track",
+        kinds::MOVE_TRACK,
         format!("移轨：音轨 {track_id} 从位置 {old_index} → {new_index}"),
         format!("move_track {track_id} {old_index}->{new_index}"),
         vec![op],
@@ -6527,7 +6530,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
     let mut drafted = propose_draft(
         domain,
         project,
-        "generate_drum_pattern",
+        kinds::GENERATE_DRUM_PATTERN,
         format!("生成鼓型：{} → 音轨 {track_id}", preset.name),
         format!(
             "generate_drum_pattern {style} seed={seed} complexity={complexity} intensity={intensity} swing={swing_resolved} bars={bars} fill={fill} notes={}；{kit_note}；{fx_note}；{bus_note}；{lane_note}；{auto_note}",
@@ -6694,7 +6697,7 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let mut drafted = propose_draft(
         domain,
         project,
-        "preset",
+        kinds::PRESET,
         description,
         format!("apply_preset {track_id} {preset_id}"),
         plan.ops,
@@ -6867,7 +6870,7 @@ fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let mut drafted = propose_draft(
         domain,
         project,
-        "preset",
+        kinds::PRESET,
         description,
         format!("preset_bypass {track_id} bypassed={bypassed}"),
         ops,
@@ -7262,30 +7265,29 @@ fn plan_launch_scene(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
 /// 的合并提交承担），不在恢复面里。
 fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     // T-FIX-419：`yeban_load_plugin` 以 `autoMerge:false` 创建的提案 kind 是
-    // `"plugin"`，必须能被它自己的过滤入口按 kind 列出。此表与
-    // `proposal::PROPOSAL_KINDS`（恢复校验表）是同一份规范词表，改一处必须同步另一处。
-    // T-FIX-1148：`preset` 必须与 `proposal::PROPOSAL_KINDS` 同步 —— 否则
-    // `yeban_list_proposals` 过滤预设提案会报"不认识的类别"。
-    const KINDS: [&str; 5] = ["section", "notes", "macro", "plugin", "preset"];
+    // `"plugin"`，必须能被它自己的过滤入口按 kind 列出。
+    // T-FIX-1148：`preset` 同上。
+    // T-FIX-2004528：类别词表**不再在这里另抄一份** —— 校验与恢复共用
+    // `proposal::canonical_kind`，规范表只有 `proposal::PROPOSAL_KINDS` 一处。
     let wanted = match arg_str(call, "kind") {
-        Some(kind) => {
-            if !KINDS.contains(&kind) {
+        Some(kind) => match canonical_kind(kind) {
+            Some(known) => Some(known),
+            None => {
                 return Err(Fault::domain_with_data(
                     ErrorCode::InvalidParameterRange,
                     format!(
                         "`kind` 只接受 {} 之一, 实际收到 `{kind}`",
-                        KINDS.join(" / ")
+                        PROPOSAL_KINDS.join(" / ")
                     ),
                     serde_json::json!({
                         "reason": "unknownProposalKind",
                         "field": "kind",
                         "received": kind,
-                        "accepted": KINDS,
+                        "accepted": PROPOSAL_KINDS,
                     }),
                 ));
             }
-            Some(kind)
-        }
+        },
         None => None,
     };
     // 顺序**不在这里**定义：`open_proposals` 是唯一的排序口径（界面的抽屉走同一个读面）。
@@ -12779,6 +12781,35 @@ mod tests {
         )
         .expect("按 plugin 过滤应成功");
         assert_eq!(by_plugin["status"], "success", "{by_plugin}");
+        // ③b T-FIX-2004528：**每一个**规范类别都必须能当筛选参数用。
+        // 此前 move_track / generate_drum_pattern / otcp-correct 三类会被
+        // 当成"不认识的类别"响亮拒绝 —— 与恢复侧同一个缺口。
+        for kind in proposal::PROPOSAL_KINDS {
+            let filtered = execute(
+                &mut domain,
+                &call("yeban_list_proposals", serde_json::json!({"kind": kind})),
+            )
+            .unwrap_or_else(|fault| panic!("kind `{kind}` 过滤必须成功: {fault:?}"));
+            assert_eq!(filtered["status"], "success", "kind `{kind}`: {filtered}");
+            let rows = filtered["data"]["proposals"]
+                .as_array()
+                .expect("proposals 数组");
+            assert!(
+                rows.iter().all(|row| row["kind"] == kind),
+                "kind `{kind}` 不得混入其它类别: {filtered}"
+            );
+        }
+
+        // ④ 未知 kind 仍响亮拒绝，不静默返回全部。
+        let unknown = execute(
+            &mut domain,
+            &call("yeban_list_proposals", serde_json::json!({"kind": "bogus"})),
+        )
+        .expect("execute 应返回错误信封");
+        assert_eq!(
+            unknown["error"]["code"], "INVALID_PARAMETER_RANGE",
+            "未知 kind 应报 INVALID_PARAMETER_RANGE: {unknown:?}"
+        );
     }
 
     /// P0-5 判据夹具：temp 目录里一个真实存在的 `.so` 文件（内容任意）。

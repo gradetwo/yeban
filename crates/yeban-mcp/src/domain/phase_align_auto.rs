@@ -544,7 +544,7 @@ pub fn plan_auto_align_tracks(domain: &Domain, call: &ToolCall) -> Result<super:
         let plan = super::propose_draft(
             domain,
             project,
-            "notes",
+            super::proposal::kinds::NOTES,
             outcome.title,
             outcome.description,
             outcome.ops,

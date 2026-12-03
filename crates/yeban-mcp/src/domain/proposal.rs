@@ -259,10 +259,55 @@ impl ProposalRow {
 /// 工程保存后**打不开**（`restore_proposals` 按"不认识的类别"响亮拒绝），
 /// 这正是"preset proposal kind must survive save/reopen"的缺陷。
 ///
-/// ⚠ 这张表与 `restore_proposals` 的 `match`、`plan_list_proposals` 的
-/// `KINDS` 必须**三处同时**包含同一个类别：只改表不改 match 时表里的类别
-/// 照样被拒（本缺陷的同型陷阱）。
-const PROPOSAL_KINDS: [&str; 5] = ["section", "notes", "macro", "plugin", "preset"];
+/// ⚠ 这张表是**唯一事实源**：`restore_proposals` 与 `plan_list_proposals`
+/// 都只经 [`canonical_kind`] 查它，不再各留一份 `match` / `KINDS` 清单
+/// （历史上两侧各抄一份，`plugin` / `preset` 都曾只补了一侧）。
+///
+/// T-FIX-2004528：生产者还会写 `"move_track"`（`yeban_move_track`）、
+/// `"generate_drum_pattern"`（`yeban_generate_drum_pattern`）、
+/// `"otcp-correct"`（OTCP 音高校正）三类，此前恢复白名单与清单筛选都没有
+/// 它们 ⇒ 这几类提案一旦未合并就落盘，重开工程会**响亮拒绝打开**。
+/// 现在生产者一律走 [`kinds`] 里的常量，三类也进了这张表。
+pub const PROPOSAL_KINDS: [&str; 8] = [
+    kinds::SECTION,
+    kinds::NOTES,
+    kinds::MACRO,
+    kinds::PLUGIN,
+    kinds::PRESET,
+    kinds::MOVE_TRACK,
+    kinds::GENERATE_DRUM_PATTERN,
+    kinds::OTCP_CORRECT,
+];
+
+/// 提案类别的**规范字面量**。生产者（`propose_draft*` / [`ProposalDraft`]）
+/// 只许引用这里的常量，⛔ 不再就地写裸字符串 —— 裸字符串正是
+/// "生产者写了一个类别、恢复白名单却没有它"这类缺陷的入口。
+pub mod kinds {
+    /// 章节骨架提案（`yeban_propose_section`）。
+    pub const SECTION: &str = "section";
+    /// 音符编辑提案（`yeban_edit_notes`、`yeban_align_phase` 等）。
+    pub const NOTES: &str = "notes";
+    /// 宏调整提案（`yeban_set_macro`）。
+    pub const MACRO: &str = "macro";
+    /// 插件装载提案（`yeban_load_plugin`）。
+    pub const PLUGIN: &str = "plugin";
+    /// 预置装载 / 旁通提案（`yeban_apply_preset`、`yeban_preset_bypass`）。
+    pub const PRESET: &str = "preset";
+    /// 移轨提案（`yeban_move_track`）。
+    pub const MOVE_TRACK: &str = "move_track";
+    /// 鼓型生成提案（`yeban_generate_drum_pattern`）。
+    pub const GENERATE_DRUM_PATTERN: &str = "generate_drum_pattern";
+    /// OTCP 音高校正提案。
+    pub const OTCP_CORRECT: &str = "otcp-correct";
+}
+
+/// 把一段文本折回规范字面量；不在 [`PROPOSAL_KINDS`] 里 ⇒ `None`。
+///
+/// 恢复与清单筛选共用这一把尺子：`&'static str` 只能从表里取，⛔ 不现造类别。
+#[must_use]
+pub fn canonical_kind(kind: &str) -> Option<&'static str> {
+    PROPOSAL_KINDS.iter().copied().find(|known| *known == kind)
+}
 
 /// 容器提案段的模式版本。读到不认识的版本 ⇒ 响亮拒绝打开，
 /// ⛔ 不猜测性恢复（猜错一条未决提案比拒绝打开更糟）。
@@ -382,19 +427,13 @@ pub fn restore_proposals(bytes: &[u8]) -> Result<BTreeMap<EntityId, Proposal>, S
                 record.id, record.status
             ));
         }
-        let kind: &'static str = match record.kind.as_str() {
-            "section" => "section",
-            "notes" => "notes",
-            "macro" => "macro",
-            "plugin" => "plugin",
-            "preset" => "preset",
-            other => {
-                return Err(format!(
-                    "`proposals.json` 里有不认识的提案类别 `{other}`（规范值: {}）",
-                    PROPOSAL_KINDS.join(" / ")
-                ));
-            }
-        };
+        let kind: &'static str = canonical_kind(&record.kind).ok_or_else(|| {
+            format!(
+                "`proposals.json` 里有不认识的提案类别 `{}`（规范值: {}）",
+                record.kind,
+                PROPOSAL_KINDS.join(" / ")
+            )
+        })?;
         let proposal = Proposal {
             id: record.id,
             branch: record.branch,
@@ -600,6 +639,38 @@ mod tests {
         }))
         .expect("json");
         assert!(restore_proposals(&resolved).is_err());
+    }
+
+    /// T-FIX-2004528：**生产者实际写出的每一个类别**都必须落在规范表里。
+    ///
+    /// 夹具直接枚举 `kinds::*` —— 生产者引用的就是这些常量，所以这条判据
+    /// 钉的是"生产者词表 ⊆ 恢复/筛选词表"。红对照：把 `PROPOSAL_KINDS`
+    /// 退回只含 `section/notes/macro/plugin/preset` ⇒ `move_track` /
+    /// `generate_drum_pattern` / `otcp-correct` 三条断言红；恢复侧与筛选侧
+    /// 同时拒绝它们，未合并提案落盘后工程打不开。
+    #[test]
+    fn every_producer_kind_is_canonical_and_unknown_kinds_are_rejected() {
+        for (kind, constant) in [
+            ("section", kinds::SECTION),
+            ("notes", kinds::NOTES),
+            ("macro", kinds::MACRO),
+            ("plugin", kinds::PLUGIN),
+            ("preset", kinds::PRESET),
+            ("move_track", kinds::MOVE_TRACK),
+            ("generate_drum_pattern", kinds::GENERATE_DRUM_PATTERN),
+            ("otcp-correct", kinds::OTCP_CORRECT),
+        ] {
+            assert_eq!(constant, kind, "常量值必须与生产者写的字面量逐字一致");
+            assert_eq!(
+                canonical_kind(kind),
+                Some(kind),
+                "生产者类别 `{kind}` 必须在规范表里，否则未合并提案保存后无法恢复"
+            );
+        }
+        // 不认识的类别仍然响亮拒绝（不是"宽容接受"）。
+        for unknown in ["bogus", "move-track", "MoveTrack", "", "otcp_correct"] {
+            assert_eq!(canonical_kind(unknown), None, "`{unknown}` 不是规范类别");
+        }
     }
 
     /// T-FIX-1148：**每一种**规范类别经 `proposals_segment` → `restore_proposals`

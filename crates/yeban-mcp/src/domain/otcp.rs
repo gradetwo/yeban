@@ -1515,7 +1515,7 @@ fn plan_succeeded_job(
     })?;
     let base_digest = super::store::digest_of(super::store::serialize_project(project)?.as_bytes());
     let draft = ProposalDraft {
-        kind: "otcp-correct",
+        kind: super::proposal::kinds::OTCP_CORRECT,
         title,
         description: format!(
             "OTCP 音高校正：片段 {clip_id}（音轨 {track_id}）换校正后资产；旧资产保留（历史仍引用）"
