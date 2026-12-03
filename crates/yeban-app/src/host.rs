@@ -31391,6 +31391,12 @@ pub fn wire_module_actions_with_shared(
                     String::new(),
                 ),
             };
+            // ⭐ T-FIX-2005120：导入改了工程 ⇒ 与 `import_audio_path` 和其它所有改工程
+            // 回调同款，成功后走提交后统一重投影漏斗（`refresh_undo_window` 经 `apply_view`
+            // 重注 `tracks`）；否则新轨只进模型、轨道列表须保存重开才出现。失败分支一位不动。
+            if ok {
+                refresh_undo_window(&ui, port, true);
+            }
             apply_module_receipt_with_alerts(&ui, &receipt, ok, "", &loss_line);
             module_trace("import-midi", started, &receipt);
         });
