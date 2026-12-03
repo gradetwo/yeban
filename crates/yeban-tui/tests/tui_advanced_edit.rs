@@ -240,6 +240,8 @@ fn quantize_rejects_bad_args() {
         "quantize 0",
         "quantize 240 101",
         "quantize abc",
+        // T-FIX-1495 的旧窄语法（分数网格）必须响亮拒绝，⛔ 不被当作 tick 数。
+        "quantize 1/4",
         "quantize 240 100 0 extra",
     ] {
         app.execute_command(cmd);

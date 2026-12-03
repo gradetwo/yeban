@@ -135,6 +135,11 @@ Vi 层。
 | 人性化 | 人性化对话框（GUI 无键） | `:humanize [种子，默认工程随机种子] [时间抖动 tick，默认 10] [力度抖动 0..=127，默认 10]`（作用域同量化） | TUI 命令（T-FIX-2002051；`host::humanize_clip_ops_for`，一步撤销；两档抖动均为 0 时不提交） |
 | 相位对齐 | 相位对齐对话框（GUI 无键） | `:phase-align <基准轨> <目标轨> [最大延迟毫秒，默认 50] [apply]`（轨可用序号或轨名；缺省只测量） | TUI 命令（T-FIX-2002051；`phase_align_auto::measure_phase_alignment`，apply 才提交补偿） |
 | OTCP 校正 | OTCP 对话框（GUI 无键） | `:otcp submit <调根音 0..=11> <音阶> [模式，默认 snapNotes] [标准音 Hz，默认 440]`；`:otcp status <任务>` / `:otcp apply <任务>` | TUI 命令（T-FIX-2002051；`otcp::submit_correction` / `job_data` / `delivery_for_job`，异步任务；本机无 OpenTune 二进制时提交响亮报错） |
+
+> 历史口径：这四条高级编辑命令最早由 T-FIX-1495 提案（窄参数面
+> `:quantize <1/4|1/8|1/16|1/32>`、`:humanize <0..=100>` 等）。该提案没有单独
+> 落地，现由 T-FIX-2002051 的上述命令族取代；旧窄语法**不**做静默兼容，
+> 按坏参数响亮拒绝，避免把 `1/4` 当成 tick 数误操作。
 | 播放头定位 | （GUI 点标尺） | `:seek <小节号（1 起）>` | TUI 命令 |
 | 工程速度 | （GUI 走带区 BPM 框） | `:tempo <BPM>` | TUI 命令（经撤销端口） |
 | 强制保存 | `ui/force_save`（GUI 保存按钮） | `:w!`（无路径响亮报错；有路径原子落盘） | 已接（T-FIX-81；与 `save_to` 同一落点） |
