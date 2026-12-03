@@ -699,6 +699,10 @@ impl LiveAdminSurface {
                     }
                 }
             }
+            // ⭐ `T-FIX-2005315`：与生产 `ProductionLoop::tick` 同一格 —— 现读界面
+            // 循环态写进宿主计划，再走心跳（回卷判定在 `EngineHost::heartbeat` 里）。
+            // `host::` 而不是 `crate::host::`：本文件会被 `#[path]` 装进集成测试目标。
+            engine.set_loop_plan(host::current_loop_plan(&self.window));
             engine.heartbeat()
         };
         // ⭐ `#86` 甲：**本执行面**的投影点（与生产 `ProductionLoop::tick` 调的是
@@ -1948,6 +1952,17 @@ impl LiveUi {
     #[must_use]
     pub fn engine_transport_running(&self) -> bool {
         self.surface.engine.borrow().transport().state.is_running()
+    }
+
+    /// ⭐ **T-FIX-2005315**：宿主当前循环计划（`enabled` / `start_tick` / `end_tick`）。
+    ///
+    /// 判据用它证"界面 `cycle-*` 真的走到了宿主"，而 ⛔ 不是只读界面属性自证。
+    // ⚠ `#[allow(dead_code)]`：本文件被多个测试目标经 `#[path]` 各装一份（同款近例见
+    // `engine_transport_running`）。
+    #[allow(dead_code)]
+    #[must_use]
+    pub fn engine_loop_plan(&self) -> yeban_app::engine_host::LoopPlan {
+        self.surface.engine.borrow().loop_plan()
     }
 
     /// ⭐ 装配这一条走带**累计被应用**的命令条数（`TransportReading::commands_applied`）。

@@ -10104,6 +10104,9 @@ impl ProductionLoop {
         // ⭐ `#212`：**借只包住引擎调用**，界面写入（[`apply_engine_error`] /
         // [`pump_meters`]）一律在 `drop(engine)` 之后 ⇒ 界面回调（若将来有）不可能
         // 重入同一份 `RefCell`。持借调界面正是 `#212` 崩溃的形态。
+        // ⭐ `T-FIX-2005315`：界面循环态 ⇒ 宿主计划（每跳现读；⛔ 装配期算死）。
+        // 读界面属性不碰引擎，放在借之前 ⇒ 不会踩 `#212` 的"持借调界面"。
+        let loop_plan = current_loop_plan(ui);
         let mut engine = self.engine.borrow_mut();
         if !engine.has_engine() {
             // ⭐ `T-FIX-240`：没有引擎的形态同样走心跳 —— 它会把 pending 的走带命令
@@ -10154,6 +10157,9 @@ impl ProductionLoop {
                 }
             }
         }
+        // ⭐ `T-FIX-2005315`：计划先落进宿主，再走这一跳心跳（心跳里的
+        // `enforce_loop` 就是回卷的真落点）。`set_loop_plan` 幂等，值没变只是一次比较。
+        engine.set_loop_plan(loop_plan);
         let readings = engine.heartbeat();
         // ⭐ `T-FIX-240`：pending 的走带命令**超期**才被记为真丢 —— 那时发起 `play()` 的
         // 回调早已返回，只有这里（每一跳、借用期内）还能读到它。只报增量，不重复弹。
@@ -10200,6 +10206,7 @@ impl ProductionLoop {
         if !running_now {
             self.end_stop_fired = false;
         } else if !self.end_stop_fired
+            && !loop_plan.is_active()
             && playback_end_reached(transport.position_ticks, view.content_end_tick)
         {
             let _ = engine.stop();
@@ -13399,6 +13406,23 @@ fn selected_clip_ulids_or_primary(ui: &MainWindow) -> Vec<String> {
     ids.sort();
     ids.dedup();
     ids
+}
+
+/// ⭐ **T-FIX-2005315**：从界面现读循环计划（`cycle-enabled` + `cycle-start/end-ticks`）。
+///
+/// 这是"界面属性 ⇒ 宿主事实源"的**唯一**搬运点：60Hz 心跳每跳调它并把结果写进
+/// [`EngineHost::set_loop_plan`]，再由心跳里的回卷判定发真的 `SeekTicks`。
+/// ⛔ 不在装配期算死（用户随时改区间）；⛔ 不把负数/越界当合法（`i32` 负值钳到 0，
+/// 越界按饱和处理，最坏退化成"区间无效 ⇒ 不卷"）。
+#[must_use]
+pub fn current_loop_plan(ui: &MainWindow) -> crate::engine_host::LoopPlan {
+    let start = u64::try_from(ui.get_cycle_start_ticks()).unwrap_or(0);
+    let end = u64::try_from(ui.get_cycle_end_ticks()).unwrap_or(0);
+    crate::engine_host::LoopPlan {
+        enabled: ui.get_cycle_enabled() && ui.get_is_looping(),
+        start_tick: start,
+        end_tick: end,
+    }
 }
 
 /// 循环区间合法性（纯函数）：结束 tick 必须**严格**大于开始 tick.
@@ -33122,6 +33146,10 @@ fn apply_action(
             true
         }
         // Logic Pro 工作流：C 走带循环区开关
+        //
+        // ⭐ `T-FIX-2005315`：这里只翻界面镜面；**生效**在 60Hz 心跳 ——
+        // [`current_loop_plan`] 每跳把这两个布尔＋区间读成 [`LoopPlan`] 写进宿主，
+        // 越界由 `EngineHost::heartbeat` 发真的 `SeekTicks` 回卷。⛔ 不再"只有界面状态"。
         Action::ToggleCycle => {
             let current = ui.get_cycle_enabled();
             ui.set_cycle_enabled(!current);

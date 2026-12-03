@@ -1125,6 +1125,37 @@ impl BandSoloDisposition {
     }
 }
 
+/// ⭐ **T-FIX-2005315**：走带循环计划（`cycle-enabled` 与 `cycle-start/end-ticks` 的
+/// 宿主侧事实源）。
+///
+/// 界面那三个属性只是**镜面**：它们本身不进引擎。生产 60Hz 心跳每跳用
+/// [`crate::host::current_loop_plan`] 现读界面、调 [`EngineHost::set_loop_plan`] 写到这里，
+/// 再由 [`EngineHost::enforce_loop`] 在播放越过 `end_tick` 时发**真的** `SeekTicks`
+/// 回卷到起点 —— 即"循环开关与范围有真实命令通路"，⛔ 不是只有界面状态。
+///
+/// 合法性口径与 [`crate::host::loop_range_is_valid`] 同一把尺子：`end > start` 才算
+/// 有区间；`end == start`（零长）与 `end < start`（脏值）都当**没开**，保持旧的
+/// "到工程结尾自动停"行为，⛔ 不画一个假的循环。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LoopPlan {
+    /// 循环开关（镜像界面 `cycle-enabled`，关闭 ⇒ 不拦不卷）。
+    pub enabled: bool,
+    /// 循环起点（tick，960 PPQ）。
+    pub start_tick: u64,
+    /// 循环终点（tick，960 PPQ，**开区间**：位置 >= 它即回卷）。
+    pub end_tick: u64,
+}
+
+impl LoopPlan {
+    /// 这一份计划**能不能真的卷**：开关开着**且**区间严格正长。
+    ///
+    /// 纯函数；判据直接调它，⛔ 不需要窗口。
+    #[must_use]
+    pub const fn is_active(&self) -> bool {
+        self.enabled && self.end_tick > self.start_tick
+    }
+}
+
 /// 引擎宿主：持有"当前这一代"的全部引擎侧对象。
 ///
 /// 字段全部私有 + 只有 [`EngineHost::reload`] 能换掉它们 —— "换引擎"这条路径只有一条，
@@ -1231,6 +1262,16 @@ pub struct EngineHost {
     /// `open_device`）与新工程缓存（`Some(project)`）都要清掉它，否则新
     /// `ParamTable`（默认值）永远等不到第一批值。
     automation_last_values: Vec<(ParamAddress, f32)>,
+    /// ⭐ **T-FIX-2005315**：当前循环计划（[`LoopPlan`]）。界面每跳经
+    /// [`EngineHost::set_loop_plan`] 同步到这里；[`EngineHost::enforce_loop`] 以它为唯一判据。
+    loop_plan: LoopPlan,
+    /// 回卷去重：上一次**已经发过**回卷命令时的位置（`position_ticks`）。
+    ///
+    /// 命令从队列到实时侧生效要跨一个量子边界（控制驱动档还要等下一跳 `pump`）⇒
+    /// 期间心跳读到的位置仍是旧值。没有这个门就会每一跳都补发一条 `SeekTicks`
+    /// （环被灌满 ⇒ 走带失灵，与 `automation_last_values` 同一类事故）。位置一旦
+    /// 落到 `end_tick` 之下（命令生效了）就清空，下一次越界再卷。
+    loop_wrap_from: Option<u64>,
     /// **墙钟泵送锚点**：控制面模式（无音频设备）下上一次泵送的墙钟时点。
     ///
     /// 生产 16 ms 定时器（`src/main.rs` 的心跳闭包）每跳调
@@ -2531,13 +2572,68 @@ impl EngineHost {
         self.runtime.as_deref().is_some_and(audition::is_running)
     }
 
-    /// 心跳：把**写者侧**要做的事做完（电平读数 ＋ 快照退役回收）。
+    /// ⭐ **T-FIX-2005315**：写下循环计划（幂等；值没变就是一次比较）。
+    ///
+    /// 唯一写者是生产心跳与无头执行面（都从界面 `cycle-*` 现读）。换工程 / 换代
+    /// **不清空**：循环区间是会话态，与 `T-FIX-2003154` 的录音中跳过同一口径——
+    /// 清空会让"刚设好的循环在保存/打开后悄悄失效"。
+    pub fn set_loop_plan(&mut self, plan: LoopPlan) {
+        if plan != self.loop_plan {
+            self.loop_plan = plan;
+            self.loop_wrap_from = None;
+            crate::cli::emit(&[format!(
+                "transport-loop plan=enabled={} start={} end={}",
+                plan.enabled, plan.start_tick, plan.end_tick
+            )]);
+        }
+    }
+
+    /// 当前循环计划（判据/控制面读数；⛔ 不返回界面副本，回的是宿主这一份）。
+    #[must_use]
+    pub const fn loop_plan(&self) -> LoopPlan {
+        self.loop_plan
+    }
+
+    /// ⭐ **T-FIX-2005315：越界即回卷**。在每次心跳里跑（设备腿与控制驱动档共用）。
+    ///
+    /// 判据全部取**引擎时钟** `TransportReading::position_ticks`（⛔ 墙钟、⛔ 界面属性）：
+    /// 播放中、计划有效、位置 >= `end_tick` ⇒ 按
+    /// `start + (position - end) % (end - start)` 精确卷到区间内（保留越界的那一点
+    /// 相位，不是粗暴回 `start`），走的是既有 `SeekTicks` 命令 —— 因此实时侧照旧
+    /// 经 `TransportEffect::Seeked` 对齐`synth`，音画不脱节。
+    ///
+    /// 停住时**不卷**（停止是暂停语义，位置保留，见 `TransportCommand::Stop`）；
+    /// 计划失效（关开关 / 区间非法）时只清去重门、⛔ 不卷。
+    fn enforce_loop(&mut self) {
+        if !self.loop_plan.is_active() {
+            self.loop_wrap_from = None;
+            return;
+        }
+        let reading = self.transport();
+        if !reading.state.is_running() || reading.position_ticks < self.loop_plan.end_tick {
+            self.loop_wrap_from = None;
+            return;
+        }
+        if self.loop_wrap_from == Some(reading.position_ticks) {
+            return;
+        }
+        let plan = self.loop_plan;
+        let span = plan.end_tick - plan.start_tick;
+        let target = plan.start_tick + (reading.position_ticks - plan.end_tick) % span;
+        self.loop_wrap_from = Some(reading.position_ticks);
+        let _ = self.seek(target);
+    }
+
+    /// 心跳：把**写者侧**要做的事做完（电平读数 ＋ 快照退役回收 ＋ 循环回卷判定）。
     ///
     /// ⚠ **只在 UI / 主线程上调用**（它读通道、回收快照，都允许分配）。
     pub fn heartbeat(&mut self) -> HeartbeatReadings {
         // ⭐ `T-FIX-240`：设备腿没有 `pump`（推进归真实时钟），pending 的走带尾巴
         // 只能在这里补写 —— 只写环，⛔ 不推量子。
         self.flush_pending_transport();
+        // ⭐ `T-FIX-2005315`：回卷判定放在补写之后、本跳其余读数之前 ——
+        // 光凭"越界了"就回卷，卷的命令走同一条 `flush_pending_transport` 通道。
+        self.enforce_loop();
         let Some(slot) = self.slot.as_ref() else {
             return HeartbeatReadings {
                 published: 0,
@@ -4364,6 +4460,133 @@ mod tests {
             tick.pruned,
             host.engine_stats().expect("统计").snapshot_switches,
         );
+    }
+
+    /// ⭐ **T-FIX-2005315**：计划有效性是纯函数 —— 只认"开着 + 正长区间"。
+    #[test]
+    fn loop_plan_is_active_only_for_a_positive_range() {
+        assert!(
+            !LoopPlan::default().is_active(),
+            "默认 = 关 + 零区间 ⇒ 不卷"
+        );
+        assert!(
+            !LoopPlan {
+                enabled: true,
+                start_tick: 100,
+                end_tick: 100,
+            }
+            .is_active(),
+            "零长区间（end == start）⛔ 不许当有效"
+        );
+        assert!(
+            !LoopPlan {
+                enabled: true,
+                start_tick: 200,
+                end_tick: 100,
+            }
+            .is_active(),
+            "倒置区间（end < start）⛔ 不许当有效"
+        );
+        assert!(
+            !LoopPlan {
+                enabled: false,
+                start_tick: 100,
+                end_tick: 200,
+            }
+            .is_active(),
+            "开关关着 ⇒ 区间再对也不卷"
+        );
+        assert!(
+            LoopPlan {
+                enabled: true,
+                start_tick: 100,
+                end_tick: 200,
+            }
+            .is_active(),
+            "开着 + 正长区间 ⇒ 必须卷"
+        );
+    }
+
+    /// ⭐ **T-FIX-2005315**：播放越过 `end_tick` ⇒ 心跳发**真的** `SeekTicks` 回卷，
+    /// 落点在 `[start, end)` 内（保留越界相位），且仍在播放。
+    #[test]
+    fn loop_plan_wraps_the_engine_clock_at_the_cycle_end() {
+        let (_port, mut host, _track, _db) = mixer_fixture();
+        host.set_loop_plan(LoopPlan {
+            enabled: true,
+            start_tick: 1_000,
+            end_tick: 2_000,
+        });
+        host.play();
+        host.seek(1_990);
+        // 让 Play / SeekTicks 真的在实时侧生效。
+        assert_eq!(host.pump(1), 1, "推一个量子");
+        let commands_before_wrap = host.transport().commands_applied;
+
+        // 一个量子 ≈ 5.12 tick @120 BPM ⇒ 三次心跳内必然越过 2000。
+        let mut wrapped = None;
+        for _step in 0..6 {
+            host.pump(1);
+            host.heartbeat();
+            let reading = host.transport();
+            if !(1_000..2_000).contains(&reading.position_ticks) {
+                continue;
+            }
+            wrapped = Some(reading);
+            break;
+        }
+        let reading = wrapped.expect("越过 2000 之后必须回卷到 [1000, 2000)");
+        assert!(
+            reading.state.is_running(),
+            "回卷不是停止：必须仍在播放（这是缺陷单的核心）"
+        );
+        assert!(
+            (1_000..2_000).contains(&reading.position_ticks),
+            "回卷落点必须在 [1000, 2000)，实得 {}",
+            reading.position_ticks
+        );
+        assert!(
+            host.transport().commands_applied > commands_before_wrap,
+            "回卷必须走真的走带命令（SeekTicks），⛔ 不是只改读数"
+        );
+        assert_eq!(host.loop_plan().end_tick, 2_000, "计划原样留在宿主");
+
+        // 再推一段，仍不应跑出区间（卷一次不算完）。
+        for _step in 0..4 {
+            host.pump(1);
+            host.heartbeat();
+            let reading = host.transport();
+            assert!(
+                reading.position_ticks < 2_000,
+                "循环开着时位置不许越过终点，实得 {}",
+                reading.position_ticks
+            );
+        }
+    }
+
+    /// ⭐ **T-FIX-2005315** 负向判据：关掉循环 ⇒ 位置照旧越过终点（⛔ 不许偷偷卷）。
+    #[test]
+    fn loop_plan_off_leaves_the_clock_past_the_end() {
+        let (_port, mut host, _track, _db) = mixer_fixture();
+        host.set_loop_plan(LoopPlan {
+            enabled: false,
+            start_tick: 1_000,
+            end_tick: 2_000,
+        });
+        host.play();
+        host.seek(1_990);
+        host.pump(1);
+        for _step in 0..4 {
+            host.pump(1);
+            host.heartbeat();
+        }
+        let reading = host.transport();
+        assert!(
+            reading.position_ticks >= 2_000,
+            "循环关着 ⇒ 位置必须越过 2000（旧的停止行为不变），实得 {}",
+            reading.position_ticks
+        );
+        assert!(reading.state.is_running(), "关循环不等于停播");
     }
 
     /// 判据 8（**发布了必须回收**，本票的回归基线）：连续 100 次编辑。
