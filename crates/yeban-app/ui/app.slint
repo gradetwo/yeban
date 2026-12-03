@@ -2042,12 +2042,42 @@ export component MainWindow inherits Window {
                         root.new-from-template-cancel();
                         return accept;
                     }
+                    // T-FIX-2004182：启动选择器里的下载确认面板先于启动选择器本身收起。
+                    if (root.startup-demo-confirm-open) {
+                        root.startup-demo-confirm-cancel();
+                        return accept;
+                    }
                     // 启动选择器开着时 `Esc` = 关闭选择器、回占位工程
                     //（T-FIX-1480：⛔ 不再退出进程），先于下面的一切关闭动作。
                     if (root.startup-chooser-open) {
                         root.startup-cancel();
                         return accept;
                     }
+                    // T-FIX-250: window-level Esc fallback for every remaining `*-open`
+                    // switch. Dialogs first, then drawers. Each arm must be mutually
+                    // exclusive and `return accept` so one Esc closes only one surface.
+                    if (root.recovery-prompt-open) { root.recovery-prompt-open = false; return accept; }
+                    if (root.export-wav-open) { export-wav-dialog.request-close(); return accept; }
+                    if (root.humanize-open) { root.humanize-open = false; return accept; }
+                    if (root.drum-gen-open) { root.drum-gen-open = false; return accept; }
+                    if (root.sound-library-open) { root.sound-library-open = false; return accept; }
+                    if (root.missing-sounds-open) { root.missing-sounds-open = false; return accept; }
+                    if (root.audio-settings-open) { root.audio-settings-open = false; return accept; }
+                    if (root.otcp-open) { root.otcp-open = false; return accept; }
+                    if (root.phase-align-open) { root.phase-align-open = false; return accept; }
+                    if (root.plugin-panel-open) { root.plugin-panel-open = false; return accept; }
+                    if (root.musical-pr-open) { root.musical-pr-open = false; return accept; }
+                    if (root.startup-details-open) { root.startup-details-open = false; return accept; }
+                    if (root.preset-library-open) { root.preset-library-open = false; return accept; }
+                    if (root.undo-tree-open) { root.undo-tree-open = false; return accept; }
+                    if (root.help-manual-open) { root.help-manual-open = false; return accept; }
+                    if (root.help-shortcuts-open) { root.help-shortcuts-open = false; return accept; }
+                    if (root.onboarding-open) { root.onboarding-open = false; return accept; }
+                    if (root.lessons-open) { root.lessons-open = false; return accept; }
+                    // T-FIX-231: the AI drawer must close through the same callback as
+                    // its in-place "close" button (`toggle-ai-drawer`), not by writing
+                    // `ai-drawer-open` directly.
+                    if (root.ai-drawer-open) { root.toggle-ai-drawer(); return accept; }
                     // T-FIX-916：宏面板（右侧抽屉）开着时 `Esc` 关它，与上面三选框同级
                     // 的「最外层面板收尾」。只关面板 ⇒ 不改工程、不进撤销栈、不顺带
                     // 取消正在进行的手势（那走 host.rs 的 Action::Cancel，第二次 Esc）。
