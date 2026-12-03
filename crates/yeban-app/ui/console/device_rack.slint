@@ -118,6 +118,9 @@ export component DeviceRack inherits Rectangle {
     in property <[string]> device-recognised: [];
     /// 每台的**未生效**参数文案（只报名字；空串 = 全部都被引擎认）。
     in property <[string]> device-unrecognised: [];
+    /// ⭐ T-FIX-2005134：每台外置插件的**延迟读数**（`"延迟 N 采样"`；空串 = 内建设备）。
+    /// 值来自工程里的 `latency_samples`（装载时插件自报），⛔ 本文件不重算。
+    in property <[string]> device-latencies: [];
     /// 本轨有没有可编辑的 `eq_low_gain`。
     in property <bool> eq-available: false;
     /// 当前值 (dB)。
@@ -1895,6 +1898,23 @@ export component DeviceRack inherits Rectangle {
             visible: root.device-unrecognised[device_index] != "";
             accessible-role: text;
             accessible-id: "device-" + device_index + "-unrecognised";
+        }
+
+        // ⭐ T-FIX-2005134：外置插件的**延迟读数**（"延迟 N 采样"）。
+        // 外置插件设备的 `params` 为空 ⇒ 上面那条「已识别」恒为空串，这一行就是卡片上
+        // 唯一的读数（与手册截图口径「只显示插件名/延迟」一致）。内建设备是空串 ⇒ 不画。
+        UiMonoText {
+            x: Tokens.space-4;
+            y: 18px;
+            width: parent.width - 136px;
+            height: 12px;
+            text: root.device-latencies[device_index];
+            color: Tokens.gold;
+            font-size: Tokens.font-size-xs;
+            overflow: elide;
+            visible: root.device-latencies[device_index] != "";
+            accessible-role: text;
+            accessible-id: "device-" + device_index + "-latency";
         }
 
         // 旁通开关：`accessible-checked` 现在**有真实状态**（`TrackV3::devices[i].bypassed`），

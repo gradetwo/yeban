@@ -347,10 +347,20 @@ const RUNTIME_VELOCITY_BARS: usize = 227;
 /// 已进 `array_instance_addrs` 清单；它经 `write_slice_if_changed` 注入，同一
 /// view 两次注入内容不变 ⇒ 不换模型实例，③b 实测仍是 7，`SCROLL_ARRAYS` 七项
 /// 名单一字不动。
+/// ## 115 → 116 的追加（T-FIX-2005134，2026-12-03）
+///
+/// 那一格是 `ui.set_device_latencies(...)`：设备卡延迟读数的**唯一**注入点，必须住在
+/// `apply_view`（D28）。数组本身走 `write_strings_if_changed` ⇒ ③b 仍是 7
+/// （`device-latencies` 已进 `array_instance_addrs` 清单）；③a 只多这一个写入点。
+/// 默认帧：内建设备的读数恒为空串 ⇒ `Text` 不画，逐像素不变。
+///
+/// 本单开工时按测试同款算法实测尖端 `bdccf1ed` 已是 **115**（T-FIX-529 记账 112 之后
+/// 上游又落了 2 处写入点、常量还停在 113）⇒ 本单 +1 取 **116**，不是把旧常量直接 +1。
 const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 7;
-/// `host.rs` 的 `apply_view` 函数体里的属性写入点个数上限（③a 实测 **113**；
+/// `host.rs` 的 `apply_view` 函数体里的属性写入点个数上限（③a 实测 **116**；
 /// T-FIX-675：新写入点住在 `apply_scroll_view`，③a 只数 `apply_view` 体 ⇒ 不动；
-/// T-FIX-529：尖端实测 112、预算 108 已滞后 4，本单只加 1 处 ⇒ 113）。
+/// T-FIX-529：尖端实测 112、预算 108 已滞后 4，本单只加 1 处 ⇒ 113；
+/// T-FIX-2005134：开工实测尖端已 115（上游再涨 2 未记账），`device-latencies` 再 +1 ⇒ 116）。
 ///
 /// ## 39 → 40 的追加（任务单 `#82`，2026-10-16）
 ///
@@ -658,7 +668,10 @@ const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 7;
 // 定 108 后又有写入点进了 `apply_view` 体而未同步预算）。
 // ⭐ T-FIX-1142：设备卡参数结构数组 `device-params` 的唯一注入点 ⇒ 113 → 114
 // （写前逐行 diff，稳态不换实例，故 ③b 仍是 7）。
-const APPLY_VIEW_WRITE_SITE_BUDGET: usize = 114;
+// ⭐ T-FIX-2005134：113 → 114。`ui.set_device_latencies(...)` 是设备卡延迟读数的
+// 唯一注入点（`DeviceRowView::latency`，与 `device-names` 同索引集），同样必须住在
+// `apply_view`（D28）；走 `write_strings_if_changed` ⇒ ③b 不动。
+const APPLY_VIEW_WRITE_SITE_BUDGET: usize = 115;
 
 /// 取 `[BASELINE-003]` 第 `frame` 帧的滚动偏移（与 `examples/fps_gpu.rs` 同款换算）。
 fn scroll_at(frame: usize) -> f32 {
@@ -766,6 +779,10 @@ fn array_instance_addrs(ui: &yeban_app::ui::MainWindow) -> Vec<(&'static str, us
     // ⭐ T-FIX-1142：设备卡可调参数（每台第一个可写且已识别参数）的结构数组，
     // 与 device-names 同索引集，也在 apply_view 每帧路径上 ⇒ 必须计入。
     push!("device-params", get_device_params);
+    // ⭐ T-FIX-2005134：设备卡的延迟读数（外置插件；内建设备空串）也在 `apply_view`
+    // 的每帧路径上（⛔ 不是手势路径）；走 `write_strings_if_changed` ⇒ 两次相同注入
+    // 不换模型实例，但清单必须计入，否则"又加了一个每帧换模型实例的数组"会漏数。
+    push!("device-latencies", get_device_latencies);
     // ⭐ 任务单 `#180`：主总线设备链（同一面板第二段）的四个平行数组同样在
     // `apply_view` 的每帧路径上（⛔ 不是手势路径）⇒ 必须计入这份清单，否则会漏数。
     push!("master-device-names", get_master_device_names);

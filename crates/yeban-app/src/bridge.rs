@@ -1977,6 +1977,14 @@ pub struct DeviceRowView {
     /// 判定与离线装配**同一份**口径（[`yeban_render::plugin_hosting`] 的
     /// `hosted_instrument_index` / `hosted_effect_index`），⛔ 不在界面另算首台。
     pub live_note: String,
+    /// ⭐ T-FIX-2005134：外置插件的**延迟读数** —— `"延迟 0 采样"`（`DeviceDefinition::
+    /// latency_samples` 的原值）；内建设备为空串（本单只投影插件通道，⛔ 不给内置
+    /// 设备补一份凭空的延迟）。
+    ///
+    /// 这是手册截图「设备卡只显示插件名/延迟、没有可拧的参数」的**唯一**事实源：
+    /// 值来自装载时 `PluginInstance::latency_samples()` 落进工程的 `latency_samples`，
+    /// ⛔ Slint 不重算、⛔ 不写死。
+    pub latency: String,
     /// ⭐ **C2**：这台设备的真实参数曲线（420×100 SVG Path）；非 EQ / 非动态压缩器
     /// ⇒ 空串（界面保持显式占位，⛔ 不画常量曲线冒充）。
     ///
@@ -6820,6 +6828,16 @@ impl ViewState {
             .collect()
     }
 
+    /// ⭐ T-FIX-2005134：每台外置插件的**延迟读数**（`"延迟 0 采样"`；内建设备空串）。
+    ///
+    /// 与 [`Self::device_names`] 同索引集；唯一写者是 `host::apply_view` 的
+    /// `device-latencies`。值来自 [`device_latency_label`]（即工程里的
+    /// `latency_samples`），⛔ 界面不重算。
+    #[must_use]
+    pub fn device_latencies(&self) -> Vec<String> {
+        self.devices.iter().map(|row| row.latency.clone()).collect()
+    }
+
     /// ⭐ **C2**：设备链每一格的**真实参数曲线**（420×100 SVG Path，与
     /// [`Self::device_names`] 同索引集）。
     ///
@@ -8600,6 +8618,22 @@ fn live_execution_note(
         "不执行（首台胜出）".to_owned()
     }
 }
+
+/// ⭐ T-FIX-2005134：一台外置插件设备的**延迟读数**（设备卡可见文案的唯一来源）。
+///
+/// 值就是 `DeviceDefinition::latency_samples` —— 装载时
+/// `PluginInstance::latency_samples()` 落进工程的那一个数，⛔ 界面不重算、不猜。
+/// 内建设备⇒空串（本单只投影插件通道；内置设备的延迟契约不在这里补）。
+fn device_latency_label(device: &yeban_model::DeviceDefinition) -> String {
+    if !matches!(
+        device.kind,
+        yeban_model::DeviceKind::ExternalInstrument | yeban_model::DeviceKind::ExternalEffect
+    ) {
+        return String::new();
+    }
+    format!("延迟 {} 采样", device.latency_samples)
+}
+
 /// 设备卡上一个已识别参数的**显示名**：取契约 `doc` 的第一分句
 /// （截至第一个 `（` / `；` / `。` / `：`）。
 ///
@@ -8715,6 +8749,7 @@ fn device_rack_projection(
             name: device.name.clone(),
             bypassed: device.bypassed,
             live_note: live_execution_note(track, slot_index, device),
+            latency: device_latency_label(device),
             recognised,
             unrecognised,
             curve_svg: device_curve_svg(device),

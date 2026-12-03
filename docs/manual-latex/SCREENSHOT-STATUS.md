@@ -11,12 +11,12 @@
 | 册 | 图名需求 | 实图入库 | 阻塞/不可达 |
 |---|---:|---:|---:|
 | user-guide | 25 | 20 | 5 |
-| instruments | 15 | 13 | 2 |
+| instruments | 15 | 14 | 1 |
 | music-theory | 9 | 9 | 0 |
 | arrangement | 11 | 11 | 0 |
 | mixing | 23 | 21 | 2 |
 
-总计：83 个图名；74 张实图入库；9 项不可达并逐项登记。所有入库图按 SHA-256 去重，74 个哈希两两不同。
+总计：83 个图名；75 张实图入库；8 项不可达并逐项登记。所有入库图按 SHA-256 去重，75 个哈希两两不同。
 
 本表**尺寸与哈希均为入库物现读值**：尺寸取 PNG IHDR，哈希取 `sha256sum` 前 16 位；
 采集阶段的原始尺寸（1920×1080 / 1200×410）不再作为入库尺寸登记，二者不混列。
@@ -52,6 +52,7 @@
 
 | 图名 | 入库尺寸（PNG 实测） | 入库 SHA-256（前 16） |
 |---|---:|---|
+| `device-rack-plugin-instrument` | 560×315 | `addbaabb46231fe8…` |
 | `drum-clip-piano-roll` | 560×315 | `46f43ac53b410e86…` |
 | `drum-gen-dialog` | 560×315 | `f42e10027f5d2d2a…` |
 | `drum-track-device-rack` | 560×315 | `ad5df0e62c82b728…` |
@@ -129,7 +130,6 @@
 - `user-guide/ch08-stems-toast` — blocked：无可见 stems UI / 完成提示
 - `user-guide/ch10-mcp-modes` — blocked：产品内无 MCP 模式面板
 - `user-guide/ch11-silence-checklist` — blocked：无对应帮助章节/静音检查清单界面
-- `instruments/device-rack-plugin-instrument` — blocked：`905f79a` 实机扫描标准 VST3 根 0 个候选、0 个可用；`Documents\tfix199-fake-common` 仅有 17 B 测试假件，不能装载出设备卡上的插件乐器名/延迟
 - `instruments/sfz-load-report` — blocked：`905f79a` 的 `module-receipt-line` 只有单行人话摘要（装载音源 完成/没做成 + 缺样本/include），不显示 regions、样本来源与 probe 帧数/能量，也没有展开面板；完整字段仅在结构化 `module-status`/日志
 - `mixing/bus-aux-send` — done：总线发送条活界面重拍（T-FIX-2005129）
 - `mixing/send-aux-reverb` — done：发送混响活界面重拍（T-FIX-2005129）
@@ -139,3 +139,5 @@
 > 2026-12-03 T-FIX-2005132：`user-guide/ch10-mcp-modes` 的产品界面已落地——诊断菜单 →「MCP 状态面板...」显示连接/模式/监听/在途请求四格，读数来自真实 `InProcessMcp` 挂载与 `HttpServer::active_connections`。截图本身**仍未重拍**，本行不改上面的阻塞计数，重拍由管理侧另派。
 
 > 2026-12-02 T-FIX-2004297：ch03 的「多选三片段」截图八语章节引用已全部移除（仍未拍到，未用假图），该图不再计入需求；需求 26→25、总计 84→83、阻塞 6→5 / 10→9。
+
+> 2026-12-03 T-FIX-2005134：`instruments/device-rack-plugin-instrument` 已用真实 VST3 乐器拍到——TAL-NoiseMaker（官方 5.0.6，`https://tal-software.com/downloads/plugins/install_TAL-NoiseMaker.zip`，VST3 64bit，装进标准根 `C:\Program Files\Common Files\VST3`）。装到示例工程「铺底」轨后按 F9 打开设备机架拍摄：设备卡只显示插件名 `TAL-NoiseMaker` 与 `延迟 0 采样`（外置插件无参数行，无旋钮）。原始帧 1920×1080，入库按既有口径缩为 560×315。本单同时补了设备卡延迟投影与两处装载缺陷（v1/v2 类名别名匹配、`getState` 的 `kNotImplemented` 属合法缺省），否则该图在 main 尖端无法拍出。

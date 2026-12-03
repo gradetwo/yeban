@@ -109,6 +109,8 @@ export component ConsoleTabs inherits Rectangle {
     in property <[bool]> device-bypassed: [];
     in property <[string]> device-recognised: [];
     in property <[string]> device-unrecognised: [];
+    // ⭐ T-FIX-2005134：设备卡的延迟读数（与 device-names 同索引集，只透传）。
+    in property <[string]> device-latencies: [];
     in property <bool> device-eq-available: false;
     in property <float> device-eq-gain-db: 0.0;
     in property <float> device-eq-min-db: 0.0;
@@ -666,6 +668,7 @@ export component ConsoleTabs inherits Rectangle {
         device-bypassed: root.device-bypassed;
         device-recognised: root.device-recognised;
         device-unrecognised: root.device-unrecognised;
+        device-latencies: root.device-latencies;
         eq-available: root.device-eq-available;
         eq-gain-db: root.device-eq-gain-db;
         eq-min-db: root.device-eq-min-db;

@@ -548,9 +548,22 @@ impl Host {
         }
         // 类选择：指名优先（类名精确，或 CID 十六进制）；不指名取首个目标 kind 类并直接复用探针实例。
         let (chosen_name, mut instance) = if let Some(want) = plugin_id {
+            // ⭐ T-FIX-2005134：扫描行上报的是 `getClassInfo2`（v2）的类名，而这里按
+            // `getClassInfo`（v1）的类名匹配；两者可以不同（TAL-NoiseMaker 的 v1 名是
+            // `TAL-NoiseMaker`、v2 名是 `NoiseMaker`）⇒ 只看 v1 名会让扫描里"可用"的
+            // 行一装就报"没有类叫 …"。v2 名按 **CID 对齐**当别名一起匹配；⛔ 不按序号
+            // 猜、⛔ 不在界面侧另造一份类表（扫描与装载仍是同一份枚举）。
+            let aliases = module.classes_raw_detailed();
+            let matches = |cid: &crate::types::Tuid, name: &str| {
+                name == want
+                    || tuid_hex(cid).eq_ignore_ascii_case(want)
+                    || aliases
+                        .iter()
+                        .any(|class| class.cid == *cid && class.name == want)
+            };
             let chosen = raw
                 .iter()
-                .find(|(cid, name, _)| name == want || tuid_hex(cid).eq_ignore_ascii_case(want))
+                .find(|(cid, name, _)| matches(cid, name))
                 .ok_or_else(|| {
                     HostError::ClassNotFound(format!("没有类叫 `{want}`（或 CID 不是它）"))
                 })?;

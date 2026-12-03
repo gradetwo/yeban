@@ -53,6 +53,8 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <[string]> device-unrecognised: [];
     // ⭐ ISS-MX4ODDR1-B73574：设备卡的实时执行口径（与 device-names 同索引集）。
     in-out property <[string]> device-live-notes: [];
+    // ⭐ T-FIX-2005134：设备卡的延迟读数（与 device-names 同索引集；空串 = 内建设备）。
+    in-out property <[string]> device-latencies: [];
     in-out property <string> device-track-label: "";
     // 设备卡旋钮：每台第一个**可写且已识别**参数（与 device-names 同索引集；
     // 空名 = 该台没有可调参数，不画旋钮）。拖动只在本控件内实时走值，松手才提交。
@@ -1645,6 +1647,19 @@ export component UnifiedLowerDock inherits Rectangle {
                                     overflow: elide;
                                 }
                             }
+                        }
+
+                        // ⭐ T-FIX-2005134：外置插件的**延迟读数**（"延迟 N 采样"）。
+                        // 外置插件设备的 `params` 为空 ⇒ 上一行「已识别」恒不出现，这一行
+                        // 就是卡片上唯一的读数；内建设备是空串 ⇒ 整行不占高（默认帧不变）。
+                        if idx < root.device-latencies.length && root.device-latencies[idx] != "" : Text {
+                            text: root.device-latencies[idx];
+                            font-family: Tokens.font-mono;
+                            font-size: 9px;
+                            color: Tokens.gold;
+                            font-weight: 400;
+                            overflow: elide;
+                            vertical-alignment: center;
                         }
 
                         // Real Device Visualizer / EQ Preview Box

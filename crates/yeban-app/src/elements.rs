@@ -2858,6 +2858,15 @@ impl ElementRegistry {
                     false,
                 );
             }
+            // ⭐ T-FIX-2005134：外置插件的延迟读数行（`visible` 绑在读数非空上；
+            // 读数逐字来自 `DeviceRowView::latency`，⛔ 注册表不另算）。
+            registry.add(
+                &format!("device-{device_index}-latency"),
+                ElementKind::Text,
+                "console/device_rack.slint",
+                &format!("设备 {} 的延迟", row.name),
+                false,
+            );
             // ⭐ 任务单 `#163`：每台一个删除按钮（参数是**设备身份**，⛔ 不是行下标）。
             registry.add(
                 &format!("device-{device_index}-remove-button"),

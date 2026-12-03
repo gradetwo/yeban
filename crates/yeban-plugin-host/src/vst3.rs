@@ -2383,21 +2383,42 @@ impl PluginInstance for Vst3Instance {
         // SAFETY: 流对象在调用帧内；插件在 `getState` 返回前只用它。
         let proc_ptr = (&mut proc_stream) as *mut MemoryStream as *mut c_void;
         // SAFETY: `component` 是本实例的组件指针；流对象在调用帧内，插件只在 getState 返回前用它。
-        unsafe {
+        let proc_code = unsafe {
             let comp_vtbl = vtbl::<ComponentVtbl>(self.component);
-            check("getState", (comp_vtbl.get_state)(self.component, proc_ptr))?;
-        }
-        let processor = proc_stream.buf.clone();
+            (comp_vtbl.get_state)(self.component, proc_ptr)
+        };
+        // ⭐ T-FIX-2005134：`kNotImplemented` 是 SDK 允许的合法缺省（无状态可存），
+        // TAL-NoiseMaker 实测就返回它；把它当失败会让**所有**这类插件装不进工程。
+        // ⛔ 其余非 OK 码仍然响亮上抛（不静默保存半截状态）。
+        let processor = match proc_code {
+            RESULT_OK => proc_stream.buf.clone(),
+            RESULT_NOT_IMPLEMENTED => Vec::new(),
+            code => {
+                return Err(HostError::CallFailed {
+                    method: "getState",
+                    code,
+                });
+            }
+        };
         let mut controller = Vec::new();
         if let Some(ctrl) = self.controller {
             let mut ctrl_stream = MemoryStream::capture();
             let ctrl_ptr = (&mut ctrl_stream) as *mut MemoryStream as *mut c_void;
             // SAFETY: `ctrl` 是本实例的控制器指针；流对象在调用帧内。
-            unsafe {
+            let ctrl_code = unsafe {
                 let ctrl_vtbl = vtbl::<EditControllerVtbl>(ctrl);
-                check("getState", (ctrl_vtbl.get_state)(ctrl, ctrl_ptr))?;
-            }
-            controller = ctrl_stream.buf.clone();
+                (ctrl_vtbl.get_state)(ctrl, ctrl_ptr)
+            };
+            controller = match ctrl_code {
+                RESULT_OK => ctrl_stream.buf.clone(),
+                RESULT_NOT_IMPLEMENTED => Vec::new(),
+                code => {
+                    return Err(HostError::CallFailed {
+                        method: "getState",
+                        code,
+                    });
+                }
+            };
         }
         Ok(PluginState {
             processor,
@@ -2406,12 +2427,17 @@ impl PluginInstance for Vst3Instance {
     }
 
     fn restore_state(&mut self, state: &PluginState) -> Result<(), HostError> {
-        let mut proc_stream = MemoryStream::restore(&state.processor);
-        let proc_ptr = (&mut proc_stream) as *mut MemoryStream as *mut c_void;
-        // SAFETY: `component` 是本实例的组件指针；流对象在调用帧内，插件只在 setState 返回前用它。
-        unsafe {
-            let comp_vtbl = vtbl::<ComponentVtbl>(self.component);
-            check("setState", (comp_vtbl.set_state)(self.component, proc_ptr))?;
+        // ⭐ T-FIX-2005134：`save_state` 对 `kNotImplemented` 存的是**空**处理器态
+        // （插件没有可持久化状态）；空态没有东西可恢复，跳过 `setState`，否则
+        // 这类插件会卡在"打开工程即报错"（与下面控制器空态同一口径）。
+        if !state.processor.is_empty() {
+            let mut proc_stream = MemoryStream::restore(&state.processor);
+            let proc_ptr = (&mut proc_stream) as *mut MemoryStream as *mut c_void;
+            // SAFETY: `component` 是本实例的组件指针；流对象在调用帧内，插件只在 setState 返回前用它。
+            unsafe {
+                let comp_vtbl = vtbl::<ComponentVtbl>(self.component);
+                check("setState", (comp_vtbl.set_state)(self.component, proc_ptr))?;
+            }
         }
         if let Some(ctrl) = self.controller {
             // 顺序（SDK 预置加载流）：控制器先拿处理器态同步参数，

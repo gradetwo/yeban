@@ -937,6 +937,14 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.device_live_notes(),
         |model| ui.set_device_live_notes(model),
     );
+    // ⭐ T-FIX-2005134：设备卡上的**延迟读数**（`"延迟 0 采样"`；内建设备空串）。
+    // 唯一事实源是 `ViewState::device_latencies`（与 device-names 同索引集）；
+    // 与上面同走写前 diff ⇒ 同一 view 连注两次不换模型实例（预算读数不动）。
+    write_strings_if_changed(
+        ui.get_device_latencies(),
+        &view.device_latencies(),
+        |model| ui.set_device_latencies(model),
+    );
     write_strings_if_changed(
         ui.get_device_unrecognised(),
         &view.device_unrecognised(),
