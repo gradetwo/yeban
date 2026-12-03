@@ -22762,7 +22762,7 @@ fn export_result_line(
         format!("{} · 实际 {actual_seconds:.3} 秒", range.label)
     };
     let peak = report
-        .true_peak_dbfs
+        .true_peak_dbtp
         .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} dBFS"));
     let lufs = report
         .integrated_lufs
