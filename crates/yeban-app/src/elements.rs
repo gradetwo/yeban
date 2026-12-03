@@ -2783,6 +2783,28 @@ impl ElementRegistry {
                 &format!("设备 {} 的未识别参数", row.name),
                 false,
             );
+            // 活下坞（`lower_dock.slint`）设备卡的**真实旋钮**：每台第一个可写且已识别
+            // 参数。`.slint` 模板 `device-{idx}-param-knob`；无参数设备运行时无节点，
+            // 注册表留超集（`ui/coverage` 允许 注册表 ⊇ 运行时）。
+            // 0 号设备另有鼓机 POS 的真实旋钮（0–100），与参数旋钮并存。
+            if device_index == 0 {
+                registry.add(
+                    &format!("device-{device_index}-pos-knob"),
+                    ElementKind::Slider,
+                    "lower_dock.slint",
+                    "鼓机 POS 位置旋钮（0–100）",
+                    false,
+                );
+            }
+            if row.first_writable.is_some() {
+                registry.add(
+                    &format!("device-{device_index}-param-knob"),
+                    ElementKind::Slider,
+                    "lower_dock.slint",
+                    &format!("设备 {} 的可调参数旋钮", row.name),
+                    false,
+                );
+            }
             // ⭐ 任务单 `#163`：每台一个删除按钮（参数是**设备身份**，⛔ 不是行下标）。
             registry.add(
                 &format!("device-{device_index}-remove-button"),
@@ -3717,10 +3739,24 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "drum-gen-complexity-knob",
+            ElementKind::Slider,
+            "dialogs/drum_gen_dialog.slint",
+            "复杂度大旋钮（0..=100，拖动/方向键调整，双击回中）",
+            false,
+        );
+        registry.add(
             "drum-gen-intensity-input",
             ElementKind::TextInput,
             "dialogs/drum_gen_dialog.slint",
             "强度（0..=100，决定力度层级）",
+            false,
+        );
+        registry.add(
+            "drum-gen-intensity-knob",
+            ElementKind::Slider,
+            "dialogs/drum_gen_dialog.slint",
+            "强度大旋钮（0..=100，拖动/方向键调整，双击回中）",
             false,
         );
         registry.add(

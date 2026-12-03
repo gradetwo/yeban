@@ -1921,12 +1921,29 @@ pub struct AssetPoolRowView {
     pub label: String,
 }
 
+/// 设备卡上**一个**可写且已识别的参数（设备架旋钮的落点）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeviceWritableParamView {
+    /// 参数规范名（引擎 `effect_params::recognise` 认得）。
+    pub name: String,
+    /// 当前值（引擎值，未归一化）。
+    pub value: f32,
+    /// 有效值域下界（只来自效果器契约）。
+    pub min: f32,
+    /// 有效值域上界。
+    pub max: f32,
+    /// 单位（`""` = 无量纲）。
+    pub unit: String,
+    /// 在 `DeviceDefinition::params` 里的下标（模型层寻址用；宿主仍按身份/名字重查）。
+    pub param_index: usize,
+}
+
 /// 设备机架里的一格设备 —— **当前展示轨** `TrackV3::devices` 的一条。
 ///
 /// ⭐ 任务单 `#157`：这是设备链在界面上的**唯一**数据形态。字段全部来自
 /// `DeviceDefinition`（`id` / `name` / `bypassed` / `params`）；"已识别 / 未识别"
 /// 的判定走 [`crate::effect_params::recognise`]（与 MCP 公布的是**同一份**契约）。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DeviceRowView {
     /// 在 `TrackV3::devices` 里的下标（`Op::InsertDevice` / `RemoveDevice` 的寻址单位）。
     ///
@@ -1967,6 +1984,8 @@ pub struct DeviceRowView {
     /// 动态压缩器走 `calculate_comp_curve_svg` 的硬拐点传递曲线 —— 与左侧检查器 /
     /// 设备机架的曲线**同一批纯函数**，⛔ UI 不另算一份。
     pub curve_svg: String,
+    /// 本台第一个**可写且已识别**的参数（设备卡旋钮的唯一数据形态）；一个都没有 ⇒ `None`。
+    pub first_writable: Option<DeviceWritableParamView>,
 }
 
 impl DeviceRowView {
@@ -6545,6 +6564,29 @@ impl ViewState {
             .collect()
     }
 
+    /// 设备卡旋钮：每台**第一个可写且已识别**参数（与 [`Self::device_names`] 同索引集）。
+    /// `name` 为空串 = 这一台没有可调参数，界面不画旋钮。
+    #[must_use]
+    pub fn device_params(&self) -> Vec<crate::ui::DeviceParamView> {
+        self.devices
+            .iter()
+            .map(|row| match row.first_writable.as_ref() {
+                Some(param) => crate::ui::DeviceParamView {
+                    name: param.name.as_str().into(),
+                    value: param.value,
+                    minimum: param.min,
+                    maximum: param.max,
+                },
+                None => crate::ui::DeviceParamView {
+                    name: "".into(),
+                    value: 0.0,
+                    minimum: 0.0,
+                    maximum: 0.0,
+                },
+            })
+            .collect()
+    }
+
     /// ⭐ **C2**：设备链每一格的**真实参数曲线**（420×100 SVG Path，与
     /// [`Self::device_names`] 同索引集）。
     ///
@@ -8348,9 +8390,23 @@ fn device_rack_projection(
         let mut recognised_parts: Vec<String> = Vec::new();
         let mut recognised_groups: Vec<&'static str> = Vec::new();
         let mut unrecognised_parts: Vec<String> = Vec::new();
+        let mut first_writable: Option<DeviceWritableParamView> = None;
         for (param_index, param) in device.params.iter().enumerate() {
             match crate::effect_params::recognise(&param.name) {
                 Some((group, spec)) => {
+                    if first_writable.is_none() {
+                        #[allow(clippy::cast_possible_truncation)]
+                        {
+                            first_writable = Some(DeviceWritableParamView {
+                                name: spec.name.to_owned(),
+                                value: param.value,
+                                min: spec.min as f32,
+                                max: spec.max as f32,
+                                unit: spec.unit.to_owned(),
+                                param_index,
+                            });
+                        }
+                    }
                     if !recognised_groups.contains(&group.title) {
                         recognised_groups.push(group.title);
                     }
@@ -8420,6 +8476,7 @@ fn device_rack_projection(
             recognised,
             unrecognised,
             curve_svg: device_curve_svg(device),
+            first_writable,
         });
     }
     (format!("轨 {} · 设备链", track.name), devices, eq_low_gain)

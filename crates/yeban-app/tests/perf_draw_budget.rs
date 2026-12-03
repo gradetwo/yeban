@@ -656,7 +656,9 @@ const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 7;
 // ⚠ 尖端实测已是 112、预算 108 滞后 4（③a 在尖端已红，非本单引入；
 // 本单只加这 1 处，112 → 113。滞后 4 的来源未逐一追溯 —— 自 T-FIX-1019
 // 定 108 后又有写入点进了 `apply_view` 体而未同步预算）。
-const APPLY_VIEW_WRITE_SITE_BUDGET: usize = 113;
+// ⭐ T-FIX-1142：设备卡参数结构数组 `device-params` 的唯一注入点 ⇒ 113 → 114
+// （写前逐行 diff，稳态不换实例，故 ③b 仍是 7）。
+const APPLY_VIEW_WRITE_SITE_BUDGET: usize = 114;
 
 /// 取 `[BASELINE-003]` 第 `frame` 帧的滚动偏移（与 `examples/fps_gpu.rs` 同款换算）。
 fn scroll_at(frame: usize) -> f32 {
@@ -761,6 +763,9 @@ fn array_instance_addrs(ui: &yeban_app::ui::MainWindow) -> Vec<(&'static str, us
     push!("device-bypassed", get_device_bypassed);
     push!("device-recognised", get_device_recognised);
     push!("device-unrecognised", get_device_unrecognised);
+    // ⭐ T-FIX-1142：设备卡可调参数（每台第一个可写且已识别参数）的结构数组，
+    // 与 device-names 同索引集，也在 apply_view 每帧路径上 ⇒ 必须计入。
+    push!("device-params", get_device_params);
     // ⭐ 任务单 `#180`：主总线设备链（同一面板第二段）的四个平行数组同样在
     // `apply_view` 的每帧路径上（⛔ 不是手势路径）⇒ 必须计入这份清单，否则会漏数。
     push!("master-device-names", get_master_device_names);

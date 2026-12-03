@@ -36,6 +36,9 @@ export component DrumGenDialog inherits Rectangle {
     // ---- 五格可编辑文本（唯一写者 = 宿主打开时播种；此后用户输入）--------
     in-out property <string> complexity: "";
     in-out property <string> intensity: "";
+    // 大旋钮的数值投影（与同名的文本格双向同步；文本仍是精确输入的唯一权威）。
+    in-out property <float> complexity-value: 50.0;
+    in-out property <float> intensity-value: 80.0;
     in-out property <string> swing: "";
     in-out property <string> seed: "";
     in-out property <string> bars: "";
@@ -54,6 +57,15 @@ export component DrumGenDialog inherits Rectangle {
     callback style-picked(int);
     callback apply();
     callback close();
+    /// 文本格 → 旋钮：文本仍是精确输入权威；宿主只在能解析成 0..=100 时同步旋钮。
+    callback complexity-text-edited(string);
+    callback intensity-text-edited(string);
+    /// 旋钮拖动中的实时读数（宿主把它写回文本格，保证双向同步）。
+    callback complexity-knob-changed(float);
+    callback intensity-knob-changed(float);
+    /// 旋钮手势结束的一次提交（拖动松手 / 双击 / Enter）。
+    callback complexity-knob-committed(float);
+    callback intensity-knob-committed(float);
 
     // T-FIX-1140：两列铺开全部出厂风格（⛔ 不删、不改成联网入口），
     // 固定面板内一眼可见、无需滚动；键盘/无障碍/点击共用这一入口。
@@ -254,34 +266,40 @@ export component DrumGenDialog inherits Rectangle {
             }
 
             // ------------------------------------------------------------ 参数列（大旋钮 + 数值框双向同步）
-            UiText {
+            // 复杂度：大旋钮在左，标签 + 精确输入框在右（文本格保留原 accessible-id）。
+            drum-gen-complexity-knob := Knob {
                 x: 300px;
                 y: 48px;
-                width: 160px;
+                width: 56px;
+                height: 56px;
+                minimum: 0.0;
+                maximum: 100.0;
+                value <=> root.complexity-value;
+                a11y-id: "drum-gen-complexity-knob";
+                a11y-label: @tr("复杂度（0–100）");
+                a11y-value: root.complexity;
+                changed(v) => {
+                    root.complexity-knob-changed(v);
+                }
+                committed(v) => {
+                    root.complexity-knob-committed(v);
+                }
+            }
+
+            UiText {
+                x: 364px;
+                y: 48px;
+                width: 96px;
                 height: 16px;
                 text: @tr("复杂度（0–100）");
                 color: Tokens.ink-1;
                 font-size: Tokens.font-size-xs;
             }
 
-            drum-gen-complexity-knob := Knob {
-                x: 300px;
-                y: 66px;
-                width: 44px;
-                height: 44px;
-                minimum: 0.0;
-                maximum: 100.0;
-                value: root.complexity.is-float() ? root.complexity.to-float() : 50.0;
-                a11y-id: "drum-gen-complexity-knob";
-                a11y-label: @tr("复杂度（0–100）");
-                a11y-value: root.complexity;
-                changed(v) => { root.complexity = Math.round(v); }
-            }
-
             drum-gen-complexity-input := ImeAwareTextInput {
-                x: 352px;
-                y: 76px;
-                width: 108px;
+                x: 364px;
+                y: 68px;
+                width: 96px;
                 height: 24px;
                 text <=> root.complexity;
                 single-line: true;
@@ -294,37 +312,44 @@ export component DrumGenDialog inherits Rectangle {
                 accessible-label: @tr("复杂度（0–100）");
                 accessible-value: root.complexity;
                 accessible-read-only: false;
+                edited => { root.complexity-text-edited(self.text); }
                 accepted => { root.apply(); }
             }
 
-            UiText {
+            // 强度：大旋钮在左，标签 + 精确输入框在右。
+            drum-gen-intensity-knob := Knob {
                 x: 476px;
                 y: 48px;
-                width: 160px;
+                width: 56px;
+                height: 56px;
+                minimum: 0.0;
+                maximum: 100.0;
+                value <=> root.intensity-value;
+                a11y-id: "drum-gen-intensity-knob";
+                a11y-label: @tr("强度（0–100）");
+                a11y-value: root.intensity;
+                changed(v) => {
+                    root.intensity-knob-changed(v);
+                }
+                committed(v) => {
+                    root.intensity-knob-committed(v);
+                }
+            }
+
+            UiText {
+                x: 540px;
+                y: 48px;
+                width: 96px;
                 height: 16px;
                 text: @tr("强度（0–100）");
                 color: Tokens.ink-1;
                 font-size: Tokens.font-size-xs;
             }
 
-            drum-gen-intensity-knob := Knob {
-                x: 476px;
-                y: 66px;
-                width: 44px;
-                height: 44px;
-                minimum: 0.0;
-                maximum: 100.0;
-                value: root.intensity.is-float() ? root.intensity.to-float() : 80.0;
-                a11y-id: "drum-gen-intensity-knob";
-                a11y-label: @tr("强度（0–100）");
-                a11y-value: root.intensity;
-                changed(v) => { root.intensity = Math.round(v); }
-            }
-
             drum-gen-intensity-input := ImeAwareTextInput {
-                x: 528px;
-                y: 76px;
-                width: 108px;
+                x: 540px;
+                y: 68px;
+                width: 96px;
                 height: 24px;
                 text <=> root.intensity;
                 single-line: true;
@@ -337,6 +362,7 @@ export component DrumGenDialog inherits Rectangle {
                 accessible-label: @tr("强度（0–100）");
                 accessible-value: root.intensity;
                 accessible-read-only: false;
+                edited => { root.intensity-text-edited(self.text); }
                 accepted => { root.apply(); }
             }
 

@@ -1,7 +1,8 @@
-import { Theme, TrackData, PianoStepRow, Tokens, TooltipBubble, UiText, UiMonoText } from "tokens.slint";
+import { DeviceParamView, Theme, TrackData, PianoStepRow, Tokens, TooltipBubble, UiText, UiMonoText } from "tokens.slint";
 import { PianoRoll } from "console/piano_roll.slint";
 import { AssetPoolPanel } from "console/asset_pool_panel.slint";
 import { HFader } from "controls/fader.slint";
+import { Knob } from "controls/knob.slint";
 
 export component UnifiedLowerDock inherits Rectangle {
     in-out property <string> active-tab: "devices"; // "devices" | "mixer" | "pianoroll" | "stacked"
@@ -25,9 +26,14 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <[string]> device-ids: [];
     in-out property <[bool]> device-bypassed: [];
     in-out property <[string]> device-recognised: [];
+    // 未识别参数：只读文本（明确标 role=text，不给旋钮）。
+    in-out property <[string]> device-unrecognised: [];
     // ⭐ ISS-MX4ODDR1-B73574：设备卡的实时执行口径（与 device-names 同索引集）。
     in-out property <[string]> device-live-notes: [];
     in-out property <string> device-track-label: "";
+    // 设备卡旋钮：每台第一个**可写且已识别**参数（与 device-names 同索引集；
+    // 空名 = 该台没有可调参数，不画旋钮）。拖动只在本控件内实时走值，松手才提交。
+    in-out property <[DeviceParamView]> device-params: [];
     // 发送与轨路由（T-FIX-2002020 / 原 T-FIX-1116）：与 `ui/console/device_rack.slint`
     // 的 DeviceRack **同一份**声明；投影由 `host::apply_view` 写，回调由
     // `host::wire_send_strip` / `host::wire_track_strip` 接（app.slint 转发）。
@@ -65,6 +71,8 @@ export component UnifiedLowerDock inherits Rectangle {
 
     callback device-bypass-toggle(string);
     callback device-remove(string);
+    /// 设备卡旋钮手势结束：设备身份 + 参数规范名 + 引擎值（宿主按身份重解析）。
+    callback device-param-commit(string, string, float);
     // 发送与轨路由（T-FIX-2002020）：与 DeviceRack 同一份回调声明，app.slint 转发。
     callback send-gain-grab(string, float);
     callback send-gain-drag(string, float);
@@ -1480,6 +1488,72 @@ export component UnifiedLowerDock inherits Rectangle {
                             font-weight: 400;
                             overflow: elide;
                             vertical-alignment: center;
+                            // 已识别参数摘要是**只读**读数，不是可调控件；可调控件在下方旋钮。
+                            accessible-id: "device-" + idx + "-recognised";
+                            accessible-role: text;
+                            accessible-label: root.device-recognised[idx];
+                        }
+                        if idx < root.device-unrecognised.length && root.device-unrecognised[idx] != "" : Text {
+                            text: root.device-unrecognised[idx];
+                            font-family: Tokens.font-mono;
+                            font-size: 9px;
+                            color: Tokens.skin-text-dim;
+                            font-weight: 400;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            accessible-id: "device-" + idx + "-unrecognised";
+                            accessible-role: text;
+                            accessible-label: root.device-unrecognised[idx];
+                        }
+
+                        // 可写且已识别的首个参数：真实旋钮（拖动 / 方向键 / 双击回中）。
+                        // 只读参数仍走上面的摘要行；这一行无参数时整行不占高。
+                        if idx < root.device-params.length && root.device-params[idx].name != "" : HorizontalLayout {
+                            height: 44px;
+                            spacing: 8px;
+                            alignment: start;
+                            Knob {
+                                width: 40px;
+                                height: 40px;
+                                value: root.device-params[idx].value;
+                                minimum: root.device-params[idx].minimum;
+                                maximum: root.device-params[idx].maximum;
+                                a11y-id: "device-" + idx + "-param-knob";
+                                a11y-label: root.device-params[idx].name;
+                                a11y-value: root.device-params[idx].name;
+                                committed(v) => {
+                                    // 设备名（⛔ 不是 EntityId）：宿主的精确层按
+                                    // `DeviceDefinition.name` 比对，传名字才能命中
+                                    // "选中轨 + 设备名 + 参数名"这一层。
+                                    root.device-param-commit(
+                                        idx < root.device-names.length
+                                            ? root.device-names[idx]
+                                            : root.device-ids[idx],
+                                        root.device-params[idx].name,
+                                        v,
+                                    );
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: root.device-params[idx].name;
+                                    font-family: Tokens.font-mono;
+                                    font-size: 10px;
+                                    font-weight: 600;
+                                    color: Tokens.skin-text-strong;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    // 值域由旋钮的无障碍 min/max 暴露；卡面只给一句只读提示。
+                                    text: "可调参数";
+                                    font-family: Tokens.font-mono;
+                                    font-size: 9px;
+                                    color: Tokens.skin-text-dim;
+                                    overflow: elide;
+                                }
+                            }
                         }
 
                         // Real Device Visualizer / EQ Preview Box
@@ -1609,6 +1683,21 @@ export component UnifiedLowerDock inherits Rectangle {
                                 height: 26px;
                                 HorizontalLayout {
                                     alignment: center;
+                                    spacing: 3px;
+                                    // POS 是鼓机设备真实的可写参数：给一个真旋钮（0–100），
+                                    // 旁边保留读数；右侧旧「点一下换 64/85 档」热区仍在，但让出旋钮。
+                                    if idx == 0 : Knob {
+                                        width: 22px;
+                                        height: 22px;
+                                        value: root.wt-pos-val;
+                                        minimum: 0.0;
+                                        maximum: 100.0;
+                                        a11y-id: "device-" + idx + "-pos-knob";
+                                        a11y-label: @tr("POS 鼓机位置");
+                                        a11y-value: "" + Math.round(root.wt-pos-val);
+                                        changed(v) => { root.wt-pos-val = Math.round(v); }
+                                        committed(v) => { root.set-wt-pos(root.wt-pos-val); }
+                                    }
                                     Text {
                                         text: idx == 0
                                             ? @tr("位置 {}%", root.wt-pos-val)
@@ -1625,6 +1714,8 @@ export component UnifiedLowerDock inherits Rectangle {
                                     }
                                 }
                                 dev_p1_touch := TouchArea {
+                                    x: 26px;
+                                    width: parent.width - 26px;
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => {
                                         if idx == 0 { root.wt-pos-val = root.wt-pos-val == 64 ? 85 : 64; root.set-wt-pos(root.wt-pos-val); } else { root.eq-low-gain-db = root.eq-low-gain-db == 2.4 ? -6.0 : 2.4; root.set-eq-low-gain(root.eq-low-gain-db); }

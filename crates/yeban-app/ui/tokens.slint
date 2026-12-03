@@ -1476,6 +1476,17 @@ export enum PersonaMode {
     CubasePro,
 }
 
+// T-FIX-1142：设备卡的可调参数读数 —— 每台设备**第一个可写且已识别**的参数。
+// 与 `device-names` / `device-ids` 同索引集；`name` 为空串表示该台没有可调参数，
+// 设备卡不会为它画旋钮。`value` 只是宿主投影的初始值，拖动时旋钮自身持有实时值，
+// 松手才经 `device-param-commit` 提交一次。
+export struct DeviceParamView {
+    name: string,
+    value: float,
+    minimum: float,
+    maximum: float,
+}
+
 export struct TrackData {
     id: int,
     name: string,

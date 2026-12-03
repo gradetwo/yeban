@@ -67,13 +67,18 @@ fn drum_gen_knobs_sync_with_parameters_and_do_not_overlap_inputs() {
             knob_id,
             knob.x as f64 + (knob.width as f64) / 2.0,
             knob.y as f64 + (knob.height as f64) / 2.0,
+            (knob.width as f64) / 2.0,
+            (knob.height as f64) / 2.0,
         ));
     }
 
     // 真实垂直向上拖动 30px（Knob 满量程 120px ⇒ +25% 量程）：
     // complexity: 50 → 75；intensity: 80 → 100（上限钳制）；swing: 500 → 550。
-    for (knob_id, cx, cy) in knob_centers {
-        port.dispatch_pointer_down(knob_id, 22.0, 22.0, PointerButton::Left)
+    // ⚠ 按下点取旋钮**几何中心**（不是写死的 22,22）：T-FIX-1142 把复杂度/强度两颗
+    // 旋钮从 44px 放大到 56px，写死的偏移会让 30px 行程变成 24px（50 → 70）。
+    // 断言本身（拖 30px = +25% 量程）不变，只是跟随控件尺寸。
+    for (knob_id, cx, cy, half_w, half_h) in knob_centers {
+        port.dispatch_pointer_down(knob_id, half_w, half_h, PointerButton::Left)
             .expect("按下旋钮");
         port.dispatch_pointer_move(cx, cy - 30.0).expect("拖动旋钮");
         port.dispatch_pointer_up(PointerButton::Left)

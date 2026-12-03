@@ -1,9 +1,9 @@
-import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, TrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, LessonRow, PresetRowData } from "tokens.slint";
+import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, LessonRow, PresetRowData } from "tokens.slint";
 // ⭐ 审计 #20：`ImeState` 必须进这份 `export` 列表。
 // `export global` 只让**同一 .slint 文档树内**的组件可见；Rust 侧
 // `ui.global::<ImeState>()` 要拿到的类型，只有在被**本文件导出**后才会出现在
 // `crate::ui` 模块里（未导出时 E0432: no `ImeState` in `ui`）。
-export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, TrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, LessonRow, PresetRowData } from "tokens.slint";
+export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, LessonRow, PresetRowData } from "tokens.slint";
 
 import { TransportHeaderBar } from "transport_bar.slint";
 import { ZoneBrowserAndInspector } from "left_panel.slint";
@@ -697,6 +697,9 @@ export component MainWindow inherits Window {
     in-out property <bool> device-insert-available: false;
     in-out property <string> device-insert-reason: "";
     in-out property <[string]> device-names: [];
+    // 设备卡旋钮：每台第一个可写且已识别参数（与 device-names 同索引集；
+    // 空名 = 该台没有可调参数）。
+    in-out property <[DeviceParamView]> device-params: [];
     // ⭐ C2：设备链逐台真实参数曲线（与 device-names 同索引集；空串 = 该台没有可画的
     // EQ/压缩曲线 ⇒ 卡片保留显式占位）。唯一写者是 host::apply_view。
     in-out property <[string]> device-curve-svgs: [];
@@ -710,6 +713,9 @@ export component MainWindow inherits Window {
     // 宿主写（`host::wire_drum_gen_dialog`）；默认关着 ⇒ 默认帧不变。
     in-out property <string> drum-gen-bars: "";
     in-out property <string> drum-gen-complexity: "";
+    // 复杂度 / 强度大旋钮的数值投影（与上面两格文本双向同步；文本仍是精确输入权威）。
+    in-out property <float> drum-gen-complexity-value: 50.0;
+    in-out property <float> drum-gen-intensity-value: 80.0;
     in-out property <string> drum-gen-error: "";
     // 原声鼓组的可选采样库提示（空 = 电子风格或采样已齐；非空 = 需安装/补齐）
     in-out property <string> drum-gen-kit-note: "";
@@ -1350,6 +1356,12 @@ export component MainWindow inherits Window {
     callback device-eq-release();
     callback device-insert-eq();
     callback drum-gen-style-picked(int);
+    callback drum-gen-complexity-text-edited(string);
+    callback drum-gen-intensity-text-edited(string);
+    callback drum-gen-complexity-knob-changed(float);
+    callback drum-gen-intensity-knob-changed(float);
+    callback drum-gen-complexity-knob-committed(float);
+    callback drum-gen-intensity-knob-committed(float);
     callback device-insert-reverb();
     callback device-remove(string);
     callback double-clicked(length, length);
@@ -2858,6 +2870,8 @@ export component MainWindow inherits Window {
                 device-ids: root.device-ids;
                 device-bypassed: root.device-bypassed;
                 device-recognised: root.device-recognised;
+                device-unrecognised: root.device-unrecognised;
+                device-params: root.device-params;
                 device-curve-svgs: root.device-curve-svgs;
                 device-live-notes: root.device-live-notes;
                 device-track-label: root.device-track-label;
@@ -2883,6 +2897,9 @@ export component MainWindow inherits Window {
 
                 device-bypass-toggle(id) => { root.device-bypass-toggle(id); }
                 device-remove(id) => { root.device-remove(id); }
+                device-param-commit(device, param, value) => {
+                    root.device-param-changed(device, param, value);
+                }
                 send-gain-grab(edge-id, f) => { root.send-gain-grab(edge-id, f); }
                 send-gain-drag(edge-id, f) => { root.send-gain-drag(edge-id, f); }
                 send-gain-release(edge-id) => { root.send-gain-release(edge-id); }
@@ -3488,6 +3505,8 @@ export component MainWindow inherits Window {
             style-index <=> root.drum-gen-style-index;
             complexity <=> root.drum-gen-complexity;
             intensity <=> root.drum-gen-intensity;
+            complexity-value <=> root.drum-gen-complexity-value;
+            intensity-value <=> root.drum-gen-intensity-value;
             swing <=> root.drum-gen-swing;
             seed <=> root.drum-gen-seed;
             bars <=> root.drum-gen-bars;
@@ -3497,6 +3516,12 @@ export component MainWindow inherits Window {
             error <=> root.drum-gen-error;
             kit-note <=> root.drum-gen-kit-note;
             style-picked(i) => { root.drum-gen-style-picked(i); }
+            complexity-text-edited(text) => { root.drum-gen-complexity-text-edited(text); }
+            intensity-text-edited(text) => { root.drum-gen-intensity-text-edited(text); }
+            complexity-knob-changed(v) => { root.drum-gen-complexity-knob-changed(v); }
+            intensity-knob-changed(v) => { root.drum-gen-intensity-knob-changed(v); }
+            complexity-knob-committed(v) => { root.drum-gen-complexity-knob-committed(v); }
+            intensity-knob-committed(v) => { root.drum-gen-intensity-knob-committed(v); }
             apply => { root.apply-drum-gen(); }
             close => { root.close-drum-gen(); }
         }

@@ -920,6 +920,12 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         &view.device_unrecognised(),
         |model| ui.set_device_unrecognised(model),
     );
+    // 设备卡旋钮：每台第一个可写且已识别参数（与 device-names 同索引集）。
+    // 一个结构数组承载名字 / 初始值 / 值域，活值由旋钮自身持有，松手才提交。
+    // 与上面的平行数组同款：内容不变就不换模型实例（滚动/重投影热路径）。
+    write_slice_if_changed(ui.get_device_params(), &view.device_params(), |model| {
+        ui.set_device_params(model)
+    });
     // ⭐ 任务单 `#180`：**主总线**设备链 —— 设备架面板的第二段（可编辑面：装 / 删）。
     // 四个平行数组同索引集（名字 / 身份 / 已识别 / 未识别）＋ 三个标量（标题 / 可用性 /
     // 逐字原因）。唯一事实源是 `ViewState::master_devices` 与同名字段；⛔ 界面不拼身份、
@@ -26306,6 +26312,24 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     // ⛔ 不逐次叠加。只在本对话框装配内存活，`on_open_drum_gen` 会清空。
     let draft: Rc<RefCell<Option<crate::bridge::DrumPreviewDraft>>> = Rc::new(RefCell::new(None));
 
+    /// 0..=100 的旋钮读数：文本格仍是精确输入权威，解析失败时旋钮保持旧值，
+    /// 错误由 apply 的既有校验路径响亮写出（⛔ 不在这里静默钳制）。
+    fn drum_gen_knob_value(text: &str) -> Option<f32> {
+        text.trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|value| (0.0..=100.0).contains(value))
+    }
+
+    fn sync_drum_gen_knobs_from_text(ui: &MainWindow) {
+        if let Some(value) = drum_gen_knob_value(ui.get_drum_gen_complexity().as_str()) {
+            ui.set_drum_gen_complexity_value(value);
+        }
+        if let Some(value) = drum_gen_knob_value(ui.get_drum_gen_intensity().as_str()) {
+            ui.set_drum_gen_intensity_value(value);
+        }
+    }
+
     fn drum_gen_target_label(preset: &yeban_theory::DrumStylePreset) -> String {
         drum_gen_target_text(preset.name.as_str(), DRUM_GEN_START_BAR)
     }
@@ -26405,6 +26429,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         if ui.get_drum_gen_bars().trim().is_empty() {
             ui.set_drum_gen_bars("4".into());
         }
+        sync_drum_gen_knobs_from_text(ui);
         ui.set_drum_gen_kit_note(drum_gen_kit_note_for(&styles[style_index]).into());
         ui.set_drum_gen_target_label(drum_gen_target_label(&styles[style_index]).into());
     }
@@ -26467,6 +26492,78 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             if was_open {
                 ui.invoke_focus_shortcut_layer();
             }
+        });
+    }
+    // ---- 旋钮 ↔ 文本格双向同步 ---------------------------------------------
+    {
+        let weak = ui.as_weak();
+        ui.on_drum_gen_complexity_text_edited(move |text| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if let Some(value) = drum_gen_knob_value(text.as_str()) {
+                ui.set_drum_gen_complexity_value(value);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_drum_gen_intensity_text_edited(move |text| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            if let Some(value) = drum_gen_knob_value(text.as_str()) {
+                ui.set_drum_gen_intensity_value(value);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_drum_gen_complexity_knob_changed(move |value| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let value = value.clamp(0.0, 100.0).round();
+            ui.set_drum_gen_complexity_value(value);
+            ui.set_drum_gen_complexity(format!("{value:.0}").into());
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_drum_gen_intensity_knob_changed(move |value| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let value = value.clamp(0.0, 100.0).round();
+            ui.set_drum_gen_intensity_value(value);
+            ui.set_drum_gen_intensity(format!("{value:.0}").into());
+        });
+    }
+    // 旋钮手势结束才走一次生成；`preview-once` 让成功后弹窗留着可继续听/调。
+    {
+        let weak = ui.as_weak();
+        ui.on_drum_gen_complexity_knob_committed(move |_value| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            ui.set_drum_gen_preview_once(true);
+            ui.invoke_apply_drum_gen();
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_drum_gen_intensity_knob_committed(move |_value| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            ui.set_drum_gen_preview_once(true);
+            ui.invoke_apply_drum_gen();
         });
     }
     // ---- 生成 ---------------------------------------------------------------
