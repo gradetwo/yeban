@@ -1737,27 +1737,52 @@ fn the_device_card_chain_surface_is_retired() {
 // ===========================================================================
 // 判据 ②（装乐器行）：三档
 // ===========================================================================
-/// ⛔ T-FIX-911 缺口登记：旧「装乐器行」（`instrument-label` / `sample-library-status` /
-/// `instrument-install-{i}-button`）在当前 UI 里**整段不存在**（乐器入口已迁出下控制台；
-/// `sample-library-status` 也没有同义节点）。本判据改名为缺面守卫，只断言旧节点不在树里；
-/// 几何判据待新 UI 提供可寻址节点后恢复（回执 §缺口）。
+/// ⭐ T-FIX-2005027：采样库安装行已移植进活下坞 —— 缺面守卫翻为正向可达断言。
+/// `sample-library-status`（未安装逐字提示）与 `sample-library-download-button`
+/// （下载入口）在活树里，两节点不得重叠。`instrument-label` 仍不在树里：逐轨装乐器
+/// 行（`instrument-install-{i}-button`）未移植，T-FIX-911 的 17 条空壳判据仍
+/// blocked，⛔ 不混入本单。
 #[test]
-fn the_instrument_install_row_surface_is_retired() {
+fn the_sample_library_install_row_is_reachable_in_the_live_dock() {
     for (width, height) in TIERS.iter().copied() {
-        run_tier("装乐器行缺面", width, height, move || {
+        run_tier("采样库安装行活树", width, height, move || {
             let live = live_window((width, height), 2);
             let tree = runtime_tree(live.ui());
-            for id in [
-                "instrument-label",
-                "sample-library-status",
-                "sample-library-download-button",
-            ] {
-                assert!(
-                    tree.find_by_id(id).is_none(),
-                    "[#187 装乐器行 {width}x{height}] 旧节点 `{id}` 仍在树里 ⇒ 观测面回来了，\
-                     必须恢复逐对几何判据（⛔ 不许继续当缺面守卫）"
-                );
-            }
+            let status = tree
+                .find_by_id("sample-library-status")
+                .expect("未安装时采样库提示必须在活树里（T-FIX-2005027 移植）");
+            assert!(
+                status.label.contains("采样库未安装"),
+                "[#187 采样库安装行 {width}x{height}] 提示必须逐字说出缺什么，实测: {}",
+                status.label
+            );
+            assert!(
+                tree.find_by_id("sample-library-download-button").is_some(),
+                "[#187 采样库安装行 {width}x{height}] 未安装时下载按钮必须在场"
+            );
+            // 两节点不得重叠：状态文案与下载按钮是同一行的两个控件；段盒子取两节点
+            // 的并集（`assert_pairwise` 会断段内不多不少正好这两枚）。
+            let (sx, sy, sw, sh) = bounds(&tree, "sample-library-status");
+            let (bx, by, bw, bh) = bounds(&tree, "sample-library-download-button");
+            let pane = (
+                sx.min(bx),
+                sy.min(by),
+                ((sx + sw as i32).max(bx + bw as i32) - sx.min(bx)) as u32,
+                ((sy + sh as i32).max(by + bh as i32) - sy.min(by)) as u32,
+            );
+            let reading = assert_pairwise(
+                &tree,
+                pane,
+                Selection::Intersect,
+                &["sample-library-status", "sample-library-download-button"],
+                &format!("#187 采样库安装行 {width}x{height}"),
+            );
+            report_line(&reading);
+            // 逐轨装乐器行仍未移植：`instrument-label` 继续不在树里。
+            assert!(
+                tree.find_by_id("instrument-label").is_none(),
+                "[#187 采样库安装行 {width}x{height}] `instrument-label` 不该在树里（逐轨装乐器行未移植）"
+            );
         });
     }
 }

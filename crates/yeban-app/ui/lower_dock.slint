@@ -80,6 +80,27 @@ export component UnifiedLowerDock inherits Rectangle {
     in property <string> routing-master-label: "";
     in property <bool> routing-delete-available: false;
     in property <string> routing-delete-reason: "";
+    // ⭐ T-FIX-2005027：采样库安装行 —— 与 `ui/console/device_rack.slint`
+    // 的 DeviceRack **同一份**声明；投影由 `host::apply_view` 写，回调由
+    // 宿主接（app.slint 转发）。只透传，不在下坞里拼第二份下载逻辑。
+    in property <bool> sample-library-installed: false;
+    /// 未安装时逐字 `"采样库未安装，点此下载（9.4 GiB）"`；已安装时是空串。
+    in property <string> sample-library-notice: "";
+    /// 下载按钮此刻是否在场（可装清单为空时那一格才是空的）。
+    in property <bool> sample-library-download-visible: false;
+    /// 预设库根（程序给的路径，逐字来自 Rust；⛔ 界面不拼平台路径）。
+    in property <string> sample-library-root: "";
+    /// 运行期下载状态；非空时**优先于** `sample-library-notice` 显示。
+    in property <string> sample-library-status: "";
+    /// `T-FIX-554`：采样库下载在飞；按钮此时变「取消下载」。
+    in property <bool> sample-library-downloading: false;
+    /// ⭐ 任务单 `#196`：采样库那一格的**整串文本**（运行期状态优先于"未安装"提示）。
+    property <string> sample-library-message: root.sample-library-status != ""
+        ? root.sample-library-status
+        : root.sample-library-notice;
+    callback sample-library-download();
+    callback sample-library-cancel();
+    callback sample-library-download-drain-requested();
 
 
     // ⭐ 宏面板入口（审计 T-FIX-88 项 1）：条数来自宿主投影（`TrackV3::macros` 长度），
@@ -1281,6 +1302,85 @@ export component UnifiedLowerDock inherits Rectangle {
                         accessible-label: root.send-create-reason;
                     }
                 }
+                // ⭐ T-FIX-2005027：采样库安装行 —— 从死掉的 DeviceRack
+                // （`console_tabs.slint:658`，只经 `app.slint:4473` 的 `if false`
+                // 实例化）移植到活下坞。未安装提示 / 运行期状态文案 ＋ 下载 / 取消 /
+                // 校验按钮，接到既有的 sample-library 投影与回调（⛔ 不另造下载通路）。
+                // 按钮常在：未安装→下载，在飞→取消，已安装→校验；文案只在有内容时显示。
+                Rectangle {
+                    width: 360px;
+                    background: Tokens.texture-physical ? Tokens.shell-brush : Theme.bg-surface;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+                        alignment: start;
+
+                        UiText {
+                            text: root.sample-library-message;
+                            color: Tokens.ink-2;
+                            font-size: Tokens.font-size-xs;
+                            wrap: word-wrap;
+                            visible: root.sample-library-message != "";
+                            accessible-role: text;
+                            accessible-id: "sample-library-status";
+                            accessible-label: root.sample-library-message;
+                        }
+
+                        Rectangle {
+                            height: 24px;
+                            horizontal-stretch: 1;
+                            background: Tokens.gold-deep;
+                            border-radius: Tokens.radius-sm;
+                            border-width: 1px;
+                            border-color: Tokens.gold;
+                            accessible-role: button;
+                            accessible-id: "sample-library-download-button";
+                            accessible-label: root.sample-library-downloading
+                                ? @tr("取消下载")
+                                : (root.sample-library-installed ? @tr("校验采样库") : @tr("下载采样库"));
+                            accessible-action-default => {
+                                if root.sample-library-downloading {
+                                    root.sample-library-cancel();
+                                } else {
+                                    root.sample-library-download();
+                                }
+                            }
+
+                            UiText {
+                                x: 0;
+                                y: 0;
+                                width: parent.width;
+                                height: parent.height;
+                                text: root.sample-library-downloading
+                                    ? @tr("取消下载")
+                                    : (root.sample-library-installed ? @tr("校验采样库") : @tr("下载采样库"));
+                                color: Tokens.bg-void;
+                                font-size: Tokens.font-size-xs;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => {
+                                    if root.sample-library-downloading {
+                                        root.sample-library-cancel();
+                                    } else {
+                                        root.sample-library-download();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if root.device-names.length == 0 : Rectangle {
                     width: 340px;
                     // 一期质感: flat 分支保留旧值; physical 走 §10 壳面刷。

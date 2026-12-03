@@ -7,7 +7,7 @@
 //! | ① 库根是预设路径 | [`preset_library_root`] 三平台逐字；`YEBAN_SAMPLE_LIBRARY` 覆盖后 [`library_root`] 与 [`DownloadOptions::for_app().dest`] **同值** | 证"一处实现 ＋ 可覆盖" |
 //! | ② 解析器认库根 | 样本放库根 ⇒ `resolve_sampler_path("assets/samples/<乐器>/…")` 解析到 `<库根>/<乐器>/…`；"试过"列表逐字按 `库根 ⇒ 仓库根 ⇒ cwd` | 证"不用工程目录 / 仓根" |
 //! | ③ 谓词 / 清单认库根 | 空库根 ⇒ `instrument_names().len() == 0`；放入 cowsynth 的 SFZ ＋ 全部样本 ⇒ `sfz_samples_present == Ok` 且清单 **0 → 2** | 证"下载完按钮不再是空的" |
-//! | ④ 未安装读数 | 控件树 `sample-library-status` == `"采样库未安装，点此下载（9.4 GiB）"`；`sample-library-download-button` 在场 | 证"逐字 ＋ 按钮在场" |
+//! | ④ 未安装读数 | 音源库对话框 ＋ 下载全部按钮在场（本测试体）；活下坞安装行 `sample-library-status` 逐字 ＋ `sample-library-download-button` 在场（T-FIX-2005027 移植，见 `pane_no_overlap.rs` 正向可达断言） | 证"逐字 ＋ 按钮在场" |
 //! | ⑤ 下载流程（假源） | 本地假清单 ＋ `file://` 假源 ⇒ `download 3 / verified 3 / mismatch 0`；落点文件逐字节相同 | 证"走的是同一份取回脚本" |
 //! | ⑥ 完整性 | 故意把一项 sha256 写错 ⇒ 退出码 `1`、`mismatch 1`、**不写安装戳**、旧戳被删 | 证"⛔ 不静默算成功" |
 //! | ⑦ 不联网 | [`DownloadOutcome::command`] 含 `--source-root file://…`，⛔ 不含 `raw.githubusercontent.com` | 证"跑的是假源" |
@@ -357,6 +357,8 @@ fn sample_references(text: &str) -> Vec<String> {
 }
 
 /// 判据 ④：未安装时控件树里逐字有提示 ＋ 下载按钮在场（无头可判）。
+/// （音源库对话框面；活下坞安装行的活树断言见 `pane_no_overlap.rs`
+/// `the_sample_library_install_row_is_reachable_in_the_live_dock`。）
 #[test]
 fn the_uninstalled_library_is_words_plus_a_button() {
     let _guard = ENV_LOCK

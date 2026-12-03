@@ -2901,6 +2901,19 @@ export component MainWindow inherits Window {
                 open-project-loading: root.open-project-loading;
                 open-project-status: root.open-project-status;
                 cancel-open-project => { root.cancel-open-project(); }
+                // ⭐ T-FIX-2005027：采样库安装行 —— 活下坞的安装行与死掉的
+                // ConsoleTabs 块（`:4514-4525`）透传同一份投影与回调。
+                sample-library-download-visible: root.sample-library-download-visible;
+                sample-library-installed: root.sample-library-installed;
+                sample-library-notice: root.sample-library-notice;
+                sample-library-root: root.sample-library-root;
+                sample-library-status: root.sample-library-status;
+                sample-library-downloading: root.sample-library-downloading;
+                sample-library-download => { root.sample-library-download(); }
+                sample-library-cancel => { root.sample-library-cancel(); }
+                sample-library-download-drain-requested => {
+                    root.sample-library-download-drain-requested();
+                }
                 // ⭐ T-FIX-215：下坞 MONO 与控制室共用**同一份**状态。修前这里没绑，
                 //   下坞有独立 `master-mono`：先用控制室开 MONO，下坞按钮仍显示灭，
                 //   点它会把按钮点亮却把实际监听关掉（灯与声音相反）。

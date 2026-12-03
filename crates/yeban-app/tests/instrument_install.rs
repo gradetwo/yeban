@@ -5,7 +5,7 @@
 //!
 //! | 工单 | 断言 | 证什么 / 不证什么 |
 //! | :--- | :--- | :--- |
-//! | `#165` ① 清单为空且原因可见 | `installable_builtin_instruments()` 为空；投影 `instrument_names` 为空；控件树里 `instrument-install-0-button` **不存在**；`instrument-install-reason`（纯函数层）逐字等于 `INSTRUMENT_INSTALL_NO_BUILTIN_REASON`；⭐ `#196` 起"采样库未安装"读数钉**死段契约面**：视图投影（未安装 ＋ 逐字 hint ＋ 下载可见）＋ 注册表（status 标签逐字 hint、下载按钮"下载采样库"、reason 标签逐字原因、label"未装乐器"）＋ 死文件声明 ＋ `if false` 门住 ＋ 活树缺席 | 证"按钮数 0 ＋ 不静默禁用 ＋ 有可操作的下一步" |
+//! | `#165` ① 清单为空且原因可见 | `installable_builtin_instruments()` 为空；投影 `instrument_names` 为空；控件树里 `instrument-install-0-button` **不存在**；`instrument-install-reason`（纯函数层）逐字等于 `INSTRUMENT_INSTALL_NO_BUILTIN_REASON`；⭐ `#196` 起"采样库未安装"读数：视图投影（未安装 ＋ 逐字 hint ＋ 下载可见）＋ 注册表（status 标签逐字 hint、下载按钮"下载采样库"）＋ 活下坞在场（T-FIX-2005027 移植）；`instrument-install-reason` / `instrument-label` 仍钉**死段契约面**（注册表 ＋ 死文件声明 ＋ `if false` 门住 ＋ 活树缺席） | 证"按钮数 0 ＋ 不静默禁用 ＋ 有可操作的下一步" |
 //! | `#165` ② 装不掉 | 直接调 `invoke_instrument_install(0)`（宿主回调）⇒ `commit_count` Δ0、`sampler` 仍 `None`；纯函数 `instrument_install_ops` 对两份候选都 `Err(INSTRUMENT_INSTALL_NO_SAMPLES_REASON)` | 证"界面之外的入口也拒绝" |
 //! | `#165` ③ 有声未被破坏 | 没装乐器时引擎渲染 `peak ≈ 0.774…`（恒备复音）；装不掉之后再渲一次 ⇒ `digest`／`non-zero`／`peak` **逐位相同** | 证"不再有'装了却静音'的路径" |
 //! | `#164` 正路 = Δ1 | 一份**带真实 WAV 样本**的夹具 SFZ ⇒ `instrument_install_ops` 恰好 1 条 `Op::SetTrackSampler`，`commit_ops` 之后 `commit_count +1`、`undoable +1`；读回 `path` 逐字；该轨其余字段不变 | 证"样本存在时那条装乐器的路仍然是**一次**提交" |
@@ -19,10 +19,13 @@
 //!
 //! ⭐ T-FIX-388 复原：此前是 aether 桩对（只断言两串字符存在）。诚实形态：
 //! `DeviceRack`（`sample-library-*` / `instrument-install-*` 两组 id）住在死掉的
-//! `ConsoleTabs` 链里（`ui/app.slint:3128` 的 `if false` 门住），活树里没有它们 ——
-//! ① 与正路的界面读数按 `pane_no_overlap.rs` ② / T-FIX-356 的 `sample_library.rs` ④
-//! 的死段契约面钉（注册表 ＋ 死文件声明 ＋ `if false` 门 ＋ 活树缺席 ＋ 活 `ViewState`
-//! 投影）；引擎与纯函数断言逐字复原（`1bd20285^` 的活判据体）。
+//! `ConsoleTabs` 链里（`ui/app.slint` 的 `if false` 门住）——
+//! ⭐ T-FIX-2005027：`sample-library-*` 两枚（status / download-button）已移植进
+//! 活下坞（`ui/lower_dock.slint`），活树里有它们；`instrument-install-*` 仍只活在
+//! 死段，活树里没有它们。① 与正路的界面读数按 `pane_no_overlap.rs` ② / T-FIX-356
+//! 的 `sample_library.rs` ④ 的契约面钉（采样库行：注册表 ＋ 活文件声明 ＋ 活树在场
+//! ＋ 活 `ViewState` 投影；装乐器行：注册表 ＋ 死文件声明 ＋ `if false` 门 ＋ 活树
+//! 缺席 ＋ 活 `ViewState` 投影）；引擎与纯函数断言逐字复原（`1bd20285^` 的活判据体）。
 //!
 //! `assets/samples/**` 里**有 1398 份 `.sfz` 文本、0 个样本字节**
 //! （`.wav` / `.flac` / `.ogg` 合计 0；`find assets/samples -name '*.sfz' | wc -l` = 1398，
@@ -389,6 +392,66 @@ fn dead_slint_declares_template(path: &str, needle: &str) {
 }
 
 /// 旧控制台（`ConsoleTabs` 全家）必须被 `ui/app.slint` 的 `if false` 兼容块门住。
+/// 活断言（T-FIX-2005027 同款）：id 已移植进活下坞 —— 注册表（角色＋标签）＋
+/// 活树在场且标签逐字。`component` 不断言：注册表登记的首要组件仍是死掉的
+/// `console/device_rack.slint`，活声明在 `ui/lower_dock.slint`（见下两行
+/// `live_slint_declares`）。
+/// 只用于非 `@tr` 标签（提示文案是 Rust 侧原串）；`@tr` 按钮见 `live_id_present`。
+fn live_id_contract(
+    registry: &ElementRegistry,
+    tree: &ControlTree,
+    id: &str,
+    kind: ElementKind,
+    label: &str,
+) {
+    let meta = registry
+        .get(id)
+        .unwrap_or_else(|| panic!("`{id}` 必须在装配时的注册表里（[UI-TEST-001]）"));
+    assert_eq!(meta.kind, kind, "`{id}` 在注册表里的角色必须是 {kind:?}");
+    assert_eq!(meta.label, label, "`{id}` 在注册表里的标签必须逐字一致");
+    let node = tree
+        .find_by_id(id)
+        .unwrap_or_else(|| panic!("活树里必须有 `{id}`（T-FIX-2005027 已移植进活下坞）"));
+    assert_eq!(
+        node.label, label,
+        "`{id}` 在活树里的标签必须逐字是 {label:?}"
+    );
+}
+
+/// 活在场断言（`@tr` 标签专用）：注册表标签逐字 ＋ 活树在场 ＋ 活树标签非空。
+/// 不断言活树标签逐字：`accessible-label` 是 `@tr(...)`（与 `DeviceRack` 同款），
+/// 活树里是运行期翻译后的名字（本环境是英文 `"Download Sample Library"`），
+/// 而注册表存的是源语言标签 —— 跨翻译边界不断言逐字。
+fn live_id_present(
+    registry: &ElementRegistry,
+    tree: &ControlTree,
+    id: &str,
+    kind: ElementKind,
+    label: &str,
+) {
+    let meta = registry
+        .get(id)
+        .unwrap_or_else(|| panic!("`{id}` 必须在装配时的注册表里（[UI-TEST-001]）"));
+    assert_eq!(meta.kind, kind, "`{id}` 在注册表里的角色必须是 {kind:?}");
+    assert_eq!(meta.label, label, "`{id}` 在注册表里的标签必须逐字一致");
+    let node = tree
+        .find_by_id(id)
+        .unwrap_or_else(|| panic!("活树里必须有 `{id}`（T-FIX-2005027 已移植进活下坞）"));
+    assert!(
+        !node.label.is_empty(),
+        "`{id}` 在活树里必须有可读名字，实测为空"
+    );
+}
+
+fn live_slint_declares(path: &str, id: &str) {
+    let text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path))
+        .unwrap_or_else(|_| panic!("读 {path}"));
+    assert!(
+        text.contains(&format!("accessible-id: \"{id}\"")),
+        "{path} 必须声明 `{id}`"
+    );
+}
+
 fn assert_console_tabs_gated() {
     let app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
@@ -428,9 +491,10 @@ fn the_builtin_list_is_empty_and_the_reason_is_visible_with_zero_buttons() {
         INSTRUMENT_INSTALL_NO_BUILTIN_REASON
     );
 
-    // ---- 死段契约面（T-FIX-356 同款）：`sample-library-*` / `instrument-install-*`
-    // 住在死掉的 `DeviceRack` 链里，活树里没有它们 —— "未安装"读数钉四边：视图投影
-    // ＋ 注册表 ＋ 死文件声明 ＋ `if false` 门住 ＋ 活树缺席。
+    // ---- 契约面（T-FIX-356 同款）：`sample-library-*` 已移植进活下坞（活树在场，
+    // 见下），`instrument-install-*` 仍住在死掉的 `DeviceRack` 链里，活树里没有它们 ——
+    // "未安装"读数钉四边：视图投影 ＋ 注册表 ＋ 文件声明 ＋ `if false` 门住（死段）／
+    // 活树在场（采样库行）＋ 活树缺席（装乐器行）。
     assert!(
         !view.sample_library_installed,
         "空库根 ⇒ 投影必须说采样库未安装"
@@ -459,22 +523,21 @@ fn the_builtin_list_is_empty_and_the_reason_is_visible_with_zero_buttons() {
         );
     }
     // ⭐ `#196`：清单为空时界面不再"只说不做"——"采样库未安装"的逐字提示与下载入口
-    // 以注册表 ＋ 死文件声明 ＋ 门住的形式在场（活树里没有它们，见文件头"仓库现状"）。
+    // 以注册表 ＋ 活文件声明的形式在活下坞里在场（T-FIX-2005027 移植）；装乐器行两枚
+    // 仍以注册表 ＋ 死文件声明 ＋ 门住的形式在场（活树里没有它们，见文件头"仓库现状"）。
     let registry = ElementRegistry::from_view(&view);
-    dead_id_contract(
+    live_id_contract(
         &registry,
         &tree,
         "sample-library-status",
         ElementKind::Text,
-        "console/device_rack.slint",
         SAMPLE_LIBRARY_NOT_INSTALLED_HINT,
     );
-    dead_id_contract(
+    live_id_present(
         &registry,
         &tree,
         "sample-library-download-button",
         ElementKind::Button,
-        "console/device_rack.slint",
         "下载采样库",
     );
     dead_id_contract(
@@ -498,6 +561,8 @@ fn the_builtin_list_is_empty_and_the_reason_is_visible_with_zero_buttons() {
         "ui/console/device_rack.slint",
         "sample-library-download-button",
     );
+    live_slint_declares("ui/lower_dock.slint", "sample-library-status");
+    live_slint_declares("ui/lower_dock.slint", "sample-library-download-button");
     dead_slint_declares("ui/console/device_rack.slint", "instrument-install-reason");
     dead_slint_declares("ui/console/device_rack.slint", "instrument-label");
     dead_slint_declares_template(
