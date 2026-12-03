@@ -5812,8 +5812,6 @@ mod tests {
             .collect();
         assert_eq!(
             electronic.len(),
-            19,
-            "电子族应为 18 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno，第三批加 rage/tech-house/speed-garage）"
             styles.len() - 6,
             "六个原声族预置之外的出厂鼓组应为电子族"
         );
@@ -5866,8 +5864,6 @@ mod tests {
             .collect();
         assert_eq!(
             electronic.len(),
-            19,
-            "电子族应为 18 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno，第三批加 rage/tech-house/speed-garage）"
             styles.len() - 6,
             "六个原声族预置之外的出厂鼓组应为电子族"
         );
