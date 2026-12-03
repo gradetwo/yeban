@@ -290,9 +290,10 @@ fn boxed_constructor_is_bit_identical_to_by_value() {
         by_value.fingerprint(),
         boxed.fingerprint(),
     );
+    // T-FIX-2004827: EngineRuntime 现读 52_704 B = 52_656 + 48 B（T-FIX-2004761 场景启动字段 active_scene_id/scene_slots_applied，提交 c84d56d63；实测）。
     assert_eq!(
         core::mem::size_of::<EngineRuntime>(),
-        52_656,
+        52_704,
         "**T-FIX-68 两容量计数 ＋16 ⇒ 47904；T-FIX-238 回调观测 ＋16 ⇒ 47920**；**`P2`（轨道槽可配）之后从 200112 降到 45648，`P6` 之后为 45680**：声部池/插入池/混响池/卷积池/\
          声相表/键抽头表改成构造期堆分配（`Box<[_]>`）⇒ 结构体只剩瘦指针。\
          ⚠ 逐位相等判据仍然成立：它比的是**音频输出与统计**，⛔ 不是结构体字节。\

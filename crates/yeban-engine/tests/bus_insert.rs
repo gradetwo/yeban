@@ -626,8 +626,9 @@ fn b5_sizes_stay_under_the_192_kib_red_line() {
          门槛 204800；余量={}",
         204_800usize.saturating_sub(runtime)
     );
+    // T-FIX-2004827: EngineRuntime 现读 52_704 B = 52_656 + 48 B（T-FIX-2004761 场景启动字段 active_scene_id/scene_slots_applied，提交 c84d56d63；实测）。
     assert_eq!(
-        runtime, 52_656,
+        runtime, 52_704,
         "**T-FIX-68 两容量计数 ＋16 ⇒ 47904；T-FIX-238 回调观测 ＋16 ⇒ 47920**；**`P2`（轨道槽可配）之后从 200112 降到 45648，`P6` 之后为 45680**：声部池、插入池、混响池、\
          卷积池、声相表、键抽头表全部改成**构造期堆分配**（`Box<[_]>`）⇒ 结构体本身\
          只剩瘦指针，「每槽一格」的表不再随容量把它撑大；分配次数与回调内零分配\
@@ -640,8 +641,8 @@ fn b5_sizes_stay_under_the_192_kib_red_line() {
          `InsertLimiter = Limiter<192>` 上，`EngineRuntime` 里那份仍是 33 帧 ⇒ 没有多背 3.9 KB）； ⭐ **相位对齐片（手动层）＋160 B ⇒ 45 840 B**：`EngineRuntime` 新增 9 个字段：`phase_bank: PhaseBank` 72 B（实测；两条 `Vec` ＋ `armed`／`rebindings`／`processed_blocks` 3 个计数器）、`phase_unarmed_nodes`／`phase_clamped_frames` 各 8 B、`sample_delay_pool: Box<[SampleDelay]>` 与 `armed_sample_delays: Box<[(EntityId, bool)]>` 各 16 B（胖指针）、`armed_sample_delay_slots`／`sample_delay_capacity`／`insert_sample_delay_frames`／`insert_sample_delay_capacity_rejects` 各 8 B；字段本身合计 152 B，余 8 B 为字段重排后的布局填充；延迟线本体在构造期按上限堆分配，⛔ 回调内零分配 [MUST-GATE-001]；余量 204800 − 45840 = 158960 B。⭐ **频段独奏片（Songmap follow-ons (a)）＋48 B ⇒ 45 888 B**：新增 band_solo: BandSoloFilter（Biquad 36 B ＋ sample_rate 4 B ＋ Option<usize> 16 B ＝ 56 B，布局重排后落进 8 B 既有填充，实测 ＋48 B；余量 204800 − 45888 = 158912 B）。 ⭐ **pan stage 4 片 ＋512 B ⇒ 46 400 B**：`EngineRuntime` 新增 `track_scratch_r`（`[f32; 128]` ＝ 512 B，实时回调源侧分声道的右声道暂存）；余量 204800 − 46480 = 158320 B。 ⭐ **逐边 PDC 残余两形状修复片 ＋16 B ⇒ 46 496 B**：`EngineRuntime` 新增 `node_stash: Box<[AudioBlock<DEFAULT_BLOCK_FRAMES>]>`（胖指针 16 B）—— 有入边且非处理型总线节点的自有内容暂存池，与 `routing_buses` 同尺寸；池本体构造期堆分配 ⇒ 回调内零分配 [MUST-GATE-001] 不变；余量 204800 − 46496 = 158304 B。⭐ **逐件＋侧链期 5 片 ＋1392 B ⇒ 52 608 B**：lane 组链一族（记账见 `tests/audio_clip_render.rs` 的 A8：胖指针 192 B ＋组暂存对 1024 B ＋标量 80 B ＋布局填充 96 B）；余量 204800 − 52608 = 152192 B。 ⭐ **T-FIX-523/T-FIX-559 归因 ＋4688 B ⇒ 52 608 B**：BS.1770 真实响度片（`MeterBank.loudness: Option<GatedLoudness>`，bisect 实测 ＋4624 B）＋ 主总线 TrackPan 实时片（`EngineRuntime` 新增 5 个字段，＋64 B）；红线 204800 不变，余量 204800 − 52608 = 152192 B。 ⭐ **192 kHz K 加权标定片（提交 5d33d5ad）＋16 B ⇒ 52 624 B**：`KWeighting.calibration_gain: f64` 经 `GatedLoudness.k` → `MeterBank.loudness` 嵌套进入 `EngineRuntime`，16 B 对齐实测 +16 B（bisect 与字段表核对见 `tests/audio_clip_render.rs` 的 A8 同名归因）；余量 204800 − 52624 = 152176 B。 ⭐ **clip-launch 片（提交 1607632fc，T-FIX-2004298）＋16 B ⇒ 52 640 B**：EngineRuntime 新增 clip_launch_active／clip_launch_started／clip_launch_start_transport 三 bool ＋ clip_launch_end_frame: Option<u64>，bisect 实测 ＋16 B；余量 204800 − 52640 = 152160 B。 ⭐ **表头真峰值片（提交 d4d8538a9，T-FIX-2003941）＋16 B ⇒ 52 656 B**：MeterBank 新增 tp_prev_l／tp_prev_r 两组 [f32; 3]（内容 24 B，8 B 落入既有对齐填充，bisect 实测 ＋16 B）；余量 204800 − 52656 = 152144 B。见本判据文档）"
     );
     assert_eq!(
-        snapshot, 4_848,
-        "EngineSnapshot 必须是 4848 B（4736 ＋逐件＋侧链期 5 的 112：快照 lane_chains／lane_schedules 两表各 24 B ＋ RoutingPlan 的 lane 键路由两表各 24 B 与声明/求值计数 16 B；4736 = #299 的 4608 ＋ 侧链 v1 的 48 ＋ stage 22 的两张 PDC 表 48：RoutingPlan 新增 key_routes 与 key_sources 两个 BTreeMap，各 24 B；\
+        snapshot, 4_896,
+        "EngineSnapshot 必须是 4896 B（4848 ＋ T-FIX-2004761 场景启动字段 active_scene_id／scene_slots_applied 的 48 B，提交 c84d56d63，实测；4736 ＋逐件＋侧链期 5 的 112：快照 lane_chains／lane_schedules 两表各 24 B ＋ RoutingPlan 的 lane 键路由两表各 24 B 与声明/求值计数 16 B；4736 = #299 的 4608 ＋ 侧链 v1 的 48 ＋ stage 22 的两张 PDC 表 48：RoutingPlan 新增 key_routes 与 key_sources 两个 BTreeMap，各 24 B；\
          见本判据文档）"
     );
     assert_eq!(voice, 40, "SfzVoice 必须仍是 40 B");

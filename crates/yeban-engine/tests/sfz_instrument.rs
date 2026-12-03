@@ -291,7 +291,8 @@ fn fnv1a_64(samples: &[f32]) -> u64 {
 /// ⭐ **192 kHz K 加权标定片（提交 5d33d5ad）**：**52_624 B**（`KWeighting.calibration_gain: f64` 经 `GatedLoudness.k` → `MeterBank.loudness` 嵌套，16 B 对齐实测 +16 B；归因见 `tests/audio_clip_render.rs` 的 A8）。
 /// ⭐ **T-FIX-2004761（返工 T-FIX-822）**：**52_688 B**（＋64 B）—— `EngineRuntime` 新增
 /// `active_scene_id: Option<EntityId>` 与 `scene_slots_applied: u64`（场景行状态；门槛 200 KiB 仍有余量）。
-const ENGINE_RUNTIME_BYTES: usize = 52_688;
+// T-FIX-2004827: EngineRuntime 现读 52_704 B = 52_656 + 48 B（T-FIX-2004761 场景启动字段 active_scene_id/scene_slots_applied，提交 c84d56d63；实测）。
+const ENGINE_RUNTIME_BYTES: usize = 52_704;
 
 /// S5 夹具：两个音符（1 tick = 25 样本）。⭐ 本夹具与**接线前**测指纹时**一字不差**。
 const SFZ_NOTES: [NoteSpec; 2] = [
