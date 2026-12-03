@@ -805,6 +805,15 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// 预制 `Fault` 的人话文本（GUI `wire_preset_library` 的 `fault_text` 同款：
+/// 领域失败取 `message`，实现级失败取已组装好的错误对象文本；失败不吞）。
+fn preset_fault_text(error: &yeban_mcp::domain::error::Fault) -> String {
+    match error {
+        yeban_mcp::domain::error::Fault::Domain { message, .. } => message.clone(),
+        yeban_mcp::domain::error::Fault::Impl { error } => error.message.clone(),
+    }
+}
+
 /// 主视图的中文名（状态行 / 日志）。
 fn view_label(view: View) -> &'static str {
     match view {
@@ -3129,6 +3138,354 @@ impl App {
         self.clip_selection = bridge::selection_combine(&self.clip_selection, hits, visual.mode);
         self.selected = visual.track.min(self.track_ids.len().saturating_sub(1));
         self.cursor_bar = usize::try_from(visual.tick / bar_ticks).unwrap_or(usize::MAX);
+    }
+
+    /// 混音复位到中性（GUI 双击复位的落点 `commit_mixer_reset` 的 TUI 形态，
+    /// `:mix reset volume|pan`）：音量 / 声相回到 0.0。
+    ///
+    /// 与 GUI 同一条口径：当前值按位已是 `0.0` ⇒ 不提交（静默无操作，只记
+    /// 一行「已是中性值」）；否则一次 `Op::SetParam` 到 0.0，可撤销。
+    pub fn reset_mixer_param(&mut self, param: MixerParam) {
+        let Some(id) = self.selected_track_id() else {
+            return;
+        };
+        let Some(track) = self.project.tracks.get(&id) else {
+            return;
+        };
+        let (target, current, what) = match param {
+            MixerParam::Volume => (
+                AutomationTarget::TrackVolume { track_id: id },
+                track.volume_db,
+                format!("{} 音量", track.name),
+            ),
+            MixerParam::Pan => (
+                AutomationTarget::TrackPan { track_id: id },
+                track.pan,
+                format!("{} 声相", track.name),
+            ),
+        };
+        // 位比较（与 GUI `commit_mixer_reset` 同一口径）：`f32: PartialEq` 会把
+        // `-0.0 == 0.0` 判真，而这里要的是"一个字节都没变"—— `-0.0` 不是中性值，
+        // 复位应该把它改回 `0.0`。
+        if current.to_bits() == 0.0_f32.to_bits() {
+            self.log_line(format!("{what}已是中性值"));
+            return;
+        }
+        self.commit_edit(
+            "tui: reset mixer param",
+            vec![Op::SetParam {
+                target,
+                old_val: current,
+                new_val: 0.0,
+            }],
+            &format!("{what}已复位到中性"),
+        );
+    }
+
+    /// 选中轨的宏行（检查器"宏"行与 `:macro` 共用同一份读数）：
+    /// `1:0.50 · 2:0.25`（序号 1 起）；无宏 ⇒ `None`。
+    #[must_use]
+    pub fn macro_summary(&self) -> Option<String> {
+        let id = self.selected_track_id()?;
+        let track = self.project.tracks.get(&id)?;
+        if track.macros.is_empty() {
+            return None;
+        }
+        let parts: Vec<String> = track
+            .macros
+            .iter()
+            .enumerate()
+            .map(|(index, macro_parameter)| {
+                if macro_parameter.name.trim().is_empty() {
+                    format!("{}:{:.2}", index + 1, macro_parameter.value)
+                } else {
+                    format!(
+                        "{} {}:{:.2}",
+                        index + 1,
+                        macro_parameter.name,
+                        macro_parameter.value
+                    )
+                }
+            })
+            .collect();
+        Some(parts.join(" · "))
+    }
+
+    /// 写宏位置（GUI 宏面板滑块的落点 `Op::SetMacro` 的 TUI 形态，
+    /// `:macro <号> <值>`）：宏号与 `:auto macro` 同口径，0 起。
+    ///
+    /// 越界（无此宏）或值不在 `0.0..=1.0` ⇒ 响亮拒绝，工程不动。
+    pub fn set_macro(&mut self, macro_index: usize, value: f32) {
+        let Some(id) = self.selected_track_id() else {
+            return;
+        };
+        let Some(track) = self.project.tracks.get(&id) else {
+            return;
+        };
+        let Some(macro_parameter) = track.macros.get(macro_index) else {
+            self.log_line(format!(
+                "宏号 `{macro_index}` 越界：当前工程选中轨只有 {} 个宏",
+                track.macros.len()
+            ));
+            return;
+        };
+        if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+            self.log_line(format!("宏值 `{value}` 越界：须在 0.0..=1.0 内"));
+            return;
+        }
+        let (old_val, name) = (macro_parameter.value, macro_parameter.name.clone());
+        if old_val.to_bits() == value.to_bits() {
+            self.log_line(format!("宏 {macro_index} 已是 {value:.2}"));
+            return;
+        }
+        let label = if name.trim().is_empty() {
+            format!("宏 {macro_index}")
+        } else {
+            format!("宏 {macro_index}（{name}）")
+        };
+        self.commit_edit(
+            "tui: set macro",
+            vec![Op::SetMacro {
+                track_id: id,
+                macro_index,
+                old_val,
+                new_val: value,
+            }],
+            &format!("{label} {old_val:.2} → {value:.2}"),
+        );
+    }
+
+    /// 选中轨的设备链行（检查器"设备链"行与 `:rack` 共用同一份读数）：
+    /// `1. Pro-Q 4 · 2. 混响（旁通）`（槽号 1 起）；无设备 ⇒ `None`。
+    #[must_use]
+    pub fn device_chain_summary(&self) -> Option<String> {
+        let id = self.selected_track_id()?;
+        let track = self.project.tracks.get(&id)?;
+        if track.devices.is_empty() {
+            return None;
+        }
+        let parts: Vec<String> = track
+            .devices
+            .iter()
+            .enumerate()
+            .map(|(index, device)| {
+                if device.bypassed {
+                    format!("{}. {}（旁通）", index + 1, device.name)
+                } else {
+                    format!("{}. {}", index + 1, device.name)
+                }
+            })
+            .collect();
+        Some(parts.join(" · "))
+    }
+
+    /// 切换选中轨第 `slot` 格设备（0 起）的旁通（GUI 设备机架逐设备旁通开关
+    /// 的 TUI 形态，`:rack bypass <槽>`；槽号对用户 1 起，方法内 0 起）。
+    ///
+    /// 越界（无此格）⇒ 响亮拒绝，工程不动。走 `Op::SetDeviceBypassed`，可撤销。
+    pub fn toggle_device_bypass(&mut self, slot: usize) {
+        let Some(id) = self.selected_track_id() else {
+            return;
+        };
+        let Some(track) = self.project.tracks.get(&id) else {
+            return;
+        };
+        let Some(device) = track.devices.get(slot) else {
+            self.log_line(format!(
+                "设备槽 `{}` 越界：当前工程选中轨只有 {} 个设备",
+                slot + 1,
+                track.devices.len()
+            ));
+            return;
+        };
+        let (device_id, old_bypassed, name) = (device.id, device.bypassed, device.name.clone());
+        let state = if old_bypassed {
+            "取消旁通"
+        } else {
+            "旁通"
+        };
+        self.commit_edit(
+            "tui: set device bypassed",
+            vec![Op::SetDeviceBypassed {
+                track_id: id,
+                device_id,
+                old_bypassed,
+                new_bypassed: !old_bypassed,
+            }],
+            &format!("设备 {slot}「{name}」{state}"),
+        );
+    }
+
+    /// 列出预制（GUI 预制库面板的列出腿与 MCP `yeban_list_presets` 的同一份
+    /// `list_presets_json`，`:preset list`）：工厂 + 用户库。
+    pub fn preset_list(&mut self) {
+        let listing = yeban_mcp::domain::preset::list_presets_json("all", None);
+        let rows = listing["presets"]
+            .as_array()
+            .map_or_else(Vec::new, Clone::clone);
+        if rows.is_empty() {
+            self.log_line("预制库为空".to_owned());
+            return;
+        }
+        self.log_line(format!("预制（{}）:", rows.len()));
+        for row in &rows {
+            let id = row["id"].as_str().unwrap_or("?");
+            let name = row["name"].as_str().unwrap_or("?");
+            let kind = row["kind"].as_str().unwrap_or("?");
+            let instrument = row["instrument"].as_str().unwrap_or("");
+            self.log_line(format!("  {id} 「{name}」{kind}/{instrument}"));
+        }
+        if let Some(skipped) = listing["skipped"].as_array()
+            && !skipped.is_empty()
+        {
+            self.log_line(format!("跳过损坏条目 {} 个", skipped.len()));
+        }
+    }
+
+    /// 应用预制到选中轨（GUI 预制库「应用」与 MCP `yeban_apply_preset` 的同一条
+    /// `preset::build_apply_ops`，缺省五类；`:preset apply <id>`）。
+    pub fn preset_apply(&mut self, preset_id: &str) {
+        let Some(id) = self.selected_track_id() else {
+            return;
+        };
+        let embedded = match self.embedded_preset_table() {
+            Ok(table) => table,
+            Err(message) => {
+                self.log_line(message);
+                return;
+            }
+        };
+        let preset = match yeban_mcp::domain::preset::resolve_preset(&embedded, preset_id) {
+            Ok(preset) => preset,
+            Err(error) => {
+                self.log_line(preset_fault_text(&error));
+                return;
+            }
+        };
+        let categories = match yeban_mcp::domain::preset::parse_categories(None) {
+            Ok(categories) => categories,
+            Err(error) => {
+                self.log_line(preset_fault_text(&error));
+                return;
+            }
+        };
+        let plan = match yeban_mcp::domain::preset::build_apply_ops(
+            &self.project,
+            &id,
+            &preset,
+            &categories,
+        ) {
+            Ok(plan) => plan,
+            Err(error) => {
+                self.log_line(preset_fault_text(&error));
+                return;
+            }
+        };
+        let name = preset.name.clone();
+        let (sends_skipped, macros_skipped) = (plan.sends_skipped.clone(), plan.macros_skipped);
+        self.commit_edit(
+            &format!("tui: apply preset {} to {id}", preset.name),
+            plan.ops,
+            &{
+                let mut message = format!("已应用「{name}」到 {}", self.track_display_name(&id));
+                if !sends_skipped.is_empty() {
+                    message.push_str(&format!("；跳过发送：{}", sends_skipped.join(", ")));
+                }
+                if macros_skipped > 0 {
+                    message.push_str(&format!("；跳过宏：{macros_skipped} 个"));
+                }
+                message
+            },
+        );
+    }
+
+    /// 把选中轨另存为用户预制（GUI 预制库「另存当前轨为预制」与 MCP
+    /// `yeban_save_preset` 的同一条 `build_save_preset` + `write_user_preset_file`，
+    /// `:preset save <名>`；整轨快照，缺省不覆盖，同名响亮拒绝）。
+    pub fn preset_save(&mut self, name: &str) {
+        let Some(id) = self.selected_track_id() else {
+            return;
+        };
+        let (preset, path, _) = match yeban_mcp::domain::preset::build_save_preset(
+            &self.project,
+            &id,
+            name,
+            yeban_model::preset::PresetScope::Track,
+            false,
+        ) {
+            Ok(saved) => saved,
+            Err(error) => {
+                self.log_line(preset_fault_text(&error));
+                return;
+            }
+        };
+        if let Err(error) = yeban_mcp::domain::preset::write_user_preset_file(&path, &preset) {
+            self.log_line(preset_fault_text(&error));
+            return;
+        }
+        self.log_line(format!(
+            "已另存预制「{}」到 {}",
+            preset.name,
+            path.display()
+        ));
+    }
+
+    /// 旁通 / 恢复选中轨当前预制的处理（GUI 预制库「旁通当前轨预制」与 MCP
+    /// `yeban_preset_bypass` 的同一条 `build_bypass_ops`，`:preset bypass on|off`）。
+    pub fn preset_bypass(&mut self, bypassed: bool) {
+        let Some(id) = self.selected_track_id() else {
+            return;
+        };
+        let embedded = match self.embedded_preset_table() {
+            Ok(table) => table,
+            Err(message) => {
+                self.log_line(message);
+                return;
+            }
+        };
+        let (ops, sends_skipped, macros_skipped) = match yeban_mcp::domain::preset::build_bypass_ops(
+            &self.project,
+            &id,
+            bypassed,
+            &embedded,
+        ) {
+            Ok(result) => result,
+            Err(error) => {
+                self.log_line(preset_fault_text(&error));
+                return;
+            }
+        };
+        let state = if bypassed { "已旁通" } else { "已恢复" };
+        let mut message = format!("{state}{} 的预制处理", self.track_display_name(&id));
+        if !sends_skipped.is_empty() {
+            message.push_str(&format!("；跳过发送：{}", sends_skipped.join(", ")));
+        }
+        if macros_skipped > 0 {
+            message.push_str(&format!("；跳过宏：{macros_skipped} 个"));
+        }
+        let commit_message = if bypassed {
+            format!("tui: bypass preset on {id}")
+        } else {
+            format!("tui: restore preset on {id}")
+        };
+        self.commit_edit(&commit_message, ops, &message);
+    }
+
+    /// 选中轨的显示名（预制回执用；无名轨回退到身份）。
+    fn track_display_name(&self, id: &EntityId) -> String {
+        self.project
+            .tracks
+            .get(id)
+            .map_or_else(|| id.to_canonical_string(), |track| track.name.clone())
+    }
+
+    /// 撤销端口的内嵌预制表（GUI `wire_preset_library` 的 `embedded_table` 同款：
+    /// 端口 `embedded_presets()` → `parse_embedded_presets`；失败原样回日志）。
+    fn embedded_preset_table(
+        &self,
+    ) -> Result<BTreeMap<String, yeban_model::preset::Preset>, String> {
+        yeban_mcp::domain::preset::parse_embedded_presets(&self.port.embedded_presets())
+            .map_err(|error| preset_fault_text(&error))
     }
 
     /// 光标处的片段摆放（选中轨上）：优先「包含光标 tick 的摆放」，其次
@@ -6778,24 +7135,11 @@ impl App {
                 .map(|(key, display)| format!("{key}={display}"))
                 .collect::<Vec<_>>()
                 .join(" / ");
-            let chain = match self.selected_track_id() {
-                Some(id) => {
-                    let devices = &self.project.tracks[&id].devices;
-                    if devices.is_empty() {
-                        "当前轨设备链空".to_owned()
-                    } else {
-                        devices
-                            .iter()
-                            .enumerate()
-                            .map(|(slot, device)| format!("{slot}:{}", device.name))
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    }
-                }
-                None => "无选中轨".to_owned(),
-            };
+            let chain = self
+                .device_chain_summary()
+                .unwrap_or_else(|| "无设备".to_owned());
             self.log_line(format!(
-                "设备目录(:rack add <键> [槽位]) {catalog}｜当前链 {chain}"
+                "设备目录(:rack add <键> [槽位]) {catalog}｜设备链 {chain}"
             ));
             return;
         }
@@ -6848,6 +7192,19 @@ impl App {
                     &format!("插入设备 `{}`", device.name),
                 );
             }
+            "bypass" => {
+                let slot_token = tokens.next().unwrap_or("");
+                if slot_token.is_empty() || tokens.next().is_some() {
+                    self.log_line("用法：:rack bypass <槽 1起>".to_owned());
+                    return;
+                }
+                match slot_token.parse::<usize>() {
+                    Ok(slot) if slot >= 1 => self.toggle_device_bypass(slot - 1),
+                    _ => self.log_line(format!(
+                        "用法：:rack bypass <槽 1起>（收到 `{slot_token}`）"
+                    )),
+                }
+            }
             "remove" => {
                 let slot_token = tokens.next().unwrap_or("");
                 if tokens.next().is_some() {
@@ -6890,7 +7247,7 @@ impl App {
                 );
             }
             other => self.log_line(format!(
-                "用法：:rack [list] | :rack add <键> [槽位] | :rack remove <槽位>（收到 `{other}`）"
+                "用法：:rack [list] | :rack add <键> [槽位] | :rack remove <槽位> | :rack bypass <槽 1起>（收到 `{other}`）"
             )),
         }
     }
@@ -7375,6 +7732,45 @@ impl App {
                 },
                 other => self.log_line(format!("用法：:device [on|off|status]（收到 `{other}`）")),
             },
+            "mix" => {
+                // :mix reset volume|pan —— 混音复位到中性（GUI 双击复位的 TUI 形态）。
+                let words: Vec<&str> = rest.split_whitespace().collect();
+                match words.as_slice() {
+                    ["reset", "volume"] => self.reset_mixer_param(MixerParam::Volume),
+                    ["reset", "pan"] => self.reset_mixer_param(MixerParam::Pan),
+                    _ => self.log_line("用法：:mix reset volume|pan".to_owned()),
+                }
+            }
+            "macro" => {
+                // :macro <号 0起> <值 0.0..=1.0> —— 写宏位置（GUI 宏面板滑块的 TUI 形态）。
+                // 宏号与 `:auto macro` 同口径，0 起。
+                let words: Vec<&str> = rest.split_whitespace().collect();
+                match words.as_slice() {
+                    [index, value] => match (index.parse::<usize>(), value.parse::<f32>()) {
+                        (Ok(index), Ok(value)) => self.set_macro(index, value),
+                        _ => self.log_line(format!(
+                            "用法：:macro <宏号 0起> <值 0.0..=1.0>（收到 `{rest}`）"
+                        )),
+                    },
+                    _ => self.log_line("用法：:macro <宏号 0起> <值 0.0..=1.0>".to_owned()),
+                }
+            }
+            "preset" => {
+                // :preset list | apply <id> | save <名> | bypass on|off —— 预制管理
+                // （GUI 预制库面板与 MCP 预制工具的同一条 `preset::build_*_ops`）。
+                let words: Vec<&str> = rest.splitn(2, char::is_whitespace).collect();
+                match words.as_slice() {
+                    ["list"] | [""] => self.preset_list(),
+                    ["apply", id] => self.preset_apply(id.trim()),
+                    ["save", name] => self.preset_save(name.trim()),
+                    ["bypass", "on"] => self.preset_bypass(true),
+                    ["bypass", "off"] => self.preset_bypass(false),
+                    _ => self.log_line(
+                        "用法：:preset list | :preset apply <id> | :preset save <名> | :preset bypass on|off"
+                            .to_owned(),
+                    ),
+                }
+            }
             "track" => {
                 // :track [midi|audio|aux|delete] —— 新建一条轨并选中它，或删除选中轨。
                 // 新建配方与 GUI 新建轨同源（`bridge::track_create_ops`）；

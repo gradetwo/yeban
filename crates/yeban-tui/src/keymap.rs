@@ -34,7 +34,11 @@
 //! | 选区撑满 / 全曲总览 | `Z` / `Shift+Z` | 同键（形态适配）→ 列宽拉到 8 / 2 | 已接（T-FIX-2003577；无选区/视图偏移，取 bar_cols 两端） |
 //! | 轨道导航 | （GUI 用方向键微调选区） | Vi `h/l` 移小节光标、`j/k` 移轨、`gg/G` 首/尾 | TUI 新增（导航层） |
 //! | 计数前缀 | 数字 `1..5` = 选工具 | 数字 = Vi 计数前缀（见冲突 K1） | TUI 新增（导航层） |
-//! | 命令行 | 无 | `:` 进入（`q/w/wq/play/stop/rewind/export/open[!]/demo[!]`） | TUI 新增（模式层） |
+//! | 命令行 | 无 | `:` 进入（`q/w/wq/play/stop/rewind/export/open[!]/demo[!]/mix/macro/rack/preset`） | TUI 新增（模式层） |
+//! | 混音复位到中性 | 双击推子 / 声相 | `:mix reset volume\|pan` | 已接（T-FIX-1472） |
+//! | 宏位置写 | 宏面板滑块 | `:macro <号 0起> <值 0.0..=1.0>` | 已接（T-FIX-1472） |
+//! | 设备链列表 / 旁通 | 设备机架旁通开关 | `:rack` / `:rack bypass <槽 1起>` | 已接（T-FIX-1472，增删待设计） |
+//! | 预制管理 | 预制库面板 | `:preset list\|apply <id>\|save <名>\|bypass on\|off` | 已接（T-FIX-1472） |
 //! | 轨道改名 | 双击轨道头 | `i` 进入 Insert 改名，`Enter` 提交、`Esc` 取消 | TUI 新增（模式层） |
 //! | 退出 | 关窗 | `:q`（脏时拦）、`:q!` 强退 | TUI 新增（模式层） |
 //! | 片段切分 | `Cmd/Ctrl+T`（播放头处） | `Ctrl+T`（同）→ 切分光标处片段 | 已接（三期，走 `host::clip_split_ops_for`） |

@@ -778,6 +778,23 @@ fn draw_inspector(frame: &mut Frame<'_>, area: Rect, app: &App) {
             Span::styled(truncate_to(&instrument, 22), bright),
         ]),
         Line::from(vec![
+            Span::styled("宏 ", dim),
+            Span::styled(
+                app.macro_summary().unwrap_or_else(|| "—".to_owned()),
+                bright,
+            ),
+        ]),
+        Line::from(vec![
+            Span::styled("设备链 ", dim),
+            Span::styled(
+                truncate_to(
+                    &app.device_chain_summary().unwrap_or_else(|| "—".to_owned()),
+                    22,
+                ),
+                bright,
+            ),
+        ]),
+        Line::from(vec![
             Span::styled("片段 ", dim),
             Span::styled(format!("{} 个", track.clips.len()), bright),
         ]),
