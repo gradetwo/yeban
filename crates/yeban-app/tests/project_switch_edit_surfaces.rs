@@ -275,7 +275,7 @@ fn project_switch_module_paths_follow_the_new_project_dir() {
     ui.invoke_load_sfz();
     assert!(host::wait_for_pending_load_sfz(), "装载 SFZ 应启动后台线程");
     assert!(
-        host::drain_pending_load_sfz(&ui),
+        host::drain_pending_load_sfz(ui),
         "后台装载 SFZ 结果必须可排空"
     );
     let receipt = ui.get_module_status().to_string();
