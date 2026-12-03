@@ -27007,11 +27007,10 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             let next_draft = crate::bridge::drum_gen_draft_from_ops(&ops);
             let mut batch = cleanup;
             batch.extend(ops);
-            if port
-                .commit_ops(now_ms(), "generate drum pattern", batch)
-                .is_err()
-            {
-                ui.set_drum_gen_error("模型拒绝了这次生成（目标轨或片段已不存在）".into());
+            if let Err(error) = port.commit_ops(now_ms(), "generate drum pattern", batch) {
+                ui.set_drum_gen_error(
+                    format!("模型拒绝了这次生成（目标轨或片段已不存在）：{error}").into(),
+                );
                 return;
             }
             *draft_for_apply.borrow_mut() = next_draft;

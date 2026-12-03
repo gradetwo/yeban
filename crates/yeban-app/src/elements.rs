@@ -3919,6 +3919,30 @@ impl ElementRegistry {
                 false,
             );
         }
+        // 命令面板行（`modals.slint` 的 `"command-palette-" + cmd.id`，命令表写死在该文件）。
+        for cmd_id in [
+            "file-new",
+            "track-add-midi",
+            "action-add-track",
+            "persona-default",
+            "persona-ableton",
+            "persona-logic",
+            "persona-cubase",
+            "toggle-hotspots",
+            "toggle-tooltips",
+            "tab-stacked",
+            "tab-devices",
+            "tab-mixer",
+            "tab-pianoroll",
+        ] {
+            registry.add(
+                &format!("command-palette-{cmd_id}"),
+                ElementKind::ListItem,
+                "modals.slint",
+                &format!("命令面板命令 {cmd_id}"),
+                false,
+            );
+        }
         registry.add(
             "template-chooser-scan-diagnostic",
             ElementKind::Text,
@@ -8304,7 +8328,7 @@ mod tests {
     /// | `dialogs/preset_library.slint` | 1 | 预设行点击 |
     /// | `dialogs/startup_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
     /// | `dialogs/template_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
-    const KNOWN_ROLELESS_CLICKABLES: [&str; 77] = [
+    const KNOWN_ROLELESS_CLICKABLES: [&str; 76] = [
         "app.slint :: Rectangle { :: root.engine-error = \"\";",
         // T-FIX-845：自动化泳道单击面 —— 坐标型指针控件：点击的全部语义在
         // (mouse-x, mouse-y) 里（x→时刻，y→参数值），无障碍动作没有坐标，给不出同
@@ -8346,7 +8370,6 @@ mod tests {
         "control_room.slint :: mon_b_touch := TouchArea { :: root.active-monitor = \"alt\"; root.switch-monitor(\"alt\");",
         "control_room.slint :: mono_touch := TouchArea { :: root.is-mono = !root.is-mono; root.toggle-mono();",
         "control_room.slint :: side_touch := TouchArea { :: root.is-side = !root.is-side; root.toggle-side();",
-        "console/send_destination_picker.slint :: TouchArea { :: picker-focus.focus(); root.select-next();",
         "controls/knob.slint :: TouchArea { :: keyboard-scope.focus();",
         "dialogs/preset_library.slint :: row-touch := TouchArea { :: root.apply-preset(row.id);",
         // T-FIX-293 新增的两个搜索框清空 ×（左栏 `clear_q_t` 同款：只清搜索串，
