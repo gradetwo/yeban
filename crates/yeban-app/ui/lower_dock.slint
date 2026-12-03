@@ -76,6 +76,12 @@ export component UnifiedLowerDock inherits Rectangle {
     callback track-create-aux();
     callback track-delete();
 
+    // ⭐ T-FIX-566：后台打开工程的加载行（下坞标签栏正下方，不分 Tab 常驻）。
+    // 读数只读注入；取消只上抛（宿主 `host::wire_open_project` 置取消标志）。
+    in property <bool> open-project-loading: false;
+    in property <string> open-project-status: "";
+    callback cancel-open-project();
+
 
     // Wavetable device params
     in-out property <int> wt-pos-val: 64;
@@ -658,6 +664,61 @@ export component UnifiedLowerDock inherits Rectangle {
                             tip-offset-x: -80px;
                             tip-offset-y: 26px;
                         }
+                    }
+                }
+            }
+        }
+
+        // ⭐ T-FIX-566：打开工程的加载行 —— 活帧（下坞）标签栏正下方。
+        // 平时 `if` 不进树 ⇒ 默认帧逐像素不变；加载时行高 28px，进度文案
+        // 走 `accessible-value`（与可见文本同一属性，⛔ 不是第二份真相源）。
+        if root.open-project-loading : Rectangle {
+            height: 28px;
+            background: Tokens.bg-panel-alt;
+            border-color: Theme.border-subtle;
+            accessible-role: region;
+            accessible-id: "open-project-loading-row";
+            accessible-label: @tr("正在打开工程");
+            accessible-value: root.open-project-status;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+                alignment: space-between;
+
+                UiText {
+                    horizontal-stretch: 1;
+                    text: root.open-project-status;
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-sm;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    width: 56px;
+                    height: 22px;
+                    background: (cancel_open_project_touch.pressed || cancel_open_project_touch.has-hover) ? Tokens.bg-raised : Tokens.bg-panel;
+                    border-radius: Tokens.radius-md;
+                    border-width: 1px;
+                    border-color: Tokens.line;
+                    accessible-role: button;
+                    accessible-id: "cancel-open-project-button";
+                    accessible-label: @tr("取消打开工程（当前工程一位不动）");
+                    accessible-action-default => { root.cancel-open-project(); }
+
+                    UiText {
+                        text: @tr("取消");
+                        color: Tokens.ink-1;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    cancel_open_project_touch := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.cancel-open-project(); }
                     }
                 }
             }

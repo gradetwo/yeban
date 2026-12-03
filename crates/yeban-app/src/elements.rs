@@ -963,15 +963,31 @@ impl ElementRegistry {
         // 5 张 Linux 基准逐位不变）。它只置取消标志（`host::wire_open_project`
         // 的 `on_cancel_open_project`），工作线程在阶段之间检查它；取消不是
         // 失败（当前工程一位不动），排空写 `outcome=cancelled` 回执。
-        // ⚠ 控制台树目前只在 `app.slint` 的 `if false` 分支里实例化（aether 重构后
-        // 未进活窗口）⇒ 本按钮现在按不到；链路照旧逐层声明 + 转发（`mixer_console`
-        // → `console_tabs` → `MainWindow`），树一恢复就可点。
+        // ⚠ T-FIX-566：按钮的**活实例**已搬进 `lower_dock.slint` 的加载行
+        // （下坞标签栏正下方，不分 Tab 常驻；`app.slint` 的活帧里实例化），
+        // `mixer_console.slint` 里那一份仍在，但整棵控制台树只在 `app.slint`
+        // 的 `if false` 分支里实例化 ⇒ 活树里只有一个实例。注册指针随活实例
+        // 重指向 `lower_dock.slint`（T-FIX-402 同款口径）；死树那份声明不动，
+        // 静态对账（id 模板双向覆盖）两边都认。
         registry.add(
             "cancel-open-project-button",
             ElementKind::Button,
-            "console/mixer_console.slint",
+            "lower_dock.slint",
             // 与 `.slint` 的 `accessible-label` **逐字相同**（运行时树对账会断言相等）。
             "取消打开工程（当前工程一位不动）",
+            false,
+        );
+
+        // ⭐ **打开工程的加载行**（T-FIX-566）—— 后台加载时下坞标签栏正下方
+        // 那一行（不分 Tab 常驻）。平时 `if` 不进树 ⇒ 默认帧逐像素不变；
+        // 加载时行高 28px，进度文案走 `accessible-value`（= `open-project-status`
+        // 同一个属性，⛔ 不是第二份真相源），取消按钮是上面那条。
+        registry.add(
+            "open-project-loading-row",
+            ElementKind::Region,
+            "lower_dock.slint",
+            // 与 `.slint` 的 `accessible-label` **逐字相同**（运行时树对账会断言相等）。
+            "正在打开工程",
             false,
         );
 

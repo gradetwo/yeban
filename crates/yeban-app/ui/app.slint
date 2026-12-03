@@ -2745,6 +2745,10 @@ export component MainWindow inherits Window {
 
             // 3. BOTTOM UNIFIED MULTI-MODAL DOCK (Resizable Height & Fullscreen Maximize)
             if (root.show-lower-dock || root.console-maximized) && !root.song-overview-fullscreen : UnifiedLowerDock {
+                // T-FIX-566：后台打开工程的加载行 —— 活帧下坞里可见、可取消。
+                open-project-loading: root.open-project-loading;
+                open-project-status: root.open-project-status;
+                cancel-open-project => { root.cancel-open-project(); }
                 // ⭐ T-FIX-215：下坞 MONO 与控制室共用**同一份**状态。修前这里没绑，
                 //   下坞有独立 `master-mono`：先用控制室开 MONO，下坞按钮仍显示灭，
                 //   点它会把按钮点亮却把实际监听关掉（灯与声音相反）。
