@@ -5309,6 +5309,11 @@ mod tests {
         // ⛔ 不是"UI 加了 id 却忘了登记"：`.slint` 里 `for … in root.rows` 明写在那儿，
         // 用户存下第一条预制后同一模板就会实例化。
         ("preset-apply-", ""),
+        // 左栏预设行的试听 / 选择按钮（`preset-preview-` / `preset-pick-` + preset-id）：
+        // 行来自宿主按预设库投影喂入，干净夹具今天 0 行；有预设行后同一模板即实例化，
+        // 两键均有 role + accessible-action-default，不是漏登记。
+        ("preset-preview-", ""),
+        ("preset-pick-", ""),
         // T-FIX-83：插件扫描结果与 ARA 会话表的行模板。行来自运行时扫描 / 绑定结果，
         // 静态注册表不持插件数据 ⇒ 干净启动 0 行；扫描到插件或绑定会话后同一模板即实例化。
         ("plugin-row-", ""),

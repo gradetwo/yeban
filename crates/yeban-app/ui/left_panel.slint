@@ -103,6 +103,7 @@ component PresetQuickRow inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "preset-preview-" + root.preset-id;
                 accessible-label: @tr("试听预设 ") + root.label;
+                accessible-action-default => { root.preview(); }
                 mouse-cursor: MouseCursor.pointer;
                 clicked => { root.preview(); }
             }
@@ -116,6 +117,7 @@ component PresetQuickRow inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "preset-pick-" + root.preset-id;
                 accessible-label: (root.effect ? @tr("选择插入效果 ") : @tr("选择音色预设 ")) + root.label;
+                accessible-action-default => { root.pick(); }
                 mouse-cursor: MouseCursor.pointer;
                 clicked => { root.pick(); }
             }
