@@ -359,7 +359,7 @@ fn browse_sfz_rows_resolve_to_real_files_or_unavailable() {
     for row in app.browser_rows() {
         if let BrowserRow::Timbre(timbre) = row {
             match &timbre.kind {
-                TimbreKind::Synth => {}
+                TimbreKind::Synth | TimbreKind::SynthPreset(_) => {}
                 TimbreKind::Sfz(path) => {
                     sfz_rows += 1;
                     assert!(

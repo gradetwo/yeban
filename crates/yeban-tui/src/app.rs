@@ -519,6 +519,27 @@ pub enum BrowserRow {
     Effect(bridge::BuiltinEffect),
 }
 
+impl BrowserRow {
+    /// 过滤词是否命中该行（分类/显示名/说明/设备名/效果名，大小写不敏感）。
+    fn matches(&self, query: &str) -> bool {
+        let text = match self {
+            Self::Section(name) => (*name).to_owned(),
+            Self::Timbre(timbre) => {
+                let kind = match &timbre.kind {
+                    TimbreKind::Synth => "synth 合成器".to_owned(),
+                    TimbreKind::SynthPreset(key) => key.clone(),
+                    TimbreKind::Sfz(path) => path.to_string_lossy().into_owned(),
+                    TimbreKind::Unavailable(reason) => reason.clone(),
+                };
+                format!("{} {} {}", timbre.label, timbre.detail, kind)
+            }
+            Self::Device { name, .. } => name.clone(),
+            Self::Effect(effect) => effect.display_name().to_owned(),
+        };
+        text.to_lowercase().contains(query)
+    }
+}
+
 /// 浏览器「音色」区的一条（T-FIX-2002052）。
 #[derive(Debug, Clone)]
 pub struct BrowserTimbre {
@@ -535,6 +556,8 @@ pub struct BrowserTimbre {
 pub enum TimbreKind {
     /// 内置合成器（9 参数默认乐器）。
     Synth,
+    /// 内置合成器的一个具名音色预设（`synth:hollow` 这类，走共享 table）。
+    SynthPreset(String),
     /// 已安装音色包的 SFZ（绝对路径；装载走 `bridge::instrument_install_ops_on`，
     /// 含 `#165` 无采样探针）。
     Sfz(PathBuf),
@@ -587,6 +610,15 @@ fn snapshot_browser_timbres() -> (Vec<BrowserTimbre>, Option<String>) {
         detail: "默认 9 参数合成器".to_owned(),
         kind: TimbreKind::Synth,
     }];
+    rows.extend(
+        yeban_app::bridge::INSTRUMENT_PRESET_CHOICES
+            .iter()
+            .map(|(key, name)| BrowserTimbre {
+                label: (*name).to_owned(),
+                detail: "内置合成器预设".to_owned(),
+                kind: TimbreKind::SynthPreset((*key).to_owned()),
+            }),
+    );
     let roots = yeban_app::sound_library::SoundRoots::production();
     let installed = yeban_app::sound_library::scan_installed(&roots);
     let (catalog, warning) = match yeban_app::builtin_sounds::load_builtin_sounds() {
@@ -979,6 +1011,8 @@ pub struct App {
     /// 会递归走盘（T-FIX-434 的病灶），只许打开时扫一次，⛔ 不许每行每键重扫；
     /// 关视图时清空（见 [`App::close_list_view`]）。
     browser_timbres: Vec<BrowserTimbre>,
+    /// 统一浏览器的过滤词（T-FIX-1494；空 = 不过滤）。
+    browser_query: String,
     /// 音符视图的身份选区（T-FIX-801）：`Ctrl+A` 全选 / `Delete` 批量删除 /
     /// 批量微移的共同事实源。只含当前音符视图对象片段里的音符身份。
     pub note_selection: BTreeSet<EntityId>,
@@ -1439,6 +1473,7 @@ impl App {
             clip_move_target: None,
             list_view: None,
             browser_timbres: Vec::new(),
+            browser_query: String::new(),
             note_selection: BTreeSet::new(),
             session_search: Vec::new(),
             template_search: Vec::new(),
@@ -4039,7 +4074,187 @@ impl App {
     pub fn close_list_view(&mut self) {
         self.list_view = None;
         self.browser_timbres.clear();
+        self.browser_query.clear();
         self.note_selection.clear();
+    }
+
+    /// 解析 `:instrument` / `:effect` 的轨参数：缺省或 `.`/`selected`/`-`
+    /// 用当前选中轨；显式序号/名字走 `resolve_track_arg`（与相位对齐同一口径）。
+    fn track_for_sound_command(&self, argument: Option<&str>) -> Result<EntityId, String> {
+        match argument {
+            None | Some("." | "selected" | "-") => self
+                .selected_track_id()
+                .ok_or_else(|| "没有选中轨".to_owned()),
+            Some(value) => self
+                .resolve_track_arg(value)
+                .ok_or_else(|| format!("找不到轨道 `{value}`（可用序号 1 起或轨名）")),
+        }
+    }
+
+    /// `:instrument [轨号] <hollow|organ|vocal|metallic|glass|bass>`：替换内置合成器音色。
+    fn command_instrument(&mut self, rest: &str) {
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let (track_arg, preset) = match words.as_slice() {
+            [preset] => (None, *preset),
+            [track, preset] => (Some(*track), *preset),
+            _ => {
+                self.log_line(
+                    "用法：:instrument [轨号] hollow|organ|vocal|metallic|glass|bass".to_owned(),
+                );
+                return;
+            }
+        };
+        let track_id = match self.track_for_sound_command(track_arg) {
+            Ok(id) => id,
+            Err(error) => {
+                self.log_line(format!("更换乐器被拒绝：{error}"));
+                return;
+            }
+        };
+        self.apply_instrument_preset(track_id, preset);
+    }
+
+    fn apply_instrument_preset(&mut self, track_id: EntityId, preset: &str) -> bool {
+        match yeban_app::bridge::instrument_preset_ops(&self.project, track_id, preset) {
+            Ok((name, ops)) => {
+                if ops.is_empty() {
+                    self.log_line(format!("轨道已经是 {name}，无需重复替换"));
+                    return true;
+                }
+                self.commit_edit(
+                    "tui: replace instrument",
+                    ops,
+                    &format!("更换乐器为 {name}"),
+                );
+                true
+            }
+            Err(reason) => {
+                self.log_line(format!(
+                    "更换乐器被拒绝：{reason}（可用预设：hollow/organ/vocal/metallic/glass/bass）"
+                ));
+                false
+            }
+        }
+    }
+
+    /// `:effect [轨号] <eq|reverb|compressor>`：插入内置效果器。
+    fn command_effect(&mut self, rest: &str) {
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let (track_arg, effect_name) = match words.as_slice() {
+            [effect] => (None, *effect),
+            [track, effect] => (Some(*track), *effect),
+            _ => {
+                self.log_line("用法：:effect [轨号] eq|reverb|compressor".to_owned());
+                return;
+            }
+        };
+        let effect = match effect_name {
+            "eq" | "EQ" => yeban_app::bridge::BuiltinEffect::Eq,
+            "reverb" | "Reverb" => yeban_app::bridge::BuiltinEffect::Reverb,
+            "compressor" | "comp" | "Compressor" => yeban_app::bridge::BuiltinEffect::Compressor,
+            _ => {
+                self.log_line(format!(
+                    "未识别效果 `{effect_name}`；可用：eq|reverb|compressor"
+                ));
+                return;
+            }
+        };
+        let track_id = match self.track_for_sound_command(track_arg) {
+            Ok(id) => id,
+            Err(error) => {
+                self.log_line(format!("插入效果被拒绝：{error}"));
+                return;
+            }
+        };
+        self.apply_effect(track_id, effect);
+    }
+
+    fn apply_effect(
+        &mut self,
+        track_id: EntityId,
+        effect: yeban_app::bridge::BuiltinEffect,
+    ) -> bool {
+        let track = self.project.tracks.get(&track_id);
+        match yeban_app::bridge::device_insert_ops_on(track, effect) {
+            Ok(ops) => {
+                self.commit_edit(
+                    "tui: insert effect",
+                    ops,
+                    &format!("插入效果 {}", effect.display_name()),
+                );
+                true
+            }
+            Err(reason) => {
+                self.log_line(format!("插入效果被拒绝：{reason}"));
+                false
+            }
+        }
+    }
+
+    /// `:sfz <path>`：把 SFZ 采样乐器装载到当前选中轨。
+    fn command_sfz(&mut self, rest: &str) {
+        let path = rest.trim();
+        if path.is_empty() {
+            self.log_line("用法：:sfz <path>（先选中一条轨）".to_owned());
+            return;
+        }
+        let Some(track_id) = self.selected_track_id() else {
+            self.log_line("没有选中轨：SFZ 需先选一条轨".to_owned());
+            return;
+        };
+        self.apply_sfz(track_id, path);
+    }
+
+    fn apply_sfz(&mut self, track_id: EntityId, path: &str) -> bool {
+        if !Path::new(path).is_file() {
+            self.log_line(format!("SFZ 装载失败：路径不存在 `{path}`"));
+            return false;
+        }
+        match yeban_app::bridge::probe_instrument_samples(path) {
+            yeban_app::bridge::InstrumentSampleProbe::Installable { decoded_samples } => {
+                let track = self.project.tracks.get(&track_id);
+                match yeban_app::bridge::instrument_install_ops_on_probed(track, path) {
+                    Ok(ops) if ops.is_empty() => {
+                        self.log_line(format!(
+                            "轨道已绑定同一 SFZ（{decoded_samples} 个样本），无需重复装载"
+                        ));
+                        true
+                    }
+                    Ok(ops) => {
+                        self.commit_edit(
+                            "tui: bind sfz",
+                            ops,
+                            &format!("装载 SFZ（{decoded_samples} 个样本）"),
+                        );
+                        true
+                    }
+                    Err(reason) => {
+                        self.log_line(format!("SFZ 装载失败：{reason}"));
+                        false
+                    }
+                }
+            }
+            yeban_app::bridge::InstrumentSampleProbe::MissingSamples {
+                missing_files,
+                silent_regions,
+                decoded_samples,
+            } => {
+                self.log_line(format!(
+                    "SFZ 装载失败：缺 {missing_files} 个样本 / {silent_regions} 个静音区域（已解 {decoded_samples}）"
+                ));
+                false
+            }
+            yeban_app::bridge::InstrumentSampleProbe::UnreadableSfz => {
+                self.log_line(format!("SFZ 装载失败：文件不存在或不是合法 SFZ `{path}`"));
+                false
+            }
+        }
+    }
+
+    /// 当前浏览器过滤词（界面标题用；空 = 不过滤）。
+    #[must_use]
+    pub fn browser_query(&self) -> &str {
+        &self.browser_query
     }
 
     /// 打开统一浏览器（T-FIX-2002052，`:browse` 的落点）。
@@ -4048,6 +4263,11 @@ impl App {
     /// 打开时扫一次、行里只留结果，⛔ 不在渲染/按键里重扫。没有选中轨时响亮
     /// 拒绝，不开空视图。
     pub fn open_browser_view(&mut self) {
+        self.open_browser_view_query("");
+    }
+
+    /// `:browser [过滤词]` 的入口；过滤词只影响行快照，不改变分类顺序。
+    pub fn open_browser_view_query(&mut self, query: &str) {
         let Some(track_id) = self.selected_track_id() else {
             self.log_line("浏览器打不开：没有选中轨".to_owned());
             return;
@@ -4063,9 +4283,15 @@ impl App {
             self.log_line(warning);
         }
         self.browser_timbres = timbres;
+        self.browser_query = query.trim().to_lowercase();
         self.list_view = Some(ListView::Browser { selected: 0 });
+        let filter = if self.browser_query.is_empty() {
+            String::new()
+        } else {
+            format!(" · 过滤「{}」", query.trim())
+        };
         self.log_line(format!(
-            "浏览器：选中轨「{track_name}」· j/k 移动 · Enter 应用/装载 · Delete 删设备 · Esc 返回"
+            "浏览器：选中轨「{track_name}」{filter} · j/k 移动 · Enter 应用/装载 · Delete 删设备 · Esc 返回"
         ));
     }
 
@@ -4097,6 +4323,11 @@ impl App {
         rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Eq));
         rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Reverb));
         rows.push(BrowserRow::Effect(bridge::BuiltinEffect::Compressor));
+        if !self.browser_query.is_empty() {
+            rows.retain(|row| {
+                !matches!(row, BrowserRow::Section(_)) && row.matches(&self.browser_query)
+            });
+        }
         rows
     }
 
@@ -4174,6 +4405,21 @@ impl App {
         }
         match timbre.kind {
             TimbreKind::Synth => self.browser_assign_synth(track_id),
+            TimbreKind::SynthPreset(key) => {
+                match yeban_app::bridge::instrument_preset_ops(&self.project, track_id, &key) {
+                    Ok((name, ops)) if ops.is_empty() => {
+                        self.log_line(format!("已是「{name}」，无需改动"));
+                    }
+                    Ok((name, ops)) => {
+                        self.commit_edit(
+                            "tui: assign synth preset from browser",
+                            ops,
+                            &format!("已换乐器为「{name}」"),
+                        );
+                    }
+                    Err(reason) => self.log_line(format!("换乐器被拒绝：{reason}")),
+                }
+            }
             TimbreKind::Sfz(path) => {
                 let path_text = path.to_string_lossy().into_owned();
                 match bridge::instrument_install_ops_on(Some(track), &path_text) {
@@ -7486,6 +7732,13 @@ impl App {
                 // :browse —— 打开统一浏览器（音色 / 设备 / 效果三区合一）。
                 self.open_browser_view();
             }
+            "browser" => {
+                // :browser [过滤词] —— 同一浏览器，可带大小写不敏感的过滤词。
+                self.open_browser_view_query(rest);
+            }
+            "instrument" => self.command_instrument(rest),
+            "sfz" => self.command_sfz(rest),
+            "effect" => self.command_effect(rest),
             "view" => {
                 // :view session|arrangement —— 与 F5/F6 同一落点（View 白名单同一个）。
                 match rest {

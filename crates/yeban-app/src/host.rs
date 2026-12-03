@@ -44070,86 +44070,8 @@ fn resolve_roll_target(
     Err("当前工程没有可编辑的 MIDI 片段，请先在 MIDI 轨双击时间轴空白处创建片段".to_owned())
 }
 
-type PresetParamSpec = (&'static str, f32, Option<&'static str>);
-type SynthPresetSpec = (String, Vec<PresetParamSpec>);
-
-fn synth_preset_definition(preset_key: &str) -> Option<SynthPresetSpec> {
-    let key = preset_key.strip_prefix("synth:").unwrap_or(preset_key);
-    let (name, cutoff, res, drive, w1, w2, l1, d1, l2, d2) = match key {
-        "hollow" => (
-            "Hollow Lead",
-            2400.0,
-            0.2,
-            0.0,
-            0.0,
-            0.0,
-            0.9,
-            -4.0,
-            0.35,
-            5.0,
-        ),
-        "organ" => (
-            "Warm Organ",
-            1800.0,
-            0.15,
-            0.1,
-            1.0,
-            1.0,
-            0.8,
-            -5.0,
-            0.6,
-            6.0,
-        ),
-        "vocal" => (
-            "Choir Pad",
-            2200.0,
-            0.25,
-            0.0,
-            2.0,
-            0.0,
-            0.85,
-            -8.0,
-            0.55,
-            8.0,
-        ),
-        "metallic" => (
-            "FM Bell", 4200.0, 0.3, 0.15, 3.0, 4.0, 0.85, -3.0, 0.5, 11.0,
-        ),
-        "glass" => (
-            "Glass Pluck",
-            3600.0,
-            0.2,
-            0.0,
-            4.0,
-            4.0,
-            0.85,
-            -4.0,
-            0.45,
-            4.0,
-        ),
-        "bass" => (
-            "Sub Bass", 420.0, 0.35, 0.25, 0.0, 1.0, 0.95, 0.0, 0.35, -5.0,
-        ),
-        _ => return None,
-    };
-    Some((
-        name.to_owned(),
-        vec![
-            ("cutoff_hz", cutoff, Some("Hz")),
-            ("resonance", res, None),
-            ("drive", drive, None),
-            ("osc1_wave", w1, None),
-            ("osc2_wave", w2, None),
-            ("osc1_level", l1, None),
-            ("osc1_detune_cents", d1, None),
-            ("osc2_level", l2, None),
-            ("osc2_detune_cents", d2, None),
-        ],
-    ))
-}
-
 fn instrument_display_label(inst: &str) -> String {
-    if let Some((name, _)) = synth_preset_definition(inst) {
+    if let Some((name, _)) = crate::bridge::synth_preset_definition(inst) {
         return name;
     }
     match inst {
@@ -45786,50 +45708,14 @@ pub fn wire_aether_actions(
                 }
                 return;
             }
-            let Some((name, param_specs)) = synth_preset_definition(inst_str) else {
-                update_toast(&ui, format!("[音色] 未识别的预设: {inst_str}"));
-                return;
-            };
-            let mut ops = Vec::new();
-            for (slot_index, dev) in track.devices.iter().enumerate().rev() {
-                if dev.kind == yeban_model::project::DeviceKind::InternalInstrument {
-                    ops.push(yeban_model::Op::RemoveDevice {
-                        track_id: tid,
-                        slot_index,
-                        previous_device: dev.clone(),
-                    });
-                }
-            }
-            if let Some(old_sampler) = &track.sampler {
-                ops.push(yeban_model::Op::SetTrackSampler {
-                    track_id: tid,
-                    old_sampler: Some(old_sampler.clone()),
-                    new_sampler: None,
-                });
-            }
-            let device = yeban_model::project::DeviceDefinition {
-                id: yeban_model::EntityId::new(),
-                name: name.clone(),
-                kind: yeban_model::project::DeviceKind::InternalInstrument,
-                bypassed: false,
-                params: param_specs
-                    .into_iter()
-                    .map(
-                        |(pname, value, unit)| yeban_model::project::ParameterValue {
-                            name: pname.to_owned(),
-                            value,
-                            unit: unit.map(str::to_owned),
-                        },
-                    )
-                    .collect(),
-                latency_samples: 0,
-                plugin: None,
-            };
-            ops.push(yeban_model::Op::InsertDevice {
-                track_id: tid,
-                slot_index: 0,
-                device,
-            });
+            let (name, ops) =
+                match crate::bridge::instrument_preset_ops(&project, tid, inst_str) {
+                    Ok(pair) => pair,
+                    Err(reason) => {
+                        update_toast(&ui, format!("[音色] {reason}"));
+                        return;
+                    }
+                };
             if aether_commit(&ui, &port, ops, &format!("aether: 音色 {name}")) {
                 update_toast(&ui, format!("[音色] 轨道“{}”已切换为 {name}", track.name));
             } else {
@@ -45848,7 +45734,7 @@ pub fn wire_aether_actions(
                 return;
             };
             let inst_str = inst.as_str();
-            let known = synth_preset_definition(inst_str).is_some()
+            let known = crate::bridge::synth_preset_definition(inst_str).is_some()
                 || matches!(
                     inst_str,
                     "fx:eq" | "fx:reverb" | "fx:compressor" | "fx:comp" | "sfz:default"

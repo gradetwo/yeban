@@ -169,7 +169,10 @@ Vi 层。
 | 片段改名 | （GUI 未接；MCP 有 `setClipName`） | 片段网格焦点 `i` → Insert 改名（`Op::SetClipName`） | TUI 新增（三期） |
 | 音符编辑 | 钢琴卷帘（GUI） | 片段网格焦点 `n` / `:notes` 开音符视图（Esc 关） | 已接（三期；视图内键位见下） |
 | 片段池管理 | （GUI 无池管理面；MCP 有 `removeClip`） | `:pool` 开池视图（Esc 关），视图内 `Delete` 删条目 | TUI 新增（三期；被引用时模型以 `ClipInUse` 拒绝） |
-| 统一浏览器 | 音色库对话框（`open-sound-library`）＋预制库＋设备架（GUI 三处） | `:browse` 开浏览器视图（Esc 关）：音色/设备/效果三区合一，视图内 `j/k` 选、`Enter` 应用、`Delete` 删设备 | TUI 新增（T-FIX-2002052；音色走 `bridge::instrument_install_ops_on`（含 #165 无采样探针），设备删走 `device_remove_ops_on`，效果装走 `device_insert_ops_on`；总线轨不换乐器） |
+| 统一浏览器 | 音色库对话框（`open-sound-library`）＋预制库＋设备架（GUI 三处） | `:browse` / `:browser [过滤词]` 开浏览器视图（Esc 关）：音色（含六种内置合成器预设）/设备/效果三区合一，视图内 `j/k` 选、`Enter` 应用、`Delete` 删设备 | TUI 新增（T-FIX-2002052 + T-FIX-1494；音色预设走 `bridge::instrument_preset_ops`，SFZ 走 `instrument_install_ops_on`（含 #165 无采样探针），设备删走 `device_remove_ops_on`，效果装走 `device_insert_ops_on`；总线轨不换乐器） |
+| 内置合成器音色替换 | 轨道音色菜单 `synth:*` | `:instrument [轨号] hollow\|organ\|vocal\|metallic\|glass\|bass` | 已接（T-FIX-1494；与 GUI 同一 `bridge::instrument_preset_ops`，可撤销） |
+| SFZ 装载 | 轨道音色菜单 SFZ 选择 | `:sfz <path>`（作用于当前选中轨） | 已接（T-FIX-1494；与 GUI 同一 `probe_instrument_samples` + `instrument_install_ops_on_probed`，缺样本/不可读响亮拒绝） |
+| 效果插入 | 设备架 EQ/Reverb/Compressor | `:effect [轨号] eq\|reverb\|compressor` | 已接（T-FIX-1494；与 GUI 同一 `bridge::device_insert_ops_on`，可撤销） |
 | 音符时值（键盘） | `Shift+←/→`（一个吸附网格） | 同键（音符视图内）→ 同一对纯函数 `resize_duration_delta_for` / `resize_duration_ops_for` | 已接（T-FIX-86⑤；`Op::SetNoteTiming` 保身份，1 tick 下限） |
 | 工程信息面 | （GUI 无单独信息面） | `:info` / `:clock`（契约 / 960 PPQ / 身份 / 规模四行） | TUI 新增（T-FIX-86①②） |
 | 语义清单 | `ui/tree` 的角色/标签/序 | `:a11y`（`role=… id=… index=… label=…`） | TUI 新增（T-FIX-86③；终端无 OS 无障碍树，清单是可核的语义面） |
@@ -251,7 +254,9 @@ Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、
 `demo[!]`、`new [模板]` / `new! [模板]`、`template [序号\|路径\|名]` / `template! <模板>`、
 `save-as-template[!] <曲风>/<子曲风>/<名>.yeban`、`notes`、`pool`、`stems <目录>`、`diag [目录]`、
 `drum <风格> [小节] [复杂度] [强度] [摇摆] [种子] [fill|nofill]`、`device [on|off|status]`、
-`info` / `clock`、`a11y`。
+`info` / `clock`、`a11y`、`browse` / `browser [过滤词]`、
+`instrument [轨号] <hollow|organ|vocal|metallic|glass|bass>`、`sfz <path>`、
+`effect [轨号] <eq|reverb|compressor>`。
 
 ## 终端表达不了的取舍（T-FIX-86④）
 

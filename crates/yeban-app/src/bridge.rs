@@ -2527,6 +2527,163 @@ pub fn builtin_instrument_device() -> DeviceDefinition {
     yeban_model::builtin_instrument::builtin_instrument_device(EntityId::new())
 }
 
+// ---------------------------------------------------------------------------
+// 音色预设：GUI 轨道音色菜单与 TUI `:instrument` 共用同一份定义 / Op 构造
+// ---------------------------------------------------------------------------
+
+/// 界面可选的六个内置合成器音色：`(预设键, 显示名)`。
+///
+/// TUI `:instrument` 与统一浏览器只读这份清单；真正的参数值仍由
+/// [`synth_preset_definition`] 提供，⛔ 不在两个前端各写一份。
+pub const INSTRUMENT_PRESET_CHOICES: [(&str, &str); 6] = [
+    ("synth:hollow", "Hollow Lead"),
+    ("synth:organ", "Warm Organ"),
+    ("synth:vocal", "Choir Pad"),
+    ("synth:metallic", "FM Bell"),
+    ("synth:glass", "Glass Pluck"),
+    ("synth:bass", "Sub Bass"),
+];
+
+pub(crate) type PresetParamSpec = (&'static str, f32, Option<&'static str>);
+pub(crate) type SynthPresetSpec = (String, Vec<PresetParamSpec>);
+
+pub(crate) fn synth_preset_definition(preset_key: &str) -> Option<SynthPresetSpec> {
+    let key = preset_key.strip_prefix("synth:").unwrap_or(preset_key);
+    let (name, cutoff, res, drive, w1, w2, l1, d1, l2, d2) = match key {
+        "hollow" => (
+            "Hollow Lead",
+            2400.0,
+            0.2,
+            0.0,
+            0.0,
+            0.0,
+            0.9,
+            -4.0,
+            0.35,
+            5.0,
+        ),
+        "organ" => (
+            "Warm Organ",
+            1800.0,
+            0.15,
+            0.1,
+            1.0,
+            1.0,
+            0.8,
+            -5.0,
+            0.6,
+            6.0,
+        ),
+        "vocal" => (
+            "Choir Pad",
+            2200.0,
+            0.25,
+            0.0,
+            2.0,
+            0.0,
+            0.85,
+            -8.0,
+            0.55,
+            8.0,
+        ),
+        "metallic" => (
+            "FM Bell", 4200.0, 0.3, 0.15, 3.0, 4.0, 0.85, -3.0, 0.5, 11.0,
+        ),
+        "glass" => (
+            "Glass Pluck",
+            3600.0,
+            0.2,
+            0.0,
+            4.0,
+            4.0,
+            0.85,
+            -4.0,
+            0.45,
+            4.0,
+        ),
+        "bass" => (
+            "Sub Bass", 420.0, 0.35, 0.25, 0.0, 1.0, 0.95, 0.0, 0.35, -5.0,
+        ),
+        _ => return None,
+    };
+    Some((
+        name.to_owned(),
+        vec![
+            ("cutoff_hz", cutoff, Some("Hz")),
+            ("resonance", res, None),
+            ("drive", drive, None),
+            ("osc1_wave", w1, None),
+            ("osc2_wave", w2, None),
+            ("osc1_level", l1, None),
+            ("osc1_detune_cents", d1, None),
+            ("osc2_level", l2, None),
+            ("osc2_detune_cents", d2, None),
+        ],
+    ))
+}
+
+/// 把某条轨替换成 `preset_key` 指定的内置合成器音色，返回（显示名，可撤销 Op 批次）。
+///
+/// 这是 GUI `track-instrument-change` 的 `synth:*` 分支抽出的**唯一**生产实现：
+/// 先移除轨上现有的内置乐器设备，再清掉 SFZ 采样器绑定，最后在槽 0 插入新乐器。
+/// 参数值仍来自 [`synth_preset_definition`]，⛔ 不在 TUI 复制一份预设表。
+///
+/// # Errors
+///
+/// * 轨道不存在 / 预设键不认识 ⇒ 给用户看的文本原因。
+pub fn instrument_preset_ops(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    preset_key: &str,
+) -> Result<(String, Vec<Op>), String> {
+    let track = project
+        .tracks
+        .get(&track_id)
+        .ok_or_else(|| format!("轨道 {} 不存在", track_id.to_canonical_string()))?;
+    let Some((name, param_specs)) = synth_preset_definition(preset_key) else {
+        return Err(format!("未识别的预设: {preset_key}"));
+    };
+    let mut ops = Vec::new();
+    for (slot_index, dev) in track.devices.iter().enumerate().rev() {
+        if dev.kind == DeviceKind::InternalInstrument {
+            ops.push(Op::RemoveDevice {
+                track_id,
+                slot_index,
+                previous_device: dev.clone(),
+            });
+        }
+    }
+    if let Some(old_sampler) = &track.sampler {
+        ops.push(Op::SetTrackSampler {
+            track_id,
+            old_sampler: Some(old_sampler.clone()),
+            new_sampler: None,
+        });
+    }
+    let device = DeviceDefinition {
+        id: EntityId::new(),
+        name: name.clone(),
+        kind: DeviceKind::InternalInstrument,
+        bypassed: false,
+        params: param_specs
+            .into_iter()
+            .map(|(pname, value, unit)| ParameterValue {
+                name: pname.to_owned(),
+                value,
+                unit: unit.map(str::to_owned),
+            })
+            .collect(),
+        latency_samples: 0,
+        plugin: None,
+    };
+    ops.push(Op::InsertDevice {
+        track_id,
+        slot_index: 0,
+        device,
+    });
+    Ok((name, ops))
+}
+
 /// 建轨的**完整** `Op` 批次（⛔ 不是"只 `AddTrack`"）。
 ///
 /// 返回 `[AddTrack, (MIDI 轨：InsertDevice 一台内置乐器), AddRoutingNode(新轨),

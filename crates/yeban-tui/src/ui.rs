@@ -479,8 +479,13 @@ fn draw_browser_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
     let rows = app.browser_rows();
     let track_name = app.selected_track_name().unwrap_or("—");
     let mut items: Vec<ListItem<'_>> = Vec::with_capacity(rows.len() + 1);
+    let filter = if app.browser_query().is_empty() {
+        String::new()
+    } else {
+        format!(" · 过滤「{}」", app.browser_query())
+    };
     items.push(ListItem::new(Line::from(Span::styled(
-        format!("  选中轨「{track_name}」· 共 {} 行", rows.len()),
+        format!("  选中轨「{track_name}」{filter} · 共 {} 行", rows.len()),
         Style::default().fg(theme::INK2),
     ))));
     for (index, row) in rows.iter().enumerate() {
@@ -491,6 +496,7 @@ fn draw_browser_list(frame: &mut Frame<'_>, area: Rect, app: &App) {
             BrowserRow::Timbre(timbre) => {
                 let mark = match &timbre.kind {
                     crate::app::TimbreKind::Synth => "换乐器",
+                    crate::app::TimbreKind::SynthPreset(_) => "换音色",
                     crate::app::TimbreKind::Sfz(_) => "换乐器",
                     crate::app::TimbreKind::Unavailable(_) => "不可用",
                 };
