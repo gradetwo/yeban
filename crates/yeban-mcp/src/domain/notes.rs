@@ -9201,7 +9201,6 @@ fn read_required_optional_u64(
     })
 }
 
-/// 读一个**必填**的无符号字节（缺省/负/超 `255`/非整数一律响亮失败）。
 /// 读一个**必填**的非负整数（`u64` 全域）。
 ///
 /// ⚠ **为什么新增它**：⭐ 摆放长度是 `u64`，⭐ 而本文件此前只有 `read_required_u8`；
@@ -9209,32 +9208,6 @@ fn read_required_optional_u64(
 /// [`read_required_u8`] 同一条）⇒ ⭐ **⛔ 不新增 `reason` 名**、⭐ 故 `reason` 面的
 /// 规范形式（⭐ 冻结摘要 ＋ 两张黄金表）**不受影响**。
 /// ⚠ **只收 JSON 无符号整数**（⛔ 不做真假值强转：`"480"` 与 `480.0` 都不是整数）。
-/// 读一个**必填**、值可为 `null` 的非负整数（`null` = 不启用该端）。
-///
-/// 与 [`read_optional_u64`] 的区别只有一条：**缺键必须响亮失败**。`setClipPlacementFade`
-/// 是整体替换一对淡值 ⇒ 缺一端就等于替作者擅自清掉另一端，⛔ 不能把缺键与 `null` 混同。
-fn read_required_optional_u64(
-    object: &Map<String, Value>,
-    field: &str,
-) -> Result<Option<u64>, Fault> {
-    let raw = object
-        .get(field)
-        .ok_or_else(|| missing(field, "非负整数或 null"))?;
-    if raw.is_null() {
-        return Ok(None);
-    }
-    raw.as_u64().map(Some).ok_or_else(|| {
-        Fault::domain_with_data(
-            ErrorCode::InvalidParameterRange,
-            format!("`{field}` 必须是非负整数或 null, 实际收到 {raw}"),
-            serde_json::json!({
-                "field": field,
-                "reason": "valueMustBeUnsignedIntegerOrNull",
-                "received": raw,
-            }),
-        )
-    })
-}
 
 fn read_required_u64(object: &Map<String, Value>, field: &str) -> Result<u64, Fault> {
     let raw = object
