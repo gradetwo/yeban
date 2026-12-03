@@ -15929,6 +15929,8 @@ enum StartupOpenVia {
     Template,
     /// 「打开已有工程…」文件选择器：命名工程，成功后记最近清单。
     File,
+    /// 演示工程：未命名副本，排空时走音源预检（T-FIX-2005006）。
+    Demo,
 }
 
 impl StartupOpenVia {
@@ -15937,6 +15939,7 @@ impl StartupOpenVia {
             Self::Recent => "recent",
             Self::Template => "template",
             Self::File => "file",
+            Self::Demo => "demo",
         }
     }
 
@@ -15945,6 +15948,7 @@ impl StartupOpenVia {
             Self::Recent => "open-recent",
             Self::Template => "open-template",
             Self::File => "open-file",
+            Self::Demo => "load-demo",
         }
     }
 
@@ -15971,6 +15975,7 @@ pub struct StartupOpenLoad {
     pending: Rc<RefCell<Option<StartupOpenRequest>>>,
     titled: Rc<dyn OpenProjectRuntime>,
     untitled: Rc<PortOpenProject>,
+    demo_sound: Rc<RefCell<Option<Rc<DemoSoundWire>>>>,
 }
 
 impl StartupOpenLoad {
@@ -15991,7 +15996,14 @@ impl StartupOpenLoad {
 
     /// 在 UI 线程落一次已交回的结果（判据用；生产路径由排空回调调同一段）。
     pub fn apply(&self, ui: &MainWindow) -> bool {
-        apply_startup_open_result(ui, &self.state, &self.pending, &self.titled, &self.untitled)
+        apply_startup_open_result(
+            ui,
+            &self.state,
+            &self.pending,
+            &self.titled,
+            &self.untitled,
+            &self.demo_sound,
+        )
     }
 }
 
@@ -16085,6 +16097,7 @@ fn apply_startup_open_result(
     pending: &Rc<RefCell<Option<StartupOpenRequest>>>,
     titled: &Rc<dyn OpenProjectRuntime>,
     untitled: &Rc<PortOpenProject>,
+    demo_sound: &Rc<RefCell<Option<Rc<DemoSoundWire>>>>,
 ) -> bool {
     let Some(outcome) = state.slot.lock().ok().and_then(|mut slot| slot.take()) else {
         return false;
@@ -16134,6 +16147,21 @@ fn apply_startup_open_result(
                 }
                 StartupOpenVia::Recent | StartupOpenVia::File => {
                     titled.open_archive(ui, &label, archive, path.parent(), Some(&path))
+                }
+                StartupOpenVia::Demo => {
+                    let mut archive = archive;
+                    archive
+                        .project
+                        .record_creation_time(yeban_model::project::now_unix_ms());
+                    open_demo_with_sound_precheck(
+                        ui,
+                        untitled,
+                        demo_sound,
+                        format!("file:{}", path.display()),
+                        archive,
+                        path.parent().map(std::path::Path::to_path_buf),
+                        Some(path.clone()),
+                    )
                 }
             };
             match result {
@@ -18256,6 +18284,7 @@ fn wire_startup_chooser_with_scan(
     // ⭐ 本单：三条「打开工程」路径共用 T-FIX-428 的后台加载状态。
     let open_load = OpenProjectLoadState::default();
     let open_pending: Rc<RefCell<Option<StartupOpenRequest>>> = Rc::new(RefCell::new(None));
+    let demo_sound_state: Rc<RefCell<Option<Rc<DemoSoundWire>>>> = Rc::new(RefCell::new(None));
     {
         let weak = ui.as_weak();
         let state_progress = open_load.clone();
@@ -18270,6 +18299,7 @@ fn wire_startup_chooser_with_scan(
         let pending_drain = Rc::clone(&open_pending);
         let titled_drain = Rc::clone(&titled);
         let untitled_drain = Rc::clone(&untitled);
+        let demo_sound_drain = Rc::clone(&demo_sound_state);
         ui.on_startup_open_drain_requested(move || {
             let Some(ui) = weak.upgrade() else { return };
             apply_startup_open_result(
@@ -18278,6 +18308,7 @@ fn wire_startup_chooser_with_scan(
                 &pending_drain,
                 &titled_drain,
                 &untitled_drain,
+                &demo_sound_drain,
             );
         });
     }
@@ -18416,7 +18447,6 @@ fn wire_startup_chooser_with_scan(
     // 下载按钮发起，成功即打开；失败/取消清空，⛔ 不留下自动打开意图）。
     let open_after_download: Rc<RefCell<Option<usize>>> = Rc::new(RefCell::new(None));
     // ⭐ T-FIX-2005006：demo 工程「已在本机、只差音源」的补装状态。
-    let demo_sound_state: Rc<RefCell<Option<Rc<DemoSoundWire>>>> = Rc::new(RefCell::new(None));
     let untitled_for_sound = Rc::clone(&untitled);
     // 工作线程塞事件 ⇒ UI 线程排空（与 demo 下载同款）。
     {
@@ -18811,7 +18841,6 @@ fn wire_startup_chooser_with_scan(
     {
         let weak = ui.as_weak();
         let data_open = Rc::clone(&data);
-        let demo_sound_entry = Rc::clone(&demo_sound_state);
         let open_load_entry = open_load.clone();
         let open_pending_entry = Rc::clone(&open_pending);
         ui.on_startup_entry_activated(move |index| {
@@ -18930,32 +18959,17 @@ fn wire_startup_chooser_with_scan(
                     // 从磁盘真实加载归档，走未命名副本装入路径（不记最近、
                     // 不回写源文件）。工程引用的音源若不在本机，先自动补齐
                     // 再打开（T-FIX-2005006；空计划时行为与修前一致）。
-                    let path = demo.path.as_path();
-                    match crate::startup_chooser::load_file_demo_archive(path) {
-                        Ok(mut archive) => {
-                            archive
-                                .project
-                                .record_creation_time(yeban_model::project::now_unix_ms());
-                            let label = format!("file:{}", path.display());
-                            // 工程目录必须传下去：工程里的相对
-                            // SFZ / 样本路径以工程文件所在目录
-                            // 为根解析（demo 包的 samples/ 就在
-                            // 工程旁边），传 None 会让引擎换代
-                            // 在摊平 SFZ 时找不到文件。
-                            if let Err(message) = open_demo_with_sound_precheck(
-                                &ui,
-                                &untitled,
-                                &demo_sound_entry,
-                                label,
-                                archive,
-                                path.parent().map(std::path::Path::to_path_buf),
-                                Some(path.to_path_buf()),
-                            ) {
-                                fail(&ui, "open-demo", &message);
-                            }
-                        }
-                        Err(message) => fail(&ui, "load-demo", &message),
-                    }
+                    // 后台加载（进度可见、可取消）；排空时走音源预检
+                    // 再打开（T-FIX-2005006；工程目录由排空侧传下去，
+                    // 相对 SFZ / 样本路径以工程文件所在目录为根解析）。
+                    let path = demo.path.clone();
+                    if !begin_startup_open(
+                        &ui,
+                        &open_load_entry,
+                        &open_pending_entry,
+                        StartupOpenVia::Demo,
+                        path,
+                    ) {}
                 }
                 STARTUP_CATEGORY_FACTORY | STARTUP_CATEGORY_USER => {
                     let entry = data_open.borrow().templates.get(idx).cloned();
@@ -19182,6 +19196,7 @@ fn wire_startup_chooser_with_scan(
         pending: open_pending,
         titled,
         untitled: untitled_for_return,
+        demo_sound: Rc::clone(&demo_sound_state),
     }
 }
 

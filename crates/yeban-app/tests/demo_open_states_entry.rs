@@ -1,8 +1,8 @@
 //! 文件型 demo 打开判据：打开必须经音源预检（T-FIX-2005006 自动补齐
 //! 缺失音源），走未命名副本，不写最近清单。
 //!
-//! 注：T-FIX-952 的后台加载接线与预检流合并时以后者为准（预检需要
-//! 已加载归档）；后台化重接另行排期。
+//! 后台加载（进度可见、可取消）与预检合并：条目臂只启动后台打开，
+//! 排空侧对已加载归档跑预检再换入。
 
 const HOST: &str = include_str!("../src/host.rs");
 
@@ -22,11 +22,16 @@ fn block_after<'a>(source: &'a str, anchor: &str, chars: usize) -> &'a str {
 fn demo_file_arm_goes_through_sound_precheck() {
     let arm = block_after(HOST, "演示清单只有文件型条目", 2000);
     assert!(
-        arm.contains("open_demo_with_sound_precheck("),
-        "文件型 demo 必须经音源预检打开"
+        arm.contains("begin_startup_open(") && arm.contains("StartupOpenVia::Demo"),
+        "文件型 demo 必须经后台打开进入排空"
+    );
+    let drain = block_after(HOST, "StartupOpenVia::Demo => {", 800);
+    assert!(
+        drain.contains("open_demo_with_sound_precheck("),
+        "排空侧必须经音源预检打开 demo"
     );
     assert!(
-        arm.contains("record_creation_time"),
+        drain.contains("record_creation_time"),
         "demo 打开必须写本次创建时刻"
     );
 }
@@ -38,7 +43,10 @@ fn demo_result_opens_untitled_without_recent_write() {
         !arm.contains("record_recent_project"),
         "demo 路径不是工程落点，不得写最近清单"
     );
-    assert!(arm.contains("load-demo"), "demo 失败回执必须写 load-demo");
+    assert!(
+        HOST.contains("Self::Demo => \"load-demo\""),
+        "demo 失败回执必须写 load-demo"
+    );
 }
 
 #[test]
