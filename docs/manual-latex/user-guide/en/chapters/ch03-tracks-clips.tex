@@ -62,16 +62,18 @@ leaving a half-finished state.
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=0.7cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
+\begin{tikzpicture}[node distance=0.1cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=1.35cm, minimum height=1.0cm}]
   \node[box] (a) {Create};
   \node[box, right=of a] (b) {Place / resize};
-  \node[box, right=of b] (c) {Copy to loop};
-  \node[box, right=of c] (d) {Split at playhead};
+  \node[box, right=of b] (c) {Duplicate\\ (Cmd/Ctrl+D)};
+  \node[box, right=of c] (cc) {Set loop range\\ (inspector)};
+  \node[box, right=of cc] (d) {Split at playhead};
   \node[box, right=of d] (e) {Write notes in roll};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(cc);
+  \draw[->] (cc)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Clip flow: create $\to$ place $\to$ split $\to$ notes}
+\caption{Clip flow: create $\to$ place $\to$ duplicate $\to$ set loop $\to$ split $\to$ notes}
 \label{fig:ch03-clip-flow}
 \end{figure}
 
@@ -191,7 +193,7 @@ SFZ and sample-library management & \texttt{sfz-sample-library} \\
 \paragraph{What you will be able to do} Create the three track types, lay out and cut clips, fire clips from the Launch Matrix, and use cross-track dragging to change tracks (including group track change and out-of-range rollback).
 
 \begin{exercise}
-Create a MIDI synth track and an audio track; create a four-bar MIDI clip, copy it into a two-bar loop and split it at the playhead with Cmd/Ctrl+T; press Tab for Session view and fire a cell; press F6 to return to Arrangement and verify the clips are still there.
+Create a MIDI synth track and an audio track. In 4/4, double-click an empty area on the MIDI track, then drag the clip's right edge until it spans four bars. Select the clip, press Cmd/Ctrl+D to duplicate it, and select the copy. Open Region in the left inspector, then click First half in the Loop range card. Check that looping is on and the range is 0--7680 ticks (equivalent command: \texttt{:clipedit loop 0 7680}). Click the ruler inside the copy's second bar to move the playhead into the copy, then press Cmd/Ctrl+T to split. Open Session with F5, or press Tab while the canvas has focus. Fire an occupied cell. If the grid is empty, use a demo project with an occupied cell for this step. Press F6 to return to Arrangement. If you used a separate demo for Session, switch back to the practice project before checking the split.
 \end{exercise}
 
 \section*{Further Reading}

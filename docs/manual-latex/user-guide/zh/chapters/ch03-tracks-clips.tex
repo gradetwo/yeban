@@ -58,16 +58,18 @@
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=1.1cm, >=stealth,
-    box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
+\begin{tikzpicture}[node distance=0.2cm, >=stealth,
+    box/.style={draw, rounded corners, align=center, minimum width=1.45cm, minimum height=1.0cm}]
   \node[box] (a) {建片段};
   \node[box, right=of a] (b) {放/拉伸};
-  \node[box, right=of b] (c) {复制成循环};
-  \node[box, right=of c] (d) {播放头切分};
+  \node[box, right=of b] (c) {复制\\（Cmd/Ctrl+D）};
+  \node[box, right=of c] (cc) {设循环区间\\（检查器）};
+  \node[box, right=of cc] (d) {播放头切分};
   \node[box, right=of d] (e) {进入卷帘写音符};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(cc);
+  \draw[->] (cc)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{片段的常用操作链：建片段 $\to$ 摆放 $\to$ 复制 $\to$ 切分 $\to$ 写音符}
+\caption{片段操作链：建片段 $\to$ 摆放 $\to$ 复制 $\to$ 设循环 $\to$ 切分 $\to$ 写音符}
 \label{fig:ch03-clip-flow}
 \end{figure}
 
@@ -169,7 +171,7 @@ SFZ 与采样库管理 & \texttt{sfz-sample-library} \\
 \paragraph{本章学完能做什么} 建出三类轨道，摆好并剪出想要的片段结构，用 Clip 激发矩阵触发片段，并会用跨轨拖动换轨（含多选整组换轨与越界回退）。
 
 \begin{exercise}
-新建一条 MIDI 合成器轨和一条音频轨；建一个 4 小节的 MIDI 片段，复制成两小节循环，用 Cmd/Ctrl+T 在播放头切一刀；按 Tab 进 Session 视图点格子触发；最后按 F6 回到编曲视图核对片段还在。
+新建一条 MIDI 合成器轨和一条音频轨。用 4/4 拍，在 MIDI 轨的空白处双击建片段，把右边缘拖到片段长 4 小节。选中片段，按 Cmd/Ctrl+D 复制，再点选副本。在左侧检查器展开「区域」，在「循环区间」卡点「前一半」，状态应显示循环已开启且区间为 0--7680 tick（等价命令 \texttt{:clipedit loop 0 7680}）。在时间尺点副本第二小节内部，把播放头移到副本内，再按 Cmd/Ctrl+T 切分。按 F5 打开 Session 视图，也可在画布聚焦时按 Tab。点已有片段的格子触发；若矩阵为空，则在已有片段槽的演示工程中做这一步。最后按 F6 回到编曲视图。如果 Session 步骤用了另一个演示工程，先切回练习工程，再核对切分结果。
 \end{exercise}
 
 \section*{延伸阅读}

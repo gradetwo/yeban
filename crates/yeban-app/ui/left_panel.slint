@@ -133,6 +133,8 @@ component RegionFadeRow inherits HorizontalLayout {
     callback decrement();
     callback increment();
     callback clear();
+    /// 循环起点/终点只有加减、没有“清除”语义；默认 true 保持 fade 行原样。
+    in property <bool> allow-clear: true;
     height: 18px;
     spacing: 4px;
 
@@ -200,27 +202,31 @@ component RegionFadeRow inherits HorizontalLayout {
             clicked => { root.increment(); }
         }
     }
-    Rectangle {
+    if root.allow-clear : Rectangle {
         width: 30px;
         height: 16px;
-        border-radius: 3px;
-        background: clear_touch.has-hover ? Theme.accent.with-alpha(0.28) : transparent;
-        border-width: 1px;
-        border-color: Theme.border-subtle;
-        Text {
-            text: @tr("清除");
-            font-family: Tokens.font-ui;
-            font-size: 8.5px;
-            color: Tokens.skin-text-dim;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-        clear_touch := TouchArea {
-            accessible-role: button;
-            accessible-label: @tr("{} 清除", root.label);
-            accessible-action-default => { root.clear(); }
-            mouse-cursor: MouseCursor.pointer;
-            clicked => { root.clear(); }
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            border-radius: 3px;
+            background: clear_touch.has-hover ? Theme.accent.with-alpha(0.28) : transparent;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            Text {
+                text: @tr("清除");
+                font-family: Tokens.font-ui;
+                font-size: 8.5px;
+                color: Tokens.skin-text-dim;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            clear_touch := TouchArea {
+                accessible-role: button;
+                accessible-label: @tr("{} 清除", root.label);
+                accessible-action-default => { root.clear(); }
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.clear(); }
+            }
         }
     }
 }
@@ -276,6 +282,12 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in property <string> region-fade-out-label: "";
     in property <bool> region-hard-overlap: false;
     in property <string> region-overlap-hint: "";
+    // T-FIX-2004312：片段循环区间（Range / 开关）。单选片段才有；多选不冒充单条归属。
+    in-out property <bool> region-loop-available: false;
+    in-out property <bool> region-loop-enabled: false;
+    in-out property <string> region-loop-state-label: "";
+    in-out property <string> region-loop-start-label: "";
+    in-out property <string> region-loop-end-label: "";
 
     // 三组折叠状态（默认全开；折叠只影响本组，互不牵连）
     in-out property <bool> show-group-region: true;
@@ -334,6 +346,10 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     // T-FIX-2002201：片段卡 fade 步进 / 清除（side = "in" | "out"）。
     callback region-fade-step(string, int);
     callback region-fade-clear(string);
+    // T-FIX-2004312：循环区间入口（开关 / 前一半 / 起终步进），宿主统一走 ClipLoopEdit。
+    callback region-loop-toggle();
+    callback region-loop-half();
+    callback region-loop-step(string, int);
     callback normalize-heights();
     callback fader-changed(float);
     callback bus-fader-changed(float);
@@ -613,6 +629,114 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         font-size: 8.5px;
                         color: root.region-hard-overlap ? Tokens.warn-amber : Tokens.skin-text-dim;
                         wrap: word-wrap;
+                    }
+                }
+            }
+
+            // ⭐ T-FIX-2004312：片段循环区间（Range）GUI 入口。能力早已在
+            // `ClipLoopEdit` / `clip_loop_ops_for_many` 里，缺的是检查器出口；
+            // 形态对齐上面的 fade 行（步进 + 开关），一次点击一次 commit_ops。
+            if root.show-group-region && root.has-region && root.region-loop-available : Rectangle {
+                accessible-role: region;
+                accessible-id: "region-loop-card";
+                accessible-label: @tr("循环区间");
+                height: 108px;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: root.region-loop-enabled ? Theme.accent.with-alpha(0.65) : Theme.border-subtle;
+
+                VerticalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 5px;
+                    padding-bottom: 5px;
+                    spacing: 3px;
+                    Text {
+                        text: @tr("循环区间 · 步进 960 tick");
+                        font-family: Tokens.font-ui;
+                        font-size: 8.5px;
+                        color: Tokens.skin-text-dim;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: root.region-loop-state-label;
+                        accessible-role: text;
+                        accessible-id: "region-loop-status";
+                        accessible-label: root.region-loop-state-label;
+                        font-family: Tokens.font-mono;
+                        font-size: 9px;
+                        color: root.region-loop-enabled ? Theme.accent : Tokens.skin-text-strong;
+                        overflow: elide;
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        Rectangle {
+                            width: 58px;
+                            height: 18px;
+                            border-radius: 3px;
+                            background: loop_toggle_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            Text {
+                                text: root.region-loop-enabled ? @tr("关闭循环") : @tr("开启循环");
+                                font-family: Tokens.font-ui;
+                                font-size: 8.5px;
+                                color: Tokens.skin-text-strong;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            loop_toggle_touch := TouchArea {
+                                accessible-role: button;
+                                accessible-id: "region-loop-toggle";
+                                accessible-label: root.region-loop-enabled ? @tr("关闭循环") : @tr("开启循环");
+                                accessible-action-default => { root.region-loop-toggle(); }
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.region-loop-toggle(); }
+                            }
+                        }
+                        Rectangle {
+                            width: 96px;
+                            height: 18px;
+                            border-radius: 3px;
+                            background: loop_half_touch.has-hover ? Theme.accent.with-alpha(0.28) : Tokens.bg-lane2;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            Text {
+                                text: @tr("前一半");
+                                font-family: Tokens.font-ui;
+                                font-size: 8.5px;
+                                color: Tokens.skin-text-strong;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            loop_half_touch := TouchArea {
+                                accessible-role: button;
+                                accessible-id: "region-loop-half";
+                                accessible-label: @tr("前一半");
+                                accessible-action-default => { root.region-loop-half(); }
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.region-loop-half(); }
+                            }
+                        }
+                    }
+                    RegionFadeRow {
+                        label: @tr("起点");
+                        value: root.region-loop-start-label;
+                        allow-clear: false;
+                        decrement => { root.region-loop-step("start", -960); }
+                        increment => { root.region-loop-step("start", 960); }
+                        clear => { }
+                    }
+                    RegionFadeRow {
+                        label: @tr("终点");
+                        value: root.region-loop-end-label;
+                        allow-clear: false;
+                        decrement => { root.region-loop-step("end", -960); }
+                        increment => { root.region-loop-step("end", 960); }
+                        clear => { }
                     }
                 }
             }

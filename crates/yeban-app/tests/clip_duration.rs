@@ -106,13 +106,12 @@ fn stale_clip_ulid() -> String {
 /// 装配：真窗口 ＋ **撤销端口当装配选项传进去**（`host::wire_keys` 从第一刻起就握着端口，
 /// 与产品进程 `main.rs` 同一形态）＋ 与生产同一条 `wire_clip_scope` / `wire_clip_drag` /
 /// `wire_track_select`。
-fn assemble() -> (MainWindow, Rc<UndoPort>, LiveControlPlane) {
-    let project = yeban_model::samples::filled_project();
+fn assemble_live(project: &YebanProjectV1) -> (live::LiveUi, Rc<UndoPort>) {
     let port = Rc::new(UndoPort::new(
         UndoSession::open("<clip-duration>", "yeban-app", project.clone(), NOW_MS).expect("打开"),
     ));
     let ui = build_live_ui_with(
-        &project,
+        project,
         &live::LiveWiringOptions {
             permission: Permission::Interactive,
             undo: Some(Rc::clone(&port)),
@@ -120,6 +119,11 @@ fn assemble() -> (MainWindow, Rc<UndoPort>, LiveControlPlane) {
         },
     )
     .expect("真实界面 + Tier-1 执行面");
+    (ui, port)
+}
+
+fn assemble() -> (MainWindow, Rc<UndoPort>, LiveControlPlane) {
+    let (ui, port) = assemble_live(&yeban_model::samples::filled_project());
     let window = slint::ComponentHandle::clone_strong(ui.ui());
     let plane = ui.into_control_plane(Permission::Interactive);
     (window, port, plane)
@@ -1247,4 +1251,96 @@ fn region_card_refreshes_after_clip_extension() {
         "延长后检查器必须跟着新工程重填（T-FIX-1489）；旧读数 4.0 拍是修掉的缺陷"
     );
     assert!(window.get_has_region(), "卡片仍在（裁剪≠删除，不清空）");
+}
+
+/// UI-TEST-001 and ARCH-OPS-001: the real inspector edits a four-bar MIDI placement.
+#[test]
+fn live_region_loop_controls_commit_and_report_the_accepted_range() {
+    use yeban_app::{cli::Language, host::apply_language};
+    use yeban_model::project::{LoopConfig, TrackKind};
+    use yeban_ui_test_port::{encode_rgb8, find_by_accessible_id, node_from_handle};
+
+    let mut fixture = yeban_model::samples::filled_project();
+    let clip = fixture
+        .tracks
+        .values_mut()
+        .filter(|track| track.kind == TrackKind::Midi)
+        .find_map(|track| track.clips.values_mut().next())
+        .expect("test MIDI placement");
+    clip.duration_ticks = 15_360;
+    clip.loop_config = LoopConfig::default();
+    let ulid = clip.id.to_canonical_string();
+    let (live, port) = assemble_live(&fixture);
+    let window = live.ui();
+    apply_language(window, Language::ZhCn);
+    window.set_left_panel_tab("inspector".into());
+    select_clip(window, &ulid);
+
+    let rendered = |stem: &str| {
+        let frame = live.capture().expect("render live inspector");
+        let status =
+            find_by_accessible_id(window, "region-loop-status").expect("loop status control");
+        let node = node_from_handle(&status)
+            .expect("valid status control")
+            .expect("status ID");
+        if let Some(folder) = std::env::var_os("YEBAN_CLIP_LOOP_EVIDENCE") {
+            let folder = std::path::PathBuf::from(folder);
+            std::fs::create_dir_all(&folder).expect("evidence directory");
+            std::fs::write(folder.join(format!("{stem}.png")), encode_rgb8(&frame))
+                .expect("save inspector frame");
+            std::fs::write(
+                folder.join(format!("{stem}.json")),
+                serde_json::to_vec_pretty(&node).expect("encode status control"),
+            )
+            .expect("write semantic status");
+        }
+        node
+    };
+    assert_eq!(rendered("loop-before").label, "关闭 · 无区间");
+    let before = port.display().commit_count;
+    find_by_accessible_id(window, "region-loop-half")
+        .expect("first half button")
+        .invoke_accessible_default_action();
+
+    let loop_config = || {
+        placement_by_ulid(&port.project(), &ulid)
+            .expect("placement survives")
+            .loop_config
+    };
+    assert_eq!(
+        loop_config(),
+        LoopConfig {
+            enabled: true,
+            start_tick: 0,
+            end_tick: 7680
+        },
+        "First half must commit two bars through the inspector"
+    );
+    assert_eq!(port.display().commit_count, before + 1);
+    assert_eq!(rendered("loop-enabled").label, "开启 · 0–7680 tick");
+
+    window.invoke_clip_loop_step("end".into(), 15_360);
+    assert_eq!(loop_config().end_tick, 7680);
+    assert_eq!(port.display().commit_count, before + 1);
+    assert!(window.get_module_status().contains("超出摆放时值"));
+
+    let toggle = || {
+        find_by_accessible_id(window, "region-loop-toggle")
+            .expect("loop toggle button")
+            .invoke_accessible_default_action()
+    };
+    toggle();
+    assert!(!loop_config().enabled);
+    assert_eq!(loop_config().end_tick, 7680);
+    toggle();
+    assert!(loop_config().enabled);
+    assert_eq!(loop_config().end_tick, 7680);
+    assert_eq!(port.display().commit_count, before + 3);
+    apply_language(window, Language::EnUs);
+    let button =
+        find_by_accessible_id(window, "region-loop-half").expect("translated first half button");
+    let english = node_from_handle(&button)
+        .expect("valid button")
+        .expect("button ID");
+    assert_eq!(english.label, "First half");
 }

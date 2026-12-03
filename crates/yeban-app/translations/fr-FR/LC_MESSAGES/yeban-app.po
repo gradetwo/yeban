@@ -3354,3 +3354,20 @@ msgid "重命名工程失败的原因"
 msgstr "Raison de l'échec du renommage du projet"
 msgid "已选：{}"
 msgstr "Sélectionné : {}"
+msgid "循环区间 · 步进 960 tick"
+msgstr "Plage de boucle · pas de 960 ticks"
+
+msgid "开启循环"
+msgstr "Activer la boucle"
+
+msgid "关闭循环"
+msgstr "Désactiver la boucle"
+
+msgid "前一半"
+msgstr "Première moitié"
+
+msgid "起点"
+msgstr "Début"
+
+msgid "终点"
+msgstr "Fin"

@@ -725,8 +725,8 @@ fn marquee_modes_replace_add_and_subtract() {
 // ⑦ T-FIX-1054：框选减掉**主选中**后 REGION 卡片必须跟着重算
 // ---------------------------------------------------------------------------
 
-/// REGION 只读检查器卡片：框选（含 Shift 加选 / Cmd/Ctrl 减选）后必须随
-/// 当前主选中重算 —— 减掉主选中要回退到剩余首元，选区清空要如实说"未选中"。
+/// 框选时显示多选摘要。减到单选后恢复剩余片段的详情与循环区间，
+/// 清空后显示未选中。
 ///
 /// 修前 `fill_region_card` 只在单击臂调用，`apply_clip_selection`（框选写者）
 /// 不碰 REGION ⇒ 减掉 909 后画布白边消失但 REGION 仍显示 909。
@@ -786,7 +786,7 @@ fn marquee_subtract_primary_recomputes_region_card() {
         "单击路径 REGION 不得回归"
     );
 
-    // ① 无修饰框住两个片段的并集矩形：主选中 = 命中首元，REGION 跟着走。
+    // ① 框住两个片段后显示组摘要，并清空此前单选的循环读数。
     let r0 = rect_of(&ids[0]);
     let r1 = rect_of(&ids[1]);
     let (ux1, uy1, ux2, uy2) = (
@@ -803,11 +803,9 @@ fn marquee_subtract_primary_recomputes_region_card() {
     );
     let primary_before = ui.get_selected_clip_ulid().to_string();
     assert!(!primary_before.is_empty(), "框选后必须有主选中");
-    assert_eq!(
-        region().1,
-        name_of(&primary_before),
-        "多选 REGION 必须与主选中一致"
-    );
+    assert_eq!(region(), (true, "多选".to_owned(), 2));
+    assert!(!ui.get_region_loop_available());
+    assert!(ui.get_region_loop_state_label().is_empty());
 
     // ② ⭐ 回归判据：Ctrl/Cmd 减掉当前主选中 ⇒ 画布白边消失，
     //    REGION 必须回退到剩余首元，⛔ 不许再显示已被移出的名字。
@@ -827,13 +825,12 @@ fn marquee_subtract_primary_recomputes_region_card() {
         "REGION 不得残留被减掉的名字"
     );
 
-    // ③ Shift 加回主选中：REGION 语义与主选中仍一致。
+    assert!(ui.get_region_loop_available(), "回到单选时重新显示循环区间");
+
+    // ③ Shift 加回片段时恢复多选摘要。
     ui.invoke_clip_marquee_select(x1, y1, x2, y2, true, false);
-    assert_eq!(
-        region().1,
-        name_of(&fallback),
-        "并集保住原主选中 ⇒ REGION 不变"
-    );
+    assert_eq!(region(), (true, "多选".to_owned(), 2));
+    assert!(!ui.get_region_loop_available());
 
     // ④ 减到空集：如实显示未选中，不留陈旧名字。
     let ids_now: Vec<String> = ui

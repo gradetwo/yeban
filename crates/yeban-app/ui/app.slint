@@ -221,6 +221,12 @@ export component MainWindow inherits Window {
     in-out property <bool> region-fade-available: false;
     in-out property <string> region-fade-in-label: "";
     in-out property <string> region-fade-out-label: "";
+    // T-FIX-2004312：片段循环区间读数与开关（检查器片段卡）。
+    in-out property <bool> region-loop-available: false;
+    in-out property <bool> region-loop-enabled: false;
+    in-out property <string> region-loop-state-label: "";
+    in-out property <string> region-loop-start-label: "";
+    in-out property <string> region-loop-end-label: "";
     in-out property <bool> region-hard-overlap: false;
     in-out property <string> region-overlap-hint: "";
 
@@ -1369,6 +1375,10 @@ export component MainWindow inherits Window {
     /// 清除走独立回调，避免把 0 当“未设置”混进模型（模型里 0 不是合法淡值）。
     callback clip-fade-step(string, int);
     callback clip-fade-clear(string);
+    /// T-FIX-2004312：检查器循环区间入口（开关 / 前一半 / 起终步进）。
+    callback clip-loop-toggle();
+    callback clip-loop-half();
+    callback clip-loop-step(string, int);
     callback close-audio-settings();
     callback close-drum-gen();
     callback close-export-wav();
@@ -2405,10 +2415,18 @@ export component MainWindow inherits Window {
                     region-fade-available: root.region-fade-available;
                     region-fade-in-label: root.region-fade-in-label;
                     region-fade-out-label: root.region-fade-out-label;
+                    region-loop-available: root.region-loop-available;
+                    region-loop-enabled: root.region-loop-enabled;
+                    region-loop-state-label: root.region-loop-state-label;
+                    region-loop-start-label: root.region-loop-start-label;
+                    region-loop-end-label: root.region-loop-end-label;
                     region-hard-overlap: root.region-hard-overlap;
                     region-overlap-hint: root.region-overlap-hint;
                     region-fade-step(side, delta) => { root.clip-fade-step(side, delta); }
                     region-fade-clear(side) => { root.clip-fade-clear(side); }
+                    region-loop-toggle() => { root.clip-loop-toggle(); }
+                    region-loop-half() => { root.clip-loop-half(); }
+                    region-loop-step(edge, delta) => { root.clip-loop-step(edge, delta); }
                     eq-curve-svg: root.eq-curve-svg;
                     comp-curve-svg: root.comp-curve-svg;
                     switch-tab(t) => { root.left-panel-tab = t; }

@@ -67,7 +67,7 @@ abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.
     box/.style={draw, rounded corners, align=center, minimum width=2.0cm, minimum height=0.8cm}]
   \node[box] (a) {Create};
   \node[box, right=of a] (b) {Place / resize};
-  \node[box, right=of b] (c) {Copy to loop};
+  \node[box, right=of b] (c) {Duplicate (Cmd/Ctrl+D)};
   \node[box, right=of c] (d) {Split at playhead};
   \node[box, right=of d] (e) {Write notes in roll};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);

@@ -3354,3 +3354,20 @@ msgid "重命名工程失败的原因"
 msgstr "プロジェクト名変更失敗の理由"
 msgid "已选：{}"
 msgstr "選択中：{}"
+msgid "循环区间 · 步进 960 tick"
+msgstr "ループ範囲 · 960 tick 刻み"
+
+msgid "开启循环"
+msgstr "ループを有効にする"
+
+msgid "关闭循环"
+msgstr "ループを無効にする"
+
+msgid "前一半"
+msgstr "前半"
+
+msgid "起点"
+msgstr "開始"
+
+msgid "终点"
+msgstr "終了"

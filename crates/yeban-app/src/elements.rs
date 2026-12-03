@@ -1173,6 +1173,23 @@ impl ElementRegistry {
             false,
         );
 
+        for (id, kind, label) in [
+            ("region-loop-card", ElementKind::Region, "片段循环区间"),
+            (
+                "region-loop-status",
+                ElementKind::Text,
+                "当前循环状态与区间",
+            ),
+            (
+                "region-loop-toggle",
+                ElementKind::Button,
+                "开启或关闭片段循环",
+            ),
+            ("region-loop-half", ElementKind::Button, "设为片段前一半"),
+        ] {
+            registry.add(id, kind, "left_panel.slint", label, false);
+        }
+
         // ------------------------------------------------------------ Arrangement View
         registry.add(
             "workspace-arrangement-canvas",

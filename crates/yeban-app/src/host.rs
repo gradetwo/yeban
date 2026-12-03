@@ -37096,6 +37096,263 @@ fn region_fade_label(ticks: Option<u64>) -> String {
     ticks.map_or_else(|| "无".to_owned(), |value| format!("{value} tick"))
 }
 
+/// 片段循环区间的只读投影（T-FIX-2004312）：给检查器一个**真实**的开关与区间读数。
+///
+/// 与 [`region_fade_view`] 同款：只读工程、不提交；身份失效 ⇒ 整块不可用。
+/// `enabled` 但区间非法时如实写“区间非法”，⛔ 不把坏数据当正常循环显示。
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RegionLoopView {
+    available: bool,
+    enabled: bool,
+    state_label: String,
+    start_label: String,
+    end_label: String,
+}
+
+/// 纯函数：选中摆放 ⇒ 片段卡循环读数。
+#[must_use]
+fn region_loop_view(project: &yeban_model::YebanProjectV1, placement_ulid: &str) -> RegionLoopView {
+    let empty = RegionLoopView {
+        available: false,
+        enabled: false,
+        state_label: String::new(),
+        start_label: String::new(),
+        end_label: String::new(),
+    };
+    let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, placement_ulid)
+    else {
+        return empty;
+    };
+    let config = placement.loop_config;
+    let has_range =
+        config.start_tick < config.end_tick && config.end_tick <= placement.duration_ticks;
+    let has_invalid_range = !has_range && (config.start_tick != 0 || config.end_tick != 0);
+    let state_label = if config.enabled {
+        if has_range {
+            format!("开启 · {}–{} tick", config.start_tick, config.end_tick)
+        } else {
+            "开启 · 区间非法".to_owned()
+        }
+    } else if has_range {
+        format!("关闭 · 区间 {}–{} tick", config.start_tick, config.end_tick)
+    } else if has_invalid_range {
+        "关闭 · 区间非法".to_owned()
+    } else {
+        "关闭 · 无区间".to_owned()
+    };
+    RegionLoopView {
+        available: true,
+        enabled: config.enabled,
+        state_label,
+        start_label: format!("{} tick", config.start_tick),
+        end_label: format!("{} tick", config.end_tick),
+    }
+}
+
+/// GUI「循环开/关」⇒ [`ClipLoopEdit`]：只读现有 `enabled`，不猜区间。
+fn gui_clip_loop_toggle_edit(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+) -> Result<ClipLoopEdit, String> {
+    let (_track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)
+        .ok_or_else(|| format!("片段 `{placement_ulid}` 不存在"))?;
+    Ok(if placement.loop_config.enabled {
+        ClipLoopEdit::Off
+    } else {
+        ClipLoopEdit::On
+    })
+}
+
+/// GUI「前一半」⇒ Range(0, duration/2)：4 小节片段在 4/4 下正好两小节。
+///
+/// 时值不足 2 tick ⇒ Err（响亮拒绝），⛔ 不把 0 长度区间当成功提交。
+fn gui_clip_loop_half_edit(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+) -> Result<ClipLoopEdit, String> {
+    let (_track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)
+        .ok_or_else(|| format!("片段 `{placement_ulid}` 不存在"))?;
+    let end_tick = placement.duration_ticks / 2;
+    if end_tick == 0 {
+        return Err(format!(
+            "片段 `{placement_ulid}` 时值 {} tick 太短，前一半为 0 tick，无法设置循环区间",
+            placement.duration_ticks
+        ));
+    }
+    Ok(ClipLoopEdit::Range {
+        start_tick: 0,
+        end_tick,
+    })
+}
+
+/// GUI 起/终点步进 ⇒ Range：越界（减到 0 以下）显式 Err，⛔ 不 saturating 钳位。
+///
+/// 起点/终点大小关系与是否超出时值由 [`clip_loop_ops_for_many`] 统一校验；
+/// 这里只负责把用户意图翻译成 `Range`，不另写第二套区间规则。
+fn gui_clip_loop_step_edit(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+    edge: &str,
+    delta_ticks: i64,
+) -> Result<ClipLoopEdit, String> {
+    let (_track_id, _placement_id, placement) = clip_placement_for(project, placement_ulid)
+        .ok_or_else(|| format!("片段 `{placement_ulid}` 不存在"))?;
+    let config = placement.loop_config;
+    let (side, current) = match edge {
+        "start" => ("起点", config.start_tick),
+        "end" => ("终点", config.end_tick),
+        other => {
+            return Err(format!("循环步进：未知端点 `{other}`（只认 start/end）"));
+        }
+    };
+    let requested = if delta_ticks < 0 {
+        current
+            .checked_sub(delta_ticks.unsigned_abs())
+            .ok_or_else(|| format!("片段 `{placement_ulid}` 的循环{side}不能小于 0 tick"))?
+    } else {
+        current
+            .checked_add(u64::try_from(delta_ticks).unwrap_or(u64::MAX))
+            .ok_or_else(|| format!("片段 `{placement_ulid}` 的循环{side}溢出"))?
+    };
+    let (start_tick, end_tick) = if edge == "start" {
+        (requested, config.end_tick)
+    } else {
+        (config.start_tick, requested)
+    };
+    Ok(ClipLoopEdit::Range {
+        start_tick,
+        end_tick,
+    })
+}
+
+/// GUI 循环编辑的统一提交口：只走 [`clip_loop_ops_for_many`] 这一个 op 构造点。
+fn apply_gui_clip_loop_edit(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+    edit: ClipLoopEdit,
+    action: &str,
+) {
+    let ops = match clip_loop_ops_for_many(project, &[placement_ulid.to_owned()], edit) {
+        Ok(ops) => ops,
+        Err(reason) => {
+            eprintln!("[yeban-app] {action}被拒绝：{reason}");
+            report_notice(ui, &format!("{action}没有生效：{reason}"), true);
+            refresh_undo_window(ui, port, true);
+            return;
+        }
+    };
+    if !ops.is_empty() && port.commit_ops(now_ms(), action, ops).is_err() {
+        report_rejected(ui, action);
+    }
+    refresh_undo_window(ui, port, true);
+}
+
+/// 检查器片段卡循环区间的宿主接线（T-FIX-2004312）：开关 / 前一半 / 起终步进。
+///
+/// 三条入口都只构造 [`ClipLoopEdit`] 并交给 [`clip_loop_ops_for_many`]；⛔ 不另造
+/// `Op::SetClipPlacementLoop`。非法区间由 op 层整批拒绝并通过 toast 响亮报出。
+pub fn wire_clip_loop(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    ui.on_clip_loop_toggle({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                report_notice(&ui, "循环开关没有生效：没有打开工程", true);
+                return;
+            };
+            if ui.get_region_count() > 1 {
+                report_notice(&ui, "请选择一个片段编辑循环区间", true);
+                return;
+            }
+            let selected = ui.get_selected_clip_ulid().to_string();
+            let edit = match gui_clip_loop_toggle_edit(&project, selected.as_str()) {
+                Ok(edit) => edit,
+                Err(reason) => {
+                    eprintln!("[yeban-app] 循环开关被拒绝：{reason}");
+                    report_notice(&ui, &format!("循环开关没有生效：{reason}"), true);
+                    return;
+                }
+            };
+            apply_gui_clip_loop_edit(&ui, &port, &project, selected.as_str(), edit, "循环开关");
+        }
+    });
+    ui.on_clip_loop_half({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                report_notice(&ui, "循环前一半没有生效：没有打开工程", true);
+                return;
+            };
+            if ui.get_region_count() > 1 {
+                report_notice(&ui, "请选择一个片段编辑循环区间", true);
+                return;
+            }
+            let selected = ui.get_selected_clip_ulid().to_string();
+            let edit = match gui_clip_loop_half_edit(&project, selected.as_str()) {
+                Ok(edit) => edit,
+                Err(reason) => {
+                    eprintln!("[yeban-app] 循环前一半被拒绝：{reason}");
+                    report_notice(&ui, &format!("循环前一半没有生效：{reason}"), true);
+                    return;
+                }
+            };
+            apply_gui_clip_loop_edit(
+                &ui,
+                &port,
+                &project,
+                selected.as_str(),
+                edit,
+                "设置循环前一半",
+            );
+        }
+    });
+    ui.on_clip_loop_step({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |edge: SharedString, delta_ticks: i32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                report_notice(&ui, "循环步进没有生效：没有打开工程", true);
+                return;
+            };
+            if ui.get_region_count() > 1 {
+                report_notice(&ui, "请选择一个片段编辑循环区间", true);
+                return;
+            }
+            let selected = ui.get_selected_clip_ulid().to_string();
+            let edit = match gui_clip_loop_step_edit(
+                &project,
+                selected.as_str(),
+                edge.as_str(),
+                i64::from(delta_ticks),
+            ) {
+                Ok(edit) => edit,
+                Err(reason) => {
+                    eprintln!("[yeban-app] 循环步进被拒绝：{reason}");
+                    report_notice(&ui, &format!("循环步进没有生效：{reason}"), true);
+                    return;
+                }
+            };
+            apply_gui_clip_loop_edit(&ui, &port, &project, selected.as_str(), edit, "循环步进");
+        }
+    });
+}
+
 /// 把选中片段投影到检查器「片段级」组（名字 / 起始小节 / 长度）。
 ///
 /// 只读：不写工程、不 commit。找不到身份 / 拍号非法就如实清空（见 [`clear_region_card`]）。
@@ -37114,6 +37371,12 @@ fn fill_region_card(ui: &MainWindow, project: &yeban_model::YebanProjectV1, plac
     ui.set_region_fade_out_label(region_fade_label(fade.fade_out_ticks).into());
     ui.set_region_hard_overlap(fade.hard_overlap);
     ui.set_region_overlap_hint(fade.hint.into());
+    let loop_view = region_loop_view(project, placement_ulid);
+    ui.set_region_loop_available(loop_view.available);
+    ui.set_region_loop_enabled(loop_view.enabled);
+    ui.set_region_loop_state_label(loop_view.state_label.into());
+    ui.set_region_loop_start_label(loop_view.start_label.into());
+    ui.set_region_loop_end_label(loop_view.end_label.into());
 }
 
 /// 多选时把检查器「片段级」组如实写成「N 个片段」（T-FIX-2004311 判据 2）。
@@ -37131,6 +37394,7 @@ fn fill_region_card_multi(ui: &MainWindow, count: usize) {
     ui.set_region_fade_out_label("".into());
     ui.set_region_hard_overlap(false);
     ui.set_region_overlap_hint("".into());
+    clear_region_loop_card(ui);
 }
 
 /// 清空检查器「片段级」组（删片段 / 换工程 / 选中失效时调用）。
@@ -37147,6 +37411,15 @@ fn clear_region_card(ui: &MainWindow) {
     ui.set_region_fade_out_label("".into());
     ui.set_region_hard_overlap(false);
     ui.set_region_overlap_hint("".into());
+    clear_region_loop_card(ui);
+}
+
+fn clear_region_loop_card(ui: &MainWindow) {
+    ui.set_region_loop_available(false);
+    ui.set_region_loop_enabled(false);
+    ui.set_region_loop_state_label("".into());
+    ui.set_region_loop_start_label("".into());
+    ui.set_region_loop_end_label("".into());
 }
 
 /// 选中剪辑的身份 ⇒ 待提交的 `Op::RemoveClipPlacement`（剪辑删除的**唯一** op 构造点）。
@@ -52155,6 +52428,50 @@ mod clip_fade_carry_tests {
             .expect("夹具摆放必须挂在某条轨上")
     }
 
+    /// 按身份改一条摆放的循环配置（纯函数判据的写入口）。
+    fn set_region_card_loop(
+        project: &mut yeban_model::YebanProjectV1,
+        ulid: &str,
+        enabled: bool,
+        start_tick: u64,
+        end_tick: u64,
+    ) {
+        let id: yeban_model::EntityId = ulid.parse().expect("夹具身份必须合法");
+        for track in project.tracks.values_mut() {
+            if let Some(placement) = track.clips.get_mut(&id) {
+                placement.loop_config = yeban_model::project::LoopConfig {
+                    enabled,
+                    start_tick,
+                    end_tick,
+                };
+                return;
+            }
+        }
+        panic!("夹具身份 {ulid} 不在工程里");
+    }
+
+    /// 在选中摆放的同一轨上再插一条副本（换新身份），用于“整批拒绝”判据。
+    fn duplicate_region_card_placement(
+        project: &mut yeban_model::YebanProjectV1,
+        ulid: &str,
+        duration_ticks: u64,
+    ) -> String {
+        let id: yeban_model::EntityId = ulid.parse().expect("夹具身份必须合法");
+        let mut duplicate = None;
+        for track in project.tracks.values_mut() {
+            if let Some(placement) = track.clips.get(&id).cloned() {
+                let mut copy = placement;
+                copy.id = yeban_model::EntityId::new();
+                copy.start_tick = 0;
+                copy.duration_ticks = duration_ticks;
+                duplicate = Some(copy.id.to_canonical_string());
+                track.clips.insert(copy.id, copy);
+                break;
+            }
+        }
+        duplicate.expect("夹具身份必须能找到原摆放")
+    }
+
     /// ① 简报原数：4/4 下延长 15360 → 19200 tick，卡片必须从 16.0 拍跟到 20.0 拍
     /// （19200 / 3840 = 5 小节长，起点仍在第 1 小节）；标题是片段池里的名字。
     #[test]
@@ -52573,6 +52890,158 @@ mod clip_fade_carry_tests {
             .expect("夹具必须可读"),
             None,
             "减到 0 必须返回 None（清除），⛔ 不是 Some(0)"
+        );
+    }
+
+    /// T-FIX-2004312 ①：4 小节片段（15360 tick @4/4）点「前一半」⇒
+    /// Range(0, 7680)，op 层必须产出一条带正确区间的 `SetClipPlacementLoop`。
+    #[test]
+    fn gui_clip_loop_half_sets_two_bar_range_on_four_bar_clip() {
+        let (mut project, ulid) = region_card_fixture();
+        set_region_card_placement(&mut project, ulid.as_str(), 0, 15_360);
+        set_region_card_loop(&mut project, ulid.as_str(), false, 0, 0);
+        let edit = super::gui_clip_loop_half_edit(&project, ulid.as_str())
+            .expect("4 小节片段必须有合法前一半");
+        assert_eq!(
+            edit,
+            super::ClipLoopEdit::Range {
+                start_tick: 0,
+                end_tick: 7680
+            },
+            "7680 tick = 两小节 @960 tick/拍、4/4"
+        );
+        let ops = super::clip_loop_ops_for_many(&project, std::slice::from_ref(&ulid), edit)
+            .expect("合法 Range 必须产出 op");
+        assert_eq!(ops.len(), 1, "单选只产一条 op");
+        match &ops[0] {
+            Op::SetClipPlacementLoop {
+                old_loop_config,
+                new_loop_config,
+                ..
+            } => {
+                assert!(!old_loop_config.enabled, "旧配置是关闭");
+                assert!(new_loop_config.enabled, "Range 必须同时启用循环");
+                assert_eq!(new_loop_config.start_tick, 0);
+                assert_eq!(new_loop_config.end_tick, 7680);
+            }
+            other => panic!("必须是 SetClipPlacementLoop，实得 {other:?}"),
+        }
+    }
+
+    /// T-FIX-2004312 ②：开关路径 = 对现有区间先 Off 再 On，区间原样保留。
+    #[test]
+    fn gui_clip_loop_toggle_keeps_range_and_flips_enabled() {
+        let (mut project, ulid) = region_card_fixture();
+        set_region_card_placement(&mut project, ulid.as_str(), 0, 15_360);
+        set_region_card_loop(&mut project, ulid.as_str(), true, 0, 7680);
+        let off = super::gui_clip_loop_toggle_edit(&project, ulid.as_str()).expect("夹具必须可读");
+        assert_eq!(off, super::ClipLoopEdit::Off);
+        let ops = super::clip_loop_ops_for_many(&project, std::slice::from_ref(&ulid), off)
+            .expect("关闭循环必须产出 op");
+        match &ops[0] {
+            Op::SetClipPlacementLoop {
+                new_loop_config, ..
+            } => {
+                assert!(!new_loop_config.enabled, "Off 必须关掉 enabled");
+                assert_eq!(
+                    (new_loop_config.start_tick, new_loop_config.end_tick),
+                    (0, 7680),
+                    "Off 必须原样保留区间，便于再次打开"
+                );
+            }
+            other => panic!("必须是 SetClipPlacementLoop，实得 {other:?}"),
+        }
+        set_region_card_loop(&mut project, ulid.as_str(), false, 0, 7680);
+        let on = super::gui_clip_loop_toggle_edit(&project, ulid.as_str()).expect("夹具必须可读");
+        assert_eq!(on, super::ClipLoopEdit::On);
+        let ops = super::clip_loop_ops_for_many(&project, std::slice::from_ref(&ulid), on)
+            .expect("重新打开必须产出 op");
+        match &ops[0] {
+            Op::SetClipPlacementLoop {
+                new_loop_config, ..
+            } => assert!(new_loop_config.enabled, "On 必须打开 enabled"),
+            other => panic!("必须是 SetClipPlacementLoop，实得 {other:?}"),
+        }
+    }
+
+    /// T-FIX-2004312 ③：批里任何一条区间非法 ⇒ 整批 Err，⛔ 不提交半批。
+    #[test]
+    fn gui_clip_loop_invalid_range_rejects_whole_batch() {
+        let (mut project, ulid) = region_card_fixture();
+        set_region_card_placement(&mut project, ulid.as_str(), 0, 15_360);
+        set_region_card_loop(&mut project, ulid.as_str(), false, 0, 0);
+        let short = duplicate_region_card_placement(&mut project, ulid.as_str(), 3840);
+        let edit = super::ClipLoopEdit::Range {
+            start_tick: 0,
+            end_tick: 7680,
+        };
+        let error = super::clip_loop_ops_for_many(&project, &[ulid.clone(), short.clone()], edit)
+            .expect_err("第二条时值只有 3840，7680 区间必须被拒");
+        assert!(
+            error.contains(&short),
+            "错误必须点名越界片段，实得：{error}"
+        );
+        assert!(
+            error.contains("超出摆放时值"),
+            "必须是 op 层既有校验原话，实得：{error}"
+        );
+    }
+
+    /// T-FIX-2004312 ④：交付形态不是“模型里有 API”——检查器必须真有控件、
+    /// 真经 `ClipLoopEdit` -> `clip_loop_ops_for_many`，产品进程与无头装配都接线。
+    #[test]
+    fn gui_region_card_exposes_and_wires_clip_loop() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let left = std::fs::read_to_string(root.join("ui/left_panel.slint"))
+            .expect("left_panel.slint 必须可读");
+        assert!(
+            left.contains("callback region-loop-half()"),
+            "片段卡必须有循环「前一半」回调"
+        );
+        assert!(
+            left.contains("root.region-loop-step(\"start\", 960)"),
+            "片段卡必须把起点 + 按钮接到写入口"
+        );
+        assert!(
+            left.contains("root.region-loop-toggle()"),
+            "片段卡必须有循环开关按钮"
+        );
+        assert!(
+            left.contains("region-loop-state-label"),
+            "循环启用状态必须在界面可见"
+        );
+        let app = std::fs::read_to_string(root.join("ui/app.slint")).expect("app.slint 必须可读");
+        assert!(
+            app.contains("callback clip-loop-half()"),
+            "MainWindow 必须声明循环回调"
+        );
+        assert!(
+            app.contains("region-loop-half() => { root.clip-loop-half(); }"),
+            "MainWindow 必须把检查器循环入口转给宿主"
+        );
+        let host = std::fs::read_to_string(root.join("src/host.rs")).expect("host.rs 必须可读");
+        assert!(
+            host.contains("pub fn wire_clip_loop"),
+            "宿主必须提供循环接线函数"
+        );
+        assert!(
+            host.contains("ui.on_clip_loop_half"),
+            "宿主必须注册循环「前一半」回调"
+        );
+        assert!(
+            host.contains("apply_gui_clip_loop_edit"),
+            "三入口必须共用统一提交口"
+        );
+        let main = std::fs::read_to_string(root.join("src/main.rs")).expect("main.rs 必须可读");
+        assert!(
+            main.contains("host::wire_clip_loop(ui, undo)"),
+            "产品进程必须接上循环写入口"
+        );
+        let live = std::fs::read_to_string(root.join("src/live_surface.rs"))
+            .expect("live_surface 必须可读");
+        assert!(
+            live.contains("host::wire_clip_loop(&window, undo)"),
+            "无头装配必须与产品进程同链"
         );
     }
 

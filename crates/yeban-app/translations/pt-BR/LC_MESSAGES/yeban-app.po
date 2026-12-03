@@ -3354,3 +3354,20 @@ msgid "重命名工程失败的原因"
 msgstr "Motivo da falha ao renomear o projeto"
 msgid "已选：{}"
 msgstr "Selecionado: {}"
+msgid "循环区间 · 步进 960 tick"
+msgstr "Intervalo de loop · passos de 960 ticks"
+
+msgid "开启循环"
+msgstr "Ativar loop"
+
+msgid "关闭循环"
+msgstr "Desativar loop"
+
+msgid "前一半"
+msgstr "Primeira metade"
+
+msgid "起点"
+msgstr "Início"
+
+msgid "终点"
+msgstr "Fim"
