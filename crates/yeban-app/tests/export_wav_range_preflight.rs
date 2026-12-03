@@ -307,7 +307,7 @@ const RECEIPT_KEYS: [&str; 27] = [
     "auto_limiter_on",
     "limiter",
     "limiter_reductions",
-    "true_peak_dbfs",
+    "true_peak_dbtp",
     "headroom_db",
     "integrated_lufs",
     "loudness_range_lu",
@@ -481,8 +481,8 @@ fn cycle_range_exports_exact_frames_and_shows_the_result() {
         "GUI 循环产物必须与同起点直接导出的产物逐字节相同"
     );
     assert_eq!(
-        field_of(&receipt, "true_peak_dbfs"),
-        format!("{:.6}", direct.report.true_peak_dbfs.expect("真峰值")),
+        field_of(&receipt, "true_peak_dbtp"),
+        format!("{:.6}", direct.report.true_peak_dbtp.expect("真峰值")),
         "GUI 回执真峰值必须等于直接导出报告"
     );
 
@@ -588,8 +588,8 @@ fn selection_range_starts_at_the_selected_clip() {
         "GUI 选中片段产物必须与同起点直接导出的产物逐字节相同"
     );
     assert_eq!(
-        field_of(&receipt, "true_peak_dbfs"),
-        format!("{:.6}", direct.report.true_peak_dbfs.expect("真峰值")),
+        field_of(&receipt, "true_peak_dbtp"),
+        format!("{:.6}", direct.report.true_peak_dbtp.expect("真峰值")),
     );
     let result = ui.get_export_wav_result().to_string();
     assert_zh(&result, "范围：");
@@ -619,7 +619,7 @@ fn hot_loop_preflight_auto_engages_the_limiter() {
         WavExportOptions::resolve(&project, None, None, None, Some(expected_frames)),
     )
     .expect("直接导出对照");
-    let direct_peak = direct.true_peak_dbfs.expect("削波夹具必须测出真峰值");
+    let direct_peak = direct.true_peak_dbtp.expect("削波夹具必须测出真峰值");
     assert!(
         direct_peak > 0.0,
         "红对照：限制器关着直接导出必须是 >0 dBFS（{direct_peak}）"
@@ -663,7 +663,7 @@ fn hot_loop_preflight_auto_engages_the_limiter() {
         preflight_peak > -0.1,
         "预检真峰值必须超过 -0.1 dBFS（{preflight_peak}）"
     );
-    let final_peak: f32 = field_of(&receipt, "true_peak_dbfs")
+    let final_peak: f32 = field_of(&receipt, "true_peak_dbtp")
         .parse()
         .expect("最终真峰值必须是数");
     assert!(
