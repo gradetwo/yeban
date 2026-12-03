@@ -46,6 +46,18 @@ pub enum AlsExportError {
     Save(crate::save::SaveError),
 }
 
+impl AlsExportError {
+    /// T-FIX-1147：与 MCP 冻结错误码同词汇的稳定码（⛔ 不是 Rust 变体名）。
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            #[cfg(feature = "experimental-als-export")]
+            Self::Export(_) => "INVALID_PARAMETER_RANGE",
+            Self::Save(error) => crate::export_failure_code::save_error_code(error),
+        }
+    }
+}
+
 impl core::fmt::Display for AlsExportError {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {

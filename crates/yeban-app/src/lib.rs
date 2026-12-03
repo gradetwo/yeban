@@ -120,6 +120,7 @@ pub mod audio_slicer;
 #[path = "../../yeban-mcp/src/effect_params.rs"]
 pub mod effect_params;
 pub mod export_als;
+pub mod export_failure_code;
 pub mod export_logic;
 pub mod export_midi;
 pub mod export_wav;

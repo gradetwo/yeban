@@ -931,6 +931,25 @@ pub enum WavExportError {
     Plugin(String),
 }
 
+impl WavExportError {
+    /// T-FIX-1147：与 MCP 冻结错误码同词汇的稳定码（⛔ 不是 Rust 变体名）。
+    ///
+    /// `Cancelled` 不是失败：GUI 在失败臂之前用 `outcome=cancelled` 专用回执
+    /// 拦住它，⛔ 不落到这里；此臂只为穷尽性而存在，返回兜底码而不是伪装成
+    /// 某个具体失败。
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Render(_) | Self::Engine(_) => "RENDER_FAILED",
+            Self::Write(_) | Self::Io(_) => "IO_ERROR",
+            Self::Empty(_) | Self::Sfz(_) | Self::Loudness(_) | Self::Plugin(_) => {
+                "INVALID_PARAMETER_RANGE"
+            }
+            Self::Cancelled => crate::export_failure_code::UNMAPPED_EXPORT_CODE,
+        }
+    }
+}
+
 impl core::fmt::Display for WavExportError {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {

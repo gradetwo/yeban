@@ -19380,6 +19380,33 @@ fn module_error_fields_with_next(code: &str, message: &str, next: &str) -> Vec<S
     fields
 }
 
+/// T-FIX-1147：导出失败回执在人类可读文案之外一并带冻结 `code=`，
+/// 便于 GUI 与 MCP 跨侧比对与日志检索（既有 `error=` / `message=` 不变）。
+#[cfg_attr(
+    not(any(
+        feature = "experimental-als-export",
+        feature = "experimental-logic-export"
+    )),
+    allow(dead_code)
+)]
+fn export_error_fields(action: &str, code: &str, message: &str) -> Vec<String> {
+    let mut fields = module_error_fields(action, message);
+    fields.push(format!("code={code}"));
+    fields
+}
+
+/// 同上，保留结构化 `next=`：导出臂里已有下一步指引的调用点用它。
+fn export_error_fields_with_next(
+    action: &str,
+    code: &str,
+    message: &str,
+    next: &str,
+) -> Vec<String> {
+    let mut fields = module_error_fields_with_next(action, message, next);
+    fields.push(format!("code={code}"));
+    fields
+}
+
 /// WAV 导出失败的磁盘面下一步（`Write` / `Io` 与其余变体的既有文案，逐字保留）。
 const WAV_EXPORT_DISK_NEXT: &str =
     "检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。";
@@ -27486,8 +27513,9 @@ pub fn wire_module_actions_with_shared(
                             (
                                 module_receipt(
                                     "export-wav",
-                                    &module_error_fields_with_next(
+                                    &export_error_fields_with_next(
                                         "export-wav",
+                                        error.code(),
                                         &reason,
                                         export_wav_failure_next(&error),
                                     ),
@@ -27672,8 +27700,9 @@ pub fn wire_module_actions_with_shared(
                         Err(error) => (
                             module_receipt(
                                 "export-midi",
-                                &module_error_fields_with_next(
+                                &export_error_fields_with_next(
                                     "export-midi",
+                                    error.code(),
                                     &error.to_string(),
                                     "检查目标文件夹是否可写、文件是否被占用；换一个可写目录后重试。",
                                 ),
@@ -27776,7 +27805,7 @@ pub fn wire_module_actions_with_shared(
                     Err(error) => (
                         module_receipt(
                             "export-als",
-                            &module_error_fields("export-als", &error.to_string()),
+                            &export_error_fields("export-als", error.code(), &error.to_string()),
                         ),
                         false,
                         None,
@@ -27858,7 +27887,7 @@ pub fn wire_module_actions_with_shared(
                     Err(error) => (
                         module_receipt(
                             "export-logic",
-                            &module_error_fields("export-logic", &error.to_string()),
+                            &export_error_fields("export-logic", error.code(), &error.to_string()),
                         ),
                         false,
                         None,
@@ -49983,5 +50012,31 @@ mod demo_download_status_tests {
         assert!(receipt.contains("demo=A_B"), "{receipt}");
         assert!(!receipt.contains("demo=A:B"), "{receipt}");
         assert!(human.contains("A:B"), "{human}");
+    }
+}
+
+// ---- T-FIX-1147：导出失败回执带冻结 code ----
+#[cfg(test)]
+mod export_failure_code_receipt_tests {
+    /// 回执必须同时带 `outcome=error` / `error=` / `message=` 与冻结 `code=`；
+    /// `next=` 的调用点不丢结构化下一步。
+    #[test]
+    fn export_error_receipt_carries_frozen_code_without_losing_message() {
+        let fields = super::export_error_fields_with_next(
+            "export-midi",
+            "PROJECT_LOCKED",
+            "锁被占用",
+            "先关掉另一个窗口再导出。",
+        );
+        assert!(fields.contains(&"outcome=error".to_owned()));
+        assert!(fields.contains(&"error=export-midi".to_owned()));
+        assert!(fields.contains(&"message=\"锁被占用\"".to_owned()));
+        assert!(fields.contains(&"next=\"先关掉另一个窗口再导出。\"".to_owned()));
+        assert!(
+            fields.contains(&"code=PROJECT_LOCKED".to_owned()),
+            "回执必须带冻结 code: {fields:?}"
+        );
+        let plain = super::export_error_fields("export-logic", "IO_ERROR", "目录建不出来");
+        assert!(plain.contains(&"code=IO_ERROR".to_owned()));
     }
 }

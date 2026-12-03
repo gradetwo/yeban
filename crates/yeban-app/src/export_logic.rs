@@ -109,6 +109,17 @@ pub enum LogicExportError {
     Save(crate::save::SaveError),
 }
 
+impl LogicExportError {
+    /// T-FIX-1147：与 MCP 冻结错误码同词汇的稳定码（⛔ 不是 Rust 变体名）。
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Directory { .. } => "IO_ERROR",
+            Self::Save(error) => crate::export_failure_code::save_error_code(error),
+        }
+    }
+}
+
 impl core::fmt::Display for LogicExportError {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
