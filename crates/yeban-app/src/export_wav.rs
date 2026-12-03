@@ -981,18 +981,12 @@ impl WavExportError {
         match self {
             Self::Render(_) | Self::Engine(_) => "RENDER_FAILED",
             Self::Write(_) | Self::Io(_) => "IO_ERROR",
-<<<<<<< ours
+            Self::TargetExists { .. } => "CONFLICT",
             Self::Empty(_)
             | Self::Sfz(_)
             | Self::Loudness(_)
             | Self::Plugin(_)
             | Self::SampleRateMismatch { .. } => "INVALID_PARAMETER_RANGE",
-=======
-            Self::TargetExists { .. } => "CONFLICT",
-            Self::Empty(_) | Self::Sfz(_) | Self::Loudness(_) | Self::Plugin(_) => {
-                "INVALID_PARAMETER_RANGE"
-            }
->>>>>>> theirs
             Self::Cancelled => crate::export_failure_code::UNMAPPED_EXPORT_CODE,
         }
     }
@@ -1487,14 +1481,13 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     if wav_export_cancelled(cancel.as_ref()) {
         return Err(WavExportError::Cancelled);
     }
-<<<<<<< ours
     let project_rate = project.sample_rate().hz();
     if options.sample_rate != project_rate {
         return Err(WavExportError::SampleRateMismatch {
             requested: options.sample_rate,
             project: project_rate,
         });
-=======
+    }
     let path = target.path();
     if let WavWriteTarget::CreateNew(_) = target {
         match path.symlink_metadata() {
@@ -1511,7 +1504,6 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
                 )));
             }
         }
->>>>>>> theirs
     }
     let rendered = crate::render_core::render_project_f32_with_assets_under_cancellable(
         project,

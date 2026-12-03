@@ -8788,11 +8788,7 @@ fn exported_wav_line(
     let durability = exported_wav_durability_suffix(report.durability_warning.as_deref());
     format!(
         "exported-wav: path={} bytes={} frames={} sample_rate={} channels={} bits={} digest={} \
-<<<<<<< ours
-         source={}{sfz}{fallback}{silent} secondsSource={} projectEndSeconds={} from={}{durability}",
-=======
-         source={}{sfz}{silent} secondsSource={} projectEndSeconds={} overwritten={} from={}{durability}",
->>>>>>> theirs
+         source={}{sfz}{fallback}{silent} secondsSource={} projectEndSeconds={} overwritten={} from={}{durability}",
         report.path.display(),
         report.bytes,
         report.frames,
