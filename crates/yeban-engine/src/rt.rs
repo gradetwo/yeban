@@ -390,6 +390,9 @@ pub struct EngineStats {
     /// ⚠ 没有它，"到点触发恰好一次"这条判据没有牙齿：计数缺席时 `== 1` 与
     /// "重复触发"看起来一样。
     pub scene_launches_applied: u64,
+    /// ⭐ T-FIX-2004761（返工 T-FIX-822）：场景启动到量化点时**实际应用的行槽位
+    /// 数**（整行的槽位数；非逐轨数；与 [`EngineRuntime::scene_slots_applied`] 同源）。
+    pub scene_slots_applied: u64,
     /// 累计批量出队调用次数（结构性判据：应等于 `quanta`）。
     pub event_bulk_pops: u64,
     /// 累计上报的电平帧数。
@@ -3619,6 +3622,12 @@ pub struct EngineRuntime {
     pending_launch: Option<PendingSceneLaunch>,
     /// ⭐ 累计**真的生效**过的场景启动次数（缺席见证 ⇒ `==` 计数没有牙齿）。
     scene_launches_applied: u64,
+    /// ⭐ T-FIX-2004761（返工 T-FIX-822）：最近一次场景启动的 id（没有 ⇒
+    /// `None`，即未启动过场景；取消不重置）。
+    active_scene_id: Option<yeban_model::EntityId>,
+    /// ⭐ T-FIX-2004761：最近一次场景启动应用的**整行槽位数**（与
+    /// [`EngineStats::scene_slots_applied`] 同源；未启动过 ⇒ 0）。
+    scene_slots_applied: u64,
     events: EventReceiver,
     /// ⭐ **MIDI CC 的会话运行态**（任务单 `#107`）。
     ///
@@ -4629,6 +4638,8 @@ impl EngineRuntime {
             put!(clip_launch_end_frame, None);
             put!(pending_launch, None);
             put!(scene_launches_applied, 0);
+            put!(active_scene_id, None);
+            put!(scene_slots_applied, 0);
             put!(events, events);
             put!(control_change, ControlChangeState::new());
             put!(meters, meters);
@@ -5117,6 +5128,36 @@ impl EngineRuntime {
         self.scene_launches_applied
     }
 
+    /// ⭐ T-FIX-2004761（返工 T-FIX-822）：最近一次场景启动应用的**整行槽位数**
+    /// （与 [`EngineStats::scene_slots_applied`] 同源；未启动过 ⇒ 0）。
+    #[must_use]
+    pub const fn scene_slots_applied(&self) -> u64 {
+        self.scene_slots_applied
+    }
+
+    /// ⭐ T-FIX-2004761：最近一次场景启动的 id（未启动过 ⇒ `None`；取消不重置）。
+    #[must_use]
+    pub const fn active_scene_id(&self) -> Option<yeban_model::EntityId> {
+        self.active_scene_id
+    }
+
+    /// ⭐ T-FIX-2004761：最近一次场景启动的整行槽位（轨道 → 摆放；未启动过 ⇒ 空）。
+    /// 返回实时快照里那一份的**克隆**（控制面读数用；回调内不调用）。
+    #[must_use]
+    pub fn active_scene_slots(
+        &self,
+    ) -> std::collections::BTreeMap<yeban_model::EntityId, yeban_model::EntityId> {
+        match self.active_scene_id {
+            Some(scene_id) => self
+                .snapshot
+                .held()
+                .and_then(|current| current.scene_slots(&scene_id))
+                .cloned()
+                .unwrap_or_default(),
+            None => std::collections::BTreeMap::new(),
+        }
+    }
+
     /// 结束试听（幂等；不分配）。逐格激发的读数一并清掉（同一根第二分支）。
     pub fn end_audition(&mut self) {
         self.audition_active = false;
@@ -5392,6 +5433,7 @@ impl EngineRuntime {
             orphan_note_offs: self.orphan_note_offs,
             snapshot_switches: self.snapshot.switches(),
             scene_launches_applied: self.scene_launches_applied,
+            scene_slots_applied: self.scene_slots_applied,
             event_bulk_pops: self.event_bulk_pops,
             meter_frames: self.meter_frames,
             meter_bulk_publishes: self.meter_bulk_publishes,
@@ -6281,6 +6323,8 @@ impl EngineRuntime {
             meter_capacity_drops,
             pending_launch,
             scene_launches_applied,
+            active_scene_id,
+            scene_slots_applied,
             key_taps,
             key_tap_filled,
             ..
@@ -7808,6 +7852,18 @@ impl EngineRuntime {
                 if launch.start_transport && !transport.is_playing() {
                     transport.apply(crate::ring::TransportCommand::Play);
                 }
+                // ⭐ T-FIX-2004761（返工 T-FIX-822）：量化点应用场景行——把该场景整行
+                // 的 track×scene 槽位记为"当前行"（只记**状态**，不排音频：引擎仍按编排
+                // 调度；"听到 MIDI 跟随场景行"另需会话片段的音频调度设计）。
+                // 快照在本量子已武装（上面 `begin_block()` 取过）⇒ 这里再取一次仍是
+                // 同一份（同一量子第二次不返回 `None`）⇒ 不分配、不锁。
+                if let Some(scene_id) = launch.scene_id
+                    && let Some(current) = snapshot.begin_block()
+                    && let Some(slots) = current.scene_slots(&scene_id)
+                {
+                    *active_scene_id = Some(scene_id);
+                    *scene_slots_applied = slots.len() as u64;
+                }
                 *pending_launch = None;
                 *scene_launches_applied = scene_launches_applied.saturating_add(1);
             }
@@ -9052,6 +9108,88 @@ mod tests {
     // 整数减法＋一次比较（零分配/零锁/零 I-O [MUST-GATE-001]）。
     // ⭐ 四条判据**各自能独立变色**：① 到点生效 ② `Off` 立即（控制臂）③ 取消 ④ 恰好一次。
     // -----------------------------------------------------------------------
+
+    /// ⭐ T-FIX-2004761（返工 T-FIX-822）：场景启动到量化点时，**整行** track×scene
+    /// 槽位被应用（`active_scene_id` ＋ `scene_slots_applied` ＋ `active_scene_slots`
+    /// 三者一致；槽位值是**摆放**身份，T-FIX-2004298 的口径）。
+    ///
+    /// ⭐ 独立变色：删掉 `render_block` 里场景启动分支的槽位应用 ⇒ 槽位计数与
+    /// 当前行读数停在 0／空。只改 tempo 不改行 ⇒ 这一条会红。
+    #[test]
+    fn a_scene_launch_applies_the_whole_track_scene_row() {
+        let mut project = yeban_model::samples::filled_project();
+        let scene_id = *project.scenes.keys().next().expect("夹具必须有场景");
+        let mut slots = BTreeMap::new();
+        for track_id in project.display_track_ids().into_iter().take(3) {
+            if let Some(placement_id) = project
+                .tracks
+                .get(&track_id)
+                .and_then(|track| track.clips.keys().next().copied())
+            {
+                slots.insert(track_id, placement_id);
+            }
+        }
+        assert!(
+            !slots.is_empty(),
+            "夹具必须至少一条显示轨有摆放，否则本判据是空断言"
+        );
+        project.scenes.get_mut(&scene_id).expect("场景存在").slots = slots.clone();
+        project.validate().expect("槽位工程必须合法");
+        let snapshot = EngineSnapshot::from_project(&project, 1).expect("合法工程");
+        assert_eq!(
+            snapshot.scene_slots(&scene_id).map(BTreeMap::len),
+            Some(slots.len()),
+            "快照必须携带场景行槽位"
+        );
+        let mut rig = rig_with_snapshot(snapshot);
+        // ⭐ 起播：否则 `(running || start_transport)` 不放行，启动永不生效。
+        let _ = rig
+            .runtime
+            .transport
+            .apply(crate::ring::TransportCommand::Play);
+        assert!(rig.runtime.transport.is_playing(), "起播后走带必须在播放");
+        rig.runtime.queue_scene_launch(
+            Some(scene_id),
+            project.bpm + 9.0,
+            yeban_model::LaunchQuantization::Bar,
+            common_time(),
+        );
+        let mut output = [0.0f32; DEFAULT_BLOCK_FRAMES * 2];
+        rig.runtime.process_quantum(&mut output, 2);
+        assert_eq!(
+            rig.runtime.stats().scene_launches_applied,
+            0,
+            "Bar 量化档 ⇒ 第一块内不得生效"
+        );
+        assert_eq!(
+            rig.runtime.stats().scene_slots_applied,
+            0,
+            "未生效 ⇒ 不得应用任何行槽位"
+        );
+        assert_eq!(rig.runtime.active_scene_id(), None);
+        let used = run_until_launch(&mut rig, 2_000);
+        assert!(used > 1, "Bar 量化档不应在第一个量子就生效");
+        assert!(
+            used < 2_000,
+            "一小节（120 bpm、48 kHz ⇒ 96 000 帧 ≈ 750 块）内必须生效"
+        );
+        assert_eq!(
+            rig.runtime.stats().scene_launches_applied,
+            1,
+            "启动恰好一次"
+        );
+        assert_eq!(
+            rig.runtime.stats().scene_slots_applied,
+            slots.len() as u64,
+            "整行槽位必须在量化点一次应用"
+        );
+        assert_eq!(rig.runtime.active_scene_id(), Some(scene_id));
+        assert_eq!(
+            rig.runtime.active_scene_slots(),
+            slots,
+            "当前行读数必须是该场景的整行槽位"
+        );
+    }
 
     /// 4/4 拍（测试用的拍号；引擎的快照里没有拍号 ⇒ 由控制面给）。
     fn common_time() -> yeban_model::TimeSignature {

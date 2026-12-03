@@ -671,6 +671,13 @@ pub struct EngineSnapshot {
     /// 实时侧只读它、不构造它：tick → 样本的换算、`probability` 触发判定、
     /// 力度/音量增益全部在**控制线程**算完（见 [`crate::synth`] 模块文档 §1）。
     schedules: BTreeMap<EntityId, NoteSchedule>,
+    /// ⭐ T-FIX-2004761（返工 T-FIX-822）：每个场景的 **track×scene 槽位**
+    /// （场景 id → 轨道 id → 摆放身份）。
+    ///
+    /// 场景启动到量化点时，实时侧按 `scene_id` 在这里查整行槽位；⛔ 不在回调里
+    /// 分配 / 反查工程。空表 = 旧快照没有槽位来源（行为与接线前相同）。
+    /// 槽位值是**摆放**身份（T-FIX-2004298 的口径；原 T-FIX-822 是片段池身份）。
+    scene_slots: BTreeMap<EntityId, BTreeMap<EntityId, EntityId>>,
     /// 每轨的**音色参数**（四极低通的三个旋钮）[ARCH-DSP-001, ROAD-M2-006]。
     ///
     /// ⚠ **引擎侧临时形状**：`yeban-model` 还没有"乐器参数 → 音频线程"的投影，
@@ -1087,6 +1094,13 @@ impl EngineSnapshot {
             snapshot
                 .with_lane_chains(lane_chains, &project.routing_graph)
                 .with_schedules(schedules, dropped)
+                .with_scene_slots(
+                    project
+                        .scenes
+                        .iter()
+                        .map(|(id, scene)| (*id, scene.slots.clone()))
+                        .collect(),
+                )
                 .with_tones(tones)
                 .with_inserts(inserts)
                 .with_drums(drums)
@@ -1155,6 +1169,7 @@ impl EngineSnapshot {
             master,
             tracks,
             schedules: BTreeMap::new(),
+            scene_slots: BTreeMap::new(),
             tones: BTreeMap::new(),
             inserts: BTreeMap::new(),
             drums: BTreeMap::new(),
@@ -1211,6 +1226,23 @@ impl EngineSnapshot {
             })
             .collect();
         self
+    }
+
+    /// ⭐ T-FIX-2004761（返工 T-FIX-822）：附上场景行的 track×scene 槽位表
+    /// （构造期允许分配）。
+    #[must_use]
+    pub fn with_scene_slots(
+        mut self,
+        scene_slots: BTreeMap<EntityId, BTreeMap<EntityId, EntityId>>,
+    ) -> Self {
+        self.scene_slots = scene_slots;
+        self
+    }
+
+    /// 取某个场景的整行槽位；场景不存在 / 没有槽位 ⇒ `None`。
+    #[must_use]
+    pub fn scene_slots(&self, scene_id: &EntityId) -> Option<&BTreeMap<EntityId, EntityId>> {
+        self.scene_slots.get(scene_id)
     }
 
     /// ⭐ **附上每轨的 lane 组表**（逐件处理，期 5；见 [`Self::lane_chains`]）。

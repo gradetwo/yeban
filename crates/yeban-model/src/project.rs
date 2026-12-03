@@ -3094,6 +3094,11 @@ impl YebanProjectV1 {
             .tracks
             .remove(id)
             .ok_or(ModelError::TrackNotFound { id: *id })?;
+        // ⭐ T-FIX-2004761（返工 T-FIX-822）：删除轨就是删掉它在每个场景行里的
+        // 槽位：留着指向已删轨的槽位会让下一次 `validate()` 拒收整份文档。
+        for scene in self.scenes.values_mut() {
+            scene.slots.remove(id);
+        }
         self.normalize_track_order();
         Ok(removed)
     }
@@ -3215,9 +3220,23 @@ impl YebanProjectV1 {
     ///
     /// 片段不存在 → [`ModelError::ClipNotFound`]。
     pub fn remove_clip(&mut self, id: &EntityId) -> Result<ClipPoolEntry, ModelError> {
-        self.clip_pool
+        let removed = self
+            .clip_pool
             .remove(id)
-            .ok_or(ModelError::ClipNotFound { id: *id })
+            .ok_or(ModelError::ClipNotFound { id: *id })?;
+        // ⭐ T-FIX-2004761（返工 T-FIX-822）：从片段池删一条 = 所有槽位里对它的
+        // 引用一起清掉（同 `remove_track` 的删除即清理口径），否则槽位会悬空。
+        // 槽位值是**摆放**身份：按槽位的轨查摆放，再看它指向的片段池条目；
+        // 摆放已悬空的槽位不在这里修（那是既有的悬空，本单不偷偷扩大口径）。
+        for scene in self.scenes.values_mut() {
+            scene.slots.retain(|track_id, placement_id| {
+                self.tracks
+                    .get(track_id)
+                    .and_then(|track| track.clips.get(placement_id))
+                    .is_none_or(|placement| placement.clip_id != *id)
+            });
+        }
+        Ok(removed)
     }
 
     /// 可变访问片段池条目。

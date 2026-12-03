@@ -154,6 +154,9 @@ pub struct EngineStatsMirror {
     snapshot_switches: AtomicU64,
     /// ⭐ 量化场景启动的生效次数（与 `rt.rs` 的 `EngineStats::scene_launches_applied` 同源）。
     scene_launches_applied: AtomicU64,
+    /// ⭐ T-FIX-2004761（返工 T-FIX-822）：场景启动应用的行槽位数（与 `rt.rs` 的
+    /// `EngineStats::scene_slots_applied` 同源）。
+    scene_slots_applied: AtomicU64,
     event_bulk_pops: AtomicU64,
     meter_frames: AtomicU64,
     meter_bulk_publishes: AtomicU64,
@@ -259,6 +262,7 @@ impl EngineStatsMirror {
             orphan_note_offs: AtomicU64::new(0),
             snapshot_switches: AtomicU64::new(0),
             scene_launches_applied: AtomicU64::new(0),
+            scene_slots_applied: AtomicU64::new(0),
             event_bulk_pops: AtomicU64::new(0),
             meter_frames: AtomicU64::new(0),
             meter_bulk_publishes: AtomicU64::new(0),
@@ -358,6 +362,8 @@ impl EngineStatsMirror {
             .store(stats.snapshot_switches, Ordering::Relaxed);
         self.scene_launches_applied
             .store(stats.scene_launches_applied, Ordering::Relaxed);
+        self.scene_slots_applied
+            .store(stats.scene_slots_applied, Ordering::Relaxed);
         self.event_bulk_pops
             .store(stats.event_bulk_pops, Ordering::Relaxed);
         self.meter_frames
@@ -534,6 +540,7 @@ impl EngineStatsMirror {
             orphan_note_offs: self.orphan_note_offs.load(Ordering::Relaxed),
             snapshot_switches: self.snapshot_switches.load(Ordering::Relaxed),
             scene_launches_applied: self.scene_launches_applied.load(Ordering::Relaxed),
+            scene_slots_applied: self.scene_slots_applied.load(Ordering::Relaxed),
             event_bulk_pops: self.event_bulk_pops.load(Ordering::Relaxed),
             meter_frames: self.meter_frames.load(Ordering::Relaxed),
             meter_bulk_publishes: self.meter_bulk_publishes.load(Ordering::Relaxed),
@@ -637,7 +644,7 @@ impl Default for EngineStatsMirror {
 }
 
 impl core::fmt::Debug for EngineStatsMirror {
-    /// 打印**读出来**的那一份读数（不是 63 个原子量的内部状态）。
+    /// 打印**读出来**的那一份读数（不是 84 个原子量的内部状态）。
     ///
     /// 这个数是**机械读数**（`sed -n '/^pub struct EngineStatsMirror {/,/^}/p'` 里
     /// `Atomic` 字段的行数），与 `EngineStats` 的字段数一一对应（一个字段一个原子量）。
@@ -668,6 +675,7 @@ mod tests {
             orphan_note_offs: 61,
             snapshot_switches: 3,
             scene_launches_applied: 62,
+            scene_slots_applied: 72,
             event_bulk_pops: 4,
             meter_frames: 5,
             meter_bulk_publishes: 6,
@@ -863,7 +871,7 @@ mod tests {
     /// 判据：镜像的手写 `Debug` 必须打印**读出来的那一份读数**，不是常量。
     ///
     /// `EngineStatsMirror` 的 `Debug` 是手写的：它刻意只打印 `stats: <读出来的 EngineStats>`，
-    /// 而不是 63 个原子量的内部状态。人工排障读到的就是这份文本 ⇒ 结构体名、字段名、
+    /// 而不是 84 个原子量的内部状态。人工排障读到的就是这份文本 ⇒ 结构体名、字段名、
     /// **且"里面真的是读数"**三者都是契约。
     ///
     /// **量什么**：`format!("{mirror:?}")` 的文本（单位：字符）。

@@ -3889,6 +3889,16 @@ impl Op {
                 ..
             } => {
                 doc.track_mut(track_id)?.clips.remove(placement_id);
+                // ⭐ T-FIX-2004761（返工 T-FIX-822，删摆放级联）：删掉一个摆放，
+                // 也删掉各场景行里指向它的槽位（同删轨 / 删片段的删除即清理口径），
+                // 否则槽位悬空，下一次 `validate()` 拒收整份文档。
+                // 撤销（`AddClipPlacement`）只恢复摆放本体、不恢复槽位，与
+                // `remove_track` / `remove_clip` 的既有口径一致。
+                for scene in doc.scenes.values_mut() {
+                    if scene.slots.get(track_id) == Some(placement_id) {
+                        scene.slots.remove(track_id);
+                    }
+                }
                 Ok(())
             }
             // 只写那**一个**长度字段：⛔ 不碰 `id` / `clip_id` / `start_tick` / `muted` /
