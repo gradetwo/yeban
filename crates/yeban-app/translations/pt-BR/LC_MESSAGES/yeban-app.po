@@ -1554,8 +1554,6 @@ msgstr "Painel do gráfico de versões"
 msgid "编曲时光机 · 版本 DAG"
 msgstr "Máquina do tempo do arranjo · DAG de versões"
 
-msgid "分支 {} · 可撤销 {} 步 · 已撤销 {} 步 · 提交 {} 条"
-msgstr "Branch {} · {} passos desfazíveis · {} passos desfeitos · {} commits"
 
 msgid "关闭时光机"
 msgstr "Fechar a máquina do tempo"
@@ -2851,8 +2849,6 @@ msgstr "Ignorado"
 msgid "已启用"
 msgstr "Ativo"
 
-msgid "Songmap A/B"
-msgstr "Songmap A/B"
 
 msgid "小节 / 拍"
 msgstr "Compasso / Tempo"
@@ -3361,8 +3357,6 @@ msgstr "Desativado"
 msgid "演示读取警告"
 msgstr "Aviso de carregamento da demo"
 
-msgid "中文"
-msgstr "Chinês"
 
 msgid "禁用"
 msgstr "Desativar"

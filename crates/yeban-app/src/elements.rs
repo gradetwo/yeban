@@ -5289,7 +5289,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 /// `console/asset_pool_panel.slint`（15 号）是**任务单 `#133`** 加的素材池面板：
 /// 独立组件（住在 `MixerConsole` 里，Tab 1 才可见）⇒ 默认帧像素不变。它与上面
 /// 那一族同一条纪律：UI 加一个文件就必须在清单里显式改。
-pub const SLINT_MANIFEST: [&str; 49] = [
+pub const SLINT_MANIFEST: [&str; 50] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -5363,6 +5363,7 @@ pub const SLINT_MANIFEST: [&str; 49] = [
     // `elements::tests` 判据在尖端上正是这样红的（见 `slint_manifest_matches_adr_0001_d2`
     // 与 `slint_accessible_ids_and_registry_cover_each_other`）。
     "dialogs/preset_library.slint",
+    "dialogs/rename_project_dialog.slint",
     // 插件与 ARA 面板（T-FIX-83）：隐藏模态，默认关闭 ⇒ 金帧不变。
     "dialogs/plugin_panel.slint",
     // Hub #711：OTCP 音高校正 / 自动相位对齐两框（隐藏模态，默认关闭 ⇒ 金帧不变）。

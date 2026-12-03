@@ -1554,8 +1554,6 @@ msgstr "Version Graph Panel"
 msgid "编曲时光机 · 版本 DAG"
 msgstr "Arrangement Time Machine · Version DAG"
 
-msgid "分支 {} · 可撤销 {} 步 · 已撤销 {} 步 · 提交 {} 条"
-msgstr "Branch {} · {} Steps Undoable · {} Steps Undone · {} Commits"
 
 msgid "关闭时光机"
 msgstr "Close Time Machine"
@@ -2857,8 +2855,6 @@ msgstr "Bypassed"
 msgid "已启用"
 msgstr "Active"
 
-msgid "Songmap A/B"
-msgstr "Songmap A/B"
 
 msgid "小节 / 拍"
 msgstr "Bar / Beat"
@@ -3361,8 +3357,6 @@ msgstr "Disabled"
 msgid "演示读取警告"
 msgstr "Demo load warning"
 
-msgid "中文"
-msgstr "Chinese"
 
 msgid "禁用"
 msgstr "Disable"

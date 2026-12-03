@@ -1554,8 +1554,6 @@ msgstr "Panneau du graphe des versions"
 msgid "编曲时光机 · 版本 DAG"
 msgstr "Machine à remonter le temps · DAG des versions"
 
-msgid "分支 {} · 可撤销 {} 步 · 已撤销 {} 步 · 提交 {} 条"
-msgstr "Branche {} · {} étapes annulables · {} étapes annulées · {} commits"
 
 msgid "关闭时光机"
 msgstr "Fermer la machine à remonter le temps"
@@ -2851,8 +2849,6 @@ msgstr "Contourné"
 msgid "已启用"
 msgstr "Actif"
 
-msgid "Songmap A/B"
-msgstr "Songmap A/B"
 
 msgid "小节 / 拍"
 msgstr "Mesure / Temps"
@@ -3361,8 +3357,6 @@ msgstr "Désactivé"
 msgid "演示读取警告"
 msgstr "Avertissement de chargement de la démo"
 
-msgid "中文"
-msgstr "Chinois"
 
 msgid "禁用"
 msgstr "Désactiver"

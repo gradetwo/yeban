@@ -1554,8 +1554,6 @@ msgstr "バージョングラフパネル"
 msgid "编曲时光机 · 版本 DAG"
 msgstr "アレンジタイムマシン・バージョンDAG"
 
-msgid "分支 {} · 可撤销 {} 步 · 已撤销 {} 步 · 提交 {} 条"
-msgstr "ブランチ{}・取り消し可能{}ステップ・取り消し済み{}ステップ・コミット{}件"
 
 msgid "关闭时光机"
 msgstr "タイムマシンを閉じる"
@@ -2851,8 +2849,6 @@ msgstr "バイパス中"
 msgid "已启用"
 msgstr "有効"
 
-msgid "Songmap A/B"
-msgstr "Songmap A/B"
 
 msgid "小节 / 拍"
 msgstr "小節 / 拍"
@@ -3361,8 +3357,6 @@ msgstr "無効"
 msgid "演示读取警告"
 msgstr "デモ読み込み警告"
 
-msgid "中文"
-msgstr "中国語"
 
 msgid "禁用"
 msgstr "無効化"
