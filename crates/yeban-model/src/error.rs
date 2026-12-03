@@ -229,15 +229,6 @@ pub enum ModelError {
         supported: u32,
     },
 
-    /// 文档 schema 版本低于本读取器支持的下界（0 / 伪造旧文件不得进入反序列化）。
-    #[error("document schema_version {found} is below the minimum supported {required}")]
-    SchemaVersionTooOld {
-        /// 文档声明的 schema 版本。
-        found: u32,
-        /// 本读取器支持的最低版本。
-        required: u32,
-    },
-
     /// 文档 schema 版本低于 `min_reader_version`，读取器太旧。
     #[error("document requires reader >= {required}, this reader is {actual}")]
     ReaderTooOld {

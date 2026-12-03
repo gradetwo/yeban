@@ -8879,22 +8879,3 @@ mod schema_lower_bound_tests {
     }
 }
 
-#[cfg(test)]
-mod schema_lower_bound_tests {
-    use super::*;
-    #[test]
-    fn schema_version_zero_is_rejected_by_check_readable() {
-        let project = YebanProjectV1 {
-            schema_version: 0,
-            ..Default::default()
-        };
-        assert_eq!(
-            project.check_readable(),
-            Err(ModelError::SchemaVersionTooOld {
-                found: 0,
-                required: MIN_SCHEMA_VERSION
-            }),
-            "schema_version=0 不得过版本门"
-        );
-    }
-}
