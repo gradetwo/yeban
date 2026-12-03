@@ -4099,6 +4099,7 @@ mod tests {
         let target = AutomationTarget::MidiCc {
             track_id,
             controller: 11,
+            channel: None,
         };
         let low = point(1, 0, -20.0);
         let high = point(2, 960, 200.0);
@@ -4164,6 +4165,7 @@ mod tests {
         let target = AutomationTarget::MidiCc {
             track_id,
             controller: 200,
+            channel: None,
         };
         let only = point(3, 0, 100.0);
         let mut points = std::collections::BTreeMap::new();
@@ -4229,6 +4231,7 @@ mod tests {
         let target = AutomationTarget::MidiCc {
             track_id,
             controller: 1,
+            channel: None,
         };
         let only = point(4, 0, 10.0);
         let mut points = std::collections::BTreeMap::new();

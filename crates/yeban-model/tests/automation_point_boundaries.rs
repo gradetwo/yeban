@@ -313,6 +313,7 @@ fn out_of_range_targets_and_non_finite_values_are_refused_before_any_write() {
             AutomationTarget::MidiCc {
                 track_id,
                 controller: 200,
+                channel: None,
             },
             "CC 越界",
         ),
@@ -391,6 +392,7 @@ fn out_of_range_targets_and_non_finite_values_are_refused_before_any_write() {
             AutomationTarget::MidiCc {
                 track_id,
                 controller: 127,
+                channel: None,
             },
             127.0,
         ),

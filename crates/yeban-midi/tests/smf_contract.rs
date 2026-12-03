@@ -1875,6 +1875,7 @@ fn readable_midi_cc_lanes_are_written_back_verbatim() {
             target: AutomationTarget::MidiCc {
                 track_id,
                 controller,
+                channel: None,
             },
             points: lane_points,
             read_enabled,
@@ -1887,6 +1888,7 @@ fn readable_midi_cc_lanes_are_written_back_verbatim() {
         AutomationTarget::MidiCc {
             track_id,
             controller: 1,
+            channel: None,
         },
         lane(1, &[(480, 50.0)], true),
     );
@@ -1894,6 +1896,7 @@ fn readable_midi_cc_lanes_are_written_back_verbatim() {
         AutomationTarget::MidiCc {
             track_id,
             controller: 11,
+            channel: None,
         },
         lane(11, &[(960, 90.0)], true),
     );
@@ -1901,6 +1904,7 @@ fn readable_midi_cc_lanes_are_written_back_verbatim() {
         AutomationTarget::MidiCc {
             track_id,
             controller: 64,
+            channel: None,
         },
         lane(64, &[(0, 127.0), (1920, 0.0)], true),
     );
@@ -1909,6 +1913,7 @@ fn readable_midi_cc_lanes_are_written_back_verbatim() {
         AutomationTarget::MidiCc {
             track_id,
             controller: 2,
+            channel: None,
         },
         lane(2, &[(0, 100.0)], false),
     );

@@ -769,6 +769,7 @@ impl AutomationKind {
             Self::MidiCc { controller } => AutomationTarget::MidiCc {
                 track_id,
                 controller,
+                channel: None,
             },
         }
     }

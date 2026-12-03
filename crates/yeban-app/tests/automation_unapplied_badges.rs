@@ -246,6 +246,7 @@ fn build_matrix_project() -> YebanProjectV1 {
         AutomationTarget::MidiCc {
             track_id: track,
             controller: 7,
+            channel: None,
         },
         64.0,
         true,
@@ -338,6 +339,7 @@ fn unapplied_flags_match_the_breakdown_per_category() {
             AutomationTarget::MidiCc {
                 track_id: track,
                 controller: 7,
+                channel: None,
             },
         )
         .unapplied,

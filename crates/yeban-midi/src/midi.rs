@@ -80,6 +80,11 @@ pub const DEFAULT_PPQ: u16 = 960;
 pub struct ExportControlChange {
     /// 绝对 tick。
     pub tick: u64,
+    /// MIDI 通道（0..=15）。
+    ///
+    /// T-FIX-2003178：`MidiCc` 泳道自带通道；音量/声相泳道没有通道字段，
+    /// 由映射层填本轨的 `channel`。编码器⛔ 不再统一套一个轨道通道。
+    pub channel: u8,
     /// 控制器号（0..=127）。
     pub controller: u8,
     /// 控制器值（0..=127）。
@@ -100,8 +105,9 @@ pub struct MidiExportTrack {
     /// ⭐ ADR-0015 D3/D4：控制器事件（CC 7 音量 / CC 10 声相由泳道换算而来；
     /// 其余控制器由 `MidiCc` 泳道原样写回）。
     ///
-    /// 通道取本轨的 `channel`；空表 ⇒ **一个 CC 事件都不写** ⇒ 没有自动化泳道的工程
-    /// 导出字节与改动前逐位相同。
+    /// 每条事件自带 `channel`（`MidiCc` 泳道按目标通道；音量/声相泳道按本轨
+    /// `channel`）；空表 ⇒ **一个 CC 事件都不写** ⇒ 没有自动化泳道的工程导出字节
+    /// 与改动前逐位相同。
     pub control_changes: Vec<ExportControlChange>,
     /// ⭐ 第五份报告 C-2：本轨弯音范围（半音，2..=24）。
     ///
@@ -708,12 +714,12 @@ fn validate_note(note: &MidiNote, channel: u8) -> Result<(), MidiError> {
 /// 把一条轨道的音符展开成规范化事件。
 fn track_events(track: &MidiExportTrack) -> Result<Vec<RawEvent>, MidiError> {
     let mut events = Vec::with_capacity(track.notes.len() * 3 + track.control_changes.len());
-    // ⭐ ADR-0015 D3：控制器事件写在**本轨通道**上（自动化泳道属于音轨，MIDI 的通道 CC
-    // 属于通道 —— 一轨一通道 ⇒ 没有第二个通道可选）。`u4::new` / `u7::new` 都是**掩码**，
-    // 越界会静默回绕 ⇒ 先响亮拒绝（同 `InvalidPpq` 的理由）。
+    // ⭐ ADR-0015 D3 / T-FIX-2003178：控制器事件写在**各自记录的通道**上
+    // （`MidiCc` 泳道可能来自不同于音符的多通道 SMF）。`u4::new` / `u7::new` 都是
+    // **掩码**，越界会静默回绕 ⇒ 先响亮拒绝（同 `InvalidPpq` 的理由）。
     for cc in &track.control_changes {
-        if track.channel > 15 {
-            return Err(MidiError::ChannelOutOfRange(track.channel));
+        if cc.channel > 15 {
+            return Err(MidiError::ChannelOutOfRange(cc.channel));
         }
         if cc.controller > 127 || cc.value > 127 {
             return Err(MidiError::ControlByteOutOfRange {
@@ -723,7 +729,7 @@ fn track_events(track: &MidiExportTrack) -> Result<Vec<RawEvent>, MidiError> {
         }
         events.push(RawEvent::ControlChange {
             tick: cc.tick,
-            channel: track.channel,
+            channel: cc.channel,
             controller: cc.controller,
             value: cc.value,
         });
@@ -3753,6 +3759,7 @@ mod tests {
                     notes: vec![starting],
                     control_changes: vec![ExportControlChange {
                         tick: 480,
+                        channel: 0,
                         controller: 7,
                         value: 100,
                     }],

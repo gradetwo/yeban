@@ -266,6 +266,7 @@ fn add_zero_cc1_lane(project: &mut YebanProjectV1) {
     let target = AutomationTarget::MidiCc {
         track_id: lead,
         controller: 1,
+        channel: None,
     };
     let point_id = EntityId::new();
     let mut points = std::collections::BTreeMap::new();

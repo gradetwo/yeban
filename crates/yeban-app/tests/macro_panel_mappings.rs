@@ -109,6 +109,7 @@ fn every_automation_target_has_a_stable_display_name() {
             AutomationTarget::MidiCc {
                 track_id: track,
                 controller: 74,
+                channel: None,
             },
             "CC 74",
         ),

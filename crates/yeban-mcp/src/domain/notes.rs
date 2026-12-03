@@ -3409,6 +3409,7 @@ impl LaneTargetSpec {
             LaneKind::MidiCc => AutomationTarget::MidiCc {
                 track_id,
                 controller: self.controller,
+                channel: None,
             },
         }
     }

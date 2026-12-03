@@ -671,6 +671,15 @@ pub enum AutomationTarget {
         track_id: EntityId,
         /// 控制器号（`0..=127`）。
         controller: u8,
+        /// MIDI 通道（`0..=15`）；`None` = 旧文档缺省，导出时沿用本轨通道。
+        ///
+        /// T-FIX-2003178：同一控制器在不同通道上是不同的事实。旧模型只有
+        /// `(track, controller)` ⇒ 导入按首通道胜出、导出统一写首音符通道，
+        /// 多通道 SMF 的踏板/表情会静默作用到错误通道。旧文档没有这个键 ⇒
+        /// 读作 `None`，导出仍按本轨通道（与修前字节相同）；新导入总是写
+        /// `Some(原通道)`，并落进目标身份里。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        channel: Option<u8>,
     },
 }
 
@@ -8856,6 +8865,38 @@ mod tests {
             "默认工程必须把当前构建标识写进 writer_version"
         );
         eprintln!("WRITER-VERSION={DEFAULT_WRITER_VERSION}");
+    }
+
+    /// T-FIX-2003178：旧文档没有 `MidiCc.channel` ⇒ `None`（导出沿用本轨通道），
+    /// 且写回时⛔ 不给旧目标补 `channel` 键，旧文档逐字节不变。
+    #[test]
+    fn legacy_midi_cc_target_defaults_to_none_and_stays_out_of_the_document() {
+        let track_id = "01J8ZQ000000000000000000B1";
+        let legacy = serde_json::json!({
+            "MidiCc": { "track_id": track_id, "controller": 64 }
+        });
+        let target: AutomationTarget = serde_json::from_value(legacy).expect("旧目标必须能读");
+        match target {
+            AutomationTarget::MidiCc { channel, .. } => assert_eq!(channel, None),
+            other => panic!("实得 {other:?}"),
+        }
+        let written = serde_json::to_value(target).expect("序列化");
+        assert_eq!(
+            written,
+            serde_json::json!({
+                "MidiCc": { "track_id": track_id, "controller": 64 }
+            }),
+            "旧文档写回必须没有 channel 键"
+        );
+
+        let explicit: AutomationTarget = serde_json::from_value(serde_json::json!({
+            "MidiCc": { "track_id": track_id, "controller": 64, "channel": 3 }
+        }))
+        .expect("显式通道必须能读");
+        match explicit {
+            AutomationTarget::MidiCc { channel, .. } => assert_eq!(channel, Some(3)),
+            other => panic!("实得 {other:?}"),
+        }
     }
 }
 

@@ -528,6 +528,7 @@ pub fn parse_target(
         LaneKind::MidiCc => AutomationTarget::MidiCc {
             track_id: call_track,
             controller,
+            channel: None,
         },
     };
     let label = extension_pure::target_label(
@@ -1472,8 +1473,10 @@ fn lane_handle(target: &AutomationTarget) -> Value {
         AutomationTarget::MidiCc {
             track_id,
             controller,
+            channel,
         } => serde_json::json!({
-            "kind": "midiCc", "trackId": track_id.to_string(), "controller": controller
+            "kind": "midiCc", "trackId": track_id.to_string(), "controller": controller,
+            "channel": channel
         }),
     }
 }

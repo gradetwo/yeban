@@ -725,33 +725,44 @@ pub fn control_change_skips(
 ///
 /// 顺序按 `(tick, 控制器号)` 稳定排好，再由编码器按内容全序落盘 ⇒ 同一工程两次导出
 /// 字节相同 [MODEL-AST-003]。
-fn track_control_changes(track: &TrackV3) -> Vec<ExportControlChange> {
+fn track_control_changes(track: &TrackV3, track_channel: u8) -> Vec<ExportControlChange> {
     let mut events: Vec<ExportControlChange> = track
         .automation_lanes
         .values()
         .filter(|lane| lane.read_enabled)
         .flat_map(|lane| {
-            let Some(controller) = cc_lane_controller(lane.target) else {
-                return Vec::new();
-            };
-            let convert: fn(f32) -> u8 = match lane.target {
-                AutomationTarget::TrackVolume { .. } => decibels_to_cc7,
-                AutomationTarget::TrackPan { .. } => pan_to_cc10,
-                AutomationTarget::MidiCc { .. } => cc_lane_value,
-                // `cc_lane_controller` 已把其余目标滤掉，到这里不会再命中。
+            let (channel, controller, convert): (u8, u8, fn(f32) -> u8) = match lane.target {
+                AutomationTarget::TrackVolume { .. } => (
+                    track_channel,
+                    crate::import::CC_CHANNEL_VOLUME,
+                    decibels_to_cc7,
+                ),
+                AutomationTarget::TrackPan { .. } => {
+                    (track_channel, crate::import::CC_PAN, pan_to_cc10)
+                }
+                // ⭐ ADR-0015 D4 / T-FIX-2003178：`MidiCc` 泳道原样写回同号控制器与
+                // **自己的通道**（CC 7 / CC 10 不走这里 —— 它们只活在音量/声相泳道里，
+                // ⛔ 不双写）。旧工程缺 `channel` ⇒ 读作 0，行为与改动前一致。
+                AutomationTarget::MidiCc {
+                    controller,
+                    channel,
+                    ..
+                } => (channel.unwrap_or(track_channel), controller, cc_lane_value),
+                // 其余目标（发送增益 / 设备参数 / 宏）在 SMF 里没有对应的控制器号 ⇒ 不写。
                 _ => return Vec::new(),
             };
             lane.points
                 .values()
                 .map(move |point| ExportControlChange {
                     tick: point.tick,
+                    channel,
                     controller,
                     value: convert(point.value),
                 })
                 .collect::<Vec<_>>()
         })
         .collect();
-    events.sort_by_key(|event| (event.tick, event.controller, event.value));
+    events.sort_by_key(|event| (event.tick, event.channel, event.controller, event.value));
     events
 }
 
@@ -887,7 +898,7 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
             name: track.name.clone(),
             channel,
             notes,
-            control_changes: track_control_changes(track),
+            control_changes: track_control_changes(track, channel),
             bend_range_semitones,
         });
     }
@@ -2920,22 +2931,25 @@ mod tests {
     /// 在 SMF 里没有对应控制器号 ⇒ 一个字都不写。写出顺序按 `(tick, 控制器号)`。
     #[test]
     fn only_readable_volume_and_pan_lanes_become_control_changes() {
-        let events = track_control_changes(&lane_track(true));
+        let events = track_control_changes(&lane_track(true), 0);
         assert_eq!(
             events,
             vec![
                 ExportControlChange {
                     tick: 0,
+                    channel: 0,
                     controller: crate::import::CC_CHANNEL_VOLUME,
                     value: 90
                 },
                 ExportControlChange {
                     tick: 480,
+                    channel: 0,
                     controller: crate::import::CC_PAN,
                     value: 127
                 },
                 ExportControlChange {
                     tick: 960,
+                    channel: 0,
                     controller: crate::import::CC_CHANNEL_VOLUME,
                     value: 127
                 },
@@ -2944,7 +2958,7 @@ mod tests {
         );
 
         assert_eq!(
-            track_control_changes(&lane_track(false)),
+            track_control_changes(&lane_track(false), 0),
             Vec::new(),
             "关掉读通的自动化在引擎里不参与混音 ⇒ 不许假装生效写成 CC"
         );
@@ -2992,11 +3006,13 @@ mod tests {
             AutomationTarget::MidiCc {
                 track_id: first_id,
                 controller: 74,
+                channel: None,
             },
             lane(
                 AutomationTarget::MidiCc {
                     track_id: first_id,
                     controller: 74,
+                    channel: None,
                 },
                 true,
                 &[(240, 64.0)],
@@ -3270,6 +3286,40 @@ mod tests {
         assert!(skips.by_reason.is_empty());
     }
 
+    /// T-FIX-2003178：`MidiCc` 目标自带的通道原样写；旧目标 `None` 沿用本轨通道。
+    #[test]
+    fn a_midi_cc_lane_keeps_its_channel_and_a_legacy_lane_uses_the_track_channel() {
+        let mut track = lane_track(true);
+        let track_id = track.id;
+        let legacy = AutomationTarget::MidiCc {
+            track_id,
+            controller: 64,
+            channel: None,
+        };
+        let explicit = AutomationTarget::MidiCc {
+            track_id,
+            controller: 64,
+            channel: Some(5),
+        };
+        track
+            .automation_lanes
+            .insert(legacy, lane(legacy, true, &[(0, 10.0)]));
+        track
+            .automation_lanes
+            .insert(explicit, lane(explicit, true, &[(480, 20.0)]));
+
+        let events = track_control_changes(&track, 2);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| event.controller == 64)
+                .map(|event| (event.tick, event.channel, event.controller, event.value))
+                .collect::<Vec<_>>(),
+            vec![(0, 2, 64, 10), (480, 5, 64, 20)],
+            "旧目标沿用本轨通道 2；显式目标用 5；⛔ 不统一套本轨通道"
+        );
+    }
+
     /// ⭐ ADR-0015 D3 往返：`MidiExportTrack` 的 CC 表 ⇒ SMF 字节 ⇒ 回读，控制器号/值/
     /// tick/通道逐项相等；且同一 tick 上 CC 排在 `NoteOn` **之前**。
     #[test]
@@ -3289,11 +3339,13 @@ mod tests {
                 control_changes: vec![
                     ExportControlChange {
                         tick: 0,
+                        channel: 0,
                         controller: 10,
                         value: 12,
                     },
                     ExportControlChange {
                         tick: 0,
+                        channel: 3,
                         controller: 7,
                         value: 100,
                     },
@@ -3315,17 +3367,26 @@ mod tests {
                 .iter()
                 .map(|cc| (cc.track, cc.channel, cc.tick, cc.controller, cc.value))
                 .collect::<Vec<(usize, u8, u64, u8, u8)>>(),
-            vec![(track, 3, 0, 7, 100), (track, 3, 0, 10, 12),],
-            "CC 必须逐字节回读一致，且按控制器号升序（内容全序 ⇒ ⛔ 不靠输入顺序）"
+            vec![(track, 0, 0, 10, 12), (track, 3, 0, 7, 100)],
+            "CC 通道必须逐字节回读一致：CC 10 走 0 通道、CC 7 走本轨 3 通道；\
+             按 (通道, 控制器号) 升序（内容全序 ⇒ ⛔ 不靠输入顺序）"
         );
+        let cc0_at = bytes
+            .windows(3)
+            .position(|window| window == [0xB0, 10, 12])
+            .expect("CC 10 的 0 通道字节必须在文件里");
         let cc_at = bytes
             .windows(3)
             .position(|window| window == [0xB3, 7, 100])
-            .expect("CC 7 的字节必须在文件里");
+            .expect("CC 7 的 3 通道字节必须在文件里");
         let note_on_at = bytes
             .windows(3)
             .position(|window| window == [0x93, 60, 100])
             .expect("NoteOn 的字节必须在文件里");
+        assert!(
+            cc0_at < cc_at,
+            "通道号参与排序：0 通道的 CC 10 先于 3 通道 CC 7"
+        );
         assert!(
             cc_at < note_on_at,
             "同一 tick 上 CC 必须排在 NoteOn 之前（ADR-0015 D3 的排序位）"
@@ -3352,6 +3413,7 @@ mod tests {
                 )],
                 control_changes: vec![ExportControlChange {
                     tick: 0,
+                    channel: 0,
                     controller: 128,
                     value: 200,
                 }],

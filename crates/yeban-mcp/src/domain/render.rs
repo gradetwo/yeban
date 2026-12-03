@@ -8414,6 +8414,7 @@ mod tests {
             AutomationTarget::MidiCc {
                 track_id: node(1),
                 controller: 11,
+                channel: None,
             },
         ];
         let produced: Vec<&str> = targets

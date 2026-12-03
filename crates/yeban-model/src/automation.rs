@@ -130,12 +130,16 @@ impl AutomationTarget {
             // `MidiCc` 的取值是控制器原始 7 位值：`u8` 允许 128..=255，而 SFZ 的
             // `*_onccN` / `loccN` 域只到 127 ⇒ 越界值在这里拒掉，⛔ 不让它一路
             // 走到渲染层再"静默不生效"。
-            Self::MidiCc { controller, .. } => {
-                if *controller <= 127 {
+            Self::MidiCc {
+                controller,
+                channel,
+                ..
+            } => {
+                if *controller <= 127 && channel.is_none_or(|channel| channel <= 15) {
                     Ok(())
                 } else {
                     Err(ModelError::AutomationTargetNotApplicable {
-                        detail: "MIDI CC controller must be within 0..=127",
+                        detail: "MIDI CC controller must be within 0..=127 and channel 0..=15",
                     })
                 }
             }

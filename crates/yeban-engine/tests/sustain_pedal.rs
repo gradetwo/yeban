@@ -44,6 +44,7 @@ fn with_pedal(
         target: AutomationTarget::MidiCc {
             track_id: track,
             controller: 64,
+            channel: None,
         },
         points: lane_points,
         read_enabled: true,

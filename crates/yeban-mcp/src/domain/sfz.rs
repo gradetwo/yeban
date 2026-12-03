@@ -2460,6 +2460,7 @@ impl DemandLoadFilter {
                 if let AutomationTarget::MidiCc {
                     track_id,
                     controller,
+                    ..
                 } = target
                     && *track_id == track
                     && *controller <= 127
@@ -2508,6 +2509,7 @@ impl DemandLoadFilter {
                     if let AutomationTarget::MidiCc {
                         track_id,
                         controller,
+                        ..
                     } = mapping.target
                         && track_id == track
                         && controller <= 127
@@ -5843,6 +5845,7 @@ mod tests {
         let target = AutomationTarget::MidiCc {
             track_id,
             controller,
+            channel: None,
         };
         let mut lane_points = BTreeMap::new();
         for (i, &(tick, value)) in points.iter().enumerate() {
@@ -6139,6 +6142,7 @@ mod tests {
                 target: AutomationTarget::MidiCc {
                     track_id,
                     controller: 1,
+                    channel: None,
                 },
                 depth: 10.0,
             }],
@@ -6197,6 +6201,7 @@ mod tests {
                 target: AutomationTarget::MidiCc {
                     track_id,
                     controller: 1,
+                    channel: None,
                 },
                 depth: 10.0,
             }],

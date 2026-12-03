@@ -1762,6 +1762,7 @@ mod tests {
                 let target = yeban_model::AutomationTarget::MidiCc {
                     track_id: track,
                     controller: 1,
+                    channel: None,
                 };
                 let point_id = EntityId::from_str("01J8Z5Q0R7K3M9X2V4B6N8P201").expect("ULID");
                 let mut points = BTreeMap::new();

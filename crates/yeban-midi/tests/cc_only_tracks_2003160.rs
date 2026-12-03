@@ -27,6 +27,7 @@ fn cc_lane(track_id: EntityId, controller: u8) -> AutomationLane {
     let target = AutomationTarget::MidiCc {
         track_id,
         controller,
+        channel: None,
     };
     let mut points = BTreeMap::new();
     for (tick, value) in [(0u64, 40.0f32), (96, 100.0)] {

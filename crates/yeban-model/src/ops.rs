@@ -9936,6 +9936,7 @@ mod tests {
         let cc = AutomationTarget::MidiCc {
             track_id: track,
             controller: 11,
+            channel: None,
         };
 
         /// R48 探针：**无通配符** `match`。加变体而不更新本函数 ⇒ 编译错。

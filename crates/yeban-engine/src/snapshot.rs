@@ -1878,6 +1878,7 @@ fn sustain_pedal_lane(track: &TrackV3) -> Option<&AutomationLane> {
     let lane = track.automation_lanes.get(&AutomationTarget::MidiCc {
         track_id: track.id,
         controller: SUSTAIN_PEDAL_CC,
+        channel: None,
     })?;
     if lane.read_enabled && !lane.points.is_empty() {
         Some(lane)
@@ -4180,6 +4181,7 @@ mod tests {
             target: AutomationTarget::MidiCc {
                 track_id,
                 controller: SUSTAIN_PEDAL_CC,
+                channel: None,
             },
             points: lane_points,
             read_enabled,

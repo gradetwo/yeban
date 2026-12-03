@@ -297,6 +297,7 @@ fn midi_cc_domain_is_the_seven_bit_controller_range() {
     let target = AutomationTarget::MidiCc {
         track_id,
         controller: 7,
+        channel: None,
     };
     assert_eq!(
         app.automation_domain(),

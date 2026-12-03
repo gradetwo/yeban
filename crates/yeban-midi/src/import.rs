@@ -1705,6 +1705,7 @@ fn plan_cc_lanes(
                 AutomationTarget::MidiCc {
                     track_id,
                     controller,
+                    channel: Some(cc.channel),
                 },
                 f32::from(cc.value),
             ),
@@ -3053,6 +3054,22 @@ pub mod tests {
         cc_on(0, tick, controller, value)
     }
 
+    /// 指定通道的 CC 事件（T-FIX-2003178：通道必须参与泳道身份）。
+    fn cc_in_channel(
+        channel: u8,
+        tick: u64,
+        controller: u8,
+        value: u8,
+    ) -> crate::midi::ParsedControlChange {
+        crate::midi::ParsedControlChange {
+            track: 0,
+            channel,
+            tick,
+            controller,
+            value,
+        }
+    }
+
     /// 同上，另指定 `MTrk` 序号。
     fn cc_on(
         track: usize,
@@ -3314,6 +3331,48 @@ pub mod tests {
         );
     }
 
+    /// T-FIX-2003178：同一控制器号在两个通道上必须是**两条**泳道。
+    ///
+    /// 旧模型的目标只有 `(track, controller)`，`curves` 的 BTreeMap 会把第二个
+    /// 通道的同号 CC 折进第一条泳道（首通道胜出），导出时再统一套首音符通道 ⇒
+    /// 多通道 SMF 的踏板/表情静默作用到错误通道。这里只数泳道条数：两个通道 ⇒ 2。
+    #[test]
+    fn the_same_controller_on_distinct_channels_gets_distinct_lanes() {
+        let project = yeban_model::samples::filled_project();
+        let mut parsed = parsed(960, vec![note(60, 100, 0, 960)]);
+        parsed.control_changes = vec![cc_in_channel(0, 0, 1, 50), cc_in_channel(1, 480, 1, 90)];
+        let read = parsed.control_changes.len();
+        let parsed = recording(parsed, MidiAuxEventKind::ControlChange, read);
+        let plan =
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("有目标");
+
+        let rows = lane_ops(&plan);
+        assert_eq!(
+            rows.len(),
+            2,
+            "同号 CC 在两个通道上不能被折成一条泳道: {rows:?}"
+        );
+        for (target, lane, _) in &rows {
+            let AutomationTarget::MidiCc { channel, .. } = *target else {
+                panic!("CC 1 必须落在 MidiCc 目标上，实得 {target:?}");
+            };
+            let channel = channel.expect("新导入的 CC 必须带通道");
+            assert!(channel <= 1);
+            assert_eq!(
+                lane.points.len(),
+                1,
+                "每个通道的泳道只应保留本通道的那一个点"
+            );
+        }
+        assert_eq!(
+            plan.losses.aux_events[&MidiAuxEventKind::ControlChange],
+            MidiLossCount {
+                read: 2,
+                dropped: 0
+            }
+        );
+    }
+
     /// ⭐ ADR-0015 D4 判据 d（其余控制器进 `MidiCc` 泳道）：CC 1（调制）与 CC 64
     /// （延音踏板）各落进自己控制器号的泳道，值取**原始 7 位值**、一条不丢。
     #[test]
@@ -3336,11 +3395,13 @@ pub mod tests {
                 let AutomationTarget::MidiCc {
                     track_id,
                     controller,
+                    channel,
                 } = *target
                 else {
                     panic!("CC 1 / CC 64 必须落在 MidiCc 目标上，实得 {target:?}");
                 };
                 assert_eq!(track_id, dest_track_id, "泳道挂在导入目标轨上");
+                assert_eq!(channel, Some(0), "夹具的 CC 都在 0 通道");
                 (controller, lane_points(lane))
             })
             .collect();
@@ -3381,6 +3442,7 @@ pub mod tests {
                     &AutomationTarget::MidiCc {
                         track_id: dest_track_id,
                         controller,
+                        channel: Some(0),
                     }
                 ),
                 "CC {controller} 泳道落进文档"
@@ -3415,6 +3477,7 @@ pub mod tests {
             targets.contains(&AutomationTarget::MidiCc {
                 track_id: dest_track_id,
                 controller: 1,
+                channel: Some(0),
             }),
             "CC 1 走 MidiCc 泳道：{targets:?}"
         );
@@ -3422,6 +3485,7 @@ pub mod tests {
             targets.contains(&AutomationTarget::MidiCc {
                 track_id: dest_track_id,
                 controller: 64,
+                channel: Some(0),
             }),
             "CC 64 走 MidiCc 泳道：{targets:?}"
         );
@@ -3462,11 +3526,13 @@ pub mod tests {
         let AutomationTarget::MidiCc {
             track_id,
             controller,
+            channel,
         } = *target
         else {
             panic!("CC 64 必须落在 MidiCc 目标上，实得 {target:?}");
         };
         assert_eq!(controller, 64);
+        assert_eq!(channel, Some(0), "夹具的 CC 在 0 通道");
         assert_ne!(
             track_id,
             destination(&project, &MidiImportOptions::default())
