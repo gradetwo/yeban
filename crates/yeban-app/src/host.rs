@@ -8061,13 +8061,17 @@ fn insert_builtin_device(
     let ops = match ops {
         Ok(ops) => ops,
         Err(reason) => {
-            eprintln!("[yeban-app] {log_label}被拒绝：{reason}");
+            // T-FIX-2005113：插入被拒绝必须响亮报给用户（不只写日志）——
+            // 修前界面零反馈，用户以为点了没反应。`report_rejected_with_reason`
+            // 本身也会写同一行日志，日志口径不变。
+            report_rejected_with_reason(ui, log_label, reason);
             refresh_undo_window(ui, port, true);
             return;
         }
     };
     if port.commit_ops(now_ms(), commit_label, ops).is_err() {
-        report_rejected(ui, "设备参数调整");
+        // T-FIX-2005113：提交失败的动作标签是“装设备”，不是“设备参数调整”。
+        report_rejected(ui, log_label);
     }
     refresh_undo_window(ui, port, true);
 }

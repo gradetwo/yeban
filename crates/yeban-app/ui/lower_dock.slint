@@ -1550,6 +1550,14 @@ export component UnifiedLowerDock inherits Rectangle {
                                     background: root.device-bypassed[idx] ? Tokens.line : Theme.accent.with-alpha(0.25);
                                     border-width: 1px;
                                     border-color: root.device-bypassed[idx] ? Tokens.line-strong : Theme.accent;
+                                    // T-FIX-2005113：旁路圆点进无障碍树（与混音台静音钮同款口径）——
+                                    // 修前无任何无障碍属性，UIA 找不到它，Windows 实机无法操作。
+                                    accessible-role: button;
+                                    accessible-id: "device-" + idx + "-bypass-switch";
+                                    accessible-label: root.device-bypassed[idx] ? @tr("启用设备 {}", dev_name) : @tr("旁路设备 {}", dev_name);
+                                    accessible-checkable: true;
+                                    accessible-checked: root.device-bypassed[idx];
+                                    accessible-action-default => { root.device-bypass-toggle(root.device-ids[idx]); }
                                     Rectangle {
                                         x: 4px; y: 4px; width: 6px; height: 6px; border-radius: 3px;
                                         background: root.device-bypassed[idx] ? Tokens.ink-2 : Theme.accent;
@@ -1655,6 +1663,11 @@ export component UnifiedLowerDock inherits Rectangle {
                                     background: dev_rm_touch.has-hover ? Tokens.skin-arm.with-alpha(0.20) : Tokens.bg-lane2;
                                     border-width: 1px;
                                     border-color: dev_rm_touch.has-hover ? Tokens.skin-arm.with-alpha(0.53) : Tokens.line;
+                                    // T-FIX-2005113：移除 × 进无障碍树（与上移/下移同款口径）。
+                                    accessible-role: button;
+                                    accessible-id: "device-" + idx + "-remove-button";
+                                    accessible-label: @tr("移除设备 {}", dev_name);
+                                    accessible-action-default => { root.device-remove(root.device-ids[idx]); }
                                     Text {
                                         text: "×";
                                         font-family: Tokens.font-ui;
@@ -1712,8 +1725,10 @@ export component UnifiedLowerDock inherits Rectangle {
                                 minimum: root.device-params[idx].minimum;
                                 maximum: root.device-params[idx].maximum;
                                 a11y-id: "device-" + idx + "-param-knob";
-                                a11y-label: root.device-params[idx].name;
-                                a11y-value: root.device-params[idx].name;
+                                // T-FIX-2005113：a11y-label 是人话标签、a11y-value 是模型数值——
+                                // 修前两处都拼原始参数名，UIA 读到的旋钮值是 "reverb_size" 而不是数值。
+                                a11y-label: root.device-params[idx].label;
+                                a11y-value: root.device-params[idx].value + "";
                                 committed(v) => {
                                     // 设备名（⛔ 不是 EntityId）：宿主的精确层按
                                     // `DeviceDefinition.name` 比对，传名字才能命中

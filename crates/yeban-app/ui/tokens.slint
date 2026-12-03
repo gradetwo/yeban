@@ -1482,6 +1482,8 @@ export enum PersonaMode {
 // 松手才经 `device-param-commit` 提交一次。
 export struct DeviceParamView {
     name: string,
+    // T-FIX-2005113：人话标签（契约 doc 第一分句，如“衰减长度”）——无障碍标签用它，⛔ 不用 name。
+    label: string,
     value: float,
     minimum: float,
     maximum: float,

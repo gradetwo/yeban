@@ -2846,10 +2846,13 @@ impl ElementRegistry {
                 &format!("设备 {}", row.label()),
                 false,
             );
+            // T-FIX-2005113：活实例在活下坞（`lower_dock.slint`），注册指针随活实例
+            // 重指向（T-FIX-402/566 同款口径）；死代码 `console/device_rack.slint`
+            // 那份声明不动，静态对账两边都认。
             registry.add(
                 &format!("device-{device_index}-bypass-switch"),
                 ElementKind::Switch,
-                "console/device_rack.slint",
+                "lower_dock.slint",
                 &format!("旁通 {}", row.name),
                 false,
             );
@@ -2917,10 +2920,11 @@ impl ElementRegistry {
                 false,
             );
             // ⭐ 任务单 `#163`：每台一个删除按钮（参数是**设备身份**，⛔ 不是行下标）。
+            // T-FIX-2005113：同旁路——活实例在活下坞，注册指针重指向 `lower_dock.slint`。
             registry.add(
                 &format!("device-{device_index}-remove-button"),
                 ElementKind::Button,
-                "console/device_rack.slint",
+                "lower_dock.slint",
                 &format!("移除设备 {}", row.name),
                 false,
             );

@@ -1932,6 +1932,8 @@ pub struct AssetPoolRowView {
 pub struct DeviceWritableParamView {
     /// 参数规范名（引擎 `effect_params::recognise` 认得）。
     pub name: String,
+    /// 人话标签（契约 `doc` 第一分句，如“衰减长度”；T-FIX-2005113）。
+    pub label: String,
     /// 当前值（引擎值，未归一化）。
     pub value: f32,
     /// 有效值域下界（只来自效果器契约）。
@@ -6896,12 +6898,14 @@ impl ViewState {
             .map(|row| match row.first_writable.as_ref() {
                 Some(param) => crate::ui::DeviceParamView {
                     name: param.name.as_str().into(),
+                    label: param.label.as_str().into(),
                     value: param.value,
                     minimum: param.min,
                     maximum: param.max,
                 },
                 None => crate::ui::DeviceParamView {
                     name: "".into(),
+                    label: "".into(),
                     value: 0.0,
                     minimum: 0.0,
                     maximum: 0.0,
@@ -8758,6 +8762,7 @@ fn device_rack_projection(
                         {
                             first_writable = Some(DeviceWritableParamView {
                                 name: spec.name.to_owned(),
+                                label: param_display_label(spec).to_owned(),
                                 value: param.value,
                                 min: spec.min as f32,
                                 max: spec.max as f32,
