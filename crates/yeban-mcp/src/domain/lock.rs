@@ -154,7 +154,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
@@ -460,6 +460,11 @@ mod platform {
         file.unlock().map_err(LockError::Io)
     }
 
+    /// Unix 没有 Windows 的 delete-pending 窗口。
+    pub(super) fn lock_file_is_delete_pending(_path: &std::path::Path) -> bool {
+        false
+    }
+
     fn convert(error: std::fs::TryLockError) -> LockError {
         match error {
             // 快照由 `acquire` 在调用点填上（它才是"加锁前读到的那一份"的持有者）。
@@ -480,6 +485,64 @@ mod platform {
 #[cfg(windows)]
 mod platform {
     use super::LockError;
+
+    /// 真正的 Windows delete-pending 探测：打开属性句柄并读 `FILE_STANDARD_INFO`。
+    #[allow(unsafe_code)]
+    pub(super) fn lock_file_is_delete_pending(path: &std::path::Path) -> bool {
+        use std::mem::size_of;
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::Storage::FileSystem::{
+            CreateFileW, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
+            FILE_SHARE_WRITE, FILE_STANDARD_INFO, FileStandardInfo, GetFileInformationByHandleEx,
+            OPEN_EXISTING,
+        };
+
+        if path_is_absent_from_parent_directory(path) {
+            return true;
+        }
+        let wide: Vec<u16> = path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut info = FILE_STANDARD_INFO::default();
+        // SAFETY: `wide` 以 NUL 结尾；`info` 是栈上可写；句柄返回前关闭。
+        unsafe {
+            let handle = CreateFileW(
+                wide.as_ptr(),
+                FILE_READ_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                0,
+                std::ptr::null_mut(),
+            );
+            if handle == INVALID_HANDLE_VALUE {
+                return false;
+            }
+            let ok = GetFileInformationByHandleEx(
+                handle,
+                FileStandardInfo,
+                std::ptr::from_mut(&mut info).cast(),
+                size_of::<FILE_STANDARD_INFO>() as u32,
+            );
+            let _ = CloseHandle(handle);
+            ok != 0 && info.DeletePending
+        }
+    }
+
+    fn path_is_absent_from_parent_directory(path: &std::path::Path) -> bool {
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return false;
+        };
+        match std::fs::read_dir(parent) {
+            Ok(entries) => !entries
+                .filter_map(Result::ok)
+                .any(|entry| entry.file_name().as_os_str() == name),
+            Err(_) => false,
+        }
+    }
 
     /// 尝试取排他建议锁（非阻塞）。
     pub(super) fn try_lock_exclusive(file: &std::fs::File) -> Result<(), LockError> {
@@ -532,6 +595,11 @@ mod platform {
 
     pub(super) fn release(_file: &std::fs::File) -> Result<(), LockError> {
         Err(unsupported())
+    }
+
+    /// 其它平台没有 Windows 的 delete-pending 窗口。
+    pub(super) fn lock_file_is_delete_pending(_path: &std::path::Path) -> bool {
+        false
     }
 }
 
@@ -838,11 +906,40 @@ thread_local! {
 /// 不用于吞掉真实 IO 故障（父目录不在等仍在第一次就返回）。
 const LOCK_OPEN_ATTEMPTS: usize = 8;
 
+/// Windows delete-pending 重试之间的退避。
+const LOCK_OPEN_DELETE_PENDING_RETRY_DELAY: Duration = Duration::from_millis(5);
+
 /// 判据缝：下一次 `create_new` 报 `AlreadyExists` 后删掉锁文件，模拟并发释放。
 /// 只在 `#[cfg(test)]` 存在，生产构建里没有这个静态量。
 #[cfg(test)]
 static DELETE_LOCK_FILE_AFTER_ALREADY_EXISTS: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(test)]
+thread_local! {
+    static FORCE_LOCK_FILE_PERMISSION_DENIED: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+    static FORCE_LOCK_FILE_PERMISSION_DENIED_ALWAYS: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+    static FORCE_LOCK_FILE_DELETE_PENDING: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn forced_lock_file_permission_denied() -> bool {
+    if FORCE_LOCK_FILE_PERMISSION_DENIED_ALWAYS.with(std::cell::Cell::get) {
+        return true;
+    }
+    FORCE_LOCK_FILE_PERMISSION_DENIED.with(|flag| flag.replace(false))
+}
+
+fn lock_file_is_delete_pending(path: &Path) -> bool {
+    #[cfg(test)]
+    if FORCE_LOCK_FILE_DELETE_PENDING.with(std::cell::Cell::get) {
+        return true;
+    }
+    platform::lock_file_is_delete_pending(path)
+}
 
 /// 打开（必要时原子创建）锁文件。返回 `(file, 是否由本次创建)`。
 ///
@@ -851,10 +948,19 @@ static DELETE_LOCK_FILE_AFTER_ALREADY_EXISTS: std::sync::atomic::AtomicBool =
 /// `NotFound`。那不是“文件系统坏了”，而是**这次竞争输了**：文件已被释放者删掉，
 /// 回到 `create_new` 重试即可由本次原子创建。最多重试 [`LOCK_OPEN_ATTEMPTS`] 次。
 fn open_lock_file(lock_file: &Path) -> Result<(File, bool), LockError> {
-    // Unix 的 `flock` 与 Windows 的 `LockFileEx` 都要求句柄可读或可写；
-    // Windows 的 append-only 句柄**锁不住**，因此一律 read + write。
     let mut last_not_found = None;
+    let mut last_retryable = None;
     for _ in 0..LOCK_OPEN_ATTEMPTS {
+        #[cfg(test)]
+        if forced_lock_file_permission_denied() {
+            let error = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+            if lock_file_is_delete_pending(lock_file) {
+                last_retryable = Some(error);
+                std::thread::sleep(LOCK_OPEN_DELETE_PENDING_RETRY_DELAY);
+                continue;
+            }
+            return Err(LockError::Io(error));
+        }
         match OpenOptions::new()
             .read(true)
             .write(true)
@@ -874,18 +980,34 @@ fn open_lock_file(lock_file: &Path) -> Result<(File, bool), LockError> {
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                         last_not_found = Some(error);
                     }
+                    Err(error)
+                        if error.kind() == std::io::ErrorKind::PermissionDenied
+                            && lock_file_is_delete_pending(lock_file) =>
+                    {
+                        last_retryable = Some(error);
+                        std::thread::sleep(LOCK_OPEN_DELETE_PENDING_RETRY_DELAY);
+                    }
                     Err(error) => return Err(LockError::Io(error)),
                 }
+            }
+            Err(error)
+                if error.kind() == std::io::ErrorKind::PermissionDenied
+                    && lock_file_is_delete_pending(lock_file) =>
+            {
+                last_retryable = Some(error);
+                std::thread::sleep(LOCK_OPEN_DELETE_PENDING_RETRY_DELAY);
             }
             Err(error) => return Err(LockError::Io(error)),
         }
     }
-    Err(LockError::Io(last_not_found.unwrap_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "锁文件在 create_new/open 竞态里反复消失（重试上限已到）",
-        )
-    })))
+    Err(LockError::Io(
+        last_retryable.or(last_not_found).unwrap_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "锁文件在 create_new/open 竞态里反复消失（重试上限已到）",
+            )
+        }),
+    ))
 }
 
 /// **原子地**把锁内容重写成给定元数据（`ftruncate` + `write` + `fsync`）。
@@ -960,6 +1082,76 @@ mod lock_open_race_tests {
         );
         assert!(path.exists(), "重试成功后锁文件必须在盘上");
         drop(file);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 判据缝下的 delete-pending `PermissionDenied`：必须重试并原子创建成功。
+    #[test]
+    fn a_delete_pending_permission_denied_is_retried() {
+        let dir = scratch("delete-pending-sim");
+        let path = dir.join("race.yeban.lock");
+
+        FORCE_LOCK_FILE_DELETE_PENDING.with(|flag| flag.set(true));
+        FORCE_LOCK_FILE_PERMISSION_DENIED.with(|flag| flag.set(true));
+        let (file, created) =
+            open_lock_file(&path).expect("delete-pending 的 PermissionDenied 必须重试");
+        assert!(created, "重试后的 create_new 应由本次创建");
+        assert!(path.is_file(), "重试成功后锁文件必须在盘上");
+
+        drop(file);
+        FORCE_LOCK_FILE_DELETE_PENDING.with(|flag| flag.set(false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 对照判据：没有 delete-pending 证据的 PermissionDenied 必须第一次就返回。
+    #[test]
+    fn a_permission_denied_without_delete_pending_is_not_retried() {
+        let dir = scratch("permission-denied-control");
+        let path = dir.join("race.yeban.lock");
+        std::fs::write(&path, b"control-holder").expect("对照文件必须在盘上");
+
+        FORCE_LOCK_FILE_DELETE_PENDING.with(|flag| flag.set(false));
+        FORCE_LOCK_FILE_PERMISSION_DENIED.with(|flag| flag.set(true));
+        let error = open_lock_file(&path).expect_err("无 delete-pending 证据不得重试");
+        match error {
+            LockError::Io(error) => assert_eq!(
+                error.kind(),
+                std::io::ErrorKind::PermissionDenied,
+                "错误种类必须原样保留"
+            ),
+            other => panic!("期望 LockError::Io(PermissionDenied)，实得 {other:?}"),
+        }
+        assert!(path.exists(), "对照文件不得被这次探测删掉");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 判据缝（有界）：一直报 delete-pending PermissionDenied 时必须在固定上限内返回。
+    #[test]
+    fn a_delete_pending_permission_denied_retry_is_bounded() {
+        let dir = scratch("delete-pending-bounded-sim");
+        let path = dir.join("race.yeban.lock");
+
+        FORCE_LOCK_FILE_DELETE_PENDING.with(|flag| flag.set(true));
+        FORCE_LOCK_FILE_PERMISSION_DENIED_ALWAYS.with(|flag| flag.set(true));
+        let started = std::time::Instant::now();
+        let error = open_lock_file(&path).expect_err("一直 delete-pending 时必须报错");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_secs(2),
+            "有界重试不得把保存线程拖住，实得 {elapsed:?}"
+        );
+        match error {
+            LockError::Io(error) => assert_eq!(
+                error.kind(),
+                std::io::ErrorKind::PermissionDenied,
+                "重试上限后应保留原始 PermissionDenied"
+            ),
+            other => panic!("期望 LockError::Io(PermissionDenied)，实得 {other:?}"),
+        }
+
+        FORCE_LOCK_FILE_PERMISSION_DENIED_ALWAYS.with(|flag| flag.set(false));
+        FORCE_LOCK_FILE_DELETE_PENDING.with(|flag| flag.set(false));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
