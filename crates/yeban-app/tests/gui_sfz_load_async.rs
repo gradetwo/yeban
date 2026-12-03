@@ -92,12 +92,13 @@ fn gui_load_sfz_runs_in_background_and_drains_deterministically() {
         host::wait_for_pending_load_sfz(),
         "应能确定性 join 后台 load-sfz 工作线程"
     );
+    // T-FIX-2003037 样本字节门槛：缺样本不进成功臂，终态为 Ready(Error)。
     assert_eq!(
         host::sfz_load_state(),
         host::SfzLoadState::Ready {
-            outcome: host::SfzLoadOutcome::Ok
+            outcome: host::SfzLoadOutcome::Error
         },
-        "后台线程完成后状态机必须是 Ready(Ok)，结果待排空"
+        "缺样本时后台线程完成后状态机必须是 Ready(Error)，结果待排空"
     );
     assert!(
         host::drain_pending_load_sfz(ui),
@@ -110,16 +111,15 @@ fn gui_load_sfz_runs_in_background_and_drains_deterministically() {
         "排空后状态机必须回 Idle"
     );
 
-    // 校验终态回执与缺样本可见警告与现口径一致。
+    // 校验终态回执与缺样本可见警告与现口径一致（2003037：缺样本落错误回执）。
     let final_status = ui.get_module_status().to_string();
     assert!(
-        final_status.contains("outcome=ok")
-            && final_status.contains("samples_checked=yes")
-            && final_status.contains("samples_missing=1")
-            && final_status.contains("samples_missing_first=\"missing-snare.wav\""),
+        final_status.contains("outcome=error")
+            && final_status.contains("missing_samples=1")
+            && final_status.contains("missing-snare.wav"),
         "排空后回执口径必须与现口径一致: {final_status}"
     );
-    assert!(ui.get_module_status_succeeded());
+    assert!(!ui.get_module_status_succeeded());
     let toast = ui.get_toast_message().to_string();
     assert!(
         toast.contains("missing-snare.wav")

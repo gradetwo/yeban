@@ -27,9 +27,9 @@ export component SendDestinationPicker inherits Rectangle {
     border-color: picker-focus.has-focus ? Tokens.gold : Tokens.line;
     accessible-role: button;
     accessible-id: "send-destination-picker";
-    accessible-label: root.current-name == "" ? @tr("发送目的地")
+    accessible-label: root.current-name.is-empty ? @tr("发送目的地")
         : @tr("发送目的地") + ": " + root.current-name;
-    accessible-value: root.can-change ? root.position-label : "";
+    accessible-value: root.can-change ? root.position-label : root.position-label;
     accessible-action-default => { root.select-next(); }
 
     picker-focus := FocusScope {

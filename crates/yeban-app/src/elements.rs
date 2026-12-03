@@ -1673,6 +1673,7 @@ impl ElementRegistry {
             "piano-roll",
             ElementKind::Region,
             "console/piano_roll.slint",
+            "console/send_destination_picker.slint",
             "虚拟化钢琴卷帘",
             false,
         );
