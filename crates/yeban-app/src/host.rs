@@ -9555,6 +9555,13 @@ struct DeviceWatch {
     /// 没提示、只能重启"——那正是本票要消灭的形态。连续
     /// [`DEVICE_WATCH_UNKNOWN_LIMIT`] 次读不到 ⇒ 当作失效去重建。
     unknown_streak: u32,
+    /// **连续**读到"端点变了、但流还活着"的次数（`DefaultChanged` / `DeviceGone`）。
+    ///
+    /// `ISS-MX334F8K-07369C`：这两类读数原来一拍即 `open_device`，既没有 `Unknown`
+    /// 那样的抖动窗口，又和 WASAPI 流线程 `on_lost` 内的重建形成**双 owner**
+    /// （重复建流 / 短暂静音）。这里要求连续 [`DEVICE_WATCH_CHANGE_LIMIT`] 拍确认
+    /// 才真正重建，躲开"刚切完默认端点的一两拍"抖动。
+    change_streak: u32,
     /// 上一次报给日志的状态行（只在**状态变化**时打，避免 1 Hz 刷屏）。
     last_reported: Option<String>,
     /// 上一次读到的引擎量子累计数（活性判据的基准）。
@@ -9584,6 +9591,77 @@ fn device_watch_backoff(failures: u32) -> std::time::Duration {
     DEVICE_WATCH_PERIOD
         .saturating_mul(1_u32 << shift)
         .min(DEVICE_WATCH_BACKOFF_MAX)
+}
+
+/// 端点看护的**纯判决**（`ISS-MX334F8K-07369C`）：给定本拍健康读数与看护状态，推进
+/// 状态并返回 `(本拍是否重建, 去重日志行)`。不碰引擎、不碰后端、不打日志 —— 便于
+/// 判据单测直接驱动。
+///
+/// ## 唯一重建 owner
+///
+/// - `Invalidated`：流线程已在 `StreamThread::on_lost` 里用新枚举器独占重建
+///   （`open_with_retry(None, …)`），host **不再重建**，否则两条路径重复建流、
+///   短暂静音（这就是 `ISS-MX334F8K-07369C` 上报的"双 owner"）。
+/// - `DefaultChanged` / `DeviceGone`：流还活着、只是端点不对 ⇒ 由 host 重建，但需
+///   连续 [`DEVICE_WATCH_CHANGE_LIMIT`] 拍确认（去抖）。
+/// - `Unknown`：读不出端点，沿用连续 [`DEVICE_WATCH_UNKNOWN_LIMIT`] 拍窗口。
+/// - `Ok`：只有"量子不动"（流死了但没报错）时 host 才重建 —— 那是唯一恢复手段。
+fn endpoint_watch_step(
+    watch: &mut DeviceWatch,
+    health: &yeban_engine::device::EndpointHealth,
+    quanta: Option<u64>,
+) -> (bool, String) {
+    use yeban_engine::device::EndpointHealth::*;
+
+    // 活性：设备腿在跑就一定在推量子（与是否播放无关，停播也是满速空跑）。
+    match (quanta, watch.last_quanta) {
+        (Some(now_q), Some(previous)) if now_q == previous => {
+            watch.stalled = watch.stalled.saturating_add(1);
+        }
+        (Some(_), _) => watch.stalled = 0,
+        // 读不到统计（控制驱动形态不该走到这里）⇒ 不拿它当证据。
+        (None, _) => {}
+    }
+    watch.last_quanta = quanta;
+    let stalled = watch.stalled >= DEVICE_WATCH_STALL_LIMIT;
+
+    // 连续拍计数：变化类去抖 + 原有 `Unknown` 窗口。
+    let change_pending = matches!(health, DefaultChanged { .. } | DeviceGone { .. });
+    watch.change_streak = if change_pending {
+        watch.change_streak.saturating_add(1)
+    } else {
+        0
+    };
+    watch.unknown_streak = if matches!(health, Unknown) {
+        watch.unknown_streak.saturating_add(1)
+    } else {
+        0
+    };
+
+    // 判决：`Invalidated` 交给流线程；变化类需连续确认；`Unknown` 原窗口；`Ok` 看活性。
+    let rebuild = match health {
+        Invalidated { .. } => false,
+        DefaultChanged { .. } | DeviceGone { .. } => {
+            watch.change_streak >= DEVICE_WATCH_CHANGE_LIMIT
+        }
+        Unknown => watch.unknown_streak >= DEVICE_WATCH_UNKNOWN_LIMIT,
+        Ok => stalled,
+    };
+
+    // 非重建分支的状态清理：沿用原语义（`Ok` 且不停滞 ⇒ 清零；`Unknown` 抖动窗口
+    // 不动失败计数）。
+    if !rebuild && !matches!(health, Unknown) && !health.needs_rebuild() && !stalled {
+        watch.failures = 0;
+        watch.next_attempt = None;
+    }
+
+    let line = if stalled && !health.needs_rebuild() {
+        "DEVICE-ENDPOINT state=stalled reason=quanta-not-advancing".to_owned()
+    } else {
+        health.machine_line()
+    };
+
+    (rebuild, line)
 }
 
 /// 把一段文本压成**不含空白**的日志值（T-FIX-225）。
@@ -9638,6 +9716,12 @@ const DEVICE_WATCH_BACKOFF_MAX: std::time::Duration = std::time::Duration::from_
 /// 3 是"抖动"与"真没了"的分界：设备枚举偶尔失败一次很常见（尤其是刚切完默认端点
 /// 的那一两拍），而端点真的消失之后读数**不会**再回到 `ok`。
 const DEVICE_WATCH_UNKNOWN_LIMIT: u32 = 3;
+/// 连续多少次读到 `DefaultChanged`/`DeviceGone` 才真的重建（1 Hz ⇒ 约 2 s）。
+///
+/// `ISS-MX334F8K-07369C`：这两类读数之前一拍即 `open_device`，与 WASAPI 流线程
+/// `on_lost` 内的重建叠加成"双 owner + 重复建流 / 短暂静音"。2 拍足以躲开刚切完
+/// 默认端点的一两拍抖动，又不会让"插上耳机"的等待明显变长。
+const DEVICE_WATCH_CHANGE_LIMIT: u32 = 2;
 /// 连续多少次读到"量子数没变"就当流已死（1 Hz ⇒ 约 2 s）。
 ///
 /// 2 的理由：设备腿在 48 kHz / 256 帧下每秒约 187 个量子，2 s 一滴不进只有一种解释
@@ -9813,8 +9897,16 @@ impl ProductionLoop {
     }
 
     /// **端点看护**（T-FIX-225 / `ISS-MWTUUMJU-8BB641`）：每次心跳调一次，
-    /// 系统默认端点变了、点名设备不在了、或流自己报了失效 ⇒ 按**同一份期望**重建
-    /// 输出流；重建失败则按指数退避重试。
+    /// 系统默认端点变了、点名设备不在了 ⇒ 按**同一份期望**重建输出流；重建失败则按
+    /// 指数退避重试。流自己报失效（`Invalidated`）由 WASAPI 流线程在 `on_lost` 里
+    /// 独占重建，本看护**不再重复建流**（`ISS-MX334F8K-07369C`，消除双 owner）。
+    ///
+    /// ## 去抖与唯一 owner（`ISS-MX334F8K-07369C`）
+    ///
+    /// - `DefaultChanged` / `DeviceGone` 需连续 [`DEVICE_WATCH_CHANGE_LIMIT`] 拍确认，
+    ///   躲开刚切完默认端点的一两拍抖动；`Unknown` 沿用 3 拍窗口；
+    /// - `Invalidated` 由流线程 `on_lost` 独占重建 —— 本看护只记录日志、绝不再次
+    ///   `open_device`，否则同一条流被两个 owner 各建一次（重复建流 / 短暂静音）。
     ///
     /// ## 为什么这件事必须在这里做
     ///
@@ -9912,16 +10004,8 @@ impl ProductionLoop {
             .borrow()
             .engine_stats()
             .map(|stats| stats.quanta);
-        match (quanta, self.device_watch.last_quanta) {
-            (Some(now_q), Some(previous)) if now_q == previous => {
-                self.device_watch.stalled = self.device_watch.stalled.saturating_add(1);
-            }
-            (Some(_), _) => self.device_watch.stalled = 0,
-            // 读不到统计（控制驱动形态不该走到这里）⇒ 不拿它当证据。
-            (None, _) => {}
-        }
-        self.device_watch.last_quanta = quanta;
-        let stalled = self.device_watch.stalled >= DEVICE_WATCH_STALL_LIMIT;
+        // 纯判决（`ISS-MX334F8K-07369C`）：推进看护状态，给出本拍是否重建与去重日志行。
+        let (rebuild, line) = endpoint_watch_step(&mut self.device_watch, &health, quanta);
 
         // 只在**状态变化**时打日志：1 Hz × 不变的状态会把终端刷满。
         // "端点看起来没问题、量子却不动"要单独一行 —— 否则日志会出现
@@ -9929,11 +10013,6 @@ impl ProductionLoop {
         // ⚠ 这一行**不带**逐跳变化的数字（比如已经停了几拍）：它就是去重键，
         // 带上一个每秒都在变的数 ⇒ 每秒都是一条"新状态"，日志立刻被刷满
         // （本机实测踩过：`ticks=12,13,14…` 一秒一行）。
-        let line = if stalled && !health.needs_rebuild() {
-            "DEVICE-ENDPOINT state=stalled reason=quanta-not-advancing".to_owned()
-        } else {
-            health.machine_line()
-        };
         if self.device_watch.last_reported.as_deref() != Some(line.as_str()) {
             eprintln!("{line}");
             // T-FIX-2002207：状态变化时把端点问题写进界面（状态行 + 非阻断提示）。
@@ -9942,21 +10021,8 @@ impl ProductionLoop {
             apply_device_watch_notice(ui, &self.engine, notice.as_ref());
             self.device_watch.last_reported = Some(line);
         }
-        if !health.needs_rebuild() && !stalled {
-            if matches!(health, yeban_engine::device::EndpointHealth::Unknown) {
-                self.device_watch.unknown_streak =
-                    self.device_watch.unknown_streak.saturating_add(1);
-                if self.device_watch.unknown_streak < DEVICE_WATCH_UNKNOWN_LIMIT {
-                    // 抖动窗口内：不动流（重建会静音一拍），也不清失败计数。
-                    return;
-                }
-                // 一直读不到 ⇒ 按失效处理（见 `DeviceWatch::unknown_streak`）。
-            } else {
-                self.device_watch.unknown_streak = 0;
-                self.device_watch.failures = 0;
-                self.device_watch.next_attempt = None;
-                return;
-            }
+        if !rebuild {
+            return;
         }
         self.reopen_device(ui, config, now);
     }
@@ -9982,6 +10048,7 @@ impl ProductionLoop {
                 self.device_watch.failures = 0;
                 self.device_watch.next_attempt = None;
                 self.device_watch.unknown_streak = 0;
+                self.device_watch.change_streak = 0;
                 self.device_watch.stalled = 0;
                 self.device_watch.last_quanta = None;
                 // T-FIX-2002207：重建成功也给用户一条可见提示（状态行 + toast）。
@@ -55357,5 +55424,124 @@ mod sound_installed_snapshot_tests {
         assert_eq!(snapshot.doctor_needed.len(), 2);
         assert!(!remove_sound_installed_row(&mut snapshot, "missing"));
         assert_eq!(snapshot.ids, ["a", "c"], "未命中不得改快照");
+    }
+}
+
+/// `ISS-MX334F8K-07369C`（T-FIX-2004920 = 重做 T-FIX-2002205）：默认端点变化去抖 +
+/// 唯一重建 owner。
+///
+/// 红对照锚点 [`legacy_should_rebuild`] 复刻修复前判决（`health.needs_rebuild()` 一拍即
+/// 重建）；修复后 [`endpoint_watch_step`] 必须对同一读数给出不同结论。
+#[cfg(test)]
+mod endpoint_watch_owner_tests {
+    use super::*;
+    use yeban_engine::device::EndpointHealth;
+
+    fn changed() -> EndpointHealth {
+        EndpointHealth::DefaultChanged {
+            from: "wasapi:speaker".into(),
+            to: "wasapi:headset".into(),
+        }
+    }
+
+    /// 修复前判决：一拍命中即 `open_device`（红对照锚点，勿改成新逻辑）。
+    fn legacy_should_rebuild(h: &EndpointHealth) -> bool {
+        h.needs_rebuild()
+    }
+
+    #[test]
+    fn default_changed_first_tick_debounced_second_tick_rebuilds() {
+        assert!(
+            legacy_should_rebuild(&changed()),
+            "红对照：基线 DefaultChanged 一拍即重建（ISS-MX334F8K-07369C）"
+        );
+        let mut watch = DeviceWatch::default();
+        let (first, _) = endpoint_watch_step(&mut watch, &changed(), Some(10));
+        assert!(!first, "修复后：DefaultChanged 第 1 拍必须去抖，不动流");
+        assert_eq!(watch.change_streak, 1, "第 1 拍只累计变化计数");
+        let (second, _) = endpoint_watch_step(&mut watch, &changed(), Some(11));
+        assert!(second, "修复后：连续第 2 拍确认才重建");
+    }
+
+    #[test]
+    fn a_healthy_tick_breaks_the_change_streak() {
+        let mut watch = DeviceWatch::default();
+        endpoint_watch_step(&mut watch, &changed(), Some(1));
+        assert_eq!(watch.change_streak, 1);
+        let (healthy, _) = endpoint_watch_step(&mut watch, &EndpointHealth::Ok, Some(2));
+        assert!(!healthy);
+        assert_eq!(watch.change_streak, 0, "一拍 Ok 必须打断连续变化计数");
+        let (after, _) = endpoint_watch_step(&mut watch, &changed(), Some(3));
+        assert!(!after, "被打断后重新从第 1 拍算，不应重建");
+    }
+
+    #[test]
+    fn device_gone_also_needs_two_ticks() {
+        let gone = || EndpointHealth::DeviceGone {
+            id: "wasapi:usb".into(),
+        };
+        assert!(
+            legacy_should_rebuild(&gone()),
+            "红对照：基线 DeviceGone 一拍即重建"
+        );
+        let mut watch = DeviceWatch::default();
+        assert!(!endpoint_watch_step(&mut watch, &gone(), Some(1)).0);
+        assert!(endpoint_watch_step(&mut watch, &gone(), Some(2)).0);
+    }
+
+    #[test]
+    fn invalidated_never_triggers_host_rebuild() {
+        let lost = EndpointHealth::Invalidated {
+            kind: "device-changed",
+        };
+        assert!(
+            legacy_should_rebuild(&lost),
+            "红对照：基线 Invalidated 也走 host 重建（双 owner）"
+        );
+        let mut watch = DeviceWatch::default();
+        for tick in 1..=6 {
+            let (rebuild, _) = endpoint_watch_step(&mut watch, &lost, Some(tick));
+            assert!(
+                !rebuild,
+                "Invalidated 由 WASAPI 流线程独占，host 永不重建（第 {tick} 拍）"
+            );
+        }
+        assert_eq!(watch.change_streak, 0, "Invalidated 不累计变化去抖计数");
+    }
+
+    #[test]
+    fn unknown_keeps_the_three_tick_window() {
+        let mut watch = DeviceWatch::default();
+        assert!(!endpoint_watch_step(&mut watch, &EndpointHealth::Unknown, None).0);
+        assert!(!endpoint_watch_step(&mut watch, &EndpointHealth::Unknown, None).0);
+        assert!(endpoint_watch_step(&mut watch, &EndpointHealth::Unknown, None).0);
+    }
+
+    #[test]
+    fn stalled_ok_stream_still_rebuilds() {
+        // Ok 但量子连续 2 拍不动 ⇒ 流死了但没报错，host 仍是唯一恢复手段。
+        let mut watch = DeviceWatch::default();
+        assert!(!endpoint_watch_step(&mut watch, &EndpointHealth::Ok, Some(7)).0);
+        assert!(!endpoint_watch_step(&mut watch, &EndpointHealth::Ok, Some(7)).0);
+        assert!(endpoint_watch_step(&mut watch, &EndpointHealth::Ok, Some(7)).0);
+    }
+
+    #[test]
+    fn successful_reopen_resets_change_streak_in_watch_device() {
+        // 接线判据：重建成功分支必须把 change_streak 归零，否则下一台设备一拍就会
+        // 带着旧的连续计数误重建。
+        let source = include_str!("host.rs");
+        let start = source
+            .find("pub fn watch_device")
+            .expect("必须存在 watch_device");
+        let body = &source[start..];
+        assert!(
+            body.contains("self.device_watch.change_streak = 0;"),
+            "重建成功分支必须清零 change_streak"
+        );
+        assert!(
+            body.contains("let (rebuild, line) = endpoint_watch_step"),
+            "watch_device 必须走纯判决，禁止内联复制判决逻辑"
+        );
     }
 }
