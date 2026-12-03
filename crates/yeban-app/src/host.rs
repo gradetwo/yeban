@@ -52934,6 +52934,48 @@ mod demo_download_status_tests {
         assert!(!receipt.contains("demo=A:B"), "{receipt}");
         assert!(human.contains("A:B"), "{human}");
     }
+    /// ⭐ T-FIX-1082（返工 T-FIX-2004793）：state==0 是本地 demo（download=None）
+    /// 的编码，下载条必须隐藏；官方 1/2/3/4 态入口不得被误伤。
+    /// 按钮在当前 main 已是白名单形（== 1 || == 3，T-FIX-2004182），本身已
+    /// 排除 0，这里只钉住白名单形不被改回“除 2/4 外全显”的否定形。
+    #[test]
+    fn demo_download_controls_hide_local_demo_and_keep_official_states() {
+        let slint = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/ui/dialogs/startup_chooser.slint"
+        ))
+        .expect("读取 startup_chooser.slint");
+
+        let bar = slint
+            .lines()
+            .find(|line| line.contains("root.category == 2 && root.selected-entry >= 0"))
+            .expect("下载条可见条件不存在");
+        assert!(
+            bar.contains("root.demo-download-state != 0"),
+            "下载条必须对 state=0（本地 demo）隐藏: {bar}"
+        );
+
+        let button = slint
+            .lines()
+            .find(|line| line.contains("root.demo-download-state == 1"))
+            .expect("下载/重试按钮可见条件不存在");
+        assert!(
+            button.contains("root.demo-download-state == 3"),
+            "下载键只在 1（未下载）/ 3（失败重试）出现: {button}"
+        );
+        assert!(
+            !button.contains("root.demo-download-state == 0"),
+            "下载键不得对 state=0（本地 demo）出现: {button}"
+        );
+
+        // 取消键仍只在 Downloading(state=2) 出现，官方态不受影响。
+        assert!(
+            slint
+                .lines()
+                .any(|line| line.trim() == "visible: root.demo-download-state == 2;"),
+            "取消键的 Downloading 可见条件不得改动"
+        );
+    }
 }
 
 // ---- T-FIX-1147：导出失败回执带冻结 code ----

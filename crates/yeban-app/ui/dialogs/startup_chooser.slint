@@ -2475,8 +2475,10 @@ export component StartupChooserDialog inherits Rectangle {
         // ⭐ T-FIX-951：官方 demo 下载条 —— 只在演示分类且有选中条目时出现。
         // "下什么 / 进度 / 取消 / 失败重试"由宿主按 DownloadEvent 逐条刷新进
         // 选中行的 download-state / download-progress，长操作全程可见。
+        // ⭐ T-FIX-1082：state==0 = 本地 demo（download=None，无下载概念）——
+        // 整条下载栏不显示。官方 1=未下载 / 2=下载中 / 3=失败重试 / 4=已下载 全部照常可见。
         Rectangle {
-            visible: root.category == 2 && root.selected-entry >= 0;
+            visible: root.category == 2 && root.selected-entry >= 0 && root.demo-download-state != 0;
             x: 24px;
             y: parent.height - 96px;
             width: parent.width - 48px;
