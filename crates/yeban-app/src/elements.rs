@@ -245,6 +245,15 @@ impl ElementRegistry {
             "录音",
             false,
         );
+        // ⭐ T-FIX-2005061（返工 T-FIX-2004686 ← T-FIX-557）：走带栏预备拍状态按钮
+        //    （点击循环 0/1/2 小节，与菜单/快捷键同一分派点）。
+        registry.add(
+            "transport-count-in-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "预备拍小节数（0 = 关）",
+            false,
+        );
         for (id, label) in [
             ("transport-punch-in-button", "设置 Punch-in 打点"),
             ("transport-punch-out-button", "设置 Punch-out 打点"),

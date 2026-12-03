@@ -2304,6 +2304,8 @@ export component MainWindow inherits Window {
                 active-tool: root.active-tool-name;
                 is-playing: root.is-playing;
                 is-recording: root.is-recording;
+                // ⭐ T-FIX-2005061：预备拍档位下传走带栏按钮（镜面，见 transport_bar.slint）。
+                count-in-bars: root.count-in-bars;
                 record-count-in-visible: root.record-count-in-visible;
                 record-count-in-seconds: root.record-count-in-seconds;
                 record-gap-warning-visible: root.record-gap-warning-visible;
@@ -2351,6 +2353,10 @@ export component MainWindow inherits Window {
                 stop() => { root.stop(); }
                 toggle-rec() => { root.toggle-record(); }
                 toggle-record => { root.toggle-record(); }
+                // ⭐ T-FIX-2005061：走带栏预备拍按钮 → 与菜单/快捷键同一个
+                // `command-execute("transport-count-in")` 分派点（`Action::ToggleCountIn`），
+                // ⛔ 不另写 toggle 逻辑。
+                cycle-count-in => { root.command-execute("transport-count-in"); }
                 toggle-loop() => { root.transport-toggle-loop(); }
                 // ⭐ T-FIX-889：「按选区设循环」—— 走带栏按钮 → 根回调 → 宿主。
                 set-loop-from-selection() => { root.set-loop-from-selection(); }

@@ -3391,3 +3391,12 @@ msgstr "Baixando"
 
 msgid "采样库未安装；下载后六个工厂预制会出现在这里。"
 msgstr "Biblioteca de samples não instalada; após o download, os seis presets de fábrica aparecerão aqui."
+
+msgid "预备 关"
+msgstr "Contagem de entrada: desativada"
+
+msgid "预备 {} 小节"
+msgstr "Contagem de entrada: {} compassos"
+
+msgid "预备拍小节数（点击循环 0/1/2）"
+msgstr "Compassos de contagem de entrada (clique para alternar 0/1/2)"

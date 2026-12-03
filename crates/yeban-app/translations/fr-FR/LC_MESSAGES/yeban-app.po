@@ -3391,3 +3391,12 @@ msgstr "Téléchargement"
 
 msgid "采样库未安装；下载后六个工厂预制会出现在这里。"
 msgstr "Bibliothèque de samples non installée ; les six préréglages d’usine apparaîtront ici après le téléchargement."
+
+msgid "预备 关"
+msgstr "Compte à rebours : désactivé"
+
+msgid "预备 {} 小节"
+msgstr "Compte à rebours : {} mesures"
+
+msgid "预备拍小节数（点击循环 0/1/2）"
+msgstr "Mesures de compte à rebours (cliquer pour parcourir 0/1/2)"

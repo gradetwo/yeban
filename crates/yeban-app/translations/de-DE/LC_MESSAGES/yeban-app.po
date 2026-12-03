@@ -3391,3 +3391,12 @@ msgstr "Wird heruntergeladen"
 
 msgid "采样库未安装；下载后六个工厂预制会出现在这里。"
 msgstr "Sample-Bibliothek nicht installiert; nach dem Download erscheinen die sechs Werks-Presets hier."
+
+msgid "预备 关"
+msgstr "Einzähler: Aus"
+
+msgid "预备 {} 小节"
+msgstr "Einzähler: {} Takte"
+
+msgid "预备拍小节数（点击循环 0/1/2）"
+msgstr "Einzähler-Takte (Klicken zum Wechseln 0/1/2)"

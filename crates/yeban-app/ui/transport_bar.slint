@@ -649,6 +649,12 @@ export component TransportHeaderBar inherits Rectangle {
     in property <int> record-gap-total-ms: 0;
     in property <int> record-gap-max-ms: 0;
     in property <string> record-gap-ratio: "";
+    // ⭐ T-FIX-2005061（返工 T-FIX-2004686 ← T-FIX-557）：预备拍小节数镜面（文档
+    //     `transport.count_in_bars`，0 = 关）。唯一写者是宿主 `apply_view`
+    //     （`ui.set_count_in_bars`，每次重投影回填）；按钮点击走与菜单/快捷键同一个
+    //     `command-execute("transport-count-in")` 落点，⛔ 不另写 toggle 逻辑。
+    in-out property <int> count-in-bars: 0;
+    callback cycle-count-in();
     in-out property <bool> is-looping: true;
     // 节拍器开/关镜面：唯一写者是 `host::apply_action` 的 `ToggleMetronome` 臂
     // （`ui.set_metronome_on`）；按钮与 `Cmd/Ctrl+Alt+N` 共用同一个落点。
@@ -1198,6 +1204,37 @@ export component TransportHeaderBar inherits Rectangle {
                             }
                         }
                         TooltipBubble { text: @tr("录音 [R]"); is-visible: btn_rec_touch.has-hover; }
+                    }
+
+                    // 4b. ⭐ T-FIX-2005061：预备拍状态按钮（点一下循环 0/1/2 小节）。
+                    //     切换入口此前只有菜单＋快捷键；本键补上走带栏这一格，三条入口共用
+                    //     同一个 `command-execute("transport-count-in")` 分派点。
+                    //     倒计时仍由下方 1909 状态条显示，⛔ 不在这里另写一份秒数。
+                    btn_count_in := Rectangle {
+                        // 宽度跟译文走（与「打开/保存」同款 `preferred-width` 口径）：中文 78px 下限，
+                        // de/fr 长译文不裁字；⛔ 不许退回固定宽度。
+                        width: Math.max(78px, count_in_label.preferred-width + 16px);
+                        height: 24px;
+                        border-radius: 3px;
+                        accessible-role: button;
+                        accessible-id: "transport-count-in-button";
+                        accessible-label: root.count-in-bars == 0 ? @tr("预备 关") : @tr("预备 {} 小节", root.count-in-bars);
+                        accessible-action-default => { root.cycle-count-in(); }
+                        background: btn_count_in_touch.has-hover ? Tokens.bg-lane2 : transparent;
+                        border-width: btn_count_in_touch.has-hover ? 1px : 0px;
+                        border-color: Tokens.line-strong;
+                        count_in_label := Text {
+                            text: root.count-in-bars == 0 ? @tr("预备 关") : @tr("预备 {} 小节", root.count-in-bars);
+                            color: Tokens.skin-text-dim;
+                            font-size: 11px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        btn_count_in_touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.cycle-count-in(); }
+                        }
+                        TooltipBubble { text: @tr("预备拍小节数（点击循环 0/1/2）"); is-visible: btn_count_in_touch.has-hover; }
                     }
 
                     // ⭐ T-FIX-840：Punch-in / Punch-out 真打点入口（此前只有假承诺注释）。
