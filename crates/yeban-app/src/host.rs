@@ -22746,6 +22746,25 @@ fn publish_sound_installed_snapshot(ui: &MainWindow, snapshot: &SoundInstalledSn
     ui.set_sound_installed_doctor_result(strings(&snapshot.doctor_result));
 }
 
+/// 从缓存快照里摘掉一行（T-FIX-1046）。所有与 `ids` 平行的数组必须同步摘除，
+/// 否则删除中间一行后，后续行的体检结果会错位到上一行的徽标上。
+///
+/// 返回 `true` = 找到并摘掉；`false` = 缓存里没有这个 id（调用方按未命中处理）。
+fn remove_sound_installed_row(snapshot: &mut SoundInstalledSnapshot, library_id: &str) -> bool {
+    let Some(index) = snapshot.ids.iter().position(|id| id == library_id) else {
+        return false;
+    };
+    snapshot.ids.remove(index);
+    snapshot.names.remove(index);
+    snapshot.locations.remove(index);
+    snapshot.paths.remove(index);
+    snapshot.sizes.remove(index);
+    snapshot.deletable.remove(index);
+    snapshot.doctor_needed.remove(index);
+    snapshot.doctor_result.remove(index);
+    true
+}
+
 /// SFZ Doctor 体检流程的状态行文案闭集（T-FIX-454，形态同
 /// `help::HelpSaveFailureSubject`）：体检回调里的三处硬编码中文状态行
 /// （库找不到 / 已有检查在跑 / 正在检查）与读数属同一缺口（同一状态行、
@@ -27134,26 +27153,17 @@ fn wire_sound_library_dialog_inner(
                 }
             }
             // 删除成功：从快照缓存里先摘掉这一行（界面立刻少一行），再后台重扫对账。
+            // T-FIX-1046：并行数组统一走 `remove_sound_installed_row`，体检结果与
+            // 轨道行一起移位，⛔ 不让下一行继承被删行的徽标。
             let removed = {
                 let mut cache = last_installed.borrow_mut();
-                if let Some(snapshot) = cache.as_mut() {
-                    if let Some(index) =
-                        snapshot.ids.iter().position(|id| id == library_id.as_str())
-                    {
-                        snapshot.ids.remove(index);
-                        snapshot.names.remove(index);
-                        snapshot.locations.remove(index);
-                        snapshot.paths.remove(index);
-                        snapshot.sizes.remove(index);
-                        snapshot.deletable.remove(index);
-                        snapshot.doctor_needed.remove(index);
+                cache.as_mut().and_then(|snapshot| {
+                    if remove_sound_installed_row(snapshot, library_id.as_str()) {
                         Some(snapshot.clone())
                     } else {
                         None
                     }
-                } else {
-                    None
-                }
+                })
             };
             if let Some(snapshot) = removed {
                 publish_sound_installed_snapshot(&ui, &snapshot);
@@ -50769,5 +50779,42 @@ mod export_failure_code_receipt_tests {
         );
         let plain = super::export_error_fields("export-logic", "IO_ERROR", "目录建不出来");
         assert!(plain.contains(&"code=IO_ERROR".to_owned()));
+#[cfg(test)]
+mod sound_installed_snapshot_tests {
+    use super::{SoundInstalledSnapshot, remove_sound_installed_row};
+
+    /// T-FIX-1046：删除中间一行后，所有平行数组必须一起移位；否则后一行会继承
+    /// 被删行的体检结果徽标，或数组长度先于 ids 耗尽。
+    #[test]
+    fn removing_a_row_keeps_parallel_arrays_aligned() {
+        let mut snapshot = SoundInstalledSnapshot::default();
+        for (id, name, result) in [
+            ("a", "Alpha", ""),
+            ("b", "Beta", "已检查"),
+            ("c", "Gamma", "已跳过"),
+        ] {
+            snapshot.ids.push(id.into());
+            snapshot.names.push(name.into());
+            snapshot.locations.push(format!("/{id}"));
+            snapshot
+                .paths
+                .push(std::path::PathBuf::from(format!("/{id}")));
+            snapshot.sizes.push("1 MiB".into());
+            snapshot.deletable.push(true);
+            snapshot.doctor_needed.push(false);
+            snapshot.doctor_result.push(result.into());
+        }
+
+        assert!(remove_sound_installed_row(&mut snapshot, "b"));
+        assert_eq!(snapshot.ids, ["a", "c"]);
+        assert_eq!(snapshot.names, ["Alpha", "Gamma"]);
+        assert_eq!(snapshot.doctor_result, ["", "已跳过"]);
+        assert_eq!(snapshot.paths.len(), 2);
+        assert_eq!(snapshot.locations.len(), 2);
+        assert_eq!(snapshot.sizes.len(), 2);
+        assert_eq!(snapshot.deletable.len(), 2);
+        assert_eq!(snapshot.doctor_needed.len(), 2);
+        assert!(!remove_sound_installed_row(&mut snapshot, "missing"));
+        assert_eq!(snapshot.ids, ["a", "c"], "未命中不得改快照");
     }
 }
