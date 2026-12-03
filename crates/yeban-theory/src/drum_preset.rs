@@ -4471,7 +4471,6 @@ pub fn lane_chain_generation_violations(preset: &DrumStylePreset) -> Vec<String>
 /// 出厂风格的嵌入源（id 与文件一一对应；条数不写死在注释里 ——
 /// 由判据 `factory_sources_match_the_drum_styles_directory` 与目录当场对账）。
 const FACTORY_SOURCES: [(&str, &str); 25] = [
-const FACTORY_SOURCES: &[(&str, &str)] = &[
     ("trap", include_str!("../drum_styles/trap.json")),
     ("drill", include_str!("../drum_styles/drill.json")),
     ("phonk", include_str!("../drum_styles/phonk.json")),
@@ -4515,6 +4514,7 @@ const FACTORY_SOURCES: &[(&str, &str)] = &[
     (
         "speed-garage",
         include_str!("../drum_styles/speed-garage.json"),
+    ),
     (
         "bedroom-pop",
         include_str!("../drum_styles/bedroom-pop.json"),
@@ -5932,7 +5932,6 @@ mod tests {
     fn factory_styles_carry_per_style_pan_layouts() {
         let styles = factory_drum_styles().expect("factory presets parse");
         // 电子族声像行：(hihat, clap, tom, rim, shaker, cowbell, crash, ride)。
-        let expected: [(&str, [f32; 8]); 11] = [
         let expected = [
             ("trap", [0.2, -0.15, 0.25, -0.3, 0.6, 0.35, -0.55, 0.5]),
             ("drill", [-0.1, 0.2, -0.25, 0.3, -0.45, 0.15, -0.35, 0.2]),
