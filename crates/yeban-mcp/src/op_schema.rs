@@ -105,6 +105,49 @@ fn sampler_binding_schema() -> Value {
     })
 }
 
+/// 音轨布尔开关（`setTrackMute` / `setTrackSolo` / `setTrackPolarity`）的分支。
+///
+/// 写侧规范键是 `value`，但 `yeban_query_project` 回读的轨对象用 `mute` / `solo` /
+/// `invert_polarity`。分支同时公告两者（`anyOf` 二选一），让"照回读抄"直接通过
+/// schema；解析器同样接受别名，同给两个则响亮失败。
+fn track_flag_op(
+    kind_name: &'static str,
+    description: &str,
+    alias: &str,
+    alias_description: &str,
+) -> Value {
+    let mut properties = json!({
+        "kind": kind(kind_name),
+        "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"),
+        "value": {
+            "type": "boolean",
+            "description": "目标态（规范键；不做真假值强转）",
+        },
+    });
+    properties
+        .as_object_mut()
+        .expect("properties 必须是对象")
+        .insert(
+            alias.to_owned(),
+            json!({
+                "type": "boolean",
+                "description": alias_description,
+            }),
+        );
+    json!({
+        "type": "object",
+        "title": kind_name,
+        "description": description,
+        "required": ["kind"],
+        "anyOf": [
+            { "required": ["value"] },
+            { "required": [alias] },
+        ],
+        "properties": properties,
+        "additionalProperties": false,
+    })
+}
+
 fn kind(kind: &'static str) -> Value {
     json!({ "const": kind })
 }
@@ -830,38 +873,23 @@ pub fn ops_items() -> Value {
                 }),
                 true,
             ),
-            op(
+            track_flag_op(
                 "setTrackMute",
-                "写目标音轨的 `mute` 开关（目标缺省 = 顶层 `trackId`，`trackId` 可逐条点名另一条音轨）",
-                &["kind", "value"],
-                json!({
-                    "kind": kind("setTrackMute"),
-                    "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"),
-                    "value": { "type": "boolean", "description": "目标态（不做真假值强转）" },
-                }),
-                true,
+                "写目标音轨的 `mute` 开关。值可写规范键 `value`，也可直接照 `yeban_query_project` 回读的 `mute` 抄（二选一、等价；同给报错）。目标缺省 = 顶层 `trackId`，`trackId` 可逐条点名另一条音轨",
+                "mute",
+                "读回键别名：与 `yeban_query_project` 回读的轨对象 `mute` 同名，照抄即可",
             ),
-            op(
+            track_flag_op(
                 "setTrackSolo",
-                "写目标音轨的 `solo` 开关（目标缺省 = 顶层 `trackId`，`trackId` 可逐条点名另一条音轨）",
-                &["kind", "value"],
-                json!({
-                    "kind": kind("setTrackSolo"),
-                    "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"),
-                    "value": { "type": "boolean", "description": "目标态（不做真假值强转）" },
-                }),
-                true,
+                "写目标音轨的 `solo` 开关。值可写规范键 `value`，也可直接照 `yeban_query_project` 回读的 `solo` 抄（二选一、等价；同给报错）。目标缺省 = 顶层 `trackId`，`trackId` 可逐条点名另一条音轨",
+                "solo",
+                "读回键别名：与 `yeban_query_project` 回读的轨对象 `solo` 同名，照抄即可",
             ),
-            op(
+            track_flag_op(
                 "setTrackPolarity",
-                "写目标音轨的 `invert_polarity` 开关（极性反转；目标缺省 = 顶层 `trackId`，`trackId` 可逐条点名另一条音轨）",
-                &["kind", "value"],
-                json!({
-                    "kind": kind("setTrackPolarity"),
-                    "trackId": id("目标音轨身份（可选；缺省 = 工具顶层的 `trackId`）"),
-                    "value": { "type": "boolean", "description": "目标态：true = 反相（信号 × −1），false = 正常（不做真假值强转）" },
-                }),
-                true,
+                "写目标音轨的 `invert_polarity` 开关（极性反转）。值可写规范键 `value`，也可直接照 `yeban_query_project` 回读的 `invert_polarity` 抄（二选一、等价；同给报错）。目标缺省 = 顶层 `trackId`，`trackId` 可逐条点名另一条音轨",
+                "invert_polarity",
+                "读回键别名：与 `yeban_query_project` 回读的轨对象 `invert_polarity` 同名，照抄即可",
             ),
             op(
                 "setTrackDelay",

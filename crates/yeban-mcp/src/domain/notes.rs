@@ -173,7 +173,7 @@
 //! | 情形 | 结果 |
 //! | :--- | :--- |
 //! | `value` 不是 JSON 布尔（`1` / `"true"` / 缺字段） | `INVALID_PARAMETER_RANGE`（`reason = "valueMustBeBoolean"`）—— 不做真假值强转 |
-//! | 开关对象里有 `kind` / `value` / `trackId` 之外的键 | `INVALID_PARAMETER_RANGE`（`reason = "unknownFlagField"`）—— `trackId` **可选**：省略时目标音轨是**顶层** `trackId`，给了则逐条点名另一条音轨（见 [`TRACK_FLAG_TRACK_FIELD`]） |
+//! | 开关对象里 `kind` / `value` / `trackId` 之外的键（各 `kind` 另允许自己的读回键别名 `mute` / `solo` / `invert_polarity`） | `INVALID_PARAMETER_RANGE`（`reason = "unknownFlagField"`）—— 错误点名 `ops[i]` 的索引与多余键名；`trackId` **可选**：省略时目标音轨是**顶层** `trackId`，给了则逐条点名另一条音轨（见 [`TRACK_FLAG_TRACK_FIELD`]） |
 //!
 //! `old_mute` / `old_solo` 从**当前文档**读（不是调用方的声明），因此模型的
 //! `OpStateMismatch` 前置条件天然成立，撤销仍是模型自己的 [`Op::invert`]。
@@ -1407,11 +1407,27 @@ pub const TRANSPORT_CONFIG_FIELDS: [&str; 4] = [
     TRANSPORT_LAUNCH_FIELD,
 ];
 
-/// 音轨开关形态的**新值**字段名（`ops[].value`，必填，布尔）。
+/// 音轨开关形态的**规范新值**字段名（`ops[].value`，与读回键二选一，布尔）。
 ///
 /// 与 [`SET_PARAM_VALUE_FIELD`] 逐字同词（`ADR-0001` D48：同一个词必须同一个意思 ——
 /// "这次要写进去的值"），但**类型不同**：开关只收 JSON 布尔，不做真假值强转。
+///
+/// `yeban_query_project` 回读的轨对象用 `mute` / `solo` / `invert_polarity`，与写侧的
+/// `value` 不同名。为让"照回读抄"直接可用，三个开关各自接受对应的读回键作**别名**
+/// （见 [`TRACK_FLAG_MUTE_ALIAS_FIELD`] / [`TRACK_FLAG_SOLO_ALIAS_FIELD`] /
+/// [`TRACK_FLAG_POLARITY_ALIAS_FIELD`]）；`value` 仍是规范名。两种写法等价，同一对象
+/// 里只能给一个。
 pub const TRACK_FLAG_VALUE_FIELD: &str = "value";
+
+/// `setTrackMute` 的读回键别名（`ops[].mute`）：与 `yeban_query_project` 回读的
+/// 轨对象 `mute` 逐字同词，照回读抄即可写。
+pub const TRACK_FLAG_MUTE_ALIAS_FIELD: &str = "mute";
+
+/// `setTrackSolo` 的读回键别名（`ops[].solo`）。
+pub const TRACK_FLAG_SOLO_ALIAS_FIELD: &str = "solo";
+
+/// `setTrackPolarity` 的读回键别名（`ops[].invert_polarity`，模型字段同词）。
+pub const TRACK_FLAG_POLARITY_ALIAS_FIELD: &str = "invert_polarity";
 
 /// 音轨开关形态的**可选逐条目标音轨**字段名（`ops[].trackId`，缺省 = 顶层 `trackId`）。
 ///
@@ -1420,10 +1436,12 @@ pub const TRACK_FLAG_VALUE_FIELD: &str = "value";
 /// 对本批不被读取，可为占位身份）。
 pub const TRACK_FLAG_TRACK_FIELD: &str = "trackId";
 
-/// 音轨开关形态允许出现的**全部**键（判别键 + 新值键 + 可选的目标音轨键）。
+/// 音轨开关形态允许出现的**基础**键（判别键 + 规范新值键 + 可选的目标音轨键）。
 ///
 /// `trackId` 是**可选**的：省略时目标音轨就是工具顶层的 `trackId`（旧调用逐字节
-/// 不变）。多写一个这三个之外的键仍是**响亮失败**，不静默丢弃。
+/// 不变）。每个 `kind` 还额外允许各自的一个**读回键别名**（`mute` / `solo` /
+/// `invert_polarity`，见 [`TRACK_FLAG_MUTE_ALIAS_FIELD`]）；多写这些之外的键
+/// 仍是**响亮失败**，不静默丢弃。
 pub const TRACK_FLAG_FIELDS: [&str; 3] = ["kind", TRACK_FLAG_VALUE_FIELD, TRACK_FLAG_TRACK_FIELD];
 
 /// `ops[].kind` 的**全集**（规范顺序：四个音符 / 池级 / 音轨级 / 设备级 / 摆放形态在前，
@@ -5827,7 +5845,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
         SET_TRACK_MUTE_KIND => {
             // 先跑未知键拒绝 + 读值（[`parse_track_flag_value`] 的刻意顺序），
             // 再读**可选**的逐条目标音轨。
-            let value = parse_track_flag_value(object)?;
+            let value = parse_track_flag_value(
+                object,
+                index,
+                SET_TRACK_MUTE_KIND,
+                TRACK_FLAG_MUTE_ALIAS_FIELD,
+            )?;
             Ok(NoteOp::SetTrackFlag {
                 track_id: read_optional_id(object, TRACK_FLAG_TRACK_FIELD)?,
                 flag: TrackFlag::Mute,
@@ -5835,7 +5858,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_TRACK_SOLO_KIND => {
-            let value = parse_track_flag_value(object)?;
+            let value = parse_track_flag_value(
+                object,
+                index,
+                SET_TRACK_SOLO_KIND,
+                TRACK_FLAG_SOLO_ALIAS_FIELD,
+            )?;
             Ok(NoteOp::SetTrackFlag {
                 track_id: read_optional_id(object, TRACK_FLAG_TRACK_FIELD)?,
                 flag: TrackFlag::Solo,
@@ -5843,7 +5871,12 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
             })
         }
         SET_TRACK_POLARITY_KIND => {
-            let value = parse_track_flag_value(object)?;
+            let value = parse_track_flag_value(
+                object,
+                index,
+                SET_TRACK_POLARITY_KIND,
+                TRACK_FLAG_POLARITY_ALIAS_FIELD,
+            )?;
             Ok(NoteOp::SetTrackFlag {
                 track_id: read_optional_id(object, TRACK_FLAG_TRACK_FIELD)?,
                 flag: TrackFlag::Polarity,
@@ -8876,29 +8909,73 @@ fn resolve_set_param_device(
     ))
 }
 
-/// 读一个**音轨开关**的目标态（`ops[].value`，只收 JSON 布尔）。
+/// 读一个**音轨开关**的目标态（`ops[].value` 或其读回键别名，只收 JSON 布尔）。
 ///
 /// 先把开关对象上**不该出现**的键拒掉（[`reject_track_flag_fields`]），再读值：
 /// 顺序是刻意的 —— 拼错的键必须最先被点名，⛔ 不让"值看起来没问题"的路径
 /// 把未知键吞掉。`ops[].trackId` 现在是**合法**的可选键（逐条点名目标音轨，
 /// 缺省回退到顶层 `trackId`）。
 ///
+/// `yeban_query_project` 回读的轨对象把这三个开关叫 `mute` / `solo` /
+/// `invert_polarity`，与写侧规范名 `value` 不同。`alias` 是该 `kind` 对应的读回键，
+/// 允许直接照回读抄；`value` 与 `alias` 只能给一个（同给 ⇒ 响亮失败，⛔ 不静默挑
+/// 一个）。错误报文点名 `ops[index]`，批内可一眼定位。
+///
 /// `1` / `0` / `"true"` / `null` 一律**响亮失败**，不做真假值强转：模型 `TrackV3::mute`
 /// 是 `bool`，一次"猜调用方意思"的强转就是第二份语义。
-fn parse_track_flag_value(object: &Map<String, Value>) -> Result<bool, Fault> {
-    reject_track_flag_fields(object)?;
-    let raw = object
-        .get(TRACK_FLAG_VALUE_FIELD)
-        .ok_or_else(|| missing(TRACK_FLAG_VALUE_FIELD, "布尔"))?;
+fn parse_track_flag_value(
+    object: &Map<String, Value>,
+    index: usize,
+    kind: &str,
+    alias: &str,
+) -> Result<bool, Fault> {
+    reject_track_flag_fields(object, index, kind, alias)?;
+    let canonical = object.get(TRACK_FLAG_VALUE_FIELD);
+    let aliased = object.get(alias);
+    let (field, raw) = match (canonical, aliased) {
+        (Some(_), Some(_)) => {
+            return Err(Fault::domain_with_data(
+                ErrorCode::InvalidParameterRange,
+                format!(
+                    "`ops[{index}]` 的 `{kind}` 同时给了 `{TRACK_FLAG_VALUE_FIELD}` 与读回键 \
+                     `{alias}`；同一开关只能给一个（两种写法等价，留一个即可）"
+                ),
+                serde_json::json!({
+                    "reason": "unknownFlagField",
+                    "unsupportedFields": [alias],
+                    "supportedFlagFields": track_flag_fields(alias),
+                    "hint": format!(
+                        "`{TRACK_FLAG_VALUE_FIELD}` 与 `{alias}` 二选一；照 query 回读抄 `{alias}`，\
+                         或用规范名 `{TRACK_FLAG_VALUE_FIELD}`"
+                    ),
+                }),
+            ));
+        }
+        (Some(raw), None) => (TRACK_FLAG_VALUE_FIELD, raw),
+        (None, Some(raw)) => (alias, raw),
+        (None, None) => {
+            return Err(Fault::domain_with_data(
+                ErrorCode::InvalidParameterRange,
+                format!(
+                    "`ops[{index}]` 的 `{kind}` 缺少布尔值：写规范键 `{TRACK_FLAG_VALUE_FIELD}`，\
+                     或照 query 回读抄 `{alias}`"
+                ),
+                serde_json::json!({
+                    "reason": "missingField",
+                    "field": TRACK_FLAG_VALUE_FIELD,
+                }),
+            ));
+        }
+    };
     raw.as_bool().ok_or_else(|| {
         Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
             format!(
-                "`{TRACK_FLAG_VALUE_FIELD}` 必须是布尔, 实际收到 {raw} \
+                "`ops[{index}]` 的 `{kind}.{field}` 必须是布尔, 实际收到 {raw} \
                  (开关不做真假值强转: `1` / `\"true\"` 都不是布尔)"
             ),
             serde_json::json!({
-                "field": TRACK_FLAG_VALUE_FIELD,
+                "field": field,
                 "reason": "valueMustBeBoolean",
                 "received": raw,
             }),
@@ -8906,16 +8983,30 @@ fn parse_track_flag_value(object: &Map<String, Value>) -> Result<bool, Fault> {
     })
 }
 
-/// 拒绝开关对象里 [`TRACK_FLAG_FIELDS`] 之外的键。
+/// 某个开关 `kind` 允许出现的全部键（基础三键 + 自己的读回键别名）。
+fn track_flag_fields(alias: &str) -> Vec<&str> {
+    let mut fields = TRACK_FLAG_FIELDS.to_vec();
+    fields.push(alias);
+    fields
+}
+
+/// 拒绝开关对象里 [`TRACK_FLAG_FIELDS`] 与读回键 `alias` 之外的键。
 ///
 /// 与 [`reject_unknown_note_fields`] 同一口径（"拼错的键必须被拒绝, 不能静默忽略"），
-/// 只是对象更小。`data.hint` 明确写出目标音轨的两个位置（`ops[].trackId` 逐条点名，
-/// 缺省回退到工具顶层 `trackId`）。
-fn reject_track_flag_fields(object: &Map<String, Value>) -> Result<(), Fault> {
+/// 只是对象更小。错误报文点名 `ops[index]` 与多余键名（整批回滚时客户端要能定位是
+/// 哪一条错）；`data.hint` 明确写出目标音轨的两个位置（`ops[].trackId` 逐条点名，
+/// 缺省回退到工具顶层 `trackId`）以及读回键别名。
+fn reject_track_flag_fields(
+    object: &Map<String, Value>,
+    index: usize,
+    kind: &str,
+    alias: &str,
+) -> Result<(), Fault> {
+    let supported = track_flag_fields(alias);
     let mut unknown: Vec<&str> = object
         .keys()
         .map(String::as_str)
-        .filter(|key| !TRACK_FLAG_FIELDS.contains(key))
+        .filter(|key| !supported.contains(key))
         .collect();
     if unknown.is_empty() {
         return Ok(());
@@ -8924,14 +9015,18 @@ fn reject_track_flag_fields(object: &Map<String, Value>) -> Result<(), Fault> {
     Err(Fault::domain_with_data(
         ErrorCode::InvalidParameterRange,
         format!(
-            "音轨开关操作里有不支持的键: {} (支持集合只有 {TRACK_FLAG_FIELDS:?})",
+            "`ops[{index}]` 的 `{kind}` 音轨开关操作里有不支持的键: {} \
+             (支持集合只有 {supported:?})",
             unknown.join(", ")
         ),
         serde_json::json!({
             "reason": "unknownFlagField",
             "unsupportedFields": unknown,
-            "supportedFlagFields": TRACK_FLAG_FIELDS,
-            "hint": "目标音轨是 ops[].trackId (逐条点名) 或工具顶层的 `trackId` (缺省回退)",
+            "supportedFlagFields": supported,
+            "hint": format!(
+                "目标音轨是 ops[].trackId (逐条点名) 或工具顶层的 `trackId` (缺省回退); \
+                 开关值写 `{TRACK_FLAG_VALUE_FIELD}`，也可照 query 回读抄 `{alias}`"
+            ),
         }),
     ))
 }
@@ -17657,10 +17752,16 @@ mod tests {
         // 目标音轨的两个合法位置 (`ops[].trackId` 逐条点名 / 顶层缺省回退)。
         // ⚠ 此前"嵌套 `trackId`"也是被拒的一分子 —— 现在它是**合法**的逐条点名，
         // 这里改用蛇形 `track_id` 守住"未知键一律拒"这条纪律。
-        for payload in [
-            serde_json::json!([{"kind": "setTrackMute", "value": true,
+        for (payload, alias) in [
+            (
+                serde_json::json!([{"kind": "setTrackMute", "value": true,
                                "track_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV"}]),
-            serde_json::json!([{"kind": "setTrackSolo", "value": false, "lane": "TrackVolume"}]),
+                TRACK_FLAG_MUTE_ALIAS_FIELD,
+            ),
+            (
+                serde_json::json!([{"kind": "setTrackSolo", "value": false, "lane": "TrackVolume"}]),
+                TRACK_FLAG_SOLO_ALIAS_FIELD,
+            ),
         ] {
             let fault = parse_ops(&payload).expect_err(&format!("必须被拒: {payload}"));
             assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
@@ -17669,16 +17770,24 @@ mod tests {
                 value["error"]["data"]["reason"], "unknownFlagField",
                 "{payload}"
             );
+            let mut expected = TRACK_FLAG_FIELDS.to_vec();
+            expected.push(alias);
             assert_eq!(
                 value["error"]["data"]["supportedFlagFields"],
-                serde_json::json!(TRACK_FLAG_FIELDS),
+                serde_json::json!(expected),
                 "{payload}"
+            );
+            assert!(
+                value["error"]["message"]
+                    .as_str()
+                    .is_some_and(|message| message.contains("ops[0]")),
+                "错误必须点名批内索引 ops[i]: {payload}"
             );
             assert!(
                 value["error"]["data"]["hint"]
                     .as_str()
-                    .is_some_and(|hint| hint.contains("trackId")),
-                "必须指出目标音轨在顶层: {payload}"
+                    .is_some_and(|hint| hint.contains("trackId") && hint.contains(alias)),
+                "必须同时指出目标音轨在顶层与读回键别名: {payload}"
             );
         }
 
@@ -17691,6 +17800,97 @@ mod tests {
             value["error"]["data"]["supportedKinds"],
             serde_json::json!(OP_KINDS),
             "未知 kind 必须报出全集 (含两个新开关)"
+        );
+    }
+
+    /// `yeban_query_project` 回读的 `mute` / `solo` 可直接照抄进 `setTrackMute` /
+    /// `setTrackSolo`；与三条合法 `setParam` 同批时整批成功（不再因为一个键名把
+    /// 三条合法操作一起回滚）。
+    #[test]
+    fn track_flag_readback_aliases_are_accepted_and_batches_stay_atomic() {
+        let mut project = filled_project();
+        let (track_id, clip_id) = lead_clip(&project);
+        let before = project.track(&track_id).expect("音轨").clone();
+        let polarity_before = before.invert_polarity.unwrap_or(false);
+        let ops = parse_ops(&serde_json::json!([
+            {"kind": "setParam", "lane": "TrackVolume", "value": before.volume_db - 1.0},
+            {"kind": "setParam", "lane": "TrackPan", "value": 0.25},
+            {"kind": "setParam", "lane": "TrackVolume", "value": before.volume_db - 2.0},
+            {"kind": "setTrackMute", "trackId": track_id.to_canonical_string(), "mute": !before.mute},
+            {"kind": "setTrackSolo", "solo": !before.solo},
+            {"kind": "setTrackPolarity", "invert_polarity": !polarity_before}
+        ]))
+        .expect("回读键 mute / solo / invert_polarity 必须被接受");
+
+        let compiled = compile(&project, &track_id, &clip_id, &ops).expect("编译");
+        Op::Batch {
+            ops: compiled,
+            description: "readback aliases".to_owned(),
+        }
+        .apply(&mut project)
+        .expect("整批施加");
+
+        let after = project.track(&track_id).expect("音轨");
+        assert_eq!(after.mute, !before.mute, "mute 别名必须真的写进去");
+        assert_eq!(after.solo, !before.solo, "solo 别名必须真的写进去");
+        assert_eq!(
+            after.invert_polarity,
+            Some(!polarity_before),
+            "invert_polarity 别名必须真的写进去"
+        );
+        assert!(
+            (after.volume_db - (before.volume_db - 2.0)).abs() < 1e-6,
+            "三条 setParam 不得被同批的开关操作回滚: {}",
+            after.volume_db
+        );
+    }
+
+    /// 真错键时，错误报文点名 `ops[i]` 与多余键名；批内能直接定位。
+    #[test]
+    fn unknown_track_flag_key_names_the_op_index_in_a_batch() {
+        let fault = parse_ops(&serde_json::json!([
+            {"kind": "setParam", "lane": "TrackVolume", "value": 0.0},
+            {"kind": "setTrackMute", "muteTypo": true}
+        ]))
+        .expect_err("多余键必须被拒");
+        let Fault::Domain { message, data, .. } = &fault else {
+            panic!("必须是领域失败");
+        };
+        assert!(
+            message.contains("ops[1]") && message.contains("muteTypo"),
+            "错误必须点名 ops[1] 与多余键: {message}"
+        );
+        let data = data.as_ref().expect("带字段级 data");
+        assert_eq!(data["reason"], "unknownFlagField");
+        assert!(
+            data["supportedFlagFields"]
+                .as_array()
+                .is_some_and(|fields| fields
+                    .iter()
+                    .any(|field| field == TRACK_FLAG_MUTE_ALIAS_FIELD)),
+            "支持集合必须包含读回键 mute: {data:?}"
+        );
+    }
+
+    /// `value` 与读回键同时给是**响亮失败**，不静默挑一个。
+    #[test]
+    fn track_flag_conflicting_canonical_and_alias_keys_are_rejected() {
+        let fault = parse_ops(&serde_json::json!([
+            {"kind": "setTrackMute", "value": true, "mute": false}
+        ]))
+        .expect_err("同给两种写法必须被拒");
+        let Fault::Domain { message, data, .. } = &fault else {
+            panic!("必须是领域失败");
+        };
+        assert!(
+            message.contains("ops[0]") && message.contains("value") && message.contains("mute"),
+            "错误必须点名索引与两个键: {message}"
+        );
+        let data = data.as_ref().expect("带字段级 data");
+        assert_eq!(data["reason"], "unknownFlagField");
+        assert_eq!(
+            data["unsupportedFields"],
+            serde_json::json!([TRACK_FLAG_MUTE_ALIAS_FIELD])
         );
     }
 
