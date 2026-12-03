@@ -2081,6 +2081,27 @@ impl ElementRegistry {
                 &format!("轨道 {} 推子", track.name),
                 false,
             );
+            // 左栏检查器推子（`left_panel.slint` 的
+            // `"track-" + (root.selected-track-id - 1) + "-fader"` 模板，
+            // T-FIX-2005024）与下坞通道推子（`lower_dock.slint` 的
+            // `"track-" + (trk.id - 1) + "-fader"` 模板）在 tab-1 上会和混音台
+            // 正主 `track-{i}-fader` **同时在树**：同名会让运行时控件树构建直接
+            // 失败（`TreeError::DuplicateId { id: "track-0-fader" }`）。
+            // ⇒ 沿用 `-mixer-mute-button` 的中缀避撞口径，各自改名。
+            registry.add(
+                &format!("track-{track_index}-inspector-fader"),
+                ElementKind::Slider,
+                "left_panel.slint",
+                &format!("轨道 {} 推子 (检查器)", track.name),
+                false,
+            );
+            registry.add(
+                &format!("track-{track_index}-dock-fader"),
+                ElementKind::Slider,
+                "lower_dock.slint",
+                &format!("轨道 {} 推子 (下坞)", track.name),
+                false,
+            );
             // 推子数值内联输入（`left_panel.slint` 的
             // `"track-" + (selected-track-id - 1) + "-fader-text"`，T-FIX-2004160）。
             registry.add(
@@ -2215,6 +2236,15 @@ impl ElementRegistry {
             ElementKind::Slider,
             "console/mixer_console.slint",
             "主控推子",
+            false,
+        );
+        // 下坞的主控推子（`lower_dock.slint` 的 `accessible-id: "mixer-master-fader"`
+        // 旧写法，T-FIX-2005024）：与混音台主控推子同时在树 ⇒ 必须不同名。
+        registry.add(
+            "dock-master-fader",
+            ElementKind::Slider,
+            "lower_dock.slint",
+            "主控推子 (下坞)",
             false,
         );
         // 主控声相读出 / 拖动面（`mixer_console.slint` 的 `"PAN " + root.master-pan`）。
@@ -5188,12 +5218,23 @@ mod tests {
                 assert!(registry.contains(&id), "缺少语义元素 `{id}` [UI-TEST-001]");
             }
         }
+        // T-FIX-2005024：推子不止一条通道族。三个面板可同时在树（tab-1），
+        // 每轨各有混音台正主 `track-{i}-fader`、左栏检查器 `-inspector-fader`
+        // 与下坞 `-dock-fader` ⇒ `track-*` 下以 `-fader` 结尾的成员是 3×TRACK_COUNT；
+        // 正主单独点名，避免把"改名的副本"当成混音台推子。
+        for track_index in 0..TRACK_COUNT {
+            let id = format!("track-{track_index}-fader");
+            assert!(
+                registry.contains(&id),
+                "缺少混音台正主推子 `{id}` [UI-TEST-001]"
+            );
+        }
         assert_eq!(
             registry
                 .with_prefix("track-")
                 .filter(|m| m.id.ends_with("-fader"))
                 .count(),
-            TRACK_COUNT
+            3 * TRACK_COUNT
         );
     }
 
@@ -6077,9 +6118,10 @@ mod tests {
         // 活跃下坞的两只推子：通道 automation id 与主控 id 都必须在源码里出现，
         // 且键盘步进必须落在同一个 mixer-fader a11y 回调（不是第二套增益路径）。
         let lower_code = code_only(&lower);
+        // T-FIX-2005024：下坞两只推子改名（与混音台正主同时可上树，不能再同名）。
         for needle in [
-            "\"track-\" + (trk.id - 1) + \"-fader\"",
-            "\"mixer-master-fader\"",
+            "\"track-\" + (trk.id - 1) + \"-dock-fader\"",
+            "\"dock-master-fader\"",
             "root.mixer-fader-a11y-step",
             "root.mixer-master-fader-a11y-step",
         ] {

@@ -183,7 +183,7 @@ fn the_live_fader_is_an_accessible_slider_that_accepts_a_written_value() {
 
     let harness = assemble("<t-fix-2004160-a11y>");
     let ui = harness.ui();
-    let handle = find_by_accessible_id(ui, "track-0-fader")
+    let handle = find_by_accessible_id(ui, "track-0-inspector-fader")
         .expect("活推子必须进入运行时控件树并挂无障碍 id");
     use yeban_ui_test_port::inspect::role_name;
     let role = handle.accessible_role().expect("推子必须声明无障碍角色");
