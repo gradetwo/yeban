@@ -3351,3 +3351,12 @@ msgstr "ステム書き出しをキャンセル"
 
 msgid "启用"
 msgstr "有効化"
+
+msgid "合并相邻片段 (Merge Clips)"
+msgstr "クリップを結合"
+
+msgid "已禁用"
+msgstr "無効"
+
+msgid "演示读取警告"
+msgstr "デモ読み込み警告"

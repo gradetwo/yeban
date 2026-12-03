@@ -3351,3 +3351,12 @@ msgstr "Cancelar exportação de stems"
 
 msgid "启用"
 msgstr "Ativar"
+
+msgid "合并相邻片段 (Merge Clips)"
+msgstr "Mesclar clipes"
+
+msgid "已禁用"
+msgstr "Desativado"
+
+msgid "演示读取警告"
+msgstr "Aviso de carregamento da demo"

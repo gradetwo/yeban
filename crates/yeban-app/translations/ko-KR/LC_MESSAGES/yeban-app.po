@@ -3351,3 +3351,12 @@ msgstr "스템 내보내기 취소"
 
 msgid "启用"
 msgstr "활성화"
+
+msgid "合并相邻片段 (Merge Clips)"
+msgstr "클립 병합"
+
+msgid "已禁用"
+msgstr "비활성화됨"
+
+msgid "演示读取警告"
+msgstr "데모 로드 경고"
