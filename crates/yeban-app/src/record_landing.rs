@@ -283,6 +283,20 @@ pub enum RecordLandingError {
         /// 调用方给的那个轨身份。
         track: EntityId,
     },
+    /// ⭐ T-FIX-839 / ISS-MWXSGWJN-E4FE32：目标轨在该时间区间已有会发声的摆放。
+    ///
+    /// ⛔ 不再静默新增一条同时段摆放（两条素材一起响）；拒绝落地并列出冲突身份，
+    /// WAV 仍在磁盘上，工程一位不动。
+    OverlappingPlacements {
+        /// 目标音轨。
+        track: EntityId,
+        /// 新 take 的起点（tick）。
+        start_tick: u64,
+        /// 新 take 的终点（tick，开区间）。
+        end_tick: u64,
+        /// 冲突摆放身份（按轨内 `BTreeMap` 键序）。
+        conflicts: Vec<EntityId>,
+    },
     /// ⭐ 工程里没有音频轨 —— 录音已经落盘，但**没有地方可摆**（T-FIX-331）。
     /// 这是落点方的响亮拒绝（⛔ 不是“成功但 placement=None”）。
     NoAudioTrack,
@@ -344,6 +358,22 @@ impl std::fmt::Display for RecordLandingError {
                 f,
                 "指定的目标轨 `{}` 不存在、不是音频轨、或就是主总线 ⇒ ⛔ 不摆放",
                 track.to_canonical_string()
+            ),
+            Self::OverlappingPlacements {
+                track,
+                start_tick,
+                end_tick,
+                conflicts,
+            } => write!(
+                f,
+                "目标轨 `{}` 在 [{start_tick}, {end_tick}) 已有 {} 条会发声的摆放 ⇒ ⛔ 不摆放（静默叠加会让两条素材同时响）: {}",
+                track.to_canonical_string(),
+                conflicts.len(),
+                conflicts
+                    .iter()
+                    .map(EntityId::to_canonical_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
             Self::NoAudioTrack => f.write_str("工程里没有音频轨，录音未进工程"),
             Self::PunchInvalidRange { in_tick, out_tick } => write!(
@@ -739,6 +769,33 @@ fn plan_placement(
             sample_rate: plan.facts.sample_rate,
             frames: plan.facts.frames,
         })?;
+    // ⭐ T-FIX-839：落地前查目标轨的**时间重叠**。
+    // 区间按半开 [start, start+duration) 比较；静音摆放不发声，不算冲突。
+    // 现有模型 Op 只能整条移除 / 改长度 / 平移起点，无法把"旧 take 的头部"
+    // 按任意 tick 从素材里裁掉（`SetClipPlacementOffset` 只给 ±100ms 相位偏移，
+    // 不是内容裁剪）⇒ 按任务给的另一条口径：**响亮拒绝并列出冲突 id**，
+    // ⛔ 不静默新增同时段摆放。
+    let end_tick = start_tick.saturating_add(duration_ticks);
+    let conflicts: Vec<EntityId> = project
+        .tracks
+        .get(&track_id)
+        .into_iter()
+        .flat_map(|track| track.clips.iter())
+        .filter(|(_, existing)| !existing.muted && existing.duration_ticks > 0)
+        .filter(|(_, existing)| {
+            let existing_end = existing.start_tick.saturating_add(existing.duration_ticks);
+            existing.start_tick < end_tick && start_tick < existing_end
+        })
+        .map(|(id, _)| *id)
+        .collect();
+    if !conflicts.is_empty() {
+        return Err(RecordLandingError::OverlappingPlacements {
+            track: track_id,
+            start_tick,
+            end_tick,
+            conflicts,
+        });
+    }
     Ok(Some(PlacedRecording {
         track_id,
         placement: ClipPlacement {
