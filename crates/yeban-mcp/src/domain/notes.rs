@@ -621,7 +621,7 @@
 //!
 //! | 自由度 | 本票的决定 | 理由 |
 //! | :--- | :--- | :--- |
-//! | `sceneId` 可选还是必填 | **必填**（新建与更新都要） | 本工具面的身份一律由调用方给出（`create: true` 的 `clipId` 是 §7.2 的必填实参；`removeScene` 的 `sceneId` 同样必填）。`ops[]` 信封**没有**回传"服务端替你生成的身份"的通道，确定性派生又会让两个同名场景撞成一个 ⇒ 派生不是可选项 |
+//! | `sceneId` 可选还是必填 | **必填**（新建与更新都要） | `sceneId` 仍由调用方给出（`removeScene` 的 `sceneId` 同样必填）；`clipId`（`create:true` 省略时）与 `deviceId`（`insertDevice` 省略时）可由服务端派生，派生值分别经 `willCreate.clipPoolEntries[].id` 与 `insertedDeviceIds` 回传。场景身份没有这种派生回传通道，确定性派生又会让两个同名场景撞成一个 ⇒ 派生不是可选项 |
 //! | `name` 是否必填 | **新建时必填**；更新时可省（合并） | `SceneV3::name` 是普通 `String`，模型对它**没有任何校验**（`project.rs` 的 `SceneV3::validate` 只查 `tempo`）⇒ 空名会一路静默落盘。`yeban_import_audio` 建材料时同样要求 `name` |
 //! | `tempo` / `color` 合并还是整体替换 | **合并**（缺省 = 保留文档现值；显式 `null` = 清空） | 与本工具里 [`LanePatch`] 的口径逐条相同（`{"kind":"setAutomationLane"}` 的 `domain` 也是"`null` 清掉"）。三态**不折叠**：`None`（没提）与 `Some(None)`（明写 `null`）不是同一件事 |
 //!

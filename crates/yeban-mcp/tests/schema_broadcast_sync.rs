@@ -133,3 +133,117 @@ fn automation_point_and_ticks_broadcast_nested_constraints() {
     // 红对照：把 tools.rs 的 `extra_schema` 广播分支摘掉 ⇒ point.properties / ticks.items 缺席，
     // 本判据在 point.properties.tick.type 处红。
 }
+
+/// 取 schema 节点的 `description`；缺字段时响亮失败，而不是静默跳过。
+fn description<'a>(node: &'a Value, label: &str) -> &'a str {
+    node["description"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{label} 缺 description"))
+}
+
+/// 在 `ops.items.oneOf` 里找指定 `kind` 的分支。
+fn op_branch<'a>(ops: &'a Value, kind: &str) -> &'a Value {
+    ops["items"]["oneOf"]
+        .as_array()
+        .unwrap_or_else(|| panic!("ops.items.oneOf 必须是数组"))
+        .iter()
+        .find(|branch| branch["properties"]["kind"]["const"] == kind)
+        .unwrap_or_else(|| panic!("ops 分支缺 `{kind}`"))
+}
+
+/// T-FIX-1803：身份口径（谁给身份 / 能否派生 / 经哪条回传通道）必须在运行时广播
+/// 与登记 schema 两侧逐字一致。`skeleton()` 会剥掉 `description`，本判据专门守住
+/// 这类“描述腐烂”，不比对结构骨架。
+///
+/// 红对照：把旧断言「本工具面的身份一律由调用方给出」写回任一 `ops.description`，
+/// 本判据在 `FORBIDDEN_ASSERTIONS` 处变红；还原后变绿。
+#[test]
+fn identity_provenance_descriptions_are_in_sync() {
+    const IDENTITY_CLAUSE: &str = "身份口径：`sceneId` 仍由调用方给出；`clipId`（`create:true` 省略时）与 `deviceId`（`insertDevice` 省略时）可由服务端派生，派生值分别经 `willCreate.clipPoolEntries[].id` 与 `insertedDeviceIds` 回传。";
+    const CLIP_ID_CLAUSE: &str = "省略 (含显式 `null`) ⇒ 服务端按 (`trackId`, 音符内容) 确定性派生 (`domain::notes::mint_create_clip_id`)，新身份经回执 `willCreate.clipPoolEntries[].id` 回传；同请求 dryRun 预览与真调用同一身份。";
+    const DEVICE_ID_CLAUSE: &str = "省略时由服务端按目标轨 / 器件 / 批内序号确定性派生，并在响应的 insertedDeviceIds 回显实际值";
+    const FORBIDDEN_ASSERTIONS: &[&str] =
+        &["本工具面的身份一律由调用方给出", "服务端替你生成的身份"];
+
+    let registered = registered_schema();
+    let runtime = yeban_mcp::tools::tool("yeban_edit_notes")
+        .expect("yeban_edit_notes 必须在运行时注册表")
+        .input_schema();
+    let registered_tool =
+        &registered["definitions"]["RegisteredToolArguments"]["$defs"]["yeban_edit_notes"];
+
+    let runtime_ops = description(&runtime["properties"]["ops"], "运行时 ops");
+    let registered_ops = description(&registered_tool["properties"]["ops"], "登记 schema ops");
+    assert!(
+        runtime_ops.contains(IDENTITY_CLAUSE),
+        "运行时 ops 缺身份口径: {runtime_ops}"
+    );
+    assert!(
+        registered_ops.contains(IDENTITY_CLAUSE),
+        "登记 schema ops 缺身份口径: {registered_ops}"
+    );
+
+    let runtime_clip = description(&runtime["properties"]["clipId"], "运行时 clipId");
+    let registered_clip = description(
+        &registered_tool["properties"]["clipId"],
+        "登记 schema clipId",
+    );
+    assert!(
+        runtime_clip.contains(CLIP_ID_CLAUSE),
+        "运行时 clipId 缺派生回传口径: {runtime_clip}"
+    );
+    assert!(
+        registered_clip.contains(CLIP_ID_CLAUSE),
+        "登记 schema clipId 缺派生回传口径: {registered_clip}"
+    );
+
+    let runtime_device = &op_branch(&runtime["properties"]["ops"], "insertDevice")["properties"]["device"]
+        ["properties"]["deviceId"];
+    let registered_device = &op_branch(&registered_tool["properties"]["ops"], "insertDevice")["properties"]
+        ["device"]["properties"]["deviceId"];
+    assert_eq!(
+        description(runtime_device, "运行时 insertDevice.deviceId"),
+        description(registered_device, "登记 schema insertDevice.deviceId"),
+        "两侧 insertDevice.deviceId 描述必须逐字一致"
+    );
+    assert!(
+        description(runtime_device, "运行时 insertDevice.deviceId").contains(DEVICE_ID_CLAUSE),
+        "运行时 insertDevice.deviceId 缺派生回传口径"
+    );
+
+    for (label, ops) in [
+        ("运行时", &runtime["properties"]["ops"]),
+        ("登记 schema", &registered_tool["properties"]["ops"]),
+    ] {
+        let scene = op_branch(ops, "setScene");
+        assert!(
+            scene["properties"]["scene"]["required"]
+                .as_array()
+                .is_some_and(|required| required
+                    .iter()
+                    .any(|value| value.as_str() == Some("sceneId"))),
+            "{label} setScene 的 sceneId 必须仍是必填"
+        );
+    }
+
+    let runtime_json = serde_json::to_string(&runtime).expect("运行时 schema 必须可序列化");
+    let registered_json = serde_json::to_string(&registered).expect("登记 schema 必须可序列化");
+    for marker in FORBIDDEN_ASSERTIONS {
+        assert!(
+            !runtime_ops.contains(marker),
+            "运行时 ops 仍含旧身份断言 `{marker}`"
+        );
+        assert!(
+            !registered_ops.contains(marker),
+            "登记 schema ops 仍含旧身份断言 `{marker}`"
+        );
+        assert!(
+            !runtime_json.contains(marker),
+            "运行时 schema 仍含旧身份断言 `{marker}`"
+        );
+        assert!(
+            !registered_json.contains(marker),
+            "登记 schema 仍含旧身份断言 `{marker}`"
+        );
+    }
+}
