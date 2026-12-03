@@ -37429,6 +37429,109 @@ pub fn duplicate_clip_placement_ops_for(
     Some((ops, new_id))
 }
 
+/// 合并同一轨道上**首尾相接**的若干 MIDI 摆放为一条（T-FIX-2003634）。
+///
+/// 这是 GUI 的合并构造点：只接受 plain MIDI（无循环/静音/淡入淡出/微移/素材内起点），
+/// 要求同一轨、至少两条、按起点严格首尾相接；新片段把旧音符平移到新摆放的
+/// 相对坐标，但**逐个换新音符身份**（否则 `clip_pool` 两处会共享同一颗音符键）。
+/// 旧 `clip_pool` 条目不删（可能被其它摆放引用），撤销由模型 `Op::MergeClipPlacements`
+/// 的 `structural_inverse` 精确还原。
+#[must_use]
+pub fn merge_clip_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulids: &[String],
+) -> Option<(Vec<yeban_model::ops::Op>, String)> {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let mut selected = Vec::new();
+    let mut seen = BTreeSet::new();
+    for ulid in selected_clip_ulids {
+        if !seen.insert(ulid.clone()) {
+            continue;
+        }
+        let (track_id, placement_id, placement) = clip_placement_for(project, ulid)?;
+        selected.push((track_id, placement_id, *placement));
+    }
+    if selected.len() < 2 {
+        return None;
+    }
+    let track_id = selected[0].0;
+    if selected.iter().any(|(track, _, _)| *track != track_id) {
+        return None;
+    }
+    selected.sort_by(|a, b| {
+        a.2.start_tick
+            .cmp(&b.2.start_tick)
+            .then_with(|| a.1.cmp(&b.1))
+    });
+
+    let merged_start = selected[0].2.start_tick;
+    let mut cursor = merged_start;
+    let mut merged_notes = BTreeMap::new();
+    let mut merged_name = String::new();
+    for (index, (_, _, placement)) in selected.iter().enumerate() {
+        placement.validate().ok()?;
+        if placement.start_tick != cursor
+            || placement.loop_config.enabled
+            || placement.muted
+            || placement.offset_samples.is_some()
+            || placement.fade_in_ticks.is_some()
+            || placement.fade_out_ticks.is_some()
+            || placement.source_start_samples.is_some()
+        {
+            return None;
+        }
+        let entry = project.clip_pool.get(&placement.clip_id)?;
+        let yeban_model::project::ClipContent::Midi { notes } = &entry.content else {
+            return None;
+        };
+        if index == 0 {
+            merged_name.clone_from(&entry.name);
+        }
+        for note in notes.values() {
+            let absolute = placement.start_tick.checked_add(note.start_tick)?;
+            let mut moved = note.clone();
+            moved.id = yeban_model::EntityId::new();
+            moved.start_tick = absolute.checked_sub(merged_start)?;
+            merged_notes.insert(moved.id, moved);
+        }
+        cursor = placement.start_tick.checked_add(placement.duration_ticks)?;
+    }
+    let merged_duration = cursor.checked_sub(merged_start)?;
+    let new_clip_id = yeban_model::EntityId::new();
+    let new_clip = yeban_model::project::ClipPoolEntry {
+        id: new_clip_id,
+        name: format!("{merged_name} (Merged)"),
+        content: yeban_model::project::ClipContent::Midi {
+            notes: merged_notes,
+        },
+    };
+    let new_placement = yeban_model::project::ClipPlacement {
+        id: yeban_model::EntityId::new(),
+        clip_id: new_clip_id,
+        start_tick: merged_start,
+        duration_ticks: merged_duration,
+        loop_config: yeban_model::project::LoopConfig::default(),
+        muted: false,
+        offset_samples: None,
+        fade_in_ticks: None,
+        fade_out_ticks: None,
+        source_start_samples: None,
+    };
+    let new_id = new_placement.id.to_string();
+    let old_placements = selected
+        .iter()
+        .map(|(_, _, placement)| *placement)
+        .collect();
+    let ops = vec![yeban_model::ops::Op::MergeClipPlacements {
+        track_id,
+        old_placements,
+        new_placement,
+        new_clip,
+    }];
+    Some((ops, new_id))
+}
+
 /// `Cmd/Ctrl+D` 落到编曲视图选中的剪辑上：原位向后复制一份相同的摆放（Logic Pro 对齐）。
 ///
 /// 多选：选区集里每条各复制一份（新摆放落在各自原摆放之后），**一次** `commit_ops`、
@@ -37470,6 +37573,29 @@ fn duplicate_selected_clip_placement(
     }
     let primary = new_ids.first().cloned().unwrap_or_default();
     apply_clip_selection(ui, &new_ids, &primary);
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 菜单「合并相邻片段」的提交臂：一次 `commit_ops`、一步撤销，选区迁到合并件。
+fn merge_selected_clip_placements(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> bool {
+    let selected = selected_clip_ulids_or_primary(ui);
+    let Some((ops, new_id)) = merge_clip_ops_for(project, &selected) else {
+        report_rejected(ui, "合并片段");
+        return false;
+    };
+    if port
+        .commit_ops(now_ms(), "merge clip placements", ops)
+        .is_err()
+    {
+        report_rejected(ui, "合并片段");
+        return false;
+    }
+    apply_clip_selection(ui, std::slice::from_ref(&new_id), &new_id);
     refresh_undo_window(ui, port, true);
     true
 }
@@ -47241,6 +47367,13 @@ pub fn wire_aether_actions(
                     "edit-cut" => {
                         if let Some(project) = port.try_project() {
                             clipboard_cut_from_context(&ui, &port, &project);
+                        }
+                    }
+                    // T-FIX-2003634：编辑菜单的「合并相邻片段」入口（模型
+                    // `Op::MergeClipPlacements` 的唯一 GUI 构造点）。
+                    "merge-clips" => {
+                        if let Some(project) = port.try_project() {
+                            merge_selected_clip_placements(&ui, &port, &project);
                         }
                     }
                     "place-audio-clip" => place_latest_audio_clip(&ui, &port),

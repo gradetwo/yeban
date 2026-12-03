@@ -699,6 +699,14 @@ pub enum ModelError {
         id: EntityId,
     },
 
+    /// 片段合并的聚合不变量不成立（非相邻、重叠、时长和不等、音符多重集不等、
+    /// 旧摆放带 loop/mute/fade/offset 等当前不支持的字段）。
+    #[error("clip merge rejected: {detail}")]
+    MergePlacementsInvalid {
+        /// 人话原因（稳定短语，便于日志与测试定位）。
+        detail: &'static str,
+    },
+
     /// 宏位置越界 (允许 0.0..=1.0)。
     #[error("macro value {value} out of range 0.0..=1.0")]
     MacroValueOutOfRange {

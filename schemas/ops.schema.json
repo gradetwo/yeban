@@ -182,6 +182,16 @@
         },
         {
           "required": [
+            "MergeClipPlacements"
+          ],
+          "properties": {
+            "MergeClipPlacements": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "AddClip"
           ],
           "properties": {

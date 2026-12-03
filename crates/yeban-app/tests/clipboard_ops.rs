@@ -115,7 +115,8 @@ fn menu_and_keys_share_context_dispatch() {
         let pos = HOST
             .find(&format!("\"{cmd}\" => {{"))
             .unwrap_or_else(|| panic!("菜单命令臂缺少 {cmd}"));
-        let arm = &HOST[pos..HOST.len().min(pos + 500)];
+        // 按字符切窗口：源码含多字节中文，按字节切会落在字符中间而 panic。
+        let arm: String = HOST[pos..].chars().take(500).collect();
         assert!(arm.contains(helper), "菜单命令 {cmd} 未走 {helper}");
     }
 }

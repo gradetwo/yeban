@@ -246,6 +246,9 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         // (这条 match **刻意穷举、没有 `_` 兜底**: `Op`/`ModelError` 一扩张就必须在这里做一次显式决定,
         //  否则编译不过 —— 本次 D27 就是这样被强制发现的。)
         | ModelError::ClipInUse { .. }
+        // T-FIX-2003634：合并的旧摆放/新摆放与文档现值不一致，或不相邻、
+        // 或含非 plain MIDI —— 属于“资源当前处于冲突状态”，先修正选区再合并。
+        | ModelError::MergePlacementsInvalid { .. }
         // 逐件处理线期 2：同一个键被两个逐件链组重复认领 —— "键值不匹配 /
         // 重复认领"，与本组的键值不一致同类处置。
         | ModelError::LaneChainKeyOverlap { .. }

@@ -1734,6 +1734,11 @@ export component MainWindow inherits Window {
                     || root.selected-clip-ulids.length > 0;
                 activated => { root.command-execute("edit-cut"); }
             }
+            MenuItem {
+                title: @tr("合并相邻片段 (Merge Clips)");
+                enabled: root.selected-clip-ulids.length > 1;
+                activated => { root.command-execute("merge-clips"); }
+            }
             MenuSeparator {}
             MenuItem { title: @tr("音符量化 (Quantize 1/16)..."); activated => { root.command-execute("open-quantize"); } }
             MenuItem { title: @tr("音符人性化 (Humanize)..."); activated => { root.command-execute("open-humanize"); } }

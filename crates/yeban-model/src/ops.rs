@@ -403,6 +403,38 @@ pub enum Op {
         /// 移除前的摆放。
         previous_placement: ClipPlacement,
     },
+    /// 合并同一轨上**相邻、无重叠**的 MIDI 摆放（自带完整撤销载荷）。
+    ///
+    /// 本变体只做**摆放层**合并：把 `old_placements` 串成一条新的
+    /// [`ClipPlacement`]（跨度 = 各段时长之和，⛔ 不允许空隙/重叠），并把它们
+    /// 指向的 MIDI 音符按绝对 tick 平移进 `new_clip`。旧 `clip_pool` 条目不删
+    /// （它们可能仍被其它摆放引用；删除会把撤销变成猜测），因此撤销只需：
+    /// 移除新摆放、移除新池条目、按原顺序放回旧摆放 —— 文档逐字段还原。
+    ///
+    /// ## 前置条件（全部响亮拒绝）
+    ///
+    /// - `old_placements` 至少两条、身份唯一、都还在 `track_id` 的 `clips` 里；
+    /// - 每条都是 MIDI 内容，且没有 loop / mute / fade / offset / source 起点；
+    /// - 按起点排序后首尾相接（`prev.start + prev.duration == next.start`），
+    ///   时长和等于新摆放的 `duration_ticks`；
+    /// - 新摆放/新池条目的身份不与文档现有身份碰撞，新摆放 `clip_id == new_clip.id`；
+    /// - 新池条目的音符**多重集**（忽略音符身份，按绝对 tick 投影）必须等于旧摆放
+    ///   的并集；新摆放的跨度/起点必须等于旧摆放的聚合。
+    ///
+    /// ## 逆操作
+    ///
+    /// 结构逆是一个 [`Op::Batch`]：`RemoveClipPlacement` → `RemoveClip` →
+    /// 按旧顺序的 `AddClipPlacement`。旧池条目从未被删，因此不需要重新 `AddClip`。
+    MergeClipPlacements {
+        /// 目标音轨。
+        track_id: EntityId,
+        /// 被合并的旧摆放（按起点排序；顺序也进入逆操作的放回顺序）。
+        old_placements: Vec<ClipPlacement>,
+        /// 合并后的新摆放。
+        new_placement: ClipPlacement,
+        /// 合并后的新片段池条目（MIDI）。
+        new_clip: ClipPoolEntry,
+    },
     /// 把片段放进片段池。
     ///
     /// 为什么必须有这个变体：`AddClipPlacement` 要求片段**已经在** `clip_pool` 里，
@@ -1612,6 +1644,145 @@ fn find_note<'a>(
 }
 
 impl Op {
+    /// 合并判据使用的**音符多重集指纹**（绝对 tick 第一列；忽略音符身份）。
+    ///
+    /// `MidiNote` 没有 `Ord`（含 `f32` / `SlideConfig`），因此不构造 map 键；
+    /// 直接把所有会落盘的非身份字段按固定顺序展开成字符串，再排序比较。
+    /// `probability` 走 `to_bits`，避免 `-0.0`/`0.0` 的显示差异吞掉一位。
+    fn clip_merge_note_signature(note: &MidiNote, absolute_start: u64) -> String {
+        format!(
+            "{absolute_start}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+            note.duration_ticks,
+            note.pitch,
+            note.velocity,
+            note.channel,
+            note.probability.map(f32::to_bits),
+            note.ratchet,
+            note.micro_timing_ticks,
+            note.slide
+                .map(|slide| (slide.duration_ticks, slide.target_pitch, slide.curve)),
+            note.pitch_bend_curve,
+            note.syllable,
+            note.phonemes
+        )
+    }
+
+    /// 一条摆放的 MIDI 音符指纹集合（按摆放内 tick 平移到绝对 tick）。
+    fn clip_merge_signatures(
+        doc: &YebanProjectV1,
+        placement: &ClipPlacement,
+    ) -> Result<Vec<String>, ModelError> {
+        let clip = doc
+            .clip_pool
+            .get(&placement.clip_id)
+            .ok_or(ModelError::ClipNotFound {
+                id: placement.clip_id,
+            })?;
+        let ClipContent::Midi { notes } = &clip.content else {
+            return Err(ModelError::ClipContentKindMismatch {
+                id: placement.clip_id,
+            });
+        };
+        let mut signatures = Vec::with_capacity(notes.len());
+        for note in notes.values() {
+            let absolute_start = placement.start_tick.checked_add(note.start_tick).ok_or(
+                ModelError::MergePlacementsInvalid {
+                    detail: "note start tick overflows the timeline",
+                },
+            )?;
+            signatures.push(Self::clip_merge_note_signature(note, absolute_start));
+        }
+        Ok(signatures)
+    }
+
+    /// 合并操作的地基：校验旧摆放的排列/内容，返回 `(合并起点, 合并时长)`。
+    fn validate_merge_placements(
+        doc: &YebanProjectV1,
+        track_id: EntityId,
+        old_placements: &[ClipPlacement],
+    ) -> Result<(u64, u64), ModelError> {
+        if old_placements.len() < 2 {
+            return Err(ModelError::MergePlacementsInvalid {
+                detail: "merge needs at least two placements",
+            });
+        }
+        let track = doc.track(&track_id)?;
+        let mut seen = std::collections::BTreeSet::new();
+        for placement in old_placements {
+            if !seen.insert(placement.id) {
+                return Err(ModelError::MergePlacementsInvalid {
+                    detail: "duplicate placement id in merge payload",
+                });
+            }
+            let current = track
+                .clips
+                .get(&placement.id)
+                .ok_or(ModelError::ClipPlacementNotFound { id: placement.id })?;
+            if current != placement {
+                return Err(ModelError::OpStateMismatch {
+                    op: "MergeClipPlacements",
+                });
+            }
+            placement.validate()?;
+            // 当前合并只对"普通 MIDI 摆放"给出确定语义：循环会展开成重复音符、
+            // 静音/淡入淡出/素材偏移各有独立语义；这些字段一旦参与，聚合不变量
+            // 就不再是单一的时长和/音符多重集。⛔ 不猜，前置条件直接拒。
+            if placement.loop_config != LoopConfig::default()
+                || placement.muted
+                || placement.fade_in_ticks.is_some()
+                || placement.fade_out_ticks.is_some()
+                || placement.offset_samples.is_some()
+                || placement.source_start_samples.is_some()
+            {
+                return Err(ModelError::MergePlacementsInvalid {
+                    detail: "merge only accepts plain MIDI placements (no loop/mute/fade/offset/source start)",
+                });
+            }
+            if !doc.clip_pool.contains_key(&placement.clip_id) {
+                return Err(ModelError::ClipNotFound {
+                    id: placement.clip_id,
+                });
+            }
+            let ClipContent::Midi { .. } = &doc.clip_pool[&placement.clip_id].content else {
+                return Err(ModelError::ClipContentKindMismatch {
+                    id: placement.clip_id,
+                });
+            };
+        }
+        let merged_start = old_placements[0].start_tick;
+        let mut cursor = merged_start;
+        for (index, placement) in old_placements.iter().enumerate() {
+            if placement.start_tick != cursor {
+                return Err(ModelError::MergePlacementsInvalid {
+                    detail: if index == 0 {
+                        "old placements must be sorted by start tick"
+                    } else if placement.start_tick < cursor {
+                        "old placements overlap"
+                    } else {
+                        "old placements have a gap"
+                    },
+                });
+            }
+            cursor = cursor.checked_add(placement.duration_ticks).ok_or(
+                ModelError::MergePlacementsInvalid {
+                    detail: "merged duration overflows tick space",
+                },
+            )?;
+        }
+        let merged_duration =
+            cursor
+                .checked_sub(merged_start)
+                .ok_or(ModelError::MergePlacementsInvalid {
+                    detail: "merged duration underflows tick space",
+                })?;
+        if merged_duration == 0 {
+            return Err(ModelError::MergePlacementsInvalid {
+                detail: "merged duration is zero",
+            });
+        }
+        Ok((merged_start, merged_duration))
+    }
+
     /// `Op` 的 JSON 变体名（与 `schemas/ops.schema.json` 的键一致）。
     #[must_use]
     pub const fn name(&self) -> &'static str {
@@ -1633,6 +1804,7 @@ impl Op {
             Self::RemoveRoutingNode { .. } => "RemoveRoutingNode",
             Self::AddClipPlacement { .. } => "AddClipPlacement",
             Self::RemoveClipPlacement { .. } => "RemoveClipPlacement",
+            Self::MergeClipPlacements { .. } => "MergeClipPlacements",
             Self::MoveClipPlacement { .. } => "MoveClipPlacement",
             Self::MoveClipPlacementToTrack { .. } => "MoveClipPlacementToTrack",
             Self::SetClipPlacementMuted { .. } => "SetClipPlacementMuted",
@@ -1927,6 +2099,78 @@ impl Op {
                 if doc.take_groups.contains_key(placement_id) {
                     return Err(ModelError::TakeGroupBlocksRemoval {
                         placement: *placement_id,
+                    });
+                }
+                Ok(())
+            }
+            Self::MergeClipPlacements {
+                track_id,
+                old_placements,
+                new_placement,
+                new_clip,
+            } => {
+                let (merged_start, merged_duration) =
+                    Self::validate_merge_placements(doc, *track_id, old_placements)?;
+                new_placement.validate()?;
+                new_clip.content.validate()?;
+                let track = doc.track(track_id)?;
+                if new_placement.clip_id != new_clip.id {
+                    return Err(ModelError::MergePlacementsInvalid {
+                        detail: "new placement clip_id must equal new_clip id",
+                    });
+                }
+                if new_placement.id == new_clip.id {
+                    return Err(ModelError::MergePlacementsInvalid {
+                        detail: "new placement id and new clip id must differ",
+                    });
+                }
+                if track.clips.contains_key(&new_placement.id) {
+                    return Err(ModelError::DuplicateEntityId {
+                        id: new_placement.id,
+                    });
+                }
+                if doc.clip_pool.contains_key(&new_clip.id) {
+                    return Err(ModelError::DuplicateEntityId { id: new_clip.id });
+                }
+                if new_placement.start_tick != merged_start
+                    || new_placement.duration_ticks != merged_duration
+                {
+                    return Err(ModelError::MergePlacementsInvalid {
+                        detail: "new placement span must equal the old duration sum",
+                    });
+                }
+                if new_placement.loop_config != LoopConfig::default()
+                    || new_placement.muted
+                    || new_placement.fade_in_ticks.is_some()
+                    || new_placement.fade_out_ticks.is_some()
+                    || new_placement.offset_samples.is_some()
+                    || new_placement.source_start_samples.is_some()
+                {
+                    return Err(ModelError::MergePlacementsInvalid {
+                        detail: "new placement must be a plain MIDI placement",
+                    });
+                }
+                let ClipContent::Midi { notes } = &new_clip.content else {
+                    return Err(ModelError::ClipContentKindMismatch { id: new_clip.id });
+                };
+                let mut expected = Vec::new();
+                for placement in old_placements {
+                    expected.extend(Self::clip_merge_signatures(doc, placement)?);
+                }
+                let mut actual = Vec::with_capacity(notes.len());
+                for note in notes.values() {
+                    let absolute_start = merged_start.checked_add(note.start_tick).ok_or(
+                        ModelError::MergePlacementsInvalid {
+                            detail: "merged note start tick overflows the timeline",
+                        },
+                    )?;
+                    actual.push(Self::clip_merge_note_signature(note, absolute_start));
+                }
+                expected.sort_unstable();
+                actual.sort_unstable();
+                if expected != actual {
+                    return Err(ModelError::MergePlacementsInvalid {
+                        detail: "new clip note multiset does not match the old placements",
                     });
                 }
                 Ok(())
@@ -3199,6 +3443,36 @@ impl Op {
                 placement_id: placement.id,
                 previous_placement: *placement,
             },
+            Self::MergeClipPlacements {
+                track_id,
+                old_placements,
+                new_placement,
+                new_clip,
+            } => {
+                let mut ops = vec![
+                    Self::RemoveClipPlacement {
+                        track_id: *track_id,
+                        placement_id: new_placement.id,
+                        previous_placement: *new_placement,
+                    },
+                    Self::RemoveClip {
+                        clip_id: new_clip.id,
+                        previous_clip: new_clip.clone(),
+                    },
+                ];
+                ops.extend(
+                    old_placements
+                        .iter()
+                        .map(|placement| Self::AddClipPlacement {
+                            track_id: *track_id,
+                            placement: *placement,
+                        }),
+                );
+                Self::Batch {
+                    ops,
+                    description: "undo clip placement merge".to_owned(),
+                }
+            }
             Self::RemoveClipPlacement {
                 track_id,
                 previous_placement,
@@ -3958,6 +4232,22 @@ impl Op {
                 doc.track_mut(track_id)?
                     .clips
                     .insert(placement.id, *placement);
+                Ok(())
+            }
+            Self::MergeClipPlacements {
+                track_id,
+                old_placements,
+                new_placement,
+                new_clip,
+            } => {
+                {
+                    let track = doc.track_mut(track_id)?;
+                    for placement in old_placements {
+                        track.clips.remove(&placement.id);
+                    }
+                    track.clips.insert(new_placement.id, *new_placement);
+                }
+                doc.clip_pool.insert(new_clip.id, new_clip.clone());
                 Ok(())
             }
             Self::RemoveClipPlacement {
@@ -4934,6 +5224,42 @@ mod tests {
             },
         };
 
+        // T-FIX-2003634：两段相邻的空 MIDI 摆放，专供 `MergeClipPlacements` 的
+        // showcase 在**全新夹具**上单步应用/求逆（⛔ 不能靠脚本里先 AddClip 再 Merge：
+        // 逐变体判据会在每一步后立刻撤销，先加的池条目活不到下一步）。
+        let merge_left_clip = empty_midi_clip(fixture_id(601));
+        let merge_right_clip = empty_midi_clip(fixture_id(602));
+        lead.clips.insert(
+            fixture_id(603),
+            ClipPlacement {
+                id: fixture_id(603),
+                clip_id: fixture_id(601),
+                start_tick: 3840,
+                duration_ticks: 480,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+        lead.clips.insert(
+            fixture_id(604),
+            ClipPlacement {
+                id: fixture_id(604),
+                clip_id: fixture_id(602),
+                start_tick: 4320,
+                duration_ticks: 480,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+
         let project = YebanProjectV1 {
             audio_config: ProjectAudioConfig::default(),
             id: fixture_id(999),
@@ -5038,7 +5364,12 @@ mod tests {
                     slots: Default::default(),
                 },
             )]),
-            clip_pool: BTreeMap::from([(f.clip, clip), (f.audio_clip, audio_clip)]),
+            clip_pool: BTreeMap::from([
+                (f.clip, clip),
+                (f.audio_clip, audio_clip),
+                (fixture_id(601), merge_left_clip),
+                (fixture_id(602), merge_right_clip),
+            ]),
             ..YebanProjectV1::default()
         };
         project.validate().expect("夹具文档必须合法");
@@ -5773,6 +6104,50 @@ mod tests {
                     slots: Default::default(),
                 },
             },
+            // T-FIX-2003634：合并两段**相邻**空 MIDI 摆放（夹具里已就位，见
+            // `fixture_document`）；单步 apply 后立刻 invert，文档逐字节还原。
+            Op::MergeClipPlacements {
+                track_id: f.lead,
+                old_placements: vec![
+                    ClipPlacement {
+                        id: fixture_id(603),
+                        clip_id: fixture_id(601),
+                        start_tick: 3840,
+                        duration_ticks: 480,
+                        loop_config: LoopConfig::default(),
+                        muted: false,
+                        offset_samples: None,
+                        fade_in_ticks: None,
+                        fade_out_ticks: None,
+                        source_start_samples: None,
+                    },
+                    ClipPlacement {
+                        id: fixture_id(604),
+                        clip_id: fixture_id(602),
+                        start_tick: 4320,
+                        duration_ticks: 480,
+                        loop_config: LoopConfig::default(),
+                        muted: false,
+                        offset_samples: None,
+                        fade_in_ticks: None,
+                        fade_out_ticks: None,
+                        source_start_samples: None,
+                    },
+                ],
+                new_placement: ClipPlacement {
+                    id: fixture_id(606),
+                    clip_id: fixture_id(605),
+                    start_tick: 3840,
+                    duration_ticks: 960,
+                    loop_config: LoopConfig::default(),
+                    muted: false,
+                    offset_samples: None,
+                    fade_in_ticks: None,
+                    fade_out_ticks: None,
+                    source_start_samples: None,
+                },
+                new_clip: empty_midi_clip(fixture_id(605)),
+            },
             Op::Batch {
                 ops: vec![
                     Op::ModifyNoteVelocity {
@@ -5803,6 +6178,7 @@ mod tests {
             "ModifyNoteVelocity",
             "AddClipPlacement",
             "RemoveClipPlacement",
+            "MergeClipPlacements",
             "MoveClipPlacement",
             "MoveClipPlacementToTrack",
             "SetClipPlacementOffset",
@@ -6086,6 +6462,198 @@ mod tests {
         assert_eq!(inverse.name(), "SetTrackLaneChains");
         inverse.apply(&mut doc).expect("施加逆操作");
         assert_eq!(doc, fixture_document(), "逆操作必须精确还原");
+    }
+
+    /// T-FIX-2003634：合并两条相邻 MIDI 摆放时，**时长和**与**音符多重集**守恒，
+    /// 且单步逆操作必须把文档逐字节还原。
+    #[test]
+    fn merge_clip_placements_preserves_duration_and_note_multiset_and_inverts_exactly() {
+        let mut doc = fixture_document();
+        let track_id = fixture_id(2);
+        let left_placement = fixture_id(701);
+        let right_placement = fixture_id(702);
+        let left_clip = fixture_id(703);
+        let right_clip = fixture_id(704);
+        let merged_clip = fixture_id(705);
+        let merged_placement = fixture_id(706);
+
+        let mut left_notes = BTreeMap::new();
+        left_notes.insert(fixture_id(711), MidiNote::new(fixture_id(711), 0, 60, 480));
+        left_notes.insert(
+            fixture_id(712),
+            MidiNote::new(fixture_id(712), 480, 62, 480),
+        );
+        let mut right_notes = BTreeMap::new();
+        right_notes.insert(fixture_id(713), MidiNote::new(fixture_id(713), 0, 64, 240));
+        doc.clip_pool.insert(
+            left_clip,
+            ClipPoolEntry {
+                id: left_clip,
+                name: "Merge Left".to_owned(),
+                content: ClipContent::Midi { notes: left_notes },
+            },
+        );
+        doc.clip_pool.insert(
+            right_clip,
+            ClipPoolEntry {
+                id: right_clip,
+                name: "Merge Right".to_owned(),
+                content: ClipContent::Midi { notes: right_notes },
+            },
+        );
+        doc.track_mut(&track_id).expect("lead").clips.insert(
+            left_placement,
+            ClipPlacement {
+                id: left_placement,
+                clip_id: left_clip,
+                start_tick: 6000,
+                duration_ticks: 960,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+        doc.track_mut(&track_id).expect("lead").clips.insert(
+            right_placement,
+            ClipPlacement {
+                id: right_placement,
+                clip_id: right_clip,
+                start_tick: 6960,
+                duration_ticks: 480,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+
+        let old_placements = vec![
+            doc.tracks[&track_id].clips[&left_placement],
+            doc.tracks[&track_id].clips[&right_placement],
+        ];
+        let mut merged_notes = BTreeMap::new();
+        for (note_id, start, pitch, duration) in [
+            (fixture_id(721), 0_u64, 60_u8, 480_u64),
+            (fixture_id(722), 480, 62, 480),
+            (fixture_id(723), 960, 64, 240),
+        ] {
+            let note = MidiNote::new(note_id, start, pitch, duration);
+            merged_notes.insert(note_id, note);
+        }
+        let new_clip = ClipPoolEntry {
+            id: merged_clip,
+            name: "Merged".to_owned(),
+            content: ClipContent::Midi {
+                notes: merged_notes,
+            },
+        };
+        let new_placement = ClipPlacement {
+            id: merged_placement,
+            clip_id: merged_clip,
+            start_tick: 6000,
+            duration_ticks: 1440,
+            loop_config: LoopConfig::default(),
+            muted: false,
+            offset_samples: None,
+            fade_in_ticks: None,
+            fade_out_ticks: None,
+            source_start_samples: None,
+        };
+        let op = Op::MergeClipPlacements {
+            track_id,
+            old_placements: old_placements.clone(),
+            new_placement,
+            new_clip,
+        };
+        let before = doc.clone();
+        let mut old_signatures: Vec<String> = old_placements
+            .iter()
+            .flat_map(|placement| Op::clip_merge_signatures(&before, placement).expect("旧音符"))
+            .collect();
+        old_signatures.sort_unstable();
+
+        op.apply(&mut doc).expect("合并必须成立");
+        let track = doc.track(&track_id).expect("lead");
+        let merged = track.clips.get(&merged_placement).expect("合并摆放");
+        assert_eq!(merged.start_tick, 6000);
+        assert_eq!(merged.duration_ticks, 1440, "时长和必须守恒");
+        assert_eq!(merged.duration_ticks, 960 + 480);
+        let mut new_signatures: Vec<String> = Op::clip_merge_signatures(&doc, merged)
+            .expect("新音符")
+            .into_iter()
+            .collect();
+        new_signatures.sort_unstable();
+        assert_eq!(
+            new_signatures, old_signatures,
+            "音符多重集必须守恒（按绝对 tick）"
+        );
+        assert_eq!(new_signatures.len(), 3);
+
+        let inverse = op.invert(&doc).expect("求逆");
+        inverse.apply(&mut doc).expect("撤销");
+        assert_eq!(doc, before, "合并撤销必须逐字节还原");
+    }
+
+    /// 合并前置条件必须拒绝空隙、重叠与音频内容，且拒绝时不动文档。
+    #[test]
+    fn merge_clip_placements_rejects_wrong_span_and_gap() {
+        let mut doc = fixture_document();
+        let track_id = fixture_id(2);
+        let old = vec![
+            doc.tracks[&track_id].clips[&fixture_id(603)],
+            doc.tracks[&track_id].clips[&fixture_id(604)],
+        ];
+        let new_clip = empty_midi_clip(fixture_id(730));
+        let new_placement = ClipPlacement {
+            id: fixture_id(731),
+            clip_id: fixture_id(730),
+            start_tick: 4000,
+            duration_ticks: 960,
+            loop_config: LoopConfig::default(),
+            muted: false,
+            offset_samples: None,
+            fade_in_ticks: None,
+            fade_out_ticks: None,
+            source_start_samples: None,
+        };
+        let op = Op::MergeClipPlacements {
+            track_id,
+            old_placements: old.clone(),
+            new_placement,
+            new_clip,
+        };
+        let error = op.apply(&mut doc).expect_err("起点与旧聚合不符必须拒绝");
+        assert!(matches!(error, ModelError::MergePlacementsInvalid { .. }));
+        assert_eq!(doc, fixture_document(), "拒绝时文档不得改变");
+
+        // 把新摆放起点改对，但两条旧摆放之间留 1 tick 空隙 ⇒ 仍拒绝。
+        let gap_old = vec![
+            doc.tracks[&track_id].clips[&fixture_id(603)],
+            ClipPlacement {
+                start_tick: 4321,
+                ..doc.tracks[&track_id].clips[&fixture_id(604)]
+            },
+        ];
+        let mut gap_doc = fixture_document();
+        gap_doc
+            .track_mut(&track_id)
+            .expect("lead")
+            .clips
+            .insert(gap_old[1].id, gap_old[1]);
+        let error = Op::MergeClipPlacements {
+            track_id,
+            old_placements: gap_old,
+            new_placement,
+            new_clip: empty_midi_clip(fixture_id(732)),
+        }
+        .apply(&mut gap_doc)
+        .expect_err("空隙必须拒绝");
+        assert!(matches!(error, ModelError::MergePlacementsInvalid { .. }));
     }
 
     /// 新增两个"池/图成员"变体后，规范 §7.2 的"新建片段 → 摆放 → 撤销"整链必须真的走得通，
@@ -12387,7 +12955,7 @@ mod tests {
     #[test]
     fn op_write_differential_root_keys_match_frozen_table() {
         /// 冻结读数：变体名 → 它改动的**顶层字段**（每行右侧已按字典序）。
-        const FROZEN: [(&str, &[&str]); 70] = [
+        const FROZEN: [(&str, &[&str]); 71] = [
             ("AddClip", &["clip_pool"]),
             ("AddClipPlacement", &["tracks"]),
             ("AddNote", &["clip_pool"]),
@@ -12398,6 +12966,7 @@ mod tests {
             ("DeleteNote", &["clip_pool"]),
             ("DisconnectRouting", &["routing_graph"]),
             ("InsertDevice", &["tracks"]),
+            ("MergeClipPlacements", &["clip_pool", "tracks"]),
             ("ModifyNoteVelocity", &["clip_pool"]),
             ("MoveClipPlacement", &["tracks"]),
             ("MoveClipPlacementToTrack", &["tracks"]),
@@ -12667,7 +13236,7 @@ mod tests {
         ///
         /// 空表 `&[]` 的 14 行⛔ 表示"这个变体什么都不改"，而表示"它改的是**一条容器记录**
         /// （新增／删除），末端段是那条记录的身份"—— 上面第 2 条断言就是用来证明这一点的。
-        const FROZEN_LEAVES: [(&str, &[&str]); 70] = [
+        const FROZEN_LEAVES: [(&str, &[&str]); 71] = [
             ("AddClip", &[]),
             ("AddClipPlacement", &[]),
             ("AddNote", &[]),
@@ -12678,6 +13247,7 @@ mod tests {
             ("DeleteNote", &[]),
             ("DisconnectRouting", &["edges"]),
             ("InsertDevice", &["devices"]),
+            ("MergeClipPlacements", &[]),
             ("ModifyNoteVelocity", &["velocity"]),
             ("MoveClipPlacement", &["start_tick"]),
             ("MoveClipPlacementToTrack", &[]),
