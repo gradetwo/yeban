@@ -255,7 +255,7 @@ const SCANNER_BLIND_LITERAL_REASONS: [&str; 1] = ["engineSource"];
 const SCANNER_BLIND_LITERAL_PAYLOADS: [(&str, &[&str]); 1] =
     [("engineSource", &["cause", "hint", "reason"])];
 
-pub const GOLDEN_REASONS: [&str; 382] = [
+pub const GOLDEN_REASONS: [&str; 386] = [
     "allNotesBuiltinSilence",
     "allNotesSilent",
     "araSessionLimitReached",
@@ -282,6 +282,7 @@ pub const GOLDEN_REASONS: [&str; 382] = [
     "tempoPointNotFound",
     "timeSignaturePointNotFound",
     "clipAlreadyExists",
+    "clipFadeOutOfRange",
     "clipIdRequired",
     "createIsNotReadOnly",
     "createOnlyParameter",
@@ -411,6 +412,8 @@ pub const GOLDEN_REASONS: [&str; 382] = [
     "alreadyAtTargetIndex",
     "placementAlreadyExists",
     "placementClipMismatch",
+    // ⭐ T-FIX-726：摆放引用的片段不在片段池里，改淡入淡出必须响亮拒绝。
+    "placementClipNotFound",
     // ⭐ 批量合入 batch1（T-FIX-1424）：resize 缺 durationTicks。
     "placementDurationTicksRequired",
     // ⭐ `#340`：这两条 reasons 一直在生产区里，只是旧扫描器**看不见** ——
@@ -525,6 +528,7 @@ pub const GOLDEN_REASONS: [&str; 382] = [
     "valueMustBeNonEmptyString",
     "valueMustBeString",
     "valueMustBeUnsignedInteger",
+    "valueMustBeUnsignedIntegerOrNull",
     "valueOutOfRange",
     "writeModeMustBeString",
     // ⭐ **调用点传播片**（2026-10-28）：以下 43 条以前是**运行时盲区**（登记在
@@ -544,6 +548,7 @@ pub const GOLDEN_REASONS: [&str; 382] = [
     "unknownSetClipGainField",
     "unknownSetClipNameField",
     "unknownSetClipPlacementDurationField",
+    "unknownSetClipPlacementFadeField",
     "unknownSetClipPlacementLoopField",
     "unknownSetClipPlacementMutedField",
     "unknownSetClipPlacementOffsetField",
@@ -1475,7 +1480,7 @@ const PROPAGATED_REASON_SITES: [PropagatedReasonSite; 4] = [
         occurrences: 1,
         helper: "reject_unknown_keys",
         suffix: "",
-        call_sites: 41,
+        call_sites: 42,
         literals: &[
             "unknownAddChordField",
             "unknownAddNotesField",
@@ -1491,6 +1496,7 @@ const PROPAGATED_REASON_SITES: [PropagatedReasonSite; 4] = [
             "unknownSetClipGainField",
             "unknownSetClipNameField",
             "unknownSetClipPlacementDurationField",
+            "unknownSetClipPlacementFadeField",
             "unknownSetClipPlacementLoopField",
             "unknownSetClipPlacementMutedField",
             "unknownSetClipPlacementOffsetField",
@@ -2660,7 +2666,7 @@ fn every_reason_is_asserted_somewhere() {
 /// 每条 `reason` 在生产区**字面 `json!` 对象**里带的同级键（排序）。
 /// ⚠ 口径：只收字面 `json!` 里的键；运行时 `map.insert(...)` 加进去的键不在内。
 /// 空数组 = 该 reason 的 `data` 里**没有**同级键（或 Data 由别的构造方式给出）。
-pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 382] = [
+pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 386] = [
     (
         "allNotesBuiltinSilence",
         &[
@@ -2758,6 +2764,10 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 382] = [
     ("tempoPointNotFound", &["reason", "tick", "hint"]),
     ("timeSignaturePointNotFound", &["reason", "tick", "hint"]),
     ("clipAlreadyExists", &["clipId", "hint", "reason"]),
+    (
+        "clipFadeOutOfRange",
+        &["durationTicks", "fadeInTicks", "fadeOutTicks", "reason"],
+    ),
     ("createIsNotReadOnly", &["reason"]),
     ("clipIdRequired", &["hint", "reason", "requiredByKinds"]),
     ("createOnlyParameter", &["parameters", "reason"]),
@@ -3094,6 +3104,10 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 382] = [
             "reason",
             "trackId",
         ],
+    ),
+    (
+        "placementClipNotFound",
+        &["clipId", "placementId", "reason"],
     ),
     // ⭐ `#340`：旧扫描器看不见 `"reason": reason`，这两条因此从未进过载荷表。
     // 键集合取自它们共同的 `json!` 对象（`reject_placement_fields` / 循环区间拒答）。
@@ -3583,6 +3597,10 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 382] = [
         "valueMustBeUnsignedInteger",
         &["field", "reason", "expected", "received"],
     ),
+    (
+        "valueMustBeUnsignedIntegerOrNull",
+        &["field", "reason", "received"],
+    ),
     ("writeModeMustBeString", &["allowed", "field", "reason"]),
     ("valueOutOfRange", &["field", "max", "reason", "received"]),
     // ⭐ **调用点传播片**（2026-10-28）：43 条由调用点传播出来的 reason, 载荷键**实测**
@@ -3630,6 +3648,10 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 382] = [
     ),
     (
         "unknownSetClipPlacementDurationField",
+        &["reason", "supportedFields", "unsupportedFields"],
+    ),
+    (
+        "unknownSetClipPlacementFadeField",
         &["reason", "supportedFields", "unsupportedFields"],
     ),
     (

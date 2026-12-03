@@ -1012,12 +1012,12 @@ pub fn ops_items() -> Value {
                     "placementId": id("摆放身份"),
                     "fadeInTicks": {
                         "type": ["integer", "null"],
-                        "minimum": 1,
+                        "minimum": 0,
                         "description": "新淡入（tick；`null` = 不淡入；`0` 由模型 `ClipFadeOutOfRange` 拒绝；必填）",
                     },
                     "fadeOutTicks": {
                         "type": ["integer", "null"],
-                        "minimum": 1,
+                        "minimum": 0,
                         "description": "新淡出（tick；`null` = 不淡出；`0` 由模型 `ClipFadeOutOfRange` 拒绝；必填）",
                     },
                 }),
