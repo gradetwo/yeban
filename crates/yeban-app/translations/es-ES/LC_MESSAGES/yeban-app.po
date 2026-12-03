@@ -3147,3 +3147,45 @@ msgstr "Los sonidos que necesita esta demo no están en este equipo. Se están d
 
 msgid "手动选择音源"
 msgstr "Elegir sonidos manualmente"
+
+msgid "编曲线性撤销历史（提交、回滚、分支切换均未接线）"
+msgstr "Historial de deshacer lineal del arreglo (confirmación, reversión y cambio de rama sin conectar)"
+
+msgid "线性撤销历史面板"
+msgstr "Panel de historial de deshacer lineal"
+
+msgid "编曲时光机 · 线性撤销"
+msgstr "Máquina del tiempo del arreglo · Deshacer lineal"
+
+msgid "线性撤销 · 可撤销 {} 步 · 已撤销 {} 步 · 历史 {} 条"
+msgstr "Deshacer lineal · {} paso(s) por deshacer · {} paso(s) deshecho(s) · {} registro(s)"
+
+msgid "提交 / 回滚 / 分支切换未接线 · commitModel: none"
+msgstr "Commit / reversión / cambio de rama sin conectar · commitModel: none"
+
+msgid "还没有撤销记录。当前只有线性撤销；版本提交与分支切换未接线。"
+msgstr "Aún no hay registros de deshacer. Solo está disponible deshacer lineal; la confirmación de versiones y el cambio de rama no están conectados."
+
+msgid "更早的 {} 个撤销记录未画出"
+msgstr "{} registro(s) de deshacer anterior(es) no dibujado(s)"
+
+msgid "更早的 {} 个撤销记录未画出（画布只画得下最近 {} 个）"
+msgstr "{} registro(s) de deshacer anterior(es) no dibujado(s) (el lienzo solo admite los {} más recientes)"
+
+msgid "撤销一步与 Cmd+Z 同源 · 点击历史节点回退或前进 · Esc 关闭"
+msgstr "Un paso de deshacer comparte la fuente con Cmd+Z · Haz clic en un nodo del historial para retroceder o avanzar · Esc cierra"
+
+msgid "当前分支（只读；分支切换未接线）"
+msgstr "Rama actual (solo lectura; cambio de rama sin conectar)"
+
+msgid "分支: {} · 只读"
+msgstr "Rama: {} · solo lectura"
+
+msgid "提交功能未接线（本版仅线性撤销）"
+msgstr "La confirmación no está conectada (esta versión solo admite deshacer lineal)"
+
+msgid "提交未接线"
+msgstr "Confirmación sin conectar"
+
+msgid "线性撤销一步（不是版本回滚）"
+msgstr "Deshacer un paso (deshacer lineal, no una reversión de versión)"

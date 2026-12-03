@@ -1,7 +1,9 @@
 // 夜半 (Yeban) — 全屏可视化 DAG 编曲时光机弹窗 (Undo Tree Modal)
 //
 // 规范来源 (Normative):
-//   - 规范 §10: 编曲时光机 (Arrangement Time Machine) —— 全屏可视化 DAG 版本图谱
+//   - 规范 §10: 编曲时光机 (Arrangement Time Machine) —— 全屏撤销历史。
+//     ⚠ 今日只有**线性撤销**（Undo/Redo/点击历史节点）；提交、回滚到版本、分支切换
+//     均未接线，且 MCP 的 `commitModel` 为 `none`。本弹窗必须如实呈现这个范围。
 //   - [UI-A11Y-001] §7.1: `Cmd/Ctrl + Shift + H` 呼出
 //   - [UI-A11Y-003] §7.3: 模态对话框的**焦点闭环 (Focus Trap)** 与关闭时焦点复位。
 //     陷阱就是本文件里的 `undo_tree_trap := FocusScope`（打开 ⇒ 宿主调 `focus-trap()`，
@@ -32,16 +34,17 @@
 //
 // ## 仍然是骨架的部分（如实登记，不假装）
 //
-// **DAG 的图形**（固定 108px 间距的单行折线、没有真实分叉/合并的边）仍是示意：
-// 真实的匿名分支可视化未实现（见 notes 的未实现项），而且画布只放得下
-// `UNDO_TREE_MAX_NODES`（= 6）个节点 ⇒ 更早的版本由 `node-hidden` **如实报数**，
+// **线性撤销历史**（固定 108px 间距的单行、没有真实分叉/合并的边）不是版本 DAG：
+// 提交、回滚到 Commit、分支切换都未接线（`commitModel: none`）；画布只放得下
+// `UNDO_TREE_MAX_NODES`（= 6）个节点 ⇒ 更早的记录由 `node-hidden` **如实报数**，
 // 不静默截断。真正接线的是：
 //   * "撤销一步"按钮 → `undo-step` → 宿主 → `UndoCursor` 真的前移（判据断言工程真的回退）；
 //   * **点击任一版本节点** → `node-selected(index)` → 宿主 → `UndoMany` / `RedoMany`
 //     ⇒ 工程回到那一版（判据 `tests/undo_tree_navigation.rs`）；选中态由游标
 //     `undone-depth` 驱动，不是装饰；
-//   * 顶部状态行 → 模型读数（可撤销 N 步 / 活跃分支）；
-//   * 节点标签 + 节点数 → 真实提交链（`Commit::message`，最新在前）。
+//   * 顶部状态行 → 模型读数（可撤销 N 步 / 已撤销 N 步 / 历史 N 条）；
+//   * 节点标签 + 节点数 → 真实撤销历史链（`Commit::message`，最新在前）。
+//   * 分支名仍由宿主注入（`branch-name`），但**不呈现**为可切换的分支能力。
 
 import { Tokens, UiText, UiMonoText, UiTitleText } from "../tokens.slint";
 
@@ -100,7 +103,7 @@ export component UndoTreeModal inherits Rectangle {
 
     accessible-role: region;
     accessible-id: "undo-tree-modal";
-    accessible-label: @tr("编曲版本时光机图谱");
+    accessible-label: @tr("编曲线性撤销历史（提交、回滚、分支切换均未接线）");
 
     // ⭐ `D-UI-21`：遮罩**真的**吞掉鼠标 —— 与 `dialogs/export_wav_dialog.slint` 同一条修复。
     // 组件根本身是 `Rectangle`，而 `Rectangle` 对鼠标事件返回 `EventIgnored`：Slint 里只有
@@ -156,14 +159,14 @@ export component UndoTreeModal inherits Rectangle {
 
             accessible-role: region;
             accessible-id: "undo-tree-panel";
-            accessible-label: @tr("版本图谱面板");
+            accessible-label: @tr("线性撤销历史面板");
 
             UiTitleText {
                 x: Tokens.space-6;
                 y: Tokens.space-4;
                 width: parent.width - 96px;
                 height: 24px;
-                text: @tr("编曲时光机 · 版本 DAG");
+                text: @tr("编曲时光机 · 线性撤销");
                 color: Tokens.gold-bright;
                 font-size: Tokens.font-size-xl;
             }
@@ -174,9 +177,31 @@ export component UndoTreeModal inherits Rectangle {
                 y: 34px;
                 width: parent.width - 96px;
                 height: 16px;
-                text: @tr("分支 {} · 可撤销 {} 步 · 已撤销 {} 步 · 提交 {} 条", root.branch-name, root.undo-depth, root.undone-depth, root.commit-count);
+                text: @tr("线性撤销 · 可撤销 {} 步 · 已撤销 {} 步 · 历史 {} 条", root.undo-depth, root.undone-depth, root.commit-count);
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
+            }
+
+            // 诚实登记：这三件事今天**没有**能力，必须落在用户看得见的文案上，
+            // 而不是只写在源码注释里。`commitModel: none` 与 MCP 契约逐字一致。
+            Rectangle {
+                x: Tokens.space-6;
+                y: 54px;
+                width: parent.width - 48px;
+                height: 16px;
+                accessible-role: text;
+                accessible-id: "undo-tree-commit-model-none-note";
+                accessible-label: @tr("提交 / 回滚 / 分支切换未接线 · commitModel: none");
+
+                UiMonoText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("提交 / 回滚 / 分支切换未接线 · commitModel: none");
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                }
             }
 
             // 关闭（§7.3 的焦点复位在宿主 `apply_undo` 里：关 ⇒ `focus-shortcut-layer()`）
@@ -291,14 +316,14 @@ export component UndoTreeModal inherits Rectangle {
 
                 accessible-role: text;
                 accessible-id: "undo-tree-empty-state";
-                accessible-label: @tr("还没有任何版本提交。撤销历史为空。");
+                accessible-label: @tr("还没有撤销记录。当前只有线性撤销；版本提交与分支切换未接线。");
 
                 UiText {
                     x: Tokens.space-4;
                     y: 0;
                     width: parent.width - 8px;
                     height: parent.height;
-                    text: @tr("还没有任何版本提交。撤销历史为空。");
+                    text: @tr("还没有撤销记录。当前只有线性撤销；版本提交与分支切换未接线。");
                     color: Tokens.ink-2;
                     font-size: Tokens.font-size-sm;
                     overflow: elide;
@@ -317,14 +342,14 @@ export component UndoTreeModal inherits Rectangle {
 
                 accessible-role: text;
                 accessible-id: "undo-tree-truncation-note";
-                accessible-label: @tr("更早的 {} 个版本未画出", root.node-hidden);
+                accessible-label: @tr("更早的 {} 个撤销记录未画出", root.node-hidden);
 
                 UiMonoText {
                     x: 0;
                     y: 0;
                     width: parent.width;
                     height: parent.height;
-                    text: @tr("更早的 {} 个版本未画出（画布只画得下最近 {} 个）", root.node-hidden, root.node-count);
+                    text: @tr("更早的 {} 个撤销记录未画出（画布只画得下最近 {} 个）", root.node-hidden, root.node-count);
                     color: Tokens.ink-2;
                     font-size: Tokens.font-size-xs;
                     overflow: elide;
@@ -418,7 +443,7 @@ export component UndoTreeModal inherits Rectangle {
                 y: parent.height - 32px;
                 width: parent.width - 32px;
                 height: 20px;
-                text: @tr("撤销一步与 Cmd+Z 同源 · 点击版本节点回到该版本 · Esc 关闭");
+                text: @tr("撤销一步与 Cmd+Z 同源 · 点击历史节点回退或前进 · Esc 关闭");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
             }

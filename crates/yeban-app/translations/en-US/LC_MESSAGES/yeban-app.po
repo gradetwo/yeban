@@ -3147,3 +3147,45 @@ msgstr "The sounds this demo needs are not on this machine. Downloading them now
 
 msgid "手动选择音源"
 msgstr "Choose sounds manually"
+
+msgid "编曲线性撤销历史（提交、回滚、分支切换均未接线）"
+msgstr "Arrangement linear undo history (commit, rollback and branch switching are not wired)"
+
+msgid "线性撤销历史面板"
+msgstr "Linear Undo History Panel"
+
+msgid "编曲时光机 · 线性撤销"
+msgstr "Arrangement Time Machine · Linear Undo"
+
+msgid "线性撤销 · 可撤销 {} 步 · 已撤销 {} 步 · 历史 {} 条"
+msgstr "Linear undo · {} step(s) undoable · {} step(s) undone · {} record(s)"
+
+msgid "提交 / 回滚 / 分支切换未接线 · commitModel: none"
+msgstr "Commit / rollback / branch switching not wired · commitModel: none"
+
+msgid "还没有撤销记录。当前只有线性撤销；版本提交与分支切换未接线。"
+msgstr "No undo records yet. Only linear undo is available; version commits and branch switching are not wired."
+
+msgid "更早的 {} 个撤销记录未画出"
+msgstr "{} earlier undo record(s) not drawn"
+
+msgid "更早的 {} 个撤销记录未画出（画布只画得下最近 {} 个）"
+msgstr "{} earlier undo record(s) not drawn (canvas fits only the latest {})"
+
+msgid "撤销一步与 Cmd+Z 同源 · 点击历史节点回退或前进 · Esc 关闭"
+msgstr "One undo step shares Cmd+Z's source · Click a history node to move back or forward · Esc closes"
+
+msgid "当前分支（只读；分支切换未接线）"
+msgstr "Current branch (read-only; branch switching not wired)"
+
+msgid "分支: {} · 只读"
+msgstr "Branch: {} · read-only"
+
+msgid "提交功能未接线（本版仅线性撤销）"
+msgstr "Commit is not wired (this build only supports linear undo)"
+
+msgid "提交未接线"
+msgstr "Commit not wired"
+
+msgid "线性撤销一步（不是版本回滚）"
+msgstr "Undo one step (linear undo, not a version rollback)"

@@ -3147,3 +3147,45 @@ msgstr "Les sons nécessaires à cette démo ne sont pas sur cette machine. Tél
 
 msgid "手动选择音源"
 msgstr "Choisir les sons manuellement"
+
+msgid "编曲线性撤销历史（提交、回滚、分支切换均未接线）"
+msgstr "Historique d'annulation linéaire de l'arrangement (validation, retour et changement de branche non câblés)"
+
+msgid "线性撤销历史面板"
+msgstr "Panneau d'historique d'annulation linéaire"
+
+msgid "编曲时光机 · 线性撤销"
+msgstr "Machine à remonter le temps de l'arrangement · Annulation linéaire"
+
+msgid "线性撤销 · 可撤销 {} 步 · 已撤销 {} 步 · 历史 {} 条"
+msgstr "Annulation linéaire · {} étape(s) annulable(s) · {} étape(s) annulée(s) · {} entrée(s)"
+
+msgid "提交 / 回滚 / 分支切换未接线 · commitModel: none"
+msgstr "Commit / rollback / changement de branche non câblés · commitModel: none"
+
+msgid "还没有撤销记录。当前只有线性撤销；版本提交与分支切换未接线。"
+msgstr "Aucun enregistrement d'annulation. Seule l'annulation linéaire est disponible ; les validations de version et le changement de branche ne sont pas câblés."
+
+msgid "更早的 {} 个撤销记录未画出"
+msgstr "{} enregistrement(s) d'annulation plus ancien(s) non affiché(s)"
+
+msgid "更早的 {} 个撤销记录未画出（画布只画得下最近 {} 个）"
+msgstr "{} enregistrement(s) d'annulation plus ancien(s) non affiché(s) (le canevas ne tient que les {} plus récents)"
+
+msgid "撤销一步与 Cmd+Z 同源 · 点击历史节点回退或前进 · Esc 关闭"
+msgstr "Une étape d'annulation partage la source de Cmd+Z · Cliquez sur un nœud d'historique pour reculer ou avancer · Échap ferme"
+
+msgid "当前分支（只读；分支切换未接线）"
+msgstr "Branche actuelle (lecture seule ; changement de branche non câblé)"
+
+msgid "分支: {} · 只读"
+msgstr "Branche : {} · lecture seule"
+
+msgid "提交功能未接线（本版仅线性撤销）"
+msgstr "La validation n'est pas câblée (cette version ne prend en charge que l'annulation linéaire)"
+
+msgid "提交未接线"
+msgstr "Validation non câblée"
+
+msgid "线性撤销一步（不是版本回滚）"
+msgstr "Annuler une étape (annulation linéaire, pas un retour de version)"

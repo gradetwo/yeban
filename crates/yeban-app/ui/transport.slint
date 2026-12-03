@@ -2,7 +2,11 @@
 //
 // 规范来源 (Normative):
 //   - [UI-GRID-001] UI/UX 规范 §1.1: TOP CONTROL BAR (48px) = 走带 / BPM /
-//     [Branch: main ▼] / [Commit ↺ ↻] / [🟣 AI提案 (1)] / 视图切换
+//     [Branch: main] / [Commit / Revert] / [🟣 AI提案 (1)] / 视图切换
+//     ⚠ 2026-11-30（T-FIX-1927）：规范里的分支选择器与提交键**今天没有后端能力**
+//     （模型没有分支载体、没有待提交编辑态、MCP `commitModel: none`）。本文件把
+//     两者降为**只读文本**，不再伪装成 combobox / button；回滚位只保留真实的
+//     “线性撤销一步”，并如实标注它不是版本回滚。
 //   - [UI-GRID-002] §1.2: F5/F6 与视图切换按钮的双通道
 //   - [UI-TEST-001] §12.2: 语义 Element ID —— 本文件用 `transport-…` 族
 //   - [UI-A11Y-003] §7.3: 无障碍树暴露 (accessible-role / -label / -value)
@@ -18,7 +22,7 @@
 // | `playing` / `timecode` | 引擎的 `TransportReading`（`state.is_running()` / `bridge::timecode_for_ticks(grid, position_ticks)`） | `host::apply_transport` |
 // | `metronome-on` | 工程文档字段 `project.transport.metronome_enabled`（`D-UI-29`：拨动**提交**这一格，快照由 60 Hz 发布腿按它投影） | `host::wire_transport`（装配读数）/ `host::apply_action`（两个入口同一个落点，提交成功后立刻跟一跳）/ `host::apply_metronome_mirror`（每次发布成功的那一跳按快照校正）|
 // | `bpm-display` | `ViewState::bpm_display`（工程 tempo 的投影） | `host::apply_view` |
-// | `branch-name` / 电平表 | `branch-name` 仍是装配期注入（模型没有"分支"载体）；电平走 Meter SPSC，不经过本文件 | — |
+// | `branch-name` / 电平表 | `branch-name` 仍是装配期注入（模型没有"分支"载体）；只读展示、**不可切换**；电平走 Meter SPSC，不经过本文件 | — |
 //
 // ⛔ 因此不要照着旧话把这里当"全是假数"，也不要反过来在 `.slint` 里自己取数：唯一写者
 // 永远是宿主。未接真实载体的部分记在 `docs/ledger/ui-shell-notes.md` 的 pending 清单。
@@ -356,7 +360,12 @@ export component Transport inherits Rectangle {
         background: Tokens.line-strong;
     }
 
-    // ------------------------------------------------- 分支 / 提交 / 回滚
+    // ---------------------------- 分支（只读）/ 提交（未接线）/ 线性撤销
+    //
+    // ⚠ 这三个 ID 仍在语义注册表里（`transport-branch-button` /
+    // `transport-commit-button` / `transport-revert-button`），但前两个**不是**
+    // 交互控件：分支没有切换 API、提交没有“待提交编辑”载体。可见文案必须先把
+    // 能力边界说清，⛔ 不得用 combobox / button 的空壳假装可操作。
     Rectangle {
         x: 372px;
         y: Tokens.space-4;
@@ -364,52 +373,48 @@ export component Transport inherits Rectangle {
         height: 32px;
         background: Tokens.bg-panel-alt;
         border-radius: Tokens.radius-md;
-        accessible-role: combobox;
+        accessible-role: text;
         accessible-id: "transport-branch-button";
-        accessible-label: @tr("当前分支");
-        accessible-value: root.branch-name;
+        accessible-label: @tr("当前分支（只读；分支切换未接线）");
 
         UiText {
             x: Tokens.space-4;
             y: 0;
             width: parent.width - 24px;
             height: parent.height;
-            text: @tr("分支： {}", root.branch-name);
+            text: @tr("分支: {} · 只读", root.branch-name);
             color: Tokens.ink-0;
             font-size: Tokens.font-size-md;
         }
     }
 
-    // Commit — 规范 ASCII 图的 ↺
+    // Commit — 只读占位，明确“未接线”；没有 TouchArea、没有 clicked。
     Rectangle {
         x: 508px;
         y: Tokens.space-4;
         width: 32px;
         height: 32px;
-        background: commit_area.pressed ? Tokens.bg-raised : Tokens.bg-panel-alt;
+        background: Tokens.bg-panel-alt;
         border-radius: Tokens.radius-md;
-        accessible-role: button;
+        accessible-role: text;
         accessible-id: "transport-commit-button";
-        accessible-label: @tr("提交当前编辑为一个 Commit");
+        accessible-label: @tr("提交功能未接线（本版仅线性撤销）");
 
         UiText {
             x: 0;
             y: 0;
             width: parent.width;
             height: parent.height;
-            text: "↺";
-            color: Tokens.gold;
-            font-size: Tokens.font-size-lg;
+            text: @tr("提交未接线");
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-xs;
             horizontal-alignment: center;
-        }
-
-        commit_area := TouchArea {
-            width: parent.width;
-            height: parent.height;
+            wrap: word-wrap;
         }
     }
 
-    // 回滚 — 规范 ASCII 图的 ↻
+    // 线性撤销一步 — 规范 ASCII 图的 ↻ 位置。它**不是**版本回滚：落点是
+    // `UiAction::Undo`（与 Cmd+Z 同一条权威撤销会话），不是“回滚到某个 Commit”。
     Rectangle {
         x: 544px;
         y: Tokens.space-4;
@@ -419,7 +424,7 @@ export component Transport inherits Rectangle {
         border-radius: Tokens.radius-md;
         accessible-role: button;
         accessible-id: "transport-revert-button";
-        accessible-label: @tr("回滚到上一个 Commit");
+        accessible-label: @tr("线性撤销一步（不是版本回滚）");
         accessible-action-default => { root.revert-to-last-commit(); }
 
         UiText {
@@ -427,7 +432,7 @@ export component Transport inherits Rectangle {
             y: 0;
             width: parent.width;
             height: parent.height;
-            text: "↻";
+            text: "↶";
             color: Tokens.ink-1;
             font-size: Tokens.font-size-lg;
             horizontal-alignment: center;

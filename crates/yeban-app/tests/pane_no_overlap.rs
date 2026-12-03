@@ -1969,7 +1969,11 @@ const MASTER_EQ_PANEL_CHILDREN: &[&str] = &[
 /// 段内控件数随之 9 → 10；清单必须同步扩，否则 `assert_pairwise_owned` 的
 /// "段内控件数 == 清单数" 会判红。按钮落在撤销按钮右侧、同一 y，`space-3` 留缝 ⇒ 不相交。
 fn undo_tree_controls() -> Vec<String> {
-    let mut ids = vec!["undo-tree-close-button".to_owned()];
+    let mut ids = vec![
+        "undo-tree-close-button".to_owned(),
+        // T-FIX-1927：常驻的“提交 / 回滚 / 分支切换未接线 · commitModel: none”一行。
+        "undo-tree-commit-model-none-note".to_owned(),
+    ];
     for index in 0..6 {
         ids.push(format!("undo-tree-node-{index}"));
     }
@@ -1983,6 +1987,8 @@ fn undo_tree_controls() -> Vec<String> {
 /// ⭐ [PATCH UI-REDO-01]：重做按钮与 `can-redo` 无关，任何节点数下都常驻 ⇒ 同步 +1。
 const UNDO_TREE_EMPTY: &[&str] = &[
     "undo-tree-close-button",
+    // T-FIX-1927：诚实声明与空态同时常驻，不能只在有链条时出现。
+    "undo-tree-commit-model-none-note",
     "undo-tree-empty-state",
     "undo-tree-undo-button",
     "undo-tree-redo-button",

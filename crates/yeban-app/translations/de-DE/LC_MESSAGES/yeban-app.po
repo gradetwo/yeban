@@ -3147,3 +3147,45 @@ msgstr "Die für diese Demo benötigten Sounds sind nicht auf diesem Rechner. Si
 
 msgid "手动选择音源"
 msgstr "Sounds manuell auswählen"
+
+msgid "编曲线性撤销历史（提交、回滚、分支切换均未接线）"
+msgstr "Lineare Undo-Historie des Arrangements (Commit, Rollback und Branch-Wechsel sind nicht verdrahtet)"
+
+msgid "线性撤销历史面板"
+msgstr "Lineares Undo-Verlaufsfenster"
+
+msgid "编曲时光机 · 线性撤销"
+msgstr "Arrangement-Zeitmaschine · Lineares Undo"
+
+msgid "线性撤销 · 可撤销 {} 步 · 已撤销 {} 步 · 历史 {} 条"
+msgstr "Lineares Undo · {} Schritt(e) rückgängig · {} Schritt(e) rückgängig gemacht · {} Eintrag/Einträge"
+
+msgid "提交 / 回滚 / 分支切换未接线 · commitModel: none"
+msgstr "Commit / Rollback / Branch-Wechsel nicht verdrahtet · commitModel: none"
+
+msgid "还没有撤销记录。当前只有线性撤销；版本提交与分支切换未接线。"
+msgstr "Noch keine Undo-Einträge. Derzeit ist nur lineares Undo verfügbar; Versions-Commits und Branch-Wechsel sind nicht verdrahtet."
+
+msgid "更早的 {} 个撤销记录未画出"
+msgstr "{} ältere Undo-Einträge nicht gezeichnet"
+
+msgid "更早的 {} 个撤销记录未画出（画布只画得下最近 {} 个）"
+msgstr "{} ältere Undo-Einträge nicht gezeichnet (die Fläche fasst nur die letzten {})"
+
+msgid "撤销一步与 Cmd+Z 同源 · 点击历史节点回退或前进 · Esc 关闭"
+msgstr "Ein Undo-Schritt nutzt dieselbe Quelle wie Cmd+Z · Historienknoten anklicken, um zurück oder vor zu springen · Esc schließt"
+
+msgid "当前分支（只读；分支切换未接线）"
+msgstr "Aktueller Branch (schreibgeschützt; Branch-Wechsel nicht verdrahtet)"
+
+msgid "分支: {} · 只读"
+msgstr "Branch: {} · schreibgeschützt"
+
+msgid "提交功能未接线（本版仅线性撤销）"
+msgstr "Commit ist nicht verdrahtet (dieser Build unterstützt nur lineares Undo)"
+
+msgid "提交未接线"
+msgstr "Commit nicht verdrahtet"
+
+msgid "线性撤销一步（不是版本回滚）"
+msgstr "Einen Schritt rückgängig (lineares Undo, kein Versions-Rollback)"

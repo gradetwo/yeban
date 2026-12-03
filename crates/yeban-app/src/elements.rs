@@ -604,21 +604,21 @@ impl ElementRegistry {
         );
         registry.add_known_absent(
             "transport-branch-button",
-            ElementKind::Combobox,
-            "当前分支",
-            "分支切换未接线（见 module_actions.slint 注释）",
+            ElementKind::Text,
+            "当前分支（只读；分支切换未接线）",
+            "分支切换未接线：只读展示，不再伪装成 combobox",
         );
         registry.add_known_absent(
             "transport-commit-button",
-            ElementKind::Button,
-            "提交当前编辑为一个 Commit",
-            "提交未接线（见 module_actions.slint 注释）",
+            ElementKind::Text,
+            "提交未接线（本版仅线性撤销）",
+            "提交未接线：没有“待提交编辑”载体，只读展示",
         );
         registry.add_known_absent(
             "transport-revert-button",
             ElementKind::Button,
-            "回滚到上一个 Commit",
-            "回滚未接线（见 module_actions.slint 注释）",
+            "线性撤销一步（不是版本回滚）",
+            "版本回滚未接线；同 ID 只接 UiAction::Undo",
         );
         registry.add_known_absent(
             "transport-ai-proposal-badge",
@@ -3039,14 +3039,14 @@ impl ElementRegistry {
             "undo-tree-modal",
             ElementKind::Region,
             "dialogs/undo_tree_modal.slint",
-            "编曲版本时光机图谱",
+            "编曲线性撤销历史（提交、回滚、分支切换均未接线）",
             false,
         );
         registry.add(
             "undo-tree-panel",
             ElementKind::Region,
             "dialogs/undo_tree_modal.slint",
-            "版本图谱面板",
+            "线性撤销历史面板",
             false,
         );
         for node_index in 0..6 {
@@ -3054,7 +3054,7 @@ impl ElementRegistry {
                 &format!("undo-tree-node-{node_index}"),
                 ElementKind::ListItem,
                 "dialogs/undo_tree_modal.slint",
-                &format!("版本节点 {node_index}"),
+                &format!("撤销历史节点 {node_index}"),
                 false,
             );
         }
@@ -3067,17 +3067,24 @@ impl ElementRegistry {
         // （`live_control_plane_coverage_matches_the_projected_registry` 的
         // `unknown_at_runtime` 因此仍然为空）。
         registry.add(
+            "undo-tree-commit-model-none-note",
+            ElementKind::Text,
+            "dialogs/undo_tree_modal.slint",
+            "提交 / 回滚 / 分支切换未接线 · commitModel: none",
+            false,
+        );
+        registry.add(
             "undo-tree-empty-state",
             ElementKind::Text,
             "dialogs/undo_tree_modal.slint",
-            "还没有任何版本提交。撤销历史为空。",
+            "还没有撤销记录。当前只有线性撤销；版本提交与分支切换未接线。",
             false,
         );
         registry.add(
             "undo-tree-truncation-note",
             ElementKind::Text,
             "dialogs/undo_tree_modal.slint",
-            "更早的版本未画出（截断报数）",
+            "更早的撤销记录未画出（截断报数）",
             false,
         );
         registry.add(
@@ -6679,6 +6686,13 @@ mod tests {
 
     /// 判据（**"今天确实不可用"钉死**）：走带区**提交 / 切换分支**两个文档级动作今天没有接线。
     ///
+    /// ⭐ **2026-11-30 / T-FIX-1927**：前两者不再伪装成可操作控件 —— 分支从
+    /// `combobox` 降为只读 `text`，提交键从 `button` 降为只读 `text`，可见文案分别为
+    /// “只读”和“提交未接线”；回滚位保留真实线性撤销，但标签改成“线性撤销一步
+    /// （不是版本回滚）”。本判据同步改钉这个**诚实形态**（不是删控件，也⛔ 不是
+    /// 只改 `accessible-label`）：源码里 `commit_area` 已不存在，任何 `TouchArea`
+    /// 或 `clicked` 再长回来都会红。
+    ///
     /// 三个控制由 `953b85b`（"Slint 主窗口骨架…"）加进走带区。那一票的提交信息逐字写着
     /// "`GUI` 路径注入演示数据并接线回调"与"回调只打 stderr"，并在边界一节写明
     /// "走带 / Op 归约 / AI 采纳 / 撤销栈 / 电平 SPSC / … 均未实现"。
@@ -6706,11 +6720,12 @@ mod tests {
     ///   没有任何"切换活跃分支"的 API（`HostAction` 只有 `Undo` / `Redo` / `Commit`，
     ///   `domain/mod.rs:669`）；它今天只是一块**只读**显示（`src/host.rs:2708` 写 `branch-name`）。
     ///
-    /// **为什么不在本判据里顺手把按钮置灰**：任何**用户可见**的处置（置灰 + 文字说明，
-    /// 或移除控件）都会改默认帧 ⇒ `crates/yeban-app/tests/golden/linux/` 的 5 张基准
-    /// **确定性**过期，而基准只许按 `gates-manual.yml` 的 `goldens` 档重录 + 人工复核。
-    /// 只写 `accessible-label` 不算诚实处置 —— 本文件 `musical_pr_drawer_declares_no_demo_proposals`
-    /// 的判据已经写明"只写在注释或 `accessible-label` 里用户看不见"。
+    /// **为什么这次必须改可见文案**：只写 `accessible-label` 或源码注释不算诚实处置 ——
+    /// 本文件 `musical_pr_drawer_declares_no_demo_proposals` 的判据已经写明
+    /// “只写在注释或 `accessible-label` 里用户看不见”。因此本票把“只读 / 未接线”
+    /// 落到可见文本上；这会改默认帧 ⇒ `crates/yeban-app/tests/golden/linux/` 的 5 张基准
+    /// **确定性**过期，本地不重录，回执标 `gate=goldens`，留给 `gates-manual.yml` 的
+    /// `goldens` 档人工复核。
     #[test]
     fn the_remaining_transport_document_actions_are_not_wired_today() {
         let transport = code_only(
@@ -6762,8 +6777,8 @@ mod tests {
             );
         }
 
-        // ③ `revert_area` **有** `clicked` 且落点是那一个回调；`commit_area` **没有** `clicked`
-        //    （它今天只在按下时换底色，松手什么都不发生）。
+        // ③ `revert_area` **有** `clicked` 且落点是那一个回调；提交位是**只读文本**，
+        //    既没有 `commit_area`，也没有任何 `TouchArea` / `clicked`。
         let revert = touch_area_body(&transport, "revert_area").unwrap_or_else(|| {
             panic!("`revert_area` 必须留在源文件里（`ui/` ↔ 注册表的双向契约要它）")
         });
@@ -6771,26 +6786,53 @@ mod tests {
             revert.contains("clicked") && revert.contains("root.revert-to-last-commit()"),
             "`revert_area` 必须有 `clicked` 且唯一落点是 `root.revert-to-last-commit()`\n{revert}"
         );
-        let commit = touch_area_body(&transport, "commit_area").unwrap_or_else(|| {
-            panic!("`commit_area` 必须留在源文件里（`ui/` ↔ 注册表的双向契约要它）")
-        });
         assert!(
-            !commit.contains("clicked"),
-            "`commit_area` 今天不得有 `clicked` —— 谁接上了就一并更新本判据\n{commit}"
+            !transport.contains("commit_area"),
+            "`commit_area` 必须已经删除 —— 提交位今天只是只读文本，不是空壳按钮"
+        );
+        let commit_id = transport
+            .find("accessible-id: \"transport-commit-button\";")
+            .expect("`transport-commit-button` 必须留在源文件里");
+        // `accessible-role` 在 `accessible-id` 之前：块要从所属 Rectangle 起算。
+        let commit_start = transport[..commit_id]
+            .rfind("Rectangle {")
+            .expect("提交位必须仍在 Rectangle 里");
+        let commit_rest = &transport[commit_start..];
+        let commit_end = commit_rest
+            .find("accessible-id: \"transport-revert-button\";")
+            .expect("`transport-revert-button` 必须紧跟提交位之后");
+        let commit_block = &commit_rest[..commit_end];
+        assert!(
+            commit_block.contains("accessible-role: text;") && commit_block.contains("提交未接线"),
+            "提交位必须是可见的只读“提交未接线”文本\n{commit_block}"
+        );
+        assert!(
+            !commit_block.contains("TouchArea") && !commit_block.contains("clicked"),
+            "提交位不得有任何点击源 —— 后端没有“待提交编辑”能力\n{commit_block}"
         );
 
-        // ④ 分支那块连点击源都没有：`transport-branch-button` 到下一个 `accessible-id`
-        //    之间不得出现 `TouchArea`（否则"点得动但没反应"又回来了）。
-        let branch_start = transport
+        // ④ 分支位也是只读文本：角色不是 combobox、块内没有 TouchArea，且可见文案
+        //    明确写“只读”。源码里再长出 combobox 或点击源都会红。
+        let branch_id = transport
             .find("accessible-id: \"transport-branch-button\";")
             .expect("`transport-branch-button` 必须留在源文件里");
+        let branch_start = transport[..branch_id]
+            .rfind("Rectangle {")
+            .expect("分支位必须仍在 Rectangle 里");
         let branch_rest = &transport[branch_start..];
         let branch_end = branch_rest
             .find("accessible-id: \"transport-commit-button\";")
             .expect("`transport-commit-button` 必须紧跟分支控件之后");
+        let branch_block = &branch_rest[..branch_end];
         assert!(
-            !branch_rest[..branch_end].contains("TouchArea"),
-            "`transport-branch-button` 今天不得有点击源（切换分支的 API 一处都不存在）"
+            branch_block.contains("accessible-role: text;")
+                && !branch_block.contains("combobox")
+                && !branch_block.contains("TouchArea"),
+            "分支位必须是只读 text，⛔ 不得再伪装成 combobox 或带点击源\n{branch_block}"
+        );
+        assert!(
+            branch_block.contains("只读"),
+            "分支位的可见文案必须写清“只读 / 切换未接线”\n{branch_block}"
         );
 
         // ⑤ 三个语义 ID **仍然登记**：登记与接线是两件事，本判据只钉接线。
@@ -7854,8 +7896,12 @@ mod tests {
     /// | 语义 ID（`.slint` 右值） | 为什么今天没有动作 |
     /// | :--- | :--- |
     /// | `"ai-rail-intent-button"` | 意图生成能力不存在: 没有 `callback`、没有宿主写者 |
-    /// | `"transport-branch-button"` | 切换活跃分支的 API 一处都不存在（判据 `the_remaining_transport_document_actions_are_not_wired_today` 已钉） |
-    /// | `"transport-commit-button"` | 同上（会话里没有"待提交的编辑"这一状态） |
+    ///
+    /// ⭐ **T-FIX-1927 移出两条**（`3 → 1`）：`"transport-branch-button"` 与
+    /// `"transport-commit-button"` 已从 `button` / `combobox` 降为只读 `text`
+    /// （可见文案分别为“只读”和“提交未接线”），不再属于“看起来能按”的交互控件集合。
+    /// 判据 `the_remaining_transport_document_actions_are_not_wired_today` 同步钉住
+    /// 它们**没有任何** `TouchArea` / `combobox`。
     ///
     /// ⭐ **回滚键已从清单移出**（`4 → 3`，`line/revert-button`，2026-10-30）：
     /// `"transport-revert-button"` 现在有真动作 —— `revert_area.clicked` 与
@@ -8214,9 +8260,5 @@ mod tests {
     /// `host::wire_sidebar_contents` 钳到 `0..=2` 后写 `sidebar-category`（纯视图态：
     /// 选中背景 / 文字色 / `accessible-item-selected` 三处读同一个属性）。
     /// 判据 `tests/sidebar_category.rs`。
-    const KNOWN_ACTIONLESS_CONTROLS: [&str; 3] = [
-        "app.slint :: \"ai-rail-intent-button\"",
-        "transport.slint :: \"transport-branch-button\"",
-        "transport.slint :: \"transport-commit-button\"",
-    ];
+    const KNOWN_ACTIONLESS_CONTROLS: [&str; 1] = ["app.slint :: \"ai-rail-intent-button\""];
 }

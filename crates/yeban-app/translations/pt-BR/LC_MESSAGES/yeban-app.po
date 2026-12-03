@@ -3147,3 +3147,45 @@ msgstr "Os sons necessários para esta demo não estão neste computador. Baixan
 
 msgid "手动选择音源"
 msgstr "Escolher sons manualmente"
+
+msgid "编曲线性撤销历史（提交、回滚、分支切换均未接线）"
+msgstr "Histórico de desfazer linear do arranjo (commit, reversão e troca de rama não conectados)"
+
+msgid "线性撤销历史面板"
+msgstr "Painel de histórico de desfazer linear"
+
+msgid "编曲时光机 · 线性撤销"
+msgstr "Máquina do tempo do arranjo · Desfazer linear"
+
+msgid "线性撤销 · 可撤销 {} 步 · 已撤销 {} 步 · 历史 {} 条"
+msgstr "Desfazer linear · {} passo(s) desfazível(is) · {} passo(s) desfeito(s) · {} registro(s)"
+
+msgid "提交 / 回滚 / 分支切换未接线 · commitModel: none"
+msgstr "Commit / reversão / troca de rama não conectados · commitModel: none"
+
+msgid "还没有撤销记录。当前只有线性撤销；版本提交与分支切换未接线。"
+msgstr "Ainda não há registros de desfazer. Apenas o desfazer linear está disponível; commits de versão e troca de rama não estão conectados."
+
+msgid "更早的 {} 个撤销记录未画出"
+msgstr "{} registro(s) de desfazer anterior(es) não desenhado(s)"
+
+msgid "更早的 {} 个撤销记录未画出（画布只画得下最近 {} 个）"
+msgstr "{} registro(s) de desfazer anterior(es) não desenhado(s) (a tela comporta apenas os {} mais recentes)"
+
+msgid "撤销一步与 Cmd+Z 同源 · 点击历史节点回退或前进 · Esc 关闭"
+msgstr "Um passo de desfazer compartilha a origem com Cmd+Z · Clique em um nó do histórico para voltar ou avançar · Esc fecha"
+
+msgid "当前分支（只读；分支切换未接线）"
+msgstr "Rama atual (somente leitura; troca de rama não conectada)"
+
+msgid "分支: {} · 只读"
+msgstr "Rama: {} · somente leitura"
+
+msgid "提交功能未接线（本版仅线性撤销）"
+msgstr "O commit não está conectado (esta versão só oferece desfazer linear)"
+
+msgid "提交未接线"
+msgstr "Commit não conectado"
+
+msgid "线性撤销一步（不是版本回滚）"
+msgstr "Desfazer um passo (desfazer linear, não uma reversão de versão)"

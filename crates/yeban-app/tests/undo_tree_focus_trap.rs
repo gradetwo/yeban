@@ -169,10 +169,11 @@ fn the_undo_tree_traps_focus_and_restores_it_to_the_shortcut_layer() {
 /// * `undo-tree-focus-trapped` 在 `app.slint` 里恰好一条绑定（从陷阱的 `has-focus` 推导），
 ///   全仓没有任何一处**写**它；
 /// * `UndoTreeModal` 里恰好一个 `FocusScope`（陷阱本身）⇒ ⛔ 没有第二个键盘入口；
-/// * 没有新增可寻址控件 ⇒ `accessible-id:` 条数一位不改（陷阱不设 `accessible-id`，
-///   与其余四只模态的陷阱同款）。
+/// * 陷阱本身不设 `accessible-id`；模态的 `accessible-id:` 总数被钉成 **9**。
+///   2026-11-30 / T-FIX-1927 新增一条只读诚实声明
+///   `undo-tree-commit-model-none-note`（8 → 9），它不是焦点入口，计数仍精确。
 #[test]
-fn the_focus_trap_is_single_sourced_and_adds_no_addressable_control() {
+fn the_focus_trap_is_single_sourced_and_the_modal_id_count_is_pinned() {
     let app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
@@ -214,8 +215,8 @@ fn the_focus_trap_is_single_sourced_and_adds_no_addressable_control() {
     );
     assert_eq!(
         code_modal.matches("accessible-id:").count(),
-        8,
-        "UndoTreeModal 的可寻址控件数必须一位不改（陷阱不设 accessible-id）"
+        9,
+        "UndoTreeModal 的可寻址控件数必须精确：原有 8 + T-FIX-1927 的 commitModel 诚实声明（陷阱本身不设 ID）"
     );
 }
 

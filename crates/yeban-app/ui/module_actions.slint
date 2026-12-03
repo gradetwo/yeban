@@ -23,7 +23,8 @@
 //   `the_remaining_transport_document_actions_are_not_wired_today` 把顶栏那一组里
 //   **仍未接线**的两个文档级动作（`transport-commit-button` / `transport-branch-button`）
 //   与录音键 `transport-record-button` 的**无点击处理器**钉成了机械事实
-//   （回滚键 `transport-revert-button` 已于 2026-10-30 接到 `UiAction::Undo`）。
+//   （T-FIX-1927 后前两者已是只读 `text`，不再伪装成 button / combobox；
+//    `transport-revert-button` 仍只接线性 `UiAction::Undo`，不是版本回滚）。
 //   本票（四模块 UI 接线）**不**动那两个已登记的缺口：它给"录音成文件"这条**已有的**
 //   Rust 能力（`src/record_wav.rs`）开一个新的、独立的可见入口。既有的
 //   `transport-record-button` 保持原样（它承载的是 `[ARCH-REC-001]` 的声卡录音缺口，
