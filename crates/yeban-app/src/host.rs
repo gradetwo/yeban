@@ -21821,6 +21821,8 @@ pub struct SoundInstalledSnapshot {
     pub paths: Vec<std::path::PathBuf>,
     /// 每行的人话大小（`12.3 MiB`）。
     pub sizes: Vec<String>,
+    /// 每行是否有包内条目读失败（大小不可信，列表显示"未知/扫描失败"）。
+    pub scan_failed: Vec<bool>,
     /// 每行是否可删。
     pub deletable: Vec<bool>,
     /// 每行是否仍提示体检（`Needed | Corrupt`）。
@@ -22121,10 +22123,12 @@ impl SoundLibraryAsyncState {
     }
 }
 
-/// 工作线程上的已安装扫描：`scan_installed`（含 `dir_size` 递归）＋逐包体检＋坏记录隔离。
+/// 工作线程上的已安装扫描：`scan_installed`（含 `dir_size_report` 递归）＋逐包体检＋坏记录隔离。
 ///
-/// 整体读根失败 ⇒ `Err`（UI 走红色状态，⛔ 不伪装成空库）；单条读不到仍按 0 计，
-/// 保留既有"一条坏条目不让列表消失"的展示容错。
+/// 整体读根失败 ⇒ `Err`（UI 走红色状态，⛔ 不伪装成空库）。
+/// 包内**单条读不到**不再按 0 计：`scan_installed` 返回的 `scan_errors` 逐条带路径与
+/// 原因，`size_bytes` 只是可读部分的下界；列表行显示「未知 / 扫描失败」。
+/// 坏条目仍**不删行**（一条坏条目不让整包从列表消失），但也不再被一个 0 B 的空包外表掩盖。
 fn scan_sound_installed_snapshot(
     roots: &crate::sound_library::SoundRoots,
 ) -> Result<SoundInstalledSnapshot, String> {
@@ -22176,6 +22180,7 @@ fn scan_sound_installed_snapshot(
         snapshot
             .sizes
             .push(crate::sound_library::format_size(library.size_bytes));
+        snapshot.scan_failed.push(!library.scan_errors.is_empty());
         snapshot.deletable.push(library.deletable);
     }
     Ok(snapshot)
@@ -22187,6 +22192,7 @@ fn publish_sound_installed_snapshot(ui: &MainWindow, snapshot: &SoundInstalledSn
     ui.set_sound_installed_names(strings(&snapshot.names));
     ui.set_sound_installed_locations(strings(&snapshot.locations));
     ui.set_sound_installed_sizes(strings(&snapshot.sizes));
+    ui.set_sound_installed_scan_failed(booleans(&snapshot.scan_failed));
     ui.set_sound_installed_deletable(booleans(&snapshot.deletable));
     ui.set_sound_installed_doctor_needed(booleans(&snapshot.doctor_needed));
     ui.set_sound_installed_doctor_result(strings(&snapshot.doctor_result));
@@ -25952,7 +25958,7 @@ fn wire_sound_library_dialog_inner(
             // T-FIX-182：打开即取焦（与五只已修模态同一顺序）。
             ui.invoke_focus_sound_library_dialog();
             start_catalog_fetch();
-            // T-FIX-434：扫描（含 dir_size / 体检 / 隔离）全部在工作线程；回调只起线程。
+            // T-FIX-434：扫描（含 dir_size_report / 体检 / 隔离）全部在工作线程；回调只起线程。
             request_installed_refresh(&ui, &state, &installed_scan);
         });
     }

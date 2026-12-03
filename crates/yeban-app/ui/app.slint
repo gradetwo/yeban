@@ -809,6 +809,7 @@ export component MainWindow inherits Window {
     in-out property <[string]> sound-installed-names: [];
     in-out property <[string]> sound-installed-locations: [];
     in-out property <[string]> sound-installed-sizes: [];
+    in-out property <[bool]> sound-installed-scan-failed: [];
     in-out property <[bool]> sound-installed-deletable: [];
     in-out property <[bool]> sound-installed-doctor-needed: [];
     // T-FIX-1046：每行 SFZ Doctor 的持久结果（已检查 / 已跳过）；空 = 该行不画徽标。
@@ -3970,6 +3971,7 @@ export component MainWindow inherits Window {
             installed-names: root.sound-installed-names;
             installed-locations: root.sound-installed-locations;
             installed-sizes: root.sound-installed-sizes;
+            installed-scan-failed: root.sound-installed-scan-failed;
             installed-deletable: root.sound-installed-deletable;
             installed-doctor-needed: root.sound-installed-doctor-needed;
             installed-doctor-result: root.sound-installed-doctor-result;

@@ -36,6 +36,7 @@ export component SoundLibraryDialog inherits Rectangle {
     in property <[string]> installed-names;
     in property <[string]> installed-locations;
     in property <[string]> installed-sizes;
+    in property <[bool]> installed-scan-failed;
     in property <[bool]> installed-deletable;
     // ---- SFZ Doctor 待检（宿主写：非官方库且未表态的那几行，与 installed-* 平行）----
     in property <[bool]> installed-doctor-needed;
@@ -317,7 +318,19 @@ export component SoundLibraryDialog inherits Rectangle {
                         overflow: elide;
                     }
 
-                    UiText {
+                    if root.installed-scan-failed[i] : UiText {
+                        x: root.list-w - 262px;
+                        y: 0;
+                        width: 72px;
+                        height: parent.height;
+                        text: @tr("未知");
+                        color: Tokens.ink-2;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: right;
+                        overflow: elide;
+                    }
+
+                    if !root.installed-scan-failed[i] : UiText {
                         x: root.list-w - 262px;
                         y: 0;
                         width: 72px;
@@ -326,6 +339,17 @@ export component SoundLibraryDialog inherits Rectangle {
                         color: Tokens.ink-2;
                         font-size: Tokens.font-size-xs;
                         horizontal-alignment: right;
+                        overflow: elide;
+                    }
+
+                    if root.installed-scan-failed[i] : UiText {
+                        x: root.list-w - 186px;
+                        y: 0;
+                        width: 76px;
+                        height: parent.height;
+                        text: @tr("扫描失败");
+                        color: Tokens.record-red;
+                        font-size: Tokens.font-size-xs;
                         overflow: elide;
                     }
 

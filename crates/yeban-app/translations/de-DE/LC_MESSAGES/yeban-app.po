@@ -3099,3 +3099,9 @@ msgstr "Tiefen {}"
 
 msgid "截止 {} Hz"
 msgstr "Grenzfrequenz {} Hz"
+
+msgid "扫描失败"
+msgstr "Scan fehlgeschlagen"
+
+msgid "未知"
+msgstr "Unbekannt"

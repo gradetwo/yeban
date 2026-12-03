@@ -3099,3 +3099,9 @@ msgstr "低域 {}"
 
 msgid "截止 {} Hz"
 msgstr "カットオフ {} Hz"
+
+msgid "扫描失败"
+msgstr "スキャン失敗"
+
+msgid "未知"
+msgstr "不明"

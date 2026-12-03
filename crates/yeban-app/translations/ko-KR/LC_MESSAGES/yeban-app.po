@@ -3099,3 +3099,9 @@ msgstr "저음 {}"
 
 msgid "截止 {} Hz"
 msgstr "컷오프 {} Hz"
+
+msgid "扫描失败"
+msgstr "스캔 실패"
+
+msgid "未知"
+msgstr "알 수 없음"

@@ -142,8 +142,10 @@ pub struct InstalledLibrary {
     pub name: String,
     /// 位置（目录的绝对路径）。
     pub location: PathBuf,
-    /// 占用大小（字节，递归求和；读不到的条目按 0 计，不中断扫描）。
+    /// 占用大小（字节，递归求和）；`scan_errors` 非空时只是可读部分的**下界**。
     pub size_bytes: u64,
+    /// 包内读不到的路径与原因；空 ⇒ 统计完整。一条坏条目不会让整行消失。
+    pub scan_errors: Vec<ScanIssue>,
     /// 是否可删（内置恒 `false`）。
     pub deletable: bool,
 }
@@ -353,28 +355,79 @@ fn is_plain_name(name: &str) -> bool {
         && !name.contains('\0')
 }
 
-/// 递归求和一个目录的字节数（不跟随符号链接指向的目录；读不到的条目
-/// 按 0 计 —— 扫描是展示口径，⛔ 不许一条坏条目让整个列表消失）。
+/// 扫描时读不到的一条路径与原因（结构化回执；路径保留原样，供界面/日志点名）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScanIssue {
+    /// 读失败的具体路径（目录或文件）。
+    pub path: PathBuf,
+    /// 操作系统给出的错误文本。
+    pub reason: String,
+}
+
+/// 一次目录字节统计的结果：可读部分的和 + 读不到的条目清单。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DirSizeReport {
+    /// 可读文件字节之和；有 `errors` 时这只是**下界**，不是真实总量。
+    pub size_bytes: u64,
+    /// 读不到的路径与原因；空 ⇒ 统计完整。
+    pub errors: Vec<ScanIssue>,
+}
+
+/// 递归求和一个目录的字节数，并把每个读失败的条目记进 `errors`。
+///
+/// 不跟随符号链接指向的目录；单条坏条目不会让整个扫描失败，但也不再被
+/// 静默按 0 B 计 —— 有错误时 `size_bytes` 只是可读部分的下界，调用方必须
+/// 把它当"未知/不完整"展示。
 #[must_use]
-pub fn dir_size(root: &Path) -> u64 {
-    let mut total = 0u64;
+pub fn dir_size_report(root: &Path) -> DirSizeReport {
+    let mut report = DirSizeReport::default();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let Ok(kind) = entry.file_type() else {
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) => {
+                report.errors.push(ScanIssue {
+                    path: dir,
+                    reason: error.to_string(),
+                });
                 continue;
+            }
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    report.errors.push(ScanIssue {
+                        path: dir.clone(),
+                        reason: error.to_string(),
+                    });
+                    continue;
+                }
+            };
+            let kind = match entry.file_type() {
+                Ok(kind) => kind,
+                Err(error) => {
+                    report.errors.push(ScanIssue {
+                        path: entry.path(),
+                        reason: error.to_string(),
+                    });
+                    continue;
+                }
             };
             if kind.is_dir() {
                 stack.push(entry.path());
             } else if kind.is_file() {
-                total += entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+                match entry.metadata() {
+                    Ok(meta) => report.size_bytes = report.size_bytes.saturating_add(meta.len()),
+                    Err(error) => report.errors.push(ScanIssue {
+                        path: entry.path(),
+                        reason: error.to_string(),
+                    }),
+                }
             }
         }
     }
-    total
+    report
 }
 
 /// 读包标记里的显示名（标记缺失 / 坏 ⇒ `None`，调用方按目录名显示）。
@@ -412,10 +465,12 @@ pub fn scan_installed(roots: &SoundRoots) -> Vec<InstalledLibrary> {
     }
     builtin_dirs.sort();
     for (dir_name, path) in builtin_dirs {
+        let size = dir_size_report(&path);
         out.push(InstalledLibrary {
             id: format!("{BUILTIN_ID_PREFIX}{dir_name}"),
             name: marker_name(&path).unwrap_or_else(|| dir_name.clone()),
-            size_bytes: dir_size(&path),
+            size_bytes: size.size_bytes,
+            scan_errors: size.errors,
             location: path,
             deletable: false,
         });
@@ -438,10 +493,12 @@ pub fn scan_installed(roots: &SoundRoots) -> Vec<InstalledLibrary> {
     }
     user_dirs.sort();
     for (dir_name, path) in user_dirs {
+        let size = dir_size_report(&path);
         out.push(InstalledLibrary {
             id: format!("{USER_ID_PREFIX}{dir_name}"),
             name: marker_name(&path).unwrap_or_else(|| dir_name.clone()),
-            size_bytes: dir_size(&path),
+            size_bytes: size.size_bytes,
+            scan_errors: size.errors,
             location: path,
             deletable: true,
         });
@@ -806,10 +863,12 @@ fn extract_and_place(
             backup.display()
         );
     }
+    let size = dir_size_report(&dest);
     Ok(InstalledLibrary {
         id: format!("{USER_ID_PREFIX}{}", pack.id),
         name: pack.name.clone(),
-        size_bytes: dir_size(&dest),
+        size_bytes: size.size_bytes,
+        scan_errors: size.errors,
         location: dest,
         deletable: true,
     })
@@ -1636,6 +1695,58 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.base);
         }
+    }
+
+    /// 包内子目录读不到 ⇒ 该行带 `scan_errors`、大小只是可读部分；真空目录仍是
+    /// 0 B 且无错误。这条钉住"坏条目不再静默按 0 B 计"。
+    #[cfg(unix)]
+    #[test]
+    fn scan_reports_unreadable_subdir_and_keeps_empty_dir_at_zero() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let fixture = TestRoots::new("scan-errors");
+        let broken = fixture.roots.library_root.join("broken");
+        std::fs::create_dir_all(broken.join("ok")).expect("建可读子目录");
+        std::fs::write(broken.join("ok/sample.wav"), [7u8; 16]).expect("写可读样本");
+        let unreadable = broken.join("unreadable");
+        std::fs::create_dir_all(&unreadable).expect("建不可读子目录");
+        std::fs::write(unreadable.join("hidden.wav"), [9u8; 64]).expect("写不可读样本");
+        std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000))
+            .expect("设不可读");
+        let empty = fixture.roots.library_root.join("empty");
+        std::fs::create_dir_all(&empty).expect("建真空目录");
+
+        let listed = scan_installed(&fixture.roots);
+        let broken_row = listed
+            .iter()
+            .find(|library| library.id == "user:broken")
+            .expect("坏包必须在列表里");
+        let empty_row = listed
+            .iter()
+            .find(|library| library.id == "user:empty")
+            .expect("空包必须在列表里");
+        let captured = (
+            broken_row.size_bytes,
+            broken_row.scan_errors.clone(),
+            empty_row.size_bytes,
+            empty_row.scan_errors.len(),
+        );
+
+        // 先恢复权限，避免断言失败时临时目录清不掉。
+        std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o700))
+            .expect("恢复权限");
+
+        assert_eq!(captured.0, 16, "坏包只应统计可读的 16 字节，不是 0");
+        assert!(
+            captured
+                .1
+                .iter()
+                .any(|issue| issue.path == unreadable && !issue.reason.is_empty()),
+            "必须点名读失败的路径与原因：{:?}",
+            captured.1
+        );
+        assert_eq!(captured.2, 0, "真空目录仍是真实 0 B");
+        assert_eq!(captured.3, 0, "真空目录不应有错误");
     }
 
     /// 造一份 stored 模式的微型 zip 夹具（不依赖外网、不依赖压缩算法）。

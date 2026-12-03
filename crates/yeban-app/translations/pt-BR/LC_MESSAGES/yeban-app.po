@@ -3099,3 +3099,9 @@ msgstr "Graves {}"
 
 msgid "截止 {} Hz"
 msgstr "Corte {} Hz"
+
+msgid "扫描失败"
+msgstr "Falha na verificação"
+
+msgid "未知"
+msgstr "Desconhecido"

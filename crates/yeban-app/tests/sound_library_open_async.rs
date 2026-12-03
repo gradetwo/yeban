@@ -27,6 +27,7 @@ fn snapshot(name: &str) -> SoundInstalledSnapshot {
         locations: vec![format!("/tmp/{name}")],
         paths: vec![PathBuf::from(format!("/tmp/{name}"))],
         sizes: vec!["1.0 KiB".into()],
+        scan_failed: vec![false],
         deletable: vec![true],
         doctor_needed: vec![false],
         doctor_result: vec!["已检查".into()],

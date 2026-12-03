@@ -112,6 +112,7 @@ fn library(id: &str, location: PathBuf) -> InstalledLibrary {
         name: "ext-lib".to_string(),
         location,
         size_bytes: 0,
+        scan_errors: Vec::new(),
         deletable: true,
     }
 }
