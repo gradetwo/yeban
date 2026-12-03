@@ -3107,3 +3107,32 @@ fn export_logic_loss_table_names_the_donor_timbres_and_the_device_chain_gap() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// T-FIX-2003186：`--wav-bit-depth 32` 必须继续是用法错误，并在文案里
+/// 点明“32 位只有浮点一种容器、写 32f、32 是歧义的”。GUI 现在也走同一个
+/// 闭合解析，所以这条 CLI 判据就是两边共用契约的锚点。
+#[test]
+fn wav_bit_depth_32_stays_a_usage_error_and_points_at_32f() {
+    let dir = scratch_dir("export-wav-bit-depth-32");
+    let source = write_real_container(&dir, "song.yeban");
+    let target = dir.join("must-not-exist.wav");
+    let run = invoke(&[
+        "--open",
+        &source.display().to_string(),
+        "--export-wav",
+        &target.display().to_string(),
+        "--wav-bit-depth",
+        "32",
+    ]);
+    assert_eq!(run.code, 2, "位深 32 必须是用法错误（退出码 2）: {run:?}");
+    let diagnostics = format!("{}{}", run.stdout, run.stderr);
+    assert!(
+        diagnostics.contains("歧义") && diagnostics.contains("32f"),
+        "错误文案必须说明 32 的歧义并给出 32f: {diagnostics}"
+    );
+    assert!(
+        !target.exists(),
+        "用法错误 ⇒ 一个字节都不许落盘: {}",
+        target.display()
+    );
+}

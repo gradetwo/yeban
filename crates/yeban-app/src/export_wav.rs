@@ -92,6 +92,26 @@ use yeban_render::render::{AudioSource, BlockContext, RenderError, RenderOutput}
 use yeban_render::rng::DeterministicDitherRng;
 use yeban_render::wav::{format_of, write_plain_wav_with_durability};
 
+/// WAV 位深的**唯一**可接受文本（CLI 与 GUI 共用）。
+///
+/// `32` ⛔ 不在这里：本仓 32 位只有浮点一种容器，`32` 会被读成"32 位整数还是
+/// 浮点"，所以入口契约只认无歧义的 `32f`。三处（CLI 帮助、CLI 错误、GUI 错误/
+/// 标签）都从这一份常量取词，避免再次漂移。
+pub(crate) const WAV_BIT_DEPTH_CHOICES: &str = "16 | 24 | 32f";
+
+/// 把用户输入的位深文本解析成 [`BitDepth`]：**闭合集合**，⛔ 不猜别名。
+///
+/// 只接受 [`WAV_BIT_DEPTH_CHOICES`] 里的三个字面值。大小写/空格由调用方决定是否
+/// 归一化；CLI 与 GUI 都按用户原文比较，保证同一个 `32` 在两边得到同一个拒绝。
+pub(crate) fn parse_wav_bit_depth_token(input: &str) -> Option<BitDepth> {
+    match input {
+        "16" => Some(BitDepth::Int16),
+        "24" => Some(BitDepth::Int24),
+        "32f" => Some(BitDepth::Float32),
+        _ => None,
+    }
+}
+
 /// 导出参数（秒数／采样率／声道／位深／种子）。
 ///
 /// ⚠ `Eq` 被去掉：新增的 [`Self::loudness`] 字段含 `f32` 读数（与
@@ -1606,6 +1626,26 @@ pub fn write_interleaved_wav_with_durability(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-FIX-2003186：CLI 与 GUI 共用**同一个闭合**位深解析。
+    ///
+    /// `32` 在两边都必须拒绝（32 位在本仓只有浮点一种容器）；`32f` 是唯一
+    /// 32 位写法。别名（`float`、`32-bit`、`f32`）也不再被 GUI 私接 ——
+    /// 可接受值只有这一份常量里的三个字面值。
+    #[test]
+    fn wav_bit_depth_token_is_a_closed_set_shared_by_cli_and_gui() {
+        assert_eq!(parse_wav_bit_depth_token("16"), Some(BitDepth::Int16));
+        assert_eq!(parse_wav_bit_depth_token("24"), Some(BitDepth::Int24));
+        assert_eq!(parse_wav_bit_depth_token("32f"), Some(BitDepth::Float32));
+        for rejected in ["32", "32F", "32-bit", "float", "float32", "f32", ""] {
+            assert_eq!(
+                parse_wav_bit_depth_token(rejected),
+                None,
+                "{rejected:?} 不在闭合集合里，⛔ 不能猜成 32f"
+            );
+        }
+        assert_eq!(WAV_BIT_DEPTH_CHOICES, "16 | 24 | 32f");
+    }
 
     /// ⭐ `#226`：建议 trim 公式与 MCP 的 `render_math::suggested_trim_db` **逐字同式**
     /// （本 crate 复制了那 3 行 —— 理由见 [`suggested_trim_db`] 的文档）。

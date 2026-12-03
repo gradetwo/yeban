@@ -19929,8 +19929,6 @@ type WavExportOverrides = (
 /// [`yeban_model::project::SampleRate::from_hz`] 的唯一校验；时长必须是**有限正数**。
 /// 解析失败返回用户可读的原因（回执 `error=invalid-options`），⛔ 不猜测意图。
 fn parse_wav_export_options(ui: &MainWindow) -> Result<WavExportOverrides, String> {
-    use yeban_render::dither::BitDepth;
-
     let sample_rate_text = ui.get_export_wav_sample_rate();
     let sample_rate_text = sample_rate_text.trim();
     let sample_rate =
@@ -19950,11 +19948,16 @@ fn parse_wav_export_options(ui: &MainWindow) -> Result<WavExportOverrides, Strin
     let bit_depth = if bit_depth_text.is_empty() {
         None
     } else {
-        match bit_depth_text.to_ascii_lowercase().as_str() {
-            "16" | "16-bit" | "int16" => Some(BitDepth::Int16),
-            "24" | "24-bit" | "int24" => Some(BitDepth::Int24),
-            "32" | "32f" | "32-bit" | "float" | "float32" | "f32" => Some(BitDepth::Float32),
-            _ => return Err(format!("位深只接受 16 / 24 / 32f：{bit_depth_text}")),
+        // 与 CLI 同一个闭合解析：GUI 也 ⛔ 不接受 `32`。32 位在本仓只有浮点
+        // 一种容器，`32f` 才是无歧义写法；两边对同一个输入必须给同一个结论。
+        match crate::export_wav::parse_wav_bit_depth_token(bit_depth_text) {
+            Some(depth) => Some(depth),
+            None => {
+                return Err(format!(
+                    "位深只接受 {}：{bit_depth_text}（32 位只有浮点一种容器，写 32f，32 是歧义的）",
+                    crate::export_wav::WAV_BIT_DEPTH_CHOICES
+                ));
+            }
         }
     };
 

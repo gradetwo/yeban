@@ -59,7 +59,9 @@ fn crate_root() -> PathBuf {
     if let Some(dir) = option_env!("CARGO_MANIFEST_DIR") {
         candidates.push(PathBuf::from(dir));
     }
-    if let Some(root) = Path::new(file!()).parent().and_then(Path::parent) {
+    if let Some(parent) = Path::new(file!()).parent()
+        && let Some(root) = parent.parent()
+    {
         candidates.push(root.to_path_buf());
     }
     if let Ok(cwd) = std::env::current_dir() {

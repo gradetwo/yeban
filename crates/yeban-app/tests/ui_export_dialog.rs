@@ -473,6 +473,7 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
     let out_ok = scratch.join("ok.wav");
     let out_lim = scratch.join("limited.wav");
     let out_bad = scratch.join("bad.wav");
+    let out_bad32 = scratch.join("bad-32.wav");
     let mut live = build();
     let ui = live.ui().clone_strong();
 
@@ -513,6 +514,25 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
     let limited = wait_for_wav(&out_lim, Duration::from_secs(60));
     assert_eq!(limited.frames, 22050, "限制器开着导出：帧数仍是 22050");
     assert!(ui.get_export_wav_limiter(), "导出后限制器仍开着");
+    // ④a T-FIX-2003186：位深 `32` 在 GUI 也必须被拒 —— 与 CLI 同一条入口契约，
+    //    ⛔ 不能在这里静默当成 `32f`。
+    ui.set_export_wav_bit_depth("32".into());
+    ui.set_export_wav_path(out_bad32.to_string_lossy().into_owned().into());
+    press(&mut live, KeyCode::Return);
+    let receipt32 = ui.get_module_status().to_string();
+    assert!(
+        field_of(&receipt32, "error") == "invalid-options",
+        "位深 32 ⇒ error=invalid-options：{receipt32}"
+    );
+    assert!(
+        field_of(&receipt32, "message").contains("32 是歧义"),
+        "拒绝理由必须点明 32 的歧义并指向 32f：{receipt32}"
+    );
+    assert!(
+        !out_bad32.exists(),
+        "位深 32 被拒 ⇒ 一个字节都不许落盘: {}",
+        out_bad32.display()
+    );
     // ④ 位深 cd ⇒ error=invalid-options（同步回执），目标文件不存在。
     ui.set_export_wav_bit_depth("cd".into());
     ui.set_export_wav_path(out_bad.to_string_lossy().into_owned().into());

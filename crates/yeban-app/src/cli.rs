@@ -63,6 +63,7 @@ use crate::export_midi::{
     MidiExportError, MidiExportReport, cc_distribution_text, cc_skips_text,
     export_project_to_file_with_policy,
 };
+use crate::export_wav::{WAV_BIT_DEPTH_CHOICES, parse_wav_bit_depth_token};
 use crate::input::{
     Action, InputContext, MixerParam, Modifiers, MsStep, NudgeStep, PhysicalKey, Tool, View,
 };
@@ -3066,7 +3067,7 @@ impl fmt::Display for ParseError {
             ),
             Self::WavBitDepthInvalid(value) => write!(
                 formatter,
-                "`--wav-bit-depth` 的取值 `{value}` 非法 (可用: 16|24|32f; \
+                "`--wav-bit-depth` 的取值 `{value}` 非法 (可用: {WAV_BIT_DEPTH_CHOICES}; \
                  32 位在本仓只有**浮点**一种容器, 所以写 `32f`, `32` 是歧义的)"
             ),
             Self::WavSampleRateInvalid(value) => write!(
@@ -3665,14 +3666,10 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             //  因此 ⛔ 不进 `ACTION_SWITCHES`）。
             "--wav-bit-depth" => {
                 let value = take_value("--wav-bit-depth", inline, args, &mut cursor)?;
-                let depth = match value.as_str() {
-                    "16" => BitDepth::Int16,
-                    "24" => BitDepth::Int24,
-                    "32f" => BitDepth::Float32,
-                    // ⛔ `32` 不静默当成 `32f`：那是"32 位整数 vs 浮点"的歧义，
-                    // 猜一个就是发明语义。
-                    _ => return Err(ParseError::WavBitDepthInvalid(value)),
-                };
+                // 唯一解析处（与 GUI 共用）：⛔ `32` 不静默当成 `32f` —— 那是
+                // "32 位整数 vs 浮点"的歧义，猜一个就是发明语义。
+                let depth = parse_wav_bit_depth_token(&value)
+                    .ok_or_else(|| ParseError::WavBitDepthInvalid(value.clone()))?;
                 if options.wav_bit_depth.is_some() {
                     return Err(ParseError::DuplicateOption("--wav-bit-depth"));
                 }
