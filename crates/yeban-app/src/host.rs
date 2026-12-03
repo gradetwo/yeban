@@ -5472,6 +5472,31 @@ pub fn device_watch_user_notice(machine_line: &str) -> Option<(String, bool)> {
     None
 }
 
+/// T-FIX-2003133：后端错误计数的**状态行片段**。
+///
+/// 有设备腿（`Some(n)`）⇒ 始终写出 `后端口错误 N`（哪怕是 0 —— 用户要看的
+/// 是计数本身在不在、动没动）；无设备腿（`None`）⇒ 省略。⛔ 与 xrun 读数分开，
+/// 不混成一个数（[`yeban_engine::device::audio_callback_health_line`] 同样
+/// 不把它混进来）。纯函数：判据可在不改宿主的情况下先红，文案只有一份。
+#[must_use]
+pub fn backend_errors_status_segment(backend_errors: Option<u64>) -> Option<String> {
+    backend_errors.map(|count| format!("后端口错误 {count}"))
+}
+
+/// T-FIX-2003133：后端错误计数**增长**时给用户看的提示。
+///
+/// 计数前进 ⇒ 一条错误级（`is_error = true`）toast：后端错误是真报错，
+/// 不是"自动恢复中"的中性提示；不变/回落（流重建后计数从 0 起）⇒ 不打扰。
+/// 纯函数：判据可在不改宿主的情况下先红，文案只有一份。
+#[must_use]
+pub fn backend_errors_growth_notice(previous: u64, current: u64) -> Option<(String, bool)> {
+    if current > previous {
+        Some((format!("音频后端报错 {current} 次（详情见调试输出）"), true))
+    } else {
+        None
+    }
+}
+
 /// T-FIX-2002207：端点看护把状态变化写到界面（状态行 + floating toast）。
 ///
 /// 复用既有的 `audio-device-status` / toast 通道与控件（⛔ 不新增 accessible-id ⇒
@@ -5490,6 +5515,11 @@ fn apply_device_watch_notice(
             &stats,
             negotiated.sample_rate,
         ));
+    }
+    // T-FIX-2003133：后端错误计数进状态行（与 xrun 分开；无设备腿时省略）。
+    if let Some(segment) = backend_errors_status_segment(engine_ref.device_backend_errors()) {
+        line.push_str(" · ");
+        line.push_str(&segment);
     }
     if let Some((text, _)) = notice {
         line.push_str(" · ");
@@ -5521,6 +5551,11 @@ fn refresh_audio_status_line(
             &stats,
             negotiated.sample_rate,
         ));
+    }
+    // T-FIX-2003133：后端错误计数进状态行（与 xrun 分开；无设备腿时省略）。
+    if let Some(segment) = backend_errors_status_segment(engine.device_backend_errors()) {
+        line.push_str(" · ");
+        line.push_str(&segment);
     }
     if !panel_notice.is_empty() {
         line.push_str(" · ");
@@ -9149,6 +9184,11 @@ struct DeviceWatch {
     last_reported: Option<String>,
     /// 上一次读到的引擎量子累计数（活性判据的基准）。
     last_quanta: Option<u64>,
+    /// 上一次在看护心跳里看到的后端错误计数（T-FIX-2003133）。
+    ///
+    /// 计数只增不减 —— 除非流被重建（新 `BackendErrorLog` 从 0 起）：
+    /// 读数回落 ⇒ 静默同步为新值（不弹提示）；读数前进 ⇒ 弹一次错误级 toast。
+    backend_errors_seen: u64,
     /// 连续多少次读到"量子数一动不动"。
     ///
     /// 为什么要这条：**流死了但不报错**是真实存在的（本机实测：停掉 `audiosrv`
@@ -9442,6 +9482,18 @@ impl ProductionLoop {
         // ⭐ T-FIX-2003138：优先用**最近一次尝试**的配置，而不是只认成功过的配置。
         // 首次打开失败时 `last_device_config` 仍是 `None`，但 `last_device_attempt`
         // 已经由 `open_device` 写下 —— 看护因此还能在设备后来出现时重开。
+        // T-FIX-2003133：后端错误计数只增不减（流重建后从 0 起）—— 前进 ⇒
+        // 弹一次错误级 toast 并刷新状态行；回落 ⇒ 静默同步（不弹提示）。
+        // 放在端点检查之前：后端报错不依赖 `EndpointHealth` 的判决。
+        if let Some(current) = self.engine.borrow().device_backend_errors() {
+            let seen = self.device_watch.backend_errors_seen;
+            if current < seen {
+                self.device_watch.backend_errors_seen = current;
+            } else if let Some(notice) = backend_errors_growth_notice(seen, current) {
+                self.device_watch.backend_errors_seen = current;
+                apply_device_watch_notice(ui, &self.engine, Some(&notice));
+            }
+        }
         let Some(config) = self.last_device_attempt.or(self.last_device_config) else {
             return;
         };
@@ -40730,6 +40782,39 @@ mod tests {
         // 正常态 / 抖动窗口：不弹提示打扰用户。
         assert!(device_watch_user_notice("DEVICE-ENDPOINT state=ok").is_none());
         assert!(device_watch_user_notice("DEVICE-ENDPOINT state=unknown").is_none());
+    }
+
+    /// T-FIX-2003133：后端错误计数必须进状态行，且与 xrun 分开。
+    /// 红对照：修复前没有本函数（编译失败）。
+    #[test]
+    fn backend_errors_status_segment_shows_count_only_with_device_leg() {
+        use super::backend_errors_status_segment;
+
+        // 无设备腿 ⇒ 省略（不拼半份）。
+        assert!(backend_errors_status_segment(None).is_none());
+        // 有设备腿 ⇒ 始终写出（哪怕是 0）；与 xrun 分开，不含 xrun 字样。
+        let zero = backend_errors_status_segment(Some(0)).unwrap();
+        assert_eq!(zero, "后端口错误 0");
+        let seven = backend_errors_status_segment(Some(7)).unwrap();
+        assert_eq!(seven, "后端口错误 7");
+        assert!(!seven.contains("xrun"), "{seven}");
+    }
+
+    /// T-FIX-2003133：计数增长才弹提示；不变/回落（流重建）不打扰。
+    /// 红对照：修复前没有本函数（编译失败）。
+    #[test]
+    fn backend_errors_growth_notice_only_on_growth() {
+        use super::backend_errors_growth_notice;
+
+        assert!(backend_errors_growth_notice(0, 0).is_none());
+        assert!(backend_errors_growth_notice(3, 3).is_none());
+        // 回落（流重建后计数从 0 起）⇒ 不弹。
+        assert!(backend_errors_growth_notice(5, 0).is_none());
+        // 增长 ⇒ 错误级 toast，文案带新计数。
+        let (text, is_error) = backend_errors_growth_notice(2, 5).unwrap();
+        assert!(text.contains('5'), "{text}");
+        assert!(text.contains("后端"), "{text}");
+        assert!(is_error, "后端错误是真报错，必须是错误级");
     }
 
     /// ⭐ 环境降级（无输出设备）必须说清"后果"，而不是甩一行英文后端错误。
