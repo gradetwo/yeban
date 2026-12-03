@@ -385,6 +385,13 @@
             ],
             "description": "Record-arm state for this track (T-FIX-2005076). A persisted, undoable model field: true means capture is routed to this track (first priority in record-target resolution). Null or an absent key means \"not armed\" and is the semantic default, so the writer omits it; the writer only ever emits true."
           },
+          "frozen": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Freeze state for this track (T-FIX-2005087, freeze S1 model foundation). A persisted, undoable model field: true means the track is frozen (its rendered audio is used instead of the live chain; the rendering bypass itself is S2). Null or an absent key means \"not frozen\" and is the semantic default, so the writer omits it; the writer only ever emits true."
+          },
           "tune_offset_cents": {
             "type": [
               "number",

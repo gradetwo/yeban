@@ -252,20 +252,20 @@
         },
         {
           "required": [
-            "SetDeviceName"
+            "SetPluginBinding"
           ],
           "properties": {
-            "SetDeviceName": {
+            "SetPluginBinding": {
               "type": "object"
             }
           }
         },
         {
           "required": [
-            "SetPluginBinding"
+            "SetDeviceName"
           ],
           "properties": {
-            "SetPluginBinding": {
+            "SetDeviceName": {
               "type": "object"
             }
           }
@@ -656,6 +656,16 @@
           ],
           "properties": {
             "SetTrackArmed": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
+            "SetTrackFrozen"
+          ],
+          "properties": {
+            "SetTrackFrozen": {
               "type": "object"
             }
           }

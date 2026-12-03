@@ -1404,6 +1404,33 @@ pub enum Op {
         /// 修改后待录。
         new_armed: bool,
     },
+    /// 设置音轨**冻结**（[`TrackV3::frozen`]；T-FIX-2005087，冻结 S1）。
+    ///
+    /// 与 [`Op::SetTrackMute`] / [`Op::SetTrackSolo`] / [`Op::SetTrackArmed`] 同族：
+    /// [`TrackV3::is_frozen`] 解出的是一个 `bool`，载荷也就只有这一对布尔。
+    /// 为什么要一个**独立变体**而不是继续把状态留在 UI 属性里：冻结决定"这条轨
+    /// 不再实时渲染"（S2 的渲染旁路消费它），它必须**可撤销、可落盘、可事后判断**；
+    /// 只写 Slint 数组的开关既进不了撤销栈，也活不过一次重开。
+    ///
+    /// ⚠ **前置条件**：① 音轨必须存在；② 文档**当前**的解出值
+    /// （[`TrackV3::is_frozen`]，`None` 视作 `false`）必须等于 `old_frozen`，否则
+    /// [`ModelError::OpStateMismatch`]。③ 本变体**不限轨道种类**（与 `SetTrackArmed`
+    /// 仅限 Audio 不同）：冻结是对整条轨的渲染旁路，MIDI / Audio / Aux 轨同样可冻结，
+    /// 冻结后的播放取哪路音频由 S2 按轨种落实。
+    ///
+    /// ⚠ 落盘形状：`new_frozen == true` ⇒ `Some(true)`；`false` ⇒ `None`
+    /// （缺省即未冻结，⛔ 不写 `Some(false)`）⇒ 解冻之后工程字节回到默认形状。
+    ///
+    /// ⚠ 本变体只写这一个字段：⛔ 不碰 `mute` / `solo` / `solo_safe` / 音量 / 路由，
+    /// ⛔ 不改其它轨的冻结（多条冻结是**合法**状态）。
+    SetTrackFrozen {
+        /// 目标音轨。
+        track_id: EntityId,
+        /// 修改前冻结（解出值）。
+        old_frozen: bool,
+        /// 修改后冻结。
+        new_frozen: bool,
+    },
     /// 设置音轨**延时**（[`TrackV3::delay_samples`]，单位：采样）。
     ///
     /// 手动相位对齐第一层。为什么必须有这个变体（而不是复用 [`Op::SetParam`]）：
@@ -1873,6 +1900,7 @@ impl Op {
             Self::RemoveAsset { .. } => "RemoveAsset",
             Self::SetTrackSolo { .. } => "SetTrackSolo",
             Self::SetTrackArmed { .. } => "SetTrackArmed",
+            Self::SetTrackFrozen { .. } => "SetTrackFrozen",
             Self::SetTrackDelay { .. } => "SetTrackDelay",
             Self::SetTrackTune { .. } => "SetTrackTune",
             Self::SetTrackPolarity { .. } => "SetTrackPolarity",
@@ -2923,6 +2951,18 @@ impl Op {
                 }
                 Ok(())
             }
+            // ⚠ `None` 解出 `false` 的比较 ⇒ 陈旧载荷必被拒；冻结不限轨道种类
+            // （与 `SetTrackArmed` 仅限 Audio 不同），故这里不挡种类。
+            Self::SetTrackFrozen {
+                track_id,
+                old_frozen,
+                ..
+            } => {
+                if doc.track(track_id)?.is_frozen() != *old_frozen {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                Ok(())
+            }
             Self::SetTrackDelay {
                 track_id,
                 old_delay_samples,
@@ -3950,6 +3990,15 @@ impl Op {
                 old_armed: *new_armed,
                 new_armed: *old_armed,
             },
+            Self::SetTrackFrozen {
+                track_id,
+                old_frozen,
+                new_frozen,
+            } => Self::SetTrackFrozen {
+                track_id: *track_id,
+                old_frozen: *new_frozen,
+                new_frozen: *old_frozen,
+            },
             Self::SetTrackDelay {
                 track_id,
                 old_delay_samples,
@@ -4640,6 +4689,16 @@ impl Op {
                 ..
             } => {
                 doc.track_mut(track_id)?.armed = if *new_armed { Some(true) } else { None };
+                Ok(())
+            }
+            // 只写那**一个**冻结字段：⛔ 不碰 `mute` / `solo` / 音量 / 路由，
+            // ⛔ 不动其它轨。解冻时归一到 `None`（缺省即未冻结，落盘回到默认形状）。
+            Self::SetTrackFrozen {
+                track_id,
+                new_frozen,
+                ..
+            } => {
+                doc.track_mut(track_id)?.frozen = if *new_frozen { Some(true) } else { None };
                 Ok(())
             }
             // 只写那**一个**延时字段：⛔ 不碰 `volume_db` / `pan` / `mute` / `solo` /
@@ -5827,6 +5886,13 @@ mod tests {
                 track_id: f.bass,
                 old_armed: false,
                 new_armed: true,
+            },
+            // 夹具的 lead 轨 `frozen = None`（解出 false）⇒ 前置条件成立
+            // （`SetTrackFrozen` 不限轨道种类）。
+            Op::SetTrackFrozen {
+                track_id: f.lead,
+                old_frozen: false,
+                new_frozen: true,
             },
             Op::SetTrackDelay {
                 track_id: f.lead,
@@ -13026,7 +13092,7 @@ mod tests {
     #[test]
     fn op_write_differential_root_keys_match_frozen_table() {
         /// 冻结读数：变体名 → 它改动的**顶层字段**（每行右侧已按字典序）。
-        const FROZEN: [(&str, &[&str]); 72] = [
+        const FROZEN: [(&str, &[&str]); 73] = [
             ("AddClip", &["clip_pool"]),
             ("AddClipPlacement", &["tracks"]),
             ("AddNote", &["clip_pool"]),
@@ -13097,6 +13163,7 @@ mod tests {
             ("SetTrackPreset", &["tracks"]),
             ("SetTrackSolo", &["tracks"]),
             ("SetTrackArmed", &["tracks"]),
+            ("SetTrackFrozen", &["tracks"]),
             ("SetTrackTune", &["tracks"]),
             ("SetTransportConfig", &["transport"]),
         ];
@@ -13308,7 +13375,7 @@ mod tests {
         ///
         /// 空表 `&[]` 的 14 行⛔ 表示"这个变体什么都不改"，而表示"它改的是**一条容器记录**
         /// （新增／删除），末端段是那条记录的身份"—— 上面第 2 条断言就是用来证明这一点的。
-        const FROZEN_LEAVES: [(&str, &[&str]); 72] = [
+        const FROZEN_LEAVES: [(&str, &[&str]); 73] = [
             ("AddClip", &[]),
             ("AddClipPlacement", &[]),
             ("AddNote", &[]),
@@ -13382,6 +13449,7 @@ mod tests {
             ("SetTrackPreset", &["preset"]),
             ("SetTrackSolo", &["solo"]),
             ("SetTrackArmed", &["armed"]),
+            ("SetTrackFrozen", &["frozen"]),
             ("SetTrackTune", &["tune_offset_cents"]),
             (
                 "SetTransportConfig",

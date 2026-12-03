@@ -137,6 +137,7 @@ fn empty_project_shows_empty_state_and_adding_notes_invalidates_to_waiting_then_
         invert_polarity: None,
         tune_offset_cents: None,
         armed: None,
+        frozen: None,
         folder_id: None,
         color: None,
         sampler: None,

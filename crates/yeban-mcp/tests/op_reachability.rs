@@ -219,7 +219,12 @@ pub const EXPECTED_SITES: [(&str, &[&str]); 65] = [
 /// `commit_clip_drag`），MCP 工具面**没有**构造点（换轨暂无 MCP 工具；
 /// `yeban_edit_notes` 的 `move` 形态只平移起点）。工具面要覆盖它需另加 MCP
 /// 工具（不在本支范围）。
-const KNOWN_UNREACHABLE: [(&str, &str); 5] = [
+///
+/// ⭐ 冻结 S1（T-FIX-2005087）：本清单**再开一条** —— `SetTrackFrozen` 只有模型层定义
+/// （`TrackV3::frozen` 可逆写入），尚无任何生产构造点（GUI 入口是 S3、MCP 冻结/解冻
+/// 工具是 S4）。工具面要覆盖它需 S4 另加 MCP 工具（不在本支范围）；S4 落地时把它
+/// 移进上面的 `EXPECTED_SITES`。
+const KNOWN_UNREACHABLE: [(&str, &str); 6] = [
     (
         "SetPluginBinding",
         "T-FIX-1134：Op 变体已补（DeviceDefinition.plugin 可逆写入），MCP 写入口待插件面板接预设时接线；当前无生产写入口，如实登记为工具面不可达（⛔ 不伪造 kind）",
@@ -239,6 +244,10 @@ const KNOWN_UNREACHABLE: [(&str, &str); 5] = [
     (
         "SetClipTakes",
         "仅由 yeban-app 宿主构造（音频片段 take 组编辑，audio_clip.rs）；MCP 工具面无构造点",
+    ),
+    (
+        "SetTrackFrozen",
+        "冻结 S1（T-FIX-2005087）：模型 Op 已补（TrackV3.frozen 可逆写入），尚无任何生产构造点（GUI 入口是 S3、MCP 冻结/解冻工具是 S4）；工具面要覆盖它需 S4 另加 MCP 工具，⛔ 不伪造 kind",
     ),
 ];
 // ⭐ 历史: 本清单的清空**是证明过的**（临时加回一条 ⇒ 反向断言逐字报"`SetTempo` 既在

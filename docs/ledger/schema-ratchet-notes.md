@@ -209,6 +209,7 @@ if serde_json::from_value::<YebanProjectV1>(document).is_ok() {
 | 36 | `#.tracks.*.lane_chains[].gain_db` | `LaneChainDef::gain_db` | 已声明（T-FIX-2004534 补声明）、非 required；夹具里不落盘 |
 | 37 | `#.tracks.*.tune_offset_cents` | `TrackV3::tune_offset_cents` | 已声明（T-FIX-2004534 补声明）、非 required；**夹具里不落盘**（此前模型有、常量与 schema 双双漏登） |
 | 38 | `#.scenes.*.slots` | `SceneV3::slots` | 已声明、非 required；**夹具里不落盘**（T-FIX-2004534 补登记；此前 schema 已声明、常量漏登，判据 ⑥ 在基线已红） |
+| 39 | `#.tracks.*.frozen` | `TrackV3::frozen` | 已声明、非 required；**夹具里不落盘**（冻结 S1 线 T-FIX-2005087 新增，见下） |
 
 ⚠ **第 36–38 项（T-FIX-2004534，2026-12-02 追加）**：`LaneChainDef::gain_db`
 （`Option<f32>`，−60..=24 dB）、`TrackV3::tune_offset_cents`（`Option<f64>`，±100 音分）
@@ -221,6 +222,14 @@ if serde_json::from_value::<YebanProjectV1>(document).is_ok() {
 ⇒ 不登记 ⇒ 判据 ⑥ 报"棘轮盲区"；唯一出路是登记。本次与该三行同时更新了
 `model-no-compat-notes.md` §5.4 与 `tests/schema_ratchet.rs` 的常量表（常量现共 45 项）。
 它们同样受 ④/⑤ 双向反证：删键必须读成功、且不得进任何 `required`。
+
+⚠ **第 39 项（冻结 S1 线 T-FIX-2005087，2026-12-04 追加）**：`TrackV3::frozen`
+（`Option<bool>`）与第 34–36 项（同属 `TrackV3` 的 `Option` 开关）**同形**
+⇒ 契约里只能声明为可选属性，而既有夹具**刻意不落盘**它
+（填进夹具会改变 `project.filled.json` 的冻结 sha256）。
+⇒ 不登记 ⇒ 判据 ⑥ 报"棘轮盲区"；唯一出路是登记。本次与该行同时更新了
+`model-no-compat-notes.md` §5.4 与 `tests/schema_ratchet.rs` 的常量表（常量现共 46 项）。
+它同样受 ④/⑤ 双向反证：删键必须读成功、且不得进任何 `required`。
 （注：本表编号与常量实际长度早已脱节——`#348` 的 `channel`、任务单 `#350` 的
 `key_signature`、多 take 线的 `take_groups` 两行此前已漂移，本线只标注、不替旧账改数。）
 

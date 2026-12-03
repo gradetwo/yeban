@@ -1871,6 +1871,27 @@ pub struct TrackV3 {
     /// 与 `mute` / `solo` 一样，字段本身不限制轨道种类。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub armed: Option<bool>,
+    /// 轨道冻结（T-FIX-2005087，冻结 S1 模型地基）。
+    ///
+    /// **落盘 + 可撤销的一等模型状态**，与 [`TrackV3::armed`] 同形：
+    /// 它是 [`crate::ops::Op::SetTrackFrozen`] 唯一写的字段。
+    ///
+    /// `None` 是一等状态（"未冻结"），保留 `#[serde(default)]`
+    /// [ADR-0001 D43 对 `Option<T>` 的豁免]，并与 `skip_serializing_if` 对偶
+    /// ⇒ **默认（未冻结）的工程逐字节不变**：本字段为 `None` 时**不落盘**，
+    /// 旧工程（没有这个键）读回来就是"未冻结"。
+    ///
+    /// 为什么用 `Option<bool>` 而不是 `bool`：与 `armed` 同一条理由 —— D43 只允许
+    /// `Option<T>` 带 `serde(default)`，而 `bool` 一旦成为**必需**字段，所有已发布的
+    /// 工程文件都会缺键被拒读、默认工程也不再逐字节不变。`Some(false)` 与 `None` 语义相同，
+    /// 但写入端**只写 `Some(true)`**（[`crate::ops::Op::SetTrackFrozen`] 解冻时归一到
+    /// `None`），因此内存里不存在"两种都算关"的歧义。
+    ///
+    /// ⚠ 本字段**不限制轨道种类**（与 `armed` 仅限 Audio 不同）：冻结是对整条轨的渲染旁路，
+    /// MIDI / Audio / Aux 轨同样可冻结；冻结后的播放取哪路音频由 S2 的渲染旁路按轨种落实，
+    /// [`TrackV3::validate`] 不重复检查 —— 与 `mute` / `solo` 一样，字段本身不限制轨道种类。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frozen: Option<bool>,
     /// 所属折叠文件夹（**仅界面语义**）。
     ///
     /// `None` 是**一等状态**（"不折叠进任何文件夹"），保留 `#[serde(default)]`
@@ -1953,6 +1974,7 @@ impl Default for TrackV3 {
             invert_polarity: None,
             tune_offset_cents: None,
             armed: None,
+            frozen: None,
             folder_id: None,
             color: None,
             sampler: None,
@@ -1979,6 +2001,18 @@ impl TrackV3 {
     #[must_use]
     pub fn is_armed(&self) -> bool {
         self.armed.unwrap_or(false)
+    }
+
+    /// 这条轨**当前是否已冻结**（[`Self::frozen`] 的解出值，T-FIX-2005087）。
+    ///
+    /// `None` ⇒ `false`：**"未冻结"只有一种可观测编码**，读侧不必区分
+    /// `None` 与 `Some(false)`（写入端也只会产出 `Some(true)` / `None`）。
+    ///
+    /// ⚠ 本函数**不判轨道种类**：冻结不限轨种（见 [`Self::frozen`]），
+    /// 种类语义属于 S2 的渲染旁路，⛔ 不在这里做"顺手纠正"的静默改写。
+    #[must_use]
+    pub fn is_frozen(&self) -> bool {
+        self.frozen.unwrap_or(false)
     }
 
     /// 校验音轨自身的取值范围（跨实体引用由 [`YebanProjectV1::validate`] 负责）。
@@ -7797,6 +7831,10 @@ mod tests {
         assert!(!track.mute);
         assert!(!track.solo);
         assert!(!track.solo_safe);
+        assert!(
+            track.frozen.is_none(),
+            "`frozen` 的默认值必须是 `None`（一等状态：未冻结；旧工程缺键读回即此值）"
+        );
         assert!(track.folder_id.is_none());
         assert!(track.color.is_none());
         assert!(

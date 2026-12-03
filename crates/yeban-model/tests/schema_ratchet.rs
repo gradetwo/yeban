@@ -102,6 +102,7 @@ use yeban_model::samples::{filled_project, phase_align_project_json};
 /// | 38–41 | `#.tracks.*.lane_chains` / `#.tracks.*.lane_chains[].devices[].params[].unit` / `#.tracks.*.lane_chains[].pan` / `#.tracks.*.lane_chains[].gain_db` | `tracks[*].lane_chains` 一组 | 空集 / `None` ⇒ 不落盘（逐件处理线期 2 新增，`gain_db` 为鼓机缺口 P4 补登记） |
 /// | 42 | `#.tracks.*.tune_offset_cents` | `tracks[*].tune_offset_cents` | `None` ⇒ 不落盘（T-FIX-2004534 补登记；模型早有、常量此前漏登） |
 /// | 43 | `#.scenes.*.slots` | `scenes[*].slots` | 空表 ⇒ 不落盘（T-FIX-2004534 补登记；基线判据 ⑥ 已红的盲区） |
+/// | 44 | `#.tracks.*.frozen` | `tracks[*].frozen` | `None` ⇒ 不落盘（冻结 S1 线 T-FIX-2005087 新增） |
 ///
 /// **注意反例**：`clip_pool[*].content.Audio.gain_db` **不在**本表里 —— 那里 `gain_db`
 /// 是裸 `f32`，所以它**是**必需的（§5.4 原文明确点名了这个对比）。
@@ -186,6 +187,12 @@ use yeban_model::samples::{filled_project, phase_align_project_json};
 /// **同形** ⇒ 契约里只能声明为可选属性。本项补登记前，判据 ⑥ 在基线 `b16450562`
 /// 上已红（"棘轮盲区"：契约声明了它，夹具的场景全是空表、一处不落盘）；填进夹具
 /// 会改掉冻结 sha256 ⇒ 唯一正确的出路同样是登记。账本两处已同步补行。
+///
+/// ⚠ **第 44 项的来历**（冻结 S1 线 T-FIX-2005087，2026-12-04）：`TrackV3::frozen`
+/// 是 `Option<bool>` ＋ `#[serde(default)]` + `skip_serializing_if`，与第 34–36 项
+/// （同属 `TrackV3` 的 `Option` 开关）**同形** ⇒ 契约里只能声明为可选属性。
+/// 既有夹具一处都不落盘它（"默认不改变既有工程"），填进夹具会改掉冻结 sha256
+/// ⇒ 唯一正确的出路同样是登记。账本两处已同步补行.
 const D43_EXEMPT_REQUIRED_PATHS: &[&str] = &[
     "#.author",
     "#.metadata.description",
@@ -208,6 +215,7 @@ const D43_EXEMPT_REQUIRED_PATHS: &[&str] = &[
     "#.tracks.*.delay_samples",
     "#.tracks.*.invert_polarity",
     "#.tracks.*.tune_offset_cents",
+    "#.tracks.*.frozen",
     "#.tracks.*.clips.*.offset_samples",
     "#.tracks.*.lane_chains",
     "#.tracks.*.lane_chains[].devices[].params[].unit",
@@ -1103,8 +1111,8 @@ fn direction_b_d43_exempt_paths_tolerate_missing_keys() {
 
     assert_eq!(
         D43_EXEMPT_REQUIRED_PATHS.len(),
-        45,
-        "D43 豁免集 = §5.4 的 18 项 ＋ 任务单 `#76` 的 `tracks[*].sampler` ＋ `#348` 的 `channel` ＋ 任务单 `#350` 的 `key_signature` ＋ 采样内嵌线的 `embedded_samples` ＋ UI 轨道交互线的 `track_order` ＋ 夜半原生预制线的 `tracks[*].preset` 一组 9 条 ＋ 歌词轨线的 `lyrics` ＋ 手动相位对齐线的 `tracks[*].delay_samples` / `tracks[*].invert_polarity` / `tracks[*].clips[*].offset_samples` 3 条 ＋ 音名八度统一线的 `tracks[*].sampler.note_octave_override` ＋ 逐件处理线期 2 的 `tracks[*].lane_chains` 一组 4 条 ＋ 多 take 线的根 `take_groups` 与其 `comp_regions` 2 条 ＋ T-FIX-2004534 的 `tracks[*].tune_offset_cents` 与 `scenes[*].slots` 2 条（逐项对应见常量上的表）"
+        46,
+        "D43 豁免集 = §5.4 的 18 项 ＋ 任务单 `#76` 的 `tracks[*].sampler` ＋ `#348` 的 `channel` ＋ 任务单 `#350` 的 `key_signature` ＋ 采样内嵌线的 `embedded_samples` ＋ UI 轨道交互线的 `track_order` ＋ 夜半原生预制线的 `tracks[*].preset` 一组 9 条 ＋ 歌词轨线的 `lyrics` ＋ 手动相位对齐线的 `tracks[*].delay_samples` / `tracks[*].invert_polarity` / `tracks[*].clips[*].offset_samples` 3 条 ＋ 音名八度统一线的 `tracks[*].sampler.note_octave_override` ＋ 逐件处理线期 2 的 `tracks[*].lane_chains` 一组 4 条 ＋ 多 take 线的根 `take_groups` 与其 `comp_regions` 2 条 ＋ T-FIX-2004534 的 `tracks[*].tune_offset_cents` 与 `scenes[*].slots` 2 条 ＋ 冻结 S1 线（T-FIX-2005087）的 `tracks[*].frozen` 1 条（逐项对应见常量上的表）"
     );
     assert!(
         present_paths >= 8,
