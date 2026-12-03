@@ -1008,6 +1008,7 @@ pub fn demo_project() -> YebanProjectV1 {
                 delay_samples: None,
                 invert_polarity: None,
                 tune_offset_cents: None,
+                armed: None,
                 folder_id: None,
                 color: track_colors[slot].map(str::to_owned),
                 sampler: None,

@@ -12193,23 +12193,80 @@ impl RecordControl {
         RecordTarget::NoSelection
     }
 
-    /// ⭐ T-FIX-331：翻转第 `index` 行的 Arm —— 只写宿主状态，随后把状态
-    /// 同步回 Slint 数组（`publish_track_arms`）。非音频轨不翻（落点解析
-    /// 只认音频轨，⛔ 不让 MIDI／Aux／Master 轨进待录集合）。
+    /// ⭐ **T-FIX-2005076**：翻转第 `index` 行的 Arm —— **写模型**（`Op::SetTrackArmed`），
+    /// 随后把模型投影回界面（`tracks` 行的 `armed` ＋ `track-arms` 数组）。
+    ///
+    /// ## 三条都是决定
+    ///
+    /// 1. **一次点击 = 一次可撤销的编辑**：走 `UndoPort::commit_ops`，与静音/独奏同一条
+    ///    提交路径 ⇒ 撤销栈里有一条 `SetTrackArmed`，重开工程后状态还在（落盘）。
+    ///    ⛔ 不再只翻 `track-arms` 数组 —— 那条路进不了撤销、活不过一次重开，
+    ///    而且界面根本不读它（R 键读的是行上的 `armed`），这正是"点击无高亮"的成因。
+    /// 2. **必须给回执**：`report_notice` 推「Audio 1 录音就绪」/「Audio 1 已取消录音准备」；
+    ///    提交被拒（模型侧前置条件不成立）⇒ `report_rejected` 响亮报错，⛔ 不静默。
+    /// 3. **非音频轨与非法行号一律不动**（种类以工程为准）：落点解析只认音频轨，
+    ///    让 MIDI/Aux/Master 进待录集合只会制造"看着待录、录音却落不下去"的假态。
+    ///
+    /// ## 为什么还留着 `track_arms` 这个缓存
+    ///
+    /// 没有活端口的装配（无头判据窗口、`Local` 之外的最小装配）提交不了 `Op`；
+    /// 那条路上缓存是**唯一**能翻的状态，因此保留为回退（[`Self::publish_track_arms`]
+    /// 每次都用模型重算一次，缓存与模型不会各走各的）。
     fn toggle_track_arm(&self, ui: &MainWindow, index: usize) {
-        let Some(project) = self.project.as_ref().map(|shared| shared.borrow()) else {
+        // ⚠ 现值必须从**活端口**读：`self.project` 是装配期冻结那份，第一次点击之后它
+        // 就陈旧了（撤销一次也一样），拿它算 `old_armed` 会被模型的前置条件当场拒掉
+        // —— 那正是"点了第二次反而报被拒"的坑。
+        let from_port = self.undo.as_ref().and_then(|port| {
+            port.with_project(|project| {
+                let id = project.display_track_ids().get(index).copied()?;
+                let track = project.tracks.get(&id)?;
+                Some((id, track.kind, track.name.clone(), track.is_armed()))
+            })
+        });
+        let from_frozen =
+            || -> Option<(yeban_model::EntityId, yeban_model::TrackKind, String, bool)> {
+                let project = self.project.as_ref().map(|shared| shared.borrow())?;
+                let id = project.display_track_ids().get(index).copied()?;
+                let track = project.tracks.get(&id)?;
+                Some((id, track.kind, track.name.clone(), track.is_armed()))
+            };
+        let Some((id, kind, name, was_armed)) = from_port.flatten().or_else(from_frozen) else {
             return;
         };
-        let Some(id) = project.display_track_ids().get(index).copied() else {
-            return;
-        };
-        if !project
-            .tracks
-            .get(&id)
-            .is_some_and(|track| track.kind == yeban_model::TrackKind::Audio)
-        {
+        if kind != yeban_model::TrackKind::Audio {
             return;
         }
+        if let Some(port) = self.undo.as_ref() {
+            let op = yeban_model::Op::SetTrackArmed {
+                track_id: id,
+                old_armed: was_armed,
+                new_armed: !was_armed,
+            };
+            let message = if was_armed {
+                format!("取消录音准备 {name}")
+            } else {
+                format!("录音准备 {name}")
+            };
+            if port.commit_ops(now_ms(), &message, vec![op]).is_err() {
+                report_rejected(ui, "录音准备");
+                return;
+            }
+            self.publish_track_arms(ui);
+            // ⭐ 行上的 `armed` 是界面真正读的那一份（红底＋高对比 R）⇒ 一次编辑之后
+            // 立刻按新模型重投影整棵树；`apply_view` 的逐行等价检查会跳过无变化的行。
+            refresh_undo_window(ui, port, true);
+            report_notice(
+                ui,
+                &if was_armed {
+                    format!("{name}：已取消录音准备")
+                } else {
+                    format!("{name}：录音就绪")
+                },
+                false,
+            );
+            return;
+        }
+        // 回退（没有活端口）：只翻缓存与 Slint 数组，行为与 T-FIX-331 之前一致。
         {
             let mut track_arms = self.track_arms.borrow_mut();
             if let Some(position) = track_arms.iter().position(|armed| *armed == id) {
@@ -12219,21 +12276,66 @@ impl RecordControl {
             }
         }
         self.publish_track_arms(ui);
+        report_notice(
+            ui,
+            &if was_armed {
+                format!("{name}：已取消录音准备")
+            } else {
+                format!("{name}：录音就绪")
+            },
+            false,
+        );
     }
 
-    /// ⭐ T-FIX-331：把宿主 `track_arms` 写回 Slint 的 `track-arms` 数组
-    /// （按显示顺序对齐；两边同源，⛔ 不各自演进）。
+    /// ⭐ T-FIX-331 / **T-FIX-2005076**：把**模型**的待录状态投影回 Slint 的
+    /// `track-arms` 数组（按显示顺序对齐）。
+    ///
+    /// 事实源是 [`YebanProjectV1`] 里每条轨的 `armed`（`TrackV3::is_armed`）；
+    /// 活端口在 ⇒ 借它的工程（撤销之后也当场对得上），否则用装配期那份。
+    /// 顺带把 `track_arms` 缓存刷成同一份读数 —— 缓存只是"没有端口时的回退"，
+    /// ⛔ 不是第二份事实源。
     fn publish_track_arms(&self, ui: &MainWindow) {
-        let Some(project) = self.project.as_ref().map(|shared| shared.borrow()) else {
+        // 一次里把"显示顺序的 id"与"模型待录"一起取出来：缓存与数组必须来自**同一份**
+        // 工程读数，否则增删轨之后缓存里会留下不在显示顺序里的 id。
+        fn snapshot(project: &YebanProjectV1) -> (Vec<yeban_model::EntityId>, Vec<bool>) {
+            let ids = project.display_track_ids();
+            let arms = ids
+                .iter()
+                .map(|id| project.tracks.get(id).is_some_and(|track| track.is_armed()))
+                .collect();
+            (ids, arms)
+        }
+        let from_port = self
+            .undo
+            .as_ref()
+            .and_then(|port| port.with_project(snapshot));
+        let from_frozen = || -> Option<(Vec<yeban_model::EntityId>, Vec<bool>)> {
+            self.project
+                .as_ref()
+                .map(|shared| snapshot(&shared.borrow()))
+        };
+        let Some((ids, arms)) = from_port.or_else(from_frozen) else {
             return;
         };
-        let track_arms = self.track_arms.borrow();
-        let arms: Vec<bool> = project
-            .display_track_ids()
-            .iter()
-            .map(|id| track_arms.contains(id))
-            .collect();
-        ui.set_track_arms(booleans(&arms));
+        self.write_track_arms(ui, &ids, &arms);
+    }
+
+    /// 把一对"显示顺序的 id ＋ 待录"同时写进缓存与 Slint 数组。
+    ///
+    /// ⚠ 安装路径用的是**播种读数**（模型 ∪ 界面既有 Arm），⛔ 不是模型快照：控制装得比
+    /// 第一次点击晚时，界面上已经翻过的 Arm 必须先被接住，否则那一格会被模型里的
+    /// "未待录"当场抹掉（`landing_goes_to_the_armed_audio_track_not_the_first` 钉住这条）。
+    fn write_track_arms(&self, ui: &MainWindow, ids: &[yeban_model::EntityId], arms: &[bool]) {
+        {
+            let mut cache = self.track_arms.borrow_mut();
+            cache.clear();
+            for (id, armed) in ids.iter().zip(arms.iter()) {
+                if *armed {
+                    cache.push(*id);
+                }
+            }
+        }
+        ui.set_track_arms(booleans(arms));
     }
 
     /// 起录结果的产品落点：失败 ⇒ `recording` 保持 false，错误照常上报。
@@ -12299,7 +12401,11 @@ fn resolve_target_from(
             }
             let by_arms_array = arms.get(*index).copied().unwrap_or(false);
             let by_row = rows.get(*index).is_some_and(|row| row.armed);
-            // ⭐ T-FIX-331：宿主状态是第一来源（控制已装时）：它与 Slint 数组
+            // ⭐ **T-FIX-2005076**：**模型**是唯一权威来源（`TrackV3::armed`，
+            // 可撤销、可落盘）。它排在最前 ⇒ 撤销一条 `SetTrackArmed` 之后，
+            // 即便 UI 数组还没来得及刷新，落点解析也立刻跟着模型走。
+            let by_model = project.tracks.get(id).is_some_and(|track| track.is_armed());
+            // ⭐ T-FIX-331：宿主状态是第二来源（控制已装时）：它与 Slint 数组
             // 同源（`publish_track_arms` 每次翻转都同步写回），但不依赖 UI
             // 数组的刷新时序。控制未装时回落到 UI 读数。
             let by_host = RECORD_CONTROL_FOR_ARM.with(|slot| {
@@ -12307,7 +12413,7 @@ fn resolve_target_from(
                     .as_ref()
                     .is_some_and(|control| control.track_arms.borrow().contains(id))
             });
-            by_host || by_arms_array || by_row
+            by_model || by_host || by_arms_array || by_row
         })
         .map(|(_, id)| *id)
         .collect();
@@ -12327,29 +12433,40 @@ fn install_record_control(
     RECORDER_FOR_SWITCH.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&recorder)));
     // ⭐ T-FIX-331：安装时按界面现有 Arm 状态给宿主状态播种（`wire_aether_actions`
     // 的转发装在录音控制之前；直接翻过 Arm 的窗口进来时这里必须接住）。
-    let track_arms: Vec<yeban_model::EntityId> = project
-        .as_ref()
-        .map(|shared| shared.borrow())
-        .map(|project| {
-            let arms: Vec<bool> = ui.get_track_arms().iter().collect();
-            let rows: Vec<_> = ui.get_tracks().iter().collect();
-            project
-                .display_track_ids()
-                .iter()
-                .enumerate()
-                .filter(|(index, id)| {
-                    let is_audio = project
-                        .tracks
-                        .get(id)
-                        .is_some_and(|track| track.kind == yeban_model::TrackKind::Audio);
-                    is_audio
-                        && (arms.get(*index).copied().unwrap_or(false)
-                            || rows.get(*index).is_some_and(|row| row.armed))
-                })
-                .map(|(_, id)| *id)
-                .collect()
-        })
-        .unwrap_or_default();
+    //
+    // ⭐ T-FIX-2005076：播种的正确顺序是"模型 ∪ 界面既有读数"。控制可能装在一次
+    // arm 点击**之后**（判据 `landing_goes_to_the_armed_audio_track_not_the_first`
+    // 就是这条时序），那次点击只写进了 `track-arms` 数组；若这里直接用模型快照覆盖，
+    // 数组里的那一格会被"模型未待录"抹掉，落点解析随即拒绝录音。
+    let (seed_ids, seed_arms): (Vec<yeban_model::EntityId>, Vec<bool>) =
+        project.as_ref().map(|shared| shared.borrow()).map_or_else(
+            || (Vec::new(), Vec::new()),
+            |project| {
+                let arms: Vec<bool> = ui.get_track_arms().iter().collect();
+                let rows: Vec<_> = ui.get_tracks().iter().collect();
+                let ids = project.display_track_ids();
+                let seed: Vec<bool> = ids
+                    .iter()
+                    .enumerate()
+                    .map(|(index, id)| {
+                        let Some(track) = project.tracks.get(id) else {
+                            return false;
+                        };
+                        track.kind == yeban_model::TrackKind::Audio
+                            && (track.is_armed()
+                                || arms.get(index).copied().unwrap_or(false)
+                                || rows.get(index).is_some_and(|row| row.armed))
+                    })
+                    .collect();
+                (ids, seed)
+            },
+        );
+    let track_arms: Vec<yeban_model::EntityId> = seed_ids
+        .iter()
+        .zip(seed_arms.iter())
+        .filter(|(_, armed)| **armed)
+        .map(|(id, _)| *id)
+        .collect();
     let control = Rc::new(RecordControl {
         recorder: Rc::clone(&recorder),
         ui: slint::ComponentHandle::as_weak(ui),
@@ -12382,8 +12499,9 @@ fn install_record_control(
     // ⭐ T-FIX-331：Arm 切换／落点解析由此找到当前录音控制；控制随装配走，
     // ⛔ 不另持一份录音状态。
     RECORD_CONTROL_FOR_ARM.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&control)));
-    // ⭐ T-FIX-331：安装时把播种得到的宿主状态写回界面（与 Slint 数组同源）。
-    control.publish_track_arms(ui);
+    // ⭐ T-FIX-331 / T-FIX-2005076：安装时把**播种读数**写回界面（与缓存同源），
+    // ⛔ 不是模型快照（见上面那段"控制装得比点击晚"的时序）。
+    control.write_track_arms(ui, &seed_ids, &seed_arms);
     // ⭐ T-FIX-508：UI 线程上的 500 ms 输入看门狗。回调只持 `Weak`，不把
     // `RecordControl` 自己的引用计数抬成环；`Timer` 存在 `control` 字段里保活，
     // 控制端口随 `wire_transport` 的局部 Rc 活到本次装配结束。
@@ -50129,7 +50247,9 @@ fn view_to_tracks(view: &ViewState) -> Vec<TrackData> {
                 pan: trk.pan_display.clone().into(),
                 muted: trk.mute,
                 soloed: trk.solo,
-                armed: false,
+                // ⭐ T-FIX-2005076：待录来自**模型投影**（`TrackV3::is_armed`），
+                // ⛔ 不再是写死的 `false` —— 那一行让 R 键永远不红，正是本单的现场。
+                armed: trk.armed,
                 // ⭐ 插入槽 = **该轨真实设备链**（`TrackView::devices` 的前三格）。
                 // 空链时只保留两种**真实**读数：SFZ 采样器绑定路径（若有）与空串；
                 // ⛔ 不再按轨道类型编造 "Wavetable MPE" / "Pro-QLinear 8" /

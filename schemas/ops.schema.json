@@ -652,6 +652,16 @@
         },
         {
           "required": [
+            "SetTrackArmed"
+          ],
+          "properties": {
+            "SetTrackArmed": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetTrackDelay"
           ],
           "properties": {

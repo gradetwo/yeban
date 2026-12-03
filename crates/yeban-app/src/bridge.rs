@@ -1694,6 +1694,12 @@ pub struct TrackView {
     pub solo: bool,
     /// 独奏安全（`TrackV3::solo_safe`）。
     pub solo_safe: bool,
+    /// 录音就绪（`TrackV3::is_armed()`，T-FIX-2005076）。
+    ///
+    /// **模型投影**，⛔ 不是界面开关的第二份状态：编排行与混音台的 R 按钮只读它，
+    /// 写入一律走 `Op::SetTrackArmed`（可撤销、可落盘）。`None` 解出 `false`
+    /// （"未待录"只有一种可观测编码）。
+    pub armed: bool,
     /// ⭐ SFZ 采样器绑定的**路径原文**（`TrackV3::sampler`，`#76` 的模型字段）。
     ///
     /// `None` 是**一等状态**（"这条轨不用采样器"），⛔ 不是"空字符串"：`Clear` 落到它，
@@ -8178,6 +8184,7 @@ fn track_view(
         mute: track.mute,
         solo: track.solo,
         solo_safe: track.solo_safe,
+        armed: track.is_armed(),
         sampler_path: track.sampler.as_ref().map(|binding| binding.path.clone()),
         sampler_octave_override: track
             .sampler

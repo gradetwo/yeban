@@ -378,6 +378,13 @@
             ],
             "description": "Polarity inversion for this track's output (multiply by -1). Manual phase alignment, same application point as delay_samples. Null or an absent key means \"do not invert\" and is the semantic default, so the writer omits it."
           },
+          "armed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Record-arm state for this track (T-FIX-2005076). A persisted, undoable model field: true means capture is routed to this track (first priority in record-target resolution). Null or an absent key means \"not armed\" and is the semantic default, so the writer omits it; the writer only ever emits true."
+          },
           "tune_offset_cents": {
             "type": [
               "number",

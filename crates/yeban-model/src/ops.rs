@@ -51,6 +51,7 @@ use crate::error::ModelError;
 use crate::ids::{AssetHash, EntityId};
 use crate::music::{MidiNote, SlideConfig};
 use crate::preset::TrackPresetState;
+use crate::project::TrackKind;
 use crate::project::{
     AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, ClipContent, ClipPlacement,
     ClipPoolEntry, DeviceDefinition, KeySignature, LaneChainDef, LoopConfig, MAX_BPM, MIN_BPM,
@@ -1376,6 +1377,33 @@ pub enum Op {
         /// 修改后独奏。
         new_solo: bool,
     },
+    /// 设置音轨**录音就绪**（arm，[`TrackV3::armed`]；T-FIX-2005076）。
+    ///
+    /// 与 [`Op::SetTrackMute`] / [`Op::SetTrackSolo`] 同族：
+    /// [`TrackV3::is_armed`] 解出的是一个 `bool`，载荷也就只有这一对布尔。
+    /// 为什么要一个**独立变体**而不是继续把状态留在 UI 属性里：arm 决定"这次录音
+    /// 落到哪条轨"（落点解析的第一优先级），它必须**可撤销、可落盘、可事后判断**；
+    /// 只写 Slint 数组的开关既进不了撤销栈，也活不过一次重开。
+    ///
+    /// ⚠ **前置条件**：① 音轨必须存在；② 文档**当前**的解出值
+    /// （[`TrackV3::is_armed`]，`None` 视作 `false`）必须等于 `old_armed`，否则
+    /// [`ModelError::OpStateMismatch`]；③ 目标轨必须是 [`TrackKind::Audio`]，
+    /// 否则 [`ModelError::OpStateMismatch`] —— 把 MIDI/Aux 轨标成待录会让录音
+    /// 无处可落（采到的音频摆到 MIDI 轨上是"看起来摆了、其实听不见"的假成功）。
+    ///
+    /// ⚠ 落盘形状：`new_armed == true` ⇒ `Some(true)`；`false` ⇒ `None`
+    /// （缺省即未待录，⛔ 不写 `Some(false)`）⇒ 关掉待录之后工程字节回到默认形状。
+    ///
+    /// ⚠ 本变体只写这一个字段：⛔ 不碰 `mute` / `solo` / `solo_safe` / 音量 / 路由，
+    /// ⛔ 不改其它轨的待录（多条待录是**合法**状态，由落点解析决定谁胜出）。
+    SetTrackArmed {
+        /// 目标音轨。
+        track_id: EntityId,
+        /// 修改前待录（解出值）。
+        old_armed: bool,
+        /// 修改后待录。
+        new_armed: bool,
+    },
     /// 设置音轨**延时**（[`TrackV3::delay_samples`]，单位：采样）。
     ///
     /// 手动相位对齐第一层。为什么必须有这个变体（而不是复用 [`Op::SetParam`]）：
@@ -1844,6 +1872,7 @@ impl Op {
             Self::SetAsset { .. } => "SetAsset",
             Self::RemoveAsset { .. } => "RemoveAsset",
             Self::SetTrackSolo { .. } => "SetTrackSolo",
+            Self::SetTrackArmed { .. } => "SetTrackArmed",
             Self::SetTrackDelay { .. } => "SetTrackDelay",
             Self::SetTrackTune { .. } => "SetTrackTune",
             Self::SetTrackPolarity { .. } => "SetTrackPolarity",
@@ -2878,6 +2907,22 @@ impl Op {
                 }
                 Ok(())
             }
+            // ⚠ `None` 解出 `false` 的比较 ⇒ 陈旧载荷必被拒；种类也要在这里挡，
+            // 否则 MIDI/Aux 轨会被标成"待录"，录音落到它上面是听不见的假成功。
+            Self::SetTrackArmed {
+                track_id,
+                old_armed,
+                ..
+            } => {
+                let track = doc.track(track_id)?;
+                if track.is_armed() != *old_armed {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                if track.kind != TrackKind::Audio {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                Ok(())
+            }
             Self::SetTrackDelay {
                 track_id,
                 old_delay_samples,
@@ -3896,6 +3941,15 @@ impl Op {
                 old_solo: *new_solo,
                 new_solo: *old_solo,
             },
+            Self::SetTrackArmed {
+                track_id,
+                old_armed,
+                new_armed,
+            } => Self::SetTrackArmed {
+                track_id: *track_id,
+                old_armed: *new_armed,
+                new_armed: *old_armed,
+            },
             Self::SetTrackDelay {
                 track_id,
                 old_delay_samples,
@@ -4576,6 +4630,16 @@ impl Op {
                 track_id, new_solo, ..
             } => {
                 doc.track_mut(track_id)?.solo = *new_solo;
+                Ok(())
+            }
+            // 只写那**一个**待录字段：⛔ 不碰 `mute` / `solo` / 音量 / 路由，
+            // ⛔ 不动其它轨。关掉时归一到 `None`（缺省即未待录，落盘回到默认形状）。
+            Self::SetTrackArmed {
+                track_id,
+                new_armed,
+                ..
+            } => {
+                doc.track_mut(track_id)?.armed = if *new_armed { Some(true) } else { None };
                 Ok(())
             }
             // 只写那**一个**延时字段：⛔ 不碰 `volume_db` / `pan` / `mute` / `solo` /
@@ -5756,6 +5820,13 @@ mod tests {
                 track_id: f.bass,
                 old_solo: false,
                 new_solo: true,
+            },
+            // 夹具的 bass 是**音频轨**且 `armed = None`（解出 false）⇒ 前置条件成立
+            // （`SetTrackArmed` 只接受 `TrackKind::Audio`）。
+            Op::SetTrackArmed {
+                track_id: f.bass,
+                old_armed: false,
+                new_armed: true,
             },
             Op::SetTrackDelay {
                 track_id: f.lead,
@@ -13025,6 +13096,7 @@ mod tests {
             ("SetTrackLaneChains", &["tracks"]),
             ("SetTrackPreset", &["tracks"]),
             ("SetTrackSolo", &["tracks"]),
+            ("SetTrackArmed", &["tracks"]),
             ("SetTrackTune", &["tracks"]),
             ("SetTransportConfig", &["transport"]),
         ];
@@ -13309,6 +13381,7 @@ mod tests {
             ("SetTrackLaneChains", &["lane_chains"]),
             ("SetTrackPreset", &["preset"]),
             ("SetTrackSolo", &["solo"]),
+            ("SetTrackArmed", &["armed"]),
             ("SetTrackTune", &["tune_offset_cents"]),
             (
                 "SetTransportConfig",
