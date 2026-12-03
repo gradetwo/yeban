@@ -873,6 +873,25 @@ pub trait SampleReads {
     ///
     /// 返回**人话原因**：读盘失败、上界命中（含"已截断"）。
     fn get(&mut self, path: &Path) -> Result<SampleFileReading, String>;
+    /// 把一条 `sample=` 解析成交给 [`SampleReads::get`] 的路径。
+    ///
+    /// 盘上腿（默认实现）：宿主文件系统沙箱 [`resolve_sample_path`] ——
+    /// 词法检查＋`canonicalize` 后复核仍在库根内，⛔ 不动。
+    ///
+    /// 内嵌腿（[`EmbeddedSampleCache`] 覆盖）：容器相对口径的**词法**拼接
+    /// （与保存侧 [`embedded_sample_key`] 同一条语义），⛔ 不碰文件系统、
+    /// 不套用宿主沙箱 —— 内嵌样本只可能来自 CAS 映射表，折叠后的键到不了
+    /// 宿主磁盘；容器路径与宿主路径的区分就落在这一个方法上（⛔ 不是
+    /// "宿主上不存在就放行"）。
+    ///
+    /// # Errors
+    ///
+    /// 盘上腿：[`yeban_sfz::SfzError`]（绝对路径／逃逸／无效路径）；
+    /// 内嵌腿：仅 NUL（[`yeban_sfz::SfzError::SampleInvalidPath`]），
+    /// 其余键查不到时由 [`SampleReads::get`] 按缺样本响亮登记。
+    fn resolve_sample(&self, sfz_path: &Path, raw: &str) -> Result<PathBuf, yeban_sfz::SfzError> {
+        resolve_sample_path(sfz_path, raw)
+    }
     /// 本次调用已经过的**路径 → 结果**表（装载读数的唯一来源）。
     fn entries(&self) -> &SampleEntries;
     /// 是否命中过任何上界。
@@ -2741,8 +2760,10 @@ pub fn load_with(
 /// 只差 `#include` 展开结果与样本来源（盘上缓存 / 内嵌 CAS 缓存）。
 ///
 /// `sfz_path` 的双重身份：① `#include` 基准目录与 `sample=` 解析的锚点
-/// （盘上腿 = 磁盘路径；内嵌腿 = 绑定路径原样 —— `resolve_sample_path`
-/// 拼出的就是内嵌映射表的键）；② `SfzLoad.path` 的回显值。
+/// （盘上腿 = 磁盘路径，解析走宿主沙箱 [`resolve_sample_path`]；内嵌腿 =
+/// 绑定路径原样，解析走容器相对口径 [`resolve_embedded_sample_path`] ——
+/// 拼出的就是内嵌映射表的键，⛔ 不得对绑定路径套用宿主文件系统的
+/// `canonicalize` 逃逸判定，见 T-FIX-2005350）；② `SfzLoad.path` 的回显值。
 /// 内嵌腿调用方必须保证 `resolution` 是 `None`（无 `#include`，见
 /// [`load_with_embedded`]），⛔ 不能把绑定路径交给磁盘解析器去找 include 文件。
 #[allow(clippy::too_many_arguments)]
@@ -2864,7 +2885,10 @@ fn load_with_resolved(
                     true
                 } else {
                     let raw_path = sample.into_owned();
-                    match resolve_sample_path(sfz_path, &raw_path) {
+                    // ⭐ T-FIX-2005350：解析口径由缓存类型决定 —— 盘上腿走宿主沙箱，
+                    // 内嵌腿走容器相对口径（`SampleReads::resolve_sample`），⛔ 不再
+                    // 对内嵌绑定路径套用宿主文件系统的 `canonicalize` 逃逸判定。
+                    match cache.resolve_sample(sfz_path, &raw_path) {
                         Err(error) => {
                             // 沙箱拒绝不是「文件不存在」：它在**读盘之前**就被拦下，
                             // 必须同时进区域状态与 `sampleFailures`，不能静默回退。
@@ -3035,6 +3059,35 @@ pub(crate) fn embedded_sample_key(binding_path: &str, raw_sample: &str) -> Strin
     }
 }
 
+/// 内嵌腿的 `sample=` 解析：绑定路径（渲染根相对）＋原串的词法拼接。
+///
+/// 与保存侧 [`embedded_sample_key`] **同一条语义**：绝对路径原样折叠、相对路径
+/// 相对绑定目录、`..` 词法折叠；NUL 仍响亮拒绝
+/// （[`yeban_sfz::SfzError::SampleInvalidPath`]）。
+///
+/// ⛔ 不做 `canonicalize`、不判逃逸：内嵌腿只查 CAS 映射表，折叠后的键
+/// 只能命中保存时登记过的容器内资产，**到不了宿主文件系统** ——
+/// 即使 `sample=` 里写了 `../../../etc/passwd`，折叠后也只是映射表里
+/// 查不到的键，按缺样本响亮进 `sampleFailures`，不会读盘。
+///
+/// # Errors
+///
+/// `sample` 含 NUL。
+pub(crate) fn resolve_embedded_sample_path(
+    sfz_path: &Path,
+    raw: &str,
+) -> Result<PathBuf, yeban_sfz::SfzError> {
+    if raw.contains('\0') {
+        return Err(yeban_sfz::SfzError::SampleInvalidPath {
+            path: raw.to_owned(),
+        });
+    }
+    Ok(PathBuf::from(embedded_sample_key(
+        &sfz_path.to_string_lossy(),
+        raw,
+    )))
+}
+
 /// 词法折叠一条 `/` 分隔路径：`.` 丢弃、`..` 弹一格（到顶为止）、空段丢弃；
 /// 绝对路径（`/` 开头）保留前导 `/`。⛔ 不碰文件系统（无 symlink 解析），
 /// 因此保存侧与渲染侧算出**同一个**字符串。
@@ -3139,8 +3192,9 @@ fn read_embedded_sample(
 
 /// 内嵌样本缓存：[`SampleReads`] 的 CAS 实现。
 ///
-/// 查表键是 [`load_with_resolved`] 经 [`resolve_sample_path`] 拼出的渲染根相对路径
-/// （`load_with_embedded` 传绑定路径当锚点）—— 入口处先经
+/// 查表键是 [`load_with_resolved`] 经 [`SampleReads::resolve_sample`] 拼出的
+/// 渲染根相对路径（`load_with_embedded` 传绑定路径当锚点，解析走
+/// [`resolve_embedded_sample_path`]）—— 入口处先经
 /// [`collapse_embedded_path`] 折叠，与保存侧 [`embedded_sample_key`] 的输出
 /// **逐字相同**。记账（文件数 / 帧数 / 截断）与 [`SampleCache`] 共用
 /// [`cache_get`]，⛔ 不另写一份。
@@ -3175,6 +3229,10 @@ impl<'a> EmbeddedSampleCache<'a> {
 }
 
 impl SampleReads for EmbeddedSampleCache<'_> {
+    fn resolve_sample(&self, sfz_path: &Path, raw: &str) -> Result<PathBuf, yeban_sfz::SfzError> {
+        resolve_embedded_sample_path(sfz_path, raw)
+    }
+
     fn get(&mut self, path: &Path) -> Result<SampleFileReading, String> {
         // ⚠ 折叠必须发生在这里（而不是调用方）：`load_with_resolved` 拼出的路径
         // 不折叠 `..`，而映射表的键是折叠后的 —— 两侧的唯一交汇点就是这一行。
@@ -7742,6 +7800,40 @@ mod tests {
         assert_eq!(
             collapse_embedded_path("assets/samples/kit/low.wav"),
             "assets/samples/kit/low.wav"
+        );
+    }
+
+    /// T-FIX-2005350：内嵌腿解析与保存侧键同一条语义（绑定目录 + 原串折叠），
+    /// 且**不**碰文件系统 —— 绑定路径在盘上不存在时也必须解析成功
+    /// （宿主沙箱的 `canonicalize` 在这条腿上不许出现）。
+    #[test]
+    fn resolve_embedded_sample_path_is_lexical_and_matches_save_side_key() {
+        let binding = Path::new("assets/samples/kit/001.sfz");
+        // 相对路径：相对绑定目录拼接（与 `embedded_sample_key` 逐字相同）。
+        assert_eq!(
+            resolve_embedded_sample_path(binding, "low.wav").expect("相对路径必须解析"),
+            PathBuf::from("assets/samples/kit/low.wav")
+        );
+        assert_eq!(
+            resolve_embedded_sample_path(binding, "../shared/kick.wav").expect("`..` 词法折叠"),
+            PathBuf::from("assets/samples/shared/kick.wav")
+        );
+        // 绝对路径：原样（折叠后）作键 —— 查表失配时由 `get` 按缺样本响亮登记。
+        assert_eq!(
+            resolve_embedded_sample_path(binding, "/abs/kick.wav").expect("绝对路径原样作键"),
+            PathBuf::from("/abs/kick.wav")
+        );
+        // NUL：唯一响亮拒绝（与宿主腿的 `SampleInvalidPath` 同一码）。
+        assert!(
+            resolve_embedded_sample_path(binding, "a\0b.wav").is_err(),
+            "含 NUL 的样本路径必须被拒绝"
+        );
+        // 盘上腿的默认实现仍守沙箱：`..` 逃逸必须被拒绝（与改前逐字相同）。
+        let disk = SampleCache::new();
+        let sfz = Path::new("assets/samples/kit/001.sfz");
+        assert!(
+            disk.resolve_sample(sfz, "../etc/passwd").is_err(),
+            "盘上腿的 `..` 逃逸必须仍被拒绝"
         );
     }
 
