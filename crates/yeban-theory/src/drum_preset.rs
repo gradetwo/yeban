@@ -5707,10 +5707,8 @@ mod tests {
             .collect();
         assert_eq!(
             electronic.len(),
-            17,
-            "电子族应为 17 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno，第三批加 rage/tech-house）"
-            16,
-            "电子族应为 16 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno/speed-garage）"
+            18,
+            "电子族应为 18 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno，第三批加 rage/tech-house/speed-garage）"
         );
         let tables: Vec<Vec<(String, f32)>> = electronic
             .iter()
@@ -5761,10 +5759,8 @@ mod tests {
             .collect();
         assert_eq!(
             electronic.len(),
-            17,
-            "电子族应为 17 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno，第三批加 rage/tech-house）"
-            16,
-            "电子族应为 16 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno/speed-garage）"
+            18,
+            "电子族应为 18 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno，第三批加 rage/tech-house/speed-garage）"
         );
         let voices = [
             "kick", "snare", "hihat", "clap", "tom", "rim", "shaker", "cowbell", "crash", "ride",
