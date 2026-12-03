@@ -967,7 +967,7 @@ pub type SongOverviewAnalysisHook =
 /// - 路径解析走既有的 [`resolve_sampler_path`]（工程目录 ⇒ 采样库根 ⇒ 仓库根 ⇒ cwd）。
 /// - 样本解码走既有的 [`build_region_samples`]（读不到的区域记缺样本，引擎按静音处理，
 ///   ⛔ 不塞正弦占位；内建静音 `*silence` 不进提供表，引擎同样记静音）。
-/// - 解析 / 读盘失败 ⇒ 把原因记进 `failures` 并返回空输入；渲染层随即响亮失败
+/// - 解析 / 读盘 / 样本表重放失败 ⇒ 把原因记进 `failures` 并返回空输入；渲染层随即响亮失败
 ///   （`load_sfz_instrument` 读不到空输入指的路径），⛔ 不拿静音轨去渲染。
 ///   内嵌 SFZ（`.yeban` 容器内）本轮不接：盘上解析不到即走这条失败路，refresh 再回退
 ///   到纯谱面分析（见 [`refresh_song_overview`]）。
@@ -994,7 +994,16 @@ fn arm_sfz_input(
             return ArmedSfzInput::empty(raw);
         }
     };
-    let table = build_region_samples(&instrument, &resolved);
+    let table = match build_region_samples(&instrument, &resolved) {
+        Ok(table) => table,
+        Err(error) => {
+            failures.push(format!(
+                "SFZ 样本表装载失败 `{}`：{error}",
+                resolved.display()
+            ));
+            return ArmedSfzInput::empty(raw);
+        }
+    };
     for (missing, reason) in &table.missing {
         failures.push(format!(
             "SFZ 缺样本 `{missing}`（{reason}）：该区域按静音渲染"

@@ -28795,7 +28795,7 @@ pub fn wire_module_actions_with_shared(
             apply_module_receipt(&ui, &pending_receipt, true);
             let worker_weak = weak.clone();
             let handle = std::thread::spawn(move || {
-                let (loaded, receipt, ok, sample_warning) =
+                let (loaded, receipt, ok, sample_warning) = 'load: {
                     match crate::sfz_load::load_sfz_with_instrument(
                         &source,
                         Some(crate::sfz_load::DEFAULT_PROBE_NOTE),
@@ -28805,8 +28805,26 @@ pub fn wire_module_actions_with_shared(
                             // T-FIX-2002189：装载成功 ≠ 样本齐全。这里在装载当刻解码所有
                             // `sample=`，把缺样本计数/前几条文件名写进回执；缺样本时另有
                             // `report_notice` 可见警告。
-                            let sample_table =
-                                crate::sfz_load::build_region_samples(&instrument, &report.path);
+                            let sample_table = match crate::sfz_load::build_region_samples(
+                                &instrument,
+                                &report.path,
+                            ) {
+                                Ok(table) => table,
+                                Err(error) => {
+                                    break 'load (
+                                        None,
+                                        module_receipt(
+                                            "load-sfz",
+                                            &module_error_fields(
+                                                "sfz-region-replay",
+                                                &error.to_string(),
+                                            ),
+                                        ),
+                                        false,
+                                        None,
+                                    );
+                                }
+                            };
                             let sample_fields =
                                 sfz_load_sample_health_fields(&sample_table, report.regions);
                             let sample_warning =
@@ -28848,7 +28866,8 @@ pub fn wire_module_actions_with_shared(
                             false,
                             None,
                         ),
-                    };
+                    }
+                };
                 if let Ok(mut slot) = PENDING_LOAD_SFZ_RESULT.lock() {
                     *slot = Some(LoadSfzResult {
                         started,

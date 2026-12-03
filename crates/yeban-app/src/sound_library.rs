@@ -1989,7 +1989,8 @@ mod tests {
                 .expect("装好的音源必须能读");
         assert!(report.regions >= 1, "夹具必须至少有 1 个区域");
         // 样本必须来自解包目录，而不是回退正弦（回退会被登记进 `missing`）。
-        let table = crate::sfz_load::build_region_samples(&instrument, &sfz_path);
+        let table = crate::sfz_load::build_region_samples(&instrument, &sfz_path)
+            .expect("样本表装载必须成功");
         assert!(
             table.missing.is_empty(),
             "解包出来的样本必须读得出来，实得：{:?}",

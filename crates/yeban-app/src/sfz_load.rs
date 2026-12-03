@@ -1480,30 +1480,39 @@ pub fn sample_file_inventory(sfz_path: &Path) -> Result<SampleFileInventory, Str
 ///
 /// 读不到的区域**记进 [`RegionSampleTable::missing`]**（⛔ 不再静默回退）——
 /// 回退成 440 Hz 正弦**保留**（工程仍能出带子），但用户会被明确告知。
-pub fn build_region_samples(instrument: &SfzInstrument, sfz_path: &Path) -> RegionSampleTable {
+///
+/// # Errors
+///
+/// [`SfzInstrument::with_instrument`] 重放失败（例如初始装载用了放宽的
+/// [`ParseLimits`] 而这里固定用默认上限）⇒ `Err(SfzLoadError::Parse)`
+/// 带路径与原错误。⛔ 不再返回空表冒充“没有样本”。
+pub fn build_region_samples(
+    instrument: &SfzInstrument,
+    sfz_path: &Path,
+) -> Result<RegionSampleTable, SfzLoadError> {
     let mut table: BTreeMap<String, InMemorySample> = BTreeMap::new();
     let mut describe = String::new();
     let mut missing: Vec<(String, String)> = Vec::new();
     let mut missing_reasons: Vec<MissingSample> = Vec::new();
-    let Ok(items) = instrument.with_instrument(|parsed| {
-        parsed
-            .regions()
-            .iter()
-            .map(|region| {
-                (
-                    region.sample_path().into_owned(),
-                    region.is_builtin_silence(),
-                )
-            })
-            .collect::<Vec<_>>()
-    }) else {
-        return RegionSampleTable {
-            samples: Arc::new(table),
-            describe,
-            missing,
-            missing_reasons,
-        };
-    };
+    let items = instrument
+        .with_instrument(|parsed| {
+            parsed
+                .regions()
+                .iter()
+                .map(|region| {
+                    (
+                        region.sample_path().into_owned(),
+                        region.is_builtin_silence(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+        .map_err(|error| {
+            SfzLoadError::Parse(format!(
+                "重放 `{}` 的区域表失败: {error}",
+                sfz_path.display()
+            ))
+        })?;
     for (raw, silence) in items {
         if table.contains_key(&raw) {
             continue;
@@ -1577,12 +1586,12 @@ pub fn build_region_samples(instrument: &SfzInstrument, sfz_path: &Path) -> Regi
         }
         table.insert(raw, in_memory);
     }
-    RegionSampleTable {
+    Ok(RegionSampleTable {
         samples: Arc::new(table),
         describe,
         missing,
         missing_reasons,
-    }
+    })
 }
 
 /// ⭐ T-FIX-2003038：`--sfz` **旁路**的缺样本读数编译成与模型链条同形的 `SfzDecodeReport`。
@@ -2780,19 +2789,22 @@ impl SfzTrackSource {
     ///
     /// ⚠ 读不到（不存在／截断／格式不受支持）⇒ **如实回退**到内存正弦，并把原因写进来源文案
     /// （⛔ 不假装读到了文件）。⚠ 红线 7：读文件与解析都发生在**构造期**（离线/控制侧）。
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// [`build_region_samples`] 重放失败 ⇒ `Err(SfzLoadError::Parse)`；⛔ 不用空表继续构造。
     pub fn new_from_sfz_path(
         instrument: std::sync::Arc<SfzInstrument>,
         sfz_path: &Path,
         notes: &[(u64, u64, u8, u8)],
         engine_hz: f32,
         channels: usize,
-    ) -> Self {
+    ) -> Result<Self, SfzLoadError> {
         let mut source = Self::new(instrument.clone(), notes, engine_hz, channels);
         // ⭐ **region 级样本表**（任务 `#310`）：一次装齐所有 `sample=` 指向的文件，
         //    键用 SFZ 里的原样字符串（与 `region.sample_path()` 逐字相同）。
         //    ⚠ 逐 region 读盘仍发生在**构造期**（红线 7：不进音频回调）。
-        let built = build_region_samples(&instrument, sfz_path);
+        let built = build_region_samples(&instrument, sfz_path)?;
         source.samples = Some(built.samples);
         source.describe = built.describe;
         // ⚠ 本入口（逐轨自建表）**不回报** `missing`：它只被 `--sfz` 的共享表路径使用
@@ -2815,7 +2827,7 @@ impl SfzTrackSource {
                 }
             })
             .collect();
-        source
+        Ok(source)
     }
 
     /// 本次导出用的样本来源文案（**文件样本优先**，取第一条；否则内存正弦）。
@@ -3487,7 +3499,8 @@ mod tests {
             &[(0, 960, 60, 100)],
             48_000.0,
             2,
-        );
+        )
+        .expect("构造导出声源必须成功");
         let described = source.sample_source();
         println!("[bslash-decode] 导出 source={described}");
         assert!(

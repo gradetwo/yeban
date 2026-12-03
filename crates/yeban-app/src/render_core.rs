@@ -1230,7 +1230,9 @@ fn render_project_f32_with_plans_under_impl(
         //    实测 `exit=137`）；共享 `Arc` 之后 PCM 全进程一份。
         let shared_samples = sfz_path
             .as_ref()
-            .map(|path| crate::sfz_load::build_region_samples(instrument, path));
+            .map(|path| crate::sfz_load::build_region_samples(instrument, path))
+            .transpose()
+            .map_err(|error| WavExportError::Sfz(error.to_string()))?;
         // ⭐⭐ **读不到的采样必须说出来**（任务 `#311`）。
         //
         // 修前这里什么都没有：`build_region_samples` 静默回退 440 Hz 正弦，导出照常成功，

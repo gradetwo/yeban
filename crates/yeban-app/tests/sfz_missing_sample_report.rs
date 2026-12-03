@@ -26,11 +26,13 @@ use std::path::PathBuf;
 
 use std::str::FromStr as _;
 
-use yeban_app::sfz_load::{build_region_samples, load_sfz_with_instrument};
+use yeban_app::sfz_load::{SfzLoadError, build_region_samples, load_sfz_with_instrument};
+use yeban_engine::sfz_instrument::SfzInstrument;
 use yeban_model::EntityId;
 use yeban_render::dither::{BitDepth, PcmBuffer};
 use yeban_render::rf64::PcmFormat;
 use yeban_render::wav::write_plain_wav;
+use yeban_sfz::parser::ParseLimits;
 
 /// 临时夹具目录（`Drop` 删掉自己）。
 struct Fixture {
@@ -79,7 +81,7 @@ fn build(fixture: &Fixture, name: &str, body: &str) -> yeban_app::sfz_load::Regi
     let path = fixture.write_sfz(name, body);
     let (_, instrument) =
         load_sfz_with_instrument(&path, None, 48_000.0).expect("装载夹具 SFZ 必须成功");
-    build_region_samples(&instrument, &path)
+    build_region_samples(&instrument, &path).expect("样本表装载必须成功")
 }
 
 /// ⭐ M1：缺一个采样 ⇒ 恰有一条`missing`，带原文与原因。
@@ -180,6 +182,35 @@ fn m4_a_missing_sample_still_falls_back_to_the_sine() {
         .fold(0.0_f32, |acc, v| acc.max(*v))
         != fallback.pcm[0];
     assert!(distinct, "⭐ 回退样本必须是 440 Hz 正弦（⛔ 直流）");
+}
+
+/// ⭐ M5：`with_instrument` 重放失败不能伪装成“无样本空表”。
+#[test]
+fn m5_reparse_failure_is_an_explicit_error_not_an_empty_table() {
+    let fixture = Fixture::new("reparse-failure");
+    // 初始装载放宽单行上限；`with_instrument` 固定用默认 64 KiB ⇒ 重放必须失败。
+    let body = format!(
+        "<region> sample=here.wav key=60 pitch_keycenter=60 // {}\n",
+        "x".repeat(70_000)
+    );
+    let path = fixture.write_sfz("reparse_failure", &body);
+    let limits = ParseLimits {
+        max_line_bytes: 128 * 1024,
+        ..ParseLimits::default()
+    };
+    let instrument = SfzInstrument::load(body, &limits).expect("放宽上限的初始装载必须成功");
+
+    let error = build_region_samples(&instrument, &path)
+        .expect_err("❌ 重放失败必须返回 Err，⛔ 不得返回空表冒充无样本");
+    match error {
+        SfzLoadError::Parse(message) => {
+            assert!(
+                message.contains("区域表") && message.contains("reparse_failure.sfz"),
+                "错误必须点名重放与 SFZ 路径，实得：{message}"
+            );
+        }
+        other => panic!("重放失败必须是 `SfzLoadError::Parse`，实得 {other:?}"),
+    }
 }
 
 /// 编译期护栏：`BitDepth` 被本文件用到（`write_plain_wav` 的夹具类型），

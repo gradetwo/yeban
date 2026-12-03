@@ -459,7 +459,17 @@ fn missing_samples_in(sfz_path: &Path) -> Vec<MissingSample> {
             detail: "SFZ 解析失败（未进入样本解码）".to_owned(),
         }];
     };
-    let table = crate::sfz_load::build_region_samples(&instrument, sfz_path);
+    let table = match crate::sfz_load::build_region_samples(&instrument, sfz_path) {
+        Ok(table) => table,
+        Err(error) => {
+            return vec![MissingSample {
+                sample: format!("SFZ 样本表装载失败: {error}"),
+                path: sfz_path.display().to_string(),
+                reason: SampleReadFailure::Unreadable,
+                detail: error.to_string(),
+            }];
+        }
+    };
     let mut samples = table.missing_reasons;
     // ⚠ 防御性补齐：正常构建两者逐条同源；若某个上游只给了名字没给理由，
     //   这里补一条 `other + 未知原因` —— ⛔ 不静默丢掉那条缺样本。
