@@ -78,3 +78,4 @@ html:lang(en) .manual-page p,html:lang(de) .manual-page p,html:lang(es) .manual-
 .manual-shell.sidebar-collapsed main{padding-top:3.4rem}
 .manual-sidebar{border-right:3px solid rgba(127,127,127,.6);background:rgba(127,127,127,.13)}
 @media (max-width:900px){.manual-sidebar-toggle{position:fixed;left:1rem;top:1rem}.manual-shell.sidebar-collapsed .manual-sidebar-toggle{left:1rem}.manual-shell main{padding-top:3.4rem}}
+.manual-sidebar-toggle{left:max(1.25rem,calc(50% - 31.375rem))}
