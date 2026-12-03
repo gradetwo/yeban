@@ -14095,9 +14095,15 @@ pub fn wire_save_with_engine(
             }
         };
         // 没有 `in-process-mcp` 依赖边时，内嵌预制校验代码不存在；保存仍按
-        // 既有路径写工程（`embedded_presets` 为空，不新增失败面）。
+        // 既有路径写工程（`embedded_presets` 为空，不新增失败面），但必须**响亮**
+        // 告知"本次保存不携带内嵌预制"（⛔ 不静默当成完整保存）。
         #[cfg(not(feature = "in-process-mcp"))]
-        let embedded_presets: Vec<(String, Vec<u8>)> = Vec::new();
+        let embedded_presets: Vec<(String, Vec<u8>)> = {
+            eprintln!(
+                "[yeban-app] 内嵌预制需要 in-process-mcp feature；本次构建未启用，保存不携带内嵌预制"
+            );
+            Vec::new()
+        };
         // T-FIX-2004527：无控制面本地保存/另存保留活端口持有的未合并提案段
         // （挂了控制面权威时 `dispatch_save` 走 `authority.save_to`，由 `Domain` 自己序列化）。
         let proposals = live_port.as_ref().and_then(|live| live.proposals());
@@ -24740,7 +24746,13 @@ fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
 /// `--no-default-features` 下没有 `yeban-mcp` 依赖边，预制库的领域函数不可用；
 /// 保留同名接线入口（装配方 `main.rs` 无条件调用），面板不注册任何动作。
 #[cfg(not(feature = "in-process-mcp"))]
-pub fn wire_preset_library(_ui: &MainWindow, _port: Option<Rc<UndoPort>>) {}
+pub fn wire_preset_library(ui: &MainWindow, _port: Option<Rc<UndoPort>>) {
+    report_notice(
+        ui,
+        "预制库需要 in-process-mcp feature（本次构建未启用，面板不可用）",
+        true,
+    );
+}
 
 /// **原生预制库的 GUI 接线（T-FIX-77）**。
 ///
