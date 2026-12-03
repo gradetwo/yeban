@@ -4642,14 +4642,45 @@ pub fn instrument_already_installed_status(name: &str) -> String {
 
 /// 字节级探测**失败**时的**核心原因**（⛔ 不含"点哪里"的界面指引）。
 ///
-/// 界面与 CLI `--probe-instruments` **共用**这一份措辞：终端里没有"右侧的按钮"，
-/// 因此"下一步点哪里"只加在界面那一层（[`instrument_probe_failure_status`]）。
+/// ⭐ T-FIX-2003039：缺样本提示里最多列出几个**文件名**（其余按总数报）。
+pub const MISSING_SAMPLE_PREVIEW: usize = 8;
+
+/// ⭐ T-FIX-2003039：两处入口（装乐器 / 换音色）共用的「文件名 + 总数」原因文案。
+///
+/// `paths` 是前 N 条 `sample=` 原文；`total` 是实际缺失总数（可能大于 `paths.len()`）。
+/// 缺件必须点名具体文件，否则用户只看到“缺 3 个”却不知道去补哪一个。
+#[must_use]
+pub fn instrument_missing_samples_reason(name: &str, total: usize, paths: &[String]) -> String {
+    let mut reason = format!("装不了：{name} 缺样本（{total} 个文件");
+    if !paths.is_empty() {
+        reason.push('：');
+        reason.push_str(&paths.join("、"));
+        if total > paths.len() {
+            reason.push_str("……");
+        }
+    }
+    reason.push('）');
+    reason
+}
+
+/// ⭐ T-FIX-2003039：两处入口共用的完整界面文案（原因 + 下一步）。
+#[must_use]
+pub fn instrument_missing_samples_status(name: &str, total: usize, paths: &[String]) -> String {
+    format!(
+        "{}—— 点右侧“下载采样库”补齐后重试",
+        instrument_missing_samples_reason(name, total, paths)
+    )
+}
+
+/// 字节级探测失败时的**原因文案**（不含下一步指引）。
 ///
 /// 三档缺样本口径**分开说**，⛔ 不合并成一句"缺样本"：
-/// 1. 有缺文件 ⇒ `缺样本（N 个文件）`；
+/// 1. 有缺文件 ⇒ `缺样本（N 个文件：前几个文件名）`；
 /// 2. 没缺文件但有静音区域 ⇒ `有 M 个区域没有样本`；
 /// 3. 两者都没有、却一份 PCM 都没解出 ⇒ `N 份样本都解不出 PCM`。
-#[must_use]
+///
+/// "下一步点哪里"见 [`instrument_probe_failure_status`]；界面与 CLI
+/// `--probe-instruments` 共用这一份措辞（终端里没有"右侧的按钮"）。
 pub fn instrument_probe_failure_reason(name: &str, outcome: &InstrumentSampleProbe) -> String {
     match outcome {
         InstrumentSampleProbe::Installable { .. } => String::new(),
@@ -4658,11 +4689,12 @@ pub fn instrument_probe_failure_reason(name: &str, outcome: &InstrumentSamplePro
         }
         InstrumentSampleProbe::MissingSamples {
             missing_files,
+            missing_sample_paths,
             silent_regions,
             decoded_samples,
         } => {
             if *missing_files > 0 {
-                format!("装不了：{name} 缺样本（{missing_files} 个文件）")
+                instrument_missing_samples_reason(name, *missing_files, missing_sample_paths)
             } else if *silent_regions > 0 {
                 format!("装不了：{name} 有 {silent_regions} 个区域没有样本")
             } else {
@@ -4682,8 +4714,12 @@ pub fn instrument_probe_failure_status(name: &str, outcome: &InstrumentSamplePro
     let reason = instrument_probe_failure_reason(name, outcome);
     match outcome {
         InstrumentSampleProbe::MissingSamples {
-            missing_files: 1.., ..
-        } => format!("{reason}—— 点右侧“下载采样库”补齐后重试"),
+            missing_files,
+            missing_sample_paths,
+            ..
+        } if *missing_files > 0 => {
+            instrument_missing_samples_status(name, *missing_files, missing_sample_paths)
+        }
         _ => reason,
     }
 }
@@ -4810,7 +4846,9 @@ pub fn acoustic_kit_sample_status(
 ///
 /// [`sfz_samples_present`] 仍是"可装 / 不可装"的**唯一**判据：它在这里只是把三种结果
 /// 折成既有那两句逐字原因（既有判据与 CLI 的 `--track-sampler` 一位不变）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+// T-FIX-2003039：`MissingSamples` 现在带文件名清单（Vec<String>），不再满足 `Copy`；
+// 该类型一直按引用/克隆消费，去掉 Copy 不影响任何调用点。
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InstrumentSampleProbe {
     /// 每个 `sample=`（**内建 `*silence` 除外**）都解出了 PCM、且没有任何缺样本 ⇒ **可装**。
     Installable {
@@ -4821,6 +4859,9 @@ pub enum InstrumentSampleProbe {
     MissingSamples {
         /// `SfzDecodeReport::missing_sample_paths` 的条数（引擎口径的**缺文件**路径数）。
         missing_files: usize,
+        /// ⭐ T-FIX-2003039：前 [`MISSING_SAMPLE_PREVIEW`] 条缺失文件名（`sample=` 原文），
+        /// 供两处入口点名具体文件；总数仍由 `missing_files` 给出，⛔ 不以预览条数冒充总数。
+        missing_sample_paths: Vec<String>,
         /// `SfzDecodeReport::silent_region_count`（不产生采样输出的区域数；
         /// ⚠ 含内建静音 `*silence`，见 `#217`）。
         silent_regions: usize,
@@ -4965,6 +5006,12 @@ pub fn probe_instrument_samples(path: &str) -> InstrumentSampleProbe {
             } else {
                 InstrumentSampleProbe::MissingSamples {
                     missing_files: report.missing_sample_paths.len(),
+                    missing_sample_paths: report
+                        .missing_sample_paths
+                        .iter()
+                        .take(MISSING_SAMPLE_PREVIEW)
+                        .cloned()
+                        .collect(),
                     silent_regions: report.silent_region_count,
                     decoded_samples: report.decoded_samples,
                 }
@@ -14448,5 +14495,29 @@ mod tests {
             row.unrecognised, "1 个参数未生效：mystery",
             "未识别行只报参数名，不许再倾倒诊断串"
         );
+    }
+
+    /// ⭐ T-FIX-2003039（红对照）：缺样本提示必须点名文件 + 报总数 + 给下一步。
+    /// 修复前只报“缺 12 个文件”，本判据红。
+    #[test]
+    fn missing_samples_status_names_files_total_and_next_step() {
+        let outcome = super::InstrumentSampleProbe::MissingSamples {
+            missing_files: 12,
+            missing_sample_paths: vec!["kick.wav".to_owned(), "snare.wav".to_owned()],
+            silent_regions: 0,
+            decoded_samples: 3,
+        };
+        let status = super::instrument_probe_failure_status("Kit", &outcome);
+        assert!(status.contains("kick.wav"), "必须点名缺失文件: {status}");
+        assert!(status.contains("snare.wav"), "必须点名缺失文件: {status}");
+        assert!(status.contains("12"), "必须报缺失总数: {status}");
+        assert!(status.contains("下载采样库"), "必须给下一步: {status}");
+        // 换音色入口复用同一文案函数，两入口逐字一致。
+        let swapped = super::instrument_missing_samples_status(
+            "Kit",
+            12,
+            &["kick.wav".to_owned(), "snare.wav".to_owned()],
+        );
+        assert_eq!(status, swapped);
     }
 }

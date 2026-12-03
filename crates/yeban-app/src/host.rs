@@ -48869,14 +48869,28 @@ pub fn wire_aether_actions(
                             update_toast(&ui, msg);
                         }
                     }
-                    crate::bridge::InstrumentSampleProbe::MissingSamples {
+        crate::bridge::InstrumentSampleProbe::MissingSamples {
+            missing_files,
+            missing_sample_paths,
+            silent_regions,
+            ..
+        } => {
+            // ⭐ T-FIX-2003039：换音色与装乐器共用同一「文件名 + 总数 + 下一步」文案，
+            // ⛔ 不再只报数量（用户不知道该补哪一份样本）。
+            let msg = if missing_files > 0 {
+                format!(
+                    "[音色] {}",
+                    crate::bridge::instrument_missing_samples_status(
+                        inst_str,
                         missing_files,
-                        silent_regions,
-                        ..
-                    } => {
-                        let msg = format!(
-                            "[音色] 拒绝加载 SFZ: 缺 {missing_files} 个样本 / {silent_regions} 个静音区域 ({trimmed})"
-                        );
+                        &missing_sample_paths,
+                    )
+                )
+            } else {
+                format!(
+                    "[音色] 拒绝加载 SFZ: 有 {silent_regions} 个区域没有样本 ({trimmed})—— 换一份 SFZ 重试"
+                )
+            };
                         ui.set_module_status(msg.clone().into());
                         ui.set_module_status_succeeded(false);
                         update_toast(&ui, msg);
