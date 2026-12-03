@@ -49506,6 +49506,9 @@ pub fn wire_aether_actions(
                     // （GUI 目录选择器属后续切片，见 ADR-0076 B5。）
                     #[cfg(feature = "in-process-mcp")]
                     "export-stems" => {
+                        // ⭐ T-FIX-2005080：成功终局的 `module_trace` 要墙钟读数 ——
+                        // 入口现取（与 export-wav 臂同款），经工作线程带进回 UI 闭包。
+                        let started = std::time::Instant::now();
                         let out_dir = stems_output_dir();
                         let lang = current_language();
                         if let Err(err) = std::fs::create_dir_all(&out_dir) {
@@ -49632,11 +49635,13 @@ pub fn wire_aether_actions(
                                         // 已完成/缺少条数；完成路径逐字不变。
                                         let fields =
                                             stems_export_receipt_fields(&report, &out_for_msg);
-                                        apply_module_receipt(
-                                            &ui,
-                                            &module_receipt("export-stems", &fields),
-                                            true,
-                                        );
+                                        let receipt = module_receipt("export-stems", &fields);
+                                        apply_module_receipt(&ui, &receipt, true);
+                                        // ⭐ T-FIX-2005080：成功终局补 trace（与 export-wav
+                                        // 臂同款）：`YEBAN_UI_MODULE_TRACE=1` 时写
+                                        // `ui-module-trace: action=export-stems`，回执与界面
+                                        // 同一串（`outcome=ok` + `stems=`/`bytes=`/`dir=`）。
+                                        module_trace("export-stems", started, &receipt);
                                         if report.cancelled {
                                             ui.set_toast_message(
                                                 stems_cancelled_message(

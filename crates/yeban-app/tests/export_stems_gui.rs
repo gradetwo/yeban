@@ -57,3 +57,47 @@ fn export_stems_menu_no_longer_says_use_cli() {
     );
     assert!(APP.contains("导出分轨 (Stems)..."), "菜单应有真实入口");
 }
+
+/// T-FIX-2005080：分轨成功终局必须发 `module_trace("export-stems", …)`。
+///
+/// 判据：臂入口先取 `started`（工作线程带进回 UI 闭包），成功臂里回执先绑变量、
+/// 再 `apply_module_receipt`、再 `module_trace`，且三者都在 `export-stems` 命令臂内、
+/// 都在渲染失败臂之前 —— 否则 `YEBAN_UI_MODULE_TRACE=1` 下成功终局不落 trace
+///（export-wav 有、export-stems 无，回执却已有 `outcome=ok` + `stems=`/`bytes=`/`dir=`）。
+/// 行为（stderr 那一行 `ui-module-trace: action=export-stems …`）由 CI 的 yeban-app 腿
+/// 真跑；本判据钉的是调用本身（同文件既有口径：纯 `include_str!` 判据）。
+#[test]
+fn export_stems_success_terminal_emits_a_module_trace() {
+    // `"export-stems" => {`（带 `{`）只命中命令臂，不命中 21903 行的显示名映射臂。
+    let arm = HOST
+        .find(r#""export-stems" => {"#)
+        .expect("on_command_execute 必须有 export-stems 命令臂");
+    let after_arm = &HOST[arm..];
+    // 墙钟起点在臂入口取，且在 spawn 之前（否则带不进工作线程）。
+    let started = after_arm
+        .find("let started = std::time::Instant::now();")
+        .expect("export-stems 臂入口必须取 started");
+    let spawn = after_arm
+        .find("std::thread::spawn")
+        .expect("export-stems 必须在工作线程渲染");
+    assert!(
+        started < spawn,
+        "started 必须在 spawn 之前取（否则带不进工作线程）"
+    );
+    // 成功终局：回执绑变量 → trace，三者按序（apply 在两者之间，不单列断言）。
+    let receipt = after_arm
+        .find("let receipt = module_receipt(\"export-stems\", &fields);")
+        .expect("成功终局必须把回执绑到变量");
+    let trace = after_arm
+        .find("module_trace(\"export-stems\", started, &receipt);")
+        .expect("成功终局必须发 module_trace(\"export-stems\", …)");
+    assert!(trace > receipt, "trace 必须在回执建成之后");
+    // 必须在成功臂里，不在失败臂里：失败臂以 `stems-render-failed` 起。
+    let failure = after_arm
+        .find("\"stems-render-failed\"")
+        .expect("渲染失败臂必须存在");
+    assert!(
+        trace < failure,
+        "trace 必须在成功臂里（渲染失败臂之前），不在失败臂里"
+    );
+}
