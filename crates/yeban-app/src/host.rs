@@ -11471,6 +11471,28 @@ pub trait CountInEnginePort {
     ) -> Result<CountInPrior, String>;
     /// 预备拍结束：恢复起录前状态（只恢复 `begin` 动过的那两项；幂等）。
     fn end_count_in(&self, prior: CountInPrior);
+
+    /// ⭐ T-ISS-MX6IZQJT：**零预备拍**起录时确保走带在跑（此前停住才启动，⛔ 不碰节拍器）。
+    ///
+    /// 返回 `Ok(true)` ⇒ 走带是**本次调用**启动的，停录时必须还原
+    /// （[`Self::end_record_transport`]）；`Ok(false)` ⇒ 起录前已在播放，⛔ 不动它。
+    ///
+    /// # Errors
+    ///
+    /// 引擎不在／命令没落地 ⇒ 起录方按「走带没启动、落点固定」响亮登记，
+    /// ⛔ 不拦起录（录音本身照常开始）。
+    fn begin_record_transport(&self) -> Result<bool, String>;
+
+    /// ⭐ T-ISS-MX6IZQJT：只停掉 [`Self::begin_record_transport`] 启动过的走带
+    /// （幂等；此前就在播放的那一次调用什么都不做）。
+    fn end_record_transport(&self);
+
+    /// ⭐ T-ISS-MX6IZQJT：当前走带读数（`None` ⇒ 引擎被同线程占用，读不到）。
+    ///
+    /// 起录/停录**当场**要把走带状态推给界面：工具条那条
+    /// `transport-record-fixed-start-warning` 的显示条件是 `is-recording && !is-playing`，
+    /// 读数若等到下一拍轮询才到，界面会先闪一条「落点固定」——正是这次改动要消掉的误导。
+    fn transport_reading(&self) -> Option<TransportReading>;
 }
 
 /// ⭐ T-FIX-748：`begin_count_in` 读到的**起录前状态**（`end_count_in` 的恢复依据）。
@@ -11556,6 +11578,51 @@ impl CountInEnginePort for EngineCountInPort {
             }
         }
     }
+
+    /// ⭐ T-ISS-MX6IZQJT：零预备拍起录时启动走带（先看现状，停住才启动）。
+    ///
+    /// 与 [`Self::begin_count_in`] 的走带那一段**同一口径**（`play()` + 派发回执判定），
+    /// 区别只在于**不碰节拍器**：预备拍要响，正常录音不要凭空开节拍器。
+    fn begin_record_transport(&self) -> Result<bool, String> {
+        let mut engine = self
+            .engine
+            .try_borrow_mut()
+            .map_err(|_| "引擎正被同一线程借用，起录读不到走带状态".to_owned())?;
+        if engine.transport().state.is_running() {
+            return Ok(false);
+        }
+        let _ = engine.play();
+        let dispatch = engine.last_transport_dispatch();
+        if !dispatch.is_success() {
+            return Err(format!(
+                "起录启动走带失败（channel:{} written:{}/{} confirmed:{}）",
+                dispatch.channel, dispatch.written, dispatch.requested, dispatch.confirmed
+            ));
+        }
+        Ok(true)
+    }
+
+    /// ⭐ T-ISS-MX6IZQJT：停录还原——只停「本次起录启动的」走带（幂等）。
+    fn end_record_transport(&self) {
+        let Ok(mut engine) = self.engine.try_borrow_mut() else {
+            eprintln!("[yeban-app] 停录还原走带失败：引擎正被同一线程借用（走带可能仍在跑）");
+            return;
+        };
+        let _ = engine.stop();
+        let dispatch = engine.last_transport_dispatch();
+        if !dispatch.is_success() {
+            eprintln!(
+                "[yeban-app] 停录还原走带失败（channel:{} written:{}/{} confirmed:{}）",
+                dispatch.channel, dispatch.written, dispatch.requested, dispatch.confirmed
+            );
+        }
+    }
+
+    /// ⭐ T-ISS-MX6IZQJT：当前走带读数（引擎被同线程占用 ⇒ `None`，⛔ 不编一份假的）。
+    fn transport_reading(&self) -> Option<TransportReading> {
+        let engine = self.engine.try_borrow().ok()?;
+        Some(engine.transport())
+    }
 }
 
 /// ⭐ T-FIX-748：进行中的预备拍会话（`RecordControl` 的私有记账；引擎端口只负责
@@ -11599,6 +11666,9 @@ struct RecordControl {
     count_in_session: RefCell<Option<CountInSession>>,
     /// ⭐ T-FIX-748：预备拍边界轮询（25 ms；只在会话进行中启动）。
     count_in_watch: slint::Timer,
+    /// ⭐ T-ISS-MX6IZQJT：**零预备拍**起录时由本组件启动的走带（`true` ⇒ 停录要还原）。
+    /// 起录前就在播放 / 没有引擎端口 ⇒ `false`（⛔ 不动别人的走带状态）。
+    record_transport: std::cell::Cell<bool>,
     /// ⭐ 起录时解析的目标轨（T-FIX-239）：`apply_started` 在起录成功时从 UI
     /// 解析一次，`apply_stopped` 取走（`take`）后原样用；起录失败／停录后
     /// 为 `None`（⛔ 不许上一条 take 的目标轨漏进下一条）。
@@ -11754,6 +11824,8 @@ impl RecordControl {
         };
         // ⭐ T-FIX-748：停录 ⇒ 预备拍会话结束（恢复起录前走带/节拍器）。
         self.end_count_in_session();
+        // ⭐ T-ISS-MX6IZQJT：空格/看门狗停录也要还原「为录音启动的走带」。
+        self.end_record_transport_for_take();
         self.begin_landing(landing);
         true
     }
@@ -11874,7 +11946,12 @@ impl RecordControl {
                     record_count_in(self.undo.as_deref(), project_guard.as_deref(), sample_rate);
                 // ⭐ T-FIX-239：起点 tick 在**起录这一刻**捕获一次（播放头 ＋
                 // 预备拍 tick）⇒ 第一帧真正被推入的位置；停录时原样用，
-                // ⛔ 不再读停录时播放头在哪（走带在录音期间往前走了）。
+                // ⛔ 不再读停录时播放头在哪。
+                // ⚠ T-ISS-MX6IZQJT 修正旧注释：原文写「走带在录音期间往前走了」，
+                // 这个前提在 `count_in = 0` 且走带停住时**不成立**（旧行为：起录不启动
+                // 走带 ⇒ 播放头不动 ⇒ 连录的 take 全落在同一个 tick 上）。
+                // 现在的口径：零预备拍起录也会**启动走带**（见下面的
+                // `begin_record_transport`），所以「播放头在录音期间前进」才真的成立。
                 // ⭐ T-FIX-748：`count_in_ticks` 绑一次 —— 它既是起点的一部分，
                 // 也是预备拍会话的边界（`record_count_in_ticks(` 的调用次数不变，仍为 1）。
                 let count_in_ticks =
@@ -11891,6 +11968,11 @@ impl RecordControl {
                         project_guard.as_deref(),
                         sample_rate,
                     );
+                } else {
+                    // ⭐ T-ISS-MX6IZQJT：零预备拍也要让走带跑起来（主流 DAW 口径）。
+                    // 停住才启动；起录前就在播放 ⇒ 记 `false`，停录时不动它。
+                    let started = self.begin_record_transport_for_take();
+                    self.record_transport.set(started);
                 }
                 RecordToggle::Started(recorder.start_with_factory(
                     &self.plan.path,
@@ -11905,6 +11987,8 @@ impl RecordControl {
             RecordToggle::Stopped(landing) => {
                 // ⭐ T-FIX-748：停录 ⇒ 预备拍会话结束（恢复起录前走带/节拍器）。
                 self.end_count_in_session();
+                // ⭐ T-ISS-MX6IZQJT：停录 ⇒ 本次起录启动的走带停下来（播放头停在原处）。
+                self.end_record_transport_for_take();
                 self.begin_landing(landing);
             }
             RecordToggle::Started(started) => {
@@ -11912,6 +11996,9 @@ impl RecordControl {
                 // 回到起录前状态）；成功 ⇒ 会话留给 25 ms 轮询在边界结束。
                 if started.is_err() {
                     self.end_count_in_session();
+                    // ⭐ T-ISS-MX6IZQJT：起录失败 ⇒ 本次起录启动的走带也滚回去
+                    // （⛔ 不许留下一条"为录音启动、却没有录音"的走带）。
+                    self.end_record_transport_for_take();
                 }
                 self.apply_started(started);
             }
@@ -11930,6 +12017,63 @@ impl RecordControl {
     /// 失败的每一支都响亮登记、⛔ 不拦起录（录音照常开始，只是这段预备拍无声）：
     /// 没端口（判据直连接线）⇒ stderr；读不到工程事实 ⇒ stderr；端口 `begin` 失败
     /// （引擎不在/命令没落地）⇒ stderr ＋ 界面错误回执。
+    /// ⭐ T-ISS-MX6IZQJT：零预备拍起录时启动走带；失败**不拦起录**，但要响亮登记。
+    ///
+    /// 返回 `true` ⇒ 是本次调用启动的（停录要还原）；失败/没端口 ⇒ `false`。
+    fn begin_record_transport_for_take(&self) -> bool {
+        let Some(port) = self.count_in_engine.as_ref() else {
+            // 无端口装配（判据直连 `Recorder` 的老路）⇒ 走带不归这里管，⛔ 不谎报已启动。
+            return false;
+        };
+        match port.begin_record_transport() {
+            Ok(started) => {
+                if started {
+                    eprintln!(
+                        "[yeban-app] 起录启动走带：停止状态下起录 ⇒ 走带开始前进（停录时停回原处）"
+                    );
+                    // ⭐ 起录当场就把走带状态推给界面：否则 `is-playing` 要等下一拍轮询，
+                    // 工具条会先闪一条「走带停止 · 录音落点固定」——那正是本单要消掉的误导。
+                    self.publish_record_transport(port.as_ref());
+                }
+                started
+            }
+            Err(reason) => {
+                eprintln!("[yeban-app] 起录启动走带失败：{reason}（落点仍固定为当前播放头）");
+                if let Some(ui) = self.ui.upgrade() {
+                    report_notice(
+                        &ui,
+                        "起录没能启动走带：本次 take 的落点固定在当前播放头（录音照常进行）",
+                        true,
+                    );
+                }
+                false
+            }
+        }
+    }
+
+    /// ⭐ T-ISS-MX6IZQJT：停录还原「本次起录启动的走带」（没启动过 ⇒ 什么都不做）。
+    fn end_record_transport_for_take(&self) {
+        if !self.record_transport.replace(false) {
+            return;
+        }
+        if let Some(port) = self.count_in_engine.as_ref() {
+            port.end_record_transport();
+            // ⭐ 停完同样当场推一次：界面要立刻显示「停住 ＋ 播放头留在停录处」，
+            // ⛔ 不许等轮询（否则闪一下「录音还在走」的旧读数）。
+            self.publish_record_transport(port.as_ref());
+        }
+    }
+
+    /// ⭐ T-ISS-MX6IZQJT：把引擎当前走带读数推给界面（读不到就跳过，⛔ 不编读数）。
+    fn publish_record_transport(&self, port: &dyn CountInEnginePort) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        if let Some(reading) = port.transport_reading() {
+            apply_transport(&ui, reading);
+        }
+    }
+
     fn arm_count_in(
         &self,
         count_in_frames: u64,
@@ -12496,6 +12640,8 @@ fn install_record_control(
         // ⭐ T-FIX-748：起录时才建会话；此前不在预备拍里。
         count_in_session: RefCell::new(None),
         count_in_watch: slint::Timer::default(),
+        // ⭐ T-ISS-MX6IZQJT：起录时才可能启动走带；此前没有。
+        record_transport: std::cell::Cell::new(false),
         // ⭐ 起录成功时才解析目标轨（T-FIX-239）；此前没有。
         target_track: std::cell::Cell::new(None),
         // ⭐ T-FIX-331：当前待录的轨道（安装时按界面 Arm 状态播种）。

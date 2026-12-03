@@ -12,7 +12,7 @@
 //! | :--- | :--- | :--- |
 //! | ① 预备拍发声 | `count_in_bars = 1` 起录 ⇒ 渲染输出里出现非零样点 ＋ `metronome_clicks == 5`（0/960/1920/2880/3840 五拍） | 点击真的在引擎输出里响了，不是只写了文档 |
 //! | ② 预备拍结束自动进录音 | 边界到达后走带停住、节拍器回到文档值（关），录音仍在进行；停录后摆放 `start_tick == 起录 tick + 3840` | 预备拍结束 ⇒ 自动进入录音，落点起点正确 |
-//! | ③ `count_in_bars = 0` 不变 | 起录 ⇒ 0 点击、输出全零、走带停住、节拍器关、录音进行；停录后摆放 `start_tick == 起录 tick` | 零预备拍的行为与今日一位不差 |
+//! | ③ `count_in_bars = 0`（⭐ 706e 改口径） | 起录 ⇒ 0 点击、输出全零、**走带开始前进**、节拍器关、录音进行；停录 ⇒ 走带停回原处、摆放 `start_tick == 起录 tick` | 零预备拍不发声、不强开节拍器，但**必须让走带跑**（否则连录全叠在同一 tick） |
 //! | ④ 停录恢复 | 预备拍中途停录 ⇒ 走带停住、节拍器关、无摆放（0 帧被推） | 停录不留强制态 |
 //! | ⑤ 事前已在播放 | 起录前走带已在播放 ⇒ 边界后走带**仍在播放**、节拍器关 | 只恢复自己动过的那一项 |
 //! | ⑥ 事前节拍器已开 | 起录前文档节拍器已开 ⇒ 边界后快照节拍器**仍开**、走带停住 | 同上 |
@@ -375,21 +375,39 @@ fn count_in_clicks_sound_and_session_ends_at_the_bar_line() {
     );
 }
 
-/// ⭐ **验收 ③**：`count_in_bars = 0` ⇒ 行为与今日一位不差（无点击、无延迟、无强制态）。
+/// ⭐ **验收 ③**：`count_in_bars = 0` ⇒ 不发声、不强开节拍器、落点无偏移；
+/// **但起录必须让走带跑起来**（T-ISS-MX6IZQJT 改的口径：旧行为起录不动走带，
+/// 播放头停在原地 ⇒ 连录的 take 全叠在同一个 tick 上）。
+///
+/// 原名 `count_in_zero_behaves_exactly_as_today`：706e 之后「与今日一位不差」已不成立，
+/// 保留独立判据是为了钉住**仍然不变的那几条**（0 点击 / 输出全零 / 节拍器关 / 落点无偏移），
+/// 同时把变掉的那条（走带）正向钉死。⛔ 不许把走带那条删掉或改成恒真。
 #[test]
-fn count_in_zero_behaves_exactly_as_today() {
+fn count_in_zero_starts_transport_without_metronome() {
     let rig = Rig::new("zero", 0, false);
     let press = rig.playhead();
+    assert!(
+        !rig.transport_running(),
+        "起录前走带必须停住（本判据的前提）"
+    );
 
     assert!(!rig.fixed_start_warning_visible(), "起录前没有警告");
     rig.capture("record-stopped-idle");
 
     rig.ui.invoke_toggle_record();
     assert!(rig.ui.get_recording(), "起录必须成功");
-
+    // ⭐ 706e：停止状态下起录 ⇒ 走带立刻开始前进（⛔ 否则录音期间播放头不动）。
     assert!(
-        rig.fixed_start_warning_visible(),
-        "静止录音时明确提示固定落点"
+        rig.transport_running(),
+        "零预备拍起录也必须启动走带（否则连录全叠在同一个 tick）"
+    );
+
+    // ⭐ 706e 之后「静止录音」这个前提本身没有了：起录已经把走带拉起来，所以
+    // 96e261dbb 那条实时警告（`is-recording && !is-playing`）应当**不出现** ——
+    // 它只剩「走带真起不来」这一条兜底分支（见下方 `..._without_a_working_transport`）。
+    assert!(
+        !rig.fixed_start_warning_visible(),
+        "起录已经让走带跑起来 ⇒ 不该再提示「落点固定」"
     );
     rig.capture("record-stopped-active");
 
@@ -400,9 +418,11 @@ fn count_in_zero_behaves_exactly_as_today() {
     rig.ui.set_record_gap_ratio("4.4".into());
     let both = rig.tree();
     assert!(both.find_by_id("transport-record-gap-warning").is_some());
+    // ⭐ 同一条理由：走带在跑，固定落点警告不进树（缺口警告仍然进）。
     assert!(
         both.find_by_id("transport-record-fixed-start-warning")
-            .is_some()
+            .is_none(),
+        "走带在跑时固定落点警告必须缺席（它只在走带起不来时兜底）"
     );
     rig.capture("record-stopped-with-gaps");
     rig.ui.set_record_gap_warning_visible(false);
@@ -415,16 +435,30 @@ fn count_in_zero_behaves_exactly_as_today() {
     assert_eq!(rig.clicks(), 0, "零预备拍 ⇒ 0 点击");
     assert!(
         out.iter().all(|sample| *sample == 0.0),
-        "零预备拍 ⇒ 渲染输出全零"
+        "零预备拍 ⇒ 渲染输出全零（空工程，⛔ 不许因为起了走带就出声）"
     );
-    assert!(!rig.transport_running(), "零预备拍 ⇒ 走带不动");
     assert!(!rig.snapshot_metronome_on(), "零预备拍 ⇒ 节拍器不动");
     assert!(rig.ui.get_recording(), "零预备拍 ⇒ 录音进行");
+    // ⭐ 706e：走带真的在前进（起录后播放头必须越过起录点）。
+    assert!(
+        rig.playhead() > press,
+        "起录后走带必须前进（起录 tick {press} ⇒ 现在 {}）",
+        rig.playhead()
+    );
 
     std::thread::sleep(Duration::from_millis(300));
     rig.ui.invoke_toggle_record();
     assert!(!rig.ui.get_recording(), "停录之后必须归零");
     assert!(!rig.fixed_start_warning_visible(), "停录立即清除实时警告");
+    // ⭐ 706e：停录 ⇒ 只停「为这次录音启动的」走带，播放头停在原处（⛔ 不回到 0）。
+    assert!(
+        !rig.transport_running(),
+        "停录后走带必须停住（这次是起录启动的，要还原）"
+    );
+    assert!(
+        rig.playhead() > press,
+        "停录只是停住，播放头必须留在原处（⛔ 不许归零）"
+    );
     rig.settle_landing();
     let placements = rig.placements();
     assert_eq!(placements.len(), 1, "必须恰好落下一个摆放");
