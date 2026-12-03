@@ -2981,3 +2981,15 @@ msgstr "Escolher predefinição de timbre "
 msgid "当前设备："
 msgstr "Dispositivo atual: "
 
+
+msgid "停止下载"
+msgstr "Parar download"
+
+msgid "启用智能下载"
+msgstr "Ativar download inteligente"
+
+msgid "智能下载缺失音源"
+msgstr "Download inteligente de fontes sonoras ausentes"
+
+msgid "确定"
+msgstr "OK"

@@ -2981,3 +2981,15 @@ msgstr "音色プリセットを選択 "
 msgid "当前设备："
 msgstr "現在のデバイス："
 
+
+msgid "停止下载"
+msgstr "ダウンロードを停止"
+
+msgid "启用智能下载"
+msgstr "スマートダウンロードを有効化"
+
+msgid "智能下载缺失音源"
+msgstr "不足している音源をスマートダウンロード"
+
+msgid "确定"
+msgstr "OK"
