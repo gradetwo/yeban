@@ -3342,3 +3342,12 @@ msgstr "Interrupteur de calque de bande"
 
 msgid "可调参数"
 msgstr "Paramètres réglables"
+
+msgid "POS 鼓机位置"
+msgstr "Position POS de batterie"
+
+msgid "取消分轨导出"
+msgstr "Annuler l'export des stems"
+
+msgid "启用"
+msgstr "Activer"

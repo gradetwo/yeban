@@ -3342,3 +3342,12 @@ msgstr "밴드 레이어 스위치"
 
 msgid "可调参数"
 msgstr "조정 가능한 매개변수"
+
+msgid "POS 鼓机位置"
+msgstr "POS 드럼 위치"
+
+msgid "取消分轨导出"
+msgstr "스템 내보내기 취소"
+
+msgid "启用"
+msgstr "활성화"

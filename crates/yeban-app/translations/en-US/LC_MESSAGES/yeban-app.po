@@ -3342,3 +3342,12 @@ msgstr "Band Layer Toggle"
 
 msgid "可调参数"
 msgstr "Adjustable parameters"
+
+msgid "POS 鼓机位置"
+msgstr "POS drum position"
+
+msgid "取消分轨导出"
+msgstr "Cancel stem export"
+
+msgid "启用"
+msgstr "Enable"

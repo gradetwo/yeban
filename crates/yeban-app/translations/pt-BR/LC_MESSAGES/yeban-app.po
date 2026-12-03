@@ -3342,3 +3342,12 @@ msgstr "Interruptor da camada de banda"
 
 msgid "可调参数"
 msgstr "Parâmetros ajustáveis"
+
+msgid "POS 鼓机位置"
+msgstr "Posição POS da bateria"
+
+msgid "取消分轨导出"
+msgstr "Cancelar exportação de stems"
+
+msgid "启用"
+msgstr "Ativar"

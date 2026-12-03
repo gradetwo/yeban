@@ -3752,6 +3752,13 @@ impl ElementRegistry {
             );
         }
         registry.add(
+            "status-bar-marquee-hint",
+            ElementKind::Text,
+            "status_bar.slint",
+            "状态栏框选提示",
+            false,
+        );
+        registry.add(
             "sfz-load-report-panel",
             ElementKind::Text,
             "left_panel.slint",

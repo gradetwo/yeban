@@ -3342,3 +3342,12 @@ msgstr "バンドレイヤー切り替え"
 
 msgid "可调参数"
 msgstr "調整可能なパラメーター"
+
+msgid "POS 鼓机位置"
+msgstr "POS ドラム位置"
+
+msgid "取消分轨导出"
+msgstr "ステム書き出しをキャンセル"
+
+msgid "启用"
+msgstr "有効化"
