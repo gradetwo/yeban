@@ -9889,21 +9889,69 @@ impl ProductionLoop {
 /// [`clear_meter_pause_notice`] 据此精确识别并清除，⛔ 不动其他 toast。
 pub(crate) const METER_PAUSE_NOTICE_MARK: &str = "混音台电平暂停";
 
-/// 清除由长度失配写出的"电平暂停"提示（toast + 模块回执行 + 浮位）。
+/// 建轨瞬间旧投影的接入中文案前缀（T-FIX-1126）。与"暂停"分开：
+/// 暂态不是故障，⛔ 不把一次正常建轨说成永久失配。
+pub(crate) const METER_SETTLING_NOTICE_MARK: &str = "混音台电平接入中";
+
+/// 接入中文案（T-FIX-1126）：界面已有一行，而心跳投影还是建轨前的 0 轨。
+pub const METER_SETTLING_NOTICE: &str = "混音台电平接入中：工程通道正在同步，完成后自动显示。";
+
+/// 电平长度契约的提示口径（T-FIX-1126；纯函数、可判据）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeterNotice {
+    /// 界面行数与投影轨道数一致 —— 不提示。
+    Silent,
+    /// 接入中（旧投影 0 轨、界面已有行）—— 暂态，成功后撤销。
+    Settling,
+    /// 两边都已就绪却仍不等 —— 真实计数不一致，响亮提示。
+    Mismatch,
+}
+
+/// 由 [`meter_pause_notice`] 的判定生成文案；`None` = 静默（一致）。
 ///
-/// ⚠ 只清**标记匹配**的那一条：判断依据是当前文案是否带 [`METER_PAUSE_NOTICE_MARK`]
-/// 前缀。若这期间有别的提示（如保存回执）覆盖了文案，则不动它 —— 不能因为电平恢复
+/// `Mismatch` 保留 T-FIX-921 的准确口径：`projected` 是电平投影的非主总线轨数，
+/// ⛔ 不写成"工程 N 条轨道"（那会让用户去数错的对象）。
+#[must_use]
+pub fn meter_pause_notice_text(kind: MeterNotice, rows: usize, projected: usize) -> Option<String> {
+    match kind {
+        MeterNotice::Silent => None,
+        MeterNotice::Settling => Some(METER_SETTLING_NOTICE.to_owned()),
+        MeterNotice::Mismatch => Some(format!(
+            "{METER_PAUSE_NOTICE_MARK}：界面 {rows} 条通道、电平投影 {projected} 条（非主总线轨）；换工程完成后自动恢复。"
+        )),
+    }
+}
+
+/// 判定当前长度失配该显示什么（见 [`MeterNotice`] 的口径）。
+#[must_use]
+pub fn meter_pause_notice(rows: usize, projected: usize) -> MeterNotice {
+    if rows == projected {
+        MeterNotice::Silent
+    } else if projected == 0 && rows > 0 {
+        MeterNotice::Settling
+    } else {
+        MeterNotice::Mismatch
+    }
+}
+
+/// 一条回执是否由电平长度契约写出（接入中 / 暂停两种文案）。
+#[must_use]
+pub fn is_meter_notice(text: &str) -> bool {
+    text.starts_with(METER_SETTLING_NOTICE_MARK) || text.starts_with(METER_PAUSE_NOTICE_MARK)
+}
+
+/// 清除由长度失配写出的"电平暂停/接入中"提示（toast + 模块回执行 + 浮位）。
+///
+/// ⚠ 只清**标记匹配**的那一条：判断依据是当前文案是否由 [`is_meter_notice`] 认定。
+/// 若这期间有别的提示（如保存回执）覆盖了文案，则不动它 —— 不能因为电平恢复
 /// 就把用户的其他可见回执抹掉。
 fn clear_meter_pause_notice(ui: &MainWindow) {
-    if ui
-        .get_module_status_text()
-        .starts_with(METER_PAUSE_NOTICE_MARK)
-    {
+    if is_meter_notice(&ui.get_module_status_text()) {
         ui.set_module_status("".into());
         ui.set_module_status_text("".into());
         ui.set_module_status_succeeded(false);
     }
-    if ui.get_toast_message().starts_with(METER_PAUSE_NOTICE_MARK) {
+    if is_meter_notice(&ui.get_toast_message()) {
         ui.set_toast_message("".into());
         ui.set_toast_is_error(false);
         ui.set_show_floating_toast(false);
@@ -9940,25 +9988,23 @@ pub fn pump_meters(ui: &MainWindow, meters: &mut MeterRuntime, view: &ViewState)
     meters.poll(view.tracks.len() + 1);
     let snapshot = meters.snapshot(view);
     let rows = slint::Model::row_count(&ui.get_track_names());
-    if rows != snapshot.tracks.len() {
+    let projected = snapshot.tracks.len();
+    let kind = meter_pause_notice(rows, projected);
+    if kind != MeterNotice::Silent {
         if meters.note_length_mismatch() {
-            // ⭐ T-FIX-921：口径写准 —— `snapshot.tracks` 是电平投影的**非主总线轨数**，
-            // ⛔ 不是工程轨道总数；把它写成"工程 N 条轨道"会误导用户去数工程轨。
-            let notice = format!(
-                "{METER_PAUSE_NOTICE_MARK}：界面 {rows} 条通道、电平投影 {} 条（非主总线轨）；换工程完成后自动恢复。",
-                snapshot.tracks.len()
-            );
-            eprintln!("[yeban-app] 电平：{notice}");
-            report_notice(ui, &notice, true);
+            // T-FIX-1126：建轨瞬间旧投影 0 轨 + 界面已有行 ⇒ 接入中暂态，非错误；
+            // 两边都就绪却仍不等 ⇒ 真实失配，保留 T-FIX-921 的准确口径响亮报。
+            if let Some(notice) = meter_pause_notice_text(kind, rows, projected) {
+                eprintln!("[yeban-app] 电平：{notice}");
+                report_notice(ui, &notice, kind == MeterNotice::Mismatch);
+            }
         }
-        return MeterPump::LengthMismatch {
-            rows,
-            projected: snapshot.tracks.len(),
-        };
+        return MeterPump::LengthMismatch { rows, projected };
     }
-    // ⭐ T-FIX-921：长度恢复一致后清掉上一段失配写出的旧提示。旧实现只清内部
-    // `length_mismatch_reported` 标志，已显示的 toast / module status 常驻不消失，
-    // 换工程后还带着旧工程的计数。
+    // ⭐ T-FIX-921 / T-FIX-1126：长度恢复一致后清掉上一段失配写出的旧提示。
+    // 旧实现只清内部 `length_mismatch_reported` 标志，已显示的 toast / module
+    // status 常驻不消失，换工程后还带着旧工程的计数；接入中与暂停两条都清，
+    // 但只清带本契约前缀的那条。
     clear_meter_pause_notice(ui);
     meters.clear_length_mismatch();
     apply_meters(ui, &snapshot);
