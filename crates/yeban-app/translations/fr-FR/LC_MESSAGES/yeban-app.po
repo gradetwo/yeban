@@ -1159,6 +1159,9 @@ msgstr "Piano Roll virtualisé"
 msgid "{}工具"
 msgstr "Outil {}"
 
+msgid "卷帘吸附"
+msgstr "Aimantation du piano roll"
+
 msgid "卷帘吸附与音域状态"
 msgstr "État du magnétisme et de la plage du Piano Roll"
 

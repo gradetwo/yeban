@@ -6,7 +6,8 @@
 
 use yeban_app::bridge::ViewState;
 use yeban_app::host::{
-    RollGridMode, quantize_clip_ops_for_with_swing, quantize_tick_with_swing, roll_grid_ticks_for,
+    RollGridMode, quantize_clip_ops_for_with_swing, quantize_tick_with_swing, roll_grid_base_ticks,
+    roll_grid_step_ticks, roll_grid_ticks_for, roll_snap_ticks_for,
 };
 use yeban_model::YebanProjectV1;
 use yeban_model::clip_ops::quantize_micro_timing;
@@ -205,4 +206,51 @@ fn clip_quantize_expansion_uses_the_swung_grid() {
         )),
         "强度 100% 必须清掉工程里的微时值（T-FIX-675）"
     );
+}
+
+/// T-FIX-2003530：三级网格各自的量化落点都必须落在线（小节 / 拍 / 细分）。
+///
+/// 4/4、PPQ 960：1/1 = 3840（小节）、1/4 = 960（拍）、1/16 = 240（细分）。
+/// 同一颗 2500 tick 的音符在三级下落到三个不同的网格线，且每个结果都能被
+/// 自己的网格整除——这就是"量化后音符起点落在所选网格"。
+#[test]
+fn quantize_lands_on_bar_beat_and_subdivision_grids() {
+    let cases = [(3840_u64, 3840_u64), (960, 2880), (240, 2400)];
+    for (grid, expected) in cases {
+        let snapped = quantize_tick_with_swing(2_500, grid, 1000, 0);
+        assert_eq!(snapped, expected, "网格 {grid} 的最近线");
+        assert_eq!(snapped % grid, 0, "量化结果必须落在所选网格上");
+    }
+    assert_ne!(cases[0].1, cases[1].1);
+    assert_ne!(cases[1].1, cases[2].1);
+}
+
+/// T-FIX-2003530：缩放只把细分倍率按 2 的幂逐档变化，⛔ 不改变音乐单位。
+#[test]
+fn roll_grid_zoom_keeps_the_step_a_power_of_two_multiple() {
+    let base = roll_grid_base_ticks(960, 960);
+    assert_eq!(base, 240, "4/4 的基础细分是 1/16 = 240 tick");
+    let steps: Vec<u64> = [15_u64, 30, 45, 60, 120, 240]
+        .into_iter()
+        .map(|tpp| roll_grid_step_ticks(960, 960, tpp))
+        .collect();
+    assert_eq!(steps, vec![240, 240, 480, 480, 960, 1920]);
+    for step in steps {
+        assert_eq!(step % base, 0, "细分步长必须是基础细分的整数倍");
+        assert!(
+            (step / base).is_power_of_two(),
+            "{step} tick / {base} 必须是 2 的幂"
+        );
+    }
+}
+
+/// T-FIX-2003530：吸附开关两态——开 ⇒ 原网格；关 ⇒ 0（既有"不吸附"哨兵）。
+#[test]
+fn snap_switch_has_an_explicit_off_state() {
+    assert_eq!(roll_snap_ticks_for(240, true), 240);
+    assert_eq!(roll_snap_ticks_for(240, false), 0);
+    let project = filled_project();
+    let view = ViewState::from_project(&project).expect("工程必须能投影");
+    assert_eq!(view.snapped_tick_at(0.0, 39.0, 240), 1200);
+    assert_eq!(view.snapped_tick_at(0.0, 39.0, 0), 1170);
 }

@@ -1,13 +1,6 @@
-//! **33 个新 UI 独有回调的穷尽性活窗口判据**。
-//!
-//! 每个回调都在 Tier-1 活窗口(Slint testing backend + 生产同款 `wire_*` 装配)里
-//! **真的 `invoke_` 一次**, 并断言它产生了"真实 handler / 真实 Op / 真实引擎事件"
-//! 的可观测副作用 —— ⛔ 不是只读源码文本、⛔ 不是 toast、⛔ 不是空绿。
-//!
-//! 逐项读数以 `[matrix NN/33]` 打到 stdout, 因此"33 个都真跑过、都真改了状态"
-//! 在日志里可数。真实 `.yeban` 交付件可经 `YEBAN_REAL_PROJECT` 注入；
-//! 未设置时使用 `samples::filled_project()`，并在 `[aether-project-source]`
-//! 明确打印 `synthetic`，不得冒充真工程覆盖。
+//! UI-TEST-002 / ARCH-UI-005: exercise each Aether registration on a live window.
+//! The matrix compares the runtime probes with the current wiring functions.
+//! YEBAN_REAL_PROJECT overrides the labelled synthetic fixture when supplied.
 //!
 //! 装配顺序与 `main.rs::run_gui` 一致: 先接旧回调(转发目标), 最后
 //! [`yeban_app::host::wire_aether_actions`] 用 `on_*` 覆盖语义接管新回调。
@@ -30,6 +23,31 @@ use yeban_ui_test_port::render::LivePort;
 mod aether_project_support;
 
 const NOW_MS: u64 = 1_700_000_000_000;
+
+fn registered_callbacks<'a>(source: &'a str, wiring: &str) -> Vec<&'a str> {
+    let declaration = format!("pub fn {wiring}(");
+    let body = source
+        .lines()
+        .skip_while(|line| !line.starts_with(&declaration));
+    let mut body = body.skip(1);
+    let mut callbacks = Vec::new();
+    loop {
+        let line = body
+            .next()
+            .unwrap_or_else(|| panic!("missing body of {wiring}"));
+        if line == "}" {
+            return callbacks;
+        }
+        if let Some((name, _)) = line
+            .trim_start()
+            .strip_prefix("ui.")
+            .and_then(|rest| rest.split_once('('))
+            && name.starts_with("on_")
+        {
+            callbacks.push(name);
+        }
+    }
+}
 
 fn note_ids(project: &YebanProjectV1) -> Vec<yeban_model::EntityId> {
     let mut ids = Vec::new();
@@ -60,9 +78,9 @@ fn device_param_value(project: &YebanProjectV1) -> Option<f32> {
     })
 }
 
-/// 33 个回调 → 真实副作用。逐项 `invoke_` + 断言 + 读数。
+/// 按当前接线名单验证活窗口回调及其可观测副作用。
 #[test]
-fn all_33_aether_callbacks_reach_real_handlers_in_a_live_window() {
+fn all_registered_aether_callbacks_reach_real_handlers_in_a_live_window() {
     let loaded = aether_project_support::load("aether_callback_matrix");
     assert!(
         loaded.source.starts_with("real ") || loaded.source.starts_with("synthetic "),
@@ -85,6 +103,7 @@ fn all_33_aether_callbacks_reach_real_handlers_in_a_live_window() {
     })
     .expect("Tier-1 活窗口");
     let ui = live.ui();
+    host::apply_language(ui, yeban_app::cli::Language::ZhCn);
 
     // ---- 生产同款的旧回调装配(转发目标) ----
     host::wire_transport(
@@ -128,13 +147,39 @@ fn all_33_aether_callbacks_reach_real_handlers_in_a_live_window() {
         Rc::clone(&view_cell),
     );
 
+    let source = include_str!("../src/host.rs");
+    let mut expected: Vec<_> = [
+        "wire_aether_callbacks",
+        "wire_aether_actions",
+        "wire_trigger_shortcut",
+    ]
+    .into_iter()
+    .flat_map(|function| registered_callbacks(source, function))
+    .collect();
+    #[cfg(not(debug_assertions))]
+    {
+        let debug_only = ["on_ara_bind_cancel", "on_ara_bind_drain_requested"];
+        expected.retain(|name| !debug_only.contains(name));
+        eprintln!(
+            "[matrix] release profile skips two ARA probes: debug worker fixture unavailable"
+        );
+    }
+    expected.sort_unstable();
+
     let journal = || engine.borrow().transport_journal().len();
-    let mut n = 0;
+    let mut invoked = Vec::new();
+    let mut failed = Vec::new();
     macro_rules! hit {
         ($name:expr, $ok:expr, $detail:expr) => {{
-            n += 1;
-            assert!($ok, "[matrix {:02}/33] {} 没有产生真实副作用", n, $name);
-            eprintln!("[matrix {:02}/33] {}: {}", n, $name, $detail);
+            invoked.push(format!("on_{}", $name.replace('-', "_")));
+            let n = invoked.len();
+            let total = expected.len();
+            if $ok {
+                eprintln!("[matrix {n:02}/{total}] {}: {}", $name, $detail);
+            } else {
+                failed.push($name);
+                eprintln!("[matrix {n:02}/{total}] {} FAILED: {}", $name, $detail);
+            }
         }};
     }
 
@@ -266,14 +311,23 @@ fn all_33_aether_callbacks_reach_real_handlers_in_a_live_window() {
         format!("工程 solo 集合 {before:?} -> {after:?}")
     );
 
-    // 11 track-toggle-arm -> track-arms 数组
-    let before: Vec<bool> = ui.get_track_arms().iter().collect();
-    ui.invoke_track_toggle_arm(1);
-    let after: Vec<bool> = ui.get_track_arms().iter().collect();
+    // The installed record control only arms audio tracks. Use the same
+    // display order as the host and check the specific row toggles both ways.
+    let arm_row = project
+        .display_track_ids()
+        .iter()
+        .position(|id| project.tracks[id].kind == yeban_model::TrackKind::Audio)
+        .expect("the callback matrix needs an audio track for record arm");
+    let arm_id = i32::try_from(arm_row + 1).expect("one-based visible track id");
+    let before = ui.get_track_arms().row_data(arm_row).unwrap_or(false);
+    ui.invoke_track_toggle_arm(arm_id);
+    let after = ui.get_track_arms().row_data(arm_row);
+    ui.invoke_track_toggle_arm(arm_id);
+    let restored = ui.get_track_arms().row_data(arm_row);
     hit!(
         "track-toggle-arm",
-        before != after,
-        format!("track-arms {before:?} -> {after:?}")
+        after == Some(!before) && restored == Some(before),
+        format!("audio row {arm_row} arm {before} -> {after:?} -> {restored:?}")
     );
 
     // 12 track-volume-changed -> Op::SetParam(TrackVolume)
@@ -522,8 +576,224 @@ fn all_33_aether_callbacks_reach_real_handlers_in_a_live_window() {
         format!("show-cmd-palette = {}", ui.get_show_cmd_palette())
     );
 
+    // 34 track-pan-changed -> Op::SetParam(TrackPan) on the exact visible track.
+    let first_track = ui
+        .get_track_ids()
+        .row_data(0)
+        .expect("matrix has a visible track")
+        .as_str()
+        .parse::<yeban_model::EntityId>()
+        .expect("valid visible track identity");
+    let before = undo.project().tracks[&first_track].pan;
+    let target_pan = if before <= 0.0 { 0.5 } else { -0.5 };
+    ui.invoke_track_pan_changed(1, target_pan);
+    let after = undo.project().tracks[&first_track].pan;
+    hit!(
+        "track-pan-changed",
+        (after - target_pan).abs() < 1e-4,
+        format!("track {first_track} pan {before} -> {after}")
+    );
+
+    // 35 track-instrument-change -> the named patch appears on that track.
+    let before = undo.fingerprint();
+    ui.invoke_track_instrument_change(1, "synth:metallic".into());
+    let after = undo.project();
+    let installed = after.tracks[&first_track]
+        .devices
+        .iter()
+        .any(|device| device.name == "FM Bell");
+    hit!(
+        "track-instrument-change",
+        installed && undo.fingerprint() != before,
+        format!("track {first_track} FM Bell installed: {installed}")
+    );
+
+    // 36-38 control-room 三开关 -> 引擎监听级真实标志
+    let expected_dim = !engine.borrow().monitor_controls().dim();
+    ui.set_control_room_dim(expected_dim);
+    ui.invoke_control_room_toggle_dim();
+    hit!(
+        "control-room-toggle-dim",
+        engine.borrow().monitor_controls().dim() == expected_dim,
+        format!(
+            "engine monitor dim = {}",
+            engine.borrow().monitor_controls().dim()
+        )
+    );
+    let expected_mono = !engine.borrow().monitor_controls().mono();
+    ui.set_control_room_mono(expected_mono);
+    ui.invoke_control_room_toggle_mono();
+    hit!(
+        "control-room-toggle-mono",
+        engine.borrow().monitor_controls().mono() == expected_mono,
+        format!(
+            "engine monitor mono = {}",
+            engine.borrow().monitor_controls().mono()
+        )
+    );
+    let expected_side = !engine.borrow().monitor_controls().side();
+    ui.set_control_room_side(expected_side);
+    ui.invoke_control_room_toggle_side();
+    hit!(
+        "control-room-toggle-side",
+        engine.borrow().monitor_controls().side() == expected_side,
+        format!(
+            "engine monitor side = {}",
+            engine.borrow().monitor_controls().side()
+        )
+    );
+
+    // 39-40 piano-key pressed/released -> 引擎事件通道 NoteOn/Off
+    ui.set_roll_base_pitch(60);
+    let before = engine.borrow().event_bulk_push_calls();
+    ui.invoke_piano_key_pressed(4);
+    let press_status = ui.get_module_status().to_string();
+    let after_press = engine.borrow().event_bulk_push_calls();
+    hit!(
+        "piano-key-pressed",
+        ui.get_module_status_succeeded()
+            && press_status.contains("试听琴键")
+            && after_press > before,
+        format!("module-status = {press_status}, event calls {before} -> {after_press}")
+    );
+    let before = engine.borrow().event_bulk_push_calls();
+    ui.invoke_piano_key_released(4);
+    let after_release = engine.borrow().event_bulk_push_calls();
+    hit!(
+        "piano-key-released",
+        after_release > before,
+        format!("event calls {before} -> {after_release}")
+    );
+
+    // 41 piano-roll-octave-shift -> roll-base-pitch 真平移
+    ui.set_roll_base_pitch(60);
+    ui.invoke_piano_roll_octave_shift(12);
+    hit!(
+        "piano-roll-octave-shift",
+        ui.get_roll_base_pitch() == 72 && ui.get_module_status().as_str().contains("钢琴卷帘音域"),
+        format!(
+            "roll-base-pitch = {}, module-status = {}",
+            ui.get_roll_base_pitch(),
+            ui.get_module_status()
+        )
+    );
+
+    // Punch markers use the live playhead and persist in the undoable transport.
+    ui.invoke_clear_punch();
+    ui.set_playhead_ticks(960);
+    ui.invoke_set_punch_in();
+    let punch = undo.project().transport;
+    hit!(
+        "set-punch-in",
+        punch.punch_in_tick == Some(960) && ui.get_punch_in_ticks() == 960,
+        format!("punch-in tick = {:?}", punch.punch_in_tick)
+    );
+
+    ui.set_playhead_ticks(4_800);
+    ui.invoke_set_punch_out();
+    let punch = undo.project().transport;
+    hit!(
+        "set-punch-out",
+        punch.punch_out_tick == Some(4_800) && ui.get_punch_out_ticks() == 4_800,
+        format!("punch-out tick = {:?}", punch.punch_out_tick)
+    );
+
+    ui.invoke_clear_punch();
+    let punch = undo.project().transport;
+    hit!(
+        "clear-punch",
+        punch.punch_in_tick.is_none()
+            && punch.punch_out_tick.is_none()
+            && ui.get_punch_in_ticks() == -1
+            && ui.get_punch_out_ticks() == -1,
+        "both transport markers cleared"
+    );
+
+    // The live preset menu leaves the project untouched until explicit apply.
+    let before = undo.fingerprint();
+    ui.invoke_track_instrument_preview(1, "synth:hollow".into());
+    let status = ui.get_module_status();
+    hit!(
+        "track-instrument-preview",
+        ui.get_module_status_succeeded()
+            && status.contains("试听预置")
+            && undo.fingerprint() == before,
+        status
+    );
+
+    ui.invoke_track_instrument_apply(1, "synth:hollow".into(), "Matrix preset".into());
+    let status = ui.get_module_status();
+    hit!(
+        "track-instrument-apply",
+        ui.get_module_status_succeeded()
+            && undo.fingerprint() != before
+            && status.contains("Matrix preset")
+            && status.contains("Hollow Lead"),
+        status
+    );
+
+    // Audition through an installed instrument and observe the real event queue.
+    ui.invoke_track_selected(1);
+    let before = engine.borrow().event_bulk_push_calls();
+    let fingerprint = undo.fingerprint();
+    ui.invoke_piano_key_audition_preview("C4".into(), 3);
+    let after = engine.borrow().event_bulk_push_calls();
+    hit!(
+        "piano-key-audition-preview",
+        after > before && undo.fingerprint() == fingerprint,
+        format!("engine event writes {before} -> {after}; project unchanged")
+    );
+
+    #[cfg(debug_assertions)]
+    {
+        {
+            let probe = host::AraBindCallbackProbe::install();
+            assert!(
+                !probe.cancelled(),
+                "fixture starts with a live pending bind"
+            );
+            ui.invoke_ara_bind_cancel();
+            hit!(
+                "ara-bind-cancel",
+                probe.cancelled(),
+                "worker cancellation flag set"
+            );
+        }
+        {
+            let probe = host::AraBindCallbackProbe::install();
+            ui.set_ara_status("binding in progress".into());
+            ui.set_ara_progress(0.5);
+            ui.set_ara_result("older result".into());
+            probe.fail("synthetic ARA failure");
+            ui.invoke_ara_bind_drain_requested();
+            hit!(
+                "ara-bind-drain-requested",
+                ui.get_ara_status().as_str() == "synthetic ARA failure"
+                    && ui.get_ara_progress().abs() < f32::EPSILON
+                    && ui.get_ara_result().is_empty(),
+                format!(
+                    "ara-status = {}, ara-progress = {}",
+                    ui.get_ara_status(),
+                    ui.get_ara_progress()
+                )
+            );
+        }
+    }
+
     // 02 的真实录音会在 cwd 落一条空 WAV, 判据收尾清掉(不污染工作区)。
     let _ = std::fs::remove_file("ui-record.wav");
-    assert_eq!(n, 33, "必须穷尽 33 个回调");
-    eprintln!("[matrix] 33/33 个新 UI 独有回调全部在活窗口产生真实副作用");
+    assert!(failed.is_empty(), "回调副作用未达预期：{failed:?}");
+    invoked.sort_unstable();
+    assert_eq!(
+        invoked,
+        expected,
+        "运行期矩阵没有逐名覆盖真实注册表：注册 {} 条，实际验证 {} 条",
+        expected.len(),
+        invoked.len()
+    );
+    eprintln!(
+        "[matrix] {}/{} 个注册回调通过活窗口验证",
+        invoked.len(),
+        expected.len()
+    );
 }

@@ -1159,6 +1159,9 @@ msgstr "仮想化ピアノロール"
 msgid "{}工具"
 msgstr "{}ツール"
 
+msgid "卷帘吸附"
+msgstr "ピアノロール吸着"
+
 msgid "卷帘吸附与音域状态"
 msgstr "ピアノロールスナップと音域状態"
 

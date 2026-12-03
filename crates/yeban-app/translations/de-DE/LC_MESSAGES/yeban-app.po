@@ -1159,6 +1159,9 @@ msgstr "Virtualisierte Piano-Rolle"
 msgid "{}工具"
 msgstr "{}-Werkzeug"
 
+msgid "卷帘吸附"
+msgstr "Piano-Roll-Einrasten"
+
 msgid "卷帘吸附与音域状态"
 msgstr "Piano-Rollen-Einrast- & Bereichsstatus"
 

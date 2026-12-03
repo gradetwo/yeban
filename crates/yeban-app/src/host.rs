@@ -234,6 +234,19 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     ui.set_grid_show_beat_ticks(density.show_beat_ticks);
     ui.set_grid_show_lane_beats(density.show_lane_beats);
     ui.set_grid_subdiv_per_beat(density.subdiv_per_beat);
+    // T-FIX-2003530：卷帘三级网格：小节 / 拍 / 2 的幂细分。缩放只改细分倍率，不改音乐单位。
+    let beat_ticks = view
+        .ppq
+        .saturating_mul(4)
+        .checked_div(u64::from(view.time_signature_denominator))
+        .unwrap_or(0)
+        .max(1);
+    let step_ticks = roll_grid_step_ticks(view.ppq, beat_ticks, view.ticks_per_pixel);
+    let first_tick = roll_grid_first_tick(scroll_x, view.ticks_per_pixel, step_ticks);
+    ui.set_roll_grid_step_ticks(tick_to_i32_saturating(step_ticks));
+    ui.set_roll_grid_first_tick(tick_to_i32_saturating(first_tick));
+    ui.set_roll_grid_bar_ticks(tick_to_i32_saturating(view.bar_length_ticks));
+    ui.set_roll_grid_beat_ticks(tick_to_i32_saturating(beat_ticks));
     // `[ROAD-M3-002 / BASELINE-003]` **视口裁剪**：只注入可见窗口内的音符。
     // 六个平行数组（ulids / velocities / positions / widths / ys / has_micro_timing）必须共用**同一**索引集，
     // 否则语义 ID 与力度会和几何错位 —— 所以用 `visible_notes` 一次取走，而不是各数组各裁一遍。
@@ -31546,7 +31559,7 @@ fn apply_action(
             let Some(project) = port.try_project() else {
                 return false;
             };
-            let ops = duplicate_ops_for(&project, &selected, roll_grid_ticks_from_ui(ui));
+            let ops = duplicate_ops_for(&project, &selected, roll_snap_ticks_from_ui(ui));
             if !ops.is_empty() {
                 if port
                     .commit_ops(now_ms(), "duplicate selection", ops)
@@ -31680,7 +31693,7 @@ fn apply_action(
                 return false;
             };
             let (delta_tick, delta_pitch) =
-                nudge_delta_for_with_grid(step, direction, roll_grid_ticks_from_ui(ui));
+                nudge_delta_for_with_grid(step, direction, roll_snap_ticks_from_ui(ui));
             let mut ops = nudge_ops_for(&project, &selected, delta_tick, delta_pitch);
             // ⭐ T-FIX-358（T-FIX-599 重贴）：整块位移后音符末端可能超出摆放 ⇒ 同批补摆放扩展
             // （与拖动/插入/T-FIX-354 共用 placement_extension 原语）。
@@ -31739,7 +31752,7 @@ fn apply_action(
                 return false;
             };
             let delta_ticks =
-                resize_duration_delta_for_with_grid(direction, roll_grid_ticks_from_ui(ui));
+                resize_duration_delta_for_with_grid(direction, roll_snap_ticks_from_ui(ui));
             let mut ops = resize_duration_ops_for(&project, &selected, delta_ticks);
             // ⭐ T-FIX-358（T-FIX-599 重贴）：缩放拉长后音符末端可能超出摆放 ⇒ 同批补摆放扩展。
             ops.extend(clip_extension_ops_for_notes(
@@ -33512,7 +33525,7 @@ fn commit_roll_auto_draw(
         Some(selected_clip.as_str()),
         scroll,
         (x, y),
-        roll_grid_ticks_from_ui(ui),
+        roll_snap_ticks_from_ui(ui),
         roll_base_pitch(ui),
     ) {
         Ok((inserted, pitch)) => {
@@ -33628,6 +33641,80 @@ pub fn roll_grid_ticks_from_ui(ui: &MainWindow) -> u64 {
     )
 }
 
+/// 吸附开关生效后的编辑网格：关 ⇒ `0`（`bridge::snap_tick` 的"不吸附"哨兵）。
+///
+/// ⛔ 量化**不**读这里：量化是用户显式要求把音符拉到所选网格，即使吸附开关
+/// 关着也必须落到网格；只有绘图 / 拖动 / 切分 / 复制 / 微移这些"跟随手势"的
+/// 编辑路径读本函数。
+#[must_use]
+pub const fn roll_snap_ticks_for(grid_ticks: u64, enabled: bool) -> u64 {
+    if enabled { grid_ticks } else { 0 }
+}
+
+/// 窗口当前吸附开关下的编辑网格（唯一读点）。
+#[must_use]
+pub fn roll_snap_ticks_from_ui(ui: &MainWindow) -> u64 {
+    roll_snap_ticks_for(roll_grid_ticks_from_ui(ui), ui.get_roll_snap_enabled())
+}
+
+/// 卷帘横向网格的**基础细分**：PPQ 四等分再逐次减半，保证始终是 2 的幂。
+///
+/// 4/4、PPQ 960 ⇒ 240（1/16 音符）。拍号分母更大时拍会短于 1/16，
+/// 这里继续减半到不超过 `beat_ticks / 4`，因此"细分"永远落在拍内，
+/// 且单位仍是 `PPQ × 2^-n`（⛔ 不出现 3/5 这种非 2 幂步长）。
+#[must_use]
+pub fn roll_grid_base_ticks(ppq: u64, beat_ticks: u64) -> u64 {
+    if ppq == 0 || beat_ticks == 0 {
+        return 0;
+    }
+    let mut base = (ppq / 4).max(1);
+    while base > 1 && base.saturating_mul(4) > beat_ticks {
+        base /= 2;
+    }
+    base
+}
+
+/// 当前缩放下的**细分步长**（tick）：始终是 [`roll_grid_base_ticks`] 的 2 的幂倍，
+/// 且保证屏幕线距不小于 8px；放大到极限也不会细于基础细分。
+#[must_use]
+pub fn roll_grid_step_ticks(ppq: u64, beat_ticks: u64, ticks_per_pixel: u64) -> u64 {
+    if ticks_per_pixel == 0 {
+        return 0;
+    }
+    let base = roll_grid_base_ticks(ppq, beat_ticks);
+    if base == 0 {
+        return 0;
+    }
+    let mut step = base;
+    for _ in 0..32 {
+        let px = crate::bridge::tick_to_px(step, ticks_per_pixel)
+            .map(u64::from)
+            .unwrap_or(u64::MAX);
+        if px >= 8 {
+            break;
+        }
+        step = step.saturating_mul(2);
+        if step == 0 {
+            return 0;
+        }
+    }
+    step
+}
+
+/// 可见网格的第一条线的绝对 tick（`scroll_x` 像素 → tick 后按 `step_ticks` 向下取整）。
+#[must_use]
+pub fn roll_grid_first_tick(scroll_x: f32, ticks_per_pixel: u64, step_ticks: u64) -> u64 {
+    if step_ticks == 0 || ticks_per_pixel == 0 || !scroll_x.is_finite() {
+        return 0;
+    }
+    let px = scroll_x.max(0.0);
+    if px > u32::MAX as f32 {
+        return 0;
+    }
+    let tick = crate::bridge::px_to_tick(px as u32, ticks_per_pixel).unwrap_or(0);
+    (tick / step_ticks) * step_ticks
+}
+
 /// 网格选择回调的唯一落点：校验下标、写视图态、同步派生的 tick 读数。
 ///
 /// `roll-grid-ticks` 只是**显示/判据读数**；编辑路径一律重新走
@@ -33664,6 +33751,17 @@ pub fn wire_roll_grid(ui: &MainWindow) {
             return;
         };
         apply_roll_grid_selection(&ui, ui.get_roll_grid_note(), mode_index);
+    });
+    // T-FIX-2003530：菜单和网格弹层共用一个开关回调；关掉后编辑路径读
+    // `roll_snap_ticks_from_ui` 得 0（不吸附），量化仍读原始网格。
+    let weak = ui.as_weak();
+    ui.on_roll_snap_toggle(move || {
+        let Some(ui) = weak.upgrade() else {
+            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return;
+        };
+        ui.set_roll_snap_enabled(!ui.get_roll_snap_enabled());
+        ui.set_roll_edit_status("".into());
     });
 }
 
@@ -34847,7 +34945,7 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                     else {
                         return;
                     };
-                    let split_tick = view.snapped_tick_at(scroll, x, roll_grid_ticks_from_ui(&ui));
+                    let split_tick = view.snapped_tick_at(scroll, x, roll_snap_ticks_from_ui(&ui));
                     let note_clip_id = view.notes[index].clip_id.as_str();
                     let placement_start =
                         <yeban_model::EntityId as std::str::FromStr>::from_str(note_clip_id)
@@ -35661,7 +35759,7 @@ fn preview_note_drag(
         scroll,
         origin,
         (x, y),
-        roll_grid_ticks_from_ui(ui),
+        roll_snap_ticks_from_ui(ui),
     ) else {
         return;
     };
@@ -35735,7 +35833,7 @@ fn commit_note_drag(
         scroll,
         origin,
         (x, y),
-        roll_grid_ticks_from_ui(ui),
+        roll_snap_ticks_from_ui(ui),
     ) else {
         return;
     };
@@ -35754,7 +35852,7 @@ fn commit_note_drag(
             &note,
             &selected,
             delta_tick,
-            roll_grid_ticks_from_ui(ui),
+            roll_snap_ticks_from_ui(ui),
         );
         // ⭐ T-FIX-358（T-FIX-599 重贴）：缩放拉长后末端可能超出摆放 ⇒ 同批补扩展。
         ops.extend(clip_extension_ops_for_notes(
@@ -49719,6 +49817,61 @@ thread_local! {
     /// 本线程最后一个插件 / ARA 面板状态（生产单窗口；判据每线程一个）。
     static PLUGIN_PANEL_STATE: RefCell<Option<Rc<RefCell<PluginPanelState>>>> =
         const { RefCell::new(None) };
+}
+
+/// Debug fixture for the live callback matrix. Uses the same channel and cancel
+/// state as a worker, without opening native plug-ins.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub struct AraBindCallbackProbe {
+    tx: std::sync::mpsc::Sender<AraBindMessage>,
+    state: Rc<RefCell<PluginPanelState>>,
+    previous: Option<Rc<RefCell<PluginPanelState>>>,
+}
+
+#[cfg(debug_assertions)]
+impl AraBindCallbackProbe {
+    /// Install a pending bind in the current UI thread.
+    #[must_use]
+    pub fn install() -> Self {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let state = Rc::new(RefCell::new(PluginPanelState {
+            bind_rx: Some(rx),
+            ..PluginPanelState::default()
+        }));
+        let previous = PLUGIN_PANEL_STATE.with(|slot| slot.replace(Some(Rc::clone(&state))));
+        Self {
+            tx,
+            state,
+            previous,
+        }
+    }
+
+    /// Read the same cancellation flag that a binding worker observes.
+    #[must_use]
+    pub fn cancelled(&self) -> bool {
+        self.state
+            .borrow()
+            .bind_cancel
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Queue a worker failure for the real drain callback.
+    pub fn fail(&self, error: &str) {
+        self.tx
+            .send(AraBindMessage::Failed {
+                generation: self.state.borrow().generation,
+                error: error.to_owned(),
+            })
+            .expect("probe receiver must be installed before a worker failure");
+    }
+}
+
+#[cfg(debug_assertions)]
+impl Drop for AraBindCallbackProbe {
+    fn drop(&mut self) {
+        PLUGIN_PANEL_STATE.with(|slot| slot.replace(self.previous.take()));
+    }
 }
 
 /// ⭐ **工程边界：作废全部 ARA 会话**（T-FIX-349）。

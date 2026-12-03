@@ -221,6 +221,7 @@ export component UnifiedLowerDock inherits Rectangle {
     callback tool-selected(int);
     callback roll-grid-note-picked(int);
     callback roll-grid-mode-picked(int);
+    callback roll-snap-toggle();
     callback note-drag-grab(length, length, length) -> bool;
     callback note-drag-move(length, length);
     callback note-drag-release(length, length);
@@ -252,6 +253,11 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <int> roll-grid-note: 4;
     in-out property <int> roll-grid-mode: 0;
     in-out property <int> roll-grid-ticks: 240;
+    in-out property <bool> roll-snap-enabled: true;
+    in-out property <int> roll-grid-step-ticks: 240;
+    in-out property <int> roll-grid-first-tick: 0;
+    in-out property <int> roll-grid-bar-ticks: 3840;
+    in-out property <int> roll-grid-beat-ticks: 960;
     in-out property <string> roll-edit-status: "";
     in-out property <int> roll-base-pitch: 60;
     in-out property <string> roll-pitch-range-label: "C4 – Eb5";
@@ -3402,6 +3408,11 @@ export component UnifiedLowerDock inherits Rectangle {
                 edit-status: root.roll-edit-status;
                 grid-note-index: root.roll-grid-note;
                 grid-mode-index: root.roll-grid-mode;
+                snap-enabled: root.roll-snap-enabled;
+                grid-step-ticks: root.roll-grid-step-ticks;
+                grid-first-tick: root.roll-grid-first-tick;
+                grid-bar-ticks: root.roll-grid-bar-ticks;
+                grid-beat-ticks: root.roll-grid-beat-ticks;
                 base-midi-pitch: root.roll-base-pitch;
                 pitch-range-label: root.roll-pitch-range-label;
                 lane-key-labels: root.roll-lane-key-labels;
@@ -3426,6 +3437,7 @@ export component UnifiedLowerDock inherits Rectangle {
                 tool-selected(tool) => { root.tool-selected(tool); }
                 grid-note-picked(index) => { root.roll-grid-note-picked(index); }
                 grid-mode-picked(index) => { root.roll-grid-mode-picked(index); }
+                snap-toggle-requested => { root.roll-snap-toggle(); }
                 note-drag-grab(x, y, lane-top) => { return root.note-drag-grab(x, y, lane-top); }
                 note-drag-move(x, y) => { root.note-drag-move(x, y); }
                 note-drag-release(x, y) => { root.note-drag-release(x, y); }

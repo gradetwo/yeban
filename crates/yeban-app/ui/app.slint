@@ -994,6 +994,12 @@ export component MainWindow inherits Window {
     in-out property <int> roll-grid-note: 4;
     in-out property <int> roll-grid-mode: 0;
     in-out property <int> roll-grid-ticks: 240;
+    // T-FIX-2003530：吸附开关 + 三级网格读数（宿主唯一写者）。
+    in-out property <bool> roll-snap-enabled: true;
+    in-out property <int> roll-grid-step-ticks: 240;
+    in-out property <int> roll-grid-first-tick: 0;
+    in-out property <int> roll-grid-bar-ticks: 3840;
+    in-out property <int> roll-grid-beat-ticks: 960;
     in-out property <string> quantize-swing: "0";
     in-out property <float> roll-scroll-x: 0.0;
     in-out property <int> roll-ticks-per-pixel: 30;
@@ -1626,6 +1632,8 @@ export component MainWindow inherits Window {
     // T-FIX-579：卷帘头网格选择器（音符值 / 修饰）只上抛下标，换算与视图态由宿主落点。
     callback roll-grid-note-picked(int);
     callback roll-grid-mode-picked(int);
+    // T-FIX-2003530：卷帘吸附开关（菜单与网格弹层共用一个入口）。
+    callback roll-snap-toggle();
     callback track-arm-toggle(int);
     callback track-create-audio();
     callback track-create-aux();
@@ -1725,6 +1733,10 @@ export component MainWindow inherits Window {
             MenuSeparator {}
             MenuItem { title: @tr("音符量化 (Quantize 1/16)..."); activated => { root.command-execute("open-quantize"); } }
             MenuItem { title: @tr("音符人性化 (Humanize)..."); activated => { root.command-execute("open-humanize"); } }
+            MenuItem {
+                title: @tr("卷帘吸附") + (root.roll-snap-enabled ? " ✓" : " ✗");
+                activated => { root.roll-snap-toggle(); }
+            }
             MenuItem { title: @tr("鼓机生成 (Drums)..."); activated => { root.command-execute("open-drum-gen"); } }
             MenuItem { title: @tr("音高校正 (OTCP)..."); activated => { root.command-execute("open-otcp"); } }
             MenuSeparator {}
@@ -2871,6 +2883,11 @@ export component MainWindow inherits Window {
                 roll-grid-note: root.roll-grid-note;
                 roll-grid-mode: root.roll-grid-mode;
                 roll-grid-ticks: root.roll-grid-ticks;
+                roll-snap-enabled: root.roll-snap-enabled;
+                roll-grid-step-ticks: root.roll-grid-step-ticks;
+                roll-grid-first-tick: root.roll-grid-first-tick;
+                roll-grid-bar-ticks: root.roll-grid-bar-ticks;
+                roll-grid-beat-ticks: root.roll-grid-beat-ticks;
                 roll-base-pitch: root.roll-base-pitch;
                 roll-pitch-range-label: root.roll-pitch-range-label;
                 roll-lane-key-labels: root.roll-lane-key-labels;
@@ -2980,6 +2997,7 @@ export component MainWindow inherits Window {
                 tool-selected(tool) => { root.tool-selected(tool); }
                 roll-grid-note-picked(index) => { root.roll-grid-note-picked(index); }
                 roll-grid-mode-picked(index) => { root.roll-grid-mode-picked(index); }
+                roll-snap-toggle() => { root.roll-snap-toggle(); }
                 note-drag-grab(x, y, lane-top) => { return root.note-drag-grab(x, y, lane-top); }
                 note-drag-move(x, y) => { root.note-drag-move(x, y); }
                 note-drag-release(x, y) => { root.note-drag-release(x, y); }

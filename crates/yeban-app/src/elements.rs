@@ -1725,6 +1725,13 @@ impl ElementRegistry {
         }
         // T-FIX-579：网格音符值下拉 + 修饰循环（默认 1/16 · 均分）。
         registry.add(
+            "piano-roll-snap-toggle",
+            ElementKind::Button,
+            "console/piano_roll.slint",
+            "卷帘吸附开关",
+            false,
+        );
+        registry.add(
             "piano-roll-grid-note-button",
             ElementKind::Button,
             "console/piano_roll.slint",
