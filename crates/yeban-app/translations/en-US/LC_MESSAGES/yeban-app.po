@@ -3231,3 +3231,96 @@ msgstr "Opening project…"
 
 msgid "Shift 加选 · Ctrl/Cmd 减选"
 msgstr "Shift Add · Ctrl/Cmd Subtract"
+
+msgid "A/B：先存 A 与 B，再对比"
+msgstr "A/B: Save A and B First, Then Compare"
+
+msgid "Songmap A/B 对比摘要"
+msgstr "Songmap A/B Comparison Summary"
+
+msgid "全屏"
+msgstr "Full Screen"
+
+msgid "全屏 / 退出全屏总览面板"
+msgstr "Full Screen / Exit Full Screen Overview Panel"
+
+msgid "刷新总览分析"
+msgstr "Refresh Overview Analysis"
+
+msgid "对比"
+msgstr "Compare"
+
+msgid "当前编排视口"
+msgstr "Current Arrangement Viewport"
+
+msgid "总览"
+msgstr "Overview"
+
+msgid "总览图走带光标"
+msgstr "Overview Playhead Cursor"
+
+msgid "总览（已展开）"
+msgstr "Overview (Expanded)"
+
+msgid "总览（已折叠）"
+msgstr "Overview (Collapsed)"
+
+msgid "悬停小节读数"
+msgstr "Hover Bar Readout"
+
+msgid "情绪"
+msgstr "Mood"
+
+msgid "情绪层开关"
+msgstr "Mood Layer Toggle"
+
+msgid "折叠 / 展开总览面板"
+msgstr "Collapse / Expand Overview Panel"
+
+msgid "拖动缩放编排视口"
+msgstr "Drag to Zoom Arrangement Viewport"
+
+msgid "整曲多层总览图"
+msgstr "Whole-Song Multi-Layer Overview"
+
+msgid "整曲总览图：频率热力图、能量面积与情绪曲线"
+msgstr "Whole-Song Overview: Frequency Heatmap, Energy Area & Mood Curve"
+
+msgid "无数据"
+msgstr "No Data"
+
+msgid "曲风预设"
+msgstr "Style Preset"
+
+msgid "独奏频段行"
+msgstr "Solo Band Row"
+
+msgid "疏密"
+msgstr "Density"
+
+msgid "疏密层开关"
+msgstr "Density Layer Toggle"
+
+msgid "疏密条码与小节标尺"
+msgstr "Density Barcode & Bar Ruler"
+
+msgid "第 {}–{} 小节"
+msgstr "Bars {}–{}"
+
+msgid "能量"
+msgstr "Energy"
+
+msgid "能量层开关"
+msgstr "Energy Layer Toggle"
+
+msgid "退出全屏"
+msgstr "Exit Full Screen"
+
+msgid "预设：{}"
+msgstr "Preset: {}"
+
+msgid "频段"
+msgstr "Band"
+
+msgid "频段层开关"
+msgstr "Band Layer Toggle"

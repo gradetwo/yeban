@@ -3231,3 +3231,96 @@ msgstr "Abrindo o projeto…"
 
 msgid "Shift 加选 · Ctrl/Cmd 减选"
 msgstr "Shift Adicionar · Ctrl/Cmd Remover"
+
+msgid "A/B：先存 A 与 B，再对比"
+msgstr "A/B: salve A e B primeiro e depois compare"
+
+msgid "Songmap A/B 对比摘要"
+msgstr "Resumo da comparação A/B do Songmap"
+
+msgid "全屏"
+msgstr "Tela cheia"
+
+msgid "全屏 / 退出全屏总览面板"
+msgstr "Painel de visão geral em tela cheia / sair da tela cheia"
+
+msgid "刷新总览分析"
+msgstr "Atualizar a análise da visão geral"
+
+msgid "对比"
+msgstr "Comparar"
+
+msgid "当前编排视口"
+msgstr "Viewport atual do arranjo"
+
+msgid "总览"
+msgstr "Visão geral"
+
+msgid "总览图走带光标"
+msgstr "Cursor do cabeçote de reprodução da visão geral"
+
+msgid "总览（已展开）"
+msgstr "Visão geral (expandida)"
+
+msgid "总览（已折叠）"
+msgstr "Visão geral (recolhida)"
+
+msgid "悬停小节读数"
+msgstr "Leitura de compasso ao passar o cursor"
+
+msgid "情绪"
+msgstr "Humor"
+
+msgid "情绪层开关"
+msgstr "Interruptor da camada de humor"
+
+msgid "折叠 / 展开总览面板"
+msgstr "Recolher / expandir o painel de visão geral"
+
+msgid "拖动缩放编排视口"
+msgstr "Arrastar para ampliar o viewport do arranjo"
+
+msgid "整曲多层总览图"
+msgstr "Visão geral multicamada da música inteira"
+
+msgid "整曲总览图：频率热力图、能量面积与情绪曲线"
+msgstr "Visão geral da música inteira: mapa de calor de frequências, área de energia e curva de humor"
+
+msgid "无数据"
+msgstr "Sem dados"
+
+msgid "曲风预设"
+msgstr "Preset de estilo"
+
+msgid "独奏频段行"
+msgstr "Linha de banda em solo"
+
+msgid "疏密"
+msgstr "Densidade"
+
+msgid "疏密层开关"
+msgstr "Interruptor da camada de densidade"
+
+msgid "疏密条码与小节标尺"
+msgstr "Código de barras de densidade e régua de compassos"
+
+msgid "第 {}–{} 小节"
+msgstr "Compassos {}–{}"
+
+msgid "能量"
+msgstr "Energia"
+
+msgid "能量层开关"
+msgstr "Interruptor da camada de energia"
+
+msgid "退出全屏"
+msgstr "Sair da tela cheia"
+
+msgid "预设：{}"
+msgstr "Preset: {}"
+
+msgid "频段"
+msgstr "Banda"
+
+msgid "频段层开关"
+msgstr "Interruptor da camada de banda"

@@ -3231,3 +3231,96 @@ msgstr "Projekt wird geöffnet…"
 
 msgid "Shift 加选 · Ctrl/Cmd 减选"
 msgstr "Shift hinzufügen · Ctrl/Cmd abziehen"
+
+msgid "A/B：先存 A 与 B，再对比"
+msgstr "A/B: Erst A und B speichern, dann vergleichen"
+
+msgid "Songmap A/B 对比摘要"
+msgstr "Songmap-A/B-Vergleichszusammenfassung"
+
+msgid "全屏"
+msgstr "Vollbild"
+
+msgid "全屏 / 退出全屏总览面板"
+msgstr "Übersichts-Panel: Vollbild / Vollbild beenden"
+
+msgid "刷新总览分析"
+msgstr "Übersicht-Analyse aktualisieren"
+
+msgid "对比"
+msgstr "Vergleichen"
+
+msgid "当前编排视口"
+msgstr "Aktueller Arrangement-Viewport"
+
+msgid "总览"
+msgstr "Übersicht"
+
+msgid "总览图走带光标"
+msgstr "Übersichts-Abspielpositions-Cursor"
+
+msgid "总览（已展开）"
+msgstr "Übersicht (ausgeklappt)"
+
+msgid "总览（已折叠）"
+msgstr "Übersicht (eingeklappt)"
+
+msgid "悬停小节读数"
+msgstr "Taktanzeige beim Darüberfahren"
+
+msgid "情绪"
+msgstr "Stimmung"
+
+msgid "情绪层开关"
+msgstr "Stimmungs-Ebenen-Schalter"
+
+msgid "折叠 / 展开总览面板"
+msgstr "Übersichts-Panel ein-/ausklappen"
+
+msgid "拖动缩放编排视口"
+msgstr "Arrangement-Viewport per Ziehen zoomen"
+
+msgid "整曲多层总览图"
+msgstr "Mehrschichtige Gesamtübersicht"
+
+msgid "整曲总览图：频率热力图、能量面积与情绪曲线"
+msgstr "Gesamtübersicht: Frequenz-Heatmap, Energiefläche und Stimmungskurve"
+
+msgid "无数据"
+msgstr "Keine Daten"
+
+msgid "曲风预设"
+msgstr "Stil-Preset"
+
+msgid "独奏频段行"
+msgstr "Solo-Band-Zeile"
+
+msgid "疏密"
+msgstr "Dichte"
+
+msgid "疏密层开关"
+msgstr "Dichte-Ebenen-Schalter"
+
+msgid "疏密条码与小节标尺"
+msgstr "Dichte-Barcode und Taktlineal"
+
+msgid "第 {}–{} 小节"
+msgstr "Takte {}–{}"
+
+msgid "能量"
+msgstr "Energie"
+
+msgid "能量层开关"
+msgstr "Energie-Ebenen-Schalter"
+
+msgid "退出全屏"
+msgstr "Vollbild beenden"
+
+msgid "预设：{}"
+msgstr "Preset: {}"
+
+msgid "频段"
+msgstr "Frequenzband"
+
+msgid "频段层开关"
+msgstr "Frequenzband-Ebenen-Schalter"

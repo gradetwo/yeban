@@ -3231,3 +3231,96 @@ msgstr "プロジェクトを開いています…"
 
 msgid "Shift 加选 · Ctrl/Cmd 减选"
 msgstr "Shift 追加 · Ctrl/Cmd 減算"
+
+msgid "A/B：先存 A 与 B，再对比"
+msgstr "A/B：まず A と B を保存してから比較"
+
+msgid "Songmap A/B 对比摘要"
+msgstr "Songmap A/B 比較サマリー"
+
+msgid "全屏"
+msgstr "全画面"
+
+msgid "全屏 / 退出全屏总览面板"
+msgstr "概要パネルを全画面表示／全画面を終了"
+
+msgid "刷新总览分析"
+msgstr "概要分析を更新"
+
+msgid "对比"
+msgstr "比較"
+
+msgid "当前编排视口"
+msgstr "現在の編曲ビューポート"
+
+msgid "总览"
+msgstr "概要"
+
+msgid "总览图走带光标"
+msgstr "概要図再生ヘッドカーソル"
+
+msgid "总览（已展开）"
+msgstr "概要（展開済み）"
+
+msgid "总览（已折叠）"
+msgstr "概要（折りたたみ済み）"
+
+msgid "悬停小节读数"
+msgstr "ホバー小節読み取り"
+
+msgid "情绪"
+msgstr "ムード"
+
+msgid "情绪层开关"
+msgstr "ムードレイヤー切り替え"
+
+msgid "折叠 / 展开总览面板"
+msgstr "概要パネルを折りたたむ／展開"
+
+msgid "拖动缩放编排视口"
+msgstr "ドラッグして編曲ビューポートをズーム"
+
+msgid "整曲多层总览图"
+msgstr "曲全体の多層概要図"
+
+msgid "整曲总览图：频率热力图、能量面积与情绪曲线"
+msgstr "曲全体の概要図：周波数ヒートマップ、エネルギー面積とムードカーブ"
+
+msgid "无数据"
+msgstr "データなし"
+
+msgid "曲风预设"
+msgstr "スタイルプリセット"
+
+msgid "独奏频段行"
+msgstr "ソロバンド行"
+
+msgid "疏密"
+msgstr "密度"
+
+msgid "疏密层开关"
+msgstr "密度レイヤー切り替え"
+
+msgid "疏密条码与小节标尺"
+msgstr "密度バーコードと小節ルーラー"
+
+msgid "第 {}–{} 小节"
+msgstr "第 {}–{} 小節"
+
+msgid "能量"
+msgstr "エネルギー"
+
+msgid "能量层开关"
+msgstr "エネルギーレイヤー切り替え"
+
+msgid "退出全屏"
+msgstr "全画面を終了"
+
+msgid "预设：{}"
+msgstr "プリセット：{}"
+
+msgid "频段"
+msgstr "バンド"
+
+msgid "频段层开关"
+msgstr "バンドレイヤー切り替え"

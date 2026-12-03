@@ -3231,3 +3231,96 @@ msgstr "Ouverture du projet…"
 
 msgid "Shift 加选 · Ctrl/Cmd 减选"
 msgstr "Maj Ajouter · Ctrl/Cmd Retirer"
+
+msgid "A/B：先存 A 与 B，再对比"
+msgstr "A/B : enregistre d’abord A et B, puis compare"
+
+msgid "Songmap A/B 对比摘要"
+msgstr "Résumé de la comparaison A/B Songmap"
+
+msgid "全屏"
+msgstr "Plein écran"
+
+msgid "全屏 / 退出全屏总览面板"
+msgstr "Panneau d’aperçu en plein écran / quitter le plein écran"
+
+msgid "刷新总览分析"
+msgstr "Rafraîchir l’analyse de l’aperçu"
+
+msgid "对比"
+msgstr "Comparer"
+
+msgid "当前编排视口"
+msgstr "Viewport actuel de l’arrangement"
+
+msgid "总览"
+msgstr "Vue d’ensemble"
+
+msgid "总览图走带光标"
+msgstr "Curseur de lecture de l’aperçu"
+
+msgid "总览（已展开）"
+msgstr "Vue d’ensemble (dépliée)"
+
+msgid "总览（已折叠）"
+msgstr "Vue d’ensemble (repliée)"
+
+msgid "悬停小节读数"
+msgstr "Lecture de mesure au survol"
+
+msgid "情绪"
+msgstr "Humeur"
+
+msgid "情绪层开关"
+msgstr "Interrupteur de calque d’humeur"
+
+msgid "折叠 / 展开总览面板"
+msgstr "Replier / déplier le panneau d’aperçu"
+
+msgid "拖动缩放编排视口"
+msgstr "Glisser pour zoomer le viewport de l’arrangement"
+
+msgid "整曲多层总览图"
+msgstr "Aperçu multicouche de tout le morceau"
+
+msgid "整曲总览图：频率热力图、能量面积与情绪曲线"
+msgstr "Aperçu de tout le morceau : carte thermique des fréquences, aire d’énergie et courbe d’humeur"
+
+msgid "无数据"
+msgstr "Aucune donnée"
+
+msgid "曲风预设"
+msgstr "Preset de style"
+
+msgid "独奏频段行"
+msgstr "Ligne de bande en solo"
+
+msgid "疏密"
+msgstr "Densité"
+
+msgid "疏密层开关"
+msgstr "Interrupteur de calque de densité"
+
+msgid "疏密条码与小节标尺"
+msgstr "Code-barres de densité et règle des mesures"
+
+msgid "第 {}–{} 小节"
+msgstr "Mesures {}–{}"
+
+msgid "能量"
+msgstr "Énergie"
+
+msgid "能量层开关"
+msgstr "Interrupteur de calque d’énergie"
+
+msgid "退出全屏"
+msgstr "Quitter le plein écran"
+
+msgid "预设：{}"
+msgstr "Preset : {}"
+
+msgid "频段"
+msgstr "Bande"
+
+msgid "频段层开关"
+msgstr "Interrupteur de calque de bande"
