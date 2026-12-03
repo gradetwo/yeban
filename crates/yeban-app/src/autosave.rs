@@ -14,35 +14,102 @@ pub const MIN_INTERVAL_SECS: u64 = 5;
 pub const MAX_INTERVAL_SECS: u64 = 3600;
 /// 间隔配置环境变量（显式覆盖，非法值响亮告警后回落默认）。
 pub const INTERVAL_ENV: &str = "YEBAN_AUTOSAVE_INTERVAL_SECS";
+/// 间隔配置的兼容名（早期文档/Issue 用名，不带 `_SECS`）。
+///
+/// 保留它是因为用户已经把 `YEBAN_AUTOSAVE_INTERVAL` 写进启动脚本；只认一个名字
+/// 会让“设了但没生效”重新变成静默失败。两个都设置且不一致时也会进告警。
+pub const INTERVAL_ENV_ALIAS: &str = "YEBAN_AUTOSAVE_INTERVAL";
 /// 草稿扩展名：与正式 `.yeban` 明确区分，绝不覆盖正式工程。
 pub const DRAFT_EXT: &str = "yeban.autosave";
 /// 隔离残缺草稿时追加的扩展名。
 pub const CORRUPT_EXT: &str = "corrupt";
 
+/// 一次间隔解析的结果：实际秒数 + 可供界面显示的拒绝/兼容告警。
+///
+/// `notice = None` 表示配置合法或未设置；`Some` 表示本次运行用的**不是**用户
+/// 原样给的数值（钳位/回落/冲突），调用方必须把它写进可见区，而不是只写 stderr。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IntervalSetting {
+    /// 本次运行实际使用的间隔秒数。
+    pub secs: u64,
+    /// 面向用户的告警（已包含原始值、原因、实际生效值）。
+    pub notice: Option<String>,
+}
+
 /// 读取自动保存间隔（秒）。
 ///
 /// 未设置 ⇒ 60；越界 ⇒ 钳到 `[5, 3600]`；不可解析 ⇒ 响亮 `eprintln!` 后回落 60。
-/// 非法值绝不静默吞掉。
+/// 非法值绝不静默吞掉。⚠️ 本函数只返回秒数；GUI 必须用 [`interval_setting`] 拿
+/// 同一份告警并写进提示条/模块回执行，否则用户仍然只会在终端里看到原因。
 #[must_use]
 pub fn interval_secs() -> u64 {
-    let Ok(raw) = std::env::var(INTERVAL_ENV) else {
-        return DEFAULT_INTERVAL_SECS;
-    };
+    interval_setting().secs
+}
+
+/// 读取自动保存间隔，并保留“为什么不是配置值”的可见告警。
+///
+/// 这是宿主的正式入口：`notice` 非空时必须交给界面（提示条 + 模块回执行）。
+#[must_use]
+pub fn interval_setting() -> IntervalSetting {
+    let setting = interval_setting_from(|name| std::env::var(name).ok());
+    if let Some(notice) = &setting.notice {
+        eprintln!("[autosave] {notice}");
+    }
+    setting
+}
+
+/// 把“两个环境变量名 + 原始文本”解析成实际间隔和告警；不读写进程环境，便于判据。
+fn interval_setting_from<F>(lookup: F) -> IntervalSetting
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let primary = lookup(INTERVAL_ENV);
+    let alias = lookup(INTERVAL_ENV_ALIAS);
+    match (primary, alias) {
+        (None, None) => IntervalSetting {
+            secs: DEFAULT_INTERVAL_SECS,
+            notice: None,
+        },
+        (Some(raw), None) => parse_interval(INTERVAL_ENV, &raw),
+        (None, Some(raw)) => parse_interval(INTERVAL_ENV_ALIAS, &raw),
+        (Some(primary), Some(alias)) if primary.trim() == alias.trim() => {
+            parse_interval(INTERVAL_ENV, &primary)
+        }
+        (Some(primary), Some(alias)) => {
+            let mut setting = parse_interval(INTERVAL_ENV, &primary);
+            let conflict = format!(
+                "{INTERVAL_ENV}={primary:?} 与 {INTERVAL_ENV_ALIAS}={alias:?} 同时设置且不一致，已采用 {INTERVAL_ENV}"
+            );
+            setting.notice = Some(match setting.notice.take() {
+                Some(notice) => format!("{notice}；{conflict}"),
+                None => conflict,
+            });
+            setting
+        }
+    }
+}
+
+fn parse_interval(source: &str, raw: &str) -> IntervalSetting {
     match raw.trim().parse::<u64>() {
-        Ok(value) if (MIN_INTERVAL_SECS..=MAX_INTERVAL_SECS).contains(&value) => value,
+        Ok(value) if (MIN_INTERVAL_SECS..=MAX_INTERVAL_SECS).contains(&value) => IntervalSetting {
+            secs: value,
+            notice: None,
+        },
         Ok(value) => {
             let clamped = value.clamp(MIN_INTERVAL_SECS, MAX_INTERVAL_SECS);
-            eprintln!(
-                "[autosave] {INTERVAL_ENV}={value} 超出 [{MIN_INTERVAL_SECS}, {MAX_INTERVAL_SECS}]，钳到 {clamped}"
-            );
-            clamped
+            IntervalSetting {
+                secs: clamped,
+                notice: Some(format!(
+                    "{source}={value} 超出 [{MIN_INTERVAL_SECS}, {MAX_INTERVAL_SECS}]，已钳到 {clamped} 秒；本次运行自动保存按 {clamped} 秒执行"
+                )),
+            }
         }
-        Err(error) => {
-            eprintln!(
-                "[autosave] {INTERVAL_ENV}={raw:?} 不是合法整数（{error}），回落 {DEFAULT_INTERVAL_SECS} 秒"
-            );
-            DEFAULT_INTERVAL_SECS
-        }
+        Err(error) => IntervalSetting {
+            secs: DEFAULT_INTERVAL_SECS,
+            notice: Some(format!(
+                "{source}={raw:?} 不是合法整数（{error}），已回落 {DEFAULT_INTERVAL_SECS} 秒；本次运行自动保存按 {DEFAULT_INTERVAL_SECS} 秒执行"
+            )),
+        },
     }
 }
 
@@ -310,6 +377,78 @@ mod tests {
         assert_eq!(DEFAULT_INTERVAL_SECS, 60);
         const { assert!(MIN_INTERVAL_SECS <= DEFAULT_INTERVAL_SECS) };
         const { assert!(DEFAULT_INTERVAL_SECS <= MAX_INTERVAL_SECS) };
+    }
+
+    fn setting_from(pairs: &[(&str, &str)]) -> IntervalSetting {
+        interval_setting_from(|name| {
+            pairs
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| (*value).to_owned())
+        })
+    }
+
+    #[test]
+    fn valid_or_unset_interval_has_no_notice() {
+        let unset = setting_from(&[]);
+        assert_eq!(unset.secs, DEFAULT_INTERVAL_SECS);
+        assert_eq!(unset.notice, None);
+
+        let valid = setting_from(&[(INTERVAL_ENV, "15")]);
+        assert_eq!(valid.secs, 15);
+        assert_eq!(valid.notice, None);
+    }
+
+    #[test]
+    fn invalid_interval_returns_fallback_with_visible_notice() {
+        let setting = setting_from(&[(INTERVAL_ENV, "loud")]);
+        assert_eq!(setting.secs, DEFAULT_INTERVAL_SECS);
+        let notice = setting.notice.expect("非法值必须带告警");
+        assert!(notice.contains("不是合法整数"), "{notice}");
+        assert!(notice.contains("已回落 60 秒"), "{notice}");
+        assert!(notice.contains("本次运行自动保存按 60 秒执行"), "{notice}");
+    }
+
+    #[test]
+    fn out_of_range_interval_clamps_with_visible_notice() {
+        let too_small = setting_from(&[(INTERVAL_ENV, "0")]);
+        assert_eq!(too_small.secs, MIN_INTERVAL_SECS);
+        let notice = too_small.notice.expect("越界必须带告警");
+        assert!(notice.contains("超出 [5, 3600]"), "{notice}");
+
+        let too_large = setting_from(&[(INTERVAL_ENV, "99999")]);
+        assert_eq!(too_large.secs, MAX_INTERVAL_SECS);
+        assert!(
+            too_large
+                .notice
+                .expect("越界必须带告警")
+                .contains("已钳到 3600 秒")
+        );
+    }
+
+    #[test]
+    fn issue_named_alias_is_read_and_invalid_alias_is_loud() {
+        let alias = setting_from(&[(INTERVAL_ENV_ALIAS, "20")]);
+        assert_eq!(alias.secs, 20);
+        assert_eq!(alias.notice, None);
+
+        let bad_alias = setting_from(&[(INTERVAL_ENV_ALIAS, "twenty")]);
+        assert_eq!(bad_alias.secs, DEFAULT_INTERVAL_SECS);
+        let notice = bad_alias.notice.expect("别名的非法值也必须带告警");
+        assert!(notice.contains(INTERVAL_ENV_ALIAS), "{notice}");
+        assert!(notice.contains("不是合法整数"), "{notice}");
+    }
+
+    #[test]
+    fn conflicting_interval_names_are_loud_but_primary_wins() {
+        let conflict = setting_from(&[(INTERVAL_ENV, "20"), (INTERVAL_ENV_ALIAS, "15")]);
+        assert_eq!(conflict.secs, 20);
+        let notice = conflict.notice.expect("两个名字冲突必须带告警");
+        assert!(notice.contains("同时设置且不一致"), "{notice}");
+        assert!(
+            notice.contains("已采用 YEBAN_AUTOSAVE_INTERVAL_SECS"),
+            "{notice}"
+        );
     }
 
     #[test]

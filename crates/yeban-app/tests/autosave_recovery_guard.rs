@@ -126,6 +126,34 @@ fn sidecar_cleanup_failure_is_visible_not_swallowed() {
 }
 
 #[test]
+fn invalid_interval_is_visible_in_ui_not_only_stderr() {
+    assert!(
+        AUTOSAVE.contains("pub struct IntervalSetting"),
+        "间隔解析必须把拒绝原因作为结构化读数返回"
+    );
+    assert!(
+        AUTOSAVE.contains("pub fn interval_setting()"),
+        "缺少带告警的间隔配置入口"
+    );
+    assert!(
+        HOST.contains("crate::autosave::interval_setting()"),
+        "宿主必须读取带告警的间隔配置"
+    );
+    assert!(
+        HOST.contains("if let Some(notice) = interval.notice.as_deref()"),
+        "宿主必须把非法间隔告警交给界面"
+    );
+    assert!(
+        HOST.contains("report_notice(ui, notice, true);"),
+        "非法间隔必须进提示条/模块回执行，不能只 eprintln"
+    );
+    assert!(
+        HOST.contains("std::time::Duration::from_secs(interval.secs)"),
+        "定时器必须用同一份已告警的回落间隔"
+    );
+}
+
+#[test]
 fn recovery_prompt_and_production_wiring() {
     assert!(LIB.contains("pub mod autosave;"), "模块未注册");
     assert!(

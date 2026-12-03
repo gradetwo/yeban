@@ -3445,6 +3445,13 @@ pub fn wire_autosave_and_recovery(
     // 扫描本身抽成 [`publish_recovery_scan`] —— 打开另一个工程时要按新目录**重扫**，
     // ⛔ 不能只扫装配期那一个目录（旧目录的草稿会被当成当前工程的恢复候选）。
     crate::autosave::set_current_target(Some(project_path.clone()));
+    // T-FIX-2003140：非法/冲突的间隔配置不能只写 stderr。先解析成同一份
+    // “实际秒数 + 告警”，告警立即进提示条与模块回执行；定时器再吃同一份秒数，
+    // 避免界面说一套、定时器跑另一套。
+    let interval = crate::autosave::interval_setting();
+    if let Some(notice) = interval.notice.as_deref() {
+        report_notice(ui, notice, true);
+    }
     publish_recovery_scan(ui, &project_path);
 
     {
@@ -3570,7 +3577,7 @@ pub fn wire_autosave_and_recovery(
     let timer = slint::Timer::default();
     timer.start(
         slint::TimerMode::Repeated,
-        std::time::Duration::from_secs(crate::autosave::interval_secs()),
+        std::time::Duration::from_secs(interval.secs),
         move || {
             let Some(ui) = weak.upgrade() else { return };
             // ⭐ T-FIX-2003154：录音中**不写草稿** —— 与 `.recover` 旁挂
