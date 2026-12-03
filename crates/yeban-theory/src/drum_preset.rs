@@ -4376,7 +4376,6 @@ pub fn lane_chain_generation_violations(preset: &DrumStylePreset) -> Vec<String>
 /// 出厂风格的嵌入源（id 与文件一一对应；条数不写死在注释里 ——
 /// 由判据 `factory_sources_match_the_drum_styles_directory` 与目录当场对账）。
 const FACTORY_SOURCES: [(&str, &str); 24] = [
-const FACTORY_SOURCES: [(&str, &str); 24] = [
     ("trap", include_str!("../drum_styles/trap.json")),
     ("drill", include_str!("../drum_styles/drill.json")),
     ("phonk", include_str!("../drum_styles/phonk.json")),
@@ -5438,16 +5437,13 @@ mod tests {
         }
         assert_eq!(
             electronic, 18,
-            "电子族出厂风格数（T-FIX-1450 加 melodic-techno，T-FIX-2002073 加 amapiano，T-FIX-2002037 加 pluggnb，T-FIX-1456 加 city-pop，第二批加 afro-house/kpop/guofeng-pop，T-FIX-2004838 加 rage，T-FIX-2004840 加 tech-house）"
-            electronic, 18,
-            "电子族出厂风格数（T-FIX-1450 加 melodic-techno，T-FIX-2002073 加 amapiano，T-FIX-2002037 加 pluggnb，T-FIX-1456 加 city-pop，第二批加 afro-house/kpop/guofeng-pop）"
+            "电子族出厂风格数（T-FIX-1450 加 melodic-techno，T-FIX-2002073 加 amapiano，T-FIX-2002037 加 pluggnb，T-FIX-1456 加 city-pop，第二批加 afro-house/kpop/guofeng-pop，T-FIX-2004838 加 rage，T-FIX-2004840 加 tech-house，T-FIX-2004836 加 speed-garage）"
         );
     }
 
     #[test]
     fn factory_styles_parse_and_only_hiphop_carries_layers() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 24);
         assert_eq!(styles.len(), 24);
         for style in &styles {
             let mut layered: Vec<(&str, u8, u8)> = Vec::new();
@@ -5545,7 +5541,6 @@ mod tests {
     fn factory_styles_all_carry_individually_tuned_fx() {
         let styles = factory_drum_styles().expect("factory presets parse");
         assert_eq!(styles.len(), 24);
-        assert_eq!(styles.len(), 24);
         let mut signatures = std::collections::BTreeSet::new();
         for style in &styles {
             let fx = style
@@ -5633,7 +5628,6 @@ mod tests {
     #[test]
     fn every_factory_preset_hit_has_a_voice() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 24);
         assert_eq!(styles.len(), 24);
         for style in &styles {
             let uncovered = uncovered_pattern_keys(style);
@@ -6881,7 +6875,6 @@ mod tests {
         // 出厂 22 风格全部可解析（T-FIX-1450 加 melodic-techno；鼓机第三批 T-FIX-2002037 加 pluggnb、T-FIX-1456 加 city-pop；此前 afro-house/kpop/guofeng-pop 已入表）；
         // 只有 edm 写了自动化段，其余 20 份空表（生成逐位不变的格式侧钉子）。
         let styles = factory_drum_styles().expect("factory styles parse");
-        assert_eq!(styles.len(), 24);
         assert_eq!(styles.len(), 24);
         for preset in &styles {
             if preset.id == "edm" {
