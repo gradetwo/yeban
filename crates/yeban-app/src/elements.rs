@@ -2819,6 +2819,7 @@ impl ElementRegistry {
             "macro-panel",
             ElementKind::Region,
             "dialogs/macro_panel.slint",
+            "dialogs/mcp_status_panel.slint",
             "宏面板",
             false,
         );
@@ -5031,7 +5032,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 /// `console/asset_pool_panel.slint`（15 号）是**任务单 `#133`** 加的素材池面板：
 /// 独立组件（住在 `MixerConsole` 里，Tab 1 才可见）⇒ 默认帧像素不变。它与上面
 /// 那一族同一条纪律：UI 加一个文件就必须在清单里显式改。
-pub const SLINT_MANIFEST: [&str; 47] = [
+pub const SLINT_MANIFEST: [&str; 48] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -5073,6 +5074,7 @@ pub const SLINT_MANIFEST: [&str; 47] = [
     "dialogs/confirm_dialog_button.slint",
     // 宏面板（`[UI-NOTE-004]` 的宏轨那一格）：右侧抽屉，默认关闭 ⇒ 金帧不变。
     "dialogs/macro_panel.slint",
+    "dialogs/mcp_status_panel.slint",
     // 工程模板两框（`line/project-templates`）：隐藏模态，默认关闭 ⇒ 金帧不变。
     "dialogs/save_as_template.slint",
     "dialogs/template_chooser.slint",

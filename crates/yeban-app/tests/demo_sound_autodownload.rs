@@ -271,16 +271,13 @@ fn wiring_is_complete_and_has_red_contrast() {
     let missing = missing_wiring(&src);
     assert!(missing.is_empty(), "音源补装接线不全: {missing:?}");
 
-    // demo 打开只允许经由预检（内置与文件型两个分支都走它）。
+    // demo 打开只允许经由预检。内置 demo 已移除（T-FIX-2005045），
+    // 现只剩文件型 demo 一个分支。
     let host = &src[0].1;
-    assert!(
-        host.contains("open_demo_with_sound_precheck(\n                                &ui,"),
-        "内置 demo 分支必须走预检"
-    );
     let precheck_calls = host.matches("open_demo_with_sound_precheck(").count();
     assert_eq!(
-        precheck_calls, 3,
-        "预检必须有定义 + 两个 demo 分支各一次，实际 {precheck_calls} 次"
+        precheck_calls, 2,
+        "预检必须有定义 + 文件型 demo 分支一次，实际 {precheck_calls} 次"
     );
 
     // 红对照：摘掉 cancel 回调后判据必须点名它。
