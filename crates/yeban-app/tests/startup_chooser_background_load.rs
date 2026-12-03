@@ -293,3 +293,132 @@ fn startup_chooser_three_open_paths_are_background_and_cancellable() {
     );
     assert!(ui.get_startup_chooser_open(), "取消后选择器仍应留在原地");
 }
+
+/// T-FIX-952：文件型 demo 必须在**后台**读盘 / 解容器，点击后先有可见
+/// 在途态；成功后走未命名副本、不写最近清单。
+#[test]
+fn file_demo_open_is_background_and_visible_before_the_worker() {
+    let _env_guard = ENV_LOCK.lock().expect("ENV_LOCK");
+    let scratch = Scratch::new();
+    let _settings = SettingsEnv::set(&scratch.dir.join("settings.json"));
+    let demos = scratch.dir.join("demos");
+    std::fs::create_dir_all(&demos).expect("建演示目录");
+    let demo_path = demos.join("large-demo.yeban");
+    write_large_container(&demos, "large-demo.yeban");
+    let demo_before = std::fs::read(&demo_path).expect("读 demo 源字节");
+
+    let previous_demos = std::env::var_os(yeban_app::startup_chooser::DEMOS_DIR_ENV);
+    // SAFETY: 调用方持有 ENV_LOCK，且本测试二进制内没有别的线程读该变量。
+    unsafe {
+        std::env::set_var(yeban_app::startup_chooser::DEMOS_DIR_ENV, demos.as_os_str());
+    }
+    struct DemosEnv(Option<OsString>);
+    impl Drop for DemosEnv {
+        fn drop(&mut self) {
+            // SAFETY: 守卫在 ENV_LOCK 释放前析构。
+            unsafe {
+                match &self.0 {
+                    Some(value) => {
+                        std::env::set_var(yeban_app::startup_chooser::DEMOS_DIR_ENV, value)
+                    }
+                    None => std::env::remove_var(yeban_app::startup_chooser::DEMOS_DIR_ENV),
+                }
+            }
+        }
+    }
+    let _demos = DemosEnv(previous_demos);
+
+    let placeholder = yeban_model::samples::filled_project();
+    let (tier1, ui) = window(&placeholder);
+    let port = Rc::new(UndoPort::new(
+        UndoSession::open(
+            "<startup-demo-bg>",
+            "yeban-app",
+            placeholder.clone(),
+            NOW_MS,
+        )
+        .expect("撤销会话必须能打开"),
+    ));
+    let concrete = runtime(&port);
+    let titled: Rc<dyn host::OpenProjectRuntime> = concrete.clone();
+    let picker = ScriptedPicker::answering_open(scratch.dir.join("unused.yeban"));
+    let picker_trait: Rc<dyn FilePicker> = picker;
+    let roots = TemplateRoots {
+        factory: scratch.dir.join("factory"),
+        user: scratch.dir.join("user"),
+    };
+    let load = host::wire_startup_chooser(
+        &ui,
+        picker_trait,
+        titled,
+        concrete,
+        roots,
+        NewProjectDetails::from_project(&placeholder),
+    );
+    ui.set_startup_chooser_open(true);
+
+    // 演示扫描在工作线程；判据用生产同一个排空函数推进到列表就绪。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+    while std::time::Instant::now() < deadline {
+        host::poll_startup_demo_scan_for_test(&ui);
+        ui.invoke_startup_category_selected(2);
+        if ui
+            .get_startup_rows()
+            .iter()
+            .any(|row| row.kind == 2 && row.entry_index >= 0)
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let demo_index = ui
+        .get_startup_rows()
+        .iter()
+        .find(|row| row.kind == 2 && row.entry_index >= 0)
+        .map(|row| row.entry_index)
+        .expect("演示分类必须有本地文件 demo 行");
+    let before = fingerprint(&port);
+    ui.invoke_startup_entry_activated(demo_index);
+
+    assert!(load.is_in_flight(), "大 demo 必须慢到能观测到后台加载在飞");
+    assert!(
+        ui.get_startup_open_loading(),
+        "点击 demo 后必须立刻摆出可见的加载条"
+    );
+    assert!(
+        ui.get_startup_open_status().contains('%') || ui.get_startup_open_status().contains("读取"),
+        "加载条必须有阶段 / 进度文本，实际 `{}`",
+        ui.get_startup_open_status()
+    );
+    assert!(load.wait(), "demo 加载必须能在后台跑完");
+    let thread = load
+        .progress()
+        .load_thread
+        .expect("阶段回调必须记下读盘线程");
+    assert_ne!(
+        thread,
+        std::thread::current().id(),
+        "demo 读盘 / 解码不得跑在 UI 线程上"
+    );
+    assert!(load.apply(&ui), "demo 结果必须能排空");
+    assert!(!ui.get_startup_open_loading(), "排空后加载条必须收起");
+    assert!(
+        !ui.get_startup_chooser_open(),
+        "demo 打开成功后选择器必须关"
+    );
+    assert!(
+        ui.get_module_status().contains("via=demo"),
+        "回执必须写 via=demo：{}",
+        ui.get_module_status()
+    );
+    // 未命名副本会换成 demo 的 10 万音符工程；取消/失败分支的"当前工程一位
+    // 不动"由通用后台判据钉住，这里只钉成功换入与不回写最近。
+    assert_ne!(fingerprint(&port), before, "demo 必须真的换入当前工程");
+    assert_eq!(
+        std::fs::read(&demo_path).expect("再读 demo 源字节"),
+        demo_before,
+        "打开 demo 不得回写源文件"
+    );
+
+    let _ = tier1;
+}
