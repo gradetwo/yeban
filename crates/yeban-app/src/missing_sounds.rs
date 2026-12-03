@@ -741,6 +741,140 @@ mod tests {
         assert_eq!(infer_kind("Track 02", "samples/zz.sfz"), Kind::Other);
     }
 
+    /// ⭐ **T-FIX-577**：仓库里有 SFZ 元数据但 `sample=` 字节缺失 ⇒ 不算已装；
+    /// `collect` 必须把该轨报成缺失，补齐样本后同一轨自动消失。
+    #[test]
+    fn sfz_without_sample_bytes_is_missing_and_not_installed() {
+        struct Fixture(std::path::PathBuf);
+        impl Drop for Fixture {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = Fixture(std::env::temp_dir().join(format!(
+            "yeban-missing-samples-{}-{}",
+            std::process::id(),
+            yeban_model::EntityId::new().to_canonical_string()
+        )));
+        let pack_dir = dir.0.join("assets/samples/pkg");
+        std::fs::create_dir_all(&pack_dir).expect("建夹具目录");
+        let sfz = pack_dir.join("pkg.sfz");
+        std::fs::write(
+            &sfz,
+            "<region> sample=missing.wav key=60 pitch_keycenter=60\n",
+        )
+        .expect("写夹具 SFZ");
+
+        let mut sound = sample_sound("pkg", "Pkg");
+        sound.sfz = "pkg.sfz".to_owned();
+        let roots = SfzRoots {
+            project_dir: Some(&dir.0),
+            library_root: None,
+            cwd: None,
+        };
+        let (path, installed) =
+            candidate_path(&sound, &dir.0, roots).expect("SFZ 元数据本身能解析");
+        assert_eq!(path, "assets/samples/pkg/pkg.sfz");
+        assert!(!installed, "样本字节缺失时不许判已装");
+
+        // 同一个 SFZ 绑到一条轨上 ⇒ 必须进缺失列表。
+        let master = yeban_model::EntityId::new();
+        let track_id = yeban_model::EntityId::new();
+        let mut project = yeban_model::YebanProjectV1 {
+            master_bus_track_id: master,
+            ..yeban_model::YebanProjectV1::default()
+        };
+        project.tracks.insert(
+            master,
+            yeban_model::TrackV3 {
+                id: master,
+                name: "Master".to_owned(),
+                kind: yeban_model::TrackKind::Master,
+                ..yeban_model::TrackV3::default()
+            },
+        );
+        project.tracks.insert(
+            track_id,
+            yeban_model::TrackV3 {
+                id: track_id,
+                name: "大提琴".to_owned(),
+                kind: yeban_model::TrackKind::Midi,
+                sampler: Some(yeban_model::SamplerBinding {
+                    note_octave_override: None,
+                    path: "assets/samples/pkg/pkg.sfz".to_owned(),
+                }),
+                ..yeban_model::TrackV3::default()
+            },
+        );
+        let missing = collect(&project, Some(&dir.0));
+        assert_eq!(missing.len(), 1, "SFZ 在、样本缺 ⇒ 必须报缺失");
+        assert_eq!(missing[0].track_name, "大提琴");
+
+        // 补齐 sample= 指向的字节 ⇒ 同一轨不再报缺失，已装判定转真。
+        // ⚠ 必须是**能解码**的 WAV，不是随便几个字节：`collect` 走引擎同一条解码口径
+        //    （`build_region_samples`），截断文件会被判 `Unreadable` 而不是"已齐"
+        //    —— 这比"文件在不在"更严，是本单要保住的判据（凭证见 REPORT）。
+        let mut wav: Vec<u8> = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&44u32.to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&48_000u32.to_le_bytes());
+        wav.extend_from_slice(&96_000u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&8u32.to_le_bytes());
+        wav.extend_from_slice(&[0u8; 8]);
+        std::fs::write(pack_dir.join("missing.wav"), &wav).expect("补样本字节");
+        let missing = collect(&project, Some(&dir.0));
+        assert!(missing.is_empty(), "样本齐了之后必须从缺失列表消失");
+        let (_, installed) = candidate_path(&sound, &dir.0, roots).expect("仍可解析");
+        assert!(installed, "SFZ 与 sample 都在盘上才算已装");
+    }
+
+    /// ⭐ **T-FIX-577** 活体复核：仓库内 `vsco2ce/CelloEnsSusVib.sfz` 的 27 个
+    /// `sample=` 只有元数据、没有字节 ⇒ 必须全部解析不到（不许判已装）。
+    #[test]
+    fn vsco2ce_sfz_metadata_without_bytes_lists_all_samples_missing() {
+        let sfz = crate::sfz_load::repo_root().join("assets/samples/vsco2ce/CelloEnsSusVib.sfz");
+        if !sfz.is_file() {
+            eprintln!("[skip] 仓库里没有 {}（不判红）", sfz.display());
+            return;
+        }
+        let missing = crate::sfz_load::missing_sample_refs(&sfz).expect("解析 SFZ");
+        assert_eq!(missing.len(), 27, "27 个 sample= 引用应全部解析不到");
+        // `--sfz` 的报告行必须把"样本缺几条"印出来，⛔ 不能只留一行 sine 看起来正常。
+        let report = crate::sfz_load::load_sfz(&sfz, None, 48_000.0).expect("装载报告");
+        let summary = report.summary();
+        assert!(
+            summary.contains("missing_samples=27"),
+            "报告行必须响亮写缺失条数: {summary}"
+        );
+        assert!(
+            summary.contains("sample_source=in-memory-sine(440Hz)"),
+            "探测来源仍如实写内存正弦: {summary}"
+        );
+    }
+
+    /// ⭐ **T-FIX-577**：`sample=*silence` 是按设计静音，⛔ 不因"没有文件"被算缺失。
+    #[test]
+    fn builtin_silence_sample_is_not_a_missing_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-silence-{}-{}",
+            std::process::id(),
+            yeban_model::EntityId::new().to_canonical_string()
+        ));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let sfz = dir.join("silence.sfz");
+        std::fs::write(&sfz, "<region> sample=*silence key=60\n").expect("写夹具 SFZ");
+        let missing = crate::sfz_load::missing_sample_refs(&sfz).expect("解析");
+        assert!(missing.is_empty(), "内建静音不得被当成缺文件");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// 判据：同类优先、体积轻优先（已装优先由 `candidate_path` 决定，这里不碰磁盘）。
     #[test]
     fn suggestions_prefer_same_category_then_smaller() {

@@ -505,6 +505,12 @@ impl SfzLoadReport {
     /// 一行可读摘要（CLI 打印它）。
     #[must_use]
     pub fn summary(&self) -> String {
+        // ⭐ T-FIX-577：报告行必须把"这份 SFZ 引用的 `sample=` 有几条不在盘上"印出来
+        // —— 否则 `--sfz` 只留一行 `sample_source=in-memory-sine(440Hz)` 看起来正常，
+        // 实际一个 wav 都没装。只在**打印报告**时查盘（⛔ 不让每次装载都扫一遍）；
+        // 查不了（文件被移走）⇒ 如实写 `-`，⛔ 不编 0。
+        let missing_samples = missing_sample_refs(&self.path)
+            .map_or_else(|_| "-".to_owned(), |missing| missing.len().to_string());
         let probe = match self.probe {
             Some(reading) => format!(
                 "{}:{}:{}:{}",
@@ -513,11 +519,12 @@ impl SfzLoadReport {
             None => "-".to_owned(),
         };
         format!(
-            "loaded-sfz: path={} bytes={} regions={} include_issues={} sample_source={} probe(note:vel:frames:energy)={probe} wired_to_export={} warnings={} unknown_opcodes={} unknown_opcode_list={} warnings_truncated={} warnings_kept={} warnings_dropped={}",
+            "loaded-sfz: path={} bytes={} regions={} include_issues={} missing_samples={} sample_source={} probe(note:vel:frames:energy)={probe} wired_to_export={} warnings={} unknown_opcodes={} unknown_opcode_list={} warnings_truncated={} warnings_kept={} warnings_dropped={}",
             self.path.display(),
             self.bytes,
             self.regions,
             self.include_issues.len(),
+            missing_samples,
             self.sample_source,
             if self.wired_to_export { "yes" } else { "no" },
             self.warnings.total,
@@ -1827,6 +1834,41 @@ fn resolve_sample_path(sfz_path: &Path, sample: &Path) -> Result<PathBuf, SfzErr
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
     let root = yeban_sfz::instrument::library_root_for_sfz(sfz_path);
     yeban_sfz::instrument::resolve_sample_under_roots(&base, &root, &normalized)
+}
+
+/// ⭐ **T-FIX-577**：列出这份 SFZ 里**解析不到文件**的 `sample=` 目标（去重，保持出现序）。
+///
+/// 只解析元数据（`sample_path()` 已按 `default_path` ＋ 相对 SFZ 目录拼好），
+/// **不解码、不建 PCM 表** —— 救援/已装判定只问"字节在不在"，⛔ 不为它把整库读进内存。
+/// `sample=*silence` 是内建伪样本（按设计静音，⛔ 不是缺文件）⇒ 跳过。
+/// 返回空 ⇒ 这份 SFZ 的全部引用样本都在盘上。
+///
+/// # Errors
+///
+/// 读文件失败或 SFZ 文本非法。调用方必须把错误当成"装得不完整"**响亮**处理。
+pub fn missing_sample_refs(path: &Path) -> Result<Vec<String>, SfzLoadError> {
+    let (_, instrument) = load_sfz_with_instrument(path, None, 48_000.0)?;
+    let samples = instrument
+        .with_instrument(|parsed| {
+            parsed
+                .regions()
+                .iter()
+                .filter(|region| !region.is_builtin_silence())
+                .map(|region| region.sample_path().into_owned())
+                .collect::<Vec<_>>()
+        })
+        .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    let mut missing: Vec<String> = Vec::new();
+    for sample in samples {
+        // `resolve_sample_path` 对"库根内不存在"返回词法候选（不是错误）⇒ 必须再问
+        // `is_file()`，否则零字节包会被当成已装。
+        let on_disk =
+            resolve_sample_path(path, Path::new(&sample)).is_ok_and(|resolved| resolved.is_file());
+        if !on_disk && !missing.contains(&sample) {
+            missing.push(sample);
+        }
+    }
+    Ok(missing)
 }
 
 /// 解析失败时的**可判别理由**（`#83` 口径；T-FIX-1137 起逃逸单独成档）：
