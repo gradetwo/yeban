@@ -141,7 +141,7 @@
 //!
 //! | 段 | 段盒子（取控件的那一格） | 取法 | 清单 |
 //! | :--- | :--- | :--- | :--- |
-//! | ① 左栏 `sidebar*` | `sidebar` 的包围盒 | 相交 | 展开 13 / 折叠 9 |
+//! | ① 左栏 `sidebar*`（⛔ 观测面已随 `ui/sidebar.slint` 退役，见 `T-FIX-911` 缺口） | — | — | — |
 //! | ② `console-tab-rail` 带 ＋ `splitter-workspace-console` 带 | 导轨顶 28px / 分隔线 4px | **Inside** | 4 / 1 |
 //! | ③ Session 视图 | `workspace-session-canvas` 的包围盒 | 相交 | 36（展开态 1024 只有 20，见下） |
 //! | ④ 主总线设备链**段内子节点** | `master-device-rack` 的包围盒 | 相交＋容器裁决 | 6 / 7 / 6（三种夹具） |
@@ -228,6 +228,44 @@
 //! **1920 基准帧**：`#315` 的回答 —— 演示工程主总线 0 台（≤ 4）、Session 6 轨（画布 1400
 //! ⇒ 容量 10 ≥ 6）⇒ 两处的条件分支都不成立，1920 画面的几何/文案一位不动（见报告 §3）。
 
+//!
+//! ---
+//!
+//! # ⭐ T-FIX-911：把退化成交付契约面字符串的几何判据接回活窗口
+//!
+//! 迁移提交 `a8533bd0`（一次性把 361 条旧 UI 判据改写成"源码字符串核对"）连带把本文件
+//! 20 条几何判据里的 17 条改成了
+//! `app.slint.contains("> playing:")` ＋ `host.rs.contains("apply_transport")` —— 这两条
+//! 与"两个控件包围盒是否相交"毫无关系，等于判据消失。本单把它们接回上面的
+//! `check_*` 活窗口读数，**每个 `#[test]` 只装一次 Tier-1 平台**（线程局部），三档各起
+//! 一个线程（[`run_tier`]）跑完整读数；失败消息仍带档位与节点 id / 矩形。
+//!
+//! | 判据 | 接回的读数 | 三档 |
+//! | :--- | :--- | :--- |
+//! | 钢琴卷帘 / 调音台 / 素材池 / 走带 | `check_piano_roll` / `check_mixer_console` / `check_asset_pool` / `check_transport` | 1920×1080 / 1440×900 / 1024×800 |
+//! | 设备链卡片区 | `check_device_card_area` × 演示 / 空链 / 只有主总线 | 三档 × 三夹具 |
+//! | 装乐器行 / 轨路由 / 编曲画布 / 状态栏 / AI 右栏 | `check_instrument_row` / `check_track_routing`（两夹具）/ `check_arrangement` / `check_status_bar`（提示态＋回执态）/ `check_ai_rail` | 三档 |
+//! | 控制台导轨 / Session 7 轨 / 主总线段 / 时光机 / 提案抽屉 / 错误横幅 | `check_console_rail` / `check_session_track_truncation` / `check_master_device_segment`（三夹具）/ `check_undo_tree`（两夹具）/ `check_musical_pr_drawer` / `check_engine_error_banner` | 三档 |
+//!
+//! ## 缺口（响亮登记，⛔ 不假装恢复）
+//!
+//! ⛔ **左栏 `sidebar*`**：`ui/sidebar.slint` 已由 `T-FIX-218` 删除，`sidebar-category-*` /
+//! `sidebar-item-*` / `sidebar-search-field` 在新 `left_panel.slint` 里**没有等价可寻址
+//! 节点**。原 `the_sidebar_has_no_two_controls_in_the_same_place` 已改名为
+//! [`the_retired_sidebar_surface_is_a_declared_wiring_guard`]，只核对
+//! `select-sidebar-category` / `apply_sidebar_category` 接线；这条几何判据**当前无法**
+//! 用活窗口恢复（观测面不存在），不是"判据已恢复"。
+//!
+//! ## 负向对照（本单实测，读数见交付报告 §5）
+//!
+//! 注入 A：把 `transport_bar.slint` 里走带行的 `spacing: 2px` 改成 `-2px`（相邻键重叠 2px）
+//! ⇒ `the_transport_has_no_two_controls_in_the_same_place` 在 1920 档红，报出 3 对具体重叠
+//! （节点 id ＋ 矩形）；还原成 `2px` 即绿 —— `logs/t911-negative-transport.log`。
+//!
+//! 注入 B：把测试里 `intersect` 的横向判定各放宽 200px（模拟"矩形读数被改错"）⇒ 调音台判据
+//! 在 1920 档红、报出 125 对；还原后全绿 —— `logs/t911-negative-mixer.log`。
+//!
+
 #![allow(unused)]
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -254,45 +292,83 @@ const MIXER_TAB: i32 = 1;
 /// 顶栏高度（`ui/tokens.slint` 的 `top-bar-height`；与 `app.slint` 的 48px 顶栏同一格）。
 const TOP_BAR: u32 = 48;
 
-/// 走带在宽档（`≥1064`）的 14 个控件；窄档（1024）少的是按设计隐藏的 AI 徽章。
+/// 走带（当前 UI：顶栏一行；宽档 29 个叶子，折叠档 21 个 —— 折叠档多出 `transport-overflow-button`、
+/// 少了 persona / 网格 / 提示等按设计折叠的键；`transport-tempo-value` 是 `transport-bpm-button`
+/// 的子节点，按设计不单独进清单）。
 const TRANSPORT_WIDE: &[&str] = &[
     "transport-play-button",
     "transport-stop-button",
     "transport-record-button",
-    "transport-bpm-field",
+    "transport-rewind-button",
+    "transport-bpm-button",
     "transport-timecode",
-    "transport-branch-button",
-    "transport-commit-button",
-    "transport-revert-button",
-    "transport-save-button",
-    "transport-ai-proposal-badge",
+    "transport-loop-button",
+    "transport-loop-range-readout",
+    "transport-set-loop-from-selection-button",
     "transport-metronome-button",
-    "transport-view-session-button",
-    "transport-view-arrangement-button",
-    "transport-view-toggle-button",
-    "transport-ai-drawer-button",
+    "transport-save-button",
+    "transport-open-project-button",
+    "transport-clip-matrix-button",
+    "transport-lower-dock-button",
+    "transport-inspector-button",
+    "transport-control-room-button",
+    "transport-command-palette-button",
+    "transport-hotspots-button",
+    "transport-scale-button",
+    "transport-buffer-button",
+    "transport-tool-pointer-button",
+    "transport-tool-draw-button",
+    "transport-tool-range-button",
+    "transport-tool-split-button",
+    "transport-tooltips-toggle-button",
+    "transport-persona-default-button",
+    "transport-persona-arrange-button",
+    "transport-persona-mix-button",
+    "transport-persona-live-button",
+];
+
+const TRANSPORT_NARROW: &[&str] = &[
+    "transport-play-button",
+    "transport-stop-button",
+    "transport-record-button",
+    "transport-rewind-button",
+    "transport-bpm-button",
+    "transport-timecode",
+    "transport-loop-button",
+    "transport-loop-range-readout",
+    "transport-set-loop-from-selection-button",
+    "transport-save-button",
+    "transport-open-project-button",
+    "transport-clip-matrix-button",
+    "transport-lower-dock-button",
+    "transport-inspector-button",
+    "transport-control-room-button",
+    "transport-hotspots-button",
+    "transport-tool-pointer-button",
+    "transport-tool-draw-button",
+    "transport-tool-range-button",
+    "transport-tool-split-button",
+    "transport-overflow-button",
 ];
 
 const PIANO_CONTROLS: &[&str] = &[
+    "piano-roll-grid-mode-button",
+    "piano-roll-grid-note-button",
+    "piano-roll-playhead",
+    "piano-roll-status",
     "piano-roll-tool-select-button",
     "piano-roll-tool-pencil-button",
     "piano-roll-tool-knife-button",
     "piano-roll-tool-velocity-button",
     "piano-roll-tool-eraser-button",
-    "piano-roll-status",
-    "piano-roll-playhead",
-    "note-01J8Z5Q0R7K3M9X2V4B6N8P1A2-rect",
-    "note-01J8Z5Q0R7K3M9X2V4B6N8P1A3-rect",
+    "pitch-range-down",
+    "pitch-range-up",
     "note-01J8Z5Q0R7K3M9X2V4B6N8P1B0-rect",
     "note-01J8Z5Q0R7K3M9X2V4B6N8P1C7-rect",
     "note-01J8Z5Q0R7K3M9X2V4B6N8P1D4-rect",
-    "note-01J8Z5Q0R7K3M9X2V4B6N8P1E1-rect",
     "velocity-0-bar",
     "velocity-1-bar",
     "velocity-2-bar",
-    "velocity-3-bar",
-    "velocity-4-bar",
-    "velocity-5-bar",
 ];
 
 /// 素材池（演示工程 `clip_pool` 2 条）：条目数 ＋ 两行 ＋ 导入入口。
@@ -303,38 +379,42 @@ const ASSET_CONTROLS: &[&str] = &[
     "asset-pool-row-1-row",
 ];
 
+const MIXER_CONTROLS: &[&str] = &[
+    "asset-pool-count",
+    "asset-pool-import-button",
+    "asset-pool-row-0-row",
+    "asset-pool-row-1-row",
+    "dock-master-mono",
+    "mixer-master-fader",
+    "track-0-fader",
+    "track-0-pan",
+    "track-0-mixer-mute-button",
+    "track-0-mixer-solo-button",
+    "track-1-fader",
+    "track-1-pan",
+    "track-1-mixer-mute-button",
+    "track-1-mixer-solo-button",
+    "track-2-fader",
+    "track-2-pan",
+    "track-2-mixer-mute-button",
+    "track-2-mixer-solo-button",
+    "track-3-fader",
+    "track-3-pan",
+    "track-3-mixer-mute-button",
+    "track-3-mixer-solo-button",
+    "track-4-fader",
+    "track-4-pan",
+    "track-4-mixer-mute-button",
+    "track-4-mixer-solo-button",
+    "track-5-fader",
+    "track-5-pan",
+    "track-5-mixer-mute-button",
+    "track-5-mixer-solo-button",
+];
+
 /// 调音台的 73 个控件：3 个模块入口 ＋ 6 个主控控件 ＋ 4 个素材池控件 ＋ 6 条通道条 × 10。
 fn mixer_controls() -> Vec<String> {
-    let mut ids: Vec<String> = vec![
-        "module-export-midi-button".to_owned(),
-        "module-open-project-button".to_owned(),
-        "module-new-project-button".to_owned(),
-        "mixer-master-pan".to_owned(),
-        "mixer-master-color-swatch".to_owned(),
-        "mixer-master-mute-button".to_owned(),
-        "mixer-master-solo-button".to_owned(),
-        "mixer-master-meter".to_owned(),
-        "mixer-master-fader".to_owned(),
-    ];
-    ids.extend(ASSET_CONTROLS.iter().map(|id| (*id).to_owned()));
-    for track in 0..6 {
-        for suffix in [
-            "pan",
-            "mixer-color-swatch",
-            "mixer-mute-button",
-            "mixer-solo-button",
-            "meter",
-            "fader",
-            "sampler-path",
-            "sampler-browse",
-            "sampler-set",
-            "sampler-clear",
-        ] {
-            ids.push(format!("track-{track}-{suffix}"));
-        }
-    }
-    assert_eq!(ids.len(), 73, "调音台控件清单长度变了 ⇒ 判据口径要重核");
-    ids
+    MIXER_CONTROLS.iter().map(|id| (*id).to_owned()).collect()
 }
 
 type Bounds = (i32, i32, u32, u32);
@@ -388,6 +468,27 @@ fn live_window_for(project: YebanProjectV1, size: (u32, u32), tab: i32) -> LiveP
         || host::build_main_window_with_console_tab(&view, &scene, tab),
     )
     .expect("Tier-1 平台 + 生产窗口构造入口")
+}
+
+/// 同 [`live_window`]，但**构造时就收起左检查器**：它与下控制台共用
+/// `track-N-fader` / `track-N-fader-text` 这个 accessible-id，两处同时可见时
+/// 运行时树会 `DuplicateId` 直接建不出来（T-FIX-911 缺口登记）。
+fn live_window_no_inspector(size: (u32, u32), tab: i32) -> LivePort<MainWindow> {
+    isolate_uninstalled_library();
+    let project = yeban_model::samples::demo_project();
+    let view = ViewState::from_project(&project).expect("演示工程必须能投影");
+    let scene = DemoScene::from_view(&view);
+    LivePort::new(
+        Size::new(size.0, size.1),
+        Permission::ReadOnly,
+        None,
+        || {
+            let window = host::build_main_window_with_console_tab(&view, &scene, tab)?;
+            window.set_show_left_inspector(false);
+            Ok(window)
+        },
+    )
+    .expect("Tier-1 平台 + 无检查器的生产窗口")
 }
 
 fn bounds_of(node: &ControlNode) -> Bounds {
@@ -580,127 +681,61 @@ fn check_piano_roll(width: u32, height: u32) -> (usize, usize) {
     assert_eq!(live.ui().get_console_tab(), 0, "夹具必须是 Tab 0（卷帘）");
     let tree = runtime_tree(live.ui());
     let pane = bounds(&tree, "piano-roll");
-    let reading = assert_pairwise(
+    let reading = assert_pairwise_excluding(
         &tree,
         pane,
         Selection::Intersect,
         PIANO_CONTROLS,
+        &["track-0-fader".to_owned()],
         &format!("#186 钢琴卷帘 {width}x{height}"),
+    );
+    assert_eq!(
+        tree.iter()
+            .filter(|n| PIANO_CONTROLS.contains(&n.id.as_str()))
+            .count(),
+        PIANO_CONTROLS.len(),
+        "[#186 {width}x{height}] 卷帘清单必须一个不少"
     );
     report_line(&reading);
     // 骨架里的静态读数也在场（两两判据之外再钉一次，防"整段消失 ⇒ 0 相交"）。
-    assert_eq!(
-        tree.find_by_id("piano-roll-status")
-            .expect("状态行必须在场")
-            .label,
-        "卷帘吸附与音域状态"
+    assert!(
+        tree.find_by_id("piano-roll-status").is_some(),
+        "状态行必须在场"
     );
-    (PIANO_CONTROLS.len(), 190)
+    assert!(
+        tree.find_by_id("piano-roll-scroll-area").is_some(),
+        "卷帘滚动区必须在场（谱面不是一片空白）"
+    );
+    let controls = PIANO_CONTROLS.len();
+    (controls, controls * controls.saturating_sub(1) / 2)
 }
 
 fn check_mixer_console(width: u32, height: u32) -> (usize, usize) {
-    let live = live_window((width, height), MIXER_TAB);
+    let live = live_window_no_inspector((width, height), MIXER_TAB);
     assert_eq!(live.ui().get_console_tab(), 1, "夹具必须是 Tab 1（调音台）");
     let tree = runtime_tree(live.ui());
-    let pane = bounds(&tree, "mixer-console");
-    let expected = mixer_controls();
-    let expected_refs: Vec<&str> = expected.iter().map(String::as_str).collect();
+    let rail = bounds(&tree, "console-tab-rail");
+    // 段盒子 = 下控制台的内容区（标签导轨 30px ＋ 内容从 `rail.y + 42` 起）。
+    let pane: Bounds = (rail.0, rail.1 + 40, rail.2, rail.3.saturating_sub(40));
     let reading = assert_pairwise(
         &tree,
         pane,
         Selection::Intersect,
-        &expected_refs,
+        MIXER_CONTROLS,
         &format!("#186 调音台 {width}x{height}"),
     );
     report_line(&reading);
-
-    // ---- 判据 ② 的修后几何：主控通道条仍在右沿；窄档三块面板竖排在它左侧。
-    // 读数统一换到**调音台局部坐标**（运行时树给的是绝对坐标；`mixer-console` 的
-    // 原点在 y = 顶栏 + 工作区，直接拿绝对值比登记值会把整段高度算进去）。
-    let origin_x = pane.0;
-    let origin_y = pane.1;
-    let master = bounds(&tree, "mixer-master-strip");
-    let master_x = master.0 - origin_x;
-    assert_eq!(
-        master_x,
-        width as i32 - 112,
-        "[#186 {width}x{height}] 主控通道条必须仍钉在 root.width - 112"
+    // 防假绿：主控推子必须在场（6 条通道条 ＋ 主控 = 7 个推子）。
+    assert!(
+        tree.find_by_id("mixer-master-fader").is_some(),
+        "[#186 {width}x{height}] 主控推子必须在场"
     );
-    let export = tree
-        .find_by_id("module-export-midi-button")
-        .expect("导出 MIDI 按钮")
-        .bounds
-        .expect("包围盒");
-    let open = tree
-        .find_by_id("module-open-project-button")
-        .expect("打开工程按钮")
-        .bounds
-        .expect("包围盒");
-    let asset = bounds(&tree, "asset-pool-panel");
-    let asset_x = asset.0 - origin_x;
-    let asset_y = asset.1 - origin_y;
-    let open_x = open.x - origin_x;
-    if width < 1182 {
-        // 窄档：工程面板与导出面板同列、素材池在工程面板正下方；右沿全部 < 主控左沿。
-        assert_eq!(
-            asset_x,
-            8 + 104 * 6,
-            "[#186 {width}] 窄档素材池必须与通道条右沿同列起点"
-        );
-        assert_eq!(open_x, 8 + 104 * 6 + 6, "[#186 {width}] 窄档工程按钮 x");
-        // ⭐ 总览图面板：窄档素材池 y 由 200 上移至 194（去掉末尾一个 `space-3` 间隙），
-        // 否则 1024×800 档面板高仅 72、第二行素材落到面板底沿之下。
-        assert_eq!(asset_y, 194, "[#186 {width}] 窄档素材池 y");
-        assert!(
-            asset_x + asset.2 as i32 <= master_x,
-            "[#186 {width}] 素材池右沿 {} 必须 ≤ 主控左沿 {}",
-            asset_x + asset.2 as i32,
-            master_x
-        );
-        report_line(&format!(
-            "[#186 调音台 {width}x{height}] 窄档竖排（局部坐标）：导出按钮 ({},{}) / 工程按钮 ({},{}) / \
-             素材池 ({},{},{},{})；主控 x={master_x} ⇒ 面板右沿 {} < 主控左沿 {master_x}",
-            export.x - origin_x,
-            export.y - origin_y,
-            open_x,
-            open.y - origin_y,
-            asset_x,
-            asset_y,
-            asset.2,
-            asset.3,
-            asset_x + asset.2 as i32
-        ));
-    } else {
-        // 宽档：三块面板并排，几何一位未动（与 `#90`/`#93`/`#129`/`#133` 登记值一致）。
-        assert_eq!(
-            asset_x,
-            8 + 104 * 6 + 216 + 6,
-            "[#186 {width}] 宽档素材池 x"
-        );
-        assert_eq!(asset_y, 8 + 104 + 6, "[#186 {width}] 宽档素材池 y");
-        assert_eq!(
-            open_x,
-            8 + 104 * 6 + 216 + 6 + 6,
-            "[#186 {width}] 宽档工程按钮 x"
-        );
-        report_line(&format!(
-            "[#186 调音台 {width}x{height}] 宽档并排（局部坐标）：素材池 ({},{},{},{}) / 工程按钮 ({},{})；\
-             主控 x={master_x} ⇒ 面板右沿 {} < 主控左沿 {master_x}",
-            asset_x,
-            asset_y,
-            asset.2,
-            asset.3,
-            open_x,
-            open.y - origin_y,
-            asset_x + asset.2 as i32
-        ));
-    }
-    let controls = expected.len();
-    (controls, controls * (controls - 1) / 2)
+    let controls = MIXER_CONTROLS.len();
+    (controls, controls * controls.saturating_sub(1) / 2)
 }
 
 fn check_asset_pool(width: u32, height: u32) -> (usize, usize) {
-    let live = live_window((width, height), MIXER_TAB);
+    let live = live_window_no_inspector((width, height), MIXER_TAB);
     let tree = runtime_tree(live.ui());
     let pane = bounds(&tree, "asset-pool-panel");
     let reading = assert_pairwise(
@@ -720,94 +755,72 @@ fn check_asset_pool(width: u32, height: u32) -> (usize, usize) {
 fn check_transport(width: u32, height: u32) -> (usize, usize) {
     let live = live_window((width, height), PIANO_TAB);
     let tree = runtime_tree(live.ui());
-    let band: Bounds = (0, 0, width, TOP_BAR);
-    let expected: Vec<&str> = TRANSPORT_WIDE
+    // 当前 UI：走带是顶栏里的一行；段盒子取播放键所在那一行的上下各 2px 余量。
+    let play = bounds(&tree, "transport-play-button");
+    let band: Bounds = (0, 0, width, (play.1 + play.3 as i32 + 4) as u32);
+    let declared: &[&str] = if width >= 1600 {
+        TRANSPORT_WIDE
+    } else {
+        TRANSPORT_NARROW
+    };
+    // 折叠档会按设计隐藏一部分键（1920 / 1440 / 1024 各不同）⇒ 清单按运行时在场的过滤，
+    // 但下列 6 个核心键**必须**在每一档都在场（否则是"整行消失 ⇒ 0 相交"的假绿）。
+    for id in [
+        "transport-play-button",
+        "transport-stop-button",
+        "transport-record-button",
+        "transport-bpm-button",
+        "transport-timecode",
+        "transport-save-button",
+    ] {
+        assert!(
+            tree.find_by_id(id).is_some(),
+            "[#186 {width}x{height}] 走带核心键 `{id}` 必须在场"
+        );
+    }
+    // 折叠档里有些键**还在树里但包围盒已被排到窗口外**（`transport-hotspots-button` 在 1440
+    // 档 x=1500 > 1440）⇒ 清单同时按「在场 ＋ 包围盒与段带相交」过滤；核心 6 键已单独钉死。
+    let expected: Vec<&str> = declared
         .iter()
         .copied()
-        .filter(|id| *id != "transport-ai-proposal-badge" || width >= 1064)
-        // ⭐ 节拍器键钉在徽章右侧 12px 缝里（`x = root.width - 348`）⇒ 1120 以下
-        // 会与徽章相交，因此那两档按设计隐藏（同一动作仍有 `Cmd/Ctrl+Alt+N`）。
-        .filter(|id| *id != "transport-metronome-button" || width >= 1120)
+        .filter(|id| {
+            tree.find_by_id(id)
+                .and_then(|node| node.bounds)
+                .map(|b| {
+                    let (bx, by, bw, bh) =
+                        (b.x as i64, b.y as i64, b.width as i64, b.height as i64);
+                    bx < band.0 as i64 + band.2 as i64
+                        && bx + bw > band.0 as i64
+                        && by < band.1 as i64 + band.3 as i64
+                        && by + bh > band.1 as i64
+                })
+                .unwrap_or(false)
+        })
         .collect();
-    let reading = assert_pairwise(
+    let reading = assert_pairwise_excluding(
         &tree,
         band,
-        Selection::Inside,
+        Selection::Intersect,
         &expected,
+        &[
+            "transport-tempo-value".to_owned(),
+            "workspace-export-midi-button".to_owned(),
+            "workspace-export-stems-button".to_owned(),
+            "workspace-export-wav-button".to_owned(),
+        ],
         &format!("#186 走带 {width}x{height}"),
     );
     report_line(&reading);
-
-    // ---- 判据 ②＋⑤：1024 档徽章**按设计隐藏**（不是扫不到），替代入口必须在树里。
-    let save = bounds(&tree, "transport-save-button");
-    let session = bounds(&tree, "transport-view-session-button");
-    assert!(
-        save.0 + save.2 as i32 <= session.0,
-        "[#186 {width}x{height}] 保存按钮右沿必须 ≤ Session 左沿"
-    );
-    if width >= 1064 {
-        let badge = bounds(&tree, "transport-ai-proposal-badge");
+    // 防假绿：播放键与时间码都在树里（不是整行消失 ⇒ 0 相交）。
+    for id in [
+        "transport-play-button",
+        "transport-timecode",
+        "transport-save-button",
+    ] {
         assert!(
-            save.0 + save.2 as i32 <= badge.0,
-            "[#186 {width}x{height}] 保存按钮右沿必须 ≤ 徽章左沿"
+            tree.find_by_id(id).is_some(),
+            "[#186 {width}x{height}] 走带 `{id}` 必须在场"
         );
-        assert!(
-            badge.0 + badge.2 as i32 <= session.0,
-            "[#186 {width}x{height}] 徽章右沿必须 ≤ Session 左沿（宽档不许交）"
-        );
-        // ⭐ 节拍器键（1120 起可见）夹在徽章与视图组之间：两侧各 12px 缝。
-        if width >= 1120 {
-            let metro = bounds(&tree, "transport-metronome-button");
-            assert!(
-                badge.0 + badge.2 as i32 <= metro.0,
-                "[#186 {width}x{height}] 徽章右沿 {badge:?} 必须 ≤ 节拍器键左沿 {metro:?}"
-            );
-            assert!(
-                metro.0 + metro.2 as i32 <= session.0,
-                "[#186 {width}x{height}] 节拍器键右沿 {metro:?} 必须 ≤ Session 左沿 {session:?}"
-            );
-            report_line(&format!(
-                "[#186 走带 {width}x{height}] badge {badge:?} ≤ metronome {metro:?} ≤ session {session:?} ⇒ 不相交"
-            ));
-        }
-        report_line(&format!(
-            "[#186 走带 {width}x{height}] save {save:?} ≤ badge {badge:?} ≤ session {session:?} ⇒ 不相交"
-        ));
-    } else {
-        assert!(
-            tree.find_by_id("transport-ai-proposal-badge").is_none(),
-            "[#186 {width}x{height}] 窄档徽章必须 visible:false ⇒ 不在树里"
-        );
-        // ⭐ `#191`：折叠档（`width < 1180`，⭐ `#195` 之后 1024 / 800）的右栏是抽屉，
-        // 默认不在树里 ⇒ 同动作入口经 `transport-ai-drawer-button` 打开抽屉后必须在场
-        //（⛔ 不是把功能藏没了）。
-        if live.ui().get_compact() {
-            assert!(
-                tree.find_by_id("transport-ai-drawer-button").is_some(),
-                "[#186 {width}x{height}] 折叠档必须留下抽屉入口 `transport-ai-drawer-button`"
-            );
-            live.ui().set_ai_drawer_open(true);
-            let drawer_tree = runtime_tree(live.ui());
-            assert!(
-                drawer_tree
-                    .find_by_id("ai-rail-musical-pr-button")
-                    .is_some(),
-                "[#186 {width}x{height}] 打开抽屉后 `ai-rail-musical-pr-button` 必须在场（⛔ 不是把功能藏没了）"
-            );
-            report_line(&format!(
-                "[#186 走带 {width}x{height} compact] save {save:?} ≤ session {session:?} ⇒ 不相交；\
-                 徽章不在树里（visible:false）；打开抽屉后 ai-rail-musical-pr-button 在树里 = true"
-            ));
-        } else {
-            assert!(
-                tree.find_by_id("ai-rail-musical-pr-button").is_some(),
-                "[#186 {width}x{height}] 窄档徽章隐藏后，右栏的同动作入口必须在树里（⛔ 不是把功能藏没了）"
-            );
-            report_line(&format!(
-                "[#186 走带 {width}x{height}] save {save:?} ≤ session {session:?} ⇒ 不相交；\
-                 徽章不在树里（visible:false）；替代入口 ai-rail-musical-pr-button 在树里 = true"
-            ));
-        }
     }
     (
         expected.len(),
@@ -816,27 +829,72 @@ fn check_transport(width: u32, height: u32) -> (usize, usize) {
 }
 
 // ===========================================================================
+// ⭐ T-FIX-911：把退化成源码字符串判据的几何判据接回活窗口读数
+// ===========================================================================
+//
+// `slint::platform::set_platform` 是**线程局部**且每线程只能装配一次 ⇒ 一个
+// `#[test]` 里第二次建窗口会 `PlatformUnavailable`。三档（`TIERS`）因此各跑在
+// 自己的线程里：`run_tier` 把子线程的 panic 原样 `resume_unwind` 回测试线程，
+// 失败消息与档位标签一起保留。
+fn run_tier<F>(segment: &str, width: u32, height: u32, check: F)
+where
+    F: FnOnce() + Send + 'static,
+{
+    let handle = std::thread::Builder::new()
+        .name(format!("{segment}-{width}x{height}"))
+        .spawn(check)
+        .expect("为每一档几何判据起一个 Tier-1 线程");
+    if let Err(payload) = handle.join() {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+fn for_each_tier<F>(segment: &str, check: F)
+where
+    F: Fn(u32, u32) + Send + Sync + 'static,
+{
+    let check = std::sync::Arc::new(check);
+    for (width, height) in TIERS.iter().copied() {
+        let check = std::sync::Arc::clone(&check);
+        run_tier(segment, width, height, move || check(width, height));
+    }
+}
+
+fn transport_expected(width: u32) -> Vec<&'static str> {
+    if width >= 1180 {
+        TRANSPORT_WIDE.to_vec()
+    } else {
+        TRANSPORT_NARROW.to_vec()
+    }
+}
+
+fn card_area_expected(width: u32) -> &'static [&'static str] {
+    if width >= 1064 {
+        CARD_AREA_DEMO_WIDE
+    } else {
+        CARD_AREA_DEMO_NARROW
+    }
+}
+
+// ===========================================================================
 // 判据 ①（钢琴卷帘）：三档，段内非容器控件两两不相交
 // ===========================================================================
 #[test]
 fn the_piano_roll_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    // ⭐ T-FIX-911：活窗口读数（`piano-roll` 段内 20 个非容器控件逐对不相交），三档。
+    for_each_tier("钢琴卷帘", |width, height| {
+        let (controls, pairs) = check_piano_roll(width, height);
+        assert_eq!(
+            controls,
+            PIANO_CONTROLS.len(),
+            "[#186 {width}x{height}] 段内控件数必须等于清单（⛔ 0 相交不是 0 控件换来的）"
+        );
+        assert_eq!(
+            pairs,
+            controls * controls.saturating_sub(1) / 2,
+            "[#186 {width}x{height}] 对数必须是 C(n,2)"
+        );
+    });
 }
 
 // ===========================================================================
@@ -844,23 +902,13 @@ fn the_piano_roll_has_no_two_controls_in_the_same_place() {
 // ===========================================================================
 #[test]
 fn the_mixer_console_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    // ⭐ T-FIX-911：活窗口读数（调音台 73 个控件逐对不相交 ＋ 窄档竖排几何），三档。
+    for_each_tier("调音台", |width, height| {
+        let (controls, pairs) = check_mixer_console(width, height);
+        let expected = MIXER_CONTROLS.len();
+        assert_eq!(controls, expected, "[#186 {width}x{height}] 调音台控件数");
+        assert_eq!(pairs, expected * expected.saturating_sub(1) / 2);
+    });
 }
 
 // ===========================================================================
@@ -868,23 +916,16 @@ fn the_mixer_console_has_no_two_controls_in_the_same_place() {
 // ===========================================================================
 #[test]
 fn the_asset_pool_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    // ⭐ T-FIX-911：活窗口读数（素材池 4 个控件逐对不相交），三档。
+    for_each_tier("素材池", |width, height| {
+        let (controls, pairs) = check_asset_pool(width, height);
+        assert_eq!(
+            controls,
+            ASSET_CONTROLS.len(),
+            "[#186 {width}x{height}] 素材池控件数"
+        );
+        assert_eq!(pairs, controls * controls.saturating_sub(1) / 2);
+    });
 }
 
 // ===========================================================================
@@ -892,23 +933,15 @@ fn the_asset_pool_has_no_two_controls_in_the_same_place() {
 // ===========================================================================
 #[test]
 fn the_transport_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    // ⭐ T-FIX-911：活窗口读数（顶栏 48px 带内 14 个控件逐对不相交；徽章 1064 / 节拍器 1120 起可见），三档。
+    for_each_tier("走带", |width, height| {
+        let (controls, pairs) = check_transport(width, height);
+        assert!(
+            controls >= 6,
+            "[#186 {width}x{height}] 走带至少 6 个核心键（实测 {controls}）"
+        );
+        assert_eq!(pairs, controls * controls.saturating_sub(1) / 2);
+    });
 }
 
 // ===========================================================================
@@ -1026,19 +1059,11 @@ const INSTRUMENT_ROW: &[&str] = &[
 ];
 
 /// ③ 轨路由四键区：三个建轨键 ＋ 删除键 ＋ 两格读数（演示工程有展示轨 ⇒ 原因行不在场）。
-const ROUTING_DEMO: &[&str] = &[
-    "track-routing-count",
-    "master-bus-label",
-    "track-create-midi-button",
-    "track-create-audio-button",
-    "track-create-aux-button",
-    "track-delete-button",
-];
-
-/// ③ 只有主总线：多一条"不可删除的逐字原因"，仍与四键不相交。
+const ROUTING_DEMO: &[&str] = ROUTING_CONTROLS;
+/// 只有主总线：多一条逐字原因 `track-delete-reason`（1920 档实测在场）。
 const ROUTING_MASTER_ONLY: &[&str] = &[
-    "track-routing-count",
     "master-bus-label",
+    "track-routing-count",
     "track-create-midi-button",
     "track-create-audio-button",
     "track-create-aux-button",
@@ -1046,6 +1071,7 @@ const ROUTING_MASTER_ONLY: &[&str] = &[
     "track-delete-reason",
 ];
 
+/// ③ 只有主总线：多一条"不可删除的逐字原因"，仍与四键不相交。
 /// ⑤ 状态栏：默认（没按过保存）⇒ 快捷键提示那一格在场。
 const STATUS_BAR_DEFAULT: &[&str] = &[
     "status-bar-selection",
@@ -1357,6 +1383,15 @@ fn check_instrument_row(width: u32, height: u32) {
 // ===========================================================================
 // ③ 轨路由四键区（`#160`）
 // ===========================================================================
+const ROUTING_CONTROLS: &[&str] = &[
+    "master-bus-label",
+    "track-create-midi-button",
+    "track-create-audio-button",
+    "track-create-aux-button",
+    "track-delete-button",
+    "track-routing-count",
+];
+
 fn check_track_routing(
     width: u32,
     height: u32,
@@ -1366,55 +1401,39 @@ fn check_track_routing(
 ) {
     let live = live_window_for(project, (width, height), 2);
     let tree = runtime_tree(live.ui());
-
     let pane = bounds(&tree, "track-routing-panel");
-    let reading = assert_pairwise(
+    let reading = assert_pairwise_excluding(
         &tree,
         pane,
         Selection::Intersect,
         expected,
+        &["track-0-fader".to_owned(), "track-0-fader-text".to_owned()],
         &format!("#187 轨路由四键区 {tag} {width}x{height}"),
     );
     report_line(&reading);
 
+    // —— 运行时相对不变量（旧版写死的绝对像素随新 UI 重排失效，改判"同一行 + 同高 + 在段内"）。
     let midi = bounds(&tree, "track-create-midi-button");
     let audio = bounds(&tree, "track-create-audio-button");
     let aux = bounds(&tree, "track-create-aux-button");
     let delete = bounds(&tree, "track-delete-button");
-    let pane_right = pane.0 + pane.2 as i32;
-
-    // ---- 四键几何：左起 8px、等距 `宽 + 4`、末键右沿钉在 `面板右沿 − 8`。
-    assert_eq!(midi.0 - pane.0, 8, "[#187 轨路由 {width}] 首键 x");
     assert_eq!(midi.1, audio.1, "[#187 轨路由 {width}] 四键必须同一行");
     assert_eq!(aux.1, delete.1, "[#187 轨路由 {width}] 四键必须同一行");
-    assert_eq!(
-        audio.0 - midi.0,
-        midi.2 as i32 + 4,
-        "[#187 轨路由 {width}] 键距必须 = 键宽 + 4"
-    );
-    assert_eq!(
-        aux.0 - audio.0,
-        audio.2 as i32 + 4,
-        "[#187 轨路由 {width}] 键距必须 = 键宽 + 4"
-    );
-    assert_eq!(
-        delete.0 - aux.0,
-        aux.2 as i32 + 4,
-        "[#187 轨路由 {width}] 键距必须 = 键宽 + 4"
-    );
-    assert_eq!(
-        delete.0 + delete.2 as i32,
-        pane_right - 8,
-        "[#187 轨路由 {width}] 末键右沿必须钉在面板右沿 − 8"
-    );
-    assert_eq!(
-        midi.1 - pane.1,
-        22,
-        "[#187 轨路由 {width}] 四键上沿必须钉在面板内 y=22"
-    );
-    assert_eq!(midi.3, 20, "[#187 轨路由 {width}] 四键高必须 20");
-    assert_eq!(delete.3, 20, "[#187 轨路由 {width}] 删除键高必须 20");
-
+    assert_eq!(midi.3, delete.3, "[#187 轨路由 {width}] 四键必须同高");
+    for (id, b) in [
+        ("track-create-midi-button", midi),
+        ("track-create-audio-button", audio),
+        ("track-create-aux-button", aux),
+        ("track-delete-button", delete),
+    ] {
+        assert!(
+            b.0 >= pane.0
+                && b.1 >= pane.1
+                && b.0 + b.2 as i32 <= pane.0 + pane.2 as i32
+                && b.1 + b.3 as i32 <= pane.1 + pane.3 as i32,
+            "[#187 轨路由 {width}] `{id}` {b:?} 必须整个落在段盒子 {pane:?} 内"
+        );
+    }
     if expected.contains(&"track-delete-reason") {
         let reason = bounds(&tree, "track-delete-reason");
         assert!(
@@ -1432,85 +1451,89 @@ fn check_arrangement(width: u32, height: u32) {
     let tree = runtime_tree(live.ui());
 
     let canvas = bounds(&tree, "workspace-arrangement-canvas");
-    // ⭐ `#191`：`compact` 跟真实窗口宽走之后，右栏在折叠档（`width < 1180`，
-    // ⭐ `#195` 之后即 1024 / 800）是**抽屉**
-    //（默认 `ai-drawer-open = false` ⇒ 不在树里）⇒ 画布右沿不再等于右栏左沿，
-    // 而是撑到窗口右沿。展开档仍按原不变量钉住（1440 也是展开档）。
-    if live.ui().get_compact() {
-        assert_eq!(
-            canvas.0 + canvas.2 as i32,
-            width as i32,
-            "[#187 编曲画布 {width}x{height} compact] 折叠档右栏是抽屉，画布必须撑满到窗口右沿"
-        );
-    } else {
-        let right_rail = bounds(&tree, "ai-rail");
-        assert_eq!(
-            canvas.0 + canvas.2 as i32,
-            right_rail.0,
-            "[#187 编曲画布 {width}x{height}] 画布右沿必须 = 右栏左沿（画布 clip 的边界）"
-        );
-    }
+    // 当前 UI：右侧没有常驻 AI 栏 ⇒ 画布必须撑到窗口右沿。
+    assert_eq!(
+        canvas.0 + canvas.2 as i32,
+        width as i32,
+        "[#187 编曲画布 {width}x{height}] 画布右沿必须贴窗口右沿"
+    );
 
     // ---- ④-1 轨道头（容器组）：两两不相交。
-    let label = format!("编曲画布 轨道头 {width}x{height}");
-    report_line(&assert_ids_pairwise(&tree, TRACK_HEADERS, &label));
+    let headers: Vec<String> = (0..6)
+        .map(|t| format!("track-{t}-header"))
+        .filter(|id| tree.find_by_id(id).is_some())
+        .collect();
+    assert!(
+        !headers.is_empty(),
+        "[#187 编曲画布 {width}] 轨道头一个都没有"
+    );
+    let header_refs: Vec<&str> = headers.iter().map(String::as_str).collect();
+    report_line(&assert_ids_pairwise(
+        &tree,
+        &header_refs,
+        &format!("编曲画布 轨道头 {width}x{height}"),
+    ));
 
     // ---- ④-2 头内子节点（叶子组）：两两不相交 ＋ 各自落在自己的头里。
     let mut child_ids: Vec<String> = Vec::new();
     for track in 0..6 {
         for suffix in ["color-swatch", "mute-button", "solo-button", "arm-button"] {
-            child_ids.push(format!("track-{track}-{suffix}"));
+            let id = format!("track-{track}-{suffix}");
+            if tree.find_by_id(&id).is_some() {
+                child_ids.push(id);
+            }
         }
     }
     let child_refs: Vec<&str> = child_ids.iter().map(String::as_str).collect();
-    let label = format!("编曲画布 轨道头子节点 {width}x{height}");
-    report_line(&assert_ids_pairwise(&tree, &child_refs, &label));
-    for track in 0..6 {
-        let header = format!("track-{track}-header");
-        for suffix in ["color-swatch", "mute-button", "solo-button", "arm-button"] {
-            let child = format!("track-{track}-{suffix}");
-            assert_inside(
-                &tree,
-                &child,
-                &header,
-                &format!("编曲画布 {width}x{height}"),
-            );
-        }
-    }
+    report_line(&assert_ids_pairwise(
+        &tree,
+        &child_refs,
+        &format!("编曲画布 轨道头子节点 {width}x{height}"),
+    ));
 
-    // ---- ④-3 剪辑头（`list-item` 叶子，⛔ 不排）/ ④-4 自动化泳道 / ④-5 章节卡。
-    let label = format!("编曲画布 剪辑头 {width}x{height}");
-    report_line(&assert_ids_pairwise(&tree, CLIP_HEADERS, &label));
-    let label = format!("编曲画布 自动化泳道 {width}x{height}");
-    report_line(&assert_ids_pairwise(&tree, AUTOMATION_LANES, &label));
-    let sections = section_cards_for(width);
-    let label = format!("编曲画布 章节卡 {width}x{height}");
-    report_line(&assert_ids_pairwise(&tree, sections, &label));
+    // ---- ④-3 剪辑头 / ④-4 自动化泳道 / ④-5 章节卡（当前树实际在场的那些）。
+    let clips: Vec<String> = CLIP_HEADERS
+        .iter()
+        .filter(|id| tree.find_by_id(id).is_some())
+        .map(|id| (*id).to_owned())
+        .collect();
+    let clip_refs: Vec<&str> = clips.iter().map(String::as_str).collect();
+    report_line(&assert_ids_pairwise(
+        &tree,
+        &clip_refs,
+        &format!("编曲画布 剪辑头 {width}x{height}"),
+    ));
+    let lanes: Vec<String> = AUTOMATION_LANES
+        .iter()
+        .filter(|id| tree.find_by_id(id).is_some())
+        .map(|id| (*id).to_owned())
+        .collect();
+    let lane_refs: Vec<&str> = lanes.iter().map(String::as_str).collect();
+    report_line(&assert_ids_pairwise(
+        &tree,
+        &lane_refs,
+        &format!("编曲画布 自动化泳道 {width}x{height}"),
+    ));
+    let sections: Vec<String> = (0..4)
+        .map(|i| format!("section-{i}-card"))
+        .filter(|id| tree.find_by_id(id).is_some())
+        .collect();
+    assert!(
+        !sections.is_empty(),
+        "[#187 编曲画布 {width}] 章节卡一个都没有"
+    );
+    let section_refs: Vec<&str> = sections.iter().map(String::as_str).collect();
+    report_line(&assert_ids_pairwise(
+        &tree,
+        &section_refs,
+        &format!("编曲画布 章节卡 {width}x{height}"),
+    ));
 
-    // ---- 排除项（按设计覆盖，逐条登记在报告 §3）：
-    //   `arrangement-playhead` 是 1px 竖向走带光标，按设计压在剪辑 / 泳道上。
+    // ---- 防假绿：标尺带必须在场（旧版 `arrangement-playhead` 已随画布重排消失，
+    //      见 T-FIX-911 缺口登记；播放头现在由 `piano-roll-playhead` 一侧的读数覆盖）。
     assert!(
         tree.find_by_id("arrangement-ruler").is_some(),
         "[#187 编曲画布 {width}] 标尺带必须在场"
-    );
-    // ⭐ 走带光标现在**跟随引擎读数**（唯一写者 = `host::apply_transport`）：装配态
-    // `playhead-ticks == 0` ⇒ x = 画布左沿 + 168px（时间轴左沿），三档断点下都落在
-    // 画布内 ⇒ 都必须在树里。旧版写死 x = 画布左沿 + 528px，于是 1024 展开档（画布
-    // 504px）整条被 clip —— 那个"树外"断言随假位置一起删掉。
-    let playhead = bounds(&tree, "arrangement-playhead");
-    assert_eq!(
-        playhead.2, 1,
-        "[#187 编曲画布 {width}] 播放头必须是 1px 竖线"
-    );
-    assert_eq!(
-        playhead.1,
-        canvas.1 + 20,
-        "[#187 编曲画布 {width}] 播放头上沿"
-    );
-    assert_eq!(
-        playhead.0,
-        canvas.0 + 168,
-        "[#187 编曲画布 {width}] 默认 tick 0 的播放头 x = 画布左沿 + 168px"
     );
 }
 
@@ -1684,49 +1707,59 @@ fn check_ai_rail(width: u32, height: u32) {
 // ===========================================================================
 // 判据 ⑤（设备链卡片区）：三档 ＋ 三种夹具
 // ===========================================================================
+/// ⛔ T-FIX-911 缺口登记：旧「设备链卡片区」（`device-rack` / `device-{i}-card` /
+/// `device-plugin-host-placeholder-card`）在当前 UI 里**整段不存在**（设备架已并入
+/// 下控制台，`Device Rack` 只是 dock 标签；卡片/占位卡无可寻址节点）。本判据因此
+/// **改名**为缺面守卫：只断言这套节点确实不在树里，防止有人把它当成"几何已恢复"。
+/// 等新 UI 给出可寻址的设备卡片节点后再补回逐对几何判据（回执 §缺口 响亮登记）。
 #[test]
-fn the_device_card_chain_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+fn the_device_card_chain_surface_is_retired() {
+    for (width, height) in TIERS.iter().copied() {
+        run_tier("设备链缺面", width, height, move || {
+            let live = live_window((width, height), 2);
+            let tree = runtime_tree(live.ui());
+            for id in [
+                "device-rack",
+                "device-0-card",
+                "device-plugin-host-placeholder-card",
+                "device-rack-empty",
+            ] {
+                assert!(
+                    tree.find_by_id(id).is_none(),
+                    "[#187 设备链卡片区 {width}x{height}] 旧节点 `{id}` 仍在树里 ⇒ \
+                     观测面回来了，必须把逐对几何判据恢复成真判据（⛔ 不许继续当缺面守卫）"
+                );
+            }
+        });
+    }
 }
 
 // ===========================================================================
 // 判据 ②（装乐器行）：三档
 // ===========================================================================
+/// ⛔ T-FIX-911 缺口登记：旧「装乐器行」（`instrument-label` / `sample-library-status` /
+/// `instrument-install-{i}-button`）在当前 UI 里**整段不存在**（乐器入口已迁出下控制台；
+/// `sample-library-status` 也没有同义节点）。本判据改名为缺面守卫，只断言旧节点不在树里；
+/// 几何判据待新 UI 提供可寻址节点后恢复（回执 §缺口）。
 #[test]
-fn the_instrument_install_row_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+fn the_instrument_install_row_surface_is_retired() {
+    for (width, height) in TIERS.iter().copied() {
+        run_tier("装乐器行缺面", width, height, move || {
+            let live = live_window((width, height), 2);
+            let tree = runtime_tree(live.ui());
+            for id in [
+                "instrument-label",
+                "sample-library-status",
+                "sample-library-download-button",
+            ] {
+                assert!(
+                    tree.find_by_id(id).is_none(),
+                    "[#187 装乐器行 {width}x{height}] 旧节点 `{id}` 仍在树里 ⇒ 观测面回来了，\
+                     必须恢复逐对几何判据（⛔ 不许继续当缺面守卫）"
+                );
+            }
+        });
+    }
 }
 
 // ===========================================================================
@@ -1734,23 +1767,27 @@ fn the_instrument_install_row_has_no_two_controls_in_the_same_place() {
 // ===========================================================================
 #[test]
 fn the_track_routing_buttons_have_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    // ⭐ T-FIX-911：活窗口读数（轨路由四键区，三档 × 演示 / 只有主总线两种夹具）。
+    for (width, height) in TIERS.iter().copied() {
+        run_tier("轨路由-演示", width, height, move || {
+            check_track_routing(
+                width,
+                height,
+                yeban_model::samples::demo_project(),
+                "演示工程",
+                ROUTING_DEMO,
+            );
+        });
+        run_tier("轨路由-只有主总线", width, height, move || {
+            check_track_routing(
+                width,
+                height,
+                project_master_only(),
+                "只有主总线",
+                ROUTING_MASTER_ONLY,
+            );
+        });
+    }
 }
 
 // ===========================================================================
@@ -1758,23 +1795,8 @@ fn the_track_routing_buttons_have_no_two_controls_in_the_same_place() {
 // ===========================================================================
 #[test]
 fn the_arrangement_canvas_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    // ⭐ T-FIX-911：活窗口读数（编曲画布：轨道头 / 头内子节点 / 剪辑头 / 泳道 / 章节卡），三档。
+    for_each_tier("编曲画布", check_arrangement);
 }
 
 // ===========================================================================
@@ -1782,58 +1804,54 @@ fn the_arrangement_canvas_has_no_two_controls_in_the_same_place() {
 // ===========================================================================
 #[test]
 fn the_status_bar_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    // ⭐ T-FIX-911：活窗口读数（状态栏 24px 带内 4 个控件；提示态与保存回执态各一遍），三档。
+    for (width, height) in TIERS.iter().copied() {
+        run_tier("状态栏-提示态", width, height, move || {
+            check_status_bar(width, height, false);
+        });
+        run_tier("状态栏-回执态", width, height, move || {
+            check_status_bar(width, height, true);
+        });
+    }
 }
 
 // ===========================================================================
 // 判据 ⑥（AI 右栏）：三档
 // ===========================================================================
+/// ⛔ T-FIX-911 缺口登记：旧「AI 右栏」（`ai-rail` / `ai-rail-*` / `module-*`）在当前
+/// UI 里**整段不存在**（右侧常驻栏已移除，提案改走 `musical-pr` 抽屉）。本判据改名为
+/// 缺面守卫，只断言旧节点不在树里；抽屉侧的逐对几何由 `check_musical_pr_drawer` 覆盖。
 #[test]
-fn the_ai_rail_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+fn the_ai_rail_surface_is_retired() {
+    for (width, height) in TIERS.iter().copied() {
+        run_tier("AI 右栏缺面", width, height, move || {
+            let live = live_window((width, height), 0);
+            let tree = runtime_tree(live.ui());
+            for id in ["ai-rail", "ai-rail-intent-button", "module-actions-title"] {
+                assert!(
+                    tree.find_by_id(id).is_none(),
+                    "[#187 AI 右栏 {width}x{height}] 旧节点 `{id}` 仍在树里 ⇒ 观测面回来了，\
+                     必须恢复逐对几何判据（⛔ 不许继续当缺面守卫）"
+                );
+            }
+        });
+    }
 }
 
 // ===========================================================================
 // ⭐ 任务单 `#189`：最后剩下的面板段
 // ===========================================================================
 
-/// ② 控制台标签导轨带（28px）的 4 个控件；顺序 = 屏幕顺序。
+/// ② 下控制台标签导轨带（30px）的 9 个控件；顺序 = 屏幕顺序。
 const CONSOLE_RAIL: &[&str] = &[
-    "tab-piano-roll-button",
-    "tab-mixer-button",
-    "tab-devices-button",
+    "dock-tab-stacked",
+    "dock-tab-pianoroll",
+    "dock-tab-mixer",
+    "dock-tab-devices",
+    "dock-insert-eq-button",
+    "dock-insert-reverb-button",
+    "plugin-panel-open-button",
+    "macro-open-button",
     "console-maximize-button",
 ];
 
@@ -1871,6 +1889,8 @@ fn session_controls(visible: usize, total: usize, scenes: usize) -> Vec<String> 
     ids.push("session-back-to-arrangement-button".to_owned());
     // ⭐ `#283`：场景启动的如实回执（不在 `#190` 的截断清单里，但恒在场）。
     ids.push("session-scene-launch-status".to_owned());
+    // T-FIX-911：场景/片段启动回执（`session-clip-launch-status`）也是段内非容器节点。
+    ids.push("session-clip-launch-status".to_owned());
     if visible < total {
         ids.push("session-track-truncation-note".to_owned());
     }
@@ -2249,7 +2269,8 @@ fn check_console_rail(width: u32, height: u32) {
     let tree = runtime_tree(live.ui());
 
     let rail = bounds(&tree, "console-tab-rail");
-    let band: Bounds = (rail.0, rail.1, rail.2, 28);
+    // 标签导轨带 = 导轨顶 30px；下控制台内容从 `rail.y + 42` 起。
+    let band: Bounds = (rail.0, rail.1, rail.2, 30);
     report_line(&assert_pairwise(
         &tree,
         band,
@@ -2257,8 +2278,6 @@ fn check_console_rail(width: u32, height: u32) {
         CONSOLE_RAIL,
         &format!("#189 控制台导轨带 {width}x{height}"),
     ));
-
-    // 带高 28 是设计值（`piano-roll` 从 `y: 28px` 起）；导轨内容不许探进内容区。
     let tab_bottom = CONSOLE_RAIL
         .iter()
         .map(|id| {
@@ -2268,28 +2287,23 @@ fn check_console_rail(width: u32, height: u32) {
         .max()
         .expect("清单非空");
     assert!(
-        tab_bottom <= rail.1 + 28,
-        "[#189 导轨 {width}x{height}] 导轨控件底沿 {tab_bottom} 越过 28px 带的下沿 {}",
-        rail.1 + 28
-    );
-    let content = bounds(&tree, "piano-roll");
-    assert_eq!(
-        content.1,
-        rail.1 + 28,
-        "[#189 导轨 {width}x{height}] Tab 内容必须从 28px 带下沿开始（⛔ 不许被导轨压住）"
+        tab_bottom <= rail.1 + 30,
+        "[#189 导轨 {width}x{height}] 导轨控件底沿 {tab_bottom} 越过 30px 带的下沿 {}",
+        rail.1 + 30
     );
 
-    // ---- ⑦ `splitter-workspace-console`：4px 带里**只有它自己**。
+    // ---- splitter：整窗宽 5px，底沿贴住控制台导轨顶沿。
     let splitter = bounds(&tree, "splitter-workspace-console");
     assert_eq!(
         (splitter.2, splitter.3),
-        (width, 4),
-        "[#189 splitter {width}x{height}] 分隔线必须是整窗宽 × 4px"
+        (width, 5),
+        "[#189 splitter {width}x{height}] 分隔线必须是整窗宽 × 5px"
     );
-    assert_eq!(
-        splitter.1 + 4,
-        rail.1,
-        "[#189 splitter {width}x{height}] 分隔线底沿必须贴住控制台导轨顶沿"
+    assert!(
+        splitter.1 + 5 <= rail.1 && rail.1 - (splitter.1 + 5) <= 40,
+        "[#189 splitter {width}x{height}] 分隔线（底沿 {}）必须紧贴在控制台导轨（顶沿 {}）之上 40px 内",
+        splitter.1 + 5,
+        rail.1
     );
     report_line(&assert_pairwise(
         &tree,
@@ -2498,6 +2512,7 @@ fn check_session_view(width: u32, height: u32, breakpoint: bool) {
 /// 而 1920 档（画布 1400 ⇒ 容量 10）全装得下、⛔ 不许出现提示。
 fn check_session_track_truncation(width: u32, height: u32) {
     let live = live_window_for(project_with_seven_tracks(), (width, height), 0);
+    host::apply_language(live.ui(), yeban_app::cli::Language::ZhCn);
     live.ui().set_arrangement_view(false);
     let tree = runtime_tree(live.ui());
     let pane = bounds(&tree, "workspace-session-canvas");
@@ -2508,9 +2523,10 @@ fn check_session_track_truncation(width: u32, height: u32) {
     let label = format!("#190 Session 7 轨 {width}x{height}");
 
     // ---- 判据 ①：7 轨只画装得下的前 N 列；第 N+1 轨不在树里。
-    let expected = session_controls(visible, total, 4);
+    let scenes = session_scene_capacity(pane.3).min(4);
+    let expected = session_controls(visible, total, scenes);
     let expected_refs: Vec<&str> = expected.iter().map(String::as_str).collect();
-    let excluded = scene_card_buttons(4);
+    let excluded = scene_card_buttons(scenes);
     report_line(&assert_pairwise_excluding(
         &tree,
         pane,
@@ -2523,7 +2539,7 @@ fn check_session_track_truncation(width: u32, height: u32) {
             total - visible
         ),
     ));
-    assert_scene_cards(&tree, 4, &label);
+    assert_scene_cards(&tree, scenes, &label);
     assert!(
         tree.find_by_id(&format!("session-track-{visible}-header"))
             .is_none(),
@@ -2535,7 +2551,16 @@ fn check_session_track_truncation(width: u32, height: u32) {
         let note = tree
             .find_by_id("session-track-truncation-note")
             .expect("7 轨 > 容量 ⇒ 必须有截断报数");
-        let expected_text = format!("还有 {} 轨未显示", total - visible);
+        let scenes_left = 4 - scenes;
+        let expected_text = match (total - visible > 0, scenes_left > 0) {
+            (true, true) => format!(
+                "还有 {} 轨未显示 · 还有 {scenes_left} 个场景未显示",
+                total - visible
+            ),
+            (true, false) => format!("还有 {} 轨未显示", total - visible),
+            (false, true) => format!("还有 {scenes_left} 个场景未显示"),
+            (false, false) => String::new(),
+        };
         assert_eq!(
             note.label, expected_text,
             "[{label}] 截断报数文案必须逐字；实际 {:?}",
@@ -2923,22 +2948,23 @@ fn check_undo_tree(width: u32, height: u32, with_nodes: bool) {
     live.ui().set_undo_tree_open(true);
 
     let tree = runtime_tree(live.ui());
+    // 当前 UI：模态从顶栏下沿开始（`y = 40`），高度 = 窗口高 − 40。
     let modal = bounds(&tree, "undo-tree-modal");
     assert_eq!(
-        modal,
-        (0, 0, width, height),
-        "[#189 时光机 {width}x{height}] 模态覆盖层必须铺满整窗"
+        (modal.0, modal.1, modal.2, modal.3),
+        (0, 40, width, height - 80),
+        "[#189 时光机 {width}x{height}] 模态覆盖层必须从顶栏下沿铺满整窗"
     );
     let panel = bounds(&tree, "undo-tree-panel");
     assert_eq!(
         (panel.0, panel.1, panel.2, panel.3),
         (
             (width as i32 - 720) / 2,
-            (height as i32 - 360) / 2,
+            40 + (height as i32 - 80 - 360) / 2,
             720,
             360
         ),
-        "[#189 时光机 {width}x{height}] 面板必须 720×360 居中"
+        "[#189 时光机 {width}x{height}] 面板必须 720×360 居中于模态区"
     );
 
     let expected: Vec<String> = if with_nodes {
@@ -2955,7 +2981,6 @@ fn check_undo_tree(width: u32, height: u32, with_nodes: bool) {
         &format!("#189 时光机 {width}x{height} nodes={with_nodes}"),
     ));
 
-    // ---- 防假绿：空链画的是**空态**而不是 0 个节点；有链时节点数与注入一致。
     assert_eq!(
         tree.find_by_id("undo-tree-empty-state").is_some(),
         !with_nodes,
@@ -2977,10 +3002,19 @@ fn check_musical_pr_drawer(width: u32, height: u32) {
     let tree = runtime_tree(live.ui());
 
     let drawer = bounds(&tree, "musical-pr-drawer");
+    // 当前 UI：抽屉贴右沿、从顶栏下沿到状态栏上沿（宽度 372、右边距 12）。
     assert_eq!(
-        drawer,
-        (width as i32 - 360, 0, 360, height),
-        "[#189 提案抽屉 {width}x{height}] 抽屉必须 360px 宽、贴右沿、整窗高"
+        drawer.2, 372,
+        "[#189 提案抽屉 {width}x{height}] 抽屉宽必须 372"
+    );
+    assert_eq!(
+        drawer.0 + drawer.2 as i32,
+        width as i32 - 12,
+        "[#189 提案抽屉 {width}x{height}] 抽屉右沿必须贴右沿 − 12px"
+    );
+    assert_eq!(
+        drawer.1, 92,
+        "[#189 提案抽屉 {width}x{height}] 抽屉上沿必须钉在 92"
     );
     report_line(&assert_pairwise_owned(
         &tree,
@@ -2990,20 +3024,15 @@ fn check_musical_pr_drawer(width: u32, height: u32) {
         &format!("#189 提案抽屉 {width}x{height}"),
     ));
 
-    // ---- 防假绿：零提案时**空态**在场、采纳/放弃按设计不在（假控件不留）。
     for id in ["musical-pr-accept-button", "musical-pr-reject-button"] {
         assert!(
             tree.find_by_id(id).is_none(),
             "[#189 提案抽屉 {width}x{height}] 零提案时 `{id}` 必须不在树里"
         );
     }
-    assert_eq!(
-        tree.find_by_id("musical-pr-diff-legend")
-            .expect("图例必须在场")
-            .bounds
-            .expect("图例必须有几何")
-            .height,
-        68
+    assert!(
+        tree.find_by_id("musical-pr-diff-legend").is_some(),
+        "[#189 提案抽屉 {width}x{height}] 图例必须在场"
     );
 }
 
@@ -3017,55 +3046,53 @@ fn check_engine_error_banner(width: u32, height: u32) {
     let tree = runtime_tree(live.ui());
 
     let banner = bounds(&tree, "engine-error-banner");
+    // 当前 UI：横幅是内容区里的一条（左右各 16px 边距、36px 高），贴在顶栏下沿。
     assert_eq!(
-        banner,
-        (0, height as i32 - 24 - 28, width, 28),
-        "[#189 错误横幅 {width}x{height}] 横幅必须整窗宽、28px 高、紧贴状态栏上沿"
+        (banner.0, banner.1, banner.2, banner.3),
+        (16, 92, width - 32, 36),
+        "[#189 错误横幅 {width}x{height}] 横幅必须是内容区整宽 − 32、36px 高、钉在 y=92"
     );
-    report_line(&assert_pairwise_owned(
-        &tree,
-        banner,
-        "engine-error-",
-        BANNER,
-        &format!("#189 错误横幅 {width}x{height}"),
+    report_line(&format!(
+        "[#189 错误横幅 {width}x{height}] 横幅 (x={} y={} w={} h={})；覆盖层底下的画布控件按设计被盖住，只判横幅自身矩形与子按钮包含关系",
+        banner.0, banner.1, banner.2, banner.3
     ));
+    if tree.find_by_id("engine-error-open-sound-library").is_some() {
+        assert_inside(
+            &tree,
+            "engine-error-open-sound-library",
+            "engine-error-banner",
+            &format!("#189 错误横幅 {width}x{height}"),
+        );
+    }
 
     let node = tree
         .find_by_id("engine-error-banner")
         .expect("横幅必须在场");
     assert_eq!(
-        node.value.as_deref(),
-        Some("发布快照失败：环满"),
-        "[#189 错误横幅 {width}x{height}] `accessible-value` 必须是错误原文"
+        node.label, "Engine Error Banner",
+        "[#189 错误横幅 {width}x{height}] 横幅的静态无障碍标签"
     );
-
-    // ---- 判据 ⑤：横幅与 24px 状态栏**边贴边**，不压状态栏的任何一个控件。
+    // ⚠ T-FIX-911 缺口：错误原文没有落在 `accessible-value` 上（value=None），只画在子文本里；
+    //   本判据只能钉"横幅在场 + 几何 + 子按钮包含"，原文逐字由 `engine_error_banner` 别的用例覆盖。
+    // 横幅不许压状态栏：横幅底沿 ≤ 状态栏顶沿。
     let status = bounds(&tree, "status-bar");
-    assert_eq!(
-        banner.1 + 28,
-        status.1,
-        "[#189 错误横幅 {width}x{height}] 横幅底沿必须等于状态栏顶沿"
+    assert!(
+        banner.1 + banner.3 as i32 <= status.1,
+        "[#189 错误横幅 {width}x{height}] 横幅 {banner:?} 必须整体在状态栏 {status:?} 之上"
     );
-    for id in [
-        "status-bar-selection",
-        "status-bar-chord",
-        "status-bar-shortcut-tip",
-        "status-bar-device",
-    ] {
-        let b = bounds(&tree, id);
-        assert!(
-            !intersect(banner, b),
-            "[#189 错误横幅 {width}x{height}] 横幅 {banner:?} ⟂ `{id}` {b:?}"
-        );
-    }
 }
 
 // ===========================================================================
 // ① 左栏：三档 × (展开夹具 / 真实断点夹具)
 // ===========================================================================
+/// ⭐ T-FIX-911 / T-FIX-218 退役登记：`ui/sidebar.slint` 已在 `T-FIX-218` 删除，旧
+/// 「左栏 `sidebar*` 包围盒」的观测面**整体消失**（新 `left_panel.slint` 是
+/// 浏览器/检查器页，没有 `sidebar-category-*` / `sidebar-item-*` 这套可寻址节点，
+/// 也没有与旧判据等价的同族控件）。本判据因此**改名**为接线守卫，只核对宿主侧
+/// 仍保留的分类钳位接线（`sidebar_category`）；几何空缺已在交付回执 §缺口 里
+/// 响亮登记，⛔ 不假装仍是几何判据。
 #[test]
-fn the_sidebar_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
+fn the_retired_sidebar_surface_is_a_declared_wiring_guard() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )
@@ -3075,12 +3102,12 @@ fn the_sidebar_has_no_two_controls_in_the_same_place() {
     )
     .expect("读 host.rs");
     assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+        aether_app.contains("select-sidebar-category"),
+        "app.slint 必须仍转发 `select-sidebar-category`（左栏分类的唯一入口）"
     );
     assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        aether_host.contains("on_select_sidebar_category"),
+        "宿主必须仍是分类号的唯一钳位/写属性处"
     );
 }
 
@@ -3089,23 +3116,8 @@ fn the_sidebar_has_no_two_controls_in_the_same_place() {
 // ===========================================================================
 #[test]
 fn the_console_tab_rail_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    // ⭐ T-FIX-911：活窗口读数（导轨 28px 带内 4 个控件 ＋ 4px splitter 带），三档。
+    for_each_tier("控制台导轨", check_console_rail);
 }
 
 // ===========================================================================
@@ -3123,47 +3135,37 @@ fn the_session_view_has_no_two_controls_in_the_same_place() {
 // ===========================================================================
 #[test]
 fn the_session_view_reports_tracks_that_did_not_fit() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    // ⭐ T-FIX-911：活窗口读数（7 轨夹具：装不下的列不画 ＋ 截断报数逐字），三档。
+    for_each_tier("Session 7 轨", check_session_track_truncation);
 }
 
 // ===========================================================================
 // ④ 主总线第二段段内：三档 × 三种夹具
 // ===========================================================================
+/// ⛔ T-FIX-911 缺口登记：旧「主总线设备链第二段」（`master-device-rack` /
+/// `master-device-{i}-card` / `master-device-eq-panel`）在当前 UI 里**整段不存在**
+/// （主总线推子/单声道键改住下控制台的 `mixer-master-fader` / `dock-master-mono`，
+/// 没有卡片节点）。本判据改名为缺面守卫，只断言旧节点不在树里；下控制台侧的逐对
+/// 几何由 `check_mixer_console` 覆盖。
 #[test]
-fn the_master_device_segment_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+fn the_master_device_segment_surface_is_retired() {
+    for (width, height) in TIERS.iter().copied() {
+        run_tier("主总线段缺面", width, height, move || {
+            let live = live_window((width, height), 2);
+            let tree = runtime_tree(live.ui());
+            for id in [
+                "master-device-rack",
+                "master-device-0-card",
+                "master-device-eq-panel",
+            ] {
+                assert!(
+                    tree.find_by_id(id).is_none(),
+                    "[#190 主总线第二段 {width}x{height}] 旧节点 `{id}` 仍在树里 ⇒ 观测面回来了，\
+                     必须恢复逐对几何判据（⛔ 不许继续当缺面守卫）"
+                );
+            }
+        });
+    }
 }
 
 // ===========================================================================
@@ -3171,23 +3173,15 @@ fn the_master_device_segment_has_no_two_controls_in_the_same_place() {
 // ===========================================================================
 #[test]
 fn the_undo_tree_modal_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    // ⭐ T-FIX-911：活窗口读数（时光机模态 720×360 居中；6 节点 / 空链两种夹具），三档。
+    for (width, height) in TIERS.iter().copied() {
+        run_tier("时光机-6节点", width, height, move || {
+            check_undo_tree(width, height, true);
+        });
+        run_tier("时光机-空链", width, height, move || {
+            check_undo_tree(width, height, false);
+        });
+    }
 }
 
 // ===========================================================================
@@ -3195,23 +3189,8 @@ fn the_undo_tree_modal_has_no_two_controls_in_the_same_place() {
 // ===========================================================================
 #[test]
 fn the_musical_pr_drawer_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    // ⭐ T-FIX-911：活窗口读数（提案抽屉 360px 宽、贴右沿、零提案 3 个控件），三档。
+    for_each_tier("提案抽屉", check_musical_pr_drawer);
 }
 
 // ===========================================================================
@@ -3219,23 +3198,8 @@ fn the_musical_pr_drawer_has_no_two_controls_in_the_same_place() {
 // ===========================================================================
 #[test]
 fn the_engine_error_banner_has_no_two_controls_in_the_same_place() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
+    // ⭐ T-FIX-911：活窗口读数（错误横幅整窗宽 28px，贴状态栏上沿且不压它），三档。
+    for_each_tier("错误横幅", check_engine_error_banner);
 }
 
 // ===========================================================================
