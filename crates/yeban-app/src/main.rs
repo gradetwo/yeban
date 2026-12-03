@@ -1295,6 +1295,132 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
             // 先把当前工程写出去；保存没落盘就**响亮**拒绝（⛔ 不静默丢掉未保存的改动）。
             true,
         );
+        // T-FIX-2002002：macOS 文件拖放平台桥接。Slint 1.18 的 winit 后端不把
+        // NSView 的 DroppedFile 交给 DropArea，所以在真实 NSView 上注册拖拽类型并
+        // 把 hover / drop 回调接到宿主；两条回调都写可见回执（⛔ 不静默）。
+        #[cfg(target_os = "macos")]
+        {
+            use std::cell::RefCell;
+            thread_local! {
+                static DROP_RT: RefCell<Option<Rc<dyn host::OpenProjectRuntime>>> = const { RefCell::new(None) };
+                static DROP_PORT: RefCell<Option<Rc<yeban_app::undo::UndoPort>>> = const { RefCell::new(None) };
+            }
+            DROP_RT.with(|cell| *cell.borrow_mut() = Some(Rc::clone(&open_runtime)));
+            DROP_PORT.with(|cell| *cell.borrow_mut() = Some(Rc::clone(&undo_port)));
+            let weak = slint::ComponentHandle::as_weak(&ui);
+            let scheduled = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak.upgrade() else { return };
+                let rt = DROP_RT.with(|cell| cell.borrow().clone());
+                let port = DROP_PORT.with(|cell| cell.borrow().clone());
+                let Some(rt) = rt else { return };
+                let Some(port) = port else { return };
+                let weak = slint::ComponentHandle::as_weak(&ui);
+                let accept: yeban_app::macos_drop::DropHandler = Rc::new(move |paths| {
+                    let Some(ui) = weak.upgrade() else {
+                        return false;
+                    };
+                    if paths.is_empty() {
+                        return false;
+                    }
+                    let mut all_ok = true;
+                    for path in paths {
+                        let ext = path
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .unwrap_or_default()
+                            .to_ascii_lowercase();
+                        let supported = ext == "yeban" || ext == "wav";
+                        if !supported {
+                            host::report_notice(
+                                &ui,
+                                &format!("拖放被拒绝：不支持的文件类型 · {}", path.display()),
+                                true,
+                            );
+                        }
+                        all_ok &= supported;
+                    }
+                    if all_ok {
+                        host::report_notice(
+                            &ui,
+                            "拖入的工程 / 音频已识别，松开即可打开或导入",
+                            false,
+                        );
+                    }
+                    all_ok
+                });
+                let weak = slint::ComponentHandle::as_weak(&ui);
+                let drop: yeban_app::macos_drop::DropHandler = Rc::new(move |paths| {
+                    let Some(ui) = weak.upgrade() else {
+                        return false;
+                    };
+                    let mut accepted = true;
+                    for path in paths {
+                        if !path.exists() {
+                            host::report_notice(
+                                &ui,
+                                &format!("拖放失败：路径不存在 · {}", path.display()),
+                                true,
+                            );
+                            accepted = false;
+                            continue;
+                        }
+                        let ext = path
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .unwrap_or_default()
+                            .to_ascii_lowercase();
+                        match ext.as_str() {
+                            "yeban" => match rt.open_runtime(&ui, path) {
+                                Ok(()) => host::report_notice(
+                                    &ui,
+                                    &format!("已打开拖入的工程 · {}", path.display()),
+                                    false,
+                                ),
+                                Err(error) => {
+                                    host::report_notice(
+                                        &ui,
+                                        &format!(
+                                            "打开拖入的工程失败：{error} · {}",
+                                            path.display()
+                                        ),
+                                        true,
+                                    );
+                                    accepted = false;
+                                }
+                            },
+                            "wav" => {
+                                host::import_audio_path(&ui, Rc::clone(&port), path);
+                                host::report_notice(
+                                    &ui,
+                                    &format!("已处理拖入的音频 · {}", path.display()),
+                                    false,
+                                );
+                            }
+                            _ => {
+                                host::report_notice(
+                                    &ui,
+                                    &format!("拖放被拒绝：不支持的文件类型 · {}", path.display()),
+                                    true,
+                                );
+                                accepted = false;
+                            }
+                        }
+                    }
+                    accepted
+                });
+                if let Err(error) = yeban_app::macos_drop::install(
+                    slint::ComponentHandle::window(&ui),
+                    accept,
+                    drop,
+                ) {
+                    eprintln!("[macos-drop] 安装失败：{error}");
+                    host::report_notice(&ui, &format!("macOS 文件拖放桥接安装失败：{error}"), true);
+                }
+            });
+            if scheduled.is_err() {
+                eprintln!("[macos-drop] 无法在事件循环首帧安装拖放桥接");
+            }
+        }
         // ⭐ **运行期「新建工程」的可见入口**（任务单 `#129`）—— 本单补的那一格。
         //
         // 缺口（`#93` 之后仍然卡着人类实测）：GUI 只能"打开"一个**已经存在**的 `.yeban`；
@@ -1359,6 +1485,7 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
             host::open_startup_chooser(&ui);
         }
     }
+
     // ⭐ **运行期「导入音频」的可见入口**（控制台 Tab 1 的素材池面板）：问一次对话框 ⇒
     // `crate::import_audio::import_audio_file`（经同一个 `UndoPort`，来源 `OpOrigin::Import`
     // ⇒ 可撤销）⇒ 资产字节登记进会话池 ⇒ 重投影 ⇒ `module-status` 回执。

@@ -19613,6 +19613,66 @@ fn save_template_from_dialog(
 ///
 /// `refresh_undo_window` 会把运行期回执清空（`instrument_install_status`），且重投影会把
 /// 素材池行换成导入后的那一份。先刷新、后写回执 ⇒ 用户看到的回执描述的就是**这一帧**。
+/// T-FIX-2002002：按路径导入音频的唯一入口（拖放桥接与对话框共用）。
+pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::Path) {
+    let started = std::time::Instant::now();
+    // ② 导入 = 规划 + 一次带来源的提交（唯一实现，与 CLI `--import-audio` 同一个函数）。
+    // `import_audio_file` 自己经 `with_project` 现借工程；没有活跃工程时返回 `Refused`。
+    let (receipt, ok) = match crate::import_audio::import_audio_file(
+        &port,
+        path,
+        &crate::import_audio::AudioImportOptions::default(),
+        now_ms(),
+    ) {
+        Ok(report) => {
+            // ④ 资产字节登记进会话池（保存时经 `UndoPort::assets()` 写 `assets/{sha256}`）。
+            let asset_registered = port.insert_asset(report.asset.clone(), report.bytes.clone());
+            let fields = vec![
+                "outcome=ok".to_owned(),
+                format!("path={}", report.path.display()),
+                format!("name={}", report.name),
+                format!("asset={}", report.asset),
+                format!("frames={}", report.facts.frames),
+                format!("rate={}", report.facts.sample_rate),
+                format!("channels={}", report.facts.channels),
+                format!("bits={}", report.facts.bits_per_sample),
+                format!("float={}", report.facts.is_float),
+                format!("asset_bytes={}", report.bytes.len()),
+                format!("clip={}", report.clip_id.to_canonical_string()),
+                format!("created={}", report.created),
+                format!(
+                    "commit={}",
+                    report
+                        .commit
+                        .map_or_else(|| "<none>".to_owned(), |id| id.to_canonical_string())
+                ),
+                // 回读：`false` 只说明池里已有同哈希（幂等命中），不是失败。
+                format!("asset_registered={asset_registered}"),
+                // ⭐ T-FIX-353：一句话说清「只进素材池、没有摆放」，并带上片段名/路径
+                // 供用户核对；⛔ 本轮不改摆放语义（不写 `Op::AddClipPlacement`）。
+                format!(
+                    "message=\"已加入素材池，尚未摆放到轨道 · {}（{}）\"",
+                    report.name,
+                    report.path.display()
+                ),
+            ];
+            refresh_undo_window(ui, &port, true);
+            (module_receipt("import-audio", &fields), true)
+        }
+        Err(error) => (
+            module_receipt(
+                "import-audio",
+                &module_error_fields("import-audio", &error.to_string()),
+            ),
+            false,
+        ),
+    };
+    apply_module_receipt(ui, &receipt, ok);
+    module_trace("import-audio", started, &receipt);
+    let _ = started;
+}
+
+/// T-FIX-2002002：问一次对话框后把选中的 WAV 交给 `import_audio_path`。
 pub fn wire_import_audio(
     ui: &MainWindow,
     port: Rc<UndoPort>,
@@ -19624,86 +19684,13 @@ pub fn wire_import_audio(
             debug_assert!(false, "MainWindow 在回调执行期间被销毁");
             return;
         };
-        let started = std::time::Instant::now();
         // ① 问一次对话框（后缀过滤只列 WAV：`import_audio` 只认 PCM/float WAV）。
         let request = crate::file_picker::PickerRequest::open("导入音频").with_extensions(["wav"]);
-        // ⚠ 取消 ⇒ 一位不动（⛔ 不把"我不想"写成一条错误）。
         let Some(path) = picker.choose_open(&request) else {
             return;
         };
-        // ② 权威会话必须有一份活跃工程（与撤销 / 重投影同一条不变式）。
-        // ⭐ T-FIX-461：这里只判"有没有"，工程本身由导入函数从端口里借（`with_project`）——
-        // 不再 `try_project()` 快照一份传进去。
-        if port.try_project().is_none() {
-            let receipt = module_receipt(
-                "import-audio",
-                &module_error_fields_with_next(
-                    "no-project",
-                    "当前没有打开的工程，无法导入音频。",
-                    "请先打开或新建一个工程，再重新导入",
-                ),
-            );
-            apply_module_receipt(&ui, &receipt, false);
-            module_trace("import-audio", started, &receipt);
-            return;
-        }
-        // ③ 导入 = 规划 + 一次带来源的提交（唯一实现，与 CLI `--import-audio` 同一个函数）。
-        let (receipt, ok) = match crate::import_audio::import_audio_file(
-            &port,
-            &path,
-            &crate::import_audio::AudioImportOptions::default(),
-            now_ms(),
-        ) {
-            Ok(report) => {
-                // ④ 资产字节登记进会话池（保存时经 `UndoPort::assets()` 写 `assets/{sha256}`）。
-                let asset_registered =
-                    port.insert_asset(report.asset.clone(), report.bytes.clone());
-                let fields = vec![
-                    "outcome=ok".to_owned(),
-                    format!("path={}", report.path.display()),
-                    format!("name={}", report.name),
-                    format!("asset={}", report.asset),
-                    format!("frames={}", report.facts.frames),
-                    format!("rate={}", report.facts.sample_rate),
-                    format!("channels={}", report.facts.channels),
-                    format!("bits={}", report.facts.bits_per_sample),
-                    format!("float={}", report.facts.is_float),
-                    format!("asset_bytes={}", report.bytes.len()),
-                    format!("clip={}", report.clip_id.to_canonical_string()),
-                    format!("created={}", report.created),
-                    format!(
-                        "commit={}",
-                        report
-                            .commit
-                            .map_or_else(|| "<none>".to_owned(), |id| id.to_canonical_string())
-                    ),
-                    // 回读：`false` 只说明池里已有同哈希（幂等命中），不是失败。
-                    format!("asset_registered={asset_registered}"),
-                    // ⭐ T-FIX-353：一句话说清「只进素材池、没有摆放」，并带上片段名/路径
-                    // 供用户核对；⛔ 本轮不改摆放语义（不写 `Op::AddClipPlacement`）。
-                    format!(
-                        "message=\"已加入素材池，尚未摆放到轨道 · {}（{}）\"",
-                        report.name,
-                        report.path.display()
-                    ),
-                ];
-                refresh_undo_window(&ui, &port, true);
-                (module_receipt("import-audio", &fields), true)
-            }
-            Err(error) => (
-                module_receipt(
-                    "import-audio",
-                    &module_error_fields_with_next(
-                        "import-audio",
-                        &error.to_string(),
-                        error.next_action(),
-                    ),
-                ),
-                false,
-            ),
-        };
-        apply_module_receipt(&ui, &receipt, ok);
-        module_trace("import-audio", started, &receipt);
+        // ② 复用按路径导入的唯一实现（T-FIX-2002002）。
+        import_audio_path(&ui, Rc::clone(&port), &path);
     });
 }
 

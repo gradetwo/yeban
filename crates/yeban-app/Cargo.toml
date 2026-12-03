@@ -17,6 +17,10 @@ path = "src/lib.rs"
 name = "yeban-app"
 path = "src/main.rs"
 
+[[bin]]
+name = "macos-drop-smoke"
+path = "src/bin/macos_drop_smoke.rs"
+
 [dependencies]
 # T-FIX-554 基线前提：`yeban-mcp` 的 `domain/lock.rs` 以 `#[path]` 共享给
 # `project_lock.rs`，它用 `same_file` 但 app 没有直接依赖 ⇒ `cargo check -p yeban-app`
@@ -47,6 +51,7 @@ slint = { workspace = true, features = [
     "backend-default",
     "renderer-femtovg",
     "renderer-software",
+    "raw-window-handle-06",
 ] }
 
 # 界面**不再渲染硬编码的演示数据** —— 它由 `YebanProjectV1` 经 `src/bridge.rs` 的投影层驱动
@@ -495,9 +500,15 @@ windows-sys = { workspace = true, features = [
 # objc2-foundation 的 NSArray/NSGeometry/NSString 等子特性带上（见
 # objc2-app-kit-0.3.2 的 `[features] NSScreen = [...]`），不需要全量默认集。
 objc2 = { workspace = true }
+raw-window-handle = { workspace = true }
+objc2-foundation = { workspace = true, default-features = false, features = ["NSURL", "NSString", "NSArray"] }
 objc2-app-kit = { workspace = true, default-features = false, features = [
     "std",
     "NSScreen",
+    "NSView",
+    "NSApplication",
+    "NSPasteboard",
+    "NSDragging",
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

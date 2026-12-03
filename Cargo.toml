@@ -140,6 +140,8 @@ objc2 = { version = "0.6.4" }
 # 会把所需 NSArray/NSGeometry/NSString 带上），因此实际特性集与修复前逐字相同。
 # ⛔ 不改 rust-toolchain.toml 的 1.99.0 钉（L1 声学确定性，ARCH-DET-001）。
 objc2-app-kit = { version = "0.3.2", default-features = false }
+raw-window-handle = { version = "0.6.2" }
+objc2-foundation = { version = "0.3.2", default-features = false }
 # OS 熵源（yeban-mcp 的 Windows TokenFile 用，MIT OR Apache-2.0）。树里本来就有
 # 0.3.4 作为传递依赖，登记到根表只是让成员能写 `workspace = true`（G08 要求继承）。
 getrandom = { version = "0.3.4" }
