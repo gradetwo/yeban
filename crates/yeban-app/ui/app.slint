@@ -38,6 +38,7 @@ import { TemplateChooserDialog } from "dialogs/template_chooser.slint";
 import { PresetLibraryDialog } from "dialogs/preset_library.slint";
 import { StartupChooserDialog } from "dialogs/startup_chooser.slint";
 import { SaveAsTemplateDialog } from "dialogs/save_as_template.slint";
+import { RenameProjectDialog } from "dialogs/rename_project_dialog.slint";
 import { SoundLibraryDialog } from "dialogs/sound_library_dialog.slint";
 import { MissingSoundsDialog } from "dialogs/missing_sounds_dialog.slint";
 import { SmartDownloadDialog } from "dialogs/smart_download_dialog.slint";
@@ -46,7 +47,7 @@ import { ConfirmDialogButton } from "dialogs/confirm_dialog_button.slint";
 import { CommandPaletteModal, HotspotOverlay } from "modals.slint";
 
 export component MainWindow inherits Window {
-    title: @tr("夜半");
+    title: root.window-title != "" ? root.window-title : @tr("夜半");
     // 窗口底: flat 走现行 Theme.bg-canvas 一位不动; physical 换
     // Bitwig 色板窗口底 #141a1f (2026-11-17 拟物对色, 见
     // docs/skeuo-bitwig-palette-20261117.md)。
@@ -568,6 +569,7 @@ export component MainWindow inherits Window {
     public function focus-audio-settings-dialog() { audio-settings-dialog.focus-first-control(); }
     // T-FIX-182：T-FIX-131 漏掉的三只 —— 与上面五只同一落点。
     public function focus-template-save-dialog() { template-save-dialog.focus-first-field(); }
+    public function focus-rename-project-dialog() { rename-project-dialog.focus-first-control(); }
     public function focus-startup-chooser() { startup-chooser-dialog.focus-initial(); }
     public function focus-sound-library-dialog() { sound-library-dialog.focus-first-control(); }
     public function focus-missing-sounds-dialog() { missing-sounds-dialog.focus-first-control(); }
@@ -1223,6 +1225,10 @@ export component MainWindow inherits Window {
     in-out property <string> template-save-hint: "";
     in-out property <string> template-save-name: "";
     in-out property <bool> template-save-open: false;
+    in-out property <bool> rename-project-open: false;
+    in-out property <string> rename-project-draft: "";
+    in-out property <string> rename-project-error: "";
+    in-out property <bool> project-title-explicit: false;
     // 焦点读数（T-FIX-182）：与上面五只同款，从 Slint 自己的 `has-focus` 推导。
     in-out property <int> template-save-focused-control: template-save-dialog.focused-control;
     in-out property <string> template-save-style: "";
@@ -1369,6 +1375,9 @@ export component MainWindow inherits Window {
     callback console-height-reset();
     callback confirm-save-as-template();
     callback confirm-template-overwrite();
+    callback open-rename-project();
+    callback confirm-rename-project();
+    callback close-rename-project();
     callback device-bypass-toggle(string);
     callback device-eq-drag(float);
     callback device-eq-grab(string, float);
@@ -1673,6 +1682,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("保存工程 (Cmd/Ctrl+S)"); activated => { root.command-execute("file-save"); } }
             MenuItem { title: @tr("另存为 (Cmd/Ctrl+Shift+S)"); activated => { root.command-execute("file-save-as"); } }
             MenuItem { title: @tr("另存为模板..."); activated => { root.command-execute("file-save-as-template"); } }
+            MenuItem { title: @tr("重命名工程..."); activated => { root.command-execute("file-rename-project"); } }
             MenuItem { title: @tr("原生预制库..."); activated => { root.open-preset-library(); } }
             MenuSeparator {}
             MenuItem { title: @tr("导出音频 (WAV)..."); activated => { root.command-execute("open-export-wav"); } }
@@ -1953,6 +1963,7 @@ export component MainWindow inherits Window {
             // （T-FIX-289 集中守卫 + T-FIX-305 扩表；两单判据互补，见各自回执。）
             if ((root.export-wav-open || root.sound-library-open
                     || root.missing-sounds-open || root.template-save-open
+                    || root.rename-project-open
                     || root.humanize-open || root.drum-gen-open
                     || root.startup-chooser-open)
                 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta
@@ -2183,6 +2194,10 @@ export component MainWindow inherits Window {
                     // 一次 Esc 关多层；这里按「最外层优先」逐层早退，第二次 Esc 才收下一层。
                     if (root.template-chooser-open) {
                         root.template-chooser-open = false;
+                        return accept;
+                    }
+                    if (root.rename-project-open) {
+                        root.close-rename-project();
                         return accept;
                     }
                     if (root.template-save-open) {
@@ -3988,6 +4003,20 @@ export component MainWindow inherits Window {
             // `close-*` 回调同一语义；本只没有宿主 `close` 回调，关窗本就写在
             // `.slint` 里 ⇒ 复位也写在这里，不另起回调）。
             close => { root.template-save-open = false; root.focus-shortcut-layer(); }
+        }
+
+        // Visible Rename Project Modal Dialog（T-FIX-2002067 / 原 T-FIX-1504）
+        rename-project-dialog := RenameProjectDialog {
+            visible: root.rename-project-open;
+            z: 9605;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: Math.max(240px, root.height - key-handler.absolute-position.y);
+            project-title <=> root.rename-project-draft;
+            error <=> root.rename-project-error;
+            confirm => { root.confirm-rename-project(); }
+            close => { root.close-rename-project(); }
         }
 
         // 缺音源「智能下载」对话框（T-FIX-2005008）：比救援面板**更前**一层。

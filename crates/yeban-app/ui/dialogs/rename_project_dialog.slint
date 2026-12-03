@@ -1,0 +1,336 @@
+// 夜半 (Yeban) — 重命名工程对话框（T-FIX-2002067 / 原 T-FIX-1504 / ISS-MX13VRXZ-C210DF）
+//
+// 让用户直接修改当前工程标题（`YebanProjectV1::title`，经 `Op::SetTitle` 提交、可撤销）：
+// - 只改工程元数据标题，不改磁盘文件名；与「另存为」严格解耦、互不冒充。
+// - 编辑框使用 `ImeAwareTextInput`，支持中文 IME 组字/选候选、退格、Enter 确认、Esc 取消。
+// - 空白标题（trim 后为空）或权威拒绝时由宿主写入 `error`，弹窗不关、保留旧标题。
+// - 默认关着（`MainWindow.rename-project-open = false`）⇒ 默认帧零像素变化。
+
+import { Tokens, UiText, UiTitleText, ImeAwareTextInput } from "../tokens.slint";
+
+export component RenameProjectDialog inherits Rectangle {
+    in-out property <string> project-title: "";
+    in-out property <string> error: "";
+
+    callback confirm();
+    callback close();
+
+    background: Tokens.mask-black.with-alpha(0.65);
+    clip: true;
+
+    accessible-role: region;
+    accessible-id: "rename-project-dialog";
+    accessible-label: @tr("重命名工程");
+
+    // D-UI-21：遮罩吞掉底层鼠标事件；关闭只有 ✕ / 取消 / Esc。
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    // D-UI-19：模态对话框内焦点闭环。
+    rename-project-trap := FocusScope {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (event.text == "\u{9}" || event.text == "\u{19}") {
+                if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+                    reject
+                } else if (event.text == "\u{19}" || event.modifiers.shift) {
+                    root.focus-previous-control();
+                    accept
+                } else {
+                    root.focus-next-control();
+                    accept
+                }
+            } else if (event.text == "\u{1b}") {
+                root.close();
+                accept
+            } else {
+                reject
+            }
+        }
+
+        Rectangle {
+            width: Math.max(Tokens.modal-inset, Math.min(480px, root.width - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(220px, root.height - Tokens.modal-inset * 2));
+            x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
+            y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
+            background: Tokens.bg-panel;
+            border-radius: Tokens.radius-lg;
+            border-width: 1px;
+            border-color: Tokens.gold-deep;
+            clip: true;
+
+            accessible-role: region;
+            accessible-id: "rename-project-panel";
+            accessible-label: @tr("重命名工程面板");
+
+            UiTitleText {
+                x: Tokens.space-6;
+                y: Tokens.space-4;
+                width: parent.width - 96px;
+                height: 24px;
+                text: @tr("重命名工程");
+                color: Tokens.gold-bright;
+                font-size: Tokens.font-size-xl;
+            }
+
+            UiText {
+                x: Tokens.space-6;
+                y: 36px;
+                width: parent.width - 96px;
+                height: 16px;
+                text: @tr("修改当前工程标题（只改工程元数据，不改磁盘文件名；可撤销）。");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            // 关闭按钮 ×
+            Rectangle {
+                x: parent.width - 36px;
+                y: Tokens.space-4;
+                width: 24px;
+                height: 24px;
+                background: Tokens.bg-void;
+                border-radius: Tokens.radius-sm;
+                accessible-role: button;
+                accessible-id: "rename-project-close-button";
+                accessible-label: @tr("关闭重命名工程");
+                accessible-action-default => { root.close(); }
+
+                rename-close-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == Key.Space) {
+                            root.close();
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: "×";
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-xl;
+                    horizontal-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.close(); }
+                }
+            }
+
+            UiText {
+                x: Tokens.space-6;
+                y: 66px;
+                width: 160px;
+                height: 16px;
+                text: @tr("工程标题");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: Tokens.space-6;
+                y: 86px;
+                width: parent.width - 48px;
+                height: 28px;
+                background: Tokens.bg-void;
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: rename-project-input.has-focus ? Tokens.gold : Tokens.line;
+
+                rename-project-input := ImeAwareTextInput {
+                    x: 8px;
+                    y: 0;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    text <=> root.project-title;
+                    single-line: true;
+                    select-all-on-focus: true;
+                    clear-selection-on-composition: true;
+                    font-family: Tokens.font-ui;
+                    color: Tokens.gold;
+                    font-size: Tokens.font-size-sm;
+                    vertical-alignment: center;
+                    accessible-role: text-input;
+                    accessible-id: "rename-project-input";
+                    accessible-label: @tr("工程标题");
+                    accessible-value: root.project-title;
+                    accessible-read-only: false;
+                    edited => { root.error = ""; }
+                    accepted => { root.confirm(); }
+                }
+            }
+
+            // 失败 / 校验拒绝提示行
+            UiText {
+                x: Tokens.space-6;
+                y: 122px;
+                width: parent.width - 48px;
+                height: 32px;
+                visible: root.error != "";
+                text: root.error;
+                color: Tokens.skin-arm;
+                font-size: Tokens.font-size-xs;
+                wrap: word-wrap;
+                accessible-role: text;
+                accessible-id: "rename-project-error";
+                accessible-label: @tr("重命名工程失败的原因");
+                accessible-value: root.error;
+            }
+
+            // 取消按钮
+            Rectangle {
+                x: parent.width - 188px;
+                y: parent.height - 44px;
+                width: 76px;
+                height: 28px;
+                background: Tokens.bg-void;
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: rename-cancel-focus.has-focus ? Tokens.gold : Tokens.line;
+                accessible-role: button;
+                accessible-id: "rename-project-cancel-button";
+                accessible-label: @tr("取消");
+                accessible-action-default => { root.close(); }
+
+                rename-cancel-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == Key.Space) {
+                            root.close();
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("取消");
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-sm;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.close(); }
+                }
+            }
+
+            // 确定按钮
+            Rectangle {
+                x: parent.width - 100px;
+                y: parent.height - 44px;
+                width: 76px;
+                height: 28px;
+                background: Tokens.gold-deep;
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: rename-confirm-focus.has-focus ? Tokens.gold-bright : Tokens.gold;
+                accessible-role: button;
+                accessible-id: "rename-project-confirm-button";
+                accessible-label: @tr("确定");
+                accessible-action-default => { root.confirm(); }
+
+                rename-confirm-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == Key.Space) {
+                            root.confirm();
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("确定");
+                    color: Tokens.ink-0;
+                    font-size: Tokens.font-size-sm;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.confirm(); }
+                }
+            }
+        }
+    }
+
+    public function focus-first-control() {
+        rename-project-input.focus();
+    }
+
+    function focus-next-control() {
+        if (rename-project-input.has-focus) {
+            rename-confirm-focus.focus();
+        } else if (rename-confirm-focus.has-focus) {
+            rename-cancel-focus.focus();
+        } else if (rename-cancel-focus.has-focus) {
+            rename-close-focus.focus();
+        } else {
+            rename-project-input.focus();
+        }
+    }
+
+    function focus-previous-control() {
+        if (rename-project-input.has-focus) {
+            rename-close-focus.focus();
+        } else if (rename-close-focus.has-focus) {
+            rename-cancel-focus.focus();
+        } else if (rename-cancel-focus.has-focus) {
+            rename-confirm-focus.focus();
+        } else {
+            rename-project-input.focus();
+        }
+    }
+}

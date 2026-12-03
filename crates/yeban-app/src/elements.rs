@@ -4362,6 +4362,57 @@ impl ElementRegistry {
             "另存为模板失败原因（空 = 无失败）",
             false,
         );
+        // 重命名工程对话框（T-FIX-2002067 / 原 T-FIX-1504）：默认关闭（`rename-project-open=false`），
+        // 不进默认帧。经 `host::wire_rename_project` 提交 `Op::SetTitle`，只改工程标题不改文件名。
+        registry.add(
+            "rename-project-dialog",
+            ElementKind::Region,
+            "dialogs/rename_project_dialog.slint",
+            "重命名工程对话框",
+            false,
+        );
+        registry.add(
+            "rename-project-panel",
+            ElementKind::Region,
+            "dialogs/rename_project_dialog.slint",
+            "重命名工程面板",
+            false,
+        );
+        registry.add(
+            "rename-project-close-button",
+            ElementKind::Button,
+            "dialogs/rename_project_dialog.slint",
+            "关闭重命名工程",
+            false,
+        );
+        registry.add(
+            "rename-project-input",
+            ElementKind::TextInput,
+            "dialogs/rename_project_dialog.slint",
+            "工程标题输入框",
+            false,
+        );
+        registry.add(
+            "rename-project-error",
+            ElementKind::Text,
+            "dialogs/rename_project_dialog.slint",
+            "重命名工程失败原因（空 = 无失败）",
+            false,
+        );
+        registry.add(
+            "rename-project-cancel-button",
+            ElementKind::Button,
+            "dialogs/rename_project_dialog.slint",
+            "取消重命名工程",
+            false,
+        );
+        registry.add(
+            "rename-project-confirm-button",
+            ElementKind::Button,
+            "dialogs/rename_project_dialog.slint",
+            "确认重命名工程",
+            false,
+        );
         registry.add(
             "template-save-button",
             ElementKind::Button,

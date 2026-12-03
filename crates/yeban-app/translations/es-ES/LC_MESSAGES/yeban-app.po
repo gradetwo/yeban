@@ -3372,3 +3372,23 @@ msgstr "Desactivar y omitir este plugin"
 
 msgid "重新启用该插件"
 msgstr "Reactivar este plugin"
+msgid "重命名工程..."
+msgstr "Renombrar proyecto..."
+
+msgid "重命名工程"
+msgstr "Renombrar proyecto"
+
+msgid "重命名工程面板"
+msgstr "Panel de renombrado de proyecto"
+
+msgid "关闭重命名工程"
+msgstr "Cerrar renombrar proyecto"
+
+msgid "修改当前工程标题（只改工程元数据，不改磁盘文件名；可撤销）。"
+msgstr "Editar el título del proyecto actual (solo metadatos, conserva el archivo; deshacible)."
+
+msgid "工程标题"
+msgstr "Título del proyecto"
+
+msgid "重命名工程失败的原因"
+msgstr "Motivo del fallo al renombrar el proyecto"

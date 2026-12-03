@@ -10869,6 +10869,9 @@ fn proposal_warnings(
     // T-FIX-647/-704：通道条遮挡预检。判定仍复用母带那条 `ignored_strip_devices`；
     // 插入触达的轨在提案侧把警告提为 blocking:true（母带/分轨保持非阻断）。
     warnings.extend(ignored_strip_devices_warnings(project, ops));
+    // T-FIX-2002200：本批写淡值时，包含式重叠会被规划器**故意跳过 XF**；
+    // 回执必须点名"无 XF + duck"，⛔ 不让调用方只看到窗口没扩展。
+    warnings.extend(containment_overlap_no_crossfade_warnings(project, ops));
     // T-FIX-154：绑定期预检（只警告、不阻断）。
     warnings.extend(sampler_binding_warnings(project_path, ops));
     // T-FIX-827：同名建片段预检（只警告、不阻断）。
@@ -10908,6 +10911,140 @@ fn same_name_clip_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
             "hint": "片段池里已有同名片段, 名字不再能唯一指代它; 用 clipId 寻址, 或改名后再建",
         }));
     });
+    warnings
+}
+
+/// 本批 `SetClipPlacementFade` 触及的轨道上，当前仍存在的包含式重叠。
+///
+/// 判定事实源是模型规划器 [`yeban_model::clip_fade::plan_fade_windows`] 的
+/// `containment_overlaps`（与本批回执同一份规则），本函数只负责把它翻成
+/// `warnings[]` 的稳定 JSON。判定用与渲染器同形的帧区间（含 `offset_samples`
+/// 与帧制淡值），回执里的 `startTick..endTick` 是内层在编曲区的 tick 起止。
+fn containment_overlap_no_crossfade_warnings(project: &YebanProjectV1, ops: &[Op]) -> Vec<Value> {
+    let mut touched: Vec<EntityId> = Vec::new();
+    walk_ops(ops, &mut |op| {
+        if let Op::SetClipPlacementFade { track_id, .. } = op
+            && !touched.contains(track_id)
+        {
+            touched.push(*track_id);
+        }
+    });
+    let mut warnings = Vec::new();
+    let per_tick = yeban_model::time_math::samples_per_tick(
+        project.bpm,
+        yeban_model::PPQ,
+        project.sample_rate().hz(),
+    );
+    let tick_frame = |tick: u64| {
+        i64::try_from(yeban_model::time_math::tick_to_sample(tick, per_tick).unwrap_or(0))
+            .unwrap_or(i64::MAX)
+    };
+    for track_id in touched {
+        let Some(track) = project.tracks.get(&track_id) else {
+            continue;
+        };
+        let mut entries: Vec<(EntityId, u64, u64, yeban_model::clip_fade::ClipFadeInterval)> =
+            Vec::new();
+        for placement in track.clips.values() {
+            if placement.muted {
+                continue;
+            }
+            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+                continue;
+            };
+            if !matches!(
+                entry.content,
+                yeban_model::project::ClipContent::Audio { .. }
+            ) {
+                continue;
+            }
+            let start_tick = placement.start_tick;
+            let end_tick = start_tick.saturating_add(placement.duration_ticks.max(1));
+            let offset = i64::from(placement.offset_samples.unwrap_or(0));
+            let start = tick_frame(start_tick).saturating_add(offset).max(0);
+            let end = tick_frame(end_tick)
+                .saturating_add(offset)
+                .max(0)
+                .max(start.saturating_add(1));
+            let span = u64::try_from(end - start).unwrap_or(0);
+            let fade_frames = |from_tick: u64, to_tick: u64| {
+                u64::try_from(tick_frame(to_tick).saturating_sub(tick_frame(from_tick)))
+                    .unwrap_or(0)
+                    .min(span)
+            };
+            let fade_in = placement.fade_in_ticks.map_or(0, |ticks| {
+                fade_frames(start_tick, start_tick.saturating_add(ticks))
+            });
+            let fade_out = placement.fade_out_ticks.map_or(0, |ticks| {
+                fade_frames(
+                    start_tick.saturating_add(placement.duration_ticks.saturating_sub(ticks)),
+                    start_tick.saturating_add(placement.duration_ticks),
+                )
+            });
+            entries.push((
+                placement.id,
+                start_tick,
+                end_tick,
+                yeban_model::clip_fade::ClipFadeInterval {
+                    start: u64::try_from(start).unwrap_or(0),
+                    end: u64::try_from(end).unwrap_or(0),
+                    fade_in_frames: fade_in,
+                    fade_out_frames: fade_out,
+                    explicit: placement.fade_in_ticks.is_some()
+                        || placement.fade_out_ticks.is_some(),
+                },
+            ));
+        }
+        entries.sort_by_key(|(_, start, _, _)| *start);
+        let intervals: Vec<yeban_model::clip_fade::ClipFadeInterval> = entries
+            .iter()
+            .map(|(_, _, _, interval)| *interval)
+            .collect();
+        let plan = yeban_model::clip_fade::plan_fade_windows(&intervals);
+        for overlap in plan.containment_overlaps() {
+            let Some((inner_id, start_tick, end_tick, _)) = entries.get(overlap.inner) else {
+                continue;
+            };
+            let Some((outer_id, _, _, _)) = entries.get(overlap.outer) else {
+                continue;
+            };
+            let clip_name = |placement_id: EntityId| {
+                track
+                    .clips
+                    .get(&placement_id)
+                    .and_then(|placement| project.clip_pool.get(&placement.clip_id))
+                    .map_or_else(
+                        || "未命名片段".to_owned(),
+                        |entry| {
+                            if entry.name.trim().is_empty() {
+                                "未命名片段".to_owned()
+                            } else {
+                                entry.name.clone()
+                            }
+                        },
+                    )
+            };
+            warnings.push(serde_json::json!({
+                "code": "containmentOverlapNoCrossfade",
+                "severity": "warning",
+                "blocking": false,
+                "trackId": track_id.to_canonical_string(),
+                "track": track.name.clone(),
+                "outerPlacementId": outer_id.to_canonical_string(),
+                "outerClip": clip_name(*outer_id),
+                "innerPlacementId": inner_id.to_canonical_string(),
+                "innerClip": clip_name(*inner_id),
+                "startTick": start_tick,
+                "endTick": end_tick,
+                "hardCutAtTick": end_tick,
+                "message": format!(
+                    "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，不自动交叉淡化；内层结束处硬切",
+                    track.name, clip_name(*inner_id), start_tick, end_tick, clip_name(*outer_id)
+                ),
+                "nextStep": "需要压外层请用 duck 包络/音量自动化；不要用等功率交叉淡化窗口冒充",
+            }));
+        }
+    }
     warnings
 }
 
@@ -13481,6 +13618,116 @@ mod tests {
             "相对绑定在无工程路径时必须登记一条: {warnings:?}"
         );
         assert_eq!(warnings[0]["reason"], "path_unresolved", "{warnings:?}");
+    }
+
+    /// T-FIX-2002200：写淡值触发包含式重叠时，提案回执必须点名"无 XF + duck"；
+    /// 清除淡值（`new_*` 全 `None`）时规划器不再启用自动 XF，不得留下旧警告。
+    #[test]
+    fn fade_on_containment_reports_no_crossfade_and_clearing_it_does_not() {
+        use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, TrackKind, TrackV3};
+
+        let mut project = YebanProjectV1::default();
+        let track_id = EntityId::new();
+        let outer_clip_id = EntityId::new();
+        let inner_clip_id = EntityId::new();
+        let outer_placement_id = EntityId::new();
+        let inner_placement_id = EntityId::new();
+        let asset = yeban_model::AssetHash::of_bytes(b"t2200-mcp-audio");
+        project.clip_pool.insert(
+            outer_clip_id,
+            ClipPoolEntry {
+                id: outer_clip_id,
+                name: "长垫底".to_owned(),
+                content: ClipContent::Audio {
+                    asset: asset.clone(),
+                    gain_db: 0.0,
+                },
+            },
+        );
+        project.clip_pool.insert(
+            inner_clip_id,
+            ClipPoolEntry {
+                id: inner_clip_id,
+                name: "短插句".to_owned(),
+                content: ClipContent::Audio {
+                    asset,
+                    gain_db: 0.0,
+                },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "音频 1".to_owned(),
+            kind: TrackKind::Audio,
+            ..TrackV3::default()
+        };
+        track.clips.insert(
+            outer_placement_id,
+            ClipPlacement {
+                id: outer_placement_id,
+                clip_id: outer_clip_id,
+                start_tick: 0,
+                duration_ticks: 1000,
+                ..ClipPlacement::default()
+            },
+        );
+        track.clips.insert(
+            inner_placement_id,
+            ClipPlacement {
+                id: inner_placement_id,
+                clip_id: inner_clip_id,
+                start_tick: 100,
+                duration_ticks: 100,
+                fade_in_ticks: Some(10),
+                fade_out_ticks: Some(10),
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(track_id, track);
+
+        let op = Op::SetClipPlacementFade {
+            track_id,
+            placement_id: inner_placement_id,
+            old_fade_in_ticks: None,
+            old_fade_out_ticks: None,
+            new_fade_in_ticks: Some(10),
+            new_fade_out_ticks: Some(10),
+        };
+        let warnings =
+            containment_overlap_no_crossfade_warnings(&project, std::slice::from_ref(&op));
+        assert_eq!(warnings.len(), 1, "必须报出这对包含式重叠: {warnings:?}");
+        assert_eq!(warnings[0]["code"], "containmentOverlapNoCrossfade");
+        assert_eq!(
+            warnings[0]["innerPlacementId"],
+            inner_placement_id.to_canonical_string()
+        );
+        assert_eq!(warnings[0]["hardCutAtTick"], 200);
+        let message = warnings[0]["message"].as_str().expect("message");
+        assert!(message.contains("无 XF"), "{message}");
+        assert!(
+            warnings[0]["nextStep"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("duck"),
+            "必须给出 duck 下一步: {warnings:?}"
+        );
+
+        let cleared = Op::SetClipPlacementFade {
+            track_id,
+            placement_id: inner_placement_id,
+            old_fade_in_ticks: Some(10),
+            old_fade_out_ticks: Some(10),
+            new_fade_in_ticks: None,
+            new_fade_out_ticks: None,
+        };
+        let mut cleared_project = project.clone();
+        cleared
+            .apply(&mut cleared_project)
+            .expect("清除淡值必须能施加");
+        assert!(
+            containment_overlap_no_crossfade_warnings(&cleared_project, &[cleared]).is_empty(),
+            "没有显式 fade ⇒ 自动 XF 未启用，不得报旧警告"
+        );
     }
 
     /// T-FIX-2201：`Op::Batch` 内装在静音轨上的设备同样要出 `deviceOnSilentTrack`。

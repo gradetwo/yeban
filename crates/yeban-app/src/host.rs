@@ -14419,6 +14419,7 @@ pub fn wire_save_with_engine(
         // 那个 `Ref` 临时量会活到整个 `match` 结束（临时量作用域），
         // 于是下面 `None` 臂里的 `chosen.borrow_mut()` 当场 panic（`RefCell already borrowed`）。
         let remembered = chosen.borrow().clone();
+        let was_unnamed = remembered.is_none() && port.target.is_none();
         // 「另存为」那一跳的起始目录：当前目标所在目录（没有目标 ⇒ 交给平台缺省）。
         // 在 `remembered` 被 `match` 搬走之前先取出来。
         let start_dir = remembered
@@ -14443,6 +14444,7 @@ pub fn wire_save_with_engine(
                                       请在带对话框的窗口操作，或先用 `--save-as <path>` 指定落点"
                                 .to_owned(),
                         },
+                        false,
                     );
                     return;
                 }
@@ -14546,6 +14548,7 @@ pub fn wire_save_with_engine(
                             stage: crate::save_action::SaveStage::EmbeddedPresets,
                             message: format!("保存被拒：收集内嵌用户预制失败: {message}"),
                         },
+                        false,
                     );
                     return;
                 }
@@ -14609,7 +14612,7 @@ pub fn wire_save_with_engine(
                 .with_embedded_presets(embedded_presets),
         };
         let outcome = crate::save_action::dispatch_save(&request, authority);
-        apply_save_outcome(&ui, &outcome);
+        apply_save_outcome(&ui, &outcome, was_unnamed && !ui.get_project_title_explicit());
         // ⭐ 任务单 `#170`：「另存为」落盘成功 ⇒ 工程目录跟着**这个文件**走（与「打开」
         //    那一跳同一条语义）。⛔ 取消（上面提前 return）与失败（`Failed`）都**不动**它 ——
         //    没有新工程文件就没有可跟的目录；挪过去会让当前工程按错的根解析相对样本。
@@ -14797,7 +14800,11 @@ fn saved_status_text(
     )
 }
 
-fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOutcome) {
+fn apply_save_outcome(
+    ui: &MainWindow,
+    outcome: &crate::save_action::SaveOutcome,
+    adopt_file_stem_title: bool,
+) {
     let (status, ok) = match outcome {
         crate::save_action::SaveOutcome::Saved {
             path,
@@ -14821,9 +14828,13 @@ fn apply_save_outcome(ui: &MainWindow, outcome: &crate::save_action::SaveOutcome
     };
     ui.set_save_status(status.into());
     ui.set_save_succeeded(ok);
-    // T-FIX-1925：未命名工程另存为成功后，标题必须指向刚写出的文件，
-    // 不能继续显示装配期那份内存样本的名字。失败时一位不动。
-    if ok && let crate::save_action::SaveOutcome::Saved { path, .. } = outcome {
+    // T-FIX-1925 + T-FIX-2002067（原 T-FIX-1504）：
+    // - 未命名且未显式重命名的工程首次按保存（Ctrl+S 走另存为）成功后，窗口标题指向刚写出的文件；
+    // - 显式重命名过的工程或已命名工程「另存为」新文件名时，只改文件路径，绝不覆盖工程标题。
+    if adopt_file_stem_title
+        && ok
+        && let crate::save_action::SaveOutcome::Saved { path, .. } = outcome
+    {
         let title = path.file_stem().map_or_else(
             || path.to_string_lossy().into_owned(),
             |stem| stem.to_string_lossy().into_owned(),
@@ -28649,6 +28660,126 @@ pub fn wire_module_actions_with_capture(
     wire_module_actions_with_shared(ui, port, Rc::new(RefCell::new(paths)), capture, picker)
 }
 
+/// 工程重命名对话框接线（T-FIX-2002067 / 原 T-FIX-1504 / ISS-MX13VRXZ-C210DF）。
+///
+/// - 打开：从权威会话现读当前 `project.title` 播种到 `rename-project-draft`，清空错误并聚焦输入；
+/// - 关闭 / Esc：只关弹窗并恢复快捷键层焦点，绝不修改工程；
+/// - 确认：对草稿 `trim()`，空白响亮拒绝并保留旧标题与弹窗；非空经 `UndoPort` 提交
+///   `Op::SetTitle { old_title, new_title }`（带陈旧校验、可撤销），触发重投影与未保存状态更新，
+///   并标 `project-title-explicit = true` 使后续「另存为」不覆盖工程标题。
+pub fn wire_rename_project(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
+    {
+        let weak = ui.as_weak();
+        let port = port.clone();
+        ui.on_open_rename_project(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let current_title = port
+                .as_ref()
+                .and_then(|live| live.with_project(|project| project.title.clone()))
+                .unwrap_or_else(|| ui.get_window_title().to_string());
+            ui.set_rename_project_draft(current_title.into());
+            ui.set_rename_project_error("".into());
+            ui.set_rename_project_open(true);
+            ui.invoke_focus_rename_project_dialog();
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_close_rename_project(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            ui.set_rename_project_open(false);
+            ui.set_rename_project_error("".into());
+            ui.invoke_focus_shortcut_layer();
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_confirm_rename_project(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let started = std::time::Instant::now();
+            let raw = ui.get_rename_project_draft().to_string();
+            let trimmed = raw.trim().to_owned();
+            if trimmed.is_empty() {
+                let message = "工程标题不能为空".to_owned();
+                ui.set_rename_project_error(message.as_str().into());
+                let receipt = module_receipt(
+                    "rename-project",
+                    &module_error_fields("rename-project", &message),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("rename-project", started, &receipt);
+                return;
+            }
+            let Some(live) = port.as_ref() else {
+                let message = "当前会话未挂载权威工程，无法重命名".to_owned();
+                ui.set_rename_project_error(message.as_str().into());
+                let receipt = module_receipt(
+                    "rename-project",
+                    &module_error_fields("rename-project", &message),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("rename-project", started, &receipt);
+                return;
+            };
+            let Some(old_title) = live.with_project(|project| project.title.clone()) else {
+                let message = "权威会话已关闭，无法读取当前工程标题".to_owned();
+                ui.set_rename_project_error(message.as_str().into());
+                let receipt = module_receipt(
+                    "rename-project",
+                    &module_error_fields("rename-project", &message),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("rename-project", started, &receipt);
+                return;
+            };
+            if trimmed == old_title {
+                ui.set_rename_project_open(false);
+                ui.set_rename_project_error("".into());
+                ui.invoke_focus_shortcut_layer();
+                return;
+            }
+            let op = yeban_model::Op::SetTitle {
+                old_title,
+                new_title: trimmed.clone(),
+            };
+            match live.commit_ops(now_ms(), "重命名工程", vec![op]) {
+                Ok(_) => {
+                    ui.set_project_title_explicit(true);
+                    refresh_undo_window(&ui, live, true);
+                    ui.set_rename_project_open(false);
+                    ui.set_rename_project_error("".into());
+                    ui.invoke_focus_shortcut_layer();
+                    let receipt = module_receipt(
+                        "rename-project",
+                        &["outcome=ok".to_owned(), format!("title={trimmed}")],
+                    );
+                    apply_module_receipt(&ui, &receipt, true);
+                    module_trace("rename-project", started, &receipt);
+                }
+                Err(error) => {
+                    let message = format!("重命名被权威拒绝：{error}");
+                    ui.set_rename_project_error(message.as_str().into());
+                    let receipt = module_receipt(
+                        "rename-project",
+                        &module_error_fields("rename-project", &message),
+                    );
+                    apply_module_receipt(&ui, &receipt, false);
+                    module_trace("rename-project", started, &receipt);
+                }
+            }
+        });
+    }
+}
+
 /// 与 [`wire_module_actions_with_capture`] 相同，但 `paths` 是**可更新**的共享状态。
 ///
 /// T-FIX-371：换工程后 `project_dir` 变了，四个模块入口的缺省路径必须跟着新工程
@@ -28662,6 +28793,7 @@ pub fn wire_module_actions_with_shared(
     capture: Option<MidiInCapture>,
     picker: Rc<dyn crate::file_picker::FilePicker>,
 ) -> MidiInState {
+    wire_rename_project(ui, port.clone());
     // 已装载的 SFZ 乐器（`load-sfz` 写、`export-wav` 读）—— 与 CLI 的 `loaded_sfz` 同角色。
     let loaded_sfz: LoadedSfz = Rc::new(RefCell::new(None));
 
@@ -38735,6 +38867,169 @@ pub fn clip_loop_ops_for_many(
     Ok(ops)
 }
 
+/// 一条"包含式重叠 ⇒ 无 XF"的用户面读数（T-FIX-2002200 / `ISS-MX334QPF-93CC33`）。
+///
+/// 它是 TUI 底栏和 `:clipedit overlaps` 的同一份数据：规划器跳过的每一对
+/// 外层/内层摆放、轨名、片段名与内层 tick 区间都在这里，⛔ 界面不再自己重算
+/// "哪一段没有交叉淡化"。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClipFadeContainmentNotice {
+    /// 重叠所在的轨道身份。
+    pub track_id: EntityId,
+    /// 轨道显示名。
+    pub track_name: String,
+    /// 外侧摆放身份（整段包住内层的那一条）。
+    pub outer_placement_id: EntityId,
+    /// 外侧片段显示名。
+    pub outer_clip_name: String,
+    /// 内侧摆放身份（整段落在外层、且先结束的那一条）。
+    pub inner_placement_id: EntityId,
+    /// 内侧片段显示名。
+    pub inner_clip_name: String,
+    /// 内层起点（tick，含）。
+    pub start_tick: u64,
+    /// 内层终点（tick，不含）—— 这里就是硬切发生的位置。
+    pub end_tick: u64,
+}
+
+impl ClipFadeContainmentNotice {
+    /// 唯一一份用户文案：点名轨/片段/硬切位置，并给出 duck 这个下一步。
+    #[must_use]
+    pub fn display(&self) -> String {
+        format!(
+            "无 XF：轨「{}」的「{}」{}..{} tick 整段落在「{}」内且先结束，\
+             不做自动交叉淡化（内层结束处硬切）；需要压外层请用 duck 包络/音量自动化",
+            self.track_name,
+            self.inner_clip_name,
+            self.start_tick,
+            self.end_tick,
+            self.outer_clip_name,
+        )
+    }
+}
+
+/// 扫描工程（或单条轨道）的音频摆放，交出所有"包含式重叠且内层先结束"的读数。
+///
+/// 判定与渲染同源：按渲染器的 `fade_entries` 规则构造 [`ClipFadeInterval`]
+/// （帧区间、`offset_samples`、帧制淡值），交给模型唯一规划器
+/// [`yeban_model::clip_fade::plan_fade_windows`]，只读它返回的
+/// `containment_overlaps`。文案里的区间仍报**编曲区 tick**（内层起止），
+/// 但"是否被跳过"是在真实帧域、带 offset 判的。
+///
+/// 只统计未静音、且片段池里仍是音频的摆放 —— 与 app / engine / MCP 三份渲染器
+/// 的 `fade_entries` 收集合口径一致。`track` 给 `None` 时扫描全部轨。
+#[must_use]
+pub fn clip_fade_containment_notices(
+    project: &YebanProjectV1,
+    track: Option<EntityId>,
+) -> Vec<ClipFadeContainmentNotice> {
+    let per_tick = yeban_engine::synth::samples_per_tick(project.bpm, project.sample_rate().hz());
+    let mut notices = Vec::new();
+    for (&track_id, track_ref) in &project.tracks {
+        if track.is_some_and(|only| only != track_id) {
+            continue;
+        }
+        let mut entries: Vec<(EntityId, u64, u64, yeban_model::clip_fade::ClipFadeInterval)> =
+            Vec::new();
+        for placement in track_ref.clips.values() {
+            if placement.muted {
+                continue;
+            }
+            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+                continue;
+            };
+            if !matches!(
+                entry.content,
+                yeban_model::project::ClipContent::Audio { .. }
+            ) {
+                continue;
+            }
+            let start_tick = placement.start_tick;
+            let end_tick = start_tick.saturating_add(placement.duration_ticks.max(1));
+            // 与三份渲染器的 `fade_entries` 逐字同形：帧区间、offset、帧制淡值。
+            let tick_frame = |tick: u64| {
+                i64::try_from(yeban_engine::synth::tick_to_sample(tick, per_tick).unwrap_or(0))
+                    .unwrap_or(i64::MAX)
+            };
+            let offset = i64::from(placement.offset_samples.unwrap_or(0));
+            let start = tick_frame(start_tick).saturating_add(offset).max(0);
+            let end = tick_frame(end_tick)
+                .saturating_add(offset)
+                .max(0)
+                .max(start.saturating_add(1));
+            let span = u64::try_from(end - start).unwrap_or(0);
+            let fade_frames = |from_tick: u64, to_tick: u64| {
+                u64::try_from(tick_frame(to_tick).saturating_sub(tick_frame(from_tick)))
+                    .unwrap_or(0)
+                    .min(span)
+            };
+            let fade_in = placement.fade_in_ticks.map_or(0, |ticks| {
+                fade_frames(start_tick, start_tick.saturating_add(ticks))
+            });
+            let fade_out = placement.fade_out_ticks.map_or(0, |ticks| {
+                fade_frames(
+                    start_tick.saturating_add(placement.duration_ticks.saturating_sub(ticks)),
+                    start_tick.saturating_add(placement.duration_ticks),
+                )
+            });
+            entries.push((
+                placement.id,
+                start_tick,
+                end_tick,
+                yeban_model::clip_fade::ClipFadeInterval {
+                    start: u64::try_from(start).unwrap_or(0),
+                    end: u64::try_from(end).unwrap_or(0),
+                    fade_in_frames: fade_in,
+                    fade_out_frames: fade_out,
+                    explicit: placement.fade_in_ticks.is_some()
+                        || placement.fade_out_ticks.is_some(),
+                },
+            ));
+        }
+        entries.sort_by_key(|(_, start, _, _)| *start);
+        let intervals: Vec<yeban_model::clip_fade::ClipFadeInterval> = entries
+            .iter()
+            .map(|(_, _, _, interval)| *interval)
+            .collect();
+        let plan = yeban_model::clip_fade::plan_fade_windows(&intervals);
+        for overlap in plan.containment_overlaps() {
+            let Some((inner_id, start_tick, end_tick, _)) = entries.get(overlap.inner) else {
+                continue;
+            };
+            let Some((outer_id, _, _, _)) = entries.get(overlap.outer) else {
+                continue;
+            };
+            let clip_name = |placement_id: EntityId| {
+                track_ref
+                    .clips
+                    .get(&placement_id)
+                    .and_then(|placement| project.clip_pool.get(&placement.clip_id))
+                    .map_or_else(
+                        || "未命名片段".to_owned(),
+                        |entry| {
+                            if entry.name.trim().is_empty() {
+                                "未命名片段".to_owned()
+                            } else {
+                                entry.name.clone()
+                            }
+                        },
+                    )
+            };
+            notices.push(ClipFadeContainmentNotice {
+                track_id,
+                track_name: track_ref.name.clone(),
+                outer_placement_id: *outer_id,
+                outer_clip_name: clip_name(*outer_id),
+                inner_placement_id: *inner_id,
+                inner_clip_name: clip_name(*inner_id),
+                start_tick: *start_tick,
+                end_tick: *end_tick,
+            });
+        }
+    }
+    notices
+}
+
 /// 片段淡入/淡出的一侧。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClipFadeSide {
@@ -40966,6 +41261,94 @@ mod tests {
     // -------------------------------------------------------------------
     // T-FIX-225：端点看护的两个纯函数（真实插拔见回执的"待实机"登记）
     // -------------------------------------------------------------------
+
+    /// `ISS-MX334QPF-93CC33`：包含式重叠必须从模型规划器读回，并由宿主交出
+    /// 可直接展示的"无 XF + duck"读数；⛔ 不能再让 UI 只看到空窗口。
+    #[test]
+    fn containment_overlap_notice_names_the_inner_range_and_duck() {
+        use super::clip_fade_containment_notices;
+        use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, TrackKind, TrackV3};
+
+        let mut project = yeban_model::YebanProjectV1::default();
+        let track_id = yeban_model::EntityId::new();
+        let outer_clip_id = yeban_model::EntityId::new();
+        let inner_clip_id = yeban_model::EntityId::new();
+        let outer_placement_id = yeban_model::EntityId::new();
+        let inner_placement_id = yeban_model::EntityId::new();
+        let asset = yeban_model::AssetHash::of_bytes(b"t2200-test-audio");
+
+        project.clip_pool.insert(
+            outer_clip_id,
+            ClipPoolEntry {
+                id: outer_clip_id,
+                name: "长垫底".to_owned(),
+                content: ClipContent::Audio {
+                    asset: asset.clone(),
+                    gain_db: 0.0,
+                },
+            },
+        );
+        project.clip_pool.insert(
+            inner_clip_id,
+            ClipPoolEntry {
+                id: inner_clip_id,
+                name: "短插句".to_owned(),
+                content: ClipContent::Audio {
+                    asset,
+                    gain_db: 0.0,
+                },
+            },
+        );
+        let mut track = TrackV3 {
+            id: track_id,
+            name: "音频 1".to_owned(),
+            kind: TrackKind::Audio,
+            ..TrackV3::default()
+        };
+        track.clips.insert(
+            outer_placement_id,
+            ClipPlacement {
+                id: outer_placement_id,
+                clip_id: outer_clip_id,
+                start_tick: 0,
+                duration_ticks: 1000,
+                ..ClipPlacement::default()
+            },
+        );
+        track.clips.insert(
+            inner_placement_id,
+            ClipPlacement {
+                id: inner_placement_id,
+                clip_id: inner_clip_id,
+                start_tick: 100,
+                duration_ticks: 100,
+                fade_in_ticks: Some(10),
+                fade_out_ticks: Some(10),
+                ..ClipPlacement::default()
+            },
+        );
+        project.tracks.insert(track_id, track);
+
+        let notices = clip_fade_containment_notices(&project, Some(track_id));
+        assert_eq!(notices.len(), 1, "必须恰好交出这对包含式重叠：{notices:?}");
+        let notice = &notices[0];
+        assert_eq!(notice.inner_placement_id, inner_placement_id);
+        assert_eq!(notice.outer_placement_id, outer_placement_id);
+        assert_eq!((notice.start_tick, notice.end_tick), (100, 200));
+        let text = notice.display();
+        assert!(text.contains("无 XF"), "{text}");
+        assert!(text.contains("duck"), "必须给出 duck 下一步：{text}");
+        assert!(text.contains("硬切"), "必须点名内层结束处的硬切：{text}");
+        assert!(
+            clip_fade_containment_notices(&project, None).len() == 1,
+            "全工程扫描与单轨扫描必须同源"
+        );
+        let other = yeban_model::EntityId::new();
+        assert!(
+            clip_fade_containment_notices(&project, Some(other)).is_empty(),
+            "只扫目标轨，⛔ 不把别的轨的重叠算进来"
+        );
+    }
 
     /// 退避是 1 s → 2 s → 4 s → 8 s → 16 s → 30 s（封顶），且永不返回 0。
     ///
@@ -46299,6 +46682,7 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
         "file-save" => ui.invoke_save_project(),
         "file-save-as" => ui.invoke_save_project_as(),
         "file-save-as-template" => ui.invoke_save_as_template(),
+        "file-rename-project" => ui.invoke_open_rename_project(),
         "open-export-wav" => ui.invoke_open_export_wav(),
         "open-audio-settings" => ui.invoke_open_audio_settings(),
         // ⛔ 这里**不再有** `export-stems` 臂：真实入口在 `on_command_execute` 里先命中

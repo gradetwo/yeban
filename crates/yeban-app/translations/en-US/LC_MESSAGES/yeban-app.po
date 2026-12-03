@@ -3372,3 +3372,23 @@ msgstr "Disable and skip this plugin"
 
 msgid "重新启用该插件"
 msgstr "Re-enable this plugin"
+msgid "重命名工程..."
+msgstr "Rename Project..."
+
+msgid "重命名工程"
+msgstr "Rename Project"
+
+msgid "重命名工程面板"
+msgstr "Rename Project Panel"
+
+msgid "关闭重命名工程"
+msgstr "Close Rename Project"
+
+msgid "修改当前工程标题（只改工程元数据，不改磁盘文件名；可撤销）。"
+msgstr "Edit the current project title (metadata only, keeps file name; undoable)."
+
+msgid "工程标题"
+msgstr "Project Title"
+
+msgid "重命名工程失败的原因"
+msgstr "Reason project rename failed"

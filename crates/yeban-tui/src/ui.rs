@@ -1063,6 +1063,14 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
                 .vi_count()
                 .map(|count| format!(" 计数 {count}"))
                 .unwrap_or_default();
+            // T-FIX-2002200：选中轨有包含式重叠时，底栏常驻显示"无 XF"计数 ——
+            // 不要求用户先跑命令才发现内层结束处是硬切。
+            let containment = app.clip_fade_containment_notices();
+            let no_xf = if containment.is_empty() {
+                String::new()
+            } else {
+                format!(" · 无XF {}", containment.len())
+            };
             let text = match app.list_view {
                 None if app.log_view.is_some() => {
                     let total = app.log.len();
@@ -1100,7 +1108,7 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
                     )
                 }
                 None => format!(
-                    "-- NORMAL -- 焦点 {} ·{}{} · Space 播放 · M 静音 · S 独奏 · : 命令 · i 改名 · n 音符 · w 跨轨",
+                    "-- NORMAL -- 焦点 {} ·{}{} · Space 播放 · M 静音 · S 独奏 · : 命令 · i 改名 · n 音符 · w 跨轨{no_xf}",
                     app.focus.label(),
                     app.selected_track_name().unwrap_or_default(),
                     count

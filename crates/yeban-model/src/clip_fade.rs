@@ -320,6 +320,67 @@ fn raw_gain_squared_poly(window: &ClipFadeWindow, frame: u64) -> GainSquaredPoly
 }
 
 /// 由摆放的帧区间生成逐摆放的 fade 窗口。
+/// 一次包含式重叠的诊断读数（`ISS-MX334QPF-93CC33`）。
+///
+/// 规划器对这种重叠**有意不做**自动交叉淡化（见 [`plan_fade_windows`] 的规则 2）：
+/// 内层整段落在另一条里且先结束时，若把整个重叠区并进外层淡出，会把内层的显式
+/// fade 拉成整段，并让外层从内层起点一路淡到自己的尾部（`ISS-MWVZY8WH-444EA9`）。
+///
+/// 但"不做"不能等于"不说"：内层消失处是硬切，而代码注释里建议的 duck 包络
+/// 以前没有任何用户面读数。本结构把被跳过的那一对摆放与重叠区显式交出来；
+/// 窗口本身仍按旧规则保持，⛔ 不拿等功率交叉淡化冒充 duck。
+///
+/// 下标指向**传入 [`plan_fade_windows`] 的区间顺序**（调用方通常已按 `start` 排序）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContainmentOverlap {
+    /// 外侧摆放的下标（整段包住内层的那一条）。
+    pub outer: usize,
+    /// 内侧摆放的下标（整段落在外层、且先结束的那一条）。
+    pub inner: usize,
+    /// 重叠区起点（帧，含）；包含式重叠里就是内层的起点。
+    pub start: u64,
+    /// 重叠区终点（帧，不含）；包含式重叠里就是内层的终点。
+    pub end: u64,
+}
+
+impl ContainmentOverlap {
+    /// 面向用户的"无 XF"提示。UI/回执不得再自行改写成别的口径。
+    #[must_use]
+    pub fn no_crossfade_notice(&self) -> String {
+        format!(
+            "无 XF：包含式重叠 [{}..{}) 的内层整段落在外层里且先结束，不做自动交叉淡化；\
+             内层结束处是硬切。需要压外层请用 duck 包络/音量自动化，不要用等功率交叉淡化窗口冒充。",
+            self.start, self.end
+        )
+    }
+}
+
+/// [`plan_fade_windows`] 的规划结果：逐摆放窗口 ＋ 被显式跳过的包含式重叠。
+///
+/// 窗口与诊断**同一趟**算出，保证"跳过了哪一对"与"实际给出的窗口"不会漂移。
+#[derive(Clone, Debug, PartialEq)]
+pub struct FadePlan {
+    windows: Vec<ClipFadeWindow>,
+    containment_overlaps: Vec<ContainmentOverlap>,
+}
+
+impl FadePlan {
+    /// 逐摆放的 fade 窗口（与传入区间同序同长）。
+    #[must_use]
+    pub fn windows(&self) -> &[ClipFadeWindow] {
+        &self.windows
+    }
+
+    /// 被规划器显式跳过、因而没有自动交叉淡化的包含式重叠。
+    ///
+    /// 空数组 = 没有这种重叠；⛔ 调用方不得用"窗口为空"反推诊断。
+    #[must_use]
+    pub fn containment_overlaps(&self) -> &[ContainmentOverlap] {
+        &self.containment_overlaps
+    }
+}
+
+/// 由摆放的帧区间生成逐摆放的 fade 窗口，并交出被跳过的包含式重叠。
 ///
 /// 规则（唯一一份）：
 ///
@@ -330,9 +391,11 @@ fn raw_gain_squared_poly(window: &ClipFadeWindow, frame: u64) -> GainSquaredPoly
 ///    也作为后一条的淡入头；内层在外层尾部之前结束的**包含式重叠**不做
 ///    这种并集，两条摆放各自保留显式窗口（见下）；
 /// 3. 没有显式 fade 的旧工程 ⇒ 全部窗口为空 ⇒ 渲染逐字节不变（含重叠工程）；
-/// 4. 窗口按参数顺序返回，调用方用同一个下标贴回自己的 span。
+/// 4. 窗口按参数顺序返回，调用方用同一个下标贴回自己的 span；
+/// 5. 规则 2 跳过的包含式重叠逐条进 [`FadePlan::containment_overlaps`]，
+///    供 TUI / 回执明确显示"无 XF"并提示 duck —— 不得静默跳过。
 #[must_use]
-pub fn plan_fade_windows(intervals: &[ClipFadeInterval]) -> Vec<ClipFadeWindow> {
+pub fn plan_fade_windows(intervals: &[ClipFadeInterval]) -> FadePlan {
     let mut windows: Vec<ClipFadeWindow> = intervals
         .iter()
         .map(|interval| {
@@ -356,8 +419,12 @@ pub fn plan_fade_windows(intervals: &[ClipFadeInterval]) -> Vec<ClipFadeWindow> 
             }
         })
         .collect();
+    let mut containment_overlaps = Vec::new();
     if !intervals.iter().any(|interval| interval.explicit) {
-        return windows;
+        return FadePlan {
+            windows,
+            containment_overlaps,
+        };
     }
     // 调用方保证 intervals 已按 start 升序（同 start 的顺序不影响结果）。
     for i in 0..intervals.len() {
@@ -382,6 +449,15 @@ pub fn plan_fade_windows(intervals: &[ClipFadeInterval]) -> Vec<ClipFadeWindow> 
             let left_contains_right = left.start <= right.start && right.end < left.end;
             let right_contains_left = right.start <= left.start && left.end < right.end;
             if left_contains_right || right_contains_left {
+                // 显式记录"这里没有 XF"：窗口仍按上面注释保持双方各自显式，
+                // 但 UI / 回执必须能读到被跳过的是哪一对、哪一段重叠。
+                let (outer, inner) = if left_contains_right { (i, j) } else { (j, i) };
+                containment_overlaps.push(ContainmentOverlap {
+                    outer,
+                    inner,
+                    start: overlap_start,
+                    end: overlap_end,
+                });
                 continue;
             }
             // 部分重叠：前一条淡出窗口并入重叠区（并集，不缩短用户显式给的
@@ -399,7 +475,10 @@ pub fn plan_fade_windows(intervals: &[ClipFadeInterval]) -> Vec<ClipFadeWindow> 
             window.normalization = Some(Arc::clone(&normalization));
         }
     }
-    windows
+    FadePlan {
+        windows,
+        containment_overlaps,
+    }
 }
 
 /// T-FIX-2002199 的内部派生系数探针：只验证多项式系数在极端帧上保持有限。
@@ -521,7 +600,8 @@ mod tests {
     fn an_automatic_crossfade_keeps_equal_power_after_the_terminal_fix() {
         let mut right = interval(480, 1440, 0, 0);
         right.explicit = true;
-        let windows = plan_fade_windows(&[interval(0, 960, 0, 0), right]);
+        let plan = plan_fade_windows(&[interval(0, 960, 0, 0), right]);
+        let windows = plan.windows();
         assert!(!windows[0].fade_out_closes_to_silence, "交叉淡化不是收尾");
         for frame in 480..960u64 {
             let power = windows[0].gain_at(frame).powi(2) + windows[1].gain_at(frame).powi(2);
@@ -557,7 +637,8 @@ mod tests {
 
     #[test]
     fn no_explicit_fade_keeps_every_window_empty_even_when_overlapping() {
-        let windows = plan_fade_windows(&[interval(0, 960, 0, 0), interval(480, 1440, 0, 0)]);
+        let plan = plan_fade_windows(&[interval(0, 960, 0, 0), interval(480, 1440, 0, 0)]);
+        let windows = plan.windows();
         assert!(windows.iter().all(ClipFadeWindow::is_empty));
     }
 
@@ -566,7 +647,8 @@ mod tests {
         // 没有 explicit ⇒ 不交叉；把其中一条标成 explicit（哪怕是 0 帧）再规划。
         let mut right = interval(480, 1440, 0, 0);
         right.explicit = true;
-        let windows = plan_fade_windows(&[interval(0, 960, 0, 0), right]);
+        let plan = plan_fade_windows(&[interval(0, 960, 0, 0), right]);
+        let windows = plan.windows();
         assert_eq!(
             windows[0],
             ClipFadeWindow {
@@ -598,7 +680,8 @@ mod tests {
         // 硬叠加会在一帧内出现 −0.6 的阶跃。交叉淡化后相邻帧差必须很小。
         let mut right = interval(500, 1000, 0, 0);
         right.explicit = true;
-        let windows = plan_fade_windows(&[interval(0, 1000, 0, 0), right]);
+        let plan = plan_fade_windows(&[interval(0, 1000, 0, 0), right]);
+        let windows = plan.windows();
         let mut previous: Option<f32> = None;
         let mut max_step = 0.0_f32;
         for frame in 0..1000u64 {
@@ -630,7 +713,8 @@ mod tests {
         // 10 帧 fade_in 拉成整段，也不能让 A 从 B 的起点一路淡到 A 的尾。
         let outer = interval(0, 1000, 0, 0);
         let inner = interval(100, 200, 10, 10);
-        let windows = plan_fade_windows(&[outer, inner]);
+        let plan = plan_fade_windows(&[outer, inner]);
+        let windows = plan.windows();
         assert_eq!(
             windows[0],
             ClipFadeWindow {
@@ -659,7 +743,8 @@ mod tests {
     fn containment_does_not_move_outer_explicit_fade_out() {
         let outer = interval(0, 1000, 0, 100);
         let inner = interval(100, 200, 10, 10);
-        let windows = plan_fade_windows(&[outer, inner]);
+        let plan = plan_fade_windows(&[outer, inner]);
+        let windows = plan.windows();
         assert_eq!(windows[0].fade_out_start, 900);
         assert_eq!(windows[0].fade_out_end, 1000);
         assert_eq!(windows[0].fade_in_start, 0);
@@ -670,8 +755,10 @@ mod tests {
     fn same_start_containment_is_independent_of_interval_order() {
         let outer = interval(0, 1000, 0, 0);
         let inner = interval(0, 200, 10, 10);
-        let forward = plan_fade_windows(&[outer, inner]);
-        let reversed = plan_fade_windows(&[inner, outer]);
+        let forward_plan = plan_fade_windows(&[outer, inner]);
+        let reversed_plan = plan_fade_windows(&[inner, outer]);
+        let forward = forward_plan.windows();
+        let reversed = reversed_plan.windows();
         assert_eq!(forward[0], reversed[1]);
         assert_eq!(forward[1], reversed[0]);
         assert_eq!(forward[1].fade_in_end, 10);
@@ -690,7 +777,7 @@ mod tests {
         for frame in 0..1600u64 {
             let sum = intervals
                 .iter()
-                .zip(&windows)
+                .zip(windows.windows())
                 .filter(|(interval, _)| interval.start <= frame && frame < interval.end)
                 .map(|(_, window)| {
                     let gain = window.gain_at(frame);
@@ -722,7 +809,7 @@ mod tests {
         for frame in 0..1600u64 {
             let sum = intervals
                 .iter()
-                .zip(&windows)
+                .zip(windows.windows())
                 .filter(|(interval, _)| interval.start <= frame && frame < interval.end)
                 .map(|(_, window)| {
                     let gain = window.gain_at(frame);
@@ -742,10 +829,76 @@ mod tests {
     fn explicit_edges_are_unioned_with_the_overlap() {
         let mut left = interval(0, 960, 0, 0);
         left.explicit = true;
-        let windows = plan_fade_windows(&[left, interval(480, 1440, 0, 0)]);
+        let plan = plan_fade_windows(&[left, interval(480, 1440, 0, 0)]);
+        let windows = plan.windows();
         assert_eq!(windows[0].fade_out_start, 480);
         assert_eq!(windows[0].fade_out_end, 960);
         assert_eq!(windows[1].fade_in_start, 480);
         assert_eq!(windows[1].fade_in_end, 960);
+    }
+
+    /// `ISS-MX334QPF-93CC33`：包含式重叠被显式跳过时，诊断必须点名"无 XF"与 duck。
+    ///
+    /// 红对照（修复前）：`plan_fade_windows` 直接返回空诊断（该 API 尚不存在），
+    /// 调用方只能看到"窗口没扩展"，无法区分"没有重叠"与"重叠被跳过"。
+    #[test]
+    fn containment_overlap_is_reported_as_no_crossfade_with_a_duck_hint() {
+        let outer = interval(0, 1000, 0, 0);
+        let inner = interval(100, 200, 10, 10);
+        let plan = plan_fade_windows(&[outer, inner]);
+        assert_eq!(
+            plan.containment_overlaps(),
+            &[ContainmentOverlap {
+                outer: 0,
+                inner: 1,
+                start: 100,
+                end: 200,
+            }]
+        );
+        let notice = plan.containment_overlaps()[0].no_crossfade_notice();
+        assert!(notice.contains("无 XF"), "提示必须写明无 XF：{notice}");
+        assert!(
+            notice.contains("duck"),
+            "提示必须给出 duck 包络/音量自动化这个下一步：{notice}"
+        );
+        assert!(
+            notice.contains("硬切"),
+            "提示必须说清内层结束处会硬切：{notice}"
+        );
+    }
+
+    /// 同起点包含时，外层/内层下标也必须对，不能拿区间顺序当外/内。
+    #[test]
+    fn same_start_containment_reports_outer_and_inner_by_span_not_by_order() {
+        let plan = plan_fade_windows(&[interval(0, 200, 10, 10), interval(0, 1000, 0, 0)]);
+        assert_eq!(
+            plan.containment_overlaps(),
+            &[ContainmentOverlap {
+                outer: 1,
+                inner: 0,
+                start: 0,
+                end: 200,
+            }]
+        );
+    }
+
+    /// 同尾结束不是包含式跳过：两条都要收尾，仍走并集交叉淡化，故不得报"无 XF"。
+    #[test]
+    fn equal_tail_is_a_real_crossfade_and_is_not_reported() {
+        let mut outer = interval(0, 1000, 0, 0);
+        outer.explicit = true;
+        let plan = plan_fade_windows(&[outer, interval(100, 1000, 0, 0)]);
+        assert!(plan.containment_overlaps().is_empty());
+        assert_eq!(plan.windows()[0].fade_out_start, 100);
+        assert_eq!(plan.windows()[0].fade_out_end, 1000);
+    }
+
+    /// 没有任何显式 fade 时自动交叉淡化本来就未启用：这是旧工程兼容路径，
+    /// 不是"跳过 XF"，因此不得产出诊断噪声。
+    #[test]
+    fn no_explicit_fade_does_not_report_a_containment_hint() {
+        let plan = plan_fade_windows(&[interval(0, 1000, 0, 0), interval(100, 200, 0, 0)]);
+        assert!(plan.containment_overlaps().is_empty());
+        assert!(plan.windows().iter().all(ClipFadeWindow::is_empty));
     }
 }

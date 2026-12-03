@@ -1845,6 +1845,32 @@ impl App {
         self.track_ids.get(self.selected).copied()
     }
 
+    /// 当前选中轨上的"包含式重叠 ⇒ 无 XF"读数（T-FIX-2002200）。
+    ///
+    /// 事实源是模型规划器的诊断，⛔ TUI 不自己判包含关系；底栏与
+    /// `:clipedit overlaps` 读的都是这一份。
+    #[must_use]
+    pub fn clip_fade_containment_notices(&self) -> Vec<yeban_app::host::ClipFadeContainmentNotice> {
+        self.selected_track_id().map_or_else(Vec::new, |track_id| {
+            yeban_app::host::clip_fade_containment_notices(&self.project, Some(track_id))
+        })
+    }
+
+    /// 一次 fade 编辑后，把**当前轨**因这次编辑而仍然存在的"无 XF"逐条写进日志。
+    ///
+    /// 不保证"只有这次造成的"——诊断是工程当前状态的读数；同一轨先前的包含式
+    /// 重叠也照报，避免用户以为改这一条就与别的重叠无关。
+    fn report_clip_fade_containment_notices(&mut self) {
+        let notices = self.clip_fade_containment_notices();
+        if notices.is_empty() {
+            self.log_line("当前轨没有包含式重叠（无 XF）".to_owned());
+            return;
+        }
+        for notice in notices {
+            self.log_line(notice.display());
+        }
+    }
+
     /// 日志追加一行（底栏显示最后一条；保留最近 50 条）。
     pub fn log_line(&mut self, line: String) {
         self.log.push(line);
@@ -2077,6 +2103,7 @@ impl App {
     /// - 右缘时值 → `SetClipPlacementDuration`（共享 `clip_duration_ops_for_many`）；
     /// - loop → `SetClipPlacementLoop`（共享 `clip_loop_ops_for_many`）；
     /// - fade → `SetClipPlacementFade`（共享 `clip_fade_ops_for_many`，仅音频）。
+    /// - overlaps → 读模型规划器的包含式重叠诊断，显示"无 XF + duck"（T-FIX-2002200）。
     ///
     /// 左缘裁剪没有原子模型 op（`MoveClipPlacement` 只写 start，`source_start_samples`
     /// 与 MIDI 音符都没有 set 变体），因此**响亮拒绝**，不造“看起来能裁”的假命令。
@@ -2084,7 +2111,7 @@ impl App {
         let args: Vec<&str> = rest.split_whitespace().collect();
         let Some(kind) = args.first().copied() else {
             self.log_line(
-                "用法：:clipedit trim right <ticks> | :clipedit extend <ticks> | :clipedit loop <start> <end>|on|off | :clipedit fade in|out <ticks|off>"
+                "用法：:clipedit trim right <ticks> | :clipedit extend <ticks> | :clipedit loop <start> <end>|on|off | :clipedit fade in|out <ticks|off> | :clipedit overlaps"
                     .to_owned(),
             );
             return;
@@ -2204,13 +2231,37 @@ impl App {
                         self.log_line("片段淡值没有变化，未提交".to_owned());
                     }
                     Ok(ops) => {
-                        self.commit_edit("tui: set clip fade", ops, "片段淡入淡出");
+                        let committed =
+                            self.commit_edit_result("tui: set clip fade", ops, "片段淡入淡出");
+                        if committed {
+                            // T-FIX-2002200：写淡值正是自动交叉淡化被启用的时刻；
+                            // 包含式重叠会在这里被显式跳过，必须同一拍告诉用户"无 XF"。
+                            self.report_clip_fade_containment_notices();
+                        }
                     }
                     Err(reason) => self.log_line(format!("片段淡值被拒绝：{reason}")),
                 }
             }
+            "overlaps" => {
+                if !matches!(&args[1..], []) {
+                    self.log_line("用法：:clipedit overlaps（只看当前选中轨）".to_owned());
+                    return;
+                }
+                let notices = self.clip_fade_containment_notices();
+                if notices.is_empty() {
+                    self.log_line("当前轨没有包含式重叠（无 XF）".to_owned());
+                } else {
+                    self.log_line(format!(
+                        "当前轨有 {} 处包含式重叠：内层整段落在另一条里且先结束 ⇒ 不做交叉淡化（无 XF）",
+                        notices.len()
+                    ));
+                    for notice in notices {
+                        self.log_line(notice.display());
+                    }
+                }
+            }
             _ => self.log_line(
-                "用法：:clipedit trim right <ticks> | :clipedit extend <ticks> | :clipedit loop <start> <end>|on|off | :clipedit fade in|out <ticks|off>"
+                "用法：:clipedit trim right <ticks> | :clipedit extend <ticks> | :clipedit loop <start> <end>|on|off | :clipedit fade in|out <ticks|off> | :clipedit overlaps"
                     .to_owned(),
             ),
         }
@@ -8711,6 +8762,18 @@ impl Drop for App {
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn clipedit_overlaps_reports_zero_containment_explicitly() {
+        let mut app = App::with_demo().expect("demo app");
+        app.selected = 0;
+        app.command_clip("overlaps");
+        assert_eq!(
+            app.log.last().map(String::as_str),
+            Some("当前轨没有包含式重叠（无 XF）"),
+            "零结果也必须显式回执，不能静默无输出"
+        );
+    }
 
     #[test]
     fn tick_calls_heartbeat_and_reclaims_retired_snapshots() {

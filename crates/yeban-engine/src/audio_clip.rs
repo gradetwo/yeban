@@ -475,12 +475,15 @@ pub fn project_audio_clips_with_tempo(
             ));
         }
         fade_entries.sort_by_key(|(_, interval)| interval.start);
-        let fade_windows = plan_fade_windows(
+        // 渲染只消费窗口；包含式重叠的"无 XF"诊断由 TUI / MCP 回执读同一份 FadePlan，
+        // ⛔ 不在这里另算第二套，也不把"窗口没扩展"当成"没有重叠"。
+        let fade_plan = plan_fade_windows(
             &fade_entries
                 .iter()
                 .map(|(_, interval)| *interval)
                 .collect::<Vec<_>>(),
         );
+        let fade_windows = fade_plan.windows();
         let fade_by_placement: BTreeMap<EntityId, Arc<ClipFadeWindow>> = fade_entries
             .iter()
             .zip(fade_windows.iter())
