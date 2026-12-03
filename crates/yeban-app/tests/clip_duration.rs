@@ -652,9 +652,9 @@ fn shift_left_shortens_the_selected_placement_by_the_same_grid() {
 ///   包头，而包头的 `width: parent.width` 跟着变宽、里面的 ulid 文本还是 `overflow: elide` ——
 ///   多出来的 8px 会**露出新的字**。2026-11-03 实测红在此处：203 个改变像素全落在 `y < 110`
 ///   的包头带内（并集只从 110 起），实现一位没错。⛔ 把区域退回"整个编曲区"就变成空判据。
-/// `slint::select_bundled_translation` is process-global: the loop test
-/// switches language, and a frame captured mid-switch would differ in the
-/// status strip. Both frame-sensitive tests hold this lock for their run.
+// `slint::select_bundled_translation` is process-global: the loop test
+// switches language, and a frame captured mid-switch would differ in the
+// status strip. Both frame-sensitive tests hold this lock for their run.
 static LANGUAGE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[test]

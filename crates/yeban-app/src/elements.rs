@@ -5415,7 +5415,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 /// `console/asset_pool_panel.slint`（15 号）是**任务单 `#133`** 加的素材池面板：
 /// 独立组件（住在 `MixerConsole` 里，Tab 1 才可见）⇒ 默认帧像素不变。它与上面
 /// 那一族同一条纪律：UI 加一个文件就必须在清单里显式改。
-pub const SLINT_MANIFEST: [&str; 50] = [
+pub const SLINT_MANIFEST: [&str; 51] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -5495,6 +5495,8 @@ pub const SLINT_MANIFEST: [&str; 50] = [
     // Hub #711：OTCP 音高校正 / 自动相位对齐两框（隐藏模态，默认关闭 ⇒ 金帧不变）。
     "dialogs/otcp_dialog.slint",
     "dialogs/phase_align_dialog.slint",
+    // MIDI 输入设置对话框（T-FIX-2005101）：隐藏模态，默认关闭 ⇒ 金帧不变。
+    "dialogs/midi_input_settings_dialog.slint",
 ];
 
 #[cfg(test)]
@@ -6083,6 +6085,7 @@ mod tests {
             "drum-gen-error-line",
             "drum-gen-kit-note",
             "drum-gen-receipt-line",
+            "drum-gen-selected-summary",
         ];
         for meta in filled.iter() {
             if DEMO_NAME_STATIC_EXEMPTIONS.contains(&meta.id.as_str())
