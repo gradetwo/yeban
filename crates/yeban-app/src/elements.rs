@@ -3629,6 +3629,13 @@ impl ElementRegistry {
             "启动选择器搜索框（按当前分类的字段过滤）",
             false,
         );
+        registry.add(
+            "startup-scan-status",
+            ElementKind::Text,
+            "dialogs/startup_chooser.slint",
+            "启动选择器模板扫描状态文本",
+            false,
+        );
         // 行族无界（T-FIX-293）：与模板行同口径 —— 注册表只枚举前
         // `CHOOSER_MAX_ROWS` 个行 id 作为该族的**代表窗口**，运行时第 65 行起
         // 与前 64 行共享同一 `.slint` 模板。残留缺口见模板行族的注释。
