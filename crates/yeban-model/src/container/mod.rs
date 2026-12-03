@@ -210,9 +210,11 @@ pub struct ProjectArchive {
     pub embedded_presets: Vec<(String, Vec<u8>)>,
     /// ⭐ **装载留痕**：本次装载由装载层施加的规范化记录（人话，每条一项）。
     ///
-    /// 空 ⇒ 装载没有改动任何东西。现有一项：`routing_graph.nodes` 在文件
+    /// 空 ⇒ 装载没有改动任何东西。现有两项：① `routing_graph.nodes` 在文件
     /// 里未按字典序排列、装载时已排序（[MODEL-AST-003] 的装载强制，见
-    /// `RoutingGraph::sort_nodes`）。「默认不能静默」：装载层修了什么，
+    /// `RoutingGraph::sort_nodes`）；② 文件含同 `schema_version` 的未知顶层字段
+    /// （ISS-MX332OKV-A70CC3），已由 `#[serde(flatten)]` 原样收进
+    /// `project.unknown_fields` 并会在保存时回写。「默认不能静默」：装载层修了什么，
     /// 调用方（打开工程的界面／CLI／MCP）必须能从装载结果里看见，
     /// ⛔ 不许静默改序后装作文件本来就这样。手工构造的新归档（保存
     /// 路径）恒为空。
@@ -952,7 +954,9 @@ pub fn read_project_document_header(
 ///
 /// 装载规范化（`routing_graph.nodes` 排序，[MODEL-AST-003]）若改动了
 /// 文件里的顺序，会逐项记进返回值的 [`ProjectArchive::load_notes`]，
-/// ⛔ 不静默改序。
+/// ⛔ 不静默改序。同 `schema_version` 的未知顶层字段（原被静默丢弃、
+/// 再次保存即永久丢失，ISS-MX332OKV-A70CC3）现在原样收进
+/// `project.unknown_fields` 并在保存时回写，数量与键名同样记进 `load_notes`。
 ///
 /// # Errors
 ///
@@ -1030,6 +1034,19 @@ pub fn read_project_container(
             detail: error.to_string(),
         }
     })?;
+    // ⭐ 「默认不能静默」（ISS-MX332OKV-A70CC3）：同 schema_version 的未知顶层字段
+    //    过去被 serde 静默丢弃、再保存即永久丢失。现在 `#[serde(flatten)]` 已原样
+    //    收进 `project.unknown_fields`，这里把数量与键名记进 `load_notes`，让打开
+    //    工程的 GUI / TUI / CLI 调用方看得见（保存时这些字段会原样回写，不再丢）。
+    if !project.unknown_fields.is_empty() {
+        let mut keys: Vec<&str> = project.unknown_fields.keys().map(String::as_str).collect();
+        keys.sort_unstable(); // BTreeMap 已升序，这里显式钉住展示顺序
+        load_notes.push(format!(
+            "工程含 {} 个同 schema_version 未知顶层字段（{}），已原样保留，保存时不会丢失",
+            project.unknown_fields.len(),
+            keys.join(", ")
+        ));
+    }
     // 版本门 [ROAD-M1-001]：比本读取器新的文档必须**拒绝**（错误原文带两侧版本）。
     // 放在反序列化之后、返回之前：此处是 GUI / TUI / CLI 打开容器的**唯一**入口。
     project.check_readable().map_err(|error| match error {

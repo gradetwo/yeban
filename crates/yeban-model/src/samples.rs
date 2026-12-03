@@ -550,6 +550,7 @@ pub fn filled_project() -> YebanProjectV1 {
         // 填进夹具会改变 `project.filled.json` 的冻结 sha256 与顶层键集。
         // 歌词时间轴的落盘形态由 `tests/lyrics.rs` 另行钉住。
         lyrics: Vec::new(),
+        unknown_fields: BTreeMap::new(),
     }
 }
 

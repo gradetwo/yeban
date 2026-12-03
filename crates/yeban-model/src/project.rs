@@ -2639,6 +2639,18 @@ pub struct YebanProjectV1 {
     /// 行文本非空、`start_tick` 严格升序。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lyrics: Vec<crate::lyrics::LyricLine>,
+    /// 同 `schema_version` 的未知顶层字段（来自未升 schema 的更新写入器 / 手改文件）。
+    ///
+    /// `#[serde(flatten)]` 让 serde 把未识别的顶层键原样收进这里。修复前它们被静默
+    /// 丢弃，再次保存即永久丢失（ISS-MX332OKV-A70CC3）；修复后：
+    /// - 装载时由 `read_project_container` 把数量与键名记进 [`ProjectArchive::load_notes`]
+    ///   （「默认不能静默」——调用方打开工程即可看见）；
+    /// - `skip_serializing_if = "BTreeMap::is_empty"` 让空表不写出（旧工程逐字节不变），
+    ///   非空时未知字段**原样回写**，因此不再“保存后不可恢复”。
+    ///
+    /// `BTreeMap` 保证键序确定（[MODEL-AST-003]）；值为 `serde_json::Value`，不解释其内容。
+    #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unknown_fields: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for YebanProjectV1 {
@@ -2673,6 +2685,7 @@ impl Default for YebanProjectV1 {
             assets: BTreeMap::new(),
             embedded_samples: BTreeMap::new(),
             lyrics: Vec::new(),
+            unknown_fields: BTreeMap::new(),
         }
     }
 }
@@ -8935,6 +8948,49 @@ mod tests {
             AutomationTarget::MidiCc { channel, .. } => assert_eq!(channel, Some(3)),
             other => panic!("实得 {other:?}"),
         }
+    }
+
+    /// T-FIX-2002231 / ISS-MX332OKV-A70CC3 (GREEN): an unknown top-level field carried by a
+    /// file with the same `schema_version` must survive a load -> save round-trip. RED on the
+    /// unpatched code (serde silently dropped it); GREEN once `#[serde(flatten)]` captures it.
+    #[test]
+    fn unknown_top_level_fields_survive_round_trip_and_stay_inert() {
+        let extension = serde_json::json!({"enabled": true, "note": "same schema_version"});
+        let mut value = serde_json::to_value(YebanProjectV1::default()).expect("to_value");
+        value
+            .as_object_mut()
+            .expect("project is an object")
+            .insert("future_writer_extension".to_owned(), extension.clone());
+
+        let loaded: YebanProjectV1 = serde_json::from_value(value).expect("from_value");
+        // Captured, not interpreted: the field does not perturb the model's own gates.
+        assert_eq!(
+            loaded.unknown_fields.get("future_writer_extension"),
+            Some(&extension)
+        );
+        assert_eq!(loaded.check_readable(), Ok(()));
+        assert_eq!(loaded.validate(), Ok(()));
+
+        // Saved back verbatim: no longer lost on the next save.
+        let saved = serde_json::to_value(&loaded).expect("to_value");
+        assert_eq!(
+            saved
+                .as_object()
+                .expect("project is an object")
+                .get("future_writer_extension"),
+            Some(&extension),
+            "unknown same-version field must not be lost on save"
+        );
+        // The empty case stays byte-neutral for old projects: no extra key is emitted.
+        let empty = serde_json::to_value(YebanProjectV1::default()).expect("to_value");
+        assert!(
+            empty
+                .as_object()
+                .expect("project is an object")
+                .get("unknown_fields")
+                .is_none(),
+            "empty unknown_fields must not be serialized"
+        );
     }
 }
 
