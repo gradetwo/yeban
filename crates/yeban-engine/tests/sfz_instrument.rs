@@ -9367,7 +9367,7 @@ fn s91_the_110_registration_the_bound_and_the_sizes_are_judgeable() {
     );
     assert_eq!(
         region,
-        6152 + 16 + 8 + 8 + 8 + 24 + 32 + 8 + 40 + 8 + 8 + 16 + 8 + 8 + 8 + 24 + 8 + 72 + 168, // T-FIX-279: fil2_* 七标量 +24；T-FIX-2003149: polyphony +8；T-FIX-2004042: AMPEG_MOD_CAP 20→21 多一条 BakedCcMod +72；T-FIX-2004937: eq [EqBand;3] +168
+        6152 + 16 + 8 + 8 + 8 + 24 + 32 + 8 + 40 + 8 + 8 + 16 + 8 + 8 + 8 + 24 + 8 + 72 + 168 + 8, // T-FIX-279: fil2_* 七标量 +24；T-FIX-2003149: polyphony +8；T-FIX-2004042: AMPEG_MOD_CAP 20→21 多一条 BakedCcMod +72；T-FIX-2004937: eq [EqBand;3] +168；T-FIX-2005109: pitch-bend 区域字段 +8
         "⭐ `#113` 的**增量** ＝ `direction: PlayDirection` ＋ 尾部对齐（⛔ 不是 `per-table` 那一份）；\
          ⭐ 现读 `6152 ＋ 16`：后 8 B 是 **round-robin** 的两个 `u32`\
          → ⭐ **`#331` 修订：再加 `off_time: f32` 的 8 B ⇒ `6152 ＋ 16 ＋ 8`。\
@@ -10165,7 +10165,7 @@ fn s98_the_direction_sizes_and_the_zero_allocation_disposition_are_judgeable() {
     );
     assert_eq!(
         region,
-        6152 + 16 + 8 + 8 + 8 + 24 + 32 + 8 + 40 + 8 + 8 + 16 + 8 + 8 + 8 + 24 + 8 + 72 + 168, // T-FIX-279: fil2_* 七标量 +24；T-FIX-2003149: polyphony +8；T-FIX-2004042: AMPEG_MOD_CAP 20→21 多一条 BakedCcMod +72；T-FIX-2004937: eq [EqBand;3] +168
+        6152 + 16 + 8 + 8 + 8 + 24 + 32 + 8 + 40 + 8 + 8 + 16 + 8 + 8 + 8 + 24 + 8 + 72 + 168 + 8, // T-FIX-279: fil2_* 七标量 +24；T-FIX-2003149: polyphony +8；T-FIX-2004042: AMPEG_MOD_CAP 20→21 多一条 BakedCcMod +72；T-FIX-2004937: eq [EqBand;3] +168；T-FIX-2005109: pitch-bend 区域字段 +8
         "⭐ 增量腿：`direction: PlayDirection`（`size_of` ＝ 1）＋ 尾部对齐 ＝ ＋8；\
          ⭐ **round-robin 的两个 `u32`** 再 ＋8 ⇒ 合计 `6152 ＋ 16`\
          → ⭐ **`#331` 修订：`off_time: f32` 再 ＋8 ⇒ `6152 ＋ 16 ＋ 8`（原文式子保留在式子里）**\
