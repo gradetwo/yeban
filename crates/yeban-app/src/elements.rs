@@ -8703,7 +8703,7 @@ mod tests {
     /// | `dialogs/preset_library.slint` | 1 | 预设行点击 |
     /// | `dialogs/startup_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
     /// | `dialogs/template_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
-    const KNOWN_ROLELESS_CLICKABLES: [&str; 73] = [
+    const KNOWN_ROLELESS_CLICKABLES: [&str; 71] = [
         "app.slint :: Rectangle { :: root.engine-error = \"\";",
         // T-FIX-845：自动化泳道单击面 —— 坐标型指针控件：点击的全部语义在
         // (mouse-x, mouse-y) 里（x→时刻，y→参数值），无障碍动作没有坐标，给不出同
@@ -8775,7 +8775,7 @@ mod tests {
         // EQ 低架增益（`set-eq-low-gain`）。修前两格共用一个无条件 `set-wt-pos`，
         // 点 LOW 会经 `wt_pos` 解析失败回退写到合成器 `params[0]`（实机 cutoff 1200→85）。
         "lower_dock.slint :: dev_p1_touch := TouchArea { :: if idx == 0 { root.wt-pos-val = root.wt-pos-val == 64 ? 85 : 64; root.set-wt-pos(root.wt-pos-val); } else { root.eq-low-gain-db = root.eq-low-gain-db == 2.4 ? -6.0 : 2.4; root.set-eq-low-gain(root.eq-low-gain-db); }",
-        "lower_dock.slint :: dev_rm_touch := TouchArea { :: root.device-remove(root.device-ids[idx]);",
+        "lower_dock.slint :: dev_p2_touch := TouchArea { :: root.wt-cutoff-hz = root.wt-cutoff-hz == 4800 ? 8200 : 4800; root.set-wt-cutoff(root.wt-cutoff-hz);",
         "lower_dock.slint :: dev_swap_touch := TouchArea { :: root.dock-instrument-target-id = root.selected-track-id; root.dock-instrument-menu-open = true;",
         "lower_dock.slint :: dock-inst-btn := TouchArea { :: root.dock-instrument-target-id = root.selected-track-id; root.dock-instrument-menu-open = !root.dock-instrument-menu-open;",
         "lower_dock.slint :: dock-inst-opt := TouchArea { :: root.dock-instrument-menu-open = false; root.track-instrument-change( root.dock-instrument-target-id > 0 ? root.dock-instrument-target-id : root.selected-track-id, preset.id );",
