@@ -155,7 +155,7 @@ const LOUDNESS_FIELDS: [&str; 5] = [
     "momentaryLufs",
     "shortTermLufs",
     "loudnessRangeLu",
-    "truePeakDbfs",
+    "truePeakDbtp",
 ];
 
 /// 断言一个读数对象里的五个响度字段**逐个**是指定值（`None` = 必须是 `null`）。
@@ -498,7 +498,7 @@ fn a_client_receives_loudness_updates_over_the_in_process_control_plane() {
         momentary_lufs: Some(-13.5),
         short_term_lufs: Some(-13.8),
         loudness_range_lu: Some(6.0),
-        true_peak_dbfs: Some(-1.0),
+        true_peak_dbtp: Some(-1.0),
         scene_launches_applied: None,
         pdc_chain_compensation_max: None,
         pdc_compensated_nodes: None,
@@ -567,7 +567,7 @@ fn a_client_receives_loudness_updates_over_the_in_process_control_plane() {
         momentary_lufs: Some(-8.5),
         short_term_lufs: Some(-8.8),
         loudness_range_lu: Some(3.0),
-        true_peak_dbfs: Some(-0.5),
+        true_peak_dbtp: Some(-0.5),
         scene_launches_applied: None,
         pdc_chain_compensation_max: None,
         pdc_compensated_nodes: None,

@@ -453,7 +453,7 @@ impl StemRow {
     /// 触发口径是**样本峰值**（`artifact.peak_after` > 1.0；分轨恒不归一化，
     /// `peak_after` 即渲染原峰值）：会被整数 PCM 钳住的是**样本**本身，
     /// 与母带 `clipped_samples` 的判据（`|sample| > 1.0`）同一条线。
-    /// `truePeakDbfs` 一并给出（测不出 ⇒ `null`，⛔ 不编一个数）。
+    /// `truePeakDbtp` 一并给出（测不出 ⇒ `null`，⛔ 不编一个数）。
     ///
     /// ⛔ 只生成 JSON：不改样本、不改 `bytes`、不改 `sha256`（与母带削波
     /// 预警同一条纪律）—— 带警告的导出与不带警告的导出逐字节相同，
@@ -476,7 +476,7 @@ impl StemRow {
             "blocking": false,
             "peak": peak,
             "peakDbfs": number_or_null(peak_dbfs),
-            "truePeakDbfs": number_or_null(self.artifact.true_peak_dbfs),
+            "truePeakDbtp": number_or_null(self.artifact.true_peak_dbtp),
             "bitDepth": self.artifact.bit_depth,
             "hint": "本轨峰值超过 0 dBFS：分轨文件是 32-bit float，超过满量程的样本被\
                      **原样容纳**、在文件里不削波；但任何把本轨转成 24-bit（或更低）\
@@ -2481,7 +2481,7 @@ mod tests {
                     peak_before: 0.0,
                     peak_after: 0.0,
                     clipped_samples: 0,
-                    true_peak_dbfs: None,
+                    true_peak_dbtp: None,
                     headroom_db: None,
                     warnings: Vec::new(),
                     plugins_executed: Vec::new(),

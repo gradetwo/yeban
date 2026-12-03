@@ -47,7 +47,9 @@ fn setup(clipped: bool) -> (Dispatcher, String) {
         json!({
             "path": path.display().to_string(), "create": true, "title": "T-FIX-1427",
             "bpm": 96.0, "timeSignature": "4/4",
-            "seed": {"trackCount": 1, "clipName": "Seed", "notes": []},
+            "seed": {"trackCount": 1, "clipName": "Seed", "notes": [
+                {"pitch": 60, "velocity": 28, "durationTicks": 480}
+            ]},
         })
     };
     let created = call(&mut d, &auth, "yeban_open_project", args);
@@ -114,7 +116,11 @@ fn t1427_summary_present_and_consistent_with_existing_fields() {
         );
         // Summary values must equal the existing top-level readings.
         assert_eq!(s["clippedSamples"], data["clippedSamples"]);
-        assert_eq!(s["truePeakDbfs"], data["truePeakDbfs"]);
+        assert!(
+            data["truePeakDbtp"].is_number(),
+            "both fixture renders must produce a measured true peak: {data}"
+        );
+        assert_eq!(s["truePeakDbtp"], data["truePeakDbtp"]);
         assert_eq!(s["headroomDb"], data["headroomDb"]);
         let codes: Vec<&str> = s["warnings"]
             .as_array()

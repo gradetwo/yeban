@@ -919,7 +919,7 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
                 "clippedSamples",
                 "contributions",
                 "contributionsBasis",
-                "truePeakDbfs",
+                "truePeakDbtp",
                 "peak",
                 "sha256",
             ]
@@ -932,7 +932,7 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
             [
                 "clippedSamples",
                 "renderRange",
-                "truePeakDbfs",
+                "truePeakDbtp",
                 "peak",
                 "sha256",
             ]
@@ -992,10 +992,10 @@ fn ten_broadcast_tools_publish_an_output_schema_their_real_responses_satisfy() {
 
     // 两个逐字读数（判据 ⑦ 的例子）：提案语义与削波读数。
     println!(
-        "### 逐字：edit_notes.pendingMerge = {}\n### 逐字：render_master.clippedSamples = {} / truePeakDbfs = {}",
+        "### 逐字：edit_notes.pendingMerge = {}\n### 逐字：render_master.clippedSamples = {} / truePeakDbtp = {}",
         edit_notes["data"]["pendingMerge"],
         rendered["data"]["clippedSamples"],
-        rendered["data"]["truePeakDbfs"]
+        rendered["data"]["truePeakDbtp"]
     );
     assert_eq!(edit_notes["data"]["pendingMerge"], true);
     assert!(

@@ -575,7 +575,7 @@ fn missing_sample_items() -> Value {
 }
 
 /// 母带 `warnings[]` 的逐条形状：⛔ 只声明 `code` + `hint` 这两条**每条来源都有**的键。
-/// 其余键的差别不是"没想到"，是**未证**：`clipping_warning` 的 `truePeakDbfs` / `headroomDb`
+/// 其余键的差别不是"没想到"，是**未证**：`clipping_warning` 的 `truePeakDbtp` / `headroomDb`
 /// 走 `json_f32(Option<f32>)`，缺读数时是 `null`（顶层那两条正是这么声明的），
 /// 而 `silentSources` 一条都不带它们 ⇒ 按并集声明会把真实响应**自己拒掉**。
 /// 假广播比弱广播更糟，所以这里宁可弱。
@@ -1176,7 +1176,7 @@ fn peak_roster() -> Value {
         ("unit", json!({"type": "string"})),
         ("semantics", json!({"type": "string"})),
         ("domain", json!({"type": "string"})),
-        ("truePeakDbfs", json!({"type": ["number", "null"]})),
+        ("truePeakDbtp", json!({"type": ["number", "null"]})),
         (
             "truePeakOversampling",
             json!({"type": "integer", "const": 16}),
@@ -2377,7 +2377,7 @@ fn query_engine_state() -> Value {
                     "momentaryLufs": {"type": ["number", "null"]},
                     "shortTermLufs": {"type": ["number", "null"]},
                     "loudnessRangeLu": {"type": ["number", "null"]},
-                    "truePeakDbfs": {"type": ["number", "null"]},
+                    "truePeakDbtp": {"type": ["number", "null"]},
                     "sceneLaunchesApplied": {
                         "type": ["integer", "null"],
                         "description": "引擎累计**真的生效**过的量化场景启动次数（宿主心跳注入；`null` = 这一代引擎拿不到该读数）。`yeban_launch_scene` 的 `queued:true` 之后用它确认到点生效。"
@@ -2403,7 +2403,7 @@ fn render_master() -> Value {
     let mut schema = finish(
         envelope(
             "yeban_render_master 成功响应的 data",
-            "全部字段都是实测值。`peak.before|after` 是归一化前后的浮点母带样本峰值 (⛔ 不是文件峰值); 文件削波读数是顶层 `clippedSamples`, 样本间过冲是顶层 `truePeakDbfs`; 无法测量时是 `null`。`warnings[]` 非阻断：削波一条 `code:\"exportClipping\"` (含 `suggestedTrimDb` / `loudestSource` / `hint`)；可闻轨上资产索引有、CAS 池无字节的片段一条 `code:\"missingAudioAssets\"` (逐片段含 `hash` / `track` / `clip` / `placement` / `originalPath`)；可闻静音源一条 `code:\"silentSources\"`，否则空数组；不自动改增益。`sources[].peak` / `.peakDbfs` 是逐源峰值 (源节点输出, ⛔ 不含插入链与路由边增益)。顶层 `midiSource` 明说 MIDI 音源是引擎 `SynthEngine`; 带 SFZ 采样器的轨见 `sources[].sampler`。侧链三读数: `sidechainEdgesSummedAsOrdinaryAudio` 恒为 `0` / `sidechainEdgesInRoutingGraph` / `sidechainEdgesDeclaredWithoutKeyInput`。逐件链两读数: `laneChainsDeclared` / `laneChainsUnapplied`。`contributions:true` 时额外出现 `contributions[]` 与 `contributionsBasis`; 给 `startTick`/`endTick` 时额外出现 `renderRange` (统计与 `targetLufs` 只算区间)。`automation` 是逐泳道读数",
+            "全部字段都是实测值。`peak.before|after` 是归一化前后的浮点母带样本峰值 (⛔ 不是文件峰值); 文件削波读数是顶层 `clippedSamples`, 样本间过冲是顶层 `truePeakDbtp`; 无法测量时是 `null`。`warnings[]` 非阻断：削波一条 `code:\"exportClipping\"` (含 `suggestedTrimDb` / `loudestSource` / `hint`)；可闻轨上资产索引有、CAS 池无字节的片段一条 `code:\"missingAudioAssets\"` (逐片段含 `hash` / `track` / `clip` / `placement` / `originalPath`)；可闻静音源一条 `code:\"silentSources\"`，否则空数组；不自动改增益。`sources[].peak` / `.peakDbfs` 是逐源峰值 (源节点输出, ⛔ 不含插入链与路由边增益)。顶层 `midiSource` 明说 MIDI 音源是引擎 `SynthEngine`; 带 SFZ 采样器的轨见 `sources[].sampler`。侧链三读数: `sidechainEdgesSummedAsOrdinaryAudio` 恒为 `0` / `sidechainEdgesInRoutingGraph` / `sidechainEdgesDeclaredWithoutKeyInput`。逐件链两读数: `laneChainsDeclared` / `laneChainsUnapplied`。`contributions:true` 时额外出现 `contributions[]` 与 `contributionsBasis`; 给 `startTick`/`endTick` 时额外出现 `renderRange` (统计与 `targetLufs` 只算区间)。`automation` 是逐泳道读数",
         ),
         &[
             "rendered",
@@ -2435,7 +2435,7 @@ fn render_master() -> Value {
             "audio",
             "peak",
             "clippedSamples",
-            "truePeakDbfs",
+            "truePeakDbtp",
             "headroomDb",
             "warnings",
             // T-FIX-1427：稳定的顶层摘要（削波等数据丢失级读数不必递归翻 warnings）。
@@ -2485,7 +2485,7 @@ fn render_master() -> Value {
             "audio": audio_roster(),
             "peak": peak_roster(),
             "clippedSamples": {"type": "integer"},
-            "truePeakDbfs": {"type": ["number", "null"]},
+            "truePeakDbtp": {"type": ["number", "null"]},
             "headroomDb": {"type": ["number", "null"]},
             "warnings": {"type": "array", "items": render_warning_items()},
             "normalize": normalize_roster(),
@@ -2517,11 +2517,11 @@ fn render_master() -> Value {
                 "type": "object",
                 "properties": {
                     "clippedSamples": {"type": "integer"},
-                    "truePeakDbfs": {"type": ["number", "null"]},
+                    "truePeakDbtp": {"type": ["number", "null"]},
                     "headroomDb": {"type": ["number", "null"]},
                     "warnings": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["clippedSamples", "truePeakDbfs", "headroomDb", "warnings"],
+                "required": ["clippedSamples", "truePeakDbtp", "headroomDb", "warnings"],
             }),
         );
         properties.insert("midiSource".to_owned(), midi_source_roster());
@@ -3800,7 +3800,7 @@ mod tests {
             "before": 0.9, "after": 1.0, "target": 1.0,
             "unit": "full-scale (线性幅度; 1.0 = 0 dBFS, 不是 dB)",
             "semantics": "…", "domain": "TPDF 抖动 / 24-bit 量化之前的浮点母带",
-            "truePeakDbfs": -0.3, "truePeakOversampling": 16
+            "truePeakDbtp": -0.3, "truePeakOversampling": 16
         });
         let loudness = json!({
             "targetLufs": -14.0, "toleranceLu": 0.5, "measuredIntegratedLufs": -14.1,
@@ -4042,7 +4042,7 @@ mod tests {
         nulls["deltaRmsDbfs"] = Value::Null;
         validate(&contribution_items(), &nulls).expect("这条轨没留下变化是常态");
         let mut nulls = peak.clone();
-        nulls["truePeakDbfs"] = Value::Null;
+        nulls["truePeakDbtp"] = Value::Null;
         validate(&peak_roster(), &nulls).expect("非有限 f32 序列化成 null ⇒ 必须放行");
     }
 

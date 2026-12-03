@@ -134,16 +134,16 @@ pub fn clipped_sample_count(samples: &[f32]) -> u64 {
 /// ## 公式（逐字，响应里的 `suggestedTrimDbFormula` 就是这一行）
 ///
 /// ```text
-/// suggestedTrimDb = -(ceil(truePeakDbfs * 2) / 2)
+/// suggestedTrimDb = -(ceil(truePeakDbtp * 2) / 2)
 /// ```
 ///
 /// 语义：把真峰值**向上取整到 0.5 dB 的整数倍**再取负 ⇒ 按这个量减增益后
-/// `truePeakDbfs <= 0`（不会差 0.1 dB 又削一次），且**最多多减 0.5 dB**
+/// `truePeakDbtp <= 0`（不会差 0.1 dB 又削一次），且**最多多减 0.5 dB**
 /// （不会把一段只过载 0.2 dB 的母带砍掉 1 dB）。
 ///
 /// ## 为什么是「向上」而不是四舍五入
 ///
-/// 四舍五入没有保证：`truePeakDbfs = 5.44` 会给出 `5.5`（够），但 `5.46` 会给出
+/// 四舍五入没有保证：`truePeakDbtp = 5.44` 会给出 `5.5`（够），但 `5.46` 会给出
 /// `5.5`（**不够**）。`ceil(x * 2) / 2 >= x` 对所有有限 `x` 成立，才是"按这个量减
 /// 之后不削波"的保证。
 ///
@@ -155,11 +155,11 @@ pub fn clipped_sample_count(samples: &[f32]) -> u64 {
 /// `a_clipping_master_gets_a_clipping_warning_with_a_trim_suggestion`（后者在真实响应上验算
 /// 同一个公式）。
 #[must_use]
-pub fn suggested_trim_db(true_peak_dbfs: f32) -> f32 {
-    if !true_peak_dbfs.is_finite() || true_peak_dbfs <= 0.0 {
+pub fn suggested_trim_db(basis_db: f32) -> f32 {
+    if !basis_db.is_finite() || basis_db <= 0.0 {
         return 0.0;
     }
-    let trimmed = (true_peak_dbfs * 2.0).ceil() / 2.0;
+    let trimmed = (basis_db * 2.0).ceil() / 2.0;
     if trimmed <= 0.0 { 0.0 } else { -trimmed }
 }
 

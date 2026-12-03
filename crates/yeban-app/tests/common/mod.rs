@@ -51,12 +51,12 @@ use yeban_app::file_picker::{FilePicker, PickerRequest};
 /// ## 每个数字都来自报告，⛔ 没有一个是手写的
 ///
 /// 值一律取自同一次运行里**直接调用** `export_wav` 得到的 [`WavExportReport`]
-/// （`frames` / `digest` / `true_peak_dbfs` / `limiter_reductions` …）。绝对 `sha256`
+/// （`frames` / `digest` / `true_peak_dbtp` / `limiter_reductions` …）。绝对 `sha256`
 /// 与绝对 dB 值都**不**钉常量（机器相关，第 313 条）。
 #[must_use]
 pub fn wav_export_receipt(report: &WavExportReport, path: &Path, limiter: bool) -> String {
     format!(
-        "module:action=export-wav:outcome=ok:path={}:frames={}:sample_rate={}:channels={}:bits={}:bytes={}:source={}:digest={}:audio_clips_rendered={}:audio_clips_skipped={}:limiter={}:limiter_reductions={}:true_peak_dbfs={}:headroom_db={}:integrated_lufs={}:loudness_range_lu={}",
+        "module:action=export-wav:outcome=ok:path={}:frames={}:sample_rate={}:channels={}:bits={}:bytes={}:source={}:digest={}:audio_clips_rendered={}:audio_clips_skipped={}:limiter={}:limiter_reductions={}:true_peak_dbtp={}:headroom_db={}:integrated_lufs={}:loudness_range_lu={}",
         path.display(),
         report.frames,
         report.sample_rate,
@@ -70,7 +70,7 @@ pub fn wav_export_receipt(report: &WavExportReport, path: &Path, limiter: bool) 
         if limiter { "on" } else { "off" },
         report.limiter_reductions,
         report
-            .true_peak_dbfs
+            .true_peak_dbtp
             .map_or_else(|| "null".to_owned(), |v| format!("{v:.6}")),
         report
             .headroom_db

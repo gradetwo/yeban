@@ -18,7 +18,7 @@
 //! | ④（非法选项不落盘） | 位深 `cd` ⇒ `outcome=error:error=invalid-options`，目标文件**不存在** |
 //! | ⑤（关闭还原） | `close-export-wav` ⇒ 对话框节点全部消失，ID 集合回到打开前的**同一集合**；用户改过的路径重开时**不被**缺省值覆盖 |
 //! | ⑥（键盘输入真的进根属性） | 审评 2026-10-31（P0-2 跟进）：在路径输入框里**真实敲键盘**（点按聚焦 + 退格清掉旧值 + 逐字输入新路径）⇒ 根属性必须跟着变，导出必须落到**新**路径；单向绑定（修前）下根属性纹丝不动、导出仍落旧路径，判据必红 |
-//! | ⑦（⭐ `D-EX-1` 读数恒发） | 一条**成功**回执里 `limiter` / `limiter_reductions` / `true_peak_dbfs` / `headroom_db` 四条字段**必须在**（`#229` 的旧门把它们拴在"削波"上 ⇒ 不削波那一格连字段名都没有），且值是 `null` 或一个数；`limiter_reductions` 在关着时恒 `0` —— ⚠ 成功回执在 Tier-1 判据里读不到（见恢复说明）：行为一半是"限制器开着导出也能落盘"，源码一半钉回执构造里四字段各恰好一处 |
+//! | ⑦（⭐ `D-EX-1` 读数恒发） | 一条**成功**回执里 `limiter` / `limiter_reductions` / `true_peak_dbtp` / `headroom_db` 四条字段**必须在**（`#229` 的旧门把它们拴在"削波"上 ⇒ 不削波那一格连字段名都没有），且值是 `null` 或一个数；`limiter_reductions` 在关着时恒 `0` —— ⚠ 成功回执在 Tier-1 判据里读不到（见恢复说明）：行为一半是"限制器开着导出也能落盘"，源码一半钉回执构造里四字段各恰好一处 |
 //! | ⑧（⭐ `D-EX-1` 开关经真实点按可达） | 走 `注入 → Slint 事件源 → TouchArea.clicked → 根属性` 全链路点 `export-wav-limiter-switch`：奇数次为开、偶数次为关，`accessible-checked` 跟着翻 —— ⛔ 不是测试直接 `set_`（那只证"宿主读了属性"，不证"人摸得到控件"）；指针注入只在 `LivePort` 上，本文件为它单开一个测试 |
 //!
 //! ## `T-FIX-219` 恢复说明（本文件曾被 `21f70fd1` 退化成纯字符串判据）
@@ -275,7 +275,7 @@ const DIALOG_IDS: [(&str, ElementKind); 11] = [
 /// 回执字段名闭集（只收本判据可能遇到的字段；`clipping_note` 在**最末**）。
 ///
 /// ⭐ `D-EX-1` 新增四个**恒发**的峰值读数键（`limiter` / `limiter_reductions` /
-/// `true_peak_dbfs` / `headroom_db`）。它们必须进这张表，否则 `receipt_field_end`
+/// `true_peak_dbtp` / `headroom_db`）。它们必须进这张表，否则 `receipt_field_end`
 /// 认不出字段边界，取到的值会把后面的键一起吞进来。
 const RECEIPT_KEYS: [&str; 17] = [
     "action",
@@ -292,7 +292,7 @@ const RECEIPT_KEYS: [&str; 17] = [
     "digest",
     "limiter",
     "limiter_reductions",
-    "true_peak_dbfs",
+    "true_peak_dbtp",
     "headroom_db",
     "clipping_note",
 ];
@@ -674,7 +674,7 @@ fn contract_success_receipt_fields_declared_once_in_host() {
     for key in [
         "limiter=",
         "limiter_reductions=",
-        "true_peak_dbfs=",
+        "true_peak_dbtp=",
         "headroom_db=",
     ] {
         assert_eq!(

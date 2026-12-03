@@ -31,7 +31,7 @@
 //! ## 响度读数怎么**越过控制面**到客户端（`docs/ledger/open-questions.md` 问题 2 选 (a)）
 //!
 //! 契约侧的五个字段（`integratedLufs` / `momentaryLufs` / `shortTermLufs` /
-//! `loudnessRangeLu` / `truePeakDbfs`）由宿主注入，与传输无关。这里补的是**交付**：
+//! `loudnessRangeLu` / `truePeakDbtp`）由宿主注入，与传输无关。这里补的是**交付**：
 //! 一次注入 = 一次**修订**（单调递增的 `readingsRevision`），客户端拿上一次的修订当游标
 //! （`since`），就能只取到**还没有见过**的那几条读数，而不是反复拉同一份快照。
 //!
@@ -86,8 +86,8 @@ pub struct EngineReadings {
     pub short_term_lufs: Option<f32>,
     /// 响度范围（LRA，LU）。
     pub loudness_range_lu: Option<f32>,
-    /// 真峰值（dBFS）。
-    pub true_peak_dbfs: Option<f32>,
+    /// 真峰值（dBTP）。
+    pub true_peak_dbtp: Option<f32>,
     /// ⭐ `#290`：引擎累计**真的生效**过的量化场景启动次数
     /// （`EngineStats::scene_launches_applied` 的只读镜像）。
     ///
@@ -149,7 +149,7 @@ impl Default for EngineReadings {
             momentary_lufs: None,
             short_term_lufs: None,
             loudness_range_lu: None,
-            true_peak_dbfs: None,
+            true_peak_dbtp: None,
             scene_launches_applied: None,
             pdc_chain_compensation_max: None,
             pdc_compensated_nodes: None,
@@ -247,7 +247,7 @@ pub fn engine_value(
         "momentaryLufs": mirror.and_then(|readings| readings.momentary_lufs),
         "shortTermLufs": mirror.and_then(|readings| readings.short_term_lufs),
         "loudnessRangeLu": mirror.and_then(|readings| readings.loudness_range_lu),
-        "truePeakDbfs": mirror.and_then(|readings| readings.true_peak_dbfs),
+        "truePeakDbtp": mirror.and_then(|readings| readings.true_peak_dbtp),
         // ⭐ `#290`：量化场景启动的累计生效次数（宿主心跳注入；`None` ⇒ `null`）。
         "sceneLaunchesApplied": applied,
         "sceneLaunchesAppliedSource": if applied.is_some() { "hostEngineMirror" } else { "unavailable" },
@@ -277,7 +277,7 @@ pub fn readings_record(revision: u64, readings: EngineReadings) -> Value {
         "momentaryLufs": readings.momentary_lufs,
         "shortTermLufs": readings.short_term_lufs,
         "loudnessRangeLu": readings.loudness_range_lu,
-        "truePeakDbfs": readings.true_peak_dbfs,
+        "truePeakDbtp": readings.true_peak_dbtp,
         // ⭐ `#290`：与当前读数同一口径；没有注入时为 `null`。
         "sceneLaunchesApplied": readings.scene_launches_applied,
         // ⭐ **stage 29**：三格 PDC 读数与当前读数同一口径（缺席即 `null`）。
@@ -767,7 +767,7 @@ mod tests {
             momentary_lufs: Some(-13.5),
             short_term_lufs: Some(-13.8),
             loudness_range_lu: Some(6.0),
-            true_peak_dbfs: Some(-1.0),
+            true_peak_dbtp: Some(-1.0),
             scene_launches_applied: Some(2),
             pdc_chain_compensation_max: Some(64),
             pdc_compensated_nodes: Some(2),
@@ -790,7 +790,7 @@ mod tests {
             "momentaryLufs",
             "shortTermLufs",
             "loudnessRangeLu",
-            "truePeakDbfs",
+            "truePeakDbtp",
         ] {
             assert!(
                 updates[0][key].is_null(),
@@ -819,7 +819,7 @@ mod tests {
             ("momentaryLufs", -13.5),
             ("shortTermLufs", -13.8),
             ("loudnessRangeLu", 6.0),
-            ("truePeakDbfs", -1.0),
+            ("truePeakDbtp", -1.0),
         ] {
             let got = record[key].as_f64().expect("读数应是数值");
             assert!((got - want).abs() < 1e-4, "{key}: got {got}, want {want}");
@@ -839,7 +839,7 @@ mod tests {
             "momentaryLufs",
             "shortTermLufs",
             "loudnessRangeLu",
-            "truePeakDbfs",
+            "truePeakDbtp",
         ];
         // 无镜像：**不知道**，如实 null（不编造 0）。
         let absent = engine_value(&project, None, None, None);
@@ -859,7 +859,7 @@ mod tests {
                 momentary_lufs: Some(-13.5),
                 short_term_lufs: Some(-13.8),
                 loudness_range_lu: Some(6.0),
-                true_peak_dbfs: Some(-1.0),
+                true_peak_dbtp: Some(-1.0),
                 ..EngineReadings::default()
             }),
             None,
@@ -870,7 +870,7 @@ mod tests {
             ("momentaryLufs", -13.5),
             ("shortTermLufs", -13.8),
             ("loudnessRangeLu", 6.0),
-            ("truePeakDbfs", -1.0),
+            ("truePeakDbtp", -1.0),
         ] {
             let got = measured[key].as_f64().expect("读数应是数值");
             assert!(

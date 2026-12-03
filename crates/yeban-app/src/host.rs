@@ -22180,11 +22180,11 @@ fn sfz_export_warning_with_details(
 /// 三个值都来自 `WavExportReport`（`measure_master` 一次算出的同一批读数）；
 /// 测不出就写「未测出」，⛔ 不拿 `0` 伪装。
 fn export_measurement_line(
-    true_peak_dbfs: Option<f32>,
+    true_peak_dbtp: Option<f32>,
     integrated_lufs: Option<f32>,
     loudness_range_lu: Option<f32>,
 ) -> String {
-    let true_peak = true_peak_dbfs.map_or_else(|| "未测出".to_owned(), |v| format!("{v:.1} dBFS"));
+    let true_peak = true_peak_dbtp.map_or_else(|| "未测出".to_owned(), |v| format!("{v:.1} dBTP"));
     let integrated =
         integrated_lufs.map_or_else(|| "未测出".to_owned(), |v| format!("{v:.1} LUFS"));
     let range = loudness_range_lu.map_or_else(|| "未测出".to_owned(), |v| format!("{v:.1} LU"));
@@ -28886,9 +28886,9 @@ pub fn wire_module_actions_with_shared(
                                 format!("limiter={}", if limiter_requested { "on" } else { "off" }),
                                 format!("limiter_reductions={}", report.limiter_reductions),
                                 format!(
-                                    "true_peak_dbfs={}",
+                                    "true_peak_dbtp={}",
                                     report
-                                        .true_peak_dbfs
+                                        .true_peak_dbtp
                                         .map_or_else(|| "null".to_owned(), |v| format!("{v:.6}"))
                                 ),
                                 format!(
@@ -29028,7 +29028,7 @@ pub fn wire_module_actions_with_shared(
                                 format!("导出 WAV 完成{durability_clause} · {landed}")
                             };
                             let measurement = export_measurement_line(
-                                report.true_peak_dbfs,
+                                report.true_peak_dbtp,
                                 report.integrated_lufs,
                                 report.loudness_range_lu,
                             );

@@ -17,7 +17,7 @@
       "bass accent: GM 35 808 doubles the kick accents at low tune (51 Hz) through the dedicated bass808 voice; bass808_drive 0.42 adds the distorted low-end weight without changing the kick voice",
       "kit: electronic synth voices only; used GM keys 35/36/39/42/46/82 are mapped synth slots; the full 11-voice synth table is authored per style (synth_style_params arm), no voice copied whole from another factory style",
       "provenance: no gradetwo/groove entry converted — source kind is genre-anchored (GENRES garage_house), the pattern is original for yeban",
-      "bus headroom: factory_drum_levels arm -6.0 dB; measured on the 4-bar 48 kHz stereo render (render_master): truePeak -6.45 dBFS, 0 clipped samples, integrated -21.24 LUFS",
+      "bus headroom: factory_drum_levels arm -6.0 dB; measured on the 4-bar 48 kHz stereo render (render_master): truePeak -6.45 dBTP, 0 clipped samples, integrated -21.24 LUFS",
       "homage: credited to the UK speed-garage / 2-step garage continuum; the pattern is an original genre study for yeban, not a transcription of any released record"
     ]
   },

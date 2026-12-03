@@ -63,7 +63,7 @@ fn open_export(live: &LivePort<MainWindow>) {
     ui.set_export_wav_open(true);
     ui.set_export_wav_path("/tmp/yeban-master.wav".into());
     ui.set_export_wav_measurement(
-        "实测 · 真峰值 -0.84 dBFS · 积分响度 -14.2 LUFS · LRA 6.8 LU".into(),
+        "实测 · 真峰值 -0.84 dBTP · 积分响度 -14.2 LUFS · LRA 6.8 LU".into(),
     );
 }
 

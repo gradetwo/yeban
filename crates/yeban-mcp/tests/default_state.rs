@@ -65,7 +65,7 @@ fn every_handwritten_default_is_the_documented_state() {
     assert_eq!(readings.momentary_lufs, None);
     assert_eq!(readings.short_term_lufs, None);
     assert_eq!(readings.loudness_range_lu, None);
-    assert_eq!(readings.true_peak_dbfs, None);
+    assert_eq!(readings.true_peak_dbtp, None);
     // ⭐ 缺席 ≠ 静音：静音是**测得**的 `Some(f32::NEG_INFINITY)`/很低的读数，
     //    而 `None` 是"还没测"。这条不等把两者钉开。
     assert_ne!(

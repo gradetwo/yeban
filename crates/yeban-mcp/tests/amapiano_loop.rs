@@ -117,14 +117,14 @@ fn amapiano_four_bar_loop_renders_48k_stereo_non_silent_wav() {
     assert!(frames > 0, "帧数必须为正");
 
     // 非静音 + 未削波：工具自报先过一遍。
-    let true_peak = rendered["data"]["truePeakDbfs"]
+    let true_peak = rendered["data"]["truePeakDbtp"]
         .as_f64()
-        .unwrap_or_else(|| panic!("响应缺 truePeakDbfs: {rendered}"));
+        .unwrap_or_else(|| panic!("响应缺 truePeakDbtp: {rendered}"));
     let clipped = rendered["data"]["clippedSamples"]
         .as_u64()
         .unwrap_or_else(|| panic!("响应缺 clippedSamples: {rendered}"));
-    assert!(true_peak <= -1.0, "真峰值 {true_peak} dBFS 高于 -1 dBFS");
-    assert!(true_peak > -60.0, "真峰值 {true_peak} dBFS 疑似空声");
+    assert!(true_peak <= -1.0, "真峰值 {true_peak} dBTP 高于 -1 dBTP");
+    assert!(true_peak > -60.0, "真峰值 {true_peak} dBTP 疑似空声");
     assert_eq!(clipped, 0, "有 {clipped} 个削波样本");
 
     // 独立解码 24-bit PCM，确认文件里真的有声音（防工具读数与产物脱节）。
@@ -150,7 +150,7 @@ fn amapiano_four_bar_loop_renders_48k_stereo_non_silent_wav() {
 
     println!("AMAPIANO_LOOP_SECONDS={seconds}");
     println!("AMAPIANO_LOOP_FRAMES={frames}");
-    println!("AMAPIANO_LOOP_TRUE_PEAK_DBFS={true_peak}");
+    println!("AMAPIANO_LOOP_TRUE_PEAK_DBTP={true_peak}");
     println!("AMAPIANO_LOOP_CLIPPED={clipped}");
     println!("AMAPIANO_LOOP_DECODED_PEAK={decoded_peak}");
 

@@ -1334,7 +1334,7 @@ mod tests {
         let block_peak = detector.process(&samples);
         assert!(
             block_peak > 0.999,
-            "8× 真峰值应抓到 1.0 的过冲, 实际 {block_peak} ({:.3} dBFS)",
+            "8× 真峰值应抓到 1.0 的过冲, 实际 {block_peak} ({:.3} dBTP)",
             dbfs(block_peak)
         );
         assert!(

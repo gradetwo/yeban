@@ -2524,7 +2524,7 @@ pub enum DrumKitSetup {
 /// 新建鼓轨 / 鼓总线的**出厂电平**（只动电平，不动 pattern 与音色参数）。
 ///
 /// 2026-11-21 `T-FIX-42`：默认 `-6 dB` 鼓轨 + `0 dB` 鼓总线时，电子族多风格
-/// 原始渲染真峰值越过 0 dBFS（phonk/lofi 还削波）。这里按风格把鼓总线出厂
+/// 原始渲染真峰值越过 0 dBTP（phonk/lofi 还削波）。这里按风格把鼓总线出厂
 /// 电平下调，给末级 Soft Clipper 之前的信号留出确定余量；鼓轨仍保持既有的
 /// `-6 dB`，用户后续可自行在调音台改。原声族 / 用户自写预置保持旧值
 /// （`0.0 dB`），逐位不变。
@@ -2563,7 +2563,7 @@ pub fn factory_drum_levels(preset: &DrumStylePreset) -> DrumFactoryLevels {
         "lofi" | "bedroom-pop" => -7.0,
         "house" => -6.0,
         // afro-house（T-FIX-1447）：bus 余量同 house（-6.0 dB）；实测（48 kHz 渲染，
-        // render_master 官方口径）truePeak -4.67 dBFS / 0 clipped，余量充分。
+        // render_master 官方口径）truePeak -4.67 dBTP / 0 clipped，余量充分。
         "afro-house" => -6.0,
         // rage (T-FIX-2004838 / 返工 T-FIX-1454)：密镲滚奏峰值更高，余量比 trap 再低 0.7 dB。
         "rage" => -7.2,

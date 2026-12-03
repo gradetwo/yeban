@@ -9,7 +9,7 @@
 //! | [`a_clean_export_is_byte_identical_when_repeated`] | 干净夹具**连导两次** ⇒ 整文件 `sha256` / 母带 `digest` 逐字节相同（**自比**） |
 //! | [`reporting_readings_does_not_change_a_single_byte`] | 削波夹具**连导两次** ⇒ 整文件 `sha256` / 母带 `digest` 逐字节相同（**自比**；绝对字节是机器相关的） |
 //! | [`a_single_source_below_full_scale_can_still_clip_the_sum`] | 最响源 ≠ 过载原因：单源 `peakDbfs <= 0` 但母带削波 ⇒ 逐源建议 `0.0`、文案逐字说"多源求和" |
-//! | [`the_readings_match_the_mcp_side_on_the_same_audio`] | 同一段音频（音频片段夹具）CLI vs MCP 的 `clippedSamples` / `truePeakDbfs` / `suggestedTrimDb` **逐项相等** |
+//! | [`the_readings_match_the_mcp_side_on_the_same_audio`] | 同一段音频（音频片段夹具）CLI vs MCP 的 `clippedSamples` / `truePeakDbtp` / `suggestedTrimDb` **逐项相等** |
 //! | [`the_real_cli_prints_the_warning_only_when_the_master_clips`] | 真二进制：削波 ⇒ stdout 多一行；不削波 ⇒ stdout 逐字不变 |
 //!
 //! # 口径
@@ -60,7 +60,7 @@ use common::bin_path;
 /// 确定性振荡器，app 走引擎乐器）—— 那是**渲染路径**不同，不是读数口径不同。
 const MCP_CLIPPED_SAMPLES: u64 = 63_840;
 /// 见 [`MCP_CLIPPED_SAMPLES`]。
-const MCP_TRUE_PEAK_DBFS: f32 = 5.979_400_6;
+const MCP_TRUE_PEAK_DBTP: f32 = 5.979_400_6;
 /// 见 [`MCP_CLIPPED_SAMPLES`]。
 const MCP_SUGGESTED_TRIM_DB: f32 = -6.0;
 /// 见 [`MCP_CLIPPED_SAMPLES`]（最响源的线性峰值）。
@@ -272,9 +272,9 @@ fn audio_clip_project(dir: &Path) -> (YebanProjectV1, BTreeMap<AssetHash, Vec<u8
     (project, assets)
 }
 
-/// 公式（逐字）：`suggestedTrimDb = -(ceil(truePeakDbfs * 2) / 2)`。
-fn formula(true_peak_dbfs: f32) -> f32 {
-    -((true_peak_dbfs * 2.0).ceil() / 2.0)
+/// 公式（逐字）：`suggestedTrimDb = -(ceil(truePeakDbtp * 2) / 2)`。
+fn formula(true_peak_dbtp: f32) -> f32 {
+    -((true_peak_dbtp * 2.0).ceil() / 2.0)
 }
 
 // ---------------------------------------------------------------------------
@@ -289,9 +289,9 @@ fn a_clipping_project_reports_clipped_samples_and_a_suggested_trim() {
     let report = export_wav(&project, &path, WavExportOptions::default()).expect("导出必须成功");
 
     println!(
-        "### #226 削波工程读数（逐字）: clippedSamples={} truePeakDbfs={:?} headroomDb={:?} suggestedTrimDb={} basis={} loudest={:?}",
+        "### #226 削波工程读数（逐字）: clippedSamples={} truePeakDbtp={:?} headroomDb={:?} suggestedTrimDb={} basis={} loudest={:?}",
         report.clipped_samples,
-        report.true_peak_dbfs,
+        report.true_peak_dbtp,
         report.headroom_db,
         report.suggested_trim_db,
         report.trim_basis,
@@ -309,17 +309,17 @@ fn a_clipping_project_reports_clipped_samples_and_a_suggested_trim() {
         report.clipped_samples > 0,
         "过载夹具必须报出被 24-bit 量化器钳住的样本数"
     );
-    let true_peak = report.true_peak_dbfs.expect("真峰值必须可测");
-    assert!(true_peak > 0.0, "过载 ⇒ truePeakDbfs > 0，实测 {true_peak}");
+    let true_peak = report.true_peak_dbtp.expect("真峰值必须可测");
+    assert!(true_peak > 0.0, "过载 ⇒ truePeakDbtp > 0，实测 {true_peak}");
     assert_eq!(report.headroom_db, Some(-true_peak), "headroom = -truePeak");
     assert!(report.headroom_db.is_some_and(|value| value < 0.0));
 
     // 判据 4：建议值**可算** —— 与公式逐字对账，且"减完不削波、最多多减 0.5 dB"。
-    assert_eq!(report.trim_basis, "truePeakDbfs");
+    assert_eq!(report.trim_basis, "truePeakDbtp");
     assert_eq!(
         report.suggested_trim_db,
         formula(true_peak),
-        "建议值必须等于公式（suggestedTrimDb = -(ceil(truePeakDbfs * 2) / 2)）"
+        "建议值必须等于公式（suggestedTrimDb = -(ceil(truePeakDbtp * 2) / 2)）"
     );
     assert!(
         true_peak + report.suggested_trim_db <= 1.0e-6,
@@ -354,6 +354,10 @@ fn a_clipping_project_reports_clipped_samples_and_a_suggested_trim() {
     assert!(note.contains("clippedSamples"), "{note}");
     assert!(note.contains("suggestedTrimDb"), "{note}");
     assert!(note.contains("最响的源"), "{note}");
+    assert!(
+        note.contains("truePeakDbtp = ") && note.contains(" dBTP"),
+        "{note}"
+    );
     assert!(note.contains("不自动改增益"), "{note}");
     assert!(note.contains("-24"), "建议 trim 必须进文案: {note}");
 
@@ -372,8 +376,8 @@ fn a_clean_project_keeps_the_legacy_summary_byte_for_byte() {
     let report = export_wav(&project, &path, WavExportOptions::default()).expect("导出必须成功");
 
     println!(
-        "### #226 不削波读数（逐字）: clippedSamples={} truePeakDbfs={:?} headroomDb={:?} suggestedTrimDb={}",
-        report.clipped_samples, report.true_peak_dbfs, report.headroom_db, report.suggested_trim_db
+        "### #226 不削波读数（逐字）: clippedSamples={} truePeakDbtp={:?} headroomDb={:?} suggestedTrimDb={}",
+        report.clipped_samples, report.true_peak_dbtp, report.headroom_db, report.suggested_trim_db
     );
     println!("### #226 不削波 summary() 逐字:\n{}", report.summary());
 
@@ -518,7 +522,7 @@ fn reporting_readings_does_not_change_a_single_byte() {
 // ④ 最响源 ≠ 过载原因
 // ---------------------------------------------------------------------------
 
-/// 两条 −3 dB 的轨（单源峰值 ≈ 0.698 ＝ −3.12 dBFS）相干求和 ⇒ 母带真峰值 ≈ 2.907 dBFS。
+/// 两条 −3 dB 的轨（单源峰值 ≈ 0.698 ＝ −3.12 dBFS）相干求和 ⇒ 母带真峰值 ≈ 2.907 dBTP。
 ///
 /// 判据：单源**没过满量程** ⇒ 逐源建议必须是 `0.0`，且文案逐字说"过载来自多源求和、
 /// 单独减这一条不会解决"。
@@ -530,13 +534,13 @@ fn a_single_source_below_full_scale_can_still_clip_the_sum() {
     let report = export_wav(&project, &path, WavExportOptions::default()).expect("导出必须成功");
     let note = report.clipping_note().expect("合奏过载必须有一条提示");
     println!(
-        "### #226 求和过载读数（逐字）: clippedSamples={} truePeakDbfs={:?} suggestedTrimDb={}",
-        report.clipped_samples, report.true_peak_dbfs, report.suggested_trim_db
+        "### #226 求和过载读数（逐字）: clippedSamples={} truePeakDbtp={:?} suggestedTrimDb={}",
+        report.clipped_samples, report.true_peak_dbtp, report.suggested_trim_db
     );
     println!("### #226 hint 逐字:\n{note}");
 
     assert!(
-        report.clipped_samples > 0 && report.true_peak_dbfs.is_some_and(|value| value > 0.0),
+        report.clipped_samples > 0 && report.true_peak_dbtp.is_some_and(|value| value > 0.0),
         "夹具必须让母带过载"
     );
     let loudest = report.loudest_source.as_ref().expect("最响的源");
@@ -596,9 +600,9 @@ fn the_readings_match_the_mcp_side_on_the_same_audio() {
     )
     .expect("音频片段导出必须成功");
     println!(
-        "### #226 CLI 侧: clippedSamples={} truePeakDbfs={:?} suggestedTrimDb={} loudest={:?}",
+        "### #226 CLI 侧: clippedSamples={} truePeakDbtp={:?} suggestedTrimDb={} loudest={:?}",
         report.clipped_samples,
-        report.true_peak_dbfs,
+        report.true_peak_dbtp,
         report.suggested_trim_db,
         report.loudest_source.as_ref().map(|source| (
             source.peak,
@@ -607,16 +611,16 @@ fn the_readings_match_the_mcp_side_on_the_same_audio() {
         )),
     );
     println!(
-        "### #226 MCP 侧常量: clippedSamples={MCP_CLIPPED_SAMPLES} truePeakDbfs={MCP_TRUE_PEAK_DBFS} suggestedTrimDb={MCP_SUGGESTED_TRIM_DB}"
+        "### #226 MCP 侧常量: clippedSamples={MCP_CLIPPED_SAMPLES} truePeakDbtp={MCP_TRUE_PEAK_DBTP} suggestedTrimDb={MCP_SUGGESTED_TRIM_DB}"
     );
     assert_eq!(
         report.clipped_samples, MCP_CLIPPED_SAMPLES,
         "clippedSamples 必须与 MCP 逐项相等"
     );
     assert_eq!(
-        report.true_peak_dbfs,
-        Some(MCP_TRUE_PEAK_DBFS),
-        "truePeakDbfs 必须与 MCP 逐项相等"
+        report.true_peak_dbtp,
+        Some(MCP_TRUE_PEAK_DBTP),
+        "truePeakDbtp 必须与 MCP 逐项相等"
     );
     assert_eq!(
         report.suggested_trim_db, MCP_SUGGESTED_TRIM_DB,
@@ -624,7 +628,8 @@ fn the_readings_match_the_mcp_side_on_the_same_audio() {
     );
     let loudest = report.loudest_source.as_ref().expect("最响的源");
     assert_eq!(loudest.peak, MCP_LOUDEST_PEAK);
-    assert_eq!(loudest.peak_dbfs, Some(MCP_TRUE_PEAK_DBFS));
+    const EXPECTED_SOURCE_SAMPLE_PEAK_DBFS: f32 = 5.979_400_6;
+    assert_eq!(loudest.peak_dbfs, Some(EXPECTED_SOURCE_SAMPLE_PEAK_DBFS));
     assert_eq!(
         loudest.suggested_source_trim_db,
         Some(MCP_SUGGESTED_TRIM_DB)
@@ -670,6 +675,7 @@ fn the_real_cli_prints_the_warning_only_when_the_master_clips() {
     let (code, stdout, stderr) = run_cli(&[
         "--open",
         clipping.to_str().expect("utf8"),
+        "--debug",
         "--export-wav",
         clipping_out.to_str().expect("utf8"),
         // T-FIX-360: 保留旧判据的 8 秒口径（显式，不再借产品默认）。
@@ -686,6 +692,11 @@ fn the_real_cli_prints_the_warning_only_when_the_master_clips() {
         .find(|line| line.contains("clippedSamples") && line.contains("suggestedTrimDb"))
         .unwrap_or_else(|| panic!("削波工程必须打印提示行:\n{stdout}"));
     println!("### #226 真 CLI 提示行（逐字）:\n{note}");
+    assert!(
+        note.contains("truePeakDbtp = ") && note.contains(" dBTP"),
+        "{note}"
+    );
+    assert!(stdout.contains(" true_peak_dbtp=Some("), "{stdout}");
     assert!(note.contains("不自动改增益"), "{note}");
     assert!(note.contains("最响的源"), "{note}");
 

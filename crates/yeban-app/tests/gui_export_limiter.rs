@@ -5,14 +5,14 @@
 //! | 半 | 修前 | 修后 |
 //! | :--- | :--- | :--- |
 //! | **能力到不了界面** | `WavExportOptions.limiter` 一直在：CLI `--limiter`、MCP `yeban_render{limiter}`、`render_core` 都消费它 —— ⛔ 只有 GUI 的导出面没有这个开关，人在窗口里**永远**导出一个不限制的版本，还以为导出＝听到的那个 | 对话框第五格 `export-wav-limiter-switch`；宿主在 `WavExportOptions::resolve()` **之后**赋 `wav_options.limiter`（⛔ 不给 `resolve()` 加形参：那是 GUI 与 CLI **共用**的唯一口径处，加形参会把"两边缺省逐字节相同"拆成两份） |
-//! | **读数只在削波时发** | `true_peak_dbfs` / `headroom_db` / `limiter_reductions` 早就算好了，⛔ 却拴在 `if let Some(note) = clipping_note()` 上 ⇒ "贴轨但没削平"那一格一片空白（实测：引擎自报 `headroomDb = 5.18e-07`，GUI 回执里什么都没有） | 四条读数**恒发**，发在 `clipping_note` **之前**（长文案的门一位未动，⛔ 不削波仍不发它） |
+//! | **读数只在削波时发** | `true_peak_dbtp` / `headroom_db` / `limiter_reductions` 早就算好了，⛔ 却拴在 `if let Some(note) = clipping_note()` 上 ⇒ "贴轨但没削平"那一格一片空白（实测：引擎自报 `headroomDb = 5.18e-07`，GUI 回执里什么都没有） | 四条读数**恒发**，发在 `clipping_note` **之前**（长文案的门一位未动，⛔ 不削波仍不发它） |
 //!
 //! # 判据（四臂，其中①②各含一条字节自比）＋ 一条不开窗口的纯函数臂
 //!
 //! | 判据 | 钉住的事实 |
 //! | :--- | :--- |
 //! | ①（关） | GUI 导出过载工程 ⇒ 回执**逐字** ＝ `wav_export_receipt(off 报告, 路径, false) ＋ clipping_note`；`limiter=off`、`limiter_reductions=0`；产物 sha256 ＝ 同一次运行**直接调用** `export_wav`（`limiter:false`）的产物（自比） |
-//! | ②（开） | 同一装配、同一工程，只把根属性翻真 ⇒ 回执**逐字** ＝ `wav_export_receipt(on 报告, 路径, true)`（⛔ 没有 `clipping_note`）；且 **`limiter_reductions > 0`**、**`clipped_samples == 0`**、`true_peak_dbfs` 比关那一臂**低**；产物 sha256 ＝ 直接调用（`limiter:true`）的产物 |
+//! | ②（开） | 同一装配、同一工程，只把根属性翻真 ⇒ 回执**逐字** ＝ `wav_export_receipt(on 报告, 路径, true)`（⛔ 没有 `clipping_note`）；且 **`limiter_reductions > 0`**、**`clipped_samples == 0`**、`true_peak_dbtp` 比关那一臂**低**；产物 sha256 ＝ 直接调用（`limiter:true`）的产物 |
 //! | ③（不是装饰） | 两条臂的产物 sha256 **不相等** ⇒ 勾选框改的是母带，不是回执上的一个字 |
 //! | ④（关回去） | 把开关再翻回假 ⇒ 产物与 ① **逐字节相同**、回执同形（只有路径不同）⇒ 它是**每次调用**的修饰量，⛔ 不留在链路上、⛔ 不写进工程（**模型侧**读数：`port.fingerprint()` 与 `port.records().len()` 一位不变 —— ⛔ 不是界面那个 `undo-commit-count`，它的唯一写者根本不经过导出这条路） |
 //!
@@ -124,7 +124,7 @@ const RECEIPT_KEYS: [&str; 19] = [
     "audio_clips_skipped",
     "limiter",
     "limiter_reductions",
-    "true_peak_dbfs",
+    "true_peak_dbtp",
     "headroom_db",
     "integrated_lufs",
     "loudness_range_lu",
@@ -394,8 +394,8 @@ fn the_readouts_are_emitted_whether_the_limiter_is_on_or_off() {
         let receipt = wav_export_receipt(&report, &out, limiter);
         // 四条读数都在场（D-EX-1 恒发）；clipping_note 不在这份形状里。
         assert!(
-            field_of_opt(&receipt, "true_peak_dbfs").is_some(),
-            "limiter={limiter} 时 true_peak_dbfs 必须恒发"
+            field_of_opt(&receipt, "true_peak_dbtp").is_some(),
+            "limiter={limiter} 时 true_peak_dbtp 必须恒发"
         );
         assert!(
             field_of_opt(&receipt, "headroom_db").is_some(),
@@ -410,7 +410,7 @@ fn the_readouts_are_emitted_whether_the_limiter_is_on_or_off() {
             "limiter={limiter} 时 limiter 位必须恒发"
         );
         assert_ne!(
-            field_of(&receipt, "true_peak_dbfs"),
+            field_of(&receipt, "true_peak_dbtp"),
             "null",
             "limiter={limiter} 时真峰值必须非 null"
         );

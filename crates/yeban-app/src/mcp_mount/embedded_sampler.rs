@@ -889,9 +889,9 @@ fn the_embedded_dispatcher_surfaces_the_clipping_warning() {
         .as_array()
         .unwrap_or_else(|| panic!("warnings 必须是数组: {response}"));
     println!(
-        "### 内嵌腿削波读数（逐字）: sha256={sha} peak.before={peak:.9} clippedSamples={} truePeakDbfs={} suggestedTrimDb={} warnings={}",
+        "### 内嵌腿削波读数（逐字）: sha256={sha} peak.before={peak:.9} clippedSamples={} truePeakDbtp={} suggestedTrimDb={} warnings={}",
         data["clippedSamples"],
-        data["truePeakDbfs"],
+        data["truePeakDbtp"],
         warnings
             .iter()
             .find(|warning| warning["code"] == "exportClipping")
@@ -914,7 +914,7 @@ fn the_embedded_dispatcher_surfaces_the_clipping_warning() {
     let warning = clipping[0];
     assert_eq!(warning["code"], "exportClipping", "{warning}");
     assert_eq!(
-        warning["suggestedTrimDbFormula"], "suggestedTrimDb = -(ceil(truePeakDbfs * 2) / 2)",
+        warning["suggestedTrimDbFormula"], "suggestedTrimDb = -(ceil(truePeakDbtp * 2) / 2)",
         "{warning}"
     );
     assert!(

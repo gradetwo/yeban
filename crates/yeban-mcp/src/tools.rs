@@ -1534,7 +1534,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-008",
         name: "yeban_render_master",
-        summary: "离线导出 WAV 并返回哈希与路径 (多线程，逐字节相同)。响应带 `data.clippedSamples`/`data.truePeakDbfs`/`data.headroomDb` 实测读数。削波时 `data.warnings[]` 恰好一条 `code:\"exportClipping\"` (带 `suggestedTrimDb` 与最响的源); 可闻轨上音频片段引用的资产在工程索引里有、会话 CAS 池里没有字节时，另由一条 `code:\"missingAudioAssets\"` 逐片段点名 (`hash` / `track` / `clip` / `placement` / `originalPath`, 非阻断、不自动修); 可闻却 `peak == 0.0` 的源由一条 `code:\"silentSources\"` 点名; 鼓机键位没写全的设备由一条 `code:\"incompleteDrumNoteMap\"` 点名; 都不出现时 `warnings` 为空数组。⛔ 读数与预警不自动改增益; 默认 `normalize:false` / `targetLufs:null` / `masteringClipper:null`, 唯一会改增益的是显式 `targetLufs`。逐源峰值见 `data.sources[]`；`data.peak` 为归一化前/后浮点峰值（非文件峰值）。可选 `frames`/`durationSeconds` 指定总长度, `startTick`/`endTick` 圈定部分渲染区间, `contributions:true` 附逐轨贡献读数。`sampleRate` 缺省 = 工程采样率",
+        summary: "离线导出 WAV 并返回哈希与路径 (多线程，逐字节相同)。响应带 `data.clippedSamples`/`data.truePeakDbtp`/`data.headroomDb` 实测读数。削波时 `data.warnings[]` 恰好一条 `code:\"exportClipping\"` (带 `suggestedTrimDb` 与最响的源); 可闻轨上音频片段引用的资产在工程索引里有、会话 CAS 池里没有字节时，另由一条 `code:\"missingAudioAssets\"` 逐片段点名 (`hash` / `track` / `clip` / `placement` / `originalPath`, 非阻断、不自动修); 可闻却 `peak == 0.0` 的源由一条 `code:\"silentSources\"` 点名; 鼓机键位没写全的设备由一条 `code:\"incompleteDrumNoteMap\"` 点名; 都不出现时 `warnings` 为空数组。⛔ 读数与预警不自动改增益; 默认 `normalize:false` / `targetLufs:null` / `masteringClipper:null`, 唯一会改增益的是显式 `targetLufs`。逐源峰值见 `data.sources[]`；`data.peak` 为归一化前/后浮点峰值（非文件峰值）。可选 `frames`/`durationSeconds` 指定总长度, `startTick`/`endTick` 圈定部分渲染区间, `contributions:true` 附逐轨贡献读数。`sampleRate` 缺省 = 工程采样率",
 
         scope: Scope::AppAdmin,
         side_effect: SideEffect::Disk,

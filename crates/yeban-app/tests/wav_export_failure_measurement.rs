@@ -72,7 +72,7 @@ fn empty_project_export_failure_updates_the_measurement_row() {
     // 打开弹窗：实测行先被重置成“尚未导出”，再模拟上一次成功导出的旧读数。
     ui.invoke_open_export_wav();
     ui.set_export_wav_measurement(
-        "实测 · 真峰值 -3.0 dBFS · 积分响度 -14.0 LUFS · LRA 1.0 LU".into(),
+        "实测 · 真峰值 -3.0 dBTP · 积分响度 -14.0 LUFS · LRA 1.0 LU".into(),
     );
 
     ui.invoke_export_wav();

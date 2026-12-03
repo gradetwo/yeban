@@ -34,7 +34,7 @@
 //! | 判据 | 对象 | 单位 | 阈值（为什么） |
 //! | :--- | :--- | :--- | :--- |
 //! | 时长 | 母带帧数 / 秒 | 帧 / 秒 | 精确等于 `11_520×25 = 288_000 帧`、`6.000 s`；这是蓝图的算术，不是"大概 4 小节" |
-//! | 峰值 | 24-bit 文件样本 `max|s|` 与工具的真峰值 | 满刻度线性（1.0 = 0 dBFS）/ dBTP | `≤ 1.0` 且 `clippedSamples == 0`、`truePeakDbfs ≤ 0`；见下方"阈值会漏掉什么" |
+//! | 峰值 | 24-bit 文件样本 `max|s|` 与工具的真峰值 | 满刻度线性（1.0 = 0 dBFS）/ dBTP | `≤ 1.0` 且 `clippedSamples == 0`、`truePeakDbtp ≤ 0`；见下方"阈值会漏掉什么" |
 //! | 响度 | `data.loudness.measuredIntegratedLufs` | LUFS（ITU-R BS.1770-4 门限积分） | 回归带 `实测值 ± 1.0 LU`（实测值在首次跑通后钉住）；1 dB 的混音变化就会让它变红 |
 //! | 逐轨可闻 | 静音/独奏渲染与基线母带的样本差 | dBFS（整段 RMS） | 每条轨 `> −30 dBFS`；见下方"阈值会漏掉什么" |
 //! | 颤音 | 主音独奏母带两个窗口的主频 | Hz | 440×2^(±60/1200) = **455.5 Hz / 425.0 Hz**，各 ±2 Hz，且高频窗口 − 低频窗口 > 25 Hz |
@@ -1204,14 +1204,14 @@ fn a_four_bar_piece_built_only_from_mcp_tool_calls_renders_measurably() {
     let clipped_samples = baseline["data"]["clippedSamples"]
         .as_u64()
         .unwrap_or_else(|| panic!("响应必须带 clippedSamples: {baseline}"));
-    let true_peak_dbfs = baseline["data"]["truePeakDbfs"]
+    let true_peak_dbtp = baseline["data"]["truePeakDbtp"]
         .as_f64()
-        .unwrap_or_else(|| panic!("响应必须带 truePeakDbfs: {baseline}"));
+        .unwrap_or_else(|| panic!("响应必须带 truePeakDbtp: {baseline}"));
     println!(
         "### [335] 基线: frames={reported_frames} seconds={reported_seconds:.6} \
          filePeak={measured_peak:.6} ({measured_peak_dbfs:.3} dBFS) \
          toolPeakBefore={reported_peak_before:.6} clippedSamples={clipped_samples} \
-         truePeak={true_peak_dbfs:.3} dBTP"
+         truePeak={true_peak_dbtp:.3} dBTP"
     );
     assert!(
         measured_peak <= 1.0,
@@ -1222,8 +1222,8 @@ fn a_four_bar_piece_built_only_from_mcp_tool_calls_renders_measurably() {
         "母带不许有样本超过满刻度（clippedSamples 必须为 0）"
     );
     assert!(
-        true_peak_dbfs <= 0.0,
-        "16× 过采样的真峰值必须 ≤ 0 dBTP，实测 {true_peak_dbfs}"
+        true_peak_dbtp <= 0.0,
+        "16× 过采样的真峰值必须 ≤ 0 dBTP，实测 {true_peak_dbtp}"
     );
 
     // =====================================================================
@@ -1808,7 +1808,7 @@ fn a_four_bar_piece_built_only_from_mcp_tool_calls_renders_measurably() {
     report.insert("peakLinear".to_owned(), json!(measured_peak));
     report.insert("peakDbfs".to_owned(), json!(measured_peak_dbfs));
     report.insert("clippedSamples".to_owned(), json!(clipped_samples));
-    report.insert("truePeakDbfs".to_owned(), json!(true_peak_dbfs));
+    report.insert("truePeakDbtp".to_owned(), json!(true_peak_dbtp));
     report.insert("integratedLufs".to_owned(), json!(integrated_lufs));
     report.insert("trackContributionsDbfs".to_owned(), json!(contributions));
     report.insert("vibratoHighHz".to_owned(), json!(high_hz));
@@ -1911,9 +1911,9 @@ const EXPECTED_LUFS: f64 = -12.74;
 
 /// 数什么：`propose_section`（theory 路径，含鼓 + 旋律）合并后**新增轨**的
 /// `volume_db`（单位：dB，轨推子），以及该段**真渲染**的
-/// `clippedSamples`（个）与 `truePeakDbfs`（dBFS，16× 过采样真峰值）。
+/// `clippedSamples`（个）与 `truePeakDbtp`（dBTP，16× 过采样真峰值）。
 /// 修复前基线：全部轨 `0.0` ⇒ `clippedSamples 527020/768000`（68.6%）、
-/// `truePeakDbfs +14.79`。判据：零削波且真峰值 ≤ −6.0 dBFS（给手写叠加留余量）。
+/// `truePeakDbtp +14.79`。判据：零削波且真峰值 ≤ −6.0 dBTP（给手写叠加留余量）。
 #[test]
 fn generated_sections_arrive_pre_staged_and_render_without_clipping() {
     let scratch = Scratch::new("staging");
@@ -1991,19 +1991,19 @@ fn generated_sections_arrive_pre_staged_and_render_without_clipping() {
     );
     assert_eq!(rendered["status"], "success", "{rendered}");
     eprintln!(
-        "G6 实测: clippedSamples={} truePeakDbfs={}",
-        rendered["data"]["clippedSamples"], rendered["data"]["truePeakDbfs"],
+        "G6 实测: clippedSamples={} truePeakDbtp={}",
+        rendered["data"]["clippedSamples"], rendered["data"]["truePeakDbtp"],
     );
     assert_eq!(
         rendered["data"]["clippedSamples"], 0,
         "G6: 生成段默认渲染不许削波（修复前 68.6%）: {}",
         rendered["data"]["clippedSamples"]
     );
-    let peak = rendered["data"]["truePeakDbfs"]
+    let peak = rendered["data"]["truePeakDbtp"]
         .as_f64()
-        .expect("truePeakDbfs");
+        .expect("truePeakDbtp");
     assert!(
         peak <= -6.0,
-        "G6: 生成段真峰值必须 ≤ −6.0 dBFS（修复前实测 +14.79），实测 {peak}"
+        "G6: 生成段真峰值必须 ≤ −6.0 dBTP（修复前实测 +14.79），实测 {peak}"
     );
 }

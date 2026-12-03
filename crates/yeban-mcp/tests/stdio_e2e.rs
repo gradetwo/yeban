@@ -1966,9 +1966,9 @@ fn the_stdio_binary_warns_when_the_export_clips() {
     let data = &rendered["data"];
     let warnings = data["warnings"].as_array().expect("warnings");
     println!(
-        "### stdio 腿削波读数（逐字）: clippedSamples={} truePeakDbfs={} suggestedTrimDb={} warnings={}",
+        "### stdio 腿削波读数（逐字）: clippedSamples={} truePeakDbtp={} suggestedTrimDb={} warnings={}",
         data["clippedSamples"],
-        data["truePeakDbfs"],
+        data["truePeakDbtp"],
         warnings
             .iter()
             .find(|warning| warning["code"] == "exportClipping")
@@ -1999,8 +1999,8 @@ fn the_stdio_binary_warns_when_the_export_clips() {
         "警告的 clippedSamples 必须与顶层一致: {warning}"
     );
     assert_eq!(
-        warning["truePeakDbfs"], data["truePeakDbfs"],
-        "警告的 truePeakDbfs 必须与顶层一致: {warning}"
+        warning["truePeakDbtp"], data["truePeakDbtp"],
+        "警告的 truePeakDbtp 必须与顶层一致: {warning}"
     );
     assert_eq!(
         warning["headroomDb"], data["headroomDb"],
@@ -2021,7 +2021,7 @@ fn the_stdio_binary_warns_when_the_export_clips() {
         "警告必须给可执行的修正路径: {warning}"
     );
     assert_eq!(
-        warning["suggestedTrimDbFormula"], "suggestedTrimDb = -(ceil(truePeakDbfs * 2) / 2)",
+        warning["suggestedTrimDbFormula"], "suggestedTrimDb = -(ceil(truePeakDbtp * 2) / 2)",
         "{warning}"
     );
     assert!(

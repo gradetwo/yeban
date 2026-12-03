@@ -8335,7 +8335,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             let detail = format!(
                 "[debug] 导出明细: path={} frames={} rate={} Hz ch={} bits={} bytes={} \
                  digest={} source={} audio_clips={} spans={} skipped={} clipped_samples={} \
-                 true_peak_dbfs={:?} headroom_db={:?} limiter_reductions={}",
+                 true_peak_dbtp={:?} headroom_db={:?} limiter_reductions={}",
                 report.path.display(),
                 report.frames,
                 report.sample_rate,
@@ -8348,7 +8348,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 report.audio_clip_spans,
                 report.audio_clips_skipped.len(),
                 report.clipped_samples,
-                report.true_peak_dbfs,
+                report.true_peak_dbtp,
                 report.headroom_db,
                 report.limiter_reductions,
             );

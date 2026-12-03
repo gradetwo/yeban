@@ -321,8 +321,8 @@ pub struct WavLoudestSource {
 /// | 本结构字段 | MCP 字段 | 单位／语义 |
 /// | :--- | :--- | :--- |
 /// | [`Self::clipped_samples`] | `clippedSamples` | 会被 24-bit 量化器钳住的**样本数**（`\|s\| > 1.0`） |
-/// | [`Self::true_peak_dbfs`] | `truePeakDbfs` | 16× 多相过采样的真峰值（dBFS；`0` = 满量程，正 = 过载） |
-/// | [`Self::headroom_db`] | `headroomDb` | `-true_peak_dbfs`（负 = 已过载） |
+/// | [`Self::true_peak_dbtp`] | `truePeakDbtp` | 16× 多相过采样的真峰值（dBTP；`0` = 满量程，正 = 过载） |
+/// | [`Self::headroom_db`] | `headroomDb` | `-true_peak_dbtp`（负 = 已过载） |
 /// | [`Self::suggested_trim_db`] | `suggestedTrimDb` | 建议的母带 trim（dB，负 = 减；`0.0` = 不用减） |
 /// | [`Self::loudest_source`] | `warnings[].loudestSource` | 最响的源（见 [`WavLoudestSource`]） |
 ///
@@ -332,7 +332,7 @@ pub struct WavLoudestSource {
 ///
 /// ⚠ 为什么 `suggested_trim_db` 是 `f32` 而不是 `Option<f32>`：MCP 的 `suggestedTrimDb`
 /// 在"没削波"时是 `0.0`（**数字**），不是 `null`；只有"测不出"才是 `null` 的那两个字段
-/// （`truePeakDbfs` / `headroomDb`）才用 `Option`。两侧形状因此一一对应。
+/// （`truePeakDbtp` / `headroomDb`）才用 `Option`。两侧形状因此一一对应。
 ///
 /// ⚠ `Eq` 被去掉：报告里现在有 `f32` 读数（真峰值／建议 trim），`Eq` 对浮点不成立。
 /// 既有判据只用 `PartialEq`（`assert_eq!`）⇒ 语义不变。
@@ -380,27 +380,27 @@ pub struct WavExportReport {
     /// ⭐ 会被 24-bit 量化器钳住的**样本数**（`|sample| > 1.0`；严格大于 —— `±1.0`
     /// 恰好落在满量程端点，不需要钳位）。对象是抖动／量化**之前**的浮点母带。
     pub clipped_samples: u64,
-    /// ⭐ 真峰值（dBFS；16× 多相过采样，与 MCP 走**同一个** `measure_master`）。
+    /// ⭐ 真峰值（dBTP；16× 多相过采样，与 MCP 走**同一个** `measure_master`）。
     ///
     /// `0` = 满量程，正值 = 过载；`None` = 测不出（静音或采样率没有核验系数），
-    /// ⛔ **不是** `0 dBFS`。
-    pub true_peak_dbfs: Option<f32>,
+    /// ⛔ **不是** `0 dBTP`。
+    pub true_peak_dbtp: Option<f32>,
     /// ⭐ 积分响度（LUFS；与 MCP 同一个 `measure_master`；测不出 ⇒ `None`）。
     pub integrated_lufs: Option<f32>,
     /// ⭐ 响度范围（LU；短时响度的 10–95 分位差；测不出 ⇒ `None`）。
     pub loudness_range_lu: Option<f32>,
-    /// ⭐ 余量（dB）= `-true_peak_dbfs`（负值 = 已过载）；测不出 ⇒ `None`。
+    /// ⭐ 余量（dB）= `-true_peak_dbtp`（负值 = 已过载）；测不出 ⇒ `None`。
     pub headroom_db: Option<f32>,
     /// ⭐ 建议的**母带** trim（dB；负值 = 减，`0.0` = 不用减）。
     ///
-    /// 公式逐字：`suggestedTrimDb = -(ceil(truePeakDbfs * 2) / 2)`
+    /// 公式逐字：`suggestedTrimDb = -(ceil(truePeakDbtp * 2) / 2)`
     /// （向上取整到 0.5 dB ⇒ 按它减完必然不再过载，最多多减 0.5 dB）。⛔ 本导出**不自动改**
     /// 增益 —— 那会静默改用户意图。
     pub suggested_trim_db: f32,
-    /// ⭐ 公式的输入值（dBFS）与它的来源口径（`"truePeakDbfs"` / `"samplePeakDbfs"`，
+    /// ⭐ 公式的输入值（随来源为 dBTP 或 dBFS）与它的来源口径（`"truePeakDbtp"` / `"samplePeakDbfs"`，
     /// 与 MCP 的 `basis` 同义：真峰值测不出时如实退到样本峰值，⛔ 不混成一句）。
-    pub trim_basis_dbfs: f32,
-    /// ⭐ [`Self::trim_basis_dbfs`] 的来源口径。
+    pub trim_basis_db: f32,
+    /// ⭐ [`Self::trim_basis_db`] 的来源口径。
     pub trim_basis: &'static str,
     /// ⭐ 最响的源（逐源峰值最大者；并列取 `node` 字典序**最小**的 ⇒ 每次点同一个名字）。
     ///
@@ -591,7 +591,7 @@ impl WavExportReport {
             return None;
         }
         let true_peak = self
-            .true_peak_dbfs
+            .true_peak_dbtp
             .map_or_else(|| "null".to_owned(), |value| format!("{value:.6}"));
         let headroom = self
             .headroom_db
@@ -619,7 +619,7 @@ impl WavExportReport {
         );
         Some(format!(
             "⚠ WAV 母带削波: clippedSamples = {}（这些样本会被 24-bit 量化器钳在 ±1.0）；\
-             truePeakDbfs = {true_peak} dBFS / headroomDb = {headroom} dB；\
+             truePeakDbtp = {true_peak} dBTP / headroomDb = {headroom} dB；\
              建议把母带增益减 {:.1} dB（suggestedTrimDb = -(ceil({} * 2) / 2) = {:.6} dB）；\
              {loudest}；⛔ 本工具**不自动改增益** —— 这里只是读数 + 建议，音频一个字节都没动",
             self.clipped_samples,
@@ -783,11 +783,11 @@ fn hex_digest(digest: &[u8; 32]) -> String {
 /// ## 公式（逐字）
 ///
 /// ```text
-/// suggestedTrimDb = -(ceil(truePeakDbfs * 2) / 2)
+/// suggestedTrimDb = -(ceil(truePeakDbtp * 2) / 2)
 /// ```
 ///
 /// 语义与 MCP 的 `render_math::suggested_trim_db` **逐字相同**：把真峰值向上取整到
-/// 0.5 dB 的整数倍再取负 ⇒ 按它减完 `truePeakDbfs <= 0`（不会差 0.1 dB 又削一次），
+/// 0.5 dB 的整数倍再取负 ⇒ 按它减完 `truePeakDbtp <= 0`（不会差 0.1 dB 又削一次），
 /// 且**最多多减 0.5 dB**。非有限值或 `<= 0` ⇒ `0.0`（⛔ 不返回正数 —— 那会变成提增益）。
 ///
 /// ## 为什么是**复制**而不是引用
@@ -800,11 +800,11 @@ fn hex_digest(digest: &[u8; 32]) -> String {
 /// - 集成判据 `the_readings_match_the_mcp_side_on_the_same_audio`（同一份音频上 CLI 的
 ///   `suggestedTrimDb` 必须等于 MCP 侧在**同一段样本**上的读数）。
 #[must_use]
-fn suggested_trim_db(true_peak_dbfs: f32) -> f32 {
-    if !true_peak_dbfs.is_finite() || true_peak_dbfs <= 0.0 {
+fn suggested_trim_db(basis_db: f32) -> f32 {
+    if !basis_db.is_finite() || basis_db <= 0.0 {
         return 0.0;
     }
-    let trimmed = (true_peak_dbfs * 2.0).ceil() / 2.0;
+    let trimmed = (basis_db * 2.0).ceil() / 2.0;
     if trimmed <= 0.0 { 0.0 } else { -trimmed }
 }
 
@@ -902,7 +902,7 @@ pub fn measure_master_samples(
     })
 }
 
-/// 真峰值（dBFS）：与 MCP **同一个**测量实现（`yeban-render::mastering::measure_master`，
+/// 真峰值（dBTP）：与 MCP **同一个**测量实现（`yeban-render::mastering::measure_master`，
 /// 母带口径 **16×** 多相过采样）。
 ///
 /// 声道布局：`channels >= 2` ⇒ 左 = 声道 0、右 = 声道 1（MCP 的 `MASTER_CHANNELS` 口径）；
@@ -1503,20 +1503,20 @@ fn export_wav_with_sfz_file_and_assets_under_impl(
     }
     // 本函数只负责**报告**：量化 ＋ 一次落盘走 [`write_interleaved_wav`]（唯一实现）。
     // ⭐ `#226`：削波读数（**只读**：在抖动／量化**之前**的浮点母带上量，⛔ 不改一个样本）。
-    //    口径与 MCP 的 `data.clippedSamples` / `truePeakDbfs` / `headroomDb` 逐条相同
+    //    口径与 MCP 的 `data.clippedSamples` / `truePeakDbtp` / `headroomDb` 逐条相同
     //    （真峰值走**同一个** `measure_master`；`clipped_sample_count` 是同一判据）。
     let clipped_samples = clipped_sample_count(&samples);
-    let (true_peak_dbfs, integrated_lufs, loudness_range_lu) =
+    let (true_peak_dbtp, integrated_lufs, loudness_range_lu) =
         measure_master_metrics(&samples, options.channels, options.sample_rate);
-    let headroom_db = true_peak_dbfs.map(|peak| -peak);
+    let headroom_db = true_peak_dbtp.map(|peak| -peak);
     // 建议值的输入：真峰值可测就用它；测不出就如实退到样本峰值（`basis` 逐字说明）。
-    let trim_basis = if true_peak_dbfs.is_some() {
-        "truePeakDbfs"
+    let trim_basis = if true_peak_dbtp.is_some() {
+        "truePeakDbtp"
     } else {
         "samplePeakDbfs"
     };
-    let trim_basis_dbfs = true_peak_dbfs.unwrap_or_else(|| dbfs(sample_peak(&samples)));
-    let suggested_trim = suggested_trim_db(trim_basis_dbfs);
+    let trim_basis_db = true_peak_dbtp.unwrap_or_else(|| dbfs(sample_peak(&samples)));
+    let suggested_trim = suggested_trim_db(trim_basis_db);
     // ⭐ 最响的源：并列时取 `node` 字典序**最小**的（与 MCP 的 `max_by` 同一条 tie-break）。
     let loudest_source = rendered
         .source_peaks
@@ -1567,12 +1567,12 @@ fn export_wav_with_sfz_file_and_assets_under_impl(
         sfz_decoded: rendered.sfz_decoded,
         sfz_fallback_sine: rendered.sfz_fallback_sine,
         clipped_samples,
-        true_peak_dbfs,
+        true_peak_dbtp,
         integrated_lufs,
         loudness_range_lu,
         headroom_db,
         suggested_trim_db: suggested_trim,
-        trim_basis_dbfs,
+        trim_basis_db,
         trim_basis,
         loudest_source,
         limiter_reductions: rendered.limiter_reductions,
@@ -1722,7 +1722,7 @@ mod tests {
     /// 的 `5.46`）；② 减完 `truePeak + trim <= 0`；③ 最多多减 0.5 dB。
     #[test]
     fn suggested_trim_matches_the_mcp_formula() {
-        // `(truePeakDbfs, 期望 trim)`；期望值全部手算自 `-(ceil(x * 2) / 2)`。
+        // `(truePeakDbtp, 期望 trim)`；期望值全部手算自 `-(ceil(x * 2) / 2)`。
         let cases: [(f32, f32); 8] = [
             (1.874_512, -2.0), // #224 实测：1.874512 × 2 = 3.749024 ⇒ ceil = 4 ⇒ -2.0
             (0.2, -0.5),

@@ -11,7 +11,7 @@
 //! | :--- | :--- | :--- |
 //! | 1 | 1 秒 48k 立体声 ⇒ 文件字节 == 独立算出的头 + 帧×声道×位深/8 | 写错长度/静音文件 |
 //! | 2 | 同输入两次渲染 ⇒ 逐字节相同 | 引入熵源/时间戳 |
-//! | 3 | `normalize=true` ⇒ 样本峰值命中满量程后真峰值仍 `<= 0 dBFS`（必要时追加 trim）；全零信号是恒等 | 归一化空操作/只按样本峰值归一化 |
+//! | 3 | `normalize=true` ⇒ 样本峰值命中满量程后真峰值仍 `<= 0 dBTP`（必要时追加 trim）；全零信号是恒等 | 归一化空操作/只按样本峰值归一化 |
 //! | 4 | `dryRun` 不产生任何文件、工程字节不变、预览给路径与帧数 | dryRun 真写盘 |
 //! | 5 | 同 `idempotencyKey` 不重复渲染（inode 不变 + 删文件后不重建） | 关掉幂等缓存 |
 //! | 6 | 输出目录不可写 ⇒ `IO_ERROR`、原文件逐字节不变、无临时残留 | 原地写/不清理 |
@@ -1858,7 +1858,7 @@ fn normalize_hits_full_scale_and_leaves_all_zero_signal_alone() {
     let after = normalized["data"]["peak"]["after"]
         .as_f64()
         .expect("peak.after");
-    // 目标满量程；过采样真峰值若过冲，仍会追加 trim 把最终真峰值压回 0 dBFS。
+    // 目标满量程；过采样真峰值若过冲，仍会追加 trim 把最终真峰值压回 0 dBTP。
     // ⇒ 样本峰值只保证 **≤ 1.0 + 舍入**，不保证仍精确等于 1.0。
     assert!(
         after <= 1.0 + 1.0e-6,
@@ -1925,12 +1925,12 @@ fn normalize_hits_full_scale_and_leaves_all_zero_signal_alone() {
 }
 
 // ---------------------------------------------------------------------------
-// 判据 3a：`normalize` 后的**真峰值**必须落在 0 dBFS 天花板内
+// 判据 3a：`normalize` 后的**真峰值**必须落在 0 dBTP 天花板内
 // ---------------------------------------------------------------------------
 
-/// 低音量工程把**样本峰值**推到 1.0 后，过采样真峰值会因样本间过冲大于 0 dBFS。
+/// 低音量工程把**样本峰值**推到 1.0 后，过采样真峰值会因样本间过冲大于 0 dBTP。
 /// `normalize` 已主动改增益 ⇒ 它必须继续按真峰值天花板收口；⛔ 不能出现
-/// `truePeakDbfs > 0`、`clippedSamples == 0`、`warnings == []` 的成功回执。
+/// `truePeakDbtp > 0`、`clippedSamples == 0`、`warnings == []` 的成功回执。
 #[test]
 fn normalize_caps_the_true_peak_at_or_below_zero() {
     let scratch = Scratch::new("normalize-true-peak");
@@ -1954,10 +1954,10 @@ fn normalize_caps_the_true_peak_at_or_below_zero() {
     assert_eq!(normalized["status"], "success", "{normalized}");
     let data = &normalized["data"];
     println!(
-        "### normalize 真峰值（逐字）: peak.before={} peak.after={} truePeakDbfs={} headroomDb={} clippedSamples={} warnings={}",
+        "### normalize 真峰值（逐字）: peak.before={} peak.after={} truePeakDbtp={} headroomDb={} clippedSamples={} warnings={}",
         data["peak"]["before"],
         data["peak"]["after"],
-        data["truePeakDbfs"],
+        data["truePeakDbtp"],
         data["headroomDb"],
         data["clippedSamples"],
         data["warnings"],
@@ -1966,10 +1966,10 @@ fn normalize_caps_the_true_peak_at_or_below_zero() {
         data["normalize"]["applied"], true,
         "夹具必须真的执行归一化: {data}"
     );
-    let true_peak = data["truePeakDbfs"].as_f64().expect("真峰值必须可测");
+    let true_peak = data["truePeakDbtp"].as_f64().expect("真峰值必须可测");
     assert!(
         true_peak <= 0.0,
-        "normalize 后的真峰值必须 <= 0 dBFS，实测 {true_peak}"
+        "normalize 后的真峰值必须 <= 0 dBTP，实测 {true_peak}"
     );
     assert_eq!(
         data["normalize"]["truePeakCeilingDbtp"], 0.0,
@@ -2157,7 +2157,7 @@ fn the_loudness_target_has_teeth() {
 
     // 4) 目标高出真峰值余量 ⇒ 上限绑定不可达：`fail` + 可执行诊断 + 不落盘。
     //    余量按探测响应的真峰值现算（上限 −1.0 dBTP），再故意多要 6 LU。
-    let true_peak = probe["data"]["truePeakDbfs"].as_f64().expect("真峰值读数");
+    let true_peak = probe["data"]["truePeakDbtp"].as_f64().expect("真峰值读数");
     let headroom = -1.0 - true_peak;
     let unreachable_target = (measured + headroom + 6.0).min(0.0);
     let miss_path = scratch.join("miss.wav");
@@ -2255,7 +2255,7 @@ fn mastering_clipper_turns_a_ceiling_bound_miss_into_a_pass() {
     let measured = probe["data"]["loudness"]["measuredIntegratedLufs"]
         .as_f64()
         .expect("实测读数");
-    let true_peak = probe["data"]["truePeakDbfs"].as_f64().expect("真峰值读数");
+    let true_peak = probe["data"]["truePeakDbtp"].as_f64().expect("真峰值读数");
     let headroom = -1.0 - true_peak;
     // 纯增益可达点之上 1.0 LU：残差 1.0 > 容差 0.5 ⇒ 纯增益必败。
     let target = (measured + headroom + 1.0).min(0.0);
@@ -2395,7 +2395,7 @@ fn the_loudness_tolerance_boundary_sits_at_the_ceiling_reach() {
     let measured = probe["data"]["loudness"]["measuredIntegratedLufs"]
         .as_f64()
         .expect("实测读数");
-    let true_peak = probe["data"]["truePeakDbfs"].as_f64().expect("真峰值读数");
+    let true_peak = probe["data"]["truePeakDbtp"].as_f64().expect("真峰值读数");
     let headroom = -1.0 - true_peak;
     let reachable = measured + headroom;
 
@@ -2486,7 +2486,7 @@ fn the_target_changes_the_verdict_so_it_cannot_be_ignored() {
             let measured = result["data"]["loudness"]["measuredIntegratedLufs"]
                 .as_f64()
                 .expect("实测读数");
-            let true_peak = result["data"]["truePeakDbfs"].as_f64().expect("真峰值读数");
+            let true_peak = result["data"]["truePeakDbtp"].as_f64().expect("真峰值读数");
             targets[2] = Some((measured + (-1.0 - true_peak) + 6.0).min(0.0));
         }
         let verdict = match result["status"].as_str().expect("status") {
@@ -5166,7 +5166,7 @@ fn the_midi_export_embeds_the_project_author_as_conductor_copyright() {
 // 判据 14（#175 / #174 坑⑧）：导出**削波**必须可见
 // ---------------------------------------------------------------------------
 
-/// 过载工程 ⇒ `clippedSamples > 0` ＋ `truePeakDbfs > 0` ＋ `headroomDb < 0`。
+/// 过载工程 ⇒ `clippedSamples > 0` ＋ `truePeakDbtp > 0` ＋ `headroomDb < 0`。
 ///
 /// #174 实测：响应只给 `peak.before = 1.5748`，文件里 **6134 个样本**被钳在 `±1.0`，
 /// 而调用方**无法**从峰值推出"我导出的是一份削波文件"。本条钉死三个新读数，
@@ -5210,17 +5210,17 @@ fn a_clipping_master_reports_clipped_samples_and_true_peak() {
         clipped > 0,
         "过载工程必须报出被 24-bit 量化器钳住的样本数，实际 {clipped}"
     );
-    let true_peak = data["truePeakDbfs"]
+    let true_peak = data["truePeakDbtp"]
         .as_f64()
-        .expect("truePeakDbfs 必须是数");
+        .expect("truePeakDbtp 必须是数");
     assert!(
         true_peak > 0.0,
-        "真峰值必须 > 0 dBFS（过载），实测 {true_peak}"
+        "真峰值必须 > 0 dBTP（过载），实测 {true_peak}"
     );
     let headroom = data["headroomDb"].as_f64().expect("headroomDb 必须是数");
     assert!(
         (headroom + true_peak).abs() < 1.0e-6,
-        "headroomDb 必须等于 -truePeakDbfs：{headroom} vs {}",
+        "headroomDb 必须等于 -truePeakDbtp：{headroom} vs {}",
         -true_peak
     );
     assert!(headroom < 0.0, "过载 ⇒ 负余量，实测 {headroom}");
@@ -5246,7 +5246,7 @@ fn a_clipping_master_reports_clipped_samples_and_true_peak() {
     assert!(semantics.contains("不是真峰值"), "{semantics}");
 }
 
-/// 普通工程 ⇒ `clippedSamples == 0` ＋ `truePeakDbfs <= 0` ＋ `headroomDb >= 0`。
+/// 普通工程 ⇒ `clippedSamples == 0` ＋ `truePeakDbtp <= 0` ＋ `headroomDb >= 0`。
 ///
 /// 这一条挡住"永远报一个正数"的假读数：同一份夹具（默认力度 / 0 dB 推子）必须干净。
 #[test]
@@ -5267,20 +5267,20 @@ fn a_normal_master_reports_zero_clipped_samples_and_no_overshoot() {
     assert_eq!(rendered["status"], "success", "{rendered}");
     let data = &rendered["data"];
     println!(
-        "### 普通工程的削波读数（逐字）: clippedSamples={} truePeakDbfs={} headroomDb={} peak.before={} peak.after={}",
+        "### 普通工程的削波读数（逐字）: clippedSamples={} truePeakDbtp={} headroomDb={} peak.before={} peak.after={}",
         data["clippedSamples"],
-        data["truePeakDbfs"],
+        data["truePeakDbtp"],
         data["headroomDb"],
         data["peak"]["before"],
         data["peak"]["after"],
     );
     assert_eq!(data["clippedSamples"], 0, "普通工程不得报削波样本: {data}");
-    let true_peak = data["truePeakDbfs"]
+    let true_peak = data["truePeakDbtp"]
         .as_f64()
-        .expect("truePeakDbfs 必须是数");
+        .expect("truePeakDbtp 必须是数");
     assert!(
         true_peak <= 0.0,
-        "普通工程的真峰值必须 <= 0 dBFS，实测 {true_peak}"
+        "普通工程的真峰值必须 <= 0 dBTP，实测 {true_peak}"
     );
     let headroom = data["headroomDb"].as_f64().expect("headroomDb 必须是数");
     assert!(headroom >= 0.0, "普通工程余量必须 >= 0 dB，实测 {headroom}");
@@ -5319,7 +5319,7 @@ fn a_normal_master_reports_zero_clipped_samples_and_no_overshoot() {
 ///
 /// **`#268` 重钉（`ADR-0011` 引擎音色）**：MCP 的 MIDI 音源从正弦换成 `SynthEngine`
 /// ⇒ 母带样本摘要 `246bb7f7…` → `d01ba94b…`、文件摘要 `210876d6…` → `5b5f2910…`、
-/// `clippedSamples` `91808` → `95164`、`truePeakDbfs` `24.000000` → `23.886497`。
+/// `clippedSamples` `91808` → `95164`、`truePeakDbtp` `24.000000` → `23.886497`。
 /// 预警只提示、不动音频这条性质**未变**（本夹具仍用上面两个新常量逐字节钉住）。
 const CLIPPING_MASTER_SHA256: &str =
     "5b5f291094cf4f6d8baf997f782bf4a8c7ca6d6fa4fcc177fa81b091292f2f52";
@@ -5329,7 +5329,7 @@ const CLIPPING_MASTER_DIGEST: &str =
     "d01ba94b29bc8b2688bb4994f73fece1a996f2e441791343e7c8d8e570d1621a";
 
 /// 过载工程 ⇒ `data.warnings[]` **恰好一条** `exportClipping`，带
-/// `clippedSamples` / `truePeakDbfs` / **建议 trim** / **最响的源**。
+/// `clippedSamples` / `truePeakDbtp` / **建议 trim** / **最响的源**。
 #[test]
 fn a_clipping_master_gets_a_clipping_warning_with_a_trim_suggestion() {
     let scratch = Scratch::new("clip-warning");
@@ -5375,17 +5375,17 @@ fn a_clipping_master_gets_a_clipping_warning_with_a_trim_suggestion() {
         warning["clippedSamples"], data["clippedSamples"],
         "{warning}"
     );
-    assert_eq!(warning["truePeakDbfs"], data["truePeakDbfs"], "{warning}");
+    assert_eq!(warning["truePeakDbtp"], data["truePeakDbtp"], "{warning}");
     assert_eq!(warning["headroomDb"], data["headroomDb"], "{warning}");
 
     // ④ 建议值可算：公式逐字 + 按公式验算 + "减完不削波、最多多减 0.5 dB"。
     assert_eq!(
-        warning["suggestedTrimDbFormula"], "suggestedTrimDb = -(ceil(truePeakDbfs * 2) / 2)",
+        warning["suggestedTrimDbFormula"], "suggestedTrimDb = -(ceil(truePeakDbtp * 2) / 2)",
         "{warning}"
     );
-    let true_peak = warning["truePeakDbfs"]
+    let true_peak = warning["truePeakDbtp"]
         .as_f64()
-        .expect("truePeakDbfs 必须是数");
+        .expect("truePeakDbtp 必须是数");
     assert!(true_peak > 0.0, "夹具必须过载，实测 {true_peak}");
     let suggested = warning["suggestedTrimDb"]
         .as_f64()
@@ -5459,8 +5459,8 @@ fn a_normal_master_reports_an_empty_warnings_array() {
     assert_eq!(rendered["status"], "success", "{rendered}");
     let data = &rendered["data"];
     println!(
-        "### #225 普通工程（逐字）: clippedSamples={} truePeakDbfs={} warnings={}",
-        data["clippedSamples"], data["truePeakDbfs"], data["warnings"]
+        "### #225 普通工程（逐字）: clippedSamples={} truePeakDbtp={} warnings={}",
+        data["clippedSamples"], data["truePeakDbtp"], data["warnings"]
     );
     assert_eq!(data["clippedSamples"], 0, "夹具必须不削波: {data}");
     assert_eq!(
@@ -5689,9 +5689,9 @@ fn a_no_fader_project_gets_a_clipping_warning_through_the_tool_chain() {
     let data = &rendered["data"];
     let warnings = data["warnings"].as_array().expect("warnings");
     println!(
-        "### #224 式无推子工程（逐字）: clippedSamples={} truePeakDbfs={} headroomDb={} warnings={}",
+        "### #224 式无推子工程（逐字）: clippedSamples={} truePeakDbtp={} headroomDb={} warnings={}",
         data["clippedSamples"],
-        data["truePeakDbfs"],
+        data["truePeakDbtp"],
         data["headroomDb"],
         serde_json::to_string(warnings).expect("warnings")
     );
@@ -10821,7 +10821,7 @@ fn master_limiter(seed: u32) -> DeviceDefinition {
 ///   钉在 −0.3 dBFS 后，推子再整体抬 +2/+4 dB ⇒ 大量样本越过 1.0，
 ///   `clippedSamples > 0`、且 +4 dB 的计数大于 +2 dB（实测形态同源）。
 /// - 修后（推子在限幅器**之前**）：推子只是把更多信号送进限幅器，
-///   成品峰值仍被天花板钉住 ⇒ `clippedSamples == 0`、真峰值 ≤ 0 dBFS，
+///   成品峰值仍被天花板钉住 ⇒ `clippedSamples == 0`、真峰值 ≤ 0 dBTP，
 ///   且峰值仍贴着天花板（> 0.9）—— 证明信号真的响、限幅器真的在工作，
 ///   ⛔ 不是「静音/没渲染」的假绿。
 #[test]
@@ -10865,12 +10865,12 @@ fn master_fader_before_the_limiter_cannot_clip_the_export() {
             clipped, 0,
             "推子 +{fader_db} dB 在限幅器**之前** ⇒ 削波样本必须为 0（限幅器是母带链最后一环）: {data}"
         );
-        let true_peak = data["truePeakDbfs"]
+        let true_peak = data["truePeakDbtp"]
             .as_f64()
-            .expect("truePeakDbfs 必须是数");
+            .expect("truePeakDbtp 必须是数");
         assert!(
             true_peak <= 0.0,
-            "推子 +{fader_db} dB 的真峰值必须 ≤ 0 dBFS（天花板 −0.3 dBFS 兜底），实测 {true_peak}"
+            "推子 +{fader_db} dB 的真峰值必须 ≤ 0 dBTP（天花板 −0.3 dBFS 兜底），实测 {true_peak}"
         );
         let peak = data["peak"]["before"]
             .as_f64()

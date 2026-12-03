@@ -210,7 +210,7 @@ const RECEIPT_KEYS: [&str; 42] = [
     // "加一个字段就加一行"）。
     "limiter",
     "limiter_reductions",
-    "true_peak_dbfs",
+    "true_peak_dbtp",
     "headroom_db",
     // ⭐ 任务单 `#319`：GUI 导入回执末尾的两个损失字段（只挂 import-midi 的成功臂）。
     // 它们在 `origin` **之后** ⇒ 不登记的话 `field_of(&receipt, "origin")` 会静默

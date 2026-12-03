@@ -116,18 +116,18 @@ fn melodic_techno_generates_and_renders_a_four_bar_stereo_loop() {
         frames >= expected && frames <= expected + 24_000,
         "loop 主体必须是 4 小节 @122 BPM（渲染可带不超过 0.5 s 的混响尾），实得 {frames} 帧（主体约 {expected}）"
     );
-    let true_peak = rendered["data"]["truePeakDbfs"]
+    let true_peak = rendered["data"]["truePeakDbtp"]
         .as_f64()
-        .expect("回执必须有 truePeakDbfs");
+        .expect("回执必须有 truePeakDbtp");
     let clipped = rendered["data"]["clippedSamples"]
         .as_u64()
         .expect("回执必须有 clippedSamples");
-    assert!(true_peak <= -1.0, "真峰值 {true_peak} dBFS 过高");
+    assert!(true_peak <= -1.0, "真峰值 {true_peak} dBTP 过高");
     assert_eq!(clipped, 0, "不许有削波样本");
 
     let seconds = frames as f64 / rate as f64;
     eprintln!(
-        "[melodic-techno] frames={frames} seconds={seconds:.6} truePeak={true_peak:.2}dBFS clipped={clipped}"
+        "[melodic-techno] frames={frames} seconds={seconds:.6} truePeak={true_peak:.2}dBTP clipped={clipped}"
     );
     if let Ok(out) = std::env::var("YEBAN_MELODIC_TECHNO_WAV_OUT") {
         fs::copy(&wav_path, &out).expect("复制交付 WAV 失败");

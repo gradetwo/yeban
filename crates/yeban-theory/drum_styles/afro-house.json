@@ -15,7 +15,7 @@
       "swing: GENRES afrobeat swing=None, so the grid stays straight at 500 permille; the style's organic lift is written as open-hat syncopation and offbeat shaker accents instead of swing delay",
       "pattern: hand-authored 2-bar four-on-the-floor; log-drum voice (bass808, GM 35) carries a syncopated melody with per-step pitch offsets (+3/+5/-2/+7); organic shaker/rim layer; cut open hats on the 'and' of beat 4 (task brief: template-demand survey No.4, Splice annual voice)",
       "kit: electronic synth voices only; every used GM key is a mapped synth slot (35/36/37/39/42/46/82); no key collides with an existing style's whole synth row (new synth_style_params arm in drum_preset.rs)",
-      "bus headroom: factory_drum_levels arm -6.0 dB; measured on the 4-bar 48 kHz render (render_master): truePeak -4.67 dBFS, 0 clipped samples",
+      "bus headroom: factory_drum_levels arm -6.0 dB; measured on the 4-bar 48 kHz render (render_master): truePeak -4.67 dBTP, 0 clipped samples",
       "provenance: no gradetwo/groove entry was converted for this style — source kind is genre-anchored (GENRES afrobeat), not groove-adapted"
     ]
   },

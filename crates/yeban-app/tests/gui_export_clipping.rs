@@ -4,11 +4,11 @@
 //!
 //! | 层 | `#226` 之后、本单之前 |
 //! | :--- | :--- |
-//! | 能力（`WavExportReport`） | ✓ `clipped_samples` / `true_peak_dbfs` / `headroom_db` / `suggested_trim_db` / `loudest_source` |
+//! | 能力（`WavExportReport`） | ✓ `clipped_samples` / `true_peak_dbtp` / `headroom_db` / `suggested_trim_db` / `loudest_source` |
 //! | CLI 出口 | ✓ `--export-wav` 削波时**多打一行** |
 //! | **GUI 出口** | ⛔ **`on_export_wav` 走 `module_receipt`，回执里没有削波字段** ⇒ 人在窗口里看不到 |
 //! | ⭐ **本单** | ⭐ `on_export_wav` 的成功回执在**削波时多一条** `clipping_note="…"`（内容 = CLI 同一条 `clipping_note()`） |
-//! | ⭐ `D-EX-1`（后续） | ⭐ 四条峰值读数（`limiter` / `limiter_reductions` / `true_peak_dbfs` / `headroom_db`）改成**恒发**，发在 `clipping_note` **之前**。<br>于是本文件的"干净臂逐字 ＝ 九字段"变成"九字段 ＋ 四读数"；`clipping_note` 仍**只在削波时**出现（那条长文案的门一位未动） |
+//! | ⭐ `D-EX-1`（后续） | ⭐ 四条峰值读数（`limiter` / `limiter_reductions` / `true_peak_dbtp` / `headroom_db`）改成**恒发**，发在 `clipping_note` **之前**。<br>于是本文件的"干净臂逐字 ＝ 九字段"变成"九字段 ＋ 四读数"；`clipping_note` 仍**只在削波时**出现（那条长文案的门一位未动） |
 //!
 //! ## `D-EX-1` 为什么改的是"发不发"，不是"量不量"
 //!
@@ -84,7 +84,7 @@ fn export_through_gui(
     project: &YebanProjectV1,
     target: &std::path::Path,
     label: &str,
-) -> (String, bool) {
+) -> (String, bool, String) {
     let port = Rc::new(UndoPort::new(
         UndoSession::open(label, "yeban-app", project.clone(), 1).expect("打开撤销会话"),
     ));
@@ -112,6 +112,7 @@ fn export_through_gui(
     (
         ui.get_module_status().to_string(),
         ui.get_module_status_succeeded(),
+        ui.get_export_wav_measurement().to_string(),
     )
 }
 
@@ -136,7 +137,7 @@ const RECEIPT_KEYS: [&str; 19] = [
     "audio_clips_skipped",
     "limiter",
     "limiter_reductions",
-    "true_peak_dbfs",
+    "true_peak_dbtp",
     "headroom_db",
     "integrated_lufs",
     "loudness_range_lu",
@@ -321,7 +322,8 @@ fn the_gui_export_reports_clipping_only_when_the_master_clips() {
 
     // ---------- ① 削波臂：真窗口导出过载工程 ----------
     let clip_path = dir.join("clip.wav");
-    let (clip_receipt, clip_ok) = export_through_gui(&clip_project, &clip_path, "gui clip");
+    let (clip_receipt, clip_ok, clip_measurement) =
+        export_through_gui(&clip_project, &clip_path, "gui clip");
     assert!(clip_ok, "削波工程导出必须成功: {clip_receipt}");
     let note = field_of_opt(&clip_receipt, "clipping_note")
         .expect("削波工程回执必须含 clipping_note（删该字段 ⇒ 本断言红）");
@@ -339,7 +341,7 @@ fn the_gui_export_reports_clipping_only_when_the_master_clips() {
         "clipping_note 必须点名最响的源 Lead: {note}"
     );
     assert_ne!(
-        field_of(&clip_receipt, "true_peak_dbfs"),
+        field_of(&clip_receipt, "true_peak_dbtp"),
         "null",
         "削波臂真峰值非 null"
     );
@@ -348,6 +350,11 @@ fn the_gui_export_reports_clipping_only_when_the_master_clips() {
     // 与同一工程直接调用导出器对照：clipping_note 逐字相等 + 整条回执逐字相等 + sha256 自比。
     let clip_oracle = dir.join("clip-oracle.wav");
     let direct = export_wav(&clip_project, &clip_oracle, options).expect("直接导出对照");
+    let peak = direct.true_peak_dbtp.expect("削波夹具的真峰值可测");
+    assert!(
+        clip_measurement.contains(&format!("真峰值 {peak:.1} dBTP")),
+        "{clip_measurement}"
+    );
     let direct_note = direct
         .clipping_note()
         .expect("削波报告必须有 clipping_note");
@@ -369,7 +376,7 @@ fn the_gui_export_reports_clipping_only_when_the_master_clips() {
 
     // ---------- ② 干净臂：真窗口导出不削波工程 ----------
     let clean_path = dir.join("clean.wav");
-    let (clean_receipt, clean_ok) = export_through_gui(&clean_project, &clean_path, "gui clean");
+    let (clean_receipt, clean_ok, _) = export_through_gui(&clean_project, &clean_path, "gui clean");
     assert!(clean_ok, "干净工程导出必须成功: {clean_receipt}");
     assert!(
         field_of_opt(&clean_receipt, "clipping_note").is_none(),
@@ -388,7 +395,7 @@ fn the_gui_export_reports_clipping_only_when_the_master_clips() {
         "干净臂整条回执必须逐字等于 第二份形状（无 clipping_note）"
     );
     assert_ne!(
-        field_of(&clean_receipt, "true_peak_dbfs"),
+        field_of(&clean_receipt, "true_peak_dbtp"),
         "null",
         "干净臂真峰值非 null"
     );

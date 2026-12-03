@@ -509,7 +509,7 @@ pub fn build_with_clock(
                 name: format!("Track {}", index + 1),
                 kind: TrackKind::Midi,
                 // ⭐ G6（审计 2026-10-27）：种子轨**不再** 0 dBFS 出厂。默认 Motif
-                // （C4 D4 E4 G4）满幅正弦实测单源真峰值 **+0.44 dBFS** ⇒ 新建工程
+                // （C4 D4 E4 G4）满幅正弦实测单源真峰值 **+0.44 dBTP** ⇒ 新建工程
                 // 首听即贴天花板，叠上 `propose_section` 的声部就削波（实测主控源
                 // 就是它，不是生成轨）。出厂压 **−12 dB**：−9 档实测该源 −8.56 dBFS、
                 // 整段主控真峰值 −5.81，仍差判据线（≤ −6.0）0.8 dB；−12 让种子轨

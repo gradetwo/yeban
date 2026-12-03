@@ -4,7 +4,7 @@
 //! `yeban_generate_drum_pattern`（autoMerge）→ `yeban_render_master`（默认
 //! normalize=false）。它钉的是两条可观测读数：
 //!
-//! 1. `data.truePeakDbfs <= -1.0`（任务要求“真峰值不高于 −1 dBFS”）；
+//! 1. `data.truePeakDbtp <= -1.0`（任务要求“真峰值不高于 −1 dBTP”）；
 //! 2. `data.clippedSamples == 0`（24-bit 量化器不再被钳位）。
 //!
 //! 测量电子族合成鼓组的渲染电平。
@@ -78,7 +78,7 @@ fn call(dispatcher: &mut Dispatcher, auth: &str, name: &str, arguments: Value) -
 fn electronic_drum_factory_levels_render_below_minus_one_dbfs() {
     let scratch = Scratch::new("levels");
     let (mut dispatcher, auth) = dispatcher();
-    // 鼓机第二批（T-FIX-1447）：afro-house 入列（实测 truePeak -4.67 dBFS @ -6.0 bus）；
+    // 鼓机第二批（T-FIX-1447）：afro-house 入列（实测 truePeak -4.67 dBTP @ -6.0 bus）；
     // T-FIX-1452：kpop 入列（实测见交付回执）。
     // 鼓机第三批（T-FIX-2002037 / 返工 T-FIX-1449）：pluggnb 入列——电子合成鼓组，
     // 总线余量 -6.5 dB（同 hiphop），4 小节 48 kHz 渲染的 truePeak/clipped 见交付回执。
@@ -139,15 +139,15 @@ fn electronic_drum_factory_levels_render_below_minus_one_dbfs() {
             rendered["status"], "success",
             "{style} 默认渲染必须成功: {rendered}"
         );
-        let true_peak = rendered["data"]["truePeakDbfs"]
+        let true_peak = rendered["data"]["truePeakDbtp"]
             .as_f64()
-            .unwrap_or_else(|| panic!("{style} 缺 truePeakDbfs: {rendered}"));
+            .unwrap_or_else(|| panic!("{style} 缺 truePeakDbtp: {rendered}"));
         let clipped = rendered["data"]["clippedSamples"]
             .as_u64()
             .unwrap_or_else(|| panic!("{style} 缺 clippedSamples: {rendered}"));
         assert!(
             true_peak <= -1.0,
-            "{style} 真峰值 {true_peak} dBFS 高于 -1 dBFS（第 {index} 个风格）"
+            "{style} 真峰值 {true_peak} dBTP 高于 -1 dBTP（第 {index} 个风格）"
         );
         assert_eq!(clipped, 0, "{style} 仍有 {clipped} 个削波样本");
         let closed = call(&mut dispatcher, &auth, "yeban_close_project", json!({}));
