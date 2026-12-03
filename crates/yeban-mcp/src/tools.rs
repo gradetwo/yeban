@@ -3145,7 +3145,6 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                         .map(|role| role.as_str().to_owned())
                         .collect()
                 },
-
             ),
             param(
                 "trackId",
