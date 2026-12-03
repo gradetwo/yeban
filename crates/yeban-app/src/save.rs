@@ -482,7 +482,26 @@ pub fn save_archive_file(
     archive: &ProjectArchive,
     path: impl AsRef<Path>,
 ) -> Result<SaveReport, SaveError> {
-    save_archive_file_with(archive, path.as_ref(), true)
+    save_archive_file_with(archive, path.as_ref(), true, None)
+}
+
+/// 与 [`save_archive_file`] 同一条原子写，但调用方**已经持有**目标路径的
+/// 排他写锁（TUI 会话持锁打开，T-FIX-2004550）时用它：跳过重复取锁。
+///
+/// 重复取锁会把自己的保存拒掉：`flock` 在 fd 粒度上仲裁，同进程另一个 fd
+/// 也冲突（见 `lock.rs` 模块头）。守卫必须是目标路径的
+/// [`project_lock::lock::LockMode::ExclusiveWrite`]；不是 ⇒ [`SaveError::Io`]
+/// （调用方传错了守卫，响亮报错，绝不静默绕过或退回无锁写入）。
+///
+/// # Errors
+///
+/// 守卫与目标路径不匹配，或写盘失败（与 [`save_archive_file`] 相同）。
+pub fn save_archive_file_with_lock(
+    archive: &ProjectArchive,
+    path: impl AsRef<Path>,
+    guard: &project_lock::lock::LockGuard,
+) -> Result<SaveReport, SaveError> {
+    save_archive_file_with(archive, path.as_ref(), true, Some(guard))
 }
 
 /// 与 [`save_archive_file`] 同一条原子写，但**工程只借用**（T-FIX-457）。
@@ -516,6 +535,7 @@ pub(crate) fn save_archive_parts_file(
         embedded_presets,
         path.as_ref(),
         true,
+        None,
     )
 }
 
@@ -536,15 +556,21 @@ pub fn save_new_archive_file(
     archive: &ProjectArchive,
     path: impl AsRef<Path>,
 ) -> Result<SaveReport, SaveError> {
-    save_archive_file_with(archive, path.as_ref(), false)
+    save_archive_file_with(archive, path.as_ref(), false, None)
 }
 
 /// [`save_archive_file`] 与 [`save_new_archive_file`] 的**唯一**实现体
 /// （归档形态；借用形态见 [`save_archive_parts_file_with`]）。
+///
+/// `held_lock`：调用方已经持有的目标路径排他写锁（TUI 会话持锁打开，
+/// T-FIX-2004550）。`Some` 时跳过重复取锁，但先核对守卫确为该路径的
+/// [`project_lock::lock::LockMode::ExclusiveWrite`]；不匹配 ⇒
+/// [`SaveError::Io`]，绝不退回无锁写入。
 fn save_archive_file_with(
     archive: &ProjectArchive,
     path: &Path,
     overwrite: bool,
+    held_lock: Option<&project_lock::lock::LockGuard>,
 ) -> Result<SaveReport, SaveError> {
     // ⭐ T-FIX-329（API 硬化）：写盘前的跨层核对 —— Audio 片段引用的资产哈希
     // 必须**同时**在 project.assets 索引与本次写出的 CAS 字节池里；缺一边 ⇒
@@ -556,6 +582,20 @@ fn save_archive_file_with(
             missing: Box::new(missing),
         });
     }
+    if let Some(guard) = held_lock
+        && (guard.project_path() != path || !guard.mode().is_exclusive())
+    {
+        return Err(SaveError::Io {
+            path: path.to_path_buf(),
+            action: "核对已持有的 .yeban.lock 会话锁",
+            source: std::io::Error::other(format!(
+                "调用方传来的会话锁不属于目标工程（锁住的是 `{}`，模式 {:?}；目标 `{}`）",
+                guard.project_path().display(),
+                guard.mode(),
+                path.display()
+            )),
+        });
+    }
     save_archive_parts_file_with(
         &archive.project,
         &archive.history_dag,
@@ -564,6 +604,7 @@ fn save_archive_file_with(
         &archive.embedded_presets,
         path,
         overwrite,
+        held_lock,
     )
 }
 
@@ -593,10 +634,18 @@ fn borrowed_assets_deduped(assets: &[(AssetHash, Vec<u8>)]) -> Vec<(&AssetHash, 
 
 /// [`save_archive_file_with`] 的借用形态：**唯一**实现体，归档形态只是转发。
 ///
+/// `held_lock`：调用方已经持有的目标路径排他写锁（`Some` 时跳过重复取锁；
+/// 守卫与路径的核对由 [`save_archive_file_with`] 在入口处做，本函数只信任
+/// 已经核对过的守卫）。
+///
 /// 资产池**直接借用**输入切片（T-FIX-460）：[`borrowed_assets_deduped`] 只搬运引用，
 /// ⛔ 不复制资产字节；重复哈希按 `BTreeMap` 的语义去重（升序、最后一次出现的值胜出），
 /// 因此同一输入的写出字节与旧实现（重建 `BTreeMap`）逐字节相同。工程通常只借用；
 /// 仅当 `writer_version` 需更新为本次构建标识时复制一次（见 [`stamped_for_write`]）。
+// 7 个参数是归档 / 借用两形态共用唯一实现体的既有形态；第 8 个
+// `held_lock` 是会话持锁（T-FIX-2004550），为避免重复取锁把自己的保存
+// 拒掉而必须透传 —— 仓库内同款 allow 前例见 yeban-dsp / yeban-midi。
+#[allow(clippy::too_many_arguments)]
 fn save_archive_parts_file_with(
     project: &YebanProjectV1,
     history_dag: &[u8],
@@ -605,6 +654,7 @@ fn save_archive_parts_file_with(
     embedded_presets: &[(String, Vec<u8>)],
     path: &Path,
     overwrite: bool,
+    held_lock: Option<&project_lock::lock::LockGuard>,
 ) -> Result<SaveReport, SaveError> {
     let borrowed_assets = borrowed_assets_deduped(assets);
     let borrowed_presets: Vec<(&str, &[u8])> = embedded_presets
@@ -623,7 +673,13 @@ fn save_archive_parts_file_with(
     )?;
     // 与 [`save_project_file`] 同一条门：`--save-as` 因此与 `ui/force_save`、与
     // 控制面的 `yeban_save_project` 争**同一把** `.yeban.lock`。
-    let _lock = acquire_write_lock(path)?;
+    // 调用方已经持有目标路径的排他写锁时（TUI 会话持锁打开）跳过重复取锁：
+    // `flock` 按 fd 仲裁，同进程另一个 fd 也冲突，重复取锁会把自己的保存拒掉。
+    let _lock = if held_lock.is_some() {
+        None
+    } else {
+        Some(acquire_write_lock(path)?)
+    };
     if !overwrite && path.exists() {
         return Err(SaveError::TargetExists {
             path: path.to_path_buf(),
@@ -1205,15 +1261,67 @@ mod tests {
 
         let dir = scratch_dir("borrowed-identical");
         let path = dir.join("borrowed.yeban");
-        let report =
-            save_archive_parts_file_with(&project, history_dag, &assets, None, &[], &path, true)
-                .expect("借用路径保存");
+        let report = save_archive_parts_file_with(
+            &project,
+            history_dag,
+            &assets,
+            None,
+            &[],
+            &path,
+            true,
+            None,
+        )
+        .expect("借用路径保存");
         let new_bytes = std::fs::read(&path).expect("读回");
         assert_eq!(report.bytes, new_bytes.len());
         assert_eq!(
             new_bytes, old_bytes,
             "借用路径与 BTreeMap 形态的写出字节必须逐字节相同"
         );
+    }
+
+    /// 判据（T-FIX-2004550）：调用方已持有目标路径的排他写锁时，
+    /// `save_archive_file_with_lock` 用这把锁写盘成功，写完锁仍在调用方手里；
+    /// 守卫属于别的路径时响亮拒绝、目标文件一个字节都不写。
+    #[test]
+    fn save_archive_file_with_lock_uses_the_held_guard() {
+        use crate::project_lock::lock::{LockMode, acquire};
+
+        let project = stamp_test_project(demo_project_without_audio_clips());
+        let archive = ProjectArchive {
+            project: project.clone(),
+            history_dag: b"commit-graph-bytes".to_vec(),
+            proposals: None,
+            assets: Vec::new(),
+            embedded_presets: Vec::new(),
+            load_notes: Vec::new(),
+        };
+
+        let dir = scratch_dir("with-lock");
+        let path = dir.join("held.yeban");
+        let other = dir.join("other.yeban");
+
+        // 持锁写：成功，且写完锁仍在我们手里（别的写者仍被拒）。
+        let guard = acquire(&path, LockMode::ExclusiveWrite).expect("取会话锁");
+        let report =
+            save_archive_file_with_lock(&archive, &path, &guard).expect("持锁保存必须成功");
+        assert_eq!(
+            report.bytes,
+            std::fs::metadata(&path).expect("文件在").len() as usize
+        );
+        assert!(
+            acquire(&path, LockMode::ExclusiveWrite).is_err(),
+            "写完锁必须仍在调用方手里，别的写者仍被拒"
+        );
+
+        // 守卫属于别的路径：响亮拒绝，且目标文件一个字节都不写。
+        let error = save_archive_file_with_lock(&archive, &other, &guard)
+            .expect_err("错路径的守卫必须拒绝");
+        assert!(
+            !other.exists(),
+            "错路径守卫被拒时目标文件不得被创建，实得 {error}"
+        );
+        drop(guard);
     }
 
     /// 判据 10（T-FIX-460）：**重复哈希** —— 输入里同一哈希出现两次时，借用层按

@@ -28,6 +28,7 @@ use yeban_app::export_wav::{WavExportOptions, WavMeasurement, measure_master_sam
 use yeban_app::import_audio::{AudioImportOptions, AudioImportReport};
 use yeban_app::import_midi::MidiImportOptions;
 use yeban_app::input::{Action, InputContext, MixerParam, MsStep, Resolution, View};
+use yeban_app::project_lock::lock::{LockError, LockGuard, LockMode, lock_path};
 use yeban_app::record_device::InputSourceFactory;
 use yeban_app::record_landing::{RecordTarget, land_recording_at, resolve_record_target};
 use yeban_app::record_wav::{RecordOptions, RecordPlan, Recorder};
@@ -960,6 +961,13 @@ pub struct App {
     archive: Option<ProjectArchive>,
     /// 当前工程文件路径（`None` = 内存中的演示工程，尚未落盘）。
     pub project_path: Option<PathBuf>,
+    /// 打开工程时取到的 `.yeban.lock` 排他写守卫（T-FIX-2004550）：会话存活期间
+    /// 一直持有，`Drop` 时释放 —— 与控制面会话持共享读锁同一口径，TUI 会话是写者，
+    /// 因此持排他写；别的持有者正占着时 [`Self::open_file`] 直接拒绝打开。
+    /// `None` = 演示 / 空白 / 模板会话（没有可写的工程路径），或保存成功后接管
+    /// 新锁失败（后续保存仍受 `save_archive_file` 的瞬时锁保护，见
+    /// [`Self::save_to`]）。
+    project_lock: Option<LockGuard>,
     /// 引擎宿主（控制面模式：不开音频设备，墙钟泵送推进走带）。
     host: EngineHost,
     /// 录音输入源工厂（生产 = `default_input_factory`；判据可注入失败/静音源）。
@@ -1123,7 +1131,7 @@ impl App {
             embedded_presets: Vec::new(),
             load_notes: Vec::new(),
         };
-        Self::assemble(project, Some(archive), None)
+        Self::assemble(project, Some(archive), None, None)
     }
 
     /// 以给定工程起一个新会话（无文件路径；资产走空归档）。
@@ -1132,7 +1140,7 @@ impl App {
     /// # Errors
     /// 引擎图构建失败时返回错误文本。
     pub fn with_project(project: YebanProjectV1) -> Result<Self, String> {
-        Self::assemble(project, None, None)
+        Self::assemble(project, None, None, None)
     }
 
     /// 从文件打开工程（全保真归档路径）。
@@ -1143,18 +1151,117 @@ impl App {
     /// 回写失败不拦打开（`record_recent_project` 按 `save_language`
     /// 同款契约只记一条待发警告）。
     ///
+    /// 打开时先取工程的 `.yeban.lock` 排他写锁（T-FIX-2004550），会话存活期间
+    /// 一直持有：与 GUI 保存、MCP 控制面会话争同一把锁。锁被别的活着的持有者
+    /// 占用时直接拒绝打开并点名占用方（`SaveError::Locked` 同款载荷口径），
+    /// 工程一个字节都不碰；读盘或装配失败时守卫随作用域释放，锁文件不残留。
+    ///
     /// # Errors
-    /// 文件读不到 / 容器被拒 / 引擎图构建失败时返回错误文本。
+    /// 锁被占用 / 文件读不到 / 容器被拒 / 引擎图构建失败时返回错误文本。
     pub fn open_file(path: &Path) -> Result<Self, String> {
+        // 先取锁再读盘：锁被占用时直接拒绝，工程一个字节都不碰；读盘或装配
+        // 失败时守卫随作用域释放，锁文件不残留。
+        let guard = Self::acquire_session_lock(path)?;
         let archive = yeban_app::open::open_project_archive_file(
             path,
             &yeban_app::open::ProjectOpenOptions::default(),
         )
         .map_err(|error| format!("打开失败：{error}"))?;
         let project = archive.project.clone();
-        let app = Self::assemble(project, Some(archive), Some(path.to_path_buf()))?;
+        let app = Self::assemble(
+            project,
+            Some(archive),
+            Some(path.to_path_buf()),
+            Some(guard),
+        )?;
         yeban_app::settings::record_recent_project(path, now_ms());
         Ok(app)
+    }
+
+    /// 为一次 TUI 打开取工程的 `.yeban.lock` 排他写锁（T-FIX-2004550）。
+    ///
+    /// 口径与 [`yeban_app::project_lock`] 一致：原子创建 + OS 建议锁，与 GUI
+    /// 保存、MCP 控制面会话争同一把锁。拿不到就响亮报错并点名占用方
+    /// （`SaveError::Locked` 同款载荷口径：锁文件、持有者、元数据可读性、持有模式）。
+    fn acquire_session_lock(path: &Path) -> Result<LockGuard, String> {
+        yeban_app::project_lock::lock::acquire(path, LockMode::ExclusiveWrite).map_err(
+            |error| match error {
+                LockError::WouldBlock { snapshot } => {
+                    let metadata = snapshot.metadata();
+                    let holder = match &metadata {
+                        Some(metadata) => format!(
+                            "pid={} 主机={} 模式={} 工程={}",
+                            metadata.pid,
+                            metadata.hostname,
+                            metadata.lock_mode,
+                            metadata.project_path
+                        ),
+                        None => snapshot.holder_text(),
+                    };
+                    let holder_mode = metadata
+                        .map(|metadata| metadata.lock_mode)
+                        .unwrap_or_else(|| "<unknown>".to_owned());
+                    format!(
+                        "打开失败：`{}` 被 `.yeban.lock` 建议锁占用 ⇒ 拒绝打开（绝不绕过锁打开别人的工程）：锁文件={} 持有者={} holderMetadata={} holderMode={}",
+                        path.display(),
+                        lock_path(path).display(),
+                        holder,
+                        snapshot.availability(),
+                        holder_mode,
+                    )
+                }
+                LockError::UnsupportedPlatform { os, spec_id } => format!(
+                    "打开失败：平台 `{os}` 没有实现 OS 建议锁 ({spec_id}) ⇒ 拒绝打开 `{}`（绝不静默放任并发写）",
+                    path.display()
+                ),
+                LockError::Io(error) => {
+                    format!("打开失败：取 `.yeban.lock` 建议锁失败：{error}")
+                }
+            },
+        )
+    }
+
+    /// `:open` / `:sessions open` 的公共收尾：先放掉当前会话的工程锁，再
+    /// [`Self::open_file`]；失败时把锁还给旧会话（旧会话继续有效）。
+    ///
+    /// 不先放锁，同路径重开会被自己的会话锁挡住（`flock` 按 fd 仲裁，同进程
+    /// 另一个 fd 也冲突）；不同路径不需要先放——新会话取到锁后旧会话随
+    /// `*self = next` 释放。失败路径不写盘：重开失败时尽力把锁拿回来，拿不
+    /// 回来就响亮记一笔（会话继续有效，后续保存仍受瞬时锁保护）。
+    fn open_and_replace(&mut self, path: &Path) {
+        let same_path = self
+            .project_path
+            .as_deref()
+            .is_some_and(|current| Self::same_project_file(current, path));
+        if same_path {
+            self.project_lock = None;
+        }
+        match Self::open_file(path) {
+            Ok(next) => *self = next,
+            Err(error) => {
+                if same_path {
+                    match Self::acquire_session_lock(path) {
+                        Ok(guard) => self.project_lock = Some(guard),
+                        Err(acquire_error) => self.log_line(format!(
+                            "重开失败，会话锁未能拿回：{acquire_error}（本次会话不再持有 .yeban.lock；再次保存时若被占用将被拒绝）"
+                        )),
+                    }
+                }
+                self.log_line(error);
+            }
+        }
+    }
+
+    /// 两条路径是否指同一个工程文件（先比字面，再比 canonicalize 后的身份；
+    /// 文件不存在时 canonicalize 失败 ⇒ 只认字面相等）。
+    fn same_project_file(left: &Path, right: &Path) -> bool {
+        if left == right {
+            return true;
+        }
+        match (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
+            (Ok(left), Ok(right)) => left == right,
+            _ => false,
+        }
     }
 
     /// 空白工程会话（`:new`）：空工程归档来自 GUI 新建工程的**同一生产函数**
@@ -1163,7 +1270,7 @@ impl App {
     fn blank_session() -> Result<Self, String> {
         let archive = yeban_app::host::new_project_archive();
         let project = archive.project.clone();
-        Self::assemble(project, Some(archive), None)
+        Self::assemble(project, Some(archive), None, None)
     }
 
     /// 从模板新建会话：模板就是 `.yeban` 工程文件，读回走唯一归档入口；但
@@ -1176,7 +1283,9 @@ impl App {
         )
         .map_err(|error| format!("打开模板失败：{error}"))?;
         let project = archive.project.clone();
-        Self::assemble(project, Some(archive), None)
+        // 模板是只读副本（`project_path = None`，后续 `:w` 永远不会回写模板文件），
+        // 因此不取模板文件的会话锁 —— 锁它没有意义，还会挡住别人正常打开模板。
+        Self::assemble(project, Some(archive), None, None)
     }
 
     /// 列出 `:template` 的模板库（工厂 + 用户，顺序来自
@@ -1408,6 +1517,7 @@ impl App {
         project: YebanProjectV1,
         archive: Option<ProjectArchive>,
         project_path: Option<PathBuf>,
+        project_lock: Option<LockGuard>,
     ) -> Result<Self, String> {
         // 撤销会话：与 GUI 共用同一份配方（`session_from_archive`）：归档里有
         // 合法 `history.dag` 就恢复历史，空图谱开新会话，非法图谱如实报错。
@@ -1460,6 +1570,7 @@ impl App {
             port,
             archive: Some(archive),
             project_path,
+            project_lock,
             host,
             record_factory: yeban_app::record_device::default_input_factory(),
             record_path: yeban_app::record_wav::default_record_path(),
@@ -6242,6 +6353,10 @@ impl App {
     /// 音符实际触发的新样本收进归档、刷新 `embedded_samples` 表与资产池，再走
     /// **唯一**的归档写入口 [`yeban_app::save::save_archive_file`]。
     ///
+    /// 会话持锁打开同一路径时用已持有的守卫写
+    /// （[`yeban_app::save::save_archive_file_with_lock`]），跳过重复取锁；
+    /// 另存 / 首次保存走瞬时锁入口，成功后接管新路径的会话锁。
+    ///
     /// # Errors
     /// 内嵌收集失败（SFZ 不可读 / 非法 UTF-8 / 解析失败）或写盘失败时返回错误文本。
     pub fn save_to(&mut self, path: &Path) -> Result<String, String> {
@@ -6256,8 +6371,21 @@ impl App {
             prepare_archive_for_save(project, source_path, self.archive.as_ref())?;
         let mut archive = archive_with_embeds;
         archive.history_dag = yeban_model::commit::encode_history_dag(&self.port.graph());
-        yeban_app::save::save_archive_file(&archive, path)
-            .map_err(|error| format!("保存失败：{error}"))?;
+        // 会话持锁打开同一路径：用已持有的守卫写，跳过重复取锁（`flock` 按 fd 仲裁，
+        // 同进程另一个 fd 也冲突，重复取锁会把自己的保存拒掉）。
+        // 另存 / 首次保存：走瞬时锁的常规入口，写盘成功后再接管新路径的会话锁。
+        let held_guard = self
+            .project_lock
+            .as_ref()
+            .filter(|guard| guard.project_path() == path);
+        if let Some(guard) = held_guard {
+            yeban_app::save::save_archive_file_with_lock(&archive, path, guard)
+                .map_err(|error| format!("保存失败：{error}"))?;
+        } else {
+            yeban_app::save::save_archive_file(&archive, path)
+                .map_err(|error| format!("保存失败：{error}"))?;
+            self.take_over_session_lock(path);
+        }
         // 落盘成功后再换内存里的归档：失败时保留旧池，下一次保存仍可复用。
         self.project.embedded_samples = archive.project.embedded_samples.clone();
         // 引擎宿主的字节来源也换成刚写出的资产池：保存后再重载引擎时，
@@ -6279,6 +6407,20 @@ impl App {
             format!("；{missing_samples} 个样本缺失，未内嵌")
         };
         Ok(format!("已保存 {}{missing}", path.display()))
+    }
+
+    /// 写盘成功后接管目标路径的 `.yeban.lock` 会话锁（`:w <新路径>` / 首次保存）。
+    ///
+    /// 旧守卫（另一条路径）先放掉；接管失败不撤回已成功的保存，只响亮记一笔——
+    /// 本次会话不持锁，后续保存仍受 `save_archive_file` 的瞬时锁保护。
+    fn take_over_session_lock(&mut self, path: &Path) {
+        self.project_lock = None;
+        match Self::acquire_session_lock(path) {
+            Ok(guard) => self.project_lock = Some(guard),
+            Err(error) => self.log_line(format!(
+                "保存成功，但会话锁接管失败：{error}（本次会话不持有 .yeban.lock；再次保存时若被占用将被拒绝）"
+            )),
+        }
     }
 
     /// 把归档资产池重新装进引擎宿主的字节来源（导入新材料后必须走一次，
@@ -8255,12 +8397,7 @@ impl App {
                 } else if self.dirty && !force {
                     self.log_line(format!("有未保存修改：先 :w 保存，或 :open! {rest} 强开"));
                 } else {
-                    match Self::open_file(Path::new(rest)) {
-                        Ok(next) => {
-                            *self = next;
-                        }
-                        Err(error) => self.log_line(error),
-                    }
+                    self.open_and_replace(Path::new(rest));
                 }
             }
             "demo" | "demo!" => {
@@ -8308,10 +8445,7 @@ impl App {
                                     "有未保存修改：先 :w 保存，或 :sessions open! {n} 强开"
                                 ));
                             } else {
-                                match Self::open_file(&path) {
-                                    Ok(next) => *self = next,
-                                    Err(error) => self.log_line(error),
-                                }
+                                self.open_and_replace(&path);
                             }
                         }
                     }
@@ -8454,6 +8588,9 @@ mod tests {
 
         let mut writer = App::with_demo().expect("demo app");
         writer.save_to(&saved_path).expect("save demo");
+        // 保存后写会话持有该工程的会话锁（T-FIX-2004550）：先放掉，否则
+        // 下面 `:open` 会被写会话自己的锁挡住。
+        drop(writer);
 
         let mut app = App::with_demo().expect("demo app");
         assert!(!app.dirty);
@@ -8845,6 +8982,9 @@ mod tests {
 
         let mut writer = App::with_demo().expect("demo app");
         writer.save_to(&saved).expect("save demo as saved session");
+        // 保存后写会话持有该工程的会话锁（T-FIX-2004550）：先放掉，否则
+        // 下面 `:sessions open` 会被写会话自己的锁挡住。
+        drop(writer);
 
         let mut app = App::with_demo().expect("demo app");
         // 模拟 :sessions 已列出两条，选中第 1 条打开（与既有 :open 同一条落盘路径）。
@@ -8926,6 +9066,9 @@ mod tests {
         let _cleanup = TempCleanup(saved.clone());
         let mut writer = App::with_demo().expect("demo app");
         writer.save_to(&saved).expect("save demo as saved session");
+        // 保存后写会话持有该工程的会话锁（T-FIX-2004550）：先放掉，否则
+        // 下面 `:sessions open!` 会被写会话自己的锁挡住。
+        drop(writer);
 
         // `:sessions open! 1` 强开脏工程。
         let mut app = App::with_demo().expect("demo app");
@@ -8934,6 +9077,9 @@ mod tests {
         app.execute_command("sessions open! 1");
         assert_eq!(app.project_path.as_deref(), Some(saved.as_path()));
         assert!(!app.dirty, "forced open loads a clean session");
+        // 第一个会话仍持有该工程的会话锁（T-FIX-2004550）：先放掉，否则
+        // 下面第二个会话打开同一工程会被锁挡住（这是锁的本意，不是失败）。
+        drop(app);
 
         // `:sessions! open 1` 同样强开。
         let mut app = App::with_demo().expect("demo app");
@@ -8942,6 +9088,7 @@ mod tests {
         app.execute_command("sessions! open 1");
         assert_eq!(app.project_path.as_deref(), Some(saved.as_path()));
         assert!(!app.dirty, "sessions! verb also forces open");
+        drop(app);
 
         // 不带 `!` 时脏检查仍拦住，不打开。
         let mut app = App::with_demo().expect("demo app");
@@ -8974,6 +9121,9 @@ mod tests {
 
         let mut writer = App::with_demo().expect("demo app");
         writer.save_to(&saved).expect("save demo as temp project");
+        // 保存后写会话持有该工程的会话锁（T-FIX-2004550）：先放掉，否则
+        // 下面 `open_file` 会被写会话自己的锁挡住。
+        drop(writer);
         // macOS 上 temp_dir() 是 /var 符号链接；最近清单按 canonicalize 后的路径记身份。
         let saved_canonical = std::fs::canonicalize(&saved).unwrap_or_else(|_| saved.clone());
 
@@ -8999,6 +9149,309 @@ mod tests {
             app.log.iter().any(|line| line.contains(stem)),
             ":sessions must list the opened project, log: {:?}",
             app.log
+        );
+    }
+
+    /// T-FIX-2004550：锁被占用时 `App::open_file` 拒绝打开、响亮点名占用方，
+    /// 工程文件一个字节都不动。
+    #[test]
+    fn open_file_refuses_a_locked_project_and_names_the_holder() {
+        use std::fs;
+        use yeban_app::project_lock::lock::{LockMode, acquire};
+
+        let _settings = TempSettings::new();
+        let dir = std::env::temp_dir().join(format!("yeban-tui-lock-open-{}", std::process::id()));
+        let _cleanup = TempDirCleanup(dir.clone());
+        fs::create_dir_all(&dir).expect("建临时目录");
+        let saved = dir.join("locked.yeban");
+
+        let mut writer = App::with_demo().expect("demo app");
+        writer.save_to(&saved).expect("save demo as temp project");
+        drop(writer);
+
+        // 另一持有者（模拟 GUI / MCP 会话）先取走排他写锁。
+        let holder = acquire(&saved, LockMode::ExclusiveWrite).expect("取锁");
+        let before = fs::read(&saved).expect("读回");
+
+        // App 没有实现 Debug，Result<App, _>::expect_err 要求 App: Debug，
+        // 因此用 match 取错误（与 expect_err 同义）。
+        let error = match App::open_file(&saved) {
+            Ok(_) => panic!("被占用的工程必须拒绝打开"),
+            Err(error) => error,
+        };
+        assert!(
+            error.contains(".yeban.lock") && error.contains(&format!("pid={}", std::process::id())),
+            "拒绝必须点名锁文件与占用方，实得 {error}"
+        );
+        assert_eq!(
+            fs::read(&saved).expect("读回"),
+            before,
+            "拒绝打开不得改写工程"
+        );
+        drop(holder);
+    }
+
+    /// T-FIX-2004550：打开成功后会话一直持有 `.yeban.lock`（别的写者拿不到锁、
+    /// `save_archive_file` 也被拒），会话结束（`Drop`）后锁才释放。
+    #[test]
+    fn open_file_holds_the_session_lock_until_the_app_drops() {
+        use std::fs;
+        use yeban_app::project_lock::lock::{LockError, LockMode, acquire, lock_path};
+
+        let _settings = TempSettings::new();
+        let dir = std::env::temp_dir().join(format!("yeban-tui-lock-hold-{}", std::process::id()));
+        let _cleanup = TempDirCleanup(dir.clone());
+        fs::create_dir_all(&dir).expect("建临时目录");
+        let saved = dir.join("held.yeban");
+
+        let mut writer = App::with_demo().expect("demo app");
+        writer.save_to(&saved).expect("save demo as temp project");
+        drop(writer);
+
+        let app = App::open_file(&saved).expect("open temp project");
+        assert!(
+            matches!(
+                acquire(&saved, LockMode::ExclusiveWrite),
+                Err(LockError::WouldBlock { .. })
+            ),
+            "会话存活期间别的写者必须拿不到锁"
+        );
+        // GUI 保存入口同样被会话锁挡住（同一把锁）。
+        let archive = app.archive.as_ref().expect("打开的工程必须有归档");
+        let error = yeban_app::save::save_archive_file(archive, &saved)
+            .expect_err("会话持锁期间别的保存入口必须被拒");
+        assert!(
+            matches!(error, yeban_app::save::SaveError::Locked(_)),
+            "必须是 Locked，实得 {error}"
+        );
+
+        drop(app);
+        assert!(
+            acquire(&saved, LockMode::ExclusiveWrite).is_ok(),
+            "会话结束锁必须释放"
+        );
+        assert!(
+            !lock_path(&saved).exists(),
+            "排他持有者结束时必须删掉锁文件（无残留）"
+        );
+    }
+
+    /// T-FIX-2004550：正常打开 → 保存不回退：保存成功且保存后会话仍持锁，
+    /// 工程读回与保存前一致。
+    #[test]
+    fn save_after_open_round_trips_under_the_session_lock() {
+        use std::fs;
+        use yeban_app::project_lock::lock::{LockError, LockMode, acquire};
+
+        let _settings = TempSettings::new();
+        let dir = std::env::temp_dir().join(format!("yeban-tui-lock-save-{}", std::process::id()));
+        let _cleanup = TempDirCleanup(dir.clone());
+        fs::create_dir_all(&dir).expect("建临时目录");
+        let saved = dir.join("roundtrip.yeban");
+
+        let mut writer = App::with_demo().expect("demo app");
+        writer.save_to(&saved).expect("save demo as temp project");
+        drop(writer);
+
+        let mut app = App::open_file(&saved).expect("open temp project");
+        let title_before = app.project.title.clone();
+        app.save().expect("保存成功");
+        assert!(
+            matches!(
+                acquire(&saved, LockMode::ExclusiveWrite),
+                Err(LockError::WouldBlock { .. })
+            ),
+            "保存后会话仍须持锁"
+        );
+        let read_back = yeban_app::open::open_project_archive_file(
+            &saved,
+            &yeban_app::open::ProjectOpenOptions::default(),
+        )
+        .expect("读回");
+        assert_eq!(read_back.project.title, title_before);
+    }
+
+    /// T-FIX-2004550：演示会话 `:w <被占用的路径>` 被拒、目标文件不动。
+    #[test]
+    fn save_to_a_locked_path_is_refused_without_touching_the_file() {
+        use std::fs;
+        use yeban_app::project_lock::lock::{LockMode, acquire};
+
+        let dir =
+            std::env::temp_dir().join(format!("yeban-tui-lock-save-refuse-{}", std::process::id()));
+        let _cleanup = TempDirCleanup(dir.clone());
+        fs::create_dir_all(&dir).expect("建临时目录");
+        let saved = dir.join("locked.yeban");
+
+        let mut writer = App::with_demo().expect("demo app");
+        writer.save_to(&saved).expect("save demo as temp project");
+        drop(writer);
+
+        let holder = acquire(&saved, LockMode::ExclusiveWrite).expect("取锁");
+        let before = fs::read(&saved).expect("读回");
+        let mut app = App::with_demo().expect("demo app");
+        let error = app.save_to(&saved).expect_err("被占用的路径必须拒绝保存");
+        assert!(
+            error.contains(".yeban.lock"),
+            "拒绝必须点名锁，实得 {error}"
+        );
+        assert_eq!(
+            fs::read(&saved).expect("读回"),
+            before,
+            "拒绝保存不得改写工程"
+        );
+        drop(holder);
+    }
+
+    /// T-FIX-2004550：演示会话 `:w <新路径>` 成功后接管新路径的会话锁；
+    /// 同路径再保存走已持有的锁，不被自己的会话锁挡住。
+    #[test]
+    fn save_as_to_a_new_path_takes_the_new_session_lock() {
+        use std::fs;
+        use yeban_app::project_lock::lock::{LockError, LockMode, acquire};
+
+        let dir =
+            std::env::temp_dir().join(format!("yeban-tui-lock-save-as-{}", std::process::id()));
+        let _cleanup = TempDirCleanup(dir.clone());
+        fs::create_dir_all(&dir).expect("建临时目录");
+        let path = dir.join("fresh.yeban");
+
+        let mut app = App::with_demo().expect("demo app");
+        app.save_to(&path).expect("首次保存");
+        assert!(
+            matches!(
+                acquire(&path, LockMode::ExclusiveWrite),
+                Err(LockError::WouldBlock { .. })
+            ),
+            "首次保存后会话必须持有新路径的锁"
+        );
+        app.save_to(&path)
+            .expect("同路径再保存不得被自己的会话锁挡住");
+        drop(app);
+        assert!(
+            acquire(&path, LockMode::ExclusiveWrite).is_ok(),
+            "会话结束锁必须释放"
+        );
+    }
+
+    /// T-FIX-2004550：同路径重开（`:open` 同一工程）不被自己的会话锁挡住；
+    /// 重开失败时旧会话的锁失而复得（旧会话继续有效）。
+    #[test]
+    fn reopening_the_same_project_keeps_the_session_lock() {
+        use std::fs;
+        use yeban_app::project_lock::lock::{LockError, LockMode, acquire};
+
+        let _settings = TempSettings::new();
+        let dir =
+            std::env::temp_dir().join(format!("yeban-tui-lock-reopen-{}", std::process::id()));
+        let _cleanup = TempDirCleanup(dir.clone());
+        fs::create_dir_all(&dir).expect("建临时目录");
+        let saved = dir.join("reopen.yeban");
+
+        let mut writer = App::with_demo().expect("demo app");
+        writer.save_to(&saved).expect("save demo as temp project");
+        drop(writer);
+
+        let mut app = App::open_file(&saved).expect("open temp project");
+        app.open_and_replace(&saved);
+        assert_eq!(app.project_path.as_deref(), Some(saved.as_path()));
+        assert!(
+            matches!(
+                acquire(&saved, LockMode::ExclusiveWrite),
+                Err(LockError::WouldBlock { .. })
+            ),
+            "重开后会话仍须持锁"
+        );
+
+        // 破坏盘上文件后重开失败：旧会话继续有效且锁还在。
+        fs::write(&saved, b"not a yeban container").expect("写坏文件");
+        app.open_and_replace(&saved);
+        assert!(
+            app.log.last().is_some_and(|line| line.contains("打开失败")),
+            "重开失败必须记日志，实得 {:?}",
+            app.log
+        );
+        assert_eq!(
+            app.project_path.as_deref(),
+            Some(saved.as_path()),
+            "重开失败旧会话不得丢"
+        );
+        assert!(
+            matches!(
+                acquire(&saved, LockMode::ExclusiveWrite),
+                Err(LockError::WouldBlock { .. })
+            ),
+            "重开失败后旧会话的锁必须还在"
+        );
+    }
+
+    /// 新基线补臂（上游 T-FIX-1482 加了 `Action::NewProject`，Ctrl+N 新建空白
+    /// 工程；不补则 `dispatch_gui_action` 的 match 在新基线编不过 E0004）：
+    /// TUI 等价物是 `:new` 空白会话（脏时守卫拦住，与 `:new` 同一口径）。
+    #[test]
+    fn new_project_starts_a_blank_session() {
+        let mut app = App::with_demo().expect("demo app");
+        app.dispatch_gui_action(Action::NewProject);
+        assert!(!app.dirty, "新建空白工程后应为干净会话");
+        assert!(app.project_path.is_none(), "空白工程尚未落盘");
+        assert!(
+            app.log.iter().any(|line| line.contains("已新建空白工程")),
+            "应记新建回执，实得 {:?}",
+            app.log
+        );
+
+        // 脏会话：守卫拦住，不替换。
+        let mut app = App::with_demo().expect("demo app");
+        app.dirty = true;
+        app.dispatch_gui_action(Action::NewProject);
+        assert!(app.dirty, "脏会话不得被 Ctrl+N 丢弃");
+        assert!(
+            app.log.iter().any(|line| line.contains(":new!")),
+            "脏拦截应指向 :new! 强开，实得 {:?}",
+            app.log
+        );
+    }
+
+    /// 新基线补臂（上游 T-FIX-1164 加了 `Action::OpenCommandPalette`，
+    /// 不补则 `dispatch_gui_action` 的 match 在新基线编不过 E0004）：
+    /// Cmd/Ctrl+K 在 TUI 进入 `:` 命令行（与 `ViOutcome::EnterCommand`
+    /// 同一落点），并清空旧输入。
+    #[test]
+    fn open_command_palette_enters_command_mode() {
+        let mut app = App::with_demo().expect("demo app");
+        assert_eq!(app.mode, Mode::Normal);
+        app.cmdline.push_str("stale");
+        app.dispatch_gui_action(Action::OpenCommandPalette);
+        assert_eq!(app.mode, Mode::Command);
+        assert!(app.cmdline.is_empty(), "进入命令行时应清空旧输入");
+    }
+
+    /// T-FIX-2004550：模板打开是只读副本（`project_path = None`），不取模板
+    /// 文件的会话锁 —— 模板文件永远不会被后续 `:w` 回写，锁它没有意义。
+    #[test]
+    fn template_open_does_not_take_the_template_lock() {
+        use std::fs;
+        use yeban_app::project_lock::lock::{LockMode, acquire};
+
+        let dir =
+            std::env::temp_dir().join(format!("yeban-tui-lock-template-{}", std::process::id()));
+        let _cleanup = TempDirCleanup(dir.clone());
+        fs::create_dir_all(&dir).expect("建临时目录");
+        let template = dir.join("template.yeban");
+
+        let mut writer = App::with_demo().expect("demo app");
+        writer.save_to(&template).expect("save demo as template");
+        drop(writer);
+
+        // 模板文件被别人锁着，模板打开仍成功（只读副本）。
+        let holder = acquire(&template, LockMode::ExclusiveWrite).expect("取锁");
+        let app = App::template_session(&template).expect("模板打开不得被模板锁挡住");
+        assert_eq!(app.project_path, None);
+        drop(holder);
+        // 会话没取锁：锁文件随后可被别人正常取到。
+        assert!(
+            acquire(&template, LockMode::ExclusiveWrite).is_ok(),
+            "模板会话不得持有模板锁"
         );
     }
 
