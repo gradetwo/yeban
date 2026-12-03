@@ -19,13 +19,14 @@
 //! | :--- | :--- |
 //! | ①（夹具前提） | 至少两条摆放、⛔ 没有音符选区、`clip-widths` 与 `clip-ulids` 同长且都 `> 0`、每条时长都够缩一档 |
 //! | ②（写权威 ＋ 带读数） | `Shift+→` ⇒ 只有那条摆放 `duration_ticks` **+一个网格**（另一条**逐字段**不变）、`start_tick`/`muted`/`loop_config` 一位不动、片段池字节不变、提交 **+1**、选中态**留下**、`clip-widths` 那一格变大 |
-//! | ③（画得出来 ＋ 可逆） | 变宽的改变像素**全部**落在 `clip-{A}` **自身**前后两态的并集内（包头 `clip-{A}-header` ∪ 拖动面 `clip-{A}-body`；内 `> 0` / 外 `== 0`，非零时打印差异包围盒与前三个像素的颜色）；`Shift+←` 延回原值 ⇒ 帧与基准**逐字节相同** |
+//! | ③（画得出来 ＋ 可逆） | 变宽的改变像素落在 `clip-{A}` **自身**前后两态的并集内（包头 `clip-{A}-header` ∪ 拖动面 `clip-{A}-body`；内 `> 0`），框外只许检查器读数那一个数字字形（T-FIX-1489：延长后读数从 4.0 拍跟到 4.2 拍，包围盒 ≤ 8×12 px 且在检查器列；非零时打印差异包围盒与前三个像素的颜色）；`Shift+←` 延回原值 ⇒ 帧与基准**逐字节相同** |
 //! | ④（优先级与边界） | 音符与剪辑**同时**有选中态 ⇒ 只动**音符**、剪辑一位不动；音符已经卡在 1 tick 下限 ⇒ **不消费、0 提交**、⛔ 不跨界去改剪辑（"分派看选区，不看结果"） |
 //! | ⑤（视图门控） | Session 视图里同一份选中态**不消费、0 提交、工程不变**；回编曲视图立刻生效 |
 //! | ⑥（解析不到 ⇒ 不消费） | 陈旧 / 非法 / 空 三种选中态都 `consumed == false`、0 提交、⛔ 不动选中态 |
 //! | ⑦（一步撤销 ＋ redo） | `Undo` 将工程逐字节放回（载荷带 `old_duration_ticks`），`Redo` 再裁过去 |
 //! | ⑧（纯函数 ＋ 源码纪律） | `clip_duration_ops_for` 逐字段对账（放大 / 缩回 / 下限 / 零增量 / 非法身份）；`host.rs` 里 `Op::SetClipPlacementDuration` 的构造点**恰好一处** |
 //! | ⑨（投影层） | 改一条摆放的时长 ⇒ `clip_widths()` 与 `clip_ulids()` 同源同序、只有那一格变宽 |
+//! | ⑩（检查器刷新，T-FIX-1489） | 选中后 `Shift+→` 延长 ⇒ `region_detail` 从 `Lead · 第 1 小节 · 4.0 拍` 跟到 `Lead · 第 1 小节 · 5.0 拍`（提交走 `refresh_undo_window` 漏斗重填卡片；T-FIX-2004311 后读数带所属轨名前缀）；拍号换算与源码纪律见 `host.rs` 内单测 |
 //!
 //! ## 为什么这一票在 `.slint` 侧**零改动**（也是它⛔ 不触发基准重录的理由）
 //!
@@ -279,6 +280,42 @@ fn diff_split(before: &Rgb8Image, after: &Rgb8Image, rect: Rect) -> (u64, u64) {
         }
     }
     (inside, outside)
+}
+
+/// `rect` **外**差异像素的包围盒 `(最小 x, 最小 y, 最大 x, 最大 y)`（闭区间）；
+/// 框外一个差异像素都没有 ⇒ `None`。与 [`outside_forensics`] 同一趟循环、同一口径，
+/// 只是把包围盒当数据还回来（断言能对"差异落在哪"提要求，而不只是数个数）。
+fn diff_outside_bbox(
+    before: &Rgb8Image,
+    after: &Rgb8Image,
+    rect: Rect,
+) -> Option<(u32, u32, u32, u32)> {
+    assert_eq!(
+        (before.width(), before.height()),
+        (after.width(), after.height()),
+        "两帧必须同尺寸"
+    );
+    let (x0, y0) = (i64::from(rect.x), i64::from(rect.y));
+    let (x1, y1) = (i64::from(rect.right()), i64::from(rect.bottom()));
+    let mut bbox: Option<(u32, u32, u32, u32)> = None;
+    for y in 0..before.height() {
+        for x in 0..before.width() {
+            if before.pixel(x, y) != after.pixel(x, y) {
+                let in_rect = i64::from(x) >= x0
+                    && i64::from(x) < x1
+                    && i64::from(y) >= y0
+                    && i64::from(y) < y1;
+                if in_rect {
+                    continue;
+                }
+                bbox = Some(match bbox {
+                    None => (x, y, x, y),
+                    Some((bx0, by0, bx1, by1)) => (bx0.min(x), by0.min(y), bx1.max(x), by1.max(y)),
+                });
+            }
+        }
+    }
+    bbox
 }
 
 /// `rect` **外**那些差异像素的取证摘要：数量 + 差异包围盒 + 前 3 个像素的两种颜色。
@@ -599,7 +636,8 @@ fn shift_left_shortens_the_selected_placement_by_the_same_grid() {
     ));
 }
 
-/// ③ **画得出来 ＋ 可逆**：变宽只发生在这条剪辑**自己的几何**里，延回原值后帧与基准**逐字节相同**。
+/// ③ **画得出来 ＋ 可逆**：变宽只发生在这条剪辑**自己的几何**里（＋检查器里那一行
+/// 跟着工程走的读数，T-FIX-1489），延回原值后帧与基准**逐字节相同**。
 ///
 /// 区域 = 前后两态的 `clip-{ulid}-header` ∪ `clip-{ulid}-body`（外扩 2px）。两件事都必须写下来，
 /// 因为它们各是一次真实红过：
@@ -634,6 +672,14 @@ fn the_resize_is_drawn_within_the_clips_own_bounds_and_leaves_no_trace() {
     let baseline = plane.capture().expect("Tier-1 截图");
 
     assert!(press_shift_right(&window), "夹具前提：这一键必须被消费");
+    // ⭐ T-FIX-1489：这一键同时让检查器那行读数跟进（3840 → 4080 tick = 4.25 拍 ⇒
+    // `"{:.1}"` 印成 4.2 拍）—— 那是本次修掉的缺陷本身，不是"留痕"。
+    // （T-FIX-2004311 后读数带所属轨名前缀，夹具 A 在 Lead 轨上。）
+    assert_eq!(
+        window.get_region_detail().as_str(),
+        "Lead · 第 1 小节 · 4.2 拍",
+        "延长一档后检查器必须跟着新工程重填"
+    );
     let body_after = element_bounds(&mut plane, 12, &body_id);
     let header_after = element_bounds(&mut plane, 13, &header_id);
     assert!(
@@ -652,10 +698,32 @@ fn the_resize_is_drawn_within_the_clips_own_bounds_and_leaves_no_trace() {
     } else {
         String::new()
     };
-    assert_eq!(
-        outside, 0,
-        "裁剪态的改变像素必须全部落在 `clip-{a}` 自己前后两态（包头＋拖动面）的并集内（{area:?}）：{forensics}"
-    );
+    // ⭐ T-FIX-1489：框外允许**且仅允许**检查器那一行读数的字形变化 ——
+    // "4.0" → "4.2" 只有一个数字字形在变（9px 等宽字一个字形格约 6×9 px），
+    // 且它住在卷帘左边的检查器列里（x 在剪辑体左缘之前）。框外差异包围盒必须
+    // 同时满足这三条（单字形大小 ＋ 检查器列 ＋ 上面那句读数逐字断言），卷帘区
+    // 与其它地方一个 stray 像素也不许有 —— 这句仍然是"裁剪不留痕"的原意，
+    // 只是把"检查器本来就该跟着变"这一项从"留痕"里摘出来（修前它不变正是缺陷）。
+    let outside_bbox = diff_outside_bbox(&baseline, &resized, area);
+    match outside_bbox {
+        None => {
+            assert_eq!(
+                outside, 0,
+                "框外无差异像素时计数必须为 0（与包围盒一致）: {forensics}"
+            );
+        }
+        Some((bx0, by0, bx1, by1)) => {
+            assert!(
+                bx1 - bx0 <= 8 && by1 - by0 <= 12,
+                "框外差异必须是一个数字字形（≤ 8×12 px），实测包围盒 {outside_bbox:?}：{forensics}"
+            );
+            assert!(
+                i64::from(bx1) < i64::from(body_before.x),
+                "框外差异必须在检查器列（x < 剪辑体左缘 {}），实测包围盒 {outside_bbox:?}：{forensics}",
+                body_before.x
+            );
+        }
+    }
 
     // ---- `Shift+←` 延回原值 ⇒ 与基准帧逐字节相同（不留痕）----
     assert!(
@@ -680,7 +748,7 @@ fn the_resize_is_drawn_within_the_clips_own_bounds_and_leaves_no_trace() {
     );
 
     report_line(&format!(
-        "[clip-duration] `{a}` 变宽：自身并集 {area:?}（包头 ∪ 拖动面 × 前后两态）内 {inside} 个差异像素 / 外 0；\
+        "[clip-duration] `{a}` 变宽：自身并集 {area:?}（包头 ∪ 拖动面 × 前后两态）内 {inside} 个差异像素 / 外 {outside}（仅检查器读数字形，包围盒 {outside_bbox:?}）；\
          延回原值后帧与基准逐字节相同"
     ));
 }
@@ -1143,4 +1211,40 @@ fn the_projection_orders_the_width_column_by_the_same_identity_as_the_paint_list
         "[clip-duration] {} 条剪辑逐条验证：`clip_widths()` 与 `clip_ulids()` 同序同长、改一条只宽那一格",
         ulids.len()
     ));
+}
+
+/// T-FIX-1489 ⑩（刷新路径）：选中后裁剪延长，检查器「片段级」组读数必须跟着
+/// 新工程重填。修前 `fill_region_card` 只在选中回调里调一次，延长后卡片还
+/// 显示旧的 4.0 拍；修后提交走 `refresh_undo_window` 漏斗重填。
+/// （T-FIX-2004311 后读数带所属轨名前缀，夹具 A 在 Lead 轨上。）
+#[test]
+fn region_card_refreshes_after_clip_extension() {
+    let (window, port, _plane) = assemble();
+    let painted = clip_ulids(&window);
+    let a = painted[0].clone();
+    select_clip(&window, &a);
+    assert_eq!(
+        window.get_region_detail().as_str(),
+        "Lead · 第 1 小节 · 4.0 拍",
+        "选中时卡片按当前工程填（夹具：起点 0、时长 3840 tick、4/4）"
+    );
+    for _ in 0..4 {
+        assert!(
+            press_shift_right(&window),
+            "Shift+→ 必须被消费（选中态留下，可连按）"
+        );
+    }
+    let project_after = port.project();
+    let a_after = placement_by_ulid(&project_after, &a).expect("A 还在（裁剪≠删除）");
+    assert_eq!(
+        a_after.duration_ticks,
+        3840 + 4 * GRID_EXPECTED,
+        "四档共 +960 tick（每档 {GRID_EXPECTED}）"
+    );
+    assert_eq!(
+        window.get_region_detail().as_str(),
+        "Lead · 第 1 小节 · 5.0 拍",
+        "延长后检查器必须跟着新工程重填（T-FIX-1489）；旧读数 4.0 拍是修掉的缺陷"
+    );
+    assert!(window.get_has_region(), "卡片仍在（裁剪≠删除，不清空）");
 }
