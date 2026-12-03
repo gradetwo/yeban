@@ -626,8 +626,11 @@ pub fn build_with_clock(
 }
 
 /// 建工程响应的 `data.seed` 载荷（**从文档里数出来的**读数，不是回抄参数）。
-#[must_use]
-pub fn seed_summary(created: &CreatedProject) -> Value {
+///
+/// # Errors
+///
+/// Returns a fault if a seed track or the clip referenced by its placement is missing.
+pub fn seed_summary(created: &CreatedProject) -> Result<Value, Fault> {
     let notes = created
         .project
         .clip_pool
@@ -644,7 +647,7 @@ pub fn seed_summary(created: &CreatedProject) -> Value {
     // T-FIX-2003912：默认种子音符会真的混进首小节参与渲染，但旧回执只报
     // `noteCount` 等计数，调用方无从得知首小节旋律来源。这里**从文档**读出
     // 种子音高并升序回显（与 `noteCount` 同源，不回抄实参）：缺省
-    // C4 D4 E4 G4 ⇒ [60, 62, 64, 67]；显式 `notes: []` 建空片段 ⇒ []。
+    // C4 D4 E4 G4 ⇒ [60, 62, 64, 67]；显式 `notes: []` 不建片段 ⇒ []。
     let mut seed_pitches: Vec<u8> = created
         .project
         .clip_pool
@@ -653,7 +656,44 @@ pub fn seed_summary(created: &CreatedProject) -> Value {
         .flat_map(|notes| notes.values().map(|note| note.pitch))
         .collect();
     seed_pitches.sort_unstable();
-    serde_json::json!({
+    // MCP-TOOL-001 / T-FIX-2004870: expose the identities in creation order.
+    let mut seed_tracks = Vec::with_capacity(created.seed_track_ids.len());
+    let mut seed_clips = Vec::new();
+    for track_id in &created.seed_track_ids {
+        let track = created.project.tracks.get(track_id).ok_or_else(|| {
+            Fault::domain(
+                ErrorCode::TrackNotFound,
+                format!("新建工程的回执找不到种子轨 {track_id}"),
+            )
+        })?;
+        let track_id = track_id.to_canonical_string();
+        seed_tracks.push(serde_json::json!({
+            "trackId": track_id,
+            "name": track.name,
+        }));
+        for placement in track.clips.values() {
+            let clip = created
+                .project
+                .clip_pool
+                .get(&placement.clip_id)
+                .ok_or_else(|| {
+                    Fault::domain(
+                        ErrorCode::ClipNotFound,
+                        format!("新建工程的种子摆放引用了不存在的片段 {}", placement.clip_id),
+                    )
+                })?;
+            seed_clips.push(serde_json::json!({
+                "placementId": placement.id.to_canonical_string(),
+                "clipId": placement.clip_id.to_canonical_string(),
+                "trackId": track_id,
+                "name": clip.name,
+                "startTick": placement.start_tick,
+                "durationTicks": placement.duration_ticks,
+                "noteCount": clip.content.notes().map_or(0, BTreeMap::len),
+            }));
+        }
+    }
+    Ok(serde_json::json!({
         // ⭐ T-FIX-1157：0 轨是"只有主总线"的空工程，模板名如实说；
         // 非 0 轨沿用既有字面（它本来就只描述"主总线 + 一条 MIDI 轨"的缺省形）。
         "template": if created
@@ -672,6 +712,8 @@ pub fn seed_summary(created: &CreatedProject) -> Value {
             .iter()
             .map(|id| id.to_canonical_string())
             .collect::<Vec<_>>(),
+        "seedTracks": seed_tracks,
+        "seedClips": seed_clips,
         "masterBusInRoutingGraph": created
             .project
             .routing_graph
@@ -689,7 +731,7 @@ pub fn seed_summary(created: &CreatedProject) -> Value {
         "clipPoolCount": created.project.clip_pool.len(),
         "noteCount": notes,
         // T-FIX-2003912：种子音高回显（升序、从文档读，缺省 = [60,62,64,67]）。
-        // 与 `noteCount` 逐项对应：`seedNotes.len() == noteCount`，空片段为 []。
+        // 与 `noteCount` 逐项对应：`seedNotes.len() == noteCount`，无音符为 []。
         "seedNotes": seed_pitches,
         "placementCount": placements,
         // 拍号与"一小节多少 tick"：两者都**从文档读**（不是回抄实参），
@@ -702,7 +744,7 @@ pub fn seed_summary(created: &CreatedProject) -> Value {
         "opKinds": created.ops.iter().map(Op::name).collect::<Vec<_>>(),
         "renderReady": notes > 0,
         "specId": SPEC_ID,
-    })
+    }))
 }
 
 /// `INVALID_PARAMETER_RANGE` 的简写（`ADR-0001` D25 的 20 值联集里的既有码）。
@@ -893,7 +935,7 @@ mod tests {
             "空 seed 的内容批次不得含 AddClip/AddClipPlacement: {:?}",
             created.ops.iter().map(Op::name).collect::<Vec<_>>()
         );
-        let summary = seed_summary(&created);
+        let summary = seed_summary(&created).expect("seed receipt");
         assert_eq!(summary["clipPoolCount"], 0, "{summary}");
         assert_eq!(summary["placementCount"], 0, "{summary}");
         assert_eq!(summary["noteCount"], 0, "{summary}");
@@ -991,9 +1033,33 @@ mod tests {
     }
 
     #[test]
+    fn seed_summary_rejects_missing_seed_entities() {
+        let mut missing_track = build(&CreateConfig::default(), &path()).expect("create project");
+        missing_track
+            .project
+            .tracks
+            .remove(&missing_track.seed_track_ids[0]);
+        assert_eq!(
+            seed_summary(&missing_track)
+                .expect_err("missing seed track")
+                .domain_code(),
+            Some(ErrorCode::TrackNotFound),
+        );
+
+        let mut missing_clip = build(&CreateConfig::default(), &path()).expect("create project");
+        missing_clip.project.clip_pool.clear();
+        assert_eq!(
+            seed_summary(&missing_clip)
+                .expect_err("missing seed clip")
+                .domain_code(),
+            Some(ErrorCode::ClipNotFound),
+        );
+    }
+
+    #[test]
     fn seed_summary_reports_the_document_not_the_request() {
         let created = build(&CreateConfig::default(), &path()).expect("建工程");
-        let summary = seed_summary(&created);
+        let summary = seed_summary(&created).expect("seed receipt");
         assert_eq!(summary["masterBusInRoutingGraph"], Value::Bool(true));
         assert_eq!(
             summary["masterBusTrackId"],
@@ -1068,7 +1134,7 @@ mod tests {
             })
             .collect();
         assert_eq!(durations, vec![bar], "种子摆放必须正好一小节");
-        let summary = seed_summary(&created);
+        let summary = seed_summary(&created).expect("seed receipt");
         assert_eq!(
             summary["timeSignature"],
             serde_json::json!({"numerator": 3, "denominator": 4})
@@ -1096,7 +1162,7 @@ mod tests {
         )
         .expect("建工程");
         assert_eq!(
-            seed_summary(&created)["timeSignature"],
+            seed_summary(&created).expect("seed receipt")["timeSignature"],
             object,
             "query 投影必须回读同一个对象形状"
         );
@@ -1231,8 +1297,10 @@ mod tests {
         );
         assert!(project.routing_graph.edges.is_empty(), "没有声部连接");
         project.validate().expect("空工程必须自校验通过");
-        let summary = seed_summary(&created);
+        let summary = seed_summary(&created).expect("seed receipt");
         assert_eq!(summary["trackCount"], serde_json::json!(0));
+        assert_eq!(summary["seedTracks"], serde_json::json!([]));
+        assert_eq!(summary["seedClips"], serde_json::json!([]));
         assert_eq!(summary["clipPoolCount"], serde_json::json!(0));
         assert_eq!(summary["placementCount"], serde_json::json!(0));
         assert_eq!(summary["noteCount"], serde_json::json!(0));
@@ -1266,7 +1334,7 @@ mod tests {
         );
         let placements: usize = project.tracks.values().map(|track| track.clips.len()).sum();
         assert_eq!(placements, 1, "一小节摆放");
-        let summary = seed_summary(&created);
+        let summary = seed_summary(&created).expect("seed receipt");
         assert_eq!(summary["trackCount"], serde_json::json!(1));
         assert_eq!(summary["renderReady"], Value::Bool(true));
     }

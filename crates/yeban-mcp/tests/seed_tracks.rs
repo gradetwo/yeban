@@ -58,7 +58,7 @@ fn t1425_track_count_three_seeds_every_track_and_counts_exclude_master() {
         &auth,
         &path,
         json!({
-            "trackCount": 3, "clipName": "Seed", "notes": [],
+            "trackCount": 3, "clipName": "Seed", "notes": [{"pitch": 60, "durationTicks": 960}],
         }),
     );
 
@@ -74,8 +74,29 @@ fn t1425_track_count_three_seeds_every_track_and_counts_exclude_master() {
         created["data"]["seed"]
     );
 
+    let seed = &created["data"]["seed"];
+    let names = seed["seedTracks"].as_array().expect("seed tracks");
+    let placements = seed["seedClips"].as_array().expect("seed clips");
+    assert_eq!(names.len(), 3);
+    assert_eq!(placements.len(), 3);
+
     let q = query(&mut d, &auth);
     let p = &q["data"]["project"];
+    for (index, (track, clip)) in names.iter().zip(placements).enumerate() {
+        let id = track["trackId"].as_str().expect("track id");
+        let placement_id = clip["placementId"].as_str().expect("placement id");
+        let clip_id = clip["clipId"].as_str().expect("clip id");
+        assert_eq!(track["name"], format!("Track {}", index + 1));
+        assert_eq!(seed["seedTrackIds"][index], id);
+        assert_eq!(clip["trackId"], id);
+        assert_eq!(clip["name"], "Seed");
+        assert_eq!(clip["noteCount"], 1);
+        let persisted = &p["tracks"][id]["clips"][placement_id];
+        assert_eq!(persisted["clip_id"], clip_id);
+        assert_eq!(clip["startTick"], persisted["start_tick"]);
+        assert_eq!(clip["durationTicks"], persisted["duration_ticks"]);
+        assert_eq!(p["clip_pool"][clip_id]["name"], clip["name"]);
+    }
     let tracks = p["tracks"].as_object().expect("tracks");
     let midi: Vec<_> = tracks.values().filter(|t| t["kind"] == "Midi").collect();
     assert_eq!(midi.len(), 3, "3 条 MIDI 轨: {p}");
@@ -106,6 +127,18 @@ fn t1425_default_project_keeps_track_one_and_motif() {
         created["data"]["project"]["trackCount"], 1,
         "缺省 1 条非 Master 轨"
     );
+    let seed = &created["data"]["seed"];
+    assert_eq!(seed["seedTracks"].as_array().expect("seed tracks").len(), 1);
+    let track = &seed["seedTracks"][0];
+    assert_eq!(track["name"], "Track 1");
+    assert_eq!(track["trackId"], seed["seedTrackIds"][0]);
+    assert_eq!(seed["seedClips"].as_array().expect("seed clips").len(), 1);
+    let clip = &seed["seedClips"][0];
+    assert_eq!(clip["trackId"], track["trackId"]);
+    assert_eq!(clip["name"], "Motif");
+    assert_eq!(clip["noteCount"], 4);
+    assert_eq!(clip["startTick"], 0);
+    assert_eq!(clip["durationTicks"], seed["ticksPerBar"]);
     let q = query(&mut d, &auth);
     let p = &q["data"]["project"];
     let midi: Vec<_> = p["tracks"]
@@ -122,4 +155,23 @@ fn t1425_default_project_keeps_track_one_and_motif() {
     let pool = &p["clip_pool"][cid];
     assert_eq!(pool["name"], "Motif", "缺省种子片段名不变");
     println!("[t1425] default Track 1 + Motif unchanged PASS");
+}
+
+/// T-FIX-2004870 / MCP-TOOL-001: the receipt lists actual seed entities only.
+#[test]
+fn create_receipt_with_explicit_empty_notes_lists_track_without_clip() {
+    let dir = std::env::temp_dir().join(format!("t2004870-empty-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("scratch directory");
+    let path = dir.join("empty.yeban").display().to_string();
+    let (mut d, auth) = dispatcher();
+    let created = create(&mut d, &auth, &path, json!({"notes": []}));
+    let seed = &created["data"]["seed"];
+    assert_eq!(seed["seedTracks"].as_array().expect("seed tracks").len(), 1);
+    assert_eq!(seed["seedTracks"][0]["name"], "Track 1");
+    assert_eq!(seed["seedTracks"][0]["trackId"], seed["seedTrackIds"][0]);
+    assert_eq!(seed["seedClips"], json!([]));
+    assert_eq!(seed["placementCount"], 0);
+    assert_eq!(seed["clipPoolCount"], 0);
+    assert_eq!(seed["noteCount"], 0);
+    assert_eq!(seed["renderReady"], false);
 }

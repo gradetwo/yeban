@@ -4082,7 +4082,7 @@ fn plan_create(
             format!("新建工程的容器写出被拒: {error}"),
         )
     })?;
-    let summary = project_create::seed_summary(&created);
+    let summary = project_create::seed_summary(&created)?;
     let byte_count = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     Ok(Plan::Open(Box::new(OpenRequest {
         path,

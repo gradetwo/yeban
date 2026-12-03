@@ -52,7 +52,7 @@ fn call_any(dispatcher: &mut Dispatcher, name: &str, arguments: Value) -> Value 
 #[test]
 fn default_seed_notes_are_echoed_in_summary() {
     let created = build(&CreateConfig::default(), &path("default")).expect("建工程");
-    let summary = seed_summary(&created);
+    let summary = seed_summary(&created).expect("seed receipt");
     assert_eq!(
         summary["seedNotes"],
         json!([60, 62, 64, 67]),
@@ -66,19 +66,20 @@ fn default_seed_notes_are_echoed_in_summary() {
 }
 
 #[test]
-fn explicit_empty_seed_still_builds_empty_clip_with_empty_echo() {
+fn explicit_empty_seed_has_no_clip_and_empty_echo() {
     let config = CreateConfig {
         notes: vec![],
         ..CreateConfig::default()
     };
     let created = build(&config, &path("empty")).expect("建工程");
-    let summary = seed_summary(&created);
+    let summary = seed_summary(&created).expect("seed receipt");
     assert_eq!(
         summary["seedNotes"],
         json!([]),
         "显式空种子回显必须为空数组: {summary}"
     );
-    assert_eq!(summary["noteCount"], json!(0), "空片段行为不回退");
+    assert_eq!(summary["seedClips"], json!([]));
+    assert_eq!(summary["noteCount"], json!(0));
     assert_eq!(summary["renderReady"], json!(false));
 }
 
