@@ -22,8 +22,10 @@
 //! 读 / 解码必须**慢到能被观测到**：触发 `invoke_open_project()` 返回的那一刻，
 //! 加载必须还在飞（`is_in_flight()` 为真），否则"不在 UI 线程上"这句话无从验证 ——
 //! 夹具太小会直接 FAIL（不是 flaky 红，是响亮的"夹具太小"）。尺寸口径（盒上实测，
-//! 见收据）：10 万音符 + 4×8 MiB 随机资产 + 8 MiB history.dag，容器约 44 MiB，
+//! 见收据）：10 万音符 + 5×8 MiB 随机资产，容器约 44 MiB，
 //! 后台加载约数百毫秒（每次跑都在 stderr 打一行实测耗时）。
+//! ⚠ T-FIX-735 起 history.dag 必须能解码（应用内打开与 `--open` 同口径：非法历史
+//! 响亮拒开）⇒ 夹具历史留空（无保存历史），8 MiB 体量改由第 5 块随机资产补。
 //!
 //! ## 平台与排空（Tier-1 的边界，如实登记）
 //!
@@ -73,11 +75,10 @@ use yeban_ui_test_port::render::Tier1Window;
 /// 撤销会话的"现在"（与 `open_project_ui.rs` 的常量同款：判据不需要墙钟）。
 const NOW_MS: u64 = 1_760_000_000_000;
 
-/// 夹具尺寸：10 万音符；4 块 8 MiB 随机资产；8 MiB history.dag。
+/// 夹具尺寸：10 万音符；5 块 8 MiB 随机资产。
 const NOTE_COUNT: usize = 100_000;
-const ASSET_CHUNKS: usize = 4;
+const ASSET_CHUNKS: usize = 5;
 const ASSET_CHUNK_BYTES: usize = 8 * 1024 * 1024;
-const HISTORY_BYTES: usize = 8 * 1024 * 1024;
 
 /// `YEBAN_SETTINGS_PATH` 是进程级变量，两个判据用 [`ENV_LOCK`] 串行（与
 /// `tests/file_picker_dialogs.rs` 同一条纪律）：排空那一步 `record_recent_project`
@@ -157,12 +158,12 @@ fn random_bytes(len: usize, seed: u64) -> Vec<u8> {
 }
 
 /// 大夹具：一份**真的**落盘的工程容器 —— 很多音符（解码慢）＋ 大块随机资产
-/// （读盘 / 核对慢）＋ 大块 history.dag（容器解码慢）。
+/// （读盘 / 核对慢）。
 ///
 /// 返回 `(容器路径, 文件字节数, 夹具工程指纹)`。
-/// `history.dag` 用随机字节：容器层只按原始字节搬运（不解读、不校验），核对那一步
-/// 解不开的历史**直接跳过**（`open.rs` 的 `collect_asset_references`，`if let Ok`
-/// 口径）⇒ 随机历史不会把打开变失败；它贡献的是读盘 + 解压的体量。
+/// `history.dag` 留空：⭐ T-FIX-735 起应用内打开会解码历史（与 `--open` 同口径），
+/// 随机历史会被响亮拒开；本判据测的是"读盘在后台线程"，不是"非法历史"，体量改由
+/// 第 5 块随机资产补（见上）。
 fn write_large_container(dir: &Path, name: &str) -> (PathBuf, u64, String) {
     let project = yeban_model::samples::project_with_notes(NOTE_COUNT);
     // T-FIX-330：`filled_project` 的音频片段引用运行期合成的 kick ⇒ 严格核对要求
@@ -174,7 +175,7 @@ fn write_large_container(dir: &Path, name: &str) -> (PathBuf, u64, String) {
     }
     let archive = yeban_model::container::ProjectArchive {
         project,
-        history_dag: random_bytes(HISTORY_BYTES, 0xD46),
+        history_dag: Vec::new(),
         proposals: None,
         assets,
         embedded_presets: Vec::new(),

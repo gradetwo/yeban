@@ -137,7 +137,7 @@ fn project_switch_module_paths_follow_the_new_project_dir() {
 
     // 换工程：同一个 `Rc<UndoPort>` 原地换会话；then 生产 `after` 的 `wire_view_callbacks`。
     // 本判据不主动重绑编辑面；生产的 ③-c 仍保留 T-FIX-323 那一跳。
-    port.open_project_session("<判据 new>", new_project.clone(), Vec::new(), NOW_MS)
+    port.open_project_session("<判据 new>", new_project.clone(), Vec::new(), &[], NOW_MS)
         .expect("换会话必须成功");
     host::wire_view_callbacks(ui);
 

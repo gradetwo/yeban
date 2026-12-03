@@ -939,7 +939,7 @@ fn template_round_trip_in_a_live_window_never_writes_back() {
 
     // ---- 3. 把会话换成另一份工程（模拟用户已经在做别的工程） -------------
     let project_c = yeban_model::samples::default_project();
-    undo.open_project_session("setup-c", project_c, Vec::new(), NOW_MS)
+    undo.open_project_session("setup-c", project_c, Vec::new(), &[], NOW_MS)
         .expect("换会话");
     let fingerprint_c = undo.fingerprint().expect("会话 C 指纹");
     assert_ne!(fingerprint_a, fingerprint_c, "夹具：A 与 C 必须是两份工程");

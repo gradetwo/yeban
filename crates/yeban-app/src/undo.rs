@@ -616,10 +616,17 @@ impl UndoPort {
     ///
     /// ## 语义与装配期那一条**逐字相同**
     ///
-    /// 新会话由 [`UndoSession::open`] 建：图谱从**一条根提交**开始，游标与活跃分支都从头
-    /// ⇒ **撤销不可能跨越打开边界**（`ADR-0001` D45 / `MODEL-ISO-001`）。动作日志与
-    /// "最近一次提交来源"一并清空（它们是**会话**运行态，`MODEL-ISO-001` 的三层里不是
-    /// 工程内容）；时光机弹窗的开关也回到关闭（装配期的初值）。
+    /// 新会话由 [`session_from_archive`] 建 —— 与 `--open` 启动装配
+    /// （[`open_undo_session`]）同一条配方：归档带合法 `history.dag` ⇒
+    /// 恢复图谱，游标按 `open_with_graph` 内部的 `align_with` 从（文档，图谱）
+    /// 推导 ⇒ **撤销可以跨越同一份工程保存 → 重开的边界**（T-FIX-735；
+    /// `ADR-0001` D45 的"撤销不可能跨越打开边界"说的是**会话**的边界 ——
+    /// 恢复的是这份工程自己的历史，不是上一份工程的）；空 `history.dag` ⇒
+    /// 图谱从**一条根提交**开始，游标与活跃分支都从头（新建 / 样本 / 旧容器，
+    /// 与修前逐位一致）；非法 `history.dag` ⇒ 如实报错，⛔ 不降级成空历史
+    /// （启动路径同口径）。动作日志与"最近一次提交来源"一并清空（它们是
+    /// **会话**运行态，`MODEL-ISO-001` 的三层里不是工程内容）；时光机弹窗的
+    /// 开关也回到关闭（装配期的初值）。
     ///
     /// ## 为什么**就地换**（而不是让调用方换一个新的 `Rc<UndoPort>`）
     ///
@@ -645,16 +652,24 @@ impl UndoPort {
     ///
     /// # Errors
     ///
-    /// 权威后端在场（原因原文），或新会话的根提交被模型拒绝（[`UndoRefusal`] 原文）。
+    /// 权威后端在场（原因原文）；新会话的根提交被模型拒绝，或 `history.dag`
+    /// 不是合法的 `CommitGraph`（启动路径同口径：「拒绝猜一个空历史」，见
+    /// [`session_from_archive`]）。
     pub fn open_project_session(
         &self,
         label: impl Into<String>,
         project: YebanProjectV1,
         assets: Vec<(AssetHash, Vec<u8>)>,
+        history_dag: &[u8],
         now_ms: u64,
     ) -> Result<(), String> {
-        let session = UndoSession::open(label, "yeban-app", project, now_ms)
-            .map_err(|error| format!("新工程的撤销会话无法初始化: {error}"))?;
+        // ⭐ T-FIX-735：与 `--open` 启动装配同一条配方（[`session_from_archive`]）：
+        // 合法 `history.dag` ⇒ 恢复图谱 + `align_with` 推导游标；空 ⇒ 根提交；
+        // 非法 ⇒ 如实报错（启动路径同口径），⛔ 不降级成空历史。
+        // 工程按值搬进共享句柄（`UndoSession::open` 同款：不复制文档）。
+        let label = label.into();
+        let shared = Rc::new(RefCell::new(project));
+        let session = session_from_archive(&label, shared, history_dag, now_ms)?;
         let mut backend = self.session.borrow_mut();
         #[cfg(feature = "in-process-mcp")]
         if matches!(&*backend, UndoBackend::Authority(_)) {

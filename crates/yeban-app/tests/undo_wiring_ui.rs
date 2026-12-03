@@ -109,7 +109,7 @@ fn a_new_project_open_starts_a_fresh_undo_session() {
 
     let other = filled_project();
     let other_fp = project_fingerprint(&other).expect("新工程指纹");
-    p.open_project_session("<判据:新工程>", other, vec![], NOW + 2)
+    p.open_project_session("<判据:新工程>", other, vec![], &[], NOW + 2)
         .expect("换工程");
     assert_eq!(p.display().commit_count, 1, "新会话只有一条根提交");
     assert_eq!(p.display().undoable, 0, "新会话不能撤到上一个工程");
