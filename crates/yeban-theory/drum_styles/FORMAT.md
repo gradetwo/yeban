@@ -115,7 +115,7 @@ themselves, nothing is silently dropped):
   factory presets do not ship sidechain values before phase 5.
 - Lane-chain parameters are not automatable in v1.
 
-Factory opt-ins: lane chains now ship in 17 of the 24 factory presets
+Factory opt-ins: lane chains now ship in 18 of the 24 factory presets
 (all but edm, techno and kpop). The original three were house (hats 42+46,
 hat EQ), trap (closed hat 42, hat EQ) and lofi (kick 36, darkening EQ);
 the acoustic presets carry per-piece chains matched to their mic
