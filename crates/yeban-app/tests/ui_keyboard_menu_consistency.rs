@@ -142,19 +142,37 @@ fn metronome_menu_shows_its_ctrl_alt_n_hint() {
 /// **判据 ⑤**：`--print-shortcuts` 如实列出界面直达键（控件体检 §2.4）。
 #[test]
 fn printed_shortcuts_list_the_ui_direct_keys() {
-    let c = code_lines(CLI);
-    assert!(c.contains("界面直达键"));
-    // ⭐ ADR-0074 R1 之后，X/E/P/C/Tab/Ctrl+T/Ctrl+Alt+M 由解析表唯一执行，
-    // 不再出现在本段（改由 SHORTCUTS 主表覆盖）；此处只剩纯界面键。
-    for key in ["I", "H", "T", "D", "F3", "F4", "F7 / F8 / F9", "Escape"] {
+    // ⭐ T-FIX-2003219：`--print-shortcuts` 的界面直达键段不再是 `cli.rs` 里的手写
+    // 字符串 —— 它现在由 `UI_SHORTCUTS` 逐行渲染；这里改成对**渲染产物**
+    // `shortcut_lines()` 断言（与 `onboarding_help` 同款：行数对账，不靠源码文本）。
+    // 判据 ⑤ 同样在 `tests/ui_unfixed_list_regression.rs` 里覆盖了
+    // "主表与界面直达键段不重复"，两处判据互相独立。
+    use yeban_app::cli::shortcut_lines;
+    let lines = shortcut_lines();
+    // 「界面直达键」段存在、且六格全在。
+    assert!(
+        lines.iter().any(|l| l.contains("界面直达键")),
+        "--print-shortcuts 必须仍有「界面直达键」段"
+    );
+    for key in ["I", "H", "Q", "T", "D", "F4"] {
         assert!(
-            c.contains(&format!("#   {key}")),
+            lines
+                .iter()
+                .any(|l| l.contains(&format!("{key} →")) || l.contains(&format!("{key}  "))),
             "--print-shortcuts 的界面直达键段漏了 {key}"
+        );
+    }
+    // F3 / F7 / F8 / F9 / Escape 是解析表已登记的键 —— 它们**不在**界面直达键段。
+    // （⭐ ADR-0074 R1 之后，X/E/P/C/Tab/Ctrl+T/Ctrl+Alt+M 同理，由解析表唯一执行。）
+    for key in ["F3", "F7 / F8 / F9", "Escape"] {
+        assert!(
+            !lines.iter().any(|l| l.contains(&format!("#   {key}"))),
+            "解析表已登记的 {key} 不应再在「界面直达键」段单列"
         );
     }
     // T-FIX-377：F3 那一行不再是旧臂的「混音控制台最大化 / 还原」。
     assert!(
-        !c.contains("混音控制台最大化"),
+        !lines.iter().any(|l| l.contains("混音控制台最大化")),
         "--print-shortcuts 不应再把 F3 说成混音控制台最大化"
     );
 }

@@ -282,6 +282,58 @@ pub enum PhysicalKey {
 }
 
 impl PhysicalKey {
+    /// 全部变体，**声明顺序**（`Digit` 用 `Digit(0)` 代表，判据按 `0..=9` 展开
+    /// 覆盖 10 个数字键；`Digit(0)` 本身解析成 `PassThrough`，不进判据）。
+    ///
+    /// ⭐ T-FIX-2003219：`parser_census()` 与判据（`tests/shortcut_coverage.rs`）
+    /// 要"穷举每一个物理键" —— 以前没有这份清单，覆盖面只能靠数 `impl` 里
+    /// 的 `match` 臂。新增变体（例如 `KeyK`）时：这里不加，判据
+    /// `census_list_covers_every_physical_key_variant` **在编译期就红**
+    /// （穷尽 `match` 缺臂），不靠人记得同步。
+    pub const ALL: &[Self] = &[
+        Self::Space,
+        Self::Tab,
+        Self::Escape,
+        Self::Enter,
+        Self::Backspace,
+        Self::Delete,
+        Self::F2,
+        Self::F3,
+        Self::F5,
+        Self::F6,
+        Self::F7,
+        Self::F8,
+        Self::F9,
+        Self::F10,
+        Self::KeyB,
+        Self::KeyZ,
+        Self::KeyH,
+        Self::KeyD,
+        Self::KeyM,
+        Self::KeyS,
+        Self::KeyN,
+        Self::KeyO,
+        Self::KeyR,
+        Self::KeyA,
+        Self::KeyF,
+        Self::KeyK,
+        Self::KeyX,
+        Self::KeyE,
+        Self::KeyP,
+        Self::KeyT,
+        Self::KeyC,
+        Self::KeyV,
+        Self::Equal,
+        Self::Minus,
+        Self::Digit(0),
+        Self::BracketLeft,
+        Self::BracketRight,
+        Self::UpArrow,
+        Self::DownArrow,
+        Self::LeftArrow,
+        Self::RightArrow,
+    ];
+
     /// 物理键 → 它"打出来"的那个逻辑键（**唯一的**桥）。
     ///
     /// 存在的理由只有一个：[`InputContext::resolve`]（物理码入口）与

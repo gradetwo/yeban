@@ -667,8 +667,8 @@ fn help_system_end_to_end_in_a_live_window() {
     assert!(ui.get_help_shortcuts_open());
     assert_eq!(
         ui.get_help_shortcut_rows().row_count(),
-        yeban_app::cli::shortcut_rows().len(),
-        "速查行数必须等于 cli 策略表的行数（同源，不许手抄）"
+        yeban_app::cli::shortcut_rows().len() + yeban_app::cli::ui_shortcut_rows().len(),
+        "速查行数必须等于 cli 两张策略表的行数之和（主表 + 界面直达键表，同源，不许手抄）"
     );
     ui.invoke_help_shortcuts_close();
     assert!(!ui.get_help_shortcuts_open());

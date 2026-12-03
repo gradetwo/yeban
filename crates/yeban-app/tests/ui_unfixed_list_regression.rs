@@ -124,8 +124,13 @@ fn shortcut_table_no_longer_lists_parsed_keys_as_ui_direct() {
             "R1 后 {gone:?} 由解析表唯一执行，不应再在「界面直达键」段单列"
         );
     }
-    // 纯界面键仍在
-    assert!(cli.contains("#   F7 / F8 / F9"));
+    // 纯界面键仍在：F7/F8/F9 由主表登记（`--print-shortcuts` 的渲染产物里仍有
+    // 它们），不再由「界面直达键」段手写。
+    assert!(
+        yeban_app::cli::shortcut_lines()
+            .iter()
+            .any(|l| l.contains("F7 → 控制台「钢琴卷帘」"))
+    );
 }
 
 /// ⑤ 修复不得把此前清掉的七处假几何画回来。

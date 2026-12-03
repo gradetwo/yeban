@@ -3002,6 +3002,24 @@ mod count_in_tests {
         assert_eq!(count_in_frames(&bad, 48_000), 96_000, "bpm=0 ⇒ 退回 120");
     }
 
+    /// ⭐ **判据 ①'''（T-FIX-2003599）**：预备拍帧数按**传入的工程采样率**换算。
+    ///
+    /// 1 小节 4/4 @120bpm = 2 s ⇒ 44.1 kHz 下 **88_200 帧**；
+    /// 同一条工程换成 48 kHz ⇒ 96_000 帧。⛔ 不是恒按 48 kHz 算。
+    #[test]
+    fn count_in_frames_follow_the_project_sample_rate() {
+        assert_eq!(
+            count_in_frames(&project_with_bars(1), 44_100),
+            88_200,
+            "1 小节 4/4 @120bpm @44.1k ⇒ 88_200 帧"
+        );
+        assert_eq!(
+            count_in_frames(&project_with_bars(1), 48_000),
+            96_000,
+            "同一工程 @48k ⇒ 96_000 帧（零回归）"
+        );
+    }
+
     /// ⭐ **判据 ①''（纯函数、确定性，T-FIX-623）**：拍号分母参与换算。
     ///
     /// 1 小节 6/8 @120bpm @48k ⇒ 6 个八分音符 = 3 个四分音符 = 1.5 s ⇒ **72_000 帧**；

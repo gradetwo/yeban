@@ -263,6 +263,10 @@ fn help_topic_notice_in(notice: HelpTopicNotice, anchor: &str, lang: Language) -
 
 /// 打开快捷键速查：行数据现算自 `cli::shortcut_rows()`（与
 /// `--print-shortcuts` 同一张策略表），⛔ 不手抄第二份键位表。
+/// ⭐ T-FIX-2003219：再接 `cli::ui_shortcut_rows()`（解析表**放行**、界面层
+/// **执行**的六格）。过去只印主表 ⇒ 用户在速查里找不到 I/H/Q/T/D/F4，
+/// 只能去 `app.slint` 的 `key-pressed` 臂里翻；`help-shortcuts` 的行数
+/// 判据与主表同源，`onboarding_help` 的行数对账随之覆盖两张表。
 pub fn open_shortcuts(ui: &MainWindow) {
     let rows: Vec<HelpShortcutRow> = crate::cli::shortcut_rows()
         .iter()
@@ -274,6 +278,16 @@ pub fn open_shortcuts(ui: &MainWindow) {
                 status: SharedString::from(if row.implemented { "" } else { "暂未落地" }),
             }
         })
+        .chain(crate::cli::ui_shortcut_rows().iter().map(|row| {
+            let (keys, action) = split_shortcut_label(row.label);
+            HelpShortcutRow {
+                keys: SharedString::from(keys.as_str()),
+                action: SharedString::from(action.as_str()),
+                // 界面直达键全是已落地的真分支（`UiShortcutRow` 没有 `implemented`
+                // 列 —— 它登记的六格在 `app.slint` 里都有对应臂）。
+                status: SharedString::from(""),
+            }
+        }))
         .collect();
     ui.set_help_shortcut_rows(ModelRc::new(VecModel::from(rows)));
     ui.set_help_shortcuts_open(true);

@@ -129,12 +129,14 @@ fn shortcut_table_labels_match_the_dock_tabs() {
     assert!(c.contains("F7 → 控制台「钢琴卷帘」"));
     assert!(c.contains("F8 → 控制台「混音控制台」"));
     assert!(c.contains("F9 → 控制台「设备机架」"));
-    assert!(c.contains("控制台页签：钢琴卷帘 / 混音控制台 / 设备机架"));
+    // ⭐ T-FIX-2003219：旧的手写行 `#   F7 / F8 / F9    控制台页签：…` 已由
+    // `UI_SHORTCUTS` 的渲染取代 —— 界面直达键段不再逐字写"F7 / F8 / F9"。
+    assert!(!c.contains("#   F7 / F8 / F9"));
     // ADR-0074 R1：X 不再在「界面直达键」段，改由 SHORTCUTS 主表列出。
     assert!(c.contains("X → 打开底部混音控制台"));
     // T-FIX-377：F3 不再是「混音控制台最大化 / 还原」（界面层旧臂），而是第四个
     // 控制台页签直达（设备堆叠），与 F7/F8/F9 同款。
-    assert!(c.contains("#   F3              控制台页签：设备堆叠"));
+    assert!(!c.contains("#   F3"));
     assert!(!c.contains("混音控制台最大化 / 还原"));
     assert!(!c.contains("打开底部混音台"));
     assert!(!c.contains("混音台最大化"));

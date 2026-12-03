@@ -65,7 +65,8 @@ use crate::export_midi::{
 };
 use crate::export_wav::{WAV_BIT_DEPTH_CHOICES, parse_wav_bit_depth_token};
 use crate::input::{
-    Action, InputContext, MixerParam, Modifiers, MsStep, NudgeStep, PhysicalKey, Tool, View,
+    Action, Focus, InputContext, LogicalKey, MixerParam, Modifiers, MsStep, NudgeStep, PhysicalKey,
+    Resolution, Tool, View,
 };
 use crate::open::{
     DOCUMENT_FORMAT, OpenError, OpenedProject, ProjectOpenOptions, open_project_document_file,
@@ -5709,7 +5710,7 @@ pub struct ShortcutRow {
 /// 每一项把**规范写法**、**动作**、**键位**与**落地状态**放在一起。这张表的**意义**是
 /// 让策略表的判定结果可被人与 CI 直接阅读 —— 尤其是 `[UI-A11Y-002]` 的 IME 分支,
 /// 以及"规范点名了、本版本还没做"的那一列（见 [`UNIMPLEMENTED_MARKER`]）。
-const SHORTCUTS: [ShortcutRow; 82] = [
+const SHORTCUTS: [ShortcutRow; 85] = [
     ShortcutRow {
         label: "Space → 播放/暂停",
         action: Action::PlayPause,
@@ -5784,6 +5785,18 @@ const SHORTCUTS: [ShortcutRow; 82] = [
         modifiers: Modifiers::none(),
         implemented: true,
     },
+    // ⭐ **Escape**（T-FIX-2003219）：解析器第 6 步的裸 `Escape` 本就解析成
+    // `Cancel`，但主表一直没登记 —— 此前用户只能从 `app.slint` 的 `key-pressed`
+    // 臂（先关浮层）反推它存在。补上这一行后：`--print-shortcuts` 与
+    // `help-shortcuts` 的覆盖判据（`tests/shortcut_coverage.rs`）开始把
+    // `Escape` 纳入 \"解析器说出的每一个动作都有表上的一行\"。
+    ShortcutRow {
+        label: "Escape → 取消",
+        action: Action::Cancel,
+        key: PhysicalKey::Escape,
+        modifiers: Modifiers::none(),
+        implemented: true,
+    },
     ShortcutRow {
         label: "Cmd/Ctrl+Shift+A → 自动化泳道显示",
         action: Action::ToggleAutomation,
@@ -5841,6 +5854,24 @@ const SHORTCUTS: [ShortcutRow; 82] = [
         action: Action::ShowView(View::Arrangement),
         key: PhysicalKey::F6,
         modifiers: Modifiers::none(),
+        implemented: true,
+    },
+    // ⭐ **Alt+1 / Alt+2**（T-FIX-2003219）：解析器第 4 步（`input.rs`）早已把
+    // `Alt+1` → `ShowView(Session)`、`Alt+2` → `ShowView(Arrangement)`，但主表
+    // 只登记了裸 `F5 / F6` 这一组 —— 用 Alt 切视图的用户在速查里找不到自己的
+    // 键位。补上这两行后，F5 / Alt+1 与 F6 / Alt+2 各自成对。
+    ShortcutRow {
+        label: "Alt+1 → Session 视图",
+        action: Action::ShowView(View::Session),
+        key: PhysicalKey::Digit(1),
+        modifiers: Modifiers::alt(),
+        implemented: true,
+    },
+    ShortcutRow {
+        label: "Alt+2 → Arrangement 视图",
+        action: Action::ShowView(View::Arrangement),
+        key: PhysicalKey::Digit(2),
+        modifiers: Modifiers::alt(),
         implemented: true,
     },
     // T-FIX-1481：轨道头的纯键盘入口。F2 与右键菜单共用同一个内联编辑态；
@@ -6508,6 +6539,306 @@ pub fn shortcut_rows() -> &'static [ShortcutRow] {
     &SHORTCUTS
 }
 
+// ---------------------------------------------------------------------------
+// 快捷键覆盖面（T-FIX-2003219 / ISS-MX3HCYHY-EF4D24）
+// ---------------------------------------------------------------------------
+//
+// 病灶：`--print-shortcuts` 与「帮助 → 快捷键速查」只由 [`SHORTCUTS`] 一张表驱动，
+// 而解析器（`input.rs::resolve_logical`）与界面层（`ui/app.slint` 的 `key-pressed`）
+// 各自能触发的键**远多于**表里那几行。于是有两类静默漂移：
+//   ① 解析器加了新键、宿主也接了，表却没有行 —— 用户照表学不全（`Cmd+C` 就是这样）；
+//   ② 界面层加了新分支，帮助里没有人知道（`I` / `T` / `D` / `F4` 就是这样）。
+// 下面三样东西是给这两类漂移配的机器口径：
+//   * [`SHORTCUT_ROW_ALIASES`] —— 一个行字段装不下、但**同一行标签里已经写了**的键位；
+//   * [`UI_SHORTCUTS`] —— 解析表**看不见**（`PassThrough`）的界面层直达键；
+//   * [`parser_census`] —— 真的跑一遍解析器，把「每一格能解析出什么动作」列出来。
+
+/// 一处「同一行覆盖、但不单列」的键位。
+///
+/// 只在一种情况下成立：那一行的**标签本身就写了**这个键的写法（例如
+/// `Delete/Backspace → 删除` 一行覆盖两键，而 [`ShortcutRow::key`] 只能装一个）。
+/// 判据要求三件事同时为真，否则这条豁免作废（见 `tests/shortcut_coverage.rs`）：
+/// ① 被指的那一行真的存在且动作相同；② 那一行的标签里真的出现 `spelling`；
+/// ③ 解析器**现在**仍然把这一格解析成这个动作（豁免不陈旧）。
+pub struct ShortcutAlias {
+    /// 键位（行的 `key` 字段装不下的那一个）。
+    pub key: PhysicalKey,
+    /// 修饰位。
+    pub modifiers: Modifiers,
+    /// 解析器给出的动作。
+    pub action: Action,
+    /// 键位在那一行标签里的写法（判据用它证明"标签真的写了"）。
+    pub spelling: &'static str,
+    /// 覆盖它的那一行的标签（逐字）。
+    pub covered_by: &'static str,
+}
+
+/// [`ShortcutAlias`] 清单。**每一格都必须真的被解析器命中**，否则判据红。
+const SHORTCUT_ROW_ALIASES: [ShortcutAlias; 3] = [
+    ShortcutAlias {
+        key: PhysicalKey::Equal,
+        modifiers: Modifiers::none(),
+        action: Action::ZoomIn,
+        spelling: "=",
+        // T-FIX-983 的"唯一写法来源"把裸键与命令键写在同一行：`= / Cmd/Ctrl+=`。
+        covered_by: "= / Cmd/Ctrl+= → 时间轴水平放大",
+    },
+    ShortcutAlias {
+        key: PhysicalKey::Minus,
+        modifiers: Modifiers::none(),
+        action: Action::ZoomOut,
+        spelling: "-",
+        covered_by: "- / Cmd/Ctrl+- → 时间轴水平缩小",
+    },
+    ShortcutAlias {
+        key: PhysicalKey::Backspace,
+        modifiers: Modifiers::none(),
+        action: Action::DeleteSelection,
+        // 规范把 `Delete` / `Backspace` 写在同一格，本表照抄；行字段只能存一个键。
+        spelling: "Backspace",
+        covered_by: "Delete/Backspace → 删除",
+    },
+];
+
+/// [`SHORTCUT_ROW_ALIASES`] 的只读视图（判据与 `--print-shortcuts` 的注释行共用）。
+#[must_use]
+pub fn shortcut_aliases() -> &'static [ShortcutAlias] {
+    &SHORTCUT_ROW_ALIASES
+}
+
+/// 解析器**既有**的修饰位口径：同一格多吃掉一个 `Shift`。
+///
+/// `input.rs` 第 4 步（`Alt` 组合）只对 `↑`/`↓` 判了 `!modifiers.shift`；`s` / `1` / `2` /
+/// `←` / `→` 五格没有这道守卫 ⇒ `Alt+Shift+S` 今天也会打开「设备堆叠」，与小节注释里
+/// "`Shift` 变体未被点名 ⇒ 如实放行"的口径**不一致**。这是 T-FIX-2003219 普查时发现的
+/// 既有偏差，**不是**本单的修复对象：
+/// * 改解析口径是**行为变更**，而 `input.rs` 正与在途的快捷键单（T-FIX-2003162、
+///   双路消费）同改一个文件 —— 本单只做覆盖面目，不夹带语义变更；
+/// * 登记在这里的真实作用有两个：① 普查不把已知偏差当"新漏行"误报；
+///   ② 一旦有人收窄 `Alt` 分支，这条登记立刻**陈旧**（判据 2 红），逼他回来删掉 ——
+///   ⛔ 它不是给人放行的后门。
+pub struct ParserModifierLeak {
+    /// 键位。
+    pub key: PhysicalKey,
+    /// 实际被吃掉的修饰组合（一律 `Alt+Shift`）。
+    pub modifiers: Modifiers,
+    /// 解析出来的动作。
+    pub action: Action,
+}
+
+const PARSER_MODIFIER_LEAKS: [ParserModifierLeak; 5] = [
+    ParserModifierLeak {
+        key: PhysicalKey::KeyS,
+        modifiers: Modifiers {
+            ctrl: false,
+            shift: true,
+            alt: true,
+            meta: false,
+        },
+        action: Action::SelectConsoleTab { index: 3 },
+    },
+    ParserModifierLeak {
+        key: PhysicalKey::Digit(1),
+        modifiers: Modifiers {
+            ctrl: false,
+            shift: true,
+            alt: true,
+            meta: false,
+        },
+        action: Action::ShowView(View::Session),
+    },
+    ParserModifierLeak {
+        key: PhysicalKey::Digit(2),
+        modifiers: Modifiers {
+            ctrl: false,
+            shift: true,
+            alt: true,
+            meta: false,
+        },
+        action: Action::ShowView(View::Arrangement),
+    },
+    ParserModifierLeak {
+        key: PhysicalKey::LeftArrow,
+        modifiers: Modifiers {
+            ctrl: false,
+            shift: true,
+            alt: true,
+            meta: false,
+        },
+        action: Action::NudgeSelection {
+            step: NudgeStep::Tick,
+            direction: -1,
+        },
+    },
+    ParserModifierLeak {
+        key: PhysicalKey::RightArrow,
+        modifiers: Modifiers {
+            ctrl: false,
+            shift: true,
+            alt: true,
+            meta: false,
+        },
+        action: Action::NudgeSelection {
+            step: NudgeStep::Tick,
+            direction: 1,
+        },
+    },
+];
+
+/// [`PARSER_MODIFIER_LEAKS`] 的只读视图。
+#[must_use]
+pub fn parser_modifier_leaks() -> &'static [ParserModifierLeak] {
+    &PARSER_MODIFIER_LEAKS
+}
+
+/// **界面层直达键**的一行：解析表放行、`ui/app.slint` 的 `key-pressed` 分支执行。
+///
+/// 与 [`ShortcutRow`] 分开是因为字段**诚实地不同**：这些键在解析器里根本解析不出
+/// `Action`（`resolve_logical` 返回 `PassThrough`），硬塞进 `ShortcutRow` 就得给
+/// `action` 编一个假值 —— 那正是本单要消灭的那类谎。两张表用**同一个渲染器**
+/// 印进同一份 `--print-shortcuts` 输出、进同一份帮助速查，用户看到的是**一张表**。
+pub struct UiShortcutRow {
+    /// 与 [`ShortcutRow::label`] 同款的规范写法：`键 → 效果（上下文）`。
+    pub label: &'static str,
+    /// 界面层分支实际比较的那个 `KeyEvent.text` 取值（`app.slint` 里就是按它分支的）。
+    ///
+    /// 判据用它做两件事：① 证明 `app.slint` 里真的有这条分支；② 证明解析表对这一格
+    /// **放行**（`LogicalKey::from_text` 认得 ⇒ 必须解析成 `PassThrough`；
+    /// 认不得（如 `F4`）⇒ 宿主连键名都拿不到，同样不会被解析表消费）。
+    pub text: &'static str,
+    /// 修饰位：`app.slint` 的每一条界面层臂都先排除 Ctrl / Alt / Cmd ⇒ 一律裸键。
+    pub modifiers: Modifiers,
+}
+
+/// [`UiShortcutRow`] 清单：解析表**看不见**、但用户按键真的有反应的键。
+const UI_SHORTCUTS: [UiShortcutRow; 6] = [
+    UiShortcutRow {
+        label: "I → 显隐左侧通道检查器（界面层直达）",
+        text: "i",
+        modifiers: Modifiers::none(),
+    },
+    UiShortcutRow {
+        // 双向：卷帘页签里先被"打开人性化"接住，卷帘外仍是架构热区透视的总开关。
+        label: "H → 显隐架构热区透视；钢琴卷帘页签内打开人性化（界面层直达）",
+        text: "h",
+        modifiers: Modifiers::none(),
+    },
+    UiShortcutRow {
+        label: "Q → 钢琴卷帘页签内打开量化（仅钢琴卷帘页签）",
+        text: "q",
+        modifiers: Modifiers::none(),
+    },
+    UiShortcutRow {
+        label: "T → 显隐悬浮功能提示（界面层直达）",
+        text: "t",
+        modifiers: Modifiers::none(),
+    },
+    UiShortcutRow {
+        label: "D → 打开底部「设备机架」页签（界面层直达）",
+        text: "d",
+        modifiers: Modifiers::none(),
+    },
+    UiShortcutRow {
+        // `F4` 在 `LogicalKey` 里**没有**变体（`from_text` 返回 `None`）⇒ 解析表连键名
+        // 都拿不到，纯界面层。Slint 的 `Key.F4` = `\u{f707}`。
+        label: "F4 → 显隐监听控制室与响度计（界面层直达）",
+        text: "\u{f707}",
+        modifiers: Modifiers::none(),
+    },
+];
+
+/// [`UI_SHORTCUTS`] 的只读视图。
+#[must_use]
+pub fn ui_shortcut_rows() -> &'static [UiShortcutRow] {
+    &UI_SHORTCUTS
+}
+
+/// 把修饰位折算成**跨平台规范形**：`Cmd` 与 `Ctrl` 合成同一个"命令键"位。
+///
+/// 表里三种写法都有（`meta()` / `ctrl()` / `ctrl_shift()`），解析器问的是
+/// `Modifiers::command()` = `ctrl || meta` ⇒ 对账必须先折算，否则
+/// `Cmd/Ctrl+Shift+Z` 与 `Ctrl+Shift+Z` 会被当成两格。
+#[must_use]
+pub fn canonical_modifiers(modifiers: Modifiers) -> (bool, bool, bool) {
+    (
+        modifiers.ctrl || modifiers.meta,
+        modifiers.shift,
+        modifiers.alt,
+    )
+}
+
+/// 打开 `cmd` 位的全部修饰组合（`cmd` × `shift` × `alt`，共 8 格）。
+///
+/// `cmd` 位用 `meta` 代表（macOS 的 Cmd）；Windows 的 `Ctrl` 由判据单独证明等价。
+#[must_use]
+pub fn modifier_combinations() -> [Modifiers; 8] {
+    let mut out = [Modifiers::none(); 8];
+    for (index, (cmd, shift, alt)) in [
+        (false, false, false),
+        (false, false, true),
+        (false, true, false),
+        (false, true, true),
+        (true, false, false),
+        (true, false, true),
+        (true, true, false),
+        (true, true, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        out[index] = Modifiers {
+            ctrl: false,
+            shift,
+            alt,
+            meta: cmd,
+        };
+    }
+    out
+}
+
+/// **解析表的键位普查**：把每一种「键 × 修饰位 × 焦点 × 合成态」都真的过一遍
+/// [`InputContext::resolve`]，返回去重后的 `(物理键, 修饰位, 解析结果)` 清单
+/// —— 只收解析出 `Action` 的格子（`PassThrough` / `ConsumedByIme` 不是绑定）。
+///
+/// 这是覆盖面的**唯一机器口径**：判据要求普查里的每一格都能在 [`SHORTCUTS`] 里找到
+/// 同一 `(键, 修饰位)` 的行，或命中 [`SHORTCUT_ROW_ALIASES`]。⛔ 不从源码 grep
+/// `Resolution::Action(...)` —— 那只能看到写下来的分支，看不到某一格到底会不会命中。
+#[must_use]
+pub fn parser_census() -> Vec<(PhysicalKey, Modifiers, Resolution)> {
+    let mut out: Vec<(PhysicalKey, Modifiers, Resolution)> = Vec::new();
+    for focus in [Focus::MainCanvas, Focus::TextInput, Focus::Other] {
+        for composing in [false, true] {
+            let mut ctx = InputContext::new();
+            ctx.set_focus(focus);
+            if composing {
+                ctx.begin_composition();
+            }
+            for &variant in PhysicalKey::ALL {
+                let digits: Vec<PhysicalKey> = match variant {
+                    PhysicalKey::Digit(_) => (0..=9).map(PhysicalKey::Digit).collect(),
+                    other => vec![other],
+                };
+                for key in digits {
+                    for modifiers in modifier_combinations() {
+                        let resolution = ctx.resolve(key, modifiers);
+                        if !matches!(resolution, Resolution::Action(_)) {
+                            continue;
+                        }
+                        if out
+                            .iter()
+                            .any(|(k, m, r)| *k == key && *m == modifiers && *r == resolution)
+                        {
+                            continue;
+                        }
+                        out.push((key, modifiers, resolution));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// 把规范写法里的 `Cmd/Ctrl+` 按**当前平台**折叠成单写（控件体检 §2.5 / §8 P1、
 /// 细节实测 §5.11：Windows 用户看到 `Cmd` 会先愣一下，两套修饰键写在一个字符串
 /// 里可读性也差）。数据表 [`SHORTCUTS`] 保留 `Cmd/Ctrl+` 的跨平台语义（判据与
@@ -6566,25 +6897,123 @@ pub fn shortcut_lines() -> Vec<String> {
         ));
     }
 
-    // 界面直达键（Slint FocusScope 的 key-pressed 分支）不经过上面的策略表。
-    // ⭐ X / E / P / C / Tab / Ctrl+T / Ctrl+Alt+M 自 ADR-0074 R1 起由上方解析表
-    // **唯一执行**（界面层不再重复）⇒ 不再单列；此处只剩解析表里没有的界面键。
-    lines.push(String::new());
-    lines.push("# 界面直达键（Slint key-pressed，不经过上面的解析表，但同样可用）".to_owned());
-    for line in [
-        "#   I               显隐左侧通道检查器",
-        "#   H               显隐架构热区透视；钢琴卷帘页签内打开人性化",
-        "#   Q               钢琴卷帘页签内打开量化",
-        "#   T               显隐悬浮功能提示",
-        "#   D               打开底部设备机架（页签 tooltip [D]）",
-        "#   F3              控制台页签：设备堆叠",
-        "#   F4              显隐监听控制室与响度计（tooltip [F4]）",
-        "#   F7 / F8 / F9    控制台页签：钢琴卷帘 / 混音控制台 / 设备机架",
-        "#   Escape          关闭命令面板 / 热区透视",
-    ] {
-        lines.push(line.to_owned());
+    // 「同格写法」：一个行字段装不下的键位（同一行标签里已经逐字写了它）。
+    // ⭐ 打印出来而不是留在注释里 —— 用户与 CI 都要能看见"这两格不是漏行"。
+    if !SHORTCUT_ROW_ALIASES.is_empty() {
+        lines.push(String::new());
+        lines.push("# 同格写法（同一行覆盖，⛔ 不是漏行）".to_owned());
+        for alias in &SHORTCUT_ROW_ALIASES {
+            lines.push(format!(
+                "#   {} 由「{}」一行覆盖（解析结果 {:?}）",
+                alias.spelling,
+                alias.covered_by,
+                Resolution::Action(alias.action),
+            ));
+        }
+    }
+
+    // 既有口径（⛔ 不是上表登记的绑定）：`Alt` 分支多吃一个 `Shift` 的五格。
+    // 照样打印 —— 用户按 `Alt+Shift+S` 会真的打开设备堆叠，"表里没这行"不该等于"不会发生"。
+    if !PARSER_MODIFIER_LEAKS.is_empty() {
+        lines.push(String::new());
+        lines.push(
+            "# ⚠ 既有口径（⛔ 不是上表登记的绑定；收窄属另一单，见 T-FIX-2003219 回执）".to_owned(),
+        );
+        for leak in &PARSER_MODIFIER_LEAKS {
+            lines.push(format!(
+                "#   {} 今天也会解析成 {:?}",
+                chord_label(leak.key, leak.modifiers),
+                Resolution::Action(leak.action),
+            ));
+        }
+    }
+
+    // 界面直达键（Slint `key-pressed` 分支）不经过上面的策略表：解析器对这些键放行
+    // （`PassThrough`），真正执行的是 `ui/app.slint`。
+    //
+    // ⭐ T-FIX-2003219：这一段此前是**九个手写字符串**，没有任何判据盯着 —— 界面层加了
+    // 分支、帮助里静默缺失。现在它由 [`UI_SHORTCUTS`] 渲染，与主表同一套列、同一份
+    // 数据源，判据双向对账（`tests/shortcut_coverage.rs`）。
+    // ⛔ X / E / P / C / Tab / Ctrl+T / Ctrl+Alt+M 自 ADR-0074 R1 起由解析表唯一执行，
+    // 因此**不在**这张界面层表里；F3 / F7 / F8 / F9 / Escape 同理（主表已有行，
+    // 界面层的同款分支只是同一落点的第二个入口）。
+    lines.push(format!(
+        "# 界面直达键（ui/app.slint 的 key-pressed 分支执行；解析表对这一格放行 = {:?}）",
+        Resolution::PassThrough
+    ));
+    lines.push(
+        "#   两列印的是**解析表**的判定；界面层在合成态会先 return accept（ImeState.composing）\
+         ⇒ 实际效果与第三列的 ConsumedByIme 一致：按下没反应。"
+            .to_owned(),
+    );
+    lines.push(
+        "#   `F4` 在 LogicalKey 里没有变体 ⇒ 解析表连键名都拿不到，两列都印 PassThrough。"
+            .to_owned(),
+    );
+    lines.push(format!(
+        "# {:<34} {:<28} {:<28}",
+        "规范写法", "画布聚焦", "文本输入 + IME 合成态"
+    ));
+    for row in &UI_SHORTCUTS {
+        let (canvas_verdict, composing_verdict) = ui_shortcut_verdict(row);
+        lines.push(format!(
+            "  {:<34} {:<28} {:<28}",
+            shortcut_label_for_platform(row.label),
+            format!("{canvas_verdict:?}"),
+            format!("{composing_verdict:?}"),
+        ));
     }
     lines
+}
+
+/// 键位 + 修饰位的可读写法（`Alt+Shift+S`）—— 只给"既有口径"那几行注释用。
+///
+/// ⛔ 不是第二份键位表：它渲染的是 [`ParserModifierLeak`] 里的实参，没有任何键位常量
+/// 抄在这里；只有在 [`ShortcutRow::label`] 那种必须逐字写死的场合才另写文字。
+#[must_use]
+pub fn chord_label(key: PhysicalKey, modifiers: Modifiers) -> String {
+    let mut out = String::new();
+    if modifiers.ctrl || modifiers.meta {
+        out.push_str("Cmd/Ctrl+");
+    }
+    if modifiers.alt {
+        out.push_str("Alt+");
+    }
+    if modifiers.shift {
+        out.push_str("Shift+");
+    }
+    match key {
+        PhysicalKey::Digit(digit) => out.push_str(&digit.to_string()),
+        PhysicalKey::KeyS => out.push('S'),
+        PhysicalKey::UpArrow => out.push('↑'),
+        PhysicalKey::DownArrow => out.push('↓'),
+        PhysicalKey::LeftArrow => out.push('←'),
+        PhysicalKey::RightArrow => out.push('→'),
+        other => out.push_str(&format!("{other:?}")),
+    }
+    out
+}
+
+/// 界面层直达键在**解析表**里的两面判定（画布聚焦 / 文本输入 + IME 合成态）。
+///
+/// 诚实的口径：解析表对这些键一律 [`Resolution::PassThrough`] —— 它们由
+/// `ui/app.slint` 的 `key-pressed` 分支执行。`LogicalKey::from_text` 认不得的键
+/// （如 `F4`：`LogicalKey` 里没有这个变体）连键名都进不了解析器，同样按放行处理，
+/// 而不是假装解析表"认识但没用"。
+#[must_use]
+pub fn ui_shortcut_verdict(row: &UiShortcutRow) -> (Resolution, Resolution) {
+    let mut canvas = InputContext::new();
+    canvas.set_focus(Focus::MainCanvas);
+    let mut composing = InputContext::new();
+    composing.set_focus(Focus::TextInput);
+    composing.begin_composition();
+    match LogicalKey::from_text(row.text) {
+        Some(key) => (
+            canvas.resolve_logical(key, row.modifiers),
+            composing.resolve_logical(key, row.modifiers),
+        ),
+        None => (Resolution::PassThrough, Resolution::PassThrough),
+    }
 }
 
 /// `--print-theme` 的行（`--theme` 的**自述**报告）。

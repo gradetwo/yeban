@@ -11224,6 +11224,11 @@ struct RecordControl {
     project: Option<Rc<RefCell<YebanProjectV1>>>,
     undo: Option<Rc<UndoPort>>,
     plan: crate::record_wav::RecordPlan,
+    /// ⭐ T-FIX-2003599：**本次 take 的采样率**（起录时从当前工程现读）。
+    ///
+    /// `plan.options.sample_rate` 是夹具/默认值，⛔ 不是产品事实；live 倒计时、
+    /// 预备拍时长与落盘回执都必须读这一格，保证同一条 take 只有一个采样率。
+    sample_rate: std::cell::Cell<u32>,
     factory: Rc<dyn crate::record_device::InputSourceFactory>,
     outcome: Rc<dyn RecordOutcomePort>,
     playhead_tick: Rc<dyn Fn() -> u64>,
@@ -11275,6 +11280,25 @@ struct RecordControl {
 }
 
 impl RecordControl {
+    /// ⭐ T-FIX-2003599：**起录这一刻**读当前工程的采样率。
+    ///
+    /// 优先级与 [`record_count_in`] 同一条：活 `UndoPort` > 装配期冻结工程。
+    /// 两份都不在（没有打开工程）⇒ `Err`；⛔ 不静默落回 48 kHz 继续录。
+    /// 只借当前工程，⛔ 不克隆整份文档（`UndoPort::with_project` 的借用口径）。
+    fn current_project_sample_rate(&self, frozen: Option<&YebanProjectV1>) -> Result<u32, String> {
+        if let Some(rate) = self
+            .undo
+            .as_deref()
+            .and_then(|undo| undo.with_project(|project| project.audio_config.sample_rate.hz()))
+        {
+            return Ok(rate);
+        }
+        if let Some(project) = frozen {
+            return Ok(project.audio_config.sample_rate.hz());
+        }
+        Err("读不到当前工程的采样率（当前没有打开的工程）".to_owned())
+    }
+
     /// ⭐ **T-FIX-508**：500 ms 看门狗。只在输入源已报 `InputLost` 时动作；
     /// 正常录音（包括录到静音）永远不触发。
     ///
@@ -11316,7 +11340,7 @@ impl RecordControl {
         ui.set_recording(!count_in_visible);
         ui.set_is_recording(!count_in_visible);
         if count_in_visible {
-            let seconds = live.count_in_remaining_seconds(self.plan.options.sample_rate);
+            let seconds = live.count_in_remaining_seconds(self.sample_rate.get());
             ui.set_record_count_in_seconds(format!("{seconds:.1}").into());
         } else {
             ui.set_record_count_in_seconds("".into());
@@ -11460,7 +11484,7 @@ impl RecordControl {
 
     /// 录音键：在录 ⇒ 停录落地；没在录 ⇒ 起录。
     fn toggle(&self) {
-        let toggle = {
+        let toggle = 'toggle: {
             let mut recorder = match self.recorder.try_borrow_mut() {
                 Ok(recorder) => recorder,
                 Err(_) => {
@@ -11473,11 +11497,20 @@ impl RecordControl {
             } else {
                 // ⭐ T-ISS-MWW4H8J6：借用只包住 `record_count_in` 这一句（`#212` 同款作用域纪律）。
                 let project_guard = self.project.as_ref().map(|shared| shared.borrow());
-                let count_in = record_count_in(
-                    self.undo.as_deref(),
-                    project_guard.as_deref(),
-                    self.plan.options.sample_rate,
-                );
+                // ⭐ T-FIX-2003599：采样率在**起录这一刻**现读（工程可打开/另存/改采样率，
+                // ⛔ 不在接线构造时钉死一次）。读不到 ⇒ 响亮失败，⛔ 不静默回落 48 kHz。
+                let sample_rate = match self.current_project_sample_rate(project_guard.as_deref()) {
+                    Ok(rate) => rate,
+                    Err(error) => break 'toggle RecordToggle::RateError(error),
+                };
+                self.sample_rate.set(sample_rate);
+                // 同一条 take 的全部下游（预备拍帧数、节拍器、录音环、落盘 PcmFormat）
+                // 都用这一份 options；环容量按约 1 秒缩放（保持既有语义）。
+                let mut options = self.plan.options;
+                options.sample_rate = sample_rate;
+                options.capacity_frames = sample_rate as usize;
+                let count_in =
+                    record_count_in(self.undo.as_deref(), project_guard.as_deref(), sample_rate);
                 // ⭐ T-FIX-239：起点 tick 在**起录这一刻**捕获一次（播放头 ＋
                 // 预备拍 tick）⇒ 第一帧真正被推入的位置；停录时原样用，
                 // ⛔ 不再读停录时播放头在哪（走带在录音期间往前走了）。
@@ -11495,11 +11528,12 @@ impl RecordControl {
                         count_in_ticks,
                         start_tick,
                         project_guard.as_deref(),
+                        sample_rate,
                     );
                 }
                 RecordToggle::Started(recorder.start_with_factory(
                     &self.plan.path,
-                    &self.plan.options,
+                    &options,
                     self.factory.as_ref(),
                     count_in,
                     Some(start_tick),
@@ -11520,6 +11554,13 @@ impl RecordControl {
                 }
                 self.apply_started(started);
             }
+            RecordToggle::RateError(error) => {
+                // ⭐ T-FIX-2003599：读不到工程采样率 ⇒ 不建会话、不落盘；
+                // 走产品同一条错误回执（stderr ＋ 界面可读原因）。
+                if let Some(ui) = self.ui.upgrade() {
+                    self.outcome.report(&ui, Some(error));
+                }
+            }
         }
     }
 
@@ -11534,6 +11575,7 @@ impl RecordControl {
         count_in_ticks: u64,
         start_tick: u64,
         frozen: Option<&YebanProjectV1>,
+        sample_rate: u32,
     ) {
         let Some(port) = self.count_in_engine.as_ref() else {
             eprintln!(
@@ -11541,8 +11583,7 @@ impl RecordControl {
             );
             return;
         };
-        let Some((plan, metronome_on)) =
-            count_in_facts(self.undo.as_deref(), frozen, self.plan.options.sample_rate)
+        let Some((plan, metronome_on)) = count_in_facts(self.undo.as_deref(), frozen, sample_rate)
         else {
             eprintln!(
                 "[yeban-app] 预备拍 {count_in_ticks} tick 没有发声：缺少工程拍号或拍号图无效（无声预备拍；录音照常开始）"
@@ -11552,7 +11593,7 @@ impl RecordControl {
         // 兜底期限：预备拍时长（帧 → 墙钟）＋ 2 s —— 播放头读数停滞时也必须恢复。
         let deadline = std::time::Instant::now()
             + std::time::Duration::from_secs_f64(
-                count_in_frames as f64 / self.plan.options.sample_rate.max(1) as f64,
+                count_in_frames as f64 / sample_rate.max(1) as f64,
             )
             + std::time::Duration::from_secs(2);
         match port.begin_count_in(plan, metronome_on) {
@@ -11966,6 +12007,9 @@ fn install_record_control(
         ui: slint::ComponentHandle::as_weak(ui),
         project,
         undo,
+        // ⭐ T-FIX-2003599：安装期只播种一个占位值（`plan.options` 的夹具默认），
+        // 真正起录时由 `toggle()` 从当前工程现读并覆盖。
+        sample_rate: std::cell::Cell::new(wiring.plan.options.sample_rate),
         plan: wiring.plan,
         factory: wiring.factory,
         outcome: wiring.outcome,
@@ -12038,6 +12082,8 @@ enum RecordToggle {
     Stopped(Result<crate::record_wav::RecordLanding, crate::record_wav::RecordError>),
     /// 本次是**起录**：`Recorder::start_with_factory` 的返回值。
     Started(Result<(), crate::record_wav::RecordError>),
+    /// ⭐ T-FIX-2003599：起录前读不到工程采样率（⛔ 不建会话、不落盘）。
+    RateError(String),
 }
 
 /// ⭐ 把录音结果写进界面（⭐ 失败**出声**：⛔ 不静默）。
