@@ -2560,7 +2560,7 @@ pub fn factory_drum_levels(preset: &DrumStylePreset) -> DrumFactoryLevels {
         "trap" => -6.5,
         "drill" => -6.0,
         "phonk" => -7.0,
-        "lofi" => -7.0,
+        "lofi" | "bedroom-pop" => -7.0,
         "house" => -6.0,
         // afro-house（T-FIX-1447）：bus 余量同 house（-6.0 dB）；实测（48 kHz 渲染，
         // render_master 官方口径）truePeak -4.67 dBFS / 0 clipped，余量充分。
@@ -3481,6 +3481,101 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_drive", 0.0),
             ("bass808_pan", 0.0),
         ],
+        // 声像（T-DRUM-13）：bedroom-pop 梦幻窄声场——kick/snare/bass808 严格居中，hats 微右、
+        // shaker 微左、rim 右点缀、crash 左、ride 右翼收在 ±0.15 内，比 lofi 的 ±0.18 更窄；
+        // 全行与既有风格互不相同。
+        // 性格：lofi 同族的柔和底 + 更梦幻的定值——kick 更圆更短、snare 更软（tone 180 Hz /
+        // level 0.9）、hats 更轻更短、808 更短更轻（decay 0.9 / level 0.75）；drive 遵守
+        // T-DRUM-12 纪律保持 0.0（drive 例外仅 drill 一例）。
+        "bedroom-pop" => vec![
+            ("kick_tune_hz", 46.0),
+            ("kick_glide_hz", 120.0),
+            ("kick_glide_s", 0.05),
+            ("kick_attack_s", 0.0005),
+            ("kick_decay_s", 0.5),
+            ("kick_level", 0.95),
+            ("kick_pan", 0.0),
+            ("snare_tone_hz", 180.0),
+            ("snare_tone_ratio", 1.75),
+            ("snare_tone_decay_s", 0.09),
+            ("snare_tone_level", 0.5),
+            ("snare_noise_highpass_hz", 1800.0),
+            ("snare_noise_lowpass_hz", 6500.0),
+            ("snare_noise_decay_s", 0.09),
+            ("snare_noise_level", 0.9),
+            ("snare_attack_s", 0.0005),
+            ("snare_level", 0.9),
+            ("snare_pan", 0.0),
+            ("hihat_base_hz", 300.0),
+            ("hihat_highpass_hz", 6000.0),
+            ("hihat_lowpass_hz", 9500.0),
+            ("hihat_attack_s", 0.0005),
+            ("hihat_closed_decay_s", 0.05),
+            ("hihat_open_decay_s", 0.3),
+            ("hihat_level", 0.5),
+            ("hihat_pan", 0.08),
+            ("clap_highpass_hz", 1400.0),
+            ("clap_lowpass_hz", 4800.0),
+            ("clap_bursts", 3.0),
+            ("clap_burst_decay_s", 0.01),
+            ("clap_burst_spacing_s", 0.01),
+            ("clap_attack_s", 0.0005),
+            ("clap_decay_s", 0.22),
+            ("clap_level", 0.65),
+            ("clap_pan", -0.06),
+            ("tom_tune_hz", 92.0),
+            ("tom_glide_hz", 130.0),
+            ("tom_glide_s", 0.035),
+            ("tom_attack_s", 0.0005),
+            ("tom_decay_s", 0.34),
+            ("tom_level", 0.72),
+            ("tom_pan", 0.04),
+            ("rim_tone_hz", 1600.0),
+            ("rim_noise_highpass_hz", 1200.0),
+            ("rim_noise_lowpass_hz", 4800.0),
+            ("rim_decay_s", 0.05),
+            ("rim_attack_s", 0.0005),
+            ("rim_level", 0.66),
+            ("rim_pan", 0.1),
+            ("shaker_highpass_hz", 5000.0),
+            ("shaker_lowpass_hz", 9000.0),
+            ("shaker_attack_s", 0.008),
+            ("shaker_decay_s", 0.15),
+            ("shaker_level", 0.52),
+            ("shaker_pan", -0.12),
+            ("cowbell_freq_a_hz", 540.0),
+            ("cowbell_freq_b_hz", 800.0),
+            ("cowbell_highpass_hz", 400.0),
+            ("cowbell_lowpass_hz", 3600.0),
+            ("cowbell_attack_s", 0.0005),
+            ("cowbell_decay_s", 0.3),
+            ("cowbell_level", 0.62),
+            ("cowbell_pan", 0.06),
+            ("crash_base_hz", 310.0),
+            ("crash_highpass_hz", 4200.0),
+            ("crash_lowpass_hz", 9500.0),
+            ("crash_attack_s", 0.0005),
+            ("crash_decay_s", 1.2),
+            ("crash_level", 0.55),
+            ("crash_pan", -0.12),
+            ("ride_base_hz", 430.0),
+            ("ride_highpass_hz", 5800.0),
+            ("ride_lowpass_hz", 10500.0),
+            ("ride_attack_s", 0.0005),
+            ("ride_decay_s", 0.9),
+            ("ride_level", 0.5),
+            ("ride_pan", 0.15),
+            // 独立 808 低音（期 4）：bedroom-pop 的 808 更短更轻（decay 0.9 / level 0.75），
+            // 与 lofi 的长 808（decay 1.1）分家；drive 遵守 T-DRUM-12 纪律保持 0.0。
+            ("bass808_tune_hz", 43.0),
+            ("bass808_glide_hz", 85.0),
+            ("bass808_glide_s", 0.09),
+            ("bass808_attack_s", 0.002),
+            ("bass808_decay_s", 0.9),
+            ("bass808_level", 0.75),
+            ("bass808_drive", 0.0),
+            ("bass808_pan", 0.0),
+        ],
         // 声像（T-DRUM-13）：lofi 近单声道暖声场——声像全收在 ±0.18 内，hats/ride 微右、shaker 微左，如老采样唱片的窄声场；kick/snare/bass808 严格居中。
         "lofi" => vec![
             ("kick_tune_hz", 48.0),
@@ -4375,7 +4470,8 @@ pub fn lane_chain_generation_violations(preset: &DrumStylePreset) -> Vec<String>
 
 /// 出厂风格的嵌入源（id 与文件一一对应；条数不写死在注释里 ——
 /// 由判据 `factory_sources_match_the_drum_styles_directory` 与目录当场对账）。
-const FACTORY_SOURCES: [(&str, &str); 24] = [
+const FACTORY_SOURCES: [(&str, &str); 25] = [
+const FACTORY_SOURCES: &[(&str, &str)] = &[
     ("trap", include_str!("../drum_styles/trap.json")),
     ("drill", include_str!("../drum_styles/drill.json")),
     ("phonk", include_str!("../drum_styles/phonk.json")),
@@ -4419,6 +4515,9 @@ const FACTORY_SOURCES: [(&str, &str); 24] = [
     (
         "speed-garage",
         include_str!("../drum_styles/speed-garage.json"),
+    (
+        "bedroom-pop",
+        include_str!("../drum_styles/bedroom-pop.json"),
     ),
 ];
 
@@ -5436,15 +5535,17 @@ mod tests {
             }
         }
         assert_eq!(
-            electronic, 18,
-            "电子族出厂风格数（T-FIX-1450 加 melodic-techno，T-FIX-2002073 加 amapiano，T-FIX-2002037 加 pluggnb，T-FIX-1456 加 city-pop，第二批加 afro-house/kpop/guofeng-pop，T-FIX-2004838 加 rage，T-FIX-2004840 加 tech-house，T-FIX-2004836 加 speed-garage）"
+            electronic,
+            styles.len() - 6,
+            "六个原声族预置之外的出厂鼓组应为电子族"
         );
     }
 
     #[test]
     fn factory_styles_parse_and_only_hiphop_carries_layers() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 24);
+        assert_eq!(styles.len(), 25);
+        assert_eq!(styles.len(), FACTORY_SOURCES.len());
         for style in &styles {
             let mut layered: Vec<(&str, u8, u8)> = Vec::new();
             for lane in style.lanes.iter().chain(style.fill_lanes.iter().flatten()) {
@@ -5540,7 +5641,8 @@ mod tests {
     #[test]
     fn factory_styles_all_carry_individually_tuned_fx() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 24);
+        assert_eq!(styles.len(), 25);
+        assert_eq!(styles.len(), FACTORY_SOURCES.len());
         let mut signatures = std::collections::BTreeSet::new();
         for style in &styles {
             let fx = style
@@ -5559,6 +5661,7 @@ mod tests {
     }
 
     /// P1/P2 落点钉：出厂风格的混响类型与混响时间逐条按分配表钉死，
+    /// P1/P2 落点钉：表内风格的混响类型与混响时间逐条按分配表钉死，
     /// Room/Plate/Hall/Spring 四档都有归属；且生成路径真写出
     /// `reverb_kind`/`reverb_decay_s` 两个器件参数、不再写 `reverb_size`。
     #[test]
@@ -5576,6 +5679,7 @@ mod tests {
             ("house", DrumReverbKind::Plate, 1.1),
             ("jazz", DrumReverbKind::Room, 1.0),
             ("lofi", DrumReverbKind::Spring, 1.0),
+            ("bedroom-pop", DrumReverbKind::Hall, 1.8),
             ("phonk", DrumReverbKind::Hall, 1.3),
             ("pop", DrumReverbKind::Plate, 1.35),
             ("rnb", DrumReverbKind::Hall, 2.2),
@@ -5628,7 +5732,8 @@ mod tests {
     #[test]
     fn every_factory_preset_hit_has_a_voice() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 24);
+        assert_eq!(styles.len(), 25);
+        assert_eq!(styles.len(), FACTORY_SOURCES.len());
         for style in &styles {
             let uncovered = uncovered_pattern_keys(style);
             assert!(
@@ -5707,8 +5812,10 @@ mod tests {
             .collect();
         assert_eq!(
             electronic.len(),
-            18,
+            19,
             "电子族应为 18 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno，第三批加 rage/tech-house/speed-garage）"
+            styles.len() - 6,
+            "六个原声族预置之外的出厂鼓组应为电子族"
         );
         let tables: Vec<Vec<(String, f32)>> = electronic
             .iter()
@@ -5737,7 +5844,7 @@ mod tests {
         }
     }
 
-    /// T-DRUM-14 钉子：逐音色整组不得跨风格复制——电子族 8 风格
+    /// T-DRUM-14 钉子：逐音色整组不得跨风格复制——电子族风格
     /// 两两之间，11 个音色中任何一音色的全部参数不得整组逐值
     /// 相同（段 2 的整行 ≥8 项差异钉子挡不住"单音色整组搬运、
     /// 其余音色凑差异"）。唯一显式豁免：edm 与 house 的 kick——
@@ -5759,8 +5866,10 @@ mod tests {
             .collect();
         assert_eq!(
             electronic.len(),
-            18,
+            19,
             "电子族应为 18 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno，第三批加 rage/tech-house/speed-garage）"
+            styles.len() - 6,
+            "六个原声族预置之外的出厂鼓组应为电子族"
         );
         let voices = [
             "kick", "snare", "hihat", "clap", "tom", "rim", "shaker", "cowbell", "crash", "ride",
@@ -5816,7 +5925,7 @@ mod tests {
         }
     }
 
-    /// T-DRUM-13 钉子：逐风格声像布局——电子族十行 pan 逐值钉住、
+    /// T-DRUM-13 钉子：逐风格声像布局——电子族 pan 逐值钉住、
     /// 两两不同，kick/snare/bass808 全风格恒 0；原声族六风格的组级
     /// 声相签名两两不同，jazz 的 ride 组为原声系最强右置（ride 主导）。
     #[test]
@@ -5824,6 +5933,7 @@ mod tests {
         let styles = factory_drum_styles().expect("factory presets parse");
         // 电子族声像行：(hihat, clap, tom, rim, shaker, cowbell, crash, ride)。
         let expected: [(&str, [f32; 8]); 11] = [
+        let expected = [
             ("trap", [0.2, -0.15, 0.25, -0.3, 0.6, 0.35, -0.55, 0.5]),
             ("drill", [-0.1, 0.2, -0.25, 0.3, -0.45, 0.15, -0.35, 0.2]),
             ("phonk", [0.15, -0.1, 0.2, 0.3, -0.2, -0.4, -0.45, 0.35]),
@@ -5831,6 +5941,10 @@ mod tests {
             ("house", [0.2, 0.0, 0.1, -0.15, 0.45, -0.3, -0.4, 0.55]),
             ("techno", [0.12, -0.08, 0.08, 0.2, 0.25, 0.1, -0.2, 0.18]),
             ("lofi", [0.1, -0.08, 0.05, 0.12, -0.15, 0.08, -0.15, 0.18]),
+            (
+                "bedroom-pop",
+                [0.08, -0.06, 0.04, 0.10, -0.12, 0.06, -0.12, 0.15],
+            ),
             ("hiphop", [0.18, -0.12, -0.15, 0.25, 0.35, 0.3, -0.35, 0.3]),
             (
                 "afro-house",
@@ -6551,6 +6665,7 @@ mod tests {
                     | "guofeng-pop"
                     | "pluggnb"
                     | "rage"
+                    | "bedroom-pop"
             ) {
                 assert!(
                     style.lane_chains.is_empty(),
@@ -6583,6 +6698,7 @@ mod tests {
             // T-FIX-2004836：speed-garage 的 808 是风格本体（扭曲低音式底鼓重音），drive 有定值。
             ("speed-garage", 0.42),
             ("melodic-techno", 0.0),
+            ("bedroom-pop", 0.0),
             ("no-such-style", 0.0),
         ] {
             let params = synth_style_params(id);
@@ -6871,7 +6987,10 @@ mod tests {
         // 出厂 22 风格全部可解析（T-FIX-1450 加 melodic-techno；鼓机第三批 T-FIX-2002037 加 pluggnb、T-FIX-1456 加 city-pop；此前 afro-house/kpop/guofeng-pop 已入表）；
         // 只有 edm 写了自动化段，其余 20 份空表（生成逐位不变的格式侧钉子）。
         let styles = factory_drum_styles().expect("factory styles parse");
-        assert_eq!(styles.len(), 24);
+        assert_eq!(styles.len(), 25);
+        // 只有 edm 写了自动化段，其余出厂预置必须为空表。
+        let styles = factory_drum_styles().expect("factory styles parse");
+        assert_eq!(styles.len(), FACTORY_SOURCES.len());
         for preset in &styles {
             if preset.id == "edm" {
                 assert_eq!(preset.automation.len(), 1, "edm 带一段自动化");

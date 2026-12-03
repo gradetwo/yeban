@@ -7,7 +7,7 @@
 //! 1. `data.truePeakDbfs <= -1.0`（任务要求“真峰值不高于 −1 dBFS”）；
 //! 2. `data.clippedSamples == 0`（24-bit 量化器不再被钳位）。
 //!
-//! 只测电子族 8 风格；原声族的电平不在本任务口径内，保持旧值。
+//! 测量电子族合成鼓组的渲染电平。
 
 use std::fs;
 use std::path::PathBuf;
@@ -98,6 +98,7 @@ fn electronic_drum_factory_levels_render_below_minus_one_dbfs() {
         "amapiano",
         // T-FIX-2004840（返工 T-FIX-1448）：tech-house 入列——电子合成鼓组，bus -6.0 dB。
         "tech-house",
+        "bedroom-pop",
     ];
     for (index, style) in styles.iter().enumerate() {
         let project = scratch.join(&format!("{style}.yeban"));
