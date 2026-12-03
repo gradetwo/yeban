@@ -72,6 +72,10 @@ fn t1424_resize_changes_duration_in_one_call_keeping_identity() {
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join("resize.yeban");
     let (mut d, auth) = dispatcher();
+    // NOTE: seed.notes must be non-empty — T-FIX-827 made an explicit empty
+    // `notes: []` create no clip and no placement, so `placement()` below
+    // would panic before ever reaching resize. One note is enough: the seed
+    // placement is always one bar (3840 ticks at 4/4) regardless of note count.
     let created = call(
         &mut d,
         &auth,
@@ -79,7 +83,7 @@ fn t1424_resize_changes_duration_in_one_call_keeping_identity() {
         json!({
             "path": path.display().to_string(), "create": true,
             "title": "T-FIX-1424", "bpm": 96.0, "timeSignature": "4/4",
-            "seed": {"trackCount": 1, "clipName": "Seed", "notes": []},
+            "seed": {"trackCount": 1, "clipName": "Seed", "notes": [{"pitch": 60, "durationTicks": 960}]},
         }),
     );
     assert_eq!(created["status"], "success", "{created}");
@@ -122,6 +126,9 @@ fn t1424_resize_rejects_invalid_duration_and_unknown_placement() {
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join("reject.yeban");
     let (mut d, auth) = dispatcher();
+    // NOTE: seed.notes must be non-empty — see the comment in
+    // `t1424_resize_changes_duration_in_one_call_keeping_identity` (T-FIX-827:
+    // explicit `notes: []` creates no clip/placement).
     let created = call(
         &mut d,
         &auth,
@@ -129,7 +136,7 @@ fn t1424_resize_rejects_invalid_duration_and_unknown_placement() {
         json!({
             "path": path.display().to_string(), "create": true,
             "title": "T-FIX-1424 reject", "bpm": 96.0, "timeSignature": "4/4",
-            "seed": {"trackCount": 1, "clipName": "Seed", "notes": []},
+            "seed": {"trackCount": 1, "clipName": "Seed", "notes": [{"pitch": 60, "durationTicks": 960}]},
         }),
     );
     assert_eq!(created["status"], "success");
