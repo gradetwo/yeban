@@ -2,11 +2,12 @@
 # 分类口径：float_bits ＝ 判据体内有 to_bits()；integer_count ＝ 只比整数/长度
 # class：hard ＝ 产线可达集无宿主 libm 超越函数；platform ＝ 有（只在本架构有意义）
 #        no_callee ＝ 不调用本 crate 产线函数
-# 合计 466 条：float_bits 97 ／ integer_count 369；其中 hard 93 ／ platform 0
+# 合计 467 条：float_bits 97 ／ integer_count 370；其中 hard 93 ／ platform 0
 # 列：kind | class | reach | host | file | test
 integer_count | no_callee | 0 | - | src/band_solo.rs | centers_and_q_are_geometric_means
 integer_count | no_callee | 0 | - | src/band_solo.rs | illegal_sample_rate_falls_back_to_48k
 integer_count | no_callee | 0 | - | src/band_solo.rs | response_is_unity_at_center_and_rejects_a_decade_away
+integer_count | no_callee | 0 | - | src/band_solo.rs | sample_rate_switch_rearms_the_active_band
 integer_count | no_callee | 0 | - | src/band_solo.rs | set_sample_rate_recomputes_active_band_coefficients
 integer_count | no_callee | 0 | - | src/band_solo.rs | silence_stays_silent_and_bypass_is_bit_identical
 integer_count | no_callee | 0 | - | src/band_solo.rs | sine_at_center_passes_and_far_sine_is_rejected
