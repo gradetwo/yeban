@@ -4187,14 +4187,27 @@ pub fn drum_gen_draft_cleanup_ops(
             ops.push(Op::RemoveRoutingNode { node: track.id });
         }
     }
-    for track in &draft_tracks {
+    // RemoveTrack 的 previous_index 按**应用那一刻**的显示序核对：同批先删低位
+    // 轨会让后删轨的下标左移而对不上。按显示下标降序删，高位先走不扰动低位。
+    let display_ids = project.display_track_ids();
+    let mut indexed: Vec<(usize, &TrackV3)> = draft_tracks
+        .iter()
+        .map(|track| {
+            (
+                display_ids
+                    .iter()
+                    .position(|id| *id == track.id)
+                    .unwrap_or(usize::MAX),
+                track,
+            )
+        })
+        .collect();
+    indexed.sort_by_key(|(index, _)| std::cmp::Reverse(*index));
+    for (index, track) in indexed {
         ops.push(Op::RemoveTrack {
             track_id: track.id,
             previous_track: track.clone(),
-            previous_index: project
-                .display_track_ids()
-                .iter()
-                .position(|id| *id == track.id),
+            previous_index: (index != usize::MAX).then_some(index),
         });
     }
     Ok(ops)
