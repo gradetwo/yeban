@@ -45,8 +45,6 @@ msgstr "Stop & Reset Playhead"
 msgid "播放 / 暂停走带 [Space]"
 msgstr "Play / Pause [Space]"
 
-msgid "录音准备 / 穿插录音 [R]"
-msgstr "Record Arm / Punch-In [R]"
 
 msgid "选区循环播放开关 [C]"
 msgstr "Toggle Loop Playback [C]"
@@ -809,8 +807,6 @@ msgstr "Remove from the Track's Device Chain"
 msgid "实测曲线"
 msgstr "Measured Curve"
 
-msgid "曲线示意 · 未连接参数"
-msgstr "Curve Preview · Parameter Not Connected"
 
 msgid "切换"
 msgstr "Switch"
@@ -1327,15 +1323,9 @@ msgstr "Main Timecode"
 msgid "预备"
 msgstr "Preparing"
 
-msgid "当前分支"
-msgstr "Current Branch"
 
 
-msgid "提交当前编辑为一个 Commit"
-msgstr "Commit the Current Edits"
 
-msgid "回滚到上一个 Commit"
-msgstr "Roll Back to the Previous Commit"
 
 msgid "保存工程"
 msgstr "Save Project"
@@ -1537,27 +1527,15 @@ msgstr "Latest MIDI Import Loss Summary (Classes / Events / Lost Lyrics / Note C
 
 # --- dialogs/undo_tree_modal.slint ---
 
-msgid "编曲版本时光机图谱"
-msgstr "Arrangement Version Time-Machine Graph"
 
-msgid "版本图谱面板"
-msgstr "Version Graph Panel"
 
-msgid "编曲时光机 · 版本 DAG"
-msgstr "Arrangement Time Machine · Version DAG"
 
 
 msgid "关闭时光机"
 msgstr "Close Time Machine"
 
-msgid "还没有任何版本提交。撤销历史为空。"
-msgstr "No version commits yet. The undo history is empty."
 
-msgid "更早的 {} 个版本未画出"
-msgstr "{} Earlier Versions Not Drawn"
 
-msgid "更早的 {} 个版本未画出（画布只画得下最近 {} 个）"
-msgstr "{} Earlier Versions Not Drawn (the Canvas Only Fits the Latest {})"
 
 msgid "撤销一步 (Cmd+Z)"
 msgstr "Undo One Step (Cmd+Z)"
@@ -1577,8 +1555,6 @@ msgstr "Redo One Step ({} Redoable)"
 msgid "无历史可重做"
 msgstr "Nothing to Redo"
 
-msgid "撤销一步与 Cmd+Z 同源 · 点击版本节点回到该版本 · Esc 关闭"
-msgstr "Undo shares its source with Cmd+Z · Click a version node to jump to it · Esc closes"
 
 # --- dialogs/musical_pr_drawer.slint ---
 
@@ -2709,8 +2685,6 @@ msgid "选择一个 .jsfx 文件注入 ysfx"
 msgstr "Choose a .jsfx file to inject into ysfx"
 
 # --- T-FIX-301 follow-up: overview analysis status msgid (pre-existing gap on main) ---
-msgid "总览分析状态（纯谱面回退 / 渲染失败原因）"
-msgstr "Overview analysis status (score-only fallback / render failure reason)"
 
 
 # --- T-FIX-533: macro panel export-only badge ---

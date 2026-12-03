@@ -45,8 +45,6 @@ msgstr "Arrêter et réinitialiser"
 msgid "播放 / 暂停走带 [Space]"
 msgstr "Lecture / Pause [Space]"
 
-msgid "录音准备 / 穿插录音 [R]"
-msgstr "Armement / Enregistrement en punch-in [R]"
 
 msgid "选区循环播放开关 [C]"
 msgstr "Lecture en boucle de la sélection [C]"
@@ -809,8 +807,6 @@ msgstr "Retirer de la chaîne d'appareils de la piste"
 msgid "实测曲线"
 msgstr "Courbe mesurée"
 
-msgid "曲线示意 · 未连接参数"
-msgstr "Aperçu de la courbe · paramètre non connecté"
 
 msgid "切换"
 msgstr "Basculer"
@@ -1327,15 +1323,9 @@ msgstr "Timecode principal"
 msgid "预备"
 msgstr "Préparation"
 
-msgid "当前分支"
-msgstr "Branche actuelle"
 
 
-msgid "提交当前编辑为一个 Commit"
-msgstr "Valider les modifications actuelles en un commit"
 
-msgid "回滚到上一个 Commit"
-msgstr "Revenir au commit précédent"
 
 msgid "保存工程"
 msgstr "Enregistrer le projet"
@@ -1537,27 +1527,15 @@ msgstr "Dernier résumé des pertes d'import de fichier MIDI (classes / événem
 
 # --- dialogs/undo_tree_modal.slint ---
 
-msgid "编曲版本时光机图谱"
-msgstr "Graphe de la machine à remonter le temps des versions"
 
-msgid "版本图谱面板"
-msgstr "Panneau du graphe des versions"
 
-msgid "编曲时光机 · 版本 DAG"
-msgstr "Machine à remonter le temps · DAG des versions"
 
 
 msgid "关闭时光机"
 msgstr "Fermer la machine à remonter le temps"
 
-msgid "还没有任何版本提交。撤销历史为空。"
-msgstr "Aucun commit de version pour l'instant. L'historique d'annulation est vide."
 
-msgid "更早的 {} 个版本未画出"
-msgstr "{} versions antérieures non dessinées"
 
-msgid "更早的 {} 个版本未画出（画布只画得下最近 {} 个）"
-msgstr "{} versions antérieures non dessinées (le canevas ne montre que les {} dernières)"
 
 msgid "撤销一步 (Cmd+Z)"
 msgstr "Annuler une étape (Cmd+Z)"
@@ -1577,8 +1555,6 @@ msgstr "Rétablir une étape ({} rétablissables)"
 msgid "无历史可重做"
 msgstr "Rien à rétablir"
 
-msgid "撤销一步与 Cmd+Z 同源 · 点击版本节点回到该版本 · Esc 关闭"
-msgstr "Annuler partage sa source avec Cmd+Z · Cliquez sur un nœud de version pour y revenir · Échap pour fermer"
 
 # --- dialogs/musical_pr_drawer.slint ---
 
@@ -2703,8 +2679,6 @@ msgid "选择一个 .jsfx 文件注入 ysfx"
 msgstr "Choisissez un fichier .jsfx à injecter dans ysfx"
 
 # --- T-FIX-301 follow-up: overview analysis status msgid (pre-existing gap on main) ---
-msgid "总览分析状态（纯谱面回退 / 渲染失败原因）"
-msgstr "État de l’analyse de l’aperçu (repli partition seule / raison de l’échec de rendu)"
 
 
 # --- T-FIX-533: macro panel export-only badge ---

@@ -45,8 +45,6 @@ msgstr "정지 및 재생 헤드 리셋"
 msgid "播放 / 暂停走带 [Space]"
 msgstr "재생 / 일시 정지 [Space]"
 
-msgid "录音准备 / 穿插录音 [R]"
-msgstr "녹음 준비 / 펀치 인 녹음 [R]"
 
 msgid "选区循环播放开关 [C]"
 msgstr "선택 구간 반복 재생 전환 [C]"
@@ -809,8 +807,6 @@ msgstr "트랙 디바이스 체인에서 제거"
 msgid "实测曲线"
 msgstr "실측 곡선"
 
-msgid "曲线示意 · 未连接参数"
-msgstr "곡선 표시용 · 파라미터 미연결"
 
 msgid "切换"
 msgstr "전환"
@@ -1327,15 +1323,9 @@ msgstr "메인 타임코드"
 msgid "预备"
 msgstr "준비"
 
-msgid "当前分支"
-msgstr "현재 브랜치"
 
 
-msgid "提交当前编辑为一个 Commit"
-msgstr "현재 편집을 커밋으로 제출"
 
-msgid "回滚到上一个 Commit"
-msgstr "이전 커밋으로 롤백"
 
 msgid "保存工程"
 msgstr "프로젝트 저장"
@@ -1537,27 +1527,15 @@ msgstr "최근 MIDI 파일 가져오기 손실 요약 (클래스 수 / 이벤트
 
 # --- dialogs/undo_tree_modal.slint ---
 
-msgid "编曲版本时光机图谱"
-msgstr "편곡 버전 타임머신 그래프"
 
-msgid "版本图谱面板"
-msgstr "버전 그래프 패널"
 
-msgid "编曲时光机 · 版本 DAG"
-msgstr "편곡 타임머신 · 버전 DAG"
 
 
 msgid "关闭时光机"
 msgstr "타임머신 닫기"
 
-msgid "还没有任何版本提交。撤销历史为空。"
-msgstr "아직 버전 커밋이 없습니다. 실행 취소 기록이 비어 있습니다."
 
-msgid "更早的 {} 个版本未画出"
-msgstr "그려지지 않은 이전 버전 {}개"
 
-msgid "更早的 {} 个版本未画出（画布只画得下最近 {} 个）"
-msgstr "그려지지 않은 이전 버전 {}개 (캔버스에는 최근 {}개만 표시 가능)"
 
 msgid "撤销一步 (Cmd+Z)"
 msgstr "한 단계 실행 취소 (Cmd+Z)"
@@ -1577,8 +1555,6 @@ msgstr "한 단계 다시 실행 ({}단계 다시 실행 가능)"
 msgid "无历史可重做"
 msgstr "다시 실행할 기록 없음"
 
-msgid "撤销一步与 Cmd+Z 同源 · 点击版本节点回到该版本 · Esc 关闭"
-msgstr "실행 취소는 Cmd+Z와 동일 · 버전 노드를 클릭하여 해당 버전으로 이동 · Esc로 닫기"
 
 # --- dialogs/musical_pr_drawer.slint ---
 
@@ -2703,8 +2679,6 @@ msgid "选择一个 .jsfx 文件注入 ysfx"
 msgstr ".jsfx 파일을 선택해 ysfx에 주입"
 
 # --- T-FIX-301 follow-up: overview analysis status msgid (pre-existing gap on main) ---
-msgid "总览分析状态（纯谱面回退 / 渲染失败原因）"
-msgstr "개요 분석 상태(악보 전용 폴백 / 렌더링 실패 사유)"
 
 
 # --- T-FIX-533: macro panel export-only badge ---

@@ -45,8 +45,6 @@ msgstr "Stopp & Abspielposition zurücksetzen"
 msgid "播放 / 暂停走带 [Space]"
 msgstr "Wiedergabe / Pause [Space]"
 
-msgid "录音准备 / 穿插录音 [R]"
-msgstr "Aufnahmebereitschaft / Punch-in [R]"
 
 msgid "选区循环播放开关 [C]"
 msgstr "Schleifenwiedergabe umschalten [C]"
@@ -809,8 +807,6 @@ msgstr "Aus der Gerätekette der Spur entfernen"
 msgid "实测曲线"
 msgstr "Gemessene Kurve"
 
-msgid "曲线示意 · 未连接参数"
-msgstr "Kurvenvorschau · Parameter nicht verbunden"
 
 msgid "切换"
 msgstr "Wechseln"
@@ -1327,15 +1323,9 @@ msgstr "Haupt-Timecode"
 msgid "预备"
 msgstr "Vorbereitung"
 
-msgid "当前分支"
-msgstr "Aktueller Branch"
 
 
-msgid "提交当前编辑为一个 Commit"
-msgstr "Aktuelle Bearbeitung als Commit speichern"
 
-msgid "回滚到上一个 Commit"
-msgstr "Auf den vorherigen Commit zurücksetzen"
 
 msgid "保存工程"
 msgstr "Projekt speichern"
@@ -1537,27 +1527,15 @@ msgstr "Letzte MIDI-Import-Verlustübersicht (Klassen / Ereignisse / verlorene L
 
 # --- dialogs/undo_tree_modal.slint ---
 
-msgid "编曲版本时光机图谱"
-msgstr "Arrangement-Versions-Zeitmaschinen-Graph"
 
-msgid "版本图谱面板"
-msgstr "Versionsgraph-Panel"
 
-msgid "编曲时光机 · 版本 DAG"
-msgstr "Arrangement-Zeitmaschine · Versions-DAG"
 
 
 msgid "关闭时光机"
 msgstr "Zeitmaschine schließen"
 
-msgid "还没有任何版本提交。撤销历史为空。"
-msgstr "Noch keine Versions-Commits. Der Verlauf ist leer."
 
-msgid "更早的 {} 个版本未画出"
-msgstr "{} frühere Versionen nicht gezeichnet"
 
-msgid "更早的 {} 个版本未画出（画布只画得下最近 {} 个）"
-msgstr "{} frühere Versionen nicht gezeichnet (die Arbeitsfläche fasst nur die neuesten {})"
 
 msgid "撤销一步 (Cmd+Z)"
 msgstr "Einen Schritt rückgängig (Cmd+Z)"
@@ -1577,8 +1555,6 @@ msgstr "Einen Schritt wiederholen ({} wiederholbar)"
 msgid "无历史可重做"
 msgstr "Nichts zu wiederholen"
 
-msgid "撤销一步与 Cmd+Z 同源 · 点击版本节点回到该版本 · Esc 关闭"
-msgstr "Rückgängig teilt sich die Quelle mit Cmd+Z · Auf einen Versionsknoten klicken, um dorthin zu springen · Esc schließt"
 
 # --- dialogs/musical_pr_drawer.slint ---
 
@@ -2703,8 +2679,6 @@ msgid "选择一个 .jsfx 文件注入 ysfx"
 msgstr ".jsfx-Datei zum Einspeisen in ysfx auswählen"
 
 # --- T-FIX-301 follow-up: overview analysis status msgid (pre-existing gap on main) ---
-msgid "总览分析状态（纯谱面回退 / 渲染失败原因）"
-msgstr "Status der Übersicht-Analyse (nur Partitur-Fallback / Grund für Renderfehler)"
 
 
 # --- T-FIX-533: macro panel export-only badge ---

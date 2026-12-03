@@ -45,8 +45,6 @@ msgstr "停止と再生ヘッドリセット"
 msgid "播放 / 暂停走带 [Space]"
 msgstr "再生／一時停止 [Space]"
 
-msgid "录音准备 / 穿插录音 [R]"
-msgstr "録音待機／パンチイン [R]"
 
 msgid "选区循环播放开关 [C]"
 msgstr "選択範囲ループ再生切替 [C]"
@@ -809,8 +807,6 @@ msgstr "トラックのデバイスチェーンから除去"
 msgid "实测曲线"
 msgstr "実測曲線"
 
-msgid "曲线示意 · 未连接参数"
-msgstr "カーブ表示・パラメータ未接続"
 
 msgid "切换"
 msgstr "切替"
@@ -1327,15 +1323,9 @@ msgstr "メインタイムコード"
 msgid "预备"
 msgstr "準備"
 
-msgid "当前分支"
-msgstr "現在のブランチ"
 
 
-msgid "提交当前编辑为一个 Commit"
-msgstr "現在の編集をコミットとして保存"
 
-msgid "回滚到上一个 Commit"
-msgstr "前のコミットへロールバック"
 
 msgid "保存工程"
 msgstr "プロジェクトを保存"
@@ -1537,27 +1527,15 @@ msgstr "直近のMIDIファイル読み込み損失サマリー（クラス数�
 
 # --- dialogs/undo_tree_modal.slint ---
 
-msgid "编曲版本时光机图谱"
-msgstr "アレンジバージョンタイムマシングラフ"
 
-msgid "版本图谱面板"
-msgstr "バージョングラフパネル"
 
-msgid "编曲时光机 · 版本 DAG"
-msgstr "アレンジタイムマシン・バージョンDAG"
 
 
 msgid "关闭时光机"
 msgstr "タイムマシンを閉じる"
 
-msgid "还没有任何版本提交。撤销历史为空。"
-msgstr "バージョンコミットはまだありません。取り消し履歴は空です。"
 
-msgid "更早的 {} 个版本未画出"
-msgstr "さらに{}個の古いバージョン未描画"
 
-msgid "更早的 {} 个版本未画出（画布只画得下最近 {} 个）"
-msgstr "さらに{}個の古いバージョン未描画（キャンバスは直近{}個まで）"
 
 msgid "撤销一步 (Cmd+Z)"
 msgstr "1ステップ取り消し (Cmd+Z)"
@@ -1577,8 +1555,6 @@ msgstr "1ステップやり直し（{}ステップやり直し可能）"
 msgid "无历史可重做"
 msgstr "やり直す履歴なし"
 
-msgid "撤销一步与 Cmd+Z 同源 · 点击版本节点回到该版本 · Esc 关闭"
-msgstr "取り消しはCmd+Zと同源・バージョンノードをクリックでそのバージョンへ戻る・Escで閉じる"
 
 # --- dialogs/musical_pr_drawer.slint ---
 
@@ -2703,8 +2679,6 @@ msgid "选择一个 .jsfx 文件注入 ysfx"
 msgstr ".jsfx ファイルを選択して ysfx に注入"
 
 # --- T-FIX-301 follow-up: overview analysis status msgid (pre-existing gap on main) ---
-msgid "总览分析状态（纯谱面回退 / 渲染失败原因）"
-msgstr "概要分析ステータス（譜面のみのフォールバック / レンダリング失敗の理由）"
 
 
 # --- T-FIX-533: macro panel export-only badge ---

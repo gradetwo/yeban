@@ -3850,6 +3850,13 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "drum-gen-selected-summary",
+            ElementKind::Text,
+            "dialogs/drum_gen_dialog.slint",
+            "已选鼓风格摘要",
+            false,
+        );
+        registry.add(
             "drum-gen-apply-button",
             ElementKind::Button,
             "dialogs/drum_gen_dialog.slint",

@@ -216,12 +216,12 @@ export component DrumGenDialog inherits Rectangle {
                 y: 48px;
                 width: 240px;
                 height: 16px;
-                text: root.selected-summary == "" ? @tr("风格（选一）") : root.selected-summary;
-                color: root.selected-summary == "" ? Tokens.ink-1 : Tokens.gold-bright;
+                text: root.selected-summary.is-empty ? @tr("风格（选一）") : root.selected-summary;
+                color: root.selected-summary.is-empty ? Tokens.ink-1 : Tokens.gold-bright;
                 font-size: Tokens.font-size-xs;
                 accessible-role: text;
                 accessible-id: "drum-gen-selected-summary";
-                accessible-label: root.selected-summary == "" ? @tr("风格（选一）") : root.selected-summary;
+                accessible-label: root.selected-summary.is-empty ? @tr("风格（选一）") : root.selected-summary;
             }
 
             // T-FIX-2004994：固定两列铺开全部 20 个出厂风格，名称与
