@@ -54,7 +54,7 @@ DESIGN = [
     ("dialogs/audio_settings_dialog.slint", 560, 472),
     ("dialogs/humanize_dialog.slint", 560, 460),
     ("dialogs/save_as_template.slint", 560, 400),
-    ("dialogs/export_wav_dialog.slint", 560, 344),
+    ("dialogs/export_wav_dialog.slint", 560, 440),
     ("dialogs/phase_align_dialog.slint", 560, 330),
 ]
 # 布局居中：只要求尺寸项（见判据 2 的例外说明）
