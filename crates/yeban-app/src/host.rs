@@ -29541,7 +29541,8 @@ pub fn wire_module_actions_with_shared(
                             false,
                             None,
                         ),
-                    };
+                    }
+                };
                 if let Ok(mut slot) = SFZ_LOAD_SLOT.lock() {
                     slot.finish(LoadSfzResult {
                         started,

@@ -3865,6 +3865,8 @@ mod tests {
         let export = export_from_project(&project).expect("投影");
         assert_eq!(export.tracks[0].channel, 2, "非鼓轨保持显式通道");
         assert_eq!(export.drum_channel_overrides, 0);
+    }
+
     /// T-FIX-2002213：同轨多通道 + CC 的冲突计数（纯函数红对照）。
     ///
     /// 红对照（未修的树）：没有 `cc_channel_conflict_report` ⇒ 本判据编译即红；
