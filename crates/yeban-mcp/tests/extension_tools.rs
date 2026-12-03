@@ -2460,3 +2460,87 @@ fn export_midi_still_rejects_unknown_arguments() {
     );
     assert!(!std::path::Path::new("/tmp/yeban-probe.mid").exists());
 }
+
+/// `[模块6]` MCP 显式 opt-in：`includeProject=true` ⇒ 包内**真的有** `project/`，
+/// flag 由条目派生；默认（不传）仍然是"不含工程"。
+///
+/// 与上一条判据互补：那条钉"默认不许偷偷带工程"，这条钉"用户要带时必须真带"。
+#[test]
+fn diagnostics_include_project_opt_in_really_includes_project() {
+    let project = filled_project();
+    let out_dir = diagnostics_out_dir("optin");
+    std::fs::create_dir_all(&out_dir).expect("建诊断包输出目录");
+    let mut dispatcher = dispatcher_with_project(project);
+    let response = call_tool(
+        &mut dispatcher,
+        "yeban_export_diagnostics",
+        serde_json::json!({
+            "outDir": out_dir.display().to_string(),
+            "includeProject": true,
+        }),
+    );
+    assert_eq!(response["status"], "success", "{response}");
+    assert_eq!(
+        response["data"]["projectIncluded"], true,
+        "显式 opt-in 后 flag 必须为 true: {response}"
+    );
+    let zip = std::fs::read(
+        response["data"]["path"]
+            .as_str()
+            .expect("响应必须给出完整包路径"),
+    )
+    .expect("读回诊断包");
+    let archive = yeban_model::container::read_container(
+        &zip,
+        &yeban_model::container::ContainerLimits::default(),
+    )
+    .expect("诊断包必须是可解析的 zip");
+    assert!(
+        archive.names().any(|name| name.starts_with("project/")),
+        "includeProject=true 时包内必须有 project/ 条目: {:?}",
+        archive.names().collect::<Vec<_>>()
+    );
+
+    // 同一会话下不传开关 ⇒ 隐私默认仍然成立。
+    let response = call_tool(
+        &mut dispatcher,
+        "yeban_export_diagnostics",
+        serde_json::json!({ "outDir": out_dir.display().to_string() }),
+    );
+    assert_eq!(response["status"], "success", "{response}");
+    assert_eq!(
+        response["data"]["projectIncluded"], false,
+        "不传 includeProject 时必须不含工程: {response}"
+    );
+    std::fs::remove_dir_all(&out_dir).ok();
+}
+
+/// `[模块6]` 显式要带工程但当前没有活跃工程 ⇒ **响亮拒绝**（不写一个"以为带了"的包）。
+#[test]
+fn diagnostics_include_project_without_an_active_project_is_a_loud_rejection() {
+    let token = BearerToken::generate().token;
+    let mut dispatcher = Dispatcher::new(token, ScopeSet::all(), RunMode::Production);
+    let out_dir = diagnostics_out_dir("no-project");
+    std::fs::create_dir_all(&out_dir).expect("建诊断包输出目录");
+    let response = call_tool(
+        &mut dispatcher,
+        "yeban_export_diagnostics",
+        serde_json::json!({
+            "outDir": out_dir.display().to_string(),
+            "includeProject": true,
+        }),
+    );
+    assert_eq!(response["status"], "error", "{response}");
+    assert_eq!(
+        response["error"]["code"], "INVALID_PARAMETER_RANGE",
+        "无活跃工程时 includeProject=true 必须响亮拒绝: {response}"
+    );
+    assert!(
+        std::fs::read_dir(&out_dir)
+            .expect("读输出目录")
+            .next()
+            .is_none(),
+        "拒绝时不得写出任何诊断包"
+    );
+    std::fs::remove_dir_all(&out_dir).ok();
+}

@@ -1697,6 +1697,11 @@
               "type": "string",
               "description": "输出目录; 缺省为系统临时目录 (响应里给出完整路径)。"
             },
+            "includeProject": {
+              "type": "boolean",
+              "default": false,
+              "description": "显式 opt-in: 是否把工程文档放进 project/ (默认 false, 隐私决定); 显式 true 但当前没有活跃工程 ⇒ 响亮拒绝且不写包。"
+            },
             "dryRun": {
               "type": "boolean",
               "default": false

@@ -27,6 +27,20 @@ use super::{ToolResponse, engine_state, require_active};
 pub struct DiagnosticsExport {
     /// 输出目录；`None` 表示用**系统临时目录**（不写当前目录，免得污染仓库）。
     pub out_dir: Option<std::path::PathBuf>,
+    /// `includeProject`：默认 `false`（隐私决定）。`true` 时才把工程文档放进 `project/`。
+    pub include_project: bool,
+}
+
+/// 读一个可选布尔入参（缺省 `false`；给了非布尔值就带内拒绝，不猜）。
+fn bool_arg(arguments: &Map<String, Value>, key: &str) -> Result<bool, Fault> {
+    match arguments.get(key) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(value)) => Ok(*value),
+        Some(_) => Err(Fault::domain(
+            ErrorCode::InvalidParameterRange,
+            format!("`{key}` 必须是布尔"),
+        )),
+    }
 }
 
 /// 校验入参。**不**读取工程，因此无需 `require_active`。
@@ -59,7 +73,11 @@ pub fn plan(
     if let Some(out_dir) = &out_dir {
         store::guard_directory_output(out_dir, active_path)?;
     }
-    Ok(DiagnosticsExport { out_dir })
+    let include_project = bool_arg(arguments, "includeProject")?;
+    Ok(DiagnosticsExport {
+        out_dir,
+        include_project,
+    })
 }
 
 /// 执行导出。**这是唯一产生副作用的地方**（写一个独立 zip，不改工程状态 ⇒ `side_effect = ReadOnly`）。
@@ -131,9 +149,25 @@ pub fn apply(
     // 任一来源确实不可用时写入显式 unavailable 条目（绝不静默留空）。
     // 与 UI 动作共用同一采集函数（D56 判据 4）。
     let collected = yeban_diagnostics::collect_local_bundle(Vec::new(), Vec::new());
-    // 隐私默认：不含工程文件。用户要带工程时应走 UI 的勾选项，而不是这个默认路径；
-    // MCP 侧**没有**"带工程"的开关，所以这里恒为空，响应里的 `projectIncluded` 因此恒为 false。
-    let project_files: Vec<(String, Vec<u8>)> = Vec::new();
+    // 隐私默认：不含工程文件。只有 `includeProject=true` 才采集；显式要了却采不到
+    // （没有活跃工程 / 序列化失败）⇒ 响亮报错，⛔ 不静默交一个"以为带了其实没带"的包。
+    let project_files: Vec<(String, Vec<u8>)> = if planned.include_project {
+        let project = require_active(domain).map_err(|_| {
+            Fault::domain(
+                ErrorCode::InvalidParameterRange,
+                "`includeProject=true` 但当前没有活跃工程；本次未写出任何诊断包",
+            )
+        })?;
+        let bytes = serde_json::to_vec(project).map_err(|e| {
+            Fault::domain(
+                ErrorCode::IoError,
+                format!("`includeProject=true` 但工程文档序列化失败（{e}）；本次未写出任何诊断包"),
+            )
+        })?;
+        vec![("project.json".to_owned(), bytes)]
+    } else {
+        Vec::new()
+    };
 
     let inputs = yeban_diagnostics::BundleInputs {
         state_json: state_json.as_deref(),
@@ -157,15 +191,21 @@ pub fn apply(
         })
         .collect();
 
+    let project_included = report
+        .entries
+        .iter()
+        .any(|entry| entry.name.starts_with("project/"));
+
     Ok(ToolResponse::success(json!({
         "path": report.path.display().to_string(),
         "bytes": report.bytes,
         "sha256": report.sha256,
         "entries": entries,
-        // 口径：`true` ⇔ 包内**真的有**工程文档（`project/` 条目或 `engine-state.json` 里的
-        // 工程文档）。本工具没有"带工程"的入参，`project/` 恒空、`engine-state.json` 恒为
-        // 引擎/会话**投影** ⇒ 恒 `false`。判据 `diagnostics_bundle_content_matches_the_project_included_flag`
-        // 逐条读回包内字节来钉这个不变量（flag 与字节只要有一个动了就必须红）。
-        "projectIncluded": false,
+        // 口径：`true` ⇔ 包内**真的有** `project/` 条目。由条目派生（不是常量）。
+        // `engine-state.json` 仍是引擎/会话**投影**，不承载工程文档。
+        // 判据 `diagnostics_bundle_content_matches_the_project_included_flag` 与
+        // `diagnostics_include_project_opt_in_really_includes_project` 逐条读回包内字节来钉这个
+        // 不变量（flag 与字节只要有一个动了就必须红）。
+        "projectIncluded": project_included,
     })))
 }

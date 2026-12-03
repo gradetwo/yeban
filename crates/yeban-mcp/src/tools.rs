@@ -1863,14 +1863,22 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         // ⭐ T-FIX-2003007：明确会写盘（zip 诊断包落盘）⇒ Disk，此前误标 ReadOnly。
         side_effect: SideEffect::Disk,
-        params: &[bounded_param(
-            "outDir",
-            "string",
-            false,
-            "输出目录; 缺省为系统临时目录 (响应里给出完整路径)",
-            None,
-            Some(1024),
-        )],
+        params: &[
+            bounded_param(
+                "outDir",
+                "string",
+                false,
+                "输出目录; 缺省为系统临时目录 (响应里给出完整路径)",
+                None,
+                Some(1024),
+            ),
+            param(
+                "includeProject",
+                "boolean",
+                false,
+                "显式 opt-in: 是否把工程文档放进 project/ (默认 false, 隐私决定); 显式 true 但当前没有活跃工程 ⇒ 响亮拒绝且不写包",
+            ),
+        ],
         errors: &[ErrorCode::IoError, ErrorCode::InvalidParameterRange],
     },
     ToolSpec {
