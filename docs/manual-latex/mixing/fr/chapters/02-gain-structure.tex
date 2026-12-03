@@ -1,0 +1,166 @@
+\chapter{Structure de gain}
+\label{chap:gain-structure}
+
+\classquote{齐之以味，济其不及，以泄其过。}{《左传·昭公二十年》 / Zuo Zhuan, Duke Zhao, Year 20}{Traduction: Assaisonner au bon goût : ajouter ce qui manque et égoutter ce qui est excessif. Note : la structure de gain consiste à rendre chaque étage suffisant sans le surcharger.}
+
+La structure de gain répond à la question « quelle doit être la taille du signal à chaque étage ? ». Ce n'est pas la même chose que le fader : le gain détermine le niveau du signal à l'entrée de l'étage suivant, tandis que le fader détermine le volume relatif de cette piste par rapport aux autres. Il faut d'abord un gain propre pour que le fader ait un sens.
+
+\section{Niveau, gain, fader}
+
+\begin{itemize}
+\item \term{Level} : la taille d'un signal à un moment donné, généralement exprimée en dBFS ou en dB.
+\item \term{Gain} : l'amplification ou l'atténuation appliquée au signal par un dispositif. Augmenter le gain rend le signal plus fort, mais amplifie aussi le bruit de fond et la distorsion.
+\item \term{Fader} : la commande du volume relatif sur une tranche de console. Il change la part de cette piste dans le bus, et non pas « réparer la distorsion ».
+\end{itemize}
+
+Traiter le fader comme une touche de volume universelle est l'erreur la plus courante en mixage : quand une piste est trop faible, on pousse le fader à +6 dB et on découvre que la chaîne d'appareils écrêtait déjà ; quand une piste est trop forte, on tire le fader à −30 dB et on perd toute la dynamique. L'ordre correct est d'abord de placer le signal de la chaîne d'appareils dans une plage adéquate, puis d'utiliser le fader pour l'équilibre relatif.
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=8mm and 6mm,
+  box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
+  arrow/.style={-{Latex[length=2mm]}, thick}
+]
+  \node[box] (source) {Source / clip};
+  \node[box, right=of source] (devices) {Device-chain gain\\EQ / dynamics / space};
+  \node[box, right=of devices] (fader) {Fader\\relative volume};
+  \node[box, right=of fader] (bus) {Bus\\summing};
+  \node[box, right=of bus] (master) {Master\\monitor / export};
+
+  \draw[arrow] (source) -- (devices);
+  \draw[arrow] (devices) -- (fader);
+  \draw[arrow] (fader) -- (bus);
+  \draw[arrow] (bus) -- (master);
+\end{tikzpicture}
+\end{center}
+
+Le « Device-chain gain » du diagramme est le niveau de travail à l'intérieur des appareils, et non le fader du mélangeur. Yeban ne propose actuellement aucun bouton de gain d'entrée modifiable sur la tranche de canal ; le gain à l'intérieur de la chaîne d'appareils provient des paramètres propres à chaque effet, détaillés aux chapitres 3 et 4.
+
+\section{Lectures de la tranche de canal de Yeban}
+
+Chaque tranche de canal de la console de mixage (X / F8) comporte les commandes et relevés suivants. Les plages et les valeurs par défaut proviennent de \texttt{TrackV3} et du code de correspondance du fader ; l'interface affiche une valeur tronquée à une décimale.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.20\linewidth}p{0.27\linewidth}p{0.44\linewidth}@{}}
+\hline
+Control/readout & Range and default & Behaviour \\
+\hline
+Track fader \texttt{volume\_db} & −60.0 to +6.0 dB; default 0.0 dB & Linear fader travel; 0 dB sits at about 90.9\% of travel; double-click resets to 0 dB \\
+Pan \texttt{pan} & −1.0 to +1.0; default 0.0 & Drag left/right; double-click centres \\
+Mute / solo & Boolean; default false & Audition tools; they do not delete content \\
+Track meter & Normalised 0.0–1.0 & Comes from the engine \texttt{MeterFrame}; above 0.8 turns to the warning colour \\
+Master meters & Left/right, each 0.0–1.0 & Mirrored from the master frame at 60 Hz \\
+Monitoring loudness & Integrated/short-term LUFS, peak dBTP & Shown in the control room; labelled EBU R128 \\
+\texttt{IN: 0.0dB} / \texttt{Ø} & Shown when the mixer is maximised & Currently a static display; no editable input gain or polarity-invert action is wired \\
+\hline
+\end{tabular}
+\caption{Yeban channel-strip controls and readings}
+\label{tab:channel-strip-readings}
+\end{table}
+
+\screenshot{mixer-channel-strip}{La console de mixage est maximisée et une tranche de canal est entièrement visible : nom, IN/Ø, fader en dB, panoramique et niveau.}
+
+La position du fader et les dB ne sont pas liés de façon exponentielle : la course correspond linéairement à −60,0 à +6,0 dB. Descendre légèrement le fader à partir de 0 dB ne change les dB que très peu ; ce n'est que près du bas de la course qu'il atteint −60 dB. Lisez le nombre, et pas seulement la hauteur du capuchon.
+
+Le niveau de piste est une valeur normalisée, et non une valeur en dBFS. Utilisez-le pour voir s'il y a un signal et s'il dépasse les limites ; lisez le pic précis et la sonorité dans la salle de contrôle. Au-dessus de 0,8, le niveau passe à la couleur d'avertissement, ce qui signifie « proche du haut », et non « déjà en écrêtage ». S'il reste dans la zone d'avertissement, corrigez-le avant l'exportation.
+
+\subsection{Contrat complet des paramètres des dispositifs de la tranche de canal}
+
+Le fader et le panoramique du tableau ci-dessus sont des commandes de piste ; la tranche de canal possède en outre les paramètres de dispositif suivants. Dans cette version, la plupart de ces paramètres n'ont pas de commande dans l'interface graphique : écrivez-les via le canal \texttt{DeviceParam} de MCP, ou modifiez directement les paramètres des dispositifs dans le projet. La lecture statique \texttt{IN: 0.0dB} n'est pas \texttt{input\_gain\_db} : la première n'est qu'un affichage, le second est le vrai gain d'entrée avant l'étage passe-haut.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}@{}}
+\hline
+Paramètre & Fonction & Plage & Défaut \\
+\hline
+\texttt{input\_gain\_db} & Gain d'entrée avant l'étage passe-haut & −60–24 dB & 0 dB \\
+\texttt{eq\_enabled} & 0 = contournement de l'EQ de modelage à trois bandes ; 1 = activé & 0/1 & 1 \\
+\texttt{filter\_enabled} & 0 = contournement du filtre passe-bas ; 1 = activé & 0/1 & 1 \\
+\texttt{compressor\_enabled} & 0 = contournement de l'étage de dynamique ; 1 = activé & 0/1 & 1 \\
+\texttt{hpf\_hz} & Fréquence de coupure du passe-haut ; $\le 0$ contourne, 20–1000 Hz est le filtrage réel & 0–1000 Hz & 0 \\
+\texttt{cutoff\_hz} & Fréquence de coupure du passe-bas ; 20 kHz est l'extrémité la plus transparente & 20–20000 Hz & 20000 Hz \\
+\texttt{resonance} & Quantité de résonance du passe-bas & 0–1 & 0 \\
+\texttt{deq\_freq} & Fréquence centrale de la bande traitée par l'EQ dynamique & 80–12000 Hz & 300 Hz \\
+\texttt{deq\_threshold\_db} & Seuil de déclenchement de l'EQ dynamique (niveau dans la bande) & −60–0 dBFS & −24 dBFS \\
+\texttt{deq\_cut\_db} & Atténuation maximale de l'EQ dynamique ; 0 = contournement & 0–18 dB & 0 dB \\
+\texttt{deq\_q} & Facteur Q de la bande de l'EQ dynamique & 0,3–8 & 0,9 \\
+\texttt{deq\_ratio} & Taux de compression de l'EQ dynamique ; 1 = pas de compression & 1–20 & 4 \\
+\texttt{mono\_below\_hz} & Fréquence de coupure du mono-maker ; $\le 0$ contourne & 0–1000 Hz & 0 \\
+\texttt{ms\_mid\_gain\_db} & Gain de crête des médiums M/S ; 0 = contournement & −60–24 dB & 0 dB \\
+\texttt{ms\_mid\_freq\_hz} & Fréquence centrale de la crête des médiums M/S & 100–12000 Hz & 2000 Hz \\
+\hline
+\end{tabular}
+\caption{Contrat complet des paramètres des dispositifs de la tranche de canal de Yeban}
+\label{tab:channel-strip-device-params}
+\end{table}
+
+Les trois champs \texttt{*\_enabled} sont des interrupteurs d'étage, et non un autre groupe de boutons d'interface : 1 est la valeur par défaut et exécute l'étage, 0 le contourne. Le passe-haut utilise la fréquence elle-même comme sentinelle d'activation, donc 0 signifie contournement et 20 Hz est un vrai filtrage, et non « éteint ». L'EQ dynamique se situe après l'EQ de modelage et avant le passe-bas ; les quatre champs \texttt{deq\_*} plus \texttt{deq\_cut\_db} et l'EQ de modelage à trois bandes du chapitre 3 sont deux jeux de paramètres distincts.
+
+\section{Trois principes de la structure du gain}
+
+\begin{enumerate}
+\item \term{Gain d'abord, fader ensuite} : placez d'abord le signal à un niveau de travail adéquat dans la chaîne d'appareils, puis équilibrez avec le fader. Si la chaîne écrête déjà, baisser le fader ne fait que réduire la forme d'onde écrêtée ; cela ne la répare pas.
+\item \term{Laissez une marge à chaque étage} : ne poussez pas tout à 0 dBFS. Laissez de la place pour la dynamique, la sommation parallèle et le traitement des bus ; pendant le mixage, la marge de crête compte généralement plus que « paraître plus fort ».
+\item \term{Amplifiez uniquement lorsque nécessaire} : plus fort n'est pas automatiquement mieux. Quand la piste doit être plus forte, vérifiez d'abord s'il s'agit d'un problème d'arrangement, de timbre ou d'équilibre ; augmenter aveuglément le gain amplifie le bruit de fond, la distorsion et le masquage.
+\end{enumerate}
+
+« 0 dBFS » est la pleine échelle numérique, et non un volume de référence. Le 0 dB du fader de Yeban n'est qu'un point de référence dans le projet ; il ne signifie pas que le signal est à 0 dBFS. Le niveau réel est déterminé par la source, la chaîne d'appareils et le fader ensemble.
+
+\section{Vérification étape par étape}
+
+\begin{enumerate}
+\item Mettez la piste actuelle en solo et confirmez qu'il y a un signal ; le niveau ne devrait pas être à zéro. S'il n'y a pas de signal, vérifiez l'extrait, l'état muet/solo et le contournement des appareils, sans toucher d'abord au fader.
+\item Vérifiez si le niveau de piste reste au-dessus de 0,8 pendant longtemps. Si c'est le cas, revenez d'abord à la chaîne d'appareils pour inspecter les paramètres de gain et d'effet, puis ramenez le fader à une position raisonnable.
+\item Équilibrez avec les faders : commencez par la voix principale, la batterie et la basse qui forment le squelette, puis placez les autres pistes autour d'elles. Ne poussez pas chaque piste de la première à la dernière.
+\item Vérifiez le bus principal et la salle de contrôle : si le niveau du bus principal reste collé en haut, si le LUFS intégré / à court terme est du même ordre que celui de la référence, et si le pic en dBTP a une marge.
+\item Avant d'exporter, vérifiez encore une fois le muet/solo, la piste de référence et les appareils contournés. Si l'un d'eux n'est pas remis en place, l'exportation peut différer de ce que vous avez entendu dans le projet.
+\end{enumerate}
+
+\section{Erreurs courantes}
+
+\begin{itemize}
+\item \term{Utiliser le fader pour corriger l'écrêtage} : le fader ne peut que changer la taille d'un signal déjà écrêté ; il ne peut pas restaurer la forme d'onde.
+\item \term{Pousser chaque fader vers le haut} : si chaque piste passe à +6 dB, le bus principal n'écrêtera que plus tôt ; l'équilibre relatif ne nécessite pas d'augmentation globale.
+\item \term{Confondre le volume d'écoute avec le volume de mixage} : DIM/MONO/SIDE ne change que la façon dont vous écoutez. Le fader du bus principal reflète l'état du projet ; ne les confondez pas.
+\item \term{Prendre IN:0.0dB pour un bouton de gain d'entrée} : ce n'est actuellement qu'une lecture statique dans le mélangeur maximisé, sans aucune action modifiable. Pour modifier le gain d'un appareil, modifiez les paramètres de l'effet correspondant dans la chaîne d'appareils.
+\end{itemize}
+
+\section{Exercice}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Choisissez une piste dont le niveau varie. Mettez-la en solo et confirmez que le niveau n'est pas à zéro ; puis vérifiez « gain de la chaîne d'appareils $\to$ fader $\to$ bus » dans l'ordre.
+\item Tirez le fader de 0 dB à $-12$ dB, puis compensez la même sonorité depuis la chaîne d'appareils ; comparez les transitoires et le bruit de fond.
+\item Notez un passage où le niveau entre dans la zone d'avertissement de 0,8 ; vérifiez d'abord la chaîne d'appareils, puis utilisez le fader pour obtenir un équilibre relatif. Ne corrigez pas l'écrêtage avec le fader.
+\end{enumerate}
+\end{exercise}
+
+\section{Correspondance des rubriques d'aide pour ce chapitre}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+\hline
+Section & In-app help anchor \\
+\hline
+Niveau, gain, fader & \texttt{gain-level-fader} \\
+Lectures de la tranche de canal de Yeban & \texttt{gain-channel-strip} \\
+Trois principes de la structure du gain & \texttt{gain-structure-principles} \\
+Vérification étape par étape & \texttt{gain-check-workflow} \\
+Erreurs courantes & \texttt{gain-common-mistakes} \\
+\hline
+\end{tabular}
+\caption{Help-topic mapping for Chapter 2}
+\end{table}
+
+\section*{Lectures complémentaires}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/techniques} — Sound On Sound, rubrique Techniques : comparez les pratiques de gain, de niveau et d'étalonnage d'écoute, et précisez ce que signifie « suffisant à chaque étape ».
+\item \url{https://www.izotope.com/en/learn.html} — iZotope, bibliothèque d'apprentissage : regardez les schémas de niveau et de plage dynamique, et comprenez pourquoi il faut laisser une marge entre la surcharge et le bruit de fond.
+\end{itemize}

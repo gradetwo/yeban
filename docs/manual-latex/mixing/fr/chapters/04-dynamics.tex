@@ -1,0 +1,186 @@
+\chapter{Processus de dynamisme}
+\label{chap:dynamics}
+
+\classquote{其进锐者其退速。}{《孟子·尽心上》 / Mencius, "Jin Xin I"}{Traduction: Ce qui avance fortement recule aussi rapidement. Note: compression et mise en forme transitoire contrôle des pics rapides sans aplatir l'ensemble des performances.}
+
+Le traitement dynamique ne change pas la fréquence, mais le niveau \textbf{et la façon dont il évolue avec le temps}. Il fait des pics forts reculer, apporte des détails tranquilles plus près, ou garde le son indésirable dehors. La compression, la limitation, le gate et l'expansion sont quatre objectifs différents; traiter le « loud » comme le seul but aplatit généralement un mélange.
+
+\section{Quatre appareils, quatre buts}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.36\linewidth}p{0.38\linewidth}@{}}
+\hline
+Device & What it does & Typical use \\
+\hline
+Compressor & Reduces the part above threshold by a ratio; below threshold stays untouched & Control vocal/bass dynamics; make a track sit steadily in the mix \\
+Limiter & Pins peaks below a ceiling with a very high ratio and very fast attack & Prevent overs before export, or protect downstream devices \\
+Gate & Attenuates or mutes the part below threshold & Remove noise floor, bleed, unwanted tails \\
+Expander & Pushes the part below threshold further down; upward expansion lifts it & Restore contrast, make quieter sections quieter; upward expansion is rarer \\
+\hline
+\end{tabular}
+\caption{The different goals of four dynamics devices}
+\label{tab:dynamics-kinds}
+\end{table}
+
+La ligne entre compression et limitation n'est pas le nom, mais \textbf{la question de savoir si l'attaque laisse passer les transitoires}. Un compresseur peut utiliser une attaque lente pour que le premier transitoire reste intact et que seule la partie soutenue soit comprimée; l'attaque d'un limiteur doit être suffisamment rapide pour que le pic ne traverse pas le plafond. Une porte n'est pas un « compresseur inverse » : elle agit en dessous du seuil pour supprimer le contenu. Un expanseur agit aussi en dessous du seuil, mais son objectif est d'élargir la différence de niveau, et non de supprimer le contenu.
+
+\section{Paramètres du compresseur}
+
+Le dispositif intégré de Yeban est un compresseur à genou souple. La chaîne est : détection RMS stéréo-liée → courbe statique à soft-knee → prise indépendante attaque/libération → se multiplier dans l'entrée, puis maquillage. Il n'a pas de délai de regard et ne regarde pas la sortie, il n'y a donc pas de boucle de rétroaction.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, node distance=5mm and 8mm,
+  box/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=8mm, align=center, fill=black!5},
+  arrow/.style={-{Latex[length=1.8mm]}, semithick}]
+  \node[box] (in) {Input L/R};
+  \node[box, right=of in] (det) {Linked RMS\\detector};
+  \node[box, right=of det] (curve) {Soft-knee\\static curve};
+  \node[box, right=of curve] (ball) {Attack/release\\gain ballistics};
+  \node[box, right=of ball] (out) {Multiply back\\+ makeup};
+  \draw[arrow] (in) -- (det);
+  \draw[arrow] (det) -- (curve);
+  \draw[arrow] (curve) -- (ball);
+  \draw[arrow] (ball) -- (out);
+\end{tikzpicture}
+\end{center}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Parameter & Meaning & Range & Default \\
+\hline
+\texttt{threshold\_db} & Where compression starts & $-120$–$24$ dBFS & $-12$ dBFS \\
+\texttt{ratio} & Compression ratio & 1–1000 & 4:1 \\
+\texttt{knee\_db} & Soft-knee width & 0–24 dB & 6 dB \\
+\texttt{detector\_s} & RMS detector window time constant & 0.0001–10 s & 0.005 s \\
+\texttt{attack\_s} & Time constant when gain moves down & 0.0001–10 s & 0.01 s \\
+\texttt{release\_s} & Time constant for gain returning to 1.0 & 0.0001–10 s & 0.1 s \\
+\texttt{makeup\_db} & Post-compression makeup gain & $-24$–$24$ dB & 0 dB \\
+\hline
+\end{tabular}
+\caption{Yeban's dynamics parameter contract}
+\label{tab:comp-params}
+\end{table}
+
+Les trois valeurs temporelles sont les constantes \textbf{temps $\tau$}, non "10%–90% rise time": 63.2\% of the way to steady state is $\tau$, and 1 dB from steady state is about $1.585\tau$. The detector window answers "how fast do we see the current RMS"; attack/release answer "how fast does gain follow". Merging them into one attack knob makes the readings impossible to reconcile.
+
+La formule à flexion molle se superpose quadratiquement à l'intérieur de $W/2$ au-dessus et au-dessous du seuil : transparente sous le genou, lisse à l'intérieur, compression de rapport au-dessus. $W=0$ dégénère vers un genou dur avec un coin au seuil. Le point d'un genou doux est d'éviter brusquement le matériau qui traverse le seuil, et non de le rendre plus fort.
+
+\section{Où le compresseur vit réellement dans Yeban}
+
+Cliquez sur "Insert Compresseur" dans le support de l'appareil pour ajouter le compresseur à genou souple intégré à la piste actuelle. La lecture du compresseur du rack montre le seuil, le rapport et le GR; le bouton à côté de celui-ci fait cycler le rapport: \textbf{2:1 → 4:1 → 8:1 → 20:1}. Si le ratio actuel n'est pas dans cette liste, le clic suivant commence à 2:1.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.34\linewidth}p{0.30\linewidth}@{}}
+\hline
+UI element & Actual behavior & Boundary \\
+\hline
+"Insert Compressor" & Inserts the dynamics group with contract defaults & Multiple units can be inserted on one track \\
+Compressor readout & Shows threshold/ratio of the first device with \texttt{ratio} & Falls back to placeholder values when none is found \\
+Ratio cycle button & Changes only that device's \texttt{ratio} & Only the four values 2/4/8/20 \\
+GR readout & Always shows 0.0 dB & Not a live gain-reduction meter \\
+Compressor curve & Draws a hard-knee transfer curve from threshold + ratio & Ignores knee/\allowbreak detector/\allowbreak attack/\allowbreak release; not a soft-knee measurement \\
+Threshold/\allowbreak knee/\allowbreak detector/\allowbreak attack/\allowbreak release/\allowbreak makeup knobs & The contract has the parameters & The current rack has no separate controls; they cannot be dragged \\
+\hline
+\end{tabular}
+\caption{What the compressor UI elements actually do}
+\label{tab:comp-ui}
+\end{table}
+
+Les deux erreurs les plus faciles sont "GR 0.0 dB" et la "courbe mesurée". La chaîne GR est fixée par la projection et ne signifie pas qu'il n'y a pas de réduction; la courbe utilise la formule de knee dure $y=T+(x-T)/R$, tandis que l'appareil exécute la formule de knee souple en trois parties. Juger si la compression se produit par l'oreille, les compteurs et la dynamique globale; ne pas traiter la courbe comme un compteur vivant.
+
+\screenshot{device-rack-compressor}{La piste actuelle est dotée d'un compresseur inséré; le rack de l'appareil affiche la lecture du compresseur et le bouton de cycle Ratio, avec la courbe du compresseur visible.}
+
+\section{Situation du limiteur, de la porte et de l'extenseur}
+
+Le contrat d'effet de Yeban a un groupe de limiteur séparé: seuil $-30$–$0$ dB (par défaut $-1$), plafond $-6$–$0$ dB (par défaut $-0.3$), libération 10–1000 ms (par défaut 80), lookahead 1–192 images. Mais les effets intégrés à un clic ne sont que EQ, Reverb et Compresseur ; il n'y a pas d'entrée "Insert Limiter". La ligne d'interface utilisateur « Limiter: seuil -0.1 dBTP · status normal (pas de surs) » est un texte fixe, et non un état lu à partir d'un véritable périphérique limiteur.
+
+La porte et l'extension n'ont pas de groupe d'effet intégré correspondant et aucune entrée de rack. Ils peuvent être expliqués comme des concepts, mais ils ne peuvent pas être exploités comme des fonctionnalités existantes sur ce rack. Si ces processus sont nécessaires, utilisez un chemin en dehors des contrats intégrés actuels ou attendez une version ultérieure; le manuel ne dit pas « devrait exister » comme « existe maintenant ».
+
+
+\section{Comparaison des approches : compression en série et compression parallèle}
+
+La compression ne se résume pas à « combien compresser ». Avec les mêmes paramètres, la compression en série et la compression parallèle ont des objectifs différents : la série modifie la dynamique de tout le signal, tandis que la parallèle conserve le signal d'origine et ne fait qu'ajouter une couche de densité. Il faut d'abord déterminer s'il s'agit de contrôler les pics ou de préserver les transitoires.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approche} & \textbf{Avantages} & \textbf{Coûts / limites} & \textbf{Pratique courante et fondement} & \textbf{Accès dans Yeban} \\
+\midrule
+Un seul compresseur en série & Peu de réglages, comportement prévisible ; convient pour stabiliser d'abord la dynamique globale. & Risque d'aplatir transitoires et détails ensemble ; effet de pompage marqué en cas de forte compression. & Courant pour le contrôle de base des voix et des pistes rythmiques ; fondé sur la pratique établie de la compression en série comme contrôleur principal. & Insérer un Compressor sur la piste actuelle, en ne touchant d'abord que le seuil et le ratio. \\
+Plusieurs compresseurs en série & Chaque appareil n'en fait qu'un peu, l'ensemble est plus lisse ; pics et parties soutenues peuvent être traités séparément. & Les paramètres s'influencent mutuellement, diagnostic difficile ; une chaîne trop longue accumule latence et coloration. & Courant pour les bus et le mastering : plusieurs compressions légères en cascade plutôt qu'une seule forte ; fondé sur le contrôle dynamique progressif du traitement de bus. & Insérer plusieurs Compressor sur la même piste, chacun ne prenant en charge qu'un seul objectif. \\
+Compression parallèle & Préserve transitoires et détails tout en ajoutant de la densité à l'ensemble ; convient aux voix et aux batteries. & Nécessite de dupliquer la piste ou d'utiliser un retour auxiliaire pour le mélange dry/wet ; phase, niveau et latence à vérifier. & Courante dans le traitement des voix et des batteries en pop moderne et en rock ; fondée sur la pratique établie de la compression parallèle. & Dupliquer la piste ou passer par un retour auxiliaire pour le mélange dry/wet ; il n'existe pas de bouton dédié à la compression parallèle. \\
+\bottomrule
+\end{tabular}
+\caption{Compression en série et compression parallèle}
+\label{tab:mix-serial-parallel}
+\end{table}
+
+\noindent\textbf{Conclusion :} pour la stabilité, la série ; pour préserver les transitoires, la parallèle ; si les deux sont utilisées, d'abord la série pour poser la base, puis la parallèle pour ajouter de la densité.
+
+\section{Ordre de saisie et erreurs courantes}
+
+\begin{enumerate}
+\item \textbf{Niveau Fix avant compression} : si une piste saute en raison de la performance, aplatir les sections avec le fader/automation d'abord ; la compression gère les pics et les trempes restants.
+\item \textbf{Set seuil contre la section la plus forte}: il doit être assis sous les pics qui nécessitent un contrôle sans comprimer chaque phrase; un démarrage commun est 3–6 dB réduction sur la partie la plus forte.
+\item \textbf{Ratio de choix par but}: 2:1–4:1 convient à la dynamique vocale/bass; 8:1 et plus se sent plus proche de la limite et peut sonner écrasé.
+\item \textbf{N'utilisez pas toujours l'attaque la plus rapide} : rase trop rapidement le tambour/poigné des transitoires ; trop lent permet de passer les pics. 10 ms est un début commun.
+\item \textbf{N'utilisez pas toujours la version la plus courte}: trop de pompes courtes; trop longue, la phrase suivante est lente à récupérer. 100 ms est un début commun, ajusté à la chanson.
+\item \textbf{Makeup n'est pas un bouton de son } : il soulève tout et peut clipser le bus ; vérifiez les pics de post-compression avant d'ajouter du gain.
+\end{enumerate}
+
+Erreurs courantes : utilisation d'un compresseur comme limiteur (fuite d'attaque lente des pics), utilisation d'un limiteur comme outil de sonorité (plus de limite signifie flatteur), utilisation d'une barrière pour « fixer » les performances (il coupe les queues et les respirations aussi), confiance dans le GR 0.0 fixe comme « aucune compression », et lecture du schéma du genou dur comme mesure du genou souple. Yeban n'a actuellement aucun bouton séparé pour ces paramètres; lorsque le contrôle fin est nécessaire, résoudre dans les données du projet ou attendre les contrôles ultérieurs, et ne pas prétendre que le glissement de courbe change de genou ou d'attaque.
+
+\section{Tip de la piste de référence et du mélangeur}
+
+\textbf{Piste de référence : The Weeknd, ``Blinding Lights''.} La basse et les tambours poinçons ne sont jamais ensevelis par la compression vocale constante et la commande transitoire du tambour cohésive tiennent chaque élément de sa voie.
+
+\begin{tipbox}
+\textbf{Chris Lord-Alge (CLA) approche} (source: \emph{Sound On Sound} "Secrets of the Mix Engineers" interviews): Au lieu de forcer un compresseur à livrer à la fois le punch et la densité sur les tambours, garder le bus à tambour sec naturel et se fondre dans une piste auxiliaire parallèle fortement comprimée au goût.\\
+\textbf{Dans Yeban}: Envoyez vos tambours sur une piste de retour auxiliaire avec un compresseur Yeban à haut rapport, puis faites remonter lentement le fader de retour jusqu'à ce que le kit s'épaississe sans perdre de temps.
+\end{tipbox}
+
+\section{Exercise}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Mettez un compresseur sur une piste à grande dynamique. Avec le seuil fixé, comparez 2:1 et 8:1; notez les transitoires et les parties soutenues.
+\item Traiter la lecture GR comme un support, et non comme une preuve de « aucune compression »; juger par l'oreille, les compteurs et le mouvement global.
+\item Faire un ``fix niveau d'abord, puis compresser'' A/B: aplatir les sections avec le fader/automation, puis compresser; comparer le pompage et le détail.
+\end{enumerate}
+\end{exercise}
+
+\section{Mappage thématique de l'aide}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Section & Ancre d'aide \\
+\hline
+Four devices, four goals & \texttt{dyn-four-kinds} \\
+Compressor parameters & \texttt{dyn-compressor-params} \\
+Where the compressor actually lives in Yeban & \texttt{dyn-compressor-ui} \\
+Status of limiter, gate, and expander & \texttt{dyn-limiter-gate-status} \\
+Setup order and common mistakes & \texttt{dyn-workflow-mistakes} \\
+\hline
+\end{tabular}
+\caption{Help-topic mapping for Chapter 4}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Apprenez: voir des explications visuelles de compression, de limitation et de façonnage transitoire, et remplir les relations de temps derrière les commandes.
+\item \url{https://www.soundonsound.com/techniques} — Techniques Sound On Sound: utiliser des cas de production pour séparer les " pics de contrôle " de " flattage des performances ".
+\end{itemize}

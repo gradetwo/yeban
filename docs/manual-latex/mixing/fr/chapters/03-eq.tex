@@ -1,0 +1,191 @@
+\chapter{Égalisation (EQ)}
+\label{chap:eq}
+
+\classquote{若以水济水，谁能食之？若琴瑟之专壹，谁能听之？}{《左传·昭公二十年》 / Zuo Zhuan, "20th Year of Duke Zhao"}{Traduction : Si l'on assaisonne l'eau avec de l'eau, qui pourra la boire ? Si le qin et le se jouent d'une seule voix, qui pourra les écouter ? Note : l'EQ est comme l'assaisonnement : les bandes de fréquences ne s'entendent que par contraste ; si on les relève toutes, c'est comme si on n'avait rien relevé.}
+
+L'égalisation n'est pas un bouton magique pour « rendre le son meilleur » ; elle modifie le niveau relatif des bandes de fréquences. Couper l'accumulation à 300 Hz et rehausser la brillance à 3 kHz peut transformer la même prise, mais aucune des deux ne remplace un niveau, un panoramique et une interprétation corrects. Ce chapitre construit d'abord une carte des fréquences, puis explique ce que l'égaliseur à trois bandes de Yeban peut et ne peut pas faire.
+
+\section{Carte des fréquences et masquage}
+
+L'audition humaine s'étend sur environ 20 Hz–20 kHz. En mixage, on divise habituellement ce spectre en bandes, mais ces divisions ne sont pas des frontières rigides ; les bandes adjacentes interagissent toujours :
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, every node/.style={align=center}]
+  \foreach \i/\lab in {0/{20–60\\sous-graves}, 1/{60–250\\graves}, 2/{250–500\\bas-médiums}, 3/{0.5–2k\\médiums}, 4/{2–5k\\présence}, 5/{5–10k\\aigus}, 6/{10k+\\air}} {
+    \fill[black!12] (\i*2.2,0) rectangle ++(2.2,1.2);
+    \draw (\i*2.2,0) rectangle ++(2.2,1.2);
+    \node at (\i*2.2+1.1,0.6) {\lab};
+  }
+  \draw[-{Latex[length=2mm]}] (0,-0.35) -- (15.4,-0.35);
+  \node[anchor=east] at (15.4,-0.62) {la fréquence augmente};
+\end{tikzpicture}
+\end{center}
+
+Les graves portent le poids et les fondations ; les bas-médiums portent le corps ; les médiums portent la mélodie et la parole ; la zone de présence porte la clarté ; les aigus portent l'air. Quand deux sources sont fortes dans la même bande, il se produit un masquage : l'oreille suit la plus forte, et l'autre peut « disparaître » même à un niveau sain. Le premier usage de l'EQ est de réduire cette concurrence, et non de donner à chaque piste une belle courbe.
+
+\section{D'abord soustraire, puis ajouter}
+
+\begin{enumerate}
+\item \textbf{Trouver ce qui est en trop} : balayez en rehaussant une bande étroite, repérez l'endroit qui devient boueux ou dur, puis atténuez à cet endroit. La rehausse n'est qu'une sonde ; la courbe finale atténue généralement plus qu'elle ne rehausse.
+\item \textbf{Ajouter seulement ce qui manque} : après avoir soustrait, s'il manque encore du poids ou de l'air, rehaussez doucement. Un coup de pouce relève tout dans cette bande, y compris le bruit et la sibilance.
+\item \textbf{Revenir à l'écoute du mix complet} : un son en solo ne prouve pas qu'il fonctionne dans le contexte. Après chaque geste, vérifiez si d'autres éléments sont repoussés.
+\end{enumerate}
+
+Un balayage courant : poussez le gain médian à +9–12 dB, déplacez le centre lentement, arrêtez-vous au point le plus inconfortable, ramenez le gain à 0, puis atténuez de 2–4 dB à cet endroit. Yeban n'a actuellement pas de bouton Q séparé ; un EQ nouvellement inséré utilise le Q médian par défaut de 0,9, et le glisser sur la courbe ne modifie que le gain et la fréquence centrale. Une sonde vraiment étroite n'est donc pas disponible sur ce rack ; la sonde est plus large que sur un égaliseur dédié, et le jugement doit reposer sur l'ensemble du mix plutôt que sur un numéro de fréquence.
+
+\section{L'égaliseur de modelage à trois bandes de Yeban}
+
+Cliquez sur « Insérer EQ » dans le rack d'appareils pour ajouter un égaliseur à trois bandes à la chaîne de périphériques de la piste actuelle. Il s'agit de trois biquads RBJ en série : plateau bas, pic médian, plateau haut. Quand le gain d'une bande est de 0 dB, cette bande est mathématiquement l'identité ; quand les trois sont à 0 dB, l'ensemble de l'EQ est un vrai contournement, pas un contournement approximatif.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Paramètre & Rôle & Plage & Défaut \\
+\hline
+\texttt{eq\_low\_gain} & Gain du plateau bas & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_low\_freq} & Fréquence de coupure du plateau bas & 20–1000 Hz & 200 Hz \\
+\texttt{eq\_mid\_gain} & Gain du pic médian & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_mid\_freq} & Fréquence centrale du médium & 200–8000 Hz & 1000 Hz \\
+\texttt{eq\_mid\_q} & Facteur de qualité du médium & 0.3–6 & 0.9 \\
+\texttt{eq\_high\_gain} & Gain du plateau haut & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_high\_freq} & Fréquence de coupure du plateau haut & 1000–16000 Hz & 4000 Hz \\
+\hline
+\end{tabular}
+\caption{Contrat de paramètres de l'égaliseur de modelage à trois bandes de Yeban}
+\label{tab:eq-params}
+\end{table}
+
+Le graphique de réponse dans le rack d'appareils est calculé à partir des paramètres réels, et non une décoration. L'axe horizontal va de 20 Hz à 20 kHz en échelle logarithmique, l'axe vertical de $\pm18$ dB, et la ligne centrale est à 0 dB. L'étiquette d'accessibilité du graphique indique toujours « courbe de réponse de l'EQ à 4 bandes », mais le contrat et la mise en œuvre actuels sont à trois bandes : un plateau bas, un pic médian, un plateau haut. Il n'y a pas de quatrième bande ni de quatrième point déplaçable.
+
+\screenshot{device-rack-eq-curve}{La piste actuelle porte un EQ inséré ; le rack d'appareils montre la courbe de réponse, le curseur de gain du plateau bas est visible et la courbe n'est pas plate.}
+
+\section{Glisser sur la courbe}
+
+Le graphique de réponse est aussi une surface de glisser. Un glisser écrit deux paramètres à la fois : le gain de la bande et sa fréquence.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+Position horizontale & Gain écrit & Fréquence écrite \\
+\hline
+Tiers gauche ($x<0.333$) & \texttt{eq\_low\_gain} & \texttt{eq\_low\_freq} \\
+Tiers central ($0.333\le x<0.667$) & \texttt{eq\_mid\_gain} & \texttt{eq\_mid\_freq} \\
+Tiers droit ($x\ge0.667$) & \texttt{eq\_high\_gain} & \texttt{eq\_high\_freq} \\
+\hline
+\end{tabular}
+\caption{Destinations du glisser sur la courbe}
+\label{tab:eq-drag}
+\end{table}
+
+Verticalement, la ligne centrale est à 0 dB et les extrémités à $\pm18$ dB ; le gain est arrondi à 0,1 dB. Horizontalement, la fréquence est de $20\times10^{3x}$ Hz, puis limitée à la plage légale de cette bande. L'extrême gauche ne descend jamais en dessous de 20 Hz ; le grave s'arrête à 1000 Hz, le médium à 8000 Hz et l'aigu à 16000 Hz. Le glisser sur la courbe ne change \emph{pas} \texttt{eq\_mid\_q} ; le Q reste à sa valeur par défaut ou à la valeur déjà portée par le fichier.
+
+Le gain du plateau bas a aussi un curseur séparé (\texttt{eq\_low\_gain}) ; il ne change que le gain, pas la fréquence de coupure. Pour l'accumulation quotidienne de graves, le curseur est plus direct ; utilisez le tiers gauche de la courbe quand la coupure doit aussi se déplacer. Le bus principal peut aussi accueillir un EQ et fournit le même curseur de gain du plateau bas ; le traitement du bus principal affecte l'ensemble du projet, donc réglez d'abord l'EQ de la piste à afficher avant d'y toucher.
+
+\section{Corrections courantes par bande}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.18\linewidth}p{0.36\linewidth}p{0.38\linewidth}@{}}
+\hline
+Bande & Problème courant & Traitement \\
+\hline
+20–60 Hz & Sous-graves ; en excès, le son devient sourd et mange la réserve & Coupe par filtre passe-haut ou plateau bas ; vérifiez d'abord que votre monitoring les entend \\
+60–250 Hz & Fondation de la basse et du kick ; l'accumulation sonne « boomy » & Atténuation douce du plateau bas, ou séparez les parties \\
+250–500 Hz & Bas-médiums « carton » & Atténuation étroite de 2–3 dB ; ne videz pas le corps \\
+500 Hz–2 kHz & Mélodie et parole ; en excès, son « téléphone » & Vérifiez d'abord le chevauchement de l'arrangement, puis atténuez doucement \\
+2–5 kHz & Présence ; en excès, son dur et sifflant & Atténuation douce du pic médian ; rehaussez très parcimonieusement \\
+5–10 kHz & Clarté et sibilance & Petits gestes du plateau haut, avec gestion de la sibilance \\
+10 kHz+ & Air & Légère rehausse du plateau haut ; le bruit monte aussi \\
+\hline
+\end{tabular}
+\caption{Problèmes courants par bande et traitements}
+\label{tab:eq-bands}
+\end{table}
+
+Ces chiffres sont des points de départ, et non des prescriptions. Ce qui importe, c'est de savoir si une source a encore besoin de tant d'espace dans l'ensemble. Si deux pistes se masquent, résolvez le problème d'abord avec le panoramique, le niveau ou l'arrangement ; l'EQ n'est qu'un outil parmi d'autres.
+
+
+\section{Comparaison des décisions : EQ ou compression d'abord}
+
+Pour une même voix, l'ordre — EQ d'abord ou compression d'abord — change l'écoute comme le geste. Il n'y a pas d'ordre unique et correct, seulement « le problème principal doit être résolu par qui, en premier ». Déterminez d'abord si vous devez corriger un masquage ou une dynamique, puis comparez en A/B.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Démarche} & \textbf{Avantages} & \textbf{Coûts et limites} & \textbf{Pratique du métier et fondement} & \textbf{Entrée dans Yeban} \\
+\midrule
+EQ correctif d'abord, puis compression & On élimine d'abord le masquage et les résonances, le compresseur voit un signal plus propre ; le jugement du seuil est plus précis. & On perd d'abord une partie de l'énergie ; après compression, de nouvelles crêtes peuvent apparaître, il faut réécouter. & Courant en mix pop : EQ soustractif d'abord, puis contrôle de la dynamique ; fondement : séparer la correction du contrôle de la dynamique. & Dans le rack d'appareils, installer d'abord l'EQ, puis le compresseur ; vérifier l'ordre réel de la chaîne. \\
+Compression d'abord, puis EQ de modelage & On maîtrise d'abord les crêtes, les rehausses suivantes ne déclenchent plus sans cesse la compression. & La compression modifie l'équilibre spectral, et l'EQ placé après risque de surcompenser. & Courant sur bus et matériaux denses : contrôler la dynamique avant de modeler ; fondement : en mastering et sur bus, la compression précède souvent le modelage. & Installer d'abord le compresseur, puis l'EQ ; si le rack ne permet pas de réorganiser, vérifier sur une piste copiée. \\
+EQ correctif et EQ de modelage sur deux appareils & Un appareil ne corrige que les problèmes, l'autre ne fait que le modelage ; le jugement et le retour en arrière sont clairs. & Il faut deux EQ, plus de paramètres et une chaîne de vérification plus longue. & Courant en mix professionnel : EQ correctif et EQ de modelage par étapes ; fondement : la distinction usuelle dans l'enseignement et la pratique de l'EQ. & Une même piste peut porter plusieurs EQ ; le second ne touche qu'au modelage et ne corrige plus les crêtes. \\
+\bottomrule
+\end{tabular}
+\caption{Ordre de l'EQ et de la compression (trois cas)}
+\label{tab:mix-eq-order}
+\end{table}
+
+\noindent\textbf{Conclusion :} résolvez d'abord le problème principal, puis décidez du second appareil ; ne demandez pas à une seule courbe d'assurer à la fois la correction, le modelage et le contrôle des crêtes.
+
+\section{Limites et erreurs courantes}
+
+\begin{itemize}
+\item \textbf{Ne pas utiliser l'EQ pour corriger l'écrêtage} : une rehausse modifie les crêtes ; l'écrêtage se règle dans la structure de gain et la dynamique.
+\item \textbf{Ne pas rehausser les aigus sur chaque piste} : la somme devient dure ; répartissez la rehausse des aigus dans l'ensemble du mix.
+\item \textbf{Ne pas mixer avec les yeux} : une courbe plate n'est pas automatiquement bonne, et une courbe incurvée n'est pas automatiquement mauvaise ; revenez au mix complet.
+\item \textbf{Plusieurs EQ : seule la première courbe est tracée} : le graphique du rack suit le premier appareil de la chaîne qui porte les paramètres d'EQ. Un second EQ reste actif, mais sa courbe n'est pas tracée.
+\item \textbf{L'EQ du bus principal est global} : le gain du plateau bas du bus principal affecte l'ensemble du projet ; ne l'utilisez pas pour résoudre un problème sur une seule piste.
+\item \textbf{Pas de bouton Q dans l'interface} : le Q médian existe dans le contrat de paramètres, mais le rack actuel n'a pas de contrôle Q séparé. Si une bande plus étroite ou plus large est nécessaire, cette interface ne peut pas le faire ; ne prétendez pas que le glisser sur la courbe change le Q.
+\end{itemize}
+
+\section{Analyse d'un titre de référence et astuces d'ingénieur du mix}
+
+\textbf{Titre de référence : Billie Eilish, « bad guy ».} La basse est extrêmement pleine dans les graves, et pourtant la voix murmurée reste claire et proche de l'oreille : le secret est que leurs bandes ne se chevauchent presque pas — la basse tient les graves et les bas-médiums, tandis que la voix, une fois le ronflement des graves nettoyé, concentre son souffle et son articulation dans les médiums-aigus.
+
+\begin{tipbox}
+\textbf{Approche de Dave Pensado} (source : \emph{Pensado's Place}, série « Into The Lair ») : avant de rehausser les aigus pour la brillance, utilisez un filtre passe-haut pour nettoyer les sous-graves inaudibles mais gourmands en réserve sur les pistes qui ne sont pas des basses ; très souvent, un mix sonne terne parce que l'accumulation de graves masque le haut du spectre.\\
+\textbf{Dans Yeban} : coupez d'abord les graves inutiles sur les voix, les guitares et les claviers avec l'égaliseur de modelage à trois bandes, puis réévaluez la clarté globale avant de rehausser les aigus.
+\end{tipbox}
+
+\section{Exercices}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Choisissez une voix ou une basse. Poussez temporairement la sonde médiane vers $+9$ dB et trouvez le point le plus boueux entre 250--500 Hz ; revenez à zéro, puis atténuez de 2--3 dB.
+\item Déplacez la sonde à 2--5 kHz et trouvez le point le plus dur ; atténuez de 1--2 dB sans ajouter de rehausse des aigus.
+\item Revenez au mix complet et comparez « bon en solo » et « bon en contexte » ; si le mix devient mince, réduisez l'atténuation de moitié. Notez la courbe finale et la sensation.
+\end{enumerate}
+\end{exercise}
+
+\section{Correspondance avec les rubriques d'aide}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Rubrique & Ancre d'aide \\
+\hline
+Carte des fréquences et masquage & \texttt{eq-frequency-map} \\
+D'abord soustraire, puis ajouter & \texttt{eq-subtract-first} \\
+L'égaliseur de modelage à trois bandes de Yeban & \texttt{eq-three-band} \\
+Glisser sur la courbe & \texttt{eq-curve-drag} \\
+Corrections courantes par bande & \texttt{eq-common-bands} \\
+Limites et erreurs courantes & \texttt{eq-boundaries} \\
+\hline
+\end{tabular}
+\caption{Correspondance des rubriques d'aide pour le chapitre 3}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.izotope.com/en/learn.html} — iZotope Learn : utilisez les diagrammes de fréquences et les exemples pour affiner votre jugement sur l'EQ, au lieu de traiter « plus brillant » comme la réponse.
+\item \url{https://www.soundonsound.com/reviews} — Sound On Sound Reviews : lisez les critiques d'égaliseurs et de matériel de monitoring, et entraînez la correspondance entre les bandes de fréquences et les impressions d'écoute.
+\end{itemize}
