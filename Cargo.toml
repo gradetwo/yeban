@@ -145,6 +145,9 @@ objc2-foundation = { version = "0.3.2", default-features = false }
 # OS 熵源（yeban-mcp 的 Windows TokenFile 用，MIT OR Apache-2.0）。树里本来就有
 # 0.3.4 作为传递依赖，登记到根表只是让成员能写 `workspace = true`（G08 要求继承）。
 getrandom = { version = "0.3.4" }
+# 终端信号处理（yeban-tui 的 SIGTERM/SIGHUP 正常退出路径用，Apache-2.0/MIT）。
+# 登记到根表让成员经 workspace 继承（G08 要求），版本与原成员声明一致。
+signal-hook = { version = "0.3.18" }
 # 文件身份校验（T-FIX-470 引入：yeban-mcp 的锁文件用 `same_file::Handle` 比设备 +
 # inode；T-ISS-MWX2YP1L：`src/project_lock.rs` 用 `#[path]` 把同一份 lock.rs 装进
 # yeban-app ⇒ app 也必须直接依赖它。Unlicense/MIT，1.0.6 早已在树里（walkdir 的

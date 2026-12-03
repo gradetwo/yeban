@@ -37,7 +37,7 @@ objc2-app-kit = { workspace = true, default-features = false, features = [
     "NSWindow",
     "NSGraphics",
 ] }
-objc2-foundation = { version = "0.3.2", features = ["NSGeometry"] }
+objc2-foundation = { workspace = true, default-features = false, features = ["NSGeometry"] }
 
 [lints]
 workspace = true

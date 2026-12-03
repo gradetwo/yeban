@@ -4424,16 +4424,18 @@ impl App {
                 silent_regions,
                 decoded_samples,
             } => {
-                // T-FIX-2005122：尖端 f1a025ba 给 MissingSamples 加了 missing_sample_paths
-                // 字段却没同步 TUI 的匹配臂，导致 yeban-tui 编不过（E0027）；这里把它
-                // 点名进日志，与 GUI 的 instrument_missing_samples_reason 同口径。
-                let named = if missing_sample_paths.is_empty() {
-                    String::new()
+                // 缺件点名具体文件（与 GUI 共用同一文案），不只报数量。
+                let detail = if missing_files > 0 {
+                    yeban_app::bridge::instrument_missing_samples_reason(
+                        path,
+                        missing_files,
+                        &missing_sample_paths,
+                    )
                 } else {
-                    format!("：缺失文件 {}", missing_sample_paths.join("、"))
+                    format!("缺 {missing_files} 个样本")
                 };
                 self.log_line(format!(
-                    "SFZ 装载失败：缺 {missing_files} 个样本 / {silent_regions} 个静音区域（已解 {decoded_samples}）{named}"
+                    "SFZ 装载失败：{detail} / {silent_regions} 个静音区域（已解 {decoded_samples}）"
                 ));
                 false
             }
