@@ -2993,3 +2993,6 @@ msgstr "不足している音源をスマートダウンロード"
 
 msgid "确定"
 msgstr "OK"
+
+msgid "扫描中…"
+msgstr "スキャン中…"

@@ -2993,3 +2993,6 @@ msgstr "Fehlende Klangquellen intelligent herunterladen"
 
 msgid "确定"
 msgstr "OK"
+
+msgid "扫描中…"
+msgstr "Scannen…"

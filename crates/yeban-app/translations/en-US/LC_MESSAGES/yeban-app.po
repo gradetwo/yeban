@@ -2993,3 +2993,6 @@ msgstr "Smart download missing sound sources"
 
 msgid "确定"
 msgstr "OK"
+
+msgid "扫描中…"
+msgstr "Scanning…"

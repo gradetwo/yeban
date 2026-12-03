@@ -2676,7 +2676,7 @@ export component StartupChooserDialog inherits Rectangle {
             y: parent.height - 52px;
             width: parent.width - 204px - 264px - 12px;
             height: 36px;
-            text: (root.scan-in-flight ? "扫描中… " : "") + root.scan-status;
+            text: (root.scan-in-flight ? @tr("扫描中…") + " " : "") + root.scan-status;
             color: Tokens.ink-2;
             font-size: Tokens.font-size-sm;
             overflow: elide;

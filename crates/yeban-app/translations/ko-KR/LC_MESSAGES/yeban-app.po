@@ -2993,3 +2993,6 @@ msgstr "누락된 사운드 소스 스마트 다운로드"
 
 msgid "确定"
 msgstr "확인"
+
+msgid "扫描中…"
+msgstr "스캔 중…"

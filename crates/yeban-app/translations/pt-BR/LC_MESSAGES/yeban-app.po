@@ -2993,3 +2993,6 @@ msgstr "Download inteligente de fontes sonoras ausentes"
 
 msgid "确定"
 msgstr "OK"
+
+msgid "扫描中…"
+msgstr "Escaneando…"
