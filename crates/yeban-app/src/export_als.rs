@@ -42,6 +42,9 @@ pub enum AlsExportError {
     /// 只在带 `experimental-als-export` 的构建里存在 —— 默认构建里那段代码根本不在。
     #[cfg(feature = "experimental-als-export")]
     Export(yeban_render::als::AlsExportError),
+    /// 烘焙 sidecar 失败（渲染 / 落盘）。响亮失败，⛔ 不带着"已烘焙"标记导出。
+    #[cfg(feature = "experimental-als-export")]
+    Bake(String),
     /// 原子落盘失败（I/O：临时文件 / 刷盘 / 原子重命名任一步）。
     Save(crate::save::SaveError),
 }
@@ -52,7 +55,7 @@ impl AlsExportError {
     pub const fn code(&self) -> &'static str {
         match self {
             #[cfg(feature = "experimental-als-export")]
-            Self::Export(_) => "INVALID_PARAMETER_RANGE",
+            Self::Export(_) | Self::Bake(_) => "INVALID_PARAMETER_RANGE",
             Self::Save(error) => crate::export_failure_code::save_error_code(error),
         }
     }
@@ -63,6 +66,8 @@ impl core::fmt::Display for AlsExportError {
         match self {
             #[cfg(feature = "experimental-als-export")]
             Self::Export(error) => write!(formatter, "{error}"),
+            #[cfg(feature = "experimental-als-export")]
+            Self::Bake(reason) => write!(formatter, "烘焙分轨失败: {reason}"),
             Self::Save(error) => write!(formatter, "{error}"),
         }
     }
@@ -73,6 +78,8 @@ impl std::error::Error for AlsExportError {
         match self {
             #[cfg(feature = "experimental-als-export")]
             Self::Export(error) => Some(error),
+            #[cfg(feature = "experimental-als-export")]
+            Self::Bake(_) => None,
             Self::Save(error) => Some(error),
         }
     }
@@ -127,7 +134,19 @@ pub fn export_project_to_file(
     project: &yeban_model::YebanProjectV1,
     path: impl AsRef<Path>,
 ) -> Result<AlsExportReport, AlsExportError> {
-    let export = yeban_render::als::export_project(project)?;
+    export_project_to_file_with_bakes(project, path, &[])
+}
+
+/// 同 [`export_project_to_file`]，把**已真实落盘**的烘焙分轨注入 `.als`（T-FIX-2005091）。
+///
+/// `bakes` 由调用层在渲染并写出 sidecar 之后构造；本层只负责映射并原子落盘。
+#[cfg(feature = "experimental-als-export")]
+pub fn export_project_to_file_with_bakes(
+    project: &yeban_model::YebanProjectV1,
+    path: impl AsRef<Path>,
+    bakes: &[yeban_render::als::BakedTrackAudio],
+) -> Result<AlsExportReport, AlsExportError> {
+    let export = yeban_render::als::export_project_with_baked(project, bakes)?;
     let saved =
         crate::save::write_file_atomically(&export.bytes, path).map_err(AlsExportError::Save)?;
     Ok(AlsExportReport {

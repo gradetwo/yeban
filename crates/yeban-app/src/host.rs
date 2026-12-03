@@ -22705,10 +22705,7 @@ fn stems_export_receipt_fields(
 /// T-FIX-1029：把多条持久化警告压成一个引号字段，供 `durability_warning=` 复用。
 /// 警告原文可能带 `"` / 换行 —— 按字段转义成 `'` / 空格，⛔ 不让一条警告把整行回执
 /// 撕成两段。空表返回空串（调用方据此不写字段）。
-#[cfg(any(
-    feature = "experimental-als-export",
-    feature = "experimental-logic-export"
-))]
+#[cfg(feature = "experimental-logic-export")]
 fn join_durability_warnings(warnings: &[String]) -> String {
     warnings
         .iter()

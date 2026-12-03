@@ -2379,7 +2379,7 @@ fn export_midi_failures_reuse_the_existing_exit_codes_and_write_nothing() {
 #[cfg(feature = "experimental-als-export")]
 #[test]
 fn export_als_writes_a_gzip_document_and_prints_the_loss_summary() {
-    use yeban_render::als::{build_live_set_xml, export_project};
+    use yeban_render::als::build_live_set_xml;
     let dir = scratch_dir("export-als");
     let source = write_real_container(&dir, "song.yeban");
     let target = dir.join("song.als");
@@ -2393,9 +2393,11 @@ fn export_als_writes_a_gzip_document_and_prints_the_loss_summary() {
     let line = line_with(&run.stdout, "exported-als:").expect("必须有 exported-als: 行");
     assert!(line.contains("song.als"), "{line}");
     assert_eq!(field(line, "tracks").as_deref(), Some("7"), "{line}");
-    assert_eq!(field(line, "clips").as_deref(), Some("3"), "{line}");
+    // T-FIX-2005091：内置合成器轨的音频冻结现在**真的烘出**一条 AudioClip，
+    // 因此片段数 +1、损失条目里那条 `bounced_to_audio` 也换成"已烘焙到 sidecar"。
+    assert_eq!(field(line, "clips").as_deref(), Some("4"), "{line}");
     assert_eq!(field(line, "notes").as_deref(), Some("6"), "{line}");
-    assert_eq!(field(line, "losses").as_deref(), Some("18"), "{line}");
+    assert_eq!(field(line, "losses").as_deref(), Some("17"), "{line}");
     assert!(
         line.contains(yeban_app::save::TEMP_INFIX),
         "必须用临时文件（原子落盘）: {line}"
@@ -2412,15 +2414,115 @@ fn export_als_writes_a_gzip_document_and_prints_the_loss_summary() {
         Some(bytes.len().to_string().as_str()),
         "打印的字节数必须是实际落盘字节数: {line}"
     );
-    let expected = export_project(&yeban_app::bridge::demo_project()).expect("库内导出");
+    // T-FIX-2005091：sidecar 必须真的落盘，且 `.als` 引用的就是它。
+    let bake_root = dir.join(".yeban-baked");
+    let mut sidecars = Vec::new();
+    for project_dir in std::fs::read_dir(&bake_root).expect("烘焙根目录必须存在") {
+        for entry in
+            std::fs::read_dir(project_dir.expect("工程子目录").path()).expect("工程子目录可读")
+        {
+            let path = entry.expect("目录项").path();
+            if path.extension().is_some_and(|ext| ext == "wav") {
+                sidecars.push(path);
+            }
+        }
+    }
+    assert_eq!(sidecars.len(), 1, "只有一条设备轨需要烘焙: {sidecars:?}");
+    let bake_bytes = std::fs::read(&sidecars[0]).expect("sidecar 必须可读");
+    assert!(
+        bake_bytes.starts_with(b"RIFF") || bake_bytes.starts_with(b"RF64"),
+        "烘焙产物必须是 WAV 容器"
+    );
+    let document = build_live_set_xml(&yeban_app::bridge::demo_project());
+    let mut expected_xml = document.xml;
+    assert!(
+        !expected_xml.contains(".yeban-baked/"),
+        "未被注入烘焙的 XML 不得凭空引用 sidecar"
+    );
+    // 与 CLI 同一条注入口径：轨身份 + 相对路径 + 时长（工程内最大摆放终点）。
+    let project = yeban_app::bridge::demo_project();
+    let device_track = project
+        .tracks
+        .iter()
+        .find(|(_, track)| !track.devices.is_empty())
+        .map(|(track_id, _)| *track_id)
+        .expect("demo 工程必须有内置合成器轨");
+    let duration_ticks = project
+        .tracks
+        .values()
+        .flat_map(|track| track.clips.values())
+        .map(|placement| {
+            placement
+                .start_tick
+                .saturating_add(placement.duration_ticks)
+        })
+        .max()
+        .unwrap_or(0);
+    // 烘焙音频必须与"分轨导出"逐字节一致：独立跑一遍分轨，比 sha256。
+    {
+        use sha2::{Digest, Sha256};
+        let control_dir = dir.join("control-stems");
+        let report = yeban_app::export_stems::export_stems(
+            &project,
+            &dir,
+            &control_dir,
+            Some(&[device_track.to_canonical_string()]),
+            &yeban_model::samples::filled_project_assets(),
+        )
+        .expect("独立分轨导出");
+        assert_eq!(report.stems.len(), 1, "只烘一条设备轨");
+        let control =
+            std::fs::read(control_dir.join(&report.stems[0].file_name)).expect("分轨产物可读");
+        let sidecar = std::fs::read(&sidecars[0]).expect("sidecar 可读");
+        let digest = |bytes: &[u8]| {
+            Sha256::digest(bytes)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
+        };
+        assert_eq!(
+            digest(&sidecar),
+            digest(&control),
+            "烘焙 WAV 必须与分轨渲染逐字节一致（同一条渲染链、同 bit depth/采样率）"
+        );
+    }
+
+    let baked = [yeban_render::als::BakedTrackAudio {
+        track_id: device_track,
+        relative_path: format!(
+            ".yeban-baked/{}/{}",
+            sidecars[0]
+                .parent()
+                .and_then(|parent| parent.file_name())
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            sidecars[0]
+                .file_name()
+                .expect("sidecar 文件名")
+                .to_string_lossy()
+        ),
+        duration_ticks,
+    }];
+    let expected =
+        yeban_render::als::export_project_with_baked(&project, &baked).expect("库内导出");
     assert_eq!(
         bytes, expected.bytes,
-        "二进制写出的 .als 必须逐字节等于同一工程的库内导出"
+        "二进制写出的 .als 必须逐字节等于同一工程的库内导出（含烘焙注入）"
     );
     assert_eq!(expected.mapped_tracks, 7, "库内导出的轨道数");
-    assert_eq!(expected.mapped_clips, 3, "库内导出的片段数");
+    assert_eq!(expected.mapped_clips, 4, "库内导出的片段数（含烘焙音频）");
     assert_eq!(expected.mapped_notes, 6, "库内导出的音符数");
-    assert_eq!(expected.losses.len(), 18, "库内导出的损失条数");
+    let bounced = expected
+        .losses
+        .iter()
+        .filter(|loss| loss.bounced_to_audio)
+        .collect::<Vec<_>>();
+    assert_eq!(bounced.len(), 1, "只有被烘焙的设备轨可以声称已产出");
+    assert!(
+        bounced[0].reason.contains(".yeban-baked/"),
+        "损失表必须点名真实 sidecar: {}",
+        bounced[0].reason
+    );
 
     // gzip 形态：魔数 + deflate 方法 + 尾部 ISIZE（未压缩长度）。
     assert_eq!(&bytes[..2], &[0x1F, 0x8B], "必须是 gzip 魔数开头");
@@ -2432,11 +2534,11 @@ fn export_als_writes_a_gzip_document_and_prints_the_loss_summary() {
     );
     // 未压缩长度不钉死数字：探针的 12706 来自二进制另存的容器（created_at 是 13 位
     // 墙钟），本夹具的 created_at 是 0，短 12 字节 —— 长度的事实源是同一工程的库内 XML。
-    let document = build_live_set_xml(&yeban_app::bridge::demo_project());
+    let document = yeban_render::als::build_live_set_xml_with_baked(&project, &baked);
     assert_eq!(
         isize as usize,
         document.xml.len(),
-        "gzip 尾部声明的未压缩长度必须等于同一工程的库内 XML 长度"
+        "gzip 尾部声明的未压缩长度必须等于同一工程（含烘焙注入）的库内 XML 长度"
     );
 
     // 真解压回读（unix）：确实是一份能解开的 XML 文档。
@@ -2463,15 +2565,17 @@ fn export_als_writes_a_gzip_document_and_prints_the_loss_summary() {
         assert!(xml.contains("yeban-loss"), "XML 必须带损失注释");
     }
 
-    // 损失表：18 条全打印（不截断、不静默），每条都有可读原因。
+    // 损失表：17 条全打印（不截断、不静默），每条都有可读原因。
+    // T-FIX-2005091：设备条目由"未烘焙"换成"已烘焙到 sidecar"，条数不变中的
+    // PDC 条目仍在；修前 18 条里那一条 bounced=true 的标记条目现在仍是一条。
     let losses = line_with(&run.stdout, "als-losses:").expect("必须有 als-losses: 行");
-    assert_eq!(field(losses, "count").as_deref(), Some("18"), "{losses}");
+    assert_eq!(field(losses, "count").as_deref(), Some("17"), "{losses}");
     let printed: Vec<&str> = run
         .stdout
         .lines()
         .filter(|line| line.starts_with("als-loss:"))
         .collect();
-    assert_eq!(printed.len(), 18, "18 条损失必须全打印");
+    assert_eq!(printed.len(), 17, "17 条损失必须全打印");
     assert!(
         printed.iter().all(|line| line.contains("reason=")),
         "每条损失必须有可读原因"

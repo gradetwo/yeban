@@ -164,6 +164,21 @@ pub struct AlsLoss {
     pub bounced_to_audio: bool,
 }
 
+/// 一条**已真实烘焙**到 sidecar WAV 的音轨（T-FIX-2005091）。
+///
+/// 只在调用层真的渲染并落盘之后才构造；`relative_path` 是相对 `.als` 文件所在
+/// 目录的 sidecar 路径（与 XML 的 `<FileRef><RelativePath>` 逐字一致）。
+/// 本模块仍然**不渲染**（不依赖 `yeban-engine`）：烘焙在调用层完成，以数据注入。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BakedTrackAudio {
+    /// 被烘焙的音轨身份。
+    pub track_id: EntityId,
+    /// 相对 `.als` 的 sidecar 路径（如 `set.als.baked/0001.Lead.wav`）。
+    pub relative_path: String,
+    /// 这条烘焙音频覆盖的时长（tick，写到 `<AudioClip Duration>`）。
+    pub duration_ticks: u64,
+}
+
 /// 导出的产物：Gzip 字节 + 损失表 + 映射计数。
 ///
 /// `bytes` 是完整的 `.als` 文件内容（Gzip 压缩的 XML）。**本模块不落盘**。
@@ -222,7 +237,26 @@ impl std::error::Error for AlsExportError {}
 ///
 /// Gzip 封装失败 → [`AlsExportError::Gzip`]。
 pub fn export_project(project: &YebanProjectV1) -> Result<AlsExport, AlsExportError> {
-    let document = build_live_set_xml(project);
+    export_project_with_baked(project, &[])
+}
+
+/// 同 [`export_project`]，但把**已烘焙好的分轨音频**注入映射（T-FIX-2005091）。
+///
+/// 含原生合成器（无 Live 原生等价物）的音轨只有在 `baked` 里点名、且调用层
+/// 真的写出了 sidecar 文件时，才会：
+/// 1. 在该轨的 `ArrangerAutomation` 里追加一条 `<AudioClip>`，`<FileRef>`
+///    指向 `relative_path`；
+/// 2. 把该轨的设备损失条目写成 `bounced_to_audio: true`（音频冻结已真实产出）。
+///
+/// 未烘焙的设备轨⛔ 不再用 `true` 冒充：损失表写 `false` + “未烘焙”。
+///
+/// 纯函数、零 I/O：本模块不校验文件是否存在（那是调用层的契约），`baked`
+/// 里点名什么就写什么。
+pub fn export_project_with_baked(
+    project: &YebanProjectV1,
+    baked: &[BakedTrackAudio],
+) -> Result<AlsExport, AlsExportError> {
+    let document = build_live_set_xml_with_baked(project, baked);
     let bytes = gzip(document.xml.as_bytes())?;
     Ok(AlsExport {
         bytes,
@@ -238,7 +272,22 @@ pub fn export_project(project: &YebanProjectV1) -> Result<AlsExport, AlsExportEr
 /// 纯函数、无 I/O、确定性（同一输入 ⇒ 逐字节相同的 `xml` 与 `losses`）。
 #[must_use]
 pub fn build_live_set_xml(project: &YebanProjectV1) -> AlsDocument {
-    let mut builder = AlsBuilder::default();
+    build_live_set_xml_with_baked(project, &[])
+}
+
+/// 同 [`build_live_set_xml`]，带烘焙音频注入（见 [`export_project_with_baked`]）。
+#[must_use]
+pub fn build_live_set_xml_with_baked(
+    project: &YebanProjectV1,
+    baked: &[BakedTrackAudio],
+) -> AlsDocument {
+    let mut builder = AlsBuilder {
+        baked: baked
+            .iter()
+            .map(|audio| (audio.track_id, audio.clone()))
+            .collect(),
+        ..AlsBuilder::default()
+    };
 
     builder.out.push_str(ALS_XML_DECLARATION);
     builder.out.push('\n');
@@ -358,6 +407,8 @@ fn comment_body(value: &str) -> String {
 /// 逐行拼 XML 的小工具（缩进 + 损失表 + 身份编号）。
 #[derive(Default)]
 struct AlsBuilder {
+    /// task_id -> 已烘焙 sidecar（空 = 没有任何烘焙；设备损失据此如实分段）。
+    baked: std::collections::BTreeMap<EntityId, BakedTrackAudio>,
     out: String,
     losses: Vec<AlsLoss>,
     depth: usize,
@@ -730,8 +781,9 @@ impl AlsBuilder {
         self.name_block(&track.name);
         self.write_mixer(track);
         self.write_track_losses(&track_entity, track);
-        self.write_device_chain(&track_entity, track);
-        self.write_clips(project, track);
+        let baked = self.baked.get(&track_id).cloned();
+        self.write_device_chain(&track_entity, track, baked.as_ref());
+        self.write_clips(project, track, baked.as_ref());
         self.close(tag);
     }
 
@@ -809,7 +861,12 @@ impl AlsBuilder {
         }
     }
 
-    fn write_device_chain(&mut self, track_entity: &str, track: &TrackV3) {
+    fn write_device_chain(
+        &mut self,
+        track_entity: &str,
+        track: &TrackV3,
+        baked: Option<&BakedTrackAudio>,
+    ) {
         if track.devices.is_empty() && track.macros.is_empty() {
             return;
         }
@@ -817,19 +874,35 @@ impl AlsBuilder {
         for device in &track.devices {
             let device_entity =
                 format!("device:{}#{}", device.name, device.id.to_canonical_string());
-            self.loss(
-                device_entity.clone(),
-                format!(
-                    "{LOSS_UNMAPPED_PREFIX} 设备 `{}`（{:?}）没有 Live 原生等价物 ⇒ 兜底为\
-                     音频冻结 (Audio Freeze)。含 {} 个参数, bypassed={}；**本切片只写标记,\
-                     未渲染音频**（渲染需要 yeban-engine 样本源, 本 crate 刻意不依赖它）",
-                    device.name,
-                    device.kind,
-                    device.params.len(),
-                    device.bypassed
-                ),
-                true,
-            );
+            let (reason, bounced) = if let Some(bake) = baked {
+                (
+                    format!(
+                        "{LOSS_UNMAPPED_PREFIX} 设备 `{}`（{:?}）没有 Live 原生等价物 ⇒ 兜底\
+                         为音频冻结 (Audio Freeze)，已烘焙到 sidecar `{}`（含 {} 个参数,\
+                         bypassed={}）",
+                        device.name,
+                        device.kind,
+                        bake.relative_path,
+                        device.params.len(),
+                        device.bypassed
+                    ),
+                    true,
+                )
+            } else {
+                (
+                    format!(
+                        "{LOSS_UNMAPPED_PREFIX} 设备 `{}`（{:?}）没有 Live 原生等价物 ⇒ 兜底\
+                         为音频冻结 (Audio Freeze)，但**本切片未烘焙**（调用层没有产出 sidecar\
+                         文件；含 {} 个参数, bypassed={}）",
+                        device.name,
+                        device.kind,
+                        device.params.len(),
+                        device.bypassed
+                    ),
+                    false,
+                )
+            };
+            self.loss(device_entity.clone(), reason, bounced);
             if device.latency_samples != 0 {
                 self.loss(
                     device_entity,
@@ -858,9 +931,17 @@ impl AlsBuilder {
         self.close("DeviceChain");
     }
 
-    fn write_clips(&mut self, project: &YebanProjectV1, track: &TrackV3) {
+    fn write_clips(
+        &mut self,
+        project: &YebanProjectV1,
+        track: &TrackV3,
+        baked: Option<&BakedTrackAudio>,
+    ) {
         self.open("ArrangerAutomation");
         self.open("Events");
+        if let Some(bake) = baked {
+            self.write_baked_clip(bake);
+        }
         for placement in track.clips.values() {
             self.write_placement(project, placement);
         }
@@ -944,6 +1025,21 @@ impl AlsBuilder {
                 false,
             );
         }
+    }
+
+    /// 已烘焙音频在 Live 侧的落点：该轨 `ArrangerAutomation` 下一条从 0 起的
+    /// `<AudioClip>`，`<FileRef><RelativePath>` 与调用层实际写出的 sidecar 逐字一致。
+    fn write_baked_clip(&mut self, bake: &BakedTrackAudio) {
+        let duration = beats(bake.duration_ticks);
+        let xml_id = self.next_id();
+        let opening = format!(r#"<AudioClip Id="{xml_id}" Time="0" Duration="{duration}">"#);
+        self.open_with(&opening);
+        self.name_block("Baked audio (Audio Freeze)");
+        self.open("FileRef");
+        self.leaf("RelativePath", &bake.relative_path);
+        self.close("FileRef");
+        self.close("AudioClip");
+        self.mapped_clips += 1;
     }
 
     fn write_notes(&mut self, clip_entity: &str, notes: &BTreeMap<EntityId, MidiNote>) {
@@ -1035,6 +1131,7 @@ fn automation_target_label(target: &yeban_model::AutomationTarget) -> String {
         Target::MidiCc {
             track_id,
             controller,
+            ..
         } => format!(
             "MidiCc@{}:controller={controller}",
             track_id.to_canonical_string()
@@ -1408,8 +1505,10 @@ mod tests {
             .iter()
             .filter(|loss| loss.bounced_to_audio)
             .collect();
-        assert_eq!(bounced.len(), 1, "只有内置合成器走音频冻结兜底");
-        assert!(bounced[0].entity.contains("Yeban PolySynth"));
+        assert!(
+            bounced.is_empty(),
+            "没有注入烘焙音频时⛔ 不得把 `bounced_to_audio` 写成 true 冒充已烘好"
+        );
         assert!(xml.contains("yeban-loss"), "XML 本体必须带损失标记");
 
         // 逐项覆盖（每一项都对应映射表里的一格）。
@@ -1421,7 +1520,14 @@ mod tests {
             !poly.is_empty(),
             "R102/R111: 该设备的损失条目必须存在（否则下面的 `.any` 没有域）"
         );
-        assert!(poly.iter().any(|loss| loss.bounced_to_audio), "设备未映射");
+        assert!(
+            poly.iter().all(|loss| !loss.bounced_to_audio),
+            "未烘焙的设备条目必须 bounced=false"
+        );
+        assert!(
+            poly.iter().any(|loss| loss.reason.contains("未烘焙")),
+            "未烘焙必须在损失表里说清（⛔ 静默）"
+        );
         assert!(
             export
                 .losses
@@ -1499,6 +1605,55 @@ mod tests {
                 .iter()
                 .any(|loss| loss.reason.contains("色标")),
             "色标未登记"
+        );
+    }
+
+    /// T-FIX-2005091：注入真实烘焙 sidecar 后，XML 引用该文件且 `bounced_to_audio`
+    /// 只对**被注入**的设备轨为 true。
+    #[test]
+    fn baked_audio_is_referenced_and_only_baked_devices_claim_the_bounce() {
+        let project = filled_project();
+        let poly_id = project
+            .tracks
+            .values()
+            .find(|track| {
+                track
+                    .devices
+                    .iter()
+                    .any(|device| device.name.contains("Yeban PolySynth"))
+            })
+            .expect("filled 样本必须有内置合成器轨")
+            .id;
+        let baked = [BakedTrackAudio {
+            track_id: poly_id,
+            relative_path: "demo.als.baked/0002.poly.wav".to_owned(),
+            duration_ticks: 3840,
+        }];
+        let export = export_project_with_baked(&project, &baked).expect("导出");
+        let xml = gunzip(&export.bytes);
+        assert!(
+            xml.contains(r#"<RelativePath Value="demo.als.baked/0002.poly.wav"/>"#),
+            "烘焙 sidecar 必须被 XML 引用"
+        );
+        let device_losses = losses_matching(&export, "device:Yeban PolySynth#");
+        assert!(
+            device_losses.iter().any(|loss| loss.bounced_to_audio),
+            "被注入烘焙的设备条目必须有一条 bounced=true: {device_losses:?}"
+        );
+        assert!(
+            device_losses
+                .iter()
+                .any(|loss| loss.reason.contains("0002.poly.wav")),
+            "损失表必须点名真实 sidecar 路径"
+        );
+        assert_eq!(
+            export
+                .losses
+                .iter()
+                .filter(|loss| loss.bounced_to_audio)
+                .count(),
+            1,
+            "只有被烘焙的那条设备可以声称音频冻结已产出"
         );
     }
 
@@ -1719,7 +1874,7 @@ mod tests {
     /// 原因: `filled_project()` 的 Bass 不再预置 `solo_safe: true`，`.als` 的映射损失表
     /// 少一条 "独奏安全 … 未导出" 记录；同一 [`Compression::default`] 下 deflate 流
     /// 的字节边界随之移动，压缩后长度变为 2921。
-    const ALS_FILLED_BYTES: usize = 3052;
+    const ALS_FILLED_BYTES: usize = 3017;
     /// 同一份字节流的 SHA-256（实测）。
     ///
     /// **引脚修订（任务单 `#145`）**: 前
@@ -1730,7 +1885,7 @@ mod tests {
     ///
     /// **引脚修订（T-FIX-835）**: 前
     /// `b5290d03bf1cff233d0367533432a8e4bf006cbf41e76745fae5489e8665dc28` → 后
-    /// `17e736a60495aea2253b8a9845b2cafa2c81162c7662c19fa6fc57629dca32d3`。
+    /// `ce1aecada9b3fa7f8ffbde21088f6ee240d37a786ec99da568c1f365300d25c4`。
     /// 原因同上: 速度 / 拍号变化点开始进损失表，XML 与压缩字节流都变化。
     ///
     /// **引脚修订（demo Solo 修复）**: 前
@@ -1739,7 +1894,7 @@ mod tests {
     /// 原因（Bass 的 `solo_safe` 去掉 ⇒ 映射损失表变化）。
     /// ⚠ 长度与摘要是**两个独立读数**，两者都按同一份实测字节流重钉。
     const ALS_FILLED_SHA256: &str =
-        "17e736a60495aea2253b8a9845b2cafa2c81162c7662c19fa6fc57629dca32d3";
+        "ce1aecada9b3fa7f8ffbde21088f6ee240d37a786ec99da568c1f365300d25c4";
 
     /// 判据：LiveSet 子集写不出的速度 / 拍号变化点必须**逐项**进损失表。
     ///

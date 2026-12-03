@@ -8463,11 +8463,19 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     // 与 `--export-midi` 一样, 导出失败 ⇒ 直接 `Err`, **不**继续保存。
     #[cfg(feature = "experimental-als-export")]
     if let Some(path) = options.export_als.as_ref() {
-        let report = crate::export_als::export_project_to_file(&loaded.archive.project, path)
-            .map_err(|source| CliError::ExportAls {
-                path: path.clone(),
-                source,
-            })?;
+        // T-FIX-2005091：原生合成器在 Live 侧没有等价物，唯一等价映射是音频冻结。
+        // 先真的烘出 sidecar WAV（与分轨同一条渲染链），再把真实路径注入 `.als`；
+        // 烘焙失败 ⇒ 响亮失败，⛔ 不带着 `bounced_to_audio=true` 冒充。
+        let bakes = als_bake_sidecars(&loaded.archive, path, &mut lines)?;
+        let report = crate::export_als::export_project_to_file_with_bakes(
+            &loaded.archive.project,
+            path,
+            &bakes,
+        )
+        .map_err(|source| CliError::ExportAls {
+            path: path.clone(),
+            source,
+        })?;
         lines.push(exported_als_line(&report, &loaded));
         // T-FIX-691：ALS 导出的持久化警告进回执（修前回执里没有它）。
         if let Some(warning) = report.durability_warning.as_deref() {
@@ -8851,6 +8859,131 @@ pub const MAX_ALS_LOSS_LINES: usize = 20;
 /// `losses=` 是导出器**返回的**条数（不是本文件里第二个数字）：判据把它与随后打印的
 /// `als-loss:` 行数对账。
 #[cfg(feature = "experimental-als-export")]
+/// T-FIX-2005091：把含原生合成器（无 Live 原生等价物）的音轨烘成 sidecar WAV。
+///
+/// * 烘焙落点 = `<als 文件名>.baked/`（与 `.als` 同目录；⛔ 不污染用户其它目录）；
+/// * 渲染走 `export_stems` 的**同一条**链（32-bit Float、工程采样率、逐轨文件），
+///   因此"烘焙音频与分轨一致"可逐字节比较；
+/// * 只有真的写出文件的轨进 `baked`；烘焙失败 ⇒ 返回错误（由调用层响亮失败）。
+#[cfg(feature = "experimental-als-export")]
+fn als_bake_sidecars(
+    archive: &yeban_model::ProjectArchive,
+    als_path: &Path,
+    lines: &mut Vec<String>,
+) -> Result<Vec<yeban_render::als::BakedTrackAudio>, CliError> {
+    use yeban_model::TrackKind;
+    let project = &archive.project;
+    let track_ids: Vec<String> = project
+        .tracks
+        .iter()
+        .filter(|(_, track)| track.kind != TrackKind::Master && !track.devices.is_empty())
+        .map(|(track_id, _)| track_id.to_canonical_string())
+        .collect();
+    if track_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    // 落点与 `.als` 文件名**解耦**：同一工程导到 song.als 与 song-again.als 必须
+    // 引用同一批 sidecar，`.als` 才能逐字节相同。目录名取工程名 slug 的隐藏目录，
+    // 且每次导出**替换**（烘焙是派生产物，不参与"拒绝覆盖"的用户文件保护）。
+    // 输出目录不存在时⛔ 不替用户建目录：让写盘失败按原有 EXIT_EXPORT 报出来，
+    // 否则"写不出去"的判据会被烘焙步骤的 create_dir_all 弄成"其实写得出去"。
+    let parent_exists = als_path.parent().is_none_or(Path::exists);
+    if !parent_exists {
+        return Ok(Vec::new());
+    }
+    let slug = project_name_slug(&project.title);
+    let bake_root = als_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join(".yeban-baked")
+        .join(&slug);
+    let staging = als_path.with_file_name(format!(".yeban-baked-tmp-{}", std::process::id()));
+    if staging.exists() {
+        std::fs::remove_dir_all(&staging).map_err(|error| CliError::ExportAls {
+            path: als_path.to_path_buf(),
+            source: crate::export_als::AlsExportError::Bake(format!(
+                "清理烘焙暂存目录失败: {error}"
+            )),
+        })?;
+    }
+    let project_path = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let report = crate::export_stems::export_stems(
+        project,
+        &project_path,
+        &staging,
+        Some(track_ids.as_slice()),
+        &archive.assets,
+    )
+    .map_err(|error| CliError::ExportAls {
+        path: als_path.to_path_buf(),
+        source: crate::export_als::AlsExportError::Bake(error.reason()),
+    })?;
+    std::fs::create_dir_all(&bake_root).map_err(|error| CliError::ExportAls {
+        path: als_path.to_path_buf(),
+        source: crate::export_als::AlsExportError::Bake(format!("创建烘焙目录失败: {error}")),
+    })?;
+    let duration_ticks = project
+        .tracks
+        .values()
+        .flat_map(|track| track.clips.values())
+        .map(|placement| {
+            placement
+                .start_tick
+                .saturating_add(placement.duration_ticks)
+        })
+        .max()
+        .unwrap_or(0);
+    let mut bakes = Vec::new();
+    for stem in &report.stems {
+        let source_file = staging.join(&stem.file_name);
+        let target_file = bake_root.join(&stem.file_name);
+        std::fs::copy(&source_file, &target_file).map_err(|error| CliError::ExportAls {
+            path: als_path.to_path_buf(),
+            source: crate::export_als::AlsExportError::Bake(format!(
+                "落盘烘焙分轨 {} 失败: {error}",
+                target_file.display()
+            )),
+        })?;
+        bakes.push(yeban_render::als::BakedTrackAudio {
+            track_id: stem.track_id.parse().map_err(|_| CliError::ExportAls {
+                path: als_path.to_path_buf(),
+                source: crate::export_als::AlsExportError::Bake(format!(
+                    "分轨回执里的轨身份无法解析: {}",
+                    stem.track_id
+                )),
+            })?,
+            relative_path: format!(".yeban-baked/{slug}/{}", stem.file_name),
+            duration_ticks,
+        });
+    }
+    let _ = std::fs::remove_dir_all(&staging);
+    lines.push(format!(
+        "baked: {} 条（{}）",
+        bakes.len(),
+        bake_root.display()
+    ));
+    Ok(bakes)
+}
+
+/// 工程名 → sidecar 目录 slug（只留 ASCII 安全字符，其余折叠成 `-`）。
+#[cfg(feature = "experimental-als-export")]
+fn project_name_slug(name: &str) -> String {
+    let mut slug = String::new();
+    for ch in name.chars().take(40) {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+        } else if !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    let slug = slug.trim_matches('-').to_owned();
+    if slug.is_empty() {
+        "project".to_owned()
+    } else {
+        slug
+    }
+}
+
 fn exported_als_line(report: &crate::export_als::AlsExportReport, loaded: &Loaded) -> String {
     format!(
         "exported-als: path={} bytes={} tracks={} clips={} notes={} losses={} temp={} from={}",
