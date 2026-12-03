@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/png/yeban-dark-256.png">
-    <source media="(prefers-color-scheme: light)" srcset="assets/brand/png/yeban-light-256.png">
-    <img src="assets/brand/png/yeban-light-256.png" alt="夜半 (Yeban)" width="120" height="120">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/png/yeban-lockup-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/brand/png/yeban-lockup-light.png">
+    <img src="assets/brand/png/yeban-lockup-light.png" alt="夜半 (Yeban)" width="220">
   </picture>
 </p>
 

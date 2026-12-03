@@ -387,6 +387,28 @@
       "author": "Yeban project contributors",
       "commercial_usable": true,
       "attribution_required": false
+    },
+    {
+      "id": "brand-png-yeban-lockup-dark.png",
+      "name": "yeban-lockup-dark.png",
+      "relative_path": "assets/brand/png/yeban-lockup-dark.png",
+      "sha256": "1a3700fcf94a3b6d9320cadc57a7212309bc5ddf0b762c1667e6b3f617e32296",
+      "size_bytes": 26525,
+      "license": "GPL-3.0-only AND LicenseRef-Yeban-Trademark",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false
+    },
+    {
+      "id": "brand-png-yeban-lockup-light.png",
+      "name": "yeban-lockup-light.png",
+      "relative_path": "assets/brand/png/yeban-lockup-light.png",
+      "sha256": "17b7ebb2157ca6b89e7206ede7e16115632b0a8cd496d23dea16799bc7c962d1",
+      "size_bytes": 26442,
+      "license": "GPL-3.0-only AND LicenseRef-Yeban-Trademark",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false
     }
   ]
 }
