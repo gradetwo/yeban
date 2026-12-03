@@ -1404,8 +1404,8 @@ pub fn export_wav_with_sfz_file_and_assets(
 ///
 /// # Errors
 ///
-/// 与 [`export_wav`] 相同，外加"相对路径在全部候选根下都找不到"时的
-/// [`WavExportError::Sfz`]（原文逐字带"试过：⟨根1⟩／⟨根2⟩／⟨根3⟩"）。
+/// 与 [`export_wav`] 相同，外加“相对路径在全部候选根下都找不到”时的
+/// [`WavExportError::Sfz`]（原文逐字带“试过：⟨根1⟩／⟨根2⟩／⟨根3⟩”）。
 pub fn export_wav_with_sfz_file_and_assets_under(
     project: &YebanProjectV1,
     path: &Path,
@@ -1623,6 +1623,343 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
         plugins_not_executed: rendered.plugins_not_executed,
         render_empty: rendered.render_empty,
         overwritten,
+    })
+}
+
+/// GUI 导出前预检的削波阈值（真峰值，dBFS）。
+///
+/// 任务单 `T-FIX-1138`：循环/选中范围导出在**落盘之前**先测这一段的真峰值；
+/// 超过本阈值且用户没有显式打开限制器时，GUI 调用方会带上
+/// `auto_limiter_if_hot = true`，让本模块在写盘前自动改走限制器路径。
+/// 这是 GUI 的调用策略，⛔ 不是 CLI/MCP 的默认值：那两个入口仍按显式
+/// `--limiter` / `limiter` 参数决定，语义一位不改。
+pub const GUI_LOOP_CLIP_GUARD_DBFS: f32 = -0.1;
+
+/// 一次 WAV 导出的完整执行读数。
+///
+/// [`Self::report`] 与旧 [`WavExportReport`] 逐字段相同；另外三个字段只给
+/// GUI 的预检/限制器结果区使用，⛔ 不改变 CLI/MCP 的产物或回执。
+#[derive(Clone, Debug, PartialEq)]
+pub struct WavExportExecution {
+    /// 落盘报告（旧接口的返回值）。
+    pub report: WavExportReport,
+    /// 本次真正生效的母线限制器状态（可能因预检自动从关变开）。
+    pub effective_limiter: bool,
+    /// `true` = 预检发现真峰值超过 [`GUI_LOOP_CLIP_GUARD_DBFS`]，本次自动打开了限制器。
+    pub auto_limiter_engaged: bool,
+    /// 预检（限制器改动前）测到的真峰值；`None` = 静音/测不出。
+    pub preflight_true_peak_dbfs: Option<f32>,
+}
+
+/// 一次渲染尝试（样本 + 响度读数），供预检与最终落盘共用。
+struct WavRenderAttempt {
+    rendered: crate::render_core::RenderProjectOutput,
+    loudness_report: Option<WavLoudnessReport>,
+    clipped_samples: u64,
+    true_peak_dbfs: Option<f32>,
+    integrated_lufs: Option<f32>,
+    loudness_range_lu: Option<f32>,
+}
+
+/// 渲染一段区间并量出预检读数；⛔ 不写盘。
+fn render_wav_attempt(
+    project: &YebanProjectV1,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(yeban_model::AssetHash, Vec<u8>)],
+    project_dir: Option<&Path>,
+    start_frame: u64,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<WavRenderAttempt, WavExportError> {
+    if options.frames == 0 {
+        return Err(WavExportError::Empty("请求的帧数为 0".to_owned()));
+    }
+    // ⭐ 与现有导出**同一条**渲染路径；`start_frame` 是区间起点（绝对帧）。
+    let mut rendered = crate::render_core::render_project_f32_with_plans_under_cancellable(
+        project,
+        options,
+        sfz,
+        assets,
+        std::collections::BTreeMap::new(),
+        project_dir,
+        start_frame,
+        cancel.clone(),
+    )?;
+    if wav_export_cancelled(cancel.as_ref()) {
+        return Err(WavExportError::Cancelled);
+    }
+    // 响度归一化与旧路径同一顺序：渲染后、量化前；失败即返回，⛔ 不落盘。
+    let loudness_report = match options.loudness {
+        None => None,
+        Some(preset) => Some(apply_loudness_preset(
+            &mut rendered.samples,
+            &mut rendered.digest,
+            options.channels,
+            options.sample_rate,
+            &preset,
+        )?),
+    };
+    let clipped_samples = clipped_sample_count(&rendered.samples);
+    let (true_peak_dbfs, integrated_lufs, loudness_range_lu) =
+        measure_master_metrics(&rendered.samples, options.channels, options.sample_rate);
+    Ok(WavRenderAttempt {
+        rendered,
+        loudness_report,
+        clipped_samples,
+        true_peak_dbfs,
+        integrated_lufs,
+        loudness_range_lu,
+    })
+}
+
+/// 与 [`export_wav_with_sfz_file_and_assets_under`] 相同，但支持**区间起点**与
+/// GUI 的预检自动限制器。
+///
+/// - `start_frame`：区间起点（绝对帧），`options.frames` 是从该帧起的输出帧数；
+///   `0` ⇒ 与旧路径逐位相同。
+/// - `auto_limiter_if_hot`：仅 GUI 调用方传 `true`。先按用户当前限制器设置渲染一次，
+///   若预检真峰值 > [`GUI_LOOP_CLIP_GUARD_DBFS`] 且限制器关着，则在**写盘之前**
+///   用限制器再渲染一次；失败照旧不落盘。CLI/MCP 旧入口传 `false`，语义一位不改。
+///
+/// # Errors
+///
+/// 与 [`export_wav_with_sfz_file_and_assets_under`] 相同。
+#[allow(clippy::too_many_arguments)]
+pub fn export_wav_with_sfz_file_and_assets_under_range(
+    project: &YebanProjectV1,
+    path: &Path,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(yeban_model::AssetHash, Vec<u8>)],
+    project_dir: Option<&Path>,
+    start_frame: u64,
+    auto_limiter_if_hot: bool,
+) -> Result<WavExportExecution, WavExportError> {
+    export_wav_with_sfz_file_and_assets_under_range_cancellable(
+        project,
+        path,
+        options,
+        sfz,
+        assets,
+        project_dir,
+        start_frame,
+        auto_limiter_if_hot,
+        None,
+    )
+}
+
+/// 与 [`export_wav_with_sfz_file_and_assets_under_range`] 相同，但额外接受取消令牌；
+/// 取消 ⇒ [`WavExportError::Cancelled`]，目标路径一位不动。
+#[allow(clippy::too_many_arguments)]
+pub fn export_wav_with_sfz_file_and_assets_under_range_cancellable(
+    project: &YebanProjectV1,
+    path: &Path,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(yeban_model::AssetHash, Vec<u8>)],
+    project_dir: Option<&Path>,
+    start_frame: u64,
+    auto_limiter_if_hot: bool,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<WavExportExecution, WavExportError> {
+    export_wav_with_sfz_file_and_assets_to_target_range_cancellable(
+        project,
+        WavWriteTarget::Replace(path),
+        options,
+        sfz,
+        assets,
+        project_dir,
+        start_frame,
+        auto_limiter_if_hot,
+        cancel,
+    )
+}
+
+/// 与 [`export_wav_with_sfz_file_and_assets_under_range_cancellable`] 相同，但落盘
+/// 目标带显式写入策略（GUI 的 create-only 目标走这里，⛔ 不被范围导出绕过）。
+///
+/// # Errors
+///
+/// 与 [`export_wav_with_sfz_file_and_assets_under`] 相同；create-only 目标已存在
+/// 时在渲染前与落盘时各拒绝一次。
+#[allow(clippy::too_many_arguments)]
+pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable(
+    project: &YebanProjectV1,
+    target: WavWriteTarget<'_>,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(yeban_model::AssetHash, Vec<u8>)],
+    project_dir: Option<&Path>,
+    start_frame: u64,
+    auto_limiter_if_hot: bool,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<WavExportExecution, WavExportError> {
+    let path = target.path();
+    if let WavWriteTarget::CreateNew(_) = target {
+        match path.symlink_metadata() {
+            Ok(_) => {
+                return Err(WavExportError::TargetExists {
+                    path: path.to_path_buf(),
+                });
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(WavExportError::Write(format!(
+                    "无法检查导出目标 `{}`：{error}",
+                    path.display()
+                )));
+            }
+        }
+    }
+    let mut options = options;
+    let mut attempt = render_wav_attempt(
+        project,
+        options,
+        sfz.clone(),
+        assets,
+        project_dir,
+        start_frame,
+        cancel.clone(),
+    )?;
+    let preflight_true_peak_dbfs = attempt.true_peak_dbfs;
+    let mut auto_limiter_engaged = false;
+    if auto_limiter_if_hot
+        && !options.limiter
+        && let Some(peak) = preflight_true_peak_dbfs
+        && peak > GUI_LOOP_CLIP_GUARD_DBFS
+    {
+        options.limiter = true;
+        attempt = render_wav_attempt(
+            project,
+            options,
+            sfz,
+            assets,
+            project_dir,
+            start_frame,
+            cancel.clone(),
+        )?;
+        auto_limiter_engaged = true;
+    }
+    let effective_limiter = options.limiter;
+    let WavRenderAttempt {
+        rendered,
+        loudness_report,
+        clipped_samples,
+        true_peak_dbfs,
+        integrated_lufs,
+        loudness_range_lu,
+    } = attempt;
+    let crate::render_core::RenderProjectOutput {
+        samples,
+        frames,
+        source_label,
+        digest,
+        audio_clips_rendered,
+        audio_clip_spans,
+        audio_clips_skipped,
+        source_coexistence_notes,
+        sfz_decoded,
+        sfz_fallback_sine,
+        limiter_reductions,
+        source_peaks,
+        plugins_executed,
+        plugins_not_executed,
+        render_empty,
+        unrouted_tracks: _,
+    } = rendered;
+    let headroom_db = true_peak_dbfs.map(|peak| -peak);
+    // 建议值的输入：真峰值可测就用它；测不出就如实退到样本峰值（`basis` 逐字说明）。
+    let trim_basis = if true_peak_dbfs.is_some() {
+        "truePeakDbtp"
+    } else {
+        "samplePeakDbfs"
+    };
+    let trim_basis_dbfs = true_peak_dbfs.unwrap_or_else(|| dbfs(sample_peak(&samples)));
+    let suggested_trim = suggested_trim_db(trim_basis_dbfs);
+    // ⭐ 最响的源：并列时取 `node` 字典序**最小**的（与 MCP 的 `max_by` 同一条 tie-break）。
+    let loudest_source = source_peaks
+        .iter()
+        .filter(|(_, peak)| *peak > 0.0)
+        .max_by(|(left_node, left_peak), (right_node, right_peak)| {
+            left_peak.total_cmp(right_peak).then_with(|| {
+                right_node
+                    .to_canonical_string()
+                    .cmp(&left_node.to_canonical_string())
+            })
+        })
+        .and_then(|(track_id, peak)| {
+            let track = project.tracks.get(track_id)?;
+            let peak_dbfs = Some(dbfs(*peak));
+            Some(WavLoudestSource {
+                node: *track_id,
+                track: track.name.clone(),
+                peak: *peak,
+                peak_dbfs,
+                suggested_source_trim_db: peak_dbfs.map(suggested_trim_db),
+            })
+        });
+    if wav_export_cancelled(cancel.as_ref()) {
+        return Err(WavExportError::Cancelled);
+    }
+    let overwritten =
+        matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
+    let (bytes, bits, durability_warning) = write_interleaved_wav_to_target(
+        target,
+        &samples,
+        u16::try_from(options.channels).unwrap_or(u16::MAX),
+        options.sample_rate,
+        options.seed,
+        options.bit_depth,
+    )?;
+    let report = WavExportReport {
+        path: path.to_path_buf(),
+        frames,
+        sample_rate: options.sample_rate,
+        channels: options.channels,
+        bits,
+        bytes,
+        digest,
+        source: source_label,
+        audio_clips_rendered,
+        audio_clip_spans,
+        audio_clips_skipped,
+        source_coexistence_notes,
+        sfz_decoded,
+        sfz_fallback_sine,
+        clipped_samples,
+        true_peak_dbtp: true_peak_dbfs,
+        integrated_lufs,
+        loudness_range_lu,
+        headroom_db,
+        suggested_trim_db: suggested_trim,
+        trim_basis_db: trim_basis_dbfs,
+        trim_basis,
+        loudest_source,
+        limiter_reductions,
+        durability_warning,
+        loudness: loudness_report,
+        plugins_executed,
+        plugins_not_executed,
+        render_empty,
+        overwritten,
+    };
+    Ok(WavExportExecution {
+        report,
+        effective_limiter,
+        auto_limiter_engaged,
+        preflight_true_peak_dbfs,
     })
 }
 

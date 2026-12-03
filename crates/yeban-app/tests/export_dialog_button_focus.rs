@@ -529,11 +529,11 @@ fn the_rotation_table_is_single_sourced_and_no_new_control_becomes_addressable()
         11,
         "轮转表只有一份：.focus() 调用点恒 11（首格 1 + 表 8 + 关闭确认层 2）"
     );
-    // 可寻址控件：11 格控件 + 实测行 export-wav-measurement。
+    // 可寻址控件：11 格旧控件 + 实测行 + `T-FIX-1138` 的 7 个范围/预检/结果/打开目录。
     assert_eq!(
         code.matches("accessible-id:").count(),
-        12,
-        "可寻址控件恒 12（11 格控件 + 实测行）"
+        19,
+        "可寻址控件恒 19（11 格旧控件 + 实测行 + 7 个范围/预检/结果/打开目录）"
     );
     // 模态内只有一个键盘入口 export-trap + 四格按钮容器。
     assert_eq!(

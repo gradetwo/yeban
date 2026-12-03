@@ -258,7 +258,8 @@ impl Drop for Scratch {
 /// ⭐ `T-FIX-57` 加上 `export-wav-browse-button`（可见「浏览…」钮，角色 `button`）。
 /// 这条闭集判据是"UI 加了控件却忘了登记"的第一道防线：`unknown` 那段会在**注册表漏登记**
 /// 时红，`DIALOG_IDS` 少了它则永远不会被发现 —— 所以两处一起加。
-const DIALOG_IDS: [(&str, ElementKind); 11] = [
+/// ⭐ `T-FIX-1138` 加范围三钮、读数、预检/结果两行、打开目录钮 ⇒ 19。
+const DIALOG_IDS: [(&str, ElementKind); 19] = [
     ("export-wav-dialog", ElementKind::Region),
     ("export-wav-panel", ElementKind::Region),
     ("export-wav-close-button", ElementKind::Button),
@@ -266,10 +267,18 @@ const DIALOG_IDS: [(&str, ElementKind); 11] = [
     ("export-wav-browse-button", ElementKind::Button),
     ("export-wav-sample-rate-input", ElementKind::TextInput),
     ("export-wav-bit-depth-input", ElementKind::TextInput),
+    ("export-wav-range-all", ElementKind::Button),
+    ("export-wav-range-cycle", ElementKind::Button),
+    ("export-wav-range-selection", ElementKind::Button),
+    ("export-wav-range-readout", ElementKind::Text),
     ("export-wav-seconds-input", ElementKind::TextInput),
     ("export-wav-limiter-switch", ElementKind::Switch),
+    ("export-wav-measurement", ElementKind::Text),
+    ("export-wav-preflight", ElementKind::Text),
+    ("export-wav-result", ElementKind::Text),
     ("export-wav-options-note", ElementKind::Text),
     ("export-wav-run-button", ElementKind::Button),
+    ("export-wav-open-folder-button", ElementKind::Button),
 ];
 
 /// 回执字段名闭集（只收本判据可能遇到的字段；`clipping_note` 在**最末**）。
@@ -277,10 +286,11 @@ const DIALOG_IDS: [(&str, ElementKind); 11] = [
 /// ⭐ `D-EX-1` 新增四个**恒发**的峰值读数键（`limiter` / `limiter_reductions` /
 /// `true_peak_dbtp` / `headroom_db`）。它们必须进这张表，否则 `receipt_field_end`
 /// 认不出字段边界，取到的值会把后面的键一起吞进来。
-const RECEIPT_KEYS: [&str; 17] = [
+const RECEIPT_KEYS: [&str; 18] = [
     "action",
     "outcome",
     "error",
+    "next",
     "message",
     "path",
     "frames",

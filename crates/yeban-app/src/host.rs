@@ -20411,6 +20411,246 @@ fn parse_wav_export_options(ui: &MainWindow) -> Result<WavExportOverrides, Strin
     Ok((sample_rate, bit_depth, seconds))
 }
 
+/// 导出范围三选一（与 `export_wav_range_mode` 的字符串一一对应）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ExportRangeMode {
+    Full,
+    Cycle,
+    Selection,
+}
+
+impl ExportRangeMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Cycle => "cycle",
+            Self::Selection => "selection",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Full => "全曲",
+            Self::Cycle => "循环",
+            Self::Selection => "选中片段",
+        }
+    }
+
+    fn from_text(text: &str) -> Option<Self> {
+        match text {
+            "full" => Some(Self::Full),
+            "cycle" => Some(Self::Cycle),
+            "selection" => Some(Self::Selection),
+            _ => None,
+        }
+    }
+}
+
+/// 一次导出范围的**解析结果**：起点 / 帧数 / 标签，全部来自既有的 tick 事实源。
+#[derive(Clone, Debug, PartialEq)]
+struct ExportRangeSelection {
+    mode: ExportRangeMode,
+    start_frame: u64,
+    frames: u64,
+    start_seconds: f64,
+    duration_seconds: f64,
+    label: String,
+}
+
+/// 当前走带栏的循环区间（`cycle-enabled` ⇔ 有效区间）；`None` = 不可用。
+///
+/// ⛔ 不另建 cycle 状态：直接读 `MainWindow` 上既有的 `cycle-start/end-ticks`。
+fn cycle_tick_span(ui: &MainWindow) -> Option<(u64, u64)> {
+    if !ui.get_cycle_enabled() {
+        return None;
+    }
+    let start = u64::try_from(ui.get_cycle_start_ticks()).ok()?;
+    let end = u64::try_from(ui.get_cycle_end_ticks()).ok()?;
+    (end > start).then_some((start, end))
+}
+
+/// 当前选中片段的 tick 并集；复用 `ViewState::clip_selection_tick_span`，
+/// ⛔ 不在宿主里另算一份片段范围。
+fn selection_tick_span(ui: &MainWindow, project: &YebanProjectV1) -> Option<(u64, u64)> {
+    let ids = selected_clip_ulids_or_primary(ui);
+    if ids.is_empty() {
+        return None;
+    }
+    let view = ViewState::from_project(project).ok()?;
+    view.clip_selection_tick_span(&ids)
+}
+
+fn range_label(prefix: &str, start_frame: u64, frames: u64, sample_rate_hz: u32) -> String {
+    let start_seconds = start_frame as f64 / f64::from(sample_rate_hz);
+    let duration_seconds = frames as f64 / f64::from(sample_rate_hz);
+    format!(
+        "{prefix} {start_seconds:.3}–{:.3} 秒（{duration_seconds:.3} 秒）",
+        start_seconds + duration_seconds
+    )
+}
+
+fn range_from_ticks(
+    mode: ExportRangeMode,
+    span: (u64, u64),
+    project: &YebanProjectV1,
+    sample_rate_hz: u32,
+) -> Result<ExportRangeSelection, String> {
+    let (start_tick, end_tick) = span;
+    let start_frame = project
+        .tempo()
+        .frames_at_tick(start_tick, yeban_model::PPQ, sample_rate_hz)
+        .ok_or_else(|| "范围的起点 tick 无法换算成采样帧（请检查速度/采样率）".to_owned())?;
+    let end_frame = project
+        .tempo()
+        .frames_at_tick(end_tick, yeban_model::PPQ, sample_rate_hz)
+        .ok_or_else(|| "范围的终点 tick 无法换算成采样帧（请检查速度/采样率）".to_owned())?;
+    if end_frame <= start_frame {
+        return Err(format!(
+            "范围换算后只有 {} 帧（必须先有可导出的非零区间）",
+            end_frame.saturating_sub(start_frame)
+        ));
+    }
+    let frames = end_frame - start_frame;
+    Ok(ExportRangeSelection {
+        mode,
+        start_frame,
+        frames,
+        start_seconds: start_frame as f64 / f64::from(sample_rate_hz),
+        duration_seconds: frames as f64 / f64::from(sample_rate_hz),
+        label: range_label(mode.label(), start_frame, frames, sample_rate_hz),
+    })
+}
+
+fn full_range_readout(project: &YebanProjectV1) -> String {
+    crate::export_wav::project_audible_end_seconds(project).map_or_else(
+        || "全曲（空工程 / 无可播内容）".to_owned(),
+        |seconds| format!("全曲 0.000–{seconds:.3} 秒（{seconds:.3} 秒）"),
+    )
+}
+
+fn mode_range(
+    mode: ExportRangeMode,
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    sample_rate_hz: u32,
+) -> Result<ExportRangeSelection, String> {
+    match mode {
+        ExportRangeMode::Full => Ok(ExportRangeSelection {
+            mode,
+            start_frame: 0,
+            frames: 0,
+            start_seconds: 0.0,
+            duration_seconds: 0.0,
+            label: "全曲".to_owned(),
+        }),
+        ExportRangeMode::Cycle => {
+            let span = cycle_tick_span(ui).ok_or_else(|| {
+                "当前没有有效的循环区间：先在走带栏按「按选区设循环」设置起止，或改选全曲。"
+                    .to_owned()
+            })?;
+            range_from_ticks(mode, span, project, sample_rate_hz)
+        }
+        ExportRangeMode::Selection => {
+            let span = selection_tick_span(ui, project)
+                .ok_or_else(|| "当前没有选中片段：先在编曲区选中片段，或改选全曲。".to_owned())?;
+            range_from_ticks(mode, span, project, sample_rate_hz)
+        }
+    }
+}
+
+fn range_mode_from_ui(ui: &MainWindow) -> Result<ExportRangeMode, String> {
+    let text = ui.get_export_wav_range_mode();
+    ExportRangeMode::from_text(text.trim()).ok_or_else(|| {
+        format!(
+            "未知导出范围 `{}`；请选全曲 / 循环 / 选中片段，不静默回落全曲。",
+            text.trim()
+        )
+    })
+}
+
+/// 解析本次导出范围；循环/选中范围在缺范围时**响亮失败**（⛔ 不回落全曲）。
+fn resolve_export_range(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    sample_rate_hz: u32,
+) -> Result<ExportRangeSelection, String> {
+    let mode = range_mode_from_ui(ui)?;
+    mode_range(mode, ui, project, sample_rate_hz)
+}
+
+fn readout_for_mode(
+    mode: ExportRangeMode,
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    sample_rate_hz: u32,
+) -> String {
+    match mode {
+        ExportRangeMode::Full => full_range_readout(project),
+        ExportRangeMode::Cycle => mode_range(mode, ui, project, sample_rate_hz)
+            .map(|range| range.label)
+            .unwrap_or_else(|reason| format!("循环：{reason}")),
+        ExportRangeMode::Selection => mode_range(mode, ui, project, sample_rate_hz)
+            .map(|range| range.label)
+            .unwrap_or_else(|reason| format!("选中片段：{reason}")),
+    }
+}
+
+fn project_sample_rate_hz(ui: &MainWindow, project: &YebanProjectV1) -> u32 {
+    parse_wav_export_options(ui)
+        .ok()
+        .and_then(|(sample_rate, _, _)| sample_rate)
+        .unwrap_or_else(|| project.sample_rate())
+        .hz()
+}
+
+/// 打开弹窗 / 范围变化后刷新三格按钮可用性与读数。
+fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProjectV1) {
+    let cycle_available = cycle_tick_span(ui).is_some();
+    let selection_available = selection_tick_span(ui, project).is_some();
+    ui.set_export_wav_cycle_range_available(cycle_available);
+    ui.set_export_wav_selection_range_available(selection_available);
+    let original = range_mode_from_ui(ui).ok();
+    let mode = original.unwrap_or(ExportRangeMode::Full);
+    let mode = match mode {
+        ExportRangeMode::Cycle if !cycle_available => ExportRangeMode::Full,
+        ExportRangeMode::Selection if !selection_available => ExportRangeMode::Full,
+        other => other,
+    };
+    if Some(mode) != original {
+        ui.set_export_wav_range_mode(mode.as_str().into());
+    }
+    let hz = project_sample_rate_hz(ui, project);
+    ui.set_export_wav_range_readout(readout_for_mode(mode, ui, project, hz).into());
+}
+
+/// 选范围后把时长格播种成**自动算出的秒数**；用户此后手改会通过 `edited` 关掉 auto。
+fn seed_seconds_for_range(ui: &MainWindow, project: &YebanProjectV1, range: &ExportRangeSelection) {
+    let text = match range.mode {
+        ExportRangeMode::Full => crate::export_wav::project_audible_end_seconds(project)
+            .map(|seconds| format!("{seconds:.3}"))
+            .unwrap_or_default(),
+        _ => format!("{:.3}", range.duration_seconds),
+    };
+    ui.set_export_wav_seconds(text.as_str().into());
+    ui.set_export_wav_seconds_auto(true);
+}
+
+/// 用户点范围按钮：校验、落 mode、播种时长、刷新读数。
+fn choose_export_range(
+    ui: &MainWindow,
+    project: &YebanProjectV1,
+    requested: &str,
+) -> Result<(), String> {
+    let mode = ExportRangeMode::from_text(requested)
+        .ok_or_else(|| format!("未知导出范围 `{requested}`；请选全曲 / 循环 / 选中片段。"))?;
+    let hz = project_sample_rate_hz(ui, project);
+    let range = mode_range(mode, ui, project, hz)?;
+    ui.set_export_wav_range_mode(mode.as_str().into());
+    seed_seconds_for_range(ui, project, &range);
+    ui.set_export_wav_range_readout(readout_for_mode(mode, ui, project, hz).into());
+    Ok(())
+}
+
 /// 模块入口的回执前缀 —— 成功与失败**共用**，因此"这一次是谁的回执"永远可判。
 const MODULE_RECEIPT_PREFIX: &str = "module";
 
@@ -20980,6 +21220,28 @@ fn is_asset_level_audio_skip(reason: &str) -> bool {
 ///
 /// 为什么两条都写：提示条在布局溢出时会掉出窗口（见 `app.slint` 的实测注释），
 /// 回执行是布局里的固定一行，写它就一定看得见。
+/// 用系统文件管理器打开一个目录；失败原样交给调用方（GUI 写下一步）。
+fn open_output_directory(directory: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(directory)
+            .spawn()?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open").arg(directory).spawn()?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(directory)
+            .spawn()?;
+    }
+    Ok(())
+}
+
+/// 写一条**模块级**提示（成功/错误共用状态栏；`error = true` 时同时把成功位清零）。
 pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
     ui.set_module_status(text.into());
     ui.set_module_status_text(text.into());
@@ -22482,8 +22744,36 @@ fn export_measurement_line(
 ///
 /// 为什么不能留空：`export-wav-measurement` 只在非空时写界面；失败时留空等于
 /// 让上一次的真峰值/LUFS 继续挂在那里，用户会把它当成这次导出的测量。
-fn export_measurement_failure_line(reason: &str) -> String {
-    format!("未测 · 导出失败：{reason}")
+fn export_failure_measurement(reason: &str, next: &str) -> String {
+    format!("未测 · 导出失败：{reason} · 下一步：{next}")
+}
+
+/// `T-FIX-1138`：完成结果区。路径 / 范围 / 真峰值 / LUFS/LRA 一次写全，
+/// 供界面 `export-wav-result` 的 `word-wrap` 两行显示。
+fn export_result_line(
+    path: &std::path::Path,
+    range: &ExportRangeSelection,
+    report: &crate::export_wav::WavExportReport,
+) -> String {
+    let actual_seconds = report.frames as f64 / f64::from(report.sample_rate);
+    let range_text = if range.mode == ExportRangeMode::Full {
+        format!("全曲 0.000–{actual_seconds:.3} 秒")
+    } else {
+        format!("{} · 实际 {actual_seconds:.3} 秒", range.label)
+    };
+    let peak = report
+        .true_peak_dbfs
+        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} dBFS"));
+    let lufs = report
+        .integrated_lufs
+        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:+.1} LUFS"));
+    let lra = report
+        .loudness_range_lu
+        .map_or_else(|| "未测出".to_owned(), |value| format!("{value:.1} LU"));
+    format!(
+        "结果：{}\n范围：{range_text} · 真峰值 {peak} · 积分响度 {lufs} · LRA {lra}",
+        path.display()
+    )
 }
 
 /// `YEBAN_UI_MODULE_TRACE=1` 时把每一步的墙钟读数打到 stderr。
@@ -28991,6 +29281,12 @@ pub fn wire_module_actions_with_shared(
     wire_rename_project(ui, port.clone());
     // 已装载的 SFZ 乐器（`load-sfz` 写、`export-wav` 读）—— 与 CLI 的 `loaded_sfz` 同角色。
     let loaded_sfz: LoadedSfz = Rc::new(RefCell::new(None));
+    // ⭐ `T-FIX-1138`：最近一次成功落盘的 WAV 路径，只给「打开输出目录」用；
+    // ⛔ 不参与导出决策，也⛔ 不进工程状态。
+    // 「打开输出目录」要跨线程读取：工作线程经 `upgrade_in_event_loop` 把落盘路径交回，
+    // 回调闭包要求 `Send`，所以这里用 `Arc<Mutex<…>>` 而不是 `Rc<RefCell<…>>`。
+    let last_output: std::sync::Arc<std::sync::Mutex<Option<std::path::PathBuf>>> =
+        std::sync::Arc::new(std::sync::Mutex::new(None));
 
     // ------------------------------------------------- WAV 导出设置（视图态）
     //
@@ -29006,9 +29302,6 @@ pub fn wire_module_actions_with_shared(
     {
         let weak = ui.as_weak();
         let paths = Rc::clone(&paths);
-        // **宿主最后一次播的值**（不是"用户填的值"）：判据是"没人动过 ⇒ 刷新"，
-        // 所以需要知道眼前这串字符是不是宿主自己上一次写进去的。`None` = 还没播过。
-        let seeded_seconds: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
         let port_for_seed = port.clone();
         ui.on_open_export_wav(move || {
             let Some(ui) = weak.upgrade() else {
@@ -29019,32 +29312,44 @@ pub fn wire_module_actions_with_shared(
             // T-FIX-919：缺省路径与已填路径都在这里归一化显示；长路径保留扩展
             // 前缀，普通盘符/UNC 还原成用户可读形式。
             seed_export_wav_path(&ui, &default_target);
-            // 「空 = 从没填过」与「等于宿主上一次播的值 = 用户没动」都算**没人动过** ⇒ 按
-            // 当前工程刷新；其余（用户自己敲的数）重开时逐字符保留（与路径那一格同一口径）。
+            // ⭐ `T-FIX-1138`：时长格的“自动/手动”旗标由 `export-wav-seconds-input.edited`
+            // 翻转。`auto == true` 或空串 ⇒ 打开时按当前工程可闻末端重播；用户手改过
+            // （`false`）⇒ 逐字符保留，⛔ 不在打开时偷偷覆盖。
             let current = ui.get_export_wav_seconds().to_string();
-            let untouched = current.trim().is_empty()
-                || seeded_seconds.borrow().as_deref() == Some(current.as_str());
+            let untouched = ui.get_export_wav_seconds_auto() || current.trim().is_empty();
             if untouched {
                 match audible_end_seconds(port_for_seed.as_ref(), &ui) {
                     Some(seconds) => {
-                        let text = format!("{seconds:.3}");
-                        ui.set_export_wav_seconds(text.as_str().into());
-                        *seeded_seconds.borrow_mut() = Some(text);
+                        ui.set_export_wav_seconds(format!("{seconds:.3}").as_str().into());
+                        ui.set_export_wav_seconds_auto(true);
                     }
                     None => {
                         // 空工程 / 没有端口 ⇒ ⛔ 播一个假数；留空让后端那条既有缺省（8 秒）生效。
                         ui.set_export_wav_seconds("".into());
-                        *seeded_seconds.borrow_mut() = None;
+                        ui.set_export_wav_seconds_auto(true);
                     }
                 }
             }
-            ui.set_export_wav_measurement("实测 · 尚未导出（导出后显示真峰值与 LUFS）".into());
+            // 默认全曲；循环 / 选中片段是否可用由当前工程与既有 view-state 决定。
+            ui.set_export_wav_range_mode("full".into());
+            if let Some(project) = port_for_seed.as_ref().and_then(|port| port.try_project()) {
+                refresh_export_range_controls(&ui, &project);
+            } else {
+                ui.set_export_wav_cycle_range_available(false);
+                ui.set_export_wav_selection_range_available(false);
+                ui.set_export_wav_range_readout("全曲".into());
+            }
+            ui.set_export_wav_preflight(
+                "预检 · 导出前测量本次范围真峰值；超过 -0.1 dBFS 时自动启用限制器".into(),
+            );
+            ui.set_export_wav_result("".into());
+            ui.set_export_wav_has_output(false);
+            ui.set_export_wav_measurement(
+                "实测 · 尚未导出（导出前预检，完成后显示真峰值与 LUFS）".into(),
+            );
             ui.set_export_wav_exporting(wav_export_in_flight());
             ui.set_export_wav_open(true);
             // `D-UI-19`（`[UI-A11Y-003]` §7.3 第 1 条）：遮罩盖住整帧 ⇒ 键盘也必须进来。
-            // 在这一处同步取焦（⛔ 不用 `.slint` 的 `changed` 处理器：它要等事件循环
-            // 下一拍，而无头判据设置属性后并不跑循环 ⇒ 焦点会停在原地，与
-            // `apply_undo` 里时光机那一对同一个理由）。焦点的写者仍只有 Slint 一个。
             ui.invoke_focus_export_wav_dialog();
         });
     }
@@ -29055,11 +29360,6 @@ pub fn wire_module_actions_with_shared(
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            // `D-UI-19`：关闭 ⇒ 键盘**复位**回快捷键层（`[UI-A11Y-003]` §7.3 第 1 条的
-            // 后半句"关闭时焦点精准复位"）。只在**真的开 → 关**那一次复位：弹窗本就关着时
-            // ⛔ 不许无端改焦（例如把焦点从 `D-UI-18` 的搜索框手里抢走）。
-            // 复位目标是**快捷键层**而不是"触发控件"：`module-export-wav-button` 今天不是
-            // 可聚焦控件（无 `FocusScope`）⇒ 规范那句要等它先有焦点身份，见判据文件的边界登记。
             let was_open = ui.get_export_wav_open();
             ui.set_export_wav_open(false);
             if was_open {
@@ -29085,6 +29385,64 @@ pub fn wire_module_actions_with_shared(
                 ui.set_toast_message("WAV 导出已经结束，没有可取消的任务".into());
                 ui.set_toast_is_error(false);
                 ui.set_show_floating_toast(true);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------ 导出范围 / 输出目录
+    {
+        let weak = ui.as_weak();
+        let port = port.clone();
+        ui.on_select_export_range(move |requested: SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(port) = port.as_ref() else {
+                report_notice(&ui, "没有撤销端口 ⇒ 拿不到当前工程的范围事实源", true);
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                report_notice(&ui, "当前没有可导出工程 ⇒ 无法选择循环 / 选中范围", true);
+                return;
+            };
+            if let Err(reason) = choose_export_range(&ui, &project, requested.as_str()) {
+                // 范围不可用时 **响亮拒绝**，⛔ 不把模式偷偷改回全曲继续导出。
+                ui.set_export_wav_range_readout(reason.as_str().into());
+                report_notice(&ui, &reason, true);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let last_output = std::sync::Arc::clone(&last_output);
+        ui.on_open_export_output_directory(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(path) = last_output.lock().ok().and_then(|guard| guard.clone()) else {
+                ui.set_export_wav_preflight("尚无成功导出结果；先完成一次导出再打开目录".into());
+                return;
+            };
+            let directory = path
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .map_or_else(|| path.clone(), std::path::Path::to_path_buf);
+            match open_output_directory(&directory) {
+                Ok(()) => {
+                    ui.set_export_wav_preflight(
+                        format!("已在系统文件管理器打开：{}", directory.display()).into(),
+                    );
+                }
+                Err(error) => {
+                    let reason = format!(
+                        "打开输出目录失败：{error}；请在文件管理器手动打开 {}",
+                        directory.display()
+                    );
+                    ui.set_export_wav_preflight(reason.as_str().into());
+                    report_notice(&ui, &reason, true);
+                }
             }
         });
     }
@@ -29115,7 +29473,17 @@ pub fn wire_module_actions_with_shared(
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
-                ui.set_export_wav_measurement(export_measurement_failure_line(reason).into());
+                ui.set_export_wav_measurement(export_failure_measurement(
+                    reason,
+                    "先打开或新建一个工程，再导出 WAV。",
+                )
+                .into());
+                ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
+                ui.set_export_wav_result(
+                    format!("导出失败：{reason} · 下一步：先打开或新建一个工程，再导出 WAV。")
+                        .into(),
+                );
+                ui.set_export_wav_has_output(false);
                 module_trace("export-wav", started, &receipt);
                 return;
             };
@@ -29135,7 +29503,17 @@ pub fn wire_module_actions_with_shared(
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
-                ui.set_export_wav_measurement(export_measurement_failure_line(reason).into());
+                ui.set_export_wav_measurement(export_failure_measurement(
+                    reason,
+                    "先打开或新建一个工程，再导出 WAV。",
+                )
+                .into());
+                ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
+                ui.set_export_wav_result(
+                    format!("导出失败：{reason} · 下一步：先打开或新建一个工程，再导出 WAV。")
+                        .into(),
+                );
+                ui.set_export_wav_has_output(false);
                 module_trace("export-wav", started, &receipt);
                 return;
             };
@@ -29171,7 +29549,21 @@ pub fn wire_module_actions_with_shared(
                         ),
                     );
                     apply_module_receipt(&ui, &receipt, false);
-                    ui.set_export_wav_measurement(export_measurement_failure_line(&message).into());
+                    ui.set_export_wav_measurement(
+                        export_failure_measurement(
+                            &message,
+                            "采样率填 auto 或整数 Hz，位深填 16/24/32f，时长填有限正数秒后重试。",
+                        )
+                        .into(),
+                    );
+                    ui.set_export_wav_preflight(format!("预检未完成 · {message}").into());
+                    ui.set_export_wav_result(
+                        format!(
+                            "导出失败：{message} · 下一步：检查采样率、位深和时长，改成有效值后再导出。"
+                        )
+                        .into(),
+                    );
+                    ui.set_export_wav_has_output(false);
                     module_trace("export-wav", started, &receipt);
                     return;
                 }
@@ -29184,14 +29576,49 @@ pub fn wire_module_actions_with_shared(
             // `wav_options.limiter = options.wav_limiter` 逐字同形。
             // 先单独取一份读数：`wav_options` 下面要被移动进导出器，届时读不到它的字段。
             let limiter_requested = ui.get_export_wav_limiter();
+            let export_sample_rate_hz = sample_rate.unwrap_or_else(|| project.sample_rate()).hz();
+            // ⭐ `T-FIX-1138`：范围必须在**落盘之前**从既有事实源解析；没有有效范围
+            // 就响亮失败（⛔ 不静默回落全曲）。`full` 只走旧的 0 起点路径。
+            let range = match resolve_export_range(&ui, &project, export_sample_rate_hz) {
+                Ok(range) => range,
+                Err(reason) => {
+                    let next = "先在走带栏设循环区间或在编曲区选中片段，再重试；也可改选全曲";
+                    let receipt = module_receipt(
+                        "export-wav",
+                        &module_error_fields_with_next("range-unavailable", &reason, next),
+                    );
+                    apply_module_receipt(&ui, &receipt, false);
+                    ui.set_export_wav_measurement(export_failure_measurement(&reason, next).into());
+                    ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
+                    ui.set_export_wav_result(format!("导出失败：{reason} · 下一步：{next}").into());
+                    ui.set_export_wav_has_output(false);
+                    module_trace("export-wav", started, &receipt);
+                    return;
+                }
+            };
+            // ⭐ 范围导出：时长格仍“自动”时直接用 tick 换算出的**精确帧数**；
+            // 用户手改过（`seconds-auto=false`）则把文本当作显式覆盖，起点仍取范围起点。
+            let auto_range_duration =
+                range.mode != ExportRangeMode::Full && ui.get_export_wav_seconds_auto();
+            let seconds_override = if auto_range_duration { None } else { seconds };
+            let frames_override = auto_range_duration.then_some(range.frames);
+            // ⭐ 与 CLI 的 `--export-wav` **共用唯一解析处**（⛔ 不各写一份缺省）：
+            // 三个选项都给 `None` 时与 CLI 不给 `--wav-*` 的产物**逐字节相同**
+            // （8 秒 / 24-bit / 采样率跟随工程）。
+            // ⭐ `D-EX-1`：母线限制器的 GUI 落点。⛔ 不给 `resolve()` 加形参（GUI 与 CLI
+            // 共用的唯一口径不能拆成两份），而是在它**之后**赋值 —— 与 `cli.rs` 的
+            // `wav_options.limiter = options.wav_limiter` 逐字同形。
             let mut wav_options = crate::export_wav::WavExportOptions::resolve(
                 &project,
                 sample_rate,
                 bit_depth,
-                seconds,
-                None::<u64>,
+                seconds_override,
+                frames_override,
             );
             wav_options.limiter = limiter_requested;
+            // 只有**范围导出**（循环 / 选中片段）才把预检自动限制器打开；
+            // 全曲导出保持既有 GUI 语义（现有 `gui_export_clipping` 的干净/削波臂不动）。
+            let auto_limiter_if_hot = range.mode != ExportRangeMode::Full;
             // ⭐ 导出搬到工作线程（性能实测 P1-A）：离线渲染 60s≈9.7s、3 分钟曲
             // ~25–30s，同步跑会把 Slint 事件循环冻住（窗口不重绘、点不动、连取消都按不了，
             // 用户会以为程序崩了）。UI 线程只做最后的回执写入。
@@ -29201,6 +29628,9 @@ pub fn wire_module_actions_with_shared(
             // spawning (`UndoPort` is not Send), otherwise `ClipContent::Audio` clips
             // get no PCM in offline rendering and are silently skipped.
             let assets = port.assets();
+            let range_for_result = range.clone();
+            let target_for_result = target.clone();
+            let last_output_for_worker = std::sync::Arc::clone(&last_output);
             // ⭐ T-FIX-1163：**重复点击响亮拒绝** + **spawn 前写在途状态**。
             // 两次点击的窗口只有这一处 `compare_exchange` ⇒ 并发也只会有一个 worker。
             // 拒绝走 `report_module_failure`（结构化回执 + 人话行 + 错误级提示条），
@@ -29231,6 +29661,15 @@ pub fn wire_module_actions_with_shared(
                 *slot = Some(std::sync::Arc::clone(&cancel));
             }
             let worker_cancel = std::sync::Arc::clone(&cancel);
+            ui.set_export_wav_preflight(
+                format!(
+                    "预检 · 正在测量 {} 的真峰值（超过 -0.1 dBFS 时自动启用限制器）",
+                    range.label
+                )
+                .into(),
+            );
+            ui.set_export_wav_result("".into());
+            ui.set_export_wav_has_output(false);
             // ⭐ T-FIX-469：保存句柄供 `wait_for_pending_export` 做确定性等待（判据路径）。
             // 生产路径同样存一次，⛔ 不改变导出行为（上一轮的 `let _ =` 丢弃句柄）。
             let worker = std::thread::spawn(move || {
@@ -29243,15 +29682,18 @@ pub fn wire_module_actions_with_shared(
                     target.clone(),
                     std::sync::Arc::clone(&progress_stop),
                 );
-                let result = crate::export_wav::export_wav_with_sfz_file_and_assets_to_target(
-                    &project,
-                    yeban_render::wav::WavWriteTarget::CreateNew(&target),
-                    wav_options,
-                    sfz,
-                    &assets,
-                    None,
-                    Some(worker_cancel),
-                );
+                let result =
+                    crate::export_wav::export_wav_with_sfz_file_and_assets_to_target_range_cancellable(
+                        &project,
+                        yeban_render::wav::WavWriteTarget::CreateNew(&target),
+                        wav_options,
+                        sfz,
+                        &assets,
+                        None,
+                        range.start_frame,
+                        auto_limiter_if_hot,
+                        Some(worker_cancel),
+                    );
                 // 渲染结束先停 ticker 并 join，保证终局人话行不被后续 tick 覆盖。
                 progress_stop.store(true, std::sync::atomic::Ordering::SeqCst);
                 let _ = progress_ticker.join();
@@ -29268,8 +29710,22 @@ pub fn wire_module_actions_with_shared(
                     if let Ok(mut slot) = WAV_EXPORT_CANCEL.lock() {
                         *slot = None;
                     }
-                    let (receipt, ok, clipping_warning, success_line, measurement) = match result {
-                        Ok(report) => {
+                    let (
+                        receipt,
+                        ok,
+                        clipping_warning,
+                        success_line,
+                        measurement,
+                        result_line,
+                        preflight_line,
+                    ) = match result {
+                        Ok(execution) => {
+                            let crate::export_wav::WavExportExecution {
+                                report,
+                                effective_limiter,
+                                auto_limiter_engaged,
+                                preflight_true_peak_dbfs,
+                            } = execution;
                             // ⭐ `T-FIX-57`：落地路径先单独取一份 —— 成功提示条要
                             // 把它**整条**写给用户看（见 `report_export_success`）。
                             let landed = report.path.display().to_string();
@@ -29289,21 +29745,11 @@ pub fn wire_module_actions_with_shared(
                                 // structured receipt (CLI already reports the same numbers).
                                 format!("audio_clips_rendered={}", report.audio_clips_rendered),
                                 format!("audio_clips_skipped={}", report.audio_clips_skipped.len()),
-                                // ⭐ T-FIX-503：模型 SFZ 链条的解码读数必须进 GUI 回执。
-                                // CLI 的 `sfz(...)` 段已在 cli.rs 打出同一份报告；GUI 之前
-                                // 只发“导出完成”，缺样本导致的静音区域完全不可见。这里
-                                // 只抄 `WavExportReport.sfz_decoded` 的计数，⛔ 不重新解码。
-                                // 放在 `clipping_note` 之前：后者仍是最后一条字段。
-                                // ⭐ `D-EX-1`：**峰值读数恒发**。`#229` 旧门是"只有削波才发"，于是
-                                // "贴轨但没削平"那一格永远看不见任何数（创作轮里我就把这格判错过一次：
-                                // 引擎自报 `headroomDb = 5.18e-07`，回执却什么都没有）。这四个数**早就算好了**
-                                // （`render_core` 的限制器压样本计数 ＋ 量化前浮点母带上的真峰值），
-                                // 这里只是把它们发出去，⛔ 不新增任何测量、⛔ 不改一个样本。
-                                //
-                                // ⚠ 发在 `clipping_note` **之前**：`#229` 记下过长文案落在**最后一个
-                                // 字段**时会被 264px 的 `module-status` 行 `elide`（`#230` 因此另开了一行）
-                                // —— 保持 `clipping_note` 在最后，那条已知行为一位不改。
-                                format!("limiter={}", if limiter_requested { "on" } else { "off" }),
+                                // ⭐ `D-EX-1`：峰值读数恒发。全曲回执逐字保持旧形。
+                                format!(
+                                    "limiter={}",
+                                    if effective_limiter { "on" } else { "off" }
+                                ),
                                 format!("limiter_reductions={}", report.limiter_reductions),
                                 format!(
                                     "true_peak_dbtp={}",
@@ -29330,6 +29776,32 @@ pub fn wire_module_actions_with_shared(
                                         .map_or_else(|| "null".to_owned(), |v| format!("{v:.2}"))
                                 ),
                             ];
+                            // ⭐ `T-FIX-1138`：范围字段只在非全曲时追加 ⇒ 全曲回执
+                            // 逐字保持旧形。`range_seconds` 报实际产物长度。
+                            if range_for_result.mode != ExportRangeMode::Full {
+                                fields.extend([
+                                    format!("range={}", range_for_result.mode.as_str()),
+                                    format!(
+                                        "range_start_seconds={:.3}",
+                                        range_for_result.start_seconds
+                                    ),
+                                    format!(
+                                        "range_seconds={:.3}",
+                                        report.frames as f64 / f64::from(report.sample_rate)
+                                    ),
+                                    format!(
+                                        "preflight_peak_dbfs={}",
+                                        preflight_true_peak_dbfs.map_or_else(
+                                            || "null".to_owned(),
+                                            |value| format!("{value:.6}")
+                                        )
+                                    ),
+                                    format!(
+                                        "auto_limiter_on={}",
+                                        if auto_limiter_engaged { "on" } else { "off" }
+                                    ),
+                                ]);
+                            }
                             // SFZ 解码读数（只在 `sfz_decoded` 非空时追加）。
                             fields.extend(sfz_export_receipt_fields(sfz_counts));
                             fields.extend(sfz_export_missing_detail_fields(
@@ -29358,8 +29830,6 @@ pub fn wire_module_actions_with_shared(
                             if let Some(note) = report.plugin_note() {
                                 fields.push(format!("plugin_note=\"{note}\""));
                             }
-                            // T-FIX-1144：同轨 sampler + 乐器器件并存时点名实际
-                            // 发声源与被忽略方（空表时一字不加）。
                             if !report.source_coexistence_notes.is_empty() {
                                 fields.push(format!(
                                     "sourceCoexistence={}",
@@ -29370,16 +29840,9 @@ pub fn wire_module_actions_with_shared(
                                     report.source_coexistence_notes[0]
                                 ));
                             }
-
-                            // ⭐ T-FIX-721：空导出（全静音）必须在回执里可见。⛔ 只在
-                            // `render_empty` 时加字段 ⇒ 有内容的工程回执逐字不变
-                            // （`tests/common/mod.rs::wav_export_receipt` 的干净臂）。
                             if report.render_empty {
                                 fields.push("silent_export=true".to_owned());
                             }
-                            // T-FIX-1880：WAV 的持久化警告与 T-FIX-990 的 MIDI/分轨
-                            // 同款字段；只在 Warning 时多一条，干净路径逐字不变。
-                            // 放在 clipping_note 之前，保持削波长文案仍是最后一条。
                             if let Some(warning) = report.durability_warning.as_deref() {
                                 fields.push(format!(
                                     "durability_warning=\"{}\"",
@@ -29389,18 +29852,21 @@ pub fn wire_module_actions_with_shared(
                             if let Some(note) = report.clipping_note() {
                                 fields.push(format!("clipping_note=\"{note}\""));
                             }
-                            // ⭐ 任务单 `#230`：窗口里**看得见**的那一行（与上面那条回执字段
-                            // 是同一份报告的两个显示位，⛔ 不是第二份读数）。
-                            // T-FIX-357: skipped audio assets are a visible warning, not a
-                            // bare `outcome=ok`. Keep the clipping-only case byte-identical.
                             let mut warnings = Vec::new();
-                            // ⭐ T-FIX-721：空导出写进**可见**警示行（不是只有 stderr）。
-                            // 有 clip / 采样器时 `render_empty == false` ⇒ ⛔ 不误报。
                             if report.render_empty {
                                 warnings.push(
                                     "⚠ 无可渲染内容，导出为静音（请检查素材是否挂在了可渲染轨上）"
                                         .to_owned(),
                                 );
+                            }
+                            if auto_limiter_engaged {
+                                warnings.push(format!(
+                                    "⚠ 预检真峰值 {} 超过 -0.1 dBFS，已自动启用母线限制器",
+                                    preflight_true_peak_dbfs.map_or_else(
+                                        || "未测出".to_owned(),
+                                        |value| format!("{value:+.1} dBFS")
+                                    )
+                                ));
                             }
                             if report.clipped_samples != 0 {
                                 warnings.push(clipping_warning_line(
@@ -29409,8 +29875,6 @@ pub fn wire_module_actions_with_shared(
                                 ));
                             }
                             if let Some(summary) = report.audio_clip_skip_summary() {
-                                // ⭐ T-FIX-1883：回执**与可见提示**都给条数＋原因，
-                                // 不再只报一个计数（字段仍只在非空时出现）。
                                 fields.push(format!(
                                     "audio_clips_skipped_reasons=\"{}\"",
                                     receipt_quoted_text(&report.audio_clips_skipped.join("；"))
@@ -29425,39 +29889,67 @@ pub fn wire_module_actions_with_shared(
                             ) {
                                 warnings.push(sfz_warning);
                             }
-                            // T-FIX-1144：被忽略的音源不是静默状态，窗口里也要看见。
                             if let Some(note) = report.source_coexistence_notes.first() {
                                 warnings.push(format!("⚠ {note}"));
                             }
-                            // T-FIX-1880：警告必须响亮可见 —— 进结构化字段、进
-                            // 可见警示行、也进成功人话行；但它仍是"导出完成"，
-                            // ⛔ 不说成写入失败。
                             if let Some(durability) = report.durability_warning.as_deref() {
                                 warnings.push(format!("⚠ 持久化警告：{durability}"));
                             }
                             let warning = warnings.join(" ");
-                            let durability_clause = report
-                                .durability_warning
-                                .as_deref()
-                                .map_or_else(String::new, |value| {
-                                    format!("（持久化警告：{value}）")
-                                });
-                            let success_line = if report.render_empty {
-                                format!("导出 WAV 完成（全静音）{durability_clause} · {landed}")
+                            let durability_clause = report.durability_warning.as_deref().map_or_else(
+                                String::new,
+                                |value| format!("（持久化警告：{value}）"),
+                            );
+                            let success_line = if range_for_result.mode == ExportRangeMode::Full {
+                                if report.render_empty {
+                                    format!("导出 WAV 完成（全静音）{durability_clause} · {landed}")
+                                } else {
+                                    format!("导出 WAV 完成{durability_clause} · {landed}")
+                                }
+                            } else if report.render_empty {
+                                format!(
+                                    "导出 WAV 完成（{}，全静音）{durability_clause} · {landed}",
+                                    range_for_result.label
+                                )
                             } else {
-                                format!("导出 WAV 完成{durability_clause} · {landed}")
+                                format!(
+                                    "导出 WAV 完成（{}）{durability_clause} · {landed}",
+                                    range_for_result.label
+                                )
                             };
                             let measurement = export_measurement_line(
                                 report.true_peak_dbtp,
                                 report.integrated_lufs,
                                 report.loudness_range_lu,
                             );
+                            let result_line =
+                                export_result_line(&target_for_result, &range_for_result, &report);
+                            let preflight_line = if auto_limiter_engaged {
+                                format!(
+                                    "预检真峰值 {}（阈值 -0.1 dBFS）· 已自动启用限制器",
+                                    preflight_true_peak_dbfs.map_or_else(
+                                        || "未测出".to_owned(),
+                                        |value| format!("{value:+.1} dBFS")
+                                    )
+                                )
+                            } else {
+                                let peak = preflight_true_peak_dbfs.map_or_else(
+                                    || "未测出".to_owned(),
+                                    |value| format!("{value:+.1} dBFS"),
+                                );
+                                format!("预检真峰值 {peak} · 阈值 -0.1 dBFS · 未触发自动限制器")
+                            };
+                            if let Ok(mut slot) = last_output_for_worker.lock() {
+                                *slot = Some(report.path.clone());
+                            }
                             (
                                 module_receipt("export-wav", &fields),
                                 true,
                                 warning,
                                 Some(success_line),
                                 measurement,
+                                result_line,
+                                preflight_line,
                             )
                         }
                         Err(crate::export_wav::WavExportError::Cancelled) => {
@@ -29475,10 +29967,13 @@ pub fn wire_module_actions_with_shared(
                                 String::new(),
                                 Some("WAV 导出已取消（未写入目标文件）".to_owned()),
                                 String::new(),
+                                String::new(),
+                                String::new(),
                             )
                         }
                         Err(error) => {
                             let reason = error.to_string();
+                            let next = "检查目标文件夹是否可写、磁盘空间是否足够、范围设置是否有效；换一个可写目录后重试。";
                             (
                                 module_receipt(
                                     "export-wav",
@@ -29492,7 +29987,9 @@ pub fn wire_module_actions_with_shared(
                                 false,
                                 String::new(),
                                 None,
-                                export_measurement_failure_line(&reason),
+                                export_failure_measurement(&reason, next),
+                                format!("导出失败：{reason} · 下一步：{next}"),
+                                format!("预检未完成 · {reason}"),
                             )
                         }
                     };
@@ -29502,14 +29999,15 @@ pub fn wire_module_actions_with_shared(
                         ok,
                         &clipping_warning,
                     );
-                    // ⭐ `T-FIX-57`：成功必须被**看见** —— 状态栏回执之外再给一条
-                    // 带完整路径的提示条（失败⛔ 不走这条，维持既有口径）。
                     if let Some(line) = &success_line {
                         report_export_success(&ui, line);
                     }
                     if !measurement.is_empty() {
                         ui.set_export_wav_measurement(measurement.into());
                     }
+                    ui.set_export_wav_result(result_line.into());
+                    ui.set_export_wav_preflight(preflight_line.into());
+                    ui.set_export_wav_has_output(ok);
                     module_trace("export-wav", started, &receipt);
                 });
                 // T-FIX-1163：无事件循环代理时（如 Tier-1 软件平台）闭包不会执行，

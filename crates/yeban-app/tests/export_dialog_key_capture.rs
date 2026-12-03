@@ -343,6 +343,8 @@ const FIELD_IDS: [&str; 4] = [
 ///   一位不改（`T-FIX-57` 起该钉值有意改为 11：新增可见「浏览…」按钮一枚，注册表与
 ///   `DIALOG_IDS` 同提交跟上；实测行加入后改为 12；本条纪律的本意「新增必须同提交登记」不变。）
 ///   都一位不改（`tests/export_dialog_modal_closure.rs` 的 `DIALOG_IDS` 同口径）。
+/// * `T-FIX-1138` 新增范围三钮 / 预检 / 结果 / 打开目录后：`accessible-id:` 由 12 ⇒ 19；
+///   范围三钮**不**进 Tab 轮转（走无障碍默认动作），故 `.focus()` 仍恒 11。
 #[test]
 fn the_focus_readout_is_derived_and_no_new_control_becomes_addressable() {
     let dialog = std::fs::read_to_string(
@@ -357,8 +359,8 @@ fn the_focus_readout_is_derived_and_no_new_control_becomes_addressable() {
     );
     assert_eq!(
         code.matches("accessible-id:").count(),
-        12,
-        "没有新增可寻址控件：accessible-id: 恒 12"
+        19,
+        "可寻址控件必须同提交登记：accessible-id: 恒 19"
     );
     assert_eq!(
         code.matches("FocusScope {").count(),

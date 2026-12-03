@@ -807,6 +807,17 @@ export component MainWindow inherits Window {
     // 导出后实测行（真峰值 / 积分响度 / LRA），由 host 写。
     in-out property <string> export-wav-measurement: "";
     in-out property <string> export-wav-path: "";
+    // T-FIX-1138：导出范围（full / cycle / selection）与范围事实读数。
+    in-out property <string> export-wav-range-mode: "full";
+    in-out property <bool> export-wav-cycle-range-available: false;
+    in-out property <bool> export-wav-selection-range-available: false;
+    in-out property <string> export-wav-range-readout: "";
+    // T-FIX-1138：导出前预检行与导出完成后结果行；has-output 控制「打开输出目录」。
+    in-out property <string> export-wav-preflight: "";
+    in-out property <string> export-wav-result: "";
+    in-out property <bool> export-wav-has-output: false;
+    // true = 时长仍由范围自动带出；用户手改时长输入即翻 false（显式覆盖）。
+    in-out property <bool> export-wav-seconds-auto: true;
     in-out property <string> export-wav-sample-rate: "auto";
     in-out property <string> export-wav-seconds: "";
     in-out property <string> humanize-error: "";
@@ -1418,6 +1429,9 @@ export component MainWindow inherits Window {
     callback export-als();
     callback export-logic();
     callback export-wav();
+    // T-FIX-1138：范围选择（"full"/"cycle"/"selection"）与打开输出目录。
+    callback select-export-range(string);
+    callback open-export-output-directory();
     callback help-manual-close();
     callback help-manual-select(int);
     callback help-shortcuts-close();
@@ -3467,10 +3481,20 @@ export component MainWindow inherits Window {
             limiter <=> root.export-wav-limiter;
             measurement <=> root.export-wav-measurement;
             exporting <=> root.export-wav-exporting;
+            range-mode <=> root.export-wav-range-mode;
+            cycle-range-available <=> root.export-wav-cycle-range-available;
+            selection-range-available <=> root.export-wav-selection-range-available;
+            range-readout <=> root.export-wav-range-readout;
+            preflight <=> root.export-wav-preflight;
+            result <=> root.export-wav-result;
+            has-output <=> root.export-wav-has-output;
+            seconds-auto <=> root.export-wav-seconds-auto;
             run => { root.export-wav(); }
             close => { root.close-export-wav(); }
             cancel => { root.cancel-export-wav(); }
             browse-path => { root.browse-export-wav-path(); }
+            select-range(mode) => { root.select-export-range(mode); }
+            open-output-directory => { root.open-export-output-directory(); }
         }
 
         // ⭐ 音频设置面板（T-FIX-71）：默认关着 ⇒ 默认帧不变；打开时宿主

@@ -3451,6 +3451,49 @@ impl ElementRegistry {
             "母线限制器（仅本次导出，不进工程）",
             false,
         );
+        // ⭐ `T-FIX-1138`：导出范围三钮（全曲 / 当前循环 / 当前选中片段）。
+        // 范围事实源全部来自既有 view-state；无对应范围时按钮置灰，宿主仍会二次拒绝。
+        for (id, label) in [
+            ("export-wav-range-all", "导出范围：全曲"),
+            ("export-wav-range-cycle", "导出范围：当前循环区间"),
+            ("export-wav-range-selection", "导出范围：当前选中片段"),
+        ] {
+            registry.add(
+                id,
+                ElementKind::Button,
+                "dialogs/export_wav_dialog.slint",
+                label,
+                false,
+            );
+        }
+        registry.add(
+            "export-wav-range-readout",
+            ElementKind::Text,
+            "dialogs/export_wav_dialog.slint",
+            "当前导出范围读数（宿主推导）",
+            false,
+        );
+        registry.add(
+            "export-wav-preflight",
+            ElementKind::Text,
+            "dialogs/export_wav_dialog.slint",
+            "导出前真峰值预检 / 自动限制器读数",
+            false,
+        );
+        registry.add(
+            "export-wav-result",
+            ElementKind::Text,
+            "dialogs/export_wav_dialog.slint",
+            "导出结果：路径 / 范围 / 真峰值 / LUFS",
+            false,
+        );
+        registry.add(
+            "export-wav-open-folder-button",
+            ElementKind::Button,
+            "dialogs/export_wav_dialog.slint",
+            "打开最近一次成功导出的输出目录",
+            false,
+        );
         registry.add(
             "export-wav-options-note",
             ElementKind::Text,

@@ -108,8 +108,8 @@ fn press(live: &mut live::LiveUi, key: KeyCode) {
 
 /// 弹窗在树里的语义 ID（与 `tests/ui_export_dialog.rs` 同一份口径）。
 /// ⭐ `D-EX-1` 加了第五格 ⇒ 第九格之后是 `export-wav-limiter-switch`。
-/// ⭐ `T-FIX-57` 加了可见「浏览…」钮 `export-wav-browse-button`（紧随路径框）。
-const DIALOG_IDS: [&str; 11] = [
+/// ⭐ `T-FIX-1138` 加范围三钮、范围读数、预检/结果两行、打开目录钮 ⇒ 11 ⇒ 18。
+const DIALOG_IDS: [&str; 19] = [
     "export-wav-dialog",
     "export-wav-panel",
     "export-wav-close-button",
@@ -117,10 +117,18 @@ const DIALOG_IDS: [&str; 11] = [
     "export-wav-browse-button",
     "export-wav-sample-rate-input",
     "export-wav-bit-depth-input",
+    "export-wav-range-all",
+    "export-wav-range-cycle",
+    "export-wav-range-selection",
+    "export-wav-range-readout",
     "export-wav-seconds-input",
     "export-wav-limiter-switch",
+    "export-wav-measurement",
+    "export-wav-preflight",
+    "export-wav-result",
     "export-wav-options-note",
     "export-wav-run-button",
+    "export-wav-open-folder-button",
 ];
 
 /// 测试产物落在临时目录里（`Drop` 时清理，**绝不污染仓库**）。

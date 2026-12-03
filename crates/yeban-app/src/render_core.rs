@@ -704,6 +704,35 @@ pub fn render_project_f32_with_plans_under(
     )
 }
 
+/// 与 [`render_project_f32_with_plans_under`] 相同，但额外接受取消令牌。
+///
+/// 区间导出的预检/落盘共用这条入口；`None` ⇒ 与公开入口逐位相同。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_project_f32_with_plans_under_cancellable(
+    project: &YebanProjectV1,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(AssetHash, Vec<u8>)],
+    plans: BTreeMap<EntityId, yeban_engine::sfz_instrument::SfzPlan>,
+    project_dir: Option<&Path>,
+    start_frame: u64,
+    cancel: Option<Arc<AtomicBool>>,
+) -> Result<RenderProjectOutput, WavExportError> {
+    render_project_f32_with_plans_under_impl(
+        project,
+        options,
+        sfz,
+        assets,
+        plans,
+        project_dir,
+        start_frame,
+        cancel,
+    )
+}
+
 /// 工程里是否有会走进程外隔离的外部插件（乐器或效果器绑定）。
 ///
 /// 与渲染路径同一条判据：`hosted_instrument_index` / `hosted_effect_index` 命中

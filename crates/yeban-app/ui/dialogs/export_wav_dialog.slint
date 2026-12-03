@@ -135,6 +135,28 @@ export component ExportWavDialog inherits Rectangle {
     callback close();
     /// T-FIX-2003175：取消后台导出；↔ `host::cancel_wav_export`，⛔ 不只是关窗。
     callback cancel();
+    // ⭐ `T-FIX-1138`：导出范围三选一。`full` = 全曲 / `cycle` = 当前循环区间 /
+    // `selection` = 当前选中片段。范围事实源由宿主从**既有** view-state 读：
+    // cycle 用 `cycle-enabled` + `cycle-start/end-ticks`，selection 用
+    // `ViewState::clip_selection_tick_span`；界面⛔ 不另存一份范围。
+    in-out property <string> range-mode: "full";
+    // 无有效范围时按钮必须**禁用**（宿主另在 on_export_wav 再拒绝一次，
+    // ⛔ 不静默回落全曲）。
+    in-out property <bool> cycle-range-available: false;
+    in-out property <bool> selection-range-available: false;
+    // 宿主写的人类可读范围读数；空 = 尚未打开。
+    in-out property <string> range-readout: "";
+    // 导出前预检 / 完成后的范围与峰值摘要；只由宿主写。
+    in-out property <string> preflight: "";
+    in-out property <string> result: "";
+    in-out property <bool> has-output: false;
+    // `true` = 时长那一格跟随范围自动算出；用户一敲字就变 `false`（显式覆盖）。
+    in-out property <bool> seconds-auto: true;
+
+    // `select-range` 只上抛目标范围；宿主负责校验、时长播种与读数刷新。
+    callback select-range(string);
+    // 完成结果区的“打开输出目录”后续动作（宿主在 Windows 用资源管理器）。
+    callback open-output-directory();
     // ⭐ [PATCH UI-WIRING-01]：把「输出路径」接到**已经存在**的
     // `file_picker::FilePicker::choose_save`（任务单 `#86` 乙 的同一条能力面，
     // 见 `src/file_picker.rs` 与 `host::wire_mixer_sampler_browse` 的既有范式）。
@@ -224,7 +246,7 @@ export component ExportWavDialog inherits Rectangle {
         Rectangle {
             // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(344px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(440px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -479,10 +501,174 @@ export component ExportWavDialog inherits Rectangle {
                 accepted => { root.run(); } // 同「导出」钮
             }
 
-            // ------------------------------------------------------------ 时长
+            // ------------------------------------------------------------ 导出范围
+            // ⭐ `T-FIX-1138`：三选一的范围事实源全部来自既有 view-state /
+            // `ViewState::clip_selection_tick_span`，⛔ 界面不造第二份范围状态。
+            // 无有效循环 / 选中范围时按钮置灰；宿主在 on_export_wav 仍会拒绝一次，
+            // 所以不存在“按钮看不见但静默回落全曲”的缝。
             UiText {
                 x: Tokens.space-6;
                 y: 164px;
+                width: parent.width - 48px;
+                height: 16px;
+                text: @tr("导出范围（选循环 / 选中片段可自动带出时长）");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: Tokens.space-6;
+                y: 184px;
+                width: 108px;
+                height: 24px;
+                background: root.range-mode == "full"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: root.range-mode == "full" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-range-all";
+                accessible-label: @tr("导出范围：全曲");
+                accessible-action-default => {
+                    root.select-range("full");
+                }
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("全曲");
+                    color: root.range-mode == "full" ? Tokens.gold-bright : Tokens.ink-1;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        root.select-range("full");
+                    }
+                }
+            }
+
+            Rectangle {
+                x: Tokens.space-6 + 116px;
+                y: 184px;
+                width: 108px;
+                height: 24px;
+                background: root.range-mode == "cycle"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: root.range-mode == "cycle" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-range-cycle";
+                accessible-label: @tr("导出范围：当前循环区间");
+                accessible-action-default => {
+                    if (root.cycle-range-available) {
+                        root.select-range("cycle");
+                    }
+                }
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("循环");
+                    color: root.cycle-range-available
+                        ? (root.range-mode == "cycle" ? Tokens.gold-bright : Tokens.ink-1)
+                        : Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: root.cycle-range-available ? MouseCursor.pointer : MouseCursor.default;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (root.cycle-range-available) {
+                            root.select-range("cycle");
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                x: Tokens.space-6 + 232px;
+                y: 184px;
+                width: 140px;
+                height: 24px;
+                background: root.range-mode == "selection"
+                    ? Tokens.gold-deep
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: root.range-mode == "selection" ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-range-selection";
+                accessible-label: @tr("导出范围：当前选中片段");
+                accessible-action-default => {
+                    if (root.selection-range-available) {
+                        root.select-range("selection");
+                    }
+                }
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("选中片段");
+                    color: root.selection-range-available
+                        ? (root.range-mode == "selection" ? Tokens.gold-bright : Tokens.ink-1)
+                        : Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: root.selection-range-available ? MouseCursor.pointer : MouseCursor.default;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (root.selection-range-available) {
+                            root.select-range("selection");
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                x: Tokens.space-6;
+                y: 214px;
+                width: parent.width - 48px;
+                height: 16px;
+                clip: true;
+                accessible-role: text;
+                accessible-id: "export-wav-range-readout";
+                accessible-label: @tr("当前导出范围");
+                accessible-value: root.range-readout;
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.range-readout == "" ? @tr("范围：全曲") : root.range-readout;
+                    color: Tokens.gold;
+                    font-size: Tokens.font-size-xs;
+                    overflow: elide;
+                }
+            }
+
+            // ------------------------------------------------------------ 时长
+            UiText {
+                x: Tokens.space-6;
+                y: 236px;
                 // T-FIX-1498: 标题高度 16->20px 容纳两行（与 y184 输入框相接不重叠）。
                 // ⭐ `D-EX-1`：原来这格标题**通栏**（`parent.width - 48px`），因为这一行右边
                 // 什么都没有。第五格（主总线限制器）落在同一行的右半 ⇒ 标题收窄到与它自己的
@@ -503,13 +689,17 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-seconds-input := ImeAwareTextInput {
                 x: Tokens.space-6;
-                y: 184px;
+                y: 256px;
                 width: 200px;
                 height: 24px;
                 // [PATCH export-wav-dialog-binding] 两向绑定：`text:` 是**单向**赋值，
                 // 用户一敲键，TextInput 自己的 text 就与 root.seconds 脱钩，root 永远停在
                 // 宿主播种的初值 ⇒ 导出恒用初值（8 秒 / 跟随工程的采样率）。
                 text <=> root.seconds;
+                // ⭐ `T-FIX-1138`：用户亲手改时长 ⇒ 关掉“跟随范围自动算”的旗标；
+                // 未改（`seconds-auto` 仍真）⇒ 循环/选中范围导出直接用 tick 换算出的
+                // 精确帧数，⛔ 不让 0.001 秒的文本舍入变成额外帧。
+                edited => { root.seconds-auto = false; }
                 single-line: true;
                 font-family: Tokens.font-mono;
                 color: Tokens.gold;
@@ -531,7 +721,7 @@ export component ExportWavDialog inherits Rectangle {
             // 弹窗默认关着，整帧不变，`tests/golden/linux/` 的 5 张基准不受影响。
             UiText {
                 x: Tokens.space-6 + 216px;
-                y: 164px;
+                y: 236px;
                 width: parent.width - 48px - 216px;
                 // T-FIX-1498: 两行呈现（16->20px），与 y184 的开关不重叠。
                 height: 20px;
@@ -544,7 +734,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-limiter-switch := Rectangle {
                 x: Tokens.space-6 + 216px;
-                y: 184px;
+                y: 256px;
                 width: 200px;
                 height: 24px;
                 background: root.limiter ? Tokens.gold-deep : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
@@ -604,7 +794,7 @@ export component ExportWavDialog inherits Rectangle {
             // 这里只呈现宿主算好的那一行，⛔ 不在这里重算、不写假数字。
             Rectangle {
                 x: Tokens.space-6;
-                y: 220px;
+                y: 288px;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -619,17 +809,64 @@ export component ExportWavDialog inherits Rectangle {
                     y: 0;
                     width: parent.width;
                     height: parent.height;
-                    text: root.measurement == "" ? @tr("实测 · 尚未导出（导出后显示真峰值与 LUFS）") : root.measurement;
+                    text: root.measurement == "" ? @tr("实测 · 尚未导出（导出前预检，完成后显示真峰值与 LUFS）") : root.measurement;
                     color: Tokens.ink-1;
                     font-size: Tokens.font-size-xs;
                     overflow: elide;
                 }
             }
 
+            // ------------------------------------------------------------ 预检 / 结果
+            // ⭐ `T-FIX-1138`：预检读数与完成结果都只显示宿主写好的事实，
+            // ⛔ 界面不在这里重算峰值、不拼假路径。
+            Rectangle {
+                x: Tokens.space-6;
+                y: 306px;
+                width: parent.width - 48px;
+                height: 16px;
+                clip: true;
+                accessible-role: text;
+                accessible-id: "export-wav-preflight";
+                accessible-label: @tr("导出前峰值预检");
+                accessible-value: root.preflight;
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.preflight;
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    overflow: elide;
+                }
+            }
+
+            Rectangle {
+                x: Tokens.space-6;
+                y: 328px;
+                width: parent.width - 48px;
+                height: 32px;
+                clip: true;
+                accessible-role: text;
+                accessible-id: "export-wav-result";
+                accessible-label: @tr("导出结果：路径 / 范围 / 真峰值 / LUFS");
+                accessible-value: root.result;
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.result == "" ? @tr("结果 · 尚未导出") : root.result;
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-xs;
+                    wrap: word-wrap;
+                }
+            }
+
             // ------------------------------------------------------------ 说明行
             Rectangle {
                 x: Tokens.space-6;
-                y: 240px;
+                y: 364px;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -700,6 +937,50 @@ export component ExportWavDialog inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     clicked => { root.run(); }
+                }
+            }
+
+            // ⭐ `T-FIX-1138`：完成后提供“打开输出目录”后续动作。⛔ 没有成功结果时
+            // 置灰；宿主 `open-output-directory` 只认最近一次成功落盘的父目录。
+            Rectangle {
+                x: parent.width - Tokens.space-6 - 140px;
+                y: parent.height - 56px;
+                width: 140px;
+                height: 32px;
+                background: root.has-output
+                    ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised)
+                    : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: root.has-output ? Tokens.gold : Tokens.line-strong;
+                accessible-role: button;
+                accessible-id: "export-wav-open-folder-button";
+                accessible-label: @tr("打开输出目录（仅最近一次成功导出）");
+                accessible-action-default => {
+                    if (root.has-output) {
+                        root.open-output-directory();
+                    }
+                }
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("打开输出目录");
+                    color: root.has-output ? Tokens.gold-bright : Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: root.has-output ? MouseCursor.pointer : MouseCursor.default;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (root.has-output) {
+                            root.open-output-directory();
+                        }
+                    }
                 }
             }
         }
