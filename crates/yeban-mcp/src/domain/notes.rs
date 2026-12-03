@@ -9208,7 +9208,6 @@ fn read_required_optional_u64(
 /// [`read_required_u8`] 同一条）⇒ ⭐ **⛔ 不新增 `reason` 名**、⭐ 故 `reason` 面的
 /// 规范形式（⭐ 冻结摘要 ＋ 两张黄金表）**不受影响**。
 /// ⚠ **只收 JSON 无符号整数**（⛔ 不做真假值强转：`"480"` 与 `480.0` 都不是整数）。
-
 fn read_required_u64(object: &Map<String, Value>, field: &str) -> Result<u64, Fault> {
     let raw = object
         .get(field)
