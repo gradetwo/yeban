@@ -117,9 +117,11 @@ fn drum_gen_knobs_sync_with_parameters_and_do_not_overlap_inputs() {
         .expect("按下生成按钮");
     port.dispatch_pointer_up(PointerButton::Left)
         .expect("释放生成按钮");
+    port.refresh_tree(None).expect("刷新控件树");
     assert!(
         !port.ui().get_drum_gen_open(),
-        "显式生成成功后应提交并关闭弹窗（预听路径才保留）"
+        "显式生成成功后应提交并关闭弹窗（预听路径才保留）；drum_gen_error={}",
+        port.ui().get_drum_gen_error()
     );
     assert_eq!(
         undo.display().undoable,
