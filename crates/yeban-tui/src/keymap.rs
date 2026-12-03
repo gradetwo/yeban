@@ -53,6 +53,7 @@
 //! | 移轨（显示顺序） | `Cmd/Ctrl+Shift+↑/↓`；轨头拖拽 | `Ctrl+Shift+↑/↓`（同）＋ `J`/`K`（计数 = 格数）＋ `:move <位置>` | 已接（T-FIX-76/1491，`Op::MoveTrack`） |
 //! | 轨道高度 | `Cmd/Ctrl+↓/↑`；轨头拖拽 | `Ctrl+↓/↑`（同，40..300）＋ `Alt+Shift+↑/↓` 每轨 ±16 px、`{`/`}` 全局 ±10%＋ `:height` / `:height%` | 已接（T-FIX-76/1491，`TrackHeightLayout`） |
 //! | 主视图 Session / Arrangement | `F5` / `F6` | 同键＋ `:view session\|arrangement` | 已接（T-FIX-76，同一个 `View` 枚举） |
+//! | Session 场景行 / 启动 | 场景按钮（GUI 无键） | Session 视图 `j`/`k`（及 `Alt+↑/↓`）移场景行、`gg`/`G` 首/尾、`Enter` 启动选中场景；命令行 `:scene`（读数）/`:scene next\|prev`/`:scene launch [序号 1 起]` | 已接（T-FIX-1022 导航+`Enter`；`:scene` 命令为 T-FIX-1471 重做面，同一个 `queue_scene_launch`） |
 //! | 自动化泳道 | `Ctrl+Shift+A`（开关）+ 鼠标画点 | `Ctrl+Shift+A` 开关音量泳道、`P` 声相、`:auto`；视图内 `a`/`-`/`+`/`Delete` | 已接（T-FIX-76，唯一求值入口 + `Op::SetAutomationPoint`） |
 //! | 量化 | 人性化对话框「量化」臂（GUI 无键） | `:quantize [网格 tick，默认 240] [强度 0..=100，默认 100] [摇摆 0..=100，默认 0]`（音符视图限已选音符，网格视图整段） | 已接（T-FIX-2002051，`host::quantize_clip_ops_for_with_swing`，一步撤销） |
 //! | 人性化 | 人性化对话框（GUI 无键） | `:humanize [种子，默认工程随机种子] [时间抖动 tick，默认 10] [力度抖动 0..=127，默认 10]`（作用域同量化） | 已接（T-FIX-2002051，`host::humanize_clip_ops_for`，一步撤销） |
@@ -89,6 +90,12 @@
 //!   `Ctrl+Shift+A` 是 GUI 的 `ToggleAutomation`（⚠ 不是 `Ctrl+Alt+A`，实测如此），
 //!   在 TUI 落成"打开/关闭音量自动化视图"——同一个"显示自动化"语义的形态适配。
 //!   `J`/`K` 的双重身份按视图分流：音符视图内移音高（三期既有），视图外移轨。
+//! - **K9 Session 场景行 / 启动（T-FIX-1471 重做面）**：GUI 侧场景只有矩阵按钮、**无键**
+//!   （`yeban_app::cli::shortcut_rows()` 里没有场景行），所以这一格是 TUI 新增。
+//!   裸 `L` 的落点由共享表解析器决定（`yeban_app::input::InputContext::resolve`，本单不占用、
+//!   也不猜它的语义）；启动一律走 `Enter`（T-FIX-1022 已接）与 `:scene launch`；
+//!   `h`/`l` 在 Session 无时间轴语义，原地不动（保持小节制光标）；
+//!   Arrangement 视图的 `L`/`Enter` 行为逐字不变（回归由 `tfix1022_session_signals.rs` 守住）。
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use yeban_app::input::{LogicalKey, Modifiers};

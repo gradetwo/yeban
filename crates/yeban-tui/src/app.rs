@@ -5423,6 +5423,24 @@ impl App {
         }
     }
 
+    /// `:scene` 的读数行（第几/共几 + 场景名），命令与状态行共用一个措辞。
+    #[must_use]
+    pub fn scene_readout_line(&self) -> String {
+        let count = self.scene_count();
+        match self.scene_selected_readout() {
+            Some(scene) => format!(
+                "场景 {}/{}「{}」（Enter 启动，:scene launch 起播）",
+                self.scene_selected + 1,
+                count,
+                scene.name
+            ),
+            None => format!(
+                "场景下标非法（共 {count} 个场景，选中 {}）",
+                self.scene_selected
+            ),
+        }
+    }
+
     /// 事件循环在每个节拍检查：信号已到达 ⇒ 走正常恢复路径退出。
     pub fn signal_exit_requested(flag: &AtomicBool) -> bool {
         flag.load(Ordering::Relaxed)
@@ -5457,8 +5475,18 @@ impl App {
     }
 
     fn command_scene(&mut self, rest: &str) {
+        const USAGE: &str = "用法：:scene（读数）｜:scene list｜:scene next｜:scene prev｜:scene launch [序号 1 起]｜:scene add <名称> [BPM]｜:scene rename <新名称>｜:scene tempo <BPM|clear>｜:scene del";
         let trimmed = rest.trim();
-        if trimmed.is_empty() || trimmed == "list" {
+        if trimmed.is_empty() {
+            if self.project.scenes.is_empty() {
+                self.log_line("场景：当前工程没有场景行（Session 矩阵是空的）".to_owned());
+                return;
+            }
+            let line = self.scene_readout_line();
+            self.log_line(line);
+            return;
+        }
+        if trimmed == "list" {
             if self.project.scenes.is_empty() {
                 self.log_line("本工程没有场景（用法：:scene add <名称> [BPM]）".to_owned());
                 return;
@@ -5487,6 +5515,54 @@ impl App {
             None => (trimmed, ""),
         };
         match sub {
+            "next" | "prev" => {
+                if !arg.is_empty() {
+                    self.log_line(format!(":scene {sub} 不收参数。{USAGE}"));
+                    return;
+                }
+                if self.project.scenes.is_empty() {
+                    self.log_line("场景：当前工程没有场景行（Session 矩阵是空的）".to_owned());
+                    return;
+                }
+                self.move_scene_selection(if sub == "next" { 1 } else { -1 });
+                let line = self.scene_readout_line();
+                self.log_line(line);
+            }
+            "launch" => {
+                let count = self.scene_count();
+                if count == 0 {
+                    self.log_line("场景：当前工程没有场景行（Session 矩阵是空的）".to_owned());
+                    return;
+                }
+                let mut parts = arg.split_whitespace();
+                let number_arg = parts.next();
+                if parts.next().is_some() {
+                    self.log_line(format!(":scene launch 只收一个序号。{USAGE}"));
+                    return;
+                }
+                if let Some(number_arg) = number_arg {
+                    let Ok(number) = number_arg.parse::<usize>() else {
+                        self.log_line(format!(
+                            ":scene launch「{number_arg}」不是数字。{USAGE}"
+                        ));
+                        return;
+                    };
+                    if number == 0 {
+                        self.log_line(
+                            ":scene launch 的序号从 1 起（0 不是行号，没有启动）".to_owned(),
+                        );
+                        return;
+                    }
+                    if number > count {
+                        self.log_line(format!(
+                            ":scene launch {number} 越界：当前工程共 {count} 个场景，没有启动"
+                        ));
+                        return;
+                    }
+                    self.scene_selected = number - 1;
+                }
+                self.launch_selected_scene();
+            }
             "add" | "new" => {
                 if arg.is_empty() {
                     self.log_line("用法：:scene add <名称> [BPM]".to_owned());
@@ -5613,10 +5689,7 @@ impl App {
                 self.delete_selected_scene();
             }
             _ => {
-                self.log_line(
-                    "用法：:scene [list | add <名称> [BPM] | rename <新名称> | tempo <BPM|clear> | del]"
-                        .to_owned(),
-                );
+                self.log_line(format!(":scene 不认识的子命令「{sub}」。{USAGE}"));
             }
         }
     }
