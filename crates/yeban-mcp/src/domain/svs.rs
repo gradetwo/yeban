@@ -145,8 +145,10 @@ fn insecure_http_warning(scheme: &str, base_url: &str, host: &str) -> Option<Val
 ///
 /// # Errors
 ///
-/// 地址不是 `http`（含 `https`）⇒ `IO_ERROR`（`httpsNotSupported`，
-/// 见模块头的边界说明）；地址无 host ⇒ `INVALID_PARAMETER_RANGE`；
+/// 地址不是 `http(s)`（无 `://` 或 scheme 非 `http`/`https`）
+/// ⇒ `INVALID_PARAMETER_RANGE`（`serviceUrlNotHttp`）；`https` 被接受
+/// （走树内 `ureq`+`rustls`，见模块头「`https` / `http` 双通道」一节）；
+/// 地址无 host ⇒ `INVALID_PARAMETER_RANGE`；
 /// **实参**给的地址非环回 ⇒ `INVALID_PARAMETER_RANGE`
 /// （`serviceUrlNotLoopback`，P0-4：实参是调用方给的，不能让它
 /// 决定服务端 API key 发往哪里；远端地址只认操作者的环境变量）。
