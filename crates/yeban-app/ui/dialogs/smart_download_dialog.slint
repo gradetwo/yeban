@@ -1,0 +1,320 @@
+// 夜半 (Yeban) — 缺音源「智能下载」对话框（T-FIX-2005008）
+//
+// 打开工程发现缺失音源、且这些缺口能按下载清单整包补齐时，**先**弹本框：
+// 一屏列出全部缺失音源，两个按钮「确定 / 取消」，一次把全部包下完。
+// ⛔ 不再是以前那样直接把人丢进手工救援页；救援页仍在，点「取消」即回到它。
+//
+// ## 纪律
+// - 一屏说清：标题就是「智能下载缺失音源：」＋全部清单，⛔ 不只写一个件数。
+// - 下载过程可见：正在下谁、多大、百分比、已下/总量、速度都写在同一行
+//   （进度文案由宿主经 `progress-text` 写；本文件只显示，不拼第二份口径）。
+// - 可取消：下载中「取消」按钮变成「停止下载」，点了走宿主的取消入口；
+//   未开始前点「取消」＝回救援页手工调整。
+// - ⛔ 不在这里做任何判断：能不能下、下哪些包，全由宿主算好写进来
+//   （`crate::smart_download::plan`）。
+//
+// ## 数据契约（本文件不做任何实事）
+// `items` 与 `sizes` 是等长平行数组（逐条清单：包名 / 大小），`prompt` 是
+// 标题行原文，`progress-text` 是进度行原文。
+
+import { Tokens, UiText, UiTitleText } from "../tokens.slint";
+
+export component SmartDownloadDialog inherits Rectangle {
+    // ---- 宿主写：标题行（「智能下载缺失音源：」+ 全部清单）------------------
+    in property <string> prompt: "";
+    // ---- 宿主写：逐条清单（等长平行数组）-----------------------------------
+    in property <[string]> items;
+    in property <[string]> sizes;
+    // ---- 「启用智能下载」勾选（默认勾选；宿主在打开前按已存设置播种）--------
+    in-out property <bool> enabled-checked: true;
+    // ---- 下载进行中（宿主写：点了「确定」置真，收尾置假）---------------------
+    in property <bool> running: false;
+    // ---- 进度（宿主写：与音源管理状态行同一份读数）--------------------------
+    in property <string> progress-text: "";
+    in property <int> progress-percent: -1;
+    // ---- 结局行（宿主写；空 = 还没有结局；失败时 `outcome-is-error` 为真）---
+    in property <string> outcome-text: "";
+    in property <bool> outcome-is-error: false;
+
+    callback confirm();
+    callback cancel();
+    callback enabled-changed(bool);
+
+    // 打开时由宿主调（与其它模态同一顺序：先摆数据、再取焦）。
+    public function focus-here() {
+        panel-focus.focus();
+    }
+
+    background: Tokens.mask-black.with-alpha(0.65);
+    clip: true;
+
+    accessible-role: region;
+    accessible-id: "smart-download-dialog";
+    accessible-label: @tr("智能下载缺失音源");
+
+    // 遮罩吞掉鼠标（与其它模态同款：点面板外不落到下层）。
+    TouchArea {}
+
+    property <length> panel-w: Math.min(720px, root.width - 32px);
+    property <length> panel-h: Math.min(520px, root.height - 24px);
+
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: panel-w;
+        height: panel-h;
+        background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+        border-radius: Tokens.radius-md;
+        border-width: 1px;
+        border-color: Tokens.gold;
+        clip: true;
+
+        // 模态键盘（D-UI-19 同款）：Esc = 取消 / 回救援页，Return = 确定；
+        // 其它裸键 reject ⇒ 快捷键层收不到（模态持有键盘）。
+        panel-focus := FocusScope {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    if (!root.running) { root.cancel(); }
+                    accept
+                } else if (event.text == Key.Return) {
+                    if (!root.running) { root.confirm(); }
+                    accept
+                } else {
+                    reject
+                }
+            }
+        }
+
+        UiTitleText {
+            x: Tokens.space-6;
+            y: Tokens.space-5;
+            width: parent.width - 2 * Tokens.space-6;
+            height: 44px;
+            text: root.prompt;
+            wrap: word-wrap;
+            font-size: Tokens.font-size-sm;
+            color: Tokens.ink-0;
+        }
+
+        // 逐条清单（可滚；行数多时不把按钮挤出窗口）。
+        Flickable {
+            x: Tokens.space-6;
+            y: 44px + Tokens.space-4;
+            width: parent.width - 2 * Tokens.space-6;
+            height: parent.height - self.y - 132px;
+
+            VerticalLayout {
+                width: parent.width;
+                spacing: Tokens.space-1;
+
+                for item[index] in root.items : Rectangle {
+                    height: 26px;
+                    background: transparent;
+
+                    UiText {
+                        x: 0;
+                        y: 0;
+                        width: parent.width - 120px;
+                        height: parent.height;
+                        text: item;
+                        font-size: Tokens.font-size-xs;
+                        color: Tokens.ink-1;
+                        overflow: elide;
+                    }
+
+                    UiText {
+                        x: parent.width - 120px;
+                        y: 0;
+                        width: 120px;
+                        height: parent.height;
+                        text: index < root.sizes.length ? root.sizes[index] : "";
+                        font-size: Tokens.font-size-xs;
+                        color: Tokens.ink-2;
+                        horizontal-alignment: right;
+                    }
+                }
+            }
+        }
+
+        // 进度行 + 进度条（下载中才占位；否则让清单更高）。
+        if root.progress-text != "" : Rectangle {
+            x: Tokens.space-6;
+            y: parent.height - 132px;
+            width: parent.width - 2 * Tokens.space-6;
+            height: 44px;
+            background: transparent;
+
+            UiText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: 20px;
+                text: root.progress-text;
+                font-size: Tokens.font-size-xs;
+                color: Tokens.ink-1;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: 0;
+                y: 26px;
+                width: parent.width;
+                height: 4px;
+                background: Tokens.bg-raised;
+                border-radius: 2px;
+
+                Rectangle {
+                    width: parent.width * Math.max(0, Math.min(100, root.progress-percent)) / 100;
+                    height: parent.height;
+                    background: Tokens.gold;
+                    border-radius: 2px;
+                }
+            }
+        }
+
+        // 结局行（失败必须看得见）。
+        if root.outcome-text != "" : UiText {
+            x: Tokens.space-6;
+            y: parent.height - 88px;
+            width: parent.width - 2 * Tokens.space-6;
+            height: 18px;
+            text: root.outcome-text;
+            font-size: Tokens.font-size-xs;
+            color: root.outcome-is-error ? Tokens.warn-amber : Tokens.ink-2;
+            overflow: elide;
+        }
+
+        // 「启用智能下载」勾选框（默认勾选；改了立刻落盘，跨重启保留）。
+        Rectangle {
+            x: Tokens.space-6;
+            y: parent.height - 60px;
+            width: 220px;
+            height: 22px;
+            background: transparent;
+            accessible-role: switch;
+            accessible-id: "smart-download-enable";
+            accessible-label: @tr("启用智能下载");
+            accessible-checked: root.enabled-checked;
+            accessible-action-default => {
+                root.enabled-checked = !root.enabled-checked;
+                root.enabled-changed(root.enabled-checked);
+            }
+
+            Rectangle {
+                x: 0;
+                y: 3px;
+                width: 16px;
+                height: 16px;
+                border-radius: 3px;
+                border-width: 1px;
+                border-color: root.enabled-checked ? Tokens.gold : Tokens.ink-2;
+                background: root.enabled-checked ? Tokens.gold-deep : transparent;
+
+                UiText {
+                    x: 0;
+                    y: -2px;
+                    width: parent.width;
+                    height: parent.height;
+                    text: "✓";
+                    font-size: Tokens.font-size-xs;
+                    color: Tokens.gold-bright;
+                    horizontal-alignment: center;
+                    visible: root.enabled-checked;
+                }
+            }
+
+            UiText {
+                x: 22px;
+                y: 0;
+                width: parent.width - 22px;
+                height: parent.height;
+                text: @tr("启用智能下载");
+                font-size: Tokens.font-size-xs;
+                color: Tokens.ink-1;
+            }
+
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                width: parent.width;
+                height: parent.height;
+                clicked => {
+                    root.enabled-checked = !root.enabled-checked;
+                    root.enabled-changed(root.enabled-checked);
+                }
+            }
+        }
+
+        // 两枚按钮：确定 / 取消（下载中「取消」→「停止下载」）。
+        Rectangle {
+            x: parent.width - 2 * 96px - Tokens.space-6 - Tokens.space-4;
+            y: parent.height - 38px;
+            width: 96px;
+            height: 28px;
+            background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
+            border-radius: Tokens.radius-md;
+            border-width: 1px;
+            border-color: Tokens.ink-2;
+            opacity: root.running ? 0.55 : 1.0;
+            accessible-role: button;
+            accessible-id: "smart-download-cancel";
+            accessible-label: root.running ? @tr("停止下载") : @tr("取消");
+            accessible-action-default => { if (!root.running) { root.cancel(); } }
+
+            UiText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: root.running ? @tr("停止下载") : @tr("取消");
+                font-size: Tokens.font-size-xs;
+                color: Tokens.ink-1;
+                horizontal-alignment: center;
+            }
+
+            TouchArea {
+                enabled: !root.running;
+                mouse-cursor: root.running ? MouseCursor.default : MouseCursor.pointer;
+                width: parent.width;
+                height: parent.height;
+                clicked => { if (!root.running) { root.cancel(); } }
+            }
+        }
+
+        Rectangle {
+            x: parent.width - 96px - Tokens.space-6;
+            y: parent.height - 38px;
+            width: 96px;
+            height: 28px;
+            background: Tokens.gold;
+            border-radius: Tokens.radius-md;
+            opacity: root.running ? 0.55 : 1.0;
+            accessible-role: button;
+            accessible-id: "smart-download-confirm";
+            accessible-label: @tr("确定");
+            accessible-action-default => { if (!root.running) { root.confirm(); } }
+
+            UiText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: @tr("确定");
+                font-size: Tokens.font-size-xs;
+                color: Tokens.bg-void;
+                horizontal-alignment: center;
+            }
+
+            TouchArea {
+                enabled: !root.running;
+                mouse-cursor: root.running ? MouseCursor.default : MouseCursor.pointer;
+                width: parent.width;
+                height: parent.height;
+                clicked => { if (!root.running) { root.confirm(); } }
+            }
+        }
+    }
+}

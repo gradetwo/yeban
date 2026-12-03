@@ -115,6 +115,8 @@ fn reset_restores_defaults_clears_stored_layout_and_keeps_language() {
         audio_output_device: None,
         audio_input_device: None,
         scroll_in_play: false,
+        // T-FIX-2005008：Settings 加字段后的机械补位（缺键 = 默认勾选）。
+        smart_download: None,
     })
     .expect("预置设置文件必须写成功");
 

@@ -96,6 +96,7 @@ pub mod dirty_guard;
 pub mod elements;
 pub mod engine_host;
 pub mod missing_sounds;
+pub mod smart_download;
 // ⭐ **效果器参数契约（任务单 `#157`）—— 与 `yeban-mcp` **字面上同一份源码**。
 //
 // 设备机架要回答两件必须由契约回答的事：⭐ ① 某个参数名**引擎认不认**（"已识别 /

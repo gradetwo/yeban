@@ -1528,6 +1528,36 @@ impl ElementRegistry {
             "先不管",
             false,
         );
+        // 缺音源「智能下载」对话框（T-FIX-2005008）：默认关着，工程打开发现可
+        // 整包补齐的缺失音源时由宿主写清单并弹出。
+        registry.add(
+            "smart-download-dialog",
+            ElementKind::Region,
+            "dialogs/smart_download_dialog.slint",
+            "智能下载缺失音源对话框",
+            false,
+        );
+        registry.add(
+            "smart-download-confirm",
+            ElementKind::Button,
+            "dialogs/smart_download_dialog.slint",
+            "确定（一次下完缺失音源）",
+            false,
+        );
+        registry.add(
+            "smart-download-cancel",
+            ElementKind::Button,
+            "dialogs/smart_download_dialog.slint",
+            "取消（回手工救援页）/ 停止下载",
+            false,
+        );
+        registry.add(
+            "smart-download-enable",
+            ElementKind::Switch,
+            "dialogs/smart_download_dialog.slint",
+            "启用智能下载",
+            false,
+        );
         registry.add(
             "export-wav-measurement",
             ElementKind::Text,
@@ -4754,7 +4784,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 /// `console/asset_pool_panel.slint`（15 号）是**任务单 `#133`** 加的素材池面板：
 /// 独立组件（住在 `MixerConsole` 里，Tab 1 才可见）⇒ 默认帧像素不变。它与上面
 /// 那一族同一条纪律：UI 加一个文件就必须在清单里显式改。
-pub const SLINT_MANIFEST: [&str; 45] = [
+pub const SLINT_MANIFEST: [&str; 46] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -4781,6 +4811,8 @@ pub const SLINT_MANIFEST: [&str; 45] = [
     "dialogs/lessons_drawer.slint",
     // 人性化 / 量化选项框（`line/humanize-ui-entry`）：隐藏模态，默认关闭 ⇒ 金帧不变。
     "dialogs/humanize_dialog.slint",
+    // 缺音源「智能下载」对话框（T-FIX-2005008）：隐藏模态，默认关闭 ⇒ 金帧不变。
+    "dialogs/smart_download_dialog.slint",
     // 音源管理对话框（`line/sound-library-manager`）：隐藏模态，默认关闭 ⇒ 金帧不变。
     "dialogs/sound_library_dialog.slint",
     // 鼓机生成对话框（`line/drum-machine-p1`）：隐藏模态，默认关闭 ⇒ 金帧不变。

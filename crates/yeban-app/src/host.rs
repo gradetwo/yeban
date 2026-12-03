@@ -25293,6 +25293,233 @@ pub fn wire_sound_library_dialog_with_installed_scan(
     wire_sound_library_dialog_inner(ui, port, installed_scan);
 }
 
+/// T-FIX-2005008：把一批包按顺序下完 —— 单包下载 / 一键全下 / 缺音源智能下载
+/// 共用**这一条**实现，⛔ 不另写第二份进度与结局口径。
+///
+/// 返回是否真的开工：已有下载在跑时返回 `false`（状态行如实说"正在下载"）。
+fn start_pack_download_batch(
+    ui: &MainWindow,
+    state: &SoundLibraryAsyncState,
+    pending: Vec<crate::sound_library::CatalogPack>,
+) -> bool {
+    if pending.is_empty() {
+        return false;
+    }
+    let Some(control) = state.begin_download() else {
+        ui.set_sound_library_status(
+            SoundLibraryDownloadStatus::AlreadyDownloading
+                .text_in(current_language())
+                .into(),
+        );
+        ui.set_sound_library_status_is_error(true);
+        return false;
+    };
+    let total = pending.len();
+    let total_bytes: u64 = pending
+        .iter()
+        .fold(0u64, |sum, pack| sum.saturating_add(pack.size_bytes));
+    let unknown = pending.iter().filter(|pack| pack.size_bytes == 0).count();
+    let hint = if unknown > 0 {
+        let mut text = format!("开始下载 {total} 个音源");
+        if total_bytes > 0 {
+            text.push_str(&format!(
+                "（合计约 {}）",
+                crate::sound_library::format_size(total_bytes)
+            ));
+        }
+        text.push_str(&format!(
+            "，其中 {unknown} 件大小未知；按顺序进行，可暂停 / 取消，界面照常可用"
+        ));
+        text
+    } else {
+        SoundLibraryDownloadStatus::Started { total, total_bytes }.text_in(current_language())
+    };
+    ui.set_sound_library_status(hint.as_str().into());
+    ui.set_sound_library_status_is_error(false);
+    ui.set_sound_library_retry_id("".into());
+    ui.set_sound_download_paused(false);
+    let worker_state = state.clone();
+    let worker_weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let roots = crate::sound_library::SoundRoots::production();
+        let sounds = crate::builtin_sounds::load_builtin_sounds().unwrap_or_default();
+        let mut failed: Vec<String> = Vec::new();
+        let mut warnings: Vec<String> = Vec::new();
+        let mut done: usize = 0;
+        let mut paused = false;
+        let mut cancelled = false;
+        for (index, pack) in pending.iter().enumerate() {
+            if control.is_cancelled() {
+                cancelled = true;
+                break;
+            }
+            if control.is_paused() {
+                paused = true;
+                break;
+            }
+            let pack_id = pack.id.clone();
+            let finished_before = done;
+            let this_total = (pack.size_bytes > 0).then_some(pack.size_bytes);
+            // 换到下一条：把「第几个 / 正在下谁 / 已完成几件」先播出去
+            // （字节与速度等第一块回来再刷）。⛔ 不许只播"第 N/M 个"就把它覆写成纯字节。
+            worker_state.set_progress(DownloadTick {
+                pack_id: pack_id.clone(),
+                percent: -1,
+                readout: crate::sound_library::format_pack_download_readout(
+                    Some((index + 1, pending.len())),
+                    &pack.name,
+                    Some(finished_before),
+                    -1,
+                    0,
+                    this_total,
+                    None,
+                ),
+                downloaded: 0,
+                total: this_total,
+            });
+            let ping_weak = worker_weak.clone();
+            let _ = ping_weak.upgrade_in_event_loop(|ui| {
+                ui.invoke_sound_library_drain_requested();
+            });
+            let mut last_percent = -1i32;
+            let mut last_sample: Option<(std::time::Instant, u64)> = None;
+            let mut last_emit = std::time::Instant::now()
+                .checked_sub(std::time::Duration::from_secs(5))
+                .unwrap_or_else(std::time::Instant::now);
+            let mut progress = |downloaded: u64, total_bytes: Option<u64>| {
+                let now = std::time::Instant::now();
+                let rate = match last_sample {
+                    Some((at, bytes)) => {
+                        let secs = now.duration_since(at).as_secs_f64();
+                        if secs >= 0.2 {
+                            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                            let rate = ((downloaded.saturating_sub(bytes)) as f64 / secs) as u64;
+                            last_sample = Some((now, downloaded));
+                            Some(rate)
+                        } else {
+                            None
+                        }
+                    }
+                    None => {
+                        last_sample = Some((now, downloaded));
+                        None
+                    }
+                };
+                let percent = crate::sound_library::download_percent(downloaded, total_bytes);
+                if crate::sound_library::should_emit_progress(
+                    percent,
+                    last_percent,
+                    now.duration_since(last_emit).as_millis(),
+                ) {
+                    last_percent = percent;
+                    last_emit = now;
+                    // 判据 2 / B：全程带**当前文件名 + 第 N/M 个 + 已完成 K 件**。
+                    worker_state.set_progress(DownloadTick {
+                        pack_id: pack_id.clone(),
+                        percent,
+                        readout: crate::sound_library::format_pack_download_readout(
+                            Some((index + 1, pending.len())),
+                            &pack.name,
+                            Some(finished_before),
+                            percent,
+                            downloaded,
+                            total_bytes,
+                            rate,
+                        ),
+                        downloaded,
+                        total: total_bytes,
+                    });
+                    let _ = worker_weak.upgrade_in_event_loop(|ui| {
+                        ui.invoke_sound_library_drain_requested();
+                    });
+                }
+            };
+            let builtin = if pack.sha256.is_empty() && pack.url.contains("/archive/") {
+                sounds.iter().find(|sound| sound.id == pack_id)
+            } else {
+                None
+            };
+            let mut notes = crate::sound_library::DownloadNotes::default();
+            let outcome = match builtin {
+                Some(sound) => crate::builtin_sounds::download_builtin_controlled(
+                    sound,
+                    &roots,
+                    &control,
+                    &mut notes,
+                    &mut progress,
+                ),
+                None => crate::sound_library::download_pack_controlled(
+                    pack,
+                    &roots,
+                    &control,
+                    &mut notes,
+                    &mut progress,
+                ),
+            };
+            let detail = notes.message();
+            match outcome {
+                Ok(_) => {
+                    done += 1;
+                    if !detail.is_empty() {
+                        warnings.push(format!("{}：{}", pack.name, detail));
+                    }
+                }
+                Err(crate::sound_library::SoundError::Paused { .. }) => {
+                    paused = true;
+                    break;
+                }
+                Err(crate::sound_library::SoundError::Cancelled) => {
+                    let _ = crate::sound_library::discard_staging(&roots, &pack.id);
+                    cancelled = true;
+                    break;
+                }
+                Err(error) => failed.push(format!("{}：{}", pack.name, error.message())),
+            }
+        }
+        let mut summary = if paused {
+            Err(SoundDownloadFailure::Paused(format!(
+                "已暂停：已完成 {done} / {total} 件（当前件断点已保留，点「继续」接着下）"
+            )))
+        } else if cancelled {
+            Err(SoundDownloadFailure::Cancelled(
+                SoundLibraryDownloadOutcome::Cancelled { done, total }.text_in(current_language()),
+            ))
+        } else if failed.is_empty() {
+            Ok(SoundLibraryDownloadOutcome::AllDone { done }.text_in(current_language()))
+        } else {
+            Err(SoundDownloadFailure::Failed(
+                SoundLibraryDownloadOutcome::Partial {
+                    done,
+                    total,
+                    failed: failed.len(),
+                    first_error: failed.first().cloned().unwrap_or_default(),
+                }
+                .text_in(current_language()),
+            ))
+        };
+        if !warnings.is_empty() {
+            let note = warnings.join("；");
+            summary = match summary {
+                Ok(text) => Ok(format!("{text}（续传说明：{note}）")),
+                Err(SoundDownloadFailure::Paused(text)) => Err(SoundDownloadFailure::Paused(
+                    format!("{text}（续传说明：{note}）"),
+                )),
+                Err(SoundDownloadFailure::Cancelled(text)) => Err(SoundDownloadFailure::Cancelled(
+                    format!("{text}（续传说明：{note}）"),
+                )),
+                Err(SoundDownloadFailure::Failed(text)) => Err(SoundDownloadFailure::Failed(
+                    format!("{text}（续传说明：{note}）"),
+                )),
+            };
+        }
+        worker_state.finish_download("", paused, summary);
+        let _ = worker_weak.upgrade_in_event_loop(|ui| {
+            ui.invoke_sound_library_drain_requested();
+        });
+    });
+    true
+}
+
 fn wire_sound_library_dialog_inner(
     ui: &MainWindow,
     port: Option<Rc<UndoPort>>,
@@ -25683,225 +25910,66 @@ fn wire_sound_library_dialog_inner(
                 ui.set_sound_library_status_is_error(false);
                 return;
             }
-            let Some(control) = state.begin_download() else {
-                ui.set_sound_library_status(
-                    SoundLibraryDownloadStatus::AlreadyDownloading
-                        .text_in(current_language())
-                        .into(),
-                );
-                ui.set_sound_library_status_is_error(true);
+            // T-FIX-2005008：单包 / 一键全下 / 缺音源智能下载走**同一条**批处理。
+            let _ = start_pack_download_batch(&ui, &state, pending);
+        });
+    }
+
+    // ---- 缺音源「智能下载」对话框（T-FIX-2005008）---------------------------
+    //
+    // 打开工程时由 `publish_missing_sounds_for_project` 摆好清单并弹框；
+    // 这里只接管三个动作：确定（一次下完）/ 取消（回救援页）/ 勾选变化（落盘）。
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_smart_download_confirm(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            let total = pending.len();
-            let total_bytes: u64 = pending
-                .iter()
-                .fold(0u64, |sum, pack| sum.saturating_add(pack.size_bytes));
-            let unknown = pending.iter().filter(|pack| pack.size_bytes == 0).count();
-            let hint = if unknown > 0 {
-                let mut text = format!("开始下载 {total} 个音源");
-                if total_bytes > 0 {
-                    text.push_str(&format!(
-                        "（合计约 {}）",
-                        crate::sound_library::format_size(total_bytes)
-                    ));
-                }
-                text.push_str(&format!(
-                    "，其中 {unknown} 件大小未知；按顺序进行，可暂停 / 取消，界面照常可用"
-                ));
-                text
-            } else {
-                SoundLibraryDownloadStatus::Started { total, total_bytes }
-                    .text_in(current_language())
-            };
-            ui.set_sound_library_status(hint.as_str().into());
-            ui.set_sound_library_status_is_error(false);
-            ui.set_sound_library_retry_id("".into());
-            ui.set_sound_download_paused(false);
-            let worker_state = state.clone();
-            let worker_weak = weak.clone();
-            std::thread::spawn(move || {
-                let roots = crate::sound_library::SoundRoots::production();
-                let sounds = crate::builtin_sounds::load_builtin_sounds().unwrap_or_default();
-                let mut failed: Vec<String> = Vec::new();
-                let mut warnings: Vec<String> = Vec::new();
-                let mut done: usize = 0;
-                let mut paused = false;
-                let mut cancelled = false;
-                for (index, pack) in pending.iter().enumerate() {
-                    if control.is_cancelled() {
-                        cancelled = true;
-                        break;
-                    }
-                    if control.is_paused() {
-                        paused = true;
-                        break;
-                    }
-                    let pack_id = pack.id.clone();
-                    let finished_before = done;
-                    let this_total = (pack.size_bytes > 0).then_some(pack.size_bytes);
-                    // 换到下一条：把「第几个 / 正在下谁 / 已完成几件」先播出去
-                    // （字节与速度等第一块回来再刷）。⛔ 不许只播"第 N/M 个"就把它覆写成纯字节。
-                    worker_state.set_progress(DownloadTick {
-                        pack_id: pack_id.clone(),
-                        percent: -1,
-                        readout: crate::sound_library::format_pack_download_readout(
-                            Some((index + 1, pending.len())),
-                            &pack.name,
-                            Some(finished_before),
-                            -1,
-                            0,
-                            this_total,
-                            None,
-                        ),
-                        downloaded: 0,
-                        total: this_total,
-                    });
-                    let ping_weak = worker_weak.clone();
-                    let _ = ping_weak.upgrade_in_event_loop(|ui| {
-                        ui.invoke_sound_library_drain_requested();
-                    });
-                    let mut last_percent = -1i32;
-                    let mut last_sample: Option<(std::time::Instant, u64)> = None;
-                    let mut last_emit = std::time::Instant::now()
-                        .checked_sub(std::time::Duration::from_secs(5))
-                        .unwrap_or_else(std::time::Instant::now);
-                    let mut progress = |downloaded: u64, total_bytes: Option<u64>| {
-                        let now = std::time::Instant::now();
-                        let rate = match last_sample {
-                            Some((at, bytes)) => {
-                                let secs = now.duration_since(at).as_secs_f64();
-                                if secs >= 0.2 {
-                                    #[allow(
-                                        clippy::cast_possible_truncation,
-                                        clippy::cast_sign_loss
-                                    )]
-                                    let rate =
-                                        ((downloaded.saturating_sub(bytes)) as f64 / secs) as u64;
-                                    last_sample = Some((now, downloaded));
-                                    Some(rate)
-                                } else {
-                                    None
-                                }
-                            }
-                            None => {
-                                last_sample = Some((now, downloaded));
-                                None
-                            }
-                        };
-                        let percent =
-                            crate::sound_library::download_percent(downloaded, total_bytes);
-                        if crate::sound_library::should_emit_progress(
-                            percent,
-                            last_percent,
-                            now.duration_since(last_emit).as_millis(),
-                        ) {
-                            last_percent = percent;
-                            last_emit = now;
-                            // 判据 2 / B：全程带**当前文件名 + 第 N/M 个 + 已完成 K 件**。
-                            worker_state.set_progress(DownloadTick {
-                                pack_id: pack_id.clone(),
-                                percent,
-                                readout: crate::sound_library::format_pack_download_readout(
-                                    Some((index + 1, pending.len())),
-                                    &pack.name,
-                                    Some(finished_before),
-                                    percent,
-                                    downloaded,
-                                    total_bytes,
-                                    rate,
-                                ),
-                                downloaded,
-                                total: total_bytes,
-                            });
-                            let _ = worker_weak.upgrade_in_event_loop(|ui| {
-                                ui.invoke_sound_library_drain_requested();
-                            });
-                        }
-                    };
-                    let builtin = if pack.sha256.is_empty() && pack.url.contains("/archive/") {
-                        sounds.iter().find(|sound| sound.id == pack_id)
-                    } else {
-                        None
-                    };
-                    let mut notes = crate::sound_library::DownloadNotes::default();
-                    let outcome = match builtin {
-                        Some(sound) => crate::builtin_sounds::download_builtin_controlled(
-                            sound,
-                            &roots,
-                            &control,
-                            &mut notes,
-                            &mut progress,
-                        ),
-                        None => crate::sound_library::download_pack_controlled(
-                            pack,
-                            &roots,
-                            &control,
-                            &mut notes,
-                            &mut progress,
-                        ),
-                    };
-                    let detail = notes.message();
-                    match outcome {
-                        Ok(_) => {
-                            done += 1;
-                            if !detail.is_empty() {
-                                warnings.push(format!("{}：{}", pack.name, detail));
-                            }
-                        }
-                        Err(crate::sound_library::SoundError::Paused { .. }) => {
-                            paused = true;
-                            break;
-                        }
-                        Err(crate::sound_library::SoundError::Cancelled) => {
-                            let _ = crate::sound_library::discard_staging(&roots, &pack.id);
-                            cancelled = true;
-                            break;
-                        }
-                        Err(error) => failed.push(format!("{}：{}", pack.name, error.message())),
-                    }
-                }
-                let mut summary = if paused {
-                    Err(SoundDownloadFailure::Paused(format!(
-                        "已暂停：已完成 {done} / {total} 件（当前件断点已保留，点「继续」接着下）"
-                    )))
-                } else if cancelled {
-                    Err(SoundDownloadFailure::Cancelled(
-                        SoundLibraryDownloadOutcome::Cancelled { done, total }
-                            .text_in(current_language()),
-                    ))
-                } else if failed.is_empty() {
-                    Ok(SoundLibraryDownloadOutcome::AllDone { done }.text_in(current_language()))
+            let plan = take_smart_plan();
+            if plan.is_empty() {
+                // 没有待下的包 ⇒ 这次点击的语义就是"看完了，关框"。
+                // 有未解决的轨就把手工救援页还给他，⛔ 不落成"两个都不开"。
+                ui.set_smart_download_open(false);
+                if ui.get_missing_row_count() > 0 {
+                    ui.set_missing_sounds_open(true);
+                    ui.invoke_focus_missing_sounds_dialog();
                 } else {
-                    Err(SoundDownloadFailure::Failed(
-                        SoundLibraryDownloadOutcome::Partial {
-                            done,
-                            total,
-                            failed: failed.len(),
-                            first_error: failed.first().cloned().unwrap_or_default(),
-                        }
-                        .text_in(current_language()),
-                    ))
-                };
-                if !warnings.is_empty() {
-                    let note = warnings.join("；");
-                    summary = match summary {
-                        Ok(text) => Ok(format!("{text}（续传说明：{note}）")),
-                        Err(SoundDownloadFailure::Paused(text)) => Err(
-                            SoundDownloadFailure::Paused(format!("{text}（续传说明：{note}）")),
-                        ),
-                        Err(SoundDownloadFailure::Cancelled(text)) => Err(
-                            SoundDownloadFailure::Cancelled(format!("{text}（续传说明：{note}）")),
-                        ),
-                        Err(SoundDownloadFailure::Failed(text)) => Err(
-                            SoundDownloadFailure::Failed(format!("{text}（续传说明：{note}）")),
-                        ),
-                    };
+                    ui.invoke_focus_shortcut_layer();
                 }
-                worker_state.finish_download("", paused, summary);
-                let _ = worker_weak.upgrade_in_event_loop(|ui| {
-                    ui.invoke_sound_library_drain_requested();
-                });
-            });
+                return;
+            }
+            ui.set_smart_download_outcome("".into());
+            ui.set_smart_download_outcome_is_error(false);
+            // ⭐ 框**不关**：下载过程（下什么 / 多大 / 进度 / 成败）就在这个框里看。
+            let started = start_pack_download_batch(&ui, &state, plan);
+            ui.set_smart_download_running(started);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_smart_download_cancel(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            ui.set_smart_download_open(false);
+            ui.set_smart_download_running(false);
+            // 「取消」= 回到现有手工救援页（要求第 3 条）。
+            if ui.get_missing_row_count() > 0 {
+                ui.set_missing_sounds_open(true);
+                ui.invoke_focus_missing_sounds_dialog();
+            } else {
+                ui.invoke_focus_shortcut_layer();
+            }
+        });
+    }
+    {
+        ui.on_smart_download_enabled_changed(move |on| {
+            // 勾选状态立刻落盘（跨重启保留）；写失败只记一条待发警告，不把一次
+            // 切换变成失败（与 `save_scroll_in_play` 同款契约）。
+            crate::settings::save_smart_download(on);
         });
     }
 
@@ -26392,6 +26460,12 @@ fn wire_sound_library_dialog_inner(
                         ui.set_sound_library_status_is_error(true);
                     }
                 }
+                // T-FIX-2005008：智能下载对话框的结局行与"进行中"旗标走**同一份**
+                // 结局（⛔ 不另算一份成功/失败）。框不自动关：用户要能看见失败原文，
+                // 再点「确定」关掉。
+                ui.set_smart_download_running(false);
+                ui.set_smart_download_outcome(ui.get_sound_library_status());
+                ui.set_smart_download_outcome_is_error(ui.get_sound_library_status_is_error());
                 request_installed_refresh(&ui, &state, &installed_scan);
                 refresh_sound_pack_installed_flags(&ui);
                 // ⭐ 装好了 ⇒ 救援面板里等着这件音源的轨**立刻**换上（用户只点过一次「下载」）。
@@ -46703,6 +46777,57 @@ struct RescueSink {
 
 thread_local! {
     static RESCUE_SINK: RefCell<Option<RescueSink>> = const { RefCell::new(None) };
+    /// T-FIX-2005008：最近一次「智能下载」计划（宿主算好、对话框点「确定」时取走）。
+    /// 只活在 UI 线程；列表本身另有一份写进界面属性，供用户先看清再点。
+    static SMART_PLAN: RefCell<Vec<crate::sound_library::CatalogPack>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+/// T-FIX-2005008：取出并清空上一次的智能下载计划（点「确定」时调用）。
+fn take_smart_plan() -> Vec<crate::sound_library::CatalogPack> {
+    SMART_PLAN.with(|slot| std::mem::take(&mut *slot.borrow_mut()))
+}
+
+/// T-FIX-2005008：缺音源「智能下载」的入口判决。
+///
+/// 返回 `true` = 已弹出对话框（调用方**不要**再开手工救援页）。
+/// 计划为空（没有能整包补齐的缺口）或用户已取消勾选 ⇒ 返回 `false`，
+/// 调用方照旧摆救援页 —— ⛔ 不做"两个都不开"的静默状态。
+fn open_smart_download_if_possible(
+    ui: &MainWindow,
+    items: &[crate::missing_sounds::MissingSound],
+) -> bool {
+    let catalog = builtin_catalog().ok();
+    let packs: &[crate::sound_library::CatalogPack] = catalog
+        .as_ref()
+        .map_or(&[], |catalog| catalog.packs.as_slice());
+    let plan = crate::smart_download::plan(items, packs, builtin_pack_usable);
+    let enabled = crate::settings::resolve_smart_download(crate::settings::load().smart_download);
+    if !plan.should_prompt(enabled) {
+        SMART_PLAN.with(|slot| *slot.borrow_mut() = Vec::new());
+        ui.set_smart_download_open(false);
+        return false;
+    }
+    let lang = current_language();
+    ui.set_smart_download_prompt(crate::smart_download::prompt_line(&plan, lang).into());
+    let names: Vec<slint::SharedString> = plan
+        .packs
+        .iter()
+        .map(|pack| slint::SharedString::from(pack.name.as_str()))
+        .collect();
+    let sizes: Vec<slint::SharedString> = plan
+        .packs
+        .iter()
+        .map(|pack| slint::SharedString::from(crate::sound_library::format_size(pack.size_bytes)))
+        .collect();
+    ui.set_smart_download_items(slint::ModelRc::new(slint::VecModel::from(names)));
+    ui.set_smart_download_sizes(slint::ModelRc::new(slint::VecModel::from(sizes)));
+    ui.set_smart_download_outcome("".into());
+    ui.set_smart_download_outcome_is_error(false);
+    ui.set_smart_download_running(false);
+    SMART_PLAN.with(|slot| *slot.borrow_mut() = plan.packs);
+    ui.set_smart_download_open(true);
+    true
 }
 
 /// 记下"这条轨在等这件音源装好"（同一条轨只留最新一件：用户改主意了就按新的来）。
@@ -46897,10 +47022,16 @@ pub fn publish_missing_sounds_for_project(
         return false;
     };
     publish_missing_rows(ui, &rows);
-    let open = !rows.borrow().is_empty();
+    let has_gaps = !rows.borrow().is_empty();
+    // T-FIX-2005008：缺口能按清单整包补齐 ⇒ **先**弹「智能下载」对话框；
+    // 点「取消」才落回下面这个手工救援页（救援行已经摆好，不用再算一遍）。
+    let smart_open = has_gaps && open_smart_download_if_possible(ui, &rows.borrow());
+    let open = has_gaps && !smart_open;
     let was_open = ui.get_missing_sounds_open();
     ui.set_missing_sounds_open(open);
-    if open {
+    if smart_open {
+        ui.invoke_focus_smart_download_dialog();
+    } else if open {
         ui.invoke_focus_missing_sounds_dialog();
     } else if was_open {
         ui.invoke_focus_shortcut_layer();

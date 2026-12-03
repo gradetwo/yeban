@@ -36,6 +36,7 @@ import { StartupChooserDialog } from "dialogs/startup_chooser.slint";
 import { SaveAsTemplateDialog } from "dialogs/save_as_template.slint";
 import { SoundLibraryDialog } from "dialogs/sound_library_dialog.slint";
 import { MissingSoundsDialog } from "dialogs/missing_sounds_dialog.slint";
+import { SmartDownloadDialog } from "dialogs/smart_download_dialog.slint";
 // T-FIX-2003127：三选确认对话框的按钮几何走共享组件，两主题同一份布局。
 import { ConfirmDialogButton } from "dialogs/confirm_dialog_button.slint";
 import { CommandPaletteModal, HotspotOverlay } from "modals.slint";
@@ -838,6 +839,18 @@ export component MainWindow inherits Window {
     // 有轨的音源没装好，就把"哪条轨缺什么 + 换成哪件同类"摆到眼前。
     // 平行数组同样全部由宿主写（`host::wire_missing_sounds_dialog`）。
     in-out property <bool> missing-sounds-open: false;
+    // 缺音源「智能下载」对话框（T-FIX-2005008）：打开工程发现**能按清单整包补**
+    // 的缺失音源时先弹它，点「取消」才落回上面的手工救援页。清单/标题/进度
+    // 全部由宿主写（`host::publish_missing_sounds_for_project` 与
+    // `host::wire_sound_library_dialog_inner`），本文件只做显示。
+    in-out property <bool> smart-download-open: false;
+    in-out property <string> smart-download-prompt: "";
+    in-out property <[string]> smart-download-items: [];
+    in-out property <[string]> smart-download-sizes: [];
+    in-out property <bool> smart-download-enabled: true;
+    in-out property <bool> smart-download-running: false;
+    in-out property <string> smart-download-outcome: "";
+    in-out property <bool> smart-download-outcome-is-error: false;
     // 焦点读数（T-FIX-182）：与上面五只同款，从 Slint 自己的 `has-focus` 推导。
     in-out property <int> missing-sounds-focused-control: missing-sounds-dialog.focused-control;
     in-out property <length> missing-sounds-row-scroll-y: missing-sounds-dialog.row-scroll-y;
@@ -1435,6 +1448,15 @@ export component MainWindow inherits Window {
     callback missing-close();
     // 候选还没装 ⇒ 去下载那一件（打开音源管理并按包 id 筛好）
     callback missing-open-pack(int, string, string);
+    // 智能下载对话框（T-FIX-2005008）：确定 = 一次下完；取消 = 回救援页；
+    // 勾选变化 = 立刻落盘（跨重启保留）。
+    callback smart-download-confirm();
+    callback smart-download-cancel();
+    callback smart-download-enabled-changed(bool);
+    // 打开时取焦（宿主在摆完清单后调；与其它模态同一顺序）。
+    public function focus-smart-download-dialog() {
+        smart-download-dialog.focus-here();
+    }
     callback piano-key-pressed(int);
     callback piano-key-released(int);
     callback piano-roll-octave-shift(int);
@@ -3801,6 +3823,31 @@ export component MainWindow inherits Window {
             // `close-*` 回调同一语义；本只没有宿主 `close` 回调，关窗本就写在
             // `.slint` 里 ⇒ 复位也写在这里，不另起回调）。
             close => { root.template-save-open = false; root.focus-shortcut-layer(); }
+        }
+
+        // 缺音源「智能下载」对话框（T-FIX-2005008）：比救援面板**更前**一层。
+        // 默认关着 ⇒ 金帧一位不变。
+        smart-download-dialog := SmartDownloadDialog {
+            visible: root.smart-download-open;
+            // 压过救援面板（9650）：确定之前先看清要下什么。
+            z: 9680;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: root.height;
+            prompt: root.smart-download-prompt;
+            items: root.smart-download-items;
+            sizes: root.smart-download-sizes;
+            enabled-checked: root.smart-download-enabled;
+            running: root.smart-download-running;
+            // 进度与音源管理状态行**同一份读数**：⛔ 不另拼一份口径。
+            progress-text: root.sound-library-status;
+            progress-percent: root.sound-download-progress;
+            outcome-text: root.smart-download-outcome;
+            outcome-is-error: root.smart-download-outcome-is-error;
+            confirm => { root.smart-download-confirm(); }
+            cancel => { root.smart-download-cancel(); }
+            enabled-changed(on) => { root.smart-download-enabled-changed(on); }
         }
 
         // Visible Sound Library Manager Dialog（line/sound-library-manager）

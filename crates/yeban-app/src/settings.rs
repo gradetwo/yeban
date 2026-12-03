@@ -195,6 +195,8 @@ pub enum SaveFailureSubject {
     AudioDevices,
     /// 跟随模式（`save_scroll_in_play`）。
     FollowMode,
+    /// 智能下载缺失音源开关（`save_smart_download`，T-FIX-2005008）。
+    SmartDownload,
     /// 窗口布局（`store_layout`）。
     WindowLayout,
     /// 帮助状态折入（`help_state::load`）。
@@ -261,6 +263,17 @@ impl SaveFailureSubject {
                 KoKr => "팔로우 모드",
                 RuRu => "Режим следования",
                 DeDe => "Folgen-Modus",
+            },
+            Self::SmartDownload => match lang {
+                ZhCn => "智能下载开关",
+                EnUs => "Smart download",
+                FrFr => "Téléchargement intelligent",
+                EsEs => "Descarga inteligente",
+                PtBr => "Download inteligente",
+                JaJp => "スマートダウンロード",
+                KoKr => "스마트 다운로드",
+                RuRu => "Умная загрузка",
+                DeDe => "Intelligenter Download",
             },
             Self::Theme => match lang {
                 ZhCn => "主题选择",
@@ -594,6 +607,17 @@ pub struct Settings {
     /// （播放头贴左缘、越界整页跳）；`true` = Scroll in Play（播放头钉中央、
     /// 视图逐跳平滑滚动）。键缺失与 `false` 同义（默认行为不变）。
     pub scroll_in_play: bool,
+    /// T-FIX-2005008：打开工程发现缺失音源时，是否先弹「智能下载」对话框。
+    /// `None` = 从未存过 ⇒ 默认**勾选**（见 [`resolve_smart_download`]）；
+    /// `Some(false)` = 用户取消勾选后落盘。键缺失与 `None` 同义。
+    pub smart_download: Option<bool>,
+}
+
+/// T-FIX-2005008：智能下载开关的启动判决（纯函数）。从未存过 ⇒ 默认开
+/// （新功能要让用户先看见一次），只有用户显式取消勾选才关。
+#[must_use]
+pub fn resolve_smart_download(stored: Option<bool>) -> bool {
+    stored.unwrap_or(true)
 }
 
 /// 一条「最近打开工程」记录：路径 + 最近一次打开时刻。
@@ -845,6 +869,11 @@ pub fn load_from(path: &std::path::Path) -> Settings {
             .get("scroll_in_play")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false),
+        // T-FIX-2005008：键缺失 / 非布尔 ⇒ 从未存过（判决走
+        // `resolve_smart_download`，默认勾选）。逐字段容错，同上。
+        smart_download: value
+            .get("smart_download")
+            .and_then(serde_json::Value::as_bool),
     }
 }
 
@@ -1386,6 +1415,11 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
     if settings.scroll_in_play {
         object.insert("scroll_in_play".to_owned(), serde_json::json!(true));
     }
+    // T-FIX-2005008：只在用户显式关掉时落键（缺键 = 默认勾选），
+    // 与 `debug_output` 同款"只写真值"策略。
+    if settings.smart_download == Some(false) {
+        object.insert("smart_download".to_owned(), serde_json::json!(false));
+    }
     let text = serde_json::to_string_pretty(&serde_json::Value::Object(object))
         .expect("内存里的设置对象一定能序列化成 JSON");
     let tmp = unique_temp_path(path);
@@ -1470,6 +1504,16 @@ pub fn save_audio_devices(output: Option<&str>, input: Option<&str>) {
 pub fn save_scroll_in_play(enabled: bool) {
     if let Err(error) = update(|settings| settings.scroll_in_play = enabled) {
         record_save_failure(SaveFailureSubject::FollowMode, &error);
+    }
+}
+
+/// 存下「启用智能下载」勾选状态（T-FIX-2005008）：`false` 落盘后，之后
+/// 打开缺音源工程不再弹对话框，直接进救援页；`true` 把键清掉（回到默认）。
+/// 与 [`save_scroll_in_play`] 同款契约：写失败只记一条待发警告。
+pub fn save_smart_download(enabled: bool) {
+    let stored = (!enabled).then_some(false);
+    if let Err(error) = update(|settings| settings.smart_download = stored) {
+        record_save_failure(SaveFailureSubject::SmartDownload, &error);
     }
 }
 
@@ -2065,6 +2109,7 @@ mod tests {
             audio_output_device: None,
             audio_input_device: None,
             scroll_in_play: false,
+            smart_download: None,
         };
         save_to(&path, &settings).expect("临时目录写设置必须成功");
         let text = std::fs::read_to_string(&path).expect("刚写的文件必须能读");
@@ -2557,6 +2602,7 @@ mod tests {
             audio_output_device: None,
             audio_input_device: None,
             scroll_in_play: false,
+            smart_download: None,
         };
         save_to(&path, &settings).expect("临时目录写设置必须成功");
         let text = std::fs::read_to_string(&path).expect("刚写的文件必须能读");
@@ -2800,6 +2846,7 @@ mod tests {
             audio_output_device: None,
             audio_input_device: None,
             scroll_in_play: false,
+            smart_download: None,
         };
         save_to(&path, &initial).expect("写初始设置");
         // 改语言（save_language 的读-改-写形态）。
