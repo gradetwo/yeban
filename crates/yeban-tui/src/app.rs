@@ -7697,13 +7697,19 @@ impl App {
                 ));
             }
             Action::ToggleConsoleMaximize => {
-                self.log_line("TUI 无底部控制台最大化；调终端窗口高度即可".to_owned());
+                self.focus = Pane::Inspector;
+                self.log_line("焦点已切换到检查器，Tab 返回其他窗格".to_owned());
             }
             Action::ToggleBrowser => {
-                self.log_line(
-                    "TUI 无统一浏览器（音色/采样/效果链）；采样用 :import-audio，片段池用 :pool"
-                        .to_owned(),
-                );
+                if matches!(self.list_view, Some(ListView::Browser { .. })) {
+                    self.close_list_view();
+                    self.log_line("浏览器已关闭".to_owned());
+                } else {
+                    self.open_browser_view();
+                    if matches!(self.list_view, Some(ListView::Browser { .. })) {
+                        self.view = View::Arrangement;
+                    }
+                }
             }
             Action::TogglePencilTool | Action::SelectTool(_) => {
                 self.log_line(
@@ -7717,7 +7723,8 @@ impl App {
                 );
             }
             Action::FocusSidebarSearch => {
-                self.log_line("TUI 无侧栏搜索框；用 :pool 浏览片段池、:track 管理轨道".to_owned());
+                self.focus = Pane::Tracks;
+                self.log_line("焦点已切换到轨道，使用 j/k 浏览".to_owned());
             }
             // GUI `Z` = 选区撑满视口、`Shift+Z` = 全曲总览（cli.rs 的 ZOOM_*_KEYS）。
             // TUI 的水平缩放模型是 `bar_cols`（每小节列宽 2..=8；越小一屏显示的小节

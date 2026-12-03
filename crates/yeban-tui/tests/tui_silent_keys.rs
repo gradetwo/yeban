@@ -9,7 +9,8 @@
 //! 没有语言开关）；若将来引入 i18n，须先把断言改为按语言上下文取词。
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use yeban_tui::app::App;
+use yeban_tui::app::{App, ListView};
+use yeban_tui::keymap::Pane;
 
 fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
@@ -68,4 +69,33 @@ fn unbound_q_reports_reason_and_does_not_quit() {
         "NORMAL 模式未绑定键 q 必须写明忽略原因；实际 log={:?}",
         app.log
     );
+}
+
+#[test]
+fn browser_shortcut_toggles_the_existing_browser() {
+    let mut app = app_with_demo();
+    let shortcut = KeyEvent::new(
+        KeyCode::Char('B'),
+        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+    );
+    app.handle_key(shortcut);
+    assert!(matches!(app.list_view, Some(ListView::Browser { .. })));
+    assert!(
+        !app.browser_rows().is_empty(),
+        "打开后必须有真实的浏览器内容"
+    );
+    app.handle_key(shortcut);
+    assert!(app.list_view.is_none(), "再次按下必须关闭浏览器");
+}
+
+#[test]
+fn inspector_and_sidebar_shortcuts_move_focus() {
+    let mut app = app_with_demo();
+    app.handle_key(KeyEvent::new(
+        KeyCode::Char('m'),
+        KeyModifiers::CONTROL | KeyModifiers::ALT,
+    ));
+    assert_eq!(app.focus, Pane::Inspector);
+    app.handle_key(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL));
+    assert_eq!(app.focus, Pane::Tracks);
 }
