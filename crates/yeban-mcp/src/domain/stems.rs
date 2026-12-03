@@ -57,6 +57,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::str::FromStr as _;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Map, Value, json};
 use yeban_model::{EntityId, RoutingKind, YebanProjectV1};
@@ -537,6 +538,16 @@ pub struct StemBatch {
     /// "条件键"纪律）。有警告**仍是**一次成功的导出，调用方必须如实显示，
     /// ⛔ 不回滚、⛔ 不说"导出失败"。
     pub durability_warnings: Vec<String>,
+    /// T-FIX-2003176：本批是否被**用户取消**（只可能来自可取消的流式入口；
+    /// CLI / MCP 的非取消入口恒 `false`）。
+    ///
+    /// `true` ⇒ `stems` 里的文件都已完整落盘（原子写，不存在半截文件），
+    /// `missing_track_ids` 点名还没跑的轨；manifest 会写 `cancelled:true` +
+    /// `partial:true` + `missingTracks`，续跑只需补缺失轨，⛔ 不重跑已完成的轨。
+    pub cancelled: bool,
+    /// T-FIX-2003176：取消 / 写失败时**没进本批**的轨身份（工程内确定序）。
+    /// 空 ⇒ 完整批次，manifest 一位都不多（保持既有干净批次逐字不变）。
+    pub missing_track_ids: Vec<EntityId>,
 }
 
 impl StemBatch {
@@ -601,7 +612,7 @@ impl StemBatch {
             "request": self.request.to_value(),
             "stemCount": completed.len(),
             "bytesTotal": completed.iter().map(|row| row.bytes_len).sum::<usize>(),
-            "partial": false,
+            "partial": self.cancelled || !self.missing_track_ids.is_empty(),
             "auditionStateIgnored": true,
             "stemIndexRule": STEM_INDEX_RULE,
             "stemIndexRuleNote": STEM_INDEX_RULE_NOTE,
@@ -616,6 +627,24 @@ impl StemBatch {
         }
         // T-FIX-691：批次级持久化警告槽位 —— 条件键，无警告时一位都不加。
         insert_durability_warnings(&mut value, durability_warnings);
+        // T-FIX-2003176：取消 / 部分成功才写这两个条件键；完整批次逐字不变。
+        if self.cancelled {
+            value["cancelled"] = json!(true);
+        }
+        if !self.missing_track_ids.is_empty() {
+            let missing = self
+                .missing_track_ids
+                .iter()
+                .map(EntityId::to_canonical_string)
+                .collect::<Vec<_>>();
+            value["missingStems"] = json!(missing.len());
+            value["missingTracks"] = json!(missing);
+            value["resumeFrom"] = json!({
+                "outDir": self.request.out_dir.display().to_string(),
+                "trackIds": missing,
+                "action": "resumeMissingStems",
+            });
+        }
         value
     }
 
@@ -698,6 +727,18 @@ impl StemBatch {
         );
         let mut value = Value::Object(map);
         insert_durability_warnings(&mut value, durability_warnings);
+        if self.cancelled {
+            value["cancelled"] = json!(true);
+            value["partial"] = json!(true);
+        }
+        if !self.missing_track_ids.is_empty() {
+            value["missingTracks"] = json!(
+                self.missing_track_ids
+                    .iter()
+                    .map(EntityId::to_canonical_string)
+                    .collect::<Vec<_>>()
+            );
+        }
         value
     }
 
@@ -925,6 +966,7 @@ pub fn export(
         now_ms,
         assets,
         None,
+        None,
         &mut |_| {},
     )
 }
@@ -1003,6 +1045,37 @@ pub fn export_streaming_with_progress(
     assets: &dyn render::AssetStore,
     progress: &mut dyn FnMut(&StemProgress),
 ) -> Result<StemBatch, Fault> {
+    export_streaming_with_progress_cancellable(
+        project,
+        project_path,
+        request,
+        now_ms,
+        assets,
+        None,
+        progress,
+    )
+}
+
+/// T-FIX-2003176：带**取消令牌**的流式落盘。
+///
+/// 取消是协作式的：令牌在基线渲染前/后、每条轨渲染前/写盘前/写盘后检查。
+/// 已完整落盘的轨**保留**（原子写，不存在半截文件），未跑的轨写进
+/// [`StemBatch::missing_track_ids`]；manifest 由调用方补写，带 `cancelled:true`
+/// 与 `missingTracks`，可从断点续跑。⛔ 不删除已完成的文件、⛔ 不把取消伪装成
+/// 写失败。
+///
+/// # Errors
+///
+/// 与 [`export_streaming`] 相同；取消本身**不是**错误。
+pub fn export_streaming_with_progress_cancellable(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    request: &StemRequest,
+    now_ms: u64,
+    assets: &dyn render::AssetStore,
+    cancel: Option<&AtomicBool>,
+    progress: &mut dyn FnMut(&StemProgress),
+) -> Result<StemBatch, Fault> {
     // B6（2026-11-14）：写盘口建目录（[`validate`] 只读不建）。流式路径的
     // 第一笔写发生在本函数内，因此创建也在这里、且在任何渲染之前 ——
     // 目录建不出来就不必先付 `N + 1` 次渲染的代价。
@@ -1014,6 +1087,32 @@ pub fn export_streaming_with_progress(
     enforce_windows_path_limit(&request.out_dir, request)?;
     std::fs::create_dir_all(&request.out_dir)
         .map_err(|error| super::error::from_io("创建分轨输出目录", &error))?;
+    // T-FIX-2003176：取消提前于基线渲染也可受理 —— 目录已建好，manifest 可以
+    // 落一份「零完成、全部缺失」的取消索引，避免用户点了取消却只看到空目录。
+    if cancel.is_some_and(|token| token.load(Ordering::SeqCst)) {
+        let missing = project
+            .tracks
+            .iter()
+            .filter(|(id, _)| **id != project.master_bus_track_id)
+            .filter(|(id, _)| {
+                request
+                    .track_ids
+                    .as_ref()
+                    .is_none_or(|ids| ids.contains(id))
+            })
+            .map(|(id, _)| *id)
+            .collect::<Vec<_>>();
+        return Ok(cancelled_batch(
+            request,
+            Vec::new(),
+            Vec::new(),
+            0,
+            0,
+            project.sample_rate().hz(),
+            missing,
+            Vec::new(),
+        ));
+    }
     export_with_sink(
         project,
         project_path,
@@ -1022,8 +1121,41 @@ pub fn export_streaming_with_progress(
         assets,
         // T-FIX-691：走带持久化读数的入口（旧入口把第 3.5 步的警告静默吞掉）。
         Some(&mut |path, bytes| store::write_project_atomic_with_durability(path, bytes)),
+        cancel,
         progress,
     )
+}
+
+/// T-FIX-2003176：令牌是否已置位（`None` = 不可取消入口）。
+fn is_cancelled(cancel: Option<&AtomicBool>) -> bool {
+    cancel.is_some_and(|token| token.load(Ordering::SeqCst))
+}
+
+/// T-FIX-2003176：构造「用户取消」的批次结果（已完成轨保留，缺失轨点名）。
+#[allow(clippy::too_many_arguments)]
+fn cancelled_batch(
+    request: &StemRequest,
+    stems: Vec<StemRow>,
+    skipped: Vec<SkippedTrack>,
+    renders: usize,
+    basis_frames: u64,
+    sample_rate: u32,
+    missing_track_ids: Vec<EntityId>,
+    durability_warnings: Vec<String>,
+) -> StemBatch {
+    let cancelled = true;
+    StemBatch {
+        request: request.clone(),
+        stems,
+        skipped,
+        renders,
+        basis_frames,
+        sample_rate,
+        streamed: true,
+        durability_warnings,
+        cancelled,
+        missing_track_ids,
+    }
 }
 
 /// [`export`] 与 [`export_streaming`] 的**唯一**实现（差别只在 `sink`）。
@@ -1031,7 +1163,7 @@ pub fn export_streaming_with_progress(
 /// 两个入口共用它，是为了让"选哪些轨、跳哪些轨、文件名怎么排、帧数怎么钉"只有一份
 /// 判据 —— 复制一份迟早会漂移（`export_streaming` 出的字节必须与 `export` 相同，
 /// 那是本文件的硬约束）。
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn export_with_sink(
     project: &YebanProjectV1,
     project_path: &Path,
@@ -1039,6 +1171,7 @@ fn export_with_sink(
     now_ms: u64,
     assets: &dyn render::AssetStore,
     mut sink: StemWriter<'_>,
+    cancel: Option<&AtomicBool>,
     progress: &mut dyn FnMut(&StemProgress),
 ) -> Result<StemBatch, Fault> {
     // T-FIX-1023：outDir 本身先过统一门；下面的每个落点、manifest 也各过一次。
@@ -1223,6 +1356,20 @@ fn export_with_sink(
         .iter()
         .map(|(track_id, _, _, _, _)| *track_id)
         .collect::<Vec<_>>();
+    // T-FIX-2003176：基线渲染期间也可能置位；进入逐轨循环前先收手，
+    // 此时一条文件都还没写，missing = 全部计划轨。
+    if is_cancelled(cancel) {
+        return Ok(cancelled_batch(
+            request,
+            Vec::new(),
+            skipped,
+            1,
+            basis.frames,
+            project.sample_rate().hz(),
+            planned_ids,
+            Vec::new(),
+        ));
+    }
     // 5. 逐轨渲染（`sink` 有值 ⇒ 渲完这条立刻写盘并释放字节）。
     let mut stems = Vec::with_capacity(planned.len());
     // T-FIX-691：流式落盘各文件的持久化警告（`sink` 的 `Durability` 读数），
@@ -1239,6 +1386,19 @@ fn export_with_sink(
         current: None,
     });
     for (position, (track_id, name, file_name, path, kind)) in planned.into_iter().enumerate() {
+        // 渲染前：取消立即收手，当前轨及其后全部记 missing。
+        if is_cancelled(cancel) {
+            return Ok(cancelled_batch(
+                request,
+                stems,
+                skipped,
+                renders,
+                basis.frames,
+                project.sample_rate().hz(),
+                planned_ids[position..].to_vec(),
+                durability_warnings,
+            ));
+        }
         let mut stem_project = project_without_audition(project);
         match &kind {
             StemKind::Source => {
@@ -1303,6 +1463,19 @@ fn export_with_sink(
         let stem_request = stem_render_request(&stem_project, Some(basis.frames), Some(path));
         let artifact = render::build(&stem_project, project_path, &stem_request, now_ms, assets)?;
         renders = renders.saturating_add(1);
+        // 写盘前：若渲染期间点了取消，当前轨的字节一个都不落盘。
+        if is_cancelled(cancel) {
+            return Ok(cancelled_batch(
+                request,
+                stems,
+                skipped,
+                renders,
+                basis.frames,
+                project.sample_rate().hz(),
+                planned_ids[position..].to_vec(),
+                durability_warnings,
+            ));
+        }
         let source = project
             .tracks
             .get(&track_id)
@@ -1334,6 +1507,19 @@ fn export_with_sink(
                 }
                 Err(fault) => {
                     let remaining = planned_ids[position..].to_vec();
+                    // T-FIX-2003176：部分成功语义必须落进 manifest —— 已完成的
+                    // stem 保留，缺失轨点名，续跑无需重渲已完成轨。manifest 自身
+                    // 写失败不覆盖原始写盘错误（原 Fault 仍是主回执）。
+                    write_partial_manifest_on_write_failure(
+                        request,
+                        &stems,
+                        &skipped,
+                        renders,
+                        basis.frames,
+                        project.sample_rate().hz(),
+                        &remaining,
+                        &durability_warnings,
+                    );
                     return Err(write_failed(
                         request,
                         &stems,
@@ -1361,6 +1547,12 @@ fn export_with_sink(
     }
     // ⛔ 不做隐式 ` (1)` 去重：文件名前缀的序号在**全部**非 master 轨上唯一，
     //    两条不同轨不可能撞同一个落点（清洗只改字符、不改序号）。
+    let cancelled = is_cancelled(cancel) && stems.len() < total;
+    let missing_track_ids = if cancelled {
+        planned_ids.into_iter().skip(stems.len()).collect()
+    } else {
+        Vec::new()
+    };
     Ok(StemBatch {
         request: request.clone(),
         stems,
@@ -1370,6 +1562,8 @@ fn export_with_sink(
         sample_rate: project.sample_rate().hz(),
         streamed: sink.is_some(),
         durability_warnings,
+        cancelled,
+        missing_track_ids,
     })
 }
 
@@ -1565,6 +1759,16 @@ pub fn write(batch: &StemBatch) -> Result<Value, Fault> {
                     .iter()
                     .map(|row| row.track_id)
                     .collect::<Vec<_>>();
+                write_partial_manifest_on_write_failure(
+                    &batch.request,
+                    &batch.stems[..position],
+                    &batch.skipped,
+                    batch.renders,
+                    batch.basis_frames,
+                    batch.sample_rate,
+                    &remaining,
+                    &warnings,
+                );
                 return Err(write_failed(
                     &batch.request,
                     &batch.stems[..position],
@@ -1584,6 +1788,63 @@ pub fn write(batch: &StemBatch) -> Result<Value, Fault> {
         push_durability_warning(&mut warnings, warning);
     }
     Ok(batch.response_data(&batch.stems, &warnings))
+}
+
+/// T-FIX-2003176：写盘失败时尽力写一份**部分成功 manifest**。
+///
+/// D5 的真意是"前 k−1 条保留"：既然如此，就必须留下可恢复索引，否则进程退出后
+/// 只剩一堆无 manifest 的 wav，调用方无法知道缺哪条。这里在返回 `write_failed`
+/// **之前**写 manifest：`partial:true` + `missingTracks` + `resumeFrom`，已完成轨
+/// 带 `sha256/bytes/frames` 可供断点核对。
+///
+/// ⚠ 这是 best-effort：磁盘满 / 目标被占时 manifest 也可能写不成，此时原样返回
+/// 写盘错误（manifest 自身失败 ⛔ 不覆盖、不降级原始 `Fault`）。
+#[allow(clippy::too_many_arguments)]
+fn write_partial_manifest_on_write_failure(
+    request: &StemRequest,
+    completed: &[StemRow],
+    skipped: &[SkippedTrack],
+    renders: usize,
+    basis_frames: u64,
+    sample_rate: u32,
+    remaining: &[EntityId],
+    durability_warnings: &[String],
+) {
+    let missing = remaining
+        .iter()
+        .map(EntityId::to_canonical_string)
+        .collect::<Vec<_>>();
+    let mut value = json!({
+        "format": STEMS_MANIFEST_FORMAT,
+        "version": STEMS_MANIFEST_VERSION,
+        "outputDir": request.out_dir.display().to_string(),
+        "manifestFileName": STEMS_MANIFEST_FILE_NAME,
+        "request": request.to_value(),
+        "stemCount": completed.len(),
+        "bytesTotal": completed.iter().map(|row| row.bytes_len).sum::<usize>(),
+        // 与 `StemBatch::manifest_value` 同一口径：写失败也是部分批次。
+        "partial": true,
+        "auditionStateIgnored": true,
+        "stemsBasis": stems_basis_value(renders, basis_frames, sample_rate),
+        "stems": completed.iter().map(StemRow::to_value).collect::<Vec<_>>(),
+        "skippedTracks": skipped.iter().map(SkippedTrack::to_value).collect::<Vec<_>>(),
+        "missingStems": missing.len(),
+        "missingTracks": missing,
+        "resumeFrom": {
+            "outDir": request.out_dir.display().to_string(),
+            "trackIds": missing,
+            "action": "resumeMissingStems",
+        },
+    });
+    insert_durability_warnings(&mut value, durability_warnings);
+    let Ok(mut text) = serde_json::to_string_pretty(&value) else {
+        return;
+    };
+    text.push('\n');
+    let _ = store::write_project_atomic(
+        &request.out_dir.join(STEMS_MANIFEST_FILE_NAME),
+        text.as_bytes(),
+    );
 }
 
 /// 把落盘失败包成 D5 形状的部分成功回执。
@@ -2036,6 +2297,8 @@ mod tests {
             sample_rate: 48_000,
             streamed: false,
             durability_warnings: Vec::new(),
+            cancelled: false,
+            missing_track_ids: Vec::new(),
         };
         let value = batch.manifest_value(&batch.stems, &[]);
         assert_eq!(value["format"], json!(STEMS_MANIFEST_FORMAT));
@@ -2104,6 +2367,8 @@ mod tests {
             sample_rate: 48_000,
             streamed: false,
             durability_warnings: Vec::new(),
+            cancelled: false,
+            missing_track_ids: Vec::new(),
         };
         let fault = write_manifest(&batch).expect_err("manifest 落点是目录 ⇒ 必须失败");
         match fault {
@@ -2284,6 +2549,8 @@ mod tests {
             sample_rate: 48_000,
             streamed: false,
             durability_warnings: Vec::new(),
+            cancelled: false,
+            missing_track_ids: Vec::new(),
         };
         let fault = write_manifest(&batch).expect_err("manifest 落点是目录 ⇒ 必须失败");
         match fault {
@@ -2338,6 +2605,8 @@ mod tests {
             durability_warnings: vec![
                 "文件已替换，但目录项未确认持久化（刷目录 `/tmp/stems-out` 失败: 注入）".to_owned(),
             ],
+            cancelled: false,
+            missing_track_ids: Vec::new(),
         };
         let response = batch.response_data(&batch.stems, &batch.durability_warnings);
         assert_eq!(
@@ -2402,6 +2671,8 @@ mod tests {
             sample_rate: 48_000,
             streamed: false,
             durability_warnings: Vec::new(),
+            cancelled: false,
+            missing_track_ids: Vec::new(),
         };
         store::DIR_SYNC_INJECTION.with(|cell| cell.set(true));
         let outcome = write_manifest_with_durability(&batch, &[]);
@@ -2510,6 +2781,76 @@ mod tests {
             .validate()
             .unwrap_or_else(|error| panic!("分轨夹具必须合法: {error}"));
         project
+    }
+
+    /// T-FIX-2003176：取消令牌在逐轨循环里生效 —— 已完成轨保留、缺失轨点名，
+    /// manifest 写 `partial/cancelled/missingTracks/resumeFrom`。
+    #[cfg(unix)]
+    #[test]
+    fn cancellable_streaming_stops_after_first_stem_and_leaves_resumable_manifest() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use yeban_model::ids::AssetHash;
+
+        let dir = std::env::temp_dir().join(format!("yeban-stems-cancel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let out_dir = dir.join("stems");
+        std::fs::create_dir_all(&out_dir).expect("建分轨目录");
+        let project_path = dir.join("demo.yebanproject");
+        let project = three_track_project_for_durability();
+        let request = StemRequest {
+            out_dir: out_dir.clone(),
+            track_ids: None,
+        };
+        let assets: std::collections::BTreeMap<AssetHash, Vec<u8>> =
+            std::collections::BTreeMap::new();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let token = Arc::clone(&cancel);
+
+        let batch = export_streaming_with_progress_cancellable(
+            &project,
+            &project_path,
+            &request,
+            1_700_000_000_000,
+            &assets,
+            Some(token.as_ref()),
+            &mut |sample: &StemProgress| {
+                // 第一条写完立刻按停止：下一轮渲染前必被检查点拦下。
+                if sample.done >= 1 {
+                    token.store(true, Ordering::SeqCst);
+                }
+            },
+        )
+        .expect("取消不是错误");
+
+        assert!(batch.cancelled, "批次必须标 cancelled");
+        assert_eq!(batch.stems.len(), 1, "已完成的第一条必须保留");
+        assert_eq!(batch.missing_track_ids.len(), 2, "剩下两条必须点名");
+        for row in &batch.stems {
+            assert!(
+                row.path.exists(),
+                "已完成的 stem 必须完整在盘: {}",
+                row.path.display()
+            );
+        }
+        // 域入口把 manifest 留给调用方（CLI/GUI 都紧跟着写）；这里照同一顺序补写。
+        let manifest_path = write_manifest(&batch).expect("取消也要写 manifest");
+        let manifest_text = std::fs::read_to_string(manifest_path).expect("取消也要写 manifest");
+        let manifest: Value = serde_json::from_str(&manifest_text).expect("manifest 是 JSON");
+        assert_eq!(manifest["cancelled"], json!(true));
+        assert_eq!(manifest["partial"], json!(true));
+        assert_eq!(manifest["stemCount"], json!(1));
+        assert_eq!(manifest["missingStems"], json!(2));
+        assert_eq!(
+            manifest["resumeFrom"]["action"],
+            json!("resumeMissingStems")
+        );
+        assert_eq!(
+            manifest["missingTracks"].as_array().map(Vec::len),
+            Some(2),
+            "manifest 必须点名缺失轨: {manifest}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// 判据（T-FIX-691）：流式落盘时目录刷盘失败 ⇒ 三条分轨仍成功落盘，但批次必须

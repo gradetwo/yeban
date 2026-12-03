@@ -755,6 +755,9 @@ export component TransportHeaderBar inherits Rectangle {
     callback open-export-wav();
     callback export-midi();
     callback export-stems();
+    // ⭐ T-FIX-2003176：导出中同一按钮切 STOP；未在途时像素/文案与改动前一致。
+    callback cancel-stems-export();
+    in-out property <bool> export-stems-exporting: false;
 
     height: 48px;
     // 二期质感: 栏体走 §10 面板刷 (flat = Theme.header-bg 本身)。
@@ -1769,11 +1772,12 @@ export component TransportHeaderBar inherits Rectangle {
                 border-color: Tokens.line;
                 accessible-role: button;
                 accessible-id: "workspace-export-stems-button";
-                accessible-label: @tr("导出分轨 (Stems)...");
-                accessible-action-default => { root.export-stems(); }
-                Text { text: "STEM"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
-                export_stems_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.export-stems(); } }
-                TooltipBubble { text: @tr("导出分轨 (Stems)..."); is-visible: export_stems_touch.has-hover; }
+                // ⭐ T-FIX-2003176：导出中同一按钮变成 STOP（不新增 id，默认态不变）。
+                accessible-label: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)...");
+                accessible-action-default => { if (root.export-stems-exporting) { root.cancel-stems-export(); } else { root.export-stems(); } }
+                Text { text: root.export-stems-exporting ? "STOP" : "STEM"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
+                export_stems_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { if (root.export-stems-exporting) { root.cancel-stems-export(); } else { root.export-stems(); } } }
+                TooltipBubble { text: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); is-visible: export_stems_touch.has-hover; }
             }
             // T-FIX-1158：主工作区默认面的「打开工程」入口（常显，不随 `overflow`
             // 离场）。旧入口住在 `MixerConsole`，而 `ConsoleTabs` 仍是 `if false`；

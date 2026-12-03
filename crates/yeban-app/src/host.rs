@@ -20548,6 +20548,91 @@ pub fn stems_progress_text(
     }
 }
 
+/// T-FIX-2003176：分轨导出在途时再次触发的拒绝文案（九语闭集）。
+pub fn stems_export_in_progress_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "分轨导出正在进行中，请等这次完成或先取消。",
+        EnUs => "A stem export is already in progress. Wait for it to finish or cancel it first.",
+        FrFr => "Un export de stems est déjà en cours. Attendez la fin ou annulez-le d'abord.",
+        EsEs => {
+            "Ya hay una exportación de stems en curso. Espera a que termine o cancélala primero."
+        }
+        PtBr => "Já existe uma exportação de stems em andamento. Aguarde ou cancele primeiro.",
+        JaJp => "ステム書き出しは実行中です。完了を待つか、先にキャンセルしてください。",
+        KoKr => "스템 내보내기가 이미 진행 중입니다. 완료될 때까지 기다리거나 먼저 취소하세요.",
+        RuRu => "Экспорт стемов уже выполняется. Дождитесь завершения или сначала отмените его.",
+        DeDe => "Ein Stem-Export läuft bereits. Warte auf das Ende oder brich ihn zuerst ab.",
+    }
+}
+
+/// T-FIX-2003176：用户按下停止后的中性在途文案（九语闭集）。
+///
+/// 只表示"请求已受理、正在停"，⛔ 不谎称已完成；终局由 `stems_export_receipt_fields`
+/// 写 `outcome=cancelled`。
+pub fn stems_cancel_requested_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "正在取消分轨导出…（已完成的文件会保留）",
+        EnUs => "Cancelling stem export… (finished stems will be kept)",
+        FrFr => "Annulation de l'export des stems… (les stems terminés seront conservés)",
+        EsEs => "Cancelando la exportación de stems… (los stems terminados se conservarán)",
+        PtBr => "Cancelando a exportação de stems… (os stems concluídos serão mantidos)",
+        JaJp => "ステム書き出しをキャンセル中…（完了済みのファイルは保持されます）",
+        KoKr => "스템 내보내기를 취소하는 중… (완료된 파일은 유지됩니다)",
+        RuRu => "Отмена экспорта стемов… (завершённые стемы сохранятся)",
+        DeDe => "Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)",
+    }
+}
+
+/// T-FIX-2003176：无在途批次时按停止的提示（九语闭集）。
+pub fn stems_not_in_progress_message(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "分轨导出已经结束，没有可取消的任务。",
+        EnUs => "The stem export has already ended; there is nothing to cancel.",
+        FrFr => "L'export des stems est déjà terminé ; rien à annuler.",
+        EsEs => "La exportación de stems ya terminó; no hay nada que cancelar.",
+        PtBr => "A exportação de stems já terminou; não há nada para cancelar.",
+        JaJp => "ステム書き出しはすでに終了しています。キャンセルする処理はありません。",
+        KoKr => "스템 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다.",
+        RuRu => "Экспорт стемов уже завершён; отменять нечего.",
+        DeDe => "Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.",
+    }
+}
+
+/// T-FIX-2003176：取消终局的人话行（九语闭集，动态拼数）。
+pub fn stems_cancelled_message(
+    lang: crate::cli::Language,
+    completed: usize,
+    missing: usize,
+    dir: &std::path::Path,
+) -> String {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    let d = dir.display();
+    match lang {
+        ZhCn => format!("分轨导出已取消 · 已完成 {completed} 条，缺少 {missing} 条 · {d}"),
+        EnUs => format!("Stem export cancelled · {completed} completed, {missing} missing · {d}"),
+        FrFr => {
+            format!("Export des stems annulé · {completed} terminés, {missing} manquants · {d}")
+        }
+        EsEs => format!(
+            "Exportación de stems cancelada · {completed} completados, {missing} faltantes · {d}"
+        ),
+        PtBr => format!(
+            "Exportação de stems cancelada · {completed} concluídos, {missing} ausentes · {d}"
+        ),
+        JaJp => format!(
+            "ステム書き出しをキャンセルしました · 完了 {completed} 件、未完了 {missing} 件 · {d}"
+        ),
+        KoKr => {
+            format!("스템 내보내기가 취소되었습니다 · 완료 {completed}개, 누락 {missing}개 · {d}")
+        }
+        RuRu => format!("Экспорт стемов отменён · готово {completed}, отсутствует {missing} · {d}"),
+        DeDe => format!("Stem-Export abgebrochen · {completed} fertig, {missing} fehlend · {d}"),
+    }
+}
+
 // ---------------------------------------------------------- T-FIX-1163：WAV 在途状态
 //
 // 与分轨导出对齐：worker 渲染 25–30 秒期间，UI 线程必须有常驻可见的在途读数，
@@ -21215,7 +21300,11 @@ fn stems_export_receipt_fields(
     dir: &std::path::Path,
 ) -> Vec<String> {
     let mut fields = vec![
-        "outcome=ok".to_owned(),
+        if report.cancelled {
+            "outcome=cancelled".to_owned()
+        } else {
+            "outcome=ok".to_owned()
+        },
         format!("dir={}", dir.display()),
         format!("stems={}", report.stems.len()),
         format!("skipped={}", report.skipped.len()),
@@ -21233,6 +21322,9 @@ fn stems_export_receipt_fields(
         report.stems.iter().map(|stem| stem.file_name.as_str()),
     ) {
         fields.push(format!("stem_index_gaps={gaps}"));
+    }
+    if report.cancelled || !report.missing_tracks.is_empty() {
+        fields.push(format!("missing={}", report.missing_tracks.len()));
     }
     if !report.durability_warnings.is_empty() {
         fields.push(format!(
@@ -21881,6 +21973,25 @@ pub fn cancel_and_wait_wav_export() {
     let _ = cancel_wav_export();
     let _ = wait_for_pending_export();
 }
+/// ⭐ T-FIX-2003176：分轨导出**在途**标志（单飞）。
+///
+/// 唯一置位点 = `export-stems` 臂 spawn 前 `compare_exchange`；唯一清零点 =
+/// worker 终局回写（完成 / 取消 / 失败）以及退出兜底。第二次触发在置位失败时
+/// 直接被拒（`stems-export-in-progress`），⛔ 不会两个 worker 并发写同一 `out_dir`。
+static STEMS_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// ⭐ T-FIX-2003176：在途分轨导出的取消令牌。与在途标志分开：
+/// 在途标志回答"能不能再点"，令牌回答"当前这一批要不要停"。
+static STEMS_EXPORT_CANCEL: std::sync::Mutex<
+    Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+> = std::sync::Mutex::new(None);
+
+/// ⭐ T-FIX-2003176：分轨导出专用 worker 句柄。⛔ 不与 WAV 共用一个槽：
+/// `PENDING_EXPORT_WORKER` 只留一个位置，并发导出时会被互相覆盖，退出时
+/// 无法确定 join 的是哪一批。这里单独存，取消/退出都能精确等到本批 worker。
+static STEMS_EXPORT_WORKER: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
+    std::sync::Mutex::new(None);
 
 /// WAV 导出是否正在进行（判据用：终局后必须是 `false`，否则第二次点击会被拒绝）。
 #[must_use]
@@ -21891,11 +22002,67 @@ pub fn wav_export_in_flight() -> bool {
 /// join 最近一次 `export-wav` 的工作线程；返回 `true` = 这一次确实等到一个刚结束的导出。
 /// 判据用它在 `drain_event_loop` 之前建立"回写闭包已入队"的 happens-before。
 pub fn wait_for_pending_export() -> bool {
-    let handle = PENDING_EXPORT_WORKER
+    let wav = PENDING_EXPORT_WORKER
         .lock()
         .ok()
         .and_then(|mut worker| worker.take());
-    handle.is_some_and(|handle| handle.join().is_ok())
+    let stems = STEMS_EXPORT_WORKER
+        .lock()
+        .ok()
+        .and_then(|mut worker| worker.take());
+    let mut joined = false;
+    if let Some(handle) = wav {
+        joined = handle.join().is_ok();
+    }
+    if let Some(handle) = stems {
+        joined = handle.join().is_ok() || joined;
+    }
+    joined
+}
+
+/// T-FIX-2003176：分轨导出是否在途（判据 / 单飞检查）。
+#[must_use]
+pub fn stems_export_in_flight() -> bool {
+    STEMS_EXPORT_IN_FLIGHT.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// 同步刷新顶栏分轨按钮的"导出中"态（STOP / 取消）。
+fn set_export_stems_exporting(ui: &MainWindow, exporting: bool) {
+    ui.set_export_stems_exporting(exporting);
+}
+
+/// 只置取消令牌，不 join；返回 `true` = 当前确有在途批次受理了取消。
+///
+/// 取消不是错误：worker 会在下一个检查点停下，保留已完整落盘的 stem，
+/// manifest 写 `cancelled:true` + `missingTracks`。
+pub fn cancel_stems_export() -> bool {
+    if !stems_export_in_flight() {
+        return false;
+    }
+    if let Ok(slot) = STEMS_EXPORT_CANCEL.lock()
+        && let Some(token) = slot.as_ref()
+    {
+        token.store(true, std::sync::atomic::Ordering::SeqCst);
+        return true;
+    }
+    false
+}
+
+/// 退出 / 取消入口：置令牌后 join 本批 worker，并兜底清在途标志与令牌。
+///
+/// 返回 `true` = 这次确实取消或等到一个刚结束的分轨 worker。
+pub fn cancel_and_wait_stems_export() -> bool {
+    let cancelled = cancel_stems_export();
+    let handle = STEMS_EXPORT_WORKER
+        .lock()
+        .ok()
+        .and_then(|mut worker| worker.take());
+    let joined = handle.is_some_and(|handle| handle.join().is_ok());
+    STEMS_EXPORT_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+    if let Ok(mut slot) = STEMS_EXPORT_CANCEL.lock() {
+        *slot = None;
+    }
+    cancelled || joined
 }
 
 /// ⭐ T-FIX-2004540：后台 `load-sfz` 工作线程的跨线程结果载荷。
@@ -40161,6 +40328,8 @@ mod tests {
             audio_clips_skipped: 0,
             manifest_path: std::path::PathBuf::from("/tmp/stems-out/stems-manifest.json"),
             durability_warnings: Vec::new(),
+            cancelled: false,
+            missing_tracks: Vec::new(),
         };
         assert_eq!(
             super::stems_export_receipt_fields(&report, std::path::Path::new("/tmp/stems-out")),
@@ -40198,6 +40367,8 @@ mod tests {
             audio_clips_skipped: 0,
             manifest_path: std::path::PathBuf::from("/tmp/stems-out/stems-manifest.json"),
             durability_warnings: vec![first.to_owned(), second.to_owned()],
+            cancelled: false,
+            missing_tracks: Vec::new(),
         };
         let fields =
             super::stems_export_receipt_fields(&report, std::path::Path::new("/tmp/stems-out"));
@@ -40218,6 +40389,55 @@ mod tests {
         assert!(
             !fields[10].contains("/tmp/other"),
             "第二条警告不得进人话行: {fields:?}"
+        );
+    }
+
+    /// T-FIX-2003176：取消终局回执 —— `outcome=cancelled`、`missing=` 与已完成条数
+    /// 如实分开；完成路径（cancelled=false、missing 空）逐字仍是 9 条。
+    #[test]
+    fn stems_export_receipt_fields_mark_cancelled_and_missing() {
+        let report = crate::export_stems::ExportStemsReport {
+            dir: std::path::PathBuf::from("/tmp/stems-out"),
+            stems: Vec::new(),
+            skipped: Vec::new(),
+            bytes_total: 0,
+            renders: 1,
+            basis_frames: 48_000,
+            sample_rate: 48_000,
+            audio_clips_rendered: 0,
+            audio_clips_skipped: 0,
+            manifest_path: std::path::PathBuf::from("/tmp/stems-out/stems-manifest.json"),
+            durability_warnings: Vec::new(),
+            cancelled: true,
+            missing_tracks: vec!["01J8ZR00000000000000000002".to_owned()],
+        };
+        let fields =
+            super::stems_export_receipt_fields(&report, std::path::Path::new("/tmp/stems-out"));
+        assert_eq!(fields[0], "outcome=cancelled", "取消不是 ok: {fields:?}");
+        assert!(fields.contains(&"missing=1".to_owned()), "{fields:?}");
+        assert!(
+            fields.iter().all(|field| !field.starts_with("partial=")),
+            "取消走 cancelled，不复用 partial: {fields:?}"
+        );
+    }
+
+    /// T-FIX-2003176：取消三句文案九语闭集齐全（每种语言都有非空且互不相同的
+    /// 中文/英文/日文等原文；空串意味着某语言漏写）。
+    #[test]
+    fn stems_cancel_copy_covers_all_nine_languages() {
+        use crate::cli::Language;
+        for lang in Language::ALL {
+            let requested = super::stems_cancel_requested_message(lang);
+            let ended = super::stems_not_in_progress_message(lang);
+            let in_progress = super::stems_export_in_progress_message(lang);
+            assert!(!requested.trim().is_empty(), "在途取消文案为空: {lang:?}");
+            assert!(!ended.trim().is_empty(), "已结束文案为空: {lang:?}");
+            assert!(!in_progress.trim().is_empty(), "在途拒绝文案为空: {lang:?}");
+        }
+        assert_ne!(
+            super::stems_cancel_requested_message(Language::ZhCn),
+            super::stems_cancel_requested_message(Language::EnUs),
+            "中英文案不得是同一份"
         );
     }
 
@@ -46193,6 +46413,43 @@ pub fn wire_aether_actions(
                         //   与 CLI（`cli.rs` 的 `&loaded.archive.assets`）和 TUI
                         //   （`yeban-tui` 的 `archive.assets.clone()`）同口径。⛔ 不写死空池。
                         let assets = port.assets();
+                        // ⭐ T-FIX-2003176：单飞。第二次触发在 spawn 前被拒，
+                        // ⛔ 不会两个 worker 并发写同一 `out_dir`（预检只查"已存在"，
+                        // 挡不住两个批次同时通过）。
+                        if STEMS_EXPORT_IN_FLIGHT
+                            .compare_exchange(
+                                false,
+                                true,
+                                std::sync::atomic::Ordering::SeqCst,
+                                std::sync::atomic::Ordering::SeqCst,
+                            )
+                            .is_err()
+                        {
+                            report_module_failure(
+                                &ui,
+                                "export-stems",
+                                "stems-export-in-progress",
+                                stems_export_in_progress_message(lang),
+                                None,
+                            );
+                            return;
+                        }
+                        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                        if let Ok(mut slot) = STEMS_EXPORT_CANCEL.lock() {
+                            *slot = Some(std::sync::Arc::clone(&cancel));
+                        } else {
+                            STEMS_EXPORT_IN_FLIGHT
+                                .store(false, std::sync::atomic::Ordering::SeqCst);
+                            report_module_failure(
+                                &ui,
+                                "export-stems",
+                                "stems-export-cancel-slot-failed",
+                                stems_render_failure_message(lang),
+                                None,
+                            );
+                            return;
+                        }
+                        set_export_stems_exporting(&ui, true);
                         let worker = w.clone();
                         let weak_progress = w.clone();
                         let out_for_msg = out_dir.clone();
@@ -46200,6 +46457,9 @@ pub fn wire_aether_actions(
                         // 工作线程返回之前不能静默。总数要等后端分类完成才知道，起始
                         // 采样只有"正在导出分轨…"；第一条回调采样起带 `done/total`。
                         report_stems_progress(&ui, stems_progress_start_message(lang), 0, 0);
+                        let cancel_worker = std::sync::Arc::clone(&cancel);
+                        let cancel_cleanup = std::sync::Arc::clone(&cancel);
+                        let cancel_fallback = std::sync::Arc::clone(&cancel);
                         let export_worker = std::thread::spawn(move || {
                             let mut progress = |sample: &yeban_mcp::domain::stems::StemProgress| {
                                 let text = stems_progress_text(
@@ -46214,54 +46474,107 @@ pub fn wire_aether_actions(
                                     report_stems_progress(&ui, &text, done, total);
                                 });
                             };
-                            let result = crate::export_stems::export_stems_with_progress(
-                                &project,
-                                &project_path,
-                                &out_dir,
-                                None,
-                                &assets,
-                                &mut progress,
-                            );
-                            let _ = worker.upgrade_in_event_loop(move |ui| match result {
-                                Ok(report) => {
-                                    // ⭐ T-FIX-936：成功终局进常驻回执面（与 export-wav
-                                    // 同一条 `apply_module_receipt` 口径：结构化回执 ＋
-                                    // 人话回执行），再补一条带输出目录的提示条
-                                    // （`report_export_success`，T-FIX-57）。⛔ 不再只留
-                                    // 一条 4 秒就收走的 toast。T-FIX-418 的文案判定仍在
-                                    // `export_stems::toast_message` 里，这里只拼、不再判。
-                                    // ⭐ T-FIX-990：回执字段走纯函数（`stems_export_receipt_fields`）：
-                                    // `durability_warnings={n}` 计数既有，有警告时再多一条
-                                    // `durability_warning="…"`（首条原文），人话行与 toast
-                                    // 读同一份首条，⛔ 不静默。
-                                    let fields = stems_export_receipt_fields(&report, &out_for_msg);
-                                    apply_module_receipt(
-                                        &ui,
-                                        &module_receipt("export-stems", &fields),
-                                        true,
-                                    );
-                                    report_export_success(
-                                        &ui,
-                                        &crate::export_stems::toast_message(&report, &out_for_msg),
-                                    );
+                            // ⭐ T-FIX-2003176：GUI 走可取消入口；取消只保留已完整
+                            // 落盘的 stem，manifest 写 `cancelled` + `missingTracks`。
+                            let result =
+                                crate::export_stems::export_stems_with_progress_cancellable(
+                                    &project,
+                                    &project_path,
+                                    &out_dir,
+                                    None,
+                                    &assets,
+                                    Some(cancel_worker),
+                                    &mut progress,
+                                );
+                            let upgrade = worker.upgrade_in_event_loop(move |ui| {
+                                match result {
+                                    Ok(report) => {
+                                        // ⭐ T-FIX-936：终局进常驻回执面（与 export-wav
+                                        // 同一条 `apply_module_receipt` 口径：结构化回执 ＋
+                                        // 人话回执行），再补一条带输出目录的提示条。
+                                        // ⭐ T-FIX-2003176：取消不是错误 —— 回执写
+                                        // `outcome=cancelled`、`missing={n}`，人话行点名
+                                        // 已完成/缺少条数；完成路径逐字不变。
+                                        let fields =
+                                            stems_export_receipt_fields(&report, &out_for_msg);
+                                        apply_module_receipt(
+                                            &ui,
+                                            &module_receipt("export-stems", &fields),
+                                            true,
+                                        );
+                                        if report.cancelled {
+                                            ui.set_toast_message(
+                                                stems_cancelled_message(
+                                                    lang,
+                                                    report.stems.len(),
+                                                    report.missing_tracks.len(),
+                                                    &out_for_msg,
+                                                )
+                                                .into(),
+                                            );
+                                        } else {
+                                            report_export_success(
+                                                &ui,
+                                                &crate::export_stems::toast_message(
+                                                    &report,
+                                                    &out_for_msg,
+                                                ),
+                                            );
+                                        }
+                                    }
+                                    Err(err) => {
+                                        let human = stems_render_failure_message(lang);
+                                        report_module_failure(
+                                            &ui,
+                                            "export-stems",
+                                            "stems-render-failed",
+                                            human,
+                                            Some(&err.to_string()),
+                                        );
+                                    }
                                 }
-                                Err(err) => {
-                                    let human = stems_render_failure_message(lang);
-                                    report_module_failure(
-                                        &ui,
-                                        "export-stems",
-                                        "stems-render-failed",
-                                        human,
-                                        Some(&err.to_string()),
-                                    );
+                                // 终局（完成 / 取消 / 失败）统一清 UI 态、在途标志
+                                // 与令牌 —— 下一批才能被受理。
+                                set_export_stems_exporting(&ui, false);
+                                STEMS_EXPORT_IN_FLIGHT
+                                    .store(false, std::sync::atomic::Ordering::SeqCst);
+                                if let Ok(mut slot) = STEMS_EXPORT_CANCEL.lock()
+                                    && slot.as_ref().is_some_and(|token| {
+                                        std::sync::Arc::ptr_eq(token, &cancel_cleanup)
+                                    })
+                                {
+                                    *slot = None;
                                 }
                             });
+                            if upgrade.is_err() {
+                                // 窗口已没了：UI 写得再准也没人看，但标志必须清，
+                                // ⛔ 不能让下一次导出永远被"在途"挡住。
+                                STEMS_EXPORT_IN_FLIGHT
+                                    .store(false, std::sync::atomic::Ordering::SeqCst);
+                                if let Ok(mut slot) = STEMS_EXPORT_CANCEL.lock()
+                                    && slot.as_ref().is_some_and(|token| {
+                                        std::sync::Arc::ptr_eq(token, &cancel_fallback)
+                                    })
+                                {
+                                    *slot = None;
+                                }
+                            }
                         });
-                        // ⭐ T-FIX-936：存句柄供 `wait_for_pending_export` 做确定性
-                        // 等待（与 export-wav 的 T-FIX-469 同一手法；并发导出时后者
-                        // 覆盖前者，⛔ 不改变导出行为）。
-                        if let Ok(mut pending) = PENDING_EXPORT_WORKER.lock() {
+                        // ⭐ T-FIX-2003176：存专用槽供取消/退出精确 join；同时保留
+                        // `PENDING_EXPORT_WORKER` 不存 stems，避免与 WAV 互相覆盖。
+                        if let Ok(mut pending) = STEMS_EXPORT_WORKER.lock() {
                             *pending = Some(export_worker);
+                        }
+                    }
+                    // ⭐ T-FIX-2003176：顶栏分轨按钮在导出中切到 STOP，走这里。
+                    // 在途受理 ⇒ 只置令牌并写中性"正在取消"；无在途 ⇒ 清态并说明已结束。
+                    "cancel-stems-export" => {
+                        let lang = current_language();
+                        if cancel_stems_export() {
+                            report_stems_progress(&ui, stems_cancel_requested_message(lang), 0, 0);
+                        } else {
+                            set_export_stems_exporting(&ui, false);
+                            update_toast(&ui, stems_not_in_progress_message(lang));
                         }
                     }
                     // ⭐ 菜单「退出 Yeban」：先藏窗口再退事件循环。
@@ -46280,7 +46593,10 @@ pub fn wire_aether_actions(
                             ui.set_quit_confirm_open(true);
                         } else {
                             // T-FIX-2003175：退出前取消并等待 WAV worker；join 返回后它不会再写盘。
-                            cancel_and_wait_wav_export();
+                            cancel_and_wait_wav_export(); // ⭐ T-FIX-2003176：退出前先取消并 join 分轨 worker，
+                            // ⛔ 不把半批留成"没有终局回执"的孤儿。
+                            let _ = cancel_and_wait_stems_export();
+                            set_export_stems_exporting(&ui, false);
                             // `hide()` 返回 `Result`：退出路径上藏不住窗口不算致命，
                             // 但也不能 `.unwrap()`（窗口已被系统收走时会 panic）。
                             let _ = ui.window().hide();
@@ -49672,7 +49988,9 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
     // 真正退出：沿用 app-quit 的唯一出口（hide + quit_event_loop）。
     let quit_now = move || {
         // T-FIX-2003175：所有「真正退出」出口都先取消并等待 WAV worker。
-        cancel_and_wait_wav_export();
+        cancel_and_wait_wav_export(); // ⭐ T-FIX-2003176：三选退出与窗口关闭也必须先取消并 join 分轨 worker；
+        // 三选分支只调这个闭包，不另写第二份退出序列。
+        let _ = cancel_and_wait_stems_export();
         let _ = slint::quit_event_loop();
     };
 

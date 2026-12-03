@@ -516,8 +516,20 @@ fn the_second_stem_failing_reports_what_is_already_on_disk() {
     // 已写的那条**保留不删**（删用户盘上的文件比留一个如实的清单危险）。
     assert_eq!(
         entries(&out_dir),
-        vec!["0001.Lead.wav".to_owned()],
-        "只许留下已成功的第 1 条, 不许有临时残留"
+        vec!["0001.Lead.wav".to_owned(), "stems-manifest.json".to_owned()],
+        "只许留下已成功的第 1 条 + 一份可恢复 manifest, 不许有临时残留"
+    );
+    // T-FIX-2003176：部分成功必须留下可恢复索引，⛔ 不是只有一堆无 manifest 的 wav。
+    let manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(out_dir.join("stems-manifest.json")).expect("manifest 必须落盘"),
+    )
+    .expect("manifest 是 JSON");
+    assert_eq!(manifest["partial"], json!(true), "{manifest}");
+    assert_eq!(manifest["stemCount"], json!(1), "{manifest}");
+    assert_eq!(manifest["missingStems"], json!(2), "{manifest}");
+    assert_eq!(
+        manifest["resumeFrom"]["action"],
+        json!("resumeMissingStems")
     );
     assert_eq!(
         file_sha256(&out_dir.join("0001.Lead.wav")),
@@ -1045,8 +1057,20 @@ fn streaming_failure_keeps_completed_files_and_reports_the_true_remainder() {
         // 已成功的那条**真的在盘上**（两类路径都必须保留它）。
         assert_eq!(
             entries(&out_dir),
-            vec!["0001.Lead.wav".to_owned()],
-            "{tag}: 只许留下已成功的第 1 条"
+            vec!["0001.Lead.wav".to_owned(), "stems-manifest.json".to_owned()],
+            "{tag}: 只许留下已成功的第 1 条 + 一份可恢复 manifest"
+        );
+        let manifest: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(out_dir.join("stems-manifest.json"))
+                .expect("manifest 必须落盘"),
+        )
+        .expect("manifest 是 JSON");
+        assert_eq!(manifest["partial"], json!(true), "{tag}: {manifest}");
+        assert_eq!(manifest["missingStems"], json!(2), "{tag}: {manifest}");
+        assert_eq!(
+            manifest["resumeFrom"]["action"],
+            json!("resumeMissingStems"),
+            "{tag}: {manifest}"
         );
         assert_eq!(
             file_sha256(&out_dir.join("0001.Lead.wav")),

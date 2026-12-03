@@ -133,6 +133,10 @@ pub struct ExportStemsReport {
     /// 完全落盘时为空；有警告**仍是**一次成功的导出，调用方（CLI）必须把它如实带进
     /// 回执。与 app 侧 `SaveReport.durability`（T-FIX-324）同口径。
     pub durability_warnings: Vec<String>,
+    /// T-FIX-2003176：用户取消（只可能来自 GUI 的可取消入口）。
+    pub cancelled: bool,
+    /// T-FIX-2003176：取消 / 写失败时没进本批的轨（ULID 文本，manifest 同值）。
+    pub missing_tracks: Vec<String>,
 }
 
 impl ExportStemsReport {
@@ -140,7 +144,17 @@ impl ExportStemsReport {
     /// + 每条分轨一行 + 每条跳过轨一行。
     #[must_use]
     pub fn lines(&self) -> Vec<String> {
-        let mut lines = vec![format!(
+        let mut lines = Vec::new();
+        if self.cancelled {
+            lines.push(format!(
+                "{RECEIPT_PREFIX}-cancelled: dir={} completed={} missing={} manifest={}",
+                self.dir.display(),
+                self.stems.len(),
+                self.missing_tracks.len(),
+                self.manifest_path.display(),
+            ));
+        }
+        lines.push(format!(
             "{RECEIPT_PREFIX} dir={} stems={} skipped={} bytes={} renders={} sampleRate={} bitDepth=32 audioClipsRendered={} audioClipsSkipped={} manifest={} stemIndexRule={}",
             self.dir.display(),
             self.stems.len(),
@@ -152,7 +166,7 @@ impl ExportStemsReport {
             self.audio_clips_skipped,
             self.manifest_path.display(),
             stems::STEM_INDEX_RULE,
-        )];
+        ));
         // T-FIX-691：持久化警告紧跟汇总行（与 `--export-midi` 等的
         // `committed=true durability=warning` 同一条文案口径）；无警告时一行都不多。
         for warning in &self.durability_warnings {
@@ -329,6 +343,31 @@ pub fn export_stems_with_progress(
     assets: &[(AssetHash, Vec<u8>)],
     progress: &mut dyn FnMut(&StemProgress),
 ) -> Result<ExportStemsReport, ExportStemsError> {
+    export_stems_with_progress_cancellable(
+        project,
+        project_path,
+        out_dir,
+        track_ids,
+        assets,
+        None,
+        progress,
+    )
+}
+
+/// T-FIX-2003176：带取消令牌的分轨导出（GUI 专用入口）。
+///
+/// 取消不是错误：已完整落盘的 stem 保留，manifest 写 `cancelled:true` +
+/// `missingTracks`，返回的 [`ExportStemsReport::cancelled`] 供宿主写
+/// `outcome=cancelled`。CLI / MCP 仍走无取消入口，行为不变。
+pub fn export_stems_with_progress_cancellable(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    out_dir: &Path,
+    track_ids: Option<&[String]>,
+    assets: &[(AssetHash, Vec<u8>)],
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    progress: &mut dyn FnMut(&StemProgress),
+) -> Result<ExportStemsReport, ExportStemsError> {
     let mut arguments = Map::new();
     arguments.insert(
         "outDir".to_owned(),
@@ -346,12 +385,13 @@ pub fn export_stems_with_progress(
     //   批处理没有 `dryRun`，没有理由把 N 条分轨全攒在内存里再统一写盘。
     //   实测读数不变（同一条渲染链、同一条容器编码），内存峰值从
     //   `N × 单轨字节` 降到 `1 × 单轨字节`。
-    let batch: StemBatch = stems::export_streaming_with_progress(
+    let batch: StemBatch = stems::export_streaming_with_progress_cancellable(
         project,
         project_path,
         &request,
         crate::host::now_ms(),
         &pool,
+        cancel.as_deref(),
         progress,
     )?;
     // manifest 在分轨全部落盘后写（失败 ⇒ 整批以 `Fault` 响亮失败，⛔ 不假装
@@ -409,6 +449,12 @@ pub fn export_stems_with_progress(
         audio_clips_skipped: batch.audio_clips_skipped(),
         manifest_path,
         durability_warnings,
+        cancelled: batch.cancelled,
+        missing_tracks: batch
+            .missing_track_ids
+            .iter()
+            .map(|id| id.to_canonical_string())
+            .collect(),
     })
 }
 
@@ -429,6 +475,8 @@ mod tests {
             audio_clips_skipped: 0,
             manifest_path: PathBuf::from("/tmp/stems-out/stems-manifest.json"),
             durability_warnings: warnings,
+            cancelled: false,
+            missing_tracks: Vec::new(),
         }
     }
 

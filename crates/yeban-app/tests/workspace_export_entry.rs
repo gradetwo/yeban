@@ -384,15 +384,25 @@ fn top_bar_export_buttons_are_present_and_registered() {
              ⇒ 键被删了，或有了冒充的第二处",
             bar.matches(&format!("accessible-id: \"{id}\";")).count()
         );
+        let conditional = id == "workspace-export-stems-button";
         assert!(
-            bar.contains(&format!("accessible-label: @tr(\"{label}\");")),
-            "顶栏 `{id}` 的 accessible-label 必须是复用已有 msgid 的 @tr(\"{label}\")"
+            bar.contains(&format!("accessible-label: @tr(\"{label}\");"))
+                || (conditional
+                    && bar.contains(&format!(
+                        "accessible-label: root.export-stems-exporting ? @tr(\"取消分轨导出\") : @tr(\"{label}\");"
+                    ))),
+            "顶栏 `{id}` 的 accessible-label 必须是复用已有 msgid 的 @tr(\"{label}\") \
+             （T-FIX-2003176 的 stems 按钮在导出中条件切到 STOP）"
         );
         assert!(
             bar.contains(&format!(
                 "accessible-action-default => {{ root.{command}(); }}"
-            )),
-            "顶栏 `{id}` 的 accessible-action-default 必须转发到同名回调 root.{command}()"
+            )) || (conditional
+                && bar.contains(
+                    "accessible-action-default => { if (root.export-stems-exporting) { root.cancel-stems-export(); } else { root.export-stems(); } }"
+                )),
+            "顶栏 `{id}` 的 accessible-action-default 必须转发到同名回调 root.{command}() \
+             （T-FIX-2003176 的 stems 按钮在导出中转发取消）"
         );
         assert!(
             reg.contains(&format!("\"{id}\",")),

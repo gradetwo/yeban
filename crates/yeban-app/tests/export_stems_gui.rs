@@ -21,8 +21,8 @@ fn export_stems_gui_calls_the_real_backend() {
         "on_command_execute 必须有 export-stems 特判"
     );
     assert!(
-        HOST.contains("crate::export_stems::export_stems_with_progress("),
-        "GUI 必须调与 CLI/MCP 同一份 export_stems 后端（带进度回调版）"
+        HOST.contains("crate::export_stems::export_stems_with_progress_cancellable("),
+        "GUI 必须调与 CLI/MCP 同一份 export_stems 后端（可取消＋进度回调版）"
     );
     assert!(
         HOST.contains("std::thread::spawn"),
@@ -31,6 +31,21 @@ fn export_stems_gui_calls_the_real_backend() {
     assert!(
         HOST.contains("upgrade_in_event_loop"),
         "结果必须回 UI 线程写回执"
+    );
+    // T-FIX-2003176：单飞、取消入口、终局清态都必须接在真实分派点上。
+    assert!(
+        HOST.contains("STEMS_EXPORT_IN_FLIGHT") && HOST.contains("stems-export-in-progress"),
+        "在途重复触发必须被单飞拒绝"
+    );
+    assert!(
+        HOST.contains("\"cancel-stems-export\" =>")
+            && HOST.contains("cancel_and_wait_stems_export"),
+        "取消入口与退出等待必须存在"
+    );
+    assert!(
+        HOST.contains("set_export_stems_exporting(&ui, true)")
+            && HOST.contains("set_export_stems_exporting(&ui, false)"),
+        "顶栏导出中态必须同步置位/清除"
     );
 }
 

@@ -257,6 +257,8 @@ export component MainWindow inherits Window {
     // T-FIX-1950：两个实验导出的**构建可用性**由宿主按 cfg! 写入。默认构建为 false，
     // File 菜单据此不实例化对应 MenuItem（⛔ 不是“点了再报错”）。
     in-out property <bool> experimental-als-export-available: false;
+    // ⭐ T-FIX-2003176：分轨导出在途态（宿主唯一写入；顶栏据此切 STOP）。
+    in-out property <bool> export-stems-exporting: false;
     in-out property <bool> experimental-logic-export-available: false;
 
     // Transport & Playback State
@@ -2253,6 +2255,8 @@ export component MainWindow inherits Window {
                 open-export-wav() => { root.command-execute("open-export-wav"); }
                 export-midi() => { root.command-execute("export-midi"); }
                 export-stems() => { root.command-execute("export-stems"); }
+                export-stems-exporting: root.export-stems-exporting;
+                cancel-stems-export() => { root.command-execute("cancel-stems-export"); }
                 change-bpm(b) => { root.transport-set-bpm(b); }
                 // T-FIX-2001986：顶栏 BPM 敲入 → 主窗口 bpm-commit → 宿主 wire_bpm_commit
                 bpm-commit(text) => { root.bpm-commit(text); }
