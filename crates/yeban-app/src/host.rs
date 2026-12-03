@@ -37973,6 +37973,56 @@ fn relabel_status_device(current: &str, lang: crate::cli::Language) -> Option<St
 ///
 /// `chord` 那一格不在这里：app 侧没有和弦识别能力（见 `ui/status_bar.slint` 的 R9 登记），
 /// 因此那一格停在"无读数"形态，而不是被谁填一个看起来像和弦的值。
+/// MCP 控制面状态面板的**唯一**数据形状。
+///
+/// 由 [`crate::mcp_mount::InProcessMcp`] 的真实挂载构造（`main.rs`），
+/// [`publish_mcp_status`] 写进 `MainWindow`；`0` 个在途请求与"未挂载"在类型上分开，
+/// ⛔ 不是把界面默认值当读数。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct McpStatusView {
+    /// 控制面是否真的挂上了（`InProcessMcp` 活着 = socket / 线程 / 令牌都在）。
+    pub connected: bool,
+    /// 会话是否可落盘（`ProjectAuthorityHandle::is_writable`）。
+    pub writable: bool,
+    /// 真实环回端点（未挂载时为空串）。
+    pub endpoint: String,
+    /// 当前在途连接数（`HttpServer::active_connections`）。
+    pub active_requests: usize,
+}
+
+/// 把真实 MCP 挂载状态写进界面（启动时一次；运行期间只有活动数会变）。
+///
+/// # 调用点
+///
+/// `main.rs::run_gui` 在 [`crate::mcp_mount::InProcessMcp`] 挂载/返回 `None` 之后立即调用；
+/// 之后 `host::publish_mcp_activity` 在每个心跳里只更新在途请求数。
+///
+/// # 为什么它不是假状态
+///
+/// - `connected` 只在 `InProcessMcp` 真的存在时为 true；`None`（开关关着 /
+///   构建没编进来 / `.yeban.lock` 被别的形态持有）⇒ 面板显示"未连接 / 未监听"；
+/// - `writable` 来自会话的 `ProjectAuthorityHandle`，不是界面猜的；
+/// - `endpoint` 来自 `InProcessMcp::endpoint()`（绑定后回读的环回地址）；
+/// - `active_requests` 来自传输层的原子计数，不是宿主自增的乐观值。
+pub fn publish_mcp_status(ui: &MainWindow, status: &McpStatusView) {
+    ui.set_mcp_connected(status.connected);
+    ui.set_mcp_writable(status.writable);
+    ui.set_mcp_endpoint(status.endpoint.clone().into());
+    ui.set_mcp_active_requests(active_requests_i32(status.active_requests));
+}
+
+/// 心跳里只更新"在途请求数"；值没变就不碰 Slint 属性，避免 20/60 Hz 空转重绘。
+pub fn publish_mcp_activity(ui: &MainWindow, active_requests: usize) {
+    let value = active_requests_i32(active_requests);
+    if ui.get_mcp_active_requests() != value {
+        ui.set_mcp_active_requests(value);
+    }
+}
+
+fn active_requests_i32(active: usize) -> i32 {
+    i32::try_from(active).unwrap_or(i32::MAX)
+}
+
 fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
     let selected: Vec<String> = {
         use slint::Model as _;

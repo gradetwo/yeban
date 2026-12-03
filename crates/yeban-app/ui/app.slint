@@ -18,6 +18,8 @@ import { ConsoleTabs } from "console/console_tabs.slint";
 import { StatusBar } from "status_bar.slint";
 import { MusicalPrDrawer } from "dialogs/musical_pr_drawer.slint";
 import { MacroPanel } from "dialogs/macro_panel.slint";
+// T-FIX-2005132：MCP 控制面状态面板（纯视图态抽屉；默认关）。
+import { McpStatusPanel } from "dialogs/mcp_status_panel.slint";
 import { ExportWavDialog } from "dialogs/export_wav_dialog.slint";
 import { AudioSettingsDialog } from "dialogs/audio_settings_dialog.slint";
 import { OtcpDialog } from "dialogs/otcp_dialog.slint";
@@ -1126,6 +1128,15 @@ export component MainWindow inherits Window {
     in-out property <int> startup-time-num: 4;
     in-out property <string> status-device: "—";
     in-out property <string> status-selection: @tr("选区 无");
+    // ⭐ T-FIX-2005132：MCP 控制面状态面板。唯一写者是宿主心跳
+    // （`host::publish_mcp_status` / `publish_mcp_activity`，数据源是真实的
+    // `InProcessMcp` 挂载与 `HttpServer::active_connections`）—— ⛔ Slint 侧
+    // 不自己推断"已连接"，默认态就是未挂载。
+    in-out property <bool> mcp-connected: false;
+    in-out property <bool> mcp-writable: false;
+    in-out property <string> mcp-endpoint: "";
+    in-out property <int> mcp-active-requests: 0;
+    in-out property <bool> mcp-panel-open: false;
     in-out property <int> template-chooser-hidden-rows: 0;
     in-out property <bool> template-chooser-open: false;
     in-out property <[TemplateChooserRow]> template-chooser-rows: [];
@@ -1726,6 +1737,9 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("执行 AI 声学检查与诊断"); enabled: false; activated => { root.command-execute("run-acoustic-diagnosis"); } }
             MenuItem { title: @tr("导出工程诊断报告包（不含工程，默认）"); activated => { root.command-execute("export-diagnostics"); } }
             MenuItem { title: @tr("导出工程诊断报告包（含工程文档 JSON）"); activated => { root.export-diagnostics-include-project(); } }
+            MenuSeparator {}
+            // T-FIX-2005132：打开 MCP 状态面板。纯视图态，⛔ 不改工程、不进撤销栈。
+            MenuItem { title: @tr("MCP 状态面板..."); activated => { root.mcp-panel-open = true; } }
             MenuSeparator {}
             MenuItem { title: @tr("开启/关闭 悬浮功能提示 (T)"); activated => { root.command-execute("toggle-tooltips"); } }
             MenuItem { title: @tr("显隐 架构热区透视 (H)"); activated => { root.command-execute("toggle-hotspots"); } }
@@ -4251,6 +4265,18 @@ export component MainWindow inherits Window {
             roll-grid-note-picked(index) => { root.roll-grid-note-picked(index); }
             roll-grid-mode-picked(index) => { root.roll-grid-mode-picked(index); }
 }
+
+        // T-FIX-2005132：MCP 控制面状态面板。开着时压在工作区之上、默认关 ⇒
+        // 默认帧与 5 张基准不动。数据四个属性全部由宿主写（见上方的声明注释）。
+        if root.mcp-panel-open : McpStatusPanel {
+            x: root.width - 376px;
+            y: 60px;
+            connected: root.mcp-connected;
+            writable: root.mcp-writable;
+            endpoint: root.mcp-endpoint;
+            active-requests: root.mcp-active-requests;
+            close => { root.mcp-panel-open = false; }
+        }
 
         if false : Rectangle {
             // T-FIX-934: 与 elements.rs 的 ElementKind::Complementary 对齐（辅助栏）。

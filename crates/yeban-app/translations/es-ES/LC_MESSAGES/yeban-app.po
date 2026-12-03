@@ -1628,6 +1628,78 @@ msgstr "{} pistas más sin mostrar"
 msgid "状态栏"
 msgstr "Barra de estado"
 
+# --- T-FIX-2005132: MCP control-plane status panel ---
+#: crates/yeban-app/ui/dialogs/mcp_status_panel.slint
+#: crates/yeban-app/ui/app.slint
+msgid "单写者"
+msgstr "Escritor único"
+
+msgid "只读"
+msgstr "Solo lectura"
+
+msgid "已连接"
+msgstr "Conectado"
+
+msgid "未连接"
+msgstr "No conectado"
+
+msgid "形态 A · 进程内 HTTP · {}"
+msgstr "Forma A · HTTP en proceso · {}"
+
+msgid "未启用"
+msgstr "Desactivado"
+
+msgid "监听中 · {}"
+msgstr "Escuchando · {}"
+
+msgid "未监听"
+msgstr "Sin escucha"
+
+msgid "{} 个请求进行中"
+msgstr "{} solicitud(es) en curso"
+
+msgid "当前没有请求"
+msgstr "No hay solicitudes en curso"
+
+msgid "MCP 控制面状态面板"
+msgstr "Panel de estado del plano de control MCP"
+
+msgid "MCP 控制面状态"
+msgstr "Estado del plano de control MCP"
+
+msgid "关闭 MCP 状态面板"
+msgstr "Cerrar el panel de estado MCP"
+
+msgid "连接"
+msgstr "Conexión"
+
+msgid "MCP 连接状态"
+msgstr "Estado de conexión MCP"
+
+msgid "模式"
+msgstr "Modo"
+
+msgid "MCP 当前模式"
+msgstr "Modo MCP actual"
+
+msgid "监听"
+msgstr "Escucha"
+
+msgid "MCP 监听状态"
+msgstr "Estado de escucha MCP"
+
+msgid "请求"
+msgstr "Solicitudes"
+
+msgid "MCP 在途请求数"
+msgstr "Solicitudes MCP en curso"
+
+msgid "形态 A 只绑环回 127.0.0.1；令牌内容不显示"
+msgstr "La forma A solo escucha en la interfaz de bucle 127.0.0.1; el contenido del token no se muestra"
+
+msgid "MCP 状态面板..."
+msgstr "Panel de estado MCP..."
+
 msgid "选区信息"
 msgstr "Información de selección"
 

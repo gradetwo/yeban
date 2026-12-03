@@ -1628,6 +1628,78 @@ msgstr "{} More Tracks Not Shown"
 msgid "状态栏"
 msgstr "Status Bar"
 
+# --- T-FIX-2005132: MCP control-plane status panel ---
+#: crates/yeban-app/ui/dialogs/mcp_status_panel.slint
+#: crates/yeban-app/ui/app.slint
+msgid "单写者"
+msgstr "Single writer"
+
+msgid "只读"
+msgstr "Read-only"
+
+msgid "已连接"
+msgstr "Connected"
+
+msgid "未连接"
+msgstr "Not connected"
+
+msgid "形态 A · 进程内 HTTP · {}"
+msgstr "Form A · In-process HTTP · {}"
+
+msgid "未启用"
+msgstr "Disabled"
+
+msgid "监听中 · {}"
+msgstr "Listening · {}"
+
+msgid "未监听"
+msgstr "Not listening"
+
+msgid "{} 个请求进行中"
+msgstr "{} request(s) in flight"
+
+msgid "当前没有请求"
+msgstr "No requests in flight"
+
+msgid "MCP 控制面状态面板"
+msgstr "MCP control-plane status panel"
+
+msgid "MCP 控制面状态"
+msgstr "MCP control-plane status"
+
+msgid "关闭 MCP 状态面板"
+msgstr "Close MCP status panel"
+
+msgid "连接"
+msgstr "Connection"
+
+msgid "MCP 连接状态"
+msgstr "MCP connection status"
+
+msgid "模式"
+msgstr "Mode"
+
+msgid "MCP 当前模式"
+msgstr "Current MCP mode"
+
+msgid "监听"
+msgstr "Listening"
+
+msgid "MCP 监听状态"
+msgstr "MCP listening status"
+
+msgid "请求"
+msgstr "Requests"
+
+msgid "MCP 在途请求数"
+msgstr "MCP requests in flight"
+
+msgid "形态 A 只绑环回 127.0.0.1；令牌内容不显示"
+msgstr "Form A binds only to loopback 127.0.0.1; token content is not shown"
+
+msgid "MCP 状态面板..."
+msgstr "MCP status panel..."
+
 msgid "选区信息"
 msgstr "Selection Info"
 

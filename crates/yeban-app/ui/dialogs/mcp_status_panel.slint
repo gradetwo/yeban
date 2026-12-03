@@ -1,0 +1,210 @@
+// 夜半 (Yeban) — MCP 控制面状态面板 (T-FIX-2005132)
+//
+// 数据面**只有**宿主写：`host::publish_mcp_status` 每次把真实
+// `InProcessMcp` 的挂载/权限/端点写进来，`host::publish_mcp_activity` 每跳把
+// `HttpServer::active_connections` 的在途连接数写进来。本文件不推断"已连接"，
+// 默认态就是未挂载 ⇒ 显示"未连接"，⛔ 不画假绿点。
+//
+// 语义 ID (`[UI-TEST-001]` §12.2): `mcp-status-panel` / `mcp-status-close-button` /
+// `mcp-status-connection-value` / `mcp-status-mode-value` / `mcp-status-listen-value` /
+// `mcp-status-activity-value`。
+//
+// 默认隐藏：打开开关住在 `app.slint` 的 `mcp-panel-open`（默认 false ⇒ 初始帧
+// 不画它，1920 基准截图一位不动）。
+
+import { Tokens, UiTitleText, UiText, UiMonoText } from "../tokens.slint";
+
+export component McpStatusPanel inherits Rectangle {
+    in property <bool> connected: false;
+    in property <bool> writable: false;
+    in property <string> endpoint: "";
+    in property <int> active-requests: 0;
+
+    callback close();
+
+    property <string> authority-label: root.writable ? @tr("单写者") : @tr("只读");
+    property <string> connection-label: root.connected ? @tr("已连接") : @tr("未连接");
+    property <string> mode-label: root.connected
+        ? @tr("形态 A · 进程内 HTTP · {}", root.authority-label)
+        : @tr("未启用");
+    property <string> listen-label: root.connected
+        ? @tr("监听中 · {}", root.endpoint)
+        : @tr("未监听");
+    property <string> activity-label: root.active-requests > 0
+        ? @tr("{} 个请求进行中", root.active-requests)
+        : @tr("当前没有请求");
+
+    width: 360px;
+    height: 252px;
+    background: Tokens.bg-panel-alt.with-alpha(0.98);
+    border-width: 1px;
+    border-color: Tokens.line-strong;
+    border-radius: Tokens.radius-sm;
+    accessible-role: region;
+    accessible-id: "mcp-status-panel";
+    accessible-label: @tr("MCP 控制面状态面板");
+
+    // 标题
+    UiTitleText {
+        x: 16px;
+        y: 10px;
+        width: 292px;
+        height: 24px;
+        text: @tr("MCP 控制面状态");
+        color: Tokens.ink-0;
+        font-size: Tokens.font-size-lg;
+        overflow: elide;
+        accessible-role: text;
+        accessible-value: @tr("MCP 控制面状态");
+    }
+
+    // 关闭
+    Rectangle {
+        x: parent.width - 40px;
+        y: 8px;
+        width: 28px;
+        height: 28px;
+        border-radius: Tokens.radius-sm;
+        background: close-area.has-hover ? Tokens.bg-lane2 : transparent;
+        accessible-role: button;
+        accessible-id: "mcp-status-close-button";
+        accessible-label: @tr("关闭 MCP 状态面板");
+        accessible-action-default => { root.close(); }
+
+        UiText {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: "×";
+            color: Tokens.ink-1;
+            font-size: Tokens.font-size-md;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        close-area := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { root.close(); }
+        }
+    }
+
+    // 连接状态
+    UiText {
+        x: 16px;
+        y: 48px;
+        width: 72px;
+        height: 24px;
+        text: @tr("连接");
+        color: Tokens.ink-2;
+        font-size: Tokens.font-size-sm;
+    }
+    UiText {
+        x: 96px;
+        y: 48px;
+        width: 248px;
+        height: 24px;
+        text: root.connection-label;
+        color: root.connected ? Tokens.ok-green : Tokens.record-red;
+        font-size: Tokens.font-size-sm;
+        overflow: elide;
+        accessible-role: text;
+        accessible-id: "mcp-status-connection-value";
+        accessible-label: @tr("MCP 连接状态");
+        accessible-value: root.connection-label;
+    }
+
+    // 当前模式
+    UiText {
+        x: 16px;
+        y: 84px;
+        width: 72px;
+        height: 24px;
+        text: @tr("模式");
+        color: Tokens.ink-2;
+        font-size: Tokens.font-size-sm;
+    }
+    UiText {
+        x: 96px;
+        y: 84px;
+        width: 248px;
+        height: 24px;
+        text: root.mode-label;
+        color: root.connected ? Tokens.ink-0 : Tokens.ink-2;
+        font-size: Tokens.font-size-sm;
+        overflow: elide;
+        accessible-role: text;
+        accessible-id: "mcp-status-mode-value";
+        accessible-label: @tr("MCP 当前模式");
+        accessible-value: root.mode-label;
+    }
+
+    // 监听状态
+    UiText {
+        x: 16px;
+        y: 120px;
+        width: 72px;
+        height: 24px;
+        text: @tr("监听");
+        color: Tokens.ink-2;
+        font-size: Tokens.font-size-sm;
+    }
+    UiMonoText {
+        x: 96px;
+        y: 120px;
+        width: 248px;
+        height: 24px;
+        text: root.listen-label;
+        color: root.connected ? Tokens.ink-0 : Tokens.ink-2;
+        font-size: Tokens.font-size-xs;
+        overflow: elide;
+        accessible-role: text;
+        accessible-id: "mcp-status-listen-value";
+        accessible-label: @tr("MCP 监听状态");
+        accessible-value: root.listen-label;
+    }
+
+    // 在途请求
+    UiText {
+        x: 16px;
+        y: 156px;
+        width: 72px;
+        height: 24px;
+        text: @tr("请求");
+        color: Tokens.ink-2;
+        font-size: Tokens.font-size-sm;
+    }
+    UiText {
+        x: 96px;
+        y: 156px;
+        width: 248px;
+        height: 24px;
+        text: root.activity-label;
+        color: root.active-requests > 0 ? Tokens.gold : Tokens.ink-2;
+        font-size: Tokens.font-size-sm;
+        overflow: elide;
+        accessible-role: text;
+        accessible-id: "mcp-status-activity-value";
+        accessible-label: @tr("MCP 在途请求数");
+        accessible-value: root.activity-label;
+    }
+
+    Rectangle {
+        x: 16px;
+        y: 196px;
+        width: parent.width - 32px;
+        height: 1px;
+        background: Tokens.line;
+    }
+
+    UiText {
+        x: 16px;
+        y: 204px;
+        width: parent.width - 32px;
+        height: 22px;
+        text: @tr("形态 A 只绑环回 127.0.0.1；令牌内容不显示");
+        color: Tokens.ink-2;
+        font-size: Tokens.font-size-xs;
+        overflow: elide;
+    }
+}

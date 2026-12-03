@@ -1628,6 +1628,78 @@ msgstr "Ещё дорожек не показано: {}"
 msgid "状态栏"
 msgstr "Строка состояния"
 
+# --- T-FIX-2005132: MCP control-plane status panel ---
+#: crates/yeban-app/ui/dialogs/mcp_status_panel.slint
+#: crates/yeban-app/ui/app.slint
+msgid "单写者"
+msgstr "Единственный писатель"
+
+msgid "只读"
+msgstr "Только чтение"
+
+msgid "已连接"
+msgstr "Подключено"
+
+msgid "未连接"
+msgstr "Не подключено"
+
+msgid "形态 A · 进程内 HTTP · {}"
+msgstr "Форма A · внутрипроцессный HTTP · {}"
+
+msgid "未启用"
+msgstr "Отключено"
+
+msgid "监听中 · {}"
+msgstr "Прослушивание · {}"
+
+msgid "未监听"
+msgstr "Не прослушивается"
+
+msgid "{} 个请求进行中"
+msgstr "{} запрос(ов) выполняется"
+
+msgid "当前没有请求"
+msgstr "Нет выполняющихся запросов"
+
+msgid "MCP 控制面状态面板"
+msgstr "Панель состояния плоскости управления MCP"
+
+msgid "MCP 控制面状态"
+msgstr "Состояние плоскости управления MCP"
+
+msgid "关闭 MCP 状态面板"
+msgstr "Закрыть панель состояния MCP"
+
+msgid "连接"
+msgstr "Подключение"
+
+msgid "MCP 连接状态"
+msgstr "Состояние подключения MCP"
+
+msgid "模式"
+msgstr "Режим"
+
+msgid "MCP 当前模式"
+msgstr "Текущий режим MCP"
+
+msgid "监听"
+msgstr "Прослушивание"
+
+msgid "MCP 监听状态"
+msgstr "Состояние прослушивания MCP"
+
+msgid "请求"
+msgstr "Запросы"
+
+msgid "MCP 在途请求数"
+msgstr "Количество выполняющихся запросов MCP"
+
+msgid "形态 A 只绑环回 127.0.0.1；令牌内容不显示"
+msgstr "Форма A привязана только к loopback 127.0.0.1; содержимое токена не показывается"
+
+msgid "MCP 状态面板..."
+msgstr "Панель состояния MCP..."
+
 msgid "选区信息"
 msgstr "Информация о выделении"
 

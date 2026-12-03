@@ -33,6 +33,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::dispatch::Dispatcher;
@@ -693,6 +694,17 @@ pub struct HttpServer {
     listener: TcpListener,
     dispatcher: Mutex<Dispatcher>,
     revision_sink: RevisionSink,
+    /// 正在处理中的连接数（access/close 时增减，供宿主如实显示"当前请求"）。
+    active_connections: Arc<AtomicUsize>,
+}
+
+/// 一条连接处理期间的计数守卫：无论正常返回还是 panic，Drop 都会减回去。
+struct ActiveConnection<'a>(&'a AtomicUsize);
+
+impl Drop for ActiveConnection<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 impl HttpServer {
@@ -711,6 +723,7 @@ impl HttpServer {
             listener,
             dispatcher: Mutex::new(dispatcher),
             revision_sink: RevisionSink::default(),
+            active_connections: Arc::new(AtomicUsize::new(0)),
         };
         // 绑定后立刻回读: "我请求的是环回"与"我真的绑在环回上"是两件事。
         assert_loopback(server.local_addr()?)?;
@@ -726,6 +739,15 @@ impl HttpServer {
         self.listener
             .local_addr()
             .map_err(|source| HttpError::Io { source })
+    }
+
+    /// 当前正在处理中的连接数（不是历史累计；每连接一个请求，连接结束即减回）。
+    ///
+    /// 宿主用它把"MCP 此刻有没有客户端在请求"如实画到界面上；它不是能力面，
+    /// 也不改变连接上限或鉴权。
+    #[must_use]
+    pub fn active_connections(&self) -> usize {
+        self.active_connections.load(Ordering::Acquire)
     }
 
     /// 期望的 Bearer Token。
@@ -1108,6 +1130,8 @@ impl HttpServer {
             .accept()
             .map_err(|source| HttpError::Io { source })?;
         assert_loopback_peer(peer)?;
+        self.active_connections.fetch_add(1, Ordering::AcqRel);
+        let _active = ActiveConnection(&self.active_connections);
         self.handle_stream(&mut stream)
     }
 
@@ -1124,10 +1148,7 @@ impl HttpServer {
     /// accept 失败（`Interrupted` 除外 —— 信号打断会重试）。
     #[cfg(feature = "mcp-http")]
     pub fn serve_forever(&self) -> Result<(), HttpError> {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-
-        let active = AtomicUsize::new(0);
-        let active_connections = &active;
+        let active_connections = self.active_connections.as_ref();
         std::thread::scope(|scope| -> Result<(), HttpError> {
             loop {
                 let (mut stream, peer) = match self.listener.accept() {
@@ -1152,13 +1173,7 @@ impl HttpServer {
                     continue;
                 }
                 scope.spawn(move || {
-                    struct Active<'a>(&'a AtomicUsize);
-                    impl Drop for Active<'_> {
-                        fn drop(&mut self) {
-                            self.0.fetch_sub(1, Ordering::AcqRel);
-                        }
-                    }
-                    let _active = Active(active_connections);
+                    let _active = ActiveConnection(active_connections);
                     // 客户端提前断开是常态, 不是错误。
                     let _ = self.handle_stream(&mut stream);
                 });

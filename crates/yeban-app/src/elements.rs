@@ -715,6 +715,52 @@ impl ElementRegistry {
             true,
         );
 
+        // T-FIX-2005132：MCP 控制面状态面板（默认隐藏，开着时才有运行时节点）。
+        // 四格读数的 `accessible-value` 与可见文本同源（同一个属性表达式）；
+        // 注册表标签与 `.slint` 的 `accessible-label` 逐字一致。
+        registry.add(
+            "mcp-status-panel",
+            ElementKind::Region,
+            "dialogs/mcp_status_panel.slint",
+            "MCP 控制面状态面板",
+            false,
+        );
+        registry.add(
+            "mcp-status-close-button",
+            ElementKind::Button,
+            "dialogs/mcp_status_panel.slint",
+            "关闭 MCP 状态面板",
+            false,
+        );
+        registry.add(
+            "mcp-status-connection-value",
+            ElementKind::Text,
+            "dialogs/mcp_status_panel.slint",
+            "MCP 连接状态",
+            false,
+        );
+        registry.add(
+            "mcp-status-mode-value",
+            ElementKind::Text,
+            "dialogs/mcp_status_panel.slint",
+            "MCP 当前模式",
+            false,
+        );
+        registry.add(
+            "mcp-status-listen-value",
+            ElementKind::Text,
+            "dialogs/mcp_status_panel.slint",
+            "MCP 监听状态",
+            false,
+        );
+        registry.add(
+            "mcp-status-activity-value",
+            ElementKind::Text,
+            "dialogs/mcp_status_panel.slint",
+            "MCP 在途请求数",
+            false,
+        );
+
         // ⭐ ------------------------------------------------- 引擎错误横幅
         // 任务单 `#86` 甲：状态栏**上方**的一条覆盖层（`ui/engine_error_banner.slint`）。
         //

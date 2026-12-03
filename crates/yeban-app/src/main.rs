@@ -427,6 +427,28 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
     #[cfg(feature = "in-process-mcp")]
     let in_process_mcp = mount_in_process_mcp(options, &loaded)?;
 
+    // T-FIX-2005132：把**真实**控制面挂载状态写进 MCP 状态面板。
+    //
+    // 这里在挂载之后立刻写一次"连接 / 模式 / 端点 / 在途数"；之后心跳只更新在途数
+    // （`host::publish_mcp_activity`）。挂载开关关着 / 编译期没编进来 / `.yeban.lock`
+    // 被别的形态持有 ⇒ `in_process_mcp` 是 `None` ⇒ 面板如实显示"未连接 / 未监听"，
+    // 而不是画一个假绿点。
+    #[cfg(feature = "in-process-mcp")]
+    let mcp_activity = in_process_mcp.as_ref().map(|mount| mount.activity_handle());
+    #[cfg(feature = "in-process-mcp")]
+    let mcp_status = match in_process_mcp.as_ref() {
+        Some(mount) => host::McpStatusView {
+            connected: true,
+            writable: mount.project_authority().is_writable(),
+            endpoint: mount.endpoint(),
+            active_requests: mount.active_requests(),
+        },
+        None => host::McpStatusView::default(),
+    };
+    #[cfg(not(feature = "in-process-mcp"))]
+    let mcp_status = host::McpStatusView::default();
+    host::publish_mcp_status(&ui, &mcp_status);
+
     // 撤销端口的**权威**（`ROAD-M4-008` 选项 (a) 第二片）：
     //
     // - 控制面挂上了 ⇒ 端口只持 `ProjectAuthorityHandle`，**不持有任何工程副本**；
@@ -756,10 +778,19 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
         let scene_launch_tick = scene_launch_handle.clone();
         #[cfg(feature = "in-process-mcp")]
         let readings_tick = engine_readings_handle.clone();
+        #[cfg(feature = "in-process-mcp")]
+        let mcp_activity_tick = mcp_activity.clone();
         heartbeat.start(
             slint::TimerMode::Repeated,
             std::time::Duration::from_millis(HEARTBEAT_PERIOD_MS),
             move || {
+                // T-FIX-2005132：MCP 状态面板的**实时**那一格。读取传输层原子计数，
+                // 值没变就不碰 Slint 属性；停播降频的早退之前先跑，状态不会因为
+                // 空闲省电而停止更新。
+                #[cfg(feature = "in-process-mcp")]
+                if let Some(handle) = mcp_activity_tick.as_ref() {
+                    host::publish_mcp_activity(&ui_tick, handle.active_requests());
+                }
                 // 停播时每 40 ms 才做一次重活（≈20 Hz）；播放时每跳都做（60 Hz）。
                 if !ui_tick.get_playing() {
                     let now = std::time::Instant::now();

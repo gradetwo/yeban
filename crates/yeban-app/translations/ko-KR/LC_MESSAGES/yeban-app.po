@@ -1628,6 +1628,78 @@ msgstr "표시되지 않은 트랙 {}개 더 있음"
 msgid "状态栏"
 msgstr "상태 바"
 
+# --- T-FIX-2005132: MCP control-plane status panel ---
+#: crates/yeban-app/ui/dialogs/mcp_status_panel.slint
+#: crates/yeban-app/ui/app.slint
+msgid "单写者"
+msgstr "단일 기록자"
+
+msgid "只读"
+msgstr "읽기 전용"
+
+msgid "已连接"
+msgstr "연결됨"
+
+msgid "未连接"
+msgstr "연결되지 않음"
+
+msgid "形态 A · 进程内 HTTP · {}"
+msgstr "형식 A · 프로세스 내 HTTP · {}"
+
+msgid "未启用"
+msgstr "비활성"
+
+msgid "监听中 · {}"
+msgstr "수신 중 · {}"
+
+msgid "未监听"
+msgstr "수신하지 않음"
+
+msgid "{} 个请求进行中"
+msgstr "{}개 요청 처리 중"
+
+msgid "当前没有请求"
+msgstr "진행 중인 요청 없음"
+
+msgid "MCP 控制面状态面板"
+msgstr "MCP 제어 평면 상태 패널"
+
+msgid "MCP 控制面状态"
+msgstr "MCP 제어 평면 상태"
+
+msgid "关闭 MCP 状态面板"
+msgstr "MCP 상태 패널 닫기"
+
+msgid "连接"
+msgstr "연결"
+
+msgid "MCP 连接状态"
+msgstr "MCP 연결 상태"
+
+msgid "模式"
+msgstr "모드"
+
+msgid "MCP 当前模式"
+msgstr "현재 MCP 모드"
+
+msgid "监听"
+msgstr "수신"
+
+msgid "MCP 监听状态"
+msgstr "MCP 수신 상태"
+
+msgid "请求"
+msgstr "요청"
+
+msgid "MCP 在途请求数"
+msgstr "MCP 처리 중 요청 수"
+
+msgid "形态 A 只绑环回 127.0.0.1；令牌内容不显示"
+msgstr "형식 A는 루프백 127.0.0.1에만 바인딩되며 토큰 내용은 표시되지 않습니다"
+
+msgid "MCP 状态面板..."
+msgstr "MCP 상태 패널..."
+
 msgid "选区信息"
 msgstr "선택 정보"
 

@@ -458,7 +458,6 @@ impl EngineReadingsHandle {
     pub fn set_engine_readings(&self, readings: Option<EngineReadings>) {
         self.server.set_engine_readings(readings);
     }
-
     /// ⭐ `#290`：注入 / 清除引擎累计生效的**量化场景启动次数**。
     ///
     /// 与 [`Self::set_engine_readings`] 分开的理由：那个镜像是"设备/响度"的完整快照，
@@ -476,6 +475,24 @@ impl EngineReadingsHandle {
     /// 读数修订号。
     pub fn set_pdc_readings(&self, readings: Option<PdcReadings>) {
         self.server.set_pdc_readings(readings);
+    }
+}
+
+/// **宿主侧连接读数句柄**：只读"此刻有几个 MCP 请求在处理中"。
+///
+/// 它不延长监听生命周期、不暴露分发器；唯一用途是界面的 MCP 状态面板能在心跳里
+/// 读到**真实**的在途连接数，而不是轮询一个宿主自己编的计数器。
+#[derive(Clone, Debug)]
+pub struct McpActivityHandle {
+    /// 与工作线程共享的那一个服务。
+    server: Arc<HttpServer>,
+}
+
+impl McpActivityHandle {
+    /// 当前在途连接数（连接结束即减回）。
+    #[must_use]
+    pub fn active_requests(&self) -> usize {
+        self.server.active_connections()
     }
 }
 
@@ -889,6 +906,28 @@ impl InProcessMcp {
     #[must_use]
     pub fn token(&self) -> &BearerToken {
         &self.token
+    }
+
+    /// 当前在途 MCP 连接数（真实传输层读数；空闲为 0）。
+    #[must_use]
+    pub fn active_requests(&self) -> usize {
+        self.server
+            .as_ref()
+            .expect("挂载存活期间监听 socket 一定在（stop 消费 self）")
+            .active_connections()
+    }
+
+    /// 把连接读数交给宿主心跳（与 [`Self::engine_readings_handle`] 同款；
+    /// 只共享计数，不延长监听生命周期）。
+    #[must_use]
+    pub fn activity_handle(&self) -> McpActivityHandle {
+        McpActivityHandle {
+            server: Arc::clone(
+                self.server
+                    .as_ref()
+                    .expect("挂载存活期间监听 socket 一定在（stop 消费 self）"),
+            ),
+        }
     }
 
     /// **宿主侧读数注入口**：挂载之后再把引擎读数交给这一个控制面会话。

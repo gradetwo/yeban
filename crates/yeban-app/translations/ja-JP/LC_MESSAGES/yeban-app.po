@@ -1628,6 +1628,78 @@ msgstr "ほか{}トラック未表示"
 msgid "状态栏"
 msgstr "ステータスバー"
 
+# --- T-FIX-2005132: MCP control-plane status panel ---
+#: crates/yeban-app/ui/dialogs/mcp_status_panel.slint
+#: crates/yeban-app/ui/app.slint
+msgid "单写者"
+msgstr "単一ライター"
+
+msgid "只读"
+msgstr "読み取り専用"
+
+msgid "已连接"
+msgstr "接続済み"
+
+msgid "未连接"
+msgstr "未接続"
+
+msgid "形态 A · 进程内 HTTP · {}"
+msgstr "フォーム A · プロセス内 HTTP · {}"
+
+msgid "未启用"
+msgstr "無効"
+
+msgid "监听中 · {}"
+msgstr "待ち受け中 · {}"
+
+msgid "未监听"
+msgstr "待ち受けていません"
+
+msgid "{} 个请求进行中"
+msgstr "{} 件のリクエスト処理中"
+
+msgid "当前没有请求"
+msgstr "実行中のリクエストはありません"
+
+msgid "MCP 控制面状态面板"
+msgstr "MCP 制御面の状態パネル"
+
+msgid "MCP 控制面状态"
+msgstr "MCP 制御面の状態"
+
+msgid "关闭 MCP 状态面板"
+msgstr "MCP 状態パネルを閉じる"
+
+msgid "连接"
+msgstr "接続"
+
+msgid "MCP 连接状态"
+msgstr "MCP 接続状態"
+
+msgid "模式"
+msgstr "モード"
+
+msgid "MCP 当前模式"
+msgstr "現在の MCP モード"
+
+msgid "监听"
+msgstr "待ち受け"
+
+msgid "MCP 监听状态"
+msgstr "MCP 待ち受け状態"
+
+msgid "请求"
+msgstr "リクエスト"
+
+msgid "MCP 在途请求数"
+msgstr "MCP 処理中リクエスト数"
+
+msgid "形态 A 只绑环回 127.0.0.1；令牌内容不显示"
+msgstr "フォーム A はループバック 127.0.0.1 のみで待ち受けます。トークン内容は表示されません"
+
+msgid "MCP 状态面板..."
+msgstr "MCP 状態パネル..."
+
 msgid "选区信息"
 msgstr "選択情報"
 
