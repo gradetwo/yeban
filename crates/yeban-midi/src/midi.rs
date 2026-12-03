@@ -221,6 +221,8 @@ pub struct MidiExport {
     /// 版权声明（⭐ [ARCH-EXT-002]：非 `None` 且非空时写成 conductor 轨 tick 0 的
     /// `FF 02` 版权元事件；`None` / 空串 ⇒ 不写）。
     pub copyright: Option<String>,
+    /// 鼓轨上被显式改成非 ch10（SMF 通道 9）的音符数（只作告警计数，不静默吞掉）。
+    pub drum_channel_overrides: usize,
 }
 
 /// 导出失败的原因。
@@ -2141,6 +2143,7 @@ mod tests {
 
     fn export(format: MidiFormat, tracks: Vec<MidiExportTrack>) -> MidiExport {
         MidiExport {
+            drum_channel_overrides: 0,
             format,
             ppq: DEFAULT_PPQ,
             tempos: vec![MidiTempo::with_time_signature(120.0, 4, 2)],
@@ -3058,6 +3061,7 @@ mod tests {
     fn vlq_boundary_tick_is_encoded_as_four_bytes() {
         let boundary = u64::from(crate::vlq::VLQ_MAX);
         let source = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::SingleTrack,
             ppq: DEFAULT_PPQ,
             tempos: Vec::new(),
@@ -3141,6 +3145,7 @@ mod tests {
     #[test]
     fn tempo_map_round_trips() {
         let source = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
             tempos: vec![
@@ -3184,6 +3189,7 @@ mod tests {
             is_minor: true,
         };
         let source = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
             tempos: vec![MidiTempo::with_time_signature(120.0, 4, 2)],
@@ -3219,6 +3225,7 @@ mod tests {
     fn a_signature_only_record_survives_the_round_trip_without_a_synthesised_tempo() {
         // tick 0: 只有拍号 3/8; tick 0 之后 960: 120 BPM + 4/4。
         let source = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
             tempos: vec![
@@ -3260,6 +3267,7 @@ mod tests {
         // 输出顺序由内容决定: 带 tempo 的组按 (tempo, 拍号) 升序相邻写出。
         // 这里两条记录各自带自己的拍号, 因此回读必须配回**同一条**记录。
         let source = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
             tempos: vec![
@@ -3615,6 +3623,7 @@ mod tests {
             denominator_pow2: Some(2),
         };
         let build = |first: MidiTempo, second: MidiTempo| MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
             tempos: vec![first, second],
@@ -3991,6 +4000,7 @@ mod tests {
     #[test]
     fn the_note_validation_order_is_pinned() {
         let source = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::SingleTrack,
             ppq: DEFAULT_PPQ,
             tempos: Vec::new(),
@@ -4020,6 +4030,7 @@ mod tests {
     #[test]
     fn a_zero_ppq_is_reported_before_an_empty_track_list() {
         let source = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::SingleTrack,
             ppq: 0,
             tempos: Vec::new(),
@@ -4114,6 +4125,7 @@ mod tests {
             format!(
                 "{:?}",
                 MidiExport {
+                    drum_channel_overrides: 0,
                     format: MidiFormat::SingleTrack,
                     ppq: 960,
                     tempos: Vec::new(),
@@ -4123,7 +4135,7 @@ mod tests {
                     copyright: None,
                 }
             ),
-            "MidiExport { format: SingleTrack, ppq: 960, tempos: [], tracks: [], key_signature: None, title: None, copyright: None }"
+            "MidiExport { format: SingleTrack, ppq: 960, tempos: [], tracks: [], key_signature: None, title: None, copyright: None, drum_channel_overrides: 0 }"
         );
         assert_eq!(
             format!(
@@ -4229,6 +4241,7 @@ mod tests {
         );
 
         let export = || MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::SingleTrack,
             ppq: DEFAULT_PPQ,
             tempos: Vec::new(),
@@ -4372,6 +4385,7 @@ mod tests {
             bend_range_semitones: 2,
         };
         let forward = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
             tempos: Vec::new(),
@@ -4381,6 +4395,7 @@ mod tests {
             copyright: None,
         };
         let reversed = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
             tempos: Vec::new(),
@@ -4397,6 +4412,7 @@ mod tests {
 
         // `tempos` 同样顺序敏感。
         let with_tempos = |first: u64, second: u64| MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
             tempos: vec![
@@ -4453,6 +4469,7 @@ mod tests {
     #[test]
     fn export_equality_distinguishes_format_and_ppq() {
         let base = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
             tempos: Vec::new(),
@@ -4528,6 +4545,7 @@ mod tests {
     #[test]
     fn program_change_follows_instrument_name() {
         let export = |name: &str| MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: 960,
             tempos: Vec::new(),

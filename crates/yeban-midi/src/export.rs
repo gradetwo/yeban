@@ -72,7 +72,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use yeban_model::music::MidiNote;
 use yeban_model::project::{ClipContent, ClipPlacement, YebanProjectV1};
-use yeban_model::{AutomationTarget, EntityId, PPQ, TrackV3};
+use yeban_model::{AutomationTarget, DeviceKind, EntityId, PPQ, TrackV3};
 
 /// SMF 的通道号是 4 bit ⇒ 一个文件最多 16 个可区分的通道。
 ///
@@ -755,6 +755,34 @@ fn track_control_changes(track: &TrackV3) -> Vec<ExportControlChange> {
     events
 }
 
+/// 鼓机设备识别：非旁通内置乐器带任一有限 GM 鼓键参数 ⇒ 该轨是鼓轨。
+/// 与 `yeban-engine::drums::DrumsParams::from_devices` 的识别口径同族（只认键位参数，
+/// ⛔ 不依赖轨名，避免用户改名的鼓轨漏判）。
+#[must_use]
+pub fn track_is_drum(track: &TrackV3) -> bool {
+    const DRUM_NOTE_PARAMS: [&str; 9] = [
+        "kick_note",
+        "snare_note",
+        "clap_note",
+        "closed_hat_note",
+        "open_hat_note",
+        "rim_note",
+        "tom_low_note",
+        "tom_mid_note",
+        "tom_high_note",
+    ];
+    track.devices.iter().any(|device| {
+        !device.bypassed
+            && device.kind == DeviceKind::InternalInstrument
+            && device.params.iter().any(|param| {
+                param.value.is_finite()
+                    && DRUM_NOTE_PARAMS
+                        .iter()
+                        .any(|name| param.name.eq_ignore_ascii_case(name))
+            })
+    })
+}
+
 /// 把工程投影成 [`MidiExport`]（**不碰磁盘**）。
 ///
 /// # Errors
@@ -769,6 +797,7 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
     let any_solo = project.tracks.values().any(|track| track.solo);
 
     let mut tracks: Vec<MidiExportTrack> = Vec::new();
+    let mut drum_channel_overrides = 0usize;
     let mut midi_slot = 0usize;
     // ⭐ T-FIX-2002214：通道号按**携带 MIDI 的工程轨序槽位**分配，而不是按
     // “已导出轨数”。纯音频轨 / 空轨不占 MIDI 通道；但有 MIDI 的轨即使因
@@ -825,6 +854,16 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
                 u8::try_from(((max_cents + 99) / 100).clamp(2, 24)).expect("钳过的范围在 u8 内");
             bend_range_semitones = bend_range_semitones.max(needed);
         }
+        // T-FIX-2002215：鼓轨强制 ch10（SMF 通道 9），否则标准 MIDI 播放器会把
+        // 鼓组当旋律演奏；用户显式写过的非 9 通道不静默丢弃，计数进回执告警。
+        if track_is_drum(track) {
+            for note in &mut notes {
+                if note.channel.is_some_and(|channel| channel != 9) {
+                    drum_channel_overrides += 1;
+                }
+                note.channel = Some(9);
+            }
+        }
         // T-FIX-924：导出轨的通道优先取本轨音符的原通道。导入侧 CC 被折进
         // 自动化泳道时丢失了通道；若仍按轨道序号分配，ch9 的 CC7 会回读成 ch0。
         // 音符本身逐条带 channel（编码器用 `note.channel.unwrap_or(track.channel)`）；
@@ -868,6 +907,7 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
         // "空标题"伪装成一个有效名字。
         title: (!project.title.is_empty()).then(|| project.title.clone()),
         copyright: (!project.author.is_empty()).then(|| project.author.clone()),
+        drum_channel_overrides,
     })
 }
 
@@ -3238,6 +3278,7 @@ mod tests {
         let mut note = MidiNote::new(note_id, 0, 60, 480);
         note.velocity = 100;
         let export = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
             tempos: Vec::new(),
@@ -3296,6 +3337,7 @@ mod tests {
     #[test]
     fn an_out_of_range_control_byte_is_rejected_instead_of_masked() {
         let export = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
             tempos: Vec::new(),
@@ -3607,5 +3649,130 @@ mod tests {
                 .map(|cc| (cc.channel, cc.controller, cc.value))
                 .collect::<Vec<_>>()
         );
+    }
+
+    /// T-FIX-2002215：鼓轨（设备带鼓键参数）无论源音符通道如何，都强制导出到 ch10
+    /// （SMF 通道 9）；被改写的显式通道必须计数进回执告警。
+    #[test]
+    fn drum_track_exports_on_channel_10_and_counts_overrides() {
+        use yeban_model::{DeviceKind, ParameterValue};
+
+        let mut project = YebanProjectV1::default();
+        let clip_id = EntityId::new();
+        let mut notes: BTreeMap<EntityId, MidiNote> = BTreeMap::new();
+        for (index, channel) in [Some(2_u8), None].into_iter().enumerate() {
+            let id = EntityId::new();
+            let mut note = MidiNote::new(id, u64::try_from(index).unwrap() * 480, 36, 480);
+            note.channel = channel;
+            notes.insert(id, note);
+        }
+        project.clip_pool.insert(
+            clip_id,
+            yeban_model::project::ClipPoolEntry {
+                id: clip_id,
+                name: "DrumClip".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let mut track = TrackV3 {
+            id: EntityId::new(),
+            name: "Pop Drums".to_owned(),
+            ..TrackV3::default()
+        };
+        track.devices.push(yeban_model::DeviceDefinition {
+            id: EntityId::new(),
+            name: "Yeban Drum Kit (Synth)".to_owned(),
+            kind: DeviceKind::InternalInstrument,
+            bypassed: false,
+            params: vec![ParameterValue {
+                name: "kick_note".to_owned(),
+                value: 36.0,
+                unit: None,
+            }],
+            latency_samples: 0,
+            plugin: None,
+        });
+        let placement_id = EntityId::new();
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 960,
+                ..ClipPlacement::default()
+            },
+        );
+        project.insert_track(track).expect("插入鼓轨");
+
+        let export = export_from_project(&project).expect("投影");
+        assert_eq!(export.tracks.len(), 1);
+        assert_eq!(export.tracks[0].channel, 9, "鼓轨必须是 SMF 通道 9 = ch10");
+        assert!(
+            export.tracks[0]
+                .notes
+                .iter()
+                .all(|note| note.channel == Some(9)),
+            "鼓轨全部音符必须 ch10"
+        );
+        assert_eq!(export.drum_channel_overrides, 1, "显式 ch2 必须计数告警");
+        let parsed = parse_smf(&export.to_smf_bytes().expect("编码")).expect("回读");
+        assert!(parsed.notes.iter().all(|note| note.channel == 9));
+    }
+
+    /// 红对照的另一半：非鼓轨不强制 ch10，旧口径逐字不变。
+    #[test]
+    fn non_drum_track_keeps_explicit_channel() {
+        use yeban_model::{DeviceKind, ParameterValue};
+
+        let mut project = YebanProjectV1::default();
+        let clip_id = EntityId::new();
+        let note_id = EntityId::new();
+        let mut note = MidiNote::new(note_id, 0, 60, 480);
+        note.channel = Some(2);
+        let mut notes = BTreeMap::new();
+        notes.insert(note_id, note);
+        project.clip_pool.insert(
+            clip_id,
+            yeban_model::project::ClipPoolEntry {
+                id: clip_id,
+                name: "MelodyClip".to_owned(),
+                content: ClipContent::Midi { notes },
+            },
+        );
+        let mut track = TrackV3 {
+            id: EntityId::new(),
+            name: "Lead".to_owned(),
+            ..TrackV3::default()
+        };
+        track.devices.push(yeban_model::DeviceDefinition {
+            id: EntityId::new(),
+            name: "Synth".to_owned(),
+            kind: DeviceKind::InternalInstrument,
+            bypassed: false,
+            params: vec![ParameterValue {
+                name: "cutoff_hz".to_owned(),
+                value: 2000.0,
+                unit: None,
+            }],
+            latency_samples: 0,
+            plugin: None,
+        });
+        let placement_id = EntityId::new();
+        track.clips.insert(
+            placement_id,
+            ClipPlacement {
+                id: placement_id,
+                clip_id,
+                start_tick: 0,
+                duration_ticks: 960,
+                ..ClipPlacement::default()
+            },
+        );
+        project.insert_track(track).expect("插入旋律轨");
+
+        let export = export_from_project(&project).expect("投影");
+        assert_eq!(export.tracks[0].channel, 2, "非鼓轨保持显式通道");
+        assert_eq!(export.drum_channel_overrides, 0);
     }
 }

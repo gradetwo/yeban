@@ -452,6 +452,7 @@ fn test_import_midi_fault_handling() {
 fn create_multitrack_smf_file() -> PathBuf {
     use yeban_midi::midi::{DEFAULT_PPQ, MidiExport, MidiExportTrack, MidiFormat, MidiTempo};
     let export = MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
         tempos: vec![MidiTempo::with_time_signature(120.0, 4, 2)],
@@ -591,6 +592,7 @@ fn test_import_midi_multitrack_split_vs_no_split() {
 fn create_key_signature_smf_file() -> PathBuf {
     use yeban_midi::midi::{DEFAULT_PPQ, MidiExport, MidiExportTrack, MidiFormat, MidiTempo};
     let export = MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
         tempos: vec![MidiTempo::with_time_signature(120.0, 4, 2)],
@@ -719,6 +721,7 @@ const META_COPYRIGHT: &str = "(c) 2026 Yeban Test Author";
 fn create_metadata_smf_file() -> PathBuf {
     use yeban_midi::midi::{DEFAULT_PPQ, MidiExport, MidiExportTrack, MidiFormat, MidiTempo};
     let export = MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
         tempos: vec![MidiTempo::with_time_signature(120.0, 4, 2)],
@@ -826,6 +829,7 @@ fn test_import_midi_adopts_title_and_copyright() {
 fn create_single_track_named_smf() -> PathBuf {
     use yeban_midi::midi::{DEFAULT_PPQ, MidiExport, MidiExportTrack, MidiFormat, MidiTempo};
     let export = MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::SingleTrack,
         ppq: DEFAULT_PPQ,
         tempos: vec![MidiTempo::with_time_signature(120.0, 4, 2)],
@@ -904,6 +908,7 @@ fn create_tempo_meter_map_smf_file() -> PathBuf {
     let mut late = MidiTempo::with_time_signature(144.0, 3, 2);
     late.tick = 3840;
     let export = MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
         tempos: vec![MidiTempo::with_time_signature(120.0, 4, 2), late],

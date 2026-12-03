@@ -105,6 +105,8 @@ pub struct MidiExportArtifact {
     pub lyrics: usize,
     /// ⭐ `#312`：带 `phonemes` 的音符数（SMF 无载体 ⇒ 进 `unsupported` 的 `phonemes`）。
     pub phoneme_notes: u64,
+    /// 鼓轨上被显式改成非 ch10 的音符数（强制回 ch10 后仍如实告警）。
+    pub drum_channel_overrides: usize,
     /// ⭐ T-FIX-2003159：**实际写进 SMF** 的 CC 事件条数（泳道 CC + RPN 弯音范围 CC，
     /// 与 `MidiExport::control_change_count` 同源；⛔ 不是"想写几条"）。
     pub control_changes: usize,
@@ -177,6 +179,14 @@ impl MidiExportArtifact {
         }
         data["unsupported"] = Value::Array(unsupported);
         data["unsupportedCounts"] = Value::Object(counts);
+        // T-FIX-2002215：鼓轨强制 ch10 后，被改写的显式通道必须响亮告警。
+        if self.drum_channel_overrides > 0 {
+            data["drumChannelOverrides"] = Value::from(self.drum_channel_overrides);
+            data["drumChannelWarning"] = Value::from(format!(
+                "{} 个鼓轨音符原本显式写在非 ch10 通道，已强制为 ch10（SMF 通道 9）",
+                self.drum_channel_overrides
+            ));
+        }
         // T-FIX-1131：显式区分"内联字节"与"已落盘文件"。
         // 无 path：`inline: true` / `landed: false`，`content` 是内联 base64 字节，
         // 调用方必须自己解码写盘 —— 不再让 Agent 按"导出给路径"的心智模型误判。
@@ -222,6 +232,7 @@ pub fn plan(project: &YebanProjectV1) -> Result<MidiExportArtifact, Fault> {
         // ⭐ `#312`：两个读数都从**共享映射**取（⛔ 本层不重数"什么算一条歌词"）。
         lyrics: export.lyric_events(),
         phoneme_notes: export.notes_with_phonemes(),
+        drum_channel_overrides: export.drum_channel_overrides,
         control_changes: export.control_change_count(),
         control_changes_by_controller: export.control_change_distribution(),
         control_changes_skipped: skips.total,

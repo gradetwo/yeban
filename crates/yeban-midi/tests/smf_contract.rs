@@ -153,6 +153,7 @@ fn hand_built_smf0_bytes_parse_and_keep_each_channel() {
 #[test]
 fn exported_bytes_have_literal_smf1_header_and_terminators() {
     let export = MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
         // 空 tempo map ⇒ conductor 轨只剩 EndOfTrack，便于钉住轨道条数。
@@ -428,6 +429,7 @@ fn structural_truncation_is_rejected_by_track_chunks_but_not_midly() {
 #[test]
 fn encoder_boundaries_are_rejected_precisely() {
     let base = MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::SingleTrack,
         ppq: DEFAULT_PPQ,
         tempos: Vec::new(),
@@ -496,6 +498,7 @@ fn encoder_boundaries_are_rejected_precisely() {
 
     // tempo 值被钳进 24 位（`mpqn` 是 u24）。
     let clamped = MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
         tempos: vec![MidiTempo {
@@ -531,6 +534,7 @@ fn encoder_boundaries_are_rejected_precisely() {
 /// 一条只有一个音符的单轨 `MidiExport`（下面几条判据的公共底座）。
 fn single_track_export(ppq: u16) -> MidiExport {
     MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::SingleTrack,
         ppq,
         tempos: Vec::new(),
@@ -614,6 +618,7 @@ fn half_a_time_signature_is_rejected_instead_of_dropped() {
     let cases = [(Some(4u8), None), (None, Some(2u8))];
     for (index, (numerator, denominator_pow2)) in cases.into_iter().enumerate() {
         let source = MidiExport {
+            drum_channel_overrides: 0,
             format: MidiFormat::Parallel,
             ppq: DEFAULT_PPQ,
             tempos: vec![MidiTempo {
@@ -647,6 +652,7 @@ fn half_a_time_signature_is_rejected_instead_of_dropped() {
 
     // 对照臂 1: 两个都**没有**（完全空的记录）仍然是"丢掉空组"，不是错误。
     let empty = MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
         tempos: vec![MidiTempo {
@@ -1162,6 +1168,7 @@ fn a_meta_event_cancels_running_status() {
 #[test]
 fn time_signature_meta_fields_round_trip_at_their_extremes() {
     let source = MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
         tempos: vec![
@@ -1404,6 +1411,7 @@ fn running_status_and_explicit_status_bytes_parse_identically() {
 #[test]
 fn a_minimal_export_is_pinned_byte_for_byte() {
     let export = MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::SingleTrack,
         ppq: DEFAULT_PPQ,
         tempos: Vec::new(),
@@ -1458,6 +1466,7 @@ fn a_minimal_export_is_pinned_byte_for_byte() {
 #[test]
 fn the_conductor_track_documentation_matches_the_written_bytes() {
     let bytes = MidiExport {
+        drum_channel_overrides: 0,
         format: MidiFormat::Parallel,
         ppq: DEFAULT_PPQ,
         tempos: Vec::new(),
