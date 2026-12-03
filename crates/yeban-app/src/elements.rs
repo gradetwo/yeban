@@ -2792,7 +2792,7 @@ impl ElementRegistry {
                     &format!("device-{device_index}-pos-knob"),
                     ElementKind::Slider,
                     "lower_dock.slint",
-                    "鼓机 POS 位置旋钮（0–100）",
+                    "POS 位置旋钮（0–100）",
                     false,
                 );
             }
@@ -3703,6 +3703,13 @@ impl ElementRegistry {
                 false,
             );
         }
+        registry.add(
+            "sfz-load-report-panel",
+            ElementKind::Text,
+            "left_panel.slint",
+            "SFZ 装载报告面板（警告与缺口明细）",
+            false,
+        );
         registry.add(
             "drum-gen-complexity-knob",
             ElementKind::Slider,

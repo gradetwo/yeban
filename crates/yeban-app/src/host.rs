@@ -20234,6 +20234,8 @@ mod export_wav_failure_next_tests {
         );
         assert!(slot.take_result().is_some());
         assert_eq!(slot.snapshot(), super::SfzLoadState::Idle);
+    }
+
     #[test]
     fn sample_rate_mismatch_points_to_export_and_project_rates() {
         let error = WavExportError::SampleRateMismatch {

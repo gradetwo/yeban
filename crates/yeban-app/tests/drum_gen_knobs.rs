@@ -110,13 +110,16 @@ fn drum_gen_knobs_sync_with_parameters_and_do_not_overlap_inputs() {
     );
 
     let before_undoable = undo.display().undoable;
+    // 显式生成（非风格预听）成功后关窗；预听一次性标记先清掉，判据不依赖
+    // 旋钮提交是否已消费该标记的时序。
+    port.ui().set_drum_gen_preview_once(false);
     port.dispatch_pointer_down("drum-gen-apply-button", 10.0, 10.0, PointerButton::Left)
         .expect("按下生成按钮");
     port.dispatch_pointer_up(PointerButton::Left)
         .expect("释放生成按钮");
     assert!(
-        port.ui().get_drum_gen_open(),
-        "生成成功按现行语义保留弹窗（草稿替换，可继续调参再生成）"
+        !port.ui().get_drum_gen_open(),
+        "显式生成成功后应提交并关闭弹窗（预听路径才保留）"
     );
     assert_eq!(
         undo.display().undoable,
