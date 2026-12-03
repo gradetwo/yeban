@@ -54,8 +54,8 @@ use crate::preset::TrackPresetState;
 use crate::project::{
     AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, ClipContent, ClipPlacement,
     ClipPoolEntry, DeviceDefinition, KeySignature, LaneChainDef, LoopConfig, MAX_BPM, MIN_BPM,
-    RoutingEdge, SamplerBinding, SceneV3, SectionV3, TakeGroup, TimeSignature, TrackV3,
-    TransportConfig, YebanProjectV1, validate_lane_chains,
+    PluginBinding, RoutingEdge, SamplerBinding, SceneV3, SectionV3, TakeGroup, TimeSignature,
+    TrackV3, TransportConfig, YebanProjectV1, validate_lane_chains,
 };
 
 /// 操作来源 [ARCH-OPS-001]。
@@ -541,6 +541,37 @@ pub enum Op {
         old_bypassed: bool,
         /// 修改后的旁通状态。
         new_bypassed: bool,
+    },
+    /// 设置**设备插件绑定**（[`DeviceDefinition::plugin`]，[`PluginBinding`]）。
+    ///
+    /// ⚠ **本变体补上了什么**：⭐ **在它出现之前，`DeviceDefinition::plugin`
+    /// 在操作日志层不可表达** —— 唯一的入口是 [`Op::InsertDevice`]（插入时把整个
+    /// `DeviceDefinition` 交进去，绑定随设备一次给全），而它之后**没有任何 `Op` 能改
+    /// 绑定** ⇒ 改插件状态只能"删 + 加设备"。⭐ 这个实体上"删 + 加"有**两个**坏处：
+    /// ① 设备身份会变（对 PDC 与参数自动化而言那是另一台设备）；② `devices` 是 `Vec`
+    /// ⇒ 增删移位下标、调用方得重算整链。T-FIX-1131 / ISS-MX09SEXW-5B5BAF 补齐这一缺口。
+    ///
+    /// ⚠ **为何安全（完全可逆）**：⭐ 载荷自带 `old_binding` / `new_binding`（都是
+    /// `Option<PluginBinding>`，含插件状态字节 `Vec<u8>`）⇒ apply/inverse 逐字节往返，
+    /// ⛔ 不读历史。本变体只写这一个字段：⛔ 不碰 `id` / `name` / `kind` / `params` /
+    /// `bypassed` / `latency_samples`。
+    ///
+    /// ⚠ **寻址用 `track_id` + `device_id` 两个身份、⛔ 不用下标**（同
+    /// [`Op::SetDeviceBypassed`] / [`Op::SetDeviceName`]）。⚠ 命名用 `old_*` / `new_*`（set 类）。
+    /// ⚠ `new_binding: None` = **解绑**（这台设备不再挂插件），⛔ 不是"丢失"。
+    /// ⚠ **前置**：① 设备必须存在；② 当前 `plugin` 必须逐值等于 `old_binding`
+    /// （陈旧载荷 ⇒ [`ModelError::OpStateMismatch`]）；③ `new_binding` 为 `Some` 时设备
+    /// 必须是 `ExternalInstrument` / `ExternalEffect`（复用 [`DeviceDefinition::validate`]
+    /// 的 [`ModelError::PluginBindingKindMismatch`]，⛔ 不自造新错误）。
+    SetPluginBinding {
+        /// 目标音轨（设备的容器）。
+        track_id: EntityId,
+        /// 目标设备身份。
+        device_id: EntityId,
+        /// 修改前的插件绑定（`None` = 原本无绑定）。
+        old_binding: Option<PluginBinding>,
+        /// 修改后的插件绑定（`None` = 解绑）。
+        new_binding: Option<PluginBinding>,
     },
     /// 设置**设备显示名**（[`DeviceDefinition::name`]）。
     ///
@@ -1621,6 +1652,7 @@ impl Op {
             Self::MoveDevice { .. } => "MoveDevice",
             Self::SetDeviceName { .. } => "SetDeviceName",
             Self::SetDeviceBypassed { .. } => "SetDeviceBypassed",
+            Self::SetPluginBinding { .. } => "SetPluginBinding",
             Self::SetParam { .. } => "SetParam",
             Self::SetTrackMute { .. } => "SetTrackMute",
             Self::SetTrackName { .. } => "SetTrackName",
@@ -2424,6 +2456,39 @@ impl Op {
                 // [`Op::SetClipName`] 同一口径）⇒ 陈旧载荷必被拒。
                 if track.devices[index].name != *old_name {
                     return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                Ok(())
+            }
+            Self::SetPluginBinding {
+                track_id,
+                device_id,
+                old_binding,
+                new_binding,
+            } => {
+                let track = doc.track(track_id)?;
+                // ⚠ **按身份找、不按下标**（同 SetDeviceName / SetDeviceBypassed）。
+                let index = track
+                    .devices
+                    .iter()
+                    .position(|existing| existing.id == *device_id)
+                    .ok_or(ModelError::DeviceSlotOutOfRange {
+                        index: track.devices.len(),
+                        len: track.devices.len(),
+                    })?;
+                let device = &track.devices[index];
+                // ⚠ `Option<PluginBinding>` 的相等是**逐字段**（含状态字节）的
+                // ⇒ 陈旧载荷必被拒（同 SetDeviceName 的字符串逐字节口径）。
+                if device.plugin != *old_binding {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                // ⚠ 新绑定必须满足设备 kind 约束：复用既有 validate()
+                // （Some 绑定只在 ExternalInstrument / ExternalEffect 上合法），
+                // ⛔ 不自造错误变体。临时的 DeviceDefinition 只换 plugin 字段，
+                // 其余字段沿用现文档现值 ⇒ 不误报别的字段问题。
+                if new_binding.is_some() {
+                    let mut candidate = device.clone();
+                    candidate.plugin = new_binding.clone();
+                    candidate.validate()?;
                 }
                 Ok(())
             }
@@ -3344,6 +3409,17 @@ impl Op {
                 old_name: new_name.clone(),
                 new_name: old_name.clone(),
             },
+            Self::SetPluginBinding {
+                track_id,
+                device_id,
+                old_binding,
+                new_binding,
+            } => Self::SetPluginBinding {
+                track_id: *track_id,
+                device_id: *device_id,
+                old_binding: new_binding.clone(),
+                new_binding: old_binding.clone(),
+            },
             Self::InsertDevice {
                 track_id,
                 slot_index,
@@ -4099,6 +4175,27 @@ impl Op {
                 track.devices[index].name = new_name.clone();
                 Ok(())
             }
+            // 只写那**一个**插件绑定字段：⛔ 不碰 `id` / `name` / `kind` / `params` /
+            // `bypassed` / `latency_samples`。⚠ `None` = 解绑。
+            // ⚠ kind 约束与陈旧载荷已在 precondition 校验，这里只做赋值。
+            Self::SetPluginBinding {
+                track_id,
+                device_id,
+                new_binding,
+                ..
+            } => {
+                let track = doc.track_mut(track_id)?;
+                let index = track
+                    .devices
+                    .iter()
+                    .position(|existing| existing.id == *device_id)
+                    .ok_or(ModelError::DeviceSlotOutOfRange {
+                        index: track.devices.len(),
+                        len: track.devices.len(),
+                    })?;
+                track.devices[index].plugin = new_binding.clone();
+                Ok(())
+            }
             Self::InsertDevice {
                 track_id,
                 slot_index,
@@ -4683,6 +4780,8 @@ mod tests {
         note: EntityId,
         edge: EntityId,
         device: EntityId,
+        /// T-FIX-1134：master 轨上一台 `ExternalEffect` 设备，供 `SetPluginBinding` 判据用。
+        ext_device: EntityId,
         placement: EntityId,
         section: EntityId,
         scene: EntityId,
@@ -4698,6 +4797,7 @@ mod tests {
             note: fixture_id(20),
             edge: fixture_id(30),
             device: fixture_id(40),
+            ext_device: fixture_id(43),
             placement: fixture_id(50),
             section: fixture_id(60),
             scene: fixture_id(70),
@@ -4845,6 +4945,16 @@ mod tests {
                         id: f.master,
                         name: "Master".to_owned(),
                         kind: TrackKind::Master,
+                        // T-FIX-1134：master 轨上一台 ExternalEffect，供 SetPluginBinding
+                        // 的 showcase/往返判据用（validate 只允许外部设备带 plugin）。
+                        // 放这里不动 lead 的设备下标（indexed_targets 判据用 lead[1]）、
+                        // 也不动 bass 的 2 台设备（MoveDevice 判据钉住 [EQ, COMP]）。
+                        devices: vec![DeviceDefinition {
+                            id: f.ext_device,
+                            name: "External FX".to_owned(),
+                            kind: crate::project::DeviceKind::ExternalEffect,
+                            ..DeviceDefinition::default()
+                        }],
                         ..TrackV3::default()
                     },
                 ),
@@ -5500,6 +5610,19 @@ mod tests {
                 device_id: f.device,
                 old_bypassed: false,
                 new_bypassed: true,
+            },
+            // T-FIX-1134：设置设备插件绑定 —— 此前 plugin 只能在 InsertDevice 时给，
+            // 之后无 Op 可改。⚠ 目标是 master 轨那台 ExternalEffect（f.ext_device），
+            // 因为 validate 只允许外部设备带绑定；夹具里它无绑定（old_binding: None）。
+            Op::SetPluginBinding {
+                track_id: f.master,
+                device_id: f.ext_device,
+                old_binding: None,
+                new_binding: Some(PluginBinding {
+                    path: "stub:showcase-plugin".to_owned(),
+                    class: None,
+                    state: b"YBPGST01-showcase".to_vec(),
+                }),
             },
             // 资产声明（**创建**：夹具里尚未声明过这份新哈希 ⇒ `old_asset: None`）。
             Op::SetAsset {
@@ -12263,7 +12386,7 @@ mod tests {
     #[test]
     fn op_write_differential_root_keys_match_frozen_table() {
         /// 冻结读数：变体名 → 它改动的**顶层字段**（每行右侧已按字典序）。
-        const FROZEN: [(&str, &[&str]); 69] = [
+        const FROZEN: [(&str, &[&str]); 70] = [
             ("AddClip", &["clip_pool"]),
             ("AddClipPlacement", &["tracks"]),
             ("AddNote", &["clip_pool"]),
@@ -12305,6 +12428,7 @@ mod tests {
             ("SetClipPlacementOffset", &["tracks"]),
             ("SetDeviceBypassed", &["tracks"]),
             ("SetDeviceName", &["tracks"]),
+            ("SetPluginBinding", &["tracks"]),
             ("SetKeySignature", &["key_signature"]),
             ("SetLyrics", &["lyrics"]),
             ("SetMacro", &["tracks"]),
@@ -12542,7 +12666,7 @@ mod tests {
         ///
         /// 空表 `&[]` 的 14 行⛔ 表示"这个变体什么都不改"，而表示"它改的是**一条容器记录**
         /// （新增／删除），末端段是那条记录的身份"—— 上面第 2 条断言就是用来证明这一点的。
-        const FROZEN_LEAVES: [(&str, &[&str]); 69] = [
+        const FROZEN_LEAVES: [(&str, &[&str]); 70] = [
             ("AddClip", &[]),
             ("AddClipPlacement", &[]),
             ("AddNote", &[]),
@@ -12584,6 +12708,7 @@ mod tests {
             ("SetClipPlacementOffset", &["offset_samples"]),
             ("SetDeviceBypassed", &["bypassed"]),
             ("SetDeviceName", &["name"]),
+            ("SetPluginBinding", &["plugin"]),
             ("SetKeySignature", &["key_signature"]),
             ("SetLyrics", &["lyrics"]),
             ("SetMacro", &["value"]),

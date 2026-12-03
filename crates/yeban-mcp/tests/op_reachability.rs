@@ -219,7 +219,11 @@ pub const EXPECTED_SITES: [(&str, &[&str]); 65] = [
 /// `commit_clip_drag`），MCP 工具面**没有**构造点（换轨暂无 MCP 工具；
 /// `yeban_edit_notes` 的 `move` 形态只平移起点）。工具面要覆盖它需另加 MCP
 /// 工具（不在本支范围）。
-const KNOWN_UNREACHABLE: [(&str, &str); 4] = [
+const KNOWN_UNREACHABLE: [(&str, &str); 5] = [
+    (
+        "SetPluginBinding",
+        "T-FIX-1134：Op 变体已补（DeviceDefinition.plugin 可逆写入），MCP 写入口待插件面板接预设时接线；当前无生产写入口，如实登记为工具面不可达（⛔ 不伪造 kind）",
+    ),
     (
         "MoveTrack",
         "仅由 yeban-app 宿主构造（包头拖拽 + MoveSelectedTrackBy）；MCP 工具面无构造点",

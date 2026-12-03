@@ -252,6 +252,16 @@
         },
         {
           "required": [
+            "SetPluginBinding"
+          ],
+          "properties": {
+            "SetPluginBinding": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetClipPlacementDuration"
           ],
           "properties": {
