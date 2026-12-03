@@ -43,7 +43,13 @@ fn speed_garage_is_a_factory_style_and_style_counts_never_drift() {
     assert_eq!(preset.name_zh, "速度车库");
 
     // ② 原单验收口径：2 小节、带 fx 与 bus、电子族、建轨 -6.0 dB
-    assert_eq!(preset.bars, 2, "出厂风格恒为 2 小节");
+    // v2 格式后小节数住在每个 loop 里：主循环恒为 2 小节，8 角色齐全。
+    assert_eq!(
+        preset.drum_loop(yeban_theory::DrumLoopRole::MainA).bars,
+        2,
+        "出厂风格主循环恒为 2 小节"
+    );
+    assert_eq!(preset.loops().len(), 8, "v2 格式恒有 8 个 loop 角色");
     assert!(preset.fx.is_some(), "speed-garage 必须带 fx 段");
     assert!(preset.bus.is_some(), "speed-garage 必须带 bus 段");
     assert_eq!(
