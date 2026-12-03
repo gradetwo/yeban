@@ -2157,6 +2157,14 @@ impl ElementRegistry {
                 &format!("轨道 {} 推子数值（dB）", track.name),
                 false,
             );
+            // SFZ 装载报告行（`left_panel.slint` 的 `"sfz-report-line-" + i`，T-FIX-2004900）。
+            registry.add(
+                &format!("sfz-report-line-{track_index}"),
+                ElementKind::Text,
+                "left_panel.slint",
+                &format!("轨道 {} SFZ 装载报告行", track.name),
+                false,
+            );
             // 声相读出 / 拖动面（`mixer_console.slint` 的 `"PAN " + root.track-pans[i]`）。
             //
             // 为什么它是一个**独立**的语义 ID 而不是复用推子的：`pan` 到 2026-10-07 为止
