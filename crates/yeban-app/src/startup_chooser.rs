@@ -462,6 +462,11 @@ pub struct ChooserData {
     /// 非空 ⇒ 启动选择器的模板分类必须把它们渲染成置灰警告行，不能只取
     /// `templates` 把诊断丢掉。
     pub template_diagnostics: Vec<String>,
+    /// 旁挂 meta 解析失败等非阻塞警告（T-FIX-2004679：原 T-FIX-290 的警告半边）。
+    ///
+    /// 条目照旧进清单（meta 只影响曲风 / 专辑页字段，缺失即缺省），警告进这里 ⇒
+    /// 选择器在演示分类顶部给出可见横幅，⛔ 不再只写 stderr。
+    pub warnings: Vec<String>,
 }
 
 /// 汇集选择器数据：最近清单来自设置（存在性当场查），演示来自
@@ -489,15 +494,20 @@ pub fn gather(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
     // 本地归档由额外的 demo 目录提供。
     let mut demos: Vec<DemoEntry> = Vec::new();
     let mut blocked_demos: Vec<BlockedDemo> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
     if let Some(dir) = std::env::var_os(DEMOS_DIR_ENV)
         && !dir.is_empty()
     {
         let scan = scan_file_demos(Path::new(&dir));
         demos.extend(scan.entries);
         blocked_demos.extend(scan.blocked);
+        warnings.extend(scan.warnings);
     }
-    // 官方卡片常驻；同名本地归档优先。待下载卡片与已下载卡片都持有归档路径。
-    demos.extend(official_demo_entries(&demos));
+    // ⭐ T-FIX-951：官方 8 首 demo 常驻清单 —— 即使 `YEBAN_DEMOS_DIR` 没设、
+    // 本地一首都没有，演示分类也显示这 8 条带下载入口的卡片，⛔ 不再是
+    // "还没有演示工程。" 的空态。已下载的走官方元数据卡片（不读整包），
+    // 没下载的走固定清单占位卡片；两条路的 `source` 都指向下载落地路径。
+    demos.extend(official_demo_entries(&demos, &mut warnings));
     let templates = list_templates(roots);
     ChooserData {
         recent,
@@ -506,6 +516,7 @@ pub fn gather(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
         demos_loading: false,
         templates: templates.entries,
         template_diagnostics: templates.diagnostics,
+        warnings,
     }
 }
 
@@ -516,7 +527,7 @@ pub fn gather(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
 /// 官方元数据入清单）⇒ 不再补一条目录占位，⛔ 同一首出现两次。
 /// `gather` 传扫描结果，`gather_static` 传空片（还没扫），
 /// [`apply_scanned_demos`] 传后台回填的扫描结果。
-fn official_demo_entries(scanned: &[DemoEntry]) -> Vec<DemoEntry> {
+fn official_demo_entries(scanned: &[DemoEntry], warnings: &mut Vec<String>) -> Vec<DemoEntry> {
     let demo_root = crate::demo_download::cache_root();
     let mut entries = Vec::new();
     for spec in crate::demo_download::DEMOS {
@@ -530,9 +541,9 @@ fn official_demo_entries(scanned: &[DemoEntry]) -> Vec<DemoEntry> {
             continue;
         }
         if path.is_file() {
-            entries.push(load_official_demo_entry(&path, &spec));
+            entries.push(load_official_demo_entry(&path, &spec, warnings));
         } else {
-            entries.push(pending_official_demo_entry(&spec));
+            entries.push(pending_official_demo_entry(&spec, warnings));
         }
     }
     entries
@@ -547,6 +558,7 @@ fn official_demo_entries(scanned: &[DemoEntry]) -> Vec<DemoEntry> {
 /// [`crate::templates::spawn_template_scan`]；扫完在 UI 线程上把结果写回。
 #[must_use]
 pub fn gather_static_shell(settings: &Settings) -> ChooserData {
+    let mut warnings = Vec::new();
     let recent = settings
         .recent_projects
         .iter()
@@ -564,11 +576,12 @@ pub fn gather_static_shell(settings: &Settings) -> ChooserData {
         .collect();
     ChooserData {
         recent,
-        demos: official_demo_entries(&[]),
+        demos: official_demo_entries(&[], &mut warnings),
         blocked_demos: Vec::new(),
         demos_loading: std::env::var_os(DEMOS_DIR_ENV).is_some_and(|dir| !dir.is_empty()),
         templates: Vec::new(),
         template_diagnostics: Vec::new(),
+        warnings,
     }
 }
 
@@ -580,6 +593,7 @@ pub fn gather_static_shell(settings: &Settings) -> ChooserData {
 /// [`spawn_demo_scan`]；扫完在 UI 线程上把结果写回这份数据。
 #[must_use]
 pub fn gather_static(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
+    let mut warnings = Vec::new();
     let recent = settings
         .recent_projects
         .iter()
@@ -601,11 +615,12 @@ pub fn gather_static(settings: &Settings, roots: &TemplateRoots) -> ChooserData 
     let templates = list_templates(roots);
     ChooserData {
         recent,
-        demos: official_demo_entries(&[]),
+        demos: official_demo_entries(&[], &mut warnings),
         blocked_demos: Vec::new(),
         demos_loading: std::env::var_os(DEMOS_DIR_ENV).is_some_and(|dir| !dir.is_empty()),
         templates: templates.entries,
         template_diagnostics: templates.diagnostics,
+        warnings,
     }
 }
 
@@ -645,6 +660,7 @@ where
                         .to_owned(),
                     reason: "演示扫描线程崩溃（已隔离，界面未改）".to_owned(),
                 }],
+                warnings: Vec::new(),
             });
         deliver(result);
     });
@@ -655,9 +671,11 @@ where
 /// 不出现两次；`demos_loading` 翻回 `false`。
 pub fn apply_scanned_demos(data: &mut ChooserData, scan: DemoScan) {
     let mut demos = scan.entries;
-    demos.extend(official_demo_entries(&demos));
+    let mut warnings = scan.warnings;
+    demos.extend(official_demo_entries(&demos, &mut warnings));
     data.demos = demos;
     data.blocked_demos = scan.blocked;
+    data.warnings = warnings;
     data.demos_loading = false;
 }
 
@@ -668,6 +686,8 @@ pub struct DemoScan {
     pub entries: Vec<DemoEntry>,
     /// 没进清单的（目录读不了 / 超限 / 坏容器），带原因。
     pub blocked: Vec<BlockedDemo>,
+    /// 旁挂 meta 解析失败等非阻塞警告。
+    pub warnings: Vec<String>,
 }
 
 /// 扫描文件型 demo 目录（实验）：每个 `*.yeban` 文件一条，标题与
@@ -681,6 +701,7 @@ pub struct DemoScan {
 /// （读整包的时机是用户点选打开，不是列清单）。
 fn scan_file_demos(dir: &Path) -> DemoScan {
     let mut blocked: Vec<BlockedDemo> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
     let read_dir = match std::fs::read_dir(dir) {
         Ok(read_dir) => read_dir,
         Err(error) => {
@@ -701,6 +722,7 @@ fn scan_file_demos(dir: &Path) -> DemoScan {
             return DemoScan {
                 entries: Vec::new(),
                 blocked,
+                warnings,
             };
         }
     };
@@ -737,10 +759,10 @@ fn scan_file_demos(dir: &Path) -> DemoScan {
         // T-FIX-641：官方 demo 先按固定清单认领 —— 命中就不进整包读盘，
         // 也不受体积闸约束（见 [`official_demo_spec`]）。
         if let Some(spec) = official_demo_spec(&path) {
-            entries.push(load_official_demo_entry(&path, spec));
+            entries.push(load_official_demo_entry(&path, spec, &mut warnings));
             continue;
         }
-        match load_demo_entry(&path) {
+        match load_demo_entry(&path, &mut warnings) {
             Ok(entry) => entries.push(entry),
             Err(message) => {
                 eprintln!("startup-chooser: 文件型 demo 未进清单: {message}");
@@ -756,14 +778,18 @@ fn scan_file_demos(dir: &Path) -> DemoScan {
             }
         }
     }
-    DemoScan { entries, blocked }
+    DemoScan {
+        entries,
+        blocked,
+        warnings,
+    }
 }
 
 /// 从磁盘真实读取一条文件型 demo 的标题与轨道数（只流式读 `project.json`，
 /// 见 [`read_demo_project`]）。读不出 ⇒ `Err` 写明原因，调用方把它转成
 /// [`BlockedDemo`]（置灰行）而不是静默跳过。⛔ 不 `fs::read` 整包 ——
 /// 归档整体多大都不影响清单。
-fn load_demo_entry(path: &Path) -> Result<DemoEntry, String> {
+fn load_demo_entry(path: &Path, warnings: &mut Vec<String>) -> Result<DemoEntry, String> {
     // 只量体积（文件元数据，不读内容）；体积只用来展示，⛔ 不再是进清单的闸。
     let len = std::fs::metadata(path)
         .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?
@@ -780,6 +806,12 @@ fn load_demo_entry(path: &Path) -> Result<DemoEntry, String> {
         Ok(meta) => (meta, None),
         Err(message) => (DemoMeta::default(), Some(message)),
     };
+    if let Some(message) = &meta_error {
+        warnings.push(format!(
+            "旁挂 meta `{}` 解析失败: {message}",
+            path.display()
+        ));
+    }
     Ok(DemoEntry {
         path: path.to_path_buf(),
         title: project.title.clone(),
@@ -1095,7 +1127,11 @@ fn parse_central_entry(central: &[u8], at: usize) -> Option<CentralEntry> {
 /// 与 [`load_demo_entry`] 的差别只有"元数据从哪来"：官方 demo 是
 /// 23–269 MB 的整包，清单阶段不读整包（见 [`DEMO_METADATA_MAX_BYTES`] 的
 /// 文档）。旁挂缺字段 ⇒ 留空/0，⛔ 不从文件名或封面猜内容。
-fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) -> DemoEntry {
+fn load_official_demo_entry(
+    path: &Path,
+    spec: &crate::demo_download::DemoSpec,
+    warnings: &mut Vec<String>,
+) -> DemoEntry {
     let stem = path
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -1104,6 +1140,12 @@ fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) 
         Ok(meta) => (meta, None),
         Err(message) => (DemoMeta::default(), Some(message)),
     };
+    if let Some(message) = &meta_error {
+        warnings.push(format!(
+            "旁挂 meta `{}` 解析失败: {message}",
+            path.display()
+        ));
+    }
     let cover = official_demo_cover(path, spec);
     // 只读文件元数据，不读整包；元数据拿不到时退回旁挂清单的体积。
     let size_bytes = std::fs::metadata(path)
@@ -1132,7 +1174,10 @@ fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) 
 /// `path` 指向下载落地后的正式路径，因此下载成功回调把 `download` 改成
 /// `Downloaded` 之后，现有的「打开」臂无需改动就能直接打开播放；未下载时
 /// 卡片带 `NotDownloaded`，界面给出下载入口而不是一个点了就报错的路径。
-fn pending_official_demo_entry(spec: &crate::demo_download::DemoSpec) -> DemoEntry {
+fn pending_official_demo_entry(
+    spec: &crate::demo_download::DemoSpec,
+    warnings: &mut Vec<String>,
+) -> DemoEntry {
     let path = crate::demo_download::cached_project(&crate::demo_download::cache_root(), spec);
     let stem = path
         .file_stem()
@@ -1143,6 +1188,12 @@ fn pending_official_demo_entry(spec: &crate::demo_download::DemoSpec) -> DemoEnt
         Ok(meta) => (meta, None),
         Err(message) => (DemoMeta::default(), Some(message)),
     };
+    if let Some(message) = &meta_error {
+        warnings.push(format!(
+            "旁挂 meta `{}` 解析失败: {message}",
+            path.display()
+        ));
+    }
     let track_count = meta.track_count.unwrap_or(0);
     let author = meta.author.clone();
     let genre = meta.genre.clone().or_else(|| Some(spec.genre.to_owned()));
@@ -2409,7 +2460,8 @@ mod tests {
     #[test]
     fn quick_play_prefers_selection_then_official_then_local() {
         let spec = &crate::demo_download::DEMOS[0];
-        let official = super::pending_official_demo_entry(spec);
+        let mut warnings = Vec::new();
+        let official = super::pending_official_demo_entry(spec, &mut warnings);
         let mut local = official.clone();
         local.download = None;
         let entries = vec![local.clone(), official.clone()];
@@ -3287,7 +3339,8 @@ mod tests {
     #[test]
     fn pending_official_entries_always_have_a_real_cover() {
         for spec in crate::demo_download::DEMOS.iter() {
-            let entry = pending_official_demo_entry(spec);
+            let mut warnings = Vec::new();
+            let entry = pending_official_demo_entry(spec, &mut warnings);
             let cover = entry
                 .cover
                 .path()
@@ -3520,6 +3573,7 @@ mod tests {
                 DemoScan {
                     entries: Vec::new(),
                     blocked: Vec::new(),
+                    warnings: Vec::new(),
                 }
             },
             dir.clone(),
@@ -3665,6 +3719,36 @@ mod tests {
         assert!(
             cover.path().is_some_and(|path| path.ends_with("ok00.png")),
             "坏封面仍必须被条目发现（解码失败由 UI 侧回执）"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// T-FIX-2004679：坏旁挂 meta 不拦条目，但必须进 warnings 供横幅展示。
+    #[test]
+    fn sidecar_meta_parse_failure_becomes_warning() {
+        let dir = demo_scan_dir("bad-meta");
+        let project = yeban_model::samples::filled_project();
+        let bytes = yeban_model::container::write_project_container(
+            &project,
+            &[],
+            &std::collections::BTreeMap::new(),
+        )
+        .expect("写容器");
+        std::fs::write(dir.join("good.yeban"), bytes).expect("写合法 demo");
+        std::fs::write(dir.join("good.meta.json"), b"{not json").expect("写坏 meta");
+        let scan = scan_file_demos(&dir);
+        assert_eq!(scan.entries.len(), 1, "坏 meta 不拦条目进清单");
+        assert!(scan.blocked.is_empty(), "坏 meta 不是阻塞失败");
+        assert_eq!(
+            scan.entries[0].meta,
+            super::DemoMeta::default(),
+            "坏 meta 降级为缺省"
+        );
+        assert_eq!(scan.warnings.len(), 1, "解析失败必须进 warnings");
+        assert!(
+            scan.warnings[0].contains("旁挂 meta"),
+            "警告文案要可懂: {}",
+            scan.warnings[0]
         );
         std::fs::remove_dir_all(&dir).ok();
     }

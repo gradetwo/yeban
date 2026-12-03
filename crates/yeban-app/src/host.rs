@@ -17337,6 +17337,15 @@ fn apply_pending_demo_scan(ui: &MainWindow) -> bool {
             module_trace("startup-chooser", std::time::Instant::now(), &receipt);
         }
     }
+    // T-FIX-2004679：旁挂 meta 等非阻塞警告进界面横幅；阻塞失败仍走置灰行。
+    let warning_texts: Vec<slint::SharedString> = data
+        .borrow()
+        .warnings
+        .iter()
+        .cloned()
+        .map(slint::SharedString::from)
+        .collect();
+    ui.set_startup_warnings(ModelRc::new(VecModel::from(warning_texts)));
     // 只有当前停在演示分类才重灌；其它分类读到的是同一份数据，切过去时自然带上
     // （⛔ 不为后台回填偷偷换分类）。
     if ui.get_startup_category() == STARTUP_CATEGORY_DEMOS {
@@ -41500,6 +41509,7 @@ mod tests {
             demos_loading: false,
             templates: Vec::new(),
             template_diagnostics: Vec::new(),
+            warnings: Vec::new(),
         };
 
         resolve_demo_cover_states(&mut data);
