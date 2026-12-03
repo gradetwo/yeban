@@ -2733,7 +2733,7 @@ export component StartupChooserDialog inherits Rectangle {
                 y: (parent.height - 236px) / 2;
                 width: 480px;
                 height: 236px;
-                background: Tokens.bg-panel;
+                background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
                 border-radius: Tokens.radius-lg;
                 border-width: 1px;
                 border-color: Tokens.line;
@@ -2797,7 +2797,7 @@ export component StartupChooserDialog inherits Rectangle {
                     y: parent.height - 20px - 34px;
                     width: 96px;
                     height: 34px;
-                    background: Tokens.bg-raised;
+                    background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
                     border-radius: Tokens.radius-md;
                     accessible-role: button;
                     accessible-id: "startup-demo-sound-cancel-button";
@@ -2823,7 +2823,7 @@ export component StartupChooserDialog inherits Rectangle {
                     y: parent.height - 20px - 34px;
                     width: 132px;
                     height: 34px;
-                    background: Tokens.bg-raised;
+                    background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
                     border-radius: Tokens.radius-md;
                     accessible-role: button;
                     accessible-id: "startup-demo-sound-manual-button";

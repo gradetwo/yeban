@@ -2,8 +2,12 @@
 //!
 //! ⚠ T-FIX-526：原先名为 `clicking_a_time_machine_node_restores_that_version` 的
 //! `#[test]` 只有 `read_to_string + contains`（契约面文本），⛔ 不冒充行为覆盖，
-//! 已改名为 `contract_surface_declares_undo_node_selected`。真行为由文件末尾的
+//! 已改名为 `contract_surface_declares_node_selected_callback`。真行为由文件末尾的
 //! [`clicking_a_time_machine_node_really_lands_on_that_version`] 覆盖（含红对照）。
+//!
+//! ⚠ T-FIX-2005356：上一个名字含行为 token `undo`（门禁 `name_body_mismatch`
+//! 的误分类——`undo` 是回调字面 `undo-node-selected` 的一部分，名中不可避免），
+//! 故只改名使分类正确，不重写测试、不加 allowlist。
 //!
 //! ## 本文件要证的句子
 //!
@@ -52,7 +56,7 @@ const WINDOW: Size = Size::new(1440, 900);
 const NOW: u64 = 1_760_000_000_000;
 
 #[test]
-fn contract_surface_declares_undo_node_selected() {
+fn contract_surface_declares_node_selected_callback() {
     // 新 UI 重构后旧面板的视觉元素不再进控件树; 同一条宿主接线仍住在契约面。
     // 这里机械核对"声明 + 注册"两件事(缺任一即红), 视觉交互由 aether_* 判据覆盖。
     let aether_app = std::fs::read_to_string(

@@ -62,7 +62,7 @@ export component RenameProjectDialog inherits Rectangle {
             height: Math.max(Tokens.modal-inset, Math.min(220px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
-            background: Tokens.bg-panel;
+            background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
             border-radius: Tokens.radius-lg;
             border-width: 1px;
             border-color: Tokens.gold-deep;
@@ -99,7 +99,7 @@ export component RenameProjectDialog inherits Rectangle {
                 y: Tokens.space-4;
                 width: 24px;
                 height: 24px;
-                background: Tokens.bg-void;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
                 border-radius: Tokens.radius-sm;
                 accessible-role: button;
                 accessible-id: "rename-project-close-button";
@@ -157,7 +157,7 @@ export component RenameProjectDialog inherits Rectangle {
                 y: 86px;
                 width: parent.width - 48px;
                 height: 28px;
-                background: Tokens.bg-void;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
                 border-radius: Tokens.radius-sm;
                 border-width: 1px;
                 border-color: rename-project-input.has-focus ? Tokens.gold : Tokens.line;
@@ -208,7 +208,7 @@ export component RenameProjectDialog inherits Rectangle {
                 y: parent.height - 44px;
                 width: 76px;
                 height: 28px;
-                background: Tokens.bg-void;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
                 border-radius: Tokens.radius-sm;
                 border-width: 1px;
                 border-color: rename-cancel-focus.has-focus ? Tokens.gold : Tokens.line;

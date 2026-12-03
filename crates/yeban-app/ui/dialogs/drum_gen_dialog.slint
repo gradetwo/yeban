@@ -300,7 +300,7 @@ export component DrumGenDialog inherits Rectangle {
                 y: 66px + Math.floor(index / 4) * 22px;
                 width: 64px;
                 height: 20px;
-                background: index == root.loop-index ? Tokens.bg-raised : Tokens.bg-void;
+                background: index == root.loop-index ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised) : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
                 border-width: 1px;
                 border-radius: Tokens.radius-sm;
                 border-color: index == root.loop-index ? Tokens.gold : Tokens.gold-deep;

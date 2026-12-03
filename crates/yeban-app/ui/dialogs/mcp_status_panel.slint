@@ -36,7 +36,7 @@ export component McpStatusPanel inherits Rectangle {
 
     width: 360px;
     height: 252px;
-    background: Tokens.bg-panel-alt.with-alpha(0.98);
+    background: Tokens.texture-physical ? Tokens.panel-alt-brush : Tokens.bg-panel-alt.with-alpha(0.98);
     border-width: 1px;
     border-color: Tokens.line-strong;
     border-radius: Tokens.radius-sm;
