@@ -3329,7 +3329,33 @@ fn publish_recovery_scan(
             )),
         }
     }
-    let complete = report.complete_drafts.clone();
+    let mut complete = report.complete_drafts.clone();
+    // ⭐ T-FIX-2003155：统一自动保存 —— 20 s `.recover` 写盘器已退役，但旧版
+    // 留下的旁挂文件仍是合法容器：启动扫描把它也列进**同一**恢复面板（走同一个
+    // `on_recovery_accept`），用完即走正常清理，不再另立入口。Invalid / Stale
+    // 只进提示，⛔ 不给恢复入口（与 `recovery::startup_notice` 同一条纪律）。
+    match crate::recovery::detect(project_path) {
+        crate::recovery::RecoveryState::Available { sidecar } => {
+            notices.push(format!(
+                "发现旧版恢复副本（20 s 旁挂，当前版本不再写出）: {}，可从本面板恢复",
+                sidecar.display()
+            ));
+            complete.push(sidecar);
+        }
+        crate::recovery::RecoveryState::Invalid { sidecar, reason } => {
+            notices.push(format!(
+                "发现旧版恢复副本但无法读取: {}（{reason}）· 已保留现场，未自动删除；请手工检查或删除它。",
+                sidecar.display()
+            ));
+        }
+        crate::recovery::RecoveryState::Stale { sidecar, reason } => {
+            notices.push(format!(
+                "发现已过期的旧版恢复副本但清理失败: {}（{reason}）· 主文件更新，不会用它恢复；请手动删除它或检查目录权限。",
+                sidecar.display()
+            ));
+        }
+        crate::recovery::RecoveryState::None => {}
+    }
     RECOVERY_PATHS.with(|slot| *slot.borrow_mut() = complete.clone());
     ui.set_recovery_paths(slint::ModelRc::new(slint::VecModel::from(
         complete
@@ -3589,8 +3615,22 @@ pub fn wire_autosave_and_recovery(
     }
 
     // ---- 后台定时草稿写出（UI 线程定时器，不阻塞实时音频线程）----
+    //
+    // ⭐ T-FIX-2003155：统一自动保存 —— 这是**唯一**的自动保存写盘器（20 s
+    // `.recover` 旁挂已退役，见 `crate::recovery` 模块头）。三条统一规则：
+    // 1. 指纹门：工程指纹没变 ⇒ 磁盘上的草稿已经是当前内容，跳过；
+    // 2. 录音保护：录音中跳过（take 还在录音器里，资产池随时会变）；
+    // 3. 清理：保存成功 / 正常退出时由 `autosave::note_saved` /
+    //    `autosave::discard_draft` 删除草稿（本函数只负责写，⛔ 不在这里删）。
     let weak = ui.as_weak();
     let port = Rc::clone(port);
+    // 装配时刻的指纹即基线：刚打开的工程与磁盘一致，第一跳不写。
+    // 装配时取不到工程（无活跃工程）⇒ 基线为空，第一跳会写一次（安全方向）。
+    let last_written: Rc<std::cell::RefCell<Option<String>>> = Rc::new(std::cell::RefCell::new(
+        port.try_project()
+            .and_then(|project| crate::undo::project_fingerprint(&project).ok()),
+    ));
+    let last_generation = Rc::new(std::cell::Cell::new(crate::autosave::save_generation()));
     let timer = slint::Timer::default();
     timer.start(
         slint::TimerMode::Repeated,
@@ -3615,10 +3655,28 @@ pub fn wire_autosave_and_recovery(
             let Some(project) = port.try_project() else {
                 return;
             };
+            // 规则 3 的反面：刚成功保存过 ⇒ 磁盘上就是这份工程，重取基线即可，
+            // ⛔ 不立刻再写一份「已经存过」的草稿给下次启动当恢复候选。
+            if crate::autosave::save_generation() != last_generation.get() {
+                last_written
+                    .borrow_mut()
+                    .clone_from(&crate::undo::project_fingerprint(&project).ok());
+                last_generation.set(crate::autosave::save_generation());
+                return;
+            }
+            // 规则 1：指纹没变 ⇒ 草稿已是最新，跳过。指纹算不出 ⇒ 跳过这一跳
+            // （算不出就不写，⛔ 不猜）。
+            let Some(fingerprint) = crate::undo::project_fingerprint(&project).ok() else {
+                return;
+            };
+            if !crate::autosave::draft_needs_write(last_written.borrow().as_deref(), &fingerprint) {
+                return;
+            }
             let graph = port.graph_arc();
             let archive = autosave_archive(project, &graph, port.assets());
             match crate::save::save_archive_file(&archive, &draft_path) {
                 Ok(report) => {
+                    last_written.borrow_mut().replace(fingerprint);
                     let receipt = module_receipt(
                         "autosave",
                         &[
@@ -14490,12 +14548,9 @@ pub fn wire_save_with_engine(
     // 必须在第一个闭包**搬走**它们之前克隆出来（`Rc` 语义：共享同一份状态）。
     let picker_save_as = std::rc::Rc::clone(&picker);
     let chosen_save_as = std::rc::Rc::clone(&chosen);
-    // T-FIX-739：自动保存要的句柄在闭包搬走前先克隆。
-    // ⭐ T-FIX-2003156：落点不再是这里的 `chosen`/`target` 快照 —— 它住在
-    // `autosave::CURRENT_TARGET`，由「打开成功 / 保存成功 / 另存为」一起更新
-    // （打开 B 之后 20 s 旁挂不再把 B 写进 A 的 `.recover`）。
-    let recovery_live = live_port.clone();
-    let recovery_project = std::rc::Rc::clone(&port.project);
+    // ⭐ T-FIX-2003156：自动保存落点不再是这里的 `chosen`/`target` 快照 —— 它住在
+    // `autosave::CURRENT_TARGET`，由「打开成功 / 保存成功 / 另存为」一起更新。
+    // （⭐ T-FIX-2003155：20 s 旁挂写盘器已退役，这里不再为它克隆句柄。）
     // 「另存为」的默认文件名 / 起始目录要读**此刻**的工程与会话目标 —— 这两个句柄
     // 必须在 `on_save_project` 闭包搬走 `port` / `live_port` 之前先克隆出来。
     let target_save_as = port.target.clone();
@@ -14749,10 +14804,22 @@ pub fn wire_save_with_engine(
             // 只在 `Saved` 臂里做：失败 / 取消没有"新工程文件"，挪落点会让自动保存
             // 写到一个用户没选过的路径上。
             crate::autosave::set_current_target(Some(path.clone()));
-            // T-FIX-739：正常保存成功 ⇒ 旁挂恢复文件失效并删除（⛔ 让下次启动误报）。
+            // ⭐ T-FIX-2003155：统一自动保存 —— 保存成功 ⇒ 草稿与旧版旁挂都失效，
+            // 必须删掉（⛔ 留着，下次启动恢复面板会把旧内容当成可恢复草稿）。
+            // `autosave::note_saved` 顺带抬代际，让 60 s 定时器下一跳只重取基线。
+            if let Err(message) = crate::autosave::note_saved(path) {
+                report_notice(
+                    &ui,
+                    &format!(
+                        "工程已保存，但{message}。下次启动恢复面板仍会列出这份旧草稿；请手动删除它或检查目录权限。"
+                    ),
+                    true,
+                );
+            }
+            // T-FIX-739：正常保存成功 ⇒ 旧版旁挂恢复文件失效并删除（⛔ 让下次启动误报）。
             // T-FIX-2003141：删除失败不能只 eprintln；工程已经保存成功，但必须在
             // 提示条/模块回执行里说清楚“旧恢复副本还在、下次启动会提示过期”。
-            if let Err(message) = crate::recovery::note_saved(path) {
+            if let Err(message) = crate::recovery::discard(path) {
                 report_notice(
                     &ui,
                     &format!(
@@ -14851,8 +14918,8 @@ pub fn wire_save_with_engine(
         });
     }
 
-    // T-FIX-739：装配自动保存（固定间隔，工程指纹变了才写旁挂）。窗口销毁后回调自行退出。
-    crate::recovery::start_autosave(ui, recovery_live, recovery_project);
+    // ⭐ T-FIX-2003155：统一自动保存 —— 20 s `.recover` 写盘器已退役，这里不再装配它；
+    // 唯一的自动保存写盘器是 `wire_autosave_and_recovery` 的 60 s 草稿定时器。
 }
 
 /// 一次保存的**界面回执**：把 [`crate::save_action::SaveOutcome`] 写进状态文本。

@@ -119,32 +119,35 @@ fn the_sixty_second_writer_reads_the_target_every_tick() {
     );
 }
 
-/// ③ 20 s 旁挂定时器必须从同一份共享状态取目标（不再收 `chosen`/装配期快照）。
+/// ③ 20 s 旁挂写盘器已退役（T-FIX-2003155：统一自动保存）。
+///
+/// 修前这条钉的是「旁挂与草稿共用同一份共享落点」；统一之后旁挂不再写盘，
+/// 只有 60 s 草稿定时器是唯一的写盘器，仍从共享落点取目标（见第②条）。
+/// 旧版留下的 `.recover` 文件只由 `recovery::detect` 在启动扫描时读一次，
+/// 列进同一恢复面板，不再另立写盘器与入口。
 #[test]
-fn the_twenty_second_sidecar_shares_the_same_target() {
+fn the_twenty_second_sidecar_writer_is_retired() {
     let recovery = recovery();
-    let start = body_of(&recovery, "pub fn start_autosave(");
     assert!(
-        !start.contains("chosen_target") && !start.contains("startup_target"),
-        "旁挂不再接收「另存为快照 + 装配期快照」两路参数"
+        !recovery.contains("pub fn start_autosave("),
+        "⛔ 20 s 旁挂定时器已退役"
     );
     assert!(
-        start.contains("crate::autosave::current_target()"),
-        "旁挂必须每一跳读共享落点"
+        !recovery.contains("AUTOSAVE_INTERVAL"),
+        "⛔ 20 s 固定间隔已随写盘器退役"
     );
     assert!(
-        start.contains("let Some(target) = crate::autosave::current_target() else {"),
-        "没有落点 ⇒ 跳过（⛔ 不猜路径）"
+        recovery.contains("pub fn detect("),
+        "旧版旁挂的只读检测必须保留（启动扫描要认旧文件）"
     );
-    // 宿主不再把 `chosen` / `port.target` 塞给旁挂。
     let host = host();
     assert!(
-        !host.contains("crate::recovery::start_autosave(\n        ui,\n        recovery_live,\n        recovery_chosen,"),
-        "宿主不许再把装配期快照传给旁挂"
+        !host.contains("crate::recovery::start_autosave("),
+        "⛔ 宿主不许再装配 20 s 旁挂定时器"
     );
     assert!(
-        host.contains("crate::recovery::start_autosave(ui, recovery_live, recovery_project);"),
-        "旁挂的装配调用点必须收敛成三参数"
+        !host.contains("recovery_live") && !host.contains("recovery_project"),
+        "⛔ 旁挂的装配句柄必须随写盘器一起消失"
     );
 }
 

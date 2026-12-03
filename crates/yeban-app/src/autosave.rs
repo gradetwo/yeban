@@ -1,5 +1,10 @@
 //! 自动保存草稿与崩溃恢复的**纯逻辑层**（ARCH-SYS-001 / T-FIX-796）。
 //!
+//! ⭐ T-FIX-2003155：统一自动保存 —— 本模块的 60 s 草稿是**唯一**的自动保存；
+//! 20 s `.recover` 旁挂写盘器已退役（`crate::recovery` 只剩旧文件的只读器）。
+//! 指纹门、录音保护、保存/退出清理三条规则的纯判定与路径推导住在这里，
+//! 定时器与弹窗接线在 `host`。
+//!
 //! 与 `dirty_guard.rs` 同纪律：本模块不依赖 Slint，只做路径/间隔/扫描/分类/
 //! 隔离，真写盘复用 [`crate::save`] 的原子落盘原语，定时器与弹窗接线在 `host`。
 //! 默认不能静默：坏间隔、残缺草稿、残留临时文件都返回可被宿主响亮上报的信息。
@@ -332,6 +337,62 @@ pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport {
     report
 }
 
+/// 保存成功 / 正常退出时删除当前工程的草稿（T-FIX-2003155：统一自动保存）。
+///
+/// 草稿是「未保存改动的磁盘副本」：工程一旦落盘成功，草稿即过期 —— 留着它，
+/// 下次启动恢复面板会把一份旧内容当成可恢复草稿。不存在不算错；删除失败返回
+/// 原因，由宿主响亮上报。
+///
+/// # Errors
+///
+/// 删除失败时返回给用户看的原因（调用方必须把它写进可见区，不能只 eprintln）。
+pub fn discard_draft(project_path: &Path) -> Result<(), String> {
+    let draft = draft_path(project_path);
+    match std::fs::remove_file(&draft) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!(
+            "无法删除自动保存草稿 {}（{error}）",
+            draft.display()
+        )),
+    }
+}
+
+/// 草稿这一跳要不要写（纯判定，T-FIX-2003155：统一自动保存）。
+///
+/// `last_written` 是上一次成功写草稿（或上一次成功保存）时看到的工程指纹
+/// （`None` ＝ 还没写过）：指纹没变 ⇒ 磁盘上那份草稿已经是当前内容，再写一次
+/// 只是磨损磁盘；变了 ⇒ 必须写。
+#[must_use]
+pub fn draft_needs_write(last_written: Option<&str>, current_fingerprint: &str) -> bool {
+    last_written != Some(current_fingerprint)
+}
+
+thread_local! {
+    /// 成功保存的代际。草稿定时器每跳比对它：变了 ⇒ 只重取基线，⛔ 不立刻再写。
+    ///
+    /// 为什么要代际而不是只看指纹：保存把**同一份内容**写进正式工程后，草稿
+    /// 里的那份就过期了；若基线还停在「上次写草稿时」的旧指纹，下一跳会把刚存过
+    /// 的内容再写一份草稿 —— 崩溃后恢复面板就会推荐一份"已经保存过"的旧内容。
+    static SAVE_GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// 当前保存代际（草稿定时器每跳比对）。
+#[must_use]
+pub fn save_generation() -> u64 {
+    SAVE_GENERATION.with(std::cell::Cell::get)
+}
+
+/// 任何一次**成功保存**后调用：删草稿并抬代际（让定时器下一跳重取基线）。
+///
+/// # Errors
+///
+/// 删除失败时返回原因；宿主必须把它写进提示条，不能只 eprintln。
+pub fn note_saved(project_path: &Path) -> Result<(), String> {
+    SAVE_GENERATION.with(|generation| generation.set(generation.get() + 1));
+    discard_draft(project_path)
+}
+
 /// 隔离残缺草稿：改名为 `<name>.corrupt.<n>`，不静默丢弃。
 ///
 /// # Errors
@@ -553,5 +614,46 @@ mod tests {
         assert!(!bad.exists(), "原残缺草稿应被移走");
         assert!(target.exists(), "必须留下可追溯的 .corrupt 文件");
         assert!(target.to_string_lossy().contains(CORRUPT_EXT));
+    }
+
+    /// T-FIX-2003155：统一自动保存 —— 指纹门纯判定。
+    #[test]
+    fn draft_needs_write_only_when_fingerprint_changed() {
+        assert!(draft_needs_write(None, "fp-1"), "还没写过草稿，必须写");
+        assert!(
+            !draft_needs_write(Some("fp-1"), "fp-1"),
+            "指纹没变，草稿已是最新，不许再写"
+        );
+        assert!(draft_needs_write(Some("fp-1"), "fp-2"), "指纹变了，必须写");
+    }
+
+    /// T-FIX-2003155：统一自动保存 —— 保存成功 / 正常退出时删草稿。
+    #[test]
+    fn discard_draft_removes_the_draft_and_tolerates_absence() {
+        let dir = scratch("discard-draft");
+        let project = dir.join("song.yeban");
+        let draft = draft_path(&project);
+        assert!(!draft.exists(), "夹具前提：还没有草稿");
+        discard_draft(&project).expect("没有草稿也必须成功");
+        std::fs::write(&draft, b"PK\x03\x04rest-of-zip-container-minimum-length").unwrap();
+        discard_draft(&project).expect("删除必须成功");
+        assert!(!draft.exists(), "草稿必须被删掉");
+        discard_draft(&project).expect("删过一次再删也必须成功");
+    }
+
+    /// T-FIX-2003155：保存后抬代际（定时器据此重取基线，⛔ 不立刻再写一份旧草稿）。
+    #[test]
+    fn a_successful_save_bumps_the_generation_and_drops_the_draft() {
+        let before = save_generation();
+        let dir = scratch("save-generation");
+        let project = dir.join("song.yeban");
+        let draft = draft_path(&project);
+        std::fs::write(&draft, b"PK\x03\x04stale-draft").unwrap();
+        note_saved(&project).expect("没有草稿也必须成功");
+        assert_eq!(save_generation(), before + 1, "保存必须抬一代");
+        assert!(
+            !draft.exists(),
+            "保存成功后草稿必须被删掉（⛔ 下次启动当恢复候选）"
+        );
     }
 }

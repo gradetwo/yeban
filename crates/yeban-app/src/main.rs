@@ -1104,19 +1104,9 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
         None,
         Some(Rc::clone(&engine_handle)),
     );
-    // T-FIX-739：启动时检测旁挂恢复文件。只提示、不自动覆盖原文件；
-    // 恢复入口是 `--open <recover>`（它本身就是合法容器）。
-    // T-FIX-2003152：这里必须用**本次启动实际加载的工程目标**（`project_path`，
-    // 由 `loaded.source` 得出），不能只看 `options.open` —— 从启动选择器 / 最近
-    // 工程进入时 `options.open` 为空，但 `project_path` 仍指向那份工程；样本工程
-    // `project_path=None`，跳过（诚实：没有磁盘对应物就没有旁挂位置）。
-    // 运行期换工程后的提示由 `make_after` 里的 `startup_notice(path)` 负责。
-    if let Some(path) = project_path.as_ref()
-        && let Some(notice) = yeban_app::recovery::startup_notice(path)
-    {
-        ui.set_save_status(notice.into());
-        ui.set_save_succeeded(false);
-    }
+    // ⭐ T-FIX-2003155：统一自动保存 —— 恢复入口已统一到 GUI 恢复面板
+    // （`host::publish_recovery_scan` 在装配期扫描草稿与旧版旁挂并列出），
+    // 这里不再另立只在 `--open` 启动时才出现的 CLI 文本入口。
     // `N2` 裁决 (1)：GUI 的逻辑键快捷键 → 界面动作。撤销族经 `undo::dispatch_key`
     // （唯一下发点）落到 `UndoPort`，因此 `Cmd+Z` / `Cmd+Shift+Z` / `Cmd+Shift+H`
     // 与时光机按钮是**同一条链**（ADR-0001 D45 的"人按 `Cmd+Z` 真的能撤销"）。
@@ -1262,14 +1252,9 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                             std::path::Path::new(path).parent()
                         },
                     );
-                    // ③-e T-FIX-2003152：运行期换工程（打开 / 启动选择器 / 新建 / 模板）
-                    // 成功后，对新工程目标做一次恢复副本检测并提示。此前启动提示只在
-                    // `run_gui` 装配早期按 `options.open` 做一次，换工程后的目标永远漏掉。
-                    // 只提示、不自动覆盖原文件；未命名工程（`untitled`）无磁盘落点，跳过。
-                    if !untitled && let Some(notice) = yeban_app::recovery::startup_notice(path) {
-                        ui.set_save_status(notice.into());
-                        ui.set_save_succeeded(false);
-                    }
+                    // ③-e ⭐ T-FIX-2003155：运行期换工程后恢复面板由
+                    // `host::retarget_autosave_target`（`PortOpenProject` 换工程路径）
+                    // 按新目录重扫并重填，这里不再追加 `--open` 才有的 CLI 文本提示。
                     // ④ 已应用标记（与装配点 `engine_handle().mark_applied(..)` 同款）。
                     engine_after
                         .borrow_mut()
@@ -1663,6 +1648,17 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
             // （打开工程 B 后 `options.open` 仍是 A ⇒ B 的 `.recover` 漏清理）。
             // `current_target()` 由装配 / 打开成功 / 另存为成功三处一起更新，是唯一
             // 事实源；样本工程 / 草稿恢复会话没有落点（None）⇒ 本来就没有旁挂文件要清。
+            // ⭐ T-FIX-2003155：统一自动保存 —— 正常退出 ⇒ 草稿失效，一并清理
+            // （崩溃路径走不到这里，那份草稿仍会在下次启动被恢复面板列出）。
+            // 落点取共享的当前工程：从草稿恢复的会话没有落点 ⇒ 跳过（⛔ 不删
+            // 别人的草稿）；另存为之后的落点已是新文件。
+            if let Some(path) = yeban_app::autosave::current_target()
+                && let Err(message) = yeban_app::autosave::discard_draft(&path)
+            {
+                cli::emit(&[format!(
+                    "自动保存草稿清理失败：{message}。下次启动恢复面板仍会列出这份旧草稿；请手动删除它或检查目录权限。"
+                )]);
+            }
             if let Some(path) = yeban_app::autosave::current_target().as_ref()
                 && let Err(message) = yeban_app::recovery::discard(path)
             {

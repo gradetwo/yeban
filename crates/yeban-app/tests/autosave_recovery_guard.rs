@@ -107,9 +107,15 @@ fn sidecar_cleanup_failure_is_visible_not_swallowed() {
         RECOVERY.contains("Stale"),
         "过期旁挂文件清理失败必须有独立状态，不能混成 None"
     );
+    // ⭐ T-FIX-2003155：统一自动保存 —— 保存成功后必须分别清理草稿与旧版旁挂残留，
+    // 两处失败都要响亮。
     assert!(
-        HOST.contains("if let Err(message) = crate::recovery::note_saved(path)"),
-        "保存成功后必须检查旁挂清理结果"
+        HOST.contains("if let Err(message) = crate::autosave::note_saved(path)"),
+        "保存成功后必须检查草稿清理结果"
+    );
+    assert!(
+        HOST.contains("if let Err(message) = crate::recovery::discard(path)"),
+        "保存成功后必须检查旧版旁挂清理结果"
     );
     assert!(
         HOST.contains("工程已保存，但{message}"),
@@ -120,8 +126,16 @@ fn sidecar_cleanup_failure_is_visible_not_swallowed() {
         "清理失败必须告诉用户下次启动会看到什么"
     );
     assert!(
+        HOST.contains("下次启动恢复面板仍会列出这份旧草稿"),
+        "草稿清理失败必须告诉用户下次启动会看到什么"
+    );
+    assert!(
         MAIN.contains("let Err(message) = yeban_app::recovery::discard(path)"),
         "正常退出路径也不能忽略旁挂清理结果"
+    );
+    assert!(
+        MAIN.contains("yeban_app::autosave::discard_draft(&path)"),
+        "正常退出路径也不能忽略草稿清理结果"
     );
 }
 
@@ -175,4 +189,59 @@ fn recovery_prompt_and_production_wiring() {
     ] {
         assert!(APP.contains(needle), "恢复 UI 缺少 {needle}");
     }
+}
+
+/// T-FIX-2003155：统一自动保存 —— 只有一套写盘器（60 s 草稿），且三条规则齐全。
+///
+/// * 20 s `.recover` 写盘器已退役：宿主与 `recovery.rs` 里都不许再有它；
+/// * 指纹门：草稿定时器只在工程指纹变了（或刚保存过 ⇒ 重取基线）才写；
+/// * 录音保护：草稿定时器在录音中跳过；
+/// * 清理：保存成功删草稿、退出删草稿（`recovery_cleanup_is_loud` 已钉）。
+#[test]
+fn unified_autosave_has_one_writer_with_three_rules() {
+    assert!(
+        !HOST.contains("crate::recovery::start_autosave("),
+        "⛔ 20 s 旁挂定时器已退役，宿主不许再装配它"
+    );
+    assert!(
+        !RECOVERY.contains("pub fn start_autosave("),
+        "⛔ `recovery::start_autosave` 已删除"
+    );
+    assert!(
+        !RECOVERY.contains("AUTOSAVE_INTERVAL"),
+        "⛔ 20 s 固定间隔已随写盘器退役"
+    );
+    assert!(
+        !RECOVERY.contains("pub fn note_saved("),
+        "⛔ `recovery::note_saved` 已随写盘器退役"
+    );
+    assert!(
+        !RECOVERY.contains("pub fn write_snapshot("),
+        "⛔ `write_snapshot` 已随写盘器退役"
+    );
+    assert!(
+        HOST.contains("crate::autosave::draft_needs_write("),
+        "草稿定时器必须过指纹门（⛔ 不许每跳无条件写）"
+    );
+    assert!(
+        HOST.contains("autosave_draft_should_skip_for_recording()"),
+        "草稿定时器必须在录音中跳过（并写下跳过的回执）"
+    );
+    assert!(
+        AUTOSAVE.contains("pub fn draft_needs_write("),
+        "纯逻辑层必须提供指纹门判定"
+    );
+    assert!(
+        AUTOSAVE.contains("pub fn discard_draft("),
+        "纯逻辑层必须提供删草稿"
+    );
+    assert!(
+        !MAIN.contains("yeban_app::recovery::startup_notice(path)"),
+        "⛔ 恢复入口已统一到 GUI 面板，`--open` 才有的 CLI 文本入口必须撤掉"
+    );
+    // 旧版旁挂仍进同一面板（迁移路径），否则撤掉 CLI 入口就等于丢掉旧文件。
+    assert!(
+        HOST.contains("crate::recovery::detect(project_path)"),
+        "启动扫描必须认旧版旁挂文件，并把它列进同一恢复面板"
+    );
 }

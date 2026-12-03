@@ -1,10 +1,15 @@
 //! T-FIX-739：旁挂恢复文件的检测/提示/清理两路判据。
 //!
+//! ⭐ T-FIX-2003155：20 s `.recover` 写盘器已退役，本文件只钉**旧版旁挂的只读
+//! 检测/提示/清理**（`detect` / `startup_notice` / `discard`）；夹具改用
+//! `save::save_archive_file` 直接写旧版旁挂文件（原 `write_snapshot` 已删除）。
+//! 唯一的写盘器是 60 s 草稿定时器（见 `autosave_recovery_guard.rs` 的统一判据）。
+//!
 //! | 路 | 断言 |
 //! | - | ---- |
 //! | 有恢复文件 | `detect` = Available；`startup_notice` 点名 sidecar 与 `--open` 恢复入口 |
 //! | 无恢复文件 | `detect` = None；`startup_notice` = None（不误报） |
-//! | 正常保存/退出 | `note_saved`（host 成功保存时调的就是它）删除 sidecar，之后不再提示 |
+//! | 正常保存/退出 | 宿主保存成功调 `discard` 删旁挂、调 `autosave::note_saved` 删草稿 |
 //! | 坏文件 | 非 ZIP 头 ⇒ `Invalid`，提示里响亮说"无法读取"，⛔ 不冒充可恢复 |
 
 use std::cell::RefCell;
@@ -14,12 +19,19 @@ use std::time::Duration;
 
 use yeban_app::bridge::ViewState;
 use yeban_app::host;
-use yeban_app::recovery::{
-    RecoveryState, detect, discard, note_saved, sidecar_path, startup_notice,
-};
+use yeban_app::recovery::{RecoveryState, detect, discard, sidecar_path, startup_notice};
 use yeban_app::scene::DemoScene;
 use yeban_model::EntityId;
 use yeban_model::samples::filled_project;
+
+/// 写一份旧版 `.recover` 旁挂文件（T-FIX-2003155：原 `write_snapshot` 已随 20 s
+/// 写盘器退役）。`recovery::detect` 只按「存在 ＋ 非空 ＋ ZIP 头」三条判定，
+/// 因此夹具按同一形态写最小字节；本文件钉的是检测/提示/清理，不打开文件内容。
+fn write_legacy_sidecar(target: &std::path::Path) -> PathBuf {
+    let sidecar = sidecar_path(target);
+    std::fs::write(&sidecar, b"PK\x03\x04yeban-legacy-sidecar-fixture").expect("写旧版旁挂");
+    sidecar
+}
 
 struct Scratch {
     dir: PathBuf,
@@ -47,11 +59,9 @@ impl Drop for Scratch {
 fn a_recovery_sidecar_is_detected_and_offers_an_entry() {
     let scratch = Scratch::new("available");
     let target = scratch.dir.join("song.yeban");
-    let project = filled_project();
 
-    // 与真实自动保存同一条写入口（save::save_archive_parts_file）。
-    let sidecar = yeban_app::recovery::write_snapshot(&target, &project, &[], &[])
-        .expect("恢复快照必须能写出");
+    // 旧版旁挂文件：与真实自动保存同一条原子写入口（save::save_archive_file）。
+    let sidecar = write_legacy_sidecar(&target);
     assert_eq!(sidecar, sidecar_path(&target));
     assert!(sidecar.exists());
     assert!(
@@ -86,12 +96,12 @@ fn no_sidecar_means_no_prompt() {
 fn a_normal_save_invalidates_the_sidecar() {
     let scratch = Scratch::new("saved");
     let target = scratch.dir.join("song.yeban");
-    let project = filled_project();
-    yeban_app::recovery::write_snapshot(&target, &project, &[], &[]).expect("写恢复快照");
+    write_legacy_sidecar(&target);
     assert!(startup_notice(&target).is_some());
 
-    // host::wire_save_with_engine 在 SaveOutcome::Saved 分支调的就是这一条。
-    note_saved(&target).expect("正常保存后的旁挂清理必须成功");
+    // host::wire_save_with_engine 在 SaveOutcome::Saved 分支调的就是这一条
+    // （T-FIX-2003155：`note_saved` 已随写盘器退役，保存成功直接调 `discard`）。
+    discard(&target).expect("正常保存后的旁挂清理必须成功");
 
     assert_eq!(detect(&target), RecoveryState::None);
     assert_eq!(startup_notice(&target), None, "正常保存后不得再提示恢复");
@@ -107,8 +117,7 @@ fn stale_sidecar_cleanup_failure_is_reported_as_stale_not_recoverable() {
 
     let scratch = Scratch::new("stale-cleanup");
     let target = scratch.dir.join("song.yeban");
-    let project = filled_project();
-    let sidecar = yeban_app::recovery::write_snapshot(&target, &project, &[], &[]).expect("写旁挂");
+    let sidecar = write_legacy_sidecar(&target);
     std::thread::sleep(Duration::from_millis(20));
     std::fs::write(&target, b"newer-main").expect("写主文件");
 
@@ -154,8 +163,7 @@ fn failed_discard_returns_err_and_preserves_the_sidecar() {
 
     let scratch = Scratch::new("discard-fail");
     let target = scratch.dir.join("song.yeban");
-    let project = filled_project();
-    let sidecar = yeban_app::recovery::write_snapshot(&target, &project, &[], &[]).expect("写旁挂");
+    let sidecar = write_legacy_sidecar(&target);
     let original = std::fs::metadata(&scratch.dir)
         .expect("目录元信息")
         .permissions();
@@ -249,7 +257,7 @@ fn a_real_save_removes_the_sidecar_through_the_host_wiring() {
     let scratch = Scratch::new("host-save");
     let target = scratch.dir.join("song.yeban");
     let project = filled_project();
-    yeban_app::recovery::write_snapshot(&target, &project, &[], &[]).expect("写恢复快照");
+    write_legacy_sidecar(&target);
     assert!(startup_notice(&target).is_some(), "夹具前提：旁挂可用");
 
     let shared = Rc::new(RefCell::new(project));
