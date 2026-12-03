@@ -151,6 +151,18 @@ pub const UI_MCP_HTTP_SWITCH: &str = "--enable-ui-mcp-http";
 /// `[MUST-GATE-009]` 的第一道开关（`AGENTS.md` §2 红线 6）。用法错误必须**点名**它。
 pub const UI_MCP_HTTP_FEATURE: &str = "ui-mcp-http";
 
+/// `--enable-ui-mcp-http` 在**本次构建**里的编译状态，供 `--help` 直接打印。
+///
+/// `[MUST-GATE-009]` 的红线是"默认构建不把危险能力编进去"，所以默认/nightly 产物
+/// 里这个开关**必然**不可用；但那不等于帮助文本可以把状态留给用户去猜。默认档
+/// 打 `--help` 时必须看到 `[未编译]`，带 `--features ui-mcp-http` 的 QA 构建打
+/// `[已编译]`。`ParseError::UiMcpHttpNotCompiled` 仍然是运行时的响亮拒绝。
+#[cfg(feature = "ui-mcp-http")]
+pub const UI_MCP_HTTP_BUILD_STATUS: &str = "已编译";
+/// 默认 / nightly 构建：UI 控制面没有编译进来（`--help` 必须直说）。
+#[cfg(not(feature = "ui-mcp-http"))]
+pub const UI_MCP_HTTP_BUILD_STATUS: &str = "未编译";
+
 /// UI 控制面的端点路径（权威定义在 `yeban-ui-mcp` 的 `transport::UI_MCP_PATH`）。
 ///
 /// 与 [`MCP_HTTP_SWITCH`] 保留副本**同一个理由**：默认构建里 `yeban-ui-mcp` 只是
@@ -854,7 +866,8 @@ pub fn usage_text() -> String {
                            默认**关**, 且只在 `--features in-process-mcp` 的构建里存在;
                            令牌落 ~/.yeban/session.token (0600), 只报路径不报令牌。
                            等价入口: 环境变量 {mcp_env}=1
-  {ui_mcp_switch}  把 **UI 控制面** (14 条 `ui/*` 方法, [ARCH-UI-004]) 挂成一个
+  {ui_mcp_switch} [构建状态: {ui_mcp_build_status}]
+                           把 **UI 控制面** (14 条 `ui/*` 方法, [ARCH-UI-004]) 挂成一个
                            真的能 curl 的**环回**入口: 只绑 127.0.0.1:0 (端口由系统
                            分配, 绑后回读断言是环回)、强制 256-bit Bearer 令牌鉴权
                            (缺失 / 错误 ⇒ 401 + WWW-Authenticate)、**生产模式** ⇒
@@ -1081,6 +1094,7 @@ pub fn usage_text() -> String {
         mcp_env = MCP_HTTP_ENV,
         ui_mcp_switch = UI_MCP_HTTP_SWITCH,
         ui_mcp_feature = UI_MCP_HTTP_FEATURE,
+        ui_mcp_build_status = UI_MCP_HTTP_BUILD_STATUS,
         ui_mcp_path = UI_MCP_PATH,
         mcp_switch = MCP_HTTP_SWITCH,
         als_feature = ALS_EXPORT_FEATURE,
@@ -10652,6 +10666,21 @@ mod tests {
         assert_eq!(UI_MCP_HTTP_SWITCH, "--enable-ui-mcp-http");
         assert_eq!(UI_MCP_HTTP_FEATURE, "ui-mcp-http");
         assert_eq!(UI_MCP_PATH, "/ui-mcp");
+        // ①b `--help` 必须直接标明**本次构建**的 feature 状态，而不是让用户从
+        //     “只在带 feature 的构建里存在” 这句话自己推断；nightly 默认档是
+        //     `--features` 未开，必须显示 `[构建状态: 未编译]`。
+        let expected_status = if cfg!(feature = "ui-mcp-http") {
+            "已编译"
+        } else {
+            "未编译"
+        };
+        assert_eq!(UI_MCP_HTTP_BUILD_STATUS, expected_status);
+        assert!(
+            usage_text().contains(&format!(
+                "{UI_MCP_HTTP_SWITCH} [构建状态: {UI_MCP_HTTP_BUILD_STATUS}]"
+            )),
+            "用法文本必须标出本构建的 ui-mcp-http 状态: {UI_MCP_HTTP_BUILD_STATUS}"
+        );
 
         // ② 编译期那道开关：默认构建里这个开关**不存在**，给了就是用法错误。
         if cfg!(feature = "ui-mcp-http") {
