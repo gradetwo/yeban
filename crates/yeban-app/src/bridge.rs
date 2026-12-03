@@ -3799,6 +3799,159 @@ pub fn drum_gen_ops(
     Ok(ops)
 }
 
+/// 鼓机预听草稿的身份（`T-FIX-1434` 返工版）。
+///
+/// 为什么记**轨集合**而不只记摆放/片段：`T-FIX-2004991` 之后，`target = None` 的
+/// 生成每次都会新建 `<风格> Drums` 轨（预置带 `bus` 段时还有 `<风格> Drum Bus`）。
+/// 只移除摆放与片段会留下空轨 + 一套路由节点 ⇒ 连续换风格仍然"叠轨"，预听照样
+/// 不可行。因此草稿把这两条轨一起记住，替换时整批移除。
+///
+/// 只由**对话框自己新建的批次**产生（见 [`drum_gen_draft_from_ops`]）：落在用户既有
+/// 轨上的生成（`target = Some(_)`）不会被记成草稿，本对话框也就没有资格去删它。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DrumPreviewDraft {
+    /// 本对话框这一轮新建的轨（鼓轨在前，可选的鼓总线轨在后）。
+    pub track_ids: Vec<EntityId>,
+    /// 本对话框这一轮放进片段池的片段。
+    pub clip_id: EntityId,
+}
+
+/// 从一次生成批次里抄出草稿身份，只认 `AddTrack` / `AddClip` / `AddClipPlacement`。
+///
+/// 返回 `None` 的两种情形都是**故意**的：
+/// - 批次里没有 `AddTrack`（目标是既有轨）⇒ 片段落在用户的轨上，不能算草稿；
+/// - 片段被摆在不是本批次新建的轨上（同上，防御 `target = Some` + `bus` 预置的组合）。
+#[must_use]
+pub fn drum_gen_draft_from_ops(ops: &[Op]) -> Option<DrumPreviewDraft> {
+    let mut track_ids: Vec<EntityId> = Vec::new();
+    let mut clip_id: Option<EntityId> = None;
+    let mut placed_on_own_track = false;
+    for op in ops {
+        match op {
+            Op::AddTrack { track, .. } => track_ids.push(track.id),
+            Op::AddClip { clip } => clip_id = Some(clip.id),
+            Op::AddClipPlacement {
+                track_id,
+                placement,
+            } if Some(placement.clip_id) == clip_id => {
+                placed_on_own_track = track_ids.contains(track_id);
+            }
+            _ => {}
+        }
+    }
+    let (Some(clip_id), true) = (clip_id, placed_on_own_track) else {
+        return None;
+    };
+    if track_ids.is_empty() {
+        return None;
+    }
+    Some(DrumPreviewDraft { track_ids, clip_id })
+}
+
+/// 构造"移除上一条预听草稿"的可逆 `Op` 批次（`T-FIX-1434` 返工版）。
+///
+/// 只从**工程当前状态**核对身份：草稿轨都还在、轨上只摆着本对话框那条片段、片段
+/// 仍在池里、片段没被挪到别人的轨上。任一不符 ⇒ 响亮 `Err`（调用方写进对话框），
+/// ⛔ 不静默跳过、也不静默叠加 —— 本对话框不能保证那条还是自己的草稿。
+///
+/// 批次顺序是承重的（都是模型前置条件）：
+/// 1. 每条摆放先走（`RemoveClip` 要求没有任何摆放引用它，`RemoveTrack` 要求轨上没片段）；
+/// 2. 片段出池；
+/// 3. 断开引用草稿轨的每条边（`RemoveRoutingNode` 要求没有边引用它）；边按身份**去重**
+///    —— 鼓轨 → 鼓总线那条边的两端都在草稿轨集合里；
+/// 4. 路由节点出图；
+/// 5. 轨本身走（`RemoveTrack` 自带撤销载荷，含原显示顺序）。
+///
+/// 全部 Op 自带撤销载荷；调用方把它与新增批次放进**同一个 commit** ⇒ 一次换风格 =
+/// 一步可撤销的编辑，中间态不出现叠加。
+pub fn drum_gen_draft_cleanup_ops(
+    project: &YebanProjectV1,
+    draft: &DrumPreviewDraft,
+) -> Result<Vec<Op>, String> {
+    let Some(previous_clip) = project.clip_pool.get(&draft.clip_id).cloned() else {
+        return Err(
+            "预听草稿的片段已不在工程里（可能被撤销或删除）；请关闭并重新打开鼓机对话框再试"
+                .to_owned(),
+        );
+    };
+    let mut ops = Vec::new();
+    let mut draft_tracks: Vec<TrackV3> = Vec::new();
+    for track_id in &draft.track_ids {
+        let Some(track) = project.tracks.get(track_id) else {
+            return Err(
+                "预听草稿的轨已不在工程里（可能被撤销或删除）；请关闭并重新打开鼓机对话框再试"
+                    .to_owned(),
+            );
+        };
+        for (placement_id, placement) in &track.clips {
+            if placement.clip_id != draft.clip_id {
+                return Err(format!(
+                    "预听草稿轨「{}」上出现了不是本对话框生成的片段；未替换（工程没有变化）",
+                    track.name
+                ));
+            }
+            ops.push(Op::RemoveClipPlacement {
+                track_id: *track_id,
+                placement_id: *placement_id,
+                previous_placement: *placement,
+            });
+        }
+        // `RemoveTrack` 的前置是 `current == previous_track` ⇒ 载荷必须是**移除那一刻**
+        // 的轨状态：本批前面的 `RemoveClipPlacement` 已经把 `clips` 清空了。
+        let mut previous_track = track.clone();
+        previous_track.clips.clear();
+        draft_tracks.push(previous_track);
+    }
+    // 兜底：片段若被用户拖到别的轨，那已经不是"本对话框的草稿"，不许连带删那条摆放。
+    for track in project.tracks.values() {
+        if draft.track_ids.contains(&track.id) {
+            continue;
+        }
+        if track
+            .clips
+            .values()
+            .any(|placement| placement.clip_id == draft.clip_id)
+        {
+            return Err(format!(
+                "预听草稿的片段被摆到了用户轨「{}」上；未替换（工程没有变化）",
+                track.name
+            ));
+        }
+    }
+    ops.push(Op::RemoveClip {
+        clip_id: draft.clip_id,
+        previous_clip,
+    });
+    let mut seen_edges: BTreeSet<EntityId> = BTreeSet::new();
+    for edge in project.routing_graph.edges.values() {
+        let touches = draft_tracks
+            .iter()
+            .any(|track| edge.source_node == track.id || edge.destination_node == track.id);
+        if touches && seen_edges.insert(edge.id) {
+            ops.push(Op::DisconnectRouting {
+                edge_id: edge.id,
+                previous_edge: *edge,
+            });
+        }
+    }
+    for track in &draft_tracks {
+        if project.routing_graph.nodes.contains(&track.id) {
+            ops.push(Op::RemoveRoutingNode { node: track.id });
+        }
+    }
+    for track in &draft_tracks {
+        ops.push(Op::RemoveTrack {
+            track_id: track.id,
+            previous_track: track.clone(),
+            previous_index: project
+                .display_track_ids()
+                .iter()
+                .position(|id| *id == track.id),
+        });
+    }
+    Ok(ops)
+}
+
 /// 扫一遍轨上已有器件，按**参数名**判哪些效果族已经在场：非旁通的
 /// `InternalEffect` 器件只要带任一该族的已识别参数名（`yeban_dsp::
 /// device_param` 的拼写表）就算该族在场。按名判而不按器件名猜，与插入

@@ -25120,6 +25120,11 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
 /// - ⭐ T-FIX-2004991：默认新建鼓轨承载生成结果；工程 BPM 由用户控制，
 ///   风格行的 `bpm_default` 只作信息展示，不再随生成批次写 `Op::SetTempo`。
 pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
+    // T-FIX-1434 返工：本对话框**自己**生成的预听草稿身份（片段 + 它新建的轨）。
+    // 每次成功生成后更新；下次生成（换风格 / 改参数 / Generate）先整批替换它，
+    // ⛔ 不逐次叠加。只在本对话框装配内存活，`on_open_drum_gen` 会清空。
+    let draft: Rc<RefCell<Option<crate::bridge::DrumPreviewDraft>>> = Rc::new(RefCell::new(None));
+
     fn drum_gen_target_label(preset: &yeban_theory::DrumStylePreset) -> String {
         drum_gen_target_text(preset.name.as_str(), DRUM_GEN_START_BAR)
     }
@@ -25227,11 +25232,15 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         let port_for_seed = port.clone();
+        let draft_for_open = Rc::clone(&draft);
         ui.on_open_drum_gen(move || {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
+            // 重开 = 新的预听会话：忘掉上一次的草稿身份（上一次关窗时留下的片段
+            // 已算用户内容，⛔ 不在下次预听里被替换）。
+            *draft_for_open.borrow_mut() = None;
             seed_drum_gen_fields(&ui, port_for_seed.as_ref());
             ui.set_drum_gen_error("".into());
             ui.set_drum_gen_open(true);
@@ -25283,6 +25292,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         let port = port.clone();
+        let draft_for_apply = Rc::clone(&draft);
         ui.on_apply_drum_gen(move || {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
@@ -25387,13 +25397,36 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     return;
                 }
             };
+            // T-FIX-1434 返工：本对话框的预听是**一条可替换的草稿**，不是逐次叠加。
+            // 先把上一条草稿（连同它新建的鼓轨 / 鼓总线轨与路由）的移除批次备好，与
+            // 本次新增放进**同一个 commit**：中间态不叠加、撤销整批一起回退。
+            // 身份对不上 ⇒ 响亮拒绝，⛔ 不静默叠加（本对话框不保证那条还是自己的草稿）。
+            let cleanup = match draft_for_apply.borrow().as_ref() {
+                None => Vec::new(),
+                Some(old_draft) => match crate::bridge::drum_gen_draft_cleanup_ops(&project, old_draft)
+                {
+                    Ok(cleanup) => cleanup,
+                    Err(reason) => {
+                        ui.set_drum_gen_error(
+                            format!("预听草稿状态已变，未生成新 loop：{reason}").into(),
+                        );
+                        return;
+                    }
+                },
+            };
+            // 新草稿身份从**本次生成批次**里抄（`AddTrack` / `AddClip`），⛔ 不从工程差集猜：
+            // 差集在有并发编辑时会认错人。
+            let next_draft = crate::bridge::drum_gen_draft_from_ops(&ops);
+            let mut batch = cleanup;
+            batch.extend(ops);
             if port
-                .commit_ops(now_ms(), "generate drum pattern", ops)
+                .commit_ops(now_ms(), "generate drum pattern", batch)
                 .is_err()
             {
                 ui.set_drum_gen_error("模型拒绝了这次生成（目标轨或片段已不存在）".into());
                 return;
             }
+            *draft_for_apply.borrow_mut() = next_draft;
             ui.set_drum_gen_error("".into());
             // T-FIX-2004991：风格 BPM 只作信息展示；回执明确落点与“工程 BPM 未改”，
             // 让新手看得出机器没有意外改速度。

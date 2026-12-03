@@ -305,3 +305,165 @@ fn acoustic_style_shows_optional_sample_library_note() {
     ui.invoke_drum_gen_style_picked(electronic as i32);
     assert_eq!(ui.get_drum_gen_kit_note(), "", "电子风格提示必须清空");
 }
+
+fn track_ids(project: &yeban_model::YebanProjectV1) -> BTreeSet<EntityId> {
+    project.tracks.keys().copied().collect()
+}
+
+/// T-FIX-1434 返工：预听必须是**可替换的一条草稿**，不是逐次叠加。
+/// 点 style0 → style1 后：鼓机新增的片段恰 1 条，新增的轨也恰是 style1 那一组
+/// （style0 的鼓轨 / 鼓总线轨连同路由节点一起被替换掉），留下的音符是 style1 的。
+#[test]
+fn switching_preview_styles_replaces_the_draft_instead_of_stacking() {
+    let mut fx = Fixture::new();
+    let ui = fx.ui().clone_strong();
+    let baseline = clip_ids(&fx.undo.project());
+    let baseline_tracks = track_ids(&fx.undo.project());
+    let styles = yeban_theory::factory_drum_styles().expect("出厂预置");
+
+    fx.click_style(0);
+    let after_first = fx.undo.project();
+    let first_draft_clips: Vec<_> = clip_ids(&after_first)
+        .difference(&baseline)
+        .copied()
+        .collect();
+    assert_eq!(first_draft_clips.len(), 1, "style0 应生成恰好一条草稿");
+    let first_tracks: Vec<_> = track_ids(&after_first)
+        .difference(&baseline_tracks)
+        .copied()
+        .collect();
+    assert!(!first_tracks.is_empty(), "默认落点应新建鼓轨");
+    assert!(
+        first_tracks
+            .iter()
+            .all(|id| after_first.routing_graph.nodes.contains(id)),
+        "新鼓轨（及可选鼓总线）必须接进路由图"
+    );
+
+    fx.click_style(1);
+    assert_eq!(
+        ui.get_drum_gen_error(),
+        "",
+        "第二次预听不得报错（否则说明替换批次被拒）"
+    );
+    let after_second = fx.undo.project();
+    let second_drafts: Vec<_> = clip_ids(&after_second)
+        .difference(&baseline)
+        .copied()
+        .collect();
+    assert_eq!(
+        second_drafts.len(),
+        1,
+        "style1 后鼓机草稿必须仍只有一条（旧的被替换，不是叠加）"
+    );
+    assert!(
+        !after_second.clip_pool.contains_key(&first_draft_clips[0]),
+        "style0 的草稿片段必须已被移除"
+    );
+    let second_tracks: Vec<_> = track_ids(&after_second)
+        .difference(&baseline_tracks)
+        .copied()
+        .collect();
+    assert_eq!(
+        second_tracks.len(),
+        first_tracks.len(),
+        "轨数不得随换风格增长（旧鼓轨 / 鼓总线轨须整组移除）"
+    );
+    for old in &first_tracks {
+        assert!(
+            !after_second.tracks.contains_key(old),
+            "style0 的鼓轨 {old} 不得留在工程里"
+        );
+        assert!(
+            !after_second.routing_graph.nodes.contains(old),
+            "style0 鼓轨的路由节点不得留下"
+        );
+    }
+
+    // 该草稿的音符数必须等于 style1 + 当前参数生成结果。
+    let draft = after_second
+        .clip_pool
+        .get(&second_drafts[0])
+        .expect("草稿在池里");
+    let notes = draft.content.notes().expect("MIDI 草稿");
+    let expected = yeban_theory::generate_drum_pattern(
+        &styles[1],
+        &yeban_theory::DrumGenParams {
+            complexity: 50,
+            intensity: 80,
+            swing_permille: Some(styles[1].swing_permille),
+            seed: after_second.rng_seed,
+            bars: 4,
+            fill: ui.get_drum_gen_fill(),
+        },
+    )
+    .expect("style1 必须能生成");
+    assert_eq!(
+        notes.len(),
+        expected.len(),
+        "留下的草稿必须是 style1 的 pattern"
+    );
+}
+
+/// T-FIX-1434 返工：预听后按 Generate 定稿，片段数与轨数都不增（替换草稿）。
+#[test]
+fn generate_after_preview_does_not_grow_clip_or_track_count() {
+    let mut fx = Fixture::new();
+    let ui = fx.ui().clone_strong();
+    let baseline = clip_ids(&fx.undo.project());
+    let baseline_tracks = track_ids(&fx.undo.project());
+
+    fx.click_style(1); // 预听：+1 草稿
+    let after_preview = fx.undo.project();
+    assert_eq!(
+        clip_ids(&after_preview).len(),
+        baseline.len() + 1,
+        "预听生成一条草稿"
+    );
+    let preview_tracks = track_ids(&after_preview).len();
+
+    ui.invoke_apply_drum_gen(); // Generate 定稿（非 preview）
+    let after_generate = fx.undo.project();
+    assert_eq!(
+        clip_ids(&after_generate).len(),
+        after_preview.clip_pool.len(),
+        "Generate 必须替换草稿，总片段数不得增加"
+    );
+    assert_eq!(
+        track_ids(&after_generate).len(),
+        preview_tracks,
+        "Generate 不得再叠一条鼓轨"
+    );
+    for id in &baseline_tracks {
+        assert!(
+            after_generate.tracks.contains_key(id),
+            "用户既有轨 {id} 不得被 Generate 删掉"
+        );
+    }
+}
+
+/// T-FIX-1434 返工：预听前已有用户片段时，用户片段必须保留（替换只动自己的草稿）。
+#[test]
+fn preview_never_deletes_preexisting_user_clips() {
+    let mut fx = Fixture::new();
+    let baseline = clip_ids(&fx.undo.project());
+    let baseline_tracks = track_ids(&fx.undo.project());
+    assert!(baseline.len() >= 2, "filled_project 应带用户片段");
+
+    fx.click_style(1);
+    fx.click_style(0); // 两次预听 → 触发替换路径
+    let after = fx.undo.project();
+    let after_ids = clip_ids(&after);
+    for id in &baseline {
+        assert!(
+            after_ids.contains(id),
+            "用户既有片段 {id} 不得被预听替换路径删掉"
+        );
+    }
+    for id in &baseline_tracks {
+        assert!(
+            after.tracks.contains_key(id),
+            "用户既有轨 {id} 不得被预听替换路径删掉"
+        );
+    }
+}
