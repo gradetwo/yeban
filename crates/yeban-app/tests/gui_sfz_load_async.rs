@@ -63,6 +63,11 @@ fn gui_load_sfz_runs_in_background_and_drains_deterministically() {
         host::load_sfz_in_flight(),
         "回调返回后后台装载必须处于在途态"
     );
+    assert_ne!(
+        host::sfz_load_state(),
+        host::SfzLoadState::Idle,
+        "回调返回后装载状态机必须不在 Idle（Loading 或 Ready）"
+    );
     let pending_status = ui.get_module_status().to_string();
     assert!(
         pending_status.contains("outcome=pending"),
@@ -87,11 +92,23 @@ fn gui_load_sfz_runs_in_background_and_drains_deterministically() {
         host::wait_for_pending_load_sfz(),
         "应能确定性 join 后台 load-sfz 工作线程"
     );
+    assert_eq!(
+        host::sfz_load_state(),
+        host::SfzLoadState::Ready {
+            outcome: host::SfzLoadOutcome::Ok
+        },
+        "后台线程完成后状态机必须是 Ready(Ok)，结果待排空"
+    );
     assert!(
         host::drain_pending_load_sfz(ui),
         "排空应消费到一条完成的后台结果"
     );
     assert!(!host::load_sfz_in_flight(), "排空后在途标志必须归零");
+    assert_eq!(
+        host::sfz_load_state(),
+        host::SfzLoadState::Idle,
+        "排空后状态机必须回 Idle"
+    );
 
     // 校验终态回执与缺样本可见警告与现口径一致。
     let final_status = ui.get_module_status().to_string();
@@ -119,8 +136,20 @@ fn gui_load_sfz_runs_in_background_and_drains_deterministically() {
     ui.invoke_load_sfz();
     assert!(ui.get_module_status().as_str().contains("outcome=pending"));
     assert!(host::wait_for_pending_load_sfz());
+    assert_eq!(
+        host::sfz_load_state(),
+        host::SfzLoadState::Ready {
+            outcome: host::SfzLoadOutcome::Error
+        },
+        "失败路径后台线程完成后状态机必须是 Ready(Error)"
+    );
     assert!(host::drain_pending_load_sfz(ui));
     assert!(!host::load_sfz_in_flight());
+    assert_eq!(
+        host::sfz_load_state(),
+        host::SfzLoadState::Idle,
+        "失败路径排空后状态机必须回 Idle"
+    );
     let err_status = ui.get_module_status().to_string();
     assert!(
         err_status.contains("outcome=error"),

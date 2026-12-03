@@ -20146,6 +20146,85 @@ mod export_wav_failure_next_tests {
         );
     }
 
+    /// T-FIX-2004926：回执 outcome token 只有 `SfzLoadOutcome::as_str` 一个拼法。
+    #[test]
+    fn sfz_load_outcome_receipt_tokens() {
+        assert_eq!(super::SfzLoadOutcome::Pending.as_str(), "pending");
+        assert_eq!(super::SfzLoadOutcome::Ok.as_str(), "ok");
+        assert_eq!(super::SfzLoadOutcome::Error.as_str(), "error");
+    }
+
+    /// T-FIX-2004926：`SfzLoadSlot` 状态机 —— Idle → Loading → Ready → Idle，
+    /// 在途重入被拒、空取返回 `None`、状态与结果同一把锁不可能漂移。
+    #[test]
+    fn sfz_load_slot_state_machine() {
+        let mut slot = super::SfzLoadSlot::new();
+        assert_eq!(slot.snapshot(), super::SfzLoadState::Idle);
+        assert!(!slot.in_flight());
+        assert!(!slot.has_result());
+        assert!(slot.take_result().is_none());
+
+        let path = std::path::PathBuf::from("ui-instrument.sfz");
+        assert!(slot.try_begin(path.clone()));
+        assert_eq!(
+            slot.snapshot(),
+            super::SfzLoadState::Loading { path: path.clone() }
+        );
+        assert!(slot.in_flight());
+        // 在途重入必须被拒，且不覆盖正在装载的路径。
+        assert!(!slot.try_begin(std::path::PathBuf::from("other.sfz")));
+        assert_eq!(
+            slot.snapshot(),
+            super::SfzLoadState::Loading { path: path.clone() }
+        );
+
+        let result = super::LoadSfzResult {
+            started: std::time::Instant::now(),
+            loaded: None,
+            receipt: "module:action=load-sfz:outcome=ok".to_owned(),
+            ok: true,
+            sample_warning: None,
+        };
+        slot.finish(result);
+        assert_eq!(
+            slot.snapshot(),
+            super::SfzLoadState::Ready {
+                outcome: super::SfzLoadOutcome::Ok
+            }
+        );
+        assert!(slot.in_flight());
+        assert!(slot.has_result());
+
+        let taken = slot.take_result().expect("Ready 态必须能取到结果");
+        assert!(taken.ok);
+        assert_eq!(slot.snapshot(), super::SfzLoadState::Idle);
+        assert!(!slot.in_flight());
+        assert!(!slot.has_result());
+        assert!(slot.take_result().is_none());
+    }
+
+    /// T-FIX-2004926：失败结果落槽后状态是 `Ready { outcome: Error }`，取走后回 `Idle`。
+    #[test]
+    fn sfz_load_slot_failed_result_is_ready_error() {
+        let mut slot = super::SfzLoadSlot::new();
+        assert!(slot.try_begin(std::path::PathBuf::from("bad.sfz")));
+        slot.finish(super::LoadSfzResult {
+            started: std::time::Instant::now(),
+            loaded: None,
+            receipt: "module:action=load-sfz:outcome=error".to_owned(),
+            ok: false,
+            sample_warning: None,
+        });
+        assert_eq!(
+            slot.snapshot(),
+            super::SfzLoadState::Ready {
+                outcome: super::SfzLoadOutcome::Error
+            }
+        );
+        assert!(slot.take_result().is_some());
+        assert_eq!(slot.snapshot(), super::SfzLoadState::Idle);
+    }
+
     /// 判据 2：写入/读结果失败仍是磁盘文案，且与既有原文逐字一致。
     #[test]
     fn write_and_io_next_keep_disk_guidance() {
@@ -22153,30 +22232,171 @@ struct LoadSfzResult {
     sample_warning: Option<String>,
 }
 
-/// 后台 `load-sfz` 在途标志（防止并发重入开第二个装载线程）。
-static LOAD_SFZ_IN_FLIGHT: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+/// SFZ 装载的终态口径：回执 `outcome=` 字段的**唯一**来源。
+///
+/// 原先 pending 回执与成功臂各写各的字符串字面量，状态名与回执 token
+/// 漂移了也无人发现。现在 outcome 只有这一个拼法。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SfzLoadOutcome {
+    /// 装载进行中（回执 `outcome=pending`，人话「装载音源 加载中…」）。
+    Pending,
+    /// 装载完成且乐器已落槽（回执 `outcome=ok`）。
+    Ok,
+    /// 装载失败（回执 `outcome=error`，原因见回执 `message=`）。
+    Error,
+}
 
-/// 后台 `load-sfz` 工作线程句柄（供 [`wait_for_pending_load_sfz`] 做确定性 join）。
-static PENDING_LOAD_SFZ_WORKER: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
-    std::sync::Mutex::new(None);
+impl SfzLoadOutcome {
+    /// 回执里的 token（`pending` / `ok` / `error`）。
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Ok => "ok",
+            Self::Error => "error",
+        }
+    }
+}
 
-/// 后台 `load-sfz` 已完成待 UI 线程排空的结果槽。
-static PENDING_LOAD_SFZ_RESULT: std::sync::Mutex<Option<LoadSfzResult>> =
-    std::sync::Mutex::new(None);
+/// SFZ 装载的状态机快照（可查询、可断言；[`SfzLoadSlot`] 的只读视图）。
+///
+/// 三态缺一不可：`Loading` 与 `Ready` 都算「在途」（[`load_sfz_in_flight`]
+/// 为真），但只有 `Ready` 有可排空的结果 —— 以前两者共用一个 `AtomicBool`，
+/// UI 与判据分不清「还在解析」还是「已完成等排空」。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SfzLoadState {
+    /// 没有装载在途，也没有待排空的结果。
+    Idle,
+    /// 工作线程正在解析的 SFZ。
+    Loading {
+        /// 正在解析的 SFZ 文件路径。
+        path: std::path::PathBuf,
+    },
+    /// 工作线程已完成，结果在槽里等 UI 线程排空。
+    Ready {
+        /// 工作线程的终态。
+        outcome: SfzLoadOutcome,
+    },
+}
+
+/// SFZ 装载的唯一共享槽：状态机 ＋ 待排空结果 ＋ 工作线程句柄。
+///
+/// 以前是三处松散 static（在途 `AtomicBool` ＋ 结果 `Mutex<Option<_>>` ＋
+/// 句柄 `Mutex<Option<_>>`），三者可以互相不一致（例如结果已在槽里、
+/// 在途标志却已归零）。现在三者同一把锁、同一个状态机，状态转移只有
+/// 四条路：[`SfzLoadSlot::try_begin`]（Idle → Loading）、
+/// [`SfzLoadSlot::finish`]（Loading → Ready）、
+/// [`SfzLoadSlot::take_result`]（Ready → Idle）、
+/// [`SfzLoadSlot::take_worker`]（只取句柄，不动状态）。
+struct SfzLoadSlot {
+    state: SfzLoadState,
+    result: Option<LoadSfzResult>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
+impl SfzLoadSlot {
+    /// 空槽（`Idle`，无结果、无句柄）。
+    #[must_use]
+    const fn new() -> Self {
+        Self {
+            state: SfzLoadState::Idle,
+            result: None,
+            worker: None,
+        }
+    }
+
+    /// 当前状态的快照。
+    #[must_use]
+    fn snapshot(&self) -> SfzLoadState {
+        self.state.clone()
+    }
+
+    /// 是否在途：`Loading` 或 `Ready` 都算在途。
+    #[must_use]
+    fn in_flight(&self) -> bool {
+        !matches!(self.state, SfzLoadState::Idle)
+    }
+
+    /// 是否有已完成待排空的结果。
+    #[must_use]
+    fn has_result(&self) -> bool {
+        self.result.is_some()
+    }
+
+    /// 尝试开始一次装载：只有 `Idle` 能进 `Loading`；在途或待排空时
+    /// 返回 `false`（⛔ 不排队、⛔ 不覆盖、不开第二个线程）。
+    fn try_begin(&mut self, path: std::path::PathBuf) -> bool {
+        if !matches!(self.state, SfzLoadState::Idle) {
+            return false;
+        }
+        self.state = SfzLoadState::Loading { path };
+        true
+    }
+
+    /// 工作线程完成时存入结果，状态 → `Ready`（终态由结果的 `ok` 决定）。
+    fn finish(&mut self, result: LoadSfzResult) {
+        let outcome = if result.ok {
+            SfzLoadOutcome::Ok
+        } else {
+            SfzLoadOutcome::Error
+        };
+        self.result = Some(result);
+        self.state = SfzLoadState::Ready { outcome };
+    }
+
+    /// UI 线程取走待排空结果；取走后状态 → `Idle`。
+    fn take_result(&mut self) -> Option<LoadSfzResult> {
+        let taken = self.result.take();
+        if taken.is_some() {
+            self.state = SfzLoadState::Idle;
+        }
+        taken
+    }
+
+    /// 取走工作线程句柄（供确定性 join）；不改变状态。
+    fn take_worker(&mut self) -> Option<std::thread::JoinHandle<()>> {
+        self.worker.take()
+    }
+
+    /// 登记工作线程句柄。
+    fn store_worker(&mut self, handle: std::thread::JoinHandle<()>) {
+        self.worker = Some(handle);
+    }
+}
+
+impl Default for SfzLoadSlot {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// 后台 `load-sfz` 的唯一共享槽（见 [`SfzLoadSlot`]）。
+static SFZ_LOAD_SLOT: std::sync::Mutex<SfzLoadSlot> = std::sync::Mutex::new(SfzLoadSlot::new());
 
 /// `load-sfz` 后台装载是否正在进行（在途或等待 UI 排空）。
 #[must_use]
 pub fn load_sfz_in_flight() -> bool {
-    LOAD_SFZ_IN_FLIGHT.load(std::sync::atomic::Ordering::SeqCst)
+    SFZ_LOAD_SLOT
+        .lock()
+        .map(|slot| slot.in_flight())
+        .unwrap_or(false)
+}
+
+/// 当前 SFZ 装载状态的快照（`Idle` / `Loading` / `Ready`）。
+#[must_use]
+pub fn sfz_load_state() -> SfzLoadState {
+    SFZ_LOAD_SLOT
+        .lock()
+        .map(|slot| slot.snapshot())
+        .unwrap_or(SfzLoadState::Idle)
 }
 
 /// 确定性等待最近一次后台 `load-sfz` 工作线程完成；返回 `true` 表示确实 join 到一个工作线程。
 pub fn wait_for_pending_load_sfz() -> bool {
-    let handle = PENDING_LOAD_SFZ_WORKER
+    let handle = SFZ_LOAD_SLOT
         .lock()
         .ok()
-        .and_then(|mut worker| worker.take());
+        .and_then(|mut slot| slot.take_worker());
     handle.is_some_and(|handle| handle.join().is_ok())
 }
 
@@ -22186,10 +22406,10 @@ pub fn wait_for_pending_load_sfz() -> bool {
 /// 无事件循环的 Tier-1 测试环境在 [`wait_for_pending_load_sfz`] 之后调用本函数即可落终态。
 /// 返回 `true` 表示本次确实消费并落地了一条后台结果。
 pub fn drain_pending_load_sfz(ui: &MainWindow) -> bool {
-    let has_result = PENDING_LOAD_SFZ_RESULT
+    let has_result = SFZ_LOAD_SLOT
         .lock()
         .ok()
-        .is_some_and(|slot| slot.is_some());
+        .is_some_and(|slot| slot.has_result());
     if !has_result {
         return false;
     }
@@ -29086,16 +29306,12 @@ pub fn wire_module_actions_with_shared(
                 module_trace("load-sfz", started, &receipt);
                 return;
             }
-            // ⭐ T-FIX-2004540：防止并发重入；已有装载在途时响亮拒绝，不排队不开第二个线程。
-            if LOAD_SFZ_IN_FLIGHT
-                .compare_exchange(
-                    false,
-                    true,
-                    std::sync::atomic::Ordering::SeqCst,
-                    std::sync::atomic::Ordering::SeqCst,
-                )
-                .is_err()
-            {
+            // ⭐ T-FIX-2004926：防止并发重入；已有装载在途或待排空时响亮拒绝，不排队不开第二个线程。
+            let began = SFZ_LOAD_SLOT
+                .lock()
+                .map(|mut slot| slot.try_begin(source.clone()))
+                .unwrap_or(false);
+            if !began {
                 let receipt = module_receipt(
                     "load-sfz",
                     &module_error_fields("busy", "已有音源装载正在进行中，请稍候"),
@@ -29109,7 +29325,7 @@ pub fn wire_module_actions_with_shared(
             let pending_receipt = module_receipt(
                 "load-sfz",
                 &[
-                    "outcome=pending".to_owned(),
+                    format!("outcome={}", SfzLoadOutcome::Pending.as_str()),
                     format!("path={}", source.display()),
                 ],
             );
@@ -29195,7 +29411,7 @@ pub fn wire_module_actions_with_shared(
                             let loaded =
                                 Some((std::sync::Arc::new(instrument), report.path.clone()));
                             let mut fields = vec![
-                                "outcome=ok".to_owned(),
+                                format!("outcome={}", SfzLoadOutcome::Ok.as_str()),
                                 format!("path={}", report.path.display()),
                                 format!("bytes={}", report.bytes),
                                 format!("regions={}", report.regions),
@@ -29228,22 +29444,22 @@ pub fn wire_module_actions_with_shared(
                             false,
                             None,
                         ),
-                    }
-                };
-                if let Ok(mut slot) = PENDING_LOAD_SFZ_RESULT.lock() {
-                    *slot = Some(LoadSfzResult {
+                    };
+                if let Ok(mut slot) = SFZ_LOAD_SLOT.lock() {
+                    slot.finish(LoadSfzResult {
                         started,
                         loaded,
                         receipt,
                         ok,
                         sample_warning,
-                    });                }
+                    });
+                }
                 let _ = worker_weak.upgrade_in_event_loop(|ui| {
                     ui.invoke_load_sfz_drain_requested();
                 });
             });
-            if let Ok(mut slot) = PENDING_LOAD_SFZ_WORKER.lock() {
-                *slot = Some(handle);
+            if let Ok(mut slot) = SFZ_LOAD_SLOT.lock() {
+                slot.store_worker(handle);
             }
         });
     }
@@ -29253,17 +29469,20 @@ pub fn wire_module_actions_with_shared(
         let loaded_sfz = Rc::clone(&loaded_sfz);
         ui.on_load_sfz_drain_requested(move || {
             let Some(ui) = weak.upgrade() else {
-                LOAD_SFZ_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                // 窗口已销毁：把待排空结果一并丢弃，槽回 `Idle`，
+                // 不留「结果在槽里、在途标志却已归零」的不一致。
+                if let Ok(mut slot) = SFZ_LOAD_SLOT.lock() {
+                    let _ = slot.take_result();
+                }
                 return;
             };
-            let result = PENDING_LOAD_SFZ_RESULT
+            let result = SFZ_LOAD_SLOT
                 .lock()
                 .ok()
-                .and_then(|mut slot| slot.take());
+                .and_then(|mut slot| slot.take_result());
             let Some(result) = result else {
                 return;
             };
-            LOAD_SFZ_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
             if let Some(loaded) = result.loaded {
                 *loaded_sfz.borrow_mut() = Some(loaded);
             }
