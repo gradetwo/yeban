@@ -26787,6 +26787,8 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             *draft_for_open.borrow_mut() = None;
             seed_drum_gen_fields(&ui, port_for_seed.as_ref());
             ui.set_drum_gen_error("".into());
+            // 新开一轮：上一轮的成功回执不许留在面板里冒充本轮结果。
+            ui.set_drum_gen_receipt("".into());
             ui.set_drum_gen_open(true);
             ui.invoke_focus_drum_gen_dialog();
         });
@@ -27019,20 +27021,23 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             // 身份对不上 ⇒ 响亮拒绝，⛔ 不静默叠加（本对话框不保证那条还是自己的草稿）。
             let cleanup = match draft_for_apply.borrow().as_ref() {
                 None => Vec::new(),
-                Some(old_draft) => match crate::bridge::drum_gen_draft_cleanup_ops(&project, old_draft)
-                {
-                    Ok(cleanup) => cleanup,
-                    Err(reason) => {
-                        ui.set_drum_gen_error(
-                            format!("预听草稿状态已变，未生成新 loop：{reason}").into(),
-                        );
-                        return;
+                Some(old_draft) => {
+                    match crate::bridge::drum_gen_draft_cleanup_ops(&project, old_draft) {
+                        Ok(cleanup) => cleanup,
+                        Err(reason) => {
+                            ui.set_drum_gen_error(
+                                format!("预听草稿状态已变，未生成新 loop：{reason}").into(),
+                            );
+                            return;
+                        }
                     }
-                },
+                }
             };
             // 新草稿身份从**本次生成批次**里抄（`AddTrack` / `AddClip`），⛔ 不从工程差集猜：
             // 差集在有并发编辑时会认错人。
             let next_draft = crate::bridge::drum_gen_draft_from_ops(&ops);
+            // 回执从实际批次里取片段名/音符数（不让界面猜，也不从参数重算）。
+            let clip_summary = crate::bridge::drum_gen_clip_summary(&ops);
             let mut batch = cleanup;
             batch.extend(ops);
             if let Err(error) = port.commit_ops(now_ms(), "generate drum pattern", batch) {
@@ -27043,13 +27048,22 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             }
             *draft_for_apply.borrow_mut() = next_draft;
             ui.set_drum_gen_error("".into());
-            // T-FIX-2004991：风格 BPM 只作信息展示；回执明确落点与“工程 BPM 未改”，
+            // T-FIX-1139：成功也要看得见。预听时面板不关，回执行面板内可见；
+            // 正式生成关窗，同一文案进 toast —— 不给“点了没反应”的空白。
+            let receipt = match clip_summary {
+                Some((name, notes)) => {
+                    format!("[鼓机] 已生成「{name}」 · {bars} 小节 · {notes} 个音符")
+                }
+                None => format!("[鼓机] 已生成「{target_name}」 · {bars} 小节"),
+            };
+            ui.set_drum_gen_receipt(receipt.clone().into());
+            // T-FIX-2004991：风格 BPM 只作信息展示；回执照样点名落点与“工程 BPM 未改”，
             // 让新手看得出机器没有意外改速度。
             report_notice(
                 &ui,
                 &format!(
-                    "已生成 {} 鼓型 →「{target_name}」（第 {DRUM_GEN_START_BAR} 小节起），保留工程 {} BPM",
-                    preset.name, project.bpm
+                    "{receipt} →「{target_name}」第 {DRUM_GEN_START_BAR} 小节起，保留工程 {} BPM",
+                    project.bpm
                 ),
                 false,
             );

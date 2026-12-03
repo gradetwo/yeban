@@ -3198,6 +3198,7 @@ msgstr "Confirmación sin conectar"
 msgid "线性撤销一步（不是版本回滚）"
 msgstr "Deshacer un paso (deshacer lineal, no una reversión de versión)"
 
+<<<<<<< ours
 msgid "卷帘拍号"
 msgstr "Compás del piano roll"
 
@@ -3380,3 +3381,7 @@ msgstr "Título del proyecto"
 
 msgid "重命名工程失败的原因"
 msgstr "Motivo del fallo al renombrar el proyecto"
+=======
+msgid "已选：{}"
+msgstr "Seleccionado: {}"
+>>>>>>> theirs

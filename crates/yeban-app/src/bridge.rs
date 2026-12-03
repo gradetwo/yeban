@@ -3585,6 +3585,32 @@ pub fn clip_create_ops_on(
     ])
 }
 
+/// 生成片段的显示名：风格 + 五个关键参数，便于在片段池/时间线上回溯。
+///
+/// 只进 `ClipPoolEntry::name`，不碰音符内容 ⇒ 同种子同参数的内容确定性契约不变。
+fn drum_gen_clip_name(
+    preset: &yeban_theory::DrumStylePreset,
+    params: &yeban_theory::DrumGenParams,
+) -> String {
+    let swing = params.swing_permille.unwrap_or(preset.swing_permille);
+    format!(
+        "{} · C{} I{} S{}‰ · {}小节 · seed {}",
+        preset.name, params.complexity, params.intensity, swing, params.bars, params.seed
+    )
+}
+
+/// 从生成批次里取新片段的显示名与音符数（成功回执用；不给界面猜）。
+#[must_use]
+pub fn drum_gen_clip_summary(ops: &[Op]) -> Option<(String, usize)> {
+    ops.iter().find_map(|op| match op {
+        Op::AddClip { clip } => Some((
+            clip.name.clone(),
+            clip.content.notes().map_or(0, |n| n.len()),
+        )),
+        _ => None,
+    })
+}
+
 /// 鼓机生成的 `Op` 批次构造（与 MCP 工具 `yeban_generate_drum_pattern` 同一
 /// 配方、同一 theory 生成层；身份走工程既有分配器 [`EntityId::new`]，不要求
 /// 跨进程确定 —— 确定性契约由 theory 生成层对**音符内容**保证）。
@@ -4022,10 +4048,11 @@ pub fn drum_gen_ops(
         notes.insert(id, midi);
     }
     let clip_id = EntityId::new();
+    let clip_name = drum_gen_clip_name(preset, params);
     ops.push(Op::AddClip {
         clip: ClipPoolEntry {
             id: clip_id,
-            name: format!("{} Drums", preset.name),
+            name: clip_name,
             content: ClipContent::Midi { notes },
         },
     });

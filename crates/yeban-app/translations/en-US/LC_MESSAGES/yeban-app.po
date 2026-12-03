@@ -3198,6 +3198,7 @@ msgstr "Commit not wired"
 msgid "线性撤销一步（不是版本回滚）"
 msgstr "Undo one step (linear undo, not a version rollback)"
 
+<<<<<<< ours
 msgid "卷帘拍号"
 msgstr "Piano Roll Meter"
 
@@ -3380,3 +3381,7 @@ msgstr "Project Title"
 
 msgid "重命名工程失败的原因"
 msgstr "Reason project rename failed"
+=======
+msgid "已选：{}"
+msgstr "Selected: {}"
+>>>>>>> theirs

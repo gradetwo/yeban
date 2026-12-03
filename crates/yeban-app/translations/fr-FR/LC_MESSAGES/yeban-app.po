@@ -3198,6 +3198,7 @@ msgstr "Validation non câblée"
 msgid "线性撤销一步（不是版本回滚）"
 msgstr "Annuler une étape (annulation linéaire, pas un retour de version)"
 
+<<<<<<< ours
 msgid "卷帘拍号"
 msgstr "Métrique du piano roll"
 
@@ -3380,3 +3381,7 @@ msgstr "Titre du projet"
 
 msgid "重命名工程失败的原因"
 msgstr "Raison de l'échec du renommage du projet"
+=======
+msgid "已选：{}"
+msgstr "Sélectionné : {}"
+>>>>>>> theirs

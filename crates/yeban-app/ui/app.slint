@@ -723,9 +723,13 @@ export component MainWindow inherits Window {
     // 宿主写（`host::wire_drum_gen_dialog`）；默认关着 ⇒ 默认帧不变。
     in-out property <string> drum-gen-bars: "";
     in-out property <string> drum-gen-complexity: "";
+<<<<<<< ours
     // 复杂度 / 强度大旋钮的数值投影（与上面两格文本双向同步；文本仍是精确输入权威）。
     in-out property <float> drum-gen-complexity-value: 50.0;
     in-out property <float> drum-gen-intensity-value: 80.0;
+=======
+    in property <string> drum-gen-receipt: "";
+>>>>>>> theirs
     in-out property <string> drum-gen-error: "";
     // 原声鼓组的可选采样库提示（空 = 电子风格或采样已齐；非空 = 需安装/补齐）
     in-out property <string> drum-gen-kit-note: "";
@@ -3578,6 +3582,7 @@ export component MainWindow inherits Window {
             fill <=> root.drum-gen-fill;
             preview-once <=> root.drum-gen-preview-once;
             target-label: root.drum-gen-target-label;
+            receipt: root.drum-gen-receipt;
             error <=> root.drum-gen-error;
             kit-note <=> root.drum-gen-kit-note;
             style-picked(i) => { root.drum-gen-style-picked(i); }

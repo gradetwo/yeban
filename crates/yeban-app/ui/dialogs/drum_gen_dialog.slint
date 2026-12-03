@@ -46,6 +46,13 @@ export component DrumGenDialog inherits Rectangle {
     in-out property <bool> fill: true;
     // ---- 宿主写的目标轨说明行 --------------------------------------------
     in property <string> target-label: "";
+    // ---- 最近一次生成成功的可读回执（空串 = 还没生成过）------------------
+    in property <string> receipt: "";
+    // ---- 当前已选风格的可读摘要（面板标题直接读它；空 = 尚未播种）--------
+    out property <string> selected-summary: root.rows.length > 0
+        && root.style-index >= 0 && root.style-index < root.rows.length
+        ? @tr("已选：{}", root.rows[root.style-index].label)
+        : "";
     // ---- 宿主写的失败行（空串 = 无失败；失败时弹窗不关）------------------
     in-out property <string> error: "";
     // ---- 宿主写的**采样库提示**（空 = 电子风格 / 采样已齐；非空 = 需安装）----
@@ -209,9 +216,12 @@ export component DrumGenDialog inherits Rectangle {
                 y: 48px;
                 width: 240px;
                 height: 16px;
-                text: @tr("风格（选一）");
-                color: Tokens.ink-1;
+                text: root.selected-summary == "" ? @tr("风格（选一）") : root.selected-summary;
+                color: root.selected-summary == "" ? Tokens.ink-1 : Tokens.gold-bright;
                 font-size: Tokens.font-size-xs;
+                accessible-role: text;
+                accessible-id: "drum-gen-selected-summary";
+                accessible-label: root.selected-summary == "" ? @tr("风格（选一）") : root.selected-summary;
             }
 
             // T-FIX-2004994：固定两列铺开全部 20 个出厂风格，名称与
@@ -231,14 +241,16 @@ export component DrumGenDialog inherits Rectangle {
                 opacity: row.available ? 1 : 0.45;
                 accessible-role: button;
                 accessible-id: "drum-gen-style-" + row.style-index;
-                accessible-label: row.available ? row.label : @tr("{}（不可用：{}）", row.label, row.unavailable-reason);
+                accessible-label: !row.available
+                    ? @tr("{}（不可用：{}）", row.label, row.unavailable-reason)
+                    : row.style-index == root.style-index ? @tr("已选：{}", row.label) : row.label;
                 accessible-enabled: row.available;
                 accessible-action-default => { root.pick-style(row.style-index); }
 
                 UiText {
                     x: 6px;
                     y: 1px;
-                    width: parent.width - 12px;
+                    width: parent.width - 26px;
                     height: 15px;
                     text: row.label;
                     color: !row.available ? Tokens.ink-2 : (row.style-index == root.style-index ? Tokens.gold-bright : Tokens.ink-1);
@@ -255,6 +267,18 @@ export component DrumGenDialog inherits Rectangle {
                     color: Tokens.ink-1;
                     font-size: 9px;
                     wrap: word-wrap;
+                }
+
+                // 选中标记：不靠颜色区分（读屏与色觉障碍都读得到）。
+                if row.available && row.style-index == root.style-index : UiText {
+                    x: parent.width - 18px;
+                    y: 1px;
+                    width: 12px;
+                    height: 15px;
+                    text: "✓";
+                    color: Tokens.gold-bright;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
                 }
 
                 TouchArea {
@@ -610,6 +634,21 @@ export component DrumGenDialog inherits Rectangle {
                     height: parent.height;
                     clicked => { root.apply(); }
                 }
+            }
+
+            // ---------------------------------------------------- 成功回执行
+            UiText {
+                x: Tokens.space-6;
+                y: 438px;
+                width: parent.width - 48px;
+                height: 16px;
+                accessible-role: text;
+                accessible-id: "drum-gen-receipt-line";
+                accessible-label: root.receipt;
+                text: root.receipt;
+                color: Tokens.gold-bright;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
             }
 
             // ---------------------------------------------------- 采样库提示行

@@ -43,6 +43,8 @@ impl Fixture {
         })
         .expect("Tier-1 平台 + 生产窗口构造入口");
         host::wire_drum_gen_dialog(port.ui(), Some(Rc::clone(&undo)));
+        // 钉住语言：`@tr` 默认跟系统 locale，英文 CI 上中文断言会假红。
+        host::apply_language(port.ui(), yeban_app::cli::Language::ZhCn);
         port.ui().invoke_open_drum_gen();
         assert!(port.ui().get_drum_gen_open(), "打开回调必须真的开窗");
         Self { port, undo }
@@ -50,6 +52,17 @@ impl Fixture {
 
     fn ui(&self) -> &MainWindow {
         self.port.ui()
+    }
+
+    /// 读控件树里某个 `accessible-id` 的标签（无障碍/文字两条路径都落到 label 上）。
+    fn tree_label(&mut self, id: &str) -> String {
+        self.port.refresh_tree(None).expect("读控件树前重抓");
+        self.port
+            .tree()
+            .find_by_id(id)
+            .unwrap_or_else(|| panic!("控件树里必须有 {id}"))
+            .label
+            .clone()
     }
 
     fn click_style(&mut self, index: i32) {
@@ -97,6 +110,25 @@ fn picking_a_style_generates_one_placed_pattern_immediately() {
         "选风格生成的是预听 loop，弹窗必须留着继续挑"
     );
     assert_eq!(ui.get_drum_gen_error(), "", "成功不得留错误");
+    assert_eq!(
+        fx.tree_label("drum-gen-selected-summary"),
+        format!("已选：{}", styles[1].name_zh),
+        "面板标题必须读出当前已选风格"
+    );
+    assert!(
+        fx.tree_label("drum-gen-style-1").contains("已选："),
+        "选中行无障碍标签必须带已选语义"
+    );
+    let receipt = fx.tree_label("drum-gen-receipt-line");
+    assert!(
+        receipt.starts_with("[鼓机] 已生成"),
+        "预听成功必须在面板里留回执行，实际 {receipt:?}"
+    );
+    assert!(
+        ui.get_toast_message().starts_with("[鼓机] 已生成"),
+        "生成成功必须留可见回执，实际 {:?}",
+        ui.get_toast_message()
+    );
 
     let after = fx.undo.project();
     let new_clips: Vec<&yeban_model::ClipPoolEntry> = after
@@ -130,6 +162,59 @@ fn picking_a_style_generates_one_placed_pattern_immediately() {
     )
     .expect("该风格 + 当前参数必须能生成");
     assert_eq!(notes.len(), expected.len(), "必须用该风格真的生成 pattern");
+    let name = &new_clips[0].name;
+    assert!(
+        name.contains("C50")
+            && name.contains("I80")
+            && name.contains(&format!("S{expected_swing}‰"))
+            && name.contains("4小节")
+            && name.contains(&format!("seed {}", after.rng_seed)),
+        "片段名必须能回溯风格与五项关键参数，实际 {name:?}"
+    );
+}
+
+/// 正式生成：关窗、toast 留风格/小节/音符数，片段名带参数摘要。
+#[test]
+fn applying_reports_success_and_closes_the_dialog() {
+    let mut fx = Fixture::new();
+    let ui = fx.ui().clone_strong();
+    let before = clip_ids(&fx.undo.project());
+    fx.port.refresh_tree(None).expect("读控件树前重抓");
+    let bounds = fx
+        .port
+        .tree()
+        .find_by_id("drum-gen-apply-button")
+        .expect("控件树里必须有生成钮")
+        .bounds
+        .expect("生成钮必须有几何");
+    assert!(bounds.width > 0 && bounds.height > 0, "生成钮几何为零");
+    fx.port
+        .dispatch_pointer_down("drum-gen-apply-button", 4.0, 4.0, PointerButton::Left)
+        .expect("生成钮必须可按下");
+    fx.port
+        .dispatch_pointer_up(PointerButton::Left)
+        .expect("释放必须送达");
+
+    assert!(!ui.get_drum_gen_open(), "正式生成成功后必须关窗");
+    let receipt = ui.get_toast_message();
+    assert!(
+        receipt.starts_with("[鼓机] 已生成")
+            && receipt.contains("4 小节")
+            && receipt.contains("个音符"),
+        "成功回执必须写明小节数与音符数，实际 {receipt:?}"
+    );
+    let after = fx.undo.project();
+    let new_clips: Vec<&yeban_model::ClipPoolEntry> = after
+        .clip_pool
+        .values()
+        .filter(|entry| !before.contains(&entry.id))
+        .collect();
+    assert_eq!(new_clips.len(), 1, "一次正式生成只产出一条片段");
+    assert!(
+        new_clips[0].name.contains('·') && new_clips[0].name.contains("seed"),
+        "片段名必须带参数摘要，实际 {:?}",
+        new_clips[0].name
+    );
 }
 
 /// 生成失败要响亮：越界风格下标写 error，且不新增半成品片段。
