@@ -32,7 +32,7 @@ fn eq1_static_and_cc_modulation_are_recognized() {
 fn eq_family_is_not_in_the_unknown_opcode_warnings() {
     let instrument = parse_one(
         "<region> sample=a.wav key=60 \
-         eq1_gain_oncc77=-18 eq2_bw=0.5 eq3_freq=8000\n",
+         eq1_gain_oncc77=-18 eq2_bw=0.5 eq3_freq=8000 bogus_xyz=1\n",
     );
     let unknown_names: Vec<&str> = instrument
         .warnings()
@@ -42,6 +42,16 @@ fn eq_family_is_not_in_the_unknown_opcode_warnings() {
             _ => None,
         })
         .collect();
+    // 正对照：探针拼写必须落进 unknown 清单 —— 否则 .all() 跑在空集合上恒真。
+    assert_eq!(
+        unknown_names.len(),
+        1,
+        "unknown 清单应恰有一条探针，空集合上的 .all() 恒真不算证据"
+    );
+    assert!(
+        unknown_names.contains(&"bogus_xyz"),
+        "探针 `bogus_xyz` 必须保留 UnknownOpcode 警告: {unknown_names:?}"
+    );
     assert!(
         unknown_names.iter().all(|name| !name.starts_with("eq")),
         "EQ 族不应再落进 unknown 清单: {unknown_names:?}"
@@ -104,7 +114,7 @@ fn all_fourteen_corpus_eq_names_parse_without_unknown() {
          eq1_freq=100 eq1_bw=1.5 eq1_gain=3 eq1_freq_oncc1=10 eq1_gain_oncc77=-6 \
          eq2_freq=800 eq2_bw=0.8 eq2_gain=-2 eq2_gain_oncc1=4 \
          eq3_freq=6000 eq3_bw=2 eq3_gain=8 eq3_gain_oncc1=-3\n\
-         <region> sample=a.wav key=61 eq1_gain_oncc1=2\n",
+         <region> sample=a.wav key=61 eq1_gain_oncc1=2 bogus_xyz=1\n",
     );
     let unknown_names: Vec<&str> = instrument
         .warnings()
@@ -114,6 +124,16 @@ fn all_fourteen_corpus_eq_names_parse_without_unknown() {
             _ => None,
         })
         .collect();
+    // 正对照：探针拼写必须落进 unknown 清单 —— 否则 .all() 跑在空集合上恒真。
+    assert_eq!(
+        unknown_names.len(),
+        1,
+        "unknown 清单应恰有一条探针，空集合上的 .all() 恒真不算证据"
+    );
+    assert!(
+        unknown_names.contains(&"bogus_xyz"),
+        "探针 `bogus_xyz` 必须保留 UnknownOpcode 警告: {unknown_names:?}"
+    );
     assert!(
         unknown_names.iter().all(|name| !name.starts_with("eq")),
         "六库语料里的 14 个 EQ 名都应被解析: {unknown_names:?}"

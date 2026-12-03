@@ -3990,6 +3990,11 @@ mod tests {
             .collect(),
             "五个明确不支持的拼写必须逐名登记"
         );
+        assert_eq!(
+            warnings.len(),
+            5,
+            "五个明确不支持的拼写各产一条警告，空集合上的 .all() 恒真不算证据"
+        );
         assert!(
             warnings
                 .iter()

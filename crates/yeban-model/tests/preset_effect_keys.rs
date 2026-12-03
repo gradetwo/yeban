@@ -132,6 +132,12 @@ fn factory_preset_effect_keys_are_a_subset_of_engine_params() {
                 path.display()
             );
             let keys = convolution.as_object().expect("卷积段必须是对象");
+            assert_eq!(
+                keys.len(),
+                4,
+                "{} 的 convolution 段应有 4 个 conv_* 键，空集合上的 .all() 恒真不算证据",
+                path.display()
+            );
             assert!(
                 keys.keys().all(|key| key.starts_with("conv_")),
                 "{} 的 convolution 键必须全是 conv_* 规范名：{keys:?}",
@@ -140,6 +146,12 @@ fn factory_preset_effect_keys_are_a_subset_of_engine_params() {
         }
         if let Some(reverb) = raw.get("reverb") {
             let keys = reverb.as_object().expect("混响段必须是对象");
+            assert_eq!(
+                keys.len(),
+                4,
+                "{} 的 reverb 段应有 4 个 reverb_* 键，空集合上的 .all() 恒真不算证据",
+                path.display()
+            );
             assert!(
                 keys.keys().all(|key| key.starts_with("reverb_")),
                 "{} 的 reverb 键必须全是 reverb_* 规范名：{keys:?}",
@@ -174,8 +186,16 @@ fn typed_sections_project_engine_canonical_names() {
             "reverb_predelay_s".to_owned(),
         ]
     );
+    assert_eq!(
+        names.len(),
+        4,
+        "混响投影应产出 4 个规范名，空集合上的 .any() 恒假不算证据"
+    );
+    // 与 `!names.iter().any(|name| name == "reverb_mix")` 等价；写成 `.all()` 是因为
+    // model 守卫的根解析不剥前导 `!`（`!names` 永远匹配不到下界），改写后已有的
+    // `names.len() == 4` 才能被认作本断言的非空证据。
     assert!(
-        !names.iter().any(|name| name == "reverb_mix"),
+        names.iter().all(|name| name != "reverb_mix"),
         "湿声旋钮必须叫 `reverb_wet`"
     );
 
@@ -210,6 +230,11 @@ fn typed_sections_project_engine_canonical_names() {
     assert!(
         old_names.contains(&"reverb_mix") && old_names.contains(&"reverb_width"),
         "旧投影必须暴露 `reverb_mix` / `reverb_width`：{old_names:?}"
+    );
+    assert_eq!(
+        old_names.len(),
+        3,
+        "旧投影应产出 3 个旧名（mix/width/predelay），空集合上的 .all() 恒真不算证据"
     );
     assert!(
         old_names
