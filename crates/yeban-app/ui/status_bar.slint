@@ -145,6 +145,8 @@ export component StatusBar inherits Rectangle {
     in property <string> selection: @tr("选区 无");
     in property <string> chord: "(none)";
     in property <string> tip: @tr("空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)");
+    // T-FIX-1055：框选修饰键提示只在编曲上下文出现（宿主绑 arrangement-view）。
+    in property <bool> marquee-hint-visible: false;
     in property <string> device: "—";
     // `ROAD-M4-008` 选项 (a)：最近一次**保存**的结果原话（宿主唯一写者）。
     // 它取代"快捷键提示"这一格（提示仍然在 `accessible-label` 里）；
@@ -165,6 +167,10 @@ export component StatusBar inherits Rectangle {
     // 它们按设计同住一块矩形、`visible` 互斥 ⇒ 修一格必须同时修另一格，否则保存过之后
     // 同一个缺陷会以另一个 id 回来。
     property <length> tip-width: max(0px, min(480px, root.width - 612px));
+    // T-FIX-1055：提示只占 tip 格右侧到「音频配置」格左侧的余量；
+    // 窄窗余量不足 120px 时整条不画（⛔ 不溢出、不裁掉走带/读数）。
+    property <length> marquee-hint-x: 344px + root.tip-width + 8px;
+    property <length> marquee-hint-width: max(0px, root.width - 268px - root.marquee-hint-x - 8px);
 
     min-height: Tokens.status-bar-height;
     max-height: Tokens.status-bar-height;
@@ -271,6 +277,24 @@ export component StatusBar inherits Rectangle {
         // （`ui/property` 与 `ui/node` 的 `value`）就都能现读，⛔ 不需要截图 OCR、
         // ⛔ 不需要给测试留一条 Rust 侧后门（判据走的是与脚本**同一个** JSON 行协议）。
         accessible-value: root.save-status;
+    }
+
+    // T-FIX-1055：编曲画布聚焦时的框选修饰键提示 —— 弱化小字，复用同一
+    // msgid 给可见文本与无障碍值（⛔ 不新增第二份文案），只在相关上下文出现。
+    // 与走带 / 选区 / 音频配置三格都不相交：`marquee-hint-width` 就是三格之间的余量。
+    if root.marquee-hint-visible && root.marquee-hint-width >= 120px : UiText {
+        x: root.marquee-hint-x;
+        y: 0;
+        width: root.marquee-hint-width;
+        height: parent.height;
+        text: @tr("Shift 加选 · Ctrl/Cmd 减选");
+        color: Tokens.ink-2.with-alpha(0.8);
+        font-size: Tokens.font-size-xs;
+        overflow: elide;
+        accessible-role: text;
+        accessible-id: "status-bar-marquee-hint";
+        accessible-label: @tr("Shift 加选 · Ctrl/Cmd 减选");
+        accessible-value: @tr("Shift 加选 · Ctrl/Cmd 减选");
     }
 
     UiMonoText {
