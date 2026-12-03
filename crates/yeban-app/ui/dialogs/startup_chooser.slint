@@ -1933,7 +1933,10 @@ export component StartupChooserDialog inherits Rectangle {
                 property <length> cx: self.width / 2;
                 property <length> ring-rx: min(150px, max(0px, (self.width - 320px) / 2));
                 property <length> ring-ry: 56px;
-                property <length> ring-cy: 182px;
+                property <length> ring-cy: 168px;
+                // T-FIX-841（接 T-FIX-689）：环心上移 14px（182→168），最前
+                // 封面 y 84→70、未旋转底 340→326、含 −2° 旋转约 330，给两行
+                // 并排的信息块在视口底 396 之前腾出位置；步进与 y-clamp 不变。
                 property <float> ring-spread-l: self.count <= 3 ? 76.0 : 118.0;
                 property <float> ring-spread-r: self.count <= 3 ? 62.0 : 104.0;
                 property <length> stage-h: 368px;
@@ -2083,20 +2086,18 @@ export component StartupChooserDialog inherits Rectangle {
                 // 文字块同构：标题 / 曲风 / BPM 小字 / 详情入口。
                 // （先前用「高 0 锚点 + if 内嵌」时信息块落点比
                 // 声明 y 高 44px、压住顶层封面底边，故改直挂。）
-                // T-FIX-689：信息块 y 必须让标题框（块内 y 2..28）
-                // 完全落在堆叠 Flickable 视口内 —— 视口高 = 列表高
-                // 468 − 72 = 396，标题底 = y + 28 ≤ 396 即 y ≤ 368；
-                // 原 y = stage-h + 8 = 376 时标题底 404，底部 8px
-                // 被视口裁掉。取 stage-h − 4 = 364（标题底 392，
-                // 留 4px 余量），与最前封面底（约 344，含 −2° 旋转
-                // 包围盒）仍有约 20px 间隙，不压图；曲风/BPM/详情
-                // 本就在折叠线以下、靠滚动查看，不在本单范围。
+                // T-FIX-689 先把信息块从 y=376 提到 stage-h − 4 = 364，
+                // 保住标题（366..392）在视口底 396 之前；但曲风 396..416、
+                // BPM/详情 416..440 仍首屏零像素。T-FIX-841 接续 689：
+                // 改两行并排、高 56、y = stage-h − 32 = 336（块底 392，留
+                // 4px 余量），标题 338..364、第二行 366..390 全部落在视口内；
+                // 最前封面底约 330（含 −2° 旋转），块顶 336 留约 6px，不压图。
                 for row[row-index] in root.rows : info := Rectangle {
                     property <bool> expanded: root.demo-expanded-index == row-index;
                     x: max(0px, demo-stack.cx - 136px);
-                    y: demo-stack.stage-h - 4px;
+                    y: demo-stack.stage-h - 32px;
                     width: 272px;
-                    height: 88px + (self.expanded ? row.details-height : 0px);
+                    height: 56px + (self.expanded ? row.details-height : 0px);
                     visible: row-index == demo-stack.top;
                     accessible-role: text;
                     accessible-label: row.label;
@@ -2105,7 +2106,7 @@ export component StartupChooserDialog inherits Rectangle {
                         UiText {
                             x: 12px;
                             y: 2px;
-                            width: 248px;
+                            width: 168px;
                             height: 26px;
                             text: row.label;
                             color: Tokens.ink-0;
@@ -2113,10 +2114,11 @@ export component StartupChooserDialog inherits Rectangle {
                             overflow: elide;
                         }
 
+                        // T-FIX-841：第二行并排——曲风左、BPM 中、详情右。
                         UiText {
                             x: 12px;
-                            y: 32px;
-                            width: 248px;
+                            y: 30px;
+                            width: 116px;
                             height: 20px;
                             text: row.genre;
                             color: Tokens.ink-1;
@@ -2125,9 +2127,9 @@ export component StartupChooserDialog inherits Rectangle {
                         }
 
                         UiText {
-                            x: 12px;
-                            y: 58px;
-                            width: 120px;
+                            x: 132px;
+                            y: 31px;
+                            width: 72px;
                             height: 18px;
                             text: row.bpm-label;
                             color: Tokens.ink-2;
@@ -2136,9 +2138,12 @@ export component StartupChooserDialog inherits Rectangle {
                         }
 
                         // 体积（只读元数据得到的真实值；未知时空串，不显示假数）。
+                        // T-FIX-841：T-FIX-953 的三行布局里它原在 y=58；信息块
+                        // 压到两行 56 高后底沿只会剩 2px，故挪到标题行右侧，
+                        // 与标题并列，而不是挤掉标题的整个宽度。
                         UiText {
-                            x: 132px;
-                            y: 58px;
+                            x: 188px;
+                            y: 8px;
                             width: 72px;
                             height: 18px;
                             text: row.size-label;
@@ -2150,7 +2155,7 @@ export component StartupChooserDialog inherits Rectangle {
 
                         Rectangle {
                             x: 208px;
-                            y: 52px;
+                            y: 30px;
                             width: 52px;
                             height: 24px;
                             background: Tokens.bg-panel-alt;
@@ -2200,7 +2205,7 @@ export component StartupChooserDialog inherits Rectangle {
                         // 同一估算）。
                         if info.expanded : Rectangle {
                             x: 12px;
-                            y: 88px;
+                            y: 56px;
                             width: 248px;
                             height: row.details-height;
                             accessible-role: text;
