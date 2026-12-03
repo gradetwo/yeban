@@ -5458,19 +5458,20 @@ mod tests {
         );
     }
 
-    /// P1/P2 落点钉：表内 18 风格的混响类型与混响时间逐条按分配表钉死，
+    /// P1/P2 落点钉：出厂风格的混响类型与混响时间逐条按分配表钉死，
     /// Room/Plate/Hall/Spring 四档都有归属；且生成路径真写出
     /// `reverb_kind`/`reverb_decay_s` 两个器件参数、不再写 `reverb_size`。
     #[test]
     fn factory_styles_pin_their_reverb_kind_and_decay() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        let expected: [(&str, DrumReverbKind, f32); 20] = [
+        let expected = [
             ("boombap", DrumReverbKind::Room, 0.9),
             // city-pop：plate 短亮尾，配切分放克底。
             ("city-pop", DrumReverbKind::Plate, 0.85),
             ("drill", DrumReverbKind::Room, 0.7),
             ("edm", DrumReverbKind::Hall, 1.4),
             ("funk", DrumReverbKind::Room, 0.5),
+            ("guofeng-pop", DrumReverbKind::Room, 1.1),
             ("hiphop", DrumReverbKind::Room, 0.9),
             ("house", DrumReverbKind::Plate, 1.1),
             ("jazz", DrumReverbKind::Room, 1.0),
