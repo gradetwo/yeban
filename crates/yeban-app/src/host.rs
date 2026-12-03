@@ -42930,7 +42930,14 @@ mod tests {
             regions: 3,
             referenced_sample_paths: vec!["kick.wav".to_owned(), "snare.wav".to_owned()],
             decoded_samples: 1,
-            missing_sample_paths: vec!["kick.wav".to_owned()],
+            missing_sample_paths: vec![
+                "kick.wav".to_owned(),
+                "snare.wav".to_owned(),
+                "hihat.wav".to_owned(),
+                "crash.wav".to_owned(),
+                "tom.wav".to_owned(),
+                "ride.wav".to_owned(),
+            ],
             escaped_sample_paths: Vec::new(),
             not_loaded_sample_paths: Vec::new(),
             silent_region_count: 2,
@@ -42946,7 +42953,8 @@ mod tests {
             unmatched_note_count: 0,
             unmatched_note_pitches: Vec::new(),
         };
-        let counts = super::sfz_export_counts(&[(track, report)]);
+        let decoded = [(track, report)];
+        let counts = super::sfz_export_counts(&decoded);
         let fields = super::sfz_export_receipt_fields(counts);
         let receipt = super::module_receipt("export-wav", &fields);
         assert!(
@@ -42954,7 +42962,7 @@ mod tests {
             "SFZ 解码读数必须进回执: {receipt}"
         );
         assert!(
-            receipt.contains(":sfz_missing=1"),
+            receipt.contains(":sfz_missing=6"),
             "缺样本计数必须进回执（issue 明确点名 sfz_missing）: {receipt}"
         );
         assert!(
@@ -42969,12 +42977,29 @@ mod tests {
             super::sfz_export_warning(counts).expect("缺样本/静音区域 > 0 时必须产生可见警告");
         assert!(warning.contains("SFZ"), "警告要点名 SFZ: {warning}");
         assert!(
-            warning.contains("1 个样本缺失"),
+            warning.contains("6 个样本缺失"),
             "警告要带缺样本数: {warning}"
         );
         assert!(
             warning.contains("2 个区域静音"),
             "警告要带静音区域数: {warning}"
+        );
+
+        // T-FIX-2003884 的现有明细警告必须真的点名文件：前 5 条可见，第 6 条靠总数截断。
+        let track_names = std::collections::BTreeMap::from([(track, "Drums".to_owned())]);
+        let detailed = super::sfz_export_warning_with_details(&decoded, &track_names)
+            .expect("缺样本 > 0 时明细警告必须存在");
+        assert!(
+            detailed.contains("缺样本文件：kick.wav；snare.wav；hihat.wav；crash.wav；tom.wav"),
+            "明细警告必须按报告顺序点名前 5 条缺样本路径: {detailed}"
+        );
+        assert!(
+            !detailed.contains("ride.wav"),
+            "第 6 条路径必须靠总数截断，避免警告被撑爆: {detailed}"
+        );
+        assert!(
+            detailed.contains("共 6 个，仅列前 5"),
+            "截断时必须写总共有几个缺样本: {detailed}"
         );
 
         // 空 `sfz_decoded` ⇒ 字段与警告都为空，干净回执逐字不变。

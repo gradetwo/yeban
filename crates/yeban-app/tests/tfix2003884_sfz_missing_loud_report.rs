@@ -118,8 +118,10 @@ fn engine_host_publish_missing_sfz_names_track_name_id_and_missing_file() {
 
 #[test]
 fn host_and_engine_host_wire_track_and_file_details_for_missing_sfz() {
+    let normalized = HOST_RS.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
-        HOST_RS.contains("sfz_export_warning_with_details(&report.sfz_decoded, &sfz_track_names)"),
+        normalized
+            .contains("sfz_export_warning_with_details( &report.sfz_decoded, &sfz_track_names"),
         "GUI export-wav 告警必须使用带轨道与文件名明细的 sfz_export_warning_with_details"
     );
     assert!(
