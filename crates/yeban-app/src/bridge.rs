@@ -9973,7 +9973,12 @@ mod tests {
 
         // ① 身份寻址：移动中间那台（b）上移，from=1 to=0（⛔ 不是猜的下标）。
         let ops = device_move_ops_on(Some(&track), b, -1).expect("上移 b");
-        let Op::MoveDevice { from_slot, to_slot, track_id } = &ops[0] else {
+        let Op::MoveDevice {
+            from_slot,
+            to_slot,
+            track_id,
+        } = &ops[0]
+        else {
             panic!("必须恰好一条 MoveDevice");
         };
         assert_eq!((*from_slot, *to_slot), (1, 0));
@@ -9986,7 +9991,11 @@ mod tests {
         let before = doc.clone();
         ops[0].apply(&mut doc).expect("apply");
         assert_eq!(
-            doc.tracks[&tid].devices.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(),
+            doc.tracks[&tid]
+                .devices
+                .iter()
+                .map(|d| d.name.as_str())
+                .collect::<Vec<_>>(),
             vec!["COMP", "EQ", "VERB"],
         );
         let inv = ops[0].invert(&doc).expect("精确求逆");
@@ -9994,8 +10003,14 @@ mod tests {
         assert_eq!(doc, before, "一次撤销回到原序");
 
         // ② 下移端点那台（a 已在 0，本例测 c 下移越界）与上移端点 a 都拒绝、Δ0。
-        assert_eq!(device_move_ops_on(Some(&track), a, -1).unwrap_err(), DEVICE_MOVE_AT_EDGE_REASON);
-        assert_eq!(device_move_ops_on(Some(&track), c, 1).unwrap_err(), DEVICE_MOVE_AT_EDGE_REASON);
+        assert_eq!(
+            device_move_ops_on(Some(&track), a, -1).unwrap_err(),
+            DEVICE_MOVE_AT_EDGE_REASON
+        );
+        assert_eq!(
+            device_move_ops_on(Some(&track), c, 1).unwrap_err(),
+            DEVICE_MOVE_AT_EDGE_REASON
+        );
         // ③ 过期身份 / 非法方向 / 无轨，都响亮拒绝。
         assert_eq!(
             device_move_ops_on(Some(&track), EntityId::new(), 1).unwrap_err(),
@@ -10003,7 +10018,10 @@ mod tests {
         );
         assert!(device_move_ops_on(Some(&track), b, 0).is_err());
         assert!(device_move_ops_on(Some(&track), b, 2).is_err());
-        assert_eq!(device_move_ops_on(None, b, 1).unwrap_err(), DEVICE_MOVE_NO_TRACK_REASON);
+        assert_eq!(
+            device_move_ops_on(None, b, 1).unwrap_err(),
+            DEVICE_MOVE_NO_TRACK_REASON
+        );
         // 无轨 / 拒绝路径不产出任何 op（工程 Δ0 的前提）。
         assert!(device_move_ops_on(None, b, 1).is_err());
     }

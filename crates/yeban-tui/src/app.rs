@@ -5542,9 +5542,7 @@ impl App {
                 }
                 if let Some(number_arg) = number_arg {
                     let Ok(number) = number_arg.parse::<usize>() else {
-                        self.log_line(format!(
-                            ":scene launch「{number_arg}」不是数字。{USAGE}"
-                        ));
+                        self.log_line(format!(":scene launch「{number_arg}」不是数字。{USAGE}"));
                         return;
                     };
                     if number == 0 {
