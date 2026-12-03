@@ -4914,6 +4914,13 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "preset-download-sample-library",
+            ElementKind::Button,
+            "dialogs/preset_library.slint",
+            "下载采样库",
+            false,
+        );
+        registry.add(
             "sound-library-retry-button",
             ElementKind::Button,
             "dialogs/sound_library_dialog.slint",

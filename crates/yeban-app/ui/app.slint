@@ -1254,6 +1254,10 @@ export component MainWindow inherits Window {
     in-out property <bool> preset-current-bypassed: false;
     in-out property <string> preset-save-name: "";
     in-out property <string> preset-error: "";
+    // T-FIX-2004885（重做 T-FIX-1924）：采样库整库缺失时，面板不逐条画
+    // `FileNotFound`，改为一条结构化说明 + “下载采样库”按钮。
+    in-out property <bool> preset-sample-library-missing: false;
+    in-out property <string> preset-sample-library-message: "";
     in-out property <string> template-save-error: "";
     in-out property <bool> template-save-exists: false;
     in-out property <string> template-save-hint: "";
@@ -3763,6 +3767,11 @@ export component MainWindow inherits Window {
             current-bypassed: root.preset-current-bypassed;
             save-name <=> root.preset-save-name;
             error <=> root.preset-error;
+            sample-library-missing: root.preset-sample-library-missing;
+            sample-library-message: root.preset-sample-library-message;
+            sample-library-status: root.sample-library-status;
+            sample-library-downloading: root.sample-library-downloading;
+            download-sample-library => { root.sample-library-download(); }
             apply-preset(id) => { root.preset-apply(id); }
             save-preset(name) => { root.preset-save(name); }
             bypass-toggle(bypassed) => { root.preset-bypass-toggle(bypassed); }

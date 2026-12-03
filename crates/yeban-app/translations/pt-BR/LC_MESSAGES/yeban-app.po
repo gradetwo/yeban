@@ -3382,3 +3382,12 @@ msgstr "Configurações de entrada MIDI"
 
 msgid "停用 MIDI 输入"
 msgstr "Desativar entrada MIDI"
+
+msgid "下载完成后重新打开本面板，六个工厂预制会恢复为可试听/可应用。"
+msgstr "Reabra este painel após o download; os seis presets de fábrica voltarão a poder ser ouvidos/aplicados."
+
+msgid "下载中"
+msgstr "Baixando"
+
+msgid "采样库未安装；下载后六个工厂预制会出现在这里。"
+msgstr "Biblioteca de samples não instalada; após o download, os seis presets de fábrica aparecerão aqui."

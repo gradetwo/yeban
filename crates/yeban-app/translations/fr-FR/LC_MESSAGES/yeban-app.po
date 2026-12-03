@@ -3382,3 +3382,12 @@ msgstr "Paramètres d’entrée MIDI"
 
 msgid "停用 MIDI 输入"
 msgstr "Désactiver l’entrée MIDI"
+
+msgid "下载完成后重新打开本面板，六个工厂预制会恢复为可试听/可应用。"
+msgstr "Rouvrez ce panneau après le téléchargement ; les six préréglages d’usine redeviendront écoutables/applicables."
+
+msgid "下载中"
+msgstr "Téléchargement"
+
+msgid "采样库未安装；下载后六个工厂预制会出现在这里。"
+msgstr "Bibliothèque de samples non installée ; les six préréglages d’usine apparaîtront ici après le téléchargement."

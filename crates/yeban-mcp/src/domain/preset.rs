@@ -282,6 +282,34 @@ fn collect_files(root: &Path, out: &mut BTreeSet<PathBuf>) {
     }
 }
 
+/// 采样库体积口径（与 app 的 `SAMPLE_LIBRARY_NOT_INSTALLED_HINT` 逐字一致：9.4 GiB）。
+pub const SAMPLE_LIBRARY_DOWNLOAD_SIZE: &str = "9.4 GiB";
+
+/// 采样库体积的精确字节数（`assets/samples/manifest.json` 的
+/// `counts.bytes_upstream`；9.4 GiB 是展示口径，这里是机器口径）。
+pub const SAMPLE_LIBRARY_DOWNLOAD_SIZE_BYTES: u64 = 10_061_836_870;
+
+/// 采样库下载在桌面 App 里的入口标识（MCP/UI 共用的机器可读名）。
+pub const SAMPLE_LIBRARY_DOWNLOAD_ENTRY: &str = "sound-library";
+
+/// 预制采样库缺失时的结构化下载信息：入口、体积、脚本口径一次说清。
+///
+/// ⛔ 不写成一句散文：MCP 客户端拿它去渲染按钮/提示，机器可读字段优于文案。
+#[must_use]
+pub fn sample_library_download_info() -> Value {
+    serde_json::json!({
+        "entry": SAMPLE_LIBRARY_DOWNLOAD_ENTRY,
+        "uiEntry": "文件 → 原生预制库... → 下载采样库",
+        "label": "下载采样库",
+        "command": "open-sound-library",
+        "action": "sample-library-download",
+        "size": SAMPLE_LIBRARY_DOWNLOAD_SIZE,
+        "sizeBytes": SAMPLE_LIBRARY_DOWNLOAD_SIZE_BYTES,
+        "script": "scripts/dev/fetch-samples.py --all --dest <libraryRoot>",
+        "hint": "在桌面 App 的原生预制库入口点「下载采样库」，或运行上面的脚本；MCP 客户端无法替用户下载 9.4 GiB 样本。",
+    })
+}
+
 /// 预制绑定的 SFZ 的**样本可用状态**（只做文件存在性核对，不解码、不下载）。
 ///
 /// 口径与 `yeban_list_instruments` 的目录条目完全同源：声明样本按
@@ -305,9 +333,12 @@ pub(super) fn resolved_sfz_path(instrument_sfz: &str) -> Option<PathBuf> {
     if library_candidate.is_file() {
         return Some(library_candidate);
     }
-    let repo_candidate = super::sample_roots::repo_root().join(declared);
-    if repo_candidate.is_file() {
-        return Some(repo_candidate);
+    if !super::sample_roots::library_root_is_explicit() {
+        // 显式库根是权威（T-FIX-2004885）：⛔ 不拿仓库自带 SFZ 冒充“库已装好”。
+        let repo_candidate = super::sample_roots::repo_root().join(declared);
+        if repo_candidate.is_file() {
+            return Some(repo_candidate);
+        }
     }
     Some(declared.to_path_buf())
 }
@@ -411,6 +442,23 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     let Some(resolved) = resolved_sfz_path(instrument_sfz) else {
         return Value::Null;
     };
+    let library_root = super::sample_roots::library_root();
+    // T-FIX-2004885（重做 T-FIX-1924）：SFZ 文件本身不存在 ⇒ `sfzPresent:false`
+    // （夜半安装包不带 9.4 GiB 样本库），不是“这个预制缺几个 wav”。
+    // 顶层 `list_presets_json` 据此把六个系统预制汇总成一条结构化缺失状态。
+    if !resolved.is_file() {
+        return serde_json::json!({
+            "sfzPath": instrument_sfz,
+            "resolvedSfzPath": resolved.display().to_string(),
+            "sfzPresent": false,
+            "sampleLibraryRoot": library_root.display().to_string(),
+            "declaredSampleCount": Value::Null,
+            "presentSampleCount": Value::Null,
+            "missingSampleCount": Value::Null,
+            "missingSampleExamples": Value::Array(Vec::new()),
+            "parseError": "FileNotFound",
+        });
+    }
     let mut declared_samples: std::collections::BTreeSet<PathBuf> =
         std::collections::BTreeSet::new();
     match super::sfz::declared_sample_paths(&resolved) {
@@ -424,6 +472,9 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
         Err(fault) => {
             return serde_json::json!({
                 "sfzPath": instrument_sfz,
+                "resolvedSfzPath": resolved.display().to_string(),
+                "sfzPresent": true,
+                "sampleLibraryRoot": library_root.display().to_string(),
                 "declaredSampleCount": Value::Null,
                 "presentSampleCount": Value::Null,
                 "missingSampleCount": Value::Null,
@@ -459,6 +510,9 @@ pub(super) fn sample_status(instrument_sfz: &str) -> Value {
     }
     serde_json::json!({
         "sfzPath": instrument_sfz,
+        "resolvedSfzPath": resolved.display().to_string(),
+        "sfzPresent": true,
+        "sampleLibraryRoot": library_root.display().to_string(),
         "declaredSampleCount": declared_samples.len(),
         "presentSampleCount": present,
         "missingSampleCount": missing.len(),
@@ -476,19 +530,53 @@ pub(super) fn requires_sample_pack(status: &Value) -> bool {
     status["missingSampleCount"].as_u64().is_some_and(|n| n > 0) || !status["parseError"].is_null()
 }
 
+/// 六个工厂预制**全部连 SFZ 都找不到**时，汇总成一个结构化缺失状态。
+///
+/// 判据刻意用 `sfzPresent == false` 而不是 `requiresSamplePack`：开发树里
+/// SFZ 在、wav 不在是正常的“样本未下载”，列表仍应给出六条；夜半安装包
+/// 连 `assets/samples/` 都不带，六个 SFZ 全缺才是 `sampleLibraryMissing`。
+fn sample_library_missing_state(factory_rows: &[Value]) -> Option<Value> {
+    if factory_rows.is_empty()
+        || !factory_rows
+            .iter()
+            .all(|row| row["sampleStatus"]["sfzPresent"].as_bool() == Some(false))
+    {
+        return None;
+    }
+    let affected_preset_ids: Vec<&str> = factory_rows
+        .iter()
+        .filter_map(|row| row["id"].as_str())
+        .collect();
+    let library_root = super::sample_roots::library_root();
+    Some(serde_json::json!({
+        "reason": "sampleLibraryMissing",
+        "missing": true,
+        "message": format!(
+            "采样库未安装：原生预制需要下载 {} 采样库，下载完成后这里会列出 {} 个工厂预制并可试听/应用。",
+            SAMPLE_LIBRARY_DOWNLOAD_SIZE,
+            affected_preset_ids.len()
+        ),
+        "size": SAMPLE_LIBRARY_DOWNLOAD_SIZE,
+        "sizeBytes": SAMPLE_LIBRARY_DOWNLOAD_SIZE_BYTES,
+        "downloadEntry": SAMPLE_LIBRARY_DOWNLOAD_ENTRY,
+        "downloadSize": SAMPLE_LIBRARY_DOWNLOAD_SIZE,
+        "downloadSizeBytes": SAMPLE_LIBRARY_DOWNLOAD_SIZE_BYTES,
+        "download": sample_library_download_info(),
+        "libraryRoot": library_root.display().to_string(),
+        "affectedPresetCount": affected_preset_ids.len(),
+        "affectedPresetIds": affected_preset_ids,
+    }))
+}
+
 /// 列出预制（`yeban_list_presets` 的读数部分；不要求活跃工程）。
 #[must_use]
 pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
     let mut rows: Vec<Value> = Vec::new();
+    let mut factory_rows: Vec<Value> = Vec::new();
     if kind == "system" || kind == "all" {
         for preset in factory_presets() {
-            if let Some(want) = instrument
-                && preset.instrument != want
-            {
-                continue;
-            }
             let sample_status = sample_status(&preset.instrument_sfz);
-            rows.push(serde_json::json!({
+            let row = serde_json::json!({
                 "id": preset.id,
                 "name": preset.name,
                 "kind": "system",
@@ -501,8 +589,21 @@ pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
                 "default": default_preset_id_for_instrument(&preset.instrument).is_some_and(|id| id == preset.id),
                 "macros": preset.macros.iter().map(|macro_parameter| macro_parameter.name.clone()).collect::<Vec<_>>(),
                 "sends": preset.sends,
-            }));
+            });
+            factory_rows.push(row.clone());
+            if let Some(want) = instrument
+                && preset.instrument != want
+            {
+                continue;
+            }
+            rows.push(row);
         }
+    }
+    // T-FIX-2004885：整库缺失时不再把六个 `parseError: FileNotFound` 的条目
+    // 当“可用预制”逐条吐给客户端；只保留真正的用户预制，缺失状态由顶层一项说明。
+    let sample_library_missing = sample_library_missing_state(&factory_rows);
+    if sample_library_missing.is_some() {
+        rows.retain(|row| row["kind"].as_str() != Some("system"));
     }
     let mut skipped: Vec<String> = Vec::new();
     if kind == "user" || kind == "all" {
@@ -541,6 +642,7 @@ pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
                 "skipped": skipped,
                 "userLibraryDir": format!("无法定位用户预制库: {message}"),
                 "exists": false,
+                "sampleLibraryMissing": sample_library_missing,
             });
         }
     };
@@ -552,6 +654,7 @@ pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
         "skipped": skipped,
         "userLibraryDir": user_library_dir,
         "exists": user_library_dir_exists,
+        "sampleLibraryMissing": sample_library_missing,
     })
 }
 

@@ -63,6 +63,7 @@
 - **歌词轨**：`--export-lyrics` 把歌词时间轴存进工程，导出 LRC。
 - **工程自带一切**：用到的采样与 SFZ 定义内嵌进 `.yeban` 容器；渲染先查容器内嵌、再查磁盘；旧工程渲染不变。
 - **原生预制**：4 个 MCP 工具（`yeban_list_presets`、`yeban_apply_preset`、`yeban_save_preset`、`yeban_preset_bypass`）与 6 个工厂预制（钢琴、大提琴、古典吉他、长笛、萨克斯、鼓组），载入即带调好的处理，不是干声。
+  - 六个工厂预制绑定采样库：安装包**不带** 9.4 GiB 样本（`assets/samples/`）。采样库缺失时，预制面板不逐条报 `FileNotFound`，而是一条「采样库未安装」说明 + 「下载采样库」按钮（`yeban_list_presets` 顶层同口径给出 `sampleLibraryMissing`/`downloadSize`）；下载完成后面板就地刷新出六条。
 - **歌声合成（经外部 SVS 服务）**：`synthesize_singing` 提交谱子、`svs_job` 取回结果——夜半是 MCP 客户端，合成在伶人 SVS 服务侧进行。
 - **48 个 MCP 工具**（意图 API v2）与 **VST3 插件宿主**（进程内；跨进程隔离为二期）。
 

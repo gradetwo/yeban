@@ -19,12 +19,19 @@ export component PresetLibraryDialog inherits Rectangle {
     in property <string> current-track: "";
     in property <bool> has-current-preset: false;
     in property <bool> current-bypassed: false;
+    // T-FIX-2004885（重做 T-FIX-1924）：夜半安装包不带 9.4 GiB 样本库时，列表由
+    // 宿主换成一条结构化 `sampleLibraryMissing` 说明；面板仍可打开，并给出一键下载入口。
+    in property <bool> sample-library-missing: false;
+    in property <string> sample-library-message: "";
+    in property <string> sample-library-status: "";
+    in property <bool> sample-library-downloading: false;
     in-out property <string> save-name: "";
     in-out property <string> error: "";
 
     callback apply-preset(string);
     callback save-preset(string);
     callback bypass-toggle(bool);
+    callback download-sample-library();
     callback close();
 
     background: Tokens.mask-black.with-alpha(0.65);
@@ -110,10 +117,84 @@ export component PresetLibraryDialog inherits Rectangle {
             }
         }
 
+        // T-FIX-2004885：整库缺失（安装包不带 assets/samples）时的结构化说明。
+        // 六个工厂预制不再逐条画成 `FileNotFound`；这里用一条醒目状态替换，
+        // 并给出体积与一键下载入口（下载走宿主既有的采样库下载回路）。
+        if root.sample-library-missing : Rectangle {
+            x: Tokens.space-6;
+            y: 58px;
+            width: parent.width - 48px;
+            height: 58px;
+            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+            border-radius: Tokens.radius-md;
+            border-width: 1px;
+            border-color: Tokens.gold-deep;
+
+            UiText {
+                x: Tokens.space-4;
+                y: 6px;
+                width: parent.width - 164px;
+                height: 18px;
+                text: root.sample-library-message;
+                color: Tokens.ink-1;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            UiText {
+                x: Tokens.space-4;
+                y: 26px;
+                width: parent.width - 164px;
+                height: 24px;
+                text: root.sample-library-status != ""
+                    ? root.sample-library-status
+                    : @tr("下载完成后重新打开本面板，六个工厂预制会恢复为可试听/可应用。");
+                color: root.sample-library-status != "" ? Tokens.gold : Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: parent.width - 148px;
+                y: 17px;
+                width: 136px;
+                height: 24px;
+                background: root.sample-library-downloading ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised) : Tokens.gold-deep;
+                border-radius: Tokens.radius-sm;
+                accessible-role: button;
+                accessible-id: "preset-download-sample-library";
+                accessible-label: @tr("下载采样库");
+                accessible-action-default => {
+                    if (!root.sample-library-downloading) { root.download-sample-library(); }
+                }
+
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.sample-library-downloading ? @tr("下载中") : @tr("下载采样库");
+                    color: Tokens.gold-bright;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: root.sample-library-downloading ? MouseCursor.default : MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (!root.sample-library-downloading) { root.download-sample-library(); }
+                    }
+                }
+            }
+        }
+
         // 当前轨 + 旁通闸门
         Rectangle {
             x: Tokens.space-6;
-            y: 62px;
+            y: root.sample-library-missing ? 126px : 62px;
             width: parent.width - 48px;
             height: 36px;
             background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
@@ -177,7 +258,7 @@ export component PresetLibraryDialog inherits Rectangle {
         // 另存行
         Rectangle {
             x: Tokens.space-6;
-            y: 108px;
+            y: root.sample-library-missing ? 172px : 108px;
             width: parent.width - 48px;
             height: 36px;
             background: transparent;
@@ -253,7 +334,7 @@ export component PresetLibraryDialog inherits Rectangle {
         // 失败原文（空串 = 不占位；有失败就响亮摆在这里，弹窗不关）
         if root.error != "" : Rectangle {
             x: Tokens.space-6;
-            y: 150px;
+            y: root.sample-library-missing ? 214px : 150px;
             width: parent.width - 48px;
             height: 32px;
             background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
@@ -277,7 +358,7 @@ export component PresetLibraryDialog inherits Rectangle {
         // 列表
         Rectangle {
             x: Tokens.space-6;
-            y: root.error != "" ? 190px : 154px;
+            y: (root.sample-library-missing ? 64px : 0px) + (root.error != "" ? 190px : 154px);
             width: parent.width - 48px;
             height: parent.height - self.y - 24px;
             background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
@@ -295,7 +376,9 @@ export component PresetLibraryDialog inherits Rectangle {
                 y: Tokens.space-6;
                 width: parent.width - 48px;
                 height: 24px;
-                text: @tr("用户库里还没有预制；先在当前轨上点「另存当前轨为预制」。");
+                text: root.sample-library-missing
+                    ? @tr("采样库未安装；下载后六个工厂预制会出现在这里。")
+                    : @tr("用户库里还没有预制；先在当前轨上点「另存当前轨为预制」。");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
             }

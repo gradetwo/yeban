@@ -6616,6 +6616,12 @@ fn apply_pending_sample_library_download(
             ui.set_sample_library_status(outcome.summary().into());
             if outcome.ok() {
                 refresh_undo_window(ui, port, true);
+                // T-FIX-2004885（重做 T-FIX-1924）：预制库开着时，下载完成要立刻
+                // 把 `sampleLibraryMissing` 换回真实六条工厂预制，⛔ 不让用户
+                // 关掉重开才看到（同一次点“下载采样库”的闭环）。
+                if ui.get_preset_library_open() {
+                    ui.invoke_open_preset_library();
+                }
             }
         }
         Err(crate::samples::DownloadError::Cancelled) => {
@@ -26939,12 +26945,32 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
 
     fn rows(
         port: Option<&Rc<UndoPort>>,
-    ) -> Result<(Vec<crate::ui::PresetRowData>, Option<String>), String> {
+    ) -> Result<(Vec<crate::ui::PresetRowData>, Option<String>, bool, String), String> {
         let embedded = embedded_table(port)?;
         let listing = preset::list_presets_json("all", None);
         let skipped = skipped_notice(&listing);
+        let (sample_library_missing, sample_library_message) =
+            match listing.get("sampleLibraryMissing") {
+                Some(state) if state.is_object() => (
+                    true,
+                    state
+                        .get("message")
+                        .and_then(serde_json::Value::as_str)
+                        .filter(|message| !message.trim().is_empty())
+                        .unwrap_or(
+                            "采样库未安装：原生预制需要下载 9.4 GiB 采样库，下载完成后这里会列出六个工厂预制。",
+                        )
+                        .to_owned(),
+                ),
+                _ => (false, String::new()),
+            };
         let Some(presets) = listing.get("presets").and_then(serde_json::Value::as_array) else {
-            return Ok((Vec::new(), skipped));
+            return Ok((
+                Vec::new(),
+                skipped,
+                sample_library_missing,
+                sample_library_message,
+            ));
         };
         let mut rows: Vec<crate::ui::PresetRowData> = presets
             .iter()
@@ -26999,12 +27025,21 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 instrument: preset.instrument.as_str().into(),
             });
         }
-        Ok((rows, skipped))
+        Ok((
+            rows,
+            skipped,
+            sample_library_missing,
+            sample_library_message,
+        ))
     }
 
     fn refresh(ui: &MainWindow, port: Option<&Rc<UndoPort>>) {
+        let mut sample_library_missing = false;
+        let mut sample_library_message = String::new();
         let rows = match rows(port) {
-            Ok((rows, skipped)) => {
+            Ok((rows, skipped, missing, message)) => {
+                sample_library_missing = missing;
+                sample_library_message = message;
                 if let Some(message) = skipped {
                     ui.set_preset_error(message.clone().into());
                     ui.set_toast_message(format!("[预制] {message}").into());
@@ -27017,6 +27052,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 Vec::new()
             }
         };
+        ui.set_preset_sample_library_missing(sample_library_missing);
+        ui.set_preset_sample_library_message(sample_library_message.into());
         ui.set_preset_rows(ModelRc::new(VecModel::from(rows)));
         let Some(project) = port.and_then(|port| port.try_project()) else {
             ui.set_preset_current_track("当前轨：没有打开的工程".into());

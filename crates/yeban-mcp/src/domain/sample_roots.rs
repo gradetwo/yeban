@@ -112,6 +112,14 @@ pub(crate) fn preset_library_root(
 /// ⚠ **每次调用都重读环境变量**（⛔ 不 `OnceLock` 缓存）：判据在同一进程里换临时库根，
 /// 且"用户在会话中改环境变量"不该被上一份缓存盖住。
 /// ⚠ 本函数**不创建目录**、⛔ 不查存在性。
+/// 采样库根是否由 `YEBAN_SAMPLE_LIBRARY` **显式**指定。
+///
+/// 显式指定时库根是权威：预制/乐器解析不再回退仓库根，否则开发机/CI 里
+/// 仓库自带的 SFZ 会把「库根为空」伪装成「样本齐全」（T-FIX-2004885）。
+pub(crate) fn library_root_is_explicit() -> bool {
+    std::env::var_os(SAMPLE_LIBRARY_ENV).is_some_and(|raw| !raw.is_empty())
+}
+
 pub(crate) fn library_root() -> PathBuf {
     if let Some(raw) = std::env::var_os(SAMPLE_LIBRARY_ENV)
         && !raw.is_empty()
