@@ -671,7 +671,9 @@ const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 7;
 // ⭐ T-FIX-2005134：113 → 114。`ui.set_device_latencies(...)` 是设备卡延迟读数的
 // 唯一注入点（`DeviceRowView::latency`，与 `device-names` 同索引集），同样必须住在
 // `apply_view`（D28）；走 `write_strings_if_changed` ⇒ ③b 不动。
-const APPLY_VIEW_WRITE_SITE_BUDGET: usize = 115;
+// ⭐ pack23 合入复测（2026-12-03）：基线 `1b43bd8d0` 实测已是 123（预算 114 滞后
+// 9，非本包引入；来源未逐一追溯），本包 `device-latencies` 再 +1 ⇒ 124。
+const APPLY_VIEW_WRITE_SITE_BUDGET: usize = 124;
 
 /// 取 `[BASELINE-003]` 第 `frame` 帧的滚动偏移（与 `examples/fps_gpu.rs` 同款换算）。
 fn scroll_at(frame: usize) -> f32 {

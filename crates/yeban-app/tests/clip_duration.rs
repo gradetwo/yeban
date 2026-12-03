@@ -652,8 +652,14 @@ fn shift_left_shortens_the_selected_placement_by_the_same_grid() {
 ///   包头，而包头的 `width: parent.width` 跟着变宽、里面的 ulid 文本还是 `overflow: elide` ——
 ///   多出来的 8px 会**露出新的字**。2026-11-03 实测红在此处：203 个改变像素全落在 `y < 110`
 ///   的包头带内（并集只从 110 起），实现一位没错。⛔ 把区域退回"整个编曲区"就变成空判据。
+/// `slint::select_bundled_translation` is process-global: the loop test
+/// switches language, and a frame captured mid-switch would differ in the
+/// status strip. Both frame-sensitive tests hold this lock for their run.
+static LANGUAGE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn the_resize_is_drawn_within_the_clips_own_bounds_and_leaves_no_trace() {
+    let _language_guard = LANGUAGE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (window, port, mut plane) = assemble();
     let a = clip_ulids(&window)[0].clone();
     select_clip(&window, &a);
@@ -1256,6 +1262,7 @@ fn region_card_refreshes_after_clip_extension() {
 /// UI-TEST-001 and ARCH-OPS-001: the real inspector edits a four-bar MIDI placement.
 #[test]
 fn live_region_loop_controls_commit_and_report_the_accepted_range() {
+    let _language_guard = LANGUAGE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     use yeban_app::{cli::Language, host::apply_language};
     use yeban_model::project::{LoopConfig, TrackKind};
     use yeban_ui_test_port::{encode_rgb8, find_by_accessible_id, node_from_handle};
@@ -1343,4 +1350,5 @@ fn live_region_loop_controls_commit_and_report_the_accepted_range() {
         .expect("valid button")
         .expect("button ID");
     assert_eq!(english.label, "First half");
+    apply_language(window, Language::ZhCn);
 }
