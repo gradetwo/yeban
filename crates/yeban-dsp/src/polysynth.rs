@@ -1313,6 +1313,9 @@ pub struct PolySynth<const VOICES: usize = VOICES_PER_SLOT> {
     /// `Copy`，逐样本路径不分配。相位只在**发声帧**推进（见
     /// [`Self::render_with_pitch`]），`depth == 0` 时一次也不推进。
     lfo: Lfo,
+    /// ⭐ **实时弯音轮的全局音分偏移**（本单新增）：所有实时声部在各自的音高
+    /// 更新网格上叠加这一份音分。默认 `0.0` ⇒ 与接线前逐位相同（`exp2(0)=1`）。
+    live_bend_cents: f32,
 }
 
 impl<const VOICES: usize> PolySynth<VOICES> {
@@ -1333,7 +1336,23 @@ impl<const VOICES: usize> PolySynth<VOICES> {
             voice_steals: 0,
             notes_triggered: 0,
             lfo: Lfo::new(),
+            live_bend_cents: 0.0,
         }
+    }
+
+    /// ⭐ **设实时弯音偏移**（音分；本单新增）。
+    ///
+    /// 只影响**尚未开始**的音高网格更新：与音符自己的弯音/滑音探针**相加**，
+    /// ⛔ 不改写 `freq_hz` / `level_freq`，也不碰窃取淡出窗口。非有限值按 `0.0`
+    /// 处理（与 [`OscState::bend_to`] 同一条兜底）。`0.0` ⇒ 逐位不变。
+    pub fn set_live_bend_cents(&mut self, cents: f32) {
+        self.live_bend_cents = if cents.is_finite() { cents } else { 0.0 };
+    }
+
+    /// 当前实时弯音偏移（音分）。
+    #[must_use]
+    pub const fn live_bend_cents(&self) -> f32 {
+        self.live_bend_cents
     }
 
     /// 当前采样率 (Hz)。

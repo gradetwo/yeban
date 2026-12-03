@@ -6572,6 +6572,12 @@ impl EngineRuntime {
             // **只**计进 `events_applied`（上面那个"事件到了"的读数），⛔ 不另开计数器
             // ——"无事可报"与"没有这条路径"在读数上必须可区分，`events_applied` 就是那条
             // 区分的见证（判据：`tests/sfz_instrument.rs` 的 S63）。
+            // ⭐ **MIDI 弯音轮**（任务单 `#136`）：写进合成器的**一条**实时弯音读数，
+            // 由该轨的实时试听渲染在下一个量子生效（复音 `±200` 音分、SFZ
+            // `Region::bend_cents`）。只写一个 `Option` ⇒ 零分配、零锁、零 I/O。
+            if let EngineEvent::PitchBend { track, wheel } = event {
+                synth.set_live_pitch_bend(track, wheel);
+            }
             if let EngineEvent::ControlChange { controller, value } = event {
                 // ⭐ 先取"踏板跃变"（本片）：`value(64)` 的**旧值**必须在 `apply` 之前读。
                 // 只认 CC64 的 down↔up 跃变；同档重复消息不触发任何动作。

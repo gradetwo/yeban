@@ -4972,6 +4972,13 @@ const INERT_CC_GATE: CcGate = CcGate {
 /// 而 CC 轴（任务单 `#108`）由 [`Self::cc_crossfades`] 承载、**逐块**按探针求值。
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreparedRegion {
+    /// ⭐ **弯音范围（`bend_up` / `bend_down`，音分；本单新增）**。
+    ///
+    /// 与 `yeban_sfz::instrument::Region::bend_cents` 同一份规范口径，摊平期搬运；
+    /// 实时渲染按 `Region::bend_cents(wheel)` 的算法换音分（中位 64 ⇒ 0）。
+    bend_up_cents: i32,
+    /// ⭐ **向下弯音范围（音分）**；语义见 `bend_up_cents`。
+    bend_down_cents: i32,
     /// ⭐ **效果发送量**（`effect1..4`，百分比 `0..=100`；`ADR-0077` D2）。
     ///
     /// **加性**语义：干声仍进 `out`，总线另收 `干 × send%` ⇒ 全 0 时逐样本
@@ -5479,6 +5486,19 @@ pub struct PreparedRegion {
 }
 
 impl PreparedRegion {
+    /// ⭐ **7 位轮值 ⇒ 音分**（与 `yeban_sfz::instrument::Region::bend_cents` 同一算法；
+    /// 中位 64 ⇒ 0，向上线性到 `bend_up`，向下线性到 `bend_down`）。
+    #[must_use]
+    pub fn bend_cents(&self, wheel: u8) -> f32 {
+        let wheel = i32::from(wheel & 0x7F);
+        let cents = if wheel >= 64 {
+            self.bend_up_cents * (wheel - 64) / 63
+        } else {
+            self.bend_down_cents * (64 - wheel) / 64
+        };
+        cents as f32
+    }
+
     /// ⭐ 「没有样本」哨兵（[`Self::sample_index`] 的取值）：该区域**不产生采样输出**。
     ///
     /// 出现条件只有一个：调用方给的样本表里**没有**该区域的 `sample_path`
@@ -8316,6 +8336,8 @@ fn flatten_regions(
             }
 
             regions.push(PreparedRegion {
+                bend_up_cents: region.bend_up,
+                bend_down_cents: region.bend_down,
                 key_mask,
                 release_key_mask,
                 release_vel_mask,
@@ -10207,6 +10229,12 @@ impl EqBank {
 /// 每轨的 **SFZ 声部池**：定长 `[SfzVoice; 16]`，全 `Copy`；EQ 状态内联在池级 `EqBank`。
 #[derive(Debug)]
 pub struct SfzVoicePool {
+    /// ⭐ **实时弯音轮值**（7 位，`None` ＝ 一条 `0xE0` 都没收到过；本单新增）。
+    ///
+    /// 逐块在速率合成点按 [`yeban_sfz::instrument::Region::bend_cents`] 换成音分
+    /// （`bend_up` / `bend_down` 的 `bend` 范围因此生效）；`None` ⇒ 不加任何乘子，
+    /// 与接线前逐位相同。
+    pitch_wheel: Option<u8>,
     /// 定长声部表（下标稳定 ⇒ 触发分配是确定性的：取最低空闲槽 [ARCH-DET-001]）。
     voices: [SfzVoice; SFZ_VOICES_PER_TRACK],
     /// 每槽**挂起**的待接管声部（淡出窗口里与 victim 共用一个槽 ⇒ 定容池也能同时
@@ -10506,6 +10534,14 @@ struct SlotRenderSnapshot {
 }
 
 impl SfzVoicePool {
+    /// ⭐ **设实时弯音轮值**（7 位；`None` ＝ 不清/未收到）。本单新增。
+    ///
+    /// 只写一个 `Option<u8>`：⛔ 不动声部、⛔ 不进逐样本路径。下一次逐块渲染时
+    /// 由 [`bend_ratio`] 乘进速率（`Region::bend_cents(wheel)`）。
+    pub fn set_pitch_wheel(&mut self, wheel: Option<u8>) {
+        self.pitch_wheel = wheel;
+    }
+
     /// ⭐ 控制线程**预热**总线（构造 `Vec` 与 `Reverb`；⛔ 不在音频回调里发生）。
     ///
     /// 传 `frames` 为上界块长（引擎是 [`crate::block::DEFAULT_BLOCK_FRAMES`]）。
@@ -10774,6 +10810,7 @@ impl SfzVoicePool {
     #[must_use]
     pub fn new(sample_rate: f32) -> Self {
         Self {
+            pitch_wheel: None,
             voices: [SfzVoice::EMPTY; SFZ_VOICES_PER_TRACK],
             pending: [SfzVoice::EMPTY; SFZ_VOICES_PER_TRACK],
             pending_active: [false; SFZ_VOICES_PER_TRACK],
@@ -12366,6 +12403,17 @@ impl SfzVoicePool {
                 )
             }
             _ => (rate, rate_end),
+        };
+        // ⭐ **实时弯音轮**（本单新增）：与音高形状**同一个合成点**，逐块各求一次
+        // （`Region::bend_cents(wheel)` ⇒ `bend_up` / `bend_down` 的范围真的生效）。
+        // `None` ⇒ 乘子恰 `1.0`（IEEE 精确）⇒ 与接线前逐位相同。
+        let (rate, rate_end) = match self.pitch_wheel {
+            Some(wheel) => {
+                let region = &plan.regions()[usize::from(self.voices[index].region_index)];
+                let multiplier = bend_ratio(region.bend_cents(wheel));
+                (rate * multiplier, rate_end * multiplier)
+            }
+            None => (rate, rate_end),
         };
         // ⭐ `#117` 的守卫对**最终 rate** 再判一次（乘子可能让速率溢出）。
         // 与另两条路同一个谓词 ⇒ 非法速率如实退休，⛔ 不让 `Inf` 进逐样本循环。

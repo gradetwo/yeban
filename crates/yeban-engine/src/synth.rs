@@ -1895,6 +1895,12 @@ pub struct SynthEngine {
     group_keys: Box<[Option<(EntityId, u8)>]>,
     /// 累计因组槽容量不足而没装上的组数（武装时计数，⛔ 不静默）。
     group_drops: u64,
+    /// ⭐ **最近一条实时弯音事件**（轨 ＋ 7 位轮值；本单新增）。
+    ///
+    /// 只作用于该轨的**实时试听声部**（`render_live_voices_*`）；⛔ 不碰时间轴
+    /// 调度的离线音符（它们自己的 `pitch_bend_curve` 走既有探针）。`None` ⇒
+    /// 与接线前逐位相同。
+    live_bend: Option<(EntityId, u8)>,
 }
 
 impl SynthEngine {
@@ -1958,7 +1964,23 @@ impl SynthEngine {
             group_armed_sources: vec![0; MAX_LANE_GROUP_SLOTS].into_boxed_slice(),
             group_keys: vec![None; MAX_LANE_GROUP_SLOTS].into_boxed_slice(),
             group_drops: 0,
+            live_bend: None,
         }
+    }
+
+    /// ⭐ **设最近一条实时弯音**（轨 ＋ 7 位轮值；本单新增）。
+    ///
+    /// 只写一个 `Option<(EntityId, u8)>`：⛔ 不动声部、⛔ 不分配。下一次
+    /// [`Self::render_live_voices_with_sources`] 时按轨生效：
+    /// 复音合成器用 `±200` 音分映射，SFZ 池用 `Region::bend_cents(wheel)`。
+    pub fn set_live_pitch_bend(&mut self, track: EntityId, wheel: u8) {
+        self.live_bend = Some((track, wheel & 0x7F));
+    }
+
+    /// 当前实时弯音读数（诊断用）。
+    #[must_use]
+    pub const fn live_pitch_bend(&self) -> Option<(EntityId, u8)> {
+        self.live_bend
     }
 
     /// 本引擎**实际**的轨道槽数（构造期确定，运行期不变）。
@@ -3049,6 +3071,18 @@ impl SynthEngine {
         };
         if !self.slots[index].present {
             return;
+        }
+        // ⭐ **实时弯音**（本单新增）：只弯本轨；轮值是 7 位（中位 64）。
+        match self.live_bend {
+            Some((bend_track, wheel)) if bend_track == track => {
+                let cents = crate::bend_state::PitchWheel::synth_cents_for(wheel);
+                self.slots[index].synth.set_live_bend_cents(cents);
+                self.slots[index].sfz.set_pitch_wheel(Some(wheel));
+            }
+            _ => {
+                self.slots[index].synth.set_live_bend_cents(0.0);
+                self.slots[index].sfz.set_pitch_wheel(None);
+            }
         }
         let position = self.position;
         let has_poly = has_live_poly_voice(&self.slots[index].synth);

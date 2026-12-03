@@ -154,6 +154,7 @@
 // 加 forbid —— 但 guard G03 的名单里也没有它, 见 scripts/guards/policy_check.py。
 
 pub mod audio_clip;
+pub mod bend_state;
 pub mod block;
 pub mod cc_state;
 #[cfg(feature = "device")]

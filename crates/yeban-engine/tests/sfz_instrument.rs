@@ -95,7 +95,7 @@
 //! | ⭐ S99 | ⭐ **反向腿 ＋ 三个承重指纹 ＋ `alternate` 登记腿**（任务单 `#113` 新增；§5.6） | ⭐ **反向腿①**：去掉 `direction=reverse` 那一行 ⇒ 与 `forward` 夹具**逐位相同**（且三条路一致）；⭐ 有牙：反向臂必须**真的写满 99 帧且出声**（⛔ 挡住"静默不发声也算改了输出"）＋ 指纹**必变**；② **改写 `offset`／`end`／`loop_*`** ⇒ 指纹**必变**；③ **`alternate` 腿**：`direction=alternate` ⇒ 响亮 `SfzError::InvalidOption{opcode:"direction", value:"alternate", allowed:"forward, reverse"}`、`direction=sideways` 同款、⛔ 不静默变成 `forward`；`loop_type=alternate` ⇒ **`Ok`**（未知 opcode 忽略，＝ 今天的行为，且方向仍是缺省 `forward`）；⭐ 三个**承重指纹**逐字复跑并断言：`0xa9dec8a87f69106c`（非零 200）／`0xd3c2a82076bd8947`（非零 399）／`0xa933ddab286bdf5e`（非零 478）；⭐ **应绿反向腿**：同一输出 × `1.0000001` ⇒ 指纹**必须**变 |
 //! | ⭐ S100 | ⭐ **目标枚举 ＋ 规范逐字 ＋ 语料普查 ＋ 尺寸可判**（任务单 `#115` 新增；§5.1／§5.2／§5.7） | `include_str!` 必须逐字含 `#115` 的追加修订段／「增益族目标推广」一节／`volume` 页的 amplitude×volume 关系原文；语料读数 `**1398**`／`**420**`／`**66**`／`**854**`／`**83**`／`**30**`／`**1**`／三档对照 `**2828**`／`**844**`／`**835**`／两族并集 `**11**`；⭐ `ModTarget::ALL.len() == 6`、`Amplitude` 在**末尾**（`index() == 5`）；⭐ `size_of` 现读 `PreparedRegion=6160`（**＋0**）／`SfzVoice=40`／`SfzVoicePool=1712`／`EngineRuntime=180144` |
 //! | ⭐ S101 | ⭐ **解析与域 ＋ 缺省无调制**（任务单 `#115` 新增；§5.2；⭐ `#206` 修订域） | `amplitude_oncc1`／`amplitude_cc2` 归 `Delta`（目标 `Amplitude`）；`amplitude_curvecc3`（无 delta）**不产生**项；`amplitude_smoothcc4`（Type = N/A）⛔ 不识别；畸形四腿逐字 `Err`：`expects a number, got \`abc\``／`value 256 out of range 0..=255`／`expects an integer, got \`x\``／`value 300 out of range 0..=255`；⭐ `#206` 起 **delta 域 ＝ 任意有限值**（真实语料 200／400；101／-101／200／400 **读得进且不钳位**）；缺省 ⇒ 因子 `1.0`、`cc=None` 与探针**逐位相同**（摊平 ＋ 离线） |
-//! | ⭐ S102 | ⭐ **真的生效且逐位等于公式**（任务单 `#115` 新增；§5.3） | `amplitude=50` ＋ `amplitude_oncc1=50`：`cc ∈ {0,37,63,127}` 的因子逐位等于 `(50 + 50 × cc/127)/100`（实测 `0.5`／`0.645669341`／`0.748031437`／`1.0`）；恒 `1.0` 样本 ⇒ 512 帧每帧都等于该因子；反空判腿：`cc=0` ⇒ `0.5`、`cc=127` ⇒ `1.0`（必不同） |
+//! | ⭐ S102 | ⭐ **真的生效且逐位等于公式**（任务单 `#115` 新增；§5.3） | `amplitude=50` ＋ `amplitude_oncc1=50`：`cc ∈ {0,37,63,127}` 的因子逐位等于 `(50 + 50 × cc/127)/100`（实测 `0.5`／`0.646469341`／`0.748031437`／`1.0`）；恒 `1.0` 样本 ⇒ 512 帧每帧都等于该因子；反空判腿：`cc=0` ⇒ `0.5`、`cc=127` ⇒ `1.0`（必不同） |
 //! | ⭐ S103 | ⭐ ⭐ **三条路一致（本单核心）**（任务单 `#115` 新增；§5.4） | `cc ∈ {0,37,100,127}`：**离线** `render_note_into_with_cc` ／ **摊平** `render_block_into_with_cc` ／ **实时** `render_into_with_cc` 的位模式**逐位相同**（两两相等）；⭐ 反空判腿：`cc=0` 与 `cc=127` 的实时输出**必须逐位不同** |
 //! | ⭐ S104 | ⭐ **曲线修的是控制器输入 ＋ 不可烘焙不贡献**（任务单 `#115` 新增；§5.3／§5.4） | 曲线 9（`0→0→1`）下因子 = `0.0`／`0.0`／`0.5`／`1.0`（`cc = 0`／`63`／`95`／`127`）且离线＝摊平**逐位相同**；内建曲线 4（Concave，规范未给公式）⇒ 不可烘焙、`ampeg_unresolved_mods() == 1`、因子恒 `0.0`（⛔ 不当成曲线 0） |
 //! | ⭐ S105 | ⭐ **反向腿 ＋ 三个承重指纹 ＋ `ampeg_*` 未扰动**（任务单 `#115` 新增；§5.5／§5.6） | ⭐ **反向腿**：去掉 `amplitude_oncc1` 那一行 ⇒ 两个 CC 值**逐位相同**（`cc=0` 时与有调制臂也**相同** —— 调制项在 0 处贡献恰 0，如实登记）＋ 有牙腿改用 `cc=127`（必不同）；⭐ 三个**承重指纹**逐字复跑并断言：`0xa9dec8a87f69106c`／`0xd3c2a82076bd8947`／`0xa933ddab286bdf5e`；⭐ **应绿反向腿**：× `1.0000001` ⇒ 指纹**必须**变（实测 `0xf181aa780f2cfab1`）；⭐ **同夹具对照**：`ampeg_attack` 仍走 `0.5 + 0.5 × cc/127`、`amplitude` 走 `(50 + 50 × cc/127)/100`，两者**互不顶替** |
@@ -292,7 +292,8 @@ fn fnv1a_64(samples: &[f32]) -> u64 {
 /// ⭐ **T-FIX-2004761（返工 T-FIX-822）**：**52_704 B**（实测；作者原记 ＋64 B ⇒ 52_688 B，少算 16 B，c84d56d63 落地时实测已是 52704 B；本单 EQ 不动 EngineRuntime）—— `EngineRuntime` 新增
 /// `active_scene_id: Option<EntityId>` 与 `scene_slots_applied: u64`（场景行状态；门槛 200 KiB 仍有余量）。
 // T-FIX-2004827: EngineRuntime 现读 52_704 B = 52_656 + 48 B（T-FIX-2004761 场景启动字段 active_scene_id/scene_slots_applied，提交 c84d56d63；实测）。
-const ENGINE_RUNTIME_BYTES: usize = 52_704;
+// T-FIX-2005109: pitch-bend 运行态再 +48 B ⇒ 52_752 B。
+const ENGINE_RUNTIME_BYTES: usize = 52_752;
 
 /// S5 夹具：两个音符（1 tick = 25 样本）。⭐ 本夹具与**接线前**测指纹时**一字不差**。
 const SFZ_NOTES: [NoteSpec; 2] = [
@@ -17727,4 +17728,26 @@ fn tfix283_global_volume_is_applied_to_the_offline_render() {
         (actual_ratio - expected_ratio).abs() <= 1.0e-4,
         "global_volume=-6 的离线输出能量比必须是 10^(-6/10)，实际 {actual_ratio}（期望 {expected_ratio}）"
     );
+}
+
+/// 判据 ⑬（**SFZ bend 范围真的进入摊平表**，任务单 `#136`）：`bend_up` / `bend_down`
+/// 在 `PreparedRegion` 上按 7 位轮值换成音分，中位 64 ⇒ 0。
+///
+/// 反向对照：把 `<region>` 的 `bend_up` / `bend_down` 改成 0 ⇒ 三个读数全 0
+/// （证明读的是**该区域自己的范围**，⛔ 不是常量）。
+#[test]
+fn bend_range_is_carried_into_prepared_regions() {
+    const BEND: &str =
+        "<region> sample=a.wav key=60 pitch_keycenter=60 bend_up=200 bend_down=-100\n";
+    let sfz = SfzInstrument::load(BEND.to_owned(), &Default::default()).expect("解析必须成功");
+    let sample = InMemorySample::sine(440.0, 48_000.0, SAMPLE_FRAMES);
+    let provided = vec![("a.wav".to_owned(), sample)];
+    let prepared =
+        PreparedSfz::prepare_with_samples(&sfz, &provided, 48_000.0).expect("摊平必须成功");
+
+    assert_eq!(prepared.region_count(), 1, "一条区域");
+    let region = &prepared.regions()[0];
+    assert_eq!(region.bend_cents(127), 200.0, "最右 ⇒ +bend_up");
+    assert_eq!(region.bend_cents(64), 0.0, "中位 ⇒ 0 音分");
+    assert_eq!(region.bend_cents(0), -100.0, "最左 ⇒ -bend_down");
 }

@@ -24,15 +24,17 @@
 //! | `status & 0xF0 == 0x90` 且**力度 == 0** | **NoteOff**（⭐ running status 的常见写法 ⇒ 这是**经典 bug 点**） | [`EngineEvent::NoteOff`] |
 //! | `status & 0xF0 == 0x80` | NoteOff | [`EngineEvent::NoteOff`] |
 //! | ⭐ `status & 0xF0 == 0xB0` | ⭐ **控制改变（CC）**（任务单 `#107`） | ⭐ [`EngineEvent::ControlChange`]（`controller = data1 & 0x7F`、`value = data2 & 0x7F`） |
-//! | 其余（`0xA0`/`0xC0`/`0xD0`/`0xE0`/系统消息） | **不是音符、也不是 CC** | ⭐ **计数**（[`LivePumpReport::ignored`]），⛔ **不静默丢** |
+//! | ⭐ `status & 0xF0 == 0xE0` | ⭐ **弯音轮**（任务单 `#136`） | ⭐ [`EngineEvent::PitchBend`]（`wheel = value14 >> 7`） |
+//! | 其余（`0xA0`/`0xC0`/`0xD0`/系统消息） | **不是音符、也不是 CC/弯音** | ⭐ **计数**（[`LivePumpReport::ignored`]），⛔ **不静默丢** |
 //!
 //! ⭐ **`#107` 修订（被修订的是"非音符 ⇒ 一律计数忽略"这一支）**：CC 从"计数丢弃"
 //! 改成"**推进引擎的 CC 状态**"——它经**既有的** UI→引擎 SPSC 进
 //! [`yeban_engine::rt::EngineRuntime`] 的会话运行态表
 //! （`yeban_engine::cc_state::ControlChangeState`），随后被实时 SFZ 通路当探针读到
 //! （`yeban_engine::sfz_instrument` 的模块头有那条追加修订段）。
-//! ⛔ 其余非音符（弯音 `0xE0`、触后 `0xA0`/`0xD0`、程序改变 `0xC0`、实时/系统字节）
-//! **仍然是"计数忽略"** —— 引擎里没有它们的承载面（⛔ 不发明）。
+//! ⛔ 其余非音符（触后 `0xA0`/`0xD0`、程序改变 `0xC0`、实时/系统字节）
+//! **仍然是"计数忽略"** —— 引擎里没有它们的承载面（⛔ 不发明）。弯音轮 `0xE0`
+//! 在本单（`#136`）有了承载面（[`EngineEvent::PitchBend`]）。
 //! ⚠ 批采路（[`crate::midi_in::capture_messages`]）与音符配对路
 //! （[`crate::midi_notes::pair_notes`]）**一个字都没改**：CC 仍不进谱面
 //! （它与 `Op::AddNote` / tick 无关），本条只说"实时那条车道"。
@@ -120,7 +122,14 @@ pub enum NoteAction {
         /// 控制器值（`data2 & 0x7F`）。
         value: u8,
     },
-    /// ⭐ **不是**音符、也不是 CC（弯音 / 触后 / 程序改变 / 实时 / 系统）——
+    /// ⭐ **弯音轮（`0xEn`，任务单 `#136`）**：`data1` = LSB、`data2` = MSB（各 7 位）。
+    ///
+    /// 产物是 [`EngineEvent::PitchBend`]（7 位轮值）⇒ 推进引擎的会话弯音状态。
+    PitchBend {
+        /// 14 位原始值（`data2 << 7 | data1`，0..=16383）。
+        value14: u16,
+    },
+    /// ⭐ **不是**音符、也不是 CC / 弯音（触后 / 程序改变 / 实时 / 系统）——
     /// 调用方**计数**，⛔ 不静默丢。
     NotANote,
 }
@@ -146,6 +155,11 @@ pub fn note_action(event: MidiEvent) -> NoteAction {
             controller: pitch,
             value: velocity,
         },
+        // ⭐ 任务单 `#136`：弯音轮（`0xEn`）从"非音符"里**分出来** —— 它有自己的
+        // 承载面（引擎的会话弯音状态）。`data1` = LSB、`data2` = MSB。
+        0xE0 => NoteAction::PitchBend {
+            value14: (u16::from(velocity) << 7) | u16::from(pitch),
+        },
         _ => NoteAction::NotANote,
     }
 }
@@ -166,6 +180,12 @@ pub fn engine_event_for(event: MidiEvent, track: EntityId) -> Option<EngineEvent
         NoteAction::ControlChange { controller, value } => {
             Some(EngineEvent::ControlChange { controller, value })
         }
+        // ⭐ 任务单 `#136`：弯音轮与 NoteOn 走**同一条**轨道路由（app 把输入映射到
+        // 被选中的轨）；接收侧的 7 位归约在 `PitchWheel::set_from_14bit` 一处。
+        NoteAction::PitchBend { value14 } => {
+            let wheel = ((value14 & 0x3FFF) >> 7) as u8;
+            Some(EngineEvent::PitchBend { track, wheel })
+        }
         NoteAction::NotANote => None,
     }
 }
@@ -185,7 +205,9 @@ pub struct LivePumpReport {
     /// ⚠ 它与 [`Self::note_ons`]／[`Self::note_offs`] **并列**：CC 也是"映射出来的事件"
     /// ⇒ 计入 [`Self::mapped`] 与 [`Self::published`]（⛔ 不再计入 [`Self::ignored`]）。
     pub control_changes: usize,
-    /// ⭐ **非音符、也非 CC** 的消息条数（弯音 / 触后 / 程序改变 / 实时 / 系统）
+    /// ⭐ 映射成 [`EngineEvent::PitchBend`] 的条数（任务单 `#136`）。
+    pub pitch_bends: usize,
+    /// ⭐ **非音符、也非 CC / 弯音** 的消息条数（弯音 / 触后 / 程序改变 / 实时 / 系统）
     /// —— **计数**，⛔ 不静默丢。
     ///
     /// ⚠ `#107` 修订：`0xB0`（CC）**不再**落进这里（它有自己的产物），
@@ -218,6 +240,7 @@ impl LivePumpReport {
         self.note_ons
             .saturating_add(self.note_offs)
             .saturating_add(self.control_changes)
+            .saturating_add(self.pitch_bends)
     }
 
     /// ⭐ 把另一次泵的读数**并进来**（连续泵的分段读数合账）。
@@ -229,6 +252,7 @@ impl LivePumpReport {
         self.note_ons = self.note_ons.saturating_add(step.note_ons);
         self.note_offs = self.note_offs.saturating_add(step.note_offs);
         self.control_changes = self.control_changes.saturating_add(step.control_changes);
+        self.pitch_bends = self.pitch_bends.saturating_add(step.pitch_bends);
         self.ignored = self.ignored.saturating_add(step.ignored);
         self.published = self.published.saturating_add(step.published);
         self.publishes = self.publishes.saturating_add(step.publishes);
@@ -241,12 +265,13 @@ impl LivePumpReport {
     #[must_use]
     pub fn summary(&self) -> String {
         format!(
-            "midi-live: drained={} note-ons={} note-offs={} control-changes={} ignored={} \
+            "midi-live: drained={} note-ons={} note-offs={} control-changes={} pitch-bends={} ignored={} \
              published={}/{} publishes={} refused={} midi-dropped={} unsupported={}",
             self.drained,
             self.note_ons,
             self.note_offs,
             self.control_changes,
+            self.pitch_bends,
             self.ignored,
             self.published,
             self.mapped(),
@@ -350,6 +375,12 @@ where
                 outgoing[mapped] = EngineEvent::ControlChange { controller, value };
                 mapped = mapped.saturating_add(1);
                 report.control_changes = report.control_changes.saturating_add(1);
+            }
+            NoteAction::PitchBend { value14 } => {
+                let wheel = ((value14 & 0x3FFF) >> 7) as u8;
+                outgoing[mapped] = EngineEvent::PitchBend { track, wheel };
+                mapped = mapped.saturating_add(1);
+                report.pitch_bends = report.pitch_bends.saturating_add(1);
             }
             // ⭐ **其余非音符**（弯音 / 触后 / 程序改变 / 实时 / 系统）：**计数**，
             // ⛔ 不静默丢，⛔ 也不进环（引擎里没有它们的承载面 —— 发明一条映射才是错的）。
@@ -464,8 +495,19 @@ mod tests {
             },
             "⭐ 数据字节按 0x7F 掩码；通道号（低 4 位）不影响判定"
         );
+        // ⭐ 任务单 `#136`：`0xEn` 是**实时弯音**（不再计数忽略）。
+        assert_eq!(
+            engine_event_for(event(0xE0, 0x7F, 0x7F), track),
+            Some(EngineEvent::PitchBend { track, wheel: 0x7F }),
+            "0xE0 ⇒ PitchBend（14 位全右 ⇒ 7 位 127）"
+        );
+        assert_eq!(
+            engine_event_for(event(0xE0, 0x00, 0x40), track),
+            Some(EngineEvent::PitchBend { track, wheel: 64 }),
+            "中位（14 位 8192）⇒ 7 位 64 ⇒ 音分 0"
+        );
         // ⚠ ⛔ 其余非音符**仍然**是"计数忽略"（引擎里没有它们的承载面）。
-        for status in [0xA0_u8, 0xC0, 0xD0, 0xE0, 0xF8, 0xFF] {
+        for status in [0xA0_u8, 0xC0, 0xD0, 0xF8, 0xFF] {
             assert_eq!(
                 engine_event_for(event(status, 7, 100), track),
                 None,
@@ -482,6 +524,32 @@ mod tests {
             }),
             "通道号（低 4 位）不影响判定"
         );
+    }
+
+    /// 判据 ⑪（**14 位装配**，纯函数）：LSB/MSB 拼接、掩码与 127 截断。
+    #[test]
+    fn the_pitch_bend_assembles_fourteen_bits_into_seven() {
+        let event = |status: u8, data1: u8, data2: u8| MidiEvent {
+            timestamp_us: 0,
+            status,
+            data1,
+            data2,
+        };
+        for (lsb, msb) in [
+            (0x00_u8, 0x00_u8),
+            (0x7F, 0x7F),
+            (0x00, 0x40),
+            (0x01, 0x40),
+            (0x80, 0xFF),
+        ] {
+            assert_eq!(
+                note_action(event(0xE0, lsb, msb)),
+                NoteAction::PitchBend {
+                    value14: u16::from(lsb & 0x7F) | (u16::from(msb & 0x7F) << 7)
+                },
+                "14 位拼装（lsb={lsb:#04X}, msb={msb:#04X}）"
+            );
+        }
     }
 
     /// 判据 ⑩（**顺序**，行为）：⭐ 混合序列（音符开 / CC / 音符开 / 力度 0 开 / 音符关）
@@ -542,9 +610,9 @@ mod tests {
         assert_eq!(report.refused, 0);
         assert_eq!(receiver.pending(), 0, "一次泵把这一批全部弹出");
         assert!(
-            report
-                .summary()
-                .contains("drained=6 note-ons=2 note-offs=2 control-changes=1 ignored=1"),
+            report.summary().contains(
+                "drained=6 note-ons=2 note-offs=2 control-changes=1 pitch-bends=0 ignored=1"
+            ),
             "{}",
             report.summary()
         );
@@ -680,12 +748,13 @@ mod tests {
         host.render_into(&mut out, 2, 1);
         assert_eq!(read(&mut host, 7), Some(32), "② 最后一条赢");
 
-        // ⭐ 反向腿：弯音（`0xE0`）⛔ 不改 CC 表、也 ⛔ 不进环。
+        // ⭐ 反向腿：弯音（`0xE0`）⛔ 不改 CC 表，但**进环**（#136 的会话弯音状态）。
         sender.handle_message(0, &[0xE0, 0x00, 0x40]);
         let third = pump_once(&mut receiver, track, &mut host);
         assert_eq!(third.control_changes, 0);
-        assert_eq!(third.ignored, 1);
-        assert_eq!(third.published, 0, "⛔ 弯音不进环（引擎没有它的承载面）");
+        assert_eq!(third.pitch_bends, 1, "0xE0 ⇒ 一条 PitchBend");
+        assert_eq!(third.ignored, 0, "弯音不再计入 ignored");
+        assert_eq!(third.published, 1, "弯音进环（中位）");
         host.render_into(&mut out, 2, 1);
         assert_eq!(read(&mut host, 7), Some(32), "③ 弯音之后 CC7 原样");
 

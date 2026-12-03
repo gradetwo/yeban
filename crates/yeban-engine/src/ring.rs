@@ -138,6 +138,17 @@ pub enum EngineEvent {
         /// MIDI 音高。
         pitch: u8,
     },
+    /// ⭐ **MIDI 弯音轮（`0xE0`）**（任务单 `#136`）：把实时会话的弯音轮值推进一步。
+    ///
+    /// 载荷 `wheel` 是 **7 位**轮值（`0..=127`，中位 `64`）；14 位原始值在 app 侧
+    /// [`yeban_app::midi_live`] 归约，音频线程只消费归约后的值（与 SFZ 的
+    /// `Region::bend_cents` 同一口径）。
+    PitchBend {
+        /// 目标轨（与 `NoteOn` 同一条路由）。
+        track: EntityId,
+        /// 7 位轮值（`0..=127`；`64` ⇒ 音分 `0`）。
+        wheel: u8,
+    },
     /// ⭐ **MIDI 控制改变（CC）**（任务单 `#107`）：把会话运行态的 CC 表推进一步。
     ///
     /// 音频线程的消费者是 [`crate::cc_state::ControlChangeState`]（[`crate::rt::EngineRuntime`]
