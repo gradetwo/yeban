@@ -21249,6 +21249,13 @@ fn midi_export_receipt_fields(report: &crate::export_midi::MidiExportReport) -> 
     if let Some(warning) = report.durability_warning.as_deref() {
         fields.push(format!("durability_warning=\"{warning}\""));
     }
+    // T-FIX-2002213：冲突>0 才写一条字段，干净臂保持逐字不变（既有判据不红）。
+    if report.cc_channel_conflicts > 0 {
+        fields.push(format!(
+            "cc_channel_conflicts={}",
+            report.cc_channel_conflicts
+        ));
+    }
     fields
 }
 
@@ -40322,6 +40329,7 @@ mod tests {
             control_changes_skipped: 0,
             control_changes_skipped_by_reason: std::collections::BTreeMap::new(),
             overwritten: false,
+            cc_channel_conflicts: 0,
         };
         assert_eq!(
             super::midi_export_receipt_fields(&report),
@@ -40382,6 +40390,7 @@ mod tests {
                 3usize,
             )]),
             overwritten: false,
+            cc_channel_conflicts: 0,
         };
         let fields = super::midi_export_receipt_fields(&report);
         assert_eq!(

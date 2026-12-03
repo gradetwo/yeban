@@ -8341,7 +8341,7 @@ fn exported_midi_line(report: &MidiExportReport, loaded: &Loaded) -> String {
         "exported-midi: path={} bytes={} ppq={} format={} tracks={} notes={} tempos={} \
          channelsReused={} maxTracksPerChannel={} temp={} overwritten={} \
          controlChanges={} controlChangesByController={} controlChangesSkipped={} \
-         controlChangesSkippedByReason={} from={}",
+         controlChangesSkippedByReason={} ccChannelConflicts={} from={}",
         report.path.display(),
         report.bytes,
         report.ppq,
@@ -8359,6 +8359,7 @@ fn exported_midi_line(report: &MidiExportReport, loaded: &Loaded) -> String {
         cc_distribution_text(&report.control_changes_by_controller),
         report.control_changes_skipped,
         cc_skips_text(&report.control_changes_skipped_by_reason),
+        report.cc_channel_conflicts,
         loaded.source.save_origin(),
     )
 }

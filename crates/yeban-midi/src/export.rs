@@ -130,12 +130,41 @@ pub struct MidiExportReport {
     /// `true` = 落盘前目标已存在、被新字节原子替换；`false` = 目标是新建的。
     /// 调用方（CLI / GUI 回执）必须如实带出，绝不静默覆盖。
     pub overwritten: bool,
+    /// T-FIX-2002213：同轨音符跨 ≥2 通道且带 CC/弯音自动化 ⇒ 受影响的导出轨数。
+    /// 只做披露，不改 CC 实际落通道，导出字节不变。
+    pub cc_channel_conflicts: usize,
 }
 
 /// T-FIX-505：按导出轨的通道号统计复用（纯函数，判据可在不带修法的树上先红）。
 ///
 /// 返回 `(被复用的通道数, 单通道最大轨数)`；通道 0..=15 以 `BTreeMap` 计数，
 /// 同一通道的两条轨在标准 SMF 播放器里共享一个"同音高发声槽"，必须披露。
+/// T-FIX-2002213：统计"同轨多通道 + 有 CC"的导出轨数。
+///
+/// 模型 `AutomationTarget::MidiCc` 没有通道字段，导入侧 CC 被折进泳道时丢通道；
+/// `ExportControlChange` 也因此只有轨道级通道（取首颗带通道音符）。当一条轨的
+/// 音符跨 ≥2 个通道且带 CC 时，其余通道的 CC 无法表达 ⇒ 报数让调用方披露，
+/// ⛔ 不静默当作没冲突。纯函数，红对照判据可在未修的树上先红。
+#[must_use]
+pub fn cc_channel_conflict_report(tracks: &[MidiExportTrack]) -> usize {
+    tracks
+        .iter()
+        .filter(|track| {
+            if track.control_changes.is_empty() {
+                return false;
+            }
+            let mut channels = track
+                .notes
+                .iter()
+                .filter_map(|note| note.channel)
+                .collect::<Vec<_>>();
+            channels.sort_unstable();
+            channels.dedup();
+            channels.len() >= 2
+        })
+        .count()
+}
+
 #[must_use]
 pub fn channel_reuse_report(tracks: &[MidiExportTrack]) -> (usize, usize) {
     let mut per_channel: BTreeMap<u8, usize> = BTreeMap::new();
@@ -3836,5 +3865,50 @@ mod tests {
         let export = export_from_project(&project).expect("投影");
         assert_eq!(export.tracks[0].channel, 2, "非鼓轨保持显式通道");
         assert_eq!(export.drum_channel_overrides, 0);
+    /// T-FIX-2002213：同轨多通道 + CC 的冲突计数（纯函数红对照）。
+    ///
+    /// 红对照（未修的树）：没有 `cc_channel_conflict_report` ⇒ 本判据编译即红；
+    /// 把函数改成恒 0 ⇒ 本判据红（首条断言）。
+    #[test]
+    fn cc_channel_conflicts_count_only_multichannel_tracks_with_cc() {
+        use yeban_model::MidiNote;
+
+        let note = |channel: u8| MidiNote {
+            channel: Some(channel),
+            ..MidiNote::default()
+        };
+        let cc = ExportControlChange {
+            tick: 0,
+            controller: 7,
+            value: 100,
+        };
+        let track = |channels: &[u8], ccs: Vec<ExportControlChange>| MidiExportTrack {
+            name: "multi".to_owned(),
+            channel: channels.first().copied().unwrap_or(0),
+            notes: channels.iter().map(|c| note(*c)).collect(),
+            control_changes: ccs,
+            bend_range_semitones: 2,
+        };
+
+        // 跨 2 通道 + 有 CC ⇒ 1 条冲突轨。
+        assert_eq!(
+            super::cc_channel_conflict_report(&[track(&[0, 1], vec![cc])]),
+            1,
+            "多通道同轨带 CC 必须报 1 条冲突"
+        );
+        // 单通道 + CC ⇒ 0（正常导出）。
+        assert_eq!(
+            super::cc_channel_conflict_report(&[track(&[0, 0], vec![cc])]),
+            0,
+            "单通道轨道不报冲突"
+        );
+        // 多通道但无 CC ⇒ 0（音符各自保留，没有 CC 可丢）。
+        assert_eq!(
+            super::cc_channel_conflict_report(&[track(&[0, 1], Vec::new())]),
+            0,
+            "无 CC 时不报冲突"
+        );
+        // 空表 ⇒ 0。
+        assert_eq!(super::cc_channel_conflict_report(&[]), 0);
     }
 }

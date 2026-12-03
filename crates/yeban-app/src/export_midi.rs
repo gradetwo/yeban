@@ -98,7 +98,8 @@ pub fn export_project_to_file_with_policy(
     let (channels_reused, max_tracks_per_channel) =
         yeban_midi::export::channel_reuse_report(&export.tracks);
     // ⭐ T-FIX-2003159：CC 读数与跳过汇总与映射层同源（同一份 export / 同一组门函数）。
-    let skips = yeban_midi::export::control_change_skips(project)?;
+    let skips = yeban_midi::export::control_change_skips(project)?; // T-FIX-2002213：同轨多通道带 CC 的受影响轨数（零字节变化，只做披露）。
+    let cc_channel_conflicts = yeban_midi::export::cc_channel_conflict_report(&export.tracks);
     Ok(MidiExportReport {
         path: saved.path,
         bytes: saved.bytes,
@@ -118,6 +119,7 @@ pub fn export_project_to_file_with_policy(
         control_changes_skipped: skips.total,
         control_changes_skipped_by_reason: skips.by_reason,
         overwritten: existed,
+        cc_channel_conflicts,
     })
 }
 
