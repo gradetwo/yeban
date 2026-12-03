@@ -1413,11 +1413,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             // `move` / `remove` 分别编译成 `Op::MoveClipPlacement` /
             // `Op::RemoveClipPlacement` —— 那两个模型变体与渲染器的出片路径
             // 早已存在，此前工具面够不着。
-            param(
+            schema_param(
                 "placement",
                 "object",
                 false,
                 "摆放编辑，`kind` 缺省 `add`：`add` 把 `clipId` 摆到 `trackId`（`placement.trackId?` 与顶层不一致 ⇒ `INVALID_PARAMETER_RANGE`/`placementTrackIdMismatch`；省略用顶层）。键：`startTick?`(0)、`durationTicks?`(缺省片段长度，推不出必填)、`placementId?`(确定性派生)、`muted?`/`loopEnabled?`(false)、`loopStartTick?`/`loopEndTick?`、`fadeInTicks?`/`fadeOutTicks?`(仅音频，MIDI 拒绝，和≤`durationTicks`)。`move`={kind,placementId,startTick}；`remove`={kind,placementId}；`sourceStart`={kind,placementId,sourceStartSamples} 只改音频素材内起点；`resize`={kind,placementId,durationTicks} 改时长（0/淡化越界/不存在⇒拒绝且不变）。多余键⇒`INVALID_PARAMETER_RANGE`；move/remove 的 `clipId` 须等于引用片段（`placementClipMismatch`）；轨上无摆放⇒`ENTITY_NOT_FOUND`；与 `create:true` 同给只能 `add`。",
+                crate::op_schema::placement_schema,
             ),
             // 第八批实测：这一条**遮蔽**了公共那份（`ParamSpec` 同名两份、界不同：
             // 公共 `(None, Some(256))` vs 本条 `(None, None)`）⇒ `input_schema()` 合并前

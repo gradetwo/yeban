@@ -5,12 +5,15 @@
 //! | 判据 | 对象 | 单位 |
 //! | :--- | :--- | :--- |
 //! | [`tools_list_publishes_one_branch_per_parser_kind`] | `catalog()` 里 `yeban_edit_notes.inputSchema.properties.ops.items.oneOf` | **分支数**（每个 `OP_KINDS` 条目 1 个） |
+//! | [`tools_list_publishes_placement_one_of_per_parser_kind`] | 同工具 `inputSchema.properties.placement.oneOf` | **分支数**（每个 `PLACEMENT_KINDS` 条目 1 个） |
+//! | [`placement_schema_rejects_wrong_keys_under_a_real_validator`] | 发布出去的 `placement` schema ＋ Python `jsonschema` | **用例数**（合法 7 全过、非法 9 全拦） |
 //! | [`every_published_effect_name_is_a_quoted_literal_in_insert_rs`] | `effect_params::recognised_names()` | **名字数**（含别名），逐个对照 `crates/yeban-engine/src/insert.rs` 的带引号字面量 |
 //! | [`the_published_effect_contract_carries_name_range_unit_and_default`] | `device.params.items.oneOf` | **参数分支数**（= 64 个规范名） |
 //! | [`eq_and_reverb_round_trip_and_sends_are_readable`] | 一次 `insertDevice` + `connectRouting` → `query_engine_state` | `inserts[]` / `sends[]` 的**条目数** |
 //!
 //! 复跑读数：`cargo test -p yeban-mcp --test effect_contract -- --nocapture`
 
+use std::process::Command;
 use std::str::FromStr as _;
 
 use serde_json::{Value, json};
@@ -803,4 +806,252 @@ fn the_published_set_key_signature_schema_advertises_correct_fields() {
     assert_eq!(ks_props["sharpsFlats"]["maximum"], 7);
     assert_eq!(ks_props["isMinor"]["type"], "boolean");
     assert_eq!(key_sig["required"], json!(["sharpsFlats", "isMinor"]));
+}
+
+/// `tools/list` 里 `yeban_edit_notes` 的 `placement` schema。
+fn published_placement_schema() -> Value {
+    let catalog = tools::catalog();
+    let edit = catalog["tools"]
+        .as_array()
+        .expect("tools 必须是数组")
+        .iter()
+        .find(|tool| tool["name"] == "yeban_edit_notes")
+        .expect("yeban_edit_notes 必须注册");
+    edit["inputSchema"]["properties"]["placement"].clone()
+}
+
+/// 判据（T-FIX-829 返工）：`placement` 的 `oneOf` 恰好覆盖解析器的**五种**形态，
+/// 且每个分支的键集合、必填集与每键类型都与解析器逐项对账。
+///
+/// `additionalProperties` 也逐分支对账：五种形态都经 `reject_placement_fields`
+/// 响亮拒绝多余键，schema 必须照实写 `false` —— 否则错键在校验层就漏过去。
+#[test]
+fn tools_list_publishes_placement_one_of_per_parser_kind() {
+    use yeban_mcp::domain::notes::{
+        PLACEMENT_ADD_FIELDS, PLACEMENT_KINDS, PLACEMENT_MOVE_FIELDS, PLACEMENT_REMOVE_FIELDS,
+        PLACEMENT_RESIZE_FIELDS, PLACEMENT_SOURCE_START_FIELDS,
+    };
+    let placement = published_placement_schema();
+    assert_eq!(placement["type"], "object", "placement 必须是 object");
+    let branches = placement["oneOf"]
+        .as_array()
+        .expect("placement 必须有 oneOf（每形态一个分支）");
+    let mut titles: Vec<&str> = branches
+        .iter()
+        .map(|branch| branch["title"].as_str().expect("每个分支必须有 title"))
+        .collect();
+    titles.sort_unstable();
+    let mut expected: Vec<&str> = PLACEMENT_KINDS.to_vec();
+    expected.sort_unstable();
+    assert_eq!(
+        titles, expected,
+        "`placement.oneOf` 的分支集合必须与解析器的 `PLACEMENT_KINDS` 逐项相等"
+    );
+
+    for branch in branches {
+        let kind = branch["title"].as_str().expect("title");
+        assert_eq!(
+            branch["properties"]["kind"]["const"], kind,
+            "`{kind}` 分支的 `kind` 必须用 `const` 锁定"
+        );
+        // 键集合 = 解析器的那份常量（⛔ 不手抄第二份键表）。
+        let fields: &[&str] = match kind {
+            "add" => PLACEMENT_ADD_FIELDS,
+            "move" => PLACEMENT_MOVE_FIELDS,
+            "remove" => PLACEMENT_REMOVE_FIELDS,
+            "sourceStart" => &PLACEMENT_SOURCE_START_FIELDS,
+            "resize" => PLACEMENT_RESIZE_FIELDS,
+            _ => panic!("未知的 placement 分支 `{kind}`"),
+        };
+        let mut actual: Vec<&str> = branch["properties"]
+            .as_object()
+            .expect("properties 必须是对象")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        actual.sort_unstable();
+        let mut expected_fields: Vec<&str> = fields.to_vec();
+        expected_fields.sort_unstable();
+        assert_eq!(
+            actual, expected_fields,
+            "`{kind}` 分支的键集合必须与解析器的词表逐项相等"
+        );
+        // 解析器真的会拒绝多余键 ⇔ schema 的 additionalProperties:false。
+        assert_eq!(
+            branch["additionalProperties"], false,
+            "`{kind}` 分支必须是封闭的（解析器拒绝多余键）"
+        );
+    }
+
+    // 必填集逐分支对账（`add` 全可选：`kind` 缺省即 `add`）。
+    let branch = |title: &str| {
+        branches
+            .iter()
+            .find(|branch| branch["title"] == title)
+            .unwrap_or_else(|| panic!("`{title}` 分支必须存在"))
+    };
+    assert_eq!(
+        branch("add")["required"],
+        json!([]),
+        "`add` 分支的 required 必须是空集（kind 缺省即 add，其余键全可选）"
+    );
+    for (kind, required) in [
+        ("move", json!(["kind", "placementId", "startTick"])),
+        ("remove", json!(["kind", "placementId"])),
+        (
+            "sourceStart",
+            json!(["kind", "placementId", "sourceStartSamples"]),
+        ),
+        ("resize", json!(["kind", "placementId", "durationTicks"])),
+    ] {
+        assert_eq!(
+            branch(kind)["required"],
+            required,
+            "`{kind}` 分支的必填集必须与解析器读键的那几行一致"
+        );
+    }
+
+    // 每键的类型钉住（解析器读它的那一行）。
+    let add_props = &branch("add")["properties"];
+    for key in ["trackId", "placementId"] {
+        assert_eq!(add_props[key]["type"], "string", "`{key}` 必须是字符串");
+        assert_eq!(
+            add_props[key]["minLength"], 26,
+            "`{key}` 必须是 26 字符 ULID"
+        );
+        assert_eq!(
+            add_props[key]["maxLength"], 26,
+            "`{key}` 必须是 26 字符 ULID"
+        );
+    }
+    assert_eq!(add_props["startTick"]["type"], "integer");
+    assert_eq!(add_props["startTick"]["minimum"], 0);
+    assert_eq!(
+        add_props["durationTicks"]["minimum"], 1,
+        "`durationTicks` 必须 >= 1（解析器拒绝零时值）"
+    );
+    assert_eq!(add_props["muted"]["type"], "boolean");
+    assert_eq!(add_props["loopEnabled"]["type"], "boolean");
+    assert_eq!(add_props["loopStartTick"]["minimum"], 0);
+    assert_eq!(add_props["loopEndTick"]["minimum"], 0);
+    assert_eq!(
+        add_props["fadeInTicks"]["minimum"], 1,
+        "`fadeInTicks` 必须 > 0（解析器口径）"
+    );
+    assert_eq!(
+        add_props["fadeOutTicks"]["minimum"], 1,
+        "`fadeOutTicks` 必须 > 0（解析器口径）"
+    );
+    assert_eq!(
+        add_props["sourceStartSamples"]["minimum"], 0,
+        "`sourceStartSamples` 是帧，非负"
+    );
+    // 新增形态的每键类型同样钉住（⛔ 让它们只活在校验器判据里）。
+    for (kind, key, minimum) in [
+        ("move", "startTick", 0_i64),
+        ("sourceStart", "sourceStartSamples", 0),
+        ("resize", "durationTicks", 1),
+    ] {
+        let props = &branch(kind)["properties"];
+        assert_eq!(props[key]["type"], "integer", "`{kind}.{key}` 必须是整数");
+        assert_eq!(
+            props[key]["minimum"], minimum,
+            "`{kind}.{key}` 的 minimum 与解析器口径不符"
+        );
+    }
+}
+
+/// 本环境是否有 `python3` **且**装了 `jsonschema`（与 `tests/container_store.rs` 同款口径）。
+fn python_jsonschema_available() -> bool {
+    Command::new("python3")
+        .args(["-c", "import jsonschema"])
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+/// 用 `python3 -m jsonschema` 校验一个实例是否符合给定的 schema 文件。
+fn validate_against(
+    schema_path: &std::path::Path,
+    dir: &std::path::Path,
+    index: usize,
+    instance: &Value,
+) -> bool {
+    let instance_path = dir.join(format!("instance-{index}.json"));
+    std::fs::write(
+        &instance_path,
+        serde_json::to_string(instance).expect("实例可序列化"),
+    )
+    .expect("写实例");
+    Command::new("python3")
+        .args(["-m", "jsonschema", "-i"])
+        .arg(&instance_path)
+        .arg(schema_path)
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
+}
+
+/// 判据（T-FIX-829 返工）：发布出去的 placement schema **真的能被校验器用** ——
+/// 错键（如 `duration` 代 `durationTicks`）被拦下，合法载荷（含新增的
+/// `sourceStart` / `resize` 形态）全过。
+///
+/// 用系统 `python3` + `jsonschema` 做真校验（环境没有就显式 `[skip]`，不伪装成
+/// 通过 —— 形状本身由上一条判据常驻钉住）。
+#[test]
+fn placement_schema_rejects_wrong_keys_under_a_real_validator() {
+    if !python_jsonschema_available() {
+        eprintln!(
+            "[skip] placement_schema_rejects_wrong_keys_under_a_real_validator：本环境没有 python3 + jsonschema，跳过真校验器核查（形状判据仍常驻）"
+        );
+        return;
+    }
+    let schema = published_placement_schema();
+    let dir = std::env::temp_dir().join(format!(
+        "yeban-mcp-placement-schema-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |delta| delta.as_nanos())
+    ));
+    std::fs::create_dir_all(&dir).expect("建临时目录");
+    let schema_path = dir.join("placement.schema.json");
+    std::fs::write(
+        &schema_path,
+        serde_json::to_string_pretty(&schema).expect("schema 可序列化"),
+    )
+    .expect("写 schema");
+    let track = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    let placement = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
+    let valid: Vec<Value> = vec![
+        json!({}),
+        json!({"startTick": 0, "durationTicks": 480}),
+        json!({"kind": "add", "trackId": track, "startTick": 0, "durationTicks": 480, "placementId": placement, "muted": false, "loopEnabled": true, "loopStartTick": 0, "loopEndTick": 480, "fadeInTicks": 10, "fadeOutTicks": 10, "sourceStartSamples": 0}),
+        json!({"kind": "move", "placementId": placement, "startTick": 960}),
+        json!({"kind": "remove", "placementId": placement}),
+        json!({"kind": "sourceStart", "placementId": placement, "sourceStartSamples": 160}),
+        json!({"kind": "resize", "placementId": placement, "durationTicks": 960}),
+    ];
+    let invalid: Vec<Value> = vec![
+        json!({"duration": 480}),
+        json!({"kind": "move", "placementId": placement}),
+        json!({"kind": "remove", "placementId": placement, "startTick": 0}),
+        json!({"kind": "add", "durationTicks": 0}),
+        json!({"kind": "bogus"}),
+        json!({"kind": "move", "placementId": placement, "startTick": 960, "muted": true}),
+        json!({"kind": "add", "placementId": "short"}),
+        json!({"kind": "resize", "placementId": placement}),
+        json!({"kind": "sourceStart", "placementId": placement}),
+    ];
+    for (index, case) in valid.iter().enumerate() {
+        assert!(
+            validate_against(&schema_path, &dir, index, case),
+            "合法 placement 载荷必须通过 schema 校验: {case}"
+        );
+    }
+    for (index, case) in invalid.iter().enumerate() {
+        assert!(
+            !validate_against(&schema_path, &dir, valid.len() + index, case),
+            "非法 placement 载荷必须被 schema 拦下: {case}"
+        );
+    }
 }

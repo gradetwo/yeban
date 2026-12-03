@@ -37,7 +37,7 @@
 //! `insertDevice.device.params.items` 引用 [`crate::effect_params::param_schema_branches`]
 //! —— 名字、类型、范围、单位、缺省值全部机器可读。
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use yeban_model::music::{
     MICRO_TIMING_MAX_ABS, MIDI_PITCH_MAX, MIDI_VELOCITY_MAX, PITCH_BEND_CENTS_MAX_ABS,
@@ -47,7 +47,13 @@ use yeban_model::project::{MAX_BPM, MIN_BPM};
 
 use crate::domain::extension_pure::{CURVE_NAMES, LANE_NAMES};
 use crate::domain::notes::{
-    ADD_CHORD_KIND, ADD_NOTES_KIND, DEVICE_KINDS, LANE_WRITE_MODES, OP_KINDS, TRACK_KINDS,
+    ADD_CHORD_KIND, ADD_NOTES_KIND, DEVICE_KINDS, FADE_IN_TICKS_FIELD, FADE_OUT_TICKS_FIELD,
+    LANE_WRITE_MODES, LOOP_ENABLED_FIELD, LOOP_END_TICK_FIELD, LOOP_START_TICK_FIELD, OP_KINDS,
+    PLACEMENT_ADD_FIELDS, PLACEMENT_KIND_ADD, PLACEMENT_KIND_FIELD, PLACEMENT_KIND_MOVE,
+    PLACEMENT_KIND_REMOVE, PLACEMENT_KIND_RESIZE, PLACEMENT_KIND_SOURCE_START, PLACEMENT_KINDS,
+    PLACEMENT_MOVE_FIELDS, PLACEMENT_REMOVE_FIELDS, PLACEMENT_RESIZE_FIELDS,
+    PLACEMENT_SOURCE_START_FIELDS, PLACEMENT_TARGET_TRACK_FIELD, SOURCE_START_SAMPLES_FIELD,
+    TRACK_KINDS,
 };
 use crate::effect_params;
 
@@ -1533,4 +1539,131 @@ fn publish_envelope_clip(items: &mut Value) {
         },
         "runtimeCheck": "需要而缺 ⇒ `INVALID_PARAMETER_RANGE`（reason `clipIdRequired`）；不读它的 kind 给了 = 接受但忽略",
     });
+}
+
+/// 一个**正**整数属性（`>= 1`）。
+fn positive_uint(description: &str) -> Value {
+    json!({ "type": "integer", "minimum": 1, "description": description })
+}
+
+/// `placement` 单个字段的 schema。字段名与类型**照抄解析器读它的那一行**
+/// （`domain/notes.rs` 的 `parse_placement_edit` / `build_placement`）：
+///
+/// | 字段 | 解析口径 | schema |
+/// | :-- | :-- | :-- |
+/// | `trackId` / `placementId` | `EntityId::from_str`（26 字符 ULID） | string, min/maxLength 26 |
+/// | `startTick` / `loopStartTick` / `loopEndTick` / `sourceStartSamples` | `read_optional_u64` | integer, minimum 0 |
+/// | `durationTicks` / `fadeInTicks` / `fadeOutTicks` | `read_optional_u64` + 拒绝 0 | integer, minimum 1 |
+/// | `muted` / `loopEnabled` | `read_optional_bool` | boolean |
+///
+/// 解析器新增键而这里没跟上 ⇒ **响亮 panic**（`T-FIX-829` 的口径：契约宁可在
+/// 构造期炸，也不静默广播一份缺字段的 schema）。
+fn placement_field_schema(field: &str) -> Value {
+    match field {
+        PLACEMENT_TARGET_TRACK_FIELD => id("摆放的目标音轨（省略 = 用顶层 `trackId`）"),
+        "placementId" => id("摆放身份（省略 = 按片段 + 音轨 + 起点确定性派生）"),
+        "startTick" => uint("摆放起点（tick，缺省 0）"),
+        LOOP_START_TICK_FIELD => {
+            uint("循环区间起点（tick，缺省 0；只在 `loopEnabled:true` 时有意义）")
+        }
+        LOOP_END_TICK_FIELD => uint("循环区间终点（tick；启用时缺省 = 片段内容长度）"),
+        SOURCE_START_SAMPLES_FIELD => uint("素材内起点（帧，只对音频片段有意义）"),
+        "durationTicks" => positive_uint("摆放时长（tick，必须 >= 1）"),
+        FADE_IN_TICKS_FIELD => positive_uint("淡入时长（tick，必须 >= 1；仅音频片段）"),
+        FADE_OUT_TICKS_FIELD => positive_uint("淡出时长（tick，必须 >= 1；仅音频片段）"),
+        "muted" => json!({ "type": "boolean", "description": "静音（缺省 false）" }),
+        LOOP_ENABLED_FIELD => {
+            json!({ "type": "boolean", "description": "循环展开开关（缺省 false）" })
+        }
+        other => panic!(
+            "op_schema::placement_field_schema 未覆盖 placement 字段 `{other}`：解析器新增了键而 schema 没跟上"
+        ),
+    }
+}
+
+/// `placement` 每个形态的一句话说明（分支 `description`，供人读）。
+fn placement_kind_description(kind_name: &str) -> &'static str {
+    match kind_name {
+        PLACEMENT_KIND_ADD => {
+            "把已在池子里的片段摆到 `trackId` 上（`Op::AddClipPlacement`）；`kind` 缺省即本形态，全部键可选"
+        }
+        PLACEMENT_KIND_MOVE => {
+            "平移一条已有摆放（`Op::MoveClipPlacement`）；必须给出新的 `startTick`"
+        }
+        PLACEMENT_KIND_REMOVE => {
+            "取走一条已有摆放（`Op::RemoveClipPlacement`，撤销载荷从工程读取）"
+        }
+        PLACEMENT_KIND_SOURCE_START => {
+            "改一条已有**音频**摆放的素材内起点（帧）；摆放身份与时长都不动"
+        }
+        PLACEMENT_KIND_RESIZE => {
+            "改一条已有摆放的时长（`Op::SetClipPlacementDuration`）；`durationTicks` 必须 >= 1"
+        }
+        other => panic!(
+            "op_schema::placement_schema 未覆盖 placement 形态 `{other}`：解析器新增了形态而 schema 没跟上"
+        ),
+    }
+}
+
+/// `yeban_edit_notes` 的 `placement` 参数的结构化 schema：解析器
+/// [`PLACEMENT_KINDS`] 的**每个形态一个分支**，封闭（`additionalProperties: false`
+/// —— 形态之外的键都被 `reject_placement_fields` 响亮拒绝）。
+///
+/// 键集合 / 必填集 / 每键类型全部**迭代解析器常量**生成，⛔ 不手抄第二份词表：
+/// - `add`：`PLACEMENT_ADD_FIELDS`，required 空集（`kind` 缺省即 add）；
+/// - `move`：`PLACEMENT_MOVE_FIELDS`，必填 `[kind, placementId, startTick]`；
+/// - `remove`：`PLACEMENT_REMOVE_FIELDS`，必填 `[kind, placementId]`；
+/// - `sourceStart`：`PLACEMENT_SOURCE_START_FIELDS`，必填 `[kind, placementId, sourceStartSamples]`；
+/// - `resize`：`PLACEMENT_RESIZE_FIELDS`，必填 `[kind, placementId, durationTicks]`。
+///
+/// ⛔ 不写 `description` 键：`extra_schema` 的键会**覆盖**参数自身的描述
+/// （[`crate::tools::ToolSpec::input_schema`] 的合并口径），长文案仍由注册表那份承载。
+#[must_use]
+pub fn placement_schema() -> Value {
+    let mut branches = Vec::with_capacity(PLACEMENT_KINDS.len());
+    for kind_name in PLACEMENT_KINDS {
+        let (fields, required): (&[&str], &[&str]) = match kind_name {
+            PLACEMENT_KIND_ADD => (PLACEMENT_ADD_FIELDS, &[]),
+            PLACEMENT_KIND_MOVE => (
+                PLACEMENT_MOVE_FIELDS,
+                &[PLACEMENT_KIND_FIELD, "placementId", "startTick"],
+            ),
+            PLACEMENT_KIND_REMOVE => (
+                PLACEMENT_REMOVE_FIELDS,
+                &[PLACEMENT_KIND_FIELD, "placementId"],
+            ),
+            PLACEMENT_KIND_SOURCE_START => (
+                &PLACEMENT_SOURCE_START_FIELDS,
+                &[
+                    PLACEMENT_KIND_FIELD,
+                    "placementId",
+                    SOURCE_START_SAMPLES_FIELD,
+                ],
+            ),
+            PLACEMENT_KIND_RESIZE => (
+                PLACEMENT_RESIZE_FIELDS,
+                &[PLACEMENT_KIND_FIELD, "placementId", "durationTicks"],
+            ),
+            other => panic!(
+                "op_schema::placement_schema 未覆盖 placement 形态 `{other}`：解析器新增了形态而 schema 没跟上"
+            ),
+        };
+        let mut properties = Map::new();
+        for field in fields {
+            let schema = if *field == PLACEMENT_KIND_FIELD {
+                kind(kind_name)
+            } else {
+                placement_field_schema(field)
+            };
+            properties.insert((*field).to_owned(), schema);
+        }
+        branches.push(op(
+            kind_name,
+            placement_kind_description(kind_name),
+            required,
+            Value::Object(properties),
+            true,
+        ));
+    }
+    json!({ "oneOf": branches })
 }
