@@ -365,10 +365,6 @@ msgstr "Describe tu intención de arreglo en lenguaje natural"
 
 msgid "声学诊断"
 msgstr "Diagnóstico acústico"
-
-msgid "导出诊断包 (D56)"
-msgstr "Exportar paquete de diagnóstico (D56)"
-
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "Cajón de propuestas musicales (Musical PR)"
 
@@ -3400,3 +3396,8 @@ msgstr "Compás de entrada: {} compases"
 
 msgid "预备拍小节数（点击循环 0/1/2）"
 msgstr "Compases de entrada (clic para ciclar 0/1/2)"
+msgid "导出工程诊断报告包"
+msgstr "Exportar el paquete de diagnóstico del proyecto"
+
+msgid "取消后继续使用内置演示工程（未保存）。"
+msgstr "Cancelar mantiene el proyecto de demostración integrado (sin guardar)."

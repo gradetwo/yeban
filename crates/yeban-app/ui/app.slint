@@ -308,6 +308,10 @@ export component MainWindow inherits Window {
     in-out property <bool> show-chord-track: false;
     in-out property <bool> show-cmd-palette: false;
     in-out property <bool> show-hotspots: false;
+    // 开发/诊断向菜单项的可见开关（生产默认关）：架构热区透视、未实现的
+    // 声学诊断只留给 `YEBAN_DEBUG_TOOLS=1` 的调试会话。用户菜单里不再
+    // 混入这些没有用户解释的入口（ISS-MX1ZK074-81A761 第 3 条）。
+    in-out property <bool> debug-tools-visible: false;
     in-out property <string> toast-message: "";
     in-out property <bool> console-maximized: false;
     // 界面语言当前态（九语 i18n）：语言代码（"zh-CN" 等九语规范名）与
@@ -1886,18 +1890,23 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("网格强度 · 轻（默认）"); activated => { root.command-execute("grid-strength-light"); } }
             MenuItem { title: @tr("网格强度 · 标准"); activated => { root.command-execute("grid-strength-normal"); } }
             MenuItem { title: @tr("网格强度 · 强"); activated => { root.command-execute("grid-strength-strong"); } }
+            MenuSeparator {}
+            // 悬浮功能提示是**用户偏好**，不是诊断工具：放在“视图”，
+            // 不再和诊断包/开发热区混在一个菜单里（ISS-MX1ZK074-81A761 第 3 条）。
+            MenuItem { title: @tr("开启/关闭 悬浮功能提示 (T)"); activated => { root.command-execute("toggle-tooltips"); } }
         }
         Menu {
             title: @tr("诊断");
-            MenuItem { title: @tr("执行 AI 声学检查与诊断"); enabled: false; activated => { root.command-execute("run-acoustic-diagnosis"); } }
+            // 开发向入口：只有 `YEBAN_DEBUG_TOOLS=1` 的调试会话才出现在菜单里。
+            // 声学诊断仍未实现，保留 `enabled: false`（T-FIX-425 诚实性判据）。
+            if root.debug-tools-visible : MenuItem { title: @tr("执行 AI 声学检查与诊断"); enabled: false; activated => { root.command-execute("run-acoustic-diagnosis"); } }
             MenuItem { title: @tr("导出工程诊断报告包（不含工程，默认）"); activated => { root.command-execute("export-diagnostics"); } }
             MenuItem { title: @tr("导出工程诊断报告包（含工程文档 JSON）"); activated => { root.export-diagnostics-include-project(); } }
             MenuSeparator {}
             // T-FIX-2005132：打开 MCP 状态面板。纯视图态，⛔ 不改工程、不进撤销栈。
             MenuItem { title: @tr("MCP 状态面板..."); activated => { root.mcp-panel-open = true; } }
-            MenuSeparator {}
-            MenuItem { title: @tr("开启/关闭 悬浮功能提示 (T)"); activated => { root.command-execute("toggle-tooltips"); } }
-            MenuItem { title: @tr("显隐 架构热区透视 (H)"); activated => { root.command-execute("toggle-hotspots"); } }
+            if root.debug-tools-visible : MenuSeparator {}
+            if root.debug-tools-visible : MenuItem { title: @tr("显隐 架构热区透视 (H)"); activated => { root.command-execute("toggle-hotspots"); } }
         }
         // 设置（负责人 2026-11-17 口径：语言与质感两个切换入口统一进
         // 系统主菜单，不要走带栏按钮/chip）：「语言」子菜单九语，调
@@ -4586,7 +4595,7 @@ export component MainWindow inherits Window {
             Rectangle {
                 accessible-role: button;
                 accessible-id: "diagnostics-export-action";
-                accessible-label: @tr("导出诊断包 (D56)");
+                accessible-label: @tr("导出工程诊断报告包");
                 accessible-action-default => { root.export-diagnostics(); }
                 TouchArea { clicked => { root.export-diagnostics(); } }
             }

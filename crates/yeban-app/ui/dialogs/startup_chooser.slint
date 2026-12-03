@@ -359,6 +359,19 @@ export component StartupChooserDialog inherits Rectangle {
             overflow: elide;
         }
 
+        // Cancel 语义：选择器只是启动遮罩，背后已经有占位工程；取消不会
+        // 退进程，也不会换工程（ISS-MX1ZK074-81A761 第 1 条）。
+        UiText {
+            x: Tokens.space-6;
+            y: 50px;
+            width: parent.width - 96px;
+            height: 16px;
+            text: @tr("取消后继续使用内置演示工程（未保存）。");
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-xs;
+            overflow: elide;
+        }
+
         // 关闭 = 关选择器、回占位工程；与页脚「取消」同一跳（T-FIX-1480）。
         Rectangle {
             x: parent.width - 36px;

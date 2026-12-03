@@ -365,10 +365,6 @@ msgstr "Décrivez votre intention d'arrangement en langage naturel"
 
 msgid "声学诊断"
 msgstr "Diagnostic acoustique"
-
-msgid "导出诊断包 (D56)"
-msgstr "Exporter le pack de diagnostic (D56)"
-
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "Tiroir des propositions musicales (Musical PR)"
 
@@ -3400,3 +3396,8 @@ msgstr "Compte à rebours : {} mesures"
 
 msgid "预备拍小节数（点击循环 0/1/2）"
 msgstr "Mesures de compte à rebours (cliquer pour parcourir 0/1/2)"
+msgid "导出工程诊断报告包"
+msgstr "Exporter le paquet de diagnostic du projet"
+
+msgid "取消后继续使用内置演示工程（未保存）。"
+msgstr "Annuler conserve le projet de démonstration intégré (non enregistré)."

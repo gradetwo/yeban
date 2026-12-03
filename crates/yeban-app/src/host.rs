@@ -15782,6 +15782,12 @@ pub fn close_startup_chooser(ui: &MainWindow) {
 /// 只写 `startup-chooser-open` 会让面板可见但没有焦点（ISS-MX0NEF73-D56EC7）；
 /// 生产启动与活窗口判据都必须走这一跳，⛔ 不各自复制一份“打开 + 取焦”。
 pub fn open_startup_chooser(ui: &MainWindow) {
+    // 反向互斥：任何自动/手动调用都不能让选择器与引导同时在屏。
+    // 生产启动不会先开引导再开选择器，但把不变量收在唯一入口里，
+    // 防止以后装配顺序变化又退回“两连弹窗”（ISS-MX1ZK074-81A761 第 1 条）。
+    if ui.get_onboarding_open() {
+        ui.set_onboarding_open(false);
+    }
     ui.set_startup_chooser_open(true);
     ui.invoke_focus_startup_chooser();
 }
@@ -29552,6 +29558,15 @@ pub fn wire_module_actions_with_shared(
                 "实测 · 尚未导出（导出前预检，完成后显示真峰值与 LUFS）".into(),
             );
             ui.set_export_wav_exporting(wav_export_in_flight());
+            // 用户点了“导出音频”，导出对话框必须可见：如果启动选择器/新手
+            // 引导还盖在上面，先让它们让位。否则导出已经在后台打开，用户却
+            // 只看到导览遮罩，正是 ISS-MX1ZK074-81A761 的“点击无反应”。
+            if ui.get_onboarding_open() {
+                ui.set_onboarding_open(false);
+            }
+            if ui.get_startup_chooser_open() {
+                close_startup_chooser(&ui);
+            }
             ui.set_export_wav_open(true);
             // `D-UI-19`（`[UI-A11Y-003]` §7.3 第 1 条）：遮罩盖住整帧 ⇒ 键盘也必须进来。
             ui.invoke_focus_export_wav_dialog();
@@ -41653,7 +41668,16 @@ fn advance_scroll(current: f32, delta: f32) -> f32 {
     (current + delta).max(0.0)
 }
 
-/// 构造主窗口：注入**外壳场景**/// 构造主窗口：注入**外壳场景**（会话运行态 / 本机视口）+ 投影状态（底部控制台默认 Tab 0）。
+/// `YEBAN_DEBUG_TOOLS` 的解析：只有 `1` 或 `true`（大小写不敏感）才把
+/// 开发向诊断入口放进菜单，其余（未设/其它值）一律视为生产会话、全部隐藏。
+///
+/// 抽成纯函数是为了判据能直接喂值，⛔ 不必在测试里抢进程环境变量
+/// （测试并行时那是全局可变状态，会把别的判据弄红）。
+pub fn debug_tools_flag(raw: Option<&str>) -> bool {
+    matches!(raw, Some(value) if value == "1" || value.eq_ignore_ascii_case("true"))
+}
+
+/// 构造主窗口：注入**外壳场景**（会话运行态 / 本机视口）+ 投影状态（底部控制台默认 Tab 0）。
 ///
 /// 这是 `main.rs` 与全部 UI 判据的**唯一**构造入口。
 ///
@@ -42128,6 +42152,12 @@ pub fn build_main_window_with_console_tab(
     console_tab: i32,
 ) -> Result<MainWindow, slint::PlatformError> {
     let ui = MainWindow::new()?;
+    // 开发向诊断入口只在显式调试会话里可见；生产默认关，避免把架构热区
+    // 透视这类内部工具混进用户菜单（ISS-MX1ZK074-81A761 第 3 条）。
+    // 判据：`YEBAN_DEBUG_TOOLS=1`（或 `true`）才置真，其余一律假。
+    ui.set_debug_tools_visible(debug_tools_flag(
+        std::env::var("YEBAN_DEBUG_TOOLS").ok().as_deref(),
+    ));
     #[cfg(target_os = "linux")]
     ui.global::<Tokens<'_>>()
         .set_font_ui("Noto Sans CJK SC".into());
@@ -47939,7 +47969,20 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
         "file-save-as" => ui.invoke_save_project_as(),
         "file-save-as-template" => ui.invoke_save_as_template(),
         "file-rename-project" => ui.invoke_open_rename_project(),
-        "open-export-wav" => ui.invoke_open_export_wav(),
+        "open-export-wav" => {
+            ui.invoke_open_export_wav();
+            // 不静默：宿主接线缺失/窗口不可用时，菜单点了也必须留下可见
+            // 错误与 stderr 证据（ISS-MX1ZK074-81A761 第 2 条）。
+            if !ui.get_export_wav_open() {
+                update_toast(
+                    ui,
+                    "[导出] 无法打开 Export Audio (WAV) 对话框：宿主接线缺失或窗口不可用",
+                );
+                eprintln!(
+                    "[yeban-app] open-export-wav: dialog stayed closed after command (host callback missing?)"
+                );
+            }
+        }
         "open-audio-settings" => ui.invoke_open_audio_settings(),
         // ⛔ 这里**不再有** `export-stems` 臂：真实入口在 `on_command_execute` 里先命中
         // （见 `stems_output_dir` 与 `crate::export_stems::export_stems`）。旧的

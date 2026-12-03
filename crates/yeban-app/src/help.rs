@@ -408,6 +408,12 @@ fn clear_terminal_state_for_open(ui: &MainWindow) {
 /// 落盘状态说「该弹」（没点过不再显示、没走完过）才弹。返回是否弹了。
 #[must_use]
 pub fn show_onboarding_if_first_launch(ui: &MainWindow) -> bool {
+    // 启动选择器与新手引导是两条独立的“自动打开”路：同一时刻至多一个
+    // 自动弹窗。选择器优先；它开着时引导不自动打开，Cancel 也不会在
+    // 关闭后补弹第二个（ISS-MX1ZK074-81A761 第 1 条）。
+    if ui.get_startup_chooser_open() {
+        return false;
+    }
     if !help_state::load().should_auto_show_onboarding() {
         return false;
     }

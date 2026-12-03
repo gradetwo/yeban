@@ -903,7 +903,7 @@ impl ElementRegistry {
             "diagnostics-export-action",
             ElementKind::Button,
             "app.slint",
-            "导出诊断包 (D56)",
+            "导出工程诊断报告包",
             false,
         );
         registry.add(
