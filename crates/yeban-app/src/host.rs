@@ -20113,11 +20113,13 @@ const WAV_EXPORT_SFZ_NEXT: &str = "先修 sample= 相对路径并确认样本字
 /// WAV 导出失败的**结构化下一步**：按 [`crate::export_wav::WavExportError`] 变体分支。
 ///
 /// `Sfz`（模型 SFZ 链条读不到 / 全缺样本拒绝）⇒ sample=/采样器面；
-/// `Write` / `Io`（真实落盘、读结果失败）⇒ 磁盘可写面；其余变体维持既有磁盘文案
-/// （本单不扩大口径，⛔ 不顺手改别的失败指引）。
+/// `SampleRateMismatch` 指向工程及导出采样率，`Write` 和 `Io` 指向落盘路径。
 fn export_wav_failure_next(error: &crate::export_wav::WavExportError) -> &'static str {
     match error {
         crate::export_wav::WavExportError::Sfz(_) => WAV_EXPORT_SFZ_NEXT,
+        crate::export_wav::WavExportError::SampleRateMismatch { .. } => {
+            "把 WAV 导出采样率设为工程采样率，或先调整工程采样率再导出。"
+        }
         crate::export_wav::WavExportError::Write(_) | crate::export_wav::WavExportError::Io(_) => {
             WAV_EXPORT_DISK_NEXT
         }
@@ -20232,6 +20234,15 @@ mod export_wav_failure_next_tests {
         );
         assert!(slot.take_result().is_some());
         assert_eq!(slot.snapshot(), super::SfzLoadState::Idle);
+    #[test]
+    fn sample_rate_mismatch_points_to_export_and_project_rates() {
+        let error = WavExportError::SampleRateMismatch {
+            requested: 96_000,
+            project: 48_000,
+        };
+        let next = export_wav_failure_next(&error);
+        assert!(next.contains("工程采样率") && next.contains("导出采样率"));
+        assert!(!next.contains("磁盘"));
     }
 
     /// 判据 2：写入/读结果失败仍是磁盘文案，且与既有原文逐字一致。

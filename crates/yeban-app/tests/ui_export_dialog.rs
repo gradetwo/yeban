@@ -82,7 +82,10 @@ static EXPORT_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 type Port = LivePort<yeban_app::ui::MainWindow>;
 
 fn build() -> live::LiveUi {
-    let project = yeban_model::samples::filled_project();
+    build_for_project(yeban_model::samples::filled_project())
+}
+
+fn build_for_project(project: yeban_model::YebanProjectV1) -> live::LiveUi {
     // 活窗口 + 真撤销端口（⛔ 不能用 `..Default::default()` 的 `undo: None`：
     // 秒数播种（`audible_end_seconds`）与导出（`on_export_wav` 读工程）都要它；
     // 生产 GUI 在 `main.rs` 传的也是 `Some(undo_port)`）。
@@ -474,7 +477,9 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
     let out_lim = scratch.join("limited.wav");
     let out_bad = scratch.join("bad.wav");
     let out_bad32 = scratch.join("bad-32.wav");
-    let mut live = build();
+    let mut project = yeban_model::samples::filled_project();
+    project.audio_config.sample_rate = yeban_model::SampleRate::Hz44100;
+    let mut live = build_for_project(project);
     let ui = live.ui().clone_strong();
 
     // ③ 采样率 44100 / 位深 16 / 时长 0.5 ⇒ 落盘文件的头必须是 44100/16/22050 帧。
@@ -533,6 +538,15 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
         "位深 32 被拒 ⇒ 一个字节都不许落盘: {}",
         out_bad32.display()
     );
+    settle_export(&ui);
+    let mismatched = scratch.join("wrong-rate.wav");
+    ui.set_export_wav_sample_rate("48000".into());
+    ui.set_export_wav_path(mismatched.to_string_lossy().into_owned().into());
+    press(&mut live, KeyCode::Return);
+    settle_export(&ui);
+    assert!(!mismatched.exists(), "44.1 kHz 工程拒绝写出 48 kHz 文件");
+    ui.set_export_wav_sample_rate("44100".into());
+
     // ④ 位深 cd ⇒ error=invalid-options（同步回执），目标文件不存在。
     ui.set_export_wav_bit_depth("cd".into());
     ui.set_export_wav_path(out_bad.to_string_lossy().into_owned().into());
@@ -561,7 +575,6 @@ fn options_reach_the_wav_writer_and_invalid_options_write_nothing() {
     // 一段真实时间尝试写文件；断言的是「文件不存在」这个恒假条件，不能条件等待。
     std::thread::sleep(Duration::from_secs(2));
     assert!(!out_bad.exists(), "非法选项 ⇒ 不落盘");
-    settle_export(&ui);
     press(&mut live, KeyCode::Escape);
     assert!(!ui.get_export_wav_open(), "Esc ⇒ 弹窗关");
     report_line("ui-export-dialog: options/invalid/limiter ok");

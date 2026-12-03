@@ -245,12 +245,8 @@ impl WavExportOptions {
     /// 四个参数全 `None` 时的口径（＝旧行为的**语义**）：
     ///
     /// - **采样率跟随工程** `project.audio_config.sample_rate`
-    ///   （[`MODEL-AST-002`] 的唯一来源；工程缺省 48 kHz）。为什么必须跟随：
-    ///   引擎音源 `SynthEngine::new(snapshot.sample_rate())` 与快照的 `samples_per_tick`
-    ///   都按**工程**采样率推进，容器头却按本字段写 —— 两者不等 ⇒ 样本被按错误速率解释
-    ///   （音高／时长错），且音频片段会因"素材采样率 ≠ 导出采样率"被整条**跳过**
-    ///   （见 [`crate::audio_clip`]）。内置三份夹具工程都是 48 kHz ⇒ 默认产物与旧行为
-    ///   **逐字节相同**；`--wav-sample-rate 48000` 可强制回旧口径。
+    ///   （[`MODEL-AST-002`] 的唯一来源）。引擎按工程采样率推进，WAV 头按导出采样率
+    ///   写入。两者不一致时，导出入口在渲染前返回 [`WavExportError::SampleRateMismatch`]。
     /// - **时长 8 秒**（[`DEFAULT_WAV_SECONDS`]）⇒ 帧数 = `round(秒 × 采样率)`。
     ///   ⛔ 本函数这一档**不**改成"工程可闻末端"：它是 GUI / CLI / MCP 与既有判据
     ///   共用的底层缺省，改它会让三侧已钉住的字节同变。
@@ -949,6 +945,13 @@ pub enum WavExportError {
     /// “插件装载失败／效果器装载失败／插件激活失败／插件状态损坏……”前缀，
     /// `Display` 原样写出，不再叠加第二层前缀。
     Plugin(String),
+    /// 导出率和工程率不同，无法按请求速率正确解释引擎生成的帧。
+    SampleRateMismatch {
+        /// 请求的 WAV 采样率（Hz）。
+        requested: u32,
+        /// 当前工程的采样率（Hz）。
+        project: u32,
+    },
 }
 
 impl WavExportError {
@@ -962,9 +965,11 @@ impl WavExportError {
         match self {
             Self::Render(_) | Self::Engine(_) => "RENDER_FAILED",
             Self::Write(_) | Self::Io(_) => "IO_ERROR",
-            Self::Empty(_) | Self::Sfz(_) | Self::Loudness(_) | Self::Plugin(_) => {
-                "INVALID_PARAMETER_RANGE"
-            }
+            Self::Empty(_)
+            | Self::Sfz(_)
+            | Self::Loudness(_)
+            | Self::Plugin(_)
+            | Self::SampleRateMismatch { .. } => "INVALID_PARAMETER_RANGE",
             Self::Cancelled => crate::export_failure_code::UNMAPPED_EXPORT_CODE,
         }
     }
@@ -981,6 +986,10 @@ impl core::fmt::Display for WavExportError {
             Self::Sfz(reason) => write!(formatter, "SFZ 解码失败: {reason}"),
             Self::Loudness(reason) => write!(formatter, "响度归一化失败: {reason}"),
             Self::Plugin(reason) => write!(formatter, "{reason}"),
+            Self::SampleRateMismatch { requested, project } => write!(
+                formatter,
+                "导出采样率 {requested} Hz 与工程采样率 {project} Hz 不一致。请按工程率 {project} Hz 导出，或先把工程采样率改为 {requested} Hz"
+            ),
             Self::Cancelled => formatter.write_str("导出已取消（目标文件未改动）"),
         }
     }
@@ -1442,6 +1451,13 @@ fn export_wav_with_sfz_file_and_assets_under_impl(
     if wav_export_cancelled(cancel.as_ref()) {
         return Err(WavExportError::Cancelled);
     }
+    let project_rate = project.sample_rate().hz();
+    if options.sample_rate != project_rate {
+        return Err(WavExportError::SampleRateMismatch {
+            requested: options.sample_rate,
+            project: project_rate,
+        });
+    }
     let rendered = crate::render_core::render_project_f32_with_assets_under_cancellable(
         project,
         options,
@@ -1625,6 +1641,49 @@ pub fn write_interleaved_wav_with_durability(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_non_project_wav_sample_rate_is_rejected_instead_of_time_stretched() {
+        let dir = std::env::temp_dir().join(format!("yeban-wav-rate-{}", EntityId::new()));
+        std::fs::create_dir(&dir).expect("临时目录");
+        let project = yeban_model::samples::demo_project();
+        let missing = dir.join("new.wav");
+        let existing = dir.join("existing.wav");
+        let previous = b"existing destination";
+        std::fs::write(&existing, previous).expect("已有目标文件");
+
+        let higher = export_wav(
+            &project,
+            &missing,
+            WavExportOptions {
+                frames: 48_000,
+                sample_rate: 96_000,
+                ..WavExportOptions::default()
+            },
+        );
+        let lower = export_wav(
+            &project,
+            &existing,
+            WavExportOptions {
+                frames: 48_000,
+                sample_rate: 44_100,
+                ..WavExportOptions::default()
+            },
+        );
+        let created_file = missing.exists();
+        let existing_bytes = std::fs::read(&existing).expect("读回原文件");
+        std::fs::remove_dir_all(&dir).expect("清理临时目录");
+
+        for (result, requested) in [(higher, "96000"), (lower, "44100")] {
+            let error = result.expect_err("跨采样率导出必须响亮拒绝");
+            assert_eq!(error.code(), "INVALID_PARAMETER_RANGE");
+            let text = error.to_string();
+            assert!(text.contains(requested) && text.contains("48000"), "{text}");
+            assert!(text.contains("请"), "{text}");
+        }
+        assert!(!created_file, "拒绝时不创建目标文件");
+        assert_eq!(existing_bytes, previous, "拒绝时保留已有文件");
+    }
+
     use super::*;
 
     /// T-FIX-2003186：CLI 与 GUI 共用**同一个闭合**位深解析。

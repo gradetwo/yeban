@@ -271,11 +271,20 @@ fn donor_family_count(landed_tag: &[u8; 4]) -> usize {
 /// 用 `yeban_model::container::write_project_container` —— 与生产写出路径**同一个**函数，
 /// 因此判据吃进去的"坏输入"与生产能吐出来的"好输入"是同一批字节。
 fn write_real_container(dir: &Path, name: &str) -> PathBuf {
+    write_real_container_at_rate(dir, name, yeban_model::SampleRate::Hz48000)
+}
+
+fn write_real_container_at_rate(
+    dir: &Path,
+    name: &str,
+    sample_rate: yeban_model::SampleRate,
+) -> PathBuf {
     use std::collections::BTreeMap;
     use yeban_model::container::write_project_container;
     use yeban_model::ids::AssetHash;
 
-    let project = yeban_app::bridge::demo_project();
+    let mut project = yeban_app::bridge::demo_project();
+    project.audio_config.sample_rate = sample_rate;
     let assets: BTreeMap<AssetHash, Vec<u8>> = yeban_model::samples::demo_project_assets()
         .into_iter()
         .collect();
@@ -1934,7 +1943,7 @@ fn export_wav_runs_on_the_windowless_path_from_the_real_binary() {
 /// ① 显式给 `--wav-seconds 8` ⇒ 与旧行为逐字节一致（48 kHz / 立体声 / 24-bit / 8 秒）——
 ///    演示工程的 `audio_config.sample_rate` 就是 48 kHz，所以"跟随工程"在该档**不改变产物**；
 ///    T-FIX-360 起"不给时长"改为按工程末端推导，旧的 8 秒口径一律显式给；
-/// ② 显式给三条 ⇒ 产物形状**逐条**跟着变（16-bit / 44.1 kHz / 1 秒）；
+/// ② 在 44.1 kHz 工程验证同率导出（16-bit / 44.1 kHz / 1 秒），在 48 kHz 工程验证拒绝跨率；
 ///    ②b `--wav-frames` 原样生效（与 MCP `render_master.frames` 同量纲）；
 ///    ②c `--wav-frames` 与 `--wav-seconds` 互斥（两种顺序都是用法错误）；
 /// ③ `--wav-*` 单独给（没有 `--export-wav`）⇒ 用法错误退出码 **2**，
@@ -1944,11 +1953,31 @@ fn export_wav_bit_depth_sample_rate_and_seconds_are_selectable_and_default_stays
     let dir = scratch_dir("export-wav-shape");
     let source = write_real_container(&dir, "song.yeban");
 
-    // 16-bit / 44100 / 1 秒：报告行与回读的形状都必须跟着走。
+    let mismatch = dir.join("wrong-rate.wav");
+    let rejected = invoke(&[
+        "--open",
+        &source.display().to_string(),
+        "--export-wav",
+        &mismatch.display().to_string(),
+        "--wav-sample-rate",
+        "44100",
+        "--wav-seconds",
+        "1",
+    ]);
+    assert_ne!(rejected.code, 0, "{rejected:?}");
+    assert!(
+        rejected.stderr.contains("44100") && rejected.stderr.contains("48000"),
+        "{rejected:?}"
+    );
+    assert!(!mismatch.exists());
+
+    // 16-bit / 44100 / 1 秒：工程采用相同采样率，回读文件头验证选项。
+    let source_44k =
+        write_real_container_at_rate(&dir, "song-44k.yeban", yeban_model::SampleRate::Hz44100);
     let s16 = dir.join("s16.wav");
     let run = invoke(&[
         "--open",
-        &source.display().to_string(),
+        &source_44k.display().to_string(),
         "--export-wav",
         &s16.display().to_string(),
         "--wav-bit-depth",
