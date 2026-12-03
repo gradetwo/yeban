@@ -774,6 +774,34 @@ impl ElementRegistry {
         // 四格读数的 `accessible-value` 与可见文本同源（同一个属性表达式）；
         // 注册表标签与 `.slint` 的 `accessible-label` 逐字一致。
         registry.add(
+            "silence-checklist-dialog",
+            ElementKind::Region,
+            "dialogs/silence_checklist.slint",
+            "静音排查清单",
+            false,
+        );
+        registry.add(
+            "silence-checklist-panel",
+            ElementKind::Region,
+            "dialogs/silence_checklist.slint",
+            "静音排查清单面板",
+            false,
+        );
+        registry.add(
+            "silence-checklist-refresh-button",
+            ElementKind::Button,
+            "dialogs/silence_checklist.slint",
+            "重新检测静音排查清单",
+            false,
+        );
+        registry.add(
+            "silence-checklist-close-button",
+            ElementKind::Button,
+            "dialogs/silence_checklist.slint",
+            "关闭静音排查清单",
+            false,
+        );
+        registry.add(
             "mcp-status-panel",
             ElementKind::Region,
             "dialogs/mcp_status_panel.slint",
@@ -1833,6 +1861,7 @@ impl ElementRegistry {
             "missing-sounds-dialog",
             ElementKind::Region,
             "dialogs/missing_sounds_dialog.slint",
+    "dialogs/silence_checklist.slint",
             "缺音源救援面板",
             false,
         );
