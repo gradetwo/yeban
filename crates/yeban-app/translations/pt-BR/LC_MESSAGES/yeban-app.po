@@ -3198,7 +3198,6 @@ msgstr "Commit não conectado"
 msgid "线性撤销一步（不是版本回滚）"
 msgstr "Desfazer um passo (desfazer linear, não uma reversão de versão)"
 
-<<<<<<< ours
 msgid "卷帘拍号"
 msgstr "Métrica do piano roll"
 
@@ -3381,7 +3380,5 @@ msgstr "Título do projeto"
 
 msgid "重命名工程失败的原因"
 msgstr "Motivo da falha ao renomear o projeto"
-=======
 msgid "已选：{}"
 msgstr "Selecionado: {}"
->>>>>>> theirs

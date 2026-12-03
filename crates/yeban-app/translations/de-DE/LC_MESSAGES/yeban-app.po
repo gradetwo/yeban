@@ -3198,7 +3198,6 @@ msgstr "Commit nicht verdrahtet"
 msgid "线性撤销一步（不是版本回滚）"
 msgstr "Einen Schritt rückgängig (lineares Undo, kein Versions-Rollback)"
 
-<<<<<<< ours
 msgid "卷帘拍号"
 msgstr "Klavierrollen-Taktmaß"
 
@@ -3381,7 +3380,5 @@ msgstr "Projekttitel"
 
 msgid "重命名工程失败的原因"
 msgstr "Grund für fehlgeschlagenes Umbenennen des Projekts"
-=======
 msgid "已选：{}"
 msgstr "Ausgewählt: {}"
->>>>>>> theirs
