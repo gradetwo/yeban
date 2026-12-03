@@ -36,6 +36,9 @@ yeban-diagnostics = { workspace = true }
 ratatui = { workspace = true }
 crossterm = { workspace = true }
 unicode-width = { workspace = true }
+# T-FIX-1022：SIGTERM / SIGHUP 到达时把请求记进 AtomicBool，事件循环在同一条
+# 正常退出路径上恢复终端（raw mode / 备用屏 / 光标），⛔ 不另造第二套恢复语义。
+signal-hook = "0.3.18"
 
 [lints]
 workspace = true

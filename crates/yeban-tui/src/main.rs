@@ -248,13 +248,25 @@ impl Drop for PanicHookGuard {
     }
 }
 
+/// T-FIX-1022：把 SIGTERM / SIGHUP 登记到同一个标志位。
+///
+/// 信号处理只置位、不做终端 I/O（在信号上下文里调终端 API 不安全）；真正的恢复
+/// 交给事件循环 → `run()` 的正常退出路径，顺序与正常退出/panic 钩子完全一致。
+fn install_signal_handlers() -> Result<Arc<AtomicBool>, Box<dyn std::error::Error>> {
+    let flag = Arc::new(AtomicBool::new(false));
+    signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&flag))?;
+    signal_hook::flag::register(signal_hook::consts::SIGHUP, Arc::clone(&flag))?;
+    Ok(flag)
+}
+
 /// 事件循环：轮询按键（16 ms 节拍）→ 推进引擎一跳 → 重绘。
 fn run(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+    let signal_flag = install_signal_handlers()?;
     let _panic_guard = PanicHookGuard::install_with(restore_terminal_if_active);
     let mut guard = TerminalGuard::enter_with(CrosstermOps)?;
     let backend = CrosstermBackend::new(stdout());
     let mut terminal = Terminal::new(backend)?;
-    let result = event_loop(&mut terminal, app);
+    let result = event_loop(&mut terminal, app, &signal_flag);
     drop(terminal);
     let restore_result = guard.restore();
     result?;
@@ -265,9 +277,14 @@ fn run(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 fn event_loop(
     terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>,
     app: &mut App,
+    signal_flag: &AtomicBool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut last = Instant::now();
     loop {
+        // 信号到达 ⇒ 走与 `app.quit` 相同的返回路径；`run()` 随后恢复终端。
+        if App::signal_exit_requested(signal_flag) {
+            return Ok(());
+        }
         terminal.draw(|frame| ui::draw(frame, app))?;
         if app.quit {
             return Ok(());
@@ -514,5 +531,26 @@ mod tests {
         TERMINAL_ACTIVE.store(false, Ordering::SeqCst);
         restore_terminal_if_active();
         assert!(!TERMINAL_ACTIVE.load(Ordering::SeqCst));
+    }
+
+    /// T-FIX-1022：SIGTERM / SIGHUP 都被登记到同一个标志位；事件循环据此
+    /// 走 `run()` 的正常恢复路径（不是只查源码里的字符串）。
+    #[test]
+    fn sigterm_and_sighup_set_the_exit_flag() {
+        let flag = install_signal_handlers().expect("信号处理器安装成功");
+        assert!(!App::signal_exit_requested(&flag));
+        signal_hook::low_level::raise(signal_hook::consts::SIGTERM).expect("SIGTERM 已投递");
+        assert!(
+            App::signal_exit_requested(&flag),
+            "SIGTERM 必须置位退出标志"
+        );
+        flag.store(false, Ordering::SeqCst);
+        signal_hook::low_level::raise(signal_hook::consts::SIGHUP).expect("SIGHUP 已投递");
+        assert!(App::signal_exit_requested(&flag), "SIGHUP 必须置位退出标志");
+        // 重复信号只置位，不再产生额外动作，也不 panic。
+        signal_hook::low_level::raise(signal_hook::consts::SIGTERM).expect("重复 SIGTERM 已投递");
+        assert!(App::signal_exit_requested(&flag));
+        flag.store(false, Ordering::SeqCst);
+        assert!(!App::signal_exit_requested(&flag));
     }
 }

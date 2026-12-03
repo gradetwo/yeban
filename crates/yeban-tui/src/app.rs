@@ -16,11 +16,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use yeban_app::bridge::{self, BuiltinEffect, NewTrackKind};
-use yeban_app::engine_host::{EditMark, EngineHost, PublishOutcome};
+use yeban_app::engine_host::{
+    EditMark, EngineHost, PublishOutcome, SceneLaunchDisposition, SceneLaunchRequest,
+};
 use yeban_app::export_wav::{WavExportOptions, WavMeasurement, measure_master_samples};
 use yeban_app::import_audio::{AudioImportOptions, AudioImportReport};
 use yeban_app::import_midi::MidiImportOptions;
@@ -43,7 +46,7 @@ use yeban_model::music::MidiNote;
 use yeban_model::ops::Op;
 use yeban_model::project::{
     AutomationPoint, AutomationTarget, ClipContent, ClipPlacement, ClipPoolEntry, DeviceDefinition,
-    DeviceKind, MAX_BPM, MIN_BPM, TrackKind, YebanProjectV1,
+    DeviceKind, MAX_BPM, MIN_BPM, SceneV3, TrackKind, YebanProjectV1,
 };
 
 use crate::keymap::{Mode, Pane, ViMachine, ViMotion, ViOutcome, to_logical};
@@ -939,6 +942,14 @@ pub struct LogView {
     pub offset: usize,
 }
 
+/// 一次真实场景启动后留下的读数（当前 / 排队）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SceneReadout {
+    pub index: usize,
+    pub id: EntityId,
+    pub name: String,
+}
+
 pub struct App {
     /// 当前工程文档（`UndoPort` 当前版的镜像：每次提交/撤销后从端口刷新）。
     pub project: YebanProjectV1,
@@ -972,6 +983,10 @@ pub struct App {
     height: bridge::TrackHeightLayout,
     /// 会话视图里选中的场景下标。
     pub scene_selected: usize,
+    /// 上一次真的送到引擎的场景（停住态启动）；`None` = 未启动过。
+    current_scene: Option<SceneReadout>,
+    /// 播放态排队的下一个场景；`None` = 没有排队。
+    queued_scene: Option<SceneReadout>,
     /// 显示轨序（含主总线，恒在末尾）：`display_track_ids()` + master。
     pub track_ids: Vec<EntityId>,
     /// 选中轨在 `track_ids` 里的下标。
@@ -1455,6 +1470,8 @@ impl App {
             view: View::Arrangement,
             height: bridge::TrackHeightLayout::default(),
             scene_selected: 0,
+            current_scene: None,
+            queued_scene: None,
             track_ids: Vec::new(),
             selected: 0,
             cursor_bar: 0,
@@ -2733,6 +2750,8 @@ impl App {
     /// 以撤销端口的当前版刷新本地镜像（提交/撤销/重做后必走）。
     fn sync_from_port(&mut self) {
         self.project = self.port.project();
+        // T-FIX-1022：换工程 / 撤销删场景后旧的场景读数与选中下标立即作废。
+        self.invalidate_scene_readout();
         // 镜像换了 ⇒ 自动化缓存也要换一份；下一次 `tick` 用 `Some` 重新种子。
         self.automation_project_pending = true;
         self.refresh_track_ids();
@@ -5124,6 +5143,126 @@ impl App {
         self.view
     }
 
+    /// 场景的显示序（与 `draw_session` 逐行枚举同一条：`BTreeMap::values()`）。
+    fn scenes_in_display_order(&self) -> Vec<&SceneV3> {
+        self.project.scenes.values().collect()
+    }
+
+    /// 场景数（导航夹紧的唯一上界）。
+    #[must_use]
+    pub fn scene_count(&self) -> usize {
+        self.project.scenes.len()
+    }
+
+    /// 当前选中的场景读数（只读）。
+    #[must_use]
+    pub fn scene_selected_readout(&self) -> Option<&SceneV3> {
+        self.scenes_in_display_order()
+            .get(self.scene_selected)
+            .copied()
+    }
+
+    /// Session 视图里 j/k（及方向键等价动作）移动选中场景并夹紧。
+    pub fn move_scene_selection(&mut self, delta: i32) {
+        let last = self.scene_count().saturating_sub(1);
+        if last == 0 {
+            self.scene_selected = 0;
+            return;
+        }
+        let next = (self.scene_selected as i32 + delta).clamp(0, last as i32);
+        self.scene_selected = usize::try_from(next).unwrap_or(0);
+    }
+
+    /// Session 视图里 `gg` / `G` 的等价落点。
+    pub fn scene_select_edge(&mut self, last: bool) {
+        self.scene_selected = if last {
+            self.scene_count().saturating_sub(1)
+        } else {
+            0
+        };
+    }
+
+    /// 当前已启动场景的读数（矩阵里用 `[当前]` 标出）。
+    #[must_use]
+    pub fn current_scene(&self) -> Option<&SceneReadout> {
+        self.current_scene.as_ref()
+    }
+
+    /// 播放态排队的下一个场景（矩阵里用 `[排队]` 标出）。
+    #[must_use]
+    pub fn queued_scene(&self) -> Option<&SceneReadout> {
+        self.queued_scene.as_ref()
+    }
+
+    /// 换工程 / 场景已从模型消失时作废旧读数，⛔ 不跨工程残留。
+    pub fn invalidate_scene_readout(&mut self) {
+        let live = |r: &SceneReadout| self.project.scenes.contains_key(&r.id);
+        if self.current_scene.as_ref().is_some_and(|r| !live(r)) {
+            self.current_scene = None;
+        }
+        if self.queued_scene.as_ref().is_some_and(|r| !live(r)) {
+            self.queued_scene = None;
+        }
+        let last = self.scene_count().saturating_sub(1);
+        self.scene_selected = self.scene_selected.min(last);
+    }
+
+    /// 启动当前选中场景：现读 id / tempo / 量化 / 拍号，调用唯一引擎入口。
+    pub fn launch_selected_scene(&mut self) {
+        let scenes = self.scenes_in_display_order();
+        let Some(scene) = scenes.get(self.scene_selected).copied() else {
+            self.log_line("场景下标非法：没有启动任何场景（列表可能已变）".to_owned());
+            return;
+        };
+        let index = self.scene_selected;
+        let id = scene.id;
+        let name = scene.name.clone();
+        let tempo_bpm = scene.tempo.unwrap_or(self.project.bpm);
+        let request = SceneLaunchRequest {
+            scene_id: Some(id),
+            tempo_bpm,
+            quantization: self.project.transport.launch_quantization,
+            time_signature: self.project.time_signature,
+        };
+        let was_stopped = !self.is_playing();
+        let disposition = self.host.queue_scene_launch(request);
+        if !disposition.is_delivered() {
+            let reason = match disposition {
+                SceneLaunchDisposition::EventQueueFull => {
+                    "事件环满：这次启动没有送到引擎（再按一次）"
+                }
+                SceneLaunchDisposition::NoEngine => "引擎没起来：这次启动没有送到引擎",
+                SceneLaunchDisposition::Direct | SceneLaunchDisposition::QueuedToDevice => {
+                    "启动没有送到引擎"
+                }
+            };
+            self.log_line(format!("启动失败（{name}）：{reason}"));
+            return;
+        }
+        if !self.project.scenes.contains_key(&id) {
+            self.log_line(format!("启动失败（{name}）：这个场景已经不在当前工程里"));
+            return;
+        }
+        let readout = SceneReadout {
+            index,
+            id,
+            name: name.clone(),
+        };
+        if was_stopped {
+            self.current_scene = Some(readout);
+            self.queued_scene = None;
+            self.log_line(format!("已开始：{name}（到量化点起播）"));
+        } else {
+            self.queued_scene = Some(readout);
+            self.log_line(format!("已排队：{name}"));
+        }
+    }
+
+    /// 事件循环在每个节拍检查：信号已到达 ⇒ 走正常恢复路径退出。
+    pub fn signal_exit_requested(flag: &AtomicBool) -> bool {
+        flag.load(Ordering::Relaxed)
+    }
+
     // ------------------------------------------------------------------
     // 轨道高度（每轨基准 + 全局乘子）—— T-FIX-76 第 2 项
     // ------------------------------------------------------------------
@@ -6690,6 +6829,13 @@ impl App {
             self.vi.reset();
             return;
         }
+        // T-FIX-1022：Session 视图的 Enter = 启动当前选中场景（与 GUI 场景按钮
+        // 同一条引擎入口）。列表视图开着时它仍是 Arrangement 的编辑面，不抢。
+        if event.code == KeyCode::Enter && self.view == View::Session && self.list_view.is_none() {
+            self.vi.reset();
+            self.launch_selected_scene();
+            return;
+        }
         // 浏览器视图内 `Enter` 应用选中行（T-FIX-2002052）：与 `Esc` 关视图
         // 同一拦截点（GUI 解析之前），视图内 `Enter` 没有别的含义。
         if matches!(self.list_view, Some(ListView::Browser { .. })) && event.code == KeyCode::Enter
@@ -6922,6 +7068,18 @@ impl App {
             }
             return;
         }
+        // T-FIX-1022：Session 主视图里 j/k（与方向键经 SelectTrackBy 的等价动作）
+        // 移动的是**场景选中**；没有场景时保持 0，绝不落到选轨。
+        if self.view == View::Session {
+            match motion {
+                ViMotion::TrackDown => self.move_scene_selection(count),
+                ViMotion::TrackUp => self.move_scene_selection(-count),
+                ViMotion::First => self.scene_select_edge(false),
+                ViMotion::Last => self.scene_select_edge(true),
+                ViMotion::BarRight | ViMotion::BarLeft => {}
+            }
+            return;
+        }
         match motion {
             ViMotion::TrackDown => self.move_selection(count),
             ViMotion::TrackUp => self.move_selection(-count),
@@ -7008,6 +7166,11 @@ impl App {
                 self.nudge_mixer(param, i32::from(direction));
             }
             Action::SelectTrackBy(delta) => {
+                // T-FIX-1022：方向键等价动作在 Session 视图里也是场景导航。
+                if self.view == View::Session {
+                    self.move_scene_selection(i32::from(delta));
+                    return;
+                }
                 self.clear_clip_selection();
                 self.move_selection(i32::from(delta));
             }

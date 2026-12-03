@@ -622,11 +622,30 @@ fn draw_session(frame: &mut Frame<'_>, area: Rect, app: &App) {
                 name_w.saturating_sub(2)
             )
         );
-        for _ in 0..shown {
-            row.push_str(&pad_to("·", cell_w));
+        // T-FIX-1022：矩阵格由**真实轨道状态**生成，不再无条件写死「·」。
+        // 模型没有「场景→片段」归属字段（SceneV3 只有 id/name/tempo/color），
+        // ⛔ 不伪造片段关系；这里只画已经存在的混音开关（静音/独奏/独奏安全）。
+        for track in tracks.iter().take(shown) {
+            let cell = if track.mute {
+                "M"
+            } else if track.solo {
+                "S"
+            } else if track.solo_safe {
+                "s"
+            } else {
+                "·"
+            };
+            row.push_str(&pad_to(cell, cell_w));
         }
         if let Some(tempo) = scene.tempo {
             row.push_str(&format!(" {tempo:.0} BPM"));
+        }
+        // T-FIX-1022：当前 / 排队场景按真实启动读数区分显示（换工程后作废）。
+        if app.current_scene().is_some_and(|r| r.id == scene.id) {
+            row.push_str(" [当前]");
+        }
+        if app.queued_scene().is_some_and(|r| r.id == scene.id) {
+            row.push_str(" [排队]");
         }
         let mut style = Style::default().fg(if index == selected {
             theme::INK0
@@ -1076,7 +1095,9 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
                     format!("-- 跨轨移动 -- j/k 选目标轨 · Enter 确认 · Esc 取消{count}")
                 }
                 None if app.view == View::Session => {
-                    format!("-- SESSION -- j/k 选场景 · F6 回编曲 · Space 播放 · : 命令{count}")
+                    format!(
+                        "-- SESSION -- j/k 选场景 · Enter 启动 · F6 回编曲 · Space 播放 · : 命令{count}"
+                    )
                 }
                 None => format!(
                     "-- NORMAL -- 焦点 {} ·{}{} · Space 播放 · M 静音 · S 独奏 · : 命令 · i 改名 · n 音符 · w 跨轨",
