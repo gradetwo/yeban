@@ -49,7 +49,7 @@
 
 ## 界面截图
 
-当前界面，打开内置演示工程（鼓、贝斯、铺底、主音、弦乐、打击乐）：
+当前界面，打开工程后的编曲视图：
 
 [![轮播图：编曲视图（扁平主题）、同一编曲视图的拟物主题、下坞混音控制台、终端界面](assets/screenshots/slideshow.gif)](https://yeban.wangda.today/#interface)
 
@@ -69,6 +69,8 @@
 ## 状态与平台支持
 
 夜半在积极开发中。引擎确定性地渲染音频；未指定 `--open` 时，主窗口先打开启动工程选择器（新建、最近、演示、模板）；尚无 MPE。启动与工程流程见 [工程管理](docs/manual/02-projects.md)。路线图见 [docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md](docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md)。
+
+安装后可在启动选择器的“演示工程”分类下载官方工程。要同时列出本地演示，把 `YEBAN_DEMOS_DIR` 设为存放 `.yeban` 文件的目录。
 
 macOS、Linux 与 Windows 均有完整测试。UI 层面还在完善。
 

@@ -52,7 +52,7 @@ Portable `.tar.gz` archives and `SHA256SUMS` are on the [nightly release page](h
 
 ## Screenshots
 
-The current interface, running the built-in demo project (drums, bass, pad, lead, strings, percussion):
+The arrangement view after opening a project:
 
 [![Slideshow: arrangement view (flat theme), the same arrangement in the physical theme, the mixer console, and the terminal UI](assets/screenshots/slideshow.gif)](https://yeban.wangda.today/#interface)
 
@@ -72,6 +72,8 @@ The current interface, running the built-in demo project (drums, bass, pad, lead
 ## Status and platform support
 
 Yeban is in active development. The engine renders audio deterministically; when launched without `--open`, the app opens the startup project chooser (new, recent, demo, or template), and there is no MPE yet. See [Projects](docs/manual/02-projects.md) for the startup and project workflow. The roadmap is in [docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md](docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md).
+
+Download official demo projects from the startup chooser after installation. To list local demo archives as well, set `YEBAN_DEMOS_DIR` to the folder containing your `.yeban` files.
 
 macOS, Linux and Windows are all fully tested. The UI layer is still being refined.
 

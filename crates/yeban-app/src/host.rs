@@ -18019,10 +18019,7 @@ fn wire_startup_chooser_with_scan(
                 fail(&ui, "已有下载在进行，请先等它结束或取消");
                 return;
             }
-            let crate::startup_chooser::DemoSource::File(target) = &entry.source else {
-                fail(&ui, "官方 demo 没有磁盘落点");
-                return;
-            };
+            let target = &entry.path;
             let root = crate::demo_download::cache_root();
             let Some(spec) = crate::demo_download::DEMOS
                 .iter()
@@ -18331,10 +18328,7 @@ fn wire_startup_chooser_with_scan(
                     // 不直接走打开腿（修前双击会因本地文件不存在失败、不弹确认）；
                     // 正在下载 ⇒ 只报当前状态、不重复起下载；已下载就位 / 本地
                     // 文件型 demo ⇒ 原样打开（本地 demo 没有下载这一步）。
-                    let file_present = match &demo.source {
-                        crate::startup_chooser::DemoSource::File(path) => path.exists(),
-                        crate::startup_chooser::DemoSource::Builtin(_) => true,
-                    };
+                    let file_present = demo.path.exists();
                     match crate::startup_chooser::demo_open_gate(
                         demo.download.as_ref(),
                         file_present,
@@ -18365,57 +18359,33 @@ fn wire_startup_chooser_with_scan(
                         }
                         crate::startup_chooser::DemoOpenGate::Open => {}
                     }
-                    match demo.source {
-                        crate::startup_chooser::DemoSource::Builtin(sample) => {
-                            let mut project = sample.project();
-                            project.record_creation_time(yeban_model::project::now_unix_ms());
-                            let archive = yeban_model::container::ProjectArchive {
-                                project,
-                                history_dag: Vec::new(),
-                                proposals: None,
-                                assets: sample.assets(),
-                                embedded_presets: Vec::new(),
-                                load_notes: Vec::new(),
-                            };
-                            let label = match sample {
-                                crate::cli::Sample::Default => "sample:default",
-                                crate::cli::Sample::Filled => "sample:filled",
-                                crate::cli::Sample::Empty => "sample:empty",
-                            };
-                            match untitled.open_archive_runtime(&ui, label, archive, None, None) {
+                    // 演示清单只有文件型条目（选择器不再产出内置样本）：
+                    // 从磁盘真实加载归档，走未命名副本装入路径（不记最近、
+                    // 不回写源文件）。
+                    let path = demo.path.as_path();
+                    match crate::startup_chooser::load_file_demo_archive(path) {
+                        Ok(mut archive) => {
+                            archive
+                                .project
+                                .record_creation_time(yeban_model::project::now_unix_ms());
+                            let label = format!("file:{}", path.display());
+                            // 工程目录必须传下去：工程里的相对
+                            // SFZ / 样本路径以工程文件所在目录
+                            // 为根解析（demo 包的 samples/ 就在
+                            // 工程旁边），传 None 会让引擎换代
+                            // 在摊平 SFZ 时找不到文件。
+                            match untitled.open_archive_runtime(
+                                &ui,
+                                &label,
+                                archive,
+                                path.parent(),
+                                Some(path),
+                            ) {
                                 Ok(()) => done(&ui, "demo", format!("source={label}")),
                                 Err(message) => fail(&ui, "open-demo", &message),
                             }
                         }
-                        crate::startup_chooser::DemoSource::File(path) => {
-                            // 文件型 demo（实验）：从磁盘真实加载归档，
-                            // 走与内置 demo 相同的未命名副本装入路径
-                            // （不记最近、不回写源文件）。
-                            match crate::startup_chooser::load_file_demo_archive(&path) {
-                                Ok(mut archive) => {
-                                    archive
-                                        .project
-                                        .record_creation_time(yeban_model::project::now_unix_ms());
-                                    let label = format!("file:{}", path.display());
-                                    // 工程目录必须传下去：工程里的相对
-                                    // SFZ / 样本路径以工程文件所在目录
-                                    // 为根解析（demo 包的 samples/ 就在
-                                    // 工程旁边），传 None 会让引擎换代
-                                    // 在摊平 SFZ 时找不到文件。
-                                    match untitled.open_archive_runtime(
-                                        &ui,
-                                        &label,
-                                        archive,
-                                        path.parent(),
-                                        Some(&path),
-                                    ) {
-                                        Ok(()) => done(&ui, "demo", format!("source={label}")),
-                                        Err(message) => fail(&ui, "open-demo", &message),
-                                    }
-                                }
-                                Err(message) => fail(&ui, "load-demo", &message),
-                            }
-                        }
+                        Err(message) => fail(&ui, "load-demo", &message),
                     }
                 }
                 STARTUP_CATEGORY_FACTORY | STARTUP_CATEGORY_USER => {
@@ -40692,7 +40662,7 @@ mod tests {
         std::fs::copy(&source, &good).expect("复制好图");
 
         let entry = |title: &str, cover: std::path::PathBuf| crate::startup_chooser::DemoEntry {
-            source: crate::startup_chooser::DemoSource::File(cover.clone()),
+            path: cover.clone(),
             title: title.to_owned(),
             track_count: 0,
             author: None,

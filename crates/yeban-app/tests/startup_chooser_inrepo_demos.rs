@@ -15,9 +15,7 @@ use std::path::{Path, PathBuf};
 
 use yeban_app::cli::Language;
 use yeban_app::settings::Settings;
-use yeban_app::startup_chooser::{
-    DEMOS_DIR_ENV, DemoSource, demo_rows, gather, load_file_demo_archive,
-};
+use yeban_app::startup_chooser::{DEMOS_DIR_ENV, demo_rows, gather, load_file_demo_archive};
 use yeban_app::templates::TemplateRoots;
 use yeban_model::ids::{AssetHash, PPQ};
 
@@ -125,10 +123,8 @@ fn inrepo_synthetic_demos_cover_the_chooser_data_layer() {
         .collect();
     assert_eq!(synthetic.len(), 2, "两条合成 demo 必须都被扫到");
     assert!(
-        synthetic
-            .iter()
-            .all(|entry| matches!(entry.source, DemoSource::File(_))),
-        "演示清单只能是文件型"
+        synthetic.iter().all(|entry| entry.path.is_file()),
+        "演示清单的每一条都必须指向真实文件"
     );
 
     let a = synthetic[0];

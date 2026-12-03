@@ -60,12 +60,7 @@ fn gather_lists_all_official_demos_with_download_entry() {
     );
     let root = yeban_app::demo_download::cache_root();
     for entry in official {
-        let yeban_app::startup_chooser::DemoSource::File(path) = &entry.source else {
-            panic!(
-                "官方 demo 必须指向下载落地的工程文件，实际 {:?}",
-                entry.source
-            );
-        };
+        let path = &entry.path;
         assert!(
             path.starts_with(&root),
             "下载入口的落点必须在缓存根下（{root:?}），实际 {path:?}"

@@ -448,8 +448,9 @@ pub fn usage_text() -> String {
                            被**明确拒绝**, 打不开就报错退出, 绝不退化成空工程。
   --save-as <path>         把当前工程**原子**落盘成 `.yeban` 容器 ([ARCH-SEC-004]:
                            同目录临时文件 → fsync → rename → 刷目录)。
-                           没有 --open 时当前工程 = 内置演示工程, 输出里
-                           `saved: ... from=sample=...` 会明说这一点。
+                           没有 --open 时当前工程 = 内置启动底座样本
+                           (默认 6 轨夹具, 不列入启动选择器的“演示工程”),
+                           输出里 `saved: ... from=sample=...` 会明说这一点。
   --migrate-groove <old.groove>
                            把旧 Groove Web 的 **JSON** 工程包 (`.groove`,
                            `format=groove-project` v1/v2) **迁移**成新 `.yeban` 容器;
@@ -1133,6 +1134,9 @@ pub fn version_text() -> String {
 
 /// `--project-sample` 可选的内置工程样本。
 ///
+/// 这里的样本给 CLI 和主窗口提供启动底座。启动选择器的演示分类由官方卡片
+/// 和 `YEBAN_DEMOS_DIR` 下的本地工程组成（见 [`crate::startup_chooser`]）。
+///
 /// 三个样本走的是**同一条**投影 + 注入路径（`bridge::from_project` → `host::apply_view`），
 /// 区别只在"哪个 `YebanProjectV1`"。这就是本工作线的验收形态：换工程 ⇒ 换像素，
 /// 中间没有任何"演示数据分支"。
@@ -1144,7 +1148,8 @@ pub fn version_text() -> String {
 /// `docs/ledger/baseline-memory-notes.md`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Sample {
-    /// 演示夹具（`bridge::demo_project()`，6 条普通轨 + 主总线）。
+    /// 启动底座夹具（`bridge::demo_project()`，6 条普通轨 + 主总线；
+    /// 不列入启动选择器的“演示工程”分类）。
     #[default]
     Default,
     /// `yeban-model` 的规范级丰富样本（`samples::filled_project()`）。

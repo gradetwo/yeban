@@ -23,8 +23,8 @@
 //!
 //! ## 文件型 demo（实验，`YEBAN_DEMOS_DIR`）
 //!
-//! 环境变量 [`DEMOS_DIR_ENV`] 指向一个目录时，`gather` 扫描该
-//! 目录作为演示清单的唯一来源：每个 `*.yeban` 文件是一条文件型 demo，
+//! 环境变量 [`DEMOS_DIR_ENV`] 指向一个目录时，`gather` 扫描其中的
+//! `*.yeban` 文件，将本地演示与官方卡片合并。每个本地 demo 的
 //! 标题、BPM 与跨度从容器真实读取（清单阶段只流式读 `project.json`，见
 //! [`read_demo_project`]），读不出来的文件**响亮报错并跳过**（⛔ 不编造标题）；封面是与工程
 //! 同名的 `.png` / `.jpg`，或同名加 `-cover` 后缀的 `.png` / `.jpg`。
@@ -47,7 +47,7 @@
 //! 才进 [`ChooserData::blocked_demos`] 并写明原因（置灰行对用户可见，
 //! 可从「打开工程」直接打开）。
 //! 官方 demo 的旁挂元数据缺失 ⇒ 对应字段留空/为 0，⛔ 不猜。
-//! 环境变量未设 ⇒ 演示清单为空（内置样本已移出清单，见上）。
+//! 未设置额外目录时，演示分类显示官方清单及每条的下载状态。
 //! 文件型 demo 打开时
 //! 从磁盘真实加载归档，同样走未命名副本口径（不记最近、不回写源
 //! 文件）。
@@ -79,7 +79,7 @@ use yeban_model::YebanProjectV1;
 use yeban_model::container::{ContainerLimits, read_project_container};
 use yeban_model::project::{KeySignature, SampleRate, TimeSignature};
 
-use crate::cli::{Language, Sample};
+use crate::cli::Language;
 use crate::settings::{RecentProject, Settings};
 use crate::templates::{TemplateEntry, TemplateRoots, TemplateSource, list_templates};
 
@@ -110,24 +110,14 @@ pub struct RecentEntry {
 /// 文件型 demo 目录的环境变量名（实验开关，见模块文档）。
 pub const DEMOS_DIR_ENV: &str = "YEBAN_DEMOS_DIR";
 
-/// 一条演示工程的来源：内置样本，或磁盘上的工程文件（实验）。
-/// 演示清单自 Wang 2026-11-23 裁决后只由文件型条目构成（见
-/// [`gather`]），`Builtin` 变体保留在闭集里、宿主打开臂照常处理
-/// 它，只是不再有产出方。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DemoSource {
-    /// 内置样本（打开时按它构造归档）。
-    Builtin(Sample),
-    /// 磁盘上的 `.yeban` 文件（打开时从磁盘真实加载归档）。
-    File(PathBuf),
-}
-
 /// 一条演示工程。
+///
+/// 每条卡片携带本地归档路径或下载目标路径。
 #[derive(Debug, Clone, PartialEq)]
 pub struct DemoEntry {
-    /// 来源（打开时按它取归档）。
-    pub source: DemoSource,
-    /// 工程标题（样本工程自带 / 文件型从容器读出，原样显示）。
+    /// 工程文件路径（打开时从磁盘真实加载归档）。
+    pub path: PathBuf,
+    /// 工程标题（从容器读出 / 官方元数据，原样显示）。
     pub title: String,
     /// 非主总线轨道数（只进卡片「详情」，不上卡片主面）。
     pub track_count: usize,
@@ -496,12 +486,7 @@ pub fn gather(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
             opened_at_unix_ms: entry.opened_at_unix_ms,
         })
         .collect();
-    // 演示清单只剩文件型 demo（Wang 2026-11-23 15:11 终定）：两个
-    // 系统内置样本（`default` / `filled`）不再进选择页清单。样本
-    // 本体不受影响——CLI `--sample` 与 `ProjectSource::Sample` 仍可
-    // 打开它们；`DemoSource::Builtin` 变体与宿主打开臂保留（类型
-    // 闭集不缩），只是本函数不再产出。环境变量未设 ⇒ 清单为空，
-    // 演示分类如实显示空清单，⛔ 不拿内置样本回填。
+    // 本地归档由额外的 demo 目录提供。
     let mut demos: Vec<DemoEntry> = Vec::new();
     let mut blocked_demos: Vec<BlockedDemo> = Vec::new();
     if let Some(dir) = std::env::var_os(DEMOS_DIR_ENV)
@@ -511,10 +496,7 @@ pub fn gather(settings: &Settings, roots: &TemplateRoots) -> ChooserData {
         demos.extend(scan.entries);
         blocked_demos.extend(scan.blocked);
     }
-    // ⭐ T-FIX-951：官方 8 首 demo 常驻清单 —— 即使 `YEBAN_DEMOS_DIR` 没设、
-    // 本地一首都没有，演示分类也显示这 8 条带下载入口的卡片，⛔ 不再是
-    // "还没有演示工程。" 的空态。已下载的走官方元数据卡片（不读整包），
-    // 没下载的走固定清单占位卡片；两条路的 `source` 都指向下载落地路径。
+    // 官方卡片常驻；同名本地归档优先。待下载卡片与已下载卡片都持有归档路径。
     demos.extend(official_demo_entries(&demos));
     let templates = list_templates(roots);
     ChooserData {
@@ -542,8 +524,8 @@ fn official_demo_entries(scanned: &[DemoEntry]) -> Vec<DemoEntry> {
         // 去重：下载落地路径已在清单里，或 demos 目录里已有同名官方文件
         // （扫描已按官方元数据入清单）⇒ 不再补一条目录占位，⛔ 同一首出现两次。
         if scanned.iter().any(|entry| {
-            matches!(&entry.source, DemoSource::File(existing) if *existing == path
-                || official_demo_spec(existing).is_some_and(|found| found.file == spec.file))
+            entry.path == path
+                || official_demo_spec(&entry.path).is_some_and(|found| found.file == spec.file)
         }) {
             continue;
         }
@@ -799,7 +781,7 @@ fn load_demo_entry(path: &Path) -> Result<DemoEntry, String> {
         Err(message) => (DemoMeta::default(), Some(message)),
     };
     Ok(DemoEntry {
-        source: DemoSource::File(path.to_path_buf()),
+        path: path.to_path_buf(),
         title: project.title.clone(),
         track_count: project
             .tracks
@@ -1129,7 +1111,7 @@ fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) 
         .map(|metadata| metadata.len())
         .or(meta.size_bytes);
     DemoEntry {
-        source: DemoSource::File(path.to_path_buf()),
+        path: path.to_path_buf(),
         title: spec.title.to_owned(),
         track_count: meta.track_count.unwrap_or(0),
         author: meta.author.clone(),
@@ -1147,7 +1129,7 @@ fn load_official_demo_entry(path: &Path, spec: &crate::demo_download::DemoSpec) 
 
 /// 还没下载的官方 demo 卡片（T-FIX-951）：只来自固定清单，**不读包**。
 ///
-/// `source` 指向下载落地后的正式路径，因此下载成功回调把 `download` 改成
+/// `path` 指向下载落地后的正式路径，因此下载成功回调把 `download` 改成
 /// `Downloaded` 之后，现有的「打开」臂无需改动就能直接打开播放；未下载时
 /// 卡片带 `NotDownloaded`，界面给出下载入口而不是一个点了就报错的路径。
 fn pending_official_demo_entry(spec: &crate::demo_download::DemoSpec) -> DemoEntry {
@@ -1170,7 +1152,7 @@ fn pending_official_demo_entry(spec: &crate::demo_download::DemoSpec) -> DemoEnt
     let size_bytes = meta.size_bytes;
     let cover = official_demo_cover(&path, spec);
     DemoEntry {
-        source: DemoSource::File(path),
+        path,
         title: spec.title.to_owned(),
         track_count,
         author,
@@ -2676,10 +2658,45 @@ mod tests {
         assert_eq!(user_rows[2].entry_index, Some(2), "下标是全量清单的下标");
     }
 
+    #[test]
+    fn scanned_official_archive_replaces_its_catalog_entry() {
+        let spec = &crate::demo_download::DEMOS[0];
+        let mut local = demo_entry(spec.title, None);
+        local.path = PathBuf::from("local-demos").join(spec.file);
+
+        let pending = super::official_demo_entries(&[]);
+        assert!(pending.iter().any(|entry| {
+            super::official_demo_spec(&entry.path).is_some_and(|found| found.file == spec.file)
+        }));
+        let mut chooser = super::ChooserData {
+            recent: Vec::new(),
+            demos: pending,
+            blocked_demos: Vec::new(),
+            demos_loading: true,
+            templates: Vec::new(),
+            template_diagnostics: Vec::new(),
+        };
+        super::apply_scanned_demos(
+            &mut chooser,
+            super::DemoScan {
+                entries: vec![local.clone()],
+                blocked: Vec::new(),
+            },
+        );
+        let matching: Vec<_> = chooser
+            .demos
+            .iter()
+            .filter(|entry| {
+                super::official_demo_spec(&entry.path).is_some_and(|found| found.file == spec.file)
+            })
+            .collect();
+        assert_eq!(matching, vec![&local]);
+    }
+
     /// 构造一条测试用演示条目。
     fn demo_entry(title: &str, genre: Option<&str>) -> DemoEntry {
         DemoEntry {
-            source: DemoSource::File(PathBuf::from(format!("{title}.yeban"))),
+            path: PathBuf::from(format!("{title}.yeban")),
             title: title.to_owned(),
             track_count: 0,
             author: None,
@@ -2886,7 +2903,7 @@ mod tests {
         let row = scan
             .entries
             .iter()
-            .find(|entry| entry.source == super::DemoSource::File(official.clone()))
+            .find(|entry| entry.path == official)
             .expect("官方已下载 demo 必须进清单");
         assert_eq!(row.title, spec.title, "标题取固定清单的干净歌名");
         assert_eq!(row.track_count, 5, "轨道数取旁挂元数据");

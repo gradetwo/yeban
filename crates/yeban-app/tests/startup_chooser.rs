@@ -28,8 +28,8 @@ use std::path::{Path, PathBuf};
 use yeban_app::cli::{Language, StartupRoute};
 use yeban_app::settings::{RecentProject, Settings};
 use yeban_app::startup_chooser::{
-    ChooserRowKind, DemoEntry, DemoMeta, DemoSource, NewProjectDetails, demo_rows, gather,
-    recent_rows, template_rows,
+    ChooserRowKind, DemoEntry, DemoMeta, NewProjectDetails, demo_rows, gather, recent_rows,
+    template_rows,
 };
 use yeban_app::templates::{TemplateRoots, TemplateSource};
 
@@ -181,10 +181,10 @@ fn recent_rows_keep_order_and_drop_missing_files() {
     );
 }
 
-/// 汇集：演示清单只有文件型条目（内置样本已按 Wang 2026-11-23
-/// 裁决移出清单，无 demos 目录时为空）；行模型的轨道数口径用
-/// filled 样本实数构造的文件型条目核；模板按来源分组、条目
-/// 下标指全量清单。
+/// 汇集：演示清单只有文件型条目（Builtin 来源已随类型删除；
+/// T-FIX-951 起未设演示目录时清单也有 8 条官方下载卡片）；
+/// 行模型的轨道数口径用 filled 样本实数构造的文件型条目核；
+/// 模板按来源分组、条目下标指全量清单。
 #[test]
 fn gather_collects_demos_and_templates() {
     let scratch = Scratch::new();
@@ -203,12 +203,25 @@ fn gather_collects_demos_and_templates() {
     write_project_file(&user_template);
 
     let data = gather(&Settings::default(), &roots);
+    // T-FIX-292 返工：Builtin 来源已随类型一起删除，清单里的每一条都必须有
+    // 真实落点——官方下载入口，或磁盘上的真实文件，不许有内置幻影。
+    // （T-FIX-951 起未设 YEBAN_DEMOS_DIR 时清单也有 8 条官方下载卡片；
+    // 同一二进制里另有判据会设置演示目录环境变量，故这里不断言总数，
+    // 只断言官方入口数与每条的真实落点。）
     assert!(
-        !data
-            .demos
+        data.demos
             .iter()
-            .any(|demo| !matches!(demo.source, DemoSource::File(_))),
-        "演示清单不得有内置条目（内置样本已移出选择页），实际 {:?}",
+            .all(|demo| demo.download.is_some() || demo.path.is_file()),
+        "演示清单的每一条都必须有真实落点（官方下载入口，或磁盘真实文件），实际 {:?}",
+        data.demos
+    );
+    assert_eq!(
+        data.demos
+            .iter()
+            .filter(|demo| demo.download.is_some())
+            .count(),
+        yeban_app::demo_download::DEMOS.len(),
+        "8 首官方演示必须都在清单里（带下载态），实际 {:?}",
         data.demos
     );
     let filled = yeban_model::samples::filled_project();
@@ -218,7 +231,7 @@ fn gather_collects_demos_and_templates() {
         .filter(|id| **id != filled.master_bus_track_id)
         .count();
     let filled_entry = DemoEntry {
-        source: DemoSource::File(PathBuf::from("filled.yeban")),
+        path: PathBuf::from("filled.yeban"),
         title: filled.title.clone(),
         track_count: filled_tracks,
         author: None,
