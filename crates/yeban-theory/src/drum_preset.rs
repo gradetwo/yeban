@@ -4470,7 +4470,7 @@ pub fn lane_chain_generation_violations(preset: &DrumStylePreset) -> Vec<String>
 
 /// 出厂风格的嵌入源（id 与文件一一对应；条数不写死在注释里 ——
 /// 由判据 `factory_sources_match_the_drum_styles_directory` 与目录当场对账）。
-const FACTORY_SOURCES: [(&str, &str); 25] = [
+const FACTORY_SOURCES: [(&str, &str); 26] = [
     ("trap", include_str!("../drum_styles/trap.json")),
     ("drill", include_str!("../drum_styles/drill.json")),
     ("phonk", include_str!("../drum_styles/phonk.json")),
@@ -4519,6 +4519,9 @@ const FACTORY_SOURCES: [(&str, &str); 25] = [
         "bedroom-pop",
         include_str!("../drum_styles/bedroom-pop.json"),
     ),
+    // T-FIX-1457 返工（T-FIX-2004954）：日系流行 Anison 乐队驱动鼓组，第 26 个出厂风格；
+    // 原声族，绑 02-full-kit.sfz（既有原声风格未使用的程序），追加在末尾保持 UI 顺序。
+    ("anison", include_str!("../drum_styles/anison.json")),
 ];
 
 /// 出厂风格 id 清单（顺序即 UI 列表顺序）。
@@ -5536,15 +5539,15 @@ mod tests {
         }
         assert_eq!(
             electronic,
-            styles.len() - 6,
-            "六个原声族预置之外的出厂鼓组应为电子族"
+            styles.len() - 7,
+            "七个原声族预置之外的出厂鼓组应为电子族"
         );
     }
 
     #[test]
     fn factory_styles_parse_and_only_hiphop_carries_layers() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 25);
+        assert_eq!(styles.len(), 26);
         assert_eq!(styles.len(), FACTORY_SOURCES.len());
         for style in &styles {
             let mut layered: Vec<(&str, u8, u8)> = Vec::new();
@@ -5641,7 +5644,7 @@ mod tests {
     #[test]
     fn factory_styles_all_carry_individually_tuned_fx() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 25);
+        assert_eq!(styles.len(), 26);
         assert_eq!(styles.len(), FACTORY_SOURCES.len());
         let mut signatures = std::collections::BTreeSet::new();
         for style in &styles {
@@ -5732,7 +5735,7 @@ mod tests {
     #[test]
     fn every_factory_preset_hit_has_a_voice() {
         let styles = factory_drum_styles().expect("factory presets parse");
-        assert_eq!(styles.len(), 25);
+        assert_eq!(styles.len(), 26);
         assert_eq!(styles.len(), FACTORY_SOURCES.len());
         for style in &styles {
             let uncovered = uncovered_pattern_keys(style);
@@ -5812,8 +5815,8 @@ mod tests {
             .collect();
         assert_eq!(
             electronic.len(),
-            styles.len() - 6,
-            "六个原声族预置之外的出厂鼓组应为电子族"
+            styles.len() - 7,
+            "七个原声族预置之外的出厂鼓组应为电子族"
         );
         let tables: Vec<Vec<(String, f32)>> = electronic
             .iter()
@@ -5864,8 +5867,8 @@ mod tests {
             .collect();
         assert_eq!(
             electronic.len(),
-            styles.len() - 6,
-            "六个原声族预置之外的出厂鼓组应为电子族"
+            styles.len() - 7,
+            "七个原声族预置之外的出厂鼓组应为电子族"
         );
         let voices = [
             "kick", "snare", "hihat", "clap", "tom", "rim", "shaker", "cowbell", "crash", "ride",
@@ -5990,12 +5993,12 @@ mod tests {
                 assert_ne!(a.1, b.1, "{} 与 {} 的声像行不得整行相同", a.0, b.0);
             }
         }
-        // 原声族：组级声相签名（组名 → pan）六风格两两不同。
+        // 原声族：组级声相签名（组名 → pan）七风格两两不同。
         let acoustic: Vec<&DrumStylePreset> = styles
             .iter()
             .filter(|style| style.kit_family == KitFamily::Acoustic)
             .collect();
-        assert_eq!(acoustic.len(), 6, "原声族应为 6 个风格");
+        assert_eq!(acoustic.len(), 7, "原声族应为 7 个风格");
         let signatures: Vec<Vec<(&str, Option<f32>)>> = acoustic
             .iter()
             .map(|style| {
@@ -6036,7 +6039,7 @@ mod tests {
             .iter()
             .filter(|style| style.kit_family == KitFamily::Acoustic)
             .collect();
-        assert_eq!(acoustic.len(), 6, "原声族应为 6 个风格");
+        assert_eq!(acoustic.len(), 7, "原声族应为 7 个风格");
         for style in &acoustic {
             assert!(
                 style.name.starts_with("Acoustic "),
@@ -6979,10 +6982,10 @@ mod tests {
         let plain = DrumStylePreset::from_json(MINIMAL).expect("valid preset");
         assert!(plain.automation.is_empty(), "无 automation 段 = 空表");
 
-        // 出厂 22 风格全部可解析（T-FIX-1450 加 melodic-techno；鼓机第三批 T-FIX-2002037 加 pluggnb、T-FIX-1456 加 city-pop；此前 afro-house/kpop/guofeng-pop 已入表）；
-        // 只有 edm 写了自动化段，其余 20 份空表（生成逐位不变的格式侧钉子）。
+        // 出厂 26 风格全部可解析（本单 T-FIX-2004954 返工 T-FIX-1457 加 anison；此前 melodic-techno、pluggnb、city-pop、amapiano、rage、tech-house、speed-garage、bedroom-pop 已入表）；
+        // 只有 edm 写了自动化段，其余 25 份空表（生成逐位不变的格式侧钉子）。
         let styles = factory_drum_styles().expect("factory styles parse");
-        assert_eq!(styles.len(), 25);
+        assert_eq!(styles.len(), 26);
         // 只有 edm 写了自动化段，其余出厂预置必须为空表。
         let styles = factory_drum_styles().expect("factory styles parse");
         assert_eq!(styles.len(), FACTORY_SOURCES.len());
@@ -7315,7 +7318,7 @@ mod tests {
         let unavailable = statuses.iter().filter(|s| !s.is_available()).count();
         assert!(
             unavailable >= 6,
-            "六个原声风格在空根下必须不可用，实测 {unavailable}"
+            "七个原声风格在空根下必须不可用，实测 {unavailable}"
         );
         assert!(
             statuses
