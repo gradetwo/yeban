@@ -15,6 +15,7 @@
 .manual-shell .manual-page{width:100%;margin:0;padding-left:0;padding-right:0}
 .manual-page p{margin:0 0 1.05em;text-align:justify;text-justify:inter-ideograph}
 .manual-nav{margin-bottom:2rem;font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:.92rem;opacity:.85}
+.manual-nav-logo{height:26px;width:auto;vertical-align:-7px}
 .manual-page h1{font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:2rem;line-height:1.35;font-weight:700;margin:0 0 1.6rem;padding-bottom:.9rem;border-bottom:2px solid rgba(127,127,127,.45)}
 .manual-page h2{font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:1.5rem;line-height:1.4;font-weight:700;margin:2.6rem 0 1rem;padding-bottom:.45rem;border-bottom:1px solid rgba(127,127,127,.35)}
 .manual-page h3{font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:1.2rem;line-height:1.45;font-weight:600;margin:2rem 0 .8rem}
