@@ -46,6 +46,23 @@
 \definecolor{yebanboxbg}{RGB}{240,245,250}
 \definecolor{yebanwarnbg}{RGB}{252,243,230}
 
+% Title page carries the calligraphy lockup (assets in common/, on
+% TEXINPUTS via build.sh); the boxed seal closes the page.
+\renewcommand{\maketitle}{%
+  \begin{titlepage}
+    \centering
+    \vspace*{2.2cm}
+    \includegraphics[width=0.42\textwidth]{yeban-lockup-light.pdf}\par
+    \vspace{1.6cm}
+    {\Huge\bfseries\color{yebanblue}\@title\par}
+    \vspace{0.9cm}
+    {\large \@author\par}
+    \vfill
+    \includegraphics[width=2.1cm]{yeban-seal-boxed-light.pdf}\par
+    \vspace{1.2cm}
+  \end{titlepage}
+}
+
 \setlist{itemsep=2pt,topsep=4pt}
 \captionsetup{font=small,labelfont=bf}
 \titleformat{\chapter}[display]{\normalfont\huge\bfseries\color{yebanblue}}{\chaptertitlename\ \thechapter}{12pt}{\Huge\raggedright\hyphenpenalty=10000}
