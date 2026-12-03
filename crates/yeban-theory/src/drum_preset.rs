@@ -2567,6 +2567,8 @@ pub fn factory_drum_levels(preset: &DrumStylePreset) -> DrumFactoryLevels {
         "afro-house" => -6.0,
         // rage (T-FIX-2004838 / 返工 T-FIX-1454)：密镲滚奏峰值更高，余量比 trap 再低 0.7 dB。
         "rage" => -7.2,
+        // tech-house（T-FIX-2004840 / 返工 T-FIX-1448）：bus 余量同 house（-6.0 dB）。
+        "tech-house" => -6.0,
         // melodic-techno（T-FIX-1450）：hall 尾音较宽；bus 余量同 techno（-6.0 dB）。
         "melodic-techno" => -6.0,
         // kpop（T-FIX-1452）：bus 余量同 house（-6.0 dB），48 kHz 四小节实测见
@@ -3902,6 +3904,97 @@ fn synth_style_params(id: &str) -> Vec<(&'static str, f32)> {
             ("bass808_level", 1.064),
             ("bass808_drive", 0.12),
             ("bass808_pan", 0.0000),
+        // 声像（T-DRUM-1448）：tech-house 紧凑俱乐部声场——hats/ride 右翼、cowbell 右翼做人声切片点缀，
+        // 性格：短促闭镲（closed 0.028 s）+ 中频紧 clap + 偏高 808 反拍泵感；
+        // 整表与既有电子风格逐值不同。
+        "tech-house" => vec![
+            ("kick_tune_hz", 52.0),
+            ("kick_glide_hz", 168.0),
+            ("kick_glide_s", 0.017),
+            ("kick_attack_s", 0.0004),
+            ("kick_decay_s", 0.25),
+            ("kick_level", 1.0),
+            ("kick_pan", 0.0),
+            ("snare_tone_hz", 190.0),
+            ("snare_tone_ratio", 1.79),
+            ("snare_tone_decay_s", 0.075),
+            ("snare_tone_level", 0.42),
+            ("snare_noise_highpass_hz", 2050.0),
+            ("snare_noise_lowpass_hz", 13000.0),
+            ("snare_noise_decay_s", 0.075),
+            ("snare_noise_level", 1.0),
+            ("snare_attack_s", 0.0005),
+            ("snare_level", 0.93),
+            ("snare_pan", 0.0),
+            ("hihat_base_hz", 350.0),
+            ("hihat_highpass_hz", 7600.0),
+            ("hihat_lowpass_hz", 15800.0),
+            ("hihat_attack_s", 0.0003),
+            ("hihat_closed_decay_s", 0.028),
+            ("hihat_open_decay_s", 0.28),
+            ("hihat_level", 0.72),
+            ("hihat_pan", 0.16),
+            ("clap_highpass_hz", 1700.0),
+            ("clap_lowpass_hz", 6800.0),
+            ("clap_bursts", 4.0),
+            ("clap_burst_decay_s", 0.010),
+            ("clap_burst_spacing_s", 0.009),
+            ("clap_attack_s", 0.0004),
+            ("clap_decay_s", 0.20),
+            ("clap_level", 0.80),
+            ("clap_pan", 0.0),
+            ("tom_tune_hz", 112.0),
+            ("tom_glide_hz", 160.0),
+            ("tom_glide_s", 0.024),
+            ("tom_attack_s", 0.0004),
+            ("tom_decay_s", 0.22),
+            ("tom_level", 0.80),
+            ("tom_pan", -0.14),
+            ("rim_tone_hz", 1950.0),
+            ("rim_noise_highpass_hz", 1600.0),
+            ("rim_noise_lowpass_hz", 6900.0),
+            ("rim_decay_s", 0.038),
+            ("rim_attack_s", 0.0004),
+            ("rim_level", 0.78),
+            ("rim_pan", 0.24),
+            ("shaker_highpass_hz", 5800.0),
+            ("shaker_lowpass_hz", 14000.0),
+            ("shaker_attack_s", 0.006),
+            ("shaker_decay_s", 0.13),
+            ("shaker_level", 0.66),
+            ("shaker_pan", -0.28),
+            ("cowbell_freq_a_hz", 580.0),
+            ("cowbell_freq_b_hz", 900.0),
+            ("cowbell_highpass_hz", 560.0),
+            ("cowbell_lowpass_hz", 4700.0),
+            ("cowbell_attack_s", 0.0004),
+            ("cowbell_decay_s", 0.19),
+            ("cowbell_level", 0.64),
+            ("cowbell_pan", 0.34),
+            ("crash_base_hz", 320.0),
+            ("crash_highpass_hz", 5600.0),
+            ("crash_lowpass_hz", 16000.0),
+            ("crash_attack_s", 0.0004),
+            ("crash_decay_s", 1.45),
+            ("crash_level", 0.72),
+            ("crash_pan", -0.38),
+            ("ride_base_hz", 440.0),
+            ("ride_highpass_hz", 7600.0),
+            ("ride_lowpass_hz", 16200.0),
+            ("ride_attack_s", 0.0004),
+            ("ride_decay_s", 0.9),
+            ("ride_level", 0.60),
+            ("ride_pan", 0.42),
+            // 独立 808 低音（期 4）：tech-house 的反拍泵感底——48 Hz、0.75 s；
+            // drive 遵守 T-DRUM-12 纪律保持 0.0（drive 例外仅 drill 一例）。
+            ("bass808_tune_hz", 48.0),
+            ("bass808_glide_hz", 105.0),
+            ("bass808_glide_s", 0.04),
+            ("bass808_attack_s", 0.002),
+            ("bass808_decay_s", 0.75),
+            ("bass808_level", 0.92),
+            ("bass808_drive", 0.0),
+            ("bass808_pan", 0.0),
         ],
         _ => vec![
             ("kick_tune_hz", 50.0),
@@ -4223,6 +4316,9 @@ const FACTORY_SOURCES: [(&str, &str); 22] = [
     // T-FIX-2004838（返工 T-FIX-1454）：狂躁陷阱 Rage Trap，第 22 个出厂风格；
     // 电子合成鼓组（密镲滚奏 + 长尾 808，无外部采样）。
     ("rage", include_str!("../drum_styles/rage.json")),
+    // T-FIX-2004840（返工 T-FIX-1448）：科技浩室 Tech House，第 23 个出厂风格；
+    // 电子合成鼓组（四踩底 + 反拍 808 泵感，无外部采样）。
+    ("tech-house", include_str!("../drum_styles/tech-house.json")),
 ];
 
 /// 出厂风格 id 清单（顺序即 UI 列表顺序）。
@@ -5239,8 +5335,9 @@ mod tests {
             }
         }
         assert_eq!(
-            electronic, 16,
+            electronic, 17,
             "电子族出厂风格数（T-FIX-1450 加 melodic-techno，T-FIX-2002073 加 amapiano，T-FIX-2002037 加 pluggnb，T-FIX-1456 加 city-pop，第二批加 afro-house/kpop/guofeng-pop，T-FIX-2004838 加 rage）"
+            "电子族出厂风格数（T-FIX-2004840 加 tech-house，T-FIX-1450 加 melodic-techno，T-FIX-2002073 加 amapiano，T-FIX-2002037 加 pluggnb，T-FIX-1456 加 city-pop，第二批加 afro-house/kpop/guofeng-pop）"
         );
     }
 
@@ -5509,8 +5606,9 @@ mod tests {
             .collect();
         assert_eq!(
             electronic.len(),
-            16,
-            "电子族应为 16 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno，第三批加 rage）"
+            17,
+            "电子族应为 17 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno，第三批加 rage）"
+            "电子族应为 17 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno）"
         );
         let tables: Vec<Vec<(String, f32)>> = electronic
             .iter()
@@ -5561,8 +5659,9 @@ mod tests {
             .collect();
         assert_eq!(
             electronic.len(),
-            16,
-            "电子族应为 16 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno，第三批加 rage）"
+            17,
+            "电子族应为 17 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno，第三批加 rage）"
+            "电子族应为 17 个风格（含 afro-house/kpop/guofeng-pop/city-pop/pluggnb/amapiano/melodic-techno）"
         );
         let voices = [
             "kick", "snare", "hihat", "clap", "tom", "rim", "shaker", "cowbell", "crash", "ride",

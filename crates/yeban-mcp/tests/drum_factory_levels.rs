@@ -96,6 +96,8 @@ fn electronic_drum_factory_levels_render_below_minus_one_dbfs() {
         "kpop",
         "pluggnb",
         "amapiano",
+        // T-FIX-2004840（返工 T-FIX-1448）：tech-house 入列——电子合成鼓组，bus -6.0 dB。
+        "tech-house",
     ];
     for (index, style) in styles.iter().enumerate() {
         let project = scratch.join(&format!("{style}.yeban"));
