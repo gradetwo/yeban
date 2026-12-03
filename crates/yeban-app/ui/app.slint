@@ -1070,6 +1070,12 @@ export component MainWindow inherits Window {
     // ISS-MX4RFXFK-735470：无 AuxReturn 时"新建发送"也能一步完成（同批建辅助返回轨）。
     in-out property <bool> send-create-onestep: false;
     in-out property <string> send-create-reason: "";
+    // ⭐ T-FIX-2003388: 新建发送可选目的地的身份 / 名字清单（同索引集）+ 当前选择下标。
+    in-out property <[string]> send-aux-ids: [];
+    in-out property <[string]> send-aux-names: [];
+    in-out property <int> send-aux-index: 0;
+    in-out property <string> send-aux-selected-id: "";
+    in-out property <string> send-aux-project-id: "";
     in-out property <[string]> send-destination-names: [];
     in-out property <[string]> send-edge-ids: [];
     in-out property <[float]> send-gain-dbs: [];
@@ -1561,6 +1567,7 @@ export component MainWindow inherits Window {
     callback select-sidebar-category(int);
     callback select-sidebar-item(int);
     callback send-create();
+    callback send-aux-select(string);
     callback send-gain-drag(string, float);
     callback send-gain-grab(string, float);
     callback send-gain-release(string);
@@ -2889,6 +2896,9 @@ export component MainWindow inherits Window {
                 send-create-available: root.send-create-available;
                 send-create-onestep: root.send-create-onestep;
                 send-create-reason: root.send-create-reason;
+                send-aux-ids: root.send-aux-ids;
+                send-aux-names: root.send-aux-names;
+                send-aux-index: root.send-aux-index;
                 routing-count-label: root.routing-count-label;
                 routing-create-available: root.routing-create-available;
                 routing-master-label: root.routing-master-label;
@@ -2910,6 +2920,7 @@ export component MainWindow inherits Window {
                 send-gain-drag(edge-id, f) => { root.send-gain-drag(edge-id, f); }
                 send-gain-release(edge-id) => { root.send-gain-release(edge-id); }
                 send-create() => { root.send-create(); }
+                send-aux-select(destination) => { root.send-aux-select(destination); }
                 send-remove(edge-id) => { root.send-remove(edge-id); }
                 track-create-midi() => { root.track-create-midi(); }
                 track-create-audio() => { root.track-create-audio(); }

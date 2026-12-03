@@ -37,7 +37,7 @@ Insert mode places the effect directly in the track's insert chain: the whole tr
 
 Send mode takes a copy of the source signal to an aux return track, where the reverb lives; the return feeds the bus. Several tracks can share one return, and the send gain is "how much each track sends in". It suits a drum kit, a backing-vocal group, or a whole instrument group sharing one space. The cost is that the return's reverb is shared, so one track cannot ask for a different room.
 
-Yeban exposes both paths: a selected track can "install reverb", and the master bus can also "install reverb"; the send strip can "create send", whose destination is the first aux return in the project, with send gain from −60 to +12 dB. The device rack's "+ Aux Return" creates a return track. A send enters the return and then passes through the return's own insert chain — whatever is installed on the return processes everything sent into it.
+Yeban exposes both paths: a selected track can "install reverb", and the master bus can also "install reverb"; the send strip can "create send", whose destination can be chosen among the project's aux returns (defaulting to the first), with send gain from −60 to +12 dB. The device rack's "+ Aux Return" creates a return track. A send enters the return and then passes through the return's own insert chain — whatever is installed on the return processes everything sent into it.
 
 \section{The three space devices Yeban actually provides}
 

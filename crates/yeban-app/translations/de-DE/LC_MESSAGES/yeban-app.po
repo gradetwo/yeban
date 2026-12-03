@@ -475,6 +475,9 @@ msgstr "Send → {} löschen"
 msgid "新建发送"
 msgstr "Neuer Send"
 
+msgid "发送目的地"
+msgstr "Sendungsziel"
+
 msgid "动态、侧链与瞬态控制"
 msgstr "Dynamik-, Sidechain- & Transient-Steuerung"
 

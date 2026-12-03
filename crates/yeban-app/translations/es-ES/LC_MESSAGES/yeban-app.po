@@ -475,6 +475,9 @@ msgstr "Eliminar envío → {}"
 msgid "新建发送"
 msgstr "Nuevo envío"
 
+msgid "发送目的地"
+msgstr "Destino del envío"
+
 msgid "动态、侧链与瞬态控制"
 msgstr "Control de dinámica, sidechain y transitorios"
 

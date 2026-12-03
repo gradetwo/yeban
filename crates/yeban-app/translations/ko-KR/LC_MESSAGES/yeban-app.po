@@ -475,6 +475,9 @@ msgstr "센드 → {} 삭제"
 msgid "新建发送"
 msgstr "새 센드"
 
+msgid "发送目的地"
+msgstr "송신 대상"
+
 msgid "动态、侧链与瞬态控制"
 msgstr "다이내믹, 사이드체인 및 트랜션트 컨트롤"
 

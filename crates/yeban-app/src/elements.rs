@@ -2870,6 +2870,18 @@ impl ElementRegistry {
             "新建发送",
             false,
         );
+        // UI-TEST-001：活下坞和兼容设备架共用发送目的地控件。
+        let dest_label = view.send_aux_names.first().map_or_else(
+            || "发送目的地（无辅助返回轨）".to_owned(),
+            |name| format!("发送目的地: {name}"),
+        );
+        registry.add(
+            "send-destination-picker",
+            ElementKind::Button,
+            "console/send_destination_picker.slint",
+            &dest_label,
+            false,
+        );
         // `send-create-reason` 在**可用**时文本是空串（`.slint` 里 `visible: false`）；
         // 注册表要求每条都有非空无障碍名 ⇒ 可用时登记一句"可用"的说明，⛔ 不登记空串。
         let reason_label = if view.send_create_reason.is_empty() {

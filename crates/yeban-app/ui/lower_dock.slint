@@ -1,4 +1,9 @@
+<<<<<<< ours
 import { DeviceParamView, Theme, TrackData, PianoStepRow, Tokens, TooltipBubble, UiText, UiMonoText } from "tokens.slint";
+=======
+import { SendDestinationPicker } from "console/send_destination_picker.slint";
+import { Theme, TrackData, PianoStepRow, Tokens, TooltipBubble, UiText, UiMonoText } from "tokens.slint";
+>>>>>>> theirs
 import { PianoRoll } from "console/piano_roll.slint";
 import { AssetPoolPanel } from "console/asset_pool_panel.slint";
 import { HFader } from "controls/fader.slint";
@@ -68,6 +73,10 @@ export component UnifiedLowerDock inherits Rectangle {
     // 辅助返回轨建出来再连边（"一步建轨可达"）。文案与可用态都由这两个属性驱动。
     in property <bool> send-create-onestep: false;
     in property <string> send-create-reason: "";
+    // ⭐ T-FIX-2003388: 新建发送目的地选择器（身份 / 名字平行数组 + 当前下标）。
+    in property <[string]> send-aux-ids: [];
+    in property <[string]> send-aux-names: [];
+    in property <int> send-aux-index: 0;
     in property <string> routing-count-label: "";
     in property <bool> routing-create-available: false;
     in property <string> routing-master-label: "";
@@ -100,6 +109,11 @@ export component UnifiedLowerDock inherits Rectangle {
     callback send-gain-drag(string, float);
     callback send-gain-release(string);
     callback send-create();
+    callback send-aux-select(string);
+    /// 当前目的地显示名（下标越界 ⇒ 第一条 / 空串；T-FIX-2003388）。
+    // ⭐ T-FIX-2003388：循环切换目的地——纯界面态，只改下标；宿主按权威身份寻址。
+    // 逻辑内联进下方选择器的 accessible-action-default / TouchArea.clicked（逐字同一落点），
+    // ⛔ 不用 callback：本仓 Slint 版本不接受 `callback x => {}` 声明即实现语法。
     callback send-remove(string);
     callback track-create-midi();
     callback track-create-audio();
@@ -765,43 +779,32 @@ export component UnifiedLowerDock inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
 
-                // ------------------------------------------------------------ 发送与轨路由（T-FIX-1116）
-                //
-                // 旧发送条（`ui/console/device_rack.slint` 的 `send-strip`）的**逐位移植**：
-                // 那块面板只活在 `if false` 的 ConsoleTabs 里，永不进活控件树（根因）。
-                // 活机架是这里（devices/stacked 页），移植后：
-                //   · 内部相对几何 / 文案 / 回调 / accessible-id 与旧条带逐位相同；
-                //   · 面板宽固定 380，是 devices 页的**第一个**子项 ⇒ 设备卡再多也挤不走它；
-                //   · 高度由布局拉伸（常规约 270px，最大化 = 窗口高），`clip: true` 仍按旧条带裁剪
-                //     （n≥4 发送时与旧机架同款裁剪，不是回归）；
-                //   · 投影与宿主接线**零改动**：`apply_view` 的 `set_send_*` 与
-                //     `wire_send_strip` / `wire_track_strip` 本来就是活的。
-                // device_rack.slint 的旧条带保留（死代码，判据与注册表仍引用它），⛔ 不删。
-                dock_send_panel := Rectangle {
-                // T-FIX-1116：380 宽下面板内几何常量 —— 逐位等于 device_rack.slint
-                // 里 `first-side-width = 380` 时的算式值（`#159`/`#184`/`#185` 原值）；
-                // 面板宽固定 380 ⇒ 写成常量，⛔ 不在下坞里复刻那套随宽收窄的算式。
-                property <length> routing-button-width: 88px;
-                property <length> send-label-width: 220px;
-                property <length> send-count-x: 240px;
-                property <length> send-count-width: 128px;
-                property <length> send-create-y: 82px + 40px * root.send-destination-names.length
-                    + (root.send-destination-names.length == 0 ? 22px : 0px);
-                    // ⭐ `#184`：默认 380；窄面板让位（与 EQ 低架面板同一列、同一可见性）。
+                // 发送、轨路由与目的地控件共享同一块面板。发送过多时可滚到创建按钮。
+                dock_send_panel := Flickable {
+                    property <length> routing-button-width: 88px;
+                    property <length> send-label-width: 220px;
+                    property <length> send-count-x: 240px;
+                    property <length> send-count-width: 128px;
+                    property <length> send-create-y: 82px + 40px * root.send-destination-names.length
+                        + (root.send-destination-names.length == 0 ? 22px : 0px);
+
                     width: 380px;
-                    // ⭐ `#185`：空态时这一块也要多 22px —— 按钮下移 22px（`send-create-y`）后，
-                    // 逐字原因那一行 (`send-create-y + 26`) 仍必须留在裁剪区里（`clip: true`）。
-                    // 有发送时逐位等于 `#159` 的 `126px + 40px × n`（⛔ 一格不动）。
-                    // 高度不再写死：纵向由 devices 页布局拉伸（常规约 270px，最大化 = 窗口高）；
-                    // 内部相对几何与旧条带逐位相同，`clip: true` 仍按旧条带裁剪。
-                    background: Tokens.panel-brush;
-                    border-radius: Tokens.radius-md;
-                    border-width: Tokens.texture-physical ? 0px : 1px;
-                    border-color: Tokens.line;
-                    clip: true;
+                    content-width: self.width;
+                    content-height: max(self.height, self.send-create-y + 40px);
+                    interactive: self.content-height > self.height;
                     accessible-role: region;
                     accessible-id: "send-strip";
                     accessible-label: @tr("发送与轨路由");
+
+                    Rectangle {
+                        y: -dock_send_panel.content-y;
+                        width: dock_send_panel.width;
+                        height: dock_send_panel.height;
+                        background: Tokens.panel-brush;
+                        border-radius: Tokens.radius-md;
+                        border-width: Tokens.texture-physical ? 0px : 1px;
+                        border-color: Tokens.line;
+                    }
 
                     // ------------------------------------------------------------ 轨 / 路由段（⭐ `#160`）
                     //
@@ -1199,9 +1202,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         }
                     }
 
-                    // ⭐ 新建发送：**一条**按钮 —— 目的地由宿主取身份序第一条 `AuxReturn` 轨，
-                    // 新边身份由宿主用 `EntityId::new()` 分配，⛔ 本文件不拼任何身份。
-                    // 没有 aux 轨时 `enabled: false` ＋ 下方逐字原因（⛔ 不静默）。
+                    // 发送边指向所选返回轨。缺少返回轨时按钮可以同一步建轨并连线。
                     Rectangle {
                         x: Tokens.space-4;
                         // ⭐ `#185`：有发送时 `82 + 40n`（`#159` 原式），空态再下移 22px。
@@ -1216,8 +1217,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         accessible-id: "send-create-button";
                         accessible-label: @tr("新建发送");
                         // `[UI-A11Y-003]` §7.3：无障碍动作与下面 `TouchArea.clicked` **逐字同一落点**。
-                        // 不可用时由 `TouchArea.enabled` 拦住指针；无障碍动作与点击落到**同一个**
-                        // `root.send-create()` —— 宿主对"没有 aux 轨"有自己的拒绝与逐字原因（⑤）。
+                        // 宿主再次校验当前目的地与重复边。
                         accessible-action-default => { root.send-create(); }
 
                         UiText {
@@ -1240,6 +1240,17 @@ export component UnifiedLowerDock inherits Rectangle {
                                 root.send-create();
                             }
                         }
+                    }
+
+                    SendDestinationPicker {
+                        x: Tokens.space-4 + 168px;
+                        y: parent.send-create-y;
+                        width: min(160px, max(0px, parent.width - self.x - Tokens.space-4));
+                        height: 22px;
+                        option-ids: root.send-aux-ids;
+                        option-names: root.send-aux-names;
+                        selected-index: root.send-aux-index;
+                        select(destination) => { root.send-aux-select(destination); }
                     }
 
                     // 不可用时的**逐字**原因（可用时 `visible: false`，文本是空串）。

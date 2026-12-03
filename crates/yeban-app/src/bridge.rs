@@ -2038,13 +2038,15 @@ pub struct DeviceEqView {
 
 /// 发送条里的一行 —— **展示轨**上的一条 `RoutingKind::SendToAux` 边。
 ///
-/// ⭐ 任务单 `#159`：这是发送在界面上的**唯一**数据形态。四个字段全部来自
+/// ⭐ 任务单 `#159`：这是发送在界面上的数据形态。边、目的地身份和增益来自
 /// `RoutingGraph::edges`（边身份 / 目的地 / `gain_db`）；目的地名字只来自
 /// `YebanProjectV1::tracks`，⛔ 界面层不持有第二份发送列表，也⛔ 不编造目的地。
 #[derive(Debug, Clone, PartialEq)]
 pub struct SendRowView {
     /// 路由边身份规范文本（`RoutingEdge::id`，26 字符 ULID）—— 三个手势的寻址单位。
     pub edge_id: String,
+    /// 目的地音轨身份。
+    destination_id: EntityId,
     /// 目的地音轨显示名（`RoutingEdge::destination_node` 指向的 `TrackV3::name`）。
     pub destination_name: String,
     /// 边增益（`RoutingEdge::gain_db`；`None` = 单位增益）。
@@ -2294,6 +2296,60 @@ pub fn send_aux_target(project: &YebanProjectV1) -> Option<&TrackV3> {
         .find(|track| track.kind == TrackKind::AuxReturn)
 }
 
+/// "新建发送"可选目的地的**权威清单**（T-FIX-2003388）：全部 `TrackKind::AuxReturn` 轨，
+/// 按 `BTreeMap` 身份序（`EntityId` 键序，跨进程确定）。
+///
+/// 返回 `(轨道身份, 显示名)`；界面据此列出全部返回轨供选择，
+/// ⛔ 不按显示名去重（重名返回轨仍各占一条，靠身份区分）。
+#[must_use]
+pub fn send_aux_candidates(project: &YebanProjectV1) -> Vec<(EntityId, String)> {
+    project
+        .tracks
+        .values()
+        .filter(|track| track.kind == TrackKind::AuxReturn)
+        .map(|track| (track.id, track.name.clone()))
+        .collect()
+}
+
+/// 按**身份**选一条 `AuxReturn` 作为发送目的地（T-FIX-2003388）。
+///
+/// `dest_id` 是 [`EntityId::to_canonical_string`] 的 26 字符规范文本；⛔ 不用界面下标、
+/// ⛔ 不按显示名猜。解析失败 / 不是 `AuxReturn` 轨 / 不在场 ⇒ `None`（调用方据此拒绝）。
+/// `dest_id` 为空串时回落到 [`send_aux_target`]（第一条），保持"单 aux / 缺省"路径不变。
+#[must_use]
+pub fn send_aux_target_by_id<'a>(
+    project: &'a YebanProjectV1,
+    dest_id: &str,
+) -> Option<&'a TrackV3> {
+    if dest_id.is_empty() {
+        return send_aux_target(project);
+    }
+    let id = dest_id.parse::<EntityId>().ok()?;
+    project
+        .tracks
+        .get(&id)
+        .filter(|track| track.kind == TrackKind::AuxReturn)
+}
+
+/// 所选返回轨已经移除、身份无效，或已不再是辅助返回轨。
+pub const SEND_CREATE_INVALID_AUX_REASON: &str = "所选发送目的地已不可用，请重新选择辅助返回轨";
+
+fn send_aux_missing_reason(dest_id: &str) -> &'static str {
+    if dest_id.is_empty() {
+        SEND_CREATE_NO_AUX_REASON
+    } else {
+        SEND_CREATE_INVALID_AUX_REASON
+    }
+}
+
+fn send_exists(project: &YebanProjectV1, source: EntityId, destination: EntityId) -> bool {
+    project.routing_graph.edges.values().any(|edge| {
+        edge.kind == RoutingKind::SendToAux
+            && edge.source_node == source
+            && edge.destination_node == destination
+    })
+}
+
 /// 发送条 + "新建发送"可用性的投影本体（[`ViewState`] 与宿主提交路径**共用**这一份口径）。
 ///
 /// 返回 `(发送行, 能否新建, 不能新建时的逐字原因)`。发送行来自展示轨的
@@ -2312,6 +2368,7 @@ fn send_strip_projection(
         .values()
         .filter(|edge| edge.kind == RoutingKind::SendToAux && edge.source_node == track.id)
         .map(|edge| SendRowView {
+            destination_id: edge.destination_node,
             edge_id: edge.id.to_canonical_string(),
             destination_name: project.tracks.get(&edge.destination_node).map_or_else(
                 || format!("未知节点 {}", edge.destination_node.to_canonical_string()),
@@ -2354,18 +2411,23 @@ pub fn send_create_availability_on(
     project: &YebanProjectV1,
     track: Option<&TrackV3>,
 ) -> (bool, String) {
+    send_create_availability_for(project, track, "")
+}
+
+/// 按所选返回轨的身份判断发送能否建立。空身份保留默认目的地。
+#[must_use]
+pub fn send_create_availability_for(
+    project: &YebanProjectV1,
+    track: Option<&TrackV3>,
+    dest_id: &str,
+) -> (bool, String) {
     let Some(track) = track else {
         return (false, SEND_CREATE_NO_TRACK_REASON.to_owned());
     };
-    let Some(aux) = send_aux_target(project) else {
-        return (false, SEND_CREATE_NO_AUX_REASON.to_owned());
+    let Some(aux) = send_aux_target_by_id(project, dest_id) else {
+        return (false, send_aux_missing_reason(dest_id).to_owned());
     };
-    let duplicated = project.routing_graph.edges.values().any(|edge| {
-        edge.kind == RoutingKind::SendToAux
-            && edge.source_node == track.id
-            && edge.destination_node == aux.id
-    });
-    if duplicated {
+    if send_exists(project, track.id, aux.id) {
         return (false, SEND_CREATE_DUPLICATE_REASON.to_owned());
     }
     (true, String::new())
@@ -2803,19 +2865,27 @@ fn track_create_plan(
 /// 工程没有主总线（建不出辅助返回轨）⇒ [`TRACK_CREATE_NO_MASTER_REASON`]（建轨那条
 /// 口径原样透传，⛔ 不另写一句）。
 pub fn send_create_ops(project: &YebanProjectV1, track: &TrackV3) -> Result<Vec<Op>, String> {
+    send_create_ops_for(project, track, "")
+}
+
+/// 为选中的辅助返回轨建立发送边。空身份使用默认目的地，没有返回轨时可同时建轨。
+///
+/// # Errors
+/// 已存在同源同目的地的发送、指定目的地无效或无法自动建轨时拒绝。
+pub fn send_create_ops_for(
+    project: &YebanProjectV1,
+    track: &TrackV3,
+    dest_id: &str,
+) -> Result<Vec<Op>, String> {
     let mut ops = Vec::new();
-    let destination = match send_aux_target(project) {
+    let destination = match send_aux_target_by_id(project, dest_id) {
         Some(aux) => {
-            let duplicated = project.routing_graph.edges.values().any(|edge| {
-                edge.kind == RoutingKind::SendToAux
-                    && edge.source_node == track.id
-                    && edge.destination_node == aux.id
-            });
-            if duplicated {
+            if send_exists(project, track.id, aux.id) {
                 return Err(SEND_CREATE_DUPLICATE_REASON.to_owned());
             }
             aux.id
         }
+        None if !dest_id.is_empty() => return Err(send_aux_missing_reason(dest_id).to_owned()),
         None => {
             let (id, plan) = track_create_plan(project, NewTrackKind::AuxReturn)
                 .map_err(|reason| reason.to_owned())?;
@@ -5581,6 +5651,13 @@ pub struct ViewState {
     ///
     /// 空 ⇒ 界面显示空态（`macro-empty-state`），⛔ 不是一片空白，也⛔ 不是编造的宏。
     pub macros: Vec<MacroRowView>,
+    /// 全部 `AuxReturn` 轨的规范身份文本（T-FIX-2003388，`BTreeMap` 身份序）——
+    /// "新建发送"目的地选择器的身份清单，按轨道身份排序。
+    pub send_aux_ids: Vec<String>,
+    /// 全部 `AuxReturn` 轨的显示名（与 [`Self::send_aux_ids`] 同索引集，重名各占一条）。
+    pub send_aux_names: Vec<String>,
+    /// 所选轨的每个目的地对应的不可用原因，空串表示允许创建。
+    pub send_aux_reasons: Vec<&'static str>,
     /// "新建发送"此刻能不能用：展示轨存在**且**工程里有一条 `TrackKind::AuxReturn` 轨
     /// **且**展示轨到那条 aux 还没有同源同目的地的 `SendToAux` 边。
     ///
@@ -5993,9 +6070,26 @@ impl ViewState {
         // "源 → 目的地"没有重复的 `SendToAux` 边）。
         let (sends, send_create_available, send_create_reason) =
             send_strip_projection(project, display);
-        // 一步建轨可达（ISS-MX4RFXFK-735470）：只有"没有 AuxReturn"这一条缺口能被同批补齐；
-        // 其余不可用形态（没有展示轨 / 已有重复边）仍只走既有禁用 + 逐字原因。
-        let send_create_onestep = display.is_some() && send_aux_target(project).is_none();
+        let aux_candidates = send_aux_candidates(project);
+        let sending_to: BTreeSet<_> = sends.iter().map(|send| send.destination_id).collect();
+        let send_aux_reasons = aux_candidates
+            .iter()
+            .map(|(id, _)| {
+                if display.is_none() {
+                    SEND_CREATE_NO_TRACK_REASON
+                } else if sending_to.contains(id) {
+                    SEND_CREATE_DUPLICATE_REASON
+                } else {
+                    ""
+                }
+            })
+            .collect();
+        let (send_aux_ids, send_aux_names): (Vec<_>, Vec<_>) = aux_candidates
+            .into_iter()
+            .map(|(id, name)| (id.to_canonical_string(), name))
+            .unzip();
+        // 无返回轨时，当前主线允许同一次提交建轨并连线。
+        let send_create_onestep = display.is_some() && send_aux_ids.is_empty();
 
         // 宏面板：与设备机架 / 发送条**同一条**展示轨（`display`）。条目就是
         // `TrackV3::macros` 的身份序下标 ⇒ 宿主提交的 `macro_index` 与这里同源。
@@ -6142,6 +6236,9 @@ impl ViewState {
             sample_library_root,
             sends,
             macros,
+            send_aux_ids,
+            send_aux_names,
+            send_aux_reasons,
             send_create_available,
             send_create_reason,
             send_create_onestep,

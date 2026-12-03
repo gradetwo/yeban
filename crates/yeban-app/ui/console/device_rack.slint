@@ -1,3 +1,4 @@
+import { SendDestinationPicker } from "send_destination_picker.slint";
 // 夜半 (Yeban) — 设备效果链与 4 段 EQ (底部控制台 Tab 3)
 //
 // 规范来源 (Normative):
@@ -250,6 +251,10 @@ export component DeviceRack inherits Rectangle {
     in property <float> send-gain-min-db: 0.0;
     /// 发送增益值域上界 (dB) —— 同上。
     in property <float> send-gain-max-db: 0.0;
+    // ⭐ T-FIX-2003388: 新建发送目的地选择器（身份 / 名字平行数组 + 当前下标）。
+    in property <[string]> send-aux-ids: [];
+    in property <[string]> send-aux-names: [];
+    in property <int> send-aux-index: 0;
     /// "新建发送"此刻能不能用（工程里得有 `AuxReturn` 轨 ＋ 一条展示轨）。
     in property <bool> send-create-available: false;
     /// 不能新建时**逐字**写出的原因（可用时是空串）—— ⛔ 不静默禁用。
@@ -324,6 +329,11 @@ export component DeviceRack inherits Rectangle {
     callback send-gain-release(string);
     /// 新建发送（目的地 / 新边身份都由宿主从权威工程求）。
     callback send-create();
+    callback send-aux-select(string);
+    /// 当前目的地显示名（下标越界 ⇒ 第一条 / 空串，⛔ 不让界面下标炸掉渲染）。
+    // ⭐ T-FIX-2003388：循环切换目的地——纯界面态，只改下标；宿主按权威身份寻址。
+    // 逻辑内联进下方选择器的 accessible-action-default / TouchArea.clicked（逐字同一落点），
+    // ⛔ 不用 callback：本仓 Slint 版本不接受 `callback x => {}` 声明即实现语法。
     /// 删除某一条发送（参数 = 路由边身份，⛔ 不是行下标）。
     callback send-remove(string);
     /// 新建 MIDI 轨（轨身份 / 名称 / 路由边全部由宿主从权威工程求）。
@@ -1194,8 +1204,7 @@ export component DeviceRack inherits Rectangle {
             }
         }
 
-        // ⭐ 新建发送：**一条**按钮 —— 目的地由宿主取身份序第一条 `AuxReturn` 轨，
-        // 新边身份由宿主用 `EntityId::new()` 分配，⛔ 本文件不拼任何身份。
+        // 新建发送按所选辅助返回轨的身份建立边。
         // 没有 aux 轨时 `enabled: false` ＋ 下方逐字原因（⛔ 不静默）。
         Rectangle {
             x: Tokens.space-4;
@@ -1235,6 +1244,17 @@ export component DeviceRack inherits Rectangle {
                     root.send-create();
                 }
             }
+        }
+
+        SendDestinationPicker {
+            x: Tokens.space-4 + 168px;
+            y: root.send-create-y;
+            width: min(160px, max(0px, parent.width - self.x - Tokens.space-4));
+            height: 22px;
+            option-ids: root.send-aux-ids;
+            option-names: root.send-aux-names;
+            selected-index: root.send-aux-index;
+            select(destination) => { root.send-aux-select(destination); }
         }
 
         // 不可用时的**逐字**原因（可用时 `visible: false`，文本是空串）。

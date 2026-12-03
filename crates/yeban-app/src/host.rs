@@ -1034,9 +1034,10 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     });
     ui.set_send_gain_min_db(view.send_gain_min_db());
     ui.set_send_gain_max_db(view.send_gain_max_db());
-    ui.set_send_create_available(view.send_create_available);
+    let (available, reason) = apply_send_destination(ui, view);
+    ui.set_send_create_available(available);
     ui.set_send_create_onestep(view.send_create_onestep);
-    ui.set_send_create_reason(view.send_create_reason.clone().into());
+    ui.set_send_create_reason(reason.into());
     // ⭐ 宏面板：`ViewState::macros` 是**唯一**事实源。三个平行数组同索引集
     // （名字 / 位置 0.0..=1.0 / 位置文本）；下标就是模型 `macro_index`。
     write_strings_if_changed(ui.get_macro_names(), &view.macro_names(), |model| {
@@ -1233,6 +1234,48 @@ pub fn apply_current_scene(ui: &MainWindow, current: Option<&CurrentScene>) {
     if current.is_none() {
         ui.set_scene_launch_status("".into());
     }
+}
+
+fn apply_send_destination<'a>(ui: &MainWindow, view: &'a ViewState) -> (bool, &'a str) {
+    if ui.get_send_aux_project_id().as_str() != view.project_id {
+        ui.set_send_aux_project_id(view.project_id.as_str().into());
+        ui.set_send_aux_selected_id(SharedString::default());
+    }
+    write_strings_if_changed(ui.get_send_aux_ids(), &view.send_aux_ids, |model| {
+        ui.set_send_aux_ids(model);
+    });
+    write_strings_if_changed(ui.get_send_aux_names(), &view.send_aux_names, |model| {
+        ui.set_send_aux_names(model);
+    });
+
+    let mut selected = ui.get_send_aux_selected_id();
+    if selected.is_empty()
+        && let Some(first) = view.send_aux_ids.first()
+    {
+        selected = first.as_str().into();
+        ui.set_send_aux_selected_id(selected.clone());
+    }
+    let index = if selected.is_empty() {
+        None
+    } else {
+        view.send_aux_ids
+            .iter()
+            .position(|id| id == selected.as_str())
+    };
+    let (index, available, reason) = match index {
+        Some(index) => {
+            let reason = view.send_aux_reasons[index];
+            (index as i32, reason.is_empty(), reason)
+        }
+        None if selected.is_empty() => (
+            0,
+            view.send_create_available,
+            view.send_create_reason.as_str(),
+        ),
+        None => (-1, false, crate::bridge::SEND_CREATE_INVALID_AUX_REASON),
+    };
+    ui.set_send_aux_index(index);
+    (available, reason)
 }
 
 /// ⭐ G-E1 / G-E2：EQ 频响曲线及读数文本的注入 helper（不计入 `apply_view` 内部的 `ui.set_*` 预算行数）。
@@ -7873,17 +7916,13 @@ fn db_from_fraction(fraction: f32, min_db: f32, max_db: f32) -> f32 {
 /// （[`crate::bridge::send_gain_target`]），因此 `Op` 携带的 `old_gain_db` 永远是
 /// **当前**值（陈旧会被模型的逐位比对拒掉）；行下标只用于拖动期的视觉预览。
 ///
-/// “新建发送”的设备身份与目的地都在提交前从权威工程重求：
-/// 源 = [`crate::bridge::send_strip_track`]（与上方设备链**同一条**轨），
-/// 目的地 = [`crate::bridge::send_aux_target`]（身份序第一条 `AuxReturn` 轨）。
-/// 可用性（含**防重复**：同源同目的地的 `SendToAux` 已存在 ⇒ 拒绝）来自
-/// [`crate::bridge::send_create_availability`] —— 与投影**同一份**判定。
+/// 新建发送取设备架正在展示的源轨，并在当前工程里校验所选辅助返回轨的身份。
+/// 同源同目的地已有一条发送时拒绝。未选择目的地且没有返回轨时支持一步建轨与连线。
 /// 新边的 `id` 由项目既有的身份分配器 [`yeban_model::EntityId::new`] 生成
 /// （⛔ 不硬编码、⛔ 不复用已有边身份）。
 ///
 /// ## 它**不**做什么
 ///
-/// ⛔ 不建轨（那是 [`wire_track_strip`] 的 `+ MIDI / + 音频 / + 辅助返回`）；
 /// ⛔ 不碰引擎（发送在实时侧的可听性由 `yeban-engine` 自己文档化 —— 见交付报告的
 /// "能验与不能验"）。
 pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
@@ -8023,6 +8062,33 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         }
     });
 
+    ui.on_send_aux_select({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |destination: SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                report_rejected_with_reason(&ui, "发送目的地", "此刻没有活跃工程");
+                return;
+            };
+            if destination.is_empty()
+                || crate::bridge::send_aux_target_by_id(&project, &destination).is_none()
+            {
+                report_rejected_with_reason(
+                    &ui,
+                    "发送目的地",
+                    crate::bridge::SEND_CREATE_INVALID_AUX_REASON,
+                );
+                refresh_undo_window(&ui, &port, true);
+                return;
+            }
+            ui.set_send_aux_selected_id(destination);
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
     // ---------------------------------------------------------------- ② 新建发送
     ui.on_send_create({
         let weak = weak.clone();
@@ -8036,21 +8102,25 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
                 report_rejected_with_reason(&ui, "新建发送", "此刻没有活跃工程");
                 return;
             };
-            // ⭐ 任务单 `#160`：可用性（含**防重复**）与投影**同一份**口径
-            // （`bridge::send_create_availability_on`）。⛔ 不在这里写第二份判定。
             // ⭐ `#192`：主语 = 选中轨 or 兜底（与发送条 / 设备架同一条）。
             let Some(track) = display_track(&ui, &project) else {
-                report_rejected_with_reason(&ui, "新建发送", "没有可显示的音轨");
+                report_rejected_with_reason(
+                    &ui,
+                    "新建发送",
+                    crate::bridge::SEND_CREATE_NO_TRACK_REASON,
+                );
                 return;
             };
-            // ⭐ ISS-MX4RFXFK-735470：**提交**这一跳交给桥的 `send_create_ops` ——
-            // 没有 AuxReturn 时它会在**同一批 Op** 里先建一条（一步建轨可达），
-            // 已有重复边 / 没有主总线则按既有逐字 reason 拒绝。
-            // ⛔ 投影判据（`send_create_availability_on`）仍原样挂在 UI 上，这里不再自算一遍。
-            let ops = match crate::bridge::send_create_ops(&project, track) {
+            let destination = ui.get_send_aux_selected_id();
+            let ops = match crate::bridge::send_create_ops_for(&project, track, &destination) {
                 Ok(ops) => ops,
                 Err(reason) => {
                     report_rejected_with_reason(&ui, "新建发送", &reason);
+                    if reason == crate::bridge::SEND_CREATE_INVALID_AUX_REASON
+                        && crate::bridge::send_aux_target(&project).is_none()
+                    {
+                        ui.set_send_aux_selected_id(SharedString::default());
+                    }
                     refresh_undo_window(&ui, &port, true);
                     return;
                 }

@@ -1,0 +1,77 @@
+import { Tokens, UiText } from "../tokens.slint";
+
+// ARCH-UI-004 / UI-TEST-001: pointer, keyboard and accessibility share one selection action.
+export component SendDestinationPicker inherits Rectangle {
+    in property <[string]> option-ids;
+    in property <[string]> option-names;
+    in property <int> selected-index;
+    callback select(string);
+
+    property <bool> can-change: root.option-names.length > 1
+        || (root.option-names.length == 1 && root.selected-index < 0);
+    property <string> current-name: root.selected-index >= 0
+        && root.selected-index < root.option-names.length
+        ? root.option-names[root.selected-index] : "";
+    property <string> position-label: root.selected-index < 0 ? "–/\{root.option-names.length}"
+        : "\{root.selected-index + 1}/\{root.option-names.length}";
+    function select-next() {
+        if (root.can-change) {
+            root.select(root.option-ids[Math.mod(root.selected-index + 1, root.option-names.length)]);
+        }
+    }
+
+    visible: root.option-names.length > 0;
+    background: Tokens.bg-lane2;
+    border-radius: Tokens.radius-sm;
+    border-width: 1px;
+    border-color: picker-focus.has-focus ? Tokens.gold : Tokens.line;
+    accessible-role: button;
+    accessible-id: "send-destination-picker";
+    accessible-label: root.current-name == "" ? @tr("发送目的地")
+        : @tr("发送目的地") + ": " + root.current-name;
+    accessible-value: root.can-change ? root.position-label : "";
+    accessible-action-default => { root.select-next(); }
+
+    picker-focus := FocusScope {
+        enabled: root.can-change;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == Key.Space) {
+                root.select-next();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+
+    UiText {
+        x: 6px;
+        width: parent.width - self.x - (root.can-change ? 54px : 6px);
+        height: parent.height;
+        text: root.current-name == "" ? @tr("发送目的地") : root.current-name;
+        color: Tokens.skin-text-body;
+        font-size: Tokens.font-size-xs;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    UiText {
+        x: parent.width - 53px;
+        width: 48px;
+        height: parent.height;
+        visible: root.can-change;
+        text: root.position-label + " ↻";
+        color: Tokens.skin-text-body;
+        font-size: Tokens.font-size-xs;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        enabled: root.can-change;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            picker-focus.focus();
+            root.select-next();
+        }
+    }
+}
