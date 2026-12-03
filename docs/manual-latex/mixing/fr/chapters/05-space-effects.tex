@@ -1,0 +1,238 @@
+\chapter{Effets de l'espace}
+\label{chap:space-effects}
+
+\classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{Traduction: La musique est l'harmonie du ciel et de la terre; le rituel est l'ordre du ciel et de la terre. Note : réverbération et retard placent un son dans un espace, et donnent à cet espace un ordre.}
+
+Un effet d'espace répond à la question « dans quel espace se trouve ce son ? » : la réverbération ajoute à un son la queue d'une pièce, d'une plaque, d'une salle ou d'un ressort, et le délai ajoute des échos que l'on peut compter. Les deux peuvent vivre dans la chaîne d'insertion d'une piste ou comme un espace partagé en envoi et retour auxiliaire. Pour l'instant, Yeban ne permet de charger en un clic que la réverbération Freeverb ; la réverbération à convolution et le délai ping-pong ont des contrats de paramètres complets, mais l'interface ne propose pas d'entrée d'installation manuelle. Ce chapitre est écrit selon le principe « théorie + état actuel de Yeban » : il ne présente pas les paramètres du contrat comme des boutons qui existent déjà.
+
+\section{Quatre lectures de la réverbération}
+
+La réverbération n'est pas une queue qui devrait être « aussi longue que possible » : elle est formée de trois temps superposés — les premières réflexions (early reflections) qui suivent le son direct, la queue diffuse et dense qui vient ensuite (late reverberation), et l'amortissement, dans lequel les hautes fréquences meurent avant les basses. Le pré-délai (pre-delay) repousse l'ensemble du signal humide pour que le son direct s'installe d'abord ; le temps de déclin détermine la longueur de la queue ; l'amortissement détermine son obscurité ; le rapport humide/sec détermine la part de la source et celle de l'espace.
+
+Ces quatre lectures sont liées : un pré-délai trop long détache la queue de la source ; un déclin trop long brouille les passages denses ; un amortissement trop faible rend la queue brillante comme du métal ; un signal humide trop fort repousse la source derrière le mur. Régler un effet d'espace, ce n'est pas tourner les quatre boutons au maximum : c'est d'abord décider « quelle taille d'espace », puis « à quelle distance de l'auditeur se trouve la source ».
+
+\section{Insertion et envoi}
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=5mm]
+  \node[draw, rounded corners, minimum width=17mm, minimum height=7mm] (src) {source};
+  \node[draw, rounded corners, right=of src, minimum width=34mm, minimum height=7mm] (ins) {EQ → Reverb → Conv → Delay};
+  \node[draw, rounded corners, right=of ins, minimum width=13mm, minimum height=7mm] (bus) {bus};
+  \draw[->] (src) -- (ins);
+  \draw[->] (ins) -- (bus);
+  \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {source};
+  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {send gain};
+  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Aux return\\Reverb};
+  \node[draw, rounded corners, right=of aux, minimum width=13mm, minimum height=7mm] (bus2) {bus};
+  \draw[->] (src2) -- (send);
+  \draw[->] (send) -- (aux);
+  \draw[->] (aux) -- (bus2);
+  \path (src2.south) ++(0,-5mm) coordinate (d1);
+  \path (bus2.south) ++(0,-5mm) coordinate (d2);
+  \draw[->, dashed] (src2.south) -- (d1) -- node[below] {dry} (d2) -- (bus2.south);
+\end{tikzpicture}
+\end{center}
+
+L'insertion place l'effet directement dans la chaîne d'insertion de la piste : toute la piste passe par lui, et le rapport humide/sec est déterminé par le paramètre wet de l'effet lui-même. Elle convient à « cette piste a besoin de cet espace », par exemple une voix, une caisse claire ou une guitare ; son inconvénient est que chaque piste occupe sa propre réverbération, et comme l'effet est dans la chaîne d'insertion de la piste, toute modification ultérieure du gain de la piste modifie aussi le signal humide.
+
+L'envoi prélève une partie du signal de la piste source et l'envoie vers une piste de retour auxiliaire (Aux Return), qui porte sa propre réverbération et renvoie ensuite vers le bus. Plusieurs pistes peuvent partager le même retour, et le gain d'envoi est « combien chaque piste y envoie ». Il convient à l'espace unifié d'un kit de batterie, d'un groupe de voix ou d'un passage entier d'instruments ; son inconvénient est que les paramètres de la réverbération du retour sont partagés, donc une piste seule ne peut pas demander une pièce différente.
+
+Dans Yeban, les deux chemins sont ouverts : la piste sélectionnée peut « Charger une réverbération », et le bus principal peut aussi « Charger une réverbération » ; la bande d'envoi peut « Nouvel envoi », dont la destination est la première piste de retour auxiliaire du projet, avec un gain d'envoi de −60 à +12 dB. Le rack d'appareils « + Retour auxiliaire » peut créer une piste de retour. Une fois l'envoi entré dans la piste de retour, il traverse encore la chaîne d'insertion de cette piste — donc tout ce qui est installé sur le retour traite tout ce qui y est envoyé.
+
+\section{Les trois dispositifs spatiaux que Yeban fournit réellement}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.15\linewidth}p{0.30\linewidth}p{0.39\linewidth}@{}}
+\hline
+Dispositif & DSP & Accessibilité dans l'interface \\
+\hline
+Réverbération Freeverb & 8 peignes + 4 passe-tout par canal, entrée mono sommée, élargissement stéréo du chemin humide & « Charger une réverbération » en un clic sur la piste sélectionnée ; le bus principal a aussi « Charger une réverbération ». Paramètres en lecture seule, pas de boutons \\
+Réverbération à convolution & Synthétise une IR à partir du temps de déclin et de la graine, puis convolue ; ne charge pas de fichier IR externe & Pas de bouton « Charger une convolution » ; seulement via l'insertion générique de dispositif du projet/MCP, la carte de dispositif peut afficher les paramètres reconnus \\
+Délai ping-pong & Échos alternés gauche/droite, retour limité à 0,95, en fin de chaîne, après la convolution & Pas de bouton manuel « Charger un délai » ; les styles d'usine de la boîte à rythmes en ajoutent un automatiquement selon le style, ou via MCP \\
+\hline
+\end{tabular}
+\caption{Les dispositifs spatiaux de Yeban et leurs vraies entrées}
+\label{tab:space-devices}
+\end{table}
+
+L'ordre de la chaîne d'insertion est fixe : tranche de console → saturation de bande magnétique → Freeverb → réverbération à convolution → délai ping-pong. Autrement dit, le délai est toujours après la réverbération ; la réverbération et la convolution reçoivent le signal déjà traité par la tranche de console et la saturation. Cet ordre n'est pas une suggestion : c'est l'ordre réel de projection des dispositifs.
+
+\section{Paramètres de Freeverb}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Paramètre & Signification & Plage & Par défaut \\
+\hline
+\texttt{reverb\_size} & Longueur du déclin (ancien bouton normalisé) & 0–1 & 0.45 \\
+\texttt{reverb\_kind} & 0 Room / 1 Plate / 2 Hall / 3 Spring & 0–3 & 0 \\
+\texttt{reverb\_decay\_s} & Temps de réverbération T60 (s) ; 0 = non défini, utilise size & 0–10 & 0 \\
+\texttt{reverb\_damp} & Amortissement des hautes fréquences dans la queue & 0–1 & 0.35 \\
+\texttt{reverb\_wet} & Niveau du chemin humide ; sec = 1 − wet & 0–1 & 0.25 \\
+\texttt{reverb\_predelay} & Pré-délai du chemin humide (s) & 0–0.1 & 0.012 \\
+\hline
+\end{tabular}
+\caption{Contrat de paramètres Freeverb (insertion)}
+\label{tab:reverb-params}
+\end{table}
+
+\texttt{reverb\_size} et \texttt{reverb\_decay\_s} ne s'additionnent pas : quand \texttt{decay\_s > 0}, la rétroaction est déterminée par l'étalonnage T60 et \texttt{size} ne participe pas ; c'est seulement quand \texttt{decay\_s = 0} que l'ancienne formule de \texttt{size} s'applique. Pour définir le temps de réverbération en secondes, écrivez un \texttt{decay\_s} positif ; n'utilisez pas \texttt{size} pour « compléter ».
+
+\texttt{reverb\_kind} change la disposition des longueurs de lignes à retard et la rétroaction passe-tout : Room, Plate, Hall et Spring partagent la même topologie Freeverb ; Spring est une approximation par groupe de paramètres, pas un modèle physique de ressort. Changer de type réorganise les lignes à retard : la densité et la couleur de la queue changent, mais cela ne devient pas un autre algorithme.
+
+\texttt{reverb\_damp} ne concerne que les hautes fréquences de la queue : plus la valeur est grande, plus la queue est sombre et courte ; il n'affecte pas le son direct. \texttt{reverb\_predelay} ne repousse que le chemin humide, le son sec ne bouge pas ; 0,012 s est la valeur par défaut de 12 ms, et 0,1 s correspond à 100 ms. \texttt{reverb\_wet} est le niveau du chemin humide ; dans le DSP, le chemin sec prend automatiquement 1 − wet ; ce n'est pas un bouton « dry/wet » indépendant.
+
+Attention, piège de nom de paramètre : \texttt{reverb\_mix} et \texttt{reverb\_width} sont des orthographes que le moteur \textbf{refuse délibérément}. Pour le rapport humide/sec, écrivez \texttt{reverb\_wet} (ou l'alias \texttt{reverb\_wet\_mix}) ; la largeur n'est pas exposée dans le contrat (valeur interne par défaut 0,8) et \texttt{reverb\_width} ne peut pas être utilisé comme un bouton. Un nom non reconnu apparaît dans la liste des « paramètres non reconnus » de la carte de dispositif, et le son ne change pas.
+
+\section{Paramètres de la réverbération à convolution}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Paramètre & Signification & Plage & Par défaut \\
+\hline
+\texttt{conv\_predelay\_s} & Pré-délai du chemin humide (s) & 0–0.1 & 0 \\
+\texttt{conv\_dry} & Niveau du chemin sec (linéaire) & 0–1 & 1 \\
+\texttt{conv\_wet} & Niveau du chemin humide (linéaire) & 0–1 & 0.25 \\
+\texttt{conv\_ir\_gain\_db} & Gain de l'IR (dB) & −60–24 & 0 \\
+\texttt{conv\_ir\_decay\_s} & Constante de temps de déclin de l'IR synthétisée (s) ; cuite à la construction & 0.005–5 & 0.35 \\
+\texttt{conv\_ir\_seed} & Graine aléatoire de l'IR synthétisée ; cuite à la construction & $0$–$2^{32}-1$ & 1 \\
+\texttt{conv\_ir\_stereo} & 0/1 : même IR à gauche et à droite, ou IR indépendantes ; cuit à la construction & 0/1 & 0 \\
+\hline
+\end{tabular}
+\caption{Contrat de paramètres de la réverbération à convolution (insertion ; les trois paramètres de forme de l'IR sont cuits à la construction et ne sont pas automatisables)}
+\label{tab:conv-params}
+\end{table}
+
+L'IR de la réverbération à convolution n'est pas un fichier externe : le moteur la synthétise sur place à partir de \texttt{conv\_ir\_decay\_s} et de \texttt{conv\_ir\_seed}. Le temps de déclin est une constante de temps exponentielle, pas un T60 ; changer de graine change les détails aléatoires de l'IR, mais pas la taille de la pièce. Les trois paramètres de forme de l'IR — \texttt{conv\_ir\_decay\_s}, \texttt{conv\_ir\_seed} et \texttt{conv\_ir\_stereo} — sont tous cuits à la construction et ne sont pas automatisables : les deux premiers définissent le déclin et les détails aléatoires de l'IR synthétisée, le troisième décide si les deux canaux utilisent la même IR (0) ou si le canal droit utilise une seconde IR dérivée de la graine plus une constante du nombre d'or (non nul). Modifier l'un d'entre eux exige de reconstruire le dispositif.
+
+L'interface n'a pas de bouton « Charger une convolution », donc ce tableau de paramètres sert pour l'instant à l'écriture par le projet/MCP et au câblage ultérieur, pas à tourner des boutons sur la carte de dispositif. La carte peut afficher un dispositif de convolution existant et ses paramètres reconnus, mais elle n'en créera pas un à partir de rien.
+
+\section{Paramètres du délai ping-pong}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\hline
+Paramètre & Signification & Plage & Par défaut \\
+\hline
+\texttt{delay\_time\_s} & Temps de délai (s) & 0.001–2 & 0.3 \\
+\texttt{delay\_feedback} & Quantité de rétroaction & 0–0.95 & 0.3 \\
+\texttt{delay\_mix} & Niveau du chemin humide ; 0 = étage non construit & 0–1 & 0 \\
+\texttt{delay\_damp} & Amortissement des hautes fréquences dans la boucle de rétroaction & 0–1 & 0 \\
+\texttt{delay\_ping\_pong} & Commutateur ping-pong (non nul = vrai) & 0/1 & 1 \\
+\texttt{delay\_sync\_enabled} & Commutateur de synchronisation sur les notes & 0/1 & 0 \\
+\texttt{delay\_sync\_num} & Numérateur de synchronisation (temps) & 1–16 & 3 \\
+\texttt{delay\_sync\_den} & Dénominateur de synchronisation (temps) & 1–16 & 8 \\
+\texttt{delay\_sync\_dotted} & Commutateur pointé (durée ×1,5) & 0/1 & 1 \\
+\hline
+\end{tabular}
+\caption{Contrat de paramètres du délai ping-pong (insertion, fin de chaîne)}
+\label{tab:delay-params}
+\end{table}
+
+Quand \texttt{delay\_mix = 0}, l'étage n'est pas construit : c'est la sémantique « désactivé par défaut », pas un contournement. Quand \texttt{delay\_sync\_enabled = 1}, le temps de délai est converti à partir du tempo du projet au moment de la projection et \texttt{delay\_time\_s} ne s'applique plus directement ; le résultat converti est limité à 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplie la durée par 1,5, donc « 3/8 pointé » n'est pas 3/8 de temps, mais 3/8 × 1,5 temps.
+
+\section{Installer un espace dans Yeban}
+
+\begin{enumerate}
+\item Décidez d'abord entre insertion et envoi. Pour une piste seule qui a besoin de son propre espace, sélectionnez la piste puis cliquez sur « Charger une réverbération » ; pour un espace partagé par tout un kit de batterie ou tout un groupe de voix, cliquez d'abord sur « + Retour auxiliaire » pour créer une piste de retour, chargez une réverbération sur le retour, puis cliquez sur « Nouvel envoi » sur la piste source.
+\item En insertion, réglez d'abord \texttt{reverb\_wet} pour que le rapport entre la source et la queue soit raisonnable ; en envoi, réglez d'abord le gain d'envoi, puis le wet de la réverbération sur la piste de retour. Le « rapport humide/sec » ne se situe pas au même endroit dans les deux cas ; n'appliquez pas un même nombre aux deux.
+\item Réglez ensuite \texttt{reverb\_predelay} : un pré-délai court maintient la queue près de la source, un pré-délai long laisse la source parler d'abord ; il ne fait que repousser le chemin humide et ne déplace jamais toute la piste.
+\item Pour le déclin, préférez écrire \texttt{reverb\_decay\_s} en secondes ; si vous voulez seulement écouter rapidement, utilisez \texttt{reverb\_size} pour allonger ou raccourcir. Ne les traitez pas comme des valeurs qui s'additionnent.
+\item Terminez avec \texttt{reverb\_damp} pour atténuer les hautes fréquences. Si la queue est brillante et dure, augmentez le damp ; si elle est sourde et courte, diminuez le damp ; n'utilisez pas le wet pour ajouter de la brillance.
+\end{enumerate}
+
+\screenshot{device-rack-reverb-installed}{Une piste est sélectionnée dans le rack d'appareils ; la carte de dispositif affiche une réverbération et ses paramètres reconnus ; la bande d'envoi ci-dessous n'a pas de boutons de réverbération.}
+
+\screenshot{send-aux-reverb}{La bande d'envoi de la piste source affiche une ligne « Envoi → Aux » et un curseur de gain ; la piste de retour auxiliaire a une réverbération installée.}
+
+\section{Comparaison : espace en insertion ou en envoi}
+
+La réverbération et le délai peuvent être installés dans une piste ou partagés via un retour. Le premier achète « l'indépendance », le second « l'unité ». Demandez-vous d'abord si cette piste a besoin de sa propre pièce, ou si elle doit partager la même pièce qu'un groupe.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approche} & \textbf{Avantages} & \textbf{Coût / limites} & \textbf{Préférence du métier et justification} & \textbf{Entrée dans Yeban} \\
+\midrule
+Espace en insertion & Chaque piste est contrôlée indépendamment, rapport humide/sec direct ; convient à une voix principale, une caisse claire ou toute piste qui « a besoin de cet espace ». & Chaque piste occupe sa propre réverbération ; les espaces ne sont pas unifiés entre pistes, et modifier le gain modifie aussi le signal humide. & Courant pour les espaces caractéristiques d'une seule piste ; justification : la pratique courante des effets en insertion comme traitement propre à la piste. & Sélectionnez la piste puis cliquez sur « Charger une réverbération », et réglez le wet dans la chaîne d'insertion de la piste. \\
+Espace en envoi & Plusieurs pistes partagent un même retour, espace unifié et coût faible ; le gain d'envoi est réglable piste par piste. & Les paramètres du retour sont partagés, une piste seule ne peut pas demander une pièce différente ; il faut une couche de routage et de vérification du gain en plus. & Courant pour les kits de batterie, les groupes de voix et les passages entiers d'instruments ; justification : la pratique du partage d'espace par envoi et retour auxiliaire. & « + Retour auxiliaire » crée une piste de retour, chargez la réverbération sur le retour, puis « Nouvel envoi » sur la piste source. \\
+Insertion et envoi combinés & La voix principale peut avoir son propre espace pendant que le kit de batterie et les chœurs en partagent un autre ; c'est la disposition la plus souple. & Le routage est le plus complexe, avec un risque de double calcul du signal humide ; il faut vérifier les envois et les insertions piste par piste. & Courant dans les productions denses : insertion pour les pistes clés, envoi pour les pistes de groupe ; justification : la disposition mixte des espaces dans le mixage commercial. & Utilisez les deux entrées à la fois ; définissez d'abord l'espace partagé, puis ajoutez un espace indépendant aux pistes clés. \\
+\bottomrule
+\end{tabular}
+\caption{Espaces en insertion et en envoi}
+\label{tab:mix-insert-send}
+\end{table}
+
+\noindent\textbf{Conclusion :} utilisez l'insertion pour les pistes caractéristiques seules, et l'envoi pour l'unité d'un groupe ; ne combinez pas insertion et envoi pour le même espace sans les accorder.
+
+\section{Erreurs courantes}
+
+\begin{itemize}
+\item \textbf{Utiliser \texttt{reverb\_mix} comme nom de paramètre.} Le moteur ne reconnaît pas ce nom ; l'orthographe correcte est \texttt{reverb\_wet}. Une erreur ne produit pas de message d'erreur, elle aboutit seulement dans les « paramètres non reconnus » et le son ne change pas.
+\item \textbf{Tirer à la fois \texttt{reverb\_size} et \texttt{reverb\_decay\_s}.} Les deux ne s'additionnent pas : quand \texttt{decay\_s > 0}, \texttt{size} ne participe pas. Pour un temps en secondes, utilisez \texttt{decay\_s} ; pour une écoute rapide, utilisez \texttt{size}.
+\item \textbf{Prendre le pré-délai pour un « temps de début de réverbération » qui retarde toute la piste.} Le pré-délai ne repousse que le chemin humide ; le son sec ne bouge pas, et la piste n'arrive pas en retard.
+\item \textbf{Prendre \texttt{reverb\_wet} pour un rapport sec/humide.} C'est le niveau du chemin humide ; le chemin sec prend automatiquement 1 − wet ; plus le signal humide est fort, plus le signal sec est faible.
+\item \textbf{Installer une réverbération sur chaque piste, puis se plaindre que « l'espace n'est pas unifié ».} L'insertion convient aux espaces indépendants d'une seule piste ; pour un espace unifié, utilisez une piste de retour Aux et des envois.
+\item \textbf{Prendre la réverbération à convolution pour un « chargement de fichier IR ».} L'IR de convolution de Yeban est synthétisée ; ses paramètres sont le temps de déclin et la graine ; il n'y a pas d'entrée d'importation de fichier IR externe.
+\item \textbf{Prendre \texttt{delay\_mix = 0} du délai pour un contournement.} Cela signifie que « l'étage n'est pas construit » ; le dispositif peut encore apparaître sur la carte, mais il n'est pas dans la chaîne.
+\end{itemize}
+
+\section{Décomposition d'un titre célèbre et astuces pratiques de mixage}
+
+\textbf{Titre de référence : Adele, « Hello ».} Dans les couplets, la voix est proche et l'espace est retenu ; dans le refrain, la réverbération ouvre soudain la profondeur d'une salle, l'émotion s'amplifie, et pourtant chaque parole reste claire sans se brouiller.
+
+\begin{tipbox}
+\textbf{Approche pratique de Manny Marroquin / Serban Ghenea} (source : entretiens publics de mixeurs dans \emph{Sound On Sound}) : si la réverbération salit souvent un mixage, ce n'est généralement pas parce que le signal humide est trop fort, mais parce que les basses fréquences et les hautes fréquences agressives s'empilent dans la queue de la réverbération ; couper les basses superflues et les hautes fréquences agressives avec un EQ avant et après le retour de réverbération (l'idée dite du « filtrage de réverbération Abbey Road ») rend l'espace immédiatement propre.\\
+\textbf{Dans Yeban} : envoyez la voix vers une piste auxiliaire dédiée avec Freeverb ou une réverbération à convolution, insérez l'EQ de modelage à trois bandes de Yeban sur ce retour pour atténuer les basses et les hautes fréquences trop brillantes, puis réglez le niveau d'envoi.
+\end{tipbox}
+
+\section{Exercice}
+
+
+\begin{exercise}
+\begin{enumerate}
+\item Choisissez une voix et réalisez le même espace une fois avec une réverbération en insertion et une fois par envoi vers un retour auxiliaire ; gardez le signal sec inchangé et comparez la fusion des deux signaux humides.
+\item Changez \texttt{reverb\_predelay} de 0 à 0,03 s (quand un chemin d'écriture par projet/MCP est disponible) et écoutez la séparation entre le son direct et la queue ; ne prétendez pas qu'il y a un bouton sur la carte de dispositif.
+\item Dans un passage dense, raccourcissez \texttt{reverb\_decay\_s} ou baissez \texttt{reverb\_wet}, et comparez la différence entre « un espace plus petit » et « simplement plus silencieux ».
+\end{enumerate}
+\end{exercise}
+
+\section{Cartographie des sujets d'aide}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
+\hline
+Section & Help anchor \\
+\hline
+Quatre lectures de la réverbération & \texttt{space-reverb-basics} \\
+Insertion et envoi & \texttt{space-insert-vs-send} \\
+Les trois dispositifs spatiaux que Yeban fournit réellement & \texttt{space-devices-status} \\
+Paramètres de Freeverb & \texttt{space-reverb-params} \\
+Paramètres de la réverbération à convolution & \texttt{space-convolution-params} \\
+Paramètres du délai ping-pong & \texttt{space-delay-params} \\
+Installer un espace dans Yeban & \texttt{space-workflow} \\
+Erreurs courantes & \texttt{space-mistakes} \\
+\hline
+\end{tabular}
+\caption{Help-topic mapping for Chapter 5}
+\end{table}
+
+\section*{Further Reading}
+\begin{itemize}[leftmargin=1.5em]
+\item \url{https://www.soundonsound.com/reviews} — Revues Sound On Sound : lisez les critiques de réverbérations, de délais et de dispositifs spatiaux pour comprendre le compromis entre la sensation de la pièce et la longueur de la queue.
+\item \url{https://www.ableton.com/en/blog/} — Blog Ableton : voyez comment les producteurs construisent des espaces partagés avec des envois et des retours, au-delà d'une réverbération par piste.
+\end{itemize}
