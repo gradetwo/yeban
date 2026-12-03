@@ -19,7 +19,7 @@
 // `Tokens` §10 的材质令牌 (凹槽内影、帽体渐变 + 落影 + 中央指示线)。
 // 光源恒左上 (投影右下、高光在上), 见 tokens.slint §10 的纪律。
 
-import { Tokens } from "../tokens.slint";
+import { Tokens, UiText } from "../tokens.slint";
 
 export component Fader inherits Rectangle {
     /// 推子帽位置的唯一来源 (0.0–1.0, 投影注入; 本控件不钳制 —— 旧内联
@@ -54,6 +54,13 @@ export component Fader inherits Rectangle {
     callback a11y-set-value-requested(float);
 
     background: transparent;
+
+    // T-FIX-1121：拖拽中 / 悬停时的实时 dB 读数（文字由 a11y-value 同一份
+    // 提供，⛔ 不另造第二份格式化）。读数贴在推子帽上方，不遮挡帽面。
+    in-out property <bool> readout-active: false;
+    property <length> gesture-start-y: 0px;
+    property <float> fine-factor: 0.1;
+
     forward-focus: fader_focus;
     accessible-role: slider;
     accessible-id: root.a11y-id;
@@ -167,8 +174,21 @@ export component Fader inherits Rectangle {
         }
     }
 
+    // T-FIX-1121：实时 dB 读数（拖拽中或悬停时出现；与 a11y-value 同源）。
+    if root.readout-active || gesture.has-hover : UiText {
+        x: root.cap-x;
+        y: 6px + 88px * (1.0 - root.fraction) - 18px;
+        width: 96px;
+        height: 16px;
+        text: root.a11y-value;
+        color: Tokens.ink-1;
+        font-size: Tokens.font-size-xs;
+        horizontal-alignment: left;
+        overflow: elide;
+    }
+
     // 手势面: 覆盖整个根 (与旧内联的手势面逐位相同: 静态、不随数值动)。
-    TouchArea {
+    gesture := TouchArea {
         mouse-cursor: MouseCursor.grab;
         width: parent.width;
         height: parent.height;
@@ -177,11 +197,22 @@ export component Fader inherits Rectangle {
         }
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
+                root.readout-active = true;
+                root.gesture-start-y = self.mouse-y;
                 fader_focus.focus();
                 root.grabbed(self.mouse-y);
             } else if (event.kind == PointerEventKind.move) {
-                root.dragged(self.mouse-y);
+                // Logic Pro 同款：按住 Shift 把指针位移缩成 1/10 再上报。
+                // 用按下点的 y 作锚，换算后的“虚拟指针 y”交给宿主既有的
+                // `dragged_fader_db`（起点重算口径不变，⛔ 不另改宿主签名）。
+                if (event.modifiers.shift) {
+                    root.dragged(root.gesture-start-y
+                        + (self.mouse-y - root.gesture-start-y) * root.fine-factor);
+                } else {
+                    root.dragged(self.mouse-y);
+                }
             } else {
+                root.readout-active = false;
                 root.released();
             }
         }
