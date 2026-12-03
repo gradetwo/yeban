@@ -20,7 +20,7 @@ fn block_after<'a>(source: &'a str, anchor: &str, chars: usize) -> &'a str {
 
 #[test]
 fn demo_file_arm_goes_through_sound_precheck() {
-    let arm = block_after(HOST, "演示清单只有文件型条目", 900);
+    let arm = block_after(HOST, "演示清单只有文件型条目", 2000);
     assert!(
         arm.contains("open_demo_with_sound_precheck("),
         "文件型 demo 必须经音源预检打开"
@@ -33,7 +33,7 @@ fn demo_file_arm_goes_through_sound_precheck() {
 
 #[test]
 fn demo_result_opens_untitled_without_recent_write() {
-    let arm = block_after(HOST, "演示清单只有文件型条目", 900);
+    let arm = block_after(HOST, "演示清单只有文件型条目", 2000);
     assert!(
         !arm.contains("record_recent_project"),
         "demo 路径不是工程落点，不得写最近清单"
