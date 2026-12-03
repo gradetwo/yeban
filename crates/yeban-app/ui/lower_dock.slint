@@ -100,6 +100,9 @@ export component UnifiedLowerDock inherits Rectangle {
     callback device-remove(string);
     /// 设备卡旋钮手势结束：设备身份 + 参数规范名 + 引擎值（宿主按身份重解析）。
     callback device-param-commit(string, string, float);
+    // 重排设备链：`-1` 上移 / `+1` 下移；携带设备身份，宿主现查槽位生成一条 MoveDevice。
+    callback device-move(string, int);
+    callback master-device-move(string, int);
     // 发送与轨路由（T-FIX-2002020）：与 DeviceRack 同一份回调声明，app.slint 转发。
     callback send-gain-grab(string, float);
     callback send-gain-drag(string, float);
@@ -1490,6 +1493,59 @@ export component UnifiedLowerDock inherits Rectangle {
                             // 摘要拿到自己的整行（`已识别 1 · 低通滤波：P 64%` 现在能读完）。
                             HorizontalLayout {
                                 spacing: 4px;
+                                // 重排：上移 / 下移一台（端点变灰，点击仍上报由宿主可见拒绝，Δ0）。
+                                Rectangle {
+                                    width: 16px;
+                                    height: 16px;
+                                    border-radius: 3px;
+                                    opacity: idx == 0 ? 0.30 : 1.0;
+                                    background: dev_up_touch.has-hover ? Tokens.skin-arm.with-alpha(0.20) : Tokens.bg-lane2;
+                                    border-width: 1px;
+                                    border-color: dev_up_touch.has-hover ? Tokens.skin-arm.with-alpha(0.53) : Tokens.line;
+                                    accessible-role: button;
+                                    accessible-id: "device-" + idx + "-move-up";
+                                    accessible-label: @tr("上移设备 {}", dev_name);
+                                    accessible-action-default => { root.device-move(root.device-ids[idx], -1); }
+                                    Text {
+                                        text: "↑";
+                                        font-family: Tokens.font-ui;
+                                        font-size: 11px;
+                                        color: dev_up_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    dev_up_touch := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.device-move(root.device-ids[idx], -1); }
+                                    }
+                                    TooltipBubble { text: @tr("在设备链中上移一台"); is-visible: dev_up_touch.has-hover; tip-offset-y: 20px; }
+                                }
+                                Rectangle {
+                                    width: 16px;
+                                    height: 16px;
+                                    border-radius: 3px;
+                                    opacity: idx == root.device-names.length - 1 ? 0.30 : 1.0;
+                                    background: dev_down_touch.has-hover ? Tokens.skin-arm.with-alpha(0.20) : Tokens.bg-lane2;
+                                    border-width: 1px;
+                                    border-color: dev_down_touch.has-hover ? Tokens.skin-arm.with-alpha(0.53) : Tokens.line;
+                                    accessible-role: button;
+                                    accessible-id: "device-" + idx + "-move-down";
+                                    accessible-label: @tr("下移设备 {}", dev_name);
+                                    accessible-action-default => { root.device-move(root.device-ids[idx], 1); }
+                                    Text {
+                                        text: "↓";
+                                        font-family: Tokens.font-ui;
+                                        font-size: 11px;
+                                        color: dev_down_touch.has-hover ? Tokens.skin-text-strong : Tokens.skin-text-body;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    dev_down_touch := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.device-move(root.device-ids[idx], 1); }
+                                    }
+                                    TooltipBubble { text: @tr("在设备链中下移一台"); is-visible: dev_down_touch.has-hover; tip-offset-y: 20px; }
+                                }
                                 Rectangle {
                                     width: 16px;
                                     height: 16px;

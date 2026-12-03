@@ -297,6 +297,10 @@ export component DeviceRack inherits Rectangle {
     callback device-insert-reverb();
     /// 删除某一台设备（参数 = 设备身份，⛔ 不是行下标）。
     callback device-remove(string);
+    /// 重排设备链（参数 = 设备身份 + 方向 `-1` 上移 / `+1` 下移）。
+    callback device-move(string, int);
+    /// 重排主总线设备链（同上）。
+    callback master-device-move(string, int);
     /// ⭐ 给**主总线**装一台内置 EQ（参数取契约缺省值；身份 / 追加位置由宿主从权威工程求）。
     callback master-device-insert-eq();
     /// ⭐ 给**主总线**装一台内置混响（同上）。
@@ -1908,6 +1912,63 @@ export component DeviceRack inherits Rectangle {
             a11y-label: @tr("旁通 {}", device_name);
             toggled => {
                 root.device-bypass-toggle(root.device-ids[device_index]);
+            }
+        }
+
+        // 重排这台（上移 / 下移）：携带**设备身份** + 方向，宿主现查槽位生成一条
+        // `Op::MoveDevice`。端点变灰但可点（宿主可见拒绝、工程 Δ0）；键盘走 a11y 默认动作。
+        Rectangle {
+            x: parent.width - 116px;
+            y: 24px;
+            width: 20px;
+            height: 18px;
+            background: Tokens.bg-void;
+            border-radius: Tokens.radius-sm;
+            border-width: 1px;
+            border-color: Tokens.line;
+            opacity: device_index == 0 ? 0.30 : 1.0;
+            accessible-role: button;
+            accessible-id: "device-" + device_index + "-move-up";
+            accessible-label: @tr("上移设备 {}", device_name);
+            accessible-action-default => {
+                root.device-move(root.device-ids[device_index], -1);
+            }
+            UiText {
+                x: 0; y: 0; width: parent.width; height: parent.height;
+                text: "↑"; color: Tokens.ink-2; font-size: Tokens.font-size-xs;
+                horizontal-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                width: parent.width; height: parent.height;
+                clicked => { root.device-move(root.device-ids[device_index], -1); }
+            }
+        }
+        Rectangle {
+            x: parent.width - 88px;
+            y: 24px;
+            width: 20px;
+            height: 18px;
+            background: Tokens.bg-void;
+            border-radius: Tokens.radius-sm;
+            border-width: 1px;
+            border-color: Tokens.line;
+            opacity: device_index == root.device-names.length - 1 ? 0.30 : 1.0;
+            accessible-role: button;
+            accessible-id: "device-" + device_index + "-move-down";
+            accessible-label: @tr("下移设备 {}", device_name);
+            accessible-action-default => {
+                root.device-move(root.device-ids[device_index], 1);
+            }
+            UiText {
+                x: 0; y: 0; width: parent.width; height: parent.height;
+                text: "↓"; color: Tokens.ink-2; font-size: Tokens.font-size-xs;
+                horizontal-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                width: parent.width; height: parent.height;
+                clicked => { root.device-move(root.device-ids[device_index], 1); }
             }
         }
 

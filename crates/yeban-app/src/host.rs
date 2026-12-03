@@ -7082,6 +7082,46 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         }
     });
 
+    // -------------------------------------------- ④b 重排设备链（展示轨）
+    //
+    // 携带**设备身份** + 方向（`-1` 上移 / `+1` 下移）：宿主按身份在权威工程的展示轨里
+    // 现查 `from_slot`，生成**一条** `Op::MoveDevice`（相对变换，框架精确求逆）。
+    // 一次手势 = 恰好一次 `commit_ops`；端点 / 过期身份都可见拒绝，工程 Δ0。
+    ui.on_device_move({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |device_id: SharedString, direction: i32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
+                report_rejected_with_reason(&ui, "调整设备顺序", "设备身份不是合法的 ULID 文本");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                report_rejected_with_reason(&ui, "调整设备顺序", "权威会话此刻没有活跃工程");
+                return;
+            };
+            let ops = match crate::bridge::device_move_ops_on(
+                display_track(&ui, &project),
+                device_id,
+                direction,
+            ) {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    report_rejected_with_reason(&ui, "调整设备顺序", reason);
+                    refresh_undo_window(&ui, &port, true);
+                    return;
+                }
+            };
+            if port.commit_ops(now_ms(), "move device", ops).is_err() {
+                report_rejected(&ui, "调整设备顺序");
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
     // ------------------------------------------------- ③b / ④b 主总线设备（⭐ `#180`）
     //
     // ⭐ 与上面 ③ / ④ **同一份实现体**，唯一自变量是 `DeviceTarget::Master`：
@@ -7138,6 +7178,41 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 .is_err()
             {
                 report_rejected(&ui, "删除设备");
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
+    // -------------------------------------- 重排主总线设备链（与展示轨同一份实现体）
+    ui.on_master_device_move({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |device_id: SharedString, direction: i32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Ok(device_id) = device_id.parse::<yeban_model::EntityId>() else {
+                report_rejected_with_reason(&ui, "调整设备顺序", "设备身份不是合法的 ULID 文本");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                report_rejected_with_reason(&ui, "调整设备顺序", "权威会话此刻没有活跃工程");
+                return;
+            };
+            let ops = match crate::bridge::master_device_move_ops(&project, device_id, direction) {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    report_rejected_with_reason(&ui, "调整设备顺序", reason);
+                    refresh_undo_window(&ui, &port, true);
+                    return;
+                }
+            };
+            if port
+                .commit_ops(now_ms(), "move master device", ops)
+                .is_err()
+            {
+                report_rejected(&ui, "调整设备顺序");
             }
             refresh_undo_window(&ui, &port, true);
         }

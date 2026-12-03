@@ -1396,6 +1396,8 @@ export component MainWindow inherits Window {
     callback drum-gen-intensity-knob-committed(float);
     callback device-insert-reverb();
     callback device-remove(string);
+    callback device-move(string, int);
+    callback master-device-move(string, int);
     callback double-clicked(length, length);
     callback eq-curve-drag(float, float);
     callback eq-curve-release();
@@ -2964,6 +2966,8 @@ export component MainWindow inherits Window {
                 device-param-commit(device, param, value) => {
                     root.device-param-changed(device, param, value);
                 }
+                device-move(id, dir) => { root.device-move(id, dir); }
+                master-device-move(id, dir) => { root.master-device-move(id, dir); }
                 send-gain-grab(edge-id, f) => { root.send-gain-grab(edge-id, f); }
                 send-gain-drag(edge-id, f) => { root.send-gain-drag(edge-id, f); }
                 send-gain-release(edge-id) => { root.send-gain-release(edge-id); }

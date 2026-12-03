@@ -3093,6 +3093,21 @@ pub const DEVICE_REMOVE_NO_TRACK_REASON: &str = "没有可显示的音轨，无�
 /// "删设备"不可用时的**逐字**原因：界面报的设备身份已经不在展示轨的设备链里。
 pub const DEVICE_REMOVE_NOT_FOUND_REASON: &str = "这台设备已不在工程里，无法删除";
 
+/// "移动设备（重排设备链）"不可用时的**逐字**原因：工程里没有可显示的音轨。
+pub const DEVICE_MOVE_NO_TRACK_REASON: &str = "没有可显示的音轨，无法调整设备顺序";
+
+/// "移动设备"不可用时的**逐字**原因：界面报的设备身份已经不在展示轨的设备链里。
+pub const DEVICE_MOVE_NOT_FOUND_REASON: &str = "这台设备已不在工程里，无法调整顺序";
+
+/// "移动设备"不可用时的**逐字**原因：设备已在链条端点，朝该方向没有相邻位可换。
+pub const DEVICE_MOVE_AT_EDGE_REASON: &str = "设备已在这一端，无法再移动";
+
+/// "给主总线重排设备"不可用时的**逐字**原因：工程里没有主总线。
+pub const MASTER_DEVICE_MOVE_NO_MASTER_REASON: &str = "工程没有主总线，无法调整设备顺序";
+
+/// "给主总线重排设备"不可用时的**逐字**原因：界面报的设备身份已不在主总线上。
+pub const MASTER_DEVICE_MOVE_NOT_FOUND_REASON: &str = "这台设备已不在主总线上，无法调整顺序";
+
 /// ⭐ 任务单 `#180`："给**主总线**装设备"不可用时的**逐字**原因：工程里没有主总线
 /// （`master_bus_track_id` 为 nil，或它指向的轨不是 `TrackKind::Master`）。
 pub const MASTER_DEVICE_INSERT_NO_MASTER_REASON: &str = "工程没有主总线，无法给主总线装设备";
@@ -3413,6 +3428,84 @@ fn remove_device_op_on(
         track_id: track.id,
         slot_index,
         previous_device,
+    })
+}
+
+/// 重排**展示轨**设备链：把界面报的那台设备朝 `direction` 挪一格。
+///
+/// 寻址单位是**设备身份**（`DeviceDefinition::id`，⛔ 不是行下标）：`from_slot` 在权威工程
+/// 里现查，避免"投影之后、点击之前"增删设备导致下标漂移。一次手势 = **一条**
+/// `Op::MoveDevice`（相对变换，撤销时框架按 `from/to` 对调精确求逆，⛔ 不用 remove+insert
+/// 两步）。`direction = -1` 上移、`+1` 下移；落在端点时响亮拒绝，工程 Δ0。
+///
+/// # Errors
+///
+/// - 没有展示轨 ⇒ [`DEVICE_MOVE_NO_TRACK_REASON`]；
+/// - 身份不在设备链里 ⇒ [`DEVICE_MOVE_NOT_FOUND_REASON`]；
+/// - 已在端点 ⇒ [`DEVICE_MOVE_AT_EDGE_REASON`]。
+pub fn device_move_ops_on(
+    track: Option<&TrackV3>,
+    device_id: EntityId,
+    direction: i32,
+) -> Result<Vec<Op>, &'static str> {
+    let track = track.ok_or(DEVICE_MOVE_NO_TRACK_REASON)?;
+    Ok(vec![move_device_op_on(
+        track,
+        device_id,
+        direction,
+        DEVICE_MOVE_NOT_FOUND_REASON,
+    )?])
+}
+
+/// 重排**主总线**设备链：与 [`device_move_ops_on`] 同一实现体，唯一自变量是轨。
+///
+/// 目标轨 = `master_bus_track_id`（`master_device_track`），⛔ 不是展示轨。
+///
+/// # Errors
+///
+/// - 没有主总线 ⇒ [`MASTER_DEVICE_MOVE_NO_MASTER_REASON`]；
+/// - 身份不在主总线设备链里 ⇒ [`MASTER_DEVICE_MOVE_NOT_FOUND_REASON`]；
+/// - 已在端点 ⇒ [`DEVICE_MOVE_AT_EDGE_REASON`]。
+pub fn master_device_move_ops(
+    project: &YebanProjectV1,
+    device_id: EntityId,
+    direction: i32,
+) -> Result<Vec<Op>, &'static str> {
+    let track = master_device_track(project).ok_or(MASTER_DEVICE_MOVE_NO_MASTER_REASON)?;
+    Ok(vec![move_device_op_on(
+        track,
+        device_id,
+        direction,
+        MASTER_DEVICE_MOVE_NOT_FOUND_REASON,
+    )?])
+}
+
+/// 设备移动 Op 的**唯一**构造点（展示轨与主总线共用；`track` / `not_found_reason` 是自变量）。
+///
+/// 身份现查得到 `from_slot = i`；`direction` 只接受 `-1` / `+1`，`to_slot = i + direction`。
+/// 其他方向值、越界、端点一律拒绝（⛔ 不静默夹到端点——那会让"点了一下"变成意外移动）。
+fn move_device_op_on(
+    track: &TrackV3,
+    device_id: EntityId,
+    direction: i32,
+    not_found_reason: &'static str,
+) -> Result<Op, &'static str> {
+    if direction != -1 && direction != 1 {
+        return Err("设备移动方向只能是 -1 或 +1");
+    }
+    let from_slot = track
+        .devices
+        .iter()
+        .position(|device| device.id == device_id)
+        .ok_or(not_found_reason)?;
+    let to_slot = from_slot as i32 + direction;
+    if to_slot < 0 || to_slot as usize >= track.devices.len() {
+        return Err(DEVICE_MOVE_AT_EDGE_REASON);
+    }
+    Ok(Op::MoveDevice {
+        track_id: track.id,
+        from_slot,
+        to_slot: to_slot as usize,
     })
 }
 
@@ -9818,6 +9911,67 @@ mod tests {
 
     use super::*;
     use yeban_model::samples::{default_project, filled_project};
+
+    /// 重排设备链的 Op 构造（UI 上移/下移按钮的唯一落点）：
+    /// ① 按**设备身份**现查 from_slot（⛔ 不信任界面下标）；② 方向 ±1 得到 to_slot；
+    /// ③ 端点 / 过期身份 / 非法方向都响亮拒绝；④ 一条 MoveDevice + 精确求逆回到原序。
+    #[test]
+    fn device_move_ops_by_identity_direction_edges_and_inverse() {
+        let a = EntityId::new();
+        let b = EntityId::new();
+        let c = EntityId::new();
+        let mk = |id: EntityId, name: &str| DeviceDefinition {
+            id,
+            name: name.to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: Vec::new(),
+            latency_samples: 0,
+            plugin: None,
+        };
+        let track = TrackV3 {
+            id: EntityId::new(),
+            name: "人声".to_owned(),
+            devices: vec![mk(a, "EQ"), mk(b, "COMP"), mk(c, "VERB")],
+            ..TrackV3::default()
+        };
+
+        // ① 身份寻址：移动中间那台（b）上移，from=1 to=0（⛔ 不是猜的下标）。
+        let ops = device_move_ops_on(Some(&track), b, -1).expect("上移 b");
+        let Op::MoveDevice { from_slot, to_slot, track_id } = &ops[0] else {
+            panic!("必须恰好一条 MoveDevice");
+        };
+        assert_eq!((*from_slot, *to_slot), (1, 0));
+        assert_eq!(*track_id, track.id);
+
+        // ④ apply 后顺序变为 [COMP, EQ, VERB]，invert 一次逐字节回到原序。
+        let mut doc = default_project();
+        let tid = track.id;
+        doc.tracks.insert(tid, track.clone());
+        let before = doc.clone();
+        ops[0].apply(&mut doc).expect("apply");
+        assert_eq!(
+            doc.tracks[&tid].devices.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(),
+            vec!["COMP", "EQ", "VERB"],
+        );
+        let inv = ops[0].invert(&doc).expect("精确求逆");
+        inv.apply(&mut doc).expect("apply inverse");
+        assert_eq!(doc, before, "一次撤销回到原序");
+
+        // ② 下移端点那台（a 已在 0，本例测 c 下移越界）与上移端点 a 都拒绝、Δ0。
+        assert_eq!(device_move_ops_on(Some(&track), a, -1).unwrap_err(), DEVICE_MOVE_AT_EDGE_REASON);
+        assert_eq!(device_move_ops_on(Some(&track), c, 1).unwrap_err(), DEVICE_MOVE_AT_EDGE_REASON);
+        // ③ 过期身份 / 非法方向 / 无轨，都响亮拒绝。
+        assert_eq!(
+            device_move_ops_on(Some(&track), EntityId::new(), 1).unwrap_err(),
+            DEVICE_MOVE_NOT_FOUND_REASON,
+        );
+        assert!(device_move_ops_on(Some(&track), b, 0).is_err());
+        assert!(device_move_ops_on(Some(&track), b, 2).is_err());
+        assert_eq!(device_move_ops_on(None, b, 1).unwrap_err(), DEVICE_MOVE_NO_TRACK_REASON);
+        // 无轨 / 拒绝路径不产出任何 op（工程 Δ0 的前提）。
+        assert!(device_move_ops_on(None, b, 1).is_err());
+    }
 
     /// T-FIX-1538：选择集并差原语三态 —— 本单验收判据的核心。
     #[test]
