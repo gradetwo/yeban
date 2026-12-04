@@ -210,10 +210,9 @@ fn every_reachable_text_input_is_ime_aware() {
         );
     }
     assert_eq!(
-        aware, 33,
-        "`ImeAwareTextInput` 实例数必须是 33（当前 2ca010ab9 实测可达 33 = 4d4cafa3 的 32 \
-          + `75c7e0088` 新增的 `dialogs/rename_project_dialog.slint` 1 处；旧的 30 处声明 \
-          − `transport.slint` 1 处 + T-FIX-2004618 的 2 处推导已漂移。以实际扫描为准，\
+        aware, 34,
+        "`ImeAwareTextInput` 实例数必须是 34（pack27 实测可达 34 = 2ca010ab9 的 33 \
+          + T-FIX-2005295 新增的音频输入延迟字段 1 处。以实际扫描为准，\
           并保持下方“无裸 `TextInput {{`”断言同时成立），实际 {aware}"
     );
 }
