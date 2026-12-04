@@ -5,6 +5,12 @@
 
 Yebans „Drum Machine“ ist derzeit ein \textbf{Generierungspfad}, keine hardwareähnliche Drum Machine mit 16-Step-Editor: Du wählst einen Stil, stellst Komplexität/Intensität/Swing/Takte/Seed ein, und sie erzeugt ein editierbares MIDI-Schlagzeugmuster, wobei sie das Kit und die Effektkette gleich mitinstalliert. Es gibt zwei Klangwege: Die akustische Familie bindet ein SFZ-Sample-Kit ein, die elektronische Familie installiert eine integrierte Synth-Drum-Machine. Dieses Kapitel erklärt zuerst Klang und Step-Sequencing und dann, was Yeban tatsächlich kann und was nicht.
 
+\begin{itemize}
+  \item \textbf{T-FIX-2005552 Korrektur}: Es gibt \textbf{26} Factory-Stile (nicht die alten 14), registriert in \texttt{FACTORY\_SOURCES}. Die Familientabelle listet nur die ursprünglichen 14; 12 neuere Stile sind anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage und tech-house.
+  \item Zielregel: Die GUI/TUI-Drumgenerierung \textbf{erzeugt immer eine neue Drum-Spur} (Projekt-BPM bleibt erhalten, kein SetTempo im Batch). „Ausgewählte MIDI-Spur erhält das Ergebnis“ ist veraltet; nur MCP mit expliziter \texttt{trackId} landet auf einer bestehenden MIDI-Spur.
+  \item Unter der Stiliste hat der Dialog eine Reihe \textbf{Loop-Rollen-Schalter} (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase), die bestimmen, welche Loop-Phrase erzeugt wird.
+\end{itemize}
+
 \section{Zwei Klangwege}
 
 \begin{table}[htbp]
@@ -96,7 +102,7 @@ Beim Generieren einer neuen Drum-Spur macht Yeban Folgendes:
   \item Einen MIDI-Clip und eine Platzierung hinzufügen: ab Tick 0, Länge = Takte × Ticks pro Takt.
 \end{enumerate}
 
-Ist die aktuelle Auswahl eine MIDI-Spur (und nicht der Master-Bus), landet die Generierung dort; ist die Auswahl eine Audio-Spur, Aux-Spur, der Master-Bus oder nichts, wird eine neue Drum-Spur angelegt. Nur der Pfad „neue Spur“ legt einen Drum-Bus an; eine vorhandene Spur behält ihr Routing und bekommt keinen neuen Bus.
+Die GUI/TUI-Drumgenerierung erzeugt immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten, kein SetTempo im Batch); „ausgewählte MIDI-Spur erhält das Ergebnis“ ist veraltet — nur MCP mit expliziter trackId landet auf einer bestehenden MIDI-Spur.
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]

@@ -5,6 +5,12 @@
 
 Yeban（夜半）の「ドラムマシン」は現時点では\textbf{生成パス}であり、16ステップエディターを備えたハードウェア風のドラムマシンではない。スタイルを選び、複雑さ／強さ／スウィング／小節数／シードを指定すると、編集可能な MIDI ドラムパターンを生成し、あわせてドラムキットとエフェクトチェーンをセットアップする。音色には2つのルートがある。アコースティック系は SFZ サンプルドラムキットをバインドし、エレクトロニック系は内蔵シンセドラムマシンを挿入する。本章ではまずドラム音色の合成とステップシーケンシングの仕組みを説明し、続いて Yeban で実際に操作できることとできないことを解説する。
 
+\begin{itemize}
+  \item \textbf{T-FIX-2005552 訂正}：ファクトリースタイルは \textbf{26} 種類（旧数 14 ではない）で、\texttt{FACTORY\_SOURCES} に登録されています。族表は初期 14 種類のみ。新しい 12 種類は anison、afro-house、amapiano、bedroom-pop、city-pop、guofeng-pop、kpop、melodic-techno、pluggnb、rage、speed-garage、tech-house です。
+  \item 落点：GUI/TUI のドラム生成は\textbf{常に新しいドラムトラックを作成}します（プロジェクト BPM を保持、生成バッチに SetTempo なし）。「選択中の MIDI トラックに落ちる」は無効。MCP が明示的に \texttt{trackId} を渡した場合のみ既存 MIDI トラックに落ちます。
+  \item スタイル一覧の下には\textbf{フレーズ役割ボタン}（intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase）があり、生成するループ部分を決めます。
+\end{itemize}
+
 \section{2つの音色ルート}
 
 \begin{table}[htbp]
@@ -96,7 +102,7 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
   \item MIDI クリップと配置を追加する（ティック 0 から開始、長さ＝小節数 × 1小節あたりのティック数）。
 \end{enumerate}
 
-現在選択されているのが MIDI トラック（かつマスターバス以外）であれば、生成結果はそのトラックに配置される。オーディオトラック、Aux トラック、マスターバスが選択されている場合、または何も選択されていない場合は、新しいドラムトラックが作成される。ドラムバスが新規作成されるのは新規トラック作成ルートのみであり、既存トラックに配置する場合は既存のルーティングが維持される。
+GUI/TUI のドラム生成は常に新しいドラムトラックを作成します（プロジェクト BPM を保持、生成バッチに SetTempo なし）。「選択中の MIDI トラックに落ちる」は無効で、MCP が明示的に trackId を渡した場合のみ既存 MIDI トラックに落ちます。
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]

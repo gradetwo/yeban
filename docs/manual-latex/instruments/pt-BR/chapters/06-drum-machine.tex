@@ -5,6 +5,12 @@
 
 A "drum machine" do Yeban é atualmente um caminho de geração, não uma drum machine de hardware com editor de 16 passos: você escolhe um estilo, define complexidade/intensidade/swing/compassos/semente, e ela gera um padrão de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.
 
+\begin{itemize}
+  \item \textbf{T-FIX-2005552 correção}: há \textbf{26} estilos de fábrica (não os antigos 14), registrados em \texttt{FACTORY\_SOURCES}. A tabela de famílias lista apenas os 14 iniciais; 12 novos são anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage e tech-house.
+  \item Regra de destino: a geração GUI/TUI \textbf{sempre cria uma nova faixa de bateria} (BPM do projeto preservado, sem SetTempo no lote). "A faixa MIDI selecionada recebe o resultado" está obsoleto; apenas MCP com \texttt{trackId} explícito usa uma faixa MIDI existente.
+  \item Sob a lista de estilos o diálogo tem uma fileira de \textbf{botões de papel de loop} (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase) que definem qual frase é gerada.
+\end{itemize}
+
 \section{Duas rotas de timbre}
 
 \begin{table}[htbp]
@@ -96,7 +102,7 @@ Ao gerar uma nova faixa de bateria, o Yeban faz o seguinte:
   \item Adicione um clip MIDI e posicionamento: a partir do tick 0, comprimento = compassos × ticks por compasso.
 \end{enumerate}
 
-Se a seleção atual for uma faixa MIDI (e não o master bus), a geração cai nela; se a seleção for uma faixa de áudio, uma faixa auxiliar, o master bus ou nada, uma nova faixa de bateria é criada. Só o caminho de faixa nova cria um bus de bateria; uma faixa existente mantém seu roteamento e não ganha bus novo.
+A geração GUI/TUI sempre cria uma nova faixa de bateria (BPM do projeto preservado, sem SetTempo no lote); «a faixa MIDI selecionada recebe o resultado» está obsoleto — apenas MCP com trackId explícito usa uma faixa MIDI existente.
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]

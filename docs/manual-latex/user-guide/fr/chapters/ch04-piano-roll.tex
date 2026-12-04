@@ -96,6 +96,10 @@ L'« édition par pas » désigne ici l'écriture de notes pas à pas, à interv
 
 Pour les accords, l'approche disponible consiste à dessiner plusieurs hauteurs empilées au même moment dans le rouleau, puis à vérifier à l'oreille ; la génération automatique de progressions d'accords est hors du champ de ce chapitre, et une capacité non fournie ne doit pas être présentée comme disponible.
 
+\section{Démarrage rapide de la machine à tambours}
+
+Éditer $\to$ Génération de tambours (Drums)... ouvre la boîte : choisissez un style, réglez complexité/intensité/swing/mesures/graine et générez un motif MIDI modifiable. L'interface graphique et le TUI créent toujours une nouvelle piste de batterie (BPM du projet conservé), ils n'utilisent pas la piste MIDI courante ; seul MCP avec un \texttt{trackId} explicite cible une piste existante. La boîte liste 26 styles d'usine à gauche, avec une rangée de boutons de rôle de boucle en dessous. La génération est une modification annulable et n'écrase pas les instruments ou effets existants. Voir le livre des instruments, chapitre 6.
+
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]

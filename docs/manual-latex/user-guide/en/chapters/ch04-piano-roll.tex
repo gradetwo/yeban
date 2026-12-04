@@ -148,6 +148,10 @@ For chords, the available approach is to draw several pitches stacked at the sam
 moment and verify by ear; automatic chord-progression generation is outside this
 chapter's scope and is not described as available.
 
+\section{Drum Machine Quick Start}
+
+Edit $\to$ Drum Generation (Drums)... opens the drum dialog: pick a style, set complexity/intensity/swing/bars/seed and generate an editable MIDI drum pattern. GUI and TUI always create a new drum track (project BPM preserved); they do not land on the current MIDI track — only MCP with an explicit \texttt{trackId} uses an existing track. The dialog lists 26 factory styles on the left, with a row of loop-role buttons below them deciding which phrase is generated. Generation is one undoable edit and does not overwrite existing instruments or effects. See the instruments book, chapter 6, for full details.
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]

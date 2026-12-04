@@ -5,6 +5,12 @@
 
 La "boîte à rythmes" de Yeban est actuellement une \textbf{chemin de génération}, pas une boîte à rythmes de style matériel avec un éditeur 16 étapes : vous choisissez un style, définissez la complexité/intensité/swing/bars/seed, et il génère un modèle de tambour MIDI modifiable, installant le kit et la chaîne d'effet le long du chemin. Il y a deux parcours de timbres : la famille acoustique relie un kit échantillonné SFZ, et la famille électronique installe une batterie de synths intégrée. Ce chapitre explique d'abord le timbre de tambour et le séquençage de pas, puis ce que Yeban peut réellement faire et ce qu'il ne peut pas faire.
 
+\begin{itemize}
+  \item \textbf{T-FIX-2005552 correction} : il y a \textbf{26} styles d'usine (et non les 14 anciens), enregistrés dans \texttt{FACTORY\_SOURCES}. Le tableau des familles ne liste que les 14 initiaux ; 12 nouveaux styles sont anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage et tech-house.
+  \item Règle de destination : la génération GUI/TUI \textbf{crée toujours une nouvelle piste de batterie} (BPM du projet conservé, aucun SetTempo dans le lot). « La piste MIDI sélectionnée reçoit le résultat » est obsolète ; seul MCP avec un \texttt{trackId} explicite cible une piste MIDI existante.
+  \item Sous la liste des styles, la boîte comporte une rangée de \textbf{boutons de rôle de boucle} (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase) qui déterminent la phrase générée.
+\end{itemize}
+
 \section{Deux itinéraires de timbres}
 
 \begin{table}[htbp]
@@ -96,7 +102,7 @@ Lors de la génération d'une nouvelle piste de tambour, Yeban fait ce qui suit 
 \item Ajouter un clip MIDI et placer : à partir de la case 0, longueur = barres × tiques par barre.
 \end{enumerate}
 
-Si la sélection courante est une piste MIDI (et non le bus maître), la génération s'y pose; si la sélection est une piste audio, aux track, master bus ou rien, une nouvelle piste de tambour est créée. Seul le nouveau sentier crée un bus à tambour; une piste existante garde son routage et n'obtient aucun nouveau bus.
+La génération GUI/TUI crée toujours une nouvelle piste de batterie (BPM du projet conservé, aucun SetTempo dans le lot) ; « la piste MIDI sélectionnée reçoit le résultat » est obsolète — seul MCP avec un trackId explicite cible une piste MIDI existante.
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]
@@ -117,7 +123,7 @@ Si la sélection courante est une piste MIDI (et non le bus maître), la génér
 
 \section{Préréglages de batterie et résultat de la génération}
 
-Quatorze styles d'usine sont compilés dans le programme et listés par l'interface dans un
+Vingt-six styles d'usine sont compilés dans le programme et listés par l'interface dans un
 ordre fixe ; il n'existe ni entrée « importer un fichier de style », ni entrée « enregistrer
 un style personnalisé ». Un style n'est pas une boucle : c'est une recette qui contient des
 voies de batterie, des paliers, des rafales, des couches, un fill, des chaînes par voie, des
@@ -134,10 +140,7 @@ Lors de la génération d'une nouvelle piste de batterie, Yeban effectue les op�
   \item Ajoute un clip MIDI et son placement : à partir du tick 0, longueur = mesures × ticks par mesure.
 \end{enumerate}
 
-Si la sélection actuelle est une piste MIDI (et non le bus principal), la génération y
-atterrit ; si la sélection est une piste audio, une piste auxiliaire, le bus principal ou
-rien, une nouvelle piste de batterie est créée. Seul le chemin de nouvelle piste crée un bus
-de batterie ; une piste existante conserve son routage et ne reçoit aucun nouveau bus.
+La génération GUI/TUI crée toujours une nouvelle piste de batterie (BPM du projet conservé, aucun SetTempo dans le lot) ; « la piste MIDI sélectionnée reçoit le résultat » est obsolète — seul MCP avec un trackId explicite cible une piste MIDI existante.
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]

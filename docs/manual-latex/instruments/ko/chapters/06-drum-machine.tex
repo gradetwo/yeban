@@ -5,6 +5,12 @@
 
 Yeban의 "드럼 머신"은 현재 \textbf{생성 경로}이며, 16스텝 에디터를 갖춘 하드웨어 스타일 드럼 머신이 아닙니다. 스타일을 고르고 복잡도／강도／스윙／마디／시드를 정하면, 편집 가능한 MIDI 드럼 패턴을 생성하면서 키트와 이펙트 체인 함께 설치합니다. 음색 경로는 두 가지입니다 — 어쿠스틱 계열은 SFZ 샘플 키트를 바인딩하고, 일렉트로닉 계열은 내장 신스 드럼 머신을 설치합니다. 이 장에서는 먼저 드럼 음색과 스텝 시퀀싱을 설명한 뒤, Yeban이 실제로 할 수 있는 일과 할 수 없는 일을 다룹니다.
 
+\begin{itemize}
+  \item \textbf{T-FIX-2005552 정정}: 공장 스타일은 \textbf{26}개(이전 14개가 아님)이며 \texttt{FACTORY\_SOURCES}에 등록되어 있습니다. 종족 표에는 초기 14개만 있으며, 새 12개는 anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage, tech-house입니다.
+  \item 배점 규칙: GUI/TUI 드럼 생성은 \textbf{항상 새 드럼 트랙을 만듭니다}(프로젝트 BPM 유지, 배치에 SetTempo 없음). "선택된 MIDI 트랙에落점"은 무효이며, MCP가 명시적으로 \texttt{trackId}를 줄 때만 기존 MIDI 트랙에 배치됩니다.
+  \item 스타일 목록 아래에는 \textbf{루프 역할 버튼}(intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase)이 있어 생성할 루프 구간을 정합니다.
+\end{itemize}
+
 \section{두 가지 음색 경로}
 
 \begin{table}[htbp]
@@ -96,7 +102,7 @@ C／S／E 표시는 티어 0／1／2를 나타낼 뿐, 어떤 스타일의 실�
   \item MIDI 클립과 배치를 추가합니다 — 틱 0에서 시작하며 길이는 마디 × 마디당 틱입니다.
 \end{enumerate}
 
-현재 선택이 MIDI 트랙(마스터 버스 아님)이면 생성 결과가 그 트랙에 놓이고, 선택이 오디오 트랙, 보조 트랙, 마스터 버스, 또는 아무것도 아니면 새 드럼 트랙이 만들어집니다. 새 트랙 경로에서만 드럼 버스가 만들어지며, 기존 트랙은 라우팅을 유지하고 새 버스를 얻지 않습니다.
+GUI/TUI 드럼 생성은 항상 새 드럼 트랙을 만듭니다(프로젝트 BPM 유지, 배치에 SetTempo 없음). "선택된 MIDI 트랙에 결과가 놓인다"는 무효이며 MCP가 명시적 trackId를 줄 때만 기존 MIDI 트랙에 배치됩니다.
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]

@@ -12,6 +12,12 @@ instala una caja de ritmos de sinte integrada. Este capítulo explica primero el
 timbre de batería y la secuenciación por pasos, y luego lo que Yeban puede hacer
 realmente y lo que no puede.
 
+\begin{itemize}
+  \item \textbf{T-FIX-2005552 corrección}: hay \textbf{26} estilos de fábrica (no los antiguos 14), registrados en \texttt{FACTORY\_SOURCES}. La tabla de familias solo lista los 14 originales; 12 nuevos son anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage y tech-house.
+  \item Regla de destino: la generación GUI/TUI \textbf{siempre crea una nueva pista de batería} (se conserva el BPM del proyecto, sin SetTempo en el lote). «La pista MIDI seleccionada recibe el resultado» está obsoleto; solo MCP con \texttt{trackId} explícito aterriza en una pista MIDI existente.
+  \item Bajo la lista de estilos el diálogo tiene una fila de \textbf{botones de rol de loop} (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase) que deciden qué frase se genera.
+\end{itemize}
+
 \section{Dos rutas de timbre}
 
 \begin{table}[htbp]
@@ -167,10 +173,7 @@ Al generar una nueva pista de batería, Yeban hace lo siguiente:
         ticks por compás.
 \end{enumerate}
 
-Si la selección actual es una pista MIDI (y no el bus maestro), la generación cae
-sobre ella; si la selección es una pista de audio, una pista auxiliar, el bus maestro
-o nada, se crea una nueva pista de batería. Solo la ruta de pista nueva crea un bus
-de batería; una pista existente conserva su enrutado y no recibe un bus nuevo.
+La generación GUI/TUI siempre crea una nueva pista de batería (se conserva el BPM del proyecto, sin SetTempo en el lote); «la pista MIDI seleccionada recibe el resultado» está obsoleto — solo MCP con trackId explícito usa una pista MIDI existente.
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]

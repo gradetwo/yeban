@@ -5,6 +5,12 @@
 
 Yeban's "drum machine" is currently a \textbf{generation path}, not a hardware-style drum machine with a 16-step editor: you choose a style, set complexity/intensity/swing/bars/seed, and it generates an editable MIDI drum pattern, installing the kit and effect chain along the way. There are two timbre routes: the acoustic family binds an SFZ sampled kit, and the electronic family installs a built-in synth drum machine. This chapter first explains drum timbre and step sequencing, then what Yeban can actually do and what it cannot.
 
+\begin{itemize}
+  \item \textbf{T-FIX-2005552 correction}: there are \textbf{26} factory styles (not the old 14), registered in \texttt{FACTORY\_SOURCES}. The family table lists only the original 14; 12 newer styles are anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage and tech-house.
+  \item Landing rule: GUI/TUI drum generation \textbf{always creates a new drum track} (project BPM preserved, no SetTempo in the batch). "Selected MIDI track receives the result" is obsolete; only MCP with an explicit \texttt{trackId} lands on an existing MIDI track.
+  \item Under the style list the dialog has a row of \textbf{loop-role buttons} (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase) deciding which loop phrase is generated.
+\end{itemize}
+
 \section{Two timbre routes}
 
 \begin{table}[htbp]
@@ -96,7 +102,7 @@ When generating a new drum track, Yeban does the following:
   \item Add a MIDI clip and placement: from tick 0, length = bars × ticks per bar.
 \end{enumerate}
 
-If the current selection is a MIDI track (and not the master bus), generation lands on it; if the selection is an audio track, aux track, master bus, or nothing, a new drum track is created. Only the new-track path creates a drum bus; an existing track keeps its routing and gets no new bus.
+GUI and TUI drum generation always creates a new drum track (project BPM preserved, no SetTempo in the batch); "selected MIDI track receives the result" is obsolete — only MCP with an explicit trackId lands on an existing MIDI track.
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]
