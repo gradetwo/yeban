@@ -2835,6 +2835,42 @@ impl App {
         self.commit_edit("tui: resize clip duration", ops, what);
     }
 
+    /// 顶栏用的紧凑走带开关读数（窄终端也看得见；完整中文在
+    /// [`Self::transport_switches_line`]）。
+    ///
+    /// T-FIX-2005222：T-FIX-803 的三开关落点已由 T-FIX-1492 接上，但顶栏一直没
+    /// 有可见的残余差异 —— 这里只读既有的三个权威读数，⛔ 不新造状态、⛔ 不重算开关。
+    #[must_use]
+    pub fn transport_switch_badges(&self) -> String {
+        let metronome = if self.project.transport.metronome_enabled {
+            "●"
+        } else {
+            "○"
+        };
+        let cycle = if self.loop_enabled { "●" } else { "○" };
+        let count_in = match self.project.transport.count_in_bars {
+            0 => "○".to_owned(),
+            bars => format!("{bars}"),
+        };
+        format!("节拍{metronome} 循环{cycle} 预备{count_in}")
+    }
+
+    /// 走带三开关的可读状态（顶栏与判据共用：节拍器 / 循环区 / 预备拍）。
+    #[must_use]
+    pub fn transport_switches_line(&self) -> String {
+        let metronome = if self.project.transport.metronome_enabled {
+            "开"
+        } else {
+            "关"
+        };
+        let cycle = if self.loop_enabled { "开" } else { "关" };
+        let count_in = match self.project.transport.count_in_bars {
+            0 => "关".to_owned(),
+            bars => format!("{bars} 小节"),
+        };
+        format!("节拍器 {metronome} · 循环 {cycle} · 预备拍 {count_in}")
+    }
+
     /// `:loop [on|off|toggle]` 与 GUI `ToggleCycle` 的唯一落点（同一段日志/状态）。
     fn set_loop(&mut self, arg: &str) {
         let next = match arg {

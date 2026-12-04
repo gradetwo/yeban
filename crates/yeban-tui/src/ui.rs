@@ -87,6 +87,12 @@ fn draw_top_bar(frame: &mut Frame<'_>, area: Rect, app: &App) {
             format!("{bar:03}.{beat}.{tick:03} / {} 小节", app.total_bars()),
             Style::default().fg(theme::GOLD_BRIGHT),
         ),
+        // T-FIX-2005222：三开关的当前状态常驻顶栏，拨动后下一帧即变；
+        // 数据源只读既有字段，⛔ 不在 UI 侧另存一份开关。
+        Span::styled(
+            format!("  {}", app.transport_switch_badges()),
+            Style::default().fg(theme::INK1),
+        ),
         Span::styled(
             format!(
                 "  {:.0} BPM  {}/{}  {} PPQ",
