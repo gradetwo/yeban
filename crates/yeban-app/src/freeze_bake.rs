@@ -61,7 +61,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use yeban_engine::snapshot::FrozenAudio;
-use yeban_mcp::domain::render::{self, RenderRequest, SampleFormat};
+use yeban_mcp::domain::render::{self, AdmMetadata, RenderRequest, SampleFormat};
 use yeban_model::{AssetHash, AutomationTarget, EntityId, RoutingKind, YebanProjectV1};
 use yeban_render::render::RenderOutput;
 
@@ -321,6 +321,7 @@ fn bake_request(
         sample_limits: render::SampleLimits::default(),
         start_tick: None,
         end_tick: None,
+        adm: AdmMetadata::empty(),
     }
 }
 
