@@ -170,7 +170,7 @@ fn missing_source_open_closes_the_chooser_and_shows_the_rescue_panel_even_when_t
         let owned: Rc<ScriptedPicker> = Rc::clone(&picker);
         owned
     };
-    let state = host::wire_open_project(&ui, picker, Rc::clone(&runtime), false);
+    let state = host::wire_open_project(&ui, picker, Rc::clone(&runtime), false, None);
     ui.set_startup_chooser_open(true);
 
     ui.invoke_open_project();

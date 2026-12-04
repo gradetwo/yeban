@@ -265,7 +265,7 @@ fn cancel_button_in_the_live_frame_sets_the_host_cancel_flag() {
         quanta: 0,
         after: Rc::new(|_, _, _| Ok(())),
     });
-    let state = host::wire_open_project(&ui, picker, Rc::clone(&runtime), false);
+    let state = host::wire_open_project(&ui, picker, Rc::clone(&runtime), false, None);
 
     // 行亮起后按取消：与鼠标点击逐字同一段落点（无障碍默认动作）。
     ui.set_open_project_loading(true);

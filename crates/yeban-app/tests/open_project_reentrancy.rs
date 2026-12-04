@@ -140,6 +140,7 @@ fn open_project_picker_runs_outside_the_slint_callback() {
         Rc::clone(&cancel_picker) as Rc<dyn FilePicker>,
         Rc::clone(&runtime),
         false,
+        None,
     );
     let status_before = ui.get_module_status().to_string();
     ui.invoke_open_project();
@@ -168,6 +169,7 @@ fn open_project_picker_runs_outside_the_slint_callback() {
         Rc::clone(&bad_picker) as Rc<dyn FilePicker>,
         Rc::clone(&runtime),
         false,
+        None,
     );
     ui.invoke_open_project();
     pump_open_request();
@@ -202,6 +204,7 @@ fn open_project_picker_runs_outside_the_slint_callback() {
         Rc::clone(&picker) as Rc<dyn FilePicker>,
         Rc::clone(&runtime),
         false,
+        None,
     );
     ui.invoke_open_project();
     assert_eq!(

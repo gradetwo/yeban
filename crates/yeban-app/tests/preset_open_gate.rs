@@ -209,7 +209,7 @@ fn missing_user_preset_refuses_open_and_keeps_current_project() {
     let picker: Rc<dyn yeban_app::file_picker::FilePicker> =
         ScriptedPicker::answering_open(path.clone());
     let runtime = runtime(&port);
-    let state = host::wire_open_project(&ui, picker, Rc::clone(&runtime), false);
+    let state = host::wire_open_project(&ui, picker, Rc::clone(&runtime), false, None);
     ui.invoke_open_project();
     slint::platform::update_timers_and_animations(); // 打开请求由零延迟 Timer 发起（T-FIX-692）。
     assert!(

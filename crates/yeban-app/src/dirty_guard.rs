@@ -173,6 +173,15 @@ pub fn set_current_fingerprint(fingerprint: Option<String>) {
     ACTIVE_CURRENT_FINGERPRINT.with(|slot| *slot.borrow_mut() = fingerprint);
 }
 
+/// 本线程是否已安装保存点（`wire_quit_guard` 装配过）。
+///
+/// 用于「编辑后刷新保存格」这类**只应在新装配上生效**的钩子：未安装时
+/// 脏判定恒 false，不能据此把状态写成“已保存”。
+#[must_use]
+pub fn is_installed() -> bool {
+    ACTIVE_SAVED_HEAD.with(|slot| slot.borrow().is_some())
+}
+
 /// 当前头相对保存点是否脏（app-quit / 关窗判定用）。未安装 ⇒ false（不拦）。
 ///
 /// T-FIX-736：从线程槽现读装配层刚写入的当前指纹（[`set_current_fingerprint`]），

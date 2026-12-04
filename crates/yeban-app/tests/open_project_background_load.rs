@@ -227,7 +227,7 @@ fn wire(
         quanta: 0,
         after: Rc::new(|_, _, _| Ok(())),
     });
-    let state = host::wire_open_project(ui, picker, Rc::clone(&runtime), false);
+    let state = host::wire_open_project(ui, picker, Rc::clone(&runtime), false, None);
     (state, runtime)
 }
 

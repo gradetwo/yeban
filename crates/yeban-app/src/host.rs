@@ -15584,6 +15584,33 @@ pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path
     }
 }
 
+/// T-FIX-2005212：工程编辑后把保存格从“已保存/已打开”翻成“有未保存改动”。
+///
+/// 只在新装配（`wire_quit_guard` 已安装保存点）上生效 —— 无保存点的判据装配
+/// 不据此改写保存格（与 `wire_quit_guard` 的“未安装时零干扰”同款纪律）。
+/// 撤销/重做回到保存点时按同一真源翻回“已保存：{path}”。
+pub fn refresh_save_status_after_edit(ui: &MainWindow, port: &UndoPort) {
+    if !crate::dirty_guard::is_installed() {
+        return;
+    }
+    crate::dirty_guard::set_current_fingerprint(port.fingerprint());
+    if crate::dirty_guard::current_is_dirty(port.display().head) {
+        ui.set_save_status("有未保存改动（尚未写盘）".into());
+        ui.set_save_succeeded(false);
+        return;
+    }
+    match crate::autosave::current_target() {
+        Some(path) => {
+            ui.set_save_status(format!("已保存：{}", path.display()).into());
+            ui.set_save_succeeded(true);
+        }
+        None => {
+            ui.set_save_status("未保存（当前工程尚未保存到磁盘）".into());
+            ui.set_save_succeeded(false);
+        }
+    }
+}
+
 // ===========================================================================
 // ⭐ 运行期「打开工程」的**唯一**接线（任务单 `#93`）
 // ===========================================================================
@@ -17373,6 +17400,7 @@ pub fn wire_open_project(
     picker: Rc<dyn crate::file_picker::FilePicker>,
     runtime: Rc<dyn OpenProjectRuntime>,
     save_first: bool,
+    port: Option<&Rc<UndoPort>>,
 ) -> OpenProjectLoadState {
     let state = OpenProjectLoadState::default();
     // ① 排空（工作线程完成 ⇒ `upgrade_in_event_loop` ⇒ 本回调 ⇒ 零延迟 Timer ⇒
@@ -17428,39 +17456,119 @@ pub fn wire_open_project(
     let open_state = state.clone();
     let open_picker = Rc::clone(&picker);
     let weak = ui.as_weak();
-    ui.on_open_project(move || {
-        let Some(ui) = weak.upgrade() else {
-            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
-            return;
-        };
-        let started = std::time::Instant::now();
-        // 在飞 / 已登记一跳 ⇒ 响亮拒绝（⛔ 不并发、⛔ 不排队 —— 与采样库下载同一口径）。
-        // 第一次点击只置 `pending`，直到 begin 返回（含 picker 与 spawn）才清；
-        // 第二次点击不会叠出第二个原生窗口。
-        if pending.get() || open_state.is_in_flight() {
-            let receipt = module_receipt(
-                "open-project",
-                &module_error_fields(
-                    "busy",
-                    "已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消",
-                ),
-            );
-            apply_module_receipt(&ui, &receipt, false);
-            module_trace("open-project", started, &receipt);
-            return;
-        }
-        pending.set(true);
-        let guard = Rc::clone(&pending);
-        let state = open_state.clone();
-        let picker = Rc::clone(&open_picker);
+    // 有脏保护端口时保存由三选框显式触发；`begin_open_project` 不再无条件先保存
+    // （否则「放弃并打开」会在这里被偷偷保存回去）。
+    let save_first_for_load = port.is_none() && save_first;
+    // ⑥–⑨ 的本体：单飞检查 ⇒ 登记一跳（对话框 / 先保存 / 起工作线程都在 Timer 里）。
+    // 直接入口与「保存并打开 / 放弃并打开」两条腿共用**同一份**闭包
+    // （⛔ 不抄第二份流程 —— 两处流程分叉是本仓反复踩过的坑）。
+    let start_open: Rc<dyn Fn()> = Rc::new({
         let weak = weak.clone();
-        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
-            if let Some(ui) = weak.upgrade() {
-                begin_open_project(&ui, picker, &state, save_first);
+        let open_state = open_state.clone();
+        let open_picker = Rc::clone(&open_picker);
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let started = std::time::Instant::now();
+            // 在飞 / 已登记一跳 ⇒ 响亮拒绝（⛔ 不并发、⛔ 不排队 —— 与采样库下载同一口径）。
+            // 第一次点击只置 `pending`，直到 begin 返回（含 picker 与 spawn）才清；
+            // 第二次点击不会叠出第二个原生窗口。
+            if pending.get() || open_state.is_in_flight() {
+                let receipt = module_receipt(
+                    "open-project",
+                    &module_error_fields(
+                        "busy",
+                        "已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消",
+                    ),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("open-project", started, &receipt);
+                return;
             }
-            guard.set(false);
-        });
+            pending.set(true);
+            let guard = Rc::clone(&pending);
+            let state = open_state.clone();
+            let picker = Rc::clone(&open_picker);
+            let weak = weak.clone();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                if let Some(ui) = weak.upgrade() {
+                    begin_open_project(&ui, picker, &state, save_first_for_load);
+                }
+                guard.set(false);
+            });
+        }
     });
+
+    // ⑤ 入口：脏 ⇒ 弹打开三选框；干净 ⇒ 直接走 ⑥–⑨。
+    {
+        let start_open = Rc::clone(&start_open);
+        let port = port.map(Rc::clone);
+        let weak = weak.clone();
+        ui.on_open_project(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            // 与退出 / 新建同一口径：现读指纹再比。
+            if let Some(port) = &port {
+                crate::dirty_guard::set_current_fingerprint(port.fingerprint());
+                if crate::dirty_guard::current_is_dirty(port.display().head) {
+                    ui.set_open_project_confirm_open(true);
+                    return;
+                }
+            }
+            start_open();
+        });
+    }
+
+    // ① 保存并打开：复用既有保存入口，成功才继续打开；失败留在框里。
+    {
+        let start_open = Rc::clone(&start_open);
+        let w = ui.as_weak();
+        ui.on_open_project_save_and_continue(move || {
+            let Some(ui) = w.upgrade() else {
+                return;
+            };
+            // 与 save_first / 退出 / 新建保护同款：先清读数 → 触发那一个保存回调 → 读结果。
+            ui.set_save_succeeded(false);
+            ui.set_save_status(slint::SharedString::new());
+            ui.invoke_save_project();
+            if ui.get_save_succeeded() {
+                ui.set_open_project_confirm_open(false);
+                start_open();
+            } else {
+                let status = ui.get_save_status().to_string();
+                ui.set_save_status(
+                    format!("{status} · 下一步：先关掉占用工程文件的程序再试，或选「放弃并打开」")
+                        .into(),
+                );
+            }
+        });
+    }
+
+    // ② 放弃并打开：关框 + 直接走 ⑥–⑨（当前工程一位不写盘）。
+    {
+        let start_open = Rc::clone(&start_open);
+        let weak = weak.clone();
+        ui.on_open_project_discard_and_continue(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_open_project_confirm_open(false);
+            }
+            start_open();
+        });
+    }
+
+    // ③ 取消：只关框，工程一位不动（⛔ 不弹打开对话框、⛔ 不换工程）。
+    {
+        let weak = weak.clone();
+        ui.on_open_project_cancel(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_open_project_confirm_open(false);
+            }
+        });
+    }
     // ⭐ 把跨线程状态交出去：判据用它做**确定性**排空（join + apply）。
     // 生产路径忽略它 —— 那一跳由工作线程里的 `upgrade_in_event_loop` 完成。
     state
@@ -42009,6 +42117,7 @@ pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
 /// 因此"调过行高 / 缩放之后编辑一个音符"不会把那些视图态静默清零
 /// （与 [`wire_roll_edit`] 旧实现的两处逐字同一手法）。
 fn reproject_roll(ui: &MainWindow, port: &UndoPort, width: f32, scroll: f32) {
+    refresh_save_status_after_edit(ui, port);
     if let Some(refreshed) = port
         .try_project()
         .and_then(|project| project_with_view_state(&project, ui).ok())
@@ -42496,6 +42605,7 @@ fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
 /// 抽出来的理由不是省一次 `upgrade`：两条入口必须回写**同一批**属性与投影，
 /// 否则"按钮撤销"和"快捷键撤销"会在界面上留下不同的显示态。
 fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
+    refresh_save_status_after_edit(ui, port);
     apply_undo(ui, port);
     // ⭐ 任务单 `#211`：运行期回执**不得**活得比它描述的那一帧久。
     // "已装上：X" 是**点击那一刻**的事实；撤销 / 别的手势 / 换工程之后它就不再为真

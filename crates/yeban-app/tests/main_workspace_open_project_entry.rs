@@ -69,7 +69,7 @@ fn default_main_workspace_has_a_clickable_open_project_entry() {
         after,
     });
     let picker_dyn: Rc<dyn FilePicker> = picker.clone();
-    let _state = host::wire_open_project(&ui, picker_dyn, runtime, false);
+    let _state = host::wire_open_project(&ui, picker_dyn, runtime, false, None);
 
     // ① 默认主工作区可见面（不切 Tab）里存在入口。
     let handle = find_by_accessible_id(&ui, OPEN_ID)
@@ -78,6 +78,7 @@ fn default_main_workspace_has_a_clickable_open_project_entry() {
     // ② 无障碍默认动作真的进入既有打开流程（假 picker 的 choose_open 被调用）。
     let before = *picker.calls.borrow();
     handle.invoke_accessible_default_action();
+    slint::platform::update_timers_and_animations();
     let after = *picker.calls.borrow();
     assert_eq!(
         after,

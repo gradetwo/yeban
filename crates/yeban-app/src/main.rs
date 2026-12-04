@@ -1291,9 +1291,10 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
             &ui,
             Rc::new(yeban_app::file_picker::NativeFilePicker),
             Rc::clone(&open_runtime),
-            // ⭐ `saveFirst = true`：与 `ui/open_project` 的**默认值**同义 —— 换工程之前
-            // 先把当前工程写出去；保存没落盘就**响亮**拒绝（⛔ 不静默丢掉未保存的改动）。
+            // T-FIX-2005212：脏时由 `wire_open_project` 弹三选框（保存 / 放弃 / 取消），
+            // 保存成功才换工程；有端口时 `begin_open_project` 不再无条件先保存。
             true,
+            Some(&undo_port),
         );
         // T-FIX-2002002：macOS 文件拖放平台桥接。Slint 1.18 的 winit 后端不把
         // NSView 的 DroppedFile 交给 DropArea，所以在真实 NSView 上注册拖拽类型并
