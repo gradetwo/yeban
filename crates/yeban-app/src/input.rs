@@ -253,6 +253,8 @@ pub enum PhysicalKey {
     KeyX,
     /// `V` —— 与 `Cmd/Ctrl` 组合粘贴剪贴板（`Shift+V` 之外的裸 V 不占键）。
     KeyV,
+    /// `Y` —— 与 `Cmd/Ctrl` 组合重做（Windows / Linux 惯例；macOS 仍用 `Cmd+Shift+Z`）。
+    KeyY,
     /// `E` —— 编辑器视图切换（Logic Pro 对齐）。
     KeyE,
     /// `P` —— 钢琴卷帘视图切换（Logic Pro 对齐）。
@@ -323,6 +325,7 @@ impl PhysicalKey {
         Self::KeyT,
         Self::KeyC,
         Self::KeyV,
+        Self::KeyY,
         Self::Equal,
         Self::Minus,
         Self::Digit(0),
@@ -378,6 +381,7 @@ impl PhysicalKey {
             Self::KeyT => LogicalKey::Character('t'),
             Self::KeyC => LogicalKey::Character('c'),
             Self::KeyV => LogicalKey::Character('v'),
+            Self::KeyY => LogicalKey::Character('y'),
             Self::Equal => LogicalKey::Character('='),
             Self::Minus => LogicalKey::Character('-'),
             Self::Digit(digit) => {
@@ -1501,6 +1505,9 @@ impl InputContext {
             return match (key, modifiers.shift, modifiers.alt) {
                 (Key::Character('z'), false, false) => Resolution::Action(Action::Undo),
                 (Key::Character('z'), true, false) => Resolution::Action(Action::Redo),
+                // T-FIX-2005384：Ctrl/Cmd+Y = 重做（Windows / Linux 惯例），
+                // 与 Cmd/Ctrl+Shift+Z 落到同一个 Action::Redo，⛔ 不另造重做实现。
+                (Key::Character('y'), false, false) => Resolution::Action(Action::Redo),
                 (Key::Character('h'), true, false) => Resolution::Action(Action::OpenTimeMachine),
                 // T-FIX-1164 / T-FIX-2002032：命令面板的键盘入口。
                 // `k` 在 `command()` 分支里此前一格都没有（Shift/Alt 变体也未点名）
@@ -1788,7 +1795,7 @@ mod tests {
     use PhysicalKey::{
         Backspace, BracketLeft, BracketRight, Delete, Digit, DownArrow, Enter, Equal, Escape, F3,
         F5, F6, F7, F8, F9, KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyH, KeyK, KeyM, KeyN, KeyO, KeyP,
-        KeyR, KeyS, KeyT, KeyX, KeyZ, LeftArrow, Minus, RightArrow, Space, Tab, UpArrow,
+        KeyR, KeyS, KeyT, KeyX, KeyY, KeyZ, LeftArrow, Minus, RightArrow, Space, Tab, UpArrow,
     };
     use Resolution::{Action as Act, ConsumedByIme, PassThrough};
 
@@ -2006,6 +2013,28 @@ mod tests {
     #[test]
     fn command_shift_z_is_redo() {
         assert_eq!(canvas().resolve(KeyZ, Modifiers::ctrl_shift()), Act(Redo));
+    }
+
+    /// T-FIX-2005384：`Ctrl/Cmd+Y` 是第二条重做入口，与 `Cmd/Ctrl+Shift+Z` 同解；
+    /// 邻居格一位不动（裸 Y 无绑定、`Ctrl+Shift+Y` / `Ctrl+Alt+Y` 仍放行）。
+    #[test]
+    fn command_y_is_redo_and_does_not_disturb_its_neighbours() {
+        assert_eq!(canvas().resolve(KeyY, Modifiers::ctrl()), Act(Redo));
+        assert_eq!(canvas().resolve(KeyY, Modifiers::meta()), Act(Redo));
+        assert_eq!(
+            canvas().resolve_logical(LKey::Character('y'), Modifiers::ctrl()),
+            Act(Redo)
+        );
+        assert_eq!(
+            canvas().resolve_logical(LKey::Character('y'), Modifiers::meta()),
+            Act(Redo)
+        );
+        // 原入口不受影响。
+        assert_eq!(canvas().resolve(KeyZ, Modifiers::ctrl_shift()), Act(Redo));
+        // 邻居格：裸 Y 没有占用；Shift / Alt 变体仍归文本 / 放行。
+        assert_ne!(canvas().resolve(KeyY, Modifiers::none()), Act(Redo));
+        assert_ne!(canvas().resolve(KeyY, Modifiers::ctrl_shift()), Act(Redo));
+        assert_ne!(canvas().resolve(KeyY, Modifiers::ctrl_alt()), Act(Redo));
     }
 
     #[test]

@@ -801,6 +801,10 @@ export component TransportHeaderBar inherits Rectangle {
     // ⭐ T-FIX-2001986：顶栏 BPM 编辑态。唯一写者 = 本组件（点击读数置 true，
     // 回车提交 / Esc / 失焦置 false）；⛔ 不是工程数据，只是鼠标编辑门。
     in-out property <bool> bpm-editing: false;
+    // T-FIX-2005384：撤销 / 重做可用态（宿主按 UndoPort 历史单向投影；
+    // ⛔ 界面不自己猜历史，按钮只能用属性给出的状态）。
+    in-out property <bool> undo-can-undo: false;
+    in-out property <bool> undo-can-redo: false;
     // 编辑草稿：进入编辑态时从 bpm-display 拷入，回车把它交给宿主提交，Esc 不提交
     // （草稿随 editing 关闭作废，读数仍是权威 bpm-display）。⛔ 不直接改 bpm-display，
     // 否则敲一半的非法值会冒充权威读数。
@@ -879,6 +883,10 @@ export component TransportHeaderBar inherits Rectangle {
     // T-FIX-676：顶栏保存入口 —— 复用 MainWindow 既有的 `save-project` 回调
     // （与 Ctrl+S / 应用菜单同一落点），⛔ 不新造保存路径。
     callback save-project();
+    // T-FIX-2005384：撤销 / 重做按钮 —— 复用 MainWindow 的 undo-step / redo-step
+    // （与菜单、Ctrl+Z、Ctrl+Shift+Z、Ctrl+Y 同一落点），⛔ 不新造撤销实现。
+    callback undo-step();
+    callback redo-step();
     // ⭐ T-FIX-1162：主工作区默认可见的导出入口。三条回调由 app.slint 原样
     // 转发到 `root.command-execute("open-export-wav" | "export-midi" |
     // "export-stems")` —— 与原生菜单项**同一条分派点**，⛔ 不另写导出实现。
@@ -2066,6 +2074,62 @@ export component TransportHeaderBar inherits Rectangle {
                     clicked => { root.save-project(); }
                 }
                 TooltipBubble { text: @tr("保存工程 (Cmd/Ctrl+S)"); is-visible: save_touch.has-hover; }
+            }
+
+            // T-FIX-2005384：主界面撤销 / 重做按钮。可用态直接读宿主按历史投影的
+            // `undo-can-undo` / `undo-can-redo`：禁用时既不可点、也不接无障碍默认动作，
+            // ⛔ 不制造与时光机 / 菜单不一致的假可用状态。
+            Rectangle {
+                width: 30px;
+                height: 28px;
+                border-radius: Theme.radius;
+                background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
+                border-width: 1px;
+                border-color: Tokens.line;
+                accessible-role: button;
+                accessible-id: "transport-undo-button";
+                accessible-label: @tr("撤销上一步 (Cmd/Ctrl+Z)");
+                accessible-action-default => { if (root.undo-can-undo) { root.undo-step(); } }
+                Text {
+                    text: "↶";
+                    font-family: Tokens.font-mono;
+                    font-size: 13px;
+                    color: root.undo-can-undo ? Theme.accent : Tokens.skin-text-dim;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                undo_touch := TouchArea {
+                    enabled: root.undo-can-undo;
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.undo-step(); }
+                }
+                TooltipBubble { text: @tr("撤销上一步 (Cmd/Ctrl+Z)"); is-visible: undo_touch.has-hover; }
+            }
+            Rectangle {
+                width: 30px;
+                height: 28px;
+                border-radius: Theme.radius;
+                background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
+                border-width: 1px;
+                border-color: Tokens.line;
+                accessible-role: button;
+                accessible-id: "transport-redo-button";
+                accessible-label: @tr("重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)");
+                accessible-action-default => { if (root.undo-can-redo) { root.redo-step(); } }
+                Text {
+                    text: "↷";
+                    font-family: Tokens.font-mono;
+                    font-size: 13px;
+                    color: root.undo-can-redo ? Theme.accent : Tokens.skin-text-dim;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                redo_touch := TouchArea {
+                    enabled: root.undo-can-redo;
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { root.redo-step(); }
+                }
+                TooltipBubble { text: @tr("重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)"); is-visible: redo_touch.has-hover; }
             }
 
             // Group F0: ⋯ 溢出按钮（F2，Wang 2026-11-17 裁决；借鉴 Logic Pro

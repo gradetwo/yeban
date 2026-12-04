@@ -2523,6 +2523,12 @@ export component MainWindow inherits Window {
                 open-project() => { root.open-project(); }
                 // T-FIX-676：顶栏保存按钮复用 MainWindow 既有 save-project（同 Ctrl+S）。
                 save-project() => { root.save-project(); }
+                // T-FIX-2005384：走带栏撤销 / 重做按钮 → 与菜单、Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
+                // 同一个命令落点；可用状态由 root.undo-can-*（UndoPort 历史）单向传入。
+                undo-can-undo: root.undo-can-undo;
+                undo-can-redo: root.undo-can-redo;
+                undo-step() => { root.undo-step(); }
+                redo-step() => { root.redo-step(); }
                 // ⭐ T-FIX-1162：顶栏导出三键转发到与原生菜单**同一个**命令分派点，
                 // ⛔ 不另写导出实现。
                 open-export-wav() => { root.command-execute("open-export-wav"); }
