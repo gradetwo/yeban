@@ -193,43 +193,34 @@ impl FromStr for SpelledPitch {
         if trimmed.is_empty() || trimmed.chars().count() > MAX_NOTE_TEXT_LEN {
             return Err(TheoryError::NoteNameUnknown);
         }
-        let bytes = trimmed.as_bytes();
-        let letter = match bytes[0].to_ascii_uppercase() {
-            b'C' => 0u8,
-            b'D' => 1,
-            b'E' => 2,
-            b'F' => 3,
-            b'G' => 4,
-            b'A' => 5,
-            b'B' => 6,
+        let mut chars = trimmed.char_indices();
+        let (_, first_ch) = chars.next().ok_or(TheoryError::NoteNameUnknown)?;
+        let letter = match first_ch.to_ascii_uppercase() {
+            'C' => 0u8,
+            'D' => 1,
+            'E' => 2,
+            'F' => 3,
+            'G' => 4,
+            'A' => 5,
+            'B' => 6,
             _ => return Err(TheoryError::NoteNameUnknown),
         };
-        let mut index = 1usize;
+        let mut octave_start = trimmed.len();
         let mut alter: i8 = 0;
-        while index < bytes.len() {
-            match bytes[index] {
-                b'#' => alter += 1,
-                b'b' | b'B' => alter -= 1,
-                _ => break,
-            }
-            index += 1;
-        }
-        // Unicode ♯ / ♭ 占 2 字节以上，单独处理。
-        if index < bytes.len() {
-            let rest = &trimmed[index..];
-            let mut consumed = 0usize;
-            for ch in rest.chars() {
-                match ch {
-                    '♯' => alter += 1,
-                    '♭' => alter -= 1,
-                    _ => break,
+        // 字母之后的所有变音记号在**同一条字符流**里消费，ASCII 与 Unicode
+        // 可以交错（`C♯#4` 是合法的双升 C4），遇到八度号才停。
+        for (index, ch) in chars {
+            match ch {
+                '#' | '♯' => alter = alter.saturating_add(1),
+                'b' | 'B' | '♭' => alter = alter.saturating_sub(1),
+                _ => {
+                    octave_start = index;
+                    break;
                 }
-                consumed += ch.len_utf8();
             }
-            index += consumed;
         }
         let name = NoteName::new(letter, alter)?;
-        let octave_text = &trimmed[index..];
+        let octave_text = &trimmed[octave_start..];
         if octave_text.is_empty() {
             // 没有八度号：本 crate 的 `Pitch` 必须有八度，因此拒绝。
             return Err(TheoryError::NoteNameUnknown);
@@ -1557,5 +1548,20 @@ mod tests {
             SpelledPitch::from_str("C♯♯♯-1").unwrap_err(),
             TheoryError::NoteNameUnknown
         );
+    }
+
+    /// T-FIX-2005233：ASCII 与 Unicode 变音记号必须在同一条字符流里交错消费。
+    /// 旧实现先扫 ASCII 再扫 Unicode，`C♯#4`（双升 C4）会在第二轮停住并把
+    /// `#4` 当八度号，误报 `NoteNameUnknown`。
+    #[test]
+    fn fromstr_for_spelled_pitch_accepts_mixed_ascii_and_unicode_accidentals() {
+        use core::str::FromStr;
+        let double_sharp = SpelledPitch::from_str("C♯#4").expect("C♯#4 必须合法");
+        assert_eq!(double_sharp, SpelledPitch::from_str("C##4").unwrap());
+        assert_eq!(double_sharp.to_pitch().unwrap().value(), 62);
+
+        let double_flat = SpelledPitch::from_str("D#♭♭4").expect("D#♭♭4 必须合法");
+        assert_eq!(double_flat, SpelledPitch::from_str("Db4").unwrap());
+        assert_eq!(double_flat.to_pitch().unwrap().value(), 61);
     }
 }
