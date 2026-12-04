@@ -7648,6 +7648,7 @@ dependencies = [
  "yeban-mcp",
  "yeban-model",
  "yeban-theory",
+ "zip",
 ]
 
 [[package]]

@@ -11,5 +11,6 @@
 
 pub mod app;
 pub mod keymap;
+pub mod sound;
 pub mod theme;
 pub mod ui;

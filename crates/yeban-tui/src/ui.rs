@@ -17,6 +17,7 @@ use yeban_model::project::{SceneV3, TrackV3};
 
 use crate::app::{App, BrowserRow, LOG_PAGE_SIZE, ListView, device_kind_label, track_kind_label};
 use crate::keymap::{Mode, Pane};
+use crate::sound::SoundRow;
 use crate::theme;
 
 /// 画一帧。
@@ -219,6 +220,13 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
         Some(ListView::Pool { .. }) => "片段 · 池",
         Some(ListView::Automation { .. }) => "片段 · 自动化",
         Some(ListView::Browser { .. }) => "片段 · 浏览器",
+        Some(ListView::Sounds) => {
+            if app.sound_panel().guide() {
+                "片段 · 缺音源引导"
+            } else {
+                "片段 · 音源库"
+            }
+        }
         None => "片段",
     };
     let block = pane_block(title, focused);
@@ -242,6 +250,10 @@ fn draw_grid(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
         }
         Some(ListView::Browser { .. }) => {
             draw_browser_list(frame, inner, app);
+            return;
+        }
+        Some(ListView::Sounds) => {
+            draw_sound_list(frame, inner, app);
             return;
         }
         None => {}
@@ -980,6 +992,94 @@ fn draw_log_view(frame: &mut Frame<'_>, area: Rect, app: &App) {
     );
 }
 
+/// 音源库 / 缺音源引导列表（T-FIX-1531）。
+///
+/// 两段：顶部状态行（含后台下载进度、失败原文、待确认卸载），下面是行列表。
+/// 行顺序由 [`crate::sound::SoundPanel::rows`] 决定：缺音源 → 已装/内置 → 可下载；
+/// 每行都带来源短名，避免“看起来像同一种音源”。
+fn draw_sound_list(frame: &mut Frame<'_>, area: Rect, app: &mut App) {
+    let panel = app.sound_panel();
+    let rows = panel.rows();
+    let guide = panel.guide();
+    let status = if guide {
+        format!(
+            "{} · 打开工程引导（Enter 安装匹配包 / 查看建议）",
+            panel.status()
+        )
+    } else {
+        panel.status().to_owned()
+    };
+    let hint = if panel.pending_delete().is_some() {
+        "确认卸载：y 确认 · n/Esc 取消"
+    } else if panel.is_downloading() {
+        "下载中，进度每跳刷新；完成后自动重扫"
+    } else {
+        "Enter 安装/请求删除 · j/k 选择 · :sound refresh 拉目录 · Esc 返回"
+    };
+    let status_area = Rect {
+        x: area.x,
+        y: area.y,
+        width: area.width,
+        height: area.height.min(2),
+    };
+    let lines = vec![
+        Line::from(Span::styled(
+            status,
+            Style::default().fg(if guide {
+                theme::GOLD_BRIGHT
+            } else {
+                theme::INK1
+            }),
+        )),
+        Line::from(Span::styled(
+            hint,
+            Style::default().fg(if panel.pending_delete().is_some() {
+                theme::RECORD_RED
+            } else {
+                theme::INK2
+            }),
+        )),
+    ];
+    frame.render_widget(
+        Paragraph::new(lines).style(Style::default().bg(theme::BG_PANEL)),
+        status_area,
+    );
+    if area.height <= 2 {
+        return;
+    }
+    let list_area = Rect {
+        x: area.x,
+        y: area.y + 2,
+        width: area.width,
+        height: area.height - 2,
+    };
+    let items: Vec<ListItem<'_>> = rows
+        .iter()
+        .map(|row| {
+            let (tag, color) = match row {
+                SoundRow::Missing(_) => ("缺 ", theme::RECORD_RED),
+                SoundRow::Installed(library)
+                    if library
+                        .id
+                        .starts_with(yeban_app::sound_library::BUILTIN_ID_PREFIX) =>
+                {
+                    ("内置 ", theme::INK1)
+                }
+                SoundRow::Installed(_) => ("已装 ", theme::PLAYING),
+                SoundRow::Catalog(_) => ("可下 ", theme::GOLD),
+            };
+            let text = format!("{}{}", tag, row.display());
+            ListItem::new(Line::from(Span::styled(text, Style::default().fg(color))))
+        })
+        .collect();
+    let list = List::new(items).style(Style::default().bg(theme::BG_PANEL));
+    let mut state = ListState::default();
+    if !rows.is_empty() {
+        state.select(Some(panel.selected()));
+    }
+    frame.render_stateful_widget(list, list_area, &mut state);
+}
+
 fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
     let rows = Layout::vertical([
         Constraint::Length(1),
@@ -1108,6 +1208,9 @@ fn draw_bottom(frame: &mut Frame<'_>, area: Rect, app: &App) {
                 None if app.is_clip_move_targeting() => {
                     format!("-- 跨轨移动 -- j/k 选目标轨 · Enter 确认 · Esc 取消{count}")
                 }
+                Some(ListView::Sounds) => format!(
+                    "-- 音源库 -- j/k 选 · Enter 安装/请求删除 · y 确认 · n 取消 · :sound refresh · Esc 返回{count}"
+                ),
                 None if app.view == View::Session => {
                     format!(
                         "-- SESSION -- j/k 选场景 · i 改名 · Del 删 · F6 回编曲 · Space 播放 · :scene{count}"

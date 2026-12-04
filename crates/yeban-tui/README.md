@@ -178,6 +178,9 @@ Vi 层。
 | 内置合成器音色替换 | 轨道音色菜单 `synth:*` | `:instrument [轨号] hollow\|organ\|vocal\|metallic\|glass\|bass` | 已接（T-FIX-1494；与 GUI 同一 `bridge::instrument_preset_ops`，可撤销） |
 | SFZ 装载 | 轨道音色菜单 SFZ 选择 | `:sfz <path>`（作用于当前选中轨） | 已接（T-FIX-1494；与 GUI 同一 `probe_instrument_samples` + `instrument_install_ops_on_probed`，缺样本/不可读响亮拒绝） |
 | 效果插入 | 设备架 EQ/Reverb/Compressor | `:effect [轨号] eq\|reverb\|compressor` | 已接（T-FIX-1494；与 GUI 同一 `bridge::device_insert_ops_on`，可撤销） |
+| 统一浏览器 | 音色库对话框（`open-sound-library`）＋预制库＋设备架（GUI 三处） | `:browse` 开浏览器视图（Esc 关）：音色/设备/效果三区合一，视图内 `j/k` 选、`Enter` 应用、`Delete` 删设备 | TUI 新增（T-FIX-2002052；音色走 `bridge::instrument_install_ops_on`（含 #165 无采样探针），设备删走 `device_remove_ops_on`，效果装走 `device_insert_ops_on`；总线轨不换乐器） |
+| 音源库管理 | GUI 音源库对话框 / 缺音源救援 | `:sounds`（拉目录）/ `:sound install <id> [本地.zip]`（后台下载或离线装）/ `:sound delete <id>` → `:sound delete! <id>`（两步确认卸载）/ `:sound missing`（缺音源引导） | 已接（T-FIX-1531；扫描/目录/下载/解压/删除全部复用 `yeban_app::sound_library`，缺音源识别复用 `missing_sounds::collect`，⛔ 不另造第二套扫描；打开缺音源工程自动开引导视图） |
+
 | 音符时值（键盘） | `Shift+←/→`（一个吸附网格） | 同键（音符视图内）→ 同一对纯函数 `resize_duration_delta_for` / `resize_duration_ops_for` | 已接（T-FIX-86⑤；`Op::SetNoteTiming` 保身份，1 tick 下限） |
 | 工程信息面 | （GUI 无单独信息面） | `:info` / `:clock`（契约 / 960 PPQ / 身份 / 规模四行） | TUI 新增（T-FIX-86①②） |
 | 语义清单 | `ui/tree` 的角色/标签/序 | `:a11y`（`role=… id=… index=… label=…`） | TUI 新增（T-FIX-86③；终端无 OS 无障碍树，清单是可核的语义面） |
@@ -255,7 +258,7 @@ Vi 层新增（仅导航与模式，不占共享动作）：
 浏览器视图内：`j`/`k`/`gg`/`G` 选行，`Enter` 应用选中行（音色行换乐器、
 效果行装到选中轨链尾），`Delete` 删「设备」区的选中设备，`Esc` 返回。
 
-Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、
+Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、`sounds`、`sound [list|refresh|missing|install|delete]`、
 `rewind`、`seek <小节号（1 起）>`、`tempo <BPM>`、`export wav <path>`、`measure` / `loudness`、`open[!] <path>`、
 `demo[!]`、`new [模板]` / `new! [模板]`、`template [序号\|路径\|名]` / `template! <模板>`、
 `save-as-template[!] <曲风>/<子曲风>/<名>.yeban`、`notes`、`pool`、`stems <目录>`、`diag [目录]`、

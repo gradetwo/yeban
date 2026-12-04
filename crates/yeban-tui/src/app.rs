@@ -51,6 +51,7 @@ use yeban_model::project::{
 };
 
 use crate::keymap::{Mode, Pane, ViMachine, ViMotion, ViOutcome, to_logical};
+use crate::sound::{SoundPanel, SoundRow};
 
 /// 一次导出 WAV 的证据读数（回执与测试用）。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -495,6 +496,9 @@ pub enum ListView {
         /// 选中行的下标（含分区标题行）。
         selected: usize,
     },
+    /// 音源库 / 缺音源引导（T-FIX-1531）：选中下标与模式住在 [`SoundPanel`]，
+    /// 这里只标记"网格窗格当前显示音源面板"。
+    Sounds,
 }
 
 /// 浏览器的一行（T-FIX-2002052）。
@@ -1072,6 +1076,8 @@ pub struct App {
     /// 之后置位。`tick` 只在置位这一跳把工程交给 `publish_automation(Some(..))`，
     /// 其余各跳传 `None`（复用 `EngineHost` 的缓存，与 GUI 的 R68 口径一致）。
     automation_project_pending: bool,
+    /// 音源库管理面（扫描/目录/缺音源/下载/卸载；动作复用 `yeban_app::sound_library`）。
+    sound: SoundPanel,
 }
 
 /// 保存前把当前工程实际触发的样本收进归档（T-FIX-160）。
@@ -1133,7 +1139,7 @@ impl App {
             embedded_presets: Vec::new(),
             load_notes: Vec::new(),
         };
-        Self::assemble(project, Some(archive), None, None)
+        Self::assemble(project, Some(archive), None, None, false)
     }
 
     /// 以给定工程起一个新会话（无文件路径；资产走空归档）。
@@ -1142,7 +1148,7 @@ impl App {
     /// # Errors
     /// 引擎图构建失败时返回错误文本。
     pub fn with_project(project: YebanProjectV1) -> Result<Self, String> {
-        Self::assemble(project, None, None, None)
+        Self::assemble(project, None, None, None, false)
     }
 
     /// 从文件打开工程（全保真归档路径）。
@@ -1170,13 +1176,17 @@ impl App {
         )
         .map_err(|error| format!("打开失败：{error}"))?;
         let project = archive.project.clone();
-        let app = Self::assemble(
+        let project_dir = path.parent();
+        let has_missing = !yeban_app::missing_sounds::collect(&project, project_dir).is_empty();
+        let mut app = Self::assemble(
             project,
             Some(archive),
             Some(path.to_path_buf()),
             Some(guard),
+            has_missing,
         )?;
         yeban_app::settings::record_recent_project(path, now_ms());
+        app.refresh_sound_guidance();
         Ok(app)
     }
 
@@ -1272,7 +1282,7 @@ impl App {
     fn blank_session() -> Result<Self, String> {
         let archive = yeban_app::host::new_project_archive();
         let project = archive.project.clone();
-        Self::assemble(project, Some(archive), None, None)
+        Self::assemble(project, Some(archive), None, None, false)
     }
 
     /// 从模板新建会话：模板就是 `.yeban` 工程文件，读回走唯一归档入口；但
@@ -1287,7 +1297,9 @@ impl App {
         let project = archive.project.clone();
         // 模板是只读副本（`project_path = None`，后续 `:w` 永远不会回写模板文件），
         // 因此不取模板文件的会话锁 —— 锁它没有意义，还会挡住别人正常打开模板。
-        Self::assemble(project, Some(archive), None, None)
+        let project_dir = path.parent();
+        let has_missing = !yeban_app::missing_sounds::collect(&project, project_dir).is_empty();
+        Self::assemble(project, Some(archive), None, None, has_missing)
     }
 
     /// 列出 `:template` 的模板库（工厂 + 用户，顺序来自
@@ -1520,6 +1532,7 @@ impl App {
         archive: Option<ProjectArchive>,
         project_path: Option<PathBuf>,
         project_lock: Option<LockGuard>,
+        allow_engine_failure_for_missing_sounds: bool,
     ) -> Result<Self, String> {
         // 撤销会话：与 GUI 共用同一份配方（`session_from_archive`）：归档里有
         // 合法 `history.dag` 就恢复历史，空图谱开新会话，非法图谱如实报错。
@@ -1560,9 +1573,15 @@ impl App {
         if let Some(dir) = project_path.as_deref().and_then(Path::parent) {
             host.set_project_dir(Some(dir.to_path_buf()));
         }
-        let rebuild = host
-            .reload(&project, 1)
-            .map_err(|error| format!("引擎图构建失败：{error:?}"))?;
+        let mut engine_error = None;
+        let rebuild = match host.reload(&project, 1) {
+            Ok(rebuild) => Some(rebuild),
+            Err(error) if allow_engine_failure_for_missing_sounds => {
+                engine_error = Some(format!("引擎图构建失败：{error:?}"));
+                None
+            }
+            Err(error) => return Err(format!("引擎图构建失败：{error:?}")),
+        };
         // 与 GUI 同一条纪律：加载即停住（reload 本身不碰走带状态）。
         host.stop();
         // 初始快照已经反映开局标记（与 GUI 装配同一条，首笔发布走增量）。
@@ -1578,7 +1597,7 @@ impl App {
             record_path: yeban_app::record_wav::default_record_path(),
             record: None,
             loop_enabled: false,
-            collector: Some(rebuild.collector),
+            collector: rebuild.map(|rebuild| rebuild.collector),
             mode: Mode::Normal,
             focus: Pane::Tracks,
             view: View::Arrangement,
@@ -1618,6 +1637,7 @@ impl App {
             audio_revision: 0,
             publish_deferred: false,
             automation_project_pending: true,
+            sound: SoundPanel::production(),
         };
         app.refresh_track_ids();
         app.report_audio_issues();
@@ -1627,6 +1647,11 @@ impl App {
             app.track_ids.len(),
             app.project.bpm
         ));
+        if let Some(error) = engine_error {
+            app.log_line(format!(
+                "{error}；工程仍已打开，缺音源引导可用；修好音源后 :reload"
+            ));
+        }
         Ok(app)
     }
 
@@ -1975,6 +2000,9 @@ impl App {
 
     /// 墙钟泵送 + 快照回收心跳 + 电平抽干。播放时位置按真实时间推进（控制面模式，无声）。
     pub fn tick(&mut self) {
+        for message in self.sound.tick() {
+            self.log_line(message);
+        }
         self.host.pump_wall_clock();
         self.retry_deferred_publish();
         self.report_audio_issues();
@@ -4290,8 +4318,133 @@ impl App {
         self.log_line("片段池视图：Esc 返回片段网格".to_owned());
     }
 
+    /// 音源库面板（判据/UI 只读入口）。
+    #[must_use]
+    pub fn sound_panel(&self) -> &SoundPanel {
+        &self.sound
+    }
+
+    /// 音源库面板的可变 seam（判据注入临时根/构造夹具）。
+    pub fn sound_panel_mut(&mut self) -> &mut SoundPanel {
+        &mut self.sound
+    }
+
+    /// 测试/嵌入 seam：换音源根（⛔ 只给判据用，生产不换）。
+    pub fn set_sound_roots(&mut self, roots: yeban_app::sound_library::SoundRoots) {
+        self.sound.set_roots(roots);
+    }
+
+    /// 打开工程后自动跑：扫描已装音源 + 识别缺音源；有缺就打开引导视图。
+    ///
+    /// 不联网（打开工程不应卡在目录请求）；`:sounds` 才显式拉在线目录。
+    pub fn refresh_sound_guidance(&mut self) {
+        self.sound
+            .open_guidance(&self.project, self.project_path.as_deref());
+        let missing = self.sound.missing().len();
+        if missing == 0 {
+            if matches!(self.list_view, Some(ListView::Sounds)) {
+                self.list_view = None;
+            }
+            self.log_line("音源库：当前工程没有缺音源".to_owned());
+            return;
+        }
+        self.list_view = Some(ListView::Sounds);
+        let names: Vec<String> = self
+            .sound
+            .missing()
+            .iter()
+            .map(|missing| format!("{}→{}", missing.track_name, missing.path))
+            .collect();
+        self.log_line(format!(
+            "缺音源引导：{missing} 条（{}）；Enter 安装匹配包，Esc 返回",
+            names.join("；")
+        ));
+    }
+
+    /// `:sounds` / `:sound list`：打开音源库并拉在线目录（显式联网）。
+    pub fn open_sound_library(&mut self, online: bool) {
+        self.sound
+            .open(&self.project, self.project_path.as_deref(), online, false);
+        self.list_view = Some(ListView::Sounds);
+        self.log_line(self.sound.status().to_owned());
+    }
+
+    /// `:sound missing` / 打开工程自动引导的显式入口。
+    pub fn open_missing_guidance(&mut self) {
+        self.sound
+            .open_guidance(&self.project, self.project_path.as_deref());
+        self.list_view = Some(ListView::Sounds);
+        let status = self.sound.status().to_owned();
+        let missing = self.sound.missing().len();
+        self.log_line(if missing == 0 {
+            format!("{status}；当前工程没有缺音源")
+        } else {
+            format!("{status}；缺音源 {missing} 条，Enter 安装匹配包")
+        });
+    }
+
+    /// `:sound <子命令>` 的统一入口。
+    fn command_sound(&mut self, rest: &str) {
+        let mut words = rest.split_whitespace();
+        match words.next().unwrap_or("") {
+            "" | "list" => self.open_sound_library(true),
+            "refresh" => self.open_sound_library(true),
+            "missing" | "guide" => self.open_missing_guidance(),
+            "install" => {
+                let Some(id) = words.next() else {
+                    self.log_line("用法：:sound install <目录 id> [本地归档.zip]".to_owned());
+                    return;
+                };
+                if let Some(path) = words.next() {
+                    match self.sound.install_archive(id, Path::new(path)) {
+                        Ok(installed) => {
+                            self.log_line(format!("已安装：{} · {}", installed.name, installed.id))
+                        }
+                        Err(error) => self.log_line(format!("安装失败：{error}")),
+                    }
+                } else {
+                    self.sound.install_id(id);
+                    self.log_line(self.sound.status().to_owned());
+                }
+            }
+            "delete" => {
+                let Some(id) = words.next() else {
+                    self.log_line(
+                        "用法：:sound delete <用户库 id>（再 :sound delete! <id> 确认）".to_owned(),
+                    );
+                    return;
+                };
+                self.sound.request_delete(id);
+                self.log_line(self.sound.status().to_owned());
+            }
+            "delete!" => {
+                let Some(id) = words.next() else {
+                    self.log_line("用法：:sound delete! <用户库 id>".to_owned());
+                    return;
+                };
+                if self.sound.pending_delete() != Some(id) {
+                    self.log_line(format!(
+                        "先执行 :sound delete {id} 走确认语义，再 :sound delete! {id}"
+                    ));
+                    return;
+                }
+                match self.sound.confirm_delete() {
+                    Ok(()) => self.log_line(self.sound.status().to_owned()),
+                    Err(error) => self.log_line(format!("卸载失败：{error}")),
+                }
+            }
+            other => self.log_line(format!(
+                "未知音源子命令 `{other}`；可用 :sounds / :sound install|delete|missing"
+            )),
+        }
+    }
+
     /// 关掉列表视图，回到普通片段网格（`Esc` 的视图内落点）。
     pub fn close_list_view(&mut self) {
+        if matches!(self.list_view, Some(ListView::Sounds)) && self.sound.pending_delete().is_some()
+        {
+            self.sound.cancel_delete();
+        }
         self.list_view = None;
         self.browser_timbres.clear();
         self.browser_query.clear();
@@ -4813,6 +4966,10 @@ impl App {
     /// 列表视图内的选中下标移动（Vi `j/k` 与 `gg/G` 按视图分流到这里）。
     /// 音符视图把“移动”落到单选：新行成为唯一选中项，锚点随行。
     fn view_move_selection(&mut self, delta: i32) {
+        if matches!(self.list_view, Some(ListView::Sounds)) {
+            self.sound.move_selection(delta);
+            return;
+        }
         let (len, anchor) = match self.list_view {
             Some(ListView::Notes { anchor, .. }) => (self.view_notes().len(), anchor),
             Some(ListView::Pool { selected }) => (self.pool_rows().len(), selected),
@@ -4820,7 +4977,7 @@ impl App {
                 (self.automation_points().len(), selected)
             }
             Some(ListView::Browser { selected }) => (self.browser_rows().len(), selected),
-            None => return,
+            Some(ListView::Sounds) | None => return,
         };
         let next = if len == 0 {
             0
@@ -4839,7 +4996,7 @@ impl App {
             | Some(ListView::Browser { selected }) => {
                 *selected = next;
             }
-            None => {}
+            Some(ListView::Sounds) | None => {}
         }
         if matches!(self.list_view, Some(ListView::Notes { .. })) {
             self.note_selection.clear();
@@ -4852,11 +5009,16 @@ impl App {
 
     /// 列表视图内跳到首/尾（Vi `gg`/`G` 按视图分流到这里）。
     fn view_select_edge(&mut self, last: bool) {
+        if matches!(self.list_view, Some(ListView::Sounds)) {
+            self.sound.select_edge(last);
+            return;
+        }
         let len = match self.list_view {
             Some(ListView::Notes { .. }) => self.view_notes().len(),
             Some(ListView::Pool { .. }) => self.pool_rows().len(),
             Some(ListView::Automation { .. }) => self.automation_points().len(),
             Some(ListView::Browser { .. }) => self.browser_rows().len(),
+            Some(ListView::Sounds) => return,
             None => return,
         };
         let next = if last { len.saturating_sub(1) } else { 0 };
@@ -4872,7 +5034,7 @@ impl App {
             | Some(ListView::Browser { selected }) => {
                 *selected = next;
             }
-            None => {}
+            Some(ListView::Sounds) | None => {}
         }
         if matches!(self.list_view, Some(ListView::Notes { .. })) {
             self.note_selection.clear();
@@ -7381,6 +7543,26 @@ impl App {
         }
         let modified = event.modifiers.contains(KeyModifiers::CONTROL)
             || event.modifiers.contains(KeyModifiers::ALT);
+        if matches!(self.list_view, Some(ListView::Sounds))
+            && !modified
+            && let KeyCode::Char(ch) = event.code
+        {
+            match ch {
+                'y' => {
+                    match self.sound.confirm_delete() {
+                        Ok(()) => self.log_line(self.sound.status().to_owned()),
+                        Err(error) => self.log_line(format!("卸载失败：{error}")),
+                    }
+                    return;
+                }
+                'n' => {
+                    self.sound.cancel_delete();
+                    self.log_line(self.sound.status().to_owned());
+                    return;
+                }
+                _ => {}
+            }
+        }
         // 冲突 K1 的解：无修饰数字归 Vi 计数前缀，先于 GUI 解析
         // （GUI 的裸数字是选工具，TUI v1 无工具系统，无落点）。裸 1–5 落成
         // 计数起点时补一条可见回执，避免“按了 1 却没反应”的静默吞键。
@@ -7625,7 +7807,14 @@ impl App {
                     .send_transport(&[TransportCommand::SeekTicks(ticks), TransportCommand::Play]);
                 self.log_line("从光标处续播".to_owned());
             }
-            Action::GoToBeginning => self.go_to_beginning(),
+            Action::GoToBeginning => {
+                if matches!(self.list_view, Some(ListView::Sounds)) {
+                    self.sound.activate_selected();
+                    self.log_line(self.sound.status().to_owned());
+                } else {
+                    self.go_to_beginning();
+                }
+            }
             Action::SaveProject => match self.save() {
                 Ok(line) => self.log_line(line),
                 Err(error) => self.log_line(error),
@@ -7876,6 +8065,23 @@ impl App {
                     Some(ListView::Pool { .. }) => self.delete_selected_pool_entry(),
                     Some(ListView::Automation { .. }) => self.remove_automation_point_at_cursor(),
                     Some(ListView::Browser { .. }) => self.delete_selected_browser_device(),
+                    Some(ListView::Sounds) => {
+                        if let Some(row) = self.sound.selected_row() {
+                            match row {
+                                SoundRow::Installed(library) if library.deletable => {
+                                    self.sound.request_delete(&library.id);
+                                }
+                                SoundRow::Installed(_) => {
+                                    self.log_line("内置音源不可卸载".to_owned());
+                                }
+                                _ => {
+                                    self.log_line(
+                                        "Delete 只卸载用户音源；安装请用 Enter".to_owned(),
+                                    );
+                                }
+                            }
+                        }
+                    }
                     None => match self.focus {
                         Pane::Grid if self.view == View::Session => self.delete_selected_scene(),
                         Pane::Grid => self.delete_clip_at_cursor(),
@@ -8446,6 +8652,11 @@ impl App {
             "sfz" => self.command_sfz(rest),
             "effect" => self.command_effect(rest),
             "scene" => self.command_scene(rest),
+            "sounds" => {
+                // :sounds —— 音源库管理面（列内置/已装/可下载；显式联网拉目录）。
+                self.open_sound_library(true);
+            }
+            "sound" => self.command_sound(rest),
             "view" => {
                 // :view session|arrangement —— 与 F5/F6 同一落点（View 白名单同一个）。
                 match rest {

@@ -42,3 +42,7 @@ signal-hook = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# 判据造微型音源包夹具（与 yeban-app 的安装腿同一个 zip 库）。
+zip = { workspace = true }
