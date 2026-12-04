@@ -2089,7 +2089,7 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "transport-undo-button";
                 accessible-label: @tr("撤销上一步 (Cmd/Ctrl+Z)");
-                accessible-action-default => { if (root.undo-can-undo) { root.undo-step(); } }
+                accessible-action-default => { root.undo-step(); }
                 Text {
                     text: "↶";
                     font-family: Tokens.font-mono;
@@ -2115,7 +2115,7 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "transport-redo-button";
                 accessible-label: @tr("重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)");
-                accessible-action-default => { if (root.undo-can-redo) { root.redo-step(); } }
+                accessible-action-default => { root.redo-step(); }
                 Text {
                     text: "↷";
                     font-family: Tokens.font-mono;
