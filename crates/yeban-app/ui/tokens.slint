@@ -1509,6 +1509,22 @@ export struct TrackData {
     clip4: string,
 }
 
+// ⭐ T-FIX-2005121（EQ-B）：一条轨的通道 EQ 四段投影。
+//
+// 四段数组按 `band` 下标（0 低架 / 1 中峰 / 2 第二中峰 / 3 高架），与
+// `bridge::CHANNEL_EQ_BAND_PARAMS` 同序；`connected[i] == false` ⇒ 界面必须写“未接入”。
+// 它是**单一聚合属性** `MainWindow.track-eq-rows` 的元素，避免每段各开一个数组属性
+// 在每帧注入面多出 7 个写入点（`[BASELINE-003]` 的帧预算）。
+export struct EqTrackData {
+    present: bool,
+    device_id: string,
+    enabled: bool,
+    connected: [bool],
+    gains: [string],
+    freqs: [string],
+    qs: [string],
+}
+
 export struct TimelineBlockData {
     track_id: int,
     /// 摆放身份（`ClipPlacement::id` 的规范文本）——点击块时交给 `clip-select`。

@@ -1,5 +1,5 @@
 import { SendDestinationPicker } from "console/send_destination_picker.slint";
-import { DeviceParamView, Theme, TrackData, PianoStepRow, Tokens, TooltipBubble, UiText, UiMonoText } from "tokens.slint";
+import { DeviceParamView, Theme, TrackData, EqTrackData, PianoStepRow, Tokens, TooltipBubble, UiText, UiMonoText, ImeAwareTextInput } from "tokens.slint";
 import { PianoRoll } from "console/piano_roll.slint";
 import { RoutingGraphView } from "console/routing_graph.slint";
 import { AssetPoolPanel } from "console/asset_pool_panel.slint";
@@ -237,6 +237,10 @@ export component UnifiedLowerDock inherits Rectangle {
     callback mixer-pan-release(int);
     callback mixer-pan-reset(int);
     callback mixer-pan-a11y-set-value(int, float);
+    // T-FIX-2005121：通道 EQ 的四段写入面。
+    // `.slint` 只报“哪条轨、哪一段、三个文本框原文”，解析 / 值域 / `Op::SetParam` 全在宿主。
+    callback mixer-eq-enable(int) -> bool;
+    callback mixer-eq-band-apply(int, int, string, string, string) -> bool;
     callback mixer-master-fader-grab(length);
     callback mixer-master-fader-drag(length);
     callback mixer-master-fader-release();
@@ -327,6 +331,39 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <bool> dock-instrument-menu-open: false;
     in-out property <int> dock-instrument-target-id: -1;
     in property <[string]> track-volumes: [];
+
+    // ⭐ T-FIX-2005121（EQ-B）：混音台通道 EQ 的四段真实读数。
+    // 每条轨一个 `EqTrackData`（与 `tracks` 同索引集），四段在里面按 band 下标：
+    // 0 低架 / 1 中峰 / 2 第二中峰（T-FIX-2005119）/ 3 高架。
+    // `connected[band] == false` ⇒ 这一段必须显示“未接入”，⛔ 不拿缺省值冒充生效。
+    in property <[EqTrackData]> track-eq-rows: [];
+    // 当前打开通道 EQ 编辑面的轨道下标；`-1` = 关着（默认帧一个像素都不画）。
+    property <int> eq-open-track: -1;
+
+    /// 安全取一段读数：数组还没注入 / 越界 ⇒ 空串（⛔ 不拿默认值冒充读数）。
+    pure function eq-gain(track: int, band: int) -> string {
+        if (track >= 0 && track < root.track-eq-rows.length && band < root.track-eq-rows[track].gains.length) {
+            return root.track-eq-rows[track].gains[band];
+        }
+        return "";
+    }
+    pure function eq-freq(track: int, band: int) -> string {
+        if (track >= 0 && track < root.track-eq-rows.length && band < root.track-eq-rows[track].freqs.length) {
+            return root.track-eq-rows[track].freqs[band];
+        }
+        return "";
+    }
+    pure function eq-q(track: int, band: int) -> string {
+        if (track >= 0 && track < root.track-eq-rows.length && band < root.track-eq-rows[track].qs.length) {
+            return root.track-eq-rows[track].qs[band];
+        }
+        return "";
+    }
+
+    /// 这一段在设备参数里是否真的接通。
+    pure function eq-connected(track: int, band: int) -> bool {
+        return track >= 0 && track < root.track-eq-rows.length && band < root.track-eq-rows[track].connected.length && root.track-eq-rows[track].connected[band];
+    }
 
     // ⭐ T-FIX-998：真实发送电平（宿主 `apply_view` 从 `ViewState::send_gain_labels()`
     // = `RoutingGraph` 的 `SendToAux` 边写入）。无发送时数组为空 ⇒ 一格都不画，
@@ -2195,6 +2232,41 @@ export component UnifiedLowerDock inherits Rectangle {
                                         vertical-alignment: center;
                                         overflow: elide;
                                     }
+                                    // ⭐ T-FIX-2005121：通道 EQ 入口。点击打开本轨四段编辑面；
+                                    // 有 EQ 设备时点亮，没有时呈未接入态（编辑面里逐字说明并给“装入”）。
+                                    Rectangle {
+                                        width: 16px;
+                                        height: 12px;
+                                        border-radius: 2px;
+                                        border-width: 1px;
+                                        border-color: (root.track-eq-rows.length > tidx && root.track-eq-rows[tidx].present) ? Theme.accent : Tokens.skin-chip;
+                                        background: (root.track-eq-rows.length > tidx && root.track-eq-rows[tidx].present)
+                                            ? Theme.accent.with-alpha(0.18)
+                                            : Tokens.skin-inset;
+                                        Text {
+                                            text: "EQ";
+                                            font-family: Tokens.font-mono;
+                                            font-size: 7px;
+                                            color: Tokens.skin-text-strong;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                        eq_touch := TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            accessible-role: button;
+                                            accessible-id: "track-" + (trk.id - 1) + "-mixer-eq-open";
+                                            accessible-label: @tr("轨道 {} 通道 EQ 四段编辑", trk.name);
+                                            accessible-action-default => {
+                                                root.select-track(trk.id);
+                                                root.eq-open-track = trk.id - 1;
+                                            }
+                                            clicked => {
+                                                root.select-track(trk.id);
+                                                root.eq-open-track = trk.id - 1;
+                                            }
+                                        }
+                                        TooltipBubble { text: @tr("通道 EQ：四段增益 / 频率 / Q"); is-visible: eq_touch.has-hover; tip-offset-y: -22px; }
+                                    }
                                 }
                             }
 
@@ -3671,6 +3743,277 @@ export component UnifiedLowerDock inherits Rectangle {
                         asset-pool-details: root.asset-pool-details;
                         import-audio => { root.import-audio(); }
                         asset-pool-place(index) => { root.asset-pool-place(index); }
+                    }
+                }
+
+                // ⭐ T-FIX-2005121（EQ-B）：混音台通道 EQ 的四段编辑面。
+                // 只在 `eq-open-track >= 0` 时创建（`if` ⇒ 关闭即销毁，重开时三个文本框
+                // 重新从投影绑定，⛔ 不会把上一轮的草稿当成新一轮的读数）。
+                if root.eq-open-track >= 0 && root.eq-open-track < root.tracks.length : Rectangle {
+                    x: 8px;
+                    y: 8px;
+                    width: parent.width - 16px;
+                    height: 264px;
+                    background: Tokens.bg-panel;
+                    border-radius: Tokens.radius-md;
+                    border-width: 1px;
+                    border-color: Theme.accent;
+                    clip: true;
+                    accessible-role: region;
+                    accessible-id: "mixer-eq-panel";
+                    accessible-label: @tr("通道 EQ 四段编辑面");
+
+                    Text {
+                        x: 10px;
+                        y: 4px;
+                        width: parent.width - 44px;
+                        height: 20px;
+                        text: @tr("通道 EQ · {}", root.tracks[root.eq-open-track].name);
+                        color: Tokens.skin-text-strong;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Rectangle {
+                        x: parent.width - 26px;
+                        y: 4px;
+                        width: 18px;
+                        height: 18px;
+                        border-radius: 2px;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-lane2;
+                        Text {
+                            text: "×";
+                            width: parent.width;
+                            height: parent.height;
+                            color: Tokens.skin-text-body;
+                            font-size: 11px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            accessible-role: button;
+                            accessible-id: "mixer-eq-close";
+                            accessible-label: @tr("关闭通道 EQ 编辑面");
+                            accessible-action-default => { root.eq-open-track = -1; }
+                            clicked => { root.eq-open-track = -1; }
+                        }
+                    }
+
+                    // 状态行：没有 EQ 设备 / 缺段参数时逐字写出“未接入”，⛔ 不静默。
+                    Text {
+                        x: 10px;
+                        y: 26px;
+                        width: parent.width - 112px;
+                        height: 18px;
+                        text: (root.track-eq-rows.length > root.eq-open-track && root.track-eq-rows[root.eq-open-track].present)
+                            ? (root.track-eq-rows[root.eq-open-track].enabled
+                                ? @tr("设备 {} · 读数来自工程设备参数", root.track-eq-rows[root.eq-open-track].device_id)
+                                : @tr("EQ 级已关闭（eq_enabled=0）· 参数可编辑，但 DSP 当前旁路"))
+                            : @tr("未接入：这条轨没有通道 EQ 设备，DSP 不会处理这四段");
+                        color: (root.track-eq-rows.length > root.eq-open-track && root.track-eq-rows[root.eq-open-track].present)
+                            ? Tokens.skin-text-body
+                            : Theme.status-warn;
+                        font-size: 9px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if !(root.track-eq-rows.length > root.eq-open-track && root.track-eq-rows[root.eq-open-track].present) : Rectangle {
+                        x: parent.width - 96px;
+                        y: 25px;
+                        width: 84px;
+                        height: 20px;
+                        border-radius: 2px;
+                        border-width: 1px;
+                        border-color: Theme.accent;
+                        background: Theme.accent.with-alpha(0.16);
+                        Text {
+                            text: @tr("装入通道 EQ");
+                            width: parent.width;
+                            height: parent.height;
+                            color: Tokens.skin-text-strong;
+                            font-size: 9px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        enable_eq_touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            accessible-role: button;
+                            accessible-id: "mixer-eq-enable";
+                            accessible-label: @tr("为这条轨装入通道 EQ（四段，含 eq_mid2_*）");
+                            accessible-action-default => { root.mixer-eq-enable(root.eq-open-track); }
+                            clicked => { root.mixer-eq-enable(root.eq-open-track); }
+                        }
+                        TooltipBubble { text: @tr("按契约缺省值装一台内置 EQ（含 T-FIX-2005119 的 eq_mid2_*）"); is-visible: enable_eq_touch.has-hover; tip-offset-y: 24px; }
+                    }
+
+                    // ---- 四段：低架 / 中峰 / 第二中峰 / 高架 ----
+                    // 第 0 段（低架）
+                    eq0_row := Rectangle {
+                        x: 10px;
+                        y: 50px;
+                        width: parent.width - 20px;
+                        height: 44px;
+                        border-radius: 2px;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-lane2;
+                        Text { x: 8px; y: 4px; width: 56px; height: 16px; text: @tr("低架"); color: Tokens.skin-text-body; font-size: 10px; vertical-alignment: center; }
+                        Text { x: 70px; y: 2px; width: 80px; height: 12px; text: "GAIN dB"; color: Tokens.skin-text-dim; font-size: 8px; }
+                        Rectangle { x: 70px; y: 16px; width: 80px; height: 22px; background: Tokens.bg-panel; border-radius: 2px; border-width: 1px; border-color: root.eq-connected(root.eq-open-track, 0) ? Tokens.line : Theme.status-warn;
+                            eq0_gain := ImeAwareTextInput { x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px; text: root.eq-gain(root.eq-open-track, 0); single-line: true; enabled: root.eq-connected(root.eq-open-track, 0); font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px; accessible-role: text-input; accessible-id: "mixer-eq-band-0-gain"; accessible-label: @tr("通道 EQ 低架 增益（dB）"); }
+                        }
+                        Text { x: 165px; y: 2px; width: 80px; height: 12px; text: "FREQ Hz"; color: Tokens.skin-text-dim; font-size: 8px; }
+                        Rectangle { x: 165px; y: 16px; width: 80px; height: 22px; background: Tokens.bg-panel; border-radius: 2px; border-width: 1px; border-color: root.eq-connected(root.eq-open-track, 0) ? Tokens.line : Theme.status-warn;
+                            eq0_freq := ImeAwareTextInput { x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px; text: root.eq-freq(root.eq-open-track, 0); single-line: true; enabled: root.eq-connected(root.eq-open-track, 0); font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px; accessible-role: text-input; accessible-id: "mixer-eq-band-0-freq"; accessible-label: @tr("通道 EQ 低架 频率（Hz）"); }
+                        }
+                        Text { x: 260px; y: 2px; width: 60px; height: 12px; text: "Q"; color: Tokens.skin-text-dim; font-size: 8px; }
+                        Text { x: 260px; y: 16px; width: 60px; height: 22px; text: "—"; color: Tokens.skin-text-dim; font-size: 9px; vertical-alignment: center; }
+                        Text {
+                            x: 330px; y: 16px; width: Math.max(80px, parent.width - 406px); height: 22px;
+                            text: root.eq-connected(root.eq-open-track, 0) ? "已接入" : "未接入 eq_low_*";
+                            color: root.eq-connected(root.eq-open-track, 0) ? Theme.status-ok : Theme.status-warn;
+                            font-size: 9px; vertical-alignment: center; overflow: elide;
+                        }
+                        Rectangle {
+                            x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Theme.accent; background: Theme.accent.with-alpha(0.12);
+                            Text { text: "应用"; width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                            eq0_apply_touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                accessible-role: button;
+                                accessible-id: "mixer-eq-band-0-apply";
+                                accessible-label: @tr("应用通道 EQ 第 1 段并关闭编辑面");
+                                accessible-action-default => { if (root.mixer-eq-band-apply(root.eq-open-track, 0, eq0_gain.text, eq0_freq.text, "")) { root.eq-open-track = -1; } }
+                                clicked => { if (root.mixer-eq-band-apply(root.eq-open-track, 0, eq0_gain.text, eq0_freq.text, "")) { root.eq-open-track = -1; } }
+                            }
+                        }
+                    }
+                    // 第 1 段（中峰）
+                    eq1_row := Rectangle {
+                        x: 10px;
+                        y: 96px;
+                        width: parent.width - 20px;
+                        height: 44px;
+                        border-radius: 2px;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-lane2;
+                        Text { x: 8px; y: 4px; width: 56px; height: 16px; text: @tr("中峰"); color: Tokens.skin-text-body; font-size: 10px; vertical-alignment: center; }
+                        Text { x: 70px; y: 2px; width: 80px; height: 12px; text: "GAIN dB"; color: Tokens.skin-text-dim; font-size: 8px; }
+                        Rectangle { x: 70px; y: 16px; width: 80px; height: 22px; background: Tokens.bg-panel; border-radius: 2px; border-width: 1px; border-color: root.eq-connected(root.eq-open-track, 1) ? Tokens.line : Theme.status-warn;
+                            eq1_gain := ImeAwareTextInput { x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px; text: root.eq-gain(root.eq-open-track, 1); single-line: true; enabled: root.eq-connected(root.eq-open-track, 1); font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px; accessible-role: text-input; accessible-id: "mixer-eq-band-1-gain"; accessible-label: @tr("通道 EQ 中峰 增益（dB）"); }
+                        }
+                        Text { x: 165px; y: 2px; width: 80px; height: 12px; text: "FREQ Hz"; color: Tokens.skin-text-dim; font-size: 8px; }
+                        Rectangle { x: 165px; y: 16px; width: 80px; height: 22px; background: Tokens.bg-panel; border-radius: 2px; border-width: 1px; border-color: root.eq-connected(root.eq-open-track, 1) ? Tokens.line : Theme.status-warn;
+                            eq1_freq := ImeAwareTextInput { x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px; text: root.eq-freq(root.eq-open-track, 1); single-line: true; enabled: root.eq-connected(root.eq-open-track, 1); font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px; accessible-role: text-input; accessible-id: "mixer-eq-band-1-freq"; accessible-label: @tr("通道 EQ 中峰 频率（Hz）"); }
+                        }
+                        Text { x: 260px; y: 2px; width: 60px; height: 12px; text: "Q"; color: Tokens.skin-text-dim; font-size: 8px; }
+                        Rectangle { x: 260px; y: 16px; width: 60px; height: 22px; background: Tokens.bg-panel; border-radius: 2px; border-width: 1px; border-color: root.eq-connected(root.eq-open-track, 1) ? Tokens.line : Theme.status-warn;
+                            eq1_q := ImeAwareTextInput { x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px; text: root.eq-q(root.eq-open-track, 1); single-line: true; enabled: root.eq-connected(root.eq-open-track, 1); font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px; accessible-role: text-input; accessible-id: "mixer-eq-band-1-q"; accessible-label: @tr("通道 EQ 中峰 Q"); }
+                        }
+                        Text {
+                            x: 330px; y: 16px; width: Math.max(80px, parent.width - 406px); height: 22px;
+                            text: root.eq-connected(root.eq-open-track, 1) ? "已接入" : "未接入 eq_mid_*";
+                            color: root.eq-connected(root.eq-open-track, 1) ? Theme.status-ok : Theme.status-warn;
+                            font-size: 9px; vertical-alignment: center; overflow: elide;
+                        }
+                        Rectangle {
+                            x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Theme.accent; background: Theme.accent.with-alpha(0.12);
+                            Text { text: "应用"; width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                            eq1_apply_touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                accessible-role: button;
+                                accessible-id: "mixer-eq-band-1-apply";
+                                accessible-label: @tr("应用通道 EQ 第 2 段并关闭编辑面");
+                                accessible-action-default => { if (root.mixer-eq-band-apply(root.eq-open-track, 1, eq1_gain.text, eq1_freq.text, eq1_q.text)) { root.eq-open-track = -1; } }
+                                clicked => { if (root.mixer-eq-band-apply(root.eq-open-track, 1, eq1_gain.text, eq1_freq.text, eq1_q.text)) { root.eq-open-track = -1; } }
+                            }
+                        }
+                    }
+                    // 第 2 段（第二中峰）
+                    eq2_row := Rectangle {
+                        x: 10px;
+                        y: 142px;
+                        width: parent.width - 20px;
+                        height: 44px;
+                        border-radius: 2px;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-lane2;
+                        Text { x: 8px; y: 4px; width: 56px; height: 16px; text: @tr("第二中峰"); color: Tokens.skin-text-body; font-size: 10px; vertical-alignment: center; }
+                        Text { x: 70px; y: 2px; width: 80px; height: 12px; text: "GAIN dB"; color: Tokens.skin-text-dim; font-size: 8px; }
+                        Rectangle { x: 70px; y: 16px; width: 80px; height: 22px; background: Tokens.bg-panel; border-radius: 2px; border-width: 1px; border-color: root.eq-connected(root.eq-open-track, 2) ? Tokens.line : Theme.status-warn;
+                            eq2_gain := ImeAwareTextInput { x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px; text: root.eq-gain(root.eq-open-track, 2); single-line: true; enabled: root.eq-connected(root.eq-open-track, 2); font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px; accessible-role: text-input; accessible-id: "mixer-eq-band-2-gain"; accessible-label: @tr("通道 EQ 第二中峰 增益（dB）"); }
+                        }
+                        Text { x: 165px; y: 2px; width: 80px; height: 12px; text: "FREQ Hz"; color: Tokens.skin-text-dim; font-size: 8px; }
+                        Rectangle { x: 165px; y: 16px; width: 80px; height: 22px; background: Tokens.bg-panel; border-radius: 2px; border-width: 1px; border-color: root.eq-connected(root.eq-open-track, 2) ? Tokens.line : Theme.status-warn;
+                            eq2_freq := ImeAwareTextInput { x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px; text: root.eq-freq(root.eq-open-track, 2); single-line: true; enabled: root.eq-connected(root.eq-open-track, 2); font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px; accessible-role: text-input; accessible-id: "mixer-eq-band-2-freq"; accessible-label: @tr("通道 EQ 第二中峰 频率（Hz）"); }
+                        }
+                        Text { x: 260px; y: 2px; width: 60px; height: 12px; text: "Q"; color: Tokens.skin-text-dim; font-size: 8px; }
+                        Rectangle { x: 260px; y: 16px; width: 60px; height: 22px; background: Tokens.bg-panel; border-radius: 2px; border-width: 1px; border-color: root.eq-connected(root.eq-open-track, 2) ? Tokens.line : Theme.status-warn;
+                            eq2_q := ImeAwareTextInput { x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px; text: root.eq-q(root.eq-open-track, 2); single-line: true; enabled: root.eq-connected(root.eq-open-track, 2); font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px; accessible-role: text-input; accessible-id: "mixer-eq-band-2-q"; accessible-label: @tr("通道 EQ 第二中峰 Q"); }
+                        }
+                        Text {
+                            x: 330px; y: 16px; width: Math.max(80px, parent.width - 406px); height: 22px;
+                            text: root.eq-connected(root.eq-open-track, 2) ? "已接入" : "未接入 eq_mid2_*";
+                            color: root.eq-connected(root.eq-open-track, 2) ? Theme.status-ok : Theme.status-warn;
+                            font-size: 9px; vertical-alignment: center; overflow: elide;
+                        }
+                        Rectangle {
+                            x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Theme.accent; background: Theme.accent.with-alpha(0.12);
+                            Text { text: "应用"; width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                            eq2_apply_touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                accessible-role: button;
+                                accessible-id: "mixer-eq-band-2-apply";
+                                accessible-label: @tr("应用通道 EQ 第 3 段并关闭编辑面");
+                                accessible-action-default => { if (root.mixer-eq-band-apply(root.eq-open-track, 2, eq2_gain.text, eq2_freq.text, eq2_q.text)) { root.eq-open-track = -1; } }
+                                clicked => { if (root.mixer-eq-band-apply(root.eq-open-track, 2, eq2_gain.text, eq2_freq.text, eq2_q.text)) { root.eq-open-track = -1; } }
+                            }
+                        }
+                    }
+                    // 第 3 段（高架）
+                    eq3_row := Rectangle {
+                        x: 10px;
+                        y: 188px;
+                        width: parent.width - 20px;
+                        height: 44px;
+                        border-radius: 2px;
+                        border-width: 1px;
+                        border-color: Tokens.line;
+                        background: Tokens.bg-lane2;
+                        Text { x: 8px; y: 4px; width: 56px; height: 16px; text: @tr("高架"); color: Tokens.skin-text-body; font-size: 10px; vertical-alignment: center; }
+                        Text { x: 70px; y: 2px; width: 80px; height: 12px; text: "GAIN dB"; color: Tokens.skin-text-dim; font-size: 8px; }
+                        Rectangle { x: 70px; y: 16px; width: 80px; height: 22px; background: Tokens.bg-panel; border-radius: 2px; border-width: 1px; border-color: root.eq-connected(root.eq-open-track, 3) ? Tokens.line : Theme.status-warn;
+                            eq3_gain := ImeAwareTextInput { x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px; text: root.eq-gain(root.eq-open-track, 3); single-line: true; enabled: root.eq-connected(root.eq-open-track, 3); font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px; accessible-role: text-input; accessible-id: "mixer-eq-band-3-gain"; accessible-label: @tr("通道 EQ 高架 增益（dB）"); }
+                        }
+                        Text { x: 165px; y: 2px; width: 80px; height: 12px; text: "FREQ Hz"; color: Tokens.skin-text-dim; font-size: 8px; }
+                        Rectangle { x: 165px; y: 16px; width: 80px; height: 22px; background: Tokens.bg-panel; border-radius: 2px; border-width: 1px; border-color: root.eq-connected(root.eq-open-track, 3) ? Tokens.line : Theme.status-warn;
+                            eq3_freq := ImeAwareTextInput { x: 4px; y: 2px; width: parent.width - 8px; height: parent.height - 4px; text: root.eq-freq(root.eq-open-track, 3); single-line: true; enabled: root.eq-connected(root.eq-open-track, 3); font-family: Tokens.font-mono; color: Tokens.skin-text-strong; font-size: 9px; accessible-role: text-input; accessible-id: "mixer-eq-band-3-freq"; accessible-label: @tr("通道 EQ 高架 频率（Hz）"); }
+                        }
+                        Text { x: 260px; y: 2px; width: 60px; height: 12px; text: "Q"; color: Tokens.skin-text-dim; font-size: 8px; }
+                        Text { x: 260px; y: 16px; width: 60px; height: 22px; text: "—"; color: Tokens.skin-text-dim; font-size: 9px; vertical-alignment: center; }
+                        Text {
+                            x: 330px; y: 16px; width: Math.max(80px, parent.width - 406px); height: 22px;
+                            text: root.eq-connected(root.eq-open-track, 3) ? "已接入" : "未接入 eq_high_*";
+                            color: root.eq-connected(root.eq-open-track, 3) ? Theme.status-ok : Theme.status-warn;
+                            font-size: 9px; vertical-alignment: center; overflow: elide;
+                        }
+                        Rectangle {
+                            x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Theme.accent; background: Theme.accent.with-alpha(0.12);
+                            Text { text: "应用"; width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                            eq3_apply_touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                accessible-role: button;
+                                accessible-id: "mixer-eq-band-3-apply";
+                                accessible-label: @tr("应用通道 EQ 第 4 段并关闭编辑面");
+                                accessible-action-default => { if (root.mixer-eq-band-apply(root.eq-open-track, 3, eq3_gain.text, eq3_freq.text, "")) { root.eq-open-track = -1; } }
+                                clicked => { if (root.mixer-eq-band-apply(root.eq-open-track, 3, eq3_gain.text, eq3_freq.text, "")) { root.eq-open-track = -1; } }
+                            }
+                        }
                     }
                 }
             }

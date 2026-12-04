@@ -575,6 +575,37 @@ fn tracks_model_equal(ui: &MainWindow, next: &[crate::ui::TrackData]) -> bool {
     (0..next.len()).all(|i| current.row_data(i).as_ref() == next.get(i))
 }
 
+/// T-FIX-2005121：`EqTrackData` 的逐字段 diff。`TrackData` 的 `PartialEq` 对
+/// `ModelRc` 字段按实例比较；EQ 的四段数组必须按**内容**比较，否则每次投影都换实例。
+fn eq_rows_model_equal(ui: &MainWindow, next: &[EqTrackData]) -> bool {
+    let current = ui.get_track_eq_rows();
+    if current.row_count() != next.len() {
+        return false;
+    }
+    (0..next.len()).all(|i| {
+        current.row_data(i).is_some_and(|row| {
+            let want = next.get(i).expect("下标已由 row_count 保证");
+            row.present == want.present
+                && row.device_id == want.device_id
+                && row.enabled == want.enabled
+                && bool_model_equal(&row.connected, &want.connected)
+                && string_model_equal(&row.gains, &want.gains)
+                && string_model_equal(&row.freqs, &want.freqs)
+                && string_model_equal(&row.qs, &want.qs)
+        })
+    })
+}
+
+fn bool_model_equal(current: &ModelRc<bool>, next: &ModelRc<bool>) -> bool {
+    current.row_count() == next.row_count()
+        && (0..current.row_count()).all(|i| current.row_data(i) == next.row_data(i))
+}
+
+fn string_model_equal(current: &ModelRc<SharedString>, next: &ModelRc<SharedString>) -> bool {
+    current.row_count() == next.row_count()
+        && (0..current.row_count()).all(|i| current.row_data(i) == next.row_data(i))
+}
+
 /// T-FIX-1019：写前逐行 diff。`apply_view` 的稳定数组只有在内容真变时才换
 /// `VecModel`；同一次投影重复注入（滚动 / 选轨 / 撤销后无变化）不再让 Slint
 /// Repeater 整批重建。随滚动变化的七个音符数组**不走这里**，保持每轮注入。
@@ -744,6 +775,13 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     write_slice_if_changed(ui.get_track_solos(), &view.track_solos(), |model| {
         ui.set_track_solos(model)
     });
+    // ⭐ T-FIX-2005121（EQ-B）：通道 EQ 的四段真实参数投影。设备参数是唯一事实源；
+    // **每条轨一个 `EqTrackData`**（四段在其中按 band 下标），注入面只多**一个**写入点。
+    // 值没变就不换模型实例（与上下同一条帧预算纪律）。
+    let next_eq_rows = view_to_eq_rows(view);
+    if !eq_rows_model_equal(ui, &next_eq_rows) {
+        ui.set_track_eq_rows(ModelRc::new(VecModel::from(next_eq_rows)));
+    }
     // ⭐ `#82`：SFZ 采样器绑定的**只读**注入面（`TrackV3::sampler` 的路径原文，
     // `None` ⇒ `""`）。写方向是两条 `mixer-sampler-*` 回调（`wire_mixer_sampler`）。
     write_strings_if_changed(
@@ -5459,9 +5497,178 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_mixer_master_switch(ui, port, &weak, MixerSwitch::Mute);
     wire_mixer_master_switch(ui, port, &weak, MixerSwitch::Solo);
 
+    // ---------------------------------------------------------------- 通道 EQ（T-FIX-2005121）
+    wire_mixer_eq(ui, port);
+
     // ---------------------------------------------------------------- SFZ 采样器绑定
     // ⭐ 任务单 `#82`：模型 `TrackV3::sampler`（`#76`）第一次有**用户入口**。
     wire_mixer_sampler(ui, port);
+}
+
+/// ⭐ T-FIX-2005121（EQ-B）：混音台通道 EQ 的**写入面**。
+///
+/// 两条回调：
+///
+/// - `mixer-eq-enable(index)` —— 给这条轨装一台契约里的内置 EQ（`BuiltinEffect::Eq`，
+///   参数取 `effect_params` 的缺省值，含 T-FIX-2005119 的 `eq_mid2_*`）。走
+///   `Op::InsertDevice`，与设备机架的「装 EQ」**同一个**构造函数，⛔ 不手抄参数表。
+/// - `mixer-eq-band-apply(index, band, gain, freq, q)` —— 把一段的三个读数字符串
+///   解析成有限数、在**权威工程**里按设备身份重解析槽位 / 参数下标，构造
+///   `Op::SetParam` 集合**一次**提交。值没变 ⇒ 不提交；任何缺参数 / 越界 / 解析失败
+///   ⇒ 响亮拒绝并保留工程原样。
+///
+/// ⚠ 第 4 段（`band == 3`）就是 `eq_mid2_*`：设备上缺这三个名字时
+/// `channel_eq_band_ops` 返回逐字错误，界面在编辑面里显示“未接入”，⛔ 不静默假装可用。
+fn wire_mixer_eq(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    ui.on_mixer_eq_enable({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |index| -> bool {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return false;
+            };
+            let Some(track_id_text) = track_id_at(&ui, index) else {
+                report_rejected_with_reason(&ui, "装入通道 EQ", "轨道下标在投影里不存在");
+                return false;
+            };
+            let Ok(track_id) = track_id_text.parse::<yeban_model::EntityId>() else {
+                report_rejected_with_reason(&ui, "装入通道 EQ", "轨道身份不是合法 ULID");
+                return false;
+            };
+            let ops = port.with_project(|project| {
+                let Some(track) = project.tracks.get(&track_id) else {
+                    return Err("轨道在权威工程里不存在".to_owned());
+                };
+                if crate::bridge::channel_eq_device(track).is_some() {
+                    return Err("这条轨已经有通道 EQ 设备（未重复装入）".to_owned());
+                }
+                crate::bridge::device_insert_ops_on(Some(track), crate::bridge::BuiltinEffect::Eq)
+                    .map_err(ToOwned::to_owned)
+            });
+            let ops = match ops {
+                Some(Ok(ops)) => ops,
+                Some(Err(reason)) => {
+                    report_rejected_with_reason(&ui, "装入通道 EQ", &reason);
+                    return false;
+                }
+                None => {
+                    report_rejected_with_reason(&ui, "装入通道 EQ", "没有活跃工程");
+                    return false;
+                }
+            };
+            if port
+                .commit_ops(now_ms(), "insert mixer channel eq", ops)
+                .is_err()
+            {
+                report_rejected(&ui, "装入通道 EQ");
+                return false;
+            }
+            refresh_undo_window(&ui, &port, true);
+            reproject_now(&ui, &port);
+            true
+        }
+    });
+    ui.on_mixer_eq_band_apply({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |index, band, gain_text, freq_text, q_text| -> bool {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return false;
+            };
+            let Some(track_id_text) = track_id_at(&ui, index) else {
+                report_rejected_with_reason(&ui, "通道 EQ 写入", "轨道下标在投影里不存在");
+                return false;
+            };
+            let Ok(track_id) = track_id_text.parse::<yeban_model::EntityId>() else {
+                report_rejected_with_reason(&ui, "通道 EQ 写入", "轨道身份不是合法 ULID");
+                return false;
+            };
+            let band = match usize::try_from(band) {
+                Ok(band) if band < crate::bridge::CHANNEL_EQ_BAND_PARAMS.len() => band,
+                _ => {
+                    report_rejected_with_reason(&ui, "通道 EQ 写入", "段下标越界（只有 4 段）");
+                    return false;
+                }
+            };
+            let gain = match parse_eq_number("增益（dB）", gain_text.as_str()) {
+                Ok(value) => value,
+                Err(reason) => {
+                    report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
+                    return false;
+                }
+            };
+            let freq = match parse_eq_number("频率（Hz）", freq_text.as_str()) {
+                Ok(value) => value,
+                Err(reason) => {
+                    report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
+                    return false;
+                }
+            };
+            let q_name = crate::bridge::CHANNEL_EQ_BAND_PARAMS[band].2;
+            let q = if q_name.is_some() {
+                match parse_eq_number("Q", q_text.as_str()) {
+                    Ok(value) => Some(value),
+                    Err(reason) => {
+                        report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
+                        return false;
+                    }
+                }
+            } else {
+                None
+            };
+            let result = port.with_project(|project| {
+                crate::bridge::channel_eq_band_ops(project, track_id, band, gain, freq, q)
+            });
+            let ops = match result {
+                Some(Ok(ops)) => ops,
+                Some(Err(reason)) => {
+                    report_rejected_with_reason(&ui, "通道 EQ 写入", &reason);
+                    return false;
+                }
+                None => {
+                    report_rejected_with_reason(&ui, "通道 EQ 写入", "没有活跃工程");
+                    return false;
+                }
+            };
+            if ops.is_empty() {
+                // 读数没变 ⇒ 不制造一步“什么也没改”的撤销历史；也不静默（日志一行）。
+                eprintln!("[yeban-app] 通道 EQ 第 {} 段读数未变 ⇒ 没有提交", band + 1);
+                return true;
+            }
+            if port
+                .commit_ops(
+                    now_ms(),
+                    &format!("set mixer channel eq band {}", band + 1),
+                    ops,
+                )
+                .is_err()
+            {
+                report_rejected(&ui, "通道 EQ 写入");
+                return false;
+            }
+            refresh_undo_window(&ui, &port, true);
+            reproject_now(&ui, &port);
+            true
+        }
+    });
+}
+
+/// 把界面文本框里的 EQ 读数解析成有限 `f32`；空串 / 非数字 / 非有限都响亮报错。
+fn parse_eq_number(label: &str, text: &str) -> Result<f32, String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err(format!("通道 EQ {label} 是空的"));
+    }
+    let value = trimmed
+        .parse::<f32>()
+        .map_err(|_| format!("通道 EQ {label} `{trimmed}` 不是数字"))?;
+    if !value.is_finite() {
+        return Err(format!("通道 EQ {label} 不是有限数"));
+    }
+    Ok(value)
 }
 
 /// ⭐ **SFZ 采样器绑定**的接线（任务单 `#82`）—— 两条回调的**唯一**实现。
@@ -48874,7 +49081,7 @@ mod pencil_op_tests {
     }
 }
 
-use crate::ui::{TimelineBlockData, TrackData};
+use crate::ui::{EqTrackData, TimelineBlockData, TrackData};
 
 // ===========================================================================
 // 重构 UI(Aether) 的交互回调 —— 新组件树触发的回调名
@@ -53541,6 +53748,89 @@ fn major_sharps_flats(tonic_pc: u8) -> i8 {
         11 => 5,  // B
         _ => 0,
     }
+}
+
+/// T-FIX-2005121：把 `ViewState` 的通道 EQ 投影打包成下坞的聚合数组。
+/// 四段数组长度固定 4；`connected` 为 false 的段，读数文本保持空串（⛔ 不冒充）。
+fn view_to_eq_rows(view: &ViewState) -> Vec<EqTrackData> {
+    view.tracks
+        .iter()
+        .map(|trk| {
+            let some_eq = trk.channel_eq.as_ref();
+            let (device_id, enabled, connected, gains, freqs, qs) = some_eq.map_or_else(
+                || {
+                    (
+                        String::new(),
+                        false,
+                        vec![false; 4],
+                        vec![String::new(); 4],
+                        vec![String::new(); 4],
+                        vec![String::new(); 4],
+                    )
+                },
+                |eq| {
+                    (
+                        eq.device_id.clone(),
+                        eq.enabled,
+                        eq.bands.iter().map(|band| band.connected).collect(),
+                        eq.bands
+                            .iter()
+                            .map(|band| {
+                                if band.connected {
+                                    format!("{:.1}", band.gain)
+                                } else {
+                                    String::new()
+                                }
+                            })
+                            .collect(),
+                        eq.bands
+                            .iter()
+                            .map(|band| {
+                                if band.connected {
+                                    format!("{:.0}", band.freq)
+                                } else {
+                                    String::new()
+                                }
+                            })
+                            .collect(),
+                        eq.bands
+                            .iter()
+                            .map(|band| {
+                                if band.connected {
+                                    band.q.map_or_else(String::new, |q| format!("{q:.2}"))
+                                } else {
+                                    String::new()
+                                }
+                            })
+                            .collect(),
+                    )
+                },
+            );
+            EqTrackData {
+                present: some_eq.is_some(),
+                device_id: device_id.into(),
+                enabled,
+                connected: ModelRc::new(VecModel::from(connected)),
+                gains: ModelRc::new(VecModel::from(
+                    gains
+                        .iter()
+                        .map(|text| SharedString::from(text.as_str()))
+                        .collect::<Vec<_>>(),
+                )),
+                freqs: ModelRc::new(VecModel::from(
+                    freqs
+                        .iter()
+                        .map(|text| SharedString::from(text.as_str()))
+                        .collect::<Vec<_>>(),
+                )),
+                qs: ModelRc::new(VecModel::from(
+                    qs.iter()
+                        .map(|text| SharedString::from(text.as_str()))
+                        .collect::<Vec<_>>(),
+                )),
+            }
+        })
+        .collect()
 }
 
 fn view_to_tracks(view: &ViewState) -> Vec<TrackData> {

@@ -1,9 +1,9 @@
-import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
+import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 // ⭐ 审计 #20：`ImeState` 必须进这份 `export` 列表。
 // `export global` 只让**同一 .slint 文档树内**的组件可见；Rust 侧
 // `ui.global::<ImeState>()` 要拿到的类型，只有在被**本文件导出**后才会出现在
 // `crate::ui` 模块里（未导出时 E0432: no `ImeState` in `ui`）。
-export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
+export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 
 import { TransportHeaderBar } from "transport_bar.slint";
 import { ZoneBrowserAndInspector } from "left_panel.slint";
@@ -545,6 +545,10 @@ export component MainWindow inherits Window {
     in-out property <[float]> track-pan-values: [];
     in-out property <[bool]> track-mutes: [];
     in-out property <[bool]> track-solos: [];
+    // ⭐ T-FIX-2005121（EQ-B）：混音台通道 EQ 的真实投影（设备参数是唯一事实源）。
+    // **单一聚合数组**（每条轨一个 `EqTrackData`，四段在里面按 band 下标）：
+    // 注入面只多一个写入点，不是每段各开一个数组。
+    in-out property <[EqTrackData]> track-eq-rows: [];
     in-out property <[string]> track-meter-peaks: [];
     in-out property <[string]> track-meter-rmss: [];
     in-out property <[float]> track-meter-levels: [];
@@ -1575,6 +1579,9 @@ export component MainWindow inherits Window {
     callback mixer-fader-reset(int);
     callback mixer-fader-a11y-step(int, int);
     callback mixer-fader-a11y-set-value(int, float);
+    // T-FIX-2005121：混音台通道 EQ 的四段写入面（解析 / 值域 / 提交都在宿主）。
+    callback mixer-eq-enable(int) -> bool;
+    callback mixer-eq-band-apply(int, int, string, string, string) -> bool;
     callback mixer-master-fader-drag(length);
     callback mixer-master-fader-grab(length);
     callback mixer-master-fader-release();
@@ -3104,6 +3111,12 @@ export component MainWindow inherits Window {
                 master-meter-over: root.master-meter-over;
                 master-meter-over-click => { root.meter-over-clear(); }
                 track-volumes: root.track-volumes;
+                // T-FIX-2005121：混音台通道 EQ 的真实投影与写入面。
+                track-eq-rows: root.track-eq-rows;
+                mixer-eq-enable(index) => { root.mixer-eq-enable(index) }
+                mixer-eq-band-apply(index, band, gain, freq, q) => {
+                    root.mixer-eq-band-apply(index, band, gain, freq, q)
+                }
                 master-volume-db: Math.round((-60.0 + root.master-volume-fraction * 66.0) * 10.0) / 10.0;
                 master-volume-display: root.master-volume-display;
                 // ⭐ T-FIX-572：力度车道顶沿上报 —— 活卷帘（dock 内 `roll`）的

@@ -2262,7 +2262,70 @@ impl ElementRegistry {
             "混音控制台",
             false,
         );
+        // ⭐ T-FIX-2005121（EQ-B）：活下坞的通道 EQ 入口与四段编辑面。
+        // 入口是**逐轨**模板（与 `track-{i}-mixer-mute-button` 同一命名口径）；
+        // 编辑面只有一份（`eq-open-track` 指向当前轨），因此四个段的 ID 不带轨下标。
+        registry.add(
+            "mixer-eq-panel",
+            ElementKind::Region,
+            "lower_dock.slint",
+            "通道 EQ 四段编辑面",
+            false,
+        );
+        registry.add(
+            "mixer-eq-close",
+            ElementKind::Button,
+            "lower_dock.slint",
+            "关闭通道 EQ 编辑面",
+            false,
+        );
+        registry.add(
+            "mixer-eq-enable",
+            ElementKind::Button,
+            "lower_dock.slint",
+            "装入通道 EQ",
+            false,
+        );
+        for band in 0..crate::bridge::CHANNEL_EQ_BAND_PARAMS.len() {
+            registry.add(
+                &format!("mixer-eq-band-{band}-gain"),
+                ElementKind::TextInput,
+                "lower_dock.slint",
+                &format!("通道 EQ 第 {} 段增益（dB）", band + 1),
+                false,
+            );
+            registry.add(
+                &format!("mixer-eq-band-{band}-freq"),
+                ElementKind::TextInput,
+                "lower_dock.slint",
+                &format!("通道 EQ 第 {} 段频率（Hz）", band + 1),
+                false,
+            );
+            if crate::bridge::CHANNEL_EQ_BAND_PARAMS[band].2.is_some() {
+                registry.add(
+                    &format!("mixer-eq-band-{band}-q"),
+                    ElementKind::TextInput,
+                    "lower_dock.slint",
+                    &format!("通道 EQ 第 {} 段 Q", band + 1),
+                    false,
+                );
+            }
+            registry.add(
+                &format!("mixer-eq-band-{band}-apply"),
+                ElementKind::Button,
+                "lower_dock.slint",
+                &format!("应用通道 EQ 第 {} 段", band + 1),
+                false,
+            );
+        }
         for (track_index, track) in view.tracks.iter().enumerate() {
+            registry.add(
+                &format!("track-{track_index}-mixer-eq-open"),
+                ElementKind::Button,
+                "lower_dock.slint",
+                &format!("轨道 {} 通道 EQ 入口", track.name),
+                false,
+            );
             registry.add(
                 &format!("track-{track_index}-channel-strip"),
                 ElementKind::GroupBox,

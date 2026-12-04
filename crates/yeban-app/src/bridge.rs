@@ -1681,6 +1681,34 @@ pub fn track_rows(project: &YebanProjectV1) -> Vec<RowGeometry> {
     track_rows_with_layout(project, &TrackHeightLayout::default())
 }
 
+/// 通道 EQ 的单段**投影**（T-FIX-2005121，EQ-B）。
+///
+/// 四段与 `eq` 契约分组逐段对应：低架 / 中峰 / 第二中峰（T-FIX-2005119）/ 高架。
+/// `connected == false` 是**响亮的一等状态**：这台设备缺这一段的参数名，界面必须
+/// 明标“未接入”，⛔ 不得拿契约缺省值冒充“已生效”。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChannelEqBandView {
+    /// 本段所有规范参数名都在设备参数表里（别名也算）。
+    pub connected: bool,
+    /// 增益（dB）。
+    pub gain: f32,
+    /// 转折 / 中心频率（Hz）。
+    pub freq: f32,
+    /// 品质因数；低架 / 高架没有 Q ⇒ `None`。
+    pub q: Option<f32>,
+}
+
+/// 一条轨的**通道 EQ 投影**（设备参数是唯一事实源）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChannelEqView {
+    /// 提供这四段的设备身份（26 字符文本）—— 写入面按身份在权威链里重解析槽位。
+    pub device_id: String,
+    /// EQ 级开关（`eq_enabled`；缺参数 ⇒ `true`，与 DSP 的“缺省开启”一致）。
+    pub enabled: bool,
+    /// 四段，顺序固定：低 / 中 / 第二中 / 高。
+    pub bands: [ChannelEqBandView; 4],
+}
+
 /// 视图里的一个轨道（**不是**模型实体 —— 它是投影结果，可以带界面派生字段）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackView {
@@ -1743,6 +1771,12 @@ pub struct TrackView {
     /// 空链 ⇒ 空数组 ⇒ 界面显示空槽，⛔ 不再按轨道类型编造 "Wavetable MPE" /
     /// "Pro-QLinear 8" / "Glue Comp VCA" 这类工程里不存在的设备。
     pub devices: Vec<String>,
+    /// ⭐ T-FIX-2005121：该轨第一台**通道 EQ 设备**的四段真实参数投影。
+    ///
+    /// `None` = 这条轨没有 EQ 设备（DSP 不会处理）。设备是 `DeviceDefinition.params`
+    /// 的唯一载体，因此这里**不**另造轨道级 EQ 模型字段：界面读它、写它都指向
+    /// 同一份设备参数（`Op::SetParam` + `AutomationTarget::DeviceParam`）。
+    pub channel_eq: Option<ChannelEqView>,
     /// 该轨道在路由图中的主输出目标名（如 `"Master"` / `"Strings Bus"` / `"Unrouted"`）。
     pub bus_name: String,
     /// 是否为 `master_bus_track_id` 指向的主总线。
@@ -7417,6 +7451,129 @@ impl ViewState {
         self.tracks.iter().map(|track| track.solo).collect()
     }
 
+    /// ⭐ T-FIX-2005121：每条轨有没有通道 EQ 设备（`track-eq-present` 的注入源）。
+    #[must_use]
+    pub fn track_eq_present(&self) -> Vec<bool> {
+        self.tracks
+            .iter()
+            .map(|track| track.channel_eq.is_some())
+            .collect()
+    }
+
+    /// 每条轨的通道 EQ 设备身份文本（无 EQ ⇒ `""`）。
+    #[must_use]
+    pub fn track_eq_device_ids(&self) -> Vec<String> {
+        self.tracks
+            .iter()
+            .map(|track| {
+                track
+                    .channel_eq
+                    .as_ref()
+                    .map_or_else(String::new, |eq| eq.device_id.clone())
+            })
+            .collect()
+    }
+
+    /// 每条轨 EQ 级是否开启（无 EQ ⇒ `false`）。
+    #[must_use]
+    pub fn track_eq_enabled(&self) -> Vec<bool> {
+        self.tracks
+            .iter()
+            .map(|track| track.channel_eq.as_ref().is_some_and(|eq| eq.enabled))
+            .collect()
+    }
+
+    /// 四段是否都接在设备参数上（**轨优先、段次之**：`track * 4 + band`）。
+    ///
+    /// 第四段（下标 3）就是 `eq_mid2_*`；缺参数 ⇒ `false`，界面必须显示“未接入”。
+    #[must_use]
+    pub fn track_eq_connected(&self) -> Vec<bool> {
+        self.tracks
+            .iter()
+            .flat_map(|track| {
+                track
+                    .channel_eq
+                    .as_ref()
+                    .map_or([false; 4], |eq| eq.bands.map(|band| band.connected))
+            })
+            .collect()
+    }
+
+    /// 四段增益文本（`track * 4 + band`；未接入 ⇒ `""`）。
+    #[must_use]
+    pub fn track_eq_gains(&self) -> Vec<String> {
+        self.tracks
+            .iter()
+            .flat_map(|track| {
+                track.channel_eq.as_ref().map_or_else(
+                    || vec![String::new(); 4],
+                    |eq| {
+                        eq.bands
+                            .iter()
+                            .map(|band| {
+                                if band.connected {
+                                    format!("{:.1}", band.gain)
+                                } else {
+                                    String::new()
+                                }
+                            })
+                            .collect()
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// 四段频率文本（Hz；未接入 ⇒ `""`）。
+    #[must_use]
+    pub fn track_eq_freqs(&self) -> Vec<String> {
+        self.tracks
+            .iter()
+            .flat_map(|track| {
+                track.channel_eq.as_ref().map_or_else(
+                    || vec![String::new(); 4],
+                    |eq| {
+                        eq.bands
+                            .iter()
+                            .map(|band| {
+                                if band.connected {
+                                    format!("{:.0}", band.freq)
+                                } else {
+                                    String::new()
+                                }
+                            })
+                            .collect()
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// 四段 Q 文本（低 / 高架没有 Q ⇒ `""`；未接入的段同样 `""`）。
+    #[must_use]
+    pub fn track_eq_qs(&self) -> Vec<String> {
+        self.tracks
+            .iter()
+            .flat_map(|track| {
+                track.channel_eq.as_ref().map_or_else(
+                    || vec![String::new(); 4],
+                    |eq| {
+                        eq.bands
+                            .iter()
+                            .map(|band| {
+                                if band.connected {
+                                    band.q.map_or_else(String::new, |q| format!("{q:.2}"))
+                                } else {
+                                    String::new()
+                                }
+                            })
+                            .collect()
+                    },
+                )
+            })
+            .collect()
+    }
+
     /// ⭐ 非主总线轨道的 **SFZ 采样器路径文本**（`track-sampler-paths` 的注入源）。
     ///
     /// 口径（一条纯映射，判据 `track_sampler_paths_maps_none_to_the_empty_text` 钉住）：
@@ -9110,6 +9267,7 @@ fn track_view(
             .iter()
             .map(|device| device.name.clone())
             .collect(),
+        channel_eq: channel_eq_view(track),
         bus_name,
         is_master,
         y,
@@ -9877,16 +10035,146 @@ pub fn device_eq_low_gain_address_on_device(
     None
 }
 
+/// 通道 EQ 的四段规范参数名（T-FIX-2005121）。
+///
+/// 顺序 = 界面四段：低架 / 中峰 / 第二中峰 / 高架。第三段是 T-FIX-2005119 落地的
+/// `eq_mid2_*`（规范 §5.1 的 high-mid），与本单第 4 段要求逐字对应。
+pub const CHANNEL_EQ_BAND_PARAMS: [(&str, &str, Option<&str>); 4] = [
+    ("eq_low_gain", "eq_low_freq", None),
+    ("eq_mid_gain", "eq_mid_freq", Some("eq_mid_q")),
+    ("eq_mid2_gain", "eq_mid2_freq", Some("eq_mid2_q")),
+    ("eq_high_gain", "eq_high_freq", None),
+];
+
+/// 一条轨上**第一台**通道 EQ 设备（判据与 `eq_curve_projection` 同一条：
+/// 任一参数属于契约 `eq` 分组）。
+#[must_use]
+pub fn channel_eq_device(track: &TrackV3) -> Option<&DeviceDefinition> {
+    track.devices.iter().find(|device| {
+        device.params.iter().any(|param| {
+            crate::effect_params::recognise(&param.name).is_some_and(|(group, _)| group.id == "eq")
+        })
+    })
+}
+
+/// 在设备的参数表里按**规范名**取值（别名也算；同 `recognise` 的唯一词表）。
+#[must_use]
+pub fn channel_eq_param_value(device: &DeviceDefinition, canonical: &str) -> Option<f32> {
+    device.params.iter().find_map(|param| {
+        crate::effect_params::recognise(&param.name)
+            .filter(|(_, spec)| spec.name == canonical)
+            .map(|_| param.value)
+    })
+}
+
+/// 把一台设备投影成 [`ChannelEqView`]（`None` = 设备上没有任何 EQ 参数）。
+#[must_use]
+pub fn channel_eq_view(track: &TrackV3) -> Option<ChannelEqView> {
+    let device = channel_eq_device(track)?;
+    let enabled = channel_eq_param_value(device, "eq_enabled") != Some(0.0);
+    let bands = CHANNEL_EQ_BAND_PARAMS.map(|(gain_name, freq_name, q_name)| {
+        let gain = channel_eq_param_value(device, gain_name);
+        let freq = channel_eq_param_value(device, freq_name);
+        let q = q_name.and_then(|name| channel_eq_param_value(device, name));
+        let connected = gain.is_some()
+            && freq.is_some()
+            && q_name.is_none_or(|name| channel_eq_param_value(device, name).is_some());
+        ChannelEqBandView {
+            connected,
+            gain: gain.unwrap_or(0.0),
+            freq: freq.unwrap_or(0.0),
+            q,
+        }
+    });
+    Some(ChannelEqView {
+        device_id: device.id.to_canonical_string(),
+        enabled,
+        bands,
+    })
+}
+
+/// 把界面的一段读数变成**可提交的** `Op::SetParam` 集合（T-FIX-2005121）。
+///
+/// 唯一寻址口径：`device_id` 由投影给出，槽位与参数下标**在权威工程里重解析**
+/// （槽位会随设备链增删漂移，⛔ 界面传来的下标不可信）。每段的三个规范参数名
+/// 缺一不可；缺了 ⇒ `Err` 里逐字写出名字（界面据此明标“未接入”，⛔ 不猜缺省值）。
+///
+/// # Errors
+///
+/// - 轨道 / 设备 / 参数不存在；
+/// - 数值非有限或超出 `effect_params` 契约的钳制域（不静默 clamp）。
+pub fn channel_eq_band_ops(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    band: usize,
+    gain: f32,
+    freq: f32,
+    q: Option<f32>,
+) -> Result<Vec<Op>, String> {
+    let Some((gain_name, freq_name, q_name)) = CHANNEL_EQ_BAND_PARAMS.get(band).copied() else {
+        return Err(format!("通道 EQ 段下标 {} 越界（只有 4 段）", band));
+    };
+    let track = project
+        .tracks
+        .get(&track_id)
+        .ok_or_else(|| format!("通道 EQ 写入找不到轨道 {track_id}"))?;
+    let device = channel_eq_device(track)
+        .ok_or_else(|| "这条轨没有通道 EQ 设备（DSP 不会处理）".to_owned())?;
+    let slot_index = track
+        .devices
+        .iter()
+        .position(|candidate| candidate.id == device.id)
+        .ok_or_else(|| "通道 EQ 设备在权威链里重解析失败".to_owned())?;
+    let mut ops = Vec::new();
+    let mut push = |canonical: &str, value: f32| -> Result<(), String> {
+        if !value.is_finite() {
+            return Err(format!("通道 EQ 参数 {canonical} 不是有限数"));
+        }
+        let Some((_, spec)) = crate::effect_params::recognise(canonical) else {
+            return Err(format!("通道 EQ 参数 {canonical} 不在效果器契约里"));
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        let (min, max) = (spec.min as f32, spec.max as f32);
+        if value < min || value > max {
+            return Err(format!(
+                "通道 EQ 参数 {canonical} = {value} 越界（契约值域 {min}..={max}）"
+            ));
+        }
+        let param_index = device
+            .params
+            .iter()
+            .position(|param| {
+                crate::effect_params::recognise(&param.name)
+                    .is_some_and(|(_, spec)| spec.name == canonical)
+            })
+            .ok_or_else(|| format!("通道 EQ 参数 {canonical} 不在设备参数表里（未接入）"))?;
+        let old_val = device.params[param_index].value;
+        if old_val.to_bits() != value.to_bits() {
+            ops.push(Op::SetParam {
+                target: AutomationTarget::DeviceParam {
+                    track_id,
+                    slot_index,
+                    param_index,
+                },
+                old_val,
+                new_val: value,
+            });
+        }
+        Ok(())
+    };
+    push(gain_name, gain)?;
+    push(freq_name, freq)?;
+    if let Some(name) = q_name {
+        let q = q.ok_or_else(|| format!("通道 EQ 参数 {name} 缺失"))?;
+        push(name, q)?;
+    }
+    Ok(ops)
+}
+
 /// 计算展示轨上的 EQ 频响曲线投影（SVG Path 描边指令、填充指令、各频段读数文本）。
 #[must_use]
 pub fn eq_curve_projection(track: Option<&TrackV3>) -> (String, String, String) {
-    let eq_device = track.and_then(|t| {
-        t.devices.iter().find(|d| {
-            d.params.iter().any(|p| {
-                crate::effect_params::recognise(&p.name).is_some_and(|(group, _)| group.id == "eq")
-            })
-        })
-    });
+    let eq_device = track.and_then(channel_eq_device);
     let (params, cutoff) = extract_eq_params_from_device(eq_device);
     let curve_svg = calculate_eq_curve_svg(&params, cutoff);
     let fill_svg = calculate_eq_curve_fill_svg(&curve_svg);
@@ -9915,6 +10203,11 @@ pub fn extract_eq_params_from_device(
             "eq_mid_gain" | "mid_gain" => params.mid_gain = param.value,
             "eq_mid_freq" | "mid_freq" => params.mid_freq = param.value,
             "eq_mid_q" | "mid_q" => params.mid_q = param.value,
+            // ⭐ T-FIX-2005121：第二中峰（T-FIX-2005119 的 `eq_mid2_*`）必须进曲线，
+            // 否则“第 4 段已接入 DSP”在界面上看不见、读数也不真实。
+            "eq_mid2_gain" | "mid2_gain" => params.mid2_gain = param.value,
+            "eq_mid2_freq" | "mid2_freq" => params.mid2_freq = param.value,
+            "eq_mid2_q" | "mid2_q" => params.mid2_q = param.value,
             "eq_high_gain" | "high_gain" => params.high_gain = param.value,
             "eq_high_freq" | "high_freq" => params.high_freq = param.value,
             "cutoff_hz" => cutoff = Some(param.value),

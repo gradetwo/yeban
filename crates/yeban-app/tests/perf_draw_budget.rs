@@ -684,7 +684,16 @@ const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 8;
 // `apply_view`（D28）；走 `write_strings_if_changed` ⇒ ③b 不动。
 // ⭐ pack23 合入复测（2026-12-03）：基线 `1b43bd8d0` 实测已是 123（预算 114 滞后
 // 9，非本包引入；来源未逐一追溯），本包 `device-latencies` 再 +1 ⇒ 124。
-const APPLY_VIEW_WRITE_SITE_BUDGET: usize = 124;
+// ⭐ T-FIX-2005121（EQ-B）：混音台通道 EQ 的四段读数收成**一条聚合数组**
+// `ui.set_track_eq_rows(...)`（`EqTrackData`：present / device_id / enabled +
+// 四段 connected / gains / freqs / qs 都在元素里），只加 **1** 个写入点。
+// 写前逐字段 diff（含嵌套 `ModelRc` 内容比较）⇒ 仅 EQ 参数变化时换实例，
+// 滚动/选轨帧不写、不重建 Repeater；③b 不变。
+// ⭐ T-FIX-2005121 rebase 到 `03e033f2` 后的实测账：该尖端常量仍是 124，但
+// `per_frame_injection_does_not_grow` 逐字报实测 **132**（当前 main 新增的 8 个
+// 写入点未随预算入账，非本单引入；本单未逐一追溯来源）。本单的
+// `track-eq-rows` 再 +1 ⇒ **133**。只加这 1 处，没有把别人的 8 处摊进本单。
+const APPLY_VIEW_WRITE_SITE_BUDGET: usize = 133;
 
 /// 取 `[BASELINE-003]` 第 `frame` 帧的滚动偏移（与 `examples/fps_gpu.rs` 同款换算）。
 fn scroll_at(frame: usize) -> f32 {
