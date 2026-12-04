@@ -11163,3 +11163,21 @@ fn failed_render_task_reports_a_reason_instead_of_a_fake_success() {
     );
     assert!(blocked.is_dir(), "失败任务不得把目录目标悄悄改写成文件");
 }
+
+// ⭐ T-FIX-2005347：主渲染任务失败的两个 reason 必须进黄金表 ——
+// `spawn_failure_reason` / `panic_reason` 的 `data.reason` 分别为
+// `renderTaskSpawnFailed` / `renderTaskWorkerPanicked`（生产区唯一出处，
+// 此前无任何测试提及；`every_reason_is_asserted_somewhere` 的补断言）。
+#[test]
+fn render_task_failure_reasons_are_asserted() {
+    let spawn = yeban_mcp::domain::render_task::spawn_failure_reason("boom");
+    assert_eq!(
+        spawn["data"]["reason"].as_str(),
+        Some("renderTaskSpawnFailed")
+    );
+    let panic = yeban_mcp::domain::render_task::panic_reason();
+    assert_eq!(
+        panic["data"]["reason"].as_str(),
+        Some("renderTaskWorkerPanicked")
+    );
+}

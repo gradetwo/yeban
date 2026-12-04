@@ -45,7 +45,7 @@
 //!
 //! | 面 | reason 数 | 规范行数 | SHA-256 |
 //! | :--- | ---: | ---: | :--- |
-//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 385 | 1773 | `b3e01a19803af8dafa29451fea534fb5ca0a7c0870e5f19b7a9825ce9181d196` |
+//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 395 | 1831 | `4a9180341b3ed516f260181d9fa98001357d8aeb93c2b06bf0fbee9fa41cd6e7` |
 //!
 //! ⚠ T-FIX-1086（2026-11-29，活尖端 `495f9102`）：`yeban_render_sfz_wav` 的全静音回执
 //! 新增 `silentRender` 对象（`reason` 两值 `allNotesBuiltinSilence` / `allNotesSilent`，
@@ -53,6 +53,16 @@
 //! `notesUnmatched` / `notesUsingBuiltinSilence` / `reason` 8 个同级键）⇒ reason 数
 //! 346 → 348、规范行数 1521 → 1539（2 reason 行 ＋ 16 键行）；**新摘要照抄判据自己的报出值**
 //! （本表里那一位与 `FROZEN_REASON_SURFACE_SHA256` 在同一次提交里一起换成新值）。
+//!
+//! ⭐ T-FIX-2005347（本支，活尖端 `f1a025ba6`）：6 条新 reason 进入黄金表与规范文本
+//! （`addTrackIdMustBeString` / `invalidAddTrackId` —— `domain/notes.rs` 的 AddTrack
+//! 身份推导；`renderNotFound` / `renderTaskSpawnFailed` / `renderTaskWorkerPanicked` ——
+//! `domain/render_task.rs` 的主渲染任务面；`sampleLibraryMissing` —— `domain/preset.rs`
+//! 的样本库缺失）＋ 3 处动态站点逐条登记（`domain/render.rs:2226` 的结构化 nextStep、
+//! `domain/render_task.rs:275` 的 `reason.clone()` 转发、`output_schema.rs:530` 的第 3 处
+//! 类型声明）⇒ reason 数 385 → 395、规范行数 1773 → 1831；生产区 `.rs` 文件 61 → **62**
+//! （新增 `src/domain/name_refs.rs`，T-FIX-563；该提交的钉入值本身已滞后一名，见判据内注释）。
+//! **新摘要照抄判据自己的报出值**（本表里那一位与 `FROZEN_REASON_SURFACE_SHA256` 在同一次提交里一起换成新值）。
 //!
 //! ⚠ `ADR-0030`（`yeban_export_stems`）：两条新字面站点 `masterBusTrack` /
 //! `notASourceNode`（各带 `trackId` / `name` / `reason` 三个同级键）进入规范文本
@@ -255,7 +265,10 @@ const SCANNER_BLIND_LITERAL_REASONS: [&str; 1] = ["engineSource"];
 const SCANNER_BLIND_LITERAL_PAYLOADS: [(&str, &[&str]); 1] =
     [("engineSource", &["cause", "hint", "reason"])];
 
-pub const GOLDEN_REASONS: [&str; 386] = [
+pub const GOLDEN_REASONS: [&str; 392] = [
+    // ⭐ T-FIX-2005347：`domain/notes.rs` 的 AddTrack 身份推导 —— 未给 `trackId` 时
+    // 先校验其类型，非字符串即拒（`addTrackIdMustBeString`）。
+    "addTrackIdMustBeString",
     "allNotesBuiltinSilence",
     "allNotesSilent",
     "araSessionLimitReached",
@@ -329,6 +342,9 @@ pub const GOLDEN_REASONS: [&str; 386] = [
     // ⭐ P2-3：鼓机键位写了但没写全（五个 `*_note` 缺一）在写入侧被拒。
     "incompleteDrumNoteMap",
     "indexTooLarge",
+    // ⭐ T-FIX-2005347：`domain/notes.rs` 的 AddTrack 身份推导 —— 给了 `trackId`
+    // 但不是合法 ULID 即拒（`invalidAddTrackId`）。
+    "invalidAddTrackId",
     "invalidDeviceDefinition",
     // ⭐ Songmap Phase 2（本支）：`expected_levels` 形状 / 取值非法。
     "invalidExpectedLevels",
@@ -443,6 +459,12 @@ pub const GOLDEN_REASONS: [&str; 386] = [
     // ⭐ stdio provider 接线（本支）：真实 provider 自 `yeban-app` 迁入本 crate
     // 后，它报渲染失败用的 `renderFailed`（带 `cause`）进入本 crate 的生产面。
     "renderFailed",
+    // ⭐ T-FIX-2005347：`domain/render_task.rs` 的主渲染任务面 —— 状态查询未知
+    // renderId（`renderNotFound`）、后台线程启动失败（`renderTaskSpawnFailed`）、
+    // 后台线程 panic（`renderTaskWorkerPanicked`）。
+    "renderNotFound",
+    "renderTaskSpawnFailed",
+    "renderTaskWorkerPanicked",
     "routingEdgeAlreadyExists",
     "routingEdgeDuplicate",
     "routingEdgeNotFound",
@@ -450,6 +472,9 @@ pub const GOLDEN_REASONS: [&str; 386] = [
     "routingNodeNotFound",
     // ⭐ 自动相位对齐第二层：基准轨与目标轨是同一条轨。
     "sameReferenceAndTarget",
+    // ⭐ T-FIX-2005347：`domain/preset.rs` 的样本库缺失 —— 预置引用了不存在的
+    // 样本库时以 `sampleLibraryMissing` 代替六条 FileNotFound 行。
+    "sampleLibraryMissing",
     // ⭐ 八度覆盖线（2026-11-19）：`setTrackSampler` 对象形的覆盖值非法。
     "samplerOctaveOverrideMustBeOctaveStep",
     "samplerUnreadable",
@@ -1920,7 +1945,7 @@ struct DynamicReasonSite {
 ///
 /// ⚠ 这张表是**显式盲区清单**，不是"这些值不重要"：每一条都写清值从哪来、怎么退役。
 /// ⛔ 不许为了让判据变绿而把新的动态站点塞进来 —— 能给出常量/枚举的，先给出名字。
-const EXEMPT_DYNAMIC_REASON_SITES: [DynamicReasonSite; 11] = [
+const EXEMPT_DYNAMIC_REASON_SITES: [DynamicReasonSite; 13] = [
     DynamicReasonSite {
         file: "domain/mod.rs",
         expr: "Value::from(reason.clone())",
@@ -1951,17 +1976,19 @@ const EXEMPT_DYNAMIC_REASON_SITES: [DynamicReasonSite; 11] = [
                        的贡献已由字面量站点覆盖, 本条只是重复）。",
     },
     // ⭐ 十工具面（`#176` 扩到十）新增：这是**广播面**的站点，⛔ 与前三条同类（运行时值）。
+    // ⭐ T-FIX-2005347：`strip_next_step_schema()`（T-FIX-2005124）是第 3 处同形声明，出现 2 → 3。
     DynamicReasonSite {
         file: "output_schema.rs",
         expr: "{\"type\": \"string\"}",
-        occurrences: 2,
-        forwards: "两处 **outputSchema 类型声明**（`json!` 里 `reason` 键后面的那个类型节点）：\
+        occurrences: 3,
+        forwards: "三处 **outputSchema 类型声明**（`json!` 里 `reason` 键后面的那个类型节点）：\
                    `missing_sample_items()`（保存侧 `missingSamples.items[]` 与提案侧 \
-                   `samplerWarnings[]` 共用）与 `reject_proposal()`。⇒ 本站点**一个值都不产出**：\
+                   `samplerWarnings[]` 共用）、`reject_proposal()` 与 `strip_next_step_schema()`\
+                   （T-FIX-2005124：忽略剥离设备警告的结构化 nextStep 模式）。⇒ 本站点**一个值都不产出**：\
                    它只声明\"那个 `reason` 是字符串\"。真正的值由 `domain/mod.rs` 的 \
                    `sampler_binding_warnings` / `apply_reject` 站点给出（各自的值/分类在本表\
                    或 `GOLDEN_REASONS` 上登记）。",
-        retires_when: "把这两条声明改成**闭合词表**（`\"enum\": [...]` 或 `\"const\"`）⇒ 本站点成为\
+        retires_when: "把这三条声明改成**闭合词表**（`\"enum\": [...]` 或 `\"const\"`）⇒ 本站点成为\
                        可解析的字面站点，本登记项必须删掉；或者 schema 不再广播 `reason` 键\
                        （长形状去掉）同理退役。",
     },
@@ -2039,6 +2066,31 @@ const EXEMPT_DYNAMIC_REASON_SITES: [DynamicReasonSite; 11] = [
                    其中 `sectionRefConflict` 在 `domain/notes.rs` 的 RemoveSection 解析臂另有一处字面站点。",
         retires_when: "把 `combine()` 的冲突 `reason` 按 kind 分写成三处字面量（或 `kind` 改成闭合枚举\
                        且扫描器能解析 `format!` 拼接）时退役。",
+    },
+    // ⭐ T-FIX-2005347：`domain/render.rs:2226` 的结构化 nextStep —— T-FIX-2005124
+    // 在 `json!` 里用 `if/else` 选值，扫描器只认 `let reason = if …`，看不见 `json!(if …)`。
+    DynamicReasonSite {
+        file: "domain/render.rs",
+        expr: "serde_json::json!(if no_source_tracks.is_empty() { \"paramsNotOnSourceDevice\" } else { \"noStripSourceDevice\" })",
+        occurrences: 1,
+        forwards: "`ignoreStripDevices` 警告的结构化 `nextStep.reason`：`no_source_tracks` 为空 ⇒ \
+                   `paramsNotOnSourceDevice`（无源设备可改参），否则 ⇒ `noStripSourceDevice`\
+                   （有源设备但剥离失败）；两值都在 `if` 两支的字面量里，扫描器只解析 `let reason = \
+                   if …` 形状，看不见包在 `json!(if …)` 里的同一结构。⛔ 两值**不进**黄金表：\
+                   词表判据看不见动态站点，进表会打破集合相等。",
+        retires_when: "把该 `json!` 改写成先 `let reason = if …` 再进 `json!`（或扫描器学会解析 \
+                       `json!(if …)`）时退役；届时两值成为可解析 `let` 站点，本登记项必须删掉。",
+    },
+    // ⭐ T-FIX-2005347：`domain/render_task.rs:275` 把已存失败原因原样转出。
+    DynamicReasonSite {
+        file: "domain/render_task.rs",
+        expr: "reason.clone()",
+        occurrences: 1,
+        forwards: "`mark_failed` 存下的失败原因（`failure_from_fault` 的领域故障信封，`spawn_failure_reason` / \
+                   `panic_reason` 的 `renderTaskSpawnFailed` / `renderTaskWorkerPanicked` 在内）在 \
+                   `render_task_status` 里原样放进 `json!` 的 `reason` 键；值由运行时的任务失败分类决定，\
+                   扫描器只看见 `clone()`。",
+        retires_when: "把该转发点改成闭合枚举常量（或扫描器能解析 `mark_failed` 的入参传播）时退役。",
     },
 ];
 
@@ -2282,7 +2334,14 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 10] = [
 // ⇒ 出现 464 → **483**，键站点 450 → **467**（= 字面 440 ＋ 可解析 let 3 ＋ 运行时 20 ＋ 传播 4），
 // 参数名 14、未分类 2（483 = 467 ＋ 14 ＋ 2）。数值均取自
 // `print_fault_vocabulary_metrics` 的实测读数，不手算。
-const REASON_OCCURRENCES_TOTAL: usize = 474;
+// ⭐ T-FIX-2005347（本支，活尖端 `f1a025ba6`）：出现 474 → **491**、键站点 460 → **477**、
+// 字面站点 435 → **449**（＋14：6 条新 reason 的字面站点 ＋ T-FIX-563 的 name_refs.rs 7 处 ＋
+// notes.rs 的 sectionRefConflict 字面站点 1 处）、运行时 18 → **21**（＋3：render.rs:2226 的
+// json!(if …) 站点、render_task.rs:275 的 reason.clone() 转发、output_schema.rs:530 的第 3 处
+// 类型声明）。恒等式仍闭合：477 = 字面 449 ＋ 可解析 `let` 3 ＋ 运行时 21 ＋ 传播 4；
+// 491 = 477 ＋ 参数名 12 ＋ 未分类登记 2。数值均取自 `print_fault_vocabulary_metrics` 的实测读数，不手算。
+// （注：T-FIX-563 的 483/467 是该提交当时以 61 文件计的旧读数，已滞后；本次以 62 文件的实测重钉。）
+const REASON_OCCURRENCES_TOTAL: usize = 491;
 // ⭐ T-FIX-885（2026-11-27，活尖端 `6a3375f2`）：字面 356 ＋ 可解析 `let` 2 ＋
 // 运行时 14 ＋ 传播 3 ＝ 键站点 375；总出现 386 ＝ 375 ＋ 参数名 9 ＋
 // 未分类登记 2（`recovery.rs` 的 `.entry("reason".to_owned())`，见
@@ -2295,10 +2354,10 @@ const REASON_OCCURRENCES_TOTAL: usize = 474;
 // `domain/notes.rs` / `tools.rs` 里新增的 8 处字面 `"reason"` 站点
 // （tick 0、`bpmOutOfRange` 复用、`tempoPointNotFound`、`timeSignaturePointNotFound`
 // 与描述文本里的键形状；逐文件拆分以扫描器读数为准，此处不手数）。
-const REASON_KEY_SITES_TOTAL: usize = 460;
-const REASON_LITERAL_SITES_TOTAL: usize = 435;
+const REASON_KEY_SITES_TOTAL: usize = 477;
+const REASON_LITERAL_SITES_TOTAL: usize = 449;
 const REASON_RESOLVED_SITES_TOTAL: usize = 3;
-const REASON_DYNAMIC_SITES_TOTAL: usize = 18;
+const REASON_DYNAMIC_SITES_TOTAL: usize = 21;
 const REASON_PROPAGATED_SITES_TOTAL: usize = 4;
 const REASON_ARGUMENT_NAME_TOTAL: usize = 12;
 
@@ -2666,7 +2725,12 @@ fn every_reason_is_asserted_somewhere() {
 /// 每条 `reason` 在生产区**字面 `json!` 对象**里带的同级键（排序）。
 /// ⚠ 口径：只收字面 `json!` 里的键；运行时 `map.insert(...)` 加进去的键不在内。
 /// 空数组 = 该 reason 的 `data` 里**没有**同级键（或 Data 由别的构造方式给出）。
-pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 386] = [
+pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 392] = [
+    // ⭐ T-FIX-2005347：键取自 `domain/notes.rs:7775` 的字面站点（实测）。
+    (
+        "addTrackIdMustBeString",
+        &["expected", "field", "hint", "opIndex", "reason"],
+    ),
     (
         "allNotesBuiltinSilence",
         &[
@@ -2861,6 +2925,11 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 386] = [
         ],
     ),
     ("indexTooLarge", &["field", "reason", "value"]),
+    // ⭐ T-FIX-2005347：键取自 `domain/notes.rs:7791` 的字面站点（实测）。
+    (
+        "invalidAddTrackId",
+        &["expected", "field", "hint", "opIndex", "reason", "received"],
+    ),
     ("invalidDeviceDefinition", &["deviceId", "reason"]),
     // ⭐ Songmap Phase 2（本支）：两处出口的键并集（形状非法只带 `received`，
     // 取值非法多带 `section`）。
@@ -3189,6 +3258,21 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 386] = [
         &["hint", "opKinds", "reason", "trackId"],
     ),
     ("renderFailed", &["cause", "reason"]),
+    // ⭐ T-FIX-2005347：键取自 `domain/mod.rs:9547`（`renderNotFound`）与
+    // `domain/render_task.rs:376` / `:388`（`renderTaskWorkerPanicked` /
+    // `renderTaskSpawnFailed`）的字面站点（实测）。
+    (
+        "renderNotFound",
+        &["correctiveHint", "knownRenderIds", "reason", "renderId"],
+    ),
+    (
+        "renderTaskSpawnFailed",
+        &["code", "correctiveHint", "data", "message"],
+    ),
+    (
+        "renderTaskWorkerPanicked",
+        &["code", "correctiveHint", "data", "message"],
+    ),
     ("routingEdgeAlreadyExists", &["edgeId", "hint", "reason"]),
     (
         "routingEdgeDuplicate",
@@ -3250,6 +3334,24 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 386] = [
         // ⭐ 自动相位对齐第二层。
         "sameReferenceAndTarget",
         &["reason", "trackId"],
+    ),
+    // ⭐ T-FIX-2005347：键取自 `domain/preset.rs:552` 的字面站点（实测）。
+    (
+        "sampleLibraryMissing",
+        &[
+            "affectedPresetCount",
+            "affectedPresetIds",
+            "download",
+            "downloadEntry",
+            "downloadSize",
+            "downloadSizeBytes",
+            "libraryRoot",
+            "message",
+            "missing",
+            "reason",
+            "size",
+            "sizeBytes",
+        ],
     ),
     (
         // ⭐ 八度覆盖线（2026-11-19）：覆盖值非法（非八度步）。
@@ -4667,8 +4769,12 @@ fn the_reason_payload_shape_is_the_published_table() {
 /// ⚠ 第十二栈（main 修复）：登记 `presetSamplesMissing`（T-FIX-1154）、注销
 /// `ignoredStripParams`（后槽位通道条改走提案侧 blocking 警告）⇒ reason 数
 /// 348 不变、规范行数 1539 → **1541**。新摘要由本判据的 `left:` 报出值照抄。
+/// ⭐ T-FIX-2005347（本支，活尖端 `f1a025ba6`）：reason 数 385 → **395**、规范行数
+/// 1773 → **1831**（6 条新 reason 的字面站点 ＋ T-FIX-563 的 name_refs.rs 7 处字面站点
+/// 及 notes.rs 的 sectionRefConflict 字面站点 —— 上次钉入时分母已滞后一名，本次对齐）。
+/// 新摘要由本判据的 `left:` 报出值照抄（⛔ 不手算）。
 pub const FROZEN_REASON_SURFACE_SHA256: &str =
-    "81e48b18dca4d3e4147c66cc3ec4950229735426fad98e683416133a6a2942f5";
+    "4a9180341b3ed516f260181d9fa98001357d8aeb93c2b06bf0fbee9fa41cd6e7";
 
 /// ⭐ T-FIX-744（本支，活尖端 79550b3）：`production_region` / `test_region` 改成
 /// 抹除/只保留全部 `#[cfg(test)]` 条目后，冻结面暴露此前被首个测试模块截断的
@@ -4677,9 +4783,9 @@ pub const FROZEN_REASON_SURFACE_SHA256: &str =
 /// 由本判据 `left:` 报出值照抄。
 ///
 /// 规范形式里的 reason 数 / 规范行数（与摘要一起构成"两端"读数）。
-pub const REASON_SURFACE_REASONS: usize = 385;
+pub const REASON_SURFACE_REASONS: usize = 395;
 /// 规范行数（每个 reason 一行 ＋ 每个键一行）。
-pub const REASON_SURFACE_LINES: usize = 1773;
+pub const REASON_SURFACE_LINES: usize = 1831;
 
 /// 单文件里的 `reason` 面：**保留出现顺序**的 `(reason, keys)`。
 ///
@@ -4861,7 +4967,11 @@ fn the_reason_surface_digest_is_frozen_and_documented() {
     // `src/phase_align_auto_provider.rs`（自 yeban-app 迁入）⇒ 55 → 57（两文件都带 `reason` 键，摘要同批重钉）。
     // T-FIX-1145：新增 `src/domain/export_logic.rs` 与 `src/domain/export_als.rs`
     // ⇒ 58 → 60（两文件都**不含** `reason` 键；摘要逐位不变）。
-    assert_eq!(files.len(), 61, "生产区 `.rs` 文件数（规范形式的分母之一）");
+    // T-FIX-2004726：新增 `src/domain/render_task.rs`（该文件带 `reason` 键；该提交未改分母断言）。
+    // ⭐ T-FIX-563：新增 `src/domain/name_refs.rs`（带 `reason` 键）⇒ 断言 60 → 61，但真值已是 62
+    // （上次摘要钉亦以 61 文件计，滞后一名）。
+    // ⭐ T-FIX-2005347（本支）：分母对齐真值 62；reason 数 385 → 395、规范行数 1773 → 1831、摘要同批重钉。
+    assert_eq!(files.len(), 62, "生产区 `.rs` 文件数（规范形式的分母之一）");
     let canonical = reason_surface(&files);
     let digest = yeban_model::AssetHash::of_bytes(canonical.as_bytes())
         .as_str()
