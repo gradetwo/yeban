@@ -1477,6 +1477,8 @@ export component MainWindow inherits Window {
     callback automation-lane-delete(length, length);
     // T-FIX-1437：既有点拖动（命中查询 + 松手一次性提交）。
     callback automation-lane-drag-hit(length, length) -> bool;
+    // T-FIX-2005411：片段覆盖区普通单击先探测泳道带；false 继续走片段选中。
+    callback automation-lane-hit(length, length) -> bool;
     callback automation-lane-drag-release(length, length, length, length);
     callback back-to-arrangement();
     callback bpm-commit(string);
@@ -2909,6 +2911,7 @@ export component MainWindow inherits Window {
                     automation-lane-cycle-curve(x, y) => { root.automation-lane-cycle-curve(x, y); }
                     automation-lane-delete(x, y) => { root.automation-lane-delete(x, y); }
                     automation-lane-drag-hit(x, y) => { return root.automation-lane-drag-hit(x, y); }
+                    automation-lane-hit(x, y) => { return root.automation-lane-hit(x, y); }
                     automation-lane-drag-release(gx, gy, dx, dy) => { root.automation-lane-drag-release(gx, gy, dx, dy); }
                     toggle-mute(t-id) => { root.track-toggle-mute(t-id); }
                     toggle-solo(t-id) => { root.track-toggle-solo(t-id); }

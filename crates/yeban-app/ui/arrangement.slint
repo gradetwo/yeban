@@ -203,6 +203,10 @@ export component ArrangementViewport inherits Rectangle {
     // 坐标口径与死文件一致：x 是时间轴像素（tick 0 起，不含 scroll），
     // y 是**行区帧**（首行顶 = 0），宿主按 `band_y − 42` 找泳道。
     callback automation-lane-click(length, length);
+    // T-FIX-2005411：片段拖动面盖住泳道带时，普通单击要先问「这里是否真在泳道带内」。
+    // 命中 ⇒ 事件归自动化编辑；未命中 ⇒ 保留片段单击选中的原行为。宿主只判带，
+    // 不写模型；返回 false 时调用方必须继续走片段路径（⛔ 不静默吞事件）。
+    callback automation-lane-hit(length, length) -> bool;
     // 每条泳道标签层的写模式按钮：按泳道序号切换 Off/Touch，宿主走
     // `cycle_automation_write_mode_ops`（与旧测试同一入口），⛔ 界面不自己改模型。
     callback automation-lane-cycle-write-mode(int);
@@ -2857,6 +2861,11 @@ export component ArrangementViewport inherits Rectangle {
                                             width: parent.width;
                                             height: parent.height;
                                             mouse-cursor: MouseCursor.pointer;
+                                            // T-FIX-2005411：片段盖上泳道带时，先判既有点拖动；
+                                            // 这条路径不启动片段拖动，也不在松手时选中片段。
+                                            property <bool> covered-point-drag: false;
+                                            property <length> covered-grab-x: 0px;
+                                            property <length> covered-grab-y: 0px;
                                     
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
@@ -2869,16 +2878,35 @@ export component ArrangementViewport inherits Rectangle {
                                                         arr_lanes_container.y + root.track-ys[idx] + arr_tracks_flickable.content-y + 4px + self.mouse-y,
                                                     );
                                                 } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                                                    root.hover-lane-x = blk-vis-x + self.mouse-x;
-                                                    root.hover-lane-active = true;
-                                                    root.clip-drag-origin-x = self.mouse-x;
-                                                    root.clip-drag-origin-y = self.mouse-y;
-                                                    root.clip-drag-moved = false;
-                                                    // ⭐ T-FIX-209：行空间 y = 所在行顶沿 + 剪辑矩形在行内的 4px +
-                                                    // 指针在拖动面内的 y（与 `track-ys` 同帧；宿主据此命中落点行）。
-                                                    root.clip-dragging = root.clip-drag-grab(blk.clip_ulid, self.mouse-x, root.track-ys[idx] + 4px + self.mouse-y);
+                                                    // 覆盖区内的既有点：自动化拖动优先；不启动片段拖动。
+                                                    let covered_x = blk-vis-x + self.mouse-x;
+                                                    let covered_y = root.track-ys[idx] + 4px + self.mouse-y - 42px;
+                                                    if root.automation-visible
+                                                        && root.automation-lane-drag-hit(covered_x, covered_y) {
+                                                        self.covered-point-drag = true;
+                                                        self.covered-grab-x = covered_x;
+                                                        self.covered-grab-y = covered_y;
+                                                    } else {
+                                                        root.hover-lane-x = blk-vis-x + self.mouse-x;
+                                                        root.hover-lane-active = true;
+                                                        root.clip-drag-origin-x = self.mouse-x;
+                                                        root.clip-drag-origin-y = self.mouse-y;
+                                                        root.clip-drag-moved = false;
+                                                        // ⭐ T-FIX-209：行空间 y = 所在行顶沿 + 剪辑矩形在行内的 4px +
+                                                        // 指针在拖动面内的 y（与 `track-ys` 同帧；宿主据此命中落点行）。
+                                                        root.clip-dragging = root.clip-drag-grab(blk.clip_ulid, self.mouse-x, root.track-ys[idx] + 4px + self.mouse-y);
+                                                    }
                                                 } else if event.kind == PointerEventKind.up {
-                                                    if root.clip-dragging {
+                                                    if self.covered-point-drag {
+                                                        root.automation-lane-drag-release(
+                                                            self.covered-grab-x,
+                                                            self.covered-grab-y,
+                                                            blk-vis-x + self.mouse-x,
+                                                            root.track-ys[idx] + 4px + self.mouse-y - 42px);
+                                                        self.covered-point-drag = false;
+                                                        self.covered-grab-x = 0px;
+                                                        self.covered-grab-y = 0px;
+                                                    } else if root.clip-dragging {
                                                         root.clip-dragging = false;
                                                         // T-FIX-2005375：草稿身份是"这次拖动是否还活着"的
                                                         // 唯一判据。Escape 取消后宿主已清空它 ⇒ 即使 UI 的
@@ -2890,14 +2918,35 @@ export component ArrangementViewport inherits Rectangle {
                                                             root.clip-drag-cancel();
                                                         } else {
                                                             root.clip-drag-cancel();
-                                                            root.clip-select(blk.clip_ulid);
-                                                            // 单击片段（未越过 4px 拖动阈值）= 选中 + 定位；
-                                                            // 拖动路径保持原语义，⛔ 不在松手时抢走播放头。
-                                                            root.ruler-seek(blk-vis-x + self.mouse-x);
+                                                            let covered_x = blk-vis-x + self.mouse-x;
+                                                            let covered_y = root.track-ys[idx] + 4px + self.mouse-y - 42px;
+                                                            if root.automation-visible
+                                                                && root.automation-lane-hit(covered_x, covered_y) {
+                                                                // T-FIX-2005411：片段盖住泳道带时，普通单击归自动化编辑；
+                                                                // 未命中才走片段选中（⛔ 不把两种路径都静默掉）。
+                                                                root.select-track(trk.id);
+                                                                if event.modifiers.alt {
+                                                                    root.automation-lane-delete(covered_x, covered_y);
+                                                                } else if event.modifiers.control {
+                                                                    root.automation-lane-cycle-curve(covered_x, covered_y);
+                                                                } else if event.modifiers.shift {
+                                                                    root.automation-lane-add-point(covered_x, covered_y);
+                                                                } else {
+                                                                    root.automation-lane-click(covered_x, covered_y);
+                                                                }
+                                                            } else {
+                                                                root.clip-select(blk.clip_ulid);
+                                                                // 单击片段（未越过 4px 拖动阈值）= 选中 + 定位；
+                                                                // 拖动路径保持原语义，⛔ 不在松手时抢走播放头。
+                                                                root.ruler-seek(blk-vis-x + self.mouse-x);
+                                                            }
                                                         }
                                                     }
                                                     root.clip-drag-moved = false;
                                                 } else if event.kind == PointerEventKind.move {
+                                                    if self.covered-point-drag {
+                                                        // 既有点拖动只提交，不画片段预览。
+                                                    } else {
                                                     root.hover-lane-x = blk-vis-x + self.mouse-x;
                                                     root.hover-lane-active = true;
                                                     // ⭐ T-FIX-209：横向超过 4px **或**纵向超过 4px 才算拖动
@@ -2912,9 +2961,13 @@ export component ArrangementViewport inherits Rectangle {
                                                     if root.clip-dragging && root.clip-drag-moved {
                                                         root.clip-drag-move(blk.clip_ulid, self.mouse-x, root.track-ys[idx] + 4px + self.mouse-y);
                                                     }
+                                                    }
                                                 } else {
                                                     root.clip-dragging = false;
                                                     root.clip-drag-moved = false;
+                                                    self.covered-point-drag = false;
+                                                    self.covered-grab-x = 0px;
+                                                    self.covered-grab-y = 0px;
                                                     root.clip-drag-cancel();
                                                 }
                                             }

@@ -3025,6 +3025,33 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
             }
         }
     });
+    // T-FIX-2005411：片段拖动面与泳道带重叠时，片段单击先探测是否落在泳道带。
+    // 只读 UI 投影几何，不碰工程；false 必须让片段单击继续走选中路径。
+    ui.on_automation_lane_hit({
+        let weak = weak.clone();
+        move |_x, y| {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            if !ui.get_automation_visible() {
+                return false;
+            }
+            let tops = ui.get_automation_lane_band_ys();
+            let heights = ui.get_automation_lane_band_heights();
+            let count = tops.row_count().min(heights.row_count());
+            (0..count).any(|index| {
+                let Some(top) = tops.row_data(index) else {
+                    return false;
+                };
+                let Some(height) = heights.row_data(index) else {
+                    return false;
+                };
+                // 与点编辑/拖动命中同一口径：band_y - 42px 是行区帧顶沿。
+                let lane_top = top - 42.0;
+                y >= lane_top && y < lane_top + height
+            })
+        }
+    });
 }
 
 /// 连接自动化车道「Shift+单击新增点」(T-FIX-1438 / ISS-MX0GK216-F9EEDA)。

@@ -1,15 +1,18 @@
-//! **自动化泳道可见时，片段本体点击优先于泳道命中面**（T-FIX-968）。
+//! **自动化泳道可见时，片段覆盖区与空白区的单击都归自动化编辑**（T-FIX-2005411）。
 //!
-//! 旧判据（T-FIX-714）只断言源码文本：泳道 `TouchArea` 覆盖片段覆盖区。
-//! 本任务把验收改成**真实合成点击**：默认 `automation-visible == true` 的活窗口里
+//! 旧判据（T-FIX-968）钉的是相反行为：片段本体点击优先。Windows 实机
+//! `T-WIN-VAL-20261204-112` / `DEF-112-01` 判 FAIL —— 覆盖区内的自动化编辑被
+//! 片段命中面抢占，用户无法完成该区编辑；空白区 PASS。
+//!
+//! 本判据用**真实合成点击**钉住修复后的两路：
 //!
 //! | 判据 | 证的事 |
 //! | :--- | :--- |
-//! | ① | 单击片段本体（`clip-{ulid}-body` 中心，落在泳道带内）⇒ 片段被选中，`REGION` 显示片段名/起始小节，自动化点数不变 |
-//! | ② | 单击片段**外**的同一泳道热区 ⇒ 自动化点数 +1，片段选中不被清掉 |
+//! | ① | 单击片段本体（`clip-{ulid}-body` 中心，落在泳道带内）⇒ 自动化点数 +1，**不**把这次单击当成片段选中 |
+//! | ② | 单击片段**外**的同一泳道热区 ⇒ 自动化点数 +1 |
 //!
 //! 两击都在同一条轨、同一条泳道带内，唯一差别是 x 是否落在片段覆盖区 —
-//! 区分的正是「泳道命中面是否盖过片段本体」这条命中路径。
+//! 区分的正是「片段命中面是否把泳道单击吃掉」这条路径。
 //!
 //! ## 平台约束
 //!
@@ -45,6 +48,20 @@ fn block_rect(view: &ViewState, clip: &ClipView) -> (f32, f32, f32, f32) {
     )
 }
 
+fn lane_points(undo: &Rc<UndoPort>, target: &yeban_model::AutomationTarget) -> Vec<(u64, f32)> {
+    let project = undo.try_project().expect("工程必须可读");
+    let track = project
+        .tracks
+        .get(&target.track_id())
+        .expect("目标轨道必须存在");
+    track
+        .automation_lanes
+        .get(target)
+        .map_or_else(Vec::new, |lane| {
+            lane.points.values().map(|p| (p.tick, p.value)).collect()
+        })
+}
+
 fn lane_point_count(undo: &Rc<UndoPort>, target: &yeban_model::AutomationTarget) -> usize {
     let project = undo.try_project().expect("工程必须可读");
     let track = project
@@ -58,7 +75,7 @@ fn lane_point_count(undo: &Rc<UndoPort>, target: &yeban_model::AutomationTarget)
 }
 
 #[test]
-fn clip_body_click_wins_over_visible_automation_lane() {
+fn covered_clip_and_blank_lane_both_edit_automation() {
     let project = demo_project();
     let view = ViewState::from_project(&project).expect("演示工程必须能投影");
     let scene = DemoScene::from_view(&view);
@@ -76,6 +93,7 @@ fn clip_body_click_wins_over_visible_automation_lane() {
     // `clip-select`；产品进程同样接这个端口。
     host::wire_clip_drag(port.ui(), &undo);
     host::wire_automation_lane_click(port.ui(), &undo);
+    host::wire_automation_lane_drag(port.ui(), &undo);
     assert!(
         port.ui().get_automation_visible(),
         "本判据测的是默认态：自动化泳道必须可见"
@@ -100,13 +118,19 @@ fn clip_body_click_wins_over_visible_automation_lane() {
             x + w / 2.0 < visible_tx_max
         })
         .expect("演示工程必须有可见片段");
+    let (cx, cy, cw, ch) = block_rect(&view, clip);
+    let clip_center_y = cy + ch / 2.0;
+    // 必须选「覆盖片段中心的那条带」，否则点会落到同轨的另一条泳道，
+    // 断言就测不到被抢占的路径。
     let lane = view
         .automation_lanes
         .iter()
-        .find(|lane| lane.track_index == clip.track_index)
-        .expect("片段所属轨必须有自动化泳道");
-    let (cx, cy, cw, ch) = block_rect(&view, clip);
-    let clip_center_y = cy + ch / 2.0;
+        .find(|lane| {
+            lane.track_index == clip.track_index
+                && clip_center_y >= lane.band_y
+                && clip_center_y < lane.band_y + lane.band_height
+        })
+        .expect("片段中心必须落在所属轨的某条泳道带内");
     // 缺陷路径守卫：片段本体中心必须落在一条泳道带内。
     assert!(
         view.automation_lanes.iter().any(|lane| {
@@ -125,11 +149,20 @@ fn clip_body_click_wins_over_visible_automation_lane() {
         .find_by_id(&body_id)
         .and_then(|node| node.bounds)
         .expect("片段本体必须进控件树");
-    let points_before_clip_click = lane_point_count(&undo, &lane.target);
+    let points_before_clip_click = lane_points(&undo, &lane.target);
+    // x 取片段横向中心，y 取命中泳道带的纵向中心（仍在片段内）：
+    // 这样点到的就是 `lane.target` 的中间值，能区分「改值」与「根本没收到」。
+    let body_click_y =
+        f64::from(lane.band_y + lane.band_height / 2.0 - (view.track_ys()[clip.track_index] + 4.0));
+    assert!(
+        body_click_y > 0.0 && body_click_y < f64::from(body_bounds.height),
+        "泳道中心必须在片段拖动面内：{body_click_y} / {}",
+        body_bounds.height
+    );
     port.dispatch_pointer_down(
         &body_id,
         f64::from(body_bounds.width) / 2.0,
-        f64::from(body_bounds.height) / 2.0,
+        body_click_y,
         PointerButton::Left,
     )
     .expect("片段本体必须可按下");
@@ -142,30 +175,39 @@ fn clip_body_click_wins_over_visible_automation_lane() {
         .iter()
         .map(|id| id.to_string())
         .collect();
-    assert_eq!(
-        selected,
-        vec![clip.placement_id.clone()],
-        "泳道可见时单击片段本体必须选中该片段（不得被泳道命中面吞掉）"
+    assert!(
+        !selected.contains(&clip.placement_id),
+        "覆盖区单击必须归自动化编辑，不得同时把片段选中：{selected:?}"
     );
-    assert_eq!(
+    assert_ne!(
         port.ui().get_selected_clip_ulid().as_str(),
         clip.placement_id.as_str(),
-        "主选中必须是被点的片段"
+        "主选中不得被覆盖区自动化编辑抢成片段"
     );
-    assert_eq!(
-        port.ui().get_region_title().as_str(),
-        clip.clip_name.as_str(),
-        "Channel Inspector 的 REGION 必须显示片段名"
+    let points_after_clip_click = lane_points(&undo, &lane.target);
+    assert_ne!(
+        points_after_clip_click, points_before_clip_click,
+        "片段覆盖区单击必须改到自动化点（新增或改值；DEF-112-01：不得被片段命中面吃掉）"
     );
-    assert!(
-        port.ui().get_region_detail().contains("第 1 小节"),
-        "REGION 位置必须显示片段起始小节：{}",
-        port.ui().get_region_detail()
-    );
-    assert_eq!(
-        lane_point_count(&undo, &lane.target),
-        points_before_clip_click,
-        "片段本体点击不得被泳道当成加点（点数必须不变）"
+
+    // 覆盖区已有自动化点的拖动也必须可达：按下点、纵向拖 8px、松手提交。
+    // 与上一击隔开，避免被当成片段双击（双击另有片段编辑器语义）。
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    let point_x = f64::from(body_bounds.width) / 2.0;
+    let point_y = body_click_y;
+    port.dispatch_pointer_down(&body_id, point_x, point_y, PointerButton::Left)
+        .expect("覆盖区既有点必须可按下");
+    port.dispatch_pointer_move(
+        f64::from(body_bounds.x) + point_x,
+        f64::from(body_bounds.y) + point_y + 8.0,
+    )
+    .expect("覆盖区点拖动必须送达");
+    port.dispatch_pointer_up(PointerButton::Left)
+        .expect("覆盖区点拖动松手必须送达");
+    assert_ne!(
+        lane_points(&undo, &lane.target),
+        points_after_clip_click,
+        "覆盖区既有点的纵向拖动必须提交改值，不得被片段拖动面抢走"
     );
 
     // ② 同一泳道带、片段右侧的空白热区：单击仍归泳道。
@@ -190,9 +232,9 @@ fn clip_body_click_wins_over_visible_automation_lane() {
         points_before_lane_click + 1,
         "片段外泳道热区单击必须新增一个自动化点"
     );
-    assert_eq!(
+    assert_ne!(
         port.ui().get_selected_clip_ulid().as_str(),
         clip.placement_id.as_str(),
-        "泳道加点不得清掉片段选中"
+        "空白泳道加点也不得把片段误选中"
     );
 }
