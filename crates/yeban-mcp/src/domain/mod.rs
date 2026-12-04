@@ -14074,6 +14074,147 @@ mod tests {
             .any(|name| name == yeban_model::container::PROPOSALS_JSON_NAME)
     }
 
+    /// T-FIX-2004831 往返夹具 —— `filled_project` 注入内存、工程路径唯一
+    ///（保存/关闭/重开走同一份落盘文件）。
+    fn round_trip_domain(tag: &str) -> (Domain, PathBuf) {
+        let path = proposal_disk_path(tag);
+        let mut domain = Domain::new();
+        domain.set_now_ms(1_760_000_000_000);
+        domain
+            .open_in_memory_with_assets(
+                path.clone(),
+                yeban_model::samples::filled_project(),
+                false,
+                yeban_model::samples::filled_project_assets(),
+            )
+            .expect("注入规范工程");
+        (domain, path)
+    }
+
+    /// T-FIX-2004831 往返骨架：建提案（`autoMerge` 缺省 `false`）→ 保存 →
+    /// 关闭重开 → 仍为 open 且 kind 不变 → 可 merge。
+    fn assert_proposal_round_trip(
+        domain: &mut Domain,
+        path: &Path,
+        tool: &str,
+        args: serde_json::Value,
+        expected_kind: &str,
+    ) {
+        let created = execute(domain, &call(tool, args)).expect("执行");
+        assert_eq!(created["status"], "success", "建提案必须成功: {created}");
+        let listed =
+            execute(domain, &call("yeban_list_proposals", serde_json::json!({}))).expect("执行");
+        let rows = listed["data"]["proposals"]
+            .as_array()
+            .expect("proposals 数组");
+        assert_eq!(rows.len(), 1, "应当恰有一条未合并提案: {listed}");
+        assert_eq!(
+            rows[0]["kind"], expected_kind,
+            "提案类别须为 {expected_kind}: {listed}"
+        );
+        assert_eq!(rows[0]["status"], "open", "提案须为 open: {listed}");
+        let proposal_id = rows[0]["proposalId"]
+            .as_str()
+            .expect("proposalId")
+            .to_owned();
+
+        // 过滤入口与恢复表是同一份词表：按本类别过滤必须被接受，而不是
+        // `INVALID_PARAMETER_RANGE`。
+        let filtered = execute(
+            domain,
+            &call(
+                "yeban_list_proposals",
+                serde_json::json!({"kind": expected_kind}),
+            ),
+        )
+        .expect("按类别过滤");
+        assert_eq!(filtered["status"], "success", "过滤必须成功: {filtered}");
+        assert_eq!(
+            filtered["data"]["proposals"]
+                .as_array()
+                .expect("proposals 数组")
+                .len(),
+            1,
+            "按类别过滤应命中唯一提案: {filtered}"
+        );
+
+        let saved =
+            execute(domain, &call("yeban_save_project", serde_json::json!({}))).expect("执行");
+        assert_eq!(saved["data"]["saved"], true, "保存必须成功: {saved}");
+        assert!(
+            disk_has_proposals_segment(path),
+            "落盘容器必须带 proposals.json"
+        );
+
+        reopen_from_disk(domain, path);
+        let listed =
+            execute(domain, &call("yeban_list_proposals", serde_json::json!({}))).expect("执行");
+        let rows = listed["data"]["proposals"]
+            .as_array()
+            .expect("proposals 数组");
+        assert_eq!(rows.len(), 1, "重开后未合并提案必须还在: {listed}");
+        assert_eq!(rows[0]["proposalId"], proposal_id, "重开后提案身份不变");
+        assert_eq!(
+            rows[0]["kind"], expected_kind,
+            "重开后类别仍为 {expected_kind}: {listed}"
+        );
+        assert_eq!(rows[0]["status"], "open", "重开后仍为 open: {listed}");
+
+        let merged = execute(
+            domain,
+            &call(
+                "yeban_merge_proposal",
+                serde_json::json!({"proposalId": proposal_id}),
+            ),
+        )
+        .expect("执行");
+        assert_eq!(
+            merged["data"]["merged"], true,
+            "重开后合并必须成功: {merged}"
+        );
+        assert!(listed_proposal_ids(domain).is_empty(), "合并后清单须空");
+    }
+
+    /// T-FIX-2004831：`move_track` 提案必须往返存活（此前恢复白名单没有该
+    /// 类别，保存后重开整段 `IO_ERROR`）。生产修复已由 T-FIX-2004528 落地，
+    /// 本判据钉住该类别的 save/reopen/merge 闭环不被回退。
+    #[test]
+    fn move_track_proposal_survives_save_and_reopen_and_merges() {
+        let (mut domain, path) = round_trip_domain("move-track-roundtrip");
+        let bass = domain
+            .active_project()
+            .expect("工程")
+            .tracks
+            .values()
+            .find(|track| track.name == "Bass")
+            .expect("Bass 轨")
+            .id;
+        assert_proposal_round_trip(
+            &mut domain,
+            &path,
+            "yeban_move_track",
+            serde_json::json!({
+                "trackId": bass.to_canonical_string(),
+                "newIndex": 0,
+            }),
+            "move_track",
+        );
+    }
+
+    /// T-FIX-2004831：`generate_drum_pattern` 提案必须往返存活（此前恢复
+    /// 白名单没有该类别，保存后重开整段 `IO_ERROR`）。
+    #[test]
+    fn drum_pattern_proposal_survives_save_and_reopen_and_merges() {
+        let (mut domain, path) = round_trip_domain("drum-pattern-roundtrip");
+        assert_proposal_round_trip(
+            &mut domain,
+            &path,
+            "yeban_generate_drum_pattern",
+            serde_json::json!({"style": "trap"}),
+            "generate_drum_pattern",
+        );
+    }
+
     /// T-FIX-43 主判据：未合并提案随工程落盘 —— propose → save → 重开 →
     /// 还在且可 merge；merge 后再保存重开 ⇒ 不再出现，容器里也没有提案段。
     #[test]
