@@ -3361,12 +3361,9 @@ pub fn track_delete_reason_on(project: &YebanProjectV1, track: Option<&TrackV3>)
     }
 }
 
-/// 删展示轨的**完整** `Op` 批次：先断开**每一条**引用它的边，再取走它的路由节点，
-/// 最后取走音轨本身。
-///
-/// 顺序是承重的：`RemoveRoutingNode` 的前置条件是"没有任何边引用它"
-/// （`ModelError::RoutingNodeInUse`）⇒ 边必须先走。整批由 `commit_ops` 包成**一个**
-/// `Op::Batch`（原子）⇒ 一次手势 = **一步**可撤销的编辑。
+/// 删展示轨的**一条** `Op::RemoveTrack`：模型原子收走该轨的路由节点与**全部**
+/// 入/出边，撤销载荷带删除前的路由快照 ⇒ 一次手势 = **一步**可撤销的编辑，撤销
+/// 同时回轨、回节点、回边。
 ///
 /// ⛔ 主总线不可删：模型自己的 `Op::RemoveTrack` 前置条件就拒绝（`OpStateMismatch`），
 /// 这里在**更早**的地方用 [`TRACK_DELETE_MASTER_REASON`] 给出人话原因。
@@ -3402,28 +3399,21 @@ pub fn track_delete_ops_on(
     if track.id == project.master_bus_track_id {
         return Err(TRACK_DELETE_MASTER_REASON);
     }
-    let mut ops = Vec::new();
-    for edge in project.routing_graph.edges.values() {
-        if edge.source_node == track.id || edge.destination_node == track.id {
-            ops.push(Op::DisconnectRouting {
-                edge_id: edge.id,
-                previous_edge: *edge,
-            });
-        }
-    }
-    if project.routing_graph.nodes.contains(&track.id) {
-        ops.push(Op::RemoveRoutingNode { node: track.id });
-    }
     let previous_index = project
         .display_track_ids()
         .iter()
         .position(|id| *id == track.id);
-    ops.push(Op::RemoveTrack {
+    // ⭐ T-FIX-2005376：`RemoveTrack` 自己原子收走节点与全部入/出边，撤销载荷
+    // 记录删除前的路由快照 ⇒ 这里只交**一条** op，一次撤销同时回轨、回图。
+    let (previous_routing_node, previous_routing_edges) =
+        project.routing_removal_snapshot(&track.id);
+    Ok(vec![Op::RemoveTrack {
         track_id: track.id,
         previous_track: track.clone(),
         previous_index,
-    });
-    Ok(ops)
+        previous_routing_node,
+        previous_routing_edges,
+    }])
 }
 
 // ---------------------------------------------------------------------------
@@ -4986,6 +4976,8 @@ pub fn drum_gen_draft_cleanup_ops(
             track_id: track.id,
             previous_track: track.clone(),
             previous_index: (index != usize::MAX).then_some(index),
+            previous_routing_node: false,
+            previous_routing_edges: Vec::new(),
         });
     }
     Ok(ops)

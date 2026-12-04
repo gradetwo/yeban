@@ -711,15 +711,13 @@
 //! `folder_id`**（`YebanProjectV1::validate` 自己会报悬空引用，而且工具面没有任何形态
 //! 能设置 `folder_id`）。
 //!
-//! ⭐ **路由图现在会一起清**（G2，`ADR-0023`）：`RoutingGraph` 只校验端点与重复，
-//! **不**校验"节点身份必须对应一条存在的音轨"，因此取走音轨会在图里留下孤儿节点与
-//! 悬空边 —— 实测（工单 G2）删 6 条轨后 `yeban_render_master` **整体失败**
-//! （"路由图里的源节点没有对应的音轨，无法知道该渲染什么"）。[`routing_cleanup_ops`]
-//! 从当前文档读出端点命中该轨的每条边（源端**与**目的端都算）与它的节点，
-//! `domain::plan_edit_notes` 把这批 op **插在** [`Op::RemoveTrack`] 之前：
-//! 断边 → 移除节点 → 取走音轨（顺序承重：`RemoveRoutingNode` 前置要求无引用边）。
-//! 整批一次提交（`merge_batch` 恰好一条 `Op::Batch`）、一次 `yeban_undo` 复原。
-//! 该轨不在图里时清理为空 ⇒ 旧响应形状逐字节不变。
+//! ⭐ **路由图现在会一起清**（G2 + T-FIX-2005376，`ADR-0023`）：`RoutingGraph`
+//! 只校验端点与重复，**不**校验"节点身份必须对应一条存在的音轨"，因此取走音轨会在
+//! 图里留下孤儿节点与悬空边 —— 实测（工单 G2）删 6 条轨后 `yeban_render_master`
+//! **整体失败**（"路由图里的源节点没有对应的音轨，无法知道该渲染什么"）。
+//! 现在 [`Op::RemoveTrack`] 自己原子地把节点与全部入/出边一起收走；它的撤销载荷
+//! 带删除前的路由快照（节点在不在 + 每条边的原字段），一次逆操作同时回轨、回节点、
+//! 回边。`domain::plan_edit_notes` **不再**额外插清理 op，避免与原子删轨重复。
 
 //! ## 设备链形态（`ops[].kind == "insertDevice"` / `"removeDevice"`）
 //! —— 关闭"工具面看得见设备链、一台都动不了"这条缺口
@@ -13107,8 +13105,8 @@ fn compile_inner(
                 // `folder_id`（模型 `Op` 全集里没有这个变体）。
                 // ⚠ 路由图是另一件事：孤儿节点/悬空边会让 `yeban_render_master` **整体
                 // 失败**（G2 实测：删 6 条轨 ⇒ 6 个孤儿节点 + 6 条悬空边、渲染全挂）。
-                // 因此编译后由调用方在 `RemoveTrack` **之前**插入
-                // [`routing_cleanup_ops`] 的边/节点清理（见 `domain::plan_edit_notes`）。
+                // T-FIX-2005376 起，`RemoveTrack` 的撤销载荷直接带删除前的路由快照；
+                // 模型原子清理节点/边，一条 op 的逆操作就同时回轨、回图。
                 let current = project.tracks.get(target);
                 if let Some(master) = current
                     && *target == project.master_bus_track_id
@@ -13146,10 +13144,16 @@ fn compile_inner(
                     .display_track_ids()
                     .iter()
                     .position(|id| id == target);
+                // ⭐ T-FIX-2005376：撤销载荷带删除前的路由快照；`RemoveTrack`
+                // 自己原子断边/取节点，撤销一条 op 就同时回轨、回图。
+                let (previous_routing_node, previous_routing_edges) =
+                    project.routing_removal_snapshot(target);
                 Op::RemoveTrack {
                     track_id: *target,
                     previous_track,
                     previous_index,
+                    previous_routing_node,
+                    previous_routing_edges,
                 }
             }
             NoteOp::InsertDevice {
@@ -13566,18 +13570,12 @@ pub fn reject_remove_track_conflicts(ops: &[NoteOp], placement_present: bool) ->
     Ok(())
 }
 
-/// **取走音轨时的路由图清理操作**（G2）：先断开端点命中该轨的边，再移除它的节点。
+/// 旧版工具层的**显式路由清理操作**：先断开端点命中该轨的边，再移除它的节点。
 ///
-/// 顺序是承重的：[`Op::RemoveRoutingNode`] 的前置条件要求**没有任何边引用它**
-/// （`ModelError::RoutingNodeInUse`），所以边必须先断。两者都为空（这条轨不在图里）
-/// ⇒ 返回空 `Vec`，调用方据此保持"一条 [`Op::RemoveTrack`]"的旧形状逐字节不变。
-///
-/// 为什么由工具层承担（而不是调用方逐条 `disconnectRouting` → `removeRoutingNode`）：
-/// 孤儿节点会让 `yeban_render_master` **整体失败**（"路由图里的源节点没有对应的音轨"），
-/// 删 6 条轨要 12 轮提案合并才能恢复渲染 —— 那是工具面应当吸收的成本。
-///
-/// 可逆性由模型保证：[`Op::DisconnectRouting`] 自带 `previous_edge`、
-/// [`Op::AddRoutingNode`] 只用身份 ⇒ 整批反转逐字节复原。
+/// ⚠ T-FIX-2005376 起，`removeTrack` 不再调用本函数：[`Op::RemoveTrack`] 已把
+/// 节点与全部入/出边收进**自己的**撤销载荷，模型原子清理、一次逆操作还原。
+/// 保留本函数只为既有调用面/判据兼容；新代码不要再用它拼删轨批次，否则会和
+/// 原子 `RemoveTrack` 重复断边/取节点。
 #[must_use]
 pub fn routing_cleanup_ops(project: &YebanProjectV1, track_id: &EntityId) -> Vec<Op> {
     let mut ops = Vec::new();
@@ -21333,6 +21331,8 @@ mod tests {
                 track_id,
                 previous_track: project.tracks[&track_id].clone(),
                 previous_index: None,
+                previous_routing_node: false,
+                previous_routing_edges: Vec::new(),
             }
             .name(),
             "RemoveTrack"

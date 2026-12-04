@@ -150,6 +150,10 @@ impl StampedOp {
     }
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// 强类型可逆领域操作全集 [ARCH-OPS-001, ROAD-M1-003]。
 ///
 /// 每个**删除/移除**类变体都自带 `previous_*` 撤销载荷，
@@ -958,9 +962,22 @@ pub enum Op {
         previous_track: TrackV3,
         /// 移除前在显示顺序（[`YebanProjectV1::display_track_ids`]）里的位置。
         ///
-        /// `None` 兼容历史操作日志；`Some(index)` 时撤销（[`Op::AddTrack`]）会按原下标恢复顺序。
+        /// `None` 兼容历史操作日志；`Some(index)` 时撤销（`Op::AddTrack`，或带路由
+        /// 快照的 `Op::Batch`）会按原下标恢复顺序。
         #[serde(default, skip_serializing_if = "Option::is_none")]
         previous_index: Option<usize>,
+        /// 删除前该轨是否在 `routing_graph.nodes` 里。
+        ///
+        /// ⭐ T-FIX-2005376：`remove_track` 现在原子收走节点与全部入/出边，
+        /// 因此撤销必须知道"原先在不在图里"，否则无边的孤立节点无法复原。
+        #[serde(default, skip_serializing_if = "is_false")]
+        previous_routing_node: bool,
+        /// 删除前所有**端点命中该轨**的路由边（源端与目的端都算）。
+        ///
+        /// ⭐ T-FIX-2005376：撤销按原身份、原字段逐条 `ConnectRouting` 放回；
+        /// 空数组是历史日志/无路由轨的既有形态，不落盘。
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        previous_routing_edges: Vec<RoutingEdge>,
     },
     /// 移动音轨在显示顺序里的位置（2026-11-07 夜半 UI 轨道交互修复线）。
     ///
@@ -2557,6 +2574,7 @@ impl Op {
                 track_id,
                 previous_track,
                 previous_index,
+                ..
             } => {
                 if *track_id == doc.master_bus_track_id && !track_id.is_nil() {
                     // 移除主总线会让 `master_bus_track_id` 悬空，破坏文档自洽性。
@@ -3982,15 +4000,43 @@ impl Op {
                 track_id: track.id,
                 previous_track: track.clone(),
                 previous_index: *index,
+                previous_routing_node: false,
+                previous_routing_edges: Vec::new(),
             },
             Self::RemoveTrack {
                 previous_track,
                 previous_index,
+                previous_routing_node,
+                previous_routing_edges,
                 ..
-            } => Self::AddTrack {
-                track: previous_track.clone(),
-                index: *previous_index,
-            },
+            } => {
+                let add = Self::AddTrack {
+                    track: previous_track.clone(),
+                    index: *previous_index,
+                };
+                if !*previous_routing_node && previous_routing_edges.is_empty() {
+                    add
+                } else {
+                    // ⭐ T-FIX-2005376：删轨现在会原子收走路由节点与入/出边，
+                    // 所以撤销不只是 `AddTrack`：先回轨，再回节点，最后按原身份/
+                    // 原增益/原 lane 逐条回边。整批一次提交 ⇒ 一步撤销。
+                    let mut ops = vec![add];
+                    if *previous_routing_node {
+                        ops.push(Self::AddRoutingNode {
+                            node: previous_track.id,
+                        });
+                    }
+                    ops.extend(
+                        previous_routing_edges
+                            .iter()
+                            .map(|edge| Self::ConnectRouting { edge: *edge }),
+                    );
+                    Self::Batch {
+                        ops,
+                        description: "restore removed track routing".to_owned(),
+                    }
+                }
+            }
             // 纯结构化取反：只交换"前 / 后"两个下标（与 `MoveClipPlacement` 同型）。
             Self::MoveTrack {
                 track_id,
@@ -6183,6 +6229,8 @@ mod tests {
                     ..TrackV3::default()
                 },
                 previous_index: Some(1),
+                previous_routing_node: true,
+                previous_routing_edges: Vec::new(),
             },
             // 显示顺序：lead（`0`）→ bass（`1`）；把 lead 移到 `1` 处 ⇒ [bass, lead]。
             Op::MoveTrack {
@@ -7573,6 +7621,8 @@ mod tests {
                         ..fixture_document().tracks[&f.bass].clone()
                     },
                     previous_index: None,
+                    previous_routing_node: false,
+                    previous_routing_edges: Vec::new(),
                 },
             ),
             (
@@ -9428,6 +9478,8 @@ mod tests {
             track_id: f.master,
             previous_track: doc.tracks[&f.master].clone(),
             previous_index: None,
+            previous_routing_node: false,
+            previous_routing_edges: Vec::new(),
         };
         assert_eq!(
             op.apply(&mut doc),
@@ -9569,10 +9621,13 @@ mod tests {
         let before_remove = doc.clone();
 
         // 2. 删除中间轨 `lead`（下标 1），撤销后顺序必须逐位恢复为 `[pad, lead, bass]`。
+        let (middle_node, middle_edges) = doc.routing_removal_snapshot(&f.lead);
         let remove_middle = Op::RemoveTrack {
             track_id: f.lead,
             previous_track: doc.tracks[&f.lead].clone(),
             previous_index: Some(1),
+            previous_routing_node: middle_node,
+            previous_routing_edges: middle_edges,
         };
         remove_middle.apply(&mut doc).expect("删除中间轨");
         assert_eq!(doc.display_track_ids(), vec![pad_id, f.bass]);
@@ -9615,10 +9670,13 @@ mod tests {
         .apply(&mut doc2)
         .expect("重排为 [lead, pad, bass]");
         let before_remove2 = doc2.clone();
+        let (pad_node, pad_edges) = doc2.routing_removal_snapshot(&pad_id);
         let remove_pad = Op::RemoveTrack {
             track_id: pad_id,
             previous_track: doc2.tracks[&pad_id].clone(),
             previous_index: Some(1),
+            previous_routing_node: pad_node,
+            previous_routing_edges: pad_edges,
         };
         remove_pad.apply(&mut doc2).expect("删除 pad");
         assert!(
@@ -9642,10 +9700,13 @@ mod tests {
         .apply(&mut doc3)
         .expect("新增第三轨");
         let before_remove3 = doc3.clone();
+        let (bass_node, bass_edges) = doc3.routing_removal_snapshot(&f.bass);
         let remove_bass = Op::RemoveTrack {
             track_id: f.bass,
             previous_track: doc3.tracks[&f.bass].clone(),
             previous_index: Some(1),
+            previous_routing_node: bass_node,
+            previous_routing_edges: bass_edges,
         };
         remove_bass.apply(&mut doc3).expect("删除默认顺序中间轨");
         remove_bass.apply_inverse(&mut doc3).expect("撤销删除");
@@ -9657,6 +9718,8 @@ mod tests {
             track_id: f.lead,
             previous_track: doc.tracks[&f.lead].clone(),
             previous_index: Some(0),
+            previous_routing_node: false,
+            previous_routing_edges: Vec::new(),
         };
         assert_eq!(
             wrong_index.apply(&mut doc),
@@ -9996,10 +10059,14 @@ mod tests {
                         .display_track_ids()
                         .iter()
                         .position(|id| *id == track.id);
+                    let (previous_routing_node, previous_routing_edges) =
+                        doc.routing_removal_snapshot(&track.id);
                     return Op::RemoveTrack {
                         track_id: track.id,
                         previous_track: track,
                         previous_index,
+                        previous_routing_node,
+                        previous_routing_edges,
                     };
                 }
             }
@@ -13535,7 +13602,7 @@ mod tests {
             ("RemoveRoutingNode", &["routing_graph"]),
             ("RemoveScene", &["scenes"]),
             ("RemoveSection", &["sections"]),
-            ("RemoveTrack", &["tracks"]),
+            ("RemoveTrack", &["routing_graph", "tracks"]),
             ("SetAsset", &["assets"]),
             ("SetAuthor", &["author"]),
             ("SetAutomationLane", &["tracks"]),
@@ -13820,7 +13887,7 @@ mod tests {
             ("RemoveRoutingNode", &["nodes"]),
             ("RemoveScene", &[]),
             ("RemoveSection", &[]),
-            ("RemoveTrack", &[]),
+            ("RemoveTrack", &["nodes"]),
             ("SetAsset", &[]),
             ("SetAuthor", &["author"]),
             ("SetAutomationLane", &["automation_lanes"]),

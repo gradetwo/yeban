@@ -3345,17 +3345,43 @@ impl YebanProjectV1 {
         Ok(())
     }
 
+    /// 删除一条音轨前，供 [`crate::ops::Op::RemoveTrack`] 存进撤销载荷的
+    /// 路由身份与全部入/出边。
+    ///
+    /// 返回 `(节点是否在图里, 端点命中该轨的边)`；边按 `edges` 的键序给出，
+    /// 因此同一份工程每次得到的载荷逐位相同。T-FIX-2005376：`remove_track`
+    /// 原子收走这些内容，撤销必须靠这份快照原样放回。
+    #[must_use]
+    pub fn routing_removal_snapshot(&self, id: &EntityId) -> (bool, Vec<RoutingEdge>) {
+        let node = self.routing_graph.nodes.contains(id);
+        let edges = self
+            .routing_graph
+            .edges
+            .values()
+            .filter(|edge| edge.source_node == *id || edge.destination_node == *id)
+            .copied()
+            .collect();
+        (node, edges)
+    }
+
     /// 移除音轨并返回它（撤销需要 `previous_track` 与可选 `previous_index` 载荷）。
     ///
     /// # Errors
     ///
     /// 音轨不存在 → [`ModelError::TrackNotFound`]。
     pub fn remove_track(&mut self, id: &EntityId) -> Result<TrackV3, ModelError> {
+        if !self.tracks.contains_key(id) {
+            return Err(ModelError::TrackNotFound { id: *id });
+        }
         self.track_order.retain(|candidate| candidate != id);
-        let removed = self
-            .tracks
-            .remove(id)
-            .ok_or(ModelError::TrackNotFound { id: *id })?;
+        let removed = self.tracks.remove(id).expect("刚才已确认音轨存在");
+        // ⭐ T-FIX-2005376：删轨必须原子地收走它在路由图里的身份与**全部入/出边**。
+        // 只删 `tracks` 会留下悬空节点/边：`RoutingGraph::validate()` 与
+        // `RenderPlan::compile` 都会以 `RoutingNodeNotFound` 拒绝，导出 WAV 因此失败。
+        self.routing_graph
+            .edges
+            .retain(|_, edge| edge.source_node != *id && edge.destination_node != *id);
+        self.routing_graph.nodes.retain(|node| node != id);
         // ⭐ T-FIX-2004761（返工 T-FIX-822）：删除轨就是删掉它在每个场景行里的
         // 槽位：留着指向已删轨的槽位会让下一次 `validate()` 拒收整份文档。
         for scene in self.scenes.values_mut() {
@@ -4205,9 +4231,8 @@ mod tests {
             "把主总线放进 nodes 之后必须合法"
         );
 
-        // 可经操作日志达成的形态：`RemoveTrack` 不会回收节点身份 —— 被移走的那条
-        // 音轨在 `nodes` 里留下的是一条悬空身份（本判据只钉主总线这一条，悬空
-        // 非主总线节点的口径未在本条裁决）。
+        // T-FIX-2005376：`remove_track` 必须原子收走节点与入/出边；留悬空身份会让
+        // 导出/引擎在 `RoutingNodeNotFound` 上失败。
         let lead_id = fixture_id(4);
         project
             .insert_track(midi_track(lead_id))
@@ -4218,8 +4243,8 @@ mod tests {
         assert_eq!(removed.id, lead_id);
         assert_eq!(
             project.routing_graph.nodes,
-            vec![master_id, lead_id],
-            "RemoveTrack 不动 routing_graph.nodes"
+            vec![master_id],
+            "RemoveTrack 必须收走被删轨的路由节点"
         );
     }
 

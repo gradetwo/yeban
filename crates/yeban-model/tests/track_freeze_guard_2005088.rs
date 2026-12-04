@@ -144,6 +144,8 @@ fn frozen_track_rejects_content_ops_and_leaves_document_untouched() {
             track_id: lead,
             previous_track: project.track(&lead).expect("Lead 轨在").clone(),
             previous_index: None,
+            previous_routing_node: false,
+            previous_routing_edges: Vec::new(),
         },
     ];
     for op in content_ops {

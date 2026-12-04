@@ -185,6 +185,8 @@ fn removal_of_the_selected_return_refuses_instead_of_redirecting_the_send() {
             track_id: hall,
             previous_track: project.tracks[&hall].clone(),
             previous_index: None,
+            previous_routing_node: false,
+            previous_routing_edges: Vec::new(),
         }],
     )
     .expect("remove the selected return before the live picker reprojects");

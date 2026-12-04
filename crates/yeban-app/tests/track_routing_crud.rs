@@ -21,8 +21,8 @@
 //!   `InternalInstrument`"红（连带 `tests/device_clip_creation.rs` 判据 ⑦ 的
 //!   "设备链 `[内置合成器, EQ]`"红）；把它改成 `InternalEffect` 或改掉任一引擎不认的
 //!   键名 ⇒ 同一格红；把它也加到音频轨上 ⇒ ①b 红；
-//! - 把 `track_delete_ops` 里的 `DisconnectRouting` 循环摘掉 ⇒ ③ 提交会被
-//!   `RemoveRoutingNode` 的前置条件拒掉（`commit_count` 不动）；
+//! - 把 `track_delete_ops` 的 `RemoveTrack` 路由快照清空 ⇒ 原子清理仍发生，但
+//!   一次撤销只回轨、不回节点/边（T-FIX-2005376 的 `track_remove_routing_atomic` 红）；
 //! - 把 `send_create_availability` 的重复分支删掉 ⇒ ⑥ 的 `+0` 变 `+1`；
 //! - 把 `host::wire_track_strip` 的 `commit_ops` 摘掉 ⇒ ①②③ 的 `commit_count` 差 0；
 //! - 把 `track_delete_availability` 的主总线分支删掉 ⇒ ④ 的原因与可用性红。
