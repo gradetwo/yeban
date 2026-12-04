@@ -78,7 +78,13 @@ fn assemble(
     let production = ProductionLoop::without_engine();
     let engine = production.engine_handle();
     let view_cell = Rc::new(RefCell::new(view));
-    wire_aether_actions(&window, Rc::clone(&undo), engine, view_cell);
+    wire_aether_actions(
+        &window,
+        Rc::clone(&undo),
+        engine,
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
     std::mem::forget(production);
     let plane = live_ui.into_control_plane(Permission::Interactive);
     (window, undo, plane)
