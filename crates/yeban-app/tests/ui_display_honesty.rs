@@ -74,7 +74,7 @@ fn placeholders_are_explicitly_labelled_as_schematic() {
         code_lines(LOWER_DOCK).contains("root.device-curve-svgs[idx]"),
         "设备卡片必须消费逐台真实曲线属性"
     );
-    assert!(code_lines(LOWER_DOCK).contains("曲线示意 · 未连接参数"));
+    assert!(code_lines(LOWER_DOCK).contains("未提供频响数据"));
     assert!(code_lines(LOWER_DOCK).contains("EQ · 示意"));
 }
 

@@ -44,7 +44,7 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <int> selected-track-id: 1;
     in-out property <[string]> device-names: [];
     // ⭐ C2：逐台真实参数曲线（420×100 SVG Path；与 device-names 同索引集）。
-    // 空串 = 该台不是 EQ / 动态压缩器（或投影尚无曲线）⇒ 卡片保留显式占位。
+    // 空串 = 该台没有频响数据（不是 EQ / 动态压缩器 / 内置乐器）⇒ 卡片明确标注。
     in-out property <[string]> device-curve-svgs: [];
     in-out property <[string]> device-ids: [];
     in-out property <[bool]> device-bypassed: [];
@@ -1781,7 +1781,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         }
 
                         // Real Device Visualizer / EQ Preview Box
-                        // 矮窗紧凑档：这块 64px 现在只是「示意曲线（尚未接入实测）」占位（等引擎给频响），
+                        // 矮窗紧凑档：这块 64px 是设备频响显示区；无数据时明确标注「未提供频响数据」。
                         // 但它是卡片里最高的一行，压得最低那一行 `POS / 4800Hz / 切换` 整排被裁掉 ——
                         // 用户在下坞里唯一能操作设备的按钮就没了。所以紧凑档先摘掉它。
                         if !root.strip-compact : Rectangle {
@@ -1819,8 +1819,8 @@ export component UnifiedLowerDock inherits Rectangle {
 
                             // ⭐ C2：真实设备曲线。EQ 走 `calculate_eq_curve_svg`
                             // （EqParams::response_db），压缩走 `calculate_comp_curve_svg`
-                            // 的硬拐点传递曲线；两者与左侧检查器同一批纯函数。
-                            // 空串 ⇒ 该台没有 EQ/压缩曲线 ⇒ 保留显式占位，⛔ 不画常量。
+                            // 的硬拐点传递曲线；内置乐器走引擎滤波的真实频响。三者与左侧检查器同一批纯函数。
+                            // 空串 ⇒ 该台没有频响数据 ⇒ 明确标注，⛔ 不画常量。
                             Path {
                                 visible: idx < root.device-curve-svgs.length
                                     && root.device-curve-svgs[idx] != "";
@@ -1860,7 +1860,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 y: 3px;
                                 text: idx < root.device-curve-svgs.length
                                     && root.device-curve-svgs[idx] != ""
-                                    ? @tr("实测曲线") : @tr("示意曲线（尚未接入实测）");
+                                    ? @tr("实测曲线") : @tr("未提供频响数据");
                                 font-family: Tokens.font-mono;
                                 font-size: 8px;
                                 // ⭐ WCAG AA：同 arrangement「▶ 试听」，8px 小字不得低于 Tokens.ink-2。

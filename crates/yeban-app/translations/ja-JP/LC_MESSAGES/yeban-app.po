@@ -3102,8 +3102,8 @@ msgstr "再生ヘッドにパンチアウトを設定"
 msgid "清除 Punch 打点"
 msgstr "パンチマーカーを消去"
 
-msgid "示意曲线（尚未接入实测）"
-msgstr "参考曲線（実測データなし）"
+msgid "未提供频响数据"
+msgstr "周波数応答データなし"
 
 msgid "第 {} 件"
 msgstr "{} 番目"

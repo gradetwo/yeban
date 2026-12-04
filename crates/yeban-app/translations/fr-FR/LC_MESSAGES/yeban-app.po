@@ -3102,8 +3102,8 @@ msgstr "Placer le point de sortie sur la tête de lecture"
 msgid "清除 Punch 打点"
 msgstr "Effacer les points d’enregistrement"
 
-msgid "示意曲线（尚未接入实测）"
-msgstr "Courbe indicative (réponse mesurée indisponible)"
+msgid "未提供频响数据"
+msgstr "Aucune donnée de réponse en fréquence"
 
 msgid "第 {} 件"
 msgstr "Unité {}"

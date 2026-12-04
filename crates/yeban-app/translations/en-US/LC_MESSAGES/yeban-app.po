@@ -3102,8 +3102,8 @@ msgstr "Set punch-out at the playhead"
 msgid "清除 Punch 打点"
 msgstr "Clear punch markers"
 
-msgid "示意曲线（尚未接入实测）"
-msgstr "Preview curve (no measured response yet)"
+msgid "未提供频响数据"
+msgstr "No Frequency Response Data"
 
 msgid "第 {} 件"
 msgstr "Unit {}"

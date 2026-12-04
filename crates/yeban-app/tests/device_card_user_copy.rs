@@ -15,7 +15,7 @@
 const DOCK: &str = include_str!("../ui/lower_dock.slint");
 
 const NEW_MSGIDS: &[&str] = &[
-    "示意曲线（尚未接入实测）",
+    "未提供频响数据",
     "已旁通",
     "已启用",
     "第 {} 件",
@@ -26,6 +26,7 @@ const NEW_MSGIDS: &[&str] = &[
 
 const OLD_DIAGNOSTICS: &[&str] = &[
     "曲线示意 · 未连接参数",
+    "示意曲线（尚未接入实测）",
     "\"BYPASSED\"",
     "\"ACTIVE\"",
     "\"POS: \"",

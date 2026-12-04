@@ -48,6 +48,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use yeban_dsp::filter::LadderFilter;
+
 // 账本第 314-318 轮：夹具家族（demo_*）下移到 `yeban-model::samples`；这里再导出, 调用方不变。
 pub use yeban_model::samples::{demo_id, demo_project};
 
@@ -1993,12 +1995,13 @@ pub struct DeviceRowView {
     /// 值来自装载时 `PluginInstance::latency_samples()` 落进工程的 `latency_samples`，
     /// ⛔ Slint 不重算、⛔ 不写死。
     pub latency: String,
-    /// ⭐ **C2**：这台设备的真实参数曲线（420×100 SVG Path）；非 EQ / 非动态压缩器
-    /// ⇒ 空串（界面保持显式占位，⛔ 不画常量曲线冒充）。
+    /// ⭐ **C2**：这台设备的真实参数曲线（420×100 SVG Path）；无参数数据
+    /// ⇒ 空串（界面显示「未提供频响数据」，⛔ 不画常量曲线冒充）。
     ///
     /// EQ 走 `yeban_dsp::shaping::EqParams::response_db`（`calculate_eq_curve_svg`），
-    /// 动态压缩器走 `calculate_comp_curve_svg` 的硬拐点传递曲线 —— 与左侧检查器 /
-    /// 设备机架的曲线**同一批纯函数**，⛔ UI 不另算一份。
+    /// 内置乐器（Yeban PolySynth）走 `calculate_poly_synth_curve_svg`（引擎同款
+    /// `LadderFilter` 冲激响应），动态压缩器走 `calculate_comp_curve_svg` 的硬拐点
+    /// 传递曲线 —— 与左侧检查器 / 设备机架的曲线**同一批纯函数**，⛔ UI 不另算一份。
     pub curve_svg: String,
     /// 本台第一个**可写且已识别**的参数（设备卡旋钮的唯一数据形态）；一个都没有 ⇒ `None`。
     pub first_writable: Option<DeviceWritableParamView>,
@@ -7025,7 +7028,8 @@ impl ViewState {
     /// ⭐ **C2**：设备链每一格的**真实参数曲线**（420×100 SVG Path，与
     /// [`Self::device_names`] 同索引集）。
     ///
-    /// EQ ⇒ 四段塑形的真实幅频响应；动态压缩器 ⇒ 真实传递曲线；其余设备 ⇒ 空串。
+    /// EQ ⇒ 四段塑形的真实幅频响应；内置乐器 ⇒ 引擎滤波的真实频响；
+    /// 动态压缩器 ⇒ 真实传递曲线；无参数数据的设备 ⇒ 空串。
     /// 投影已在 [`device_rack_projection`] 里算好（每帧一次，43 个采样点），
     /// ⛔ Slint 不重算、⛔ 不画常量曲线。
     #[must_use]
@@ -8741,11 +8745,25 @@ fn effect_param_default(canonical_name: &str) -> f32 {
 /// 单台设备的真实参数曲线（C2）：
 /// * 识别组 `eq` ⇒ 四段塑形幅频响应（`yeban_dsp::shaping::EqParams::response_db`）；
 /// * 识别组 `dynamics` ⇒ 压缩器硬拐点传递曲线；
-/// * 其余设备 ⇒ 空串（无"EQ/压缩曲线"语义，界面保留显式占位）。
+/// * 内置乐器 ⇒ 引擎同款滤波器的实测频响（PolySynth）；
+/// * 其余设备 ⇒ 空串（无频响语义，界面明确标注「未提供频响数据」）。
 ///
 /// 参数来源与 [`eq_curve_projection`] / [`project_compressor_curve`] 同一份
 /// `DeviceDefinition`；⛔ 不在 UI / Slint 侧重算。
 fn device_curve_svg(device: &DeviceDefinition) -> String {
+    // 内置乐器（Yeban PolySynth）先走引擎自己的投影：`ToneParams::from_devices`
+    // 认的就是模型里的 `cutoff`/`cutoff_hz` + `resonance`/`res`，再交给
+    // `LadderFilter` 的实测冲激响应。⛔ 不在界面侧另写一份参数名映射。
+    if device.kind == DeviceKind::InternalInstrument {
+        let mut probe = device.clone();
+        // 卡片画的是这台设备的滤波形状；旁通位由卡片自己的 BYPASSED 行表达，
+        // 与 EQ / 压缩器曲线同口径，不因旁通把参数数据整个丢掉。
+        probe.bypassed = false;
+        let tone = yeban_engine::synth::ToneParams::from_devices(std::slice::from_ref(&probe));
+        if !tone.is_bypass() {
+            return calculate_poly_synth_curve_svg(tone.cutoff_hz(), tone.resonance());
+        }
+    }
     let mut is_eq = false;
     let mut is_dynamics = false;
     for param in &device.params {
@@ -9171,6 +9189,68 @@ pub fn calculate_eq_curve_svg(
         let y = (50.0 - gain_db * (50.0 / 18.0)).clamp(0.0, 100.0);
         let cmd = if step == 0 { 'M' } else { 'L' };
         let _ = write!(svg, "{cmd} {:.1} {:.1} ", x, y);
+    }
+    while svg.ends_with(' ') {
+        svg.pop();
+    }
+    svg
+}
+
+/// **内置乐器（Yeban PolySynth）的滤波频响**（420×100 SVG Path）。
+///
+/// 不是画一条示意钟形曲线：用引擎同一个 [`LadderFilter`]（四极 TPT / 零延迟
+/// 反馈）按 `ToneParams` 的截止 / 共振配置，喂一个幅度 `1e-3` 的冲激，取
+/// 2048 点冲激响应后在各对数频率点上做 DFT；`drive` 固定 `0`（它表达的是
+/// 谐波失真，不是频响）。因此曲线随截止 / 共振真实变化，越过高频截止点后
+/// 按 24 dB/oct 衰减。
+///
+/// 冲激幅度取小信号（远低于 `LadderFilter` 的软膝）⇒ 测的是线性频响，
+/// 与“把滤波器当滤波器用”的语义一致；⛔ 不把驱动档位的非线性混进幅频读数。
+#[must_use]
+#[allow(clippy::cast_precision_loss)]
+pub fn calculate_poly_synth_curve_svg(cutoff_hz: f32, resonance: f32) -> String {
+    use std::f32::consts::TAU;
+    use std::fmt::Write as _;
+
+    const SAMPLE_RATE: f32 = 48_000.0;
+    const IMPULSE_SAMPLES: usize = 2048;
+    const IMPULSE_AMPLITUDE: f32 = 1e-3;
+
+    let mut filter = LadderFilter::new();
+    filter.configure(SAMPLE_RATE, cutoff_hz, resonance, 0.0);
+    let mut impulse = [0.0_f32; IMPULSE_SAMPLES];
+    for (index, sample) in impulse.iter_mut().enumerate() {
+        *sample = filter.process(if index == 0 { IMPULSE_AMPLITUDE } else { 0.0 });
+    }
+
+    let mut svg = String::with_capacity(43 * 16);
+    for step in 0..=42 {
+        let x = step as f32 * 10.0;
+        let exponent = 3.0 * (x / 420.0);
+        let freq = 20.0 * 10.0_f32.powf(exponent);
+        let omega = TAU * freq / SAMPLE_RATE;
+        // 每个频率只算一次 cos/sin，再用旋转递推走完 2048 点 —— 避免
+        // 43×2048 次三角函数把一帧的投影拖慢。递推在 2048 步内的漂移远小于
+        // 一条 1px 的曲线读数，⛔ 不影响“实际引擎响应”这条语义。
+        let step_cos = omega.cos();
+        let step_sin = omega.sin();
+        let mut phase_cos = 1.0_f32;
+        let mut phase_sin = 0.0_f32;
+        let mut real = 0.0_f32;
+        let mut imaginary = 0.0_f32;
+        for sample in &impulse {
+            real += sample * phase_cos;
+            imaginary -= sample * phase_sin;
+            let next_cos = phase_cos * step_cos - phase_sin * step_sin;
+            let next_sin = phase_sin * step_cos + phase_cos * step_sin;
+            phase_cos = next_cos;
+            phase_sin = next_sin;
+        }
+        let magnitude = (real.mul_add(real, imaginary * imaginary)).sqrt() / IMPULSE_AMPLITUDE;
+        let gain_db = 20.0 * magnitude.max(1e-9).log10();
+        let y = (50.0 - gain_db * (50.0 / 18.0)).clamp(0.0, 100.0);
+        let cmd = if step == 0 { 'M' } else { 'L' };
+        let _ = write!(svg, "{cmd} {x:.1} {y:.1} ");
     }
     while svg.ends_with(' ') {
         svg.pop();
@@ -10386,12 +10466,25 @@ mod tests {
             track
                 .devices
                 .push(builtin_effect_device(BuiltinEffect::Compressor).expect("动态契约组"));
+            // 这一台没有频响曲线语义：用来钉住“空串 ⇒ 界面标注未提供”，而不是
+            // 让全设备都画一条曲线。
+            track
+                .devices
+                .push(builtin_effect_device(BuiltinEffect::Reverb).expect("混响契约组"));
         }
 
         let view = ViewState::from_project(&project).expect("投影");
         let names = view.device_names();
         let curves = view.device_curve_svgs();
         assert_eq!(curves.len(), names.len(), "曲线数组必须与设备名同索引集");
+        let poly_index = names
+            .iter()
+            .position(|name| name == "Yeban PolySynth")
+            .expect("演示工程第一条设备行");
+        assert!(
+            !curves[poly_index].is_empty() && curves[poly_index].starts_with("M 0.0 "),
+            "Yeban PolySynth 行必须带引擎滤波的真实频响路径"
+        );
         let eq_index = names.iter().position(|name| name == "EQ").expect("EQ 行");
         let comp_index = names
             .iter()
@@ -10433,9 +10526,23 @@ mod tests {
                 .find(|param| param.name == "ratio")
                 .expect("ratio")
                 .value = 10.0;
+            let poly = track
+                .devices
+                .iter_mut()
+                .find(|device| device.name == "Yeban PolySynth")
+                .expect("PolySynth 设备");
+            poly.params
+                .iter_mut()
+                .find(|param| param.name == "cutoff")
+                .expect("cutoff")
+                .value = 4_000.0;
         }
         let changed = ViewState::from_project(&project).expect("投影");
         let changed_curves = changed.device_curve_svgs();
+        assert_ne!(
+            changed_curves[poly_index], curves[poly_index],
+            "PolySynth 截止频率变了，频响曲线必须跟着变"
+        );
         assert_ne!(
             changed_curves[eq_index], curves[eq_index],
             "EQ 增益变了，曲线必须跟着变"
@@ -10443,6 +10550,37 @@ mod tests {
         assert_ne!(
             changed_curves[comp_index], curves[comp_index],
             "压缩比变了，曲线必须跟着变"
+        );
+    }
+
+    #[test]
+    fn poly_synth_curve_is_a_real_lowpass_and_moves_with_resonance() {
+        fn y_at(svg: &str, x: f32) -> f32 {
+            let target = format!("{x:.1}");
+            let tokens: Vec<&str> = svg.split_whitespace().collect();
+            let index = tokens
+                .iter()
+                .position(|token| *token == target)
+                .unwrap_or_else(|| panic!("曲线里没有 x={target}: {svg}"));
+            tokens[index + 1]
+                .parse::<f32>()
+                .unwrap_or_else(|_| panic!("x={target} 后不是 y"))
+        }
+
+        let curve = calculate_poly_synth_curve_svg(1_200.0, 0.0);
+        assert!(curve.starts_with("M 0.0 "));
+        let low = y_at(&curve, 20.0);
+        let high = y_at(&curve, 420.0);
+        assert!(
+            high > low + 20.0,
+            "低通曲线在 20 kHz 必须显著低于 20 Hz：low={low} high={high}"
+        );
+
+        let resonant = calculate_poly_synth_curve_svg(1_200.0, 0.9);
+        assert_ne!(
+            y_at(&curve, 250.0),
+            y_at(&resonant, 250.0),
+            "共振旋钮变了，截止点附近的幅度必须跟着变"
         );
     }
 

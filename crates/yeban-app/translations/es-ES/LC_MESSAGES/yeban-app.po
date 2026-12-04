@@ -3102,8 +3102,8 @@ msgstr "Marcar salida en el cursor de reproducción"
 msgid "清除 Punch 打点"
 msgstr "Borrar marcas de grabación"
 
-msgid "示意曲线（尚未接入实测）"
-msgstr "Curva orientativa (sin respuesta medida)"
+msgid "未提供频响数据"
+msgstr "Sin datos de respuesta en frecuencia"
 
 msgid "第 {} 件"
 msgstr "Unidad {}"

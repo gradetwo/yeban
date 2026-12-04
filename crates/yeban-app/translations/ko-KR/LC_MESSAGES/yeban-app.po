@@ -3102,8 +3102,8 @@ msgstr "재생 헤드에 펀치 아웃 설정"
 msgid "清除 Punch 打点"
 msgstr "펀치 마커 지우기"
 
-msgid "示意曲线（尚未接入实测）"
-msgstr "예시 곡선 (실측 데이터 없음)"
+msgid "未提供频响数据"
+msgstr "주파수 응답 데이터 없음"
 
 msgid "第 {} 件"
 msgstr "{} 번"
