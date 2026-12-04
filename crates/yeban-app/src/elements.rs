@@ -2917,6 +2917,13 @@ impl ElementRegistry {
             "下一页乐器",
             false,
         );
+        registry.add(
+            "device-bypass-all-button",
+            ElementKind::Button,
+            "lower_dock.slint",
+            "全部旁通设备链",
+            false,
+        );
         for row in &view.devices {
             let device_index = row.slot_index;
             registry.add(

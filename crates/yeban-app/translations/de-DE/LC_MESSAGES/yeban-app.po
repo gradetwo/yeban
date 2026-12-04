@@ -3426,3 +3426,11 @@ msgstr "Puffergröße"
 
 msgid "缓冲大小选择"
 msgstr "Puffergröße auswählen"
+msgid "全部旁通"
+msgstr "Alle bypassen"
+
+msgid "全部旁通设备"
+msgstr "Alle Geräte bypassen"
+
+msgid "一次撤销复原"
+msgstr "Ein Undo stellt alles wieder her"

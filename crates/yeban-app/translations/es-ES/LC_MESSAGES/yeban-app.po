@@ -3426,3 +3426,11 @@ msgstr "Tamaño de búfer"
 
 msgid "缓冲大小选择"
 msgstr "Selección del tamaño de búfer"
+msgid "全部旁通"
+msgstr "Anular todo"
+
+msgid "全部旁通设备"
+msgstr "Anular todos los dispositivos"
+
+msgid "一次撤销复原"
+msgstr "Un deshacer restaura todo"

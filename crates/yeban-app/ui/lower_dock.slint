@@ -135,6 +135,8 @@ export component UnifiedLowerDock inherits Rectangle {
     callback asset-pool-place(int);
 
     callback device-bypass-toggle(string);
+    /// ⭐ T-FIX-2005323：展示轨整链全部旁通（宿主提交一条 Batch，一次 undo 复原）。
+    callback device-bypass-all();
     callback device-remove(string);
     /// 设备卡旋钮手势结束：设备身份 + 参数规范名 + 引擎值（宿主按身份重解析）。
     callback device-param-commit(string, string, float);
@@ -2049,6 +2051,54 @@ export component UnifiedLowerDock inherits Rectangle {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                // ⭐ T-FIX-2005323：整条展示轨设备链「全部旁通」—— 活下坞里的可见入口
+                // （死在 `console/device_rack.slint` 的同名按钮只作旧契约对账，不渲染）。
+                // 宿主提交一条 `Op::Batch`：一次 undo 复原全部；空链 / 已全旁通有可见拒绝。
+                Rectangle {
+                    width: 108px;
+                    height: 120px;
+                    background: Tokens.texture-physical ? Tokens.shell-brush : Theme.bg-surface;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+                    accessible-role: button;
+                    accessible-id: "device-bypass-all-button";
+                    accessible-label: @tr("全部旁通设备");
+                    accessible-action-default => { root.device-bypass-all(); }
+
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 4px;
+                        alignment: center;
+                        UiText {
+                            text: @tr("全部旁通");
+                            color: Tokens.skin-text-strong;
+                            font-size: Tokens.font-size-xs;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                        }
+                        UiText {
+                            text: @tr("一次撤销复原");
+                            color: Tokens.skin-text-dim;
+                            font-size: 9px;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        background: all_bypass_touch.has-hover ? Theme.accent.with-alpha(0.12) : transparent;
+                        border-radius: Theme.radius;
+                        all_bypass_touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.device-bypass-all(); }
                         }
                     }
                 }

@@ -3426,3 +3426,11 @@ msgstr "버퍼 크기"
 
 msgid "缓冲大小选择"
 msgstr "버퍼 크기 선택"
+msgid "全部旁通"
+msgstr "모두 바이패스"
+
+msgid "全部旁通设备"
+msgstr "모든 장치 바이패스"
+
+msgid "一次撤销复原"
+msgstr "한 번 실행 취소로 모두 복원"

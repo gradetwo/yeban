@@ -4083,6 +4083,71 @@ pub fn device_bypass_ops_on(
     )?])
 }
 
+/// ⭐ T-FIX-2005323：设备链「全部旁通」没有可选设备（空链）时的可见拒绝原因。
+pub const DEVICE_BYPASS_ALL_NO_DEVICES_REASON: &str = "这条设备链里没有设备，无法全部旁通";
+
+/// ⭐ T-FIX-2005323：设备链已经全部旁通 ⇒ 再点一次是 Δ0，响亮拒绝而不是空批。
+pub const DEVICE_BYPASS_ALL_ALREADY_REASON: &str = "这条设备链已经全部旁通，没有可改的设备";
+
+/// ⭐ T-FIX-2005323：把一条设备链上的所有**生效中**设备旁通掉，装进**一条**
+/// [`Op::Batch`]。
+///
+/// 为什么是 Batch 而不是逐台 `SetDeviceBypassed`：界面点一次「全部旁通」必须是
+/// **一步 undo** —— 逐台提交会留下 N 个撤销节点，用户按一次 Cmd+Z 只回来一台
+/// （正是本单要补的入口语义）。`Batch` 由模型整体模拟成功后一次性提交，逆批次
+/// 按序对调每台的 `old/new_bypassed` ⇒ 一次撤销逐台复原；已经旁通的设备不进子批
+/// （它们没有变化，硬塞一条 Δ0 只会让批次更长）。
+///
+/// 拒绝（逐字原因，宿主转成可见提示）：
+/// - 轨不存在 ⇒ [`crate::bridge::DEVICE_BYPASS_NO_TRACK_REASON`]（与单台切换同一条口径）；
+/// - 链为空 ⇒ [`DEVICE_BYPASS_ALL_NO_DEVICES_REASON`]；
+/// - 已全部旁通 ⇒ [`DEVICE_BYPASS_ALL_ALREADY_REASON`]。
+///
+/// # Errors
+/// 上述三种拒绝之一；返回的 op 恰好是一条 `Op::Batch`。
+pub fn device_bypass_all_ops_on(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+) -> Result<Op, &'static str> {
+    let track = project
+        .tracks
+        .get(&track_id)
+        .ok_or(DEVICE_BYPASS_NO_TRACK_REASON)?;
+    if track.devices.is_empty() {
+        return Err(DEVICE_BYPASS_ALL_NO_DEVICES_REASON);
+    }
+    let ops: Vec<Op> = track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed)
+        .map(|device| Op::SetDeviceBypassed {
+            track_id: track.id,
+            device_id: device.id,
+            old_bypassed: false,
+            new_bypassed: true,
+        })
+        .collect();
+    if ops.is_empty() {
+        return Err(DEVICE_BYPASS_ALL_ALREADY_REASON);
+    }
+    Ok(Op::Batch {
+        ops,
+        description: "bypass all devices".to_owned(),
+    })
+}
+
+/// 与 [`device_bypass_all_ops_on`] 同一条实现，主语用**显示轨**（选中轨 or 兜底）。
+///
+/// # Errors
+/// 没有可显示的音轨 ⇒ [`DEVICE_BYPASS_NO_TRACK_REASON`]；其余见被调函数。
+pub fn device_bypass_all_ops(
+    project: &YebanProjectV1,
+    selected: Option<&str>,
+) -> Result<Op, &'static str> {
+    let track = display_track(project, selected).ok_or(DEVICE_BYPASS_NO_TRACK_REASON)?;
+    device_bypass_all_ops_on(project, track.id)
+}
+
 /// ⭐ 任务单 `#181`：切换**主总线**某台设备旁通的 `Op`。
 ///
 /// 与 [`device_bypass_ops`] 的差别**只有主语**：`track_id = master_bus_track_id`，

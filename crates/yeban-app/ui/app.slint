@@ -270,6 +270,14 @@ export component MainWindow inherits Window {
     in-out property <bool> show-left-inspector: true;
     in-out property <bool> show-clip-matrix: Theme.persona == PersonaMode.AbletonLive;
     in-out property <bool> show-lower-dock: true;
+    // ⭐ T-FIX-2005323：下舱 EQ / 波形表默认值的**宿主可写**副本。
+    // 三个默认值此前只住在 `UnifiedLowerDock` 内部（`64` / `4800` / `2.4`），
+    // `MainWindow` 没有同名 setter ⇒ UIA / 测试口无法把它们设回去或验证默认。
+    // 这里给 `in-out` 属性（生成 `set_wt_pos_val` 等 setter），下舱用双向绑定
+    // `<=>`，界面手势写值也回得到同一份状态。
+    in-out property <int> wt-pos-val: 64;
+    in-out property <int> wt-cutoff-hz: 4800;
+    in-out property <float> eq-low-gain-db: 2.4;
     in-out property <bool> show-control-room: Theme.persona == PersonaMode.CubasePro;
     // T-FIX-1950：两个实验导出的**构建可用性**由宿主按 cfg! 写入。默认构建为 false，
     // File 菜单据此不实例化对应 MenuItem（⛔ 不是“点了再报错”）。
@@ -1493,6 +1501,7 @@ export component MainWindow inherits Window {
     callback open-rename-project();
     callback confirm-rename-project();
     callback close-rename-project();
+    callback device-bypass-all();
     callback device-bypass-toggle(string);
     callback device-eq-drag(float);
     callback device-eq-grab(string, float);
@@ -2995,6 +3004,12 @@ export component MainWindow inherits Window {
 
             // 3. BOTTOM UNIFIED MULTI-MODAL DOCK (Resizable Height & Fullscreen Maximize)
             if (root.show-lower-dock || root.console-maximized) && !root.song-overview-fullscreen : lower-dock := UnifiedLowerDock {
+                // ⭐ T-FIX-2005323：EQ / 波形表默认值走 MainWindow 的 in-out 副本，
+                // 双向绑定 ⇒ 宿主 setter 与下舱手势写同一份状态；默认仍是 64 / 4800 / 2.4。
+                wt-pos-val <=> root.wt-pos-val;
+                wt-cutoff-hz <=> root.wt-cutoff-hz;
+                eq-low-gain-db <=> root.eq-low-gain-db;
+                device-bypass-all() => { root.device-bypass-all(); }
                 // T-FIX-566：后台打开工程的加载行 —— 活帧下坞里可见、可取消。
                 open-project-loading: root.open-project-loading;
                 open-project-status: root.open-project-status;

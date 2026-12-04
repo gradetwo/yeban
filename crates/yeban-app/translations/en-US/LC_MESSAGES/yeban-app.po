@@ -3426,3 +3426,11 @@ msgstr "Buffer size"
 
 msgid "缓冲大小选择"
 msgstr "Buffer size selection"
+msgid "全部旁通"
+msgstr "Bypass all"
+
+msgid "全部旁通设备"
+msgstr "Bypass all devices"
+
+msgid "一次撤销复原"
+msgstr "One undo restores all"

@@ -3426,3 +3426,11 @@ msgstr "Tamanho do buffer"
 
 msgid "缓冲大小选择"
 msgstr "Seleção do tamanho do buffer"
+msgid "全部旁通"
+msgstr "Ignorar tudo"
+
+msgid "全部旁通设备"
+msgstr "Ignorar todos os dispositivos"
+
+msgid "一次撤销复原"
+msgstr "Um desfazer restaura tudo"

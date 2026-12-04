@@ -7335,6 +7335,17 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
             bypass_device(&ui, &port, DeviceTarget::DisplayTrack, device_id);
         }
     });
+    ui.on_device_bypass_all({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            bypass_all_devices(&ui, &port);
+        }
+    });
     ui.on_master_device_bypass_toggle({
         let weak = weak.clone();
         let port = Rc::clone(port);
@@ -7956,6 +7967,45 @@ fn bypass_device(ui: &MainWindow, port: &UndoPort, target: DeviceTarget, device_
     };
     if port.commit_ops(now_ms(), commit_label, ops).is_err() {
         report_rejected(ui, "旁通切换");
+        return;
+    }
+    refresh_undo_window(ui, port, true);
+}
+
+/// ⭐ T-FIX-2005323：设备链「全部旁通」—— 一次点击只提交**一条** `Op::Batch`。
+///
+/// 与 [`bypass_device`] 的差别是主语与批：这里没有设备身份参数，目标是显示轨
+/// 的**整条链**；一条 Batch 内的逐台 `SetDeviceBypassed` 由模型整体模拟后一次
+/// 提交 ⇒ 一个撤销节点、一次 Cmd+Z 全部复原。空链 / 已全部旁通 / 没有显示轨
+/// 都在这里转成**可见**提示（`report_rejected`），⛔ 不静默 Δ0。
+fn bypass_all_devices(ui: &MainWindow, port: &UndoPort) {
+    let Some(project) = port.try_project() else {
+        eprintln!("[yeban-app] 全部旁通：权威会话此刻没有活跃工程");
+        report_rejected(ui, "全部旁通");
+        return;
+    };
+    let Some(track) = display_track(ui, &project) else {
+        eprintln!(
+            "[yeban-app] 全部旁通被拒绝：{}",
+            crate::bridge::DEVICE_BYPASS_NO_TRACK_REASON
+        );
+        report_rejected(ui, "全部旁通");
+        return;
+    };
+    let op = match crate::bridge::device_bypass_all_ops_on(&project, track.id) {
+        Ok(op) => op,
+        Err(reason) => {
+            eprintln!("[yeban-app] 全部旁通被拒绝：{reason}");
+            report_rejected(ui, "全部旁通");
+            refresh_undo_window(ui, port, true);
+            return;
+        }
+    };
+    if port
+        .commit_ops(now_ms(), "bypass all devices", vec![op])
+        .is_err()
+    {
+        report_rejected(ui, "全部旁通");
         return;
     }
     refresh_undo_window(ui, port, true);

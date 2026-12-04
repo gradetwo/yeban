@@ -3426,3 +3426,11 @@ msgstr "Taille du tampon"
 
 msgid "缓冲大小选择"
 msgstr "Sélection de la taille du tampon"
+msgid "全部旁通"
+msgstr "Contourner tout"
+
+msgid "全部旁通设备"
+msgstr "Contourner tous les appareils"
+
+msgid "一次撤销复原"
+msgstr "Une annulation restaure tout"
