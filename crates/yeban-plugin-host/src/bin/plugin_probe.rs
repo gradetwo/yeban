@@ -11,7 +11,10 @@
 use std::io::{self, BufRead, Write};
 
 use yeban_plugin_host::isolated::SharedAudio;
-use yeban_plugin_host::{Host, HostError, MidiEvent, MidiEventKind, PluginInstance, PluginState};
+use yeban_plugin_host::realtime::{SharedRealtime, run_realtime_worker};
+use yeban_plugin_host::{
+    Host, HostError, MidiEvent, MidiEventKind, PluginInstance, PluginState, StubEffect,
+};
 
 fn reply(stdout: &mut impl Write, text: &str) {
     let _ = writeln!(stdout, "{}", text);
@@ -43,13 +46,108 @@ fn main() {
             }
             run_instance(&kind, &path, &class, &shm_name, frames);
         }
+        Some("rt") => {
+            let kind = args.next().unwrap_or_default();
+            let path = args.next().unwrap_or_default();
+            let class = args.next().unwrap_or_default();
+            let shm_name = args.next().unwrap_or_default();
+            let frames: usize = args.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+            let slots: usize = args.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+            if shm_name.is_empty() || frames == 0 || slots == 0 {
+                eprintln!(
+                    "usage: yeban-plugin-probe rt <kind> <path> <class> <shm> <frames> <slots>"
+                );
+                std::process::exit(2);
+            }
+            let class_opt = (!class.is_empty()).then_some(class.as_str());
+            let loaded = match kind.as_str() {
+                "i" => Host::load(&path, class_opt),
+                "e" => Host::load_effect(&path, class_opt),
+                other => Err(HostError::Other(format!("未知插件类别 `{other}`"))),
+            };
+            let instance = match loaded {
+                Ok(instance) => instance,
+                Err(error) => {
+                    eprintln!("rt load 失败: {error}");
+                    std::process::exit(3);
+                }
+            };
+            run_rt_instance(&shm_name, frames, slots, instance);
+        }
+        Some("rtstub") => {
+            let scenario = args.next().unwrap_or_default();
+            let shm_name = args.next().unwrap_or_default();
+            let frames: usize = args.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+            let slots: usize = args.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+            if shm_name.is_empty() || frames == 0 || slots == 0 {
+                eprintln!(
+                    "usage: yeban-plugin-probe rtstub <gain|latency|crash|sleep> <shm> <frames> <slots>"
+                );
+                std::process::exit(2);
+            }
+            let effect = match scenario.as_str() {
+                "latency" => StubEffect::with_latency(64),
+                "gain" | "crash" | "sleep" => StubEffect::new(),
+                other => {
+                    eprintln!("未知实时桩场景 `{other}`");
+                    std::process::exit(2);
+                }
+            };
+            run_rt_instance(&shm_name, frames, slots, Box::new(effect));
+        }
         _ => {
             eprintln!(
-                "usage: yeban-plugin-probe scan <path> | instance <kind> <path> <class> <shm> <frames>"
+                "usage: yeban-plugin-probe scan <path> | instance <kind> <path> <class> <shm> <frames> | rt <kind> <path> <class> <shm> <frames> <slots> | rtstub <scenario> <shm> <frames> <slots>"
             );
             std::process::exit(2);
         }
     }
+}
+
+fn run_rt_instance(
+    shm_name: &str,
+    frames: usize,
+    slots: usize,
+    mut instance: Box<dyn PluginInstance>,
+) -> ! {
+    let stdout = io::stdout();
+    let mut out = stdout.lock();
+    let shm = match SharedRealtime::open(shm_name, frames, slots) {
+        Ok(shm) => shm,
+        Err(error) => {
+            eprintln!("rt shm 打开失败: {error}");
+            std::process::exit(3);
+        }
+    };
+    let stdin = io::stdin();
+    for line in stdin.lock().lines() {
+        let line = match line {
+            Ok(line) => line,
+            Err(_) => break,
+        };
+        let mut parts = line.splitn(3, '\t');
+        let cmd = parts.next().unwrap_or("");
+        let a = parts.next().unwrap_or("");
+        let b = parts.next().unwrap_or("");
+        match cmd {
+            "LOAD" => reply(&mut out, "OK"),
+            "ACT" => {
+                let rate: f64 = a.parse().unwrap_or(0.0);
+                let max_block: usize = b.parse().unwrap_or(0);
+                match instance.activate(rate, max_block) {
+                    Ok(()) => reply(&mut out, "OK"),
+                    Err(error) => reply(&mut out, &format!("E\t{error}")),
+                }
+            }
+            "LAT" => reply(&mut out, &format!("{}", instance.latency_samples())),
+            "RTBEGIN" => {
+                reply(&mut out, "OK");
+                run_realtime_worker(&shm, instance.as_mut(), frames);
+            }
+            other => reply(&mut out, &format!("E\t实时子进程不支持命令 `{other}`")),
+        }
+    }
+    std::process::exit(0);
 }
 
 fn run_instance(kind: &str, path: &str, class: &str, shm_name: &str, frames: usize) {

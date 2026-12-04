@@ -88,6 +88,8 @@ impl Default for StubInstrument {
 pub struct StubEffect {
     /// 增益（参数 0 的值，也是状态的全部内容）。
     gain: f32,
+    /// 自报延迟（采样点；用于实时通道延迟报告判据）。
+    latency: u32,
     /// 是否已激活。
     active: bool,
 }
@@ -98,7 +100,17 @@ impl StubEffect {
     pub fn new() -> Self {
         Self {
             gain: 1.0,
+            latency: 0,
             active: false,
+        }
+    }
+
+    /// 新桩：指定自报延迟（采样点），其余与 [`Self::new`] 相同。
+    #[must_use]
+    pub fn with_latency(latency: u32) -> Self {
+        Self {
+            latency,
+            ..Self::new()
         }
     }
 }
@@ -128,7 +140,7 @@ impl PluginInstance for StubEffect {
     }
 
     fn latency_samples(&self) -> u32 {
-        0
+        self.latency
     }
 
     fn parameters(&mut self) -> Result<Vec<ParamInfo>, HostError> {
