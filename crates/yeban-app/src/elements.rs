@@ -239,6 +239,20 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "transport-undo-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "撤销 (Cmd/Ctrl+Z)",
+            false,
+        );
+        registry.add(
+            "transport-redo-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "重做 (Cmd/Ctrl+Shift+Z)",
+            false,
+        );
+        registry.add(
             "transport-record-button",
             ElementKind::Button,
             "transport_bar.slint",
