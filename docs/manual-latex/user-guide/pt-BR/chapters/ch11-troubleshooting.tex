@@ -38,10 +38,15 @@ Siga estes passos em ordem, mudando apenas uma coisa por passo e ouvindo após c
 
 \subsection{Dispositivo de entrada e nível}
 
-O painel de gravação tem seleção de dispositivo de entrada e um teste de entrada, então é
-possível confirmar que um sinal chega antes de gravar de fato. O caminho de gravação usa a
-taxa de amostragem do projeto (48 kHz por padrão); após trocar de dispositivo, a próxima
-gravação usa o novo.
+«Configurações $\to$ Áudio...» tem a seleção de dispositivo de entrada e o nível de entrada
+(exibido em tempo real enquanto o painel está aberto), então é possível confirmar que um sinal
+chega antes de gravar de fato. Não há um painel de gravação separado nem um teste de entrada; o
+único botão de teste é o tom de teste de saída. O caminho de gravação usa a taxa de amostragem
+do projeto (48 kHz por padrão); após trocar de dispositivo, a próxima gravação usa o novo. Os
+milissegundos de buffer na barra de status vêm de \texttt{nominal\_latency\_ms} e são um valor
+nominal, não uma latência de ida e volta medida. O campo de latência de entrada
+(\texttt{audio-input-latency-field}) é preenchido manualmente; o valor salvo é usado para
+compensar o ponto de início da gravação.
 
 \subsection{Saída e latência}
 

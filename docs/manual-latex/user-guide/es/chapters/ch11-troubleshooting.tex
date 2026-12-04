@@ -39,10 +39,15 @@ de cada uno:
 
 \subsection{Dispositivo de entrada y nivel}
 
-El panel de grabación tiene selección de dispositivo de entrada y una prueba de
-entrada, así que puedes confirmar que llega una señal antes de grabar realmente. La
-ruta de grabación usa la frecuencia de muestreo del proyecto (48 kHz por defecto);
-después de cambiar de dispositivo, la siguiente grabación usa el nuevo.
+«Ajustes $\to$ Audio...» tiene la selección de dispositivo de entrada y el nivel de entrada
+(se muestra en tiempo real mientras el panel está abierto), así que puedes confirmar que llega una
+señal antes de grabar realmente. No hay un panel de grabación independiente ni una prueba de entrada;
+el único botón de prueba es el tono de prueba de salida. La ruta de grabación usa la frecuencia
+de muestreo del proyecto (48 kHz por defecto); después de cambiar de dispositivo, la siguiente
+grabación usa el nuevo. Los milisegundos de búfer en la barra de estado provienen de
+\texttt{nominal\_latency\_ms} y son un valor nominal, no una latencia de ida y vuelta medida. El campo
+de latencia de entrada (\texttt{audio-input-latency-field}) se rellena manualmente; el valor guardado
+se usa para compensar el punto de inicio de la grabación.
 
 \subsection{Salida y latencia}
 

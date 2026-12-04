@@ -37,9 +37,15 @@ Arbeiten Sie diese Punkte der Reihe nach durch, ändern Sie pro Schritt nur eine
 
 \subsection{Eingangsgerät und Pegel}
 
-Das Aufnahmefenster hat eine Eingangsgerät-Auswahl und einen Eingangstest, sodass Sie bestätigen können,
-dass ein Signal ankommt, bevor Sie tatsächlich aufnehmen. Der Aufnahmepfad verwendet die Sample-Rate des Projekts
-(standardmäßig 48 kHz); nach einem Gerätewechsel nutzt die nächste Aufnahme das neue Gerät.
+„Einstellungen $\to$ Audio..." enthält die Eingangsgerät-Auswahl und den Eingangspegel
+(wird angezeigt, solange das Panel geöffnet ist), sodass Sie bestätigen können, dass ein Signal
+ankommt, bevor Sie tatsächlich aufnehmen. Es gibt kein gesondertes Aufnahmefenster und keinen
+Eingangstest; die einzige Testtaste betrifft den Ausgang (Testton). Der Aufnahmepfad verwendet die
+Sample-Rate des Projekts (standardmäßig 48 kHz); nach einem Gerätewechsel nutzt die nächste
+Aufnahme das neue Gerät. Die Pufferzeit in der Statusleiste stammt aus \texttt{nominal\_latency\_ms}
+und ist ein Nennwert, keine gemessene Hin-und-zurück-Latenz. Das Eingangslatenz-Feld
+(\texttt{audio-input-latency-field}) füllen Sie manuell aus; der gespeicherte Wert wird zur
+Kompensation des Aufnahme-Startpunkts verwendet.
 
 \subsection{Ausgang und Latenz}
 
