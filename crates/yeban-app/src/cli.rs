@@ -5980,6 +5980,13 @@ const SHORTCUTS: [ShortcutRow; 85] = [
         implemented: true,
     },
     ShortcutRow {
+        label: "Cmd/Ctrl+Y → 重做",
+        action: Action::Redo,
+        key: PhysicalKey::KeyY,
+        modifiers: Modifiers::meta(),
+        implemented: true,
+    },
+    ShortcutRow {
         label: "Cmd/Ctrl+Shift+H → 时光机",
         action: Action::OpenTimeMachine,
         key: PhysicalKey::KeyH,
