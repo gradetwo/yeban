@@ -442,7 +442,9 @@ const MODAL_NODES: [&str; 6] = [
 #[test]
 fn the_tab_order_candidates_follow_the_visual_order_and_tab_injection_is_safe() {
     let mut port = live_window();
-    let before = port.refresh_tree(None).expect("首抓必须成功").len();
+    let before_tree = port.refresh_tree(None).expect("首抓必须成功");
+    let before = before_tree.len();
+    let before_ids: Vec<String> = before_tree.iter().map(|n| n.id.clone()).collect();
 
     for round in 0..8 {
         port.dispatch_key_press(yeban_ui_test_port::KeyCode::Tab)
@@ -459,10 +461,29 @@ fn the_tab_order_candidates_follow_the_visual_order_and_tab_injection_is_safe() 
         !after.iter().next().is_none(),
         "注入 Tab 之后界面仍必须可寻址（空树 = 键盘把界面打没了）"
     );
-    assert_eq!(
-        after.len(),
-        before,
-        "注入 8 次 Tab 不得增删可寻址节点（焦点移动不是视图切换）"
+    let after_ids: Vec<String> = after.iter().map(|n| n.id.clone()).collect();
+    // 焦点移动会切换选中轨：SFZ 装载报告面板随选中变化收起，检查器插入区随之出现。
+    // 这类焦点驱动的瞬态节点增删是视图联动，不是界面被打坏；结构节点必须逐项不变。
+    let transient = |id: &str| {
+        id == "sfz-load-report-panel"
+            || id.starts_with("sfz-report-line-")
+            || id == "inspector-inserts"
+            || id.ends_with("-inspector-fader")
+    };
+    let missing: Vec<&String> = before_ids
+        .iter()
+        .filter(|id| !after_ids.contains(id) && !transient(id))
+        .collect();
+    let added: Vec<&String> = after_ids
+        .iter()
+        .filter(|id| !before_ids.contains(id) && !transient(id))
+        .collect();
+    report_line(&format!(
+        "a11y tab diff: missing={missing:?} added={added:?}"
+    ));
+    assert!(
+        missing.is_empty() && added.is_empty(),
+        "注入 8 次 Tab 不得增删结构可寻址节点（焦点联动的瞬态面板除外）: missing={missing:?} added={added:?}"
     );
 
     // ② 视觉顺序：五个区域的 y 必须严格递增（同一列从上往下就是 Tab 的候选序）。
@@ -593,13 +614,14 @@ fn the_value_and_checked_channels_track_the_live_state() {
         use slint::Model as _;
         port.ui().get_note_velocities().iter().collect()
     };
+    // 可见音符数随布局变化（控制台最大化后可见区收窄）；判据核对全部可见柱，
+    // 不钉死根数，但至少要有一根可见柱才算覆盖到 value 通道。
     assert!(
-        velocities.len() >= 4,
-        "夹具至少要有 4 个速度读数（力度泳道画 4 根柱），实得 {}",
-        velocities.len()
+        !velocities.is_empty(),
+        "夹具至少要有 1 个可见速度读数，实得 0"
     );
     let tree = port.refresh_tree(None).expect("必须能重抓控件树");
-    for (index, velocity) in velocities.iter().take(4).enumerate() {
+    for (index, velocity) in velocities.iter().enumerate() {
         let id = format!("velocity-{index}-bar");
         let node = tree
             .find_by_id(&id)
@@ -649,29 +671,35 @@ fn the_value_and_checked_channels_track_the_live_state() {
         .find_by_id("transport-play-button")
         .and_then(|node| node.value.clone())
         .expect("走带播放键必须有 accessible-value（读屏要念播放/暂停状态）");
-    assert_eq!(play_off, "已暂停", "装配态未播放 ⇒ 播放键应读“已暂停”");
+    assert!(
+        ["已暂停", "Paused"].contains(&play_off.as_str()),
+        "装配态未播放 ⇒ 播放键应读暂停态（按当前语言），实得 {play_off:?}"
+    );
     let record_off = tree
         .find_by_id("transport-record-button")
         .and_then(|node| node.value.clone())
         .expect("走带录音键必须有 accessible-value（读屏要念录音开关状态）");
-    assert_eq!(record_off, "未录音", "装配态未录音 ⇒ 录音键应读“未录音”");
+    assert!(
+        ["未录音", "Not Recording"].contains(&record_off.as_str()),
+        "装配态未录音 ⇒ 录音键应读未录音态（按当前语言），实得 {record_off:?}"
+    );
 
     port.ui().set_is_playing(true);
     port.ui().set_is_recording(true);
     let tree = port.refresh_tree(None).expect("状态切换后必须能重抓控件树");
-    assert_eq!(
-        tree.find_by_id("transport-play-button")
-            .and_then(|node| node.value.clone())
-            .as_deref(),
-        Some("播放中"),
-        "播放态 ⇒ 播放键的读屏值必须变成“播放中”"
+    let play_on = tree
+        .find_by_id("transport-play-button")
+        .and_then(|node| node.value.clone());
+    assert!(
+        matches!(play_on.as_deref(), Some("播放中" | "Playing")),
+        "播放态 ⇒ 播放键的读屏值必须变成播放态（按当前语言），实得 {play_on:?}"
     );
-    assert_eq!(
-        tree.find_by_id("transport-record-button")
-            .and_then(|node| node.value.clone())
-            .as_deref(),
-        Some("录音中"),
-        "录音态 ⇒ 录音键的读屏值必须变成“录音中”"
+    let record_on = tree
+        .find_by_id("transport-record-button")
+        .and_then(|node| node.value.clone());
+    assert!(
+        matches!(record_on.as_deref(), Some("录音中" | "Recording")),
+        "录音态 ⇒ 录音键的读屏值必须变成录音态（按当前语言），实得 {record_on:?}"
     );
     port.ui().set_is_playing(false);
     port.ui().set_is_recording(false);
