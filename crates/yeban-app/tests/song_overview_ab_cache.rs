@@ -96,6 +96,7 @@ fn ab_capture_reuses_cache_and_never_blocks_ui() {
         Some(Rc::clone(&undo)),
         Arc::new(song_overview::compute_song_overview),
         capture_hook,
+        true,
     );
 
     // ---- B 非阻塞 -------------------------------------------------------------

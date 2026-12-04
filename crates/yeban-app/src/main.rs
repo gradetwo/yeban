@@ -1982,7 +1982,7 @@ fn wire_callbacks(
             undo.clone(),
             phase_align_project_dir,
         );
-        let overview_live = yeban_app::song_overview::wire_song_overview(
+        let overview_live = yeban_app::song_overview::wire_song_overview_async(
             ui,
             Rc::clone(engine),
             Rc::clone(&view),
@@ -1990,8 +1990,9 @@ fn wire_callbacks(
         );
         *song_overview_slot.borrow_mut() = Some(overview_live);
     }
-    // T-FIX-429：总览首算已在 `wire_song_overview` 里投给后台线程（回调即返回）；
-    // 这里不再同步调 `refresh_song_overview`，否则换工程装配会重新阻塞 UI 线程。
+    // T-FIX-429：总览首算走异步装配（`request_song_overview_refresh`）：
+    // 打开 / 换工程时 UI 线程立即返回并显示「分析中…」，整曲渲染与 SFZ 装载
+    // 都在后台 worker 上；完成后再按 generation 注入。
     // ⭐ 章节卡片点击 ⇒ 走带定位到段起点（`U-05`）：与上一行**同一对** `Rc`
     // （同一条走带、同一份活投影），落点也是同一个 `commit_seek`。
     host::wire_section_seek(ui, Rc::clone(engine), Rc::clone(&view));

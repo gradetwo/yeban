@@ -105,7 +105,7 @@ use yeban_dsp::song_overview::{
 use yeban_model::song_overview::{METER_GAP_NOTICE, meter_gap_notice, score_input_from_project};
 use yeban_render::engine_source::{ArmedSfzInput, ArmedSfzSample};
 use yeban_render::song_overview::{
-    RenderSettings, SongOverviewCache, SongOverviewError, cached_overview,
+    RenderSettings, SongOverviewCache, SongOverviewError, cached_overview, song_overview_hash,
 };
 
 use yeban_mcp::domain::compare_snapshots::compare_snapshots;
@@ -1027,6 +1027,28 @@ fn arm_sfz_input(
     ArmedSfzInput::new(resolved, samples)
 }
 
+/// 同一份 SFZ 路径在整次总览里只武装一次（含失败结果）。
+///
+/// 总览管线先渲整曲、再渲分轨，两趟都会向 provider 要同一批 SFZ。旧实现每次
+/// 现读现解析，于是同一候选装载两遍；失败时还把同一条原文追加两次。这里按
+/// **原样路径**去重：第一趟装载的 [`ArmedSfzInput`]（失败则是 `empty` 占位）
+/// 直接复用给第二趟，失败原文也只记一次。`BTreeMap` 只为确定性顺序，不参与渲染。
+fn arm_unique_sfz_paths<I, F>(raw_paths: I, mut arm: F) -> BTreeMap<String, ArmedSfzInput>
+where
+    I: IntoIterator<Item = String>,
+    F: FnMut(&str) -> ArmedSfzInput,
+{
+    let mut armed = BTreeMap::new();
+    for raw in raw_paths {
+        if armed.contains_key(&raw) {
+            continue;
+        }
+        let input = arm(&raw);
+        armed.insert(raw, input);
+    }
+    armed
+}
+
 /// 按活工程重算总览数据并注入面板（换工程后调一次；只换缩放不换工程时不用调）。
 ///
 /// - 全量路：`cached_overview`（工程 JSON + 采样率 + 种子哈希；命中不重算）。
@@ -1195,8 +1217,28 @@ pub fn compute_song_overview(job: &SongOverviewAnalysisJob) -> SongOverviewAnaly
         .cache
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // ⭐ 同一份 SFZ 只武装一次：整曲 + 分轨两趟复用同一张表；失败结果
+    // （`empty` 占位 + 一条原文）同样复用 ⇒ 日志里不会再出现两条相同装载失败。
+    // 整曲缓存命中时 `cached_overview` 不调闭包、也不渲染 ⇒ 这里先看命中，
+    // 避免为了闭包提前把全部 SFZ 读一遍（命中路径必须零 I/O）。
+    let hash = song_overview_hash(project, &settings, &job.options);
+    let armed_sfz = if cache.get(&hash).is_some() {
+        BTreeMap::new()
+    } else {
+        let sfz_paths: Vec<String> = project
+            .tracks
+            .values()
+            .filter_map(|track| track.sampler.as_ref().map(|sampler| sampler.path.clone()))
+            .collect();
+        arm_unique_sfz_paths(sfz_paths, |raw| {
+            arm_sfz_input(raw, roots, engine_hz, &mut failures)
+        })
+    };
     let result = cached_overview(&mut cache, project, &settings, &job.options, |_, raw| {
-        arm_sfz_input(raw, roots, engine_hz, &mut failures)
+        armed_sfz
+            .get(raw)
+            .cloned()
+            .unwrap_or_else(|| ArmedSfzInput::empty(raw))
     });
     drop(cache);
     match result {
@@ -1554,6 +1596,31 @@ pub fn wire_song_overview(
         port,
         Arc::new(compute_song_overview),
         Arc::new(capture_compare_snapshot_job),
+        true,
+    )
+}
+
+/// 产品运行期换工程用：装配动作本身**不**在 UI 线程算整曲，先把任务投给
+/// [`request_song_overview_refresh`] 的后台线程并显示「分析中…」。
+///
+/// 与 [`wire_song_overview`] 的接线、缓存、回调完全同一份，只差首帧：
+/// - 同步版（测试 / 启动期）当场算一次，返回时数据已就绪；
+/// - 本版立即返回，后台 worker 完成后再注入；打开 demo / 换工程的 UI 线程
+///   不再被整曲渲染与 SFZ 装载按住。
+pub fn wire_song_overview_async(
+    ui: &MainWindow,
+    engine: Rc<RefCell<EngineHost>>,
+    view: Rc<RefCell<ViewState>>,
+    port: Option<Rc<UndoPort>>,
+) -> Rc<RefCell<SongOverviewLive>> {
+    wire_song_overview_with_hooks(
+        ui,
+        engine,
+        view,
+        port,
+        Arc::new(compute_song_overview),
+        Arc::new(capture_compare_snapshot_job),
+        false,
     )
 }
 
@@ -1573,6 +1640,7 @@ pub fn wire_song_overview_with_analysis_hook(
         port,
         hook,
         Arc::new(capture_compare_snapshot_job),
+        true,
     )
 }
 
@@ -1585,6 +1653,7 @@ pub fn wire_song_overview_with_hooks(
     port: Option<Rc<UndoPort>>,
     hook: SongOverviewAnalysisHook,
     capture_hook: SongOverviewCaptureHook,
+    blocking_first_frame: bool,
 ) -> Rc<RefCell<SongOverviewLive>> {
     let project_dir = engine.borrow().project_dir().map(|path| path.to_path_buf());
     let core = Arc::new(Mutex::new(SongOverviewCore {
@@ -1623,10 +1692,13 @@ pub fn wire_song_overview_with_hooks(
         job_tx,
         capture_tx,
     }));
-    // 装配时先算一次，保证首帧就有真实数据（这不是 Slint 回调；启动期 UI 尚未
-    // 接收输入）。交互中的预设 / 等级切换一律走 `request_song_overview_refresh`，
-    // ⛔ 不再在回调里同步跑完整曲渲染。
-    let _assembly_report = refresh_song_overview(ui, &view.borrow(), &state);
+    // 装配期首帧：同步版当场算（判据 / 启动期确定性）；运行期换工程走异步版，
+    // 只投递任务并写「分析中…」，UI 线程立即返回（不拿整曲渲染按住打开流程）。
+    if blocking_first_frame {
+        let _assembly_report = refresh_song_overview(ui, &view.borrow(), &state);
+    } else {
+        let _assembly_generation = request_song_overview_refresh(ui, &view.borrow(), &state);
+    }
 
     // T-FIX-601：新会话的 `AbCompare` 已是 `default()`（A/B 全空），
     // 但 `song-overview-ab-status` 是窗口属性，换工程重跑 `wire_callbacks` 时不会
@@ -2067,6 +2139,54 @@ mod tests {
         };
         let outcome = compute_song_overview(&job);
         assert!(outcome.report.meter_gap, "工程有映射 ⇒ 回执必须带缺口事实");
+    }
+
+    #[test]
+    fn two_tracks_sharing_one_bad_sfz_report_the_failure_only_once() {
+        let mut project = yeban_model::samples::demo_project();
+        let master = project.master_bus_track_id;
+        let targets: Vec<_> = project
+            .tracks
+            .values()
+            .filter(|track| track.id != master)
+            .take(2)
+            .map(|track| track.id)
+            .collect();
+        assert_eq!(targets.len(), 2, "演示工程至少两条非 master 轨");
+        for track_id in targets {
+            project
+                .tracks
+                .get_mut(&track_id)
+                .expect("轨在工程里")
+                .sampler = Some(yeban_model::SamplerBinding {
+                note_octave_override: None,
+                path: "missing-shared-kit.sfz".to_owned(),
+            });
+        }
+        project.validate().expect("夹具工程必须合法");
+        let view = crate::bridge::ViewState::from_project(&project).expect("投影");
+        let job = SongOverviewAnalysisJob {
+            generation: 1,
+            project: Some(project),
+            view,
+            project_dir: None,
+            options: yeban_render::song_overview::AnalysisOptions::default(),
+            cache: Arc::new(Mutex::new(
+                yeban_render::song_overview::SongOverviewCache::new(),
+            )),
+        };
+        let outcome = compute_song_overview(&job);
+        assert_eq!(
+            outcome.failures.len(),
+            1,
+            "两条轨共用同一份坏 SFZ ⇒ 只能报一条装载失败，实测: {:?}",
+            outcome.failures
+        );
+        assert!(
+            outcome.failures[0].contains("missing-shared-kit.sfz"),
+            "失败原文必须点名那条路径: {:?}",
+            outcome.failures
+        );
     }
 
     /// 空工程刷新任务（`YebanProjectV1::default()` + 主总线轨，无任何剪辑；
@@ -2684,6 +2804,34 @@ mod tests {
             hover_readout(&overview, 1).contains("偏离期望带 0.17"),
             "{}",
             hover_readout(&overview, 1)
+        );
+    }
+
+    #[test]
+    fn sfz_inputs_are_armed_once_per_raw_path_and_failures_are_reused() {
+        // 整曲 + 分轨两趟会各要一次同一路径；预武装表必须只真装载一次，
+        // 失败原文也只允许出现一条（⛔ 不再是两条相同「装载失败」）。
+        let raw_paths = [
+            "kit.sfz".to_owned(),
+            "kit.sfz".to_owned(),
+            "bass.sfz".to_owned(),
+        ];
+        let mut loads = 0usize;
+        let mut failure_lines = Vec::new();
+        let armed = arm_unique_sfz_paths(raw_paths, |raw| {
+            loads += 1;
+            failure_lines.push(format!("装载失败：{raw}"));
+            ArmedSfzInput::empty(raw)
+        });
+        assert_eq!(loads, 2, "两条不同路径各装一次，重复路径必须复用");
+        assert_eq!(armed.len(), 2, "表里只有两条真实路径");
+        assert_eq!(
+            failure_lines,
+            vec![
+                "装载失败：kit.sfz".to_owned(),
+                "装载失败：bass.sfz".to_owned()
+            ],
+            "失败原文只记一次，供两趟渲染共用"
         );
     }
 }

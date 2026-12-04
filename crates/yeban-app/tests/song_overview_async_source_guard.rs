@@ -39,4 +39,28 @@ fn song_overview_cycle_callbacks_dispatch_instead_of_rendering_inline() {
         !target_block.contains("refresh_song_overview(&ui"),
         "等级回调不得退回同步 refresh_song_overview（反向腿）"
     );
+
+    // 运行期打开 / 换工程走异步装配：入口函数本身只能投递，⛔ 不能同步算首帧。
+    let async_start = source
+        .find("pub fn wire_song_overview_async(")
+        .expect("必须存在异步装配入口");
+    let async_end = source[async_start..]
+        .find("/// 判据注入版接线")
+        .map(|end| async_start + end)
+        .expect("异步入口后必须紧跟判据注入版");
+    let async_block = &source[async_start..async_end];
+    assert!(
+        async_block.contains("false,"),
+        "异步入口必须把 blocking_first_frame 置为 false"
+    );
+    assert!(
+        !async_block.contains("refresh_song_overview("),
+        "异步入口不得同步跑 refresh_song_overview"
+    );
+
+    let main_source = include_str!("../src/main.rs");
+    assert!(
+        main_source.contains("wire_song_overview_async("),
+        "产品装配必须使用异步总览入口，打开 demo 时不得同步算整曲"
+    );
 }
