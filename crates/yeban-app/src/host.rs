@@ -6792,7 +6792,12 @@ pub fn wire_audio_settings(
                     let opened = production.borrow_mut().open_device(config);
                     let notice = state.borrow().panel_notice.clone();
                     match opened {
-                        Ok(_) => refresh_audio_status_line(&ui, &production, &notice),
+                        Ok(_) => {
+                            // T-FIX-2005441：切换成功立即把选择器下标与标签对齐到新设备；
+                            // 旧实现只刷状态行，面板要关掉重开才看到新标签。
+                            ui.set_audio_output_device_index(index);
+                            refresh_audio_status_line(&ui, &production, &notice);
+                        }
                         Err(error) => {
                             // T-FIX-2003134：失败即回滚选择（设置 + 活值 + 界面），
                             // 不把“暂时不在场的设备”留成下次启动的坏默认值。
@@ -6815,6 +6820,8 @@ pub fn wire_audio_settings(
                     }
                 }
                 None => {
+                    // 无工程时也走同一口径：活值已经写进 ProductionLoop，界面必须立刻跟。
+                    ui.set_audio_output_device_index(index);
                     let notice = state.borrow().panel_notice.clone();
                     refresh_audio_status_line(&ui, &production, &notice);
                 }
