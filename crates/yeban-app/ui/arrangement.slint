@@ -3114,32 +3114,32 @@ export component ArrangementViewport inherits Rectangle {
                                             width: parent.width;
                                             height: parent.height;
                                             mouse-cursor: MouseCursor.ew-resize;
-                                            property <bool> pressed: false;
-                                            property <bool> moved: false;
+                                            property <bool> drag-active: false;
+                                            property <bool> drag-moved: false;
                                             property <length> origin-x: 0px;
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                                                    self.pressed = true;
-                                                    self.moved = false;
+                                                    self.drag-active = true;
+                                                    self.drag-moved = false;
                                                     self.origin-x = self.mouse-x;
-                                                    self.pressed = root.clip-fade-drag-grab(blk.clip_ulid, "in", self.mouse-x);
-                                                } else if event.kind == PointerEventKind.move && self.pressed {
-                                                    if Math.abs(self.mouse-x - self.origin-x) > 2px { self.moved = true; }
-                                                    if self.moved { root.clip-fade-drag-move(blk.clip_ulid, self.mouse-x); }
+                                                    self.drag-active = root.clip-fade-drag-grab(blk.clip_ulid, "in", self.mouse-x);
+                                                } else if event.kind == PointerEventKind.move && self.drag-active {
+                                                    if Math.abs(self.mouse-x - self.origin-x) > 2px { self.drag-moved = true; }
+                                                    if self.drag-moved { root.clip-fade-drag-move(blk.clip_ulid, self.mouse-x); }
                                                 } else if event.kind == PointerEventKind.up {
-                                                    if self.pressed {
-                                                        if self.moved {
+                                                    if self.drag-active {
+                                                        if self.drag-moved {
                                                             root.clip-fade-drag-release(blk.clip_ulid, self.mouse-x);
                                                         } else {
                                                             root.clip-fade-step(blk.clip_ulid, "in");
                                                         }
-                                                        self.pressed = false;
-                                                        self.moved = false;
+                                                        self.drag-active = false;
+                                                        self.drag-moved = false;
                                                     }
                                                 } else {
-                                                    if self.pressed { root.clip-fade-drag-cancel(); }
-                                                    self.pressed = false;
-                                                    self.moved = false;
+                                                    if self.drag-active { root.clip-fade-drag-cancel(); }
+                                                    self.drag-active = false;
+                                                    self.drag-moved = false;
                                                 }
                                             }
                                         }
@@ -3157,32 +3157,32 @@ export component ArrangementViewport inherits Rectangle {
                                             width: parent.width;
                                             height: parent.height;
                                             mouse-cursor: MouseCursor.ew-resize;
-                                            property <bool> pressed: false;
-                                            property <bool> moved: false;
+                                            property <bool> drag-active: false;
+                                            property <bool> drag-moved: false;
                                             property <length> origin-x: 0px;
                                             pointer-event(event) => {
                                                 if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                                                    self.pressed = true;
-                                                    self.moved = false;
+                                                    self.drag-active = true;
+                                                    self.drag-moved = false;
                                                     self.origin-x = self.mouse-x;
-                                                    self.pressed = root.clip-fade-drag-grab(blk.clip_ulid, "out", self.mouse-x);
-                                                } else if event.kind == PointerEventKind.move && self.pressed {
-                                                    if Math.abs(self.mouse-x - self.origin-x) > 2px { self.moved = true; }
-                                                    if self.moved { root.clip-fade-drag-move(blk.clip_ulid, self.mouse-x); }
+                                                    self.drag-active = root.clip-fade-drag-grab(blk.clip_ulid, "out", self.mouse-x);
+                                                } else if event.kind == PointerEventKind.move && self.drag-active {
+                                                    if Math.abs(self.mouse-x - self.origin-x) > 2px { self.drag-moved = true; }
+                                                    if self.drag-moved { root.clip-fade-drag-move(blk.clip_ulid, self.mouse-x); }
                                                 } else if event.kind == PointerEventKind.up {
-                                                    if self.pressed {
-                                                        if self.moved {
+                                                    if self.drag-active {
+                                                        if self.drag-moved {
                                                             root.clip-fade-drag-release(blk.clip_ulid, self.mouse-x);
                                                         } else {
                                                             root.clip-fade-step(blk.clip_ulid, "out");
                                                         }
-                                                        self.pressed = false;
-                                                        self.moved = false;
+                                                        self.drag-active = false;
+                                                        self.drag-moved = false;
                                                     }
                                                 } else {
-                                                    if self.pressed { root.clip-fade-drag-cancel(); }
-                                                    self.pressed = false;
-                                                    self.moved = false;
+                                                    if self.drag-active { root.clip-fade-drag-cancel(); }
+                                                    self.drag-active = false;
+                                                    self.drag-moved = false;
                                                 }
                                             }
                                         }
