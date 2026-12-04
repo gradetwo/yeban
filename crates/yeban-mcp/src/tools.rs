@@ -878,6 +878,24 @@ pub fn render_master_formats() -> Vec<String> {
         .collect()
 }
 
+/// `yeban_list_proposals.kind` 的完整合法值集合 —— **直接**取自
+/// `domain::proposal::PROPOSAL_KINDS`（提案类别的唯一事实源：恢复白名单、
+/// 清单筛选与生产者常量都查它），供 `tools/list` 的 `enum` 与契约
+/// `schemas/mcp-tools.schema.json` 的 `enum` 共用。
+///
+/// T-FIX-2005430：此前契约手抄了 `section` / `notes` / `macro` 三个值，而实现侧
+/// 已有 8 类（`plugin` / `preset` / `move_track` / `generate_drum_pattern` /
+/// `otcp-correct` 只写在领域层）⇒ 外部 agent 按契约写 `kind:"preset"` 会被契约
+/// 判非法、按实现写又读不到广播。现在两侧同源，判据见
+/// `tests/contract.rs::list_proposals_kind_enum_equals_the_implementation_table`。
+#[must_use]
+pub fn proposal_kind_enum() -> Vec<String> {
+    crate::domain::proposal::PROPOSAL_KINDS
+        .iter()
+        .map(|value| (*value).to_owned())
+        .collect()
+}
+
 /// `beatGrouping` 的 item schema（`ADR-0046` D5）：逐项 = 该组的拍数，正整数。
 ///
 /// ⛔ 写 `maximum`、⛔ 写数组级 `maxItems`：两者的上界都是**该拍号的拍数**
@@ -2193,11 +2211,14 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         scope: Scope::AppAdmin,
         // 只读：读 `domain.proposals`，不改工程、不落盘（`Plan::ListProposals` 的 `apply` 原样回传）。
         side_effect: SideEffect::ReadOnly,
-        params: &[param(
+        // T-FIX-2005430：类别词表由 `PROPOSAL_KINDS`（领域层唯一事实源）在调用时
+        // 生成并广播成 `enum`，⛔ 不再在注册表里手抄一份 —— 手抄正是本次缺陷的
+        // 入口（契约只写了 3 个值，实现已有 8 类）。
+        params: &[enum_param(
             "kind",
-            "string",
             false,
-            "只看某一类提案: `section` / `notes` / `macro` / `plugin` (T-FIX-419: `yeban_load_plugin` 的提案类别); 其余取值 ⇒ `INVALID_PARAMETER_RANGE` (⛔ 不静默返回全部)",
+            "只看某一类提案; 合法值见本参数的 enum 数组 (来源 `domain::proposal::PROPOSAL_KINDS`, 与提案恢复白名单 / 清单筛选 / 生产者常量同一张表: section / notes / macro / plugin / preset / move_track / generate_drum_pattern / otcp-correct); 其余取值 ⇒ `INVALID_PARAMETER_RANGE` (⛔ 不静默返回全部)",
+            proposal_kind_enum,
         )],
         errors: &[ErrorCode::InvalidParameterRange],
     },

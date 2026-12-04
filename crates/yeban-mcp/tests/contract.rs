@@ -911,3 +911,138 @@ fn only_the_loopback_and_dynamic_port_are_used_for_binding() {
         "绑定之后必须**回读** local_addr() 并断言它是环回, 而不是相信自己的入参"
     );
 }
+
+// ---------------------------------------------------------------------------
+// T-FIX-2005430：契约与实现的两处"横向对账"
+//
+// 背景（审计 T-FIX-2005397）：`schemas/mcp-tools.schema.json` 手抄的
+// `yeban_list_proposals.kind` 只有 3 个值（section / notes / macro），而实现侧
+// `PROPOSAL_KINDS` 已有 8 类；5 个工具的 `trackName` 实现侧有 200 码点上界，
+// 契约侧却未声明 `maxLength`。两条都是"契约说能、实现拒"或反之的静默缺口。
+//
+// 下面两条判据把**两侧**钉在一起：契约枚举 == 实现的单一真相表 == `tools/list`
+// 广播的 enum；契约 `trackName.maxLength` == 注册表 `ParamSpec::max_len`。
+// 任一侧手抄一份或漏改一处，这里立刻红。
+// ---------------------------------------------------------------------------
+
+/// 走契约里所有"带 `properties.trackName`"的对象节点，返回 `(路径, maxLength)`。
+fn contract_track_name_sites() -> Vec<(String, Option<u64>)> {
+    fn walk(node: &Value, path: String, out: &mut Vec<(String, Option<u64>)>) {
+        match node {
+            Value::Object(map) => {
+                if let Some(Value::Object(props)) = map.get("properties")
+                    && let Some(track_name) = props.get("trackName")
+                {
+                    out.push((
+                        path.clone(),
+                        track_name.get("maxLength").and_then(Value::as_u64),
+                    ));
+                }
+                for (key, value) in map {
+                    walk(value, format!("{path}/{key}"), out);
+                }
+            }
+            Value::Array(items) => {
+                for (index, value) in items.iter().enumerate() {
+                    walk(value, format!("{path}/{index}"), out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(&contract(), String::new(), &mut out);
+    out
+}
+
+#[test]
+fn list_proposals_kind_enum_equals_the_implementation_table() {
+    // 实现侧的单一真相：领域层的提案类别表。
+    let implementation: Vec<String> = yeban_mcp::domain::proposal::PROPOSAL_KINDS
+        .iter()
+        .map(|kind| (*kind).to_owned())
+        .collect();
+    assert_eq!(implementation.len(), 8, "实现侧类别表必须是 8 个规范值");
+
+    // `tools/list` 真的广播同一张表（不是只写在领域层）。
+    let spec = tools::TOOLS
+        .iter()
+        .find(|spec| spec.name == "yeban_list_proposals")
+        .expect("注册表里必须有 yeban_list_proposals");
+    let param = spec
+        .param("kind")
+        .expect("yeban_list_proposals 必须声明 kind");
+    let broadcast = param
+        .enum_values
+        .expect("kind 必须广播 enum（单一真相 = PROPOSAL_KINDS）")();
+    assert_eq!(
+        broadcast, implementation,
+        "广播 enum 必须逐字等于 PROPOSAL_KINDS"
+    );
+
+    // 契约侧：enum 与实现**双向相等**（漏一个 / 多一个 / 顺序漂移都红）。
+    let contract_enum: Vec<String> = contract()["definitions"]["ExtensionToolArguments"]["$defs"]
+        ["yeban_list_proposals"]["properties"]["kind"]["enum"]
+        .as_array()
+        .expect("契约 yeban_list_proposals.properties.kind.enum 必须是数组")
+        .iter()
+        .map(|value| value.as_str().expect("enum 元素是字符串").to_owned())
+        .collect();
+    assert_eq!(
+        contract_enum, implementation,
+        "契约 kind 枚举必须与实现侧 PROPOSAL_KINDS 逐字相同（顺序也相同）"
+    );
+    assert_eq!(
+        contract_enum, broadcast,
+        "契约 kind 枚举必须等于 tools/list 广播的 enum"
+    );
+
+    // 红对照（不执行，只记录口径）：把 PROPOSAL_KINDS 删掉 `"plugin"` ⇒
+    // 实现/广播/契约三边同时短一个，本体判据仍绿；只有**单边**改动才会红。
+    // 因此本判据钉的是"两侧一致"，不是"值本身对不对"——值本身由
+    // `PROPOSAL_KINDS` 的恢复/筛选往返判据（`domain/proposal.rs`）负责。
+}
+
+#[test]
+fn track_name_max_length_matches_the_registry_bound() {
+    // 实现侧：所有声明了 `trackName` 的工具，上界都必须是 200。
+    let mut tools_declaring_track_name: Vec<&str> = Vec::new();
+    for spec in tools::TOOLS.iter() {
+        if let Some(param) = spec.param("trackName") {
+            tools_declaring_track_name.push(spec.name);
+            assert_eq!(
+                param.max_len,
+                Some(200),
+                "{} 的 trackName 实现侧上界必须是 200 码点",
+                spec.name
+            );
+        }
+    }
+    tools_declaring_track_name.sort_unstable();
+    assert_eq!(
+        tools_declaring_track_name,
+        vec![
+            "yeban_apply_preset",
+            "yeban_edit_automation",
+            "yeban_edit_notes",
+            "yeban_move_track",
+            "yeban_set_macro",
+        ],
+        "声明 trackName 的工具集合变了 ⇒ 下面的契约覆盖数也要跟着改"
+    );
+
+    // 契约侧：每一处 `trackName` 都必须声明同一个 `maxLength`。
+    let sites = contract_track_name_sites();
+    assert_eq!(
+        sites.len(),
+        tools_declaring_track_name.len(),
+        "契约里 trackName 的声明处数与实现侧工具数必须相等: {sites:?}"
+    );
+    for (path, max_length) in sites {
+        assert_eq!(
+            max_length,
+            Some(200),
+            "契约 {path}/trackName 必须声明 maxLength: 200（与实现侧上界一致）"
+        );
+    }
+}

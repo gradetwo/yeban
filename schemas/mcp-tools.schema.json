@@ -1586,6 +1586,7 @@
             },
             "trackName": {
               "description": "按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份",
+              "maxLength": 200,
               "type": "string"
             },
             "trackIndex": {
@@ -1958,16 +1959,21 @@
         "yeban_list_proposals": {
           "title": "yeban_list_proposals",
           "type": "object",
-          "description": "列出当前未合并的提案（只读；#176，关闭 #174 坑②的可发现面）。响应 data：proposals[]（每条 = 提案摘要 + 1 起始 index）/ openCount / totalCount / mergeTool / note；没有未合并的提案时 proposals 为空数组且 note 给一句话（⛔ 不报错）。提案记录是会话运行态（不落 project.json / history.dag）⇒ 进程重启后为空。kind 只接受 section / notes / macro，其余取值 INVALID_PARAMETER_RANGE。",
+          "description": "列出当前未合并的提案（只读；#176，关闭 #174 坑②的可发现面）。响应 data：proposals[]（每条 = 提案摘要 + 1 起始 index）/ openCount / totalCount / mergeTool / note；没有未合并的提案时 proposals 为空数组且 note 给一句话（⛔ 不报错）。提案记录是会话运行态（不落 project.json / history.dag）⇒ 进程重启后为空。kind 只接受本参数 enum 里的 8 个规范值（与实现侧 `domain::proposal::PROPOSAL_KINDS` 同一张表），其余取值 INVALID_PARAMETER_RANGE（T-FIX-2005430）。",
           "properties": {
             "kind": {
               "type": "string",
               "enum": [
                 "section",
                 "notes",
-                "macro"
+                "macro",
+                "plugin",
+                "preset",
+                "move_track",
+                "generate_drum_pattern",
+                "otcp-correct"
               ],
-              "description": "只看某一类提案；缺省 = 全部未合并的提案。其余取值 ⇒ INVALID_PARAMETER_RANGE（⛔ 不静默返回全部）。"
+              "description": "只看某一类提案（合法值 = 本参数 enum，8 个规范值，与实现侧 `PROPOSAL_KINDS` 同源）；缺省 = 全部未合并的提案。其余取值 ⇒ INVALID_PARAMETER_RANGE（⛔ 不静默返回全部）。"
             },
             "dryRun": {
               "type": "boolean",
@@ -2404,6 +2410,7 @@
             },
             "trackName": {
               "description": "按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份",
+              "maxLength": 200,
               "type": "string"
             },
             "trackIndex": {
@@ -2722,6 +2729,7 @@
             },
             "trackName": {
               "description": "按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份",
+              "maxLength": 200,
               "type": "string"
             },
             "trackIndex": {
@@ -9228,6 +9236,7 @@
             },
             "trackName": {
               "description": "按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份",
+              "maxLength": 200,
               "type": "string"
             },
             "trackIndex": {
@@ -9285,6 +9294,7 @@
             },
             "trackName": {
               "description": "按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份",
+              "maxLength": 200,
               "type": "string"
             },
             "trackIndex": {
