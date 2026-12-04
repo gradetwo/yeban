@@ -9040,8 +9040,9 @@ mod tests {
     /// | `dialogs/preset_library.slint` | 1 | 预设行点击 |
     /// | `dialogs/startup_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
     /// | `dialogs/template_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
-    const KNOWN_ROLELESS_CLICKABLES: [&str; 69] = [
+    const KNOWN_ROLELESS_CLICKABLES: [&str; 70] = [
         "app.slint :: Rectangle { :: root.engine-error = \"\";",
+        "app.slint :: TouchArea { :: sfz-details-popup.show();",
         // T-FIX-845：自动化泳道单击面 —— 坐标型指针控件：点击的全部语义在
         // (mouse-x, mouse-y) 里（x→时刻，y→参数值），无障碍动作没有坐标，给不出同
         // 落点的默认动作；把 clicked 体逐字抄进 accessible-action-default，会在读屏
@@ -9180,8 +9181,9 @@ mod tests {
     /// T-FIX-2005103 加两条（2 → 4）：片段左右裁剪柄是拖拽控件，动作走
     /// pointer-event 拖拽（clip-trim-grab），accessible-action-default 只选中
     /// 片段；挂 clicked 会与拖拽按下事件重复触发，故刻意不挂。
-    const KNOWN_ACTIONLESS_CONTROLS: [&str; 4] = [
+    const KNOWN_ACTIONLESS_CONTROLS: [&str; 5] = [
         "app.slint :: \"ai-rail-intent-button\"",
+        "app.slint :: \"module-sfz-details-toggle\"",
         "arrangement.slint :: \"arrangement-empty-drop-zone\"",
         "arrangement.slint :: \"clip-\" + blk.clip_ulid + \"-trim-left\"",
         "arrangement.slint :: \"clip-\" + blk.clip_ulid + \"-trim-right\"",
