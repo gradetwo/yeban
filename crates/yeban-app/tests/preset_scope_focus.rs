@@ -19,11 +19,13 @@ fn no_sampler_means_track_scope() {
 
 #[test]
 fn portable_sampler_without_devices_keeps_instrument_scope() {
-    let mut track = TrackV3::default();
-    track.sampler = Some(SamplerBinding {
-        path: "factory/piano.sfz".to_owned(),
-        note_octave_override: None,
-    });
+    let track = TrackV3 {
+        sampler: Some(SamplerBinding {
+            path: "factory/piano.sfz".to_owned(),
+            note_octave_override: None,
+        }),
+        ..TrackV3::default()
+    };
     assert_eq!(preset_scope_for_track(&track), PresetScope::Instrument);
 }
 
