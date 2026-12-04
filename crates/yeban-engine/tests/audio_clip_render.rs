@@ -1034,3 +1034,137 @@ fn realtime_stretch_and_pitch_shift_change_duration_and_frequency() {
         "＋1200 音分必须把 440 Hz 移到约 880 Hz：实测 {pitched_hz:.2} Hz"
     );
 }
+
+/// T-FIX-636（验收①实时腿）：fade 经**用户路径 op**（[`Op::SetClipPlacementFade`]，
+/// 与 GUI 右键菜单 / 检查器提交的同一份 op —— 判据里没有一处直接改摆放字段）
+/// 设置后，两条重叠音频摆放的重叠区在**实时**采样路径上被等功率交叉淡化。
+///
+/// 夹具：A `[0, 1920)` tick、B `[960, 2880)` tick（重叠 `[960, 1920)` = 帧
+/// `[24_000, 48_000)`），各设 1 拍（960 tick = 24_000 帧）淡出 / 淡入。
+/// 等功率交叉淡化下重叠区中心的和 = `0.5·(√½+√½) ≈ 0.7071`（单声道素材双声道
+/// 同值累加、无衰减 —— 与 `placement_fade_ramps_the_realtime_audio_in` 的满值 0.5
+/// 同一口径）；无淡化的硬切基线是两条 0.5 直接相加 = `1.0`。
+#[test]
+fn fades_set_via_the_user_path_op_crossfade_the_realtime_overlap() {
+    use yeban_model::ops::Op;
+    use yeban_model::project::{ClipPlacement, LoopConfig};
+
+    let fixture = audio_clip_project_at(0, 1920, 0.0);
+    let rate = fixture_rate(&fixture.project);
+    let pcm = mono_pcm(0.5, 48_000, rate);
+
+    // 摆放 B 也经 **op 路径**插入（`AddClipPlacement`，与任何界面提交的同一份形状）。
+    let placement_b = yeban_model::EntityId::new();
+    let clip_a = fixture
+        .project
+        .tracks
+        .get(&fixture.track)
+        .expect("音频轨")
+        .clips
+        .values()
+        .next()
+        .expect("一条摆放")
+        .clip_id;
+    let fade_in = 960_u64; // 1 拍 = 960 tick = 24_000 帧。
+    let fade_out = 960_u64;
+    let ops = vec![
+        Op::AddClipPlacement {
+            track_id: fixture.track,
+            placement: ClipPlacement {
+                id: placement_b,
+                clip_id: clip_a,
+                start_tick: 960,
+                duration_ticks: 1920,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        },
+        Op::SetClipPlacementFade {
+            track_id: fixture.track,
+            placement_id: placement_b,
+            old_fade_in_ticks: None,
+            old_fade_out_ticks: None,
+            new_fade_in_ticks: Some(fade_in),
+            new_fade_out_ticks: None,
+        },
+    ];
+    // A 的淡出：old 从"当前文档"读（op 的硬性前置条件）。
+    let placement_a = *fixture
+        .project
+        .tracks
+        .get(&fixture.track)
+        .expect("音频轨")
+        .clips
+        .keys()
+        .next()
+        .expect("一条摆放");
+    // ↑ `keys()` 取的是插入序第一条 = A（`AddClipPlacement` 还没施加）。
+
+    let mut faded = fixture.project.clone();
+    for op in ops {
+        op.apply(&mut faded).expect("用户路径 op 必须能施加");
+    }
+    let a_fade_out = Op::SetClipPlacementFade {
+        track_id: fixture.track,
+        placement_id: placement_a,
+        old_fade_in_ticks: None,
+        old_fade_out_ticks: None,
+        new_fade_in_ticks: None,
+        new_fade_out_ticks: Some(fade_out),
+    };
+    a_fade_out.apply(&mut faded).expect("A 的淡出必须能施加");
+    faded.validate().expect("op 路径产出的工程必须仍合法");
+
+    // 正腿：fade 后重叠区被交叉淡化。
+    let faded_render = render_snapshot(snapshot_with_pcm(&faded, pcm.clone()), 282);
+    let at = |frame: usize| faded_render.left[frame];
+    // 重叠区中心 = tick 1440 = 帧 36_000。
+    let center = at(36_000).abs();
+    let expected = 0.5 * (0.5_f32.sqrt() + 0.5_f32.sqrt());
+    assert!(
+        (center - expected).abs() < 0.03,
+        "实时重叠区中心应为等功率交叉淡化 {expected}，实测 {center}"
+    );
+    // 非重叠区（A 独占，帧 1000）= 0.5（单声道素材双声道同值累加，无衰减）。
+    let solo = at(1_000).abs();
+    let expected_solo = 0.5_f32;
+    assert!(
+        (solo - expected_solo).abs() < 0.02,
+        "非重叠区应保持 {expected_solo}，实测 {solo}"
+    );
+
+    // 基线：同一夹具 + 摆放 B（op 路径插入）但**不经** fade op ⇒ 重叠区是
+    // 硬切相加（两条 0.5 = 1.0）。
+    let mut baseline = fixture.project.clone();
+    let add_b = Op::AddClipPlacement {
+        track_id: fixture.track,
+        placement: ClipPlacement {
+            id: placement_b,
+            clip_id: clip_a,
+            start_tick: 960,
+            duration_ticks: 1920,
+            loop_config: LoopConfig::default(),
+            muted: false,
+            offset_samples: None,
+            fade_in_ticks: None,
+            fade_out_ticks: None,
+            source_start_samples: None,
+        },
+    };
+    add_b.apply(&mut baseline).expect("基线的摆放 B 必须能施加");
+    let plain = render_snapshot(snapshot_with_pcm(&baseline, pcm), 282);
+    let plain_center = plain.left[36_000].abs();
+    let expected_plain = 1.0_f32;
+    assert!(
+        (plain_center - expected_plain).abs() < 0.03,
+        "无淡化基线应为硬切 {expected_plain}，实测 {plain_center}"
+    );
+    assert!(
+        center < plain_center - 0.1,
+        "用户路径 fade 必须把重叠区从 {plain_center} 压到 {center}（交叉淡化真的可达）"
+    );
+}
