@@ -3,17 +3,17 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `e563f1434c2baf1a`
-- 外部依赖包数: **715**（不含 31 个 workspace 成员）
+- `Cargo.lock` SHA-256（前 16 位）: `6137766800faf4e2`
+- 外部依赖包数: **735**（不含 31 个 workspace 成员）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
 ## 许可族分布
 
 | SPDX 表达式 | 包数 |
 | :--- | ---: |
-| `MIT OR Apache-2.0` | 330 |
+| `MIT OR Apache-2.0` | 347 |
 | `MIT` | 152 |
-| `Apache-2.0 OR MIT` | 54 |
+| `Apache-2.0 OR MIT` | 56 |
 | `Unicode-3.0` | 27 |
 | `MIT/Apache-2.0` | 21 |
 | `Apache-2.0` | 20 |
@@ -24,8 +24,8 @@
 | `BSD-3-Clause` | 7 |
 | `MIT OR Apache-2.0 OR Zlib` | 7 |
 | `Apache-2.0/MIT` | 6 |
+| `Unlicense OR MIT` | 5 |
 | `ISC` | 4 |
-| `Unlicense OR MIT` | 4 |
 | `Zlib` | 4 |
 | `BSD-2-Clause OR Apache-2.0 OR MIT` | 2 |
 | `BSD-3-Clause OR Apache-2.0` | 2 |
@@ -68,6 +68,7 @@
 | `accesskit_windows` | `0.34.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `accesskit_winit` | `0.33.2` | `Apache-2.0` | 传递 | — |
 | `adler2` | `2.0.1` | `0BSD OR MIT OR Apache-2.0` | 传递 | — |
+| `aes` | `0.9.4` | `MIT OR Apache-2.0` | 传递 | — |
 | `ahash` | `0.8.12` | `MIT OR Apache-2.0` | 传递 | — |
 | `aho-corasick` | `1.1.5` | `Unlicense OR MIT` | 传递 | — |
 | `allocator-api2` | `0.2.21` | `MIT OR Apache-2.0` | 传递 | — |
@@ -79,6 +80,7 @@
 | `android_system_properties` | `0.1.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `annotate-snippets` | `0.12.16` | `MIT OR Apache-2.0` | 传递 | — |
 | `anstyle` | `1.0.14` | `MIT OR Apache-2.0` | 传递 | — |
+| `apple-native-keyring-store` | `1.0.3` | `MIT OR Apache-2.0` | 直接 | `yeban-model` |
 | `approx` | `0.5.1` | `Apache-2.0` | 传递 | — |
 | `arboard` | `3.6.1` | `MIT OR Apache-2.0` | 直接 | `yeban-app` |
 | `arrayref` | `0.3.9` | `BSD-2-Clause` | 传递 | — |
@@ -113,6 +115,7 @@
 | `bitflags` | `1.3.2` | `MIT/Apache-2.0` | 传递 | — |
 | `bitflags` | `2.13.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `block-buffer` | `0.12.1` | `MIT OR Apache-2.0` | 传递 | — |
+| `block-padding` | `0.4.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `block2` | `0.5.1` | `MIT` | 传递 | — |
 | `block2` | `0.6.2` | `MIT` | 传递 | — |
 | `blocking` | `1.7.0` | `Apache-2.0 OR MIT` | 传递 | — |
@@ -121,12 +124,14 @@
 | `by_address` | `1.2.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `bytemuck` | `1.25.2` | `Zlib OR Apache-2.0 OR MIT` | 传递 | — |
 | `bytemuck_derive` | `1.12.1` | `Zlib OR Apache-2.0 OR MIT` | 传递 | — |
+| `byteorder` | `1.5.1` | `Unlicense OR MIT` | 传递 | — |
 | `byteorder-lite` | `0.1.0` | `Unlicense OR MIT` | 传递 | — |
 | `bytes` | `1.12.1` | `MIT` | 传递 | — |
 | `calloop` | `0.13.0` | `MIT` | 传递 | — |
 | `calloop` | `0.14.5` | `MIT` | 传递 | — |
 | `calloop-wayland-source` | `0.3.0` | `MIT` | 传递 | — |
 | `castaway` | `0.2.4` | `MIT` | 传递 | — |
+| `cbc` | `0.2.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `cc` | `1.6.0` | `MIT OR Apache-2.0` | 直接 | `signalsmith-stretch` |
 | `cesu8` | `1.1.0` | `Apache-2.0/MIT` | 传递 | — |
 | `cexpr` | `0.6.0` | `Apache-2.0/MIT` | 传递 | — |
@@ -135,9 +140,11 @@
 | `cgl` | `0.3.2` | `MIT / Apache-2.0` | 传递 | — |
 | `chacha20` | `0.10.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `chrono` | `0.4.45` | `MIT OR Apache-2.0` | 传递 | — |
+| `cipher` | `0.5.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `clang-sys` | `1.9.1` | `Apache-2.0` | 传递 | — |
 | `clipboard-win` | `5.4.3` | `BSL-1.0` | 传递 | — |
 | `clru` | `0.6.3` | `MIT` | 传递 | — |
+| `cmov` | `0.5.4` | `Apache-2.0 OR MIT` | 传递 | — |
 | `codespan-reporting` | `0.13.1` | `Apache-2.0` | 传递 | — |
 | `color_quant` | `1.1.0` | `MIT` | 传递 | — |
 | `combine` | `4.6.8` | `MIT` | 传递 | — |
@@ -158,6 +165,7 @@
 | `coremidi-sys` | `3.2.1` | `MIT` | 传递 | — |
 | `countme` | `3.0.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `cpal` | `0.18.2` | `Apache-2.0` | 直接 | `signalsmith-stretch`, `yeban-engine` |
+| `cpubits` | `0.1.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `cpufeatures` | `0.3.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `crc32fast` | `1.5.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `critical-section` | `1.2.0` | `MIT OR Apache-2.0` | 传递 | — |
@@ -170,6 +178,7 @@
 | `crunchy` | `0.2.4` | `MIT` | 传递 | — |
 | `crypto-common` | `0.2.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `ctor` | `0.10.1` | `Apache-2.0 OR MIT` | 传递 | — |
+| `ctutils` | `0.4.8` | `Apache-2.0 OR MIT` | 传递 | — |
 | `cursor-icon` | `1.2.0` | `MIT OR Apache-2.0 OR Zlib` | 传递 | — |
 | `darling` | `0.24.1` | `MIT` | 传递 | — |
 | `darling_core` | `0.24.1` | `MIT` | 传递 | — |
@@ -271,6 +280,8 @@
 | `hermit-abi` | `0.3.9` | `MIT OR Apache-2.0` | 传递 | — |
 | `hermit-abi` | `0.5.3` | `MIT OR Apache-2.0` | 传递 | — |
 | `hex` | `0.4.3` | `MIT OR Apache-2.0` | 传递 | — |
+| `hkdf` | `0.13.0` | `MIT OR Apache-2.0` | 传递 | — |
+| `hmac` | `0.13.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `hound` | `3.5.1` | `Apache-2.0` | 直接 | `signalsmith-stretch`, `yeban-render` |
 | `htmlparser` | `0.2.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `http` | `1.5.0` | `MIT OR Apache-2.0` | 传递 | — |
@@ -313,6 +324,7 @@
 | `imgref` | `1.12.3` | `CC0-1.0 OR Apache-2.0` | 传递 | — |
 | `indexmap` | `2.14.2` | `Apache-2.0 OR MIT` | 传递 | — |
 | `indoc` | `2.0.8` | `MIT OR Apache-2.0` | 传递 | — |
+| `inout` | `0.2.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `input` | `0.10.0` | `MIT` | 传递 | — |
 | `input-sys` | `1.19.0` | `MIT` | 传递 | — |
 | `instability` | `0.3.14` | `MIT` | 传递 | — |
@@ -333,6 +345,7 @@
 | `js-sys` | `0.3.106` | `MIT OR Apache-2.0` | 传递 | — |
 | `kasuari` | `0.4.13` | `MIT OR Apache-2.0` | 传递 | — |
 | `keyboard-types` | `0.7.0` | `MIT OR Apache-2.0` | 传递 | — |
+| `keyring-core` | `1.1.0` | `MIT OR Apache-2.0` | 直接 | `yeban-model` |
 | `khronos_api` | `3.1.0` | `Apache-2.0` | 传递 | — |
 | `kurbo` | `0.13.1` | `Apache-2.0 OR MIT` | 传递 | — |
 | `lazy_static` | `1.5.1` | `MIT OR Apache-2.0` | 传递 | — |
@@ -380,10 +393,14 @@
 | `nix` | `0.32.0` | `MIT` | 传递 | — |
 | `nom` | `7.1.3` | `MIT` | 传递 | — |
 | `nom` | `8.0.0` | `MIT` | 传递 | — |
+| `num` | `0.4.3` | `MIT OR Apache-2.0` | 传递 | — |
+| `num-bigint` | `0.4.8` | `MIT OR Apache-2.0` | 传递 | — |
 | `num-complex` | `0.4.6` | `MIT OR Apache-2.0` | 传递 | — |
 | `num-conv` | `0.2.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `num-derive` | `0.4.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `num-integer` | `0.1.47` | `MIT OR Apache-2.0` | 传递 | — |
+| `num-iter` | `0.1.46` | `MIT OR Apache-2.0` | 传递 | — |
+| `num-rational` | `0.4.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `num-traits` | `0.2.19` | `MIT OR Apache-2.0` | 传递 | — |
 | `num_enum` | `0.7.6` | `BSD-3-Clause OR MIT OR Apache-2.0` | 传递 | — |
 | `num_enum_derive` | `0.7.6` | `BSD-3-Clause OR MIT OR Apache-2.0` | 传递 | — |
@@ -443,7 +460,7 @@
 | `pico-args` | `0.5.0` | `MIT` | 传递 | — |
 | `pin-project` | `1.1.13` | `Apache-2.0 OR MIT` | 传递 | — |
 | `pin-project-internal` | `1.1.13` | `Apache-2.0 OR MIT` | 传递 | — |
-| `pin-project-lite` | `0.2.17` | `Apache-2.0 OR MIT` | 传递 | — |
+| `pin-project-lite` | `0.2.19` | `Apache-2.0 OR MIT` | 传递 | — |
 | `pin-utils` | `0.1.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `pin-weak` | `1.1.0` | `MIT` | 传递 | — |
 | `piper` | `0.2.5` | `MIT OR Apache-2.0` | 传递 | — |
@@ -523,6 +540,7 @@
 | `scoped-tls-hkt` | `0.1.5` | `MIT/Apache-2.0` | 传递 | — |
 | `scopeguard` | `1.2.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `sctk-adwaita` | `0.10.1` | `MIT` | 传递 | — |
+| `secret-service` | `5.2.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `semver` | `1.0.28` | `MIT OR Apache-2.0` | 传递 | — |
 | `serde` | `1.0.229` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-model`, `yeban-otcp`, `yeban-ui-mcp`, `yeban-ui-test-port` |
 | `serde_core` | `1.0.229` | `MIT OR Apache-2.0` | 传递 | — |
@@ -682,6 +700,7 @@
 | `windows-implement` | `0.60.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-interface` | `0.59.3` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-link` | `0.2.1` | `MIT OR Apache-2.0` | 传递 | — |
+| `windows-native-keyring-store` | `1.1.0` | `MIT OR Apache-2.0` | 直接 | `yeban-model` |
 | `windows-numerics` | `0.3.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-result` | `0.4.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `windows-strings` | `0.5.1` | `MIT OR Apache-2.0` | 传递 | — |
@@ -749,6 +768,7 @@
 | `zbus` | `5.19.0` | `MIT` | 传递 | — |
 | `zbus-lockstep` | `0.5.2` | `MIT` | 传递 | — |
 | `zbus-lockstep-macros` | `0.5.2` | `MIT` | 传递 | — |
+| `zbus-secret-service-keyring-store` | `1.0.1` | `MIT OR Apache-2.0` | 直接 | `yeban-model` |
 | `zbus_macros` | `5.19.0` | `MIT` | 传递 | — |
 | `zbus_names` | `4.3.4` | `MIT` | 传递 | — |
 | `zbus_xml` | `5.2.1` | `MIT` | 传递 | — |
