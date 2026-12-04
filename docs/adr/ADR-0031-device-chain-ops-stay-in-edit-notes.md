@@ -5,7 +5,7 @@
 - **关联**: `MCP-TOOL-006`（`yeban_edit_notes`）、`GAPS.md` G14（WALL ③）、
   `crates/yeban-model/src/ops.rs`（`InsertDevice` / `RemoveDevice` / `SetDeviceBypassed` / `SetDeviceName`）、
   `crates/yeban-mcp/src/op_schema.rs`（`insertDevice` / `removeDevice` / `setDeviceBypassed` / `setDeviceName`）、
-  `crates/yeban-mcp/src/effect_params.rs`（`recognised_names()`，141 个拼写的唯一供给点）、
+  `crates/yeban-mcp/src/effect_params.rs`（`recognised_names()`，147 个拼写的唯一供给点）、
   `crates/yeban-mcp/src/domain/mod.rs`（`effect_param_warnings`）、`crates/yeban-mcp/src/output_schema.rs`
 - **日期**: 2026-10-27
 
@@ -48,7 +48,7 @@
 
 不认一个未知拼写时，警告此前只说"不认 + 去哪儿读回"，把"那该写什么"留给调用方
 自己 `tools/list` 捞 ⇒ 一次往返变两次。现在每条 `unrecognisedEffectParam` 逐字带
-`knownParams` = `effect_params::recognised_names()`（86 规范名 + 55 别名，
+`knownParams` = `effect_params::recognised_names()`（eq_mid2 三旋钮各带一别名后：89 规范名 + 58 别名，
 规范名在前、别名紧随）。
 
 为什么给**整张表**而不是"最像的几个"：能走到这条警告的前提就是
@@ -70,10 +70,10 @@
 ## 判据与验收
 
 - `crates/yeban-mcp/tests/trap_175.rs::the_warning_hands_back_the_exact_accepted_spellings`：
-  单位 = 141 个拼写 + 1 个键集合（`code` / `deviceName` / `paramName` / `knownParams` / `hint`）
+  单位 = 147 个拼写 + 1 个键集合（`code` / `deviceName` / `paramName` / `knownParams` / `hint`）
   + 2 个"不许广告成可用"的反面名。表内每个名字都必须被 `recognise` 真的认下。
-- 既有判据不动：`tests/effect_contract.rs`（141 个拼写逐个对照 `insert.rs` 的带引号字面量）、
-  `tests/trap_175.rs` 判据 ①②③④（错字拒绝 / 正确拼写读回干净 / 刻意不认仍接受 / 141 个数）。
+- 既有判据不动：`tests/effect_contract.rs`（147 个拼写逐个对照 `insert.rs` 的带引号字面量）、
+  `tests/trap_175.rs` 判据 ①②③④（错字拒绝 / 正确拼写读回干净 / 刻意不认仍接受 / 147 个数）。
 - `output_schema.rs` 的 `yeban_edit_notes` 描述与 `warnings.items.properties` 同步登记
   `knownParams`（该 schema 无 `additionalProperties:false`，但键位仍要公告）。
 

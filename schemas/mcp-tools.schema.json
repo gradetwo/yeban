@@ -5091,6 +5091,105 @@
                                 },
                                 {
                                   "additionalProperties": false,
+                                  "description": "第二中频增益（规范 §5.1 的 high-mid）（EQ）。值域 -18..=18 dB（越界由引擎钳到端点，不报错）；缺省 0。",
+                                  "properties": {
+                                    "name": {
+                                      "description": "引擎认的拼写（大小写不敏感）；规范名 `eq_mid2_gain`，别名 mid2_gain",
+                                      "enum": [
+                                        "eq_mid2_gain",
+                                        "mid2_gain"
+                                      ]
+                                    },
+                                    "unit": {
+                                      "description": "可选；建议写 \"dB\"（引擎不读这个字段，只作注记）",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "value": {
+                                      "default": 0.0,
+                                      "description": "第二中频增益；单位 dB",
+                                      "maximum": 18.0,
+                                      "minimum": -18.0,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "value"
+                                  ],
+                                  "title": "EQ · eq_mid2_gain",
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "description": "第二中频中心频率（EQ）。值域 200..=8000 Hz（越界由引擎钳到端点，不报错）；缺省 3000。",
+                                  "properties": {
+                                    "name": {
+                                      "description": "引擎认的拼写（大小写不敏感）；规范名 `eq_mid2_freq`，别名 mid2_freq",
+                                      "enum": [
+                                        "eq_mid2_freq",
+                                        "mid2_freq"
+                                      ]
+                                    },
+                                    "unit": {
+                                      "description": "可选；建议写 \"Hz\"（引擎不读这个字段，只作注记）",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "value": {
+                                      "default": 3000.0,
+                                      "description": "第二中频中心频率；单位 Hz",
+                                      "maximum": 8000.0,
+                                      "minimum": 200.0,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "value"
+                                  ],
+                                  "title": "EQ · eq_mid2_freq",
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "description": "第二中频品质因数（频带宽度）（EQ）。值域 0.3..=6 Q（越界由引擎钳到端点，不报错）；缺省 0.9。",
+                                  "properties": {
+                                    "name": {
+                                      "description": "引擎认的拼写（大小写不敏感）；规范名 `eq_mid2_q`，别名 mid2_q",
+                                      "enum": [
+                                        "eq_mid2_q",
+                                        "mid2_q"
+                                      ]
+                                    },
+                                    "unit": {
+                                      "description": "可选；建议写 \"Q\"（引擎不读这个字段，只作注记）",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "value": {
+                                      "default": 0.9,
+                                      "description": "第二中频品质因数（频带宽度）；单位 Q",
+                                      "maximum": 6.0,
+                                      "minimum": 0.3,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "value"
+                                  ],
+                                  "title": "EQ · eq_mid2_q",
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
                                   "description": "高架增益（EQ）。值域 -18..=18 dB（越界由引擎钳到端点，不报错）；缺省 0。",
                                   "properties": {
                                     "name": {
