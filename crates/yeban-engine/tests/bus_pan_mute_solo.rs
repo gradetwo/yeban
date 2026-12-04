@@ -568,4 +568,20 @@ fn b7_snapshot_projection_readings() {
         solo_master.master_gain() > 0.0,
         "主总线的 solo 必须不参与（离线也不看）"
     );
+    // ⭐ T-FIX-2005454：主控 solo 不得成为全工程 solo 门；普通轨必须仍可闻。
+    let lead = solo_master
+        .tracks()
+        .iter()
+        .find(|(id, _)| **id != solo_master.master())
+        .map(|(id, _)| *id)
+        .expect("夹具里必须有普通轨");
+    let lead_gain = solo_master
+        .schedule(&lead)
+        .expect("普通轨调度表")
+        .track_gain();
+    println!("[#2005454] master solo=true ⇒ lead track_gain={lead_gain:.9}");
+    assert!(
+        lead_gain > 0.0,
+        "主控 solo 不得把普通轨判成静默，实得增益 {lead_gain}"
+    );
 }

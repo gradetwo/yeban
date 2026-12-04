@@ -482,7 +482,7 @@ pub fn project_audio_clips_with_tempo(
 ) -> BTreeMap<EntityId, AudioClipSchedule> {
     let sample_rate = project.audio_config.sample_rate.hz();
     let timebase = TickTimebase::new(tempo, sample_rate);
-    let any_solo = project.tracks.values().any(|track| track.solo);
+    let any_solo = project.any_solo_excluding_master();
     let mut schedules: BTreeMap<EntityId, AudioClipSchedule> = BTreeMap::new();
 
     for (id, track) in &project.tracks {

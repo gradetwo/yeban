@@ -2892,6 +2892,19 @@ pub fn now_unix_ms() -> u64 {
 }
 
 impl YebanProjectV1 {
+    /// 工程里是否有**非主总线**音轨在独奏。
+    ///
+    /// 主总线独奏按 Logic Pro 口径**不参与** `any_solo`：主总线没有自己的音源
+    /// （它就是母带本身），把它算进 `any_solo` 会让所有非 solo/非 solo_safe 轨
+    /// 一起变静音，而主总线自身又不产生任何可听的轨素材 ⇒ 用户只得到无声。
+    /// 因此所有"全工程扫 solo"的调用点都必须走这一处，⛔ 各自再写一遍过滤。
+    #[must_use]
+    pub fn any_solo_excluding_master(&self) -> bool {
+        self.tracks
+            .values()
+            .any(|track| track.id != self.master_bus_track_id && track.solo)
+    }
+
     /// 把 `bpm` ＋ `tempo_map` 投影成播放/渲染用的时间基准（`#339`）。
     ///
     /// 空映射 ⇒ [`TempoMap::is_constant`](crate::time_math::TempoMap::is_constant)

@@ -35,8 +35,10 @@
 `arm_from_snapshot` **逐条对齐**：
 
 - 同一 `begin_snapshot` 路径、同一 `align_cursors`、同一 `set_track_gain_scales`；
-- `any_solo` 仍按**整份快照**判定（逐轨武装不得改变 solo 门控口径：别的轨 solo 时
-  本轨照样被静音，那是**正确**的静音，不是丢轨）；
+- `any_solo` 仍按**整份快照的非主总线轨**判定（逐轨武装不得改变 solo 门控口径：
+  别的轨 solo 时本轨照样被静音，那是**正确**的静音，不是丢轨）；主总线没有自己的
+  音源，**主控 solo 按 Logic Pro 口径不计入 `any_solo`**（T-FIX-2005454），
+  否则主控一按 S，全工程只会得到无声；
 - `track` 不在快照的 `tracks()` 里、或它就是 master 母线 ⇒ 什么都不武装
   （`render_track` 输出静音，与全量武装时该轨拿不到槽位的语义相同）；
 - 空快照 ⇒ `SnapshotError::NoMasterBus`（与 `arm_from_snapshot` 同一条拒绝）。

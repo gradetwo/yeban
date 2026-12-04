@@ -6,7 +6,7 @@
 //! ## 裁决（与摆放级 `muted` 同款，见 `export.rs` 的映射表）
 //!
 //! 可闻门 = `!mute && (!any_solo || solo || solo_safe)`，其中 `any_solo` =
-//! 任一轨道 `solo == true`（全工程扫，含主总线）；不可闻的轨道整条不导出
+//! 任一**非主总线**轨道 `solo == true`（全工程扫；主控 solo 按 Logic 口径忽略）；不可闻的轨道整条不导出
 //! （不产生 `MTrk`，不占通道号）。口径与引擎 `track_is_audible`
 //! （yeban-engine 的 `synth.rs`，`track_gain_scale` 的单一来源）逐字相同。
 //!

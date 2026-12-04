@@ -4107,32 +4107,19 @@ pub fn wire_autosave_and_recovery(
 // `Op`（`Op::SetTrackMute` / `Op::SetTrackSolo`，本切片新增；裁决见交付报告）。
 // 音量 / 声相**复用**既有的 `Op::SetParam` + `AutomationTarget::TrackVolume` / `TrackPan`。
 //
-// ## 主控通道条（`mixer-master-*`）：接了**音量 ＋ 声相**，没接**静音 / 独奏**
+// ## 主控通道条（`mixer-master-*`）：音量 / 声相 / 静音 / 独奏都已接线
 //
-// 主总线是一条普通的 `TrackV3`（`TrackKind::Master`，`crates/yeban-model/src/project.rs`
-// 的 `TrackV3::kind`），它同样有 `volume_db` / `pan` / `mute` / `solo`
-// （同文件 `project.rs:1125-1132`）⇒ 既有 `Op` **够用**，不需要新的 `Op`、也不需要动
-// `crates/yeban-model/**`：`Op::SetParam` 的 `read_param` / `write_param`
-// （`ops.rs:1555-1556` / `ops.rs:1596-1600`）只按 `track_id` 取轨道
-// （`YebanProjectV1::track` / `track_mut`，`project.rs:1765/1776`），**没有任何**"排除主总线"
-// 的前置条件；`validate_param_value`（`ops.rs:1655`）也只管值域。
+// - 音量 / 声相：`Op::SetParam` + `AutomationTarget::TrackVolume` / `TrackPan`；
+//   引擎 `#299` 起消费主总线的 `volume_db` / `pan`（推子与声相都有听觉效果）。
+// - 静音：`Op::SetTrackMute`；主总线 `mute=true` ⇒ `master_gain=0.0`，整条母线静音
+//   （`master_mute_solo` / `bus_pan_mute_solo` 已有判据）。
+// - 独奏：`Op::SetTrackSolo`；按钮状态照常切换，但**按 Logic Pro 口径不参与 `any_solo`**。
+//   主总线没有自己的音源（它就是母带本身），把它算进 `any_solo` 只会让所有非
+//   solo / 非 solo_safe 轨一起变静默，而主总线又不出任何轨素材 ⇒ 用户只得到无声。
+//   因此全工程扫 solo 的调用点必须走 `YebanProjectV1::any_solo_excluding_master`
+//   （`crates/yeban-model/src/project.rs`），⛔ 不得各自再写 `tracks.values().any(|t| t.solo)`。
+//   主控 solo 也不得触发"其它轨道正在 Solo"警告：警告层与引擎共用同一谓词。
 //
-// 主控**只接音量与声相**，理由（静音 / 独奏的语义在本仓库里**不成立**）：
-// - 本仓库的规范文档没有主控静音 / 独奏的定义（`grep -n "solo" docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md`
-//   零命中）⇒ 没有可引用的明文语义；
-// - **独奏会主动制造错误结果**：`any_solo = project.tracks.values().any(|track| track.solo)`
-//   （`crates/yeban-engine/src/snapshot.rs:645`）把主总线的 `solo` 也算进去，而
-//   `track_is_audible(mute, solo, solo_safe, any_solo) = !mute && (!any_solo || solo || solo_safe)`
-//   （`synth.rs:1194`）⇒ 主总线一独奏，**每一条别的轨道都变成不可闻**，母线只剩静音；
-// - **静音是空操作**：母线自己不产生音符（`project_schedules` 只按 `track.clips` 生成调度表），
-//   而母线的渲染与电平都与 `TrackV3::mute` 无关 ⇒ 那个开关改了模型却什么也不改。
-// 因此这两项**登记为缺口**，不接线：`.slint` 里那两个 `Rectangle` 保持原样
-// （没有 `TouchArea`，与接线之前**外观和行为都逐字节相同**），不做一个"点了没反应"的假入口。
-//
-// ⚠ 未接线的另一半（**引擎侧**，不是本文件的问题，登记在交付报告里）：引擎今天
-// **不消费**主总线的 `volume_db` / `pan` —— `crates/yeban-engine/src/rt.rs:752` 的声相表
-// 明确 `if *id == master … continue`，母线也没有自己的增益级。因此主控推子的写入面是
-// "模型 ＋ 视图态 + 撤销栈"闭环，**听觉效果未接线**。
 
 /// 推子面的**像素行程**（逻辑像素）。
 ///
@@ -46819,8 +46806,83 @@ mod tests {
     use super::demo_cover_image;
     use super::reset_demo_cover_decode_count_for_test;
     use super::resolve_demo_cover_states;
+    use super::track_audibility_warning;
     use std::cell::RefCell;
     use std::rc::Rc;
+
+    /// ⭐ T-FIX-2005454：主控 Solo 不得让全工程静音，也不得触发“其它轨正在 Solo”警告。
+    ///
+    /// 同一工程同时喂给引擎快照与警告函数：引擎必须仍给出非零轨增益，警告必须
+    /// 为 `None`。这正是审计 T-AUDIT-009 的 F-01/F-02：警告层已排除主控，引擎层
+    /// 曾经把主控算进 `any_solo`，两边分裂。
+    #[test]
+    fn master_solo_keeps_tracks_audible_and_emits_no_solo_warning() {
+        use yeban_engine::snapshot::EngineSnapshot;
+        use yeban_model::EntityId;
+        use yeban_model::project::{RoutingEdge, RoutingGraph, RoutingKind, TrackKind, TrackV3};
+
+        let master = EntityId::new();
+        let track = EntityId::new();
+        let edge = EntityId::new();
+        let mut routing = RoutingGraph {
+            nodes: vec![track, master],
+            ..RoutingGraph::default()
+        };
+        routing.edges.insert(
+            edge,
+            RoutingEdge {
+                id: edge,
+                source_node: track,
+                destination_node: master,
+                kind: RoutingKind::TrackToBus,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        let mut project = yeban_model::YebanProjectV1 {
+            master_bus_track_id: master,
+            routing_graph: routing,
+            ..yeban_model::YebanProjectV1::default()
+        };
+        project.tracks.insert(
+            track,
+            TrackV3 {
+                id: track,
+                volume_db: -6.0,
+                ..TrackV3::default()
+            },
+        );
+        project.tracks.insert(
+            master,
+            TrackV3 {
+                id: master,
+                kind: TrackKind::Master,
+                solo: true,
+                ..TrackV3::default()
+            },
+        );
+
+        assert!(
+            !project.any_solo_excluding_master(),
+            "主控 Solo 不得被计成 any_solo"
+        );
+        let snapshot = EngineSnapshot::from_project(&project, 1).expect("投影成功");
+        let gain = snapshot
+            .schedule(&track)
+            .expect("普通轨必须有调度表")
+            .track_gain();
+        let expected = yeban_engine::synth::track_gain(-6.0);
+        assert!(
+            (gain - expected).abs() < 1e-6,
+            "主控 Solo 时普通轨增益应为 {expected}，实得 {gain}"
+        );
+        assert_eq!(
+            track_audibility_warning(&project, track),
+            None,
+            "主控 Solo 不得让普通轨触发“其它轨道正在 Solo”警告"
+        );
+    }
 
     /// ⭐ T-FIX-510 判据②：同一封面（同 mtime）在多次分类切换里只解码一次；
     /// 文件被改写（mtime 变）才重新解码。
@@ -52748,10 +52810,7 @@ fn track_audibility_warning(
     track_id: yeban_model::EntityId,
 ) -> Option<&'static str> {
     let track = project.tracks.get(&track_id)?;
-    let any_solo = project
-        .tracks
-        .values()
-        .any(|t| t.id != project.master_bus_track_id && t.solo);
+    let any_solo = project.any_solo_excluding_master();
     if any_solo && !track.solo && !track.solo_safe {
         return Some("其它轨道正在 Solo，当前轨已静音");
     }
@@ -52881,10 +52940,7 @@ fn resolve_and_prepare_audition_target(
                 }
             }
         } else {
-            let any_solo = project
-                .tracks
-                .values()
-                .any(|t| t.id != project.master_bus_track_id && t.solo);
+            let any_solo = project.any_solo_excluding_master();
             let existing_midi = project
                 .tracks
                 .values()
@@ -52967,10 +53023,7 @@ fn resolve_and_prepare_audition_target(
 
     publish_project_for_audition(port, engine);
 
-    let any_solo = project
-        .tracks
-        .values()
-        .any(|t| t.id != project.master_bus_track_id && t.solo);
+    let any_solo = project.any_solo_excluding_master();
     let track = crate::bridge::display_track(&project, selected_track_id(ui).as_deref())
         .or_else(|| {
             project

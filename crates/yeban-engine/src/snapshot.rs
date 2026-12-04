@@ -378,7 +378,7 @@ impl TrackParams {
 ///
 /// ## 为什么不是逐块重算
 ///
-/// `track_is_audible` 需要 `any_solo`（扫全部轨道），`pan` 需要 `cos`/`sin`
+/// `track_is_audible` 需要 `any_solo`（扫全部非 master 轨），`pan` 需要 `cos`/`sin`
 /// ⇒ 两者都属**构造期**（[MUST-GATE-001] / [ADR-0001 D32]）。实时侧只读这三个
 /// `f32` 并做乘法；`is_identity()` 为真时**一个样本都不碰**。
 ///
@@ -479,9 +479,11 @@ impl Default for BusOutputStage {
 }
 
 /// 全工程 `any_solo`（**构造期**一次）：与 [`project_schedules`] 和离线
-/// `render_core.rs` 的扫描**同一条**（扫**全部**轨道，含 master）。
-fn any_solo_in(tracks: &BTreeMap<EntityId, TrackParams>) -> bool {
-    tracks.values().any(TrackParams::is_soloed)
+/// `render_core.rs` 的扫描**同一条**（扫**全部非 master**轨；主控 solo 按 Logic 口径忽略）。
+fn any_solo_in(tracks: &BTreeMap<EntityId, TrackParams>, master: EntityId) -> bool {
+    tracks
+        .iter()
+        .any(|(id, params)| *id != master && params.is_soloed())
 }
 
 /// 主总线输出级声相（**构造期**；缺 master ⇒ 恒等）。
@@ -501,10 +503,11 @@ fn master_pan_of(
 /// 其余槽位恒等 ⇒ 实时侧走 `copy_from_slice` 快路，逐位不变。
 fn bus_output_stages(
     tracks: &BTreeMap<EntityId, TrackParams>,
+    master: EntityId,
     routing: &RoutingPlan,
     law: PanLaw,
 ) -> Vec<BusOutputStage> {
-    let any_solo = any_solo_in(tracks);
+    let any_solo = any_solo_in(tracks, master);
     routing
         .slots()
         .iter()
@@ -919,7 +922,7 @@ pub struct EngineSnapshot {
     /// `slots()` **逐下标平行**；非总线节点（没有入边）恒为
     /// [`BusOutputStage::identity`]。
     ///
-    /// 为什么进快照：`mute`/`solo`/`solo_safe` 的 0/1 门需要扫全部轨道的
+    /// 为什么进快照：`mute`/`solo`/`solo_safe` 的 0/1 门需要扫全部非 master 轨的
     /// `any_solo`，`pan` 需要 `cos`/`sin` ⇒ 都只能在**构造期**算（[MUST-GATE-001]）。
     /// 实时侧每量子每条总线只多一次 `is_identity` 判定；恒等时零样本操作。
     bus_outputs: Vec<BusOutputStage>,
@@ -1293,12 +1296,12 @@ impl EngineSnapshot {
             }
         });
         // ⭐ `#299`：主总线声相与每条总线节点的输出级 —— 都只在**构造期**算
-        //（`cos`/`sin` 属超越函数类；`any_solo` 要扫全部轨道）。
+        //（`cos`/`sin` 属超越函数类；`any_solo` 扫全部非 master 轨）。
         // 低层构造默认律；生产路径由 `from_project` 随后的 `with_pan_law` 按
         // `audio_config.pan_law` 重算。
         let pan_law = PanLaw::default();
         let (master_pan_left, master_pan_right) = master_pan_of(&tracks, master, pan_law);
-        let bus_outputs = bus_output_stages(&tracks, &routing_plan, pan_law);
+        let bus_outputs = bus_output_stages(&tracks, master, &routing_plan, pan_law);
         Ok(Self {
             revision,
             sample_rate,
@@ -1508,7 +1511,7 @@ impl EngineSnapshot {
         let (master_pan_left, master_pan_right) = master_pan_of(&self.tracks, self.master, law);
         self.master_pan_left = master_pan_left;
         self.master_pan_right = master_pan_right;
-        let bus_outputs = bus_output_stages(&self.tracks, &self.routing, law);
+        let bus_outputs = bus_output_stages(&self.tracks, self.master, &self.routing, law);
         self.bus_outputs = bus_outputs;
         self
     }
@@ -2213,7 +2216,7 @@ fn project_schedules(
     #[allow(clippy::cast_precision_loss)]
     let sample_rate_f32 = sample_rate as f32;
     let timebase = crate::synth::TickTimebase::new(tempo, sample_rate);
-    let any_solo = project.tracks.values().any(|track| track.solo);
+    let any_solo = project.any_solo_excluding_master();
     let mut schedules: BTreeMap<EntityId, NoteSchedule> = BTreeMap::new();
     let mut dropped = 0u64;
 

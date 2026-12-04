@@ -350,7 +350,7 @@ impl AudioSource for PeakTap {
 /// （`snapshot::project_schedules`）与声部槽（`SynthEngine::set_track_gain_scales`）
 /// 共用的**唯一**实现（⛔ 不是"这里再写一遍再对齐"）。
 ///
-/// ⚠ `any_solo` 与引擎**同口径**：扫**全部**轨道（含主总线那一份），见
+/// ⚠ `any_solo` 与引擎**同口径**：扫**全部非主总线**轨（主控 solo 按 Logic 口径忽略），见
 /// `crates/yeban-engine/src/snapshot.rs:907`。
 ///
 /// ⚠ 找不到该轨（正常不会发生：`renderable` 已按 `project.tracks` 过滤）⇒ `0.0`
@@ -988,7 +988,7 @@ fn render_project_f32_with_plans_under_impl(
     //
     // 没有总线 / 中性总线 / `master.pan == 0` 的工程：输出级是恒等 ⇒
     // `render_node` 的最后一级一个样本都不碰 ⇒ 默认路径逐位不变。
-    let any_solo = project.tracks.values().any(|track| track.solo);
+    let any_solo = project.any_solo_excluding_master();
     let pan_law = PanLaw::from_model(project.audio_config.pan_law);
     // ⭐ B2：总线的声相自动化与源轨共用**同一份**扫描器（`pan_automations`），
     // 但落点不同 —— 总线在输出级（整条通道），源轨在源输出之后。这里先建全表，
@@ -1271,10 +1271,10 @@ fn render_project_f32_with_plans_under_impl(
     let mut sfz_fallback_sine: Vec<(String, String)> = Vec::new();
     let mut source_label: String = if let Some((instrument, sfz_path)) = sfz.as_ref() {
         let mut labels: Vec<String> = Vec::new();
-        // ⭐ **轨增益门**（推子 × 静音/独奏）：`any_solo` 与引擎同口径（含主总线那一份）。
+        // ⭐ **轨增益门**（推子 × 静音/独奏）：`any_solo` 与引擎同口径（扫全部非主总线轨；主控 solo 忽略）。
         // ⚠ 这段必须在这里算：SFZ 分支**不建引擎快照**（见上面的 `snapshot` 判据），
         // 因此拿不到 `NoteSchedule::track_gain`；改调**同一个** `track_gain_scale` 就不会分叉。
-        let any_solo = project.tracks.values().any(|track| track.solo);
+        let any_solo = project.any_solo_excluding_master();
         // ⭐ **region 级样本表：全工程只建一次**（任务 `#310`）。
         //    逐轨各建一次会把每个采样解码 N 遍（79 轨 × 212 个鼓采样 ⇒ OOM，
         //    实测 `exit=137`）；共享 `Arc` 之后 PCM 全进程一份。
@@ -1447,7 +1447,7 @@ fn render_project_f32_with_plans_under_impl(
         // ⭐ **轨增益门**（推子 × 静音/独奏）：与 SFZ 分支**同一个** [`track_gain_of`]
         // （⇒ 同一个 `track_gain_scale`）。⚠ 这段必须在这里算：最小音源同样是**整体替换**
         // 引擎音源的旁路（见上面 `snapshot` 判据），拿不到投影期已乘好的那一份。
-        let any_solo = project.tracks.values().any(|track| track.solo);
+        let any_solo = project.any_solo_excluding_master();
         for track_id in sourced.clone() {
             // ⭐ `#296`：与 SFZ 分支同一条 —— 总线轨的推子改由输出级乘。
             let track_gain = if bus_nodes.contains(&track_id) {
@@ -2243,7 +2243,7 @@ mod tests {
             (0.0, false, true),
         ] {
             let (project, lead) = fixture(volume_db, mute, solo_elsewhere);
-            let any_solo = project.tracks.values().any(|track| track.solo);
+            let any_solo = project.any_solo_excluding_master();
             let ours = track_gain_of(&project, lead, any_solo);
             let snapshot = EngineSnapshot::from_project(&project, 1).expect("夹具工程必须成快照");
             let theirs = snapshot
@@ -2310,7 +2310,7 @@ mod tests {
             (0.0, false, true),
         ] {
             let (project, lead) = fixture(volume_db, mute, solo_elsewhere);
-            let any_solo = project.tracks.values().any(|track| track.solo);
+            let any_solo = project.any_solo_excluding_master();
             let ours = NoteToneSource::from_track(&project, lead, 48_000)
                 .with_track_gain(track_gain_of(&project, lead, any_solo))
                 .track_gain();

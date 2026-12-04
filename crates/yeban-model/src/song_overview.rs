@@ -170,7 +170,7 @@ fn ticks_to_beats(tick: u64) -> f32 {
 
 /// 工程的全部音符事件（可闻轨、已触发、循环展开、连击拆分、裁到摆放末端）。
 fn project_notes(project: &YebanProjectV1) -> Vec<NoteEvent> {
-    let any_solo = project.tracks.values().any(|track| track.solo);
+    let any_solo = project.any_solo_excluding_master();
     // 轨道编号 = 显示顺序下标（`display_track_ids` 已排除主总线）。
     let track_index: std::collections::BTreeMap<crate::ids::EntityId, u32> = project
         .display_track_ids()

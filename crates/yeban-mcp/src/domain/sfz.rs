@@ -4096,7 +4096,7 @@ pub fn collect_notes(
 ) -> (Vec<SfzNote>, u64) {
     let mut notes: Vec<SfzNote> = Vec::new();
     let mut silenced = 0u64;
-    let any_solo = project.tracks.values().any(|track| track.solo);
+    let any_solo = project.any_solo_excluding_master();
     // `#339`：排程的 tick → 帧换算读工程的速度点（空表 = 恒定 BPM，逐位不变）。
     let tempo = project.tempo();
     for track in project.tracks.values() {

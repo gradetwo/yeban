@@ -20,7 +20,7 @@
 //! | 该轨道的通道号 | 按该轨在**携带 MIDI 的工程轨序**（`tracks` 身份升序，排除主总线；纯音频/空轨不占号）中的固定槽位取 `slot % 16`；不导出的 MIDI 轨保留槽位，后面的轨道不前移（T-FIX-2002214） |
 //! | 主总线轨道（`master_bus_track_id`） | **不导出**（它是声学出口，不是内容轨；与 `bridge` 的投影口径一致） |
 //! | 一条音符都没有的轨道 | **不导出**（不产生空 `MTrk`），也不占 MIDI 通道槽位 |
-//! | 轨级静音 / 独奏（`TrackV3::mute` / `TrackV3::solo` / `TrackV3::solo_safe`） | ⭐ T-FIX-506：**可闻门** `!mute && (!any_solo \|\| solo \|\| solo_safe)`，其中 `any_solo` = 任一轨道 `solo == true`（全工程扫，含主总线，与引擎的扫描口径一致）；**不可闻的轨道整条不导出**（不产生 `MTrk`），但保留工程轨序里的通道槽位（T-FIX-2002214，mute 前移问题由此修复）—— 与引擎 `track_is_audible`（yeban-engine 的 `synth.rs`，`track_gain_scale` 的单一来源）同口径；静音在工程里是可听语义的一部分，与摆放级 `muted` 同款裁决（`mute` 优先于 `solo`；`solo_safe` 的轨道不被其它轨的 `solo` 静音） |
+//! | 轨级静音 / 独奏（`TrackV3::mute` / `TrackV3::solo` / `TrackV3::solo_safe`） | ⭐ T-FIX-506：**可闻门** `!mute && (!any_solo \|\| solo \|\| solo_safe)`，其中 `any_solo` = 任一轨道 `solo == true`（全工程扫**非主总线**轨，与引擎的扫描口径一致；主控 solo 按 Logic 口径忽略）；**不可闻的轨道整条不导出**（不产生 `MTrk`），但保留工程轨序里的通道槽位（T-FIX-2002214，mute 前移问题由此修复）—— 与引擎 `track_is_audible`（yeban-engine 的 `synth.rs`，`track_gain_scale` 的单一来源）同口径；静音在工程里是可听语义的一部分，与摆放级 `muted` 同款裁决（`mute` 优先于 `solo`；`solo_safe` 的轨道不被其它轨的 `solo` 静音） |
 //! | 音频片段（`ClipContent::Audio`） | **不导出**（音频→MIDI 不在本切片；见 notes 的未实现项） |
 //!
 //! ### 音符 → 事件
@@ -704,7 +704,7 @@ fn read_disabled_cc_point_count(track: &TrackV3) -> usize {
 pub fn control_change_skips(
     project: &YebanProjectV1,
 ) -> Result<ControlChangeSkipSummary, MidiExportError> {
-    let any_solo = project.tracks.values().any(|track| track.solo);
+    let any_solo = project.any_solo_excluding_master();
     let mut summary = ControlChangeSkipSummary::default();
     for track in project.tracks.values() {
         if track.id == project.master_bus_track_id {
@@ -832,9 +832,9 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
     let ppq = smf_ppq()?;
     let tempos = tempo_map(project)?;
 
-    // ⭐ T-FIX-506：`any_solo` 按引擎的扫描口径取全工程（含主总线，见
+    // ⭐ T-FIX-506：`any_solo` 按引擎的扫描口径取全工程（扫**非主总线**轨；主控 solo 按 Logic 口径忽略，见
     // yeban-engine `snapshot.rs` 的 `any_solo_in` 与 `project_schedules`）。
-    let any_solo = project.tracks.values().any(|track| track.solo);
+    let any_solo = project.any_solo_excluding_master();
 
     let mut tracks: Vec<MidiExportTrack> = Vec::new();
     let mut drum_channel_overrides = 0usize;

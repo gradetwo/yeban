@@ -2256,7 +2256,7 @@ impl SynthEngine {
     ///
     /// 语义与 [`Self::arm_from_snapshot`] **逐条对齐**：同一条 `begin_snapshot` 路径、
     /// 同一个 `align_cursors`、同一份 [`Self::set_track_gain_scales`] 的 solo/mute 口径
-    /// （`any_solo` 仍按**整份快照**判定）。`track` 不在快照的 `tracks()` 里、或它就是
+    /// （`any_solo` 仍按**整份快照的非主总线轨**判定；主控 solo 按 Logic 口径忽略）。`track` 不在快照的 `tracks()` 里、或它就是
     /// master 母线时，什么都不武装（`render_track` 照旧输出静音 —— 与全量武装时
     /// 该轨拿不到槽位的语义相同）。
     ///
@@ -2301,7 +2301,10 @@ impl SynthEngine {
     /// `set_params` 的 `tan`/`exp` **同一类** ⇒ ⛔ 不进逐样本路径。
     /// ⚠ 未占用的槽显式归 `0.0` ⇒ ⭐ 槽释放/重用时⛔ 不留残值。
     pub fn set_track_gain_scales(&mut self, snapshot: &EngineSnapshot) {
-        let any_solo = snapshot.tracks().values().any(|params| params.is_soloed());
+        let any_solo = snapshot
+            .tracks()
+            .iter()
+            .any(|(id, params)| *id != snapshot.master() && params.is_soloed());
         for slot in &mut self.slots {
             slot.gain_scale = if slot.assigned {
                 snapshot.tracks().get(&slot.id).map_or(0.0, |params| {
@@ -2324,7 +2327,10 @@ impl SynthEngine {
     /// 语义在组求和之后还要再走一遍轨级链，⛔ 不在这里重复施加音量，
     /// 本门只承载调度表音符增益的同源折算，与轨槽口径一致）。
     pub fn set_group_gain_scales(&mut self, snapshot: &EngineSnapshot) {
-        let any_solo = snapshot.tracks().values().any(|params| params.is_soloed());
+        let any_solo = snapshot
+            .tracks()
+            .iter()
+            .any(|(id, params)| *id != snapshot.master() && params.is_soloed());
         for slot in &mut self.group_slots {
             slot.gain_scale = if slot.assigned {
                 snapshot.tracks().get(&slot.id).map_or(0.0, |params| {

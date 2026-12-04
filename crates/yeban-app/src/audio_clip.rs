@@ -422,7 +422,7 @@ pub(crate) fn resolve_track_clips(
     // 非空与引擎 TickTimebase 同源；投影一次供 span/fade/循环/comp 四处复用。
     let tempo = project.tempo();
     // solo 语义与 MCP 的 `build_source` 同式（只作用于源轨）。
-    let any_solo = project.tracks.values().any(|candidate| candidate.solo);
+    let any_solo = project.any_solo_excluding_master();
     let audible = !track.mute && (!any_solo || track.solo || track.solo_safe);
     let track_volume_db = if static_volume_suppressed {
         0.0
