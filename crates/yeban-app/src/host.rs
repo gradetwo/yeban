@@ -37118,6 +37118,22 @@ fn note_channel_of(
         .map(|note| note.channel)
 }
 
+/// 当前界面**实际注入**的音符身份（`note-ulids`）—— 选中标志必须与它同索引集。
+///
+/// ⭐ T-FIX-2005353：`apply_view` 会在"无片段作用域但有选中轨"时只注入选中轨的
+/// 音符，而点击/框选路径若另算 `visible_notes_scoped(..., None)`，两套索引集
+/// （选中轨 ∩ 窗口 vs 全工程 ∩ 窗口）不一定逐项相同。此时状态栏按
+/// `selected-ulids` 已显示选中，`note-selected` 却指向另一颗/长度不对 ⇒ 2px
+/// 边框与 UIA `SelectionItemPattern.IsSelected` 同时消失，直到下一次重投影。
+/// 选中标志只认**正在画的这批**，⛔ 不再从第二套可见集重算。
+fn drawn_note_ulids(ui: &MainWindow) -> Vec<String> {
+    use slint::Model as _;
+    ui.get_note_ulids()
+        .iter()
+        .map(|id| id.to_string())
+        .collect()
+}
+
 fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Option<Rc<UndoPort>>) {
     // 选区的事实源是界面属性 `selected-ulids`（`apply_view` 由它重算标志）⇒ 重装派发器时
     // 从它把内存镜像播种回来，免得"重新接线"把已有选区丢成空集。
@@ -37247,10 +37263,12 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
             }
             // ⭐ 与**注入面**同源：卷帘只画 `note-ulids` 里的音符（选中轨 / 选中片段作用域），
             // 命中落在这批之外 ⇒ 丢弃。否则多轨工程里会"选中一个屏幕上不存在音符"。
+            // 这一批同时是 `note-selected` 的索引集（T-FIX-2005353）：点击路径⛔ 不另算
+            // 一套可见集，否则选中标志与界面数组错位，边框/UIA 选中态会消失到下次重投影。
+            let drawn = drawn_note_ulids(&ui);
             if let Some(index) = hit {
                 let hit_id = view.notes[index].id.clone();
-                let drawn = ui.get_note_ulids();
-                let visible_hit = drawn.iter().any(|id| id.as_str() == hit_id);
+                let visible_hit = drawn.iter().any(|id| id == &hit_id);
                 if !visible_hit {
                     hit = None;
                 }
@@ -37280,11 +37298,9 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                 // 把选中 id 写回界面属性 —— `apply_view` 由它重算标志, 保证重注入后仍对齐。
                 let ids: Vec<slint::SharedString> =
                     sel.iter().map(|id| id.as_str().into()).collect();
-                let visible = view.visible_notes_scoped(scroll, width, scope, None);
-                let flags = crate::input::flags_for_ids(
-                    &sel.iter().cloned().collect::<Vec<_>>(),
-                    &visible.ulids,
-                );
+                // ⭐ T-FIX-2005353：按**实际注入**的 `note-ulids` 算标志，不另算可见集。
+                let selected: Vec<String> = sel.iter().cloned().collect();
+                let flags = crate::input::flags_for_ids(&selected, &drawn);
                 (count, ids, flags)
             };
             ui.set_selected_note_count(selected_count);
@@ -37621,6 +37637,9 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                 scope,
                 roll_base_pitch(&ui),
             );
+            // ⭐ T-FIX-2005353：框选与单击共用同一条索引纪律 —— 标志只按界面
+            // 正在画的 `note-ulids` 算，⛔ 不再另算全工程可见集。
+            let drawn = drawn_note_ulids(&ui);
             let (count, ids, flags) = {
                 let mut sel = selection.borrow_mut();
                 if !additive {
@@ -37632,11 +37651,8 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                 let count = i32::try_from(sel.len()).unwrap_or(i32::MAX);
                 let ids: Vec<slint::SharedString> =
                     sel.iter().map(|id| id.as_str().into()).collect();
-                let visible = view.visible_notes_scoped(scroll, width, scope, None);
-                let flags = crate::input::flags_for_ids(
-                    &sel.iter().cloned().collect::<Vec<_>>(),
-                    &visible.ulids,
-                );
+                let selected: Vec<String> = sel.iter().cloned().collect();
+                let flags = crate::input::flags_for_ids(&selected, &drawn);
                 (count, ids, flags)
             };
             ui.set_selected_note_count(count);
