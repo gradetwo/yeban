@@ -102,6 +102,16 @@ use yeban_model::{EntityId, PPQ, YebanProjectV1};
 /// - **demo Solo 修复**：`project.filled.json`：`203fbb6c…` → `bad512a0…`；原因 =
 ///   `filled_project()` 的 Bass 去掉 `solo_safe: true`，这是既有键的取值变化，
 ///   ⛔ 不新增键面，不是 MODEL-ISO-001 违规。
+///
+/// ⚠ 2026-12-04 重钉（T-FIX-2005463，棘轮方向 B′ 夹具落盘）：
+/// - `project.filled.json`：`e1aaa446…` → `49ffa926…`；原因 =
+///   `samples::filled_project()` 的 "Kick" 音频 clip 改填非恒等弹性参数
+///   （stretch_ratio 1.0 → 1.25、pitch_shift_cents 0.0 → 200.0），
+///   使两键真实落盘，棘轮方向 B′ 不再空转。
+///   键路径集合 233 → 235 条、摘要随之换钉：新增的恰为这两条已声明路径，
+///   无新键面，不是 MODEL-ISO-001 违规（两字段带 serde default，旧工程照读；
+///   顶层键 23 项一位没动，`project.default.json` 一位没动）。
+/// - 容器 ZIP：长度 5784 → 5831、摘要随之换钉；history.dag 一位没动。
 const FROZEN_PROJECT_JSON_SHA256: [(&str, &str); 2] = [
     (
         "project.default.json",
@@ -109,7 +119,7 @@ const FROZEN_PROJECT_JSON_SHA256: [(&str, &str); 2] = [
     ),
     (
         "project.filled.json",
-        "e1aaa4461aaa92f43d25833af7adc66e10983c80e6f711c3499c162e98dcbbb0",
+        "49ffa9265b5c1602c5187db4d80b458079ed1871eaf30273828eebc1fd3ccb66",
     ),
 ];
 
@@ -142,10 +152,10 @@ const FROZEN_PROJECT_TOP_LEVEL_KEYS: [&str; 23] = [
 
 /// 工程 JSON 的**递归键路径集合**（`a.b.*` 形式，已排序）的 SHA-256。
 const FROZEN_PROJECT_KEY_PATH_SHA256: &str =
-    "e3590f623f427fa7c92b841dc2960c975d2d9a293f03046190af7619a86dc2f8";
+    "a54071f460e6325e7db3b1b690b38c8c52dd0bcddac511c3613930f8366ed6e4";
 
 /// 上面那个集合的元素个数（防止"哈希对了但集合空了"这类退化）。
-const FROZEN_PROJECT_KEY_PATH_COUNT: usize = 233;
+const FROZEN_PROJECT_KEY_PATH_COUNT: usize = 235;
 
 /// 本机配置 JSON 的键集合（冻结：加字段即红）。
 const FROZEN_LOCAL_CONFIG_KEYS: [&str; 4] = [
@@ -2337,8 +2347,9 @@ fn session_writers_do_not_rewrite_the_payload_they_are_given() {
 fn history_dag_and_container_zip_bytes_are_frozen() {
     const DAG_SHA256: &str = "8881cbd8aa5e491e8816abea073a37385c67891459278f05b1beb7bfa8448616";
     const DAG_LEN: usize = 970;
-    const ZIP_SHA256: &str = "6c4fdee2c57745f17f91c6384d96cb8db85172638e568e4acb6c27f9b77b5b93";
-    const ZIP_LEN: usize = 5784;
+    // ⚠ 2026-12-04 重钉（T-FIX-2005463）：filled_project 多了两键落盘，ZIP 随之变长；DAG 不变。
+    const ZIP_SHA256: &str = "41770bcee2db76ce48d23bcc4bd69d6842d8b126187cb132341bd1ad1738fd66";
+    const ZIP_LEN: usize = 5831;
 
     let id1 = EntityId::from_str("01J8ZQ00000000000000000001").expect("id1");
     let id2 = EntityId::from_str("01J8ZQ00000000000000000002").expect("id2");

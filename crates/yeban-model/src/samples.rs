@@ -310,8 +310,14 @@ pub fn filled_project() -> YebanProjectV1 {
         content: ClipContent::Audio {
             asset: asset_hash.clone(),
             gain_db: -1.5,
-            stretch_ratio: 1.0,
-            pitch_shift_cents: 0.0,
+            // ⚠ 刻意填非恒等值（1.25× 变速、+200 音分移调；均在值域内）：
+            // `stretch_ratio` / `pitch_shift_cents` 在恒等值时 `skip_serializing_if`
+            // 不落盘；若夹具里两键一次都不出现，schema_ratchet 方向 B′
+            //（`reader_required_paths_are_frozen_debt_in_the_contract`）就无法判决
+            // 这两条契约属性而报盲区红。另一处 Audio 夹具（demo_project 的 "909 鼓组"）
+            // 保持恒等值，覆盖旧工程逐字节不变的情形。
+            stretch_ratio: 1.25,
+            pitch_shift_cents: 200.0,
         },
     };
 
