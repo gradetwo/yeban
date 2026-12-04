@@ -156,11 +156,11 @@ desfazer/refazer apenas se movem ao longo dessa cadeia de commits.
 
 \begin{itemize}
   \item \textbf{Desfazer}: Cmd/Ctrl+Z; \textbf{Refazer}: Cmd/Ctrl+Shift+Z.
-  \item \textbf{Time Machine (Árvore de desfazer)}: Editar $\to$ Time Machine (Árvore de desfazer)...; Cmd/Ctrl+Shift+H também a abre.
+  \item \textbf{Máquina do tempo do arranjo (Undo Tree)}: Editar $\to$ Máquina do tempo do arranjo (Undo Tree)...; Cmd/Ctrl+Shift+H também a abre.
 \end{itemize}
 
-A Time Machine desenha toda a cadeia de commits como um grafo: clique em qualquer nó de
-versão para retornar o projeto àquele estado. Se houver versões mais antigas demais para
+A Time Machine desenha apenas a cadeia de primeiros pais da ramificação atual (um histórico linear de desfazer), no máximo 6 nós: clique em qualquer nó de
+versão desenhado para retornar o projeto àquele estado; versões em ramificações anônimas não são desenhadas. Se houver versões mais antigas demais para
 caber, o painel informa quantas não foram desenhadas em vez de fingir que todas aparecem. A
 DAG de histórico é salva com o projeto, então continua lá na próxima vez que você o abrir.
 

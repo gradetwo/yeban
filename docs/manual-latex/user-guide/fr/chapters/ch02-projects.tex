@@ -62,7 +62,7 @@ projet — vous obtenez la nouvelle version ou la précédente.
   \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
   \draw[->] (b) -- (e); \draw[->] (e) -- (b);
 \end{tikzpicture}
-\caption{Cycle de vie du projet: nouveau/du modèle $\to$ Modifier $\to$ Enregistrer $\to$ rouvrir; vous pouvez revenir à une version plus ancienne à tout moment}
+\caption{Cycle de vie du projet: nouveau/du modèle $\to$ Édition $\to$ Enregistrer $\to$ rouvrir; vous pouvez revenir à une version plus ancienne à tout moment}
 \label{fig:ch02-lifecycle}
 \end{figure}
 
@@ -154,11 +154,11 @@ Redéplacez simplement la chaîne de commit.
 
 \begin{itemize}
   \item \textbf{Annuler}: Cmd/Ctrl+Z; \textbf{Refaire}Cmd/Ctrl+Shift+Z.
-  \item \textbf{Machine à remonter le temps (Arbre d'arrêt)}: Modifier $\to$ Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H l'ouvre également.
+  \item \textbf{Machine à remonter le temps des versions (Undo Tree)}: Édition $\to$ Machine à remonter le temps des versions (Undo Tree)…; Cmd/Ctrl+Shift+H l'ouvre également.
 \end{itemize}
 
-Le Time Machine dessine l'ensemble de la chaîne de commit comme un graphique: cliquez sur n'importe quel nœud de version à
-rendre le projet à cet état. S'il y a trop de versions anciennes à adapter, la
+Le Time Machine ne dessine que la chaîne des premiers parents de la branche courante (un historique linéaire d'annulation), 6 nœuds au maximum: cliquez sur n'importe quel nœud de version dessiné pour
+rendre le projet à cet état; les versions des branches anonymes ne sont pas dessinées. S'il y a trop de versions anciennes à adapter, la
 les rapports des panels combien n'ont pas été dessinés plutôt que de faire semblant de tous sont montrés. Les
 historique DAG est sauvé avec le projet, donc il est toujours là la prochaine fois que vous l'ouvrez.
 

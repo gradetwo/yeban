@@ -163,11 +163,11 @@ commit, y deshacer/rehacer solo se mueve por esa cadena de commits.
 
 \begin{itemize}
   \item \textbf{Deshacer}: Cmd/Ctrl+Z; \textbf{Rehacer}: Cmd/Ctrl+Mayús+Z.
-  \item \textbf{Time Machine (árbol de deshacer)}: Editar $\to$ Time Machine (árbol de deshacer)...; Cmd/Ctrl+Mayús+H también la abre.
+  \item \textbf{Máquina del tiempo de versiones (árbol de deshacer)}: Editar $\to$ Máquina del tiempo de versiones (árbol de deshacer)...; Cmd/Ctrl+Mayús+H también la abre.
 \end{itemize}
 
-La Time Machine dibuja toda la cadena de commits como un grafo: haz clic en
-cualquier nodo de versión para devolver el proyecto a ese estado. Si hay demasiadas
+La Time Machine dibuja solo la cadena de primeros padres de la rama actual (un historial lineal de deshacer), como máximo 6 nodos: haz clic en
+cualquier nodo de versión dibujado para devolver el proyecto a ese estado; las versiones de ramas anónimas no se dibujan. Si hay demasiadas
 versiones antiguas para caber, el panel informa de cuántas no se dibujaron en lugar
 de fingir que se muestran todas. El DAG de historial se guarda con el proyecto, así
 que sigue ahí la próxima vez que lo abras.

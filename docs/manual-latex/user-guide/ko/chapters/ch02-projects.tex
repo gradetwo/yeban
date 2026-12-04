@@ -153,11 +153,11 @@ Yeban에는 별도의 “버전 기록” 기능이 없습니다. 모든 편집�
 
 \begin{itemize}
   \item \textbf{실행 취소}: Cmd/Ctrl+Z, \textbf{다시 실행}: Cmd/Ctrl+Shift+Z.
-  \item \textbf{Time Machine(Undo Tree)}: Edit $\to$ Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H로도 열립니다.
+  \item \textbf{편곡 버전 타임머신 (Undo Tree)}: 편집 $\to$ 편곡 버전 타임머신 (Undo Tree)...; Cmd/Ctrl+Shift+H로도 열립니다.
 \end{itemize}
 
-Time Machine은 전체 커밋 체인을 그래프로 그립니다. 아무 버전 노드나 클릭하면
-프로젝트가 그 상태로 돌아갑니다. 오래된 버전이 너무 많아 다 그릴 수 없으면 패널은
+Time Machine은 현재 브랜치의 first-parent 체인(선형 실행 취소 기록)만 그리며, 최대 6개 노드입니다. 그려진 버전 노드를 클릭하면
+프로젝트가 그 상태로 돌아갑니다. 익명 브랜치의 버전은 그려지지 않습니다. 오래된 버전이 너무 많아 다 그릴 수 없으면 패널은
 모두 보인 척하지 않고 그리지 못한 개수를 알려 줍니다. 기록 DAG는 프로젝트와 함께
 저장되므로 다음에 열어도 그대로 있습니다.
 

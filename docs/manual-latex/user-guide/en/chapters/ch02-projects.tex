@@ -154,10 +154,10 @@ redo merely move along that commit chain.
 
 \begin{itemize}
   \item \textbf{Undo}: Cmd/Ctrl+Z; \textbf{Redo}: Cmd/Ctrl+Shift+Z.
-  \item \textbf{Time Machine (Undo Tree)}: Edit $\to$ Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H also opens it.
+  \item \textbf{Arrangement Time Machine (Undo Tree)}: Edit $\to$ Arrangement Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H also opens it.
 \end{itemize}
 
-The Time Machine draws the whole commit chain as a graph: click any version node to
+The Time Machine draws only the first-parent chain of the current branch (a linear undo history), at most 6 nodes: click any drawn version node to
 return the project to that state. If there are too many older versions to fit, the
 panel reports how many were not drawn rather than pretending all are shown. The
 history DAG is saved with the project, so it is still there next time you open it.

@@ -155,11 +155,11 @@ Wiederholen bewegen sich nur entlang dieser Commit-Kette.
 
 \begin{itemize}
   \item \textbf{Rückgängig}: Cmd/Strg+Z; \textbf{Wiederholen}: Cmd/Strg+Shift+Z.
-  \item \textbf{Zeitmaschine (Undo-Baum)}: Bearbeiten $\to$ Zeitmaschine (Undo-Baum)...; Cmd/Strg+Shift+H öffnet sie ebenfalls.
+  \item \textbf{Arrangement-Zeitmaschine (Undo-Tree)}: Bearbeiten $\to$ Arrangement-Zeitmaschine (Undo-Tree)...; Cmd/Strg+Shift+H öffnet sie ebenfalls.
 \end{itemize}
 
-Die Zeitmaschine zeichnet die gesamte Commit-Kette als Graphen: Klicken Sie auf einen Versionsknoten,
-um das Projekt in diesen Zustand zurückzuversetzen. Wenn zu viele ältere Versionen nicht passen,
+Die Zeitmaschine zeichnet nur die First-Parent-Kette des aktuellen Zweigs (eine lineare Undo-Historie), höchstens 6 Knoten: Klicken Sie auf einen gezeichneten Versionsknoten,
+um das Projekt in diesen Zustand zurückzuversetzen; Versionen auf anonymen Zweigen werden nicht gezeichnet. Wenn zu viele ältere Versionen nicht passen,
 meldet das Panel, wie viele nicht gezeichnet wurden, statt vorzutäuschen, alle seien sichtbar. Der
 History-DAG wird mit dem Projekt gespeichert und ist beim nächsten Öffnen weiterhin vorhanden.
 
