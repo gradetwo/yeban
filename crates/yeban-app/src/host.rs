@@ -39041,6 +39041,44 @@ fn region_card_multi_text(count: usize) -> (String, String) {
     )
 }
 
+/// 选中音频片段的弹性参数投影（T-FIX-2005297）。
+#[derive(Clone, Debug, PartialEq)]
+struct RegionAudioTransformView {
+    /// 是否是音频片段（MIDI / 找不到 ⇒ false，整块参数入口不出现）。
+    available: bool,
+    /// 拉伸比标签（`1.00×`）。
+    stretch_label: String,
+    /// 音高标签（`+0 音分`）。
+    pitch_label: String,
+}
+
+/// 投影选中片段的 `(stretch_ratio, pitch_shift_cents)`；非音频/失效 ⇒ 不可用。
+fn region_audio_transform_view(
+    project: &yeban_model::YebanProjectV1,
+    placement_ulid: &str,
+) -> RegionAudioTransformView {
+    let unavailable = RegionAudioTransformView {
+        available: false,
+        stretch_label: String::new(),
+        pitch_label: String::new(),
+    };
+    let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, placement_ulid)
+    else {
+        return unavailable;
+    };
+    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+        return unavailable;
+    };
+    let Some(transform) = entry.content.audio_transform() else {
+        return unavailable;
+    };
+    RegionAudioTransformView {
+        available: true,
+        stretch_label: format!("{:.2}×", transform.stretch_ratio),
+        pitch_label: format!("{:+.0} 音分", transform.pitch_shift_cents),
+    }
+}
+
 /// 片段淡值投影（T-FIX-2002201）：给检查器片段卡一个**显式 fade**读数，
 /// 并在有重叠但轨道上还没有任何显式 fade 时如实说“当前为硬叠加”。
 ///
@@ -39424,6 +39462,10 @@ fn fill_region_card(ui: &MainWindow, project: &yeban_model::YebanProjectV1, plac
     ui.set_region_loop_state_label(loop_view.state_label.into());
     ui.set_region_loop_start_label(loop_view.start_label.into());
     ui.set_region_loop_end_label(loop_view.end_label.into());
+    let transform_view = region_audio_transform_view(project, placement_ulid);
+    ui.set_audio_transform_available(transform_view.available);
+    ui.set_audio_stretch_label(transform_view.stretch_label.into());
+    ui.set_audio_pitch_label(transform_view.pitch_label.into());
 }
 
 /// 多选时把检查器「片段级」组如实写成「N 个片段」（T-FIX-2004311 判据 2）。
@@ -39442,6 +39484,9 @@ fn fill_region_card_multi(ui: &MainWindow, count: usize) {
     ui.set_region_hard_overlap(false);
     ui.set_region_overlap_hint("".into());
     clear_region_loop_card(ui);
+    ui.set_audio_transform_available(false);
+    ui.set_audio_stretch_label("".into());
+    ui.set_audio_pitch_label("".into());
 }
 
 /// 清空检查器「片段级」组（删片段 / 换工程 / 选中失效时调用）。
@@ -39459,6 +39504,9 @@ fn clear_region_card(ui: &MainWindow) {
     ui.set_region_hard_overlap(false);
     ui.set_region_overlap_hint("".into());
     clear_region_loop_card(ui);
+    ui.set_audio_transform_available(false);
+    ui.set_audio_stretch_label("".into());
+    ui.set_audio_pitch_label("".into());
 }
 
 fn clear_region_loop_card(ui: &MainWindow) {
@@ -39961,12 +40009,17 @@ pub fn duplicate_clip_placement_ops_for(
             }
             yeban_model::project::ClipContent::Midi { notes: new_notes }
         }
-        yeban_model::project::ClipContent::Audio { asset, gain_db } => {
-            yeban_model::project::ClipContent::Audio {
-                asset: asset.clone(),
-                gain_db: *gain_db,
-            }
-        }
+        yeban_model::project::ClipContent::Audio {
+            asset,
+            gain_db,
+            stretch_ratio,
+            pitch_shift_cents,
+        } => yeban_model::project::ClipContent::Audio {
+            asset: asset.clone(),
+            gain_db: *gain_db,
+            stretch_ratio: *stretch_ratio,
+            pitch_shift_cents: *pitch_shift_cents,
+        },
     };
     let new_clip_entry = yeban_model::project::ClipPoolEntry {
         id: new_clip_id,
@@ -40480,12 +40533,17 @@ pub fn clipboard_paste_ops_for_entry(
             }
             yeban_model::project::ClipContent::Midi { notes: fresh }
         }
-        yeban_model::project::ClipContent::Audio { asset, gain_db } => {
-            yeban_model::project::ClipContent::Audio {
-                asset: asset.clone(),
-                gain_db: *gain_db,
-            }
-        }
+        yeban_model::project::ClipContent::Audio {
+            asset,
+            gain_db,
+            stretch_ratio,
+            pitch_shift_cents,
+        } => yeban_model::project::ClipContent::Audio {
+            asset: asset.clone(),
+            gain_db: *gain_db,
+            stretch_ratio: *stretch_ratio,
+            pitch_shift_cents: *pitch_shift_cents,
+        },
     };
     let new_entry = yeban_model::project::ClipPoolEntry {
         id: new_clip_id,
@@ -41009,10 +41067,17 @@ pub fn clip_split_ops_for(
                 n_ops,
             )
         }
-        yeban_model::project::ClipContent::Audio { asset, gain_db } => (
+        yeban_model::project::ClipContent::Audio {
+            asset,
+            gain_db,
+            stretch_ratio,
+            pitch_shift_cents,
+        } => (
             yeban_model::project::ClipContent::Audio {
                 asset: asset.clone(),
                 gain_db: *gain_db,
+                stretch_ratio: *stretch_ratio,
+                pitch_shift_cents: *pitch_shift_cents,
             },
             Vec::new(),
         ),
@@ -41663,6 +41728,82 @@ pub fn wire_clip_fade(ui: &MainWindow, port: &Rc<UndoPort>) {
             };
             if !ops.is_empty() && port.commit_ops(now_ms(), "clear clip fade", ops).is_err() {
                 report_rejected(&ui, "清除淡化");
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+}
+
+/// 检查器「弹性 · 拉伸 / 音高」的唯一 GUI 写入口（T-FIX-2005297）。
+///
+/// 每次点击构造一条 `Op::SetClipAudioTransform`（含旧/新四个值，逐位比较）并
+/// 走统一 `commit_ops`。拉伸按 5%（0.25..=4.0），音高按 10 音分（±1200）；
+/// 超界夹到边界、原值不变时不提交。模型层拒绝（例如片段开着循环）⇒ 界面
+/// 红字报出原因，⛔ 不静默吞掉。
+pub fn wire_clip_audio_transform(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    ui.on_clip_audio_transform_step({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |side: SharedString, delta_steps: i32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                eprintln!("[yeban-app] 弹性参数：权威会话此刻没有活跃工程");
+                return;
+            };
+            let selected = ui.get_selected_clip_ulid().to_string();
+            let Some((_track_id, _placement_id, placement)) =
+                clip_placement_for(&project, selected.as_str())
+            else {
+                report_notice(&ui, "弹性参数没有生效：没有可解析的选中片段", true);
+                return;
+            };
+            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+                report_notice(&ui, "弹性参数没有生效：片段不在片段池里", true);
+                return;
+            };
+            let Some(old) = entry.content.audio_transform() else {
+                report_notice(&ui, "弹性参数只作用于音频片段（当前是 MIDI）", true);
+                return;
+            };
+            let (new_stretch, new_pitch) = match side.as_str() {
+                "stretch" => {
+                    let old_percent = (old.stretch_ratio * 100.0).round() as i32;
+                    let new_percent = old_percent
+                        .saturating_add(delta_steps.saturating_mul(5))
+                        .clamp(25, 400);
+                    (new_percent as f32 / 100.0, old.pitch_shift_cents)
+                }
+                "pitch" => {
+                    let old_cents = old.pitch_shift_cents.round() as i32;
+                    let new_cents = old_cents
+                        .saturating_add(delta_steps.saturating_mul(10))
+                        .clamp(-1200, 1200);
+                    (old.stretch_ratio, new_cents as f32)
+                }
+                other => {
+                    eprintln!("[yeban-app] 弹性参数：未知侧 `{other}`（只认 stretch/pitch）");
+                    return;
+                }
+            };
+            if new_stretch.to_bits() == old.stretch_ratio.to_bits()
+                && new_pitch.to_bits() == old.pitch_shift_cents.to_bits()
+            {
+                return;
+            }
+            let op = yeban_model::ops::Op::SetClipAudioTransform {
+                clip_id: placement.clip_id,
+                old_stretch_ratio: old.stretch_ratio,
+                old_pitch_shift_cents: old.pitch_shift_cents,
+                new_stretch_ratio: new_stretch,
+                new_pitch_shift_cents: new_pitch,
+            };
+            if let Err(error) = port.commit_ops(now_ms(), "set clip audio transform", vec![op]) {
+                eprintln!("[yeban-app] 弹性参数被拒绝：{error}");
+                report_notice(&ui, &format!("弹性参数没有生效：{error}"), true);
             }
             refresh_undo_window(&ui, &port, true);
         }
@@ -43752,6 +43893,8 @@ mod tests {
                 content: ClipContent::Audio {
                     asset: asset.clone(),
                     gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
                 },
             },
         );
@@ -43763,6 +43906,8 @@ mod tests {
                 content: ClipContent::Audio {
                     asset,
                     gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
                 },
             },
         );

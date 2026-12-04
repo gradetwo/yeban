@@ -1945,6 +1945,7 @@ fn wire_callbacks(
     // `plan_fade_windows` 的“至少一条显式 fade”门槛永远不成立）。与无头装配同函数。
     if let Some(undo) = undo.as_ref() {
         host::wire_clip_fade(ui, undo);
+        host::wire_clip_audio_transform(ui, undo);
         host::wire_clip_loop(ui, undo);
     }
     // ⭐ 点编曲标尺 ⇒ 走带定位：引擎 `Rc` 与 `wire_transport` **同一个**（点标尺与按

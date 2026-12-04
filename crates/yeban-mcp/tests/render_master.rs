@@ -6705,6 +6705,8 @@ fn the_known_unsupported_list_is_not_decoration() {
                     content: ClipContent::Audio {
                         asset: hash,
                         gain_db: 0.0,
+                        stretch_ratio: 1.0,
+                        pitch_shift_cents: 0.0,
                     },
                 },
             );

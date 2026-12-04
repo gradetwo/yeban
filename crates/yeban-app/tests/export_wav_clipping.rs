@@ -251,6 +251,8 @@ fn audio_clip_project(dir: &Path) -> (YebanProjectV1, BTreeMap<AssetHash, Vec<u8
             content: ClipContent::Audio {
                 asset,
                 gain_db: 12.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         },
     );

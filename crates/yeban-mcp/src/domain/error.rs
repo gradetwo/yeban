@@ -166,6 +166,8 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::ClipOffsetOutOfRange { .. }
         | ModelError::ClipFadeOutOfRange { .. }
         | ModelError::ClipFadeOnMidiPlacement { .. }
+        | ModelError::AudioClipStretchOutOfRange { .. }
+        | ModelError::AudioClipPitchOutOfRange { .. }
         // B8 轨级调律偏移越界：与轨延时同组（同是音轨级标量）。
         | ModelError::TrackTuneOutOfRange { .. }
         | ModelError::ZeroDuration
@@ -257,7 +259,8 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::TakeGroupOnLoopingPlacement { .. }
         | ModelError::RoutingNodeInUse { .. }
         // Session 槽位指向别的轨上的摆放：资源存在但归属冲突。
-        | ModelError::SceneSlotTrackMismatch { .. } => ErrorCode::Conflict,
+        | ModelError::SceneSlotTrackMismatch { .. }
+        | ModelError::AudioClipTransformOnLoopingPlacement { .. } => ErrorCode::Conflict,
     }
 }
 

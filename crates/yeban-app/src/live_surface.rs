@@ -2604,6 +2604,7 @@ pub fn build_live_ui_with(
         // （`main.rs` 的 `wire_callbacks`）调的是**同一个** `host::wire_clip_fade`；
         // 两条装配共用同一回调与同一 `Op` 提交链。
         host::wire_clip_fade(&window, undo);
+        host::wire_clip_audio_transform(&window, undo);
         host::wire_clip_loop(&window, undo);
         // ⭐ 缺陷 `D-UI-11`（2026-11-01，用这条控制面创作第二首时撞上）：**轨道头的
         // 三条手势在本装配里没接线**。

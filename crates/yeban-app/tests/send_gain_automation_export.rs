@@ -184,6 +184,8 @@ fn project(tune: &Tune, bytes: &[u8], seed: u32) -> YebanProjectV1 {
             content: ClipContent::Audio {
                 asset: asset.clone(),
                 gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         },
     );

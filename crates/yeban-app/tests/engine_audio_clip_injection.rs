@@ -151,6 +151,8 @@ fn project_with_audio(asset: &AssetHash, starts: &[u64]) -> (YebanProjectV1, Ent
             content: ClipContent::Audio {
                 asset: asset.clone(),
                 gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         },
     );

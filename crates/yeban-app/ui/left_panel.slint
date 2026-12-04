@@ -288,6 +288,11 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     in-out property <string> region-loop-state-label: "";
     in-out property <string> region-loop-start-label: "";
     in-out property <string> region-loop-end-label: "";
+    // T-FIX-2005297：音频片段的弹性拉伸比 / 音高移动（片段级、恒定）。
+    // MIDI 片段或无选中 ⇒ false，整块不出现，⛔ 不留假开关。
+    in property <bool> audio-transform-available: false;
+    in property <string> audio-stretch-label: "";
+    in property <string> audio-pitch-label: "";
 
     // 三组折叠状态（默认全开；折叠只影响本组，互不牵连）
     in-out property <bool> show-group-region: true;
@@ -350,6 +355,8 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     callback region-loop-toggle();
     callback region-loop-half();
     callback region-loop-step(string, int);
+    // T-FIX-2005297：参数入口（side = "stretch" | "pitch"，delta = 步数）。
+    callback region-audio-transform-step(string, int);
     callback normalize-heights();
     callback fader-changed(float);
     callback bus-fader-changed(float);
@@ -629,6 +636,51 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                         font-size: 8.5px;
                         color: root.region-hard-overlap ? Tokens.warn-amber : Tokens.skin-text-dim;
                         wrap: word-wrap;
+                    }
+                }
+            }
+
+            // ⭐ T-FIX-2005297：音频片段弹性拉伸 / 音高移动的唯一 GUI 参数入口。
+            // 拉伸比按 5% 步进（0.25..=4.0），音高按 10 音分步进（±1200）。
+            // 每次点击都走 `Op::SetClipAudioTransform`，与 MCP 的同一 op 同解。
+            if root.show-group-region && root.has-region && root.audio-transform-available : Rectangle {
+                accessible-role: region;
+                accessible-id: "region-audio-transform-card";
+                accessible-label: @tr("弹性拉伸与音高移动");
+                height: 78px;
+                background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-lane2;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 5px;
+                    padding-bottom: 5px;
+                    spacing: 3px;
+                    Text {
+                        text: @tr("弹性 · 拉伸 5% / 音高 10 音分");
+                        font-family: Tokens.font-ui;
+                        font-size: 8.5px;
+                        color: Tokens.skin-text-dim;
+                        overflow: elide;
+                    }
+                    RegionFadeRow {
+                        label: @tr("拉伸");
+                        value: root.audio-stretch-label;
+                        allow-clear: false;
+                        decrement => { root.region-audio-transform-step("stretch", -1); }
+                        increment => { root.region-audio-transform-step("stretch", 1); }
+                        clear => {}
+                    }
+                    RegionFadeRow {
+                        label: @tr("音高");
+                        value: root.audio-pitch-label;
+                        allow-clear: false;
+                        decrement => { root.region-audio-transform-step("pitch", -1); }
+                        increment => { root.region-audio-transform-step("pitch", 1); }
+                        clear => {}
                     }
                 }
             }

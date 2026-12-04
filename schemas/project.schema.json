@@ -1418,6 +1418,20 @@
                       },
                       "gain_db": {
                         "type": "number"
+                      },
+                      "stretch_ratio": {
+                        "type": "number",
+                        "minimum": 0.25,
+                        "maximum": 4.0,
+                        "default": 1.0,
+                        "description": "Elastic stretch ratio (output seconds / input seconds; 1.0 = unchanged). Omitted means 1.0, so old projects stay byte-identical."
+                      },
+                      "pitch_shift_cents": {
+                        "type": "number",
+                        "minimum": -1200,
+                        "maximum": 1200,
+                        "default": 0.0,
+                        "description": "Constant pitch shift in cents (positive raises; 0.0 = unchanged). Independent of stretch_ratio. Omitted means 0.0."
                       }
                     }
                   }

@@ -5526,6 +5526,8 @@ mod tests {
                 content: ClipContent::Audio {
                     asset: yeban_model::AssetHash::of_bytes(b"kick"),
                     gain_db: -1.5,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
                 },
             },
         );

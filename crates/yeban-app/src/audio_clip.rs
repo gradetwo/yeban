@@ -60,11 +60,14 @@ use yeban_engine::mixer::{PanLaw, pan_gains};
 use yeban_engine::synth::{samples_per_tick, tick_to_sample};
 use yeban_model::clip_fade::{ClipFadeInterval, ClipFadeWindow, plan_fade_windows};
 use yeban_model::time_math::TempoMap;
-use yeban_model::{AssetHash, ClipContent, EntityId, YebanProjectV1};
+use yeban_model::{AssetHash, AudioClipTransform, ClipContent, EntityId, YebanProjectV1};
 use yeban_render::automation::centered_pan_gains;
 use yeban_render::dither::{BitDepth, PcmBuffer};
 use yeban_render::render::{AudioSource, BlockContext, RenderError, db_to_linear};
 use yeban_render::wav::read_plain_wav;
+
+/// 音频资产 + 弹性参数位型：离线渲染缓存键（`stretch` / `pitch` 按位区分）。
+type AudioTransformKey = (AssetHash, u32, u32);
 
 /// 一份已解码的素材：交织 `f32` ＋ 声道数 ＋ 采样率 ＋ 帧数。
 ///
@@ -353,6 +356,21 @@ fn tick_frame(tick: u64, tempo: &TempoMap, sample_rate: u32) -> i64 {
     i64::try_from(frame.unwrap_or(0)).unwrap_or(i64::MAX)
 }
 
+/// 按拉伸比缩放帧数，四舍五入且至少 1 帧；恒等比直返（旧工程逐位不变）。
+fn scale_clip_frames(frames: i64, stretch_ratio: f32) -> i64 {
+    if stretch_ratio == 1.0 {
+        return frames;
+    }
+    let scaled = (frames as f64 * f64::from(stretch_ratio)).round();
+    if scaled <= 0.0 {
+        1
+    } else if scaled >= i64::MAX as f64 {
+        i64::MAX
+    } else {
+        scaled as i64
+    }
+}
+
 /// 摆放的帧区间 `[start, end)`：**与引擎 `TickTimebase` 同源**的每 tick 帧换算。
 ///
 /// 空表逐位等于旧实现（`ticks_to_frames` = `tick_to_sample(tick, samples_per_tick)`）；
@@ -428,49 +446,58 @@ pub(crate) fn resolve_track_clips(
             continue;
         }
         let offset = i64::from(placement.offset_samples.unwrap_or(0));
-        let (start, end) = clip_frame_span(
+        let transform = entry.content.audio_transform().unwrap_or_default();
+        if !transform.is_identity() && placement.loop_repeat().is_some() {
+            continue;
+        }
+        let (base_start, base_end) = clip_frame_span(
             placement.start_tick,
             placement.duration_ticks,
             &tempo,
             sample_rate,
         );
+        let base_end = base_end.max(base_start.saturating_add(1));
         let (start, end) = (
-            start.saturating_add(offset).max(0),
-            end.saturating_add(offset).max(0),
+            base_start.saturating_add(offset).max(0),
+            base_start
+                .saturating_add(scale_clip_frames(
+                    base_end.saturating_sub(base_start),
+                    transform.stretch_ratio,
+                ))
+                .saturating_add(offset)
+                .max(0),
         );
         let end = end.max(start.saturating_add(1));
-        let fade_in_frames = placement
-            .fade_in_ticks
-            .map_or(0, |ticks| {
-                tick_frame(
-                    placement.start_tick.saturating_add(ticks),
-                    &tempo,
-                    sample_rate,
-                )
-                .saturating_sub(tick_frame(placement.start_tick, &tempo, sample_rate))
-                .max(0)
-            })
-            .min(end - start);
-        let fade_out_frames = placement
-            .fade_out_ticks
-            .map_or(0, |ticks| {
-                tick_frame(
-                    placement
-                        .start_tick
-                        .saturating_add(placement.duration_ticks),
-                    &tempo,
-                    sample_rate,
-                )
-                .saturating_sub(tick_frame(
-                    placement
-                        .start_tick
-                        .saturating_add(placement.duration_ticks.saturating_sub(ticks)),
-                    &tempo,
-                    sample_rate,
-                ))
-                .max(0)
-            })
-            .min(end - start);
+        let fade_in_frames = placement.fade_in_ticks.map_or(0, |ticks| {
+            tick_frame(
+                placement.start_tick.saturating_add(ticks),
+                &tempo,
+                sample_rate,
+            )
+            .saturating_sub(tick_frame(placement.start_tick, &tempo, sample_rate))
+            .max(0)
+        });
+        let fade_in_frames =
+            scale_clip_frames(fade_in_frames, transform.stretch_ratio).min(end - start);
+        let fade_out_frames = placement.fade_out_ticks.map_or(0, |ticks| {
+            tick_frame(
+                placement
+                    .start_tick
+                    .saturating_add(placement.duration_ticks),
+                &tempo,
+                sample_rate,
+            )
+            .saturating_sub(tick_frame(
+                placement
+                    .start_tick
+                    .saturating_add(placement.duration_ticks.saturating_sub(ticks)),
+                &tempo,
+                sample_rate,
+            ))
+            .max(0)
+        });
+        let fade_out_frames =
+            scale_clip_frames(fade_out_frames, transform.stretch_ratio).min(end - start);
         fade_entries.push((
             placement.id,
             ClipFadeInterval {
@@ -499,7 +526,12 @@ pub(crate) fn resolve_track_clips(
         .map(|((id, _), window)| (*id, Arc::new(window.clone())))
         .collect();
     // 每个资产 → 它在这条轨道上的摆放区间（BTreeMap 的哈希序 = 确定的叠加顺序）。
-    let mut per_asset: BTreeMap<AssetHash, (Arc<DecodedAsset>, Vec<ClipSpan>)> = BTreeMap::new();
+    // 键里带变换位型：同一素材的原速/拉伸/移调是**三份不同的 PCM**，不能共用
+    // 一个源（否则一种参数会静默串到另一种摆放上）。
+    let mut per_asset: BTreeMap<AudioTransformKey, (Arc<DecodedAsset>, Vec<ClipSpan>)> =
+        BTreeMap::new();
+    let mut transform_cache: BTreeMap<(AssetHash, u32, u32), Result<Arc<DecodedAsset>, String>> =
+        BTreeMap::new();
     // `#241` 的口径：`placements` 数**摆放**，`span_count` 数**循环展开后的区间**。
     let mut placements_total = 0u64;
     for placement in track.clips.values() {
@@ -538,9 +570,18 @@ pub(crate) fn resolve_track_clips(
                     ));
                     continue;
                 };
-                let ClipContent::Audio { asset, gain_db } = &segment_entry.content else {
+                let ClipContent::Audio { asset, gain_db, .. } = &segment_entry.content else {
                     continue;
                 };
+                let transform = segment_entry.content.audio_transform().unwrap_or_default();
+                if !transform.is_identity() && placement.loop_repeat().is_some() {
+                    skipped.push(format!(
+                        "take 组 {} 的片段 {}：循环 ＋ 非恒等弹性变换暂不支持（已跳过该段）",
+                        placement.id.to_canonical_string(),
+                        segment_entry.name
+                    ));
+                    continue;
+                }
                 let clip_gain_db = if gain_db.is_finite() { *gain_db } else { 0.0 };
                 let gain = db_to_linear(clip_gain_db + track_volume_db);
                 let (gain_l, gain_r) = (gain * pan_l, gain * pan_r);
@@ -572,14 +613,48 @@ pub(crate) fn resolve_track_clips(
                     sample_rate,
                 );
                 let segment_start_frame = tick_frame(segment.start_tick, &tempo, sample_rate);
-                let source_offset =
-                    base_source.saturating_add(segment_start_frame.saturating_sub(placement_start));
+                let mapped_start = placement_start.saturating_add(scale_clip_frames(
+                    seg_start.saturating_sub(placement_start),
+                    transform.stretch_ratio,
+                ));
+                let mapped_end = mapped_start.saturating_add(scale_clip_frames(
+                    seg_end.saturating_sub(seg_start),
+                    transform.stretch_ratio,
+                ));
+                let source_offset = scale_clip_frames(
+                    base_source.saturating_add(segment_start_frame.saturating_sub(placement_start)),
+                    transform.stretch_ratio,
+                );
+                let key = (
+                    asset.clone(),
+                    transform.stretch_ratio.to_bits(),
+                    transform.pitch_shift_cents.to_bits(),
+                );
+                let transformed = match transform_cache.get(&key) {
+                    Some(result) => result.clone(),
+                    None => {
+                        let result = transformed_asset(&prepared, transform);
+                        transform_cache.insert(key.clone(), result.clone());
+                        result
+                    }
+                };
+                let transformed = match transformed {
+                    Ok(asset) => asset,
+                    Err(reason) => {
+                        skipped.push(format!(
+                            "take 组 {} 的片段 {}：{reason}（已跳过该段）",
+                            placement.id.to_canonical_string(),
+                            segment_entry.name
+                        ));
+                        continue;
+                    }
+                };
                 let slot = per_asset
-                    .entry(asset.clone())
-                    .or_insert_with(|| (Arc::clone(&prepared), Vec::new()));
+                    .entry(key)
+                    .or_insert_with(|| (Arc::clone(&transformed), Vec::new()));
                 slot.1.push(ClipSpan {
-                    start: shift(seg_start),
-                    end: shift(seg_end),
+                    start: shift(mapped_start),
+                    end: shift(mapped_end),
                     source_offset,
                     gain_l,
                     gain_r,
@@ -595,9 +670,18 @@ pub(crate) fn resolve_track_clips(
             ));
             continue;
         };
-        let ClipContent::Audio { asset, gain_db } = &entry.content else {
+        let ClipContent::Audio { asset, gain_db, .. } = &entry.content else {
             continue;
         };
+        let transform = entry.content.audio_transform().unwrap_or_default();
+        if !transform.is_identity() && placement.loop_repeat().is_some() {
+            skipped.push(format!(
+                "片段 {}（{}）：循环 ＋ 非恒等弹性变换暂不支持（已跳过）",
+                entry.name,
+                asset.as_str()
+            ));
+            continue;
+        }
         if !audible {
             skipped.push(format!(
                 "轨 {track_id} 被 mute/solo 门控：音频片段 {} 不发声",
@@ -618,9 +702,12 @@ pub(crate) fn resolve_track_clips(
         };
         let (gain_l, gain_r) = (gain * pan_l, gain * pan_r);
         // T-FIX-488：摆放的素材内起点（帧）。`None` = 旧工程/未裁剪 ⇒ 0，逐位不变。
-        let source_start = i64::try_from(placement.source_start_samples.unwrap_or(0))
-            .unwrap_or(i64::MAX)
-            .max(0);
+        let source_start = scale_clip_frames(
+            i64::try_from(placement.source_start_samples.unwrap_or(0))
+                .unwrap_or(i64::MAX)
+                .max(0),
+            transform.stretch_ratio,
+        );
         let resolution = resolve_asset(asset, sample_rate, assets, cache);
         let prepared = match resolution {
             AssetResolution::Ready(prepared) => prepared,
@@ -650,15 +737,43 @@ pub(crate) fn resolve_track_clips(
             &tempo,
             sample_rate,
         );
+        let base_end = base_start.saturating_add(scale_clip_frames(
+            base_end.saturating_sub(base_start),
+            transform.stretch_ratio,
+        ));
         // 手动相位对齐：片段采样偏移在 tick→帧换算**之后**加，负值结果夹到 0
         // （与 `micro_timing_ticks` 负值夹 0 同一条口径）。`source_offset` 与
         // 循环周期是 tick 差值，移位下不变 ⇒ 下面只移 span 边界，不动那两处。
         let offset = i64::from(placement.offset_samples.unwrap_or(0));
         let shift = |frame: i64| frame.saturating_add(offset).max(0);
         let (base_start, base_end) = (shift(base_start), shift(base_end));
+        let key = (
+            asset.clone(),
+            transform.stretch_ratio.to_bits(),
+            transform.pitch_shift_cents.to_bits(),
+        );
+        let transformed = match transform_cache.get(&key) {
+            Some(result) => result.clone(),
+            None => {
+                let result = transformed_asset(&prepared, transform);
+                transform_cache.insert(key.clone(), result.clone());
+                result
+            }
+        };
+        let transformed = match transformed {
+            Ok(asset) => asset,
+            Err(reason) => {
+                skipped.push(format!(
+                    "片段 {}（{}）：{reason}（已跳过）",
+                    entry.name,
+                    asset.as_str()
+                ));
+                continue;
+            }
+        };
         let entry = per_asset
-            .entry(asset.clone())
-            .or_insert_with(|| (Arc::clone(&prepared), Vec::new()));
+            .entry(key)
+            .or_insert_with(|| (Arc::clone(&transformed), Vec::new()));
         if let Some(repeat) = placement.loop_repeat() {
             // `#249` / `[ADR-0010 D4]`：与 MCP 的 `render.rs` 逐条同式 ——
             // 循环区间 `[start, end)` 对应的素材段（`source_offset`），
@@ -765,6 +880,38 @@ pub(crate) fn resolve_track_clips(
         placements: placements_total,
         span_count,
     }
+}
+
+/// 按片段参数把已解码素材整段变成新 PCM（离线/控制线程一次性）。
+///
+/// 恒等参数直接返回原 `Arc`（⛔ 不复制 ⇒ 旧工程逐位不变）。非恒等调用
+/// `yeban-dsp` 的唯一弹性实现，失败原因逐字返回给调用方进 `skipped`。
+fn transformed_asset(
+    asset: &Arc<DecodedAsset>,
+    transform: AudioClipTransform,
+) -> Result<Arc<DecodedAsset>, String> {
+    if transform.is_identity() {
+        return Ok(Arc::clone(asset));
+    }
+    let samples = yeban_dsp::audio_clip_transform::render_transformed_pcm(
+        &asset.samples,
+        asset.source_channels,
+        asset.sample_rate,
+        transform.stretch_ratio,
+        transform.pitch_shift_cents,
+    )
+    .map_err(|error| format!("弹性渲染失败：{error}"))?;
+    let channels = usize::from(asset.source_channels);
+    if channels == 0 || !samples.len().is_multiple_of(channels) {
+        return Err("弹性渲染输出形状非法（样本数不是声道数整数倍）".to_owned());
+    }
+    let frames = u64::try_from(samples.len() / channels).unwrap_or(u64::MAX);
+    Ok(Arc::new(DecodedAsset {
+        samples,
+        source_channels: asset.source_channels,
+        sample_rate: asset.sample_rate,
+        frames,
+    }))
 }
 
 /// 解析一个资产：先查缓存，再校验哈希，再解码，最后查采样率。
@@ -1589,6 +1736,8 @@ mod tests {
                     content: ClipContent::Audio {
                         asset,
                         gain_db: 0.0,
+                        stretch_ratio: 1.0,
+                        pitch_shift_cents: 0.0,
                     },
                 },
             );

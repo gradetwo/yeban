@@ -723,7 +723,7 @@ fn import_audio_registers_a_clip_and_undo_restores_byte_for_byte() {
             .expect("片段池里必须有这一条")
     };
     match &clip.content {
-        ClipContent::Audio { asset, gain_db } => {
+        ClipContent::Audio { asset, gain_db, .. } => {
             assert_eq!(asset, &expected_hash);
             assert_eq!(*gain_db, -1.5);
         }

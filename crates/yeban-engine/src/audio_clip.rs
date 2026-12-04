@@ -87,7 +87,7 @@ use std::sync::Arc;
 use thiserror::Error;
 use yeban_model::clip_fade::{ClipFadeInterval, ClipFadeWindow, plan_fade_windows};
 use yeban_model::time_math::TempoMap;
-use yeban_model::{AssetHash, ClipContent, EntityId, YebanProjectV1};
+use yeban_model::{AssetHash, AudioClipTransform, ClipContent, EntityId, YebanProjectV1};
 
 use crate::synth::{TickTimebase, track_gain, track_gain_scale};
 
@@ -115,6 +115,9 @@ pub enum AudioClipError {
         /// 声道数。
         channels: u16,
     },
+    /// 弹性拉伸/音高移动的离线渲染失败（控制线程注入时发生）。
+    #[error("audio clip transform failed: {0}")]
+    AudioTransform(String),
 }
 
 /// 一份**已解码、已归一化**的实时素材 PCM（交织 `f32`）。
@@ -220,6 +223,11 @@ pub struct AudioClipSpan {
     /// 每一遍都从「素材内起点 + 循环区间相对摆放起点的帧数」读（见
     /// [`project_audio_clips`]）。
     source_offset: u64,
+    /// 本摆放所属音频片段的弹性参数（控制线程注入时按它选择已渲染 PCM）。
+    ///
+    /// `source_offset` 已经按 `stretch_ratio` 换算到**变换后 PCM** 的帧坐标；
+    /// 实时循环不再做比例运算，只读整数下标。
+    transform: AudioClipTransform,
 }
 
 impl AudioClipSpan {
@@ -251,6 +259,12 @@ impl AudioClipSpan {
     #[must_use]
     pub const fn asset(&self) -> &AssetHash {
         &self.asset
+    }
+
+    /// 本 span 的弹性参数（恒等默认；旧工程为 `1.0 / 0.0`）。
+    #[must_use]
+    pub const fn transform(&self) -> AudioClipTransform {
+        self.transform
     }
 
     /// 本 span 从素材的第几帧开始读（`#249`；未裁剪/旧工程为 `0`）。
@@ -353,19 +367,68 @@ impl AudioClipSchedule {
     ///
     /// 返回**真的接上**的摆放条数（判据/报告读它，⛔ 不静默）。
     pub fn attach_pcm(&mut self, asset: &AssetHash, pcm: &Arc<AudioPcm>) -> usize {
-        let mut attached = 0;
+        // 旧入口只用于恒等片段（判据/夹具）；非恒等走下面可失败的那一条。
+        self.attach_pcm_transformed(asset, pcm).unwrap_or(0)
+    }
+
+    /// 与 [`Self::attach_pcm`] 相同，但按每条 span 的 [`AudioClipTransform`]
+    /// 在控制线程渲染出变换后的 PCM；恒等参数直接共享原 PCM（逐位不变）。
+    ///
+    /// 同一 `(asset, stretch, pitch)` 只渲染一次（本轨内缓存）；渲染失败
+    /// **整体返回错误**，不静默接半份。
+    ///
+    /// # Errors
+    ///
+    /// [`AudioClipError::AudioTransform`]：`yeban-dsp` 的弹性渲染拒绝该输入
+    /// （形状/值域/输出长度）。
+    pub fn attach_pcm_transformed(
+        &mut self,
+        asset: &AssetHash,
+        pcm: &Arc<AudioPcm>,
+    ) -> Result<usize, AudioClipError> {
+        let mut cache: BTreeMap<(u32, u32), Arc<AudioPcm>> = BTreeMap::new();
+        let mut attached = 0usize;
         for span in &mut self.spans {
-            if span.asset == *asset {
-                span.pcm = Some(Arc::clone(pcm));
-                attached += 1;
+            if span.asset != *asset {
+                continue;
             }
+            let transform = span.transform;
+            let selected = if transform.is_identity() {
+                Arc::clone(pcm)
+            } else {
+                let key = (
+                    transform.stretch_ratio.to_bits(),
+                    transform.pitch_shift_cents.to_bits(),
+                );
+                if let Some(cached) = cache.get(&key) {
+                    Arc::clone(cached)
+                } else {
+                    let samples = yeban_dsp::audio_clip_transform::render_transformed_pcm(
+                        pcm.samples(),
+                        pcm.channels(),
+                        pcm.sample_rate(),
+                        transform.stretch_ratio,
+                        transform.pitch_shift_cents,
+                    )
+                    .map_err(|error| AudioClipError::AudioTransform(error.to_string()))?;
+                    let transformed = Arc::new(AudioPcm::new(
+                        Arc::from(samples),
+                        pcm.channels(),
+                        pcm.sample_rate(),
+                    )?);
+                    cache.insert(key, Arc::clone(&transformed));
+                    transformed
+                }
+            };
+            span.pcm = Some(selected);
+            attached = attached.saturating_add(1);
         }
         self.stereo_spans = self
             .spans
             .iter()
             .filter(|span| span.pcm.as_deref().is_some_and(|pcm| pcm.channels() == 2))
             .count();
-        attached
+        Ok(attached)
     }
 }
 
@@ -387,7 +450,25 @@ impl AudioClipSchedule {
 ///
 /// ⚠ **只收录非空的轨**：一条音频摆放都没有的工程得到**空表** ⇒ 实时侧整段跳过
 /// ⇒ 输出与接线前**逐位相同**。
+/// 按弹性拉伸比缩放一个帧数，四舍五入、且至少 1 帧。
+///
+/// 恒等比例**直接返回原值**（不经过浮点）⇒ 旧工程与加本字段之前逐位相同。
+fn scale_frames(frames: u64, stretch_ratio: f32) -> u64 {
+    if stretch_ratio == 1.0 {
+        return frames;
+    }
+    let scaled = (frames as f64 * f64::from(stretch_ratio)).round();
+    if scaled <= 0.0 {
+        1
+    } else if scaled > u64::MAX as f64 {
+        u64::MAX
+    } else {
+        scaled as u64
+    }
+}
+
 #[must_use]
+/// 把工程的音频摆放投影成每轨一份绝对帧区间表（恒等变换的旧口径）。
 pub fn project_audio_clips(project: &YebanProjectV1) -> BTreeMap<EntityId, AudioClipSchedule> {
     project_audio_clips_with_tempo(project, &TempoMap::constant(project.bpm))
 }
@@ -426,26 +507,44 @@ pub fn project_audio_clips_with_tempo(
             if !matches!(entry.content, ClipContent::Audio { .. }) {
                 continue;
             }
+            let transform = entry.content.audio_transform().unwrap_or_default();
+            // 循环展开的每个 span 起点按 base tick 计算；只缩放长度会在遍与遍
+            // 之间留下空档/重叠 ⇒ 模型层把「循环 ＋ 非恒等变换」拒收，这里再
+            // 响亮跳过一次（直接渲染坏工程的调用方会看到 dropped 计数）。
+            if !transform.is_identity() && placement.loop_repeat().is_some() {
+                continue;
+            }
             let Some(start) = timebase.sample_at(placement.start_tick) else {
                 continue;
             };
-            let end_tick = placement
+            let base_end_tick = placement
                 .start_tick
                 .saturating_add(placement.duration_ticks.max(1));
-            let Some(end) = timebase.sample_at(end_tick) else {
+            let Some(base_end) = timebase.sample_at(base_end_tick) else {
                 continue;
             };
-            let end = end.max(start.saturating_add(1));
-            // fade **长度**从**平移前**的区间差出来（长度是差值，平移不变），与离线
+            let base_end = base_end.max(start.saturating_add(1));
+            let end = start.saturating_add(scale_frames(
+                base_end.saturating_sub(start),
+                transform.stretch_ratio,
+            ));
+            // fade **长度**从**平移前**的区间差出来（长度是差值，平移不变），
+            // 再按拉伸比缩放（弹性后的时长里 fade 也要同比变长），与离线
             // `crates/yeban-app/src/audio_clip.rs` 的同一段逐条同式。
             let fade_in_frames = placement
                 .fade_in_ticks
                 .and_then(|ticks| timebase.sample_at(placement.start_tick.saturating_add(ticks)))
-                .map_or(0, |frame| frame.saturating_sub(start).min(end - start));
+                .map_or(0, |frame| {
+                    scale_frames(frame.saturating_sub(start), transform.stretch_ratio)
+                        .min(end - start)
+                });
             let fade_out_frames = placement
                 .fade_out_ticks
-                .and_then(|ticks| timebase.sample_at(end_tick.saturating_sub(ticks)))
-                .map_or(0, |frame| end.saturating_sub(frame).min(end - start));
+                .and_then(|ticks| timebase.sample_at(base_end_tick.saturating_sub(ticks)))
+                .map_or(0, |frame| {
+                    scale_frames(base_end.saturating_sub(frame), transform.stretch_ratio)
+                        .min(end - start)
+                });
             // ⭐ `#5198`：窗口存的是**绝对帧**（`clip_fade` 模块文档），而 span 的边界
             // 要按 `offset_samples` 平移（见下方 `shift`）⇒ 窗口的绝对帧必须与 span
             // **同源平移**，否则实时侧 fade 比音频早 `offset` 帧：淡入整段落在 span
@@ -520,7 +619,7 @@ pub fn project_audio_clips_with_tempo(
                     let Some(entry) = project.clip_pool.get(&segment.clip_id) else {
                         continue;
                     };
-                    let ClipContent::Audio { asset, gain_db } = &entry.content else {
+                    let ClipContent::Audio { asset, gain_db, .. } = &entry.content else {
                         continue;
                     };
                     let (Some(seg_start), Some(seg_end)) = (
@@ -534,16 +633,28 @@ pub fn project_audio_clips_with_tempo(
                         dropped_spans = dropped_spans.saturating_add(1);
                         continue;
                     }
+                    let transform = entry.content.audio_transform().unwrap_or_default();
+                    let mapped_start = placement_start.saturating_add(scale_frames(
+                        seg_start.saturating_sub(placement_start),
+                        transform.stretch_ratio,
+                    ));
+                    let mapped_end = mapped_start.saturating_add(scale_frames(
+                        seg_end.saturating_sub(seg_start),
+                        transform.stretch_ratio,
+                    ));
                     let gain = track_gain(*gain_db) * track_gain_scale;
-                    let source_offset =
-                        base_source.saturating_add(seg_start.saturating_sub(placement_start));
+                    let source_offset = scale_frames(
+                        base_source.saturating_add(seg_start.saturating_sub(placement_start)),
+                        transform.stretch_ratio,
+                    );
                     spans.push(AudioClipSpan {
-                        start: shift(seg_start),
-                        end: shift(seg_end),
+                        start: shift(mapped_start),
+                        end: shift(mapped_end),
                         gain,
                         asset: asset.clone(),
                         pcm: None,
                         source_offset,
+                        transform,
                         fade_window: fade_window.clone(),
                     });
                 }
@@ -552,9 +663,15 @@ pub fn project_audio_clips_with_tempo(
             let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
                 continue;
             };
-            let ClipContent::Audio { asset, gain_db } = &entry.content else {
+            let ClipContent::Audio { asset, gain_db, .. } = &entry.content else {
                 continue;
             };
+            let transform = entry.content.audio_transform().unwrap_or_default();
+            if !transform.is_identity() && placement.loop_repeat().is_some() {
+                placements = placements.saturating_add(1);
+                dropped_spans = dropped_spans.saturating_add(1);
+                continue;
+            }
             let Some(start) = timebase.sample_at(placement.start_tick) else {
                 continue;
             };
@@ -566,12 +683,19 @@ pub fn project_audio_clips_with_tempo(
             };
             // 终点至少 `start + 1`：与离线 `clip_frame_span` 同一条守卫。
             let end = end.max(start.saturating_add(1));
+            let end = start.saturating_add(scale_frames(
+                end.saturating_sub(start),
+                transform.stretch_ratio,
+            ));
             // 非有限增益按 `0` 处理（[`track_gain`] 的口径）。⚠ 已校验的工程走不到这里：
             // `ClipContent::validate` 拒绝非有限增益 —— 这条只是"不 panic、不发疯"的兜底。
             let gain = track_gain(*gain_db) * track_gain_scale;
             // T-FIX-488：摆放可以在素材内部从某一帧起读（切分右半、复制裁剪）。
             // `None` 是旧工程/未裁剪的一等状态 ⇒ 恒 0，与加字段之前逐位相同。
-            let source_start = placement.source_start_samples.unwrap_or(0);
+            let source_start = scale_frames(
+                placement.source_start_samples.unwrap_or(0),
+                transform.stretch_ratio,
+            );
             // 手动相位对齐：片段采样偏移在 tick→帧换算**之后**加，负值结果夹到 0
             // （与 `micro_timing_ticks` 负值夹 0 同一条口径）。`source_offset` 与
             // 循环周期是 tick 差值，移位下不变 ⇒ `push` 只移 span 边界，不动那两处。
@@ -601,6 +725,7 @@ pub fn project_audio_clips_with_tempo(
                         asset: asset.clone(),
                         pcm: None,
                         source_offset,
+                        transform,
                         fade_window: fade_window.clone(),
                     });
                 };

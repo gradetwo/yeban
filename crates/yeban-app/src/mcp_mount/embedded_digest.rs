@@ -419,6 +419,8 @@ fn add_audio_clip(
         ClipContent::Audio {
             asset: hash.clone(),
             gain_db,
+            stretch_ratio: 1.0,
+            pitch_shift_cents: 0.0,
         },
     );
 }

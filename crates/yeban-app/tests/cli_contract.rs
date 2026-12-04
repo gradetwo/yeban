@@ -2946,7 +2946,7 @@ fn import_audio_save_as_round_trips_asset_through_the_real_binary() {
         })
         .expect("保存的工程里必须多一条这份字节的音频片段");
     match entry.content.clone() {
-        yeban_model::ClipContent::Audio { asset, gain_db } => {
+        yeban_model::ClipContent::Audio { asset, gain_db, .. } => {
             assert_eq!(asset, expected, "片段必须指向源字节的 SHA-256");
             assert_eq!(gain_db, 0.0, "本路径的片段增益是单位增益 0.0 dB");
         }

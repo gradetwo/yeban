@@ -226,7 +226,12 @@ fn project_with_audio_clip(asset: AssetHash, gain_db: f32) -> YebanProjectV1 {
         ClipPoolEntry {
             id: clip,
             name: "take".to_owned(),
-            content: ClipContent::Audio { asset, gain_db },
+            content: ClipContent::Audio {
+                asset,
+                gain_db,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
+            },
         },
     );
 

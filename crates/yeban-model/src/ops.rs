@@ -508,6 +508,29 @@ pub enum Op {
         /// 修改后的增益 (dB)。
         new_gain_db: f32,
     },
+    /// 设置**音频片段的弹性参数**（`ClipContent::Audio::stretch_ratio` /
+    /// `pitch_shift_cents`）。
+    ///
+    /// 两项都是片段级恒定值：拉伸比只改时长（音高不变），音高移动只改基频
+    /// （时长不变）。寻址与内容类型门照 [`Op::SetClipGain`]：目标必须是
+    /// `clip_pool` 里存在的**音频**片段，MIDI 片段 ⇒
+    /// [`ModelError::ClipContentKindMismatch`]。
+    ///
+    /// 四个旧/新值都是裸 `f32`（逐位比较，`-0.0` 与 `0.0` 位不同 ⇒ 陈旧载荷
+    /// 一律 [`ModelError::OpStateMismatch`]）；值域由
+    /// [`crate::AudioClipTransform::validate`] 判定。
+    SetClipAudioTransform {
+        /// 目标片段身份（即 `clip_pool` 的键）。
+        clip_id: EntityId,
+        /// 修改前的拉伸比。
+        old_stretch_ratio: f32,
+        /// 修改前的音高移动（音分）。
+        old_pitch_shift_cents: f32,
+        /// 修改后的拉伸比。
+        new_stretch_ratio: f32,
+        /// 修改后的音高移动（音分）。
+        new_pitch_shift_cents: f32,
+    },
     /// 设置**音频片段的资产引用**（`ClipContent::Audio::asset`）。
     ///
     /// ⚠ **本变体补上了什么**：`asset` 在创建时由 `AddClip` 写一次，而 `Op` 全集
@@ -1854,6 +1877,7 @@ impl Op {
             Self::RemoveClip { .. } => "RemoveClip",
             Self::SetClipName { .. } => "SetClipName",
             Self::SetClipGain { .. } => "SetClipGain",
+            Self::SetClipAudioTransform { .. } => "SetClipAudioTransform",
             Self::SetClipAsset { .. } => "SetClipAsset",
             Self::AddRoutingNode { .. } => "AddRoutingNode",
             Self::RemoveRoutingNode { .. } => "RemoveRoutingNode",
@@ -2587,6 +2611,52 @@ impl Op {
                         field: "clip.audio.gain_db",
                         value: f64::from(*new_gain_db),
                     });
+                }
+                Ok(())
+            }
+            Self::SetClipAudioTransform {
+                clip_id,
+                old_stretch_ratio,
+                old_pitch_shift_cents,
+                new_stretch_ratio,
+                new_pitch_shift_cents,
+            } => {
+                let clip = doc
+                    .clip_pool
+                    .get(clip_id)
+                    .ok_or(ModelError::ClipNotFound { id: *clip_id })?;
+                let ClipContent::Audio {
+                    stretch_ratio,
+                    pitch_shift_cents,
+                    ..
+                } = &clip.content
+                else {
+                    return Err(ModelError::ClipContentKindMismatch { id: *clip_id });
+                };
+                if !same_f32(*stretch_ratio, *old_stretch_ratio)
+                    || !same_f32(*pitch_shift_cents, *old_pitch_shift_cents)
+                {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                crate::AudioClipTransform {
+                    stretch_ratio: *new_stretch_ratio,
+                    pitch_shift_cents: *new_pitch_shift_cents,
+                }
+                .validate()?;
+                let new_transform = crate::AudioClipTransform {
+                    stretch_ratio: *new_stretch_ratio,
+                    pitch_shift_cents: *new_pitch_shift_cents,
+                };
+                if !new_transform.is_identity() {
+                    for track in doc.tracks.values() {
+                        for placement in track.clips.values() {
+                            if placement.clip_id == *clip_id && placement.loop_repeat().is_some() {
+                                return Err(ModelError::AudioClipTransformOnLoopingPlacement {
+                                    placement: placement.id,
+                                });
+                            }
+                        }
+                    }
                 }
                 Ok(())
             }
@@ -3708,6 +3778,19 @@ impl Op {
                 old_gain_db: *new_gain_db,
                 new_gain_db: *old_gain_db,
             },
+            Self::SetClipAudioTransform {
+                clip_id,
+                old_stretch_ratio,
+                old_pitch_shift_cents,
+                new_stretch_ratio,
+                new_pitch_shift_cents,
+            } => Self::SetClipAudioTransform {
+                clip_id: *clip_id,
+                old_stretch_ratio: *new_stretch_ratio,
+                old_pitch_shift_cents: *new_pitch_shift_cents,
+                new_stretch_ratio: *old_stretch_ratio,
+                new_pitch_shift_cents: *old_pitch_shift_cents,
+            },
             // 纯结构化取反：`AssetHash` 是 `Clone`，只交换"前 / 后"两个哈希
             // （与 [`Op::SetClipGain`] 同型；⛔ 不伪造旧值）。
             Self::SetClipAsset {
@@ -4195,6 +4278,28 @@ impl Op {
                     return Err(ModelError::ClipContentKindMismatch { id: *clip_id });
                 };
                 *gain_db = *new_gain_db;
+                Ok(())
+            }
+            Self::SetClipAudioTransform {
+                clip_id,
+                new_stretch_ratio,
+                new_pitch_shift_cents,
+                ..
+            } => {
+                let clip = doc
+                    .clip_pool
+                    .get_mut(clip_id)
+                    .ok_or(ModelError::ClipNotFound { id: *clip_id })?;
+                let ClipContent::Audio {
+                    stretch_ratio,
+                    pitch_shift_cents,
+                    ..
+                } = &mut clip.content
+                else {
+                    return Err(ModelError::ClipContentKindMismatch { id: *clip_id });
+                };
+                *stretch_ratio = *new_stretch_ratio;
+                *pitch_shift_cents = *new_pitch_shift_cents;
                 Ok(())
             }
             // 只写那**一个** `asset` 字段：⛔ 不碰 `id` / `name` / `gain_db`、
@@ -5344,6 +5449,8 @@ mod tests {
             content: ClipContent::Audio {
                 asset: crate::ids::AssetHash::of_bytes(b"kick"),
                 gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         };
 
@@ -5798,6 +5905,8 @@ mod tests {
                     content: ClipContent::Audio {
                         asset: crate::ids::AssetHash::of_bytes(b"kick"),
                         gain_db: 0.0,
+                        stretch_ratio: 1.0,
+                        pitch_shift_cents: 0.0,
                     },
                 },
             },
@@ -6051,6 +6160,15 @@ mod tests {
                 clip_id: f.audio_clip,
                 old_gain_db: 0.0,
                 new_gain_db: -6.0,
+            },
+            // 弹性参数：片段级恒定的拉伸/移调，⛔ 不碰增益/资产/名字。
+            // 目标仍是 `f.audio_clip`（音频、无摆放引用）；恒等 1.0/0.0 ⇒ 2×/+1200。
+            Op::SetClipAudioTransform {
+                clip_id: f.audio_clip,
+                old_stretch_ratio: 1.0,
+                old_pitch_shift_cents: 0.0,
+                new_stretch_ratio: 2.0,
+                new_pitch_shift_cents: 1_200.0,
             },
             // 换**音频片段**的资产引用（OTCP 音高校正交付）：只换 `asset` 字段，
             // 不碰增益、不碰名字。⚠ 新资产必须是已登记的（夹具里第二条
@@ -13092,7 +13210,7 @@ mod tests {
     #[test]
     fn op_write_differential_root_keys_match_frozen_table() {
         /// 冻结读数：变体名 → 它改动的**顶层字段**（每行右侧已按字典序）。
-        const FROZEN: [(&str, &[&str]); 73] = [
+        const FROZEN: [(&str, &[&str]); 74] = [
             ("AddClip", &["clip_pool"]),
             ("AddClipPlacement", &["tracks"]),
             ("AddNote", &["clip_pool"]),
@@ -13126,6 +13244,7 @@ mod tests {
             ("SetAutomationPoint", &["tracks"]),
             ("SetClipAsset", &["clip_pool"]),
             ("SetClipGain", &["clip_pool"]),
+            ("SetClipAudioTransform", &["clip_pool"]),
             ("SetClipName", &["clip_pool"]),
             ("SetClipPlacementDuration", &["tracks"]),
             ("SetClipPlacementFade", &["tracks"]),
@@ -13375,7 +13494,7 @@ mod tests {
         ///
         /// 空表 `&[]` 的 14 行⛔ 表示"这个变体什么都不改"，而表示"它改的是**一条容器记录**
         /// （新增／删除），末端段是那条记录的身份"—— 上面第 2 条断言就是用来证明这一点的。
-        const FROZEN_LEAVES: [(&str, &[&str]); 73] = [
+        const FROZEN_LEAVES: [(&str, &[&str]); 74] = [
             ("AddClip", &[]),
             ("AddClipPlacement", &[]),
             ("AddNote", &[]),
@@ -13409,6 +13528,10 @@ mod tests {
             ("SetAutomationPoint", &["curve", "value"]),
             ("SetClipAsset", &["asset"]),
             ("SetClipGain", &["gain_db"]),
+            (
+                "SetClipAudioTransform",
+                &["pitch_shift_cents", "stretch_ratio"],
+            ),
             ("SetClipName", &["name"]),
             ("SetClipPlacementDuration", &["duration_ticks"]),
             ("SetClipPlacementFade", &["fade_in_ticks", "fade_out_ticks"]),

@@ -309,7 +309,7 @@ fn a_finished_recording_is_placed_on_the_first_audio_track_and_renders_audibly()
         "一次停录必须恰好新增一条 clip：{new_ids:?}"
     );
     let clip_id = new_ids[0];
-    let ClipContent::Audio { asset, gain_db: _ } = &after.clip_pool[&clip_id].content else {
+    let ClipContent::Audio { asset, .. } = &after.clip_pool[&clip_id].content else {
         panic!("录音片段必须是 ClipContent::Audio");
     };
 

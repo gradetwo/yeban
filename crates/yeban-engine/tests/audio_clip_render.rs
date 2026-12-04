@@ -577,8 +577,8 @@ fn the_shape_costs_are_read_not_hand_written() {
         "AudioPcm = Arc<[f32]> 16 + frames 8 + sample_rate 4 + channels 2 + 2 填充"
     );
     assert_eq!(
-        span, 72,
-        "AudioClipSpan = start 8 + end 8 + gain 4 + AssetHash 24 + Option<Arc<AudioPcm>> 8 +          source_offset 8 + Option<Arc<ClipFadeWindow>> 8（T-FIX-374） + 4 填充"
+        span, 80,
+        "AudioClipSpan = start 8 + end 8 + gain 4 + AssetHash 24 + Option<Arc<AudioPcm>> 8 +          source_offset 8 + Option<Arc<ClipFadeWindow>> 8（T-FIX-374） +          transform 8（T-FIX-2005297） + 4 填充"
     );
     assert_eq!(
         schedule, 48,
@@ -779,5 +779,121 @@ fn placement_fade_window_follows_a_negative_sample_offset() {
         (at(400) - 0.5).abs() < 1e-6,
         "淡入之后保持满值直到 span 终点（实测 {}）",
         at(400)
+    );
+}
+
+/// 一段 440 Hz 单声道正弦 PCM（判据用：音高可直接由零交叉数出）。
+fn sine_pcm(frequency: f64, frames: usize, sample_rate: u32) -> AudioPcm {
+    let samples: Vec<f32> = (0..frames)
+        .map(|frame| {
+            let phase = std::f64::consts::TAU * frequency * frame as f64 / f64::from(sample_rate);
+            phase.sin() as f32
+        })
+        .collect();
+    AudioPcm::new(Arc::from(samples.into_boxed_slice()), 1, sample_rate)
+        .expect("单声道正弦 PCM 必须合法")
+}
+
+/// 左声道 `[from, to)` 的零交叉频率估计。
+fn zero_crossing_hz(samples: &[f32], sample_rate: u32, from: usize, to: usize) -> f64 {
+    let mut previous: Option<f32> = None;
+    let mut crossings = 0_u64;
+    for sample in &samples[from..to] {
+        if *sample == 0.0 {
+            continue;
+        }
+        if previous.is_some_and(|prev| (prev > 0.0) != (*sample > 0.0)) {
+            crossings = crossings.saturating_add(1);
+        }
+        previous = Some(*sample);
+    }
+    crossings as f64 * f64::from(sample_rate) / (2.0 * (to - from) as f64)
+}
+
+/// 把夹具里唯一的音频片段改成给定弹性参数。
+fn set_fixture_transform(project: &mut YebanProjectV1, stretch: f32, pitch: f32) {
+    let clip = project
+        .clip_pool
+        .values_mut()
+        .find_map(|entry| {
+            matches!(entry.content, yeban_model::ClipContent::Audio { .. }).then_some(entry)
+        })
+        .expect("夹具必须有音频片段");
+    let yeban_model::ClipContent::Audio {
+        stretch_ratio,
+        pitch_shift_cents,
+        ..
+    } = &mut clip.content
+    else {
+        unreachable!("上面刚匹配过")
+    };
+    *stretch_ratio = stretch;
+    *pitch_shift_cents = pitch;
+}
+
+/// 实时腿验收：拉伸后**时长翻倍**且基频不变；移调后**时长不变**、基频翻倍。
+#[test]
+fn realtime_stretch_and_pitch_shift_change_duration_and_frequency() {
+    let mut fixture = audio_clip_project_at(4_800, 4_800, 0.0);
+    let rate = fixture_rate(&fixture.project);
+    let start = usize::try_from(
+        tick_to_sample(4_800, frames_per_tick(&fixture.project)).expect("tick 换算"),
+    )
+    .expect("起点帧");
+    let base_frames = 120_000usize;
+
+    // ① 2× 拉伸：源 440 Hz / 5 s ⇒ 输出 10 s，基频仍是 440 Hz。
+    set_fixture_transform(&mut fixture.project, 2.0, 0.0);
+    let pcm = sine_pcm(440.0, base_frames, rate);
+    let rendered = render_snapshot(snapshot_with_pcm(&fixture.project, pcm), 3_000);
+    let stretched_end = rendered
+        .left
+        .iter()
+        .rposition(|sample| *sample != 0.0)
+        .map(|index| index + 1)
+        .expect("拉伸后必须仍有输出");
+    let stretched_hz = zero_crossing_hz(&rendered.left, rate, start + 2_000, start + 96_000);
+    println!(
+        "[T-FIX-2005297/RT] 2× 拉伸：起点 {start}，有声终点 {stretched_end}（期望 {}），\
+         基频 {stretched_hz:.2} Hz",
+        start + 2 * base_frames
+    );
+    assert!(
+        stretched_end >= start + 2 * base_frames - 2_000,
+        "2× 拉伸后片段必须覆盖约两倍时长：{stretched_end} vs {}",
+        start + 2 * base_frames
+    );
+    assert!(
+        (stretched_hz - 440.0).abs() <= 3.0,
+        "纯拉伸不得改变基频：实测 {stretched_hz:.2} Hz"
+    );
+
+    // ② +1200 音分：时长仍是 5 s，440 Hz ⇒ 880 Hz。
+    let mut pitched = audio_clip_project_at(4_800, 4_800, 0.0);
+    set_fixture_transform(&mut pitched.project, 1.0, 1_200.0);
+    let rendered = render_snapshot(
+        snapshot_with_pcm(&pitched.project, sine_pcm(440.0, base_frames, rate)),
+        2_000,
+    );
+    let pitched_end = rendered
+        .left
+        .iter()
+        .rposition(|sample| *sample != 0.0)
+        .map(|index| index + 1)
+        .expect("移调后必须仍有输出");
+    let pitched_hz = zero_crossing_hz(&rendered.left, rate, start + 2_000, start + 96_000);
+    println!(
+        "[T-FIX-2005297/RT] +1200 音分：有声终点 {pitched_end}（期望约 {}），\
+         基频 {pitched_hz:.2} Hz",
+        start + base_frames
+    );
+    assert!(
+        pitched_end <= start + base_frames + 2_000,
+        "纯移调不得改变时长：{pitched_end} vs {}",
+        start + base_frames
+    );
+    assert!(
+        (pitched_hz - 880.0).abs() <= 6.0,
+        "＋1200 音分必须把 440 Hz 移到约 880 Hz：实测 {pitched_hz:.2} Hz"
     );
 }

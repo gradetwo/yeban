@@ -310,6 +310,8 @@ pub fn filled_project() -> YebanProjectV1 {
         content: ClipContent::Audio {
             asset: asset_hash.clone(),
             gain_db: -1.5,
+            stretch_ratio: 1.0,
+            pitch_shift_cents: 0.0,
         },
     };
 
@@ -1145,6 +1147,8 @@ pub fn demo_project() -> YebanProjectV1 {
             content: ClipContent::Audio {
                 asset: kick_hash.clone(),
                 gain_db: -1.5,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         },
     );

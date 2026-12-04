@@ -242,6 +242,8 @@ pub fn audio_clip_project_at(start_tick: u64, duration_ticks: u64, gain_db: f32)
             content: ClipContent::Audio {
                 asset: audio_clip_asset(),
                 gain_db,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         },
     );

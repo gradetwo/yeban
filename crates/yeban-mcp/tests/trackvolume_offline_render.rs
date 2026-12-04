@@ -209,6 +209,8 @@ fn fixture_with_lane(on: LaneOn) -> (YebanProjectV1, BTreeMap<AssetHash, Vec<u8>
             content: ClipContent::Audio {
                 asset: asset.clone(),
                 gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         },
     );
@@ -545,6 +547,8 @@ fn fixture_aux_with_source(
             content: ClipContent::Audio {
                 asset: asset.clone(),
                 gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         },
     );

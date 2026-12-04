@@ -355,7 +355,7 @@ pub fn plan_audio_import(
     let existing = project.clip_pool.values().find(|entry| {
         matches!(
             &entry.content,
-            ClipContent::Audio { asset: known, gain_db }
+            ClipContent::Audio { asset: known, gain_db, .. }
                 if *known == asset && *gain_db == 0.0
         )
     });
@@ -368,6 +368,8 @@ pub fn plan_audio_import(
                 content: ClipContent::Audio {
                     asset: asset.clone(),
                     gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
                 },
             },
             true,

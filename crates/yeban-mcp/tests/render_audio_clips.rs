@@ -416,6 +416,8 @@ fn fixture(bytes: Vec<u8>, tune: &Tune) -> Fixture {
             content: ClipContent::Audio {
                 asset: asset.clone(),
                 gain_db: tune.clip_gain_db,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         },
     );
@@ -1595,6 +1597,8 @@ fn pdc_shifts_the_audio_clip_branch_by_exactly_the_device_latency() {
                 content: ClipContent::Audio {
                     asset: hash.clone(),
                     gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
                 },
             },
         );

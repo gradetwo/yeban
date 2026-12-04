@@ -45,7 +45,7 @@ fn scratch(tag: &str) -> PathBuf {
 }
 
 fn stereo_wav(dir: &Path, tag: &str, left: i16, right: i16) -> Vec<u8> {
-    let path = dir.join(format!("{tag}.wav"));
+    let path = dir.join(format!("{tag}-src.wav"));
     let samples: Vec<i16> = (0..ASSET_FRAMES).flat_map(|_| [left, right]).collect();
     write_plain_wav(
         &path,
@@ -90,6 +90,8 @@ fn project_with_audio(asset: AssetHash, pan: f32) -> YebanProjectV1 {
             content: ClipContent::Audio {
                 asset,
                 gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         },
     );

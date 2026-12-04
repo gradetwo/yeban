@@ -151,6 +151,42 @@ pub enum ModelError {
         duration_ticks: u64,
     },
 
+    /// 音频片段弹性拉伸比越界（合法域见 [`crate::music::AUDIO_CLIP_STRETCH_MIN`] /
+    /// [`crate::music::AUDIO_CLIP_STRETCH_MAX`]）。
+    #[error(
+        "audio clip stretch ratio {value} out of range {}..={}",
+        crate::music::AUDIO_CLIP_STRETCH_MIN,
+        crate::music::AUDIO_CLIP_STRETCH_MAX
+    )]
+    AudioClipStretchOutOfRange {
+        /// 实际收到的拉伸比。
+        value: f32,
+    },
+
+    /// 音频片段带非恒等弹性参数，但存在**开启循环**的摆放。
+    ///
+    /// 循环展开按 base tick 逐遍定位；弹性会让每遍长度变化，当前实现无法
+    /// 同时保证"遍与遍无缝"和"源偏移正确" ⇒ 装载时响亮拒绝，⛔ 不静默
+    /// 丢掉循环或丢掉弹性。
+    #[error(
+        "audio clip transform on looping placement {placement}: disable loop or reset stretch/pitch"
+    )]
+    AudioClipTransformOnLoopingPlacement {
+        /// 冲突的摆放身份。
+        placement: EntityId,
+    },
+
+    /// 音频片段音高移动越界（合法域 ±[`crate::music::AUDIO_CLIP_PITCH_MAX_ABS_CENTS`] 音分）。
+    #[error(
+        "audio clip pitch shift {value} cents out of range -{}..={}",
+        crate::music::AUDIO_CLIP_PITCH_MAX_ABS_CENTS,
+        crate::music::AUDIO_CLIP_PITCH_MAX_ABS_CENTS
+    )]
+    AudioClipPitchOutOfRange {
+        /// 实际收到的音分偏移。
+        value: f32,
+    },
+
     /// 弯音曲线的 tick 不**严格**升序（同一 tick 出现两次也算）。
     #[error("pitch bend ticks are not strictly ascending: {previous} then {tick}")]
     PitchBendTicksNotAscending {

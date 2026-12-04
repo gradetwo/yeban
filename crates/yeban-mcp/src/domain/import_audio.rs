@@ -222,7 +222,7 @@ impl AudioImport {
     /// 片段引用的 `(资产哈希文本, 增益)`；非音频内容在结构上不可能出现（明确报错，不 panic）。
     fn asset_ref(&self) -> Result<(String, f32), Fault> {
         match &self.clip.content {
-            ClipContent::Audio { asset, gain_db } => Ok((asset.as_str().to_owned(), *gain_db)),
+            ClipContent::Audio { asset, gain_db, .. } => Ok((asset.as_str().to_owned(), *gain_db)),
             ClipContent::Midi { .. } => Err(Fault::domain(
                 ErrorCode::Conflict,
                 "音频导入计划里出现了 MIDI 片段 (内部不变量被破坏)",
@@ -516,6 +516,8 @@ pub fn plan(
         content: ClipContent::Audio {
             asset: asset.clone(),
             gain_db,
+            stretch_ratio: 1.0,
+            pitch_shift_cents: 0.0,
         },
     };
 

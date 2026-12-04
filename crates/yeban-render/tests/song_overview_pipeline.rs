@@ -312,6 +312,8 @@ fn audio_only_project(routed: bool) -> YebanProjectV1 {
             content: ClipContent::Audio {
                 asset: AssetHash::of_bytes(b"silence-take"),
                 gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         },
     );

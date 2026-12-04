@@ -63,6 +63,25 @@ pub const PHASE_ALIGN_MAX_ABS_SAMPLES: i32 = 4800;
 /// 不是弯音（弯音另有 ±1200 的 `pitch_bend_curve` 通路）。
 pub const TRACK_TUNE_MAX_ABS_CENTS: f64 = 100.0;
 
+/// 音频片段**弹性拉伸比**的合法下界（含，单位：输出秒 / 输入秒）。
+///
+/// `1.0` = 原速；`2.0` = 拉长一倍（变慢），`0.5` = 压缩一半（变快）。
+/// 与 [`crate::ClipContent::Audio`] 的 `stretch_ratio` 以及
+/// `yeban-dsp::slicer::STRETCH_RATE_MIN` 同值：两处描述的是同一种量。
+pub const AUDIO_CLIP_STRETCH_MIN: f32 = 0.25;
+
+/// 音频片段**弹性拉伸比**的合法上界（含）。
+///
+/// 与 `yeban-dsp::slicer::STRETCH_RATE_MAX` 同值：4× 是当前唯一内置
+/// 弹性算法（`signalsmith-stretch`）的可用窗口上界。
+pub const AUDIO_CLIP_STRETCH_MAX: f32 = 4.0;
+
+/// 音频片段**音高移动**的合法绝对值上界（含，单位：音分）：±1200 音分。
+///
+/// ±一个八度。与弯音曲线的 ±1200 同量，但本字段是**片段级恒定移调**，
+/// 不随时间变化；超出这个窗口就不是"移调"，而是素材选错了。
+pub const AUDIO_CLIP_PITCH_MAX_ABS_CENTS: f32 = 1200.0;
+
 /// `probability` 的合法下界（含）。
 ///
 /// 与 [`PROBABILITY_MAX`] 一起是概率值域的**唯一**机械载体：模型的两处校验

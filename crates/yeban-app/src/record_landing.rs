@@ -968,7 +968,7 @@ mod tests {
         );
         assert_eq!(plan.bytes, bytes, "落池的字节必须与磁盘逐字相同");
         assert!(plan.creates_clip(), "空工程里第一次录音必须新建片段");
-        let yeban_model::ClipContent::Audio { asset, gain_db } = &plan.clip.content else {
+        let yeban_model::ClipContent::Audio { asset, gain_db, .. } = &plan.clip.content else {
             panic!("录音片段必须是 Audio 内容");
         };
         assert_eq!(*asset, plan.asset, "clip 必须指向同一个 sha256");

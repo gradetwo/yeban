@@ -12483,7 +12483,7 @@ mod tests {
             })
             .expect("保存的工程里必须多一条**这份字节**的音频片段");
         match entry.content.clone() {
-            yeban_model::ClipContent::Audio { asset, gain_db } => {
+            yeban_model::ClipContent::Audio { asset, gain_db, .. } => {
                 assert_eq!(asset, expected, "片段必须指向源字节的 SHA-256");
                 assert_eq!(gain_db, 0.0, "本路径的片段增益是单位增益 0.0 dB");
             }

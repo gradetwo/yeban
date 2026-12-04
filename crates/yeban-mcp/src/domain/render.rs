@@ -518,8 +518,8 @@ use yeban_decode::{DecodeError, DecodeOptions, resample_interleaved};
 use yeban_model::clip_fade::{ClipFadeInterval, ClipFadeWindow, plan_fade_windows};
 use yeban_model::music::{RATCHET_MAX, RATCHET_MIN};
 use yeban_model::{
-    AssetHash, AutomationTarget, AutomationWriteMode, ClipContent, DeviceKind, EntityId, PPQ,
-    PluginBinding, RoutingKind, SampleRate, TrackV3, YebanProjectV1,
+    AssetHash, AudioClipTransform, AutomationTarget, AutomationWriteMode, ClipContent, DeviceKind,
+    EntityId, PPQ, PluginBinding, RoutingKind, SampleRate, TrackV3, YebanProjectV1,
 };
 use yeban_render::dither::{BitDepth, DitherRng, quantize};
 // ⭐ `ADR-0011`（`#268`）：引擎音色源适配器（CSV：CLI 与 MCP 共用同一份实现）。
@@ -5850,6 +5850,21 @@ pub(super) fn offline_lane_status(
 }
 
 /// `u64` 帧数 → `i64` 的饱和转换（`ClipSpan` 用 `i64`；上限远小于 `i64::MAX`）。
+/// 按拉伸比缩放帧数，四舍五入且至少 1 帧；恒等比直返（旧工程逐位不变）。
+fn scale_clip_frames(frames: i64, stretch_ratio: f32) -> i64 {
+    if stretch_ratio == 1.0 {
+        return frames;
+    }
+    let scaled = (frames as f64 * f64::from(stretch_ratio)).round();
+    if scaled <= 0.0 {
+        1
+    } else if scaled >= i64::MAX as f64 {
+        i64::MAX
+    } else {
+        scaled as i64
+    }
+}
+
 fn frames_i64(value: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
@@ -6493,6 +6508,58 @@ fn prepare_sampler_track(
     Ok((ArmedSamplerTrack { load, decoded }, samples, sfz_text))
 }
 
+/// 按片段参数把已解码素材整段变成新 PCM（离线/控制线程一次性）。
+///
+/// 恒等参数直接返回原 `Arc`（旧工程逐位不变）。非恒等调用仓库唯一的弹性
+/// 实现（`yeban-dsp`，经 `yeban-render` 重导出），失败 ⇒ RENDER_FAILED，
+/// 不静默降级成原速。
+fn transformed_prepared(
+    asset: &Arc<PreparedAsset>,
+    transform: AudioClipTransform,
+    sample_rate: u32,
+) -> Result<Arc<PreparedAsset>, Fault> {
+    if transform.is_identity() {
+        return Ok(Arc::clone(asset));
+    }
+    let samples = yeban_render::audio_clip_transform::render_transformed_pcm(
+        &asset.samples,
+        asset.source_channels,
+        sample_rate,
+        transform.stretch_ratio,
+        transform.pitch_shift_cents,
+    )
+    .map_err(|error| {
+        render_failed(
+            format!("音频片段弹性渲染失败: {error}"),
+            serde_json::json!({
+                "reason": "audioClipTransform",
+                "stretchRatio": transform.stretch_ratio,
+                "pitchShiftCents": transform.pitch_shift_cents,
+                "sampleRate": sample_rate,
+                "channels": asset.source_channels,
+            }),
+        )
+    })?;
+    let channels = usize::from(asset.source_channels);
+    if channels == 0 || !samples.len().is_multiple_of(channels) {
+        return Err(render_failed(
+            "音频片段弹性渲染输出形状非法（不是声道数整数倍）",
+            serde_json::json!({ "reason": "audioClipTransform" }),
+        ));
+    }
+    let frames = i64::try_from(samples.len() / channels).map_err(|_| {
+        render_failed(
+            "音频片段弹性渲染输出帧数溢出 i64",
+            serde_json::json!({ "reason": "audioClipTransform" }),
+        )
+    })?;
+    Ok(Arc::new(PreparedAsset {
+        samples: Arc::from(samples),
+        source_channels: asset.source_channels,
+        frames,
+    }))
+}
+
 /// 解析（必要时解码 + 重采样）一个音频资产；结果按哈希缓存。
 ///
 /// 返回 `Ok(None)` 的**唯一**情形是"工程声明了它、但会话 CAS 池里没有它的字节"
@@ -6975,46 +7042,63 @@ fn build_source(
             continue;
         }
         let offset = i64::from(placement.offset_samples.unwrap_or(0));
-        let (start, end) = clip_math::clip_frame_span_with_tempo(
+        let transform = clip.content.audio_transform().unwrap_or_default();
+        if !transform.is_identity() && placement.loop_repeat().is_some() {
+            continue;
+        }
+        let (base_start, base_end) = clip_math::clip_frame_span_with_tempo(
             placement.start_tick,
             placement.duration_ticks,
             PPQ,
             &tempo,
             sample_rate,
         );
+        let base_end = base_end.max(base_start.saturating_add(1));
         let (start, end) = (
-            start.saturating_add(offset).max(0),
-            end.saturating_add(offset).max(0),
+            base_start.saturating_add(offset).max(0),
+            base_start
+                .saturating_add(scale_clip_frames(
+                    base_end.saturating_sub(base_start),
+                    transform.stretch_ratio,
+                ))
+                .saturating_add(offset)
+                .max(0),
         );
         let end = end.max(start.saturating_add(1));
         let end_tick = placement
             .start_tick
             .saturating_add(placement.duration_ticks.max(1));
-        let fade_in_frames = placement
-            .fade_in_ticks
-            .map_or(0, |ticks| {
-                math::frames_at_tick(
-                    placement.start_tick.saturating_add(ticks),
-                    PPQ,
-                    &tempo,
-                    sample_rate,
-                )
-                .saturating_sub(math::frames_at_tick(
-                    placement.start_tick,
-                    PPQ,
-                    &tempo,
-                    sample_rate,
-                ))
-            })
-            .min(u64::try_from(end - start).unwrap_or(0));
-        let fade_out_frames = placement
-            .fade_out_ticks
-            .map_or(0, |ticks| {
-                math::frames_at_tick(end_tick, PPQ, &tempo, sample_rate).saturating_sub(
-                    math::frames_at_tick(end_tick.saturating_sub(ticks), PPQ, &tempo, sample_rate),
-                )
-            })
-            .min(u64::try_from(end - start).unwrap_or(0));
+        let fade_in_frames = placement.fade_in_ticks.map_or(0, |ticks| {
+            math::frames_at_tick(
+                placement.start_tick.saturating_add(ticks),
+                PPQ,
+                &tempo,
+                sample_rate,
+            )
+            .saturating_sub(math::frames_at_tick(
+                placement.start_tick,
+                PPQ,
+                &tempo,
+                sample_rate,
+            ))
+        });
+        let fade_in_frames = u64::try_from(scale_clip_frames(
+            i64::try_from(fade_in_frames).unwrap_or(i64::MAX),
+            transform.stretch_ratio,
+        ))
+        .unwrap_or(u64::MAX)
+        .min(u64::try_from(end - start).unwrap_or(0));
+        let fade_out_frames = placement.fade_out_ticks.map_or(0, |ticks| {
+            math::frames_at_tick(end_tick, PPQ, &tempo, sample_rate).saturating_sub(
+                math::frames_at_tick(end_tick.saturating_sub(ticks), PPQ, &tempo, sample_rate),
+            )
+        });
+        let fade_out_frames = u64::try_from(scale_clip_frames(
+            i64::try_from(fade_out_frames).unwrap_or(i64::MAX),
+            transform.stretch_ratio,
+        ))
+        .unwrap_or(u64::MAX)
+        .min(u64::try_from(end - start).unwrap_or(0));
         fade_entries.push((
             placement.id,
             ClipFadeInterval {
@@ -7042,7 +7126,9 @@ fn build_source(
         .filter(|(_, window)| !window.is_empty())
         .map(|((id, _), window)| (*id, Arc::new(window.clone())))
         .collect();
-    let mut per_asset: BTreeMap<AssetHash, (Arc<PreparedAsset>, Vec<ClipSpan>)> = BTreeMap::new();
+    let mut per_asset: BTreeMap<AudioTransformKey, (Arc<PreparedAsset>, Vec<ClipSpan>)> =
+        BTreeMap::new();
+    let mut transform_cache: BTreeMap<AudioTransformKey, Arc<PreparedAsset>> = BTreeMap::new();
     let mut clips_unrendered = 0u64;
     let mut missing_audio_assets: Vec<MissingAudioAsset> = Vec::new();
     let mut clips_gated = 0u64;
@@ -7158,7 +7244,21 @@ fn build_source(
                     }
                 }
             }
-            ClipContent::Audio { asset, gain_db } => {
+            ClipContent::Audio { asset, gain_db, .. } => {
+                let transform = clip.content.audio_transform().unwrap_or_default();
+                if !transform.is_identity() && placement.loop_repeat().is_some() {
+                    return Err(render_failed(
+                        "音频片段开启了循环，同时带非恒等弹性参数；当前实现无法保证 \
+                         循环遍与遍的无缝与源偏移正确，拒绝静默二选一",
+                        serde_json::json!({
+                            "reason": "audioClipTransformOnLoop",
+                            "placementId": placement.id.to_canonical_string(),
+                            "clipId": placement.clip_id.to_canonical_string(),
+                            "stretchRatio": transform.stretch_ratio,
+                            "pitchShiftCents": transform.pitch_shift_cents,
+                        }),
+                    ));
+                }
                 // 片段增益与音轨音量都是 dB ⇒ 先求和（一次超越函数求值）再转线性。
                 // ⭐ 总线源轨：片段增益只取片段自身（轨推子由输出级对整条和乘一次；
                 // `audible` 门保留：静音轨仍不解码，输出级同谓词再乘 0，幂等）。
@@ -7216,9 +7316,12 @@ fn build_source(
                 };
                 let fade_window = fade_by_placement.get(&placement.id).map(Arc::clone);
                 // T-FIX-488：素材内起点。`None` = 旧工程/未裁剪 ⇒ 0（逐位不变）。
-                let source_start = i64::try_from(placement.source_start_samples.unwrap_or(0))
-                    .unwrap_or(i64::MAX)
-                    .max(0);
+                let source_start = scale_clip_frames(
+                    i64::try_from(placement.source_start_samples.unwrap_or(0))
+                        .unwrap_or(i64::MAX)
+                        .max(0),
+                    transform.stretch_ratio,
+                );
                 let (base_start, base_end) = clip_math::clip_frame_span_with_tempo(
                     placement.start_tick,
                     placement.duration_ticks,
@@ -7226,10 +7329,27 @@ fn build_source(
                     &tempo,
                     sample_rate,
                 );
+                let base_end = base_start.saturating_add(scale_clip_frames(
+                    base_end.saturating_sub(base_start),
+                    transform.stretch_ratio,
+                ));
                 let (base_start, base_end) = (shift(base_start), shift(base_end));
+                let key = (
+                    asset.clone(),
+                    transform.stretch_ratio.to_bits(),
+                    transform.pitch_shift_cents.to_bits(),
+                );
+                let transformed = match transform_cache.get(&key) {
+                    Some(asset) => Arc::clone(asset),
+                    None => {
+                        let transformed = transformed_prepared(&prepared, transform, sample_rate)?;
+                        transform_cache.insert(key.clone(), Arc::clone(&transformed));
+                        transformed
+                    }
+                };
                 let entry = per_asset
-                    .entry(asset.clone())
-                    .or_insert_with(|| (Arc::clone(&prepared), Vec::new()));
+                    .entry(key)
+                    .or_insert_with(|| (Arc::clone(&transformed), Vec::new()));
                 if let Some(repeat) = placement.loop_repeat() {
                     // ⭐ `#246`：音频片段走**同一份** `ClipPlacement::loop_repeat`。
                     // 每一遍只搬
@@ -9371,3 +9491,6 @@ mod tests {
         );
     }
 }
+
+/// 音频资产 + 弹性参数位型：离线渲染缓存键（`stretch` / `pitch` 按位区分）。
+type AudioTransformKey = (AssetHash, u32, u32);

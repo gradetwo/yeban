@@ -97,10 +97,10 @@ pub use preset::{
     user_home_dir, user_preset_library_dir, validate_preset_id,
 };
 pub use project::{
-    AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, AutomationUnit,
-    AutomationValueDomain, AutomationWriteMode, BitDepth, BlockSize, ClipContent, ClipPlacement,
-    ClipPoolEntry, CompRegion, DeviceDefinition, DeviceKind, KeySignature, LANE_CHAIN_GAIN_DB_MAX,
-    LANE_CHAIN_GAIN_DB_MIN, LaneChainDef, LaunchQuantization, LoopConfig,
+    AssetMetadata, AudioClipTransform, AutomationLane, AutomationPoint, AutomationTarget,
+    AutomationUnit, AutomationValueDomain, AutomationWriteMode, BitDepth, BlockSize, ClipContent,
+    ClipPlacement, ClipPoolEntry, CompRegion, DeviceDefinition, DeviceKind, KeySignature,
+    LANE_CHAIN_GAIN_DB_MAX, LANE_CHAIN_GAIN_DB_MIN, LaneChainDef, LaunchQuantization, LoopConfig,
     MAX_LANE_CHAINS_PER_TRACK, MIN_READER_VERSION, MacroMapping, MacroParameter, MediaKind, PanLaw,
     ParameterValue, PluginBinding, ProjectAudioConfig, ProjectMetadata, READER_SCHEMA_VERSION,
     RoutingEdge, RoutingGraph, RoutingKind, SCHEMA_VERSION, SampleRate, SamplerBinding, SceneV3,

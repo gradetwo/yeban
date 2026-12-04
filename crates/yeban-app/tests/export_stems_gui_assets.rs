@@ -183,6 +183,8 @@ fn project_with_audio_clip(asset: AssetHash, bytes: &[u8]) -> YebanProjectV1 {
             content: ClipContent::Audio {
                 asset: asset.clone(),
                 gain_db: CLIP_GAIN_DB,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         },
     );

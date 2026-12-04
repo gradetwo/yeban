@@ -231,6 +231,10 @@ export component MainWindow inherits Window {
     in-out property <string> region-loop-end-label: "";
     in-out property <bool> region-hard-overlap: false;
     in-out property <string> region-overlap-hint: "";
+    // T-FIX-2005297：音频片段弹性拉伸/音高移动参数入口。
+    in-out property <bool> audio-transform-available: false;
+    in-out property <string> audio-stretch-label: "";
+    in-out property <string> audio-pitch-label: "";
 
     // Dynamic Sizing with Min/Max Bounds (拖拽调整区域尺寸)
     in-out property <length> left-panel-width: 256px;   // [min: 200px, max: 380px]
@@ -1444,6 +1448,7 @@ export component MainWindow inherits Window {
     callback clip-loop-toggle();
     callback clip-loop-half();
     callback clip-loop-step(string, int);
+    callback clip-audio-transform-step(string, int);
     callback close-audio-settings();
     callback close-drum-gen();
     callback close-export-wav();
@@ -2546,6 +2551,10 @@ export component MainWindow inherits Window {
                     region-loop-toggle() => { root.clip-loop-toggle(); }
                     region-loop-half() => { root.clip-loop-half(); }
                     region-loop-step(edge, delta) => { root.clip-loop-step(edge, delta); }
+                    audio-transform-available: root.audio-transform-available;
+                    audio-stretch-label: root.audio-stretch-label;
+                    audio-pitch-label: root.audio-pitch-label;
+                    region-audio-transform-step(side, delta) => { root.clip-audio-transform-step(side, delta); }
                     eq-curve-svg: root.eq-curve-svg;
                     comp-curve-svg: root.comp-curve-svg;
                     switch-tab(t) => { root.left-panel-tab = t; }

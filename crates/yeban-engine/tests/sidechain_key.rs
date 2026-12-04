@@ -402,6 +402,8 @@ fn stereo_keyed_fixture() -> (YebanProjectV1, EntityId, EntityId) {
             .content = ClipContent::Audio {
             asset: audio_clip_asset(),
             gain_db: 0.0,
+            stretch_ratio: 1.0,
+            pitch_shift_cents: 0.0,
         };
     }
     (project, kick, pad)

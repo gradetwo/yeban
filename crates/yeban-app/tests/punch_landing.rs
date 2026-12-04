@@ -80,6 +80,8 @@ fn add_old(project: &mut YebanProjectV1, track: EntityId, start: u64, duration: 
             content: ClipContent::Audio {
                 asset: AssetHash::of_bytes(b"old"),
                 gain_db: 0.0,
+                stretch_ratio: 1.0,
+                pitch_shift_cents: 0.0,
             },
         },
     );

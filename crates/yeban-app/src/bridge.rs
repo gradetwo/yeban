@@ -8837,7 +8837,7 @@ fn asset_pool_rows(project: &YebanProjectV1) -> Vec<AssetPoolRowView> {
         .values()
         .map(|entry| {
             let (kind, detail) = match &entry.content {
-                ClipContent::Audio { asset, gain_db } => {
+                ClipContent::Audio { asset, gain_db, .. } => {
                     let prefix: String =
                         asset.to_string().chars().take(ASSET_PREFIX_CHARS).collect();
                     let bytes = project.assets.get(asset).map_or_else(
@@ -13805,6 +13805,8 @@ mod tests {
                 content: ClipContent::Audio {
                     asset: yeban_model::AssetHash::of_bytes(b"rain"),
                     gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
                 },
             },
         );

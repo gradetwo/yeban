@@ -1414,7 +1414,7 @@ impl EngineSnapshot {
         }
         let pcm = Arc::new(pcm);
         for schedule in self.audio_clips.values_mut() {
-            let _ = schedule.attach_pcm(asset, &pcm);
+            schedule.attach_pcm_transformed(asset, &pcm)?;
         }
         Ok(self)
     }

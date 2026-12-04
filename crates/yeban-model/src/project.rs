@@ -1143,7 +1143,110 @@ pub enum ClipContent {
         /// 对比 [`RoutingEdge::gain_db`]：那里"单位增益"被显式建模成 `Option::None`，
         /// 是**语义**；这里的裸 `f32` 只能靠"必须写出来"来消除同样的歧义。
         gain_db: f32,
+        /// 弹性拉伸比（输出秒 / 输入秒；`1.0` = 原速）。
+        ///
+        /// 与 `gain_db` 不同，这个字段**有**一等默认：`1.0` = 不变形 ⇒
+        /// `#[serde(default)]` ＋ 恒等时 `skip_serializing_if` 让旧工程
+        /// **逐字节不变**。值域 0.25..=4.0（见 [`AudioClipTransform::validate`]）。
+        #[serde(
+            default = "default_audio_stretch_ratio",
+            skip_serializing_if = "is_identity_stretch_ratio"
+        )]
+        stretch_ratio: f32,
+        /// 音高移动（音分；正值升高，`0.0` = 不移调），与拉伸比**独立**。
+        ///
+        /// 时长由 `stretch_ratio` 决定；本字段只移动基频。默认 `0.0` ⇒
+        /// 旧工程不落盘，`#[serde(default)]` 让缺键按原调读取。
+        #[serde(
+            default = "default_audio_pitch_shift_cents",
+            skip_serializing_if = "is_zero_pitch_shift_cents"
+        )]
+        pitch_shift_cents: f32,
     },
+}
+
+/// 音频片段的两项弹性参数（[`ClipContent::Audio`] 的**只读投影**）。
+///
+/// 之所以单独成类型：引擎/离线渲染/检查器需要把「同一个片段的两项参数」
+/// 作为一个整体传，不各自拆两个 `f32` 形参（拆开容易把两者顺序写反）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AudioClipTransform {
+    /// 弹性拉伸比（输出秒 / 输入秒；`1.0` = 原速）。
+    pub stretch_ratio: f32,
+    /// 音高移动（音分；`0.0` = 不移调）。
+    pub pitch_shift_cents: f32,
+}
+
+impl Default for AudioClipTransform {
+    fn default() -> Self {
+        Self {
+            stretch_ratio: 1.0,
+            pitch_shift_cents: 0.0,
+        }
+    }
+}
+
+impl AudioClipTransform {
+    /// 两项都是恒等值（原速、原调）。
+    #[must_use]
+    pub fn is_identity(self) -> bool {
+        self.stretch_ratio == 1.0 && self.pitch_shift_cents == 0.0
+    }
+
+    /// 校验值域与有限性。
+    ///
+    /// # Errors
+    ///
+    /// 非有限 ⇒ [`ModelError::NonFiniteValue`]；拉伸比越界 ⇒
+    /// [`ModelError::AudioClipStretchOutOfRange`]；音高移动越界 ⇒
+    /// [`ModelError::AudioClipPitchOutOfRange`]。
+    pub fn validate(self) -> Result<(), ModelError> {
+        if !self.stretch_ratio.is_finite() {
+            return Err(ModelError::NonFiniteValue {
+                field: "clip.audio.stretch_ratio",
+                value: f64::from(self.stretch_ratio),
+            });
+        }
+        if !(crate::music::AUDIO_CLIP_STRETCH_MIN..=crate::music::AUDIO_CLIP_STRETCH_MAX)
+            .contains(&self.stretch_ratio)
+        {
+            return Err(ModelError::AudioClipStretchOutOfRange {
+                value: self.stretch_ratio,
+            });
+        }
+        if !self.pitch_shift_cents.is_finite() {
+            return Err(ModelError::NonFiniteValue {
+                field: "clip.audio.pitch_shift_cents",
+                value: f64::from(self.pitch_shift_cents),
+            });
+        }
+        if self.pitch_shift_cents.abs() > crate::music::AUDIO_CLIP_PITCH_MAX_ABS_CENTS {
+            return Err(ModelError::AudioClipPitchOutOfRange {
+                value: self.pitch_shift_cents,
+            });
+        }
+        Ok(())
+    }
+}
+
+/// `stretch_ratio` 的 serde 缺省：`1.0`（原速）。
+fn default_audio_stretch_ratio() -> f32 {
+    1.0
+}
+
+/// `pitch_shift_cents` 的 serde 缺省：`0.0`（原调）。
+fn default_audio_pitch_shift_cents() -> f32 {
+    0.0
+}
+
+/// 恒等拉伸比不落盘（旧工程逐字节不变）。
+fn is_identity_stretch_ratio(value: &f32) -> bool {
+    *value == 1.0
+}
+
+/// 零音高移动不落盘（旧工程逐字节不变）。
+fn is_zero_pitch_shift_cents(value: &f32) -> bool {
+    *value == 0.0
 }
 
 impl Default for ClipContent {
@@ -1175,14 +1278,23 @@ impl ClipContent {
                 }
                 Ok(())
             }
-            Self::Audio { gain_db, .. } => {
+            Self::Audio {
+                gain_db,
+                stretch_ratio,
+                pitch_shift_cents,
+                ..
+            } => {
                 if !gain_db.is_finite() {
                     return Err(ModelError::NonFiniteValue {
                         field: "clip.audio.gain_db",
                         value: f64::from(*gain_db),
                     });
                 }
-                Ok(())
+                AudioClipTransform {
+                    stretch_ratio: *stretch_ratio,
+                    pitch_shift_cents: *pitch_shift_cents,
+                }
+                .validate()
             }
         }
     }
@@ -1202,6 +1314,25 @@ impl ClipContent {
         match self {
             Self::Midi { notes } => Some(notes),
             Self::Audio { .. } => None,
+        }
+    }
+
+    /// 音频片段的两项弹性参数；MIDI 片段返回 `None`。
+    ///
+    /// 这是引擎、离线导出、检查器**唯一**的读取入口：字段本身不公开成
+    /// 两个裸值，避免调用方把 `stretch_ratio` / `pitch_shift_cents` 写反。
+    #[must_use]
+    pub fn audio_transform(&self) -> Option<AudioClipTransform> {
+        match self {
+            Self::Midi { .. } => None,
+            Self::Audio {
+                stretch_ratio,
+                pitch_shift_cents,
+                ..
+            } => Some(AudioClipTransform {
+                stretch_ratio: *stretch_ratio,
+                pitch_shift_cents: *pitch_shift_cents,
+            }),
         }
     }
 }
@@ -2904,6 +3035,20 @@ impl YebanProjectV1 {
                         placement: placement.id,
                     });
                 }
+                // T-FIX-2005297：循环展开的每遍起点按 base tick 计算，弹性变换只缩放
+                // 单遍长度 ⇒ 遍与遍之间会出现空档/重叠。模型层直接拒收这种组合，
+                // ⛔ 不让引擎/离线/渲染腿在装载后静默丢弃。
+                if placement.loop_repeat().is_some()
+                    && self
+                        .clip_pool
+                        .get(&placement.clip_id)
+                        .and_then(|entry| entry.content.audio_transform())
+                        .is_some_and(|transform| !transform.is_identity())
+                {
+                    return Err(ModelError::AudioClipTransformOnLoopingPlacement {
+                        placement: placement.id,
+                    });
+                }
             }
         }
 
@@ -4580,6 +4725,8 @@ mod tests {
                 content: ClipContent::Audio {
                     asset: AssetHash::of_bytes(b"kick"),
                     gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
                 },
             })
             .expect("insert");
@@ -4943,6 +5090,8 @@ mod tests {
         "src/error.rs::ModelError::MacroValueOutOfRange.value",
         "src/error.rs::ModelError::MacroDepthOutOfRange.value",
         "src/error.rs::ModelError::TrackTuneOutOfRange.value",
+        "src/error.rs::ModelError::AudioClipStretchOutOfRange.value",
+        "src/error.rs::ModelError::AudioClipPitchOutOfRange.value",
         // T-FIX-2002199：`clip_fade` 的内部归一化多项式系数。它们不持久化、
         // 不进入工程文档，只由规划器从有限帧/非零淡化长度派生；登记是让
         // “源码里的 f32/f64 字段必须被看见”这条机械判据继续覆盖内部类型。
@@ -4955,6 +5104,10 @@ mod tests {
         "src/ops.rs::Op::SetRoutingGain.new_gain_db",
         "src/ops.rs::Op::SetClipGain.old_gain_db",
         "src/ops.rs::Op::SetClipGain.new_gain_db",
+        "src/ops.rs::Op::SetClipAudioTransform.old_stretch_ratio",
+        "src/ops.rs::Op::SetClipAudioTransform.old_pitch_shift_cents",
+        "src/ops.rs::Op::SetClipAudioTransform.new_stretch_ratio",
+        "src/ops.rs::Op::SetClipAudioTransform.new_pitch_shift_cents",
         "src/ops.rs::Op::SetNoteExpression.old_probability",
         "src/ops.rs::Op::SetNoteExpression.new_probability",
         "src/ops.rs::Op::SetParam.old_val",
@@ -4988,6 +5141,10 @@ mod tests {
         "src/project.rs::Repr::min",
         "src/project.rs::Repr::max",
         "src/project.rs::ClipContent::Audio.gain_db",
+        "src/project.rs::ClipContent::Audio.stretch_ratio",
+        "src/project.rs::ClipContent::Audio.pitch_shift_cents",
+        "src/project.rs::AudioClipTransform::stretch_ratio",
+        "src/project.rs::AudioClipTransform::pitch_shift_cents",
         "src/project.rs::LaneChainDef::pan",
         "src/project.rs::LaneChainDef::gain_db",
         "src/project.rs::TrackV3::volume_db",
@@ -5035,6 +5192,26 @@ mod tests {
             "src/ops.rs::Op::SetClipGain.new_gain_db",
             "非有限拒绝（clip.audio.gain_db）；有限极值接受（dB 无模型级范围）",
             probe_set_clip_gain_new,
+        ),
+        (
+            "src/ops.rs::Op::SetClipAudioTransform.old_stretch_ratio",
+            "旧值只做逐位比较：NaN 不可能与文档里的有限值逐位相等 ⇒ OpStateMismatch",
+            probe_set_clip_audio_transform_old,
+        ),
+        (
+            "src/ops.rs::Op::SetClipAudioTransform.old_pitch_shift_cents",
+            "旧值只做逐位比较 ⇒ OpStateMismatch",
+            probe_set_clip_audio_transform_old,
+        ),
+        (
+            "src/ops.rs::Op::SetClipAudioTransform.new_stretch_ratio",
+            "非有限 / 0.25..=4.0 之外拒绝；两端接受",
+            probe_set_clip_audio_transform_new,
+        ),
+        (
+            "src/ops.rs::Op::SetClipAudioTransform.new_pitch_shift_cents",
+            "非有限 / ±1200 音分之外拒绝；两端接受",
+            probe_set_clip_audio_transform_new,
         ),
         (
             "src/ops.rs::Op::SetNoteExpression.old_probability",
@@ -5190,6 +5367,26 @@ mod tests {
             "src/project.rs::ClipContent::Audio.gain_db",
             "非有限拒绝（clip.audio.gain_db）；有限极值接受；入口（AddClip/insert_clip）已校验",
             probe_clip_audio_gain,
+        ),
+        (
+            "src/project.rs::ClipContent::Audio.stretch_ratio",
+            "非有限 / 0.25..=4.0 之外拒绝（AudioClipStretchOutOfRange）",
+            probe_audio_clip_transform_stretch,
+        ),
+        (
+            "src/project.rs::ClipContent::Audio.pitch_shift_cents",
+            "非有限 / ±1200 音分之外拒绝（AudioClipPitchOutOfRange）",
+            probe_audio_clip_transform_pitch,
+        ),
+        (
+            "src/project.rs::AudioClipTransform::stretch_ratio",
+            "非有限 / 0.25..=4.0 之外拒绝",
+            probe_audio_clip_transform_stretch,
+        ),
+        (
+            "src/project.rs::AudioClipTransform::pitch_shift_cents",
+            "非有限 / ±1200 音分之外拒绝",
+            probe_audio_clip_transform_pitch,
         ),
         (
             "src/project.rs::LaneChainDef::pan",
@@ -5937,10 +6134,144 @@ mod tests {
         let audio = |gain_db| ClipContent::Audio {
             asset: asset.clone(),
             gain_db,
+            stretch_ratio: 1.0,
+            pitch_shift_cents: 0.0,
         };
         rejects_non_finite_f32("clip.audio.gain_db", |value| audio(value).validate())?;
         for value in [0.0_f32, -f32::MAX, f32::MAX] {
             accepts("音频片段有限增益极值", audio(value).validate())?;
+        }
+        Ok(())
+    }
+
+    fn probe_audio_clip_transform_stretch() -> Result<(), String> {
+        let transform = |stretch_ratio| AudioClipTransform {
+            stretch_ratio,
+            pitch_shift_cents: 0.0,
+        };
+        for value in NON_FINITE_F32 {
+            rejects_matching(
+                "拉伸比非有限",
+                transform(value).validate(),
+                |error| matches!(error, ModelError::NonFiniteValue { field, .. } if *field == "clip.audio.stretch_ratio"),
+            )?;
+        }
+        for value in [0.0_f32, 0.24, 4.01, -1.0] {
+            rejects_matching("拉伸比越界", transform(value).validate(), |error| {
+                matches!(error, ModelError::AudioClipStretchOutOfRange { .. })
+            })?;
+        }
+        for value in [0.25_f32, 1.0, 2.0, 4.0] {
+            accepts("拉伸比边界", transform(value).validate())?;
+        }
+        Ok(())
+    }
+
+    fn probe_audio_clip_transform_pitch() -> Result<(), String> {
+        let transform = |pitch_shift_cents| AudioClipTransform {
+            stretch_ratio: 1.0,
+            pitch_shift_cents,
+        };
+        for value in NON_FINITE_F32 {
+            rejects_matching(
+                "音高非有限",
+                transform(value).validate(),
+                |error| matches!(error, ModelError::NonFiniteValue { field, .. } if *field == "clip.audio.pitch_shift_cents"),
+            )?;
+        }
+        for value in [1_200.01_f32, -1_200.01] {
+            rejects_matching("音高越界", transform(value).validate(), |error| {
+                matches!(error, ModelError::AudioClipPitchOutOfRange { .. })
+            })?;
+        }
+        for value in [-1_200.0_f32, 0.0, 1_200.0] {
+            accepts("音高边界", transform(value).validate())?;
+        }
+        Ok(())
+    }
+
+    fn probe_set_clip_audio_transform_old() -> Result<(), String> {
+        let (mut doc, audio_clip) = numeric_fixture_with_audio_gain();
+        for value in NON_FINITE_F32 {
+            for op in [
+                Op::SetClipAudioTransform {
+                    clip_id: audio_clip,
+                    old_stretch_ratio: value,
+                    old_pitch_shift_cents: 0.0,
+                    new_stretch_ratio: 2.0,
+                    new_pitch_shift_cents: 0.0,
+                },
+                Op::SetClipAudioTransform {
+                    clip_id: audio_clip,
+                    old_stretch_ratio: 1.0,
+                    old_pitch_shift_cents: value,
+                    new_stretch_ratio: 2.0,
+                    new_pitch_shift_cents: 0.0,
+                },
+            ] {
+                match apply_rejected(&mut doc, &op, "SetClipAudioTransform(old 非有限)") {
+                    Ok(ModelError::OpStateMismatch { .. }) => {}
+                    Ok(other) => {
+                        return Err(format!(
+                            "非有限旧弹性参数必须报 OpStateMismatch, 实际 {other:?}"
+                        ));
+                    }
+                    Err(reason) => return Err(reason),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn probe_set_clip_audio_transform_new() -> Result<(), String> {
+        for value in [0.0_f32, 0.24, 4.01] {
+            let (mut doc, audio_clip) = numeric_fixture_with_audio_gain();
+            let op = Op::SetClipAudioTransform {
+                clip_id: audio_clip,
+                old_stretch_ratio: 1.0,
+                old_pitch_shift_cents: 0.0,
+                new_stretch_ratio: value,
+                new_pitch_shift_cents: 0.0,
+            };
+            match apply_rejected(&mut doc, &op, "SetClipAudioTransform(new 拉伸越界)") {
+                Ok(ModelError::AudioClipStretchOutOfRange { .. }) => {}
+                Ok(other) => {
+                    return Err(format!(
+                        "拉伸比越界必须报 AudioClipStretchOutOfRange, 实际 {other:?}"
+                    ));
+                }
+                Err(reason) => return Err(reason),
+            }
+        }
+        for value in [1_200.01_f32, -1_200.01] {
+            let (mut doc, audio_clip) = numeric_fixture_with_audio_gain();
+            let op = Op::SetClipAudioTransform {
+                clip_id: audio_clip,
+                old_stretch_ratio: 1.0,
+                old_pitch_shift_cents: 0.0,
+                new_stretch_ratio: 1.0,
+                new_pitch_shift_cents: value,
+            };
+            match apply_rejected(&mut doc, &op, "SetClipAudioTransform(new 音高越界)") {
+                Ok(ModelError::AudioClipPitchOutOfRange { .. }) => {}
+                Ok(other) => {
+                    return Err(format!(
+                        "音高越界必须报 AudioClipPitchOutOfRange, 实际 {other:?}"
+                    ));
+                }
+                Err(reason) => return Err(reason),
+            }
+        }
+        for (stretch, pitch) in [(0.25_f32, -1_200.0_f32), (4.0, 1_200.0)] {
+            let (mut doc, audio_clip) = numeric_fixture_with_audio_gain();
+            let op = Op::SetClipAudioTransform {
+                clip_id: audio_clip,
+                old_stretch_ratio: 1.0,
+                old_pitch_shift_cents: 0.0,
+                new_stretch_ratio: stretch,
+                new_pitch_shift_cents: pitch,
+            };
+            apply_accepted(&mut doc, &op, "SetClipAudioTransform(边界)")?;
         }
         Ok(())
     }
@@ -6346,6 +6677,8 @@ mod tests {
                 content: ClipContent::Audio {
                     asset: AssetHash::of_bytes(b"numeric-gain"),
                     gain_db: 0.0,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
                 },
             },
         );
@@ -7450,8 +7783,8 @@ mod tests {
             .collect();
         assert_eq!(
             outputs.len(),
-            10,
-            "输出载体豁免必须恰好 10 条（ModelError 的 value 字段）: {outputs:?}"
+            12,
+            "输出载体豁免必须恰好 12 条（ModelError 的 value 字段）: {outputs:?}"
         );
         let expected: std::collections::BTreeSet<&str> =
             inventory.difference(&outputs).copied().collect();
@@ -7592,6 +7925,8 @@ mod tests {
                 content: ClipContent::Audio {
                     asset: AssetHash::of_bytes(b"probe"),
                     gain_db: gain,
+                    stretch_ratio: 1.0,
+                    pitch_shift_cents: 0.0,
                 },
             };
 
