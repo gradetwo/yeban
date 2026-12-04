@@ -2873,8 +2873,14 @@ export component ArrangementViewport inherits Rectangle {
                                                 } else if event.kind == PointerEventKind.up {
                                                     if root.clip-dragging {
                                                         root.clip-dragging = false;
-                                                        if root.clip-drag-moved {
+                                                        // T-FIX-2005375：草稿身份是"这次拖动是否还活着"的
+                                                        // 唯一判据。Escape 取消后宿主已清空它 ⇒ 即使 UI 的
+                                                        // 待提交标志还没翻，pointer-up 也⛔不得再提交，
+                                                        // 更不许拿释放指针所在的行去换轨。
+                                                        if root.clip-drag-moved && root.clip-drag-ulid == blk.clip_ulid {
                                                             root.clip-drag-release(blk.clip_ulid, self.mouse-x, root.track-ys[idx] + 4px + self.mouse-y);
+                                                        } else if root.clip-drag-moved {
+                                                            root.clip-drag-cancel();
                                                         } else {
                                                             root.clip-drag-cancel();
                                                             root.clip-select(blk.clip_ulid);

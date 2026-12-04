@@ -43571,6 +43571,11 @@ fn begin_clip_drag(
         return false;
     }
     snapshot_clip_drag_group(ui, &project, clip_ulid);
+    // ⭐ T-FIX-2005375：按下片段后把焦点交回快捷键层。拖动面的 TouchArea 不是
+    // FocusScope，但指针事件仍可能把焦点带离包住整窗的 `key-handler`（那正是 BPM
+    // 敲入后单键到不了宿主的病灶）。Escape 必须能走到 `apply_action(Action::Cancel)`
+    // → `cancel_clip_drag`，否则草稿不清理、pointer-up 会多提交一次。
+    ui.invoke_focus_shortcut_layer();
     // ⭐ T-FIX-491：把"这一拖是不是整组"告诉界面 —— 界面据此让**每条组员**都读
     // 同一份预览位移（组员身份由选区标志给出，见 `ui/arrangement.slint` 的
     // `drag-preview-in-group`）。组只有一条 ⇒ `false` ⇒ 单条拖动的旧行为逐像素不变。
