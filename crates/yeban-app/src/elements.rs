@@ -4134,7 +4134,7 @@ impl ElementRegistry {
             "drum-gen-receipt-line",
             ElementKind::Text,
             "dialogs/drum_gen_dialog.slint",
-            "鼓型生成成功回执（空 = 尚未生成）",
+            "鼓型生成成功回执（含所选风格与乐句角色；空 = 尚未生成）",
             false,
         );
         // 工程模板选择器（从模板新建）：默认关闭（`template-chooser-open=false`），

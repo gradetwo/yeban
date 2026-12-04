@@ -3877,6 +3877,38 @@ pub fn drum_gen_clip_summary(ops: &[Op]) -> Option<(String, usize)> {
     })
 }
 
+/// 鼓机生成成功回执的**唯一**格式化处。
+///
+/// 回执必须同时点名用户选的 **风格** 与 **乐句角色**（v2 八角色），否则在
+/// `FillPhrase` / `MainB` 等非缺省角色上只看片段名无法判断到底生成了哪一条。
+///
+/// `summary = Some((片段名, 音符数))` 取自真实 `Op` 批次；`None` 表示批次里
+/// 没有可取摘要的片段（此时退回目标轨名并**不**编造音符数）。
+#[must_use]
+pub fn drum_gen_receipt_text(
+    preset: &yeban_theory::DrumStylePreset,
+    role: yeban_theory::DrumLoopRole,
+    summary: Option<&(String, usize)>,
+    bars: u32,
+    target_name: &str,
+) -> String {
+    let loop_name = preset.drum_loop(role).name_zh.as_str();
+    let mut text = match summary {
+        Some((clip_name, notes)) => format!(
+            "[鼓机] 已生成「{clip_name}」 · 风格「{}」 · 乐句「{loop_name}」（{}） · {bars} 小节 · {notes} 个音符",
+            preset.name_zh,
+            role.as_str(),
+        ),
+        None => format!(
+            "[鼓机] 已生成「{target_name}」 · 风格「{}」 · 乐句「{loop_name}」（{}） · {bars} 小节",
+            preset.name_zh,
+            role.as_str(),
+        ),
+    };
+    text.shrink_to_fit();
+    text
+}
+
 /// 鼓机生成的 `Op` 批次构造（与 MCP 工具 `yeban_generate_drum_pattern` 同一
 /// 配方、同一 theory 生成层；身份走工程既有分配器 [`EntityId::new`]，不要求
 /// 跨进程确定 —— 确定性契约由 theory 生成层对**音符内容**保证）。
@@ -13850,6 +13882,42 @@ mod tests {
             bars: 4,
             fill: true,
         }
+    }
+
+    /// T-FIX-2005333：回执必须点名所选风格与 v2 的八个乐句角色。
+    #[test]
+    fn drum_gen_receipt_names_style_and_every_v2_loop_role() {
+        let preset = yeban_theory::factory_drum_style("trap")
+            .unwrap()
+            .expect("trap 预置必须存在");
+        for role in yeban_theory::DrumLoopRole::ALL {
+            let summary = ("片段 · seed 42".to_owned(), 7_usize);
+            let receipt = drum_gen_receipt_text(&preset, role, Some(&summary), 4, "Trap Drums");
+            assert!(receipt.starts_with("[鼓机] 已生成「片段 · seed 42」"));
+            assert!(
+                receipt.contains(&format!("风格「{}」", preset.name_zh)),
+                "回执必须带风格，实际 {receipt:?}"
+            );
+            assert!(
+                receipt.contains(&format!("乐句「{}」", preset.drum_loop(role).name_zh)),
+                "回执必须带所选乐句，实际 {receipt:?}"
+            );
+            assert!(
+                receipt.contains(&format!("（{}）", role.as_str())),
+                "回执必须带规范角色名，实际 {receipt:?}"
+            );
+            assert!(receipt.contains("4 小节 · 7 个音符"));
+        }
+        let fallback = drum_gen_receipt_text(
+            &preset,
+            yeban_theory::DrumLoopRole::MainA,
+            None,
+            2,
+            "Trap Drums",
+        );
+        assert!(fallback.contains("「Trap Drums」"));
+        assert!(fallback.contains("（main_a）"));
+        assert!(!fallback.contains("个音符"), "无摘要时不得编造音符数");
     }
 
     #[test]

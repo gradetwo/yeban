@@ -28892,12 +28892,13 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ui.set_drum_gen_error("".into());
             // T-FIX-1139：成功也要看得见。预听时面板不关，回执行面板内可见；
             // 正式生成关窗，同一文案进 toast —— 不给“点了没反应”的空白。
-            let receipt = match clip_summary {
-                Some((name, notes)) => {
-                    format!("[鼓机] 已生成「{name}」 · {bars} 小节 · {notes} 个音符")
-                }
-                None => format!("[鼓机] 已生成「{target_name}」 · {bars} 小节"),
-            };
+            let receipt = crate::bridge::drum_gen_receipt_text(
+                preset,
+                role,
+                clip_summary.as_ref(),
+                bars,
+                &target_name,
+            );
             ui.set_drum_gen_receipt(receipt.clone().into());
             // T-FIX-2004991：风格 BPM 只作信息展示；回执照样点名落点与“工程 BPM 未改”，
             // 让新手看得出机器没有意外改速度。

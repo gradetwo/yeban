@@ -116,6 +116,18 @@ fn picking_fill_phrase_replaces_the_preview_with_the_selected_loop() {
     assert_eq!(ui.get_drum_gen_error(), "");
     assert_eq!(ui.get_drum_gen_loop_index(), 7);
     assert_eq!(fx.tree_label("drum-gen-loop-7"), "已选：过门乐句");
+    let receipt = fx.tree_label("drum-gen-receipt-line");
+    assert!(
+        receipt.contains(&format!("风格「{}」", preset.name_zh))
+            && receipt.contains(&format!(
+                "乐句「{}」",
+                preset
+                    .drum_loop(yeban_theory::DrumLoopRole::FillPhrase)
+                    .name_zh
+            ))
+            && receipt.contains("（fill_phrase）"),
+        "换成过门角色后回执必须同步角色与风格，实际 {receipt:?}"
+    );
     let project = fx.undo.project();
     let mut clips = project
         .clip_pool
@@ -190,10 +202,16 @@ fn picking_a_style_generates_one_placed_pattern_immediately() {
         receipt.starts_with("[鼓机] 已生成"),
         "预听成功必须在面板里留回执行，实际 {receipt:?}"
     );
+    let toast = ui.get_toast_message();
     assert!(
-        ui.get_toast_message().starts_with("[鼓机] 已生成"),
-        "生成成功必须留可见回执，实际 {:?}",
-        ui.get_toast_message()
+        toast.starts_with("[鼓机] 已生成"),
+        "生成成功必须留可见回执，实际 {toast:?}"
+    );
+    assert!(
+        toast.contains(&format!("风格「{}」", styles[1].name_zh))
+            && toast.contains("乐句「")
+            && toast.contains("（main_a）"),
+        "回执必须带所选风格与乐句角色，实际 {toast:?}"
     );
 
     let after = fx.undo.project();
