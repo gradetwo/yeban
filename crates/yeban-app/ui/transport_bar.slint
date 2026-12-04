@@ -943,15 +943,17 @@ export component TransportHeaderBar inherits Rectangle {
                 border-radius: 4px;
                 border-width: Tokens.texture-physical ? 1px : 0px;
                 border-color: Tokens.line-strong;
-                width: 36px;
+                width: 48px;
                 height: 28px;
 
                 Image {
-                    // 扁平支用抠掉底色的月亮 (`yeban-moon-keyed-64.png`，由 dark 版图标
-                    // 逐像素 alpha key 得到)：品牌按钮不再带一块深蓝方块；拟物支保留实体铭牌图。
-                    source: @image-url("../../../assets/brand/png/yeban-dark-64.png");
-                    width: 24px;
-                    height: 24px;
+                    // 横版 lockup：扁平支按栏面亮度选版（浅色栏面用墨色版，深色栏面用纸色版），
+                    // 拟物支只走深色配色故用纸色版；lockup 本体透明底，无黑色方块底。
+                    // 尺寸：扁平 48x36（图面约 42x28）；拟物 37x28（收进铭牌，不溢出）。
+                    property <bool> on-light-bg: !Tokens.texture-physical && (Theme.header-bg.red + Theme.header-bg.green + Theme.header-bg.blue) > 384;
+                    source: on-light-bg ? @image-url("../../../assets/brand/png/yeban-lockup-light.png") : @image-url("../../../assets/brand/png/yeban-lockup-dark.png");
+                    width: Tokens.texture-physical ? 37px : 48px;
+                    height: Tokens.texture-physical ? 28px : 36px;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                 }
