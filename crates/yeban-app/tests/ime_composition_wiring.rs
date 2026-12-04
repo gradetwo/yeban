@@ -17,7 +17,7 @@
 //! | 判据 | 证的事 |
 //! | :--- | :--- |
 //! | ①（唯一汇聚点） | `ui/tokens.slint` 的 `ImeState` 同时给出**当前值**（两个属性）与**变化**（两个回调）；`ImeAwareTextInput` 继承内置 `TextInput` 且两条 `changed` 都搬 |
-//! | ②（没有裸框回流） | `app.slint` 可达的 9 个文件里 `TextInput {` **零**出现、`ImeAwareTextInput {` 恰好 32 个（当前 4d4cafa3 实际扫描；旧的 25/26 推导已漂移，见下方判据注释） |
+//! | ②（没有裸框回流） | `app.slint` 可达的所有文件里 `TextInput {` **零**出现、`ImeAwareTextInput {` 恰好 33 个（当前 2ca010ab9 实际扫描：4d4cafa3 的 32 + `75c7e0088` 新增的工程重命名输入框 1；旧的 25/26 推导已漂移，见下方判据注释） |
 //! | ③（宿主直连 global） | `host.rs` 注册的是 `ImeState.on_composition_changed` / `on_focus_changed`（Slint 1.18.1 的连接语句只接受元素 id，别名已弃用） |
 //! | ④（门放在交接之后） | `key-handler` 里 `ImeState.composing` 的判断在 `root.trigger-shortcut` **之后** —— 否则 F5/F6 会被连坐吞掉（`resolve_logical` 第 1 步先结算它们） |
 //!
@@ -143,7 +143,7 @@ fn ime_state_is_the_single_funnel() {
     }
 }
 
-/// ② 可达文件里**没有裸 `TextInput`**，且替换数是 22。
+/// ② 可达文件里**没有裸 `TextInput`**，且替换数是 33。
 #[test]
 fn every_reachable_text_input_is_ime_aware() {
     let reachable = reachable_slint(&crate_root());
@@ -210,8 +210,9 @@ fn every_reachable_text_input_is_ime_aware() {
         );
     }
     assert_eq!(
-        aware, 32,
-        "`ImeAwareTextInput` 实例数必须是 32（当前 4d4cafa3 实测可达 32；旧的 30 处声明 \
+        aware, 33,
+        "`ImeAwareTextInput` 实例数必须是 33（当前 2ca010ab9 实测可达 33 = 4d4cafa3 的 32 \
+          + `75c7e0088` 新增的 `dialogs/rename_project_dialog.slint` 1 处；旧的 30 处声明 \
           − `transport.slint` 1 处 + T-FIX-2004618 的 2 处推导已漂移。以实际扫描为准，\
           并保持下方“无裸 `TextInput {{`”断言同时成立），实际 {aware}"
     );
