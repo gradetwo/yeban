@@ -114,8 +114,8 @@ fn the_sixty_second_writer_reads_the_target_every_tick() {
         "读落点必须发生在定时器**闭包内**（`timer.start` 之后）"
     );
     assert!(
-        wiring.contains("crate::save::save_archive_file(&archive, &draft_path)"),
-        "草稿写盘仍复用原子落盘原语"
+        wiring.contains("crate::autosave::save_draft_unless_recovery_pending("),
+        "草稿写盘仍走原子原语，并经恢复待处理门"
     );
 }
 

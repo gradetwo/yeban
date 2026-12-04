@@ -3283,6 +3283,21 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// 恢复面板当前列出的候选快照（定时器只读它，不在闭包里长期持有）。
+fn recovery_paths_snapshot() -> Vec<std::path::PathBuf> {
+    RECOVERY_PATHS.with(|slot| slot.borrow().clone())
+}
+
+/// 把恢复清单写回界面模型（accept 成功一支 / discard 部分失败时保持同步）。
+fn publish_recovery_paths(ui: &MainWindow, paths: &[std::path::PathBuf]) {
+    ui.set_recovery_paths(slint::ModelRc::new(slint::VecModel::from(
+        paths
+            .iter()
+            .map(|path| slint::SharedString::from(path.display().to_string()))
+            .collect::<Vec<_>>(),
+    )));
+}
+
 /// 扫描 `project_path` 所在目录并按结果更新恢复面板（草稿清单 / 告警 / 提示语）。
 ///
 /// 返回可恢复草稿清单（= 写进 [`RECOVERY_PATHS`] 的那一份）。
@@ -3460,6 +3475,19 @@ fn autosave_draft_recording_skip_receipt() -> String {
     )
 }
 
+/// 恢复候选未处置时的跳过回执：点名候选路径，让用户知道这一跳为什么没写，
+/// 而不是以为自动保存坏了或候选已经被覆盖（T-FIX-2005335）。
+fn autosave_draft_recovery_skip_receipt(path: &std::path::Path) -> String {
+    module_receipt(
+        "autosave",
+        &[
+            "outcome=skipped".to_owned(),
+            "reason=recovery-pending".to_owned(),
+            format!("path={}", path.display()),
+        ],
+    )
+}
+
 /// T-FIX-796 / ARCH-SYS-001：自动保存草稿 + 崩溃恢复提示接线。
 ///
 /// 纯逻辑（间隔/路径/扫描/分类/隔离）住在 [`crate::autosave`]，写盘复用
@@ -3564,7 +3592,12 @@ pub fn wire_autosave_and_recovery(
                 apply_module_receipt(&ui, &receipt, false);
                 return;
             }
-            ui.set_recovery_prompt_open(false);
+            // ⭐ T-FIX-2005335：这一份候选已处置（内容已装进当前会话），从待恢复
+            // 清单里移除，解除草稿定时器的让路门；失败则保留（上面已 return）。
+            RECOVERY_PATHS.with(|slot| slot.borrow_mut().retain(|pending| pending != &path));
+            let remaining = recovery_paths_snapshot();
+            publish_recovery_paths(&ui, &remaining);
+            ui.set_recovery_prompt_open(!remaining.is_empty());
             // 恢复出来的内容以当前 head 为保存点：不把恢复误判成未保存改动。
             if port.try_project().is_some() {
                 crate::dirty_guard::mark_saved(port.display().head);
@@ -3594,7 +3627,8 @@ pub fn wire_autosave_and_recovery(
         let weak = ui.as_weak();
         ui.on_recovery_discard(move |_| {
             let Some(ui) = weak.upgrade() else { return };
-            let paths = RECOVERY_PATHS.with(|slot| slot.borrow().clone());
+            let paths = recovery_paths_snapshot();
+            let mut unresolved = Vec::new();
             for path in &paths {
                 match crate::autosave::quarantine(path) {
                     Ok(target) => {
@@ -3608,6 +3642,8 @@ pub fn wire_autosave_and_recovery(
                         apply_module_receipt(&ui, &receipt, true);
                     }
                     Err(error) => {
+                        // 隔离失败 ⇒ 候选仍在原位，必须继续挡自动保存，⛔ 不清清单。
+                        unresolved.push(path.clone());
                         let receipt = module_receipt(
                             "autosave-recovery",
                             &[
@@ -3620,8 +3656,9 @@ pub fn wire_autosave_and_recovery(
                     }
                 }
             }
-            RECOVERY_PATHS.with(|slot| slot.borrow_mut().clear());
-            ui.set_recovery_prompt_open(false);
+            RECOVERY_PATHS.with(|slot| *slot.borrow_mut() = unresolved.clone());
+            publish_recovery_paths(&ui, &unresolved);
+            ui.set_recovery_prompt_open(!unresolved.is_empty());
         });
     }
 
@@ -3685,8 +3722,17 @@ pub fn wire_autosave_and_recovery(
             }
             let graph = port.graph_arc();
             let archive = autosave_archive(project, &graph, port.assets());
-            match crate::save::save_archive_file(&archive, &draft_path) {
-                Ok(report) => {
+            // ⭐ T-FIX-2005335：恢复候选（就是同一条 `.yeban.autosave`）在用户
+            // accept/discard 之前不许被本跳覆盖。只看候选清单，不靠 dirty：
+            // 用户处置前先编辑，同样必须让路。保存成功后的重复写由上面的
+            // `save_generation` 基线门挡住，两件事不互相替代。
+            let pending_recovery = recovery_paths_snapshot();
+            match crate::autosave::save_draft_unless_recovery_pending(
+                &archive,
+                &draft_path,
+                &pending_recovery,
+            ) {
+                Ok(crate::autosave::DraftSaveOutcome::Written(report)) => {
                     last_written.borrow_mut().replace(fingerprint);
                     let receipt = module_receipt(
                         "autosave",
@@ -3697,6 +3743,15 @@ pub fn wire_autosave_and_recovery(
                         ],
                     );
                     apply_module_receipt(&ui, &receipt, true);
+                }
+                Ok(crate::autosave::DraftSaveOutcome::Deferred) => {
+                    let receipt = autosave_draft_recovery_skip_receipt(&draft_path);
+                    apply_module_receipt(&ui, &receipt, true);
+                    ui.set_module_status(slint::SharedString::from(format!(
+                        "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
+                        draft_path.display()
+                    )));
+                    ui.set_module_status_succeeded(true);
                 }
                 Err(error) => {
                     let receipt = module_receipt(

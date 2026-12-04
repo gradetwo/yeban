@@ -27,7 +27,11 @@ fn pure_layer_covers_interval_draft_sweep_quarantine() {
 #[test]
 fn writes_draft_through_existing_atomic_primitive() {
     assert!(
-        HOST.contains("crate::save::save_archive_file(&archive, &draft_path)"),
+        HOST.contains("crate::autosave::save_draft_unless_recovery_pending("),
+        "草稿必须经恢复待处理门写盘（门内复用原子落盘原语）"
+    );
+    assert!(
+        AUTOSAVE.contains("crate::save::save_archive_file(archive, draft_path)"),
         "草稿必须复用手动保存的原子落盘原语"
     );
     // ⭐ T-FIX-2003156：这一条**改过**。它原本钉的是
@@ -94,6 +98,39 @@ fn startup_detection_and_loud_disposition() {
     assert!(
         HOST.contains("crate::dirty_guard::mark_saved(port.display().head)"),
         "恢复后必须重设保存点，避免误报脏"
+    );
+}
+
+#[test]
+fn pending_recovery_candidate_is_not_overwritten_by_the_draft_timer() {
+    assert!(
+        AUTOSAVE.contains("pub enum DraftSaveOutcome")
+            && AUTOSAVE.contains("pub fn save_draft_unless_recovery_pending(")
+            && AUTOSAVE.contains("pending_recovery")
+            && AUTOSAVE.contains(".any(|candidate| candidate == draft_path)"),
+        "纯逻辑层必须提供「恢复候选未决 ⇒ 整跳让路」的唯一判据"
+    );
+    let wiring = HOST
+        .split("pub fn wire_autosave_and_recovery(")
+        .nth(1)
+        .expect("宿主接线函数缺失");
+    assert!(
+        wiring.contains("let pending_recovery = recovery_paths_snapshot();")
+            && wiring.contains("crate::autosave::save_draft_unless_recovery_pending("),
+        "定时器每一跳必须带恢复清单快照，不能绕过门直接写"
+    );
+    assert!(
+        wiring.contains("autosave::DraftSaveOutcome::Deferred")
+            && HOST.contains("reason=recovery-pending"),
+        "让路必须有响亮回执（⛔ 不静默跳过，也不静默覆盖）"
+    );
+    assert!(
+        HOST.contains("retain(|pending| pending != &path)"),
+        "accept 成功后必须把这份候选移出清单，解除让路门"
+    );
+    assert!(
+        HOST.contains("unresolved.push(path.clone())"),
+        "discard 隔离失败时不得清空候选（文件还在原位，门必须继续挡）"
     );
 }
 

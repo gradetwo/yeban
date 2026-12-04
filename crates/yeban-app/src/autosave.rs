@@ -160,6 +160,44 @@ pub fn draft_path(project_path: &Path) -> PathBuf {
     project_path.with_extension(DRAFT_EXT)
 }
 
+/// 草稿写出结果：真正写了，或因为恢复候选未决而整跳让路。
+///
+/// ⭐ T-FIX-2005335（重放 T-FIX-2005071）：恢复面板列出的候选就是
+/// [`draft_path`] 本身。候选被用户 accept/discard 之前，定时器绝不能把当前
+/// 工程写进同一条路径，否则恢复面板还在说「有 1 份可恢复草稿」而文件已经被
+/// 覆盖。保存成功后的「已经存过」草稿由 [`save_generation`] 基线门挡住，
+/// 本门只负责**未处置的旧候选**（两件事分开，不重复修）。
+#[derive(Debug)]
+pub enum DraftSaveOutcome {
+    /// 已按原子保存原语写入。
+    Written(crate::save::SaveReport),
+    /// 该路径仍是未处置的恢复候选，本跳跳过（调用方必须响亮回执）。
+    Deferred,
+}
+
+/// 写自动保存草稿，但**恢复候选未决时整跳跳过**。
+///
+/// `pending_recovery` 是恢复面板当前列出的候选（`host::RECOVERY_PATHS` 的
+/// 快照）。只比较完整路径：同目录别的工程草稿不会被误当成当前工程的候选，
+/// 当前工程的候选也不会因为改了内容或改了 dirty 状态而失去保护。
+///
+/// # Errors
+/// 恢复未决 ⇒ `Ok(DraftSaveOutcome::Deferred)`，**不碰文件**（候选字节原样）；
+/// 其余走 [`crate::save::save_archive_file`]，其 I/O / 校验错误原样返回。
+pub fn save_draft_unless_recovery_pending(
+    archive: &yeban_model::container::ProjectArchive,
+    draft_path: &Path,
+    pending_recovery: &[PathBuf],
+) -> Result<DraftSaveOutcome, crate::save::SaveError> {
+    if pending_recovery
+        .iter()
+        .any(|candidate| candidate == draft_path)
+    {
+        return Ok(DraftSaveOutcome::Deferred);
+    }
+    crate::save::save_archive_file(archive, draft_path).map(DraftSaveOutcome::Written)
+}
+
 /// 是否是自动保存草稿文件。
 #[must_use]
 pub fn is_draft(path: &Path) -> bool {
@@ -737,5 +775,44 @@ mod tests {
             !draft.exists(),
             "保存成功后草稿必须被删掉（⛔ 下次启动当恢复候选）"
         );
+    }
+
+    /// T-FIX-2005335（重放 T-FIX-2005071）：未处置的恢复候选必须整跳让路，
+    /// 候选字节一个都不能变；处置之后下一跳才可写。
+    #[test]
+    fn pending_recovery_candidate_is_byte_identical_after_a_deferred_tick() {
+        let dir = scratch("pending-recovery");
+        let project = dir.join("song.yeban");
+        let draft = draft_path(&project);
+        std::fs::write(&draft, b"PENDING-RECOVERY-BYTES").unwrap();
+        let before = std::fs::read(&draft).unwrap();
+        let archive = yeban_model::container::ProjectArchive {
+            project: yeban_model::samples::filled_project(),
+            history_dag: Vec::new(),
+            proposals: None,
+            assets: yeban_model::samples::filled_project_assets(),
+            embedded_presets: Vec::new(),
+            load_notes: Vec::new(),
+        };
+        let pending = vec![draft.clone()];
+        let outcome = save_draft_unless_recovery_pending(&archive, &draft, &pending)
+            .expect("deferred tick must not fail");
+        assert!(matches!(outcome, DraftSaveOutcome::Deferred));
+        assert_eq!(
+            std::fs::read(&draft).unwrap(),
+            before,
+            "恢复候选未处置时，定时器跳必须让路，候选字节一个都不能变"
+        );
+
+        let empty: Vec<PathBuf> = Vec::new();
+        let outcome = save_draft_unless_recovery_pending(&archive, &draft, &empty)
+            .expect("write after disposition");
+        let DraftSaveOutcome::Written(report) = outcome else {
+            panic!("处置后必须真正写草稿");
+        };
+        let after = std::fs::read(&draft).unwrap();
+        assert_ne!(after, before, "处置后草稿必须反映当前工程");
+        assert_eq!(report.path, draft);
+        assert!(after.starts_with(b"PK\x03\x04"), "写出的是容器字节");
     }
 }
