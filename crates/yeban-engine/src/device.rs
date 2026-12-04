@@ -3642,6 +3642,47 @@ mod tests {
         backend.render(DEFAULT_BLOCK_FRAMES);
         assert_eq!(backend.frames_rendered(), DEFAULT_BLOCK_FRAMES as u64);
     }
+    /// 判据（T-FIX-2004535，返工 T-FIX-2005234）：`NullBackend` 在 3 / 8 声道下
+    /// 渲染不 panic 且帧数正确。
+    ///
+    /// 回归点：`interleaved` 曾是固定 `[f32; DEFAULT_BLOCK_FRAMES * 2]`（256 样本），
+    /// `render` 按 `quantum * channels` 切片 ⇒ 3 声道（384 样本）即越界 panic
+    /// （`range end index 384 out of range for slice of length 256`）。本判据是原
+    /// T-FIX-2004535 补丁的回归钉；生产层修复已由 20624fecc 以等价形式落地
+    /// （`Box<[f32]>` + `debug_assert!`），本单只补这枚缺失的钉。
+    #[test]
+    fn null_backend_renders_three_and_eight_channels_without_panicking() {
+        for channels in [3_u16, 8_u16] {
+            let ranges = [fake_range(
+                channels,
+                48_000,
+                48_000,
+                SupportedBufferSize::Range { min: 32, max: 512 },
+                SampleFormat::F32,
+            )];
+            let negotiated = negotiate(&ranges, &EngineConfig::default())
+                .expect("设备只报该通道数时协商必须成功");
+            assert_eq!(negotiated.channels, channels);
+            let mut backend = NullBackend::new(default_runtime(), negotiated);
+            assert_eq!(
+                backend.interleaved.len(),
+                DEFAULT_BLOCK_FRAMES * usize::from(channels),
+                "暂存容量必须随协商通道数增长（构造期分配）"
+            );
+            let stats = backend.render(300);
+            assert_eq!(
+                backend.frames_rendered(),
+                300,
+                "{channels} 声道：帧数必须正确"
+            );
+            assert_eq!(stats.quanta, 3, "300 帧 = 128 + 128 + 44");
+            // 多量子 + 非对齐帧数都走完后仍可继续渲染（暂存没有被踩坏）。
+            let stats = backend.render(DEFAULT_BLOCK_FRAMES);
+            assert_eq!(backend.frames_rendered(), 300 + 128);
+            assert_eq!(stats.quanta, 4);
+            let _ = format!("{backend:?}");
+        }
+    }
 
     /// M2-D8：采样率 0 不再除零 —— 相位增量有限，回调写出的样本全部有限。
     #[test]
