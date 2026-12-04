@@ -1337,9 +1337,11 @@ pub struct ParsedTrackName {
 /// 判据是"导入路径**有没有把它写进工程**"。`yeban-midi` 的 `plan_midi_import` 今天
 /// 能落地的是十类（[`crate::import::STORABLE_KINDS`]）：
 ///
-/// - [`Self::Tempo`] → `project.bpm`（`f64` **单标量**）。只有"唯一条生效 tempo 且
-///   在 tick 0"能落；**tempo map 无处可住** ⇒ 多条时整类报成 `dropped` 并列出全部值。
-/// - [`Self::TimeSignature`] → `project.time_signature`（**单标量**）。同上。
+/// - [`Self::Tempo`] → `project.bpm`（tick 0 的 `f64` 单标量）＋ `project.tempo_map`
+///   （tick > 0，`Op::SetTempoPoint`；#349 扩展）。只在**导入空工程**时采纳；同一 tick
+///   后到者生效。非空工程 ⇒ 整类 `dropped` 并列出全部值（不是"tempo map 无处可住"）。
+/// - [`Self::TimeSignature`] → `project.time_signature`（tick 0 单标量）＋
+///   `project.time_signature_map`（tick > 0）；门槛同 tempo（仅空工程采纳）。
 /// - [`Self::TrackName`] → `TrackV3::name`。文件里**去重后恰一个非空合法名字**才落
 ///   （`MTrk` 很多、名字只有一种时，那个名字就是整份文件的名字）。
 /// - [`Self::Marker`] → `YebanProjectV1::sections` 的一个 `SectionV3`
@@ -1348,8 +1350,9 @@ pub struct ParsedTrackName {
 /// - [`Self::KeySignature`] → `project.key_signature`（**单标量**，同前两类的门槛）。
 /// - [`Self::PitchBend`] → 音符的 `pitch_bend_curve`（ADR-0014 D2：只归属"该 tick 唯一
 ///   在发声"的那颗音符，空档 / 复音逐条报 `dropped`）。
-/// - [`Self::ControlChange`] → 音轨的自动化泳道（ADR-0015 D2：**只有** CC 7 →
-///   `TrackVolume`、CC 10 → `TrackPan` 有落点；其余控制器号没有对应目标 ⇒ 逐条 `dropped`）。
+/// - [`Self::ControlChange`] → 音轨的自动化泳道（ADR-0015 D2/D4：CC 7 → `TrackVolume`、
+///   CC 10 → `TrackPan`，其余控制器原样进各自的 `MidiCc` 泳道；`plan_cc_lanes`
+///   一条不丢，`dropped` 恒为 0）。
 /// - [`Self::Copyright`] → `project.author`（⭐ [ARCH-EXT-002]：仅当导入**空工程**
 ///   且 `project.author` 为空时采纳 conductor 轨（第 0 轨）上唯一一条有效版权文本；
 ///   其余情形逐条 `dropped`）。
@@ -1359,8 +1362,9 @@ pub struct ParsedTrackName {
 ///   当前轨无有效 TrackName 与 InstrumentName 时回退采纳唯一有效 ProgramName；未采纳逐条 `dropped`）。
 /// - 其余 14 类：模型**没有**对应字段或没有映射规则 ⇒ 今天**全部**是 dropped。
 ///
-/// ⚠ **"值一样"不等于"没丢"**：`tempo` 就算数值恰好等于工程 `bpm`，只要文件不能
-/// 表达成"唯一条 tick 0 tempo"，它仍是丢。
+/// ⚠ **"值一样"不等于"没丢"**：非空工程里 `tempo` 就算数值恰好等于工程 `bpm`，
+/// 整类仍是 `dropped`（门槛是空工程，不是值相等）；空工程的多 tempo 文件可表达
+/// （tick 0 → `bpm`、tick > 0 → `tempo_map`），不报整类丢失。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum MidiAuxEventKind {
     /// `FF 51` tempo → `project.bpm` 与 `project.tempo_map`；工程为空时如实采纳（tick 0 进 bpm，tick > 0 进 tempo_map）。
@@ -1375,8 +1379,9 @@ pub enum MidiAuxEventKind {
     /// `FF 06` marker → `YebanProjectV1::sections`（相邻 marker 之间一个 tick 区间）。
     /// 末尾与 `end_tick` 重合（零长度）/ 同一 tick 被后一条顶掉 / 非 UTF-8 ⇒ dropped。
     Marker,
-    /// `FF 59` 调号。丢掉：`YebanProjectV1` / `TrackV3` / `MidiNote` **都没有**调号字段，
-    /// 也没有 `Op` 写它 ⇒ 模型里没有家（加字段是另一个决定）。
+    /// `FF 59` 调号 → `project.key_signature`（**单标量**，门槛同 tempo：仅导入空工程
+    /// 时采纳 tick 0 的唯一一条；`Op::SetKeySignature`）。多条 / tick > 0 的调号图
+    /// 没有落点（`key-signature-map-not-representable`），不再说"模型里没有家"。
     KeySignature,
     /// `B0` 控制器。⭐ ADR-0015 D1/D2/D4：解析层**全部读出**（⛔ 不筛控制器号），导入侧
     /// **全部有落点**：CC 7（通道音量）与 CC 10（声相）换算成音量/声相泳道的

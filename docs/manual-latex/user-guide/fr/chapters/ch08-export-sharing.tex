@@ -101,22 +101,23 @@ on peut le remplacer par \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}. Pour spécifier
 utilisez la ligne de commande \texttt{--export-midi <chemin>} ; sans \texttt{--open} en ligne de commande,
 c'est le projet de démonstration qui est exporté.
 
-Côté import, « Fichier $\to$ Importer un fichier MIDI… » lit le même ensemble de chemins de module (par
-défaut \texttt{ui-import.mid}, remplaçable par \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). Le clip cible est
-d'abord le clip MIDI sélectionné, sinon le premier placement de la première piste non principale.
-\textbf{Par défaut, le fichier est séparé par MTrk} : à partir de la deuxième piste contenant des notes,
+Côté import, « Fichier $	o$ Importer un fichier MIDI… » ouvre d’abord un sélecteur de fichier natif
+(	exttt{.mid}/	exttt{.midi}) ; une annulation n’écrit rien. Le chemin de module (par défaut
+	exttt{ui-import.mid}, remplaçable par 	exttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}) ne sert que de repli
+sans interface / de test (NoPicker). Le clip cible est d’abord le clip MIDI sélectionné, sinon le premier placement de la première piste non principale.
+	extbf{Par défaut, le fichier est séparé par MTrk} : à partir de la deuxième piste contenant des notes,
 chacune reçoit une nouvelle piste, un clip MIDI, un placement et un routage vers le master. Les canaux MIDI
-ne sont pas séparés : plusieurs canaux d'un même MTrk restent dans le même clip et la valeur du canal est
-conservée note par note. L'interface graphique et la ligne de commande utilisent ce réglage par défaut sans
-offrir d'interrupteur ; seul le MCP \texttt{yeban\_import\_midi} peut poser
-\texttt{splitTracks=false} pour fusionner toutes les notes dans le clip cible. L'import est une modification
-annulable, et l'interface affiche un résumé des pertes.
+ne sont pas séparés : plusieurs canaux d’un même MTrk restent dans le même clip et la valeur du canal est
+conservée note par note. L’interface graphique et la ligne de commande utilisent ce réglage par défaut sans
+offrir d’interrupteur ; seul le MCP 	exttt{yeban\_import\_midi} peut poser
+	exttt{splitTracks=false} pour fusionner toutes les notes dans le clip cible. L’import est une modification
+annulable, et l’interface affiche un résumé des pertes.
 Attention : importer un fichier avec des informations de tempo adopte le BPM et la
-\texttt{tempo\_map} du fichier même dans un projet non vide : le tick 0 écrit \texttt{bpm}, les ticks $>$ 0
+	exttt{tempo\_map} du fichier même dans un projet non vide : le tick 0 écrit 	exttt{bpm}, les ticks $>$ 0
 écrivent des points de changement, et les anciens points absents du fichier sont supprimés. Les notes
 existantes gardent leurs ticks absolus, mais leur durée audible suit le nouveau tempo. La signature
-rythmique, elle, n'est adoptée que dans un projet vide. Pour spécifier directement le fichier source,
-utilisez \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
+rythmique, elle, n’est adoptée que dans un projet vide. Pour spécifier directement le fichier source,
+utilisez 	exttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
 \subsection{Exportations expérimentales vers Logic et ALS}
 

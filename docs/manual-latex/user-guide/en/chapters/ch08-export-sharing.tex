@@ -106,20 +106,21 @@ project writes into its project directory; an unsaved project writes to
 \texttt{--export-midi <path>}; without \texttt{--open} the CLI exports the demo
 project.
 
-On import, File $\to$ Import MIDI File... reads the same module path (default
-\texttt{ui-import.mid}, overridable with
-\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). The target clip is the selected MIDI
-clip first, otherwise the first placement of the first non-master track.
-\textbf{By default the file is split by MTrk}: from the second track with notes
-onward, each one gets a new track, MIDI clip, placement and a route to master.
-MIDI channels are not split; different channels inside one MTrk still land in the
-same clip and the channel value is kept per note. The GUI and CLI both use this
-default and offer no switch to turn it off; only MCP's
-\texttt{yeban\_import\_midi} can set \texttt{splitTracks=false} to merge every
-note into the target clip. Import is an undoable edit and the UI shows a loss
-summary.
+On import, File $	o$ Import MIDI File... first opens a native file picker
+(	exttt{.mid}/	exttt{.midi}); cancelling writes nothing. The module path
+(default 	exttt{ui-import.mid}, overridable with
+	exttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}) is only the headless/test (NoPicker)
+fallback. The target clip is the selected MIDI clip first, otherwise the first
+placement of the first non-master track. 	extbf{By default the file is split
+by MTrk}: from the second track with notes onward, each one gets a new track,
+MIDI clip, placement and a route to master. MIDI channels are not split;
+different channels inside one MTrk still land in the same clip and the channel
+value is kept per note. The GUI and CLI both use this default and offer no
+switch to turn it off; only MCP's 	exttt{yeban\_import\_midi} can set
+	exttt{splitTracks=false} to merge every note into the target clip. Import is
+an undoable edit and the UI shows a loss summary.
 Note that importing a file with tempo information adopts the file BPM and
-\texttt{tempo\_map} even into a non-empty project: tick 0 writes \texttt{bpm},
+	exttt{tempo\_map} even into a non-empty project: tick 0 writes 	exttt{bpm},
 ticks $>$ 0 write change points, and old tempo points absent from the file are
 removed. Existing notes keep their absolute ticks, but their audible timing
 follows the new tempo. Time signature is different and is adopted only into an
