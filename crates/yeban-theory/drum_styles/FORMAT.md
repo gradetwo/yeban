@@ -24,7 +24,7 @@ unknown shapes and out-of-range values are loud errors, never guesses.
 | `bus` | object, optional | drum-bus chain (see below); absent = drum track connects straight to the master bus. All 26 factory presets carry one |
 | `lane_chains` | array, optional | per-lane (per-piece) processing chains by GM key group (see below); absent = no per-lane chains |
 | `automation` | array, optional | automation segments for the generated drum track (see below); absent = no automation lanes are written |
-| `sfz_path` | string, optional | acoustic family only: repo-relative path of the SFZ kit program to bind; absent = the default basic kit. Each acoustic factory preset names its own program (different mic mix / kit) |
+| `sfz_path` | string, optional | acoustic family only: repo-relative path of the SFZ kit program to bind; absent = the default basic kit. Acoustic factory presets name their program explicitly; boombap, pop and rock share `01-basic-kit.sfz`, while the other acoustic presets use distinct mic programs |
 
 Acoustic presets also carry an **optional external sample-pack dependency**:
 the repository ships only the SFZ programs, while the media bytes come from the
@@ -59,7 +59,8 @@ against the `main_a` length.
 
 The drum track's factory processing, in the shape of a Logic-style channel
 strip preset: EQ + compression + insert reverb as the base, with optional
-tape saturation and delay per style. Generation turns it into track insert
+tape saturation, delay, transient shaping, bit-crush and noise per style.
+Generation turns it into track insert
 devices; when a target track already carries a user device of the same
 family, that family is not duplicated.
 
@@ -71,6 +72,9 @@ family, that family is not duplicated.
 | `reverb` | object | `kind` string: `room`/`plate`/`hall`/`spring`; `decay_s` 0.1..=10 (reverb time, seconds, T60); `damp`/`wet` 0..=1, `predelay_s` 0..=0.1. Generation writes `reverb_kind` + `reverb_decay_s` device params; the legacy dimensionless `size` field is gone from this format (the device still accepts `reverb_size`, presets no longer write it) |
 | `tape` | object, optional | `drive`/`mix` 0..=1, `hf_hz` 2000..=20000, `asym` 0..=0.5, `wow_rate_hz` 0.05..=2, `wow_depth_ms` 0..=8, `flutter_rate_hz` 2..=15, `flutter_depth_ms` 0..=2, `seed` 0..=16777215 (wow/flutter delay-line modulation on the tape device, P7; depths 0 = no modulation, renders bit-identical) |
 | `delay` | object, optional | `time_s` 0.01..=2, `feedback` 0..=0.9, `mix` 0..=0.6, `damp` 0..=1, `ping_pong` bool. Whole-track insert (no per-lane sends exist), so factory mixes stay low |
+| `transient` | object, optional | `attack`/`sustain` −1..=1 (positive lifts the attack/tail, negative clamps it) |
+| `crusher` | object, optional | `bits` 4..=16 (quantisation bits), `down` 1..=64 (sample-and-hold divisor), `aa` 0..=1 (anti-alias amount) |
+| `noise` | object, optional | `level`/`color` 0..=1 (continuous noise level, 0 = white / 1 = pink), `crackle_density` 0..=240 (events/s/channel), `crackle_level` 0..=1, `seed` 0..=16777215 |
 
 All `fx` sub-fields are required when their object is present; out-of-range
 values are parse errors, never clamped guesses.
@@ -102,7 +106,7 @@ Each entry is `{name, keys, chain}`:
 | field | type | meaning |
 |---|---|---|
 | `name` | string | group name (e.g. `"hats"`); carried into the project's lane chain and the generation plan text |
-| `keys` | array of int | GM keys of this group, strictly ascending, non-empty. Every key must be one of the preset's lane keys across all eight loops. Groups are mutually non-overlapping, ordered by first key, at most 16 groups |
+| `keys` | array of int | GM keys of this group, strictly ascending, non-empty. Every key must be one of the preset's lane keys across all eight loops, or a mate of one inside the same SFZ choke group (so a group can hold the full choke family even when a key never appears in the pattern). Groups are mutually non-overlapping, ordered by first key, at most 16 groups |
 | `chain` | object | the group's processing; every sub-object is optional, but a group whose chain declares nothing at all is a parse error |
 
 `chain` sub-objects (when an object is present, all of its fields are
@@ -116,7 +120,11 @@ shared validation implementation, out-of-range is a parse error):
 | `reverb` | object, optional | same fields/ranges as `fx.reverb` |
 | `tape` | object, optional | same fields/ranges as `fx.tape` |
 | `delay` | object, optional | same fields/ranges as `fx.delay` |
+| `transient` | object, optional | same fields/ranges as `fx.transient` |
+| `crusher` | object, optional | same fields/ranges as `fx.crusher` |
+| `noise` | object, optional | same fields/ranges as `fx.noise` |
 | `pan` | number, optional | group pan override −1..=1 |
+| `gain_db` | number, optional | group gain override −60..=24 dB, applied after the group chain and pan |
 | `sidechain` | object, optional | `{key_keys}`: the keys whose voices key this group's compressor; strictly ascending, non-empty, subset of the preset's lane keys |
 
 Generation rules (loud by default — violations refuse generation and name
@@ -129,13 +137,14 @@ themselves, nothing is silently dropped):
   chosen acoustic program: the used keys of one choke group must sit in a
   single lane group or stay ungrouped as a whole. (Electronic kits have no
   choke groups.)
-- `sidechain` declarations parse, but generation refuses them until
-  lane-level sidechain evaluation lands (phase 4 of the per-lane line);
-  factory presets do not ship sidechain values before phase 5.
+- `sidechain` declarations become lane-level sidechain edges (phase 4 of
+  the per-lane line has landed); factory values arrived in phase 5: six
+  presets currently declare `bass[35]` compression keyed by `[36]`
+  (trap, phonk, drill, hiphop, pluggnb, rage).
 - Lane-chain parameters are not automatable in v1.
 
 Factory opt-ins: lane chains now ship in 19 of the 26 factory presets
-(all but edm, techno and kpop). The original three were house (hats 42+46,
+(all but amapiano, anison, edm, kpop, melodic-techno, tech-house and techno). The original three were house (hats 42+46,
 hat EQ), trap (closed hat 42, hat EQ) and lofi (kick 36, darkening EQ);
 the acoustic presets carry per-piece chains matched to their mic
 program (kick / snare / hats / crash / shaker, the hats group holding
@@ -262,11 +271,11 @@ layer, −2.5 dB at velocity ≥ 112).
 
 GM keys used by the factory presets: kick 36, rim 37, snare 38, clap 39,
 closed hat 42, pedal hat 44, open hat 46, toms 43/45/48, crash 49,
-ride 51, ride bell 53, cowbell 56, shaker 82.
+ride 51, ride bell 53, cowbell 56, shaker 82, 808 bass 35.
 
 Coverage rule (loud, never silent): generation refuses a preset whose
 pattern hits a key with no voice. Electronic voices are the synth kit's
-13 note slots. Acoustic coverage depends on the chosen SFZ program —
+14 note slots (the original 13 plus the independent 808 bass at GM 35). Acoustic coverage depends on the chosen SFZ program —
 the Virtuosity programs do **not** share one keymap: only
 `01-basic-kit.sfz` (basic keymap) has regions on key 46; the other
 factory programs use the continuous CC4-pedal hi-hat keymap (hat on

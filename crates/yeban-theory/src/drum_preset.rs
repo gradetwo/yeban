@@ -5,10 +5,11 @@
 //! 给出仓内出厂风格（`include_str!` 嵌入，解析逻辑与将来从
 //! yeban-extras 下载的同格式文件共用同一条路径）。
 //!
-//! 数据来源：出厂 10 风格改编自 groove 仓（`gradetwo/groove`，MIT）的
-//! 流派 pattern 数据，经 `scripts/drum_styles/convert_groove.py` 机械
-//! 转换 + 调优（扩 2 小节、力度 shaping、hat roll、fill、tier 分配）。
-//! 每份 JSON 的 `source` 字段逐条留痕（源流派 id、许可、调优项）。
+//! 数据来源：出厂 26 风格中 10 风格改编自 groove 仓（`gradetwo/groove`，MIT）
+//! 的流派 pattern 数据，经 `scripts/drum_styles/convert_groove.py` 机械
+//! 转换 + 调优（扩 2 小节、力度 shaping、hat roll、fill、tier 分配）；
+//! 其余风格以仓内 `GENRES` 注册表为锚或手工构造。每份 JSON 的 `source`
+//! 字段逐条留痕（来源类别、仓库/注册表、许可、调优项）。
 //!
 //! 确定性：解析是纯函数；同一文本恒得同一结构。本模块不读时钟、不做
 //! 文件 I/O（嵌入文本除外）、不用 `HashMap`/`HashSet`。
@@ -248,7 +249,7 @@ pub struct DrumNoisePreset {
 /// 翻译成轨上效果器件（EQ 与压缩合为一台通道条器件，见该函数文档）。
 ///
 /// 字段缺失（旧格式文件无 `fx`）⇒ 生成走干声，与一期行为一致；
-/// 出厂 10 风格全部带 `fx`（判据钉住）。
+/// 出厂 26 风格全部带 `fx`（判据钉住）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumFxPreset {
     /// EQ 低频搁架增益（dB）−18..=18。
@@ -502,7 +503,7 @@ pub struct DrumBusClipperPreset {
 /// 鼓总线段（`bus`）：生成时新建一条鼓总线轨（`AuxReturn`），鼓轨先
 /// 进总线、总线再进主总线；总线链 = 胶水压缩 → 末级 Soft Clipper。
 /// 字段缺失（旧格式文件无 `bus`）⇒ 生成不建总线，鼓轨直连主总线，
-/// 与一期行为一致；出厂 17 风格全部带 `bus`（判据钉住）。
+/// 与一期行为一致；出厂 26 风格全部带 `bus`（判据钉住）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrumBusPreset {
     /// 胶水压缩。
@@ -2785,7 +2786,7 @@ pub fn kit_setup(preset: &DrumStylePreset) -> DrumKitSetup {
                 .unwrap_or_else(|| ACOUSTIC_KIT_SFZ_PATH.to_owned()),
         },
         KitFamily::Electronic => {
-            // 键位：核心五件 + 可选八件（引擎 `drums` 模块 §3.2 的
+            // 键位：核心五件 + 其余九件（含独立 808；引擎 `drums` 模块 §3.2 的
             // 可选键位名单）。GM 键位与原声族统一。
             let mut params: Vec<(String, f32)> = vec![
                 ("kick_note".to_owned(), 36.0),
@@ -2817,7 +2818,7 @@ pub fn kit_setup(preset: &DrumStylePreset) -> DrumKitSetup {
     }
 }
 
-/// 电子族**逐风格**的合成参数全表（段 2）：每种风格把 13 个音色的
+/// 电子族**逐风格**的合成参数全表（段 2）：每种风格把 14 个音色的
 /// 全部参数逐项写全（⛔ 不许"没写的走器件默认"——一期电子 6 风格
 /// 军鼓/拍手/踩镲逐值相同的事故正是默认回退造成的）。性格分工：
 /// trap/drill/phonk/hiphop = 808 系（长底鼓，trap 与 drill 靠滑音
@@ -6008,7 +6009,7 @@ mod tests {
         );
     }
 
-    /// 段 5 守卫钉子（Wang「默认不能静默」）：17 个出厂预置的全部
+    /// 段 5 守卫钉子（Wang「默认不能静默」）：26 个出厂预置的全部
     /// 击点（主道 + fill）都必须绑得到音色——`uncovered_pattern_keys`
     /// 对每一份出厂预置都为空。
     #[test]
@@ -6057,7 +6058,7 @@ mod tests {
         );
     }
 
-    /// 段 1 钉子：14 个出厂预置全部带鼓总线段，且胶水压缩落在
+    /// 段 1 钉子：26 个出厂预置全部带鼓总线段，且胶水压缩落在
     /// Wang 定值带内（比 2:1–4:1、启动 30 ms）。
     #[test]
     fn every_factory_preset_carries_a_drum_bus_in_the_ruled_band() {
