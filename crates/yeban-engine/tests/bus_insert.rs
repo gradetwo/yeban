@@ -629,9 +629,9 @@ fn b5_sizes_stay_under_the_192_kib_red_line() {
     // T-FIX-2004827: EngineRuntime 现读 52_704 B = 52_656 + 48 B（T-FIX-2004761 场景启动字段 active_scene_id/scene_slots_applied，提交 c84d56d63；实测）。
     // T-FIX-2005367: EngineRuntime 现读 52_752 B = 52_704 + 48 B（b33ada06c 实时弯音片：SynthEngine.live_bend: Option<(EntityId, u8)>；bisect + 字段探针实测，归因见本判据注释）。
     // T-FIX-2005298: EngineRuntime 现读 57_312 B = 52_752 + 4_560 B（归因见 tests/rt_new_boxed.rs 同名钉住点）。
-    // T-FIX-2005372: EngineRuntime 现读 57_344 B = 57_312 + 32 B（输入监听片字段本体 40 B，8 B 落进既有对齐填充，实测 +32 B；红线 204800 不变，余量 147456 B）。
+    // T-FIX-2005372: EngineRuntime 现读 57_360 B = 57_312 + 48 B（输入监听片字段本体 40 B，叠加后对齐填充 +8 B，实测 +48 B；红线 204800 不变，余量 147440 B）。
     assert_eq!(
-        runtime, 57_344,
+        runtime, 57_360,
         "**T-FIX-68 两容量计数 ＋16 ⇒ 47904；T-FIX-238 回调观测 ＋16 ⇒ 47920**；**`P2`（轨道槽可配）之后从 200112 降到 45648，`P6` 之后为 45680**：声部池、插入池、混响池、\
          卷积池、声相表、键抽头表全部改成**构造期堆分配**（`Box<[_]>`）⇒ 结构体本身\
          只剩瘦指针，「每槽一格」的表不再随容量把它撑大；分配次数与回调内零分配\
