@@ -209,11 +209,14 @@ fn every_reachable_text_input_is_ime_aware() {
             "`{excluded}` 已进入 `app.slint` 的 import 图 —— 口径里的 −1 不再成立，请连同上面的实例数一起更新"
         );
     }
+    // T-FIX-2005102 在卷帘力度泳道新增 1 个 `ImeAwareTextInput`（力度数值框）；
+    // 活尖 13f565eb 的实测可达数已是 45（pack27 时的 34 钉子又漂移了：其后各单新增了
+    // 11 处可达输入框，本票基线实测同样报 45），本票 +1 ⇒ 46。
     assert_eq!(
-        aware, 34,
-        "`ImeAwareTextInput` 实例数必须是 34（pack27 实测可达 34 = 2ca010ab9 的 33 \
-          + T-FIX-2005295 新增的音频输入延迟字段 1 处。以实际扫描为准，\
-          并保持下方“无裸 `TextInput {{`”断言同时成立），实际 {aware}"
+        aware, 46,
+        "`ImeAwareTextInput` 实例数必须是 46（活尖 13f565eb 实测可达 45 + T-FIX-2005102 的 \
+          力度数值框 1；以实际扫描为准，并保持下方“无裸 `TextInput {{`”断言同时成立），\
+          实际 {aware}"
     );
 }
 

@@ -466,6 +466,10 @@ export component MainWindow inherits Window {
     callback piano-note-split(int);
     callback piano-note-delete(int);
     callback piano-note-velocity(int, int);
+    // 力度柱 UIA `SetValue`：下标（0 起）+ 文本；解析与提交在宿主。
+    callback piano-note-velocity-set-value(int, string);
+    // 力度数值框回车：文本（0–127，作用于唯一选中音符）；解析与提交在宿主。
+    callback piano-note-velocity-text(string);
     callback piano-key-audition(string, int);
     // T-FIX-1087：拖动预览的试听 —— 与 `piano-key-audition` 同签名，但宿主侧
     // **永不提交**（乐器未装 / 轨不存在时静默跳过、不发声）；拖动预览不是用户
@@ -1066,6 +1070,8 @@ export component MainWindow inherits Window {
     in-out property <float> note-drag-preview-dx: 0.0;
     in-out property <float> note-drag-preview-dy: 0.0;
     in-out property <float> note-drag-preview-velocity: 0.0;
+    // 力度数值框文本（宿主重投影回填；输入框直接改它）。
+    in-out property <string> velocity-number-text: "";
     in-out property <string> note-drag-ulid: "";
     in-out property <[length]> note-positions: [];
     in-out property <[string]> note-ulids: [];
@@ -3082,6 +3088,7 @@ export component MainWindow inherits Window {
                 asset-pool-kinds: root.asset-pool-kinds;
                 asset-pool-details: root.asset-pool-details;
                 import-audio => { root.import-audio(); }
+                velocity-number-text <=> root.velocity-number-text;
                 asset-pool-place(index) => { root.asset-pool-place(index); }
                 console-maximized: root.console-maximized;
                 piano-roll-grid-height-changed(h) => { root.piano-roll-grid-height = h; }
@@ -3305,6 +3312,10 @@ export component MainWindow inherits Window {
                 split-note(id) => { root.piano-note-split(id); }
                 delete-note(id) => { root.piano-note-delete(id); }
                 velocity-changed(id, vel) => { root.piano-note-velocity(id, vel); }
+                velocity-set-value-requested(index, value) => {
+                    root.piano-note-velocity-set-value(index, value);
+                }
+                velocity-number-requested(text) => { root.piano-note-velocity-text(text); }
                 console-maximize-toggle => { root.console-maximize-toggle(); }
                 scroll-requested(d) => { root.scroll-requested(d); }
                 clicked(x, y, additive) => { root.clicked(x, y, additive); }

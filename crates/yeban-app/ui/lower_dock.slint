@@ -242,6 +242,10 @@ export component UnifiedLowerDock inherits Rectangle {
     callback split-note(int);
     callback delete-note(int);
     callback velocity-changed(int, int);
+    callback velocity-set-value-requested(int, string);
+    callback velocity-number-requested(string);
+    // 力度数值框：宿主回填文本（输入时用户直接改它）。
+    in-out property <string> velocity-number-text: "";
     callback console-maximize-toggle();
     // 真实 PianoRoll 的回调（与 host::wire_roll_edit 注册的旧回调同名，只做透传）。
     callback scroll-requested(length);
@@ -4031,6 +4035,7 @@ export component UnifiedLowerDock inherits Rectangle {
                 note-drag-preview-dx: root.note-drag-preview-dx;
                 note-drag-preview-dy: root.note-drag-preview-dy;
                 note-drag-preview-velocity: root.note-drag-preview-velocity;
+                velocity-number-text <=> root.velocity-number-text;
                 show-velocity-lane: root.show-velocity;
                 bar-start-index: root.bar-start-index;
                 bar-width-px: root.bar-width-px;
@@ -4052,6 +4057,8 @@ export component UnifiedLowerDock inherits Rectangle {
                 note-drag-move(x, y) => { root.note-drag-move(x, y); }
                 note-drag-release(x, y) => { root.note-drag-release(x, y); }
                 note-drag-cancel() => { root.note-drag-cancel(); }
+                velocity-set-value-requested(index, value) => { root.velocity-set-value-requested(index, value); }
+                velocity-number-requested(text) => { root.velocity-number-requested(text); }
                 humanize-requested => { root.humanize-requested(); }
                 note-channel-step(step) => { root.note-channel-step(step); }
                 quantize-requested => { root.quantize-requested(); }

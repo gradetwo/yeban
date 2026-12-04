@@ -65,6 +65,9 @@ export component ConsoleTabs inherits Rectangle {
     // ⭐ 卷帘右键上下文菜单的两项透传（本组件**只透传**；播种 / 解析 / 提交全在
     // `host::wire_humanize_dialog`）。菜单默认不显示 ⇒ 默认帧一位不变。
     callback humanize-requested();
+    callback velocity-set-value-requested(int, string);
+    callback velocity-number-requested(string);
+    in-out property <string> velocity-number-text: "";
     callback note-channel-step(int);
     callback quantize-requested();
     in property <string> note-drag-ulid: "";
@@ -499,6 +502,8 @@ export component ConsoleTabs inherits Rectangle {
         note-drag-move(x, y) => { root.note-drag-move(x, y); }
         note-drag-release(x, y) => { root.note-drag-release(x, y); }
         note-drag-cancel() => { root.note-drag-cancel(); }
+        velocity-set-value-requested(index, value) => { root.velocity-set-value-requested(index, value); }
+        velocity-number-requested(text) => { root.velocity-number-requested(text); }
         humanize-requested => { root.humanize-requested(); }
         note-channel-step(step) => { root.note-channel-step(step); }
         quantize-requested => { root.quantize-requested(); }
@@ -506,6 +511,8 @@ export component ConsoleTabs inherits Rectangle {
         note-drag-preview-dx: root.note-drag-preview-dx;
         note-drag-preview-dy: root.note-drag-preview-dy;
         note-drag-preview-velocity: root.note-drag-preview-velocity;
+        velocity-number-text <=> root.velocity-number-text;
+        velocity-a11y-prefix: "legacy-";
         note-ys: root.note-ys;
         note-widths: root.note-widths;
     }

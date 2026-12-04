@@ -334,6 +334,12 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     ui.set_roll_max_tick(tick_to_i32_saturating(max_tick));
     ui.set_note_ulids(strings(&visible.ulids));
     ui.set_note_velocities(lengths(&visible.velocities));
+    // 力度数值框：重投影时按当前唯一选中音符的权威力度回填。
+    // 没有选中 / 多选 ⇒ 空串（框仍可见，但不冒充某一颗的值）。
+    let text = selected_velocity_number_text(view, &selected_ulids);
+    if ui.get_velocity_number_text().as_str() != text {
+        ui.set_velocity_number_text(text.into());
+    }
     ui.set_note_positions(lengths(&visible.positions));
     ui.set_note_widths(lengths(&visible.widths));
     ui.set_note_ys(lengths(&visible.ys));
@@ -342,6 +348,38 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     // T-FIX-2005216：人可读的无障碍标签（第七个平行数组，与其它数组同一索引集）。
     ui.set_note_labels(strings(&visible.labels));
     // ── 注入块到此结束（T-FIX-494）：滚动快路径只写上面这些依赖偏移的属性。
+}
+
+/// 力度数值框应显示的文本：唯一选中音符的**权威**力度（0–127）。
+///
+/// 多选 / 无选 / 身份失效 ⇒ 空串。⛔ 不取第一颗冒充"当前选中音符"：多选时
+/// 输入框若显示某一颗的值，用户会以为它代表整个选区。
+fn selected_velocity_number_text(view: &ViewState, selected_ulids: &[String]) -> String {
+    if selected_ulids.len() != 1 {
+        return String::new();
+    }
+    view.notes
+        .iter()
+        .find(|note| note.id == selected_ulids[0])
+        .map(|note| note.velocity.to_string())
+        .unwrap_or_default()
+}
+
+/// 力度文本（UIA `SetValue` / 数值框回车）的唯一解析口径：整数 0–127。
+///
+/// 非整数 / 越界 ⇒ 逐字错误（调用方写回可见拒绝行）；⛔ 不静默 clamp。
+fn parse_velocity_text(text: &str) -> Result<u8, String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err("力度不能为空：请输入 0–127 的整数".to_string());
+    }
+    let value: i32 = trimmed
+        .parse()
+        .map_err(|_| format!("力度必须是 0–127 的整数：收到 {trimmed:?}"))?;
+    if !(0..=i32::from(yeban_model::music::MIDI_VELOCITY_MAX)).contains(&value) {
+        return Err(format!("力度必须在 0–127 之间：收到 {value}"));
+    }
+    Ok(value as u8)
 }
 
 /// T-FIX-920：把排列 / 钢琴卷帘共用的横向视口回到 tick 0（标尺起点与可见剪辑一起回来）。
@@ -38146,7 +38184,135 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     install_roll_note_drag(ui, Rc::clone(&view), Some(Rc::clone(port)));
     // D-UI-10：滚动**同样**带端口重装 —— 每帧从端口此刻的工程投影，而不是本函数接线那一刻
     // 抓的 `view`（那时工程常常还是空的，于是"随手一拖界面就回到载入态"）。
-    install_roll_scroll(ui, view, Some(Rc::clone(port)));
+    install_roll_scroll(ui, Rc::clone(&view), Some(Rc::clone(port)));
+
+    // 力度柱 UIA / 数值框：与卷帘编辑面同一个装配点（`wire_roll_edit` 是唯一接线函数）。
+    let weak = ui.as_weak();
+    // ④-b 力度柱 UIA `SetValue`: 文本先过唯一解析口径（0–127），再走同一提交。
+    ui.on_piano_note_velocity_set_value({
+        let w = weak.clone();
+        let port = Rc::clone(port);
+        let view = Rc::clone(&view);
+        move |index, text| {
+            let Some(ui) = w.upgrade() else {
+                return;
+            };
+            let new_vel = match parse_velocity_text(text.as_str()) {
+                Ok(value) => value,
+                Err(reason) => {
+                    report_roll_edit_rejected(&ui, &reason);
+                    return;
+                }
+            };
+            let Some(project) = port.try_project() else {
+                report_roll_edit_rejected(&ui, "力度调整被拒：没有可编辑的工程");
+                return;
+            };
+            let Some(ui_id) = index.checked_add(1) else {
+                report_roll_edit_rejected(&ui, "力度调整被拒：力度柱下标越界");
+                return;
+            };
+            let borrowed: &ViewState = &view;
+            let Some((track_id, clip_id, note_id, note)) =
+                aether_note_ref(&ui, borrowed, &project, ui_id)
+            else {
+                report_roll_edit_rejected(&ui, "力度调整被拒：没有可改动的对象（音符身份已失效）");
+                return;
+            };
+            if new_vel == note.velocity {
+                ui.set_velocity_number_text(note.velocity.to_string().into());
+                return;
+            }
+            if port
+                .commit_ops(
+                    now_ms(),
+                    "a11y: set note velocity",
+                    vec![yeban_model::Op::ModifyNoteVelocity {
+                        track_id,
+                        clip_id,
+                        note_id,
+                        old_vel: note.velocity,
+                        new_vel,
+                    }],
+                )
+                .is_err()
+            {
+                report_roll_edit_rejected(&ui, "力度调整被拒：模型拒绝了这一次提交（工程未改）");
+                return;
+            }
+            clear_own_rejection_status(&ui);
+            ui.set_velocity_number_text(new_vel.to_string().into());
+            let width = slint::ComponentHandle::window(&ui).size().width as f32;
+            let scroll = ui.get_roll_scroll_x();
+            reproject_roll(&ui, &port, width, scroll);
+        }
+    });
+
+    // ④-c 力度数值框回车：只作用于**唯一**选中音符；多选 / 无选一律响亮拒绝。
+    ui.on_piano_note_velocity_text({
+        let w = weak.clone();
+        let port = Rc::clone(port);
+        move |text| {
+            let Some(ui) = w.upgrade() else {
+                return;
+            };
+            let new_vel = match parse_velocity_text(text.as_str()) {
+                Ok(value) => value,
+                Err(reason) => {
+                    report_roll_edit_rejected(&ui, &reason);
+                    return;
+                }
+            };
+            let Some(project) = port.try_project() else {
+                report_roll_edit_rejected(&ui, "力度调整被拒：没有可编辑的工程");
+                return;
+            };
+            let selected = selected_note_ulids(&ui);
+            if selected.len() != 1 {
+                let reason = if selected.is_empty() {
+                    "请先选中一颗音符，再输入力度"
+                } else {
+                    "力度数值一次只能作用于一颗音符：请只选中一颗"
+                };
+                report_roll_edit_rejected(&ui, reason);
+                return;
+            }
+            let Ok(note_id) = selected[0].parse::<yeban_model::EntityId>() else {
+                report_roll_edit_rejected(&ui, "力度调整被拒：选中的音符身份无法解析");
+                return;
+            };
+            let Some((clip_id, track_id, old_vel)) = note_identity_for(&project, note_id) else {
+                report_roll_edit_rejected(&ui, "力度调整被拒：选中的音符已不存在");
+                return;
+            };
+            if new_vel == old_vel {
+                ui.set_velocity_number_text(old_vel.to_string().into());
+                return;
+            }
+            if port
+                .commit_ops(
+                    now_ms(),
+                    "numeric: set note velocity",
+                    vec![yeban_model::Op::ModifyNoteVelocity {
+                        track_id,
+                        clip_id,
+                        note_id,
+                        old_vel,
+                        new_vel,
+                    }],
+                )
+                .is_err()
+            {
+                report_roll_edit_rejected(&ui, "力度调整被拒：模型拒绝了这一次提交（工程未改）");
+                return;
+            }
+            clear_own_rejection_status(&ui);
+            ui.set_velocity_number_text(new_vel.to_string().into());
+            let width = slint::ComponentHandle::window(&ui).size().width as f32;
+            let scroll = ui.get_roll_scroll_x();
+            reproject_roll(&ui, &port, width, scroll);
+        }
+    });
 
     // ---- 选中音符的通道步进（右键菜单「通道 +1 / -1」）----------------------
     {

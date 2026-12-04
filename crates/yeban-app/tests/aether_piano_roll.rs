@@ -24,6 +24,7 @@ use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_model::project::ClipContent;
 use yeban_model::{EntityId, YebanProjectV1};
+use yeban_ui_test_port::inspect::find_by_accessible_id;
 use yeban_ui_test_port::port::Permission;
 use yeban_ui_test_port::render::LivePort;
 use yeban_ui_test_port::{Size, UiTestPort};
@@ -1513,8 +1514,14 @@ fn velocity_tool_drag_and_double_click_reset_use_the_live_lane_top() {
         "松手必须恰好提交一次撤销记录"
     );
     assert!(undo.display().can_undo, "松手后必须可撤销");
-    let velocity_after = project_note_velocity(&undo.try_project().expect("工程存在"), &note_ulid);
+    let after_project = undo.try_project().expect("工程存在");
+    let velocity_after = project_note_velocity(&after_project, &note_ulid);
     assert_ne!(velocity_after, velocity_before, "拖动必须改变力度");
+    assert_eq!(
+        json_note_velocity(&after_project, &note_ulid),
+        Some(u64::from(velocity_after)),
+        "拖动后 project.json 里的 velocity 必须与工程值同源"
+    );
     assert_eq!(
         velocity_after, expected_velocity,
         "拖后力度必须等于宿主 `velocity_at_lane_y` 的换算值：拖前 {velocity_before}，期望 {expected_velocity}，实际 {velocity_after}"
@@ -1547,5 +1554,148 @@ fn velocity_tool_drag_and_double_click_reset_use_the_live_lane_top() {
     assert_eq!(
         velocity_reset, 100,
         "双击力度柱必须把力度恢复默认 100：实际 {velocity_reset}"
+    );
+}
+
+/// 在工程 JSON 里按音符 id 找它序列化后的 `velocity`。
+fn json_note_velocity(project: &YebanProjectV1, ulid: &str) -> Option<u64> {
+    fn walk(value: &serde_json::Value, ulid: &str) -> Option<u64> {
+        match value {
+            serde_json::Value::Object(map) => {
+                if map.get("id").and_then(|v| v.as_str()) == Some(ulid)
+                    && let Some(velocity) = map.get("velocity").and_then(|v| v.as_u64())
+                {
+                    return Some(velocity);
+                }
+                map.values().find_map(|v| walk(v, ulid))
+            }
+            serde_json::Value::Array(items) => items.iter().find_map(|v| walk(v, ulid)),
+            _ => None,
+        }
+    }
+    walk(
+        &serde_json::to_value(project).expect("工程必须能序列化成 project.json"),
+        ulid,
+    )
+}
+
+/// 与既有力度拖动判据同一个活窗口装配；选中首个 MIDI 片段并注入投影。
+fn velocity_probe_rig() -> (LivePort<yeban_app::ui::MainWindow>, Rc<UndoPort>, String) {
+    let project = yeban_model::samples::filled_project();
+    let (clip_id, _) = first_midi_clip(&project);
+    let view = ViewState::from_project(&project).expect("工程必须能投影");
+    let scene = DemoScene::from_view(&view);
+    let undo = Rc::new(UndoPort::new(
+        UndoSession::open(
+            "<aether-roll-velocity-probe>",
+            "yeban-app",
+            project.clone(),
+            NOW_MS,
+        )
+        .expect("撤销会话必须能打开"),
+    ));
+    let mut live = LivePort::new(Size::new(1440, 900), Permission::Interactive, None, || {
+        host::build_main_window(&view, &scene)
+    })
+    .expect("Tier-1 活窗口");
+    {
+        let ui = live.ui();
+        ui.set_show_lower_dock(true);
+        ui.invoke_apply_dock_tab("pianoroll".into());
+        host::wire_roll_edit(ui, &undo);
+        host::apply_view(ui, &view, 1440.0, 0.0);
+        let placement = ViewState::from_project(&undo.try_project().unwrap())
+            .unwrap()
+            .clips
+            .iter()
+            .find(|clip| clip.clip_id == clip_id.to_canonical_string())
+            .map(|clip| (clip.placement_id.clone(), clip.track_index))
+            .expect("片段必须有摆放");
+        ui.invoke_clip_select(placement.0.into());
+    }
+    live.refresh_tree(None).expect("刷新控件树");
+    let note_ulid = live
+        .ui()
+        .get_note_ulids()
+        .row_data(0)
+        .expect("选中片段必须有可见音符")
+        .to_string();
+    {
+        let ui = live.ui();
+        let ids: Vec<slint::SharedString> = vec![note_ulid.as_str().into()];
+        ui.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(ids)));
+        ui.set_selected_note_count(1);
+        host::apply_view(ui, &view, 1440.0, 0.0);
+    }
+    live.refresh_tree(None).expect("刷新选中态");
+    (live, undo, note_ulid)
+}
+
+/// T-FIX-2005102 ①：力度柱的无障碍 `SetValue` 必须真正写工程（并落进 project.json）。
+///
+/// 修前：柱只有 `accessible-role: slider` 与 `accessible-value`，没有
+/// `accessible-action-set-value` ⇒ 写值成功但工程一位不动（Windows 实机同款）。
+#[test]
+fn a11y_set_value_on_a_velocity_bar_writes_project_json() {
+    let (live, undo, note_ulid) = velocity_probe_rig();
+    let bar = find_by_accessible_id(live.ui(), "velocity-0-bar").expect("第一根力度柱必须可寻址");
+    assert_eq!(
+        project_note_velocity(&undo.try_project().unwrap(), &note_ulid),
+        100
+    );
+    let before = undo.display().commit_count;
+    bar.set_accessible_value("64");
+    let after = undo.try_project().expect("工程仍在");
+    assert_eq!(
+        project_note_velocity(&after, &note_ulid),
+        64,
+        "UIA SetValue 必须把该音符力度写成 64"
+    );
+    assert_eq!(
+        json_note_velocity(&after, &note_ulid),
+        Some(64),
+        "project.json 序列化后的 velocity 必须是 64"
+    );
+    assert_eq!(
+        undo.display().commit_count,
+        before + 1,
+        "一次 SetValue = 一条撤销记录"
+    );
+}
+
+/// T-FIX-2005102 ②：力度泳道必须有可见数值框；框文本与唯一选中音符同源，
+/// 回车回调真的改工程（并落进 project.json）。非法文本必须响亮拒绝、工程不动。
+#[test]
+fn velocity_number_input_is_visible_bound_and_commits() {
+    let (live, undo, note_ulid) = velocity_probe_rig();
+    let field = find_by_accessible_id(live.ui(), "piano-roll-velocity-number")
+        .expect("力度数值框必须可寻址（Windows 实机此前没有数值输入）");
+    assert_eq!(
+        live.ui().get_velocity_number_text().as_str(),
+        "100",
+        "预填当前力度"
+    );
+    field.set_accessible_value("64");
+    assert_eq!(
+        live.ui().get_velocity_number_text().as_str(),
+        "64",
+        "数值框文本必须与用户输入同源"
+    );
+    live.ui().invoke_piano_note_velocity_text("64".into());
+    let after = undo.try_project().expect("工程仍在");
+    assert_eq!(project_note_velocity(&after, &note_ulid), 64);
+    assert_eq!(json_note_velocity(&after, &note_ulid), Some(64));
+
+    let before = undo.display().commit_count;
+    live.ui().invoke_piano_note_velocity_text("129".into());
+    assert_eq!(undo.display().commit_count, before, "越界文本不得写工程");
+    assert_eq!(
+        project_note_velocity(&undo.try_project().unwrap(), &note_ulid),
+        64
+    );
+    assert!(
+        live.ui().get_roll_edit_status().contains("0–127"),
+        "越界必须写可见拒绝原因，实得 {:?}",
+        live.ui().get_roll_edit_status()
     );
 }

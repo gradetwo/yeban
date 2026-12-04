@@ -14,7 +14,7 @@
 // 音符的坐标映射（`[UI-NOTE-002]`）**已落地在投影层**：x / y / 宽来自 `src/bridge.rs`
 // 的整数 tick / 音高换算，本文件只消费注入数组（见 `note-positions` 的注释）。
 
-import { Theme, Tokens, UiText, UiMonoText } from "../tokens.slint";
+import { Theme, Tokens, UiText, UiMonoText, ImeAwareTextInput } from "../tokens.slint";
 
 export component PianoRoll inherits Rectangle {
     // 由 src/host.rs 单向注入 —— `{ulid}` 段来自**工程里的 `MidiNote::id`**
@@ -86,6 +86,11 @@ export component PianoRoll inherits Rectangle {
     callback note-drag-release(length, length);
     // 指针离开窗口 / 控件被禁用（上游导出成 `PointerEventKind.cancel`）⇒ **丢弃**草稿。
     callback note-drag-cancel();
+    // 无障碍 `SetValue`（力度柱）：`(下标, 文本)`，只上报；解析 / 越界 / 提交全在宿主。
+    // 下标是**投影数组下标**（0 起），宿主按 `aether_note_ref` 的 1 起口径自己加一。
+    callback velocity-set-value-requested(int, string);
+    // 力度泳道左侧数值框：回车把文本交给宿主解析（0–127，作用于当前唯一选中音符）。
+    callback velocity-number-requested(string);
     // ⭐ 右键上下文菜单（人性化 / 量化）的**上抛**入口：菜单项点中后调这里，
     // 宿主打开 `dialogs/humanize_dialog.slint` 的对应区段。界面只上报"点了哪一项"；
     // 播种、解析、提交全在宿主（`host::wire_humanize_dialog`）。
@@ -116,6 +121,11 @@ export component PianoRoll inherits Rectangle {
     // 上报（`velocity-lane.y`），⛔ 宿主不在自己那边手写 `height - 44` —— 那会变成第二份
     // 布局算术（帧原点那一族，见 `tests/tool_matrix_wiring.rs` 的禁用常量表）。
     out property <length> velocity-lane-top: velocity-lane.y;
+    // 力度数值框的共享文本（宿主在重投影时按唯一选中音符回填；输入时用户直接改它）。
+    in-out property <string> velocity-number-text: "";
+    // 无障碍 id 前缀：死掉的旧 ConsoleTabs 实例也含本组件（`if false`），
+    // 不给前缀会让同一 `velocity-N-bar` 在树上出现两次、UIA SetValue 落到死实例。
+    in property <string> velocity-a11y-prefix: "";
     // `[T-FIX-2004690 / D5]` 网格画布的**真实高度/宽度**：宿主按它裁掉整块落在网格外
     // 的音符、并按网格宽（不是整窗宽）算横向视口；它也是 `roll-rows` 的同一份几何来源。
     // 窗口/下坞一变，`changed` 把新几何上报给宿主；首帧 `init` 主动报一次，避免
@@ -972,6 +982,47 @@ export component PianoRoll inherits Rectangle {
             font-size: Tokens.font-size-xs;
         }
 
+        // 力度数值输入（T-FIX-2005102）：Windows 实机没有可键入的力度入口。
+        // 只是文本框 —— 解析 / 范围 / 唯一选中音符 / 提交全在宿主；回车才提交。
+        Rectangle {
+            x: 10px;
+            y: 22px;
+            width: 70px;
+            height: 18px;
+            background: Tokens.bg-shell;
+            border-width: 1px;
+            border-color: Tokens.line;
+            border-radius: 2px;
+        }
+        velocity-number := ImeAwareTextInput {
+            x: 12px;
+            y: 23px;
+            width: 66px;
+            height: 16px;
+            text <=> root.velocity-number-text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            font-family: Tokens.font-mono;
+            font-size: 10px;
+            color: Tokens.ink-1;
+            single-line: true;
+            accessible-role: text-input;
+            accessible-id: root.velocity-a11y-prefix + "piano-roll-velocity-number";
+            accessible-label: @tr("力度数值（0–127，选中音符）");
+            accessible-value: root.velocity-number-text;
+            accepted => {
+                root.velocity-number-requested(self.text);
+            }
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    self.text = "";
+                    accept;
+                } else {
+                    reject;
+                }
+            }
+        }
+
         // `for <标识符>[i] in <model>` 必须带声明标识符；本切片把它从 `_` 换成 `note_ulid`，
         // 因为力度臂的草稿预览要按**身份**选中被拖的那一根柱（见 arrangement_view.slint 的注释）。
         for note_ulid[velocity_index] in root.note-ulids : Rectangle {
@@ -990,7 +1041,7 @@ export component PianoRoll inherits Rectangle {
             background: Tokens.gold-deep;
             border-radius: Tokens.radius-sm;
             accessible-role: slider;
-            accessible-id: "velocity-" + velocity_index + "-bar";
+            accessible-id: root.velocity-a11y-prefix + "velocity-" + velocity_index + "-bar";
             accessible-label: @tr("力度条 {}", velocity_index);
             accessible-value-minimum: 0;
             accessible-value-maximum: 127;
@@ -999,6 +1050,10 @@ export component PianoRoll inherits Rectangle {
             // `velocity_reading` 已是 0..=127 ÷ 127 的投影值 ⇒ 乘回 127 取整。⛔ 不再写死
             // 字面量 `"100"`（那会让每一根柱都自称 100，与画面互相矛盾）。
             accessible-value: "" + Math.round(velocity_reading * 127);
+            // 无这条动作 = Windows UIA `SetValue` 写成功但工程一位不动（本单根因之一）。
+            accessible-action-set-value(v) => {
+                root.velocity-set-value-requested(velocity_index, v);
+            }
         }
     }
 
