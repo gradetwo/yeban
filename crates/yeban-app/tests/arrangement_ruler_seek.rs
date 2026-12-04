@@ -29,6 +29,8 @@
 //! | ⑦（`U-07 R1` 线间点击 ⇒ 吸附） | 点两条小节线**正中间** ⇒ 落到最近的小节线（平局向更晚一侧，与 `bridge::snap_tick` 同一口径） |
 //! | ⑧（`U-07 R3` 按住拖动 ⇒ 连续定位） | 按下 + 移动 + 松手 ⇒ 动作日志**加两条**，落点是移动后的那一小节 |
 //! | ⑨（`U-07 R2` 无障碍 ⇒ 小节入口） | 标尺的增减动作 ⇒ ±1 小节；`SetValue("5")` ⇒ 第 5 小节；非数字 ⇒ 一条命令都不发 |
+//! | ⑩（`D-167-01` 暂停多步拖拽 + 松手终点） | 按住后连续跨 2 → 3 → 5 → 7 小节：每一步引擎位置与动作日志都跟到该小节；松手不另发命令，位置停在 7 |
+//! | ⑪（`D-167-01` 播放中拖拽） | 播放中跨 3 → 4 → 6 小节：末条命令是第 6 小节的 `SeekTicks`，状态仍 `Playing`，位置到达终点且不越过一个泵送量 |
 //!
 //! ## 边界（不许当成已证）
 //!
@@ -164,10 +166,15 @@ impl Rig {
             .expect("释放必须送达");
     }
 
-    /// 在标尺带上真实拖一次：按下 `from_x` → 移到 `to_x` → 松手。
-    /// 移动事件的坐标是**窗口绝对坐标**（测试口的 `dispatch_pointer_move` 口径），
-    /// 因此用控件树的包围盒把局部 x 换算过去。
-    fn drag_ruler(&mut self, from_x: f64, to_x: f64) {
+    /// 在标尺带上真实按下一次，**不松手**。
+    fn press_ruler(&mut self, local_x: f64) {
+        self.port
+            .dispatch_pointer_down(RULER, local_x, RULER_MID_Y, PointerButton::Left)
+            .expect("Interactive 权限下标尺带必须可按下");
+    }
+
+    /// 按住时把指针移到标尺带的 `local_x`（窗口绝对坐标由控件树换算）。
+    fn move_ruler_pointer(&mut self, local_x: f64) {
         let bounds = self
             .port
             .tree()
@@ -176,14 +183,17 @@ impl Rig {
             .bounds
             .expect("标尺带必须有几何才谈得上拖动");
         self.port
-            .dispatch_pointer_down(RULER, from_x, RULER_MID_Y, PointerButton::Left)
-            .expect("Interactive 权限下标尺带必须可按下");
-        self.port
             .dispatch_pointer_move(
-                f64::from(bounds.x) + to_x,
+                f64::from(bounds.x) + local_x,
                 f64::from(bounds.y) + RULER_MID_Y,
             )
             .expect("拖动必须送达");
+    }
+
+    /// 在标尺带上真实拖一次：按下 `from_x` → 移到 `to_x` → 松手。
+    fn drag_ruler(&mut self, from_x: f64, to_x: f64) {
+        self.press_ruler(from_x);
+        self.move_ruler_pointer(to_x);
         self.port
             .dispatch_pointer_up(PointerButton::Left)
             .expect("释放必须送达");
@@ -394,6 +404,106 @@ fn dragging_across_the_ruler_seeks_continuously() {
         rig.last_command(),
         Some(TransportCommand::SeekTicks(7 * bar_ticks)),
         "末条命令必须是移动后的定位"
+    );
+}
+
+/// ⑩（`D-167-01` 暂停拖拽跟手 + 松手终点）：按住后经过多个位置，播放头在**每一步**
+/// 都跟到对应小节；松手不另发命令，终点就是最后一个移动位置。
+#[test]
+fn paused_drag_tracks_every_step_and_release_keeps_the_endpoint() {
+    let mut rig = Rig::new();
+    let bar_ticks = rig.view.borrow().bar_length_ticks;
+    let points = [2_usize, 3, 5, 7];
+    let from = rig.bar_line_px(points[0]);
+    let journal_before = rig.journal_len();
+
+    rig.press_ruler(from);
+    assert_eq!(rig.position(), points[0] as u64 * bar_ticks, "按下即定位");
+    assert_eq!(rig.journal_len(), journal_before + 1, "按下只发一条命令");
+
+    for (step, bar) in points.iter().enumerate().skip(1) {
+        let x = rig.bar_line_px(*bar);
+        rig.move_ruler_pointer(x);
+        assert_eq!(
+            rig.position(),
+            *bar as u64 * bar_ticks,
+            "第 {step} 次移动必须跟到第 {bar} 小节（指针 x={x:.0}）"
+        );
+        assert_eq!(
+            rig.journal_len(),
+            journal_before + 1 + step,
+            "第 {step} 次移动必须且只发一条定位命令"
+        );
+        assert_eq!(
+            rig.last_command(),
+            Some(TransportCommand::SeekTicks(*bar as u64 * bar_ticks)),
+            "末条命令必须是第 {bar} 小节的定位"
+        );
+    }
+
+    let endpoint = *points.last().expect("至少一个终点");
+    let commands_at_release = rig.journal_len();
+    rig.port
+        .dispatch_pointer_up(PointerButton::Left)
+        .expect("释放必须送达");
+    assert_eq!(
+        rig.position(),
+        endpoint as u64 * bar_ticks,
+        "松手后位置必须与拖拽终点（第 {endpoint} 小节）一致"
+    );
+    assert_eq!(
+        rig.journal_len(),
+        commands_at_release,
+        "释放不得重复发定位命令"
+    );
+}
+
+/// ⑪（`D-167-01` 播放中拖拽）：播放中多步拖动仍须连续 seek 到终点，且只搬位置、
+/// 不改变走带状态。这是 1b43 上三项失败里唯一涉及走带并发的路径。
+#[test]
+fn playing_drag_seeks_to_the_endpoint_without_changing_transport_state() {
+    let mut rig = Rig::new();
+    let bar_ticks = rig.view.borrow().bar_length_ticks;
+    rig.engine.borrow_mut().play();
+    assert!(
+        rig.engine.borrow().transport().state.is_running(),
+        "夹具前置：必须在播放中"
+    );
+
+    let before = rig.engine.borrow().transport();
+    let from = rig.bar_line_px(2);
+    let points = [3_usize, 4, 6];
+    let endpoint = *points.last().expect("至少一个终点");
+
+    rig.press_ruler(from);
+    for bar in points {
+        rig.move_ruler_pointer(rig.bar_line_px(bar));
+    }
+    rig.port
+        .dispatch_pointer_up(PointerButton::Left)
+        .expect("释放必须送达");
+
+    let after = rig.engine.borrow().transport();
+    assert!(
+        after.state.is_running(),
+        "播放中拖拽之后必须仍在播放 —— seek 只搬位置"
+    );
+    let target = endpoint as u64 * bar_ticks;
+    assert_eq!(
+        rig.last_command(),
+        Some(TransportCommand::SeekTicks(target)),
+        "末条命令必须是拖拽终点（第 {endpoint} 小节）的定位"
+    );
+    let advanced = after.ticks_advanced.saturating_sub(before.ticks_advanced);
+    assert!(
+        after.position_ticks >= target,
+        "播放中拖拽必须真的跳到终点 {target}（实得 {}）",
+        after.position_ticks
+    );
+    assert!(
+        after.position_ticks <= target + advanced,
+        "位置只允许越过终点一个泵送量：{target} + {advanced} ≥ 实得 {}",
+        after.position_ticks
     );
 }
 
