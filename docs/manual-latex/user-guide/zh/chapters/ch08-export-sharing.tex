@@ -82,9 +82,12 @@
 \subsection{MIDI：标准 SMF 的进出}
 
 「文件 $\to$ 导出 MIDI 文件...」把当前工程写成标准 MIDI 文件（SMF 1）：
-conductor 轨在 tick 0 写速度与拍号，每条含 MIDI 的轨道一条 MTrk，通道按
-导出顺序从 0 开始，PPQ 与工程一致（960）。音符以外的构造不保证都能装进
-SMF；需要完整工程时继续用 \texttt{.yeban} 容器。
+conductor 轨在 tick 0 写速度与拍号基准，并写入工程 \texttt{tempo\_map} 与
+\texttt{time\_signature\_map} 在 tick $>$ 0 的变更点；每条可闻且实际有可导出 MIDI
+内容（音符或 CC）的轨道一条 MTrk，不可闻轨整条不导出但保留其通道槽位；音符的显式
+channel 逐条保留，只有未指定 channel 的音符回退到轨槽位，鼓轨强制 ch9；
+PPQ 与工程一致（960）。音符以外的构造不保证都能装进 SMF；需要完整工程时
+继续用 \texttt{.yeban} 容器。
 
 GUI 这条入口没有文件选择框，按模块路径约定落盘：已保存工程优先写工程目录，
 未保存工程写文档目录下的 \texttt{Yeban/}，文件名 \texttt{ui-export.mid}；

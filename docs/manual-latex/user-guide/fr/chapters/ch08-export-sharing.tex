@@ -86,10 +86,13 @@ pas de fenêtre, pas de session MCP, et la même convention de reçu que l'inter
 \subsection{MIDI : entrées et sorties SMF standard}
 
 « Fichier $\to$ Exporter un fichier MIDI… » écrit le projet courant dans un fichier MIDI standard (SMF 1) :
-la piste conductor écrit le tempo et la signature rythmique au tick 0, chaque piste contenant du MIDI donne
-une piste MTrk, les canaux sont numérotés à partir de 0 dans l'ordre d'exportation, et le PPQ est celui du
-projet (960). Les constructions autres que les notes ne sont pas garanties de tenir dans un SMF ; pour un
-projet complet, continuez à utiliser le conteneur \texttt{.yeban}.
+la piste conductor écrit le tempo et la signature rythmique de référence au tick 0, puis les points de
+changement de \texttt{tempo\_map} et de \texttt{time\_signature\_map} du projet aux ticks $>$ 0 ; chaque
+piste audible contenant réellement du contenu MIDI exportable (notes ou CC) donne une piste MTrk, les pistes inaudibles ne sont pas
+exportées mais conservent leur emplacement de canal ; les canaux explicites sont conservés note par note,
+seules les notes sans canal retombent sur l'emplacement de la piste, et les pistes de batterie sont forcées
+sur le canal 9 ; le PPQ est celui du projet (960). Les constructions autres que les notes ne sont pas
+garanties de tenir dans un SMF ; pour un projet complet, continuez à utiliser le conteneur \texttt{.yeban}.
 
 Cette entrée de l'interface n'a pas de boîte de sélection de fichier : le fichier est écrit selon la
 convention de chemin du module — pour un projet déjà enregistré, dans le répertoire du projet ; pour un
