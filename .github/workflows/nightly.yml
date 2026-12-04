@@ -339,7 +339,7 @@ jobs:
             printf 'built at (SOURCE_DATE_EPOCH=%s): %s\n' "$SOURCE_DATE_EPOCH" "$(python3 -c 'import datetime, os; print(datetime.datetime.fromtimestamp(int(os.environ["SOURCE_DATE_EPOCH"]), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))')"
             printf 'features: 默认档 —— in-process-mcp 已编译 (2026-11-12 裁决默认开, ADR-0072); ui-mcp-http 未编译 (MUST-GATE-009, 默认 feature 不含); experimental-als-export / experimental-logic-export 未编译\n'
             printf 'ui-mcp-http: 未编译 —— 本包用默认 feature；`--enable-ui-mcp-http` 会以退出码 2 点名该 feature；`--help` 同标 [构建状态: 未编译]\n'
-            printf 'midi-input: yeban-app 默认编译（T-FIX-2005101），支持 --midi-in 与 Settings MIDI 输入设备选择\n'
+            printf 'midi-input: yeban-app 默认编译（官方 nightly/release 默认档，T-FIX-2005101），支持 --midi-in 与 Settings MIDI 输入设备选择\n'
             printf 'sha256(yeban-app): %s\n' "$(python3 -c "import hashlib; print(hashlib.sha256(open('stage/$NAME/yeban-app${{ matrix.exe }}','rb').read()).hexdigest())")"
             printf 'sha256(yeban-mcp): %s\n' "$(python3 -c "import hashlib; print(hashlib.sha256(open('stage/$NAME/yeban-mcp${{ matrix.exe }}','rb').read()).hexdigest())")"
             printf 'sha256(yeban-plugin-probe): %s\n' "$(python3 -c "import hashlib; print(hashlib.sha256(open('stage/$NAME/yeban-plugin-probe${{ matrix.exe }}','rb').read()).hexdigest())")"

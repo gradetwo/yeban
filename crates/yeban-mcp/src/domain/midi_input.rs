@@ -457,12 +457,12 @@ fn resolve_port_index(
 #[cfg(not(feature = "midi-input"))]
 pub fn plan(_request: &ProbeRequest) -> Result<ProbeReport, Fault> {
     Err(unavailable(
-        "本构建未启用 `midi-input` feature（官方 nightly/release 默认档同样不含）⇒ 没有物理 MIDI 输入后端".to_owned(),
+        "本构建未启用 `midi-input` feature ⇒ 没有物理 MIDI 输入后端（官方 nightly/release 默认档已含；自行构建请加 `--features midi-input`）".to_owned(),
         json!({
             "reason": "midiInputFeatureDisabled",
             "errorKind": "buildFeatureRequired",
             "feature": "midi-input",
-            "hint": "以 `--features midi-input` 构建 (`default` 不含它: 官方 nightly/release 默认档按 ADR-0006 D5 不拖入平台后端)",
+            "hint": "以 `--features midi-input` 构建（官方 nightly/release 默认档已含；独立 mcp 默认档不含，见 ADR-0006 D5）",
             "port": Value::Null,
         }),
     ))

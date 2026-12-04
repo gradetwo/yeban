@@ -38,7 +38,7 @@
 //! | `yeban_load_sfz` | 装载 SFZ 乐器进会话 registry（读盘 + 解析 + 区域摘要） | `MCP-TOOL-EXT-SFZ-LOAD` |
 //! | `yeban_render_sfz_wav` | 用已装载的 SFZ 区域把活跃工程的 MIDI 音符导出成 24-bit WAV | `MCP-TOOL-EXT-SFZ-WAV` |
 //! | `yeban_record_wav` | `ARCH-REC-001` 三段（无锁环 + 后台抽干）录一段测试音成 24-bit WAV | `MCP-TOOL-EXT-RECORD-WAV` |
-//! | `yeban_midi_input_probe` | 物理 MIDI 输入端口的一段事件窗口（`ADR-0006`，feature `midi-input` 默认关） | `MCP-TOOL-EXT-MIDI-INPUT` |
+//! | `yeban_midi_input_probe` | 物理 MIDI 输入端口的一段事件窗口（`ADR-0006`，feature `midi-input`：app 默认开、独立 mcp 默认关） | `MCP-TOOL-EXT-MIDI-INPUT` |
 //! | `yeban_list_proposals` | **未合并**的提案清单（只读；`#176`，`#174` 坑②的发现面） | `MCP-TOOL-EXT-LIST-PROPOSALS` |
 //! | `yeban_launch_scene` | 把一次**量化场景启动**交给宿主（`#290`；引擎由形态 A 的 app 经 attach 口接上） | `MCP-TOOL-EXT-SCENE-LAUNCH` |
 //! | `yeban_export_stems` | 一次调用把每条轨弹成**一个 32-bit float WAV 分轨**（`ADR-0030`；`N + 1` 次渲染，母带 24-bit 路径逐字节不变） | `MCP-TOOL-EXT-EXPORT-STEMS` |
@@ -241,7 +241,7 @@ pub const STDIO_SESSION_SCOPE_NOTE: &str = "stdio 活跃工程每进程独立; �
 ///
 /// 与 [`STDIO_SESSION_SCOPE_NOTE`] 同范式：判据以本常量为唯一事实源，防止
 /// tools.rs 的 summary 与 `schemas/mcp-tools.schema.json` 的 description 漂移。
-pub const MIDI_INPUT_BUILD_FEATURE_NOTE: &str = "buildFeatureRequired: midi-input —— 本构建默认不启用该 feature; 未编译时调用回结构化不可用 (errorKind: buildFeatureRequired), ⛔ 不是硬件冲突";
+pub const MIDI_INPUT_BUILD_FEATURE_NOTE: &str = "buildFeatureRequired: midi-input —— 未编译该 feature 的构建调用回结构化不可用 (errorKind: buildFeatureRequired), ⛔ 不是硬件冲突；官方默认档已含";
 
 /// 契约里的错误码 [MCP-TOOL-001..010]。
 ///
@@ -2177,7 +2177,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-MIDI-INPUT",
         name: "yeban_midi_input_probe",
-        summary: "打开一个物理 MIDI 输入端口并收一段事件窗口（只读；官方 nightly/release 默认档不含 `midi-input`，未启用或无端口时如实报结构化不可用；录制能力需自行以 `--features midi-input` 构建）。端口只在事件窗口内持有，返回前关闭；不注册进会话 registry、不改工程、不落盘。",
+        summary: "打开一个物理 MIDI 输入端口并收一段事件窗口（只读；官方 nightly/release 默认档已含 `midi-input`；未启用或无端口时如实报结构化不可用；独立构建需 `--features midi-input`）。端口只在事件窗口内持有，返回前关闭；不注册进会话 registry、不改工程、不落盘。",
         scope: Scope::AppAdmin,
         // ⭐ T-FIX-2003007：边界补明 —— 端口是窗口内临时资源, 返回前关闭, 不构成
         // 会话态 registry 变更/写盘 ⇒ 仍为 ReadOnly。若将来改为常驻订阅须升级分类。

@@ -1975,7 +1975,7 @@
         "yeban_midi_input_probe": {
           "title": "yeban_midi_input_probe",
           "type": "object",
-          "description": "打开一个物理 MIDI 输入端口并收一段事件窗口（ADR-0006；yeban-midi-io 的 enumerate_input_ports/open_input，feature `midi-input` 默认关）。只读：不改工程、不落盘。⚠ buildFeatureRequired: midi-input —— 本构建默认不启用该 feature; 未编译时调用回结构化不可用 (errorKind: buildFeatureRequired), ⛔ 不是硬件冲突。不可用（未启用 midi-input / 枚举到 0 个端口 / 宿主不可用 / 连接失败）⇒ CONFLICT + data.reason；端口选择（下标越界 / 名字未知 / 名字歧义 / 未点名）与 seconds 越界 ⇒ INVALID_PARAMETER_RANGE + data.reason。",
+          "description": "打开一个物理 MIDI 输入端口并收一段事件窗口（ADR-0006；yeban-midi-io 的 enumerate_input_ports/open_input，feature `midi-input`：app 默认开、独立 mcp 默认关）。只读：不改工程、不落盘。⚠ buildFeatureRequired: midi-input —— 未编译该 feature 的构建调用回结构化不可用 (errorKind: buildFeatureRequired), ⛔ 不是硬件冲突；官方默认档已含。不可用（未启用 midi-input / 枚举到 0 个端口 / 宿主不可用 / 连接失败）⇒ CONFLICT + data.reason；端口选择（下标越界 / 名字未知 / 名字歧义 / 未点名）与 seconds 越界 ⇒ INVALID_PARAMETER_RANGE + data.reason。",
           "properties": {
             "dryRun": {
               "type": "boolean",
