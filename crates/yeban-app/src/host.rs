@@ -39567,6 +39567,7 @@ pub fn velocity_restore_default_ops_for(
 /// 粘住的状态（与 [`end_track_height_drag`] 同一取向）。
 fn clear_note_drag(ui: &MainWindow) {
     ui.set_note_drag_active(false);
+    ui.set_note_drag_resize(false);
     ui.set_note_drag_ulid("".into());
     ui.set_note_drag_origin_x(0.0);
     ui.set_note_drag_origin_y(0.0);
@@ -39627,6 +39628,17 @@ fn begin_note_drag(
         return false;
     };
     let note = &view.notes[index];
+    // Logic 语义（T-FIX-2005382）：选择工具按**按下点**决定这一拖是改时值还是移动 ——
+    // 落在尾端热区 ⇒ 改时值；落在主体 ⇒ 移动。铅笔工具本来就整块改时值，两种来源
+    // 共用同一个手势读数 `note-drag-resize`（预览臂 / 提交臂只读它，不再各看一遍工具）。
+    let tool_resize = matches!(tool.drag(), crate::input::ToolDrag::ResizeDuration);
+    let tail_resize = note_tail_hit(
+        x,
+        note.x - scroll.max(0.0),
+        note.width,
+        NOTE_TAIL_RESIZE_GRAB_PX,
+    );
+    ui.set_note_drag_resize(tool_resize || tail_resize);
     // 身份写进 `note-drag-ulid`：它**同时**是宿主的"这一拖是哪个音符"读数与界面的
     // 草稿预览选择器（`piano_roll.slint` 按 `note_ulid == root.note-drag-ulid` 选中被拖的
     // 那一个音符矩形 / 那一根力度柱）。⛔ 不另开第二个同义字符串属性。
@@ -39669,10 +39681,8 @@ fn preview_note_drag(
     // 预览位移的**单位是逻辑像素**（与 `.slint` 的 `note-positions` 同帧），且是**近似**：
     // tick→px 在投影里是整数除法（`bridge::tick_to_px`），这里用浮点除 ⇒ 两者最多差不到
     // 1px。**提交之后**的位置以投影为准（重投影会把这一帧覆盖掉），所以这个近似不会残留。
-    let is_resize = u8::try_from(ui.get_active_tool())
-        .ok()
-        .and_then(crate::input::Tool::from_digit)
-        .is_some_and(|tool| tool.drag() == crate::input::ToolDrag::ResizeDuration);
+    // 唯一来源：按下时按工具门 + 尾端热区定好的手势语义（选择工具拖尾端也算改时值）。
+    let is_resize = ui.get_note_drag_resize();
     let ticks_per_pixel = roll_ticks_per_pixel(ui).max(1);
     #[allow(clippy::cast_precision_loss)]
     let dx = delta_tick as f32 / ticks_per_pixel as f32;
@@ -39724,10 +39734,8 @@ fn commit_note_drag(
     }
     let note = ui.get_note_drag_ulid().to_string();
     let origin = (ui.get_note_drag_origin_x(), ui.get_note_drag_origin_y());
-    let is_resize = u8::try_from(ui.get_active_tool())
-        .ok()
-        .and_then(crate::input::Tool::from_digit)
-        .is_some_and(|tool| tool.drag() == crate::input::ToolDrag::ResizeDuration);
+    // 唯一来源：按下时按工具门 + 尾端热区定好的手势语义（选择工具拖尾端也算改时值）。
+    let is_resize = ui.get_note_drag_resize();
     clear_note_drag(ui);
     let (x, y) = roll_painted_to_host(ui, x, y);
     let scroll = ui.get_roll_scroll_x();
@@ -45726,6 +45734,9 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
     // ⚠ 住在**本函数**而不是 `apply_view`：`apply_view` 的属性写入点预算是 93
     // （`tests/perf_draw_budget.rs` 的 `assert_eq!`），本单不让它涨。
     ui.set_instrument_install_status("".into());
+    // ⭐ T-FIX-2005382：撤销/重做后，上一次卷帘手势的失败回执不再描述当前这一帧 ⇒
+    // 与 instrument 回执同法清掉，避免"撤销完还挂着拖动被拒"的残留。
+    clear_own_rejection_status(ui);
     if !reproject {
         return;
     }
@@ -45794,6 +45805,24 @@ const ROLL_LANE_COUNT: i32 = 16;
 /// 实测教训: 我第一次写 6.0 而 `.slint` 是 `height: 12px` —— 注释声称"两处必须一致", 实际不一致,
 /// 而判据没抓到（它只点了顶部 3px 内）。现在由 `check_viewport_bounds_wiring.py` 机械钉住。
 const NOTE_HEIGHT_PX: f32 = 10.0;
+
+/// 选择工具拖拽时，音符右沿这段**逻辑像素**算"尾端热区"（Logic 语义：拖尾端改时值、
+/// 拖主体移动）。比命中容差 4px 略宽，手指/鼠标不必压到最后一个像素；纯函数便于红对照。
+const NOTE_TAIL_RESIZE_GRAB_PX: f32 = 6.0;
+
+/// 尾端热区的唯一判定：`x` 是否落在音符右沿 `grab_px` 内（含命中容差）。
+///
+/// 非有限输入 ⇒ `false`（⛔ 不把 NaN 当成"命中尾端"）。`note_left` / `note_width`
+/// 与命中测试同一坐标系（卷帘宿主帧、已扣掉滚动偏移）。
+#[must_use]
+pub fn note_tail_hit(x: f32, note_left: f32, note_width: f32, grab_px: f32) -> bool {
+    if !x.is_finite() || !note_left.is_finite() || !note_width.is_finite() || !grab_px.is_finite() {
+        return false;
+    }
+    let right = note_left + note_width;
+    let grab = grab_px.max(0.0);
+    x >= right - grab && x <= right + crate::bridge::NOTE_HIT_TOLERANCE_X_PX
+}
 
 /// `[UI-NOTE-001]` tick 值转为界面的 `i32` 属性：**饱和**而非回绕。
 ///

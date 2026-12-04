@@ -1068,6 +1068,8 @@ export component MainWindow inherits Window {
         : (root.module-clipping-warning != "" || root.module-import-losses != "");
     in-out property <bool> musical-pr-open: false;
     in-out property <bool> note-drag-active: false;
+    // 本次拖拽是"改时值"还是"移动"；选择工具按按下点是否落在音符尾端热区决定。
+    in-out property <bool> note-drag-resize: false;
     in-out property <float> note-drag-origin-x: 0.0;
     in-out property <float> note-drag-origin-y: 0.0;
     in-out property <float> note-drag-preview-dx: 0.0;
