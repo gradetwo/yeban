@@ -382,6 +382,11 @@ pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport {
     };
     let own_draft = draft_path(project_path);
     let prefix = temp_prefix(project_path);
+    // ⭐ T-FIX-2005428：草稿与正式工程**字节一致** ⇒ 它只是保存后来不及删掉/
+    // 被守卫误留的冗余副本，⛔ 不再作为恢复候选（否则重开就被恢复层挡在前面）。
+    // 文件本身仍**只读不删**：sweep 的纪律不变，磁盘 I/O 失败时按“读不到主文件”
+    // 处理 —— 宁可提示，⛔ 不把可能真有差异的草稿静默藏掉。主文件字节只在
+    // **本工程草稿真存在时**才读，避免每次打开都把整包资产读进内存。
     for entry in entries.flatten() {
         let path = entry.path();
         if !path.is_file() {
@@ -391,6 +396,8 @@ pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport {
             let bytes = std::fs::read(&path).unwrap_or_default();
             if !looks_like_container(&bytes) {
                 report.corrupt_drafts.push(path);
+            } else if std::fs::read(project_path).ok().as_deref() == Some(bytes.as_slice()) {
+                // 字节完全等于已保存工程：跳过恢复清单（T-FIX-2005428）。
             } else if is_shadowed_by_main(&path, project_path) {
                 report.stale_drafts.push(path);
             } else {
@@ -713,6 +720,92 @@ mod tests {
             report.complete_drafts
         );
         assert_eq!(report.stale_drafts, vec![draft]);
+    }
+
+    /// T-FIX-2005428 / T-WIN-VAL-20261204-140：保存后重开，草稿与正式工程
+    /// **字节一致**时不得再进恢复候选、不得弹恢复层挡住重开；文件仍只读保留。
+    #[test]
+    fn byte_identical_draft_is_not_offered_and_reopen_succeeds() {
+        let dir = scratch("identical-draft");
+        let project = dir.join("song.yeban");
+        let bytes = valid_draft_bytes();
+        let mut archive = yeban_model::container::read_project_container(
+            &bytes,
+            &yeban_model::container::ContainerLimits::default(),
+        )
+        .expect("合法容器");
+        // `save_archive_file` 会拒绝缺资产引用；补上 filled_project 的真实样例资产。
+        archive.assets = yeban_model::samples::filled_project_assets();
+        // 先走公开保存入口落盘，再把**刚落盘的真实字节**写成草稿 —— 精确模拟
+        // “保存后残留的一份 autosave”，且主文件 mtime 早于草稿（不会被误判 stale）。
+        crate::save::save_archive_file(&archive, &project).expect("保存工程");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let saved_bytes = std::fs::read(&project).expect("读回落盘字节");
+        let draft = draft_path(&project);
+        std::fs::write(&draft, &saved_bytes).expect("写同字节草稿");
+
+        let report = sweep(&dir, &project);
+        assert!(
+            report.complete_drafts.is_empty(),
+            "与已保存工程字节一致的草稿不得进恢复候选: {:?}",
+            report.complete_drafts
+        );
+        assert!(!report.has_findings(), "冗余草稿不该产生任何要处置的发现");
+        assert!(draft.exists(), "sweep 只读：冗余草稿也不许被删");
+
+        // 重开路径本身必须成功（保存格式 / 容器读取不被恢复守卫误伤）。
+        let reopened = crate::open::open_project_archive_file(
+            &project,
+            &crate::open::ProjectOpenOptions::default(),
+        )
+        .expect("保存后必须能重开");
+        // `writer_version` 会按构建信息重写（`0.0.1+gae66…` → `0.0.1`），
+        // ⛔ 不能拿整份 PartialEq 当往返判据；钉工程身份与核心内容。
+        assert_eq!(
+            reopened.project.id, archive.project.id,
+            "重开工程 id 必须不变"
+        );
+        assert_eq!(
+            reopened.project.title, archive.project.title,
+            "标题必须不变"
+        );
+        assert_eq!(reopened.project.bpm, archive.project.bpm, "BPM 必须不变");
+        assert_eq!(
+            reopened.project.tracks.len(),
+            archive.project.tracks.len(),
+            "轨道数量必须不变"
+        );
+    }
+
+    /// 真有字节差异时提示照常：不能把“看起来像已保存”的草稿一起藏掉。
+    #[test]
+    fn byte_different_draft_is_still_offered_for_recovery() {
+        let dir = scratch("different-draft");
+        let project = dir.join("song.yeban");
+        let bytes = valid_draft_bytes();
+        let mut archive = yeban_model::container::read_project_container(
+            &bytes,
+            &yeban_model::container::ContainerLimits::default(),
+        )
+        .expect("合法容器");
+        archive.assets = yeban_model::samples::filled_project_assets();
+        crate::save::save_archive_file(&archive, &project).expect("保存工程");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let different = yeban_model::container::write_project_container(
+            &yeban_model::samples::filled_project(),
+            b"different-history-dag",
+            &std::collections::BTreeMap::new(),
+        )
+        .expect("构造有差异的合法草稿");
+        let draft = draft_path(&project);
+        std::fs::write(&draft, different).expect("写有差异草稿");
+
+        let report = sweep(&dir, &project);
+        assert_eq!(
+            report.complete_drafts,
+            vec![draft],
+            "字节有差异的草稿必须照常列为可恢复"
+        );
     }
 
     #[test]
