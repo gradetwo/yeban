@@ -36,8 +36,8 @@ const IR_SHAPE_NAMES: [&str; 4] = [
     "conv_ir_stereo",
 ];
 
-/// 冻结读数：strip 手写臂 61；卷积 8 标量（dsp 表）＋ 4 IR 形状 = 12。
-const FROZEN_STRIP: usize = 61;
+/// 冻结读数：strip 手写臂 67；卷积 8 标量（dsp 表）＋ 4 IR 形状 = 12。
+const FROZEN_STRIP: usize = 67;
 const FROZEN_CONV_TOTAL: usize = 12;
 
 fn device(name: &str) -> DeviceDefinition {
@@ -131,7 +131,7 @@ fn dsp_names<T>(spellings: &[(&'static str, T)]) -> BTreeSet<String> {
         .collect()
 }
 
-/// **通道条 61 拼写**：共享层手写臂集 == [`StripField::SPELLINGS`]，且非真空。
+/// **通道条 67 拼写**：共享层手写臂集 == [`StripField::SPELLINGS`]，且非真空。
 #[test]
 fn the_shared_strip_arms_are_the_dsp_strip_spellings() {
     let arms = apply_arm_names("impl StripProjection {");
