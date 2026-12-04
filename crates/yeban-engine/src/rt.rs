@@ -257,6 +257,9 @@ use crate::block::{AudioBlock, DEFAULT_BLOCK_FRAMES};
 use crate::cc_state::ControlChangeState;
 use crate::fpu::{self, FtzDazOutcome};
 use crate::graph::{CompensationBank, EdgeBank, PhaseBank};
+use crate::input_monitor::{
+    InputMonitorControls, InputMonitorStatus, discard_input_monitor, drain_input_monitor,
+};
 use crate::insert::{
     ChannelStrip, ChannelStripParams, CompressorParams, ConvolutionReverb, ConvolutionReverbParams,
     Delay, DelayParams, Reverb, ReverbParams, SampleDelay, SampleDelayParams, TapeParams,
@@ -270,6 +273,7 @@ use crate::param::{
     MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, ParamTable, SEND_GAIN_SLOT, SEND_SLOTS,
     STRIP_OUTPUT_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT,
 };
+use crate::record::RecordReceiver;
 use crate::ring::{EngineEvent, EventReceiver, SCRATCH_EVENTS, TransportCommand};
 use crate::routing::{RouteTarget, RoutingPlan};
 use crate::rt_probe::{self, RtDiagEvent};
@@ -3944,6 +3948,28 @@ pub struct EngineRuntime {
     /// 在控制线程手里（设备腿活跃时它恒返回 0）⇒ 置位/复位与渲染在同一线程，
     /// ⛔ 不存在与音频回调的竞态。
     monitor_bypass: bool,
+    /// ⭐ **输入监听开关（T-FIX-2005372）**：开／武装／增益／设备丢失的跨线程共享态
+    /// （[`crate::input_monitor::InputMonitorControls`]）。
+    ///
+    /// 与 [`Self::monitor`] 同一条镜面纪律：宿主在 `fresh_runtime` 里把它克隆出来
+    /// （`reload` / `open_device` 换代时先拷值、再换句柄），控制线程写、实时线程读；
+    /// 设备腿上运行时归 cpal 回调线程所有时，控制面仍能写（原子，⛔ 不需要 `&mut`）。
+    /// 默认全关 ⇒ 未开启时 `process_quantum` 与“没有这个字段”**逐位相同**。
+    ///
+    /// * **挥发性会话运行态**（与 `band_solo` 同层）：⛔ 不进快照、不进工程、不进撤销栈。
+    /// * **尺寸**：`Arc` 8 B（见 `tests/bus_insert.rs` 的 B5 钉数归因）。
+    input_monitor: Arc<InputMonitorControls>,
+    /// ⭐ **输入监听抽头的接收端（T-FIX-2005372）**：[`yeban_record::RecordReceiver`]，
+    /// 由 [`Self::attach_input_monitor_receiver`] 在运行时被 move 走之前装入
+    /// （与 `audition_branch` 同一条“只在音频线程启动前 attach”的纪律；
+    /// 设备腿上拿不到 `&mut` 时如实不可用，⛔ 不静默）。
+    ///
+    /// `None` ⇒ 没有抽头 ⇒ 监听不出声（判据 IM7 钉住这一点）；`Some` 时
+    /// `process_quantum` 在 `!monitor_bypass` 块里排空混入（监听声 ⛔ 不进导出）。
+    /// 换代时宿主先用 [`Self::take_input_monitor_receiver`] 把它取回来，再装进新运行时。
+    ///
+    /// * **尺寸**：`Option<RecordReceiver>`（见 `tests/bus_insert.rs` 的 B5 钉数归因）。
+    input_monitor_receiver: Option<RecordReceiver>,
     scratch_events: [EngineEvent; SCRATCH_EVENTS],
     scratch_meters: [MeterFrame; SCRATCH_METERS],
     /// 单轨渲染结果（声相之前、单声道）。复用同一个缓冲，避免每轨一份。
@@ -5017,6 +5043,11 @@ impl EngineRuntime {
             // `open_device` 换代时把旧值拷进来（见 `EngineHost::monitor_controls`）。
             put!(monitor, Arc::new(MonitorControls::new()));
             put!(monitor_bypass, false);
+            // ⭐ 输入监听（T-FIX-2005372）：构造期全关、接收端空；宿主在 `reload` /
+            // `open_device` 换代时把旧开关值拷进来、把接收端重装（见
+            // `EngineHost::sync_input_monitor_controls`）。
+            put!(input_monitor, Arc::new(InputMonitorControls::new()));
+            put!(input_monitor_receiver, None);
             put!(scratch_events, [EngineEvent::IDLE; SCRATCH_EVENTS]);
             put!(scratch_meters, [MeterFrame::default(); SCRATCH_METERS]);
             put!(track_scratch, [0.0; DEFAULT_BLOCK_FRAMES]);
@@ -5527,6 +5558,50 @@ impl EngineRuntime {
         self.monitor_bypass
     }
 
+    /// 输入监听的共享句柄（T-FIX-2005372）。
+    ///
+    /// 与 [`Self::monitor_controls`] 同一条镜面纪律：宿主在构造期（`fresh_runtime`）
+    /// 把它克隆出来 ⇒ 控制线程经这份 `Arc` 写开关，实时线程经运行时里那一份读；
+    /// 设备腿上运行时归 cpal 回调线程所有时，控制面仍能写（原子，⛔ 不需要 `&mut`）。
+    #[must_use]
+    pub const fn input_monitor_controls(&self) -> &Arc<InputMonitorControls> {
+        &self.input_monitor
+    }
+
+    /// 输入监听的状态（判据读口；控制面读口在宿主侧）。
+    ///
+    /// 开关开 ＋ 已武装 ＋ 未丢设备 ＋ 接收端已装 ⇒ `Active`；接收端未装时
+    /// 永远不是 `Active`（判据 IM7：没装接收端 ⇒ 监听不出声，⛔ 不静默假装）。
+    #[must_use]
+    pub fn input_monitor_status(&self) -> InputMonitorStatus {
+        let (enabled, armed, _, lost) = self.input_monitor.snapshot();
+        if lost {
+            InputMonitorStatus::DeviceLost
+        } else if !enabled {
+            InputMonitorStatus::Disabled
+        } else if !armed || self.input_monitor_receiver.is_none() {
+            InputMonitorStatus::Idle
+        } else {
+            InputMonitorStatus::Active
+        }
+    }
+
+    /// 把输入监听抽头的接收端装进运行时（T-FIX-2005372）。
+    ///
+    /// 必须在运行时被 move 走（装机 / 交给设备回调）**之前**调：之后控制面就再也
+    /// 拿不到 `&mut EngineRuntime` 了（与 `audition_branch` 同一条纪律；
+    /// 设备腿上如实不可用，⛔ 不静默）。换代时宿主先用
+    /// [`Self::take_input_monitor_receiver`] 把它取回来，再装进新运行时。
+    /// 已有接收端时覆盖（旧的那一份随之丢弃 —— 调用方负责先取回，⛔ 不重复 attach）。
+    pub fn attach_input_monitor_receiver(&mut self, receiver: RecordReceiver) {
+        self.input_monitor_receiver = Some(receiver);
+    }
+
+    /// 把输入监听抽头的接收端从运行时取回来（换代时宿主用；`None` ⇒ 没装过）。
+    pub fn take_input_monitor_receiver(&mut self) -> Option<RecordReceiver> {
+        self.input_monitor_receiver.take()
+    }
+
     /// 当前是否有排队的场景启动。
     #[must_use]
     pub const fn has_pending_scene_launch(&self) -> bool {
@@ -5756,6 +5831,26 @@ impl EngineRuntime {
             // 总线选择与 trim／静音与三开关住在同一份 `MonitorControls` 里，
             // 同一个 `monitor_bypass` 一并旁通（判据：`tests/monitor_bus.rs` 的 B5）。
             if !self.monitor_bypass {
+                // ⭐ 输入监听（T-FIX-2005372）：抽头在控制室级之前混入 ⇒ DIM / MONO /
+                // SIDE 与总线 trim 同样作用于监听信号；离线渲染（`monitor_bypass`）
+                // 整段跳过 ⇒ 监听声 ⛔ 不进导出（判据 IM4）。
+                // 开关读数先取出来（`Copy` 元组）再借接收端：两者是不同字段，⛔ 不冲突。
+                let (mon_enabled, mon_armed, mon_gain, mon_lost) = self.input_monitor.snapshot();
+                if let Some(receiver) = self.input_monitor_receiver.as_mut() {
+                    if mon_enabled && mon_armed && !mon_lost {
+                        // 排空帧数是诊断信息，实时路径上故意不读（`let _ =` 零开销）。
+                        let _ = drain_input_monitor(
+                            receiver,
+                            &mut left[..n],
+                            &mut right[..n],
+                            n,
+                            mon_gain,
+                        );
+                    } else {
+                        // 关／未武装／丢设备时把抽头里残帧丢掉 ⇒ 重开时没有陈旧突发声。
+                        let _ = discard_input_monitor(receiver);
+                    }
+                }
                 let (_bus, bus_gain, bus_mute) = self.monitor.snapshot_bus();
                 apply_monitor_bus(&mut left[..n], &mut right[..n], bus_gain, bus_mute);
                 let (dim, mono, side) = self.monitor.snapshot();

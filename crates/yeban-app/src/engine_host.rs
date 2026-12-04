@@ -118,6 +118,7 @@ use crate::audition::{self, AuditionBranch};
 use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
 use yeban_engine::cc_state::ControlChangeState;
 use yeban_engine::device::{DeviceError, EngineConfig, OutputStreamHandle, ShareMode};
+use yeban_engine::input_monitor::{InputMonitorControls, InputMonitorStatus};
 use yeban_engine::insert::strip_source_index;
 use yeban_engine::level::db_to_gain;
 use yeban_engine::meter::{DEFAULT_METER_CAPACITY, MeterCollector, meter_channel};
@@ -1281,6 +1282,20 @@ pub struct EngineHost {
     /// `reload` / `open_device` 换代时把旧值拷进新运行时的那一份（见
     /// [`Self::sync_monitor_controls`]），⛔ 不静默归零。
     monitor_controls: std::sync::Arc<MonitorControls>,
+    /// ⭐ **输入监听开关（T-FIX-2005372）**：开／武装／增益／设备丢失的跨线程共享态
+    /// （与 `EngineRuntime` 里那一份是**同一个** `Arc`，与 [`Self::monitor_controls`]
+    /// 同一条镜面纪律：`reload` / `open_device` 换代时把旧值拷进新运行时的那一份，
+    /// 见 [`Self::sync_input_monitor_controls`]，⛔ 不静默归零）。
+    ///
+    /// 方向是 UI → 引擎（控制线程写、实时线程读）。设备腿（`open_device` 成功）之后
+    /// `runtime` 是 `None` ⇒ 开关只能走这份 `Arc`（原子，⛔ 不需要 `&mut EngineRuntime`）。
+    /// 默认全关 ⇒ 未开启时与“没有这个字段”**逐位相同**。
+    ///
+    /// ⚠ 本字段只镜像**开关**：监听抽头的生产端／接收端不在宿主手里 —— 帧路的
+    /// `record_device` 生产端交接是 T-FIX-2005372 的**已知缺口**（见
+    /// `deliver-T-FIX-2005372/PREMISE-CHECK.md` §5），待管理侧定机制后由拆分 A
+    /// 或后续单子接；⛔ 不在本单虚构一条交接。
+    input_monitor_controls: std::sync::Arc<InputMonitorControls>,
     /// ⭐ **MIDI CC 会话表（T-FIX-2003135）**：设备/运行时换代的交接镜面。
     ///
     /// CC 是挥发性会话态（⛔ 不进快照），但**换代不静默归零**：宿主在这里记住
@@ -2165,6 +2180,8 @@ impl EngineHost {
         // ⭐ T-FIX-190：换代之前把监听开关拷进新运行时（之后它就归控制线程 /
         // 设备回调所有，宿主再也拿不到 `&mut`）。
         self.sync_monitor_controls(&runtime);
+        // ⭐ T-FIX-2005372：同一位置把输入监听开关拷进新运行时（同一条镜面纪律）。
+        self.sync_input_monitor_controls(&runtime);
         self.restore_band_solo(&mut runtime);
 
         // 第 4 步：装机（旧的一代在这里整体被替换；它持有的快照由 `SnapshotReader`
@@ -2320,6 +2337,8 @@ impl EngineHost {
         // ⭐ T-FIX-190：交给设备回调之前把监听开关拷进新运行时（之后宿主再也
         // 拿不到 `&mut EngineRuntime`，开关只能走这份 `Arc`）。
         self.sync_monitor_controls(&runtime);
+        // ⭐ T-FIX-2005372：同一位置把输入监听开关拷进新运行时（同一条镜面纪律）。
+        self.sync_input_monitor_controls(&runtime);
         self.restore_band_solo(&mut runtime);
 
         // ⭐ 逐格片段激发：设备腿的第二次 attach 只能发生在这里（运行时马上
@@ -3502,6 +3521,61 @@ impl EngineHost {
     #[must_use]
     pub fn monitor_bus_mute(&self, bus: MonitorBus) -> bool {
         self.monitor_controls.bus_mute(bus)
+    }
+
+    /// 输入监听开关的共享句柄（T-FIX-2005372；与 `EngineRuntime` 里那一份是
+    /// **同一个** `Arc`）。
+    ///
+    /// 控制线程经它写开关（原子）；实时线程经运行时里那一份读。设备腿上运行时
+    /// 归 cpal 回调线程所有时，这份句柄仍可写。
+    #[must_use]
+    pub fn input_monitor_controls(&self) -> std::sync::Arc<InputMonitorControls> {
+        std::sync::Arc::clone(&self.input_monitor_controls)
+    }
+
+    /// 输入监听总开关写进引擎（监听面板回调的落点；`&self` 即可 —— 原子，⛔ 不需要
+    /// 运行时在控制线程手里；设备腿上也生效）。关 ⇒ 监听不出声（判据 IM2）。
+    pub fn set_input_monitor_enabled(&self, enabled: bool) {
+        self.input_monitor_controls.set_enabled(enabled);
+    }
+
+    /// 输入监听武装写进引擎（监听面板回调的落点）。未武装 ⇒ 监听不出声（判据 IM3）。
+    pub fn set_input_monitor_armed(&self, armed: bool) {
+        self.input_monitor_controls.set_armed(armed);
+    }
+
+    /// 输入监听增益写进引擎（监听面板回调的落点；非法值由 `InputMonitorControls`
+    /// 钳到安全值；判据 IM6）。
+    pub fn set_input_monitor_gain(&self, gain: f32) {
+        self.input_monitor_controls.set_gain(gain);
+    }
+
+    /// 输入设备丢失标志写进引擎（输入侧端点看护的落点；置位 ⇒ 监听静默 ＋ 状态
+    /// `DeviceLost`，判据 IM5；恢复由拆分 A 的恢复面清掉）。
+    pub fn set_input_monitor_device_lost(&self, lost: bool) {
+        self.input_monitor_controls.set_device_lost(lost);
+    }
+
+    /// 输入监听的状态（控制面读口；开关态的镜像）。
+    ///
+    /// ⚠ 这是**开关态**的读口：`Active` 只表示“开关开 ＋ 已武装 ＋ 未丢设备”，
+    /// 不保证真有声 —— 接收端未装时运行时里的状态是 `Idle`（判据 IM7；运行时的
+    /// [`EngineRuntime::input_monitor_status`] 才是含接收端的权威读口）。
+    #[must_use]
+    pub fn input_monitor_status(&self) -> InputMonitorStatus {
+        self.input_monitor_controls.status()
+    }
+
+    /// 把宿主记住的监听开关拷进新运行时的那一份，并把宿主的句柄换成新运行时的
+    /// 那一份（T-FIX-2005372；与 [`Self::sync_monitor_controls`] 同一条镜面纪律）。
+    ///
+    /// 必须在运行时被 move 走（装机 / 交给设备回调）**之前**调：之后控制面就再也
+    /// 拿不到 `&mut EngineRuntime` 了。换代不静默归零：用户开着监听换工程 / 换
+    /// 设备，监听仍是开的（与界面属性一致）。
+    fn sync_input_monitor_controls(&mut self, runtime: &EngineRuntime) {
+        let controls = std::sync::Arc::clone(runtime.input_monitor_controls());
+        controls.copy_from(&self.input_monitor_controls);
+        self.input_monitor_controls = controls;
     }
 
     /// 把宿主记住的监听开关拷进新运行时的那一份，并把宿主的句柄换成新运行时的

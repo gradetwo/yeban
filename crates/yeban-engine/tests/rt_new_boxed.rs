@@ -292,10 +292,11 @@ fn boxed_constructor_is_bit_identical_to_by_value() {
     );
     // T-FIX-2004827: EngineRuntime 现读 52_704 B = 52_656 + 48 B（T-FIX-2004761 场景启动字段 active_scene_id/scene_slots_applied，提交 c84d56d63；实测）。
     // T-FIX-2005367: EngineRuntime 现读 52_752 B = 52_704 + 48 B（b33ada06c 实时弯音片：SynthEngine.live_bend: Option<(EntityId, u8)>；bisect + 字段探针实测，归因见本判据注释）。
-    // T-FIX-2005298: EngineRuntime 现读 57_312 B = 52_752 + 4_560 B（磁带块 3_364：池/武装表 44 + tape_io 1_024 + tape_upsampled 1_024 + tape_scratch 1_272；延迟块 1_084：池/武装表/参数 60 + delay_scratch 1_024；5 个新计数 40；lane 池/武装表 80；字段合计 4_568，布局重排抵消 8）。红线 204_800 B 不变，余量 147_488 B。
+    // T-FIX-2005298: EngineRuntime 现读 57_312 B = 52_752 + 4_560 B（磁带块 3_364：池/武装表 44 + tape_io 1_024 + tape_upsampled 1_024 + tape_scratch 1_272；延迟块 1_084：池/武装表/参数 60 + delay_scratch 1_024；5 个新计数 40；lane 池/武装表 80；字段合计 4_568，布局重排抵消 8）。
+    // T-FIX-2005372: EngineRuntime 现读 57_344 B = 57_312 + 32 B（输入监听片：input_monitor: Arc<InputMonitorControls> 8 B + input_monitor_receiver: Option<RecordReceiver> 32 B；字段本体 40 B，8 B 落进既有对齐填充，实测 +32 B）。红线 204_800 B 不变，余量 147_456 B。
     assert_eq!(
         core::mem::size_of::<EngineRuntime>(),
-        57_312,
+        57_344,
         "⭐ T-FIX-2004937 返工重钉：52_656 → 52_704（T-FIX-2004761 场景启动片后基线实测已是 52704 B，原钉值过期；本单 EQ 不动 EngineRuntime）。**T-FIX-68 两容量计数 ＋16 ⇒ 47904；T-FIX-238 回调观测 ＋16 ⇒ 47920**；**`P2`（轨道槽可配）之后从 200112 降到 45648，`P6` 之后为 45680**：声部池/插入池/混响池/卷积池/\
          声相表/键抽头表改成构造期堆分配（`Box<[_]>`）⇒ 结构体只剩瘦指针。\
          ⚠ 逐位相等判据仍然成立：它比的是**音频输出与统计**，⛔ 不是结构体字节。\

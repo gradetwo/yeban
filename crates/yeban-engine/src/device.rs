@@ -55,7 +55,8 @@ use thiserror::Error;
 use yeban_model::YebanProjectV1;
 
 use crate::block::DEFAULT_BLOCK_FRAMES;
-use crate::record::{RecordSender, push_input_block};
+use crate::input_monitor::InputMonitorProducer;
+use crate::record::RecordSender;
 use crate::rt::{EngineRuntime, EngineStats};
 
 /// 打开流的超时（cpal 0.18 的 `timeout` 参数）。避免设备被独占时无限等待。
@@ -2808,12 +2809,39 @@ pub fn open_output_named(
 /// [`open_input`] 建流的闭包与判据调用**同一个**函数 ⇒ "往录音回调里多加了一点事"
 /// 不再是只能靠读源码发现的事。
 ///
+/// 监听扇出见 [`capture_callback_with_monitor`]：本函数是它 `monitor = None` 的
+/// 特化 —— 没有监听抽头时两者**逐位相同**（录音环的推入一字未动）。
+///
 /// # 实时约束（红线 7）
 ///
-/// 只有一行：[`yeban_record::push_input_block`] 的**无锁推入**。
+/// 只有一行：[`yeban_record::push_input_block`] 的**无锁推入**（经
+/// [`capture_callback_with_monitor`] 的录音腿）。
 /// ⛔ 零分配、零锁、零阻塞 I/O、零日志。环满时它**按帧计数丢弃**，⛔ 不阻塞、⛔ 不分配。
 pub fn capture_callback(sender: &mut RecordSender, data: &[f32], channels: u16) {
-    let _ = push_input_block(sender, data, channels);
+    let _ = capture_callback_with_monitor(sender, None, data, channels);
+}
+
+/// **cpal 输入回调的完整负载（含监听扇出）** —— [`capture_callback`] 的监听版。
+///
+/// 与 [`capture_callback`] 同款理由（具名函数 ⇒ 判据可直接执行）：先推录音环
+/// （与 `capture_callback` **逐位相同**），再推监听抽头（生产端自己按开关门控；
+/// `monitor = None` ⇒ 不推）。返回 `(录音环接受帧数, 监听抽头接受帧数)`。
+///
+/// 调用方是 [`open_input_on_backend`] 建流的闭包（经 [`open_input_named_monitored`] /
+/// [`open_input_monitored`] 传入生产端；不传 ⇒ 与 `capture_callback` 完全相同）。
+///
+/// # 实时约束（红线 7）
+///
+/// 两路都是无锁推入（录音环 [`yeban_record::push_input_block`] ＋ 抽头
+/// [`InputMonitorProducer::push`] 的两次原子读）；⛔ 零分配、零锁、零阻塞 I/O、零日志。
+/// 环满时按帧计数丢弃，⛔ 不阻塞、⛔ 不分配。
+pub fn capture_callback_with_monitor(
+    sender: &mut RecordSender,
+    monitor: Option<&mut InputMonitorProducer>,
+    data: &[f32],
+    channels: u16,
+) -> (usize, usize) {
+    crate::input_monitor::capture_callback_with_monitor(sender, monitor, data, channels)
 }
 
 /// 已打开的**输入**流句柄（录音侧）。
@@ -2985,7 +3013,25 @@ pub fn open_input(
     want: &EngineConfig,
     sender: RecordSender,
 ) -> Result<InputStreamHandle, DeviceError> {
-    open_input_impl(want, sender, None)
+    open_input_impl(want, sender, None, None)
+}
+
+/// 打开默认**输入**设备并同时把捕获到的样本扇出到监听抽头（T-FIX-2005372）。
+///
+/// 与 [`open_input`] 的唯一差别：`monitor = Some(生产端)` 时捕获闭包改调
+/// [`capture_callback_with_monitor`] —— 录音环的推入**逐位相同**，另多一路
+/// 到监听抽头的无锁推入（生产端自己按开关门控；关着时一个样本都不推）。
+/// `monitor = None` ⇒ 与 [`open_input`] **逐位相同**。
+///
+/// # Errors
+///
+/// 同 [`open_input`]。
+pub fn open_input_monitored(
+    want: &EngineConfig,
+    sender: RecordSender,
+    monitor: Option<InputMonitorProducer>,
+) -> Result<InputStreamHandle, DeviceError> {
+    open_input_impl(want, sender, monitor, None)
 }
 
 /// ⭐ **按名打开输入设备**（T-FIX-71）：`device_name` 是用户在音频设置里
@@ -3003,14 +3049,34 @@ pub fn open_input_named(
     sender: RecordSender,
     device_name: Option<&str>,
 ) -> Result<InputStreamHandle, DeviceError> {
-    open_input_impl(want, sender, device_name)
+    open_input_impl(want, sender, None, device_name)
+}
+
+/// ⭐ **按名打开输入设备并扇出监听抽头**（T-FIX-2005372）：`device_name` 是用户在音频设置里
+/// 选定的输入设备显示名（来自 [`enumerate_input_devices`]）；`monitor = Some(生产端)` 时
+/// 捕获闭包改调 [`capture_callback_with_monitor`]（录音环逐位相同，另多一路到监听抽头）。
+/// `monitor = None` ⇒ 与 [`open_input_named`] **逐位相同**。
+///
+/// # Errors
+///
+/// 同 [`open_input_named`]。
+pub fn open_input_named_monitored(
+    want: &EngineConfig,
+    sender: RecordSender,
+    monitor: Option<InputMonitorProducer>,
+    device_name: Option<&str>,
+) -> Result<InputStreamHandle, DeviceError> {
+    open_input_impl(want, sender, monitor, device_name)
 }
 
 /// [`open_input`] 与 [`open_input_named`] 的**唯一实现**：
 /// `device_name == None` = 默认输入设备（现行为）；`Some(名)` = 按名精确选。
+/// `monitor = Some(生产端)` 时捕获闭包改调 [`capture_callback_with_monitor`]；
+/// `None` ⇒ 与今天**逐位相同**。
 fn open_input_impl(
     want: &EngineConfig,
     sender: RecordSender,
+    monitor: Option<InputMonitorProducer>,
     device_name: Option<&str>,
 ) -> Result<InputStreamHandle, DeviceError> {
     if want.share_mode == ShareMode::RequireExclusive {
@@ -3023,7 +3089,7 @@ fn open_input_impl(
     // ⭐ 与输出侧同一条不变量：枚举、协商、`Activate`、建流、以及之后的启停与析构
     // 全部发生在**后端线程**上（那间公寓的 `IMMDeviceEnumerator` 才认得这些对象）。
     let info = backend::dispatch(move || -> Result<InputStreamInfo, DeviceError> {
-        let opened = open_input_on_backend(&want, sender, device_name.as_deref())?;
+        let opened = open_input_on_backend(&want, sender, monitor, device_name.as_deref())?;
         backend::register_session(
             opened.stream,
             commands_rx,
@@ -3076,6 +3142,7 @@ struct OpenedInput {
 fn open_input_on_backend(
     want: &EngineConfig,
     mut sender: RecordSender,
+    mut monitor: Option<InputMonitorProducer>,
     device_name: Option<&str>,
 ) -> Result<OpenedInput, DeviceError> {
     let host = cpal::default_host();
@@ -3098,12 +3165,13 @@ fn open_input_on_backend(
     let backend_errors = Arc::new(BackendErrorLog::new());
     let error_counter = Arc::clone(&backend_errors);
 
-    // 数据回调：只有 `capture_callback`（= 只有无锁推入）——
+    // 数据回调：`capture_callback_with_monitor`（= 只有无锁推入 × 两路）——
     // 零分配 / 零锁 / 零 I/O / 零日志 [红线 7]。回调体是**具名函数**，见它的文档。
+    // `monitor = None` 时与今天的 `capture_callback` **逐位相同**。
     let stream = device.build_input_stream::<f32, _, _>(
         stream_config,
         move |data: &[f32], _info: &cpal::InputCallbackInfo| {
-            capture_callback(&mut sender, data, channels);
+            let _ = capture_callback_with_monitor(&mut sender, monitor.as_mut(), data, channels);
         },
         // 错误回调：只做原子计数与固定缓冲拷贝（零分配 / 零锁 / 零 I/O；打印禁止 [红线 7]）。
         move |error: cpal::Error| {

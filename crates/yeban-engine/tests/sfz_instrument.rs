@@ -293,7 +293,8 @@ fn fnv1a_64(samples: &[f32]) -> u64 {
 /// `active_scene_id: Option<EntityId>` 与 `scene_slots_applied: u64`（场景行状态；门槛 200 KiB 仍有余量）。
 // T-FIX-2004827: EngineRuntime 现读 52_704 B = 52_656 + 48 B（T-FIX-2004761 场景启动字段 active_scene_id/scene_slots_applied，提交 c84d56d63；实测）。
 // T-FIX-2005109: pitch-bend 运行态再 +48 B ⇒ 52_752 B。
-const ENGINE_RUNTIME_BYTES: usize = 52_752;
+// T-FIX-2005372: 输入监听片再 +32 B ⇒ 52_784 B（EngineRuntime 新增 input_monitor: Arc<InputMonitorControls> 8 B ＋ input_monitor_receiver: Option<RecordReceiver> 32 B；字段本体 40 B，8 B 落进既有对齐填充；字段探针实测：Arc<InputMonitorControls> 8 B、Option<RecordReceiver> 32 B）。
+const ENGINE_RUNTIME_BYTES: usize = 52_784;
 
 /// S5 夹具：两个音符（1 tick = 25 样本）。⭐ 本夹具与**接线前**测指纹时**一字不差**。
 const SFZ_NOTES: [NoteSpec; 2] = [

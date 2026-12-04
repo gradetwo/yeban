@@ -162,6 +162,7 @@ pub mod device;
 pub mod drums;
 pub mod fpu;
 pub mod graph;
+pub mod input_monitor;
 pub mod insert;
 pub mod latency;
 pub mod level;
