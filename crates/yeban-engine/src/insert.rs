@@ -584,8 +584,9 @@ impl InsertParams {
     /// 本轨的**磁带饱和参数**；`None` = 整段跳过。
     ///
     /// 存在的理由与 [`Self::strip`] 相同：把"投影出来的那个数"变成可读的，
-    /// 判据就不必从音频输出反推。**只**被离线链（现阶段）用来调 `TapeSaturation::set_params`；
-    /// 实时池接线见 ADR-0062 后续项。
+    /// 判据就不必从音频输出反推。离线链用它调 `TapeSaturation::set_params`；
+    /// 实时池接线见 ADR-0062 后续项（T-FIX-2005298 已落地：`rt.rs` 的磁带饱和池
+    /// 与武装表；实时侧不补偿 31 帧过采样延迟，见 `crate::rt` 模块文档）。
     #[must_use]
     pub const fn saturation(&self) -> Option<TapeParams> {
         self.saturation
@@ -607,8 +608,9 @@ impl InsertParams {
     /// 本轨的**乒乓延迟参数**；`None` = 整段跳过。
     ///
     /// 存在的理由与 [`Self::strip`] 相同：把"投影出来的那个数"变成可读的，
-    /// 判据就不必从音频输出反推。**只**被音频线程用来调 `Delay::configure` 后的
-    /// 每块 `process` 参数（实时运行态接线见 ADR-0061 的已知缺口）。
+    /// 判据就不必从音频输出反推。离线链用它调 `Delay::configure` 后的每块
+    /// `process` 参数；实时运行态接线见 ADR-0061 的已知缺口（T-FIX-2005298
+    /// 已落地：`rt.rs` 的延迟池与武装表，采样率守卫与混响 §8.5 同款）。
     #[must_use]
     pub const fn delay(&self) -> Option<DelayParams> {
         self.delay

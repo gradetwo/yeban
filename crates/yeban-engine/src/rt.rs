@@ -218,6 +218,10 @@
 //! - [`EngineRuntime::armed_strips`]：`[(EntityId, Option<ChannelStrip>); 65]`（`INSERT_SLOTS`：轨道 ＋ 主总线；`ChannelStrip` 不含 `Vec`/`Box` ⇒ 无堆）
 //! - [`EngineRuntime::reverb_pool`]：`[Reverb; 65]`（`INSERT_SLOTS`；**延迟线在构造期分配**；回调内只 `set_params` 与逐样本处理）
 //! - [`EngineRuntime::reverb_scratch`]：`[[f32; 128]; 2]`（混响的单声道取中值暂存，栈/内联）
+//! - [`EngineRuntime::tape_pool`]：`[TapeSaturation; 65]`（`INSERT_SLOTS`；**延迟线在构造期就位**——固定 `[f32; 8192]` 内联，`configure` 不分配；回调内只 `configure`（采样率变时）／`set_params` 与逐样本处理）
+//! - [`EngineRuntime::tape_io`]／[`EngineRuntime::tape_upsampled`]／[`EngineRuntime::tape_scratch`]：磁带的单声道取中值暂存与过采样工作缓冲（栈/内联）
+//! - [`EngineRuntime::delay_pool`]: `[Delay; 65]`（`INSERT_SLOTS`；**延迟线在构造期按初始快照采样率分配**；回调内只 `process`（每块收参）与逐样本处理；采样率守卫见 [`crate::insert`] 模块文档 §8.5 同款）
+//! - [`EngineRuntime::delay_scratch`]: `[[f32; 128]; 2]`（延迟的单声道取中值暂存，栈/内联）
 //! - [`EngineRuntime::sample_delay_pool`]：`[SampleDelay; 65]`（`INSERT_SLOTS`；**延迟线在构造期按初始快照的最大延迟分配**；回调内只 `set_params`／`reset` 与逐样本处理；手动相位对齐第一层）
 //! - [`EngineRuntime::phase_bank`]：`PhaseBank`（`PDC_SLOTS` 条 × 9600 采样；**延迟线在构造期按上限分配**；回调内只 `set_delay` 与逐样本处理；手动相位对齐第一层）
 //! - [`EngineRuntime::conv_pool`]：`Box<[ConvolutionReverb]>`（`INSERT_SLOTS`；**IR 频谱与预延迟线
@@ -227,9 +231,9 @@
 //!   **构造期一次性分配**；回调内只 `set_params` / `trigger` / `render`）
 //! - [`MeterBank`]：`[MeterSlot; 256]`（每节点电平状态，定长数组 + 原位 `swap` 对齐）
 //!
-//! ⚠ [`EngineRuntime::reverb_pool`] / [`EngineRuntime::sample_delay_pool`] / [`EngineRuntime::conv_pool`] / [`EngineRuntime::phase_bank`] 与 [`SynthEngine`] 的
+//! ⚠ [`EngineRuntime::reverb_pool`] / [`EngineRuntime::sample_delay_pool`] / [`EngineRuntime::conv_pool`] / [`EngineRuntime::delay_pool`] / [`EngineRuntime::phase_bank`] 与 [`SynthEngine`] 的
 //! 鼓机池是这份清单里**仅有的**持有堆的字段（混响有自己的延迟线 `Vec`，采样延迟有自己的延迟线 `Vec`，卷积混响有 IR 频谱
-//! 与预延迟线 `Vec`，相位池有自己的延迟线 `Vec`，鼓机池是 `Box<[_; 16]>`）。它们满足禁令的
+//! 与预延迟线 `Vec`，延迟有自己的延迟线 `Vec`，相位池有自己的延迟线 `Vec`，鼓机池是 `Box<[_; 16]>`）。它们满足禁令的
 //! 方式不是"没有堆"，而是"**堆只在构造期建立**"（[`EngineRuntime::new`]）：
 //! 回调内一次也不分配、不释放。见 [`crate::insert`] 模块文档 §8.4、§8.5 与 §9.5
 //! （为什么连"换采样率"也不能在回调里重建延迟线）与 [`crate::synth`] 的
@@ -241,6 +245,8 @@
 use std::sync::Arc;
 
 use yeban_dsp::band_solo::BandSoloFilter;
+use yeban_dsp::device_param::DelayField;
+use yeban_dsp::oversample::OS_TAPS;
 use yeban_dsp::smoothing::ParamSmoother;
 use yeban_model::EntityId;
 use yeban_model::music::PHASE_ALIGN_MAX_ABS_SAMPLES;
@@ -253,7 +259,8 @@ use crate::fpu::{self, FtzDazOutcome};
 use crate::graph::{CompensationBank, EdgeBank, PhaseBank};
 use crate::insert::{
     ChannelStrip, ChannelStripParams, CompressorParams, ConvolutionReverb, ConvolutionReverbParams,
-    Reverb, ReverbParams, SampleDelay, SampleDelayParams,
+    Delay, DelayParams, Reverb, ReverbParams, SampleDelay, SampleDelayParams, TapeParams,
+    TapeSaturation,
 };
 use crate::level::MAX_LINEAR_MAGNITUDE;
 use crate::meter::{MeterBank, MeterFrame, MeterPublisher, SCRATCH_METERS};
@@ -689,6 +696,40 @@ pub struct EngineStats {
     /// 现在是计数 ＋ 快照侧
     /// [`crate::snapshot::EngineSnapshot::insert_capacity_drops`] 的逐台回执。
     pub insert_convolution_capacity_drops: u64,
+    /// **每轨插入器件的磁带饱和级**累计处理过的帧数（[`crate::insert`]；0 = 从未处理）。
+    ///
+    /// 口径：读数由引擎在**真的调用了** [`TapeSaturation::process`] 的那一条分支上累加
+    /// （条件 = 本轨武装了磁带饱和 **且** `TapeSaturation::is_active()`，
+    /// 即 `drive > 0` 且 `mix > 0`）。与 [`Self::insert_reverb_frames`] 同族：没有它，
+    /// “磁带真的接在轨上”就只能从音频输出反推。全部轨都没有磁带饱和时（默认）**恒为 0**。
+    ///
+    /// ⚠ 实时侧**不补偿**磁带 31 帧的过采样往返延迟（[`TapeSaturation::latency_samples`]）：
+    /// 离线渲染计划把它计入（`tape_latency_frames`），实时侧只登记这一条差异
+    /// （见 [`crate::insert`] 模块文档与 T-FIX-2005298 的交付报告）。
+    pub insert_tape_frames: u64,
+    /// ⭐ **磁带饱和池轨槽容量丢弃数**：本修订里因 [`PDC_SLOTS`] 条轨槽已满而
+    /// **未武装**的磁带饱和设备数（主总线保留的额外一格不算）。
+    ///
+    /// 与 [`Self::insert_reverb_capacity_drops`] 同族。
+    pub insert_tape_capacity_drops: u64,
+    /// **每轨插入器件的乒乓延迟级**累计处理过的帧数（[`crate::insert`]；0 = 从未处理）。
+    ///
+    /// 口径：读数由引擎在**真的调用了** [`Delay::process`] 的那一条分支上累加
+    /// （条件 = 本轨武装了乒乓延迟 **且** `DelayField::Mix.sanitise(mix) != 0.0`，
+    /// 与离线链同一门）。与 [`Self::insert_reverb_frames`] 同族：没有它，
+    /// “延迟真的接在轨上”就只能从音频输出反推。全部轨都没有延迟时（默认）**恒为 0**。
+    pub insert_delay_frames: u64,
+    /// 因**延迟线采样率与武装时不同**而整段未武装的快照修订次数
+    /// （[`crate::insert`] 模块文档 §8.5 同款守卫；正常恒为 0）。
+    ///
+    /// 非 0 = 这一份快照里有延迟设备，但引擎**拒绝**在音频线程重建延迟线
+    /// （那会分配 + 释放 [MUST-GATE-001]）⇒ 那一份快照里延迟不工作。
+    pub insert_delay_rate_rejects: u64,
+    /// ⭐ **乒乓延迟池轨槽容量丢弃数**：本修订里因 [`PDC_SLOTS`] 条轨槽已满而
+    /// **未武装**的延迟设备数（主总线保留的额外一格不算）。
+    ///
+    /// 与 [`Self::insert_reverb_capacity_drops`] 同族。
+    pub insert_delay_capacity_drops: u64,
     /// ⭐ **主总线插入链**累计处理过的帧数（任务单 `#173`；0 = 从未处理）。
     ///
     /// 与 [`Self::insert_strip_frames`] / [`Self::insert_reverb_frames`] /
@@ -1570,6 +1611,12 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
         || share.armed_convs[..*share.armed_conv_slots]
             .iter()
             .any(|(id, armed)| *armed && id == node)
+        || share.armed_tapes[..*share.armed_tape_slots]
+            .iter()
+            .any(|(id, armed)| *armed && id == node)
+        || share.armed_delays[..*share.armed_delay_slots]
+            .iter()
+            .any(|(id, armed)| *armed && id == node)
 }
 
 /// **一条出边**有没有收到过被接受的发送量目标（任务单 `#261`）。
@@ -1656,6 +1703,25 @@ struct BranchShare<'a> {
     armed_convs: &'a mut [(EntityId, bool)],
     armed_conv_slots: &'a mut usize,
     conv_scratch: &'a mut [f32; 2 * DEFAULT_BLOCK_FRAMES],
+    /// 磁带饱和池（与 `reverb_pool` 同款借用视图；器件的延迟线是固定内联数组）。
+    tape_pool: &'a mut [TapeSaturation],
+    armed_tapes: &'a mut [(EntityId, bool)],
+    armed_tape_slots: &'a mut usize,
+    /// 磁带饱和的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 `reverb_scratch` 同款）。
+    tape_io: &'a mut [[f32; DEFAULT_BLOCK_FRAMES]; 2],
+    /// 磁带饱和的过采样工作缓冲：`2 × 量子长度`（器件接口要求，见 `TapeSaturation::process`）。
+    tape_upsampled: &'a mut [f32; 2 * DEFAULT_BLOCK_FRAMES],
+    /// 磁带饱和的过采样划痕缓冲：`OS_TAPS − 1 + 2 × 量子长度`（同上）。
+    tape_scratch: &'a mut [f32; OS_TAPS - 1 + 2 * DEFAULT_BLOCK_FRAMES],
+    /// 乒乓延迟池（与 `reverb_pool` 同款借用视图；延迟线在构造期按初始快照采样率分配）。
+    delay_pool: &'a mut [Delay],
+    armed_delays: &'a mut [(EntityId, bool)],
+    armed_delay_slots: &'a mut usize,
+    /// 各槽位武装进去的延迟参数（`Delay` 没有 `set_params`／`params()`，
+    /// `process` 每块收参 ⇒ 参数必须另有一张表）。
+    armed_delay_params: &'a mut [DelayParams],
+    /// 乒乓延迟的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 `reverb_scratch` 同款）。
+    delay_scratch: &'a mut [[f32; DEFAULT_BLOCK_FRAMES]; 2],
     armed_pan_l: &'a mut [ParamSmoother],
     armed_pan_r: &'a mut [ParamSmoother],
     armed_pan_slots: &'a mut usize,
@@ -1713,6 +1779,16 @@ struct BranchShare<'a> {
     lane_conv_pool: &'a mut Box<[ConvolutionReverb]>,
     /// 各统一槽位的 lane 卷积是否武装。
     armed_lane_convs: &'a mut [bool],
+    /// lane 磁带饱和池（统一槽位同下标）。
+    lane_tape_pool: &'a mut [TapeSaturation],
+    /// 各统一槽位的 lane 磁带饱和是否武装。
+    armed_lane_tapes: &'a mut [bool],
+    /// lane 乒乓延迟池（统一槽位同下标）。
+    lane_delay_pool: &'a mut [Delay],
+    /// 各统一槽位的 lane 乒乓延迟是否武装。
+    armed_lane_delays: &'a mut [bool],
+    /// 各统一槽位武装进去的 lane 延迟参数（与 `armed_delay_params` 同一条理由）。
+    armed_lane_delay_params: &'a mut [DelayParams],
     /// ⭐ 本快照**整轨 lane 化生效**的轨（武装期算好；只读借用）。
     lane_active_tracks: &'a [EntityId],
     /// lane 组渲染暂存（左/右，逐组复用）。
@@ -1735,6 +1811,8 @@ struct BranchShare<'a> {
     insert_strip_frames: &'a mut u64,
     insert_reverb_frames: &'a mut u64,
     insert_convolution_frames: &'a mut u64,
+    insert_tape_frames: &'a mut u64,
+    insert_delay_frames: &'a mut u64,
     /// ⭐ **主总线插入链**累计处理过的帧数（任务单 `#173`；0 = 从未处理）。
     ///
     /// 它是"主总线上的器件真的接在**最终输出**上"的覆盖度见证：主总线**没有**
@@ -1751,7 +1829,8 @@ struct BranchShare<'a> {
 }
 
 /// 把 `share.track_scratch[..frames]` 里的**单声道**缓冲送过本轨已武装的插入链：
-/// **通道条 → 混响 → 卷积混响**（`crate::insert` 模块文档 §2／§8.3／§9.4）。
+/// **采样延迟 → 通道条 → 磁带饱和 → 混响 → 卷积混响 → 乒乓延迟**
+/// （`crate::insert` 模块文档 §2／§8.3／§9.4）。
 ///
 /// 返回值：本轨的**通道条**是否真的处理过帧（用于"本量子有没有器件工作过"的量规）。
 ///
@@ -1772,7 +1851,7 @@ struct BranchShare<'a> {
 ///
 /// 逐样本只有器件的乘加与一阶递归（EQ 的中间缓冲是**栈数组**）；器件把 `exp`
 /// 全部留在 `set_params` 里 ⇒ 这里**零分配、零锁、零 I/O、零日志** [MUST-GATE-001]。
-/// 三个 `if let` 分支在本轨没有对应器件时**整段跳过**（不是"参数取成透明"）。
+/// 各 `if let` 分支在本轨没有对应器件时**整段跳过**（不是"参数取成透明"）。
 fn process_insert_chain(
     share: &mut BranchShare<'_>,
     track: EntityId,
@@ -1886,7 +1965,57 @@ fn process_insert_chain(
         seen = true;
     }
 
-    // --- ② 混响级：逐样本（器件的接口是立体声块）---
+    // --- ② 磁带饱和级：逐样本（器件的接口是立体声块）---
+    //
+    // 位置：通道条之后、混响之前（离线链同序，见 `yeban_render::inserts::InsertRuntime::process`）。
+    // 单声道口径与混响同款：把 `share.track_scratch` 同时喂给左右两路，取两路输出的中值
+    // `(out_l + out_r) · 0.5`。那是恒等式而不是近似：wow/flutter 两声道共用写钟与同一条
+    // 调制曲线、过采样器每声道同一组参数 ⇒ 相同输入 ⇒ 相同输出。
+    //
+    // ⚠ 实时侧**不补偿**磁带 31 帧的过采样往返延迟（`TapeSaturation::latency_samples()`）：
+    // 离线渲染计划把它计入（`tape_latency_frames`），实时侧只登记这一条差异
+    // （见 [`crate::insert`] 模块文档与 T-FIX-2005298 的交付报告）。
+    //
+    // **默认口径**：本轨没有磁带饱和（`armed_tapes` 里查不到武装项）⇒ 整段跳过；
+    // `TapeSaturation::is_active()`（`drive ≤ 0` 或 `mix ≤ 0`）为假时同样跳过 ⇒ 这两种情形下
+    // 器件的状态**不推进**（与离线“不建器件”同口径：器件的 `process` 本身不检查
+    // `is_active`，调用点必须守门，否则零驱动也会跑过采样往返、改掉信号）。
+    if let Some(index) = share.armed_tapes[..*share.armed_tape_slots]
+        .iter()
+        .position(|(id, armed)| *armed && id == &track)
+    {
+        let tape = &mut share.tape_pool[index];
+        if tape.is_active() && stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            tape.process(
+                left,
+                right,
+                &mut share.tape_upsampled[..2 * frames],
+                &mut share.tape_scratch[..OS_TAPS - 1 + 2 * frames],
+            );
+            *share.insert_tape_frames = share.insert_tape_frames.wrapping_add(frames as u64);
+        } else if tape.is_active() {
+            share.tape_io[0][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            share.tape_io[1][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            let (left, right) = share.tape_io.split_at_mut(1);
+            tape.process(
+                &mut left[0][..frames],
+                &mut right[0][..frames],
+                &mut share.tape_upsampled[..2 * frames],
+                &mut share.tape_scratch[..OS_TAPS - 1 + 2 * frames],
+            );
+            for frame in 0..frames {
+                share.track_scratch[frame] =
+                    (share.tape_io[0][frame] + share.tape_io[1][frame]) * 0.5;
+            }
+            *share.insert_tape_frames = share.insert_tape_frames.wrapping_add(frames as u64);
+        }
+    }
+
+    // --- ③ 混响级：逐样本（器件的接口是立体声块）---
     //
     // 单声道口径：把 `share.track_scratch` 同时喂给左右两路，取两路输出的中值
     // `(out_l + out_r) · 0.5`。那是恒等式而不是近似（`crate::insert` 模块文档
@@ -1923,7 +2052,7 @@ fn process_insert_chain(
         }
     }
 
-    // --- ③ 卷积混响级：逐样本（器件的接口是交错立体声块）---
+    // --- ④ 卷积混响级：逐样本（器件的接口是交错立体声块）---
     //
     // 单声道口径（与混响同款）：把 `share.track_scratch` **同时**写进左右两路，
     // 取两路输出的中值 `(out_l + out_r) · 0.5`。那是恒等式而不是近似：
@@ -1973,13 +2102,54 @@ fn process_insert_chain(
         }
     }
 
+    // --- ⑤ 乒乓延迟级：逐样本（器件的接口是立体声块）---
+    //
+    // 位置：卷积混响之后（离线链同序；限制器不在实时插入链里）。
+    // 单声道口径与混响同款：把 `share.track_scratch` 同时喂给左右两路，取两路输出的中值
+    // `(out_l + out_r) · 0.5`。那是恒等式而不是近似：`ping_pong` 时器件先把输入求和成
+    // 单声道再进线（`Delay::process` 的乒乓分支），非乒乓时两条线各自独立、相同输入 ⇒
+    // 相同输出 ⇒ 居中输入下中值 = 离线立体声输出的中值，逐样本相等。
+    //
+    // **默认口径**：本轨没有延迟（`armed_delays` 里查不到武装项）⇒ 整段跳过；
+    // `DelayField::Mix.sanitise(mix) == 0.0` 时同样跳过 ⇒ 这两种情形下器件的状态
+    // **不推进**（与离线同一门：器件的 `process` 在 `mix = 0` 时输出虽直通、
+    // 状态仍推进，调用点必须守门）。
+    // 参数从 `armed_delay_params` 读（`Delay` 没有 `set_params`／`params()`，
+    // `process` 每块收参）。
+    if let Some(index) = share.armed_delays[..*share.armed_delay_slots]
+        .iter()
+        .position(|(id, armed)| *armed && id == &track)
+    {
+        let params = share.armed_delay_params[index];
+        if DelayField::Mix.sanitise(params.mix) != 0.0 && stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            let delay = &mut share.delay_pool[index];
+            delay.process(params, left, right);
+            *share.insert_delay_frames = share.insert_delay_frames.wrapping_add(frames as u64);
+        } else if DelayField::Mix.sanitise(params.mix) != 0.0 {
+            share.delay_scratch[0][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            share.delay_scratch[1][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            let (left, right) = share.delay_scratch.split_at_mut(1);
+            let delay = &mut share.delay_pool[index];
+            delay.process(params, &mut left[0][..frames], &mut right[0][..frames]);
+            for frame in 0..frames {
+                share.track_scratch[frame] =
+                    (share.delay_scratch[0][frame] + share.delay_scratch[1][frame]) * 0.5;
+            }
+            *share.insert_delay_frames = share.insert_delay_frames.wrapping_add(frames as u64);
+        }
+    }
+
     seen
 }
 
 /// ⭐ 把 `share.lane_scratch(_r)[..frames]` 里**一组**的立体声信号送过该组的
-/// 已武装组链（逐件处理，期 5）：**采样延迟 → 通道条 → 混响 → 卷积混响**，
-/// 与轨链 [`process_insert_chain`] **同四级、同次序**（实时轨链本身也只有
-/// 这四级；磁带/延迟/削波/限制器未接实时池是既存面，⛔ 不是组链独有的差）。
+/// 已武装组链（逐件处理，期 5）：**采样延迟 → 通道条 → 磁带饱和 → 混响 → 卷积混响 → 乒乓延迟**，
+/// 与轨链 [`process_insert_chain`] **同六级、同次序**（磁带/延迟已接实时池；
+/// 削波/限制器/瞬态/碾碎/噪声未接实时池是既存面，⛔ 不是组链独有的差）。
 ///
 /// 与轨链的差别只有三处：
 ///
@@ -2075,7 +2245,29 @@ fn process_lane_insert_chain(
         seen = true;
     }
 
-    // --- ② 混响级（立体声入口：左右各一份状态、一次推进）---
+    // --- ② 磁带饱和级（立体声入口：左右各一份状态、一次推进）---
+    //
+    // 位置：通道条之后、混响之前（离线链同序）。暂存与轨链共用 `tape_io` /
+    // `tape_upsampled` / `tape_scratch`：两个调用面在同一量子内顺序使用、从不重叠。
+    // 门控与轨链同款（`is_active()`；器件的 `process` 本身不检查它）。
+    if share.armed_lane_tapes.get(slot).copied().unwrap_or(false) {
+        let tape = &mut share.lane_tape_pool[slot];
+        if tape.is_active() {
+            let (left, right) = (
+                &mut share.lane_scratch[..frames],
+                &mut share.lane_scratch_r[..frames],
+            );
+            tape.process(
+                left,
+                right,
+                &mut share.tape_upsampled[..2 * frames],
+                &mut share.tape_scratch[..OS_TAPS - 1 + 2 * frames],
+            );
+            *share.insert_tape_frames = share.insert_tape_frames.wrapping_add(frames as u64);
+        }
+    }
+
+    // --- ③ 混响级（立体声入口：左右各一份状态、一次推进）---
     if share.armed_lane_reverbs.get(slot).copied().unwrap_or(false) {
         let reverb = &mut share.lane_reverb_pool[slot];
         if reverb.is_active() {
@@ -2088,7 +2280,7 @@ fn process_lane_insert_chain(
         }
     }
 
-    // --- ③ 卷积混响级（交错立体声块；暂存与轨链共用 `conv_scratch`：
+    // --- ④ 卷积混响级（交错立体声块；暂存与轨链共用 `conv_scratch`：
     // 两个调用面在同一量子内顺序使用、从不重叠）---
     if share.armed_lane_convs.get(slot).copied().unwrap_or(false) {
         let conv = &mut share.lane_conv_pool[slot];
@@ -2104,6 +2296,25 @@ fn process_lane_insert_chain(
             }
             *share.insert_convolution_frames =
                 share.insert_convolution_frames.wrapping_add(frames as u64);
+        }
+    }
+
+    // --- ⑤ 乒乓延迟级（立体声入口；暂存与轨链共用 `delay_scratch`）---
+    //
+    // 位置：卷积混响之后（离线链同序）。门控与轨链同款
+    // （`DelayField::Mix.sanitise(mix) != 0.0`；器件的 `process` 在 `mix = 0` 时
+    // 输出虽直通、状态仍推进 ⇒ 调用点必须守门，与离线同一门）。
+    // 参数从 `armed_lane_delay_params` 读（`Delay` 没有 `set_params`／`params()`）。
+    if share.armed_lane_delays.get(slot).copied().unwrap_or(false) {
+        let params = share.armed_lane_delay_params[slot];
+        if DelayField::Mix.sanitise(params.mix) != 0.0 {
+            let delay = &mut share.lane_delay_pool[slot];
+            let (left, right) = (
+                &mut share.lane_scratch[..frames],
+                &mut share.lane_scratch_r[..frames],
+            );
+            delay.process(params, left, right);
+            *share.insert_delay_frames = share.insert_delay_frames.wrapping_add(frames as u64);
         }
     }
 
@@ -2751,11 +2962,11 @@ fn render_branch(
                 .params
                 .apply(track, &mut share.track_scratch[..frames]);
         }
-        // --- 3a'~3a'''') 插入链：通道条 → 混响 → 卷积混响，**逐样本** ---
+        // --- 3a'~3a'''') 插入链：采样延迟 → 通道条 → 磁带饱和 → 混响 → 卷积混响 → 乒乓延迟，**逐样本** ---
         // [crate::insert]。位置：**轨道自己的渲染与参数乘子之后、逐轨电平与 PDC 之前**
         // ⇒ 普通轨的电平读数与汇入母线的信号都是"插入之后"的结果。
         //
-        // **默认口径**：本轨没有插入器件（三张武装表里都查不到）⇒ 助手里三个
+        // **默认口径**：本轨没有插入器件（五张武装表里都查不到）⇒ 助手里各
         // `if let` 逐段跳过（不是"参数取成透明"）⇒ 这类轨的输出与接线前**逐位相同**
         // （证据见 `tests/compressor_insert.rs` 的 C0）。
         //
@@ -4040,6 +4251,36 @@ pub struct EngineRuntime {
     ///
     /// 复用一个定长缓冲（与 [`Self::track_scratch`] 同一个形状）⇒ 零分配。
     reverb_scratch: [[f32; DEFAULT_BLOCK_FRAMES]; 2],
+    /// **磁带饱和池**：每槽一台，**构造期**按初始快照的采样率 `configure`
+    /// [ARCH-RT-001, MUST-GATE-001]。
+    ///
+    /// 与 [`Self::reverb_pool`] 同一个槽位表形状，但有一个**结构差别**：
+    /// [`TapeSaturation::configure`] **不分配**（延迟线是固定 `[f32; 8192]` 内联数组，
+    /// 每台 64 KiB；65 槽约 4.2 MB）⇒ 快照边界除了 `set_params`（标量赋值，零分配），
+    /// 采样率变了也可以 `configure`（只复位时间状态，零分配）。理由见
+    /// [`crate::insert`] 模块文档与 T-FIX-2005298 的交付报告。
+    tape_pool: Box<[TapeSaturation]>,
+    /// 本快照武装的磁带饱和 `(轨道, 是否武装)`；前 [`Self::armed_tape_slots`] 项有效。
+    ///
+    /// 与 [`Self::armed_reverbs`] 同款。
+    armed_tapes: Box<[(EntityId, bool)]>,
+    /// 本快照武装的磁带饱和条数（前 `n` 项有效）。
+    armed_tape_slots: usize,
+    /// 磁带饱和池上一次武装的采样率（采样率变了武装期 `configure`，
+    /// 不像混响那样整段不武装——`configure` 不分配）。
+    armed_tape_sample_rate: u32,
+    /// 磁带饱和的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 [`Self::reverb_scratch`] 同款）。
+    ///
+    /// 复用一个定长缓冲（与 [`Self::track_scratch`] 同一个形状）⇒ 零分配。
+    tape_io: [[f32; DEFAULT_BLOCK_FRAMES]; 2],
+    /// 磁带饱和的过采样工作缓冲：`2 × 量子长度`（器件接口要求，见 `TapeSaturation::process`）。
+    ///
+    /// 复用一个定长缓冲 ⇒ 零分配。
+    tape_upsampled: [f32; 2 * DEFAULT_BLOCK_FRAMES],
+    /// 磁带饱和的过采样划痕缓冲：`OS_TAPS − 1 + 2 × 量子长度`（同上）。
+    ///
+    /// 复用一个定长缓冲 ⇒ 零分配。
+    tape_scratch: [f32; OS_TAPS - 1 + 2 * DEFAULT_BLOCK_FRAMES],
     /// **采样延迟池**：每槽一台，**构造期**按初始快照的最大延迟预分配
     /// [ARCH-RT-001, MUST-GATE-001]（手动相位对齐第一层）。
     ///
@@ -4119,6 +4360,31 @@ pub struct EngineRuntime {
     /// ⇒ 先把单声道样本**同时**写进左右两路，处理完再取两路的中值。复用一个定长缓冲
     /// ⇒ 零分配。
     conv_scratch: [f32; 2 * DEFAULT_BLOCK_FRAMES],
+    /// **乒乓延迟池**：每槽一台，**构造期**按初始快照的采样率 `configure`
+    /// [ARCH-RT-001, MUST-GATE-001]。
+    ///
+    /// 与 [`Self::reverb_pool`] 同一个槽位表形状，但有一个**结构差别**：
+    /// [`Delay::configure`] 会分配（延迟线按 `max(2s·采样率, 192000 采样)` 定长，
+    /// 48 kHz 下每台约 768 KiB，65 槽约 50 MB）⇒ 它只在 [`Self::new`]
+    /// （音频回调之外）调用一次。快照边界只允许读 `armed_delay_params` 并调
+    /// `process`（每块收参，零分配）。采样率与武装时不同 ⇒ 整段不武装
+    /// （§8.5 同款守卫，次数进 [`Self::insert_delay_rate_rejects`]）。
+    delay_pool: Box<[Delay]>,
+    /// 本快照武装的乒乓延迟 `(轨道, 是否武装)`；前 [`Self::armed_delay_slots`] 项有效。
+    ///
+    /// 与 [`Self::armed_reverbs`] 同款。
+    armed_delays: Box<[(EntityId, bool)]>,
+    /// 本快照武装的乒乓延迟条数（前 `n` 项有效）。
+    armed_delay_slots: usize,
+    /// 延迟池武装时用的采样率（**构造期**定，运行期不变；§8.5 同款守卫）。
+    armed_delay_sample_rate: u32,
+    /// 各槽位武装进去的延迟参数（`Delay` 没有 `set_params`／`params()`，
+    /// `process` 每块收参 ⇒ 参数必须另有一张表）。
+    armed_delay_params: Box<[DelayParams]>,
+    /// 乒乓延迟的**单声道取中值**暂存：`[左, 右]` 各一个量子长度（与 [`Self::reverb_scratch`] 同款）。
+    ///
+    /// 复用一个定长缓冲（与 [`Self::track_scratch`] 同一个形状）⇒ 零分配。
+    delay_scratch: [[f32; DEFAULT_BLOCK_FRAMES]; 2],
     /// 累计被**插入器件的动态级**压过的帧数（与 [`EngineStats::insert_gain_reductions`] 同源）。
     insert_gain_reductions: u64,
     /// 插入器件累计最大衰减（dB；与 [`EngineStats::insert_max_reduction_db`] 同源）。
@@ -4154,6 +4420,21 @@ pub struct EngineRuntime {
     /// 因卷积混响池轨槽容量已满而未武装的设备数
     /// （与 [`EngineStats::insert_convolution_capacity_drops`] 同源）。
     insert_convolution_capacity_drops: u64,
+    /// 累计被**插入器件的磁带饱和级**处理过的帧数
+    /// （与 [`EngineStats::insert_tape_frames`] 同源）。
+    insert_tape_frames: u64,
+    /// 因磁带饱和池轨槽容量已满而未武装的设备数
+    /// （与 [`EngineStats::insert_tape_capacity_drops`] 同源）。
+    insert_tape_capacity_drops: u64,
+    /// 累计被**插入器件的乒乓延迟级**处理过的帧数
+    /// （与 [`EngineStats::insert_delay_frames`] 同源）。
+    insert_delay_frames: u64,
+    /// 因延迟线采样率不匹配而未武装的修订次数
+    /// （与 [`EngineStats::insert_delay_rate_rejects`] 同源）。
+    insert_delay_rate_rejects: u64,
+    /// 因乒乓延迟池轨槽容量已满而未武装的设备数
+    /// （与 [`EngineStats::insert_delay_capacity_drops`] 同源）。
+    insert_delay_capacity_drops: u64,
     /// ⭐ **主总线插入链**累计处理过的帧数（任务单 `#173`；与
     /// [`EngineStats::master_insert_frames`] 同源）。
     ///
@@ -4188,6 +4469,18 @@ pub struct EngineRuntime {
     armed_lane_convs: Box<[bool]>,
     /// 每个统一槽位当前装着的 IR 内容标识（纪律同 [`Self::armed_conv_ir_hashes`]）。
     armed_lane_conv_ir_hashes: Box<[u64]>,
+    /// **lane 磁带饱和池**：每统一槽位一台，构造期 `configure`（纪律同
+    /// [`Self::tape_pool`]）。
+    lane_tape_pool: Box<[TapeSaturation]>,
+    /// 本快照各统一槽位的 lane 磁带饱和是否武装。
+    armed_lane_tapes: Box<[bool]>,
+    /// **lane 乒乓延迟池**：每统一槽位一台，构造期按初始快照采样率 `configure`
+    /// （纪律同 [`Self::delay_pool`]）。
+    lane_delay_pool: Box<[Delay]>,
+    /// 本快照各统一槽位的 lane 乒乓延迟是否武装。
+    armed_lane_delays: Box<[bool]>,
+    /// 各统一槽位武装进去的 lane 延迟参数（与 [`Self::armed_delay_params`] 同一条理由）。
+    armed_lane_delay_params: Box<[DelayParams]>,
     /// ⭐ 本快照里**整轨 lane 化生效**的轨（武装期算好：组全武装 + 带链组
     /// 全有槽 + SFZ 扼流组未被切分跨组）。逐轨循环只查本表（前
     /// [`Self::lane_active_track_count`] 项），⛔ 不在逐块路径上重算资格。
@@ -4502,6 +4795,16 @@ impl EngineRuntime {
         unsafe {
             core::ptr::write(core::ptr::addr_of_mut!((*dst).reverb_pool), reverb_pool);
         }
+        // 磁带饱和池的**唯一**分配点：每槽 `TapeSaturation::new()` 再 `configure`
+        // （固定内联延迟线 ⇒ `configure` 不分配；构造期允许分配，但这里本来就没有堆）。
+        let armed_tape_sample_rate = armed_reverb_sample_rate;
+        let mut tape_pool: Vec<TapeSaturation> = Vec::with_capacity(INSERT_SLOTS);
+        for _ in 0..INSERT_SLOTS {
+            let mut tape = TapeSaturation::new();
+            tape.configure(armed_tape_sample_rate as f32);
+            tape_pool.push(tape);
+        }
+        let tape_pool = tape_pool.into_boxed_slice();
         // 采样延迟池的**唯一**分配点（手动相位对齐第一层）：
         // 容量 = **初始快照**全部轨的 `delay_samples` 最大值（`None`/无设备 ⇒ 0）。
         // 采样率与器件无关（延迟按采样计），因此这里不读采样率；
@@ -4533,6 +4836,17 @@ impl EngineRuntime {
             sample_delay_pool.push(device);
         }
         let sample_delay_pool = sample_delay_pool.into_boxed_slice();
+        // 乒乓延迟池的**唯一**分配点：每槽 `Delay::new()` 再 `configure`
+        // （延迟线在这里按初始快照采样率分配好，回调内一次也不重建；§8.5 同款守卫）。
+        let armed_delay_sample_rate = armed_reverb_sample_rate;
+        let mut delay_pool: Vec<Delay> = Vec::with_capacity(INSERT_SLOTS);
+        for _ in 0..INSERT_SLOTS {
+            let mut delay = Delay::new();
+            // 构造期允许分配：每槽 `max(2s·采样率, 192000 采样)` 帧 × 2 声道。
+            delay.configure(armed_delay_sample_rate as f32);
+            delay_pool.push(delay);
+        }
+        let delay_pool = delay_pool.into_boxed_slice();
         // 卷积混响池的**唯一**分配点（[`crate::insert`] 模块文档 §9.2／§9.5）：预延迟线
         // ＋ 四条 IR 频谱。两者都按**引擎常量**的 IR 长度建满，于是快照边界上的换 IR
         // 永远是"长度不变"的那条路径 ⇒ 零分配。
@@ -4579,6 +4893,20 @@ impl EngineRuntime {
             lane_conv_pool.push(conv);
         }
         let lane_conv_pool = lane_conv_pool.into_boxed_slice();
+        let mut lane_tape_pool: Vec<TapeSaturation> = Vec::with_capacity(LANE_INSERT_SLOTS);
+        for _ in 0..LANE_INSERT_SLOTS {
+            let mut tape = TapeSaturation::new();
+            tape.configure(armed_reverb_sample_rate as f32);
+            lane_tape_pool.push(tape);
+        }
+        let lane_tape_pool = lane_tape_pool.into_boxed_slice();
+        let mut lane_delay_pool: Vec<Delay> = Vec::with_capacity(LANE_INSERT_SLOTS);
+        for _ in 0..LANE_INSERT_SLOTS {
+            let mut delay = Delay::new();
+            delay.configure(armed_reverb_sample_rate as f32);
+            lane_delay_pool.push(delay);
+        }
+        let lane_delay_pool = lane_delay_pool.into_boxed_slice();
         // 参数目标表：同样在**构造期**按初始快照的采样率建满（每个平滑器的 `α`
         // 含一次 `exp`；回调内一次也不重算 —— 采样率不变时 `set_sample_rate` 直接返回）。
         let params = ParamTable::with_slots(armed_reverb_sample_rate as f32, track_slots);
@@ -4819,6 +5147,20 @@ impl EngineRuntime {
             put!(armed_reverb_slots, 0);
             put!(armed_reverb_sample_rate, armed_reverb_sample_rate);
             put!(reverb_scratch, [[0.0; DEFAULT_BLOCK_FRAMES]; 2]);
+            // 磁带饱和池：构造期 `configure` 好（见 `write_into` 上段）。
+            put!(tape_pool, tape_pool);
+            put!(
+                armed_tapes,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_tape_slots, 0);
+            put!(armed_tape_sample_rate, armed_tape_sample_rate);
+            put!(tape_io, [[0.0; DEFAULT_BLOCK_FRAMES]; 2]);
+            put!(tape_upsampled, [0.0; 2 * DEFAULT_BLOCK_FRAMES]);
+            put!(
+                tape_scratch,
+                [0.0; OS_TAPS - 1 + 2 * DEFAULT_BLOCK_FRAMES]
+            );
             // 采样延迟池：构造期按初始快照的最大延迟配好容量（见 `write_into` 上段）。
             put!(sample_delay_pool, sample_delay_pool);
             put!(
@@ -4838,6 +5180,19 @@ impl EngineRuntime {
             put!(armed_conv_ir_hashes, vec![0u64; INSERT_SLOTS].into_boxed_slice());
             put!(armed_conv_sample_rate, armed_conv_sample_rate);
             put!(conv_scratch, [0.0; 2 * DEFAULT_BLOCK_FRAMES]);
+            // 乒乓延迟池：构造期按初始快照采样率 `configure` 好（见 `write_into` 上段）。
+            put!(delay_pool, delay_pool);
+            put!(
+                armed_delays,
+                vec![(EntityId::default(), false); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(armed_delay_slots, 0);
+            put!(armed_delay_sample_rate, armed_delay_sample_rate);
+            put!(
+                armed_delay_params,
+                vec![DelayParams::default(); INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(delay_scratch, [[0.0; DEFAULT_BLOCK_FRAMES]; 2]);
             put!(insert_gain_reductions, 0);
             put!(insert_max_reduction_db, 0.0);
             put!(insert_current_reduction_db, 0.0);
@@ -4853,6 +5208,11 @@ impl EngineRuntime {
             put!(insert_convolution_frames, 0);
             put!(insert_convolution_rejects, 0);
             put!(insert_convolution_capacity_drops, 0);
+            put!(insert_tape_frames, 0);
+            put!(insert_tape_capacity_drops, 0);
+            put!(insert_delay_frames, 0);
+            put!(insert_delay_rate_rejects, 0);
+            put!(insert_delay_capacity_drops, 0);
             put!(master_insert_frames, 0);
             // ⭐ lane 组链（期 5）：池由上面三个局部量搬入，其余表构造期定长预分配。
             put!(
@@ -4878,6 +5238,20 @@ impl EngineRuntime {
             put!(
                 armed_lane_conv_ir_hashes,
                 vec![0u64; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_tape_pool, lane_tape_pool);
+            put!(
+                armed_lane_tapes,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(lane_delay_pool, lane_delay_pool);
+            put!(
+                armed_lane_delays,
+                vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(
+                armed_lane_delay_params,
+                vec![DelayParams::default(); LANE_INSERT_SLOTS].into_boxed_slice()
             );
             put!(
                 lane_active_tracks,
@@ -5475,6 +5849,11 @@ impl EngineRuntime {
             insert_convolution_frames: self.insert_convolution_frames,
             insert_convolution_rejects: self.insert_convolution_rejects,
             insert_convolution_capacity_drops: self.insert_convolution_capacity_drops,
+            insert_tape_frames: self.insert_tape_frames,
+            insert_tape_capacity_drops: self.insert_tape_capacity_drops,
+            insert_delay_frames: self.insert_delay_frames,
+            insert_delay_rate_rejects: self.insert_delay_rate_rejects,
+            insert_delay_capacity_drops: self.insert_delay_capacity_drops,
             master_insert_frames: self.master_insert_frames,
             stereo_track_frames: self.stereo_track_frames,
             bus_insert_frames: self.bus_insert_frames,
@@ -5991,6 +6370,34 @@ impl EngineRuntime {
         self.armed_reverb_sample_rate
     }
 
+    /// 本快照武装的**每轨插入器件（磁带饱和）参数**（诊断/判据用）。
+    ///
+    /// 返回 `None` = 这条轨**没有**磁带饱和（实时侧整段跳过）。
+    /// 与 [`Self::armed_reverb`] 同族，读数取自器件自己的 `params()`。
+    #[must_use]
+    pub fn armed_tape(&self, track: &EntityId) -> Option<TapeParams> {
+        // 槽位下标就是池的下标（同一张表）⇒ 先找下标，再读池里那一台的当前参数。
+        self.armed_tapes[..self.armed_tape_slots]
+            .iter()
+            .position(|(id, armed)| *armed && id == track)
+            .map(|index| self.tape_pool[index].params())
+    }
+
+    /// 武装表里的**磁带饱和**条数。
+    #[must_use]
+    pub const fn armed_tape_slot_count(&self) -> usize {
+        self.armed_tape_slots
+    }
+
+    /// 磁带饱和池上一次武装的采样率（诊断/判据用）。
+    ///
+    /// 与混响不同：磁带 `configure` 不分配 ⇒ 采样率变了武装期重配，
+    /// 本读数跟着当前快照走（不是构造期定值）。
+    #[must_use]
+    pub const fn armed_tape_sample_rate(&self) -> u32 {
+        self.armed_tape_sample_rate
+    }
+
     /// 本快照武装的**每轨插入器件（卷积混响）参数**（诊断/判据用）。
     ///
     /// 返回 `None` = 这条轨**没有**卷积混响（实时侧整段跳过）。
@@ -6018,6 +6425,31 @@ impl EngineRuntime {
     #[must_use]
     pub const fn armed_convolution_sample_rate(&self) -> u32 {
         self.armed_conv_sample_rate
+    }
+
+    /// 本快照武装的**每轨插入器件（乒乓延迟）参数**（诊断/判据用）。
+    ///
+    /// 返回 `None` = 这条轨**没有**乒乓延迟（实时侧整段跳过）。
+    /// 与 [`Self::armed_reverb`] 同族，但读数取自 `armed_delay_params`
+    /// （`Delay` 没有 `params()`，参数只存在武装表里）。
+    #[must_use]
+    pub fn armed_delay(&self, track: &EntityId) -> Option<DelayParams> {
+        self.armed_delays[..self.armed_delay_slots]
+            .iter()
+            .position(|(id, armed)| *armed && id == track)
+            .map(|index| self.armed_delay_params[index])
+    }
+
+    /// 武装表里的**乒乓延迟**条数。
+    #[must_use]
+    pub const fn armed_delay_slot_count(&self) -> usize {
+        self.armed_delay_slots
+    }
+
+    /// 乒乓延迟池武装时用的采样率（**构造期**定；诊断/判据用）。
+    #[must_use]
+    pub const fn armed_delay_sample_rate(&self) -> u32 {
+        self.armed_delay_sample_rate
     }
 
     /// 某条轨**武装进去的 IR 帧数**（诊断/判据用；`None` = 没有武装卷积混响）。
@@ -6217,6 +6649,15 @@ impl EngineRuntime {
             insert_reverb_frames,
             insert_reverb_rate_rejects,
             insert_reverb_capacity_drops,
+            tape_pool,
+            armed_tapes,
+            armed_tape_slots,
+            armed_tape_sample_rate,
+            tape_io,
+            tape_upsampled,
+            tape_scratch,
+            insert_tape_frames,
+            insert_tape_capacity_drops,
             sample_delay_pool,
             armed_sample_delays,
             armed_sample_delay_slots,
@@ -6232,6 +6673,15 @@ impl EngineRuntime {
             insert_convolution_frames,
             insert_convolution_rejects,
             insert_convolution_capacity_drops,
+            delay_pool,
+            armed_delays,
+            armed_delay_slots,
+            armed_delay_sample_rate,
+            armed_delay_params,
+            delay_scratch,
+            insert_delay_frames,
+            insert_delay_rate_rejects,
+            insert_delay_capacity_drops,
             master_insert_frames,
             // ⭐ lane 组链一族（期 5）：快照边界武装、逐轨循环的 lane 段消费。
             armed_lane_strips,
@@ -6243,6 +6693,11 @@ impl EngineRuntime {
             lane_conv_pool,
             armed_lane_convs,
             armed_lane_conv_ir_hashes,
+            lane_tape_pool,
+            armed_lane_tapes,
+            lane_delay_pool,
+            armed_lane_delays,
+            armed_lane_delay_params,
             lane_active_tracks,
             lane_active_track_count,
             lane_scratch,
@@ -7247,11 +7702,100 @@ impl EngineRuntime {
                     *armed_sample_delay_slots += 1;
                 }
 
+                // --- 2c'''''-tape) 每轨插入器件的**磁带饱和级**：与混响同一个槽位表形状 ---
+                // [crate::insert]。`TapeSaturation::configure` **不分配**（延迟线是固定
+                // `[f32; 8192]` 内联数组）⇒ 武装期除了 `set_params`，采样率变了也可以
+                // `configure`（只复位时间状态，零分配）——与混响 §8.5“整段不武装”不同。
+                //
+                // 默认口径：`insert.saturation()` 在设备没有已识别磁带参数时是 `None`
+                // ⇒ 本循环那一项 `continue`、`armed_tape_slots` 保持 0 ⇒ 逐样本路径
+                // 整段跳过（不是“参数取成透明”）⇒ 那类轨的输出与接线前**逐位相同**。
+                let tape_rate_changed = current.sample_rate() != *armed_tape_sample_rate;
+                *armed_tape_slots = 0;
+                // ⭐ 任务单 `#173`：主总线排在最后（同上，紧凑前缀）。
+                for (id, insert) in master_last(current) {
+                    if *armed_tape_slots >= PDC_SLOTS && *id != master {
+                        // ⛔ 不静默：容量外仍要响亮登记（逐台计数；具体轨/槽号
+                        // 由快照的 `insert_capacity_drops()` 装载回执给出）。
+                        *insert_tape_capacity_drops = insert_tape_capacity_drops.wrapping_add(1);
+                        continue;
+                    }
+                    let Some(params) = insert.saturation() else {
+                        continue;
+                    };
+                    let slot = *armed_tape_slots;
+                    let (existing, was_armed) = armed_tapes[slot];
+                    if existing == *id && was_armed {
+                        // 同一条轨仍占同一个槽位 ⇒ 只换参数：**器件状态保留**
+                        // （重建会把延迟线清空 ⇒ 一次听得见的饱和尾巴切断）。
+                        // 采样率变了 ⇒ `configure`（零分配）再设参：旧延迟线内容
+                        // 本来就是错采样率的，复位是正确行为。
+                        if tape_rate_changed {
+                            tape_pool[slot].configure(current.sample_rate() as f32);
+                        }
+                        tape_pool[slot].set_params(params);
+                    } else {
+                        // 新占用该槽位：`configure`（零分配）+ 设参。
+                        tape_pool[slot].configure(current.sample_rate() as f32);
+                        tape_pool[slot].set_params(params);
+                        armed_tapes[slot] = (*id, true);
+                    }
+                    *armed_tape_slots += 1;
+                }
+                *armed_tape_sample_rate = current.sample_rate();
+
+                // --- 2c'''''-delay) 每轨插入器件的**乒乓延迟级**：与混响同一个槽位表形状 ---
+                // [crate::insert]。延迟线在 `Self::new` 里就按**初始快照的采样率**
+                // 分配好了（`Delay::configure` 是本器件唯一的分配点）⇒ 这里
+                // **只允许**读 `armed_delay_params` 并在逐块路径调 `process`
+                // （每块收参，零分配）。
+                //
+                // ⚠ **采样率与武装时不同 ⇒ 整段不武装**（§8.5 同款守卫）：
+                // `configure` 会重建延迟线（`Vec` 重分配 + 释放），音频线程不允许
+                // [MUST-GATE-001]。宁可少一个器件，也不在回调里分配、也不拿旧采样率的
+                // 延迟线去处理新采样率的信号。拒绝次数进 `insert_delay_rate_rejects`。
+                //
+                // 默认口径：`insert.delay()` 在设备没有已识别延迟参数时是 `None`
+                // ⇒ 本循环那一项 `continue`、`armed_delay_slots` 保持 0 ⇒ 逐样本路径
+                // 整段跳过（不是“参数取成透明”）⇒ 那类轨的输出与接线前**逐位相同**。
+                *armed_delay_slots = 0;
+                if current.sample_rate() == *armed_delay_sample_rate {
+                    // ⭐ 任务单 `#173`：主总线排在最后（同上，紧凑前缀）。
+                    for (id, insert) in master_last(current) {
+                        if *armed_delay_slots >= PDC_SLOTS && *id != master {
+                            // ⛔ 不静默：容量外仍要响亮登记（逐台计数；具体轨/槽号
+                            // 由快照的 `insert_capacity_drops()` 装载回执给出）。
+                            *insert_delay_capacity_drops =
+                                insert_delay_capacity_drops.wrapping_add(1);
+                            continue;
+                        }
+                        let Some(params) = insert.delay() else {
+                            continue;
+                        };
+                        let slot = *armed_delay_slots;
+                        let (existing, was_armed) = armed_delays[slot];
+                        if existing == *id && was_armed {
+                            // 同一条轨仍占同一个槽位 ⇒ 只换参数：**器件状态保留**
+                            // （重建会把延迟线清空 ⇒ 一次听得见的回声切断）。
+                            armed_delay_params[slot] = params;
+                        } else {
+                            // 新占用该槽位：延迟线里可能还留着上一条轨的陈旧回声 ⇒
+                            // 先 `reset`（填零，零分配）再武装，否则第一块会吐出别人的尾巴。
+                            delay_pool[slot].reset();
+                            armed_delay_params[slot] = params;
+                            armed_delays[slot] = (*id, true);
+                        }
+                        *armed_delay_slots += 1;
+                    }
+                } else {
+                    *insert_delay_rate_rejects = insert_delay_rate_rejects.wrapping_add(1);
+                }
+
                 // --- 2c'''''') ⭐ lane 组链武装 + 整轨 lane 化判定（逐件处理，期 5）---
-                // 与轨链四级**同一条武装纪律**（快照边界、定长槽位、只
+                // 与轨链六级**同一条武装纪律**（快照边界、定长槽位、只
                 // `set_params`/`set_sample_rate`/同长度换 IR、拒绝计数），
                 // 差别只有两点：① 槽位是**统一槽**——一条组链占一格，身份
-                // `(轨, 组首键)` 只存在通道条表里，其余三级用同下标的武装位；
+                // `(轨, 组首键)` 只存在通道条表里，其余五级用同下标的武装位；
                 // ② 遍历序 = 快照 `lane_chains` 的 `BTreeMap` 序 × 组序
                 // （确定性 [MODEL-AST-003]），渲染侧按身份查槽、不依赖下标。
                 //
@@ -7288,6 +7832,19 @@ impl EngineRuntime {
                             .count() as u64;
                         *insert_convolution_rejects =
                             insert_convolution_rejects.wrapping_add(unarmed);
+                    }
+                    // 延迟整级采样率守卫（与混响/卷积同款；磁带没有这道守卫，
+                    // `configure` 不分配 ⇒ 采样率变了重配，见轨链武装段）。
+                    let lane_delay_rate_ok = current.sample_rate() == *armed_delay_sample_rate;
+                    if !lane_delay_rate_ok {
+                        let unarmed = current
+                            .lane_chains()
+                            .values()
+                            .flatten()
+                            .filter(|group| group.insert().delay().is_some())
+                            .count() as u64;
+                        *insert_delay_rate_rejects =
+                            insert_delay_rate_rejects.wrapping_add(unarmed);
                     }
                     for (track, groups) in current.lane_chains() {
                         for group in groups {
@@ -7412,6 +7969,45 @@ impl EngineRuntime {
                                 _ => {
                                     armed_lane_sample_delays[slot] = false;
                                 }
+                            }
+                            // ⑤ 磁带饱和级（同身份只换参数；采样率变了 `configure`，轨链同款）。
+                            match insert.saturation() {
+                                Some(params) => {
+                                    if same_identity && armed_lane_tapes[slot] {
+                                        if tape_rate_changed {
+                                            lane_tape_pool[slot].configure(sample_rate);
+                                        }
+                                        lane_tape_pool[slot].set_params(params);
+                                    } else {
+                                        lane_tape_pool[slot].configure(sample_rate);
+                                        lane_tape_pool[slot].set_params(params);
+                                        armed_lane_tapes[slot] = true;
+                                    }
+                                }
+                                None => {
+                                    armed_lane_tapes[slot] = false;
+                                }
+                            }
+                            // ⑥ 乒乓延迟级（整级采样率守卫在上面；同身份只换参数保状态）。
+                            if lane_delay_rate_ok {
+                                match insert.delay() {
+                                    Some(params) => {
+                                        if same_identity && armed_lane_delays[slot] {
+                                            armed_lane_delay_params[slot] = params;
+                                        } else {
+                                            lane_delay_pool[slot].reset();
+                                            armed_lane_delay_params[slot] = params;
+                                            armed_lane_delays[slot] = true;
+                                        }
+                                    }
+                                    None => {
+                                        armed_lane_delays[slot] = false;
+                                    }
+                                }
+                            } else {
+                                // 整级采样率守卫未过 ⇒ 本槽延迟不武装（同混响级
+                                // 的理由：⛔ 不留上一修订的旧武装位）。
+                                armed_lane_delays[slot] = false;
                             }
                             *armed_lane_slots += 1;
                         }
@@ -7575,6 +8171,12 @@ impl EngineRuntime {
                     armed_reverbs: &mut *armed_reverbs,
                     armed_reverb_slots: &mut *armed_reverb_slots,
                     reverb_scratch: &mut *reverb_scratch,
+                    tape_pool: &mut *tape_pool,
+                    armed_tapes: &mut *armed_tapes,
+                    armed_tape_slots: &mut *armed_tape_slots,
+                    tape_io: &mut *tape_io,
+                    tape_upsampled: &mut *tape_upsampled,
+                    tape_scratch: &mut *tape_scratch,
                     sample_delay_pool: &mut *sample_delay_pool,
                     armed_sample_delays: &mut *armed_sample_delays,
                     armed_sample_delay_slots: &mut *armed_sample_delay_slots,
@@ -7583,6 +8185,11 @@ impl EngineRuntime {
                     armed_convs: &mut *armed_convs,
                     armed_conv_slots: &mut *armed_conv_slots,
                     conv_scratch: &mut *conv_scratch,
+                    delay_pool: &mut *delay_pool,
+                    armed_delays: &mut *armed_delays,
+                    armed_delay_slots: &mut *armed_delay_slots,
+                    armed_delay_params: &mut *armed_delay_params,
+                    delay_scratch: &mut *delay_scratch,
                     armed_pan_l: &mut *armed_pan_l,
                     armed_pan_r: &mut *armed_pan_r,
                     armed_pan_slots: &mut *armed_pan_slots,
@@ -7606,6 +8213,8 @@ impl EngineRuntime {
                     insert_strip_frames: &mut *insert_strip_frames,
                     insert_reverb_frames: &mut *insert_reverb_frames,
                     insert_convolution_frames: &mut *insert_convolution_frames,
+                    insert_tape_frames: &mut *insert_tape_frames,
+                    insert_delay_frames: &mut *insert_delay_frames,
                     master_insert_frames: &mut *master_insert_frames,
                     pan_automation_frames: &mut *pan_automation_frames,
                     stereo_track_frames: &mut *stereo_track_frames,
@@ -7622,6 +8231,11 @@ impl EngineRuntime {
                     armed_lane_sample_delays: &mut *armed_lane_sample_delays,
                     lane_conv_pool: &mut *lane_conv_pool,
                     armed_lane_convs: &mut *armed_lane_convs,
+                    lane_tape_pool: &mut *lane_tape_pool,
+                    armed_lane_tapes: &mut *armed_lane_tapes,
+                    lane_delay_pool: &mut *lane_delay_pool,
+                    armed_lane_delays: &mut *armed_lane_delays,
+                    armed_lane_delay_params: &mut *armed_lane_delay_params,
                     lane_active_tracks: &lane_active_tracks[..*lane_active_track_count],
                     lane_scratch: &mut *lane_scratch,
                     lane_scratch_r: &mut *lane_scratch_r,
@@ -11961,6 +12575,12 @@ mod tests {
                 armed_reverbs,
                 armed_reverb_slots,
                 reverb_scratch,
+                tape_pool,
+                armed_tapes,
+                armed_tape_slots,
+                tape_io,
+                tape_upsampled,
+                tape_scratch,
                 sample_delay_pool,
                 armed_sample_delays,
                 armed_sample_delay_slots,
@@ -11969,6 +12589,11 @@ mod tests {
                 armed_convs,
                 armed_conv_slots,
                 conv_scratch,
+                delay_pool,
+                armed_delays,
+                armed_delay_slots,
+                armed_delay_params,
+                delay_scratch,
                 armed_pan_l,
                 armed_pan_r,
                 armed_pan_slots,
@@ -11992,6 +12617,8 @@ mod tests {
                 insert_strip_frames,
                 insert_reverb_frames,
                 insert_convolution_frames,
+                insert_tape_frames,
+                insert_delay_frames,
                 master_insert_frames,
                 pan_automation_frames,
                 meter_capacity_drops,
@@ -12005,6 +12632,11 @@ mod tests {
                 armed_lane_sample_delays,
                 lane_conv_pool,
                 armed_lane_convs,
+                lane_tape_pool,
+                armed_lane_tapes,
+                lane_delay_pool,
+                armed_lane_delays,
+                armed_lane_delay_params,
                 lane_active_tracks,
                 lane_active_track_count,
                 lane_scratch,
@@ -12044,6 +12676,12 @@ mod tests {
                 armed_reverbs,
                 armed_reverb_slots,
                 reverb_scratch,
+                tape_pool,
+                armed_tapes,
+                armed_tape_slots,
+                tape_io,
+                tape_upsampled,
+                tape_scratch,
                 sample_delay_pool,
                 armed_sample_delays,
                 armed_sample_delay_slots,
@@ -12052,6 +12690,11 @@ mod tests {
                 armed_convs,
                 armed_conv_slots,
                 conv_scratch,
+                delay_pool,
+                armed_delays,
+                armed_delay_slots,
+                armed_delay_params,
+                delay_scratch,
                 armed_pan_l,
                 armed_pan_r,
                 armed_pan_slots,
@@ -12075,6 +12718,8 @@ mod tests {
                 insert_strip_frames,
                 insert_reverb_frames,
                 insert_convolution_frames,
+                insert_tape_frames,
+                insert_delay_frames,
                 master_insert_frames,
                 pan_automation_frames,
                 stereo_track_frames: &mut stereo_track_frames,
@@ -12091,6 +12736,11 @@ mod tests {
                 armed_lane_sample_delays,
                 lane_conv_pool,
                 armed_lane_convs,
+                lane_tape_pool,
+                armed_lane_tapes,
+                lane_delay_pool,
+                armed_lane_delays,
+                armed_lane_delay_params,
                 lane_active_tracks: &lane_active_tracks[..*lane_active_track_count],
                 lane_scratch,
                 lane_scratch_r,
