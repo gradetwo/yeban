@@ -24960,7 +24960,7 @@ fn sfz_load_sample_warning(
     regions: usize,
 ) -> Option<String> {
     if regions > 0 && table.samples.is_empty() {
-        return Some("⚠ 装载成功但样本表为空，未能核对采样（samples_checked=no）".to_owned());
+        return Some("⚠ 装载失败：样本表为空，未能核对采样（samples_checked=no）".to_owned());
     }
     if table.missing.is_empty() {
         return None;
@@ -24981,7 +24981,7 @@ fn sfz_load_sample_warning(
         String::new()
     };
     Some(format!(
-        "⚠ 装载成功但 {} 个采样读不到，已回退 440 Hz 正弦（音色会不对）：{names}{more}",
+        "⚠ 装载失败：{} 个采样读不到（音色无法装载）：{names}{more}",
         table.missing.len()
     ))
 }
@@ -49090,8 +49090,9 @@ mod tests {
         assert!(super::sfz_export_warning(empty).is_none());
     }
 
-    /// T-FIX-2002189：GUI `load-sfz` 的成功回执必须把装载当刻的样本核对结果
-    /// 写出来；缺样本为 0 时保持干净成功，缺样本非 0 时带计数/文件名与可见警告。
+    /// T-FIX-2002189：GUI `load-sfz` 的装载回执必须把装载当刻的样本核对结果
+    /// 写出来；缺样本为 0 时保持干净成功，缺样本非 0 时由 T-FIX-2003037 的字节门槛
+    /// 给出明确失败，同时带计数/文件名与可见警告。
     #[test]
     fn gui_load_sfz_receipt_names_missing_samples_and_warns() {
         use crate::sfz_load::RegionSampleTable;
@@ -49140,6 +49141,10 @@ mod tests {
             "警告必须带缺样本数: {warning}"
         );
         assert!(warning.contains("kick.wav"), "警告必须带文件名: {warning}");
+        assert!(
+            warning.contains("装载失败") && !warning.contains("装载成功"),
+            "T-FIX-2003037 字节门槛之后不得再谎报装载成功: {warning}"
+        );
 
         // 解析成功但解码表为空（`with_instrument` 失败）⇒ 不能谎报已核对。
         let unchecked = RegionSampleTable::default();
