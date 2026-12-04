@@ -445,7 +445,7 @@ fn is_default_metronome_volume(value: &u8) -> bool {
 ///
 /// 后两个 punch 打点是**后来追加的可选区间** [ADR-0001 D43 对 `Option<T>` 的豁免]：
 /// `None` 是"未设 punch"的一等状态，旧工程没有这两个键时按未设读取，逐字节行为不变。
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TransportConfig {
     /// 节拍器是否默认开启。
     pub metronome_enabled: bool,
@@ -468,6 +468,22 @@ pub struct TransportConfig {
     /// 区间（打点时由宿主响亮校验，⛔ 不存非法区间）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub punch_out_tick: Option<u64>,
+}
+
+/// 手工 `Default`：`metronome_volume` 必须取文档缺省 100，而不是 `u8` 的
+/// derive 缺省 0（T-FIX-2005583：derive 0 会让 Logic 导入与 `default_project()`
+/// 的工程节拍器默认静音；其余字段保持 derive 时的缺省不变）。
+impl Default for TransportConfig {
+    fn default() -> Self {
+        Self {
+            metronome_enabled: false,
+            metronome_volume: METRONOME_VOLUME_DEFAULT,
+            count_in_bars: 0,
+            launch_quantization: LaunchQuantization::default(),
+            punch_in_tick: None,
+            punch_out_tick: None,
+        }
+    }
 }
 
 /// 音轨类型 [MODEL-AST-002]（规范枚举）。
@@ -3765,6 +3781,29 @@ mod tests {
 
         // 上限常量与缺省一致（100%），避免滑出 0..=100 口径。
         assert_eq!(METRONOME_VOLUME_DEFAULT, METRONOME_VOLUME_MAX);
+    }
+
+    #[test]
+    fn transport_config_default_uses_documented_metronome_volume() {
+        // T-FIX-2005583：`Default` 必须取文档缺省 100。derive 的 `u8` 缺省 0
+        // 会让 Logic 导入（`import_logic.rs` 经 `TransportConfig::default()`）
+        // 与 `default_project()` 的工程节拍器默认静音。
+        let config = TransportConfig::default();
+        assert_eq!(config.metronome_volume, METRONOME_VOLUME_DEFAULT);
+        assert!(!config.metronome_enabled);
+        assert_eq!(config.count_in_bars, 0);
+        assert_eq!(config.launch_quantization, LaunchQuantization::Bar);
+        assert_eq!(config.punch_in_tick, None);
+        assert_eq!(config.punch_out_tick, None);
+
+        // 缺省 100 属 `skip_serializing_if` 口径 ⇒ 默认工程不写出该键。
+        let project = crate::samples::default_project();
+        let value = serde_json::to_value(project).expect("默认工程必须可序列化");
+        assert!(
+            value["transport"].get("metronome_volume").is_none(),
+            "默认音量即文档缺省 ⇒ 不落盘：{}",
+            value["transport"]
+        );
     }
 
     #[test]
