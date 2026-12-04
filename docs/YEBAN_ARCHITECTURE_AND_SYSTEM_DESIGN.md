@@ -72,7 +72,7 @@
   2. **Model 唯一写者 Actor (Model Thread)**：单线程独占持有权威 `YebanProjectV1` 状态树，唯一有权处理 `OpRequest` 并追加历史，发布不可变 `Arc<EngineSnapshot>`。
   3. **内嵌活会话 MCP 服务 (Embedded MCP Thread)**：提供 Streamable HTTP JSON-RPC 传输，仅绑定 `127.0.0.1` 动态端口，供 AI Agent 实时挂载正在运行的工程。
   4. **cpal 实时音频回调线程 (RT Priority Thread)**：最高实时优先级调度，零堆分配、零阻塞锁、零系统调用，批量消费参数/MIDI SPSC 队列，通过原子指针读取引擎快照。
-  5. **后台任务线程池 (Background IO & Render Pool)**：管理 CAS 磁盘读写、自动保存、Rayon 离线母带渲染与工程解压缩。
+  5. **后台任务线程池 (Background IO & Render Pool)**：管理 CAS 磁盘读写、Rayon 离线母带渲染与工程解压缩。（自动保存不在此池：草稿写盘由 UI 线程定时器驱动，见 §10.5。）
 - **[ARCH-TOP-003] 无头纯引擎独立性**：所有非 UI crate（`yeban-model`, `yeban-dsp`, `yeban-theory`, `yeban-render`, `yeban-engine`, `yeban-sfz`, `yeban-decode`, `yeban-midi`）严禁引入任何 Slint 或窗口图形依赖，脱离 GUI 可 100% 独立冷启动。
 
 - **[ARCH-TOP-003a] 类别规则（不依赖枚举）**：上面那条约束的对象是**类别**，不是清单 —— 凡**只依赖 `yeban-model` 与纯 Rust 库、不含任何 UI / 窗口 / 音频设备 I/O** 的 crate，一律属于"无头可独立冷启动"这一类，**新增此类 crate 无需修改本节即可自动受约束**。**纯格式 crate**（编解码 / 解析器，如 `yeban-midi`：SMF 编解码与 VLQ，只依赖 `yeban-model` 与 `midly`）即该类别的一个实例；它们**不属于**分层表的"音频引擎层"（那层指 DSP 与声卡 I/O），因此不在该行登记。本规则由 `scripts/gates/check_mcp_dependency_direction.py` 一类的机械守卫**部分**保证（该守卫管的是 MCP 依赖方向），完整保证依赖 CI 的 `cargo-deny` 与红线守卫。
@@ -792,7 +792,7 @@ yeban/
 - **[ARCH-DSP-004] 弹性算法集成**：采用宽松商业友好的 **`signalsmith-stretch`**（MIT 协议）纯 Rust/C++ 绑定，实现高质量瞬态保留、共振峰平移与速度弹性拉伸。
 
 ### 10.5 自动保存、草稿与崩溃恢复
-- **[ARCH-SYS-001] 自动保存与原子恢复**：UI 线程 Slint 定时器每 60 秒写一份整份工程归档草稿到工程文件同目录（`draft_path` = 工程路径换后缀 `.yeban.autosave`）；若遇意外断电，应用重新打开时自动检测并弹窗恢复未提交草稿。
+- **[ARCH-SYS-001] 自动保存与原子恢复**：UI 线程定时器每 60 秒把完整工程快照原子写入工程同目录的 `<name>.yeban.autosave` 草稿；重新打开该工程时，装配期扫描其目录并弹窗恢复未提交草稿。
 - **[ARCH-SYS-002] 自动保存间隔可配置**：默认每 60 秒；环境变量 `YEBAN_AUTOSAVE_INTERVAL_SECS`（主名）或 `YEBAN_AUTOSAVE_INTERVAL`（别名）可改间隔，合法域 `[5, 3600]` 秒；越界钳到端点，不可解析回落 60 秒，两名同时设置且不一致时主名胜出，三种情形都把告警写进提示条与模块回执（`autosave::interval_setting`）。
 - **[ARCH-SYS-003] 自动保存定时器的五道跳过门**：每跳写盘前依次过五道门，任一成立即跳过本跳——①指纹门（`autosave::draft_needs_write`：工程指纹未变或算不出时不写）；②录音保护（录音中不写草稿，跳过原因写进回执）；③无落点跳过（没有当前工程落点——未命名工程或从草稿恢复出的会话——时不写，绝不回落到装配期旧路径）；④保存后代际门（`autosave::note_saved` 在每次成功保存后抬代际并删草稿，定时器见代际变化只重取基线，不把刚存过的内容再写一份草稿）；⑤恢复候选让路门（`autosave::save_draft_unless_recovery_pending`：恢复面板有未决候选时整跳让路，候选字节原样保留，跳过原因写进回执与状态栏）。
 
