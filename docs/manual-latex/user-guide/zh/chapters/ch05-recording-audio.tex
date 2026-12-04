@@ -47,6 +47,23 @@
 \label{fig:ch05-record-flow}
 \end{figure}
 
+\subsection{打点录音（Punch-in / Punch-out）}
+
+走带条上有三个打点按钮：\texttt{IN}、\texttt{OUT} 和清除（×）。\texttt{IN} 把当前播放头
+记为 Punch-in，\texttt{OUT} 把当前播放头记为 Punch-out；清除同时去掉两个打点
+（只有设了打点时才出现）。打点是工程走带配置的一部分，随工程保存。
+
+区间规则：只有 IN 和 OUT 都设好、且 OUT 晚于 IN 时才构成一段合法的 punch 区间。
+只设 IN 不构成替换区间——落盘不做区间裁剪与旧片段替换，也不自动停录。设 OUT 之前
+必须先设 IN；IN 必须早于已有的 OUT，否则操作会被拒绝，状态栏与错误提示会说明原因。
+
+录音进行中不能改打点：按下录音键之后再点 IN、OUT 或清除都会被拒绝。起录时
+punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；落盘时 take 被裁剪成
+[IN, OUT)，区间内整条旧片段由同一次提交替换（一步撤销可恢复），区间外的音频不进
+摆放。若录音没有覆盖整个区间，落盘会被拒绝，而不是只落一部分。
+
+punch 区间只在走带条上可见（显示 IN/OUT 的 tick 值）；标尺与编曲区不画 punch 区间底色带。
+
 \subsection{硬件 MIDI 输入}
 
 这一项只有命令行入口，界面里没有菜单项或按钮：\texttt{--midi-in} 打开一个物理 MIDI

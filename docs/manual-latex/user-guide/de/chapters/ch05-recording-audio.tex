@@ -51,6 +51,33 @@ tut nicht so, als sei ein Commit passiert; das ist das bestehende Headless-/Diag
 \label{fig:ch05-record-flow}
 \end{figure}
 
+\subsection{Punch-Aufnahme (Punch-in / Punch-out)}
+
+Die Transportleiste hat drei Punch-Tasten: \texttt{IN}, \texttt{OUT} und Löschen (×).
+\texttt{IN} setzt den Punch-in an der Abspielposition, \texttt{OUT} den Punch-out;
+Löschen entfernt beide Marken auf einmal (die Taste erscheint erst, wenn eine Marke
+gesetzt ist). Die Marken gehören zur Transportkonfiguration des Projekts und werden
+mit ihm gespeichert.
+
+Intervallregeln: Ein Punch-Intervall gibt es nur, wenn IN und OUT beide gesetzt sind
+und OUT nach IN liegt. IN allein definiert kein Ersatzintervall — beim Ablegen wird
+weder zugeschnitten noch ein alter Clip ersetzt, und die Aufnahme stoppt nicht von
+selbst. OUT lässt sich nicht vor IN setzen, und IN muss vor einem bereits gesetzten
+OUT liegen; ein abgewiesener Tastendruck wird in der Statusleiste und mit einer
+Fehlermeldung erklärt.
+
+Während der Aufnahme lassen sich die Marken nicht ändern: Sobald die Aufnahmetaste
+gedrückt ist, werden IN, OUT und Löschen abgelehnt. Beim Aufnahmestart wird Audio vor
+dem Punch-in nicht aufgenommen; am Punch-out endet der Durchgang von selbst; beim
+Ablegen wird der Take auf [IN, OUT) zugeschnitten, alte Clips, die vollständig im
+Intervall liegen, werden mit derselben Aktion ersetzt (ein Schritt zum
+Rückgängigmachen stellt sie wieder her), und Audio außerhalb des Intervalls wird nicht
+abgelegt. Deckt die Aufnahme nicht das ganze Intervall ab, wird das Ablegen
+verweigert, statt einen Teil-Take abzulegen.
+
+Das Punch-Intervall ist nur auf der Transportleiste sichtbar (sie zeigt die Tick-Werte
+von IN und OUT); Lineal und Arrangement-Ansicht zeichnen kein Punch-Band.
+
 \section{Audioclip kürzen, Ein-/Ausblenden und Überblenden}
 
 \subsection{Importieren und platzieren}

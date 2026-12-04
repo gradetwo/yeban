@@ -39,6 +39,34 @@ Après un arrêt réussi, les octets enregistrés entrent dans le pool d'actifs 
 \label{fig:ch05-record-flow}
 \end{figure}
 
+\subsection{Enregistrement punch-in / punch-out}
+
+La barre de transport porte trois boutons de punch : \texttt{IN}, \texttt{OUT} et
+Effacer (×). \texttt{IN} place le point d'entrée (punch-in) sur la tête de lecture,
+\texttt{OUT} y place le point de sortie (punch-out) ; Effacer retire les deux points
+d'un coup (il n'apparaît que lorsqu'un point est posé). Les points font partie de la
+configuration de transport du projet et sont enregistrés avec lui.
+
+Règles d'intervalle : un intervalle de punch n'existe que si IN et OUT sont tous les
+deux posés et si OUT est après IN. IN seul ne définit pas d'intervalle de remplacement
+— la dépose ne rogne rien, ne remplace aucun ancien clip et l'enregistrement ne
+s'arrête pas tout seul. On ne peut pas poser OUT avant IN, et IN doit être avant un
+OUT déjà posé ; un appui refusé est expliqué dans la barre d'état et par une
+notification d'erreur.
+
+On ne peut pas modifier les points pendant l'enregistrement : une fois le bouton
+d'enregistrement enfoncé, IN, OUT et Effacer sont tous refusés. Au démarrage, l'audio
+avant le punch-in n'est pas capturé ; arrivé au punch-out, la prise se termine
+d'elle-même ; à la dépose, la prise est rognée à [IN, OUT), les anciens clips
+entièrement dans l'intervalle sont remplacés par la même validation (une seule
+annulation les restaure), et l'audio hors intervalle n'est pas placé. Si
+l'enregistrement ne couvre pas tout l'intervalle, la dépose est refusée plutôt que de
+placer une prise partielle.
+
+L'intervalle de punch n'est visible que sur la barre de transport (elle affiche les
+valeurs en ticks de IN et OUT) ; la règle et la vue d'arrangement ne dessinent aucune
+bande de punch.
+
 \subsection{Entrée MIDI matérielle}
 
 Cette fonction n'a qu'une entrée en ligne de commande, sans élément de menu ni bouton dans l'interface : \texttt{--midi-in} ouvre un port d'entrée MIDI physique, capture pendant une durée fixe (\texttt{--midi-in-seconds}, 3 secondes par défaut, 600 secondes maximum, avec sortie garantie à l'échéance), puis dépose les événements sur la partition ou en son.

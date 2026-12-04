@@ -51,6 +51,31 @@ que uma confirmação aconteceu; isso é comportamento existente de headless/dia
 \label{fig:ch05-record-flow}
 \end{figure}
 
+\subsection{Gravação com punch-in / punch-out}
+
+A barra de transporte tem três botões de punch: \texttt{IN}, \texttt{OUT} e Limpar (×).
+\texttt{IN} marca a posição atual de reprodução como ponto de entrada (punch-in),
+\texttt{OUT} como ponto de saída (punch-out); Limpar remove as duas marcas de uma vez
+(só aparece quando há alguma marca). As marcas fazem parte da configuração de
+transporte do projeto e são salvas com ele.
+
+Regras do intervalo: só há intervalo de punch quando IN e OUT estão marcados e OUT é
+posterior a IN. Só IN não define um intervalo de substituição: ao depositar não há
+corte do intervalo nem substituição de clips antigos, e a gravação não para sozinha.
+Não dá para marcar OUT antes de IN, e IN precisa ser anterior a um OUT já marcado; um
+toque rejeitado é explicado na barra de status e por um aviso de erro.
+
+As marcas não podem ser alteradas durante a gravação: depois do botão de gravação
+pressionado, IN, OUT e Limpar são todos recusados. Ao começar, o áudio anterior ao
+punch-in não é capturado; ao chegar ao punch-out a passada termina sozinha; ao
+depositar, a tomada é cortada para [IN, OUT), os clips antigos totalmente dentro do
+intervalo são substituídos pela mesma ação (um único desfazer os restaura) e o áudio
+fora do intervalo não é depositado. Se a gravação não cobre todo o intervalo, o
+depósito é recusado em vez de depositar uma tomada parcial.
+
+O intervalo de punch só é visível na barra de transporte (ela mostra os valores em
+ticks de IN e OUT); a régua e a vista de arranjo não desenham nenhuma faixa de punch.
+
 \section{Corte, fade-in/fade-out e crossfade de clips de áudio}
 
 \subsection{Importar e colocar}

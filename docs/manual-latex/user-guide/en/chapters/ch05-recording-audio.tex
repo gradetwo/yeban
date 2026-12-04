@@ -52,6 +52,31 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.
 \label{fig:ch05-record-flow}
 \end{figure}
 
+\subsection{Punch-in / Punch-out recording}
+
+The transport bar has three punch buttons: \texttt{IN}, \texttt{OUT} and Clear (×).
+\texttt{IN} records the current playhead as the punch-in point, \texttt{OUT} records it
+as the punch-out point; Clear removes both markers at once (it only appears once a
+marker is set). The markers are part of the project's transport configuration and are
+saved with the project.
+
+Interval rules: a punch interval only exists when both IN and OUT are set and OUT is
+later than IN. IN alone does not define a replacement interval — landing does no
+interval trimming or old-clip replacement and recording does not stop by itself. OUT
+cannot be set before IN, and IN must be earlier than an existing OUT; a rejected press
+is explained in the status bar and an error toast.
+
+Markers cannot be changed while recording: once the record button is pressed, IN, OUT
+and Clear are all refused. At record start, audio before punch-in is not captured; when
+punch-out is reached the pass finishes by itself; at landing the take is trimmed to
+[IN, OUT), old clips fully inside the interval are replaced by the same commit (one
+undo step restores them), and audio outside the interval is not placed. If the
+recording does not cover the whole interval, landing is refused rather than placing a
+partial take.
+
+The punch interval is only visible on the transport bar (it shows the IN/OUT tick
+values); the ruler and arrangement view draw no punch band.
+
 \subsection{Hardware MIDI input}
 
 This one has a command-line entry only --- no menu item or button in the interface.

@@ -53,6 +53,32 @@ se haya confirmado nada; ese es el comportamiento existente sin interfaz/diagnó
 \label{fig:ch05-record-flow}
 \end{figure}
 
+\subsection{Grabación con punch-in / punch-out}
+
+La barra de transporte tiene tres botones de punch: \texttt{IN}, \texttt{OUT} y Borrar
+(×). \texttt{IN} marca la posición actual del cursor como punto de entrada
+(punch-in), \texttt{OUT} como punto de salida (punch-out); Borrar quita ambas marcas
+a la vez (solo aparece cuando hay alguna marca). Las marcas forman parte de la
+configuración de transporte del proyecto y se guardan con él.
+
+Reglas del intervalo: solo hay intervalo de punch cuando IN y OUT están marcados y OUT
+es posterior a IN. Solo IN no define un intervalo de sustitución: al depositar no se
+recorta el intervalo ni se sustituyen clips antiguos, y la grabación no se detiene
+sola. No se puede marcar OUT antes que IN, e IN debe ser anterior a un OUT ya
+marcado; una pulsación rechazada se explica en la barra de estado y con un aviso de
+error.
+
+Las marcas no se pueden cambiar durante la grabación: una vez pulsado el botón de
+grabación, IN, OUT y Borrar se rechazan. Al empezar, el audio anterior al punch-in no
+se captura; al llegar al punch-out la pasada termina sola; al depositar, la toma se
+recorta a [IN, OUT), los clips antiguos totalmente dentro del intervalo se sustituyen
+con la misma acción (un solo paso de deshacer los restaura) y el audio fuera del
+intervalo no se deposita. Si la grabación no cubre todo el intervalo, el depósito se
+rechaza en lugar de depositar una toma parcial.
+
+El intervalo de punch solo se ve en la barra de transporte (muestra los valores en
+ticks de IN y OUT); la regla y la vista de arreglo no dibujan ninguna banda de punch.
+
 \section{Recorte, fundido de entrada/salida y fundido cruzado de clips de audio}
 
 \subsection{Importar y colocar}
