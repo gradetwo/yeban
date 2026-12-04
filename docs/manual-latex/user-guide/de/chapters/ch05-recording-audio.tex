@@ -18,14 +18,11 @@ Material geht in den Asset-Pool des Projekts über und reist mit ihm.
 
 \section{Aufnahmefluss und Eingangsmonitoring}
 
-\subsection{Aufnahmefenster öffnen}
+\subsection{Aufnahme starten}
 
-Datei $\to$ In Echtzeit als WAV aufnehmen... öffnet das Aufnahmefenster. Es hat einen Arm-Schalter,
-eine Eingangsgerät-Auswahl und einen Eingangstest; der Aufnahmepfad verwendet die Sample-Rate des Projekts
-(standardmäßig 48 kHz). Transporttasten kennen die Aufnahme: Stopp beendet das Schreiben,
-statt still weiterzulaufen.
+Aufnahme läuft nicht über ein eigenes Fenster; sie besteht aus drei Schritten. Zuerst wählen Sie unter Einstellungen $\to$ Audio... das Eingangsgerät und prüfen den Eingangspegel (während das Fenster offen ist live). Dann schalten Sie die Zielspur im Spurkopf mit „Aufnahmebereitschaft (Arm) [R]" scharf. Zum Schluss drücken Sie die Aufnahmetaste (\ensuremath{\bullet}) in der Transportleiste zum Start und erneut zum Stopp. Die Aufnahme verwendet die Sample-Rate des Projekts (standardmäßig 48 kHz); das Menü „In Echtzeit als WAV aufnehmen" existiert nicht — es gibt nur „生成测试音 WAV" (Testton, kein Mikrofon). Stopp beendet das Schreiben.
 
-\screenshot{ch05-record-panel}{Das Aufnahmefenster mit Arm-Schalter, Eingangsgerät-Auswahl und Pegelüberwachung}
+\screenshot{ch05-record-panel}{Das Dialogfeld „Audio-Einstellungen" mit Eingangsgerät-Auswahl und live Eingangspegel (kein Arm-Schalter; Arm sitzt im Spurkopf)}
 
 \subsection{Wo Aufnahmen landen}
 

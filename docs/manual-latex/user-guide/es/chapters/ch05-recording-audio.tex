@@ -18,15 +18,11 @@ grabado e importado va al banco de recursos del proyecto y viaja con él.
 
 \section{Flujo de grabación y monitorización de entrada}
 
-\subsection{Abrir el panel de grabación}
+\subsection{Iniciar la grabación}
 
-Archivo $\to$ Grabar WAV en tiempo real... abre el panel de grabación. Tiene un
-interruptor de armado, selección del dispositivo de entrada y una prueba de entrada;
-la ruta de grabación usa la frecuencia de muestreo del proyecto (48 kHz por
-defecto). Las teclas de transporte tienen en cuenta la grabación: detener termina la
-escritura en lugar de seguir en silencio.
+La grabación no se hace desde un panel propio; son tres pasos. Primero elija el dispositivo de entrada en Archivo $\to$ Ajustes $\to$ Audio... y observe el nivel de entrada (en vivo mientras el diálogo está abierto). Luego active la pista de destino con el botón «Armado (Arm) [R]» en la cabecera de la pista. Por último pulse el botón de grabación (\ensuremath{\bullet}) en la barra de transporte para iniciar y de nuevo para detener. La ruta de grabación usa la frecuencia de muestreo del proyecto (48 kHz por defecto). El menú «Grabar WAV en tiempo real» no existe; «Generar WAV de prueba» crea un tono de 440 Hz, no audio del micrófono. Detener termina la escritura.
 
-\screenshot{ch05-record-panel}{El panel de grabación con el interruptor de armado, la selección del dispositivo de entrada y la monitorización de nivel}
+\screenshot{ch05-record-panel}{El diálogo «Ajustes de audio» con selección de dispositivo de entrada y nivel de entrada en vivo (sin interruptor de armado; Arm está en la cabecera de la pista)}
 
 \subsection{Dónde caen las grabaciones}
 
