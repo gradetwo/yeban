@@ -19,7 +19,11 @@ use yeban_app::bridge::{
     BuiltinEffect, CHANNEL_EQ_BAND_PARAMS, ChannelEqView, ViewState, builtin_effect_device,
     channel_eq_band_ops, channel_eq_view,
 };
-use yeban_app::live_surface::{LiveWiringOptions, build_live_ui_with};
+#[path = "../src/live_surface.rs"]
+#[allow(dead_code)]
+mod live;
+
+use live::{LiveWiringOptions, build_live_ui_with};
 use yeban_app::ui::{EqTrackData, MainWindow};
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_model::project::DeviceDefinition;
