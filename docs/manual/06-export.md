@@ -44,9 +44,29 @@
 - 这个入口不弹文件选择器，也没有采样率、位深、时长这类选项；点击后直接按 SMF 写出。
 - 落点优先级：`YEBAN_UI_EXPORT_MIDI_PATH` > 工程目录下的 `ui-export.mid` >
   未保存工程写到 `Yeban` 文档目录下的 `ui-export.mid`。
-- 完成后回执会报 `path`、`bytes`、`ppq`、`format`、`tracks`、`notes`、`tempos`；
-  没有打开工程时如实报错，不生成文件。
-- MIDI 只带音符与速度信息，不带音色与效果——那是 WAV / 分轨的活。
+- 完成后回执按出口分三路，字段各不相同；没有打开工程时如实报错，不生成文件。
+  GUI 回执报 `outcome`、`path`、`bytes`、`ppq`、`format`、`tracks`、`notes`、
+  `tempos`、`controlChanges`、`controlChangesByController`、
+  `controlChangesSkipped`、`controlChangesSkippedByReason`、`overwritten`；
+  有持久化警告时另报 `durability_warning`，有通道冲突时另报
+  `cc_channel_conflicts`。CLI 回执是 `exported-midi:` 一行，报 `path`、
+  `bytes`、`ppq`、`format`、`tracks`、`notes`、`tempos`、`channelsReused`、
+  `maxTracksPerChannel`、`temp`、`overwritten`、`controlChanges`、
+  `controlChangesByController`、`controlChangesSkipped`、
+  `controlChangesSkippedByReason`、`ccChannelConflicts`、`from`；有持久化
+  警告时另起一行 `committed=true durability=warning …`。MCP 回执是 JSON，
+  报 `format`、`formatNumber`、`ppq`、`tracks`、`notes`、`tempos`、`lyrics`、
+  `controlChanges`、`controlChangesByController`、`controlChangesSkipped`、
+  `controlChangesSkippedByReason`、`bytes`、`encoding`、`content`（base64
+  内联字节）、`sha256`、`source`、`encoder`、`readOnly`、`unsupported`、
+  `unsupportedCounts`；落盘时另附 `path`，`inline` / `landed` / `readOnly`
+  为 `false` / `true` / `false`，有鼓轨强制换道时另报 `drumChannelOverrides`
+  与 `drumChannelWarning`。歌词条数（`lyrics`）与文件 SHA-256 只在 MCP
+  回执里，GUI 与 CLI 回执不报这两项。
+- MIDI 带音符、力度、速度、拍号、调号，另带可导出的 CC 与弯音、歌词、标题
+  与版权；不带音频、插件、设备状态。音符的 `phonemes`（SVS 对齐数据）、
+  `probability` / `ratchet`（触发概率与连击）、`loop_config`（循环重复）
+  与内部 `id`（只用于错误上报）不导出、不写进 SMF。
 
 ## 诊断报告包（不是导出作品）
 

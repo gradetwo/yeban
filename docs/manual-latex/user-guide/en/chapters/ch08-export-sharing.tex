@@ -231,7 +231,7 @@ Cross-DAW delivery first decides whether to send notes or a session. MIDI is uni
 \toprule
 \textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
 \midrule
-MIDI & Universal, editable notes and drums; almost any DAW accepts it. & Carries no audio, plug-ins or device state; performance detail is lost. & Common for cross-DAW exchange and arranging; basis is MIDI’s universal interchange role. & File → Export MIDI; verify track mapping and drum notes. \\
+MIDI & Universal, editable notes and drums; almost any DAW accepts it. & Carries no audio, plug-ins or device state; phonemes, probability / ratchet and loop_config are not exported. & Common for cross-DAW exchange and arranging; basis is MIDI’s universal interchange role. & File → Export MIDI; verify track mapping and drum notes. \\
 Logic project & Keeps Logic arranging and plug-in state; convenient in the Apple ecosystem. & Proprietary and experimental; the recipient needs Logic and version differences must be checked. & Common for handoff between Logic users; basis is native-project collaboration. & CLI experimental --export-logic; GUI entry depends on this build, and unavailable builds must say so loudly. \\
 ALS & Keeps Ableton Live session and devices; convenient for electronic collaboration. & Proprietary and experimental; strong version and plug-in dependencies. & Common for handoff between Ableton users; basis is native Live project collaboration. & CLI experimental --export-als; GUI entry depends on this build, and unavailable builds must say so loudly. \\
 \bottomrule
