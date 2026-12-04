@@ -15,11 +15,11 @@ chapter	section	anchor
 03	Glisser sur la courbe	eq-curve-drag
 03	Corrections courantes par bande	eq-common-bands
 03	Limites et erreurs courantes	eq-boundaries
-04	Four devices, four goals	dyn-four-kinds
-04	Compressor parameters	dyn-compressor-params
-04	Where the compressor actually lives in Yeban	dyn-compressor-ui
-04	Status of limiter, gate, and expander	dyn-limiter-gate-status
-04	Setup order and common mistakes	dyn-workflow-mistakes
+04	Quatre appareils, quatre buts	dyn-four-kinds
+04	Paramètres du compresseur	dyn-compressor-params
+04	Où le compresseur vit réellement dans Yeban	dyn-compressor-ui
+04	Situation du limiteur, de la porte et de l'extenseur	dyn-limiter-gate-status
+04	Ordre de saisie et erreurs courantes	dyn-workflow-mistakes
 05	Quatre lectures de la réverbération	space-reverb-basics
 05	Insertion et envoi	space-insert-vs-send
 05	Les trois dispositifs spatiaux que Yeban fournit réellement	space-devices-status
@@ -36,46 +36,46 @@ chapter	section	anchor
 06	Appareils intégrés que Yeban n'a pas	mod-gaps
 06	Comment utiliser et écouter	mod-workflow
 06	Erreurs courantes	mod-mistakes
-07	Three layers	stereo-layers
-07	Track pan and four laws	track-pan-laws
-07	Centre identity and the step	pan-center-identity
-07	Width and M/S parameters	channel-strip-width
-07	mono-maker	mono-maker
-07	SFZ region image family	sfz-pan-family
-07	Mono-compatibility checking	mono-compatibility
-07	Common mistakes	stereo-mistakes
-08	The layers of automation	automation-layers
-08	How lanes are displayed	automation-lanes
-08	Points, curves and evaluation	automation-points-curves
-08	Read switch and write modes	automation-read-write
-08	Recording writes one point	automation-record-one-point
-08	Volume automation	automation-volume
-08	Pan automation	automation-pan
-08	Send automation	automation-send
-08	Effect automation	automation-device-param
-08	Section design and landing	automation-section-plan
-08	Current boundaries	automation-gaps
-09	Signal flow from tracks to file	master-signal-flow
-09	Auxiliary returns and sends	aux-return-sends
-09	The master bus chain	master-bus-chain
-09	Two limiters are not the same	master-limiters
-09	Loudness readings: UI and export	loudness-readings
-09	Export options and loudness targets	export-options-loudness
-09	Pre-export checklist	export-checklist
-09	Current boundaries	mastering-gaps
-10	Preparation and reference	walkthrough-prep
-10	Rough balance and gain staging	walkthrough-balance-gain
-10	EQ, dynamics and space	walkthrough-processing
+07	Trois couches distinctes	stereo-layers
+07	Piste et les quatre lois du panoramique	track-pan-laws
+07	Identification du centre et 3 dB step	pan-center-identity
+07	Largeur : bande de canal M/S	channel-strip-width
+07	Réglage à basse fréquence : mono-maker	mono-maker
+07	La famille d.images de la région SFZ	sfz-pan-family
+07	Vérification de la compatibilité mono	mono-compatibility
+07	Erreurs communes	stereo-mistakes
+08	Les couches d'automatisation	automation-layers
+08	Comment les voies sont affichées	automation-lanes
+08	Points, courbes et évaluation	automation-points-curves
+08	Modes de lecture et d'écriture	automation-read-write
+08	Enregistrement écrit en fait un point	automation-record-one-point
+08	Automatisation du volume	automation-volume
+08	Automatisation du panoramique	automation-pan
+08	Automatisation des envois	automation-send
+08	Automatisation des effets	automation-device-param
+08	Courbes de conception par section de chanson	automation-section-plan
+08	Non encore fourni et limites	automation-gaps
+09	Flux de signaux des pistes vers le fichier	master-signal-flow
+09	Retours auxiliaires et envois	aux-return-sends
+09	La chaîne du bus principal	master-bus-chain
+09	Deux limiteurs ne sont pas les mêmes limiteurs	master-limiters
+09	Mesures de sonorité : interface utilisateur et exportation	loudness-readings
+09	Options d'exportation et cibles de sonorité	export-options-loudness
+09	Liste de contrôle préalable à l'exportation	export-checklist
+09	Non encore fourni et limites	mastering-gaps
+10	Préparation et piste de référence	walkthrough-prep
+10	Équilibre approximatif et structure de gain	walkthrough-balance-gain
+10	EQ, dynamique et espace	walkthrough-processing
 10	Automatisation	walkthrough-automation
-10	Bus and export	walkthrough-bus-export
-10	Pre-export check	walkthrough-export-check
-10	Common misreadings and boundaries	walkthrough-boundaries
-11	Level budget and platform loudness	mixing-level-budget
-11	Sweeping, dynamic EQ, and multiband thinking	mixing-eq-advanced
-11	Sidechain, gate, and parallel compression	mixing-dynamics-advanced
-11	Delay, Haas, and width	mixing-space-advanced
-11	Coloration, parallel saturation, and monitoring	mixing-coloration-advanced
-11	Troubleshooting: mud, harshness, phase, and low-end fight	mixing-troubleshooting
-12	Two mainstream ways to separate kick and 808	mixing-hiphop-808-kick
-12	Up-front rap vocals and ad-lib space	mixing-hiphop-vocal-adlib
-12	Bus soft clipping and loudness translation	mixing-hiphop-clipping-loudness
+10	Bus et exportation	walkthrough-bus-export
+10	Vérification avant exportation	walkthrough-export-check
+10	Erreurs courantes et limites	walkthrough-boundaries
+11	Budget et sonorité de la plate-forme	mixing-level-budget
+11	Balayage, EQ dynamique et approche multibande	mixing-eq-advanced
+11	Sidechain, porte et compression parallèle	mixing-dynamics-advanced
+11	Delay, Haas et largeur	mixing-space-advanced
+11	Coloration, saturation parallèle et environnement d'écoute	mixing-coloration-advanced
+11	Dépannage : boue, dureté, phase et conflit de basses fréquences	mixing-troubleshooting
+12	Deux façons principales de séparer kick et 808	mixing-hiphop-808-kick
+12	Voix rap au premier plan et espace ad-lib	mixing-hiphop-vocal-adlib
+12	Écrêtage doux du bus principal et sonorité sur les plateformes	mixing-hiphop-clipping-loudness
