@@ -176,7 +176,17 @@
 //!   `#1d1f21`）；播放头拟物比值改 14.08（现行 bg-panel-alt
 //!   拟物 `#202224`）。
 
+#[path = "../src/live_surface.rs"]
+// 本判据只用到 `live_surface.rs` 的一部分 ⇒ 其余项在本测试目标里是 dead_code，
+// 而 `-D warnings` 会判红（与 `ai_drawer_key_ui.rs` 同一处理）。
+#[allow(dead_code)]
+mod live;
+
+use live::{LiveWiringOptions, build_live_ui_with};
+use slint::ComponentHandle as _;
 use yeban_app::host::{GridDensity, grid_density};
+use yeban_app::ui::{Theme, Tokens};
+use yeban_ui_test_port::port::Permission;
 
 /// 一行断言一组读数（五个字段逐项比，失败时整组打印便于定位）。
 fn expect(bar_width_px: f32, beats_per_bar: i32, want: GridDensity) {
@@ -351,6 +361,11 @@ fn contrast_ratio(a: &str, b: &str) -> f32 {
     let (la, lb) = (relative_luminance(a), relative_luminance(b));
     let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
     (hi + 0.05) / (lo + 0.05)
+}
+
+/// `slint::Color` → `#rrggbb`（与源码字面量同一写法，供活读断言比对）。
+fn hex(c: slint::Color) -> String {
+    format!("#{:02x}{:02x}{:02x}", c.red(), c.green(), c.blue())
 }
 
 /// sRGB 空间 alpha 合成（与 Slint 渲染一致）：`fg` 以 `alpha` 叠在
@@ -1134,6 +1149,67 @@ fn rev11_clip_markers_and_chord_blocks_are_pure() {
         assert!(
             (lo..=hi).contains(&ratio),
             "和弦文字 {text} 对底 {base} 比值 {ratio:.3} 不在实测窗 {lo}–{hi}"
+        );
+    }
+
+    // 活窗口：同一组色值必须在真窗口的 Tokens/Theme 里读回来 —— 源码钉
+    // 只证明 .slint 写了这些字面量，不证明运行时令牌真是这些值。只读
+    // 令牌，不改工程；flat 初值（`Tokens.texture` 初值即 flat，见
+    // `texture_selection.rs` 判据 ②）。
+    let project = yeban_model::samples::default_project();
+    let live_ui = build_live_ui_with(
+        &project,
+        &LiveWiringOptions {
+            permission: Permission::ReadOnly,
+            ..LiveWiringOptions::default()
+        },
+    )
+    .expect("活界面 + Tier-1 执行面");
+    let window = slint::ComponentHandle::clone_strong(live_ui.ui());
+    // 网格基色：flat 分支字面量必须原样读回（`skin-grid-*` 是基色，
+    // 不经 grid-fade 混合；混合后的 `grid-*` 不在此钉）。
+    let tokens = window.global::<Tokens<'_>>();
+    assert_eq!(
+        hex(tokens.get_skin_grid_row()),
+        "#333941",
+        "活读 skin-grid-row 必须是 flat 字面量"
+    );
+    assert_eq!(
+        hex(tokens.get_skin_grid_bar()),
+        "#3d444d",
+        "活读 skin-grid-bar 必须是 flat 字面量"
+    );
+    assert_eq!(
+        hex(tokens.get_skin_grid_beat()),
+        "#363c45",
+        "活读 skin-grid-beat 必须是 flat 字面量"
+    );
+    assert_eq!(
+        hex(tokens.get_skin_grid_sub()),
+        "#30363e",
+        "活读 skin-grid-sub 必须是 flat 字面量"
+    );
+    // 和弦块底色：Theme.track-* flat 分支字面量必须原样读回。
+    let theme = window.global::<Theme<'_>>();
+    let synth = hex(theme.get_track_synth());
+    let pad = hex(theme.get_track_pad());
+    let vocal = hex(theme.get_track_vocal());
+    let drum = hex(theme.get_track_drum());
+    assert_eq!(synth, "#5c7f9c", "活读 track-synth 必须是 flat 字面量");
+    assert_eq!(pad, "#7d7291", "活读 track-pad 必须是 flat 字面量");
+    assert_eq!(vocal, "#5b8a78", "活读 track-vocal 必须是 flat 字面量");
+    assert_eq!(drum, "#9a7a52", "活读 track-drum 必须是 flat 字面量");
+    // 同一组实测窗：用活读回的色值重算，仍须落在源码钉的窗里。
+    for (base, lo, hi) in [
+        (synth, 3.78_f32, 4.08_f32),
+        (pad, 4.02, 4.32),
+        (vocal, 3.50, 3.80),
+        (drum, 3.55, 3.85),
+    ] {
+        let ratio = contrast_ratio("#f4f7fa", &base);
+        assert!(
+            (lo..=hi).contains(&ratio),
+            "活读和弦文字 #f4f7fa 对底 {base} 比值 {ratio:.3} 不在实测窗 {lo}–{hi}"
         );
     }
 }

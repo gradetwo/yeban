@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（设备卡绑定与 Play 分支接线的静态注册钉），行为判据在同文件活窗口测试中；声明判据以 declares_ 命名。
 //! ISS-MX4ODDR1-B73574：实时播放/录音不执行 VST3，但界面**不得**把它呈现成可用设备。
 //!
 //! 本单选方案 ②（本阶段明确只支持离线）：三处可见标记必须齐全 ——
@@ -95,7 +96,8 @@ fn device_projection_marks_first_instrument_and_all_effects_offline() {
 ///
 /// ① Tier-1 无头平台（与 `file_picker_dialogs` 同款）：设备卡数组被 `apply_view` 写；
 /// ② 提示函数把“实时播放不执行”推到可见浮动条。`on_toggle_play` 的 Play 分支调用它的
-///    接线由下面的源码守卫钉住（无头引擎没有音频设备，不能靠真起播断言）。
+///    接线由同文件的 `declares_live_plugin_marks_are_wired_in_source` 钉住
+///    （无头引擎没有音频设备，不能靠真起播断言）。
 #[test]
 fn live_window_marks_plugins_and_warns_at_playback() {
     let _tier1 =
@@ -119,12 +121,6 @@ fn live_window_marks_plugins_and_warns_at_playback() {
         notes.iter().any(|note| note.starts_with("不执行")),
         "第二台乐器 / 旁通卡必须标不执行"
     );
-    // 活控件树里的设备卡住在 lower_dock（ConsoleTabs 是 `if false` 的死组件）。
-    let slint = include_str!("../ui/lower_dock.slint");
-    assert!(
-        slint.contains("root.device-live-notes[idx]"),
-        "设备卡必须把投影里的执行口径画出来"
-    );
 
     // ② 起播提示：提示函数当场说明实时不执行、离线才生效。
     let project_rc = Rc::new(RefCell::new(project));
@@ -135,6 +131,20 @@ fn live_window_marks_plugins_and_warns_at_playback() {
     assert!(
         toast.contains("实时播放不执行") && toast.contains("离线导出"),
         "提示必须当场说明实时不执行、离线才生效，实得：{toast}"
+    );
+}
+
+/// 声明面：设备卡画投影口径、Play 分支调起播提示，这两处接线是静态注册
+/// （无头引擎没有音频设备，起播分支不能靠真起播断言；见上）。本判据只钉
+/// 源码接线，不冒充行为证据；行为面由上面的活窗口测试覆盖。
+#[test]
+fn declares_live_plugin_marks_are_wired_in_source() {
+    // 设备卡必须把投影里的执行口径画出来（活控件树里的设备卡住在
+    // lower_dock；ConsoleTabs 是 `if false` 的死组件）。
+    let slint = include_str!("../ui/lower_dock.slint");
+    assert!(
+        slint.contains("root.device-live-notes[idx]"),
+        "设备卡必须把投影里的执行口径画出来"
     );
 
     // 接线守卫：只有 Play 分支真的调它，用户才会在按播放那一刻看到。

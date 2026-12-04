@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（错误透传签名与调用点处理的静态代码形钉），行为面由同文件真实样本测试覆盖；声明判据以 declares_ 命名。
 //! T-FIX-2192：`region_sample_for` 的旧入口必须**透出**乐器解析 / 样本读取错误，
 //! ⛔ 不再用 `.ok().flatten()?` 把失败吞成 `None`（那让调用方无法区分"没匹配到区域"
 //! 与"解析失败"）。
@@ -55,7 +56,7 @@ impl Drop for Fixture {
 
 /// ① 签名：公开 API 返回 `Result<Option<..>, String>`，不再静默。
 #[test]
-fn signature_returns_result_with_reason() {
+fn declares_signature_returns_result_with_reason() {
     let src = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sfz_load.rs"),
     )
@@ -113,7 +114,7 @@ fn no_swallowed_errors_in_function_body() {
 
 /// ③ 调用点迁移：生产辅助里的 region_sample_for 调用显式匹配 Err，无 `.ok()` 静默残留。
 #[test]
-fn production_call_site_handles_err_loudly() {
+fn declares_production_call_site_handles_err_loudly() {
     let src = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sfz_load.rs"),
     )

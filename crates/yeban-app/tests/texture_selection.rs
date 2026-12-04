@@ -9,8 +9,15 @@
 //! | ③ | **生效判定**：`physical` + 深色自绘配色（`yeban` / `brand`）⇒ `Tokens.texture-physical == true`；`physical` + 其余配色 ⇒ `false`；`flat` 恒 `false` | 真 `MainWindow` 的 token 回读 |
 //! | ④ | **flat 不变式**：flat 时每个面板 brush 的渐变停点色 == 它对应的扁平纯色（brush 令牌「同色双停」的机械形态） | 真 `MainWindow` 的 brush 回读 |
 //!
-//! 活窗口判据只放在**一个**测试里：软件平台每个线程只能装一次
-//! （与 `theme_selection.rs` 的 `ThemePlatform` 同款纪律）。
+//! 活窗口判据放在两个测试里（旋钮进树 + 质感回读）：软件平台每个线程
+//! 只能装一次，而每个测试跑在自己的线程上（与 `theme_selection.rs` 的
+//! `ThemePlatform` 同款纪律），因此两处各装各的平台，互不干扰。
+
+#[path = "../src/live_surface.rs"]
+// 本判据只用到 `live_surface.rs` 的一部分 ⇒ 其余项在本测试目标里是 dead_code，
+// 而 `-D warnings` 会判红（与 `ai_drawer_key_ui.rs` 同一处理）。
+#[allow(dead_code)]
+mod live;
 
 use yeban_app::cli::{self, ParseError, Texture, Theme};
 use yeban_app::host;
@@ -769,6 +776,10 @@ fn the_phase3_surfaces_bind_texture_tokens_with_flat_fallback() {
 /// 配色登记表不得再把它标注成死文件。
 #[test]
 fn knob_control_is_a_live_shared_control() {
+    use live::{LiveWiringOptions, build_live_ui_with};
+    use yeban_ui_test_port::inspect::find_by_accessible_id;
+    use yeban_ui_test_port::port::Permission;
+
     let ui_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
     let read = |rel: &str| {
         std::fs::read_to_string(ui_dir.join(rel)).unwrap_or_else(|_| panic!("读 {rel}"))
@@ -831,10 +842,48 @@ fn knob_control_is_a_live_shared_control() {
         !palette.contains("knob.slint:192`"),
         "配色登记表不得再把 knob.slint 的行号标成 192（当前禁用罩在 246）"
     );
+
+    // 5. 活窗口：对话框真打开后，三只旋钮必须真的进运行时树 —— 源码里
+    //    实例化不等于进树（`visible: root.drum-gen-open` 守门）。无头
+    //    Tier-1 活装配（与 `ai_drawer_key_ui.rs` 同款）；`wire_drum_gen_dialog`
+    //    是打开回调的唯一接线点，`invoke_open_drum_gen` 走它播种字段并置位。
+    let project = yeban_model::samples::default_project();
+    let live_ui = build_live_ui_with(
+        &project,
+        &LiveWiringOptions {
+            permission: Permission::ReadOnly,
+            ..LiveWiringOptions::default()
+        },
+    )
+    .expect("活界面 + Tier-1 执行面");
+    let window = slint::ComponentHandle::clone_strong(live_ui.ui());
+    host::wire_drum_gen_dialog(&window, None);
+    for knob_id in [
+        "drum-gen-complexity-knob",
+        "drum-gen-intensity-knob",
+        "drum-gen-swing-knob",
+    ] {
+        assert!(
+            find_by_accessible_id(&window, knob_id).is_none(),
+            "对话框未打开时 {knob_id} 不许在运行时树里"
+        );
+    }
+    window.invoke_open_drum_gen();
+    assert!(window.get_drum_gen_open(), "打开后 drum-gen-open 必须为真");
+    for knob_id in [
+        "drum-gen-complexity-knob",
+        "drum-gen-intensity-knob",
+        "drum-gen-swing-knob",
+    ] {
+        assert!(
+            find_by_accessible_id(&window, knob_id).is_some(),
+            "对话框打开后 {knob_id} 必须真的出现在运行时树里"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
-// 判据 ②③④: 活窗口回读（本文件唯一碰 Slint 的测试）
+// 判据 ②③④: 活窗口回读（本文件两处活窗口判据之一；另一处是旋钮进树）
 // ---------------------------------------------------------------------------
 
 /// 与 `theme_selection.rs` 的 `ThemePlatform` 同款软件平台。
@@ -857,7 +906,7 @@ fn the_effective_texture_follows_the_selection() {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     window.set_size(slint::PhysicalSize::new(1600, 900));
     slint::platform::set_platform(Box::new(TexturePlatform { window }))
-        .expect("本线程还没有平台 (本文件只有这一个测试碰 Slint)");
+        .expect("本线程还没有平台（每个测试自带线程，各装各的平台）");
 
     let project = yeban_model::samples::default_project();
     let view = cli::project_view(&project).expect("投影空工程");

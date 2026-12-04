@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（菜单回调与命令接线的源码声明），行为面由同文件活窗口走带测试覆盖；声明判据以 declares_ 命名。
 //! ⭐ **跳转到循环起点**（T-FIX-2005107；缺陷单 T-WIN-VAL-20261202-19）。
 //!
 //! ## 修前的形状
@@ -212,7 +213,7 @@ fn jump_to_loop_start_without_a_valid_range_leaves_the_playhead() {
 
 /// ④ 声明与注册：菜单项、回调、命令分发三处都在。
 #[test]
-fn jump_to_loop_start_is_wired_in_menu_callback_and_command() {
+fn declares_jump_to_loop_start_is_wired_in_menu_callback_and_command() {
     let aether_app = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
     )

@@ -2091,7 +2091,7 @@ export component TransportHeaderBar inherits Rectangle {
                 // ⭐ T-FIX-2003176：导出中同一按钮变成 STOP（不新增 id，默认态不变）。
                 accessible-label: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)...");
                 accessible-action-default => { if (root.export-stems-exporting) { root.cancel-stems-export(); } else { root.export-stems(); } }
-                Text { text: root.export-stems-exporting ? "STOP" : "STEM"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: root.export-stems-exporting ? @tr("停止") : "STEM"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
                 export_stems_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { if (root.export-stems-exporting) { root.cancel-stems-export(); } else { root.export-stems(); } } }
                 TooltipBubble { text: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); is-visible: export_stems_touch.has-hover; }
             }

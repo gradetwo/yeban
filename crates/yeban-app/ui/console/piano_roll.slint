@@ -1547,7 +1547,7 @@ export component PianoRoll inherits Rectangle {
                         y: 0;
                         width: parent.width - 16px;
                         height: parent.height;
-                        text: root.snap-enabled ? "ON" : "OFF";
+                        text: root.snap-enabled ? @tr("开") : @tr("关");
                         color: Tokens.ink-1;
                         font-size: Tokens.font-size-xs;
                         vertical-alignment: center;

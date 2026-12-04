@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（宿主刷新调用点的源码声明），行为面由同文件活窗口测试覆盖；声明判据以 declares_ 命名。
 //! T-FIX-2005211：课程进度随真实工程编辑即时刷新；小窗口下操作按钮不被裁切。
 
 use std::path::{Path, PathBuf};
@@ -168,7 +169,7 @@ fn lesson_action_buttons_stay_inside_the_drawer_at_small_size() {
 /// 静态钉住生产漏斗：工程提交后的统一重投影必须调课程刷新；
 /// 否则运行时即使 `refresh_active_lesson` 正确，也没有人调它。
 #[test]
-fn refresh_undo_window_calls_lesson_progress_refresh() {
+fn declares_refresh_undo_window_calls_lesson_progress_refresh() {
     let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"))
         .expect("host.rs 必须可读");
     let body = src
@@ -187,7 +188,7 @@ fn refresh_undo_window_calls_lesson_progress_refresh() {
 /// 落笔走的是 `apply_undo + reproject_roll`，**不经过** `refresh_undo_window`；
 /// 卷帘重投影也必须刷新课程进度，否则「写出四音后仍显示 0/4」照旧。
 #[test]
-fn reproject_roll_calls_lesson_progress_refresh() {
+fn declares_reproject_roll_calls_lesson_progress_refresh() {
     let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"))
         .expect("host.rs 必须可读");
     let body = src

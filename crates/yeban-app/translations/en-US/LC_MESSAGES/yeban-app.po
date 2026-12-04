@@ -717,6 +717,9 @@ msgstr "Click to Add a Track"
 msgid "双击以新增轨道"
 msgstr "Double-Click to Add a Track"
 
+msgid "适配"
+msgstr "Fit"
+
 # --- lower_dock.slint ---
 
 msgid "底部控制台"
@@ -1204,6 +1207,12 @@ msgstr "Shift Range Down One Octave"
 
 msgid "音域上移一个八度"
 msgstr "Shift Range Up One Octave"
+
+msgid "开"
+msgstr "ON"
+
+msgid "关"
+msgstr "OFF"
 
 # --- modals.slint ---
 

@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（菜单入口与单一构造函数的接线声明），行为面由同文件模型/撤销测试覆盖；声明判据以 declares_ 命名。
 // T-FIX-2003634：片段合并的 GUI 构造点，以及 split/copy 的三条不变量判据。
 //
 // 夹具 `filled_project()` 自带一条 MIDI 摆放 [0,3840) 与一条音频摆放 [1920,2880)。
@@ -267,7 +268,7 @@ fn copy_is_independent_and_undoes_exactly() {
 /// 「合并可达」的另一半：菜单项必须真的转发到宿主命令臂，且宿主里只有
 /// `merge_clip_ops_for` 一处构造 `Op::MergeClipPlacements`（不许多长第二入口）。
 #[test]
-fn merge_menu_command_is_wired_to_the_single_constructor() {
+fn declares_merge_menu_command_is_wired_to_the_single_constructor() {
     const APP: &str = include_str!("../ui/app.slint");
     const HOST: &str = include_str!("../src/host.rs");
     assert!(

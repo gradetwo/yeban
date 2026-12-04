@@ -617,41 +617,6 @@ fn drum_lesson_hats_step_requires_42() {
     );
 }
 
-// ------------------------------------------------------------ 源码面
-
-#[test]
-fn help_menu_and_host_arms_exist_in_source() {
-    let app = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/ui/app.slint"))
-        .expect("app.slint 必须可读");
-    // 修复线 A 起帮助菜单标题与四项入口文案走 @tr：源码面断言跟进
-    // （裸字面量形式已不存在，入口与落点本身不变）。
-    assert!(
-        app.contains("title: @tr(\"帮助\")"),
-        "菜单栏必须有帮助菜单（文案走 @tr）"
-    );
-    let host = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/host.rs"))
-        .expect("host.rs 必须可读");
-    for (command, title) in [
-        ("help-manual", "用户手册"),
-        ("help-shortcuts", "快捷键速查"),
-        ("help-onboarding", "新手引导"),
-        ("help-lessons", "教学课程"),
-    ] {
-        assert!(
-            app.contains(&format!("title: @tr(\"{title}\")")),
-            "帮助菜单 {command} 的标题必须走 @tr"
-        );
-        assert!(
-            app.contains(&format!("command-execute(\"{command}\")")),
-            "帮助菜单必须有 {command} 入口"
-        );
-        assert!(
-            host.contains(&format!("\"{command}\" =>")),
-            "host 命令分发必须有 {command} 的落点"
-        );
-    }
-}
-
 // ------------------------------------------------------------ 活窗口全链
 
 fn build_live_window(

@@ -717,6 +717,9 @@ msgstr "Klicken, um eine Spur hinzuzufügen"
 msgid "双击以新增轨道"
 msgstr "Doppelklick zum Hinzufügen einer Spur"
 
+msgid "适配"
+msgstr "Anpassen"
+
 # --- lower_dock.slint ---
 
 msgid "底部控制台"
@@ -1204,6 +1207,12 @@ msgstr "Bereich um eine Oktave nach unten verschieben"
 
 msgid "音域上移一个八度"
 msgstr "Bereich um eine Oktave nach oben verschieben"
+
+msgid "开"
+msgstr "Ein"
+
+msgid "关"
+msgstr "Aus"
 
 # --- modals.slint ---
 

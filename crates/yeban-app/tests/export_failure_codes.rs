@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（导出错误枚举到错误码的静态穷尽映射），行为面由同文件运行时对照测试覆盖；声明判据以 declares_ 命名。
 //! T-FIX-1147：GUI 导出失败码与 MCP 冻结错误码同词汇，且映射穷尽。
 //!
 //! ① 源码完整性：五个导出错误 enum 的每个变体都在 `code()` 的穷尽 match 里
@@ -46,7 +47,7 @@ fn variant_names(src: &str, enum_name: &str) -> Vec<String> {
 }
 
 #[test]
-fn every_export_error_variant_has_an_explicit_code_mapping() {
+fn declares_every_export_error_variant_has_an_explicit_code_mapping() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     for (file, enum_name) in ENUMS {
         let src = std::fs::read_to_string(root.join(file)).expect("源码可读");

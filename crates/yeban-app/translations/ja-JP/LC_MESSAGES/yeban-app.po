@@ -717,6 +717,9 @@ msgstr "クリックしてトラックを追加"
 msgid "双击以新增轨道"
 msgstr "ダブルクリックでトラックを追加"
 
+msgid "适配"
+msgstr "フィット"
+
 # --- lower_dock.slint ---
 
 msgid "底部控制台"
@@ -1204,6 +1207,12 @@ msgstr "音域を1オクターブ下げる"
 
 msgid "音域上移一个八度"
 msgstr "音域を1オクターブ上げる"
+
+msgid "开"
+msgstr "オン"
+
+msgid "关"
+msgstr "オフ"
 
 # --- modals.slint ---
 

@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（D-UI-34 力度车道顶沿上报接线的源码声明）；声明判据以 declares_ 命名。
 //! T-FIX-572（`D-UI-34`）：力度车道顶沿上报接线 + `console-height-readout` 死属性清理。
 //!
 //! ## 来源与问题
@@ -70,7 +71,7 @@ fn read(relative: &str) -> String {
 }
 
 #[test]
-fn d_ui_34_dock_names_live_roll_and_reports_lane_top() {
+fn declares_d_ui_34_dock_names_live_roll_and_reports_lane_top() {
     let source = read("lower_dock.slint");
     assert!(
         source.contains("roll := PianoRoll {"),
@@ -116,7 +117,7 @@ fn d_ui_34_piano_roll_out_property_untouched() {
 }
 
 #[test]
-fn d_ui_34_host_reads_reported_value_only() {
+fn declares_d_ui_34_host_reads_reported_value_only() {
     let host = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"))
         .expect("读 host.rs");
     assert!(

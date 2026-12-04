@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（对话框 import 与挂载的声明），行为面由同文件目录/扫描测试覆盖；声明判据以 declares_ 命名。
 //! 音源管理判据（line/sound-library-manager）：菜单落点 + 对话框挂载 +
 //! 公开逻辑面。重活（目录解析四路、校验两路、装/删往返、路径安全）在
 //! `src/sound_library.rs` 的内联判据里；本文件只钉**接线事实**：
@@ -31,7 +32,7 @@ fn settings_menu_has_sound_library_entry_with_host_landing() {
 /// 默认帧不变），且把宿主的平行数组与四条回调都接上。
 /// （T-FIX-182 起 `if` 条件挂载已改为 `visible:` 门控。）
 #[test]
-fn dialog_is_imported_and_mounted() {
+fn declares_dialog_is_imported_and_mounted() {
     assert!(
         APP.contains("import { SoundLibraryDialog } from \"dialogs/sound_library_dialog.slint\""),
         "app.slint 必须 import 音源管理对话框"

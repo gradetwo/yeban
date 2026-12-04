@@ -717,6 +717,9 @@ msgstr "Cliquez pour ajouter une piste"
 msgid "双击以新增轨道"
 msgstr "Double-cliquez pour ajouter une piste"
 
+msgid "适配"
+msgstr "Ajuster"
+
 # --- lower_dock.slint ---
 
 msgid "底部控制台"
@@ -1204,6 +1207,12 @@ msgstr "Descendre la plage d'une octave"
 
 msgid "音域上移一个八度"
 msgstr "Monter la plage d'une octave"
+
+msgid "开"
+msgstr "Marche"
+
+msgid "关"
+msgstr "Arrêt"
 
 # --- modals.slint ---
 

@@ -717,6 +717,9 @@ msgstr "클릭하여 트랙 추가"
 msgid "双击以新增轨道"
 msgstr "더블 클릭하여 트랙 추가"
 
+msgid "适配"
+msgstr "맞춤"
+
 # --- lower_dock.slint ---
 
 msgid "底部控制台"
@@ -1204,6 +1207,12 @@ msgstr "음역을 한 옥타브 내리기"
 
 msgid "音域上移一个八度"
 msgstr "음역을 한 옥타브 올리기"
+
+msgid "开"
+msgstr "켜짐"
+
+msgid "关"
+msgstr "꺼짐"
 
 # --- modals.slint ---
 

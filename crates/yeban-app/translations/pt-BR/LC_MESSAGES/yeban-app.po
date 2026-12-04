@@ -717,6 +717,9 @@ msgstr "Clique para adicionar uma faixa"
 msgid "双击以新增轨道"
 msgstr "Clique duas vezes para adicionar uma faixa"
 
+msgid "适配"
+msgstr "Ajustar"
+
 # --- lower_dock.slint ---
 
 msgid "底部控制台"
@@ -1204,6 +1207,12 @@ msgstr "Descer o alcance uma oitava"
 
 msgid "音域上移一个八度"
 msgstr "Subir o alcance uma oitava"
+
+msgid "开"
+msgstr "Ligado"
+
+msgid "关"
+msgstr "Desligado"
 
 # --- modals.slint ---
 

@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（顶栏分隔弹簧数的源码声明），行为面由同文件三档宽度截图测试覆盖；声明判据以 declares_ 命名。
 //! T-FIX-2003128：顶栏三档宽度的可见证据（软件渲染，headless 可复现）。
 //!
 //! 本文件先在修复前落盘 PNG（红对照），修复后同一测试继续跑并追加结构判据。
@@ -94,7 +95,7 @@ fn topbar_mid_1440_physical_captured() {
 /// 修复前 transport_bar.slint 只有中组 `horizontal-stretch: 1`、外框 `spacing: 12px`，
 /// 本判据为红；修复后转绿。
 #[test]
-fn topbar_groups_are_separated_by_two_flexible_spacers() {
+fn declares_topbar_groups_are_separated_by_two_flexible_spacers() {
     let bar = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/transport_bar.slint"),
     )

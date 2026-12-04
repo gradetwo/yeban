@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（面板源码无硬编码连接结论的声明），行为面由同文件活窗口测试覆盖；声明判据以 declares_ 命名。
 //! 判据：MCP 状态面板在真实窗口里可见，且四格读数**跟着宿主写入的真实状态变**。
 //!
 //! 这是 `T-FIX-2005132` 的界面落地判据。它故意不检查某个固定中文串：
@@ -171,7 +172,7 @@ fn mcp_status_panel_renders_a_non_black_evidence_frame() {
 }
 
 #[test]
-fn panel_source_has_no_hardcoded_connection_verdict() {
+fn declares_panel_source_has_no_hardcoded_connection_verdict() {
     // 声明级守卫：状态文案必须来自 `root.connected`，⛔ 不允许两个分支都写死成
     // 同一句"已连接"（那会在没有挂载时撒谎）。
     let panel = std::fs::read_to_string(

@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（章节标题走翻译 msgid 的词表声明），布局行为由同文件属性层判据覆盖；声明判据以 declares_ 命名。
 //! 定宽控件长译文防裁切／防相挤的等价布局判据（T-FIX-680 返工）。
 //!
 //! 本机不跑像素帧；判据只核对源码属性层：固定宽度或按父布局钳位的控件必须同时
@@ -71,7 +72,7 @@ fn fixed_width_controls_are_elided_and_clamped() {
 
 /// 三处分组标题走中文 msgid 的 @tr（当前 main 已从 ASCII 标题改成中文词条）。
 #[test]
-fn section_titles_use_translated_chinese_msgids() {
+fn declares_section_titles_use_translated_chinese_msgids() {
     let left = ui_src("left_panel.slint");
     for title in ["区域", "轨道", "通道条"] {
         assert!(

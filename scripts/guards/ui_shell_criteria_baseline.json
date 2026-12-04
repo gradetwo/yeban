@@ -335,12 +335,6 @@
     "runtime_signals": 0,
     "shell_tests": 5
   },
-  "mixer_fader_double_click.rs": {
-    "class": "shell_only",
-    "markers": 4,
-    "runtime_signals": 0,
-    "shell_tests": 4
-  },
   "mixer_horizontal_scroll.rs": {
     "class": "mixed_runtime_and_shell",
     "markers": 5,
@@ -527,34 +521,16 @@
     "runtime_signals": 0,
     "shell_tests": 7
   },
-  "round11_action_feedback.rs": {
-    "class": "shell_only",
-    "markers": 7,
-    "runtime_signals": 0,
-    "shell_tests": 7
-  },
   "round5_ui_wiring.rs": {
     "class": "mixed_runtime_and_shell",
     "markers": 2,
     "runtime_signals": 13,
     "shell_tests": 4
   },
-  "round6_addressable_roles.rs": {
-    "class": "shell_only",
-    "markers": 4,
-    "runtime_signals": 0,
-    "shell_tests": 4
-  },
   "round7_interaction_feedback.rs": {
     "class": "mixed_runtime_and_shell",
     "markers": 5,
     "runtime_signals": 1,
-    "shell_tests": 5
-  },
-  "round8_action_feedback.rs": {
-    "class": "shell_only",
-    "markers": 5,
-    "runtime_signals": 0,
     "shell_tests": 5
   },
   "round9_action_feedback.rs": {
