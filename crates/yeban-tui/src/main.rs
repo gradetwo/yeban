@@ -255,6 +255,8 @@ impl Drop for PanicHookGuard {
 fn install_signal_handlers() -> Result<Arc<AtomicBool>, Box<dyn std::error::Error>> {
     let flag = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&flag))?;
+    // SIGHUP 只在 Unix 上存在；Windows 没有该信号，登记会编译失败。
+    #[cfg(unix)]
     signal_hook::flag::register(signal_hook::consts::SIGHUP, Arc::clone(&flag))?;
     Ok(flag)
 }
@@ -545,8 +547,11 @@ mod tests {
             "SIGTERM 必须置位退出标志"
         );
         flag.store(false, Ordering::SeqCst);
-        signal_hook::low_level::raise(signal_hook::consts::SIGHUP).expect("SIGHUP 已投递");
-        assert!(App::signal_exit_requested(&flag), "SIGHUP 必须置位退出标志");
+        #[cfg(unix)]
+        {
+            signal_hook::low_level::raise(signal_hook::consts::SIGHUP).expect("SIGHUP 已投递");
+            assert!(App::signal_exit_requested(&flag), "SIGHUP 必须置位退出标志");
+        }
         // 重复信号只置位，不再产生额外动作，也不 panic。
         signal_hook::low_level::raise(signal_hook::consts::SIGTERM).expect("重复 SIGTERM 已投递");
         assert!(App::signal_exit_requested(&flag));

@@ -421,7 +421,6 @@ mod shm {
         /// 映射视图所在的节句柄（视图活着期间必须留着，`INVALID_HANDLE_VALUE` 除外）。
         map: *mut c_void,
         ptr: *mut f32,
-        bytes: usize,
         frames: usize,
     }
 
@@ -465,6 +464,7 @@ mod shm {
             if ptr.is_null() {
                 // SAFETY: 只读错误码；随后关闭刚建好的节句柄，不留半截状态。
                 let code = unsafe { GetLastError() };
+                // SAFETY: 关闭刚创建的节句柄，不留半截状态。
                 unsafe {
                     CloseHandle(map);
                 }
@@ -476,7 +476,6 @@ mod shm {
                 name,
                 map,
                 ptr: ptr.cast::<f32>(),
-                bytes,
                 frames,
             })
         }
@@ -500,6 +499,7 @@ mod shm {
             if ptr.is_null() {
                 // SAFETY: 只读错误码；随后关闭节句柄。
                 let code = unsafe { GetLastError() };
+                // SAFETY: 关闭刚创建的节句柄，不留半截状态。
                 unsafe {
                     CloseHandle(map);
                 }
@@ -511,7 +511,6 @@ mod shm {
                 name: name.to_owned(),
                 map,
                 ptr: ptr.cast::<f32>(),
-                bytes,
                 frames,
             })
         }
