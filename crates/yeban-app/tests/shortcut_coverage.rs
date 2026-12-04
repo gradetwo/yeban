@@ -753,6 +753,7 @@ fn census_list_covers_every_physical_key_variant() {
             PhysicalKey::F10 => {}
             PhysicalKey::KeyB => {}
             PhysicalKey::KeyZ => {}
+            PhysicalKey::KeyY => {}
             PhysicalKey::KeyH => {}
             PhysicalKey::KeyD => {}
             PhysicalKey::KeyM => {}
