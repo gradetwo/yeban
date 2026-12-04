@@ -224,7 +224,7 @@ pub const EXPECTED_SITES: [(&str, &[&str]); 65] = [
 /// （`TrackV3::frozen` 可逆写入），尚无任何生产构造点（GUI 入口是 S3、MCP 冻结/解冻
 /// 工具是 S4）。工具面要覆盖它需 S4 另加 MCP 工具（不在本支范围）；S4 落地时把它
 /// 移进上面的 `EXPECTED_SITES`。
-const KNOWN_UNREACHABLE: [(&str, &str); 8] = [
+const KNOWN_UNREACHABLE: [(&str, &str); 10] = [
     (
         "SetPluginBinding",
         "T-FIX-1134：Op 变体已补（DeviceDefinition.plugin 可逆写入），MCP 写入口待插件面板接预设时接线；当前无生产写入口，如实登记为工具面不可达（⛔ 不伪造 kind）",
@@ -256,6 +256,14 @@ const KNOWN_UNREACHABLE: [(&str, &str); 8] = [
     (
         "MergeClipPlacements",
         "ISS-MX7SQL1U-06E21C：仅由 yeban-app 宿主构造（`host.rs:39682` 的 `Op::MergeClipPlacements`，音频片段池合并时搬移摆放，host.rs:50011 自述为唯一 GUI 构造点）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
+    ),
+    (
+        "SetClipAudioTransform",
+        "ISS-MX9CDZB8-84D52B：仅由 yeban-app 宿主构造（`host.rs:43297` 的 `Op::SetClipAudioTransform`，拉伸/变调提交臂写模型、可撤销可落盘）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
+    ),
+    (
+        "SetClipPlacementSourceStart",
+        "ISS-MX9CDZB8-84D52B：仅由 yeban-app 宿主构造（`host.rs:43490` 与 `:44139` 的 `Op::SetClipPlacementSourceStart`，两处修剪臂写模型、可撤销可落盘）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
     ),
 ];
 // ⭐ 历史: 本清单的清空**是证明过的**（临时加回一条 ⇒ 反向断言逐字报"`SetTempo` 既在
