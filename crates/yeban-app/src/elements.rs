@@ -2290,6 +2290,13 @@ impl ElementRegistry {
             "力度泳道",
             false,
         );
+        registry.add(
+            "piano-roll-velocity-number",
+            ElementKind::TextInput,
+            "console/piano_roll.slint",
+            "力度数值输入",
+            false,
+        );
         // 2026-11-19：0f626645a 给两颗八度按钮补了语义 ID（[UI-TEST-001] §12.2），
         // 注册表同步登记，否则 `slint_accessible_ids_and_registry_cover_each_other`
         // 的方向 2 会报「.slint 有 ID、注册表无成员」。
