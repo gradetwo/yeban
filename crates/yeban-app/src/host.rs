@@ -16124,24 +16124,30 @@ pub fn parse_time_signature_text(text: &str) -> Option<yeban_model::TimeSignatur
 /// [`yeban_model::Op::SetTimeSignature`] 的文档）：拍号只改栅格几何，小节线移动后
 /// 片段可能不再正好起于小节线。界面 tooltip 与本函数成功后的通知都**响亮说明**
 /// 这一点，⛔ 不偷偷搬移片段。
+/// 拍号敲入无法提交（非法文本、同值或无自然小节线落点）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeSignatureCommitError;
+
+/// 由拍号敲入文本构造提交 op（非法、同值或无落点时返回错误）。
 pub fn time_signature_commit_ops_for(
     project: &yeban_model::YebanProjectV1,
     text: &str,
     playhead: u64,
-) -> Result<Vec<yeban_model::Op>, ()> {
-    let new_time_signature = parse_time_signature_text(text).ok_or(())?;
+) -> Result<Vec<yeban_model::Op>, TimeSignatureCommitError> {
+    let new_time_signature = parse_time_signature_text(text).ok_or(TimeSignatureCommitError)?;
     let old_time_signature = project.time_signature;
     // 同值且无变更点：不制造空撤销。
     if old_time_signature == new_time_signature && project.time_signature_map.is_empty() {
-        return Err(());
+        return Err(TimeSignatureCommitError);
     }
     // 用新拍号算自然小节线（忽略旧变更点，避免半截小节）；tick 0 不可作 map 键。
-    let new_grid = yeban_model::BarGrid::new(new_time_signature, &Default::default()).ok_or(())?;
+    let new_grid = yeban_model::BarGrid::new(new_time_signature, &Default::default())
+        .ok_or(TimeSignatureCommitError)?;
     let current_bar = new_grid.position_at(playhead).bar;
     let change_tick = new_grid
         .bar_start_tick(current_bar.saturating_add(1))
         .filter(|tick| *tick > 0)
-        .ok_or(())?;
+        .ok_or(TimeSignatureCommitError)?;
     let mut ops = vec![yeban_model::Op::SetTimeSignature {
         old_time_signature,
         new_time_signature,
