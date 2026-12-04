@@ -157,9 +157,9 @@ L'interface utilisateur d'Yeban montre les lettres «LUFS», mais les lectures e
 Reading & Source & Can it be a delivery reference? \\
 \hline
 Mixer master LUFS & BS.1770 momentary reading, K-weighted, 400 ms sliding window & only a rough level guide; not BS.1770 gated integrated loudness, so do not report ``the song is $-14$ LUFS'' from it \\
-Control-room short-term LUFS & same master reading & same; it has no 3 s short-term window and no gating \\
-Control-room integrated LUFS & no runtime update in the current build; only the UI default string & not a reading; do not screenshot it as evidence \\
-Control-room dBTP & no runtime update; only the UI default string & not a reading; true peak exists only in the post-export measurement \\
+LUFS à court terme de la salle de contrôle & lecture à court terme BS.1770 de 3 s issue du même compteur principal, mise à jour à l'exécution & lecture de monitoring ; pas une sonorité intégrée à seuil, et pas la mesure post-exportation \\
+LUFS intégré de la salle de contrôle & sonorité intégrée à seuil BS.1770 accumulée par blocs de 400 ms, mise à jour à l'exécution & lecture de monitoring ; la ligne mesurée après exportation reste la lecture de livraison \\
+dBTP de la salle de contrôle & maintien de crête inter-échantillons $4\times$ du compteur principal, mis à jour à l'exécution & lecture de monitoring ; la ligne mesurée après exportation reste la lecture de livraison \\
 Post-export measurement & 16$\times$ true peak, gated integrated LUFS, LRA & the only usable delivery reading; unmeasurable values are printed as ``not measured'' \\
 \hline
 \end{tabular}
@@ -167,7 +167,7 @@ Post-export measurement & 16$\times$ true peak, gated integrated LUFS, LRA & the
 \label{tab:loudness-readings}
 \end{table}
 
-Ce n'est pas une querelle de nom : la lecture du compteur principal est une mesure instantanée (momentary) BS.1770, pondérée K, avec une fenêtre glissante de 400 ms ; ce n'est pas une sonorité intégrée avec seuil, et il n'y a pas de fenêtre courte de 3 s. Elle peut vous aider à juger approximativement du niveau actuel, mais elle ne peut pas prouver que « cette chanson atteint $-14$ LUFS ». Les champs LUFS intégré et dBTP de la salle de contrôle n'ont pas d'écriture en cours d'exécution dans la version actuelle ; leurs chaînes par défaut ne sont que des valeurs de substitution. Pour obtenir une lecture de livraison, exportez une fois et lisez la ligne de mesure.
+Ce n'est pas une querelle de nom : la lecture du compteur principal est une mesure instantanée (momentary) BS.1770, pondérée K, avec une fenêtre glissante de 400 ms ; ce n'est pas une sonorité intégrée avec seuil, et il n'y a pas de fenêtre courte de 3 s. Elle peut vous aider à juger approximativement du niveau actuel, mais elle ne peut pas prouver que « cette chanson atteint $-14$ LUFS ». Dans la version actuelle, les champs LUFS intégré, LUFS à court terme de 3 s et dBTP de la salle de contrôle sont des lectures vivantes : la sonorité intégrée s'accumule par blocs de 400 ms avec seuil, la sonorité à court terme utilise une fenêtre de 3 s, et le dBTP maintient une crête inter-échantillons $4\times$. Ils se mettent à jour à l'exécution et ne sont plus des valeurs de substitution, mais restent des lectures de monitoring ; la ligne mesurée après exportation demeure la lecture de livraison. Pour obtenir cette lecture de livraison, exportez une fois et lisez la ligne de mesure.
 
 \screenshot{export-wav-dialog}{Boîte de dialogue d'exportation WAV : taux d'échantillonnage, profondeur de bits, durée, commutateur de limiteur de bus et ligne de mesure après exportation}
 
@@ -268,7 +268,7 @@ Request & Current state in Yeban \\
 A separate mastering suite & none; only the master insert chain and export options \\
 Multiband compression/dynamic-EQ mastering chain & no separate mastering multiband compressor; the channel strip has EQ/compression stages, but that is not a mastering suite \\
 GUI loudness target/true-peak ceiling & none; CLI/MCP only \\
-Live integrated LUFS/true peak/LRA in the UI & none; control-room integrated and dBTP fields have no runtime writer, and the master LUFS is a BS.1770 momentary reading \\
+LUFS intégré/crête réelle/LRA en direct dans l'interface & disponibles ; la LUFS intégrée, la LUFS à court terme de 3 s et le dBTP de la salle de contrôle se mettent à jour à l'exécution depuis le compteur principal ; la ligne post-exportation reste la lecture de livraison \\
 Automatic loudness matching/reference level alignment & none; the reference track is for A/B only, with no automatic level match \\
 Send pre/post switch & none; a routing edge has gain only \\
 Dither mode/noise shaping & none; integer depths use fixed TPDF, 32f passes through \\

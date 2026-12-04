@@ -29,7 +29,7 @@ Unbegrenzter Headroom & etwa 6 dB & Reserve für Limiter und spätere Bearbeitun
 \label{tab:advanced-loudness-targets}
 \end{table}
 
-Yebans Grenze ist wichtig: Die „LUFS“ des Mixers ist ein BS.1770-Momentanwert (K-gewichtet, 400-ms-Gleitfenster), nicht BS.1770-gated integrierte Lautheit, und sie hat kein 3-s-Kurzzeitfenster; die Zellen für integrierte LUFS und dBTP im Control Room haben in diesem Build keinen Runtime-Schreiber; die einzige auslieferbare Messung ist die Messzeile nach dem Export. Um beim Export $-14$ LUFS oder ein $-1$ dBTP-Ceiling anzustreben, verwenden Sie die Lautheitsnormalisierung/True-Peak-Ceiling über CLI/MCP; der GUI-Exportdialog hat keine solchen Eingaben. Schreiben Sie nicht „beobachten Sie den Control Room, bis er $-14$ anzeigt“ als Operation.
+Yebans Grenze ist wichtig: Die „LUFS“ des Mixers ist ein BS.1770-Momentanwert (K-gewichtet, 400-ms-Gleitfenster), nicht BS.1770-gated integrierte Lautheit, und sie hat kein 3-s-Kurzzeitfenster; die Zellen für integrierte LUFS, 3-s-Kurzzeit-LUFS und dBTP im Control Room sind Live-Anzeigen und werden zur Laufzeit aktualisiert; die einzige auslieferbare Messung bleibt die Messzeile nach dem Export. Um beim Export $-14$ LUFS oder ein $-1$ dBTP-Ceiling anzustreben, verwenden Sie die Lautheitsnormalisierung/True-Peak-Ceiling über CLI/MCP; der GUI-Exportdialog hat keine solchen Eingaben. Schreiben Sie nicht „beobachten Sie den Control Room, bis er $-14$ anzeigt“ als Operation.
 
 \subsection{Experiment 1: Messen, bevor Sie entscheiden}
 

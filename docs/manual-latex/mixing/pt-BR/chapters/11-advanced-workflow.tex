@@ -29,7 +29,7 @@ Headroom sem limitador & cerca de 6 dB & margem para o limitador e o processamen
 \label{tab:advanced-loudness-targets}
 \end{table}
 
-O limite do Yeban importa: o ``LUFS'' do mixer é uma leitura momentânea BS.1770 (com ponderação K, janela deslizante de 400 ms), e não o loudness integrado com gate da BS.1770, e não tem janela de curto prazo de 3 s; as células de LUFS integrado e dBTP da sala de controle não têm escritor em tempo de execução nesta build; a única leitura entregável é a linha medida pós-exportação. Para mirar $-14$ LUFS ou um teto de $-1$ dBTP na exportação, use a normalização de loudness / teto de true peak do CLI/MCP; o diálogo de exportação da interface não tem essas entradas. Não escreva ``observe a sala de controle até ler $-14$'' como uma operação.
+O limite do Yeban importa: o ``LUFS'' do mixer é uma leitura momentânea BS.1770 (com ponderação K, janela deslizante de 400 ms), e não o loudness integrado com gate da BS.1770, e não tem janela de curto prazo de 3 s; as células de LUFS integrado, LUFS de curto prazo de 3 s e dBTP da sala de controle são leituras vivas atualizadas em tempo de execução; a única leitura entregável continua sendo a linha medida pós-exportação. Para mirar $-14$ LUFS ou um teto de $-1$ dBTP na exportação, use a normalização de loudness / teto de true peak do CLI/MCP; o diálogo de exportação da interface não tem essas entradas. Não escreva ``observe a sala de controle até ler $-14$'' como uma operação.
 
 \subsection{Experimento 1: meça antes de decidir}
 

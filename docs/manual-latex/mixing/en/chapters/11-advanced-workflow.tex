@@ -29,7 +29,7 @@ Unlimited headroom & about 6 dB & room for limiter and later processing \\
 \label{tab:advanced-loudness-targets}
 \end{table}
 
-Yeban's boundary matters: the mixer's ``LUFS'' is a BS.1770 momentary reading (K-weighted, 400 ms sliding window), not BS.1770 gated integrated loudness, and it has no 3 s short-term window; the control room's integrated LUFS and dBTP cells have no runtime writer in this build; the only deliverable reading is the post-export measured line. To target $-14$ LUFS or a $-1$ dBTP ceiling on export, use the CLI/MCP loudness normalization/true-peak ceiling; the GUI export dialog has no such inputs. Do not write ``watch the control room until it reads $-14$'' as an operation.
+Yeban's boundary matters: the mixer's ``LUFS'' is a BS.1770 momentary reading (K-weighted, 400 ms sliding window), not BS.1770 gated integrated loudness, and it has no 3 s short-term window; the control room's integrated LUFS, 3 s short-term LUFS and dBTP cells are live readings updated at runtime; the only deliverable reading is still the post-export measured line. To target $-14$ LUFS or a $-1$ dBTP ceiling on export, use the CLI/MCP loudness normalization/true-peak ceiling; the GUI export dialog has no such inputs. Do not write ``watch the control room until it reads $-14$'' as an operation.
 
 \subsection{Experiment 1: measure before deciding}
 
