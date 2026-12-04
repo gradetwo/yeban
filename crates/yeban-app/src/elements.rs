@@ -4989,6 +4989,14 @@ impl ElementRegistry {
             "总输出单声道监听切换 [MONO]",
             false,
         );
+        // T-FIX-2005429：主输出静音按钮（工程主总线 mute 的可撤销镜面）。
+        registry.add(
+            "dock-master-mute",
+            ElementKind::Button,
+            "lower_dock.slint",
+            "总输出静音 (导出不受影响)",
+            false,
+        );
 
         // ------------------------------------------------------ 下坞主视图标签（T-FIX-177）
         // 五个标签是 `tab` 角色，选中态由 `accessible-item-selected` 朗读；

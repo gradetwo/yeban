@@ -3061,6 +3061,9 @@ export component MainWindow inherits Window {
                 //   下坞有独立 `master-mono`：先用控制室开 MONO，下坞按钮仍显示灭，
                 //   点它会把按钮点亮却把实际监听关掉（灯与声音相反）。
                 master-mono: root.control-room-mono;
+                // T-FIX-2005429：主静音镜面来自工程主总线 mute（宿主 apply_view 写入
+                // root.master-mute）；下坞按钮只发 master-mute-toggle，不本地翻状态。
+                master-mute: root.master-mute;
                 asset-pool-names: root.asset-pool-names;
                 asset-pool-kinds: root.asset-pool-kinds;
                 asset-pool-details: root.asset-pool-details;

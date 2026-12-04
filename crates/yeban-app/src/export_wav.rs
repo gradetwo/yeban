@@ -1543,6 +1543,28 @@ pub fn export_wav_with_sfz_file_and_assets_under_cancellable(
     )
 }
 
+/// T-FIX-2005429：导出**旁通**主输出静音。主总线 `mute` 只用于监听
+/// （下坞静音按钮、电平表仍显示真实信号）；离线导出必须不受它影响。
+/// 返回 `None` 表示工程本来就没静音主总线（无需克隆）。
+#[must_use]
+pub fn unmute_master_for_export(project: &YebanProjectV1) -> Option<YebanProjectV1> {
+    let muted = project
+        .tracks
+        .get(&project.master_bus_track_id)
+        .is_some_and(|master| master.mute);
+    if !muted {
+        return None;
+    }
+    let mut export_project = project.clone();
+    if let Some(master) = export_project
+        .tracks
+        .get_mut(&export_project.master_bus_track_id)
+    {
+        master.mute = false;
+    }
+    Some(export_project)
+}
+
 /// Render a WAV with archive assets, cancellation and an explicit output policy.
 ///
 /// # Errors
@@ -1564,6 +1586,10 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     if options.frames == 0 {
         return Err(WavExportError::Empty("请求的帧数为 0".to_owned()));
     }
+    // T-FIX-2005429：主静音只管监听，导出走同一份工程但把主总线 mute 清掉。
+    // 影子绑定让下文所有 `project` 用法自动落在旁通后的工程上，⛔ 不给渲染另立入口。
+    let unmuted = unmute_master_for_export(project);
+    let project: &YebanProjectV1 = unmuted.as_ref().unwrap_or(project);
     // ⭐ **一条真源**：导出与录音都走 `render_core::render_project_f32_*_under`
     // （慢路径校验 → 计划编译 → 音源装配 → 执行 → digest 全在那里）。
     // ⭐ `#170`：录制那一侧与这里**同一个** `project_dir` 语义（工程文件的父目录）。
