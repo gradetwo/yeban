@@ -33650,9 +33650,11 @@ fn apply_action(
             let velocity = cancel_velocity_drag(ui);
             // 7. 编曲剪辑平移手势在手 ⇒ 落 [`cancel_clip_drag`]（丢弃草稿、⛔ 不提交）。
             let clip = cancel_clip_drag(ui);
+            // 7b. 裁剪把手在手 ⇒ 丢弃草稿（⛔ 不提交）。
+            let clip_trim = cancel_clip_trim(ui);
             // 8. 轨道重排手势在手 ⇒ 落 [`cancel_track_reorder`]（丢弃草稿、⛔ 不提交）。
             let reorder = cancel_track_reorder(ui);
-            height || mixer || note || velocity || clip || reorder
+            height || mixer || note || velocity || clip || clip_trim || reorder
         }
         // 双视图：`Tab` 是切换，`F5`/`F6`/`Alt+1`/`Alt+2` 是直达。写的是**界面属性**，
         // 与 `ui/switch_main_view` 走的是同一个属性（管理动作那边有回读判据）。
@@ -39972,6 +39974,7 @@ fn delete_selected_clip_placement(
         return false;
     }
     cancel_clip_drag(ui);
+    cancel_clip_trim(ui);
     // 被删的身份已经不存在 ⇒ 选区集与主选中**一起**清空（只清主选中会把陈旧身份
     // 留在集里，下一次按键又去删不存在的东西；`apply_clip_selection` 是唯一写者）。
     apply_clip_selection(ui, &[], "");
@@ -41832,7 +41835,7 @@ pub fn clip_ms_nudge_ops_for_many(
 ///
 /// 三条口径与音符那一族 [`resize_duration_ops_for`] **逐条同款**：
 /// 1. 幅度是**一个吸附网格**（[`resize_duration_delta_for`] 唯一换算），⛔ 不是像素级自由
-///    裁剪 —— 拖动裁剪右缘是另一票（要新加命中区，会动默认帧）；
+///    裁剪 —— 键盘这一臂只动时值；边缘拖动的命中区与素材对齐见 [`clip_trim_ops_for`]；
 /// 2. 夹紧到 `≥ 1` tick：`ClipPlacement::validate` 与 op 前置条件走的是同一条
 ///    `ModelError::ZeroDuration` ⇒ 这里⛔ 不自造第二个下限；
 /// 3. **算完没变**（已 1 tick 又按缩短 / `delta_ticks == 0`）⇒ 空批，上层因此既不提交
@@ -41865,6 +41868,204 @@ pub fn clip_duration_ops_for(
         old_duration_ticks,
         new_duration_ticks,
     }]
+}
+
+/// 片段裁剪的一侧。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipTrimEdge {
+    /// 左缘：同时前移起点、缩短时值、推进音频素材内起点，并重排 MIDI 音符。
+    Start,
+    /// 右缘：只缩短时值（并收窄放不下的淡值）。
+    End,
+}
+
+/// 裁剪后的淡值：单侧 ≤ 新时值，且 `fade_in + fade_out <= 新时值`。
+///
+/// 左裁剪按裁掉的时值同步缩短淡入（裁掉的那段声音不再属于片段）；右裁剪
+/// 只收窄淡出。两端都放不下时先让淡出，保留淡入。
+fn clip_trim_fade_values(
+    placement: &yeban_model::project::ClipPlacement,
+    edge: ClipTrimEdge,
+    trimmed_ticks: u64,
+    new_duration_ticks: u64,
+) -> (Option<u64>, Option<u64>) {
+    let mut fade_in = placement.fade_in_ticks.filter(|ticks| *ticks > 0);
+    let mut fade_out = placement.fade_out_ticks.filter(|ticks| *ticks > 0);
+    if edge == ClipTrimEdge::Start {
+        fade_in = fade_in
+            .map(|ticks| ticks.saturating_sub(trimmed_ticks))
+            .filter(|ticks| *ticks > 0);
+    }
+    fade_in = fade_in
+        .map(|ticks| ticks.min(new_duration_ticks))
+        .filter(|ticks| *ticks > 0);
+    fade_out = fade_out
+        .map(|ticks| ticks.min(new_duration_ticks))
+        .filter(|ticks| *ticks > 0);
+    let used = fade_in.unwrap_or(0);
+    if used.saturating_add(fade_out.unwrap_or(0)) > new_duration_ticks {
+        let available = new_duration_ticks.saturating_sub(used);
+        fade_out = fade_out
+            .map(|ticks| ticks.min(available))
+            .filter(|ticks| *ticks > 0);
+    }
+    (fade_in, fade_out)
+}
+
+/// 选中片段 ＋ 一侧 ＋ 裁掉的时值 ⇒ 待提交的裁剪 op 批（纯函数）。
+///
+/// 裁剪只向内（`trimmed_ticks` 从 0 到 `duration - 1`），一次提交、一步撤销：
+/// - 两端共用：先把淡值收窄（否则模型会以 `ClipFadeOutOfRange` 拒绝缩短），
+///   再用 [`clip_duration_ops_for`] 缩短时值（长度 op 仍只有那一个构造点）。
+/// - 左缘：`MoveClipPlacement` 前移起点；音频用
+///   [`TempoMap::frames_between_ticks`](yeban_model::TempoMap::frames_between_ticks)
+///   推进 `source_start_samples`（与切分同一口径），MIDI 删除裁掉区内的音符、
+///   截断跨界音符、把其余音符相对新起点左移 —— 音符的**绝对时间**不变。
+/// - 右缘：素材内起点不变，只缩时值。
+///
+/// 身份不存在 / `trimmed_ticks == 0` / 片段只剩 1 tick ⇒ 空批（调用方不提交）。
+#[must_use]
+pub fn clip_trim_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    selected_clip_ulid: &str,
+    edge: ClipTrimEdge,
+    trimmed_ticks: u64,
+) -> Vec<yeban_model::ops::Op> {
+    let Some((track_id, placement_id, placement)) = clip_placement_for(project, selected_clip_ulid)
+    else {
+        return Vec::new();
+    };
+    let old_duration_ticks = placement.duration_ticks;
+    if trimmed_ticks == 0 || old_duration_ticks <= 1 {
+        return Vec::new();
+    }
+    let trimmed = trimmed_ticks.min(old_duration_ticks - 1);
+    let new_duration_ticks = old_duration_ticks - trimmed;
+    let mut ops = Vec::new();
+
+    let (new_fade_in, new_fade_out) =
+        clip_trim_fade_values(placement, edge, trimmed, new_duration_ticks);
+    if new_fade_in != placement.fade_in_ticks || new_fade_out != placement.fade_out_ticks {
+        ops.push(yeban_model::ops::Op::SetClipPlacementFade {
+            track_id,
+            placement_id,
+            old_fade_in_ticks: placement.fade_in_ticks,
+            old_fade_out_ticks: placement.fade_out_ticks,
+            new_fade_in_ticks: new_fade_in,
+            new_fade_out_ticks: new_fade_out,
+        });
+    }
+
+    let shorten = -i64::try_from(trimmed).unwrap_or(i64::MAX);
+    ops.extend(clip_duration_ops_for(project, selected_clip_ulid, shorten));
+
+    if edge == ClipTrimEdge::End {
+        return ops;
+    }
+
+    let old_start_tick = placement.start_tick;
+    let new_start_tick = old_start_tick.saturating_add(trimmed);
+    ops.push(yeban_model::ops::Op::MoveClipPlacement {
+        track_id,
+        placement_id,
+        old_start_tick,
+        new_start_tick,
+    });
+
+    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+        return ops;
+    };
+    match &entry.content {
+        yeban_model::project::ClipContent::Audio { .. } => {
+            let delta_frames = project
+                .tempo()
+                .frames_between_ticks(
+                    old_start_tick,
+                    new_start_tick,
+                    yeban_model::PPQ,
+                    project.audio_config.sample_rate.hz(),
+                )
+                .unwrap_or(0);
+            let old_source = placement.source_start_samples;
+            let source = old_source.unwrap_or(0).saturating_add(delta_frames);
+            let new_source = (source != 0).then_some(source);
+            if new_source != old_source {
+                ops.push(yeban_model::ops::Op::SetClipPlacementSourceStart {
+                    track_id,
+                    placement_id,
+                    old_source_start_samples: old_source,
+                    new_source_start_samples: new_source,
+                });
+            }
+        }
+        yeban_model::project::ClipContent::Midi { notes } => {
+            for (&note_id, note) in notes {
+                let note_end = note.start_tick.saturating_add(note.duration_ticks);
+                if note_end <= trimmed {
+                    ops.push(yeban_model::ops::Op::DeleteNote {
+                        track_id,
+                        clip_id: placement.clip_id,
+                        note_id,
+                        previous_note: note.clone(),
+                    });
+                } else {
+                    let new_start = note.start_tick.saturating_sub(trimmed);
+                    let new_duration = if note.start_tick < trimmed {
+                        note_end - trimmed
+                    } else {
+                        note.duration_ticks
+                    };
+                    if new_start != note.start_tick || new_duration != note.duration_ticks {
+                        ops.push(yeban_model::ops::Op::SetNoteTiming {
+                            track_id,
+                            clip_id: placement.clip_id,
+                            note_id,
+                            old_start_tick: note.start_tick,
+                            old_duration_ticks: note.duration_ticks,
+                            new_start_tick: new_start,
+                            new_duration_ticks: new_duration,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    ops
+}
+
+/// 裁剪手势的像素位移 ⇒ `(裁掉的 tick, 新时长 tick)`（纯函数）。
+///
+/// 与拖动共用 [`clip_drag_target_tick`] 的吸附网格与缩放；只允许向内裁：
+/// 左缘夹在 `[start, start + duration - 1]`，右缘末端夹在
+/// `[start + 1, start + duration]`。非有限的 `delta_px` ⇒ 原样（不裁）。
+#[must_use]
+pub fn clip_trim_target_duration(
+    start_tick: u64,
+    old_duration_ticks: u64,
+    edge: ClipTrimEdge,
+    delta_px: f32,
+    ticks_per_pixel: u64,
+) -> (u64, u64) {
+    if old_duration_ticks <= 1 {
+        return (0, old_duration_ticks);
+    }
+    match edge {
+        ClipTrimEdge::Start => {
+            let target = clip_drag_target_tick(start_tick, delta_px, ticks_per_pixel).clamp(
+                start_tick,
+                start_tick.saturating_add(old_duration_ticks - 1),
+            );
+            let trimmed = target - start_tick;
+            (trimmed, old_duration_ticks - trimmed)
+        }
+        ClipTrimEdge::End => {
+            let old_end = start_tick.saturating_add(old_duration_ticks);
+            let target_end = clip_drag_target_tick(old_end, delta_px, ticks_per_pixel)
+                .clamp(start_tick.saturating_add(1), old_end);
+            let new_duration = target_end - start_tick;
+            (old_duration_ticks - new_duration, new_duration)
+        }
+    }
 }
 
 /// `Cmd/Ctrl+Shift+←/→`（±1 ms）/ `Cmd/Ctrl+Shift+Alt+←/→`（±0.1 ms）：把\"选中音频
@@ -42406,6 +42607,141 @@ pub fn cancel_clip_drag(ui: &MainWindow) -> bool {
     true
 }
 
+/// 裁剪手势的草稿清零（松手提交之后 / Escape / 指针取消共用）。
+fn clear_clip_trim(ui: &MainWindow) {
+    ui.set_clip_trim_ulid("".into());
+    ui.set_clip_trim_edge("".into());
+    ui.set_clip_trim_origin_x(0.0);
+    ui.set_clip_trim_preview_px(0.0);
+}
+
+fn clip_trim_edge(edge: &str) -> Option<ClipTrimEdge> {
+    match edge {
+        "left" | "start" => Some(ClipTrimEdge::Start),
+        "right" | "end" => Some(ClipTrimEdge::End),
+        _ => None,
+    }
+}
+
+/// 按下裁剪把手：身份必须在当前工程里；返回 `true` = 接管后续 move/up。
+fn begin_clip_trim(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    clip_ulid: &str,
+    edge: &str,
+    x: f32,
+) -> bool {
+    if !x.is_finite() {
+        return false;
+    }
+    let Some(edge) = clip_trim_edge(edge) else {
+        return false;
+    };
+    let Some(port) = port else {
+        return false;
+    };
+    let Some(project) = port.try_project() else {
+        return false;
+    };
+    if clip_placement_for(&project, clip_ulid).is_none() {
+        return false;
+    }
+    clear_clip_trim(ui);
+    ui.set_clip_trim_ulid(clip_ulid.into());
+    ui.set_clip_trim_edge(
+        match edge {
+            ClipTrimEdge::Start => "left",
+            ClipTrimEdge::End => "right",
+        }
+        .into(),
+    );
+    ui.set_clip_trim_origin_x(x);
+    true
+}
+
+/// 裁剪中的草稿：像素位移 ⇒ 吸附后的裁剪量 ⇒ 预览像素。⛔ 不碰工程、不碰撤销栈。
+fn preview_clip_trim(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32) {
+    if ui.get_clip_trim_ulid().as_str() != clip_ulid {
+        return;
+    }
+    let Some(edge) = clip_trim_edge(ui.get_clip_trim_edge().as_str()) else {
+        return;
+    };
+    let Some(port) = port else {
+        return;
+    };
+    let Some(found) = port.with_project(|project| {
+        clip_placement_for(project, clip_ulid)
+            .map(|(_, _, placement)| (placement.start_tick, placement.duration_ticks))
+    }) else {
+        return;
+    };
+    let Some((start_tick, duration_ticks)) = found else {
+        ui.set_clip_trim_preview_px(0.0);
+        return;
+    };
+    let ticks_per_pixel = roll_ticks_per_pixel(ui);
+    let (trimmed, _) = clip_trim_target_duration(
+        start_tick,
+        duration_ticks,
+        edge,
+        x - ui.get_clip_trim_origin_x(),
+        ticks_per_pixel,
+    );
+    ui.set_clip_trim_preview_px(clip_drag_preview_dx_px(0, trimmed, ticks_per_pixel));
+}
+
+/// 松手：至多一次原子提交（裁剪量 0 ⇒ 不提交、不消费）。
+fn commit_clip_trim(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32) {
+    if ui.get_clip_trim_ulid().as_str() != clip_ulid {
+        return;
+    }
+    let Some(edge) = clip_trim_edge(ui.get_clip_trim_edge().as_str()) else {
+        clear_clip_trim(ui);
+        return;
+    };
+    let origin = ui.get_clip_trim_origin_x();
+    clear_clip_trim(ui);
+    let Some(port) = port else {
+        return;
+    };
+    let Some(project) = port.try_project() else {
+        return;
+    };
+    let Some((_, _, placement)) = clip_placement_for(&project, clip_ulid) else {
+        return;
+    };
+    let ticks_per_pixel = roll_ticks_per_pixel(ui);
+    let (trimmed, _) = clip_trim_target_duration(
+        placement.start_tick,
+        placement.duration_ticks,
+        edge,
+        x - origin,
+        ticks_per_pixel,
+    );
+    let ops = clip_trim_ops_for(&project, clip_ulid, edge, trimmed);
+    if ops.is_empty() {
+        return;
+    }
+    if port.commit_ops(now_ms(), "trim clip", ops).is_err() {
+        let reason = "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）";
+        ui.set_module_status(reason.into());
+        ui.set_module_status_text("片段未裁剪".into());
+        ui.set_module_status_succeeded(false);
+        return;
+    }
+    refresh_undo_window(ui, port, true);
+}
+
+/// `Escape` / `PointerEventKind.cancel` 的裁剪收尾：丢弃草稿（⛔ 不提交）。
+pub fn cancel_clip_trim(ui: &MainWindow) -> bool {
+    if ui.get_clip_trim_ulid().is_empty() {
+        return false;
+    }
+    clear_clip_trim(ui);
+    true
+}
+
 /// 编曲剪辑拖动的**宿主侧接线**（四条回调，唯一实现）。
 ///
 /// 与 [`wire_roll_edit`] 同一取向：装配时没有活跃工程 ⇒ **不接**（否则一个"没有端口"
@@ -42456,6 +42792,51 @@ pub fn wire_clip_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                 return;
             };
             cancel_clip_drag(&ui);
+        }
+    });
+    // 片段左右缘裁剪把手：按下 / 移动 / 松手 / 取消。与拖动面互斥，草稿在
+    // `clip-trim-*` 上，宿主只在松手时提交一次。
+    ui.on_clip_trim_grab({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |clip_ulid: SharedString, edge: SharedString, x: f32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return false;
+            };
+            begin_clip_trim(&ui, Some(&port), clip_ulid.as_str(), edge.as_str(), x)
+        }
+    });
+    ui.on_clip_trim_move({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |clip_ulid: SharedString, x: f32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            preview_clip_trim(&ui, Some(&port), clip_ulid.as_str(), x);
+        }
+    });
+    ui.on_clip_trim_release({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |clip_ulid: SharedString, x: f32| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            commit_clip_trim(&ui, Some(&port), clip_ulid.as_str(), x);
+        }
+    });
+    ui.on_clip_trim_cancel({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            cancel_clip_trim(&ui);
         }
     });
     // ⭐ T-FIX-975：自动化泳道画在片段之上，落在片段上的按下先到泳道的 TouchArea。

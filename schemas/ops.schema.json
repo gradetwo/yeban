@@ -312,6 +312,16 @@
         },
         {
           "required": [
+            "SetClipPlacementSourceStart"
+          ],
+          "properties": {
+            "SetClipPlacementSourceStart": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetClipPlacementLoop"
           ],
           "properties": {

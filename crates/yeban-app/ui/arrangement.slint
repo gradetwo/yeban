@@ -132,6 +132,14 @@ export component ArrangementViewport inherits Rectangle {
     // 预览位移（逻辑像素，已吸附）。拖动面上的指针坐标系因此保持稳定（见 clip-…-body）。
     in-out property <string> clip-drag-ulid: "";
     in-out property <float> clip-drag-preview-dx: 0.0;
+    // ---- 片段左右缘裁剪（trim）：与拖动同一分工，草稿期只写预览，松手提交一次 ----
+    // clip-trim-ulid = 正在裁的摆放身份（空串 = 没有手势）；edge = "left" / "right"；
+    // preview-px = 宿主吸附后的裁剪量（正 = 向内裁，界面左缘右移、宽度同步缩短）。
+    in-out property <string> clip-trim-ulid: "";
+    in-out property <string> clip-trim-edge: "";
+    in-out property <float> clip-trim-origin-x: 0.0;
+    in-out property <float> clip-trim-preview-px: 0.0;
+    private property <bool> trim-dragging: false;
     /// ⭐ T-FIX-491：按下那一刻冻结的拖动组**是否多成员**（组 = 选区集包含这一按时
     /// 的全部成员，见 `host::snapshot_clip_drag_group`）。为 true ⇒ 组内**每一条**都读
     /// 同一份 `clip-drag-preview-dx` —— 与松手提交的口径一致（`commit_clip_drag`：
@@ -577,6 +585,12 @@ export component ArrangementViewport inherits Rectangle {
     callback clip-drag-move(string, length, length);
     callback clip-drag-release(string, length, length);
     callback clip-drag-cancel();
+    // 片段左右缘裁剪把手：`grab` 返回是否接管；指针 x 与按下时同一坐标系，
+    // 位移换算 / 吸附 / 提交全在宿主（`host::clip_trim_ops_for`）。
+    callback clip-trim-grab(string, string, length) -> bool;
+    callback clip-trim-move(string, length);
+    callback clip-trim-release(string, length);
+    callback clip-trim-cancel();
     // ⭐ T-FIX-975：自动化泳道画在片段之上（T-FIX-714 裁决），其 TouchArea 会先抢到
     // 落在片段上的按下。宿主按内容帧 x + 行空间 y 命中片段；命中则把这一手势转交给
     // 片段拖动，未命中仍走泳道自己的单击 / 框选（T-FIX-714/888 语义不变）。
@@ -2580,9 +2594,12 @@ export component ArrangementViewport inherits Rectangle {
                                 // T-FIX-491：整组拖动时**每条组员**都加同一份位移（组在按下
                                 // 那一刻冻结；松手按同一 delta 一次提交，预览因此与提交一致）。
                                 property <length> blk-raw-x: blk.start_px - root.scroll-x
-                                    + (root.drag-preview-in-group(blk.clip_ulid, blk_idx) ? root.clip-drag-preview-dx * 1px : 0px);
+                                    + (root.drag-preview-in-group(blk.clip_ulid, blk_idx) ? root.clip-drag-preview-dx * 1px : 0px)
+                                    + (root.clip-trim-ulid == blk.clip_ulid && root.clip-trim-edge == "left" ? root.clip-trim-preview-px * 1px : 0px);
+                                property <length> blk-draw-width: Math.max(2px, blk.width_px
+                                    - (root.clip-trim-ulid == blk.clip_ulid ? root.clip-trim-preview-px * 1px : 0px));
                                 property <length> blk-vis-x: Math.max(blk-raw-x, 0px);
-                                property <length> blk-vis-r: Math.min(blk-raw-x + blk.width_px, root.width);
+                                property <length> blk-vis-r: Math.min(blk-raw-x + blk-draw-width, root.width);
                                 if blk.track_id == trk.id && blk-vis-r > blk-vis-x : Rectangle {
                                     x: blk-vis-x;
                                     y: 4px;
@@ -2621,7 +2638,7 @@ export component ArrangementViewport inherits Rectangle {
                                         // 由本块的 clip 裁掉。⛔ 不得写成正偏移 + 缩短宽度——那会
                                         // 把名字与波形压缩进可见区右段（2026-11-23 实证修复）。
                                         x: blk-raw-x - blk-vis-x;
-                                        width: blk.width_px;
+                                        width: blk-draw-width;
                                         padding: 4px;
                                         spacing: 2px;
                                         alignment: space-between;
@@ -2902,6 +2919,88 @@ export component ArrangementViewport inherits Rectangle {
                                             // 落在剪辑并集区域内）。
                                             is-visible: clip-touch.has-hover && !root.clip-dragging;
                                             tip-offset-y: 26px;
+                                        }
+                                    }
+
+                                    // 片段左右缘裁剪把手（画在拖动面**之上**，优先接住边缘按下）。
+                                    // x 用内容层坐标（`blk-raw-x - blk-vis-x`），片段起点滚出
+                                    // 左界时把手随之被父级 clip 裁掉，⛔ 不伪装在视口边缘。
+                                    Rectangle {
+                                        x: blk-raw-x - blk-vis-x;
+                                        y: 0px;
+                                        width: 5px;
+                                        height: parent.height;
+                                        background: Tokens.gold-bright;
+                                        accessible-role: button;
+                                        accessible-id: "clip-" + blk.clip_ulid + "-trim-left";
+                                        accessible-label: @tr("片段左缘裁剪");
+                                        accessible-action-default => { root.clip-select(blk.clip_ulid); }
+                                        left-trim-touch := TouchArea {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            mouse-cursor: MouseCursor.pointer;
+                                            pointer-event(event) => {
+                                                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                    root.trim-dragging = root.clip-trim-grab(blk.clip_ulid, "left", self.mouse-x);
+                                                } else if event.kind == PointerEventKind.up {
+                                                    if root.trim-dragging {
+                                                        root.trim-dragging = false;
+                                                        root.clip-trim-release(blk.clip_ulid, self.mouse-x);
+                                                        root.clip-select(blk.clip_ulid);
+                                                    }
+                                                } else if event.kind == PointerEventKind.move {
+                                                    if root.trim-dragging {
+                                                        root.clip-trim-move(blk.clip_ulid, self.mouse-x);
+                                                    }
+                                                } else {
+                                                    root.trim-dragging = false;
+                                                    root.clip-trim-cancel();
+                                                }
+                                            }
+                                        }
+                                        TooltipBubble {
+                                            text: @tr("裁剪左缘");
+                                            is-visible: left-trim-touch.has-hover;
+                                            tip-offset-y: 22px;
+                                        }
+                                    }
+                                    Rectangle {
+                                        x: blk-raw-x + blk-draw-width - blk-vis-x - 5px;
+                                        y: 0px;
+                                        width: 5px;
+                                        height: parent.height;
+                                        background: Tokens.gold-bright;
+                                        accessible-role: button;
+                                        accessible-id: "clip-" + blk.clip_ulid + "-trim-right";
+                                        accessible-label: @tr("片段右缘裁剪");
+                                        accessible-action-default => { root.clip-select(blk.clip_ulid); }
+                                        right-trim-touch := TouchArea {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            mouse-cursor: MouseCursor.pointer;
+                                            pointer-event(event) => {
+                                                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                    root.trim-dragging = root.clip-trim-grab(blk.clip_ulid, "right", self.mouse-x);
+                                                } else if event.kind == PointerEventKind.up {
+                                                    if root.trim-dragging {
+                                                        root.trim-dragging = false;
+                                                        root.clip-trim-release(blk.clip_ulid, self.mouse-x);
+                                                        root.clip-select(blk.clip_ulid);
+                                                    }
+                                                } else if event.kind == PointerEventKind.move {
+                                                    if root.trim-dragging {
+                                                        root.clip-trim-move(blk.clip_ulid, self.mouse-x);
+                                                    }
+                                                } else {
+                                                    root.trim-dragging = false;
+                                                    root.clip-trim-cancel();
+                                                }
+                                            }
+                                        }
+                                        TooltipBubble {
+                                            text: @tr("裁剪右缘");
+                                            is-visible: right-trim-touch.has-hover;
+                                            tip-offset-y: 22px;
                                         }
                                     }
                                 }

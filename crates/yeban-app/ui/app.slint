@@ -704,6 +704,11 @@ export component MainWindow inherits Window {
     in-out property <int> clip-drag-preview-track-index: -1;
     in-out property <float> clip-drag-preview-track-y: 0.0;
     in-out property <string> clip-drag-ulid: "";
+    // 片段左右缘裁剪草稿（宿主写；活视图只读）。preview-px 正 = 向内裁。
+    in-out property <string> clip-trim-ulid: "";
+    in-out property <string> clip-trim-edge: "";
+    in-out property <float> clip-trim-origin-x: 0.0;
+    in-out property <float> clip-trim-preview-px: 0.0;
     in-out property <[string]> clip-labels: [];
     in-out property <[bool]> clip-mutes: [];
     in-out property <[length]> clip-positions: [];
@@ -1427,6 +1432,11 @@ export component MainWindow inherits Window {
     callback clip-drag-grab(string, length, length) -> bool;
     callback clip-drag-move(string, length, length);
     callback clip-drag-release(string, length, length);
+    // 片段左右缘裁剪把手（grab 返回是否接管；后续 move/release/cancel 同一坐标系）。
+    callback clip-trim-grab(string, string, length) -> bool;
+    callback clip-trim-move(string, length);
+    callback clip-trim-release(string, length);
+    callback clip-trim-cancel();
     // ⭐ T-FIX-975：自动化泳道命中片段的查询（内容帧 x + 行空间 y → 片段 ULID）。
     callback clip-ulid-at(length, length) -> string;
     callback clip-select(string);
@@ -2751,6 +2761,10 @@ export component MainWindow inherits Window {
                     selected-clip-ulids: root.selected-clip-ulids;
                     clip-drag-ulid: root.clip-drag-ulid;
                     clip-drag-preview-dx: root.clip-drag-preview-dx;
+                    clip-trim-ulid: root.clip-trim-ulid;
+                    clip-trim-edge: root.clip-trim-edge;
+                    clip-trim-origin-x: root.clip-trim-origin-x;
+                    clip-trim-preview-px: root.clip-trim-preview-px;
                     clip-drag-is-group: root.clip-drag-is-group;
                     clip-drag-preview-track-index: root.clip-drag-preview-track-index;
                     clip-drag-preview-track-y: root.clip-drag-preview-track-y;
@@ -2818,6 +2832,10 @@ export component MainWindow inherits Window {
                     clip-drag-move(clip-ulid, local-x, local-y) => { root.clip-drag-move(clip-ulid, local-x, local-y); }
                     clip-drag-release(clip-ulid, local-x, local-y) => { root.clip-drag-release(clip-ulid, local-x, local-y); }
                     clip-drag-cancel() => { root.clip-drag-cancel(); }
+                    clip-trim-grab(clip-ulid, edge, x) => { return root.clip-trim-grab(clip-ulid, edge, x); }
+                    clip-trim-move(clip-ulid, x) => { root.clip-trim-move(clip-ulid, x); }
+                    clip-trim-release(clip-ulid, x) => { root.clip-trim-release(clip-ulid, x); }
+                    clip-trim-cancel() => { root.clip-trim-cancel(); }
                     clip-ulid-at(x, y) => { return root.clip-ulid-at(x, y); }
                     // ⭐ T-FIX-232：轨道头手势（高度 / 重排）转发到根回调（宿主已接线）。
                     track-height-grab(idx, y) => { root.track-height-grab(idx, y); }

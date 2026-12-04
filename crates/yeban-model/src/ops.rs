@@ -761,6 +761,30 @@ pub enum Op {
         /// ±[`crate::music::PHASE_ALIGN_MAX_ABS_SAMPLES`] 内）。
         new_offset_samples: i32,
     },
+    /// 设置音频摆放的**素材内起点**（[`ClipPlacement::source_start_samples`]，单位：采样）。
+    ///
+    /// 左侧裁剪（trim）必须同时改 `start_tick`、`duration_ticks` 与素材内起点：只挪
+    /// 起点会让素材从原来的第 0 帧重新播放，听感上内容整体右移。本变体只写素材内
+    /// 起点，时间轴位置与长度分别由 [`Op::MoveClipPlacement`] /
+    /// [`Op::SetClipPlacementDuration`] 负责（三条 op 同批提交 ⇒ 一次撤销）。
+    ///
+    /// ⚠ **前置条件**：音轨与摆放必须存在；文档**当前**的 `source_start_samples`
+    /// 必须逐位等于 `old_source_start_samples`（`None` 与 `Some(0)` 不等价），否则
+    /// [`ModelError::OpStateMismatch`]（⛔ 不信调用方声明的旧值）；MIDI 片段没有这个
+    /// 字段，改它会被 [`ModelError::ClipContentKindMismatch`] 拒绝。
+    ///
+    /// ⚠ 本变体只写这一个字段：⛔ 不碰 `id` / `clip_id` / `start_tick` /
+    /// `duration_ticks` / `muted` / `loop_config` / `offset_samples` / 淡值。
+    SetClipPlacementSourceStart {
+        /// 目标音轨（摆放的容器）。
+        track_id: EntityId,
+        /// 目标摆放身份（即 `clips` 的键）。
+        placement_id: EntityId,
+        /// 修改前的素材内起点（采样；`None` 视作 0 的解出值）。
+        old_source_start_samples: Option<u64>,
+        /// 修改后的素材内起点（采样）。
+        new_source_start_samples: Option<u64>,
+    },
     /// **整体替换**一条摆放的循环配置（[`ClipPlacement::loop_config`]）。
     ///
     /// ⚠ **本变体补上了什么**（任务单 `#336`，直接来自 `#335` 的实测报告）：
@@ -1888,6 +1912,7 @@ impl Op {
             Self::MoveClipPlacementToTrack { .. } => "MoveClipPlacementToTrack",
             Self::SetClipPlacementMuted { .. } => "SetClipPlacementMuted",
             Self::SetClipPlacementOffset { .. } => "SetClipPlacementOffset",
+            Self::SetClipPlacementSourceStart { .. } => "SetClipPlacementSourceStart",
             Self::SetClipPlacementLoop { .. } => "SetClipPlacementLoop",
             Self::SetClipPlacementDuration { .. } => "SetClipPlacementDuration",
             Self::SetClipPlacementFade { .. } => "SetClipPlacementFade",
@@ -2415,6 +2440,34 @@ impl Op {
                 {
                     return Err(ModelError::ClipOffsetOutOfRange {
                         value: *new_offset_samples,
+                    });
+                }
+                Ok(())
+            }
+            Self::SetClipPlacementSourceStart {
+                track_id,
+                placement_id,
+                old_source_start_samples,
+                new_source_start_samples: _,
+            } => {
+                let track = doc.track(track_id)?;
+                let current = track
+                    .clips
+                    .get(placement_id)
+                    .ok_or(ModelError::ClipPlacementNotFound { id: *placement_id })?;
+                // `Option` 逐字段值比较（`None` 与 `Some(0)` 不等价）⇒ 陈旧载荷必被拒。
+                if current.source_start_samples != *old_source_start_samples {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                let entry =
+                    doc.clip_pool
+                        .get(&current.clip_id)
+                        .ok_or(ModelError::ClipNotFound {
+                            id: current.clip_id,
+                        })?;
+                if !matches!(entry.content, crate::project::ClipContent::Audio { .. }) {
+                    return Err(ModelError::ClipContentKindMismatch {
+                        id: current.clip_id,
                     });
                 }
                 Ok(())
@@ -3699,6 +3752,17 @@ impl Op {
                 old_offset_samples: *new_offset_samples,
                 new_offset_samples: *old_offset_samples,
             },
+            Self::SetClipPlacementSourceStart {
+                track_id,
+                placement_id,
+                old_source_start_samples,
+                new_source_start_samples,
+            } => Self::SetClipPlacementSourceStart {
+                track_id: *track_id,
+                placement_id: *placement_id,
+                old_source_start_samples: *new_source_start_samples,
+                new_source_start_samples: *old_source_start_samples,
+            },
             Self::SetClipPlacementLoop {
                 track_id,
                 placement_id,
@@ -4554,6 +4618,17 @@ impl Op {
                     } else {
                         Some(*new_offset_samples)
                     };
+                }
+                Ok(())
+            }
+            Self::SetClipPlacementSourceStart {
+                track_id,
+                placement_id,
+                new_source_start_samples,
+                ..
+            } => {
+                if let Some(placement) = doc.track_mut(track_id)?.clips.get_mut(placement_id) {
+                    placement.source_start_samples = *new_source_start_samples;
                 }
                 Ok(())
             }
@@ -5453,6 +5528,17 @@ mod tests {
                 pitch_shift_cents: 0.0,
             },
         };
+        // 专用音频摆放：`SetClipPlacementSourceStart` 的 showcase 需要在**全新夹具**
+        // 单步施加就能找到音频摆放（逐变体判据每步后立刻求逆，⛔ 依赖脚本前一步）。
+        // 用新片段身份 ⇒ `RemoveClip` 仍能删 `f.audio_clip`（它保持未被摆放）。
+        let trim_audio_clip = ClipPoolEntry {
+            id: fixture_id(509),
+            name: "Trim Kick".to_owned(),
+            content: ClipContent::Audio {
+                asset: crate::ids::AssetHash::of_bytes(b"trim-kick"),
+                gain_db: 0.0,
+            },
+        };
 
         // T-FIX-2003634：两段相邻的空 MIDI 摆放，专供 `MergeClipPlacements` 的
         // showcase 在**全新夹具**上单步应用/求逆（⛔ 不能靠脚本里先 AddClip 再 Merge：
@@ -5490,7 +5576,7 @@ mod tests {
             },
         );
 
-        let project = YebanProjectV1 {
+        let mut project = YebanProjectV1 {
             audio_config: ProjectAudioConfig::default(),
             id: fixture_id(999),
             title: "Ops Fixture".to_owned(),
@@ -5597,11 +5683,34 @@ mod tests {
             clip_pool: BTreeMap::from([
                 (f.clip, clip),
                 (f.audio_clip, audio_clip),
+                (fixture_id(509), trim_audio_clip),
                 (fixture_id(601), merge_left_clip),
                 (fixture_id(602), merge_right_clip),
             ]),
             ..YebanProjectV1::default()
         };
+        // 主总线不参与 `display_track_ids`，也不被 `RemoveTrack` showcase 盯上 ⇒
+        // 在这里放一条音频摆放不会移动任何既有轨的 index / `previous_track`。
+        project
+            .tracks
+            .get_mut(&f.master)
+            .expect("master 轨存在")
+            .clips
+            .insert(
+                fixture_id(508),
+                ClipPlacement {
+                    id: fixture_id(508),
+                    clip_id: fixture_id(509),
+                    start_tick: 1920,
+                    duration_ticks: 960,
+                    loop_config: LoopConfig::default(),
+                    muted: false,
+                    offset_samples: None,
+                    fade_in_ticks: None,
+                    fade_out_ticks: None,
+                    source_start_samples: None,
+                },
+            );
         project.validate().expect("夹具文档必须合法");
         project
     }
@@ -5623,7 +5732,7 @@ mod tests {
 
         let new_placement = ClipPlacement {
             id: fresh_placement,
-            clip_id: f.clip,
+            clip_id: f.audio_clip,
             start_tick: 1920,
             duration_ticks: 960,
             loop_config: LoopConfig::default(),
@@ -5836,6 +5945,14 @@ mod tests {
                 old_offset_samples: 0,
                 // 48 kHz 下 1 ms。
                 new_offset_samples: 48,
+            },
+            // 音频素材内起点（左裁剪）：夹具的 `source_start_samples` 是 `None`
+            // （素材第 0 帧）⇒ 旧值成立，新值给 1 ms。
+            Op::SetClipPlacementSourceStart {
+                track_id: f.master,
+                placement_id: fixture_id(508),
+                old_source_start_samples: None,
+                new_source_start_samples: Some(48),
             },
             Op::RemoveClipPlacement {
                 track_id: f.lead,
@@ -13252,6 +13369,7 @@ mod tests {
             ("SetClipPlacementLoop", &["tracks"]),
             ("SetClipPlacementMuted", &["tracks"]),
             ("SetClipPlacementOffset", &["tracks"]),
+            ("SetClipPlacementSourceStart", &["tracks"]),
             ("SetDeviceBypassed", &["tracks"]),
             ("SetDeviceName", &["tracks"]),
             ("SetPluginBinding", &["tracks"]),
@@ -13539,6 +13657,7 @@ mod tests {
             ("SetClipPlacementLoop", &["enabled", "end_tick"]),
             ("SetClipPlacementMuted", &["muted"]),
             ("SetClipPlacementOffset", &["offset_samples"]),
+            ("SetClipPlacementSourceStart", &["source_start_samples"]),
             ("SetDeviceBypassed", &["bypassed"]),
             ("SetDeviceName", &["name"]),
             ("SetPluginBinding", &["plugin"]),

@@ -1443,6 +1443,21 @@ impl ElementRegistry {
                 &format!("片段拖动面 {}", clip.label),
                 false,
             );
+            // 左右缘裁剪把手：拖动面的同级覆盖层（`arrangement.slint` 画在拖动面之上）。
+            registry.add(
+                &format!("clip-{}-trim-left", clip.placement_id),
+                ElementKind::Button,
+                "arrangement.slint",
+                &format!("片段左缘裁剪 {}", clip.label),
+                false,
+            );
+            registry.add(
+                &format!("clip-{}-trim-right", clip.placement_id),
+                ElementKind::Button,
+                "arrangement.slint",
+                &format!("片段右缘裁剪 {}", clip.label),
+                false,
+            );
             // ⭐ ISS-MX334N2G-6D50B5：音频片段的最小 fade 手柄（按片段逐个登记，
             // 静态同名 id 会在多片段活窗口里重复）。
             registry.add(
