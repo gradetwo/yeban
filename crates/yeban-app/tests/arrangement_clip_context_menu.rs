@@ -236,3 +236,80 @@ fn clip_rename_allows_clearing_the_name_like_the_model() {
         "空名必须按模型口径提交，而不是被界面静默丢弃"
     );
 }
+
+/// ISS-MX9HEO4X-000901：Windows 实机右键**片段头**无菜单。根因不是缺功能，
+/// 是菜单挂在原生 `PopupWindow` 上：Windows 另建顶层窗口，主窗口截图与 UIA
+/// 都看不到它。判据要求菜单项属于主窗口的控件树（`parent` 非空），而不是
+/// 独立顶层弹窗；旧实现此处 `parent == null`，红。
+#[test]
+fn clip_header_right_click_menu_is_in_main_window_tree() {
+    use yeban_ui_test_port::inspect::find_by_accessible_id;
+
+    let (window, _port, mut plane) = assemble();
+    let blocks = window.get_timeline_blocks();
+    let (index, clip_id) = (0..blocks.row_count())
+        .find_map(|i| {
+            let blk = blocks.row_data(i)?;
+            let id = blk.clip_ulid.to_string();
+            (!id.is_empty()).then_some((i, id))
+        })
+        .expect("演示工程必须至少有一个带身份的片段");
+    let old_label = blocks.row_data(index).expect("片段块").label.to_string();
+    let header_id = format!("clip-{clip_id}-header");
+    let bounds = node_bounds(&mut plane, 1, &header_id);
+    let x = bounds["width"].as_f64().expect("width") / 2.0;
+    let y = 6.0_f64.min(bounds["height"].as_f64().expect("height") / 2.0);
+    let down = plane.plane().try_line(&request_line(
+        2,
+        METHOD_DISPATCH_POINTER_DOWN,
+        Some(json!({ "elementId": header_id, "xOffset": x, "yOffset": y, "button": "right" })),
+    ));
+    assert!(!down.is_error(), "片段头右键必须落到真实窗口: {down:?}");
+    let up = plane.plane().try_line(&request_line(
+        3,
+        METHOD_DISPATCH_POINTER_UP,
+        Some(json!({ "button": "right" })),
+    ));
+    assert!(!up.is_error(), "右键松手必须成功: {up:?}");
+
+    let node = plane.plane().try_line(&request_line(
+        4,
+        METHOD_NODE,
+        Some(json!({ "elementId": "arrangement-clip-context-rename" })),
+    ));
+    assert!(
+        !node.is_error(),
+        "片段头右键后「重命名片段」必须可寻址: {node:?}"
+    );
+    let menu = &node.result.expect("有 result")["node"];
+    assert_eq!(
+        menu["visible"],
+        json!(true),
+        "菜单项必须在主窗口可见，而不是隐藏的顶层弹窗"
+    );
+    assert!(
+        !menu["parent"].is_null(),
+        "菜单项必须挂在主窗口控件树里（Windows UIA 才能枚举）；独立顶层弹窗的 parent 为空"
+    );
+
+    find_by_accessible_id(&window, "arrangement-clip-context-rename")
+        .expect("菜单项必须可寻址")
+        .invoke_accessible_default_action();
+    let input = find_by_accessible_id(&window, "arrangement-clip-rename-input")
+        .expect("片段头右键也必须到达内联重命名输入");
+    assert_eq!(
+        input.accessible_value().as_deref(),
+        Some(old_label.as_str()),
+        "内联输入必须预填当前片段名"
+    );
+    press_key(&mut plane, 6, "Escape");
+    assert!(
+        !tree_has(&mut plane, 8, "arrangement-clip-rename-input"),
+        "Esc 后内联输入必须关闭"
+    );
+    assert_eq!(
+        blocks.row_data(index).expect("片段块").label,
+        old_label,
+        "取消不得改名"
+    );
+}

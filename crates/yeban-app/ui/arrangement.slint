@@ -523,6 +523,11 @@ export component ArrangementViewport inherits Rectangle {
     property <string> rename-clip-draft: "";
     property <length> clip-context-menu-x: 0px;
     property <length> clip-context-menu-y: 0px;
+    // ISS-MX9HEO4X-000901：片段右键菜单**必须画在主窗口内**。Windows 上
+    // `PopupWindow` 会另建顶层窗口：截图里不可见、UIA 从主 HWND 也枚举不到，
+    // 于是「右键片段头无菜单」在实机成立（Linux 测试后端不建原生弹窗，漏了）。
+    // 改成根内覆盖层：同一棵控件树、同一张窗口画面，两边都可见可寻址。
+    property <bool> clip-context-open: false;
 
     function open-clip-context-menu(clip-ulid: string, clip-label: string, local-x: length, local-y: length) {
         // T-FIX-636：右键按下先选中该片段，菜单动作按选中身份定位目标。
@@ -536,7 +541,10 @@ export component ArrangementViewport inherits Rectangle {
         // 会把底部条目顶出画布 ⇒ 用户点了「淡出/移除」也看不见。夹紧须与弹窗
         // 实际高度同源（250×278）。
         root.clip-context-menu-y = Math.min(root.height - 278px, Math.max(0px, local-y));
-        clip-context-popup.show();
+        root.clip-context-open = true;
+    }
+    function close-clip-context-menu() {
+        root.clip-context-open = false;
     }
     function begin-clip-rename() {
         root.rename-clip-ulid = root.clip-context-clip-ulid;
@@ -555,7 +563,7 @@ export component ArrangementViewport inherits Rectangle {
         root.rename-clip-ulid = "";
     }
     function activate-clip-context-item() {
-        clip-context-popup.close();
+        root.close-clip-context-menu();
         root.begin-clip-rename();
     }
     // T-FIX-843：轨道 / 片段选中身份一变，重命名编辑态立即取消（不提交）。
@@ -4427,19 +4435,32 @@ export component ArrangementViewport inherits Rectangle {
             }
         }
 
-    // T-FIX-166：选中轨道头的右键上下文菜单。与卷帘右键菜单同范式 ——
-    // `PopupWindow` + `close-on-click-outside`，点外关闭；默认不显示、不占命中、
-    // 不进默认帧。条目只接**已存在**的操作（删轨 / 录音臂 / 建轨 / 效果槽）；
-    // 「重命名」走既有 `track-rename` 回调进入轨道头内联编辑，不另开通道。
-    // T-FIX-2004668（返工 T-FIX-451）：片段右键菜单（只给一个重命名项；默认不显示、不进默认帧）。
-    clip-context-popup := PopupWindow {
-        x: root.clip-context-menu-x;
-        y: root.clip-context-menu-y;
-        width: 250px;
-        height: 278px;
-        close-policy: close-on-click-outside;
+    // ISS-MX9HEO4X-000901：片段右键菜单改画在**主窗口画布内**，不再用
+    // `PopupWindow`。Windows 上后者另开顶层窗口，实机截图看不到、主窗口 UIA
+    // 也枚举不到 Menu/MenuItem ⇒「右键片段头无菜单、重命名入口不可达」。
+    // 覆盖层与片段菜单共用同一套坐标（根坐标），点外按下即关闭。
+    if root.clip-context-open : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: transparent;
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    root.close-clip-context-menu();
+                }
+            }
+        }
 
         Rectangle {
+            x: root.clip-context-menu-x;
+            y: root.clip-context-menu-y;
+            width: 250px;
+            height: 278px;
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
             border-width: 1px;
             border-color: Tokens.gold-deep;
@@ -4500,6 +4521,8 @@ export component ArrangementViewport inherits Rectangle {
         }
     }
 
+    // T-FIX-166：轨道头右键菜单仍用原生 `PopupWindow`（本次缺陷只命中片段菜单；
+    // 轨道头的 Windows 实机表现不在 ISS-MX9HEO4X-000901 的证据范围内）。
     track-context-popup := PopupWindow {
         x: root.track-context-menu-x;
         y: root.track-context-menu-y;
