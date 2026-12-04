@@ -153,6 +153,12 @@ export component ArrangementViewport inherits Rectangle {
     in-out property <string> clip-trim-edge: "";
     in-out property <float> clip-trim-origin-x: 0.0;
     in-out property <float> clip-trim-preview-px: 0.0;
+    // T-FIX-2005389：fade 把手拖动草稿（与裁剪同分工：草稿期只预览，松手提交一次）。
+    in-out property <string> clip-fade-drag-ulid: "";
+    in-out property <string> clip-fade-drag-edge: "";
+    in-out property <float> clip-fade-drag-origin-x: 0.0;
+    in-out property <float> clip-fade-drag-preview-ticks: 0.0;
+    private property <bool> fade-dragging: false;
     private property <bool> trim-dragging: false;
     /// ⭐ T-FIX-491：按下那一刻冻结的拖动组**是否多成员**（组 = 选区集包含这一按时
     /// 的全部成员，见 `host::snapshot_clip_drag_group`）。为 true ⇒ 组内**每一条**都读
@@ -635,6 +641,11 @@ export component ArrangementViewport inherits Rectangle {
     callback clip-trim-move(string, length);
     callback clip-trim-release(string, length);
     callback clip-trim-cancel();
+    // T-FIX-2005389：fade 把手拖动：grab 返回是否接管，位移换算 / 提交全在宿主。
+    callback clip-fade-drag-grab(string, string, length) -> bool;
+    callback clip-fade-drag-move(string, length);
+    callback clip-fade-drag-release(string, length);
+    callback clip-fade-drag-cancel();
     // ⭐ T-FIX-975：自动化泳道画在片段之上（T-FIX-714 裁决），其 TouchArea 会先抢到
     // 落在片段上的按下。宿主按内容帧 x + 行空间 y 命中片段；命中则把这一手势转交给
     // 片段拖动，未命中仍走泳道自己的单击 / 框选（T-FIX-714/888 语义不变）。
@@ -2809,25 +2820,10 @@ export component ArrangementViewport inherits Rectangle {
                                             height: Math.max(22px, parent.height - 26px);
                                             clip: true;
 
-                                            // ⭐ ISS-MX334N2G-6D50B5：最小 fade 手柄（仅音频片段）。
-                                            Rectangle {
-                                                x: 0; y: 0; width: 8px; height: parent.height;
-                                                background: Tokens.gold-bright;
-                                                accessible-role: button;
-                                                accessible-id: "clip-" + blk.clip_ulid + "-fade-in-handle";
-                                                accessible-label: @tr("淡入一步");
-                                                accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "in"); }
-                                                TouchArea { clicked => { root.clip-fade-step(blk.clip_ulid, "in"); } }
-                                            }
-                                            Rectangle {
-                                                x: parent.width - 8px; y: 0; width: 8px; height: parent.height;
-                                                background: Tokens.gold-bright;
-                                                accessible-role: button;
-                                                accessible-id: "clip-" + blk.clip_ulid + "-fade-out-handle";
-                                                accessible-label: @tr("淡出一步");
-                                                accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "out"); }
-                                                TouchArea { clicked => { root.clip-fade-step(blk.clip_ulid, "out"); } }
-                                            }
+                                            // ⭐ ISS-MX334N2G-6D50B5 / T-FIX-2005389：最小 fade 手柄视觉。
+                                            // 命中层移到片段拖动面之后（见下），⛔ 不再在这里接指针。
+                                            Rectangle { x: 0; y: 0; width: 8px; height: parent.height; background: Tokens.gold-bright; }
+                                            Rectangle { x: parent.width - 8px; y: 0; width: 8px; height: parent.height; background: Tokens.gold-bright; }
 
                                             // 0 dB Centerline（基准线，不是编造的包络；十版：
                                             // 色由 blk.guide-color 给——与峰值柱同出投影层
@@ -3094,6 +3090,95 @@ export component ArrangementViewport inherits Rectangle {
                                         }
                                     }
 
+                                    // ⭐ T-FIX-2005389：fade 把手命中层（画在拖动面**之上**）。
+                                    // 旧手柄在波形里、声明早于 `clip-touch` ⇒ 被整片 body 吞掉指针；
+                                    // 这里与裁剪把手同款后置于拖动面，Slint 只把手势发给最上层。
+                                    Rectangle {
+                                        x: blk-raw-x - blk-vis-x;
+                                        y: 26px;
+                                        width: 8px;
+                                        height: Math.max(22px, parent.height - 30px);
+                                        accessible-role: button;
+                                        accessible-id: "clip-" + blk.clip_ulid + "-fade-in-handle";
+                                        accessible-label: @tr("淡入一步");
+                                        accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "in"); }
+                                        fade-in-touch := TouchArea {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            mouse-cursor: MouseCursor.ew-resize;
+                                            property <bool> pressed: false;
+                                            property <bool> moved: false;
+                                            property <length> origin-x: 0px;
+                                            pointer-event(event) => {
+                                                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                    self.pressed = true;
+                                                    self.moved = false;
+                                                    self.origin-x = self.mouse-x;
+                                                    self.pressed = root.clip-fade-drag-grab(blk.clip_ulid, "in", self.mouse-x);
+                                                } else if event.kind == PointerEventKind.move && self.pressed {
+                                                    if Math.abs(self.mouse-x - self.origin-x) > 2px { self.moved = true; }
+                                                    if self.moved { root.clip-fade-drag-move(blk.clip_ulid, self.mouse-x); }
+                                                } else if event.kind == PointerEventKind.up {
+                                                    if self.pressed {
+                                                        if self.moved {
+                                                            root.clip-fade-drag-release(blk.clip_ulid, self.mouse-x);
+                                                        } else {
+                                                            root.clip-fade-step(blk.clip_ulid, "in");
+                                                        }
+                                                        self.pressed = false;
+                                                        self.moved = false;
+                                                    }
+                                                } else {
+                                                    if self.pressed { root.clip-fade-drag-cancel(); }
+                                                    self.pressed = false;
+                                                    self.moved = false;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Rectangle {
+                                        x: blk-raw-x + blk-draw-width - blk-vis-x - 8px;
+                                        y: 26px;
+                                        width: 8px;
+                                        height: Math.max(22px, parent.height - 30px);
+                                        accessible-role: button;
+                                        accessible-id: "clip-" + blk.clip_ulid + "-fade-out-handle";
+                                        accessible-label: @tr("淡出一步");
+                                        accessible-action-default => { root.clip-fade-step(blk.clip_ulid, "out"); }
+                                        fade-out-touch := TouchArea {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            mouse-cursor: MouseCursor.ew-resize;
+                                            property <bool> pressed: false;
+                                            property <bool> moved: false;
+                                            property <length> origin-x: 0px;
+                                            pointer-event(event) => {
+                                                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                                    self.pressed = true;
+                                                    self.moved = false;
+                                                    self.origin-x = self.mouse-x;
+                                                    self.pressed = root.clip-fade-drag-grab(blk.clip_ulid, "out", self.mouse-x);
+                                                } else if event.kind == PointerEventKind.move && self.pressed {
+                                                    if Math.abs(self.mouse-x - self.origin-x) > 2px { self.moved = true; }
+                                                    if self.moved { root.clip-fade-drag-move(blk.clip_ulid, self.mouse-x); }
+                                                } else if event.kind == PointerEventKind.up {
+                                                    if self.pressed {
+                                                        if self.moved {
+                                                            root.clip-fade-drag-release(blk.clip_ulid, self.mouse-x);
+                                                        } else {
+                                                            root.clip-fade-step(blk.clip_ulid, "out");
+                                                        }
+                                                        self.pressed = false;
+                                                        self.moved = false;
+                                                    }
+                                                } else {
+                                                    if self.pressed { root.clip-fade-drag-cancel(); }
+                                                    self.pressed = false;
+                                                    self.moved = false;
+                                                }
+                                            }
+                                        }
+                                    }
                                     // 片段左右缘裁剪把手（画在拖动面**之上**，优先接住边缘按下）。
                                     // x 用内容层坐标（`blk-raw-x - blk-vis-x`），片段起点滚出
                                     // 左界时把手随之被父级 clip 裁掉，⛔ 不伪装在视口边缘。

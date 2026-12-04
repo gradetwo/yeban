@@ -745,6 +745,11 @@ export component MainWindow inherits Window {
     in-out property <string> clip-trim-edge: "";
     in-out property <float> clip-trim-origin-x: 0.0;
     in-out property <float> clip-trim-preview-px: 0.0;
+    // T-FIX-2005389：fade 把手拖动草稿（宿主写；界面只读）。
+    in-out property <string> clip-fade-drag-ulid: "";
+    in-out property <string> clip-fade-drag-edge: "";
+    in-out property <float> clip-fade-drag-origin-x: 0.0;
+    in-out property <float> clip-fade-drag-preview-ticks: 0.0;
     in-out property <[string]> clip-labels: [];
     in-out property <[bool]> clip-mutes: [];
     in-out property <[length]> clip-positions: [];
@@ -1546,6 +1551,11 @@ export component MainWindow inherits Window {
     callback clip-rename(string, string);
     // ⭐ ISS-MX334N2G-6D50B5：淡入/淡出手柄直接上抛宿主。
     callback clip-fade-handle-step(string, string);
+    // T-FIX-2005389：fade 把手拖动（grab 返回是否接管；松手一次性提交 fade）。
+    callback clip-fade-drag-grab(string, string, length) -> bool;
+    callback clip-fade-drag-move(string, length);
+    callback clip-fade-drag-release(string, length);
+    callback clip-fade-drag-cancel();
     /// 框选收尾（line/blank-drag-selection）：矩形四边（**时间轴像素帧**的 x
     /// 与行区内容帧的 y，逻辑像素，未归一化）+ 是否加选（Shift）。
     /// 命中判定与选区写入全在宿主（`host::wire_clip_scope`）。
@@ -2935,6 +2945,10 @@ export component MainWindow inherits Window {
                     clip-trim-edge: root.clip-trim-edge;
                     clip-trim-origin-x: root.clip-trim-origin-x;
                     clip-trim-preview-px: root.clip-trim-preview-px;
+                    clip-fade-drag-ulid: root.clip-fade-drag-ulid;
+                    clip-fade-drag-edge: root.clip-fade-drag-edge;
+                    clip-fade-drag-origin-x: root.clip-fade-drag-origin-x;
+                    clip-fade-drag-preview-ticks: root.clip-fade-drag-preview-ticks;
                     clip-drag-is-group: root.clip-drag-is-group;
                     clip-drag-preview-track-index: root.clip-drag-preview-track-index;
                     clip-drag-preview-track-y: root.clip-drag-preview-track-y;
@@ -2999,6 +3013,10 @@ export component MainWindow inherits Window {
                     // ⭐ T-FIX-234：片段手势（拖动 / 双击 / 空白新建）与两个草稿属性。
                     clip-select(clip-ulid) => { root.clip-select(clip-ulid); }
                     clip-fade-step(ulid, side) => { root.clip-fade-handle-step(ulid, side); }
+                    clip-fade-drag-grab(ulid, edge, x) => { return root.clip-fade-drag-grab(ulid, edge, x); }
+                    clip-fade-drag-move(ulid, x) => { root.clip-fade-drag-move(ulid, x); }
+                    clip-fade-drag-release(ulid, x) => { root.clip-fade-drag-release(ulid, x); }
+                    clip-fade-drag-cancel() => { root.clip-fade-drag-cancel(); }
                     clip-create() => { root.clip-create(); }
                     clip-double-click(clip-ulid) => { root.clip-double-click(clip-ulid); }
                     clip-drag-grab(clip-ulid, local-x, local-y) => { return root.clip-drag-grab(clip-ulid, local-x, local-y); }

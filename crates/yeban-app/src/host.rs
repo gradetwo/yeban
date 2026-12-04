@@ -35547,9 +35547,11 @@ fn apply_action(
             let clip = cancel_clip_drag(ui);
             // 7b. 裁剪把手在手 ⇒ 丢弃草稿（⛔ 不提交）。
             let clip_trim = cancel_clip_trim(ui);
+            // 7c. T-FIX-2005389：fade 把手在手 ⇒ 丢弃草稿（⛔ 不提交）。
+            let clip_fade = cancel_clip_fade_drag(ui);
             // 8. 轨道重排手势在手 ⇒ 落 [`cancel_track_reorder`]（丢弃草稿、⛔ 不提交）。
             let reorder = cancel_track_reorder(ui);
-            height || mixer || note || velocity || clip || clip_trim || reorder
+            height || mixer || note || velocity || clip || clip_trim || clip_fade || reorder
         }
         // 双视图：`Tab` 是切换，`F5`/`F6`/`Alt+1`/`Alt+2` 是直达。写的是**界面属性**，
         // 与 `ui/switch_main_view` 走的是同一个属性（管理动作那边有回读判据）。
@@ -42121,6 +42123,7 @@ fn delete_selected_clip_placement(
     }
     cancel_clip_drag(ui);
     cancel_clip_trim(ui);
+    cancel_clip_fade_drag(ui);
     // 被删的身份已经不存在 ⇒ 选区集与主选中**一起**清空（只清主选中会把陈旧身份
     // 留在集里，下一次按键又去删不存在的东西；`apply_clip_selection` 是唯一写者）。
     apply_clip_selection(ui, &[], "");
@@ -43789,6 +43792,25 @@ fn clip_fade_step_ticks(
     let cap = placement.duration_ticks.saturating_sub(other);
     let clamped = requested.min(cap);
     Ok((clamped > 0).then_some(clamped))
+}
+
+/// T-FIX-2005389：把手拖动的位移 → 淡值（纯函数，判据可直接钉）。
+/// `delta_x` 是把手 TouchArea 内的像素位移；与裁剪同用 `roll_ticks_per_pixel` 换算。
+/// 返回 `None` = 淡值归零（清除），与 `clip_fade_ops_for_many` 的口径一致。
+pub fn clip_fade_ticks_for_drag(
+    project: &yeban_model::YebanProjectV1,
+    clip_ulid: &str,
+    side: ClipFadeSide,
+    delta_x: f32,
+    ticks_per_pixel: u64,
+) -> Option<u64> {
+    if !delta_x.is_finite() {
+        return None;
+    }
+    let delta_ticks = (f64::from(delta_x) * ticks_per_pixel as f64).round() as i64;
+    clip_fade_step_ticks(project, clip_ulid, side, delta_ticks)
+        .ok()
+        .flatten()
 }
 
 /// 检查器片段卡 fade 的宿主接线（T-FIX-2002201）：步进 / 清除都只走
@@ -45732,6 +45754,116 @@ pub fn cancel_clip_trim(ui: &MainWindow) -> bool {
         return false;
     }
     clear_clip_trim(ui);
+    true
+}
+
+/// T-FIX-2005389：fade 把手拖动草稿清零（松手提交 / Escape / 指针取消共用）。
+fn clear_clip_fade_drag(ui: &MainWindow) {
+    ui.set_clip_fade_drag_ulid("".into());
+    ui.set_clip_fade_drag_edge("".into());
+    ui.set_clip_fade_drag_origin_x(0.0);
+    ui.set_clip_fade_drag_preview_ticks(0.0);
+}
+
+fn fade_drag_side(edge: &str) -> Option<ClipFadeSide> {
+    match edge {
+        "in" => Some(ClipFadeSide::In),
+        "out" => Some(ClipFadeSide::Out),
+        _ => None,
+    }
+}
+
+/// 按下 fade 把手：片段必须在当前工程里；返回 `true` = 接管后续 move/up。
+fn begin_clip_fade_drag(
+    ui: &MainWindow,
+    port: Option<&Rc<UndoPort>>,
+    clip_ulid: &str,
+    edge: &str,
+    x: f32,
+) -> bool {
+    if !x.is_finite() || fade_drag_side(edge).is_none() {
+        return false;
+    }
+    let Some(port) = port else {
+        return false;
+    };
+    let Some(project) = port.try_project() else {
+        return false;
+    };
+    if clip_placement_for(&project, clip_ulid).is_none() {
+        return false;
+    }
+    clear_clip_fade_drag(ui);
+    ui.set_clip_fade_drag_ulid(clip_ulid.into());
+    ui.set_clip_fade_drag_edge(edge.into());
+    ui.set_clip_fade_drag_origin_x(x);
+    true
+}
+
+/// 拖动中的淡值草稿（⛔ 不碰工程、不碰撤销栈）。
+fn preview_clip_fade_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32) {
+    if ui.get_clip_fade_drag_ulid().as_str() != clip_ulid {
+        return;
+    }
+    let Some(side) = fade_drag_side(ui.get_clip_fade_drag_edge().as_str()) else {
+        return;
+    };
+    let Some(port) = port else {
+        return;
+    };
+    let origin = ui.get_clip_fade_drag_origin_x();
+    let tpp = roll_ticks_per_pixel(ui);
+    let ticks = port.with_project(|project| {
+        clip_fade_ticks_for_drag(project, clip_ulid, side, x - origin, tpp)
+    });
+    ui.set_clip_fade_drag_preview_ticks(ticks.flatten().unwrap_or(0) as f32);
+}
+
+/// 松手：至多一次原子提交（淡值未变 ⇒ `clip_fade_ops_for_many` 回空 ops，不提交）。
+fn commit_clip_fade_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &str, x: f32) {
+    if ui.get_clip_fade_drag_ulid().as_str() != clip_ulid {
+        return;
+    }
+    let Some(side) = fade_drag_side(ui.get_clip_fade_drag_edge().as_str()) else {
+        clear_clip_fade_drag(ui);
+        return;
+    };
+    let origin = ui.get_clip_fade_drag_origin_x();
+    clear_clip_fade_drag(ui);
+    let Some(port) = port else {
+        return;
+    };
+    let Some(project) = port.try_project() else {
+        return;
+    };
+    let ticks = clip_fade_ticks_for_drag(
+        &project,
+        clip_ulid,
+        side,
+        x - origin,
+        roll_ticks_per_pixel(ui),
+    );
+    let ops = match clip_fade_ops_for_many(&project, &[clip_ulid.to_string()], side, ticks) {
+        Ok(ops) => ops,
+        Err(reason) => {
+            eprintln!("[yeban-app] fade 把手拖动被拒绝：{reason}");
+            report_rejected(ui, "片段淡入淡出");
+            refresh_undo_window(ui, port, true);
+            return;
+        }
+    };
+    if !ops.is_empty() && port.commit_ops(now_ms(), "drag clip fade", ops).is_err() {
+        report_rejected(ui, "片段淡入淡出");
+    }
+    refresh_undo_window(ui, port, true);
+}
+
+/// `Escape` / 指针取消：丢弃 fade 草稿（⛔ 不提交）。
+pub fn cancel_clip_fade_drag(ui: &MainWindow) -> bool {
+    if ui.get_clip_fade_drag_ulid().is_empty() {
+        return false;
+    }
+    clear_clip_fade_drag(ui);
     true
 }
 
@@ -54157,6 +54289,46 @@ pub fn wire_clip_fade_handle(ui: &MainWindow, port: &Rc<UndoPort>) {
             refresh_undo_window(&ui, &port, true);
         }
     });
+    // T-FIX-2005389：fade 把手拖动四回调，与单击步进共用 `clip_fade_ops_for_many`。
+    ui.on_clip_fade_drag_grab({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |clip_ulid: SharedString, edge: SharedString, x: f32| {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            begin_clip_fade_drag(&ui, Some(&port), clip_ulid.as_str(), edge.as_str(), x)
+        }
+    });
+    ui.on_clip_fade_drag_move({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |clip_ulid: SharedString, x: f32| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            preview_clip_fade_drag(&ui, Some(&port), clip_ulid.as_str(), x);
+        }
+    });
+    ui.on_clip_fade_drag_release({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |clip_ulid: SharedString, x: f32| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            commit_clip_fade_drag(&ui, Some(&port), clip_ulid.as_str(), x);
+        }
+    });
+    ui.on_clip_fade_drag_cancel({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            cancel_clip_fade_drag(&ui);
+        }
+    });
 }
 
 /// 编辑面回调的总接线入口：逐项安装各编辑面的宿主回调。
@@ -61227,7 +61399,10 @@ mod endpoint_watch_owner_tests {
 /// 采样被交叉淡化"。
 #[cfg(test)]
 mod clip_edit_ops_tests {
-    use super::{ClipEditRefusal, ClipTrimEdge, clip_fade_ops_for, clip_trim_ops_at_tick};
+    use super::{
+        ClipEditRefusal, ClipFadeSide, ClipTrimEdge, clip_fade_ops_for, clip_fade_ticks_for_drag,
+        clip_trim_ops_at_tick,
+    };
     use crate::export_wav::WavExportOptions;
     use crate::render_core::render_project_f32_with_assets;
     use std::collections::BTreeMap;
@@ -61260,6 +61435,60 @@ mod clip_edit_ops_tests {
         let bytes = std::fs::read(&path).expect("读夹具 WAV");
         std::fs::remove_file(&path).expect("删夹具 WAV");
         bytes
+    }
+
+    /// T-FIX-2005389：fade-in/out 把手拖动 → 淡值写入工程 → 保存重开保持。
+    /// 判据里没有一处手工写 `Some`：淡值经 `clip_fade_ticks_for_drag` +
+    /// `clip_fade_ops_for_many`（与 GUI 同一条）构造，模型 `apply` 落盘。
+    #[test]
+    fn fade_handle_drag_writes_both_sides_and_survives_save_reopen() {
+        use yeban_model::container::{read_project_container, write_project_container};
+
+        let f = fixture();
+        let ulid = f.placement_a.to_canonical_string();
+        // 每像素 8 ticks（120 BPM / PPQ 960 ⇒ 1 拍 = 960 tick）。
+        let ticks_per_pixel = 8_u64;
+        let mut project = f.project.clone();
+
+        for (side, delta_px) in [(ClipFadeSide::In, 9.0_f32), (ClipFadeSide::Out, 6.0_f32)] {
+            let ticks = clip_fade_ticks_for_drag(&project, &ulid, side, delta_px, ticks_per_pixel)
+                .expect("拖动后的淡值必须 > 0");
+            let expected = (delta_px as i64 * ticks_per_pixel as i64) as u64;
+            assert_eq!(ticks, expected, "位移 → ticks 换算不漂移");
+            let ops = clip_fade_ops_for_many(&project, &[ulid.clone()], side, Some(ticks))
+                .expect("用户路径 op 必须能构造");
+            assert!(!ops.is_empty(), "fade 拖动必须真的产生一条 op");
+            for op in &ops {
+                op.apply(&mut project).expect("fade op 必须能施加");
+            }
+        }
+        project.validate().expect("拖动后的工程必须仍合法");
+
+        let placement = project
+            .tracks
+            .get(&f.audio_track)
+            .expect("音频轨")
+            .clips
+            .get(&f.placement_a)
+            .expect("片段 A");
+        assert_eq!(placement.fade_in_ticks, Some(72));
+        assert_eq!(placement.fade_out_ticks, Some(48));
+
+        // 保存 → 重开：两条淡值逐位保持。
+        let assets = std::collections::BTreeMap::from([(f.asset_hash, f.asset_bytes)]);
+        let archive = write_project_container(&project, &[], &assets).expect("工程必须能保存");
+        let reopened = read_project_container(&archive, &Default::default())
+            .expect("工程必须能重开")
+            .project;
+        let after = reopened
+            .tracks
+            .get(&f.audio_track)
+            .expect("重开后的音频轨")
+            .clips
+            .get(&f.placement_a)
+            .expect("重开后的片段 A");
+        assert_eq!(after.fade_in_ticks, Some(72), "淡入保存重开保持");
+        assert_eq!(after.fade_out_ticks, Some(48), "淡出保存重开保持");
     }
 
     /// 恒定值单声道素材（48 kHz，`frames` 帧）。
