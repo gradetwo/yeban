@@ -40626,20 +40626,26 @@ fn install_roll_note_drag(
 // 编曲剪辑平移（`clip-{ulid}-body` 拖动面）
 // ===========================================================================
 
-/// 剪辑拖动的**目标起点**（纯函数）：像素位移 ⇒ 吸附后的起点 tick。
+/// 剪辑拖动的**目标起点**（纯函数）：像素位移 ⇒ 按给定网格吸附后的起点 tick。
 ///
 /// 三条口径（每一条都是决定）：
 /// - **同一份缩放**：`delta_px × ticks_per_pixel`，`ticks_per_pixel` 就是投影用的那个
 ///   （[`roll_ticks_per_pixel`]，与 `bridge::tick_to_px` 同一个来源）⇒ 界面画在哪、宿主
 ///   算到哪是同一个网格；
-/// - **同一个吸附网格**：复用 [`ROLL_SNAP_GRID_TICKS`]（卷帘移动臂的网格常量），
-///   ⛔ 不为剪辑另立一个"剪辑专用"吸附值；
+/// - **调用方给定的网格**：`grid_ticks` 来自编排层吸附开关 / 网格精度
+///   （[`arr_snap_ticks_from_ui`]）；`0` = 关闭吸附 ⇒ [`bridge::snap_tick`] 原样返回，
+///   自由拖动。⛔ 不在这里再写第二张网格表；
 /// - **起点不早于 0**：`u64` 没有负数，向左拖过头就是 `0`（夹紧而不是回绕）。
 ///
 /// 非有限的 `delta_px` ⇒ 原样返回 `start_tick`（调用方拿到的就是一个"没动"的答案，
 /// ⛔ 不把 NaN 静默当成"往左无穷远"）。
 #[must_use]
-pub fn clip_drag_target_tick(start_tick: u64, delta_px: f32, ticks_per_pixel: u64) -> u64 {
+pub fn clip_drag_target_tick_with_grid(
+    start_tick: u64,
+    delta_px: f32,
+    ticks_per_pixel: u64,
+    grid_ticks: u64,
+) -> u64 {
     let ticks_per_pixel = ticks_per_pixel.max(1);
     if !delta_px.is_finite() {
         return start_tick;
@@ -40651,7 +40657,24 @@ pub fn clip_drag_target_tick(start_tick: u64, delta_px: f32, ticks_per_pixel: u6
     let target = (i128::from(start_tick) + i128::from(delta_ticks)).max(0);
     // 只有"`start_tick` 已接近 `u64::MAX` 且向右拖"才会溢出（真实工程到不了）⇒ 饱和。
     let target = u64::try_from(target).unwrap_or(u64::MAX);
-    crate::bridge::snap_tick(target, ROLL_SNAP_GRID_TICKS)
+    crate::bridge::snap_tick(target, grid_ticks)
+}
+
+/// 旧入口（固定 1/16 网格）保留给既有判据 / 非 UI 调用方；生产剪辑拖动改走
+/// [`clip_drag_target_tick_with_grid`] + [`arr_snap_ticks_from_ui`]。
+#[must_use]
+pub fn clip_drag_target_tick(start_tick: u64, delta_px: f32, ticks_per_pixel: u64) -> u64 {
+    clip_drag_target_tick_with_grid(start_tick, delta_px, ticks_per_pixel, ROLL_SNAP_GRID_TICKS)
+}
+
+/// 编排层当前吸附网格（唯一读点）：关闭吸附 ⇒ `0`（自由拖动）；
+/// 开启 ⇒ 用与卷帘同一张音符值表按 `arr-grid-note` 换算，⛔ 不另立精度表。
+#[must_use]
+pub fn arr_snap_ticks_from_ui(ui: &MainWindow) -> u64 {
+    roll_snap_ticks_for(
+        roll_grid_ticks_for(ui.get_arr_grid_note(), None),
+        ui.get_arr_snap_enabled(),
+    )
 }
 
 /// 剪辑拖动的**预览位移**（纯函数）：吸附后的起点差换算回逻辑像素（界面直接乘 `1px`）。
@@ -44095,8 +44118,12 @@ fn preview_clip_drag(
         return;
     };
     let ticks_per_pixel = roll_ticks_per_pixel(ui);
-    let target =
-        clip_drag_target_tick(start_tick, x - ui.get_clip_drag_origin_x(), ticks_per_pixel);
+    let target = clip_drag_target_tick_with_grid(
+        start_tick,
+        x - ui.get_clip_drag_origin_x(),
+        ticks_per_pixel,
+        arr_snap_ticks_from_ui(ui),
+    );
     ui.set_clip_drag_preview_dx(clip_drag_preview_dx_px(start_tick, target, ticks_per_pixel));
     let origin_row = track_row_index(ui, track_id);
     let target_row = clip_drag_target_row(ui, y);
@@ -44977,7 +45004,12 @@ fn commit_clip_drag(ui: &MainWindow, port: Option<&Rc<UndoPort>>, clip_ulid: &st
     };
     let old_start_tick = placement.start_tick;
     let ticks_per_pixel = roll_ticks_per_pixel(ui);
-    let new_start_tick = clip_drag_target_tick(old_start_tick, x - origin, ticks_per_pixel);
+    let new_start_tick = clip_drag_target_tick_with_grid(
+        old_start_tick,
+        x - origin,
+        ticks_per_pixel,
+        arr_snap_ticks_from_ui(ui),
+    );
     // 纵向：指针 y 命中的行 − 按下那条所在的行 = 整组共用的行位移
     // （行几何读不到 ⇒ 0，退化成纯横向拖动，与旧行为一致）。
     let row_delta: i64 = match (track_row_index(ui, track_id), clip_drag_target_row(ui, y)) {

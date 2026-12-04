@@ -1124,6 +1124,10 @@ export component MainWindow inherits Window {
     // T-FIX-2003530：吸附开关 + 三级网格读数（宿主唯一写者）。
     in-out property <bool> roll-snap-enabled: true;
     in-out property <int> roll-grid-step-ticks: 240;
+    // T-FIX-2005447：编排层吸附开关 / 网格精度（0..6 = 1/1..1/64，与卷帘共用
+    // 同一张音符值表；缺省 1/16 = 240 tick）。宿主从这两格算剪辑拖动的吸附网格。
+    in-out property <bool> arr-snap-enabled: true;
+    in-out property <int> arr-grid-note: 4;
     in-out property <int> roll-grid-first-tick: 0;
     in-out property <int> roll-grid-bar-ticks: 3840;
     in-out property <int> roll-grid-beat-ticks: 960;
@@ -2817,6 +2821,9 @@ export component MainWindow inherits Window {
                     horizontal-stretch: 1;
                     headers-width <=> root.track-headers-width;
                     show-chord-track <=> root.show-chord-track;
+                    // T-FIX-2005447：编排层吸附设置双向绑定（纯视图态，宿主只读）。
+                    arr-snap-enabled <=> root.arr-snap-enabled;
+                    arr-grid-note <=> root.arr-grid-note;
                     tracks: root.tracks;
                     track-volumes: root.track-volumes;
                     timeline-blocks: root.timeline-blocks;

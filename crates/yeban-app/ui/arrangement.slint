@@ -103,6 +103,15 @@ export component ArrangementViewport inherits Rectangle {
     in-out property <bool> grid-show-beat-ticks: true;
     in-out property <bool> grid-show-lane-beats: true;
     in-out property <int> grid-subdiv-per-beat: 4;
+    // T-FIX-2005447：编排层吸附开关与网格精度（0..6 = 1/1..1/64，缺省 4 = 1/16）。
+    // 与卷帘共用同一张音符值表；宿主 arr_snap_ticks_from_ui 是唯一换算读点，
+    // 关闭吸附时网格值为 0 ⇒ 剪辑完全自由拖动。
+    in-out property <bool> arr-snap-enabled: true;
+    in-out property <int> arr-grid-note: 4;
+    /// 网格精度档位循环（1/1 → 1/64 → 1/1），只能改这一格视图态。
+    public function cycle-arr-grid-note() {
+        root.arr-grid-note = (root.arr-grid-note + 1) % 7;
+    }
     in-out property <length> cycle-start-px: 0px;
     in-out property <length> cycle-end-px: 0px;
     in-out property <bool> show-chord-track: false; // 默认收缩折叠和弦轨，给予主工作区更充裕的高度空间
@@ -693,6 +702,58 @@ export component ArrangementViewport inherits Rectangle {
                                     is-visible: arr-menu-touch.has-hover;
                                     tip-offset-y: 22px;
                                 }
+                            }
+                            // T-FIX-2005447：编排层吸附开关 + 网格精度。两枚都只读
+                            // / 只写本层的 arr-snap-enabled / arr-grid-note 视图态；
+                            // 剪辑拖动在宿主按这两格换算网格，关闭吸附时自由拖动。
+                            Rectangle {
+                                width: 30px;
+                                height: 18px;
+                                border-radius: 3px;
+                                background: root.arr-snap-enabled ? Theme.accent.with-alpha(0.28) : (arr-snap-touch.has-hover ? Tokens.bg-panel-alt : transparent);
+                                accessible-role: button;
+                                accessible-id: "arrangement-snap-toggle";
+                                accessible-label: @tr("编排层吸附开关");
+                                accessible-checkable: true;
+                                accessible-checked: root.arr-snap-enabled;
+                                accessible-action-default => { root.arr-snap-enabled = !root.arr-snap-enabled; }
+                                Text {
+                                    text: @tr("吸附");
+                                    font-family: Tokens.font-ui;
+                                    font-size: 8.5px;
+                                    color: root.arr-snap-enabled ? Theme.accent : Tokens.skin-text-dim;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                arr-snap-touch := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.arr-snap-enabled = !root.arr-snap-enabled; }
+                                }
+                                TooltipBubble { text: @tr("编排层吸附： 开时剪辑按所选网格拖动，关时自由拖动"); is-visible: arr-snap-touch.has-hover; }
+                            }
+                            Rectangle {
+                                width: 30px;
+                                height: 18px;
+                                border-radius: 3px;
+                                background: arr-grid-touch.has-hover ? Tokens.bg-panel-alt : transparent;
+                                accessible-role: button;
+                                accessible-id: "arrangement-grid-note-button";
+                                accessible-label: @tr("编排层网格精度");
+                                accessible-value: root.arr-grid-note == 0 ? "1/1" : root.arr-grid-note == 1 ? "1/2" : root.arr-grid-note == 2 ? "1/4" : root.arr-grid-note == 3 ? "1/8" : root.arr-grid-note == 4 ? "1/16" : root.arr-grid-note == 5 ? "1/32" : "1/64";
+                                accessible-action-default => { root.cycle-arr-grid-note(); }
+                                Text {
+                                    text: root.arr-grid-note == 0 ? "1/1" : root.arr-grid-note == 1 ? "1/2" : root.arr-grid-note == 2 ? "1/4" : root.arr-grid-note == 3 ? "1/8" : root.arr-grid-note == 4 ? "1/16" : root.arr-grid-note == 5 ? "1/32" : "1/64";
+                                    font-family: Tokens.font-ui;
+                                    font-size: 8.5px;
+                                    color: Theme.accent;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                arr-grid-touch := TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.cycle-arr-grid-note(); }
+                                }
+                                TooltipBubble { text: @tr("编排层网格精度： 点击循环 1/1 ... 1/64（与卷帘同一张音符值表）"); is-visible: arr-grid-touch.has-hover; }
                             }
                             HorizontalLayout {
                                 spacing: 4px;
