@@ -3,15 +3,15 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `84e1ee01ca2ee404`
-- 外部依赖包数: **739**（不含 31 个 workspace 成员）
+- `Cargo.lock` SHA-256（前 16 位）: `6b099c75b4036d82`
+- 外部依赖包数: **741**（不含 31 个 workspace 成员）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
 ## 许可族分布
 
 | SPDX 表达式 | 包数 |
 | :--- | ---: |
-| `MIT OR Apache-2.0` | 348 |
+| `MIT OR Apache-2.0` | 350 |
 | `MIT` | 152 |
 | `Apache-2.0 OR MIT` | 56 |
 | `Unicode-3.0` | 27 |
@@ -545,6 +545,8 @@
 | `scopeguard` | `1.2.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `sctk-adwaita` | `0.10.1` | `MIT` | 传递 | — |
 | `secret-service` | `5.2.0` | `MIT OR Apache-2.0` | 传递 | — |
+| `security-framework` | `3.7.0` | `MIT OR Apache-2.0` | 传递 | — |
+| `security-framework-sys` | `2.17.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `semver` | `1.0.28` | `MIT OR Apache-2.0` | 传递 | — |
 | `serde` | `1.0.229` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-mcp`, `yeban-model`, `yeban-otcp`, `yeban-ui-mcp`, `yeban-ui-test-port` |
 | `serde_core` | `1.0.229` | `MIT OR Apache-2.0` | 传递 | — |
