@@ -993,6 +993,9 @@ pub const LOGIC_NOTE_ORIGIN_TICKS: u64 = 38_400;
 /// 挑摆放**，判据挑的是"载荷首 4 字节 == [`LOGIC_ARRANGE_MIDI_MARKER`]"的那一条。
 pub const LOGIC_ARRANGE_CLUSTER: u32 = 0x0004_0000;
 
+/// 每槽一条 `karT` Track 对象所在的**对象号**（实测 `0x0008_0000`，自动化根文件夹）。
+pub const LOGIC_ARRANGE_TRACK_CLUSTER: u32 = 0x0008_0000;
+
 /// 一条摆放事件的字节数（实测 **80**；事件之间没有别的分隔）。
 pub const LOGIC_ARRANGE_EVENT_LEN: usize = 80;
 
@@ -1205,7 +1208,7 @@ pub const LOGIC_OPEN_SCOPE_CAVEAT_OWNER_DONOR_3T: &str = concat!(
     "我们仍未复现（本写入器恒写 `0x90`）—— ⭐ 既然三条轨的音色都能正常出来 ⇒ 它**不是**音色路由的",
     "必要条件，本条因此从「阻塞音色」**降级**为**结构差异、语义未反推**（见 `NOTE_EVENT_SHAPE_CAVEAT`）。",
     "Scope **没有**放宽：只覆盖本机 Logic Pro 12.2 与这份供体的字节；不覆盖其它 Logic 版本/机器，",
-    "也不声称 4 轨以上（容量仍是 3 条 MIDI 轨，第 4 条仍 `未映射:`）。"
+    "第 4 条起改用同形克隆槽（见 `LOGIC_DYNAMIC_SLOT_CAVEAT`），但克隆槽的 Logic 打开行为未实测。"
 );
 
 /// 每一次导出都会登记的那条"轨道对象未写入"警告。
@@ -1323,6 +1326,21 @@ pub const LOGIC_ACTIVATION_UNMAPPED: &str = concat!(
     "（原有行载荷 u16@+0x02 21 → 20、名次 0 → 1、master 1 → 2、新行 u32@+0x28 = 0x0c100000 而旧行 0x4c100020、",
     "每行带 16 字节 time-UUID），GenM 的轨道状态 JSON 也从 160 字节长到 503（+343）——",
     "这些字段的用途未证实，因此本模块不发明第 3 条轨道的编排行 / region 三元组 / 状态 JSON"
+);
+
+/// 第 4 条起轨道用“同形克隆”槽（region 三元组 + 编排轨行 + 每槽 Track 对象 + 通道对象）的登记。
+///
+/// 3 轨供体只实测到 3 条已绘制轨道；第 4 条起没有 4 轨供体可量。本模块按 3 轨供体的
+/// `control track` 结构逐字节同形复制，保证**每条 MIDI 轨都有 region、编排行和摆放**，但
+/// 克隆出来的 time-UUID、`AuCU` 通道条、`GenM` 轨道状态与 Logic 的实际打开行为**未经实测**。
+/// 因此每次导出都登记本条目：映射了几条、哪几条用了克隆槽；Logic 若不显示，按本条目回查。
+pub const LOGIC_DYNAMIC_SLOT_CAVEAT: &str = concat!(
+    "非等价: 第 4 条起的 MIDI 轨使用**同形克隆槽**：复制 3 轨供体 `control track` 的 region 三元组",
+    "（`qeSM` + `qSvE`）、每槽 `Trak` 对象（对象号 `0x0008_0000`）、编排轨行（对象号 `0x0004_0000`）与",
+    "通道对象（`Envi`），并把摆放事件追加到编排 `qSvE`（对象号 `0x0004_0000`）。槽号按",
+    "`max(region cluster) + 0x40000`、链接 id 按 `max(link) + 4` 递增，因此不会覆盖前三条轨。",
+    "克隆出来的 time-UUID、`AuCU` 通道条状态、`GenM` 轨道状态与 Logic 的实际打开行为**没有 4 轨供体可实测**",
+    " ⇒ 本条目逐次登记哪几条轨道走了克隆槽；若 Logic 不显示，按本条目回查，不得当作已验证"
 );
 
 /// region（`qeSM`）载荷里**除名字字段以外**的实测差异（`非等价:`）。
@@ -3232,7 +3250,8 @@ fn donor_splice(project: &YebanProjectV1) -> Option<DonorSplice> {
 /// [`donor_splice`] 的实现：形状核对 + 逐 region 打补丁，供体由 `template` 给出。
 ///
 /// `template.regions` 有几条，就最多映射几条 MIDI 轨（**实测的容量**：MIT 那份 1 条、
-/// 负责人的 2 轨那份 2 条）。多出来的轨道由调用方逐条登记（`未映射:`）。
+/// 负责人的 2 轨那份 2 条、3 轨那份 3 条）。3 轨那份的超容量轨道由
+/// [`extend_owner_donor_3t_slots`] 同形克隆槽；克隆失败才退回逐条 `未映射:` 登记。
 fn donor_splice_with(
     project: &YebanProjectV1,
     template: &'static DonorTemplate,
@@ -3320,6 +3339,32 @@ fn donor_splice_with(
         ));
     }
 
+    // 3 轨供体的实测容量之外：同形克隆 region 三元组 + 编排轨行 + 每槽 Track 对象 + 通道对象，
+    // 让第 4 条起的 MIDI 轨也有槽。克隆字段未经 Logic 实测，由 [`LOGIC_DYNAMIC_SLOT_CAVEAT`] 登记。
+    let mut records: Vec<Vec<u8>> = parsed.iter().map(|record| record.full.to_vec()).collect();
+    let desired_midi = project
+        .tracks
+        .values()
+        .filter(|track| {
+            track.kind == TrackKind::Midi
+                && track.clips.values().any(|placement| {
+                    project
+                        .clip_pool
+                        .get(&placement.clip_id)
+                        .is_some_and(|entry| matches!(entry.content, ClipContent::Midi { .. }))
+                })
+        })
+        .count();
+    let extra_slots = desired_midi.saturating_sub(slots.len());
+    if extra_slots > 0
+        && template.capacity >= LOGIC_OWNER_DONOR_3T_TRACK_CAPACITY
+        && !extend_owner_donor_3t_slots(&mut records, &mut slots, extra_slots)
+    {
+        // 克隆失败时退回原容量，由调用方逐条登记未映射（不静默丢轨）。
+        slots.truncate(template.regions.len());
+        records = parsed.iter().map(|record| record.full.to_vec()).collect();
+    }
+
     // 要映射的轨道：按 `BTreeMap` 键序取 MIDI 轨，每条取它的**第一个** MIDI 摆放，最多
     // `slots.len()` 条（= 供体的实测容量）。集合一律按键序迭代（红线 4：不得出现 `HashMap`）。
     let mut mapped: Vec<(&TrackV3, &ClipPlacement, &yeban_model::ClipPoolEntry)> = Vec::new();
@@ -3382,8 +3427,6 @@ fn donor_splice_with(
         }
         payloads.push((name, lines, clamped));
     }
-
-    let mut records: Vec<Vec<u8>> = parsed.iter().map(|record| record.full.to_vec()).collect();
 
     // (1) 拍号：无变化时只改头 `+0x0b`/`+0x0c`（载荷长度不变，供体字节逐字节保留）；
     //     有变化时按 `80 + 48*changes + 16` 重建载荷，供体的 80 字节头原样作为头。
@@ -3504,6 +3547,231 @@ fn donor_splice_with(
         clamped,
         name_truncated,
     })
+}
+
+/// 供体记录头里的 `u32` 字段：对象号（cluster）。
+fn owned_record_cluster(record: &[u8]) -> u32 {
+    u32::from_le_bytes([
+        record[LOGIC_RECORD_CLUSTER_OFFSET],
+        record[LOGIC_RECORD_CLUSTER_OFFSET + 1],
+        record[LOGIC_RECORD_CLUSTER_OFFSET + 2],
+        record[LOGIC_RECORD_CLUSTER_OFFSET + 3],
+    ])
+}
+
+/// 供体记录载荷里的 `u32` 小端字段；越界返回 `None`。
+fn owned_payload_u32(record: &[u8], payload_offset: usize) -> Option<u32> {
+    let bytes = record
+        .get(LOGIC_RECORD_HEADER + payload_offset..LOGIC_RECORD_HEADER + payload_offset + 4)?;
+    Some(u32::from_le_bytes(bytes.try_into().expect("四字节切片")))
+}
+
+/// 把 3 轨供体**没有实测配方**的第 4 条起轨道按“同形克隆”补出来。
+///
+/// 每条额外轨道复制一条 `control track` 的 region 三元组（`qeSM` + `qSvE`），再复制：
+/// `Trak`（对象号 `0x0008_0000`，每槽 Track 对象）、`Trak`（对象号 `0x0004_0000`，编排轨行）、
+/// `Envi`（通道对象），并往编排 `qSvE`（对象号 `0x0004_0000`）里追加一条摆放事件。
+/// 槽号按 `max(region cluster) + 0x40000` 递增，链接 id 按 `max(link) + 4` 递增，通道对象
+/// 用链接 id `<< 16` 命名。克隆出来的字段（UUID/通道条状态/GenM 轨道状态）**未经 Logic 实测**，
+/// 由 [`LOGIC_DYNAMIC_SLOT_CAVEAT`] 在每次导出里响亮登记。
+fn extend_owner_donor_3t_slots(
+    records: &mut Vec<Vec<u8>>,
+    slots: &mut Vec<(usize, usize, usize, usize, bool)>,
+    extra: usize,
+) -> bool {
+    if extra == 0 {
+        return true;
+    }
+    let Some(&(last_region_index, last_note_index, last_rest_start, _last_first, true)) =
+        slots.last()
+    else {
+        return false;
+    };
+    let Some(last_link) = owned_payload_u32(
+        &records[last_region_index],
+        last_rest_start + LOGIC_REGION_LINK_ID_FROM_REST,
+    ) else {
+        return false;
+    };
+
+    let mut max_cluster = 0u32;
+    let mut max_link = 0u32;
+    for record in records.iter() {
+        if record.get(..4) != Some(LOGIC_REGION_TAG.as_slice()) {
+            continue;
+        }
+        max_cluster = max_cluster.max(owned_record_cluster(record));
+        let payload = &record[LOGIC_RECORD_HEADER..];
+        let Some(name_len) = payload
+            .get(LOGIC_REGION_NAME_PAYLOAD_OFFSET..LOGIC_REGION_NAME_PAYLOAD_OFFSET + 2)
+            .and_then(|bytes| <[u8; 2]>::try_from(bytes).ok())
+            .map(|bytes| usize::from(u16::from_le_bytes(bytes)))
+        else {
+            return false;
+        };
+        let rest = region_rest_start(name_len);
+        if let Some(link) = owned_payload_u32(record, rest + LOGIC_REGION_LINK_ID_FROM_REST) {
+            max_link = max_link.max(link);
+        }
+    }
+
+    let Some(master_index) = records.iter().position(|record| {
+        record.get(..4) == Some(b"karT".as_slice())
+            && owned_record_cluster(record) == LOGIC_ARRANGE_CLUSTER
+            && record.len() == LOGIC_RECORD_HEADER + 58
+            && record.get(LOGIC_RECORD_HEADER) == Some(&3)
+    }) else {
+        return false;
+    };
+    let master_ordinal = usize::from(records[master_index][0x12]);
+    let Some(last_row_index) = records.iter().rposition(|record| {
+        record.get(..4) == Some(b"karT".as_slice())
+            && owned_record_cluster(record) == LOGIC_ARRANGE_CLUSTER
+            && record.len() == LOGIC_RECORD_HEADER + 58
+            && record.get(LOGIC_RECORD_HEADER) == Some(&1)
+    }) else {
+        return false;
+    };
+    let Some(track_object_index) = records.iter().rposition(|record| {
+        record.get(..4) == Some(b"karT".as_slice())
+            && owned_record_cluster(record) == LOGIC_ARRANGE_TRACK_CLUSTER
+            && record.len() == LOGIC_RECORD_HEADER + 58
+            && owned_payload_u32(record, 0x08) == Some(last_link)
+    }) else {
+        return false;
+    };
+    let Some(envi_index) = records
+        .iter()
+        .rposition(|record| record.get(..4) == Some(LOGIC_IVNE_TAG.as_slice()))
+    else {
+        return false;
+    };
+    let Some(events_index) = records.iter().position(|record| {
+        record.get(..4) == Some(LOGIC_SEQUENCE_TAG.as_slice())
+            && owned_record_cluster(record) == LOGIC_ARRANGE_CLUSTER
+            && owned_payload_u32(record, 0) == Some(LOGIC_ARRANGE_MIDI_MARKER)
+    }) else {
+        return false;
+    };
+    let base_events = records[events_index][LOGIC_RECORD_HEADER..].to_vec();
+    let old_event_count = base_events.len().saturating_sub(16) / LOGIC_ARRANGE_EVENT_LEN;
+    if old_event_count == 0 {
+        return false;
+    }
+    let tail = base_events[old_event_count * LOGIC_ARRANGE_EVENT_LEN..].to_vec();
+    let base_event = base_events[(old_event_count - 1) * LOGIC_ARRANGE_EVENT_LEN
+        ..old_event_count * LOGIC_ARRANGE_EVENT_LEN]
+        .to_vec();
+    let base_region = records[last_region_index].clone();
+    let base_note = records[last_note_index].clone();
+    let base_row = records[last_row_index].clone();
+    let base_track_object = records[track_object_index].clone();
+    let base_envi = records[envi_index].clone();
+    let track_object_ordinal = usize::from(records[track_object_index][0x12]);
+    let mut new_rows = Vec::with_capacity(extra);
+    let mut new_events = Vec::with_capacity(base_events.len() + extra * LOGIC_ARRANGE_EVENT_LEN);
+    new_events.extend_from_slice(&base_events[..old_event_count * LOGIC_ARRANGE_EVENT_LEN]);
+    for step in 1..=extra {
+        let new_link = max_link.saturating_add((step as u32).saturating_mul(4));
+        let new_cluster = max_cluster.saturating_add((step as u32).saturating_mul(0x0004_0000));
+
+        let mut region = base_region.clone();
+        put_u32_le(&mut region, LOGIC_RECORD_CLUSTER_OFFSET, new_cluster);
+        put_u32_le(
+            &mut region,
+            LOGIC_RECORD_HEADER + last_rest_start + LOGIC_REGION_LINK_ID_FROM_REST,
+            new_link,
+        );
+        let region_index = records.len();
+        records.push(region);
+
+        let mut note = base_note.clone();
+        put_u32_le(&mut note, LOGIC_RECORD_CLUSTER_OFFSET, new_cluster);
+        let note_index = records.len();
+        records.push(note);
+        slots.push((region_index, note_index, last_rest_start, 0x5D, true));
+
+        let mut track_object = base_track_object.clone();
+        put_u32_le(&mut track_object, LOGIC_RECORD_HEADER + 0x08, new_link);
+        let object_ordinal = track_object_ordinal + step;
+        put_u32_le(
+            &mut track_object,
+            0x10,
+            LOGIC_OWNER_DONOR_ORDINAL_BASE | ((object_ordinal as u32) << 16),
+        );
+        track_object[LOGIC_RECORD_HEADER + 0x18 + 15] =
+            track_object[LOGIC_RECORD_HEADER + 0x18 + 15].wrapping_add(step as u8);
+        records.push(track_object);
+
+        let mut row = base_row.clone();
+        put_u32_le(
+            &mut row,
+            0x10,
+            LOGIC_OWNER_DONOR_ORDINAL_BASE | ((master_ordinal + step - 1) as u32) << 16,
+        );
+        put_u32_le(&mut row, LOGIC_RECORD_HEADER + 0x08, new_link);
+        put_u32_le(
+            &mut row,
+            LOGIC_TRACK_ROW_CHANNEL_OFFSET,
+            new_link.saturating_mul(0x0001_0000),
+        );
+        row[LOGIC_RECORD_HEADER + 0x18 + 15] =
+            row[LOGIC_RECORD_HEADER + 0x18 + 15].wrapping_add(step as u8);
+        new_rows.push(row);
+
+        let mut envi = base_envi.clone();
+        put_u32_le(
+            &mut envi,
+            LOGIC_RECORD_CLUSTER_OFFSET,
+            new_link.saturating_mul(0x0001_0000),
+        );
+        records.push(envi);
+
+        let mut event = base_event.clone();
+        put_u32_le(&mut event, LOGIC_PLACEMENT_LINK_ID_OFFSET, new_link);
+        event[LOGIC_PLACEMENT_TRACK_OFFSET] = (master_ordinal as u8).saturating_add(step as u8);
+        put_u32_le(&mut event, LOGIC_PLACEMENT_REGION_OFFSET, new_cluster >> 16);
+        new_events.extend_from_slice(&event);
+    }
+    new_events.extend_from_slice(&tail);
+
+    // 编排轨行统一插在 master 之前；所有位于其后的 region / 音符记录下标后移 `extra`。
+    for (offset, row) in new_rows.into_iter().enumerate() {
+        records.insert(master_index + offset, row);
+    }
+    for (region_index, note_index, _, _, _) in slots.iter_mut() {
+        if *region_index >= master_index {
+            *region_index += extra;
+        }
+        if *note_index >= master_index {
+            *note_index += extra;
+        }
+    }
+
+    let master_index = records.iter().position(|record| {
+        record.get(..4) == Some(b"karT".as_slice())
+            && owned_record_cluster(record) == LOGIC_ARRANGE_CLUSTER
+            && record.len() == LOGIC_RECORD_HEADER + 58
+            && record.get(LOGIC_RECORD_HEADER) == Some(&3)
+    });
+    let Some(master_index) = master_index else {
+        return false;
+    };
+    put_u32_le(
+        &mut records[master_index],
+        0x10,
+        LOGIC_OWNER_DONOR_ORDINAL_BASE | (((master_ordinal + extra) as u32) << 16),
+    );
+    let events_index = records.iter().position(|record| {
+        record.get(..4) == Some(LOGIC_SEQUENCE_TAG.as_slice())
+            && owned_record_cluster(record) == LOGIC_ARRANGE_CLUSTER
+            && owned_payload_u32(record, 0) == Some(LOGIC_ARRANGE_MIDI_MARKER)
+    });
+    let Some(events_index) = events_index else {
+        return false;
+    };
+    records[events_index] = replace_record_payload(&records[events_index], &new_events);
+    true
 }
 
 /// 用给定记录头（36 字节）替换载荷，并把记录头的载荷长度改写为实际值。
@@ -3938,7 +4206,9 @@ impl LogicBuilder {
         );
         self.write_container_losses(&entity, project);
         let inventory = donor_inventory();
-        self.write_donor_activation_loss(&entity, project, splice.template, inventory.as_ref());
+        if splice.mapped_regions < midi_track_count(project) {
+            self.write_donor_activation_loss(&entity, project, splice.template, inventory.as_ref());
+        }
         self.write_donor_track_losses(project, splice, inventory.as_ref());
     }
 
@@ -4055,6 +4325,16 @@ impl LogicBuilder {
                     splice.mapped_regions,
                 ),
             );
+            if splice.mapped_regions > template.regions.len() {
+                self.loss(
+                    entity.to_owned(),
+                    format!(
+                        "{LOGIC_DYNAMIC_SLOT_CAVEAT} —— 本次映射 {} 条，其中 {} 条使用克隆槽（第 4 条起）",
+                        splice.mapped_regions,
+                        splice.mapped_regions - template.regions.len()
+                    ),
+                );
+            }
             return;
         }
         self.loss(
@@ -7507,14 +7787,26 @@ mod tests {
         );
     }
 
-    /// **判据（有牙）**：第 4 条 MIDI 轨必须被点名（容量已到 **3**），`NumberOfTracks` 不许被抬到 4。
-    ///
-    /// `HD-52` / #194 之前这条判据问的是第 3 条（容量 2）；第 3 条现在**有槽**了，因此判据
-    /// 顺着容量上移一条 —— 不是把"第 3 条仍不导出"改宽，而是把边界推到新的容量。
+    /// **判据（有牙）**：5 条 MIDI 轨全部有 region、全部进编排摆放，`NumberOfTracks` = 5；
+    /// 第 4 条起使用同形克隆槽，必须在损失表里**响亮**登记（不得静默当成已验证）。
     #[test]
-    fn a_fourth_midi_track_is_registered_as_unmapped() {
-        let project = project_with_midi_tracks(4);
+    fn five_midi_tracks_all_map_and_clone_slots_are_loudly_registered() {
+        let project = project_with_midi_tracks(5);
         let data = project_data_from_donor(&project);
+        assert_eq!(data.mapped_regions, 5, "5 条 MIDI 轨必须映射 5 个 region");
+        assert_eq!(
+            data.mapped_notes,
+            (1..=5)
+                .map(|index| midi_spec_for_track(index).len())
+                .sum::<usize>(),
+            "5 条轨道的音符条数之和"
+        );
+        assert_eq!(
+            record_slices(&data.bytes).len(),
+            LOGIC_OWNER_DONOR_3T_RECORDS + 2 * 5,
+            "每条多出来的轨道补 5 条记录（region/音符/每槽 Track/编排轨行/通道对象）"
+        );
+
         let text = data
             .losses
             .iter()
@@ -7522,15 +7814,18 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(
-            text.contains(LOGIC_ACTIVATION_UNMAPPED),
-            "第 4 条轨道必须登记槽激活未映射"
+            !text.contains(LOGIC_ACTIVATION_UNMAPPED),
+            "5 条全部映射后不得再登记槽激活未映射：{text}"
         );
-        assert!(text.contains("Track 4"), "多出来的轨道必须被点名：{text}");
         assert!(
-            text.contains("第 4 个槽的配方未实测"),
-            "必须点名 4 轨以上缺的那块测量：{text}"
+            text.contains(LOGIC_DYNAMIC_SLOT_CAVEAT),
+            "第 4 条起用了克隆槽，必须响亮登记未经 Logic 实测：{text}"
         );
-        assert_eq!(data.mapped_regions, 3, "容量是 3，只有前三条被映射");
+        assert!(
+            text.contains("本次映射 5 条，其中 2 条使用克隆槽"),
+            "登记必须点名本次有多少条走克隆槽：{text}"
+        );
+
         let bundle = build_bundle_from_donor(&project, "000", "Fixture");
         let meta = read_bplist(
             bundle
@@ -7540,8 +7835,43 @@ mod tests {
         );
         assert_eq!(
             dict_of(&meta).get("NumberOfTracks"),
-            Some(&TestPlist::Integer(3)),
-            "NumberOfTracks 必须是映射数 3，而不是工程 MIDI 轨总数 4"
+            Some(&TestPlist::Integer(5)),
+            "NumberOfTracks 必须是实际映射数 5"
+        );
+
+        let records = read_records(&data.bytes);
+        let mut clusters = Vec::new();
+        for index in 1..=5 {
+            let region = records
+                .iter()
+                .find(|record| {
+                    record.tag == LOGIC_REGION_TAG
+                        && read_region_name(record) == format!("Clip {index}")
+                })
+                .unwrap_or_else(|| panic!("第 {index} 条轨道必须有 region"));
+            clusters.push(region.cluster);
+        }
+        clusters.sort_unstable();
+        clusters.dedup();
+        assert_eq!(clusters.len(), 5, "5 条轨道的 region 对象号必须互不相同");
+
+        let placements = read_placements(&data.bytes);
+        assert!(
+            placements.len() >= 5,
+            "5 条轨道都必须有编排摆放：{placements:?}"
+        );
+        let arrangement = records
+            .iter()
+            .find(|record| {
+                record.tag == LOGIC_SEQUENCE_TAG
+                    && record.cluster == LOGIC_ARRANGE_CLUSTER
+                    && record.body.len() > LOGIC_ARRANGE_EVENT_LEN
+            })
+            .expect("编排区 `qSvE`");
+        assert_eq!(
+            (arrangement.body.len() - LOGIC_EVENT_SEQUENCE_TAIL.len()) / LOGIC_ARRANGE_EVENT_LEN,
+            5,
+            "5 条轨道必须在编排区各有一条摆放事件"
         );
     }
 
@@ -9444,12 +9774,12 @@ mod tests {
             ),
             (
                 4,
-                LOGIC_OWNER_DONOR_3T_RECORDS,
+                LOGIC_OWNER_DONOR_3T_RECORDS + 5,
                 LOGIC_OWNER_DONOR_VERSION_CODE,
             ),
             (
                 5,
-                LOGIC_OWNER_DONOR_3T_RECORDS,
+                LOGIC_OWNER_DONOR_3T_RECORDS + 10,
                 LOGIC_OWNER_DONOR_VERSION_CODE,
             ),
         ] {
@@ -9976,11 +10306,10 @@ mod tests {
         assert!(single.new_channel_indices.is_empty(), "单轨不得列出任何槽");
     }
 
-    /// 槽激活的**登记**只在"工程需要的轨道多于所选供体自带"时出现 ——
-    /// 单 MIDI 轨工程一个字都不加，因此第 407 轮那份被 Logic Pro 12.2 打开的产物的损失表
-    /// （在 MIT 那条分支上）**不因本切片增长**。
+    /// 容量边界：2/3 条走供体自带槽，**不**新增激活登记；4 条起用同形克隆槽，全部映射，
+    /// 并用 [`LOGIC_DYNAMIC_SLOT_CAVEAT`] 响亮登记克隆字段未实测。
     #[test]
-    fn donor_activation_blockers_appear_only_when_slots_are_needed() {
+    fn donor_capacity_boundary_keeps_three_track_bytes_and_maps_four_and_five() {
         let single = project_data_from_donor(&fixture_project());
         let single_text = single
             .losses
@@ -9990,39 +10319,32 @@ mod tests {
             .join("\n");
         assert!(
             !single_text.contains(LOGIC_ACTIVATION_UNMAPPED),
-            "单 MIDI 轨工程不得出现槽激活条目（否则会动到已实测能打开的那份产物）"
+            "单 MIDI 轨工程不得出现槽激活条目"
         );
         assert!(
             !single_text.contains(LOGIC_OWNER_DONOR_2T_SHA256),
             "单 MIDI 轨工程不得走负责人 2 轨供体"
         );
 
-        // 2 条 MIDI 轨：**容量之内** ⇒ 一个字都不加（激活由供体自带）。
+        // 2 条 MIDI 轨：容量之内，不新增激活登记。
         let two = project_data_from_donor(&project_with_midi_tracks(2));
-        // R125/R131: 本判据对 `two.losses` 做量词断言 ⇒ 先钉它的域。
-        assert!(
-            !two.losses.is_empty(),
-            "R125: 空的 `two.losses` 会让下面的量词真空通过"
-        );
+        assert!(!two.losses.is_empty(), "R125: 空损失表会让量词真空通过");
         assert!(
             !two.losses
                 .iter()
                 .any(|loss| loss.reason.contains(LOGIC_ACTIVATION_UNMAPPED)),
-            "容量之内不得出现槽激活未映射条目"
+            "2 条在容量之内"
         );
 
-        // 3 条 MIDI 轨：`HD-52` 起**容量之内** ⇒ 与 2 轨一样一个字都不加。
+        // 3 条 MIDI 轨：仍是供体原字节 515 条，不因本切片增长。
         let three = project_data_from_donor(&project_with_midi_tracks(3));
-        assert!(
-            !three.losses.is_empty(),
-            "R125: 空的 `three.losses` 会让下面的量词真空通过"
-        );
+        assert!(!three.losses.is_empty(), "R125: 空损失表会让量词真空通过");
         assert!(
             !three
                 .losses
                 .iter()
                 .any(|loss| loss.reason.contains(LOGIC_ACTIVATION_UNMAPPED)),
-            "3 条在容量（3）之内 ⇒ 不得出现槽激活未映射条目"
+            "3 条在容量之内"
         );
         assert!(
             three
@@ -10037,60 +10359,33 @@ mod tests {
             "3 条必须走 3 轨供体的 515 条记录"
         );
 
-        // 4 条 MIDI 轨：超出容量 1 条 ⇒ 必须逐条登记**实测的**阻塞点（第 4 个槽的配方未实测）。
-        let data = project_data_from_donor(&project_with_midi_tracks(4));
-        // R125/R131: 本判据对 `data.losses` 做量词断言 ⇒ 先钉它的域。
-        assert!(
-            !data.losses.is_empty(),
-            "R125: 空的 `data.losses` 会让下面的量词真空通过"
-        );
-        let text = data
+        // 4 条 MIDI 轨：超出容量 1 条，但不再未映射 —— 克隆一条槽并响亮登记。
+        let four = project_data_from_donor(&project_with_midi_tracks(4));
+        let text = four
             .losses
             .iter()
             .map(|loss| format!("{}: {}", loss.entity, loss.reason))
             .collect::<Vec<_>>()
             .join("\n");
-        // **project 级**那一条必须真的在：它的理由以 `未映射:` 开头，且点名工程的 MIDI 轨条数
-        // （只有它这么写 —— 每条 `track:` 条目都不写这个数）。
+        assert_eq!(four.mapped_regions, 4, "第 4 条必须有槽");
         assert!(
-            data.losses.iter().any(|loss| {
-                loss.reason.starts_with(LOSS_UNMAPPED_PREFIX)
-                    && loss.reason.contains("本工程有 4 条 `TrackKind::Midi` 轨")
-            }),
-            "必须有 project 级槽激活登记并点名工程的 MIDI 轨条数：{text}"
-        );
-        assert!(text.contains(LOGIC_ACTIVATION_UNMAPPED), "多轨工程必须登记");
-        assert!(
-            text.contains("第 4 个槽的配方未实测"),
-            "必须点名 4 轨以上缺的那块测量：{text}"
+            !text.contains(LOGIC_ACTIVATION_UNMAPPED),
+            "第 4 条已映射，不得再登记槽激活未映射：{text}"
         );
         assert!(
-            text.contains("没有一份 4 轨供体"),
-            "必须写出缺的是什么：{text}"
+            text.contains("本次映射 4 条，其中 1 条使用克隆槽"),
+            "必须点名克隆槽条数：{text}"
         );
-        assert!(
-            text.contains("已实测的是 `1→2` 与 `2→3` 两段"),
-            "必须写出已实测的是哪两段：{text}"
-        );
-        assert!(
-            text.contains("本条是容量（3 条）之外的第 1 条"),
-            "每条多出来的 MIDI 轨必须点名它在容量之外的名次：{text}"
-        );
-        assert_eq!(data.mapped_regions, 3, "容量是 3，只映射前三条");
-        // 产物本身**记录流仍逐字节是供体的**（只是不再记录第 4 条轨道）。
-        let output = record_slices(&data.bytes);
         assert_eq!(
-            output.len(),
-            LOGIC_OWNER_DONOR_3T_RECORDS,
-            "登记不得改变记录条数"
+            record_slices(&four.bytes).len(),
+            LOGIC_OWNER_DONOR_3T_RECORDS + 5,
+            "每条克隆槽补 5 条记录"
         );
-        let donor = record_slices(LOGIC_OWNER_DONOR_3T_PROJECT_DATA);
         assert_eq!(
-            u16_le(&data.bytes, LOGIC_FORMAT_VERSION_OFFSET),
+            u16_le(&four.bytes, LOGIC_FORMAT_VERSION_OFFSET),
             LOGIC_OWNER_DONOR_VERSION_CODE,
             "仍保留供体自己的根头版本码"
         );
-        assert_eq!(donor.len(), output.len(), "记录条数");
     }
 
     /// **R84 的形态**: 按**路径描述**在文档表里定位那一行, 再从**那一行**取 sha256。
