@@ -175,6 +175,10 @@ export component RoutingGraphView inherits VerticalLayout {
                     accessible-role: button;
                     accessible-label: "改到 " + dest-name;
                     accessible-id: "routing-rewire-dest-" + j + "-button";
+                    accessible-action-default => {
+                        root.route-rewire(routing-edge-ids[i], routing-destination-ids[j]);
+                        root.rewiring-edge-id = "";
+                    }
                     clicked => {
                         root.route-rewire(routing-edge-ids[i], routing-destination-ids[j]);
                         root.rewiring-edge-id = "";
@@ -236,6 +240,7 @@ export component RoutingGraphView inherits VerticalLayout {
                 accessible-role: button;
                 accessible-label: "设为输出 " + dest-name;
                 accessible-id: "routing-dest-" + j + "-output-button";
+                accessible-action-default => { root.route-connect(routing-destination-ids[j], "output"); }
                 clicked => { root.route-connect(routing-destination-ids[j], "output"); }
                 Text {
                     text: "设为输出";
@@ -248,6 +253,7 @@ export component RoutingGraphView inherits VerticalLayout {
                 accessible-role: button;
                 accessible-label: "添加发送 " + dest-name;
                 accessible-id: "routing-dest-" + j + "-send-button";
+                accessible-action-default => { root.route-connect(routing-destination-ids[j], "send"); }
                 clicked => { root.route-connect(routing-destination-ids[j], "send"); }
                 Text {
                     text: "添加发送";

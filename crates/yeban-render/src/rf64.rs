@@ -5309,9 +5309,8 @@ mod tests {
     #[test]
     fn every_unimplemented_chunk_shape_is_skipped() {
         let data = payload(4);
-        let names: [[u8; 4]; 8] = [
-            *b"axml", *b"bxml", *b"sxml", *b"chna", *b"iXML", *b"cue ", *b"r64m", *b"JUNK",
-        ];
+        // axml/bxml/sxml/chna 已是实现的 ADM 块（空负载响亮报错），不在未实现清单内。
+        let names: [[u8; 4]; 4] = [*b"iXML", *b"cue ", *b"r64m", *b"JUNK"];
         let mut shapes = 0usize;
         for fourcc in names {
             for len in [0usize, 1, 2, 3] {
@@ -5364,7 +5363,7 @@ mod tests {
                 shapes += 1;
             }
         }
-        assert_eq!(shapes, 32, "8 个名字 × 4 个长度");
+        assert_eq!(shapes, 16, "4 个名字 × 4 个长度");
         // 非空证明: 长度里既有偶数也有奇数; 名字里既有带空格的也有不带的。
         assert_eq!(
             [0usize, 1, 2, 3]
