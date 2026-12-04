@@ -1,0 +1,74 @@
+chapter	section	anchor
+01	Installation et premier lancement	getting-started-install
+01	Premier lancement et visite guidée	getting-started-onboarding
+01	Barre de menus et barre de transport	interface-transport
+01	Zone d'arrangement	interface-arrangement
+01	Inspecteur et bibliothèque de sons	interface-inspector-library
+01	Console inférieure et bords	interface-console
+01	Nouveau projet vide, ou visite de la démo d'abord	project-new-demo
+01	Créer une piste, placer un clip, jouer	project-first-arrange
+01	Enregistrer et exporter	project-save-export
+02	Five entries in the File menu	project-file-menu
+02	Startup project chooser	project-startup-chooser
+02	Saving is atomic	project-atomic-save
+02	Project files and asset pool	project-container-assets
+02	New from template	project-template-new
+02	Save as template	project-template-save
+02	Recent projects and recovery	project-recent-recovery
+02	Project settings	project-settings
+02	Undo is versioning: Time Machine	project-undo-tree
+03	Trois types de pistes / en-tête de piste	tracks-types-header
+03	Créer des clips	clips-create
+03	Déplacer, étirer et couper/copier/coller	clips-move-resize
+03	Étirement, fusion et multi-sélection	clips-merge-multiselect
+03	Paramètres du clip / matrice de lancement Clip	clips-launch-matrix
+03	Glisser-déposer inter-pistes et changement de piste	clips-cross-track
+03	Plugins et ARA : balayage, chargement et liaison	plugins-ara-panel
+03	SFZ et gestion de la bibliothèque d'échantillons	sfz-sample-library
+04	Ouvrir le rouleau / deux dimensions	roll-open-view
+04	Zoom et cadrage	roll-zoom-framing
+04	Dessiner des notes et sélection	roll-note-entry
+04	Sélectionner et glisser (limite d'une seule note)	roll-note-drag
+04	Piste de vélocité	roll-velocity-lane
+04	Quantification et humanisation	roll-quantize-humanize
+04	Outils de gamme / édition par pas	roll-scale-step
+04	Boîte à rythmes : prise en main et dépannage	drum-generation
+05	Commencer l'enregistrement / Monitoring d'entrée	record-panel-input
+05	Où vont les enregistrements	record-landing
+05	Importer et placer	audio-import-place
+05	Rognage et fondus	audio-trim-fade
+05	Ne vous laissez pas tromper par le message « terminé »	audio-receipt-honesty
+05	Pool d'actifs et gestion des actifs audio	audio-asset-pool
+06	Afficher les voies	automation-show-lanes
+06	Dessiner et modifier la courbe	automation-edit-curve
+06	Les quatre modes d'écriture	automation-write-modes
+06	Lier un paramètre	automation-target-binding
+06	La vraie limite de LFO	modulation-lfo-boundary
+07	Ouvrir la console de mixage / Tranche de console	mixer-channel-strip
+07	Chaîne d'appareils : instruments d'abord, effets après	mixer-insert-chain
+07	Envois et bus auxiliaires	mixer-sends-buses
+07	Salle de contrôle	mixer-control-room
+07	Division du travail avec le manuel de mixage	mixer-manual-division
+08	Exportation du mixage complet / options de la boîte de dialogue	export-wav-dialog
+08	Lire le reçu WAV	export-wav-receipt
+08	Quand utiliser les stems	export-stems-purpose
+08	Vérifier le reçu, pas seulement « terminé »	export-stems-receipt
+08	Emballage et archivage du projet	export-project-archive
+08	MIDI : entrées et sorties SMF standard	export-midi-import
+08	Exportations expérimentales vers Logic et ALS	export-logic-als
+09	Tableau des stratégies / notation	shortcuts-policy-table
+09	Projets et édition	shortcuts-project-edit
+09	Arrangement et montage de clips	shortcuts-arrange
+09	Console inférieure et panneaux	shortcuts-panels
+09	Enregistrement et autres	shortcuts-record-misc
+09	Exception IME	shortcuts-ime-exception
+10	TUI	entry-tui
+10	CLI : aide d'abord / commutateurs courants	entry-cli-switches
+10	CLI : portes des fonctionnalités	entry-cli-features
+10	MCP : deux formulaires	entry-mcp-forms
+10	MCP : nombre d'outils et fournisseurs	entry-mcp-tools
+11	Pas de son	troubleshoot-silence
+11	Périphériques et pilotes	troubleshoot-devices
+11	Un projet ne s'ouvre pas	troubleshoot-project-open
+11	Performances et seuils de mémoire	troubleshoot-performance
+11	Vérification minimale et verdict de la CI	troubleshoot-verification
