@@ -160,8 +160,10 @@
   封顶是同次修订的新约束：汉字每字 3 字节，不封顶时八十余字的中文轨名即
   越过文件系统上限、写盘必然失败；
 - 每个目标路径都过 `guard_output_path`（既有防覆盖 / 防穿越门），再加一条**批内
-  存在性预检**：目标文件**已在盘上**就整批拒绝（`INVALID_PARAMETER_RANGE` +
-  `conflictingPaths` / `why` / `hint`）。理由是 `guard_output_path` 只保护**工程文件与其锁文件**，
+  存在性预检**：目标文件**已在盘上**就整批拒绝（`CONFLICT` +
+  `conflictingPaths` / `why` / `hint`）。⚠ **就地更正（2026-12-04，T-AUDIT-20261204-002 D-03）**：撞车码自 T-FIX-62 / P1-D 起是
+  `CONFLICT`，不是 `INVALID_PARAMETER_RANGE` —— 参数本身合法，这是冲突类语义；
+  `conflictingPaths` / `why` / `hint` 三个数据键未变。理由是 `guard_output_path` 只保护**工程文件与其锁文件**，
   对目录里的其他同名 `.wav` 不管；而 `write_project_atomic` 那类落盘是**覆盖**语义。
   同一批内两个清洗后名字撞车由 `index` 前缀天然消歧（`index` 唯一），
   不做隐式 ` (1)` 之类的手写去重；
@@ -203,4 +205,4 @@
 - 判据集中在 `crates/yeban-mcp/tests/export_stems.rs`：
   ① 一次调用出 N 文件且逐文件 `sha256` 可回读；② 位深 32f 的 RIFF `fmt`
   字段（`audioFormat = 3` / `bitsPerSample = 32`）；③ `solo` 不影响批次；
-  ④ 第 2 条失败时 `completedStems` / `orphanedFiles` 如实；⑤ `stemsBasis.renders == N`。
+  ④ 第 2 条失败时 `completedStems` / `orphanedFiles` 如实；⑤ `stemsBasis.renders == N + 1`。

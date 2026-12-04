@@ -74,6 +74,10 @@
 \label{fig:ch08-export-flow}
 \end{figure}
 
+GUI 分轨路径没有「设参数」这一步：输出目录由 \texttt{stems\_output\_dir} 推导，
+没有对话框；参数只存在于 CLI/MCP 路径（\texttt{--export-stems} 与 \texttt{trackIds}）。
+目录选择器属后续切片（ADR-0076 B5）。
+
 命令行同样可以导出分轨：\texttt{yeban-app --open X.yeban --export-stems stems/}；
 不开窗口、不建 MCP 会话，回执口径与 GUI 一致。
 

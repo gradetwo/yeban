@@ -26,9 +26,11 @@
   交给别的软件混音、或送去母带处理时用这个。
 - 产物是 32-bit Float、工程采样率的 WAV；文件名 `{4 位序号}.{清洗后的轨名}.wav`，
   汉字保留，路径分隔符等非法字符换成 `_`。
-- GUI 默认落点：Windows `%USERPROFILE%\Documents\Yeban\stems`；
-  其它平台 `TEMP/yeban-stems`；目录不存在会创建。
-- 主总线不出分轨文件，但会在回执的 `skippedTracks` 里点名；
+- GUI 默认落点由 `USERPROFILE` 环境变量决定：已设置时落在
+  `%USERPROFILE%\Documents\Yeban\stems`（Windows 上通常如此）；未设置时落在
+  `TEMP/yeban-stems`；目录不存在会创建。
+- 主总线不出分轨文件，但 GUI 回执会逐条以 `stem-skipped:` 点名；
+  `skippedTracks` 是 MCP 响应与 `stems-manifest.json` 里的字段名；
   成功时还会在输出目录写 `stems-manifest.json`，记录每条分轨的
   `trackId`、轨名、文件名、`sha256` 与字节数。
 - 目标文件已存在时整批在渲染前拒绝，不覆盖、不跳过、不改名。
