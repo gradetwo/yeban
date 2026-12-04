@@ -135,6 +135,12 @@ pub struct RecordReport {
 
     /// ⭐ **捕获健康读数**（T-FIX-538）：墙钟、零帧累计、输入流重建次数与失败。
     pub capture: CaptureHealth,
+
+    /// ⭐ **T-FIX-2005294：循环录制的多遍 take**（第 2 遍起，按时间顺序）。
+    ///
+    /// 只有一遍时为空；主报告本身就是第 1 遍。每一遍都是完整的
+    /// [`RecordReport`]（自己的落盘路径／帧数／起录 tick），落点方依次落地。
+    pub additional_takes: Vec<RecordReport>,
 }
 
 /// ⭐ **T-FIX-759：输入源的后端健康读数**。
@@ -222,6 +228,9 @@ pub struct RecordLiveStatus {
     pub count_in_remaining_frames: u64,
     /// 是否已经越过预备拍、进入正式录音。
     pub recording_started: bool,
+    /// ⭐ **T-FIX-2005294：捕获是否已打开**（punch-in 之后才推帧）。
+    /// 无门控 ⇒ 恒 `true`；有门控时 UI 据此把红灯推迟到真正开始捕获。
+    pub capture_open: bool,
     /// 与停录报告同口径的实时缺口读数（预备拍期间为空）。
     pub gaps: RecordGaps,
 }
@@ -355,9 +364,10 @@ impl RecordReport {
     ///
     /// ⭐ T-FIX-538 起**追加**捕获健康键（`wall-ms` / `stalled-ms` / `rebuilds` /
     /// `rebuild-failures`）：既有键与键序一位不动（既有解析器不受影响）。
+    /// ⭐ T-FIX-2005294 起**末尾追加** `takes=`（多遍时才出现，单遍不写）。
     #[must_use]
     pub fn summary(&self) -> String {
-        format!(
+        let base = format!(
             "recorded-wav: path={} frames={} dropped={} bytes={} source={} start-tick={} {} {} \
 wall-ms={} stalled-ms={} rebuilds={} rebuild-failures={}",
             self.path.display(),
@@ -373,7 +383,12 @@ wall-ms={} stalled-ms={} rebuilds={} rebuild-failures={}",
             self.capture.stalled_ms,
             self.capture.rebuilds,
             self.capture.rebuild_failures,
-        )
+        );
+        if self.additional_takes.is_empty() {
+            base
+        } else {
+            format!("{base} takes={}", self.additional_takes.len() + 1)
+        }
     }
 }
 
@@ -513,6 +528,121 @@ impl Write for SampleSink {
     }
 }
 
+/// ⭐ **T-FIX-2005294：按帧跨度轮换 take 的写入器**（循环录制用）。
+///
+/// 包一层 `SampleSink` 的解码（4 字节组 ⇒ f32 样本，不足 4 字节的尾巴留到
+/// 下一次），再把解出的样本按帧切分到各遍 take 里：
+/// - 第 0 遍长 `first_span_frames` 帧，其余遍长 `span_frames` 帧；
+/// - 跨越边界的一次 `write` 在边界处切开，⛔ 不丢帧、不跨遍混帧；
+/// - 轮换只发生在**推入**的帧流上（预备拍／punch-in 之前的帧从不进这里，
+///   故跨度按推入帧计数，与宿主换算的帧偏移同一口径）。
+///
+/// `span_frames == u64::MAX` ⇒ 永不轮换（单遍；调用方用 `RecordGate::default`
+/// 时工作线程仍走本类型，行为与 `SampleSink` 一致）。
+struct TakeRotatingSink {
+    /// 未满 4 字节的尾巴（与 `SampleSink::pending` 同一语义）。
+    pending: Vec<u8>,
+    /// 已封存的遍（按时间顺序；每遍都是交错样本）。
+    takes: Vec<Vec<f32>>,
+    /// 正在填的这一遍（交错样本）。
+    current: Vec<f32>,
+    /// 当前遍已有的帧数。
+    current_frames: u64,
+    /// 首遍的帧长。
+    first_span_frames: u64,
+    /// 其余遍的帧长。
+    span_frames: u64,
+    /// 声道数（帧 = 样本数 / 声道数）。
+    channels: u16,
+}
+
+impl TakeRotatingSink {
+    fn new(first_span_frames: u64, span_frames: u64, channels: u16) -> Self {
+        Self {
+            pending: Vec::new(),
+            takes: Vec::new(),
+            current: Vec::new(),
+            current_frames: 0,
+            first_span_frames,
+            span_frames,
+            channels,
+        }
+    }
+
+    fn current_span_frames(&self) -> u64 {
+        if self.takes.is_empty() {
+            self.first_span_frames
+        } else {
+            self.span_frames
+        }
+    }
+
+    /// 收尾：已封存的遍 ＋ 正在填的这一遍（即使 0 帧也保留一位，调用方按帧数
+    /// 判空 ⇒ 单遍路径的行为与今日一致），合成 `SampleSink` 列表。
+    fn finish(mut self) -> Vec<SampleSink> {
+        let mut sinks: Vec<SampleSink> = self
+            .takes
+            .drain(..)
+            .map(|samples| SampleSink {
+                pending: Vec::new(),
+                samples,
+            })
+            .collect();
+        sinks.push(SampleSink {
+            pending: Vec::new(),
+            samples: std::mem::take(&mut self.current),
+        });
+        sinks
+    }
+}
+
+impl std::io::Write for TakeRotatingSink {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.pending.extend_from_slice(buffer);
+        let whole = self.pending.len() - self.pending.len() % 4;
+        let mut samples = Vec::with_capacity(whole / 4);
+        let (chunks, _) = self.pending[..whole].as_chunks::<4>();
+        for chunk in chunks {
+            samples.push(f32::from_le_bytes(*chunk));
+        }
+        self.pending.drain(..whole);
+        // 按帧切分到各遍：一次 write 可能跨越轮换边界，逐段切开。
+        let width = usize::from(self.channels.max(1));
+        let mut offset = 0usize;
+        while offset < samples.len() {
+            let span = self.current_span_frames();
+            let remaining_frames = span.saturating_sub(self.current_frames);
+            if remaining_frames == 0 {
+                let sealed = std::mem::take(&mut self.current);
+                self.takes.push(sealed);
+                self.current_frames = 0;
+                continue;
+            }
+            let frames_here = ((samples.len() - offset) / width).min(remaining_frames as usize);
+            if frames_here == 0 {
+                // 不足一帧的残余样本（只在声道数与字节流不对齐时出现）⇒ 丢弃，
+                // 与 `push_input_block` “末尾不足一帧的残余样本被忽略”同一口径。
+                break;
+            }
+            let take = frames_here * width;
+            self.current
+                .extend_from_slice(&samples[offset..offset + take]);
+            self.current_frames += frames_here as u64;
+            offset += take;
+            if self.current_frames >= span {
+                let sealed = std::mem::take(&mut self.current);
+                self.takes.push(sealed);
+                self.current_frames = 0;
+            }
+        }
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// 录一段**测试音**并落成 WAV：建环 ⇒ 推帧 ⇒ 抽干 ⇒ 量化 ⇒ 一次落盘。
 ///
 /// # Errors
@@ -608,6 +738,8 @@ pub fn record_test_tone(path: &Path, options: &RecordOptions) -> Result<RecordRe
         backend: InputBackendHealth::default(),
         // ⭐ 测试音不是"从设备采集"⇒ 没有捕获健康读数（T-FIX-538）。
         capture: CaptureHealth::default(),
+        // ⭐ 测试音只有一遍（T-FIX-2005294）。
+        additional_takes: Vec::new(),
     })
 }
 
@@ -649,6 +781,62 @@ impl RecordPlan {
             path: default_record_path(),
             options: RecordOptions::default(),
         }
+    }
+}
+
+/// ⭐ **T-FIX-2005294：一次录音会话的 punch 门控 ＋ 循环轮换**（帧口径）。
+///
+/// 宿主在起录时用工程节拍映射把 tick 区间换算成帧（与预备拍 `count_in_frames`
+/// 同一口径：`TempoMap::frames_between_ticks`，起录 tick ＋ 节拍映射，假定录制
+/// 期间不 seek／不变速）；`Recorder` 只认帧，⛔ 不读节拍映射、⛔ 不读工程。
+/// punch 偏移以**捕获起点**（预备拍走完）为原点，轮换跨度按**推入**帧计
+/// （sink 只见推入的帧流）。
+///
+/// 全部字段缺省（`None`）⇒ 今日行为一位不动（无门控、单遍）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RecordGate {
+    /// punch-in 之前不推入录音环的帧数（从捕获起点算；`None` = 无门控）。
+    ///
+    /// 捕获起点 = 预备拍走完（`start_tick`）；宿主按
+    /// `TempoMap::frames_between_ticks(start_tick, punch_in_tick)` 换算，工作线程
+    /// 在内部补上预备拍长度再与拉帧计数对照。
+    ///
+    /// 语义与预备拍相同——“照拉、只不推”：门控打开前的块照常从源拉取
+    /// （⛔ 不停拉取，真设备回调不会积压），只不推入录音环。
+    pub punch_in_frames: Option<u64>,
+    /// 捕获到此帧数即自动收尾本遍 take（`None` = 不自动收尾，等用户停录）。
+    ///
+    /// 与 `punch_in_frames` 同一起点（捕获起点，按**拉取**帧计数）；
+    /// 工作线程在该边界样本级裁剪本块（超过 punch-out 的部分不推）、收尾本遍。
+    pub punch_out_frames: Option<u64>,
+    /// 每遍 take 的帧长（循环跨度；`None` = 单遍，不轮换）。
+    pub take_span_frames: Option<u64>,
+    /// 首遍 take 的帧长（起录 tick 不在循环起点时，第一遍只到循环尾）。
+    /// `None` = 与 `take_span_frames` 相同。
+    pub first_take_span_frames: Option<u64>,
+    /// 循环起点 tick（第 2 遍起的 `start_tick`；`None` = 不轮换时无意义）。
+    pub loop_start_tick: Option<u64>,
+}
+
+impl RecordGate {
+    /// ⭐ **第 `index` 遍 take 的落盘路径**（`index == 0` ⇒ 主路径原样）。
+    ///
+    /// 其余遍在主路径文件名后加 `-take-{index + 1}`（`ui-record.wav` ⇒
+    /// `ui-record-take-2.wav`），与主路径同目录、同扩展名。
+    #[must_use]
+    pub fn take_path(base: &Path, index: usize) -> PathBuf {
+        if index == 0 {
+            return base.to_path_buf();
+        }
+        let stem = base.file_stem().map_or_else(
+            || "take".to_owned(),
+            |stem| stem.to_string_lossy().into_owned(),
+        );
+        let file_name = match base.extension() {
+            Some(ext) => format!("{stem}-take-{}.{}", index + 1, ext.to_string_lossy()),
+            None => format!("{stem}-take-{}", index + 1),
+        };
+        base.with_file_name(file_name)
     }
 }
 
@@ -846,7 +1034,22 @@ pub struct Recorder {
     /// [`RecordError::InputLost`] 且**不落短 WAV**；UI 的 500 ms 看门狗看到它
     /// ⇒ 走同一条停录/回执路径，不再等用户手动按停止。
     input_failure: std::sync::Arc<std::sync::Mutex<Option<RecordError>>>,
+    /// ⭐ **T-FIX-2005294**：工作线程在 punch-out 边界**自动收尾**本遍的标志。
+    ///
+    /// 与 `input_failure` 同一分工：工作线程只**置位**，停录由调用方（UI 的
+    /// 500 ms 看门狗 / 判据）走正常 `stop` 路径 —— 自动收尾只是"录音已到头"，
+    /// ⛔ 不是失败，落盘与落点照常。
+    take_ended: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
+
+/// ⭐ **T-FIX-2005294**：工作线程的返回值（多遍 sink ＋ 缺口 ＋ 后端健康 ＋ 捕获健康）。
+/// 单独起别名是 clippy `type_complexity` 的要求（⛔ 不把 4 元组直接钉在字段类型上）。
+type RecordWorkerOutput = (
+    Vec<SampleSink>,
+    RecordGaps,
+    InputBackendHealth,
+    CaptureHealth,
+);
 
 #[derive(Debug)]
 struct RecorderSession {
@@ -858,10 +1061,11 @@ struct RecorderSession {
     sender: std::sync::Arc<std::sync::Mutex<yeban_engine::record::RecordSender>>,
     /// 停止信号（工作线程每轮检查）。
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    /// 工作线程（停录时收尸）。
-    worker: Option<
-        std::thread::JoinHandle<(SampleSink, RecordGaps, InputBackendHealth, CaptureHealth)>,
-    >,
+    /// 工作线程（停录时收尸）。返回多遍 sink（`TakeRotatingSink::finish`；
+    /// 单遍时恰好一遍，与今日行为一致）。
+    worker: Option<std::thread::JoinHandle<RecordWorkerOutput>>,
+    /// ⭐ **T-FIX-2005294**：本次会话的门控（落盘时按它定多遍路径与起录 tick）。
+    gate: RecordGate,
     /// 这次录音的落盘路径。
     path: PathBuf,
     /// 建环参数（落盘时要同一组）。
@@ -878,6 +1082,9 @@ struct RecorderSession {
     count_in_frames: u64,
     /// ⭐ T-FIX-1909：工作线程是否已越过预备拍；UI 据此立即切换状态。
     recording_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// ⭐ **T-FIX-2005294**：工作线程是否已打开 punch 捕获（punch-in 之后）。
+    /// 无门控 ⇒ 起录即 `true`；UI 据此把红灯推迟到真正开始捕获。
+    capture_open: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// ⭐ T-FIX-1909：工作线程持续发布的实时缺口快照（与停录报告同口径）。
     live_gaps: std::sync::Arc<std::sync::Mutex<RecordGaps>>,
 }
@@ -910,6 +1117,15 @@ impl Recorder {
         self.input_failure.lock().ok().and_then(|slot| slot.clone())
     }
 
+    /// ⭐ **T-FIX-2005294：工作线程是否已在 punch-out 边界自动收尾本遍**。
+    ///
+    /// UI 层 500 ms 看门狗读它；`true` ⇒ 走正常停录/落盘（⛔ 不是失败）。
+    /// 没在录 / 未到 punch-out ⇒ `false`。
+    #[must_use]
+    pub fn take_ended(&self) -> bool {
+        self.take_ended.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     /// ⭐ **T-FIX-1909：录音中的实时状态**（预备拍剩余 ＋ 实时缺口）。
     ///
     /// `None` = 没有会话（没在录）；有会话时即使仍在预备拍也返回快照。
@@ -933,6 +1149,9 @@ impl Recorder {
                 session.count_in_frames.saturating_sub(pulled)
             },
             recording_started,
+            capture_open: session
+                .capture_open
+                .load(std::sync::atomic::Ordering::Relaxed),
             gaps,
         })
     }
@@ -978,9 +1197,57 @@ impl Recorder {
         &mut self,
         path: &Path,
         options: &RecordOptions,
+        source: Box<dyn InputSource + Send>,
+        count_in_frames: u64,
+        start_tick: Option<u64>,
+    ) -> Result<(), RecordError> {
+        self.start_gated(
+            path,
+            options,
+            source,
+            count_in_frames,
+            start_tick,
+            RecordGate::default(),
+        )
+    }
+
+    /// ⭐ **T-FIX-2005294：经工厂缝起录（带 punch 门控 ＋ 循环轮换）**。
+    ///
+    /// 与 [`Self::start_with_factory`] 同一语义，另带 `gate`（见 [`RecordGate`]）。
+    /// `gate == RecordGate::default()` ⇒ 与无门控路径一位不动。
+    ///
+    /// # Errors
+    ///
+    /// 工厂拒绝（[`RecordError::Source`]），以及 [`Self::start_gated`] 的那几条。
+    pub fn start_gated_with_factory(
+        &mut self,
+        path: &Path,
+        options: &RecordOptions,
+        factory: &dyn crate::record_device::InputSourceFactory,
+        count_in_frames: u64,
+        start_tick: Option<u64>,
+        gate: RecordGate,
+    ) -> Result<(), RecordError> {
+        let source = factory.open(options).map_err(RecordError::Source)?;
+        self.start_gated(path, options, source, count_in_frames, start_tick, gate)
+    }
+
+    /// ⭐ **T-FIX-2005294：带门控的起录**（见 [`RecordGate`]）。
+    ///
+    /// `gate` 缺省时与 [`Self::start`] 一位不动；门控只影响**工作线程那条推入路**
+    /// （控制侧 `push_block` 没有生产调用方，见其文档，⛔ 不受门控）。
+    ///
+    /// # Errors
+    ///
+    /// 参数非法（含轮换跨度为 0），或**已经在录**。
+    pub fn start_gated(
+        &mut self,
+        path: &Path,
+        options: &RecordOptions,
         mut source: Box<dyn InputSource + Send>,
         count_in_frames: u64,
         start_tick: Option<u64>,
+        gate: RecordGate,
     ) -> Result<(), RecordError> {
         if self.session.is_some() {
             return Err(RecordError::Invalid("已经有一次录音在进行".to_owned()));
@@ -988,6 +1255,13 @@ impl Recorder {
         if options.channels == 0 || options.capacity_frames == 0 || options.drain_batch == 0 {
             return Err(RecordError::Invalid(
                 "声道数 / 环容量 / 抽取批大小都必须大于 0".to_owned(),
+            ));
+        }
+        // ⭐ T-FIX-2005294：跨度为 0 的轮换没有意义 ⇒ 起录时就响亮拒绝，
+        // ⛔ 不在工作线程里静默当单遍。
+        if gate.take_span_frames == Some(0) || gate.first_take_span_frames == Some(0) {
+            return Err(RecordError::Invalid(
+                "循环 take 跨度必须大于 0 帧".to_owned(),
             ));
         }
         // ⭐ **实际声道数以源为准**（任务单 `#88`）：`RecordOptions::channels` 是**请求值**，
@@ -1000,6 +1274,10 @@ impl Recorder {
         if let Ok(mut slot) = self.input_failure.lock() {
             *slot = None;
         }
+        // ⭐ T-FIX-2005294：新会话从**未自动收尾**开始（上一条 take 的 punch-out
+        // 收尾不许漏进来）。
+        self.take_ended
+            .store(false, std::sync::atomic::Ordering::Relaxed);
         let input_failure_worker = std::sync::Arc::clone(&self.input_failure);
         let sender = std::sync::Arc::new(std::sync::Mutex::new(sender));
         let sender_worker = std::sync::Arc::clone(&sender);
@@ -1019,6 +1297,13 @@ impl Recorder {
         let recording_started =
             std::sync::Arc::new(std::sync::atomic::AtomicBool::new(count_in_frames == 0));
         let recording_started_worker = std::sync::Arc::clone(&recording_started);
+        // ⭐ T-FIX-2005294：捕获是否已打开（punch-in 之后才推帧）。无门控 ⇒ 起录即开。
+        let capture_open = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
+            gate.punch_in_frames.is_none(),
+        ));
+        let capture_open_worker = std::sync::Arc::clone(&capture_open);
+        // ⭐ T-FIX-2005294：punch-out 自动收尾标志（工作线程写，UI 看门狗 / 判据读）。
+        let take_ended_worker = std::sync::Arc::clone(&self.take_ended);
         let live_gaps = std::sync::Arc::new(std::sync::Mutex::new(RecordGaps::default()));
         let live_gaps_worker = std::sync::Arc::clone(&live_gaps);
         // ⭐ **两条生产路共用的帧级计数器**（推入 / 丢弃）：工作线程那一半从**源**推。
@@ -1032,11 +1317,29 @@ impl Recorder {
         let source_label = source.label();
         let sample_rate = options.sample_rate;
         let worker = std::thread::spawn(move || {
-            let mut drain = RecordDrain::new(receiver, SampleSink::default());
+            // ⭐ T-FIX-2005294：轮换 sink 吃推入的帧流；无轮换时跨度为 `u64::MAX`，
+            // 永不轮换（只多一层分发，不改样本、不改帧数）。
+            let first_span = gate
+                .first_take_span_frames
+                .or(gate.take_span_frames)
+                .unwrap_or(u64::MAX);
+            let span = gate.take_span_frames.unwrap_or(u64::MAX);
+            let mut drain =
+                RecordDrain::new(receiver, TakeRotatingSink::new(first_span, span, channels));
             let mut gap_meter = InputGapMeter::new(sample_rate);
             let sender = sender_worker;
             // ⭐ **已经开始录了没有**：预备拍走完之前为 `false`。
             let mut recording = count_in_frames == 0;
+            // ⭐ T-FIX-2005294：捕获是否已打开（punch-in 之前为 `false`）。
+            let mut capture_open = gate.punch_in_frames.is_none();
+            // ⭐ T-FIX-2005294：门控帧偏移以**捕获起点**（预备拍走完、`start_tick`）
+            // 为原点；工作线程在此补上预备拍长度，换算成拉帧坐标。
+            let punch_in_frames = gate
+                .punch_in_frames
+                .map(|frames| frames.saturating_add(count_in_frames));
+            let punch_out_frames = gate
+                .punch_out_frames
+                .map(|frames| frames.saturating_add(count_in_frames));
             let mut pulled_so_far: u64 = 0;
             // ⭐ T-FIX-759：周期读取输入后端健康；⛔ 只读、不重建流。
             let mut backend_health = InputBackendHealth::default();
@@ -1142,8 +1445,40 @@ wall-ms={} frames={}",
                             *live = RecordGaps::default();
                         }
                     }
-                    if recording && let Ok(mut sender) = sender.lock() {
-                        let frames_to_push = frames.saturating_sub(block_offset);
+                    // ⭐ T-FIX-2005294：punch-in 门控（与预备拍**独立**的第二道闸）。
+                    // 照拉、只不推：门控打开前的块照常从源拉取（⛔ 不停拉取，真设备
+                    // 回调不会积压），只不推入录音环 ⇒ 区间外不落录。
+                    if !capture_open
+                        && let Some(punch_in) = punch_in_frames
+                        && pulled_so_far >= punch_in
+                    {
+                        block_offset = block_offset.max(
+                            usize::try_from(punch_in.saturating_sub(block_start))
+                                .unwrap_or(frames)
+                                .min(frames),
+                        );
+                        capture_open = true;
+                        capture_open_worker.store(true, std::sync::atomic::Ordering::Relaxed);
+                        // ⛔ punch-in 之前的拉取不是缺口：计量基准从**捕获打开**
+                        // 的这一刻起算（与预备拍翻转时同一处理）。
+                        gap_meter = InputGapMeter::new(sample_rate);
+                        if let Ok(mut live) = live_gaps_worker.lock() {
+                            *live = RecordGaps::default();
+                        }
+                    }
+                    if recording
+                        && capture_open
+                        && let Ok(mut sender) = sender.lock()
+                    {
+                        let mut frames_to_push = frames.saturating_sub(block_offset);
+                        // ⭐ T-FIX-2005294：punch-out 边界样本级裁剪 —— 本块超过 punch-out
+                        // 的部分**不推**（⛔ 不整块推入，那会让尾帧比 punch-out 晚最多一个 block）。
+                        if let Some(punch_out) = punch_out_frames {
+                            let pushed_start = block_start.saturating_add(block_offset as u64);
+                            let remaining = punch_out.saturating_sub(pushed_start);
+                            frames_to_push =
+                                frames_to_push.min(usize::try_from(remaining).unwrap_or(0));
+                        }
                         let skip_samples = block_offset.saturating_mul(usize::from(channels));
                         let samples = frames_to_push.saturating_mul(usize::from(channels));
                         let accepted = yeban_engine::record::push_input_block(
@@ -1164,6 +1499,14 @@ wall-ms={} frames={}",
                         if let Ok(mut live) = live_gaps_worker.lock() {
                             *live = gap_meter.snapshot();
                         }
+                    }
+                    // ⭐ T-FIX-2005294：拉取已到 punch-out ⇒ 本遍自动收尾（工作线程退出
+                    // 循环；宿主看门狗见 `take_ended` 后走正常停录落盘）。⛔ 不是失败。
+                    if let Some(punch_out) = punch_out_frames
+                        && pulled_so_far >= punch_out
+                    {
+                        take_ended_worker.store(true, std::sync::atomic::Ordering::Relaxed);
+                        break;
                     }
                 }
                 let _ = drain.pump(batch);
@@ -1191,7 +1534,13 @@ wall-ms={} frames={}",
             let mut health = source.capture_health();
             health.wall_ms = elapsed_ms(std::time::Instant::now(), capture_started);
             health.stalled_ms = stalled_ms;
-            (drain.into_inner(), final_gaps, backend_health, health)
+            // ⭐ T-FIX-2005294：轮换 sink 收尾成多遍（单遍时恰好一遍）。
+            (
+                drain.into_inner().finish(),
+                final_gaps,
+                backend_health,
+                health,
+            )
         });
         self.session = Some(RecorderSession {
             sender,
@@ -1206,7 +1555,9 @@ wall-ms={} frames={}",
             start_tick,
             count_in_frames,
             recording_started,
+            capture_open,
             live_gaps,
+            gate,
         });
         Ok(())
     }
@@ -1214,6 +1565,10 @@ wall-ms={} frames={}",
     /// ⭐ **推一块交错样本**（音频线程那一半）。返回被接受的**帧**数。
     ///
     /// ⚠ 没在录 ⇒ 返回 0（⛔ 不 panic、⛔ 不新建会话）。
+    ///
+    /// ⭐ T-FIX-2005294：本入口**不受** [`RecordGate`] 门控 —— 它没有生产调用方
+    /// （只有文档与判据用它），门控只在工作线程那条推入路（见
+    /// [`Self::start_gated`]）。
     pub fn push_block(&mut self, block: &[f32]) -> usize {
         let Some(session) = self.session.as_mut() else {
             return 0;
@@ -1265,12 +1620,12 @@ wall-ms={} frames={}",
         session
             .stop
             .store(true, std::sync::atomic::Ordering::Relaxed);
-        let (sink, gaps, backend, capture) = match session.worker.take() {
+        let (sinks, gaps, backend, capture) = match session.worker.take() {
             Some(handle) => handle
                 .join()
                 .map_err(|_| RecordError::Invalid("录音线程 panic".to_owned()))?,
             None => (
-                SampleSink::default(),
+                vec![SampleSink::default()],
                 RecordGaps::default(),
                 InputBackendHealth::default(),
                 CaptureHealth::default(),
@@ -1290,7 +1645,7 @@ wall-ms={} frames={}",
             .load(std::sync::atomic::Ordering::Relaxed);
         // ② 量化 ＋ 落盘搬到后台线程：本函数立即返回句柄，调用方（UI）轮询它完成。
         let handle = std::thread::spawn(move || {
-            land_sink(sink, session, pushed, dropped, gaps, backend, capture)
+            land_sink(sinks, session, pushed, dropped, gaps, backend, capture)
         });
         Ok(RecordLanding {
             handle: Some(handle),
@@ -1345,8 +1700,13 @@ impl RecordLanding {
 ///
 /// ⭐ 量化与写盘都在**非 UI 线程**；`sink.samples` 的所有权 move 进来，UI 线程不再持有那段
 /// `f32` 全量。落盘仍是「量化成 `Vec<i32>` ＋ 一次 `write_plain_wav`」，复用唯一落盘点。
+///
+/// ⭐ T-FIX-2005294：`sinks` 是轮换收尾的多遍（单遍时恰好一遍）。第 0 遍落主路径，
+/// 其余遍按 [`RecordGate::take_path`] 落 `-take-{n}` 路径；空遍（0 帧）不落盘、
+/// 不进报告（⛔ 不产生空 WAV）。多遍报告的 `pushed`／`dropped` 全局量仍在主报告上，
+/// 各遍的 `pushed` = 该遍写出帧数（⛔ 不伪造分摊）、`dropped = 0`。
 fn land_sink(
-    sink: SampleSink,
+    sinks: Vec<SampleSink>,
     session: RecorderSession,
     pushed: u64,
     dropped: u64,
@@ -1354,37 +1714,88 @@ fn land_sink(
     backend: InputBackendHealth,
     capture: CaptureHealth,
 ) -> Result<RecordReport, RecordError> {
-    // 量化 ＋ **一次**落盘（与 `record_test_tone` 同一个落盘点与同一个抖动种子）。
-    let mut rng = DeterministicDitherRng::new(1);
-    let quantized: Vec<i32> = sink
-        .samples
-        .iter()
-        .map(|sample| quantize_i24(*sample, &mut rng))
-        .collect();
-    // ⭐ 帧数与 WAV 头都用**这次会话实际的**声道数（`session.channels` = 源协商值）。
-    let frames = u64::try_from(sink.samples.len() / usize::from(session.channels.max(1)))
-        .unwrap_or(u64::MAX);
-    let buffer = PcmBuffer::Int24(quantized);
-    let format = PcmFormat::integer(session.channels, session.options.sample_rate, 24);
-    write_plain_wav(&session.path, &format, &buffer)
-        .map_err(|error| RecordError::Write(error.to_string()))?;
-    let bytes = std::fs::metadata(&session.path)
-        .map_err(|error| RecordError::Io(error.to_string()))?
-        .len();
-    Ok(RecordReport {
-        path: session.path.clone(),
-        frames,
-        pushed,
-        dropped,
-        bytes,
-        bits: 24,
-        source: session.source_label.to_owned(),
-        start_tick: session.start_tick,
-        audio_clips_skipped: Vec::new(),
-        gaps,
-        backend,
-        capture,
-    })
+    let mut reports: Vec<RecordReport> = Vec::with_capacity(sinks.len());
+    for sink in sinks.into_iter() {
+        // ⭐ 帧数与 WAV 头都用**这次会话实际的**声道数（`session.channels` = 源协商值）。
+        let frames = u64::try_from(sink.samples.len() / usize::from(session.channels.max(1)))
+            .unwrap_or(u64::MAX);
+        if frames == 0 {
+            // ⭐ 空遍不落盘（⛔ 不产生空 WAV）：轮换时最后一遍可能一帧没填
+            // （恰好落在边界上停录），直接跳过。
+            continue;
+        }
+        // ⭐ 落盘序号按**已落的遍**计（空遍跳过不占序号 ⇒ 首个非空遍永远是主路径）。
+        let take_index = reports.len();
+        let path = RecordGate::take_path(&session.path, take_index);
+        // 量化 ＋ **一次**落盘（与 `record_test_tone` 同一个落盘点与同一个抖动种子）。
+        let mut rng = DeterministicDitherRng::new(1);
+        let quantized: Vec<i32> = sink
+            .samples
+            .iter()
+            .map(|sample| quantize_i24(*sample, &mut rng))
+            .collect();
+        let buffer = PcmBuffer::Int24(quantized);
+        let format = PcmFormat::integer(session.channels, session.options.sample_rate, 24);
+        write_plain_wav(&path, &format, &buffer)
+            .map_err(|error| RecordError::Write(error.to_string()))?;
+        let bytes = std::fs::metadata(&path)
+            .map_err(|error| RecordError::Io(error.to_string()))?
+            .len();
+        // ⭐ 第 0 遍的起录 tick = 宿主给的捕获起点；第 2 遍起 = 循环起点 tick
+        // （宿主在 `RecordGate.loop_start_tick` 里给；没给 ⇒ 沿用捕获起点）。
+        let start_tick = if take_index == 0 {
+            session.start_tick
+        } else {
+            session.gate.loop_start_tick.or(session.start_tick)
+        };
+        reports.push(RecordReport {
+            path,
+            frames,
+            // ⭐ 全局推入/丢弃量只在主报告上；各遍只报自己写出的帧数。
+            pushed: if take_index == 0 { pushed } else { frames },
+            dropped: if take_index == 0 { dropped } else { 0 },
+            bytes,
+            bits: 24,
+            source: session.source_label.to_owned(),
+            start_tick,
+            audio_clips_skipped: Vec::new(),
+            gaps,
+            backend,
+            // ⭐ 多遍时每遍都带同一份捕获健康读数（小结构，克隆成本可忽略）。
+            capture: capture.clone(),
+            additional_takes: Vec::new(),
+        });
+    }
+    let mut reports_iter = reports.into_iter();
+    let Some(mut main) = reports_iter.next() else {
+        // ⭐ 一帧都没录到：与今日行为一致 —— 仍落一个空 WAV（调用方按 `frames == 0`
+        // 判空，⛔ 不在这里改"空录音"的口径）。
+        let path = session.path.clone();
+        let buffer = PcmBuffer::Int24(Vec::new());
+        let format = PcmFormat::integer(session.channels, session.options.sample_rate, 24);
+        write_plain_wav(&path, &format, &buffer)
+            .map_err(|error| RecordError::Write(error.to_string()))?;
+        let bytes = std::fs::metadata(&path)
+            .map_err(|error| RecordError::Io(error.to_string()))?
+            .len();
+        return Ok(RecordReport {
+            path,
+            frames: 0,
+            pushed,
+            dropped,
+            bytes,
+            bits: 24,
+            source: session.source_label.to_owned(),
+            start_tick: session.start_tick,
+            audio_clips_skipped: Vec::new(),
+            gaps,
+            backend,
+            capture,
+            additional_takes: Vec::new(),
+        });
+    };
+    main.additional_takes = reports_iter.collect();
+    Ok(main)
 }
 
 /// ⭐ **录一段由调用方给出的帧源**（`[ARCH-REC-001]` 的"可注入源"入口）。
@@ -1471,6 +1882,8 @@ where
         backend: InputBackendHealth::default(),
         // ⭐ 注入帧不是"从设备采集"⇒ 没有捕获健康读数（T-FIX-538）。
         capture: CaptureHealth::default(),
+        // ⭐ 注入帧只有一遍（T-FIX-2005294）。
+        additional_takes: Vec::new(),
     })
 }
 
@@ -1644,6 +2057,8 @@ pub fn record_project_under(
         backend: InputBackendHealth::default(),
         // ⭐ 工程渲染不是"从设备采集"⇒ 没有捕获健康读数（T-FIX-538）。
         capture: CaptureHealth::default(),
+        // ⭐ 工程渲染只有一遍（T-FIX-2005294）。
+        additional_takes: Vec::new(),
     })
 }
 
@@ -1899,6 +2314,8 @@ mod tests {
             count_in_total_frames: 96_000,
             count_in_remaining_frames: 96_000,
             recording_started: false,
+            // ⭐ 本判据不涉 punch 门控 ⇒ 捕获恒开（T-FIX-2005294）。
+            capture_open: true,
             gaps: RecordGaps::default(),
         };
         assert!(before.count_in_visible(), "预备拍期间必须显示剩余");
@@ -2594,6 +3011,7 @@ mod tests {
                 gaps: RecordGaps::default(),
                 backend: InputBackendHealth::default(),
                 capture: CaptureHealth::default(),
+                additional_takes: Vec::new(),
             })
         });
         let mut landing = RecordLanding {

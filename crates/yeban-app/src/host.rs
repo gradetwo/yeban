@@ -11954,6 +11954,128 @@ fn count_in_facts(
     }
 }
 
+/// ⭐ **T-FIX-2005294：起录时一次算出 punch 门控 ＋ 循环轮换**（帧口径，见 [`crate::record_wav::RecordGate`]）。
+///
+/// 事实源与 [`record_count_in`] 同一条口径（活端口 > 装配期冻结 > 不知道 ⇒
+/// `RecordGate::default()`）：punch 打点读 `project.transport.punch_in_tick /
+/// punch_out_tick`，循环区间读 UI 的 `cycle_start/end_ticks`（与
+/// [`current_loop_plan`] 同源 —— 循环是**界面**状态，不是模型 `loop_config`）。
+///
+/// 换算（`TempoMap::frames_between_ticks`，与预备拍同一口径；`start_tick` = 起录播放头
+/// ＋ 预备拍 tick，调用方给）：
+/// - punch-in 已过（`<= start_tick`）⇒ `Some(0)`（立即开门）；换算无解 ⇒ 无门控
+///   （响亮登记，落点仍按 punch 区间裁剪）；
+/// - punch-out 已过（`<= start_tick`）⇒ `Err`，响亮拒绝起录（一帧都录不到，
+///   ⛔ 不静默空录）；换算无解 ⇒ 不自动收尾（响亮登记）；
+/// - 循环开启且区间合法 ⇒ `take_span_frames` = 区间帧长，`loop_start_tick` = 循环
+///   起点；首遍 = 有效捕获起点（`max(start_tick, punch_in)`）→ 循环尾的帧数；
+///   捕获起点已在循环尾之后 ⇒ 不轮换（响亮登记，单遍）。
+/// - 循环未开／区间非法／换算无解 ⇒ 单遍（轮换字段全 `None`，响亮登记）。
+///
+/// ⚠ 只在起录那一刻算一次（节拍映射／打点／循环区间在录音期间变了 ⇒ 本遍不跟，
+/// 与预备拍同一口径）。
+///
+/// ⭐ 返回的第二个值是**落点起点 tick**：punch-in 在起录点之后时 = punch-in tick
+/// （摆放从 punch-in 起 —— 门控只推区间内帧，WAV 里没有区间外音频，落点若还
+/// 从起录播放头起就会被 `apply_punch_interval` 错算 `source_start_samples`）；
+/// 否则 = `start_tick`。
+pub fn resolve_record_gate(
+    undo: Option<&UndoPort>,
+    frozen: Option<&YebanProjectV1>,
+    ui: Option<&MainWindow>,
+    start_tick: u64,
+    sample_rate: u32,
+) -> Result<(crate::record_wav::RecordGate, u64), String> {
+    let compute =
+        |project: &YebanProjectV1| compute_record_gate(project, ui, start_tick, sample_rate);
+    match undo {
+        Some(port) => port
+            .with_project(compute)
+            .unwrap_or(Ok((crate::record_wav::RecordGate::default(), start_tick))),
+        None => frozen.map_or(
+            Ok((crate::record_wav::RecordGate::default(), start_tick)),
+            compute,
+        ),
+    }
+}
+
+/// ⭐ **T-FIX-2005294：`resolve_record_gate` 的纯算一半**（见其文档）。
+fn compute_record_gate(
+    project: &YebanProjectV1,
+    ui: Option<&MainWindow>,
+    start_tick: u64,
+    sample_rate: u32,
+) -> Result<(crate::record_wav::RecordGate, u64), String> {
+    use yeban_model::PPQ;
+    let mut gate = crate::record_wav::RecordGate::default();
+    let tempo = project.tempo();
+    // ⭐ 有效捕获起点（落点起点）：punch-in 在起录点之后时，推入从 punch-in 才开始。
+    let capture_start_tick = project
+        .transport
+        .punch_in_tick
+        .map_or(start_tick, |in_tick| start_tick.max(in_tick));
+    if let Some(in_tick) = project.transport.punch_in_tick {
+        if in_tick <= start_tick {
+            gate.punch_in_frames = Some(0);
+        } else if let Some(frames) =
+            tempo.frames_between_ticks(start_tick, in_tick, PPQ, sample_rate)
+        {
+            gate.punch_in_frames = Some(frames);
+        } else {
+            eprintln!(
+                "[yeban-app] punch-in 打点换算无解（{start_tick} → {in_tick}）⇒ 本遍不设 punch 门控，落点仍按 punch 区间裁剪"
+            );
+        }
+    }
+    if let Some(out_tick) = project.transport.punch_out_tick {
+        if out_tick <= start_tick {
+            return Err(format!(
+                "Punch-out（tick {out_tick}）已在起录点（tick {start_tick}）之前 ⇒ 一帧都录不到，拒绝起录；请先清除或重设 Punch 打点"
+            ));
+        }
+        match tempo.frames_between_ticks(start_tick, out_tick, PPQ, sample_rate) {
+            Some(frames) => gate.punch_out_frames = Some(frames),
+            None => eprintln!(
+                "[yeban-app] punch-out 打点换算无解（{start_tick} → {out_tick}）⇒ 本遍不自动收尾，落点仍按 punch 区间裁剪"
+            ),
+        }
+    }
+    // ⭐ 循环轮换：只看 UI 的 cycle 状态（与 `current_loop_plan` 同源）。
+    if let Some(ui) = ui {
+        let plan = current_loop_plan(ui);
+        if plan.enabled && loop_range_is_valid(plan.start_tick, plan.end_tick) {
+            match tempo.frames_between_ticks(plan.start_tick, plan.end_tick, PPQ, sample_rate) {
+                Some(span_frames) if span_frames > 0 => {
+                    if capture_start_tick >= plan.end_tick {
+                        eprintln!(
+                            "[yeban-app] 捕获起点（tick {capture_start_tick}）已在循环尾（tick {}）之后 ⇒ 本遍单遍录制（多遍 take 需要打点落在循环内）",
+                            plan.end_tick
+                        );
+                    } else {
+                        gate.take_span_frames = Some(span_frames);
+                        gate.loop_start_tick = Some(plan.start_tick);
+                        gate.first_take_span_frames = Some(
+                            tempo
+                                .frames_between_ticks(
+                                    capture_start_tick,
+                                    plan.end_tick,
+                                    PPQ,
+                                    sample_rate,
+                                )
+                                .unwrap_or(span_frames),
+                        );
+                    }
+                }
+                _ => eprintln!(
+                    "[yeban-app] 循环区间换算无解／零长（{} - {}）⇒ 本遍单遍录制",
+                    plan.start_tick, plan.end_tick
+                ),
+            }
+        }
+    }
+    Ok((gate, capture_start_tick))
+}
+
 thread_local! {
     // 本线程录音器（T-FIX-391）：wire_record_at 的局部 Rc 在这里留一份借阅点，
     // 工程切换 / 退出路径才能判断"是否正在录音"。⛔ 不持有第二份录音状态。
@@ -12467,11 +12589,13 @@ impl RecordControl {
     /// 借用纪律与 [`Self::stop_if_recording`] 相同：先 `try_borrow` 读失败标记，
     /// 读不到就跳过这一拍；真正停录在 `try_borrow_mut` 里完成，UI 回执在借外。
     fn stop_on_input_loss(&self) -> bool {
-        let failed = match self.recorder.try_borrow() {
-            Ok(recorder) => recorder.input_failure().is_some(),
-            Err(_) => false,
+        let (failed, take_ended) = match self.recorder.try_borrow() {
+            Ok(recorder) => (recorder.input_failure().is_some(), recorder.take_ended()),
+            Err(_) => (false, false),
         };
-        if failed {
+        // ⭐ T-FIX-2005294：punch-out 自动收尾与输入失效走同一条停录路（⛔ 不是失败：
+        // `take_ended` 只表示"本遍已到头"，停录落盘照常，落点与回执不变）。
+        if failed || take_ended {
             self.stop_if_recording()
         } else {
             false
@@ -12499,8 +12623,11 @@ impl RecordControl {
         // ⭐ T-FIX-753：预备拍期间采集已在拉帧，但首帧尚未进入录音 ⇒ 红态必须晚到。
         // T-FIX-1909 的 100 ms live 轮询已经是唯一相位源，⛔ 不再另起一套 pulled_frames
         // 计时器；预备拍结束后的下一拍由这里把红态补上。
-        ui.set_recording(!count_in_visible);
-        ui.set_is_recording(!count_in_visible);
+        // ⭐ T-FIX-2005294：punch 门控未开时同样不亮红（⛔ 不在区间外亮"正在录"）；
+        // 无门控时 `capture_open` 恒真，行为与今日一位不动。
+        let recording_visible = !count_in_visible && live.capture_open;
+        ui.set_recording(recording_visible);
+        ui.set_is_recording(recording_visible);
         if count_in_visible {
             let seconds = live.count_in_remaining_seconds(self.sample_rate.get());
             ui.set_record_count_in_seconds(format!("{seconds:.1}").into());
@@ -12723,6 +12850,25 @@ impl RecordControl {
                     raw_start_tick,
                     applied_ticks,
                 }));
+                // ⭐ T-FIX-2005294：门控在武装预备拍**之前**算 —— 拒绝起录时预备拍
+                // 会话还没建，⛔ 不用拆；无打点／无循环 ⇒ `RecordGate::default()`，
+                // 与今日起录一位不动。`record_start_tick` 是落点起点（punch-in 在
+                // 起录点之后时 = punch-in tick，见 `resolve_record_gate`）。
+                // ⭐ 门控原点 = 延迟补偿后的 `start_tick`（第一帧真正被推入的位置）。
+                // ⚠ `Weak::upgrade` 给的是 `Option<MainWindow>`（⛔ 不是 `Rc`），
+                // 这里先绑住再取 `as_ref`。
+                // ⚠ 门控拒绝时 `take_compensation` 已设 ⇒ 见 `GateError` 臂清掉它。
+                let ui = self.ui.upgrade();
+                let (gate, record_start_tick) = match resolve_record_gate(
+                    self.undo.as_deref(),
+                    project_guard.as_deref(),
+                    ui.as_ref(),
+                    start_tick,
+                    sample_rate,
+                ) {
+                    Ok(resolved) => resolved,
+                    Err(error) => break 'toggle RecordToggle::GateError(error),
+                };
                 // ⭐ T-FIX-748：预备拍发声 —— 在起录之前武装（启动走带＋强制节拍器
                 // 计划），失败 ⇒ 响亮警告、无声继续，⛔ 不拦起录。`project_guard`
                 // 还活着 ⇒ 事实从它手里现读（⛔ 不再借一次工程，会 panic）。
@@ -12740,12 +12886,13 @@ impl RecordControl {
                     let started = self.begin_record_transport_for_take();
                     self.record_transport.set(started);
                 }
-                RecordToggle::Started(recorder.start_with_factory(
+                RecordToggle::Started(recorder.start_gated_with_factory(
                     &self.plan.path,
                     &options,
                     self.factory.as_ref(),
                     count_in,
-                    Some(start_tick),
+                    Some(record_start_tick),
+                    gate,
                 ))
             }
         };
@@ -12779,6 +12926,15 @@ impl RecordControl {
                 }
             }
             RecordToggle::LatencyError(error) => {
+                self.take_compensation.set(None);
+                if let Some(ui) = self.ui.upgrade() {
+                    self.outcome.report(&ui, Some(error));
+                }
+            }
+            RecordToggle::GateError(error) => {
+                // ⭐ T-FIX-2005294：门控拒绝起录（punch-out 已过）⇒ 不建会话、不落盘；
+                // 预备拍会话还没武装，⛔ 不用拆；`take_compensation` 已在门控算之前
+                // 设好 ⇒ 在这里清掉（与 `LatencyError` 臂同一处理）。
                 self.take_compensation.set(None);
                 if let Some(ui) = self.ui.upgrade() {
                     self.outcome.report(&ui, Some(error));
@@ -13047,6 +13203,9 @@ impl RecordControl {
         };
         let mut landing_report: Option<String> = None;
         let mut landing_success: Option<String> = None;
+        // ⭐ T-FIX-2005294：多遍 take 全部落地且无任何警告时，把遍数写进界面
+        // （成功提示，⛔ 不覆盖错误/警告回执；见函数尾）。
+        let mut take_note: Option<String> = None;
         let mut landed_in_project = false;
         match &stopped {
             Ok(report) => {
@@ -13118,6 +13277,92 @@ impl RecordControl {
                                         track_names.join("、")
                                     ));
                                     landed_in_project = true;
+                                    // ⭐ T-FIX-2005294：循环录制的其余遍依次挂到**每条**摆放上当
+                                    // take（多轨同步时每条 armed 轨各有一条摆放，各挂各的 take
+                                    // 组；主 take 的摆放是锚点）。没有摆放（工程无音频轨时）⇒
+                                    // 其余遍不新建摆放（WAV 已在磁盘，响亮登记）。
+                                    if landed.placements.is_empty() {
+                                        if !report.additional_takes.is_empty() {
+                                            landing_report = Some(format!(
+                                                "录音完成，共 {} 遍 take，但主 take 没有摆放（工程里没有音频轨）⇒ 其余遍没有挂进工程；WAV 已在磁盘：{}",
+                                                report.additional_takes.len() + 1,
+                                                report
+                                                    .additional_takes
+                                                    .iter()
+                                                    .map(|take| take.path.display().to_string())
+                                                    .collect::<Vec<_>>()
+                                                    .join("、")
+                                            ));
+                                        }
+                                    } else if !report.additional_takes.is_empty() {
+                                        let mut failures: Vec<String> = Vec::new();
+                                        let mut landed_takes = 0usize;
+                                        for (placed_index, placed) in
+                                            landed.placements.iter().enumerate()
+                                        {
+                                            // 轨名与摆放一一对应（上文按同一顺序算出），只作
+                                            // 回执里的定位标签；取不到 ⇒ 退回轨 id。
+                                            let track_label = track_names
+                                                .get(placed_index)
+                                                .cloned()
+                                                .unwrap_or_else(|| {
+                                                    placed.track_id.to_canonical_string()
+                                                });
+                                            for (index, extra) in
+                                                report.additional_takes.iter().enumerate()
+                                            {
+                                                match crate::record_landing::land_recording_as_take(
+                                                    port,
+                                                    &extra.path,
+                                                    now_ms(),
+                                                    placed.track_id,
+                                                    placed.placement.id,
+                                                ) {
+                                                    Ok(extra_landed) => {
+                                                        eprintln!(
+                                                            "[yeban-app] {}",
+                                                            extra_landed.summary()
+                                                        );
+                                                        if extra_landed.committed {
+                                                            landed_takes += 1;
+                                                        } else {
+                                                            failures.push(format!(
+                                                                "第 {} 遍（轨 {track_label}）与已有 take 内容相同，未重复加入（{}）",
+                                                                index + 2,
+                                                                extra.path.display()
+                                                            ));
+                                                        }
+                                                    }
+                                                    Err(error) => {
+                                                        failures.push(format!(
+                                                            "第 {} 遍（轨 {track_label}）没能挂进工程：{error}。WAV：{}",
+                                                            index + 2,
+                                                            extra.path.display()
+                                                        ));
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        let total = report.additional_takes.len() + 1;
+                                        if failures.is_empty() {
+                                            take_note = Some(if landed.placements.len() == 1 {
+                                                format!(
+                                                    "录音完成，共 {total} 遍 take（第 1 遍已落地，另 {landed_takes} 遍已挂到同一片段上）"
+                                                )
+                                            } else {
+                                                format!(
+                                                    "录音完成，共 {total} 遍 take（第 1 遍已落地 {} 轨，其余遍已挂到各轨片段上当 take）",
+                                                    landed.placements.len()
+                                                )
+                                            });
+                                        } else {
+                                            landing_report = Some(format!(
+                                                "录音完成，共 {total} 遍 take，但有 {} 遍次没能挂进工程：{}",
+                                                failures.len(),
+                                                failures.join("；")
+                                            ));
+                                        }
+                                    }
                                 }
                                 Err(error) => {
                                     landing_report = Some(format!(
@@ -13147,20 +13392,29 @@ impl RecordControl {
             // ⭐ T-FIX-753：停录必须同时收掉红态（含预备拍提前退出）。
             ui.set_is_recording(false);
             self.clear_record_live_status(&ui);
-            self.outcome.report(
-                &ui,
-                stopped
-                    .err()
-                    .map(|error| error.to_string())
-                    .or(empty_report)
-                    .or_else(|| {
-                        record_landing_warning(
-                            landing_report,
-                            backend_report.or(gap_report).or(clip_skip_report),
-                        )
-                    }),
-            );
-            if let Some(message) = landing_success {
+            let outcome_error = stopped
+                .err()
+                .map(|error| error.to_string())
+                .or(empty_report)
+                .or_else(|| {
+                    record_landing_warning(
+                        landing_report,
+                        backend_report.or(gap_report).or(clip_skip_report),
+                    )
+                });
+            let clean = outcome_error.is_none();
+            self.outcome.report(&ui, outcome_error);
+            // ⭐ T-FIX-2005294：成功提示合并 —— 落点/延迟回执（T-FIX-2005295）与
+            // 多遍 take 遍数只发一条 toast（⛔ 不互相覆盖）；遍数只在无任何警告时
+            // 追加，遍数本身已在报告与工程 take 组里。
+            let mut success_note = landing_success;
+            if clean && let Some(note) = take_note {
+                success_note = Some(match success_note {
+                    Some(message) => format!("{message}\n{note}"),
+                    None => note,
+                });
+            }
+            if let Some(message) = success_note {
                 // ⭐ T-FIX-2005295：落点/延迟回执是**成功信息**，不走错误通道；
                 // 但必须可见（含轨名、起点、是否补偿），⛔ 不只写 stderr。
                 report_notice(&ui, &message, false);
@@ -13575,6 +13829,8 @@ enum RecordToggle {
     RateError(String),
     /// ⭐ T-FIX-2005295：输入延迟换算失败（⛔ 不建会话、⛔ 不把延迟当成 0）。
     LatencyError(String),
+    /// ⭐ T-FIX-2005294：起录前门控算不出／区间已过（⛔ 不建会话、不落盘）。
+    GateError(String),
 }
 
 /// ⭐ 把录音结果写进界面（⭐ 失败**出声**：⛔ 不静默）。

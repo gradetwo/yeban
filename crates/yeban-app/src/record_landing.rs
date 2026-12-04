@@ -78,8 +78,8 @@ use std::path::{Path, PathBuf};
 use yeban_model::project::{AssetMetadata, MediaKind};
 use yeban_model::time_math::FrameToTickRounding;
 use yeban_model::{
-    AssetHash, ClipPlacement, ClipPoolEntry, EntityId, LoopConfig, Op, OpOrigin, PPQ, TrackKind,
-    YebanProjectV1,
+    AssetHash, ClipPlacement, ClipPoolEntry, EntityId, LoopConfig, Op, OpOrigin, PPQ, TakeGroup,
+    TrackKind, YebanProjectV1,
 };
 
 use crate::import_audio::{
@@ -334,6 +334,13 @@ pub enum RecordLandingError {
     PunchTicks,
     /// 工程内只有 Punch-out，无法确定区间起点。
     PunchMissingIn,
+    /// ⭐ T-FIX-2005294：要挂 take 的摆放不在工程里（主 take 没落地／已被撤销）。
+    PlacementNotFound {
+        /// 目标音轨。
+        track: EntityId,
+        /// 目标摆放身份。
+        placement: EntityId,
+    },
 }
 
 impl std::fmt::Display for RecordLandingError {
@@ -409,6 +416,12 @@ impl std::fmt::Display for RecordLandingError {
                 f.write_str("punch 区间的 tick → 帧换算无解或区间小于一帧 ⇒ ⛔ 不摆放")
             }
             Self::PunchMissingIn => f.write_str("Punch-out 没有对应的 Punch-in ⇒ ⛔ 不摆放"),
+            Self::PlacementNotFound { track, placement } => write!(
+                f,
+                "目标摆放 `{}`（轨 `{}`）不在工程里 ⇒ 这一遍 take 无处可挂，⛔ 不新建摆放",
+                placement.to_canonical_string(),
+                track.to_canonical_string()
+            ),
         }
     }
 }
@@ -772,6 +785,154 @@ pub fn land_recording_at(
         facts: plan.facts,
         placement,
         placements,
+        committed: commit.is_some(),
+        commit,
+    })
+}
+
+/// ⭐ **T-FIX-2005294：把一段循环录制的额外遍挂到已落地的摆放上当 take**。
+///
+/// 与 [`land_recording_at`] 的区别：**不新建摆放**（⛔ 不走 `plan_placement` 的
+/// 重叠检查 —— 这一遍与主 take 本来就是同一时段），只做三件事：
+/// 1. `plan_recording`：WAV ⇒ 资产 ＋ clip（与主 take 同一条规划器）；
+/// 2. `Op::AddClip`（幂等命中时为空）＋ `Op::SetAsset`（资产未登记时）；
+/// 3. `Op::SetClipTakes`：把新 clip 追加进摆放现有的 take 组（没有组 ⇒ 新建
+///    `TakeGroup { takes: [主 clip, 新 clip], active_take: 0 }`；激活 take
+///    **恒为第 1 遍**，⛔ 不改摆放自己的 `clip_id`）。
+///
+/// ## 语义与边界
+///
+/// - 幂等：新 clip 已在组里（两遍录到逐字节相同，如两圈静音）⇒ 返回
+///   `committed: false` 的 [`RecordedClip`]，**不报错**、一位不动（调用方按
+///   `committed` 如实报"内容相同，未重复加入"）。
+/// - 0 帧 ⇒ [`RecordLandingError::EmptyRecording`]（与主 take 同一条边界）。
+/// - 摆放不存在（主 take 没落地／已被撤销）⇒
+///   [`RecordLandingError::PlacementNotFound`]，⛔ 不新建摆放。
+/// - 各遍只按**同一摆放跨度**读：循环中途起录时首遍是局部跨度，后遍是整圈
+///   （见 `RecordGate` 文档），后遍超出摆放时长的部分渲染时不读 ——
+///   循环起点起录时各遍严格对齐；中途起录时后遍存在相位差（已知局限，见 REPORT）。
+/// - 每次调用只挂一遍；多遍**顺序**调用（每次重读工程现组 ⇒ `old_group`
+///   永远对得上，⛔ 不批量拼 op）。
+///
+/// # Errors
+///
+/// [`RecordLandingError::NoProject`] / `Plan` / `EmptyRecording` /
+/// `PlacementNotFound` / `TargetTrack`（轨不存在／不是音频轨）/ `Refused`。
+pub fn land_recording_as_take(
+    port: &crate::undo::UndoPort,
+    path: &Path,
+    now_ms: u64,
+    track_id: EntityId,
+    placement_id: EntityId,
+) -> Result<RecordedClip, RecordLandingError> {
+    let project = port.try_project().ok_or(RecordLandingError::NoProject)?;
+    let plan = plan_recording(path, &project)?;
+    if plan.facts.frames == 0 {
+        return Err(RecordLandingError::EmptyRecording { path: plan.path });
+    }
+    let track = project
+        .tracks
+        .get(&track_id)
+        .ok_or(RecordLandingError::TargetTrack { track: track_id })?;
+    if track.kind != TrackKind::Audio || track_id == project.master_bus_track_id {
+        return Err(RecordLandingError::TargetTrack { track: track_id });
+    }
+    let placement =
+        track
+            .clips
+            .get(&placement_id)
+            .ok_or(RecordLandingError::PlacementNotFound {
+                track: track_id,
+                placement: placement_id,
+            })?;
+    // ⭐ T-FIX-2005294：这遍挂到的摆放（主 take 的那条）；`RecordedClip` 的
+    // `placement`/`placements` 如实指它（T-FIX-2005295 给 `RecordedClip`
+    // 加了 `placements` 字段；单轨时长度 1）。
+    let placed = PlacedRecording {
+        track_id,
+        // ⭐ `ClipPlacement` 是 `Copy` ⇒ 直接取值（复制类型不用 `.clone()`）。
+        placement: *placement,
+    };
+    let old_group = project.take_groups.get(&placement_id).cloned();
+    // ⭐ 幂等：这一遍的内容已是组员 ⇒ 不报错、不重复加（返回 committed=false，
+    // 调用方按它如实报"内容相同，未重复加入"）。
+    if old_group
+        .as_ref()
+        .is_some_and(|group| group.takes.contains(&plan.clip.id))
+    {
+        return Ok(RecordedClip {
+            path: plan.path,
+            asset: plan.asset,
+            asset_bytes: plan.bytes.len(),
+            clip_id: plan.clip.id,
+            clip_name: plan.clip.name,
+            facts: plan.facts,
+            placement: Some(placed.clone()),
+            placements: vec![placed],
+            committed: false,
+            commit: None,
+        });
+    }
+    let mut takes: Vec<EntityId> = old_group
+        .as_ref()
+        .map_or_else(|| vec![placement.clip_id], |group| group.takes.clone());
+    takes.push(plan.clip.id);
+    let new_group = TakeGroup {
+        id: placement_id,
+        takes,
+        // ⭐ 激活 take 恒为第 1 遍（⛔ 不改摆放自己的 clip_id ⇒ undo/redo 与
+        // 渲染读到的仍是主 take）。
+        active_take: 0,
+        comp_regions: old_group
+            .as_ref()
+            .map_or_else(Vec::new, |group| group.comp_regions.clone()),
+    };
+    let mut ops = plan.ops;
+    // ⭐ T-FIX-468 同款双登记：索引先于引用（与 `land_recording_at` 同一顺序）。
+    if !project.assets.contains_key(&plan.asset) {
+        ops.insert(
+            0,
+            Op::SetAsset {
+                asset_hash: plan.asset.clone(),
+                old_asset: None,
+                new_asset: AssetMetadata {
+                    hash: plan.asset.clone(),
+                    original_path: plan.path.file_name().map_or_else(
+                        || "Media/Audio Files".to_owned(),
+                        |name| name.to_string_lossy().into_owned(),
+                    ),
+                    byte_len: u64::try_from(plan.bytes.len()).unwrap_or(u64::MAX),
+                    media_kind: MediaKind::Audio,
+                    license: "user-recorded".to_owned(),
+                    frames: None,
+                    sample_rate: None,
+                },
+            },
+        );
+    }
+    ops.push(Op::SetClipTakes {
+        track_id,
+        placement_id,
+        old_clip_id: placement.clip_id,
+        // ⭐ 激活 take 是第 1 遍 ⇒ 摆放自己的 clip_id 不变。
+        new_clip_id: placement.clip_id,
+        old_group,
+        new_group: Some(new_group),
+    });
+    let commit = Some(
+        port.commit_ops_with_origin(now_ms, OpOrigin::UserUi, "record audio take", ops)
+            .map_err(|refusal| RecordLandingError::Refused(refusal.to_string()))?,
+    );
+    port.insert_asset(plan.asset.clone(), plan.bytes.clone());
+    Ok(RecordedClip {
+        path: plan.path,
+        asset: plan.asset,
+        asset_bytes: plan.bytes.len(),
+        clip_id: plan.clip.id,
+        clip_name: plan.clip.name,
+        facts: plan.facts,
+        placement: Some(placed.clone()),
+        placements: vec![placed],
         committed: commit.is_some(),
         commit,
     })
