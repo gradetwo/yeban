@@ -23427,6 +23427,63 @@ pub fn stems_not_in_progress_message(lang: crate::cli::Language) -> &'static str
     }
 }
 
+/// T-FIX-2005130：分轨导出成功后的常驻人话行（九语闭集，动态拼数）。
+///
+/// `apply_module_receipt` 把成功回执翻成「导出分轨 完成」，但常驻行没有分轨
+/// 数量与输出目录；浮条 4 秒就收走，用户回来只剩一句“完成”。本函数让常驻
+/// 的 `module-status-text`／回执行本身写清条数与目录（结构化回执不动）。
+pub fn stems_success_message(
+    lang: crate::cli::Language,
+    stems: usize,
+    skipped: usize,
+    dir: &std::path::Path,
+) -> String {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    let d = dir.display();
+    match lang {
+        ZhCn => format!("分轨导出完成 · {stems} 条（跳过 {skipped} 条） → {d}"),
+        EnUs => format!("Stem export complete · {stems} stems ({skipped} skipped) → {d}"),
+        FrFr => {
+            format!("Export des stems terminé · {stems} stems ({skipped} ignorés) → {d}")
+        }
+        EsEs => {
+            format!("Exportación de stems completada · {stems} stems ({skipped} omitidos) → {d}")
+        }
+        PtBr => {
+            format!("Exportação de stems concluída · {stems} stems ({skipped} ignorados) → {d}")
+        }
+        JaJp => format!("ステム書き出し完了 · {stems} 件（スキップ {skipped} 件） → {d}"),
+        KoKr => format!("스템 내보내기 완료 · {stems}개 (건너뜀 {skipped}개) → {d}"),
+        RuRu => format!("Экспорт стемов завершён · {stems} шт. (пропущено {skipped}) → {d}"),
+        DeDe => format!("Stem-Export abgeschlossen · {stems} Stems ({skipped} übersprungen) → {d}"),
+    }
+}
+
+/// T-FIX-2005130：分轨导出失败的人话行（九语闭集；在既有完整失败文案后补
+/// **可读原因**）。原因由调用方从 `ExportStemsError::reason()` 取，单行化并
+/// 截断，技术栈仍完整留在结构化回执的 `detail=` 与 stderr。
+pub fn stems_failure_message(lang: crate::cli::Language, reason: &str) -> String {
+    let one_line = reason.replace(['\n', '\r'], " ");
+    let mut short: String = one_line.chars().take(240).collect();
+    if one_line.chars().count() > 240 {
+        short.push('…');
+    }
+    let base = stems_render_failure_message(lang);
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    let label = match lang {
+        ZhCn => "原因",
+        EnUs => "Reason",
+        FrFr => "Cause",
+        EsEs => "Causa",
+        PtBr => "Causa",
+        JaJp => "原因",
+        KoKr => "원인",
+        RuRu => "Причина",
+        DeDe => "Grund",
+    };
+    format!("{base} {label}：{short}")
+}
+
 /// T-FIX-2003176：取消终局的人话行（九语闭集，动态拼数）。
 pub fn stems_cancelled_message(
     lang: crate::cli::Language,
@@ -45719,6 +45776,32 @@ mod tests {
     /// T-FIX-990 / T-FIX-2002216：分轨导出成功回执的干净臂 —— 无警告时 10 条
     /// （原 9 条 + 序号规则字段）。
     #[test]
+    fn stems_success_and_failure_messages_name_counts_dir_and_reason() {
+        let dir = std::path::Path::new("/tmp/stems-out");
+        let success = super::stems_success_message(crate::cli::Language::ZhCn, 5, 2, dir);
+        assert!(success.contains('5') && success.contains('2'));
+        assert!(success.contains("/tmp/stems-out"));
+        assert!(success.starts_with("分轨导出完成"));
+        let failure = super::stems_failure_message(
+            crate::cli::Language::ZhCn,
+            "渲染第 3 轨失败：No space left on device",
+        );
+        assert!(failure.contains("原因：渲染第 3 轨失败：No space left on device"));
+        assert!(failure.contains("没有被改动") && failure.contains("重试"));
+        // 九语都不得为空，且成功句带条数/目录、失败句带原因标签。
+        for lang in crate::cli::Language::ALL {
+            let s = super::stems_success_message(lang, 3, 0, dir);
+            assert!(!s.trim().is_empty(), "{lang:?} 成功句为空");
+            assert!(s.contains('3') && s.contains("/tmp/stems-out"));
+            let f = super::stems_failure_message(lang, "boom");
+            assert!(
+                f.contains("boom") && !f.trim().is_empty(),
+                "{lang:?} 失败句缺原因"
+            );
+        }
+    }
+
+    #[test]
     fn stems_export_receipt_fields_clean_are_byte_identical() {
         let report = crate::export_stems::ExportStemsReport {
             dir: std::path::PathBuf::from("/tmp/stems-out"),
@@ -52700,6 +52783,18 @@ pub fn wire_aether_actions(
                                                 .into(),
                                             );
                                         } else {
+                                            // T-FIX-2005130：常驻人话行也写清条数与
+                                            // 输出目录 —— 浮条 4 秒收走，截图/回来
+                                            // 只剩「导出分轨 完成」是不够的。
+                                            ui.set_module_status_text(
+                                                stems_success_message(
+                                                    lang,
+                                                    report.stems.len(),
+                                                    report.skipped.len(),
+                                                    &out_for_msg,
+                                                )
+                                                .into(),
+                                            );
                                             report_export_success(
                                                 &ui,
                                                 &crate::export_stems::toast_message(
@@ -52751,12 +52846,15 @@ pub fn wire_aether_actions(
                                             eprintln!("[yeban-app] {receipt}\n  {human}");
                                         } else {
                                             ui.set_toast_action_opens_stems_dir(false);
-                                            let human = stems_render_failure_message(lang);
+                                            // T-FIX-2005360（返工 T-FIX-2005130）：通用失败臂也补可读原因 ——
+                                            // 落点冲突臂（T-FIX-2005079）已有自己的 stems_conflict_message，
+                                            // 这里只改通用臂，不动冲突臂。
+                                            let human = stems_failure_message(lang, &err.reason());
                                             report_module_failure(
                                                 &ui,
                                                 "export-stems",
                                                 "stems-render-failed",
-                                                human,
+                                                &human,
                                                 Some(&err.to_string()),
                                             );
                                         }

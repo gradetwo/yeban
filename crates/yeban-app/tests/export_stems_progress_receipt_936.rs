@@ -224,6 +224,19 @@ fn stems_export_progress_and_terminal_receipt() {
     if !toast_b.contains(&out_dir.display().to_string()) {
         failures.push(format!("臂 B：成功提示条必须带输出目录：{toast_b}"));
     }
+    // T-FIX-2005130：浮条 4 秒收走，常驻人话行必须同样写清分轨数量与目录。
+    let stems_count = receipt_field(&receipt_b, "stems").unwrap_or("");
+    if !text_b.contains(stems_count) {
+        failures.push(format!(
+            "臂 B：常驻完成提示必须写明分轨数量 {stems_count}：{text_b}"
+        ));
+    }
+    if !text_b.contains(&out_dir.display().to_string()) {
+        failures.push(format!(
+            "臂 B：常驻完成提示必须写明输出目录 {}：{text_b}",
+            out_dir.display()
+        ));
+    }
 
     let _ = std::fs::remove_dir_all(&blocked_root);
     let _ = std::fs::remove_dir_all(&ok_root);
