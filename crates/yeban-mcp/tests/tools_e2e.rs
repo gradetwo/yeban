@@ -6069,47 +6069,47 @@ fn edit_notes_remove_track_deletes_one_track_and_undo_restores_it() {
         }),
     );
     assert_eq!(proposed["status"], "success", "{proposed}");
-    // G2：清理 op 排在 `RemoveTrack` **之前**（`RemoveRoutingNode` 要求先断边），
-    // 合并时整批提交、撤销时逐条反转 ⇒ 图与音轨一起回来。
+    // T-FIX-2005376：`RemoveTrack` 自己原子收走节点与全部入/出边，提案只剩一条 op。
     let ops = &proposed["data"]["proposal"]["ops"];
     let planned = ops.as_array().expect("ops 必须是数组");
+    assert_eq!(planned.len(), 1, "取走音轨只需要一条原子 op: {proposed}");
+    let remove = &planned[0];
+    let payload = &remove["op"]["RemoveTrack"];
+    assert_eq!(payload["track_id"], json!(target_text));
     assert_eq!(
-        planned.len(),
-        incident.len() + usize::from(node_in_graph) + 1,
-        "断边 + 移除节点 + 取走音轨: {proposed}"
-    );
-    for (step, edge_id) in planned.iter().zip(&incident) {
-        assert_eq!(
-            step["op"]["DisconnectRouting"]["edge_id"],
-            json!(edge_id),
-            "{proposed}"
-        );
-        assert_eq!(
-            step["op"]["DisconnectRouting"]["previous_edge"]["id"],
-            json!(edge_id),
-            "撤销载荷必须是文档里那一条边: {proposed}"
-        );
-    }
-    if node_in_graph {
-        assert_eq!(
-            planned[incident.len()]["op"]["RemoveRoutingNode"]["node"],
-            json!(target_text),
-            "{proposed}"
-        );
-    }
-    let remove = &planned[planned.len() - 1];
-    assert_eq!(remove["op"]["RemoveTrack"]["track_id"], json!(target_text));
-    assert_eq!(
-        remove["op"]["RemoveTrack"]["previous_track"]["name"],
+        payload["previous_track"]["name"],
         json!(target_name),
         "撤销载荷必须是**文档里那一条**音轨 (整条, 不是调用方声明的)"
     );
     assert_eq!(
-        remove["op"]["RemoveTrack"]["previous_track"]["clips"]
+        payload["previous_track"]["clips"]
             .as_object()
             .map(serde_json::Map::len),
         Some(target_clips),
         "撤销载荷必须把音轨自己的摆放一起带上"
+    );
+    let snapshot_node = payload
+        .get("previous_routing_node")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    assert_eq!(
+        snapshot_node, node_in_graph,
+        "撤销载荷必须记下删除前该轨在不在图里: {proposed}"
+    );
+    let snapshot_edges: Vec<&str> = payload
+        .get("previous_routing_edges")
+        .and_then(serde_json::Value::as_array)
+        .map(|edges| {
+            edges
+                .iter()
+                .map(|edge| edge["id"].as_str().expect("边身份"))
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(
+        snapshot_edges,
+        incident.iter().map(String::as_str).collect::<Vec<_>>(),
+        "撤销载荷必须逐条收下删除前命中该轨的边: {proposed}"
     );
     assert!(
         node_in_graph,
