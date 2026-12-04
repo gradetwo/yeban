@@ -1,9 +1,9 @@
-import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
+import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 // ⭐ 审计 #20：`ImeState` 必须进这份 `export` 列表。
 // `export global` 只让**同一 .slint 文档树内**的组件可见；Rust 侧
 // `ui.global::<ImeState>()` 要拿到的类型，只有在被**本文件导出**后才会出现在
 // `crate::ui` 模块里（未导出时 E0432: no `ImeState` in `ui`）。
-export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
+export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 
 import { TransportHeaderBar } from "transport_bar.slint";
 import { ZoneBrowserAndInspector } from "left_panel.slint";
@@ -35,6 +35,7 @@ import { OnboardingOverlay } from "dialogs/onboarding_overlay.slint";
 import { LessonsDrawer } from "dialogs/lessons_drawer.slint";
 import { HumanizeDialog } from "dialogs/humanize_dialog.slint";
 import { DrumGenDialog } from "dialogs/drum_gen_dialog.slint";
+import { DrumPatternDialog } from "dialogs/drum_pattern_dialog.slint";
 import { PluginPanelDialog } from "dialogs/plugin_panel.slint";
 import { TemplateChooserDialog } from "dialogs/template_chooser.slint";
 import { PresetLibraryDialog } from "dialogs/preset_library.slint";
@@ -816,6 +817,16 @@ export component MainWindow inherits Window {
     in-out property <string> drum-gen-intensity: "";
     in-out property <bool> drum-gen-open: false;
     in-out property <[DrumStyleRow]> drum-gen-rows: [];
+    // ⭐ T-FIX-2005427：步进网格（编辑当前 loop 的同一 MIDI 片段）。
+    in-out property <[DrumStepRow]> drum-pattern-rows: [];
+    in-out property <int> drum-pattern-bar: 0;
+    in-out property <int> drum-pattern-bars: 4;
+    // 当前网格绑定的片段身份（宿主写；撤销重投影后据此刷新网格）。
+    in-out property <string> drum-pattern-clip-id: "";
+    in property <string> drum-pattern-summary: "";
+    in property <string> drum-pattern-receipt: "";
+    in-out property <string> drum-pattern-error: "";
+    in-out property <bool> drum-pattern-open: false;
     in-out property <string> drum-gen-seed: "";
     in-out property <int> drum-gen-style-index: 0;
     in-out property <int> drum-gen-loop-index: 1;
@@ -1476,6 +1487,12 @@ export component MainWindow inherits Window {
     callback audio-input-latency-edited(string);
     callback audio-refresh-devices();
     callback apply-drum-gen();
+    /// ⭐ T-FIX-2005427：从生成对话框打开步进网格。
+    callback open-drum-pattern();
+    callback drum-pattern-bar-picked(int);
+    callback drum-pattern-length-changed(int);
+    callback drum-pattern-step-toggle(int, int, int, bool);
+    callback close-drum-pattern();
     callback apply-humanize();
     callback apply-quantize();
     callback apply-clear-micro();
@@ -1968,6 +1985,7 @@ export component MainWindow inherits Window {
                 activated => { root.roll-snap-toggle(); }
             }
             MenuItem { title: @tr("鼓机生成 (Drums)..."); activated => { root.command-execute("open-drum-gen"); } }
+            MenuItem { title: @tr("鼓机步进网格 (Pattern)..."); activated => { root.command-execute("open-drum-pattern"); } }
             MenuItem { title: @tr("音高校正 (OTCP)..."); activated => { root.command-execute("open-otcp"); } }
             MenuSeparator {}
             MenuItem { title: @tr("AI 编曲提案抽屉 (Musical PR)..."); activated => { root.command-execute("toggle-musical-pr"); } }
@@ -4234,6 +4252,27 @@ export component MainWindow inherits Window {
             intensity-knob-committed(v) => { root.drum-gen-intensity-knob-committed(v); }
             apply => { root.apply-drum-gen(); }
             close => { root.close-drum-gen(); }
+            open-pattern => { root.open-drum-pattern(); }
+        }
+
+        // 鼓机步进网格（T-FIX-2005427）：编辑当前 loop 的同一 MIDI 片段。
+        drum-pattern-dialog := DrumPatternDialog {
+            visible: root.drum-pattern-open;
+            z: 9700;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: Math.max(240px, root.height - key-handler.absolute-position.y);
+            rows: root.drum-pattern-rows;
+            bar <=> root.drum-pattern-bar;
+            bars <=> root.drum-pattern-bars;
+            summary: root.drum-pattern-summary;
+            receipt: root.drum-pattern-receipt;
+            error <=> root.drum-pattern-error;
+            close => { root.close-drum-pattern(); }
+            bar-picked(i) => { root.drum-pattern-bar-picked(i); }
+            length-changed(i) => { root.drum-pattern-length-changed(i); }
+            step-toggle(key, bar, step, on) => { root.drum-pattern-step-toggle(key, bar, step, on); }
         }
 
         // Visible Plugin & ARA Modal Dialog（T-FIX-83；入口在设备机架）

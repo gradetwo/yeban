@@ -29891,6 +29891,68 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     }
 }
 
+/// 把草稿片段刷新进步进网格（行 = 当前风格/乐句的鼓道，页 = 当前小节）。
+///
+/// ⛔ 不在界面里缓存“开/关”状态：每次都从工程音符投影，撤销后自然回真值。
+fn refresh_drum_pattern(ui: &MainWindow, port: &UndoPort, clip_id: EntityId) -> Result<(), String> {
+    let project = port
+        .try_project()
+        .ok_or_else(|| "没有活跃工程".to_owned())?;
+    let target = crate::drum_pattern::drum_pattern_target(&project, clip_id)?;
+    let bars = crate::drum_pattern::drum_pattern_bars(target.duration_ticks);
+    let bar = u32::try_from(ui.get_drum_pattern_bar())
+        .unwrap_or(0)
+        .min(bars.saturating_sub(1));
+    ui.set_drum_pattern_bar(i32::try_from(bar).unwrap_or(0));
+    ui.set_drum_pattern_bars(i32::try_from(bars).unwrap_or(4));
+    ui.set_drum_pattern_clip_id(clip_id.to_canonical_string().into());
+
+    let Ok(styles) = yeban_theory::factory_drum_styles() else {
+        return Err("出厂风格预置读取失败".to_owned());
+    };
+    let style_index = ui.get_drum_gen_style_index();
+    let preset = usize::try_from(style_index)
+        .ok()
+        .and_then(|index| styles.get(index))
+        .ok_or_else(|| "请先选择一个风格".to_owned())?;
+    let role = usize::try_from(ui.get_drum_gen_loop_index())
+        .ok()
+        .and_then(|index| yeban_theory::DrumLoopRole::ALL.get(index).copied())
+        .ok_or_else(|| "乐句下标越界".to_owned())?;
+    let rows = crate::drum_pattern::drum_pattern_rows(&project, clip_id, preset, role, bars, bar)?;
+    let ui_rows: Vec<crate::ui::DrumStepRow> = rows
+        .into_iter()
+        .map(|row| crate::ui::DrumStepRow {
+            gm_key: i32::from(row.gm_key),
+            label: row.label.into(),
+            steps: slint::ModelRc::new(slint::VecModel::from(row.steps)),
+        })
+        .collect();
+    ui.set_drum_pattern_rows(slint::ModelRc::new(slint::VecModel::from(ui_rows)));
+    ui.set_drum_pattern_summary(
+        format!("{} · {}", preset.name_zh, preset.drum_loop(role).name_zh).into(),
+    );
+    Ok(())
+}
+
+/// 撤销 / 重做改了工程后，若步进网格正开着，按它绑定的片段身份重投影一次。
+///
+/// ⛔ 不把“开/关”状态留在 Slint 里：撤销后网格必须回到工程真值，否则用户看到的
+/// 是撤销前的旧格子（点击还会撞上 `该步已经有击/本来为空` 的响亮拒绝）。
+fn refresh_drum_pattern_from_ui(ui: &MainWindow, port: &UndoPort) {
+    if !ui.get_drum_pattern_open() {
+        return;
+    }
+    let Ok(clip_id) = ui.get_drum_pattern_clip_id().parse::<EntityId>() else {
+        return;
+    };
+    if let Err(reason) = refresh_drum_pattern(ui, port, clip_id) {
+        ui.set_drum_pattern_error(format!("步进网格刷新失败：{reason}").into());
+    } else {
+        ui.set_drum_pattern_error("".into());
+    }
+}
+
 /// 鼓机生成对话框接线（`line/drum-machine-p1`）：「编辑 → 鼓机生成 (Drums)...」。
 ///
 /// - 打开时播种：风格行从 `yeban_theory::factory_drum_styles()` 投影；五格
@@ -30126,6 +30188,182 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             }
         });
     }
+    // ---- 步进网格（T-FIX-2005427）------------------------------------------
+    {
+        let weak = ui.as_weak();
+        let port_for_open = port.clone();
+        let draft_for_open = Rc::clone(&draft);
+        ui.on_open_drum_pattern(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(port) = port_for_open.as_ref() else {
+                ui.set_drum_gen_error("没有撤销会话，无法编辑步进".into());
+                return;
+            };
+            let binding = draft_for_open.borrow();
+            let Some(draft) = binding.as_ref() else {
+                // 菜单入口在生成面板关闭后也能按：没有草稿时把用户带回生成面板，
+                // 错误行写明前置条件，⛔ 不静默什么都不发生。
+                ui.set_drum_gen_error("先生成一条 loop，再打开步进网格".into());
+                ui.set_drum_gen_open(true);
+                ui.invoke_focus_drum_gen_dialog();
+                return;
+            };
+            ui.set_drum_pattern_error("".into());
+            ui.set_drum_pattern_receipt("".into());
+            if let Err(reason) = refresh_drum_pattern(&ui, port, draft.clip_id) {
+                ui.set_drum_gen_error(format!("步进网格打不开：{reason}").into());
+                return;
+            }
+            ui.set_drum_gen_error("".into());
+            ui.set_drum_pattern_open(true);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_close_drum_pattern(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            ui.set_drum_pattern_open(false);
+            ui.invoke_focus_drum_gen_dialog();
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let port_for_bar = port.clone();
+        let draft_for_bar = Rc::clone(&draft);
+        ui.on_drum_pattern_bar_picked(move |bar| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            ui.set_drum_pattern_bar(bar);
+            // 翻页只重投影，不改工程。
+            let port_for_refresh = port_for_bar.clone();
+            let draft_for_refresh = Rc::clone(&draft_for_bar);
+            if let Some(port) = port_for_refresh.as_ref()
+                && let Some(draft) = draft_for_refresh.borrow().as_ref()
+                && let Err(reason) = refresh_drum_pattern(&ui, port, draft.clip_id)
+            {
+                ui.set_drum_pattern_error(format!("步进网格刷新失败：{reason}").into());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let port_for_change = port.clone();
+        let draft_for_change = Rc::clone(&draft);
+        ui.on_drum_pattern_length_changed(move |new_bars| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(port) = port_for_change.as_ref() else {
+                ui.set_drum_pattern_error("没有撤销会话，无法调整长度".into());
+                return;
+            };
+            let Some(draft) = draft_for_change.borrow().as_ref().cloned() else {
+                ui.set_drum_pattern_error("先生成一条 loop，再调整长度".into());
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                ui.set_drum_pattern_error("没有活跃工程".into());
+                return;
+            };
+            let op = match crate::drum_pattern::drum_pattern_length_op(
+                &project,
+                draft.clip_id,
+                u32::try_from(new_bars).unwrap_or(0),
+            ) {
+                Ok(op) => op,
+                Err(reason) => {
+                    ui.set_drum_pattern_error(reason.into());
+                    return;
+                }
+            };
+            if let Err(error) = port.commit_ops(now_ms(), "resize drum pattern", vec![op]) {
+                ui.set_drum_pattern_error(
+                    format!("模型拒绝了这次长度调整（片段已不存在）：{error}").into(),
+                );
+                return;
+            }
+            ui.set_drum_pattern_receipt(format!("Pattern 长度已改为 {new_bars} 小节").into());
+            ui.set_drum_pattern_error("".into());
+            if let Err(reason) = refresh_drum_pattern(&ui, port, draft.clip_id) {
+                ui.set_drum_pattern_error(format!("步进网格刷新失败：{reason}").into());
+            }
+            reproject_now(&ui, port);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let port_for_toggle = port.clone();
+        let draft_for_toggle = Rc::clone(&draft);
+        ui.on_drum_pattern_step_toggle(move |gm_key, bar, step, on| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(port) = port_for_toggle.as_ref() else {
+                ui.set_drum_pattern_error("没有撤销会话，无法编辑步进".into());
+                return;
+            };
+            let Some(draft) = draft_for_toggle.borrow().as_ref().cloned() else {
+                ui.set_drum_pattern_error("先生成一条 loop，再编辑步进".into());
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                ui.set_drum_pattern_error("没有活跃工程".into());
+                return;
+            };
+            let gm_key = match u8::try_from(gm_key) {
+                Ok(key) if key <= 127 => key,
+                _ => {
+                    ui.set_drum_pattern_error(format!("非法鼓键 {gm_key}，未编辑").into());
+                    return;
+                }
+            };
+            let step = usize::try_from(step).unwrap_or(usize::MAX);
+            let operation = if on {
+                "open drum step"
+            } else {
+                "close drum step"
+            };
+            let ops = match crate::drum_pattern::drum_pattern_toggle_ops(
+                &project,
+                draft.clip_id,
+                gm_key,
+                u32::try_from(ui.get_drum_pattern_bars()).unwrap_or(1),
+                u32::try_from(bar).unwrap_or(0),
+                step,
+                on,
+            ) {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    ui.set_drum_pattern_error(reason.into());
+                    return;
+                }
+            };
+            if let Err(error) = port.commit_ops(now_ms(), operation, ops) {
+                ui.set_drum_pattern_error(
+                    format!("模型拒绝了这次步进编辑（片段已不存在）：{error}").into(),
+                );
+                return;
+            }
+            ui.set_drum_pattern_receipt(
+                format!("第 {} 步已{}", step + 1, if on { "打开" } else { "关闭" }).into(),
+            );
+            ui.set_drum_pattern_error("".into());
+            if let Err(reason) = refresh_drum_pattern(&ui, port, draft.clip_id) {
+                ui.set_drum_pattern_error(format!("步进网格刷新失败：{reason}").into());
+            }
+            reproject_now(&ui, port);
+        });
+    }
     // ---- 旋钮 ↔ 文本格双向同步 ---------------------------------------------
     {
         let weak = ui.as_weak();
@@ -30359,6 +30597,14 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 &target_name,
             );
             ui.set_drum_gen_receipt(receipt.clone().into());
+            // 新 loop 就是步进网格的数据源：先投影好，用户点「步进网格」即可编辑。
+            if let Some(draft) = draft_for_apply.borrow().as_ref()
+                && let Err(reason) = refresh_drum_pattern(&ui, port, draft.clip_id)
+            {
+                ui.set_drum_pattern_error(format!("步进网格刷新失败：{reason}").into());
+            } else {
+                ui.set_drum_pattern_error("".into());
+            }
             // T-FIX-2004991：风格 BPM 只作信息展示；回执照样点名落点与“工程 BPM 未改”，
             // 让新手看得出机器没有意外改速度。
             report_notice(
@@ -46086,6 +46332,8 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
     // 如实清空 —— 与删除 / 剪切那两处的显式清空同一条路。写入点住在这里而
     // 不是 `apply_view`（见本函数头：`apply_view` 的属性写入点预算是 93）。
     fill_region_card(ui, &project, ui.get_selected_clip_ulid().as_str());
+    // 鼓机步进网格开着时，撤销 / 重做也要把格子刷回工程真值。
+    refresh_drum_pattern_from_ui(ui, port);
     // T-ISS-MWXOJKPF：撤销 / 重做改了工程，旧音符身份可能已不存在；
     // `apply_view` 不清理选区，故在这里（单一写者）**按现存身份修剪**选区：
     // 身份还在的保留（连续 Shift+←/→ 调时值不该第一下就丢选区），
@@ -53212,6 +53460,7 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
         "open-phase-align" => ui.invoke_open_phase_align(),
         "open-humanize" => ui.invoke_open_humanize(),
         "open-drum-gen" => ui.invoke_open_drum_gen(),
+        "open-drum-pattern" => ui.invoke_open_drum_pattern(),
         "open-sound-library" => ui.invoke_open_sound_library(),
         "toggle-musical-pr" => ui.invoke_open_musical_pr(),
         "track-add-midi" => ui.invoke_track_create_midi(),

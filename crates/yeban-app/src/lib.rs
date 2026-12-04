@@ -81,7 +81,10 @@ pub mod audio_inject;
 pub mod audition;
 pub mod automation;
 pub mod bridge;
+// ⭐ 鼓机**步进网格**（`T-FIX-2005427`）：直接读写生成 loop 的 MIDI 片段，
+// 开关步 / 改 pattern 长度都落成可撤销的模型 `Op`。
 pub mod demo_download;
+pub mod drum_pattern;
 // ⭐ T-FIX-2005006：demo 工程打开前补齐缺失音源（计划层；下载走既有安装腿）。
 pub mod demo_sounds;
 pub mod vst3_catalog;

@@ -67,6 +67,8 @@ export component DrumGenDialog inherits Rectangle {
     callback loop-picked(int);
     callback apply();
     callback close();
+    /// 打开步进网格（编辑当前已生成 loop 的同一个 MIDI 片段）。
+    callback open-pattern();
     /// 文本格 → 旋钮：文本仍是精确输入权威；宿主只在能解析成 0..=100 时同步旋钮。
     callback complexity-text-edited(string);
     callback intensity-text-edited(string);
@@ -667,6 +669,40 @@ export component DrumGenDialog inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     clicked => { root.apply(); }
+                }
+            }
+
+            // 步进网格入口：编辑当前 loop 的同一片段（无草稿时宿主给错误，不静默）。
+            Rectangle {
+                x: 476px;
+                y: 332px;
+                width: 160px;
+                height: 32px;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: Tokens.gold-deep;
+                accessible-role: button;
+                accessible-id: "drum-gen-open-pattern-button";
+                accessible-label: @tr("打开步进网格");
+                accessible-action-default => { root.open-pattern(); }
+
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("步进网格");
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.open-pattern(); }
                 }
             }
 

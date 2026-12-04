@@ -4273,6 +4273,78 @@ impl ElementRegistry {
                 false,
             );
         }
+        // 鼓机步进网格（T-FIX-2005427）：隐藏模态，默认关闭 ⇒ 金帧不变。
+        // 网格行/步格由宿主按生成 loop 的 MIDI 片段投影，行数随预置道数变化，
+        // 具体 `drum-step-<key>-<step>` 只在打开面板后存在；静态 ID 如下。
+        for (id, kind, label) in [
+            (
+                "drum-pattern-dialog",
+                ElementKind::Region,
+                "鼓机步进网格对话框",
+            ),
+            (
+                "drum-pattern-panel",
+                ElementKind::Region,
+                "鼓机步进网格面板",
+            ),
+            (
+                "drum-pattern-close-button",
+                ElementKind::Button,
+                "关闭鼓机步进网格",
+            ),
+            (
+                "drum-pattern-summary",
+                ElementKind::Text,
+                "步进网格当前风格 / 乐句摘要",
+            ),
+            ("drum-pattern-bar-prev", ElementKind::Button, "上一小节"),
+            ("drum-pattern-bar-next", ElementKind::Button, "下一小节"),
+            (
+                "drum-pattern-bar-label",
+                ElementKind::Text,
+                "当前小节 / 总小节",
+            ),
+            (
+                "drum-pattern-length-dec",
+                ElementKind::Button,
+                "缩短 pattern 长度",
+            ),
+            (
+                "drum-pattern-length-inc",
+                ElementKind::Button,
+                "延长 pattern 长度",
+            ),
+            (
+                "drum-pattern-length-value",
+                ElementKind::Text,
+                "pattern 长度（小节）",
+            ),
+            (
+                "drum-pattern-empty-line",
+                ElementKind::Text,
+                "尚未生成 loop 时的网格空态",
+            ),
+            (
+                "drum-pattern-receipt-line",
+                ElementKind::Text,
+                "步进编辑回执",
+            ),
+            (
+                "drum-pattern-error-line",
+                ElementKind::Text,
+                "步进编辑失败原因",
+            ),
+        ] {
+            registry.add(id, kind, "dialogs/drum_pattern_dialog.slint", label, false);
+        }
+        // 打开按钮住在生成对话框文件，单独改正出处。
+        registry.add(
+            "drum-gen-open-pattern-button",
+            ElementKind::Button,
+            "dialogs/drum_gen_dialog.slint",
+            "打开步进网格",
+            false,
+        );
         registry.add(
             "status-bar-marquee-hint",
             ElementKind::Text,
@@ -5911,7 +5983,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 /// `console/asset_pool_panel.slint`（15 号）是**任务单 `#133`** 加的素材池面板：
 /// 独立组件（住在 `MixerConsole` 里，Tab 1 才可见）⇒ 默认帧像素不变。它与上面
 /// 那一族同一条纪律：UI 加一个文件就必须在清单里显式改。
-pub const SLINT_MANIFEST: [&str; 53] = [
+pub const SLINT_MANIFEST: [&str; 54] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -5949,6 +6021,8 @@ pub const SLINT_MANIFEST: [&str; 53] = [
     "dialogs/sound_library_dialog.slint",
     // 鼓机生成对话框（`line/drum-machine-p1`）：隐藏模态，默认关闭 ⇒ 金帧不变。
     "dialogs/drum_gen_dialog.slint",
+    // 鼓机步进网格（T-FIX-2005427）：隐藏模态，默认关闭 ⇒ 金帧不变。
+    "dialogs/drum_pattern_dialog.slint",
     // 音频设置对话框（T-FIX-71）：隐藏模态，默认关闭 ⇒ 金帧不变。
     "dialogs/audio_settings_dialog.slint",
     // 确认对话框共享按钮组件（对话框按钮统一线）。
@@ -6474,6 +6548,16 @@ mod tests {
     /// `MainWindow.sidebar-items`），只是不再有对应语义 ID。
     const EMPTY_DYNAMIC_TEMPLATES_ALLOWED: &[(&str, &str)] = &[
         (
+            "drum-step-",
+            "-", // T-FIX-2005427：步格只在打开步进面板、且该草稿片段存在时实例化；
+                 // 注册表是静态投影，今天 0 个成员，但 `.slint` 模板与判据都在，
+                 // 面板打开后每个 `drum-step-<gm-key>-<step>` 都在控件树里。
+        ),
+        (
+            "drum-pattern-step-number-",
+            "", // 同上：16 个步号尺只在面板打开后实例化。
+        ),
+        (
             "instrument-install-",
             "-button", // #165：清单按样本字节过滤，今天为空 ⇒ 0 个按钮
         ),
@@ -6584,6 +6668,9 @@ mod tests {
             "drum-gen-kit-note",
             "drum-gen-receipt-line",
             "drum-gen-selected-summary",
+            "drum-pattern-dialog",
+            "drum-pattern-panel",
+            "drum-pattern-close-button",
         ];
         for meta in filled.iter() {
             if DEMO_NAME_STATIC_EXEMPTIONS.contains(&meta.id.as_str())

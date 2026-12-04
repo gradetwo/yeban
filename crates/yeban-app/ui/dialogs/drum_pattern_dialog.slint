@@ -1,0 +1,394 @@
+// 夜半 (Yeban) — 鼓机步进网格面板（T-FIX-2005427）
+//
+// 入口：鼓机生成对话框的「步进网格」按钮。网格直接读写**生成 loop 的那一个**
+// MIDI 片段，因此生成与手工编辑共享同一份 pattern 数据；每次开关步 / 改长度都由
+// 宿主提交可撤销的模型 Op（`host::wire_drum_pattern_dialog`）。
+//
+// 一行 = 预置乐句的一条鼓道，一页 = 一小节 16 个十六分步。`pattern 长度`
+// 只改摆放播放窗口（1..=16 小节），不删片段池里的音符。
+
+import { Tokens, UiText, UiTitleText, DrumStepRow } from "../tokens.slint";
+
+export component DrumPatternDialog inherits Rectangle {
+    in property <[DrumStepRow]> rows: [];
+    in-out property <int> bar: 0;
+    in-out property <int> bars: 4;
+    in property <string> summary: "";
+    in property <string> receipt: "";
+    in-out property <string> error: "";
+
+    callback close();
+    callback bar-picked(int);
+    callback length-changed(int);
+    callback step-toggle(int, int, int, bool);
+
+    background: Tokens.mask-black.with-alpha(0.65);
+    clip: true;
+
+    accessible-role: region;
+    accessible-id: "drum-pattern-dialog";
+    accessible-label: @tr("鼓机步进网格");
+
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    pattern-trap := FocusScope {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (event.text == "\u{1b}") {
+                root.close();
+                accept
+            } else {
+                reject
+            }
+        }
+
+        Rectangle {
+            width: Math.max(Tokens.modal-inset, Math.min(900px, root.width - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(620px, root.height - Tokens.modal-inset * 2));
+            x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
+            y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
+            background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
+            border-radius: Tokens.radius-lg;
+            border-width: 1px;
+            border-color: Tokens.gold-deep;
+            clip: true;
+
+            accessible-role: region;
+            accessible-id: "drum-pattern-panel";
+            accessible-label: @tr("鼓机步进网格面板");
+
+            UiTitleText {
+                x: Tokens.space-6;
+                y: Tokens.space-4;
+                width: parent.width - 96px;
+                height: 24px;
+                text: @tr("鼓机步进网格");
+                color: Tokens.gold-bright;
+                font-size: Tokens.font-size-xl;
+            }
+
+            UiText {
+                x: Tokens.space-6;
+                y: 46px;
+                width: parent.width - 120px;
+                height: 16px;
+                text: root.summary;
+                color: Tokens.ink-1;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+                accessible-role: text;
+                accessible-id: "drum-pattern-summary";
+                accessible-label: root.summary;
+            }
+
+            // 关闭
+            Rectangle {
+                x: parent.width - 36px;
+                y: Tokens.space-4;
+                width: 24px;
+                height: 24px;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                accessible-role: button;
+                accessible-id: "drum-pattern-close-button";
+                accessible-label: @tr("关闭步进网格");
+                accessible-action-default => { root.close(); }
+
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: "×";
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-xl;
+                    horizontal-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.close(); }
+                }
+            }
+
+            // ---- 小节翻页 + pattern 长度 ----------------------------------
+            Rectangle {
+                x: Tokens.space-6;
+                y: 74px;
+                width: 26px;
+                height: 24px;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: Tokens.gold-deep;
+                opacity: root.bar > 0 ? 1.0 : 0.4;
+                accessible-role: button;
+                accessible-id: "drum-pattern-bar-prev";
+                accessible-label: @tr("上一小节");
+                accessible-enabled: root.bar > 0;
+                accessible-action-default => { if root.bar > 0 { root.bar-picked(root.bar - 1); } }
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: "‹"; color: Tokens.ink-1; horizontal-alignment: center; vertical-alignment: center;
+                }
+                TouchArea {
+                    width: parent.width; height: parent.height; mouse-cursor: MouseCursor.pointer;
+                    clicked => { if root.bar > 0 { root.bar-picked(root.bar - 1); } }
+                }
+            }
+
+            UiText {
+                x: 104px;
+                y: 74px;
+                width: 160px;
+                height: 24px;
+                text: @tr("第 {} / {} 小节", root.bar + 1, root.bars);
+                color: Tokens.gold-bright;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                accessible-role: text;
+                accessible-id: "drum-pattern-bar-label";
+                accessible-label: @tr("第 {} / {} 小节", root.bar + 1, root.bars);
+            }
+
+            Rectangle {
+                x: 268px;
+                y: 74px;
+                width: 26px;
+                height: 24px;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: Tokens.gold-deep;
+                opacity: root.bar + 1 < root.bars ? 1.0 : 0.4;
+                accessible-role: button;
+                accessible-id: "drum-pattern-bar-next";
+                accessible-label: @tr("下一小节");
+                accessible-enabled: root.bar + 1 < root.bars;
+                accessible-action-default => { if root.bar + 1 < root.bars { root.bar-picked(root.bar + 1); } }
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: "›"; color: Tokens.ink-1; horizontal-alignment: center; vertical-alignment: center;
+                }
+                TouchArea {
+                    width: parent.width; height: parent.height; mouse-cursor: MouseCursor.pointer;
+                    clicked => { if root.bar + 1 < root.bars { root.bar-picked(root.bar + 1); } }
+                }
+            }
+
+            UiText {
+                x: 620px;
+                y: 74px;
+                width: 120px;
+                height: 24px;
+                text: @tr("Pattern 长度（小节）");
+                color: Tokens.ink-1;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                x: 742px;
+                y: 74px;
+                width: 26px;
+                height: 24px;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: Tokens.gold-deep;
+                opacity: root.bars > 1 ? 1.0 : 0.4;
+                accessible-role: button;
+                accessible-id: "drum-pattern-length-dec";
+                accessible-label: @tr("缩短 pattern 长度");
+                accessible-enabled: root.bars > 1;
+                accessible-action-default => { if root.bars > 1 { root.length-changed(root.bars - 1); } }
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: "−"; color: Tokens.ink-1; horizontal-alignment: center; vertical-alignment: center;
+                }
+                TouchArea {
+                    width: parent.width; height: parent.height; mouse-cursor: MouseCursor.pointer;
+                    clicked => { if root.bars > 1 { root.length-changed(root.bars - 1); } }
+                }
+            }
+
+            UiText {
+                x: 774px;
+                y: 74px;
+                width: 42px;
+                height: 24px;
+                text: root.bars;
+                color: Tokens.gold-bright;
+                font-size: Tokens.font-size-xs;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: text;
+                accessible-id: "drum-pattern-length-value";
+                accessible-label: @tr("Pattern 长度 {} 小节", root.bars);
+            }
+
+            Rectangle {
+                x: 822px;
+                y: 74px;
+                width: 26px;
+                height: 24px;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: Tokens.gold-deep;
+                opacity: root.bars < 16 ? 1.0 : 0.4;
+                accessible-role: button;
+                accessible-id: "drum-pattern-length-inc";
+                accessible-label: @tr("延长 pattern 长度");
+                accessible-enabled: root.bars < 16;
+                accessible-action-default => { if root.bars < 16 { root.length-changed(root.bars + 1); } }
+                UiText {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    text: "+"; color: Tokens.ink-1; horizontal-alignment: center; vertical-alignment: center;
+                }
+                TouchArea {
+                    width: parent.width; height: parent.height; mouse-cursor: MouseCursor.pointer;
+                    clicked => { if root.bars < 16 { root.length-changed(root.bars + 1); } }
+                }
+            }
+
+            // 步号尺
+            for step in 16 : UiText {
+                x: 112px + step * 46px;
+                y: 104px;
+                width: 36px;
+                height: 14px;
+                text: step + 1;
+                color: Tokens.ink-2;
+                font-size: 8px;
+                horizontal-alignment: center;
+                accessible-role: text;
+                accessible-id: "drum-pattern-step-number-" + step;
+                accessible-label: @tr("第 {} 步", step + 1);
+            }
+
+            // 网格行
+            for row[index] in root.rows : Rectangle {
+                x: Tokens.space-6;
+                y: 120px + index * 30px;
+                width: parent.width - 48px;
+                height: 28px;
+                background: Math.mod(index, 2) == 0 ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised) : transparent;
+
+                UiText {
+                    x: 4px;
+                    y: 0;
+                    width: 88px;
+                    height: 28px;
+                    text: row.label;
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                for on[step] in row.steps : Rectangle {
+                    x: 96px + step * 46px;
+                    y: 4px;
+                    width: 36px;
+                    height: 20px;
+                    background: on
+                        ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised)
+                        : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                    border-width: 1px;
+                    border-radius: Tokens.radius-sm;
+                    border-color: on ? Tokens.gold-bright : Tokens.gold-deep;
+                    accessible-role: button;
+                    accessible-id: "drum-step-" + row.gm-key + "-" + step;
+                    accessible-label: on
+                        ? @tr("{} 第 {} 步：开", row.label, step + 1)
+                        : @tr("{} 第 {} 步：关", row.label, step + 1);
+                    accessible-action-default => { root.step-toggle(row.gm-key, root.bar, step, !on); }
+
+                    UiText {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        text: on ? "●" : "";
+                        color: Tokens.gold-bright;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.step-toggle(row.gm-key, root.bar, step, !on); }
+                    }
+                }
+            }
+
+            if root.rows.length == 0 : UiText {
+                x: Tokens.space-6;
+                y: 150px;
+                width: parent.width - 48px;
+                height: 24px;
+                text: @tr("先生成一条 loop，再在这里开关步进。");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                horizontal-alignment: center;
+                accessible-role: text;
+                accessible-id: "drum-pattern-empty-line";
+                accessible-label: @tr("先生成一条 loop，再在这里开关步进。");
+            }
+
+            UiText {
+                x: Tokens.space-6;
+                y: 470px;
+                width: parent.width - 48px;
+                height: 16px;
+                text: @tr("点击方块开关该步；所有编辑立即写入工程，可用撤销恢复。");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+            }
+
+            UiText {
+                x: Tokens.space-6;
+                y: 500px;
+                width: parent.width - 48px;
+                height: 18px;
+                text: root.receipt;
+                color: Tokens.gold-bright;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+                accessible-role: text;
+                accessible-id: "drum-pattern-receipt-line";
+                accessible-label: root.receipt;
+            }
+
+            UiText {
+                x: Tokens.space-6;
+                y: 528px;
+                width: parent.width - 48px;
+                height: 18px;
+                text: root.error;
+                color: Tokens.record-red;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+                accessible-role: text;
+                accessible-id: "drum-pattern-error-line";
+                accessible-label: root.error;
+            }
+        }
+    }
+}
