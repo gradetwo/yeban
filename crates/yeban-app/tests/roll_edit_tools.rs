@@ -408,6 +408,48 @@ fn click_in_roll_by_id_at(plane: &mut LiveControlPlane, seq: i64, hit_x: f32, hi
     assert!(!up.is_error(), "松手必须落到真实窗口: {up:?}");
 }
 
+/// 与 [`click_in_roll_by_id_at`] 同一条真实指针链，但按下后先做 10px（>4px 拖动阈值）的
+/// 抖动再回到原点。Slint 的 `note-drag-grab` 一旦接管（橡皮擦/剪刀），测试端口的零位移
+/// down/up 不一定触发 `note-drag-release`；加一次阈值内抖动仍是一次「点击」，但能走到松手。
+fn click_in_roll_by_id_at_with_jitter(
+    plane: &mut LiveControlPlane,
+    seq: i64,
+    hit_x: f32,
+    hit_y: f32,
+) {
+    let bounds = element_bounds(plane, seq, SCROLL_AREA);
+    let origin_x = bounds["x"].as_f64().expect("x") as f32;
+    let origin_y = bounds["y"].as_f64().expect("y") as f32;
+    let down = plane.plane().try_line(&request_line(
+        seq + 1,
+        METHOD_DISPATCH_POINTER_DOWN,
+        Some(json!({
+            "elementId": SCROLL_AREA,
+            "xOffset": f64::from(hit_x),
+            "yOffset": f64::from(hit_y),
+            "button": "left"
+        })),
+    ));
+    assert!(!down.is_error(), "按下必须落到真实窗口: {down:?}");
+    for (step, jitter) in [(seq + 2, 10.0_f32), (seq + 3, 0.0_f32)] {
+        let moved = plane.plane().try_line(&request_line(
+            step,
+            METHOD_DISPATCH_POINTER_MOVE,
+            Some(json!({
+                "x": f64::from(origin_x + hit_x + jitter),
+                "y": f64::from(origin_y + hit_y)
+            })),
+        ));
+        assert!(!moved.is_error(), "移动必须落到真实窗口: {moved:?}");
+    }
+    let up = plane.plane().try_line(&request_line(
+        seq + 4,
+        METHOD_DISPATCH_POINTER_UP,
+        Some(json!({ "button": "left" })),
+    ));
+    assert!(!up.is_error(), "松手必须落到真实窗口: {up:?}");
+}
+
 /// 判据 ①（§3.6）：按语义 ID 注入一次铅笔点击 ⇒ **恰好一个**新音符，且 tick / pitch 与坐标换算一致。
 #[test]
 fn contract_only_a_pencil_click_by_semantic_id_adds_one_note_at_the_snapped_tick_and_pitch() {
@@ -4646,4 +4688,139 @@ fn a_three_pixel_miss_keeps_selection_and_a_true_blank_clears_it() {
         0,
         "容差外的真空白点击仍须清空选区"
     );
+}
+
+// ===========================================================================
+// T-FIX-2005438 / T-WIN-VAL-20261204-156：旧构建 1b43bd8d 的两项实机症状。
+//
+// 1. 橡皮擦点击不删：本判据在**权威工程**上数音符，并点名被删身份；
+// 2. 新建音符保存重开消失：铅笔落音后走真实保存/重开入口，逐字段核对新音符仍在。
+//
+// 两条都走生产 `wire_roll_edit` + 真实指针注入；⛔ 不读源码字符串当行为证据。
+// ===========================================================================
+
+fn scratch_dir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "yeban-roll-erase-persist-{tag}-{}-{}",
+        std::process::id(),
+        yeban_model::ids::EntityId::new().to_canonical_string()
+    ));
+    std::fs::create_dir_all(&dir).expect("建临时目录");
+    dir
+}
+
+/// 橡皮擦点击：点中绘制帧里的真音符 ⇒ 权威工程恰少**这一个身份**，提交恰一次，选区清空。
+#[test]
+fn eraser_click_deletes_the_exact_note_under_the_cursor() {
+    let (window, port, mut plane) = assemble();
+    window.set_roll_base_pitch(60);
+    let before = port.project();
+    let before_count = note_count(&before);
+    let before_commits = port.display().commit_count;
+
+    let view = yeban_app::bridge::ViewState::from_project(&before).expect("投影");
+    let bounds = element_bounds(&mut plane, 1, SCROLL_AREA);
+    let width = bounds["width"].as_f64().expect("width") as f32;
+    let height = bounds["height"].as_f64().expect("height") as f32;
+    let index = a_painted_note(&view, width, height, 0.0);
+    let target = view.notes[index].id.clone();
+    let (px, py) = note_center_in_painted_view(&view, index, 0.0);
+
+    // 先把选区放到另一颗上，证明橡皮擦删除后选区真的被清空（不是从未有过选区）。
+    let other = (0..view.notes.len())
+        .find(|&i| i != index)
+        .map(|i| view.notes[i].id.clone())
+        .expect("夹具必须至少两颗音符");
+    window.set_selected_ulids(slint::ModelRc::new(slint::VecModel::from(vec![
+        slint::SharedString::from(other),
+    ])));
+
+    window.set_active_tool(5); // [UI-NOTE-003] §3.3：1 选择 / 2 铅笔 / 3 剪刀 / 4 力度 / 5 橡皮擦
+    click_in_roll_by_id_at_with_jitter(&mut plane, 10, px, py);
+
+    let after = port.project();
+    assert_eq!(
+        note_count(&after),
+        before_count - 1,
+        "橡皮擦点击必须删掉光标下那一颗音符"
+    );
+    assert!(
+        !notes(&after).iter().any(|(id, _, _)| id == &target),
+        "被删的必须是光标下点名的那一颗 `{target}`"
+    );
+    assert_eq!(
+        port.display().commit_count,
+        before_commits + 1,
+        "一次橡皮擦点击必须恰一次提交"
+    );
+    assert_eq!(
+        window.get_selected_note_count(),
+        0,
+        "橡皮擦删除后选区必须清空（与键盘 Delete 同一取向）"
+    );
+}
+
+/// 新建音符保存重开：铅笔落音 ⇒ 真实保存入口落盘 ⇒ 真实打开入口重开 ⇒ 新音符逐字段在位。
+#[test]
+fn a_pencil_note_survives_save_and_reopen() {
+    let (window, port, mut plane) = assemble();
+    window.set_roll_base_pitch(60);
+    let before = port.project();
+    let before_ids: Vec<String> = notes(&before).into_iter().map(|(id, _, _)| id).collect();
+    let before_count = note_count(&before);
+
+    let x = blank_pencil_x(&window, &before);
+    window.set_active_tool(i32::from(PENCIL_TOOL_DIGIT));
+    click_in_roll_by_id(&mut plane, 20, x);
+
+    let after = port.project();
+    assert_eq!(note_count(&after), before_count + 1, "铅笔必须加一颗");
+    let (new_id, new_tick, new_pitch) = notes(&after)
+        .into_iter()
+        .find(|(id, _, _)| !before_ids.iter().any(|old| old == id))
+        .expect("必须读出铅笔新建的身份");
+    let new_note = after
+        .clip_pool
+        .values()
+        .filter_map(|entry| entry.content.notes())
+        .find_map(|map| map.get(&new_id.parse().expect("新音符 ULID 可解析")))
+        .cloned()
+        .expect("新音符必须在权威工程里");
+
+    let dir = scratch_dir("persist");
+    let target = dir.join("pencil-new-note.yeban");
+    yeban_app::save::save_archive_file(
+        &yeban_model::container::ProjectArchive {
+            project: after,
+            history_dag: Vec::new(),
+            proposals: None,
+            assets: yeban_model::samples::filled_project_assets(),
+            embedded_presets: Vec::new(),
+            load_notes: Vec::new(),
+        },
+        &target,
+    )
+    .expect("保存新音符工程");
+    assert!(target.exists(), "保存必须落盘");
+    let reopened = yeban_app::open::open_project_archive_file(
+        &target,
+        &yeban_app::open::ProjectOpenOptions::default(),
+    )
+    .expect("保存后必须能重开");
+
+    let found = reopened
+        .project
+        .clip_pool
+        .values()
+        .filter_map(|entry| entry.content.notes())
+        .find_map(|map| map.get(&new_id.parse().expect("新音符 ULID 可解析")))
+        .expect("保存重开后新音符必须仍在");
+    assert_eq!(found.start_tick, new_tick, "重开后起点必须不变");
+    assert_eq!(found.pitch, new_pitch, "重开后音高必须不变");
+    assert_eq!(
+        found.duration_ticks, new_note.duration_ticks,
+        "时值必须不变"
+    );
+    assert_eq!(found.velocity, new_note.velocity, "力度必须不变");
+    let _ = std::fs::remove_dir_all(&dir);
 }
