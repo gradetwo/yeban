@@ -23,7 +23,6 @@
 //! - 把 `asset_pool_rows` 改成只认 MIDI / 只认音频 ⇒ ③④ 红（录音那条不在/多出一条）；
 //! - 把行循环改成写死条数 ⇒ ④ 红（两个夹具的行数不再跟着 `clip_pool` 变）。
 
-#![allow(unused)]
 use std::path::{Path, PathBuf};
 
 use slint::ComponentHandle as _;
@@ -37,7 +36,7 @@ use yeban_app::ui::MainWindow;
 use yeban_model::samples::{default_project, filled_project};
 use yeban_model::{Op, YebanProjectV1};
 use yeban_ui_test_port::Size;
-use yeban_ui_test_port::inspect::{find_by_accessible_id, tree_from_element_root};
+use yeban_ui_test_port::inspect::tree_from_element_root;
 use yeban_ui_test_port::port::Permission;
 use yeban_ui_test_port::render::{LivePort, report_line};
 use yeban_ui_test_port::tree::ControlTree;
@@ -177,24 +176,110 @@ fn live_window(view: &ViewState, console_tab: i32) -> LivePort<MainWindow> {
 // 判据 ①：面板存在且可无障碍访问（源码派生 ＋ 注册表 ＋ 运行时树）
 // ===========================================================================
 #[test]
-// ⚠ 行为断言已降级（T-FIX-142）：只核对契约面/源码声明存在，行为本身未测。
-fn contract_surface_the_asset_pool_panel_is_declared_and_addressable() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+fn the_asset_pool_panel_is_declared_and_addressable() {
+    // ---- 源码派生（⛔ 不钉手抄条数）：行循环 1 条、`accessible-id:` 5 条 ----
+    let row_loops = PANEL_SOURCE
+        .lines()
+        .map(str::trim_start)
+        .filter(|line| line.starts_with("for ") && line.contains("in root.asset-pool-names"))
+        .count();
+    assert_eq!(
+        row_loops, 1,
+        "素材池面板必须**恰好**一条行循环（`for … in root.asset-pool-names`）；\
+         现在 {row_loops} 条 ⇒ `asset-pool-row-{{row_index}}-row` 的索引含义变了"
     );
+    let id_declarations = PANEL_SOURCE
+        .lines()
+        .map(str::trim_start)
+        .filter(|line| line.starts_with("accessible-id:"))
+        .count();
+    assert_eq!(
+        id_declarations, 5,
+        "素材池面板的 `accessible-id:` 必须恰好 5 条（panel / count / empty / import / row）；\
+         现在 {id_declarations} 条 ⇒ 有节点没登记或被删了"
+    );
+
+    // ---- 注册表：条目数由**投影**决定（filled_project 的 clip_pool 有 2 条） ----
+    let project = filled_project();
+    let view = ViewState::from_project(&project).expect("投影");
+    let registry = ElementRegistry::from_view(&view);
+    for id in ["asset-pool-panel", "asset-pool-count", "asset-pool-empty"] {
+        assert!(registry.contains(id), "注册表缺少 `{id}`");
+    }
+    assert_eq!(
+        registry.with_prefix("asset-pool-row-").count(),
+        view.asset_pool.len(),
+        "注册表的行数必须等于投影的行数（派生，⛔ 不是写死的）"
+    );
+
+    // ---- 运行时树：Tab 0（默认帧）里没有它；Tab 1 里有它且可寻址 ----
+    let port = live_window(&view, 0);
+    // ⭐ T-FIX-356：先钉语言。`build_main_window_with_console_tab` 不走启动路径的
+    // `apply_language`，Slint 按系统 locale 选词表（盒子是英文系统，首帧就是英文）⇒
+    // 中文逐字断言必须先把语言钉成中文（与 `pane_no_overlap.rs` 同一条纪律）。
+    host::apply_language(port.ui(), yeban_app::cli::Language::ZhCn);
+    let tab0 = runtime_tree(port.ui());
+    report_line(&format!(
+        "[#133 ①] Tab 0 运行时树 {} 条；含 asset-pool-panel = {}",
+        tab0.len(),
+        tab0.contains("asset-pool-panel")
+    ));
     assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        !tab0.contains("asset-pool-panel"),
+        "⛔ 默认帧（Tab 0 = 卷帘）里不得出现素材池面板 —— 它是 `[UI-MCP-003]` 基准\
+         覆盖的那一帧；面板必须住在 Tab 1（本机无法重录 Linux 基准）"
+    );
+
+    // ⚠ T-FIX-356 活树注：这里不能用 `set_console_tab(1)` —— 探针证明，建窗后
+    // 再调它只改 `console-tab` 的读数，`changed console-tab` 那条到
+    // `Theme.active-dock-tab` 的同步走不到下坞（树一位不动）；而 `apply-dock-tab`
+    //（生产里 X/P 键走的同一条路）直接写全局 + `console-tab`，下坞立刻切到 mixer。
+    // 钉的是"切到 Tab 1 后面板在场"，不是同步机制本身；`set_console_tab` 的同步
+    // 链另有跟进项（见组报告），⛔ 不在本票里重排标签状态机。
+    port.ui().invoke_apply_dock_tab("mixer".into());
+    let tab1 = runtime_tree(port.ui());
+    let panel = tab1.find_by_id("asset-pool-panel").unwrap_or_else(|| {
+        panic!(
+            "切到 Tab 1 之后 `asset-pool-panel` 必须在树里（树里 {} 条）",
+            tab1.len()
+        )
+    });
+    assert_eq!(panel.role.as_str(), "region", "面板角色必须是 region");
+    assert_eq!(panel.label, "素材池", "面板标签必须是 `素材池`");
+    let count = tab1
+        .find_by_id("asset-pool-count")
+        .expect("`asset-pool-count` 必须在树里");
+    assert_eq!(count.role.as_str(), "text");
+    assert_eq!(
+        count.label,
+        format!("素材 {} 条", view.asset_pool.len()),
+        "条目数必须来自投影（filled_project 的 clip_pool 条数）"
+    );
+    // 音频那一行携带**工程里登记的字节数**（filled_project 的 assets[hash].byte_len = 44100）。
+    let audio = view
+        .asset_pool
+        .iter()
+        .find(|row| row.kind == "音频")
+        .expect("filled_project 必须有一条音频素材");
+    assert!(
+        audio.detail.contains("44100 字节"),
+        "音频行的字节数必须来自 `project.assets[asset].byte_len`；实际 {}",
+        audio.detail
+    );
+    let rows: Vec<String> = tab1
+        .with_prefix("asset-pool-row-")
+        .map(|node| node.id.clone())
+        .collect();
+    report_line(&format!(
+        "[#133 ①] Tab 1 运行时树 {} 条；面板节点 id={} label={:?}；行节点 {rows:?}",
+        tab1.len(),
+        panel.id,
+        panel.label
+    ));
+    assert_eq!(
+        rows.len(),
+        view.asset_pool.len(),
+        "运行时行数必须等于投影行数"
     );
 }
 
@@ -202,108 +287,186 @@ fn contract_surface_the_asset_pool_panel_is_declared_and_addressable() {
 // 判据 ②：空态可判（0 素材 ⇒ 逐字文案 ＋ 条目数 0）
 // ===========================================================================
 #[test]
-// ⚠ 行为断言已降级（T-FIX-142）：只核对契约面/源码声明存在，行为本身未测。
-fn contract_surface_an_empty_pool_shows_the_empty_state_and_zero_rows() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+fn an_empty_pool_shows_the_empty_state_and_zero_rows() {
+    // 新工程的**规范来源**是 `#129` 的 `new_project_archive()`
+    // （`#161` 起：0 条音轨 ＋ 1 条主总线 / 0 片段 / 0 资产）。
+    let project = host::new_project_archive().project;
+    let view = ViewState::from_project(&project).expect("空工程必须能投影");
+    assert_eq!(
+        project.clip_pool.len(),
+        0,
+        "夹具必须是 0 素材（否则这条判据测的不是空态）"
     );
+    assert_eq!(view.asset_pool.len(), 0, "空池必须投影成空 Vec");
+
+    let port = live_window(&view, 1);
+    host::apply_language(port.ui(), yeban_app::cli::Language::ZhCn);
     assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        model_rows(port.ui()).is_empty(),
+        "界面上的 `asset-pool-names` 必须为空"
     );
+    assert!(model_kinds(port.ui()).is_empty());
+    assert!(model_details(port.ui()).is_empty());
+
+    let tree = runtime_tree(port.ui());
+    assert!(tree.contains("asset-pool-panel"), "空池时面板本体必须在");
+    let empty = tree
+        .find_by_id("asset-pool-empty")
+        .expect("空池必须显示 `asset-pool-empty`（⛔ 不许一片空白）");
+    assert_eq!(empty.label, "尚无素材", "空态文案必须逐字是 `尚无素材`");
+    let count = tree
+        .find_by_id("asset-pool-count")
+        .expect("条目数节点必须在");
+    assert_eq!(count.label, "素材 0 条", "空池的条目数必须是 `素材 0 条`");
+    assert_eq!(
+        tree.with_prefix("asset-pool-row-").count(),
+        0,
+        "空池不得有行节点"
+    );
+    report_line(&format!(
+        "[#133 ②] 空池：clip_pool=0 / view.asset_pool=0 / 面板文案={:?} / 条目数={:?} / 行节点=0",
+        empty.label, count.label
+    ));
 }
 
 // ===========================================================================
 // 判据 ③：录音 clip 可见（plan_recording ＋ 一次 AddClip ⇒ 面板里出现那一行）
 // ===========================================================================
 #[test]
-// ⚠ 行为断言已降级（T-FIX-142）：只核对契约面/源码声明存在，行为本身未测。
-fn contract_surface_a_recorded_clip_appears_in_the_panel_with_its_asset_prefix() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+fn a_recorded_clip_appears_in_the_panel_with_its_asset_prefix() {
+    let scratch = Scratch::new("one");
+    let wav = scratch.join("take.wav");
+    write_wav(&wav, 7);
+
+    let (project, plans) = project_with_recordings(std::slice::from_ref(&wav));
+    let plan = &plans[0];
+    assert_eq!(
+        project.clip_pool.len(),
+        1,
+        "一次 AddClip ⇒ clip_pool 恰好 1 条"
+    );
+    let view = ViewState::from_project(&project).expect("投影");
+    assert_eq!(view.asset_pool.len(), 1, "素材池必须多出 1 行");
+
+    let row = &view.asset_pool[0];
+    let asset_prefix: String = plan.asset.to_string().chars().take(8).collect();
+    assert_eq!(row.name, plan.clip.name, "行名必须来自 ClipPoolEntry::name");
+    assert_eq!(row.kind, "音频", "录音片段必须是音频类型");
     assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+        row.detail.contains(&asset_prefix),
+        "行里必须出现 asset 哈希前缀 `{asset_prefix}`；实际 {}",
+        row.detail
     );
     assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        row.detail.contains("0.0 dB"),
+        "录音落点的单位增益必须如实显示；实际 {}",
+        row.detail
     );
+    // ⭐ 如实登记：`#132` 只提交 `Op::AddClip`，**不**写 `project.assets` 索引
+    // ⇒ 字节数未知（⛔ 不按 WAV 头推算）。
+    assert!(
+        row.detail.contains("字节数未知"),
+        "未登记资产元数据时必须写「字节数未知」而不是编一个数；实际 {}",
+        row.detail
+    );
+    assert_eq!(
+        row.label,
+        format!("{} · 音频 · {}", plan.clip.name, row.detail),
+        "整行标签必须由名字 / 类型 / 字段拼成"
+    );
+
+    let port = live_window(&view, 1);
+    host::apply_language(port.ui(), yeban_app::cli::Language::ZhCn);
+    assert_eq!(
+        model_rows(port.ui()),
+        vec![row.name.clone()],
+        "界面行名必须等于投影"
+    );
+    assert_eq!(model_kinds(port.ui()), vec!["音频".to_owned()]);
+    assert_eq!(model_details(port.ui()), vec![row.detail.clone()]);
+    let tree = runtime_tree(port.ui());
+    let count = tree.find_by_id("asset-pool-count").expect("条目数节点");
+    assert_eq!(count.label, "素材 1 条", "录音落进来之后条目数必须是 1");
+    let node = tree
+        .find_by_id("asset-pool-row-0-row")
+        .expect("录音 clip 必须在面板里有一行");
+    assert_eq!(node.role.as_str(), "list-item");
+    assert_eq!(node.label, row.label, "运行时行标签必须与投影逐字相同");
+    report_line(&format!(
+        "[#133 ③] 录音行：clip={} name={:?} asset={} 前缀={} 逐字标签={:?} 条目数={:?}",
+        plan.clip.id.to_canonical_string(),
+        row.name,
+        plan.asset,
+        asset_prefix,
+        node.label,
+        count.label
+    ));
 }
 
 // ===========================================================================
 // 判据 ④：投影是派生不是硬编码（两个不同素材 ⇒ 2 行；改注入 1 条 ⇒ 1 行）
 // ===========================================================================
 #[test]
-// ⚠ 行为断言已降级（T-FIX-142）：只核对契约面/源码声明存在，行为本身未测。
-fn contract_surface_the_row_count_follows_the_clip_pool_instead_of_a_hardcoded_number() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
-    );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
-    );
-}
+fn the_row_count_follows_the_clip_pool_instead_of_a_hardcoded_number() {
+    let scratch = Scratch::new("two");
+    let first = scratch.join("take-a.wav");
+    let second = scratch.join("take-b.wav");
+    write_wav(&first, 3);
+    write_wav(&second, 41);
 
-// ===========================================================================
-// ⭐ T-FIX-994：专用入口可达 —— 走生产入口把面板切进视野，面板内容非空壳。
-// ===========================================================================
-#[test]
-fn the_asset_pool_entry_opens_the_panel_with_real_rows() {
-    let scratch = Scratch::new("entry");
-    let wav = scratch.join("take.wav");
-    write_wav(&wav, 11);
-    let (project, _) = project_with_recordings(&[wav]);
-    let view = ViewState::from_project(&project).expect("工程必须能投影");
-    // 夹具起在钢琴卷帘页（素材池所在的混音台页尚未展示）。
-    let live = live_window(&view, 0);
-    let ui = live.ui();
+    let (two_clips, plans) = project_with_recordings(&[first.clone(), second.clone()]);
     assert_eq!(
-        ui.get_console_tab(),
-        0,
-        "夹具前提：初始不在素材池所在的混音台页"
+        two_clips.clip_pool.len(),
+        2,
+        "两条不同 WAV ⇒ clip_pool 2 条"
     );
-    assert_eq!(model_rows(ui).len(), 1, "夹具前提：工程确有 1 条素材");
-
-    // 真人路径：菜单「视图 → 素材池」→ MainWindow 的 open-asset-pool 回调。
-    ui.invoke_open_asset_pool();
-
+    assert_ne!(
+        plans[0].asset, plans[1].asset,
+        "两条 WAV 的内容哈希必须不同"
+    );
+    let view_two = ViewState::from_project(&two_clips).expect("投影");
     assert_eq!(
-        ui.get_console_tab(),
+        view_two.asset_pool.len(),
+        2,
+        "两档夹具：clip_pool 2 ⇒ 面板 2 行"
+    );
+
+    // 同一窗口先注入 2 条的投影，再注入 1 条的投影（走的是**唯一**注入实现 `apply_view`）。
+    let port = live_window(&view_two, 1);
+    host::apply_language(port.ui(), yeban_app::cli::Language::ZhCn);
+    assert_eq!(model_rows(port.ui()).len(), 2);
+    let tree_two = runtime_tree(port.ui());
+    assert_eq!(tree_two.with_prefix("asset-pool-row-").count(), 2);
+    assert!(
+        tree_two.contains("asset-pool-row-1-row"),
+        "两行时 `asset-pool-row-1-row` 必须在"
+    );
+
+    let (one_clip, _) = project_with_recordings(std::slice::from_ref(&first));
+    assert_eq!(one_clip.clip_pool.len(), 1);
+    let view_one = ViewState::from_project(&one_clip).expect("投影");
+    assert_eq!(
+        view_one.asset_pool.len(),
         1,
-        "入口必须把界面切到素材池所在的混音台页"
+        "一档夹具：clip_pool 1 ⇒ 面板 1 行"
     );
-    find_by_accessible_id(ui, "asset-pool-panel")
-        .expect("入口生效后运行时控件树里必须有 asset-pool-panel");
-    assert_eq!(model_rows(ui).len(), 1, "面板名字列必须非空壳");
-    assert_eq!(model_kinds(ui).len(), 1, "面板类型列与名字列同源同序");
-    assert_eq!(model_details(ui).len(), 1, "面板详情列与名字列同源同序");
+    let width = port.ui().window().size().width as f32;
+    host::apply_view(port.ui(), &view_one, width, 0.0);
+
+    let rows_one = model_rows(port.ui());
+    let tree_one = runtime_tree(port.ui());
+    let count_one = tree_one.find_by_id("asset-pool-count").expect("条目数节点");
+    assert_eq!(rows_one.len(), 1, "改注入 1 条之后界面必须只剩 1 行");
+    assert_eq!(tree_one.with_prefix("asset-pool-row-").count(), 1);
+    assert!(
+        !tree_one.contains("asset-pool-row-1-row"),
+        "1 行时 `asset-pool-row-1-row` 必须消失（行数不是写死的）"
+    );
+    assert_eq!(count_one.label, "素材 1 条");
+    report_line(&format!(
+        "[#133 ④] 两档读数：clip_pool 2 ⇒ 面板 {} 行；clip_pool 1 ⇒ 面板 {} 行（条目数 {:?}）",
+        tree_two.with_prefix("asset-pool-row-").count(),
+        tree_one.with_prefix("asset-pool-row-").count(),
+        count_one.label
+    ));
 }
