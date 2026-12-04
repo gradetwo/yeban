@@ -31,21 +31,26 @@
 //!    `microseconds_per_quarter` / `numerator` / `denominator_pow2` 字段）·
 //!    `parsed.track_names` · `parsed.markers` · `parsed.end_tick`。其余读数仍只读
 //!    `format` / `tracks` / `aux_events`（⛔ 不参与映射）。
-//! 2. **tempo / 拍号只在"目标工程没有内容"时采纳**（⭐ `#342` 门槛；⭐ `#349` 起落点
-//!    扩到 map）：tick 0 的生效值写标量 `project.bpm` / `project.time_signature`，
-//!    tick > 0 的写 `project.tempo_map` / `project.time_signature_map`（`Op::SetTempoPoint`
-//!    / `Op::SetTimeSignaturePoint`）；同一 tick 后出现者胜出，首条在 tick > 0 时 tick 0
-//!    记 SMF 隐含的 120 BPM / 4/4。⛔ 门槛**只有** [`import_target_is_empty`]
-//!    （无段落 / 无 MIDI 音符 / 无音频片段 / 无自动化点；落点片段与摆放**不算内容**）——
-//!    因为改标量会**重新计时**工程已有内容。目标工程**有**内容时整类不写工程、报
-//!    `dropped`，原因里**点名**文件的每个值与 tick 并说明"工程已有内容"；mpqn=0 与
-//!    超出模型范围的 BPM / 拍号同样整类报丢。
+//! 2. **tempo 与拍号的采纳门槛不同**（⭐ `#342` 门槛；⭐ `#349` 起落点扩到 map）：
+//!    tick 0 的生效值写标量 `project.bpm` / `project.time_signature`，tick > 0 的写
+//!    `project.tempo_map` / `project.time_signature_map`（`Op::SetTempoPoint` /
+//!    `Op::SetTimeSignaturePoint`）；同一 tick 后出现者胜出，首条在 tick > 0 时 tick 0
+//!    记 SMF 隐含的 120 BPM / 4/4。⛔ **拍号**只在 [`import_target_is_empty`]
+//!    （无段落 / 无 MIDI 音符 / 无音频片段 / 无自动化点；落点片段与摆放**不算内容**）
+//!    为真时采纳；工程已有内容时整类 `dropped`。⚠ **tempo 例外**：`adopt_tempo`
+//!    不检查空工程，非空工程也会写 `bpm` / `tempo_map` 并删除文件里没有的旧点
+//!    （判据 `a_non_empty_project_adopts_tempo_but_keeps_meter...` 钉住此行为）；
+//!    已有音符绝对 tick 不变，但听感时长随新速度改变。mpqn=0 与超出模型范围的值
+//!    仍整类报丢。
 //!    音符的**绝对 tick** 仍按 `ppq` 换算后**原样**落到工程上，⛔ 不做与速度有关的换算。
 //! 3. **不量化**：[`scale_ticks`] 是**纯比例**换算（`tick × MODEL_PPQ ÷ ppq`），
 //!    ⛔ 不吸附到工程网格；`ppq` 除不尽时按整数除法**截断**。
-//! 4. **单一目标**：全部音符进**同一个**音轨与**同一个**片段 —— 目标由
-//!    [`MidiImportOptions`] 决定（`None` 时取第一条非 master 音轨、该轨的第一个摆放）。
-//!    ⛔ 不按通道 / ⛔ 不按文件里的轨道拆分。
+//! 4. **默认按文件轨道拆分**：[`MidiImportOptions::split_tracks`] 缺省 `true`，
+//!    从第二条含音符的 MTrk 起各新建音轨、空 MIDI 片段、摆放与到 master 的路由；
+//!    目标片段由 [`MidiImportOptions`] 决定（`None` 时取第一条非 master 音轨、该轨的
+//!    第一个摆放），仅首条 MTrk 用它。⛔ 不按**通道**拆分：同一 MTrk 的不同通道仍进
+//!    同一片段，通道值逐音符保留。GUI / CLI 都用缺省值且无关闭开关，只有 MCP 能显式
+//!    传 `splitTracks=false` 合并进目标片段。
 //! 5. **歌词只做"唯一才归属"**（⭐ `#317`）：按**文件 tick** 看，恰 1 颗**起点**音符
 //!    ∧ 恰 1 条非空严格 UTF-8 歌词 ⇒ 写进那颗音符的 `syllable`；其余逐条计入
 //!    [`MidiLyricCounts::dropped`]。⛔ 按文件序猜和弦、⛔ 一颗词复制给多颗、
@@ -304,9 +309,10 @@ impl MidiLossCount {
 ///
 /// ## 每一类今天**有没有**落点（`#342` 重新核对；⛔ 不是"值一样就算没丢"）
 ///
-/// - `tempo` / 拍号：落点是工程的 `bpm` / `time_signature`（都是**单标量**）⇒
-///   **只有**"唯一条生效值在 tick 0"能落；map 整类 `dropped` 并在
-///   [`Self::aux_reasons`] 里列出每个值。
+/// - `tempo`：tick 0 写 `bpm`，tick > 0 写 `tempo_map` 的 `Op::SetTempoPoint`
+///   （非空工程也采纳，见 `adopt_tempo`）；拍号：tick 0 写 `time_signature`，
+///   tick > 0 的空工程写 `SetTimeSignaturePoint`，非空工程整类 `dropped`，
+///   原因在 [`Self::aux_reasons`] 里逐值点名。
 /// - `FF 03` 轨名：落点是目标音轨的 `TrackV3::name`；去重后恰一个非空、严格
 ///   UTF-8 名字才落。
 /// - `FF 06` marker：落点是 `YebanProjectV1::sections` 的 `SectionV3` 区间；
@@ -318,8 +324,8 @@ impl MidiLossCount {
 /// - `FF 59` 调号 / 触后 / Program Change / SysEx / Escape / 其余 meta：
 ///   模型或导入映射没有落点 ⇒ **全丢**（原因见 [`Self::aux_reasons`]）。
 ///   （调号单条 tick 0 可进 `project.key_signature`，见 [`adopt_key_signature`]。）
-/// - 轨分区：全部音符进**同一个**音轨与同一个片段 ⇒ 文件 N 条 `MTrk` 只剩 1 个落点，
-///   `N-1` 个分区丢失。
+/// - 轨分区：`split_tracks=true`（缺省）时按 MTrk 建新轨/片段/摆放，`track_partitions_dropped=0`；
+///   仅 `split_tracks=false` 时全部音符进目标片段，`track_partitions_dropped = N-1`。
 /// - 音符通道：[`MidiNote`] 的 channel 字段保存每颗音符的通道值（`#348` [MODEL-AST-005]）。
 /// - 释放力度：`NoteOff` 的 velocity 被解析器忽略 ⇒ 每颗被关闭音符都丢。
 ///
@@ -885,8 +891,9 @@ fn tempo_adoption_op(
 /// tick 0 的生效值写进 `project.bpm`（若与现值不同），tick > 0 的生效值写进 `project.tempo_map`。
 /// 同一 tick 的多条按文件顺序后出现者胜出（MIDI 的生效语义）⇒ 生效 map 用 `BTreeMap`。
 ///
-/// ⚠ `#342` 修订：只有目标工程没有内容（[`import_target_is_empty`]）时才写工程；
-/// 否则 `bpm` / `tempo_map` 一字不动，并把所有值作为**响亮的损失**报出（含值与 tick）。
+/// ⚠ 实际行为（与 `#342` 初稿不同）：本函数**不检查** [`import_target_is_empty`] ——
+/// 非空工程也写 `bpm` / `tempo_map` 并删除文件没有的旧点。只有 `adopt_time_signature`
+/// 守空工程门槛。判据 `a_non_empty_project_adopts_tempo_but_keeps_meter...` 钉住本行为。
 pub fn adopt_tempo(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
@@ -2057,7 +2064,7 @@ fn count_losses(
         file_tracks: parsed.tracks,
         track_partitions_dropped,
         distinct_channels,
-        // 每颗音符都带一个通道值，而 `MidiNote` 没有 channel 字段 ⇒ 全丢。
+        // `MidiNote::channel` 已逐音符保存通道值 ⇒ 通道不丢，dropped = 0。
         note_channel_values: MidiLossCount {
             read: notes,
             dropped: if channel_is_stored_on_note() {

@@ -17,6 +17,10 @@ masterizar ou simplesmente como um arquivo reproduzível. Este capítulo cobre o
 rota de exportação produz e como verificar o resultado — a palavra ``concluído'' por si só
 não significa que exportou certo.
 
+\subsection{Importação de MIDI}
+
+«Arquivo $\to$ Importar arquivo MIDI...» lê um arquivo SMF. O clipe de destino é o clipe MIDI selecionado ou, se não houver, o primeiro placement da primeira faixa que não seja master. \textbf{Por padrão, o arquivo é dividido por MTrk}: a partir da segunda faixa com notas, cada uma ganha uma faixa, um clipe MIDI, um placement e uma rota para o master. Os canais MIDI não são divididos: vários canais do mesmo MTrk permanecem no mesmo clipe e o valor do canal é preservado nota por nota. A interface e a linha de comando usam esse padrão sem opção de desativá-lo; apenas o MCP pode definir \texttt{splitTracks=false} para reunir todas as notas no clipe de destino. Se o arquivo trouxer tempo, o BPM e o \texttt{tempo\_map} são adotados mesmo em um projeto não vazio e os pontos antigos são removidos. A métrica só é adotada em um projeto vazio. A importação pode ser desfeita e mostra um resumo de perdas.
+
 \section{Exportação WAV}
 
 \subsection{Exportar a mixagem completa}

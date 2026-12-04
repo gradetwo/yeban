@@ -17,6 +17,10 @@ lugar, para masterizarla o simplemente como un archivo reproducible. Este capít
 cubre lo que produce cada ruta de exportación y cómo verificar el resultado — la
 palabra «completo» por sí sola no significa que se exportara bien.
 
+\subsection{Importación de MIDI}
+
+«Archivo $\to$ Importar archivo MIDI...» lee un archivo SMF. El clip de destino es el clip MIDI seleccionado o, si no hay ninguno, el primer placement de la primera pista que no sea master. \textbf{Por defecto se divide por MTrk}: a partir de la segunda pista con notas, cada una crea una pista, un clip MIDI, un placement y una ruta al máster nueva. Los canales MIDI no se dividen: varios canales de un mismo MTrk siguen en el mismo clip y el canal se conserva nota por nota. La interfaz y la línea de órdenes usan este valor sin opción para desactivarlo; solo MCP puede poner \texttt{splitTracks=false} para juntar todas las notas en el clip de destino. Si el archivo trae tempo, el BPM y el \texttt{tempo\_map} se adoptan incluso en un proyecto no vacío y se eliminan los puntos antiguos; la métrica solo se adopta en un proyecto vacío. La importación se puede deshacer y muestra un resumen de pérdidas.
+
 \section{Exportación WAV}
 
 \subsection{Exportar la mezcla completa}

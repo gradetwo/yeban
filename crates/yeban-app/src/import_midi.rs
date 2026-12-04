@@ -82,7 +82,8 @@ impl MidiImportReport {
     /// - **每个 aux 事件类**（仅 `read>0` 才打印，避免普通文件变长）：
     ///   `<kind>-read=N <kind>-dropped=N`（键名见 [`yeban_midi::midi::MidiAuxEventKind::key`]）；
     /// - **两个按音符计的属性**：`note-channel-*` / `note-off-velocity-*`
-    ///   （`read == dropped == notes`，今天）。
+    ///   （`note-channel-dropped = 0`：通道值逐音符保存在 `MidiNote::channel`；
+    ///   `note-off-velocity-*` 才是 `read == dropped == notes`）。
     ///
     /// ⚠ `dropped == read` 今天只对**无落点**的 14 类成立；有落点的十类（`#342`
     /// 起四类、后续 ADR 扩到十类）`dropped` 可能小于 `read`，且 `dropped > 0` 时

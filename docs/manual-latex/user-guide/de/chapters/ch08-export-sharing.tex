@@ -17,6 +17,10 @@ Mastering oder einfach als abspielbare Datei. Dieses Kapitel beschreibt, was jed
 Exportweg erzeugt und wie das Ergebnis geprüft wird — das Wort „fertig“ allein
 bedeutet nicht, dass der Export korrekt war.
 
+\subsection{MIDI-Import}
+
+„Datei $\to$ MIDI-Datei importieren..." liest eine SMF-Datei. Zielclip ist der ausgewählte MIDI-Clip, sonst der erste Placement der ersten Nicht-Master-Spur. \textbf{Standardmäßig wird nach MTrk aufgeteilt}: ab der zweiten Spur mit Noten entstehen jeweils eine neue Spur, ein MIDI-Clip, ein Placement und eine Route zum Master. MIDI-Kanäle werden nicht aufgeteilt; mehrere Kanäle eines MTrk landen im selben Clip und der Kanalwert wird pro Note gespeichert. Oberfläche und Kommandozeile nutzen diesen Standard ohne Schalter; nur MCP kann mit \texttt{splitTracks=false} alle Noten in den Zielclip zusammenführen. Enthält die Datei Tempoinformationen, werden BPM und \texttt{tempo\_map} auch in einem nicht leeren Projekt übernommen und alte Tempo-Punkte entfernt; die Taktart wird nur in einem leeren Projekt übernommen. Der Import ist rückgängig zu machen und zeigt eine Verlustzusammenfassung.
+
 \section{WAV-Export}
 
 \subsection{Den Gesamtmix exportieren}
