@@ -55,6 +55,7 @@ COLUMNS = [
     "instrument",
     "sfz_path",
     "sample_path",
+    "resolution_mode",
     "written_key",
     "spelling",
     "octave_shift",
@@ -66,6 +67,12 @@ KEY_OPCODES = ("key", "lokey", "hikey", "pitch_keycenter")
 ALLOWED_OCTAVE = {"-24", "-12", "0", "+12", "+24", "null"}
 ALLOWED_VERDICT = {"match", "mismatch", "unverified"}
 ALLOWED_SPELLING = {"name", "number"}
+ALLOWED_RESOLUTION_MODES = {
+    "manifest-exact",
+    "manifest-casefold",
+    "manifest-unique-basename",
+    "manifest-unique-basename-global",
+}
 
 # Human-readable notes for unverified/match reasons, rendered in the report.
 REASON_NOTES = {
@@ -628,6 +635,7 @@ def build_registry(
                         "instrument": instrument,
                         "sfz_path": rel,
                         "sample_path": sample_rel,
+                        "resolution_mode": sample_issue,
                         "written_key": written,
                         "spelling": spelling,
                         "octave_shift": octave_shift,
@@ -638,6 +646,11 @@ def build_registry(
                         "verdict": verdict,
                     }
                 )
+
+    resolution_modes: dict[str, int] = {}
+    for row in rows:
+        mode = str(row["resolution_mode"])
+        resolution_modes[mode] = resolution_modes.get(mode, 0) + 1
 
     counts = {
         "sfz_scanned": len(sfz_paths),
@@ -652,6 +665,7 @@ def build_registry(
         "mismatch": sum(1 for row in rows if row["verdict"] == "mismatch"),
         "unverified": sum(1 for row in rows if row["verdict"] == "unverified"),
         "unverified_reasons": dict(sorted(unverified_reason_counts.items())),
+        "resolution_modes": dict(sorted(resolution_modes.items())),
         "sample_root": str(sample_root) if sample_root is not None else None,
         "sha_checked": sum(1 for info in root_cache.values() if info["status"] != "missing"),
         "sha_ok": sum(
@@ -718,9 +732,41 @@ def write_report(rows: Sequence[dict], summary: dict, path: Path = REPORT_PATH) 
         "",
         "`match + mismatch + unverified = registry_rows`。`unverified` 不是通过。",
         "",
-        "## Mismatch 可立线清单",
+        "## Sample 路径解析模式",
+        "",
+        "`resolution_mode` 记录 SFZ 的 `sample` 引用如何落到 manifest 路径："
+        "`manifest-exact` 为精确命中；`manifest-casefold` 为大小写归一；"
+        "`manifest-unique-basename` / `manifest-unique-basename-global` 为按 basename 唯一回退。"
+        "回退行的 `sample_path` 是 manifest 路径，不是 SFZ 里的字面引用。",
         "",
     ]
+    resolution_modes = counts.get("resolution_modes", {})
+    for mode, number in sorted(resolution_modes.items()):
+        lines.append(f"- `{mode}`：{number} 行。")
+    fallback_modes = ("manifest-unique-basename", "manifest-unique-basename-global")
+    fallback_rows = [row for row in rows if row["resolution_mode"] in fallback_modes]
+    if fallback_rows:
+        fallback_paths = sorted({row["sfz_path"] for row in fallback_rows})
+        shown = "、".join(f"`{path}`" for path in fallback_paths[:6])
+        if len(fallback_paths) > 6:
+            shown += f" 等 {len(fallback_paths)} 个"
+        lines.append(
+            f"- basename 唯一回退：{len(fallback_rows)} 行，涉及 {len(fallback_paths)} 个 SFZ：{shown}。"
+        )
+        lines.append(
+            "- 回退行不能当作“精确路径”证据；例如 SitarSliding 的 "
+            "`IndianStrings/Sitar/SsldNN.flac` 回退到 `105-Sitar/SsldNN.flac` 时，"
+            "`resolution_mode` 必须显示 `manifest-unique-basename`。"
+        )
+    else:
+        lines.append("- basename 唯一回退：0 行。")
+    lines.extend(
+        [
+            "",
+            "## Mismatch 可立线清单",
+            "",
+        ]
+    )
     mismatches = [row for row in rows if row["verdict"] == "mismatch"]
     if not mismatches:
         if counts.get("sample_root"):
@@ -861,12 +907,15 @@ def validate_rows(
         sample_root_midi = row.get("sample_root_midi", "")
         verdict = row.get("verdict", "")
         evidence = row.get("evidence_source", "")
+        resolution_mode = row.get("resolution_mode", "")
         written_key = row.get("written_key", "")
 
         if not (repo_root / sfz_path).is_file():
             errors.append(f"{label}: sfz_path missing: {sfz_path}")
         if sample_path not in manifest_items:
             errors.append(f"{label}: sample_path missing from manifest: {sample_path}")
+        if resolution_mode not in ALLOWED_RESOLUTION_MODES:
+            errors.append(f"{label}: invalid resolution_mode: {resolution_mode!r}")
         if spelling not in ALLOWED_SPELLING:
             errors.append(f"{label}: invalid spelling: {spelling!r}")
         if octave_shift not in ALLOWED_OCTAVE:

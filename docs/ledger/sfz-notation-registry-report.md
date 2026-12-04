@@ -23,6 +23,15 @@
 
 `match + mismatch + unverified = registry_rows`。`unverified` 不是通过。
 
+## Sample 路径解析模式
+
+`resolution_mode` 记录 SFZ 的 `sample` 引用如何落到 manifest 路径：`manifest-exact` 为精确命中；`manifest-casefold` 为大小写归一；`manifest-unique-basename` / `manifest-unique-basename-global` 为按 basename 唯一回退。回退行的 `sample_path` 是 manifest 路径，不是 SFZ 里的字面引用。
+
+- `manifest-exact`：468 行。
+- `manifest-unique-basename`：57 行。
+- basename 唯一回退：57 行，涉及 1 个 SFZ：`assets/samples/discord-gm-sitar/Discord GM/Melodic/105-Sitar/SitarSliding.sfz`。
+- 回退行不能当作“精确路径”证据；例如 SitarSliding 的 `IndianStrings/Sitar/SsldNN.flac` 回退到 `105-Sitar/SsldNN.flac` 时，`resolution_mode` 必须显示 `manifest-unique-basename`。
+
 ## Mismatch 可立线清单
 
 当前为 0 行：本仓没有音频字节，所有行都无法取得 WAV `smpl` root。

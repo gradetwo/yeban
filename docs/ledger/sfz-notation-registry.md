@@ -6,11 +6,12 @@
 ## 口径
 
 - `docs/ledger/sfz-notation-registry.csv`：CSV 列固定为
-  `instrument,sfz_path,sample_path,written_key,spelling,octave_shift,sample_root_midi,evidence_source,verdict`。
+  `instrument,sfz_path,sample_path,resolution_mode,written_key,spelling,octave_shift,sample_root_midi,evidence_source,verdict`。
 - 覆盖范围：至少覆盖所有在 `key` / `lokey` / `hikey` / `pitch_keycenter` 中使用音名写法的 SFZ；
   本仓当前这类 SFZ 为 3 个（Discord GM Sitar 的三个文件），注册表 525 行。
 - 1,394 个只有数字写法、没有音名写法的 SFZ 不计入本注册表；它们不能提供八度拼写证据，
   只在报告中计数（全库数字 key 声明 77,167 个）。
+- `resolution_mode`：记录 sample 引用落到 manifest 路径的方式（`manifest-exact` / `manifest-casefold` / `manifest-unique-basename` / `manifest-unique-basename-global`）。`manifest-unique-basename*` 是 basename 唯一回退，不能当作精确路径证据。
 - `spelling`：只允许 `name` / `number`。数字写法一律 `number`，不得用作八度证据。
 - `octave_shift`：只允许 `-24` / `-12` / `0` / `+12` / `+24` 或 `null`（未判定）。
 - `sample_root_midi`：只取 WAV `smpl` 的 `dwMIDIUnityNote`；没有音频字节或没有该字段时为 `null`。
