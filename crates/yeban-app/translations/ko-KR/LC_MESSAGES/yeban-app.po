@@ -3418,6 +3418,31 @@ msgstr "프로젝트 진단 보고서 패키지 내보내기"
 
 msgid "取消后继续使用内置演示工程（未保存）。"
 msgstr "취소하면 내장 데모 프로젝트로 계속 사용합니다(저장되지 않음)."
+# --- T-FIX-636: clip context menu (arrangement.slint) ---
+#: crates/yeban-app/ui/arrangement.slint
+msgid "切分于播放头"
+msgstr "재생 헤드에서 분할"
+
+msgid "修剪起点至播放头"
+msgstr "시작점을 재생 헤드까지 자르기"
+
+msgid "修剪终点至播放头"
+msgstr "끝점을 재생 헤드까지 자르기"
+
+msgid "淡入 1 拍"
+msgstr "1박 페이드 인"
+
+msgid "淡出 1 拍"
+msgstr "1박 페이드 아웃"
+
+msgid "淡入 1 小节"
+msgstr "1마디 페이드 인"
+
+msgid "淡出 1 小节"
+msgstr "1마디 페이드 아웃"
+
+msgid "移除淡入淡出"
+msgstr "페이드 제거"
 
 msgid "取消扫描"
 msgstr "검사 취소"

@@ -3418,6 +3418,31 @@ msgstr "プロジェクト診断レポートパッケージを出力"
 
 msgid "取消后继续使用内置演示工程（未保存）。"
 msgstr "キャンセルすると内蔵デモプロジェクトのまま続行します（未保存）。"
+# --- T-FIX-636: clip context menu (arrangement.slint) ---
+#: crates/yeban-app/ui/arrangement.slint
+msgid "切分于播放头"
+msgstr "再生ヘッド位置で分割"
+
+msgid "修剪起点至播放头"
+msgstr "先頭を再生ヘッドまでトリム"
+
+msgid "修剪终点至播放头"
+msgstr "終端を再生ヘッドまでトリム"
+
+msgid "淡入 1 拍"
+msgstr "1拍のフェードイン"
+
+msgid "淡出 1 拍"
+msgstr "1拍のフェードアウト"
+
+msgid "淡入 1 小节"
+msgstr "1小節のフェードイン"
+
+msgid "淡出 1 小节"
+msgstr "1小節のフェードアウト"
+
+msgid "移除淡入淡出"
+msgstr "フェードを削除"
 
 msgid "取消扫描"
 msgstr "スキャンをキャンセル"

@@ -3418,6 +3418,31 @@ msgstr "Exportar o pacote de diagnóstico do projeto"
 
 msgid "取消后继续使用内置演示工程（未保存）。"
 msgstr "Cancelar mantém o projeto de demonstração integrado (não salvo)."
+# --- T-FIX-636: clip context menu (arrangement.slint) ---
+#: crates/yeban-app/ui/arrangement.slint
+msgid "切分于播放头"
+msgstr "Dividir no cabeçote de reprodução"
+
+msgid "修剪起点至播放头"
+msgstr "Aparar início até ao cabeçote"
+
+msgid "修剪终点至播放头"
+msgstr "Aparar fim até ao cabeçote"
+
+msgid "淡入 1 拍"
+msgstr "Fade in de 1 tempo"
+
+msgid "淡出 1 拍"
+msgstr "Fade out de 1 tempo"
+
+msgid "淡入 1 小节"
+msgstr "Fade in de 1 compasso"
+
+msgid "淡出 1 小节"
+msgstr "Fade out de 1 compasso"
+
+msgid "移除淡入淡出"
+msgstr "Remover fades"
 
 msgid "取消扫描"
 msgstr "Cancelar verificação"

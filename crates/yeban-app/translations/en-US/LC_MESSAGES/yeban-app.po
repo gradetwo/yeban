@@ -3418,6 +3418,31 @@ msgstr "Export Project Diagnostics Bundle"
 
 msgid "取消后继续使用内置演示工程（未保存）。"
 msgstr "Cancel keeps the built-in demo project (unsaved)."
+# --- T-FIX-636: clip context menu (arrangement.slint) ---
+#: crates/yeban-app/ui/arrangement.slint
+msgid "切分于播放头"
+msgstr "Split at playhead"
+
+msgid "修剪起点至播放头"
+msgstr "Trim start to playhead"
+
+msgid "修剪终点至播放头"
+msgstr "Trim end to playhead"
+
+msgid "淡入 1 拍"
+msgstr "Fade in 1 beat"
+
+msgid "淡出 1 拍"
+msgstr "Fade out 1 beat"
+
+msgid "淡入 1 小节"
+msgstr "Fade in 1 bar"
+
+msgid "淡出 1 小节"
+msgstr "Fade out 1 bar"
+
+msgid "移除淡入淡出"
+msgstr "Remove fades"
 
 msgid "取消扫描"
 msgstr "Cancel scan"
