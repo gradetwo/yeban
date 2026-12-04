@@ -1240,6 +1240,11 @@ impl ElementRegistry {
                 "开启或关闭片段循环",
             ),
             ("region-loop-half", ElementKind::Button, "设为片段前一半"),
+            (
+                "region-audio-transform-card",
+                ElementKind::Region,
+                "弹性拉伸与音高移动",
+            ),
         ] {
             registry.add(id, kind, "left_panel.slint", label, false);
         }
@@ -8892,8 +8897,13 @@ mod tests {
     /// id / `accessible-action-default`，但**刻意不挂** `clicked` —— 文案写「双击以
     /// 新增轨道」，若同时挂 `clicked`，一次双击的两次 click 会各建一条轨（实测两条）。
     /// 因此它是「唯一双击语义例外」，按本判据文档的要求登记并写清理由。
-    const KNOWN_ACTIONLESS_CONTROLS: [&str; 2] = [
+    /// T-FIX-2005103 加两条（2 → 4）：片段左右裁剪柄是拖拽控件，动作走
+    /// pointer-event 拖拽（clip-trim-grab），accessible-action-default 只选中
+    /// 片段；挂 clicked 会与拖拽按下事件重复触发，故刻意不挂。
+    const KNOWN_ACTIONLESS_CONTROLS: [&str; 4] = [
         "app.slint :: \"ai-rail-intent-button\"",
         "arrangement.slint :: \"arrangement-empty-drop-zone\"",
+        "arrangement.slint :: \"clip-\" + blk.clip_ulid + \"-trim-left\"",
+        "arrangement.slint :: \"clip-\" + blk.clip_ulid + \"-trim-right\"",
     ];
 }
