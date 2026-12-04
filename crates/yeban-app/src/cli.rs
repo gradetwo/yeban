@@ -174,7 +174,8 @@ pub const UI_MCP_HTTP_BUILD_STATUS: &str = "未编译";
 /// （它必须与领域 MCP 的 `/mcp` 不同：接错端口要能一眼看出来）。
 pub const UI_MCP_PATH: &str = "/ui-mcp";
 
-/// `--export-als` 的字面值（实验性 `.als` 导出的**唯一**用户出口，ADR-0001 **D47**）。
+/// `--export-als` 的字面值（实验性 `.als` 导出的默认构建 CLI 出口，ADR-0001 **D47**；
+/// 带 `experimental-als-export` 构建时文件菜单另有 GUI 导出入口）。
 ///
 /// 与 [`MCP_HTTP_SWITCH`] 同一个理由：用法文本与"本次构建没编译它"的错误信息在
 /// **默认构建**里也要打得出来，因此字面值住在这里，而不住在会被 `cfg` 掉的模块里。
@@ -265,7 +266,8 @@ pub const SAMPLE_EDIT_SWITCH: &str = "--edit-samples";
 /// 得出来，因此字面值住在这里，而不住在会被 `cfg` 掉的 [`crate::audio_slicer`] 里。
 pub const SLICE_AUDIO_SWITCH: &str = "--slice-audio";
 
-/// `--export-logic` 的字面值（实验性 Logic Pro `.logicx` bundle 导出的**唯一**用户出口）。
+/// `--export-logic` 的字面值（实验性 Logic Pro `.logicx` bundle 导出的默认构建 CLI 出口；
+/// 带 `experimental-logic-export` 构建时文件菜单另有 GUI 导出入口）。
 ///
 /// 同 [`ALS_EXPORT_SWITCH`] 的理由：默认构建的用法文本与"没编译它"的错误信息都要打得出来。
 pub const LOGIC_EXPORT_SWITCH: &str = "--export-logic";
@@ -359,7 +361,7 @@ pub const THEME_SWITCH: &str = "--theme";
 /// 与 `--theme` 同款：未知取值报 [`ParseError::UnknownLanguage`]，
 /// **绝不静默回退**。
 pub const LANG_SWITCH: &str = "--lang";
-/// `--texture` 的字面值（运行期**质感**切换的唯一用户出口；`line/ui-skeuo-theme` 一期）。
+/// `--texture` 的字面值（运行期**质感**切换的唯一开关出口；`line/ui-skeuo-theme` 一期）。
 ///
 /// 与 `--theme` 正交：`--theme` 选**配色**（色相从哪来），`--texture` 选**质感**
 /// （`flat` 扁平 / `physical` 实体）。默认值必须是 `flat` —— 默认外观一位不动，
@@ -3018,13 +3020,13 @@ impl fmt::Display for ParseError {
                 formatter,
                 "`{ALS_EXPORT_SWITCH}` 需要本次构建带 `--features {ALS_EXPORT_FEATURE}` \
                  (实验性 .als 导出默认关: AGENTS.md §2 红线 6 与 [MUST-GATE-009] 同一条纪律; \
-                 它就是 [ARCH-FMT-002] / [ROAD-M4-007] 那条导出的唯一用户出口)"
+                 默认构建里它是那条导出的唯一 CLI 出口；带特性构建另有 GUI 菜单入口)"
             ),
             Self::LogicNotCompiled => write!(
                 formatter,
                 "`{LOGIC_EXPORT_SWITCH}` 需要本次构建带 `--features {LOGIC_EXPORT_FEATURE}` \
                  (实验性 .logicx 导出默认关: AGENTS.md §2 红线 6 与 [MUST-GATE-009] 同一条纪律; \
-                 它就是 [ARCH-FMT-002] / [ROAD-M4-007] 那条导出的唯一用户出口)"
+                 默认构建里它是那条导出的唯一 CLI 出口；带特性构建另有 GUI 菜单入口)"
             ),
             Self::SongOverviewNotCompiled => write!(
                 formatter,

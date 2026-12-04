@@ -4,7 +4,7 @@
 //!
 //! `[ARCH-SEC-004]`「原子落盘与崩溃安全保存策略 (Atomic Temp-File Replace)」原文三步：
 //!
-//! 1. 完整 ZIP 容器与资产首先写入**同目录临时文件**（`.yeban.tmp-{ulid}`）；
+//! 1. 完整 ZIP 容器与资产首先写入**同目录临时文件**（`<目标文件名>.tmp-{ulid}`）；
 //! 2. 针对临时文件执行操作系统级物理刷盘（`File::sync_all()` / `fsync`）；
 //! 3. 执行操作系统级**原子重命名替换**（Unix `rename` / Windows `MoveFileEx`），
 //!    确保即便在写入瞬间断电，旧工程文件依然 100% 完整可用。
@@ -67,7 +67,7 @@ use yeban_model::project::{ClipContent, DEFAULT_WRITER_VERSION, YebanProjectV1};
 
 use crate::project_lock;
 
-/// 临时文件名里的固定中缀（`[ARCH-SEC-004]` 的 `.yeban.tmp-{ulid}` 形态）。
+/// 临时文件名里的固定中缀（`[ARCH-SEC-004]` 的 `<目标文件名>.tmp-{ulid}` 形态）。
 pub const TEMP_INFIX: &str = ".tmp-";
 
 /// 残留临时文件**变陈旧**的年龄门槛（T-FIX-495）。
@@ -776,8 +776,9 @@ pub fn write_file_atomically(
     let path = path.as_ref().to_path_buf();
     let file_name = file_name_of(&path)?;
 
-    // 第 1 步：同目录临时文件（`[ARCH-SEC-004]` 的 `.yeban.tmp-{ulid}` 形态）。
-    // `EntityId::new()` 生成一个 ULID，取它的规范文本做尾段 —— 与规范的字面形态一致，
+    // 第 1 步：同目录临时文件（`[ARCH-SEC-004]` 的 `<目标文件名>.tmp-{ulid}` 形态）。
+    // `EntityId::new()` 生成一个 ULID，取它的规范文本做尾段；前缀是目标文件名，
+    // 不是固定的 `.yeban.tmp-`，与规范的字面形态一致的是“同目录 + .tmp-尾段”，
     // 而且**不需要**在 app 侧新引入 `ulid` 依赖（`yeban-model` 已把它封装成 `EntityId`）。
     let temp_name = format!(
         "{file_name}{TEMP_INFIX}{}",

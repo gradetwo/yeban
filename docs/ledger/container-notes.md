@@ -409,7 +409,7 @@ $ bash scripts/gates/run-gates.sh crate yeban-model   →  门禁通过 (mode=cr
 | 层 | 责任 | 实现 |
 | :--- | :--- | :--- |
 | **字节层**（本线） | 字节流本身不可越界：路径、体积、比率、结构、CRC | `crates/yeban-model/src/container/**` |
-| **I/O 层**（别人的线） | 落盘那一刻不可撕裂：`.yeban.tmp-{ulid}` + `File::sync_all()` + 原子 `rename` | [`../../crates/yeban-mcp/src/domain/store.rs`](../../crates/yeban-mcp/src/domain/store.rs) |
+| **I/O 层**（别人的线） | 落盘那一刻不可撕裂：`<目标文件名>.tmp-{ulid}` + `File::sync_all()` + 原子 `rename` | [`../../crates/yeban-mcp/src/domain/store.rs`](../../crates/yeban-mcp/src/domain/store.rs) |
 
 本线**不重复做** `ARCH-SEC-004`：容器模块是纯函数，输入 `&[u8]`、输出 `Vec<u8>`，
 不碰文件系统、不做权限判定、不开文件。两者拼起来才是"安全保存 + 安全加载"。
