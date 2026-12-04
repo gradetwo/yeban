@@ -47731,6 +47731,17 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
         let w = weak.clone();
         move |id: i32| {
             if let Some(ui) = w.upgrade() {
+                // 旧式回调路径（无录音控制／裸窗口）没有 `wire_track_arm` 的生产
+                // `track-arms` 写入，必须在这里真的翻转行数据 `armed`；否则
+                // `track-toggle-arm` 看起来被点了，落点却读不到待录轨。
+                let index = usize::try_from(id - 1).ok();
+                let rows = ui.get_tracks();
+                if let Some(index) = index
+                    && let Some(mut row) = rows.row_data(index)
+                {
+                    row.armed = !row.armed;
+                    rows.set_row_data(index, row);
+                }
                 ui.invoke_track_arm_toggle(id - 1);
             }
         }

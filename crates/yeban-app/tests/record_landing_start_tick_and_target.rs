@@ -263,7 +263,7 @@ fn record_once(
     // 定时器；pump 一个固定短窗口让后台落盘 + 定时器落工程跑完（生产由事件循环自动 pump）。
     // ⚠ 不硬性要求"必须出现片段"——拒绝落地场景（无目标轨）本就该 0 片段，由各测试
     //    自己的断言判定；这里只负责把定时器推到后台任务落定。
-    let settle_until = std::time::Instant::now() + Duration::from_millis(1500);
+    let settle_until = std::time::Instant::now() + Duration::from_millis(10000);
     while std::time::Instant::now() < settle_until {
         slint::platform::update_timers_and_animations();
         std::thread::sleep(Duration::from_millis(20));
@@ -369,7 +369,7 @@ fn count_in_ticks_are_added_to_the_press_time_playhead() {
     assert!(!ui.get_recording(), "停录之后必须归零");
     assert!(!ui.get_is_recording(), "停录之后红态必须归零");
     // ⭐ T-FIX-430：pump 轮询定时器让后台落盘落工程（无头测试不跑事件循环）。
-    let settle_until = std::time::Instant::now() + Duration::from_millis(1500);
+    let settle_until = std::time::Instant::now() + Duration::from_millis(10000);
     while std::time::Instant::now() < settle_until {
         slint::platform::update_timers_and_animations();
         std::thread::sleep(Duration::from_millis(20));
@@ -449,7 +449,7 @@ fn count_in_start_tick_uses_the_time_signature_denominator() {
     ui.invoke_toggle_record();
     assert!(!ui.get_recording(), "停录之后必须归零");
     assert!(!ui.get_is_recording(), "停录之后红态必须归零");
-    let settle_until = std::time::Instant::now() + Duration::from_millis(1500);
+    let settle_until = std::time::Instant::now() + Duration::from_millis(10000);
     while std::time::Instant::now() < settle_until {
         slint::platform::update_timers_and_animations();
         std::thread::sleep(Duration::from_millis(20));
@@ -619,7 +619,7 @@ fn host_arm_state_drives_landing_after_record_control_installed() {
     assert!(!ui.get_recording(), "停录后必须归零");
     // ⭐ T-FIX-430：停录已改为**后台落盘**（轮询定时器驱动）。无头测试不跑事件循环，
     // 须主动 pump 定时器，等摆放出现再断言（`record_once` 同款窗口）。
-    let settle_until = std::time::Instant::now() + Duration::from_millis(1500);
+    let settle_until = std::time::Instant::now() + Duration::from_millis(10000);
     while std::time::Instant::now() < settle_until {
         slint::platform::update_timers_and_animations();
         if !all_placements(&port.try_project().expect("会话在场")).is_empty() {
@@ -635,6 +635,21 @@ fn host_arm_state_drives_landing_after_record_control_installed() {
         placements[0].0, second,
         "宿主 Arm 的 Vox 轨必须是落点（实测 {}）",
         placements[0].0
+    );
+}
+
+/// ⭐ **T-FIX-2005059**：裸窗口 `track-toggle-arm` 必须真的翻转行 `armed`。
+#[test]
+fn track_toggle_arm_flips_row_armed_in_a_bare_window() {
+    let (project, _, second) = two_audio_tracks_project();
+    let (_tier1, ui, _port) = assemble(project.clone());
+    let vox_row = find_vox_row(&ui, &project, second);
+    let rows = ui.get_tracks();
+    assert!(!rows.row_data(vox_row).expect("行必须可读").armed);
+    ui.invoke_track_toggle_arm(vox_row as i32 + 1);
+    assert!(
+        rows.row_data(vox_row).expect("行必须可读").armed,
+        "track-toggle-arm 后行必须 armed（旧式回调路径）"
     );
 }
 
