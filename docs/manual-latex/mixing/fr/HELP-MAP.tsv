@@ -1,0 +1,81 @@
+chapter	section	anchor
+01	Objectifs du mélange	mixing-goals
+01	La chaîne de signal de Yeban	mixing-signal-flow
+01	Écoute : fiez-vous d'abord aux mesures, puis à vos oreilles	mixing-monitoring
+01	Pistes de référence	mixing-reference-track
+01	Un ordre de mélange pratique	mixing-workflow
+02	Niveau, gain, fader	gain-level-fader
+02	Lectures de la tranche de canal de Yeban	gain-channel-strip
+02	Trois principes de la structure du gain	gain-structure-principles
+02	Vérification étape par étape	gain-check-workflow
+02	Erreurs courantes	gain-common-mistakes
+03	Carte des fréquences et masquage	eq-frequency-map
+03	D'abord soustraire, puis ajouter	eq-subtract-first
+03	L'égaliseur de modelage à trois bandes de Yeban	eq-three-band
+03	Glisser sur la courbe	eq-curve-drag
+03	Corrections courantes par bande	eq-common-bands
+03	Limites et erreurs courantes	eq-boundaries
+04	Four devices, four goals	dyn-four-kinds
+04	Compressor parameters	dyn-compressor-params
+04	Where the compressor actually lives in Yeban	dyn-compressor-ui
+04	Status of limiter, gate, and expander	dyn-limiter-gate-status
+04	Setup order and common mistakes	dyn-workflow-mistakes
+05	Quatre lectures de la réverbération	space-reverb-basics
+05	Insertion et envoi	space-insert-vs-send
+05	Les trois dispositifs spatiaux que Yeban fournit réellement	space-devices-status
+05	Paramètres de Freeverb	space-reverb-params
+05	Paramètres de la réverbération à convolution	space-convolution-params
+05	Paramètres du délai ping-pong	space-delay-params
+05	Installer un espace dans Yeban	space-workflow
+05	Erreurs courantes	space-mistakes
+06	Trois principes	mod-three-principles
+06	Chaîne de coloration intégrée de Yeban	mod-coloration-chain
+06	Saturation de bande	mod-tape
+06	Écrêtage doux et broyage de bits	mod-clipper-crusher
+06	Appareils adjacents qui ne sont pas de la modulation	mod-adjacent-devices
+06	Appareils intégrés que Yeban n'a pas	mod-gaps
+06	Comment utiliser et écouter	mod-workflow
+06	Erreurs courantes	mod-mistakes
+07	Three layers	stereo-layers
+07	Track pan and four laws	track-pan-laws
+07	Centre identity and the step	pan-center-identity
+07	Width and M/S parameters	channel-strip-width
+07	mono-maker	mono-maker
+07	SFZ region image family	sfz-pan-family
+07	Mono-compatibility checking	mono-compatibility
+07	Common mistakes	stereo-mistakes
+08	The layers of automation	automation-layers
+08	How lanes are displayed	automation-lanes
+08	Points, curves and evaluation	automation-points-curves
+08	Read switch and write modes	automation-read-write
+08	Recording writes one point	automation-record-one-point
+08	Volume automation	automation-volume
+08	Pan automation	automation-pan
+08	Send automation	automation-send
+08	Effect automation	automation-device-param
+08	Section design and landing	automation-section-plan
+08	Current boundaries	automation-gaps
+09	Signal flow from tracks to file	master-signal-flow
+09	Auxiliary returns and sends	aux-return-sends
+09	The master bus chain	master-bus-chain
+09	Two limiters are not the same	master-limiters
+09	Loudness readings: UI and export	loudness-readings
+09	Export options and loudness targets	export-options-loudness
+09	Pre-export checklist	export-checklist
+09	Current boundaries	mastering-gaps
+10	Preparation and reference	walkthrough-prep
+10	Rough balance and gain staging	walkthrough-balance-gain
+10	EQ, dynamics and space	walkthrough-processing
+10	Automatisation	walkthrough-automation
+10	Bus and export	walkthrough-bus-export
+10	Pre-export check	walkthrough-export-check
+10	Common misreadings and boundaries	walkthrough-boundaries
+11	Level budget and platform loudness	mixing-level-budget
+11	Sweeping, dynamic EQ, and multiband thinking	mixing-eq-advanced
+11	Sidechain, gate, and parallel compression	mixing-dynamics-advanced
+11	Delay, Haas, and width	mixing-space-advanced
+11	Coloration, parallel saturation, and monitoring	mixing-coloration-advanced
+11	Troubleshooting: mud, harshness, phase, and low-end fight	mixing-troubleshooting
+12	Two mainstream ways to separate kick and 808	mixing-hiphop-808-kick
+12	Up-front rap vocals and ad-lib space	mixing-hiphop-vocal-adlib
+12	Bus soft clipping and loudness translation	mixing-hiphop-clipping-loudness
