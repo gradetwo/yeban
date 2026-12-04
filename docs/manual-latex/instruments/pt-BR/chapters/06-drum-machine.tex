@@ -14,8 +14,10 @@ A "drum machine" do Yeban é atualmente um caminho de geração, não uma drum m
 \hline
 Família & Fonte & Teclas & Estilos \\
 \hline
-Acústica & Kit básico Virtuosity Drums (SFZ, mapeamento GM) & Conforme o mapa de teclas do programa SFZ vinculado & boombap / funk / jazz / pop / rnb / rock \\
-Eletrônica & Drum machine de sintetizador embutida \texttt{Yeban Drum Kit (Synth)} & 5 teclas principais + 9 teclas opcionais & drill / edm / hiphop / house / lofi / phonk / techno / trap \\
+Acústica & Kit básico Virtuosity Drums (SFZ, mapeamento GM) & Conforme o mapa de teclas do programa SFZ vinculado & 7: boombap / funk / jazz / pop / rnb / rock / anison \\
+Eletrônica & Drum machine de sintetizador embutida \texttt{Yeban Drum Kit (Synth)} & 5 teclas principais + 9 teclas opcionais & 19: drill / edm / hiphop / house / lofi / phonk / techno / trap \newline
+afro-house / melodic-techno / guofeng-pop / kpop / city-pop / pluggnb \newline
+amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \hline
 \end{tabular}
 \caption{As duas rotas de kit de bateria}
@@ -81,7 +83,7 @@ O determinismo é um contrato rígido: mesmo estilo, mesmos parâmetros, mesma s
 
 \section{Presets de bateria e o que a geração produz}
 
-Há 14 presets de estilo de fábrica compilados no programa e listados pela interface em ordem fixa; não há entrada de "importar arquivo de estilo" nem de "salvar estilo personalizado". Um estilo não é "um loop"; é uma receita contendo pistas de bateria, níveis, ratchets, camadas, fill, cadeias por pista, efeitos e bus.
+Há 26 presets de estilo de fábrica compilados no programa e listados pela interface em ordem fixa; não há entrada de "importar arquivo de estilo" nem de "salvar estilo personalizado". Um estilo não é "um loop"; é uma receita contendo pistas de bateria, níveis, ratchets, camadas, fill, cadeias por pista, efeitos e bus.
 
 Ao gerar uma nova faixa de bateria, o Yeban faz o seguinte:
 
@@ -114,7 +116,7 @@ Se a seleção atual for uma faixa MIDI (e não o master bus), a geração cai n
 
 \section{Uso da caixa de diálogo}
 
-A entrada é "Editar $\to$ Geração de bateria (Bateria)...". A coluna esquerda da caixa de diálogo lista os 14 estilos; a coluna direita tem cinco campos de texto, um interruptor de fill do último compasso, uma linha de faixa de destino e um botão "Gerar".
+A entrada é "Editar $\to$ Geração de bateria (Bateria)...". A coluna esquerda da caixa de diálogo lista os 26 estilos; a coluna direita tem cinco campos de texto, um interruptor de fill do último compasso, uma linha de faixa de destino e um botão "Gerar".
 
 \begin{table}[htbp]
 \centering
@@ -123,7 +125,7 @@ A entrada é "Editar $\to$ Geração de bateria (Bateria)...". A coluna esquerda
 \hline
 Controle & Significado & Faixa & Padrão \\
 \hline
-Estilo & Preset de fábrica, escolha um & 14 itens & primeiro item \\
+Estilo & Preset de fábrica, escolha um & 26 itens & primeiro item \\
 Complexidade & Densidade/camadas & 0–100 & 50 \\
 Intensidade & Escala de velocidade & 0–100 & 80 \\
 Swing & Atraso de semicolcheia ímpar (por mil) & Interface 500–700 & valor do preset \\
@@ -148,7 +150,7 @@ Escolher um estilo preenche o campo de swing com o valor fixo daquele estilo; co
 
 \begin{itemize}
   \item \textbf{Sem editor de 16 passos.} A geração de bateria é "modelo + transformação por regra", não uma grade que se acende passo a passo; o clip MIDI gerado pode ser editado no arranjo e no piano roll, mas não há uma grade dedicada de passos de bateria.
-  \item \textbf{Sem entrada para salvar kits/estilos personalizados.} Os 14 estilos são somente leitura de fábrica; o cartão de dispositivo mostra os parâmetros de bateria, mas não pode girar a afinação do bumbo nem o decaimento da caixa.
+  \item \textbf{Sem entrada para salvar kits/estilos personalizados.} Os 26 estilos são somente leitura de fábrica; o cartão de dispositivo mostra os parâmetros de bateria, mas não pode girar a afinação do bumbo nem o decaimento da caixa.
   \item \textbf{Sem modelagem de circuito 808/909.} As 13 vozes são receitas de síntese; "808/909" é uma receita em nível de parâmetro, não modelagem analógica em nível de transistor, e não há dispersão de componentes.
   \item \textbf{Sem saídas independentes por voz, sends por voz ou compressão paralela.} A drum machine é uma saída somada (com pan por voz), não uma caixa com saídas separadas.
   \item \textbf{Sem segundo grupo de choke.} Só o hi-hat fechado dá choke no hi-hat aberto; crash, toms e outros não têm choke.

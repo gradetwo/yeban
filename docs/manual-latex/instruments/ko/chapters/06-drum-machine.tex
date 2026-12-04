@@ -14,8 +14,10 @@ Yeban의 "드럼 머신"은 현재 \textbf{생성 경로}이며, 16스텝 에디
 \hline
 계열 & 음원 & 키 & 스타일 \\
 \hline
-어쿠스틱 & Virtuosity Drums basic kit (SFZ, GM 매핑) & 바인딩된 SFZ 프로그램의 키 맵에 따름 & boombap / funk / jazz / pop / rnb / rock \\
-일렉트로닉 & 내장 신스 드럼 머신 \texttt{Yeban Drum Kit (Synth)} & 핵심 5키 + 선택 9키 & drill / edm / hiphop / house / lofi / phonk / techno / trap \\
+어쿠스틱 & Virtuosity Drums basic kit (SFZ, GM 매핑) & 바인딩된 SFZ 프로그램의 키 맵에 따름 & 7: boombap / funk / jazz / pop / rnb / rock / anison \\
+일렉트로닉 & 내장 신스 드럼 머신 \texttt{Yeban Drum Kit (Synth)} & 핵심 5키 + 선택 9키 & 19: drill / edm / hiphop / house / lofi / phonk / techno / trap \newline
+afro-house / melodic-techno / guofeng-pop / kpop / city-pop / pluggnb \newline
+amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \hline
 \end{tabular}
 \caption{두 드럼 키트 경로}
@@ -81,7 +83,7 @@ C／S／E 표시는 티어 0／1／2를 나타낼 뿐, 어떤 스타일의 실�
 
 \section{드럼 프리셋과 생성 결과}
 
-프로그램에는 14개의 공장 스타일 프리셋이 컴파일되어 있고 UI가 고정 순서로 나열합니다. "스타일 파일 가져오기"나 "사용자 스타일 저장" 항목은 없습니다. 스타일은 "루프"가 아니라 드럼 레인, 티어, 래칫, 레이어, 필, 레인별 체인, 이펙트, 버스를 담은 레시피입니다.
+프로그램에는 26개의 공장 스타일 프리셋이 컴파일되어 있고 UI가 고정 순서로 나열합니다. "스타일 파일 가져오기"나 "사용자 스타일 저장" 항목은 없습니다. 스타일은 "루프"가 아니라 드럼 레인, 티어, 래칫, 레이어, 필, 레인별 체인, 이펙트, 버스를 담은 레시피입니다.
 
 새 드럼 트랙을 생성할 때 Yeban은 다음을 수행합니다:
 
@@ -114,7 +116,7 @@ C／S／E 표시는 티어 0／1／2를 나타낼 뿐, 어떤 스타일의 실�
 
 \section{대화상자 사용하기}
 
-진입점은 "Edit → Drum Generation (Drums)..."입니다. 대화상자 왼쪽 열은 14개 스타일을 나열하고, 오른쪽 열에는 다섯 개의 텍스트 필드, 마지막 마디 필 토글, 대상 트랙 줄, "Generate" 버튼이 있습니다.
+진입점은 "Edit → Drum Generation (Drums)..."입니다. 대화상자 왼쪽 열은 26개 스타일을 나열하고, 오른쪽 열에는 다섯 개의 텍스트 필드, 마지막 마디 필 토글, 대상 트랙 줄, "Generate" 버튼이 있습니다.
 
 \begin{table}[htbp]
 \centering
@@ -123,7 +125,7 @@ C／S／E 표시는 티어 0／1／2를 나타낼 뿐, 어떤 스타일의 실�
 \hline
 컨트롤 & 의미 & 범위 & 기본값 \\
 \hline
-Style & 공장 프리셋, 하나 선택 & 14개 항목 & 첫 항목 \\
+Style & 공장 프리셋, 하나 선택 & 26개 항목 & 첫 항목 \\
 Complexity & 밀도／레이어 & 0–100 & 50 \\
 Intensity & 벨로시티 스케일링 & 0–100 & 80 \\
 Swing & 홀수 16분 지연 (퍼밀) & UI 500–700 & 프리셋 값 \\
@@ -148,7 +150,7 @@ Last-bar fill & 마지막 마디를 필로 대체 & 켜기／끄기 & 켜기 \\
 
 \begin{itemize}
   \item \textbf{16스텝 에디터 없음.} 드럼 생성은 "템플릿 + 규칙 변환"이며, 스텝을 하나씩 켜는 그리드가 아닙니다. 생성된 MIDI 클립은 편곡과 피아노 롤에서 편집할 수 있지만 전용 드럼 스텝 그리드는 없습니다.
-  \item \textbf{사용자 키트／스타일 저장 항목 없음.} 14개 스타일은 공장 읽기 전용이며, 디바이스 카드는 드럼 파라미터를 보여 주지만 킥 튠이나 스네어 디케이를 돌릴 수는 없습니다.
+  \item \textbf{사용자 키트／스타일 저장 항목 없음.} 26개 스타일은 공장 읽기 전용이며, 디바이스 카드는 드럼 파라미터를 보여 주지만 킥 튠이나 스네어 디케이를 돌릴 수는 없습니다.
   \item \textbf{808/909 회로 모델링 없음.} 13개 보이스는 합성 레시피이며, "808/909"는 트랜지스터 수준 아날로그 모델링이 아니라 파라미터 수준 레시피이고 부품 편차도 없습니다.
   \item \textbf{보이스별 독립 출력, 보이스별 sends, 병렬 컴프레션 없음.} 드럼 머신은 합산 출력(보이스별 팬 포함)이며, 별도 출력을 가진 랙이 아닙니다.
   \item \textbf{두 번째 choke 그룹 없음.} 클로즈 해트만 오픈 해트를 죽이며, 크래시, 톰 등은 choke가 없습니다.

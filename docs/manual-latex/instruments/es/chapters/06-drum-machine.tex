@@ -21,8 +21,10 @@ realmente y lo que no puede.
 \hline
 Familia & Fuente & Teclas & Estilos \\
 \hline
-Acústica & Kit básico Virtuosity Drums (SFZ, asignación GM) & Según el mapa de teclas del programa SFZ vinculado & boombap / funk / jazz / pop / rnb / rock \\
-Electrónica & Caja de ritmos de sinte integrada \texttt{Yeban Drum Kit (Synth)} & 5 teclas principales + 9 teclas opcionales & drill / edm / hiphop / house / lofi / phonk / techno / trap \\
+Acústica & Kit básico Virtuosity Drums (SFZ, asignación GM) & Según el mapa de teclas del programa SFZ vinculado & 7: boombap / funk / jazz / pop / rnb / rock / anison \\
+Electrónica & Caja de ritmos de sinte integrada \texttt{Yeban Drum Kit (Synth)} & 5 teclas principales + 9 teclas opcionales & 19: drill / edm / hiphop / house / lofi / phonk / techno / trap \newline
+afro-house / melodic-techno / guofeng-pop / kpop / city-pop / pluggnb \newline
+amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \hline
 \end{tabular}
 \caption{Las dos rutas de kit de batería}
@@ -137,7 +139,7 @@ ni estado global.
 
 \section{Presets de batería y qué produce la generación}
 
-Hay 14 presets de estilo de fábrica compilados en el programa y enumerados por la
+Hay 26 presets de estilo de fábrica compilados en el programa y enumerados por la
 interfaz en orden fijo; no hay entrada de ``importar archivo de estilo'' ni de
 ``guardar estilo personalizado''. Un estilo no es ``un bucle''; es una receta que contiene
 carriles de batería, niveles, ratchets, capas, fill, cadenas por carril, efectos y bus.
@@ -189,7 +191,7 @@ de batería; una pista existente conserva su enrutado y no recibe un bus nuevo.
 \section{Uso del diálogo}
 
 La entrada es ``Editar → Generación de batería (Drums)...''. La columna izquierda del
-diálogo enumera los 14 estilos; la columna derecha tiene cinco campos de texto, un
+diálogo enumera los 26 estilos; la columna derecha tiene cinco campos de texto, un
 interruptor de fill del último compás, una línea de pista de destino y un botón
 ``Generar''.
 
@@ -200,7 +202,7 @@ interruptor de fill del último compás, una línea de pista de destino y un bot
 \hline
 Control & Significado & Rango & Predeterminado \\
 \hline
-Estilo & Preset de fábrica, elige uno & 14 elementos & primer elemento \\
+Estilo & Preset de fábrica, elige uno & 26 elementos & primer elemento \\
 Complejidad & Densidad/capas & 0–100 & 50 \\
 Intensidad & Escalado de velocidad & 0–100 & 80 \\
 Swing & Retraso de semicorchea impar (por mil) & Interfaz 500–700 & valor del preset \\
@@ -229,7 +231,7 @@ veces con el mismo estilo y parámetros produce un contenido de clip idéntico b
 
 \begin{itemize}
   \item \textbf{Sin editor de 16 pasos.} La generación de batería es ``plantilla + transformación por reglas'', no una rejilla que se enciende paso a paso; el clip MIDI generado puede editarse en el arreglo y el piano roll, pero no hay una rejilla dedicada de pasos de batería.
-  \item \textbf{Sin entrada para guardar kits/estilos personalizados.} Los 14 estilos son de solo lectura de fábrica; la tarjeta de dispositivo muestra los parámetros de batería pero no puede girar la afinación del bombo ni la caída de la caja.
+  \item \textbf{Sin entrada para guardar kits/estilos personalizados.} Los 26 estilos son de solo lectura de fábrica; la tarjeta de dispositivo muestra los parámetros de batería pero no puede girar la afinación del bombo ni la caída de la caja.
   \item \textbf{Sin modelado de circuito 808/909.} Las 13 voces son recetas de síntesis; ``808/909'' es una receta a nivel de parámetros, no un modelado analógico a nivel de transistor, y no hay dispersión de componentes.
   \item \textbf{Sin salidas independientes por voz, envíos por voz ni compresión paralela.} La caja de ritmos es una salida sumada (con panorama por voz), no una caja con salidas separadas.
   \item \textbf{Sin segundo grupo de choke.} Solo el hi-hat cerrado corta el hi-hat abierto; el crash, los toms y los demás no tienen choke.

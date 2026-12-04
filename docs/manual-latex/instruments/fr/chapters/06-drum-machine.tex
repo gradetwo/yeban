@@ -14,8 +14,10 @@ La "boîte à rythmes" de Yeban est actuellement une \textbf{chemin de générat
 \hline
 Family & Source & Keys & Styles \\
 \hline
-Acoustic & Virtuosity Drums basic kit (SFZ, GM mapping) & Per the bound SFZ program's key map & boombap / funk / jazz / pop / rnb / rock \\
-Electronic & Built-in synth drum machine \texttt{Yeban Drum Kit (Synth)} & 5 core keys + 9 optional keys & drill / edm / hiphop / house / lofi / phonk / techno / trap \\
+Acoustic & Virtuosity Drums basic kit (SFZ, GM mapping) & Per the bound SFZ program's key map & 7: boombap / funk / jazz / pop / rnb / rock / anison \\
+Electronic & Built-in synth drum machine \texttt{Yeban Drum Kit (Synth)} & 5 core keys + 9 optional keys & 19: drill / edm / hiphop / house / lofi / phonk / techno / trap \newline
+afro-house / melodic-techno / guofeng-pop / kpop / city-pop / pluggnb \newline
+amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \hline
 \end{tabular}
 \caption{The two drum-kit routes}
@@ -81,7 +83,7 @@ Le déterminisme est un contrat dur : même style, mêmes paramètres, même gra
 
 Préréglages \section{Drum et quelle génération produit}
 
-Il y a 14 préréglages de style d'usine compilés dans le programme et listés par l'interface utilisateur dans l'ordre fixe; il n'y a pas de "fichier de style d'importation" ou "save custom style". Un style n'est pas une « boucle » ; c'est une recette contenant des voies de tambour, des niveaux, des cliquets, des couches, des chaînes de remplissage, des effets et des bus.
+Il y a 26 préréglages de style d'usine compilés dans le programme et listés par l'interface utilisateur dans l'ordre fixe; il n'y a pas de "fichier de style d'importation" ou "save custom style". Un style n'est pas une « boucle » ; c'est une recette contenant des voies de tambour, des niveaux, des cliquets, des couches, des chaînes de remplissage, des effets et des bus.
 
 Lors de la génération d'une nouvelle piste de tambour, Yeban fait ce qui suit :
 
@@ -156,7 +158,7 @@ de batterie ; une piste existante conserve son routage et ne reçoit aucun nouve
 
 \section{Utiliser l'interface}
 
-L'entrée est "Éditer → Génération de tambours (Trums)...". La colonne de gauche de la boîte de dialogue énumère les 14 styles; la colonne de droite comporte cinq champs de texte, une barre de remplissage de dernière ligne, une ligne de piste cible et un bouton « Générer ».
+L'entrée est "Éditer → Génération de tambours (Trums)...". La colonne de gauche de la boîte de dialogue énumère les 26 styles; la colonne de droite comporte cinq champs de texte, une barre de remplissage de dernière ligne, une ligne de piste cible et un bouton « Générer ».
 
 \begin{table}[htbp]
 \centering
@@ -165,7 +167,7 @@ L'entrée est "Éditer → Génération de tambours (Trums)...". La colonne de g
 \hline
 Control & Meaning & Range & Default \\
 \hline
-Style & Factory preset, choose one & 14 items & first item \\
+Style & Factory preset, choose one & 26 items & first item \\
 Complexity & Density/layers & 0–100 & 50 \\
 Intensity & Velocity scaling & 0–100 & 80 \\
 Swing & Odd-sixteenth delay (per-mille) & UI 500–700 & preset value \\
@@ -190,7 +192,7 @@ Choisir un style graines le champ oscillant avec la valeur fixe de ce style; la 
 
 \begin{itemize}
 \item \textbf{No 16-step editor.} La génération de tambours est "template + rule transformation", pas une grille que vous allumez étape par étape; le clip MIDI généré peut être édité dans l'arrangement et le rouleau de piano, mais il n'y a pas de grille dédiée à l'étape du tambour.
-\item \textbf{Aucune entrée de sauvegarde pour les kits/styles personnalisés.} Les 14 styles sont en lecture seule en usine; la carte de périphérique affiche les paramètres du tambour mais ne peut pas tourner la désintégration ou la désintégration du snare.
+\item \textbf{Aucune entrée de sauvegarde pour les kits/styles personnalisés.} Les 26 styles sont en lecture seule en usine; la carte de périphérique affiche les paramètres du tambour mais ne peut pas tourner la désintégration ou la désintégration du snare.
 \item \textbf{No 808/909 modélisation de circuits.} Les 13 voix sont des recettes de synthèse; "808/909" est une recette au niveau des paramètres, pas de modélisation analogique au niveau des transistors, et il n'y a pas de propagation des composants.
 \item \textbf{Aucune sortie indépendante par voix, envoi par voix ou compression parallèle.} La boîte à rythmes est une sortie résumée (avec le panoramique par voix), pas une boîte avec des sorties séparées.
 \item \textbf{Aucun deuxième groupe d'étouffement.} Seul le chapeau fermé s'étouffe à l'ouverture; crash, toms, et d'autres n'ont pas d'étouffement.

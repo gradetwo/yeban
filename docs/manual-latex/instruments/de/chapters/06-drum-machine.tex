@@ -14,8 +14,10 @@ Yebans „Drum Machine“ ist derzeit ein \textbf{Generierungspfad}, keine hardw
 \hline
 Familie & Quelle & Tasten & Stile \\
 \hline
-Akustisch & Virtuosity Drums Basic Kit (SFZ, GM-Belegung) & Gemäß Tastenbelegung des gebundenen SFZ-Programms & boombap / funk / jazz / pop / rnb / rock \\
-Elektronisch & Integrierte Synth-Drum-Machine \texttt{Yeban Drum Kit (Synth)} & 5 Kerntasten + 9 optionale Tasten & drill / edm / hiphop / house / lofi / phonk / techno / trap \\
+Akustisch & Virtuosity Drums Basic Kit (SFZ, GM-Belegung) & Gemäß Tastenbelegung des gebundenen SFZ-Programms & 7: boombap / funk / jazz / pop / rnb / rock / anison \\
+Elektronisch & Integrierte Synth-Drum-Machine \texttt{Yeban Drum Kit (Synth)} & 5 Kerntasten + 9 optionale Tasten & 19: drill / edm / hiphop / house / lofi / phonk / techno / trap \newline
+afro-house / melodic-techno / guofeng-pop / kpop / city-pop / pluggnb \newline
+amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \hline
 \end{tabular}
 \caption{Die beiden Drum-Kit-Wege}
@@ -81,7 +83,7 @@ Determinismus ist ein harter Vertrag: gleicher Stil, gleiche Parameter, gleicher
 
 \section{Drum-Presets und was die Generierung erzeugt}
 
-Es gibt 14 in das Programm kompilierte Factory-Stil-Presets, die die UI in fester Reihenfolge auflistet; einen Eintrag „Stildatei importieren“ oder „eigenen Stil speichern“ gibt es nicht. Ein Stil ist keine „Loop“; er ist ein Rezept aus Drum-Lanes, Stufen, Ratchets, Layern, Fill, Ketten pro Lane, Effekten und Bus.
+Es gibt 26 in das Programm kompilierte Factory-Stil-Presets, die die UI in fester Reihenfolge auflistet; einen Eintrag „Stildatei importieren“ oder „eigenen Stil speichern“ gibt es nicht. Ein Stil ist keine „Loop“; er ist ein Rezept aus Drum-Lanes, Stufen, Ratchets, Layern, Fill, Ketten pro Lane, Effekten und Bus.
 
 Beim Generieren einer neuen Drum-Spur macht Yeban Folgendes:
 
@@ -114,7 +116,7 @@ Ist die aktuelle Auswahl eine MIDI-Spur (und nicht der Master-Bus), landet die G
 
 \section{Verwendung des Dialogs}
 
-Der Einstieg ist „Bearbeiten → Drum-Generierung (Drums) …“. Die linke Spalte des Dialogs listet die 14 Stile; die rechte Spalte hat fünf Textfelder, einen Schalter für den Fill im letzten Takt, eine Zeile für die Zielspur und eine Schaltfläche „Generieren“.
+Der Einstieg ist „Bearbeiten → Drum-Generierung (Drums) …“. Die linke Spalte des Dialogs listet die 26 Stile; die rechte Spalte hat fünf Textfelder, einen Schalter für den Fill im letzten Takt, eine Zeile für die Zielspur und eine Schaltfläche „Generieren“.
 
 \begin{table}[htbp]
 \centering
@@ -123,7 +125,7 @@ Der Einstieg ist „Bearbeiten → Drum-Generierung (Drums) …“. Die linke Sp
 \hline
 Steuerelement & Bedeutung & Bereich & Standard \\
 \hline
-Stil & Factory-Preset, eines wählen & 14 Einträge & erster Eintrag \\
+Stil & Factory-Preset, eines wählen & 26 Einträge & erster Eintrag \\
 Komplexität & Dichte/Layer & 0–100 & 50 \\
 Intensität & Skalierung der Anschlagstärke & 0–100 & 80 \\
 Swing & Verzögerung ungerader Sechzehntel (Promille) & UI 500–700 & Preset-Wert \\
@@ -148,7 +150,7 @@ Die Wahl eines Stils füllt das Swing-Feld mit dem festen Wert dieses Stils vor;
 
 \begin{itemize}
   \item \textbf{Keinen 16-Step-Editor.} Die Drum-Generierung ist „Vorlage + Regeltransformation“, kein Raster, das du Schritt für Schritt beleuchtest; der generierte MIDI-Clip lässt sich im Arrangement und in der Piano-Rolle bearbeiten, aber es gibt kein eigenes Drum-Step-Raster.
-  \item \textbf{Keinen Speichereintrag für eigene Kits/Stile.} Die 14 Stile sind Factory-schreibgeschützt; die Gerätekarte zeigt Drum-Parameter, kann aber Kick-Tune oder Snare-Decay nicht verändern.
+  \item \textbf{Keinen Speichereintrag für eigene Kits/Stile.} Die 26 Stile sind Factory-schreibgeschützt; die Gerätekarte zeigt Drum-Parameter, kann aber Kick-Tune oder Snare-Decay nicht verändern.
   \item \textbf{Keine 808/909-Schaltungsmodellierung.} Die 13 Stimmen sind Synthese-Rezepte; „808/909“ ist ein Rezept auf Parameterebene, keine analoge Modellierung auf Transistorebene, und es gibt keine Bauteilstreuung.
   \item \textbf{Keine unabhängigen Ausgänge pro Stimme, keine Sends pro Stimme und keine parallele Kompression.} Die Drum Machine ist ein summierter Ausgang (mit Pan pro Stimme), keine Kiste mit getrennten Ausgängen.
   \item \textbf{Keine zweite Choke-Gruppe.} Nur Closed Hat erstickt Open Hat; Crash, Toms und andere haben keinen Choke.
