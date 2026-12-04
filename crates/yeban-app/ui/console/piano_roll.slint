@@ -860,7 +860,9 @@ export component PianoRoll inherits Rectangle {
             property <int> grid-tick: root.grid-first-tick + grid_index * grid-step;
             x: Tokens.space-5 + (grid-tick * 1px / Math.max(1, root.ticks-per-pixel)) - root.scroll-x * 1px;
             y: 0;
-            width: root.beat-px;
+            // 一条网格线必须是 1px 的线，⛔ 不是一拍宽的竖带：宽度取 beat-px 会让
+            // 相邻线互相叠成 32px 的深色竖条，把音符区整片压暗（T-FIX-2005496）。
+            width: 1px;
             height: parent.height;
             visible: self.x >= -1px && self.x <= parent.width + 1px;
             // 分档：小节线 → `grid-bar`；拍线 → 60% 底纹；细分线 → 28% 底纹。
