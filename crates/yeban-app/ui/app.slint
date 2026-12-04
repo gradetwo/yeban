@@ -645,6 +645,9 @@ export component MainWindow inherits Window {
     in-out property <string> audio-input-latency-text: "";
     in-out property <int> audio-output-device-index: 0;
     in-out property <[string]> audio-output-device-labels: [];
+    /// ⭐ T-FIX-2005100：音频设置里的缓冲档位选择（宿主供数，见 dialogs/audio_settings_dialog.slint）。
+    in-out property <int> audio-buffer-size-index: 0;
+    in-out property <[string]> audio-buffer-size-labels: [];
     // 焦点读数（T-FIX-131）：从 Slint 自己的 `has-focus` 推导，⛔ 不是第三份写态。
     // 弹窗关着 ⇒ 对应的实例不在树里 ⇒ 读数回到对话框自己的默认值（`-1` / `false`）。
     in-out property <int> audio-settings-focused-control: audio-settings-dialog.focused-control;
@@ -1414,6 +1417,8 @@ export component MainWindow inherits Window {
 
     callback audio-input-picked(int);
     callback audio-output-picked(int);
+    /// ⭐ T-FIX-2005100：音频设置里的缓冲档位改选（下标进档位表）。
+    callback audio-buffer-size-picked(int);
     callback audio-play-test-tone();
     /// ⭐ T-FIX-2005295：手填输入延迟（毫秒，空 = 未测量）。
     callback audio-input-latency-edited(string);
@@ -3779,6 +3784,8 @@ export component MainWindow inherits Window {
             height: Math.max(240px, root.height - key-handler.absolute-position.y);
             output-labels <=> root.audio-output-device-labels;
             output-index <=> root.audio-output-device-index;
+            buffer-labels <=> root.audio-buffer-size-labels;
+            buffer-index <=> root.audio-buffer-size-index;
             input-labels <=> root.audio-input-device-labels;
             input-index <=> root.audio-input-device-index;
             status-text: root.audio-device-status;
@@ -3787,6 +3794,7 @@ export component MainWindow inherits Window {
             input-latency-text <=> root.audio-input-latency-text;
             close => { root.close-audio-settings(); }
             output-picked(i) => { root.audio-output-picked(i); }
+            buffer-size-picked(i) => { root.audio-buffer-size-picked(i); }
             input-picked(i) => { root.audio-input-picked(i); }
             refresh-devices => { root.audio-refresh-devices(); }
             play-test-tone => { root.audio-play-test-tone(); }

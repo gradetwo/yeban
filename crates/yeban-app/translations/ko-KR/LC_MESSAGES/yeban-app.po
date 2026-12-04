@@ -3419,3 +3419,10 @@ msgstr "새 MIDI 클립을 만들고 피아노 롤 열기"
 
 msgid "新建 MIDI 片段并打开钢琴卷帘..."
 msgstr "새 MIDI 클립을 만들고 피아노 롤 열기..."
+
+# --- dialogs/audio_settings_dialog.slint (T-FIX-2005100) ---
+msgid "缓冲大小"
+msgstr "버퍼 크기"
+
+msgid "缓冲大小选择"
+msgstr "버퍼 크기 선택"

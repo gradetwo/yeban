@@ -3419,3 +3419,10 @@ msgstr "Новый MIDI-клип и открыть фортепианный ро
 
 msgid "新建 MIDI 片段并打开钢琴卷帘..."
 msgstr "Новый MIDI-клип и открыть фортепианный ролл..."
+
+# --- dialogs/audio_settings_dialog.slint (T-FIX-2005100) ---
+msgid "缓冲大小"
+msgstr "Размер буфера"
+
+msgid "缓冲大小选择"
+msgstr "Выбор размера буфера"

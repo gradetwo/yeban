@@ -3419,3 +3419,10 @@ msgstr "新しいMIDIクリップを作成しピアノロールを開く"
 
 msgid "新建 MIDI 片段并打开钢琴卷帘..."
 msgstr "新しいMIDIクリップを作成しピアノロールを開く..."
+
+# --- dialogs/audio_settings_dialog.slint (T-FIX-2005100) ---
+msgid "缓冲大小"
+msgstr "バッファサイズ"
+
+msgid "缓冲大小选择"
+msgstr "バッファサイズ選択"

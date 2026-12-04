@@ -6,11 +6,12 @@
 //!
 //! | 判据 | 证的事 |
 //! | :--- | :--- |
-//! | ①（控件与注册表一致） | 面板 11 个静态语义 ID 全部在 `.slint` 里以声明的角色出现，且全部登记进元素注册表、类型一致、来源文件一致 |
-//! | ②（回调链完整） | 面板 5 条回调在组件里声明、在 `app.slint` 的实例化处接上 `MainWindow` 的同名回调、`MainWindow` 声明了它们、宿主 `wire_audio_settings` 注册了全部 `on_*` 落点 |
+//! | ①（控件与注册表一致） | 面板 15 个静态语义 ID 全部在 `.slint` 里以声明的角色出现，且全部登记进元素注册表、类型一致、来源文件一致 |
+//! | ②（回调链完整） | 面板 7 条回调在组件里声明、在 `app.slint` 的实例化处接上 `MainWindow` 的同名回调、`MainWindow` 声明了它们、宿主 `wire_audio_settings` 注册了全部 `on_*` 落点 |
 //! | ③（入口真的存在） | 「设置」菜单有「音频...」项 → 命令 `open-audio-settings` → 宿主命令分发表有该臂 → `invoke_open_audio_settings`；`main.rs` 真的调用了 `wire_audio_settings` |
-//! | ④（焦点闭环五格） | 面板有 `focused-control` 推导（五格）、`focus-control` 表覆盖 0..=4、trap 里 `Tab` 轮转与 `Esc` 关闭都在 |
-//! | ⑤（持久化键） | 设置文件读写两侧都认 `audio_output_device` / `audio_input_device` 两个键（往返语义由 `settings.rs` 的单测钉住，这里钉"两边都在"） |
+//! | ④（焦点闭环六格） | 面板有 `focused-control` 推导（六格）、`focus-control` 表覆盖 0..=5、trap 里 `Tab` 轮转与 `Esc` 关闭都在 |
+//! | ⑤（持久化键） | 设置文件读写两侧都认 `audio_output_device` / `audio_input_device` / `audio_buffer_size` 三个键（往返语义由 `settings.rs` 的单测钉住，这里钉"两边都在"） |
+//! | ⑥（缓冲大小控件，T-FIX-2005100） | 选择器在面板里声明、回调链四环都在、宿主供数与重开腿都在、名义值标注原样保留（不冒充实测延迟） |
 //!
 //! ## 为什么不开窗
 //!
@@ -32,11 +33,13 @@ fn source(relative: &str) -> String {
         .unwrap_or_else(|error| panic!("读 {} 失败: {error}", path.display()))
 }
 
-const DIALOG_IDS: [(&str, ElementKind); 13] = [
+const DIALOG_IDS: [(&str, ElementKind); 15] = [
     ("audio-settings-dialog", ElementKind::Region),
     ("audio-settings-panel", ElementKind::Region),
     ("audio-output-selector", ElementKind::Combobox),
     ("audio-input-selector", ElementKind::Combobox),
+    ("audio-buffer-size-label", ElementKind::Text),
+    ("audio-buffer-size-selector", ElementKind::Combobox),
     ("audio-device-status", ElementKind::Text),
     ("audio-input-level-text", ElementKind::Text),
     ("audio-input-level-label", ElementKind::Text),
@@ -103,6 +106,11 @@ fn panel_callbacks_are_wired_end_to_end() {
             "audio-input-latency-edited",
             "on_audio_input_latency_edited",
         ),
+        (
+            "buffer-size-picked",
+            "audio-buffer-size-picked",
+            "on_audio_buffer_size_picked",
+        ),
     ];
     for (component_side, window_side, host_side) in callbacks {
         assert!(
@@ -134,6 +142,8 @@ fn panel_callbacks_are_wired_end_to_end() {
         "audio-settings-open",
         "audio-output-device-labels",
         "audio-input-device-labels",
+        "audio-buffer-size-labels",
+        "audio-buffer-size-index",
         "audio-device-status",
         "audio-input-level",
     ] {
@@ -169,25 +179,26 @@ fn the_settings_menu_entry_reaches_the_panel() {
     );
 }
 
-/// ④ 焦点闭环五格：推导、序号表、trap 轮转与 Esc 都在面板文件里。
+/// ④ 焦点闭环六格：推导、序号表、trap 轮转与 Esc 都在面板文件里。
 #[test]
-fn the_dialog_has_a_five_cell_focus_loop() {
+fn the_dialog_has_a_six_cell_focus_loop() {
     let dialog = source("ui/dialogs/audio_settings_dialog.slint");
     for focus_id in [
         "audio-output-selector-focus",
         "audio-input-selector-focus",
+        "audio-buffer-size-selector-focus",
         "audio-test-tone-focus",
         "audio-refresh-focus",
         "audio-settings-close-focus",
     ] {
         assert!(
             dialog.contains(&format!("{focus_id} := FocusScope")),
-            "五格各自必须有取焦身份 {focus_id}"
+            "六格各自必须有取焦身份 {focus_id}"
         );
     }
     assert!(dialog.contains("out property <int> focused-control"));
     assert!(dialog.contains("public function focus-control(index: int)"));
-    for cell in 0..=4 {
+    for cell in 0..=5 {
         assert!(
             dialog.contains(&format!("root.focus-control({cell})")),
             "轮转必须能到达第 {cell} 格"
@@ -203,11 +214,15 @@ fn the_dialog_has_a_five_cell_focus_loop() {
     );
 }
 
-/// ⑤ 持久化键：settings.rs 的读、写两侧都认两个音频设备键。
+/// ⑤ 持久化键：settings.rs 的读、写两侧都认三个音频键。
 #[test]
 fn settings_persist_both_audio_device_keys() {
     let settings = source("src/settings.rs");
-    for key in ["audio_output_device", "audio_input_device"] {
+    for key in [
+        "audio_output_device",
+        "audio_input_device",
+        "audio_buffer_size",
+    ] {
         assert!(
             settings.matches(key).count() >= 4,
             "{key} 必须在 Settings 字段/解析/写盘/存取函数多处出现（实际 {} 处）",
@@ -218,4 +233,59 @@ fn settings_persist_both_audio_device_keys() {
         settings.contains("pub fn save_audio_devices("),
         "必须有 save_audio_devices 存取函数（面板写回的唯一落点）"
     );
+    assert!(
+        settings.contains("pub fn save_audio_buffer_size("),
+        "必须有 save_audio_buffer_size 存取函数（缓冲档位写回的唯一落点）"
+    );
+}
+
+/// ⑥ 缓冲大小控件（T-FIX-2005100）：选择器声明、宿主供数与重开腿、名义值标注保留。
+#[test]
+fn buffer_size_control_is_declared_wired_and_keeps_the_nominal_label() {
+    let dialog = source("ui/dialogs/audio_settings_dialog.slint");
+    let host = source("src/host.rs");
+    // 选择器本体：标签 + 控件 + 档位表/下标属性 + 当前值只读属性 + 清单展开位。
+    assert!(
+        dialog.contains("in-out property <[string]> buffer-labels"),
+        "面板必须声明 buffer-labels 档位表属性"
+    );
+    assert!(
+        dialog.contains("in-out property <int> buffer-index"),
+        "面板必须声明 buffer-index 当前档位属性"
+    );
+    assert!(
+        dialog.contains("out property <string> buffer-current"),
+        "面板必须有 buffer-current 只读当前值（越界下标不 panic）"
+    );
+    assert!(
+        dialog.contains("root.expanded == 3"),
+        "缓冲清单必须是展开位 3（输出 1 / 输入 2 / 缓冲 3）"
+    );
+    // 宿主供数与重开腿：档位表、已存档位修正、面板刷新写三处属性。
+    assert!(
+        host.contains("pub fn audio_buffer_size_labels()"),
+        "宿主必须有 audio_buffer_size_labels 供数函数"
+    );
+    assert!(
+        host.contains("pub fn apply_stored_buffer_size("),
+        "宿主必须有 apply_stored_buffer_size（三处开设备腿共用）"
+    );
+    assert!(
+        host.contains("ui.set_audio_buffer_size_labels("),
+        "面板刷新必须写 buffer-labels"
+    );
+    assert!(
+        host.contains("ui.set_audio_buffer_size_index("),
+        "面板刷新必须写 buffer-index"
+    );
+    assert!(
+        host.contains("ui.set_buffer_samples(effective_buffer as i32)"),
+        "面板刷新必须把有效档位同步到走带栏读数"
+    );
+    // 名义值标注原样保留：状态行拼装仍写明「名义值」，面板头注仍说清它不是实测。
+    assert!(
+        host.contains("（约 {ms:.1} ms，名义值）"),
+        "状态行必须保留「名义值」措辞（⛔ 不冒充实测延迟）"
+    );
+    assert!(dialog.contains("名义值"), "面板头注必须保留名义值说明");
 }

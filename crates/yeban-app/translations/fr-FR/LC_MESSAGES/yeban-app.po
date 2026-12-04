@@ -3419,3 +3419,10 @@ msgstr "Nouveau clip MIDI et ouverture du piano roll"
 
 msgid "新建 MIDI 片段并打开钢琴卷帘..."
 msgstr "Nouveau clip MIDI et ouverture du piano roll..."
+
+# --- dialogs/audio_settings_dialog.slint (T-FIX-2005100) ---
+msgid "缓冲大小"
+msgstr "Taille du tampon"
+
+msgid "缓冲大小选择"
+msgstr "Sélection de la taille du tampon"

@@ -3585,6 +3585,21 @@ impl ElementRegistry {
             "输入设备选择（第一项 = 系统默认）",
             false,
         );
+        // ⭐ `T-FIX-2005100`：缓冲大小选择器（档位 64/128/256/512/1024/2048 帧）。
+        registry.add(
+            "audio-buffer-size-label",
+            ElementKind::Text,
+            "dialogs/audio_settings_dialog.slint",
+            "缓冲大小标签",
+            false,
+        );
+        registry.add(
+            "audio-buffer-size-selector",
+            ElementKind::Combobox,
+            "dialogs/audio_settings_dialog.slint",
+            "缓冲大小选择（档位 64/128/256/512/1024/2048 帧）",
+            false,
+        );
         registry.add(
             "audio-device-status",
             ElementKind::Text,

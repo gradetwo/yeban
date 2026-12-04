@@ -3419,3 +3419,10 @@ msgstr "Nuevo clip MIDI y abrir el piano roll"
 
 msgid "新建 MIDI 片段并打开钢琴卷帘..."
 msgstr "Nuevo clip MIDI y abrir el piano roll..."
+
+# --- dialogs/audio_settings_dialog.slint (T-FIX-2005100) ---
+msgid "缓冲大小"
+msgstr "Tamaño de búfer"
+
+msgid "缓冲大小选择"
+msgstr "Selección del tamaño de búfer"

@@ -73,6 +73,10 @@ pub const SETTINGS_PATH_ENV: &str = "YEBAN_SETTINGS_PATH";
 /// 悄悄把整条 take 平移到一个离谱位置。
 pub const MAX_INPUT_LATENCY_MS: f32 = 5_000.0;
 
+/// ⭐ T-FIX-2005100：音频设置面板提供的缓冲档位（帧）。与走带栏循环值
+/// （64/128/512/2048）兼容，另补 256/1024 两档。
+pub const AUDIO_BUFFER_SIZE_OPTIONS: &[u32] = &[64, 128, 256, 512, 1024, 2048];
+
 /// 同一进程内的临时文件序号；跨进程的部分由 pid + 毫秒补齐。
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -643,6 +647,12 @@ pub struct Settings {
     /// `Some(0.0)` = 用户明确测到零延迟（仍然算"已测量"）。允许
     /// `0..=MAX_INPUT_LATENCY_MS` 的有限值；键缺失/类型错/越界 ⇒ `None`。
     pub input_latency_ms: Option<f32>,
+    /// ⭐ T-FIX-2005100：用户在「设置 → 音频」里选定的**缓冲大小**（帧，本机
+    /// 配置，不进工程）。`None` = 从未选过 ⇒ 生效值回落到工程声明的
+    /// `audio_config.block_size`（见 [`resolve_audio_buffer_frames`]）。
+    /// 只接受 [`AUDIO_BUFFER_SIZE_OPTIONS`] 里的档位；键缺失/类型错/
+    /// 不在档位表 ⇒ `None`。
+    pub audio_buffer_size: Option<u32>,
 }
 
 /// T-FIX-2005008：智能下载开关的启动判决（纯函数）。从未存过 ⇒ 默认开
@@ -942,6 +952,7 @@ pub fn load_from(path: &std::path::Path) -> Settings {
             .and_then(serde_json::Value::as_bool),
         plugin_status: parse_plugin_status(&value),
         input_latency_ms: parse_input_latency_ms(&value),
+        audio_buffer_size: parse_audio_buffer_size(&value),
     }
 }
 
@@ -960,6 +971,25 @@ fn parse_input_latency_ms(root: &serde_json::Value) -> Option<f32> {
     let value = root.get("input_latency_ms")?.as_f64()?;
     let value = value as f32;
     (value.is_finite() && (0.0..=MAX_INPUT_LATENCY_MS).contains(&value)).then_some(value)
+}
+
+/// ⭐ T-FIX-2005100：解析缓冲大小（帧）。只接受 `AUDIO_BUFFER_SIZE_OPTIONS`
+/// 里的档位；键缺失、类型错、非整数、不在档位表 ⇒ `None`（= 从未选过，
+/// 生效值回落到工程声明值）。
+fn parse_audio_buffer_size(root: &serde_json::Value) -> Option<u32> {
+    let value = root.get("audio_buffer_size")?.as_u64()?;
+    let value = u32::try_from(value).ok()?;
+    AUDIO_BUFFER_SIZE_OPTIONS.contains(&value).then_some(value)
+}
+
+/// ⭐ T-FIX-2005100：本次开设备腿的生效缓冲帧数（纯函数）。已存档位优先
+/// （且必须在档位表里 —— 外部传入的野值不认）；从未选过（`None`）
+/// ⇒ 工程声明的 `block_size`。
+#[must_use]
+pub fn resolve_audio_buffer_frames(stored: Option<u32>, project_frames: u32) -> u32 {
+    stored
+        .filter(|frames| AUDIO_BUFFER_SIZE_OPTIONS.contains(frames))
+        .unwrap_or(project_frames)
 }
 
 /// 解析插件禁用表（T-FIX-2002209）。逐项容错：路径为空 / 类型不对的条目丢弃；
@@ -1667,6 +1697,11 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
     if let Some(ms) = settings.input_latency_ms {
         object.insert("input_latency_ms".to_owned(), serde_json::json!(ms));
     }
+    // ⭐ T-FIX-2005100：缓冲档位是"显式选择"；`None`（从未选过）不落键，
+    // `Some` 必须落键 —— 它和"没有选过"在下次启动的生效值上是两件事。
+    if let Some(frames) = settings.audio_buffer_size {
+        object.insert("audio_buffer_size".to_owned(), serde_json::json!(frames));
+    }
     if !settings.plugin_status.is_empty() {
         let items: Vec<serde_json::Value> = settings
             .plugin_status
@@ -1758,6 +1793,15 @@ pub fn save_audio_devices(output: Option<&str>, input: Option<&str>) {
 /// 调用方应使用传入值而不是再次 `load()`）。
 pub fn save_input_latency_ms(ms: Option<f32>) {
     if let Err(error) = update(|settings| settings.input_latency_ms = ms) {
+        record_save_failure(SaveFailureSubject::AudioDevices, &error);
+    }
+}
+
+/// ⭐ T-FIX-2005100：保存缓冲大小档位；`None` = 清回"从未选过"
+/// （生效值回落到工程声明值）。与 [`save_input_latency_ms`] 同款契约：
+/// 写失败只记待发警告，不让一次面板编辑变成失败。
+pub fn save_audio_buffer_size(frames: Option<u32>) {
+    if let Err(error) = update(|settings| settings.audio_buffer_size = frames) {
         record_save_failure(SaveFailureSubject::AudioDevices, &error);
     }
 }
@@ -2378,6 +2422,7 @@ mod tests {
             smart_download: None,
             plugin_status: Vec::new(),
             input_latency_ms: None,
+            audio_buffer_size: None,
         };
         save_to(&path, &settings).expect("临时目录写设置必须成功");
         let text = std::fs::read_to_string(&path).expect("刚写的文件必须能读");
@@ -2562,6 +2607,63 @@ mod tests {
             Some(Language::FrFr),
             "坏音频键不许连坐语言键"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ⭐⭐ **判据（T-FIX-2005100，缓冲大小持久化）**：选过的档位落键并原样
+    /// 读回；没选过（默认）不落键、读回 `None`；不在档位表 / 类型错 ⇒
+    /// 当作没选过，且不连坐其它键；`resolve_audio_buffer_frames` 未选过时
+    /// 回落到工程声明值、野值不认。
+    ///
+    /// 反向腿：`save_to` 漏写键 ⇒ 读回那行红；`parse_audio_buffer_size`
+    /// 放行 42 ⇒ 42 那行红。
+    #[test]
+    fn audio_buffer_size_roundtrip_through_a_temp_file() {
+        let dir = test_dir("audio-buffer-size");
+        let path = dir.join("settings.json");
+        let _ = std::fs::remove_dir_all(&dir);
+        let settings = Settings {
+            audio_buffer_size: Some(512),
+            ..Settings::default()
+        };
+        save_to(&path, &settings).expect("临时目录写设置必须成功");
+        let text = std::fs::read_to_string(&path).expect("刚写的文件必须能读");
+        assert!(
+            text.contains("\"audio_buffer_size\": 512"),
+            "选过的缓冲档位须落键: {text}"
+        );
+        assert_eq!(load_from(&path), settings);
+        // 默认（没选过）不落键。
+        save_to(&path, &Settings::default()).expect("写默认设置");
+        let text = std::fs::read_to_string(&path).expect("读回文件");
+        assert!(
+            !text.contains("audio_buffer_size"),
+            "没选过不许写缓冲档位键: {text}"
+        );
+        assert_eq!(load_from(&path).audio_buffer_size, None);
+        // 键形状坏（不在档位表的 42 / 字符串 / 小数）⇒ 当作没选过；
+        // 同文件的语言键照常读。
+        for bad in [
+            r#"{"version":1,"language":"fr-FR","audio_buffer_size":42}"#,
+            r#"{"version":1,"language":"fr-FR","audio_buffer_size":"512"}"#,
+            r#"{"version":1,"language":"fr-FR","audio_buffer_size":256.5}"#,
+        ] {
+            std::fs::write(&path, bad).expect("写坏形状");
+            let loaded = load_from(&path);
+            assert_eq!(
+                loaded.audio_buffer_size, None,
+                "坏缓冲档位必须当没选过: {bad}"
+            );
+            assert_eq!(
+                loaded.language,
+                Some(Language::FrFr),
+                "坏缓冲键不许连坐语言键: {bad}"
+            );
+        }
+        // 生效值判决：已存档位优先；未存回落工程声明；野值不认。
+        assert_eq!(resolve_audio_buffer_frames(Some(512), 256), 512);
+        assert_eq!(resolve_audio_buffer_frames(None, 256), 256);
+        assert_eq!(resolve_audio_buffer_frames(Some(42), 256), 256);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2930,6 +3032,7 @@ mod tests {
             smart_download: None,
             plugin_status: Vec::new(),
             input_latency_ms: None,
+            audio_buffer_size: None,
         };
         save_to(&path, &settings).expect("临时目录写设置必须成功");
         let text = std::fs::read_to_string(&path).expect("刚写的文件必须能读");
@@ -3177,6 +3280,7 @@ mod tests {
             smart_download: None,
             plugin_status: Vec::new(),
             input_latency_ms: None,
+            audio_buffer_size: None,
         };
         save_to(&path, &initial).expect("写初始设置");
         // 改语言（save_language 的读-改-写形态）。

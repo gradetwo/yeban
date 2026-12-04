@@ -5860,10 +5860,34 @@ fn audio_panel_enumeration_notice(
 /// ⭐ T-FIX-1910：枚举失败不再 `unwrap_or_default()` 吞掉。错误与降级设备
 /// 都写进 [`AudioPanelState::panel_notice`]，由状态行响亮带出；清单本身只
 /// 失去失败方向的具体条目，⛔ 不静默假装"只有系统默认"。
+/// ⭐ T-FIX-2005100：缓冲档位选项的显示文本（与走带栏读数同款 `N smp` 口径，
+/// 数字 + 单位缩写，无需进词表）。
+#[must_use]
+pub fn audio_buffer_size_labels() -> Vec<String> {
+    crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+        .iter()
+        .map(|frames| format!("{frames} smp"))
+        .collect()
+}
+
+/// ⭐ T-FIX-2005100：按已存缓冲档位修正 `EngineConfig`（三处开设备腿共用：
+/// 启动、输出改选、换工程）。未存过 ⇒ 原样（工程声明值）。
+#[must_use]
+pub fn apply_stored_buffer_size(
+    mut config: yeban_engine::device::EngineConfig,
+) -> yeban_engine::device::EngineConfig {
+    config.block_frames = crate::settings::resolve_audio_buffer_frames(
+        crate::settings::load().audio_buffer_size,
+        config.block_frames,
+    );
+    config
+}
+
 fn refresh_audio_panel(
     ui: &MainWindow,
     production: &Rc<RefCell<ProductionLoop>>,
     state: &Rc<RefCell<AudioPanelState>>,
+    port: &Rc<UndoPort>,
 ) {
     let output_result = yeban_engine::device::enumerate_output_devices();
     let input_result = yeban_engine::device::enumerate_input_devices();
@@ -5893,6 +5917,25 @@ fn refresh_audio_panel(
     ui.set_audio_output_device_index(output_choices.selected as i32);
     ui.set_audio_input_device_labels(strings(&input_choices.labels));
     ui.set_audio_input_device_index(input_choices.selected as i32);
+    // ⭐ T-FIX-2005100：缓冲档位选择器的供数 —— 档位表固定，当前值 = 已存档位
+    // 或工程声明值（无工程时回落到默认块长）；走带栏读数同步同一份值。
+    let effective_buffer = {
+        let project_frames = port
+            .try_project()
+            .map(|project| project.audio_config.block_size.frames());
+        crate::settings::resolve_audio_buffer_frames(
+            crate::settings::load().audio_buffer_size,
+            project_frames.unwrap_or(yeban_engine::device::EngineConfig::default().block_frames),
+        )
+    };
+    ui.set_audio_buffer_size_labels(strings(&audio_buffer_size_labels()));
+    ui.set_audio_buffer_size_index(
+        crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+            .iter()
+            .position(|frames| *frames == effective_buffer)
+            .unwrap_or(1) as i32,
+    );
+    ui.set_buffer_samples(effective_buffer as i32);
     {
         let mut state_mut = state.borrow_mut();
         state_mut.output_names = output_choices.names;
@@ -6184,12 +6227,13 @@ pub fn wire_audio_settings(
         let weak = ui.as_weak();
         let production = Rc::clone(&production);
         let state = Rc::clone(&state);
+        let port = Rc::clone(&port);
         ui.on_open_audio_settings(move || {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            refresh_audio_panel(&ui, &production, &state);
+            refresh_audio_panel(&ui, &production, &state, &port);
             restart_audio_input_test(&ui, &state);
             ui.set_audio_settings_open(true);
             ui.invoke_focus_audio_settings_dialog();
@@ -6312,7 +6356,9 @@ pub fn wire_audio_settings(
             // 状态行写明原因 + 错误 toast，⛔ 不假装切换成功。
             match port.try_project() {
                 Some(project) => {
-                    let config = yeban_engine::device::EngineConfig::from_project(&project);
+                    let config = apply_stored_buffer_size(
+                        yeban_engine::device::EngineConfig::from_project(&project),
+                    );
                     // ⚠ **同一个坑的第三处**（前两处见下面 `reload` / `open_device` 旁的注释）：
                     // `match production.borrow_mut().open_device(..) { … }` 会让那个 `RefMut`
                     // **活着穿过整个 `match`** ⇒ `Ok` 分支里 `refresh_audio_status_line` 第一行
@@ -6382,17 +6428,96 @@ pub fn wire_audio_settings(
         });
     }
 
+    // ------------------------------------------------------------ 缓冲大小改选
+    // ⭐ T-FIX-2005100：面板里的缓冲档位选择。沿用输出改选同款纪律：
+    // 存设置 → 有工程时按新档位重开设备腿（失败三处回滚：设置 + 界面下标
+    // + 走带栏读数，状态行写明原因）；无工程时只存设置，下次开设备腿时生效。
+    {
+        let weak = ui.as_weak();
+        let production = Rc::clone(&production);
+        let state = Rc::clone(&state);
+        let port = Rc::clone(&port);
+        ui.on_audio_buffer_size_picked(move |index| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(frames) = crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+                .get(index as usize)
+                .copied()
+            else {
+                return; // 模型已刷新 ⇒ 这一击的下标过期，忽略（⛔ 不猜）。
+            };
+            let previous = crate::settings::load().audio_buffer_size;
+            crate::settings::save_audio_buffer_size(Some(frames));
+            // 写回失败 ⇒ 错误级常驻提示（T-FIX-299）。
+            report_pending_settings_warnings(&ui);
+            ui.set_audio_buffer_size_index(index);
+            ui.set_buffer_samples(frames as i32);
+            match port.try_project() {
+                Some(project) => {
+                    let mut config = yeban_engine::device::EngineConfig::from_project(&project);
+                    config.block_frames = frames;
+                    // 先把结局结算成一个值，再进 `match`（同输出改选：`borrow_mut`
+                    // 不能活着穿过 `match`，否则 release 构建直接 abort）。
+                    let opened = production.borrow_mut().open_device(config);
+                    let notice = state.borrow().panel_notice.clone();
+                    match opened {
+                        Ok(_) => {
+                            refresh_audio_status_line(&ui, &production, &notice);
+                            report_notice(
+                                &ui,
+                                &format!("缓冲大小已切换为 {frames} 帧（已生效并保存）。"),
+                                false,
+                            );
+                        }
+                        Err(error) => {
+                            // 失败即回滚选择（设置 + 界面下标 + 走带栏读数），
+                            // 不把"没生效的档位"留成下次启动的坏默认值。
+                            crate::settings::save_audio_buffer_size(previous);
+                            report_pending_settings_warnings(&ui);
+                            let fallback = crate::settings::resolve_audio_buffer_frames(
+                                previous,
+                                project.audio_config.block_size.frames(),
+                            );
+                            ui.set_audio_buffer_size_index(
+                                crate::settings::AUDIO_BUFFER_SIZE_OPTIONS
+                                    .iter()
+                                    .position(|value| *value == fallback)
+                                    .unwrap_or(1) as i32,
+                            );
+                            ui.set_buffer_samples(fallback as i32);
+                            let text = format!("切换缓冲大小失败：{error}；已回退到原档位");
+                            ui.set_audio_device_status(text.clone().into());
+                            ui.set_toast_message(text.into());
+                            ui.set_toast_is_error(true);
+                            ui.set_show_floating_toast(true);
+                        }
+                    }
+                }
+                None => {
+                    report_notice(
+                        &ui,
+                        &format!("缓冲大小已保存为 {frames} 帧（下次打开工程时生效）。"),
+                        false,
+                    );
+                }
+            }
+        });
+    }
+
     // ------------------------------------------------------------ 刷新 / 测试音
     {
         let weak = ui.as_weak();
         let production = Rc::clone(&production);
         let state = Rc::clone(&state);
+        let port = Rc::clone(&port);
         ui.on_audio_refresh_devices(move || {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
-            refresh_audio_panel(&ui, &production, &state);
+            refresh_audio_panel(&ui, &production, &state, &port);
             restart_audio_input_test(&ui, &state);
         });
     }
@@ -16552,8 +16677,9 @@ impl PortOpenProject {
                             // 只在换工程前设备腿活跃时重开：启动时就没声卡的机器不去反复试，
                             // 保持"控制驱动（无声但走带正常）"的既有降级形态。
                             if device_was_active {
-                                let config =
-                                    yeban_engine::device::EngineConfig::from_project(project);
+                                let config = apply_stored_buffer_size(
+                                    yeban_engine::device::EngineConfig::from_project(project),
+                                );
                                 // 同形（判据表达式里 `borrow_mut`），但两个分支都**不再借**
                                 // `production` ⇒ 当前安全。仍统一成「先结算再 match」：这个形状
                                 // 只差一行注释就会变成上面那个 abort（⛔ 不给第三次留门）。
