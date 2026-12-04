@@ -22137,6 +22137,7 @@ pub enum DropImportKind {
 }
 
 #[must_use]
+/// 按扩展名判定拖入路径的导入种类（音频 / MIDI / 工程 / 未知）。
 pub fn drop_import_kind(path: &std::path::Path) -> DropImportKind {
     let extension = path
         .extension()
