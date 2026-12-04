@@ -2939,6 +2939,10 @@
           "additionalProperties": false,
           "description": "启动异步母带渲染并立即返回 renderId。参数与 yeban_render_master 完全一致；contributions:true 的成本 = 1 次基线 + 每条未静音非 master 轨各 1 次额外渲染。",
           "properties": {
+            "adm": {
+              "description": "**仅 BW64**：ADM 元数据块对象，子键全可选 `axml` / `bxml` / `sxml` / `chna`，值为原样负载的非空字符串。给出任一块时 `format` 必须是 `bw64`（否则 `INVALID_PARAMETER_RANGE`）。四个块都缺省 ⇒ 不写任何 ADM chunk，`data.admChunks` 为空且 `data.admNote` 明说未写；给了就按 BS.2088 顺序 axml → bxml → sxml → chna 写在 bext/data 之前，`data.admChunks` 逐一列出",
+              "type": "object"
+            },
             "contributions": {
               "description": "⭐ `ADR-0020`: 逐轨贡献读数。缺省 false = 不额外渲染 (`data.contributions` 不出现, 写盘字节与加这个实参之前逐字节相同)。true = 对每条非 master 轨各渲染一次\"只静音该轨\", 在 `data.contributions[]` 报 `{trackId, name, alreadyMuted, deltaRmsDbfs, deltaPeakDbfs}` (两次**未归一化**母带逐样本差的 RMS / 峰值, dBFS; 逐样本无差异或渲染前已静音 ⇒ null), 口径见 `data.contributionsBasis`。⛔ 不改写盘字节; 成本 = 1 + 未静音轨数 次额外渲染。与 `startTick` / `endTick` 同给 ⇒ INVALID_PARAMETER_RANGE (贡献是全程口径, 与区间没有合成语义)",
               "type": "boolean"
@@ -9312,6 +9316,10 @@
         "yeban_render_master": {
           "additionalProperties": false,
           "properties": {
+            "adm": {
+              "description": "**仅 BW64**：ADM 元数据块对象，子键全可选 `axml` / `bxml` / `sxml` / `chna`，值为原样负载的非空字符串。给出任一块时 `format` 必须是 `bw64`（否则 `INVALID_PARAMETER_RANGE`）。四个块都缺省 ⇒ 不写任何 ADM chunk，`data.admChunks` 为空且 `data.admNote` 明说未写；给了就按 BS.2088 顺序 axml → bxml → sxml → chna 写在 bext/data 之前，`data.admChunks` 逐一列出",
+              "type": "object"
+            },
             "contributions": {
               "description": "⭐ `ADR-0020`: 逐轨贡献读数。缺省 false = 不额外渲染 (`data.contributions` 不出现, 写盘字节与加这个实参之前逐字节相同)。true = 对每条非 master 轨各渲染一次\"只静音该轨\", 在 `data.contributions[]` 报 `{trackId, name, alreadyMuted, deltaRmsDbfs, deltaPeakDbfs}` (两次**未归一化**母带逐样本差的 RMS / 峰值, dBFS; 逐样本无差异或渲染前已静音 ⇒ null), 口径见 `data.contributionsBasis`。⛔ 不改写盘字节; 成本 = 1 + 未静音轨数 次额外渲染。与 `startTick` / `endTick` 同给 ⇒ INVALID_PARAMETER_RANGE (贡献是全程口径, 与区间没有合成语义)",
               "type": "boolean"
