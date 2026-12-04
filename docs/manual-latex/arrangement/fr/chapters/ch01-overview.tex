@@ -1,0 +1,238 @@
+\chapter{Panorama de l'arrangement : construire d'abord les couches}
+\label{ch:overview}
+
+\classquote{积土成山，风雨兴焉；积水成渊，蛟龙生焉。}{《荀子·劝学》 / Xunzi, « Encouragement à l'étude »}{La terre s'amoncelle et forme une montagne : les vents et les pluies y prennent naissance ; l'eau s'amoncelle et forme un abîme : dragons et créatures marines y naissent. Ce qui se construit couche après couche, ce ne sont pas seulement des pistes, c'est aussi la patience de l'auditeur.}
+
+\section{Ce que l'on arrange réellement}
+\label{sec:what-is-arrangement}
+
+Une chanson peut tenir avec une guitare et une voix, comme elle peut compter quarante pistes. Dans les deux cas, l'arrangement peut être bon. La différence ne tient pas au nombre de pistes, mais à la clarté des \textbf{couches fonctionnelles}. Ce volume décompose l'\term{arrangement}{arrangement} en quatre \term{couches d'arrangement}{arrangement-layer} :
+
+\begin{enumerate}
+\item \textbf{Couche rythmique} : batterie, percussions, basse, guitare ou clavier qui porte le groove. Elle répond à la question « comment cette chanson bouge-t-elle ? ».
+\item \textbf{Couche harmonique} : nappes, arpèges, instruments d'accords. Elle répond à la question « sur quelle harmonie cette chanson repose-t-elle ? ».
+\item \textbf{Couche mélodique} : voix principale, instrument soliste, contre-chant. Elle répond à la question « quelle phrase l'auditeur doit-il retenir ? ».
+\item \textbf{Couche de timbre et d'ambiance} : nappes de synthé, échantillons, ambiances, effets. Elle répond à la question « de quelle couleur est cette chanson ? ».
+\end{enumerate}
+
+Ces quatre couches sont des \textbf{fonctions}, pas une instrumentation figée. Un piano peut tenir à la fois l'harmonie et le rythme ; une nappe de synthé peut à la fois poser l'harmonie et créer une ambiance. Le critère n'est pas « quel instrument est-ce ? », mais « pour quelle couche travaille-t-il à cet instant ? ».
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (color) at (0,4.05) {\textbf{Couche de timbre et d'ambiance} : nappes de synthé, échantillons, ambiances, effets};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (melody) at (0,2.7) {\textbf{Couche mélodique} : voix principale, soliste, contre-chant, phrases-réponses};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (harmony) at (0,1.35) {\textbf{Couche harmonique} : nappes, arpèges, instruments d'accords};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=8.2cm, align=center, minimum height=0.9cm] (rhythm) at (0,0) {\textbf{Couche rythmique} : batterie, percussions, basse, guitare/clavier rythmique};
+    \draw[->, thick, yebanblue] (rhythm.north) -- (harmony.south);
+    \draw[->, thick, yebanblue] (harmony.north) -- (melody.south);
+    \draw[->, thick, yebanblue] (melody.north) -- (color.south);
+    \node[anchor=west, align=left, text width=3.6cm] at (4.8,1.6) {De bas en haut, ce n'est pas un ordre\\d'importance, mais « d'abord le socle,\\puis la couleur ».};
+  \end{tikzpicture}
+  \caption{Les quatre couches fonctionnelles de l'arrangement. Elles se soutiennent les unes les autres ; ce n'est pas un classement du nombre de pistes.}
+  \label{fig:four-layers}
+\end{figure}
+
+\section{La fiche de rôle : trois cases avant d'écrire une seule voix}
+\label{sec:role-card}
+
+Avant de poser la première note dans le rouleau de piano, écrivez une \term{fiche de rôle}{role-card} pour cette voix. Si les trois cases ne sont pas claires, toutes les notes ajoutées ensuite se disputeront la même place.
+
+\begin{longtable}{p{0.18\textwidth}p{0.36\textwidth}p{0.38\textwidth}}
+\toprule
+Case & Question à laquelle répondre & Conséquence si elle reste floue \\
+\midrule
+\endfirsthead
+\toprule
+Case & Question à laquelle répondre & Conséquence si elle reste floue \\
+\midrule
+\endhead
+Fonction & Est-elle socle, groove, remplissage harmonique, mélodie principale, contrepoint ou ambiance ? & Deux voix remplissent la même fonction : le résultat est « épais mais confus ». \\
+Registre & Où se situent approximativement sa note la plus grave, son centre et sa note la plus aiguë ? & Tout s'entasse dans le médium ; la voix principale est enterrée dès qu'elle entre. \\
+Caractère rythmique & Nappe tenue, croches régulières, syncopes, temps vides, phrase libre ? & Toutes les voix bougent en même temps ; l'auditeur ne trouve plus de point d'appui. \\
+\bottomrule
+\end{longtable}
+
+On peut partir des repères de registre ci-dessous, puis calibrer sur une chanson de référence. Ce sont des \textbf{points de départ}, pas des interdictions :
+
+\begin{longtable}{p{0.20\textwidth}p{0.32\textwidth}p{0.40\textwidth}}
+\toprule
+Voix & Registre courant (notes MIDI) & Remarque \\
+\midrule
+\endfirsthead
+\toprule
+Voix & Registre courant (notes MIDI) & Remarque \\
+\midrule
+\endhead
+Basse & E1--G2 (28--43) & Surtout des fondamentales ; monter souvent au-dessus de C3 la rend « mélodique » et lui fait voler la vedette. \\
+Guitare rythmique & Zone de fondamentale autour de E3--B3 & Un riff monodique est souvent plus grave qu'un accord plein ; laissez un peu d'espace à la batterie toutes les quatre mesures. \\
+Clavier / nappe & C3--C5 & Évitez le registre confortable de la voix principale ; laissez le médium à la mélodie. \\
+Mélodie principale & Le registre confortable de la voix ou du soliste de référence & Ne montez pas tout d'une octave « pour l'impact » : changez d'abord la densité et l'instrumentation. \\
+Batterie & Partagée entre graves et médium & La grosse caisse tient le grave, la caisse claire la charpente du médium ; la caisse claire n'est pas le moteur du groove. \\
+\bottomrule
+\end{longtable}
+
+\begin{tipbox}
+La fiche à trois cases n'a pas besoin d'être écrite dans le projet. Le nom d'une piste ou une note dans un clip vide suffit : par exemple « basse -- socle -- E1/G2 -- surtout des croches, un temps vide toutes les quatre mesures ». L'écrire vaut mieux que d'empiler des pistes au feeling.
+\end{tipbox}
+
+\section{Arranger d'abord, mixer ensuite}
+\label{sec:arrangement-before-mixing}
+
+Arrangement et mixage résolvent deux problèmes de niveaux différents :
+
+\begin{itemize}
+\item \textbf{L'arrangement} décide « quels sons existent, dans quel registre, à quel moment, pour quelle fonction ».
+\item \textbf{Le mixage} décide « comment ces sons coexistent : niveau, bande de fréquences, espace, dynamique ».
+\end{itemize}
+
+L'ordre ne s'inverse pas. La raison est concrète : si deux voix occupent dès le départ le même registre, le même temps et la même fonction, le mixeur ne peut les séparer qu'en taillant brutalement l'EQ, en écrasant la dynamique ou en éloignant l'une des deux. Le son devient maigre et artificiel, et l'intention d'arrangement se perd. Réglez d'abord les conflits par le registre, le rythme et l'instrumentation ; le mixage aura alors la place d'ajouter, non de sauver.
+
+\begin{warnbox}
+Quand vous entendez du « boueux », posez d'abord trois questions d'arrangement : ces deux voix sont-elles dans le même registre ? Font-elles la même chose sur le même temps ? L'une d'elles pourrait-elle simplement disparaître ? Une fois ces trois pistes écartées, touchez à l'EQ et à la compression.
+\end{warnbox}
+
+\section{Voir les quatre couches dans Yeban : le projet de démonstration à six pistes}
+\label{sec:yeban-demo}
+
+Au démarrage, Yeban ouvre un projet de démonstration. Ce n'est pas une capture d'écran de tutoriel, mais un vrai \texttt{Yeban\allowbreak ProjectV1} : six pistes ordinaires et un bus principal, juste ce qu'il faut pour observer comment les quatre couches se séparent.
+
+\begin{longtable}{p{0.16\textwidth}p{0.18\textwidth}p{0.56\textwidth}}
+\toprule
+Piste & Type & Point d'observation dans ce volume \\
+\midrule
+\endfirsthead
+\toprule
+Piste & Type & Point d'observation dans ce volume \\
+\midrule
+\endhead
+Batterie & MIDI & La charpente de la couche rythmique ; la démonstration la met en solo par défaut, ce qui aide à entendre d'abord le groove. \\
+Basse & Audio & Le socle et le grave ; avec la batterie, elle décide « comment la chanson bouge ». \\
+Nappe & MIDI & Le fond tenu de la couche harmonique ; vérifiez si elle laisse le médium à la voix principale. \\
+Lead & MIDI & Le soliste de la couche mélodique ; regardez s'il chevauche la nappe dans le même registre. \\
+Cordes & MIDI & Couche de timbre et d'ambiance, mais aussi harmonie ou contrepoint ; selon l'écriture, elle épaissit ou vole la vedette. \\
+Percussions & Audio & Couleur et détail de la couche rythmique ; la démonstration les coupe par défaut, ce qui permet un A/B. \\
+Bus principal & Sortie master & Point de sommation de toutes les pistes ; ce n'est pas une couche d'arrangement, mais il décide l'impression finale. \\
+\bottomrule
+\end{longtable}
+
+Une fois le projet ouvert, faites trois choses :
+
+\begin{enumerate}
+\item Appuyez sur \textbf{Space} et écoutez l'ensemble, sans mettre immédiatement une piste en solo.
+\item Dans la zone d'arrangement, cliquez sur \textbf{Solo} piste par piste pour entendre ce que chacune porte ; puis utilisez \textbf{Mute} pour la retirer et entendre ce qui manque à l'ensemble.
+\item Ouvrez le rouleau de piano (\textbf{P / F7}) et regardez dans quels registres tombent les notes des clips de batterie, de nappe et de lead ; ouvrez la console de mixage (\textbf{X / F8}) pour voir le niveau que chacune occupe.
+\end{enumerate}
+
+Ce n'est pas « écouter une chanson », c'est démonter un produit fini en couches fonctionnelles. On ne peut construire à son tour que ce qu'on sait démonter.
+
+\screenshot{arrangement-demo-six-tracks}{Les six pistes ordinaires et le bus principal du projet de démonstration : observer la répartition des quatre couches par Solo/Mute}
+
+\section{La méthode des trois passes : d'une boucle de huit mesures à une section complète}
+\label{sec:three-pass}
+
+Ne commencez pas à la première mesure en remplissant toutes les voix d'un coup. Travaillez en trois passes ; chacune ne résout qu'un problème.
+
+\subsection*{Première passe : la charpente}
+Écrivez d'abord la couche rythmique et la fondamentale harmonique. Minimum : les places de la grosse caisse et de la caisse claire, le trajet de fondamentale de la basse, une nappe ou un clavier qui rend le changement d'accord audible. Pas d'ornement de mélodie, pas de nappe d'ambiance. Objectif : \textbf{tenir huit mesures en boucle avec trois ou quatre voix seulement.}
+
+\subsection*{Deuxième passe : le protagoniste}
+Écrivez la mélodie principale ou la voix. Faites d'abord chanter la phrase avec un seul timbre, sans empiler trois pistes en même temps. Une fois écrite, coupez un instant la nappe de la première passe pour vérifier que la mélodie tient seule ; rouvrez-la ensuite et vérifiez qu'elle ne bloque pas le registre central de la mélodie.
+
+\subsection*{Troisième passe : la couleur}
+Ajoutez seulement à la fin les cordes, les nappes de synthé, les détails de percussion, le contre-chant et les phrases-réponses. Chaque couche ajoutée doit répondre à : « quel vide comble-t-elle ? que manque-t-il si on la retire ? ». Si la réponse manque, ne l'ajoutez pas.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small, node distance=6mm]
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass1) at (-4.7,0) {\textbf{Passe 1 : charpente}\\batterie / basse / fondamentale\\objectif : tenir huit mesures};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass2) at (0,0) {\textbf{Passe 2 : protagoniste}\\mélodie / voix\\objectif : une phrase mémorable};
+    \node[draw, rounded corners, fill=yebanboxbg, text width=3.7cm, align=left] (pass3) at (4.7,0) {\textbf{Passe 3 : couleur}\\cordes / synthé / percussions\\objectif : chaque couche a un travail};
+    \draw[->, thick, yebanblue] (pass1) -- (pass2);
+    \draw[->, thick, yebanblue] (pass2) -- (pass3);
+  \end{tikzpicture}
+  \caption{La méthode des trois passes : chaque passe n'ajoute qu'une catégorie de fonction, pour éviter de tout remplir d'un coup sans pouvoir dire qui se dispute quoi.}
+  \label{fig:three-pass}
+\end{figure}
+
+\section{L'énergie ne se résume pas à « monter d'une octave »}
+\label{sec:energy}
+
+Il faut passer du \term{couplet}{verse} au \term{refrain}{chorus} avec plus d'énergie, mais « plus fort » ne veut pas dire monter tous les instruments d'une octave. Dessinez d'abord une \term{courbe d'énergie}{energy-curve}, puis ajoutez l'énergie dans cet ordre :
+
+\begin{enumerate}
+\item \textbf{Ajouter des voix} : le couplet n'a que batterie, basse et nappe ; le refrain ajoute des cordes tenues, une guitare rythmique ou une seconde voix.
+\item \textbf{Ajouter de la densité} : la batterie du couplet ne frappe qu'aux points clés ; le refrain ajoute des charleys (hi-hat) fermés en croches ou doubles croches ; la basse passe d'un son tenu à des croches directionnelles.
+\item \textbf{Ajouter de la vélocité} : le jeu ou la programmation doit respirer ; le refrain se place un cran au-dessus du couplet, de façon contrôlée, au lieu d'un niveau unique sur toute la chanson.
+\item \textbf{Ne considérer le registre qu'en dernier} : monter d'une octave éclaircit le timbre, mais écrase très vite la voix principale ; n'y recourez que si les trois leviers précédents ne suffisent pas.
+\end{enumerate}
+
+C'est l'ordre de décision que ce volume répétera dans chaque chapitre : \textbf{d'abord la fonction, puis le registre, enfin le timbre.} Le mixage traitera ensuite les bandes de fréquences et l'espace.
+\section{Erreurs courantes et corrections}
+\label{sec:overview-mistakes}
+
+\begin{longtable}{p{0.30\textwidth}p{0.62\textwidth}}
+\toprule
+Erreur courante & Correction \\
+\midrule
+\endfirsthead
+\toprule
+Erreur courante & Correction \\
+\midrule
+\endhead
+Toutes les voix s'entassent dans le médium & Écrivez le registre de chaque voix ; écartez la nappe du centre de la voix principale et ramenez la basse dans le grave. \\
+Plus de pistes égale « plus riche » & Retirez d'abord les couches sans fonction ; chacune doit pouvoir répondre « que manque-t-il si je l'enlève ? ». \\
+Une seule ligne de vélocité sur toute la chanson & Laissez de la marge dynamique au couplet et au refrain ; un écart de vélocité est plus naturel qu'un écart de hauteur. \\
+La boucle de huit mesures est copiée telle quelle jusqu'à la fin & Changez au moins un point d'instrumentation, de densité ou de registre par section ; vérifiez la courbe d'énergie avec les marqueurs de section. \\
+Masquer un conflit d'arrangement avec l'EQ ou la compression & Changez d'abord registre, rythme et nombre de voix ; le mixage ne fait qu'ajouter. \\
+La voix principale est couverte par la nappe & Déplacez la nappe sous ou au-dessus de la mélodie, hors du registre central ; réduisez le nombre de voix de nappe si nécessaire. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercice}
+\label{sec:overview-exercise}
+
+\begin{exercise}
+Ouvrez le projet de démonstration de Yeban, faites les trois choses suivantes et notez le résultat sur une feuille :
+\begin{enumerate}
+\item Passez chaque piste en Solo/Mute et écrivez une fiche de rôle à trois cases pour chacune des six pistes ordinaires (fonction, registre, caractère rythmique).
+\item Avec seulement batterie, basse et nappe, faites une boucle de huit mesures ; la basse doit rester sur les fondamentales et la nappe doit éviter le registre central de la voix principale.
+\item Sur cette boucle, écrivez une phrase de mélodie de quatre mesures ; puis faites deux comparaisons : une fois en retirant la nappe, une fois en montant la nappe d'une octave. Laquelle des deux versions de la mélodie est plus claire ? Pourquoi ?
+\end{enumerate}
+\end{exercise}
+\section{Points clés du chapitre}
+\label{sec:overview-takeaway}
+
+\begin{itemize}
+\item L'arrangement se décompose en quatre couches fonctionnelles : rythme, harmonie, mélodie, timbre et ambiance.
+\item Avant toute voix, écrivez une fiche de rôle : fonction, registre, caractère rythmique.
+\item Arranger d'abord, mixer ensuite ; ne laissez pas l'EQ et la compression sauver un conflit d'arrangement.
+\item Travaillez en trois passes : charpente, protagoniste, couleur ; chaque passe ne résout qu'un problème.
+\item L'énergie s'obtient d'abord par les voix, la densité et la vélocité ; le registre est le dernier levier.
+\end{itemize}
+
+\section{Lectures complémentaires}
+\label{sec:01-overview-further-reading}
+\begin{itemize}
+  \item \href{https://www.youtube.com/watch?v=6gHEIF0rT2w}{Cours de théorie musicale (série)} : théorie et notation depuis le début, pour relier rythme et conduite des voix.
+  \item \href{https://www.youtube.com/watch?v=Mf6ZKAV0ZU4}{De la mélodie à l'orchestration en pratique} : voir une mélodie se superposer couche par couche jusqu'à la version complète.
+  \item \href{https://en.wikipedia.org/wiki/Arrangement}{Arrangement} : la frontière entre écriture et composition.
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons} : bases gratuites de théorie musicale, d'intervalle et d'accord.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Section & Ancrage d'aide \\
+\midrule
+Ce que l'on arrange réellement & \texttt{arrangement-what-is-arrangement} \\
+La fiche de rôle & \texttt{arrangement-role-card} \\
+Arranger d'abord, mixer ensuite & \texttt{arrangement-before-mixing} \\
+Voir les quatre couches dans Yeban & \texttt{arrangement-yeban-demo} \\
+La méthode des trois passes & \texttt{arrangement-three-pass} \\
+L'énergie ne se résume pas à une octave & \texttt{arrangement-energy} \\
+Erreurs courantes et corrections & \texttt{arrangement-common-mistakes} \\
+Exercice & \texttt{arrangement-overview-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

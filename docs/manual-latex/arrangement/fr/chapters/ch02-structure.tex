@@ -1,0 +1,236 @@
+\chapter{Structure de la chanson : conduire l'attention par sections}
+\label{ch:structure}
+
+\classquote{总文理，统首尾，定与夺，合涯际。}{《文心雕龙·附会》 / Wenxin Diaolong, « Fu Hui »}{Organiser l'ensemble selon la logique, unifier le début et la fin, décider ce que l'on garde et ce que l'on écarte, joindre les frontières. La structure fait des choix à la place de la chanson : ce que chaque section garde, ce qu'elle supprime, ce qu'elle confie à la suivante.}
+
+\section{La structure n'est pas une formule, c'est une carte d'énergie}
+\label{sec:structure-map}
+
+Les auteurs de chansons demandent souvent « quelle longueur doit faire le couplet ? » ou « faut-il répéter le refrain ? ». Aucune de ces questions n'a de réponse hors de l'œuvre. La structure résout en réalité trois choses :
+
+\begin{enumerate}
+\item \textbf{Repérage} : où l'auditeur se trouve-t-il maintenant ? Mélodie, harmonie et rythme doivent envoyer un signal cohérent.
+\item \textbf{Attente} : avant la fin de cette section, qu'attend l'auditeur ? La section suivante doit le donner, ou volontairement le retarder.
+\item \textbf{Énergie} : cette section est-elle plus forte ou plus faible que la précédente ? De combien ? Par quel moyen ?
+\end{enumerate}
+
+En dessinant ces trois choses sur un graphique dont l'axe horizontal est la mesure et l'axe vertical l'énergie, on obtient la courbe d'énergie de ce volume. Ce n'est pas un dessin esthétique destiné aux autres, mais un plan de chantier pour l'arrangement : il indique où ajouter des voix, où laisser du vide, où changer de texture.
+
+\section{La fonction des cinq types de sections}
+\label{sec:section-functions}
+
+Les sections les plus courantes d'une chanson pop sont l'intro, le couplet, le \term{pré-refrain}{pre-chorus}, le refrain, le \term{pont}{bridge} et l'\term{outro}{outro}. Elles n'apparaissent pas forcément toutes, mais chacune a un travail précis.
+
+\begin{longtable}{p{0.14\textwidth}p{0.28\textwidth}p{0.20\textwidth}p{0.28\textwidth}}
+\toprule
+Section & Tâche principale & Position d'énergie & Entrée dans Yeban \\
+\midrule
+\endfirsthead
+\toprule
+Section & Tâche principale & Position d'énergie & Entrée dans Yeban \\
+\midrule
+\endhead
+Intro & Poser le timbre, le tempo et l'émotion sans épuiser les effets du refrain & Basse à moyenne & 4--8 mesures ; construire la matière avec une ou deux pistes \\
+Couplet & Raconter, informer ; harmonie et rythme relativement retenus & Basse & 8 ou 16 mesures ; mélodie dans le médium-grave, instrumentation qui laisse de l'espace \\
+Pré-refrain & Faire monter l'attente, préparer l'entrée du refrain & Moyenne, en hausse progressive & 2--8 mesures ; ajouter densité et tension harmonique, garder un crochet dans la dernière mesure \\
+Refrain & Donner la phrase la plus mémorable et l'harmonie la plus pleine & Haute & 8 ou 16 mesures ; mélodie au sommet, instrumentation la plus complète \\
+Pont & Changer d'angle, créer un contraste ; peut redescendre un moment & Basse à moyenne, puis remontée & 4--8 mesures ; changer d'accord, de rythme ou de timbre, sans en faire un second couplet \\
+Outro & Refermer ou fondre, donner un signal de fin & Moyenne à basse & 4--8 mesures ; retirer des couches, étirer, revenir au motif de l'intro \\
+\bottomrule
+\end{longtable}
+
+Une chanson courte peut se passer de pré-refrain ou de pont ; les longueurs changent aussi selon la danse, la folk ou la narration. N'ajoutez pas un pont « pour ressembler à une chanson pop ». La raison d'être d'une section est la fonction qu'elle remplit ; sans fonction, pas de section.
+
+\section{Dessiner l'énergie sous forme de courbe}
+\label{sec:energy-curve}
+
+Voici une esquisse courante de courbe d'énergie pour une chanson pop. L'axe vertical n'est pas un volume absolu, mais « à quel point cette section est plus pleine que la précédente » ; l'axe horizontal suit l'ordre des sections, sans respecter l'échelle réelle des mesures.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->, thick] (0,0) -- (11.5,0) node[right] {temps};
+    \draw[->, thick] (0,0) -- (0,4.2) node[above] {énergie};
+    \draw[very thick, yebanblue] (0.2,1.1) -- (1.2,1.1) -- (1.8,1.5) -- (3.2,1.5) -- (3.8,2.2) -- (5.2,3.3) -- (6.4,3.3) -- (7.0,1.7) -- (8.4,1.7) -- (9.0,3.4) -- (10.2,3.4) -- (10.8,2.0);
+    \node[font=\scriptsize, align=center] at (0.7,0.55) {intro};
+    \node[font=\scriptsize, align=center] at (2.5,0.55) {couplet};
+    \node[font=\scriptsize, align=center] at (4.5,0.55) {pré-refrain};
+    \node[font=\scriptsize, align=center] at (5.8,0.55) {refrain};
+    \node[font=\scriptsize, align=center] at (7.7,0.55) {couplet 2};
+    \node[font=\scriptsize, align=center] at (9.6,0.55) {refrain 2};
+    \node[font=\scriptsize, align=center] at (10.8,0.55) {outro};
+  \end{tikzpicture}
+  \caption{Esquisse de courbe d'énergie d'une chanson pop : chaque section n'a pas le même « remplissage » ; le refrain n'est pas le seul sommet, et le pont peut volontairement redescendre avant de remonter.}
+  \label{fig:energy-curve}
+\end{figure}
+
+Pour tracer la courbe, indiquez au moins quatre valeurs : le nombre de pistes utilisées dans cette section, le registre de la mélodie principale, la densité rythmique, la simplicité ou la complexité de l'harmonie. Si un seul de ces quatre paramètres bouge, le changement d'énergie est souvent trop faible ; si les quatre bougent ensemble, on perd vite le contrôle. Le budget d'instrumentation de la section suivante sert précisément à régler ce « combien de paramètres bougent ».
+
+Un seuil de vérification opérationnel : dans l'écriture courante pop/rock, viser un écart RMS d'environ 1,5 dB ou plus entre refrain et couplet donne un premier contrôle grossier de « l'énergie réellement étagée » ; ce n'est pas une loi valable pour tous les styles, et l'oreille plus une chanson de référence restent les juges finaux. Si l'écart n'y est pas, ajoutez d'abord des voix ou de la densité, sans pousser uniquement le fader master.
+
+\section{Le budget d'instrumentation : ce que l'on ajoute ou retire par section}
+\label{sec:instrumentation-budget}
+
+Le \term{budget d'instrumentation}{instrumentation-budget} est un tableau d'instrumentation rempli par section, pas un tableau de dépenses. Il transforme « que faut-il ajouter ici ? » en choix vérifiable.
+
+\begin{longtable}{p{0.16\textwidth}p{0.10\textwidth}p{0.10\textwidth}p{0.12\textwidth}p{0.12\textwidth}p{0.10\textwidth}p{0.12\textwidth}}
+\toprule
+Section & Batterie & Basse & Harmonie/nappe & Mélodie & Cordes & Percussions \\
+\midrule
+\endfirsthead
+\toprule
+Section & Batterie & Basse & Harmonie/nappe & Mélodie & Cordes & Percussions \\
+\midrule
+\endhead
+Intro & légère & optionnelle & 1 couche & motif & optionnelles & ponctuation \\
+Couplet & base & base & 1 couche & voix/soliste & peu & peu \\
+Pré-refrain & densifiée & densifiée & tension ajoutée & montée & ajout de tenues & ajout de fills \\
+Refrain & complète & complète & 2--3 couches & sommet & complètes & complètes \\
+Pont & autre groove & autre trajet & autre accord & autre rôle & retrait possible & retrait possible \\
+Outro & retrait & retrait & étirement & refermeture & étirement & refermeture \\
+\bottomrule
+\end{longtable}
+
+Deux règles pour remplir le tableau :
+
+\begin{itemize}
+\item \textbf{Deux paramètres au moins doivent changer entre sections voisines.} Passer du couplet au refrain en poussant seulement la batterie donne l'impression d'être encore dans la même section ; ajouter une corde tenue et faire passer la basse du tenu aux croches change en même temps densité et texture.
+\item \textbf{La soustraction passe avant l'addition.} Un pont n'est pas « une nouvelle série d'instruments ajoutée », mais d'abord la moitié du refrain retirée pour rendre de l'espace à l'oreille ; on rajoute ensuite dans la seconde moitié du pont.
+\end{itemize}
+
+\begin{tipbox}
+Le tableau de budget peut rester sur papier. Ce qu'il faut vraiment vérifier, c'est la cohérence entre Mute/Solo dans le projet et le tableau : si le tableau dit « cordes au refrain » alors que les cordes sonnent du début à la fin, le tableau ne sert à rien.
+\end{tipbox}
+
+\section{Décider : écrire d'abord une boucle ou d'abord la structure ?}
+\label{sec:structure-decision}
+
+Un arrangement peut partir du groove ou partir des sections. Le premier obtient d'abord « quelle chanson est-ce ? », le second « quand l'auditeur doit-il s'exciter ». Les deux peuvent aboutir, mais les points de reprise diffèrent.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approche} & \textbf{Avantage} & \textbf{Coût / limite} & \textbf{Préférence du métier et raison} & \textbf{Entrée dans Yeban} \\
+\midrule
+Commencer par une boucle & On obtient très vite un groove et une identité ; adapté à l'électro, au hip-hop et à la danse. & On empile facilement des boucles ; les sections manquent de direction et le refrain peut se réduire à « plus fort ». & Courant en production électro et hip-hop ; s'appuie sur le flux loop-first habituel des musiques rythmiques. & Construire d'abord boucle et scène dans la vue d'arrangement, puis vérifier les reliefs avec les marqueurs de section. \\
+Commencer par la structure & On dessine d'abord la courbe d'attention ; les sections ont une direction ; adapté à la pop, au cinéma et aux chansons narratives. & Le début sonne souvent sec ; il faut supporter une esquisse sans hook. & Courant en pop et en production audiovisuelle ; s'appuie sur un flux structure-first. & Poser d'abord les marqueurs de section et des scènes vides, puis remplir boucles et instrumentation section par section. \\
+Écriture hybride & On écrit un hook, puis on le place dans la structure et on l'itère ; identité et direction ensemble. & Nombreuses réécritures ; il faut empêcher le hook de kidnapper toute la chanson. & Courant chez les producteurs professionnels : itération de structure à partir d'un hook ; s'appuie sur le flux de démo des chansons modernes. & Écrire d'abord un hook de 8 mesures, le copier aux positions de section, puis changer densité et harmonie par section. \\
+\bottomrule
+\end{tabular}
+\caption{Commencer par une boucle ou par la structure}
+\label{tab:arr-loop-structure}
+\end{table}
+
+\noindent\textbf{Conclusion du choix :} si vous partez d'une boucle, imposez-vous de tracer la courbe des sections ; si vous partez de la structure, placez tôt un vrai hook. Ne masquez pas un problème de structure par « on verra plus tard ».
+
+\section{Les quatre procédés de liaison entre sections}
+\label{sec:transitions}
+
+On ne « coupe » pas simplement d'une section à l'autre. La \term{transition}{transition} dispose de quatre procédés courants, chacun avec ses conditions d'emploi :
+
+\begin{longtable}{p{0.18\textwidth}p{0.32\textwidth}p{0.40\textwidth}}
+\toprule
+Procédé & Comment faire & Quand l'utiliser, quel risque \\
+\midrule
+\endfirsthead
+\toprule
+Procédé & Comment faire & Quand l'utiliser, quel risque \\
+\midrule
+\endhead
+Coupe franche & Changer de section directement sur un temps fort ou une barre de mesure, sans fill & Chansons à fort contraste de sections et rythme clair ; le risque est la brutalité, la section précédente doit avoir une fin nette \\
+Fill & Utiliser une mesure de batterie, de basse ou de guitare pour porter l'oreille vers la section suivante & Couplet vers refrain, fin de pré-refrain ; à chaque section, cela fatigue, réservez-le aux transitions clés \\
+Transition harmonique & Relier deux sections par une note commune, un accord de dominante ou une modulation & Sections à fort changement de tonalité ou d'harmonie ; le risque est la surcharge, l'auditeur n'entend plus que « ça tourne » \\
+Respiration / pont rythmique & Arrêter un demi-temps avant la transition, retirer la grosse caisse ou faire taire tout le groupe & Quand il faut souligner la section suivante ; le risque est qu'un silence trop long ressemble à une piste coupée \\
+\bottomrule
+\end{longtable}
+
+Le pré-refrain mérite un dessin à part : il n'a pas besoin d'être aussi plein qu'un refrain, il doit donner le sentiment que « ça arrive ». On densifie souvent l'harmonie sur les deux dernières mesures, on monte la mélodie, on ajoute un fill ascendant ; on laisse le dernier temps vide, puis tout retombe sur le premier temps du refrain.
+
+\section{Réaliser la structure dans Yeban}
+\label{sec:structure-yeban}
+
+Pour inscrire la structure dans un projet Yeban, procédez dans cet ordre :
+
+\begin{enumerate}
+\item \textbf{Placer d'abord les mesures sur papier.} Utilisez des blocs de 4 ou 8 mesures et notez le début et la fin de chaque section ; ne commencez pas par écrire des notes.
+\item \textbf{Aligner les clips dans la zone d'arrangement.} Au-dessus de la zone d'arrangement se trouvent une règle numérotée par mesures et des \term{marqueurs de section}{section-marker} ; faites tomber le premier clip de chaque section sur la mesure cible, et les copies suivantes ne déborderont pas.
+\item \textbf{Faire la soustraction avec Mute.} Posez d'abord toutes les couches selon le budget d'instrumentation, puis coupez section par section les couches qui ne devraient pas sonner, pour entendre si l'ensemble « redescend » vraiment ; ne supprimez pas les pistes directement, sinon la comparaison devient impossible.
+\item \textbf{Vérifier le protagoniste avec Solo.} Dans le refrain, écoutez surtout la mélodie principale et la voix ; si la mélodie seule ne tient pas, retravaillez-la au lieu d'ajouter des cordes pour la couvrir.
+\item \textbf{Regarder le panneau Vue d'ensemble.} Le panneau Vue d'ensemble de Yeban montre d'un coup d'œil la distribution de l'énergie et de la structure sur toute la chanson ; comparez-le à la courbe tracée sur papier, les erreurs de longueur ou de densité deviennent évidentes.
+\item \textbf{Changer l'instrumentation lors des copies.} Copier une section (\texttt{Ctrl+C} / \texttt{Ctrl+V}) ne règle que la position des notes, pas la question « cette section doit-elle être identique ? » ; après la copie, changez au moins un point d'instrumentation, de densité ou de registre.
+\end{enumerate}
+
+\screenshot{arrangement-song-structure-overview}{Règle des mesures et marqueurs de section dans la zone d'arrangement, comparés au panneau Vue d'ensemble : voir le début, la fin et la distribution d'énergie de chaque section}
+
+\section{Erreurs courantes et corrections}
+\label{sec:structure-mistakes}
+
+\begin{longtable}{p{0.32\textwidth}p{0.60\textwidth}}
+\toprule
+Erreur courante & Correction \\
+\midrule
+\endfirsthead
+\toprule
+Erreur courante & Correction \\
+\midrule
+\endhead
+Chaque section est également pleine & Faites les écarts entre sections voisines avec le budget d'instrumentation ; bougez au moins deux paramètres : nombre de voix, densité, registre ou tension harmonique. \\
+Le refrain ne repose que sur la poussée du volume global & Ajoutez d'abord des voix, de la densité et de la vélocité ; le fader master ne fait que l'unification finale, il ne porte pas le contraste de structure. \\
+Le pont devient un second couplet & Changez d'accord, de groove ou de timbre ; la fonction du pont est le contraste, pas la répétition. \\
+Le pré-refrain est trop long, comme une seconde section de couplet & Réduisez-le à 2--4 mesures et gardez un crochet dans la dernière mesure ; sa tâche est de faire monter l'attente, pas de raconter une nouvelle histoire. \\
+L'intro épuise toute l'instrumentation du refrain & L'intro ne fait que poser le timbre et le motif ; gardez l'harmonie la plus pleine pour le refrain. \\
+Toutes les transitions reposent sur un riser ou un effet & Utilisez d'abord la coupe franche, le fill, la transition harmonique ou la respiration ; les effets complètent, ils ne remplacent pas la structure. \\
+La boucle de huit mesures est copiée sur toute la chanson & Changez au moins un point par section ; vérifiez avec le panneau Vue d'ensemble que la courbe d'énergie n'est pas une ligne droite. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercice}
+\label{sec:structure-exercise}
+
+\begin{exercise}
+Choisissez une chanson pop de 3--5 minutes que vous connaissez bien et qui contient un pont clair, puis faites les trois choses suivantes :
+\begin{enumerate}
+\item Comptez ses sections et leurs mesures, tracez une courbe d'énergie ; indiquez pour chaque section le registre de la mélodie principale, la densité de la batterie et le nombre de couches harmoniques, puis marquez séparément la position d'énergie du pont ainsi que ses deux jointures : l'entrée depuis la section précédente et la sortie vers le refrain.
+\item Construisez dans Yeban une charpente de 40 mesures : intro 4, couplet 8, refrain 8, couplet 8, pont 8, refrain 4 ; ne posez que batterie, basse, nappe et mélodie principale, sans écrire les détails.
+\item Faites un A/B entre couplet et refrain avec le budget d'instrumentation : coupez d'abord toutes les couches « réservées au refrain », puis rajoutez-les une par une ; notez quelle couche rend le contraste le plus net et laquelle pourrait en fait disparaître.
+\end{enumerate}
+\end{exercise}
+
+\section{Points clés du chapitre}
+\label{sec:structure-takeaways}
+
+\begin{itemize}
+\item La structure est une carte d'énergie : repérage, attente, énergie.
+\item Chaque section a une fonction ; n'en ajoutez pas une qui n'en a pas.
+\item Utilisez la courbe d'énergie et le budget d'instrumentation pour gérer « qu'ajouter et que retirer ici ».
+\item Deux paramètres au moins doivent changer entre sections voisines ; la soustraction passe avant l'addition.
+\item Les transitions se font d'abord par un procédé, pas par un empilement d'effets ; après avoir copié un clip, changez l'instrumentation.
+\end{itemize}
+
+\section{Lectures complémentaires}
+\label{sec:02-structure-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Musical_form}{Forme musicale} : comprendre les types, l'alternance et la longueur des sections.
+  \item \href{https://en.wikipedia.org/wiki/Songwriting}{Écriture de chansons} : voir comment la structure sert le récit.
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons} : bases de théorie musicale, d'intervalle et d'accord.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Section & Ancrage d'aide \\
+\midrule
+La structure est une carte d'énergie & \texttt{arrangement-structure-map} \\
+La fonction des cinq types de sections & \texttt{arrangement-section-functions} \\
+Dessiner l'énergie sous forme de courbe & \texttt{arrangement-energy-curve} \\
+Le budget d'instrumentation & \texttt{arrangement-instrumentation-budget} \\
+Les quatre procédés de liaison & \texttt{arrangement-transitions} \\
+Réaliser la structure dans Yeban & \texttt{arrangement-structure-yeban} \\
+Erreurs courantes et corrections & \texttt{arrangement-structure-mistakes} \\
+Exercice & \texttt{arrangement-structure-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
