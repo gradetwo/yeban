@@ -247,6 +247,7 @@ fn dirty_new_project_offers_save_discard_cancel_and_failed_save_stays_visible() 
             Rc::clone(&undo_after),
             Rc::clone(&engine_after),
             Rc::clone(&view_cell_after),
+            Rc::new(yeban_app::file_picker::NoPicker),
         );
         host::wire_edit_surfaces(ui, &undo_after);
         host::set_module_project_dir(&module_paths_after, path.parent());
@@ -301,6 +302,7 @@ fn dirty_new_project_offers_save_discard_cancel_and_failed_save_stays_visible() 
         Rc::clone(&undo),
         Rc::clone(&engine_handle),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     let picker = ScriptedPicker::answering_save(&target);
     host::wire_new_project(&window, picker, Rc::clone(&runtime), Some(&undo));

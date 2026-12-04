@@ -2253,6 +2253,14 @@ impl ElementRegistry {
             "新建音频轨并放到播放头",
             false,
         );
+        // ⭐ T-FIX-2005214：分轨导出成功后回执行上的“打开输出目录”按钮。
+        registry.add(
+            "module-receipt-open-folder",
+            ElementKind::Button,
+            "app.slint",
+            "打开最近一次分轨导出的输出目录",
+            false,
+        );
         // 引擎错误横幅上的「去音源管理」：只在横幅出现时存在（默认帧不存在）。
         registry.add(
             "engine-error-open-sound-library",

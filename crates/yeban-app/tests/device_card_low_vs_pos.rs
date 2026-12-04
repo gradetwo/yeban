@@ -224,6 +224,7 @@ fn live_with_three_cards() -> (
         Rc::clone(&port),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     live.refresh_tree(None).expect("控件树");
     (live, port, track_id, synth_id, eq_id, reverb_id)

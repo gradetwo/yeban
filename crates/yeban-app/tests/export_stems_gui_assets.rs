@@ -302,6 +302,7 @@ fn gui_export_stems_passes_the_session_asset_pool_to_the_backend() {
         Rc::clone(&undo),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
 
     clear_stems_dir();

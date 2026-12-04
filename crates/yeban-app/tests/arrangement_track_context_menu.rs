@@ -83,6 +83,7 @@ fn assemble() -> (yeban_app::ui::MainWindow, Rc<UndoPort>, LiveControlPlane) {
             yeban_app::engine_host::EngineHost::new(),
         )),
         Rc::new(std::cell::RefCell::new(view)),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     let window = slint::ComponentHandle::clone_strong(ui.ui());
     let plane = ui.into_control_plane(Permission::Interactive);

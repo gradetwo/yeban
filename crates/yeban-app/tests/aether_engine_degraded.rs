@@ -79,7 +79,13 @@ fn edits_keep_working_when_the_engine_is_unavailable() {
     .expect("Tier-1 活窗口");
     let ui = live.ui();
     host::wire_mixer_edit(ui, &undo);
-    host::wire_aether_actions(ui, Rc::clone(&undo), Rc::clone(&engine), view_cell);
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(&undo),
+        Rc::clone(&engine),
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 
     // ① 混音编辑仍然落工程（Op::SetTrackMute）。
     let mutes_before: Vec<bool> = undo

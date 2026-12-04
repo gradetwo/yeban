@@ -184,6 +184,7 @@ fn new_blank_project_save_keeps_the_app_alive_and_swaps_to_the_empty_project() {
             Rc::clone(&undo_after),
             Rc::clone(&engine_after),
             Rc::clone(&view_cell_after),
+            Rc::new(yeban_app::file_picker::NoPicker),
         );
         host::wire_edit_surfaces(ui, &undo_after);
         host::set_module_project_dir(&module_paths_after, path.parent());

@@ -104,6 +104,7 @@ fn live_with_reverb() -> (LivePort<MainWindow>, Rc<UndoPort>, EntityId, EntityId
         Rc::clone(&port),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     live.refresh_tree(None).expect("控件树");
     (live, port, track_id, device_id)

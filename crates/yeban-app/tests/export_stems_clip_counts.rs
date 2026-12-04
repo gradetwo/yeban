@@ -739,6 +739,7 @@ fn run_gui_export(project: &YebanProjectV1, hash: &AssetHash, bytes: &[u8], with
         Rc::clone(&undo),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
 
     clear_stems_dir();

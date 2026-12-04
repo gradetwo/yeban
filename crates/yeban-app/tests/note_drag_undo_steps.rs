@@ -102,7 +102,13 @@ fn assemble(
     let production = ProductionLoop::without_engine();
     let engine = production.engine_handle();
     let view_cell = Rc::new(RefCell::new(view));
-    wire_aether_actions(&window, Rc::clone(&undo), engine, view_cell);
+    wire_aether_actions(
+        &window,
+        Rc::clone(&undo),
+        engine,
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
     // `ProductionLoop` 掉出作用域会带走它的引擎句柄克隆 —— 但 `engine_handle` 的
     // Rc 仍被 `wire_aether_actions` 的回调持有；为避免歧义，这里显式忘记它。
     std::mem::forget(production);

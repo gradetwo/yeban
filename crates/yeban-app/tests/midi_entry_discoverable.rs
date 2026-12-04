@@ -80,7 +80,13 @@ fn empty_project_rig() -> (
     let ui = live.ui();
     // 钉语言前提：逐字核对中文文案。
     host::apply_language(ui, Language::ZhCn);
-    host::wire_aether_actions(ui, Rc::clone(&undo), Rc::clone(&engine), view_cell);
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(&undo),
+        Rc::clone(&engine),
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
     (slint::ComponentHandle::clone_strong(ui), undo, live, engine)
 }
 

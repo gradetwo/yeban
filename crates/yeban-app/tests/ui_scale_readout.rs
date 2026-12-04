@@ -46,7 +46,13 @@ fn transport_scale_readout_is_projection_owned_and_cycle_is_model_driven() {
     .expect("Tier-1 活窗口");
     let ui = live.ui();
     host::wire_undo(ui, &undo);
-    host::wire_aether_actions(ui, Rc::clone(&undo), engine, view_cell);
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(&undo),
+        engine,
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 
     // 1) 打开非 C 调工程：首帧就是投影标签，不是默认 C Minor。
     assert_eq!(ui.get_scale_text().as_str(), "D 小调");

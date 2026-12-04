@@ -88,7 +88,13 @@ fn wire_full_production_surface(
     );
     host::wire_section_seek(ui, Rc::clone(engine), Rc::clone(view_cell));
     host::wire_sidebar_contents(ui, Rc::clone(view_cell));
-    host::wire_aether_actions(ui, Rc::clone(undo), Rc::clone(engine), Rc::clone(view_cell));
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(undo),
+        Rc::clone(engine),
+        Rc::clone(view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 }
 
 fn ui_track_pos(ui: &yeban_app::ui::MainWindow, track_id: yeban_model::EntityId) -> usize {
@@ -486,6 +492,7 @@ fn simulated_ui_places_audio_clip_and_toggles_automation() {
         std::rc::Rc::clone(&undo),
         std::rc::Rc::clone(&engine),
         std::rc::Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
 
     // 1. 切换自动化泳道显示命令 (`toggle-automation`) 应真实切换 UI 状态。

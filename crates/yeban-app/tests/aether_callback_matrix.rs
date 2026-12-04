@@ -145,6 +145,7 @@ fn all_registered_aether_callbacks_reach_real_handlers_in_a_live_window() {
         Rc::clone(&undo),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
 
     let source = include_str!("../src/host.rs");

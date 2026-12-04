@@ -1052,6 +1052,9 @@ export component MainWindow inherits Window {
     // （26 字符 ULID 原文）——界面只透传，⛔ 不自己从素材池里挑“最后一条”。
     in-out property <bool> module-audio-placement-available: false;
     in-out property <string> module-audio-placement-clip: "";
+    // ⭐ T-FIX-2005214：分轨导出成功后回执行上的“打开输出目录”按钮是否可见。
+    // 宿主在导出起跑时点亮、终局按成功／取消／失败收掉或留住；收起按钮一并清掉。
+    in-out property <bool> module-receipt-open-folder-visible: false;
     // ⭐ T-FIX-428：打开工程的**加载行**（后台读盘 / 解码 / 核对时亮起；读数只由
     // 宿主写，⛔ 不进回执通道 —— 回执仍是 `module-status` 那一条）。
     in-out property <bool> open-project-loading: false;
@@ -1560,6 +1563,8 @@ export component MainWindow inherits Window {
     // T-FIX-1138：范围选择（"full"/"cycle"/"selection"）与打开输出目录。
     callback select-export-range(string);
     callback open-export-output-directory();
+    // T-FIX-2005214：打开最近一次分轨导出的输出目录（回执行按钮）。
+    callback open-module-output-directory();
     callback help-manual-close();
     callback help-manual-select(int);
     callback help-shortcuts-close();
@@ -3364,7 +3369,7 @@ export component MainWindow inherits Window {
                 Text {
                     x: 10px;
                     y: 0px;
-                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px);
+                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px);
                     height: parent.height;
                     text: root.receipt-line;
                     color: root.receipt-is-error ? Tokens.record-red : Tokens.ink-2;
@@ -3589,6 +3594,29 @@ export component MainWindow inherits Window {
                         width: parent.width;
                         height: parent.height;
                         clicked => { root.module-audio-place-new-track(); }
+
+                    }
+                }
+
+                // ⭐ T-FIX-2005214：分轨导出成功后打开输出目录（只在宿主点亮时出现）。
+                if root.module-receipt-open-folder-visible : Text {
+                    x: parent.width - 108px;
+                    y: 0px;
+                    width: 68px;
+                    height: parent.height;
+                    text: @tr("打开输出目录");
+                    color: Tokens.skin-text-strong;
+                    font-family: Tokens.font-ui;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                    vertical-alignment: TextVerticalAlignment.center;
+                    accessible-role: button;
+                    accessible-id: "module-receipt-open-folder";
+                    accessible-label: @tr("打开输出目录");
+                    accessible-action-default => { root.open-module-output-directory(); }
+
+                    TouchArea {
+                        clicked => { root.open-module-output-directory(); }
                     }
                 }
 
@@ -3614,6 +3642,7 @@ export component MainWindow inherits Window {
                         root.module-midi-in-status = "";
                         root.module-audio-placement-available = false;
                         root.module-audio-placement-clip = "";
+                        root.module-receipt-open-folder-visible = false;
                     }
 
                     TouchArea {
@@ -3624,6 +3653,7 @@ export component MainWindow inherits Window {
                             root.module-midi-in-status = "";
                             root.module-audio-placement-available = false;
                             root.module-audio-placement-clip = "";
+                            root.module-receipt-open-folder-visible = false;
                         }
                     }
                 }

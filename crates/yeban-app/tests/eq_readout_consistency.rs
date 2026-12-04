@@ -104,6 +104,7 @@ fn eq_low_readout_is_same_after_insert_and_reinsert() {
         Rc::clone(&port),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     live.refresh_tree(None).expect("控件树");
     let ui = live.ui();

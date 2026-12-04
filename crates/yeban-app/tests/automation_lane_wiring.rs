@@ -81,6 +81,7 @@ fn automation_lanes_exist_in_the_live_arrangement_and_follow_both_toggles() {
         Rc::clone(&port),
         Rc::new(RefCell::new(EngineHost::new())),
         Rc::new(RefCell::new(view.clone())),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     let mut plane = ui.into_control_plane(Permission::ReadOnly);
 

@@ -24230,6 +24230,21 @@ fn humanize_module_receipt(receipt: &str) -> String {
     } else {
         String::new()
     };
+    // ⭐ T-FIX-2005214：分轨成功回执带 `skipped_master>0` 时，人话行也要点名
+    // “主总线已排除”—— 结构化字段只给判据与日志读，用户读的是这一句。
+    // 失败臂不缀（失败的原因在 `message` 里）；无该字段时逐字不变。
+    let master_clause = if ok && action == "export-stems" {
+        let skipped_master = field("skipped_master")
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(0);
+        if skipped_master == 0 {
+            String::new()
+        } else {
+            "（主总线已排除）".to_owned()
+        }
+    } else {
+        String::new()
+    };
     let verdict = if ok { "完成" } else { "没做成" };
     if action_zh.is_empty() {
         // ⭐ T-FIX-167：不认识的 action 也不能把失败原因吞掉 —— 成功维持现状，
@@ -24244,11 +24259,11 @@ fn humanize_module_receipt(receipt: &str) -> String {
     }
     if message.is_empty() {
         format!(
-            "{action_zh} {verdict}{durability_clause}{sample_clause}{include_clause}{next_clause}"
+            "{action_zh} {verdict}{master_clause}{durability_clause}{sample_clause}{include_clause}{next_clause}"
         )
     } else {
         format!(
-            "{action_zh} {verdict}{durability_clause}{sample_clause}{include_clause} · {message}{next_clause}"
+            "{action_zh} {verdict}{master_clause}{durability_clause}{sample_clause}{include_clause} · {message}{next_clause}"
         )
     }
 }
@@ -24518,6 +24533,16 @@ fn stems_export_receipt_fields(
             yeban_mcp::domain::stems::STEM_INDEX_RULE
         ),
     ];
+    // ⭐ T-FIX-2005214：点名跳过的主总线条数（回执的 Master 说明；0 时不写，
+    // 干净臂逐字不变 —— 与 `cc_channel_conflicts` 同款条件字段）。
+    let skipped_master = report
+        .skipped
+        .iter()
+        .filter(|skipped| skipped.reason == crate::export_stems::MASTER_BUS_SKIP_REASON)
+        .count();
+    if skipped_master > 0 {
+        fields.push(format!("skipped_master={skipped_master}"));
+    }
     if let Some(gaps) = yeban_mcp::domain::stems::stem_index_gaps(
         report.stems.iter().map(|stem| stem.file_name.as_str()),
     ) {
@@ -46820,6 +46845,60 @@ mod tests {
         );
     }
 
+    /// T-FIX-2005214：分轨成功回执点名跳过的主总线 —— `skipped_master=1`；
+    /// 无跳过时不写该字段（干净臂逐字仍是 10 条）。
+    #[test]
+    fn stems_export_receipt_fields_names_the_skipped_master_bus() {
+        let report = crate::export_stems::ExportStemsReport {
+            dir: std::path::PathBuf::from("/tmp/stems-out"),
+            stems: Vec::new(),
+            skipped: vec![crate::export_stems::SkippedLine {
+                track_id: "01J8ZR00000000000000000001".to_owned(),
+                track: "Master".to_owned(),
+                reason: crate::export_stems::MASTER_BUS_SKIP_REASON,
+            }],
+            bytes_total: 0,
+            renders: 1,
+            basis_frames: 48_000,
+            sample_rate: 48_000,
+            audio_clips_rendered: 0,
+            audio_clips_skipped: 0,
+            manifest_path: std::path::PathBuf::from("/tmp/stems-out/stems-manifest.json"),
+            durability_warnings: Vec::new(),
+            cancelled: false,
+            missing_tracks: Vec::new(),
+        };
+        let fields =
+            super::stems_export_receipt_fields(&report, std::path::Path::new("/tmp/stems-out"));
+        assert!(
+            fields.contains(&"dir=/tmp/stems-out".to_owned()),
+            "成功回执必须含目录: {fields:?}"
+        );
+        assert!(
+            fields.contains(&"skipped_master=1".to_owned()),
+            "成功回执必须点名跳过的主总线: {fields:?}"
+        );
+        assert_eq!(fields.len(), 11, "只多主总线这一条: {fields:?}");
+    }
+
+    /// T-FIX-2005214：分轨成功回执带 `skipped_master>0` 时人话行缀
+    /// “（主总线已排除）”；无该字段时逐字不变（既有钉死用例）。
+    #[test]
+    fn humanize_module_receipt_names_the_excluded_master_bus() {
+        assert_eq!(
+            super::humanize_module_receipt(
+                "module:action=export-stems:outcome=ok:dir=/tmp/stems-out:stems=2:skipped=1:skipped_master=1"
+            ),
+            "导出分轨 完成（主总线已排除）",
+            "人话行必须点名主总线已排除"
+        );
+        assert_eq!(
+            super::humanize_module_receipt("module:action=export-stems:outcome=ok"),
+            "导出分轨 完成",
+            "无主总线字段时逐字不变"
+        );
+    }
+
     /// T-FIX-2003176：取消三句文案九语闭集齐全（每种语言都有非空且互不相同的
     /// 中文/英文/日文等原文；空串意味着某语言漏写）。
     #[test]
@@ -52967,11 +53046,12 @@ pub fn rewire_aether_actions_after_project_switch(
     port: Rc<UndoPort>,
     engine: Rc<RefCell<EngineHost>>,
     view: Rc<RefCell<ViewState>>,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
 ) {
     // 混音台写入面（MUTE/SOLO/推子）闭包着 `UndoPort`，也必须换成换工程后的新端口；
     // 否则 aether 层的 `on_track_toggle_mute` 会转发给旧端口上的 `on_mixer_mute_toggle`。
     wire_mixer_edit(ui, &port);
-    wire_aether_actions(ui, port, engine, view);
+    wire_aether_actions(ui, port, engine, view, picker);
 }
 
 /// 生产与无头共用的 **Aether 上下文动作层**：把 25 个需要 `UndoPort` /
@@ -52994,8 +53074,49 @@ pub fn wire_aether_actions(
     port: Rc<UndoPort>,
     engine: Rc<RefCell<EngineHost>>,
     view: Rc<RefCell<ViewState>>,
+    picker: Rc<dyn crate::file_picker::FilePicker>,
 ) {
     let weak = ui.as_weak();
+    // ⭐ T-FIX-2005214：`picker` 只在 `in-process-mcp` 的 export-stems 臂里用；
+    // `--no-default-features` 下该臂不存在 ⇒ 参数未用，`-D warnings` 会拦 ⇒ 先领走。
+    #[cfg(not(feature = "in-process-mcp"))]
+    let _ = &picker;
+
+    // ⭐ T-FIX-2005214：最近一次分轨导出的输出目录（回执行“打开文件夹”按钮的落点）。
+    // 导出起跑时（UI 线程，起 worker 之前）同步写下 ⇒ 按钮回调读到的永远是
+    // 本次导出的目录；换工程重装时随接线一起重置（与 WAV 的 `last_output` 同款）。
+    let last_stems_output_dir: Rc<RefCell<Option<std::path::PathBuf>>> =
+        Rc::new(RefCell::new(None));
+    ui.on_open_module_output_directory({
+        let weak = weak.clone();
+        let last = Rc::clone(&last_stems_output_dir);
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Some(dir) = last.borrow().clone() else {
+                // 按钮只在有目录时可见，这条是兜底（判据直接调回调时可达）：
+                // 中性说明，不报错 —— 没有可开的目录不是一次失败。
+                ui.set_toast_message("尚无分轨导出结果；先完成一次导出再打开目录".into());
+                ui.set_toast_is_error(false);
+                ui.set_show_floating_toast(true);
+                return;
+            };
+            if let Err(error) = open_output_directory(&dir) {
+                // ⛔ 不走 `report_notice`：它会重写 `module-status`，把导出回执
+                // 顶掉；只写浮动提示条，回执原文不动。
+                ui.set_toast_message(
+                    format!(
+                        "打开输出目录失败：{error}；请在文件管理器手动打开 {}",
+                        dir.display()
+                    )
+                    .into(),
+                );
+                ui.set_toast_is_error(true);
+                ui.set_show_floating_toast(true);
+            }
+        }
+    });
 
     if let Some(project) = port.try_project() {
         sync_punch_view(ui, project.transport);
@@ -53411,6 +53532,11 @@ pub fn wire_aether_actions(
         // `project_dir`，点击时现读 ⇒ 换工程之后不陈旧。
         #[cfg(feature = "in-process-mcp")]
         let engine = Rc::clone(&engine);
+        // ⭐ T-FIX-2005214：目录选择器与最近一次分轨输出目录（与 `engine` 同款 cfg 门）。
+        #[cfg(feature = "in-process-mcp")]
+        let picker = Rc::clone(&picker);
+        #[cfg(feature = "in-process-mcp")]
+        let last_stems_output_dir = Rc::clone(&last_stems_output_dir);
         move |cmd| {
             if let Some(ui) = w.upgrade() {
                 #[cfg(feature = "in-process-mcp")]
@@ -53508,14 +53634,30 @@ pub fn wire_aether_actions(
                     // ⚠ 本回调（`wire_aether_actions`）没有 `ModulePaths` 捕获 ⇒ 目录按
                     // 「用户可预期且不会被系统清理」的固定位置推导（`stems_output_dir`），
                     // 不再落在 `%TEMP%`（Windows 磁盘清理会连整份分轨一起删掉）。
-                    // （GUI 目录选择器属后续切片，见 ADR-0076 B5。）
+                    // T-FIX-2005214：GUI 入口先选目标目录（无对话框装配沿用固定目录）。
                     #[cfg(feature = "in-process-mcp")]
                     "export-stems" => {
                         // ⭐ T-FIX-2005080：成功终局的 `module_trace` 要墙钟读数 ——
                         // 入口现取（与 export-wav 臂同款），经工作线程带进回 UI 闭包。
                         let started = std::time::Instant::now();
-                        let out_dir = stems_output_dir();
                         let lang = current_language();
+                        // ⭐ T-FIX-2005214：导出前先选目标文件夹（标题点名主总线已排除）。
+                        // - 用户取消 ⇒ 静默返回（取消不是错误，⛔ 不写盘、不报失败）；
+                        // - 无对话框的装配（`can_prompt()==false`，无头 / MCP 面）⇒ 沿用
+                        //   固定回退目录（既有无头判据与行为逐字不变）。
+                        // 起始目录给旧固定目录 ⇒ 老用户不用重新找地方。
+                        let out_dir = if picker.can_prompt() {
+                            let request = crate::file_picker::PickerRequest::folder(
+                                "选择分轨导出文件夹（主总线已排除）",
+                            )
+                            .in_directory(stems_output_dir());
+                            let Some(dir) = picker.choose_folder(&request) else {
+                                return;
+                            };
+                            dir
+                        } else {
+                            stems_output_dir()
+                        };
                         if let Err(err) = std::fs::create_dir_all(&out_dir) {
                             // ⭐ T-FIX-936：同步失败也走常驻回执口径（与 worker 失败臂
                             // 同一条 `report_module_failure`），⛔ 不再只留一条 4 秒
@@ -53592,6 +53734,11 @@ pub fn wire_aether_actions(
                             );
                             return;
                         }
+                        // ⭐ T-FIX-2005214：记下本次输出目录、亮起回执行的“打开文件夹”
+                        // 按钮（起跑时同步写 —— Tier-1 判据读得到；终局回调再按
+                        // 成功／取消／失败收掉或留住）。
+                        *last_stems_output_dir.borrow_mut() = Some(out_dir.clone());
+                        ui.set_module_receipt_open_folder_visible(true);
                         set_export_stems_exporting(&ui, true);
                         let worker = w.clone();
                         let weak_progress = w.clone();
@@ -53678,8 +53825,14 @@ pub fn wire_aether_actions(
                                                 ),
                                             );
                                         }
+                                        // ⭐ T-FIX-2005214：成功留住“打开文件夹”按钮；取消收掉。
+                                        ui.set_module_receipt_open_folder_visible(
+                                            !report.cancelled,
+                                        );
                                     }
                                     Err(err) => {
+                                        // T-FIX-2005214：任何失败都收掉“打开输出目录”按钮。
+                                        ui.set_module_receipt_open_folder_visible(false);
                                         // T-FIX-2005079：落点冲突不是"渲染失败"。
                                         // 后端在 CONFLICT 的 data 里已带
                                         // conflictingPaths / why / hint —— 这里原样

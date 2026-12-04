@@ -86,7 +86,13 @@ fn piano_roll_shows_the_selected_clip_and_edits_reach_the_project() {
     host::wire_track_select(ui, &undo);
     host::wire_zoom_controls(ui, &undo);
     host::wire_clip_scope(ui, Rc::clone(&view_cell), Some(Rc::clone(&undo)));
-    host::wire_aether_actions(ui, Rc::clone(&undo), engine, view_cell);
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(&undo),
+        engine,
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 
     // ① 选中那个片段（与用户点时间线块 / 片段头同一条入口）⇒ 卷帘只画它的音符。
     let placement = yeban_app::bridge::ViewState::from_project(&project)
@@ -233,7 +239,13 @@ fn piano_roll_live_hold_release_octave_shift_and_audibility_warnings() {
     host::wire_mixer_edit(ui, &undo);
     host::wire_track_select(ui, &undo);
     host::wire_clip_scope(ui, Rc::clone(&view_cell), Some(Rc::clone(&undo)));
-    host::wire_aether_actions(ui, Rc::clone(&undo), Rc::clone(&engine), view_cell);
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(&undo),
+        Rc::clone(&engine),
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 
     let (placement_id, target_track_idx) = view
         .clips
@@ -515,7 +527,13 @@ fn piano_roll_auditions_and_inserts_notes_when_track_has_no_midi_clip_no_synth_o
     host::wire_mixer_edit(ui, &undo);
     host::wire_track_select(ui, &undo);
     host::wire_clip_scope(ui, Rc::clone(&view_cell), Some(Rc::clone(&undo)));
-    host::wire_aether_actions(ui, Rc::clone(&undo), Rc::clone(&engine), view_cell);
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(&undo),
+        Rc::clone(&engine),
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 
     let empty_midi_track_id = view
         .tracks
@@ -660,6 +678,7 @@ fn piano_roll_auditions_and_inserts_notes_in_empty_default_project() {
         Rc::clone(&empty_undo),
         Rc::clone(&empty_engine),
         empty_view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
 
     empty_ui.invoke_piano_key_pressed(15);
@@ -712,6 +731,7 @@ fn piano_roll_preserves_pitch_bounds_and_octave_direction_across_horizontal_scro
             Rc::clone(&undo),
             Rc::clone(&engine),
             Rc::new(RefCell::new(view.clone())),
+            Rc::new(yeban_app::file_picker::NoPicker),
         );
         host::apply_view(ui, &view, 1440.0, 0.0);
     }
@@ -909,7 +929,13 @@ fn piano_roll_auto_clip_insert_never_overlaps_existing_placements() {
     host::wire_undo(ui, &undo);
     host::wire_track_select(ui, &undo);
     host::wire_clip_scope(ui, Rc::clone(&view_cell), Some(Rc::clone(&undo)));
-    host::wire_aether_actions(ui, Rc::clone(&undo), Rc::clone(&engine), view_cell);
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(&undo),
+        Rc::clone(&engine),
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 
     // Subtest (a): Track A [7680..11520) + click at tick 240 -> creates [0..7680), no overlap.
     ui.set_selected_track_id(track_a_id.to_canonical_string().into());
@@ -1051,7 +1077,13 @@ fn piano_roll_audio_track_auditions_with_drums_only_or_muted_midi_and_syncs_trac
     host::wire_mixer_edit(ui, &undo);
     host::wire_track_select(ui, &undo);
     host::wire_clip_scope(ui, Rc::clone(&view_cell), Some(Rc::clone(&undo)));
-    host::wire_aether_actions(ui, Rc::clone(&undo), Rc::clone(&engine), view_cell);
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(&undo),
+        Rc::clone(&engine),
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 
     let tracks_before = undo.try_project().unwrap().tracks.len();
     ui.set_selected_track_id(audio_id.to_canonical_string().into());
@@ -1150,7 +1182,13 @@ fn piano_roll_post_gap_auto_clip_aligns_ui_projection_split_and_audio() {
     host::wire_track_select(ui, &undo);
     host::wire_zoom_controls(ui, &undo);
     host::wire_clip_scope(ui, Rc::clone(&view_cell), Some(Rc::clone(&undo)));
-    host::wire_aether_actions(ui, Rc::clone(&undo), engine, view_cell);
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(&undo),
+        engine,
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 
     let track_ulid = target_track_id.to_canonical_string();
     ui.set_selected_track_id(track_ulid.into());

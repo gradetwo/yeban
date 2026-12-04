@@ -133,6 +133,7 @@ fn behavior_arm() {
         Rc::clone(&undo),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
 
     assert!(
@@ -354,6 +355,7 @@ fn stems_project_dir_arm() {
         Rc::clone(&undo),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     assert!(
         undo.try_project().is_some(),
@@ -514,6 +516,7 @@ fn stems_guard_sees_the_real_project_file_name() {
         Rc::clone(&undo),
         Rc::clone(&engine),
         Rc::new(RefCell::new(view.clone())),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     ui.invoke_command_execute("export-stems".into());
     assert!(

@@ -202,6 +202,7 @@ fn transport_and_tool_mapping_do_not_double_toggle() {
         std::rc::Rc::clone(&undo),
         std::rc::Rc::clone(&engine),
         view_cell,
+        std::rc::Rc::new(yeban_app::file_picker::NoPicker),
     );
 
     // ProductionLoop::start 默认起播；产品启动会先 stop() 停在起点
@@ -345,7 +346,13 @@ fn native_menu_bar_replaces_transport_menu_strip_and_keeps_local_menus() {
     let mut port = build_rig(&view);
     let ui = port.ui();
     host::wire_track_strip(ui, &undo);
-    host::wire_aether_actions(ui, Rc::clone(&undo), engine, view_cell);
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(&undo),
+        engine,
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 
     let baseline = port.window().capture().expect("默认帧渲染");
     // In Tier-1 (no native OS menu bar), clicking the fallback MenuBarItem ("文件" at top-left, 40px tall bar)
@@ -471,7 +478,13 @@ fn mixer_faders_and_pans_drag_smoothly_without_undo_spam() {
     host::wire_view_callbacks(ui);
     host::wire_mixer_edit(ui, &undo);
     host::wire_track_select(ui, &undo);
-    host::wire_aether_actions(ui, Rc::clone(&undo), engine, view_cell);
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(&undo),
+        engine,
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 
     // 1. 轨道音量推子: grab -> 4 次平滑 drag -> release -> 1 次原子撤销 -> 双击复位
     let track0_id: yeban_model::EntityId = ui
@@ -798,6 +811,7 @@ fn playhead_aligns_with_timeline_origin_across_seek_rewind_scroll_and_zoom() {
             Rc::clone(&undo),
             Rc::clone(&engine),
             Rc::clone(&live_view),
+            Rc::new(yeban_app::file_picker::NoPicker),
         );
 
         ui.set_show_left_inspector(false);

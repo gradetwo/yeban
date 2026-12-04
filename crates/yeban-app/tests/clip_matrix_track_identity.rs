@@ -73,7 +73,13 @@ fn second_track_first_cell_selects_that_tracks_first_clip() {
 
     // 生产同款顺序：先选中的真实入口，再最后覆盖的 aether actions。
     host::wire_clip_scope(&ui, Rc::clone(&view_cell), Some(Rc::clone(&port)));
-    host::wire_aether_actions(&ui, port, engine, view_cell);
+    host::wire_aether_actions(
+        &ui,
+        port,
+        engine,
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 
     // `TrackData.id` 是 1-based；第 2 轨 = track_index 1。
     let track_index = 1usize;

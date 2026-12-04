@@ -64,6 +64,7 @@ fn stems_export_rejects_second_trigger_and_cancel_clears_state() {
         Rc::clone(&undo),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     ui.show().expect("活窗口必须能 show");
 

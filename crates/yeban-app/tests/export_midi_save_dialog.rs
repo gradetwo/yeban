@@ -145,6 +145,7 @@ fn midi_export_save_dialog_follows_the_save_as_pattern() {
         Rc::clone(&undo),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     ui.invoke_command_execute("export-midi".into());
     let _ = host::wait_for_pending_export();

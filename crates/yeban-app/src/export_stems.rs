@@ -60,6 +60,9 @@ pub const RECEIPT_PREFIX: &str = "exported-stems:";
 pub const STEM_LINE_PREFIX: &str = "stem:";
 /// 每条跳过轨的回执前缀。
 pub const SKIPPED_LINE_PREFIX: &str = "stem-skipped:";
+/// 主总线跳过原因的字面量（`SkippedLine::reason` 与 manifest 共用；回执
+/// `skipped_master=` 计数就认这一串，T-FIX-2005214）。
+pub const MASTER_BUS_SKIP_REASON: &str = "masterBusTrack";
 /// 有可见序号空档时的说明行前缀（序号规则本身由汇总行的 `stemIndexRule=` 声明）。
 pub const INDEX_GAPS_PREFIX: &str = "stem-index-gaps:";
 
@@ -483,7 +486,7 @@ pub fn export_stems_with_progress_cancellable(
         // `reason` 的字面量（`masterBusTrack` / `notASourceNode` / `emptyTrack`）是
         // `fault_vocabulary` 黄金表里的冻结词，这里只复述，不另造。
         let reason = match skipped.reason {
-            stems::SkipReason::MasterBusTrack => "masterBusTrack",
+            stems::SkipReason::MasterBusTrack => MASTER_BUS_SKIP_REASON,
             stems::SkipReason::NotASourceNode => "notASourceNode",
             stems::SkipReason::EmptyTrack => "emptyTrack",
         };

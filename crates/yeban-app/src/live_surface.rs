@@ -2801,7 +2801,13 @@ pub fn build_live_ui_with(
     // 与 `main.rs` 的生产顺序一致；无端口时退回共享的 UI-only 转发层，
     // 不再保留会在无头侧假装成功的壳回调。
     if let Some(undo) = options.undo.clone() {
-        host::wire_aether_actions(&window, undo, Rc::clone(&engine), Rc::clone(&live_view));
+        host::wire_aether_actions(
+            &window,
+            undo,
+            Rc::clone(&engine),
+            Rc::clone(&live_view),
+            Rc::new(yeban_app::file_picker::NoPicker),
+        );
     }
     let admin = LiveAdminSurface {
         inner: surface,

@@ -158,7 +158,13 @@ fn build_live_window(
         Rc::new(yeban_app::record_device::SilenceFactory),
         Rc::new(host::UiRecordOutcome),
     );
-    host::wire_aether_actions(ui, Rc::clone(undo), engine, view_cell);
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(undo),
+        engine,
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
     (live, production)
 }
 

@@ -32,6 +32,7 @@ fn live_window() -> (LivePort<yeban_app::ui::MainWindow>, Rc<UndoPort>) {
         Rc::clone(&undo),
         Rc::new(RefCell::new(yeban_app::engine_host::EngineHost::new())),
         view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     host::wire_undo(live.ui(), &undo);
     (live, undo)

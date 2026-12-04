@@ -87,12 +87,14 @@ pub fn wav_export_receipt(report: &WavExportReport, path: &Path, limiter: bool) 
 
 /// ⭐ **假的选择器**：记下每一次请求，并按脚本回答（`None` = 用户取消）。
 pub struct ScriptedPicker {
-    /// 每一次请求（`open` 与 `save` 都在这里，按发生顺序）。
+    /// 每一次请求（`open`／`save`／`folder` 都在这里，按发生顺序）。
     calls: RefCell<Vec<(&'static str, PickerRequest)>>,
     /// `choose_open` 的脚本答案。
     open: RefCell<Option<PathBuf>>,
     /// `choose_save` 的脚本答案。
     save: RefCell<Option<PathBuf>>,
+    /// ⭐ `choose_folder` 的脚本答案（T-FIX-2005214；`None` = 用户取消）。
+    folder: RefCell<Option<PathBuf>>,
     /// ⭐ `confirm_overwrite` 的脚本答案（T-FIX-308；默认 `false` ＝ 取消）。
     overwrite: Cell<bool>,
     /// `confirm_overwrite` 被问了几次（判据要断"目标已存在时真的问了"）。
@@ -105,6 +107,7 @@ impl ScriptedPicker {
             calls: RefCell::new(Vec::new()),
             open: RefCell::new(None),
             save: RefCell::new(None),
+            folder: RefCell::new(None),
             overwrite: Cell::new(false),
             overwrite_calls: Cell::new(0),
         })
@@ -122,6 +125,18 @@ impl ScriptedPicker {
         let picker = Self::new();
         *picker.save.borrow_mut() = Some(path.into());
         picker
+    }
+
+    /// ⭐ 脚本答案 = 这个路径（`choose_folder`，T-FIX-2005214）。
+    pub fn answering_folder(path: impl Into<PathBuf>) -> Rc<Self> {
+        let picker = Self::new();
+        *picker.folder.borrow_mut() = Some(path.into());
+        picker
+    }
+
+    /// ⭐ 改下一次 `choose_folder` 的答案（同一窗口先选目录后取消两腿用）。
+    pub fn set_folder_answer(&self, answer: Option<PathBuf>) {
+        *self.folder.borrow_mut() = answer;
     }
 
     /// **取消**（两个方法都回 `None`）—— 语义就是"用户在对话框里按了取消"。
@@ -151,7 +166,7 @@ impl ScriptedPicker {
         self.overwrite.set(yes);
     }
 
-    /// 某一类请求被问了几次（`"open"` / `"save"`）。
+    /// 某一类请求被问了几次（`"open"` / `"save"` / `"folder"`）。
     pub fn call_count(&self, kind: &str) -> usize {
         self.calls
             .borrow()
@@ -180,6 +195,11 @@ impl FilePicker for ScriptedPicker {
     fn choose_save(&self, request: &PickerRequest) -> Option<PathBuf> {
         self.calls.borrow_mut().push(("save", request.clone()));
         self.save.borrow().clone()
+    }
+
+    fn choose_folder(&self, request: &PickerRequest) -> Option<PathBuf> {
+        self.calls.borrow_mut().push(("folder", request.clone()));
+        self.folder.borrow().clone()
     }
 
     fn confirm_overwrite(&self, _path: &Path) -> bool {

@@ -153,7 +153,13 @@ fn wire_full_production_surface(
     );
     host::wire_section_seek(ui, Rc::clone(engine), Rc::clone(view_cell));
     host::wire_sidebar_contents(ui, Rc::clone(view_cell));
-    host::wire_aether_actions(ui, Rc::clone(undo), Rc::clone(engine), Rc::clone(view_cell));
+    host::wire_aether_actions(
+        ui,
+        Rc::clone(undo),
+        Rc::clone(engine),
+        Rc::clone(view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 }
 
 /// T-FIX-914 的判据装配：与生产同一条 `wire_full_production_surface`

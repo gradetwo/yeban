@@ -72,6 +72,7 @@ fn build_live(paths: ModulePaths) -> (LivePort<MainWindow>, Rc<UndoPort>) {
         Rc::clone(&undo),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     (live, undo)
 }

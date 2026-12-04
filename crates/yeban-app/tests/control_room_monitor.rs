@@ -91,6 +91,7 @@ fn live_window_parts() -> (
         Rc::clone(&undo),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     (live, engine, project, undo, view_cell)
 }
@@ -392,6 +393,7 @@ fn project_switch_rebinds_aether_over_ui_only_callbacks() {
             Rc::clone(&new_undo),
             Rc::clone(&new_engine),
             Rc::clone(&new_view),
+            Rc::new(yeban_app::file_picker::NoPicker),
         );
     }
 

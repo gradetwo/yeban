@@ -1265,6 +1265,7 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                         Rc::clone(&port_after),
                         Rc::clone(&engine_after),
                         Rc::clone(&view_after),
+                        Rc::new(yeban_app::file_picker::NativeFilePicker),
                     );
                     // ③-c 重绑纯编辑面：这些 handler 闭包着启动期 `UndoPort`，
                     // `wire_callbacks` 不含它们；不重跑会把 Op 写进旧撤销会话（T-FIX-323）。
@@ -1603,6 +1604,7 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
         Rc::clone(&undo_port),
         production.borrow().engine_handle(),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NativeFilePicker),
     );
     // ⭐ T-FIX-208：退出 / 关窗前的「未保存改动」保护（数据丢失级）。
     // 必须在 wire_aether_actions（app-quit 臂）与 wire_save_with_engine（保存记账）

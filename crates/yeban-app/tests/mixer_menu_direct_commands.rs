@@ -85,7 +85,13 @@ fn mixer_menu_direct_commands_reach_real_editing_surfaces() {
     let production = yeban_app::host::ProductionLoop::without_engine();
     let engine = production.engine_handle();
     let view_cell = Rc::new(RefCell::new(view.clone()));
-    host::wire_aether_actions(port.ui(), Rc::clone(&undo), engine, view_cell);
+    host::wire_aether_actions(
+        port.ui(),
+        Rc::clone(&undo),
+        engine,
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
 
     // ① 声像直达：选中轨的声相归中（与混音条双击归中同一条 `on_mixer_pan_reset`）
     port.ui().invoke_command_execute("mixer-pan-center".into());

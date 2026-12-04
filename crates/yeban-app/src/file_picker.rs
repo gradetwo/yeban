@@ -23,9 +23,14 @@
 //!
 //! ## 两种结局都必须能表达
 //!
-//! [`FilePicker::choose_open`] / [`FilePicker::choose_save`] 返回 `Option<PathBuf>`：
+//! [`FilePicker::choose_open`] / [`FilePicker::choose_save`] /
+//! [`FilePicker::choose_folder`] 返回 `Option<PathBuf>`：
 //! `None` = **用户取消**（或平台起不来对话框）。取消**不是错误** ⇒ 调用方
 //! **什么都不做**，⛔ 不把它写成"失败"报给用户（那是把"我不想"和"出错了"混成一句）。
+//!
+//! ⭐ T-FIX-2005214：`choose_folder` 是第三个方法（分轨导出选目标文件夹）：
+//! 它挑一个**已存在的目录**（不是文件），默认实现回 `None`（无对话框的装配
+//! 与旧的假实现不用改）；产品实现用 `rfd::FileDialog::pick_folder()`。
 //!
 //! ## 三条边界（如实登记）
 //!
@@ -84,6 +89,20 @@ impl PickerRequest {
         }
     }
 
+    /// 一条"选文件夹"请求（⭐ T-FIX-2005214：分轨导出选目标文件夹）。
+    ///
+    /// 文件夹没有"建议文件名"与"后缀过滤" —— `file_name` 与 `extensions`
+    /// 恒为空；起始目录仍可用 [`Self::in_directory`] 点名。
+    #[must_use]
+    pub fn folder(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            file_name: None,
+            extensions: Vec::new(),
+            directory: None,
+        }
+    }
+
     /// 补上后缀过滤（**不带点**）。
     #[must_use]
     pub fn with_extensions<I, S>(mut self, extensions: I) -> Self
@@ -113,6 +132,16 @@ pub trait FilePicker {
 
     /// 挑一个**要写**的路径（保存工程 / 另存为）。`None` = 用户取消。
     fn choose_save(&self, request: &PickerRequest) -> Option<PathBuf>;
+
+    /// ⭐ 挑一个**已存在**的目录（分轨导出选目标文件夹，T-FIX-2005214）。
+    /// `None` = 用户取消（与 `choose_open` / `choose_save` 同款语义）。
+    ///
+    /// 默认 `None`：没有对话框的装配（[`NoPicker`]）与旧的假实现不用改；
+    /// 产品实现（[`NativeFilePicker`]）用 `rfd::FileDialog::pick_folder()`。
+    fn choose_folder(&self, request: &PickerRequest) -> Option<PathBuf> {
+        let _ = request;
+        None
+    }
 
     /// ⭐ **本实现到底有没有一个能给用户看的对话框**（任务单 `#129`）。
     ///
@@ -160,6 +189,11 @@ pub struct NativeFilePicker;
 impl FilePicker for NativeFilePicker {
     fn choose_open(&self, request: &PickerRequest) -> Option<PathBuf> {
         build(request).pick_file()
+    }
+
+    /// ⭐ T-FIX-2005214：原生文件夹选择器（`rfd::FileDialog::pick_folder()`）。
+    fn choose_folder(&self, request: &PickerRequest) -> Option<PathBuf> {
+        build(request).pick_folder()
     }
 
     /// ⭐ 原生覆盖确认（T-FIX-308）：`Ok` 才允许覆盖；`Cancel` / 关窗都是"不覆盖"。
@@ -295,6 +329,9 @@ mod tests {
             <NativeFilePicker as FilePicker>::choose_open;
         let _save: fn(&NativeFilePicker, &PickerRequest) -> Option<PathBuf> =
             <NativeFilePicker as FilePicker>::choose_save;
+        // ⭐ T-FIX-2005214：文件夹选择器也是同一能力面的一员。
+        let _folder: fn(&NativeFilePicker, &PickerRequest) -> Option<PathBuf> =
+            <NativeFilePicker as FilePicker>::choose_folder;
         // 只证明"这一层能被当作 `dyn FilePicker` 交出去"（调用点就是这么拿它的）。
         let _dynamic: &dyn FilePicker = &picker;
     }

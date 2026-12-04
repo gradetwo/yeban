@@ -79,6 +79,7 @@ fn stems_export_progress_and_terminal_receipt() {
         Rc::clone(&undo),
         Rc::clone(&engine),
         Rc::clone(&view_cell),
+        Rc::new(yeban_app::file_picker::NoPicker),
     );
     assert!(
         undo.try_project().is_some(),
