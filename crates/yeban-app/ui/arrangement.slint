@@ -2520,7 +2520,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 self.gesture-mode = 2;
                                                 self.gesture-pressed = true;
                                                 self.gesture-active = false;
-                                            } else if root.automation-lane-drag-hit(
+                                            } else if !event.modifiers.alt && root.automation-lane-drag-hit(
                                                 self.mouse-x,
                                                 root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y) {
                                                 // T-FIX-1437：命中既有点才转交点拖动；未命中保持原框选。

@@ -205,3 +205,37 @@ fn alt_delete_wins_over_ctrl_cycle() {
         "缺少 Alt 修饰键判定"
     );
 }
+
+/// T-FIX-2005483（T-WIN-VAL-20261204-151）：Alt+点击点中心必须删点。
+///
+/// 红对照：修复前的 down 分支**无条件**进既有点拖动（mode 3），up 分支在
+/// mode 3 只走 `automation-lane-drag-release`（原地松手是空 op），Alt 删点分支
+/// 根本到不了 —— 这正是"点中心点不删"的根因。命中容差（8px ≈ 点半径）对
+/// **中心点击**恒为真，所以只调容差救不了；必须在按下阶段把 Alt 让给删点。
+#[test]
+fn alt_click_on_point_center_is_not_stolen_by_point_drag() {
+    let start = ARR
+        .find("if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {")
+        .expect("泳道按下分支");
+    let end = ARR
+        .find("} else if event.kind == PointerEventKind.move && self.gesture-pressed {")
+        .expect("泳道移动分支");
+    let down = &ARR[start..end];
+    assert!(
+        down.contains("!event.modifiers.alt && root.automation-lane-drag-hit("),
+        "Alt 按下不得进既有点拖动模式（mode 3 会在松手时抢走删点分支）: {down:?}"
+    );
+
+    // 中心点击仍须在删除函数的 tick 容差内（8px，覆盖点半径）。
+    let project = demo_project();
+    let (lane_idx, point) = first_lane_with_points();
+    let view = ViewState::from_project(&project).expect("投影");
+    let tpp = view.ticks_per_pixel.max(1);
+    let center_x = point.tick as f32 / tpp as f32;
+    let ops = delete_automation_point_ops(&project, lane_idx, center_x, 0.0, tpp);
+    assert_eq!(
+        ops.len(),
+        1,
+        "点中心必须命中删点（容差覆盖点半径），实得 {ops:?}"
+    );
+}
