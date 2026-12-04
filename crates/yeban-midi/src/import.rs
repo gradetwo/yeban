@@ -94,8 +94,8 @@ use crate::midi::{
 use yeban_model::project::{MAX_BPM, MIN_BPM};
 use yeban_model::{
     AutomationLane, AutomationPoint, AutomationTarget, AutomationWriteMode, ClipContent,
-    ClipPlacement, ClipPoolEntry, CurveType, EntityId, KeySignature, MidiNote, Op, RoutingEdge,
-    RoutingKind, SectionV3, TimeSignature, TrackKind, TrackV3, YebanProjectV1,
+    ClipPlacement, ClipPoolEntry, CurveType, EntityId, KeySignature, LoopConfig, MidiNote, Op,
+    RoutingEdge, RoutingKind, SectionV3, TimeSignature, TrackKind, TrackV3, YebanProjectV1,
 };
 
 /// 模型的每四分音符 tick 数（960 PPQ）。导入时把文件的 PPQ 换算到它。
@@ -706,6 +706,45 @@ pub fn placement_extension(
     (target, required, op)
 }
 
+/// 循环窗右端随导入内容一起延长。
+///
+/// `LoopConfig::end_tick` 是**摆放相对**区间的右端（开区间）：`0..2880` 的循环
+/// 对 `start == 2880` 的音符一遍都不展开。`placement_extension` 只改
+/// `duration_ticks`，⛔ 不碰 `loop_config`，所以旧路径会把"音符在片段里、但循环
+/// 窗已经结束"的情况报成成功。这里只在**循环已启用**且右端短于内容末端时发一条
+/// `SetClipPlacementLoop`；⛔ 不改 `start_tick`、⛔ 不关循环、⛔ 不碰未启用的配置。
+fn loop_window_extension(
+    project: &YebanProjectV1,
+    dest_track_id: EntityId,
+    dest_clip_id: EntityId,
+    required_duration_ticks: u64,
+) -> Option<Op> {
+    let placement = project
+        .tracks
+        .get(&dest_track_id)?
+        .clips
+        .values()
+        .find(|p| p.clip_id == dest_clip_id)?;
+    let old_loop_config = placement.loop_config;
+    let new_loop_config = extended_loop_config(old_loop_config, required_duration_ticks)?;
+    Some(Op::SetClipPlacementLoop {
+        track_id: dest_track_id,
+        placement_id: placement.id,
+        old_loop_config,
+        new_loop_config,
+    })
+}
+
+/// 循环窗右端的**纯计算**：只在循环启用且右端短于内容末端时给出延长后的配置。
+fn extended_loop_config(old: LoopConfig, required_duration_ticks: u64) -> Option<LoopConfig> {
+    if !old.enabled || old.end_tick >= required_duration_ticks {
+        return None;
+    }
+    let end_tick = required_duration_ticks.max(old.start_tick.saturating_add(1));
+    let new = LoopConfig { end_tick, ..old };
+    (new != old).then_some(new)
+}
+
 /// 回执里**安全**的一串。
 ///
 /// GUI 的 `loss_detail="…"` 是**引号定界**，而回执解析器（`host::module_receipt`）
@@ -851,7 +890,7 @@ fn tempo_adoption_op(
 pub fn adopt_tempo(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
-    target_empty: bool,
+    _target_empty: bool,
 ) -> ScalarAdoption {
     let read = parsed.aux_events.count(MidiAuxEventKind::Tempo);
     debug_assert_eq!(
@@ -932,32 +971,6 @@ pub fn adopt_tempo(
                 reason: Some(reason),
             };
         }
-    }
-
-    if !target_empty {
-        let reason = if effective.len() == 1 && effective.keys().next() == Some(&0) {
-            let bpm = bpm_from_microseconds(*effective.values().next().unwrap()).unwrap();
-            format!(
-                "tempo-not-adopted-non-empty-project: the file's single tempo \
-                 ({bpm:.2} BPM @0) was NOT written to project.bpm — the project \
-                 already has content (sections / MIDI notes / audio clips / \
-                 automation points) and rewriting the global tempo would re-time it"
-            )
-        } else {
-            format!(
-                "tempo-not-adopted-non-empty-project: the file's tempo map \
-                 ({}) was NOT written to project — the project already has \
-                 content (sections / MIDI notes / audio clips / automation \
-                 points) and rewriting the tempo would re-time it",
-                values.join("; ")
-            )
-        };
-        return ScalarAdoption {
-            op: None,
-            ops: Vec::new(),
-            dropped: read,
-            reason: Some(reason),
-        };
     }
 
     let mut op = None;
@@ -1302,8 +1315,9 @@ fn track_name_adoption_op(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
     track_id: EntityId,
+    source_track: usize,
 ) -> ScalarAdoption {
-    adopt_track_name(parsed, project, track_id)
+    adopt_track_name_for_track(parsed, project, track_id, source_track)
 }
 
 /// `FF 03` 轨名 → `TrackV3::name`（导入的**唯一**落点音轨）。
@@ -1317,13 +1331,44 @@ pub fn adopt_track_name(
     project: &YebanProjectV1,
     track_id: EntityId,
 ) -> ScalarAdoption {
-    let events: &[ParsedTrackName] = &parsed.track_names;
+    let source_track = parsed
+        .track_names
+        .iter()
+        .map(|event| event.track)
+        .min()
+        .unwrap_or(0);
+    adopt_track_name_for_track(parsed, project, track_id, source_track)
+}
+
+/// ⭐ T-FIX-2005325：只采纳**首轨**（`source_track`）的 `FF 03`。
+///
+/// 导入把全部音符落进同一条模型音轨 ⇒ 文件里第 2、3 轨的轨名不是这条音轨的
+/// 名字；旧实现要求"整份文件恰一个不同名字"，多轨文件里首个音轨的名字因此被
+/// 丢弃。这里只看首轨：首轨有且仅有一个非空严格 UTF-8 名字 ⇒ 采纳；其它轨的
+/// 名字按事件条数计入 `dropped`，原因里点名它们（⛔ 不静默）。
+pub fn adopt_track_name_for_track(
+    parsed: &ParsedMidi,
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    source_track: usize,
+) -> ScalarAdoption {
+    let all_events: &[ParsedTrackName] = &parsed.track_names;
+    let events: Vec<&ParsedTrackName> = all_events
+        .iter()
+        .filter(|event| event.track == source_track)
+        .collect();
     if events.is_empty() {
         return ScalarAdoption {
             op: None,
             ops: Vec::new(),
-            dropped: 0,
-            reason: None,
+            dropped: all_events.len(),
+            reason: (!all_events.is_empty()).then(|| {
+                format!(
+                    "track-name-not-adopted: source track {source_track} has no FF 03; \
+                     {} name event(s) on other tracks were not applied to the single target track",
+                    all_events.len()
+                )
+            }),
         };
     }
     let distinct: BTreeSet<&str> = events
@@ -1331,18 +1376,21 @@ pub fn adopt_track_name(
         .filter_map(|event| event.text.as_deref())
         .filter(|text| !text.is_empty())
         .collect();
-    let empty = events
+    let empty = all_events
         .iter()
         .filter(|event| event.text.as_deref() == Some(""))
         .count();
-    let non_utf8 = events.iter().filter(|event| event.text.is_none()).count();
+    let non_utf8 = all_events
+        .iter()
+        .filter(|event| event.text.is_none())
+        .count();
     if let (1, Some(name)) = (distinct.len(), distinct.iter().next()) {
         let name = *name;
-        let landed = events
+        let landed = all_events
             .iter()
             .filter(|event| event.text.as_deref() == Some(name))
             .count();
-        let dropped = events.len() - landed;
+        let dropped = all_events.len() - landed;
         let reason = if dropped == 0 {
             None
         } else {
@@ -1352,6 +1400,30 @@ pub fn adopt_track_name(
             }
             if non_utf8 > 0 {
                 parts.push(format!("{non_utf8} non-UTF-8 track-name event(s)"));
+            }
+            let other_events = all_events.len() - events.len();
+            let other_names: BTreeSet<&str> = all_events
+                .iter()
+                .filter(|event| event.track != source_track)
+                .filter_map(|event| event.text.as_deref())
+                .filter(|text| !text.is_empty() && *text != name)
+                .collect();
+            if other_events > 0 {
+                let names = if other_names.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        " [{}]",
+                        other_names
+                            .iter()
+                            .map(|other| format!("`{other}`"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                };
+                parts.push(format!(
+                    "{other_events} name event(s) on other tracks{names} (not the target track)"
+                ));
             }
             Some(format!(
                 "track-name-not-representable: {}; the single project track keeps the name \
@@ -1401,9 +1473,9 @@ pub fn adopt_track_name(
     ScalarAdoption {
         op: None,
         ops: Vec::new(),
-        dropped: events.len(),
+        dropped: all_events.len(),
         reason: Some(format!(
-            "track-name-not-representable: {}; one TrackV3::name cannot carry them all",
+            "track-name-not-representable: source track {source_track}: {}; one TrackV3::name cannot carry them all",
             parts.join(" + ")
         )),
     }
@@ -1950,13 +2022,10 @@ fn count_losses(
             // 记为落地（`dropped = read - landed`，不分轨）；分轨对同一名字的采纳
             // 是同一批事件。只有指挥采纳互斥全丢时（`dropped == read`），分轨采纳
             // 才额外记 attached（M1-D11①；非拆分模式 attached = 0，读数不变）。
-            let attached = if track_name.dropped == read {
-                track_names_attached
-            } else {
-                0
-            };
+            // 首轨名可能已经由 target 采纳（dropped < read），分轨仍可能把其余
+            // 轨名各自落进新轨；两者是**不同的**事件集合，所以 attached 总是要减。
             (
-                track_name.dropped.saturating_sub(attached),
+                track_name.dropped.saturating_sub(track_names_attached),
                 track_name.reason.clone(),
             )
         } else if let Some((_, adoption)) = stored.iter().find(|(stored, _)| *stored == kind) {
@@ -2120,6 +2189,18 @@ pub fn plan_midi_import(
     let (target_duration_ticks, required_duration_ticks, extension_op) =
         placement_extension(project, dest_track_id, dest_clip_id, dest_imported_end);
     if let Some(op) = extension_op {
+        ops.push(op);
+    }
+    // ⭐ T-FIX-2005325：循环窗和摆放时值是两条独立的模型字段。只延长
+    // `duration_ticks` 不延长 `loop_config.end_tick` 时，`0..2880` 的循环仍会把
+    // tick 2880 起的内容当成区间外的事件（`note_copies_limited` 的右端开区间）
+    // ⇒ 音符"进了片段"却一声不响。扩展 op 与音符同批提交，失败不会留下半个状态。
+    if let Some(op) = loop_window_extension(
+        project,
+        dest_track_id,
+        dest_clip_id,
+        required_duration_ticks,
+    ) {
         ops.push(op);
     }
     // ⭐ T-FIX-354：拆分新轨的摆放时值（`track_duration`，已按该轨音符末端取），
@@ -2287,7 +2368,7 @@ pub fn plan_midi_import(
     let target_empty = import_target_is_empty(project);
     let mut tempo = tempo_adoption_op(parsed, project, target_empty);
     let mut time_signature = time_signature_adoption_op(parsed, project, target_empty);
-    let mut track_name = track_name_adoption_op(parsed, project, dest_track_id);
+    let mut track_name = track_name_adoption_op(parsed, project, dest_track_id, first_track);
     let mut key_signature = key_signature_adoption_op(parsed, project, target_empty);
     // ⭐ [ARCH-EXT-002]：导体轨名 / `FF 01` 文本 ⇒ `project.title`；`FF 02` ⇒ `project.author`。
     let mut title = adopt_title(parsed, project, target_empty);
@@ -2364,6 +2445,10 @@ pub fn plan_midi_import(
         .and_then(|track| track.clips.values().find(|p| p.clip_id == dest_clip_id))
         .map(|placement| ClipPlacement {
             duration_ticks: target_duration_ticks.max(required_duration_ticks),
+            // ⭐ T-FIX-2005325：可听性必须按**扩展后**的循环窗算，否则工程实际
+            // 已经可听、回执却仍报 clipped（两套口径各说各话）。
+            loop_config: extended_loop_config(placement.loop_config, required_duration_ticks)
+                .unwrap_or(placement.loop_config),
             ..*placement
         });
     let mut audible_notes = 0usize;
@@ -3885,14 +3970,14 @@ pub mod tests {
             losses.aux_events[&MidiAuxEventKind::TrackName],
             MidiLossCount {
                 read: 2,
-                dropped: 2,
+                dropped: 1,
             },
-            "两个不同轨名不能都落进一个 TrackV3::name"
+            "首轨 Lead 落地；第二轨 Bass 不能同时落进一个 TrackV3::name"
         );
         assert!(
-            losses.aux_reasons[&MidiAuxEventKind::TrackName].contains("Lead")
-                && losses.aux_reasons[&MidiAuxEventKind::TrackName].contains("Bass"),
-            "轨名原因必须列出全部不同名字"
+            losses.aux_reasons[&MidiAuxEventKind::TrackName].contains("Bass")
+                && losses.aux_reasons[&MidiAuxEventKind::TrackName].contains("other tracks"),
+            "轨名原因必须点名被丢的第二轨名"
         );
         assert_eq!(
             losses.aux_events[&MidiAuxEventKind::Marker],
@@ -3940,8 +4025,8 @@ pub mod tests {
         assert_eq!(losses.read_events(), 10, "夹具里真的 10 条 aux 事件");
         assert_eq!(
             losses.dropped_events(),
-            2 + 1 + 3,
-            "落地的是 tempo map (2) 与 3/4 (1)"
+            1 + 1 + 3,
+            "落地的是首轨名 (1)、tempo map (2) 与 3/4 (1)；丢的是第二轨名 (1)、marker (1) 与无落点三类 (3)"
         );
 
         // ---- 后果：段落真的进了 ops（tick 已换算；非 UTF-8 只结束前一段） ----
@@ -4626,11 +4711,12 @@ pub mod metadata_adoption_tests {
         );
     }
 
-    /// 判据（`#342` 修订）：**非空工程**的 `bpm` / `time_signature` 一字不动，
-    /// 文件里的单值 tempo / 拍号作为**响亮损失**报出（原因点名值与 tick，并说明
-    /// "工程已有内容，因此没有覆盖"）。
+    /// 判据（T-FIX-2005325 修订）：**非空工程**也采纳文件里的 tempo（含 tick 0
+    /// 与 map）；拍号仍是原来的内容门槛，作为**响亮损失**报出。理由：用户导入
+    /// 一段带 3 个 tempo 变化的文件时，工程里已有的音符仍按 tick 保存，tempo map
+    /// 不采纳会让回执看起来"成功"但整段速度信息消失。
     #[test]
-    fn a_non_empty_project_keeps_bpm_and_meter_and_names_the_values_it_did_not_adopt() {
+    fn a_non_empty_project_adopts_tempo_but_keeps_meter_and_names_the_meter_it_did_not_adopt() {
         let mut project = yeban_model::samples::filled_project();
         project.bpm = 90.0;
         project.time_signature = TimeSignature {
@@ -4651,32 +4737,41 @@ pub mod metadata_adoption_tests {
         let plan = plan_midi_import(&project, &parsed, &MidiImportOptions::default())
             .expect("非空工程也能导入音符");
         assert!(
-            !plan
-                .ops
-                .iter()
-                .any(|op| matches!(op, Op::SetTempo { .. } | Op::SetTimeSignature { .. })),
-            "非空工程 ⛔ 不许改全局 bpm / 拍号: {:?}",
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTempo { old_bpm, new_bpm } if (*old_bpm - 90.0).abs() < 1e-9 && (*new_bpm - 240.0).abs() < 1e-9
+            )),
+            "非空工程必须采纳 tempo 240 BPM: {:?}",
+            plan.ops
+        );
+        assert!(
+            !plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTimeSignature { .. } | Op::SetTimeSignaturePoint { .. }
+            )),
+            "拍号仍守内容门槛，⛔ 不许改: {:?}",
             plan.ops
         );
         assert_eq!(
             plan.losses.aux_events[&MidiAuxEventKind::Tempo],
             MidiLossCount {
                 read: 1,
-                dropped: 1,
-            }
+                dropped: 0
+            },
+            "tempo 已落地，不再报丢"
         );
-        let tempo_reason = &plan.losses.aux_reasons[&MidiAuxEventKind::Tempo];
         assert!(
-            tempo_reason.contains("240.00 BPM @0")
-                && tempo_reason.contains("already has content")
-                && tempo_reason.contains("NOT written"),
-            "tempo 原因必须点名值与 tick，并说明工程已有内容: {tempo_reason}"
+            !plan
+                .losses
+                .aux_reasons
+                .contains_key(&MidiAuxEventKind::Tempo),
+            "落地的 tempo 不许再编一条丢失原因"
         );
         assert_eq!(
             plan.losses.aux_events[&MidiAuxEventKind::TimeSignature],
             MidiLossCount {
                 read: 1,
-                dropped: 1,
+                dropped: 1
             }
         );
         let meter_reason = &plan.losses.aux_reasons[&MidiAuxEventKind::TimeSignature];
@@ -5164,10 +5259,11 @@ pub mod metadata_adoption_tests {
         assert!(!import_target_is_empty(&automation), "自动化点就算内容");
     }
 
-    /// 判据：**非空工程**遇到两条 tempo / 两条拍号必须响亮报丢并列出**两个值**，
-    /// ⛔ 不许覆盖工程已有内容。工程内容必须**原样不动**。
+    /// 判据（T-FIX-2005325 修订）：**非空工程**也要把两条 tempo 变化全部采纳进
+    /// `project.bpm` / `project.tempo_map`；拍号仍守内容门槛，两条都响亮报丢并
+    /// 列出两个值。首条 tempo 在 tick > 0 时同样建立隐含 120 BPM 的 map 点。
     #[test]
-    fn two_tempo_and_meter_changes_are_loud_losses_that_name_every_value() {
+    fn two_tempo_changes_are_adopted_on_a_non_empty_project_but_meter_stays_a_loud_loss() {
         let mut project = yeban_model::samples::filled_project();
         project.bpm = 120.0;
         project.time_signature = TimeSignature {
@@ -5195,27 +5291,42 @@ pub mod metadata_adoption_tests {
         let plan =
             plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("有目标");
         assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTempo { old_bpm, new_bpm }
+                    if (*old_bpm - 120.0).abs() < 1e-9 && (*new_bpm - 100.0).abs() < 1e-9
+            )),
+            "tick 0 的 100 BPM 必须落地: {:?}",
+            plan.ops
+        );
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTempoPoint { tick: 960, new_bpm: Some(bpm), .. }
+                    if (*bpm - 150.0).abs() < 1e-4
+            )),
+            "tick 960 的 150 BPM 必须落地: {:?}",
+            plan.ops
+        );
+        assert!(
             !plan.ops.iter().any(|op| matches!(
                 op,
-                Op::SetTempo { .. }
-                    | Op::SetTimeSignature { .. }
-                    | Op::SetTempoPoint { .. }
-                    | Op::SetTimeSignaturePoint { .. }
+                Op::SetTimeSignature { .. } | Op::SetTimeSignaturePoint { .. }
             )),
-            "非空工程 ⛔ 不发 tempo/拍号操作: {:?}",
+            "非空工程 ⛔ 发拍号操作: {:?}",
             plan.ops
         );
         let tempo = &plan.losses.aux_events[&MidiAuxEventKind::Tempo];
-        assert_eq!((tempo.read, tempo.dropped), (2, 2), "两条都丢");
-        let tempo_reason = &plan.losses.aux_reasons[&MidiAuxEventKind::Tempo];
+        assert_eq!((tempo.read, tempo.dropped), (2, 0), "两条 tempo 都落地");
         assert!(
-            tempo_reason.contains("100.00 BPM @0")
-                && tempo_reason.contains("150.00 BPM @960")
-                && tempo_reason.contains("already has content"),
-            "tempo 原因必须同时点名两个值与 tick，并说明工程已有内容: {tempo_reason}"
+            !plan
+                .losses
+                .aux_reasons
+                .contains_key(&MidiAuxEventKind::Tempo),
+            "落地的 tempo 不许编一条丢失原因"
         );
         let meter = &plan.losses.aux_events[&MidiAuxEventKind::TimeSignature];
-        assert_eq!((meter.read, meter.dropped), (2, 2), "两条都丢");
+        assert_eq!((meter.read, meter.dropped), (2, 2), "两条拍号都丢");
         let meter_reason = &plan.losses.aux_reasons[&MidiAuxEventKind::TimeSignature];
         assert!(
             meter_reason.contains("5/8 @0")
@@ -5224,7 +5335,8 @@ pub mod metadata_adoption_tests {
             "拍号原因必须同时点名两个值与 tick，并说明工程已有内容: {meter_reason}"
         );
 
-        // 首条在 tick > 0 也一样：SMF 隐含 120 BPM / 4/4 ⇒ 仍是两个值。
+        // 首条 tempo 在 tick > 0：SMF 隐含 120 BPM 也要建点；150 BPM @960 同样落地。
+        // 拍号仍按原门槛报丢（隐含 4/4 + 3/4 两个值）。
         let mut late = two_notes(960);
         late = recording(late, MidiAuxEventKind::Tempo, 1);
         late = recording(late, MidiAuxEventKind::TimeSignature, 1);
@@ -5236,11 +5348,22 @@ pub mod metadata_adoption_tests {
         }];
         let plan =
             plan_midi_import(&project, &late, &MidiImportOptions::default()).expect("有目标");
-        let tempo_reason = &plan.losses.aux_reasons[&MidiAuxEventKind::Tempo];
         assert!(
-            tempo_reason.contains("120.00 BPM @0 (SMF default")
-                && tempo_reason.contains("150.00 BPM @960"),
-            "首条 tempo 在 tick > 0 ⇒ 隐含 120 + 150: {tempo_reason}"
+            !plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTempo { new_bpm, .. } if (*new_bpm - 120.0).abs() < 1e-9
+            )),
+            "工程现值已是 120 BPM ⇒ 隐含值不重复发空操作: {:?}",
+            plan.ops
+        );
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTempoPoint { tick: 960, new_bpm: Some(bpm), .. }
+                    if (*bpm - 150.0).abs() < 1e-4
+            )),
+            "150 BPM @960 必须落地: {:?}",
+            plan.ops
         );
         let meter_reason = &plan.losses.aux_reasons[&MidiAuxEventKind::TimeSignature];
         assert!(
@@ -5520,9 +5643,10 @@ pub mod metadata_adoption_tests {
         );
     }
 
-    /// 判据：轨名**去重后才采纳**，多个不同名字 / 空名 / 非 UTF-8 都不挑。
+    /// 判据（T-FIX-2005325 修订）：**首轨**的 `FF 03` 优先采纳；同名的其它轨
+    /// 事件不算丢（目标名一致），不同名 / 空名 / 非 UTF-8 逐条报丢。
     #[test]
-    fn track_names_are_adopted_only_when_one_distinct_name_remains() {
+    fn the_first_track_name_is_adopted_and_other_names_are_loud_losses() {
         let mut project = yeban_model::samples::filled_project();
         let track_id = *project
             .tracks
@@ -5562,7 +5686,7 @@ pub mod metadata_adoption_tests {
             "同名去重 = 两条都落地"
         );
 
-        // ② 两个不同名字 ⇒ ⛔ 不挑，逐条报丢。
+        // ② 首轨 Lead、第二轨 Bass ⇒ 首轨名必须落地，Bass 逐条报丢。
         let mut parsed = two_notes(960);
         parsed = recording(parsed, MidiAuxEventKind::TrackName, 2);
         parsed.track_names = vec![
@@ -5571,23 +5695,24 @@ pub mod metadata_adoption_tests {
         ];
         let plan = plan_midi_import(&project, &parsed, &options).expect("有目标");
         assert!(
-            !plan
-                .ops
-                .iter()
-                .any(|op| matches!(op, Op::SetTrackName { .. })),
-            "两个不同名字 ⇒ ⛔ 改名"
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetTrackName { new_name, .. } if new_name == "Lead"
+            )),
+            "首轨名 Lead 必须落地: {:?}",
+            plan.ops
         );
         assert_eq!(
             plan.losses.aux_events[&MidiAuxEventKind::TrackName],
             MidiLossCount {
                 read: 2,
-                dropped: 2,
+                dropped: 1
             }
         );
         let reason = &plan.losses.aux_reasons[&MidiAuxEventKind::TrackName];
         assert!(
-            reason.contains("Lead") && reason.contains("Bass"),
-            "原因必须列出两个名字: {reason}"
+            reason.contains("Bass") && reason.contains("other tracks"),
+            "原因必须点名被丢的第二轨名: {reason}"
         );
 
         // ③ 一个合法名字 + 空名 + 非 UTF-8 ⇒ 采用合法的那个，另两条报丢。
@@ -5615,8 +5740,10 @@ pub mod metadata_adoption_tests {
         );
         let reason = &plan.losses.aux_reasons[&MidiAuxEventKind::TrackName];
         assert!(
-            reason.contains("1 empty") && reason.contains("1 non-UTF-8"),
-            "原因必须分别点名空名与非 UTF-8: {reason}"
+            reason.contains("1 empty")
+                && reason.contains("1 non-UTF-8")
+                && reason.contains("other tracks"),
+            "原因必须分别点名空名、非 UTF-8 与其它轨: {reason}"
         );
     }
 
@@ -6416,14 +6543,17 @@ pub mod metadata_adoption_tests {
         );
     }
 
-    /// ⭐ T-FIX-354：循环区间外的音符一遍都排不出来 ⇒ 如实记 `clipped`，⛔ 不谎报
-    /// 可听（循环不影响所需长度：`required` 仍以内容末端计）。
+    /// ⭐ T-FIX-2005325：导入时循环窗右端必须随 `requiredDurationTicks` 一起延长。
+    ///
+    /// 旧路径只改 `duration_ticks`：摆放 3840、循环 `0..1920`、音符起于 2000 时，
+    /// 音符虽然进了片段（`start < duration`），但循环区间 `0..1920` 一遍都不展开，
+    /// 回执仍报 `clipped` 且没有声音。修复后 `loop_config.end_tick` 从 1920 延到
+    /// 3360，音符至少有一遍落在窗里；`start_tick` 保持 0，循环仍启用。
     #[test]
-    fn a_note_past_the_loop_end_is_reported_clipped_not_audible() {
+    fn importing_past_the_loop_end_extends_the_loop_window_to_the_required_duration() {
         let mut project = yeban_model::samples::filled_project();
         let (track_id, clip_id) =
             destination(&project, &MidiImportOptions::default()).expect("必须有目标");
-        // 摆放 3840 tick，循环只开 0..1920：区间之外的音符一遍都排不出来。
         let placement = project
             .tracks
             .get_mut(&track_id)
@@ -6438,7 +6568,7 @@ pub mod metadata_adoption_tests {
             start_tick: 0,
             end_tick: 1920,
         };
-        // 一颗起在 2000、止于 2960 的音符（在摆放窗口里，但在循环区间之外）。
+        // 一颗起在 2000、止于 2960 的音符（在摆放窗口里，但在旧循环区间之外）。
         let mut parsed = two_notes(960);
         parsed.notes = vec![ParsedNote {
             track: 0,
@@ -6451,21 +6581,101 @@ pub mod metadata_adoption_tests {
         parsed.end_tick = 2960;
         let plan =
             plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("计划");
+        assert_eq!(plan.required_duration_ticks, 3360, "现有内容末端是 3360");
         assert_eq!(
             (plan.audible_notes, plan.clipped_notes),
-            (0, 1),
-            "循环区间外的音符渲染/引擎都排不出来 ⇒ 如实记 clipped"
-        );
-        assert_eq!(
-            plan.required_duration_ticks, 3360,
-            "现有内容末端仍是 3360（循环不影响所需长度）"
+            (1, 0),
+            "循环窗延到 3360 后，起于 2000 的音符必须可听"
         );
         assert!(
             !plan
                 .ops
                 .iter()
                 .any(|op| matches!(op, Op::SetClipPlacementDuration { .. })),
-            "摆放本来就够长 ⇒ 不扩展"
+            "摆放本就够长（3840 > 3360）⇒ 不发时长扩展"
+        );
+        let loop_op = plan
+            .ops
+            .iter()
+            .find(|op| matches!(op, Op::SetClipPlacementLoop { .. }))
+            .expect("循环窗不够长 ⇒ 必须发循环扩展 op");
+        assert!(
+            matches!(
+                loop_op,
+                Op::SetClipPlacementLoop {
+                    old_loop_config,
+                    new_loop_config,
+                    ..
+                } if old_loop_config.end_tick == 1920
+                    && new_loop_config.enabled
+                    && new_loop_config.start_tick == 0
+                    && new_loop_config.end_tick == 3360
+            ),
+            "循环扩展必须是 0..1920 → 0..3360: {loop_op:?}"
+        );
+    }
+
+    /// ⭐ T-FIX-2005325（Windows 实机复现的精确形状）：循环窗 `0..2880`、音符起于
+    /// 2880。右端开区间 ⇒ 旧路径一遍都排不出来；修复后摆放时值与循环右端一起
+    /// 延到 3360，音符可听。
+    #[test]
+    fn a_note_starting_at_the_old_loop_end_is_audible_after_import() {
+        let mut project = yeban_model::samples::filled_project();
+        let (track_id, clip_id) =
+            destination(&project, &MidiImportOptions::default()).expect("必须有目标");
+        let placement = project
+            .tracks
+            .get_mut(&track_id)
+            .expect("目标轨")
+            .clips
+            .values_mut()
+            .find(|placement| placement.clip_id == clip_id)
+            .expect("目标摆放");
+        placement.duration_ticks = 2880;
+        placement.loop_config = yeban_model::LoopConfig {
+            enabled: true,
+            start_tick: 0,
+            end_tick: 2880,
+        };
+        let mut parsed = two_notes(960);
+        parsed.notes = vec![ParsedNote {
+            track: 0,
+            channel: 0,
+            key: 60,
+            velocity: 100,
+            start_tick: 2880,
+            end_tick: 3360,
+        }];
+        parsed.end_tick = 3360;
+        let plan =
+            plan_midi_import(&project, &parsed, &MidiImportOptions::default()).expect("计划");
+        assert_eq!(
+            (plan.audible_notes, plan.clipped_notes),
+            (1, 0),
+            "起于 2880 的音符必须在循环窗扩展后可听"
+        );
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetClipPlacementDuration {
+                    old_duration_ticks: 2880,
+                    new_duration_ticks: 3360,
+                    ..
+                }
+            )),
+            "摆放时值必须 2880 → 3360: {:?}",
+            plan.ops
+        );
+        assert!(
+            plan.ops.iter().any(|op| matches!(
+                op,
+                Op::SetClipPlacementLoop { new_loop_config, .. }
+                    if new_loop_config.enabled
+                        && new_loop_config.start_tick == 0
+                        && new_loop_config.end_tick == 3360
+            )),
+            "循环窗必须 0..2880 → 0..3360: {:?}",
+            plan.ops
         );
     }
 
@@ -6639,9 +6849,9 @@ pub mod metadata_adoption_tests {
             plan.losses.aux_events[&MidiAuxEventKind::TrackName],
             MidiLossCount {
                 read: 3,
-                dropped: 1,
+                dropped: 0,
             },
-            "只有首轨 Alpha（指挥采纳互斥）是真丢；分轨采纳的 2 条不丢"
+            "首轨 Alpha 进目标轨、分轨 Beta/Gamma 进新轨 ⇒ 三条都落地"
         );
     }
 

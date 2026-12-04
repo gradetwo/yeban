@@ -146,9 +146,53 @@ pub fn import_midi_bytes(
                 Err(MidiImportError::NoDestination(no_destination))
                     if options.clip_id.is_none() =>
                 {
-                    let Some(auto_track) = auto_track_for_empty_destination(project, options)
-                    else {
-                        return Err(MidiImportError::NoDestination(no_destination));
+                    // 没有可用空轨时，只有"工程里根本没有非 master 音轨"才自建一条
+                    // MIDI 轨（真正的空工程）；已有非 master 轨但每条都有摆放时，
+                    // 仍按原样响亮拒绝，⛔ 不为了导入悄悄多造一条轨。
+                    let existing_track = auto_track_for_empty_destination(project, options);
+                    let (auto_track, mut created_ops) = match existing_track {
+                        Some(track) => (track, Vec::new()),
+                        None if project
+                            .tracks
+                            .keys()
+                            .all(|id| *id == project.master_bus_track_id) =>
+                        {
+                            let track_id = EntityId::new();
+                            let mut ops = Vec::new();
+                            if !project
+                                .routing_graph
+                                .nodes
+                                .contains(&project.master_bus_track_id)
+                            {
+                                ops.push(Op::AddRoutingNode {
+                                    node: project.master_bus_track_id,
+                                });
+                            }
+                            ops.push(Op::AddTrack {
+                                track: yeban_model::TrackV3 {
+                                    id: track_id,
+                                    name: "MIDI 1".to_owned(),
+                                    kind: yeban_model::TrackKind::Midi,
+                                    solo_safe: true,
+                                    ..yeban_model::TrackV3::default()
+                                },
+                                index: None,
+                            });
+                            ops.push(Op::AddRoutingNode { node: track_id });
+                            ops.push(Op::ConnectRouting {
+                                edge: yeban_model::RoutingEdge {
+                                    id: EntityId::new(),
+                                    source_node: track_id,
+                                    destination_node: project.master_bus_track_id,
+                                    kind: yeban_model::RoutingKind::TrackToBus,
+                                    gain_db: None,
+                                    source_lane: None,
+                                    dest_lane: None,
+                                },
+                            });
+                            (track_id, ops)
+                        }
+                        None => return Err(MidiImportError::NoDestination(no_destination)),
                     };
                     let clip_id = EntityId::new();
                     let placement_id = EntityId::new();
@@ -179,19 +223,30 @@ pub fn import_midi_bytes(
                     };
                     let mut patched = project.clone();
                     patched.clip_pool.insert(clip_id, entry.clone());
+                    // 新建轨的完整定义已经在 `created_ops` 里；这里只把影子轨塞进
+                    // 纯映射的只读快照，让 `plan_midi_import` 能看见落点。
+                    patched
+                        .tracks
+                        .entry(auto_track)
+                        .or_insert_with(|| yeban_model::TrackV3 {
+                            id: auto_track,
+                            name: "MIDI 1".to_owned(),
+                            kind: yeban_model::TrackKind::Midi,
+                            solo_safe: true,
+                            ..yeban_model::TrackV3::default()
+                        });
                     patched
                         .tracks
                         .get_mut(&auto_track)
                         .expect("自建落点的轨必须在工程里")
                         .clips
                         .insert(placement_id, placement);
-                    let auto_ops = vec![
-                        Op::AddClip { clip: entry },
-                        Op::AddClipPlacement {
-                            track_id: auto_track,
-                            placement,
-                        },
-                    ];
+                    created_ops.push(Op::AddClip { clip: entry });
+                    created_ops.push(Op::AddClipPlacement {
+                        track_id: auto_track,
+                        placement,
+                    });
+                    let auto_ops = created_ops;
                     let auto_options = MidiImportOptions {
                         track_id: Some(auto_track),
                         clip_id: Some(clip_id),
@@ -772,12 +827,11 @@ mod metadata_adoption_tests {
         );
     }
 
-    /// ⭐ `#342`：工程**已有内容**（`filled_project`）⇒ 内容门槛拒绝 tempo 采纳：
-    /// `project.bpm` **一字不变**，整类 `dropped` 且原因**点名两个值**（⛔ 不许静默
-    /// 挑一个）。⚠ `#349` 起 map 本身有落点（空工程会落进 `project.tempo_map`，
-    /// 见 `yeban_midi::import` 的同名判据）；这里拒收的理由是**内容门槛**，⛔ 不是"没有家"。
+    /// ⭐ T-FIX-2005325：工程**已有内容**（`filled_project`）也必须采纳 tempo map。
+    /// 240 BPM @0 写 `project.bpm`；120 BPM @960 写 `project.tempo_map`。旧口径
+    /// 以"改全局会重新计时"为由整类丢弃；任务单要求导入不丢 tempo 变化。
     #[test]
-    fn a_tempo_map_does_not_touch_the_project_bpm_and_names_every_value() {
+    fn a_tempo_map_is_adopted_even_when_the_project_has_content() {
         // 240 BPM @0，120 BPM @960（两个值都与工程的 90 不同）。
         let bytes = smf_with_tempos(&[(0, 250_000), (960, 500_000)]);
         let parsed_file = yeban_midi::midi::parse_smf(&bytes).expect("解析自造 SMF");
@@ -797,23 +851,94 @@ mod metadata_adoption_tests {
             .expect("两段 tempo 的 SMF 必须能导入");
 
         assert_eq!(report.notes, 1, "控制臂：音符必须真的进来了");
-        assert_eq!(
-            port.project().bpm,
-            90.0,
-            "tempo map 没有家 ⇒ ⛔ 不许挑一个值写进单标量 `project.bpm`"
+        assert!(
+            (port.project().bpm - 240.0).abs() < 1e-6,
+            "tick 0 的 240 BPM 必须写进 project.bpm: {}",
+            port.project().bpm
+        );
+        assert!(
+            (port.project().tempo_map.get(&960).copied().unwrap_or(0.0) - 120.0).abs() < 1e-6,
+            "tick 960 的 120 BPM 必须写进 tempo_map: {:?}",
+            port.project().tempo_map
         );
         assert_eq!(
             (
                 report.losses.aux_events[&MidiAuxEventKind::Tempo].read,
                 report.losses.aux_events[&MidiAuxEventKind::Tempo].dropped
             ),
-            (2, 2),
-            "两条 tempo 都丢"
+            (2, 0),
+            "两条 tempo 都落地"
         );
-        let reason = &report.losses.aux_reasons[&MidiAuxEventKind::Tempo];
         assert!(
-            reason.contains("240.00 BPM @0") && reason.contains("120.00 BPM @960"),
-            "损失原因必须**点名两个值**与它们的 tick: {reason}"
+            !report
+                .losses
+                .aux_reasons
+                .contains_key(&MidiAuxEventKind::Tempo),
+            "落地的 tempo 不许编一条丢失原因"
+        );
+    }
+
+    /// ⭐ T-FIX-2005325：真正的空工程（只有 master、零非 master 轨）也必须能导入。
+    /// 旧 T-FIX-720 只处理"有空轨但没摆放"，空工程仍报 `NoDestination` ⇒ exit 3。
+    /// 新路径自建一条 MIDI 轨 + 空片段 + 摆放，并连到 master；一次撤销全收回。
+    #[test]
+    fn empty_project_import_creates_a_midi_track_clip_and_placement() {
+        let mut project = yeban_model::samples::demo_project();
+        let master = project.master_bus_track_id;
+        project.tracks.retain(|id, _| *id == master);
+        project.clip_pool.clear();
+        assert_eq!(project.tracks.len(), 1, "夹具只剩 master");
+        assert!(
+            matches!(
+                destination(&project, &MidiImportOptions::default()),
+                Err(MidiImportError::NoDestination(_))
+            ),
+            "前提：零非 master 轨必须没有目标"
+        );
+        let tracks_before = project.tracks.len();
+        let session = crate::undo::UndoSession::open(
+            "<判据:T-FIX-2005325-empty-project>",
+            "yeban-app",
+            project.clone(),
+            1,
+        )
+        .expect("打开会话");
+        let port = UndoPort::new(session);
+        let report = import_midi_bytes(
+            &port,
+            &smf_with_tempos(&[(0, 500_000)]),
+            &MidiImportOptions::default(),
+            10,
+        )
+        .expect("空工程必须自建 MIDI 目标并导入");
+        assert_eq!(report.notes, 1, "音符必须进来");
+        assert_eq!(report.audible_notes, 1, "自建落点后必须可听");
+        assert_ne!(report.track_id, master, "落点必须是非 master 的新轨");
+        let after = port.project();
+        assert_eq!(after.tracks.len(), tracks_before + 1, "只多一条新轨");
+        let track = after.tracks.get(&report.track_id).expect("新轨必须进工程");
+        assert_eq!(track.kind, yeban_model::TrackKind::Midi);
+        assert!(
+            track.clips.values().any(|p| p.clip_id == report.clip_id),
+            "自建摆放必须挂到新轨"
+        );
+        assert!(
+            after.routing_graph.edges.values().any(|edge| {
+                edge.source_node == report.track_id
+                    && edge.destination_node == master
+                    && edge.kind == yeban_model::RoutingKind::TrackToBus
+            }),
+            "新轨必须自动连到 master"
+        );
+        port.perform(crate::undo::UiAction::Undo);
+        assert_eq!(
+            port.project().tracks.len(),
+            tracks_before,
+            "一次撤销必须把新轨一起收回"
+        );
+        assert!(
+            !port.project().clip_pool.contains_key(&report.clip_id),
+            "一次撤销必须收回自建片段"
         );
     }
 }
