@@ -130,7 +130,7 @@
 - `user-guide/ch08-stems-toast` — blocked：无可见 stems UI / 完成提示
 - `user-guide/ch10-mcp-modes` — blocked：产品内无 MCP 模式面板
 - `user-guide/ch11-silence-checklist` — blocked（待重拍）：界面已落地（帮助 → 静音排查清单，T-FIX-2005133）；待管理侧另派重拍
-- `instruments/sfz-load-report` — blocked：`905f79a` 的 `module-receipt-line` 只有单行人话摘要（装载音源 完成/没做成 + 缺样本/include），不显示 regions、样本来源与 probe 帧数/能量，也没有展开面板；完整字段仅在结构化 `module-status`/日志
+- `instruments/sfz-load-report` — blocked（待重拍）：`module-receipt-line` 已加「详情」展开面板（T-FIX-2005131），显示 regions 数量、样本来源、缺失样本/include 清单与 probe 帧数/能量；数据只解析已有 `module-status`，截图待管理侧另派重拍
 - `mixing/bus-aux-send` — done：总线发送条活界面重拍（T-FIX-2005129）
 - `mixing/send-aux-reverb` — done：发送混响活界面重拍（T-FIX-2005129）
 

@@ -1682,6 +1682,13 @@ export struct HelpShortcutRow {
     status: string,
 }
 
+// SFZ 装载详情一行（T-FIX-2005131）：label 固定，value 来自已有 module-status。
+export struct SfzLoadDetailRow {
+    label: string,
+    value: string,
+    warn: bool,
+}
+
 // 帮助系统：静音排查清单一行。state 与 crates/yeban-app/src/silence_check.rs
 // 的 CheckState::code 同义：0 通过 / 1 异常 / 2 未检测。
 export struct SilenceCheckRow {

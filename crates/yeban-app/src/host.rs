@@ -63,7 +63,10 @@ use crate::input::{Action, Focus, InputContext, LogicalKey, Modifiers, Resolutio
 use crate::meters::{MeterRuntime, MeterSnapshot, silent_snapshot};
 use crate::scene::DemoScene;
 use crate::startup_chooser::key_signature_label;
-use crate::ui::{ImeState, MainWindow, TextureMode, ThemeState, Tokens, YebanTheme};
+use crate::ui::{
+    ImeState, MainWindow, SfzLoadDetailRow as UiSfzLoadDetailRow, TextureMode, ThemeState, Tokens,
+    YebanTheme,
+};
 // `Tokens` 原本只在 linux / windows 的字体注入分支里用（见
 // build_main_window_with_console_tab），故旧版 import 带 cfg 门；拟物线
 // 的 `apply_texture`（全平台无条件写 `Tokens.texture`）落地后 macOS 也有
@@ -24005,11 +24008,34 @@ fn apply_module_receipt_with_alerts(
     ui.set_module_status_succeeded(ok);
     ui.set_module_clipping_warning(clipping_warning.into());
     ui.set_module_import_losses(import_losses.into());
+    sync_sfz_load_details(ui, receipt);
     // T-FIX-2005213：回执行上的「放到音频轨」按钮只属于**当前这条**导入回执。
     // 任何别的模块动作都会换掉回执 ⇒ 同时撤掉按钮与它寻址的片段身份，⛔ 不让旧按钮
     // 指向一条早已不再显示的导入。导入成功路径在本函数之后**再**把这两格写回。
     ui.set_module_audio_placement_available(false);
     ui.set_module_audio_placement_clip("".into());
+}
+
+/// SFZ 装载详情只从已有 `module-status` 回执解析（T-FIX-2005131）।
+///
+/// 非 `load-sfz` 动作 ⇒ 立即收起面板并清空，⛔ 不让上一份 SFZ 详情挂在新回执下。
+fn sync_sfz_load_details(ui: &MainWindow, receipt: &str) {
+    let Some(details) = crate::sfz_load_details::from_receipt(receipt) else {
+        ui.set_sfz_load_details_available(false);
+        ui.set_sfz_load_details_rows(ModelRc::new(VecModel::from(Vec::new())));
+        return;
+    };
+    let rows: Vec<UiSfzLoadDetailRow> = details
+        .rows
+        .iter()
+        .map(|row| UiSfzLoadDetailRow {
+            label: SharedString::from(row.label),
+            value: SharedString::from(row.value.as_str()),
+            warn: row.warn,
+        })
+        .collect();
+    ui.set_sfz_load_details_rows(ModelRc::new(VecModel::from(rows)));
+    ui.set_sfz_load_details_available(true);
 }
 
 /// 母带削波警示行的**可见短句**（`""` = 不削波 ⇒ 不显示）。

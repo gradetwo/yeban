@@ -1,9 +1,9 @@
-import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
+import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 // ⭐ 审计 #20：`ImeState` 必须进这份 `export` 列表。
 // `export global` 只让**同一 .slint 文档树内**的组件可见；Rust 侧
 // `ui.global::<ImeState>()` 要拿到的类型，只有在被**本文件导出**后才会出现在
 // `crate::ui` 模块里（未导出时 E0432: no `ImeState` in `ui`）。
-export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
+export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 
 import { TransportHeaderBar } from "transport_bar.slint";
 import { ZoneBrowserAndInspector } from "left_panel.slint";
@@ -1030,6 +1030,10 @@ export component MainWindow inherits Window {
     // 界面只画这一条 —— 以前 30 个写者写了属性、0 个读者，回执等于不存在。
     in-out property <string> module-status-text: "";
     in-out property <bool> module-status-succeeded: false;
+    // SFZ 装载详情（T-FIX-2005131）：数据只来自已有 module-status 回执解析，
+    // 空/未知字段由宿主写成「未提供」而不是留空。
+    in-out property <bool> sfz-load-details-available: false;
+    in-out property <[SfzLoadDetailRow]> sfz-load-details-rows: [];
     // ⭐ T-FIX-2005213：导入回执行的**两个可点动作**。`available` 由宿主只在
     // `import-audio` 成功回执上置真；`clip` 是那两个按钮寻址的片段身份
     // （26 字符 ULID 原文）——界面只透传，⛔ 不自己从素材池里挑“最后一条”。
@@ -3322,7 +3326,7 @@ export component MainWindow inherits Window {
                 Text {
                     x: 10px;
                     y: 0px;
-                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px);
+                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px);
                     height: parent.height;
                     text: root.receipt-line;
                     color: root.receipt-is-error ? Tokens.record-red : Tokens.ink-2;
@@ -3331,6 +3335,152 @@ export component MainWindow inherits Window {
                     vertical-alignment: center;
                     overflow: TextOverflow.elide;
                 }
+
+                // SFZ 装载详情（T-FIX-2005131）：只在当前回执是 load-sfz 时出现。
+                // 面板内容全部来自已有 module-status 回执，空字段由宿主写明原因。
+                if root.sfz-load-details-available : Rectangle {
+                    x: parent.width - 84px;
+                    y: 0px;
+                    width: 48px;
+                    height: parent.height;
+                    background: transparent;
+
+                    sfz-details-popup := PopupWindow {
+                        x: -self.width + 48px;
+                        y: -self.height - 6px;
+                        width: 460px;
+                        height: 300px;
+                        close-policy: close-on-click-outside;
+
+                        Rectangle {
+                            background: Tokens.bg-panel;
+                            border-width: 1px;
+                            border-color: Tokens.line-strong;
+                            border-radius: Tokens.radius-sm;
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 8px;
+
+                                HorizontalLayout {
+                                    Text {
+                                        text: @tr("SFZ 装载详情");
+                                        color: Tokens.gold-bright;
+                                        font-family: Tokens.font-ui;
+                                        font-size: 13px;
+                                        font-weight: Tokens.font-weight-medium;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                    }
+                                    close_rect := Rectangle {
+                                        width: 22px;
+                                        height: 22px;
+                                        background: transparent;
+                                        accessible-role: button;
+                                        accessible-id: "module-sfz-details-close";
+                                        accessible-label: @tr("关闭 SFZ 装载详情");
+                                        accessible-action-default => { sfz-details-popup.close(); }
+                                        Text {
+                                            text: "×";
+                                            color: Tokens.ink-2;
+                                            font-family: Tokens.font-ui;
+                                            font-size: 11px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { sfz-details-popup.close(); }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: @tr("数值来自已有 module-status 回执；未提供或不可用的字段会明写原因。");
+                                    color: Tokens.ink-2;
+                                    font-family: Tokens.font-ui;
+                                    font-size: 10px;
+                                    wrap: word-wrap;
+                                }
+
+                                Rectangle {
+                                    height: 1px;
+                                    background: Tokens.line-strong;
+                                }
+
+                                details_flick := Flickable {
+                                    vertical-stretch: 1;
+                                    content-width: self.width;
+                                    content-height: Math.max(self.height, details_layout.preferred-height);
+
+                                    details_layout := VerticalLayout {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: details_flick.width;
+                                        height: Math.max(details_flick.height, self.preferred-height);
+                                        spacing: 0px;
+                                        for row in root.sfz-load-details-rows : Rectangle {
+                                            height: 44px;
+                                            background: row.warn ? Tokens.warn-amber.with-alpha(0.055) : transparent;
+
+                                            HorizontalLayout {
+                                                padding-top: 6px;
+                                                padding-bottom: 6px;
+                                                spacing: 8px;
+                                                Text {
+                                                    width: 88px;
+                                                    text: row.label;
+                                                    color: Tokens.ink-2;
+                                                    font-family: Tokens.font-mono;
+                                                    font-size: 10px;
+                                                    vertical-alignment: top;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    text: row.value;
+                                                    color: row.warn ? Tokens.warn-amber : Tokens.ink-1;
+                                                    font-family: Tokens.font-ui;
+                                                    font-size: 10px;
+                                                    wrap: word-wrap;
+                                                    vertical-alignment: top;
+                                                    horizontal-stretch: 1;
+                                                }
+                                            }
+                                            Rectangle {
+                                                y: parent.height - 1px;
+                                                height: 1px;
+                                                background: Tokens.line-strong.with-alpha(0.5);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        text: @tr("详情");
+                        color: Tokens.gold;
+                        font-family: Tokens.font-ui;
+                        font-size: 10px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        accessible-role: button;
+                        accessible-id: "module-sfz-details-toggle";
+                        accessible-label: @tr("展开 SFZ 装载详情");
+                        accessible-action-default => { sfz-details-popup.show(); }
+                    }
+
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { sfz-details-popup.show(); }
+                    }
+                }
+
 
                 // ⭐ T-FIX-2005213：导入回执的**两个动作**。只在 `import-audio` 成功
                 // 那一帧出现；点「放当前轨」= 放到当前音频轨，「新轨+播放头」= 新建
