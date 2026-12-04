@@ -437,7 +437,11 @@ pub fn prioritize_failed_rows(rows: &mut [PluginRow]) {
 ///
 /// 背景（T-FIX-2002141 审计）：同一个 classId 常因**多路径 / 符号链接**在扫描里
 /// 出现多行 ⇒ 面板重复、且坏插件的一行被好插件的同 id 行掩盖。规则：
-/// * `class_id` 为空（模块级失败，没有身份）⇒ 每行按 `path` 各自保留，⛔ 不去重
+/// * `class_id` 为空（模块级失败，没有身份）⇒ 先按 VST3 bundle 收敛：同一个
+///   `Xxx.vst3` 的内外层条目塌成一行（外层的 `Unknown type` 失败行只是目录级
+///   幽灵，见 [`vst3_bundle_key`]）；同一 bundle 里另有可用 class 时，外层失败行
+///   直接丢掉 —— 失败行只留给真正装不上的插件（T-FIX-2005546）；
+/// * 不认识的路径（取不出 `.vst3` 分量）⇒ 每行按 `path` 各自保留，⛔ 不去重
 ///   （不同坏文件不能互相吞掉）；
 /// * 同 id 且**有可用行** ⇒ 只留第一条可用行（可用的那个才是真相；其余路径是同一类）；
 /// * 同 id 全失败 ⇒ 只留第一条，但把 `crash_count`（同类失败出现次数）累加进
@@ -445,14 +449,41 @@ pub fn prioritize_failed_rows(rows: &mut [PluginRow]) {
 /// * 保留首次出现的顺序（稳定去重，界面行不跳位）。
 #[must_use]
 pub fn dedup_rows_by_class_id(rows: Vec<PluginRow>) -> Vec<PluginRow> {
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     let mut out: Vec<PluginRow> = Vec::new();
     // class_id → (out 下标, 该类累计失败行数)
     let mut seen: HashMap<String, (usize, usize)> = HashMap::new();
+    // VST3 bundle → (out 下标, 该 bundle 空 classId 失败行累计数)
+    let mut bundle_failures: HashMap<String, (usize, usize)> = HashMap::new();
+    // 出现过可用行的 bundle ⇒ 外层的「Unknown type」失败行是幽灵行
+    let mut usable_bundles: HashSet<String> = HashSet::new();
     for row in rows {
+        if row.usable {
+            usable_bundles.extend(vst3_bundle_key(&row.path));
+        }
         if row.class_id.is_empty() {
-            // 模块级失败无身份 ⇒ 各自保留（按 path 区分）。
-            out.push(row);
+            if row.disabled {
+                out.push(row);
+                continue;
+            }
+            // 模块级失败没有 classId；但同一 bundle 的内外层条目先按 bundle 收敛。
+            let Some(key) = vst3_bundle_key(&row.path) else {
+                // 不是 VST3 bundle 路径 ⇒ 各自保留（按 path 区分）。
+                out.push(row);
+                continue;
+            };
+            if let Some(&(index, count)) = bundle_failures.get(&key) {
+                let next = count.saturating_add(1);
+                bundle_failures.insert(key, (index, next));
+                let base = out[index]
+                    .error
+                    .clone()
+                    .unwrap_or_else(|| "未知失败".to_owned());
+                out[index].error = Some(format!("{base}（同一 bundle 外层条目累计 {next} 条）"));
+            } else {
+                bundle_failures.insert(key, (out.len(), 1));
+                out.push(row);
+            }
             continue;
         }
         if row.disabled {
@@ -485,7 +516,45 @@ pub fn dedup_rows_by_class_id(rows: Vec<PluginRow>) -> Vec<PluginRow> {
         seen.insert(row.class_id.clone(), (out.len(), failures));
         out.push(row);
     }
+    // 同一 bundle 已有可用 class ⇒ 外层失败行只是目录级幽灵，丢掉。
+    let mut drop: HashSet<usize> = HashSet::new();
+    for (key, (index, _)) in &bundle_failures {
+        if usable_bundles.contains(key) {
+            drop.insert(*index);
+        }
+    }
+    if !drop.is_empty() {
+        out = out
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| !drop.contains(index))
+            .map(|(_, row)| row)
+            .collect();
+    }
     out
+}
+
+/// 从插件路径取 **VST3 bundle 根**，用于识别「同一 bundle 的内外层条目」。
+///
+/// Windows 的 VST3 扫描会同时枚举 `<Name>.vst3` 目录与
+/// `<Name>.vst3/Contents/<arch>/<Name>.vst3` 二进制：外层目录拿不到 classId
+/// （面板显示 `Unknown type` 的失败行），内层二进制才有可实例化的 class。
+/// 判 bundle 只看路径里**第一个**以 `.vst3` 结尾的分量（大小写与 `\`/`/`
+/// 分隔符都不敏感），这样内外层落到同一个键。
+///
+/// 取不出 `.vst3` 分量（例如 `.dll` 或普通路径）⇒ `None`：不认识就不猜。
+#[must_use]
+fn vst3_bundle_key(path: &str) -> Option<String> {
+    let normalized = path.replace('\\', "/").to_ascii_lowercase();
+    let mut parts = normalized.split('/');
+    let mut prefix: Vec<&str> = Vec::new();
+    for part in &mut parts {
+        prefix.push(part);
+        if part.ends_with(".vst3") {
+            return Some(prefix.join("/"));
+        }
+    }
+    None
 }
 
 /// 一个 classId 的持久化失败记录（T-FIX-2002208）。
@@ -1640,6 +1709,76 @@ mod tests {
         let rows = vec![
             row("", "/a/broken1.vst3", false, Some("坏1")),
             row("", "/b/broken2.vst3", false, Some("坏2")),
+        ];
+        assert_eq!(dedup_rows_by_class_id(rows).len(), 2);
+    }
+
+    /// T-FIX-2005546：同一个 VST3 bundle 的「外层目录」与「内层二进制」都失败时，
+    /// 空 classId 的失败行按 bundle 收敛成一行，并保留「累计几条」的读数。
+    #[test]
+    fn dedup_collapses_bundle_level_failures_without_class_id() {
+        let rows = vec![
+            row(
+                "",
+                r"\\?\C:\Plugins\TAL-NoiseMaker.vst3",
+                false,
+                Some("createInstance 失败"),
+            ),
+            row(
+                "",
+                r"\\?\C:\Plugins\TAL-NoiseMaker.vst3\Contents\x86_64-win\TAL-NoiseMaker.vst3",
+                false,
+                Some("createInstance 失败"),
+            ),
+        ];
+        let deduped = dedup_rows_by_class_id(rows);
+        assert_eq!(deduped.len(), 1, "同一 bundle 的内外层条目必须塌成一行");
+        assert!(
+            deduped[0]
+                .error
+                .as_deref()
+                .is_some_and(|e| e.contains("同一 bundle 外层条目累计 2 条")),
+            "累计条数必须可见，⛔ 不静默: {:?}",
+            deduped[0].error
+        );
+    }
+
+    /// T-FIX-2005546 红对照（T-WIN-VAL-20261204-133）：同一 bundle 里已经有可用
+    /// class 时，外层 `Unknown type` 失败行是幽灵行，⛔ 不能留在列表里。
+    #[test]
+    fn dedup_drops_bundle_level_ghost_failure_when_a_class_is_usable() {
+        let rows = vec![
+            row(
+                "",
+                r"C:\Plugins\TAL-NoiseMaker.vst3",
+                false,
+                Some("createInstance 失败（0x80004002 E_NOINTERFACE）"),
+            ),
+            row(
+                "",
+                r"C:\Plugins\TAL-NoiseMaker.vst3\Contents\x86_64-win\TAL-NoiseMaker.vst3",
+                false,
+                Some("createInstance 失败（0x80004002 E_NOINTERFACE）"),
+            ),
+            row(
+                "ABCD",
+                r"C:\Plugins\TAL-NoiseMaker.vst3\Contents\x86_64-win\TAL-NoiseMaker.vst3",
+                true,
+                None,
+            ),
+        ];
+        let deduped = dedup_rows_by_class_id(rows);
+        assert_eq!(deduped.len(), 1, "幽灵失败行必须消失，只剩可用行");
+        assert!(deduped[0].usable);
+        assert_eq!(deduped[0].class_id, "ABCD");
+    }
+
+    /// 不同 bundle 的模块级失败仍然各留一行（别家坏文件不能被吞）。
+    #[test]
+    fn dedup_keeps_failures_of_distinct_bundles() {
+        let rows = vec![
+            row("", r"C:\Plugins\A.vst3", false, Some("坏 A")),
+            row("", r"C:\Plugins\B.vst3", false, Some("坏 B")),
         ];
         assert_eq!(dedup_rows_by_class_id(rows).len(), 2);
     }
