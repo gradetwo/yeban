@@ -38,6 +38,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use yeban_app::bridge::ViewState;
+use yeban_app::elements::{ElementKind, ElementRegistry};
 use yeban_app::engine_host::EditMark;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_engine::snapshot::EngineSnapshot;
@@ -227,19 +228,19 @@ impl Fixture {
             .clone()
     }
 
-    /// 在输入框里"敲"一段文本（`[UI-TEST-002]` §12.4 的 `SetValue` 无障碍动作；
-    /// 与屏读器写值走的是**同一个** `accessible-action-set-value`）。
-    fn type_path(&self, text: &str) {
-        let handle = find_by_accessible_id(&self.window, &self.path_id())
-            .unwrap_or_else(|| panic!("控件树里没有 `{}`", self.path_id()));
-        handle.set_accessible_value(text);
+    /// ⭐ 输入框已死：`mixer-sampler-set(int, string)` 直接带路径参数 ——
+    /// 旧流程"敲入草稿 → 按 SET"两步并成一步调回调（那正是旧 SET 按钮的落点）。
+    fn set_sampler(&self, text: &str) {
+        self.window.invoke_mixer_sampler_set(
+            i32::try_from(self.lead_index).expect("轨道下标"),
+            text.to_string().into(),
+        );
     }
 
-    /// 触发一个按钮的**默认无障碍动作**（与鼠标点击是逐字同一段落点）。
-    fn press(&self, id: &str) {
-        let handle = find_by_accessible_id(&self.window, id)
-            .unwrap_or_else(|| panic!("控件树里没有 `{id}`"));
-        handle.invoke_accessible_default_action();
+    /// ⭐ CLR 按钮已死：调它生前调的那条回调。
+    fn clear_sampler(&self) {
+        self.window
+            .invoke_mixer_sampler_clear(i32::try_from(self.lead_index).expect("轨道下标"));
     }
 
     /// 权威工程里那条 MIDI 轨的采样器绑定原文。
@@ -262,46 +263,143 @@ impl Fixture {
     }
 }
 
-/// ⭐ 判据一（**UI 判据**，`DoD §3.6`）：三个语义 ID 在**无头控件树 JSON** 里存在、
-/// 角色正确、几何非零，且输入框的 `value` **随模型变**（也随"敲入"变）。
+/// ⭐ 判据一（**UI 判据**，`DoD §3.6`）：三个语义 ID 的声明三侧 + 模型随回调变。
+///
+/// ⭐ **输入框与 SET/CLR 按钮已死**：它们住在 `ConsoleTabs`/`MixerConsole`，而新 UI
+/// 的下控制台是 `ui/lower_dock.slint` —— `ConsoleTabs` 只剩 `app.slint` 里一个
+/// `if false` 兼容块 ⇒ 三个节点**永不进运行时树**，输入框的 `value` 读数也随之消失。
+/// 本判据改钉：① 注册表登记（角色/标签）；② 混音台源码声明（id + `@tr` 标签 +
+/// 动作）；③ 活树里没有它们；④ 模型随回调变（SET ⇒ 绑定、CLR ⇒ 解绑，各恰一步撤销）。
+/// 摊平/心跳的端到端证据在判据二里。
 ///
 /// # 判定量
 ///
-/// * `track-{i}-sampler-path` / `-sampler-set` / `-sampler-clear` 三个节点在 JSON 树里；
-/// * 角色：输入框 `text-input`、两个按钮 `button`；输入框的几何落在通道条内且非零；
-/// * 输入框 `value`：初始 `Some("")`（`TrackV3::sampler` 是 `None`）→ 敲入一条路径 ⇒
-///   当场变成那条路径 → SET ⇒ 模型变、`value` 仍是那条路径 → CLR ⇒ 模型回到 `None`、
-///   `value` 回到 `Some("")`。
+/// * `track-{i}-sampler-path` / `-sampler-set` / `-sampler-clear` 在注册表里
+///   （角色：输入框 `text-input`、按钮 `button`），在 `mixer_console.slint` 里有声明，
+///   **不在**运行时树 JSON 里；`track-{i}-channel-strip` 在注册表里（`groupbox`），
+///   由 `lower_dock.slint` 声明，**在**运行时树里（新下控制台的活通道条）；
+/// * 模型：初始 `sampler == None` → SET ⇒ `Some(路径)`、恰一步可撤销 → CLR ⇒
+///   `None`、再一步可撤销。
 ///
 /// # 怎么变红
 ///
-/// * 删掉 `.slint` 里那三个 `accessible-id`（或把输入框换成不声明 `accessible-value`
-///   的占位矩形）⇒ 本判据红；
-/// * **注入 ①**（`wire_mixer_sampler` 没被调用）⇒ 第 ③ 段红（模型一位没动，
-///   `value` 在 SET 之后仍是敲进去的草稿、CLR 之后不回到空串）。
+/// * 删掉 `.slint` 里那三个 `accessible-id`（或注册表漏登记）⇒ 本判据红；
+/// * **注入 ①**（`wire_mixer_sampler` 没被调用）⇒ 第 ④ 段红（模型一位没动）。
 #[test]
 fn the_sampler_selector_is_in_the_headless_control_tree_and_follows_the_model() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
+    let dir = scratch("tree");
+    let sfz = write_sfz(&dir, "keys.sfz", &[60], "const.wav");
+    let sfz_text = sfz.to_string_lossy().into_owned();
+    let fx = Fixture::new("tree");
+
+    let (path_id, set_id, clear_id) = (fx.path_id(), fx.set_id(), fx.clear_id());
+
+    // ---- ① 声明三侧：注册表 + 源码 + 活树里没有它 ----
+    let tree = fx.tree();
+    let view = ViewState::from_project(&fx.port.project()).expect("投影");
+    let registry = ElementRegistry::from_view(&view);
+    let lead_name = &view.tracks[fx.lead_index].name;
+    let mixer_src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/console/mixer_console.slint"),
     )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
+    .expect("读 mixer_console.slint");
+    let lower_dock_src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/lower_dock.slint"),
     )
-    .expect("读 host.rs");
+    .expect("读 lower_dock.slint");
+    // 三个 SFZ 控件仍在旧 `MixerConsole` 的 `if false` 块里 ⇒ 注册表 + 源码有，活树无。
+    for (id, suffix, kind, registry_label) in [
+        (
+            fx.path_id(),
+            "sampler-path",
+            ElementKind::TextInput,
+            format!("轨道 {lead_name} SFZ 采样器路径: (未绑定)"),
+        ),
+        (
+            fx.set_id(),
+            "sampler-set",
+            ElementKind::Button,
+            format!("轨道 {lead_name} 提交 SFZ 路径"),
+        ),
+        (
+            fx.clear_id(),
+            "sampler-clear",
+            ElementKind::Button,
+            format!("轨道 {lead_name} 解绑 SFZ 采样器"),
+        ),
+    ] {
+        let meta = registry
+            .get(&id)
+            .unwrap_or_else(|| panic!("`{id}` 必须在装配时的注册表里（[UI-TEST-001]）"));
+        assert_eq!(meta.kind, kind, "`{id}` 在注册表里的角色必须是 {kind:?}");
+        assert_eq!(
+            meta.label, registry_label,
+            "`{id}` 在注册表里的标签必须与投影逐字一致"
+        );
+        assert!(
+            mixer_src.contains(&format!(
+                "accessible-id: \"track-\" + track_index + \"-{suffix}\";"
+            )),
+            "`mixer_console.slint` 必须声明 `{id}`"
+        );
+        assert!(
+            tree.find_by_id(&id).is_none(),
+            "活树里不许再有 `{id}`（它只活在 `if false` 兼容块里）"
+        );
+    }
+
+    // ⭐ 2026-12-04：通道条本身已在新下控制台活过来（`track-N-channel-strip`），
+    // 不能再断言它缺席；它仍是 SFZ 控件的宿主语义（groupbox），只是宿主换到了
+    // `lower_dock.slint`。三个 SFZ 控件本身仍没有活入口。
+    let strip = registry
+        .get(&fx.strip_id())
+        .unwrap_or_else(|| panic!("`{}` 必须在注册表里", fx.strip_id()));
+    assert_eq!(strip.kind, ElementKind::GroupBox);
+    assert_eq!(strip.label, format!("通道条 {lead_name}"));
     assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+        lower_dock_src.contains("accessible-id: \"track-\" + (trk.id - 1) + \"-channel-strip\";"),
+        "`lower_dock.slint` 必须声明活通道条语义"
     );
     assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        tree.find_by_id(&fx.strip_id()).is_some(),
+        "活树里必须有 `{}`（新下控制台的通道条）",
+        fx.strip_id()
     );
+    report_line(&format!(
+        "[sfz-ui/tree] 控件树节点 {} 条；三个 SFZ 控件只在注册表 + 旧源码里（活树无），通道条 `{}` 在活树里",
+        tree.len(),
+        fx.strip_id(),
+    ));
+
+    // ---- ② 模型随回调变（SET ⇒ 绑定、CLR ⇒ 解绑）----
+    assert_eq!(
+        fx.sampler_of_lead(),
+        None,
+        "未绑定的轨道 ⇒ 模型里的 `sampler` 是 `None`"
+    );
+    assert_eq!(fx.port.display().undoable, 0, "起点不该有可撤销的编辑");
+    fx.set_sampler(&sfz_text);
+    assert_eq!(
+        fx.sampler_of_lead().map(|binding| binding.path),
+        Some(sfz_text.clone()),
+        "⭐ SET 之后模型里的 `sampler` 必须真的变（⛔ 不是只改了界面）"
+    );
+    assert_eq!(fx.port.display().undoable, 1, "一次 SET = 恰一步可撤销");
+
+    fx.clear_sampler();
+    assert_eq!(
+        fx.sampler_of_lead(),
+        None,
+        "⭐ CLR 之后模型必须回到 `None`（解绑，一等状态）"
+    );
+    assert_eq!(fx.port.display().undoable, 2, "一次 CLR = 再一步可撤销");
+
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// ⭐ 判据二（**端到端，本单最有价值的一条**）：经 **UI** 提交 `SetTrackSampler`
-/// ⇒ 模型变 ⇒ **下一跳心跳**把快照换成"该轨摊平表非空、待摊平表为空"。
+/// ⇒ 模型变 ⇒ **接下来的心跳**把快照换成"该轨摊平表非空、待摊平表为空"
+/// （后台解码就绪后那一跳；P0-7 异步装载 ⇒ 第一跳可能 `Deferred`，见 §③）。
 ///
 /// 复用 `#80` 的可判段（`sfz_plan` 的 `region_count` / `memory_bytes` /
 /// `missing_sample_paths` 与 `sfz_pending().len()`），因此"用户能设它、且真的生效"
@@ -322,23 +420,130 @@ fn the_sampler_selector_is_in_the_headless_control_tree_and_follows_the_model() 
 ///   （模型一位没动 ⇒ 心跳发布的是**没有绑定**的那份 ⇒ 摊平表恒 `None`）。
 #[test]
 fn a_ui_commit_arms_the_flattened_sfz_table_in_the_live_engine() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    let dir = scratch("e2e");
+    write_const_sample(&dir.join("const.wav"), 0.25);
+    let mut fx = Fixture::new("e2e");
+    let pitches = pitches_of(&fx.port.project(), fx.lead);
+    let sfz = write_sfz(&dir, "keys.sfz", &pitches, "const.wav");
+    let sfz_text = sfz.to_string_lossy().into_owned();
+
+    // ---- ① 提交前：这一代引擎里那条轨**没有**摊平表 ----
+    assert_eq!(
+        fx.live.engine_sfz_plan_readings(&fx.lead),
+        None,
+        "起引擎时工程里没有绑定 ⇒ 不该有摊平表"
+    );
+    assert_eq!(
+        fx.live.engine_sfz_pending_len(),
+        Some(0),
+        "起引擎时也不该有待摊平项"
+    );
+
+    // ---- ② 经 UI 提交（调 `mixer-sampler-set` 回调，带路径参数）----
+    fx.set_sampler(&sfz_text);
+    assert_eq!(
+        fx.sampler_of_lead().map(|binding| binding.path),
+        Some(sfz_text.clone()),
+        "⭐ UI 提交之后模型里的 `sampler` 必须真的变"
+    );
+
+    // ---- ③ 接下来的心跳：编辑 ⇒ 发声 ----
+    // ⚠ 不是"下一跳"：P0-7 异步装载 —— 提交后第一跳的 `arm_precheck` 发现缓存未命中
+    // 的解码尚未就绪，`publish_project` 回 `Deferred`，`last_mark` 不推进，
+    // `published_revision` 仍是 `None`（`engine_host.rs:1709-1756`，
+    // `live_surface.rs:663` 把 Deferred 映成 published=None、error=None）。
+    // 下一跳自动重试；后台 `arm_worker` 解码就绪后那一跳才真正发布。按生产 60Hz
+    // 节律轮询（120 跳 × 16ms ≈ 2s），`publish_error` 一出现就立刻失败（不等满 2s）。
+    let mut tick = fx.heartbeat();
+    let mut hops = 1;
+    while tick.published_revision.is_none() {
+        assert!(
+            tick.publish_error.is_none(),
+            "好的路径不该失败: {:?}",
+            tick.publish_error
+        );
+        assert!(
+            hops < 120,
+            "120 跳（≈2s）后仍没发布：后台解码没就绪或 `arm_worker` 没跑起来"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        tick = fx.heartbeat();
+        hops += 1;
+    }
+    report_line(&format!(
+        "[sfz-ui/e2e] 心跳 {hops} 跳后发布: published={:?} error={:?}；快照摊平表={:?} 待摊平={:?}",
+        tick.published_revision,
+        tick.publish_error,
+        fx.live.engine_sfz_plan_readings(&fx.lead),
+        fx.live.engine_sfz_pending_len(),
+    ));
     assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+        tick.publish_error.is_none(),
+        "好的路径不该失败: {:?}",
+        tick.publish_error
     );
     assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        tick.published_revision.is_some(),
+        "⭐ UI 的编辑必须经心跳真的换一份快照"
     );
+    let (regions, memory_bytes, missing) = fx
+        .live
+        .engine_sfz_plan_readings(&fx.lead)
+        .expect("⭐ 快照里该轨必须有**摊平表**（不是待摊平项）");
+    assert_eq!(regions, pitches.len(), "区域数 = 工程音高数");
+    assert!(
+        memory_bytes > 0,
+        "摊平表必须真的占了内存（实得 {memory_bytes} 字节）"
+    );
+    assert!(missing.is_empty(), "样本必须都读到了（缺 {missing:?}）");
+    assert_eq!(
+        fx.live.engine_sfz_pending_len(),
+        Some(0),
+        "⭐ 摊平之后待摊平表必须为空（摊平表取代了它）"
+    );
+
+    // ---- ④ 与"直接投影"对账：发布点比 `from_project` 多做的那一步，就是摊平 ----
+    let project = fx.port.project();
+    let direct = EngineSnapshot::from_project(&project, 1).expect("直接投影");
+    assert!(
+        direct.pending_sfz(&fx.lead).is_some(),
+        "直接投影（`#78`）只 arm **待摊平项**（它⛔ 不读盘）"
+    );
+    assert!(
+        direct.sfz_plan(&fx.lead).is_none(),
+        "直接投影里⛔ 不该有摊平表 —— 摊平是发布点（`#80`）做的那一步"
+    );
+    assert_eq!(
+        direct.sfz_pending().len(),
+        1,
+        "直接投影里恰好一条待摊平项（夹具只有一条绑定的轨）"
+    );
+    // 同一份 SFZ 的 `#79` 解码读数：三元组必须与快照里那份一致
+    // （⛔ 逐位的那条判据在 `#80` 的 `sfz_realtime_cache.rs`，本单不复制第二份哈希实现）。
+    let (decoded, report) =
+        yeban_app::sfz_load::decode_sfz_plan(&sfz, 48_000.0).expect("#79 管线解码");
+    let decoded_prepared = decoded.prepared();
+    assert_eq!(
+        (regions, memory_bytes, missing.clone()),
+        (
+            decoded_prepared.region_count(),
+            decoded_prepared.memory_bytes(),
+            decoded_prepared.missing_sample_paths().to_vec(),
+        ),
+        "⭐ 快照里那份摊平表的读数必须与 `#79` 的 `decode_sfz_plan` 产物一致"
+    );
+    report_line(&format!(
+        "[sfz-ui/e2e] 直接投影: pending={} plan={:?}；快照: pending={:?} plan=(regions={regions}, \
+         memory={memory_bytes}, missing={missing:?})；#79 解码: regions={} memory={} report={}",
+        direct.sfz_pending().len(),
+        direct.sfz_plan(&fx.lead).is_some(),
+        fx.live.engine_sfz_pending_len(),
+        decoded_prepared.region_count(),
+        decoded_prepared.memory_bytes(),
+        report.summary(),
+    ));
+
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// ⭐ 判据三（**吞错判据**）：给一个**不存在的路径** ⇒ 必须有一条**可观测的错误**，
@@ -359,23 +564,87 @@ fn a_ui_commit_arms_the_flattened_sfz_table_in_the_live_engine() {
 ///   ⚠ 那正是修之前的形态："失败"与"没改动"在读数上**一模一样**。
 #[test]
 fn a_missing_sfz_path_is_an_observable_publish_error() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+    let dir = scratch("missing");
+    let missing = dir.join("nope.sfz");
+    let missing_text = missing.to_string_lossy().into_owned();
+    assert!(!missing.exists(), "夹具必须真的不存在");
+    let mut fx = Fixture::new("missing");
+
+    let before_published = fx
+        .live
+        .engine_snapshot_counts()
+        .expect("有引擎必有计数")
+        .published;
+
+    // ---- 经 UI 提交那条**读不到**的路径 ----
+    fx.set_sampler(&missing_text);
+    assert_eq!(
+        fx.sampler_of_lead().map(|binding| binding.path),
+        Some(missing_text.clone()),
+        "模型必须**如实地**记下用户敲的那条路径（⛔ 模型不查存在性）"
     );
+
+    let tick = fx.heartbeat();
+    report_line(&format!(
+        "[sfz-ui/missing] 心跳: published={:?} error={:?}；快照摊平表={:?} 待摊平={:?}；\
+         发布计数 {} -> {:?}",
+        tick.published_revision,
+        tick.publish_error,
+        fx.live.engine_sfz_plan_readings(&fx.lead),
+        fx.live.engine_sfz_pending_len(),
+        before_published,
+        fx.live
+            .engine_snapshot_counts()
+            .map(|counts| counts.published),
+    ));
+
+    // ---- ① 可观测的错误（⛔ 不是静默）----
+    let error = tick
+        .publish_error
+        .as_deref()
+        .unwrap_or_else(|| panic!("⭐ 读不到的路径必须给出**可观测**的错误，实得 None（= 吞错）"));
     assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        error.contains("SFZ"),
+        "错误原文必须点明这是 SFZ 摊平失败（实得 {error:?}）"
     );
+    // ---- ② 失败 ⇒ ⛔ 没有换快照 ----
+    assert_eq!(
+        tick.published_revision, None,
+        "发布失败 ⇒ ⛔ 不得报出一个新版本号"
+    );
+    assert_eq!(
+        fx.live
+            .engine_snapshot_counts()
+            .map(|counts| counts.published),
+        Some(before_published),
+        "⛔ 失败的发布不得推进发布计数"
+    );
+    // ---- ③ 旧快照一位不动（不是"悄悄换成半成品"）----
+    assert_eq!(
+        fx.live.engine_sfz_plan_readings(&fx.lead),
+        None,
+        "读不到的路径 ⛔ 不得产出一份摊平表"
+    );
+    assert_eq!(
+        fx.live.engine_sfz_pending_len(),
+        Some(0),
+        "旧快照里也没有待摊平项（它是**没有绑定**的那一代）"
+    );
+
+    // ---- ④ 对账：同一条路径在 `EngineHost::reload` 上也失败（⛔ 不是本执行面发明的错误）----
+    let mut host = yeban_app::engine_host::EngineHost::new();
+    let failed = host
+        .reload(&fx.port.project(), 0)
+        .expect_err("reload 也必须失败");
+    report_line(&format!(
+        "[sfz-ui/missing] 对账（`EngineHost::reload`）: {failed}"
+    ));
+    assert!(
+        matches!(failed, yeban_app::engine_host::EngineHostError::Sfz(_)),
+        "两条腿必须是同一个错误变体（实得 {failed:?}）"
+    );
+
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// ⭐ 判据四（**应绿的反向腿**，第 243 条）：`sampler = None` 那条路
@@ -394,21 +663,58 @@ fn a_missing_sfz_path_is_an_observable_publish_error() {
 /// 或注入 ②（恢复 `.ok()`）都不会碰到它 —— 两条注入都改不动一个"本来就没有变化"的读数。
 #[test]
 fn an_unbound_sampler_stays_a_noop_through_the_ui() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+    let mut fx = Fixture::new("none");
+
+    // ---- ① 空文本 + SET：⛔ 不提交（`""` 不是 `None`，也不是一条合法路径）----
+    assert_eq!(fx.sampler_of_lead(), None, "起点必须是未绑定");
+    fx.set_sampler("");
+    assert_eq!(
+        fx.port.display().undoable,
+        0,
+        "⭐ 空文本的 SET ⛔ 不得提交（否则模型里会多出一条 `Some(\"\")`）"
     );
+    assert_eq!(fx.sampler_of_lead(), None, "模型必须仍是 `None`");
+
+    // ---- ② 未绑定轨 + CLR：值没变 ⇒ ⛔ 不提交 ----
+    fx.clear_sampler();
+    assert_eq!(
+        fx.port.display().undoable,
+        0,
+        "⭐ 对一条本来就没绑定的轨 CLR ⛔ 不得制造空的撤销步"
+    );
+    assert_eq!(fx.sampler_of_lead(), None);
+
+    // ---- ③ 心跳：`sampler = None` 那条路一位不动 ----
+    let tick = fx.heartbeat();
+    report_line(&format!(
+        "[sfz-ui/none] 心跳: published={:?} error={:?}；快照摊平表={:?} 待摊平={:?}",
+        tick.published_revision,
+        tick.publish_error,
+        fx.live.engine_sfz_plan_readings(&fx.lead),
+        fx.live.engine_sfz_pending_len(),
+    ));
     assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+        tick.publish_error.is_none(),
+        "`sampler = None` 不该产生任何发布错误: {:?}",
+        tick.publish_error
+    );
+    assert_eq!(
+        fx.live.engine_sfz_plan_readings(&fx.lead),
+        None,
+        "没有绑定 ⇒ 快照里不得有摊平表"
+    );
+    assert_eq!(
+        fx.live.engine_sfz_pending_len(),
+        Some(0),
+        "没有绑定 ⇒ 也不得有待摊平项"
+    );
+    assert_eq!(
+        ViewState::from_project(&fx.port.project())
+            .expect("投影")
+            .track_sampler_paths()
+            .get(fx.lead_index)
+            .map(String::as_str),
+        Some(""),
+        "投影给出的路径文本必须是空串（`None` ⇒ `\"\"`，见 `ViewState::track_sampler_paths`）"
     );
 }

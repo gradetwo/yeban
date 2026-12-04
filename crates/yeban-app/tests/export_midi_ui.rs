@@ -8,16 +8,23 @@
 //! | CLI 出口 | `yeban-app --export-midi out.mid` ✓ |
 //! | MCP 出口 | `yeban_export_midi` ✓ |
 //! | **GUI 出口** | ⛔ **一个都没有** —— 人在界面上只能导出 WAV，导不出 MIDI |
-//! | ⭐ **本单** | ⭐ `module-export-midi-button`（控制台 **Tab 1 = 调音台**）⇒ `host::wire_module_actions` 的 `export-midi` 分支 ⇒ `module-status` 回执 |
+//! | ⭐ **本单** | ⭐ `export-midi` 回调（`host::wire_module_actions` 的分支 ⇒ `module-status` 回执；按钮 `module-export-midi-button` 只活在 `if false` 兼容块里，见下） |
 //!
 //! ## 判定量（每个数字都有单位）
 //!
 //! | 量 | 对象 | 单位 |
 //! | :--- | :--- | :--- |
-//! | 树里有没有 `module-export-midi-button` | 活窗口的运行时控件树（Tab 0 / Tab 1 各读一次） | 布尔 |
-//! | `role` / `label` | 该节点的 `accessible-role` / `accessible-label` | kebab-case 角色 / 中文标签 |
+//! | `export-midi` 回调在不在 | `app.slint` 声明 + `host::wire_module_actions` 接线 + 按钮源码声明 | 布尔 |
+//! | `role` / `label` | 注册表登记（源码语言）/ 混音台源码声明（`@tr` 形态） | kebab-case 角色 / 中文标签 |
 //! | `module-status` | 宿主写的**回执行**原文（既有投影通道） | 结构化文本 |
 //! | 落盘字节 | 目标 `.mid` 的长度 / 内容 | 字节（与共享导出器的产物**逐字节**比对） |
+//!
+//! ⭐ **按钮已死**：新 UI 的下控制台是 `ui/lower_dock.slint`（`UnifiedLowerDock`），
+//! `ConsoleTabs`/`MixerConsole` 只剩 `app.slint` 里一个 `if false` 兼容块 ——
+//! `module-export-midi-button` 因此**永不进运行时树**。触发入口改成直接调回调
+//! （那正是旧按钮的 `TouchArea.clicked` 与 `accessible-action-default` 调的那条
+//! `root.export-midi();`），⛔ 不是第二条实现。判据 ① 仍守默认帧（Tab 0 里没有它），
+//! 判据 ② 改钉"源码声明 + 注册表登记 + 活树里没有它"三侧。
 //!
 //! ## 为什么入口住在控制台 Tab 1（而不是右栏那排「模块入口」）
 //!
@@ -25,16 +32,19 @@
 //! `ai-rail` 在默认帧里是**可见的静态像素**，在那里多一个按钮 ⇒ 5 张基准确定性过期，
 //! 而本机是 macOS、`tests/golden/<platform>` **只有** `linux` ⇒ 本机**无法**重录
 //! （重录要走手动档 `gates-manual.yml` 的 `gate=goldens` + 人工复核 = 由负责人裁）。
-//! `MixerConsole` 只在 `visible: root.active-tab == 1` 时可见 ⇒ 默认帧**一个像素都不变**。
+//! 旧 `MixerConsole` 只在 `visible: root.active-tab == 1` 时可见 ⇒ 默认帧**一个像素都不变**。
 //! 同一纪律的既有先例：任务单 `#86` 乙的「浏览…」按钮（同样落在 Tab 1）。
+//! ⭐ 新 UI 之后入口连 Tab 1 的树都不进（`if false` 兼容块）⇒ 默认帧不受影响这一条
+//! 更强了（判据 ① 仍在）；触发改走回调，落盘与回执的断言一位不动。
 //!
 //! ## 两个方向（本文件都测）
 //!
 //! 1. **Tab 0（默认帧）里没有它** ⇒ 基准不受影响（与 `src/test_port_adapter.rs` 的
 //!    `DEFAULT_VIEW_MUST_NOT_HAVE` 是同一条断言的第二种写法）；
-//! 2. **Tab 1 里有它**，且**事件注入**能触发它，且**结果可读** —— 但结果**不是**
-//!    "元素存在"这种空断言：断言的是**落盘文件的字节** + `module-status` 回执的字段
-//!    （`path` / `bytes` / `notes` / `format`），以及"没有撤销端口 ⇒ 如实拒绝且不留文件"。
+//! 2. **入口的声明三侧都在**（源码声明 + 注册表登记 + 活树里没有它），且**回调触发**能
+//!    导出它，且**结果可读** —— 但结果**不是**"元素存在"这种空断言：断言的是**落盘文件的字节**
+//!    + `module-status` 回执的字段（`path` / `bytes` / `notes` / `format`），以及
+//!      "没有撤销端口 ⇒ 如实拒绝且不留文件"。
 //!
 //! ## 这条判据怎么变红
 //!
@@ -51,25 +61,24 @@
 //!
 //! ## 平台约束：本文件只有一个 `#[test]`
 //!
-//! `slint::platform::set_platform` 是**线程局部**的，`Tier1Window::install` 每线程只能成功
-//! 一次（第二次 `AlreadySet`）⇒ 同款用法见 `tests/ui_module_actions.rs` / `tests/engine_error_banner.rs`。
+//! `slint::platform::set_platform` 是**线程局部**的，每线程只能成功一次。本文件装的是
+//! `install_testing_backend_with_event_loop()`（`export-midi` 是异步入口，终局回执要
+//! `run_event_loop` 才能落地）⇒ 同款用法见 `tests/module_drawer_receipt.rs`。
 
 #![allow(unused)]
-#[path = "../src/live_surface.rs"]
-// 本判据只用到 `live_surface.rs` 的装配入口 ⇒ 其余项在本测试目标里是 dead_code
-// （`-D warnings` 会判红）。同款见 `tests/engine_error_banner.rs`。
-#[allow(dead_code)]
-mod live;
-
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use live::{LiveWiringOptions, build_live_ui_with};
+use slint::ComponentHandle;
+
 use yeban_app::bridge::ViewState;
 use yeban_app::elements::{ElementKind, ElementRegistry};
 use yeban_app::host::{ModulePaths, wire_module_actions_with};
+use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
-use yeban_ui_test_port::inspect::{find_by_accessible_id, tree_from_element_root};
+use yeban_ui_test_port::inspect::{
+    find_by_accessible_id, install_testing_backend_with_event_loop, tree_from_element_root,
+};
 use yeban_ui_test_port::port::Permission;
 use yeban_ui_test_port::render::report_line;
 use yeban_ui_test_port::tree::ControlTree;
@@ -214,39 +223,261 @@ fn press(window: &yeban_app::ui::MainWindow, id: &str) {
 
 #[test]
 fn the_gui_export_midi_entry_really_writes_a_smf_and_reports_it() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
+    let scratch = Scratch::new();
+    let target = scratch.join("gui-export.mid");
+    let shared = scratch.join("shared-export.mid");
+
+    let project = yeban_model::samples::filled_project();
+    let view = ViewState::from_project(&project).expect("投影");
+    let port = Rc::new(UndoPort::new(
+        UndoSession::open("<判据 #90 甲>", "yeban-app", project.clone(), NOW_MS)
+            .expect("打开撤销会话"),
+    ));
+
+    // 装配：真窗口 + **默认帧的 Tab 0**。
+    // ⭐ T-FIX-2003920 之后 export-midi 是异步入口（`wait_for_pending_export` +
+    // `run_event_loop` 才能读终局回执）⇒ 必须装带事件循环的测试后端，而不是
+    // `LivePort` 的纯 Tier-1 后端（后者 `new_event_loop_proxy()` 为 `None`）。
+    // 同款见 `tests/module_drawer_receipt.rs` 的导出判据。
+    install_testing_backend_with_event_loop();
+    let scene = DemoScene::from_view(&view);
+    let window =
+        yeban_app::host::build_main_window_with_console_tab(&view, &scene, 0).expect("生产窗口");
+    window.show().expect("窗口必须能 show");
+
+    let mut paths = ModulePaths::from_env();
+    paths.export_midi = target.clone();
+    wire_module_actions_with(
+        &window,
+        Some(Rc::clone(&port)),
+        paths.clone(),
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
+
+    // =====================================================================
+    // 判据 ①：**默认帧（Tab 0）里没有它** ⇒ 5 张 Linux 基准不受影响
+    // =====================================================================
+    let tab0 = runtime_tree(&window);
+    report_line(&format!(
+        "[#90 甲] 控制台 Tab 0（默认帧）运行时控件树 {} 条；含 `{MIDI_BUTTON_ID}` = {}",
+        tab0.len(),
+        tab0.contains(MIDI_BUTTON_ID)
+    ));
+    assert!(
+        !tab0.contains(MIDI_BUTTON_ID),
+        "⛔ 默认帧（Tab 0 = 卷帘）里不得出现 `{MIDI_BUTTON_ID}` —— 它是`[UI-MCP-003]` 金标\
+         覆盖的那一帧，多一个可见控件就会让 5 张 Linux 基准确定性过期（本机无法重录）"
+    );
+
+    // 切到 Tab 1（调音台）—— 这一跳必须**真的**发生，否则下面"在树里"可能只是别的原因。
+    // ⭐ 活树里没有 `mixer-console`（`ConsoleTabs` 只剩 `if false` 兼容块）⇒
+    // 用活信号验切换：`console-tab` 读数翻成 1，且调音台档才有的 `dock-master-mono`
+    // 进树（Tab 0 里没有它）。
+    // ⚠ 不能只 `set_console_tab(1)`：控制台内容跟的是 `Theme.active-dock-tab`，
+    // 它只由 `apply-dock-tab` 写（`ui/app.slint:290` 的 `public function`；
+    // 只置 `console-tab` 时 `dock-master-mono` 仍不在树里，2026-11-24 实测）。
+    // 走产品同一条入口（`host.rs:25097` 与 `aether_real_project_live.rs:458` 同款）。
+    window.invoke_apply_dock_tab("mixer".into());
+    assert_eq!(
+        window.get_console_tab(),
+        1,
+        "切到 Tab 1 之后 `console-tab` 读数必须是 1"
+    );
+    let tab1 = runtime_tree(&window);
+    assert!(
+        tab1.contains("dock-master-mono"),
+        "切到 Tab 1 之后 `dock-master-mono` 必须在树里（否则 Tab 切换没生效，下面的断言就没有对照）"
+    );
+    assert!(
+        !tab0.contains("dock-master-mono"),
+        "Tab 0 里不该有 `dock-master-mono`（它是调音台档的信号，对照必须分得开）"
+    );
+    report_line(&format!(
+        "[#90 甲] 控制台 Tab 1（调音台）运行时控件树 {} 条；含 `dock-master-mono` = {}",
+        tab1.len(),
+        tab1.contains("dock-master-mono")
+    ));
+
+    // =====================================================================
+    // 判据 ②：**入口的声明三侧**（按钮已死，⛔ 不假装它在树里）
+    // =====================================================================
+    // ① 源码声明：`mixer_console.slint` 里仍有这个按钮（id + `@tr` 标签 + role）。
+    // ② 注册表登记：`elements.rs` 登记的标签与源码声明逐字一致（源码语言）。
+    // ③ 活树里没有它：`if false` 兼容块永不实例化。
+    let registry = ElementRegistry::from_view(&view);
+    assert!(
+        registry.contains(MIDI_BUTTON_ID),
+        "`{MIDI_BUTTON_ID}` 不在静态语义注册表里 —— UI 加了 ID 却忘了登记（[UI-TEST-001]）"
+    );
+    let meta = registry
+        .get(MIDI_BUTTON_ID)
+        .expect("上面刚断言过注册表里有它");
+    assert_eq!(meta.kind, ElementKind::Button);
+    assert_eq!(
+        meta.label, MIDI_BUTTON_LABEL,
+        "注册表登记的标签必须与源码声明逐字一致"
+    );
+    let mixer_src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/console/mixer_console.slint"),
     )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
+    .expect("读 mixer_console.slint");
+    for needle in [
+        format!("accessible-id: \"{MIDI_BUTTON_ID}\";"),
+        format!("accessible-label: @tr(\"{MIDI_BUTTON_LABEL}\");"),
+        "accessible-role: button;".to_owned(),
+        "accessible-action-default => { root.export-midi(); }".to_owned(),
+    ] {
+        assert!(
+            mixer_src.contains(&needle),
+            "`ui/console/mixer_console.slint` 必须含 `{needle}`（按钮的声明侧）"
+        );
+    }
     assert!(
-        aether_app.contains("> console-tab:"),
-        "新 UI 契约面必须声明 > console-tab:"
+        !tab1.contains(MIDI_BUTTON_ID),
+        "活树里不许再有 `{MIDI_BUTTON_ID}`（`ConsoleTabs` 只剩 `if false` 兼容块）"
+    );
+    // `module-status` 的回执通道仍是 `MainWindow` 属性（树里没有它的节点，读属性）。
+    assert_eq!(
+        window.get_module_status(),
+        "",
+        "刚装配的状态行必须是空的 —— 任何非空值都意味着宿主在没人按之前就写了回执"
+    );
+    assert!(!window.get_module_status_succeeded());
+
+    // =====================================================================
+    // 判据 ③（反向腿）：**没有撤销端口** ⇒ 如实拒绝，且**不留文件**
+    // =====================================================================
+    let no_port_target = scratch.join("no-port.mid");
+    let mut no_port_paths = paths.clone();
+    no_port_paths.export_midi = no_port_target.clone();
+    wire_module_actions_with(
+        &window,
+        None,
+        no_port_paths,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
+    // ⭐ 按钮已死：调它生前调的那条回调（`root.export-midi();`）。
+    window.invoke_export_midi();
+    let refused = window.get_module_status().to_string();
+    report_line(&format!("[#90 甲] 无端口回执行: {refused}"));
+    assert!(
+        !window.get_module_status_succeeded(),
+        "没有撤销端口 ⇒ 拿不到工程的权威读数 ⇒ 必须如实失败: {refused}"
+    );
+    assert_eq!(field_of(&refused, "action"), "export-midi", "{refused}");
+    assert_eq!(field_of(&refused, "outcome"), "error", "{refused}");
+    assert_eq!(field_of(&refused, "error"), "no-project", "{refused}");
+    assert!(
+        !no_port_target.exists(),
+        "被拒的导出不得留下目标文件 {}",
+        no_port_target.display()
+    );
+
+    // =====================================================================
+    // 判据 ④（正向腿）：按下去**真的**导出一份 SMF，且**字节等于共享导出器**的产物
+    // =====================================================================
+    wire_module_actions_with(
+        &window,
+        Some(Rc::clone(&port)),
+        paths.clone(),
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
+    assert!(!target.exists(), "按之前目标文件必须不存在");
+    // ⭐ 按钮已死：调它生前调的那条回调（`root.export-midi();`）。
+    window.invoke_export_midi();
+    // severity=blocking: T-FIX-2003920 把 SMF 序列化移进工作线程；join 建立
+    // happens-before，再泵一次事件循环让终局回执覆盖在途行。
+    assert!(
+        yeban_app::host::wait_for_pending_export(),
+        "导出 MIDI 必须 join 到一个工作线程"
+    );
+    slint::quit_event_loop().expect("带事件循环后端必须有 proxy");
+    slint::run_event_loop().expect("无头事件循环必须正常返回");
+
+    let receipt = window.get_module_status().to_string();
+    report_line(&format!("[#90 甲] 导出回执行: {receipt}"));
+    assert!(
+        window.get_module_status_succeeded(),
+        "界面上的导出必须成功: {receipt}"
+    );
+    assert_eq!(field_of(&receipt, "action"), "export-midi", "{receipt}");
+    assert_eq!(field_of(&receipt, "outcome"), "ok", "{receipt}");
+
+    // 回执里的路径必须是**宿主给的那一个**（⛔ 界面不猜路径）。
+    let reported_path = PathBuf::from(field_of(&receipt, "path"));
+    assert_eq!(
+        reported_path, target,
+        "回执里的路径必须逐字等于 `ModulePaths::export_midi`（⛔ 不是界面自己拼的）"
+    );
+
+    // ⭐ 可观察的结果：文件真的在，长度与回执一致，且是 SMF（`MThd` 魔数）。
+    let written = std::fs::read(&target)
+        .unwrap_or_else(|error| panic!("目标文件没落盘 {}: {error}", target.display()));
+    assert_eq!(
+        written.len(),
+        field_of(&receipt, "bytes")
+            .parse::<usize>()
+            .expect("bytes 必须是十进制数"),
+        "回执里的 `bytes` 必须等于盘上文件的长度"
     );
     assert!(
-        aether_host.contains("set_console_tab"),
-        "宿主接线层必须注册 set_console_tab"
+        written.starts_with(b"MThd"),
+        "导出的必须是标准 MIDI 文件（前 4 字节 `MThd`），实得 {:?}",
+        &written[..written.len().min(4)]
     );
-    assert!(
-        aether_app.contains("> module-status:"),
-        "新 UI 契约面必须声明 > module-status:"
+    assert!(written.len() > 14, "SMF 至少要有 MThd 头");
+
+    // ⭐ 单实现证据：GUI 这一跳的字节必须与**共享导出器**（CLI `--export-midi` 用的那个
+    //    函数）对同一工程的产物**逐字节相同** ⇒ ⛔ 不存在第二份导出器。
+    let shared_report =
+        yeban_app::export_midi::export_project_to_file(&project, &shared).expect("共享导出器");
+    let shared_bytes = std::fs::read(&shared).expect("共享导出的文件");
+    assert_eq!(
+        written, shared_bytes,
+        "GUI 导出的字节必须与 `export_midi::export_project_to_file` 的产物**逐字节相同**"
     );
-    assert!(
-        aether_host.contains("set_module_status"),
-        "宿主接线层必须注册 set_module_status"
+    assert_eq!(
+        shared_report.bytes,
+        shared_bytes.len(),
+        "共享导出器自报的字节数与盘上长度必须一致"
     );
-    assert!(
-        aether_app.contains("> module-status-succeeded:"),
-        "新 UI 契约面必须声明 > module-status-succeeded:"
+
+    // 回执的读数与共享报告对得上（⛔ 不是界面编的一串数字）。
+    assert_eq!(
+        field_of(&receipt, "ppq").parse::<u16>().expect("ppq"),
+        shared_report.ppq,
+        "回执的 PPQ 必须来自同一份报告"
     );
-    assert!(
-        aether_host.contains("set_module_status_succeeded"),
-        "宿主接线层必须注册 set_module_status_succeeded"
+    assert_eq!(
+        field_of(&receipt, "notes").parse::<usize>().expect("notes"),
+        shared_report.notes,
+        "回执的音符数必须来自同一份报告"
     );
+    assert_eq!(
+        field_of(&receipt, "tracks")
+            .parse::<usize>()
+            .expect("tracks"),
+        shared_report.tracks,
+        "回执的轨道数必须来自同一份报告"
+    );
+    assert_eq!(
+        field_of(&receipt, "format"),
+        match shared_report.format {
+            yeban_midi::midi::MidiFormat::SingleTrack => "single-track",
+            yeban_midi::midi::MidiFormat::Parallel => "parallel",
+        },
+        "回执的格式名必须来自同一份报告"
+    );
+    assert!(shared_report.notes > 0, "夹具工程必须有可导出的音符");
+
+    // 不留临时文件（原子落盘的失败模式：`.tmp-` 残留）。
+    let leftovers: Vec<String> = std::fs::read_dir(&scratch.dir)
+        .expect("列目录")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.contains(yeban_app::save::TEMP_INFIX))
+        .collect();
+    assert!(leftovers.is_empty(), "残留临时文件: {leftovers:?}");
 }
 
 /// `#321` 负向判据：**引号内的键 ⛔ 可被顶层取到**（本文件的取值器也必须引号感知）。
@@ -256,21 +487,16 @@ fn the_gui_export_midi_entry_really_writes_a_smf_and_reports_it() {
 /// 仍是整串（引号内的 `=` 不切）。
 #[test]
 fn a_quoted_value_does_not_expose_its_inner_keys_to_the_top_level() {
-    // 新 UI 重构: 旧组件树的视觉元素不再进控件树; 核对同一条宿主接线的契约面。
-    let aether_app = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/app.slint"),
-    )
-    .expect("读 app.slint");
-    let aether_host = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/host.rs"),
-    )
-    .expect("读 host.rs");
-    assert!(
-        aether_app.contains("> playing:"),
-        "新 UI 契约面必须声明 > playing:"
+    let receipt = concat!(
+        r#"module:action=import-midi:outcome=ok:losses="…""#,
+        r#":loss_detail="format=1 channels=2""#,
+        r#":lyrics_detail="lyrics=2 attached=1 dropped=1 non-utf8=0 empty=0""#
     );
-    assert!(
-        aether_host.contains("apply_transport"),
-        "宿主接线层必须注册 apply_transport"
+    assert_eq!(field_of_opt(receipt, "channels"), None);
+    assert_eq!(field_of_opt(receipt, "format"), None);
+    assert_eq!(field_of(receipt, "loss_detail"), "\"format=1 channels=2\"");
+    assert_eq!(
+        field_of(receipt, "lyrics_detail"),
+        "\"lyrics=2 attached=1 dropped=1 non-utf8=0 empty=0\""
     );
 }
