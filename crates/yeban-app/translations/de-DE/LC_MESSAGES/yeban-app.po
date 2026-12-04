@@ -3508,3 +3508,10 @@ msgstr "1 Takt ausblenden"
 
 msgid "移除淡入淡出"
 msgstr "Fades entfernen"
+
+# --- T-FIX-1056: primary / secondary clip selection ---
+msgid "主选中"
+msgstr "Hauptauswahl"
+
+msgid "次选中"
+msgstr "Sekundärauswahl"

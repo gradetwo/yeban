@@ -3508,3 +3508,10 @@ msgstr "Плавное затухание 1 такт"
 
 msgid "移除淡入淡出"
 msgstr "Убрать плавные переходы"
+
+# --- T-FIX-1056: primary / secondary clip selection ---
+msgid "主选中"
+msgstr "Основное выделение"
+
+msgid "次选中"
+msgstr "Дополнительное выделение"

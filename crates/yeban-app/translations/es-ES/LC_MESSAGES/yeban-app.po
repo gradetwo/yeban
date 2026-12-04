@@ -3508,3 +3508,10 @@ msgstr "Fundido de salida 1 compás"
 
 msgid "移除淡入淡出"
 msgstr "Quitar fundidos"
+
+# --- T-FIX-1056: primary / secondary clip selection ---
+msgid "主选中"
+msgstr "Selección principal"
+
+msgid "次选中"
+msgstr "Selección secundaria"

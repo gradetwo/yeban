@@ -3508,3 +3508,10 @@ msgstr "1小節のフェードアウト"
 
 msgid "移除淡入淡出"
 msgstr "フェードを削除"
+
+# --- T-FIX-1056: primary / secondary clip selection ---
+msgid "主选中"
+msgstr "主選択"
+
+msgid "次选中"
+msgstr "副選択"

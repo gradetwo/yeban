@@ -768,6 +768,10 @@ fn array_instance_addrs(ui: &yeban_app::ui::MainWindow) -> Vec<(&'static str, us
     // `apply_view` 的每帧路径上（按界面选区集重算）⇒ 必须计入这份清单。
     push!("clip-selected-flags", get_clip_selected_flags);
     push!("timeline-block-selected", get_timeline_block_selected);
+    // ⭐ T-FIX-1056：主选中投影与选中标志同一帧重算（多选时给主选中画角标）
+    // ⇒ 同样是 `apply_view` 每帧路径上的数组；走 `write_slice_if_changed`，
+    // 同一 view 两次注入内容不变 ⇒ 不换实例，预算 7 不动。
+    push!("timeline-block-primary", get_timeline_block_primary);
     // ⭐ T-ISS-MWW4H9E9 补账：时间线块模型也在 `apply_view` 每帧路径上
     // （`ModelRc::new(VecModel::from(view_to_timeline_blocks(view)))`，每次新建
     // 模型实例）⇒ 必须计入，否则预算漏数。

@@ -1339,8 +1339,9 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         ui.set_timeline_blocks(ModelRc::new(VecModel::from(next_blocks)));
     }
     // 框选标志（结构面，line/blank-drag-selection）：块数组刚被整体替换 ⇒ 与它
-    // 同序的 `timeline-block-selected` 必须同帧按选区集重算，⛔ 不许留上一份
-    // 工程的标志配新块（写入点收在 `refresh_timeline_block_selected` 里，
+    // 同序的 `timeline-block-selected` / `timeline-block-primary` 必须同帧按选区集
+    // 与主选中重算，⛔ 不许留上一份工程的标志配新块（写入点收在
+    // `refresh_timeline_block_selected` 里，
     // 与 `apply_current_scene` / `inject_sidebar` 同款收拢法；数组本身计入
     // `PER_FRAME_ARRAY_REWRITE_BUDGET`，见 `tests/perf_draw_budget.rs`）。
     refresh_timeline_block_selected(ui);
@@ -15079,10 +15080,12 @@ pub fn clip_marquee_hits(view: &ViewState, x1: f32, y1: f32, x2: f32, y2: f32) -
         .collect()
 }
 
-/// 按界面上的选区集重算 `timeline-block-selected`（与 `timeline-blocks`
-/// 同序同长）。写者只有两处：[`apply_view`]（块数组整体替换后）与
-/// [`apply_clip_selection`]（选区变化时）—— 两处都是"另一份同序数据刚变"的
-/// 同一帧，⛔ 不许第三处单独写这个标志（标志与集错位是本仓反复记录的错位类）。
+/// 按界面上的选区集重算 `timeline-block-selected` 与 `timeline-block-primary`
+/// （两者都与 `timeline-blocks` 同序同长）。写者只有两处：[`apply_view`]（块数组
+/// 整体替换后）与 [`apply_clip_selection`]（选区变化时）—— 两处都是"另一份同序
+/// 数据刚变"的同一帧，⛔ 不许第三处单独写这些标志（标志与集错位是本仓反复记录
+/// 的错位类）。T-FIX-1056：多选时主选中由 `selected-clip-ulid` 单独投影一格，
+/// 界面凭它画主选中角标，⛔ 不在 `.slint` 里比较身份。
 pub fn refresh_timeline_block_selected(ui: &MainWindow) {
     use slint::Model as _;
     let selected: Vec<String> = ui
@@ -15090,6 +15093,7 @@ pub fn refresh_timeline_block_selected(ui: &MainWindow) {
         .iter()
         .map(|id| id.to_string())
         .collect();
+    let primary = ui.get_selected_clip_ulid().to_string();
     let ids: Vec<String> = ui
         .get_timeline_blocks()
         .iter()
@@ -15098,6 +15102,13 @@ pub fn refresh_timeline_block_selected(ui: &MainWindow) {
     let flags = crate::input::flags_for_ids(&selected, &ids);
     write_slice_if_changed(ui.get_timeline_block_selected(), &flags, |model| {
         ui.set_timeline_block_selected(model)
+    });
+    let primary_flags: Vec<bool> = ids
+        .iter()
+        .map(|id| !primary.is_empty() && id == &primary)
+        .collect();
+    write_slice_if_changed(ui.get_timeline_block_primary(), &primary_flags, |model| {
+        ui.set_timeline_block_primary(model)
     });
 }
 

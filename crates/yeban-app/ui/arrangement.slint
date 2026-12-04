@@ -136,6 +136,11 @@ export component ArrangementViewport inherits Rectangle {
     /// 与 `timeline-blocks` 同序同长的选中标志（宿主重算）；长度不一致时
     /// 块高亮回落到只认主选中（投影刚换、标志未跟上的那一帧不许误亮）。
     in property <[bool]> timeline-block-selected: [];
+    /// 与 `timeline-blocks` 同序同长的**主选中**标志（宿主按
+    /// `selected-clip-ulid` 重算；界面只读）。多选时只有主选中那一条为真；
+    /// 单选时仍为真，但界面只在多选（`selected-clip-ulids.length > 1`）时
+    /// 画角标，⛔ 不让单选视觉回归。
+    in property <[bool]> timeline-block-primary: [];
     // ---- 剪辑拖动（T-FIX-234）：拖动期只写这两个草稿属性，松手才提交一次 Op ----
     // clip-drag-ulid = 正在拖的摆放身份（空串 = 没有手势）；preview-dx = 宿主算好的
     // 预览位移（逻辑像素，已吸附）。拖动面上的指针坐标系因此保持稳定（见 clip-…-body）。
@@ -166,6 +171,22 @@ export component ArrangementViewport inherits Rectangle {
             || (root.clip-drag-is-group
                 && root.timeline-block-selected.length == root.timeline-blocks.length
                 && root.timeline-block-selected[index])
+    }
+    /// 块是否为**主选中**：只读宿主投影，界面不比较 `selected-clip-ulid`。
+    /// 长度对不上（投影刚换、标志未跟上）⇒ 返回 false，由选区标志保证“已选中”
+    /// 不丢；主选中角标只在这一帧缺席，下一帧宿主重算即恢复。
+    pure function block-is-primary(ulid: string, index: int) -> bool {
+        ulid != ""
+            && root.timeline-block-primary.length == root.timeline-blocks.length
+            && root.timeline-block-primary[index]
+    }
+    /// 块是否为**已选中**（主选中或次选中）：主选中投影优先；选区标志与块
+    /// 同序同长时才读（长度对不上 ⇒ 回落主选中，⛔ 不错位误亮）。
+    pure function block-is-selected(ulid: string, index: int) -> bool {
+        ulid != ""
+            && (root.block-is-primary(ulid, index)
+                || (root.timeline-block-selected.length == root.timeline-blocks.length
+                    && root.timeline-block-selected[index]))
     }
     // ⭐ T-FIX-209：纵向预览 —— 目标行下标（-1 = 与起始行相同，不画线）与目标行顶沿
     // （行空间 y，与 `track-ys` 同帧；落点金线画在该顶沿，与重排插入线同款）。
@@ -2676,6 +2697,8 @@ export component ArrangementViewport inherits Rectangle {
                                 property <length> blk-vis-x: Math.max(blk-raw-x, 0px);
                                 property <length> blk-vis-r: Math.min(blk-raw-x + blk-draw-width, root.width);
                                 if blk.track_id == trk.id && blk-vis-r > blk-vis-x : Rectangle {
+                                    property <bool> blk-is-primary: root.block-is-primary(blk.clip_ulid, blk_idx);
+                                    property <bool> blk-is-selected: root.block-is-selected(blk.clip_ulid, blk_idx);
                                     x: blk-vis-x;
                                     y: 4px;
                                     width: Math.max(2px, blk-vis-r - blk-vis-x);
@@ -2694,16 +2717,20 @@ export component ArrangementViewport inherits Rectangle {
                                     // 同色边框去除（九版，Wang 16:43）：未选中片段原有
                                     // trk.color α0.55 同色边框整圈去掉（宽 0，无边框）；
                                     // 选中片段的 2px 纯白边框保留（选中指示，非同色边框）。
-                                    // 选中 = 主选中 **或** 框选标志（标志与块同序同长时才读，
-                                    // 长度对不上 ⇒ 只认主选中，⛔ 不错位误亮）。
-                                    border-width: blk.clip_ulid != "" && (blk.clip_ulid == root.selected-clip-ulid || (root.timeline-block-selected.length == root.timeline-blocks.length && root.timeline-block-selected[blk_idx])) ? 2px : 0px;
+                                    // T-FIX-1056：主选中/次选中都保留 2px 纯白边框（次选中仍明确
+                                    // 是选中态）；主选中额外画左上角白色 L 角标（只在多选时出现，
+                                    // 单选视觉与旧版逐像素一致）。主选中身份只读宿主投影
+                                    // `timeline-block-primary`，界面⛔ 不比较 `selected-clip-ulid`。
+                                    border-width: blk-is-selected ? 2px : 0px;
                                     border-color: Tokens.skin-text-strong;
                                     clip: true;
                                     accessible-role: list-item;
                                     accessible-id: "clip-" + blk.clip_ulid + "-header";
                                     accessible-label: @tr("片段 {}", blk.label);
                                     accessible-item-selectable: true;
-                                    accessible-item-selected: blk.clip_ulid != "" && (blk.clip_ulid == root.selected-clip-ulid || (root.timeline-block-selected.length == root.timeline-blocks.length && root.timeline-block-selected[blk_idx]));
+                                    accessible-item-selected: blk-is-selected;
+                                    // 主选中可被辅助技术区分时如实暴露；次选中明确标为「次选中」。
+                                    accessible-description: blk-is-primary ? @tr("主选中") : (blk-is-selected ? @tr("次选中") : "");
                                     accessible-action-default => { root.clip-select(blk.clip_ulid); }
 
                                     VerticalLayout {
@@ -2898,6 +2925,21 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                         }
+                                    }
+
+                                    // T-FIX-1056：主选中左上角的白色 L 角标（只在多选时出现）。
+                                    // 角标落在 2px 边框内侧的 padding 带（x/y = 2px），不压片段名
+                                    // 与波形；单选时 `selected-clip-ulids.length == 1` ⇒ 不画 ⇒
+                                    // 现行单选 2px 纯白边逐像素不变。
+                                    // 用一条 Path 画 L（fill 不增加 `background: skin-text-strong`
+                                    // 的播放头计数；角标仍是同一纯白令牌）。
+                                    if root.selected-clip-ulids.length > 1 && blk-is-primary : Path {
+                                        x: 2px;
+                                        y: 2px;
+                                        width: 16px;
+                                        height: 16px;
+                                        commands: "M 0 0 L 16 0 L 16 2 L 2 2 L 2 16 L 0 16 Z";
+                                        fill: Tokens.skin-text-strong;
                                     }
 
                                     // 片段面无质感叠层: 负责人 2026-11-17 拟物重点

@@ -3508,3 +3508,10 @@ msgstr "Fade out 1 bar"
 
 msgid "移除淡入淡出"
 msgstr "Remove fades"
+
+# --- T-FIX-1056: primary / secondary clip selection ---
+msgid "主选中"
+msgstr "Primary selection"
+
+msgid "次选中"
+msgstr "Secondary selection"

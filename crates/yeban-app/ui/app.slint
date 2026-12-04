@@ -1206,8 +1206,13 @@ export component MainWindow inherits Window {
     // 本集是它的复数面：单击 ⇒ 集 = [该片段]；框选 ⇒ 集 = 命中集。
     in-out property <[string]> selected-clip-ulids: [];
     // 与 `timeline-blocks` **同序同长**的选中标志（宿主按集重算，见
-    // `host::refresh_timeline_block_selected`）；长度不一致时界面回落到主选中比较。
+    // `host::refresh_timeline_block_selected`）；任一投影长度不一致时该面标志
+    // 不读，已选中态由另一投影保证，⛔ 不错位误亮。
     in-out property <[bool]> timeline-block-selected: [];
+    // 与 `timeline-blocks` 同序同长的**主选中**标志（宿主按 `selected-clip-ulid`
+    // 在同一刷新点重算；界面只读）。T-FIX-1056：多选时用它给主选中画角标，
+    // ⛔ 界面不得自己比较 `selected-clip-ulid` 求主选中。
+    in-out property <[bool]> timeline-block-primary: [];
     // 与 `clip-ulids` 同序同长的选中标志（工作区编曲视图包头高亮用，同一份集的
     // 另一投影；`host::apply_view` 每次注入时按 `selected-clip-ulids` 重算）。
     in-out property <[bool]> clip-selected-flags: [];
@@ -2910,6 +2915,7 @@ export component MainWindow inherits Window {
                     clip-drag-preview-track-index: root.clip-drag-preview-track-index;
                     clip-drag-preview-track-y: root.clip-drag-preview-track-y;
                     timeline-block-selected: root.timeline-block-selected;
+                    timeline-block-primary: root.timeline-block-primary;
                     // T-FIX-110：把时间线可见宽报给根（本元素在 `if !console-maximized`
                     // 里面，条件元素里的 id 无法从根作用域引用 ⇒ 只能自下而上报）。
                     timeline-width-changed(w) => { root.arrangement-timeline-px = w; }

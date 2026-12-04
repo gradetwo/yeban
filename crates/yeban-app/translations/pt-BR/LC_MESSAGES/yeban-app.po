@@ -3508,3 +3508,10 @@ msgstr "Fade out de 1 compasso"
 
 msgid "移除淡入淡出"
 msgstr "Remover fades"
+
+# --- T-FIX-1056: primary / secondary clip selection ---
+msgid "主选中"
+msgstr "Seleção principal"
+
+msgid "次选中"
+msgstr "Seleção secundária"

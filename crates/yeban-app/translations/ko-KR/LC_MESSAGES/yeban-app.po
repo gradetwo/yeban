@@ -3508,3 +3508,10 @@ msgstr "1마디 페이드 아웃"
 
 msgid "移除淡入淡出"
 msgstr "페이드 제거"
+
+# --- T-FIX-1056: primary / secondary clip selection ---
+msgid "主选中"
+msgstr "주 선택"
+
+msgid "次选中"
+msgstr "보조 선택"

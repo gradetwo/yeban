@@ -3508,3 +3508,10 @@ msgstr "Fondu de sortie 1 mesure"
 
 msgid "移除淡入淡出"
 msgstr "Supprimer les fondus"
+
+# --- T-FIX-1056: primary / secondary clip selection ---
+msgid "主选中"
+msgstr "Sélection principale"
+
+msgid "次选中"
+msgstr "Sélection secondaire"
