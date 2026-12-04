@@ -397,6 +397,62 @@ impl ElementRegistry {
             "节拍器开关：开 / 关 (Cmd/Ctrl+Alt+N)",
             false,
         );
+        registry.add(
+            "transport-metronome-volume",
+            ElementKind::Slider,
+            "transport_bar.slint",
+            "节拍器音量滑杆",
+            false,
+        );
+        registry.add(
+            "transport-metronome-volume-down",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "节拍器音量减小按钮",
+            false,
+        );
+        registry.add(
+            "transport-metronome-volume-readout",
+            ElementKind::Text,
+            "transport_bar.slint",
+            "节拍器音量读数",
+            false,
+        );
+        registry.add(
+            "transport-metronome-volume-up",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "节拍器音量增大按钮",
+            false,
+        );
+        registry.add(
+            "transport-metronome-volume-overflow",
+            ElementKind::Slider,
+            "transport_bar.slint",
+            "节拍器音量滑杆（窄档弹层）",
+            false,
+        );
+        registry.add(
+            "transport-metronome-volume-overflow-down",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "节拍器音量减小按钮（窄档弹层）",
+            false,
+        );
+        registry.add(
+            "transport-metronome-volume-overflow-readout",
+            ElementKind::Text,
+            "transport_bar.slint",
+            "节拍器音量读数（窄档弹层）",
+            false,
+        );
+        registry.add(
+            "transport-metronome-volume-overflow-up",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "节拍器音量增大按钮（窄档弹层）",
+            false,
+        );
         registry.add_known_absent(
             "transport-metronome-narrow-button",
             ElementKind::Button,

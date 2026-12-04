@@ -2,17 +2,17 @@ import { Theme, PersonaMode, Tokens, TooltipBubble, ImeAwareTextInput } from "to
 
 // 节拍器音量步进（百分比 0..=100，步长 5）。宿主是唯一的事实源：本控件只把
 // 用户点到的**目标值**回送，夹紧与落盘都在 `host.rs` 的 `set-metronome-volume` 臂。
-// 主栏（宽档）与 ⋯ 弹层（窄档）各实例化一次，`a11y-id` 由调用方给，避免重复节点。
+// 主栏（宽档）与 ⋯ 弹层（窄档）各实例化一次，`id-suffix` 由调用方给，避免重复节点。
 component MetronomeVolumeControl inherits Rectangle {
     in property <int> value: 100;
-    in property <string> a11y-id: "transport-metronome-volume";
+    in property <string> id-suffix: "";
     callback requested(int);
 
     width: 80px;
     height: 24px;
 
     accessible-role: slider;
-    accessible-id: root.a11y-id;
+    accessible-id: "transport-metronome-volume" + root.id-suffix;
     accessible-label: @tr("节拍器音量");
     accessible-value: "" + root.value + "%";
     accessible-action-increment => {
@@ -34,7 +34,7 @@ component MetronomeVolumeControl inherits Rectangle {
             border-color: Tokens.line-strong;
             background: down_touch.has-hover ? Tokens.bg-lane2 : transparent;
             accessible-role: button;
-            accessible-id: root.a11y-id + "-down";
+            accessible-id: "transport-metronome-volume" + root.id-suffix + "-down";
             accessible-label: @tr("降低节拍器音量");
             accessible-action-default => {
                 root.requested(Math.max(0, root.value - 5));
@@ -65,7 +65,7 @@ component MetronomeVolumeControl inherits Rectangle {
             border-width: 1px;
             border-color: Tokens.bg-lane2;
             accessible-role: text;
-            accessible-id: root.a11y-id + "-readout";
+            accessible-id: "transport-metronome-volume" + root.id-suffix + "-readout";
             accessible-label: @tr("节拍器音量");
             accessible-value: "" + root.value + "%";
             Text {
@@ -88,7 +88,7 @@ component MetronomeVolumeControl inherits Rectangle {
             border-color: Tokens.line-strong;
             background: up_touch.has-hover ? Tokens.bg-lane2 : transparent;
             accessible-role: button;
-            accessible-id: root.a11y-id + "-up";
+            accessible-id: "transport-metronome-volume" + root.id-suffix + "-up";
             accessible-label: @tr("提高节拍器音量");
             accessible-action-default => {
                 root.requested(Math.min(100, root.value + 5));
@@ -1653,7 +1653,6 @@ export component TransportHeaderBar inherits Rectangle {
                     MetronomeVolumeControl {
                         visible: !root.overflow;
                         value: root.metronome-volume;
-                        a11y-id: "transport-metronome-volume";
                         requested(value) => { root.set-metronome-volume(value); }
                     }
                 }
@@ -2246,7 +2245,7 @@ export component TransportHeaderBar inherits Rectangle {
                                     }
                                     MetronomeVolumeControl {
                                         value: root.metronome-volume;
-                                        a11y-id: "transport-metronome-volume-overflow";
+                                        id-suffix: "-overflow";
                                         requested(value) => { root.set-metronome-volume(value); }
                                     }
                                 }
