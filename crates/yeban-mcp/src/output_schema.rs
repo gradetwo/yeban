@@ -472,9 +472,9 @@ fn undo_display_schema() -> Value {
 /// 这里的子集由**调用链现读**得来（台账 §22.16）：`proposal_warnings`（`domain/mod.rs`，=
 /// `effect_param_warnings` ＋ `device_on_silent_track_warnings` ＋
 /// `ignored_strip_devices_warnings` ＋ `instrument_param_warnings` ＋
-/// `same_name_clip_warnings`）的唯一调用点是 `propose_draft`，而 `propose_draft`
+/// `containment_overlap_no_crossfade_warnings` ＋ `same_name_clip_warnings`）的唯一调用点是 `propose_draft`，而 `propose_draft`
 /// 的读数经 `apply_propose` 拼装点同时喂给 `propose_section` / `edit_notes` /
-/// `set_macro` ⇒ 这三个工具的 `warnings[].code` 只会发这五枚（T-FIX-647：
+/// `set_macro` ⇒ 这三个工具的 `warnings[].code` 只会发这六枚（T-FIX-647：
 /// `ignoredStripDevices` 由提案侧与母带侧**共用** —— 同一判定、同一形状，母带那枚
 /// 登记不变；`sampler_binding_warnings` 同批也挂进 `warnings[]`，但它用的是 `kind`
 /// 不是 `code`，⛔ 不进这个名册）。
@@ -484,7 +484,10 @@ fn undo_display_schema() -> Value {
 /// `budget_truncation_warning` / `cc_gate_warning`，经 `all_warnings` 装配），
 /// 而 `for_tool` 对扩展工具返回 `None`（不广播 outputSchema，常驻判据
 /// `a_missing_schema_is_none_not_an_empty_object` 就在钉这条）⇒ 它们由契约名册兜住，⛔ 不许为凑等式造假 schema。
-const PROPOSAL_WARNING_CODES: [&str; 5] = [
+const PROPOSAL_WARNING_CODES: [&str; 6] = [
+    // T-FIX-2002200 / T-FIX-2005392：包含式重叠被规划器故意跳过 XF 时回执点名
+    // "无 XF + duck"；随 `proposal_warnings` 一起广播，⛔ 不可漏登记。
+    "containmentOverlapNoCrossfade",
     "deviceOnSilentTrack",
     "ignoredStripDevices",
     "sameNameClipExists",
@@ -3436,7 +3439,7 @@ mod tests {
                 .iter()
                 .map(|code| code.as_str().expect("code 是字符串").to_owned())
                 .collect();
-        assert_eq!(contract.len(), 18, "契约名册现读 18 枚: {contract:?}");
+        assert_eq!(contract.len(), 19, "契约名册现读 19 枚: {contract:?}");
 
         let broadcast = |tool: &str| -> std::collections::BTreeSet<String> {
             let schema = for_tool(tool).expect("schema");
@@ -3509,7 +3512,7 @@ mod tests {
                 "sfzSampleBudgetTruncated".to_owned(),
                 "sfzSamplesUnreadable".to_owned()
             ],
-            "契约里不该被广播的 code 必须是 peakAboveFullScale、sfzCcGatedSilence、sfzParserWarning、sfzSampleBudgetTruncated 与 sfzSamplesUnreadable（其余十三枚都必须广播）"
+            "契约里不该被广播的 code 必须是 peakAboveFullScale、sfzCcGatedSilence、sfzParserWarning、sfzSampleBudgetTruncated 与 sfzSamplesUnreadable（其余十四枚都必须广播）"
         );
     }
 

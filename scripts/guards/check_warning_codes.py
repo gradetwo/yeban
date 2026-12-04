@@ -23,7 +23,7 @@ SITE = re.compile(r'"code"\s*:\s*"([A-Za-z][A-Za-z0-9]*)"')
 COND_SITE = re.compile(
     r'"code"\s*:\s*if[^{]*\{\s*"([A-Za-z][A-Za-z0-9]*)"\s*\}\s*else\s*\{\s*"([A-Za-z][A-Za-z0-9]*)"\s*\}'
 )
-LOWER_BOUND = 18
+LOWER_BOUND = 19
 
 
 def fail(msg: str) -> None:
