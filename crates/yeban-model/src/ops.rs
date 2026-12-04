@@ -3474,15 +3474,194 @@ impl Op {
         }
     }
 
+    /// 冻结守卫（T-FIX-2005088，冻结 S2）：改动已冻结轨**声音内容**的操作一律响亮拒绝。
+    ///
+    /// 分类（目标轨已冻结时）：
+    /// - **放行**：混音门（`SetTrackMute`/`SetTrackSolo`）、元数据（名/色/移轨）与
+    ///   实时参数门（`SetTrackDelay`/`SetTrackPolarity`、`SetParam`/
+    ///   自动化泳道的 `TrackVolume`/`TrackPan`/`SendGain` 目标）—— 它们只动**播放时**
+    ///   的量，烘焙 PCM 不变；
+    /// - **拒绝**：一切改动声音内容的操作（音符/片段/器件/采样器/调律/设备参数目标/
+    ///   触及该轨的路由/删除该轨），以及冻结主总线本身（主总线没有可烘焙的源信号）；
+    /// - **豁免**：`SetTrackFrozen` 自身（冻结/解冻必须能走）；`Batch` 的子操作在
+    ///   各自 `apply` 时逐条受检（见 [`Op::commit`] 的逐条施加）。
+    ///
+    /// 缺失的目标（未知音轨/边/片段）**不**由本守卫判 —— 守卫只认"存在且已冻结"，
+    /// 缺失由 [`Op::precondition`] 按原有口径（`TrackNotFound` 等）拒绝。
+    fn check_frozen_target(&self, doc: &YebanProjectV1) -> Result<(), ModelError> {
+        /// 命中冻结目标即返回 [`ModelError::FrozenTrack`] 的小帮手。
+        fn reject_if_frozen(
+            doc: &YebanProjectV1,
+            track_id: EntityId,
+            op: &'static str,
+        ) -> Result<(), ModelError> {
+            if doc.tracks.get(&track_id).is_some_and(TrackV3::is_frozen) {
+                return Err(ModelError::FrozenTrack {
+                    track_id,
+                    op,
+                    detail: "frozen tracks only accept mix changes (mute/solo) and SetTrackFrozen; unfreeze first to edit content",
+                });
+            }
+            Ok(())
+        }
+        /// 片段池条目：任一引用它的摆放落在冻结轨上 ⇒ 拒绝（内容是共享的）。
+        fn reject_if_clip_on_frozen_track(
+            doc: &YebanProjectV1,
+            clip_id: EntityId,
+            op: &'static str,
+        ) -> Result<(), ModelError> {
+            for (track_id, track) in &doc.tracks {
+                if track.is_frozen()
+                    && track
+                        .clips
+                        .values()
+                        .any(|placement| placement.clip_id == clip_id)
+                {
+                    return Err(ModelError::FrozenTrack {
+                        track_id: *track_id,
+                        op,
+                        detail: "the clip is placed on a frozen track; unfreeze that track first",
+                    });
+                }
+            }
+            Ok(())
+        }
+        /// 路由边：任一端点冻结 ⇒ 拒绝。
+        fn reject_if_edge_touches_frozen_track(
+            doc: &YebanProjectV1,
+            source_node: EntityId,
+            destination_node: EntityId,
+            op: &'static str,
+        ) -> Result<(), ModelError> {
+            reject_if_frozen(doc, source_node, op)?;
+            reject_if_frozen(doc, destination_node, op)
+        }
+
+        match self {
+            // --- 音符（内容）---
+            Self::AddNote { track_id, .. }
+            | Self::DeleteNote { track_id, .. }
+            | Self::MoveNote { track_id, .. }
+            | Self::ModifyNoteVelocity { track_id, .. }
+            | Self::SetNoteTiming { track_id, .. }
+            | Self::SetNoteExpression { track_id, .. }
+            | Self::SetNotePitchShape { track_id, .. }
+            | Self::SetNotePitchBendPoint { track_id, .. }
+            // --- 片段摆放（内容）---
+            | Self::AddClipPlacement { track_id, .. }
+            | Self::RemoveClipPlacement { track_id, .. }
+            | Self::MergeClipPlacements { track_id, .. }
+            | Self::MoveClipPlacement { track_id, .. }
+            | Self::SetClipPlacementDuration { track_id, .. }
+            | Self::SetClipPlacementMuted { track_id, .. }
+            | Self::SetClipPlacementOffset { track_id, .. }
+            | Self::SetClipPlacementLoop { track_id, .. }
+            | Self::SetClipPlacementFade { track_id, .. }
+            | Self::SetClipTakes { track_id, .. }
+            // --- 器件 / 采样器 / 预置 / 调律 / 宏（内容）---
+            | Self::SetDeviceBypassed { track_id, .. }
+            | Self::SetPluginBinding { track_id, .. }
+            | Self::SetDeviceName { track_id, .. }
+            | Self::InsertDevice { track_id, .. }
+            | Self::RemoveDevice { track_id, .. }
+            | Self::MoveDevice { track_id, .. }
+            | Self::SetTrackSampler { track_id, .. }
+            | Self::SetTrackLaneChains { track_id, .. }
+            | Self::SetTrackPreset { track_id, .. }
+            | Self::SetTrackTune { track_id, .. }
+            | Self::SetMacro { track_id, .. }
+            | Self::SetMacroMappings { track_id, .. }
+            // --- 删除整轨（内容）---
+            | Self::RemoveTrack { track_id, .. } => reject_if_frozen(doc, *track_id, self.name()),
+            // --- 跨轨移动摆放：任一端冻结 ⇒ 拒绝 ---
+            Self::MoveClipPlacementToTrack { from_track, to_track, .. } => {
+                reject_if_frozen(doc, *from_track, self.name())?;
+                reject_if_frozen(doc, *to_track, self.name())
+            }
+            // --- 片段池条目（共享内容）：任一引用落在冻结轨 ⇒ 拒绝 ---
+            Self::RemoveClip { clip_id, .. }
+            | Self::SetClipName { clip_id, .. }
+            | Self::SetClipGain { clip_id, .. }
+            | Self::SetClipAsset { clip_id, .. } => {
+                reject_if_clip_on_frozen_track(doc, *clip_id, self.name())
+            }
+            // --- 参数 / 自动化：只有设备参数/宏/MIDI CC 目标是内容；音量/声相/发送是实时门 ---
+            Self::SetParam { target, .. }
+            | Self::SetAutomationPoint { target, .. }
+            | Self::RemoveAutomationPoint { target, .. }
+            | Self::SetAutomationLane { target, .. }
+            | Self::RemoveAutomationLane { target, .. } => {
+                let (track_id, is_content) = match target {
+                    AutomationTarget::TrackVolume { track_id }
+                    | AutomationTarget::TrackPan { track_id }
+                    | AutomationTarget::SendGain { track_id, .. } => (*track_id, false),
+                    AutomationTarget::DeviceParam { track_id, .. }
+                    | AutomationTarget::Macro { track_id, .. }
+                    | AutomationTarget::MidiCc { track_id, .. } => (*track_id, true),
+                };
+                if is_content {
+                    reject_if_frozen(doc, track_id, self.name())
+                } else {
+                    Ok(())
+                }
+            }
+            // --- 路由：任一端点冻结 ⇒ 拒绝 ---
+            Self::ConnectRouting { edge } => reject_if_edge_touches_frozen_track(
+                doc,
+                edge.source_node,
+                edge.destination_node,
+                self.name(),
+            ),
+            Self::DisconnectRouting { previous_edge, .. } => reject_if_edge_touches_frozen_track(
+                doc,
+                previous_edge.source_node,
+                previous_edge.destination_node,
+                self.name(),
+            ),
+            Self::SetRoutingGain { edge_id, .. } => {
+                match doc.routing_graph.edges.get(edge_id) {
+                    Some(edge) => reject_if_edge_touches_frozen_track(
+                        doc,
+                        edge.source_node,
+                        edge.destination_node,
+                        self.name(),
+                    ),
+                    // 边不存在 ⇒ 交给 `precondition` 按原有口径拒绝。
+                    None => Ok(()),
+                }
+            }
+            Self::AddRoutingNode { node } | Self::RemoveRoutingNode { node } => {
+                reject_if_frozen(doc, *node, self.name())
+            }
+            // --- 冻结自身：冻结主总线响亮拒绝；解冻永远放行 ---
+            Self::SetTrackFrozen { track_id, new_frozen, .. } => {
+                if *new_frozen && *track_id == doc.master_bus_track_id {
+                    return Err(ModelError::FrozenTrack {
+                        track_id: *track_id,
+                        op: self.name(),
+                        detail: "the master bus cannot be frozen (it is the output, not a freezable source)",
+                    });
+                }
+                Ok(())
+            }
+            // --- 其余：无音轨目标（工程级/新建音轨/混音门/元数据/`Batch`）⇒ 放行 ---
+            // `Batch` 的子操作在各自 `apply` 时逐条受检。
+            _ => Ok(()),
+        }
+    }
+
     /// 应用本操作。
     ///
-    /// 先做完整的前置条件检查，再落盘；`Batch` 在克隆体上整体模拟成功后
-    /// **一次性提交**，因此天然是原子的（`ARCH-OPS-002` 的"AI 提案一键撤销"）。
+    /// 先做冻结守卫（[`Op::check_frozen_target`]，T-FIX-2005088），再做完整的前置
+    /// 条件检查，再落盘；`Batch` 在克隆体上整体模拟成功后**一次性提交**，因此天然
+    /// 是原子的（`ARCH-OPS-002` 的"AI 提案一键撤销"）。
     ///
     /// # Errors
     ///
-    /// 前置条件不成立时返回对应 [`ModelError`]，且**不改变**文档。
+    /// 目标音轨已冻结（[`ModelError::FrozenTrack`]）或前置条件不成立时返回对应
+    /// [`ModelError`]，且**不改变**文档。
     pub fn apply(&self, doc: &mut YebanProjectV1) -> Result<(), ModelError> {
+        self.check_frozen_target(doc)?;
         self.precondition(doc)?;
         self.commit(doc)
     }

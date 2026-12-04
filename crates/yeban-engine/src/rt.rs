@@ -2752,6 +2752,12 @@ fn render_branch(
             continue;
         }
         let track = *id;
+        // ⭐ T-FIX-2005088（冻结 S2）：冻结轨的实时源是烘焙 PCM。
+        // `frozen` = 本量子有烘焙可播（烘焙只武装给已冻结的轨，见
+        // `EngineSnapshot::with_frozen_audio`）；冻结而无烘焙 ⇒ 回退原声源
+        // （烘焙失败时宁可出声也不要整轨静默）。
+        let frozen_bake = current.frozen_audio(&track);
+        let frozen = frozen_bake.is_some();
         // ⭐ 任务单 `#158`：本轨是不是**处理型总线**（有已武装的插入器件 ＋ **真的收到**
         // 别的节点搬来的音频）。只有它把插入链搬到 3a⁗ 的总线转发阶段执行**一次**。
         //
@@ -2765,7 +2771,11 @@ fn render_branch(
         //
         // ⚠ 三个扫描都落在**定长**切片上（`[..0]` 在默认工程里恒为空）：
         // 零分配、零锁、零 I/O [MUST-GATE-001]。
-        let process_bus_inserts = buses_needed
+        // ⭐ T-FIX-2005088：冻结总线不是"处理型总线" —— 它的插入链已烘进 PCM，
+        // 自己的声源走 `defer_own_to_forward` 的暂存路（与普通总线同款），
+        // live 输入则由 `route_panned` 挡在槽外（见该函数）。
+        let process_bus_inserts = !frozen
+            && buses_needed
             && routing.has_incoming_audio(&track)
             && has_armed_insert_devices(share, &track);
         // ⭐ **逐边 PDC 残余两形状修复**：有入边、又不是处理型总线的节点
@@ -2847,9 +2857,27 @@ fn render_branch(
             && current
                 .audio_clip_schedule(&track)
                 .is_some_and(|schedule| schedule.has_stereo_pcm());
-        let pair_track = stereo_track || lane_active || clip_stereo;
+        // ⭐ T-FIX-2005088：冻结轨强制走分声道 —— 烘焙恒为立体声（单声道源 L==R），
+        // 不强制时立体声烘焙的右声道会在单声道下游被丢掉。L==R 时成对处理与单声道
+        // 逐位同值（同一条增益曲线、同一条延迟线游标、同一对声相增益）。
+        let pair_track = stereo_track || lane_active || clip_stereo || frozen;
 
-        if lane_active {
+        if let Some(bake) = frozen_bake {
+            // ⭐ T-FIX-2005088（冻结 S2）：冻结轨的实时源是烘焙 PCM，不是合成器/片段。
+            // 走带跑时按绝对帧切片（与音频片段同一口径）；停住时静音（烘焙是时间轴
+            // 音频，停住不重复播同一片）。插入链在下面跳过（烘焙已含器件）；
+            // 参数增益/电平/PDC/相位/声相仍走同一条下游。
+            if running {
+                let (left, right) = bake.slice(block_start_frame, frames);
+                share.track_scratch[..left.len()].copy_from_slice(left);
+                share.track_scratch[left.len()..frames].fill(0.0);
+                share.track_scratch_r[..right.len()].copy_from_slice(right);
+                share.track_scratch_r[right.len()..frames].fill(0.0);
+            } else {
+                share.track_scratch[..frames].fill(0.0);
+                share.track_scratch_r[..frames].fill(0.0);
+            }
+        } else if lane_active {
             // ⭐ lane 化声源：分组渲染 → 组链 → 组声相 → 求和（余量最后），
             // 结果落在 `track_scratch(_r)`，之后的段与普通立体声轨完全同路。
             render_lane_track_source(
@@ -2974,7 +3002,9 @@ fn render_branch(
         // "处理型总线"（有已武装器件 ＋ 有入边），它的链在 3a⁗ 的总线转发阶段对
         // "发送之和 ＋ 自己的声源"跑**一次**（见 [`process_insert_chain`] 与模块头的
         // "每量子每节点恰好一次"）。否则器件的延迟线/弹道会在一个量子里推进两倍。
+        // ⭐ T-FIX-2005088：冻结轨跳过插入链（烘焙已含器件；再跑一遍会 double 处理）。
         if !process_bus_inserts
+            && !frozen
             && process_insert_chain(
                 share,
                 track,
@@ -3152,6 +3182,7 @@ fn render_branch(
                     route_panned(
                         routes,
                         routing,
+                        current,
                         master,
                         &share.reverb_scratch[0][..$frames],
                         &share.reverb_scratch[1][..$frames],
@@ -3182,6 +3213,7 @@ fn render_branch(
                         route_panned(
                             core::slice::from_ref(route),
                             routing,
+                            current,
                             master,
                             &share.reverb_scratch[0][..$frames],
                             &share.reverb_scratch[1][..$frames],
@@ -3485,8 +3517,11 @@ fn render_branch(
             // ⭐ 与逐轨循环里的 `process_bus_inserts` 是**同一个谓词**（同一个
             // `has_armed_insert_devices`、同一个 `has_incoming_audio`）⇒ 三处
             // （逐轨 / 3a⁗ / 3a⁗⁗ 的主总线）不可能一处跑、一处不跑。
-            let processing_bus =
-                routing.has_incoming_audio(node) && has_armed_insert_devices(share, node);
+            // ⭐ T-FIX-2005088：冻结总线不是处理型总线（与逐轨段的 `process_bus_inserts`
+            // 同一个谓词 ⇒ 三处不可能一处跑、一处不跑）；它的插入链已烘进 PCM。
+            let processing_bus = routing.has_incoming_audio(node)
+                && has_armed_insert_devices(share, node)
+                && current.frozen_audio(node).is_none();
             if processing_bus {
                 // ① ⭐ **stage 15**：**不再下混** —— 左右分别搬进两条 scratch，
                 //    插入链按立体声跑（四级器件都有自己的立体声入口，一件器件内部
@@ -3659,6 +3694,7 @@ fn render_branch(
                 route_panned(
                     routes,
                     routing,
+                    current,
                     master,
                     &share.reverb_scratch[0][..frames],
                     &share.reverb_scratch[1][..frames],
@@ -3716,6 +3752,7 @@ fn render_branch(
                     route_panned(
                         core::slice::from_ref(route),
                         routing,
+                        current,
                         master,
                         &share.reverb_scratch[0][..frames],
                         &share.reverb_scratch[1][..frames],
@@ -8938,6 +8975,9 @@ fn add_route_smoothed(
 fn route_panned(
     routes: &[RouteTarget],
     routing: &RoutingPlan,
+    // ⭐ T-FIX-2005088（冻结 S2）：冻结节点不收 live 输入 —— 调用方传当前快照，
+    // 本函数按目的地查烘焙表（主总线永不冻结，见模型层守卫）。
+    current: &EngineSnapshot,
     master: EntityId,
     source_left: &[f32],
     source_right: &[f32],
@@ -8946,6 +8986,12 @@ fn route_panned(
     sends: &mut SendTable<'_>,
 ) {
     for route in routes {
+        // ⭐ T-FIX-2005088（冻结 S2）：冻结节点不收 live 输入 —— 它的输出就是烘焙
+        // （冻结时刻已含这些输入）；再累积会把输入算两遍。发送边走同一条路
+        // （`route.destination()` 是发送的目的地），同样被挡。
+        if route.destination() != master && current.frozen_audio(&route.destination()).is_some() {
+            continue;
+        }
         let smoothed = sends.smoothed_index(route);
         if route.destination() == master {
             let (left, right) = out.stereo_mut();

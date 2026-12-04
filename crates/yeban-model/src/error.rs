@@ -767,6 +767,21 @@ pub enum ModelError {
         op: &'static str,
     },
 
+    /// 目标音轨已冻结：改动其声音内容的操作被拒绝（T-FIX-2005088，冻结 S2）。
+    ///
+    /// 冻结轨只接受混音门（`SetTrackMute`/`SetTrackSolo`）与 `SetTrackFrozen` 本身；
+    /// 其余改动（音符/片段/器件/采样器/调律/设备参数目标/触及该轨的路由）必须先解冻。
+    /// 主总线也不能被冻结（`detail` 说明）。
+    #[error("track {track_id} is frozen: `{op}` is not allowed ({detail})")]
+    FrozenTrack {
+        /// 被冻结的音轨身份。
+        track_id: EntityId,
+        /// 被拒绝的 `Op` 变体名。
+        op: &'static str,
+        /// 人话原因（稳定短语，便于日志与测试定位）。
+        detail: &'static str,
+    },
+
     /// 该自动化目标不能被当前操作寻址。
     #[error("automation target cannot be addressed by this operation: {detail}")]
     AutomationTargetNotApplicable {

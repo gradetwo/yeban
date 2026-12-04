@@ -97,6 +97,11 @@ pub mod autosave;
 pub mod dirty_guard;
 pub mod elements;
 pub mod engine_host;
+// ⭐ 冻结烘焙（T-FIX-2005088，冻结 S2）：离线渲染入口住在 `yeban-mcp`，那条依赖边
+// 只在 `in-process-mcp`（默认开）下存在 ⇒ 本模块同门；未编译该 feature 的构建里
+// 冻结轨回退 live 声源（见 `engine_host::arm_frozen_tracks_into_snapshot` 的另一臂）。
+#[cfg(feature = "in-process-mcp")]
+pub mod freeze_bake;
 pub mod missing_sounds;
 pub mod smart_download;
 // ⭐ **效果器参数契约（任务单 `#157`）—— 与 `yeban-mcp` **字面上同一份源码**。

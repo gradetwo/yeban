@@ -231,6 +231,9 @@ pub struct TrackParams {
     invert_polarity: bool,
     /// B8 轨级调律偏移（音分，±100；`None` = 0.0 的原值）。
     tune_offset_cents: f32,
+    /// 冻结 S2（T-FIX-2005088）：本轨是否已冻结。冻结轨的实时源是烘焙 PCM，
+    /// 不是合成器/片段（见 [`EngineSnapshot::frozen_audio`]）。
+    frozen: bool,
 }
 
 impl TrackParams {
@@ -255,6 +258,7 @@ impl TrackParams {
             delay_samples: track.delay_samples.unwrap_or(0),
             invert_polarity: track.invert_polarity.unwrap_or(false),
             tune_offset_cents: track.tune_offset_cents.unwrap_or(0.0) as f32,
+            frozen: track.is_frozen(),
         }
     }
 
@@ -328,6 +332,12 @@ impl TrackParams {
     #[must_use]
     pub const fn tune_offset_cents(&self) -> f32 {
         self.tune_offset_cents
+    }
+
+    /// 是否已冻结（T-FIX-2005088，冻结 S2）。
+    #[must_use]
+    pub const fn is_frozen(&self) -> bool {
+        self.frozen
     }
 
     /// 本轨的**源侧**声相增益 `(左, 右)`：由 `pan` 与**声相定律**在**构造期**算出。
@@ -643,6 +653,115 @@ pub struct InsertCapacityDrop {
     pub capacity: usize,
 }
 
+/// 冻结轨的烘焙 PCM（T-FIX-2005088，冻结 S2）。
+///
+/// 平面立体声：`left` 与 `right` 各 `frames` 帧（等长，构造期校验）。
+/// 绝对帧寻址：烘焙第 `n` 帧 = 工程第 `n` 帧（与音频片段的绝对帧口径相同），
+/// 实时侧按走带的绝对帧切片（见 [`FrozenAudio::slice`]）。
+/// 只读：快照内不可变（[MODEL-ISO-001]）；PCM 由控制侧烘焙后经
+/// [`EngineSnapshot::with_frozen_audio`] 注入。
+#[derive(Clone, Debug, PartialEq)]
+pub struct FrozenAudio {
+    /// 左声道（平面；`frames` 帧）。
+    left: Arc<[f32]>,
+    /// 右声道（平面；与 `left` 等长）。
+    right: Arc<[f32]>,
+    /// 采样率 (Hz)——必须等于快照采样率。
+    sample_rate: u32,
+}
+
+impl FrozenAudio {
+    /// 包装一份平面立体声烘焙 PCM。
+    ///
+    /// # Errors
+    ///
+    /// - [`FrozenAudioError::ChannelLengthMismatch`]：左右声道不等长。
+    pub fn new(
+        left: Arc<[f32]>,
+        right: Arc<[f32]>,
+        sample_rate: u32,
+    ) -> Result<Self, FrozenAudioError> {
+        if left.len() != right.len() {
+            return Err(FrozenAudioError::ChannelLengthMismatch {
+                left: left.len(),
+                right: right.len(),
+            });
+        }
+        Ok(Self {
+            left,
+            right,
+            sample_rate,
+        })
+    }
+
+    /// 帧数（左右声道共有）。
+    #[must_use]
+    pub fn frames(&self) -> usize {
+        self.left.len()
+    }
+
+    /// 采样率 (Hz)。
+    #[must_use]
+    pub const fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    /// 左声道全片。
+    #[must_use]
+    pub fn left(&self) -> &[f32] {
+        &self.left
+    }
+
+    /// 右声道全片。
+    #[must_use]
+    pub fn right(&self) -> &[f32] {
+        &self.right
+    }
+
+    /// `[start, start + frames)` 的左右切片；越过尾部时按静音截断
+    /// （返回的片长可能小于 `frames`；调用方把余下部分填静音，⛔ 不越界读）。
+    #[must_use]
+    pub fn slice(&self, start: u64, frames: usize) -> (&[f32], &[f32]) {
+        let start = usize::try_from(start).unwrap_or(usize::MAX);
+        let end = start.saturating_add(frames).min(self.left.len());
+        if start >= end {
+            return (&[], &[]);
+        }
+        (&self.left[start..end], &self.right[start..end])
+    }
+}
+
+/// 烘焙 PCM 构造/注入失败（T-FIX-2005088，冻结 S2）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum FrozenAudioError {
+    /// 左右声道不等长。
+    #[error(
+        "frozen audio channels have different lengths: left {left} frames, right {right} frames"
+    )]
+    ChannelLengthMismatch {
+        /// 左声道帧数。
+        left: usize,
+        /// 右声道帧数。
+        right: usize,
+    },
+    /// 采样率与快照不一致 —— 引擎不重采样，宁可拒绝也不改标签/丢帧。
+    #[error("frozen audio sample rate {pcm_rate} does not match snapshot {snapshot_rate}")]
+    SampleRateMismatch {
+        /// 烘焙 PCM 的采样率 (Hz)。
+        pcm_rate: u32,
+        /// 快照的采样率 (Hz)。
+        snapshot_rate: u32,
+    },
+    /// 目标轨在本快照里未冻结 —— 烘焙只能武装给已冻结的轨。
+    #[error(
+        "track {track} is not frozen in this snapshot; frozen audio can only be armed for frozen tracks"
+    )]
+    TrackNotFrozen {
+        /// 目标轨身份。
+        track: EntityId,
+    },
+}
+
 /// 不可变引擎快照：音频线程在每个渲染量子边界读取的唯一权威运行态
 /// [ARCH-RT-002, ROAD-M2-002]。
 ///
@@ -868,6 +987,14 @@ pub struct EngineSnapshot {
     /// ⚠ **不携带播放游标**：播放位置由走带的**绝对帧**导出（见 [`crate::audio_clip`]），
     /// 因此本表在快照生命周期内是不可变的、[MODEL-ISO-001] 也不被违反。
     audio_clips: BTreeMap<EntityId, AudioClipSchedule>,
+    /// ⭐ **每轨冻结烘焙 PCM**（T-FIX-2005088，冻结 S2；`BTreeMap` ⇒ 迭代顺序确定）。
+    ///
+    /// 只收录**已冻结且已烘焙**的轨：不在表里的冻结轨 ⇒ 实时侧回退到**原声源**
+    /// （合成器/片段照常渲染 —— 烘焙失败时宁可出声也不要整轨静默；烘焙失败
+    /// 本身由宿主在武装期响亮报告）。
+    /// PCM 由控制侧经 [`Self::with_frozen_audio`] 注入（⛔ 引擎不读盘、
+    /// ⛔ 回调里不烘焙）；实时侧按绝对帧切片（见 [`FrozenAudio::slice`]）。
+    frozen_audio: BTreeMap<EntityId, FrozenAudio>,
     /// ⭐ 每轨的 **lane 组表**（逐件处理，期 5）：组序 = 模型 `lane_chains` 原序。
     ///
     /// 只收录 `lane_chains` 非空的轨：不在表里的轨 ⇒ 实时侧整段走接线前的
@@ -945,6 +1072,17 @@ impl EngineSnapshot {
                 project.master_bus_track_id,
                 crate::mixer::BUS_LIMITER_LATENCY_FRAMES,
             );
+        }
+        // T-FIX-2005088（冻结 S2）：冻结轨不走实时器件 ⇒ 自身延迟计 0。
+        // 冻结轨的 `D` 因此是 `L_max`（只由其它 live 轨的最大延迟决定），
+        // 它的烘焙在 PDC 线里恰好晚 `L_max` ⇒ 与 live 轨对齐。
+        // ⚠ 只在**实时**生产路径（`from_project` → 本函数）做：离线入口
+        // `from_project_with_tempo` 不走这里，离线仍按真实器件延迟做 PDC
+        // （离线真的渲染器件，延迟必须被补偿）。
+        for (id, track) in &project.tracks {
+            if track.is_frozen() {
+                latencies.set(*id, 0);
+            }
         }
         let snapshot = Self::from_project_with_latencies(project, revision, &latencies)?;
         Ok(snapshot.with_limiter_enabled(limiter_enabled))
@@ -1194,6 +1332,9 @@ impl EngineSnapshot {
             // ⛔ `from_parts` **不**填音频片段：摆放只能由 [`Self::from_project`] 投影、
             // PCM 只能由 [`Self::with_audio_asset`] 注入（见 [`crate::audio_clip`]）。
             audio_clips: BTreeMap::new(),
+            // ⛔ `from_parts` **不**填冻结烘焙：只能由 [`Self::with_frozen_audio`]
+            // 注入（见 [`FrozenAudio`]）。
+            frozen_audio: BTreeMap::new(),
             // ⛔ `from_parts` **不**填 lane 组表：只能由 [`Self::with_lane_chains`]
             // 附上（它同时求值 lane 键路由，两件事必须同源）。
             lane_chains: BTreeMap::new(),
@@ -1417,6 +1558,44 @@ impl EngineSnapshot {
             schedule.attach_pcm_transformed(asset, &pcm)?;
         }
         Ok(self)
+    }
+
+    /// 附上**冻结轨的烘焙 PCM**（T-FIX-2005088，冻结 S2；构造期，允许分配）。
+    ///
+    /// 多次调用**累加**（不同轨各注各的；同一轨再注一次 ⇒ 覆盖那一份）。
+    /// 注入即**武装**：下一次渲染起该轨的实时源就是这份烘焙（插入链跳过，
+    /// 见 `rt::render_branch` 的冻结分支）。
+    ///
+    /// # Errors
+    ///
+    /// - [`FrozenAudioError::SampleRateMismatch`]：烘焙采样率与本快照不一致 ——
+    ///   引擎**不重采样**，宁可拒绝也不改标签/丢帧；
+    /// - [`FrozenAudioError::TrackNotFrozen`]：目标轨在本快照里未冻结。
+    ///
+    /// ⚠ 任一失败时快照**原样返回**（不注入）：调用方必须处理 `Err`，
+    /// ⛔ 不要把它当成"注入成功但静音"。
+    pub fn with_frozen_audio(
+        mut self,
+        track: EntityId,
+        audio: FrozenAudio,
+    ) -> Result<Self, FrozenAudioError> {
+        if audio.sample_rate() != self.sample_rate {
+            return Err(FrozenAudioError::SampleRateMismatch {
+                pcm_rate: audio.sample_rate(),
+                snapshot_rate: self.sample_rate,
+            });
+        }
+        if !self.tracks.get(&track).is_some_and(TrackParams::is_frozen) {
+            return Err(FrozenAudioError::TrackNotFrozen { track });
+        }
+        self.frozen_audio.insert(track, audio);
+        Ok(self)
+    }
+
+    /// 某轨的冻结烘焙 PCM（`None` = 未冻结或未烘焙 ⇒ 实时侧走原声源）。
+    #[must_use]
+    pub fn frozen_audio(&self, track: &EntityId) -> Option<&FrozenAudio> {
+        self.frozen_audio.get(track)
     }
 
     /// 覆盖工程速度（**投影自 `YebanProjectV1::bpm`**；低层构造默认 120 BPM）。

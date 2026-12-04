@@ -131,6 +131,8 @@ use yeban_engine::ring::{EngineEvent, EventSender, ParamAddress, TransportComman
 use yeban_engine::routing::edge_carries_audio;
 use yeban_engine::rt::{EngineRuntime, EngineStats};
 use yeban_engine::sfz_instrument::SfzPlan;
+#[cfg(feature = "in-process-mcp")]
+use yeban_engine::snapshot::FrozenAudio;
 use yeban_engine::snapshot::{
     EngineSnapshot, RetireQueue, SnapshotError, SnapshotSlot, retire_channel,
 };
@@ -354,6 +356,64 @@ pub struct EditMark {
     pub head: Option<EntityId>,
     /// 已撤销步数（一次撤销 / 重做 ⇒ 变化）。
     pub undone: usize,
+}
+
+/// 一次冻结烘焙装载的读数（T-FIX-2005088，冻结 S2）。
+///
+/// 与 [`AudioClipReport`](crate::audio_inject::AudioClipReport) 同一条形状：
+/// 一行摘要 + 逐轨注入 + 逐轨跳过原因。没有冻结轨 / 还没装载过 ⇒ 空报告。
+#[derive(Clone, Debug, Default)]
+pub struct FrozenBakeReport {
+    /// 本次装载的快照版本号。
+    pub revision: u64,
+    /// 成功烘焙并注入的轨。
+    pub baked: Vec<FrozenBakeInjection>,
+    /// 跳过的轨（逐字原因；烘焙失败时该轨无 bake、实时回退 live 源）。
+    pub skipped: Vec<FrozenBakeSkip>,
+    /// 其中命中缓存的条数（未重渲染）。
+    pub from_cache: usize,
+}
+
+/// 一条成功烘焙的轨。
+#[derive(Clone, Debug)]
+pub struct FrozenBakeInjection {
+    /// 轨身份。
+    pub track: EntityId,
+    /// 烘焙帧数。
+    pub frames: usize,
+    /// 烘焙 PCM 的位级摘要（十六进制，与分轨 `masterDigest` 同口径）。
+    pub digest: String,
+    /// 是否来自缓存（未重渲染）。
+    pub from_cache: bool,
+}
+
+/// 一条跳过的轨。
+#[derive(Clone, Debug)]
+pub struct FrozenBakeSkip {
+    /// 轨身份。
+    pub track: EntityId,
+    /// 逐字原因。
+    pub reason: String,
+}
+
+impl FrozenBakeReport {
+    /// 空报告（没有注入也没有跳过）。
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.baked.is_empty() && self.skipped.is_empty()
+    }
+
+    /// 一行摘要（`[yeban-app] …` 的 eprintln 口径）。
+    #[must_use]
+    pub fn summary(&self) -> String {
+        format!(
+            "冻结烘焙: revision {} 烘焙 {} 条轨（其中缓存 {} 条）/ 跳过 {} 条",
+            self.revision,
+            self.baked.len(),
+            self.from_cache,
+            self.skipped.len()
+        )
+    }
 }
 
 impl EditMark {
@@ -1362,6 +1422,17 @@ pub struct EngineHost {
     audio_cache: AudioPcmCache,
     /// ⭐ **最近一次注入的读数**（注入几个素材 / 每个的 `frames` / 跳过原因）。
     audio_report: AudioClipReport,
+    /// ⭐ **最近一次冻结烘焙的读数**（T-FIX-2005088，冻结 S2）。
+    frozen_bake_report: FrozenBakeReport,
+    /// ⭐ **冻结烘焙缓存**（T-FIX-2005088）：轨 ⇒（工程字节摘要，烘焙 PCM）。
+    ///
+    /// 冻结轨内容不可编辑（模型层守卫），烘焙输入 = 整份工程 ⇒ 同一份工程
+    /// 字节必得同一份烘焙（`render::build` 确定性）⇒ 命中时直接复用，不重渲
+    /// （否则每次心跳发布都会为每条冻结轨做两次全量离线渲染）。键的算法见
+    /// [`crate::freeze_bake::bake_cache_key`]。只在 `in-process-mcp` 下存在
+    /// （没有烘焙器就没有缓存可写）。
+    #[cfg(feature = "in-process-mcp")]
+    frozen_bake_cache: BTreeMap<EntityId, (String, FrozenAudio)>,
     /// ⭐ ⭐ **发布装载的后台线程**（CODE_AUDIT_REPORT P0-7）：`publish_project`
     /// 缓存未命中的 SFZ 摊平 / 音频解码派给它，本跳延后、下一跳收结果。
     ///
@@ -1681,6 +1752,14 @@ impl EngineHost {
         &self.audio_report
     }
 
+    /// ⭐ **最近一次冻结烘焙的读数**（T-FIX-2005088 的判据入口）。
+    ///
+    /// 没有冻结轨 / 还没装载过 ⇒ 一份空报告（`revision = 0`、两个列表都空）。
+    #[must_use]
+    pub const fn frozen_bake_report(&self) -> &FrozenBakeReport {
+        &self.frozen_bake_report
+    }
+
     /// 打开/关闭诊断输出（默认关闭静默，保持既有 CLI 行为）。
     ///
     /// ⚠ TUI/GUI 这类**独占终端或窗口**的消费者：置 `true`，改由自己的日志行展示
@@ -1812,6 +1891,176 @@ impl EngineHost {
         snapshot
     }
 
+    // -----------------------------------------------------------------------
+    // 冻结烘焙的 PCM 注入（T-FIX-2005088，冻结 S2）
+    // -----------------------------------------------------------------------
+
+    /// 烘焙渲染的工程路径（`render::build` 的 `project_path` 实参）。
+    ///
+    /// 已保存工程 ⇒ 真实路径；未保存（`None`）⇒ 以进程 cwd 为根的合成路径
+    /// `untitled.yeban` —— 与 `arm_pending_sfz_into_snapshot` 的
+    /// `SfzRoots::none()` 同一条“无工程目录”口径：采样器相对路径按
+    /// cwd / 库 / 仓库根解析。`build` 不落盘，路径只过护栏与相对采样器解析。
+    #[cfg(feature = "in-process-mcp")]
+    fn bake_project_path(&self) -> PathBuf {
+        if let Some(path) = &self.project_path {
+            return path.clone();
+        }
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join("untitled.yeban")
+    }
+
+    /// 烘焙要的原始资产字节表（`ClipContent::Audio` 的哈希 ⇒ 会话 CAS 池字
+    /// 节；没有接来源时为空表 —— 与分轨同一条口径：缺资产的摆放登记 + 静音）。
+    #[cfg(feature = "in-process-mcp")]
+    fn bake_asset_map(&self, project: &YebanProjectV1) -> BTreeMap<AssetHash, Vec<u8>> {
+        let Some(source) = self.audio_asset_source.as_ref() else {
+            return BTreeMap::new();
+        };
+        project
+            .clip_pool
+            .values()
+            .filter_map(|entry| match &entry.content {
+                ClipContent::Audio { asset, .. } => Some(asset.clone()),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter_map(|asset| source(&asset).map(|bytes| (asset, bytes)))
+            .collect()
+    }
+
+    /// ⭐ ⭐ **第 1.4 步：枚举已冻结轨 ⇒ 烘焙 ⇒ 注入快照**（T-FIX-2005088）。
+    ///
+    /// 口径（逐条与交付线一致）：
+    ///
+    /// 1. **枚举**：当前工程里全部已冻结的轨（`BTreeMap` 序 ⇒ 确定性）；
+    /// 2. **缓存**：工程字节摘要命中 ⇒ 直接复用上次的烘焙 PCM（同一份工程字
+    ///    节必得同一份烘焙，见 [`crate::freeze_bake::bake_cache_key`]）；
+    ///    未命中 ⇒ 调 [`crate::freeze_bake::bake_frozen_track`] 烘焙；
+    /// 3. **注入**：`snapshot.clone().with_frozen_audio(track, audio)` ——
+    ///    失败时已注入的轨保留（与音频片段 `with_audio_asset` 同一条纪律）；
+    /// 4. **报告**：每条轨的帧数 / 摘要 / 是否命中缓存，以及每个跳过的
+    ///    **逐字原因**；非空时打到 stderr（`[yeban-app] …`）。
+    ///
+    /// ⚠ 这个方法**不返回 `Result`**：烘焙失败是“某轨无烘焙、实时回退 live
+    /// 源”，不是“整代引擎失败” —— 与音频片段注入同一条口径。⛔ 但失败一律
+    /// **可见**（跳过原因逐字打到 stderr + 进读数）。
+    #[cfg(feature = "in-process-mcp")]
+    fn arm_frozen_tracks_into_snapshot(
+        &mut self,
+        project: &YebanProjectV1,
+        snapshot: EngineSnapshot,
+    ) -> EngineSnapshot {
+        let frozen = crate::freeze_bake::frozen_tracks(project);
+        let mut report = FrozenBakeReport {
+            revision: snapshot.revision(),
+            ..FrozenBakeReport::default()
+        };
+        // 缓存裁剪：不再冻结的轨掉出缓存（与 `sfz_cache.retain_tracks` 同一条纪律）。
+        self.frozen_bake_cache
+            .retain(|track, _| frozen.contains(track));
+        if frozen.is_empty() {
+            self.frozen_bake_report = report;
+            return snapshot;
+        }
+        let project_path = self.bake_project_path();
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis() as u64)
+            .unwrap_or(0);
+        let assets = self.bake_asset_map(project);
+        let cache_key = crate::freeze_bake::bake_cache_key(project);
+        let mut snapshot = snapshot;
+        for track in &frozen {
+            // 缓存命中 ⇒ 直接复用（同一份工程字节必得同一份烘焙，见模块文档）。
+            if let Some(key) = &cache_key
+                && let Some((cached_key, audio)) = self.frozen_bake_cache.get(track)
+                && cached_key == key
+            {
+                let audio = audio.clone();
+                let frames = audio.frames();
+                let digest = crate::freeze_bake::frozen_audio_digest(&audio);
+                match snapshot.clone().with_frozen_audio(*track, audio) {
+                    Ok(next) => {
+                        snapshot = next;
+                        report.from_cache = report.from_cache.saturating_add(1);
+                        report.baked.push(FrozenBakeInjection {
+                            track: *track,
+                            frames,
+                            digest,
+                            from_cache: true,
+                        });
+                    }
+                    Err(error) => report.skipped.push(FrozenBakeSkip {
+                        track: *track,
+                        reason: error.to_string(),
+                    }),
+                }
+                continue;
+            }
+            match crate::freeze_bake::bake_frozen_track(
+                project,
+                *track,
+                &project_path,
+                now_ms,
+                &assets,
+            ) {
+                Ok(audio) => {
+                    let frames = audio.frames();
+                    let digest = crate::freeze_bake::frozen_audio_digest(&audio);
+                    match snapshot.clone().with_frozen_audio(*track, audio.clone()) {
+                        Ok(next) => {
+                            snapshot = next;
+                            if let Some(key) = &cache_key {
+                                self.frozen_bake_cache.insert(*track, (key.clone(), audio));
+                            }
+                            report.baked.push(FrozenBakeInjection {
+                                track: *track,
+                                frames,
+                                digest,
+                                from_cache: false,
+                            });
+                        }
+                        Err(error) => report.skipped.push(FrozenBakeSkip {
+                            track: *track,
+                            reason: error.to_string(),
+                        }),
+                    }
+                }
+                Err(error) => report.skipped.push(FrozenBakeSkip {
+                    track: *track,
+                    reason: error.to_string(),
+                }),
+            }
+        }
+        if !report.is_empty() && !self.quiet_diagnostics {
+            // ⛔ 不静默：一行摘要 ＋ 逐跳过原因（逐字文本）。
+            eprintln!("[yeban-app] {}", report.summary());
+            for skip in &report.skipped {
+                eprintln!(
+                    "[yeban-app] 冻结烘焙跳过: track {}：{}",
+                    skip.track.to_canonical_string(),
+                    skip.reason
+                );
+            }
+        }
+        self.frozen_bake_report = report;
+        snapshot
+    }
+
+    /// 未编译进程内 MCP 的构建没有烘焙器：冻结轨回退 live 声源（与烘焙失败
+    /// 同一条路；实时侧 `frozen_audio` 为空即走原声源，见 `rt.rs`）。
+    #[cfg(not(feature = "in-process-mcp"))]
+    fn arm_frozen_tracks_into_snapshot(
+        &mut self,
+        _project: &YebanProjectV1,
+        snapshot: EngineSnapshot,
+    ) -> EngineSnapshot {
+        snapshot
+    }
+
     /// **重建引擎**：投影新快照 → 建新队列 → 推 `quanta` 个量子 → 交还消费端。
     ///
     /// `quanta = 0` 是合法的（只重建、不推进）；但**失败必须被上报**：快照投影失败时
@@ -1852,6 +2101,12 @@ impl EngineHost {
         //    之前；失败**不**换代（某份素材跳过 ＋ 报告，见 `arm_audio_clips_into_snapshot`）。
         //    ⚠ 没有接字节来源 / 没有音频片段 ⇒ 这一步是**空操作**，输出与接线前逐位相同。
         let snapshot = self.arm_audio_clips_into_snapshot(project, snapshot);
+        // ⭐ ⭐ 第 1.4 步（T-FIX-2005088，冻结 S2）：已冻结轨的烘焙 PCM 注入
+        //    （离线渲染 ⇒ `with_frozen_audio`）。位置与第 1.3 步**同一条纪律**：
+        //    投影/摊平/音频注入之后、关设备腿之前；失败**不**换代（某轨无烘焙 ＋
+        //    报告，实时回退 live 源，见 `arm_frozen_tracks_into_snapshot`）。
+        //    ⚠ 没有冻结轨 ⇒ 这一步是**空操作**，输出与接线前逐位相同。
+        let snapshot = self.arm_frozen_tracks_into_snapshot(project, snapshot);
         let tracks = snapshot.tracks().len();
         let channels = snapshot.channels().max(1);
 
@@ -2198,6 +2453,11 @@ impl EngineHost {
         //    **仍然带 PCM**（PCM 不在工程模型里 ⇒ 每个修订都要重注入）。缓存保证同一素材
         //    只解码一次（`audio_cache_readings().decodes` 是判据读数）。
         let snapshot = self.arm_audio_clips_into_snapshot(project, snapshot);
+        // ⭐ ⭐ T-FIX-2005088（冻结 S2）的**第二个**接线点：与 `reload` 走**同一个**
+        //    `arm_frozen_tracks_into_snapshot` ⇒ 冻结 / 解冻 / 撤销 / 重做发布的新快照
+        //    **仍然带烘焙**（PCM 不在工程模型里 ⇒ 每个修订都要重注入；缓存保证同一份
+        //    工程字节只渲染一次）。失败 ⇒ 该轨无烘焙、实时回退 live 源（响亮报告）。
+        let snapshot = self.arm_frozen_tracks_into_snapshot(project, snapshot);
         // ⭐ `ADR-0077` D8：发布前把"有 `<effect>` 的轨"的计划抄一份（控制线程），
         // 发布后立刻在**同一条线程**上预热总线 ⇒ 渲染回调里不再发生第一次分配。
         let sfz_warm: Vec<(yeban_model::EntityId, SfzPlan)> = snapshot

@@ -242,6 +242,9 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::AutomationLaneTargetMismatch { .. }
         | ModelError::MasterBusKindMismatch { .. }
         | ModelError::OpStateMismatch { .. }
+        // T-FIX-2005088（冻结 S2）：目标音轨已冻结 —— 载荷与当前状态冲突，
+        // 与同组的 `OpStateMismatch` 同类处置。
+        | ModelError::FrozenTrack { .. }
         | ModelError::AutomationTargetNotApplicable { .. }
         // ADR-0001 D27 新增的两个"仍被引用"错误: 语义是"资源当前处于冲突状态,
         // 先解引用再移除" —— 与同组的 OpStateMismatch 属于同一类处置, 因此同样映射到 CONFLICT。
