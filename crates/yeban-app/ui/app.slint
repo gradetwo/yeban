@@ -1015,6 +1015,9 @@ export component MainWindow inherits Window {
     // （见 `bridge::MACRO_MAPPING_PANEL_NOT_WIRED` 与判据 `the_op_enum_has_a_macro_mapping_write_path`）。
     in-out property <[string]> macro-mapping-summaries: [];
     in-out property <bool> metronome-on: false;
+    // 节拍器音量（0..=100 百分比）：文档 `transport.metronome_volume` 的镜面，
+    // 唯一写者是宿主（装配读一次 / 提交后 / 快照发布那一跳校正）。
+    in-out property <int> metronome-volume: 100;
     // T-FIX-157：编曲视图跟随模式。false = 经典 Catch（播放头贴左缘）；
     // true = Scroll in Play（播放头钉中央、逐跳平滑滚动）。宿主装配时从设置
     // 读初值，tick 每跳同步到跟随状态机；切换由走带按钮翻转、宿主落盘。
@@ -1805,6 +1808,9 @@ export component MainWindow inherits Window {
     callback preset-bypass-toggle(bool);
     callback toggle-ai-drawer();
     callback toggle-metronome();
+    // 节拍器音量绝对目标值（0..=100）：走带栏步进 → 宿主 `set-metronome-volume` 臂，
+    // 由宿主夹紧并提交 `Op::SetTransportConfig`（与开关同一个走带配置事实源）。
+    callback set-metronome-volume(int);
     callback toggle-undo-tree();
     callback toggle-view();
     callback tool-selected(int);
@@ -2454,6 +2460,7 @@ export component MainWindow inherits Window {
                 // ⭐ T-FIX-889：循环区间只读读数（根 → 走带栏单向）。
                 cycle-range-readout: root.cycle-range-readout;
                 metronome-on: root.metronome-on;
+                metronome-volume: root.metronome-volume;
                 timecode-text: root.timecode-text;
                 // T-FIX-2005410：Punch 打点状态下传（走带配置投影，见 host::sync_punch_view）。
                 punch-in-ticks: root.punch-in-ticks;
@@ -2507,6 +2514,7 @@ export component MainWindow inherits Window {
                 // ⭐ T-FIX-889：「按选区设循环」—— 走带栏按钮 → 根回调 → 宿主。
                 set-loop-from-selection() => { root.set-loop-from-selection(); }
                 toggle-metronome() => { root.toggle-metronome(); }
+                set-metronome-volume(value) => { root.set-metronome-volume(value); }
                 rewind() => { root.transport-rewind(); }
                 revert-to-last-commit => { root.revert-to-last-commit(); }
                 // T-FIX-1158：主工作区默认面的打开入口复用既有 open-project。

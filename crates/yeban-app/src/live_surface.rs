@@ -675,6 +675,7 @@ impl LiveAdminSurface {
         let mut publish_error = None;
         // ⭐ `D-UI-29`：与生产 `ProductionLoop::tick` **同一格**取值（只在发布成功时）。
         let mut snapshot_metronome = None;
+        let mut snapshot_metronome_volume = None;
         // ⭐ `D-UI-30`：借的**作用域只包住动引擎那一段**，放借之后才碰界面 ——
         // 与本文件新接的 [`host::wire_transport`] 共用同一个宿主，那两个回调也会
         // `borrow_mut()` 它。`#212` 的教训就是"持借调界面"。
@@ -688,6 +689,7 @@ impl LiveAdminSurface {
                     Ok(PublishOutcome::Published(revision)) => {
                         published_revision = Some(revision);
                         snapshot_metronome = Some(project.transport.metronome_enabled);
+                        snapshot_metronome_volume = Some(project.transport.metronome_volume);
                     }
                     // ⭐ P0-7：与生产心跳同一口径 —— 解码在后台，本跳不发布、
                     //    不报错；`last_mark` 未推进，下一跳自动重试。
@@ -721,7 +723,7 @@ impl LiveAdminSurface {
         );
         // ⭐ `D-UI-29`：**节拍器镜面**与生产心跳调的是**同一个**校正点 ⇒ 本执行面驱动
         // 的判据也能读到"快照换了 ⇒ 界面跟着换"（撤销 / 控制面写 / 换工程都不留旧值）。
-        host::apply_metronome_mirror(&self.window, snapshot_metronome);
+        host::apply_metronome_mirror(&self.window, snapshot_metronome, snapshot_metronome_volume);
         EngineTick {
             published_revision,
             publish_error,

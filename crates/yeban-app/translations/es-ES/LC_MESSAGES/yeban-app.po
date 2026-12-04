@@ -3434,3 +3434,12 @@ msgstr "Anular todos los dispositivos"
 
 msgid "一次撤销复原"
 msgstr "Un deshacer restaura todo"
+
+msgid "节拍器音量"
+msgstr "Volumen del metrónomo"
+
+msgid "降低节拍器音量"
+msgstr "Bajar el volumen del metrónomo"
+
+msgid "提高节拍器音量"
+msgstr "Subir el volumen del metrónomo"

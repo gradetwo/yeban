@@ -3434,3 +3434,12 @@ msgstr "Bypass all devices"
 
 msgid "一次撤销复原"
 msgstr "One undo restores all"
+
+msgid "节拍器音量"
+msgstr "Metronome Volume"
+
+msgid "降低节拍器音量"
+msgstr "Lower metronome volume"
+
+msgid "提高节拍器音量"
+msgstr "Raise metronome volume"

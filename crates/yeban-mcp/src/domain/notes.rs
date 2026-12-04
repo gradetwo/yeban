@@ -9444,6 +9444,7 @@ fn parse_transport_config(object: &Map<String, Value>) -> Result<TransportConfig
     reject_transport_config_fields(object)?;
     Ok(TransportConfig {
         metronome_enabled: read_required_bool(object, TRANSPORT_METRONOME_FIELD)?,
+        metronome_volume: yeban_model::project::METRONOME_VOLUME_DEFAULT,
         count_in_bars: read_required_u8(object, TRANSPORT_COUNT_IN_FIELD)?,
         launch_quantization: read_required_launch_quantization(object, TRANSPORT_LAUNCH_FIELD)?,
         // MCP 的 setTransportConfig 仍只接受原三字段；punch 由 UI 打点写入。
@@ -12328,6 +12329,9 @@ fn compile_inner(
                 Op::SetTransportConfig {
                     old_config: project.transport,
                     new_config: TransportConfig {
+                        // 音量不是 `setTransportConfig` 的三个入参之一 ⇒ 从当前文档继承，
+                        // 避免控制面改开关/量化时把用户调好的音量静默打回 100%。
+                        metronome_volume: project.transport.metronome_volume,
                         punch_in_tick: project.transport.punch_in_tick,
                         punch_out_tick: project.transport.punch_out_tick,
                         ..*new_config

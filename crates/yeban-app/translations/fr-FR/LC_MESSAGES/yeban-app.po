@@ -3434,3 +3434,12 @@ msgstr "Contourner tous les appareils"
 
 msgid "一次撤销复原"
 msgstr "Une annulation restaure tout"
+
+msgid "节拍器音量"
+msgstr "Volume du métronome"
+
+msgid "降低节拍器音量"
+msgstr "Baisser le volume du métronome"
+
+msgid "提高节拍器音量"
+msgstr "Augmenter le volume du métronome"

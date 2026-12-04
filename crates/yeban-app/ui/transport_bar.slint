@@ -1,5 +1,118 @@
 import { Theme, PersonaMode, Tokens, TooltipBubble, ImeAwareTextInput } from "tokens.slint";
 
+// 节拍器音量步进（百分比 0..=100，步长 5）。宿主是唯一的事实源：本控件只把
+// 用户点到的**目标值**回送，夹紧与落盘都在 `host.rs` 的 `set-metronome-volume` 臂。
+// 主栏（宽档）与 ⋯ 弹层（窄档）各实例化一次，`a11y-id` 由调用方给，避免重复节点。
+component MetronomeVolumeControl inherits Rectangle {
+    in property <int> value: 100;
+    in property <string> a11y-id: "transport-metronome-volume";
+    callback requested(int);
+
+    width: 80px;
+    height: 24px;
+
+    accessible-role: slider;
+    accessible-id: root.a11y-id;
+    accessible-label: @tr("节拍器音量");
+    accessible-value: "" + root.value + "%";
+    accessible-action-increment => {
+        root.requested(Math.min(100, root.value + 5));
+    }
+    accessible-action-decrement => {
+        root.requested(Math.max(0, root.value - 5));
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 0px;
+
+        btn_volume_down := Rectangle {
+            width: 18px;
+            height: 24px;
+            border-radius: 3px;
+            border-width: down_touch.has-hover ? 1px : 0px;
+            border-color: Tokens.line-strong;
+            background: down_touch.has-hover ? Tokens.bg-lane2 : transparent;
+            accessible-role: button;
+            accessible-id: root.a11y-id + "-down";
+            accessible-label: @tr("降低节拍器音量");
+            accessible-action-default => {
+                root.requested(Math.max(0, root.value - 5));
+            }
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: "-";
+                font-family: Tokens.font-mono;
+                font-size: 13px;
+                color: down_touch.has-hover ? Tokens.skin-text-body : Tokens.skin-text-dim;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            down_touch := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    root.requested(Math.max(0, root.value - 5));
+                }
+            }
+        }
+
+        Rectangle {
+            width: 44px;
+            height: 24px;
+            border-radius: 3px;
+            background: Tokens.skin-inset;
+            border-width: 1px;
+            border-color: Tokens.bg-lane2;
+            accessible-role: text;
+            accessible-id: root.a11y-id + "-readout";
+            accessible-label: @tr("节拍器音量");
+            accessible-value: "" + root.value + "%";
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: "" + root.value + "%";
+                font-family: Tokens.font-mono;
+                font-size: 11px;
+                color: Tokens.skin-text-strong;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        btn_volume_up := Rectangle {
+            width: 18px;
+            height: 24px;
+            border-radius: 3px;
+            border-width: up_touch.has-hover ? 1px : 0px;
+            border-color: Tokens.line-strong;
+            background: up_touch.has-hover ? Tokens.bg-lane2 : transparent;
+            accessible-role: button;
+            accessible-id: root.a11y-id + "-up";
+            accessible-label: @tr("提高节拍器音量");
+            accessible-action-default => {
+                root.requested(Math.min(100, root.value + 5));
+            }
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: "+";
+                font-family: Tokens.font-mono;
+                font-size: 13px;
+                color: up_touch.has-hover ? Tokens.skin-text-body : Tokens.skin-text-dim;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            up_touch := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    root.requested(Math.min(100, root.value + 5));
+                }
+            }
+        }
+    }
+}
+
 // =========================================================================
 // UNIFIED VECTOR ICONS (1.2px - 1.5px Stroke, Geometric, Professional DAW Style)
 // =========================================================================
@@ -659,6 +772,9 @@ export component TransportHeaderBar inherits Rectangle {
     // 节拍器开/关镜面：唯一写者是 `host::apply_action` 的 `ToggleMetronome` 臂
     // （`ui.set_metronome_on`）；按钮与 `Cmd/Ctrl+Alt+N` 共用同一个落点。
     in-out property <bool> metronome-on: false;
+    // 节拍器音量镜面（0..=100，百分比）。唯一事实源是文档 `transport.metronome_volume`：
+    // 宿主装配时读一次，之后在提交成功与快照发布那一跳校正；⛔ 界面不自己算音量。
+    in-out property <int> metronome-volume: 100;
     in property <int> launch-quantization: 1;
     // Keep the option order aligned with the host's LaunchQuantization mapping.
     private property <[LaunchQuantizationOption]> quantization-options: [
@@ -741,6 +857,9 @@ export component TransportHeaderBar inherits Rectangle {
     // ⭐ T-FIX-889：「按选区设循环」—— 按钮 → app.slint 根回调 → 宿主落点。
     callback set-loop-from-selection();
     callback toggle-metronome();
+    // 节拍器音量步进落点：参数是**绝对目标值**（0..=100），宿主负责夹紧与提交
+    // `Op::SetTransportConfig`；⛔ 与开关共用同一份走带配置，不另存一份音量。
+    callback set-metronome-volume(int);
     callback set-launch-quantization(int);
     callback rewind();
     callback change-bpm(int);
@@ -1527,6 +1646,16 @@ export component TransportHeaderBar inherits Rectangle {
                             is-visible: btn_metronome_touch.has-hover;
                         }
                     }
+
+                    // 宽档：节拍器音量紧挨开关，− / 百分比 / + 三键步进。
+                    // 窄档（`overflow`）下本控件离场，同样的控件收进 ⋯ 弹层，
+                    // ⛔ 不因为窗口变窄就丢掉音量入口。
+                    MetronomeVolumeControl {
+                        visible: !root.overflow;
+                        value: root.metronome-volume;
+                        a11y-id: "transport-metronome-volume";
+                        requested(value) => { root.set-metronome-volume(value); }
+                    }
                 }
             }
 
@@ -1978,13 +2107,13 @@ export component TransportHeaderBar inherits Rectangle {
 
                 // 弹出层（`PopupWindow`，与卷帘右键菜单同款）：默认不显示、
                 // 不占命中、不进默认帧；点层外任意处自动关。x 右对齐钮右沿，
-                // y 落在栏下 6px。层内行高 34px × 7 + 上下垫 8px = 246px
-                // （原 KEY/SCALE、BUFFER、DSP 三行 + T-FIX-1915 工作区四行）。
+                // y 落在栏下 6px。层内行高 34px × 8 + 上下垫 8px = 280px
+                // （KEY/SCALE、BUFFER、节拍器音量、DSP 四行 + T-FIX-1915 工作区四行）。
                 overflow-popup := PopupWindow {
                     x: parent.width - self.width;
                     y: parent.height + 6px;
                     width: 232px;
-                    height: 246px;
+                    height: 280px;
                     close-policy: close-on-click-outside;
 
                     Rectangle {
@@ -2091,6 +2220,34 @@ export component TransportHeaderBar inherits Rectangle {
                                         else if (root.buffer-samples == 512) { root.hot-swap-buffer(2048); }
                                         else { root.hot-swap-buffer(64); }
                                         overflow-popup.close();
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: Tokens.line; }
+
+                            // 节拍器音量行（窄档入口；与宽档同一控件、同一落点）。
+                            Rectangle {
+                                height: 34px;
+
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 8px;
+                                    alignment: space-between;
+                                    Text {
+                                        text: @tr("节拍器音量");
+                                        font-family: Tokens.font-mono;
+                                        font-size: 9px;
+                                        letter-spacing: 0.3px;
+                                        color: Tokens.skin-text-dim;
+                                        font-weight: 400;
+                                        vertical-alignment: center;
+                                    }
+                                    MetronomeVolumeControl {
+                                        value: root.metronome-volume;
+                                        a11y-id: "transport-metronome-volume-overflow";
+                                        requested(value) => { root.set-metronome-volume(value); }
                                     }
                                 }
                             }

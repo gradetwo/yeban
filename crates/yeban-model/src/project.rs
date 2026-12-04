@@ -420,6 +420,19 @@ pub enum LaunchQuantization {
     SixteenthBeat,
 }
 
+/// 节拍器音量缺省（百分比）：旧工程没有该键时按满音量读取。
+pub const METRONOME_VOLUME_DEFAULT: u8 = 100;
+/// 节拍器音量上限（百分比）。
+pub const METRONOME_VOLUME_MAX: u8 = 100;
+
+fn default_metronome_volume() -> u8 {
+    METRONOME_VOLUME_DEFAULT
+}
+
+fn is_default_metronome_volume(value: &u8) -> bool {
+    *value == METRONOME_VOLUME_DEFAULT
+}
+
 /// 传输控制配置 [MODEL-AST-002]。
 ///
 /// 有意**不含** `bpm`/`time_signature`（顶层唯一权威）与播放头位置
@@ -436,6 +449,12 @@ pub enum LaunchQuantization {
 pub struct TransportConfig {
     /// 节拍器是否默认开启。
     pub metronome_enabled: bool,
+    /// 节拍器音量（0..=100，百分比）。缺省 100 ⇒ 旧工程逐字节行为不变。
+    #[serde(
+        default = "default_metronome_volume",
+        skip_serializing_if = "is_default_metronome_volume"
+    )]
+    pub metronome_volume: u8,
     /// 录音前的预备小节数。
     pub count_in_bars: u8,
     /// 场景启动的默认量化。
@@ -3708,6 +3727,31 @@ mod tests {
             serde_json::from_value::<TransportConfig>(encoded).expect("round trip"),
             decoded
         );
+    }
+
+    #[test]
+    fn metronome_volume_defaults_on_old_load_and_persists_only_when_non_default() {
+        // 旧工程没有 metronome_volume ⇒ 读满音量，且重新序列化不写出该键。
+        let old = serde_json::json!({
+            "metronome_enabled": false,
+            "count_in_bars": 0,
+            "launch_quantization": "Bar",
+        });
+        let decoded: TransportConfig =
+            serde_json::from_value(old.clone()).expect("旧工程必须能载入");
+        assert_eq!(decoded.metronome_volume, METRONOME_VOLUME_DEFAULT);
+        assert_eq!(serde_json::to_value(decoded).expect("serialize"), old);
+
+        // 非默认档必须落盘并原样读回（0 是合法的静音档，不能被当成缺省吞掉）。
+        let mut quiet = decoded;
+        quiet.metronome_volume = 0;
+        let encoded = serde_json::to_value(quiet).expect("serialize quiet");
+        assert_eq!(encoded["metronome_volume"], 0);
+        let back: TransportConfig = serde_json::from_value(encoded).expect("round trip");
+        assert_eq!(back.metronome_volume, 0);
+
+        // 上限常量与缺省一致（100%），避免滑出 0..=100 口径。
+        assert_eq!(METRONOME_VOLUME_DEFAULT, METRONOME_VOLUME_MAX);
     }
 
     #[test]

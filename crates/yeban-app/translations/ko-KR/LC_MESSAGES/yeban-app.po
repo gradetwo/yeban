@@ -3434,3 +3434,12 @@ msgstr "모든 장치 바이패스"
 
 msgid "一次撤销复原"
 msgstr "한 번 실행 취소로 모두 복원"
+
+msgid "节拍器音量"
+msgstr "메트로놈 볼륨"
+
+msgid "降低节拍器音量"
+msgstr "메트로놈 볼륨 낮추기"
+
+msgid "提高节拍器音量"
+msgstr "메트로놈 볼륨 높이기"

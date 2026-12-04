@@ -1252,6 +1252,7 @@ impl EngineSnapshot {
                         project.time_signature,
                         bar_grid.clone(),
                     )
+                    .with_volume(f32::from(project.transport.metronome_volume) / 100.0)
                 }))
                 .with_bar_grid(bar_grid)
         })

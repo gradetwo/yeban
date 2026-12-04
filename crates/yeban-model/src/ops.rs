@@ -6373,6 +6373,7 @@ mod tests {
                 old_config: TransportConfig::default(),
                 new_config: TransportConfig {
                     metronome_enabled: true,
+                    metronome_volume: crate::project::METRONOME_VOLUME_DEFAULT,
                     count_in_bars: 2,
                     launch_quantization: LaunchQuantization::TwoBars,
                     punch_in_tick: None,

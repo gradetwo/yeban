@@ -3434,3 +3434,12 @@ msgstr "Alle Geräte bypassen"
 
 msgid "一次撤销复原"
 msgstr "Ein Undo stellt alles wieder her"
+
+msgid "节拍器音量"
+msgstr "Metronom-Lautstärke"
+
+msgid "降低节拍器音量"
+msgstr "Metronomlautstärke verringern"
+
+msgid "提高节拍器音量"
+msgstr "Metronomlautstärke erhöhen"

@@ -11014,6 +11014,8 @@ impl ProductionLoop {
         // ⭐ `D-UI-29`：**这一跳新快照**里节拍器那一格的值（`Some` = 真的换上了一份）。
         // 镜面必须与快照来自**同一次**文档读 ⇒ 只在 `publish_project` 成功时取值。
         let mut snapshot_metronome = None;
+        // 同一代快照的节拍器音量百分比（`Some` = 真的换上了）。
+        let mut snapshot_metronome_volume = None;
         if engine.should_publish(mark)
             && let Some(project) = project
         {
@@ -11021,6 +11023,7 @@ impl ProductionLoop {
                 Ok(PublishOutcome::Published(revision)) => {
                     published_revision = Some(revision);
                     snapshot_metronome = Some(project.transport.metronome_enabled);
+                    snapshot_metronome_volume = Some(project.transport.metronome_volume);
                 }
                 // ⭐ P0-7：解码在后台线程上，本跳不发布、不报错 —— `last_mark`
                 //    没有推进，下一跳心跳会自动重试并在就绪时完成发布。
@@ -11226,7 +11229,7 @@ impl ProductionLoop {
         }
         // ⭐ `D-UI-29`：**节拍器镜面跟着这一跳换上的那一代快照**（与 `apply_transport`
         // 同一处、同一条"借外写界面"的纪律）。`None`（标记没变 / 发布失败）⇒ 一位不动。
-        apply_metronome_mirror(ui, snapshot_metronome);
+        apply_metronome_mirror(ui, snapshot_metronome, snapshot_metronome_volume);
         // ⭐ 自动化标签的落点：与时间码同一次读数（⛔ 不另读一次走带位置）。
         if let Some(labels) = cursor_labels {
             ui.set_automation_lane_labels(strings(&labels));
@@ -11942,6 +11945,7 @@ fn wire_transport_with_wiring(
     // 都会经过发布那一跳 ⇒ 由 [`apply_metronome_mirror`] 在那一处校正。
     if let Some(project) = project.as_ref() {
         ui.set_metronome_on(project.borrow().transport.metronome_enabled);
+        ui.set_metronome_volume(i32::from(project.borrow().transport.metronome_volume));
     }
     let metronome_engine = Rc::clone(&engine);
     let metronome_project = project.as_ref().map(Rc::clone);
@@ -11984,6 +11988,43 @@ fn wire_transport_with_wiring(
         // ⭐ 与键盘**同一个**落点（`apply_action` 里那条臂），⛔ 不是这里再算一遍下一个值。
         apply_action(&ui, None, Some(&mut context), Action::ToggleMetronome);
         // ⭐ 作用域纪律：**借在这里放掉**（体内只剩属性写入，`apply_action` 已经写完镜面）。
+    });
+
+    // ⭐ **节拍器音量**（T-FIX-2005099）：与开关走**同一份** `TransportConfig` 提交
+    // （[`commit_transport_config`] 是 `Op::SetTransportConfig` 的唯一构造点）。
+    // 音量只是文档字段：⛔ 不换引擎、⛔ 不停走带，发声交给 60 Hz 发布腿
+    // （`EngineSnapshot::from_project` 把百分比乘进 `MetronomePlan`）。
+    //
+    // 参数是**绝对目标值**（0..=100），控件负责 ±5 步进；夹紧在这里再做一次，
+    // 这样判据/控制面直接调用同一个回调也不会写出越界字段。
+    let metronome_volume_undo = undo.clone();
+    let metronome_volume_ui = slint::ComponentHandle::as_weak(ui);
+    ui.on_set_metronome_volume(move |value| {
+        let Some(ui) = metronome_volume_ui.upgrade() else {
+            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return;
+        };
+        let Some(port) = metronome_volume_undo.as_deref() else {
+            eprintln!("[yeban-app] 忽略 set-metronome-volume：没有权威会话 ⇒ 音量无处落盘");
+            return;
+        };
+        let Some(project) = port.try_project() else {
+            eprintln!("[yeban-app] 忽略 set-metronome-volume：权威会话此刻没有活跃工程");
+            return;
+        };
+        let old_config = project.transport;
+        let mut new_config = old_config;
+        new_config.metronome_volume =
+            u8::try_from(value.clamp(0, i32::from(yeban_model::project::METRONOME_VOLUME_MAX)))
+                .unwrap_or(yeban_model::project::METRONOME_VOLUME_MAX);
+        if new_config == old_config {
+            // 已经在这一档 ⇒ 不提交空 op（撤销步数不是猜的），只把镜面对齐文档。
+            ui.set_metronome_volume(i32::from(old_config.metronome_volume));
+            return;
+        }
+        if commit_transport_config(&ui, port, "set metronome volume", old_config, new_config) {
+            ui.set_metronome_volume(i32::from(new_config.metronome_volume));
+        }
     });
 
     // ⭐ **录音键**（`[ARCH-REC-001]`，任务单 `#88`）：接线搬进 [`wire_record_at`] ——
@@ -12166,7 +12207,8 @@ fn count_in_facts(
             sample_rate,
             project.time_signature,
             &project.time_signature_map,
-        )?;
+        )?
+        .with_volume(f32::from(project.transport.metronome_volume) / 100.0);
         Some((plan, project.transport.metronome_enabled))
     };
     match undo {
@@ -35930,7 +35972,11 @@ fn zoom_vertical_step(
 /// `None` = 这一跳**没有**换上按新文档投影的快照（标记没变 / 没有工程可送 / 投影失败）
 /// ⇒ 一位不动。⚠ 投影失败时文档与快照本来就不同，那时镜面必须跟着**引擎**（旧值），
 /// 否则界面上点亮的是"没有发生的事" —— 那句"播放侧仍是上一版"已经由横幅如实说出去了。
-pub fn apply_metronome_mirror(ui: &MainWindow, snapshot_enabled: Option<bool>) {
+pub fn apply_metronome_mirror(
+    ui: &MainWindow,
+    snapshot_enabled: Option<bool>,
+    snapshot_volume: Option<u8>,
+) {
     let Some(enabled) = snapshot_enabled else {
         return;
     };
@@ -35938,6 +35984,13 @@ pub fn apply_metronome_mirror(ui: &MainWindow, snapshot_enabled: Option<bool>) {
     // 而这一跳每 16 ms 一次 ⇒ 无条件写就是每跳两次无谓重算。
     if ui.get_metronome_on() != enabled {
         ui.set_metronome_on(enabled);
+    }
+    // 音量百分比与开关来自**同一次**成功发布；同样先比对再写。
+    if let Some(volume) = snapshot_volume {
+        let volume = i32::from(volume);
+        if ui.get_metronome_volume() != volume {
+            ui.set_metronome_volume(volume);
+        }
     }
 }
 

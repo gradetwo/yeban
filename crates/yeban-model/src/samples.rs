@@ -481,6 +481,7 @@ pub fn filled_project() -> YebanProjectV1 {
         },
         transport: TransportConfig {
             metronome_enabled: false,
+            metronome_volume: crate::project::METRONOME_VOLUME_DEFAULT,
             count_in_bars: 2,
             launch_quantization: LaunchQuantization::Bar,
             punch_in_tick: None,

@@ -161,6 +161,8 @@ pub struct MetronomePlan {
     bar_grid: Option<Arc<BarGrid>>,
     /// 网格摘要（含顶层拍号）：实时侧用它判断"是不是换了一档网格"。
     grid_digest: u64,
+    /// 节拍器音量（0.0..=1.0）。1.0 = 旧工程/未设置时的逐样本行为。
+    volume: f32,
 }
 
 impl MetronomePlan {
@@ -234,7 +236,25 @@ impl MetronomePlan {
             beats_per_bar,
             bar_grid,
             grid_digest,
+            volume: 1.0,
         }
+    }
+
+    /// 设置节拍器音量（0..=1）；越界值夹到区间内，NaN 视为静音。
+    #[must_use]
+    pub fn with_volume(mut self, volume: f32) -> Self {
+        self.volume = if volume.is_nan() {
+            0.0
+        } else {
+            volume.clamp(0.0, 1.0)
+        };
+        self
+    }
+
+    /// 当前节拍器音量（0..=1）。
+    #[must_use]
+    pub const fn volume(&self) -> f32 {
+        self.volume
     }
 
     /// 逐小节网格；`None` = 恒速 / 单拍号工程（旧路径）。
@@ -453,7 +473,7 @@ pub fn render_quantum(
             break;
         }
         starts[count] = usize::try_from(offset).unwrap_or(usize::MAX);
-        gains[count] = plan.accent_at(tick);
+        gains[count] = plan.accent_at(tick) * plan.volume();
         count += 1;
         tick = plan.next_beat_after(tick);
     }
@@ -590,6 +610,72 @@ mod tests {
             .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
         assert_eq!(peak, STRONG_GAIN, "强拍峰值 = STRONG_GAIN");
         assert_eq!(block.left()[12], block.right()[12], "左右同值（无声相）");
+    }
+
+    /// 判据：节拍器音量按 0..=1 乘进 click 增益；0 = 静音，越界夹紧，NaN 视为 0。
+    #[test]
+    fn volume_scales_the_click_level_and_is_clamped() {
+        let signature = signature(4, 4);
+        let half = MetronomePlan::new(48_000, signature).with_volume(0.5);
+        let transport = Transport::free_running(48_000, 128.0);
+        let mut voice = MetronomeVoice::new();
+        let mut block = AudioBlock::<DEFAULT_BLOCK_FRAMES>::new();
+        block.set_frames(DEFAULT_BLOCK_FRAMES);
+        render_quantum(
+            &mut voice,
+            &half,
+            &transport,
+            &mut block,
+            DEFAULT_BLOCK_FRAMES,
+        );
+        let click_len = half.click().len().min(block.left().len());
+        let peak = block.left()[..click_len]
+            .iter()
+            .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+        assert_eq!(
+            peak,
+            STRONG_GAIN * 0.5,
+            "半音量必须把强拍峰值乘到一半（不是只改界面读数）"
+        );
+        assert_eq!(block.left()[0], 0.0, "包络零点仍是 0");
+
+        // 0 档必须真的静音整个量子（先清掉上一档留下的尾巴，再渲染）。
+        let silent = MetronomePlan::new(48_000, signature).with_volume(0.0);
+        let mut voice = MetronomeVoice::new();
+        block.silence();
+        block.set_frames(DEFAULT_BLOCK_FRAMES);
+        render_quantum(
+            &mut voice,
+            &silent,
+            &transport,
+            &mut block,
+            DEFAULT_BLOCK_FRAMES,
+        );
+        assert_eq!(voice.clicks(), 1, "拍点照样被计到（只是不出声）");
+        assert!(
+            block.left().iter().all(|sample| *sample == 0.0),
+            "0% 音量必须一个样值都不出"
+        );
+
+        // 越界与 NaN 的夹紧口径（`with_volume` 取 self ⇒ 每次新建一份计划）。
+        assert_eq!(
+            MetronomePlan::new(48_000, signature)
+                .with_volume(1.5)
+                .volume(),
+            1.0
+        );
+        assert_eq!(
+            MetronomePlan::new(48_000, signature)
+                .with_volume(-0.25)
+                .volume(),
+            0.0
+        );
+        assert_eq!(
+            MetronomePlan::new(48_000, signature)
+                .with_volume(f32::NAN)
+                .volume(),
+            0.0
+        );
     }
 
     /// 判据：4/4 起、tick 3840 切 3/4 ⇒ tick 6720 是**小节第一拍**（强拍），

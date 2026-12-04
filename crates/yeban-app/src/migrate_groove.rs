@@ -51,9 +51,9 @@ use yeban_model::container::ProjectArchive;
 use yeban_model::ids::{EntityId, PPQ};
 use yeban_model::music::{DEFAULT_VELOCITY, MidiNote};
 use yeban_model::project::{
-    ClipContent, ClipPlacement, ClipPoolEntry, LaunchQuantization, LoopConfig, ProjectMetadata,
-    RoutingEdge, RoutingKind, SectionV3, TimeSignature, TrackKind, TrackV3, TransportConfig,
-    YebanProjectV1,
+    ClipContent, ClipPlacement, ClipPoolEntry, LaunchQuantization, LoopConfig,
+    METRONOME_VOLUME_DEFAULT, ProjectMetadata, RoutingEdge, RoutingKind, SectionV3, TimeSignature,
+    TrackKind, TrackV3, TransportConfig, YebanProjectV1,
 };
 
 use crate::save::{SaveError, SaveReport, save_archive_file};
@@ -617,6 +617,7 @@ fn migrate_bytes(
         },
         transport: TransportConfig {
             metronome_enabled,
+            metronome_volume: METRONOME_VOLUME_DEFAULT,
             count_in_bars,
             launch_quantization: LaunchQuantization::Bar,
             punch_in_tick: None,
