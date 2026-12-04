@@ -4196,6 +4196,20 @@ impl ElementRegistry {
             false,
         );
         registry.add(
+            "module-sfz-details-toggle",
+            ElementKind::Button,
+            "app.slint",
+            "SFZ 装载详情展开开关",
+            false,
+        );
+        registry.add(
+            "module-sfz-details-close",
+            ElementKind::Button,
+            "app.slint",
+            "SFZ 装载详情关闭按钮",
+            false,
+        );
+        registry.add(
             "drum-gen-complexity-knob",
             ElementKind::Slider,
             "dialogs/drum_gen_dialog.slint",
