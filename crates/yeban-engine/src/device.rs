@@ -3285,13 +3285,13 @@ impl TestToneHandle {
         &self.device_name
     }
 
-    /// 流的采样率（= 设备默认配置的采样率）。
+    /// 实际打开流的采样率（Windows 取设备混音格式；非 Windows 取选中的 `f32` 配置）。
     #[must_use]
     pub const fn sample_rate(&self) -> u32 {
         self.sample_rate
     }
 
-    /// 流的通道数（= 设备默认配置的通道数）。
+    /// 实际打开流的通道数（Windows 取设备混音格式；非 Windows 取选中的 `f32` 配置）。
     #[must_use]
     pub const fn channels(&self) -> u16 {
         self.channels
@@ -3321,7 +3321,7 @@ impl TestToneHandle {
 /// ⭐ **在指定（或默认）输出设备上打开一条测试音流**（T-FIX-71，Logic 口径
 /// 的「播放测试音」引擎段）。
 ///
-/// 配置口径：用设备的**默认输出配置**（采样率/通道数/格式），⛔ 不走工程
+/// 配置口径：优先用设备的**默认输出配置**（采样率/通道数/格式），⛔ 不走工程
 /// 协商 —— 测试音要测的是"这台设备本身通不通"，与工程采样率无关。
 /// 默认配置不是 `f32` 时（非 Windows 的整数格式声卡），从设备支持列表里挑
 /// 一条 `f32` 配置（[`select_test_tone_config`]，T-FIX-2004537）；一条 `f32`
@@ -3692,13 +3692,19 @@ mod tests {
             state.phase_step.is_finite(),
             "0 Hz 采样率不得产生 inf 相位增量"
         );
-        assert!(state.total_frames >= 1, "1 Hz 下至少有一帧可播");
+        assert_eq!(
+            state.total_frames(),
+            1,
+            "0 Hz 钳到 1 Hz 后应恰好 1 帧，实际 {}",
+            state.total_frames()
+        );
         let mut data = [0.0_f32; 8];
         test_tone_callback(&mut state, &mut data, 2);
         assert!(
             data.iter().all(|value| value.is_finite()),
             "不得写出 NaN/inf"
         );
+        assert!(state.phase.is_finite(), "回调后的相位必须有限");
     }
 
     /// ⭐⭐ **判据（T-FIX-2004537，配置选择·正向腿）**：默认配置是 I16、但设备
