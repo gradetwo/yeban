@@ -12831,6 +12831,15 @@ mod tests {
                 "yeban_ara_unbind",
                 serde_json::json!({"sessionId": "ara-999"}),
             ),
+            // 冻结 S4：夹具轨未冻结 ⇒ freeze 规划成功；unfreeze 响亮 CONFLICT。
+            (
+                "yeban_freeze_track",
+                serde_json::json!({"trackId": track.to_canonical_string()}),
+            ),
+            (
+                "yeban_unfreeze_track",
+                serde_json::json!({"trackId": track.to_canonical_string()}),
+            ),
         ];
         for spec in &crate::tools::TOOLS {
             assert!(
@@ -12924,6 +12933,16 @@ mod tests {
                     assert!(
                         rendered.contains("araSessionNotFound"),
                         "缺失会话必须带 `araSessionNotFound`: {rendered}"
+                    );
+                }
+                "yeban_unfreeze_track" => {
+                    // 夹具轨未冻结 ⇒ 解冻响亮拒绝（ + 纠正提示）。
+                    let fault = outcome.expect_err("未冻结的轨不能解冻");
+                    assert_eq!(fault.domain_code(), Some(ErrorCode::Conflict));
+                    let rendered = format!("{fault:?}");
+                    assert!(
+                        rendered.contains("notFrozen"),
+                        "未冻结解冻必须带 : {rendered}"
                     );
                 }
                 "yeban_export_stems" => {
