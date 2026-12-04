@@ -54,7 +54,7 @@ Länge zu erfinden.
 
 \begin{itemize}
   \item \textbf{Verschieben}: Ziehen zum Neupositionieren; an einer der Kanten ziehen, um die Größe zu ändern.
-  \item \textbf{Kopieren / Einfügen / Ausschneiden}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, passend zur Gruppe Bearbeiten im Menü.
+  \item \textbf{Kopieren / Einfügen / Ausschneiden}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, passend zur Gruppe Bearbeiten im Menü. Einfügen landet an der Abspielposition auf der gerade ausgewählten Spur: die früheste Kopie landet auf der Abspielposition, die übrigen folgen ihren Ursprungsabständen und behalten ihre relativen Abstände; wählen Sie zuerst die Zielspur und setzen Sie die Abspielposition auf den Landepunkt; der Master-Bus nimmt kein Einfügen an.
   \item \textbf{Teilen}: Einen Clip auswählen und Cmd/Ctrl+T drücken, um ihn an der Abspielposition zu teilen.
 \end{itemize}
 
@@ -100,12 +100,7 @@ Arrangements. F5 wechselt ebenfalls zur Session-Ansicht; F6 kehrt zur Arrangiera
 
 \section{Spurübergreifendes Ziehen und Spurwechsel}
 
-In der aktuellen Version ändert das Ziehen eines Clips nur seine horizontale Position
-innerhalb derselben Spur. Das Verschieben eines Clips von einer Spur auf eine andere ist
-noch in der Entwicklung (Arbeitsposten T-FIX-209). Behandeln Sie ``auf eine andere Spur
-ziehen'' also nicht als verfügbar: Um Material auf eine andere Spur zu legen, kopieren
-Sie es auf die Zielspur und fügen Sie es dort ein, und löschen Sie das Original, bis die
-Funktion offiziell landet. Yeban tarnt eine nicht implementierte Operation nicht als Erfolg.
+Das Ziehen eines Clips ändert nicht nur seine horizontale Position: Zieht man ihn vertikal auf eine andere Spur, wechselt er die Spur. Bei mehreren ausgewählten Clips wechselt die ganze Gruppe gemeinsam die Spur — sie bewegt sich um denselben Versatz und behält ihre internen Abstände; würde ein Mitglied den Spurbereich verlassen, bleibt die ganze Gruppe auf ihrer Spur und zeigt einen sichtbaren Beleg, sodass nie ein Clip wechselt und ein anderer zurückbleibt. Kann die Oberfläche die Zeilenposition der Spuren nicht lesen, fällt die Geste auf eine rein horizontale Bewegung zurück, ohne Spurwechsel. Um eine ganze Gruppe auf eine andere Spur zu verschieben, wählen Sie zuerst alle zu verschiebenden Clips in eine Auswahl und ziehen dann einen von ihnen vertikal.
 
 \section{Zuordnung der Hilfethemen}
 
@@ -127,6 +122,6 @@ Spurübergreifendes Ziehen und Spurwechsel & \texttt{clips-cross-track} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Was Sie danach können} Die drei Spurtypen erstellen, Clips anordnen und teilen, Clips aus der Launch-Matrix starten und wissen, welche spurübergreifenden Operationen noch nicht verfügbar sind.
+\paragraph{Was Sie danach können} Die drei Spurtypen erstellen, Clips anordnen und teilen, Clips aus der Launch-Matrix starten und wissen, wie das spurübergreifende Ziehen funktioniert.
 
 \paragraph{Praktische Übung} Erstellen Sie eine MIDI-Synth-Spur und eine Audiospur; erstellen Sie einen viertaktigen MIDI-Clip, kopieren Sie ihn in einen zweitaktigen Loop und teilen Sie ihn an der Abspielposition mit Cmd/Ctrl+T; drücken Sie Tab für die Session-Ansicht und starten Sie eine Zelle; drücken Sie F6, um zur Arrangieransicht zurückzukehren, und prüfen Sie, ob die Clips noch vorhanden sind.

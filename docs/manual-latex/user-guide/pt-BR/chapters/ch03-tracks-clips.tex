@@ -52,7 +52,7 @@ vez de inventar uma duração.
 
 \begin{itemize}
   \item \textbf{Mover}: arraste para reposicionar; arraste qualquer borda para redimensionar.
-  \item \textbf{Copiar / Colar / Recortar}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, seguindo o grupo do menu Editar.
+  \item \textbf{Copiar / Colar / Recortar}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, seguindo o grupo do menu Editar. A colagem cai no playhead da faixa selecionada: a primeira cópia cai no playhead, as demais seguem pelas diferenças de origem, preservando os deslocamentos relativos; selecione primeiro a faixa de destino e mova o playhead para o ponto de queda; o bus master recusa a colagem.
   \item \textbf{Dividir}: selecione um clip e pressione Cmd/Ctrl+T para cortá-lo no playhead.
 \end{itemize}
 
@@ -98,11 +98,7 @@ de Arranjo.
 
 \section{Arraste entre faixas e mudança de faixa}
 
-Na versão atual, arrastar um clip muda apenas sua posição horizontal dentro da mesma faixa.
-Mover um clip de uma faixa para outra ainda está em evolução (item de trabalho T-FIX-209).
-Portanto, não trate ``arrastar para outra faixa'' como disponível: para colocar material em
-outra faixa, copie/cole-o na faixa de destino e exclua o original até que o recurso chegue
-oficialmente. O Yeban não disfarça uma operação não implementada como sucesso.
+Arrastar um clip não muda apenas sua posição horizontal: arrastá-lo verticalmente para outra faixa muda sua faixa. Com vários clips selecionados, todo o grupo muda de faixa junto — move-se com um mesmo deslocamento e mantém seus espaçamentos internos; se algum membro sair do intervalo de faixas, todo o grupo permanece em sua faixa e mostra um comprovante visível, de modo que nunca um clip muda de faixa e outro fica para trás. Se a interface não conseguir ler a geometria das linhas de faixa, o gesto se reduz a um movimento puramente horizontal, sem mudança de faixa. Para mover todo um grupo para outra faixa, selecione primeiro os clips a mover em uma mesma seleção e arraste verticalmente um deles.
 
 \section{Mapeamento de tópicos de ajuda}
 
@@ -124,6 +120,6 @@ Arraste entre faixas e mudança de faixa & \texttt{clips-cross-track} \\
 \end{tabular}
 \end{table}
 
-\paragraph{O que você será capaz de fazer} Criar os três tipos de faixa, dispor e cortar clips, disparar clips a partir da Matriz de Disparo e saber quais operações entre faixas ainda não estão disponíveis.
+\paragraph{O que você será capaz de fazer} Criar os três tipos de faixa, dispor e cortar clips, disparar clips a partir da Matriz de Disparo e saber como funciona o arraste entre faixas.
 
 \paragraph{Exercício prático} Crie uma faixa de sintetizador MIDI e uma faixa de áudio; crie um clip MIDI de quatro compassos, copie-o em um loop de dois compassos e divida-o no playhead com Cmd/Ctrl+T; pressione Tab para a visualização de Sessão e dispare uma célula; pressione F6 para voltar ao Arranjo e verifique se os clips ainda estão lá.

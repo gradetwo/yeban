@@ -53,7 +53,7 @@ a length.
 
 \begin{itemize}
   \item \textbf{Move}: drag to reposition; drag either edge to resize.
-  \item \textbf{Copy / Paste / Cut}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, matching the Edit menu group.
+  \item \textbf{Copy / Paste / Cut}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, matching the Edit menu group. Paste lands at the playhead on the currently selected track: the earliest copy lands on the playhead, the rest follow by their source offsets, preserving relative spacing; select the target track and move the playhead to the landing point first; the master bus refuses paste.
   \item \textbf{Split}: select a clip and press Cmd/Ctrl+T to cut it at the playhead.
 \end{itemize}
 

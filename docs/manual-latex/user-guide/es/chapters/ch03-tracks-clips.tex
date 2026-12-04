@@ -55,7 +55,7 @@ de inventar una longitud.
 
 \begin{itemize}
   \item \textbf{Mover}: arrastra para cambiar la posición; arrastra cualquiera de los bordes para redimensionar.
-  \item \textbf{Copiar / Pegar / Cortar}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, en consonancia con el grupo del menú Editar.
+  \item \textbf{Copiar / Pegar / Cortar}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, en consonancia con el grupo del menú Editar. El pegado cae en el cabezal de reproducción de la pista seleccionada: la primera copia cae en el cabezal, las demás siguen según sus desplazamientos de origen, conservando sus distancias relativas; seleccione primero la pista de destino y mueva el cabezal al punto de caída; el bus maestro rechaza el pegado.
   \item \textbf{Dividir}: selecciona un clip y pulsa Cmd/Ctrl+T para cortarlo en el cabezal de reproducción.
 \end{itemize}
 
@@ -101,12 +101,7 @@ cambia a la vista de sesión; F6 vuelve a la vista de arreglo.
 
 \section{Arrastre entre pistas y cambio de pista}
 
-En la versión actual, arrastrar un clip cambia solo su posición horizontal dentro de
-la misma pista. Mover un clip de una pista a otra sigue en evolución (elemento de
-trabajo T-FIX-209). Así que no trates «arrastrar a otra pista» como algo disponible:
-para colocar material en otra pista, cópialo y pégalo en la pista de destino y
-elimina el original hasta que la capacidad llegue oficialmente. Yeban no disfraza
-una operación no implementada de éxito.
+Arrastrar un clip no solo cambia su posición horizontal: arrastrarlo verticalmente a otra pista cambia su pista. Con varios clips seleccionados, todo el grupo cambia de pista junto — se mueve con un mismo desplazamiento y mantiene sus distancias internas; si algún miembro saliera del rango de pistas, todo el grupo permanece en su pista y muestra un comprobante visible, así nunca un clip cambia de pista y otro queda atrás. Si la interfaz no puede leer la geometría de las filas de pista, el gesto se reduce a un movimiento puramente horizontal, sin cambio de pista. Para mover todo un grupo a otra pista, seleccione primero los clips a mover en una misma selección y arrastre verticalmente uno de ellos.
 
 \section{Mapa de temas de ayuda}
 
@@ -128,6 +123,6 @@ Arrastre entre pistas y cambio de pista & \texttt{clips-cross-track} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Qué sabrás hacer} Crear los tres tipos de pista, disponer y cortar clips, disparar clips desde la matriz de lanzamiento y saber qué operaciones entre pistas aún no están disponibles.
+\paragraph{Qué sabrás hacer} Crear los tres tipos de pista, disponer y cortar clips, disparar clips desde la matriz de lanzamiento y saber cómo funciona el arrastre entre pistas.
 
 \paragraph{Ejercicio práctico} Crea una pista de sintetizador MIDI y una pista de audio; crea un clip MIDI de cuatro compases, cópialo en un bucle de dos compases y divídelo en el cabezal de reproducción con Cmd/Ctrl+T; pulsa Tab para la vista de sesión y dispara una celda; pulsa F6 para volver al arreglo y comprueba que los clips siguen ahí.
