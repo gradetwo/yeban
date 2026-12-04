@@ -3661,17 +3661,18 @@ impl ElementRegistry {
             "undo-tree-undo-button",
             ElementKind::Button,
             "dialogs/undo_tree_modal.slint",
-            "撤销一步 (Cmd+Z)",
+            "撤销一步 (Cmd/Ctrl+Z)",
             false,
         );
         // ⭐ [PATCH UI-REDO-01]（2026-11-09）：与「撤销一步」对称的重做按钮。
-        // 登记名**刻意不带任何键位承诺** ⇒ 不进 `d_ui_26` 的 PINNED 清单
-        // （本票只补界面消费端，⛔ 不新增一条用户可见的快捷键承诺）。
+        // T-FIX-2005492（F-02）：登记名原先刻意不带键位承诺；但按钮文案现已与
+        // 菜单对齐、带上快捷键（见 `.slint` 侧），登记名须与文案逐字相同
+        // （`d_ui_26` 判据 ⑤）⇒ 一并带上 `Cmd/Ctrl+Shift+Z`。
         registry.add(
             "undo-tree-redo-button",
             ElementKind::Button,
             "dialogs/undo_tree_modal.slint",
-            "重做一步",
+            "重做一步 (Cmd/Ctrl+Shift+Z)",
             false,
         );
         // 导出 WAV 选项框：默认关闭（`export-wav-open=false`），因此不进运行时控件树，

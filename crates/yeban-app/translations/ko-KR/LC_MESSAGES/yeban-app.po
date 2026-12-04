@@ -1551,8 +1551,8 @@ msgstr "타임머신 닫기"
 
 
 
-msgid "撤销一步 (Cmd+Z)"
-msgstr "한 단계 실행 취소 (Cmd+Z)"
+msgid "撤销一步 (Cmd/Ctrl+Z)"
+msgstr "한 단계 실행 취소 (Cmd/Ctrl+Z)"
 
 msgid "撤销一步 ({} 步可撤)"
 msgstr "한 단계 실행 취소 ({}단계 실행 취소 가능)"
@@ -1560,8 +1560,8 @@ msgstr "한 단계 실행 취소 ({}단계 실행 취소 가능)"
 msgid "无历史可撤"
 msgstr "실행 취소할 기록 없음"
 
-msgid "重做一步"
-msgstr "한 단계 다시 실행"
+msgid "重做一步 (Cmd/Ctrl+Shift+Z)"
+msgstr "한 단계 다시 실행 (Cmd/Ctrl+Shift+Z)"
 
 msgid "重做一步 ({} 步可重做)"
 msgstr "한 단계 다시 실행 ({}단계 다시 실행 가능)"

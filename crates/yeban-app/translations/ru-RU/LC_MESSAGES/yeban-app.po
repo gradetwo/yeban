@@ -1551,8 +1551,8 @@ msgstr "Закрыть машину времени"
 
 
 
-msgid "撤销一步 (Cmd+Z)"
-msgstr "Отменить шаг (Cmd+Z)"
+msgid "撤销一步 (Cmd/Ctrl+Z)"
+msgstr "Отменить шаг (Cmd/Ctrl+Z)"
 
 msgid "撤销一步 ({} 步可撤)"
 msgstr "Отменить шаг (можно отменить: {})"
@@ -1560,8 +1560,8 @@ msgstr "Отменить шаг (можно отменить: {})"
 msgid "无历史可撤"
 msgstr "Нечего отменять"
 
-msgid "重做一步"
-msgstr "Вернуть шаг"
+msgid "重做一步 (Cmd/Ctrl+Shift+Z)"
+msgstr "Вернуть шаг (Cmd/Ctrl+Shift+Z)"
 
 msgid "重做一步 ({} 步可重做)"
 msgstr "Вернуть шаг (можно вернуть: {})"

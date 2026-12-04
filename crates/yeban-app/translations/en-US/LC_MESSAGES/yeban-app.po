@@ -1551,8 +1551,8 @@ msgstr "Close Time Machine"
 
 
 
-msgid "撤销一步 (Cmd+Z)"
-msgstr "Undo One Step (Cmd+Z)"
+msgid "撤销一步 (Cmd/Ctrl+Z)"
+msgstr "Undo One Step (Cmd/Ctrl+Z)"
 
 msgid "撤销一步 ({} 步可撤)"
 msgstr "Undo One Step ({} Undoable)"
@@ -1560,8 +1560,8 @@ msgstr "Undo One Step ({} Undoable)"
 msgid "无历史可撤"
 msgstr "Nothing to Undo"
 
-msgid "重做一步"
-msgstr "Redo One Step"
+msgid "重做一步 (Cmd/Ctrl+Shift+Z)"
+msgstr "Redo One Step (Cmd/Ctrl+Shift+Z)"
 
 msgid "重做一步 ({} 步可重做)"
 msgstr "Redo One Step ({} Redoable)"

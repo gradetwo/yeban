@@ -631,7 +631,10 @@ const PINNED_PROMISES: &[(&str, usize, Action)] = &[
     ("Cmd/Ctrl + Alt + N", 2, Action::ToggleMetronome),
     ("Alt+S", 1, Action::SelectConsoleTab { index: 3 }),
     ("Cmd/Ctrl + Alt + A", 1, Action::ToggleAiDrawer),
-    ("Cmd+Z", 3, Action::Undo),
+    // T-FIX-2005492（F-02）：时光机撤销钮文案与菜单对齐为 `Cmd/Ctrl+Z`
+    // （`.slint` 1 处 + 注册表 1 处）；提示语 1 处仍写 `Cmd+Z`。
+    ("Cmd+Z", 1, Action::Undo),
+    ("Cmd/Ctrl+Z", 6, Action::Undo),
     ("Shift+Enter", 3, Action::AcceptAiSuggestion),
     ("Cmd/Ctrl+Alt+M", 1, Action::ToggleConsoleMaximize),
     ("Ctrl+Alt+D", 3, Action::ToggleCountIn),
@@ -645,6 +648,9 @@ const PINNED_PROMISES: &[(&str, usize, Action)] = &[
     ("Ctrl+S", 4, Action::SaveProject),
     ("Ctrl+Shift+S", 1, Action::SaveProjectAs),
     ("Ctrl+Shift+Z", 1, Action::Redo),
+    // T-FIX-2005492（F-02）：时光机重做钮文案与菜单对齐为 `Cmd/Ctrl+Shift+Z`
+    // （`.slint` 1 处 + 注册表 1 处；其余 4 处为菜单与走廊按钮既有印字）。
+    ("Cmd/Ctrl+Shift+Z", 6, Action::Redo),
     ("Ctrl+V", 2, Action::PasteClipboard),
     ("Ctrl+X", 2, Action::CutClipboard),
     ("Ctrl+Z", 1, Action::Undo),

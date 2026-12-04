@@ -1551,8 +1551,8 @@ msgstr "Zeitmaschine schließen"
 
 
 
-msgid "撤销一步 (Cmd+Z)"
-msgstr "Einen Schritt rückgängig (Cmd+Z)"
+msgid "撤销一步 (Cmd/Ctrl+Z)"
+msgstr "Einen Schritt rückgängig (Cmd/Ctrl+Z)"
 
 msgid "撤销一步 ({} 步可撤)"
 msgstr "Einen Schritt rückgängig ({} rückgängig machbar)"
@@ -1560,8 +1560,8 @@ msgstr "Einen Schritt rückgängig ({} rückgängig machbar)"
 msgid "无历史可撤"
 msgstr "Nichts rückgängig zu machen"
 
-msgid "重做一步"
-msgstr "Einen Schritt wiederholen"
+msgid "重做一步 (Cmd/Ctrl+Shift+Z)"
+msgstr "Einen Schritt wiederholen (Cmd/Ctrl+Shift+Z)"
 
 msgid "重做一步 ({} 步可重做)"
 msgstr "Einen Schritt wiederholen ({} wiederholbar)"

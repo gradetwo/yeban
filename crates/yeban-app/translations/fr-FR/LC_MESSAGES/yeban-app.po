@@ -1551,8 +1551,8 @@ msgstr "Fermer la machine à remonter le temps"
 
 
 
-msgid "撤销一步 (Cmd+Z)"
-msgstr "Annuler une étape (Cmd+Z)"
+msgid "撤销一步 (Cmd/Ctrl+Z)"
+msgstr "Annuler une étape (Cmd/Ctrl+Z)"
 
 msgid "撤销一步 ({} 步可撤)"
 msgstr "Annuler une étape ({} annulables)"
@@ -1560,8 +1560,8 @@ msgstr "Annuler une étape ({} annulables)"
 msgid "无历史可撤"
 msgstr "Rien à annuler"
 
-msgid "重做一步"
-msgstr "Rétablir une étape"
+msgid "重做一步 (Cmd/Ctrl+Shift+Z)"
+msgstr "Rétablir une étape (Cmd/Ctrl+Shift+Z)"
 
 msgid "重做一步 ({} 步可重做)"
 msgstr "Rétablir une étape ({} rétablissables)"

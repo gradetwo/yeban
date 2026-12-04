@@ -1551,8 +1551,8 @@ msgstr "Fechar a máquina do tempo"
 
 
 
-msgid "撤销一步 (Cmd+Z)"
-msgstr "Desfazer um passo (Cmd+Z)"
+msgid "撤销一步 (Cmd/Ctrl+Z)"
+msgstr "Desfazer um passo (Cmd/Ctrl+Z)"
 
 msgid "撤销一步 ({} 步可撤)"
 msgstr "Desfazer um passo ({} desfazíveis)"
@@ -1560,8 +1560,8 @@ msgstr "Desfazer um passo ({} desfazíveis)"
 msgid "无历史可撤"
 msgstr "Nada a desfazer"
 
-msgid "重做一步"
-msgstr "Refazer um passo"
+msgid "重做一步 (Cmd/Ctrl+Shift+Z)"
+msgstr "Refazer um passo (Cmd/Ctrl+Shift+Z)"
 
 msgid "重做一步 ({} 步可重做)"
 msgstr "Refazer um passo ({} refazíveis)"

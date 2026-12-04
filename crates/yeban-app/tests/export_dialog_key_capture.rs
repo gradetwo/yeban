@@ -59,10 +59,14 @@
 //!   ⚠ `D-UI-20` 已把这三格各接上一枚零视觉 `FocusScope` 并把轮转从四格扩到八格 ⇒
 //!   那句边界**已失效**；本票的 ④⑤ 因此改成读八格读数（同一提交里一起改，否则红）。
 //!   这三格**按下去做什么**不在本票判据里，判据是 `tests/export_dialog_button_focus.rs`。
-//! * `Cmd/Ctrl` 组合（保存 / 撤销 / `D-UI-18` 的搜索聚焦）在弹窗打开期间**同样到不了宿主**。
-//!   ⚠ 这是模态持键盘的**目的**而非副作用，但成因有两条，⛔ 别记成一条：trap 只处理
-//!   `Tab` / `Backtab` / `Esc`，其余裸键 `reject` 后冒到本组件之外就没人接（`key-handler`
-//!   不是它的祖先）；而带修饰位的**可打印**字符是 `TextInput` 自己吃掉的
+//! * 撤销 / 重做和弦（`Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y`）在弹窗打开期间
+//!   到不了宿主（T-FIX-2005492：`app.slint` 的 `key-handler` 在 `trigger-shortcut`
+//!   之前拦截）；保存（`Ctrl/Cmd+S`）与 `D-UI-18` 的搜索聚焦（`Ctrl/Cmd+F`）仍到
+//!   宿主 —— 前者是显式持久化，后者只移焦点。
+//!   ⚠ 捕获是两处合力，⛔ 别记成一条：trap 只处理 `Tab` / `Backtab` / `Esc`
+//!   （+ `Ctrl/Cmd+O` 浏览路径），其余一律 `reject` 冒到祖先 `key-handler`
+//!   （对话框是它的子树，见 `app.slint:2128`），由那里的集中守卫拦截；
+//!   而带修饰位的**可打印**字符是 `TextInput` 自己吃掉的
 //!   （`i-slint-core-1.18.1/items/text.rs`：`accept_text_input` 只按 `InputType` 筛，
 //!   ⛔ 不看修饰位）⇒ `Cmd+S` 在框里会落进一个 `s`。
 //! * `Shift+Tab` **无法**从平台事件通道注入（`slint::platform::WindowEvent::KeyPressed`

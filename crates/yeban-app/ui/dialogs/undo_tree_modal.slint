@@ -371,7 +371,7 @@ export component UndoTreeModal inherits Rectangle {
                 border-color: root.can-undo ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "undo-tree-undo-button";
-                accessible-label: @tr("撤销一步 (Cmd+Z)");
+                accessible-label: @tr("撤销一步 (Cmd/Ctrl+Z)");
                 // `[UI-A11Y-003]` §7.3：无障碍动作，落点与下面 `TouchArea` 的 `clicked` 逐字相同
                 // （同一格 `UndoPort::perform`，与 `Cmd+Z` 同源）。
                 accessible-action-default => { root.undo-step(); }
@@ -414,7 +414,7 @@ export component UndoTreeModal inherits Rectangle {
                 border-color: root.can-redo ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "undo-tree-redo-button";
-                accessible-label: @tr("重做一步");
+                accessible-label: @tr("重做一步 (Cmd/Ctrl+Shift+Z)");
                 accessible-action-default => { root.redo-step(); }
 
                 UiText {

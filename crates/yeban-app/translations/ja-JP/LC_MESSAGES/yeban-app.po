@@ -1551,8 +1551,8 @@ msgstr "タイムマシンを閉じる"
 
 
 
-msgid "撤销一步 (Cmd+Z)"
-msgstr "1ステップ取り消し (Cmd+Z)"
+msgid "撤销一步 (Cmd/Ctrl+Z)"
+msgstr "1ステップ取り消し (Cmd/Ctrl+Z)"
 
 msgid "撤销一步 ({} 步可撤)"
 msgstr "1ステップ取り消し（{}ステップ取り消し可能）"
@@ -1560,8 +1560,8 @@ msgstr "1ステップ取り消し（{}ステップ取り消し可能）"
 msgid "无历史可撤"
 msgstr "取り消す履歴なし"
 
-msgid "重做一步"
-msgstr "1ステップやり直し"
+msgid "重做一步 (Cmd/Ctrl+Shift+Z)"
+msgstr "1ステップやり直し (Cmd/Ctrl+Shift+Z)"
 
 msgid "重做一步 ({} 步可重做)"
 msgstr "1ステップやり直し（{}ステップやり直し可能）"

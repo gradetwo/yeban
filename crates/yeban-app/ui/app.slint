@@ -2241,6 +2241,30 @@ export component MainWindow inherits Window {
                     || event.text == "=" || event.text == "+" || event.text == "-")) {
                 return reject;
             }
+            // T-FIX-2005492（F-01）：模态开着时，撤销 / 重做和弦（Ctrl/Cmd+Z、
+            // Ctrl/Cmd+Shift+Z、Ctrl/Cmd+Y）也必须被拦在宿主之外。裸键臂只覆盖
+            // 无修饰键的键（见上），带 Ctrl/Cmd 的和弦会穿过它直达 `trigger-shortcut`
+            // ⇒ `input.rs` 第 3 步把 `z` / `y` 解成 Undo/Redo，项目在弹窗后面被
+            // 静默改动。`shift` 不参与判定（撤销与重做都要拦）；`alt` 排除
+            // （`resolve_logical` 的 z/y 臂要求 alt=false，Alt 组合本来就到不了
+            // Undo/Redo）。`"\u{1a}"` / `"\u{19}"` 是 Windows/winit 上 Ctrl+Z /
+            // Ctrl+Y 以控制字符到达的形态（`from_text` 会把它折回字母；
+            // Backtab 虽同为 `"\u{19}"`，但它从不带 control，与 Ctrl+Y 可区分）。
+            // 范围只含撤销 / 重做：Ctrl/Cmd+S 是显式持久化（用户本意就是保存）、
+            // Ctrl/Cmd+F 只移焦点，都不在本票范围；时光机弹窗（`undo-tree-open`）
+            // 不在模态表里 —— 它本身就是撤销界面，Ctrl+Z 会刷新它自己的窗口，
+            // 改动可见而非静默。
+            if ((root.export-wav-open || root.sound-library-open
+                    || root.missing-sounds-open || root.template-save-open
+                    || root.rename-project-open
+                    || root.humanize-open || root.drum-gen-open
+                    || root.startup-chooser-open)
+                && (event.modifiers.control || event.modifiers.meta)
+                && !event.modifiers.alt
+                && (event.text == "z" || event.text == "Z" || event.text == "\u{1a}"
+                    || event.text == "y" || event.text == "Y" || event.text == "\u{19}")) {
+                return reject;
+            }
             // T-FIX-1481：编曲视图有轨道时，**前进 Tab** 交给窗口级原生焦点遍历，
             // 不再被 `trigger-shortcut` 的 ToggleView 吃掉 —— 轨道头 FocusScope 因此
             // 进入 Tab 链；Shift+Tab 只在**焦点已经在轨道头**时同样放行（从轨道头退格），
