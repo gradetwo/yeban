@@ -9781,25 +9781,55 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
             };
             let Some(project) = port.try_project() else {
                 eprintln!("[yeban-app] 删除轨：权威会话此刻没有活跃工程");
+                report_notice(&ui, "删除轨道没有生效：当前没有打开工程。", true);
                 return;
             };
-            // ⭐ `#192`：删的是**选中轨 or 兜底**（界面按钮的可用性也由同一次解析给出）。
-            let ops =
-                match crate::bridge::track_delete_ops_on(&project, display_track(&ui, &project)) {
-                    Ok(ops) => ops,
-                    Err(reason) => {
-                        // 主总线 / 没有展示轨：**逐字**原因进日志（界面另有一份同样的原因）。
-                        eprintln!("[yeban-app] 删除轨被拒绝：{reason}");
-                        refresh_undo_window(&ui, &port, true);
-                        return;
-                    }
-                };
-            if port.commit_ops(now_ms(), "delete track", ops).is_err() {
-                report_rejected(&ui, "删除轨道");
-            }
-            refresh_undo_window(&ui, &port, true);
+            delete_current_track(&ui, &port, &project);
         }
     });
+}
+
+/// 删除**当前展示轨**的唯一实现体（按钮 `track-delete` 与 `Del` 键共用）。
+///
+/// `#192`：删的是**选中轨 or 兜底**，由 `display_track` 与按钮可用性同源解析；
+/// 主总线 / 无展示轨的拒绝逐字进提示，⛔ 不只写 stderr。成功也给可见回执，
+/// 因为 `Del` 是一条可以"按了但没看见"的键。
+fn delete_current_track(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> bool {
+    let ops = match crate::bridge::track_delete_ops_on(project, display_track(ui, project)) {
+        Ok(ops) => ops,
+        Err(reason) => {
+            report_notice(ui, &format!("删除当前轨被拒绝：{reason}"), true);
+            refresh_undo_window(ui, port, true);
+            return false;
+        }
+    };
+    if ops.is_empty() {
+        report_notice(
+            ui,
+            "删除当前轨没有生效：没有可删除的展示轨（主总线不可删除）。",
+            true,
+        );
+        refresh_undo_window(ui, port, true);
+        return false;
+    }
+    let deleted = display_track(ui, project)
+        .map(|track| track.name.clone())
+        .unwrap_or_default();
+    if port.commit_ops(now_ms(), "delete track", ops).is_err() {
+        report_rejected(ui, "删除轨道");
+        return false;
+    }
+    report_notice(
+        ui,
+        &format!("已删除轨道「{deleted}」（Ctrl+Z 可撤销）"),
+        false,
+    );
+    refresh_undo_window(ui, port, true);
+    true
 }
 
 /// 建轨手势的唯一实现体（三个按钮共用；`kind` 是唯一的自变量）。
@@ -35375,7 +35405,17 @@ fn apply_action(
                 if ui.get_last_edit_surface().as_str() == "roll" {
                     return false;
                 }
-                return delete_selected_clip_placement(ui, port, &project);
+                match delete_selected_clip_placement(ui, port, &project) {
+                    ClipDeleteOutcome::Deleted => return true,
+                    // 有选中身份但陈旧 / 模型拒绝：既有回执已写，⛔ 不得再顺手删轨。
+                    ClipDeleteOutcome::Stale | ClipDeleteOutcome::Refused => return false,
+                    // ⭐ T-FIX-2005380：新建轨回执承诺「Del 删除当前轨」；空音符选区且
+                    // **根本没有剪辑选中**时，Del 必须真的把当前展示轨删掉（主总线仍拒绝）。
+                    // ⛔ 只在编曲面回落；卷帘里没有对象时保持原「不消费」语义。
+                    ClipDeleteOutcome::NotApplicable => {
+                        return delete_current_track(ui, port, &project);
+                    }
+                }
             }
             if port.commit_ops(now_ms(), "delete selection", ops).is_err() {
                 // ⭐ T-FIX-303：键盘动作的模型拒绝也要有可见回执（⛔ 只 return false）。
@@ -41591,6 +41631,15 @@ pub fn quantize_tick_with_swing(
     scaled.max(0) as u64
 }
 
+/// 剪辑删除的结果分类：区分「根本没有选中剪辑」与「选了但陈旧 / 被模型拒绝」，
+/// 前者才允许 `Del` 回落到删轨（T-FIX-2005380），后者必须保留既有不消费语义。
+enum ClipDeleteOutcome {
+    NotApplicable,
+    Stale,
+    Refused,
+    Deleted,
+}
+
 /// `Delete` / `Backspace` 落到**编曲视图选中的剪辑**上（`D-UI-15`）：一次原子提交、一步撤销。
 ///
 /// 为什么它只在**音符选区为空**时才被调用（[`apply_action`] 的那一条先算 [`delete_ops_for`]）：
@@ -41615,13 +41664,13 @@ fn delete_selected_clip_placement(
     ui: &MainWindow,
     port: &Rc<UndoPort>,
     project: &yeban_model::YebanProjectV1,
-) -> bool {
+) -> ClipDeleteOutcome {
     if !ui.get_arrangement_view() {
-        return false;
+        return ClipDeleteOutcome::NotApplicable;
     }
     let selected = selected_clip_ulids_or_primary(ui);
     if selected.is_empty() {
-        return false;
+        return ClipDeleteOutcome::NotApplicable;
     }
     let ops = clip_delete_ops_for_many(project, &selected);
     if ops.is_empty() {
@@ -41634,7 +41683,7 @@ fn delete_selected_clip_placement(
             "删除片段没有生效：选中的剪辑不在工程里（陈旧选中），工程没有变化。",
             true,
         );
-        return false;
+        return ClipDeleteOutcome::Stale;
     }
     // ⭐ T-FIX-1088：条数按实际提交的 op 数（解析不到的身份贡献零条，见
     //    `clip_delete_ops_for_many` 的文档）—— ⛔ 不按选区集长度报，否则陈旧身份会虚报。
@@ -41643,7 +41692,7 @@ fn delete_selected_clip_placement(
         // 与音符那条 `delete selection` 同一出口（T-FIX-303 口径）：模型拒绝必须
         // 在提示条 ＋ 模块回执上点名动作，⛔ 不只 `return false`（用户只看到按键没反应）。
         report_rejected(ui, "删除片段");
-        return false;
+        return ClipDeleteOutcome::Refused;
     }
     cancel_clip_drag(ui);
     cancel_clip_trim(ui);
@@ -41657,7 +41706,7 @@ fn delete_selected_clip_placement(
     //    ⛔ 不被任何一次重投影抹掉。文案只报条数（与 `report_rejected` 同款纯中文，
     //    不另起九语表 —— 本单不改回执语言口径）。
     report_notice(ui, &format!("已删除 {deleted} 个片段"), false);
-    true
+    ClipDeleteOutcome::Deleted
 }
 
 /// 选中剪辑的身份 ⇒ 待提交的复制 op 对（`AddClip` + `AddClipPlacement`）+ 新摆放身份
