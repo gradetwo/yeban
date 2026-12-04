@@ -13944,7 +13944,12 @@ mod tests {
             ("SetTrackTune", &["tune_offset_cents"]),
             (
                 "SetTransportConfig",
-                &["count_in_bars", "launch_quantization", "metronome_enabled"],
+                &[
+                    "count_in_bars",
+                    "launch_quantization",
+                    "metronome_enabled",
+                    "metronome_volume",
+                ],
             ),
         ];
         let rows = op_write_differential();

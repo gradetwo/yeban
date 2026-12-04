@@ -70,8 +70,15 @@ fn track_required(schema: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn first_track_id(project: &YebanProjectV1) -> EntityId {
-    *project.tracks.keys().next().expect("夹具至少有一条轨")
+/// 第一条**可冻结**的轨：`filled_project` 的键序可能把主总线排在最前，
+/// 而 `SetTrackFrozen` 明确拒绝主总线（它是输出，不是可冻结的源）。
+/// 判据要验证的是普通轨道的冻结/撤销，因此跳过主总线与 nil id。
+fn first_freezable_track_id(project: &YebanProjectV1) -> EntityId {
+    *project
+        .tracks
+        .keys()
+        .find(|id| **id != project.master_bus_track_id && !id.is_nil())
+        .expect("夹具至少有一条非主总线轨道")
 }
 
 /// ① 契约分支形状 ⇔ 模型类型。
@@ -144,7 +151,7 @@ fn frozen_is_absent_by_default_and_round_trips_verbatim() {
         "默认音轨不得写出 `frozen` 键（`None` ⇒ `skip_serializing_if`）: {default_track}"
     );
     // ② 把字段显式设回 `None` ⇒ 整份夹具工程逐字节不变。
-    let lead = first_track_id(&filled_project());
+    let lead = first_freezable_track_id(&filled_project());
     let mut without = filled_project();
     without
         .track_mut(&lead)
@@ -223,9 +230,25 @@ fn old_project_without_frozen_key_reads_as_unfrozen() {
 /// ④ `SetTrackFrozen` 应用/撤销精确还原，陈旧载荷被拒。
 #[test]
 fn set_track_frozen_applies_and_inverts_exactly() {
-    let lead = first_track_id(&filled_project());
+    let lead = first_freezable_track_id(&filled_project());
     let mut project = filled_project();
+    assert_ne!(
+        lead, project.master_bus_track_id,
+        "判据必须冻结一条非主总线轨道"
+    );
     assert!(!project.track(&lead).expect("第一条轨在").is_frozen());
+    // 守卫不得放宽：同一枚 Op 指向主总线必须继续被拒。
+    let master = project.master_bus_track_id;
+    assert!(!master.is_nil(), "夹具必须有主总线身份");
+    let master_freeze = Op::SetTrackFrozen {
+        track_id: master,
+        old_frozen: false,
+        new_frozen: true,
+    };
+    assert!(
+        master_freeze.apply(&mut project).is_err(),
+        "主总线不可冻结的守卫不得因本判据修复而放宽"
+    );
     let op = Op::SetTrackFrozen {
         track_id: lead,
         old_frozen: false,
@@ -293,7 +316,7 @@ fn ops_schema_declares_set_track_frozen() {
     );
     // op 信封往返：单键对象，键名 == 变体名。
     let op = Op::SetTrackFrozen {
-        track_id: first_track_id(&filled_project()),
+        track_id: first_freezable_track_id(&filled_project()),
         old_frozen: false,
         new_frozen: true,
     };
