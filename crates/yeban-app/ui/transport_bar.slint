@@ -735,6 +735,8 @@ export component TransportHeaderBar inherits Rectangle {
     callback set-punch-in();
     callback set-punch-out();
     callback clear-punch();
+    // ⭐ T-FIX-918：顶栏独立 MIDI 录入入口（与红色音频录音键分离）。
+    callback midi-entry();
     callback toggle-loop();
     // ⭐ T-FIX-889：「按选区设循环」—— 按钮 → app.slint 根回调 → 宿主落点。
     callback set-loop-from-selection();
@@ -1307,6 +1309,38 @@ export component TransportHeaderBar inherits Rectangle {
                         TouchArea {
                             mouse-cursor: MouseCursor.pointer;
                             clicked => { root.clear-punch(); }
+                        }
+                    }
+
+                    // ⭐ T-FIX-918：独立的 MIDI 录入入口（⛔ 不碰红色音频录音键 —— 它只做
+                    // 音频）。空工程里这是"从零写 MIDI"的可发现落点：建轨＋片段后直接
+                    // 开钢琴卷帘并切铅笔。无障碍默认动作与指针点击共用 `root.midi-entry()`。
+                    btn_midi_entry := Rectangle {
+                        width: 42px;
+                        height: 24px;
+                        border-radius: 3px;
+                        accessible-role: button;
+                        accessible-id: "transport-midi-entry-button";
+                        accessible-label: @tr("新建 MIDI 片段并打开钢琴卷帘");
+                        accessible-action-default => { root.midi-entry(); }
+                        background: btn_midi_touch.has-hover
+                            ? Tokens.skin-meter-low.with-alpha(0.22)
+                            : (Tokens.texture-physical ? Tokens.bg-lane2 : transparent);
+                        border-width: (Tokens.texture-physical || btn_midi_touch.has-hover) ? 1px : 0px;
+                        border-color: btn_midi_touch.has-hover ? Tokens.skin-meter-low.with-alpha(0.45) : Tokens.line;
+                        midi_entry_label := Text {
+                            width: parent.width;
+                            height: parent.height;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            text: "MIDI";
+                            color: Tokens.skin-meter-low;
+                            font-size: 11px;
+                            font-weight: 600;
+                        }
+                        btn_midi_touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.midi-entry(); }
                         }
                     }
 

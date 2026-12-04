@@ -3412,3 +3412,10 @@ msgstr "취소하면 내장 데모 프로젝트로 계속 사용합니다(저장
 
 msgid "取消扫描"
 msgstr "검사 취소"
+
+# --- T-FIX-918: discoverable MIDI entry ---
+msgid "新建 MIDI 片段并打开钢琴卷帘"
+msgstr "새 MIDI 클립을 만들고 피아노 롤 열기"
+
+msgid "新建 MIDI 片段并打开钢琴卷帘..."
+msgstr "새 MIDI 클립을 만들고 피아노 롤 열기..."

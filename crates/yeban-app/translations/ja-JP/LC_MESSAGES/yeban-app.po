@@ -3412,3 +3412,10 @@ msgstr "キャンセルすると内蔵デモプロジェクトのまま続行し
 
 msgid "取消扫描"
 msgstr "スキャンをキャンセル"
+
+# --- T-FIX-918: discoverable MIDI entry ---
+msgid "新建 MIDI 片段并打开钢琴卷帘"
+msgstr "新しいMIDIクリップを作成しピアノロールを開く"
+
+msgid "新建 MIDI 片段并打开钢琴卷帘..."
+msgstr "新しいMIDIクリップを作成しピアノロールを開く..."

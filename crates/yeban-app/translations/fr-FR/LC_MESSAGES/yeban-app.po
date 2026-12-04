@@ -3412,3 +3412,10 @@ msgstr "Annuler conserve le projet de démonstration intégré (non enregistré)
 
 msgid "取消扫描"
 msgstr "Annuler l’analyse"
+
+# --- T-FIX-918: discoverable MIDI entry ---
+msgid "新建 MIDI 片段并打开钢琴卷帘"
+msgstr "Nouveau clip MIDI et ouverture du piano roll"
+
+msgid "新建 MIDI 片段并打开钢琴卷帘..."
+msgstr "Nouveau clip MIDI et ouverture du piano roll..."

@@ -3412,3 +3412,10 @@ msgstr "Cancel keeps the built-in demo project (unsaved)."
 
 msgid "取消扫描"
 msgstr "Cancel scan"
+
+# --- T-FIX-918: discoverable MIDI entry ---
+msgid "新建 MIDI 片段并打开钢琴卷帘"
+msgstr "New MIDI clip and open the piano roll"
+
+msgid "新建 MIDI 片段并打开钢琴卷帘..."
+msgstr "New MIDI clip and open the piano roll..."

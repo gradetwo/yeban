@@ -47663,6 +47663,40 @@ fn update_toast(ui: &MainWindow, msg: impl Into<SharedString>) {
     ui.set_toast_message(s);
 }
 
+/// T-FIX-918：MIDI 录入入口的**可见提示**（宿主写入的瞬时 toast）。
+///
+/// 两条纪律：① 绝不静默 —— 点入口必有可见回执；② 无设备路径必须说清"铅笔手绘 / 电脑
+/// 键盘录入"——默认档没有 `midi-input` feature，硬件采集按钮会给出结构化不支持提示，
+/// 而手绘 / 键盘录入始终可用，是空工程用户真正能走通的路径。
+pub fn midi_entry_feedback(
+    lang: crate::cli::Language,
+    plan: &crate::bridge::MidiEntryPlan,
+) -> String {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    let created = plan.created_track;
+    match lang {
+        ZhCn => if created {
+            "已新建 MIDI 轨与片段并打开钢琴卷帘：无 MIDI 设备时可用铅笔手绘或电脑键盘录入。"
+        } else {
+            "已新建 MIDI 片段并打开钢琴卷帘：无 MIDI 设备时可用铅笔手绘或电脑键盘录入。"
+        }
+        .to_owned(),
+        EnUs => if created {
+            "Created a MIDI track and clip, opened the piano roll: without a MIDI device, draw with the pencil or use the computer keyboard."
+        } else {
+            "Created a MIDI clip and opened the piano roll: without a MIDI device, draw with the pencil or use the computer keyboard."
+        }
+        .to_owned(),
+        FrFr => "Clip MIDI prêt, piano roll ouvert : sans appareil MIDI, dessinez au crayon ou saisissez au clavier.".to_owned(),
+        EsEs => "Clip MIDI listo, piano roll abierto: sin dispositivo MIDI, dibuje con el lápiz o introduzca notas con el teclado.".to_owned(),
+        PtBr => "Clip MIDI pronto, piano roll aberto: sem dispositivo MIDI, desenhe com o lápis ou digite pelo teclado.".to_owned(),
+        JaJp => "MIDIクリップを作成しピアノロールを開きました：MIDI機器がない場合は鉛筆で描画するかパソコンのキーボードで入力できます。".to_owned(),
+        KoKr => "MIDI 클립을 만들고 피아노 롤을 열었습니다. MIDI 장치가 없으면 연필로 그리거나 컴퓨터 키보드로 입력할 수 있습니다.".to_owned(),
+        RuRu => "MIDI-клип создан, фортепианный ролл открыт: без MIDI-устройства рисуйте карандашом или вводите с клавиатуры.".to_owned(),
+        DeDe => "MIDI-Clip erstellt, Piano Roll geöffnet: ohne MIDI-Gerät mit dem Stift zeichnen oder über die Tastatur eingeben.".to_owned(),
+    }
+}
+
 /// T-FIX-913：键盘微移选区被模型拒绝的主文案（九语闭集）。
 ///
 /// 只写用户能判断的三件事：发生了什么、工程没有变化、下一步可做什么。
@@ -50880,6 +50914,54 @@ pub fn wire_aether_actions(
                     // T-FIX-2005213：与回执上的「新轨+播放头」落同一条实现。
                     "place-audio-clip-new-track" => {
                         place_latest_audio_clip_on_new_track(&ui, &port)
+},
+                    // T-FIX-918：可发现的 MIDI 录入入口。空工程 / 无 MIDI 轨时原子建轨＋片段，
+                    // 有 MIDI 轨时补片段（幂等），随后选中片段 / 切铅笔 / 开钢琴卷帘，并给出
+                    // 无设备路径的可见提示（默认档没有 midi-input feature ⇒ 手绘 / 键盘录入）。
+                    "midi-quickstart" => {
+                        if let Some(project) = port.try_project() {
+                            let selected = selected_track_id(&ui);
+                            match crate::bridge::midi_entry_ops(&project, selected.as_deref()) {
+                                Ok(plan) => {
+                                    if !plan.ops.is_empty()
+                                        && port
+                                            .commit_ops(
+                                                now_ms(),
+                                                "midi quickstart",
+                                                plan.ops.clone(),
+                                            )
+                                            .is_err()
+                                    {
+                                        report_rejected(&ui, "新建 MIDI 片段");
+                                        return;
+                                    }
+                                    refresh_undo_window(&ui, &port, true);
+                                    // 选中新轨 / 新片段 + 切铅笔 + 开卷帘 = "可编辑焦点"。
+                                    ui.set_selected_track_id(
+                                        plan.track_id.to_canonical_string().into(),
+                                    );
+                                    ui.set_selected_clip_ulid(
+                                        plan.placement_id.to_canonical_string().into(),
+                                    );
+                                    // 与数字键 `2` 同一个唯一写者（不依赖工具按钮回调是否另接）。
+                                    let _ = apply_action(
+                                        &ui,
+                                        Some(&port),
+                                        None,
+                                        crate::input::Action::SelectTool(
+                                            crate::input::Tool::Pencil,
+                                        ),
+                                    );
+                                    ui.set_show_lower_dock(true);
+                                    ui.invoke_apply_dock_tab("pianoroll".into());
+                                    update_toast(
+                                        &ui,
+                                        midi_entry_feedback(current_language(), &plan),
+                                    );
+                                }
+                                Err(_) => report_rejected(&ui, "新建 MIDI 片段"),
+                            }
+                        }
                     }
                     // ⭐ 分轨导出 GUI 入口（ADR-0076 B5）：后端与 CLI / MCP **同一份**
                     // （`crate::export_stems::export_stems`）；这里只补「定输出目录 + 线程 + 回执」。

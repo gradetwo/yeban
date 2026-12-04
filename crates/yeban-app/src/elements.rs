@@ -261,6 +261,14 @@ impl ElementRegistry {
         ] {
             registry.add(id, ElementKind::Button, "transport_bar.slint", label, false);
         }
+        // T-FIX-918：顶栏独立 MIDI 录入入口（红色音频录音键之外的按钮；空工程可发现）。
+        registry.add(
+            "transport-midi-entry-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "新建 MIDI 片段并打开钢琴卷帘",
+            false,
+        );
         // T-FIX-1909：录音预备拍剩余与缺口警告是动态文本，注册表只作静态语义登记。
         registry.add(
             "transport-record-count-in-status",

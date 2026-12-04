@@ -3193,6 +3193,152 @@ pub const CLIP_CREATE_BAD_TIME_SIGNATURE_REASON: &str = "拍号非法，无法�
 /// 一键建出的空 MIDI 片段的**小节数**（4 小节；tick 数由工程的拍号算出，⛔ 不手抄）。
 pub const CLIP_CREATE_BARS: u64 = 4;
 
+/// `T-FIX-918`：可发现的 MIDI 录入入口的**原子落点**方案。
+///
+/// 从权威工程求出"从零到可在钢琴卷帘里写音符"的最小 `Op` 批次，交给调用方一次性
+/// `commit_ops`（⛔ 本函数不提交、不碰 Slint）：
+///
+/// * 工程里已有**非主总线 MIDI 轨** ⇒ 只补一条 4 小节空片段（摆在该轨 tick 0）；
+///   该轨 tick 0 已有 MIDI 片段 ⇒ 返回空 `ops`（幂等，不重复摆）。
+/// * 工程**只有主总线**（空工程，用户最常见的"我刚打开，想写 MIDI"路径）⇒ 原子
+///   建一条内置合成器 MIDI 轨（[`track_create_plan`]，含默认音源，不静音）＋ 一条
+///   4 小节空片段，全部同批。
+/// * 工程只有 Audio / Aux 轨（没有 MIDI 轨）⇒ 同样新建一条 MIDI 轨＋片段，⛔ 不把
+///   片段错摆到音频轨上。
+///
+/// 返回 `(ops, track_id, placement_id, created_track, created_clip)`：身份在建轨 / 建
+/// 片段时就定下（⛔ 不再从 `ops` 里反查），供宿主把新轨 / 新片段设为选中态与措辞。
+#[derive(Debug, Clone)]
+pub struct MidiEntryPlan {
+    /// 一次性提交的 `Op` 批次（幂等时为空）。
+    pub ops: Vec<Op>,
+    /// 目标 MIDI 轨身份（新建或复用）。
+    pub track_id: EntityId,
+    /// 片段摆放身份（新建或复用），供宿主设为选中态。
+    pub placement_id: EntityId,
+    /// 是否新建了 MIDI 轨（决定可见提示措辞）。
+    pub created_track: bool,
+    /// 是否新建了片段（决定可见提示措辞）。
+    pub created_clip: bool,
+}
+
+/// 从工程里找一条**非主总线 MIDI 轨**：优先选中轨（`selected`），否则身份序第一条。
+fn midi_entry_track<'a>(
+    project: &'a YebanProjectV1,
+    selected: Option<&str>,
+) -> Option<&'a TrackV3> {
+    let is_midi = |t: &&TrackV3| t.kind == TrackKind::Midi && t.id != project.master_bus_track_id;
+    selected
+        .filter(|id| !id.is_empty())
+        .and_then(|id| {
+            project
+                .tracks
+                .values()
+                .find(|t| t.id.to_canonical_string() == *id)
+        })
+        .filter(is_midi)
+        .or_else(|| project.tracks.values().find(is_midi))
+}
+
+/// 该轨上 tick 0 是否已有 MIDI 片段（幂等判据：有就不重复摆）。
+fn track_has_midi_clip_at_zero(project: &YebanProjectV1, track: &TrackV3) -> Option<EntityId> {
+    track
+        .clips
+        .values()
+        .find(|placement| {
+            placement.start_tick == 0
+                && matches!(
+                    project
+                        .clip_pool
+                        .get(&placement.clip_id)
+                        .map(|entry| &entry.content),
+                    Some(ClipContent::Midi { .. })
+                )
+        })
+        .map(|placement| placement.id)
+}
+
+/// 在给定轨 tick 0 摆一条 4 小节空片段（两条 `Op`：AddClip + AddClipPlacement）。
+fn midi_entry_clip_ops(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+) -> Result<(Vec<Op>, EntityId), &'static str> {
+    let bar_ticks = bar_length_ticks(project.time_signature)
+        .map_err(|_| CLIP_CREATE_BAD_TIME_SIGNATURE_REASON)?;
+    let duration_ticks = bar_ticks
+        .checked_mul(CLIP_CREATE_BARS)
+        .ok_or(CLIP_CREATE_BAD_TIME_SIGNATURE_REASON)?;
+    let clip_id = EntityId::new();
+    let placement_id = EntityId::new();
+    let clip = ClipPoolEntry {
+        id: clip_id,
+        name: new_clip_name(project),
+        content: ClipContent::Midi {
+            notes: BTreeMap::new(),
+        },
+    };
+    let placement = ClipPlacement {
+        id: placement_id,
+        clip_id,
+        start_tick: 0,
+        duration_ticks,
+        loop_config: LoopConfig::default(),
+        muted: false,
+        offset_samples: None,
+        fade_in_ticks: None,
+        fade_out_ticks: None,
+        source_start_samples: None,
+    };
+    Ok((
+        vec![
+            Op::AddClip { clip },
+            Op::AddClipPlacement {
+                track_id,
+                placement,
+            },
+        ],
+        placement_id,
+    ))
+}
+
+/// [`MidiEntryPlan`] 的纯函数实现，见该结构文档。
+pub fn midi_entry_ops(
+    project: &YebanProjectV1,
+    selected: Option<&str>,
+) -> Result<MidiEntryPlan, &'static str> {
+    if let Some(track) = midi_entry_track(project, selected) {
+        if let Some(placement_id) = track_has_midi_clip_at_zero(project, track) {
+            return Ok(MidiEntryPlan {
+                ops: Vec::new(),
+                track_id: track.id,
+                placement_id,
+                created_track: false,
+                created_clip: false,
+            });
+        }
+        let (ops, placement_id) = midi_entry_clip_ops(project, track.id)?;
+        return Ok(MidiEntryPlan {
+            ops,
+            track_id: track.id,
+            placement_id,
+            created_track: false,
+            created_clip: true,
+        });
+    }
+
+    // 没有非主总线 MIDI 轨（空工程 / 只有 Audio / Aux）⇒ 原子新建 MIDI 轨 ＋ 片段。
+    let (track_id, mut ops) = track_create_plan(project, NewTrackKind::Midi)?;
+    let (clip_ops, placement_id) = midi_entry_clip_ops(project, track_id)?;
+    ops.extend(clip_ops);
+    Ok(MidiEntryPlan {
+        ops,
+        track_id,
+        placement_id,
+        created_track: true,
+        created_clip: true,
+    })
+}
+
 /// "装设备"的可用性 ＋ 不可用时的**逐字**原因（可用时是空串）。
 ///
 /// 唯一前置条件与投影**同一份**口径：存在展示轨（[`device_rack_track`]）。

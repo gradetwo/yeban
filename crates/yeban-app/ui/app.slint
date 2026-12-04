@@ -1807,6 +1807,8 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("装载 SFZ 音色库..."); activated => { root.command-execute("load-sfz"); } }
             MenuSeparator {}
             MenuItem { title: @tr("生成测试音 WAV..."); activated => { root.command-execute("record-wav"); } }
+            // ⭐ T-FIX-918：空工程里"从零写 MIDI"的可发现入口（红色录音键只做音频）。
+            MenuItem { title: @tr("新建 MIDI 片段并打开钢琴卷帘..."); activated => { root.command-execute("midi-quickstart"); } }
             MenuSeparator {}
             // ⭐ 退出（此前「文件」菜单没有退出项，关窗口是唯一出路）。
             // Windows 上 Alt+F4 仍在；这条给的是**菜单里能看见**的出口。
@@ -2427,6 +2429,8 @@ export component MainWindow inherits Window {
                 // `command-execute("transport-count-in")` 分派点（`Action::ToggleCountIn`），
                 // ⛔ 不另写 toggle 逻辑。
                 cycle-count-in => { root.command-execute("transport-count-in"); }
+                // ⭐ T-FIX-918：顶栏 MIDI 入口 → 同一命令落点（与文件菜单同一条）。
+                midi-entry => { root.command-execute("midi-quickstart"); }
                 toggle-loop() => { root.transport-toggle-loop(); }
                 // ⭐ T-FIX-889：「按选区设循环」—— 走带栏按钮 → 根回调 → 宿主。
                 set-loop-from-selection() => { root.set-loop-from-selection(); }
