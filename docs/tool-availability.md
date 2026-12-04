@@ -76,7 +76,7 @@
 | `experimental-logic-export` | `--export-logic` | 关 | `LogicNotCompiled`，同上 |
 | `experimental-logic-import` | `--inspect-logic` / `--import-logic` | 关 | `InspectLogicNotCompiled` / `ImportLogicNotCompiled`，同上 |
 | `ui-mcp-http` | `--enable-ui-mcp-http` | 关 | `UiMcpHttpNotCompiled`，同上 |
-| `midi-input` | `--midi-in` | 关 | 物理 MIDI 输入入口不编译 |
+| `midi-input` | `--midi-in` | 开 | 默认构建可用；`--no-default-features` 去掉默认特性后，物理 MIDI 输入入口不编译 |
 | `ui-test-port` | `--ui-test-mode` | 关 | UI 测试口不编译 |
 
 ## 3. 依赖宿主 provider 的工具（只有两个）

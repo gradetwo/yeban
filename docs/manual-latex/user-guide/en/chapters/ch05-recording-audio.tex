@@ -79,8 +79,14 @@ values); the ruler and arrangement view draw no punch band.
 
 \subsection{Hardware MIDI input}
 
-This one has a command-line entry only --- no menu item or button in the interface.
-\texttt{--midi-in} opens a physical MIDI input port, captures for a fixed window
+GUI entry: Settings $\to$ MIDI Input... opens the MIDI Input Settings dialog, where you
+can refresh and select a physical MIDI input port. Selecting a port connects immediately;
+the device name is remembered and restored on the next launch. Disable MIDI Input
+disconnects it. While connected, events are sent to the engine as they arrive and can be
+heard directly. The MIDI Input (Hardware) button in the module rail performs a separate
+3-second capture and writes the paired notes to the first non-master track.
+
+CLI entry: \texttt{--midi-in} opens a physical MIDI input port, captures for a fixed window
 (\texttt{--midi-in-seconds}, 3 seconds by default, 600 at most; the command always
 exits when the window ends), then lands the events either on the score or on sound.
 
@@ -93,14 +99,17 @@ exits when the window ends), then lands the events either on the score or on sou
         first. Both switches can be given together and the report line states each outcome.
   \item Target track: \texttt{--midi-in-track} selects by index or name substring (same
         rules as the port selector); the default is the first non-master track.
-  \item Build prerequisite: the default build has no \texttt{midi-input} feature; without
-        it the switch reports a structured error and says how to rebuild.
+  \item Build prerequisite: the default \texttt{yeban-app} build includes the
+        \texttt{midi-input} feature; only a self-built binary that removes the default
+        features with \texttt{--no-default-features} reports the structured error and
+        explains how to rebuild.
 \end{itemize}
 
-It is not transport-synchronised recording: capture starts and stops with the switch, it
-does not read the transport position, does not use the count-in and produces no audio
-clip; events are buffered and processed when capture ends (``capture once, process
-once'', not live monitoring).
+The CLI \texttt{--midi-in} path is a fixed-window batch capture, not transport-synchronised
+recording: capture starts and stops with the switch, it does not read the transport
+position, does not use the count-in and produces no audio clip; events are buffered and
+processed when capture ends (``capture once, process once''). It is a separate entry from
+the live GUI connection described above.
 
 \section{Audio Clip Trim, Fade In/Out and Crossfade}
 

@@ -6,10 +6,15 @@
 > `D-UI-3` chord 注入面占走）。裁决内容一字未改；文件名同时从下划线改为连字符以对齐现有命名。
 
 - **状态**: **Proposed（待人类批准；⛔ Agent 不代签）**
-  —— 本票不是零代码票：实现已落在工作线 `line/zimmer-ui-write-surface`（未合流）。
+  —— 本票不是零代码票：实现**已在 `main` 落地**（2026-12-04 核对：`crates/yeban-app/src/bridge.rs`
+  的 `track_create_plan` 对 MIDI 轨 `push(Op::InsertDevice { device: builtin_instrument_device(), .. })`；
+  `crates/yeban-app/tests/track_routing_crud.rs` 已把「链上恰 1 台 `InternalInstrument`」作为判据）。
+  原记录的工作线 `line/zimmer-ui-write-surface` **已合流**，不再是「未合流」。
+  批准状态**未变**：本文仍是 `Proposed`，⛔ 不因代码落地而自动转为 `Accepted`。
   理由是「模拟人类 UI 模式创作一首 3 分钟作品」这一半目标在 A 之下**物理上听不见**
-  （见"为什么现在必须定"）。若人类否决 B，撤回的是 `bridge.rs` 里那一条
-  `Op::InsertDevice` ＋三个新符号 ＋两条判据；模型/引擎侧一位未动，无需迁移。
+  （见"为什么现在必须定"）。
+  若人类否决 B，撤回的仍是 `bridge.rs` 里那一条 `Op::InsertDevice` ＋三个新符号 ＋两条判据；
+  模型/引擎侧一位未动，无需迁移。
 - **决定者**: 待人类裁决
 - **关联**: 缺口 `D-UI-4`（本线创作验收实测登记，见 `docs/DEVELOPMENT_LEDGER.md` 的 zimmer 段）；
   `crates/yeban-app/src/bridge.rs`（`track_create_ops` / `builtin_instrument_device` /

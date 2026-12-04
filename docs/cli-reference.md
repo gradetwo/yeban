@@ -145,9 +145,11 @@ yeban-app --sampler-track <idA> --track-sampler a.sfz \
 一次采集会话：打开一个物理 MIDI 输入端口，采固定时长，然后落**谱面**（工程音符）或
 **声音**（离线渲染 WAV）——两者可以同给，报告行分别说明各自结果。
 
-前提是 `midi-input` 构建特性。默认构建不带它，带 `--midi-in` 而未开特性 ⇒ 结构化错误
-＋逐字提示 ``本构建未启用 `midi-input` feature ⇒ `--midi-in` 不可用。重新构建时加上它:
-`cargo build -p yeban-app --features midi-input``（退出码 **3**）。
+前提是 `midi-input` 构建特性。`yeban-app` 的默认构建**已包含**它；只有自建时用
+`--no-default-features` 去掉默认特性，带 `--midi-in` 才会得到结构化错误 ＋ 逐字提示
+``本构建未启用 `midi-input` feature ⇒ `--midi-in` 不可用。重新构建时加上它:
+`cargo build -p yeban-app --features midi-input``（退出码 **3**）。要显式确认构建含它，
+可在构建命令追加 `--features midi-input`。
 
 - `--midi-in <port>`：端口**序号**（全十进制）或端口名**子串**（大小写敏感）。子串命中
   多于一个 ⇒ 报错并列出候选（⛔ 不猜）；枚举不到 / 打不开 ⇒ 退出码 **3**（与
