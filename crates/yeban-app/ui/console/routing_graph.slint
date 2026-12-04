@@ -126,6 +126,7 @@ export component RoutingGraphView inherits VerticalLayout {
                     accessible-role: button;
                     accessible-label: "断开 " + label;
                     accessible-id: "routing-" + i + "-disconnect-button";
+                    accessible-action-default => { root.route-disconnect(routing-edge-ids[i]); }
                     clicked => { root.route-disconnect(routing-edge-ids[i]); }
                     Text {
                         text: "断开";
@@ -139,6 +140,13 @@ export component RoutingGraphView inherits VerticalLayout {
                     accessible-role: button;
                     accessible-label: "改目标 " + label;
                     accessible-id: "routing-" + i + "-rewire-button";
+                    accessible-action-default => {
+                        if (root.rewiring-edge-id == routing-edge-ids[i]) {
+                            root.rewiring-edge-id = "";
+                        } else {
+                            root.rewiring-edge-id = routing-edge-ids[i];
+                        }
+                    }
                     clicked => {
                         if (root.rewiring-edge-id == routing-edge-ids[i]) {
                             root.rewiring-edge-id = "";

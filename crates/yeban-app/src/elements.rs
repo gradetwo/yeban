@@ -3548,6 +3548,13 @@ impl ElementRegistry {
         // 只有 `Ctrl/Cmd+O` 和弦的那条入口（鼠标用户实机找不到）。落点与和弦
         // 同一条 `browse-path` 回调：只填框、⛔ 不导出。
         registry.add(
+            "export-wav-adm-dir-input",
+            ElementKind::TextInput,
+            "dialogs/export_wav_dialog.slint",
+            "BW64 ADM 目录（留空不写 ADM 块）",
+            false,
+        );
+        registry.add(
             "export-wav-browse-button",
             ElementKind::Button,
             "dialogs/export_wav_dialog.slint",
