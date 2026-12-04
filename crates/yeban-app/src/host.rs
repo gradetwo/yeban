@@ -50914,7 +50914,7 @@ pub fn wire_aether_actions(
                     // T-FIX-2005213：与回执上的「新轨+播放头」落同一条实现。
                     "place-audio-clip-new-track" => {
                         place_latest_audio_clip_on_new_track(&ui, &port)
-},
+                    }
                     // T-FIX-918：可发现的 MIDI 录入入口。空工程 / 无 MIDI 轨时原子建轨＋片段，
                     // 有 MIDI 轨时补片段（幂等），随后选中片段 / 切铅笔 / 开钢琴卷帘，并给出
                     // 无设备路径的可见提示（默认档没有 midi-input feature ⇒ 手绘 / 键盘录入）。
