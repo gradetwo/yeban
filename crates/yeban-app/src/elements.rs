@@ -1921,6 +1921,13 @@ impl ElementRegistry {
                 false,
             );
         }
+        registry.add(
+            "arrangement-snap-toggle",
+            ElementKind::Button,
+            "arrangement.slint",
+            "编排层吸附开关",
+            false,
+        );
         // T-FIX-579：网格音符值下拉 + 修饰循环（默认 1/16 · 均分）。
         registry.add(
             "piano-roll-snap-toggle",
@@ -9182,7 +9189,7 @@ mod tests {
     /// | `dialogs/preset_library.slint` | 1 | 预设行点击 |
     /// | `dialogs/startup_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
     /// | `dialogs/template_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
-    const KNOWN_ROLELESS_CLICKABLES: [&str; 70] = [
+    const KNOWN_ROLELESS_CLICKABLES: [&str; 71] = [
         "app.slint :: Rectangle { :: root.engine-error = \"\";",
         "app.slint :: TouchArea { :: sfz-details-popup.show();",
         // T-FIX-845：自动化泳道单击面 —— 坐标型指针控件：点击的全部语义在
@@ -9223,6 +9230,7 @@ mod tests {
         "control_room.slint :: mono_touch := TouchArea { :: root.is-mono = !root.is-mono; root.toggle-mono();",
         "control_room.slint :: side_touch := TouchArea { :: root.is-side = !root.is-side; root.toggle-side();",
         "controls/knob.slint :: TouchArea { :: keyboard-scope.focus();",
+        "dialogs/preset_library.slint :: preset-name-touch := TouchArea { :: preset-name-input.focus();",
         "dialogs/preset_library.slint :: row-touch := TouchArea { :: root.apply-preset(row.id);",
         // T-FIX-293 新增的两个搜索框清空 ×（左栏 `clear_q_t` 同款：只清搜索串，
         // 键盘全选 + 删除可达同一效果；补 role 需要新的 @tr 标签文案，
@@ -9323,10 +9331,13 @@ mod tests {
     /// T-FIX-2005103 加两条（2 → 4）：片段左右裁剪柄是拖拽控件，动作走
     /// pointer-event 拖拽（clip-trim-grab），accessible-action-default 只选中
     /// 片段；挂 clicked 会与拖拽按下事件重复触发，故刻意不挂。
-    const KNOWN_ACTIONLESS_CONTROLS: [&str; 5] = [
+    const KNOWN_ACTIONLESS_CONTROLS: [&str; 7] = [
         "app.slint :: \"ai-rail-intent-button\"",
         "app.slint :: \"module-sfz-details-toggle\"",
         "arrangement.slint :: \"arrangement-empty-drop-zone\"",
+        // fade 把手是纯拖动手势（moved 落点），没有 clicked 点击源，与 trim 把手同类。
+        "arrangement.slint :: \"clip-\" + blk.clip_ulid + \"-fade-in-handle\"",
+        "arrangement.slint :: \"clip-\" + blk.clip_ulid + \"-fade-out-handle\"",
         "arrangement.slint :: \"clip-\" + blk.clip_ulid + \"-trim-left\"",
         "arrangement.slint :: \"clip-\" + blk.clip_ulid + \"-trim-right\"",
     ];
