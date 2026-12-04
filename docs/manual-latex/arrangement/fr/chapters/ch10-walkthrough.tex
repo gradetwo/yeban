@@ -1,0 +1,264 @@
+\chapter{Walkthrough: Jouer le livre entier à travers deux chansons courtes}
+\label{ch:walkthrough}
+
+\classquote{依乎天理，批大郤，导大窾。}{《庄子·养生主》}{La visite guidée ne consiste pas à empiler chaque couche de force, mais à suivre les jointures de la chanson et à laisser chaque couche entrer là où il y a de l'espace.}
+
+\section{Le but : deux chansons courtes, un flux de travail}
+\label{sec:walkthrough-goal}
+
+Ce livre se termine sans « recette universelle ». Il utilise plutôt deux \term{chansons courtes}{short-song} as \term{projets de démonstration}{demo-project}: un folk, un pop. Ni une longueur commerciale, chacune est de seize barres (un verset de huit barres + un refrain de huit barres), mais les deux suivent le même flux de travail:
+
+\begin{enumerate}
+\item Écrire le graphique de section et la courbe d'énergie;
+\item Créer et nommer des pistes; attribuer les rôles des quatre calques;
+\item Construisez la section rythmique, puis la couche d'harmonie;
+\item Écrire la mélodie/vocale principale;
+\item Ajouter des couches de couleur (chaînes, vent de bois/brass, électronique);
+\item Traverser la section par section et fixer le siège-volant;
+\item Enregistrer le projet;
+\item Exporter WAV et tiges, et écrire un reçu de livraison.
+\end{enumerate}
+
+Ni la démo n'est un projet préinstallé dans le dépôt ; les deux sont des configurations d'enseignement construites par les méthodes dans ce livre. Vous pouvez les reconstruire dans Yeban à partir des tables, ou les utiliser uniquement comme liste de contrôle.
+
+\section{Démo one: la chanson courte folk ``Window Side''}
+\label{sec:folk-demo}
+
+Le principe folk est «peu mais clair» : chant lead, guitare acoustique, basse, batterie légère/percussion, pad à cordes. Le tableau de la section de seize barres :
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.52\textwidth}}
+\toprule
+Bars & Section & Arrangement action \\
+\midrule
+\endfirsthead
+\toprule
+Bars & Section & Arrangement action \\
+\midrule
+\endhead
+1--8 & Verse & Acoustic guitar + bass + light drums; lead; strings stay out \\
+9--12 & First chorus & Add string pad and full drums; lead stays centred \\
+13--16 & Second chorus & Add one double/harmony; strings hold long notes, no counterpoint \\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{p{0.20\textwidth}p{0.18\textwidth}p{0.52\textwidth}}
+\toprule
+Track & Type & Role and writing \\
+\midrule
+\endfirsthead
+\toprule
+Track & Type & Role and writing \\
+\midrule
+\endhead
+Lead vocal & Audio & Narrative; leave one beat at phrase ends, do not fill every gap \\
+Acoustic guitar & Audio & Harmonic skeleton; trim clips to leave the vocal's phrase ends \\
+Bass & MIDI/audio & Root; mostly same-note repetition, few leaps \\
+Drums/percussion & MIDI/audio & Light skeleton; verse keeps kick/snare/light tambourine \\
+String pad & MIDI & Enters in the chorus; long notes, not the vocal's rhythm \\
+Double/harmony & Audio & Enters after bar 13; low third, not in the lead's register \\
+\bottomrule
+\end{longtable}
+
+La courbe d'énergie folk s'élève doucement; ne transformez pas le refrain en musique de danse électronique. Le refrain est ``bigger'' à cause du coussinet à cordes, des tambours plus pleins et un double, pas à cause de plus de pistes.
+
+\section{Démo deux : la chanson pop courte ``Night Run''}
+\label{sec:pop-demo}
+
+Le principe pop est « chaque couche plus claire », et non « chaque couche plus ». Seize barres:
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.52\textwidth}}
+\toprule
+Bars & Section & Arrangement action \\
+\midrule
+\endfirsthead
+\toprule
+Bars & Section & Arrangement action \\
+\midrule
+\endhead
+1--8 & Verse & Drums + bass + pad + lead; pluck only at phrase ends \\
+9--12 & First chorus & Add double, continuous pluck, brass stab at bar 9 \\
+13--16 & Second chorus & Add harmony and stack in the last two bars; brass stops after the stab \\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{p{0.20\textwidth}p{0.18\textwidth}p{0.52\textwidth}}
+\toprule
+Track & Type & Role and writing \\
+\midrule
+\endfirsthead
+\toprule
+Track & Type & Role and writing \\
+\midrule
+\endhead
+Lead vocal & Audio & Lyric first; lift in the chorus but stay in a comfortable register \\
+Double & Audio & Same melody, second take; not a copy of the lead \\
+Harmony & Audio & A third below the lead; chorus only \\
+Drums & MIDI & Four-beat skeleton; add density in the chorus \\
+Bass & MIDI & Root; divide the low end with sub \\
+Pad & MIDI & Midrange bed; open cutoff in the chorus \\
+Pluck & MIDI & High decoration; phrase ends/gaps, not continuous \\
+Brass & MIDI & Short stab at bar 9; exit after a beat and a half \\
+\bottomrule
+\end{longtable}
+
+Le choeur pop n'est pas ``ouvrir chaque piste''; il est ``chaque couche plus complète'': batterie plus complète, basse plus stable, pad plus lumineux, pince plus claire, voix plus épaisse. Le nombre de pistes peut rester le même pendant que chaque rôle devient plus précis.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\small, x=0.82cm, y=0.9cm]
+    \draw[->] (0,0) -- (16.7,0) node[right] {bars};
+    \draw[->] (0,0) -- (0,3.8) node[above] {energy};
+    \foreach \x/\lab in {0/1,2/3,4/5,6/7,8/9,10/11,12/13,14/15,16/16} {\draw[gray!25] (\x,0.1) -- (\x,3.5); \node[font=\scriptsize] at (\x,-0.30) {\lab};}
+    \draw[very thick, yebanblue] (0.0,1.4) -- (2.0,1.6) -- (4.0,1.7) -- (6.0,1.8) -- (8.0,2.7) -- (10.0,2.9) -- (12.0,3.0) -- (14.0,3.1) -- (16.0,3.2);
+    \draw[very thick, orange!80] (0.0,1.2) -- (2.0,1.3) -- (4.0,1.5) -- (6.0,1.6) -- (8.0,2.9) -- (10.0,3.1) -- (12.0,3.2) -- (14.0,3.4) -- (16.0,3.5);
+    \node[font=\scriptsize, yebanblue, anchor=west] at (16.2,3.2) {folk};
+    \node[font=\scriptsize, orange!80, anchor=west] at (16.2,3.5) {pop};
+    \node[font=\scriptsize] at (4.0,0.62) {verse};
+    \node[font=\scriptsize] at (12.0,0.62) {chorus};
+  \end{tikzpicture}
+\caption{Les courbes énergétiques des deux chansons courtes : folk se lève doucement, pop se lève plus clairement du vers au choeur ; ni une ligne plate.}
+\label{fig:walkthrough-energy}
+\end{figure}
+
+\section{Eight-step crossthrough}
+\label{sec:walkthrough-steps}
+
+\subsection*{Step 1: section chart and energy curve}
+Rédigez d'abord deux tableaux : un tableau de section (barres, section, action) et un tableau de piste (piste, type, rôle). Sans eux, chaque piste ajoutée devient « ajouter d'abord, décider plus tard ».
+
+\subsection*{Step 2: create and name tracks}
+Utilisez les cartes de rôle du chapitre 1: rythme, harmonie, mélodie, couleur. Le nom suit pour qu'un humain puisse les lire (``Lead'', ``Bass'', ``Pad''), pas ```Track 1'' et ``Track 2''.
+
+\subsection*{Step 3: rhythm section}
+Construisez d'abord les tambours et les basses : les tambours définissent le temps et la rainure, les basses définissent la racine. Solo à la fois et confirmer le coup et la racine de basse ne se battent pas sur le même rythme. Les tambours populaires restent légers; les tambours pop peuvent être plus pleins, mais ils ne doivent pas remplir tous les seizièmes.
+
+\subsection*{Step 4: harmony layer}
+Ajouter la guitare acoustique/le clavier/le clavier : écrivez d'abord le mouvement de l'accord, puis choisissez la texture. Folk utilise le picing des doigts/froissement; pop utilise un lit de pad. Ne commencez pas par cinq pistes d'harmonie.
+
+\subsection*{Step 5: lead melody and vocal}
+Écrivez le lead ou enregistrez le vocal : faites clair le lyrique et laissez la phrase s'ouvrir. Folk peut compter sur la guitare; pop a besoin de double/harmonie derrière le plomb. Ne laissez jamais le support couvrir la tête.
+
+\subsection*{Step 6: colour layers}
+Ajouter des cordes, des vents/brassures ou des pinces électroniques par section : n'entrer que lorsque la couleur/l'énergie est nécessaire et être capable de sortir. Les deux chansons courtes utilisent une ou deux couleurs, pas tous les instruments du livre.
+
+\subsection*{Step 7: section-by-section walkthrough}
+Solo/Mute à travers le graphique de section : chaque section entre-t-elle et sort-elle ? Une seule couche mène-t-elle à l'extrémité inférieure ? Le lyrique est clair ? Y a-t-il un remplissage/espace à la transition? Répondez au moins une fois par section; ne jouez pas seulement toute la chanson une fois.
+
+\subsection*{Step 8: save and deliver}
+Sauvegardez le projet, exportez WAV et tiges, écrivez le reçu. Les problèmes constatés à l'étape 7 remontent à la piste pertinente; ne les forcez pas à descendre avec des faders.
+
+\section{Walkthrough checklist}
+\label{sec:walkthrough-checklist}
+
+\begin{longtable}{p{0.36\textwidth}p{0.56\textwidth}}
+\toprule
+Check & Pass criterion \\
+\midrule
+\endfirsthead
+\toprule
+Check & Pass criterion \\
+\midrule
+\endhead
+Sections & Every section has a clear entrance/exit; none is identical from start to finish \\
+Energy & The chorus is more complete, not merely louder \\
+Low end & Only one of sub/bass/kick leads; the other two yield \\
+Lead vocal & Every word clear; breath at phrase ends; not covered by double/harmony \\
+Harmony & Chord movement clear; inner voices do not share the lead's rhythm \\
+Colour & Strings/woodwinds/brass/electronic enter only when needed and can exit \\
+Transitions & Fill, space, harmonic transition or hard cut between sections, not random switching \\
+Project & Track names readable; clips not lost; save succeeds \\
+Export & WAV has sample rate/bit depth/duration; stem receipt reports exported/skipped counts \\
+\bottomrule
+\end{longtable}
+
+\section{Enregistrer, exporter et livrer}
+\label{sec:walkthrough-delivery}
+
+\begin{enumerate}
+\item \textbf{Enregistrer le projet}: utiliser le fichier $\rightarrow$ Enregistrer le projet (Ctrl+S) pour retourner dans le même fichier, ou Fichier $\rightarrow$ Enregistrer sous (Ctrl+Shift+S) dans un nouveau nom. L'épargne est une \term{écriture atomique}{atomic-write}; une coupure de courant à mi-chemin ne laisse pas la moitié d'un fichier.
+\item \textbf{Historique des versions}: utiliser Édition $\rightarrow$ Arrangement version time machine pour afficher la chaîne de commit; cliquez sur n'importe quel noeud de version pour y revenir. Ceci est l'historique de montage de projet, pas une version mix.
+\item \textbf{Exporter WAV}: utiliser le fichier $\rightarrow$ Exporter du son (WAV)... pour définir le chemin de sortie, le débit d'échantillonnage, la profondeur du bit, la durée et le limiteur de bus. Le reçu indique les cadres, le travail réel de pointe et le travail de limiteur.
+\item \textbf{Produits d'exportation}: utiliser le fichier $\rightarrow$ Exporter des tiges... pour exporter chaque piste séparément; le reçu indique le nombre d'exportations, de décrochages et le répertoire de sortie.
+\item \textbf{Ne confondez pas le faisceau de diagnostic}: Diagnostics $\rightarrow$ Exporter le paquet de rapports de diagnostic de projet est pour le dépannage, pas audio; ne pas le livrer comme un WAV.
+\item \textbf{Écrivez le reçu de livraison}: enregistrement du fichier de projet, WAV, répertoire de la tige, profondeur de débit/bit, temps d'exportation et objets déclassés. Sans reçu, personne ne peut reproduire la livraison.
+\end{enumerate}
+
+\screenshot{arrangement-walkthrough-folk}{Le projet folk de seize barres: lead, guitare acoustique, basse, batterie légère, pad à cordes et double, section contrôlée par section}
+
+\screenshot{arrangement-walkthrough-pop}{Le projet pop de seize barres : plomb, double, harmonie, batterie, basse, pad, pince et laiton; les couches de chœur et le poignard en laiton bar-9 sont visibles}
+
+\section{ Erreurs et corrections communes}
+\label{sec:walkthrough-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Common mistake & Fix \\
+\midrule
+\endfirsthead
+\toprule
+Common mistake & Fix \\
+\midrule
+\endhead
+Add tracks before planning sections & Write the section chart and track chart first; every track must answer ``what does it do here?'' \\
+The chorus is only louder & Make each layer more complete: drums, bass, pad, vocal each add something; do not just raise faders. \\
+Both demos use the same track list & Folk is few but clear; pop is each layer clearer. Change the track chart by style, do not copy. \\
+Colour layers run throughout & Colour enters at section changes/chorus and can exit. \\
+The lead is covered by double/harmony & Lead centred and highest; double same melody, harmony a third below; stack only the final pass. \\
+Clips are not checked before saving & Solo/Mute every section before saving; fix muted/lost clips on the spot. \\
+Treating the diagnostic bundle as delivery & WAV/stems are the work; the diagnostic bundle is only for troubleshooting. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercise}
+\label{sec:walkthrough-exercise}
+
+\begin{exercise}
+Choisissez folk ou pop et construire seize bars à Yeban:
+\begin{enumerate}
+\item Écrire un tableau de section (pivot de huit barres + chœur de huit barres) et un tableau de piste (pas plus de huit pistes).
+\item Suivez les huit étapes suivantes : rythme $\rightarrow$ harmonie $\rightarrow$ couleur plomb/voix $\rightarrow$; solo après avoir ajouté chaque piste.
+\item Cochez chaque élément de la liste de contrôle; corrigez au moins un problème de «vol de siège» (faible extrémité, registre de plomb ou couche de couleur qui ne sort jamais).
+\item Sauvegardez le projet, exportez WAV et tiges, et écrivez un reçu de livraison; conservez le fichier du projet, WAV, répertoire de tiges et reçu dans un seul dossier.
+\end{enumerate}
+Une fois terminé, répondez à une question : si vous pouviez garder seulement cinq pistes, lesquelles supprimeriez-vous trois ? Si vous pouvez répondre clairement, vous comprenez ce que chaque couche fait.
+
+Ajoutez un exercice comparatif (sans reconstruire une autre chanson) : listez côte à côte, pour le folk et la pop, les différences couche par couche selon « section rythmique, couche harmonique, mélodie principale, couche de couleur », puis expliquez en une phrase, pour chacune, quelle couche est la moins supprimable et pourquoi.
+\end{exercise}
+
+\section{Traitements à emporter pour les chapitres}
+\label{sec:walkthrough-takeaways}
+
+\begin{itemize}
+\item Une passe ne se « écoute » pas; elle vérifie les entrées, les sorties et la couche de vol du siège par couche contre le tableau de section.
+\item Les deux chansons courtes partagent un seul workflow : section chart $\rightarrow$ track chart $\rightarrow$ rythm $\rightarrow$ harmonie $\rightarrow$ voix $\rightarrow$ couleur $\rightarrow$ vérifier $\rightarrow$ livrer.
+\item Folk est peu mais clair; pop est plus clair pour chaque couche. Différents styles nécessitent des cartes de piste différentes.
+\item Le choeur est ``big'' parce que chaque couche est plus complète, pas parce que les faders ou les nombres de pistes sont plus élevés.
+\item Sauver est atomique; WAV et tiges sont deux livraisons; le faisceau de diagnostic n'est pas le travail.
+\item La livraison doit comprendre un reçu : projet, WAV, tiges, paramètres et objets dérobés peuvent tous être vérifiés.
+\end{itemize}
+
+\section{Diffusé en complément}
+\label{sec:10-walkthrough-further-reading}
+\begin{itemize}
+\item arranging: Revérifier les termes précédents par rapport à une chanson entière.
+\item Mixage (musique): Problèmes distincts d'organisation des étapes de mélange.
+\item \href{https://www.youtube.com/watch?v=Mf6ZKAV0ZU4}{A orchestration complète à travers}: Montres lead et pièces de support entrent et reculent section par section.
+\item \href{https://www.youtube.com/watch?v=KS89XfqFE9A}{Détail track-by-track du producteur}: Voir comment un producteur juge chaque piste dans une session réelle.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Section & Help anchor \\
+\midrule
+The goal & \texttt{arrangement-walkthrough-goal} \\
+Demo one: folk & \texttt{arrangement-folk-demo} \\
+Demo two: pop & \texttt{arrangement-pop-demo} \\
+Eight-step walkthrough & \texttt{arrangement-walkthrough-steps} \\
+Walkthrough checklist & \texttt{arrangement-walkthrough-checklist} \\
+Save, export and deliver & \texttt{arrangement-walkthrough-delivery} \\
+Common mistakes and fixes & \texttt{arrangement-walkthrough-mistakes} \\
+Exercise & \texttt{arrangement-walkthrough-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
