@@ -224,7 +224,7 @@ pub const EXPECTED_SITES: [(&str, &[&str]); 65] = [
 /// （`TrackV3::frozen` 可逆写入），尚无任何生产构造点（GUI 入口是 S3、MCP 冻结/解冻
 /// 工具是 S4）。工具面要覆盖它需 S4 另加 MCP 工具（不在本支范围）；S4 落地时把它
 /// 移进上面的 `EXPECTED_SITES`。
-const KNOWN_UNREACHABLE: [(&str, &str); 6] = [
+const KNOWN_UNREACHABLE: [(&str, &str); 8] = [
     (
         "SetPluginBinding",
         "T-FIX-1134：Op 变体已补（DeviceDefinition.plugin 可逆写入），MCP 写入口待插件面板接预设时接线；当前无生产写入口，如实登记为工具面不可达（⛔ 不伪造 kind）",
@@ -248,6 +248,14 @@ const KNOWN_UNREACHABLE: [(&str, &str); 6] = [
     (
         "SetTrackFrozen",
         "冻结 S1（T-FIX-2005087）：模型 Op 已补（TrackV3.frozen 可逆写入），尚无任何生产构造点（GUI 入口是 S3、MCP 冻结/解冻工具是 S4）；工具面要覆盖它需 S4 另加 MCP 工具，⛔ 不伪造 kind",
+    ),
+    (
+        "SetTrackArmed",
+        "ISS-MX7SQL1U-06E21C：仅由 yeban-app 宿主构造（`host.rs:12617` 的 `Op::SetTrackArmed`，编曲包头 Arm 键写模型、可撤销可落盘）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
+    ),
+    (
+        "MergeClipPlacements",
+        "ISS-MX7SQL1U-06E21C：仅由 yeban-app 宿主构造（`host.rs:39682` 的 `Op::MergeClipPlacements`，音频片段池合并时搬移摆放，host.rs:50011 自述为唯一 GUI 构造点）；MCP 工具面无构造点（本 crate `src` 全扫 0 命中）",
     ),
 ];
 // ⭐ 历史: 本清单的清空**是证明过的**（临时加回一条 ⇒ 反向断言逐字报"`SetTempo` 既在
@@ -914,12 +922,29 @@ fn schema_branch_kinds(files: &[(String, String)]) -> (Vec<String>, String) {
     let mut last_end = 0usize;
     let bytes = body.as_bytes();
     let mut index = 0usize;
+    // ⭐ ISS-MX7SQL1U-06E21C：`oneOf` 分支有两族构造器，抽取必须**两族都看得见**。
+    //
+    // ① `op(kind, …)` —— 通用形状；
+    // ② `track_flag_op(kind, …)` —— 音轨布尔开关三连的专用构造器
+    //    （`setTrackMute` / `setTrackSolo` / `setTrackPolarity`）。它把规范键 `value`
+    //    与 `yeban_query_project` 的读回别名塞进同一份 `anyOf`，⛔ **不能**退化成通用
+    //    `op(…)`（退化会改变公告的 schema）。此前抽取器只认 ① ⇒ 这三个分支明明在
+    //    `oneOf` 里却被判“漏了”，本判据因此长期红（本次实测：分支实有 64 个 ==
+    //    `OP_KINDS` 64 条，抽取器只读出 61 个）。
+    const CTORS: [&str; 2] = ["op(", "track_flag_op("];
     while index < bytes.len() {
-        if bytes[index..].starts_with(b"op(")
-            && (index == 0
-                || !(bytes[index - 1] as char).is_ascii_alphanumeric() && bytes[index - 1] != b'_')
+        let ctor = if index == 0
+            || (!(bytes[index - 1] as char).is_ascii_alphanumeric() && bytes[index - 1] != b'_')
         {
-            let mut probe = index + 3;
+            CTORS
+                .iter()
+                .find(|ctor| bytes[index..].starts_with(ctor.as_bytes()))
+                .copied()
+        } else {
+            None
+        };
+        if let Some(ctor) = ctor {
+            let mut probe = index + ctor.len();
             while probe < bytes.len() && (bytes[probe] as char).is_whitespace() {
                 probe += 1;
             }
