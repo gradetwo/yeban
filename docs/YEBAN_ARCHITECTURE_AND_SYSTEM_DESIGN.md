@@ -769,7 +769,13 @@ yeban/
 - **[ARCH-DSP-002] 高精多相重采样**：当用户声卡工作在 44.1kHz / 96kHz 而工程设定为 48kHz 时，实时通路以自研 `RateConverter` 多相窗化 sinc（Blackman 窗、逐相位行归一化保证直流精确，相位步长用约分后的 `in_rate / out_rate` 精确有理数累加保证长跑零漂移）在输入输出端自动完成重采样，消除音调失真；该实现的状态与缓冲在打开设备时预分配、推进时只做定长乘加，以满足回调稳态零分配 / 零锁 / 零 I/O 契约（红线 7 / `MUST-GATE-001`），故不引入流式重采样依赖。高精 `rubato` sinc 仅用于离线解码腿 `yeban-decode`，不参与实时通路。
 
 ### 10.3 音轨冻结 (Freeze) 与分轨母带导出 (Stem Export)
-- **[ARCH-DSP-003] 音轨冻结与母带分轨**：支持一键将复杂乐器轨与效果链快速离线烘焙为单个 32-bit Float 广播级 WAV 音频文件，释放实时 CPU 负荷。
+- **[ARCH-DSP-003] 音轨冻结与母带分轨**：**规划能力，当前未完整可用**——一键将复杂乐器轨与效果链快速离线烘焙为单个 32-bit Float 广播级 WAV 音频文件、释放实时 CPU 负荷，是冻结功能的目标形态，**不是**当前已交付的能力。分期现状（2026-12-04，尖端 `69ad469f` 实测）：
+  - **S1 模型地基（已做）**：`Op::SetTrackFrozen`（`crates/yeban-model/src/ops.rs`，apply 臂）与 `TrackV3.frozen` 字段（`crates/yeban-model/src/project.rs`），落盘 + 可撤销的一等模型状态；
+  - **S2 烘焙引擎（已做并接线）**：`crates/yeban-app/src/freeze_bake.rs`，渲染前由 `engine_host.rs` 的 `arm_frozen_tracks_into_snapshot` 按轨烘焙（缓存键 + 摘要校验）并注入渲染快照；
+  - **S3 GUI 入口（待做）**：界面上冻结 / 解冻轨道的操作入口——当前 GUI / CLI / TUI 均无冻结入口；
+  - **S4 MCP 冻结 / 解冻工具（待做，未建）**：`crates/yeban-mcp/src/tools.rs` 当前 0 处 freeze 命中，MCP 尚无冻结 / 解冻工具。
+  - 当前**无人 / 无界面能执行冻结**：没有任何生产路径可以构造 `SetTrackFrozen`（唯一写入是 ops apply 臂；构造点只在测试夹具 `ops.rs` 的 `mod tests` 内）。
+  > ⚠ **陷阱 F-02**：随工程文件载入的 `frozen: true` 轨道在现有界面下**无法解冻**——冻结轨只接受混音改动（mute/solo）与 `SetTrackFrozen` 本身（`ops.rs` 冻结门），改动冻结轨内容前须先解冻，但界面、CLI、MCP 均无解冻入口。手动清除方法：关闭工程后在工程文件里删掉该轨的 `"frozen": true` 键（`None` 即未冻结，落盘默认形状），再重新打开。S3 / S4 建设本身不在本文档范围，由管理侧另行裁决。
 
 ### 10.4 弹性拉伸 (Time-Stretching) 算法
 - **[ARCH-DSP-004] 弹性算法集成**：采用宽松商业友好的 **`signalsmith-stretch`**（MIT 协议）纯 Rust/C++ 绑定，实现高质量瞬态保留、共振峰平移与速度弹性拉伸。
