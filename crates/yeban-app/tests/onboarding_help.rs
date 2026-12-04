@@ -330,6 +330,26 @@ fn project_with_new_midi_track(notes: &[(u64, u8, u64)]) -> (YebanProjectV1, BTr
     (project, baseline)
 }
 
+/// 给基准之外那条新 MIDI 轨装一台完整的默认鼓机（五键映射齐全）。
+fn add_default_drum_kit_to_new_track(
+    mut project: YebanProjectV1,
+    baseline: BTreeSet<EntityId>,
+) -> (YebanProjectV1, BTreeSet<EntityId>) {
+    let track_id = project
+        .tracks
+        .keys()
+        .find(|id| !baseline.contains(*id))
+        .copied()
+        .expect("夹具必须先有一条基准之外的新轨");
+    project
+        .tracks
+        .get_mut(&track_id)
+        .expect("新轨必须在")
+        .devices
+        .push(yeban_model::drums::default_drum_device(EntityId::new()));
+    (project, baseline)
+}
+
 /// 只建一条空的新 MIDI 轨、不建片段：用来钉住「轨道存在 ≠ 片段存在」。
 fn project_with_empty_new_midi_track() -> (YebanProjectV1, BTreeSet<EntityId>) {
     let mut project = yeban_model::samples::filled_project();
@@ -458,22 +478,143 @@ fn lesson_checks_only_count_work_after_the_baseline() {
 }
 
 #[test]
-fn drum_lesson_check_ignores_notes_outside_the_gm_range() {
+fn drum_lesson_first_step_requires_a_usable_kit() {
     let drums = lessons::lesson("first-drum-track").expect("鼓课必须在");
-    let LessonCheck::NotesOnNewTrack { .. } = drums.steps[1].check else {
-        panic!("鼓课第二步必须是音符判定");
+    let check = &drums.steps[0].check;
+    let LessonCheck::NewTrack {
+        require_drum_kit: true,
+        ..
+    } = check
+    else {
+        panic!("鼓课第一步必须要求新轨装鼓组");
     };
+
+    // 只建普通 MIDI 轨、没有鼓组：不许过，且必须明确提示装鼓组。
+    let (project, baseline) = project_with_empty_new_midi_track();
+    let verdict = lessons::evaluate(check, &baseline, &project);
+    assert!(!verdict.done, "没有鼓组不得假通过");
+    assert!(
+        verdict.progress.contains("请给这条 MIDI 轨装鼓组"),
+        "失败必须明确提示装鼓组，实际：{}",
+        verdict.progress
+    );
+
+    // 同一空轨装上五键完整的默认鼓机：过。
+    let (project, baseline) = add_default_drum_kit_to_new_track(project, baseline);
+    assert!(
+        lessons::evaluate(check, &baseline, &project).done,
+        "装了可用鼓组的新轨必须通过第一步"
+    );
+}
+
+#[test]
+fn drum_lesson_kick_snare_requires_36_and_38_on_the_same_kit_track() {
+    let drums = lessons::lesson("first-drum-track").expect("鼓课必须在");
     let check = &drums.steps[1].check;
-    // 8 个音全在 GM 鼓区外（音高 100+）：一个都不许计。
-    let outside: Vec<(u64, u8, u64)> = (0..8u64).map(|i| (i * 480, 100 + i as u8, 240)).collect();
-    let (project, baseline) = project_with_new_midi_track(&outside);
-    assert!(!lessons::evaluate(check, &baseline, &project).done);
-    // 底鼓 36 + 军鼓 38 交替 8 个、跨度过半小节：过。
+    let LessonCheck::NotesOnNewTrack {
+        min_notes: 8,
+        required_pitches,
+        require_drum_kit: true,
+        ..
+    } = check
+    else {
+        panic!("鼓课第二步必须要求 36/38 且落在鼓组轨上");
+    };
+    assert_eq!(
+        required_pitches.as_slice(),
+        &[36, 38],
+        "第二步必须点名 36 与 38"
+    );
+
     let inside: Vec<(u64, u8, u64)> = (0..8u64)
         .map(|i| (i * 480, if i % 2 == 0 { 36 } else { 38 }, 240))
         .collect();
+
+    // 普通 MIDI 轨、无鼓组：音符再全也不许假通过。
     let (project, baseline) = project_with_new_midi_track(&inside);
-    assert!(lessons::evaluate(check, &baseline, &project).done);
+    assert!(
+        !lessons::evaluate(check, &baseline, &project).done,
+        "无鼓组时 36/38 齐全也不得通过"
+    );
+
+    // 装了鼓组，但 8 音全在 GM 鼓区外：一个都不许计。
+    let outside: Vec<(u64, u8, u64)> = (0..8u64).map(|i| (i * 480, 100 + i as u8, 240)).collect();
+    let (project, baseline) = project_with_new_midi_track(&outside);
+    let (project, baseline) = add_default_drum_kit_to_new_track(project, baseline);
+    assert!(!lessons::evaluate(check, &baseline, &project).done);
+
+    // 装了鼓组，36/38 交替 8 个、跨度过半小节：过。
+    let (project, baseline) = project_with_new_midi_track(&inside);
+    let (project, baseline) = add_default_drum_kit_to_new_track(project, baseline);
+    assert!(
+        lessons::evaluate(check, &baseline, &project).done,
+        "鼓组轨上 36/38 齐全必须通过"
+    );
+
+    // 只有 36：缺 38 不许过。
+    let only_kick: Vec<(u64, u8, u64)> = (0..8u64).map(|i| (i * 480, 36, 240)).collect();
+    let (project, baseline) = project_with_new_midi_track(&only_kick);
+    let (project, baseline) = add_default_drum_kit_to_new_track(project, baseline);
+    let verdict = lessons::evaluate(check, &baseline, &project);
+    assert!(!verdict.done, "缺军鼓 38 不得通过");
+    assert!(
+        verdict.progress.contains("军鼓38 0/1"),
+        "进度必须点名缺 38，实际：{}",
+        verdict.progress
+    );
+
+    // 只有 38：缺 36 不许过。
+    let only_snare: Vec<(u64, u8, u64)> = (0..8u64).map(|i| (i * 480, 38, 240)).collect();
+    let (project, baseline) = project_with_new_midi_track(&only_snare);
+    let (project, baseline) = add_default_drum_kit_to_new_track(project, baseline);
+    let verdict = lessons::evaluate(check, &baseline, &project);
+    assert!(!verdict.done, "缺底鼓 36 不得通过");
+    assert!(
+        verdict.progress.contains("底鼓36 0/1"),
+        "进度必须点名缺 36，实际：{}",
+        verdict.progress
+    );
+}
+
+#[test]
+fn drum_lesson_hats_step_requires_42() {
+    let drums = lessons::lesson("first-drum-track").expect("鼓课必须在");
+    let check = &drums.steps[2].check;
+    let LessonCheck::NotesOnNewTrack {
+        min_notes: 16,
+        required_pitches,
+        require_drum_kit: true,
+        ..
+    } = check
+    else {
+        panic!("鼓课第三步必须要求 42 且落在鼓组轨上");
+    };
+    assert_eq!(required_pitches.as_slice(), &[42], "第三步必须点名 42");
+
+    // 16 音、3 种音高、跨满两小节，但没有 42：不许过。
+    let without_hat: Vec<(u64, u8, u64)> = (0..16u64)
+        .map(|i| (i * 480, [36, 38, 51][usize::try_from(i % 3).unwrap()], 480))
+        .collect();
+    let (project, baseline) = project_with_new_midi_track(&without_hat);
+    let (project, baseline) = add_default_drum_kit_to_new_track(project, baseline);
+    let verdict = lessons::evaluate(check, &baseline, &project);
+    assert!(!verdict.done, "缺 42 时第三步不得通过");
+    assert!(
+        verdict.progress.contains("踩镲42 0/1"),
+        "进度必须点名缺 42，实际：{}",
+        verdict.progress
+    );
+
+    // 同样密度，但 36/38/42 轮转：过。
+    let with_hat: Vec<(u64, u8, u64)> = (0..16u64)
+        .map(|i| (i * 480, [36, 38, 42][usize::try_from(i % 3).unwrap()], 480))
+        .collect();
+    let (project, baseline) = project_with_new_midi_track(&with_hat);
+    let (project, baseline) = add_default_drum_kit_to_new_track(project, baseline);
+    assert!(
+        lessons::evaluate(check, &baseline, &project).done,
+        "鼓组轨上 16 音且含 42 必须通过第三步"
+    );
 }
 
 // ------------------------------------------------------------ 源码面
