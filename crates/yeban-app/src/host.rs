@@ -42002,6 +42002,9 @@ fn reproject_roll(ui: &MainWindow, port: &UndoPort, width: f32, scroll: f32) {
     {
         apply_view(ui, &refreshed, width, scroll);
     }
+    // T-FIX-2005211：落笔 / 卷帘编辑直接走 `apply_undo + reproject_roll`，
+    // 不经过 `refresh_undo_window`；课程正在上课时同样要即时刷新实测进度。
+    crate::help::refresh_active_lesson(ui, port);
 }
 
 /// `[ROAD-M3-002]` 卷帘滚动手势的**唯一**派发器（与 [`install_roll_click`] 同一取向：
@@ -42541,6 +42544,9 @@ fn refresh_undo_window(ui: &MainWindow, port: &UndoPort, reproject: bool) {
             eprintln!("[yeban-app] 撤销后重新投影失败: {error}");
         }
     }
+    // T-FIX-2005211：工程提交 / 撤销 / 重做后，课程抽屉若正在上课，实测进度
+    // 立刻按新工程重算（此前只有打开面板与点「检查」才刷新）。
+    crate::help::refresh_active_lesson(ui, port);
 }
 
 /// 卷帘当前绘制的泳道数（与 `piano_roll.slint` 的 `for lane_index in 16` 必须一致）。

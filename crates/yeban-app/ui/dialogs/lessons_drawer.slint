@@ -143,10 +143,13 @@ export component LessonsDrawer inherits Rectangle {
     }
 
     // ------------------------------------------------------------ 上课视图
+    // T-FIX-2005211：正文 / 进度 / 反馈进 Flickable，操作按钮固定在底部。
+    // 这样小窗口下按钮不会被正文挤到裁切区外；长正文在中间滚动。
     if root.active: VerticalLayout {
         x: Tokens.space-4;
         y: 48px;
         width: parent.width - 16px;
+        height: parent.height - 48px;
         spacing: Tokens.space-3;
 
         UiText {
@@ -159,31 +162,44 @@ export component LessonsDrawer inherits Rectangle {
             font-size: Tokens.font-size-xl;
             color: Tokens.gold-bright;
         }
-        UiText {
-            text: root.step-body;
-            font-size: Tokens.font-size-md;
-            wrap: word-wrap;
-            vertical-alignment: top;
-        }
-        Rectangle {
-            height: 1px;
-            background: Tokens.line;
-        }
-        UiText {
-            text: @tr("实测进度：{}", root.step-progress);
-            color: Tokens.ink-1;
-            font-size: Tokens.font-size-sm;
-            wrap: word-wrap;
-            vertical-alignment: top;
-            accessible-id: "lesson-step-progress";
-        }
-        if root.feedback != "": UiText {
-            text: root.feedback;
-            color: Tokens.accent;
-            font-size: Tokens.font-size-sm;
-            wrap: word-wrap;
-            vertical-alignment: top;
-            accessible-id: "lesson-feedback";
+        body-flick := Flickable {
+            vertical-stretch: 1;
+            min-height: 0px;
+            content-width: self.width;
+            content-height: Math.max(self.height, body-layout.preferred-height);
+
+            body-layout := VerticalLayout {
+                width: body-flick.width;
+                height: Math.max(body-flick.height, self.preferred-height);
+                spacing: Tokens.space-3;
+
+                UiText {
+                    text: root.step-body;
+                    font-size: Tokens.font-size-md;
+                    wrap: word-wrap;
+                    vertical-alignment: top;
+                }
+                Rectangle {
+                    height: 1px;
+                    background: Tokens.line;
+                }
+                UiText {
+                    text: @tr("实测进度：{}", root.step-progress);
+                    color: Tokens.ink-1;
+                    font-size: Tokens.font-size-sm;
+                    wrap: word-wrap;
+                    vertical-alignment: top;
+                    accessible-id: "lesson-step-progress";
+                }
+                if root.feedback != "": UiText {
+                    text: root.feedback;
+                    color: Tokens.accent;
+                    font-size: Tokens.font-size-sm;
+                    wrap: word-wrap;
+                    vertical-alignment: top;
+                    accessible-id: "lesson-feedback";
+                }
+            }
         }
 
         Rectangle {

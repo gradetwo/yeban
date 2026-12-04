@@ -834,6 +834,24 @@ pub fn exit_lesson(ui: &MainWindow) {
     ui.set_lesson_active(false);
 }
 
+/// 工程提交 / 撤销 / 重做后的课程实测进度刷新。
+///
+/// 只在课程抽屉打开且正在上课时动界面：其它时候不做任何评估，避免把
+/// 每次工程提交都变成一次课程判定。判定仍只读真实工程状态。
+pub fn refresh_active_lesson(ui: &MainWindow, port: &UndoPort) {
+    if !ui.get_lessons_open() || !ui.get_lesson_active() {
+        return;
+    }
+    let state = load_session_state();
+    let Some(active) = state.active_lesson.as_ref() else {
+        return;
+    };
+    let Some(lesson) = lessons::lesson(&active.lesson_id) else {
+        return;
+    };
+    apply_active_lesson(ui, port, &lesson, active);
+}
+
 fn refresh_lessons(ui: &MainWindow, port: &Rc<UndoPort>) {
     refresh_lessons_with_state(ui, port, &load_session_state());
 }
@@ -883,12 +901,7 @@ fn refresh_lesson_rows(ui: &MainWindow, state: &HelpState) {
     ui.set_lesson_rows(ModelRc::new(VecModel::from(rows)));
 }
 
-fn apply_active_lesson(
-    ui: &MainWindow,
-    port: &Rc<UndoPort>,
-    lesson: &Lesson,
-    active: &ActiveLesson,
-) {
+fn apply_active_lesson(ui: &MainWindow, port: &UndoPort, lesson: &Lesson, active: &ActiveLesson) {
     let step_index = usize::try_from(active.current_step)
         .unwrap_or(0)
         .min(lesson.steps.len() - 1);
