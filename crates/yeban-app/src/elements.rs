@@ -1922,6 +1922,34 @@ impl ElementRegistry {
             );
         }
         registry.add(
+            "transport-time-signature-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "拍号入口",
+            false,
+        );
+        registry.add(
+            "transport-time-signature-value",
+            ElementKind::Text,
+            "transport_bar.slint",
+            "拍号读数",
+            false,
+        );
+        registry.add(
+            "transport-time-signature-field",
+            ElementKind::TextInput,
+            "transport_bar.slint",
+            "拍号输入",
+            false,
+        );
+        registry.add(
+            "arrangement-grid-note-button",
+            ElementKind::Button,
+            "arrangement.slint",
+            "选择编排层网格音符值",
+            false,
+        );
+        registry.add(
             "arrangement-snap-toggle",
             ElementKind::Button,
             "arrangement.slint",

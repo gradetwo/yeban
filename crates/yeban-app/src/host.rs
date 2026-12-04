@@ -61058,8 +61058,9 @@ mod clip_edit_ops_fade_drag_tests {
                 .expect("拖动后的淡值必须 > 0");
             let expected = (delta_px as i64 * ticks_per_pixel as i64) as u64;
             assert_eq!(ticks, expected, "位移 → ticks 换算不漂移");
-            let ops = clip_fade_ops_for_many(&project, &[ulid.clone()], side, Some(ticks))
-                .expect("用户路径 op 必须能构造");
+            let ops =
+                clip_fade_ops_for_many(&project, std::slice::from_ref(&ulid), side, Some(ticks))
+                    .expect("用户路径 op 必须能构造");
             assert!(!ops.is_empty(), "fade 拖动必须真的产生一条 op");
             for op in &ops {
                 op.apply(&mut project).expect("fade op 必须能施加");
