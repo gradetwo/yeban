@@ -35975,8 +35975,20 @@ fn apply_action(
         // 现在各自**幂等地落到自己的页**（`console-tab`：0=钢琴卷帘 / 1=混音台 /
         // 2=设备机架 / 3=设备堆叠，见 `app.slint` 的 `changed console-tab`）。
         // 重复按同一键不再"跳走"，符合 Logic / Live 的习惯。
+        //
+        // T-FIX-2005328（返工真机读数 T-WIN-VAL-20261203-18）：注册表把这一格叫
+        // `ToggleMixer`，而旧臂只写 `console_tab = 1` ⇒ 混音台已开着时再按 X
+        // **什么都不发生**（幂等落到自己的页），与 "Toggle" 语义不符。
+        // 现在按注册表字面语义切换：混音台正显示（下琴台可见且 tab 1）⇒ 收起下琴台；
+        // 否则打开下琴台并落到混音台页。两个属性各写自己那一层，⛔ 不新造真相源：
+        // `show-lower-dock` 的下琴台收起与 `app.slint` 的 zone-toggle("lower") 同一个落点。
         Action::ToggleMixer => {
-            ui.set_console_tab(1);
+            if ui.get_show_lower_dock() && ui.get_console_tab() == 1 {
+                ui.set_show_lower_dock(false);
+            } else {
+                ui.set_console_tab(1);
+                ui.set_show_lower_dock(true);
+            }
             true
         }
         Action::ToggleEditor => {
