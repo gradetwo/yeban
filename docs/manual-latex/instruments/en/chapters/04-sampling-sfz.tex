@@ -63,7 +63,7 @@ Every SFZ region answers at least four questions: which keys it covers (\texttt{
 
 Each cell is one "key range × velocity layer" group. A real SFZ need not fill the whole table: if only C3 at medium velocity is written, C4 has no sound; if only high velocity is written, a light touch does not trigger. When "some keys sound, others do not", check region coverage before suspecting the engine.
 
-The root key determines transposition. If a sample was recorded at C3 but \texttt{pitch\_keycenter} says 60 (C4), playing C3 sounds a whole octave low. Yeban's load report performs notation adaptation: when the file writes key names and the sample has no embedded root, evidence is insufficient and no automatic shift happens; the receipt warns that the octave may be off. The project model supports \texttt{note\_octave\_override}, but the current UI has no separate octave knob, so do not expect one click to fix every library.
+The root key determines transposition. If a sample was recorded at C3 but \texttt{pitch\_keycenter} says 60 (C4), playing C3 sounds a whole octave low. Yeban's load report performs notation adaptation: when the file writes key names and the sample has no embedded root, evidence is insufficient and no automatic shift happens; the receipt warns that the octave may be off. The project model supports \texttt{note\_octave\_override}, and every mixer channel strip carries a six-step Octave Override (Auto $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$, one step at a time with $-/+$): it shifts that track's sampler by one or two octaves, is saved with the project and is undoable, but never writes back the library's \texttt{pitch\_keycenter}. When the receipt warns that the octave may be off, use it to match what you hear first, then decide whether to edit the library.
 
 Velocity response comes from \texttt{amp\_veltrack} (default 100\%, range $-100$–$100$) plus an optional \texttt{amp\_velcurve\_N} point table; key-dependent loudness comes from \texttt{amp\_keytrack} (default 0 dB/key, range $-96$–$12$). Most libraries need neither changed; if an entire velocity layer is too loud or soft, inspect the library first, then consider changing the Yeban side.
 
@@ -132,7 +132,7 @@ Multi-mic sample & Choose room and depth in the mix; common in film and orchestr
 
 \section{Sample-library management}
 
-Yeban manages a single sample-library root outside the project directory. When no library is installed, the device-rack sample-library button reads "Download sample library (about 9.4 GiB)"; once installed, the same button becomes "Verify sample library". Downloads happen only when the user clicks, never silently in the background.
+Yeban manages a single sample-library root outside the project directory. When no library is installed, the device-rack sample-library button reads "Download sample library"; once installed, the same button becomes "Verify sample library". Downloads happen only when the user clicks, never silently in the background.
 
 A pack is verified by SHA-256 and size before installation; a failed check writes nothing and leaves no half-installed directory. Deleting a library lists the tracks still bound to it and warns that they will lose their source; deletion is explicit, not "cache cleanup". Paths inside the library are stored relative to the library root as \texttt{assets/samples/...}, so they survive a machine change as long as the root is in the same place. Absolute paths outside the library are not migrated and may break elsewhere.
 
@@ -143,7 +143,7 @@ A pack is verified by SHA-256 and size before installation; a failed check write
 \begin{enumerate}
   \item \textbf{No sound at all}: first confirm the track is actually bound to an SFZ (not merely that the top "Load SFZ" was clicked), then check region coverage, then whether samples are missing.
   \item \textbf{Only some keys sound}: check \texttt{lokey}/\texttt{hikey}. Layered libraries usually do not write a region for every semitone.
-  \item \textbf{Everything is an octave low/high}: check \texttt{pitch\_keycenter} and the library's notation. There is no octave knob in the current UI; use the receipt's hint first.
+  \item \textbf{Everything is an octave low/high}: check \texttt{pitch\_keycenter} and the library's notation. Also use that track's Octave Override (six steps: Auto／$-2$／$-1$／$0$／$+1$／$+2$) to match what you hear first; it is undoable and never writes back to the library, and the receipt's hint is only a hint.
   \item \textbf{Velocity feels wrong}: check \texttt{amp\_veltrack} and \texttt{amp\_velcurve\_N}; not every library maps 0–127 linearly.
   \item \textbf{Silent after changing computers}: check whether the library root moved and whether the project stores a relative path or an absolute path outside the library.
   \item \textbf{Library installed but the list is empty}: click "Verify sample library" and check that the root is writable and the pack is complete; do not read an empty list as "no instruments".

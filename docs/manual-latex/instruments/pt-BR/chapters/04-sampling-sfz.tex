@@ -87,8 +87,11 @@ A tecla raiz determina a transposição. Se um sample foi gravado em C3 mas \tex
 tocar C3 soa uma oitava abaixo. O relatório de carregamento do Yeban faz adaptação de notação: quando o arquivo
 escreve nomes de teclas e o sample não tem raiz embutida, a evidência é insuficiente e nenhum deslocamento
 automático acontece; o recibo avisa que a oitava pode estar errada. O modelo do projeto suporta
-\texttt{note\_octave\_override}, mas a interface atual não tem knob de oitava separado, então não espere que um
-clique corrija cada biblioteca.
+\texttt{note\_octave\_override}, e cada tira de canal do mixer tem um override de oitava de seis passos
+(Auto $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$, passo a passo com $-/+$): ele desloca o sampler dessa faixa em uma ou
+duas oitavas, é salvo com o projeto e pode ser desfeito, mas nunca reescreve o \texttt{pitch\_keycenter}
+da biblioteca. Quando o recibo avisar que a oitava pode estar errada, ajuste primeiro de
+ouvido e então decida se a biblioteca precisa ser editada.
 
 A resposta de velocidade vem de \texttt{amp\_veltrack} (padrão 100\%, intervalo $-100$–$100$) mais uma tabela
 de pontos opcional \texttt{amp\_velcurve\_N}; a sonoridade dependente da tecla vem de \texttt{amp\_keytrack}
@@ -155,7 +158,7 @@ longas sobreposições de liberação devem esperar roubo em vez de polifonia in
 \section{Gerenciamento da biblioteca de samples}
 
 O Yeban gerencia uma única raiz de biblioteca de samples fora do diretório do projeto. Quando nenhuma biblioteca
-está instalada, o botão de biblioteca de samples do rack de dispositivos diz "Download sample library (about 9.4 GiB)";
+está instalada, o botão de biblioteca de samples do rack de dispositivos diz "Download sample library";
 uma vez instalada, o mesmo botão passa a ser "Verify sample library". Downloads acontecem apenas quando o usuário
 clica, nunca silenciosamente em segundo plano.
 
@@ -172,7 +175,7 @@ estiver no mesmo lugar. Caminhos absolutos fora da biblioteca não são migrados
 \begin{enumerate}
   \item \textbf{Sem som algum}: primeiro confirme que a faixa está realmente vinculada a um SFZ (não apenas que o "Load SFZ" superior foi clicado), depois verifique a cobertura das regiões e então se há samples ausentes.
   \item \textbf{Apenas algumas teclas soam}: verifique \texttt{lokey}/\texttt{hikey}. Bibliotecas em camadas geralmente não escrevem uma região para cada semitom.
-  \item \textbf{Tudo uma oitava abaixo/acima}: verifique \texttt{pitch\_keycenter} e a notação da biblioteca. Não há knob de oitava na interface atual; use primeiro a dica do recibo.
+  \item \textbf{Tudo uma oitava abaixo/acima}: verifique \texttt{pitch\_keycenter} e a notação da biblioteca. Ajuste primeiro o override de oitava dessa faixa (seis passos: Auto／$-2$／$-1$／$0$／$+1$／$+2$) de ouvido; é desfazível e nunca reescreve a biblioteca, e a dica do recibo é só uma dica.
   \item \textbf{Velocidade estranha}: verifique \texttt{amp\_veltrack} e \texttt{amp\_velcurve\_N}; nem toda biblioteca mapeia 0–127 linearmente.
   \item \textbf{Silêncio após trocar de computador}: verifique se a raiz da biblioteca mudou e se o projeto armazena um caminho relativo ou absoluto fora da biblioteca.
   \item \textbf{Biblioteca instalada, mas a lista está vazia}: clique em "Verify sample library" e verifique se a raiz é gravável e se o pacote está completo; não leia uma lista vazia como "sem instrumentos".

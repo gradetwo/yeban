@@ -106,8 +106,13 @@ Ladebericht von Yeban führt eine Notationsanpassung durch: Wenn die Datei
 Tastennamen schreibt und das Sample keinen eingebetteten Root-Key hat, sind die
 Belege unzureichend und es findet keine automatische Verschiebung statt; die
 Quittung warnt, dass die Oktave falsch sein kann. Das Projektmodell unterstützt
-\texttt{note\_octave\_override}, aber die aktuelle Oberfläche hat keinen eigenen
-Oktavregler; erwarten Sie also nicht, dass ein Klick jede Bibliothek repariert.
+\texttt{note\_octave\_override}, und jeder Mixer-Kanalzug hat einen sechsstufigen
+Oktav-Override (Auto $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$, mit $-/+$ schrittweise):
+er verschiebt den Sampler der Spur um ein oder zwei Oktaven, wird mit dem Projekt
+gespeichert und ist rückgängig zu machen, schreibt aber nie den \texttt{pitch\_keycenter}
+der Bibliothek zurück. Wenn die Quittung warnt, dass die Oktave falsch sein kann,
+stimmen Sie zuerst damit nach Gehör ab und entscheiden dann, ob die Bibliothek
+geändert werden muss.
 
 Die Reaktion auf Anschlagstärke kommt von \texttt{amp\_veltrack} (Standard 100\,\%,
 Bereich $-100$–$100$) plus einer optionalen Punktetabelle
@@ -190,8 +195,7 @@ Polyphonie.
 
 Yeban verwaltet einen einzigen Root der Sample-Bibliothek außerhalb des
 Projektverzeichnisses. Wenn keine Bibliothek installiert ist, zeigt die
-Schaltfläche der Sample-Bibliothek im Geräte-Rack „Sample-Bibliothek herunterladen
-(ca. 9,4 GiB)“; nach der Installation wird dieselbe Schaltfläche zu
+Schaltfläche der Sample-Bibliothek im Geräte-Rack „Sample-Bibliothek herunterladen“; nach der Installation wird dieselbe Schaltfläche zu
 „Sample-Bibliothek prüfen“. Downloads starten nur auf Klick des Nutzers, nie
 still im Hintergrund.
 
@@ -212,7 +216,7 @@ werden nicht migriert und können anderswo brechen.
 \begin{enumerate}
   \item \textbf{Gar kein Klang}: Prüfen Sie zuerst, ob die Spur tatsächlich an ein SFZ gebunden ist (nicht nur, ob oben „SFZ laden“ geklickt wurde), dann die Regionsabdeckung, dann fehlende Samples.
   \item \textbf{Nur einige Tasten klingen}: Prüfen Sie \texttt{lokey}/\texttt{hikey}. Geschichtete Bibliotheken schreiben meist keine Region für jeden Halbton.
-  \item \textbf{Alles klingt eine Oktave zu tief/hoch}: Prüfen Sie \texttt{pitch\_keycenter} und die Notation der Bibliothek. In der aktuellen Oberfläche gibt es keinen Oktavregler; folgen Sie zuerst dem Hinweis in der Quittung.
+  \item \textbf{Alles klingt eine Oktave zu tief/hoch}: Prüfen Sie \texttt{pitch\_keycenter} und die Notation der Bibliothek. Stellen Sie zuerst den Oktav-Override der Spur (sechs Stufen: Auto／$-2$／$-1$／$0$／$+1$／$+2$) nach Gehör ein; er ist rückgängig zu machen und schreibt nie in die Bibliothek zurück, der Quittungshinweis bleibt nur ein Hinweis.
   \item \textbf{Anschlagstärke fühlt sich falsch an}: Prüfen Sie \texttt{amp\_veltrack} und \texttt{amp\_velcurve\_N}; nicht jede Bibliothek bildet 0–127 linear ab.
   \item \textbf{Nach Rechnerwechsel stumm}: Prüfen Sie, ob sich der Bibliotheks-Root verschoben hat und ob das Projekt einen relativen Pfad oder einen absoluten Pfad außerhalb der Bibliothek speichert.
   \item \textbf{Bibliothek installiert, Liste leer}: Klicken Sie „Sample-Bibliothek prüfen“ und prüfen Sie, ob der Root beschreibbar und das Paket vollständig ist; lesen Sie eine leere Liste nicht als „keine Instrumente“.
