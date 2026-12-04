@@ -1022,6 +1022,8 @@ export component MainWindow inherits Window {
     in-out property <string> note-drag-ulid: "";
     in-out property <[length]> note-positions: [];
     in-out property <[string]> note-ulids: [];
+    // T-FIX-2005216：人可读的音符无障碍标签（与上面六个数组同一索引集的第七个注入面）。
+    in-out property <[string]> note-labels: [];
     in-out property <[float]> note-velocities: [];
     in-out property <[length]> note-widths: [];
     in-out property <[length]> note-ys: [];
@@ -3037,6 +3039,7 @@ export component MainWindow inherits Window {
                 playhead-px: root.playhead-px;
                 // 真实钢琴卷帘：数据面 / 缩放 / 滚动 / 工具 / 选中全部来自同一份投影。
                 note-ulids: root.note-ulids;
+                note-labels: root.note-labels;
                 note-velocities: root.note-velocities;
                 note-positions: root.note-positions;
                 note-widths: root.note-widths;

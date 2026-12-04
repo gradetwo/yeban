@@ -59,7 +59,7 @@
 //! 比较成本落在绘制回调**之外**。
 //!
 //! **随 `scroll_x` 变化、必须每次都写的属性**：`note-ulids`、`note-velocities`、
-//! `note-positions`、`note-widths`、`note-ys`、`note-selected`、`note-has-micro-timing`
+//! `note-positions`、`note-widths`、`note-ys`、`note-selected`、`note-has-micro-timing`、`note-labels`
 //! （七个数组）与
 //! `roll-scroll-x`、`roll-min-tick`、`roll-max-tick`、`roll-min-pitch`、`roll-max-pitch`
 //! （五个标量）。补丁落地后本文件的 ③ 应收紧到 **7**（六个数组 + 一个标量）。
@@ -335,6 +335,7 @@ const RUNTIME_VELOCITY_BARS: usize = 227;
 /// `VecModel`。同一 `view`/`scroll` 连注两次的运行时实测从 **75** 降到 **7**，
 /// 换实例的正好是随滚动变化的七个音符数组（`note-ulids` / `-velocities` /
 /// `-positions` / `-widths` / `-ys` / `-selected` / `-has-micro-timing`）；
+/// （T-FIX-2005216：`note-labels` 加入后是八个，见 `SCROLL_ARRAYS`。）
 /// 判据同时钉住这份名单，防止"稳定数组重写 + 滚动数组漏写"仍凑满 7。
 /// ③a：**109 → 108** —— `MainWindow.notes` 是活树零消费者的死注入（连同
 /// `.slint` 属性/透传与 UI-only 回调一并删除），`apply_view` 体少一个写点。
@@ -356,7 +357,15 @@ const RUNTIME_VELOCITY_BARS: usize = 227;
 ///
 /// 本单开工时按测试同款算法实测尖端 `bdccf1ed` 已是 **115**（T-FIX-529 记账 112 之后
 /// 上游又落了 2 处写入点、常量还停在 113）⇒ 本单 +1 取 **116**，不是把旧常量直接 +1。
-const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 7;
+/// ## 7 → 8 的追加（T-FIX-2005216，2026-12-04）
+///
+/// `note-labels`（`VisibleNotes::labels` 的无障碍标签数组，第 7 个音符平行数组）：
+/// ③b：`array_instance_addrs` 多一项每帧重建的模型实例（7 → 8），`SCROLL_ARRAYS` 同步 +1。
+/// ③a：**不动**（仍是 124）—— 新写入点住在 `apply_scroll_view`（与其它六个
+/// 音符数组同住滚动快路径），而 ③a 只数 `apply_view` 函数体里的 `ui.set_*`。
+/// 标签在投影里按音符现算（音高 / 小节拍位 / 时值），同一 view 两次注入内容相同
+/// 也换实例 —— 与其它七个滚动数组同一条纪律（滚动快路径不走写前 diff）。
+const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 8;
 /// `host.rs` 的 `apply_view` 函数体里的属性写入点个数上限（③a 实测 **116**；
 /// T-FIX-675：新写入点住在 `apply_scroll_view`，③a 只数 `apply_view` 体 ⇒ 不动；
 /// T-FIX-529：尖端实测 112、预算 108 已滞后 4，本单只加 1 处 ⇒ 113；
@@ -658,6 +667,8 @@ const PER_FRAME_ARRAY_REWRITE_BUDGET: usize = 7;
 // （`ViewState::count_in_bars`，随重投影回填）；⛔ 不像 60Hz 心跳那样每帧跑。
 // ⭐ T-FIX-675：滚动快路径又多一处 `note-has-micro-timing`（音符六连），现 18 处；
 // 该写入点不住 `apply_view` 体，当时预算仍是 109。
+// ⭐ T-FIX-2005216：滚动快路径又多一处 `note-labels`（音符七连），现 19 处；
+// 该写入点同样不住 `apply_view` 体，③a 不动；③b 7 → 8（见 `PER_FRAME_ARRAY_REWRITE_BUDGET`）。
 // ⭐ T-FIX-1019：删掉零消费者 `MainWindow.notes` 的死注入 ⇒ 109 → 108。
 // ⭐ T-FIX-529：112 → 113。`ui.set_automation_lane_unapplied(...)` 是自动化泳道
 // 第十个平行数组的唯一注入点（与 `automation-lane-badges` 同索引集，`booleans`，
@@ -821,6 +832,9 @@ fn array_instance_addrs(ui: &yeban_app::ui::MainWindow) -> Vec<(&'static str, us
     // T-FIX-675：微时值标记数组（第 6 个音符平行数组），同样在 `apply_view` 每帧
     // 路径上新建模型实例 ⇒ 必须计入，否则预算漏数。
     push!("note-has-micro-timing", get_note_has_micro_timing);
+    // T-FIX-2005216：人可读标签数组（第 7 个音符平行数组），同样在 `apply_view` 每帧
+    // 路径上新建模型实例 ⇒ 必须计入，否则预算漏数。
+    push!("note-labels", get_note_labels);
     // ⭐ T-ISS-MWW4H9E9 补账：卷帘音符模型也在 `apply_view` 每帧路径上
     push!("track-colors", get_track_colors);
     push!("track-color-labels", get_track_color_labels);
@@ -1243,14 +1257,14 @@ fn per_frame_injection_does_not_grow() {
         rewrites.len()
     );
     assert!(
-        rewrites.len() >= 7,
-        "随滚动变化的七个音符数组必须每帧都注入；现在只有 {} 个数组换了实例 —— \
+        rewrites.len() >= 8,
+        "随滚动变化的八个音符数组必须每帧都注入；现在只有 {} 个数组换了实例 —— \
          少了就说明卷帘不会跟着滚动重画",
         rewrites.len()
     );
     // T-FIX-1019：预算收到 7 之后，还要钉住“换实例的正好是这七个滚动数组”。
     // 否则一个稳定数组被重写、同时一个滚动数组漏写，计数仍是 7 也能蒙混过关。
-    const SCROLL_ARRAYS: [&str; 7] = [
+    const SCROLL_ARRAYS: [&str; 8] = [
         "note-ulids",
         "note-velocities",
         "note-positions",
@@ -1258,6 +1272,7 @@ fn per_frame_injection_does_not_grow() {
         "note-ys",
         "note-selected",
         "note-has-micro-timing",
+        "note-labels",
     ];
     for name in &rewrites {
         assert!(

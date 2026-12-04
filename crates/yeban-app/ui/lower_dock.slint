@@ -266,6 +266,8 @@ export component UnifiedLowerDock inherits Rectangle {
     // ⭐ 真实钢琴卷帘的数据面：全部由 host::apply_view 注入（同一份投影），
     // 界面⛔ 不再持有演示音符数组、⛔ 不再用 16×64 的假网格。
     in-out property <[string]> note-ulids;
+    // T-FIX-2005216：人可读的音符无障碍标签（与上面六个数组同一索引集的第七个注入面）。
+    in-out property <[string]> note-labels;
     in-out property <[float]> note-velocities;
     in-out property <[length]> note-positions;
     in-out property <[length]> note-widths;
@@ -3589,6 +3591,7 @@ export component UnifiedLowerDock inherits Rectangle {
                 grid-height-changed(h) => { root.piano-roll-grid-height-changed(h); }
                 grid-width-changed(w) => { root.piano-roll-grid-width-changed(w); }
                 note-ulids: root.note-ulids;
+                note-labels: root.note-labels;
                 velocities: root.note-velocities;
                 note-positions: root.note-positions;
                 note-widths: root.note-widths;

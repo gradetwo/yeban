@@ -51,7 +51,9 @@ use yeban_engine::transport::TransportReading;
 use yeban_model::{EntityId, LaunchQuantization, YebanProjectV1};
 
 use crate::audio_inject::AudioClipReport;
-use crate::bridge::{CurrentScene, DEFAULT_TRACK_COLOR, RgbColor, TrackHeightLayout, ViewState};
+use crate::bridge::{
+    CurrentScene, DEFAULT_TRACK_COLOR, RgbColor, TrackHeightLayout, ViewState, midi_pitch_name,
+};
 use crate::cli::Language;
 use crate::engine_host::{
     AuditionOutcome, DeviceOpening, EditMark, EngineHost, EngineHostError, HeartbeatReadings,
@@ -249,7 +251,7 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     ui.set_roll_grid_bar_ticks(tick_to_i32_saturating(view.bar_length_ticks));
     ui.set_roll_grid_beat_ticks(tick_to_i32_saturating(beat_ticks));
     // `[ROAD-M3-002 / BASELINE-003]` **视口裁剪**：只注入可见窗口内的音符。
-    // 六个平行数组（ulids / velocities / positions / widths / ys / has_micro_timing）必须共用**同一**索引集，
+    // 七个平行数组（ulids / velocities / positions / widths / ys / has_micro_timing / labels）必须共用**同一**索引集，
     // 否则语义 ID 与力度会和几何错位 —— 所以用 `visible_notes` 一次取走，而不是各数组各裁一遍。
     // `VisibleNotes::rows`（音高车道索引）**有意不注入**：纵向几何已由投影算进 `ys`
     // （`pitch_lane` 一次乘法），宿主与 `.slint` 两侧都没有车道索引的消费者
@@ -297,7 +299,7 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     } else {
         visible
     };
-    // 选中标志与其它数组**同一索引集**（第七个：六个平行数组之后的那一个）：每次注入都从界面上的 `selected-ulids` 重算,
+    // 选中标志与其它数组**同一索引集**（第八个：七个平行数组之后的那一个）：每次注入都从界面上的 `selected-ulids` 重算,
     // 因此滚动/撤销重注入后不会错位（账本第 504 轮）。
     // `ModelRc` 的迭代要 `Model` trait 在作用域内；构造要 `VecModel`（`Vec` 不直接 `Into<ModelRc>`）。
     let selected_ulids: Vec<String> = {
@@ -334,6 +336,8 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
     ui.set_note_ys(lengths(&visible.ys));
     // T-FIX-675：微时值标记（第 6 个平行数组；`rows` 仍有意不注入，见上）。
     ui.set_note_has_micro_timing(booleans(&visible.has_micro_timing));
+    // T-FIX-2005216：人可读的无障碍标签（第七个平行数组，与其它数组同一索引集）。
+    ui.set_note_labels(strings(&visible.labels));
     // ── 注入块到此结束（T-FIX-494）：滚动快路径只写上面这些依赖偏移的属性。
 }
 
@@ -48372,14 +48376,6 @@ fn tool_name_for_digit(digit: u8) -> &'static str {
         5 => "erase",
         _ => "pointer",
     }
-}
-
-fn midi_pitch_name(pitch: u8) -> String {
-    const NAMES: [&str; 12] = [
-        "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
-    ];
-    let octave = i32::from(pitch / 12) - 1;
-    format!("{}{}", NAMES[usize::from(pitch % 12)], octave)
 }
 
 fn parse_pitch_name(name: &str) -> Option<u8> {

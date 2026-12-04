@@ -24,6 +24,9 @@ export component PianoRoll inherits Rectangle {
     // **片段池里的全部 MIDI 音符**，而不是"当前编辑片段"的音符 —— 后者的作用域属于
     // 会话运行态（`MODEL-ISO-001`），还没有对应的状态容器。
     in property <[string]> note-ulids: [];
+    // T-FIX-2005216：人可读的无障碍标签（与上面六个数组同一索引集的第七个注入面）——
+    // 形如 `音符 C4 第1小节第2拍 时值1/4`，宿主在投影里算好；界面只做绑定，不拼串。
+    in property <[string]> note-labels: [];
     // 音符位置 —— **全部**由 `src/bridge.rs` 从 `MidiNote::start_tick` / `pitch` 整数推导，
     // 这里只做"取数组下标"，不做任何位置算术（`[UI-NOTE-002]` 的投影侧落地）：
     //   `note-positions[i]` = `tick_to_px(start_tick)`（整数除法，逻辑像素）
@@ -907,7 +910,7 @@ export component PianoRoll inherits Rectangle {
             border-color: root.note-selected[note_index] ? Tokens.selection : transparent;
             accessible-role: list-item;
             accessible-id: "note-" + note_ulid + "-rect";
-            accessible-label: @tr("音符 {}", note_ulid);
+            accessible-label: root.note-labels[note_index];
             accessible-item-index: note_index;
             accessible-item-count: root.note-ulids.length;
             accessible-item-selectable: true;

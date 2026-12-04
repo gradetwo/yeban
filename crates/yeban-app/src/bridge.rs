@@ -1273,6 +1273,12 @@ pub struct VisibleNotes {
     /// 由 [`VisibleNotes::has_micro_timing`] 这一支注入 `.slint` 的
     /// `note-has-micro-timing`（与 `rows` 不同：`rows` 有意不注入，见下）。
     pub has_micro_timing: Vec<bool>,
+    /// 人可读的无障碍标签（与 [`Self::ulids`] 同索引集；T-FIX-2005216）。
+    ///
+    /// 形如 `音符 C4 第1小节第2拍 时值1/4`（音高 / 小节拍位 / 时值），⛔ 不含 ULID；
+    /// 由 [`VisibleNotes::labels`] 这一支注入 `.slint` 的 `note-labels`，与 `ulids` 同源、
+    /// 同索引集 —— 移动 / 改音高 / 改时值后下一次重投影即重新算出，界面只做绑定。
+    pub labels: Vec<String>,
 }
 
 impl VisibleNotes {
@@ -1295,6 +1301,7 @@ impl VisibleNotes {
         self.ulids = keep.iter().map(|&i| self.ulids[i].clone()).collect();
         self.velocities = keep.iter().map(|&i| self.velocities[i]).collect();
         self.has_micro_timing = keep.iter().map(|&i| self.has_micro_timing[i]).collect();
+        self.labels = keep.iter().map(|&i| self.labels[i].clone()).collect();
     }
 
     /// 只保留**完整落在** `[0, grid_height]` 网格画布内的音符块。
@@ -1324,6 +1331,7 @@ impl VisibleNotes {
         self.ulids = keep.iter().map(|&i| self.ulids[i].clone()).collect();
         self.velocities = keep.iter().map(|&i| self.velocities[i]).collect();
         self.has_micro_timing = keep.iter().map(|&i| self.has_micro_timing[i]).collect();
+        self.labels = keep.iter().map(|&i| self.labels[i].clone()).collect();
     }
 
     /// 可见音符数（各数组长度相同，故用一个函数报告）。
@@ -5079,6 +5087,78 @@ fn ipn_note_name(note: i32) -> String {
     format!("{}{}", NAMES[class], note.div_euclid(12) - 1)
 }
 
+/// 用户可见音名（C4 = 60；黑键用降号：Eb / Ab / Bb，与钢琴卷帘的音域读数同一口径）。
+///
+/// 原 `host::midi_pitch_name`，T-FIX-2005216 随音符无障碍标签的格式化需要搬到投影层
+/// （`VisibleNotes::labels` 在这里算）；host 侧改走这一处，⛔ 不留第二份音名表。
+#[must_use]
+pub fn midi_pitch_name(pitch: u8) -> String {
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
+    ];
+    let octave = i32::from(pitch / 12) - 1;
+    format!("{}{}", NAMES[usize::from(pitch % 12)], octave)
+}
+
+/// 时值（tick）→ 音符值文本（全音符 = 4 × [`PPQ`]）。
+///
+/// 可约成小分母的用分数（960 → `1/4`、1440 → `3/8`、640 → `1/6` 三连音）；
+/// 分母超过 64 或时值为 0 时如实写 tick 数（`100 tick`），⛔ 不编一个近似音符值。
+#[must_use]
+pub fn duration_note_value(duration_ticks: u64) -> String {
+    if duration_ticks == 0 {
+        return "0 tick".to_owned();
+    }
+    let whole = 4 * PPQ;
+    let divisor = gcd(duration_ticks, whole);
+    let numerator = duration_ticks / divisor;
+    let denominator = whole / divisor;
+    if denominator <= 64 {
+        format!("{numerator}/{denominator}")
+    } else {
+        format!("{duration_ticks} tick")
+    }
+}
+
+fn gcd(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        let rest = a % b;
+        a = b;
+        b = rest;
+    }
+    a.max(1)
+}
+
+/// 音符无障碍标签：`音符 {音高} 第{小节}小节第{拍}拍 时值{音符值}`。
+///
+/// T-FIX-2005216：修前标签是 `音符 {ulid}`（一串内部 ID，读屏器无法辨认）；
+/// 修后只含音乐事实（音高 / 小节拍位 / 时值），⛔ 不含 ULID。拍号非法（`grid` 为
+/// `None`）时如实退回 `tick {start_tick}`（与 [`timecode_for_ticks`] 同一条纪律，
+/// 不按写死的 4/4 编假读数）；拍内偏移非零时追加 `+{offset}tick`，不吞精度。
+#[must_use]
+pub fn note_accessible_label(
+    pitch: u8,
+    start_tick: u64,
+    duration_ticks: u64,
+    grid: Option<TimecodeGrid>,
+) -> String {
+    let pitch_name = midi_pitch_name(pitch);
+    let duration = duration_note_value(duration_ticks);
+    let Some(grid) = grid else {
+        return format!("音符 {pitch_name} tick {start_tick} 时值{duration}");
+    };
+    let bar = start_tick / grid.ticks_per_bar() + 1;
+    let in_bar = start_tick % grid.ticks_per_bar();
+    let beat = in_bar / grid.ticks_per_beat() + 1;
+    let in_beat = in_bar % grid.ticks_per_beat();
+    let offset = if in_beat == 0 {
+        String::new()
+    } else {
+        format!("+{in_beat}tick")
+    };
+    format!("音符 {pitch_name} 第{bar}小节第{beat}拍{offset} 时值{duration}")
+}
+
 /// ⭐ 任务单 `#211`：**唯一**的字节级探测实现 —— [`sfz_samples_present`] 与后台线程、
 /// CLI `--probe-instruments` 全都调它。
 ///
@@ -7618,8 +7698,8 @@ impl ViewState {
     /// 作用域非空 ⇒ 只保留 `clip_id` 与该身份**逐字相等**的音符（`[UI-NOTE-001]` 的
     /// "当前编辑片段"）；空 ⇒ 全部。`pitch_range` 非空 ⇒ 再按闭区间 `min..=max` 裁纵向
     /// 音高窗口（T-FIX-216：全选不得命中卷帘 16 条泳道之外的音符）；空 ⇒ 不裁。
-    /// 两道过滤都发生在裁剪**之后**、装数组**之前**，因此六个平行数组仍然共用同一索引集
-    /// （`ulids` / `velocities` / `positions` / `widths` / `ys` / `rows`）。
+    /// 两道过滤都发生在裁剪**之后**、装数组**之前**，因此七个平行数组仍然共用同一索引集
+    /// （`ulids` / `velocities` / `positions` / `widths` / `ys` / `has_micro_timing` / `labels`）。
     #[must_use]
     pub fn visible_notes_scoped(
         &self,
@@ -7648,7 +7728,9 @@ impl ViewState {
             ulids: Vec::with_capacity(indices.len()),
             velocities: Vec::with_capacity(indices.len()),
             has_micro_timing: Vec::with_capacity(indices.len()),
+            labels: Vec::with_capacity(indices.len()),
         };
+        let grid = self.timecode_grid();
         for index in indices {
             let note = &self.notes[index];
             // 相对视口（`scroll_x` 已 clamp 到 >= 0，与裁剪用同一个 left）。
@@ -7660,6 +7742,12 @@ impl ViewState {
             out.ulids.push(note.id.clone());
             out.velocities.push(note.velocity_normalized);
             out.has_micro_timing.push(note.has_micro_timing);
+            out.labels.push(note_accessible_label(
+                note.pitch,
+                note.start_tick,
+                note.duration_ticks,
+                grid,
+            ));
         }
         out
     }
@@ -11886,7 +11974,7 @@ mod tests {
 
     #[test]
     fn visible_notes_keeps_the_parallel_arrays_aligned() {
-        // 判据: 六个平行数组**同长**, 且第 k 个可见音符的每个字段都等于源 `notes[idx[k]]` 的同名字段。
+        // 判据: 七个平行数组**同长**, 且第 k 个可见音符的每个字段都等于源 `notes[idx[k]]` 的同名字段。
         // 若有人改成"每个数组各自裁剪", 下标错位会让这条红。
         let view = ViewState::from_project_with_zoom(&filled_project(), 120).expect("投影");
         // 窗口取**首个音符的位置**起 400px：保证非空, 否则判据无从检验（实测 (200,400) 在该夹具下是空的）。
@@ -11907,12 +11995,41 @@ mod tests {
             assert_eq!(vis.ulids[k], view.notes[*i].id);
             assert_eq!(vis.velocities[k], view.notes[*i].velocity_normalized);
         }
-        // 六个平行数组**同长**（第 181 轮更正：不是四个）。
+        // 七个平行数组**同长**（T-FIX-2005216：加 `labels`；第 181 轮更正：不是四个）。
         assert_eq!(vis.positions.len(), vis.ulids.len());
         assert_eq!(vis.positions.len(), vis.velocities.len());
+        assert_eq!(vis.positions.len(), vis.labels.len());
     }
 
-    /// 判据 14：**片段池作用域**只保留 `clip_id` 逐字相等的音符，六个平行数组仍同索引集。
+    /// T-FIX-2005216：无障碍标签只含音乐事实（音高 / 小节拍位 / 时值），不含 ULID。
+    #[test]
+    fn note_accessible_label_names_pitch_bar_beat_and_duration_without_ulid() {
+        let grid = TimecodeGrid::from_time_signature(4, 4).expect("4/4 合法");
+        assert_eq!(
+            note_accessible_label(60, 960, 960, Some(grid)),
+            "音符 C4 第1小节第2拍 时值1/4"
+        );
+        assert_eq!(
+            note_accessible_label(64, 0, 480, Some(grid)),
+            "音符 E4 第1小节第1拍 时值1/8"
+        );
+        // 拍内偏移非零时不吞精度；黑键用降号（与音域读数同一口径）。
+        assert_eq!(
+            note_accessible_label(63, 4320, 240, Some(grid)),
+            "音符 Eb4 第2小节第1拍+480tick 时值1/16"
+        );
+        // 拍号非法 ⇒ 如实退回 tick 文本，不编 4/4 假读数。
+        assert_eq!(
+            note_accessible_label(60, 8000, 960, None),
+            "音符 C4 tick 8000 时值1/4"
+        );
+        // 时值约不成小分母时写 tick 数。
+        assert_eq!(duration_note_value(100), "100 tick");
+        assert_eq!(duration_note_value(1440), "3/8");
+        assert_eq!(duration_note_value(0), "0 tick");
+    }
+
+    /// 判据 14：**片段池作用域**只保留 `clip_id` 逐字相等的音符，七个平行数组仍同索引集。
     ///
     /// 期望值不是"实现算一遍再比实现"：每个作用域结果必须等于**窗口索引集 ∩ 片段筛选**
     /// 的暴力结果；两个片段的结果并起来必须等于无作用域结果（既不多也不少）。
@@ -11978,7 +12095,7 @@ mod tests {
                     got.ulids, want,
                     "作用域必须等于 窗口 ∩ 片段（scroll={scroll} width={width} scope={scope}）"
                 );
-                // 六个平行数组仍然同长（作用域只过滤索引，不各自裁剪）。
+                // 七个平行数组仍然同长（作用域只过滤索引，不各自裁剪）。
                 assert_eq!(got.positions.len(), got.ulids.len());
                 assert_eq!(got.widths.len(), got.ulids.len());
                 assert_eq!(got.ys.len(), got.ulids.len());
