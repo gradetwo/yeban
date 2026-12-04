@@ -571,3 +571,173 @@ fn a_real_undo_then_redo_restores_exact_bytes_and_reprojects_the_ui() {
     );
     shown_velocity(new_vel);
 }
+
+// ============================================================================
+// T-FIX-2005385 / T-WIN-VAL-20261204-92：连续撤销到空态时，弹窗按钮的步数
+// 读数必须与端口逐次同步；不能出现"按钮仍写着 N 步可撤、按下却撤不动"。
+//
+// 判据只看**真实窗口属性**与**真实端口**：`undo-step` 是弹窗按钮的同一个回调
+// （`wire_undo` 把它接到 `UndoPort::perform(UiAction::Undo)`），`undo-depth` /
+// `undo-undone` / `undo-can-undo` 是弹窗标题与按钮的同一组输入。
+#[test]
+fn continuous_undo_clicks_keep_button_depth_and_port_in_lockstep_until_empty() {
+    use std::rc::Rc;
+
+    use live::{LiveWiringOptions, build_live_ui_with};
+    use slint::ComponentHandle;
+    use yeban_app::undo::undo_session::wiring_fixture;
+    use yeban_app::undo::{UndoPort, UndoSession};
+    use yeban_model::Op;
+    use yeban_ui_test_port::port::Permission;
+
+    const NOW: u64 = 1_760_000_000_000;
+    const STEPS: usize = 8;
+
+    let project = yeban_model::samples::filled_project();
+    let port = Rc::new(UndoPort::new(
+        UndoSession::open("<t2005385-button-depth>", "yeban-app", project.clone(), NOW)
+            .expect("会话"),
+    ));
+    let pristine = port.fingerprint().expect("pristine 指纹");
+    let fixture = wiring_fixture(&project).expect("夹具");
+    let target = project.clip_pool[&fixture.clip_id]
+        .content
+        .notes()
+        .expect("片段音符")
+        .values()
+        .max_by_key(|note| note.pitch)
+        .cloned()
+        .expect("有音符");
+
+    // 8 次真实提交：每次都让目标音符的力度换一档（old/new 逐次串联）。
+    let mut velocities = vec![target.velocity];
+    for step in 1..=STEPS {
+        let old_vel = *velocities.last().expect("上一档");
+        let new_vel = if old_vel <= 119 {
+            old_vel + 3
+        } else {
+            old_vel - 3
+        };
+        assert_ne!(new_vel, old_vel, "每档必须真的变化");
+        port.commit_ops(
+            NOW + u64::try_from(step).expect("小整数"),
+            "t2005385 力度档",
+            vec![Op::ModifyNoteVelocity {
+                track_id: fixture.track_id,
+                clip_id: fixture.clip_id,
+                note_id: target.id,
+                old_vel,
+                new_vel,
+            }],
+        )
+        .expect("提交");
+        velocities.push(new_vel);
+    }
+    assert_eq!(port.display().undoable, STEPS, "起点必须正好 8 步可撤");
+
+    let edited = port.project();
+    let opts = LiveWiringOptions {
+        permission: Permission::Interactive,
+        console_tab: 0,
+        save_path: None,
+        engine_quanta: 4,
+        undo: Some(Rc::clone(&port)),
+        proposal_source: yeban_app::proposals::ProposalSource::none(),
+    };
+    let live = build_live_ui_with(&edited, &opts).expect("活窗口");
+    let ui = ComponentHandle::clone_strong(live.ui());
+    // 生产装配在这里调用 `host::apply_undo` 播种弹窗读数；活窗口夹具不会替宿主做这一步。
+    yeban_app::host::apply_undo(&ui, &port);
+    let depth =
+        |ui: &yeban_app::ui::MainWindow| i32::try_from(port.display().undoable).expect("i32");
+    assert_eq!(ui.get_undo_depth(), depth(&ui), "起点按钮步数必须等于端口");
+    assert_eq!(ui.get_undo_undone(), 0, "起点已撤步数必须为 0");
+    assert!(ui.get_undo_can_undo(), "起点按钮必须可用");
+
+    let note_velocity = |port: &UndoPort| {
+        port.project().clip_pool[&fixture.clip_id]
+            .content
+            .notes()
+            .expect("片段音符")[&target.id]
+            .velocity
+    };
+
+    for step in 0..STEPS {
+        let remaining = STEPS - step;
+        assert_eq!(
+            port.display().undoable,
+            remaining,
+            "第 {step} 次点击前端口必须仍剩 {remaining} 步"
+        );
+        assert_eq!(
+            ui.get_undo_depth(),
+            i32::try_from(remaining).expect("i32"),
+            "第 {step} 次点击前按钮必须显示同一剩余步数"
+        );
+        assert_eq!(
+            ui.get_undo_undone(),
+            i32::try_from(step).expect("i32"),
+            "第 {step} 次点击前已撤计数必须同步"
+        );
+        assert!(ui.get_undo_can_undo(), "还有步数时按钮必须可用");
+        let before_velocity = note_velocity(&port);
+
+        ui.invoke_undo_step();
+
+        let after = port.display();
+        assert_eq!(after.undoable, remaining - 1, "点击必须真的撤一步");
+        assert_eq!(after.undone, step + 1, "游标必须真的前移一步");
+        assert_eq!(
+            ui.get_undo_depth(),
+            i32::try_from(remaining - 1).expect("i32"),
+            "点击后按钮步数必须与端口同步"
+        );
+        assert_eq!(
+            ui.get_undo_undone(),
+            i32::try_from(step + 1).expect("i32"),
+            "点击后已撤计数必须同步"
+        );
+        assert_eq!(
+            ui.get_undo_can_undo(),
+            remaining - 1 > 0,
+            "按钮可用状态必须由同一个剩余步数派生"
+        );
+        let expected_velocity = velocities[STEPS - 1 - step];
+        assert_ne!(
+            note_velocity(&port),
+            before_velocity,
+            "撤销必须真的改工程内容"
+        );
+        assert_eq!(
+            note_velocity(&port),
+            expected_velocity,
+            "第 {step} 次撤销必须回到上一档力度"
+        );
+    }
+
+    assert_eq!(port.display().undoable, 0, "最终端口必须到空态");
+    assert_eq!(port.display().undone, STEPS);
+    assert!(!port.display().can_undo);
+    assert_eq!(ui.get_undo_depth(), 0, "最终按钮步数必须为 0");
+    assert_eq!(
+        ui.get_undo_undone(),
+        i32::try_from(STEPS).expect("i32"),
+        "最终已撤计数必须等于总步数"
+    );
+    assert!(!ui.get_undo_can_undo(), "空态按钮必须不可用");
+    assert_eq!(
+        port.fingerprint().as_deref(),
+        Some(pristine.as_str()),
+        "撤到空态后工程必须逐字节回到提交前"
+    );
+
+    // 空态再点一次不能"偷偷成功"或让按钮步数回涨。
+    ui.invoke_undo_step();
+    assert_eq!(ui.get_undo_depth(), 0, "空态点击不得让步数回涨");
+    assert!(!ui.get_undo_can_undo(), "空态点击后按钮仍必须不可用");
+    assert_eq!(
+        port.fingerprint().as_deref(),
+        Some(pristine.as_str()),
+        "空态点击不得改动工程"
+    );
+}

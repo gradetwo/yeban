@@ -319,7 +319,7 @@ impl UndoState {
             }
             cursor = commit.first_parent();
         }
-        self.cursor.skip = skip;
+        self.cursor.reset_to(skip);
         Ok(skip)
     }
 
@@ -1038,6 +1038,10 @@ pub fn redo(
             }
             state.cursor.skip -= 1;
         }
+        // 重做把 `skip` 减小；位置缓存里的 `skip` 仍是重做前的值，虽然当前
+        // 失效判据能挡住它，但"恰好相等"的旧位置在逻辑上仍不可用。显式丢弃，
+        // 下一次撤销从新头按 `skip` 重新定位，不依赖隐式条件。
+        state.cursor.forget_position();
         Ok(())
     })();
     if let Err(error) = attempt {

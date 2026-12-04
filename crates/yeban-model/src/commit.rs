@@ -290,6 +290,25 @@ impl UndoCursor {
     pub const fn undone(&self) -> usize {
         self.skip
     }
+
+    /// 把游标**重置到**指定的已撤销步数，并丢弃位置缓存。
+    ///
+    /// 位置缓存只描述"在哪个头提交的哪条 op 上继续"；任何**不是由
+    /// `CommitGraph::undo_with`** 改写 `skip` 的路径（从 (文档, 图谱) 重新对齐、
+    /// 重做回退步数）都必须走这里：只改 `skip`、留下一个恰好 `skip` 相等的旧位置，
+    /// 缓存会被误判为有效，下一次撤销就会从已经撤过的位置继续。
+    pub fn reset_to(&mut self, skip: usize) {
+        self.skip = skip;
+        self.position = None;
+    }
+
+    /// 丢弃位置缓存，保留已撤销步数。
+    ///
+    /// 重做会减小 `skip`；本方法让下一次撤销显式地从头按 `skip` 重新定位，
+    /// 不依赖"`skip` 不相等 ⇒ 缓存自动失效"这条隐式条件。
+    pub fn forget_position(&mut self) {
+        self.position = None;
+    }
 }
 
 /// [`CommitGraph`] 的**结构自洽**错误 [ARCH-OPS-002, ARCH-SEC-003]。
@@ -1743,6 +1762,50 @@ mod tests {
             0
         );
         assert_eq!(doc, initial);
+    }
+
+    #[test]
+    fn resetting_and_forgetting_the_cursor_drops_a_stale_position_cache() {
+        let mut graph = CommitGraph::new();
+        let mut doc = YebanProjectV1::default();
+        graph
+            .genesis(
+                CommitDraft::new(fixture_id(1), "main", "agent", "c1")
+                    .with_ops(vec![add_section_op(11), add_section_op(12)]),
+            )
+            .expect("genesis");
+        graph
+            .append(
+                CommitDraft::new(fixture_id(2), "main", "agent", "c2")
+                    .with_ops(vec![add_section_op(13), add_section_op(14)]),
+            )
+            .expect("append");
+        let head = graph.branch_head("main").expect("main").head;
+        forward(&mut doc, &graph, &head, 4);
+
+        let mut cursor = UndoCursor::new();
+        graph
+            .undo_with(&mut doc, &head, &mut cursor, 1)
+            .expect("undo");
+        assert!(cursor.position.is_some(), "成功撤销一步后必须建立位置缓存");
+
+        // 从 (文档, 图谱) 重新对齐会改写 `skip`；即使数值恰好相同，也必须把旧位置丢掉。
+        cursor.reset_to(cursor.undone());
+        assert!(
+            cursor.position.is_none(),
+            "reset_to 必须丢弃位置缓存，不能留下一个 skip 相等的旧位置"
+        );
+
+        graph
+            .undo_with(&mut doc, &head, &mut cursor, 1)
+            .expect("undo");
+        assert!(cursor.position.is_some(), "再次撤销后缓存必须重建");
+        cursor.forget_position();
+        assert!(
+            cursor.position.is_none(),
+            "forget_position 必须丢弃位置缓存"
+        );
+        assert_eq!(cursor.undone(), 2, "丢弃缓存不得改变已撤销步数");
     }
 
     #[test]
