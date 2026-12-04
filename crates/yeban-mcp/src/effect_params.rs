@@ -108,7 +108,7 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             min: -60.0,
             max: 24.0,
             default: 0.0,
-            doc: "输出增益（推子，链上最后一级）",
+            doc: "输出增益（通道条末级，非推子，链上最后一级）",
         },
         EffectParam {
             name: "eq_enabled",
