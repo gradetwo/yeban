@@ -3500,6 +3500,21 @@ pub fn catalog() -> Value {
                             compact_catalog_descriptions(schema);
                         }
                     }
+                    // `yeban_edit_notes` 的 `ops` 是钉住的机器可读契约，不参与截断：
+                    // effect_contract 要求发布出去的 `ops.items` 与
+                    // `op_schema::ops_items()` 逐字相同（`op_schema_is_the_same_object_the_catalog_publishes`），
+                    // 且参数分支描述必须保留“值域”（`the_published_effect_contract_carries_name_range_unit_and_default`）。
+                    // 截断会改写描述、丢值域，所以这里把 `ops.items` 恢复为未经截断的直接构造结果；
+                    // 其余工具与本工具的其余 schema 仍按预算截断。
+                    if tool.get("name").and_then(Value::as_str) == Some("yeban_edit_notes")
+                        && let Some(items) = tool
+                            .get_mut("inputSchema")
+                            .and_then(|schema| schema.get_mut("properties"))
+                            .and_then(|props| props.get_mut("ops"))
+                            .and_then(|ops| ops.get_mut("items"))
+                    {
+                        *items = crate::op_schema::ops_items();
+                    }
                 }
             }
             Value::Object(map)
