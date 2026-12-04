@@ -11,8 +11,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use slint::ComponentHandle;
-use yeban_app::bridge::ViewState;
+use slint::{ComponentHandle, Model};
+use yeban_app::bridge::{BuiltinEffect, ViewState, builtin_effect_device};
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
 use yeban_app::ui::MainWindow;
@@ -37,7 +37,10 @@ impl Fixture {
     /// `console_tab` 决定下坞默认页签（0=钢琴卷帘 / 1=混音台 / 2=设备）。
     /// 设备卡只在下坞的「设备」页在场 ⇒ 设备旋钮判据必须用 2 建窗。
     fn with_console_tab(console_tab: i32) -> Self {
-        let project = filled_project();
+        Self::with_project(filled_project(), console_tab)
+    }
+
+    fn with_project(project: yeban_model::YebanProjectV1, console_tab: i32) -> Self {
         let undo = Rc::new(UndoPort::new(
             UndoSession::open("<drum-knob>", "yeban-app", project.clone(), NOW_MS)
                 .expect("撤销会话必须能打开"),
@@ -221,4 +224,122 @@ fn writable_device_param_has_a_live_knob_and_read_only_rows_stay_text() {
             "{second_id} 必须是可调旋钮"
         );
     }
+}
+
+/// T-FIX-2005337：鼓 loop v2 的 8 个角色选择与复杂度/强度大旋钮必须
+/// 同时存在于同一帧，不能为了塞旋钮把角色格挤掉或反过来。
+#[test]
+fn drum_knobs_coexist_with_all_eight_loop_roles() {
+    let fixture = Fixture::new();
+    let ui = fixture.port.ui().clone_strong();
+    let role_count = yeban_theory::DrumLoopRole::ALL.len();
+    assert_eq!(
+        ui.get_drum_gen_loop_names().row_count(),
+        role_count,
+        "鼓 loop v2 必须投影全部 {role_count} 个角色"
+    );
+
+    let mut port = fixture.port;
+    port.refresh_tree(None).expect("抓活窗口几何");
+    for index in 0..role_count {
+        let id = format!("drum-gen-loop-{index}");
+        let node = port
+            .tree()
+            .find_by_id(&id)
+            .unwrap_or_else(|| panic!("活窗口里必须有 loop 角色 {id}"));
+        assert_eq!(node.role.to_string(), "button", "{id} 必须是可选角色");
+        assert!(
+            node.bounds.is_some_and(|bounds| bounds.width > 0),
+            "{id} 必须有可点几何"
+        );
+    }
+
+    for id in ["drum-gen-complexity-knob", "drum-gen-intensity-knob"] {
+        let node = port
+            .tree()
+            .find_by_id(id)
+            .unwrap_or_else(|| panic!("活窗口里必须有 {id}"));
+        assert_eq!(node.role.to_string(), "slider", "{id} 必须是旋钮");
+        let bounds = node.bounds.expect("旋钮必须有几何");
+        assert!(
+            bounds.width >= 56 && bounds.height >= 56,
+            "{id} 不得小于 56×56，实为 {}×{}",
+            bounds.width,
+            bounds.height
+        );
+    }
+}
+
+/// T-FIX-2005337：设备参数旋钮不能把机架上下移、延迟读数挤出同一张卡。
+/// 同一行必须同时有 `device-{slot}-param-knob`、上移/下移按钮，且
+/// `device-params[slot]` 与 `device-latencies[slot]` 都来自真实投影。
+#[test]
+fn device_param_knob_coexists_with_move_controls_and_latency_readout() {
+    let mut project = filled_project();
+    let track_id = project
+        .tracks
+        .values()
+        .find(|track| track.id != project.master_bus_track_id)
+        .expect("filled_project 必须有非主总线轨")
+        .id;
+    let track = project.tracks.get_mut(&track_id).expect("刚找到的展示轨");
+    track.devices.clear();
+    let mut eq = builtin_effect_device(BuiltinEffect::Eq).expect("契约里必须有 EQ");
+    // 设备卡的延迟读数只对外置插件通道出文案；把 EQ 投影成外置效果并落 32 采样，
+    // 让「参数旋钮 / 上下移 / 延迟读数」在同一行真正相遇。
+    eq.kind = yeban_model::DeviceKind::ExternalEffect;
+    eq.latency_samples = 32;
+    track.devices.push(eq);
+    project.validate().expect("单台外置 EQ 的工程必须合法");
+
+    let fixture = Fixture::with_project(project, 2);
+    let project = fixture.undo.project();
+    let view = ViewState::from_project(&project).expect("工程必须能投影");
+    let row = view
+        .devices
+        .iter()
+        .find(|row| row.first_writable.is_some() && !row.latency.is_empty())
+        .expect("刚插入的外置 EQ 必须同时有可写参数与延迟读数");
+    let slot = row.slot_index;
+    let ui = fixture.port.ui().clone_strong();
+    let mut port = fixture.port;
+    port.refresh_tree(None).expect("抓活窗口几何");
+
+    let knob_id = format!("device-{slot}-param-knob");
+    let knob = port
+        .tree()
+        .find_by_id(&knob_id)
+        .unwrap_or_else(|| panic!("活窗口里必须有 {knob_id}"));
+    assert_eq!(knob.role.to_string(), "slider", "{knob_id} 必须是旋钮");
+
+    for direction in ["move-up", "move-down"] {
+        let id = format!("device-{slot}-{direction}");
+        let node = port
+            .tree()
+            .find_by_id(&id)
+            .unwrap_or_else(|| panic!("参数旋钮不能挤掉机架按钮 {id}"));
+        assert_eq!(node.role.to_string(), "button", "{id} 必须仍可点");
+    }
+
+    let param = ui
+        .get_device_params()
+        .row_data(slot)
+        .unwrap_or_else(|| panic!("device-params[{slot}] 必须有可写参数投影"));
+    let writable = row
+        .first_writable
+        .as_ref()
+        .expect("筛选条件已保证 first_writable");
+    assert_eq!(
+        param.name.as_str(),
+        writable.name,
+        "旋钮必须绑定第一可写参数"
+    );
+    assert_eq!(
+        ui.get_device_latencies()
+            .row_data(slot)
+            .expect("同一行必须有延迟读数")
+            .to_string(),
+        row.latency,
+        "延迟读数不能被参数旋钮替换；同一行两条读数必须并存"
+    );
 }
