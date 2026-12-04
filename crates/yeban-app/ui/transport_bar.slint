@@ -792,6 +792,10 @@ export component TransportHeaderBar inherits Rectangle {
         root.launch-quantization >= 0 && root.launch-quantization < root.quantization-options.length
         ? root.quantization-options[root.launch-quantization].label : @tr("未知量化档位");
     in-out property <string> timecode-text: "003.02.01";
+    // T-FIX-2005575：会话/提交图谱分支名（宿主 `UndoDisplay::branch_label()` 真值）。
+    // 只读展示；无会话时宿主写 `NO_BRANCH_LABEL`（“无分支”）。⛔ 不是 git 分支，
+    // 也没有分支切换 API —— 本属性只喂下面的只读 Text，不做可点选控件。
+    in-out property <string> branch-name: "无分支";
     // ⭐ T-FIX-889：循环区间只读读数（`"{start} - {end}"`，未设为 `"—"`）。
     //    根 → 走带栏单向（app.slint 绑 `root.cycle-range-readout`）；唯一写者是
     //    宿主的「按选区设循环」落点，栏内只读展示（语言无关的纯数字）。
@@ -1720,26 +1724,33 @@ export component TransportHeaderBar inherits Rectangle {
                     // LCD Bar.Beat.Tick
                     Rectangle {
                         height: 24px;
-                        // ⭐ T-FIX-122：`transport-timecode` 落到这块只读读数（⛔ 不是可点键：
-                        // 它的 TouchArea 没有 `clicked`，屏读器应读成文本而不是按钮）。
-                        accessible-role: text;
-                        accessible-id: "transport-timecode";
-                        accessible-label: root.record-count-in-visible ? @tr("预备") : @tr("主时间码");
-                        accessible-value: root.record-count-in-visible ? @tr("预备") : root.timecode-text;
                         VerticalLayout {
                             alignment: center;
                             spacing: 0px;
                             Text {
-                                text: @tr("小节 / 拍");
+                                text: @tr("分支: {} · 只读", root.branch-name);
+                                accessible-role: text;
+                                accessible-id: "transport-branch-readout";
+                                accessible-label: @tr("当前分支（只读；分支切换未接线）");
+                                accessible-value: root.branch-name;
+                                width: 96px;
+                                horizontal-alignment: left;
                                 font-family: Tokens.font-mono;
                                 font-size: 8.5px;
                                 letter-spacing: 0.4px;
                                 color: Tokens.skin-text-dim;
                                 font-weight: 400;
+                                overflow: elide;
                             }
                             // 固定宽度 + 左对齐：`001.01.000` → `1000.01.000` 只多一位数，
                             // 但按 preferred-width 布局时整组 HUD 会左右抖一格（F3）。
                             Text {
+                                // ⭐ T-FIX-122：`transport-timecode` 落到这块只读读数（⛔ 不是可点键：
+                                // 它的 TouchArea 没有 `clicked`，屏读器应读成文本而不是按钮）。
+                                accessible-role: text;
+                                accessible-id: "transport-timecode";
+                                accessible-label: root.record-count-in-visible ? @tr("预备") : @tr("主时间码");
+                                accessible-value: root.record-count-in-visible ? @tr("预备") : root.timecode-text;
                                 text: root.record-count-in-visible ? @tr("预备") : root.timecode-text;
                                 width: 96px;
                                 horizontal-alignment: left;
@@ -1753,6 +1764,11 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("当前时间码： 小节.拍.分拍"); is-visible: lcd_beat_touch.has-hover; }
                     }
 
+                    // T-FIX-2005575：分支读数占用时间码 HUD 的上行（同一 96px 宽度），
+                    // 不另占一个横向块 —— 这样 1366 窄档也不会把右侧 BPM 推出/压住。
+                    // 数据源是会话/提交图谱的 `UndoDisplay::branch_label()`（宿主
+                    // `apply_branch_name` 写入），⛔ 不是 git 分支；分支切换未接线，
+                    // 只有只读 Text，没有 TouchArea / combobox / 假可点空壳。
                     Rectangle { width: 1px; height: 16px; background: Tokens.line; }
 
                     // BPM — T-FIX-2001986：单点进入编辑态，输入任意 BPM 回车提交。

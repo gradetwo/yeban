@@ -726,7 +726,9 @@ export component MainWindow inherits Window {
     // T-FIX-2005381：现有工程拍号的权威读数（宿主从 ViewState::time_signature_display 投影）。
     // ⛔ 界面不自算拍号算术（[ARCH-UI-002]），与 BPM 同款只做展示与回送敲入文本。
     in-out property <string> time-signature-display: "4/4";
-    in-out property <string> branch-name: "main";
+    // 会话/提交图谱分支名（宿主 UndoDisplay::branch_label 真值）。初始回退必须是
+    // “无分支”而不是 "main"：没有会话就没有分支，⛔ 不制造 git 分支占位假值。
+    in-out property <string> branch-name: "无分支";
     in-out property <bool> clip-create-available: false;
     in-out property <string> clip-create-reason: "";
     in-out property <float> clip-drag-origin-x: 0.0;
@@ -2565,6 +2567,8 @@ export component MainWindow inherits Window {
                 metronome-on: root.metronome-on;
                 metronome-volume: root.metronome-volume;
                 timecode-text: root.timecode-text;
+                // T-FIX-2005575：活顶栏只读分支读数接会话/提交图谱真值。
+                branch-name: root.branch-name;
                 // T-FIX-2005410：Punch 打点状态下传（走带配置投影，见 host::sync_punch_view）。
                 punch-in-ticks: root.punch-in-ticks;
                 punch-out-ticks: root.punch-out-ticks;

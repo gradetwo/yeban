@@ -535,6 +535,15 @@ impl ElementRegistry {
             "主时间码",
             true,
         );
+        // T-FIX-2005575：活顶栏只读分支读数。数据源是会话/提交图谱分支名
+        // （宿主 apply_branch_name 写入）；不是 git 分支，也没有切换入口。
+        registry.add(
+            "transport-branch-readout",
+            ElementKind::Text,
+            "transport_bar.slint",
+            "当前分支（只读；分支切换未接线）",
+            false,
+        );
         registry.add(
             "transport-tempo-value",
             ElementKind::Text,
@@ -6116,6 +6125,48 @@ mod tests {
 
     fn registry() -> ElementRegistry {
         ElementRegistry::demo()
+    }
+
+    /// T-FIX-2005575：活顶栏分支读数必须同时钉住三件事 ——
+    /// `TransportHeaderBar` 有 `branch-name` 属性、`app.slint` 实例化处确实传了
+    /// `root.branch-name`、读数文案复用既有只读 msgid（不是可切换 combobox）。
+    #[test]
+    fn transport_header_bar_branch_readout_is_wired_read_only() {
+        let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+        let bar = std::fs::read_to_string(ui.join("transport_bar.slint"))
+            .expect("读取 transport_bar.slint 失败");
+        let app = std::fs::read_to_string(ui.join("app.slint")).expect("读取 app.slint 失败");
+
+        assert!(
+            bar.contains("in-out property <string> branch-name: \"无分支\";"),
+            "TransportHeaderBar 必须声明 branch-name 属性（无分支回退，⛔ 不用 \"main\"）"
+        );
+        assert!(
+            app.contains("in-out property <string> branch-name: \"无分支\";"),
+            "MainWindow 的 branch-name 初始回退必须是“无分支”，不能是 \"main\" 占位假值"
+        );
+        assert!(
+            app.contains("branch-name: root.branch-name;"),
+            "TransportHeaderBar 实例化处必须把 root.branch-name 传进去"
+        );
+        assert!(
+            bar.contains("accessible-id: \"transport-branch-readout\";"),
+            "活顶栏分支读数必须有稳定的 accessible-id"
+        );
+        assert!(
+            bar.contains("@tr(\"分支: {} · 只读\", root.branch-name)"),
+            "分支读数必须复用只读文案「分支: {{}} · 只读」"
+        );
+        assert!(
+            bar.contains("@tr(\"当前分支（只读；分支切换未接线）\")"),
+            "分支读数必须带只读/未接线的 accessible-label"
+        );
+        let registry = registry();
+        let meta = registry
+            .get("transport-branch-readout")
+            .expect("transport-branch-readout 必须登记在语义注册表");
+        assert_eq!(meta.kind, ElementKind::Text, "分支读数必须是只读 text");
+        assert!(!meta.known_absent, "活顶栏分支读数不得登记为 known-absent");
     }
 
     /// 判据 3 (SKILL 规则 2): **`tab-*-button` 前缀必须覆盖每一个控制台标签**。
