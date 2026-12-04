@@ -49,6 +49,8 @@ La visite guidée le dit très directement : \textbf{la touche 2 est l'outil de 
 
 Cliquer sur une note la sélectionne. Une fois plusieurs notes sélectionnées, faites glisser n'importe laquelle d'entre elles avec l'outil de sélection (1) et tout le groupe se déplace du même déplacement ; faites glisser n'importe laquelle d'entre elles avec l'outil crayon (2) et tout le groupe change de durée — chaque note avec le même incrément en ticks, chacune limitée à sa durée minimale, et les espacements internes restent inchangés. L'opération de groupe est validée en une seule fois et annulée en une seule fois. Si la note sur laquelle on appuie est hors de la sélection, seule cette note est déplacée ou modifiée. Pour ajuster plusieurs notes à la fois, sélectionnez-les d'abord dans la même sélection, puis glissez l'une d'entre elles.
 
+Avec l'outil de sélection (1), appuyez et glissez sur un espace vide pour tracer un rectangle de sélection : au relâcher, toutes les notes dont le cadre touche le rectangle sont sélectionnées. Sans Shift, le rectangle remplace la sélection actuelle ; en maintenant Shift pendant le glisser, les notes encadrées s'ajoutent à la sélection existante — les notes déjà sélectionnées restent sélectionnées. Le rectangle peut être étendu jusque dans la piste de vélocité en bas, mais seules les notes de la fenêtre de hauteurs visible sont prises en compte ; les hauteurs hors de la fenêtre ne sont jamais sélectionnées, même si le rectangle les recouvre. Cliquer dans le vide sans glisser efface toujours la sélection.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=0.5cm, >=stealth,
@@ -122,10 +124,10 @@ Boîte à rythmes : prise en main et dépannage & \texttt{drum-generation} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Ce que vous pourrez faire} Dessinez une mélodie dans le rouleau, modifiez la vélocité, quantifiez à 1/16, et expliquez comment le glisser-déplacer déplace tout un groupe de notes sélectionnées et en modifie la durée en groupe.
+\paragraph{Ce que vous pourrez faire} Dessinez une mélodie dans le rouleau, modifiez la vélocité, quantifiez à 1/16, et expliquez comment le glisser-déplacer déplace tout un groupe de notes sélectionnées et en modifie la durée en groupe, et utilisez le rectangle de sélection (avec Shift pour ajouter à une sélection) pour sélectionner plusieurs notes d'un coup.
 
 \begin{exercise}
-Sur un clip de piste MIDI, ouvrez le rouleau, dessinez une gamme de Do majeur d'une mesure avec la touche 2, renforcez la première note dans la piste de vélocité, quantifiez à 1/16 avec « Quantifier les notes », puis appuyez sur Espace pour écouter ; enfin, sélectionnez deux notes et glissez l'une d'elles, confirmez que tout le groupe bouge ensemble et qu'une seule annulation suffit à tout restaurer.
+Sur un clip de piste MIDI, ouvrez le rouleau, dessinez une gamme de Do majeur d'une mesure avec la touche 2, renforcez la première note dans la piste de vélocité, quantifiez à 1/16 avec « Quantifier les notes », puis appuyez sur Espace pour écouter ; enfin, sélectionnez deux notes et glissez l'une d'elles, confirmez que tout le groupe bouge ensemble et qu'une seule annulation suffit à tout restaurer. Tracez ensuite un rectangle de sélection sur un groupe de notes avec l'outil de sélection (1) pour les sélectionner d'un coup, puis maintenez Shift en traçant un second rectangle pour ajouter d'autres notes à la même sélection.
 \end{exercise}
 
 \section*{Further Reading}

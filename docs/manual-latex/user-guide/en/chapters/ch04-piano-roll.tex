@@ -71,6 +71,15 @@ committed once and undone in one step. If you press a note outside the selection
 only that note moves. To edit several notes together, first select them into the
 same selection, then drag one of them.
 
+With the select tool (1), press and drag on empty space to draw a rectangular
+marquee: on release, every note whose box the rectangle touches is selected.
+Without Shift the marquee replaces the current selection; holding Shift while
+dragging adds the boxed notes to the existing selection — notes already selected
+stay selected. The rectangle may be dragged down into the velocity lane, but only
+notes inside the currently visible pitch window are hit; pitches outside the window
+are never selected even if the rectangle covers them. Clicking empty space without
+dragging still clears the selection.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=0.5cm, >=stealth,
@@ -174,10 +183,10 @@ Drum generation: quick start and troubleshooting & \texttt{drum-generation} \\
 \end{tabular}
 \end{table}
 
-\paragraph{What you will be able to do} Draw a melody, edit velocity, quantize to 1/16, and explain how a multi-note selection moves and changes duration as a group.
+\paragraph{What you will be able to do} Draw a melody, edit velocity, quantize to 1/16, and explain how a multi-note selection moves and changes duration as a group, and use the marquee (with Shift to add to a selection) to select a batch of notes at once.
 
 \begin{exercise}
-Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, quantize with Note Quantize to 1/16, then press Space to audition; finally select two notes and drag one of them, confirming the whole group moves and one undo restores it.
+Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, quantize with Note Quantize to 1/16, then press Space to audition; finally select two notes and drag one of them, confirming the whole group moves and one undo restores it. Then drag a marquee over a group of notes with the select tool (1) to select them in one stroke, and hold Shift while dragging a second marquee to add more notes to the same selection.
 \end{exercise}
 
 \section*{Further Reading}

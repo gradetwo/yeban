@@ -64,12 +64,25 @@ o con la herramienta lápiz (2) para cambiar la duración.
 
 \subsection{Seleccionar y arrastrar}
 
-Hacer clic en una nota la selecciona. En la versión actual, el arrastre con el
-puntero actúa solo sobre la nota que está bajo el puntero — aunque haya varias
-seleccionadas, arrastrar una deja a las demás donde están. Así que el «arrastre en
-grupo» y el «cambio de duración en grupo» aún no funcionan; mueve las notas una a
-una, o espera hasta que la capacidad llegue oficialmente. Yeban no disfraza una
-operación no implementada de éxito.
+Hacer clic en una nota la selecciona. Con varias notas seleccionadas, arrastrar
+cualquiera de ellas con la herramienta de selección (1) mueve todo el grupo con el
+mismo desplazamiento; arrastrar cualquiera de ellas con la herramienta lápiz (2)
+cambia la duración de todo el grupo — cada nota con el mismo incremento en ticks,
+cada una limitada a su propia duración mínima, de modo que los intervalos del grupo
+se conservan. Una operación de grupo se confirma una vez y se deshace en un solo
+paso. Si la nota pulsada está fuera de la selección, solo esa nota se mueve o cambia.
+Para editar varias notas juntas, selecciónalas primero en la misma selección y luego
+arrastra una de ellas.
+
+Con la herramienta de selección (1), pulsa y arrastra sobre un espacio vacío para
+trazar un rectángulo de selección: al soltar, quedan seleccionadas todas las notas
+cuyo cuadro toque el rectángulo. Sin Shift, el rectángulo sustituye la selección
+actual; manteniendo Shift mientras arrastras, las notas enmarcadas se añaden a la
+selección existente — las notas ya seleccionadas siguen seleccionadas. El rectángulo
+puede extenderse hasta el carril de velocidad inferior, pero solo se seleccionan las
+notas dentro de la ventana de alturas visible en ese momento; las alturas fuera de la
+ventana nunca se seleccionan, aunque el rectángulo las cubra. Hacer clic en el vacío
+sin arrastrar sigue limpiando la selección.
 
 \begin{figure}[htbp]
 \centering
@@ -148,6 +161,6 @@ Herramientas de escala / edición por pasos & \texttt{roll-scale-step} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Qué sabrás hacer} Dibujar una melodía, editar la velocidad, cuantizar a 1/16 y explicar que el arrastre afecta actualmente a una sola nota.
+\paragraph{Qué sabrás hacer} Dibujar una melodía, editar la velocidad, cuantizar a 1/16 y explicar cómo una selección de varias notas se mueve y cambia de duración en grupo; y usar el rectángulo de selección (con Shift para añadir) para seleccionar varias notas de una vez.
 
-\paragraph{Ejercicio práctico} Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un compás con la tecla numérica 2, haz más fuerte la primera nota en el carril de velocidad, cuantiza con Cuantizar notas a 1/16 y luego pulsa Espacio para escuchar; por último arrastra una nota y confirma que las demás se quedan en su sitio.
+\paragraph{Ejercicio práctico} Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un compás con la tecla numérica 2, haz más fuerte la primera nota en el carril de velocidad, cuantiza con Cuantizar notas a 1/16 y luego pulsa Espacio para escuchar; por último arrastra una de las notas seleccionadas y confirma que todo el grupo se mueve junto y que un solo deshacer lo restaura todo. Después arrastra un rectángulo de selección sobre un grupo de notas con la herramienta de selección (1) para seleccionarlas de una vez, y mantén Shift mientras arrastras un segundo rectángulo para añadir más notas a la misma selección.

@@ -63,11 +63,23 @@ altura, ou com a ferramenta lápis (2) para mudar a duração.
 
 \subsection{Selecionar e arrastar}
 
-Clicar em uma nota a seleciona. Na versão atual, o arraste com o ponteiro atua apenas sobre
-a nota sob o ponteiro — mesmo que várias estejam selecionadas, arrastar uma deixa as outras
-onde estão. Assim, ``arrastar em grupo'' e ``alteração de duração em grupo'' ainda não
-funcionam; mova as notas uma de cada vez, ou aguarde até que o recurso chegue oficialmente.
-O Yeban não disfarça uma operação não implementada como sucesso.
+Clicar em uma nota a seleciona. Com várias notas selecionadas, arrastar qualquer uma
+delas com a ferramenta de seleção (1) move todo o grupo pelo mesmo deslocamento;
+arrastar qualquer uma delas com a ferramenta lápis (2) altera a duração de todo o
+grupo — cada nota com o mesmo incremento em ticks, cada uma limitada à sua própria
+duração mínima, de modo que os espaçamentos do grupo se mantêm. Uma operação de
+grupo é confirmada uma vez e desfeita em um único passo. Se a nota pressionada estiver
+fora da seleção, apenas ela se move ou é alterada. Para editar várias notas juntas,
+primeiro selecione-as na mesma seleção e depois arraste uma delas.
+
+Com a ferramenta de seleção (1), pressione e arraste sobre um espaço vazio para traçar
+um retângulo de seleção: ao soltar, todas as notas cujo quadro o retângulo tocar ficam
+selecionadas. Sem Shift, o retângulo substitui a seleção atual; mantendo Shift durante
+o arraste, as notas enquadradas são somadas à seleção existente — as notas já
+selecionadas permanecem selecionadas. O retângulo pode ser estendido até a pista de
+velocidade inferior, mas somente as notas dentro da janela de alturas visível no
+momento são atingidas; alturas fora da janela nunca são selecionadas, mesmo que o
+retângulo as cubra. Clicar no vazio sem arrastar continua limpando a seleção.
 
 \begin{figure}[htbp]
 \centering
@@ -144,6 +156,6 @@ Ferramentas de escala / edição por passos & \texttt{roll-scale-step} \\
 \end{tabular}
 \end{table}
 
-\paragraph{O que você será capaz de fazer} Desenhar uma melodia, editar a velocidade, quantizar para 1/16 e explicar que o arraste atualmente afeta uma única nota.
+\paragraph{O que você será capaz de fazer} Desenhar uma melodia, editar a velocidade, quantizar para 1/16 e explicar como uma seleção de várias notas se move e muda de duração em grupo; e usar o retângulo de seleção (com Shift para somar) para selecionar várias notas de uma vez.
 
-\paragraph{Exercício prático} Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, quantize com Quantizar notas para 1/16 e pressione Espaço para ouvir; por fim, arraste uma nota e confirme que as outras ficam paradas.
+\paragraph{Exercício prático} Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, quantize com Quantizar notas para 1/16 e pressione Espaço para ouvir; por fim, arraste uma das notas selecionadas e confirme que todo o grupo se move junto e que um único desfazer restaura tudo. Depois arraste um retângulo de seleção sobre um grupo de notas com a ferramenta de seleção (1) para selecioná-las de uma vez e mantenha Shift enquanto arrasta um segundo retângulo para somar mais notas à mesma seleção.

@@ -64,12 +64,25 @@ mit dem Auswahlwerkzeug (1), um Zeit oder Tonhöhe zu ändern, oder mit dem Blei
 
 \subsection{Auswählen und ziehen}
 
-Ein Klick auf eine Note wählt sie aus. In der aktuellen Version wirkt das Ziehen mit dem
-Zeiger nur auf die Note unter dem Zeiger — selbst wenn mehrere ausgewählt sind, bleiben
-die anderen beim Ziehen einer Note, wo sie sind. „Gruppenziehen“ und „Gruppendauer
-ändern“ funktionieren also noch nicht; verschieben Sie Noten einzeln oder warten Sie, bis
-die Fähigkeit offiziell landet. Yeban verkleidet eine nicht implementierte Operation
-nicht als Erfolg.
+Ein Klick auf eine Note wählt sie aus. Sind mehrere Noten ausgewählt, verschiebt
+das Ziehen einer beliebigen von ihnen mit dem Auswahlwerkzeug (1) die ganze Gruppe
+um denselben Versatz; das Ziehen einer beliebigen von ihnen mit dem Bleistiftwerkzeug
+(2) ändert die Länge der ganzen Gruppe — jede Note um denselben Tick-Zuwachs, jede
+auf ihre eigene Mindestlänge begrenzt, sodass die Abstände innerhalb der Gruppe
+erhalten bleiben. Eine Gruppenoperation wird einmal bestätigt und in einem Schritt
+rückgängig gemacht. Liegt die Note, auf die man drückt, außerhalb der Auswahl, wird
+nur diese eine Note bewegt bzw. geändert. Um mehrere Noten gemeinsam zu bearbeiten,
+wählen Sie sie zuerst in dieselbe Auswahl und ziehen Sie dann eine von ihnen.
+
+Mit dem Auswahlwerkzeug (1) auf eine leere Stelle drücken und ziehen, um ein
+Auswahlrechteck aufzuziehen: Beim Loslassen werden alle Noten ausgewählt, deren
+Rahmen das Rechteck berührt. Ohne Shift ersetzt das Rechteck die aktuelle Auswahl;
+mit gedrückter Shift-Taste während des Ziehens werden die eingerahmten Noten zur
+bestehenden Auswahl hinzugefügt — bereits ausgewählte Noten bleiben ausgewählt.
+Das Rechteck darf bis in die Velocity-Bahn unten gezogen werden, aber nur Noten im
+aktuell sichtbaren Tonhöhenfenster werden erfasst; Tonhöhen außerhalb des Fensters
+werden nie ausgewählt, auch wenn das Rechteck sie überdeckt. Ein Klick in den leeren
+Raum ohne Ziehen leert weiterhin die Auswahl.
 
 \begin{figure}[htbp]
 \centering
@@ -148,6 +161,6 @@ Tonleiterwerkzeuge / Schritt-Editing & \texttt{roll-scale-step} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Was Sie können werden} Eine Melodie zeichnen, die Velocity bearbeiten, auf 1/16 quantisieren und erklären, dass das Ziehen derzeit nur eine einzelne Note bewegt.
+\paragraph{Was Sie können werden} Eine Melodie zeichnen, die Velocity bearbeiten, auf 1/16 quantisieren und erklären, wie eine Mehrfachauswahl als Gruppe verschoben wird und als Gruppe ihre Länge ändert; außerdem mit dem Auswahlrechteck (und Shift zum Hinzufügen) mehrere Noten auf einmal auswählen.
 
-\paragraph{Praktische Übung} Öffnen Sie die Rolle auf einem MIDI-Spur-Clip, zeichnen Sie mit Zifferntaste 2 eine C-Dur-Tonleiter über einen Takt, machen Sie die erste Note in der Velocity-Bahn stärker, quantisieren Sie mit Noten quantisieren auf 1/16 und hören Sie dann mit Leertaste an; ziehen Sie zum Schluss eine Note und bestätigen Sie, dass die anderen stehen bleiben.
+\paragraph{Praktische Übung} Öffnen Sie die Rolle auf einem MIDI-Spur-Clip, zeichnen Sie mit Zifferntaste 2 eine C-Dur-Tonleiter über einen Takt, machen Sie die erste Note in der Velocity-Bahn stärker, quantisieren Sie mit Noten quantisieren auf 1/16 und hören Sie dann mit Leertaste an; ziehen Sie zum Schluss eine der ausgewählten Noten und bestätigen Sie, dass sich die ganze Gruppe gemeinsam bewegt und ein einziger Rückgängig-Schritt alles wiederherstellt. Ziehen Sie dann mit dem Auswahlwerkzeug (1) ein Rechteck über eine Gruppe von Noten, um sie auf einmal auszuwählen, und halten Sie Shift gedrückt, während Sie ein zweites Rechteck ziehen, um weitere Noten derselben Auswahl hinzuzufügen.
