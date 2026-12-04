@@ -8,8 +8,8 @@
 //! | [`a_misspelled_effect_param_is_refused_with_the_nearest_name`] | 一次 `insertDevice`（`eq_low_gian`）的**带内错误** | 1 个错误码 + 1 条建议（最近邻） |
 //! | [`the_correct_spelling_is_accepted_and_reads_back_clean`] | `eq_low_gain` 合并后 `inserts[].unrecognisedParams` | **参数名个数**（0） |
 //! | [`a_deliberately_unrecognised_name_is_accepted_but_warned`] | `reverb_mix`（#156 刻意不认） | 1 条 `warnings[]` + 读回 1 个未识别名 |
-//! | [`the_one_hundred_and_forty_one_published_spellings_are_still_all_there`] | `insertDevice.device.params.items` 的 `name.enum` | **拼写个数**（86 规范名 + 55 别名 = 141；⭐ `conv_ir_stereo` 之后、`P6` 的 `limiter` 组再 +5、预制线再 +10） |
-//! | [`the_warning_hands_back_the_exact_accepted_spellings`] ⭐ G14 | 每条 `unrecognisedEffectParam` 警告的 `knownParams` | **拼写个数**（141；⭐ `conv_ir_stereo` 之后、`P6` 的 `limiter` 组再 +5、预制线再 +10）+ 1 个键集合 + 2 个"不许广告"的反面名 |
+//! | [`the_one_hundred_and_forty_seven_published_spellings_are_still_all_there`] | `insertDevice.device.params.items` 的 `name.enum` | **拼写个数**（89 规范名 + 58 别名 = 147；⭐ `conv_ir_stereo` 之后、`P6` 的 `limiter` 组再 +5、预制线再 +10） |
+//! | [`the_warning_hands_back_the_exact_accepted_spellings`] ⭐ G14 | 每条 `unrecognisedEffectParam` 警告的 `knownParams` | **拼写个数**（147；⭐ `conv_ir_stereo` 之后、`P6` 的 `limiter` 组再 +5、预制线再 +10）+ 1 个键集合 + 2 个"不许广告"的反面名 |
 //! | [`edit_notes_description_says_the_proposal_must_be_merged`] | `tools/list` 的 `yeban_edit_notes.description` | 1 句逐字 + 响应里 `pendingMerge` |
 //!
 //! 复跑读数：`cargo test -p yeban-mcp --test trap_175 -- --nocapture`
@@ -342,21 +342,23 @@ fn a_deliberately_unrecognised_name_is_accepted_but_warned() {
 /// ⭐ **P7 wow/flutter（2026-11-19）**：tape 组新增 5 条规范拼写
 /// （`tape_wow_rate_hz`／`tape_wow_depth_ms`／`tape_flutter_rate_hz`／
 /// `tape_flutter_depth_ms`／`tape_seed`，各 1 别名）⇒ **＋5 规范、＋5 别名 = 141**（86 + 55）。
+/// ⭐ **第二中频段（T-FIX-2005119，2026-12-04）**：EQ 组新增 `eq_mid2_gain`／`eq_mid2_freq`／
+/// `eq_mid2_q`（各 1 别名 `mid2_gain`／`mid2_freq`／`mid2_q`）⇒ **＋3 规范、＋3 别名 = 147**（89 + 58）。
 #[test]
-fn the_one_hundred_and_forty_one_published_spellings_are_still_all_there() {
+fn the_one_hundred_and_forty_seven_published_spellings_are_still_all_there() {
     let names = effect_params::recognised_names();
     assert_eq!(
         names.len(),
-        141,
-        "拼写总数必须是 86 规范 + 55 别名 = 141，实测 {names:?}"
+        147,
+        "拼写总数必须是 89 规范 + 58 别名 = 147，实测 {names:?}"
     );
     assert_eq!(
         effect_params::EFFECT_GROUPS
             .iter()
             .map(|group| group.params.len())
             .sum::<usize>(),
-        86,
-        "规范名个数（`#156` 的 45 ＋ `tape_asym` ＋ `conv_ir_stereo` ＋ `P6` 的 5 条 `limiter_*` ＋ 预制线的 10 条 ＋ 相位对齐线的 2 条 ＋ C-1 的 5 条 ＋ D3/D4 接线的 5 条 ＋ 混响 P1 的 2 条 ＋ D5 的 5 条 ＋ P7 的 5 条）"
+        89,
+        "规范名个数（`#156` 的 45 ＋ `tape_asym` ＋ `conv_ir_stereo` ＋ `P6` 的 5 条 `limiter_*` ＋ 预制线的 10 条 ＋ 相位对齐线的 2 条 ＋ C-1 的 5 条 ＋ D3/D4 接线的 5 条 ＋ 混响 P1 的 2 条 ＋ D5 的 5 条 ＋ P7 的 5 条 ＋ 第二中频段的 3 条 `eq_mid2_*`）"
     );
 
     // 公告面：`tools/list` 的 `insertDevice.device.params.items.oneOf[].name.enum`。
@@ -370,7 +372,7 @@ fn the_one_hundred_and_forty_one_published_spellings_are_still_all_there() {
     let branches = insert["properties"]["device"]["properties"]["params"]["items"]["oneOf"]
         .as_array()
         .expect("device.params.items.oneOf");
-    assert_eq!(branches.len(), 86, "每个引擎参数一个分支");
+    assert_eq!(branches.len(), 89, "每个引擎参数一个分支");
     let published: Vec<String> = branches
         .iter()
         .flat_map(|branch| {
@@ -382,7 +384,7 @@ fn the_one_hundred_and_forty_one_published_spellings_are_still_all_there() {
                 .collect::<Vec<_>>()
         })
         .collect();
-    assert_eq!(published.len(), 141, "公告的拼写总数");
+    assert_eq!(published.len(), 147, "公告的拼写总数");
     for name in &names {
         assert!(
             published.iter().any(|item| item == name),
@@ -453,7 +455,7 @@ fn edit_notes_description_says_the_proposal_must_be_merged() {
     assert_eq!(response["data"]["pendingMerge"], true, "{response}");
     assert_eq!(response["data"]["proposal"]["status"], "open", "{response}");
 }
-/// 判据 ⑥（G14）：警告**当场给拼写表** —— `knownParams` 逐字列出引擎认的 141 个拼写，
+/// 判据 ⑥（G14）：警告**当场给拼写表** —— `knownParams` 逐字列出引擎认的 147 个拼写，
 /// 调用方不必先 `tools/list` 再重发（省一次往返），⛔ 也不许多广告一个认不出的名字。
 #[test]
 fn the_warning_hands_back_the_exact_accepted_spellings() {
@@ -492,8 +494,8 @@ fn the_warning_hands_back_the_exact_accepted_spellings() {
     let table = effect_params::recognised_names();
     assert_eq!(
         table.len(),
-        141,
-        "本判据的前提是词表有 141 个拼写（判据 ④ 也钉这个数）"
+        147,
+        "本判据的前提是词表有 147 个拼写（判据 ④ 也钉这个数）"
     );
 
     for warning in warnings {

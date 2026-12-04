@@ -1251,19 +1251,21 @@ fn the_validator_can_go_red_and_the_schema_is_not_idealised() {
 /// ⭐ **P7 wow/flutter（2026-11-19）**：tape 组新增 5 条规范拼写
 /// （`tape_wow_rate_hz`／`tape_wow_depth_ms`／`tape_flutter_rate_hz`／
 /// `tape_flutter_depth_ms`／`tape_seed`，各 1 别名）⇒ **＋5 规范、＋5 别名 = 141**（86 + 55）。
+/// ⭐ **第二中频段（T-FIX-2005119，2026-12-04）**：EQ 组新增 `eq_mid2_gain`／`eq_mid2_freq`／
+/// `eq_mid2_q`（各 1 别名 `mid2_gain`／`mid2_freq`／`mid2_q`）⇒ **＋3 规范、＋3 别名 = 147**（89 + 58）。
 /// ⛔ 故意不给裸 `threshold_db` 之类别名：它已经被压缩器占着，同名会让"写进设备的是
 /// 谁的阈值"变成猜的。
 #[test]
 fn the_58_published_spellings_are_still_all_there() {
     use yeban_mcp::{effect_params, op_schema};
     let names = effect_params::recognised_names();
-    assert_eq!(names.len(), 141, "86 规范 + 55 别名");
+    assert_eq!(names.len(), 147, "89 规范 + 58 别名");
     assert_eq!(
         effect_params::EFFECT_GROUPS
             .iter()
             .map(|group| group.params.len())
             .sum::<usize>(),
-        86
+        89
     );
     let items = op_schema::ops_items();
     let insert = items["oneOf"]
@@ -1275,7 +1277,7 @@ fn the_58_published_spellings_are_still_all_there() {
     let branches = insert["properties"]["device"]["properties"]["params"]["items"]["oneOf"]
         .as_array()
         .expect("device.params.items.oneOf");
-    assert_eq!(branches.len(), 86);
+    assert_eq!(branches.len(), 89);
     let published: usize = branches
         .iter()
         .map(|branch| {
@@ -1285,7 +1287,7 @@ fn the_58_published_spellings_are_still_all_there() {
                 .len()
         })
         .sum();
-    assert_eq!(published, 141, "公告面的拼写个数");
+    assert_eq!(published, 147, "公告面的拼写个数");
     assert!(effect_params::recognise("eq_low_gain").is_some());
     assert!(effect_params::recognise("eq_low_gian").is_none());
     assert_eq!(
