@@ -71,22 +71,9 @@ punch 区间只在走带条上可见（显示 IN/OUT 的 tick 值）；标尺与
 断开。连接期间事件在到达时送入引擎，可直接听到；模块栏的「MIDI 输入（硬件）」按钮
 另做一次默认 3 秒的采集，把配对出的音符写进第一条非主总线音轨。
 
-命令行入口：\texttt{--midi-in} 打开一个物理 MIDI
-输入端口，采一段固定时长（\texttt{--midi-in-seconds}，默认 3 秒、上限 600 秒，到点
-必然退出），再把事件落到谱面或声音。
-
-\begin{itemize}
-  \item 谱面：\texttt{--midi-in-write-notes} 把每个音符写成一次「加音符」操作，来源标记
-        为 MIDI 输入，一次提交 $\Rightarrow$ 可撤销、进提交史；同一条命令里的导出与另存为
-        看得到它们。
-  \item 声音：\texttt{--midi-in-render} 把同一批事件推进引擎事件环并离线渲染 24-bit WAV，
-        不需要先写工程；两个开关可以同时给，报告行分别说明各自结果。
-  \item 目标音轨：\texttt{--midi-in-track} 按序号或名字子串选轨（规则与端口选择同一套），
-        缺省为第一条非主总线音轨。
-  \item 构建前提：\texttt{yeban-app} 的默认构建已包含 \texttt{midi-input} 特性；只有自建时
-        用 \texttt{--no-default-features} 去掉默认特性，未开特性时该开关才会给出结构化错误
-        并说明如何重编。
-\end{itemize}
+平台后端：物理 MIDI 输入由 \texttt{midir} 库提供。Windows 上用 midir 默认的 Windows
+后端，macOS 上用 CoreMIDI，Linux 上用 ALSA；设备须先被操作系统看到，才能出现在端口
+列表里。
 
 命令行的 \texttt{--midi-in} 是固定窗口批采，不是走带同步录制：采集由开关起停，不读
 走带位置、不走预备拍，也不产生音频片段；事件先缓存、到采集结束才处理（「采一段、

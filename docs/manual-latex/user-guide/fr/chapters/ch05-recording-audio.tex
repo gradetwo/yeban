@@ -77,20 +77,10 @@ directement au moteur et sont audibles. Le bouton « Entrée MIDI (matériel) »
 des modules fait une capture séparée de 3 secondes et écrit les notes appariées sur la
 première piste qui n’est pas le bus principal.
 
-Entrée en ligne de commande : \texttt{--midi-in} ouvre un port d’entrée MIDI physique,
-capture pendant une durée fixe (\texttt{--midi-in-seconds}, 3 secondes par défaut,
-600 secondes maximum, avec sortie garantie à l’échéance), puis dépose les événements
-sur la partition ou en son.
-
-\begin{itemize}
-  \item Partition : \texttt{--midi-in-write-notes} écrit chaque note comme une opération « ajouter une note », marquée comme provenant de l'entrée MIDI, en une seule soumission $\Rightarrow$ annulable et inscrite dans l'historique des soumissions ; l'exportation et l'enregistrement sous du même appel les voient.
-  \item Son : \texttt{--midi-in-render} pousse le même lot d'événements dans la boucle d'événements du moteur et rend un WAV 24 bits hors ligne, sans avoir besoin d'écrire d'abord le projet ; les deux options peuvent être données ensemble, et les lignes du rapport décrivent chacune leur résultat.
-  \item Piste cible : \texttt{--midi-in-track} choisit la piste par numéro ou par sous-chaîne de nom (mêmes règles que pour la sélection du port), par défaut la première piste qui n'est pas le bus principal.
-  \item Prérequis de build : la build par défaut de \texttt{yeban-app} inclut la fonctionnalité
-        \texttt{midi-input} ; seule une build personnelle qui retire les fonctionnalités par
-        défaut avec \texttt{--no-default-features} renvoie l’erreur structurée et explique
-        comment recompiler.
-\end{itemize}
+Backends de plateforme : l’entrée MIDI physique est fournie par la bibliothèque
+\texttt{midir}. Sous Windows, elle utilise le backend Windows par défaut de midir, sous
+macOS CoreMIDI, sous Linux ALSA ; un périphérique doit être visible par le système
+d’exploitation avant de pouvoir apparaître dans la liste des ports.
 
 La commande \texttt{--midi-in} est une capture par lots à fenêtre fixe, pas un
 enregistrement synchronisé sur le transport : la capture démarre et s’arrête avec l’option,

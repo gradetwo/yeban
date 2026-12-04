@@ -75,6 +75,25 @@ verweigert, statt einen Teil-Take abzulegen.
 Das Punch-Intervall ist nur auf der Transportleiste sichtbar (sie zeigt die Tick-Werte
 von IN und OUT); Lineal und Arrangement-Ansicht zeichnen kein Punch-Band.
 
+\subsection{Hardware-MIDI-Eingang}
+
+GUI-Einstieg: Einstellungen $\to$ MIDI-Eingang... öffnet den Dialog „MIDI-Eingangseinstellungen“, in dem man einen physikalischen MIDI-Eingangsport aktualisieren und auswählen kann. Einen Port auszuwählen verbindet ihn sofort; der Gerätename wird gemerkt und beim nächsten Start wiederhergestellt. „MIDI-Eingang aus“ trennt die Verbindung. Während der Verbindung werden Ereignisse bei ihrem Eintreffen an die Engine gesendet und sind direkt hörbar. Die Schaltfläche „MIDI-Eingang (Hardware)“ in der Modulleiste führt eine separate 3-Sekunden-Aufnahme durch und schreibt die gepaarten Noten auf die erste Spur, die kein Master-Bus ist.
+
+Die Statuszeile des Dialogs zeigt den aktuellen Zustand, und die Portliste markiert das verbundene Gerät mit einem Häkchen. „Geräte aktualisieren“ zählt die Ports neu auf; verschwindet das verbundene Gerät, oder ist sein Name nicht mehr eindeutig, trennt die Anwendung die Verbindung und bittet um eine neue Auswahl. Live-Ereignisse gehen an die aktuell ausgewählte MIDI-Spur. Wurde der Build ohne das \texttt{midi-input}-Feature erstellt, zeigt das Öffnen des Dialogs stattdessen den Fehler für das deaktivierte Feature.
+
+CLI-Einstieg: \texttt{--midi-in} öffnet einen physikalischen MIDI-Eingangsport, nimmt ein festes Zeitfenster auf (\texttt{--midi-in-seconds}, standardmäßig 3 Sekunden, höchstens 600; der Befehl beendet sich immer, wenn das Fenster endet) und legt die Ereignisse danach auf der Partitur oder im Klang ab.
+
+\begin{itemize}
+  \item Partitur: \texttt{--midi-in-write-notes} macht aus jeder Note eine „Noten hinzufügen“-Operation, markiert als MIDI-Eingang, in einem einzigen Commit $\Rightarrow$ rückgängig zu machen und im Commit-Verlauf; Exporte und „Speichern unter“ im selben Befehl sehen sie.
+  \item Klang: \texttt{--midi-in-render} schiebt dieselben Ereignisse durch den Ereignisring der Engine und rendert offline ein 24-Bit-WAV; das Projekt muss vorher nicht geschrieben werden. Beide Schalter können zusammen angegeben werden, und die Berichtszeile beschreibt jedes Ergebnis.
+  \item Zielspur: \texttt{--midi-in-track} wählt nach Index oder Namens-Teilstring (dieselben Regeln wie die Portauswahl); Standard ist die erste Spur, die kein Master-Bus ist.
+  \item Build-Voraussetzung: Der Standard-Build von \texttt{yeban-app} enthält das \texttt{midi-input}-Feature; nur ein selbst gebauter Build, der die Standard-Features mit \texttt{--no-default-features} entfernt, meldet den strukturierten Fehler und erklärt, wie man neu baut.
+\end{itemize}
+
+Plattform-Backends: Der physikalische MIDI-Eingang wird von der Bibliothek \texttt{midir} bereitgestellt. Unter Windows nutzt sie midirs Standard-Windows-Backend, unter macOS CoreMIDI, unter Linux ALSA; ein Gerät muss für das Betriebssystem sichtbar sein, bevor es in der Portliste erscheinen kann.
+
+Der CLI-Pfad \texttt{--midi-in} ist eine Stapelaufnahme mit festem Fenster, keine transport-synchronisierte Aufnahme: Die Aufnahme startet und stoppt mit dem Schalter, liest die Transportposition nicht, nutzt keinen Count-in und erzeugt keinen Audioclip; Ereignisse werden gepuffert und erst am Ende der Aufnahme verarbeitet („einmal aufnehmen, einmal verarbeiten“). Er ist ein eigener Einstieg, getrennt von der Live-Verbindung der GUI oben.
+
 \section{Audioclip kürzen, Ein-/Ausblenden und Überblenden}
 
 \subsection{Importieren und platzieren}

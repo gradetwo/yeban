@@ -75,6 +75,25 @@ rechaza en lugar de depositar una toma parcial.
 El intervalo de punch solo se ve en la barra de transporte (muestra los valores en
 ticks de IN y OUT); la regla y la vista de arreglo no dibujan ninguna banda de punch.
 
+\subsection{Entrada MIDI por hardware}
+
+Entrada gráfica: Ajustes $\to$ Entrada MIDI... abre el cuadro «Configuración de entrada MIDI», donde se puede actualizar y elegir un puerto de entrada MIDI físico. Elegir un puerto lo conecta de inmediato; el nombre del dispositivo se recuerda y se restaura en el próximo inicio. «Desactivar entrada MIDI» desconecta. Mientras dura la conexión, los eventos llegan al motor en cuanto aparecen y se pueden escuchar directamente. El botón «Entrada MIDI (hardware)» de la barra de módulos hace una captura separada de 3 segundos y escribe las notas emparejadas en la primera pista que no es el bus principal.
+
+La línea de estado del cuadro indica el estado actual, y la lista de puertos marca el dispositivo conectado con una marca de verificación. «Actualizar dispositivos» vuelve a enumerar los puertos; si el dispositivo conectado desaparece, o su nombre deja de ser único, la aplicación lo desconecta y pide elegir otro. Los eventos en vivo van a la pista MIDI seleccionada en ese momento. Si la compilación se hizo sin la característica \texttt{midi-input}, abrir el cuadro muestra el error de característica desactivada en lugar de la lista de puertos.
+
+Entrada en línea de comando: \texttt{--midi-in} abre un puerto de entrada MIDI físico, captura durante una ventana fija (\texttt{--midi-in-seconds}, 3 segundos por defecto, 600 como máximo; el comando siempre termina cuando se acaba la ventana) y luego deposita los eventos en la partitura o en sonido.
+
+\begin{itemize}
+  \item Partitura: \texttt{--midi-in-write-notes} convierte cada nota en una operación «añadir nota», marcada como entrada MIDI, en un solo envío $\Rightarrow$ se puede deshacer y queda en el historial de envíos; la exportación y el guardar como del mismo comando las ven.
+  \item Sonido: \texttt{--midi-in-render} empuja los mismos eventos por el anillo de eventos del motor y renderiza un WAV de 24 bits sin conexión, sin necesidad de escribir antes el proyecto. Las dos opciones pueden darse juntas, y las líneas del informe describen cada resultado.
+  \item Pista de destino: \texttt{--midi-in-track} elige la pista por número o por subcadena del nombre (las mismas reglas que la selección de puerto); por defecto, la primera pista que no es el bus principal.
+  \item Requisito de compilación: la compilación predeterminada de \texttt{yeban-app} incluye la característica \texttt{midi-input}; solo una compilación propia que quite las características predeterminadas con \texttt{--no-default-features} devuelve el error estructurado y explica cómo recompilar.
+\end{itemize}
+
+Backends de plataforma: la entrada MIDI física la proporciona la biblioteca \texttt{midir}. En Windows usa el backend predeterminado de Windows de midir, en macOS CoreMIDI, en Linux ALSA; un dispositivo debe ser visible para el sistema operativo antes de poder aparecer en la lista de puertos.
+
+La ruta \texttt{--midi-in} de la línea de comando es una captura por lotes de ventana fija, no una grabación sincronizada con el transporte: la captura empieza y termina con la opción, no lee la posición del transporte, no usa la cuenta atrás y no produce ningún clip de audio; los eventos se guardan primero en el búfer y se procesan solo al final de la captura («capturar un pasaje, procesar una vez»). Es una entrada distinta de la conexión en vivo de la interfaz descrita arriba.
+
 \section{Recorte, fundido de entrada/salida y fundido cruzado de clips de audio}
 
 \subsection{Importar y colocar}
