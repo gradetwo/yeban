@@ -360,6 +360,7 @@ export component MainWindow inherits Window {
         else if (t == "mixer") { root.console-tab = 1; }
         else if (t == "devices") { root.console-tab = 2; }
         else if (t == "stacked") { root.console-tab = 3; }
+        else if (t == "routing") { root.console-tab = 4; }
         root.dock-tab-sync-guard = false;
     }
 
@@ -369,6 +370,7 @@ export component MainWindow inherits Window {
             else if (root.console-tab == 1) { Theme.active-dock-tab = "mixer"; }
             else if (root.console-tab == 2) { Theme.active-dock-tab = "devices"; }
             else if (root.console-tab == 3) { Theme.active-dock-tab = "stacked"; }
+            else if (root.console-tab == 4) { Theme.active-dock-tab = "routing"; }
         }
     }
 
@@ -1167,6 +1169,18 @@ export component MainWindow inherits Window {
     in-out property <[string]> send-gain-labels: [];
     in-out property <float> send-gain-max-db: 0.0;
     in-out property <float> send-gain-min-db: 0.0;
+    // 路由图（T-FIX-2005296）：节点与连线的可视编辑面；投影由 host::apply_view 写，
+    // 回调由 host::wire_routing_graph 接。与 `routing-count-label` 等旧轨路由属性
+    // 不同名、不共用。
+    in-out property <[string]> routing-node-labels: [];
+    in-out property <[string]> routing-node-ids: [];
+    in-out property <[string]> routing-edge-labels: [];
+    in-out property <[string]> routing-edge-ids: [];
+    in-out property <[string]> routing-edge-kinds: [];
+    in-out property <[string]> routing-destination-ids: [];
+    in-out property <[string]> routing-destination-names: [];
+    in-out property <string> routing-source-label: "";
+    in-out property <string> routing-status: "";
     in-out property <bool> shaper-available: false;
     in-out property <string> shaper-info: @tr("瞬态塑形： 启动 +0.0 · 维持 +0.0 (未激活)");
     in-out property <bool> shortcut-layer-focused: key-handler.has-focus;
@@ -1709,6 +1723,10 @@ export component MainWindow inherits Window {
     callback send-gain-grab(string, float);
     callback send-gain-release(string);
     callback send-remove(string);
+    // 路由图（T-FIX-2005296）：断开 / 改线 / 新建连接。
+    callback route-disconnect(string);
+    callback route-rewire(string, string);
+    callback route-connect(string, string);
     callback sidebar-search-changed(string);
     callback sidechain-cycle();
     callback song-overview-band-solo-requested(int);
@@ -1935,6 +1953,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("素材池"); activated => { root.open-asset-pool(); } }
             MenuItem { title: @tr("设备机架"); activated => { root.command-execute("tab-devices"); } }
             MenuItem { title: @tr("设备堆叠 (Stacked)"); activated => { root.command-execute("tab-stacked"); } }
+            MenuItem { title: @tr("路由图"); activated => { root.command-execute("tab-routing"); } }
             MenuItem { title: @tr("全曲总览 Fit Arrangement (Shift+Z)"); activated => { root.command-execute("zoom-to-fit"); } }
             MenuSeparator {}
             MenuItem { title: @tr("最大化/还原底部控制台"); activated => { root.command-execute("toggle-maximize-dock"); } }
@@ -3136,6 +3155,16 @@ export component MainWindow inherits Window {
                 routing-master-label: root.routing-master-label;
                 routing-delete-available: root.routing-delete-available;
                 routing-delete-reason: root.routing-delete-reason;
+                // 路由图（T-FIX-2005296）：节点与连线的可视编辑面。
+                routing-node-labels: root.routing-node-labels;
+                routing-node-ids: root.routing-node-ids;
+                routing-edge-labels: root.routing-edge-labels;
+                routing-edge-ids: root.routing-edge-ids;
+                routing-edge-kinds: root.routing-edge-kinds;
+                routing-destination-ids: root.routing-destination-ids;
+                routing-destination-names: root.routing-destination-names;
+                routing-source-label: root.routing-source-label;
+                routing-status: root.routing-status;
                 macro-count: root.macro-names.length;
                 macro-panel-open: root.macro-panel-open;
                 plugin-panel-open: root.plugin-panel-open;
@@ -3156,6 +3185,9 @@ export component MainWindow inherits Window {
                 send-create() => { root.send-create(); }
                 send-aux-select(destination) => { root.send-aux-select(destination); }
                 send-remove(edge-id) => { root.send-remove(edge-id); }
+                route-disconnect(edge-id) => { root.route-disconnect(edge-id); }
+                route-rewire(edge-id, dest-id) => { root.route-rewire(edge-id, dest-id); }
+                route-connect(dest-id, kind) => { root.route-connect(dest-id, kind); }
                 track-create-midi() => { root.track-create-midi(); }
                 track-create-audio() => { root.track-create-audio(); }
                 track-create-aux() => { root.track-create-aux(); }
@@ -3463,6 +3495,7 @@ export component MainWindow inherits Window {
                 else if (id == "tab-devices") { root.show-lower-dock = true; root.apply-dock-tab("devices"); }
                 else if (id == "tab-mixer") { root.show-lower-dock = true; root.apply-dock-tab("mixer"); }
                 else if (id == "tab-pianoroll") { root.show-lower-dock = true; root.apply-dock-tab("pianoroll"); }
+                else if (id == "tab-routing") { root.show-lower-dock = true; root.apply-dock-tab("routing"); }
                 else if (id == "toggle-undo-tree") { root.toggle-undo-tree(); }
                 else if (id == "action-add-track") { root.track-add-requested(); }
                 else { root.command-execute(id); }

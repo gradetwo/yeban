@@ -2448,8 +2448,9 @@ mod tests {
     /// 的旧臂，两层说的不是同一个动作 —— 本单把两层都改成「设备堆叠」）。
     #[test]
     fn f3_f7_f8_f9_pick_console_tabs_and_stay_behind_the_text_policy() {
-        // ① + ② 两条入口同解，且下标覆盖 `scene::CONSOLE_TABS` 的全部四格。
-        assert_eq!(crate::scene::CONSOLE_TABS.len(), 4);
+        // ① + ② 两条入口同解，且下标覆盖 `scene::CONSOLE_TABS` 的全部五格
+        // （路由图是第 5 格，下标 4，没有对应 F 键 —— F3/F7/F8/F9 只覆盖前四格）。
+        assert_eq!(crate::scene::CONSOLE_TABS.len(), 5);
         for (name, index, key) in [
             ("F3", 3u8, F3),
             ("F7", 0u8, F7),

@@ -1,12 +1,13 @@
 import { SendDestinationPicker } from "console/send_destination_picker.slint";
 import { DeviceParamView, Theme, TrackData, PianoStepRow, Tokens, TooltipBubble, UiText, UiMonoText } from "tokens.slint";
 import { PianoRoll } from "console/piano_roll.slint";
+import { RoutingGraphView } from "console/routing_graph.slint";
 import { AssetPoolPanel } from "console/asset_pool_panel.slint";
 import { HFader } from "controls/fader.slint";
 import { Knob } from "controls/knob.slint";
 
 export component UnifiedLowerDock inherits Rectangle {
-    in-out property <string> active-tab: "devices"; // "devices" | "mixer" | "pianoroll" | "stacked"
+    in-out property <string> active-tab: "devices"; // "devices" | "mixer" | "pianoroll" | "stacked" | "routing"
     // ⭐ T-FIX-572：活卷帘力度车道顶沿上报。宿主 `velocity_lane_y`（host.rs）用
     // `MainWindow::roll-velocity-lane-top` 把绘制帧 y 反解成车道内 y —— 顶沿必须来自
     // 真实布局，宿主⛔ 不许手写 `height - 44` 第二份算术（`tool_matrix_wiring` 禁用常量
@@ -80,6 +81,18 @@ export component UnifiedLowerDock inherits Rectangle {
     in property <string> routing-master-label: "";
     in property <bool> routing-delete-available: false;
     in property <string> routing-delete-reason: "";
+    // 路由图（T-FIX-2005296）：节点与连线的可视编辑面；投影由 `host::apply_view` 写，
+    // 回调由 `host::wire_routing_graph` 接（app.slint 转发）。与上面 `routing-*`
+    //（轨路由计数/建轨删轨）不同名、不共用。
+    in property <[string]> routing-node-labels: [];
+    in property <[string]> routing-node-ids: [];
+    in property <[string]> routing-edge-labels: [];
+    in property <[string]> routing-edge-ids: [];
+    in property <[string]> routing-edge-kinds: [];
+    in property <[string]> routing-destination-ids: [];
+    in property <[string]> routing-destination-names: [];
+    in property <string> routing-source-label: "";
+    in property <string> routing-status: "";
     // ⭐ T-FIX-2005027：采样库安装行 —— 与 `ui/console/device_rack.slint`
     // 的 DeviceRack **同一份**声明；投影由 `host::apply_view` 写，回调由
     // 宿主接（app.slint 转发）。只透传，不在下坞里拼第二份下载逻辑。
@@ -139,6 +152,10 @@ export component UnifiedLowerDock inherits Rectangle {
     // 逻辑内联进下方选择器的 accessible-action-default / TouchArea.clicked（逐字同一落点），
     // ⛔ 不用 callback：本仓 Slint 版本不接受 `callback x => {}` 声明即实现语法。
     callback send-remove(string);
+    // 路由图（T-FIX-2005296）：断开 / 改线 / 新建连接；app.slint 转发给宿主。
+    callback route-disconnect(string);
+    callback route-rewire(string, string);
+    callback route-connect(string, string);
     callback track-create-midi();
     callback track-create-audio();
     callback track-create-aux();
@@ -371,7 +388,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         accessible-id: "dock-tab-stacked";
                         accessible-label: @tr("设备堆叠");
                         accessible-item-index: 0;
-                        accessible-item-count: 4;
+                        accessible-item-count: 5;
                         accessible-item-selectable: true;
                         accessible-item-selected: root.active-tab == "stacked";
                         accessible-action-default => { root.select-tab("stacked"); }
@@ -401,7 +418,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         accessible-id: "dock-tab-devices";
                         accessible-label: @tr("设备机架");
                         accessible-item-index: 1;
-                        accessible-item-count: 4;
+                        accessible-item-count: 5;
                         accessible-item-selectable: true;
                         accessible-item-selected: root.active-tab == "devices";
                         accessible-action-default => { root.select-tab("devices"); }
@@ -431,7 +448,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         accessible-id: "dock-tab-mixer";
                         accessible-label: @tr("混音控制台");
                         accessible-item-index: 2;
-                        accessible-item-count: 4;
+                        accessible-item-count: 5;
                         accessible-item-selectable: true;
                         accessible-item-selected: root.active-tab == "mixer";
                         accessible-action-default => { root.select-tab("mixer"); }
@@ -461,7 +478,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         accessible-id: "dock-tab-pianoroll";
                         accessible-label: @tr("钢琴卷帘");
                         accessible-item-index: 3;
-                        accessible-item-count: 4;
+                        accessible-item-count: 5;
                         accessible-item-selectable: true;
                         accessible-item-selected: root.active-tab == "pianoroll";
                         accessible-action-default => { root.select-tab("pianoroll"); }
@@ -482,6 +499,36 @@ export component UnifiedLowerDock inherits Rectangle {
                             clicked => { root.select-tab("pianoroll"); }
                         }
                         TooltipBubble { text: @tr("钢琴卷帘 [P]"); is-visible: tab_pr_touch.has-hover; tip-offset-y: 28px; }
+                    }
+
+                    Rectangle {
+                        background: root.active-tab == "routing" ? Theme.accent : transparent;
+                        border-radius: Theme.radius;
+                        accessible-role: tab;
+                        accessible-id: "dock-tab-routing";
+                        accessible-label: @tr("路由图");
+                        accessible-item-index: 4;
+                        accessible-item-count: 5;
+                        accessible-item-selectable: true;
+                        accessible-item-selected: root.active-tab == "routing";
+                        accessible-action-default => { root.select-tab("routing"); }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            Text {
+                                text: @tr("路由图");
+                                font-family: Tokens.font-ui;
+                                font-size: 10px;
+                                font-weight: 700;
+                                color: root.active-tab == "routing" ? Tokens.skin-inset : Tokens.skin-text-dim;
+                                vertical-alignment: center;
+                            }
+                        }
+                        tab_rt_touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.select-tab("routing"); }
+                        }
+                        TooltipBubble { text: @tr("路由图：节点与连线的可视编辑面"); is-visible: tab_rt_touch.has-hover; tip-offset-y: 28px; }
                     }
                 }
 
@@ -3650,6 +3697,27 @@ export component UnifiedLowerDock inherits Rectangle {
                 roll-zoom-step(axis, zoom_in) => { root.roll-zoom-step(axis, zoom_in); }
                 roll-zoom-reset => { root.roll-zoom-reset(); }
 
+            }
+
+            // PANE: ROUTING GRAPH (Visible when routing tab active; T-FIX-2005296)
+            // ⭐ 必须用 `if` 条件元素，⛔ 不能用 `visible:` 门控：实测（T-FIX-2005296 回归）
+            // `visible: false` 的面板仍占布局高度，下坞内容被顶出 7px，`device_rack_send_visible`
+            // 的 1440x900 判据红。`if` 把元素彻底移出布局；本面板的 id 只在注册表/控件树里用，
+            // Slint 作用域内无人读它，故不受卷帘 `roll` 那个 `if` 读 id 限制。
+            if root.active-tab == "routing" : routing-graph := RoutingGraphView {
+                vertical-stretch: 1;
+                routing-node-labels: root.routing-node-labels;
+                routing-node-ids: root.routing-node-ids;
+                routing-edge-labels: root.routing-edge-labels;
+                routing-edge-ids: root.routing-edge-ids;
+                routing-edge-kinds: root.routing-edge-kinds;
+                routing-destination-ids: root.routing-destination-ids;
+                routing-destination-names: root.routing-destination-names;
+                routing-source-label: root.routing-source-label;
+                routing-status: root.routing-status;
+                route-disconnect(edge-id) => { root.route-disconnect(edge-id); }
+                route-rewire(edge-id, dest-id) => { root.route-rewire(edge-id, dest-id); }
+                route-connect(dest-id, kind) => { root.route-connect(dest-id, kind); }
             }
         }
     }

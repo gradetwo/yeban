@@ -98,7 +98,7 @@ pub const CLIP_ULIDS: [&str; CLIP_COUNT] = [
 ///
 /// `name` 就是语义 ID 里的 `{tab_name}` —— `[UI-TEST-001]` 要求它是稳定的小写连字符串,
 /// 因此这里同时是「Rust 侧注册表」与「`.slint` 侧 `tab-names` 默认值」的事实源。
-pub const CONSOLE_TABS: [ConsoleTab; 4] = [
+pub const CONSOLE_TABS: [ConsoleTab; 5] = [
     ConsoleTab {
         name: "piano-roll",
         label: "钢琴卷帘",
@@ -114,6 +114,10 @@ pub const CONSOLE_TABS: [ConsoleTab; 4] = [
     ConsoleTab {
         name: "stacked",
         label: "设备堆叠",
+    },
+    ConsoleTab {
+        name: "routing",
+        label: "路由图",
     },
 ];
 

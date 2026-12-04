@@ -1072,6 +1072,46 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     ui.set_send_create_available(available);
     ui.set_send_create_onestep(view.send_create_onestep);
     ui.set_send_create_reason(reason.into());
+    // ⭐ 路由图（T-FIX-2005296）：`ViewState::routing_nodes` / `routing_edges` 是
+    // **唯一**事实源。五个平行数组同索引集（节点标签/身份、边标签/身份/类型短码）
+    // ＋ 目标清单 ＋ 源标签。`routing-status` 是宿主只写的回执（回调里写，投影
+    // ⛔ 不覆盖 —— 与 `roll-edit-status` 同口径）。
+    write_strings_if_changed(
+        ui.get_routing_node_labels(),
+        &view.routing_node_labels(),
+        |model| ui.set_routing_node_labels(model),
+    );
+    write_strings_if_changed(
+        ui.get_routing_node_ids(),
+        &view.routing_node_ids(),
+        |model| ui.set_routing_node_ids(model),
+    );
+    write_strings_if_changed(
+        ui.get_routing_edge_labels(),
+        &view.routing_edge_labels(),
+        |model| ui.set_routing_edge_labels(model),
+    );
+    write_strings_if_changed(
+        ui.get_routing_edge_ids(),
+        &view.routing_edge_ids(),
+        |model| ui.set_routing_edge_ids(model),
+    );
+    write_strings_if_changed(
+        ui.get_routing_edge_kinds(),
+        &view.routing_edge_kinds(),
+        |model| ui.set_routing_edge_kinds(model),
+    );
+    write_strings_if_changed(
+        ui.get_routing_destination_ids(),
+        &view.routing_destination_ids,
+        |model| ui.set_routing_destination_ids(model),
+    );
+    write_strings_if_changed(
+        ui.get_routing_destination_names(),
+        &view.routing_destination_names,
+        |model| ui.set_routing_destination_names(model),
+    );
+    ui.set_routing_source_label(view.routing_source_label.clone().into());
     // ⭐ 宏面板：`ViewState::macros` 是**唯一**事实源。三个平行数组同索引集
     // （名字 / 位置 0.0..=1.0 / 位置文本）；下标就是模型 `macro_index`。
     write_strings_if_changed(ui.get_macro_names(), &view.macro_names(), |model| {
@@ -8674,6 +8714,139 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
             refresh_undo_window(&ui, &port, true);
         }
     });
+}
+
+// ===========================================================================
+// 路由图（T-FIX-2005296）：节点与连线的可视编辑面
+// ===========================================================================
+
+/// 路由图的三条手势：断开 / 改线 / 新建连接（`RoutingGraphView` 的回调）。
+///
+/// 口径全部在桥的 planner 里（`route_disconnect_ops` / `route_rewire_ops` /
+/// `route_connect_ops`）—— 宿主只负责"取工程、调 planner、提交、回执"，不在此
+/// 另写判据。非法连线（环、重复、类型不匹配）由 planner 预演 + 模型提交双重守住，
+/// 原因原样写进 `routing-status` 与提示条（`report_rejected_with_reason`），
+/// ⛔ 不静默失败。成功后 `refresh_undo_window` 触发完整重投影同步路由数组。
+pub fn wire_routing_graph(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+
+    // ---------------------------------------------------------------- ① 断开一条边
+    ui.on_route_disconnect({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |edge_id: SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                set_routing_status(&ui, "断开连线没有生效：此刻没有活跃工程");
+                report_rejected_with_reason(&ui, "断开连线", "此刻没有活跃工程");
+                return;
+            };
+            let ops = match crate::bridge::route_disconnect_ops(&project, &edge_id) {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    set_routing_status(&ui, &format!("断开连线没有生效：{reason}"));
+                    report_rejected_with_reason(&ui, "断开连线", &reason);
+                    refresh_undo_window(&ui, &port, true);
+                    return;
+                }
+            };
+            match port.commit_ops(now_ms(), "disconnect routing", ops) {
+                Ok(_) => set_routing_status(&ui, "已断开连线"),
+                Err(err) => {
+                    let reason = err.to_string();
+                    set_routing_status(&ui, &format!("断开连线没有生效：{reason}"));
+                    report_rejected_with_reason(&ui, "断开连线", &reason);
+                }
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
+    // ---------------------------------------------------------------- ② 改线
+    ui.on_route_rewire({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |edge_id: SharedString, dest_id: SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                set_routing_status(&ui, "改线没有生效：此刻没有活跃工程");
+                report_rejected_with_reason(&ui, "改线", "此刻没有活跃工程");
+                return;
+            };
+            let ops = match crate::bridge::route_rewire_ops(&project, &edge_id, &dest_id) {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    set_routing_status(&ui, &format!("改线没有生效：{reason}"));
+                    report_rejected_with_reason(&ui, "改线", &reason);
+                    refresh_undo_window(&ui, &port, true);
+                    return;
+                }
+            };
+            match port.commit_ops(now_ms(), "rewire routing", ops) {
+                Ok(_) => set_routing_status(&ui, "已改线"),
+                Err(err) => {
+                    let reason = err.to_string();
+                    set_routing_status(&ui, &format!("改线没有生效：{reason}"));
+                    report_rejected_with_reason(&ui, "改线", &reason);
+                }
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+
+    // ---------------------------------------------------------------- ③ 新建连接
+    ui.on_route_connect({
+        let weak = weak.clone();
+        let port = Rc::clone(port);
+        move |dest_id: SharedString, kind: SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let Some(project) = port.try_project() else {
+                set_routing_status(&ui, "新建连接没有生效：此刻没有活跃工程");
+                report_rejected_with_reason(&ui, "新建连接", "此刻没有活跃工程");
+                return;
+            };
+            // ⭐ `#192`：源 = 选中轨 or 兜底，与投影同一份口径。
+            let Some(track) = display_track(&ui, &project) else {
+                set_routing_status(&ui, "新建连接没有生效：没有可显示的音轨");
+                report_rejected_with_reason(&ui, "新建连接", "没有可显示的音轨");
+                return;
+            };
+            let source_id = track.id.to_canonical_string();
+            let ops = match crate::bridge::route_connect_ops(&project, &source_id, &dest_id, &kind)
+            {
+                Ok(ops) => ops,
+                Err(reason) => {
+                    set_routing_status(&ui, &format!("新建连接没有生效：{reason}"));
+                    report_rejected_with_reason(&ui, "新建连接", &reason);
+                    refresh_undo_window(&ui, &port, true);
+                    return;
+                }
+            };
+            match port.commit_ops(now_ms(), "connect routing", ops) {
+                Ok(_) => set_routing_status(&ui, "已添加连接"),
+                Err(err) => {
+                    let reason = err.to_string();
+                    set_routing_status(&ui, &format!("新建连接没有生效：{reason}"));
+                    report_rejected_with_reason(&ui, "新建连接", &reason);
+                }
+            }
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+}
+
+/// 只写路由图的状态行（`routing-status`）；投影不覆盖它（与 `roll-edit-status` 同口径）。
+fn set_routing_status(ui: &MainWindow, status: &str) {
+    ui.set_routing_status(status.into());
 }
 
 // ===========================================================================
@@ -51050,6 +51223,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_mixer_edit(ui, port);
     wire_device_rack(ui, port);
     wire_send_strip(ui, port);
+    wire_routing_graph(ui, port);
     wire_macro_panel(ui, port);
     wire_bpm_commit(ui, port);
     wire_track_strip(ui, port);
@@ -52494,7 +52668,7 @@ pub fn wire_aether_actions(
 
     // ⑬ dock-tab-selected: 写 console-tab(旧控制台与快捷键 F7/F8/F9 的同一读数)。
     // 映射与 app.slint `apply-dock-tab` / `scene::CONSOLE_TABS` 同序:
-    // pianoroll=0, mixer=1, devices=2, stacked=3; 未知 tab 名不动 console-tab。
+    // pianoroll=0, mixer=1, devices=2, stacked=3, routing=4; 未知 tab 名不动 console-tab。
     ui.on_dock_tab_selected({
         let w = weak.clone();
         move |tab| {
@@ -52504,6 +52678,7 @@ pub fn wire_aether_actions(
                     "mixer" => 1,
                     "devices" => 2,
                     "stacked" => 3,
+                    "routing" => 4,
                     _ => return,
                 };
                 ui.set_console_tab(index);

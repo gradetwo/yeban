@@ -1,0 +1,265 @@
+// 路由图（T-FIX-2005296）：节点与连线的可视编辑面。
+//
+// 事实源是桥的 `routing_nodes` / `routing_edges` 投影（`ViewState`）；
+// 本组件只负责"列出来 + 点按钮"，改线/断开/新建的口径全部在桥的 planner 里
+// （`route_disconnect_ops` / `route_rewire_ops` / `route_connect_ops`），
+// 模型层（`RoutingGraph::validate`）是最终真理源 —— 非法连线在提交时被拒，
+// 原因写进 `routing-status`，不在界面里另写一套判据。
+//
+// 约定：改线不设"待定"态 —— [改目标] 点开改线栏后，点目的地按钮**立即**提交
+// （与发送条 `send_aux_select` 的立即提交同口径）；同一时间最多一条边在改线。
+import { Tokens } from "../tokens.slint";
+
+export component RoutingGraphView inherits VerticalLayout {
+    // ---- 投影（in）----
+    in property <[string]> routing-node-labels: [];
+    in property <[string]> routing-node-ids: [];
+    in property <[string]> routing-edge-labels: [];
+    in property <[string]> routing-edge-ids: [];
+    in property <[string]> routing-edge-kinds: [];
+    in property <[string]> routing-destination-ids: [];
+    in property <[string]> routing-destination-names: [];
+    in property <string> routing-source-label: "";
+    in property <string> routing-status: "";
+
+    // ---- 动作（out）----
+    // 断开一条边（边身份）。
+    callback route-disconnect(string);
+    // 改线：把一条边改到新目标（边身份，目标身份）。
+    callback route-rewire(string, string);
+    // 新建连接：为展示轨连一条边（目标身份，短码 "output" / "send"）。
+    callback route-connect(string, string);
+
+    // 正在改线的边（边身份；"" = 没有在改线的边）。
+    property <string> rewiring-edge-id: "";
+
+    accessible-role: region;
+    accessible-id: "routing-graph";
+    accessible-label: "路由图";
+    spacing: Tokens.space-5;
+    padding: Tokens.space-5;
+
+    Text {
+        text: "路由图";
+        font-family: Tokens.font-ui;
+        font-size: Tokens.font-size-lg;
+        font-weight: 700;
+        color: Tokens.skin-text-strong;
+        accessible-role: text;
+        accessible-label: "路由图";
+    }
+
+    Text {
+        text: "节点与连线来自工程路由图；改线后引擎按新路由出声，非法连线会被拒绝并说明原因。";
+        font-family: Tokens.font-ui;
+        font-size: Tokens.font-size-sm;
+        color: Tokens.skin-text-dim;
+        wrap: word-wrap;
+    }
+
+    // ---- 节点 ----
+    VerticalLayout {
+        spacing: Tokens.space-2;
+        Text {
+            text: "节点";
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-md;
+            font-weight: 700;
+            color: Tokens.skin-text-strong;
+            accessible-role: text;
+            accessible-label: "节点";
+        }
+        if routing-node-labels.length == 0: Text {
+            text: "没有路由节点";
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-sm;
+            color: Tokens.skin-text-dim;
+        }
+        for label[i] in routing-node-labels: Text {
+            text: label;
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-sm;
+            color: Tokens.skin-text-body;
+            accessible-role: text;
+            accessible-label: label;
+            accessible-id: "routing-node-" + i + "-row";
+            accessible-item-index: i;
+            accessible-item-count: routing-node-labels.length;
+        }
+    }
+
+    // ---- 连线 ----
+    VerticalLayout {
+        spacing: Tokens.space-2;
+        Text {
+            text: "连线";
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-md;
+            font-weight: 700;
+            color: Tokens.skin-text-strong;
+            accessible-role: text;
+            accessible-label: "连线";
+        }
+        if routing-edge-labels.length == 0: Text {
+            text: "没有路由连线";
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-sm;
+            color: Tokens.skin-text-dim;
+        }
+        for label[i] in routing-edge-labels: VerticalLayout {
+            spacing: Tokens.space-2;
+            HorizontalLayout {
+                spacing: Tokens.space-4;
+                Text {
+                    text: label;
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-sm;
+                    color: Tokens.skin-text-body;
+                    accessible-role: text;
+                    accessible-label: label;
+                    accessible-id: "routing-" + i + "-row";
+                    accessible-item-index: i;
+                    accessible-item-count: routing-edge-labels.length;
+                }
+                // 断开：立即提交。
+                TouchArea {
+                    accessible-role: button;
+                    accessible-label: "断开 " + label;
+                    accessible-id: "routing-" + i + "-disconnect-button";
+                    clicked => { root.route-disconnect(routing-edge-ids[i]); }
+                    Text {
+                        text: "断开";
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-sm;
+                        color: Tokens.accent;
+                    }
+                }
+                // 改目标：侧链边不在路由图里改目标（桥 planner 也会拒）。
+                if routing-edge-kinds[i] != "sidechain": TouchArea {
+                    accessible-role: button;
+                    accessible-label: "改目标 " + label;
+                    accessible-id: "routing-" + i + "-rewire-button";
+                    clicked => {
+                        if (root.rewiring-edge-id == routing-edge-ids[i]) {
+                            root.rewiring-edge-id = "";
+                        } else {
+                            root.rewiring-edge-id = routing-edge-ids[i];
+                        }
+                    }
+                    Text {
+                        text: "改目标";
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-sm;
+                        color: Tokens.accent;
+                    }
+                }
+            }
+            // 改线栏：正在改线的这条边才展开；点目的地立即提交。
+            if root.rewiring-edge-id == routing-edge-ids[i]: VerticalLayout {
+                spacing: Tokens.space-2;
+                Text {
+                    text: "改到：";
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-sm;
+                    color: Tokens.skin-text-dim;
+                }
+                for dest-name[j] in routing-destination-names: TouchArea {
+                    accessible-role: button;
+                    accessible-label: "改到 " + dest-name;
+                    accessible-id: "routing-rewire-dest-" + j + "-button";
+                    clicked => {
+                        root.route-rewire(routing-edge-ids[i], routing-destination-ids[j]);
+                        root.rewiring-edge-id = "";
+                    }
+                    Text {
+                        text: dest-name;
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-sm;
+                        color: Tokens.accent;
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- 新建连接 ----
+    VerticalLayout {
+        spacing: Tokens.space-2;
+        Text {
+            text: "新建连接";
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-md;
+            font-weight: 700;
+            color: Tokens.skin-text-strong;
+            accessible-role: text;
+            accessible-label: "新建连接";
+        }
+        if routing-source-label == "": Text {
+            text: "没有可用的源轨道（请先选中一条轨道）";
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-sm;
+            color: Tokens.skin-text-dim;
+        }
+        if routing-source-label != "": Text {
+            text: "为 " + routing-source-label + " 添加连接：";
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-sm;
+            color: Tokens.skin-text-body;
+            accessible-role: text;
+            accessible-label: "为 " + routing-source-label + " 添加连接";
+        }
+        if routing-source-label != "" && routing-destination-names.length == 0: Text {
+            text: "工程里没有可用的目标（总线或主输出）";
+            font-family: Tokens.font-ui;
+            font-size: Tokens.font-size-sm;
+            color: Tokens.skin-text-dim;
+        }
+        for dest-name[j] in routing-destination-names: HorizontalLayout {
+            spacing: Tokens.space-4;
+            Text {
+                text: dest-name;
+                font-family: Tokens.font-ui;
+                font-size: Tokens.font-size-sm;
+                color: Tokens.skin-text-body;
+                accessible-role: text;
+                accessible-label: dest-name;
+            }
+            TouchArea {
+                accessible-role: button;
+                accessible-label: "设为输出 " + dest-name;
+                accessible-id: "routing-dest-" + j + "-output-button";
+                clicked => { root.route-connect(routing-destination-ids[j], "output"); }
+                Text {
+                    text: "设为输出";
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-sm;
+                    color: Tokens.accent;
+                }
+            }
+            TouchArea {
+                accessible-role: button;
+                accessible-label: "添加发送 " + dest-name;
+                accessible-id: "routing-dest-" + j + "-send-button";
+                clicked => { root.route-connect(routing-destination-ids[j], "send"); }
+                Text {
+                    text: "添加发送";
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-sm;
+                    color: Tokens.accent;
+                }
+            }
+        }
+    }
+
+    // ---- 状态（宿主只写；与 `roll-edit-status` 同口径）----
+    Text {
+        text: routing-status;
+        font-family: Tokens.font-ui;
+        font-size: Tokens.font-size-sm;
+        color: Tokens.skin-text-dim;
+        wrap: word-wrap;
+        accessible-role: text;
+        accessible-label: routing-status;
+        accessible-id: "routing-status";
+    }
+}

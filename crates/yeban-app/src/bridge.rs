@@ -2090,6 +2090,91 @@ impl SendRowView {
     }
 }
 
+/// 路由图一个节点的投影行（T-FIX-2005296）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoutingNodeView {
+    /// 节点身份规范文本（`EntityId`，26 字符 ULID）。
+    pub id: String,
+    /// 节点显示名（`TrackV3::name`；不在 `tracks` 里时为 `"未知节点 {ulid}"`）。
+    pub name: String,
+    /// 节点类型显示（`"音轨"` / `"辅助返回"` / `"主总线"`）。
+    pub kind_label: String,
+}
+
+impl RoutingNodeView {
+    /// 一整行无障碍标签：`"{名} · {类型}"`。
+    #[must_use]
+    pub fn label(&self) -> String {
+        format!("{} · {}", self.name, self.kind_label)
+    }
+}
+
+/// 路由图一条边的投影行（T-FIX-2005296）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoutingEdgeView {
+    /// 边身份规范文本（`RoutingEdge::id`）。
+    pub edge_id: String,
+    /// 源节点身份规范文本。
+    pub source_id: String,
+    /// 目标节点身份规范文本。
+    pub destination_id: String,
+    /// 源节点显示名。
+    pub source_name: String,
+    /// 目标节点显示名。
+    pub destination_name: String,
+    /// 边类型（与模型 `RoutingKind` 同义）。
+    pub kind: RoutingKind,
+    /// 边增益（`None` = 单位增益）。
+    pub gain_db: Option<f32>,
+}
+
+impl RoutingEdgeView {
+    /// 一整行无障碍标签：`"{源} → {目标} · {类型} · {增益}"`，不含身份文本。
+    #[must_use]
+    pub fn label(&self) -> String {
+        format!(
+            "{} → {} · {} · {}",
+            self.source_name,
+            self.destination_name,
+            routing_kind_label(self.kind),
+            send_gain_display(self.gain_db)
+        )
+    }
+
+    /// 边类型给界面的短码（`"output"` / `"bus-output"` / `"send"` / `"sidechain"`）。
+    /// 界面只用它决定是否显示 [改目标]（侧链边不在路由图里改目标）。
+    #[must_use]
+    pub fn kind_code(&self) -> &'static str {
+        match self.kind {
+            RoutingKind::TrackToBus => "output",
+            RoutingKind::BusToMaster => "bus-output",
+            RoutingKind::SendToAux => "send",
+            RoutingKind::Sidechain => "sidechain",
+        }
+    }
+}
+
+/// 路由边类型的显示名（**唯一**的格式化实现；界面不许另写一份）。
+#[must_use]
+pub fn routing_kind_label(kind: RoutingKind) -> &'static str {
+    match kind {
+        RoutingKind::TrackToBus => "输出",
+        RoutingKind::BusToMaster => "总线输出",
+        RoutingKind::SendToAux => "发送",
+        RoutingKind::Sidechain => "侧链",
+    }
+}
+
+/// 路由节点类型的显示名（**唯一**的格式化实现）。
+#[must_use]
+pub fn routing_node_kind_label(kind: TrackKind) -> &'static str {
+    match kind {
+        TrackKind::Midi | TrackKind::Audio => "音轨",
+        TrackKind::AuxReturn => "辅助返回",
+        TrackKind::Master => "主总线",
+    }
+}
+
 /// 发送增益的显示文本（**唯一**的格式化实现）。
 ///
 /// `None` **不是** `0 dB`：它是模型里的"单位增益"一等状态（`RoutingEdge::gain_db` 的
@@ -2407,6 +2492,280 @@ fn send_strip_projection(
         .collect();
     let (available, reason) = send_create_availability_on(project, Some(track));
     (sends, available, reason)
+}
+
+/// 路由图视图的投影结果（T-FIX-2005296；具名 struct 而非 4 元组，
+/// 否则 `clippy::type_complexity` 报错）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoutingGraphProjection {
+    /// 节点行（按 `routing_graph.nodes` 的字典序）。
+    pub nodes: Vec<RoutingNodeView>,
+    /// 边行（按键序）。
+    pub edges: Vec<RoutingEdgeView>,
+    /// 目标清单：全部 `AuxReturn` 轨 ＋ 主总线（`BTreeMap` 身份序）。
+    pub destinations: Vec<(EntityId, String)>,
+    /// 源标签：展示轨名（无展示轨时为空串，界面显示空态）。
+    pub source_label: String,
+}
+
+/// 路由图视图的投影（T-FIX-2005296；[`ViewState`] 与宿主提交路径**共用**这一份口径）。
+#[must_use]
+pub fn routing_graph_projection(
+    project: &YebanProjectV1,
+    track: Option<&TrackV3>,
+) -> RoutingGraphProjection {
+    let node_name = |id: &EntityId| {
+        project.tracks.get(id).map_or_else(
+            || format!("未知节点 {}", id.to_canonical_string()),
+            |track| track.name.clone(),
+        )
+    };
+    let nodes = project
+        .routing_graph
+        .nodes
+        .iter()
+        .map(|id| RoutingNodeView {
+            id: id.to_canonical_string(),
+            name: node_name(id),
+            kind_label: project
+                .tracks
+                .get(id)
+                .map_or("未知", |track| routing_node_kind_label(track.kind))
+                .to_owned(),
+        })
+        .collect();
+    let edges = project
+        .routing_graph
+        .edges
+        .values()
+        .map(|edge| RoutingEdgeView {
+            edge_id: edge.id.to_canonical_string(),
+            source_id: edge.source_node.to_canonical_string(),
+            destination_id: edge.destination_node.to_canonical_string(),
+            source_name: node_name(&edge.source_node),
+            destination_name: node_name(&edge.destination_node),
+            kind: edge.kind,
+            gain_db: edge.gain_db,
+        })
+        .collect();
+    let destinations: Vec<(EntityId, String)> = project
+        .tracks
+        .values()
+        .filter(|track| track.kind == TrackKind::AuxReturn || track.kind == TrackKind::Master)
+        .map(|track| (track.id, track.name.clone()))
+        .collect();
+    let source_label = track.map_or_else(String::new, |track| track.name.clone());
+    RoutingGraphProjection {
+        nodes,
+        edges,
+        destinations,
+        source_label,
+    }
+}
+
+/// 路由边身份解析失败时的逐字原因（与发送条 `report_rejected_with_reason` 同口径）。
+pub const ROUTE_BAD_EDGE_ID_REASON: &str = "路由边身份不是合法的身份文本";
+/// 路由源身份解析失败时的逐字原因。
+pub const ROUTE_BAD_SOURCE_ID_REASON: &str = "路由源身份不是合法的身份文本";
+/// 路由目标身份解析失败时的逐字原因。
+pub const ROUTE_BAD_DEST_ID_REASON: &str = "路由目标身份不是合法的身份文本";
+/// 目标节点不在路由图里（或目标轨不存在）。
+pub const ROUTE_DEST_NOT_IN_GRAPH_REASON: &str = "目标节点不在路由图里";
+/// 路由源节点不在路由图里。
+pub const ROUTE_SOURCE_NOT_IN_GRAPH_REASON: &str = "路由源节点不在路由图里";
+/// 自环。
+pub const ROUTE_SELF_LOOP_REASON: &str = "不能把边连回自己";
+/// 目标没有变化（改线到同一目的地）。
+pub const ROUTE_NO_CHANGE_REASON: &str = "目标没有变化";
+/// 重复边。
+pub const ROUTE_DUPLICATE_REASON: &str = "该连接已存在（源与目的地相同），无法重复新建";
+/// 输出目标类型不对。
+pub const ROUTE_OUTPUT_DEST_REASON: &str = "输出目标必须是总线或主输出";
+/// 发送目标类型不对。
+pub const ROUTE_SEND_DEST_REASON: &str = "发送目标必须是辅助返回轨";
+/// 总线输出目标不对。
+pub const ROUTE_BUS_OUTPUT_DEST_REASON: &str = "总线只能输出到主输出";
+/// 侧链边不能在路由图里改目标。
+pub const ROUTE_SIDECHAIN_REWIRE_REASON: &str = "侧链边的目标不能在路由图里改（请用侧链专用入口）";
+
+fn route_edge_by_id<'a>(
+    project: &'a YebanProjectV1,
+    edge_id: &str,
+) -> Result<&'a RoutingEdge, String> {
+    let id = edge_id
+        .parse::<EntityId>()
+        .map_err(|_| ROUTE_BAD_EDGE_ID_REASON.to_owned())?;
+    project
+        .routing_graph
+        .edges
+        .get(&id)
+        .ok_or_else(|| "路由边不存在（可能已被删除）".to_owned())
+}
+
+/// 在图谱的克隆上预演一次\"断开旧边 + 接入新边\"：模型层 [`RoutingGraph::validate`]
+/// （含无环校验）不过 ⇒ 直接返回模型的原文原因。宿主提交时模型还会再校验一次
+/// （本函数只是把原因提前到提交前，**不是**第二真理源）。
+fn route_probe_acyclic(
+    project: &YebanProjectV1,
+    removed: Option<EntityId>,
+    added: &RoutingEdge,
+) -> Result<(), String> {
+    let mut probe = project.routing_graph.clone();
+    if let Some(id) = removed {
+        probe.edges.remove(&id);
+    }
+    probe.edges.insert(added.id, *added);
+    probe.validate().map_err(|err| err.to_string())
+}
+
+/// 断开一条路由边的**一次提交** `Op` 批（T-FIX-2005296；宿主与判据共用这一份口径）。
+pub fn route_disconnect_ops(project: &YebanProjectV1, edge_id: &str) -> Result<Vec<Op>, String> {
+    let edge = route_edge_by_id(project, edge_id)?;
+    Ok(vec![Op::DisconnectRouting {
+        edge_id: edge.id,
+        previous_edge: *edge,
+    }])
+}
+
+/// 把一条路由边改到新目标的**一次提交** `Op` 批（T-FIX-2005296）。
+///
+/// 语义：先断开旧边、再接一条**同类型、同增益**的新边（新身份）；两跳同批提交，
+/// 撤销时整批回退。目标类型必须与边类型匹配；环由 [`RoutingGraph::validate`]
+/// 在预演与提交时双重守住（模型是最终真理源）。
+pub fn route_rewire_ops(
+    project: &YebanProjectV1,
+    edge_id: &str,
+    dest_id: &str,
+) -> Result<Vec<Op>, String> {
+    let edge = *route_edge_by_id(project, edge_id)?;
+    let dest = dest_id
+        .parse::<EntityId>()
+        .map_err(|_| ROUTE_BAD_DEST_ID_REASON.to_owned())?;
+    if dest == edge.destination_node {
+        return Err(ROUTE_NO_CHANGE_REASON.to_owned());
+    }
+    if dest == edge.source_node {
+        return Err(ROUTE_SELF_LOOP_REASON.to_owned());
+    }
+    let dest_track = project
+        .tracks
+        .get(&dest)
+        .ok_or_else(|| ROUTE_DEST_NOT_IN_GRAPH_REASON.to_owned())?;
+    if !project.routing_graph.nodes.contains(&dest) {
+        return Err(ROUTE_DEST_NOT_IN_GRAPH_REASON.to_owned());
+    }
+    match edge.kind {
+        RoutingKind::TrackToBus => {
+            if dest_track.kind != TrackKind::AuxReturn && dest_track.kind != TrackKind::Master {
+                return Err(ROUTE_OUTPUT_DEST_REASON.to_owned());
+            }
+        }
+        RoutingKind::BusToMaster => {
+            if dest_track.kind != TrackKind::Master {
+                return Err(ROUTE_BUS_OUTPUT_DEST_REASON.to_owned());
+            }
+        }
+        RoutingKind::SendToAux => {
+            if dest_track.kind != TrackKind::AuxReturn {
+                return Err(ROUTE_SEND_DEST_REASON.to_owned());
+            }
+        }
+        RoutingKind::Sidechain => {
+            return Err(ROUTE_SIDECHAIN_REWIRE_REASON.to_owned());
+        }
+    }
+    if project.routing_graph.edges.values().any(|other| {
+        other.id != edge.id
+            && other.source_node == edge.source_node
+            && other.destination_node == dest
+            && other.kind == edge.kind
+    }) {
+        return Err(ROUTE_DUPLICATE_REASON.to_owned());
+    }
+    let new_edge = RoutingEdge {
+        id: EntityId::new(),
+        source_node: edge.source_node,
+        destination_node: dest,
+        kind: edge.kind,
+        gain_db: edge.gain_db,
+        source_lane: edge.source_lane,
+        dest_lane: edge.dest_lane,
+    };
+    route_probe_acyclic(project, Some(edge.id), &new_edge)?;
+    Ok(vec![
+        Op::DisconnectRouting {
+            edge_id: edge.id,
+            previous_edge: edge,
+        },
+        Op::ConnectRouting { edge: new_edge },
+    ])
+}
+
+/// 为源轨添加一条连接的**一次提交** `Op` 批（T-FIX-2005296）。
+///
+/// `kind` 是界面侧的短码：`"output"`（设为输出）/ `"send"`（添加发送）；
+/// 边类型按（源轨类型，目标轨类型）唯一派生（与新建轨的接线口径同源）。
+pub fn route_connect_ops(
+    project: &YebanProjectV1,
+    source_id: &str,
+    dest_id: &str,
+    kind: &str,
+) -> Result<Vec<Op>, String> {
+    let source = source_id
+        .parse::<EntityId>()
+        .map_err(|_| ROUTE_BAD_SOURCE_ID_REASON.to_owned())?;
+    let dest = dest_id
+        .parse::<EntityId>()
+        .map_err(|_| ROUTE_BAD_DEST_ID_REASON.to_owned())?;
+    if source == dest {
+        return Err(ROUTE_SELF_LOOP_REASON.to_owned());
+    }
+    let source_track = project
+        .tracks
+        .get(&source)
+        .ok_or_else(|| ROUTE_SOURCE_NOT_IN_GRAPH_REASON.to_owned())?;
+    let dest_track = project
+        .tracks
+        .get(&dest)
+        .ok_or_else(|| ROUTE_DEST_NOT_IN_GRAPH_REASON.to_owned())?;
+    if !project.routing_graph.nodes.contains(&source)
+        || !project.routing_graph.nodes.contains(&dest)
+    {
+        return Err(ROUTE_DEST_NOT_IN_GRAPH_REASON.to_owned());
+    }
+    let edge_kind = match (kind, source_track.kind, dest_track.kind) {
+        (
+            "output",
+            TrackKind::Midi | TrackKind::Audio,
+            TrackKind::AuxReturn | TrackKind::Master,
+        ) => RoutingKind::TrackToBus,
+        ("output", TrackKind::AuxReturn, TrackKind::Master) => RoutingKind::BusToMaster,
+        ("send", TrackKind::Midi | TrackKind::Audio, TrackKind::AuxReturn) => {
+            RoutingKind::SendToAux
+        }
+        ("output", TrackKind::AuxReturn, _) => {
+            return Err(ROUTE_BUS_OUTPUT_DEST_REASON.to_owned());
+        }
+        ("output", _, _) => return Err(ROUTE_OUTPUT_DEST_REASON.to_owned()),
+        ("send", _, _) => return Err(ROUTE_SEND_DEST_REASON.to_owned()),
+        _ => return Err("未知的连接类型".to_owned()),
+    };
+    if project.routing_graph.edges.values().any(|other| {
+        other.source_node == source && other.destination_node == dest && other.kind == edge_kind
+    }) {
+        return Err(ROUTE_DUPLICATE_REASON.to_owned());
+    }
+    let new_edge = RoutingEdge {
+        id: EntityId::new(),
+        source_node: source,
+        destination_node: dest,
+        kind: edge_kind,
+        gain_db: None,
+        source_lane: None,
+        dest_lane: None,
+    };
+    route_probe_acyclic(project, None, &new_edge)?;
+    Ok(vec![Op::ConnectRouting { edge: new_edge }])
 }
 
 /// "新建发送"的可用性 ＋ 不可用时的**逐字**原因（[`ViewState`] 与宿主提交路径共用的
@@ -6261,6 +6620,17 @@ pub struct ViewState {
     /// ⛔ 不把 [`Self::send_create_available`] 翻成 `true`（那条判据的逐字原因
     /// 是既有判据与屏读器都钉住的契约）。
     pub send_create_onestep: bool,
+    /// 路由图节点逐条投影（T-FIX-2005296）—— 路由视图的**唯一**事实源；节点按
+    /// `routing_graph.nodes` 的字典序（`RoutingGraph::nodes` 的不变量）。
+    pub routing_nodes: Vec<RoutingNodeView>,
+    /// 路由图边逐条投影（同上；边键序 ⇒ 跨进程确定）。
+    pub routing_edges: Vec<RoutingEdgeView>,
+    /// 添加 / 改线时的目标清单身份：全部 `AuxReturn` 轨 ＋ 主总线（身份序）。
+    pub routing_destination_ids: Vec<String>,
+    /// 与 [`Self::routing_destination_ids`] 同索引集的显示名。
+    pub routing_destination_names: Vec<String>,
+    /// 添加连接时的源：展示轨名；无展示轨时为空串（界面显示空态，禁止新建）。
+    pub routing_source_label: String,
     /// 工程轨数（**含主总线**）的显示文本：`"共 {n} 条轨"`。
     ///
     /// ⭐ 任务单 `#160`：它是"建轨 / 删轨真的发生了"在**同一面板**里的可见读数
@@ -6677,6 +7047,19 @@ impl ViewState {
         // 无返回轨时，当前主线允许同一次提交建轨并连线。
         let send_create_onestep = display.is_some() && send_aux_ids.is_empty();
 
+        // 路由图（T-FIX-2005296）：全图节点与边 + 添加连接的目的地清单；源标签是展示轨名。
+        let RoutingGraphProjection {
+            nodes: routing_nodes,
+            edges: routing_edges,
+            destinations: routing_destinations,
+            source_label: routing_source_label,
+        } = routing_graph_projection(project, display);
+        let (routing_destination_ids, routing_destination_names): (Vec<_>, Vec<_>) =
+            routing_destinations
+                .into_iter()
+                .map(|(id, name)| (id.to_canonical_string(), name))
+                .unzip();
+
         // 宏面板：与设备机架 / 发送条**同一条**展示轨（`display`）。条目就是
         // `TrackV3::macros` 的身份序下标 ⇒ 宿主提交的 `macro_index` 与这里同源。
         let macros = macro_projection(display);
@@ -6829,6 +7212,11 @@ impl ViewState {
             send_create_available,
             send_create_reason,
             send_create_onestep,
+            routing_nodes,
+            routing_edges,
+            routing_destination_ids,
+            routing_destination_names,
+            routing_source_label,
             track_count_label: format!("共 {} 条轨", project.tracks.len()),
             track_create_available,
             master_bus_label,
@@ -7519,6 +7907,51 @@ impl ViewState {
         self.sends
             .iter()
             .map(|row| row.gain_display.clone())
+            .collect()
+    }
+
+    /// 路由图每一行的节点标签（`"{名} · {类型}"`）。
+    #[must_use]
+    pub fn routing_node_labels(&self) -> Vec<String> {
+        self.routing_nodes
+            .iter()
+            .map(RoutingNodeView::label)
+            .collect()
+    }
+
+    /// 路由图每一行的节点身份（与 [`Self::routing_node_labels`] 同索引集）。
+    #[must_use]
+    pub fn routing_node_ids(&self) -> Vec<String> {
+        self.routing_nodes
+            .iter()
+            .map(|node| node.id.clone())
+            .collect()
+    }
+
+    /// 路由图每一行的边标签（`"{源} → {目标} · {类型} · {增益}"`，不含身份文本）。
+    #[must_use]
+    pub fn routing_edge_labels(&self) -> Vec<String> {
+        self.routing_edges
+            .iter()
+            .map(RoutingEdgeView::label)
+            .collect()
+    }
+
+    /// 路由图每一行的边身份（与 [`Self::routing_edge_labels`] 同索引集）。
+    #[must_use]
+    pub fn routing_edge_ids(&self) -> Vec<String> {
+        self.routing_edges
+            .iter()
+            .map(|edge| edge.edge_id.clone())
+            .collect()
+    }
+
+    /// 路由图每一行的边类型短码（`"output"` / `"bus-output"` / `"send"` / `"sidechain"`）。
+    #[must_use]
+    pub fn routing_edge_kinds(&self) -> Vec<String> {
+        self.routing_edges
+            .iter()
+            .map(|edge| edge.kind_code().to_owned())
             .collect()
     }
 

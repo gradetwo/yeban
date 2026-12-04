@@ -3117,6 +3117,90 @@ impl ElementRegistry {
             );
         }
 
+        // ------------------------------------------------------------ 路由图（T-FIX-2005296）
+        //
+        // 节点与连线逐条来自 `ViewState::routing_nodes` / `routing_edges`（与
+        // `RoutingGraphView` 同一份投影）；索引与界面行同序。改线栏 / 新建连接的
+        // 目标按钮与 `routing_destination_names` 同索引集。`routing-status` 是宿
+        // 主只写的运行态（不在 `ViewState` 里），与 `roll-edit-status` 同口径 ——
+        // 不在这里登记。
+        registry.add(
+            "routing-graph",
+            ElementKind::Region,
+            "console/routing_graph.slint",
+            "路由图",
+            false,
+        );
+        for (node_index, node) in view.routing_nodes.iter().enumerate() {
+            registry.add(
+                &format!("routing-node-{node_index}-row"),
+                ElementKind::ListItem,
+                "console/routing_graph.slint",
+                &node.label(),
+                false,
+            );
+        }
+        for (edge_index, edge) in view.routing_edges.iter().enumerate() {
+            registry.add(
+                &format!("routing-{edge_index}-row"),
+                ElementKind::ListItem,
+                "console/routing_graph.slint",
+                &edge.label(),
+                false,
+            );
+            registry.add(
+                &format!("routing-{edge_index}-disconnect-button"),
+                ElementKind::Button,
+                "console/routing_graph.slint",
+                &format!("断开 {}", edge.label()),
+                false,
+            );
+            // 侧链边不在路由图里改目标（界面不画按钮，桥 planner 也会拒）。
+            if edge.kind_code() != "sidechain" {
+                registry.add(
+                    &format!("routing-{edge_index}-rewire-button"),
+                    ElementKind::Button,
+                    "console/routing_graph.slint",
+                    &format!("改目标 {}", edge.label()),
+                    false,
+                );
+            }
+        }
+        for (dest_index, dest_name) in view.routing_destination_names.iter().enumerate() {
+            registry.add(
+                &format!("routing-rewire-dest-{dest_index}-button"),
+                ElementKind::Button,
+                "console/routing_graph.slint",
+                &format!("改到 {dest_name}"),
+                false,
+            );
+            registry.add(
+                &format!("routing-dest-{dest_index}-output-button"),
+                ElementKind::Button,
+                "console/routing_graph.slint",
+                &format!("设为输出 {dest_name}"),
+                false,
+            );
+            registry.add(
+                &format!("routing-dest-{dest_index}-send-button"),
+                ElementKind::Button,
+                "console/routing_graph.slint",
+                &format!("添加发送 {dest_name}"),
+                false,
+            );
+        }
+        // `routing-status` 是宿主只写的运行态（文本随每次手势变）；注册表只登记
+        // 它的静态名（与 `send-create-reason` 同口径：空串不登记，取一句说明）。
+        // 方向 2 要求 .slint 里的每个 accessible-id 都有注册表成员 ——
+        // `roll-edit-status` 没有 accessible-id 所以不用登记，本条有，必须登记。
+        registry.add(
+            "routing-status",
+            ElementKind::Text,
+            "console/routing_graph.slint",
+            "路由图状态",
+            false,
+        );
+
         // ------------------------------------------------------------ 宏面板
         //
         // 入口按钮与设备链**同住** Tab 3 的标题行（无条件声明，只有 `visible` 随
@@ -4208,6 +4292,7 @@ impl ElementRegistry {
             "tab-devices",
             "tab-mixer",
             "tab-pianoroll",
+            "tab-routing",
         ] {
             registry.add(
                 &format!("command-palette-{cmd_id}"),
@@ -4743,13 +4828,14 @@ impl ElementRegistry {
         );
 
         // ------------------------------------------------------ 下坞主视图标签（T-FIX-177）
-        // 四个标签是 `tab` 角色，选中态由 `accessible-item-selected` 朗读；
-        // 与 `transport.slint` 的视图切换同一套 tab 口径，但这里是下坞四页。
+        // 五个标签是 `tab` 角色，选中态由 `accessible-item-selected` 朗读；
+        // 与 `transport.slint` 的视图切换同一套 tab 口径，但这里是下坞五页。
         for (id, label) in [
             ("dock-tab-stacked", "设备堆叠"),
             ("dock-tab-devices", "设备机架"),
             ("dock-tab-mixer", "混音控制台"),
             ("dock-tab-pianoroll", "钢琴卷帘"),
+            ("dock-tab-routing", "路由图"),
         ] {
             registry.add(id, ElementKind::Tab, "lower_dock.slint", label, false);
         }
@@ -5579,7 +5665,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 /// `console/asset_pool_panel.slint`（15 号）是**任务单 `#133`** 加的素材池面板：
 /// 独立组件（住在 `MixerConsole` 里，Tab 1 才可见）⇒ 默认帧像素不变。它与上面
 /// 那一族同一条纪律：UI 加一个文件就必须在清单里显式改。
-pub const SLINT_MANIFEST: [&str; 52] = [
+pub const SLINT_MANIFEST: [&str; 53] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -5596,6 +5682,7 @@ pub const SLINT_MANIFEST: [&str; 52] = [
     "console/send_destination_picker.slint",
     "console/mixer_console.slint",
     "console/device_rack.slint",
+    "console/routing_graph.slint",
     // 素材池面板（任务单 `#133`）。
     "console/asset_pool_panel.slint",
     "dialogs/musical_pr_drawer.slint",
