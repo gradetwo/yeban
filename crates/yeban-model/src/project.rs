@@ -5219,6 +5219,12 @@ mod tests {
         "src/clip_fade.rs::GainSquaredPoly::c0",
         "src/clip_fade.rs::GainSquaredPoly::c1",
         "src/clip_fade.rs::GainSquaredPoly::c2",
+        // beat 导入（P0）：错误载体与提案的单一速度值，判定见 NUMERIC_FIELD_POLICY。
+        "src/beat_import.rs::BeatImportError::BpmOutOfRange.bpm",
+        "src/beat_import.rs::BeatImportError::InvalidTimestamp.value",
+        "src/beat_import.rs::BeatImportError::NonMonotonic.current",
+        "src/beat_import.rs::BeatImportError::NonMonotonic.previous",
+        "src/beat_import.rs::BeatImportProposal::uniform_bpm",
         // 持久化实体与 Op 载荷
         "src/music.rs::MidiNote::probability",
         "src/ops.rs::Op::SetRoutingGain.old_gain_db",
@@ -5289,6 +5295,31 @@ mod tests {
     /// P4 的 `LaneChainGainOutOfRange.value`，与 `PanOutOfRange.value`
     /// 同为错误输出载体）。
     const NUMERIC_FIELD_POLICY: &[(&str, &str, NumericProbe)] = &[
+        (
+            "src/beat_import.rs::BeatImportError::BpmOutOfRange.bpm",
+            "推导速度落在 MIN_BPM..=MAX_BPM 之外即拒绝并携带该值",
+            probe_beat_import_bpm_out_of_range,
+        ),
+        (
+            "src/beat_import.rs::BeatImportError::InvalidTimestamp.value",
+            "时间戳非有限或为负即拒绝并携带该值",
+            probe_beat_import_invalid_timestamp,
+        ),
+        (
+            "src/beat_import.rs::BeatImportError::NonMonotonic.current",
+            "时间戳非严格递增即拒绝并携带当前值",
+            probe_beat_import_non_monotonic,
+        ),
+        (
+            "src/beat_import.rs::BeatImportError::NonMonotonic.previous",
+            "时间戳非严格递增即拒绝并携带前一个值",
+            probe_beat_import_non_monotonic,
+        ),
+        (
+            "src/beat_import.rs::BeatImportProposal::uniform_bpm",
+            "等间隔时间戳的单一速度落在 MIN_BPM..=MAX_BPM 内才产出提案",
+            probe_beat_import_uniform_bpm,
+        ),
         (
             "src/music.rs::MidiNote::probability",
             "非有限拒绝（ProbabilityOutOfRange）；0.0..=1.0 外拒绝；None=必然触发",
@@ -6118,6 +6149,54 @@ mod tests {
         match result {
             Ok(()) => Ok(()),
             Err(error) => Err(format!("{what} 必须被接受, 实际 {error}")),
+        }
+    }
+
+    fn probe_beat_import_bpm_out_of_range() -> Result<(), String> {
+        let project = YebanProjectV1::default();
+        // 间隔 0.01s => 6000 BPM，越界。
+        match crate::beat_import::BeatImportProposal::plan_csv(&project, b"0.0\n0.01\n", "probe") {
+            Err(crate::beat_import::BeatImportError::BpmOutOfRange { bpm, .. })
+                if bpm > crate::project::MAX_BPM =>
+            {
+                Ok(())
+            }
+            other => Err(format!("越界速度必须被拒绝: {other:?}")),
+        }
+    }
+
+    fn probe_beat_import_invalid_timestamp() -> Result<(), String> {
+        let project = YebanProjectV1::default();
+        match crate::beat_import::BeatImportProposal::plan_csv(&project, b"-1.0\n0.5\n", "probe") {
+            Err(crate::beat_import::BeatImportError::InvalidTimestamp { value, .. })
+                if value < 0.0 =>
+            {
+                Ok(())
+            }
+            other => Err(format!("负时间戳必须被拒绝: {other:?}")),
+        }
+    }
+
+    fn probe_beat_import_non_monotonic() -> Result<(), String> {
+        let project = YebanProjectV1::default();
+        match crate::beat_import::BeatImportProposal::plan_csv(&project, b"1.0\n0.5\n", "probe") {
+            Err(crate::beat_import::BeatImportError::NonMonotonic {
+                previous, current, ..
+            }) if previous > current => Ok(()),
+            other => Err(format!("非单调时间戳必须被拒绝: {other:?}")),
+        }
+    }
+
+    fn probe_beat_import_uniform_bpm() -> Result<(), String> {
+        let project = YebanProjectV1::default();
+        // 等间隔 0.5s => 120 BPM。
+        match crate::beat_import::BeatImportProposal::plan_csv(
+            &project,
+            b"0.0\n0.5\n1.0\n",
+            "probe",
+        ) {
+            Ok(proposal) if proposal.uniform_bpm == Some(120.0) => Ok(()),
+            other => Err(format!("等间隔必须产出单一速度提案: {other:?}")),
         }
     }
 

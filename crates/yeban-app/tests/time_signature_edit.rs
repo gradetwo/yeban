@@ -12,10 +12,12 @@ use yeban_app::host::{parse_time_signature_text, time_signature_commit_ops_for};
 use yeban_model::{BarGrid, Op, TimeSignature, YebanProjectV1};
 
 fn base_project() -> YebanProjectV1 {
-    let mut project = YebanProjectV1::default();
-    project.time_signature = TimeSignature {
-        numerator: 4,
-        denominator: 4,
+    let mut project = YebanProjectV1 {
+        time_signature: TimeSignature {
+            numerator: 4,
+            denominator: 4,
+        },
+        ..YebanProjectV1::default()
     };
     project.time_signature_map.clear();
     project

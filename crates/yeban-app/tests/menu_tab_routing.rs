@@ -48,7 +48,13 @@ fn build_rig() -> LivePort<yeban_app::ui::MainWindow> {
     let production = host::ProductionLoop::without_engine();
     let engine = production.engine_handle();
     let view_cell = Rc::new(RefCell::new(view.clone()));
-    host::wire_aether_actions(port.ui(), Rc::clone(&undo), engine, view_cell);
+    host::wire_aether_actions(
+        port.ui(),
+        Rc::clone(&undo),
+        engine,
+        view_cell,
+        Rc::new(yeban_app::file_picker::NoPicker),
+    );
     port
 }
 

@@ -61001,10 +61001,10 @@ mod endpoint_watch_owner_tests {
 /// （op 或 GUI 回调，不手工写 Some）设置 fade 后，实时与离线渲染的重叠区
 /// 采样被交叉淡化"。
 #[cfg(test)]
-mod clip_edit_ops_tests {
+mod clip_edit_ops_fade_drag_tests {
     use super::{
-        ClipEditRefusal, ClipFadeSide, ClipTrimEdge, clip_fade_ops_for, clip_fade_ticks_for_drag,
-        clip_trim_to_playhead_ops_for,
+        ClipEditRefusal, ClipFadeSide, ClipTrimEdge, clip_fade_ops_for, clip_fade_ops_for_many,
+        clip_fade_ticks_for_drag, clip_trim_to_playhead_ops_for,
     };
     use crate::export_wav::WavExportOptions;
     use crate::render_core::render_project_f32_with_assets;
