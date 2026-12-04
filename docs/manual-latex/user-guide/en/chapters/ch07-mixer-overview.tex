@@ -80,6 +80,8 @@ area: master-bus level and loudness readings, letting you set overall volume wit
 touching any track fader. It is distinct from the bottom mixer console: the former
 governs "what you hear overall", the latter "how each track is balanced".
 
+The three readings carry units: INTEGRATED and SHORT-TERM are in LUFS, TRUE PEAK in dBTP; the numbers already include the unit. When no measurement is available or the data is stale, the readout shows \texttt{--}. The master meter latches an overload at full red: it stays red after the level falls, and clears only when you click the master meter or stop playback; clearing also resets the integrated and true-peak holds.
+
 \screenshot{ch07-control-room}{The Control Room panel showing master-bus level and loudness readings}
 
 \section{Division of Labour with the Mixing Manual}
