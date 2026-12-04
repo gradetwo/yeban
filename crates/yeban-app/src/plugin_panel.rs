@@ -44,13 +44,14 @@ pub fn ara_bind_preflight(path: &Path, active_bytes: u64) -> Result<u64, String>
     ara_preflight(len, active_bytes).map_err(|error| format!("{error}: {}", path.display()))
 }
 
-/// 插件装载的执行口径（T-FIX-338）：装载只做验证并写设备定义（“仅登记”）。
+/// 插件装载的执行口径（T-FIX-338，T-FIX-2005304 修订）。
 ///
-/// 实时播放不执行插件（实时回调内禁分配／锁／IO，见 AGENTS.md §2 红线 7，
-/// 引擎没有插件实例的无锁生命周期）；离线导出与整曲预览执行已装载的插件链
+/// CLAP 效果器每轨首台由 GUI 在控制线程装载/激活，经引擎的
+/// [`yeban_engine::external::ExternalEffect`] 在实时播放里按块执行；
+/// VST3 仍是“仅登记”，实时播放不执行。离线导出与整曲预览执行已装载的插件链
 /// （每轨一台乐器 + 全部效果器）。本常量是面板提示的**唯一**来源：
 /// 打开面板时与装载成功后都显示它，⛔ 不在 Slint 里另写一份（两份迟早漂移）。
-pub const PLUGIN_REGISTRATION_NOTE: &str = "仅登记：实时播放不执行该插件；离线导出与整曲预览执行已装载的插件链（每轨一台乐器 + 全部效果器）。";
+pub const PLUGIN_REGISTRATION_NOTE: &str = "CLAP 效果器在实时播放中执行（每轨首台）；VST3 仅登记，实时播放不执行，离线导出与整曲预览执行已装载的插件链（每轨一台乐器 + 全部效果器）。";
 
 /// 在 `lang` 下的插件登记说明。中文态直接返回常量；其余八语不得残留中文。
 #[must_use]
@@ -59,28 +60,28 @@ pub fn plugin_registration_note_in(lang: Language) -> &'static str {
     match lang {
         ZhCn => PLUGIN_REGISTRATION_NOTE,
         EnUs => {
-            "Registration only: this plugin is not executed during live playback; offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)."
+            "CLAP effects execute during live playback (first per track); VST3 is registration only and is not executed live; offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)."
         }
         FrFr => {
-            "Enregistrement uniquement : ce plugin n'est pas exécuté pendant la lecture en direct ; l'export hors ligne et la prévisualisation du morceau complet exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste)."
+            "Les effets CLAP s'exécutent pendant la lecture en direct (le premier par piste) ; VST3 est seulement enregistré et ne s'exécute pas en direct ; l'export hors ligne et la prévisualisation exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste)."
         }
         EsEs => {
-            "Solo registro: este plugin no se ejecuta durante la reproducción en directo; la exportación sin conexión y la vista previa de la canción completa ejecutan la cadena de plugins cargados (un instrumento + todos los efectos por pista)."
+            "Los efectos CLAP se ejecutan durante la reproducción en directo (el primero por pista); VST3 solo se registra y no se ejecuta en directo; la exportación sin conexión y la vista previa ejecutan la cadena de plugins cargados (un instrumento + todos los efectos por pista)."
         }
         PtBr => {
-            "Apenas registro: este plugin não é executado durante a reprodução ao vivo; a exportação offline e a prévia da música completa executam a cadeia de plugins carregados (um instrumento + todos os efeitos por faixa)."
+            "Efeitos CLAP são executados durante a reprodução ao vivo (o primeiro por faixa); VST3 é apenas registrado e não é executado ao vivo; a exportação offline e a prévia executam a cadeia de plugins carregados (um instrumento + todos os efeitos por faixa)."
         }
         JaJp => {
-            "登録のみ：リアルタイム再生ではこのプラグインを実行しません。オフライン書き出しと曲全体のプレビューでは、読み込まれたプラグインチェーン（トラックごとに1つの楽器＋すべてのエフェクト）を実行します。"
+            "CLAP エフェクトはリアルタイム再生中に実行されます（各トラックの先頭のみ）。VST3 は登録のみでリアルタイム実行されません。オフライン書き出しと曲全体のプレビューでは、読み込まれたプラグインチェーン（トラックごとに1つの楽器＋すべてのエフェクト）を実行します。"
         }
         KoKr => {
-            "등록만: 실시간 재생 중에는 이 플러그인을 실행하지 않습니다. 오프라인 내보내기와 곡 전체 미리보기에서는 로드된 플러그인 체인(트랙당 악기 1개 + 모든 이펙트)을 실행합니다."
+            "CLAP 효과는 실시간 재생 중에 실행됩니다(트랙당 첫 번째만). VST3는 등록만 되며 실시간으로 실행되지 않습니다. 오프라인 내보내기와 곡 전체 미리보기에서는 로드된 플러그인 체인(트랙당 악기 1개 + 모든 이펙트)을 실행합니다."
         }
         RuRu => {
-            "Только регистрация: во время воспроизведения в реальном времени этот плагин не выполняется; при офлайн-экспорте и предпросмотре всей песни выполняется цепочка загруженных плагинов (один инструмент + все эффекты на дорожку)."
+            "Эффекты CLAP выполняются при воспроизведении в реальном времени (первый на дорожку); VST3 только регистрируется и не выполняется в реальном времени; при офлайн-экспорте и предпросмотре выполняется цепочка загруженных плагинов (один инструмент + все эффекты на дорожку)."
         }
         DeDe => {
-            "Nur Registrierung: Dieses Plugin wird während der Live-Wiedergabe nicht ausgeführt; Offline-Export und Vorschau des gesamten Songs führen die geladene Plug-in-Kette aus (ein Instrument + alle Effekte pro Spur)."
+            "CLAP-Effekte werden während der Live-Wiedergabe ausgeführt (der erste pro Spur); VST3 wird nur registriert und nicht live ausgeführt; Offline-Export und Vorschau führen die geladene Plug-in-Kette aus (ein Instrument + alle Effekte pro Spur)."
         }
     }
 }
@@ -583,6 +584,8 @@ pub fn failure_ledger_path() -> PathBuf {
 #[must_use]
 pub fn scan(extra_paths: &str) -> ScanReport {
     let mut paths = Host::default_search_paths();
+    // T-FIX-2005304：CLAP 是 GUI 第二格式；标准 CLAP 根与额外目录一视同仁。
+    paths.extend(Host::default_clap_search_paths());
     let mut extra_roots: Vec<PathBuf> = Vec::new();
     for piece in extra_paths.split(';') {
         let trimmed = piece.trim();
@@ -660,7 +663,9 @@ fn scan_paths_with_blacklist(paths: &[PathBuf], blacklist: &[PluginStatusEntry])
         .filter(|entry| entry.disabled && entry.class_id.is_empty())
         .map(|entry| entry.path.clone())
         .collect();
-    let (descriptors, scope) = Host::scan_with_scope_skipping(paths, &skip_paths);
+    let (mut descriptors, scope) = Host::scan_with_scope_skipping(paths, &skip_paths);
+    // T-FIX-2005304：CLAP 扫描与 VST3 结果并表；失败行同样进面板（可见错误）。
+    descriptors.extend(Host::scan_clap_skipping(paths, &skip_paths));
     let mut rows = Vec::new();
     for descriptor in descriptors {
         if descriptor.classes.is_empty() {
@@ -848,8 +853,15 @@ pub fn load_device_with_jsfx(
     // ⭐ T-FIX-2004125：GUI「装载到当前轨」与离线导出共用同一句隔离预检。
     // 平台没有共享内存后端（或探针定位不到）⇒ 在**登记成功之前**响亮拒绝，
     // 而不是先把设备写进工程、等导出才 exit 5；⛔ 不回退进程内。
-    yeban_plugin_host::isolated::isolation_preflight()
-        .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
+    // CLAP 只走 GUI 进程内实例（本单边界），没有 VST3 的进程外隔离探针；
+    // ⛔ 不能拿 VST3 预检把 CLAP 挡在门外，也不能把 CLAP 冒充成隔离子进程。
+    let is_clap = std::path::Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
+    if !is_clap {
+        yeban_plugin_host::isolated::isolation_preflight()
+            .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
+    }
     let absolute_jsfx = guard_jsfx_path(jsfx_path)?;
     let class_name = class.unwrap_or_default();
     if !class_name.to_ascii_lowercase().contains("ysfx") {
@@ -925,8 +937,15 @@ pub fn load_device(
     // ⭐ T-FIX-2004125：GUI「装载到当前轨」与离线导出共用同一句隔离预检。
     // 平台没有共享内存后端（或探针定位不到）⇒ 在**登记成功之前**响亮拒绝，
     // 而不是先把设备写进工程、等导出才 exit 5；⛔ 不回退进程内。
-    yeban_plugin_host::isolated::isolation_preflight()
-        .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
+    // CLAP 只走 GUI 进程内实例（本单边界），没有 VST3 的进程外隔离探针；
+    // ⛔ 不能拿 VST3 预检把 CLAP 挡在门外，也不能把 CLAP 冒充成隔离子进程。
+    let is_clap = std::path::Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
+    if !is_clap {
+        yeban_plugin_host::isolated::isolation_preflight()
+            .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
+    }
     let (mut instance, device_kind): (Box<dyn PluginInstance>, DeviceKind) = match kind {
         "instrument" => (
             Host::load(path, class).map_err(|error| format!("插件验证加载失败: {error}"))?,
@@ -1479,6 +1498,107 @@ mod tests {
         }
     }
 
+    /// T-FIX-2005304：GUI 面板扫描必须列出 CLAP，且装载走同一 `load_device`。
+    #[test]
+    fn gui_scan_lists_clap_and_load_device_builds_definition() {
+        let dir = temp_dir("clap-gui");
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../yeban-plugin-host/tests/fixtures/fixture_clap_plugin.rs");
+        let out = dir.join("fixture.clap");
+        let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_owned());
+        let output = std::process::Command::new(rustc)
+            .args([
+                "--crate-type",
+                "cdylib",
+                "--edition",
+                "2021",
+                "-o",
+                out.to_str().expect("产物路径"),
+                source.to_str().expect("夹具路径"),
+            ])
+            .output()
+            .expect("启动 rustc");
+        assert!(
+            output.status.success(),
+            "GUI CLAP 夹具编译失败：{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report = scan_paths(std::slice::from_ref(&dir));
+        assert_eq!(report.rows.len(), 2, "两类应各一行: {:?}", report.rows);
+        assert!(
+            report
+                .rows
+                .iter()
+                .all(|row| row.path == out.to_string_lossy())
+        );
+        assert!(
+            report
+                .rows
+                .iter()
+                .any(|row| row.kind == "instrument" && row.class_name == "Fixture CLAP Synth")
+        );
+        assert!(
+            report
+                .rows
+                .iter()
+                .any(|row| row.kind == "effect" && row.class_name == "Fixture CLAP Gain")
+        );
+        let definition = load_device(
+            out.to_str().expect("路径"),
+            Some("Fixture CLAP Synth"),
+            "instrument",
+        )
+        .expect("GUI 应装载 CLAP 乐器");
+        assert_eq!(definition.name, "Fixture CLAP Synth");
+        assert_eq!(definition.kind, DeviceKind::ExternalInstrument);
+        assert!(definition.plugin.is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-FIX-2005304 验收：坏 CLAP 在 GUI 扫描里给可见错误，装载也响亮失败。
+    #[test]
+    fn gui_bad_clap_reports_visible_error() {
+        let dir = temp_dir("clap-gui-bad");
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../yeban-plugin-host/tests/fixtures/fixture_clap_bad.rs");
+        let out = dir.join("fixture_bad.clap");
+        let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_owned());
+        let output = std::process::Command::new(rustc)
+            .args([
+                "--crate-type",
+                "cdylib",
+                "--edition",
+                "2021",
+                "-o",
+                out.to_str().expect("产物路径"),
+                source.to_str().expect("夹具路径"),
+            ])
+            .output()
+            .expect("启动 rustc");
+        assert!(
+            output.status.success(),
+            "坏 CLAP 夹具编译失败：{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report = scan_paths(std::slice::from_ref(&dir));
+        assert_eq!(
+            report.rows.len(),
+            1,
+            "坏插件应留一行可见错误: {:?}",
+            report.rows
+        );
+        let error = report.rows[0].error.as_deref().unwrap_or_default();
+        assert!(error.contains("CLAP"), "扫描错误应点名 CLAP: {error}");
+        assert!(!report.rows[0].usable);
+        let load_error = load_device(out.to_str().expect("路径"), None, "effect")
+            .expect_err("坏 CLAP 装载必须失败");
+        assert!(
+            load_error.contains("CLAP"),
+            "装载错误应点名 CLAP: {load_error}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// T-FIX-2002208 红对照：同 classId 多路径/符号链接 ⇒ 塌成一行。
     #[test]
     fn dedup_collapses_same_class_id_from_multiple_paths() {
@@ -1610,11 +1730,11 @@ mod tests {
     #[test]
     fn registration_note_states_the_execution_policy() {
         assert!(
-            PLUGIN_REGISTRATION_NOTE.contains("仅登记"),
+            PLUGIN_REGISTRATION_NOTE.contains("CLAP 效果器在实时播放中执行"),
             "{PLUGIN_REGISTRATION_NOTE}"
         );
         assert!(
-            PLUGIN_REGISTRATION_NOTE.contains("实时播放不执行"),
+            PLUGIN_REGISTRATION_NOTE.contains("VST3 仅登记"),
             "{PLUGIN_REGISTRATION_NOTE}"
         );
         assert!(

@@ -92,6 +92,7 @@ pub mod vst3_catalog;
 // 拼 GitHub 归档直链，交给 `sound_library` 的既有安装腿。⛔ 不手写第二份清单。
 pub mod builtin_sounds;
 // ⭐ **缺音源的友好引导**（打开工程时）：算出"哪条轨缺哪件、能不能一键装回来"。
+pub mod clap_live;
 pub mod cli;
 pub mod debug_out;
 // ⭐ 工程脏标记的**纯逻辑层**（T-FIX-208）：saved_head 保存点 + 头指针脏判定。

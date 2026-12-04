@@ -47,6 +47,7 @@
 #![deny(missing_docs)]
 
 pub mod ara;
+pub mod clap;
 pub mod dylib;
 pub mod editor;
 pub mod error;

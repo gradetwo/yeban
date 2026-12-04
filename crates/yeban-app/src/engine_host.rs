@@ -242,6 +242,8 @@ pub enum EngineHostError {
     ///
     /// 失败时**既有的一代引擎一位不动**（发布点在这一步之前没有动过任何状态）。
     Sfz(SfzLoadError),
+    /// ⭐ T-FIX-2005304：GUI CLAP 插件装载/激活失败（坏插件**可见**报错）。
+    ExternalPlugin(String),
 }
 
 impl core::fmt::Display for EngineHostError {
@@ -251,6 +253,7 @@ impl core::fmt::Display for EngineHostError {
             Self::NoEngine => write!(formatter, "还没有一代引擎 (reload 从未成功过)"),
             Self::Device(error) => write!(formatter, "音频设备打开失败: {error}"),
             Self::Sfz(error) => write!(formatter, "SFZ 摊平失败: {error}"),
+            Self::ExternalPlugin(error) => write!(formatter, "CLAP 插件实时装载失败: {error}"),
         }
     }
 }
@@ -262,6 +265,7 @@ impl core::error::Error for EngineHostError {
             Self::NoEngine => None,
             Self::Device(error) => Some(error),
             Self::Sfz(error) => Some(error),
+            Self::ExternalPlugin(_) => None,
         }
     }
 }
@@ -1231,6 +1235,11 @@ impl LoopPlan {
 #[derive(Default)]
 pub struct EngineHost {
     generation: u64,
+    /// ⭐ T-FIX-2005304：已激活的 CLAP 效果器（增量发布复用同一实例，不重新装载）。
+    clap_live: Option<(
+        String,
+        std::sync::Arc<yeban_engine::external::ExternalEffectSlot>,
+    )>,
     /// **快照版本号**（`EngineSnapshot::revision` 的唯一来源）：每次
     /// [`EngineHost::reload`] 或 [`EngineHost::publish_project`] `+1`。
     ///
@@ -2162,6 +2171,11 @@ impl EngineHost {
         //    之前；失败**不**换代（某份素材跳过 ＋ 报告，见 `arm_audio_clips_into_snapshot`）。
         //    ⚠ 没有接字节来源 / 没有音频片段 ⇒ 这一步是**空操作**，输出与接线前逐位相同。
         let snapshot = self.arm_audio_clips_into_snapshot(project, snapshot);
+        // ⭐ T-FIX-2005304：GUI 的 CLAP 首台效果器在**控制线程**装载/激活；坏插件在这里
+        // 响亮失败（⛔ 不静默跳过），旧一代引擎保持不动。
+        let (snapshot, clap_live) =
+            crate::clap_live::arm_first_clap_effect(project, snapshot, None)
+                .map_err(EngineHostError::ExternalPlugin)?;
         // ⭐ ⭐ 第 1.4 步（T-FIX-2005088，冻结 S2）：已冻结轨的烘焙 PCM 注入
         //    （离线渲染 ⇒ `with_frozen_audio`）。位置与第 1.3 步**同一条纪律**：
         //    投影/摊平/音频注入之后、关设备腿之前；失败**不**换代（某轨无烘焙 ＋
@@ -2249,6 +2263,7 @@ impl EngineHost {
         self.transport_mirror = Some(mirror);
         self.stats_mirror = Some(stats_mirror);
         self.generation = generation;
+        self.clap_live = clap_live;
         self.snapshot_revision = revision;
         self.last_project = Some(project.clone());
         // 新运行时 ⇒ 新 `ParamTable`（默认值）⇒ 去重缓存清掉，下一跳全量重发。
@@ -2531,6 +2546,10 @@ impl EngineHost {
         //    **仍然带 PCM**（PCM 不在工程模型里 ⇒ 每个修订都要重注入）。缓存保证同一素材
         //    只解码一次（`audio_cache_readings().decodes` 是判据读数）。
         let snapshot = self.arm_audio_clips_into_snapshot(project, snapshot);
+        // ⭐ T-FIX-2005304：增量发布复用已激活的 CLAP 实例；首次装载失败则响亮返回。
+        let (snapshot, clap_live) =
+            crate::clap_live::arm_first_clap_effect(project, snapshot, self.clap_live.as_ref())
+                .map_err(EngineHostError::ExternalPlugin)?;
         // ⭐ ⭐ T-FIX-2005088（冻结 S2）的**第二个**接线点：与 `reload` 走**同一个**
         //    `arm_frozen_tracks_into_snapshot` ⇒ 冻结 / 解冻 / 撤销 / 重做发布的新快照
         //    **仍然带烘焙**（PCM 不在工程模型里 ⇒ 每个修订都要重注入；缓存保证同一份
@@ -2556,6 +2575,7 @@ impl EngineHost {
             }
         }
         self.snapshot_revision = revision;
+        self.clap_live = clap_live;
         self.last_mark = Some(mark);
         self.last_project = Some(project.clone());
         Ok(PublishOutcome::Published(revision))

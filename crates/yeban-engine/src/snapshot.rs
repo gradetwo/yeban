@@ -826,6 +826,12 @@ pub struct EngineSnapshot {
     /// "不在表里"与"表里是空链"在实时侧同解 ⇒ 这个容器的大小只与"真的挂了几台插入器件"有关，
     /// 与工程轨道数无关。**一台都没有时它是空表 ⇒ 实时侧整段跳过**。
     inserts: BTreeMap<EntityId, InsertParams>,
+    /// ⭐ T-FIX-2005304：**GUI 外置插件（CLAP）实时执行槽**。
+    ///
+    /// 装载／激活在控制线程（`yeban-app` 的 CLAP 适配器）完成，快照只携带已激活的
+    /// 实例；实时侧在插入链末尾按块调用 [`crate::external::ExternalEffectSlot::process`]。
+    /// 空表 ⇒ 整段跳过 ⇒ 默认工程逐位不变。
+    external_effects: Vec<std::sync::Arc<crate::external::ExternalEffectSlot>>,
     /// 每轨的**鼓机音源**（`yeban_dsp::drums`）[ARCH-RT-001, ARCH-RT-004, ARCH-DSP-001]。
     ///
     /// ⚠ **引擎侧临时形状**（与 [`Self::tones`] / [`Self::inserts`] 同族）：由
@@ -1336,6 +1342,7 @@ impl EngineSnapshot {
             // ⛔ `from_parts` **不**填音频片段：摆放只能由 [`Self::from_project`] 投影、
             // PCM 只能由 [`Self::with_audio_asset`] 注入（见 [`crate::audio_clip`]）。
             audio_clips: BTreeMap::new(),
+            external_effects: Vec::new(),
             // ⛔ `from_parts` **不**填冻结烘焙：只能由 [`Self::with_frozen_audio`]
             // 注入（见 [`FrozenAudio`]）。
             frozen_audio: BTreeMap::new(),
@@ -1419,6 +1426,54 @@ impl EngineSnapshot {
         self.routing.compile_lane_routes(graph, &layouts);
         self.lane_chains = lane_chains;
         self
+    }
+
+    /// 附上每轨的音色参数（**引擎侧临时形状**，见 [`crate::synth::ToneParams`]）。
+    ///
+    /// 不在表里的轨道在实时侧退回**旁通** ⇒ 逐位不变（这是默认口径）。
+    /// ⭐ T-FIX-2005304：给一个节点附上**已激活的 CLAP 效果器**（GUI 实时执行）。
+    ///
+    /// 同一节点只保留**第一台**（与离线 `hosted_effect_index` 的首台胜出口径一致）；
+    /// 后续同节点调用覆盖前一台（控制面重载时的确定性更新）。⛔ 不读盘、不加锁：
+    /// 实例由调用方在控制线程装载后按值移入。
+    #[must_use]
+    pub fn with_external_effect(
+        mut self,
+        track: EntityId,
+        effect: Box<dyn crate::external::ExternalEffect>,
+        bypassed: bool,
+    ) -> Self {
+        self.external_effects.push(std::sync::Arc::new(
+            crate::external::ExternalEffectSlot::new(track, effect, bypassed),
+        ));
+        self
+    }
+
+    /// 同 [`Self::with_external_effect`]，但复用一个**已经激活**的槽（控制面增量发布时
+    /// 不重新装载插件，插件的延迟线／振荡器状态跨快照连续）。
+    #[must_use]
+    pub fn with_external_effect_slot(
+        mut self,
+        slot: std::sync::Arc<crate::external::ExternalEffectSlot>,
+    ) -> Self {
+        self.external_effects
+            .retain(|existing| existing.track() != slot.track());
+        self.external_effects.push(slot);
+        self
+    }
+
+    /// 本快照里的外置效果器槽（只读；音频线程按节点线性扫描）。
+    #[must_use]
+    pub fn external_effects(&self) -> &[std::sync::Arc<crate::external::ExternalEffectSlot>] {
+        &self.external_effects
+    }
+
+    /// 某个节点是否挂了外置效果器。
+    #[must_use]
+    pub fn has_external_effect(&self, track: EntityId) -> bool {
+        self.external_effects
+            .iter()
+            .any(|slot| slot.track() == track)
     }
 
     /// 附上每轨的音色参数（**引擎侧临时形状**，见 [`crate::synth::ToneParams`]）。

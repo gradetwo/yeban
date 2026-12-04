@@ -10,6 +10,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use crate::clap::ClapInstance;
 use crate::error::{ClassKindObservation, HostError, InstantiationFailure};
 use crate::stub::{StubEffect, StubInstrument, StubSlowInstrument};
 use crate::types::{PluginDescriptor, PluginInstance, PluginKind, tuid_hex};
@@ -235,11 +236,53 @@ impl Host {
         out
     }
 
+    /// 环境变量 `YEBAN_CLAP_PATHS` 列出的目录（空串项跳过；CLAP 只接 GUI）。
+    #[must_use]
+    pub fn env_clap_search_paths() -> Vec<PathBuf> {
+        std::env::var("YEBAN_CLAP_PATHS")
+            .unwrap_or_default()
+            .split(PATH_LIST_SEP)
+            .filter(|item| !item.is_empty())
+            .map(PathBuf::from)
+            .collect()
+    }
+
+    /// CLAP 标准目录（Linux `~/.clap`＋`/usr/lib/clap`；
+    /// macOS 用户＋系统 `Library/Audio/Plug-Ins/CLAP`；
+    /// Windows `%COMMONPROGRAMFILES%\CLAP`）。
+    #[must_use]
+    pub fn default_clap_search_paths() -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        #[cfg(target_os = "linux")]
+        {
+            if let Some(home) = std::env::var_os("HOME") {
+                out.push(PathBuf::from(home).join(".clap"));
+            }
+            out.push(PathBuf::from("/usr/lib/clap"));
+        }
+        #[cfg(target_os = "macos")]
+        {
+            if let Some(home) = std::env::var_os("HOME") {
+                out.push(PathBuf::from(home).join("Library/Audio/Plug-Ins/CLAP"));
+            }
+            out.push(PathBuf::from("/Library/Audio/Plug-Ins/CLAP"));
+        }
+        #[cfg(target_os = "windows")]
+        {
+            if let Ok(common) = std::env::var("COMMONPROGRAMFILES") {
+                out.push(PathBuf::from(common).join("CLAP"));
+            }
+        }
+        out
+    }
+
     /// 全部扫描根（环境变量在前，平台标准路径在后；调用方可再追加 `paths`）。
     #[must_use]
     pub fn all_search_paths(extra: &[PathBuf]) -> Vec<PathBuf> {
         let mut out = Self::env_search_paths();
+        out.extend(Self::env_clap_search_paths());
         out.extend(Self::default_search_paths());
+        out.extend(Self::default_clap_search_paths());
         out.extend(extra.iter().cloned());
         out
     }
@@ -297,10 +340,10 @@ impl Host {
         let candidate = Path::new(path);
         let extension_ok = candidate
             .extension()
-            .is_some_and(|ext| ext == "vst3" || ext == DYLIB_EXTENSION);
+            .is_some_and(|ext| ext == "vst3" || ext == "clap" || ext == DYLIB_EXTENSION);
         if !extension_ok {
             return Err(HostError::InvalidPluginPath(format!(
-                "`{path}` 不是 `.vst3` 包或平台动态库（扩展名须为 .vst3／.{DYLIB_EXTENSION}）"
+                "`{path}` 不是 `.vst3`／`.clap` 包或平台动态库（扩展名须为 .vst3／.clap／.{DYLIB_EXTENSION}）"
             )));
         }
         let canonical = candidate.canonicalize().map_err(|error| {
@@ -308,6 +351,11 @@ impl Host {
                 "`{path}` 无法规范化（路径不存在或不可达）: {error}"
             ))
         })?;
+        // T-FIX-2005457：CLAP 只接 GUI，路径由用户在选择器里显式给出 ⇒ 不再套用
+        // VST3 的搜索根白名单；扩展名 / 存在性 / 加载期验证三道门保持原样。
+        if is_clap_path(candidate) {
+            return Ok(canonical);
+        }
         match Self::canonical_roots_containing(&canonical, roots) {
             Ok(()) => Ok(canonical),
             Err(canonical_roots) => Err(HostError::InvalidPluginPath(format!(
@@ -527,6 +575,18 @@ impl Host {
         if let Some(stub_name) = path.strip_prefix(STUB_PREFIX) {
             return Self::load_stub(stub_name, want_kind);
         }
+        if is_clap_path(Path::new(path)) {
+            let binary = resolve_clap_binary(Path::new(path)).ok_or_else(|| {
+                HostError::InvalidPluginPath(format!("`.clap` 包 `{path}` 内找不到平台动态库"))
+            })?;
+            let binary = binary.to_string_lossy().into_owned();
+            let module = crate::clap::ClapModule::load(&binary)?;
+            let mut instance = ClapInstance::open(&module, plugin_id, want_kind)?;
+            // 与 VST3 同款验证激活循环。
+            instance.activate(48_000.0, 4096)?;
+            instance.deactivate();
+            return Ok(Box::new(instance));
+        }
         // `.vst3` 包路径先解析到包内平台动态库（与扫描侧同一口径；不解析则 `Is a directory`）。
         let module_path = {
             let candidate = Path::new(path);
@@ -669,6 +729,54 @@ impl Host {
             ))),
         }
     }
+
+    /// 扫描 CLAP 模块（`*.clap`；目录包与单文件都认）。只给 GUI／宿主层用。
+    #[must_use]
+    pub fn scan_clap(dirs: &[PathBuf]) -> Vec<PluginDescriptor> {
+        Self::scan_clap_skipping(dirs, &[])
+    }
+
+    /// [`Host::scan_clap`] 的跳过版本（GUI 黑名单重扫用）。
+    #[must_use]
+    pub fn scan_clap_skipping(dirs: &[PathBuf], skipped: &[String]) -> Vec<PluginDescriptor> {
+        let mut candidates = Vec::new();
+        let mut seen = HashSet::new();
+        for dir in dirs {
+            collect_clap_candidates(dir, 0, &mut seen, &mut candidates);
+        }
+        candidates.sort();
+        let mut out = Vec::new();
+        for candidate in candidates {
+            let path = candidate.to_string_lossy().into_owned();
+            if skipped.contains(&path) {
+                continue;
+            }
+            match crate::clap::inspect(&path) {
+                Ok((vendor, classes)) if !classes.is_empty() => out.push(PluginDescriptor {
+                    path,
+                    vendor,
+                    classes,
+                    error: None,
+                    ara: None,
+                }),
+                Ok((_vendor, _classes)) => out.push(PluginDescriptor {
+                    path,
+                    vendor: String::new(),
+                    classes: Vec::new(),
+                    error: Some("CLAP 工厂没有登记任何插件类".to_owned()),
+                    ara: None,
+                }),
+                Err(error) => out.push(PluginDescriptor {
+                    path,
+                    vendor: String::new(),
+                    classes: Vec::new(),
+                    error: Some(error.to_string()),
+                    ara: None,
+                }),
+            }
+        }
+        out
+    }
 }
 
 /// 扫描递归：进入普通目录（厂商子目录），但遇到 `.vst3` 包**只解析不进入**。
@@ -722,6 +830,67 @@ fn collect_scan_candidates(
                 unresolved_bundles,
                 depth_limited,
             );
+        }
+    }
+}
+
+/// CLAP 后缀判定。
+#[must_use]
+fn is_clap_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"))
+}
+
+/// CLAP 包内平台动态库解析：macOS `Contents/MacOS/*`；单文件直接用。
+fn resolve_clap_binary(bundle: &Path) -> Option<PathBuf> {
+    if bundle.is_file() {
+        return Some(bundle.to_path_buf());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let dir = bundle.join("Contents/MacOS");
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            let mut files: Vec<PathBuf> = entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| path.is_file())
+                .collect();
+            files.sort();
+            return files.into_iter().next();
+        }
+    }
+    let _ = bundle;
+    None
+}
+
+/// CLAP 候选收集（与 VST3 同款递归/深度/防环；`*.clap` 只收顶层路径）。
+fn collect_clap_candidates(
+    dir: &Path,
+    depth: usize,
+    seen: &mut HashSet<PathBuf>,
+    out: &mut Vec<PathBuf>,
+) {
+    if depth > MAX_SCAN_DEPTH {
+        return;
+    }
+    let Ok(canonical) = dir.canonicalize() else {
+        return;
+    };
+    if !seen.insert(canonical) {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if is_clap_path(&path) {
+            out.push(path);
+            continue;
+        }
+        if path.is_dir() {
+            collect_clap_candidates(&path, depth + 1, seen, out);
         }
     }
 }

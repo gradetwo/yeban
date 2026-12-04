@@ -9799,8 +9799,9 @@ fn device_curve_svg(device: &DeviceDefinition) -> String {
 
 /// 一台设备在**实时播放**里的执行口径（设备卡可见标记的唯一来源）。
 ///
-/// 本仓实时回调不执行外置插件（见 `plugin_panel::PLUGIN_REGISTRATION_NOTE` 与
-/// `yeban_render::plugin_hosting` 的模块文档）；离线导出 / 整曲预览执行
+/// 本仓实时回调**只执行 CLAP 效果器**（每轨首台，见
+/// `plugin_panel::PLUGIN_REGISTRATION_NOTE` 与 `yeban_engine::external`）；
+/// VST3 仍不执行。离线导出 / 整曲预览执行
 /// **首台外置乐器 ＋ 全部已绑定外置效果器链**（T-FIX-2005373）。因此：
 ///
 /// * 内建设备（乐器 / 效果器 / 鼓机…）⇒ 空串（它们在实时引擎里照常执行）；
@@ -9837,6 +9838,13 @@ fn live_execution_note(
         _ => None,
     };
     if hosted == Some(index) {
+        let is_clap = device
+            .plugin
+            .as_ref()
+            .is_some_and(|binding| binding.path.to_ascii_lowercase().ends_with(".clap"));
+        if is_clap && device.kind == yeban_model::DeviceKind::ExternalEffect {
+            return "实时执行（CLAP）".to_owned();
+        }
         return "仅离线渲染".to_owned();
     }
     if device.plugin.is_none() {

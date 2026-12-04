@@ -160,6 +160,7 @@ pub mod cc_state;
 #[cfg(feature = "device")]
 pub mod device;
 pub mod drums;
+pub mod external;
 pub mod fpu;
 pub mod graph;
 pub mod input_monitor;

@@ -480,3 +480,51 @@ fn m5_an_armed_but_silent_master_device_keeps_the_stereo_bus() {
         "夹具必须真的出声（否则 L==R 可能是两边都静音）"
     );
 }
+
+/// ⭐ T-FIX-2005304：外置插件（CLAP 适配器）在**实时渲染**里真的执行。
+///
+/// 夹具是一个 ×2 增益的 `ExternalEffect`，挂主总线。判据：
+/// 1. 峰值/RMS 恰为无插件时的 2 倍（插件真的改了最终输出样本）；
+/// 2. 快照里 `has_external_effect(master)` 为真（不是"挂上了但没扫到"）；
+/// 3. 失败路径由 `ExternalEffectSlot` 置静音 + 记录错误（见模块单测）。
+struct DoubleGain;
+impl yeban_engine::external::ExternalEffect for DoubleGain {
+    fn name(&self) -> &str {
+        "DoubleGain"
+    }
+    fn process(
+        &mut self,
+        frames: usize,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) -> Result<(), String> {
+        for index in 0..frames {
+            left[index] *= 2.0;
+            right[index] *= 2.0;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn m6_external_plugin_effect_is_executed_in_live_rendering() {
+    use yeban_engine::snapshot::EngineSnapshot;
+    let note = NoteSpec::at(0, 1_920, 48, 40);
+    let project = master_project(note, 0.0, -18.0, Vec::new());
+    let master = project.master_bus_track_id;
+    let plain = render(&project, 200);
+    let snapshot = EngineSnapshot::from_project(&project, 1).expect("快照");
+    let snapshot = snapshot.with_external_effect(master, Box::new(DoubleGain), false);
+    assert!(snapshot.has_external_effect(master), "外置槽必须挂在主总线");
+    let effected = support::render_snapshot(snapshot, 200);
+    let (plain_rms, plain_peak) = rms_peak(&plain.left[..24_000]);
+    let (fx_rms, fx_peak) = rms_peak(&effected.left[..24_000]);
+    println!(
+        "[T-FIX-2005304] plain RMS={plain_rms:.9} peak={plain_peak:.6}; fx RMS={fx_rms:.9} peak={fx_peak:.6}"
+    );
+    assert!(plain_peak > 0.001, "对照臂必须真的出声（不是空转）");
+    assert!(
+        (fx_peak / plain_peak - 2.0).abs() < 1e-5,
+        "外置插件必须真的处理输出: {fx_peak} vs {plain_peak}"
+    );
+}

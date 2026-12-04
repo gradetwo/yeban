@@ -1629,6 +1629,10 @@ fn has_armed_insert_devices(share: &BranchShare<'_>, node: &EntityId) -> bool {
         || share.armed_delays[..*share.armed_delay_slots]
             .iter()
             .any(|(id, armed)| *armed && id == node)
+        || share
+            .external_effects
+            .iter()
+            .any(|slot| slot.track() == *node && !slot.is_bypassed())
 }
 
 /// **一条出边**有没有收到过被接受的发送量目标（任务单 `#261`）。
@@ -1698,6 +1702,8 @@ struct BranchShare<'a> {
     /// `yeban-sfz` 的 `Fn(u8) -> u8` 探针喂给 SFZ 的 `ampeg_*` 求值）。
     /// ⚠ 两条分支（主线 ＋ 试听）共用**同一份**借用 ⇒ 试听期两个版本看到**同一份** CC 状态。
     control_change: &'a ControlChangeState,
+    /// ⭐ T-FIX-2005304：CLAP 外置效果器槽（只读；实时插入链末尾调用）。
+    external_effects: &'a [std::sync::Arc<crate::external::ExternalEffectSlot>],
     bank: &'a mut MeterBank<SCRATCH_METERS>,
     armed_strips: &'a mut [(EntityId, Option<ChannelStrip>)],
     armed_insert_slots: &'a mut usize,
@@ -2152,6 +2158,34 @@ fn process_insert_chain(
                     (share.delay_scratch[0][frame] + share.delay_scratch[1][frame]) * 0.5;
             }
             *share.insert_delay_frames = share.insert_delay_frames.wrapping_add(frames as u64);
+        }
+    }
+
+    // --- ⑤ 外置插件（CLAP）：GUI 实时执行；空表整段跳过 ---
+    //
+    // 位置：内置四级之后、逐轨电平与 PDC 之前（与离线"插入链末尾"同序）。
+    // 插件由控制线程装载/激活；本函数只做一次节点查找 + 一次按块调用。
+    if let Some(slot) = share
+        .external_effects
+        .iter()
+        .find(|slot| slot.track() == track)
+    {
+        if stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            let _ = slot.process(frames, left, right);
+        } else {
+            share.track_scratch_r[..frames].copy_from_slice(&share.track_scratch[..frames]);
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            let _ = slot.process(frames, left, right);
+            for frame in 0..frames {
+                left[frame] = (left[frame] + right[frame]) * 0.5;
+            }
         }
     }
 
@@ -8496,6 +8530,7 @@ impl EngineRuntime {
                     params: &mut *params,
                     // ⭐ 共享借用：写它的是**上面**那个出队闭包，本处只读（NLL：可变借用已结束）。
                     control_change: &*control_change,
+                    external_effects: current.external_effects(),
                     bank: &mut *bank,
                     armed_strips: &mut *armed_strips,
                     armed_insert_slots: &mut *armed_insert_slots,
@@ -13010,6 +13045,7 @@ mod tests {
                 phase_bank,
                 params,
                 control_change: &*control_change,
+                external_effects: &[],
                 bank,
                 armed_strips,
                 armed_insert_slots,
