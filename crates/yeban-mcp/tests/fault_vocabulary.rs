@@ -45,7 +45,7 @@
 //!
 //! | 面 | reason 数 | 规范行数 | SHA-256 |
 //! | :--- | ---: | ---: | :--- |
-//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 395 | 1831 | `4a9180341b3ed516f260181d9fa98001357d8aeb93c2b06bf0fbee9fa41cd6e7` |
+//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 401 | 1868 | `524d8cd0fbb6e907a2b648dbafa6c101794208c197e180d369cac9e0bab1eabb` |
 //!
 //! ⚠ T-FIX-1086（2026-11-29，活尖端 `495f9102`）：`yeban_render_sfz_wav` 的全静音回执
 //! 新增 `silentRender` 对象（`reason` 两值 `allNotesBuiltinSilence` / `allNotesSilent`，
@@ -62,6 +62,14 @@
 //! `domain/render_task.rs:275` 的 `reason.clone()` 转发、`output_schema.rs:530` 的第 3 处
 //! 类型声明）⇒ reason 数 385 → 395、规范行数 1773 → 1831；生产区 `.rs` 文件 61 → **62**
 //! （新增 `src/domain/name_refs.rs`，T-FIX-563；该提交的钉入值本身已滞后一名，见判据内注释）。
+//! **新摘要照抄判据自己的报出值**（本表里那一位与 `FROZEN_REASON_SURFACE_SHA256` 在同一次提交里一起换成新值）。
+//!
+//! ⭐ T-FIX-2005469（本支，活尖端 `acf5882e`）：6 条新 reason 进入黄金表与规范文本
+//! （`admRequiresBw64` —— `domain/render.rs` 的 ADM 容器拒绝；`audioClipTransform` /
+//! `audioClipTransformOnLoop` —— 音频片段弹性变换与循环上非恒等弹性参数的拒绝；
+//! `contributionsRequiresPcmContainer` —— `contributions` 只支持无损 PCM 容器；
+//! `lossyEncodeFailed` / `lossyUnsupportedSampleRate` —— 有损编码失败与不支持的导出采样率）
+//! ⇒ reason 数 395 → 401、规范行数 1831 → 1868（6 reason 行 ＋ 31 键行）。
 //! **新摘要照抄判据自己的报出值**（本表里那一位与 `FROZEN_REASON_SURFACE_SHA256` 在同一次提交里一起换成新值）。
 //!
 //! ⚠ `ADR-0030`（`yeban_export_stems`）：两条新字面站点 `masterBusTrack` /
@@ -265,10 +273,12 @@ const SCANNER_BLIND_LITERAL_REASONS: [&str; 1] = ["engineSource"];
 const SCANNER_BLIND_LITERAL_PAYLOADS: [(&str, &[&str]); 1] =
     [("engineSource", &["cause", "hint", "reason"])];
 
-pub const GOLDEN_REASONS: [&str; 392] = [
+pub const GOLDEN_REASONS: [&str; 398] = [
     // ⭐ T-FIX-2005347：`domain/notes.rs` 的 AddTrack 身份推导 —— 未给 `trackId` 时
     // 先校验其类型，非字符串即拒（`addTrackIdMustBeString`）。
     "addTrackIdMustBeString",
+    // ⭐ T-FIX-2005469：`domain/render.rs:2503` 的 ADM 容器拒绝（`adm` 只能写 BW64）。
+    "admRequiresBw64",
     "allNotesBuiltinSilence",
     "allNotesSilent",
     "araSessionLimitReached",
@@ -279,6 +289,10 @@ pub const GOLDEN_REASONS: [&str; 392] = [
     "assetNotFound",
     "assetPatchIsEmpty",
     "assetNotInPool",
+    // ⭐ T-FIX-2005469：音频片段弹性变换（`domain/render.rs:6796` 等 3 处字面站点）
+    // 与循环上带非恒等弹性参数的拒绝（`domain/render.rs:7515`）。
+    "audioClipTransform",
+    "audioClipTransformOnLoop",
     "automationLaneNotFound",
     "automationPointNotFound",
     "automationTickAmbiguous",
@@ -316,6 +330,8 @@ pub const GOLDEN_REASONS: [&str; 392] = [
     "clipPlacementNotFound",
     // ⭐ 自动相位对齐第二层：补偿后的轨延时超出 ±4800 采用窗。
     "compensationOutOfRange",
+    // ⭐ T-FIX-2005469：`contributions` 只支持无损 PCM 容器（`domain/render.rs:2915`）。
+    "contributionsRequiresPcmContainer",
     "domainMustBeObjectOrNull",
     "duplicateClipPlacementPairRequired",
     "duplicateLaneTarget",
@@ -362,6 +378,10 @@ pub const GOLDEN_REASONS: [&str; 392] = [
     "listDirectoryNotDirectory",
     "listDirectoryNotFound",
     "listDirectoryReadFailed",
+    // ⭐ T-FIX-2005469：有损编码失败（`domain/render.rs:5340`）与不支持的导出采样率
+    // （`domain/render.rs:2615`）。
+    "lossyEncodeFailed",
+    "lossyUnsupportedSampleRate",
     // ⭐ 自动相位对齐第二层：|ρ| < 0.3，峰值不可信，不施加补偿。
     "lowCorrelation",
     // ⭐ 本票：`setLyrics` 的 5 处新字面站点（`lines` 形态 2 处 ＋ 二选一 2 处 ＋
@@ -2340,8 +2360,11 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 10] = [
 // json!(if …) 站点、render_task.rs:275 的 reason.clone() 转发、output_schema.rs:530 的第 3 处
 // 类型声明）。恒等式仍闭合：477 = 字面 449 ＋ 可解析 `let` 3 ＋ 运行时 21 ＋ 传播 4；
 // 491 = 477 ＋ 参数名 12 ＋ 未分类登记 2。数值均取自 `print_fault_vocabulary_metrics` 的实测读数，不手算。
-// （注：T-FIX-563 的 483/467 是该提交当时以 61 文件计的旧读数，已滞后；本次以 62 文件的实测重钉。）
-const REASON_OCCURRENCES_TOTAL: usize = 491;
+// ⭐ T-FIX-2005469（本支，活尖端 `acf5882e`）：出现 491 → **499**、键站点 477 → **485**、
+// 字面站点 449 → **457**（＋8：6 条新 reason 的字面站点 —— `audioClipTransform` 3 处，
+// 其余 5 条各 1 处）。恒等式仍闭合：485 = 字面 457 ＋ 可解析 `let` 3 ＋ 运行时 21 ＋ 传播 4；
+// 499 = 485 ＋ 参数名 12 ＋ 未分类登记 2。数值均取自 `print_fault_vocabulary_metrics` 的实测读数，不手算。
+const REASON_OCCURRENCES_TOTAL: usize = 499;
 // ⭐ T-FIX-885（2026-11-27，活尖端 `6a3375f2`）：字面 356 ＋ 可解析 `let` 2 ＋
 // 运行时 14 ＋ 传播 3 ＝ 键站点 375；总出现 386 ＝ 375 ＋ 参数名 9 ＋
 // 未分类登记 2（`recovery.rs` 的 `.entry("reason".to_owned())`，见
@@ -2354,8 +2377,8 @@ const REASON_OCCURRENCES_TOTAL: usize = 491;
 // `domain/notes.rs` / `tools.rs` 里新增的 8 处字面 `"reason"` 站点
 // （tick 0、`bpmOutOfRange` 复用、`tempoPointNotFound`、`timeSignaturePointNotFound`
 // 与描述文本里的键形状；逐文件拆分以扫描器读数为准，此处不手数）。
-const REASON_KEY_SITES_TOTAL: usize = 477;
-const REASON_LITERAL_SITES_TOTAL: usize = 449;
+const REASON_KEY_SITES_TOTAL: usize = 485;
+const REASON_LITERAL_SITES_TOTAL: usize = 457;
 const REASON_RESOLVED_SITES_TOTAL: usize = 3;
 const REASON_DYNAMIC_SITES_TOTAL: usize = 21;
 const REASON_PROPAGATED_SITES_TOTAL: usize = 4;
@@ -2725,11 +2748,16 @@ fn every_reason_is_asserted_somewhere() {
 /// 每条 `reason` 在生产区**字面 `json!` 对象**里带的同级键（排序）。
 /// ⚠ 口径：只收字面 `json!` 里的键；运行时 `map.insert(...)` 加进去的键不在内。
 /// 空数组 = 该 reason 的 `data` 里**没有**同级键（或 Data 由别的构造方式给出）。
-pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 392] = [
+pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 398] = [
     // ⭐ T-FIX-2005347：键取自 `domain/notes.rs:7775` 的字面站点（实测）。
     (
         "addTrackIdMustBeString",
         &["expected", "field", "hint", "opIndex", "reason"],
+    ),
+    (
+        // ⭐ T-FIX-2005469：键取自 `domain/render.rs:2503` 的字面站点（实测）。
+        "admRequiresBw64",
+        &["expected", "field", "reason", "receivedFormat"],
     ),
     (
         "allNotesBuiltinSilence",
@@ -2797,6 +2825,28 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 392] = [
     ("assetNotFound", &["assetHash", "hint", "reason"]),
     ("assetPatchIsEmpty", &["hint", "mutableFields", "reason"]),
     ("assetNotInPool", &["asset", "hint", "reason"]),
+    (
+        // ⭐ T-FIX-2005469：键取自 `domain/render.rs:6796` 的字面站点（实测；另两处只带 `reason`）。
+        "audioClipTransform",
+        &[
+            "channels",
+            "pitchShiftCents",
+            "reason",
+            "sampleRate",
+            "stretchRatio",
+        ],
+    ),
+    (
+        // ⭐ T-FIX-2005469：键取自 `domain/render.rs:7515` 的字面站点（实测）。
+        "audioClipTransformOnLoop",
+        &[
+            "clipId",
+            "pitchShiftCents",
+            "placementId",
+            "reason",
+            "stretchRatio",
+        ],
+    ),
     ("automationLaneNotFound", &["lane", "reason"]),
     (
         "automationPointNotFound",
@@ -2884,6 +2934,11 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 392] = [
             "trackId",
         ],
     ),
+    (
+        // ⭐ T-FIX-2005469：键取自 `domain/render.rs:2915` 的字面站点（实测）。
+        "contributionsRequiresPcmContainer",
+        &["field", "hint", "reason", "received", "supportedFormats"],
+    ),
     ("domainMustBeObjectOrNull", &["field", "reason"]),
     (
         "duplicateClipPlacementPairRequired",
@@ -2956,6 +3011,30 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 392] = [
     (
         "listDirectoryReadFailed",
         &["directory", "ioError", "reason"],
+    ),
+    (
+        // ⭐ T-FIX-2005469：键取自 `domain/render.rs:5340` 的字面站点（实测）。
+        "lossyEncodeFailed",
+        &[
+            "detail",
+            "field",
+            "reason",
+            "received",
+            "sampleRate",
+            "supportedFormats",
+        ],
+    ),
+    (
+        // ⭐ T-FIX-2005469：键取自 `domain/render.rs:2615` 的字面站点（实测）。
+        "lossyUnsupportedSampleRate",
+        &[
+            "field",
+            "hint",
+            "reason",
+            "received",
+            "supportedFormats",
+            "supportedSampleRates",
+        ],
     ),
     (
         // ⭐ 自动相位对齐第二层。
@@ -4773,8 +4852,13 @@ fn the_reason_payload_shape_is_the_published_table() {
 /// 1773 → **1831**（6 条新 reason 的字面站点 ＋ T-FIX-563 的 name_refs.rs 7 处字面站点
 /// 及 notes.rs 的 sectionRefConflict 字面站点 —— 上次钉入时分母已滞后一名，本次对齐）。
 /// 新摘要由本判据的 `left:` 报出值照抄（⛔ 不手算）。
+/// ⭐ T-FIX-2005469（本支，活尖端 `acf5882e`）：reason 数 395 → **401**、规范行数
+/// 1831 → **1868**（6 条新 reason 的字面站点：`admRequiresBw64` / `audioClipTransform` /
+/// `audioClipTransformOnLoop` / `contributionsRequiresPcmContainer` / `lossyEncodeFailed` /
+/// `lossyUnsupportedSampleRate`，6 reason 行 ＋ 31 键行）。
+/// 新摘要由本判据的 `left:` 报出值照抄（⛔ 不手算）。
 pub const FROZEN_REASON_SURFACE_SHA256: &str =
-    "4a9180341b3ed516f260181d9fa98001357d8aeb93c2b06bf0fbee9fa41cd6e7";
+    "524d8cd0fbb6e907a2b648dbafa6c101794208c197e180d369cac9e0bab1eabb";
 
 /// ⭐ T-FIX-744（本支，活尖端 79550b3）：`production_region` / `test_region` 改成
 /// 抹除/只保留全部 `#[cfg(test)]` 条目后，冻结面暴露此前被首个测试模块截断的
@@ -4783,9 +4867,9 @@ pub const FROZEN_REASON_SURFACE_SHA256: &str =
 /// 由本判据 `left:` 报出值照抄。
 ///
 /// 规范形式里的 reason 数 / 规范行数（与摘要一起构成"两端"读数）。
-pub const REASON_SURFACE_REASONS: usize = 395;
+pub const REASON_SURFACE_REASONS: usize = 401;
 /// 规范行数（每个 reason 一行 ＋ 每个键一行）。
-pub const REASON_SURFACE_LINES: usize = 1831;
+pub const REASON_SURFACE_LINES: usize = 1868;
 
 /// 单文件里的 `reason` 面：**保留出现顺序**的 `(reason, keys)`。
 ///
