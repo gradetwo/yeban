@@ -355,11 +355,32 @@ fn real_project_import_edit_and_mix_in_a_live_window() {
         view.tracks.len(),
         "导入: tracks"
     );
-    assert_eq!(
-        ui.get_note_ulids().row_count(),
-        view.notes.len(),
-        "导入: notes"
+    // T-FIX-2005461：判据过期修正。D5（提交 307d4961ad）起，宿主只注入
+    // **完整落在卷帘网格内**、且按选中轨/片段取作用域的音符
+    // （`ViewState::visible_notes_scoped` + `retain_note_boxes_within`），
+    // 而 `view.notes` 是工程全量投影 —— 二者本就不再等长。断言的初衷是
+    // "真工程数据进了 UI，不是 .slint 硬编码演示音符"，这一条仍然成立：
+    // UI 数组必须非空、不多于全量投影，且**按投影顺序**全部来自真工程。
+    let ui_note_ids: Vec<String> = (0..ui.get_note_ulids().row_count())
+        .filter_map(|idx| ui.get_note_ulids().row_data(idx).map(|s| s.to_string()))
+        .collect();
+    let projected_ids: Vec<String> = view.notes.iter().map(|note| note.id.clone()).collect();
+    assert!(
+        !ui_note_ids.is_empty(),
+        "导入: 卷帘必须至少可见一颗真工程音符，否则这条判据是空绿"
     );
+    assert!(
+        ui_note_ids.len() <= projected_ids.len(),
+        "导入: UI 音符不得多于工程全量投影"
+    );
+    let mut cursor = 0usize;
+    for id in &ui_note_ids {
+        let offset = projected_ids[cursor..]
+            .iter()
+            .position(|projected| projected == id)
+            .expect("导入: 每个 UI 音符都必须来自真工程投影，不得是硬编码演示音符");
+        cursor += offset + 1;
+    }
     assert_eq!(
         ui.get_track_mutes().row_count(),
         view.tracks.len(),
