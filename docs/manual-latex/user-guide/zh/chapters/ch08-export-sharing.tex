@@ -24,10 +24,11 @@
 
 \begin{itemize}
   \item \textbf{输出路径}：可用 Ctrl+O 浏览选择。
-  \item \textbf{采样率}：可指定，默认跟随工程（界面显示 \texttt{auto}）。
+  \item \textbf{采样率}：不可指定，恒为工程采样率（界面显示 \texttt{auto}）。
   \item \textbf{位深}：默认 24 位。
   \item \textbf{导出时长}：以秒计。
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。
+  \item \textbf{ADM 数据目录}：留空 = 导出普通 WAV；填写目录 = 导出 BW64，并读该目录下的 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件（文件名即块名）。
 \end{itemize}
 
 \screenshot{ch08-export-wav-dialog}{导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关}

@@ -576,9 +576,9 @@ pub fn usage_text() -> String {
   --wav-bit-depth <d>      --export-wav 的位深: 16 | 24 | 32f (默认 24)
                            (16/24 走 TPDF 抖动; 32f 是浮点**透传**, 不抖动;
                             ⛔ 写 `32` 是用法错误 —— 本仓 32 位只有浮点一种容器)
-  --wav-sample-rate <hz>   --export-wav 的输出采样率, 取值必须是规范枚举之一:
-                           44100 | 48000 | 88200 | 96000 | 192000
-                           (默认**跟随工程** audio_config.sample_rate; 要旧口径就显式给 48000)
+  --wav-sample-rate <hz>   --export-wav 的输出采样率, 只接受工程采样率, 其余值会被拒收:
+                           (工程率须是规范枚举之一: 44100 | 48000 | 88200 | 96000 | 192000;
+                           默认**跟随工程** audio_config.sample_rate; 显式给工程率等价于默认)
   --wav-seconds <秒>       --export-wav 的**时长** (不给时按工程可闻末端推导,
                            与 GUI/MCP 同款; 帧数 = round(秒 × 采样率);
                            要旧口径就显式给 8)
@@ -1077,7 +1077,7 @@ pub fn usage_text() -> String {
   yeban-app --open song.yeban --apply-ops ops.json --dry-run  # 只模拟, 不写盘
   yeban-app --open song.yeban --export-stems stems/  # 无显示器也能取分轨 (目录须已存在)
   yeban-app --open song.yeban --export-lyrics song.lrc  # 歌词时间轴导出成 LRC
-  yeban-app --open song.yeban --export-wav shaped.wav --wav-bit-depth 16 --wav-sample-rate 44100 --wav-seconds 4
+  yeban-app --open song.yeban --export-wav shaped.wav --wav-bit-depth 16 --wav-seconds 4  # --wav-sample-rate 只接受工程采样率
   yeban-app --open song.yeban --export-wav exact.wav --wav-frames 192000  # 与 MCP render_master.frames 对齐
   yeban-app --open song.yeban --export-logic out/Song.logicx
   yeban-app --open song.yeban --export-logic out/hello   # ⭐ 缺 `.logicx` 会补成 out/hello.logicx

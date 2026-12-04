@@ -22841,7 +22841,7 @@ fn export_wav_failure_next(error: &crate::export_wav::WavExportError) -> &'stati
     match error {
         crate::export_wav::WavExportError::Sfz(_) => WAV_EXPORT_SFZ_NEXT,
         crate::export_wav::WavExportError::SampleRateMismatch { .. } => {
-            "把 WAV 导出采样率设为工程采样率，或先调整工程采样率再导出。"
+            "把 WAV 导出采样率设为工程采样率（对话框里选 auto）；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。"
         }
         crate::export_wav::WavExportError::TargetExists { .. } => "更换导出文件名或路径后重试。",
         crate::export_wav::WavExportError::Write(_) | crate::export_wav::WavExportError::Io(_) => {

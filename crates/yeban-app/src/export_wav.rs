@@ -1094,7 +1094,7 @@ impl core::fmt::Display for WavExportError {
             Self::Plugin(reason) => write!(formatter, "{reason}"),
             Self::SampleRateMismatch { requested, project } => write!(
                 formatter,
-                "导出采样率 {requested} Hz 与工程采样率 {project} Hz 不一致。请按工程率 {project} Hz 导出，或先把工程采样率改为 {requested} Hz"
+                "导出采样率 {requested} Hz 与工程采样率 {project} Hz 不一致。请按工程率 {project} Hz 导出；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。"
             ),
             Self::Cancelled => formatter.write_str("导出已取消（目标文件未改动）"),
             Self::TargetExists { path } => {
