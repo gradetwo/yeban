@@ -3,25 +3,25 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `6137766800faf4e2`
-- 外部依赖包数: **735**（不含 31 个 workspace 成员）
+- `Cargo.lock` SHA-256（前 16 位）: `84e1ee01ca2ee404`
+- 外部依赖包数: **739**（不含 31 个 workspace 成员）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
 ## 许可族分布
 
 | SPDX 表达式 | 包数 |
 | :--- | ---: |
-| `MIT OR Apache-2.0` | 347 |
+| `MIT OR Apache-2.0` | 348 |
 | `MIT` | 152 |
 | `Apache-2.0 OR MIT` | 56 |
 | `Unicode-3.0` | 27 |
+| `Apache-2.0` | 22 |
 | `MIT/Apache-2.0` | 21 |
-| `Apache-2.0` | 20 |
 | `Zlib OR Apache-2.0 OR MIT` | 16 |
 | `GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0` | 14 |
 | `MPL-2.0` | 10 |
 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 9 |
-| `BSD-3-Clause` | 7 |
+| `BSD-3-Clause` | 8 |
 | `MIT OR Apache-2.0 OR Zlib` | 7 |
 | `Apache-2.0/MIT` | 6 |
 | `Unlicense OR MIT` | 5 |
@@ -349,6 +349,7 @@
 | `khronos_api` | `3.1.0` | `Apache-2.0` | 传递 | — |
 | `kurbo` | `0.13.1` | `Apache-2.0 OR MIT` | 传递 | — |
 | `lazy_static` | `1.5.1` | `MIT OR Apache-2.0` | 传递 | — |
+| `lewton` | `0.10.2` | `MIT OR Apache-2.0` | 直接 | `yeban-render` |
 | `libc` | `0.2.190` | `MIT OR Apache-2.0` | 直接 | `yeban-engine`, `yeban-mcp` |
 | `libloading` | `0.7.4` | `ISC` | 传递 | — |
 | `libloading` | `0.8.9` | `ISC` | 传递 | — |
@@ -436,6 +437,7 @@
 | `objc2-ui-kit` | `0.3.2` | `Zlib OR Apache-2.0 OR MIT` | 传递 | — |
 | `objc2-uniform-type-identifiers` | `0.2.2` | `MIT` | 传递 | — |
 | `objc2-user-notifications` | `0.2.2` | `MIT` | 传递 | — |
+| `ogg` | `0.8.0` | `BSD-3-Clause` | 传递 | — |
 | `once_cell` | `1.21.4` | `MIT OR Apache-2.0` | 传递 | — |
 | `orbclient` | `0.3.55` | `MIT` | 传递 | — |
 | `ordered-float` | `5.5.0` | `MIT` | 传递 | — |
@@ -534,6 +536,8 @@
 | `rustls-pki-types` | `1.16.0` | `MIT OR Apache-2.0` | 传递 | — |
 | `rustls-webpki` | `0.103.17` | `ISC` | 传递 | — |
 | `rustversion` | `1.0.23` | `MIT OR Apache-2.0` | 传递 | — |
+| `rusty_mp3` | `1.2.2` | `Apache-2.0` | 直接 | `yeban-render` |
+| `rusty_vorbis` | `0.1.5` | `Apache-2.0` | 直接 | `yeban-render` |
 | `ryu` | `1.0.23` | `Apache-2.0 OR BSL-1.0` | 传递 | — |
 | `same-file` | `1.0.6` | `Unlicense/MIT` | 直接 | `yeban-app`, `yeban-mcp` |
 | `scoped-tls` | `1.0.1` | `MIT/Apache-2.0` | 传递 | — |
@@ -602,7 +606,7 @@
 | `sys-locale` | `0.3.2` | `MIT OR Apache-2.0` | 传递 | — |
 | `taffy` | `0.10.1` | `MIT` | 传递 | — |
 | `tar` | `0.4.46` | `MIT OR Apache-2.0` | 传递 | — |
-| `tempfile` | `3.27.0` | `MIT OR Apache-2.0` | 直接 | `yeban-otcp`, `yeban-render` |
+| `tempfile` | `3.27.0` | `MIT OR Apache-2.0` | 直接 | `yeban-app`, `yeban-otcp`, `yeban-render` |
 | `text-size` | `1.1.1` | `MIT OR Apache-2.0` | 传递 | — |
 | `thiserror` | `1.0.69` | `MIT OR Apache-2.0` | 直接 | `yeban-decode`, `yeban-engine`, `yeban-mcp`, `yeban-model`, `yeban-sfz`, `yeban-theory`, `yeban-ui-mcp` |
 | `thiserror` | `2.0.21` | `MIT OR Apache-2.0` | 直接 | `yeban-decode`, `yeban-engine`, `yeban-mcp`, `yeban-model`, `yeban-sfz`, `yeban-theory`, `yeban-ui-mcp` |
