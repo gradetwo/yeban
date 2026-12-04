@@ -7,14 +7,38 @@
       "id": "template-directory-readme",
       "name": "README.md",
       "relative_path": "assets/templates/README.md",
-      "sha256": "914a0071d4c51ddfb300e0ccdfdb7fb2b17c7a47dc2998e3a93575a1e2a6949b",
-      "size_bytes": 1095,
+      "sha256": "0170ee66c808cfada321c76eeebcfc202a20245b9dfd95d20e12135390c9c274",
+      "size_bytes": 1547,
       "license": "GPL-3.0-only",
       "author": "Yeban project contributors",
       "commercial_usable": true,
       "attribution_required": false,
       "note": "目录说明；不是模板内容。新增任何 .yeban 模板时必须逐条登记 license / sha256 / size_bytes。"
+    },
+    {
+      "id": "factory-keyboard-single-track",
+      "name": "单轨键盘入门",
+      "relative_path": "assets/templates/入门/键盘/单轨键盘入门.yeban",
+      "sha256": "4c80feae3ea916314695364080fcccc98c66c8e9668d3a19a1a9e068390deac8",
+      "size_bytes": 3025,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂工程模板；从模板新建时以未命名副本打开，不写回本文件。"
+    },
+    {
+      "id": "factory-drum-machine-starter",
+      "name": "鼓机入门",
+      "relative_path": "assets/templates/入门/鼓机/鼓机入门.yeban",
+      "sha256": "6129d2ddcba2b4382f106134a1de0bb66292887d1d51c25d0882f07b030f6220",
+      "size_bytes": 3214,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂工程模板；从模板新建时以未命名副本打开，不写回本文件。"
     }
   ],
-  "note": "工厂工程模板目录当前只有 README（模板内容由后续内容线按市场需求定序添加）。本清单登记 README；日后每个 .yeban 必须作为独立 item 登记许可证与 SHA-256，与其它资产同口径。"
+  "note": "工厂工程模板：README 与两个入门模板（单轨键盘、鼓机）。每个 .yeban 作为独立 item 登记许可证与 SHA-256，与其它资产同口径；模板从“从模板新建”入口以未命名副本打开，原文件不回写。"
 }
