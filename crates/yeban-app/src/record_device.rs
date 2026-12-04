@@ -1193,10 +1193,12 @@ mod tests {
     // ── T-FIX-2005449：`InputMonitorTap` 的投递／暂存／重试语义（无设备）──
 
     /// 建一个抽头（判据用）：交接环容量 2、开关开 ＋ 已武装；消费端留给判据读。
-    fn tap_with_consumer() -> (Arc<InputMonitorTap>, InputMonitorHandoverConsumer) {
+    fn tap_with_consumer() -> (
+        Arc<InputMonitorTap>,
+        yeban_engine::input_monitor::InputMonitorHandoverConsumer,
+    ) {
         use yeban_engine::input_monitor::{
-            INPUT_MONITOR_HANDOVER_CAPACITY, InputMonitorHandoverConsumer,
-            input_monitor_handover_channel,
+            INPUT_MONITOR_HANDOVER_CAPACITY, input_monitor_handover_channel,
         };
         let controls = Arc::new(InputMonitorControls::new());
         controls.set_enabled(true);
