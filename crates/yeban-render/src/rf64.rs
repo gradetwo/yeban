@@ -87,10 +87,10 @@
 //!   接受集**: 含 NUL 的 `Description` / `Originator` / `OriginatorReference` /
 //!   `OriginationDate` / `OriginationTime` 与以 NUL 结尾的 `CodingHistory` 都被拒绝
 //!   （读取器读回的不是同一个字符串, 见 [`Bext::field_that_does_not_round_trip`]）。
-//! - BW64 的 `axml`/`bxml`/`sxml`/`chna` 四个 XML chunk 未实现（[ARCH-FMT-001]
-//!   只要求 RF64/BW64 容器 + `bext`）, `ContainerKind::Bw64` 产出的是
-//!   "BW64 标识 + `ds64` + `fmt ` + （浮点时 `fact`）+ `bext`"这一子集, 不是完整
-//!   BS.2088 文件。
+//! - BW64 的 `axml`/`bxml`/`sxml`/`chna` 四个 ADM 块由 [`AdmMetadata`] 承载：
+//!   给出负载就按 BS.2088 顺序（`axml` → `bxml` → `sxml` → `chna`）写在 `bext`/`data`
+//!   之前，读取器逐字节读回；没有负载就不写这些块（不是完整 BS.2088 文件，但
+//!   没有伪造空块）。
 
 use std::collections::BTreeMap;
 use std::io::{self, Write};
@@ -998,6 +998,93 @@ pub struct Rf64Sizes {
     pub sample_count: u64,
 }
 
+/// BW64 的 ADM 元数据块（BS.2088 / EBU Tech 3364）。
+///
+/// 四个块各自是**可选**的：调用方手里有什么就写什么，缺的块不写。全部为 `None`
+/// 时 [`ContainerPlan`] 的输出与引入本结构之前**逐字节相同**（`adm` 空 ⇒ 0 个 chunk）。
+///
+/// 负载按**原始字节**保存：`axml` / `bxml` / `sxml` 是 XML（其中 `bxml` 可以是
+/// MPEG-H 的二进制 XML），`chna` 是 BS.2088 定义的二进制声道分配表。本层不解析、
+/// 不改写它们，只负责原样写入、原样读回。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AdmMetadata {
+    /// `axml`：ADM XML（EBU Tech 3364 的 `axml` 文档）。
+    pub axml: Option<Vec<u8>>,
+    /// `bxml`：二进制 XML（MPEG-H）。
+    pub bxml: Option<Vec<u8>>,
+    /// `sxml`：补充 XML。
+    pub sxml: Option<Vec<u8>>,
+    /// `chna`：声道分配表（BS.2088 二进制块）。
+    pub chna: Option<Vec<u8>>,
+}
+
+impl AdmMetadata {
+    /// 四个块都缺省。
+    #[must_use]
+    pub fn empty() -> Self {
+        Self::default()
+    }
+
+    /// 是否一个块都没有（⇒ 不写任何 ADM chunk）。
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.axml.is_none() && self.bxml.is_none() && self.sxml.is_none() && self.chna.is_none()
+    }
+
+    /// 本次真正会写出的块名，按文件顺序（`axml` / `bxml` / `sxml` / `chna`）。
+    #[must_use]
+    pub fn chunk_names(&self) -> Vec<&'static str> {
+        let mut names = Vec::with_capacity(4);
+        if self.axml.is_some() {
+            names.push("axml");
+        }
+        if self.bxml.is_some() {
+            names.push("bxml");
+        }
+        if self.sxml.is_some() {
+            names.push("sxml");
+        }
+        if self.chna.is_some() {
+            names.push("chna");
+        }
+        names
+    }
+
+    /// 头部占用的总字节数（含 chunk 头与偶数补位）。
+    #[must_use]
+    pub fn encoded_len(&self) -> usize {
+        [
+            self.axml.as_ref(),
+            self.bxml.as_ref(),
+            self.sxml.as_ref(),
+            self.chna.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|payload| chunk_total(payload.len()))
+        .sum()
+    }
+
+    /// 写入前的校验：每个给出的块必须非空（空 XML/空声道表在读取侧是坏数据）。
+    ///
+    /// # Errors
+    ///
+    /// 某个给出的块负载为 0 字节 ⇒ [`Rf64Error::EmptyAdmChunk`]。
+    pub fn validate(&self) -> Result<(), Rf64Error> {
+        for (name, payload) in [
+            ("axml", self.axml.as_ref()),
+            ("bxml", self.bxml.as_ref()),
+            ("sxml", self.sxml.as_ref()),
+            ("chna", self.chna.as_ref()),
+        ] {
+            if payload.is_some_and(|bytes| bytes.is_empty()) {
+                return Err(Rf64Error::EmptyAdmChunk { chunk: name });
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Rf64Sizes {
     /// `ds64` chunk 的固定负载长度: 8 + 8 + 8 + 4。
     pub const PAYLOAD_LEN: usize = 28;
@@ -1038,6 +1125,10 @@ pub struct ContainerPlan {
     pub sizes: Rf64Sizes,
     /// 可选的 `bext` 块。
     pub bext: Option<Bext>,
+    /// 可选的 BW64 ADM 元数据块（`axml` / `bxml` / `sxml` / `chna`）。
+    ///
+    /// 空 ⇒ 不写任何 ADM chunk，产出的字节与引入本字段之前**逐字节相同**。
+    pub adm: AdmMetadata,
 }
 
 impl ContainerPlan {
@@ -1055,6 +1146,30 @@ impl ContainerPlan {
         payload_len: u64,
         frame_count: u64,
         bext: Option<Bext>,
+    ) -> Self {
+        Self::for_payload_with_adm(
+            preferred,
+            format,
+            payload_len,
+            frame_count,
+            bext,
+            AdmMetadata::default(),
+        )
+    }
+
+    /// 与 [`Self::for_payload`] 相同，但同时带上 BW64 的 ADM 元数据块。
+    ///
+    /// `adm` 为空 ⇒ 与 [`Self::for_payload`] 逐字节相同。非空而 `preferred` 不是
+    /// [`ContainerKind::Bw64`] ⇒ 计划不可写（[`Self::validate`] 返回
+    /// [`Rf64Error::AdmRequiresBw64`]），⛔ 不会写进 RIFF/RF64。
+    #[must_use]
+    pub fn for_payload_with_adm(
+        preferred: ContainerKind,
+        format: PcmFormat,
+        payload_len: u64,
+        frame_count: u64,
+        bext: Option<Bext>,
+        adm: AdmMetadata,
     ) -> Self {
         // chunk 的总占用 = 8 (头) + 负载 + 必要的偶数补位字节。
         let fmt_total = chunk_total(format.fmt_payload().len());
@@ -1074,7 +1189,8 @@ impl ContainerPlan {
         let bext_total = bext
             .as_ref()
             .map_or(0, |block| chunk_total(block.encoded_len()));
-        let header_no_ds64 = 12 + fmt_total + fact_total + bext_total + 8;
+        let adm_total = adm.encoded_len();
+        let header_no_ds64 = 12 + fmt_total + fact_total + adm_total + bext_total + 8;
         // RIFF 的长度字段包含 chunk 之间的偶数补位字节, 因此 data 负载的补位也要算进去。
         //
         // 与读取器同一族的纪律: 这一段全部用**饱和**加法。`payload_len` 是调用方给的
@@ -1102,6 +1218,7 @@ impl ContainerPlan {
                 sample_count: frame_count,
             },
             bext,
+            adm,
         };
         // 头部长度自洽性只在**可写**的计划上要求: 一个 [`Self::validate`] 拒绝的计划
         // 会被 `write_container` 在写任何字节之前拒绝, 它的头部长度算得对不对无关紧要
@@ -1221,6 +1338,10 @@ impl ContainerPlan {
                 bytes_per_sample: self.format.bytes_per_sample(),
             });
         }
+        self.adm.validate()?;
+        if !self.adm.is_empty() && self.kind != ContainerKind::Bw64 {
+            return Err(Rf64Error::AdmRequiresBw64);
+        }
         if let Some(field) = self
             .bext
             .as_ref()
@@ -1286,6 +1407,18 @@ impl ContainerPlan {
                 &le::u32(fact_frame_count(self.sizes.sample_count)),
             );
         }
+        // ADM 块按 BS.2088 的顺序排在 `bext` 之前、`data` 之前：
+        // `axml` → `bxml` → `sxml` → `chna`，每个都是独立 chunk。
+        for (fourcc, payload) in [
+            (b"axml", self.adm.axml.as_deref()),
+            (b"bxml", self.adm.bxml.as_deref()),
+            (b"sxml", self.adm.sxml.as_deref()),
+            (b"chna", self.adm.chna.as_deref()),
+        ] {
+            if let Some(payload) = payload {
+                push_chunk(&mut out, fourcc, payload);
+            }
+        }
         if let Some(bext) = &self.bext {
             push_chunk(&mut out, b"bext", &bext.to_bytes());
         }
@@ -1344,6 +1477,8 @@ pub struct ParsedContainer {
     pub sizes: Rf64Sizes,
     /// `bext` 块（若存在）。
     pub bext: Option<Bext>,
+    /// BW64 的 ADM 元数据块（原样读回；缺块保持 `None`）。
+    pub adm: AdmMetadata,
     /// `data` 负载在文件里的字节范围。
     pub data: Range<usize>,
     /// 按文件顺序出现的全部 chunk（判"chunk 顺序正确"用）。
@@ -1466,6 +1601,18 @@ pub enum Rf64Error {
     /// 这是**构造期的拒绝**, 不是"解析时宽容一下": `TimeReference` 写错会产出一个
     /// 声称首个采样点在某个不存在时刻的文件（见 [`time_reference_samples`]）。
     BadStartTimecode(String),
+    /// BW64 的 ADM 块给出但负载为 0 字节（空 XML / 空 `chna` 是坏数据）。
+    EmptyAdmChunk {
+        /// 出问题的块名。
+        chunk: &'static str,
+    },
+    /// ADM 块只属于 BW64；RIFF / RF64 计划带着它会写成一个不合规范的文件。
+    AdmRequiresBw64,
+    /// 同一个 ADM 块在文件里出现两次（读取器无法决定用哪一份）。
+    DuplicateAdmChunk {
+        /// 重复的块名。
+        chunk: &'static str,
+    },
 }
 
 impl core::fmt::Display for Rf64Error {
@@ -1526,6 +1673,15 @@ impl core::fmt::Display for Rf64Error {
                 f,
                 "起始时间码 {value:?} 不是 HH:MM:SS（时分秒必须各自在合法范围内）"
             ),
+            Self::EmptyAdmChunk { chunk } => {
+                write!(f, "ADM 块 {chunk} 的负载为 0 字节")
+            }
+            Self::AdmRequiresBw64 => {
+                f.write_str("ADM 元数据块（axml/bxml/sxml/chna）只能写入 BW64 容器")
+            }
+            Self::DuplicateAdmChunk { chunk } => {
+                write!(f, "ADM 块 {chunk} 在文件里重复出现")
+            }
         }
     }
 }
@@ -1670,6 +1826,7 @@ pub fn parse_container_header(bytes: &[u8], file_len: u64) -> Result<ParsedConta
     let mut ds64: Option<Rf64Sizes> = None;
     let mut format: Option<PcmFormat> = None;
     let mut bext: Option<Bext> = None;
+    let mut adm = AdmMetadata::default();
     let mut data: Option<(usize, usize)> = None;
 
     let mut cursor = 12usize;
@@ -1738,6 +1895,28 @@ pub fn parse_container_header(bytes: &[u8], file_len: u64) -> Result<ParsedConta
                     .ok_or_else(|| truncated("bext 负载"))?;
                 bext = Some(Bext::from_bytes(payload)?);
             }
+            b"axml" | b"bxml" | b"sxml" | b"chna" => {
+                let payload = bytes
+                    .get(payload_offset..payload_end)
+                    .ok_or_else(|| truncated("ADM 块负载"))?;
+                if payload.is_empty() {
+                    return Err(Rf64Error::EmptyAdmChunk {
+                        chunk: adm_chunk_name(&id),
+                    });
+                }
+                let slot = match &id {
+                    b"axml" => &mut adm.axml,
+                    b"bxml" => &mut adm.bxml,
+                    b"sxml" => &mut adm.sxml,
+                    _ => &mut adm.chna,
+                };
+                if slot.is_some() {
+                    return Err(Rf64Error::DuplicateAdmChunk {
+                        chunk: adm_chunk_name(&id),
+                    });
+                }
+                *slot = Some(payload.to_vec());
+            }
             b"data" => {
                 if payload_end > file_len {
                     return Err(Rf64Error::Truncated {
@@ -1775,9 +1954,21 @@ pub fn parse_container_header(bytes: &[u8], file_len: u64) -> Result<ParsedConta
         format,
         sizes,
         bext,
+        adm,
         data: data_start..data_end,
         chunks,
     })
+}
+
+/// 四个 ADM fourcc 的可读名；只给解析器里的错误消息用。
+fn adm_chunk_name(id: &[u8; 4]) -> &'static str {
+    match id {
+        b"axml" => "axml",
+        b"bxml" => "bxml",
+        b"sxml" => "sxml",
+        b"chna" => "chna",
+        _ => "unknown",
+    }
 }
 
 /// 解析 `fmt ` 负载（16 或 40 字节）。
@@ -5687,4 +5878,169 @@ mod tests {
     /// 3 字节载荷的 SHA-256（实测）。
     const RIFF_ODD_SHA256: &str =
         "8fee97a841397fd063d7f0dcb928797c3a8c46967edd4b9b3aba55f117244ce2";
+}
+
+#[cfg(test)]
+mod adm_tests {
+    use super::*;
+
+    fn mono16() -> PcmFormat {
+        PcmFormat::integer(1, 48_000, 16)
+    }
+
+    fn full_adm() -> AdmMetadata {
+        AdmMetadata {
+            // 故意用奇数长度：补位字节必须被算进头部长度。
+            axml: Some(b"<adm><axml/></adm>".to_vec()),
+            bxml: Some(b"<bxml/>".to_vec()),
+            sxml: Some(b"<sxml/>".to_vec()),
+            chna: Some(b"\x01\x02\x03".to_vec()),
+        }
+    }
+
+    #[test]
+    fn adm_chunks_round_trip_and_are_ordered_before_bext() {
+        let payload = vec![0u8; 8];
+        let plan = ContainerPlan::for_payload_with_adm(
+            ContainerKind::Bw64,
+            mono16(),
+            payload.len() as u64,
+            4,
+            Some(Bext::for_project(
+                "01J8ZK9WQ7F5N2V4B6C8D0E1F2",
+                "2026-12-04",
+                "10:00:00",
+            )),
+            full_adm(),
+        );
+        assert_eq!(
+            plan.adm.chunk_names(),
+            vec!["axml", "bxml", "sxml", "chna"],
+            "四个块都必须写出"
+        );
+        assert_eq!(
+            plan.header_bytes().len(),
+            plan.sizes.riff_size as usize + 8 - payload.len()
+        );
+        let mut file = Vec::new();
+        write_container(&mut file, &plan, &payload).expect("BW64 + ADM 必须可写");
+        assert_eq!(
+            chunk_order(&file).expect("chunk 顺序"),
+            vec![
+                *b"ds64", *b"fmt ", *b"axml", *b"bxml", *b"sxml", *b"chna", *b"bext", *b"data"
+            ],
+        );
+        let parsed = parse_container(&file).expect("必须读回");
+        assert_eq!(parsed.adm, full_adm(), "四个块必须逐字节读回");
+        let lengths = chunk_lengths(&parsed.chunks);
+        assert_eq!(lengths.get("axml"), Some(&18), "axml 负载长度");
+        assert_eq!(lengths.get("bxml"), Some(&7), "bxml 负载长度");
+        assert_eq!(lengths.get("sxml"), Some(&7), "sxml 负载长度");
+        assert_eq!(lengths.get("chna"), Some(&3), "chna 负载长度");
+        assert_eq!(&file[parsed.data.clone()], payload.as_slice());
+    }
+
+    #[test]
+    fn no_adm_means_no_adm_chunks_and_byte_identical_to_empty() {
+        let payload = vec![0u8; 8];
+        let without = ContainerPlan::for_payload(ContainerKind::Bw64, mono16(), 8, 4, None);
+        let with_empty = ContainerPlan::for_payload_with_adm(
+            ContainerKind::Bw64,
+            mono16(),
+            8,
+            4,
+            None,
+            AdmMetadata::empty(),
+        );
+        assert_eq!(without.header_bytes(), with_empty.header_bytes());
+        assert_eq!(without.sizes, with_empty.sizes);
+        let mut file = Vec::new();
+        write_container(&mut file, &without, &payload).expect("写");
+        let parsed = parse_container(&file).expect("读");
+        assert!(parsed.adm.is_empty(), "无 ADM 数据时不得凭空写出块");
+        assert!(
+            !chunk_order(&file)
+                .expect("顺序")
+                .iter()
+                .any(|id| matches!(id, b"axml" | b"bxml" | b"sxml" | b"chna")),
+            "无 ADM 数据时四个块一个都不写"
+        );
+    }
+
+    #[test]
+    fn adm_is_rejected_outside_bw64_before_any_byte() {
+        for kind in [ContainerKind::Riff, ContainerKind::Rf64] {
+            let plan = ContainerPlan::for_payload_with_adm(
+                kind,
+                mono16(),
+                8,
+                4,
+                None,
+                AdmMetadata {
+                    axml: Some(b"<adm/>".to_vec()),
+                    ..AdmMetadata::default()
+                },
+            );
+            assert_eq!(
+                plan.validate(),
+                Err(Rf64Error::AdmRequiresBw64),
+                "{kind:?} 不得携带 ADM"
+            );
+            let mut file = Vec::new();
+            assert_eq!(
+                write_container(&mut file, &plan, &[0u8; 8]),
+                Err(Rf64Error::AdmRequiresBw64)
+            );
+            assert!(file.is_empty(), "{kind:?}: 拒绝必须发生在写任何字节之前");
+        }
+    }
+
+    #[test]
+    fn empty_adm_chunk_is_rejected_loudly() {
+        let plan = ContainerPlan::for_payload_with_adm(
+            ContainerKind::Bw64,
+            mono16(),
+            8,
+            4,
+            None,
+            AdmMetadata {
+                sxml: Some(Vec::new()),
+                ..AdmMetadata::default()
+            },
+        );
+        assert_eq!(
+            plan.validate(),
+            Err(Rf64Error::EmptyAdmChunk { chunk: "sxml" })
+        );
+    }
+
+    #[test]
+    fn duplicate_adm_chunk_is_rejected_by_reader() {
+        let payload = vec![0u8; 8];
+        let plan = ContainerPlan::for_payload_with_adm(
+            ContainerKind::Bw64,
+            mono16(),
+            8,
+            4,
+            None,
+            AdmMetadata {
+                axml: Some(b"<adm/>".to_vec()),
+                ..AdmMetadata::default()
+            },
+        );
+        let mut file = Vec::new();
+        write_container(&mut file, &plan, &payload).expect("先写一份合法文件");
+        let at = file
+            .windows(4)
+            .position(|window| window == b"axml")
+            .expect("有 axml");
+        let length = le::read_u32(&file, at + 4).expect("长度");
+        let total = chunk_total(length as usize);
+        let duplicate = file[at..at + total].to_vec();
+        file.splice(at..at, duplicate);
+        assert_eq!(
+            parse_container(&file),
+            Err(Rf64Error::DuplicateAdmChunk { chunk: "axml" })
+        );
+    }
 }

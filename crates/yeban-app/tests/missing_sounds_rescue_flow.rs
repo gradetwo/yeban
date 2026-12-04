@@ -200,6 +200,7 @@ fn live_window(project: &YebanProjectV1, tag: &str) -> (LivePort<MainWindow>, Rc
 
 fn render(project: &YebanProjectV1) -> Result<(usize, f32, String), String> {
     let options = WavExportOptions {
+        container: yeban_app::export_wav::ExportContainer::Wav,
         frames: u64::from(RATE) / 2,
         sample_rate: RATE,
         channels: 2,

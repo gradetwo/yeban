@@ -1546,6 +1546,7 @@ pub fn record_project_under(
     }
     // ---- 渲染侧（离线；允许分配）----
     let wav_options = crate::export_wav::WavExportOptions {
+        container: crate::export_wav::ExportContainer::Wav,
         frames: (options.seconds * options.sample_rate as f32) as u64,
         sample_rate: options.sample_rate,
         channels: usize::from(options.channels),

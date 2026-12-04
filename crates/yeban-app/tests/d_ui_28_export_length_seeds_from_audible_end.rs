@@ -309,6 +309,9 @@ fn the_export_length_field_seeds_from_the_audible_end_of_the_project() {
 
     // ④ 用户改过的值重开时逐字保留。
     ui.set_export_wav_seconds("0.5".into());
+    // 程序化写入等价于用户手改：`edited` 只在真实键入时翻转 auto 旗标，
+    // 判据直接写属性时必须显式落同一语义（否则重开会按“未改”重新播种）。
+    ui.set_export_wav_seconds_auto(false);
     reopen(&ui);
     assert_eq!(
         ui.get_export_wav_seconds().as_str(),

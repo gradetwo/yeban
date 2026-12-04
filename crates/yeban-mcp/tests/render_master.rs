@@ -11183,3 +11183,105 @@ fn render_task_failure_reasons_are_asserted() {
         Some("renderTaskWorkerPanicked")
     );
 }
+
+/// T-FIX-2005303：BW64 的 ADM 块写入与读回，以及"无数据时回执明说未写"。
+///
+/// 判据打在**文件字节**与**回执**两处：响应 `admChunks` 必须等于真实文件里的块；
+/// 四个块的负载必须逐字节与请求一致；缺省时一个 ADM chunk 都不能出现。
+#[test]
+fn bw64_writes_and_reads_back_adm_metadata_blocks() {
+    let scratch = Scratch::new("adm");
+    let (mut dispatcher, auth) =
+        dispatcher_with(&project(&Spec::default()), &scratch.join("adm.yeban"));
+
+    let with_adm = scratch.join("with-adm.bw64");
+    let result = call(
+        &mut dispatcher,
+        &auth,
+        json!({
+            "format": "bw64",
+            "sampleRate": 48000,
+            "path": with_adm.display().to_string(),
+            "adm": {
+                "axml": "<ebuCoreMain><coreMetadata/></ebuCoreMain>",
+                "bxml": "BXML-PAYLOAD-4-3-2-1",
+                "sxml": "SXML-PAYLOAD",
+                "chna": "CHNA-0123"
+            }
+        }),
+    );
+    assert_eq!(result["status"], "success", "{result}");
+    assert_eq!(
+        result["data"]["admChunks"],
+        json!(["axml", "bxml", "sxml", "chna"]),
+        "回执必须逐一列出写入的块"
+    );
+    assert!(
+        result["data"]["admNote"]
+            .as_str()
+            .is_some_and(|note| note.starts_with("written")),
+        "有 ADM 数据时回执必须明说已写: {result}"
+    );
+    let bytes = fs::read(&with_adm).expect("bw64 文件");
+    let parsed = parse_container(&bytes).expect("ADM BW64 必须可读回");
+    assert_eq!(&bytes[..4], b"BW64");
+    assert_eq!(
+        parsed.adm.axml.as_deref(),
+        Some(b"<ebuCoreMain><coreMetadata/></ebuCoreMain>".as_slice())
+    );
+    assert_eq!(
+        parsed.adm.bxml.as_deref(),
+        Some(b"BXML-PAYLOAD-4-3-2-1".as_slice())
+    );
+    assert_eq!(parsed.adm.sxml.as_deref(), Some(b"SXML-PAYLOAD".as_slice()));
+    assert_eq!(parsed.adm.chna.as_deref(), Some(b"CHNA-0123".as_slice()));
+    let order = yeban_render::rf64::chunk_order(&bytes).expect("chunk 顺序");
+    let positions: Vec<usize> = ["axml", "bxml", "sxml", "chna"]
+        .iter()
+        .map(|name| {
+            let id = <[u8; 4]>::try_from(name.as_bytes()).expect("4 字节");
+            order.iter().position(|chunk| *chunk == id).expect("块存在")
+        })
+        .collect();
+    assert!(
+        positions.windows(2).all(|pair| pair[0] < pair[1]),
+        "ADM 块顺序必须是 axml -> bxml -> sxml -> chna: {order:?}"
+    );
+
+    // 无 ADM 数据：一个块都不写，响应响亮说明未写。
+    let without = scratch.join("without-adm.bw64");
+    let result = call(
+        &mut dispatcher,
+        &auth,
+        json!({"format": "bw64", "sampleRate": 48000, "path": without.display().to_string()}),
+    );
+    assert_eq!(result["status"], "success", "{result}");
+    assert_eq!(result["data"]["admChunks"], json!([]));
+    assert!(
+        result["data"]["admNote"]
+            .as_str()
+            .is_some_and(|note| note.starts_with("not-written")),
+        "无数据时回执必须明说未写: {result}"
+    );
+    let parsed = parse_container(&fs::read(&without).expect("bw64")).expect("读回");
+    assert!(parsed.adm.is_empty(), "无数据时不得凭空写块");
+
+    // 非 BW64 + ADM ⇒ 参数校验期拒绝，且不落盘。
+    let rejected = scratch.join("rejected.wav");
+    let result = call(
+        &mut dispatcher,
+        &auth,
+        json!({
+            "format": "wav",
+            "sampleRate": 48000,
+            "path": rejected.display().to_string(),
+            "adm": {"axml": "<adm/>"}
+        }),
+    );
+    assert_eq!(result["status"], "error", "{result}");
+    assert_eq!(
+        result["error"]["code"], "INVALID_PARAMETER_RANGE",
+        "{result}"
+    );
+    assert!(!rejected.exists(), "拒绝必须发生在写盘之前");
+}

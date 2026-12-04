@@ -115,6 +115,9 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <string> path: "";
     in-out property <string> sample-rate: "auto";
     in-out property <string> bit-depth: "24";
+    /// T-FIX-2005303：ADM 数据目录。非空 ⇒ 导出 BW64，并读该目录下的
+    /// `axml` / `bxml` / `sxml` / `chna` 四个文件；空 ⇒ 普通 WAV 且不写 ADM。
+    in-out property <string> adm-dir: "";
     in-out property <string> seconds: "";
     // ⭐ `D-EX-1`：主总线限制器开关。第五格，但**不是**文本框 —— 它是布尔量，
     // 用 `switch` 而不是"再开一个能填错的输入框"。默认 `false` 逐字等于 CLI 不给
@@ -246,7 +249,7 @@ export component ExportWavDialog inherits Rectangle {
         Rectangle {
             // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(440px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(480px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -432,10 +435,41 @@ export component ExportWavDialog inherits Rectangle {
                 }
             }
 
+            // ------------------------------------------------------------ ADM（T-FIX-2005303）
+            UiText {
+                x: Tokens.space-6;
+                y: 100px;
+                width: parent.width - 48px;
+                height: 16px;
+                text: @tr("ADM 数据目录（空 = 不写；填写即导出 BW64）");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+            }
+
+            export-wav-adm-dir-input := ImeAwareTextInput {
+                x: Tokens.space-6;
+                y: 120px;
+                width: parent.width - 48px;
+                height: 24px;
+                text <=> root.adm-dir;
+                single-line: true;
+                font-family: Tokens.font-mono;
+                color: Tokens.gold;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                accessible-role: text-input;
+                accessible-id: "export-wav-adm-dir-input";
+                accessible-label: @tr("ADM 数据目录（axml/bxml/sxml/chna 文件名即块名）");
+                accessible-value: root.adm-dir;
+                accessible-read-only: false;
+                // 与路径框同一条默认动作：Enter = 导出。
+                accepted => { root.run(); }
+            }
+
             // ------------------------------------------------------------ 采样率
             UiText {
                 x: Tokens.space-6;
-                y: 108px;
+                y: 136px;
                 width: 200px;
                 height: 20px;
                 text: @tr("采样率 Hz（auto = 跟随工程）");
@@ -448,7 +482,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-sample-rate-input := ImeAwareTextInput {
                 x: Tokens.space-6;
-                y: 128px;
+                y: 156px;
                 width: 200px;
                 height: 24px;
                 // [PATCH export-wav-dialog-binding] 两向绑定：`text:` 是**单向**赋值，
@@ -471,7 +505,7 @@ export component ExportWavDialog inherits Rectangle {
             // ------------------------------------------------------------ 位深
             UiText {
                 x: Tokens.space-6 + 216px;
-                y: 108px;
+                y: 136px;
                 width: parent.width - 48px - 216px;
                 height: 16px;
                 text: @tr("位深（16 / 24 / 32f）");
@@ -481,7 +515,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-bit-depth-input := ImeAwareTextInput {
                 x: Tokens.space-6 + 216px;
-                y: 128px;
+                y: 156px;
                 width: parent.width - 48px - 216px;
                 height: 24px;
                 // [PATCH export-wav-dialog-binding] 两向绑定：`text:` 是**单向**赋值，
@@ -508,7 +542,7 @@ export component ExportWavDialog inherits Rectangle {
             // 所以不存在“按钮看不见但静默回落全曲”的缝。
             UiText {
                 x: Tokens.space-6;
-                y: 164px;
+                y: 192px;
                 width: parent.width - 48px;
                 height: 16px;
                 text: @tr("导出范围（选循环 / 选中片段可自动带出时长）");
@@ -519,7 +553,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 184px;
+                y: 212px;
                 width: 108px;
                 height: 24px;
                 background: root.range-mode == "full"
@@ -557,7 +591,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6 + 116px;
-                y: 184px;
+                y: 212px;
                 width: 108px;
                 height: 24px;
                 background: root.range-mode == "cycle"
@@ -601,7 +635,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6 + 232px;
-                y: 184px;
+                y: 212px;
                 width: 140px;
                 height: 24px;
                 background: root.range-mode == "selection"
@@ -645,7 +679,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 214px;
+                y: 242px;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -668,7 +702,7 @@ export component ExportWavDialog inherits Rectangle {
             // ------------------------------------------------------------ 时长
             UiText {
                 x: Tokens.space-6;
-                y: 236px;
+                y: 264px;
                 // T-FIX-1498: 标题高度 16->20px 容纳两行（与 y184 输入框相接不重叠）。
                 // ⭐ `D-EX-1`：原来这格标题**通栏**（`parent.width - 48px`），因为这一行右边
                 // 什么都没有。第五格（主总线限制器）落在同一行的右半 ⇒ 标题收窄到与它自己的
@@ -689,7 +723,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-seconds-input := ImeAwareTextInput {
                 x: Tokens.space-6;
-                y: 256px;
+                y: 284px;
                 width: 200px;
                 height: 24px;
                 // [PATCH export-wav-dialog-binding] 两向绑定：`text:` 是**单向**赋值，
@@ -721,7 +755,7 @@ export component ExportWavDialog inherits Rectangle {
             // 弹窗默认关着，整帧不变，`tests/golden/linux/` 的 5 张基准不受影响。
             UiText {
                 x: Tokens.space-6 + 216px;
-                y: 236px;
+                y: 264px;
                 width: parent.width - 48px - 216px;
                 // T-FIX-1498: 两行呈现（16->20px），与 y184 的开关不重叠。
                 height: 20px;
@@ -734,7 +768,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-limiter-switch := Rectangle {
                 x: Tokens.space-6 + 216px;
-                y: 256px;
+                y: 284px;
                 width: 200px;
                 height: 24px;
                 background: root.limiter ? Tokens.gold-deep : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
@@ -794,7 +828,7 @@ export component ExportWavDialog inherits Rectangle {
             // 这里只呈现宿主算好的那一行，⛔ 不在这里重算、不写假数字。
             Rectangle {
                 x: Tokens.space-6;
-                y: 288px;
+                y: 316px;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -821,7 +855,7 @@ export component ExportWavDialog inherits Rectangle {
             // ⛔ 界面不在这里重算峰值、不拼假路径。
             Rectangle {
                 x: Tokens.space-6;
-                y: 306px;
+                y: 334px;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -843,7 +877,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 328px;
+                y: 356px;
                 width: parent.width - 48px;
                 height: 32px;
                 clip: true;
@@ -866,7 +900,7 @@ export component ExportWavDialog inherits Rectangle {
             // ------------------------------------------------------------ 说明行
             Rectangle {
                 x: Tokens.space-6;
-                y: 364px;
+                y: 392px;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;

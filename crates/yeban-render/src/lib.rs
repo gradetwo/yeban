@@ -62,7 +62,7 @@
 //! ## 边界（这一层没有证明什么）
 //!
 //! - 未接入真实的合成器/效果链/侧链键控; 样本源是注入的 trait。
-//! - `bext` 只支持版本 1/2 的读写; BW64 的 `axml`/`bxml`/`sxml`/`chna` XML chunk 未实现。
+//! - `bext` 只支持版本 1/2 的读写; BW64 的 `axml`/`bxml`/`sxml`/`chna` 元数据块由 [`rf64::AdmMetadata`] 写出并读回；没有 ADM 数据时**不写**这些块（调用方必须如实回执）。
 //! - PDC 延迟由调用方显式注入（[`render::RenderPlan::compile_with_latencies`]）;
 //!   [`render::track_latencies`] 提供了从 `DeviceDefinition::latency_samples`
 //!   ([ARCH-PDC-001], main `8f40290` 补上) 累加、并按 ADR-0078 离线推导

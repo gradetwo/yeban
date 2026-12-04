@@ -1420,6 +1420,7 @@ fn bus_stem_matches_the_bus_signal_in_the_mix() {
             sample_limits: SampleLimits::default(),
             start_tick: None,
             end_tick: None,
+            adm: render::AdmMetadata::empty(),
         },
         1_760_000_000_000,
         &assets,

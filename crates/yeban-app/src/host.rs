@@ -31073,6 +31073,13 @@ pub fn wire_module_actions_with_shared(
             // `wav_options.limiter = options.wav_limiter` 逐字同形。
             // 先单独取一份读数：`wav_options` 下面要被移动进导出器，届时读不到它的字段。
             let limiter_requested = ui.get_export_wav_limiter();
+            // T-FIX-2005303：ADM 目录在 UI 线程读定；非空 ⇒ BW64（带四个块），
+            // 空 ⇒ 普通 WAV（与改动前逐字节相同）。
+            let adm_dir_text = ui.get_export_wav_adm_dir();
+            let adm_dir_requested = {
+                let text = adm_dir_text.trim();
+                (!text.is_empty()).then(|| std::path::PathBuf::from(text))
+            };
             let export_sample_rate_hz = sample_rate.unwrap_or_else(|| project.sample_rate()).hz();
             // ⭐ `T-FIX-1138`：范围必须在**落盘之前**从既有事实源解析；没有有效范围
             // 就响亮失败（⛔ 不静默回落全曲）。`full` 只走旧的 0 起点路径。
@@ -31122,6 +31129,11 @@ pub fn wire_module_actions_with_shared(
                 frames_override,
             );
             wav_options.limiter = limiter_requested;
+            wav_options.container = if adm_dir_requested.is_some() {
+                crate::export_wav::ExportContainer::Bw64
+            } else {
+                crate::export_wav::ExportContainer::Wav
+            };
             // 只有**范围导出**（循环 / 选中片段）才把预检自动限制器打开；
             // 全曲导出保持既有 GUI 语义（现有 `gui_export_clipping` 的干净/削波臂不动）。
             let auto_limiter_if_hot = range.mode != ExportRangeMode::Full;
@@ -31189,7 +31201,7 @@ pub fn wire_module_actions_with_shared(
                     std::sync::Arc::clone(&progress_stop),
                 );
                 let result =
-                    crate::export_wav::export_wav_with_sfz_file_and_assets_to_target_range_cancellable(
+                    crate::export_wav::export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
                         &project,
                         yeban_render::wav::WavWriteTarget::CreateNew(&target),
                         wav_options,
@@ -31199,6 +31211,7 @@ pub fn wire_module_actions_with_shared(
                         range.start_frame,
                         auto_limiter_if_hot,
                         Some(worker_cancel),
+                        adm_dir_requested.as_deref(),
                     );
                 // 渲染结束先停 ticker 并 join，保证终局人话行不被后续 tick 覆盖。
                 progress_stop.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -31246,6 +31259,23 @@ pub fn wire_module_actions_with_shared(
                                 format!("bytes={}", report.bytes),
                                 format!("source={}", report.source),
                                 format!("digest={}", report.digest),
+                                format!("container={}", report.container),
+                                format!(
+                                    "adm_chunks={}",
+                                    if report.adm_chunks.is_empty() {
+                                        "none".to_owned()
+                                    } else {
+                                        report.adm_chunks.join(",")
+                                    }
+                                ),
+                                format!(
+                                    "adm_note={}",
+                                    if report.adm_chunks.is_empty() {
+                                        "not-written"
+                                    } else {
+                                        "written"
+                                    }
+                                ),
                                 format!("overwritten={}", report.overwritten),
                                 // T-FIX-357: make the asset-pool outcome visible in the
                                 // structured receipt (CLI already reports the same numbers).

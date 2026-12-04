@@ -8556,6 +8556,7 @@ fn plan_render_sfz_wav(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
             false,
             // SFZ 导出恒全程编码 ⇒ 抖动不跳相位（0 = 与此前逐字节相同）。
             0,
+            &render::AdmMetadata::empty(),
         )?;
     let path = request.path.clone();
     Ok(Plan::RenderSfzWav {

@@ -254,6 +254,7 @@ fn render_one_second(
     let output = render_project_f32_with_assets(
         project,
         WavExportOptions {
+            container: yeban_app::export_wav::ExportContainer::Wav,
             frames: 48_000,
             sample_rate: 48_000,
             channels: 2,

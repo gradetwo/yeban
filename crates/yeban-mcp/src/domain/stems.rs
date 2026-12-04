@@ -2020,6 +2020,7 @@ fn stem_render_request(
         // 分轨没有区间实参 ⇒ 恒全程渲染（部分渲染只在 `yeban_render_master`）。
         start_tick: None,
         end_tick: None,
+        adm: render::AdmMetadata::empty(),
     }
 }
 
@@ -2450,6 +2451,7 @@ mod tests {
                         sample_limits: crate::domain::sfz::SampleLimits::default(),
                         start_tick: None,
                         end_tick: None,
+                        adm: render::AdmMetadata::empty(),
                     },
                     path,
                     container: yeban_render::rf64::ContainerKind::Riff,

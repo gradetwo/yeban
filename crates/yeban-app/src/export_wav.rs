@@ -81,7 +81,7 @@ use yeban_engine::level::dbfs;
 use yeban_engine::snapshot::EngineSnapshot;
 use yeban_model::project::SampleRate;
 use yeban_model::{EntityId, PPQ, YebanProjectV1};
-use yeban_render::dither::{BitDepth, quantize};
+use yeban_render::dither::{BitDepth, PcmBuffer, quantize};
 use yeban_render::mastering::{
     ClipperParams, ExportPreset, GainBound, LOUDNESS_TARGET_TOLERANCE_LU, NormalizeOutcome,
 };
@@ -89,8 +89,11 @@ use yeban_render::mastering::{
 #[cfg(test)]
 use yeban_render::engine_source::EngineTrackSource;
 use yeban_render::render::{AudioSource, BlockContext, RenderError, RenderOutput};
+use yeban_render::rf64::{AdmMetadata, ContainerKind, ContainerPlan, PcmFormat, write_container};
 use yeban_render::rng::DeterministicDitherRng;
-use yeban_render::wav::{WavPublishError, WavWriteTarget, format_of, write_plain_wav_to_target};
+use yeban_render::wav::{
+    WavDurability, WavPublishError, WavWriteTarget, format_of, write_plain_wav_to_target,
+};
 
 /// WAV 位深的**唯一**可接受文本（CLI 与 GUI 共用）。
 ///
@@ -112,12 +115,24 @@ pub(crate) fn parse_wav_bit_depth_token(input: &str) -> Option<BitDepth> {
     }
 }
 
+/// 导出容器。`Wav` 是缺省（与改动前逐字节相同）；`Bw64` 才允许 ADM。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ExportContainer {
+    /// 普通 RIFF/RF64 WAV（缺省）。
+    #[default]
+    Wav,
+    /// BW64（ETSI BS.2088），可携带 ADM 四个 XML/binary 块。
+    Bw64,
+}
+
 /// 导出参数（秒数／采样率／声道／位深／种子）。
 ///
 /// ⚠ `Eq` 被去掉：新增的 [`Self::loudness`] 字段含 `f32` 读数（与
 /// [`WavExportReport`] 同款理由），既有判据只用 `PartialEq`。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WavExportOptions {
+    /// 容器：普通 WAV（缺省，逐字节不变）或 BW64（可带 ADM）。
+    pub container: ExportContainer,
     /// 总帧数。
     pub frames: u64,
     /// 采样率（Hz）。
@@ -224,6 +239,7 @@ pub fn project_audible_end_seconds(project: &YebanProjectV1) -> Option<f64> {
 impl Default for WavExportOptions {
     fn default() -> Self {
         Self {
+            container: ExportContainer::Wav,
             // 8 秒 48 kHz 立体声 24-bit：足以听见演示工程的内容，且导出足够快。
             frames: 48_000 * 8,
             sample_rate: 48_000,
@@ -340,6 +356,12 @@ pub struct WavLoudestSource {
 pub struct WavExportReport {
     /// 落盘路径。
     pub path: PathBuf,
+    /// 实际容器（`"WAV"` 或 `"BW64"`）。
+    pub container: &'static str,
+    /// 实际写入的 ADM 块名（空 = 没有写，回执由 [`Self::adm_note`] 明说）。
+    pub adm_chunks: Vec<&'static str>,
+    /// ADM 回执：写了哪些块，或为什么没写。
+    pub adm_note: String,
     /// 总帧数。
     pub frames: u64,
     /// 采样率（Hz）。
@@ -1584,16 +1606,32 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     }
     let overwritten =
         matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
-    let (bytes, bits, durability_warning) = write_interleaved_wav_to_target(
+    let adm: Option<AdmMetadata> = None;
+    let (bytes, bits, durability_warning) = write_interleaved_wav_to_target_with_adm(
         target,
         &samples,
         u16::try_from(options.channels).unwrap_or(u16::MAX),
         options.sample_rate,
         options.seed,
         options.bit_depth,
+        options.container,
+        adm.as_ref(),
     )?;
     Ok(WavExportReport {
         path: path.to_path_buf(),
+        container: match options.container {
+            ExportContainer::Wav => "WAV",
+            ExportContainer::Bw64 => "BW64",
+        },
+        adm_chunks: adm
+            .as_ref()
+            .map(AdmMetadata::chunk_names)
+            .unwrap_or_default(),
+        adm_note: if adm.as_ref().is_some_and(|metadata| !metadata.is_empty()) {
+            "written: ADM metadata present in the BW64 header (see adm_chunks)".to_owned()
+        } else {
+            "not-written: no ADM metadata supplied".to_owned()
+        },
         frames,
         sample_rate: options.sample_rate,
         channels: options.channels,
@@ -1784,13 +1822,8 @@ pub fn export_wav_with_sfz_file_and_assets_under_range_cancellable(
     )
 }
 
-/// 与 [`export_wav_with_sfz_file_and_assets_under_range_cancellable`] 相同，但落盘
-/// 目标带显式写入策略（GUI 的 create-only 目标走这里，⛔ 不被范围导出绕过）。
-///
-/// # Errors
-///
-/// 与 [`export_wav_with_sfz_file_and_assets_under`] 相同；create-only 目标已存在
-/// 时在渲染前与落盘时各拒绝一次。
+/// 与 [`export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm`] 相同，
+/// 但不带 ADM 目录（CLI/既有调用方的缺省：不写 ADM）。
 #[allow(clippy::too_many_arguments)]
 pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable(
     project: &YebanProjectV1,
@@ -1805,6 +1838,43 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable(
     start_frame: u64,
     auto_limiter_if_hot: bool,
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<WavExportExecution, WavExportError> {
+    export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
+        project,
+        target,
+        options,
+        sfz,
+        assets,
+        project_dir,
+        start_frame,
+        auto_limiter_if_hot,
+        cancel,
+        None,
+    )
+}
+
+/// 与 [`export_wav_with_sfz_file_and_assets_under_range_cancellable`] 相同，但落盘
+/// 目标带显式写入策略（GUI 的 create-only 目标走这里，⛔ 不被范围导出绕过）。
+///
+/// # Errors
+///
+/// 与 [`export_wav_with_sfz_file_and_assets_under`] 相同；create-only 目标已存在
+/// 时在渲染前与落盘时各拒绝一次。
+#[allow(clippy::too_many_arguments)]
+pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
+    project: &YebanProjectV1,
+    target: WavWriteTarget<'_>,
+    options: WavExportOptions,
+    sfz: Option<(
+        std::sync::Arc<yeban_engine::sfz_instrument::SfzInstrument>,
+        Option<PathBuf>,
+    )>,
+    assets: &[(yeban_model::AssetHash, Vec<u8>)],
+    project_dir: Option<&Path>,
+    start_frame: u64,
+    auto_limiter_if_hot: bool,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    adm_dir: Option<&Path>,
 ) -> Result<WavExportExecution, WavExportError> {
     let path = target.path();
     if let WavWriteTarget::CreateNew(_) = target {
@@ -1915,16 +1985,32 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable(
     }
     let overwritten =
         matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
-    let (bytes, bits, durability_warning) = write_interleaved_wav_to_target(
+    let adm = load_adm_metadata(adm_dir)?;
+    let (bytes, bits, durability_warning) = write_interleaved_wav_to_target_with_adm(
         target,
         &samples,
         u16::try_from(options.channels).unwrap_or(u16::MAX),
         options.sample_rate,
         options.seed,
         options.bit_depth,
+        options.container,
+        adm.as_ref(),
     )?;
     let report = WavExportReport {
         path: path.to_path_buf(),
+        container: match options.container {
+            ExportContainer::Wav => "WAV",
+            ExportContainer::Bw64 => "BW64",
+        },
+        adm_chunks: adm
+            .as_ref()
+            .map(AdmMetadata::chunk_names)
+            .unwrap_or_default(),
+        adm_note: if adm.as_ref().is_some_and(|metadata| !metadata.is_empty()) {
+            "written: ADM metadata present in the BW64 header (see adm_chunks)".to_owned()
+        } else {
+            "not-written: no ADM metadata supplied".to_owned()
+        },
         frames,
         sample_rate: options.sample_rate,
         channels: options.channels,
@@ -2000,6 +2086,55 @@ pub fn write_interleaved_wav(
     Ok((bytes, bits))
 }
 
+/// 从 GUI/CLI 给的 ADM 目录读出四个块（文件名就是块名，负载为原始字节）。
+///
+/// - 没有目录（`None`）⇒ `Ok(None)`：不写任何 ADM，回执必须明说未写；
+/// - 目录存在但一个块文件都没有 ⇒ **响亮失败**，不冒充"没有数据"；
+/// - 空文件 / 读失败 ⇒ 失败（⛔ 不写空块）。
+fn load_adm_metadata(dir: Option<&Path>) -> Result<Option<AdmMetadata>, WavExportError> {
+    let Some(dir) = dir else {
+        return Ok(None);
+    };
+    if !dir.is_dir() {
+        return Err(WavExportError::Write(format!(
+            "ADM 目录 `{}` 不存在或不是目录",
+            dir.display()
+        )));
+    }
+    let mut adm = AdmMetadata::empty();
+    let mut found = 0usize;
+    for name in ["axml", "bxml", "sxml", "chna"] {
+        let path = dir.join(name);
+        if !path.exists() {
+            continue;
+        }
+        let bytes = std::fs::read(&path).map_err(|error| {
+            WavExportError::Io(format!("读 ADM 块 `{}` 失败: {error}", path.display()))
+        })?;
+        if bytes.is_empty() {
+            return Err(WavExportError::Write(format!(
+                "ADM 块 `{}` 是空文件；空块不允许写入",
+                path.display()
+            )));
+        }
+        match name {
+            "axml" => adm.axml = Some(bytes),
+            "bxml" => adm.bxml = Some(bytes),
+            "sxml" => adm.sxml = Some(bytes),
+            "chna" => adm.chna = Some(bytes),
+            _ => unreachable!("块名来自闭集"),
+        }
+        found += 1;
+    }
+    if found == 0 {
+        return Err(WavExportError::Write(format!(
+            "ADM 目录 `{}` 里没有 axml/bxml/sxml/chna 任一文件：要么给出数据，要么留空目录路径（不写 ADM）",
+            dir.display()
+        )));
+    }
+    Ok(Some(adm))
+}
+
 /// T-FIX-1880：与 [`write_interleaved_wav`] 同一份量化/落盘实现，但把
 /// `WavDurability::Warning`（rename 成功、目录刷盘失败）带出来给导出回执。
 /// ⛔ 不复制第二份量化器；⚠ 警告不是写入失败，文件已替换。
@@ -2029,15 +2164,54 @@ fn write_interleaved_wav_to_target(
     seed: u64,
     bit_depth: BitDepth,
 ) -> Result<(u64, u16, Option<String>), WavExportError> {
+    write_interleaved_wav_to_target_with_adm(
+        target,
+        samples,
+        channels,
+        sample_rate,
+        seed,
+        bit_depth,
+        ExportContainer::Wav,
+        None,
+    )
+}
+
+/// 与 [`write_interleaved_wav_to_target`] 同一份量化器/抖动；`Bw64` 走
+/// [`yeban_render::rf64`] 的容器写入器（与 MCP 同一条实现）。
+///
+/// `adm = None` ⇒ 不写任何 ADM 块（BW64 只是 ds64/fmt/fact/bext/data 子集）。
+/// ADM 只允许 `Bw64`；`Wav + adm` 在写任何字节之前响亮拒绝。
+#[allow(clippy::too_many_arguments)]
+fn write_interleaved_wav_to_target_with_adm(
+    target: WavWriteTarget<'_>,
+    samples: &[f32],
+    channels: u16,
+    sample_rate: u32,
+    seed: u64,
+    bit_depth: BitDepth,
+    container: ExportContainer,
+    adm: Option<&AdmMetadata>,
+) -> Result<(u64, u16, Option<String>), WavExportError> {
     let mut rng =
         DeterministicDitherRng::new(u32::try_from(seed & u64::from(u32::MAX)).unwrap_or(1));
     let buffer = quantize(samples, bit_depth, &mut rng);
     let format = format_of(&buffer, channels.max(1), sample_rate);
-    let durability =
-        write_plain_wav_to_target(target, &format, &buffer).map_err(|error| match error {
-            WavPublishError::TargetExists { path } => WavExportError::TargetExists { path },
-            other => WavExportError::Write(other.to_string()),
-        })?;
+    if adm.is_some() && container != ExportContainer::Bw64 {
+        return Err(WavExportError::Write(
+            "ADM 元数据只允许写进 BW64 容器；当前容器是 WAV，拒绝在任何字节落地前执行".to_owned(),
+        ));
+    }
+    let durability = match container {
+        ExportContainer::Wav => {
+            write_plain_wav_to_target(target, &format, &buffer).map_err(|error| match error {
+                WavPublishError::TargetExists { path } => WavExportError::TargetExists { path },
+                other => WavExportError::Write(other.to_string()),
+            })?
+        }
+        ExportContainer::Bw64 => {
+            write_bw64_to_target(target, &format, &buffer, samples.len(), channels, adm)?
+        }
+    };
     let bytes = std::fs::metadata(target.path())
         .map_err(|error| WavExportError::Io(error.to_string()))?
         .len();
@@ -2046,6 +2220,65 @@ fn write_interleaved_wav_to_target(
         format.bits_per_sample,
         durability.warning().map(str::to_owned),
     ))
+}
+
+/// 写 BW64：临时同目录文件 → `sync_all` → rename（与普通 WAV 的发布顺序一致）。
+fn write_bw64_to_target(
+    target: WavWriteTarget<'_>,
+    format: &PcmFormat,
+    buffer: &PcmBuffer,
+    samples_len: usize,
+    channels: u16,
+    adm: Option<&AdmMetadata>,
+) -> Result<WavDurability, WavExportError> {
+    use std::io::Write as _;
+    let path = target.path().to_path_buf();
+    let payload = buffer.to_le_bytes();
+    let frames = u64::try_from(samples_len / usize::from(channels.max(1))).unwrap_or(0);
+    let plan = ContainerPlan::for_payload_with_adm(
+        ContainerKind::Bw64,
+        *format,
+        payload.len() as u64,
+        frames,
+        None,
+        adm.cloned().unwrap_or_default(),
+    );
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_nanos());
+    let temp = path.with_file_name(format!(
+        ".{}.yeban-bw64-tmp-{}-{}",
+        path.file_name()
+            .map_or("export", |name| name.to_str().unwrap_or("export")),
+        std::process::id(),
+        nanos
+    ));
+    let outcome = (|| -> Result<(), WavExportError> {
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+            .map_err(|error| WavExportError::Write(format!("创建临时 BW64 失败: {error}")))?;
+        let mut writer = std::io::BufWriter::new(file);
+        write_container(&mut writer, &plan, &payload)
+            .map_err(|error| WavExportError::Write(format!("写 BW64 失败: {error}")))?;
+        writer
+            .flush()
+            .map_err(|error| WavExportError::Write(format!("刷 BW64 失败: {error}")))?;
+        writer
+            .into_inner()
+            .map_err(|error| WavExportError::Write(format!("收尾 BW64 失败: {error}")))?
+            .sync_all()
+            .map_err(|error| WavExportError::Write(format!("同步 BW64 失败: {error}")))?;
+        std::fs::rename(&temp, &path)
+            .map_err(|error| WavExportError::Write(format!("发布 BW64 失败: {error}")))?;
+        Ok(())
+    })();
+    if outcome.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    outcome?;
+    Ok(WavDurability::Durable)
 }
 
 #[cfg(test)]
@@ -3195,6 +3428,7 @@ mod tests {
             }
             let path = dir.join(format!("{tag}.wav"));
             let options = WavExportOptions {
+                container: ExportContainer::Wav,
                 frames: 96_000,
                 sample_rate: 48_000,
                 channels: 2,

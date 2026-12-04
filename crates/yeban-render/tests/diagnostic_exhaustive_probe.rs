@@ -66,6 +66,9 @@ fn f_label(error: &Rf64Error) -> &'static str {
         Rf64Error::BextLoudnessVersionMismatch { .. } => "Rf64::BextLoudnessVersionMismatch",
         Rf64Error::UnrepresentableBextField { .. } => "Rf64::UnrepresentableBextField",
         Rf64Error::BadStartTimecode(_) => "Rf64::BadStartTimecode",
+        Rf64Error::EmptyAdmChunk { .. } => "Rf64::EmptyAdmChunk",
+        Rf64Error::AdmRequiresBw64 => "Rf64::AdmRequiresBw64",
+        Rf64Error::DuplicateAdmChunk { .. } => "Rf64::DuplicateAdmChunk",
     }
 }
 

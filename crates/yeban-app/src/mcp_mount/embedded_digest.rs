@@ -525,6 +525,7 @@ fn cli_render(
     sample_rate: u32,
 ) -> crate::render_core::RenderProjectOutput {
     let options = crate::export_wav::WavExportOptions {
+        container: crate::export_wav::ExportContainer::Wav,
         frames,
         sample_rate,
         channels: 2,

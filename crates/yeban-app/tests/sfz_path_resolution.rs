@@ -861,6 +861,7 @@ fn the_old_entries_are_bit_identical_on_the_none_path() {
 /// 与 [`record_project`] 内部**同一组**渲染选项（判据用它读 `samples` / `digest`）。
 fn record_wav_options(options: &RecordOptions) -> yeban_app::export_wav::WavExportOptions {
     yeban_app::export_wav::WavExportOptions {
+        container: yeban_app::export_wav::ExportContainer::Wav,
         frames: (options.seconds * options.sample_rate as f32) as u64,
         sample_rate: options.sample_rate,
         channels: usize::from(options.channels),

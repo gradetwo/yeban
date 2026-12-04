@@ -298,6 +298,7 @@ fn runtime_tree(window: &MainWindow) -> ControlTree {
 /// 渲染这条工程 0.5 s（2 声道）并交回控制侧读数。
 fn render(project: &YebanProjectV1) -> yeban_app::render_core::RenderProjectOutput {
     let options = WavExportOptions {
+        container: yeban_app::export_wav::ExportContainer::Wav,
         frames: u64::from(RATE) / 2,
         sample_rate: RATE,
         channels: 2,

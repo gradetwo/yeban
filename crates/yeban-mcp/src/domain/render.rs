@@ -554,6 +554,7 @@ use yeban_render::render::{
 // `scripts/gates/check_mcp_dependency_direction.py` 禁止 MCP 直接依赖 `yeban-dsp`
 // （"不拖音频栈进 MCP"），而 `yeban-mcp -> yeban-render` 这条边早已存在。
 use yeban_render::loudness::GatedLoudness;
+pub use yeban_render::rf64::AdmMetadata;
 use yeban_render::rf64::{Bext, ContainerKind, ContainerPlan, PcmFormat, write_container};
 use yeban_render::rng::{DeterministicDitherRng, dither_rng_for};
 
@@ -994,6 +995,11 @@ pub struct RenderRequest {
     pub start_tick: Option<u64>,
     /// ⭐ 部分渲染区间终点（tick，不含；`None` = 本次全程渲染的末端）。
     pub end_tick: Option<u64>,
+    /// ⭐ BW64 ADM 元数据块（`axml` / `bxml` / `sxml` / `chna`）。
+    ///
+    /// 空 ⇒ 不写任何 ADM chunk，输出与引入本字段之前**逐字节相同**。
+    /// 非空只允许与 `format = "bw64"` 同给；其它格式在校验期拒绝。
+    pub adm: AdmMetadata,
 }
 
 impl RenderRequest {
@@ -2425,6 +2431,75 @@ fn parse_tick_argument(
 ///   单次渲染帧数上限 → 与工程末端推导同一个 `RENDER_FAILED`（带 `maxFrames`）；
 /// - ⭐ 部分渲染：`startTick` / `endTick` 不是非负整数 / `startTick >= endTick` /
 ///   与 `contributions` 同给 → `INVALID_PARAMETER_RANGE`。
+///
+/// 解析 `yeban_render_master.adm`（BW64 的 `axml` / `bxml` / `sxml` / `chna`）。
+///
+/// `None` / `null` ⇒ 四个块都缺省。对象里可以有 0..4 个已知键，值为非空字符串
+/// （原样字节的 UTF-8 表达）。未知键、非字符串、空串都**响亮拒绝**。
+fn parse_adm_metadata(value: Option<&Value>, format: &str) -> Result<AdmMetadata, Fault> {
+    let fields = match value {
+        None | Some(Value::Null) => return Ok(AdmMetadata::empty()),
+        Some(Value::Object(fields)) => fields,
+        Some(other) => {
+            return Err(Fault::domain(
+                ErrorCode::InvalidParameterRange,
+                format!("`adm` 必须是对象, 实际收到 {other}"),
+            ));
+        }
+    };
+    if format != "bw64" {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            "ADM 元数据块（axml/bxml/sxml/chna）只能写入 BW64 容器",
+            serde_json::json!({
+                "field": "adm",
+                "reason": "admRequiresBw64",
+                "receivedFormat": format,
+                "expected": "bw64",
+            }),
+        ));
+    }
+    let mut adm = AdmMetadata::empty();
+    for (key, value) in fields {
+        let text = match value {
+            Value::String(text) if !text.is_empty() => text,
+            Value::String(_) => {
+                return Err(Fault::domain(
+                    ErrorCode::InvalidParameterRange,
+                    format!("`adm.{key}` 不得为空字符串"),
+                ));
+            }
+            other => {
+                return Err(Fault::domain(
+                    ErrorCode::InvalidParameterRange,
+                    format!("`adm.{key}` 必须是非空字符串, 实际收到 {other}"),
+                ));
+            }
+        };
+        let slot = match key.as_str() {
+            "axml" => &mut adm.axml,
+            "bxml" => &mut adm.bxml,
+            "sxml" => &mut adm.sxml,
+            "chna" => &mut adm.chna,
+            other => {
+                return Err(Fault::domain(
+                    ErrorCode::InvalidParameterRange,
+                    format!("`adm` 含未知块 `{other}` (合法键: axml / bxml / sxml / chna)"),
+                ));
+            }
+        };
+        if slot.is_some() {
+            return Err(Fault::domain(
+                ErrorCode::InvalidParameterRange,
+                format!("`adm` 的块 `{key}` 重复给出"),
+            ));
+        }
+        *slot = Some(text.as_bytes().to_vec());
+    }
+    Ok(adm)
+}
+
+/// 校验渲染参数（各参数的拒绝规则见下面的分支与模块头）。
 pub fn validate(arguments: &Map<String, Value>) -> Result<RenderRequest, Fault> {
     // 保留旧入口：没有工程上下文时仍要求显式 sampleRate（历史单测口径）。
     validate_with_sample_rate(arguments, None)
@@ -2791,6 +2866,9 @@ pub fn validate_with_sample_rate(
     // ⭐ 样本读取预算：`maxSampleFiles` / `maxSampleFrames`（口径与 `yeban_load_sfz`
     // 的**同一份**实现 —— 两个工具都调 `sfz::parse_sample_limits`）。
     let sample_limits = sfz::parse_sample_limits(arguments)?;
+    // ⭐ BW64 ADM：`adm` 对象里四个可选块，负载是**原样字节**的 UTF-8 字符串。
+    //    四个都缺 = 不写；给了就只允许 `format = bw64`。
+    let adm = parse_adm_metadata(arguments.get("adm"), format)?;
     // ⭐ `ADR-0030` D2：样本格式**不进参数面** —— `validate` 恒产出母带口径（24-bit 整数
     // PCM ＋ TPDF 抖动）。分轨导出在 `domain::stems` 里构造 `Float32` 的副本请求。
     Ok(RenderRequest {
@@ -2808,6 +2886,7 @@ pub fn validate_with_sample_rate(
         sample_limits,
         start_tick,
         end_tick,
+        adm,
     })
 }
 
@@ -3887,6 +3966,25 @@ impl RenderArtifact {
         map.insert(
             "masterDigest".to_owned(),
             Value::from(self.master_digest.clone()),
+        );
+        // ⭐ BW64 ADM：**回执写明写入的块**。空 ⇒ 明说没写（⛔ 不静默）。
+        let adm_chunks = self.request.adm.chunk_names();
+        map.insert(
+            "admChunks".to_owned(),
+            Value::Array(
+                adm_chunks
+                    .iter()
+                    .map(|name| Value::from(*name))
+                    .collect::<Vec<_>>(),
+            ),
+        );
+        map.insert(
+            "admNote".to_owned(),
+            Value::from(if adm_chunks.is_empty() {
+                "not-written: no ADM metadata supplied (axml/bxml/sxml/chna all absent)"
+            } else {
+                "written: ADM chunks present in BW64 order axml -> bxml -> sxml -> chna (see admChunks)"
+            }),
         );
         map.insert(
             "longestPathFrames".to_owned(),
@@ -5139,6 +5237,7 @@ pub fn build(
             // 母带导出写 BWF 元数据（与 SFZ 导出刻意不同的**唯一**一处，见该函数的表）。
             true,
             dither_skip_samples,
+            &request.adm,
         )?,
         // ⭐ `ADR-0030` D2：分轨 = 32-bit IEEE 浮点、无抖动、**不写 `bext`**
         // （`coding history` 里的 W 随之如实写成 32）。
@@ -5292,6 +5391,7 @@ pub fn track_contributions_with_progress(
         //    这里再钉死 `None`，防内部调用方把区间带进基线渲染。
         start_tick: None,
         end_tick: None,
+        adm: AdmMetadata::empty(),
     };
     let baseline = build(project, project_path, &basis, now_ms, assets)?;
     let reference = decode_master_payload(&baseline)?;
@@ -5444,6 +5544,7 @@ pub(super) fn write_master_container(
     format: &str,
     with_bext: bool,
     dither_skip_samples: u64,
+    adm: &AdmMetadata,
 ) -> Result<
     (
         Vec<u8>,
@@ -5465,6 +5566,7 @@ pub(super) fn write_master_container(
         with_bext,
         SampleFormat::Pcm24,
         dither_skip_samples,
+        adm,
     )
 }
 
@@ -5509,6 +5611,7 @@ pub(super) fn write_stem_container(
         false,
         SampleFormat::Float32,
         dither_skip_samples,
+        &AdmMetadata::empty(),
     )
 }
 
@@ -5547,7 +5650,7 @@ pub(super) fn write_stem_container(
 /// # Errors
 ///
 /// 容器编码失败 ⇒ `RENDER_FAILED`（与调用方原来的出口同一个码）。
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn encode_container_with_format(
     samples: &[f32],
     sample_rate: u32,
@@ -5556,6 +5659,7 @@ fn encode_container_with_format(
     with_bext: bool,
     sample_format: SampleFormat,
     dither_skip_samples: u64,
+    adm: &AdmMetadata,
 ) -> Result<
     (
         Vec<u8>,
@@ -5608,8 +5712,15 @@ fn encode_container_with_format(
         bext.coding_history.clone_from(&coding_history);
         bext
     });
-    let (bytes, kind, header_bytes, payload_bytes) =
-        encode_interleaved_container(samples, sample_rate, format, &payload, bext, sample_format)?;
+    let (bytes, kind, header_bytes, payload_bytes) = encode_interleaved_container(
+        samples,
+        sample_rate,
+        format,
+        &payload,
+        bext,
+        sample_format,
+        adm,
+    )?;
     Ok((
         bytes,
         kind,
@@ -5640,6 +5751,7 @@ fn encode_interleaved_container(
     payload: &[u8],
     bext: Option<Bext>,
     sample_format: SampleFormat,
+    adm: &AdmMetadata,
 ) -> Result<(Vec<u8>, ContainerKind, usize, usize), Fault> {
     let preferred = match format {
         "rf64" => ContainerKind::Rf64,
@@ -5654,12 +5766,13 @@ fn encode_interleaved_container(
         SampleFormat::Pcm24 => PcmFormat::integer(channels, sample_rate, sample_format.bit_depth()),
         SampleFormat::Float32 => PcmFormat::float(channels, sample_rate, sample_format.bit_depth()),
     };
-    let container_plan = ContainerPlan::for_payload(
+    let container_plan = ContainerPlan::for_payload_with_adm(
         preferred,
         container_format,
         payload.len() as u64,
         frames,
         bext,
+        adm.clone(),
     );
     let header_bytes = container_plan.header_bytes().len();
     let payload_bytes = payload.len();
@@ -5697,6 +5810,7 @@ pub(super) fn encode_container_without_bext(
         &payload,
         None,
         SampleFormat::Pcm24,
+        &AdmMetadata::empty(),
     )?;
     Ok((bytes, header_bytes, payload_bytes))
 }
