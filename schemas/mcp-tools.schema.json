@@ -88,7 +88,9 @@
             "yeban_export_logic",
             "yeban_export_als",
             "yeban_render_master_start",
-            "yeban_render_master_status"
+            "yeban_render_master_status",
+            "yeban_freeze_track",
+            "yeban_unfreeze_track"
           ]
         },
         "arguments": {
@@ -1054,6 +1056,44 @@
             "properties": {
               "arguments": {
                 "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_render_master_status"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_freeze_track"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_freeze_track"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_unfreeze_track"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_unfreeze_track"
               }
             }
           }
@@ -3038,6 +3078,78 @@
           },
           "required": [
             "renderId"
+          ]
+        },
+        "yeban_freeze_track": {
+          "title": "yeban_freeze_track",
+          "type": "object",
+          "additionalProperties": false,
+          "description": "冻结音轨并走既有烘焙渲染旁路（Op::SetTrackFrozen）。重复冻结 ⇒ CONFLICT / alreadyFrozen / call yeban_unfreeze_track first；缺省建提案，autoMerge:true 同次合并落工程。",
+          "properties": {
+            "trackId": {
+              "type": "string",
+              "description": "要冻结的音轨 EntityId；不存在 ⇒ TRACK_NOT_FOUND"
+            },
+            "includeOps": {
+              "type": "boolean",
+              "description": "是否回传完整 op 载荷（审查用途），缺省 false"
+            },
+            "autoMerge": {
+              "type": "boolean",
+              "description": "缺省 false = 只建提案；true = 同次调用合并落工程"
+            },
+            "mergeCommitMessage": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "autoMerge:true 时的合并提交信息"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "trackId"
+          ]
+        },
+        "yeban_unfreeze_track": {
+          "title": "yeban_unfreeze_track",
+          "type": "object",
+          "additionalProperties": false,
+          "description": "解冻音轨，恢复实时渲染（Op::SetTrackFrozen）。对未冻结的轨解冻 ⇒ CONFLICT / notFrozen / call yeban_freeze_track first；落盘归一为 frozen: None。",
+          "properties": {
+            "trackId": {
+              "type": "string",
+              "description": "要解冻的音轨 EntityId；不存在 ⇒ TRACK_NOT_FOUND"
+            },
+            "includeOps": {
+              "type": "boolean",
+              "description": "是否回传完整 op 载荷（审查用途），缺省 false"
+            },
+            "autoMerge": {
+              "type": "boolean",
+              "description": "缺省 false = 只建提案；true = 同次调用合并落工程"
+            },
+            "mergeCommitMessage": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "autoMerge:true 时的合并提交信息"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "trackId"
           ]
         }
       }

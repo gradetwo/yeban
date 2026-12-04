@@ -1880,6 +1880,11 @@ fn no_tool_answers_with_a_blanket_not_implemented() {
             "yeban_render_master_status",
             json!({ "renderId": "01J8ZR00000000000000NOPE" }),
         ),
+        // 冻结 S4：冻结建提案（成功）；解冻在未冻结轨上走带内 CONFLICT + notFrozen
+        //（带内错误即"走到领域实现 + 契约形状"），三条正向/重复路径在
+        // tests/freeze_tools.rs 里单独钉。
+        ("yeban_freeze_track", json!({ "trackId": track })),
+        ("yeban_unfreeze_track", json!({ "trackId": track })),
         // 关闭放最后: 前面的用例都要有活跃工程。
         ("yeban_close_project", json!({ "saveFirst": false })),
     ];

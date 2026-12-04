@@ -268,7 +268,7 @@ impl ProposalRow {
 /// `"otcp-correct"`（OTCP 音高校正）三类，此前恢复白名单与清单筛选都没有
 /// 它们 ⇒ 这几类提案一旦未合并就落盘，重开工程会**响亮拒绝打开**。
 /// 现在生产者一律走 [`kinds`] 里的常量，三类也进了这张表。
-pub const PROPOSAL_KINDS: [&str; 8] = [
+pub const PROPOSAL_KINDS: [&str; 9] = [
     kinds::SECTION,
     kinds::NOTES,
     kinds::MACRO,
@@ -277,6 +277,7 @@ pub const PROPOSAL_KINDS: [&str; 8] = [
     kinds::MOVE_TRACK,
     kinds::GENERATE_DRUM_PATTERN,
     kinds::OTCP_CORRECT,
+    kinds::FREEZE,
 ];
 
 /// 提案类别的**规范字面量**。生产者（`propose_draft*` / [`ProposalDraft`]）
@@ -299,6 +300,8 @@ pub mod kinds {
     pub const GENERATE_DRUM_PATTERN: &str = "generate_drum_pattern";
     /// OTCP 音高校正提案。
     pub const OTCP_CORRECT: &str = "otcp-correct";
+    /// 轨道冻结 / 解冻提案（`yeban_freeze_track` / `yeban_unfreeze_track`）。
+    pub const FREEZE: &str = "freeze";
 }
 
 /// 把一段文本折回规范字面量；不在 [`PROPOSAL_KINDS`] 里 ⇒ `None`。
@@ -659,6 +662,7 @@ mod tests {
             ("move_track", kinds::MOVE_TRACK),
             ("generate_drum_pattern", kinds::GENERATE_DRUM_PATTERN),
             ("otcp-correct", kinds::OTCP_CORRECT),
+            ("freeze", kinds::FREEZE),
         ] {
             assert_eq!(constant, kind, "常量值必须与生产者写的字面量逐字一致");
             assert_eq!(

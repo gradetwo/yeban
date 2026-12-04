@@ -3578,6 +3578,8 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_move_track" => plan_move_track(domain, call),
         "yeban_generate_drum_pattern" => plan_generate_drum_pattern(domain, call),
         "compare_song_snapshots" => compare_snapshots::plan_compare_song_snapshots(call),
+        "yeban_freeze_track" => plan_freeze_track(domain, call),
+        "yeban_unfreeze_track" => plan_unfreeze_track(domain, call),
         // `ToolCall::from_params` 已按契约枚举把关, 因此这里不可达;
         // 用 CONFLICT 而不是 panic: 未知工具名不该让服务进程倒下。
         other => Err(Fault::domain(
@@ -6899,6 +6901,76 @@ fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         *sfz_load = seed_load;
     }
     Ok(drafted)
+}
+
+/// `yeban_freeze_track`（冻结 S4）：冻结走既有烘焙渲染旁路，只提交一等状态
+/// `Op::SetTrackFrozen`。重复冻结响亮拒绝并给出解冻这一步的修正路径。
+fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    let project = require_active(domain)?;
+    let track_id = arg_id(call, "trackId")?;
+    let track = project
+        .track(&track_id)
+        .map_err(|error| error::from_model("音轨查找", &error))?;
+    let old_frozen = track.is_frozen();
+    if old_frozen {
+        return Err(Fault::domain_with_data(
+            ErrorCode::Conflict,
+            format!("音轨 {track_id} 已冻结，不能重复冻结"),
+            serde_json::json!({
+                "reason": "alreadyFrozen",
+                "trackId": track_id.to_canonical_string(),
+                "hint": "call yeban_unfreeze_track first",
+            }),
+        ));
+    }
+    propose_draft(
+        domain,
+        project,
+        kinds::FREEZE,
+        format!("冻结音轨 {track_id}"),
+        "冻结走既有烘焙渲染旁路；解冻恢复实时渲染".to_owned(),
+        vec![Op::SetTrackFrozen {
+            track_id,
+            old_frozen,
+            new_frozen: true,
+        }],
+        call,
+    )
+}
+
+/// `yeban_unfreeze_track`（冻结 S4）：解冻恢复实时渲染，`frozen` 落盘归一回 `None`。
+/// 对未冻结的轨解冻同样响亮拒绝并给出冻结这一步的修正路径。
+fn plan_unfreeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    let project = require_active(domain)?;
+    let track_id = arg_id(call, "trackId")?;
+    let track = project
+        .track(&track_id)
+        .map_err(|error| error::from_model("音轨查找", &error))?;
+    let old_frozen = track.is_frozen();
+    if !old_frozen {
+        return Err(Fault::domain_with_data(
+            ErrorCode::Conflict,
+            format!("音轨 {track_id} 未冻结，无需解冻"),
+            serde_json::json!({
+                "reason": "notFrozen",
+                "trackId": track_id.to_canonical_string(),
+                "hint": "call yeban_freeze_track first",
+            }),
+        ));
+    }
+    propose_draft(
+        domain,
+        project,
+        kinds::FREEZE,
+        format!("解冻音轨 {track_id}"),
+        "解冻恢复实时渲染，frozen 落盘归一为 None".to_owned(),
+        vec![Op::SetTrackFrozen {
+            track_id,
+            old_frozen,
+            new_frozen: false,
+        }],
+        call,
+    )
 }
 
 /// `arguments.includeOps`（缺省 `false`）—— 三个提案类工具共用的**响应形状**开关

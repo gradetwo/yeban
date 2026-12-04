@@ -123,7 +123,7 @@ pub const INCLUDE_OPS_PARAM: &str = "includeOps";
 pub const COMMIT_MODEL_KEY: &str = "commitModel";
 
 /// 工具集规模（规范表格的 10 个 + `ADR-0001` D45/D46 的扩展 + 插件扫描／装载 2 条 + ARA 4 条 + 伶人 SVS 2 条 + 原生预制 4 条 + 整曲总览 1 条 + OTCP 音高校正 3 条 + 移轨 1 条 + 快照对比 1 条 + 自动相位对齐 1 条 + 鼓机生成 1 条 + 异步母带渲染 2 条）。
-pub const TOOL_COUNT: usize = 50;
+pub const TOOL_COUNT: usize = 52;
 
 /// **规范表格**里的工具数（`MCP-TOOL-001..010`）。
 pub const DOCUMENTED_TOOL_COUNT: usize = 10;
@@ -162,7 +162,7 @@ pub const DOCUMENTED_TOOL_COUNT: usize = 10;
 /// + **异步母带渲染 2 条**（T-FIX-2004726：`yeban_render_master_start` 启动
 ///   后台渲染并立即返回 `renderId` + `yeban_render_master_status` 按 id 续查，
 ///   与同步 `yeban_render_master` 同一条渲染路径）。
-pub const EXTENSION_TOOL_COUNT: usize = 40;
+pub const EXTENSION_TOOL_COUNT: usize = 42;
 
 /// 扩展工具的规范 ID 前缀。
 ///
@@ -216,6 +216,8 @@ pub const EXTENSION_NAMES: [&str; EXTENSION_TOOL_COUNT] = [
     "yeban_export_als",
     "yeban_render_master_start",
     "yeban_render_master_status",
+    "yeban_freeze_track",
+    "yeban_unfreeze_track",
 ];
 
 /// 规范 ID 前缀。
@@ -3316,9 +3318,89 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         )],
         errors: &[ErrorCode::EntityNotFound],
     },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-FREEZE-TRACK",
+        name: "yeban_freeze_track",
+        summary: "冻结一条轨并走既有烘焙渲染旁路（`Op::SetTrackFrozen` 的 MCP 出口；冻结 S4）。`oldFrozen` 由服务端从当前工程读，调用方不传；重复冻结 ⇒ `CONFLICT` + `reason:\"alreadyFrozen\"` + `hint:\"call yeban_unfreeze_track first\"`。缺省建提案，`autoMerge:true` 可同次合并落工程；冻结后只接受混音（mute/solo）与解冻操作，内容编辑会被模型拒绝。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::ProjectState,
+        params: &[
+            param(
+                "trackId",
+                "string",
+                true,
+                "要冻结的音轨 EntityId（26 字符 ULID）；不存在 ⇒ TRACK_NOT_FOUND",
+            ),
+            param(
+                INCLUDE_OPS_PARAM,
+                "boolean",
+                false,
+                "是否回传完整 op 载荷（审查用途），缺省 false",
+            ),
+            param(
+                "autoMerge",
+                "boolean",
+                false,
+                "缺省 false = 只建提案；true = 同次调用合并落工程",
+            ),
+            bounded_param(
+                "mergeCommitMessage",
+                "string",
+                false,
+                "`autoMerge:true` 时的合并提交信息",
+                None,
+                Some(2000),
+            ),
+        ],
+        errors: &[
+            ErrorCode::TrackNotFound,
+            ErrorCode::Conflict,
+            ErrorCode::InvalidParameterRange,
+        ],
+    },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-UNFREEZE-TRACK",
+        name: "yeban_unfreeze_track",
+        summary: "解冻一条轨，恢复实时渲染（`Op::SetTrackFrozen` 的 MCP 出口；冻结 S4）。`oldFrozen` 由服务端从当前工程读，调用方不传；对未冻结的轨解冻 ⇒ `CONFLICT` + `reason:\"notFrozen\"` + `hint:\"call yeban_freeze_track first\"`。落盘归一为 `frozen: None`（未冻结），工程字节回到默认形状。缺省建提案，`autoMerge:true` 可同次合并落工程。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::ProjectState,
+        params: &[
+            param(
+                "trackId",
+                "string",
+                true,
+                "要解冻的音轨 EntityId（26 字符 ULID）；不存在 ⇒ TRACK_NOT_FOUND",
+            ),
+            param(
+                INCLUDE_OPS_PARAM,
+                "boolean",
+                false,
+                "是否回传完整 op 载荷（审查用途），缺省 false",
+            ),
+            param(
+                "autoMerge",
+                "boolean",
+                false,
+                "缺省 false = 只建提案；true = 同次调用合并落工程",
+            ),
+            bounded_param(
+                "mergeCommitMessage",
+                "string",
+                false,
+                "`autoMerge:true` 时的合并提交信息",
+                None,
+                Some(2000),
+            ),
+        ],
+        errors: &[
+            ErrorCode::TrackNotFound,
+            ErrorCode::Conflict,
+            ErrorCode::InvalidParameterRange,
+        ],
+    },
 ];
 
-/// 按名查找工具（`const` 数组上的线性查找；50 个元素，无需哈希表）。
+/// 按名查找工具（`const` 数组上的线性查找；52 个元素，无需哈希表）。
 #[must_use]
 pub fn tool(name: &str) -> Option<&'static ToolSpec> {
     TOOLS.iter().find(|spec| spec.name == name)
