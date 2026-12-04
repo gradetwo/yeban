@@ -75,3 +75,68 @@ fn catalog_contract_is_pinned() {
         ))
     ));
 }
+const DIALOG: &str = include_str!("../ui/dialogs/sound_library_dialog.slint");
+
+/// ④ 包内扫描失败不再显示成 0 B：数据层回执贯通 host → app → 对话框，
+/// 失败行同时显示「未知」与红字「扫描失败」，正常行仍显示真实大小。
+#[test]
+fn scan_failed_is_published_and_displayed() {
+    // 数据层：结构化回执而不是 continue/unwrap_or(0)。
+    assert!(
+        HOST.contains("pub scan_failed: Vec<bool>"),
+        "SoundInstalledSnapshot 缺 scan_failed"
+    );
+    assert!(
+        HOST.contains("snapshot.scan_failed.push(!library.scan_errors.is_empty())"),
+        "快照未把 scan_errors 转成逐行标记"
+    );
+    assert!(
+        HOST.contains("ui.set_sound_installed_scan_failed(booleans(&snapshot.scan_failed))"),
+        "发布快照时未写 sound-installed-scan-failed"
+    );
+
+    // 属性：主窗口 → 对话框逐层透传。
+    assert!(
+        APP.contains("sound-installed-scan-failed: []"),
+        "主窗口缺 sound-installed-scan-failed"
+    );
+    assert!(
+        APP.contains("installed-scan-failed: root.sound-installed-scan-failed"),
+        "主窗口没有把 scan-failed 透传给音源库对话框"
+    );
+    assert!(
+        DIALOG.contains("in property <[bool]> installed-scan-failed;"),
+        "音源库对话框缺 installed-scan-failed"
+    );
+
+    // 展示：失败行大小列显示未知 + 红字扫描失败；正常行仍显示真实大小。
+    assert!(
+        DIALOG.contains("if root.installed-scan-failed[i] : UiText")
+            && DIALOG.contains("@tr(\"未知\")")
+            && DIALOG.contains("@tr(\"扫描失败\")"),
+        "失败行未显示「未知 / 扫描失败」"
+    );
+    assert!(
+        DIALOG.contains("if !root.installed-scan-failed[i] : UiText")
+            && DIALOG.contains("text: root.installed-sizes[i];"),
+        "正常行必须继续显示真实大小"
+    );
+
+    // 布局：失败行两行都在大小列 -262px（y=1px/19px），不占用右侧 -186px
+    // 的 Doctor 状态槽（T-FIX-1046 的徽标/按钮与扫描失败可同时出现，见 PREMISE）。
+    let red = DIALOG
+        .find("text: @tr(\"扫描失败\")")
+        .expect("对话框必须有「扫描失败」红字");
+    let block_start = DIALOG[..red]
+        .rfind("if root.installed-scan-failed[i] : UiText")
+        .expect("「扫描失败」必须在 scan-failed 条件块内");
+    let block = &DIALOG[block_start..red];
+    assert!(
+        block.contains("x: root.list-w - 262px;"),
+        "「扫描失败」红字必须在大小列 -262px，不得占用 -186px 的 Doctor 槽"
+    );
+    assert!(
+        block.contains("y: 19px;"),
+        "「扫描失败」红字必须是大小列第二行（y=19px）"
+    );
+}

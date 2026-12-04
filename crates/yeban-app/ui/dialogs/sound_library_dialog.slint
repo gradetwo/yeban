@@ -322,13 +322,26 @@ export component SoundLibraryDialog inherits Rectangle {
                         overflow: elide;
                     }
 
+                    // 扫描失败：大小列上下两行（未知 + 红字扫描失败），不占用
+                    // 右侧 -186px 的 Doctor 状态槽（T-FIX-1046 可能同时有徽标/按钮）。
                     if root.installed-scan-failed[i] : UiText {
                         x: root.list-w - 262px;
-                        y: 0;
+                        y: 1px;
                         width: 72px;
-                        height: parent.height;
+                        height: 18px;
                         text: @tr("未知");
                         color: Tokens.ink-2;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: right;
+                        overflow: elide;
+                    }
+                    if root.installed-scan-failed[i] : UiText {
+                        x: root.list-w - 262px;
+                        y: 19px;
+                        width: 72px;
+                        height: 18px;
+                        text: @tr("扫描失败");
+                        color: Tokens.record-red;
                         font-size: Tokens.font-size-xs;
                         horizontal-alignment: right;
                         overflow: elide;
@@ -343,17 +356,6 @@ export component SoundLibraryDialog inherits Rectangle {
                         color: Tokens.ink-2;
                         font-size: Tokens.font-size-xs;
                         horizontal-alignment: right;
-                        overflow: elide;
-                    }
-
-                    if root.installed-scan-failed[i] : UiText {
-                        x: root.list-w - 186px;
-                        y: 0;
-                        width: 76px;
-                        height: parent.height;
-                        text: @tr("扫描失败");
-                        color: Tokens.record-red;
-                        font-size: Tokens.font-size-xs;
                         overflow: elide;
                     }
 
