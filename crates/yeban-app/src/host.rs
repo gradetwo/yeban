@@ -22210,13 +22210,19 @@ pub fn wire_drop_import(ui: &MainWindow, port: &Rc<UndoPort>) {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            let paths = data.file_paths();
+            let paths: Vec<_> = match data.file_paths() {
+                Ok(iter) => iter.collect(),
+                Err(_) => {
+                    report_notice(&ui, "拖入内容里没有可导入的文件路径", true);
+                    return;
+                }
+            };
             if paths.is_empty() {
                 report_notice(&ui, "拖入内容里没有可导入的文件路径", true);
                 return;
             }
             for path in paths {
-                drop_import_path(&ui, &port, &path);
+                drop_import_path(&ui, &port, path);
             }
         },
     );
@@ -53847,6 +53853,7 @@ pub fn wire_meter_over_clear(ui: &MainWindow) {
 pub fn wire_clip_fade_handle(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     ui.on_clip_fade_handle_step({
+        let weak = weak.clone();
         let port = Rc::clone(port);
         move |ulid, side| {
             let Some(ui) = weak.upgrade() else {
