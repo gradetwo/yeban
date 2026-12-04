@@ -1474,6 +1474,15 @@ msgstr "이 옵션으로 WAV 내보내기"
 msgid "导出"
 msgstr "내보내기"
 
+msgid "目标文件已存在"
+msgstr "대상 파일이 이미 있습니다"
+
+msgid "是否用这次导出覆盖它？"
+msgstr "이번 내보내기로 덮어쓸까요?"
+
+msgid "覆盖并导出"
+msgstr "덮어쓰고 내보내기"
+
 # --- module_actions.slint ---
 
 msgid "模块入口"

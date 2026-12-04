@@ -133,11 +133,23 @@ export component ExportWavDialog inherits Rectangle {
     in-out property <bool> exporting: false;
     /// 关闭确认层（仅本文件内部使用；关掉即回到设置面板）。
     property <bool> close-prompt: false;
+    /// T-FIX-2005421：覆盖确认层。宿主在 `on_export_wav` 发现目标已存在时置位
+    /// （同时把解析后的目标写进 `overwrite-target`）；确认/取消由宿主回调接管，
+    /// 关掉即回到设置面板。⛔ 不是第二份「关闭」实现。
+    in-out property <bool> overwrite-prompt: false;
+    /// T-FIX-2005421：确认层里展示的已存在目标（解析后的完整路径，宿主写）。
+    in-out property <string> overwrite-target: "";
 
     callback run();
     callback close();
     /// T-FIX-2003175：取消后台导出；↔ `host::cancel_wav_export`，⛔ 不只是关窗。
     callback cancel();
+    /// T-FIX-2005421：确认覆盖并导出；↔ `host` 的确认回调（重进 `on_export_wav`，
+    /// 当次目标走 `Replace`）。⛔ 不直接渲染 —— 渲染仍由宿主那一条走。
+    callback confirm-overwrite();
+    /// T-FIX-2005421：取消覆盖确认，不渲染；↔ `host` 的取消回调（中性回执，
+    /// 目标一位不动）。⛔ 不只是关确认层。
+    callback cancel-overwrite();
     // ⭐ `T-FIX-1138`：导出范围三选一。`full` = 全曲 / `cycle` = 当前循环区间 /
     // `selection` = 当前选中片段。范围事实源由宿主从**既有** view-state 读：
     // cycle 用 `cycle-enabled` + `cycle-start/end-ticks`，selection 用
@@ -1176,6 +1188,174 @@ export component ExportWavDialog inherits Rectangle {
         }
     }
 
+    // ---- T-FIX-2005421：导出目标已存在时的覆盖确认层 -------------------------
+    // ⛔ 不是第二份「导出」实现：两个按钮只分流到 root.confirm-overwrite() 或
+    // root.cancel-overwrite()（宿主接管：前者重进 on_export_wav 走 Replace，
+    // 后者写 outcome=cancelled 回执、目标一位不动）。
+    // 默认不显示 ⇒ 非覆盖态像素与既有 5 张金帧不受影响；几何与关闭确认层同款。
+    Rectangle {
+        visible: root.overwrite-prompt;
+        z: 1;
+        // T-FIX-2004990 同款钳制：480×232 定值面板，小工作区下裸居中会算出负坐标并被
+        // 根节点 `clip: true` 裁掉标题与右上关闭钮；按同批修法钳进 modal host 视口。
+        x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
+        y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
+        width: Math.max(Tokens.modal-inset, Math.min(480px, root.width - Tokens.modal-inset * 2));
+        height: Math.max(Tokens.modal-inset, Math.min(232px, root.height - Tokens.modal-inset * 2));
+        background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+        border-radius: Tokens.radius-lg;
+        border-width: 1px;
+        border-color: Tokens.gold;
+        accessible-role: region;
+        accessible-label: @tr("目标文件已存在");
+
+        UiTitleText {
+            x: Tokens.space-6;
+            y: Tokens.space-4;
+            width: parent.width - 48px;
+            height: 24px;
+            text: @tr("目标文件已存在");
+            color: Tokens.gold-bright;
+            font-size: Tokens.font-size-xl;
+        }
+
+        // 已存在目标的完整路径（宿主写的解析后路径，⛔ 不是用户手敲的原文）；
+        // 路径本身是用户内容，不进 @tr。
+        UiText {
+            x: Tokens.space-6;
+            y: 56px;
+            width: parent.width - 48px;
+            height: 36px;
+            text: root.overwrite-target;
+            color: Tokens.ink-1;
+            font-size: Tokens.font-size-xs;
+            wrap: word-wrap;
+        }
+
+        UiText {
+            x: Tokens.space-6;
+            y: 96px;
+            width: parent.width - 48px;
+            height: 18px;
+            text: @tr("是否用这次导出覆盖它？");
+            color: Tokens.ink-1;
+            font-size: Tokens.font-size-xs;
+            wrap: word-wrap;
+        }
+
+        Rectangle {
+            x: Tokens.space-6;
+            y: parent.height - 56px;
+            width: 200px;
+            height: 32px;
+            background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
+            border-radius: Tokens.radius-md;
+            border-width: 1px;
+            border-color: Tokens.gold;
+            accessible-role: button;
+            accessible-label: @tr("覆盖并导出");
+            accessible-action-default => {
+                root.confirm-overwrite();
+                root.overwrite-prompt = false;
+            }
+
+            export-wav-overwrite-confirm-focus := FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Return || event.text == Key.Space) {
+                        root.confirm-overwrite();
+                        root.overwrite-prompt = false;
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+
+            UiText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: @tr("覆盖并导出");
+                color: Tokens.gold-bright;
+                font-size: Tokens.font-size-xs;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                width: parent.width;
+                height: parent.height;
+                clicked => {
+                    root.confirm-overwrite();
+                    root.overwrite-prompt = false;
+                }
+            }
+        }
+
+        Rectangle {
+            x: parent.width - Tokens.space-6 - 200px;
+            y: parent.height - 56px;
+            width: 200px;
+            height: 32px;
+            background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
+            border-radius: Tokens.radius-md;
+            border-width: 1px;
+            border-color: Tokens.gold;
+            accessible-role: button;
+            accessible-label: @tr("取消");
+            accessible-action-default => {
+                root.cancel-overwrite();
+                root.overwrite-prompt = false;
+            }
+
+            export-wav-overwrite-cancel-focus := FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Return || event.text == Key.Space) {
+                        root.cancel-overwrite();
+                        root.overwrite-prompt = false;
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+
+            UiText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: @tr("取消");
+                color: Tokens.ink-0;
+                font-size: Tokens.font-size-xs;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                width: parent.width;
+                height: parent.height;
+                clicked => {
+                    root.cancel-overwrite();
+                    root.overwrite-prompt = false;
+                }
+            }
+        }
+    }
+
     // ---- 焦点读数（D-UI-19 / D-UI-20）---------------------------------------
     /// 四格**文本框**里哪一格正持有键盘：`0` 路径 / `1` 采样率 / `2` 位深 / `3` 时长 /
     /// `-1` 不在任何文本框内（焦点在四格按钮上，或根本不在模态里）。
@@ -1209,8 +1389,13 @@ export component ExportWavDialog inherits Rectangle {
 
     /// T-FIX-2003175：关闭请求的唯一分流点。
     /// 在途 ⇒ 先弹确认层（取消并关闭 / 继续后台）；确认层已开 ⇒ Esc 只收起它。
+    /// T-FIX-2005421：覆盖确认层已开 ⇒ Esc 等同「取消」（不渲染、目标一位不动），
+    /// ⛔ 不关设置窗（用户只是不要这次覆盖，不是不要导出）。
     public function request-close() {
-        if (root.close-prompt) {
+        if (root.overwrite-prompt) {
+            root.cancel-overwrite();
+            root.overwrite-prompt = false;
+        } else if (root.close-prompt) {
             root.close-prompt = false;
             export-wav-close-focus.focus();
         } else if (root.exporting) {

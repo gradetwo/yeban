@@ -882,6 +882,10 @@ export component MainWindow inherits Window {
     in-out property <bool> export-wav-seconds-auto: true;
     in-out property <string> export-wav-sample-rate: "auto";
     in-out property <string> export-wav-seconds: "";
+    /// T-FIX-2005421：覆盖确认层可见态（↔ ExportWavDialog.overwrite-prompt）。
+    in-out property <bool> export-wav-overwrite-prompt: false;
+    /// T-FIX-2005421：确认层里展示的已存在目标（↔ ExportWavDialog.overwrite-target）。
+    in-out property <string> export-wav-overwrite-target: "";
     in-out property <string> humanize-error: "";
     // OTCP 音高校正对话框（Hub #711）：参数 / 任务号 / 音符表全部由宿主写。
     in-out property <bool> otcp-open: false;
@@ -1468,6 +1472,10 @@ export component MainWindow inherits Window {
     callback browse-export-wav-path();
     /// T-FIX-2003175：用户确认「取消导出」；↔ ExportWavDialog.cancel。
     callback cancel-export-wav();
+    /// T-FIX-2005421：覆盖确认层「覆盖并导出」；↔ ExportWavDialog.confirm-overwrite。
+    callback confirm-export-wav-overwrite();
+    /// T-FIX-2005421：覆盖确认层「取消」；↔ ExportWavDialog.cancel-overwrite。
+    callback cancel-export-wav-overwrite();
     callback clicked(length, length, bool);
     callback roll-marquee(length, length, length, length, bool);
     callback clip-create();
@@ -3972,6 +3980,10 @@ export component MainWindow inherits Window {
             run => { root.export-wav(); }
             close => { root.close-export-wav(); }
             cancel => { root.cancel-export-wav(); }
+            overwrite-prompt <=> root.export-wav-overwrite-prompt;
+            overwrite-target <=> root.export-wav-overwrite-target;
+            confirm-overwrite => { root.confirm-export-wav-overwrite(); }
+            cancel-overwrite => { root.cancel-export-wav-overwrite(); }
             browse-path => { root.browse-export-wav-path(); }
             select-range(mode) => { root.select-export-range(mode); }
             open-output-directory => { root.open-export-output-directory(); }

@@ -1474,6 +1474,15 @@ msgstr "Exporter WAV avec ces options"
 msgid "导出"
 msgstr "Exporter"
 
+msgid "目标文件已存在"
+msgstr "Le fichier cible existe déjà"
+
+msgid "是否用这次导出覆盖它？"
+msgstr "L'écraser avec cet export ?"
+
+msgid "覆盖并导出"
+msgstr "Écraser et exporter"
+
 # --- module_actions.slint ---
 
 msgid "模块入口"

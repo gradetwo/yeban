@@ -1474,6 +1474,15 @@ msgstr "Exportar WAV con estas opciones"
 msgid "导出"
 msgstr "Exportar"
 
+msgid "目标文件已存在"
+msgstr "El archivo de destino ya existe"
+
+msgid "是否用这次导出覆盖它？"
+msgstr "¿Sobrescribirlo con esta exportación?"
+
+msgid "覆盖并导出"
+msgstr "Sobrescribir y exportar"
+
 # --- module_actions.slint ---
 
 msgid "模块入口"

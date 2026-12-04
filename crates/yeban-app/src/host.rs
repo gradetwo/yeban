@@ -31864,6 +31864,13 @@ pub fn wire_module_actions_with_shared(
     // 回调闭包要求 `Send`，所以这里用 `Arc<Mutex<…>>` 而不是 `Rc<RefCell<…>>`。
     let last_output: std::sync::Arc<std::sync::Mutex<Option<std::path::PathBuf>>> =
         std::sync::Arc::new(std::sync::Mutex::new(None));
+    // T-FIX-2005421：用户在覆盖确认层点「覆盖并导出」后才置位的那一个目标；
+    // `on_export_wav` 重进时解析出的目标与它一致 ⇒ 走 `Replace` 覆盖，其余
+    // 已存在目标仍先弹确认层。确认只对**当次**目标有效，读过一次即清，
+    // ⛔ 不跨次复用（第二次导出到同一目标仍须再确认）。定义放在函数顶部，
+    // 确认/取消接线与 `on_export_wav` 三处闭包都能 clone 到它。
+    let wav_overwrite_confirmed: Rc<RefCell<Option<std::path::PathBuf>>> =
+        Rc::new(RefCell::new(None));
 
     // ------------------------------------------------- WAV 导出设置（视图态）
     //
@@ -31975,6 +31982,52 @@ pub fn wire_module_actions_with_shared(
         });
     }
 
+    // ------------------------------------------------------------ WAV 导出覆盖确认
+    //
+    // T-FIX-2005421：覆盖确认层的两个按钮（`on_export_wav` 发现目标已存在时弹出）。
+    // 确认 ⇒ 记下当次目标并重进 `on_export_wav`（解析出的目标一致 ⇒ 走 `Replace`
+    // 覆盖；用户在确认层开着时改了路径 ⇒ 新目标仍先弹确认层）。取消 ⇒ 不渲染、
+    // 目标一位不动，只写一条 `outcome=cancelled` 的中性回执（与库层 `Cancelled`
+    // 臂同口径：toast「已取消」，结果/预检行清掉，`measurement` / `has-output`
+    // 不动 —— 后两者描述的是「上一次成功导出」，⛔ 不因一次未开始的导出改写）。
+    {
+        let weak = ui.as_weak();
+        let wav_overwrite_confirmed = Rc::clone(&wav_overwrite_confirmed);
+        ui.on_confirm_export_wav_overwrite(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            ui.set_export_wav_overwrite_prompt(false);
+            let target = std::path::PathBuf::from(ui.get_export_wav_overwrite_target().to_string());
+            *wav_overwrite_confirmed.borrow_mut() = Some(target);
+            ui.invoke_export_wav();
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let wav_overwrite_confirmed = Rc::clone(&wav_overwrite_confirmed);
+        ui.on_cancel_export_wav_overwrite(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let started = std::time::Instant::now();
+            ui.set_export_wav_overwrite_prompt(false);
+            *wav_overwrite_confirmed.borrow_mut() = None;
+            let target = ui.get_export_wav_overwrite_target().to_string();
+            let receipt = module_receipt(
+                "export-wav",
+                &["outcome=cancelled".to_owned(), format!("path={target}")],
+            );
+            apply_module_receipt(&ui, &receipt, true);
+            report_export_success(&ui, "WAV 导出已取消（未写入目标文件）");
+            ui.set_export_wav_result("".into());
+            ui.set_export_wav_preflight("".into());
+            module_trace("export-wav", started, &receipt);
+        });
+    }
+
     // ------------------------------------------------------------ 导出范围 / 输出目录
     {
         let weak = ui.as_weak();
@@ -32076,6 +32129,7 @@ pub fn wire_module_actions_with_shared(
         let port = port.clone();
         let loaded_sfz = Rc::clone(&loaded_sfz);
         let paths = Rc::clone(&paths);
+        let wav_overwrite_confirmed = Rc::clone(&wav_overwrite_confirmed);
         ui.on_export_wav(move || {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
@@ -32265,6 +32319,26 @@ pub fn wire_module_actions_with_shared(
             // 只有**范围导出**（循环 / 选中片段）才把预检自动限制器打开；
             // 全曲导出保持既有 GUI 语义（现有 `gui_export_clipping` 的干净/削波臂不动）。
             let auto_limiter_if_hot = range.mode != ExportRangeMode::Full;
+            // T-FIX-2005421：目标已存在 ⇒ 先弹覆盖确认层，⛔ 不直接渲染、
+            // ⛔ 不静默拒绝、⛔ 不等渲染完再拒。确认层点「覆盖并导出」后重进
+            // 这里：确认过的目标走 `Replace`（原子覆盖）；其余已存在目标仍
+            // 弹确认层。存在性与库层同口径（`symlink_metadata`，悬空链接也算
+            // 已存在）；确认只对当次目标有效，读过即清。
+            // 弹层前 ⛔ 不设在途旗、不写进度回执、不 spawn：确认层是「问句」，
+            // 不是导出开始；取消 ⇒ 什么都没发生（只写一条 cancelled 回执）。
+            let overwrite_confirmed = {
+                let mut slot = wav_overwrite_confirmed.borrow_mut();
+                let confirmed = slot.as_ref() == Some(&target);
+                *slot = None;
+                confirmed
+            };
+            if target.symlink_metadata().is_ok() && !overwrite_confirmed {
+                ui.set_export_wav_overwrite_target(target.display().to_string().into());
+                ui.set_export_wav_overwrite_prompt(true);
+                ui.set_export_wav_open(true);
+                ui.set_export_wav_preflight("目标文件已存在，请确认是否覆盖".into());
+                return;
+            }
             // ⭐ 导出搬到工作线程（性能实测 P1-A）：离线渲染 60s≈9.7s、3 分钟曲
             // ~25–30s，同步跑会把 Slint 事件循环冻住（窗口不重绘、点不动、连取消都按不了，
             // 用户会以为程序崩了）。UI 线程只做最后的回执写入。
@@ -32331,7 +32405,11 @@ pub fn wire_module_actions_with_shared(
                 let result =
                     crate::export_wav::export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
                         &project,
-                        yeban_render::wav::WavWriteTarget::CreateNew(&target),
+                        if overwrite_confirmed {
+                            yeban_render::wav::WavWriteTarget::Replace(&target)
+                        } else {
+                            yeban_render::wav::WavWriteTarget::CreateNew(&target)
+                        },
                         wav_options,
                         sfz,
                         &assets,
