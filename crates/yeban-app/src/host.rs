@@ -24047,12 +24047,24 @@ fn spawn_wav_progress_ticker(
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
+        // ⭐ T-FIX-2005386：取消/终局必须**即时**收手，⛔ 不能让一次 2s 的 sleep
+        // 把 worker 的 `stop + join` 再拖满 2s（用户点「取消导出并关闭」后仍看到
+        // 「导出中」，误以为后台渲染没停）。这里用 50ms 粒度等 stop，只有累计
+        // 满 2s 才刷一次「已进行 N 秒」人话行 ⇒ 进度文案节奏不变、取消延迟 ≤50ms。
+        let poll = std::time::Duration::from_millis(50);
+        let tick = std::time::Duration::from_secs(2);
         let mut elapsed = 0u64;
+        let mut waited = std::time::Duration::ZERO;
         while !stop.load(std::sync::atomic::Ordering::SeqCst) {
-            std::thread::sleep(std::time::Duration::from_secs(2));
+            std::thread::sleep(poll);
             if stop.load(std::sync::atomic::Ordering::SeqCst) {
                 break;
             }
+            waited += poll;
+            if waited < tick {
+                continue;
+            }
+            waited -= tick;
             elapsed += 2;
             let target = target.clone();
             let lang = current_language();

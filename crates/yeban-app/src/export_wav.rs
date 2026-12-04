@@ -1833,9 +1833,15 @@ fn render_wav_attempt(
             &preset,
         )?),
     };
+    if wav_export_cancelled(cancel.as_ref()) {
+        return Err(WavExportError::Cancelled);
+    }
     let clipped_samples = clipped_sample_count(&rendered.samples);
     let (true_peak_dbfs, integrated_lufs, loudness_range_lu) =
         measure_master_metrics(&rendered.samples, options.channels, options.sample_rate);
+    if wav_export_cancelled(cancel.as_ref()) {
+        return Err(WavExportError::Cancelled);
+    }
     Ok(WavRenderAttempt {
         rendered,
         loudness_report,

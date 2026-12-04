@@ -1,12 +1,16 @@
-//! T-FIX-2003175：WAV 导出**可取消**，且取消后目标文件不出现/不被改动。
+//! T-FIX-2005386：WAV 导出**取消后即时停止**，且不写完整文件。
 //!
-//! 判据：在途时 `export-wav-exporting` 为真；`invoke_cancel_export_wav` 置取消令牌；
-//! join + 排空后回执是 `outcome=cancelled`（不是 `error`），目标文件不存在，
+//! 判据：渲染已开始后走 UI 的取消回调，从取消到 worker join 必须 ≤500ms；
+//! 回执是 `outcome=cancelled`（不是 `error`），目标文件与目录里都没有产物，
 //! `WAV_EXPORT_IN_FLIGHT` 与 UI 的导出中态都清零。
+//!
+//! T-FIX-2003175 的既有保证不回归：在途时 `export-wav-exporting` 为真；
+//! `invoke_cancel_export_wav` 置取消令牌；join + 排空后回执 cancelled。
 //! 源码臂：对话框有独立 `cancel` 回调与确认层；关闭/Esc 走 `request-close` 而非裸 `close`；
 //! 宿主三处退出路径都调 `cancel_and_wait_wav_export`。
 
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use yeban_app::bridge::ViewState;
 use yeban_app::cli::Language;
@@ -60,9 +64,22 @@ fn cancelling_wav_export_stops_the_worker_without_writing_the_target() {
     assert!(host::wav_export_in_flight(), "导出必须已在途");
     assert!(ui.get_export_wav_exporting(), "UI 的导出中态必须为真");
 
-    assert!(host::cancel_wav_export(), "必须找到在途取消令牌");
+    // 让渲染真正开始（不是 spawn 前就置位），再走 UI 的取消回调。
+    std::thread::sleep(Duration::from_millis(250));
+    assert!(host::wav_export_in_flight(), "取消前导出仍应在途");
+
+    let cancel_at = Instant::now();
     ui.invoke_cancel_export_wav();
     assert!(host::wait_for_pending_export(), "取消后必须能 join worker");
+    let stop_latency = cancel_at.elapsed();
+    eprintln!(
+        "T-FIX-2005386 cancel_join_latency_ms={}",
+        stop_latency.as_millis()
+    );
+    assert!(
+        stop_latency <= Duration::from_millis(500),
+        "取消后必须在 500ms 内停止并 join，实测 {stop_latency:?}"
+    );
     drain_event_loop();
 
     let receipt = ui.get_module_status().to_string();
@@ -75,6 +92,16 @@ fn cancelling_wav_export_stops_the_worker_without_writing_the_target() {
         "取消不是失败，不得写成 error：`{receipt}`"
     );
     assert!(!target.exists(), "取消后不得出现目标文件");
+    let mut leftovers: Vec<_> = std::fs::read_dir(&dir)
+        .expect("读临时导出目录")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name())
+        .collect();
+    leftovers.sort();
+    assert!(
+        leftovers.is_empty(),
+        "取消后不得留下任何完整/半成品文件，实得 {leftovers:?}"
+    );
     assert!(!host::wav_export_in_flight(), "终局后在途标志必须清零");
     assert!(!ui.get_export_wav_exporting(), "终局后 UI 导出中态必须清零");
 
