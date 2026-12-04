@@ -170,22 +170,8 @@ export component UnifiedLowerDock inherits Rectangle {
     callback cancel-open-project();
 
 
-    // Wavetable device params
-    in-out property <int> wt-pos-val: 64;
-    in-out property <int> wt-cutoff-hz: 4800;
-    in-out property <int> wt-reso-val: 35;
-
-    // EQ device params
-    // ⭐ T-FIX-2004156：LOW 格的真读数（dB）与落点。旧值是 `eq-low-db: "+2.4dB"` 字符串 ——
-    // 那只是贴上去的字，点击时根本没有对应的 EQ 写入（反而写了 POS 的 wt-pos）。
-    in-out property <float> eq-low-gain-db: 2.4;
-    in-out property <string> eq-mid-db: "-1.8dB";
-    in-out property <string> eq-air-db: "+3.5dB";
-
-    // Compressor device params
-    in-out property <float> comp-gr-fraction: 0.34;
-    // ⛔ 无数据源且本文件内无人显示（`set_comp_gr_text` 全仓 0 处）⇒ 不给编造读数兜底。
-    in-out property <string> comp-gr-text: "—";
+    // T-FIX-2005327：设备卡不再持有 `wt-*` / `eq-low-*` 静态假读数。
+    // 两枚参数旋钮全部从 `device-params` 的投影取值；读数文本与单位也来自投影。
 
     // Traditional Piano Roll State & Notes
     // T-FIX-1130：卷帘标尺 / 专用缩放状态（由 MainWindow 注入并回传）。
@@ -248,10 +234,6 @@ export component UnifiedLowerDock inherits Rectangle {
     callback mixer-master-fader-a11y-step(int);
     callback mixer-master-fader-a11y-set-value(float);
     callback execute-action(string);
-    callback set-wt-pos(int);
-    // ⭐ T-FIX-2004156：LOW 格 —— 只写 EQ 低架增益（转发到 `device-param-changed("eq", "eq_low_gain")`）。
-    callback set-eq-low-gain(float);
-    callback set-wt-cutoff(int);
     callback toggle-piano-step(int, int);
     callback piano-key-clicked(string, int);
     callback select-note(int);
@@ -1803,31 +1785,28 @@ export component UnifiedLowerDock inherits Rectangle {
                             accessible-label: root.device-unrecognised[idx];
                         }
 
-                        // 可写且已识别的首个参数：真实旋钮（拖动 / 方向键 / 双击回中）。
-                        // 只读参数仍走上面的摘要行；这一行无参数时整行不占高。
+                        // ⭐ T-FIX-2005327：两枚参数旋钮**全部**来自投影 —— 第一 / 第二
+                        // 可写且已识别参数。设备类型不同（EQ / Reverb / PolySynth）时
+                        // 名字、值、单位、值域都跟着真实设备参数走；⛔ 不再有全卡共用的
+                        // `POS / 4800Hz / LOW 2.4dB` 静态格，也不再按设备名硬编码落点。
                         if idx < root.device-params.length && root.device-params[idx].name != "" : HorizontalLayout {
                             height: 44px;
-                            spacing: 8px;
+                            spacing: 6px;
                             alignment: start;
                             Knob {
-                                width: 40px;
-                                height: 40px;
+                                width: 36px;
+                                height: 36px;
                                 value: root.device-params[idx].value;
                                 minimum: root.device-params[idx].minimum;
                                 maximum: root.device-params[idx].maximum;
                                 a11y-id: "device-" + idx + "-param-knob";
-                                // T-FIX-2005113：a11y-label 是人话标签、a11y-value 是模型数值——
-                                // 修前两处都拼原始参数名，UIA 读到的旋钮值是 "reverb_size" 而不是数值。
+                                // T-FIX-2005113：a11y-label 是人话标签、a11y-value 是模型数值。
                                 a11y-label: root.device-params[idx].label;
                                 a11y-value: root.device-params[idx].value + "";
                                 committed(v) => {
-                                    // 设备名（⛔ 不是 EntityId）：宿主的精确层按
-                                    // `DeviceDefinition.name` 比对，传名字才能命中
-                                    // "选中轨 + 设备名 + 参数名"这一层。
+                                    // T-FIX-2005327：按设备身份寻址（⛔ 不再传设备名/card idx）。
                                     root.device-param-commit(
-                                        idx < root.device-names.length
-                                            ? root.device-names[idx]
-                                            : root.device-ids[idx],
+                                        root.device-params[idx].device_id,
                                         root.device-params[idx].name,
                                         v,
                                     );
@@ -1835,21 +1814,59 @@ export component UnifiedLowerDock inherits Rectangle {
                             }
                             VerticalLayout {
                                 alignment: center;
-                                spacing: 2px;
+                                spacing: 1px;
+                                horizontal-stretch: 1;
                                 Text {
-                                    text: root.device-params[idx].name;
+                                    text: root.device-params[idx].label;
                                     font-family: Tokens.font-mono;
-                                    font-size: 10px;
+                                    font-size: 9.5px;
                                     font-weight: 600;
                                     color: Tokens.skin-text-strong;
                                     overflow: elide;
                                 }
                                 Text {
-                                    // 值域由旋钮的无障碍 min/max 暴露；卡面只给一句只读提示。
-                                    text: @tr("可调参数");
+                                    // 投影值 + 契约单位（如 `-6 dB` / `200 Hz`）。
+                                    text: root.device-params[idx].value_text;
                                     font-family: Tokens.font-mono;
                                     font-size: 9px;
-                                    color: Tokens.skin-text-dim;
+                                    color: Tokens.skin-text-body;
+                                    overflow: elide;
+                                }
+                            }
+                            if root.device-params[idx].second_name != "" : Knob {
+                                width: 36px;
+                                height: 36px;
+                                value: root.device-params[idx].second_value;
+                                minimum: root.device-params[idx].second_minimum;
+                                maximum: root.device-params[idx].second_maximum;
+                                a11y-id: "device-" + idx + "-param-2-knob";
+                                a11y-label: root.device-params[idx].second_label;
+                                a11y-value: root.device-params[idx].second_value + "";
+                                committed(v) => {
+                                    root.device-param-commit(
+                                        root.device-params[idx].device_id,
+                                        root.device-params[idx].second_name,
+                                        v,
+                                    );
+                                }
+                            }
+                            if root.device-params[idx].second_name != "" : VerticalLayout {
+                                alignment: center;
+                                spacing: 1px;
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: root.device-params[idx].second_label;
+                                    font-family: Tokens.font-mono;
+                                    font-size: 9.5px;
+                                    font-weight: 600;
+                                    color: Tokens.skin-text-strong;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: root.device-params[idx].second_value_text;
+                                    font-family: Tokens.font-mono;
+                                    font-size: 9px;
+                                    color: Tokens.skin-text-body;
                                     overflow: elide;
                                 }
                             }
@@ -1982,92 +1999,17 @@ export component UnifiedLowerDock inherits Rectangle {
                             }
                         }
 
-                        // Parameter / Quick Action Controls
+                        // T-FIX-2005327：旧的 `POS / 4800Hz / LOW 2.4dB` 快控排已删除。
+                        // 两个参数旋钮就在上方，按设备真实参数绑定；这里只剩切乐器入口。
                         HorizontalLayout {
-                            spacing: 4px;
-                            Rectangle {
-                                // 一期质感: flat 分支保留旧值; physical 走凸面刷。
-                                background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-shell;
-                                border-radius: 3px;
-                                border-width: 1px;
-                                border-color: Tokens.line;
-                                horizontal-stretch: 1;
-                                height: 26px;
-                                HorizontalLayout {
-                                    alignment: center;
-                                    spacing: 3px;
-                                    // POS 是鼓机设备真实的可写参数：给一个真旋钮（0–100），
-                                    // 旁边保留读数；右侧旧「点一下换 64/85 档」热区仍在，但让出旋钮。
-                                    if idx == 0 : Knob {
-                                        width: 22px;
-                                        height: 22px;
-                                        value: root.wt-pos-val;
-                                        minimum: 0.0;
-                                        maximum: 100.0;
-                                        a11y-id: "device-" + idx + "-pos-knob";
-                                        a11y-label: @tr("POS 鼓机位置");
-                                        a11y-value: "" + Math.round(root.wt-pos-val);
-                                        changed(v) => { root.wt-pos-val = Math.round(v); }
-                                        committed(v) => { root.set-wt-pos(root.wt-pos-val); }
-                                    }
-                                    Text {
-                                        text: idx == 0
-                                            ? @tr("位置 {}%", root.wt-pos-val)
-                                            : @tr("低频 {}", root.eq-low-gain-db + "dB");
-                                        font-family: Tokens.font-mono;
-                                        font-size: 9.5px;
-                                        font-weight: 400;
-                                        // 这里是**读数**（点它是换档，但视觉上不该像"报警"）：
-                                        // 原来用 Theme.accent（橙），与卡片里唯一的动作 `切换` 抢同一层
-                                        // 视觉权重，创作者第一眼会以为 POS 是异常状态。改成与 `4800Hz`
-                                        // 同族的读数色，动作只留 `切换` 一处强调。
-                                        color: Tokens.skin-text-body;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                                dev_p1_touch := TouchArea {
-                                    x: 26px;
-                                    width: parent.width - 26px;
-                                    mouse-cursor: MouseCursor.pointer;
-                                    clicked => {
-                                        if idx == 0 { root.wt-pos-val = root.wt-pos-val == 64 ? 85 : 64; root.set-wt-pos(root.wt-pos-val); } else { root.eq-low-gain-db = root.eq-low-gain-db == 2.4 ? -6.0 : 2.4; root.set-eq-low-gain(root.eq-low-gain-db); }
-                                    }
-                                }
-                            }
-                            Rectangle {
-                                // 一期质感: flat 分支保留旧值; physical 走凸面刷。
-                                background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-shell;
-                                border-radius: 3px;
-                                border-width: 1px;
-                                border-color: Tokens.line;
-                                horizontal-stretch: 1;
-                                height: 26px;
-                                HorizontalLayout {
-                                    alignment: center;
-                                    Text {
-                                        text: @tr("截止 {} Hz", root.wt-cutoff-hz);
-                                        font-family: Tokens.font-mono;
-                                        font-size: 9.5px;
-                                        font-weight: 400;
-                                        color: Tokens.skin-meter-low;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                                dev_p2_touch := TouchArea {
-                                    mouse-cursor: MouseCursor.pointer;
-                                    clicked => {
-                                        root.wt-cutoff-hz = root.wt-cutoff-hz == 4800 ? 8200 : 4800;
-                                        root.set-wt-cutoff(root.wt-cutoff-hz);
-                                    }
-                                }
-                            }
+                            alignment: end;
                             Rectangle {
                                 // 一期质感: flat 分支保留悬停/常态原值; physical 走强调刷 (悬停) / 凸面刷 (常态)。
                                 background: Tokens.texture-physical ? (dev_swap_touch.has-hover ? Tokens.accent-brush : Tokens.raised-brush) : (dev_swap_touch.has-hover ? Theme.accent.with-alpha(0.22) : Tokens.bg-shell);
                                 border-radius: 3px;
                                 border-width: 1px;
                                 border-color: Tokens.line;
-                                width: 48px;
+                                width: 64px;
                                 height: 26px;
                                 HorizontalLayout {
                                     alignment: center;

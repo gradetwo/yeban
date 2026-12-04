@@ -275,6 +275,10 @@ export component MainWindow inherits Window {
     // `MainWindow` 没有同名 setter ⇒ UIA / 测试口无法把它们设回去或验证默认。
     // 这里给 `in-out` 属性（生成 `set_wt_pos_val` 等 setter），下舱用双向绑定
     // `<=>`，界面手势写值也回得到同一份状态。
+    // T-FIX-2005327：设备卡不再渲染 `wt-*` / `eq-low-*` 静态读数；卡片两枚旋钮
+    // 与读数全部由 `device-params` 投影驱动。下面三个 in-out 属性只为
+    // T-FIX-2005323 的 EQ setter 兼容面保留（宿主/判据仍可 set/get），
+    // ⛔ 不再 `<=>` 到活下坞、也不再影响任何设备卡。
     in-out property <int> wt-pos-val: 64;
     in-out property <int> wt-cutoff-hz: 4800;
     in-out property <float> eq-low-gain-db: 2.4;
@@ -3020,9 +3024,7 @@ export component MainWindow inherits Window {
             if (root.show-lower-dock || root.console-maximized) && !root.song-overview-fullscreen : lower-dock := UnifiedLowerDock {
                 // ⭐ T-FIX-2005323：EQ / 波形表默认值走 MainWindow 的 in-out 副本，
                 // 双向绑定 ⇒ 宿主 setter 与下舱手势写同一份状态；默认仍是 64 / 4800 / 2.4。
-                wt-pos-val <=> root.wt-pos-val;
-                wt-cutoff-hz <=> root.wt-cutoff-hz;
-                eq-low-gain-db <=> root.eq-low-gain-db;
+                // T-FIX-2005327：静态设备卡读数已删除，参数值走 `device-params`。
                 device-bypass-all() => { root.device-bypass-all(); }
                 // T-FIX-566：后台打开工程的加载行 —— 活帧下坞里可见、可取消。
                 open-project-loading: root.open-project-loading;
@@ -3262,10 +3264,8 @@ export component MainWindow inherits Window {
                 mixer-master-fader-a11y-step(units) => { root.mixer-master-fader-a11y-step(units); }
                 mixer-master-fader-a11y-set-value(value) => { root.mixer-master-fader-a11y-set-value(value); }
                 execute-action(id) => { root.command-execute(id); }
-                set-wt-pos(pos) => { root.device-param-changed("wavetable", "wt_pos", pos); }
-                set-wt-cutoff(cut) => { root.device-param-changed("wavetable", "cutoff", cut); }
-                // ⭐ T-FIX-2004156：设备卡 LOW 格 —— 只动 EQ 低架增益（⛔ 不再走 wt-pos）。
-                set-eq-low-gain(db) => { root.device-param-changed("eq", "eq_low_gain", db); }
+                // T-FIX-2005327：设备卡两枚参数旋钮直接带设备身份回调宿主；
+                // ⛔ 不再有 `set-wt-*` / `set-eq-low-gain` 这类按设备名硬编码的旁路。
                 toggle-piano-step(r, s) => { root.piano-step-toggle(r, s); }
                 piano-key-clicked(key, row) => { root.piano-key-audition(key, row); }
                 select-note(id) => { root.piano-note-select(id); }

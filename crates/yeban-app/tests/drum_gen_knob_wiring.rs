@@ -204,9 +204,21 @@ fn writable_device_param_has_a_live_knob_and_read_only_rows_stay_text() {
         "text",
         "摘要行是只读文本，不是可调控件"
     );
-    let pos = port
-        .tree()
-        .find_by_id("device-0-pos-knob")
-        .expect("0 号设备必须有 POS 真旋钮");
-    assert_eq!(pos.role.to_string(), "slider", "POS 必须是 role=slider");
+    let pos = port.tree().find_by_id("device-0-pos-knob");
+    assert!(
+        pos.is_none(),
+        "T-FIX-2005327：设备卡不再有全卡共用的 POS 假读数；第二旋钮应由真实参数投影生成"
+    );
+    if row.second_writable.is_some() {
+        let second_id = format!("device-{}-param-2-knob", row.slot_index);
+        let second = port
+            .tree()
+            .find_by_id(&second_id)
+            .unwrap_or_else(|| panic!("第二可写参数必须画 {second_id}"));
+        assert_eq!(
+            second.role.to_string(),
+            "slider",
+            "{second_id} 必须是可调旋钮"
+        );
+    }
 }

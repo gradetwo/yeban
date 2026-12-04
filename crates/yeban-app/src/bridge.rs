@@ -1974,7 +1974,8 @@ pub struct AssetPoolRowView {
 /// 设备卡上**一个**可写且已识别的参数（设备架旋钮的落点）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceWritableParamView {
-    /// 参数规范名（引擎 `effect_params::recognise` 认得）。
+    /// 设备参数里的**原拼写**（宿主按设备身份＋这个拼写写回；内置乐器的 `cutoff`
+    /// 与 `cutoff_hz` 都保留自己的写法，⛔ 不强制改成契约规范名）。
     pub name: String,
     /// 人话标签（契约 `doc` 第一分句，如“衰减长度”；T-FIX-2005113）。
     pub label: String,
@@ -2045,8 +2046,10 @@ pub struct DeviceRowView {
     /// `LadderFilter` 冲激响应），动态压缩器走 `calculate_comp_curve_svg` 的硬拐点
     /// 传递曲线 —— 与左侧检查器 / 设备机架的曲线**同一批纯函数**，⛔ UI 不另算一份。
     pub curve_svg: String,
-    /// 本台第一个**可写且已识别**的参数（设备卡旋钮的唯一数据形态）；一个都没有 ⇒ `None`。
+    /// 本台第一个**可写且已识别**的参数（设备卡第一旋钮的唯一数据形态）；一个都没有 ⇒ `None`。
     pub first_writable: Option<DeviceWritableParamView>,
+    /// 本台第二个**可写且已识别**的参数（设备卡第二旋钮的唯一数据形态）；不足两个 ⇒ `None`。
+    pub second_writable: Option<DeviceWritableParamView>,
 }
 
 impl DeviceRowView {
@@ -7850,27 +7853,37 @@ impl ViewState {
             .collect()
     }
 
-    /// 设备卡旋钮：每台**第一个可写且已识别**参数（与 [`Self::device_names`] 同索引集）。
-    /// `name` 为空串 = 这一台没有可调参数，界面不画旋钮。
+    /// 设备卡旋钮：每台**第一 / 第二可写且已识别**参数（与 [`Self::device_names`]
+    /// 同索引集）。`name` 为空串 = 这一台没有第一可调参数，界面不画第一旋钮；
+    /// `second_name` 为空串 = 不足两个可调参数，界面不画第二旋钮。
     #[must_use]
     pub fn device_params(&self) -> Vec<crate::ui::DeviceParamView> {
         self.devices
             .iter()
-            .map(|row| match row.first_writable.as_ref() {
-                Some(param) => crate::ui::DeviceParamView {
-                    name: param.name.as_str().into(),
-                    label: param.label.as_str().into(),
-                    value: param.value,
-                    minimum: param.min,
-                    maximum: param.max,
-                },
-                None => crate::ui::DeviceParamView {
-                    name: "".into(),
-                    label: "".into(),
-                    value: 0.0,
-                    minimum: 0.0,
-                    maximum: 0.0,
-                },
+            .map(|row| {
+                let first = row.first_writable.as_ref();
+                let second = row.second_writable.as_ref();
+                crate::ui::DeviceParamView {
+                    device_id: row.device_id.as_str().into(),
+                    name: first.map_or("", |param| param.name.as_str()).into(),
+                    label: first.map_or("", |param| param.label.as_str()).into(),
+                    value: first.map_or(0.0, |param| param.value),
+                    minimum: first.map_or(0.0, |param| param.min),
+                    maximum: first.map_or(0.0, |param| param.max),
+                    unit: first.map_or("", |param| param.unit.as_str()).into(),
+                    value_text: first
+                        .map_or_else(String::new, device_param_value_text)
+                        .into(),
+                    second_name: second.map_or("", |param| param.name.as_str()).into(),
+                    second_label: second.map_or("", |param| param.label.as_str()).into(),
+                    second_value: second.map_or(0.0, |param| param.value),
+                    second_minimum: second.map_or(0.0, |param| param.min),
+                    second_maximum: second.map_or(0.0, |param| param.max),
+                    second_unit: second.map_or("", |param| param.unit.as_str()).into(),
+                    second_value_text: second
+                        .map_or_else(String::new, device_param_value_text)
+                        .into(),
+                }
             })
             .collect()
     }
@@ -9783,10 +9796,32 @@ fn param_display_label(spec: &crate::effect_params::EffectParam) -> &str {
     if first.is_empty() { spec.doc } else { first }
 }
 
+/// T-FIX-2005327：内置乐器自己的参数词表。
+///
+/// `cutoff` 是引擎 `ToneParams::from_devices` 认下的音源键（与 `cutoff_hz`
+/// 同义），但效果契约的 `filter` 分组刻意只认 `cutoff_hz`（`recognise("cutoff")`
+/// 返回 `None`）。设备卡如果只用效果词表，就会把实机 PolySynth 的 `cutoff`
+/// 读成“未识别”，再把第二格错绑到别的参数。这里只给**内置乐器**补三个
+/// 已有契约值域的常用键；规范名以外的拼写仍回到原参数名写入。
+fn synth_param_spec(
+    name: &str,
+) -> Option<(
+    &'static crate::effect_params::EffectGroup,
+    &'static crate::effect_params::EffectParam,
+)> {
+    match name.to_ascii_lowercase().as_str() {
+        "cutoff" | "cutoff_hz" => crate::effect_params::recognise("cutoff_hz"),
+        "res" | "resonance" => crate::effect_params::recognise("resonance"),
+        "drive" => crate::effect_params::recognise("drive"),
+        _ => None,
+    }
+}
+
 /// 设备链 + EQ 旋钮的投影本体（[`ViewState`] 与宿主提交路径**共用**这一份口径）。
 ///
 /// 返回 `(展示标题, 设备行, 第一格 eq_low_gain)`。
 #[must_use]
+#[allow(clippy::cast_possible_truncation)]
 fn device_rack_projection(
     track: Option<&TrackV3>,
 ) -> (String, Vec<DeviceRowView>, Option<DeviceEqView>) {
@@ -9800,22 +9835,30 @@ fn device_rack_projection(
         let mut recognised_groups: Vec<&'static str> = Vec::new();
         let mut unrecognised_parts: Vec<String> = Vec::new();
         let mut first_writable: Option<DeviceWritableParamView> = None;
+        let mut second_writable: Option<DeviceWritableParamView> = None;
         for (param_index, param) in device.params.iter().enumerate() {
-            match crate::effect_params::recognise(&param.name) {
+            let synth_spec = if device.kind == DeviceKind::InternalInstrument {
+                synth_param_spec(&param.name)
+            } else {
+                None
+            };
+            match synth_spec.or_else(|| crate::effect_params::recognise(&param.name)) {
                 Some((group, spec)) => {
+                    let writable = DeviceWritableParamView {
+                        // T-FIX-2005327：UI 回传的是设备里的**原拼写**（`cutoff` 仍是
+                        // `cutoff`），宿主按设备身份＋原拼写写入；标签/值域取契约 spec。
+                        name: param.name.to_ascii_lowercase(),
+                        label: param_display_label(spec).to_owned(),
+                        value: param.value,
+                        min: spec.min as f32,
+                        max: spec.max as f32,
+                        unit: spec.unit.to_owned(),
+                        param_index,
+                    };
                     if first_writable.is_none() {
-                        #[allow(clippy::cast_possible_truncation)]
-                        {
-                            first_writable = Some(DeviceWritableParamView {
-                                name: spec.name.to_owned(),
-                                label: param_display_label(spec).to_owned(),
-                                value: param.value,
-                                min: spec.min as f32,
-                                max: spec.max as f32,
-                                unit: spec.unit.to_owned(),
-                                param_index,
-                            });
-                        }
+                        first_writable = Some(writable.clone());
+                    } else if second_writable.is_none() {
+                        second_writable = Some(writable);
                     }
                     if !recognised_groups.contains(&group.title) {
                         recognised_groups.push(group.title);
@@ -9888,6 +9931,7 @@ fn device_rack_projection(
             unrecognised,
             curve_svg: device_curve_svg(device),
             first_writable,
+            second_writable,
         });
     }
     (format!("轨 {} · 设备链", track.name), devices, eq_low_gain)
@@ -9931,6 +9975,15 @@ pub fn master_device_projection(
 /// （`0.35`）⇒ 界面与判据读到的是同一个字符串。
 fn format_param_number(value: f32) -> String {
     format!("{value}")
+}
+
+/// 设备卡参数读数（值 + 契约单位；`""` 单位不拼空格）。
+fn device_param_value_text(param: &DeviceWritableParamView) -> String {
+    if param.unit.is_empty() {
+        format_param_number(param.value)
+    } else {
+        format!("{} {}", format_param_number(param.value), param.unit)
+    }
 }
 
 /// 设备机架上 `eq_low_gain` 那一格的**权威寻址**（宿主提交路径用它）。

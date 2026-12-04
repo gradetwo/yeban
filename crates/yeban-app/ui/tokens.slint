@@ -1476,17 +1476,29 @@ export enum PersonaMode {
     CubasePro,
 }
 
-// T-FIX-1142：设备卡的可调参数读数 —— 每台设备**第一个可写且已识别**的参数。
-// 与 `device-names` / `device-ids` 同索引集；`name` 为空串表示该台没有可调参数，
-// 设备卡不会为它画旋钮。`value` 只是宿主投影的初始值，拖动时旋钮自身持有实时值，
-// 松手才经 `device-param-commit` 提交一次。
+// T-FIX-2005327：设备卡两枚参数旋钮的投影。每台设备一个结构（与
+// `device-names` 同索引集）：第一 / 第二**可写且已识别**参数各自带设备身份、
+// 规范名、人话标签、模型值、契约值域与读数文本。`name` / `second_name` 为空
+// 表示该台没有对应旋钮。设备身份用于提交时按 `DeviceDefinition::id` 精确寻址，
+// ⛔ 不再按设备名或卡片下标猜。
 export struct DeviceParamView {
+    device_id: string,
     name: string,
     // T-FIX-2005113：人话标签（契约 doc 第一分句，如“衰减长度”）——无障碍标签用它，⛔ 不用 name。
     label: string,
     value: float,
     minimum: float,
     maximum: float,
+    unit: string,
+    // 值 + 单位（如 `-6 dB` / `200 Hz`），卡片与重开回填的唯一文本读数。
+    value_text: string,
+    second_name: string,
+    second_label: string,
+    second_value: float,
+    second_minimum: float,
+    second_maximum: float,
+    second_unit: string,
+    second_value_text: string,
 }
 
 export struct TrackData {

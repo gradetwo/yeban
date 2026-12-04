@@ -51669,6 +51669,32 @@ fn find_device_param_exact(
     })
 }
 
+/// T-FIX-2005327：按**设备身份**（`DeviceDefinition::id`）在一条轨上找参数。
+///
+/// 设备卡两枚旋钮回传的是身份文本，不是显示名 —— 同名设备并行时（实机 EQ 卡
+/// 与 PolySynth 卡各写各的）按名字会串台。身份命中后只在该设备的参数表里查
+/// 规范名 / 别名；⛔ 不退回“首台首参数”。
+fn find_device_param_by_id(
+    track: &yeban_model::project::TrackV3,
+    device_id: yeban_model::EntityId,
+    param_lower: &str,
+    allow_alias: bool,
+) -> Option<(usize, usize, f32)> {
+    if param_lower.is_empty() {
+        return None;
+    }
+    let (slot, dev) = track
+        .devices
+        .iter()
+        .enumerate()
+        .find(|(_, dev)| dev.id == device_id)?;
+    dev.params.iter().enumerate().find_map(|(pidx, p)| {
+        let matched = p.name.eq_ignore_ascii_case(param_lower)
+            || (allow_alias && param_name_is_alias(&p.name, param_lower));
+        matched.then_some((slot, pidx, p.value))
+    })
+}
+
 fn find_device_param_by_name(
     track: &yeban_model::project::TrackV3,
     param_lower: &str,
@@ -51742,6 +51768,7 @@ where
 }
 
 /// 按严格优先级解析 UI `device-param-changed` 回调的模型目标：
+/// 0) 设备身份（`DeviceDefinition::id`）＋参数名（T-FIX-2005327 设备卡旋钮）
 /// 1) 精确 `(设备名+参数名)`（先选中轨/机架轨，再全工程）
 /// 2) 精确 `(参数名)`（先选中轨/机架轨，再全工程）
 /// 3) 兼容别名 `(cutoff <-> cutoff_hz)`（设备+别名，再别名；同样先选中轨再全工程）
@@ -51759,13 +51786,40 @@ fn resolve_device_param_target(
         .and_then(|id| project.tracks.get(&id));
     let rack_track = crate::bridge::display_track(project, preferred_track_id)
         .filter(|rack| explicit_track.is_none_or(|exp| exp.id != rack.id));
-    let (pref_storage, pref_len) = match (explicit_track, rack_track) {
-        (Some(a), Some(b)) => ([a, b], 2),
-        (Some(a), None) | (None, Some(a)) => ([a, a], 1),
-        (None, None) => {
-            return find_param_in_tracks(project.tracks.values(), &dev_lower, &param_lower);
-        }
+    let (pref_storage, pref_len) = if let (Some(a), Some(b)) = (explicit_track, rack_track) {
+        ([a, b], 2)
+    } else if let Some(a) = explicit_track.or(rack_track) {
+        ([a, a], 1)
+    } else {
+        return find_param_in_tracks(project.tracks.values(), &dev_lower, &param_lower);
     };
+
+    // ⭐ T-FIX-2005327：设备卡回传 `DeviceDefinition::id` 时先按身份精确解析。
+    // 这是“EQ 卡 4800Hz 写到 PolySynth cutoff”这一类串台的硬隔离：身份命中
+    // 后只查这一台设备的参数，⛔ 不再按设备名/首参数回退。
+    if let Ok(device_id) = device.trim().parse::<yeban_model::EntityId>() {
+        for allow_alias in [false, true] {
+            for track in &pref_storage[..pref_len] {
+                if let Some((slot, param_index, value)) =
+                    find_device_param_by_id(track, device_id, &param_lower, allow_alias)
+                {
+                    return Some((track.id, slot, param_index, value));
+                }
+            }
+            for track in project.tracks.values() {
+                if let Some((slot, param_index, value)) =
+                    find_device_param_by_id(track, device_id, &param_lower, allow_alias)
+                {
+                    return Some((track.id, slot, param_index, value));
+                }
+            }
+        }
+        return None;
+    }
+
+    if pref_len == 0 {
+        return find_param_in_tracks(project.tracks.values(), &dev_lower, &param_lower);
+    }
     let pref = &pref_storage[..pref_len];
 
     for allow_alias in [false, true] {

@@ -3022,25 +3022,26 @@ impl ElementRegistry {
                 &format!("设备 {} 的未识别参数", row.name),
                 false,
             );
-            // 活下坞（`lower_dock.slint`）设备卡的**真实旋钮**：每台第一个可写且已识别
-            // 参数。`.slint` 模板 `device-{idx}-param-knob`；无参数设备运行时无节点，
-            // 注册表留超集（`ui/coverage` 允许 注册表 ⊇ 运行时）。
-            // 0 号设备另有鼓机 POS 的真实旋钮（0–100），与参数旋钮并存。
-            if device_index == 0 {
-                registry.add(
-                    &format!("device-{device_index}-pos-knob"),
-                    ElementKind::Slider,
-                    "lower_dock.slint",
-                    "POS 位置旋钮（0–100）",
-                    false,
-                );
-            }
+            // 活下坞（`lower_dock.slint`）设备卡的**两枚真实旋钮**：每台第一 / 第二
+            // 个可写且已识别参数。`.slint` 模板 `device-{idx}-param-knob` /
+            // `device-{idx}-param-2-knob`；无对应参数时运行时无节点，注册表留超集
+            // （`ui/coverage` 允许 注册表 ⊇ 运行时）。
+            // ⛔ T-FIX-2005327 起没有全卡共用的 `device-{i}-pos-knob` 假读数。
             if row.first_writable.is_some() {
                 registry.add(
                     &format!("device-{device_index}-param-knob"),
                     ElementKind::Slider,
                     "lower_dock.slint",
                     &format!("设备 {} 的可调参数旋钮", row.name),
+                    false,
+                );
+            }
+            if row.second_writable.is_some() {
+                registry.add(
+                    &format!("device-{device_index}-param-2-knob"),
+                    ElementKind::Slider,
+                    "lower_dock.slint",
+                    &format!("设备 {} 的第二个可调参数旋钮", row.name),
                     false,
                 );
             }
@@ -8940,7 +8941,7 @@ mod tests {
     /// | `dialogs/preset_library.slint` | 1 | 预设行点击 |
     /// | `dialogs/startup_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
     /// | `dialogs/template_chooser.slint` | 1 | 清空搜索（T-FIX-293，左栏同款 × 按钮） |
-    const KNOWN_ROLELESS_CLICKABLES: [&str; 71] = [
+    const KNOWN_ROLELESS_CLICKABLES: [&str; 69] = [
         "app.slint :: Rectangle { :: root.engine-error = \"\";",
         // T-FIX-845：自动化泳道单击面 —— 坐标型指针控件：点击的全部语义在
         // (mouse-x, mouse-y) 里（x→时刻，y→参数值），无障碍动作没有坐标，给不出同
@@ -9011,8 +9012,9 @@ mod tests {
         // T-FIX-2004156：主参数格按 `idx` 分流 —— POS 格才换档 `wt_pos`，LOW 格改的是
         // EQ 低架增益（`set-eq-low-gain`）。修前两格共用一个无条件 `set-wt-pos`，
         // 点 LOW 会经 `wt_pos` 解析失败回退写到合成器 `params[0]`（实机 cutoff 1200→85）。
-        "lower_dock.slint :: dev_p1_touch := TouchArea { :: if idx == 0 { root.wt-pos-val = root.wt-pos-val == 64 ? 85 : 64; root.set-wt-pos(root.wt-pos-val); } else { root.eq-low-gain-db = root.eq-low-gain-db == 2.4 ? -6.0 : 2.4; root.set-eq-low-gain(root.eq-low-gain-db); }",
-        "lower_dock.slint :: dev_p2_touch := TouchArea { :: root.wt-cutoff-hz = root.wt-cutoff-hz == 4800 ? 8200 : 4800; root.set-wt-cutoff(root.wt-cutoff-hz);",
+        // ⭐ T-FIX-2005327：这两格静态假读数已整段删除；设备卡改成两枚由投影驱动的
+        // 参数旋钮（`device-{i}-param-knob` / `device-{i}-param-2-knob`），不再是
+        // 无 role 的 TouchArea ⇒ 下面两条例外同步移出。
         "lower_dock.slint :: dev_swap_touch := TouchArea { :: root.dock-instrument-target-id = root.selected-track-id; root.dock-instrument-menu-open = true;",
         "lower_dock.slint :: dock-inst-btn := TouchArea { :: root.dock-instrument-target-id = root.selected-track-id; root.dock-instrument-menu-open = !root.dock-instrument-menu-open;",
         "lower_dock.slint :: dock-inst-opt := TouchArea { :: root.dock-instrument-menu-open = false; root.track-instrument-change( root.dock-instrument-target-id > 0 ? root.dock-instrument-target-id : root.selected-track-id, preset.id );",
