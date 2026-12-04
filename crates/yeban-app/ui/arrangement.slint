@@ -110,7 +110,7 @@ export component ArrangementViewport inherits Rectangle {
     in-out property <int> arr-grid-note: 4;
     /// 网格精度档位循环（1/1 → 1/64 → 1/1），只能改这一格视图态。
     public function cycle-arr-grid-note() {
-        root.arr-grid-note = (root.arr-grid-note + 1) % 7;
+        root.arr-grid-note = Math.mod(root.arr-grid-note + 1, 7);
     }
     in-out property <length> cycle-start-px: 0px;
     in-out property <length> cycle-end-px: 0px;
