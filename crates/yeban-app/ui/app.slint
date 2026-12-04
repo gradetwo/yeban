@@ -420,6 +420,9 @@ export component MainWindow inherits Window {
     callback open-stems-output-directory();
     callback transport-rewind();
     callback transport-set-bpm(int);
+    /// T-FIX-2005381：用户敲入的新拍号（"分子/分母"）；解析 / `TimeSignature::validate`
+    /// / `Op::SetTimeSignature` + `Op::SetTimeSignaturePoint` 全在宿主。
+    callback time-signature-commit(string);
     callback transport-set-scale(string);
     callback edit-tool-selected(string);
     callback track-selected(int);
@@ -717,6 +720,9 @@ export component MainWindow inherits Window {
     in-out property <int> grid-subdiv-per-beat: 0;
     in-out property <string> bpm-display: "120.00";
     in-out property <bool> bpm-field-editing: false;
+    // T-FIX-2005381：现有工程拍号的权威读数（宿主从 ViewState::time_signature_display 投影）。
+    // ⛔ 界面不自算拍号算术（[ARCH-UI-002]），与 BPM 同款只做展示与回送敲入文本。
+    in-out property <string> time-signature-display: "4/4";
     in-out property <string> branch-name: "main";
     in-out property <bool> clip-create-available: false;
     in-out property <string> clip-create-reason: "";
@@ -2501,6 +2507,7 @@ export component MainWindow inherits Window {
                 punch-out-ticks: root.punch-out-ticks;
                 bpm-val: root.bpm-val;
                 bpm-display: root.bpm-display;
+                time-signature-display: root.time-signature-display;
                 scale-text: root.scale-text;
                 scale-next-key: root.scale-next-key-token;
                 buffer-samples: root.buffer-samples;
@@ -2571,6 +2578,8 @@ export component MainWindow inherits Window {
                 change-bpm(b) => { root.transport-set-bpm(b); }
                 // T-FIX-2001986：顶栏 BPM 敲入 → 主窗口 bpm-commit → 宿主 wire_bpm_commit
                 bpm-commit(text) => { root.bpm-commit(text); }
+                // T-FIX-2005381：走带栏拍号敲入 → 主窗口 → 宿主 wire_time_signature_commit
+                time-signature-commit(text) => { root.time-signature-commit(text); }
                 change-scale(s) => { root.transport-set-scale(s); }
                 hot-swap-buffer(smp) => {
                     root.buffer-samples = smp;

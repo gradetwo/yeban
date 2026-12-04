@@ -809,6 +809,11 @@ export component TransportHeaderBar inherits Rectangle {
     // （草稿随 editing 关闭作废，读数仍是权威 bpm-display）。⛔ 不直接改 bpm-display，
     // 否则敲一半的非法值会冒充权威读数。
     property <string> bpm-draft: "120.00";
+    // ⭐ T-FIX-2005381：拍号读数（宿主投影）＋编辑门/草稿，形状与 BPM 完全同款。
+    // ⛔ 草稿不绑回权威读数：敲一半的 "5/" 不得冒充工程拍号。
+    in-out property <string> time-signature-display: "4/4";
+    in-out property <bool> time-signature-editing: false;
+    property <string> time-signature-draft: "4/4";
     in-out property <string> scale-text: "—";
     // T-FIX-1018：下一格的稳定身份由宿主投影（`startup_chooser::key_choice` 闭合表），
     // 点击只回送身份；⛔ 界面不再持有三个硬编码候选字符串。
@@ -823,6 +828,15 @@ export component TransportHeaderBar inherits Rectangle {
             root.bpm-editing = true;
             bpm-input.focus();
             bpm-input.select-all();
+        }
+    }
+    // ⭐ T-FIX-2005381：进入拍号编辑态的唯一落点（无障碍默认动作与鼠标单击共用）。
+    public function enter-time-signature-edit() {
+        if (!root.time-signature-editing) {
+            root.time-signature-draft = root.time-signature-display;
+            root.time-signature-editing = true;
+            time-signature-input.focus();
+            time-signature-input.select-all();
         }
     }
     in-out property <int> buffer-samples: 128;
@@ -871,6 +885,9 @@ export component TransportHeaderBar inherits Rectangle {
     // 文本原样交给宿主 `host::wire_bpm_commit`（解析 / 区间校验 / Op::SetTempo
     // 全在宿主），app.slint 把本回调原样转给主窗口的 `bpm-commit`。
     callback bpm-commit(string);
+    /// T-FIX-2005381：拍号敲入提交（回车 / accepted）。界面只回送文本，
+    /// 解析 / 校验 / Op 构造全在宿主 `host::wire_time_signature_commit`。
+    callback time-signature-commit(string);
     callback change-scale(string);
     callback hot-swap-buffer(int);
     callback select-persona(PersonaMode);
@@ -1810,6 +1827,75 @@ export component TransportHeaderBar inherits Rectangle {
                             clicked => { root.enter-bpm-edit(); }
                         }
                         TooltipBubble { text: @tr("工程主速度： 点击编辑输入 (20-999, 支持小数)"); is-visible: bpm_touch.has-hover; }
+                    }
+
+                    // ⭐ T-FIX-2005381：现有工程拍号入口（此前只有新建工程能设拍号）。
+                    // 读数态显示宿主投影的权威拍号；点击 / 无障碍默认动作进编辑态，
+                    // 回车把草稿原样交给宿主；解析、区间校验、Op 构造全在宿主。
+                    // tooltip 同时响亮说明：改拍号只重排小节线，已有片段的绝对 tick 不变。
+                    Rectangle {
+                        accessible-role: button;
+                        accessible-id: "transport-time-signature-button";
+                        accessible-label: @tr("工程拍号： 点击编辑输入 (分子/分母, 如 3/4)");
+                        accessible-action-default => { root.enter-time-signature-edit(); }
+                        height: 24px;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 0px;
+                            Text {
+                                text: @tr("拍号");
+                                font-family: Tokens.font-mono;
+                                font-size: 8.5px;
+                                letter-spacing: 0.4px;
+                                color: Tokens.skin-text-dim;
+                                font-weight: 400;
+                            }
+                            Text {
+                                visible: !root.time-signature-editing;
+                                text: root.time-signature-display;
+                                accessible-role: text;
+                                accessible-id: "transport-time-signature-value";
+                                accessible-label: root.time-signature-display;
+                                width: 54px;
+                                horizontal-alignment: left;
+                                font-family: Tokens.font-mono;
+                                font-size: 12px;
+                                color: Theme.track-drum;
+                                font-weight: 400;
+                            }
+                            time-signature-input := ImeAwareTextInput {
+                                visible: root.time-signature-editing;
+                                width: 54px;
+                                horizontal-alignment: left;
+                                font-family: Tokens.font-mono;
+                                font-size: 12px;
+                                color: Theme.track-drum;
+                                single-line: true;
+                                text <=> root.time-signature-draft;
+                                accessible-role: text-input;
+                                accessible-id: "transport-time-signature-field";
+                                accessible-label: @tr("工程拍号 分子/分母");
+                                accessible-value: root.time-signature-draft;
+                                accepted => {
+                                    root.time-signature-commit(root.time-signature-draft);
+                                    root.time-signature-editing = false;
+                                }
+                                key-pressed(event) => {
+                                    if (event.text == Key.Escape) {
+                                        root.time-signature-draft = root.time-signature-display;
+                                        root.time-signature-editing = false;
+                                        accept;
+                                    } else {
+                                        reject;
+                                    }
+                                }
+                            }
+                        }
+                        time-signature-touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.enter-time-signature-edit(); }
+                        }
+                        TooltipBubble { text: @tr("工程拍号： 点击编辑 (分子/分母)；改后小节线按新拍号重排，已有片段 tick 不变"); is-visible: time-signature-touch.has-hover; }
                     }
 
                     Rectangle {

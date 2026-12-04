@@ -1245,6 +1245,8 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
         ui.set_bar_positions(model)
     });
     ui.set_beats_per_bar(i32::from(view.time_signature_numerator));
+    // T-FIX-2005381：拍号权威读数，与 beats-per-bar 取自同一份 ViewState 投影。
+    ui.set_time_signature_display(view.time_signature_display.clone().into());
     // ⭐ T-FIX-494：**所有依赖横向偏移**的属性集中在 apply_scroll_view（标尺读数、
     // 网格密度、可见音符六连数组、滚动偏移、可见 tick 上下界）。滚动事件走的快路径
     // 调的是同一个函数 ⇒ 屏幕结果与整份重投影逐位相同，⛔ 不写第二份实现。
@@ -16055,6 +16057,92 @@ pub fn wire_bpm_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
             report_rejected(&ui, "速度");
         }
         refresh_undo_window(&ui, &port, true);
+    });
+}
+
+/// T-FIX-2005381：把界面回送的 "分子/分母" 文本解析成模型拍号。
+///
+/// 值域判定只调 [`yeban_model::TimeSignature::validate`] —— ⛔ 不在这里写第二张表
+/// （分子 1..=32、分母 {1,2,4,8,16,32} 的唯一真相在模型层）。
+pub fn parse_time_signature_text(text: &str) -> Option<yeban_model::TimeSignature> {
+    let (numerator, denominator) = text.trim().split_once('/')?;
+    let time_signature = yeban_model::TimeSignature {
+        numerator: numerator.trim().parse().ok()?,
+        denominator: denominator.trim().parse().ok()?,
+    };
+    time_signature.validate().ok()?;
+    Some(time_signature)
+}
+
+/// T-FIX-2005381：从权威工程构造"改拍号"的 Op 序列（无界面依赖，供判据直测）。
+///
+/// - [`yeban_model::Op::SetTimeSignature`]：顶层权威拍号 ⇒ 小节线栅格从 tick 0 按新拍号重排；
+/// - [`yeban_model::Op::SetTimeSignaturePoint`]：按**新拍号**算出的、播放头之后下一条
+///   小节线（tick > 0）写入变更点，把这次改动记进 `time_signature_map`。用它算 tick
+///   是为了让变更点恰好落在自然小节线上，不制造半截小节；顶层已经改成新拍号 ⇒
+///   全曲小节线都按新拍号重排，这个点只是这次改动的留痕。
+///
+/// ⚠ 已有片段的**绝对 tick 一位不动**（tick 基渲染器的不变量，见
+/// [`yeban_model::Op::SetTimeSignature`] 的文档）：拍号只改栅格几何，小节线移动后
+/// 片段可能不再正好起于小节线。界面 tooltip 与本函数成功后的通知都**响亮说明**
+/// 这一点，⛔ 不偷偷搬移片段。
+pub fn time_signature_commit_ops_for(
+    project: &yeban_model::YebanProjectV1,
+    text: &str,
+    playhead: u64,
+) -> Result<Vec<yeban_model::Op>, ()> {
+    let new_time_signature = parse_time_signature_text(text).ok_or(())?;
+    let old_time_signature = project.time_signature;
+    // 同值且无变更点：不制造空撤销。
+    if old_time_signature == new_time_signature && project.time_signature_map.is_empty() {
+        return Err(());
+    }
+    // 用新拍号算自然小节线（忽略旧变更点，避免半截小节）；tick 0 不可作 map 键。
+    let new_grid = yeban_model::BarGrid::new(new_time_signature, &Default::default()).ok_or(())?;
+    let current_bar = new_grid.position_at(playhead).bar;
+    let change_tick = new_grid
+        .bar_start_tick(current_bar.saturating_add(1))
+        .filter(|tick| *tick > 0)
+        .ok_or(())?;
+    let mut ops = vec![yeban_model::Op::SetTimeSignature {
+        old_time_signature,
+        new_time_signature,
+    }];
+    let old_point = project.time_signature_map.get(&change_tick).copied();
+    if old_point != Some(new_time_signature) {
+        ops.push(yeban_model::Op::SetTimeSignaturePoint {
+            tick: change_tick,
+            old_time_signature: old_point,
+            new_time_signature: Some(new_time_signature),
+        });
+    }
+    Ok(ops)
+}
+
+/// ⭐ 拍号敲入的**唯一**提交实现（`ui/transport_bar.slint` 的 `time-signature-commit`）。
+pub fn wire_time_signature_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_time_signature_commit(move |text| {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let Some(project) = port.try_project() else {
+            return;
+        };
+        let playhead = playhead_tick(&ui);
+        let Ok(ops) = time_signature_commit_ops_for(&project, &text, playhead) else {
+            eprintln!("[yeban-app] 拍号敲入非法或与权威同值（{text:?}）⇒ 没有提交");
+            refresh_undo_window(&ui, &port, true);
+            return;
+        };
+        if aether_commit(&ui, &port, ops, "aether: 拍号") {
+            report_notice(
+                &ui,
+                "拍号已修改：小节线按新拍号重排；已有片段的绝对 tick 不变，不会自动搬移。",
+                false,
+            );
+        }
     });
 }
 
@@ -53514,6 +53602,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_routing_graph(ui, port);
     wire_macro_panel(ui, port);
     wire_bpm_commit(ui, port);
+    wire_time_signature_commit(ui, port);
     wire_track_strip(ui, port);
     wire_clip_create(ui, port);
     wire_clip_fade_handle(ui, port);
