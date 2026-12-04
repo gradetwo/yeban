@@ -112,10 +112,23 @@ use yeban_model::{EntityId, PPQ, YebanProjectV1};
 ///   无新键面，不是 MODEL-ISO-001 违规（两字段带 serde default，旧工程照读；
 ///   顶层键 23 项一位没动，`project.default.json` 一位没动）。
 /// - 容器 ZIP：长度 5784 → 5831、摘要随之换钉；history.dag 一位没动。
+///
+/// ⚠ 2026-12-05 重钉（T-ISS-MX9DG16E-56827A，`cfa176c87` T-FIX-2005408 补钉）：
+/// - `project.default.json`：`83c2a5da…` → `e76557a5…`；原因 =
+///   `TransportConfig` 新增 `metronome_volume`（`project.rs:457`，serde default
+///   100、旧工程缺键读满音量），而 `samples::default_project()` 经
+///   `YebanProjectV1::default()` 取 `TransportConfig::default()`（derive 得 0，
+///   非 100 故不跳过序列化），于是默认样本多出 `"metronome_volume": 0` 一键。
+/// - `project.filled.json`：不变（样本显式填 `METRONOME_VOLUME_DEFAULT` = 100，
+///   命中 `skip_serializing_if`，不落盘）。
+///   键路径集合 235 → 236 条、摘要随之换钉：新增的恰为 `transport.metronome_volume`
+///   这一条（临时探针实测：default 样本含该路径且值为 0，filled 样本无此路径），
+///   无新键面，不是 MODEL-ISO-001 违规（字段带 serde default，旧工程照读；
+///   顶层键 23 项一位没动）。
 const FROZEN_PROJECT_JSON_SHA256: [(&str, &str); 2] = [
     (
         "project.default.json",
-        "83c2a5da9adca5857d9432304ea5bc3bc43eb5b192e7ad75aec8920cc1d35e74",
+        "e76557a5ee38b74c48951da17ae91314a6fe1bf668d66d807c452d6693b8d5d3",
     ),
     (
         "project.filled.json",
@@ -152,10 +165,10 @@ const FROZEN_PROJECT_TOP_LEVEL_KEYS: [&str; 23] = [
 
 /// 工程 JSON 的**递归键路径集合**（`a.b.*` 形式，已排序）的 SHA-256。
 const FROZEN_PROJECT_KEY_PATH_SHA256: &str =
-    "a54071f460e6325e7db3b1b690b38c8c52dd0bcddac511c3613930f8366ed6e4";
+    "c06884c3c8bfcc47776b1f2cc9e2891705739d983ee17322fc673f8386096145";
 
 /// 上面那个集合的元素个数（防止"哈希对了但集合空了"这类退化）。
-const FROZEN_PROJECT_KEY_PATH_COUNT: usize = 235;
+const FROZEN_PROJECT_KEY_PATH_COUNT: usize = 236;
 
 /// 本机配置 JSON 的键集合（冻结：加字段即红）。
 const FROZEN_LOCAL_CONFIG_KEYS: [&str; 4] = [
@@ -479,17 +492,27 @@ fn project_json_recursive_key_paths_are_frozen() {
     );
 
     // ---- 判据自身有牙（反空洞）：合成"往工程里加一个会话字段"必须让摘要变红 ----
+    // ⚠ 2026-12-05（T-ISS-MX9DG16E-56827A）：注入的基线必须是 filled 样本自身——
+    // `transport.metronome_volume` 只在 default 样本落盘（0，非 100 故不跳过），
+    // filled 样本填 100 被 `skip_serializing_if` 跳过，于是 filled-only 235 条
+    // ≠ union 236 条；拿 union 钉值当注入后期望会把"基线错位"误判成"判据空转"。
     let mut tampered = project_value(&filled_project());
     tampered
         .as_object_mut()
         .expect("对象")
         .insert("session_playhead_ticks".to_owned(), Value::from(0_u64));
+    let (filled_digest, filled_count) =
+        key_paths_digest(&key_paths_of(&project_value(&filled_project())));
     let (tampered_digest, tampered_count) = key_paths_digest(&key_paths_of(&tampered));
     assert_ne!(
-        tampered_digest, FROZEN_PROJECT_KEY_PATH_SHA256,
+        tampered_digest, filled_digest,
         "注入一个会话字段后摘要必须变红 —— 否则这条判据是空转的"
     );
-    assert_eq!(tampered_count, FROZEN_PROJECT_KEY_PATH_COUNT + 1);
+    assert_eq!(
+        tampered_count,
+        filled_count + 1,
+        "注入一个键后键路径数必须恰好 +1（以 filled 样本自身为基线）"
+    );
 }
 
 #[test]
