@@ -22112,6 +22112,104 @@ pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::
     let _ = started;
 }
 
+/// T-FIX-2005342：空态拖入文件的分派类别。后缀判定只有这一张表，
+/// ⛔ 不把「支持哪些格式」散到界面文案与宿主两处。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropImportKind {
+    /// PCM / float WAV（`import_audio` 唯一支持的音频格式）。
+    Audio,
+    /// 标准 MIDI 文件（`.mid` / `.midi`）。
+    Midi,
+    /// 其它类型：响亮拒绝并给出原因。
+    Unsupported,
+}
+
+#[must_use]
+pub fn drop_import_kind(path: &std::path::Path) -> DropImportKind {
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "wav" => DropImportKind::Audio,
+        "mid" | "midi" => DropImportKind::Midi,
+        _ => DropImportKind::Unsupported,
+    }
+}
+
+/// T-FIX-2005342：把一个拖入路径落成工程里的片段（或无理由不静默地拒绝）。
+///
+/// 音频走与 CLI 同一个 `import_audio_file`；导入只进素材池，因此随后用
+/// `place_imported_audio_clip` 在**新轨 + 播放头**落一条片段，兑现空态文案。
+/// MIDI 走与 `wire_import_midi` 同一个 `import_midi_file`（经 `UndoPort` 提交）。
+/// 其它类型不猜测、不静默丢弃 ⇒ `report_notice(..., true)` 明示支持范围。
+pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::Path) {
+    match drop_import_kind(path) {
+        DropImportKind::Audio => {
+            import_audio_path(ui, Rc::clone(port), path);
+            place_imported_audio_clip(ui, port, AudioPlacementMode::NewTrack);
+            report_notice(
+                ui,
+                &format!("已从拖入音频创建片段：{}", path.display()),
+                false,
+            );
+        }
+        DropImportKind::Midi => {
+            let options = crate::import_midi::MidiImportOptions::default();
+            match crate::import_midi::import_midi_file(port, path, &options, now_ms()) {
+                Ok(report) => {
+                    refresh_undo_window(ui, port, true);
+                    report_notice(
+                        ui,
+                        &format!(
+                            "已从拖入 MIDI 创建片段：{}（{} 音符）",
+                            path.display(),
+                            report.notes
+                        ),
+                        false,
+                    );
+                }
+                Err(error) => {
+                    report_notice(ui, &format!("[MIDI] 拖入导入失败：{error}"), true);
+                }
+            }
+        }
+        DropImportKind::Unsupported => {
+            report_notice(
+                ui,
+                &format!(
+                    "不支持拖入的文件类型：{}；仅支持 WAV 音频与 .mid/.midi MIDI",
+                    path.display()
+                ),
+                true,
+            );
+        }
+    }
+}
+
+/// T-FIX-2005342：`DropArea::dropped` 的宿主落点。Slint 的 `data-transfer`
+/// 是不可读载荷，这里取 `file_paths()` 后逐条分派；空载荷也响亮报错。
+pub fn wire_drop_import(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_drop_files(
+        move |data: slint::private_unstable_api::re_exports::DataTransfer| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let paths = data.file_paths();
+            if paths.is_empty() {
+                report_notice(&ui, "拖入内容里没有可导入的文件路径", true);
+                return;
+            }
+            for path in paths {
+                drop_import_path(&ui, &port, &path);
+            }
+        },
+    );
+}
+
 /// T-FIX-2005213：素材池双击与导入回执两个动作的接线。
 ///
 /// 与 [`wire_import_audio`] 分开，是因为无头执行面（`live_surface`）没有文件选择器，
@@ -53710,6 +53808,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_track_strip(ui, port);
     wire_clip_create(ui, port);
     wire_clip_fade_handle(ui, port);
+    wire_drop_import(ui, port);
     wire_meter_over_clear(ui);
 }
 

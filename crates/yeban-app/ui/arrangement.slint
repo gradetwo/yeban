@@ -605,6 +605,9 @@ export component ArrangementViewport inherits Rectangle {
     callback clip-drag-move(string, length, length);
     callback clip-drag-release(string, length, length);
     callback clip-drag-cancel();
+    // T-FIX-2005342：空态拖放导入 —— `data-transfer` 在 Slint 里不可读，
+    // 原样上抛宿主，由宿主取 file_paths 并分派 WAV / MIDI / 响亮拒绝。
+    callback drop-files(data-transfer);
     // 片段左右缘裁剪把手：`grab` 返回是否接管；指针 x 与按下时同一坐标系，
     // 位移换算 / 吸附 / 提交全在宿主（`host::clip_trim_ops_for`）。
     callback clip-trim-grab(string, string, length) -> bool;
@@ -3845,6 +3848,19 @@ export component ArrangementViewport inherits Rectangle {
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
                                 wrap: word-wrap;
+                            }
+                            // T-FIX-2005342：兑现空态文案的「拖拽音频、MIDI 文件」半边。
+                            // can-drop 接受来源建议的动作；dropped 把不可读的 data-transfer
+                            // 原样交给宿主分派。has-drag 是 Slint 给的唯一可见拖放态，
+                            // 直接驱动高亮背景（无需第二份 hover 状态）。
+                            DropArea {
+                                can-drop(event) => { event.proposed-action }
+                                dropped(event) => { root.drop-files(event.data); event.proposed-action }
+                                Rectangle {
+                                    background: parent.has-drag ? Theme.accent.with-alpha(0.18) : transparent;
+                                    border-width: parent.has-drag ? 1px : 0px;
+                                    border-color: Theme.accent;
+                                }
                             }
                             drop_zone_touch := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;

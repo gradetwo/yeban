@@ -431,6 +431,8 @@ export component MainWindow inherits Window {
     callback track-toggle-arm(int);
     callback track-volume-changed(int, float);
     callback track-add-requested();
+    // T-FIX-2005342：空态拖放导入（data-transfer 原样上抛宿主从 file_paths 分派）。
+    callback drop-files(data-transfer);
     callback clip-trigger(int, int);
     callback scene-trigger(int);
     callback chord-audition(string);
@@ -2933,6 +2935,7 @@ export component MainWindow inherits Window {
                     toggle-solo(t-id) => { root.track-toggle-solo(t-id); }
                     toggle-arm(t-id) => { root.track-toggle-arm(t-id); }
                     add-track() => { root.track-add-requested(); }
+                    drop-files(data) => { root.drop-files(data); }
                     audition-chord(name) => { root.chord-audition(name); }
                     ruler-seek(pos) => { root.ruler-seek(pos); }
                     ruler-step(steps) => { root.ruler-step(steps); }
