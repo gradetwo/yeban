@@ -343,9 +343,7 @@ pub fn enrich_tool_value(mut value: Value, call: &ToolCall, domain: &Domain) -> 
         })
         .unwrap_or(Value::Null);
     data.entry("received".to_owned()).or_insert(received);
-    if !data.contains_key("expected")
-        && let Some(expected) = expected_for(&code, data, call, path.as_deref())
-    {
+    if let Some(expected) = expected_for(&code, data, call, path.as_deref()) {
         data.insert("expected".to_owned(), expected);
     }
 
@@ -561,6 +559,22 @@ fn expected_for(
     path: Option<&str>,
 ) -> Option<Value> {
     if let Some(expected) = data.get("expected") {
+        // T-FIX-2005352：领域层预填的通用 expected 不得盖住已发布的 oneOf 形状。
+        // 只对**逐字命中**的两个通用文案做规范化，避免把其它字符串 expected
+        // 静默近似成枚举；清单缺失/为空时原样保留，交给上游判据响亮失败。
+        if let Some(text) = expected.as_str() {
+            let source = match text {
+                "one of supportedFormats" => Some("supportedFormats"),
+                "one of supportedKinds" => Some("supportedKinds"),
+                _ => None,
+            };
+            if let Some(source) = source
+                && let Some(values) = data.get(source).and_then(Value::as_array)
+                && !values.is_empty()
+            {
+                return Some(json!({"oneOf": values}));
+            }
+        }
         return Some(expected.clone());
     }
     match code {

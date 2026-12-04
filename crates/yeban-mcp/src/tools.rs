@@ -1101,7 +1101,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "seed",
                 "object",
                 false,
-                "`create:true` 时的最小内容对象: `{trackCount: 0..=8, clipName: string, notes: [{pitch: 0..=127, durationTicks: >=1}]}`。`trackCount: 0` 只建 Master 轨与路由节点（空工程；不建种子轨、Motif 片段与摆放；`renderReady=false`）；`trackCount: 0` 时给 `sampler` 响亮拒绝（无种子轨可绑）。这是**内容**，不是随机种子；要换一版生成结果用 `yeban_propose_section` 的 `melodySeed`/`harmonySeed`。`trackCount: N` 给每条新建 MIDI 轨各配独立种子片段+摆放（显式 `notes: []` 时只建轨道，`data.seed.seedClips` 为空数组）；`sampler` 是 SFZ 路径，**只绑第一条种子轨**（Track 1；trackCount>1 时其余轨不绑，不静默全绑）；缺省不绑。缺省 = MIDI 轨 `Track 1`（−12 dB）+ 四音 `Motif` + 一小节摆放（立即可渲染）。计数：`trackCount` 只数非 Master 轨；query 的 `project` 保留原始 `tracks` 并另给 `nonMasterTrackCount`",
+                "`create:true` 内容不是随机种子; `melodySeed`/`harmonySeed`: `{trackCount: 0..=8, clipName: string, notes: [{pitch: 0..=127, durationTicks: >=1}]}`。`trackCount: 0` 只建 Master 轨与路由节点（空工程；不建种子轨、Motif 片段与摆放；`renderReady=false`）；`trackCount: 0` 时给 `sampler` 响亮拒绝（无种子轨可绑）。`trackCount: N` 给每条新建 MIDI 轨各配独立种子片段+摆放（显式 `notes: []` 时只建轨道，`data.seed.seedClips` 为空数组）；`sampler` 是 SFZ 路径，**只绑第一条种子轨**（Track 1；trackCount>1 时其余轨不绑，不静默全绑）；缺省不绑。缺省 = MIDI 轨 `Track 1`（−12 dB）+ 四音 `Motif` + 一小节摆放（立即可渲染）。计数：`trackCount` 只数非 Master 轨；query 的 `project` 保留原始 `tracks` 并另给 `nonMasterTrackCount`",
             ),
         ],
         // `CONFLICT` 是 `ADR-0001` D25 的 20 值联集与 §7.2 表格里都有的既有码,
