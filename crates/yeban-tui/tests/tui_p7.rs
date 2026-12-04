@@ -123,15 +123,25 @@ fn contract_roundtrips_and_rejects_a_newer_schema_loudly() {
     let mut app = App::with_demo().expect("演示工程");
     let path = temp_path("contract", "yeban");
     app.save_to(&path).expect("保存");
+    let schema_version = app.project.schema_version;
+    let min_reader_version = app.project.min_reader_version;
+    let project_id = app.project.id;
+    // 保存成功后会话接管了目标路径的排他锁；重开前必须结束会话，
+    // 否则 `open_file` 会被自己的锁拒掉（T-FIX-2004550）。
+    drop(app);
     let reopened = App::open_file(&path).expect("重开");
-    assert_eq!(reopened.project.schema_version, app.project.schema_version);
+    assert_eq!(reopened.project.schema_version, schema_version);
+    assert_eq!(reopened.project.min_reader_version, min_reader_version);
+    // 保存入口按 T-FIX-2002211 统一盖章成本次构建标识；演示工程的样本
+    // 故意冻结在 `0.0.1`，期望值必须跟随保存盖章后的值。
     assert_eq!(
-        reopened.project.min_reader_version,
-        app.project.min_reader_version
+        reopened.project.writer_version,
+        yeban_model::project::DEFAULT_WRITER_VERSION,
+        "保存后 writer_version 必须是本次构建标识"
     );
-    assert_eq!(reopened.project.writer_version, app.project.writer_version);
-    assert_eq!(reopened.project.id, app.project.id, "身份必须保真");
+    assert_eq!(reopened.project.id, project_id, "身份必须保真");
     assert!(reopened.project.check_readable().is_ok());
+    drop(reopened);
 
     // schema 过新 ⇒ 打开必须响亮拒绝（同一道 check_readable 门）。
     let mut archive = yeban_app::open::open_project_archive_file(
@@ -147,8 +157,12 @@ fn contract_roundtrips_and_rejects_a_newer_schema_loudly() {
         Err(error) => error,
     };
     assert!(
-        error.contains("schema_version") && error.contains("打开失败"),
-        "拒绝文案必须带契约原因：{error}"
+        error.contains("打开失败")
+            && error.contains("更新版本")
+            && error.contains("工程版本 2")
+            && error.contains("当前程序支持到 1")
+            && error.contains("请升级 Yeban"),
+        "拒绝文案必须响亮说明版本越界与升级路径：{error}"
     );
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(&bumped);
