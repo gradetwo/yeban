@@ -555,6 +555,10 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
     // T-FIX-2004527：未合并提案段同样随 `--open` 进运行期端口，保证无控制面本地保存/另存
     // 不会把容器里的 `proposals.json` 静默写空。
     undo_port.replace_proposals(loaded.archive.proposals.clone());
+    // T-FIX-2005299：建窗时顶栏分支名还是 `DemoScene` 的初值（无会话时"无分支"）——
+    // 撤销端口此刻才存在，在进事件循环之前同步一次真实分支（含从归档恢复的匿名分支），
+    // 之后每跳由心跳里的 `apply_branch_name` 跟进。
+    host::apply_undo(&ui, &undo_port);
     // ⭐ 任务单 `#136`：把**音频片段字节的来源**交给引擎宿主 —— 就是上面那一池
     // （`UndoPort::asset_bytes`，⛔ 不复制第二份字节）。来源必须在 `start` **之前**
     // 接上：`reload` 的第 1.3 步要当场给快照注入 `ClipContent::Audio` 的 PCM。
@@ -886,7 +890,12 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                 // ⭐ ADR-0076 B1 第二步：波形峰值缓存的泵。空闲时这一步是两次
                 // 哈希查表 + 一次借用读（微秒级）；刚解完一批时它会重投影一次。
                 host::pump_waveform_analysis(&ui_tick, &port);
-                let mark = EditMark::from_display(&port.display());
+                // T-FIX-2005299：分支名与工程状态一致 —— 这一跳已经为 `EditMark`
+                // 算过 `port.display()`，复用它同步顶栏分支名（打开工程 / 提交派生
+                // 匿名分支 / MCP 侧提交之后，分支变化都在下一跳可见；变了才写）。
+                let display = port.display();
+                let mark = EditMark::from_display(&display);
+                host::apply_branch_name(&ui_tick, &display);
                 let mut production = production_tick.borrow_mut();
                 // ⭐ T-FIX-225（`ISS-MWTUUMJU-8BB641`）：**端点看护**。用户插拔耳机、
                 // 拔掉 USB 声卡或切到蓝牙之后，系统默认端点变了而这条流还挂在旧端点上

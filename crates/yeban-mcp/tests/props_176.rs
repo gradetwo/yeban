@@ -1117,13 +1117,13 @@ fn the_validator_can_go_red_and_the_schema_is_not_idealised() {
         "projectDigest": "digest",
         "cursorPersisted": false,
         "before": {
-            "branch": "main", "head": null, "commitCount": 0, "branchCount": 1,
+            "branch": "main", "branchPresent": true, "head": null, "commitCount": 0, "branchCount": 1,
             "undone": 0, "undoable": 0, "canUndo": false, "canRedo": false,
             "historyOps": 0, "historyEstimatedBytes": 0,
             "historyMaxCommits": 1024, "historyPrunedTotal": 0
         },
         "after": {
-            "branch": "main", "head": null, "commitCount": 0, "branchCount": 1,
+            "branch": "main", "branchPresent": true, "head": null, "commitCount": 0, "branchCount": 1,
             "undone": 1, "undoable": 1, "canUndo": true, "canRedo": false,
             "historyOps": 1, "historyEstimatedBytes": 0,
             "historyMaxCommits": 1024, "historyPrunedTotal": 0
@@ -1165,6 +1165,9 @@ fn the_validator_can_go_red_and_the_schema_is_not_idealised() {
             "pluginPids": [],
             "openWindowCount": 0,
             "undoCursor": 0,
+            "timecode": "001.01.000",
+            "branch": "main",
+            "branchPresent": true,
             "historyOps": 0,
             "historyEstimatedBytes": 0,
             "historyMaxCommits": 1024,
@@ -1191,6 +1194,9 @@ fn the_validator_can_go_red_and_the_schema_is_not_idealised() {
             "inserts": "project.tracks[].devices (recognised against crate::effect_params)",
             "sends": "project.routing_graph.edges where kind == SendToAux",
             "undoCursor": "undo_session::UndoState::display().undoable (applied op count; same value as yeban_undo before.undoable) [#177]",
+            "timecode": "BarGrid::timecode_at(session.playhead_ticks) — 与顶栏同一口径 (T-FIX-2005299)",
+            "branch": "undo_session::UndoDisplay.branch — 无分支时为 null (T-FIX-2005299)",
+            "branchPresent": "undo_session::UndoDisplay.branch_present — 图谱里是否真有该分支 (T-FIX-2005299)",
             "readingsRevision": "host injected EngineReadings mirror (monotonic)",
             "sceneLaunchesApplied": "host injected EngineStats::scene_launches_applied (None = this engine generation cannot read it)",
             "historyOps": "yeban_model::CommitGraph::history_stats().ops (T-FIX-2002225)",

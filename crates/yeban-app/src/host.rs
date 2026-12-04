@@ -35660,13 +35660,25 @@ pub fn apply_undo(ui: &MainWindow, port: &UndoPort) {
     ui.set_undo_depth(clamp(display.undoable));
     ui.set_undo_undone(clamp(display.undone));
     ui.set_undo_commit_count(clamp(display.commit_count));
-    ui.set_branch_name(display.branch.into());
+    ui.set_branch_name(display.branch_label().into());
     // 图谱节点 = 真实提交链（同一个权威图谱的读数；见 `undo_tree_projection`）。
     let (node_labels, node_hidden) =
         undo_tree_projection(&graph, display.head, display.first_parent_commits);
     ui.set_undo_node_count(clamp(node_labels.len()));
     ui.set_undo_node_labels(strings(&node_labels));
     ui.set_undo_node_hidden(clamp(node_hidden));
+}
+
+/// 只同步顶栏分支名（T-FIX-2005299：心跳每跳调一次，变了才写）。
+///
+/// 为什么不直接调 [`apply_undo`]：那会连带重算时光机节点投影（`undo_tree_projection`
+/// 沿第一父链走图谱）；分支名本身只是 `UndoDisplay` 里一个字符串比较，16 ms 一跳
+/// 必须是 O(1)。撤销 / 重做 / 编辑动作仍走 `apply_undo`（全量同步）。
+pub fn apply_branch_name(ui: &MainWindow, display: &crate::undo::UndoDisplay) {
+    let label = display.branch_label();
+    if ui.get_branch_name().as_str() != label {
+        ui.set_branch_name(label.into());
+    }
 }
 
 /// 时光机画布能画下的**最多**节点数。

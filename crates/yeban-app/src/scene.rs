@@ -10,7 +10,8 @@
 //! - `[MODEL-AST-002]` `YebanProjectV1` 是唯一权威工程结构。
 //! - `[MODEL-ISO-001]` 三层状态物理隔离: **走带位置**（`timecode`）与**当前分支**
 //!   (`branch_name`) 属于会话运行态 / 提交图谱，**不在** `YebanProjectV1` 里。
-//!   本模块因此明确把它们标成占位常量，而不是假装它们是工程字段。
+//!   本模块因此**不从工程里编造它们**：时间码由投影的拍号网格在走带位置上算出，
+//!   分支名由调用方传入的会话显示态给（T-FIX-2005299；没有会话时如实报"无分支"）。
 //!
 //! ## 这一版与上一版的区别（这是本工作线的核心变更）
 //!
@@ -33,6 +34,7 @@
 //! `src/host.rs` 单向注入 —— 重复只剩 `piano_roll.slint` 一处（见 notes 的未实现项）。
 
 use crate::bridge::ViewState;
+use crate::undo::undo_session::NO_BRANCH_LABEL;
 
 /// 演示轨道数。与演示工程 `demo_project()` 的非主总线轨道数一致（有判据钉住）。
 pub const TRACK_COUNT: usize = 6;
@@ -145,16 +147,6 @@ pub const FADER_LEVELS: [f32; TRACK_COUNT] = [0.72, 0.55, 0.48, 0.62, 0.35, 0.40
 /// 推子分贝显示值 —— 事实源是演示工程每轨的 `TrackV3::volume_db`（有判据逐字对账）。
 pub const FADER_DB_LABELS: [&str; TRACK_COUNT] = ["-3.2", "-6.0", "-8.4", "-4.8", "-12.0", "-10.6"];
 
-/// `[MODEL-ISO-001]` 走带位置占位：它属于**会话运行态**，不是 `YebanProjectV1` 的字段。
-///
-/// 真实值来自 `yeban-engine` 的 `EngineSnapshot`（960 PPQ 整数 tick → 时间码），
-/// 本工作线无权发明那个映射，因此保留字面量并显式登记。
-pub const SESSION_TIMECODE: &str = "001.01.000";
-
-/// `[MODEL-ISO-001]` 当前分支占位：分支头住在 `yeban-model::commit::CommitGraph`，
-/// 不在工程文档里。接上提交图谱之前保留 `main`。
-pub const SESSION_BRANCH_NAME: &str = "main";
-
 /// 一个控制台标签: `name` 进语义 ID, `label` 进可读标签。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConsoleTab {
@@ -168,16 +160,18 @@ pub struct ConsoleTab {
 ///
 /// 字段拆成两类，**不混用**（`[MODEL-ISO-001]`）：
 /// - **工程派生**：`title` / `bpm_display` —— 由 [`Self::from_view`] 从投影取；
-/// - **会话运行态 / 本机视口**：`timecode` / `branch_name` / `viewport_*` —— 占位或本机探测。
+/// - **会话运行态**：`timecode` / `branch_name` —— 走带位置与活跃分支的真实值
+///   （T-FIX-2005299；没有会话时分支名如实报"无分支"）；
+/// - **本机视口**：`viewport_*` —— 本机探测。
 #[derive(Debug, Clone, PartialEq)]
 pub struct DemoScene {
     /// 窗口标题（来自 `YebanProjectV1::title`）。
     pub title: String,
-    /// 顶栏时间码显示值（会话运行态占位，见 [`SESSION_TIMECODE`]）。
+    /// 顶栏时间码显示值（会话运行态：走带位置按工程拍号网格格式化）。
     pub timecode: String,
     /// 顶栏 BPM 显示值（来自工程 `bpm`，格式化由投影层完成）。
     pub bpm_display: String,
-    /// 顶栏分支名（提交图谱占位，见 [`SESSION_BRANCH_NAME`]）。
+    /// 顶栏分支名（会话运行态：活跃分支真名，无分支时为 [`NO_BRANCH_LABEL`]）。
     pub branch_name: String,
     /// 启动时是否直接进 Arrangement 视图 (规范的默认视图是线性编曲)。
     pub arrangement_by_default: bool,
@@ -193,13 +187,31 @@ impl DemoScene {
     ///
     /// 演示场景由 [`ViewState::demo`] 投影、真实工程由 [`ViewState::from_project`]
     /// 投影，二者的错误口径都由投影层负责——本构造器只消费投影结果（ISS-MX4FZU8N）。
+    ///
+    /// 没有会话可读时（无头 / 测试装配）：时间码是走带位置 0 按工程拍号网格算出的
+    /// 真值，分支名如实报"无分支"（[`NO_BRANCH_LABEL`]）——没有会话就没有分支。
+    /// 有会话的装配点用 [`Self::from_view_with_session`]。
     #[must_use]
     pub fn from_view(view: &ViewState) -> Self {
+        Self::from_view_with_session(view, 0, NO_BRANCH_LABEL)
+    }
+
+    /// 由投影 + **会话运行态**构造外壳场景（T-FIX-2005299）。
+    ///
+    /// `position_ticks` 是引擎走带此刻的位置（装配时为 0），按工程拍号网格格式化；
+    /// `branch_label` 是活跃分支的真实名，或无分支时的响亮标记
+    /// （[`UndoDisplay::branch_label`]，不要在这里自己拼字符串）。
+    #[must_use]
+    pub fn from_view_with_session(
+        view: &ViewState,
+        position_ticks: u64,
+        branch_label: &str,
+    ) -> Self {
         Self {
             title: view.title.clone(),
-            timecode: SESSION_TIMECODE.to_owned(),
+            timecode: view.timecode_at(position_ticks),
             bpm_display: view.bpm_display.clone(),
-            branch_name: SESSION_BRANCH_NAME.to_owned(),
+            branch_name: branch_label.to_owned(),
             arrangement_by_default: true,
             viewport_width: DEMO_VIEWPORT_WIDTH,
             viewport_height: 1080,
@@ -349,9 +361,11 @@ mod tests {
         assert_eq!(scene.bpm_display, view.bpm_display);
         assert_eq!(scene.title, "夜半 Yeban");
         assert_eq!(scene.bpm_display, "120.00");
-        // 会话运行态字段明确是占位（[MODEL-ISO-001]），不得被当成工程字段。
-        assert_eq!(scene.timecode, SESSION_TIMECODE);
-        assert_eq!(scene.branch_name, SESSION_BRANCH_NAME);
+        // 会话运行态字段**不是**工程字段（[MODEL-ISO-001]），但也不许是编造的占位：
+        // 时间码是走带位置 0 按工程拍号网格算出的真值；没有会话时分支名如实报"无分支"。
+        assert_eq!(scene.timecode, view.timecode_at(0));
+        assert_eq!(scene.timecode, "001.01.000");
+        assert_eq!(scene.branch_name, NO_BRANCH_LABEL);
         // `from_view` 是同一个口径：换一个工程 ⇒ 换一个标题 / BPM。
         let filled = yeban_model::samples::filled_project();
         let filled_view = ViewState::from_project(&filled).expect("投影");
@@ -359,6 +373,22 @@ mod tests {
         assert_eq!(filled_scene.title, "Yeban Model Core Sample");
         assert_eq!(filled_scene.bpm_display, "128.00");
         assert_ne!(filled_scene.title, scene.title);
+    }
+
+    /// 判据（T-FIX-2005299）：有会话的装配把真实走带位置与真实分支名带进外壳场景。
+    #[test]
+    fn from_view_with_session_carries_real_transport_and_branch() {
+        let view = ViewState::demo();
+        let scene =
+            DemoScene::from_view_with_session(&view, 3840, "anon-01J8Z5Q0R7K3M9X2V4B6N8P1A2");
+        assert_eq!(scene.timecode, "002.01.000");
+        assert_eq!(scene.branch_name, "anon-01J8Z5Q0R7K3M9X2V4B6N8P1A2");
+        // 同一个口径：换一个工程 ⇒ 时间码按新工程的拍号网格算。
+        let filled = yeban_model::samples::filled_project();
+        let filled_view = ViewState::from_project(&filled).expect("投影");
+        let filled_scene = DemoScene::from_view_with_session(&filled_view, 3840, "main");
+        assert_eq!(filled_scene.timecode, filled_view.timecode_at(3840));
+        assert_eq!(filled_scene.branch_name, "main");
     }
 
     /// 判据: 非法工程在投影层返回 `Err` 而不是 panic（ISS-MX4FZU8N：薄包装删除后，

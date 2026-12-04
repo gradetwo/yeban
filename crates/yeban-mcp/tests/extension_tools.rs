@@ -979,6 +979,11 @@ fn engine_state_reads_three_single_sources() {
     assert_eq!(reported["data"]["session"]["transportState"], "playing");
     assert_eq!(reported["data"]["session"]["playheadBar"], 1);
     assert_eq!(reported["data"]["session"]["ticksPerBeat"], 960);
+    // T-FIX-2005299：顶栏同款时间码与分支名（走带 3840 ticks ⇒ 第二小节；工程刚打开，
+    // 图谱已有 genesis ⇒ 分支真实存在）。
+    assert_eq!(reported["data"]["session"]["timecode"], "002.01.000");
+    assert_eq!(reported["data"]["session"]["branch"], "main");
+    assert_eq!(reported["data"]["session"]["branchPresent"], true);
     // 设备链：工程文档（含 PDC 的延迟字段）。
     assert_eq!(reported["data"]["track"]["deviceCount"], 1);
     assert_eq!(

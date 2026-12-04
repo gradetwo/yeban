@@ -2470,7 +2470,7 @@ pub fn build_live_ui_from_authority_with(
 /// 构造顺序（不可颠倒，顺序本身就是约束）：
 /// 1. 投影：`YebanProjectV1` → `ViewState`（唯一的事实源方向）；
 /// 2. 注册表：`ElementRegistry::from_view` → `ControlTree`（语义寻址的全集）；
-/// 3. 外壳场景：`DemoScene::from_view`（视口尺寸 + 会话运行态占位）；
+/// 3. 外壳场景：`DemoScene::from_view_with_session`（视口尺寸 + 会话运行态真实值）；
 /// 4. `LivePort::new`：**装 Tier-1 平台 → 构造 `MainWindow`（`host::build_main_window*`）
 ///    → `show()` → 抓运行时控件树**（含真实几何）；
 /// 5. 直接抓一帧留作对照；
@@ -2497,7 +2497,15 @@ pub fn build_live_ui_with(
     // ⛔ 不再被任何回调持有：旧写法给 `wire_sidebar_contents` 与 `wire_clip_scope`
     // **各造一份** `Rc<RefCell<view.clone()>>`，换工程之后两份都停在装配期那个工程上。
     let live_view = Rc::new(RefCell::new(view.clone()));
-    let scene = DemoScene::from_view(&view);
+    // T-FIX-2005299：外壳场景带真实会话值 —— 有撤销会话时分支名就是活跃分支的真名
+    // （含重开恢复的匿名分支），没有会话时如实报"无分支"；时间码是走带位置 0 按工程
+    // 拍号网格算出的值（引擎尚未启动）。之后的变化由 `apply_transport` / 心跳跟进。
+    let branch_label = options
+        .undo
+        .as_ref()
+        .map(|port| port.display().branch_label().to_owned())
+        .unwrap_or_else(|| yeban_app::undo::undo_session::NO_BRANCH_LABEL.to_owned());
+    let scene = DemoScene::from_view_with_session(&view, 0, &branch_label);
     let size = Size::new(scene.viewport_width, scene.viewport_height);
     let registry = control_tree_from_registry(&ElementRegistry::from_view(&view))?;
     // 投影出来的**窗口**：`host::build_main_window_with_console_tab` 是唯一的注入实现（D28）。

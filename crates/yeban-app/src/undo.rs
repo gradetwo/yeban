@@ -1133,6 +1133,7 @@ fn host_outcome(outcome: HostOutcome) -> ActionOutcome {
 fn display_from_authority(display: yeban_mcp::undo_session::UndoDisplay) -> UndoDisplay {
     UndoDisplay {
         branch: display.branch,
+        branch_present: display.branch_present,
         head: display.head,
         commit_count: display.commit_count,
         first_parent_commits: display.first_parent_commits,

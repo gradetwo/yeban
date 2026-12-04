@@ -7179,16 +7179,20 @@ fn plan_query_engine_state(domain: &Domain, call: &ToolCall) -> Result<Plan, Fau
         None => None,
     };
     let since = arg_u64(call, "since")?;
+    let undo_display = domain.undo_display();
     let data = engine_state::snapshot(
         project,
-        domain.session(),
+        engine_state::SessionInputs {
+            session: domain.session(),
+            undo: &undo_display,
+            undo_cursor: undo_display.undoable,
+            history: &domain.graph().history_stats(),
+        },
         engine_state::HostReadings {
             mirror: domain.engine_readings(),
             scene_launches_applied: domain.scene_launches_applied(),
             pdc: domain.pdc_readings(),
         },
-        domain.undo_display().undoable,
-        &domain.graph().history_stats(),
         track_id,
         engine_state::ReadingsCursor {
             revision: domain.readings_revision(),
@@ -9290,7 +9294,9 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
 /// 撤销 / 重做响应里那份**模型读数**（界面与工具同源：`Domain::undo_display`）。
 fn undo_display_value(display: &undo_session::UndoDisplay) -> Value {
     serde_json::json!({
-        "branch": display.branch,
+        // T-FIX-2005299：无分支时 branch 为 null + branchPresent false，⛔ 不拿 "main" 冒充。
+        "branch": display.branch_present.then(|| display.branch.clone()),
+        "branchPresent": display.branch_present,
         "head": display.head.map(|head| head.to_canonical_string()),
         "commitCount": display.commit_count,
         "branchCount": display.branch_count,

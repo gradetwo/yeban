@@ -88,6 +88,14 @@ use yeban_model::{
 /// 主分支名（与 `yeban-model` / `domain::MAIN_BRANCH` 同一个字面量，只此一处）。
 pub const MAIN_BRANCH: &str = "main";
 
+/// **无分支**的响亮显示值（T-FIX-2005299）。
+///
+/// 图谱里没有活跃分支时（全新会话、尚未 `genesis`），顶栏与工具响应必须显示它，
+/// ⛔ 不许拿 [`MAIN_BRANCH`] 冒充 —— 那会让用户以为自己在 `main` 上提交。
+/// 机器侧用 [`UndoDisplay::branch_present`] 区分（`false` ⇒ `branch` 只是被请求的
+/// 名字，不是真实存在的分支）。
+pub const NO_BRANCH_LABEL: &str = "无分支";
+
 /// 撤销类操作最多一次撤多少步（防止 `steps: u32::MAX` 把会话拖死）。
 pub const MAX_STEPS: usize = 10_000;
 
@@ -366,6 +374,8 @@ impl UndoState {
         let undoable = chain.ops.saturating_sub(self.cursor.skip);
         UndoDisplay {
             branch: self.branch.clone(),
+            // `head` 为 `None` ⇔ `branch_head` 报错 ⇔ 图谱里没有这条分支。
+            branch_present: head.is_some(),
             head,
             commit_count: stats.commits,
             first_parent_commits: chain.commits,
@@ -491,8 +501,13 @@ impl UndoGraph {
 /// 撤销能力的**显示态**：界面与工具响应都从这里取数，谁都不许自己算。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UndoDisplay {
-    /// 活跃分支名。
+    /// 活跃分支名（会话请求的活跃分支；图谱里有没有它见 [`Self::branch_present`]）。
     pub branch: String,
+    /// 活跃分支是否**真的在图谱里**。
+    ///
+    /// `false` = 图谱为空或该分支不存在 ⇒ `branch` 只是被请求的名字，⛔ 不是真实分支；
+    /// 顶栏与工具响应此时必须用 [`Self::branch_label`]（响亮的"无分支"），不许直接显示 `branch`。
+    pub branch_present: bool,
     /// 活跃分支头（图谱未初始化时为 `None`）。
     pub head: Option<EntityId>,
     /// 提交总数（模型读数）。
@@ -518,6 +533,20 @@ pub struct UndoDisplay {
     pub history_max_commits: usize,
     /// 本图谱累计被裁剪的提交数（诊断用）。
     pub history_pruned_total: usize,
+}
+
+impl UndoDisplay {
+    /// 顶栏 / 工具响应里要显示的分支名（T-FIX-2005299）。
+    ///
+    /// 分支真实存在 ⇒ 真名；不存在 ⇒ 响亮的 [`NO_BRANCH_LABEL`]，⛔ 不返回占位 `main`。
+    #[must_use]
+    pub fn branch_label(&self) -> &str {
+        if self.branch_present {
+            &self.branch
+        } else {
+            NO_BRANCH_LABEL
+        }
+    }
 }
 
 /// 一次撤销 / 重做的结果。
@@ -2308,6 +2337,72 @@ mod tests {
         assert_eq!(reopened.state().branch(), "main");
         assert_eq!(reopened.state().undone(), 0);
         assert!(reopened.state().can_undo(reopened.graph()));
+    }
+
+    /// T-FIX-2005299：空图谱的显示态必须如实报"没有分支"。
+    ///
+    /// 注入（实测红）：`branch_present` 不存在 / `branch_label()` 仍回 `main`
+    /// ⇒ 第一条断言红。
+    #[test]
+    fn display_on_an_empty_graph_reports_no_branch_loudly() {
+        let state = UndoState::new("yeban-app");
+        let graph = CommitGraph::new();
+        let display = state.display(&graph);
+        assert_eq!(display.branch, MAIN_BRANCH, "被请求的名字仍是 main");
+        assert!(!display.branch_present, "空图谱里没有 main 分支");
+        assert_eq!(display.head, None);
+        assert_eq!(display.branch_count, 0);
+        assert_eq!(display.branch_label(), NO_BRANCH_LABEL);
+        assert_eq!(display.branch_label(), "无分支");
+    }
+
+    /// T-FIX-2005299：`genesis` 之后分支真实存在，标签就是真名。
+    #[test]
+    fn display_after_genesis_reports_the_real_branch() {
+        let (session, _fixture) = session();
+        let display = session.state().display(session.graph());
+        assert!(display.branch_present);
+        assert_eq!(display.branch, MAIN_BRANCH);
+        assert_eq!(display.branch_label(), MAIN_BRANCH);
+        assert!(display.head.is_some());
+    }
+
+    /// T-FIX-2005299：撤销后提交派生的匿名分支，标签就是那条匿名分支名。
+    #[test]
+    fn display_on_an_anonymous_branch_reports_the_anonymous_name() {
+        let (mut session, _fixture) = session();
+        let start_bpm = session.project().bpm;
+        session
+            .commit(CommitRequest {
+                now_ms: NOW + 1,
+                origin: OpOrigin::UserUi,
+                message: "A".to_owned(),
+                ops: vec![Op::SetTempo {
+                    old_bpm: start_bpm,
+                    new_bpm: 100.0,
+                }],
+            })
+            .expect("提交 A");
+        session.undo_steps(1).expect("撤销 A");
+        session
+            .commit(CommitRequest {
+                now_ms: NOW + 2,
+                origin: OpOrigin::UserUi,
+                message: "B".to_owned(),
+                ops: vec![Op::SetTempo {
+                    old_bpm: start_bpm,
+                    new_bpm: 90.0,
+                }],
+            })
+            .expect("提交 B");
+        let branch = session.state().branch().to_owned();
+        assert_ne!(
+            branch, MAIN_BRANCH,
+            "撤销后提交必须派生匿名分支（夹具前提）"
+        );
+        let display = session.state().display(session.graph());
+        assert!(display.branch_present);
+        assert_eq!(display.branch_label(), branch);
     }
 
     /// 判据 ⑦ 的另一半：游标**可从（文档, 图谱）推导**，因此不需要持久化。

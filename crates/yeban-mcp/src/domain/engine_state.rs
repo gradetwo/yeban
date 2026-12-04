@@ -64,6 +64,7 @@ use yeban_model::{
 use super::error::Fault;
 use crate::effect_params;
 use crate::tools::ErrorCode;
+use crate::undo_session::UndoDisplay;
 
 /// 会话里保留多少条**最近**的引擎读数（游标窗口）。
 ///
@@ -162,6 +163,9 @@ impl Default for EngineReadings {
 ///
 /// 参数里的 `session` 是**模型层**的会话运行态（唯一权威）。
 ///
+/// `timecode` / `branch` / `branchPresent`（T-FIX-2005299）：与 GUI 顶栏同一口径 ——
+/// 时间码是走带位置按工程拍号网格格式化；分支名是活跃分支真名，无分支时为 `null`。
+///
 /// ⭐ `#177` 坑⑪：`undo_cursor` 现在是 **`UndoState::display().undoable`**
 /// （= 还能撤销的步数 = 从根算起已应用的 op 数），**不是**旧口径
 /// `UndoState::undone()`（已撤销步数）。它与 `yeban_undo` 响应的
@@ -173,16 +177,31 @@ impl Default for EngineReadings {
 /// `history` 是提交图谱的规模读数（T-FIX-2002225：`CommitGraph::history_stats`），
 /// 与 `yeban_undo` 响应的同名四键同一个来源。
 #[must_use]
-pub fn session_value(
-    session: &SessionRuntimeState,
-    undo_cursor: usize,
-    numerator: u8,
-    denominator: u8,
-    history: &HistoryStats,
-) -> Value {
-    let bar = session.playhead_bar_and_offset(numerator, denominator);
+pub fn session_value(inputs: SessionInputs<'_>, project: &YebanProjectV1) -> Value {
+    let SessionInputs {
+        session,
+        undo,
+        undo_cursor,
+        history,
+    } = inputs;
+    let bar = session.playhead_bar_and_offset(
+        project.time_signature.numerator,
+        project.time_signature.denominator,
+    );
+    // T-FIX-2005299：顶栏时间码同款 —— 走带位置按工程拍号网格格式化（非法拍号时
+    // 如实退回 `tick N`，与 `bridge::timecode_for_ticks` 同一条纪律）。
+    let timecode = yeban_model::BarGrid::new(project.time_signature, &project.time_signature_map)
+        .map_or_else(
+            || format!("tick {}", session.playhead_ticks()),
+            |grid| grid.timecode_at(session.playhead_ticks()),
+        );
     serde_json::json!({
         "playheadTicks": session.playhead_ticks(),
+        // T-FIX-2005299：格式化时间码与分支名（与顶栏同一口径；无分支时 branch 为
+        // null + branchPresent false，⛔ 不拿 "main" 冒充）。
+        "timecode": timecode,
+        "branch": undo.branch_present.then(|| undo.branch.clone()),
+        "branchPresent": undo.branch_present,
         "isPlaying": session.is_playing(),
         // 模型 `TransportState::Recording` 是**预留**档（模型里没有任何入口能到达它），
         // 因此这里只有两态：不假装支持录音。
@@ -501,6 +520,25 @@ pub struct HostReadings {
     pub pdc: Option<PdcReadings>,
 }
 
+/// 会话侧的四样输入：运行态、撤销显示态、可撤销步数、历史规模。
+///
+/// 收成一个结构体而不是四个参数：`clippy::too_many_arguments` 在本仓是承重信号
+/// （见 [`ReadingsCursor`] / [`HostReadings`] 的同款理由），而且四者**必须一起**
+/// 给出 —— 它们是 `Domain` 同一次读取的会话侧读数，分开传就允许"游标与显示态
+/// 不是同一次读取"这种自相矛盾的调用（T-FIX-2005299：`undo` 是新增的第四个
+/// 会话侧输入，加参会把 `snapshot` 推到 8 参）。
+#[derive(Clone, Copy, Debug)]
+pub struct SessionInputs<'a> {
+    /// 会话运行态（走带位置 / 播放态）。
+    pub session: &'a SessionRuntimeState,
+    /// 撤销显示态（活跃分支真名 + 是否真有该分支）。
+    pub undo: &'a UndoDisplay,
+    /// 可撤销步数（= 已应用 op 数，与 `yeban_undo` 的 `before.undoable` 同值）。
+    pub undo_cursor: usize,
+    /// 历史规模读数。
+    pub history: &'a HistoryStats,
+}
+
 /// 组装一次查询的 `data`。
 ///
 /// `readings` 是客户端的**读数游标**（上一个它见过的 `readingsRevision`）；缺省 ⇒
@@ -512,10 +550,8 @@ pub struct HostReadings {
 /// 的既有语义，不自己查表造一个错误）。
 pub fn snapshot(
     project: &YebanProjectV1,
-    session: &SessionRuntimeState,
+    session: SessionInputs<'_>,
     host: HostReadings,
-    undo_cursor: usize,
-    history: &HistoryStats,
     track_id: Option<EntityId>,
     readings: ReadingsCursor<'_>,
 ) -> Result<Value, Fault> {
@@ -527,16 +563,7 @@ pub fn snapshot(
         })
         .transpose()?;
     let mut data = Map::new();
-    data.insert(
-        "session".to_owned(),
-        session_value(
-            session,
-            undo_cursor,
-            project.time_signature.numerator,
-            project.time_signature.denominator,
-            history,
-        ),
-    );
+    data.insert("session".to_owned(), session_value(session, project));
     let mut engine = engine_value(project, host.mirror, host.scene_launches_applied, host.pdc);
     if let Value::Object(fields) = &mut engine {
         // 客户端从这里取下一次调用要用的游标（`readingsRevision`）。
@@ -584,6 +611,9 @@ pub fn snapshot(
             "inserts": "project.tracks[].devices (recognised against crate::effect_params)",
             "sends": "project.routing_graph.edges where kind == SendToAux",
             "undoCursor": "undo_session::UndoState::display().undoable (applied op count; same value as yeban_undo before.undoable) [#177]",
+            "timecode": "BarGrid::timecode_at(session.playhead_ticks) — 与顶栏同一口径 (T-FIX-2005299)",
+            "branch": "undo_session::UndoDisplay.branch — 无分支时为 null (T-FIX-2005299)",
+            "branchPresent": "undo_session::UndoDisplay.branch_present — 图谱里是否真有该分支 (T-FIX-2005299)",
             "historyOps": "yeban_model::CommitGraph::history_stats().ops (T-FIX-2002225)",
             "historyEstimatedBytes": "yeban_model::CommitGraph::history_stats().estimated_bytes, shallow estimate (T-FIX-2002225)",
             "historyMaxCommits": "yeban_model::CommitGraph::history_stats().max_commits, 0 = unbounded (T-FIX-2002225)",
@@ -687,35 +717,97 @@ mod tests {
 
     #[test]
     fn session_value_reports_transport_from_the_model_state() {
+        use crate::undo_session::UndoState;
+        use yeban_model::{CommitGraph, TimeSignature};
+        let mut project = filled_project();
+        project.time_signature = TimeSignature {
+            numerator: 4,
+            denominator: 4,
+        };
+        project.time_signature_map.clear();
+        // 全新会话、空图谱 ⇒ 没有分支（T-FIX-2005299）。
+        let undo = UndoState::new("yeban-app").display(&CommitGraph::new());
         let mut session = SessionRuntimeState::new();
-        let stopped = session_value(&session, 0, 4, 4, &HistoryStats::default());
+        let stopped = session_value(
+            SessionInputs {
+                session: &session,
+                undo: &undo,
+                undo_cursor: 0,
+                history: &HistoryStats::default(),
+            },
+            &project,
+        );
         assert_eq!(stopped["isPlaying"], false);
         assert_eq!(stopped["transportState"], "stopped");
         assert_eq!(stopped["ticksPerBeat"], 960);
+        assert_eq!(stopped["timecode"], "001.01.000");
+        assert_eq!(stopped["branch"], Value::Null);
+        assert_eq!(stopped["branchPresent"], false);
         session.seek_ticks(3840);
         session.play();
-        let playing = session_value(&session, 2, 4, 4, &HistoryStats::default());
+        let playing = session_value(
+            SessionInputs {
+                session: &session,
+                undo: &undo,
+                undo_cursor: 2,
+                history: &HistoryStats::default(),
+            },
+            &project,
+        );
         assert_eq!(playing["playheadTicks"], 3840);
         assert_eq!(playing["transportState"], "playing");
         assert_eq!(playing["playheadBar"], 1);
         assert_eq!(playing["playheadBarOffsetTicks"], 0);
+        assert_eq!(playing["timecode"], "002.01.000");
         assert_eq!(playing["undoCursor"], 2);
+    }
+
+    /// T-FIX-2005299：有分支的会话，`session.branch` 就是真名。
+    #[test]
+    fn session_value_reports_the_real_branch_when_one_exists() {
+        use crate::undo_session::{UndoState, genesis};
+        use yeban_model::CommitGraph;
+        let mut graph = CommitGraph::new();
+        let mut state = UndoState::new("yeban-app");
+        genesis(&mut graph, &mut state, 1_796_000_000_000, "open").expect("根提交");
+        let undo = state.display(&graph);
+        assert!(undo.branch_present);
+        let project = filled_project();
+        let session = SessionRuntimeState::new();
+        let value = session_value(
+            SessionInputs {
+                session: &session,
+                undo: &undo,
+                undo_cursor: 0,
+                history: &HistoryStats::default(),
+            },
+            &project,
+        );
+        assert_eq!(value["branch"], "main");
+        assert_eq!(value["branchPresent"], true);
+        assert_eq!(value["timecode"], "001.01.000");
     }
 
     #[test]
     fn snapshot_is_null_track_by_default_and_track_not_found_when_asked() {
+        use crate::undo_session::UndoState;
+        use yeban_model::CommitGraph;
         let project = filled_project();
         let session = SessionRuntimeState::new();
+        let undo = UndoState::new("yeban-app").display(&CommitGraph::new());
         let value = snapshot(
             &project,
-            &session,
+            SessionInputs {
+                session: &session,
+                undo: &undo,
+                undo_cursor: 0,
+                history: &HistoryStats::default(),
+            },
             HostReadings {
                 mirror: None,
                 scene_launches_applied: None,
                 pdc: None,
             },
-            0,
-            &HistoryStats::default(),
             None,
             ReadingsCursor {
                 revision: 0,
@@ -733,14 +825,17 @@ mod tests {
         let ghost = super::super::ids::deterministic_id("ghost-track");
         let fault = snapshot(
             &project,
-            &session,
+            SessionInputs {
+                session: &session,
+                undo: &undo,
+                undo_cursor: 0,
+                history: &HistoryStats::default(),
+            },
             HostReadings {
                 mirror: None,
                 scene_launches_applied: None,
                 pdc: None,
             },
-            0,
-            &HistoryStats::default(),
             Some(ghost),
             ReadingsCursor {
                 revision: 0,

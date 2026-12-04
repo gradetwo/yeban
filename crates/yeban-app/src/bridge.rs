@@ -1170,7 +1170,7 @@ impl TimecodeGrid {
     }
 
     /// tick → 时间码文本（`BBB.BB.TTT`：小节.**拍**.拍内 tick，全部 1 起 / 0 起，
-    /// 与 `SESSION_TIMECODE` 的口径一致）。
+    /// 与顶栏时间码同一口径——`DemoScene` 的时间码就是它算出的值，T-FIX-2005299）。
     ///
     /// 纯整数除法（`[MODEL-AST-001]`）：`ticks_per_beat != 0` 与
     /// `ticks_per_bar >= ticks_per_beat` 由两个构造器保证，因此这里不可能除零，

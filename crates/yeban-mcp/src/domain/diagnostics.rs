@@ -121,14 +121,17 @@ pub fn apply(
             // `track_id = None` ⇒ 投影里 `track: null`，不点名任何音轨（点名也是工程内容）。
             let snapshot = engine_state::snapshot(
                 project,
-                domain.session(),
+                engine_state::SessionInputs {
+                    session: domain.session(),
+                    undo: &domain.undo_display(),
+                    undo_cursor: domain.undo_state().undone(),
+                    history: &domain.graph().history_stats(),
+                },
                 engine_state::HostReadings {
                     mirror: domain.engine_readings(),
                     scene_launches_applied: domain.scene_launches_applied(),
                     pdc: domain.pdc_readings(),
                 },
-                domain.undo_state().undone(),
-                &domain.graph().history_stats(),
                 None,
                 engine_state::ReadingsCursor {
                     revision: domain.readings_revision(),

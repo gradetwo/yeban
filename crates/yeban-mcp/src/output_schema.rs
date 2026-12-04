@@ -442,15 +442,17 @@ fn proposal_detail_schema() -> Value {
 
 /// 撤销 / 重做响应里的模型读数（[`crate::domain::undo_display_value`]）。
 /// `history*` 四键是可选附加读数（T-FIX-2002225）：旧消费者只读八个必填键，不受影响。
+/// `branchPresent`（T-FIX-2005299）：无分支时 `branch` 为 `null`。
 fn undo_display_schema() -> Value {
     json!({
         "type": "object",
         "required": [
-            "branch", "head", "commitCount", "branchCount",
+            "branch", "branchPresent", "head", "commitCount", "branchCount",
             "undone", "undoable", "canUndo", "canRedo"
         ],
         "properties": {
-            "branch": {"type": "string"},
+            "branch": {"type": ["string", "null"]},
+            "branchPresent": {"type": "boolean"},
             "head": {"type": ["string", "null"]},
             "commitCount": {"type": "integer"},
             "branchCount": {"type": "integer"},
@@ -894,8 +896,8 @@ fn query_track() -> Value {
     ])
 }
 
-/// s35：`data.stateSources` 十三键（此前是裸 `{"type":"object"}` —— 连"有哪些来源"都不肯说）。
-/// 拼装点唯一（`domain/engine_state.rs` 的 `snapshot` 里那份 `json!`）：十三个值全是**字面字符串**
+/// s35：`data.stateSources` 十六键（此前是裸 `{"type":"object"}` —— 连"有哪些来源"都不肯说）。
+/// 拼装点唯一（`domain/engine_state.rs` 的 `snapshot` 里那份 `json!`）：十六个值全是**字面字符串**
 /// （没有 `Option`、没有数字），逐条写明该读数从哪儿取。
 #[must_use]
 fn state_sources() -> Value {
@@ -908,6 +910,10 @@ fn state_sources() -> Value {
         ("inserts", source()),
         ("sends", source()),
         ("undoCursor", source()),
+        // T-FIX-2005299：顶栏时间码与分支名的来源。
+        ("timecode", source()),
+        ("branch", source()),
+        ("branchPresent", source()),
         ("readingsRevision", source()),
         ("sceneLaunchesApplied", source()),
         // T-FIX-2002225：历史规模读数的来源（与 `session.history*` 同源）。
@@ -2355,7 +2361,7 @@ fn query_engine_state() -> Value {
     with_commit_model(finish(
         envelope(
             "yeban_query_engine_state 成功响应的 data",
-            "三份状态各有唯一来源 (`stateSources` 逐条给出)。`track` 只在给了 `trackId` 时是对象, 缺省是 `null`; `sends` 同样只在点名音轨时出现。`readingsStream` 只在给了 `since` 时出现。`session.undoCursor` = 可撤销步数 = 已应用的 op 数 (与 `yeban_undo` 响应的 `before.undoable` 同一个数)",
+            "三份状态各有唯一来源 (`stateSources` 逐条给出)。`track` 只在给了 `trackId` 时是对象, 缺省是 `null`; `sends` 同样只在点名音轨时出现。`readingsStream` 只在给了 `since` 时出现。`session.undoCursor` = 可撤销步数 = 已应用的 op 数 (与 `yeban_undo` 响应的 `before.undoable` 同一个数；`session.timecode` = 走带位置按工程拍号网格格式化的顶栏时间码，`session.branch` = 活跃分支真名（无分支时 `null` + `branchPresent: false`）)",
         ),
         &["session", "engine", "track", "stateSources"],
         json!({
@@ -2364,7 +2370,8 @@ fn query_engine_state() -> Value {
                 "required": [
                     "playheadTicks", "isPlaying", "transportState", "ticksPerBeat",
                     "playheadBar", "playheadBarOffsetTicks", "taskCount",
-                    "pluginPids", "openWindowCount", "undoCursor"
+                    "pluginPids", "openWindowCount", "undoCursor",
+                    "timecode", "branch", "branchPresent"
                 ],
                 "properties": {
                     "playheadTicks": {"type": "integer"},
@@ -2382,6 +2389,11 @@ fn query_engine_state() -> Value {
                         "type": "integer",
                         "description": "撤销游标位置 = 从根算起**已应用**的 op 数 = 现在还能撤销的步数（与 `yeban_undo` 的 `before.undoable` 同一个数；`#177` 之前是'已撤销步数'，两个读数会差一个数）"
                     },
+                    // T-FIX-2005299：顶栏时间码同款（`BBB.BB.TTT`，非法拍号时 `tick N`）与分支名
+                    // （无分支时 `branch` 为 `null` + `branchPresent` 为 `false`）。
+                    "timecode": {"type": "string"},
+                    "branch": {"type": ["string", "null"]},
+                    "branchPresent": {"type": "boolean"},
                     // T-FIX-2002225：历史规模读数（与 `yeban_undo` 响应的同名四键同源；
                     // `historyEstimatedBytes` 是浅层估计，见 `HistoryStats`）。
                     "historyOps": {"type": "integer"},
@@ -3142,13 +3154,13 @@ mod tests {
             "projectDigest": "abc",
             "cursorPersisted": false,
             "before": {
-                "branch": "main", "head": null, "commitCount": 0, "branchCount": 1,
+                "branch": "main", "branchPresent": true, "head": null, "commitCount": 0, "branchCount": 1,
                 "undone": 0, "undoable": 0, "canUndo": false, "canRedo": false,
                 "historyOps": 0, "historyEstimatedBytes": 0,
                 "historyMaxCommits": 1024, "historyPrunedTotal": 0
             },
             "after": {
-                "branch": "main", "head": null, "commitCount": 0, "branchCount": 1,
+                "branch": "main", "branchPresent": true, "head": null, "commitCount": 0, "branchCount": 1,
                 "undone": 1, "undoable": 1, "canUndo": true, "canRedo": false,
                 "historyOps": 1, "historyEstimatedBytes": 0,
                 "historyMaxCommits": 1024, "historyPrunedTotal": 0
@@ -3194,6 +3206,9 @@ mod tests {
                 "pluginPids": [],
                 "openWindowCount": 0,
                 "undoCursor": 0,
+                "timecode": "001.01.000",
+                "branch": "main",
+                "branchPresent": true,
                 "historyOps": 0,
                 "historyEstimatedBytes": 0,
                 "historyMaxCommits": 1024,
@@ -3220,6 +3235,9 @@ mod tests {
                 "inserts": "project.tracks[].devices (recognised against crate::effect_params)",
                 "sends": "project.routing_graph.edges where kind == SendToAux",
                 "undoCursor": "undo_session::UndoState::display().undoable (applied op count; same value as yeban_undo before.undoable) [#177]",
+                "timecode": "BarGrid::timecode_at(session.playhead_ticks) — 与顶栏同一口径 (T-FIX-2005299)",
+                "branch": "undo_session::UndoDisplay.branch — 无分支时为 null (T-FIX-2005299)",
+                "branchPresent": "undo_session::UndoDisplay.branch_present — 图谱里是否真有该分支 (T-FIX-2005299)",
                 "readingsRevision": "host injected EngineReadings mirror (monotonic)",
                 "sceneLaunchesApplied": "host injected EngineStats::scene_launches_applied (None = this engine generation cannot read it)",
                 "historyOps": "yeban_model::CommitGraph::history_stats().ops (T-FIX-2002225)",
@@ -5306,7 +5324,7 @@ mod tests {
     /// ⛔ 靠手抄数字守不住；把真响应喂进名册才叫读数。
     #[test]
     fn the_query_track_roster_accepts_the_measured_snapshot_and_shares_its_key_sets() {
-        use crate::domain::engine_state::{HostReadings, ReadingsCursor, snapshot};
+        use crate::domain::engine_state::{HostReadings, ReadingsCursor, SessionInputs, snapshot};
         let project = yeban_model::samples::filled_project();
         let session = yeban_model::SessionRuntimeState::new();
         let track_id = *project
@@ -5315,16 +5333,21 @@ mod tests {
             .find(|(_, track)| !track.devices.is_empty())
             .expect("样本工程里必须有带设备的音轨")
             .0;
+        let undo = crate::undo_session::UndoState::new("yeban-app")
+            .display(&yeban_model::CommitGraph::new());
         let data = snapshot(
             &project,
-            &session,
+            SessionInputs {
+                session: &session,
+                undo: &undo,
+                undo_cursor: 0,
+                history: &yeban_model::HistoryStats::default(),
+            },
             HostReadings {
                 mirror: None,
                 scene_launches_applied: None,
                 pdc: None,
             },
-            0,
-            &yeban_model::HistoryStats::default(),
             Some(track_id),
             ReadingsCursor {
                 revision: 0,
@@ -5430,22 +5453,27 @@ mod tests {
         }
     }
 
-    /// s35 判据五：`stateSources` 的十三键**实测**等于生产者那段 `json!` 的键集，且十三个值全为字符串。
+    /// s35 判据五：`stateSources` 的十六键**实测**等于生产者那段 `json!` 的键集，且十六个值全为字符串。
     #[test]
-    fn the_state_sources_roster_is_the_producers_thirteen_string_keys() {
-        use crate::domain::engine_state::{HostReadings, ReadingsCursor, snapshot};
+    fn the_state_sources_roster_is_the_producers_sixteen_string_keys() {
+        use crate::domain::engine_state::{HostReadings, ReadingsCursor, SessionInputs, snapshot};
         let project = yeban_model::samples::filled_project();
         let session = yeban_model::SessionRuntimeState::new();
+        let undo = crate::undo_session::UndoState::new("yeban-app")
+            .display(&yeban_model::CommitGraph::new());
         let data = snapshot(
             &project,
-            &session,
+            SessionInputs {
+                session: &session,
+                undo: &undo,
+                undo_cursor: 0,
+                history: &yeban_model::HistoryStats::default(),
+            },
             HostReadings {
                 mirror: None,
                 scene_launches_applied: None,
                 pdc: None,
             },
-            0,
-            &yeban_model::HistoryStats::default(),
             None,
             ReadingsCursor {
                 revision: 0,
@@ -5457,12 +5485,12 @@ mod tests {
         let schema = state_sources();
         assert_eq!(
             assert_same_key_set(&data["stateSources"], "stateSources", &schema),
-            13,
-            "生产者发十三个来源键（`playhead` … `historyPrunedTotal`）"
+            16,
+            "生产者发十六个来源键（`playhead` … `historyPrunedTotal`）"
         );
         validate(&schema, &data["stateSources"])
             .unwrap_or_else(|violation| panic!("真实 `stateSources` 必须通过: {violation}"));
-        // 十三个值全是字符串（没有一个数字/对象/可空）—— 这条决定了名册里⛔ 不出现 `null`。
+        // 十六个值全是字符串（没有一个数字/对象/可空）—— 这条决定了名册里⛔ 不出现 `null`。
         for (key, value) in data["stateSources"].as_object().expect("对象") {
             assert!(
                 value.is_string(),
