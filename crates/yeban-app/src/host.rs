@@ -3530,14 +3530,17 @@ pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
             ],
         );
         apply_module_receipt(ui, &receipt, true);
-        ui.set_module_status(slint::SharedString::from(
-            "当前会话是从草稿恢复的，还没有磁盘落点：自动保存已暂停，请先「保存」或「另存为」",
-        ));
+        ui.set_module_status(slint::SharedString::from(format!(
+            "{AUTOSAVE_PAUSED_STATUS_PREFIX}当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+        )));
         ui.set_module_status_succeeded(true);
         // 草稿所在目录里的候选**不清**：用户可能还要恢复同目录的另一份。
         return;
     }
     crate::autosave::set_current_target(Some(path.to_path_buf()));
+    // ⭐ T-FIX-2005072（返工 T-FIX-2005336）：落点确立 ⇒ 「自动保存已暂停」的常驻提示必须消失
+    // （只清我们自己写的那条，⛔ 不碰别人的状态行文案）。
+    clear_autosave_pause_status(ui);
     let complete = publish_recovery_scan(ui, path);
     eprintln!(
         "AUTOSAVE-TARGET action=retarget path={} drafts={}",
@@ -3581,6 +3584,182 @@ fn autosave_draft_recovery_skip_receipt(path: &std::path::Path) -> String {
     )
 }
 
+/// 自动保存「已暂停」常驻提示的固定前缀（T-FIX-2005072，返工 T-FIX-2005336）。
+///
+/// 落点为空时 `wire_autosave_and_recovery` 与定时器每一跳都用它写状态行；
+/// [`retarget_autosave_target`] 在落点确立时**只**清以它开头的那一条
+/// （⛔ 不按整串相等匹配，免得措辞小改就让提示清不掉）。
+const AUTOSAVE_PAUSED_STATUS_PREFIX: &str = "自动保存已暂停：";
+
+/// 把「自动保存已暂停 + 原因」写进模块状态行（T-FIX-2005072，返工 T-FIX-2005336）。
+///
+/// 要求是**常驻**：⛔ 不能只留一条会被下一跳覆盖的瞬时模块回执 —— 用户得在
+/// 整个"还没有落点"期间都看得见自动保存是停着的，以及为什么停。
+fn announce_autosave_paused(ui: &MainWindow) {
+    ui.set_module_status(slint::SharedString::from(format!(
+        "{AUTOSAVE_PAUSED_STATUS_PREFIX}当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+    )));
+    // 中性信息档：暂停是裁决，不是失败（⛔ 不让它看起来像写盘报错）。
+    ui.set_module_status_succeeded(true);
+}
+
+/// 落点确立时清掉 [`announce_autosave_paused`] 写的那条提示（T-FIX-2005072，返工 T-FIX-2005336）。
+fn clear_autosave_pause_status(ui: &MainWindow) {
+    if ui
+        .get_module_status()
+        .as_str()
+        .starts_with(AUTOSAVE_PAUSED_STATUS_PREFIX)
+    {
+        ui.set_module_status(slint::SharedString::from(""));
+        ui.set_module_status_succeeded(true);
+    }
+}
+
+/// 一次草稿写出的结果（T-FIX-2005072，返工 T-FIX-2005336）。
+///
+/// 判据直接断言它，⛔ 不去猜状态行/回执文本；定时器闭包只负责把 `Failed` 变成
+/// 可见失败，其余分支（写成功 / 无落点跳过 / 录音跳过 / 指纹未变跳过 /
+/// 恢复候选未决跳过）自己写回执或按统一自动保存的既有口径静默。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DraftTick {
+    /// 写出成功（含落盘路径）。
+    Written(std::path::PathBuf),
+    /// 没有落点（`--open` 之外、也还没保存过的会话）⇒ 响亮跳过。
+    SkippedNoTarget,
+    /// 录音中 ⇒ 跳过（既有口径）。
+    SkippedRecording,
+    /// 指纹未变 / 刚保存过（代际已抬）/ 指纹算不出 ⇒ 草稿已是最新，无需写。
+    /// 统一自动保存（T-FIX-2004978 / T-FIX-2003155）规则 1/3 的静默跳过，⛔ 不是失败。
+    SkippedUnchanged,
+    /// 恢复候选未处置（T-FIX-2005335）⇒ 整跳让路，候选字节原样保留（⛔ 不是失败）。
+    DeferredRecoveryPending,
+    /// 写盘失败（消息面向用户）。
+    Failed(String),
+}
+
+/// ⭐ T-FIX-2005072（返工 T-FIX-2005336）：60 s 草稿定时器的**一跳**（唯一实现）。
+///
+/// 抽成公开函数的原因：这个缺口有一半在「定时器有没有被建起来」上，而运行期
+/// 判据不能在没有平台事件循环的无头窗口里等真实 5 s 定时器；把同一段 tick 体
+/// 暴露出来，判据就能直接验证「落点为空 ⇒ 不写且暂停提示在位」「落点确立 ⇒
+/// 真写出可解码草稿」，而定时器本身的**无条件建立**由源码级判据钉住。
+///
+/// 与原 T-FIX-2005072 交付相比的合并且：统一自动保存（T-FIX-2004978）的指纹门
+/// 与保存代际重取基线规则 1/3 原样保留在这一跳里（`last_written` /
+/// `last_generation` 由装配点传入、每跳共享），⛔ 不能为复刻旧补丁而丢掉它们。
+/// T-FIX-2005335 的恢复候选让路门（`save_draft_unless_recovery_pending`）
+/// 也原样保留在这一跳里 —— 抽取只换位置，不改任一门的语义。
+#[must_use]
+pub fn autosave_draft_tick(
+    ui: &MainWindow,
+    port: &std::rc::Rc<UndoPort>,
+    last_written: &std::rc::Rc<std::cell::RefCell<Option<String>>>,
+    last_generation: &std::rc::Rc<std::cell::Cell<u64>>,
+) -> DraftTick {
+    // ⭐ T-FIX-2003154：录音中**不写草稿** —— 与 `.recover` 旁挂
+    // （`recovery.rs` 的 20 s 定时器）和手动保存（`refuse_save_while_recording`）
+    // 同一口径：take 还在录音器里，资产池随时会变，此时抓的快照会和
+    // stop→land 之后的真实工程分叉。⛔ 不是静默跳过：把跳过原因写进
+    // `autosave` 回执（`outcome=skipped:reason=recording-in-progress`）。
+    if autosave_draft_should_skip_for_recording() {
+        let receipt = autosave_draft_recording_skip_receipt();
+        apply_module_receipt(ui, &receipt, true);
+        return DraftTick::SkippedRecording;
+    }
+    // ⭐ T-FIX-2003156：草稿落点**每一跳现读**（打开/另存为之后会换）。
+    // 没有落点 ⇒ 跳过（⛔ 不回落到装配期那个旧路径 —— 那正是串写的来源）。
+    // ⭐ T-FIX-2005072：跳过必须**响亮** —— 写一条跳过回执，并把「自动保存
+    // 已暂停」的常驻提示重新钉在状态行（用户另存为之后 `retarget_autosave_target`
+    // 会把它清掉，草稿随即开始写）。
+    let Some(draft_path) = crate::autosave::current_draft_path() else {
+        let receipt = module_receipt(
+            "autosave",
+            &[
+                "outcome=skipped".to_owned(),
+                "reason=no-active-project".to_owned(),
+            ],
+        );
+        apply_module_receipt(ui, &receipt, true);
+        announce_autosave_paused(ui);
+        return DraftTick::SkippedNoTarget;
+    };
+    let Some(project) = port.try_project() else {
+        // 没有活跃工程 = 没有可写的当前内容；同样是「无落点」语义的一种
+        // （⛔ 不静默：同一条响亮跳过）。
+        let receipt = module_receipt(
+            "autosave",
+            &[
+                "outcome=skipped".to_owned(),
+                "reason=no-active-project".to_owned(),
+            ],
+        );
+        apply_module_receipt(ui, &receipt, true);
+        announce_autosave_paused(ui);
+        return DraftTick::SkippedNoTarget;
+    };
+    // ⭐ T-FIX-2003155 规则 3 的反面：刚成功保存过 ⇒ 磁盘上就是这份工程，重取基线即可，
+    // ⛔ 不立刻再写一份「已经存过」的草稿给下次启动当恢复候选。
+    if crate::autosave::save_generation() != last_generation.get() {
+        last_written
+            .borrow_mut()
+            .clone_from(&crate::undo::project_fingerprint(&project).ok());
+        last_generation.set(crate::autosave::save_generation());
+        return DraftTick::SkippedUnchanged;
+    }
+    // ⭐ T-FIX-2003155 规则 1：指纹没变 ⇒ 草稿已是最新，跳过。指纹算不出 ⇒ 跳过这一跳
+    // （算不出就不写，⛔ 不猜）。
+    let Some(fingerprint) = crate::undo::project_fingerprint(&project).ok() else {
+        return DraftTick::SkippedUnchanged;
+    };
+    if !crate::autosave::draft_needs_write(last_written.borrow().as_deref(), &fingerprint) {
+        return DraftTick::SkippedUnchanged;
+    }
+    let graph = port.graph_arc();
+    let archive = autosave_archive(project, &graph, port.assets());
+    // ⭐ T-FIX-2005335：恢复候选（就是同一条 `.yeban.autosave`）在用户
+    // accept/discard 之前不许被本跳覆盖。只看候选清单，不靠 dirty：
+    // 用户处置前先编辑，同样必须让路。保存成功后的重复写由上面的
+    // `save_generation` 基线门挡住，两件事不互相替代。
+    let pending_recovery = recovery_paths_snapshot();
+    match crate::autosave::save_draft_unless_recovery_pending(
+        &archive,
+        &draft_path,
+        &pending_recovery,
+    ) {
+        Ok(crate::autosave::DraftSaveOutcome::Written(report)) => {
+            last_written.borrow_mut().replace(fingerprint);
+            let receipt = module_receipt(
+                "autosave",
+                &[
+                    "outcome=saved".to_owned(),
+                    format!("path={}", report.path.display()),
+                    format!("bytes={}", report.bytes),
+                ],
+            );
+            apply_module_receipt(ui, &receipt, true);
+            DraftTick::Written(report.path)
+        }
+        Ok(crate::autosave::DraftSaveOutcome::Deferred) => {
+            let receipt = autosave_draft_recovery_skip_receipt(&draft_path);
+            apply_module_receipt(ui, &receipt, true);
+            ui.set_module_status(slint::SharedString::from(format!(
+                "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
+                draft_path.display()
+            )));
+            ui.set_module_status_succeeded(true);
+            DraftTick::DeferredRecoveryPending
+        }
+        Err(error) => {
+            let receipt = module_receipt(
+                "autosave",
+                &["outcome=error".to_owned(), format!("message={error:?}")],
+            );
+            apply_module_receipt(ui, &receipt, false);
+            DraftTick::Failed(format!("{error:?}"))
+        }
+    }
+}
+
 /// T-FIX-796 / ARCH-SYS-001：自动保存草稿 + 崩溃恢复提示接线。
 ///
 /// 纯逻辑（间隔/路径/扫描/分类/隔离）住在 [`crate::autosave`]，写盘复用
@@ -3598,11 +3777,30 @@ pub fn wire_autosave_and_recovery(
         static AUTOSAVE_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
     }
 
-    let Some(project_path) = project_path else {
+    // ⭐ T-FIX-2005072（返工 T-FIX-2005336；issue ISS-MX6HD6EH-3A16AA）：落点为空**不再早退**。
+    //
+    // 修前：无 `--open` 启动（启动器 →「空工程」→「创建新工程」）时 `project_path`
+    // 是 `None`，这里直接 `return` —— 而定时器创建与恢复回调注册都在这个 `return`
+    // **之后**，于是这类会话另存为有了落点之后仍然**永远没有草稿定时器**，
+    // 崩溃/强退之前的改动没有任何磁盘副本。且恢复面板能被 `publish_recovery_scan`
+    // 打开、按钮却因为回调没注册而无反应。
+    //
+    // 修后：定时器与回调**一律建起来**；落点为空时每一跳响亮跳过并在状态行常驻
+    // 「自动保存已暂停」，落点确立（保存/另存为/打开）后由
+    // [`retarget_autosave_target`] 把这条提示清掉。
+    let active_target = project_path;
+    if let Some(path) = active_target.as_ref() {
+        // ---- 启动期扫描：完整草稿给恢复入口，残缺/临时文件显式告警并处置 ----
+        // ⭐ T-FIX-2003156：落点**立刻登记**成共享状态（定时器每一跳都读它），
+        // 扫描本身抽成 [`publish_recovery_scan`] —— 打开另一个工程时要按新目录**重扫**，
+        // ⛔ 不能只扫装配期那一个目录（旧目录的草稿会被当成当前工程的恢复候选）。
+        crate::autosave::set_current_target(Some(path.clone()));
+        publish_recovery_scan(ui, path);
+    } else {
         // ⭐ T-FIX-2003156：无活跃工程 ⇒ **清掉**共享落点，否则同一进程里上一次装配
         // 留下的路径会让自动保存继续往一个已经不存在的会话上写。
         crate::autosave::set_current_target(None);
-        // 无活跃工程 ⇒ 没有自动保存落点；这是明确裁决并留痕，不静默。
+        // 无活跃工程 ⇒ 还没有自动保存落点；这是明确裁决并留痕，不静默。
         let receipt = module_receipt(
             "autosave",
             &[
@@ -3611,14 +3809,8 @@ pub fn wire_autosave_and_recovery(
             ],
         );
         apply_module_receipt(ui, &receipt, true);
-        return;
-    };
-
-    // ---- 启动期扫描：完整草稿给恢复入口，残缺/临时文件显式告警并处置 ----
-    // ⭐ T-FIX-2003156：落点**立刻登记**成共享状态（下面两套定时器都读它），
-    // 扫描本身抽成 [`publish_recovery_scan`] —— 打开另一个工程时要按新目录**重扫**，
-    // ⛔ 不能只扫装配期那一个目录（旧目录的草稿会被当成当前工程的恢复候选）。
-    crate::autosave::set_current_target(Some(project_path.clone()));
+        announce_autosave_paused(ui);
+    }
     // T-FIX-2003140：非法/冲突的间隔配置不能只写 stderr。先解析成同一份
     // “实际秒数 + 告警”，告警立即进提示条与模块回执行；定时器再吃同一份秒数，
     // 避免界面说一套、定时器跑另一套。
@@ -3626,7 +3818,6 @@ pub fn wire_autosave_and_recovery(
     if let Some(notice) = interval.notice.as_deref() {
         report_notice(ui, notice, true);
     }
-    publish_recovery_scan(ui, &project_path);
 
     {
         let weak = ui.as_weak();
@@ -3763,6 +3954,10 @@ pub fn wire_autosave_and_recovery(
     // 2. 录音保护：录音中跳过（take 还在录音器里，资产池随时会变）；
     // 3. 清理：保存成功 / 正常退出时由 `autosave::note_saved` /
     //    `autosave::discard_draft` 删除草稿（本函数只负责写，⛔ 不在这里删）。
+    //
+    // ⭐ T-FIX-2005072（返工 T-FIX-2005336）：定时器**无条件**建（落点为空也建）—— 它的建立与「现在就
+    // 有没有落点」解耦，落点在保存/另存为之后由 [`retarget_autosave_target`] 补上。
+    // 修前的 bug 正是「没有 `--open` ⇒ 没有落点 ⇒ 在建立定时器之前就 return」。
     let weak = ui.as_weak();
     let port = Rc::clone(port);
     // 装配时刻的指纹即基线：刚打开的工程与磁盘一致，第一跳不写。
@@ -3778,85 +3973,14 @@ pub fn wire_autosave_and_recovery(
         std::time::Duration::from_secs(interval.secs),
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            // ⭐ T-FIX-2003154：录音中**不写草稿** —— 与 `.recover` 旁挂
-            // （`recovery.rs` 的 20 s 定时器）和手动保存（`refuse_save_while_recording`）
-            // 同一口径：take 还在录音器里，资产池随时会变，此时抓的快照会和
-            // stop→land 之后的真实工程分叉。⛔ 不是静默跳过：把跳过原因写进
-            // `autosave` 回执（`outcome=skipped:reason=recording-in-progress`）。
-            if autosave_draft_should_skip_for_recording() {
-                let receipt = autosave_draft_recording_skip_receipt();
-                apply_module_receipt(&ui, &receipt, true);
-                return;
-            }
-            // ⭐ T-FIX-2003156：草稿落点**每一跳现读**（打开/另存为之后会换）。
-            // 没有落点 ⇒ 跳过（⛔ 不回落到装配期那个旧路径 —— 那正是串写的来源）。
-            let Some(draft_path) = crate::autosave::current_draft_path() else {
-                return;
-            };
-            let Some(project) = port.try_project() else {
-                return;
-            };
-            // 规则 3 的反面：刚成功保存过 ⇒ 磁盘上就是这份工程，重取基线即可，
-            // ⛔ 不立刻再写一份「已经存过」的草稿给下次启动当恢复候选。
-            if crate::autosave::save_generation() != last_generation.get() {
-                last_written
-                    .borrow_mut()
-                    .clone_from(&crate::undo::project_fingerprint(&project).ok());
-                last_generation.set(crate::autosave::save_generation());
-                return;
-            }
-            // 规则 1：指纹没变 ⇒ 草稿已是最新，跳过。指纹算不出 ⇒ 跳过这一跳
-            // （算不出就不写，⛔ 不猜）。
-            let Some(fingerprint) = crate::undo::project_fingerprint(&project).ok() else {
-                return;
-            };
-            if !crate::autosave::draft_needs_write(last_written.borrow().as_deref(), &fingerprint) {
-                return;
-            }
-            let graph = port.graph_arc();
-            let archive = autosave_archive(project, &graph, port.assets());
-            // ⭐ T-FIX-2005335：恢复候选（就是同一条 `.yeban.autosave`）在用户
-            // accept/discard 之前不许被本跳覆盖。只看候选清单，不靠 dirty：
-            // 用户处置前先编辑，同样必须让路。保存成功后的重复写由上面的
-            // `save_generation` 基线门挡住，两件事不互相替代。
-            let pending_recovery = recovery_paths_snapshot();
-            match crate::autosave::save_draft_unless_recovery_pending(
-                &archive,
-                &draft_path,
-                &pending_recovery,
-            ) {
-                Ok(crate::autosave::DraftSaveOutcome::Written(report)) => {
-                    last_written.borrow_mut().replace(fingerprint);
-                    let receipt = module_receipt(
-                        "autosave",
-                        &[
-                            "outcome=saved".to_owned(),
-                            format!("path={}", report.path.display()),
-                            format!("bytes={}", report.bytes),
-                        ],
-                    );
-                    apply_module_receipt(&ui, &receipt, true);
-                }
-                Ok(crate::autosave::DraftSaveOutcome::Deferred) => {
-                    let receipt = autosave_draft_recovery_skip_receipt(&draft_path);
-                    apply_module_receipt(&ui, &receipt, true);
-                    ui.set_module_status(slint::SharedString::from(format!(
-                        "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
-                        draft_path.display()
-                    )));
-                    ui.set_module_status_succeeded(true);
-                }
-                Err(error) => {
-                    let receipt = module_receipt(
-                        "autosave",
-                        &["outcome=error".to_owned(), format!("message={error:?}")],
-                    );
-                    apply_module_receipt(&ui, &receipt, false);
-                    ui.set_module_status(slint::SharedString::from(format!(
-                        "自动保存草稿失败: {error:?}"
-                    )));
-                    ui.set_module_status_succeeded(false);
-                }
+            // 一跳 = 一次 [`autosave_draft_tick`]（同一份实现，判据直接调它）。
+            if let DraftTick::Failed(message) =
+                autosave_draft_tick(&ui, &port, &last_written, &last_generation)
+            {
+                ui.set_module_status(slint::SharedString::from(format!(
+                    "自动保存草稿失败: {message}"
+                )));
+                ui.set_module_status_succeeded(false);
             }
         },
     );

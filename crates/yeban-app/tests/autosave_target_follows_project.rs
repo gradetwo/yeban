@@ -102,19 +102,26 @@ fn the_sixty_second_writer_reads_the_target_every_tick() {
         !host.contains("crate::autosave::draft_path(&project_path)"),
         "⛔ 不许在定时器外把草稿路径算死成装配期工程（这正是串写来源）"
     );
+    // T-FIX-2005072（返工 T-FIX-2005336）：一跳实现被抽成 `autosave_draft_tick`（定时器闭包每跳调它一次，
+    // 判据才能在没有平台事件循环的无头窗口里直接跑同一段 tick 体）。因此
+    // 「读落点」的断言落在 tick 函数体上，同时钉住定时器闭包确实调它 —— 仍然是
+    // 「每跳现读」，不是装配期算死。
     let wiring = body_of(&host, "pub fn wire_autosave_and_recovery(");
-    let timer_at = wiring
-        .find("timer.start(")
-        .expect("草稿定时器不见了（装配点被改坏了？）");
-    let read_at = wiring
-        .find("crate::autosave::current_draft_path()")
-        .expect("草稿定时器必须从共享落点取路径");
     assert!(
-        timer_at < read_at,
-        "读落点必须发生在定时器**闭包内**（`timer.start` 之后）"
+        wiring.contains("timer.start("),
+        "草稿定时器不见了（装配点被改坏了？）"
     );
     assert!(
-        wiring.contains("crate::autosave::save_draft_unless_recovery_pending("),
+        wiring.contains("autosave_draft_tick(&ui, &port, &last_written, &last_generation)"),
+        "定时器闭包必须每跳调唯一的一跳实现"
+    );
+    let tick = body_of(&host, "pub fn autosave_draft_tick(");
+    assert!(
+        tick.contains("crate::autosave::current_draft_path()"),
+        "一跳实现必须从共享落点取路径（每跳现读）"
+    );
+    assert!(
+        tick.contains("crate::autosave::save_draft_unless_recovery_pending("),
         "草稿写盘仍走原子原语，并经恢复待处理门"
     );
 }
@@ -163,7 +170,7 @@ fn all_three_retarget_points_are_wired() {
     // 装配
     let wiring = body_of(&host, "pub fn wire_autosave_and_recovery(");
     assert!(
-        wiring.contains("crate::autosave::set_current_target(Some(project_path.clone()));"),
+        wiring.contains("crate::autosave::set_current_target(Some(path.clone()));"),
         "装配期必须把启动工程的路径登记成落点"
     );
     assert!(
@@ -221,9 +228,11 @@ fn a_recovered_session_has_no_target_and_says_so() {
             && draft_arm[..draft_arm_end].contains("reason=recovered-session-has-no-target"),
         "暂停必须进模块回执（⛔ 不静默）"
     );
+    // T-FIX-2005072（返工 T-FIX-2005336）：文案前缀收敛成常量 `AUTOSAVE_PAUSED_STATUS_PREFIX`
+    // （落点确立时按前缀清掉），因此这里断言的是常量而不是散落的字面量。
     assert!(
-        draft_arm[..draft_arm_end].contains("自动保存已暂停"),
-        "必须把原因写到用户看得见的状态行"
+        draft_arm[..draft_arm_end].contains("AUTOSAVE_PAUSED_STATUS_PREFIX"),
+        "必须把原因写到用户看得见的状态行（且与清除用同一前缀）"
     );
     // 非草稿来源 ⇒ 登记落点 + 重扫恢复候选。
     assert!(

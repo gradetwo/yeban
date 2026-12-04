@@ -110,17 +110,28 @@ fn pending_recovery_candidate_is_not_overwritten_by_the_draft_timer() {
             && AUTOSAVE.contains(".any(|candidate| candidate == draft_path)"),
         "纯逻辑层必须提供「恢复候选未决 ⇒ 整跳让路」的唯一判据"
     );
+    // T-FIX-2005072（返工 T-FIX-2005336）：一跳实现被抽成 `autosave_draft_tick`
+    // （定时器闭包每跳调它一次）。「每跳带恢复清单快照、走让路门」的断言因此落在
+    // tick 函数体上，同时钉住定时器闭包确实调它 —— 门仍在每跳路径上，不是装配期摆设。
+    let tick = HOST
+        .split("pub fn autosave_draft_tick(")
+        .nth(1)
+        .expect("一跳实现缺失");
+    assert!(
+        tick.contains("let pending_recovery = recovery_paths_snapshot();")
+            && tick.contains("crate::autosave::save_draft_unless_recovery_pending("),
+        "定时器每一跳必须带恢复清单快照，不能绕过门直接写"
+    );
     let wiring = HOST
         .split("pub fn wire_autosave_and_recovery(")
         .nth(1)
         .expect("宿主接线函数缺失");
     assert!(
-        wiring.contains("let pending_recovery = recovery_paths_snapshot();")
-            && wiring.contains("crate::autosave::save_draft_unless_recovery_pending("),
-        "定时器每一跳必须带恢复清单快照，不能绕过门直接写"
+        wiring.contains("autosave_draft_tick(&ui, &port, &last_written, &last_generation)"),
+        "定时器闭包必须每跳调唯一的一跳实现（让路门才在每跳路径上）"
     );
     assert!(
-        wiring.contains("autosave::DraftSaveOutcome::Deferred")
+        tick.contains("autosave::DraftSaveOutcome::Deferred")
             && HOST.contains("reason=recovery-pending"),
         "让路必须有响亮回执（⛔ 不静默跳过，也不静默覆盖）"
     );
