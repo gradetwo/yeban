@@ -124,6 +124,12 @@ fn open_port(project: &YebanProjectV1, tag: &str) -> Rc<UndoPort> {
     ))
 }
 
+/// 当前界面片段泳道里的片段身份数量（`clip-ulids`，由 `apply_view` 一次写入）。
+fn clip_count(window: &yeban_app::ui::MainWindow) -> usize {
+    use slint::Model as _;
+    window.get_clip_ulids().row_count()
+}
+
 /// 当前界面轨道列表里的轨名（按 `tracks` 模型顺序）。
 fn track_names(window: &yeban_app::ui::MainWindow) -> Vec<String> {
     use slint::Model as _;
@@ -152,6 +158,7 @@ fn midi_import_shows_the_new_track_in_the_track_list_immediately() {
         !names_before.iter().any(|name| name == NEW_TRACK_NAME),
         "导入前列表里不该有新轨: {names_before:?}"
     );
+    let clips_before = clip_count(window);
 
     window.invoke_import_midi();
 
@@ -178,5 +185,14 @@ fn midi_import_shows_the_new_track_in_the_track_list_immediately() {
     assert!(
         names_after.iter().any(|name| name == NEW_TRACK_NAME),
         "导入后轨道列表必须当即出现新轨 {NEW_TRACK_NAME}，实测: {names_after:?}"
+    );
+
+    // ④ 片段泳道也当即刷新（本单补的 D-185-02：只刷轨道列表、不刷 `clip-ulids`
+    //    时，用户仍要保存重开才看得见导入的片段）。`apply_view` 是唯一写者，
+    //    `on_import_midi` 成功后必须经 `refresh_undo_window` 走到它。
+    let clips_after = clip_count(window);
+    assert!(
+        clips_after > clips_before,
+        "导入后片段泳道必须当即多出片段: before={clips_before}, after={clips_after}"
     );
 }

@@ -17467,6 +17467,10 @@ impl PortOpenProject {
         // ⭐ T-FIX-349：工程边界清 ARA 会话（与 MCP `reset_history` 同义）。
         // 打开 / 新建 / 模板副本都走本函数 ⇒ 只有这一处清会话，⛔ 不另起生命周期。
         reset_plugin_panel_for_project_switch(ui);
+        // ⭐ T-FIX-2005566：工程边界同时清**会话态**（循环区间 / 选中片段 / 检查器
+        // 区域卡）。它们不随工程保存，跨工程残留会让 B 画出 A 的循环带、显示 A 的
+        // 片段标题。必须在这里、`apply_view` 之前清零：投影随后只会填新工程的事实。
+        reset_session_view_state_for_project_switch(ui);
         // ③b ⭐ T-FIX-193：换工程必须**重置卷帘取景键**。键里只有 `track:{id}` /
         //     `clip:{id}`（见 `roll_scope_key_and_range`），而 demo 与仓库夹具共用同一批
         //     `01J8ZQ…` 身份序（《雨声太吵》贝斯轨 = `filled_project` 首轨）⇒ 不重置就会
@@ -41606,6 +41610,28 @@ fn fill_region_card_multi(ui: &MainWindow, count: usize) {
 ///
 /// 与 [`fill_region_card`] 成对：**显示时如实说有，失效时如实说没有**，
 /// ⛔ 不留上一段的陈旧名字（那会让人以为还选着东西）。
+/// **换工程时的会话态清零**（不随工程保存的视图状态，跨工程一律不继承）。
+///
+/// T-FIX-2005566：循环区间、主选中片段与右侧检查器卡片都是**会话态**：
+/// 工程里没有它们的存储，换工程时若不清，就会出现「A 设的循环带跟着 B 画」与
+/// 「B 的检查器仍显示 A 的片段标题」。所有打开/新建/模板副本都走
+/// [`PortOpenProject::open_archive_runtime`]，因此清零只放在那里一处。
+fn reset_session_view_state_for_project_switch(ui: &MainWindow) {
+    // 循环区间回到 `app.slint` 的出厂态：关、0..0、“—”；引擎的 loop plan
+    // 由换会话后的 `EngineHost::reload` 按新快照重建，不在这里直接碰引擎。
+    ui.set_cycle_enabled(false);
+    ui.set_cycle_start_ticks(0);
+    ui.set_cycle_end_ticks(0);
+    ui.set_cycle_range_readout("—".into());
+    // 选中片段 / 音符：新工程的身份空间与旧工程无关，旧身份必须消失。
+    ui.set_selected_clip_ulid("".into());
+    ui.set_selected_clip_ulids(ModelRc::new(VecModel::from(Vec::<SharedString>::new())));
+    ui.set_selected_note_count(0);
+    // 检查器区域卡：清成“未选中片段”的诚实空态（`fill_region_card` 在
+    // 找不到身份时也走这里，两者同一份空态）。
+    clear_region_card(ui);
+}
+
 fn clear_region_card(ui: &MainWindow) {
     ui.set_has_region(false);
     ui.set_region_title("".into());
