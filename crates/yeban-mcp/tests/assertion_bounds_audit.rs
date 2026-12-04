@@ -120,6 +120,10 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("op_reachability.rs"),
     ),
     (
+        "tests/preset_library_missing.rs",
+        include_str!("preset_library_missing.rs"),
+    ),
+    (
         "tests/probe_authenticity.rs",
         include_str!("probe_authenticity.rs"),
     ),
@@ -155,6 +159,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("tests/sfz_stream.rs", include_str!("sfz_stream.rs")),
     ("tests/sfz_tools.rs", include_str!("sfz_tools.rs")),
     ("tests/stdio_e2e.rs", include_str!("stdio_e2e.rs")),
+    ("tests/t2003840_probe.rs", include_str!("t2003840_probe.rs")),
     ("tests/tools_e2e.rs", include_str!("tools_e2e.rs")),
     ("tests/trap_177.rs", include_str!("trap_177.rs")),
     ("src/domain/mod.rs", include_str!("../src/domain/mod.rs")),
@@ -164,7 +169,7 @@ const SOURCES: &[(&str, &str)] = &[
 ///
 /// 主判据是"无界站点数 == 基线"；整组删掉一个被扫文件**不会**让无界站点数增加 ⇒
 /// 本判据仍绿，而 R115 的覆盖面已静默缩水。只有精确长度能拦住这种**单向**偷工。
-const MIN_SOURCES: usize = 41;
+const MIN_SOURCES: usize = 43;
 
 /// 注册基线：允许存在的"无界断言站点"数。⭐ **棘轮** —— 只能减，不能增。
 const UNBOUNDED_BASELINE: usize = 0;
@@ -272,6 +277,26 @@ const ALLOWLIST: &[(&str, &str, &str)] = &[
          故 `tracks` 至少含 lead 这一条，`.all` 恒迭代 ≥1 个条目。泄漏失败模式仍被抓住：\
          任一轨夹带 name 即为假 ⇒ 判据红。\
          （ISS-MX1BTBMZ-9CE492：登记 trap_177.rs 进 SOURCES 后暴露的站点，逐条评审。）",
+    ),
+    (
+        "tests/t2003840_probe.rs",
+        ".all(|warning| warning[\"sampleBlocking\"] != true),",
+        "登记本文件进 SOURCES 后暴露的站点（ISS-MX7SQOSC-BFC885，逐条评审）：**否定制**断言——\
+         断言的是“绿阶段渲染不得携带 sampleBlocking 的缺样本警告”，空 `warnings` 时该性质仍然成立\
+         （没有警告即没有阻塞警告，正是绿阶段的目标）；⛔ 不能钉非空：装好样本包后渲染可能一条警告都不产生，\
+         而空警告恰恰是本测试要证的成功态（同族先例：tests/tools_e2e.rs 的 unrecognisedInstrumentParam 条目）。\
+         泄漏失败模式仍被抓住：只要出现任一条 sampleBlocking=true 的警告，`.all` 即为假 ⇒ 判据红；\
+         且同一测试的**红阶段**（未装包）已证明缺样本确实会产生阻塞警告 ⇒ 警告管线静默坏掉会在红阶段先失败。",
+    ),
+    (
+        "src/domain/mod.rs",
+        "rows.iter().all(|row| row[\"kind\"] == kind),",
+        "`list_proposals_kind_plugin_still_accepts_the_kind_after_vst3_disable` 步骤③b（ISS-MX7SQOSC-BFC885，\
+         逐条评审）：**否定制**断言——断言的是“按某一 kind 过滤后不得混入其它 kind 的行”，空集合时该性质仍然成立；\
+         ⛔ 不能钉非空：VST3 工具被硬禁用后本测试**一条提案都不创建**（步骤①的 `yeban_load_plugin` 已返回错误信封），\
+         夹具工程本身也不含任何提案，故各 kind 的过滤结果合法为空；钉非空会把合法空表判红。\
+         泄漏失败模式仍被抓住：任一其它 kind 的行混入即为假 ⇒ 判据红；同函数步骤④还用未知 kind \
+         证明“不认识的类别必须响亮拒绝”，不会靠空结果静默通过。",
     ),
 ];
 
