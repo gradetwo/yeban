@@ -33,6 +33,9 @@ export component UnifiedLowerDock inherits Rectangle {
     in-out property <color> selected-track-color: Theme.track-synth;
     in-out property <string> focus-track-name: "01. Lead Neuro Bass";
     in-out property <[TrackData]> tracks;
+    // T-FIX-2005439：声像数值与量程（-100..100）同单位，供 accessible-value 直接读。
+    in property <[float]> track-pan-values: [];
+    in property <float> master-pan-value: 0.0;
     // ⭐ 真实电平（引擎电平 SPSC）：与轨道头 / 编曲画布消费的是**同一份**数据。
     // 通道条电平柱按下标取；master 两柱取主总线读数（控制面已按 60Hz 镜像到
     // `master-meter-l/r`）。缺数据时取 0（= 下限），不画假值。
@@ -2111,7 +2114,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         vertical-stretch: 1;
                         // T-FIX-1115：实时混音台的通道条此前只有 `PAN` 子控件的语义，没有
                         // 通道条自身的语义；注册表里的 `track-N-channel-strip` 在活树上查不到。
-                        // 这里补 groupbox 身份，让父包围盒可被控件树读回，声相控件也能证明
+                        // 这里补 groupbox 身份，让父包围盒可被控件树读回，声像控件也能证明
                         // 自己落在可见通道条内（不是注册表里另一份同名死代码）。
                         accessible-role: groupbox;
                         accessible-id: "track-" + (trk.id - 1) + "-channel-strip";
@@ -2233,7 +2236,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     alignment: space-between;
 
                                     Text {
-                                        text: "IN: 0.0dB";
+                                        text: "IN: 0.0 dB";
                                         font-family: Tokens.font-mono;
                                         font-size: 8px;
                                         color: Tokens.skin-text-body;
@@ -2554,17 +2557,17 @@ export component UnifiedLowerDock inherits Rectangle {
                                     drop-shadow-offset-x: Tokens.shadow-ctl-offset-x;
                                     drop-shadow-offset-y: Tokens.shadow-ctl-offset-y;
                                     drop-shadow-blur: Tokens.shadow-ctl-blur;
-                                    // T-FIX-1115：只写 "C"/"L50" 会被读成 M/S 旁的第三个状态灯，而不是声相。
+                                    // T-FIX-1115：只写 "C"/"L50" 会被读成 M/S 旁的第三个状态灯，而不是声像。
                                     // 通道条宽度只够 36px，故保留同尺寸的凹槽按钮，但把 **PAN** 二字放进
                                     // 可见读数；拖拽/双击语义仍在下面的 `mix_pan_touch`。
                                     accessible-role: slider;
                                     accessible-id: "track-" + (trk.id - 1) + "-pan";
-                                    accessible-label: @tr("轨道 {} 声相 PAN {}", trk.name, trk.pan);
+                                    accessible-label: @tr("轨道 {} 声像 PAN {}", trk.name, trk.pan);
                                     accessible-orientation: horizontal;
                                     accessible-value-minimum: -100;
                                     accessible-value-maximum: 100;
                                     accessible-value-step: 1;
-                                    accessible-value: "PAN " + trk.pan;
+                                    accessible-value: root.track-pan-values.length > tidx ? root.track-pan-values[tidx] * 100 : 0;
                                     accessible-action-set-value(v) => {
                                         if v.is-float() {
                                             root.mixer-pan-a11y-set-value(trk.id - 1, v.to-float());
@@ -2770,7 +2773,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             root.mixer-fader-reset(trk.id - 1);
                                         }
                                     }
-                                    TooltipBubble { text: @tr("推子： {} dB (上下拖拽/双击归 0dB)", root.track-volumes.length > tidx ? root.track-volumes[tidx] : ("" + Math.round(trk.volume_db * 10.0) / 10.0)); is-visible: trk_fader_touch.has-hover; tip-offset-x: -20px; tip-offset-y: -22px; }
+                                    TooltipBubble { text: @tr("推子： {} dB (上下拖拽/双击归 0 dB)", root.track-volumes.length > tidx ? root.track-volumes[tidx] : ("" + Math.round(trk.volume_db * 10.0) / 10.0)); is-visible: trk_fader_touch.has-hover; tip-offset-x: -20px; tip-offset-y: -22px; }
                                 }
 
                                 // Level Meter Bar
@@ -2910,7 +2913,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     padding-right: 4px;
                                     alignment: center;
                                     Text {
-                                        text: "TRIM: 0.0dB";
+                                        text: "TRIM: 0.0 dB";
                                         font-family: Tokens.font-mono;
                                         font-size: 8px;
                                         color: Tokens.skin-text-body;
@@ -3127,7 +3130,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     bus_fader_touch := TouchArea {
                                         mouse-cursor: MouseCursor.ns-resize;
                                         // T-FIX-567：与主控通道条同一增益手势链（同投影 / 同 Op 提交），
-                                        // 双击归 0dB 走 `mixer-master-fader-reset`，⛔ 不再只改本地数字。
+                                        // 双击归 0 dB 走 `mixer-master-fader-reset`，⛔ 不再只改本地数字。
                                         pointer-event(event) => {
                                             if (event.kind == PointerEventKind.down) {
                                                 root.mixer-master-fader-grab(self.mouse-y);
@@ -3141,7 +3144,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             root.mixer-master-fader-reset();
                                         }
                                     }
-                                    TooltipBubble { text: @tr("总线推子： {} dB (上下拖拽/双击归 0dB)", root.master-volume-display != "" ? root.master-volume-display : ("" + root.master-volume-db)); is-visible: bus_fader_touch.has-hover; tip-offset-x: -20px; tip-offset-y: -22px; }
+                                    TooltipBubble { text: @tr("主控推子： {} dB (上下拖拽/双击归 0 dB)", root.master-volume-display != "" ? root.master-volume-display : ("" + root.master-volume-db)); is-visible: bus_fader_touch.has-hover; tip-offset-x: -20px; tip-offset-y: -22px; }
                                 }
 
                                 Rectangle {
@@ -3559,7 +3562,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             root.mixer-master-fader-reset();
                                         }
                                     }
-                                    TooltipBubble { text: @tr("总推子： {} dB (上下拖拽/双击归 0dB)", root.master-volume-display != "" ? root.master-volume-display : ("" + root.master-volume-db)); is-visible: master_fader_touch.has-hover; tip-offset-x: -24px; tip-offset-y: -22px; }
+                                    TooltipBubble { text: @tr("主控推子： {} dB (上下拖拽/双击归 0 dB)", root.master-volume-display != "" ? root.master-volume-display : ("" + root.master-volume-db)); is-visible: master_fader_touch.has-hover; tip-offset-x: -24px; tip-offset-y: -22px; }
                                 }
 
                                 // Stereo Master Meter Bar

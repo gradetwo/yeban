@@ -28,7 +28,7 @@ export component MacroPanel inherits Rectangle {
     in property <[float]> macro-values: [];
     /// 位置的显示文本（`"0%".."100%"`，逐字来自投影）。
     in property <[string]> macro-value-labels: [];
-    /// **级联去向**的一行摘要（`"音量 +6 · 声相 -0.5"`；没有映射 ⇒ 空串）。
+    /// **级联去向**的一行摘要（`"音量 +6 · 声像 -0.5"`；没有映射 ⇒ 空串）。
     ///
     /// ⚠ 只读：`MacroMapping` 的写路径 `Op::SetMacroMappings` 已存在（T-FIX-96），
     /// 但面板编辑入口未接线（`bridge::MACRO_MAPPING_PANEL_NOT_WIRED`）

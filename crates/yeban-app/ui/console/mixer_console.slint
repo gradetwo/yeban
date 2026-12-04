@@ -7,7 +7,7 @@
 //     (注册表里 `track-{i}-meter` / `mixer-master-meter` 的 `dynamic_region = true`)
 //   - [ARCH-UI-002]: **"UI 线程绝不直接读取音频实时上下文。实时线程以 60Hz 速度向无锁
 //     Meter SPSC 压入真峰值与 RMS 电平，UI 线程定时器批量出队更新 Slint Properties。"**
-//   - [MODEL-AST-002]: 通道条的轨道名 / 音量 / 声相 / 静音 / 独奏 / 色标来自
+//   - [MODEL-AST-002]: 通道条的轨道名 / 音量 / 声像 / 静音 / 独奏 / 色标来自
 //     `YebanProjectV1` 的投影（`src/bridge.rs`），**不是** .slint 里的字面量
 //
 // ## 这一版改了什么（本工作线的核心）
@@ -29,7 +29,7 @@
 //      `value`（= `accessible-value` 原文）与 `checked`，dBFS 也能经 `ui/property` 读。
 //      本段是《这一版改了什么》的历史记录，按原样保留，只在末尾加这条注。
 //
-// 数据流方向: 只读。界面只做"取数组下标 + 画像素"，dBFS 换算 / 声相文本 / 推子归一化
+// 数据流方向: 只读。界面只做"取数组下标 + 画像素"，dBFS 换算 / 声像文本 / 推子归一化
 // 全在投影层与 `src/meters.rs`（零 Slint 依赖，本机可 `rustc --test` 真跑）。
 
 import { Tokens, UiText, UiMonoText, UiMediumText, ImeAwareTextInput } from "../tokens.slint";
@@ -44,6 +44,7 @@ export component MixerConsole inherits Rectangle {
     in property <[string]> track-volumes: [];
     in property <[float]> track-volume-fractions: [];
     in property <[string]> track-pans: [];
+    in property <[float]> track-pan-values: [];
     // ⭐ T-FIX-2005111：通道条自动化角标文本（`"READ"` / `"AUTO"` / `""`，由投影给出）。
     // 界面只画这一格文本，⛔ 不判断"读开/读关"—— 那是投影的事（`bridge::TrackView`）。
     in property <[string]> track-automation-badges: [];
@@ -96,7 +97,7 @@ export component MixerConsole inherits Rectangle {
     callback mixer-pan-drag(int, length);
     callback mixer-pan-release(int);
     // ⭐ **双击复位**（DAW 的通行手势）：双击推子面 ⇒ 这一轨回 `0 dB`（unity）；
-    // 双击声相面 ⇒ 回 `0.0`（中央）。主控通道条那两面同款两条。
+    // 双击声像面 ⇒ 回 `0.0`（中央）。主控通道条那两面同款两条。
     //
     // 补的是哪一格：拖动之后用户**只能再拖回去**——推子帽的行程是 `88px / 66 dB`
     // （`host::dragged_fader_db`），手拖回 `0.0` 既不准（`f32` 落点）也没有触觉提示。
@@ -125,8 +126,8 @@ export component MixerConsole inherits Rectangle {
     callback mixer-fader-a11y-step(int, int);
     callback mixer-fader-a11y-set-value(int, float);
     callback mixer-pan-reset(int);
-    // UIA SetValue：声相读回已存在（`accessible-value`，百分比量程 -100..100），
-    // 这一格补上写入口。数值换算 / 工程提交全在宿主，⛔ 不新开第二条声相路径。
+    // UIA SetValue：声像读回已存在（`accessible-value`，百分比量程 -100..100），
+    // 这一格补上写入口。数值换算 / 工程提交全在宿主，⛔ 不新开第二条声像路径。
     callback mixer-pan-a11y-set-value(int, float);
     callback mixer-mute-toggle(int);
     callback mixer-solo-toggle(int);
@@ -259,7 +260,7 @@ export component MixerConsole inherits Rectangle {
     callback mixer-master-pan-grab(length);
     callback mixer-master-pan-drag(length);
     callback mixer-master-pan-release();
-    // UIA SetValue：主控声相同款（`accessible-value` 读回已存在，补写入口）。
+    // UIA SetValue：主控声像同款（`accessible-value` 读回已存在，补写入口）。
     callback mixer-master-pan-a11y-set-value(float);
 
     // ---- 由 src/host.rs 注入的**电平**数据 (60Hz 抽帧的结果) ----
@@ -278,6 +279,7 @@ export component MixerConsole inherits Rectangle {
     in property <string> master-volume-display: "";
     in property <float> master-volume-fraction: 0.0;
     in property <string> master-pan: "C";
+    in property <float> master-pan-value: 0.0;
     in property <bool> master-mute: false;
     in property <bool> master-solo: false;
     in property <color> master-color: Tokens.bg-raised;
@@ -651,8 +653,8 @@ export component MixerConsole inherits Rectangle {
                 overflow: elide;
             }
 
-            // 声相读出 —— **始终可见**的数值（`PAN C` / `PAN L50`，由投影的 `pan_display` 给出，
-            // 界面不做任何算术）。本轮起它同时是**声相拖动面**的语义落点：
+            // 声像读出 —— **始终可见**的数值（`PAN C` / `PAN L50`，由投影的 `pan_display` 给出，
+            // 界面不做任何算术）。本轮起它同时是**声像拖动面**的语义落点：
             // `accessible-value` 让 `pan` 第一次能从控件树读回来（在此之前它只活在标签文本里）。
             UiMonoText {
                 x: Tokens.space-3;
@@ -665,12 +667,12 @@ export component MixerConsole inherits Rectangle {
                 overflow: elide;
                 accessible-role: slider;
                 accessible-id: "track-" + track_index + "-pan";
-                accessible-label: @tr("轨道 {} 声相", track_name);
+                accessible-label: @tr("轨道 {} 声像", track_name);
                 accessible-orientation: horizontal;
                 accessible-value-minimum: -100;
                 accessible-value-maximum: 100;
                 accessible-value-step: 1;
-                accessible-value: root.track-pans[track_index];
+                accessible-value: root.track-pan-values[track_index] * 100;
                 accessible-action-set-value(v) => {
                     if v.is-float() {
                         root.mixer-pan-a11y-set-value(track_index, v.to-float());
@@ -697,7 +699,7 @@ export component MixerConsole inherits Rectangle {
             // 座位：色标右缘 (44px + 10px) 到通道条右缘之间那一格（`56px..92px`），
             // 与上面的名字行（`y 0..18`）、下面的 M 按钮（`y 38..54`）都不重叠；
             // 文本**只读** `track-automation-badges[track_index]`，界面不做判断。
-            // `"READ"` 表示该轨有读开的自动化泳道且推子/声相已按播放头求值；
+            // `"READ"` 表示该轨有读开的自动化泳道且推子/声像已按播放头求值；
             // `"AUTO"` 表示有泳道但读关（推子仍显示静态值）；空串表示没有泳道。
             UiMonoText {
                 x: 56px;
@@ -1069,15 +1071,15 @@ export component MixerConsole inherits Rectangle {
 
             // ---------------------------------------------------------------- 输入面
             //
-            // 两个 `TouchArea` 的位置都**不随数值动**（推子帽的 `y`、声相文本都会动）：
+            // 两个 `TouchArea` 的位置都**不随数值动**（推子帽的 `y`、声像文本都会动）：
             // 手势读的是 `self.mouse-y` / `self.mouse-x`，若控件自己也动，坐标就自己喂自己。
             // 因此它们是**静态矩形**，只做命中与坐标上报，**不画任何像素**（默认外观不变）。
             //
             // 声明顺序 = 命中顺序（Slint 自后往前做命中测试）：两个都排在它们所覆盖的
-            // 视觉元素**之后**，所以按在推子帽 / 声相文本上也能抓到。
+            // 视觉元素**之后**，所以按在推子帽 / 声像文本上也能抓到。
             //
             // 范围：推子面 x 22–70 / y 54–170 盖住导轨（x 38–44）与推子帽（x 30–52，
-            // y ∈ [60, 164]）；声相面 x 4–40 / y 18–36 盖住 `PAN …` 文本（x 4–32）。
+            // y ∈ [60, 164]）；声像面 x 4–40 / y 18–36 盖住 `PAN …` 文本（x 4–32）。
             // 两者都**不**碰静音 / 独奏（y 38–54）、电平表（x 4–16）与别的通道条。
             // 推子手势面 + 导轨 + 推子帽 (一期起收进共享控件 `Fader`):
             // 控件根 = 本手势面的旧几何 (22, 54, 48×116), 内部手势面与旧
@@ -1132,7 +1134,7 @@ export component MixerConsole inherits Rectangle {
                 y: 18px;
                 width: 36px;
                 height: 18px;
-                // 双击 ⇒ 这一轨声相回中央（`0.0`）。
+                // 双击 ⇒ 这一轨声像回中央（`0.0`）。
                 double-clicked => {
                     root.track-select(track_index);
                     root.mixer-pan-reset(track_index);
@@ -1186,17 +1188,17 @@ export component MixerConsole inherits Rectangle {
             color: Tokens.ink-2;
             font-size: Tokens.font-size-xs;
             overflow: elide;
-            // 主控声相**拖动面**的语义落点（与 `track-{i}-pan` 同一个角色）：
-            // `accessible-value` 让主控声相第一次能从控件树读回来（`ui/property` 的
-            // `value`），否则"主控声相拖得动但读不回"只能靠窗口属性证明。
+            // 主控声像**拖动面**的语义落点（与 `track-{i}-pan` 同一个角色）：
+            // `accessible-value` 让主控声像第一次能从控件树读回来（`ui/property` 的
+            // `value`），否则"主控声像拖得动但读不回"只能靠窗口属性证明。
             accessible-role: slider;
             accessible-id: "mixer-master-pan";
-            accessible-label: @tr("主控声相");
+            accessible-label: @tr("主控声像");
             accessible-orientation: horizontal;
             accessible-value-minimum: -100;
             accessible-value-maximum: 100;
             accessible-value-step: 1;
-            accessible-value: root.master-pan;
+            accessible-value: root.master-pan-value * 100;
             accessible-action-set-value(v) => {
                 if v.is-float() {
                     root.mixer-master-pan-a11y-set-value(v.to-float());
@@ -1292,11 +1294,11 @@ export component MixerConsole inherits Rectangle {
         //
         // 与通道条的两个 `TouchArea` **逐条同形**（同样的手法、同样的理由）：
         // 它们是**静态矩形**，只做命中与坐标上报、**不画任何像素**（默认外观因此逐字节
-        // 不变）；声明顺序排在它们覆盖的视觉元素**之后**，所以按在推子帽 / 声相文本上
+        // 不变）；声明顺序排在它们覆盖的视觉元素**之后**，所以按在推子帽 / 声像文本上
         // 也能抓到（Slint 自后往前做命中测试）。
         //
         // 范围：推子面 x 24–72 / y 54–170 盖住导轨（x 40–46）与推子帽（x 32–54，
-        // y ∈ [60, 164]）；声相面 x 4–40 / y 18–36 盖住 `PAN …` 文本（x 4–34）。
+        // y ∈ [60, 164]）；声像面 x 4–40 / y 18–36 盖住 `PAN …` 文本（x 4–34）。
         // 两者都**不**碰静音 / 独奏（y 38–54）、电平表（x 4–18）与色标（x 48–58）。
         // 主控推子手势面 + 导轨 + 推子帽 (一期起收进共享控件 `Fader`;
         // 控件根 = 本手势面的旧几何 (24, 54, 48×116), 与通道条同款无守卫转发)。
@@ -1340,7 +1342,7 @@ export component MixerConsole inherits Rectangle {
             y: 18px;
             width: 36px;
             height: 18px;
-            // 双击 ⇒ 主控声相回中央（`0.0`）。
+            // 双击 ⇒ 主控声像回中央（`0.0`）。
             double-clicked => {
                 root.mixer-master-pan-reset();
             }

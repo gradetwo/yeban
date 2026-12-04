@@ -2490,7 +2490,7 @@ impl ElementRegistry {
                 &format!("track-{track_index}-pan"),
                 ElementKind::Slider,
                 "console/mixer_console.slint",
-                &format!("轨道 {} 声相", track.name),
+                &format!("轨道 {} 声像", track.name),
                 false,
             );
             // 混音台的静音 / 独奏 / 色标用**自己**的语义 ID（`-mixer-` 中缀），
@@ -2624,7 +2624,7 @@ impl ElementRegistry {
             "mixer-master-pan",
             ElementKind::Slider,
             "console/mixer_console.slint",
-            "主控声相",
+            "主控声像",
             false,
         );
         registry.add(

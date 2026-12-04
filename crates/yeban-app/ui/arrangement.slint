@@ -2261,7 +2261,7 @@ export component ArrangementViewport inherits Rectangle {
                                             HorizontalLayout {
                                                 alignment: center;
                                                 Text {
-                                                    text: root.track-volumes.length > idx ? (root.track-volumes[idx] + "dB") : ("" + (Math.round(trk.volume_db * 10.0) / 10.0) + "dB");
+                                                    text: root.track-volumes.length > idx ? (root.track-volumes[idx] + " dB") : ("" + (Math.round(trk.volume_db * 10.0) / 10.0) + " dB");
                                                     font-family: Tokens.font-mono;
                                                     font-size: 9.5px;
                                                     color: Tokens.skin-text-body;
@@ -2288,7 +2288,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                             TooltipBubble {
-                                                text: @tr("推子增益： {} dB (上下拖拽调节，双击归 0dB)", root.track-volumes.length > idx ? root.track-volumes[idx] : ("" + Math.round(trk.volume_db * 10.0) / 10.0));
+                                                text: @tr("推子： {} dB (上下拖拽调节，双击归 0 dB)", root.track-volumes.length > idx ? root.track-volumes[idx] : ("" + Math.round(trk.volume_db * 10.0) / 10.0));
                                                 is-visible: vol-touch.has-hover;
                                                 tip-offset-y: 24px;
                                             }
@@ -2776,7 +2776,7 @@ export component ArrangementViewport inherits Rectangle {
 
                                         // ⭐ 真实波形（ADR-0076 B1）：`blk.waveform-peaks` 非空时按柱画
                                         // （每柱取该段 |sample| 最大值，由 bridge::compute_waveform_peaks 算）；
-                                        // 空 = 尚未分析 ⇒ 只留 0dB 基准线并标「示意」，
+                                        // 空 = 尚未分析 ⇒ 只留 0 dB 基准线并标「示意」，
                                         // ⛔ 绝不画常量折线冒充包络（细节实测 §3.1）。
                                         if blk.is_audio : Rectangle {
                                             height: Math.max(22px, parent.height - 26px);
@@ -2802,7 +2802,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 TouchArea { clicked => { root.clip-fade-step(blk.clip_ulid, "out"); } }
                                             }
 
-                                            // 0dB Centerline（基准线，不是编造的包络；十版：
+                                            // 0 dB Centerline（基准线，不是编造的包络；十版：
                                             // 色由 blk.guide-color 给——与峰值柱同出投影层
                                             // 派生（轨道色同色相浅色版，bridge::clip_marker_color）
                                             Rectangle {
@@ -2845,7 +2845,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 // 有真实峰值时不再显示该标注。
                                                 visible: parent.width >= 88px && blk.waveform-peaks.length == 0;
                                                 accessible-role: text;
-                                                accessible-label: @tr("波形待分析 · 示意（资产不在会话池或解码失败，当前为 0dB 基准线占位）");
+                                                accessible-label: @tr("波形待分析 · 示意（资产不在会话池或解码失败，当前为 0 dB 基准线占位）");
                                                 font-family: Tokens.font-mono;
                                                 font-size: 8.5px;
                                                 color: blk.text-color;
@@ -3649,7 +3649,7 @@ export component ArrangementViewport inherits Rectangle {
                                             HorizontalLayout {
                                                 alignment: center;
                                                 Text {
-                                                    text: root.track-volumes.length > idx ? (root.track-volumes[idx] + "dB") : ("" + (Math.round(trk.volume_db * 10.0) / 10.0) + "dB");
+                                                    text: root.track-volumes.length > idx ? (root.track-volumes[idx] + " dB") : ("" + (Math.round(trk.volume_db * 10.0) / 10.0) + " dB");
                                                     font-family: Tokens.font-mono;
                                                     font-size: 9.5px;
                                                     color: Tokens.skin-text-body;
@@ -3676,7 +3676,7 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                             TooltipBubble {
-                                                text: @tr("推子增益： {} dB (上下拖拽调节，双击归 0dB)", root.track-volumes.length > idx ? root.track-volumes[idx] : ("" + Math.round(trk.volume_db * 10.0) / 10.0));
+                                                text: @tr("推子： {} dB (上下拖拽调节，双击归 0 dB)", root.track-volumes.length > idx ? root.track-volumes[idx] : ("" + Math.round(trk.volume_db * 10.0) / 10.0));
                                                 is-visible: vol-r-touch.has-hover;
                                                 tip-offset-y: 24px;
                                             }

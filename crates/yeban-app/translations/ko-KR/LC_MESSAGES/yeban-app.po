@@ -293,8 +293,8 @@ msgstr "하단 믹서 콘솔 열기 (X)"
 msgid "打开底部 设备机架"
 msgstr "하단 디바이스 랙 열기"
 
-msgid "主控总线推子归 0dB"
-msgstr "마스터 버스 페이더 0dB로 재설정"
+msgid "主控推子归 0 dB"
+msgstr "마스터 버스 페이더 0 dB로 재설정"
 
 msgid "显隐 监听控制室 (Control Room)"
 msgstr "컨트롤 룸 표시 / 숨기기"
@@ -639,14 +639,14 @@ msgstr "녹음 준비 (Arm)"
 msgid "声像： {} (左右拖拽调节，双击归中)"
 msgstr "팬: {} (좌우 드래그로 조절, 더블 클릭 시 중앙으로)"
 
-msgid "推子增益： {} dB (上下拖拽调节，双击归 0dB)"
-msgstr "페이더 게인: {} dB (상하 드래그로 조절, 더블 클릭 시 0dB)"
+msgid "推子： {} dB (上下拖拽调节，双击归 0 dB)"
+msgstr "페이더 게인: {} dB (상하 드래그로 조절, 더블 클릭 시 0 dB)"
 
 msgid "波形待分析 · 示意"
 msgstr "파형 분석 대기 중 · 표시용"
 
-msgid "波形待分析 · 示意（资产不在会话池或解码失败，当前为 0dB 基准线占位）"
-msgstr "파형 분석 대기 중 · 표시용 (에셋이 세션 풀에 없거나 디코딩 실패, 현재 0dB 기준선 표시)"
+msgid "波形待分析 · 示意（资产不在会话池或解码失败，当前为 0 dB 基准线占位）"
+msgstr "파형 분석 대기 중 · 표시용 (에셋이 세션 풀에 없거나 디코딩 실패, 현재 0 dB 기준선 표시)"
 
 msgid "空片段"
 msgstr "빈 클립"
@@ -831,17 +831,14 @@ msgstr "이 트랙 솔로"
 msgid "声像 Pan： {} (左右拖拽/双击归中)"
 msgstr "팬: {} (좌우 드래그 / 더블 클릭 시 중앙으로)"
 
-msgid "推子： {} dB (上下拖拽/双击归 0dB)"
-msgstr "페이더: {} dB (상하 드래그 / 더블 클릭 시 0dB)"
+msgid "推子： {} dB (上下拖拽/双击归 0 dB)"
+msgstr "페이더: {} dB (상하 드래그 / 더블 클릭 시 0 dB)"
 
-msgid "总线推子： {} dB (上下拖拽/双击归 0dB)"
-msgstr "버스 페이더: {} dB (상하 드래그 / 더블 클릭 시 0dB)"
+msgid "主控推子： {} dB (上下拖拽/双击归 0 dB)"
+msgstr "버스 페이더: {} dB (상하 드래그 / 더블 클릭 시 0 dB)"
 
 msgid "总输出单声道监听切换 [MONO]"
 msgstr "마스터 출력 모노 모니터링 전환 [MONO]"
-
-msgid "总推子： {} dB (上下拖拽/双击归 0dB)"
-msgstr "마스터 페이더: {} dB (상하 드래그 / 더블 클릭 시 0dB)"
 
 msgid "添加 MIDI 轨道"
 msgstr "믹스 트랙 추가"
@@ -944,9 +941,6 @@ msgstr "클릭하여 현재 트랙에 파라메트릭 EQ 추가 / 포커스"
 msgid "声像平衡： {} (左右拖拽调节，双击归中)"
 msgstr "팬: {} (좌우 드래그로 조절, 더블 클릭 시 중앙으로)"
 
-msgid "音量推子： {} dB (上下拖拽调节，双击归 0dB)"
-msgstr "볼륨 페이더: {} dB (상하 드래그로 조절, 더블 클릭 시 0dB)"
-
 msgid "总线效果器 (BUS INSERTS)"
 msgstr "버스 이펙트 (BUS INSERTS)"
 
@@ -956,8 +950,8 @@ msgstr "BUS COMP · 표시용"
 msgid "总线声像 (左右拖拽调节，双击归中)"
 msgstr "버스 팬 (좌우 드래그로 조절, 더블 클릭 시 중앙으로)"
 
-msgid "总线推子： {} dB (上下拖拽调节，双击归 0dB)"
-msgstr "버스 페이더: {} dB (상하 드래그로 조절, 더블 클릭 시 0dB)"
+msgid "主控推子： {} dB (上下拖拽调节，双击归 0 dB)"
+msgstr "버스 페이더: {} dB (상하 드래그로 조절, 더블 클릭 시 0 dB)"
 
 msgid "检索"
 msgstr "검색"
@@ -1021,7 +1015,7 @@ msgstr "새 프로젝트"
 msgid "通道条 {}"
 msgstr "채널 스트립 {}"
 
-msgid "轨道 {} 声相"
+msgid "轨道 {} 声像"
 msgstr "트랙 {} 팬"
 
 msgid "轨道色标 {}"
@@ -1054,7 +1048,7 @@ msgstr "트랙 {} SFZ 샘플러 연결 해제"
 msgid "主控通道条"
 msgstr "마스터 채널 스트립"
 
-msgid "主控声相"
+msgid "主控声像"
 msgstr "마스터 팬"
 
 msgid "主控色标 {}"
@@ -2810,7 +2804,7 @@ msgstr "포커스된 트랙에 파라메트릭 EQ 삽입"
 msgid "为当前聚焦轨道插入空间混响 Reverb"
 msgstr "포커스된 트랙에 공간 리버브 삽입"
 
-msgid "轨道 {} 声相 PAN {}"
+msgid "轨道 {} 声像 PAN {}"
 msgstr "트랙 {} 팬 PAN {}"
 
 msgid "示例片段：主唱人声 1"

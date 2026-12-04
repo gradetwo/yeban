@@ -293,7 +293,7 @@ msgstr "Abrir el mezclador inferior (X)"
 msgid "打开底部 设备机架"
 msgstr "Abrir el rack de dispositivos inferior"
 
-msgid "主控总线推子归 0dB"
+msgid "主控推子归 0 dB"
 msgstr "Restablecer el fader maestro a 0 dB"
 
 msgid "显隐 监听控制室 (Control Room)"
@@ -639,13 +639,13 @@ msgstr "Armar para grabar"
 msgid "声像： {} (左右拖拽调节，双击归中)"
 msgstr "Panorama: {} (arrastra a izquierda / derecha, doble clic para centrar)"
 
-msgid "推子增益： {} dB (上下拖拽调节，双击归 0dB)"
+msgid "推子： {} dB (上下拖拽调节，双击归 0 dB)"
 msgstr "Ganancia de fader: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
 
 msgid "波形待分析 · 示意"
 msgstr "Forma de onda pendiente de análisis · marcador"
 
-msgid "波形待分析 · 示意（资产不在会话池或解码失败，当前为 0dB 基准线占位）"
+msgid "波形待分析 · 示意（资产不在会话池或解码失败，当前为 0 dB 基准线占位）"
 msgstr "Forma de onda pendiente de análisis · marcador (el asset no está en el pool de sesión o falló la decodificación; se muestra una línea de referencia de 0 dB)"
 
 msgid "空片段"
@@ -831,17 +831,14 @@ msgstr "Poner esta pista en solo"
 msgid "声像 Pan： {} (左右拖拽/双击归中)"
 msgstr "Panorama: {} (arrastra a izquierda / derecha, doble clic para centrar)"
 
-msgid "推子： {} dB (上下拖拽/双击归 0dB)"
+msgid "推子： {} dB (上下拖拽/双击归 0 dB)"
 msgstr "Fader: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
 
-msgid "总线推子： {} dB (上下拖拽/双击归 0dB)"
+msgid "主控推子： {} dB (上下拖拽/双击归 0 dB)"
 msgstr "Fader de bus: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
 
 msgid "总输出单声道监听切换 [MONO]"
 msgstr "Cambiar la escucha mono de la salida principal [MONO]"
-
-msgid "总推子： {} dB (上下拖拽/双击归 0dB)"
-msgstr "Fader maestro: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
 
 msgid "添加 MIDI 轨道"
 msgstr "Añadir pista de mezcla"
@@ -944,9 +941,6 @@ msgstr "Clic para añadir / enfocar el EQ paramétrico en la pista actual"
 msgid "声像平衡： {} (左右拖拽调节，双击归中)"
 msgstr "Panorama: {} (arrastra a izquierda / derecha, doble clic para centrar)"
 
-msgid "音量推子： {} dB (上下拖拽调节，双击归 0dB)"
-msgstr "Fader de volumen: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
-
 msgid "总线效果器 (BUS INSERTS)"
 msgstr "Efectos de bus (BUS INSERTS)"
 
@@ -956,7 +950,7 @@ msgstr "BUS COMP · Muestra"
 msgid "总线声像 (左右拖拽调节，双击归中)"
 msgstr "Panorama de bus (arrastra a izquierda / derecha, doble clic para centrar)"
 
-msgid "总线推子： {} dB (上下拖拽调节，双击归 0dB)"
+msgid "主控推子： {} dB (上下拖拽调节，双击归 0 dB)"
 msgstr "Fader de bus: {} dB (arrastra arriba / abajo, doble clic para 0 dB)"
 
 msgid "检索"
@@ -1021,7 +1015,7 @@ msgstr "Nuevo proyecto"
 msgid "通道条 {}"
 msgstr "Tira de canal {}"
 
-msgid "轨道 {} 声相"
+msgid "轨道 {} 声像"
 msgstr "Panorama de la pista {}"
 
 msgid "轨道色标 {}"
@@ -1054,7 +1048,7 @@ msgstr "Desvincular sampler SFZ de la pista {}"
 msgid "主控通道条"
 msgstr "Tira de canal maestro"
 
-msgid "主控声相"
+msgid "主控声像"
 msgstr "Panorama maestro"
 
 msgid "主控色标 {}"
@@ -2810,7 +2804,7 @@ msgstr "Insertar un ecualizador paramétrico en la pista enfocada"
 msgid "为当前聚焦轨道插入空间混响 Reverb"
 msgstr "Insertar una reverberación espacial en la pista enfocada"
 
-msgid "轨道 {} 声相 PAN {}"
+msgid "轨道 {} 声像 PAN {}"
 msgstr "Pista {} panorama PAN {}"
 
 msgid "示例片段：主唱人声 1"

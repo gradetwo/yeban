@@ -1257,7 +1257,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 LineTo { x: 0; y: 38; }
                             }
 
-                            // 0dB 基准线（缺省帧唯一可见的绘制，保护 5 张 Linux golden）。
+                            // 0 dB 基准线（缺省帧唯一可见的绘制，保护 5 张 Linux golden）。
                             Rectangle {
                                 x: 5px;
                                 y: 19px;
@@ -1506,7 +1506,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         root.mixer-fader-reset(root.selected-track-id - 1);
                                     }
                                 }
-                                TooltipBubble { text: @tr("音量推子： {} dB (上下拖拽调节，双击归 0dB)", root.selected-track-vol-display != "" ? root.selected-track-vol-display : ("" + Math.round(root.selected-track-vol * 10.0) / 10.0)); is-visible: fader_touch.has-hover; tip-offset-x: -30px; tip-offset-y: 106px; }
+                                TooltipBubble { text: @tr("推子： {} dB (上下拖拽调节，双击归 0 dB)", root.selected-track-vol-display != "" ? root.selected-track-vol-display : ("" + Math.round(root.selected-track-vol * 10.0) / 10.0)); is-visible: fader_touch.has-hover; tip-offset-x: -30px; tip-offset-y: 106px; }
                             }
 
                             // Meter bar
@@ -1725,7 +1725,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 LineTo { x: 0; y: 38; }
                             }
 
-                            // 0dB 基准线（无压缩器时唯一可见的绘制）。
+                            // 0 dB 基准线（无压缩器时唯一可见的绘制）。
                             Rectangle {
                                 x: 5px;
                                 y: 19px;
@@ -1801,7 +1801,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 }
                                 bus_pan_touch := TouchArea {
                                     mouse-cursor: MouseCursor.ew-resize;
-                                    // T-FIX-567：拖动预览 / 松手提交 / 双击归中全走既有主控声相手势链，
+                                    // T-FIX-567：拖动预览 / 松手提交 / 双击归中全走既有主控声像手势链，
                                     // 与主控通道条是同一投影与同一 Op 提交，⛔ 不再只改本地数字。
                                     pointer-event(event) => {
                                         if event.kind == PointerEventKind.down {
@@ -1884,7 +1884,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                 bus_fader_touch := TouchArea {
                                     mouse-cursor: MouseCursor.ns-resize;
                                     // T-FIX-567：与主控通道条同一增益手势链（同投影 / 同 Op 提交）；
-                                    // 双击归 0dB 走 `mixer-master-fader-reset`，⛔ 不再只改本地数字。
+                                    // 双击归 0 dB 走 `mixer-master-fader-reset`，⛔ 不再只改本地数字。
                                     pointer-event(event) => {
                                         if event.kind == PointerEventKind.down {
                                             root.mixer-master-fader-grab(self.mouse-y);
@@ -1898,7 +1898,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                                         root.mixer-master-fader-reset();
                                     }
                                 }
-                                TooltipBubble { text: @tr("总线推子： {} dB (上下拖拽调节，双击归 0dB)", root.bus-volume-display); is-visible: bus_fader_touch.has-hover; tip-offset-x: -30px; tip-offset-y: 106px; }
+                                TooltipBubble { text: @tr("主控推子： {} dB (上下拖拽调节，双击归 0 dB)", root.bus-volume-display); is-visible: bus_fader_touch.has-hover; tip-offset-x: -30px; tip-offset-y: 106px; }
                             }
 
                             Rectangle {

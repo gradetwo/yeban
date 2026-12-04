@@ -79,12 +79,13 @@ export component ConsoleTabs inherits Rectangle {
     in property <[length]> note-ys: [];
     in property <[length]> note-widths: [];
     // 调音台通道条（Tab 2）的**透传**属性 —— 本组件不解释它们：
-    // 投影字段（名字/音量/声相/静音/独奏/色标）与引擎电平（dBFS 文本 + 柱高）
+    // 投影字段（名字/音量/声像/静音/独奏/色标）与引擎电平（dBFS 文本 + 柱高）
     // 都由 `src/host.rs` 单向注入，`MixerConsole` 只按下标取。
     in property <[string]> track-names: [];
     in property <[string]> track-volumes: [];
     in property <[float]> track-volume-fractions: [];
     in property <[string]> track-pans: [];
+    in property <[float]> track-pan-values: [];
     // ⭐ T-FIX-2005111：通道条自动化角标（纯透传，界面不做任何判断）。
     in property <[string]> track-automation-badges: [];
     in property <[bool]> track-mutes: [];
@@ -212,6 +213,7 @@ export component ConsoleTabs inherits Rectangle {
     in property <string> master-volume-display: "";
     in property <float> master-volume-fraction: 0.0;
     in property <string> master-pan: "C";
+    in property <float> master-pan-value: 0.0;
     in property <bool> master-mute: false;
     in property <bool> master-solo: false;
     in property <color> master-color: Tokens.bg-raised;
@@ -236,7 +238,7 @@ export component ConsoleTabs inherits Rectangle {
     callback mixer-pan-drag(int, length);
     callback mixer-pan-release(int);
     callback mixer-pan-a11y-set-value(int, float);
-    // ⭐ **双击复位**（推子 → `0 dB`、声相 → 中央）：与上面六条手势同族、同一条纪律 ——
+    // ⭐ **双击复位**（推子 → `0 dB`、声像 → 中央）：与上面六条手势同族、同一条纪律 ——
     // 本组件只上抛，⛔ 换算、⛔ 提交（落点 `host::wire_mixer_edit` 的 `on_*_reset`）。
     callback mixer-fader-reset(int);
     callback mixer-pan-reset(int);
@@ -350,10 +352,10 @@ export component ConsoleTabs inherits Rectangle {
     callback mixer-master-pan-grab(length);
     callback mixer-master-pan-drag(length);
     callback mixer-master-pan-release();
-    // ⭐ 主控的**双击复位**（推子 → `0 dB`、声相 → 中央）：同样只上抛。
+    // ⭐ 主控的**双击复位**（推子 → `0 dB`、声像 → 中央）：同样只上抛。
     callback mixer-master-fader-reset();
     callback mixer-master-pan-reset();
-    // UIA SetValue：主控声相已可读，这一格补上写入口（百分比 -100..100）。
+    // UIA SetValue：主控声像已可读，这一格补上写入口（百分比 -100..100）。
     callback mixer-master-pan-a11y-set-value(float);
 
     min-height: 32px;
@@ -527,6 +529,7 @@ export component ConsoleTabs inherits Rectangle {
         track-volumes: root.track-volumes;
         track-volume-fractions: root.track-volume-fractions;
         track-pans: root.track-pans;
+        track-pan-values: root.track-pan-values;
         track-automation-badges: root.track-automation-badges;
         track-mutes: root.track-mutes;
         track-solos: root.track-solos;
@@ -558,6 +561,7 @@ export component ConsoleTabs inherits Rectangle {
         master-volume-display: root.master-volume-display;
         master-volume-fraction: root.master-volume-fraction;
         master-pan: root.master-pan;
+        master-pan-value: root.master-pan-value;
         master-mute: root.master-mute;
         master-solo: root.master-solo;
         master-color: root.master-color;

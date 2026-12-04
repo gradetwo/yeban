@@ -293,7 +293,7 @@ msgstr "Open Lower Mixer Console (X)"
 msgid "打开底部 设备机架"
 msgstr "Open Lower Device Rack"
 
-msgid "主控总线推子归 0dB"
+msgid "主控推子归 0 dB"
 msgstr "Reset Master Fader to 0 dB"
 
 msgid "显隐 监听控制室 (Control Room)"
@@ -639,13 +639,13 @@ msgstr "Arm for Recording"
 msgid "声像： {} (左右拖拽调节，双击归中)"
 msgstr "Pan: {} (Drag Left/Right, Double-Click to Center)"
 
-msgid "推子增益： {} dB (上下拖拽调节，双击归 0dB)"
+msgid "推子： {} dB (上下拖拽调节，双击归 0 dB)"
 msgstr "Fader Gain: {} dB (Drag Up/Down, Double-Click for 0 dB)"
 
 msgid "波形待分析 · 示意"
 msgstr "Waveform Pending Analysis · Placeholder"
 
-msgid "波形待分析 · 示意（资产不在会话池或解码失败，当前为 0dB 基准线占位）"
+msgid "波形待分析 · 示意（资产不在会话池或解码失败，当前为 0 dB 基准线占位）"
 msgstr "Waveform Pending Analysis · Placeholder (Asset Not in the Session Pool or Decode Failed; Showing a 0 dB Reference Line)"
 
 msgid "空片段"
@@ -831,17 +831,14 @@ msgstr "Solo This Track"
 msgid "声像 Pan： {} (左右拖拽/双击归中)"
 msgstr "Pan: {} (Drag Left/Right, Double-Click to Center)"
 
-msgid "推子： {} dB (上下拖拽/双击归 0dB)"
+msgid "推子： {} dB (上下拖拽/双击归 0 dB)"
 msgstr "Fader: {} dB (Drag Up/Down, Double-Click for 0 dB)"
 
-msgid "总线推子： {} dB (上下拖拽/双击归 0dB)"
+msgid "主控推子： {} dB (上下拖拽/双击归 0 dB)"
 msgstr "Bus Fader: {} dB (Drag Up/Down, Double-Click for 0 dB)"
 
 msgid "总输出单声道监听切换 [MONO]"
 msgstr "Toggle Mono Monitoring on the Master Output [MONO]"
-
-msgid "总推子： {} dB (上下拖拽/双击归 0dB)"
-msgstr "Master Fader: {} dB (Drag Up/Down, Double-Click for 0 dB)"
 
 msgid "添加 MIDI 轨道"
 msgstr "Add Mixer Track"
@@ -944,9 +941,6 @@ msgstr "Click to Add / Focus Parametric EQ on the Current Track"
 msgid "声像平衡： {} (左右拖拽调节，双击归中)"
 msgstr "Pan: {} (Drag Left/Right, Double-Click to Center)"
 
-msgid "音量推子： {} dB (上下拖拽调节，双击归 0dB)"
-msgstr "Volume Fader: {} dB (Drag Up/Down, Double-Click for 0 dB)"
-
 msgid "总线效果器 (BUS INSERTS)"
 msgstr "Bus Effects (BUS INSERTS)"
 
@@ -956,7 +950,7 @@ msgstr "BUS COMP · Preview"
 msgid "总线声像 (左右拖拽调节，双击归中)"
 msgstr "Bus Pan (Drag Left/Right, Double-Click to Center)"
 
-msgid "总线推子： {} dB (上下拖拽调节，双击归 0dB)"
+msgid "主控推子： {} dB (上下拖拽调节，双击归 0 dB)"
 msgstr "Bus Fader: {} dB (Drag Up/Down, Double-Click for 0 dB)"
 
 msgid "检索"
@@ -1021,7 +1015,7 @@ msgstr "New Project"
 msgid "通道条 {}"
 msgstr "Channel Strip {}"
 
-msgid "轨道 {} 声相"
+msgid "轨道 {} 声像"
 msgstr "Track {} Pan"
 
 msgid "轨道色标 {}"
@@ -1054,7 +1048,7 @@ msgstr "Track {} Unbind SFZ Sampler"
 msgid "主控通道条"
 msgstr "Master Channel Strip"
 
-msgid "主控声相"
+msgid "主控声像"
 msgstr "Master Pan"
 
 msgid "主控色标 {}"
@@ -2816,7 +2810,7 @@ msgstr "Insert a parametric EQ on the focused track"
 msgid "为当前聚焦轨道插入空间混响 Reverb"
 msgstr "Insert a spatial reverb on the focused track"
 
-msgid "轨道 {} 声相 PAN {}"
+msgid "轨道 {} 声像 PAN {}"
 msgstr "Track {} pan PAN {}"
 
 msgid "示例片段：主唱人声 1"

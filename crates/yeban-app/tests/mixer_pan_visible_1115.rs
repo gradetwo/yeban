@@ -64,10 +64,12 @@ fn mixer_pan_is_labelled_visible_inside_the_strip_and_draggable() {
             "声相语义标签必须带 PAN：{}",
             pan.label
         );
+        // T-FIX-2005439：accessible-value 与 -100..100 量程同单位（0 = 居中），
+        // 可见读数仍是 `PAN C`；读写单位不再混用文本与数值。
         assert_eq!(
             pan.value.as_deref(),
-            Some("PAN C"),
-            "默认居中时可见读数必须是 PAN C，而不是孤零零的 C"
+            Some("0"),
+            "居中时 accessible-value 必须是数值百分比 0"
         );
         assert!(bounds.width >= 36, "声相按钮宽度必须保留 36px");
         assert!(bounds.height >= 16, "声相按钮高度必须保留 16px");
@@ -107,8 +109,8 @@ fn mixer_pan_is_labelled_visible_inside_the_strip_and_draggable() {
         .clone();
     assert_eq!(
         after.as_deref(),
-        Some("PAN R100"),
-        "拖满 36px 后必须提交到右声相，并继续显示 PAN 前缀"
+        Some("100"),
+        "拖满 36px 后 accessible-value 必须是数值百分比 100"
     );
 
     // 通道条仍是原来的 82px 可见条，声相按钮没有被布局挤出。
@@ -185,8 +187,9 @@ fn mixer_pan_accepts_an_accessible_set_value_and_commits_once() {
         .expect("写值后声相控件仍在活树")
         .value
         .clone();
-    assert!(
-        after.as_deref().is_some_and(|value| value.contains("R50")),
-        "写值后声相读数必须变成 R50，实得 {after:?}"
+    assert_eq!(
+        after.as_deref(),
+        Some("50"),
+        "写值后 accessible-value 必须是数值百分比 50，实得 {after:?}"
     );
 }
