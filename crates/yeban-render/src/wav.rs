@@ -650,8 +650,19 @@ pub fn read_plain_wav_with_budget(
     path: impl AsRef<Path>,
     budget: &WavReadBudget,
 ) -> Result<(PcmFormat, PcmBuffer), WavError> {
-    let mut reader = WavReader::open(path)?;
-    read_plain_wav_from_reader(&mut reader, budget)
+    let path = path.as_ref();
+    match WavReader::open(path) {
+        Ok(mut reader) => read_plain_wav_from_reader(&mut reader, budget),
+        // `hound` 对格式合法但布局非标准的 RIFF 很严格（奇数 `data` 带填充字节、
+        // 非 16/18/40 的 `fmt `）。这类文件在实机素材里确实存在；只在这条
+        // “hound 拒绝”分支上换本模块的严格 RIFF 兼容解析器，标准文件仍走 hound，
+        // 逐位口径不变。兼容解析器自身仍拒绝截断/坏魔数/不支持位深。
+        Err(hound_error) => read_lenient_wav_path(path, budget).map_err(|fallback_error| {
+            WavError::Hound(format!(
+                "hound: {hound_error}; lenient RIFF: {fallback_error}"
+            ))
+        }),
+    }
 }
 
 /// WAV **文件头**探针：只解析 `fmt ` 与容器字段，不读取任何样本帧。
@@ -680,23 +691,32 @@ pub fn probe_plain_wav_with_budget(
     path: impl AsRef<Path>,
     budget: &WavReadBudget,
 ) -> Result<WavHeaderProbe, WavError> {
-    let reader = WavReader::open(path)?;
-    let spec = reader.spec();
-    let format = PcmFormat {
-        channels: spec.channels,
-        sample_rate: spec.sample_rate,
-        bits_per_sample: spec.bits_per_sample,
-        is_float: spec.sample_format == SampleFormat::Float,
-        channel_mask: None,
-    };
-    check_container_fields(&format)?;
-    check_read_budget(&format, u64::from(reader.duration()), budget)?;
-    match (spec.sample_format, spec.bits_per_sample) {
-        (SampleFormat::Int, 16 | 24) | (SampleFormat::Float, 32) => Ok(WavHeaderProbe {
-            channels: spec.channels,
-            sample_rate: spec.sample_rate,
+    let path = path.as_ref();
+    match WavReader::open(path) {
+        Ok(reader) => {
+            let spec = reader.spec();
+            let format = PcmFormat {
+                channels: spec.channels,
+                sample_rate: spec.sample_rate,
+                bits_per_sample: spec.bits_per_sample,
+                is_float: spec.sample_format == SampleFormat::Float,
+                channel_mask: None,
+            };
+            check_container_fields(&format)?;
+            check_read_budget(&format, u64::from(reader.duration()), budget)?;
+            match (spec.sample_format, spec.bits_per_sample) {
+                (SampleFormat::Int, 16 | 24) | (SampleFormat::Float, 32) => Ok(WavHeaderProbe {
+                    channels: spec.channels,
+                    sample_rate: spec.sample_rate,
+                }),
+                (_, bits) => Err(WavError::UnsupportedDepth(bits)),
+            }
+        }
+        Err(hound_error) => probe_lenient_wav_path(path, budget).map_err(|fallback_error| {
+            WavError::Hound(format!(
+                "hound: {hound_error}; lenient RIFF: {fallback_error}"
+            ))
         }),
-        (_, bits) => Err(WavError::UnsupportedDepth(bits)),
     }
 }
 
@@ -1107,8 +1127,245 @@ pub fn read_plain_wav_bytes_with_budget(
     bytes: &[u8],
     budget: &WavReadBudget,
 ) -> Result<(PcmFormat, PcmBuffer), WavError> {
-    let mut reader = WavReader::new(std::io::Cursor::new(bytes))?;
-    read_plain_wav_from_reader(&mut reader, budget)
+    match WavReader::new(std::io::Cursor::new(bytes)) {
+        Ok(mut reader) => read_plain_wav_from_reader(&mut reader, budget),
+        Err(hound_error) => read_lenient_wav_bytes(bytes, budget).map_err(|fallback_error| {
+            WavError::Hound(format!(
+                "hound: {hound_error}; lenient RIFF: {fallback_error}"
+            ))
+        }),
+    }
+}
+
+/// 兼容 RIFF 的样本格式（只在 hound 拒绝时使用）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LenientKind {
+    Int16,
+    Int24,
+    Float32,
+}
+
+/// 一次 RIFF 扫描后的布局；不解码样本。
+#[derive(Clone, Copy, Debug)]
+struct LenientLayout {
+    format: PcmFormat,
+    kind: LenientKind,
+    data_offset: usize,
+    data_bytes: usize,
+    frame_bytes: usize,
+}
+
+fn lenient_error(detail: impl Into<String>) -> WavError {
+    WavError::Hound(format!("lenient RIFF: {}", detail.into()))
+}
+
+/// 严格扫描 RIFF 头、`fmt ` 与 `data`；只接受本仓支持的 PCM / IEEE float 位深。
+///
+/// 兼容点（都是 hound 会拒、但 RIFF 规范允许或野外常见的布局）：
+/// - `data` 长度按帧对齐后最多余 1 字节：按 RIFF 的偶数字节填充规则丢弃该填充字节；
+/// - `fmt ` 长度不是 16 / 18 / 40：读前 16 字节，忽略扩展尾巴；
+/// - `WAVE_FORMAT_EXTENSIBLE`（`0xFFFE`）：从 SubFormat GUID 取真实格式。
+///
+/// 仍拒绝：坏 `RIFF/WAVE` 魔数、chunk 越界/截断、无 `fmt `/`data`、0 声道/0 采样率、
+/// 不支持的位深、`data` 余数 >1（那是真损坏，不是填充）。
+fn parse_lenient_layout(bytes: &[u8]) -> Result<LenientLayout, WavError> {
+    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return Err(lenient_error("不是 RIFF/WAVE 容器"));
+    }
+    let mut pos = 12_usize;
+    type FmtFields<'a> = (u16, u16, u32, u16, u16, &'a [u8]);
+    let mut fmt: Option<FmtFields<'_>> = None;
+    let mut data: Option<(usize, usize)> = None;
+    while pos + 8 <= bytes.len() {
+        let id = &bytes[pos..pos + 4];
+        let size = u32::from_le_bytes([
+            bytes[pos + 4],
+            bytes[pos + 5],
+            bytes[pos + 6],
+            bytes[pos + 7],
+        ]) as usize;
+        let body = pos + 8;
+        if size > bytes.len().saturating_sub(body) {
+            return Err(lenient_error(format!(
+                "chunk {:?} 声明 {size} 字节，文件只剩 {} 字节",
+                String::from_utf8_lossy(id),
+                bytes.len() - body
+            )));
+        }
+        if id == b"fmt " {
+            if size < 16 {
+                return Err(lenient_error(format!("fmt chunk 只有 {size} 字节")));
+            }
+            let f = &bytes[body..body + size];
+            let audio_format = u16::from_le_bytes([f[0], f[1]]);
+            let channels = u16::from_le_bytes([f[2], f[3]]);
+            let sample_rate = u32::from_le_bytes([f[4], f[5], f[6], f[7]]);
+            let block_align = u16::from_le_bytes([f[12], f[13]]);
+            let container_bits = u16::from_le_bytes([f[14], f[15]]);
+            fmt = Some((
+                audio_format,
+                channels,
+                sample_rate,
+                block_align,
+                container_bits,
+                f,
+            ));
+        } else if id == b"data" && data.is_none() {
+            data = Some((body, size));
+        }
+        // RIFF chunk 本身按偶数字节对齐；size 为奇数时后面有一个填充字节。
+        pos = body + size + (size & 1);
+    }
+    let (audio_format, channels, sample_rate, block_align, container_bits, f) =
+        fmt.ok_or_else(|| lenient_error("缺少 fmt chunk"))?;
+    let (data_offset, data_bytes) = data.ok_or_else(|| lenient_error("缺少 data chunk"))?;
+    if channels == 0 || sample_rate == 0 {
+        return Err(lenient_error("声道数或采样率为 0"));
+    }
+
+    let mut bits = container_bits;
+    let mut format_code = audio_format;
+    if audio_format == 0xFFFE {
+        if f.len() < 40 {
+            return Err(lenient_error(
+                "WAVE_FORMAT_EXTENSIBLE 的 fmt chunk 不足 40 字节",
+            ));
+        }
+        let valid_bits = u16::from_le_bytes([f[18], f[19]]);
+        let subformat = u16::from_le_bytes([f[24], f[25]]);
+        let guid_tail = &f[26..40];
+        const EXPECTED_TAIL: [u8; 14] = [
+            0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71,
+        ];
+        if guid_tail != EXPECTED_TAIL {
+            return Err(lenient_error(
+                "WAVE_FORMAT_EXTENSIBLE 的 SubFormat GUID 非法",
+            ));
+        }
+        format_code = subformat;
+        if (8..=container_bits).contains(&valid_bits) {
+            bits = valid_bits;
+        }
+    }
+
+    let kind = match (format_code, bits) {
+        (1, 16) => LenientKind::Int16,
+        (1, 24) => LenientKind::Int24,
+        (3, 32) => LenientKind::Float32,
+        (_, other_bits) => return Err(WavError::UnsupportedDepth(other_bits)),
+    };
+    let sample_bytes = match kind {
+        LenientKind::Int16 => 2,
+        LenientKind::Int24 => 3,
+        LenientKind::Float32 => 4,
+    };
+    let frame_bytes = usize::from(channels) * sample_bytes;
+    let declared_block_align = usize::from(block_align);
+    // 允许 block_align 省略（0）；非零时必须与真实帧长一致，避免按错误步长
+    // 抽出拼接样本。24-bit 的 24-in-32 布局不在本仓支持范围内，明确拒绝。
+    if declared_block_align != 0 && declared_block_align != frame_bytes {
+        return Err(lenient_error(format!(
+            "block_align={declared_block_align} 与 {channels} 声道 × {sample_bytes} 字节不一致"
+        )));
+    }
+    let remainder = data_bytes % frame_bytes;
+    if remainder > 1 {
+        return Err(lenient_error(format!(
+            "data 长 {data_bytes} 字节，按 {frame_bytes} 字节/帧对齐后余 {remainder}（仅允许 1 字节 RIFF 填充）"
+        )));
+    }
+    Ok(LenientLayout {
+        format: PcmFormat {
+            channels,
+            sample_rate,
+            bits_per_sample: bits,
+            is_float: matches!(kind, LenientKind::Float32),
+            channel_mask: None,
+        },
+        kind,
+        data_offset,
+        data_bytes,
+        frame_bytes,
+    })
+}
+
+fn read_lenient_wav_path(
+    path: &Path,
+    budget: &WavReadBudget,
+) -> Result<(PcmFormat, PcmBuffer), WavError> {
+    let bytes = fs::read(path).map_err(|error| WavError::Io {
+        path: path.to_path_buf(),
+        action: "读取非标准 RIFF WAV",
+        detail: error.to_string(),
+    })?;
+    read_lenient_wav_bytes(&bytes, budget)
+}
+
+fn read_lenient_wav_bytes(
+    bytes: &[u8],
+    budget: &WavReadBudget,
+) -> Result<(PcmFormat, PcmBuffer), WavError> {
+    let layout = parse_lenient_layout(bytes)?;
+    check_container_fields(&layout.format)?;
+    let frames = u64::try_from(layout.data_bytes / layout.frame_bytes).unwrap_or(u64::MAX);
+    check_read_budget(&layout.format, frames, budget)?;
+    let usable = layout.data_bytes - (layout.data_bytes % layout.frame_bytes);
+    if layout.data_bytes > 0 && usable == 0 {
+        return Err(lenient_error(format!(
+            "data 只有 {} 字节，不足一帧（{} 字节/帧），不是可忽略的填充",
+            layout.data_bytes, layout.frame_bytes
+        )));
+    }
+    let data = &bytes[layout.data_offset..layout.data_offset + usable];
+    let buffer = match layout.kind {
+        LenientKind::Int16 => PcmBuffer::Int16(
+            data.as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| i16::from_le_bytes(*c))
+                .collect(),
+        ),
+        LenientKind::Int24 => PcmBuffer::Int24(
+            data.as_chunks::<3>()
+                .0
+                .iter()
+                .map(|c| {
+                    // 24-bit 小端，符号扩展到 i32 的高 8 位。
+                    (i32::from(c[0]) | (i32::from(c[1]) << 8) | (i32::from(c[2]) << 16)) << 8 >> 8
+                })
+                .collect(),
+        ),
+        LenientKind::Float32 => PcmBuffer::Float32(
+            data.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| f32::from_le_bytes(*c))
+                .collect(),
+        ),
+    };
+    if !buffer.is_in_range() {
+        return Err(WavError::RejectedFormat {
+            field: "samples",
+            detail: format!("读到的样本越界: {:?}", buffer.depth()),
+        });
+    }
+    Ok((layout.format, buffer))
+}
+
+fn probe_lenient_wav_path(path: &Path, budget: &WavReadBudget) -> Result<WavHeaderProbe, WavError> {
+    let bytes = fs::read(path).map_err(|error| WavError::Io {
+        path: path.to_path_buf(),
+        action: "探测非标准 RIFF WAV",
+        detail: error.to_string(),
+    })?;
+    let layout = parse_lenient_layout(&bytes)?;
+    check_container_fields(&layout.format)?;
+    let frames = u64::try_from(layout.data_bytes / layout.frame_bytes).unwrap_or(u64::MAX);
+    check_read_budget(&layout.format, frames, budget)?;
+    Ok(WavHeaderProbe {
+        channels: layout.format.channels,
+        sample_rate: layout.format.sample_rate,
+    })
 }
 
 /// ⭐ **换算本体（全仓唯一一份）**：`hound` 读出的缓冲换成**交错** `f32`，
@@ -3438,5 +3695,139 @@ mod tests {
         assert_eq!(format.channels, 64);
         assert_eq!(format.sample_rate, 768_000);
         assert_eq!(buffer.len(), 2 * 64);
+    }
+    fn riff_chunk(id: [u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(8 + body.len() + 1);
+        out.extend_from_slice(&id);
+        out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        out.extend_from_slice(body);
+        if body.len() & 1 == 1 {
+            out.push(0);
+        }
+        out
+    }
+
+    fn riff_file(chunks: &[Vec<u8>]) -> Vec<u8> {
+        let body: Vec<u8> = chunks.iter().flatten().copied().collect();
+        let mut out = Vec::with_capacity(12 + body.len());
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(4 + body.len() as u32).to_le_bytes());
+        out.extend_from_slice(b"WAVE");
+        out.extend_from_slice(&body);
+        out
+    }
+
+    fn fmt_chunk(
+        format: u16,
+        channels: u16,
+        rate: u32,
+        bits: u16,
+        block_align: u16,
+        extra: &[u8],
+    ) -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(&format.to_le_bytes());
+        body.extend_from_slice(&channels.to_le_bytes());
+        body.extend_from_slice(&rate.to_le_bytes());
+        body.extend_from_slice(&(rate * u32::from(block_align)).to_le_bytes());
+        body.extend_from_slice(&block_align.to_le_bytes());
+        body.extend_from_slice(&bits.to_le_bytes());
+        body.extend_from_slice(extra);
+        riff_chunk(*b"fmt ", &body)
+    }
+
+    fn extensible_pcm16_extra() -> Vec<u8> {
+        // cbSize=22, validBits=16, channelMask=0, SubFormat=KSDATAFORMAT_SUBTYPE_PCM。
+        let mut extra = Vec::new();
+        extra.extend_from_slice(&22u16.to_le_bytes());
+        extra.extend_from_slice(&16u16.to_le_bytes());
+        extra.extend_from_slice(&0u32.to_le_bytes());
+        extra.extend_from_slice(&1u16.to_le_bytes());
+        extra.extend_from_slice(&[
+            0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71,
+        ]);
+        extra
+    }
+
+    /// 报错一：24-bit `data` 把末尾 RIFF 填充字节算进 chunk 长度（4 字节），
+    /// hound 因 4 % 3 != 0 拒绝。兼容解析器必须只丢 1 个填充字节，保留真实样本。
+    #[test]
+    fn odd_data_chunk_ignores_one_riff_pad_byte() {
+        let bytes = riff_file(&[
+            fmt_chunk(1, 1, 48_000, 24, 3, &[]),
+            // 0x001234 的 24-bit 小端 + 1 个 RIFF 填充字节（被错误计入 chunk size）。
+            riff_chunk(*b"data", &[0x34, 0x12, 0x00, 0x7f]),
+        ]);
+        let (format, buffer) = read_plain_wav_bytes(&bytes).expect("非标准 data 长度应可装载");
+        assert_eq!(format.bits_per_sample, 24);
+        assert!(!format.is_float);
+        assert_eq!(buffer, PcmBuffer::Int24(vec![0x0012_3400 >> 8]));
+
+        // 路径腿（SFZ 实际走的入口）同一结果：0x1234 / 2^23。
+        let directory = tempfile::tempdir().expect("临时目录");
+        let path = directory.path().join("odd-data.wav");
+        std::fs::write(&path, &bytes).expect("写夹具");
+        let (mono, rate, _) = read_plain_wav_mono_f32(&path).expect("路径腿应装载");
+        assert_eq!(rate, 48_000);
+        assert_eq!(mono, vec![(0x1234_i32 as f32) / 8_388_608.0]);
+    }
+
+    /// 报错二：`fmt ` 长度 22（WAVEFORMATEX + 4 字节非标准尾巴），hound 只收
+    /// 16/18/40 因而拒绝。兼容解析器读前 16 字节并忽略扩展尾巴。
+    #[test]
+    fn fmt_chunk_size_variant_reads_base_fields() {
+        let bytes = riff_file(&[
+            fmt_chunk(1, 1, 44_100, 16, 2, &[0, 0, 0, 0, 0, 0]),
+            riff_chunk(*b"data", &[0xfe, 0xff, 0x03, 0x00]),
+        ]);
+        let (format, buffer) = read_plain_wav_bytes(&bytes).expect("fmt 尺寸变体应可装载");
+        assert_eq!(format.channels, 1);
+        assert_eq!(format.sample_rate, 44_100);
+        assert_eq!(format.bits_per_sample, 16);
+        assert_eq!(buffer, PcmBuffer::Int16(vec![-2, 3]));
+
+        let directory = tempfile::tempdir().expect("临时目录");
+        let path = directory.path().join("fmt-22.wav");
+        std::fs::write(&path, &bytes).expect("写夹具");
+        let probe = probe_plain_wav(&path).expect("探针也必须接受同一布局");
+        assert_eq!(probe.channels, 1);
+        assert_eq!(probe.sample_rate, 44_100);
+    }
+
+    /// WAVE_FORMAT_EXTENSIBLE：fmt 44 字节（40 标准 + 4 尾巴）触发 hound 的
+    /// "unexpected fmt chunk size"；SubFormat GUID 必须被识别为 PCM。
+    #[test]
+    fn wave_format_extensible_resolves_subformat_guid() {
+        let mut extra = extensible_pcm16_extra();
+        extra.extend_from_slice(&[0, 0, 0, 0]);
+        let bytes = riff_file(&[
+            fmt_chunk(0xFFFE, 1, 48_000, 16, 2, &extra),
+            riff_chunk(*b"data", &[0x01, 0x00, 0x02, 0x00]),
+        ]);
+        let (format, buffer) = read_plain_wav_bytes(&bytes).expect("EXTENSIBLE 应可装载");
+        assert_eq!(format.bits_per_sample, 16);
+        assert!(!format.is_float);
+        assert_eq!(buffer, PcmBuffer::Int16(vec![1, 2]));
+    }
+
+    /// 真损坏：data chunk 声明 10 字节但文件只有 4 字节。⛔ 不得当作填充静默截断。
+    #[test]
+    fn truncated_data_chunk_still_fails_loudly() {
+        let mut bytes = riff_file(&[
+            fmt_chunk(1, 1, 48_000, 16, 2, &[]),
+            riff_chunk(*b"data", &[0, 0, 0, 0]),
+        ]);
+        let data_size_at = bytes
+            .windows(4)
+            .position(|window| window == b"data")
+            .expect("夹具含 data")
+            + 4;
+        bytes[data_size_at..data_size_at + 4].copy_from_slice(&10u32.to_le_bytes());
+        let error = read_plain_wav_bytes(&bytes).expect_err("截断必须报错");
+        let text = error.to_string();
+        assert!(
+            text.contains("hound") || text.contains("chunk") || text.contains("截断"),
+            "错误必须响亮，实得: {text}"
+        );
     }
 }
