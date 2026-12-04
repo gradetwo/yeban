@@ -56294,11 +56294,9 @@ fn view_to_timeline_blocks(view: &ViewState) -> Vec<TimelineBlockData> {
                 start_px: clip.x.max(0.0),
                 width_px: clip.width.max(12.0),
                 is_audio,
-                gain_label: if clip.muted {
-                    "Muted".into()
-                } else {
-                    "0dB".into()
-                },
+                // T-FIX-2005573：按片段真实增益渲染（`ClipView.gain_db`
+                // 取自片段池条目 `ClipContent::Audio.gain_db`）；此前写死 "0dB"。
+                gain_label: crate::bridge::clip_gain_label_text(clip.muted, clip.gain_db).into(),
                 color: col,
                 base_color: to_color(base_rgb),
                 text_color: to_color(crate::bridge::clip_text_color(base_rgb)),

@@ -1928,6 +1928,12 @@ pub struct ClipView {
     pub lane: i32,
     /// 是否静音（`ClipPlacement::muted`）。
     pub muted: bool,
+    /// 音频片段的真实增益 (dB)，取自片段池条目 `ClipContent::Audio.gain_db`
+    /// （T-FIX-2005573：此前投影层丢了它，标签只能写死 "0dB"）。
+    ///
+    /// MIDI / 未知内容 ⇒ `None`（没有增益概念）；音频片段 ⇒ `Some(db)`，
+    /// `0.0` 是真实单位增益，不是"未填"。
+    pub gain_db: Option<f32>,
 }
 
 /// 视图里的一个曲式段落（`SectionV3`）。
@@ -9518,10 +9524,13 @@ fn clip_view(
     let clip_name = entry.map_or_else(String::new, |entry| entry.name.clone());
     // ⭐ ADR-0076 B1：音频片段的资产哈希随投影带出去 —— 波形峰值缓存按它查表
     // （[`crate::waveform_cache::peaks`]）。⛔ 投影层自己不解码、不读盘。
-    let (content, asset_hash) = match entry.map(|entry| &entry.content) {
-        Some(ClipContent::Midi { .. }) => ("midi", None),
-        Some(ClipContent::Audio { asset, .. }) => ("audio", Some(asset.to_string())),
-        None => ("unknown", None),
+    // ⭐ T-FIX-2005573：真实增益也随投影带出去 —— 标签此前只能写死 "0dB"。
+    let (content, asset_hash, gain_db) = match entry.map(|entry| &entry.content) {
+        Some(ClipContent::Midi { .. }) => ("midi", None, None),
+        Some(ClipContent::Audio { asset, gain_db, .. }) => {
+            ("audio", Some(asset.to_string()), Some(*gain_db))
+        }
+        None => ("unknown", None, None),
     };
     // ⭐ 片段标签**只放片段名**：轨道名已由左侧轨道头单独显示，
     // 每个片段再拼一次「轨道名 · 片段名」是纯重复（用户 2026-11-16 反馈）。
@@ -9553,7 +9562,28 @@ fn clip_view(
         height,
         lane,
         muted: placement.muted,
+        gain_db,
     })
+}
+
+/// 片段增益标签文本（T-FIX-2005573：此前 `host::view_to_timeline_blocks`
+/// 把非静音片段的标签写死成 "0dB"，-1.5dB 的片段也显示 0dB）。
+///
+/// - 静音 ⇒ "Muted"（与旧行为一致）；
+/// - 音频片段 ⇒ 真实增益，`format!("{db}dB")`：0.0 → "0dB"，
+///   -1.5 → "-1.5dB"；非有限值按播放链同一口径回退 0.0
+///   （`audio_clip.rs` 的 `is_finite … else 0.0`）；-0.0 折叠为 0.0；
+/// - MIDI / 未知内容（`None`）⇒ 空串：没有增益概念，不显示误导的 "0dB"。
+pub fn clip_gain_label_text(muted: bool, gain_db: Option<f32>) -> String {
+    if muted {
+        return "Muted".to_owned();
+    }
+    let Some(db) = gain_db else {
+        return String::new();
+    };
+    let db = if db.is_finite() { db } else { 0.0 };
+    let db = if db == 0.0 { 0.0 } else { db };
+    format!("{db}dB")
 }
 
 /// 投影一个段落。
