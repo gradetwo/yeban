@@ -841,9 +841,12 @@ export component PianoRoll inherits Rectangle {
                 y: parent.height - 1px;
                 width: parent.width;
                 height: 1px;
-                // 八度根音把底边线加重到"小节线"那一档（与编曲区 skin-grid-bar 同强度）；
-                // 其余行只留一条和车道几乎同色的细线，避免 14px 行高里铺出密集横条。
-                background: (root.row-pitch(lane_index).mod(12) == 0) ? Tokens.grid-bar : Tokens.bg-lane2;
+                // 八度根音把底边线加重到"小节线"那一档（grid-bar）；
+                // 其余行走 grid-row 强度层令牌 —— 旧写法 bg-lane2 在 yeban 扁平主题下
+                // (#272c31) 与 roll-lane-black (#272c31) 完全相同、与白车道 (#2d3238)
+                // 几乎相同 ⇒ 横线等于没画。grid-row 由 skin-grid-row 经 grid-strength
+                // 派生，1:1 下可见且随强度档变化；C 行仍用 grid-bar 档。
+                background: (root.row-pitch(lane_index).mod(12) == 0) ? Tokens.grid-bar : Tokens.grid-row;
             }
         }
         // 纵向网格：**小节 / 拍 / 2 的幂细分**三级，全部落在真实 tick 轴上。

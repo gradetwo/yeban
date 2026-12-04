@@ -262,8 +262,8 @@ fn the_phase2_surfaces_bind_texture_tokens_with_flat_fallback() {
             "网格底 (补丁包第四轮改钉: 两支同走 bg-lane 令牌, 质感差在令牌内)",
         ),
         (
-            "background: (root.row-pitch(lane_index).mod(12) == 0) ? Tokens.grid-bar : Tokens.bg-lane2;",
-            "车道三档 (2026-11-18 夜改钉: 根音行底边走 grid-bar 强度层 (基色 skin-grid-bar), 其余行 bg-lane2; 行身走 roll-lane 黑/白)",
+            "background: (root.row-pitch(lane_index).mod(12) == 0) ? Tokens.grid-bar : Tokens.grid-row;",
+            "车道三档 (T-FIX-2005509: 根音行底边 grid-bar, 其余行 grid-row 强度层; 旧 bg-lane2 与车道同色已废)",
         ),
         (
             "background: Tokens.bg-panel;",
