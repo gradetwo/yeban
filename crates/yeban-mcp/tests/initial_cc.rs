@@ -93,7 +93,21 @@ impl Drop for HomeGuard {
 }
 
 fn user_library_dir(home: &Path) -> PathBuf {
-    home.join("Music").join("Audio Music Apps").join("Patches")
+    // ISS-MX7VIGAN-6759A1：判据随平台走，与 yeban_model 的口径同源。
+    #[cfg(target_os = "macos")]
+    return home.join("Music").join("Audio Music Apps").join("Patches");
+    #[cfg(target_os = "windows")]
+    return home
+        .join("AppData")
+        .join("Roaming")
+        .join("yeban")
+        .join("presets");
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    return home
+        .join(".local")
+        .join("share")
+        .join("yeban")
+        .join("presets");
 }
 
 fn dispatcher_bare() -> Dispatcher {
