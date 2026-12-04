@@ -23322,11 +23322,17 @@ pub fn report_rejected(ui: &MainWindow, action: &str) {
 /// （`#160` / `#163` / `#180`）；这类拒绝此前只写 `eprintln!` ⇒ 双击启动的用户
 /// 点了却什么都没发生，也读不到原因。文案仍走 [`report_notice`]（提示条 ＋
 /// 模块回执同写），只是把 `reason` 逐字带上，⛔ 不新造第二套提示。
+///
+/// T-FIX-2005572：拍号非法原因在显示时按当前语言取词
+/// （[`crate::bridge::clip_create_reason_in`]；九语闭集表，`docs/app-i18n-notes.md`
+/// §1.2/§9 口径，不进 `.slint` 的 `@tr` 词表——字面 `@tr` 无法翻译动态 Rust
+/// 字符串）。其余原因仍逐字透传。日志（`eprintln!`）永远记中文原文，⛔ 不翻译。
 pub fn report_rejected_with_reason(ui: &MainWindow, action: &str, reason: &str) {
     eprintln!("[yeban-app] {action} 被拒绝：{reason}");
+    let display_reason = crate::bridge::clip_create_reason_in(reason, current_language());
     report_notice(
         ui,
-        &format!("{action}没有生效：{reason}。工程没有变化，界面已按工程里的实况重画。"),
+        &format!("{action}没有生效：{display_reason}。工程没有变化，界面已按工程里的实况重画。"),
         true,
     );
 }

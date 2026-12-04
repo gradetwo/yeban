@@ -3600,6 +3600,43 @@ pub const CLIP_CREATE_NO_TRACK_REASON: &str = "没有可显示的音轨，无法
 /// "建片段"不可用时的**逐字**原因：拍号分母为 0 / 小节长度溢出（算不出 4 小节）。
 pub const CLIP_CREATE_BAD_TIME_SIGNATURE_REASON: &str = "拍号非法，无法计算片段长度";
 
+/// T-FIX-2005572（审计 010）：拍号非法原因的九语表；下标顺序与
+/// [`crate::cli::Language::ALL`] 一致。
+///
+/// 为什么是 Rust 侧表而不是 Slint `@tr`：这条原因是模型返回的动态字符串，
+/// `@tr` 只收字面量；按 `docs/app-i18n-notes.md` §1.2/§9 的口径，Rust 侧
+/// 动态回执字符串走九语闭集表，不进 `.slint` 的 `@tr` 词表（T-FIX-914 前例
+/// `COMMIT_REJECTION_LABELS`）。中文项必须等于
+/// [`CLIP_CREATE_BAD_TIME_SIGNATURE_REASON`]（⛔ 不手抄第二份中文）。
+/// en / de / es / ja / ru 与各语手册 `ch02-projects.tex` 引用的本地化文本
+/// 逐字一致；fr / pt-BR / ko 的手册引的是英文原文或中英混写，本表按各语
+/// 正写法给出干净翻译（见任务 REPORT.md §4）。
+pub const CLIP_CREATE_BAD_TIME_SIGNATURE_REASON_IN: [&str; 9] = [
+    "拍号非法，无法计算片段长度",
+    "invalid time signature, cannot compute clip length",
+    "Signature temporelle invalide, impossible de calculer la longueur du clip",
+    "indicación de compás no válida, no se puede calcular la longitud del clip",
+    "Fórmula de compasso inválida, não é possível calcular o comprimento do clipe",
+    "拍子が不正で、クリップ長を計算できません",
+    "박자가 잘못되어 클립 길이를 계산할 수 없습니다",
+    "некорректный размер такта, нельзя вычислить длину клипа",
+    "ungültige Taktart, Clip-Länge nicht berechenbar",
+];
+
+/// 把建片段拒绝原因按当前语言取词：只有拍号非法原因有九语表，其余原因
+/// 原样透传（⛔ 不改其它调用方的文案）。
+#[must_use]
+pub fn clip_create_reason_in(reason: &str, lang: crate::cli::Language) -> &str {
+    if reason != CLIP_CREATE_BAD_TIME_SIGNATURE_REASON {
+        return reason;
+    }
+    let index = crate::cli::Language::ALL
+        .iter()
+        .position(|candidate| *candidate == lang)
+        .unwrap_or(0);
+    CLIP_CREATE_BAD_TIME_SIGNATURE_REASON_IN[index]
+}
+
 /// 一键建出的空 MIDI 片段的**小节数**（4 小节；tick 数由工程的拍号算出，⛔ 不手抄）。
 pub const CLIP_CREATE_BARS: u64 = 4;
 
