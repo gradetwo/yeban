@@ -82,9 +82,9 @@ pub use error::ModelError;
 pub use ids::{AssetHash, AssetHasher, ContentHash, EntityId, PPQ, ULID_TEXT_LEN};
 pub use local_config::{
     AudioPortBinding, DEFAULT_SECRET_BACKEND, EditorRole, ExternalEditor, KNOWN_SECRET_BACKENDS,
-    LOCAL_CONFIG_DIR_NAME, LOCAL_CONFIG_FILE_NAME, LOCAL_CONFIG_VERSION, LocalConfigError,
-    LocalMachineConfig, MAX_SECRET_REF_LEN, SecretMaterial, SecretRef, SecretStore,
-    SecretStoreError, UnavailableSecretStore, load_default, secret_store_for,
+    KeyringSecretStore, LOCAL_CONFIG_DIR_NAME, LOCAL_CONFIG_FILE_NAME, LOCAL_CONFIG_VERSION,
+    LocalConfigError, LocalMachineConfig, MAX_SECRET_REF_LEN, SecretMaterial, SecretRef,
+    SecretStore, SecretStoreError, UnavailableSecretStore, load_default, secret_store_for,
 };
 pub use loop_plan::LoopRepeat;
 pub use music::{CurveType, MidiNote, SlideConfig};

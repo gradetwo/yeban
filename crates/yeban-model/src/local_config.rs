@@ -37,11 +37,12 @@
 //! - `Debug` 输出被打码（[`SecretMaterial`] 的 `Debug` 实现只打印长度）；
 //! - `Drop` 时对缓冲区做**best-effort 清零**（安全代码，无 `unsafe`）。
 //!
-//! 真实 OS Keychain 后端需要**新的外部依赖**（`security-framework` / `keyring` /
-//! `windows` 等）⇒ 那要人类 / 集成者裁决，本线**不**引入。因此这里只给
-//! [`SecretStore`] trait + 一个**默认的"不可用"实现** [`UnavailableSecretStore`]：
-//! 它**永远返回明确错误**，绝不静默成功、绝不 panic。
-//! `secret_store_for` 对**未知**后端名返回 [`SecretStoreError::UnknownBackend`]。
+//! 真实 OS Keychain 后端已由 T-FIX-2005300 接入（关闭 notes N1）：
+//! `keyring-core` + 各平台原生 store（macOS Keychain / Windows Credential Manager /
+//! Secret Service），见 [`KeyringSecretStore`]。[`SecretStore`] trait 仍是抽象边界，
+//! [`UnavailableSecretStore`] 仍是**默认的"不可用"实现**：它**永远返回明确错误**，
+//! 绝不静默成功、绝不 panic。`secret_store_for` 对**未知**后端名返回
+//! [`SecretStoreError::UnknownBackend`]。
 //!
 //! ## 确定性
 //!
@@ -51,6 +52,9 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use keyring_core::{Entry as KeyringEntry, Error as KeyringError};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use thiserror::Error;
@@ -89,14 +93,19 @@ pub const fn file_permission_tightening_is_supported() -> bool {
 /// 密钥引用名长度上限（字节）。
 pub const MAX_SECRET_REF_LEN: usize = 128;
 
-/// 默认密钥后端名（= **不可用**：真实集成需要新外部依赖）。
+/// 默认密钥后端名（= **不可用**）。
+///
+/// T-FIX-2005300 的裁决：默认**保持**不可用——调用方必须显式点名 `os-keychain`
+/// 等后端才碰 OS 密钥链；改默认是另一条语义变更，不在本单范围内。
 pub const DEFAULT_SECRET_BACKEND: &str = "unavailable";
 
 /// 已登记（"名字认识"）的密钥后端。
 ///
-/// 认名字不等于**实现**：除 `unavailable` 外，其余后端当前一律返回
-/// [`SecretStoreError::BackendUnavailable`]（明确错误），因为把真实密钥链接进来需要
-/// 新外部依赖 —— 那属于人类 / 集成者裁决。
+/// 认名字不等于**本平台可用**：`os-keychain` 在 macOS / Windows / Linux 上接原生
+/// store；`macos-keychain` 只在 macOS 上、`windows-credential-manager` 只在 Windows 上、
+/// `secret-service` 只在 Linux/Unix 上接原生 store；平台不匹配时返回占位实现，其方法
+/// 返回 [`SecretStoreError::BackendUnavailable`]（明确错误）。平台匹配但 store 初始化
+/// 失败时（如 Linux 上无 D-Bus 会话总线）同样退回占位实现——失败仍是响亮错误。
 pub const KNOWN_SECRET_BACKENDS: [&str; 5] = [
     "unavailable",
     "os-keychain",
@@ -347,7 +356,8 @@ pub enum SecretStoreError {
         /// 已登记的后端名（逗号分隔）。
         known: String,
     },
-    /// 后端**认识但没接进来**（含默认的 `unavailable`）。
+    /// 后端**认识但当前不可用**（未接进来、平台不匹配，或平台服务不可达；
+    /// 含默认的 `unavailable`）。
     #[error("secret backend `{backend}` is unavailable: {detail}")]
     BackendUnavailable {
         /// 后端名。
@@ -363,15 +373,28 @@ pub enum SecretStoreError {
         /// 条目名。
         entry: String,
     },
+    /// 后端已接通，但本次调用失败（带平台返回的真实原因）。
+    ///
+    /// 与 [`SecretStoreError::BackendUnavailable`] 的分工：不可达 / 拒绝访问是
+    /// "后端不可用"；其余调用失败（参数非法、超长、歧义、store 格式问题……）是
+    /// "后端报错"，必须把平台消息原样带给调用方才算响亮。
+    #[error("secret backend `{backend}` call failed: {detail}")]
+    BackendError {
+        /// 后端名。
+        backend: &'static str,
+        /// 平台返回的真实原因。
+        detail: String,
+    },
 }
 
 /// OS 安全密钥链的**抽象边界**（`MODEL-ISO-001` 第 3 层）。
 ///
-/// 真实实现（macOS Keychain / Windows Credential Manager / Secret Service）需要新的
-/// 外部依赖 ⇒ 留给后续线 + 人类裁决。本线只固定**边界**与**默认的不可用实现**。
+/// 真实实现是 [`KeyringSecretStore`]（T-FIX-2005300 接入：macOS Keychain /
+/// Windows Credential Manager / Secret Service）。
 ///
-/// 刻意不加 `Send + Sync` 约束：那会替后续线做一个它可能不想要的裁决
-/// （例如后端句柄是否需要跨线程），登记在 notes 的 needs 里。
+/// 刻意不加 `Send + Sync` 约束：那会替调用方做一个它可能不想要的裁决
+/// （例如后端句柄是否需要跨线程）。实现体本身是 `Send + Sync` 的，但 trait
+/// 不替调用方做这个承诺（原 needs N1 的悬置项，本单定案：约束仍不加）。
 pub trait SecretStore {
     /// 后端名（用于错误信息与审计）。
     fn backend_name(&self) -> &'static str;
@@ -415,20 +438,30 @@ impl Default for UnavailableSecretStore {
     fn default() -> Self {
         Self {
             backend: DEFAULT_SECRET_BACKEND,
-            detail: "real OS keychain integration requires a new external dependency; \
-                     see needs N1 in docs/ledger/model-session-state-notes.md",
+            detail: "explicitly requested `unavailable` backend: no OS keychain is wired for it \
+                     by design (T-FIX-2005300 keeps the default unavailable; name `os-keychain` \
+                     to use the real backend)",
         }
     }
 }
 
 impl UnavailableSecretStore {
-    /// 某个**已登记但未接入**的后端占位实现。
+    /// 某个**已登记但本平台未接入**的后端占位实现（例如 Linux 上的 `macos-keychain`）。
     #[must_use]
     pub fn for_known_backend(backend: &'static str) -> Self {
         Self {
             backend,
-            detail: "backend name is registered but not linked in yet: binding a real keychain \
-                     requires a new external dependency (human decision required)",
+            detail: "backend name is registered but has no native implementation on this platform",
+        }
+    }
+
+    /// 某个**已登记且本平台有原生实现、但初始化失败**的后端占位实现
+    /// （例如 Linux 上无 D-Bus 会话总线，Secret Service store 建不出来）。
+    #[must_use]
+    pub fn for_init_failure(backend: &'static str) -> Self {
+        Self {
+            backend,
+            detail: "the native OS keychain store could not be initialized on this machine",
         }
     }
 
@@ -475,12 +508,136 @@ impl SecretStore for UnavailableSecretStore {
     }
 }
 
+/// keyring 条目的服务名（固定）：macOS Keychain 的 service、Secret Service 的
+/// `service` 属性、Windows Credential Manager 的目标名前缀都用它；条目名
+/// （`SecretRef::entry()`）作 keyring 的 user / account。
+pub const KEYRING_SERVICE: &str = "yeban";
+
+/// **OS 原生密钥链的真实后端**（T-FIX-2005300，关闭 notes N1）。
+///
+/// - macOS → Keychain（`apple-native-keyring-store`）；
+/// - Windows → Credential Manager（`windows-native-keyring-store`）；
+/// - Linux/Unix → Secret Service（`zbus-secret-service-keyring-store`）。
+///
+/// 依赖选择见根 `Cargo.toml`：不用 `keyring` 门面 crate（它用进程全局默认 store，
+/// 测试无法注入 mock），而是直接链接 `keyring-core` + 各平台 store，显式选 store。
+/// 密钥走 `set_secret / get_secret`（字节级），不用 `set_password`（UTF-8 限定）。
+/// 本实现**不**做任何降级：平台服务不可达时返回明确错误，绝不把密钥写进明文文件。
+#[derive(Debug)]
+pub struct KeyringSecretStore {
+    /// 它实现的后端名（`os-keychain` / `macos-keychain` / …），用于错误信息与审计。
+    backend: &'static str,
+    /// 已打开的原生 store（构造时按平台选定；条目按调用逐个 `build`）。
+    store: Arc<keyring_core::CredentialStore>,
+}
+
+impl KeyringSecretStore {
+    /// 用调用方提供的 credential store 构造。
+    ///
+    /// 测试缝：可传入 `keyring_core::mock::Store` 做确定性往返判据（CI 上没有真
+    /// keychain）；生产路径请用 [`secret_store_for`]，它按平台选原生 store。
+    #[must_use]
+    pub fn with_store(backend: &'static str, store: Arc<keyring_core::CredentialStore>) -> Self {
+        Self { backend, store }
+    }
+
+    /// 按当前平台打开原生 store；打不开时返回 `None`
+    /// （例如 Linux 上无 D-Bus 会话总线：`Service::new()` 连不上总线）。
+    /// 调用方此时退回占位实现——方法返回 `BackendUnavailable`，仍是响亮错误。
+    fn platform_store() -> Option<Arc<keyring_core::CredentialStore>> {
+        // 每平台恰好一条 `let store` 生效（其余被 cfg 剪掉）；最后统一 map 成
+        // trait 对象——不用 `return`，免得 clippy::needless_return 在尾分支上红。
+        #[cfg(target_os = "macos")]
+        let store = apple_native_keyring_store::keychain::Store::new().ok();
+        #[cfg(target_os = "windows")]
+        let store = windows_native_keyring_store::Store::new().ok();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let store = zbus_secret_service_keyring_store::Store::new().ok();
+        #[cfg(not(any(target_os = "macos", target_os = "windows", unix)))]
+        let store: Option<Arc<keyring_core::CredentialStore>> = None;
+        store.map(|store| -> Arc<keyring_core::CredentialStore> { store })
+    }
+
+    /// 为一次调用建 keyring 条目（`build` 本身不做 I/O；失败只发生在参数非法时）。
+    fn entry(&self, reference: &SecretRef) -> Result<KeyringEntry, SecretStoreError> {
+        self.store
+            .build(KEYRING_SERVICE, reference.entry(), None)
+            .map_err(|error| map_keyring_error(self.backend, reference, error))
+    }
+}
+
+impl SecretStore for KeyringSecretStore {
+    fn backend_name(&self) -> &'static str {
+        self.backend
+    }
+
+    fn put(
+        &self,
+        reference: &SecretRef,
+        material: &SecretMaterial,
+    ) -> Result<(), SecretStoreError> {
+        let entry = self.entry(reference)?;
+        entry
+            .set_secret(material.expose())
+            .map_err(|error| map_keyring_error(self.backend, reference, error))
+    }
+
+    fn get(&self, reference: &SecretRef) -> Result<SecretMaterial, SecretStoreError> {
+        let entry = self.entry(reference)?;
+        let bytes = entry
+            .get_secret()
+            .map_err(|error| map_keyring_error(self.backend, reference, error))?;
+        Ok(SecretMaterial::from_bytes(bytes))
+    }
+
+    fn delete(&self, reference: &SecretRef) -> Result<(), SecretStoreError> {
+        let entry = self.entry(reference)?;
+        entry
+            .delete_credential()
+            .map_err(|error| map_keyring_error(self.backend, reference, error))
+    }
+}
+
+/// 把 keyring 的错误映到本模块的错误分类。
+///
+/// - `NoEntry` ⇒ [`SecretStoreError::NotFound`]（条目确实不存在，不是"后端坏了"）；
+/// - 平台不可达 / 拒绝访问 ⇒ [`SecretStoreError::BackendUnavailable`]（静态原因，
+///   跨平台确定）；
+/// - 其余调用失败 ⇒ [`SecretStoreError::BackendError`]（带平台返回的真实消息）。
+fn map_keyring_error(
+    backend: &'static str,
+    reference: &SecretRef,
+    error: KeyringError,
+) -> SecretStoreError {
+    match error {
+        KeyringError::NoEntry => SecretStoreError::NotFound {
+            backend,
+            entry: reference.entry().to_owned(),
+        },
+        KeyringError::PlatformFailure(_) => SecretStoreError::BackendUnavailable {
+            backend,
+            detail: "the OS keychain call failed (platform service not reachable)",
+        },
+        KeyringError::NoStorageAccess(_) => SecretStoreError::BackendUnavailable {
+            backend,
+            detail: "the OS keychain denied access (locked or permission denied)",
+        },
+        other => SecretStoreError::BackendError {
+            backend,
+            detail: other.to_string(),
+        },
+    }
+}
+
 /// 按名字取一个密钥链后端。
 ///
 /// # Errors
 ///
 /// 后端名不在 [`KNOWN_SECRET_BACKENDS`] 里 ⇒ [`SecretStoreError::UnknownBackend`]。
 /// **未知后端绝不静默降级**成默认后端：那会让"配置写错了"看起来像"密钥存好了"。
+/// 平台匹配但原生 store 初始化失败时，返回占位实现（方法返回
+/// [`SecretStoreError::BackendUnavailable`]），而不是在这里 `Err`——"名字认识"
+/// 的约定不变，失败仍是响亮错误。
 pub fn secret_store_for(backend: &str) -> Result<Box<dyn SecretStore>, SecretStoreError> {
     if !KNOWN_SECRET_BACKENDS.contains(&backend) {
         return Err(SecretStoreError::UnknownBackend {
@@ -491,15 +648,32 @@ pub fn secret_store_for(backend: &str) -> Result<Box<dyn SecretStore>, SecretSto
     if backend == DEFAULT_SECRET_BACKEND {
         return Ok(Box::new(UnavailableSecretStore::default()));
     }
-    // 已登记但未接入：返回**明确错误**的后端，而不是 panic / 静默成功。
+    // 平台不匹配的后端名：仍返回占位实现（认识但本平台未接），而不是 panic / 静默成功。
+    let platform_matches = match backend {
+        "os-keychain" => true,
+        "macos-keychain" => cfg!(target_os = "macos"),
+        "windows-credential-manager" => cfg!(target_os = "windows"),
+        "secret-service" => cfg!(all(unix, not(target_os = "macos"))),
+        // 已由 KNOWN_SECRET_BACKENDS 检查排除；防御性分支。
+        _ => false,
+    };
     let placeholder: &'static str = KNOWN_SECRET_BACKENDS
         .iter()
         .copied()
         .find(|known| *known == backend)
         .unwrap_or(DEFAULT_SECRET_BACKEND);
-    Ok(Box::new(UnavailableSecretStore::for_known_backend(
-        placeholder,
-    )))
+    if !platform_matches {
+        return Ok(Box::new(UnavailableSecretStore::for_known_backend(
+            placeholder,
+        )));
+    }
+    match KeyringSecretStore::platform_store() {
+        // `placeholder` 是从 KNOWN_SECRET_BACKENDS 查到的 &'static str（与 backend 同名）。
+        Some(store) => Ok(Box::new(KeyringSecretStore::with_store(placeholder, store))),
+        None => Ok(Box::new(UnavailableSecretStore::for_init_failure(
+            placeholder,
+        ))),
+    }
 }
 
 /// 外部编辑器的角色（本机绑定：用哪个程序打开哪一类目标）。

@@ -63,6 +63,18 @@ libm = { version = "0.2.16" }
 # 版本对齐 Cargo.lock 在树的 0.2.190；根清单登记、本 crate 经 workspace 继承（T-FIX-222，G08）。
 libc = { version = "0.2.190" }
 
+# T-FIX-2005300: OS native keychain backends (closes notes N1). `keyring-core` is the
+# cross-platform abstraction; each platform store only compiles on its own target
+# (member crates declare them as target dependencies). The `keyring` facade crate is
+# NOT used: it initialises a process-global default store (LazyLock), so tests cannot
+# inject a mock; linking keyring-core + platform stores directly allows explicit store
+# selection and explicit mock injection. Versions are crates.io latest as of 2026-12-04:
+# keyring-core 1.1.0, apple 1.0.3, windows 1.1.0, zbus 1.0.1.
+keyring-core = { version = "1.1.0" }
+apple-native-keyring-store = { version = "1.0.3" }
+windows-native-keyring-store = { version = "1.1.0" }
+zbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }
+
 # --- 测试与门禁 ---
 # proptest 默认开启 fork/timeout (依赖 rusty-fork + 进程 fork), 对纯数据模型属性测试
 # 没有必要, 因此只保留 std。

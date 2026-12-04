@@ -14,7 +14,7 @@
 //! 本文件把那三件事变成**机械判据**：不靠注释声明，靠**键集合 / 逐字节 / 类型层 / 权限
 //! 位 / 探针对照**五类证据。
 //!
-//! ## 判据清单（16 条 + 1 条 `#[ignore]`）
+//! ## 判据清单（19 条 + 1 条 `#[ignore]`）
 //!
 //! | # | 判据 | 钉住什么 |
 //! | :-- | :--- | :--- |
@@ -29,17 +29,21 @@
 //! | ⑨ | [`local_config_file_is_0600`] | 落盘权限 `0600`（含"已存在的宽权限文件被收紧"） |
 //! | ⑩ | [`local_config_round_trip_is_field_exact_and_deterministic`] | 往返逐字段相等 + 两次写字节相同 |
 //! | ⑪ | [`secret_material_never_reaches_disk`] | 密钥本体不入盘；文件里只有引用名 |
-//! | ⑫ | [`unknown_secret_backend_is_an_explicit_error`] | 未知 / 未接入后端 ⇒ 明确错误，不 panic |
+//! | ⑫ | [`unknown_secret_backend_is_an_explicit_error`] | 未知 / 平台不匹配 / 不可用后端 ⇒ 明确错误，不 panic |
 //! | ⑬ | [`playhead_is_integer_ticks_at_960_ppq`] | 播放头是整数 tick，960 PPQ 语义 |
 //! | ⑭ | [`window_and_pid_sets_are_deterministic`] | `BTreeSet` / `BTreeMap` 确定性顺序 |
 //! | ⑮ | [`crate_keeps_forbid_unsafe_and_zero_gui_deps`] | `forbid(unsafe_code)` + 零 GUI 依赖 |
 //! | ⑯ | [`editor_path_absoluteness_follows_platform_semantics`] | 编辑器路径绝对性是**平台语义**（Unix / Windows 分开钉） |
+//! | ⑱ | [`os_keychain_round_trip_through_mock_store`] | mock store 存取往返（确定性，CI 可跑） |
+//! | ⑲ | [`os_keychain_error_mapping_is_explicit`] | keyring 错误映射：NoEntry→NotFound / 平台失败→BackendUnavailable / 其余→BackendError |
+//! | ⑳ | [`os_keychain_real_backend_round_trip_or_loud_error`] | 真实后端：有守护进程则往返，无则响亮错误 |
 //! | ⑰ | [`print_frozen_isolation_table`]（`#[ignore]`） | 重新冻结常量时的取证入口 |
 //!
 //! 另外两条"判据自身有牙"的反空洞证明写在 ⑥ / ③ 里（合成输入 ⇒ 扫描器 / 哈希必须变红）。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
@@ -50,9 +54,10 @@ use yeban_model::container::{
     write_project_container, write_project_container_borrowed,
 };
 use yeban_model::local_config::{
-    AudioPortBinding, DEFAULT_SECRET_BACKEND, EditorRole, ExternalEditor, KNOWN_SECRET_BACKENDS,
-    LOCAL_CONFIG_VERSION, LocalMachineConfig, MAX_SECRET_REF_LEN, SecretMaterial, SecretRef,
-    SecretStore, SecretStoreError, UnavailableSecretStore, secret_store_for,
+    AudioPortBinding, DEFAULT_SECRET_BACKEND, EditorRole, ExternalEditor, KEYRING_SERVICE,
+    KNOWN_SECRET_BACKENDS, KeyringSecretStore, LOCAL_CONFIG_VERSION, LocalMachineConfig,
+    MAX_SECRET_REF_LEN, SecretMaterial, SecretRef, SecretStore, SecretStoreError,
+    UnavailableSecretStore, secret_store_for,
 };
 
 use yeban_model::commit::{CommitDraft, CommitGraph, encode_history_dag};
@@ -1406,23 +1411,220 @@ fn unknown_secret_backend_is_an_explicit_error() {
         }
     }
 
-    // 已登记但未接入的后端：仍是明确错误（绝不静默降级成"成功"）。
-    for backend in ["os-keychain", "macos-keychain", "secret-service"] {
+    // 平台不匹配的后端名：占位实现，每个动作都返回明确的 BackendUnavailable
+    //（绝不静默降级成"成功"，也不 panic）。
+    let mismatched: &[&str] = if cfg!(target_os = "macos") {
+        &["windows-credential-manager", "secret-service"]
+    } else if cfg!(target_os = "windows") {
+        &["macos-keychain", "secret-service"]
+    } else {
+        &["macos-keychain", "windows-credential-manager"]
+    };
+    for backend in mismatched {
         let store = secret_store_for(backend).expect("已登记后端名必须被认识");
-        assert_eq!(store.backend_name(), backend);
+        assert_eq!(store.backend_name(), *backend);
         let error = store
             .get(&reference)
-            .expect_err("未接入的后端必须报错而不是返回空密钥");
+            .expect_err("平台不匹配的后端必须报错而不是返回空密钥");
         assert!(
-            matches!(error, SecretStoreError::BackendUnavailable { backend: b, .. } if b == backend),
+            matches!(error, SecretStoreError::BackendUnavailable { backend: b, detail } if b == *backend && !detail.is_empty()),
             "{backend}: {error}"
         );
+    }
+
+    // 平台匹配的后端名：真实 store（或初始化失败时的占位）。对从未存过的条目，
+    // get 必须返回明确错误——NotFound（守护进程在）、BackendUnavailable（服务不可达）
+    // 或 BackendError（其余调用失败）三者之一，绝不返回 Ok，更不返回空密钥。
+    let matched: &[&str] = if cfg!(target_os = "macos") {
+        &["os-keychain", "macos-keychain"]
+    } else if cfg!(target_os = "windows") {
+        &["os-keychain", "windows-credential-manager"]
+    } else {
+        &["os-keychain", "secret-service"]
+    };
+    for backend in matched {
+        let store = secret_store_for(backend).expect("已登记后端名必须被认识");
+        assert_eq!(store.backend_name(), *backend);
+        let error = store
+            .get(&reference)
+            .expect_err("真实后端对不存在的条目必须报错而不是返回空密钥");
+        match &error {
+            SecretStoreError::NotFound { backend: b, entry } => {
+                assert_eq!(*b, *backend);
+                assert_eq!(entry, "yeban/cloud/probe");
+            }
+            SecretStoreError::BackendUnavailable { backend: b, detail } => {
+                assert_eq!(*b, *backend);
+                assert!(!detail.is_empty());
+            }
+            SecretStoreError::BackendError { backend: b, detail } => {
+                assert_eq!(*b, *backend);
+                assert!(!detail.is_empty());
+            }
+            other => panic!("{backend}: 真实后端必须返回明确错误，实际: {other:?}"),
+        }
     }
 
     // 占位实现自身的错误不可为空（"明确错误"的最低标准）。
     let unavailable = UnavailableSecretStore::default();
     assert_eq!(unavailable.backend(), DEFAULT_SECRET_BACKEND);
     assert!(!unavailable.detail().is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// ⑱ mock store 存取往返（确定性）：CI 上没有真 keychain
+// ---------------------------------------------------------------------------
+
+#[test]
+fn os_keychain_round_trip_through_mock_store() {
+    // mock store 是确定性往返判据：CI / 本机上没有真 keychain，真实往返跑不通；
+    // mock 证明的是 store 本身的接线（service/user 映射、字节往返、删除语义）。
+    // 真实后端的往返由判据 ⑳ 在有守护进程的机器上覆盖。
+    let mock_store: Arc<keyring_core::CredentialStore> =
+        keyring_core::mock::Store::new().expect("mock store");
+    let store = KeyringSecretStore::with_store("os-keychain", mock_store);
+    assert_eq!(store.backend_name(), "os-keychain");
+
+    let reference = SecretRef::new("yeban/test/round-trip").expect("合法");
+    // 从未存过：get 必须是 NotFound（不是空密钥、不是静默成功）。
+    match store.get(&reference) {
+        Err(SecretStoreError::NotFound { backend, entry }) => {
+            assert_eq!(backend, "os-keychain");
+            assert_eq!(entry, "yeban/test/round-trip");
+        }
+        other => panic!("未存条目必须返回 NotFound，实际: {other:?}"),
+    }
+
+    // 存取往返：非 UTF-8 二进制也能原样回来（走 set_secret，不是 set_password）。
+    let binary: Vec<u8> = (0u8..=255).collect();
+    store
+        .put(&reference, &SecretMaterial::from_bytes(binary.clone()))
+        .expect("mock put");
+    let back = store.get(&reference).expect("mock get");
+    assert_eq!(back.expose(), binary.as_slice());
+
+    // 覆盖写：第二次 put 替换，不留旧值。
+    let text = SecretMaterial::from_text("second-write");
+    store.put(&reference, &text).expect("mock overwrite");
+    assert_eq!(
+        store.get(&reference).expect("mock get").expose(),
+        b"second-write"
+    );
+
+    // 删除后：get 回到 NotFound；再删一次仍是 NotFound（不是静默成功）。
+    store.delete(&reference).expect("mock delete");
+    assert!(matches!(
+        store.get(&reference),
+        Err(SecretStoreError::NotFound { .. })
+    ));
+    assert!(matches!(
+        store.delete(&reference),
+        Err(SecretStoreError::NotFound { .. })
+    ));
+}
+
+// ---------------------------------------------------------------------------
+// ⑲ keyring 错误映射是明确的
+// ---------------------------------------------------------------------------
+
+#[test]
+fn os_keychain_error_mapping_is_explicit() {
+    let mock_store: Arc<keyring_core::CredentialStore> =
+        keyring_core::mock::Store::new().expect("mock store");
+    let store = KeyringSecretStore::with_store("os-keychain", Arc::clone(&mock_store));
+    let reference = SecretRef::new("yeban/test/error-map").expect("合法");
+    let material = SecretMaterial::from_text("x");
+
+    // 先让条目存在（注入的错误只影响"下一次调用"，不影响已存值）。
+    store.put(&reference, &material).expect("mock put");
+
+    // 取到同一条 mock credential（同 service/user 复用同一条 Cred），注入平台失败 →
+    // 下一次 get 必须是 BackendUnavailable。
+    let entry = mock_store
+        .build(KEYRING_SERVICE, reference.entry(), None)
+        .expect("mock entry");
+    let mock_cred = entry
+        .as_any()
+        .downcast_ref::<keyring_core::mock::Cred>()
+        .expect("mock cred");
+    mock_cred.set_error(keyring_core::Error::PlatformFailure(Box::new(
+        std::io::Error::new(std::io::ErrorKind::NotFound, "no secret service"),
+    )));
+    match store
+        .get(&reference)
+        .expect_err("注入的平台失败必须返回错误")
+    {
+        SecretStoreError::BackendUnavailable { backend, detail } => {
+            assert_eq!(backend, "os-keychain");
+            assert!(!detail.is_empty());
+        }
+        other => panic!("平台失败必须映成 BackendUnavailable，实际: {other:?}"),
+    }
+    // 错误只影响一次调用：注入已清除，值还在。
+    assert_eq!(
+        store.get(&reference).expect("值未被注入影响").expose(),
+        b"x"
+    );
+
+    // 注入参数非法 → 下一次调用必须是带真实消息的 BackendError。
+    mock_cred.set_error(keyring_core::Error::Invalid(
+        "user".to_string(),
+        "mock invalid user".to_string(),
+    ));
+    match store
+        .get(&reference)
+        .expect_err("注入的 Invalid 必须返回错误")
+    {
+        SecretStoreError::BackendError { backend, detail } => {
+            assert_eq!(backend, "os-keychain");
+            assert!(detail.contains("mock invalid user"), "detail: {detail}");
+        }
+        other => panic!("Invalid 必须映成 BackendError，实际: {other:?}"),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ⑳ 真实后端：有守护进程则往返，无则响亮错误
+// ---------------------------------------------------------------------------
+
+#[test]
+fn os_keychain_real_backend_round_trip_or_loud_error() {
+    // 真实后端判据（自适应）：本机 / CI 上通常没有密钥链守护进程，此时 put 必须
+    // 返回响亮错误；有守护进程的机器上则必须跑通完整往返。两种结果都钉住
+    // "绝不静默成功、绝不返回空密钥"这一条。
+    let backend = "os-keychain";
+    let store = secret_store_for(backend).expect("已登记后端名必须被认识");
+    assert_eq!(store.backend_name(), backend);
+    // 进程级唯一条目名，避免与并行跑的其他测试撞条目。
+    let entry_name = format!("yeban/test/round-trip-probe-{}", std::process::id());
+    let reference = SecretRef::new(entry_name).expect("合法");
+    let material = SecretMaterial::from_text("round-trip-probe");
+    match store.put(&reference, &material) {
+        Ok(()) => {
+            // 守护进程在：往返必须成立，收尾删除。
+            let back = store.get(&reference).expect("刚写入的条目必须读回");
+            assert_eq!(back.expose(), b"round-trip-probe");
+            store.delete(&reference).expect("收尾删除");
+            assert!(matches!(
+                store.get(&reference),
+                Err(SecretStoreError::NotFound { .. })
+            ));
+        }
+        Err(error) => {
+            // 无守护进程：错误必须响亮（带后端名 + 非空原因）。
+            match &error {
+                SecretStoreError::BackendUnavailable { backend: b, detail } => {
+                    assert_eq!(*b, backend);
+                    assert!(!detail.is_empty(), "BackendUnavailable 的 detail 不可为空");
+                }
+                SecretStoreError::BackendError { backend: b, detail } => {
+                    assert_eq!(*b, backend);
+                    assert!(!detail.is_empty(), "BackendError 的 detail 不可为空");
+                }
+                other => panic!("真实后端不可用时必须返回明确错误，实际: {other:?}"),
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1708,11 +1910,25 @@ fn crate_keeps_forbid_unsafe_and_zero_gui_deps() {
     // 对照：清单确实被读到了（否则"没命中"是空转）。
     assert!(MANIFEST.contains("serde"));
     assert!(MANIFEST.contains("[dependencies]"));
-    // 本线**零新增依赖**：清单里不许出现密钥链类依赖。
-    for keychain in ["keyring", "security-framework", "keychain", "zeroize"] {
+    // T-FIX-2005300：人类裁决已下——OS 原生密钥链后端由本单接入（notes N1 关闭）。
+    // 清单里**只许**出现裁决过的 keyring 族依赖；`zeroize`（N2，密码学擦除）与
+    // 直接引 `security-framework`、以及 `keyring` 门面 crate 仍未裁决，继续禁。
+    for forbidden in ["security-framework", "zeroize", "keyring.workspace"] {
         assert!(
-            !MANIFEST.contains(keychain),
-            "本机配置层不得为了'看起来完成'引入 `{keychain}`（需人类裁决）"
+            !MANIFEST.contains(forbidden),
+            "本机配置层不得引入 `{forbidden}`（仍需人类裁决）"
+        );
+    }
+    // 对照：裁决过的 keyring 族依赖必须在场（否则"没命中"是空转）。
+    for keychain in [
+        "keyring-core",
+        "apple-native-keyring-store",
+        "windows-native-keyring-store",
+        "zbus-secret-service-keyring-store",
+    ] {
+        assert!(
+            MANIFEST.contains(keychain),
+            "T-FIX-2005300 接入的 keyring 依赖 `{keychain}` 必须在清单里"
         );
     }
     // 会话态 / 本机配置层的源码也不许引用 GUI。

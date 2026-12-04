@@ -260,7 +260,7 @@ pub trait SecretStore {
 
 ---
 
-## 7. 判据清单（`crates/yeban-model/tests/model_isolation.rs`，16 条 + 1 条 `#[ignore]`）
+## 7. 判据清单（`crates/yeban-model/tests/model_isolation.rs`，19 条 + 1 条 `#[ignore]`）
 
 | # | 判据（函数名） | 钉住什么 | 反空洞对照 |
 | :-- | :--- | :--- | :--- |
@@ -275,11 +275,14 @@ pub trait SecretStore {
 | ⑨ | `local_config_file_is_0600` | 文件 `0600` + 目录 `0700` + **已存在 0644 被收紧** | `0o644 != 0o600` 探针；非 Unix 如实 SKIP |
 | ⑩ | `local_config_round_trip_is_field_exact_and_deterministic` | 两次写字节相同、乱序插入字节相同、往返逐字段相等 | 改一个字段 ⇒ 字节必须变；6 条坏输入必须被拒 |
 | ⑪ | `secret_material_never_reaches_disk` | 假密钥不入盘、只有引用名、`SecretRef` 是字符串、`Debug` 打码 | 内存后端必须真的取回假密钥；故意拼假密钥必须命中 |
-| ⑫ | `unknown_secret_backend_is_an_explicit_error` | 未知后端 `UnknownBackend`；默认与未接入后端 `BackendUnavailable`（不 panic） | 逐后端断言错误变体与 `backend` 名 |
+| ⑫ | `unknown_secret_backend_is_an_explicit_error` | 未知后端 `UnknownBackend`；默认 / 平台不匹配后端 `BackendUnavailable`；平台匹配后端 `NotFound` / `BackendUnavailable` / `BackendError` 三者之一（不 panic） | 逐后端断言错误变体与 `backend` 名 |
 | ⑬ | `playhead_is_integer_ticks_at_960_ppq` | `playhead_ticks` 绑到 `u64`（改浮点即编译失败）、`PPQ == 960`、整数小节运算、饱和加法 | `session.rs` 真代码零 `f32` / `f64` |
 | ⑭ | `window_and_pid_sets_are_deterministic` | 乱序插入 ⇒ 视窗升序、PID 去重升序、幂等；任务进度整数百分比与 `validate()` 边界 | 相邻元素严格升序断言；两次遍历相同 |
-| ⑮ | `crate_keeps_forbid_unsafe_and_zero_gui_deps` | `#![forbid(unsafe_code)]` 在位；清单零 GUI 依赖、零 keychain 类依赖 | 清单确实被读到（含 `serde`、`[dependencies]`）；属性探针对照 |
+| ⑮ | `crate_keeps_forbid_unsafe_and_zero_gui_deps` | `#![forbid(unsafe_code)]` 在位；清单零 GUI 依赖；keychain 依赖只许 T-FIX-2005300 裁决过的 4 个（`keyring-core` + 3 平台 store） | 清单确实被读到（含 `serde`、`[dependencies]`）；属性探针对照 |
 | ⑯ | `editor_path_absoluteness_follows_platform_semantics` | 编辑器路径绝对性是**平台语义**：相对路径全平台拒；POSIX 绝对路径 Unix 接受；盘符路径 Windows 接受；无盘符的"有根路径"Windows **拒** | 两个 `is_absolute()` 事实先断言，再断言校验结果（见 §9.2 的真实事故） |
+| ⑱ | `os_keychain_round_trip_through_mock_store` | mock store 存取往返：未存 `NotFound`、二进制原样回、覆盖写替换、删后 `NotFound` | mock 与真实 store 同 service/user 复用同一条 Cred |
+| ⑲ | `os_keychain_error_mapping_is_explicit` | 注入 `PlatformFailure` ⇒ `BackendUnavailable`；注入 `Invalid` ⇒ 带真实消息的 `BackendError`；注入只影响一次调用 | mock `set_error` 注入 |
+| ⑳ | `os_keychain_real_backend_round_trip_or_loud_error` | 真实后端自适应：有守护进程则完整往返（收尾删除），无则响亮错误（带后端名 + 非空原因） | 进程级唯一条目名，防并行测试撞条目 |
 | ⑰ | `print_frozen_isolation_table`（`#[ignore]`） | 重新冻结常量的**唯一**取证入口 | — |
 
 另有 **2 条 `compile_fail` doc-test + 3 条正向 doc-test**（§3.1），随 `cargo test -p yeban-model` 一起跑。
@@ -419,13 +422,17 @@ bash scripts/dev/ci-verdict.sh --watch line/model-session-state
 | :--- | :--- | :--- |
 | `crates/yeban-model/src/session.rs` | 新增 | 389 |
 | `crates/yeban-model/src/local_config.rs` | 新增 | 828 |
-| `crates/yeban-model/tests/model_isolation.rs` | 新增 | 1412（含 Windows 修复新增的 136 行） |
+| `crates/yeban-model/tests/model_isolation.rs` | 新增 | 1412（含 Windows 修复新增的 136 行）→ 1628（T-FIX-2005300：判据行 +216） |
 | `crates/yeban-model/src/lib.rs` | 修改 | +18 / -2 |
 | `docs/ledger/model-session-state-notes.md` | 新增 | 本文件 |
-| 合计 | — | 约 +2650 行（其中判据 1412 行） |
+| 合计 | — | 约 +2866 行（其中判据 1628 行） |
 
-**零新增依赖**：`crates/yeban-model/Cargo.toml` 与根 `Cargo.toml` / `Cargo.lock` 一字未改
-（`run-gates.sh light` 的 `licenses` 步骤仍然一致：679 行）。
+**新增依赖（T-FIX-2005300，N1 关闭）**：根 `Cargo.toml` 登记 `keyring-core 1.1.0` +
+`apple-native-keyring-store 1.0.3` + `windows-native-keyring-store 1.1.0` +
+`zbus-secret-service-keyring-store 1.0.1`（`crypto-rust` feature）；`crates/yeban-model/Cargo.toml`
+用 target 依赖声明；`Cargo.lock` 新增 20 个包（4 个直接依赖 + 16 个传递依赖）。20 个包的许可全是 `MIT OR Apache-2.0`（`byteorder` 为 `Unlicense OR MIT`），
+都在 `deny.toml` 白名单内；`cargo-deny` 未装在本机，`cargo deny check` 留待 CI 复核。
+此前本段是"零新增依赖"——该状态已被本单终结。
 
 ---
 
@@ -433,7 +440,7 @@ bash scripts/dev/ci-verdict.sh --watch line/model-session-state
 
 | # | 需要什么 | 属于谁 | 为什么必须由它裁决 |
 | :-- | :--- | :--- | :--- |
-| **N1** | **真实 OS Keychain 后端**（macOS Keychain / Windows Credential Manager / Secret Service） | 人类 / 集成者（新外部依赖） | 需要 `security-framework` / `keyring` / `windows` / `secret-service` 之类**新依赖**，并要决定 `SecretStore` 是否加 `Send + Sync`、句柄生命周期、测试策略（CI 上没有真 keychain） |
+| **N1** | **真实 OS Keychain 后端**（macOS Keychain / Windows Credential Manager / Secret Service） | ~~人类 / 集成者~~ → **已关闭：T-FIX-2005300** | 依赖定案：`keyring-core` + 各平台原生 store（不用 `keyring` 门面：全局默认 store 无法注 mock）；`SecretStore` **不加** `Send + Sync`（实现体本身是 `Send + Sync` 的，但 trait 不替调用方承诺）；句柄：`KeyringSecretStore` 持 `Arc<dyn CredentialStore>`，条目按调用 `build`；测试策略：mock store 做确定性往返（⑱⑲）+ 真实后端自适应判据（⑳），CI 无真 keychain 时走响亮错误分支 |
 | **N2** | `SecretMaterial` 的**密码学擦除** | 人类 / 集成者 | `zeroize` 是外部依赖；当前只有安全代码的 best-effort 清零 |
 | **N3** | **`D45` 撤销入口接第 2 层** | `crates/yeban-store` / MCP 线 | `UndoCursor` 的**唯一合法容器现在是 `SessionRuntimeState::undo_cursor`**。撤销入口应持有 `SessionRuntimeState`（进程内），**不得**把 `skip` 写进 `Commit` / 快照。`yeban_model::UndoCursor` 的公开 API 未变，所以那条线只需换"把游标放哪儿" |
 | **N4** | **走带接第 2 层** | `crates/yeban-engine` + app 层 | `Transport` 的 `playhead` / `is_playing` 是**引擎实例**的事实；会话态是**文档会话**的事实。建议方向：app 层作为镜像写入方（`SessionRuntimeState::seek_ticks` / `set_playing`），`yeban-model` **不得**反向依赖 `yeban-engine`（否则第 2 层会被拖进实时线程语义）。`yeban-engine` 若需要自己的运行时镜像，应**复制**而非依赖本 crate |
@@ -448,7 +455,7 @@ bash scripts/dev/ci-verdict.sh --watch line/model-session-state
 | 项 | 状态 |
 | :--- | :--- |
 | Windows 平台编译与测试 | **本机未验证**（无 Windows），**并且已经真实红过一次**（run `37268168161`，见 §9.2）。首次红的根因是**夹具写死 macOS 路径**，已修并新增判据 ⑯ 显式钉住平台语义。**这次红同时提供了 Windows 侧的正向证据**：同一次运行里 `model_isolation` 的 12 条判据（键集合 / 递归键路径 / 逐字节样本 / 会话态 / 容器 / 密钥引用 / 后端错误 / BTreeSet 顺序 / forbid(unsafe) / 三层模块）在 Windows 上**全绿**，Windows 腿的 `clippy -D warnings` 也通过 ⇒ 平台分支（`#[cfg(unix)]` / `#[cfg(not(unix))]`）与跨平台字节稳定性**已被真机验证过**，只剩修复后的复跑 |
-| 真实 keychain 读写 | **刻意未实现**（N1），只固定边界与失败语义 |
+| 真实 keychain 读写 | **已实现（T-FIX-2005300，N1 关闭）**：`KeyringSecretStore` 接 macOS Keychain / Windows Credential Manager / Secret Service；Linux 上无守护进程时初始化失败 → 占位实现报 `BackendUnavailable`（本机实测）。macOS / Windows 真机往返尚未验证（无真机）；`DEFAULT_SECRET_BACKEND` 仍保持 `unavailable`（显式点名才碰 OS 密钥链，改默认是另一条变更） |
 | 密码学擦除 | **刻意未实现**（N2），只有 best-effort |
 | 权限位在其它 Unix（Linux CI）上的行为 | 本机（macOS）实测绿；Linux 行为由 CI 的 ubuntu 腿判定 —— `OpenOptions::mode` + `set_permissions` 都是 POSIX 语义，理论上一致 |
 | `writer_version` 导致字节样本合法变红 | 已在失败信息里写明判别步骤（§3.2） |
