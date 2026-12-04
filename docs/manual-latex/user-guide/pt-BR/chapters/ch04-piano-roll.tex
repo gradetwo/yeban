@@ -34,22 +34,32 @@ pista de velocidade, onde a velocidade de cada nota aparece como uma barra verti
 
 \screenshot{ch04-roll-overview}{O Piano Roll por inteiro, rotulando a régua de tempo, as pistas de altura com rótulos de teclas e a pista de velocidade}
 
-\subsection{Zoom e enquadramento}
+\subsection{Zoom e faixa visível}
 
 Cmd/Ctrl+Up/Down amplia as faixas verticalmente; Cmd/Ctrl+=/-- amplia a linha do tempo
-horizontalmente. O Piano Roll tem uma noção de ``enquadramento'': é possível enquadrar o
-clip atual, a faixa atual ou todo o conteúdo. Alturas fora da janela visível não são
-desenhadas — mude o enquadramento para vê-las.
+horizontalmente. O Piano Roll mostra apenas o clip atualmente selecionado; a janela de
+alturas tem 16 pistas, movidas com os botões de mudança de oitava. Alturas fora da
+janela visível não são desenhadas.
 
 \section{Entrada, seleção e movimento de notas}
 
 \subsection{Desenhar notas}
 
 O tour de integração diz com clareza: \textbf{a tecla numérica 2 é a ferramenta de
-desenho}; clique no Piano Roll e uma nota cai ali. A posição de queda vem do clique: na
-horizontal, o tempo; na vertical, resolvida a partir da coordenada y em uma pista de altura.
-Depois de desenhada, arraste a nota para mudar o tempo ou a altura, ou arraste sua borda
-direita para mudar a duração.
+desenho}; clique no Piano Roll e uma nota cai ali. Uma nota recém-desenhada dura
+1 tempo por padrão. A posição de queda vem do clique: na horizontal, o tempo; na
+vertical, resolvida a partir da coordenada y em uma pista de altura. Depois de
+desenhada, arraste a nota com a ferramenta de seleção (1) para mudar o tempo ou a
+altura, ou com a ferramenta lápis (2) para mudar a duração.
+
+\paragraph{Cinco ferramentas (teclas numéricas 1–5)}O Piano Roll tem cinco ferramentas, alternadas com as teclas numéricas 1–5:
+\begin{itemize}
+  \item 1 Seleção: clique para selecionar uma nota, arraste para movê-la; clique no vazio para limpar a seleção.
+  \item 2 Lápis: clique para escrever uma nota; arraste uma nota existente para mudar sua duração.
+  \item 3 Tesoura: clique para cortar uma nota em duas nesse ponto.
+  \item 4 Velocidade: clique na barra de velocidade de uma nota e arraste para cima ou para baixo na pista de velocidade abaixo para mudar a velocidade.
+  \item 5 Borracha: clique em uma nota para apagá-la; varra uma série de notas para apagá-las de uma vez, em uma única confirmação.
+\end{itemize}
 
 \subsection{Selecionar e arrastar}
 
@@ -80,7 +90,7 @@ O Yeban não disfarça uma operação não implementada como sucesso.
 
 Na pista de velocidade inferior, cada nota tem uma barra vertical cuja altura é sua
 velocidade. É possível editar a velocidade de uma nota diretamente ali; o Piano Roll mostra
-uma prévia do valor durante o arraste.
+uma prévia da altura da barra em tempo real durante o arraste.
 
 \subsection{Quantizar e humanizar}
 
@@ -120,9 +130,9 @@ deste capítulo e não é descrita como disponível.
 Seção & Tópico de ajuda \\
 \hline
 Abrir o Piano Roll / duas dimensões & \texttt{roll-open-view} \\
-Zoom e enquadramento & \texttt{roll-zoom-framing} \\
+Zoom e faixa visível & \texttt{roll-zoom-framing} \\
 Desenhar notas e seleção & \texttt{roll-note-entry} \\
-Selecionar e arrastar (limite de nota única) & \texttt{roll-note-drag} \\
+Selecionar e arrastar (movimento de grupo / alteração de duração em grupo) & \texttt{roll-note-drag} \\
 Pista de velocidade & \texttt{roll-velocity-lane} \\
 Quantizar e humanizar & \texttt{roll-quantize-humanize} \\
 Ferramentas de escala / edição por passos & \texttt{roll-scale-step} \\

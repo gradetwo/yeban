@@ -35,22 +35,32 @@ de cada nota aparece como una barra vertical.
 
 \screenshot{ch04-roll-overview}{El Piano Roll completo, con la regla de tiempo, los carriles de altura con etiquetas de tecla y el carril de velocidad etiquetados}
 
-\subsection{Zoom y encuadre}
+\subsection{Zoom y rango visible}
 
 Cmd/Ctrl+Arriba/Abajo acerca las pistas en vertical; Cmd/Ctrl+=/-- acerca la línea
-de tiempo en horizontal. El rollo tiene una noción de «encuadre»: puedes encuadrar
-el clip actual, la pista actual o todo el contenido. Las alturas fuera de la ventana
-visible no se dibujan — cambia el encuadre para verlas.
+de tiempo en horizontal. El rollo solo muestra el clip actualmente seleccionado; la
+ventana de alturas tiene 16 carriles, que se mueven con los botones de cambio de
+octava. Las alturas fuera de la ventana visible no se dibujan.
 
 \section{Entrada de notas, selección y movimiento}
 
 \subsection{Dibujar notas}
 
 La visita guiada lo dice claramente: \textbf{la tecla numérica 2 es la herramienta
-de dibujo}; haz clic en el rollo y una nota cae ahí. La posición de caída procede
-del clic: horizontal para el tiempo, vertical resuelta a partir de la coordenada y
-en un carril de altura. Una vez dibujada, arrastra la nota para cambiar el tiempo o
-la altura, o arrastra su borde derecho para cambiar la longitud.
+de dibujo}; haz clic en el rollo y una nota cae ahí. Una nota recién dibujada dura
+1 pulso por defecto. La posición de caída procede del clic: horizontal para el tiempo,
+vertical resuelta a partir de la coordenada y en un carril de altura. Una vez dibujada,
+arrastra la nota con la herramienta de selección (1) para cambiar el tiempo o la altura,
+o con la herramienta lápiz (2) para cambiar la duración.
+
+\paragraph{Cinco herramientas (teclas numéricas 1–5)}El rollo tiene cinco herramientas, que se cambian con las teclas numéricas 1–5:
+\begin{itemize}
+  \item 1 Selección: haz clic para seleccionar una nota, arrastra para moverla; haz clic en el vacío para limpiar la selección.
+  \item 2 Lápiz: haz clic para escribir una nota; arrastra una nota existente para cambiar su duración.
+  \item 3 Tijeras: haz clic para cortar una nota en dos en ese punto.
+  \item 4 Velocidad: haz clic en la barra de velocidad de una nota y arrastra hacia arriba o hacia abajo en el carril de velocidad inferior para cambiar la velocidad.
+  \item 5 Borrador: haz clic en una nota para borrarla; barre una serie de notas para borrarlas de una vez, en una sola confirmación.
+\end{itemize}
 
 \subsection{Seleccionar y arrastrar}
 
@@ -82,7 +92,7 @@ operación no implementada de éxito.
 
 En el carril de velocidad inferior, cada nota tiene una barra vertical cuya altura es
 su velocidad. Puedes editar la velocidad de una nota directamente ahí; el rollo
-previsualiza el valor mientras arrastras.
+muestra una vista previa de la altura de la barra en tiempo real mientras arrastras.
 
 \subsection{Cuantizar y humanizar}
 
@@ -124,9 +134,9 @@ acordes queda fuera del alcance de este capítulo y no se describe como disponib
 Sección & Tema de ayuda \\
 \hline
 Abrir el rollo / dos dimensiones & \texttt{roll-open-view} \\
-Zoom y encuadre & \texttt{roll-zoom-framing} \\
+Zoom y rango visible & \texttt{roll-zoom-framing} \\
 Dibujar notas y selección & \texttt{roll-note-entry} \\
-Seleccionar y arrastrar (límite de una nota) & \texttt{roll-note-drag} \\
+Seleccionar y arrastrar (movimiento de grupo / cambio de duración en grupo) & \texttt{roll-note-drag} \\
 Carril de velocidad & \texttt{roll-velocity-lane} \\
 Cuantizar y humanizar & \texttt{roll-quantize-humanize} \\
 Herramientas de escala / edición por pasos & \texttt{roll-scale-step} \\

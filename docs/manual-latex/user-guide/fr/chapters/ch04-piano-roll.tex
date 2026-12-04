@@ -26,19 +26,28 @@ L'axe horizontal est le temps (en ticks, converti en mesures et en temps selon l
 
 \screenshot{ch04-roll-overview}{Vue d'ensemble du rouleau de piano, avec la règle temporelle, les voies de hauteur et leurs étiquettes de touches, et la piste de vélocité}
 
-\subsection{Zoom et cadrage}
+\subsection{Zoom et plage visible}
 
-Cmd/Ctrl+Haut/Bas zoome verticalement ; Cmd/Ctrl+=/- zoome horizontalement sur la chronologie. Le rouleau a une notion de « cadrage » : on peut cadrer sur le clip actuel, sur la piste actuelle ou sur tout le contenu. Les hauteurs hors de la fenêtre visible ne sont pas dessinées — changez le cadrage pour les voir.
+Cmd/Ctrl+Haut/Bas zoome verticalement ; Cmd/Ctrl+=/- zoome horizontalement sur la chronologie. Le rouleau ne montre que le clip actuellement sélectionné ; la fenêtre de hauteur compte 16 voies, déplacées avec les boutons de décalage d'octave. Les hauteurs hors de la fenêtre visible ne sont pas dessinées.
 
 \section{Saisie, sélection et déplacement des notes}
 
 \subsection{Dessiner des notes}
 
-La visite guidée le dit très directement : \textbf{la touche 2 est l'outil de dessin} ; cliquez sur le rouleau et une note apparaît à cet endroit. La position dépend du clic : horizontalement le temps, verticalement la voie de hauteur correspondant à la coordonnée y. Une fois dessinée, faites glisser la note pour changer son temps ou sa hauteur, ou glissez son bord droit pour changer sa longueur.
+La visite guidée le dit très directement : \textbf{la touche 2 est l'outil de dessin} ; cliquez sur le rouleau et une note apparaît à cet endroit. Une note nouvellement dessinée dure 1 temps par défaut. La position dépend du clic : horizontalement le temps, verticalement la voie de hauteur correspondant à la coordonnée y. Une fois dessinée, faites glisser la note avec l'outil de sélection (1) pour changer son temps ou sa hauteur, ou avec l'outil crayon (2) pour changer sa durée.
+
+\paragraph{Cinq outils (touches numériques 1–5)}Le rouleau a cinq outils, commutés avec les touches numériques 1–5 :
+\begin{itemize}
+  \item 1 Sélection : cliquer pour sélectionner une note, glisser pour la déplacer ; cliquer dans le vide pour effacer la sélection.
+  \item 2 Crayon : cliquer pour écrire une note ; glisser une note existante pour changer sa durée.
+  \item 3 Ciseaux : cliquer pour couper une note en deux à cet endroit.
+  \item 4 Vélocité : cliquer sur la barre de vélocité d'une note, puis glisser vers le haut ou le bas dans la piste de vélocité en dessous pour changer la vélocité.
+  \item 5 Gomme : cliquer sur une note pour la supprimer ; balayer une série de notes pour les supprimer en une seule fois, en une seule validation.
+\end{itemize}
 
 \subsection{Sélectionner et glisser}
 
-Cliquer sur une note la sélectionne. Une fois plusieurs notes sélectionnées, faites glisser n'importe laquelle d'entre elles et tout le groupe se déplace du même déplacement ; faites glisser le bord droit d'une note et tout le groupe change de durée — chaque note avec le même incrément en ticks, chacune limitée à sa durée minimale, et les espacements internes restent inchangés. L'opération de groupe est validée en une seule fois et annulée en une seule fois. Si la note sur laquelle on appuie est hors de la sélection, seule cette note est déplacée ou modifiée. Pour ajuster plusieurs notes à la fois, sélectionnez-les d'abord dans la même sélection, puis glissez l'une d'entre elles.
+Cliquer sur une note la sélectionne. Une fois plusieurs notes sélectionnées, faites glisser n'importe laquelle d'entre elles avec l'outil de sélection (1) et tout le groupe se déplace du même déplacement ; faites glisser n'importe laquelle d'entre elles avec l'outil crayon (2) et tout le groupe change de durée — chaque note avec le même incrément en ticks, chacune limitée à sa durée minimale, et les espacements internes restent inchangés. L'opération de groupe est validée en une seule fois et annulée en une seule fois. Si la note sur laquelle on appuie est hors de la sélection, seule cette note est déplacée ou modifiée. Pour ajuster plusieurs notes à la fois, sélectionnez-les d'abord dans la même sélection, puis glissez l'une d'entre elles.
 
 \begin{figure}[htbp]
 \centering
@@ -59,7 +68,7 @@ Cliquer sur une note la sélectionne. Une fois plusieurs notes sélectionnées, 
 
 \subsection{Vélocité}
 
-Dans la piste de vélocité en bas, chaque note a une barre verticale dont la hauteur est sa vélocité. On peut modifier la vélocité d'une note directement là ; pendant le glisser, le rouleau affiche un aperçu de la valeur.
+Dans la piste de vélocité en bas, chaque note a une barre verticale dont la hauteur est sa vélocité. On peut modifier la vélocité d'une note directement là ; pendant le glisser, le rouleau montre un aperçu de la hauteur de la barre en temps réel.
 
 \subsection{Quantification et humanisation}
 
@@ -98,9 +107,9 @@ Pour les accords, l'approche disponible consiste à dessiner plusieurs hauteurs 
 Section & Sujet d'aide \\
 \hline
 Ouvrir le rouleau / deux dimensions & \texttt{roll-open-view} \\
-Zoom et cadrage & \texttt{roll-zoom-framing} \\
+Zoom et plage visible & \texttt{roll-zoom-framing} \\
 Dessiner des notes et sélection & \texttt{roll-note-entry} \\
-Sélectionner et glisser (limite d'une seule note) & \texttt{roll-note-drag} \\
+Sélectionner et glisser (déplacement de groupe / changement de durée en groupe) & \texttt{roll-note-drag} \\
 Piste de vélocité & \texttt{roll-velocity-lane} \\
 Quantification et humanisation & \texttt{roll-quantize-humanize} \\
 Outils de gamme / édition par pas & \texttt{roll-scale-step} \\

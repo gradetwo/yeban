@@ -35,22 +35,32 @@ liegt die Velocity-Bahn, in der die Velocity jeder Note als senkrechter Balken e
 
 \screenshot{ch04-roll-overview}{Die vollständige Piano-Rolle mit beschriftetem Taktlineal, Tonhöhenbahnen mit Tastenbezeichnungen und Velocity-Bahn}
 
-\subsection{Zoomen und Framing}
+\subsection{Zoomen und sichtbarer Bereich}
 
 Cmd/Strg+Pfeil oben/unten zoomt die Spuren senkrecht; Cmd/Strg+=/-- zoomt die Timeline
-waagerecht. Die Rolle kennt ein „Framing“: Sie können den aktuellen Clip, die aktuelle
-Spur oder alle Inhalte einrahmen. Tonhöhen außerhalb des sichtbaren Fensters werden nicht
-gezeichnet — ändern Sie das Framing, um sie zu sehen.
+waagerecht. Die Rolle zeigt nur den aktuell ausgewählten Clip; das Tonhöhenfenster hat
+16 Bahnen, die mit den Oktavverschiebungs-Tasten bewegt werden. Tonhöhen außerhalb des
+sichtbaren Fensters werden nicht gezeichnet.
 
 \section{Noteneingabe, Auswahl und Bewegung}
 
 \subsection{Noten zeichnen}
 
 Die Einführung sagt es klar: \textbf{Zifferntaste 2 ist das Zeichenwerkzeug}; klicken Sie
-auf die Rolle, und dort landet eine Note. Die Ablageposition ergibt sich aus dem Klick:
-waagerecht für die Zeit, senkrecht aus der y-Koordinate in eine Tonhöhenbahn aufgelöst.
-Nach dem Zeichnen ziehen Sie die Note, um Zeit oder Tonhöhe zu ändern, oder ziehen an
-ihrer rechten Kante, um die Länge zu ändern.
+auf die Rolle, und dort landet eine Note. Eine neu gezeichnete Note dauert standardmäßig
+1 Schlag. Die Ablageposition ergibt sich aus dem Klick: waagerecht für die Zeit, senkrecht
+aus der y-Koordinate in eine Tonhöhenbahn aufgelöst. Nach dem Zeichnen ziehen Sie die Note
+mit dem Auswahlwerkzeug (1), um Zeit oder Tonhöhe zu ändern, oder mit dem Bleistiftwerkzeug
+(2), um die Länge zu ändern.
+
+\paragraph{Fünf Werkzeuge (Zifferntasten 1–5)}Die Rolle hat fünf Werkzeuge, umgeschaltet mit den Zifferntasten 1–5:
+\begin{itemize}
+  \item 1 Auswahl: Klicken wählt eine Note aus, Ziehen verschiebt sie; Klick in leeren Raum leert die Auswahl.
+  \item 2 Bleistift: Klicken schreibt eine Note; Ziehen einer vorhandenen Note ändert ihre Länge.
+  \item 3 Schere: Klicken teilt eine Note an dieser Stelle in zwei.
+  \item 4 Velocity: Auf den Velocity-Balken einer Note klicken, dann in der Velocity-Bahn darunter nach oben oder unten ziehen, um die Velocity zu ändern.
+  \item 5 Radierer: Klicken auf eine Note löscht sie; über eine Reihe von Noten wischen löscht sie auf einmal, in einem einzigen Commit.
+\end{itemize}
 
 \subsection{Auswählen und ziehen}
 
@@ -82,7 +92,7 @@ nicht als Erfolg.
 
 In der unteren Velocity-Bahn hat jede Note einen senkrechten Balken, dessen Höhe ihre
 Velocity ist (die Anschlagstärke). Dort können Sie die Velocity einer Note direkt
-bearbeiten; die Rolle zeigt den Wert beim Ziehen als Vorschau.
+bearbeiten; die Rolle zeigt beim Ziehen die Balkenhöhe in Echtzeit als Vorschau.
 
 \subsection{Quantisieren und Humanisieren}
 
@@ -124,9 +134,9 @@ verfügbar beschrieben.
 Abschnitt & Hilfethema \\
 \hline
 Rolle öffnen / zwei Dimensionen & \texttt{roll-open-view} \\
-Zoomen und Framing & \texttt{roll-zoom-framing} \\
+Zoomen und sichtbarer Bereich & \texttt{roll-zoom-framing} \\
 Noten zeichnen und Auswahl & \texttt{roll-note-entry} \\
-Auswählen und ziehen (Einzelnoten-Grenze) & \texttt{roll-note-drag} \\
+Auswählen und ziehen (Gruppenverschiebung / Gruppendauer ändern) & \texttt{roll-note-drag} \\
 Velocity-Bahn & \texttt{roll-velocity-lane} \\
 Quantisieren und Humanisieren & \texttt{roll-quantize-humanize} \\
 Tonleiterwerkzeuge / Schritt-Editing & \texttt{roll-scale-step} \\

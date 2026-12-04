@@ -34,27 +34,38 @@ velocity appears as a vertical bar.
 
 \screenshot{ch04-roll-overview}{The piano roll in full, labelling the time ruler, pitch lanes with key labels and the velocity lane}
 
-\subsection{Zoom and framing}
+\subsection{Zoom and visible range}
 
 Cmd/Ctrl+Up/Down zooms tracks vertically; Cmd/Ctrl+=/-- zooms the timeline
-horizontally. The roll has a "framing" notion: you can frame the current clip, the
-current track or all content. Pitches outside the visible window are not drawn —
-change the framing to see them.
+horizontally. The roll only shows the currently selected clip; the pitch window has
+16 lanes, moved with the octave shift buttons. Pitches outside the visible window
+are not drawn.
 
 \section{Note Entry, Selection and Movement}
 
 \subsection{Draw notes}
 
 The onboarding tour puts it plainly: \textbf{number key 2 is the draw tool}; click on
-the roll and a note lands there. The drop position comes from the click: horizontal
-for time, vertical resolved from the y coordinate into a pitch lane. Once drawn, drag
-the note to change time or pitch, or drag its right edge to change length.
+the roll and a note lands there. A newly drawn note lasts 1 beat by default. The drop
+position comes from the click: horizontal for time, vertical resolved from the y
+coordinate into a pitch lane. Once drawn, drag the note with the select tool (1) to
+change time or pitch, or with the pencil tool (2) to change duration.
+
+\paragraph{Five tools (number keys 1–5)}The roll has five tools, switched with number keys 1–5:
+\begin{itemize}
+  \item 1 Select: click to select a note, drag to move it; click empty space to clear the selection.
+  \item 2 Pencil: click to write a note; drag an existing note to change its duration.
+  \item 3 Knife: click to split one note into two at that point.
+  \item 4 Velocity: click a note's velocity bar, then drag up or down in the velocity lane below to change velocity.
+  \item 5 Eraser: click a note to delete it; sweep across a run of notes to delete them in one batch, in a single commit.
+\end{itemize}
 
 \subsection{Select and drag}
 
 Clicking a note selects it. With several notes selected, dragging any one of them
-moves the whole group by the same offset; dragging a note's right edge changes the
-duration of the whole group — every note gets the same tick increment, each clamped
+with the select tool (1) moves the whole group by the same offset; dragging any one
+of them with the pencil tool (2) changes the duration of the whole group — every note
+gets the same tick increment, each clamped
 to its own minimum duration, so the group keeps its spacing. A group operation is
 committed once and undone in one step. If you press a note outside the selection,
 only that note moves. To edit several notes together, first select them into the
@@ -80,7 +91,7 @@ same selection, then drag one of them.
 \subsection{Velocity}
 
 In the bottom velocity lane each note has a vertical bar whose height is its velocity.
-You can edit a note's velocity directly there; the roll previews the value while
+You can edit a note's velocity directly there; the roll previews the bar height in real time while
 dragging.
 
 \subsection{Quantize and humanize}
@@ -148,7 +159,7 @@ chapter's scope and is not described as available.
 Section & Help topic \\
 \hline
 Open roll / two dimensions & \texttt{roll-open-view} \\
-Zoom and framing & \texttt{roll-zoom-framing} \\
+Zoom and visible range & \texttt{roll-zoom-framing} \\
 Draw notes and selection & \texttt{roll-note-entry} \\
 Select and drag (group move / group resize) & \texttt{roll-note-drag} \\
 Velocity lane & \texttt{roll-velocity-lane} \\
