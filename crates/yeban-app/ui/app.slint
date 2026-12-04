@@ -2440,6 +2440,9 @@ export component MainWindow inherits Window {
                 cycle-range-readout: root.cycle-range-readout;
                 metronome-on: root.metronome-on;
                 timecode-text: root.timecode-text;
+                // T-FIX-2005410：Punch 打点状态下传（走带配置投影，见 host::sync_punch_view）。
+                punch-in-ticks: root.punch-in-ticks;
+                punch-out-ticks: root.punch-out-ticks;
                 bpm-val: root.bpm-val;
                 bpm-display: root.bpm-display;
                 scale-text: root.scale-text;
@@ -2475,6 +2478,10 @@ export component MainWindow inherits Window {
                 stop() => { root.stop(); }
                 toggle-rec() => { root.toggle-record(); }
                 toggle-record => { root.toggle-record(); }
+                // T-FIX-2005410：Punch IN/OUT/Clear 转发到 MainWindow（宿主 edit_punch_markers）。
+                set-punch-in() => { root.set-punch-in(); }
+                set-punch-out() => { root.set-punch-out(); }
+                clear-punch() => { root.clear-punch(); }
                 // ⭐ T-FIX-2005061：走带栏预备拍按钮 → 与菜单/快捷键同一个
                 // `command-execute("transport-count-in")` 分派点（`Action::ToggleCountIn`），
                 // ⛔ 不另写 toggle 逻辑。
