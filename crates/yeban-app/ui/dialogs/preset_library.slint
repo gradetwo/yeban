@@ -294,6 +294,15 @@ export component PresetLibraryDialog inherits Rectangle {
                     edited => { root.error = ""; }
                     accepted => { root.save-preset(root.save-name); }
                 }
+                // T-FIX-2005458：鼠标点名称栏显式取焦。遮罩/外层 TouchArea 会先
+                // 收到指针事件，TextInput 自身没拿到 ⇒ 看得见但打不了字。
+                preset-name-touch := TouchArea {
+                    x: Tokens.space-3;
+                    y: 0px;
+                    width: parent.width - Tokens.space-3;
+                    height: parent.height;
+                    clicked => { preset-name-input.focus(); }
+                }
             }
 
             Rectangle {

@@ -29365,6 +29365,22 @@ pub fn wire_preset_library(ui: &MainWindow, _port: Option<Rc<UndoPort>>) {
     );
 }
 
+/// T-FIX-2005458：按轨的**实际内容**选预制作用域。效果器链（devices）必须进
+/// `Track` 快照，否则存出来的预制没有 devices；没有采样器的音轨（音频轨 /
+/// 内置合成器轨）也只能存 Track（乐器预制在构造期就会响亮拒绝）。
+/// 有可移植采样器且没有设备链时仍存 `Instrument`，保持旧行为。
+#[must_use]
+pub fn preset_scope_for_track(
+    track: &yeban_model::project::TrackV3,
+) -> yeban_model::preset::PresetScope {
+    use yeban_model::preset::PresetScope;
+    if !track.devices.is_empty() || track.sampler.is_none() {
+        PresetScope::Track
+    } else {
+        PresetScope::Instrument
+    }
+}
+
 /// **原生预制库的 GUI 接线（T-FIX-77）**。
 ///
 /// 四个动作与 MCP 工具共用同一份构造：
@@ -29667,16 +29683,17 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 Ok(pair) => pair,
                 Err(message) => return fail(&ui, message),
             };
-            let (preset, path, overwritten) = match preset::build_save_preset(
-                &project,
-                &track_id,
-                name.as_str(),
-                yeban_model::preset::PresetScope::Instrument,
-                false,
-            ) {
-                Ok(saved) => saved,
-                Err(error) => return fail(&ui, fault_text(&error)),
-            };
+            // T-FIX-2005458：作用域由当前轨实际内容决定，⛔ 不再恒写 Instrument
+            // （那样效果器链存不进预制，文件里没有 devices）。
+            let scope = project
+                .track(&track_id)
+                .map(preset_scope_for_track)
+                .unwrap_or_default();
+            let (preset, path, overwritten) =
+                match preset::build_save_preset(&project, &track_id, name.as_str(), scope, false) {
+                    Ok(saved) => saved,
+                    Err(error) => return fail(&ui, fault_text(&error)),
+                };
             if let Err(error) = preset::write_user_preset_file(&path, &preset) {
                 return fail(&ui, fault_text(&error));
             }
