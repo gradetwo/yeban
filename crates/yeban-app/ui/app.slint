@@ -2350,6 +2350,12 @@ export component MainWindow inherits Window {
                         root.new-from-template-cancel();
                         return accept;
                     }
+                    // T-FIX-2005250（承接 T-FIX-250 / T-FIX-2004710）：打开工程保护
+                    // 三选框也走取消回调，与新建/退出/模板三选框同级；⛔ 不直接写属性。
+                    if (root.open-project-confirm-open) {
+                        root.open-project-cancel();
+                        return accept;
+                    }
                     // T-FIX-2004182：启动选择器里的下载确认面板先于启动选择器本身收起。
                     if (root.startup-demo-confirm-open) {
                         root.startup-demo-confirm-cancel();
@@ -2390,6 +2396,9 @@ export component MainWindow inherits Window {
                     if (root.undo-tree-open) { root.undo-tree-open = false; return accept; }
                     if (root.help-manual-open) { root.help-manual-open = false; return accept; }
                     if (root.help-shortcuts-open) { root.help-shortcuts-open = false; return accept; }
+                    // T-FIX-2005250（承接 T-FIX-250 / T-FIX-2004710）：静音排查清单是
+                    // 对话框（z 9600），先于下方抽屉收起；与 × 按钮共用 close 回调。
+                    if (root.silence-checklist-open) { root.silence-checklist-close(); return accept; }
                     if (root.onboarding-open) { root.onboarding-open = false; return accept; }
                     if (root.lessons-open) { root.lessons-open = false; return accept; }
                     // T-FIX-231: the AI drawer must close through the same callback as
