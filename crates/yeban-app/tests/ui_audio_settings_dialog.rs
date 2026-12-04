@@ -32,7 +32,7 @@ fn source(relative: &str) -> String {
         .unwrap_or_else(|error| panic!("读 {} 失败: {error}", path.display()))
 }
 
-const DIALOG_IDS: [(&str, ElementKind); 11] = [
+const DIALOG_IDS: [(&str, ElementKind); 13] = [
     ("audio-settings-dialog", ElementKind::Region),
     ("audio-settings-panel", ElementKind::Region),
     ("audio-output-selector", ElementKind::Combobox),
@@ -40,6 +40,8 @@ const DIALOG_IDS: [(&str, ElementKind); 11] = [
     ("audio-device-status", ElementKind::Text),
     ("audio-input-level-text", ElementKind::Text),
     ("audio-input-level-label", ElementKind::Text),
+    ("audio-input-latency-label", ElementKind::Text),
+    ("audio-input-latency-field", ElementKind::TextInput),
     ("audio-settings-explainer", ElementKind::Text),
     ("audio-test-tone-button", ElementKind::Button),
     ("audio-refresh-devices-button", ElementKind::Button),
@@ -96,6 +98,11 @@ fn panel_callbacks_are_wired_end_to_end() {
             "audio-play-test-tone",
             "on_audio_play_test_tone",
         ),
+        (
+            "input-latency-edited",
+            "audio-input-latency-edited",
+            "on_audio_input_latency_edited",
+        ),
     ];
     for (component_side, window_side, host_side) in callbacks {
         assert!(
@@ -106,11 +113,12 @@ fn panel_callbacks_are_wired_end_to_end() {
             app.contains(&format!("callback {window_side}")),
             "MainWindow 必须声明 callback {window_side}"
         );
-        // 实例化接线有两种 Slint 语法：无参写 `name => { ... }`，带 int
-        // 参数的写 `name(i) => { ... }`（具名参数）—— 两种都算接上。
+        // 实例化接线有两种 Slint 语法：无参写 `name => { ... }`，带参写
+        // `name(i|text) => { ... }`（具名参数）—— 两种都算接上。
         assert!(
             app.contains(&format!("{component_side} =>"))
-                || app.contains(&format!("{component_side}(i) =>")),
+                || app.contains(&format!("{component_side}(i) =>"))
+                || app.contains(&format!("{component_side}(text) =>")),
             "app.slint 实例化处必须接上 {component_side}"
         );
         assert!(

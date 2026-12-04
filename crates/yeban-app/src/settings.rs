@@ -67,6 +67,12 @@ pub const SETTINGS_FILE_NAME: &str = "settings.json";
 /// 测试隔离环境变量（见模块文档）。
 pub const SETTINGS_PATH_ENV: &str = "YEBAN_SETTINGS_PATH";
 
+/// ⭐ T-FIX-2005295：手动输入延迟的上限（毫秒）。
+///
+/// 5 秒远大于任何真实声卡/AD 路径；更长的值只可能是填错单位，必须拒绝而不是
+/// 悄悄把整条 take 平移到一个离谱位置。
+pub const MAX_INPUT_LATENCY_MS: f32 = 5_000.0;
+
 /// 同一进程内的临时文件序号；跨进程的部分由 pid + 毫秒补齐。
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -631,6 +637,12 @@ pub struct Settings {
     /// 扫描时模块级条目在 dlopen 前跳过；类级条目在该模块探针结果中过滤，
     /// 但仍以合成行显示，供用户重新启用。
     pub plugin_status: Vec<PluginStatusEntry>,
+    /// ⭐ T-FIX-2005295：输入延迟补偿（毫秒，本机校准值，不进工程）。
+    ///
+    /// `None` = **从未测量/填写** ⇒ 录音不做输入延迟补偿，并在起录时响亮提示。
+    /// `Some(0.0)` = 用户明确测到零延迟（仍然算"已测量"）。允许
+    /// `0..=MAX_INPUT_LATENCY_MS` 的有限值；键缺失/类型错/越界 ⇒ `None`。
+    pub input_latency_ms: Option<f32>,
 }
 
 /// T-FIX-2005008：智能下载开关的启动判决（纯函数）。从未存过 ⇒ 默认开
@@ -929,6 +941,7 @@ pub fn load_from(path: &std::path::Path) -> Settings {
             .get("smart_download")
             .and_then(serde_json::Value::as_bool),
         plugin_status: parse_plugin_status(&value),
+        input_latency_ms: parse_input_latency_ms(&value),
     }
 }
 
@@ -939,6 +952,14 @@ fn parse_audio_device_name(root: &serde_json::Value, key: &str) -> Option<String
         .and_then(serde_json::Value::as_str)
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
+}
+
+/// ⭐ T-FIX-2005295：解析输入延迟（毫秒）。只接受 `0..=MAX_INPUT_LATENCY_MS`
+/// 的有限数值；键缺失、类型错、NaN/∞、负数、越界 ⇒ `None`（= 未测量）。
+fn parse_input_latency_ms(root: &serde_json::Value) -> Option<f32> {
+    let value = root.get("input_latency_ms")?.as_f64()?;
+    let value = value as f32;
+    (value.is_finite() && (0.0..=MAX_INPUT_LATENCY_MS).contains(&value)).then_some(value)
 }
 
 /// 解析插件禁用表（T-FIX-2002209）。逐项容错：路径为空 / 类型不对的条目丢弃；
@@ -1641,6 +1662,11 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
     if settings.smart_download == Some(false) {
         object.insert("smart_download".to_owned(), serde_json::json!(false));
     }
+    // ⭐ T-FIX-2005295：输入延迟是"校准值"；`None`（从未测）不落键，
+    // `Some(0.0)` 必须落键 —— 它和"没有测过"在产品告警上是两件事。
+    if let Some(ms) = settings.input_latency_ms {
+        object.insert("input_latency_ms".to_owned(), serde_json::json!(ms));
+    }
     if !settings.plugin_status.is_empty() {
         let items: Vec<serde_json::Value> = settings
             .plugin_status
@@ -1722,6 +1748,16 @@ pub fn save_audio_devices(output: Option<&str>, input: Option<&str>) {
         settings.audio_output_device = output.map(str::to_owned);
         settings.audio_input_device = input.map(str::to_owned);
     }) {
+        record_save_failure(SaveFailureSubject::AudioDevices, &error);
+    }
+}
+
+/// ⭐ T-FIX-2005295：保存输入延迟校准值；`None` = 清回"未测量"。
+///
+/// 写失败只记待发警告，不让一次面板编辑变成失败（本会话仍按新值录音时，
+/// 调用方应使用传入值而不是再次 `load()`）。
+pub fn save_input_latency_ms(ms: Option<f32>) {
+    if let Err(error) = update(|settings| settings.input_latency_ms = ms) {
         record_save_failure(SaveFailureSubject::AudioDevices, &error);
     }
 }
@@ -2341,6 +2377,7 @@ mod tests {
             scroll_in_play: false,
             smart_download: None,
             plugin_status: Vec::new(),
+            input_latency_ms: None,
         };
         save_to(&path, &settings).expect("临时目录写设置必须成功");
         let text = std::fs::read_to_string(&path).expect("刚写的文件必须能读");
@@ -2892,6 +2929,7 @@ mod tests {
             scroll_in_play: false,
             smart_download: None,
             plugin_status: Vec::new(),
+            input_latency_ms: None,
         };
         save_to(&path, &settings).expect("临时目录写设置必须成功");
         let text = std::fs::read_to_string(&path).expect("刚写的文件必须能读");
@@ -3138,6 +3176,7 @@ mod tests {
             scroll_in_play: false,
             smart_download: None,
             plugin_status: Vec::new(),
+            input_latency_ms: None,
         };
         save_to(&path, &initial).expect("写初始设置");
         // 改语言（save_language 的读-改-写形态）。
@@ -3480,6 +3519,31 @@ mod tests {
         let parsed = load_from(&path);
         assert_eq!(parsed.recent_projects.len(), 1, "坏条目不得连坐其余条目");
         assert_eq!(parsed.recent_projects[0].opened_at_unix_ms, 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ⭐ T-FIX-2005295：输入延迟校准值往返；`Some(0.0)` 与 `None` 是不同状态。
+    #[test]
+    fn input_latency_roundtrip_keeps_measured_zero_distinct_from_unmeasured() {
+        let dir = test_dir("input-latency");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let path = dir.join("settings.json");
+
+        let mut settings = Settings {
+            input_latency_ms: Some(12.5),
+            ..Default::default()
+        };
+        save_to(&path, &settings).expect("写设置");
+        assert_eq!(load_from(&path).input_latency_ms, Some(12.5));
+
+        settings.input_latency_ms = Some(0.0);
+        save_to(&path, &settings).expect("写零延迟");
+        assert_eq!(load_from(&path).input_latency_ms, Some(0.0));
+
+        settings.input_latency_ms = None;
+        save_to(&path, &settings).expect("清回未测量");
+        assert_eq!(load_from(&path).input_latency_ms, None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

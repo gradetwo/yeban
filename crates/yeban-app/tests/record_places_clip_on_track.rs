@@ -401,6 +401,52 @@ fn a_finished_recording_is_placed_on_the_first_audio_track_and_renders_audibly()
     assert_eq!(reopened_placement.duration_ticks, placement.duration_ticks);
 }
 
+/// ⭐ T-FIX-2005295：两轨同时待录 ⇒ 一次落地在同一起点给两轨各一条摆放。
+#[test]
+fn two_armed_tracks_land_on_the_same_start_tick() {
+    let mut base = fixture_project();
+    let first = first_audio_track(&base);
+    let second = add_audio_track(&mut base, "Sync Vox");
+    let (_tier1, _ui, port) = assemble(base);
+    let scratch = Scratch::new("sync");
+    let path = scratch.dir.join("sync-take.wav");
+    write_plain_wav(
+        &path,
+        &PcmFormat::integer(2, 48_000, 24),
+        &PcmBuffer::Int24(vec![0i32; 4_800 * 2]),
+    )
+    .expect("写同步录音 WAV");
+
+    let landed = land_recording_at(
+        &port,
+        &path,
+        NOW,
+        PLAYHEAD_TICK,
+        RecordTarget::Tracks(vec![first, second]),
+    )
+    .expect("两轨同步落地必须成功");
+    assert_eq!(landed.placements.len(), 2, "两轨各一条摆放");
+    assert_eq!(
+        landed.placements[0].placement.start_tick, PLAYHEAD_TICK,
+        "第一条轨起点 = 起录 tick"
+    );
+    assert_eq!(
+        landed.placements[1].placement.start_tick, PLAYHEAD_TICK,
+        "第二条轨起点必须与第一条完全一致"
+    );
+    let after = port.project();
+    for track_id in [first, second] {
+        let track = after.tracks.get(&track_id).expect("目标轨还在");
+        assert!(
+            track
+                .clips
+                .values()
+                .any(|placement| placement.clip_id == landed.clip_id),
+            "轨 {track_id} 必须引用同一条 take"
+        );
+    }
+}
+
 /// ⭐ **⑤ 0 帧不摆**：0 帧 WAV ⇒ 明确拒绝，`clip_pool`／摆放／资产池全部一位不动。
 #[test]
 fn a_zero_frame_take_is_refused_before_anything_is_placed_or_pooled() {

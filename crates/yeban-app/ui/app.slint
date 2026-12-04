@@ -635,6 +635,8 @@ export component MainWindow inherits Window {
     in-out property <[string]> audio-input-device-labels: [];
     in-out property <float> audio-input-level: 0.0;
     in-out property <string> audio-input-level-text: "";
+    /// ⭐ T-FIX-2005295：音频设置里的输入延迟手填文本（空 = 未测量）。
+    in-out property <string> audio-input-latency-text: "";
     in-out property <int> audio-output-device-index: 0;
     in-out property <[string]> audio-output-device-labels: [];
     // 焦点读数（T-FIX-131）：从 Slint 自己的 `has-focus` 推导，⛔ 不是第三份写态。
@@ -1388,6 +1390,8 @@ export component MainWindow inherits Window {
     callback audio-input-picked(int);
     callback audio-output-picked(int);
     callback audio-play-test-tone();
+    /// ⭐ T-FIX-2005295：手填输入延迟（毫秒，空 = 未测量）。
+    callback audio-input-latency-edited(string);
     callback audio-refresh-devices();
     callback apply-drum-gen();
     callback apply-humanize();
@@ -3713,11 +3717,13 @@ export component MainWindow inherits Window {
             status-text: root.audio-device-status;
             input-level: root.audio-input-level;
             input-level-text: root.audio-input-level-text;
+            input-latency-text <=> root.audio-input-latency-text;
             close => { root.close-audio-settings(); }
             output-picked(i) => { root.audio-output-picked(i); }
             input-picked(i) => { root.audio-input-picked(i); }
             refresh-devices => { root.audio-refresh-devices(); }
             play-test-tone => { root.audio-play-test-tone(); }
+            input-latency-edited(text) => { root.audio-input-latency-edited(text); }
         }
 
         midi-input-settings := MidiInputSettingsDialog {

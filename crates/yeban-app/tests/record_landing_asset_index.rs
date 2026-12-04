@@ -233,7 +233,7 @@ fn landing_the_same_take_twice_does_not_duplicate_the_declaration() {
 
     // 第一次落地：索引已有 ⇒ 不产 `Op::SetAsset`；会话池初始为空 ⇒ 补一次字节。
     let before = archive_of(&port);
-    land_recording_at(&port, &wav, NOW, 0, target).expect("落地必须成功");
+    land_recording_at(&port, &wav, NOW, 0, target.clone()).expect("落地必须成功");
     let first = archive_of(&port);
     assert_eq!(
         first.project.assets.len(),

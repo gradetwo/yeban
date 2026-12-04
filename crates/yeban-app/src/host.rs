@@ -6034,6 +6034,34 @@ fn restart_audio_input_test(ui: &MainWindow, state: &Rc<RefCell<AudioPanelState>
 ///   三处一起回滚到原设备，状态行写明原因与“已回退”（旧设备腿继续响，⛔ 不假装切换成功）；
 /// - 输入电平只活在面板打开期间：50 ms 定时器抽临时输入流的峰值，
 ///   关面板停表拆流。
+///
+/// ⭐ T-FIX-2005295：把已存输入延迟格式化成手填框文本；`None` = 空串（未测量）。
+fn format_input_latency_text(ms: Option<f32>) -> String {
+    ms.map_or_else(String::new, |ms| format!("{ms:?}"))
+}
+
+/// ⭐ T-FIX-2005295：解析手填输入延迟（毫秒）。
+///
+/// 空串 = 清除校准（`None`）；非数字 / 负数 / NaN / 超过
+/// [`crate::settings::MAX_INPUT_LATENCY_MS`] ⇒ 响亮拒绝，⛔ 不静默当成 0。
+fn parse_input_latency_text(text: &str) -> Result<Option<f32>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let ms = text
+        .parse::<f32>()
+        .map_err(|_| format!("输入延迟“{text}”不是数字（单位是毫秒）"))?;
+    if !ms.is_finite() || ms < 0.0 || ms > crate::settings::MAX_INPUT_LATENCY_MS {
+        return Err(format!(
+            "输入延迟 {ms} ms 越界；只接受 0…{} ms 的有限值",
+            crate::settings::MAX_INPUT_LATENCY_MS
+        ));
+    }
+    Ok(Some(ms))
+}
+
+/// 音频设置面板的接线（T-FIX-71；T-FIX-2005295 扩输入延迟校准）。
 pub fn wire_audio_settings(
     ui: &MainWindow,
     production: Rc<RefCell<ProductionLoop>>,
@@ -6043,6 +6071,9 @@ pub fn wire_audio_settings(
     // T-FIX-157：编曲跟随模式的装配初值（与音频设备选择同批读出的本机设置）。
     // ⛔ 不由 `apply_view` 写：它是播放偏好、不是工程投影，切换走命令分发表落盘。
     ui.set_scroll_in_play(stored.scroll_in_play);
+    // ⭐ T-FIX-2005295：输入延迟校准值直接回填到「设置 → 音频」手填框；
+    // 空串 = 从没测过（录音时会响亮提示未补偿）。
+    ui.set_audio_input_latency_text(format_input_latency_text(stored.input_latency_ms).into());
     let state = Rc::new(RefCell::new(AudioPanelState {
         output_names: vec![None],
         input_names: vec![None],
@@ -6299,6 +6330,29 @@ pub fn wire_audio_settings(
                     Err(error) => fail(&ui, &error),
                 },
                 Err(error) => fail(&ui, &error),
+            }
+        });
+    }
+    {
+        // ⭐ T-FIX-2005295：输入延迟手填（毫秒）。空串 = 清回未测量；
+        // 非法值响亮拒绝并保留原文本（⛔ 不静默当成 0）。
+        let weak = ui.as_weak();
+        ui.on_audio_input_latency_edited(move |text: slint::SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            match parse_input_latency_text(text.as_str()) {
+                Ok(ms) => {
+                    crate::settings::save_input_latency_ms(ms);
+                    report_pending_settings_warnings(&ui);
+                    let message = ms.map_or_else(
+                        || "输入延迟已清为“未测量”：录音时将不做补偿并响亮提示。".to_owned(),
+                        |ms| format!("输入延迟已保存：{ms} ms（下次录音起生效）。"),
+                    );
+                    report_notice(&ui, &message, false);
+                }
+                Err(error) => report_notice(&ui, &error, true),
             }
         });
     }
@@ -11392,6 +11446,28 @@ mod record_landing_warning_tests {
     }
 }
 
+#[cfg(test)]
+mod input_latency_text_tests {
+    use super::{format_input_latency_text, parse_input_latency_text};
+
+    #[test]
+    fn empty_means_unmeasured_and_values_roundtrip() {
+        assert_eq!(parse_input_latency_text(""), Ok(None));
+        assert_eq!(parse_input_latency_text("   "), Ok(None));
+        assert_eq!(parse_input_latency_text("12.5"), Ok(Some(12.5)));
+        assert_eq!(parse_input_latency_text("0"), Ok(Some(0.0)));
+        assert_eq!(format_input_latency_text(None), "");
+        assert_eq!(format_input_latency_text(Some(12.5)), "12.5");
+    }
+
+    #[test]
+    fn invalid_values_are_loud_not_treated_as_zero() {
+        assert!(parse_input_latency_text("abc").is_err());
+        assert!(parse_input_latency_text("-1").is_err());
+        assert!(parse_input_latency_text("6000").is_err());
+    }
+}
+
 /// ⭐ 任务单 `#213`：录音器已被同一线程借用时的**一行**降级文案。
 ///
 /// 单独提成常量：① 判据按**逐字子串**数 stderr 行数（子进程读回）；② 让这条边界的
@@ -11879,6 +11955,24 @@ thread_local! {
         const { RefCell::new(None) };
 }
 
+/// ⭐ T-FIX-2005295：一条 take 的输入延迟补偿读数（随落盘任务排队，⛔ 不读全局）。
+#[derive(Clone, Copy, Debug)]
+struct TakeCompensation {
+    /// 起录时读到的校准值（`None` = 未测量 ⇒ 未补偿）。
+    latency_samples: Option<u32>,
+    /// 补偿前的起录 tick（播放头 + 预备拍）。
+    raw_start_tick: u64,
+    /// 实际向前移动的 tick（工程开头会被饱和，如实只记真正应用的量）。
+    applied_ticks: u64,
+}
+
+/// 一条待落盘的停录任务：句柄 + 停录瞬间的目标轨 + 该 take 的延迟补偿读数。
+type PendingLanding = (
+    crate::record_wav::RecordLanding,
+    Option<crate::record_landing::RecordTarget>,
+    Option<TakeCompensation>,
+);
+
 /// ⭐ T-FIX-348：**结束一条 take 的唯一入口**。
 ///
 /// 三个入口共用它：录音键（再次按下）、停止按钮、空格/播放键。它们都只做
@@ -11910,6 +12004,8 @@ struct RecordControl {
     /// 解析一次，`apply_stopped` 取走（`take`）后原样用；起录失败／停录后
     /// 为 `None`（⛔ 不许上一条 take 的目标轨漏进下一条）。
     target_track: std::cell::Cell<Option<crate::record_landing::RecordTarget>>,
+    /// ⭐ T-FIX-2005295：本次 take 的输入延迟补偿读数（停录时随任务取走）。
+    take_compensation: std::cell::Cell<Option<TakeCompensation>>,
     /// ⭐ T-FIX-331：当前待录的轨道（宿主状态，Arm 切换时写，落点解析时读）。
     track_arms: std::cell::RefCell<Vec<yeban_model::EntityId>>,
     /// ⭐ T-FIX-430：**待落盘的后台任务队列**。停录那一刻 `Recorder::stop_async` 立即返回
@@ -11923,12 +12019,7 @@ struct RecordControl {
     /// 后台写盘，第二段若覆盖单槽，上一段的 [`crate::record_wav::RecordLanding`] 会被
     /// 直接丢弃 —— 线程虽 detach 跑完，结果却永远不进工程。队列保证每个句柄都会被
     /// `poll_landing` 消费到 `try_take() == Some` 后才出队，⛔ 不在替换时 drop。
-    pending_landing: std::cell::RefCell<
-        std::collections::VecDeque<(
-            crate::record_wav::RecordLanding,
-            Option<crate::record_landing::RecordTarget>,
-        )>,
-    >,
+    pending_landing: std::cell::RefCell<std::collections::VecDeque<PendingLanding>>,
     /// ⭐ T-FIX-430：轮询 `pending_landing` 的 50 ms 定时器（只在有待落盘任务时启动）。
     poll_timer: slint::Timer,
     /// ⭐ T-FIX-430：自身弱引用 —— 定时器回调需要在 `&self` 之外拿到 `Rc<RecordControl>`
@@ -12079,10 +12170,11 @@ impl RecordControl {
         match landing {
             Ok(landing) => {
                 let target = self.target_track.take();
+                let compensation = self.take_compensation.take();
                 let (pending_count, first) = {
                     let mut queue = self.pending_landing.borrow_mut();
                     let first = queue.is_empty();
-                    queue.push_back((landing, target));
+                    queue.push_back((landing, target, compensation));
                     (queue.len(), first)
                 };
                 if let Some(ui) = self.ui.upgrade() {
@@ -12110,7 +12202,11 @@ impl RecordControl {
             }
             Err(error) => {
                 // 起录前就失败：target_track 还没被 take，沿用 apply_stopped 的兜底。
-                self.apply_stopped(Err(error), self.target_track.take());
+                self.apply_stopped(
+                    Err(error),
+                    self.target_track.take(),
+                    self.take_compensation.take(),
+                );
             }
         }
     }
@@ -12133,27 +12229,30 @@ impl RecordControl {
     fn poll_landing(&self) {
         let taken = {
             let mut queue = self.pending_landing.borrow_mut();
-            let Some((landing, _)) = queue.front_mut() else {
+            let Some((landing, _, _)) = queue.front_mut() else {
                 return;
             };
             let Some(done) = landing.try_take() else {
                 return;
             };
             // 只有 `try_take() == Some` 才允许出队：⛔ 未完成的句柄不得被替换或 drop。
-            let (_, target) = queue.pop_front().expect("刚读到的队首必然存在");
-            Some((done, target, queue.is_empty()))
+            let (_, target, compensation) = queue.pop_front().expect("刚读到的队首必然存在");
+            Some((done, target, compensation, queue.is_empty()))
         };
-        if let Some((done, target, drained)) = taken {
+        if let Some((done, target, compensation, drained)) = taken {
             if drained {
                 self.poll_timer.stop();
             }
             // 队列里还有下一段时定时器继续跑；每拍只落一段，保证 FIFO 与工程提交顺序。
-            self.apply_stopped(done, target);
+            self.apply_stopped(done, target, compensation);
         }
     }
 
     /// 录音键：在录 ⇒ 停录落地；没在录 ⇒ 起录。
     fn toggle(&self) {
+        // ⭐ T-FIX-2005295：输入延迟是**本机校准值**，在起录这一刻读一次；
+        // 文件读取放在录音器借用之外（⛔ 不在 `'toggle` 的借用里做 I/O）。
+        let input_latency_ms = crate::settings::load().input_latency_ms;
         let toggle = 'toggle: {
             let mut recorder = match self.recorder.try_borrow_mut() {
                 Ok(recorder) => recorder,
@@ -12193,7 +12292,34 @@ impl RecordControl {
                 // 也是预备拍会话的边界（`record_count_in_ticks(` 的调用次数不变，仍为 1）。
                 let count_in_ticks =
                     record_count_in_ticks(self.undo.as_deref(), project_guard.as_deref());
-                let start_tick = (self.playhead_tick)().saturating_add(count_in_ticks);
+                let raw_start_tick = (self.playhead_tick)().saturating_add(count_in_ticks);
+                let latency_samples = input_latency_ms.map(|ms| {
+                    (f64::from(ms) / 1000.0 * f64::from(sample_rate))
+                        .round()
+                        .clamp(0.0, f64::from(u32::MAX)) as u32
+                });
+                let Some(project) = project_guard.as_deref() else {
+                    break 'toggle RecordToggle::RateError(
+                        "读不到当前工程的采样率（当前没有打开的工程）".to_owned(),
+                    );
+                };
+                let Some((start_tick, applied_ticks)) =
+                    crate::record_landing::compensated_start_tick(
+                        project,
+                        raw_start_tick,
+                        latency_samples,
+                    )
+                else {
+                    break 'toggle RecordToggle::LatencyError(format!(
+                        "输入延迟 {} 采样无法换算成 tick（工程速度/采样率病态）；⛔ 本次不录，避免落点错位",
+                        latency_samples.unwrap_or(0)
+                    ));
+                };
+                self.take_compensation.set(Some(TakeCompensation {
+                    latency_samples,
+                    raw_start_tick,
+                    applied_ticks,
+                }));
                 // ⭐ T-FIX-748：预备拍发声 —— 在起录之前武装（启动走带＋强制节拍器
                 // 计划），失败 ⇒ 响亮警告、无声继续，⛔ 不拦起录。`project_guard`
                 // 还活着 ⇒ 事实从它手里现读（⛔ 不再借一次工程，会 panic）。
@@ -12236,6 +12362,9 @@ impl RecordControl {
                     // ⭐ T-ISS-MX6IZQJT：起录失败 ⇒ 本次起录启动的走带也滚回去
                     // （⛔ 不许留下一条"为录音启动、却没有录音"的走带）。
                     self.end_record_transport_for_take();
+                    self.take_compensation.set(None);
+                } else {
+                    self.announce_input_latency(input_latency_ms, self.take_compensation.get());
                 }
                 self.apply_started(started);
             }
@@ -12246,6 +12375,52 @@ impl RecordControl {
                     self.outcome.report(&ui, Some(error));
                 }
             }
+            RecordToggle::LatencyError(error) => {
+                self.take_compensation.set(None);
+                if let Some(ui) = self.ui.upgrade() {
+                    self.outcome.report(&ui, Some(error));
+                }
+            }
+        }
+    }
+
+    /// ⭐ T-FIX-2005295：起录成功时把输入延迟补偿读数**响亮**写进界面。
+    ///
+    /// 未测量 ⇒ 错误级提示（本条 take 未补偿）；已测量 ⇒ 常规提示 + 起点变化。
+    fn announce_input_latency(
+        &self,
+        latency_ms: Option<f32>,
+        compensation: Option<TakeCompensation>,
+    ) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        let Some(comp) = compensation else {
+            return;
+        };
+        match latency_ms {
+            None => report_notice(
+                &ui,
+                "输入延迟未测量：本次录音未做输入延迟补偿，录进来的起点可能比走带晚。\
+                 可在「设置 → 音频」手填延迟（毫秒）后重录。",
+                true,
+            ),
+            Some(ms) if comp.latency_samples == Some(0) => report_notice(
+                &ui,
+                &format!("输入延迟 {ms:.2} ms（已校准为零）：本次落点不偏移。"),
+                false,
+            ),
+            Some(ms) => report_notice(
+                &ui,
+                &format!(
+                    "输入延迟补偿 {ms:.2} ms（{} 采样）：落点 {} → {} tick（提前 {} tick）。",
+                    comp.latency_samples.unwrap_or(0),
+                    comp.raw_start_tick,
+                    comp.raw_start_tick.saturating_sub(comp.applied_ticks),
+                    comp.applied_ticks
+                ),
+                false,
+            ),
         }
     }
 
@@ -12413,6 +12588,7 @@ impl RecordControl {
         &self,
         stopped: Result<crate::record_wav::RecordReport, crate::record_wav::RecordError>,
         target: Option<crate::record_landing::RecordTarget>,
+        compensation: Option<TakeCompensation>,
     ) {
         let empty_report = match &stopped {
             Ok(report) if report.frames == 0 => Some(format!(
@@ -12467,6 +12643,7 @@ impl RecordControl {
             Err(_) => None,
         };
         let mut landing_report: Option<String> = None;
+        let mut landing_success: Option<String> = None;
         let mut landed_in_project = false;
         match &stopped {
             Ok(report) => {
@@ -12496,6 +12673,47 @@ impl RecordControl {
                             ) {
                                 Ok(landed) => {
                                     eprintln!("[yeban-app] {}", landed.summary());
+                                    let track_names = port
+                                        .with_project(|project| {
+                                            landed
+                                                .placements
+                                                .iter()
+                                                .map(|placed| {
+                                                    project
+                                                        .tracks
+                                                        .get(&placed.track_id)
+                                                        .map_or_else(
+                                                            || {
+                                                                placed
+                                                                    .track_id
+                                                                    .to_canonical_string()
+                                                            },
+                                                            |track| track.name.clone(),
+                                                        )
+                                                })
+                                                .collect::<Vec<_>>()
+                                        })
+                                        .unwrap_or_default();
+                                    let start_tick = landed
+                                        .placements
+                                        .first()
+                                        .map(|placed| placed.placement.start_tick)
+                                        .unwrap_or(0);
+                                    let latency_note = match compensation {
+                                        Some(comp) => match comp.latency_samples {
+                                            None => "输入延迟未测量（未补偿）".to_owned(),
+                                            Some(samples) => format!(
+                                                "输入延迟 {samples} 采样，落点提前 {} tick",
+                                                comp.applied_ticks
+                                            ),
+                                        },
+                                        None => "输入延迟读数缺失（旧路，未补偿）".to_owned(),
+                                    };
+                                    landing_success = Some(format!(
+                                        "录音已落：{} 轨同步（{}），起点 {start_tick} tick；{latency_note}。",
+                                        landed.placements.len(),
+                                        track_names.join("、")
+                                    ));
                                     landed_in_project = true;
                                 }
                                 Err(error) => {
@@ -12539,6 +12757,11 @@ impl RecordControl {
                         )
                     }),
             );
+            if let Some(message) = landing_success {
+                // ⭐ T-FIX-2005295：落点/延迟回执是**成功信息**，不走错误通道；
+                // 但必须可见（含轨名、起点、是否补偿），⛔ 不只写 stderr。
+                report_notice(&ui, &message, false);
+            }
         }
     }
 
@@ -12881,6 +13104,7 @@ fn install_record_control(
         record_transport: std::cell::Cell::new(false),
         // ⭐ 起录成功时才解析目标轨（T-FIX-239）；此前没有。
         target_track: std::cell::Cell::new(None),
+        take_compensation: std::cell::Cell::new(None),
         // ⭐ T-FIX-331：当前待录的轨道（安装时按界面 Arm 状态播种）。
         track_arms: std::cell::RefCell::new(track_arms),
         // ⭐ T-FIX-430：待落盘槽 + 轮询定时器 + 自弱引用（下面立刻填 self_weak）。
@@ -12946,6 +13170,8 @@ enum RecordToggle {
     Started(Result<(), crate::record_wav::RecordError>),
     /// ⭐ T-FIX-2003599：起录前读不到工程采样率（⛔ 不建会话、不落盘）。
     RateError(String),
+    /// ⭐ T-FIX-2005295：输入延迟换算失败（⛔ 不建会话、⛔ 不把延迟当成 0）。
+    LatencyError(String),
 }
 
 /// ⭐ 把录音结果写进界面（⭐ 失败**出声**：⛔ 不静默）。

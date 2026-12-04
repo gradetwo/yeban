@@ -195,7 +195,11 @@ pub struct RecordedClip {
     /// 解码事实。
     pub facts: AudioImportFacts,
     /// 本次的摆放（`None` = 工程里**没有**音频轨，无处可摆；如实登记，⛔ 不假装）。
+    /// 多轨同步时这是**第一条**摆放；全部摆放见 [`Self::placements`]。
     pub placement: Option<PlacedRecording>,
+    /// ⭐ T-FIX-2005295：本次落地的全部摆放（单轨时长度 1；多轨同步时按目标轨顺序）。
+    /// 它们共享同一 `clip_id` 与同一 `start_tick`。
+    pub placements: Vec<PlacedRecording>,
     /// `true` = 本次真的提交了操作（`AddClip` 和／或摆放）；`false` = 一位都没改。
     pub committed: bool,
     /// 提交身份（`None` = 没有提交，即幂等命中）。
@@ -221,7 +225,8 @@ impl RecordedClip {
         format!(
             "recorded-clip: path={} name={} asset={} asset-bytes={} frames={} rate={} \
              channels={} bits={} float={} clip={} placement={placement_id} track={track_id} \
-             start-tick={start_tick} duration-ticks={duration_ticks} committed={} commit={}",
+             start-tick={start_tick} duration-ticks={duration_ticks} placements={} \
+             committed={} commit={}",
             self.path.display(),
             self.clip_name,
             self.asset,
@@ -232,6 +237,7 @@ impl RecordedClip {
             self.facts.bits_per_sample,
             self.facts.is_float,
             self.clip_id.to_canonical_string(),
+            self.placements.len(),
             self.committed,
             self.commit
                 .map_or_else(|| "<none>".to_owned(), |id| id.to_canonical_string()),
@@ -419,12 +425,17 @@ impl From<AudioImportError> for RecordLandingError {
 ///
 /// ⛔ **不再**有"默认第一条音频轨"：多条音频轨时没有选择 ⇒ 响亮地拒绝
 /// （[`RecordLandingError::NoTargetTrack`]），⛔ 不猜。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecordTarget {
     /// 落到这条音频轨。
     Track(EntityId),
+    /// ⭐ T-FIX-2005295：多条音频轨同时待录 ⇒ **一条 take 同起点落到全部这些轨**。
+    ///
+    /// 这些轨的摆放共享同一份素材（同一个 `clip_id`）与同一个 `start_tick`；
+    /// 任何一条轨的校验/重叠检查失败 ⇒ 整次落地拒绝，⛔ 不做半批提交。
+    Tracks(Vec<EntityId>),
     /// 工程里**没有**音频轨 ⇒ 落点方在提交前响亮拒绝
-    /// （[`RecordLandingError::NoAudioTrack`]，见 [`plan_placement`]）。
+    /// （[`RecordLandingError::NoAudioTrack`]，见 [`plan_placements`]）。
     NoAudioTrack,
     /// 工程里有多条音频轨，但没有一条被选中／待录 ⇒ 响亮地拒绝。
     NoSelection,
@@ -447,11 +458,12 @@ pub fn audio_track_ids(project: &YebanProjectV1) -> Vec<EntityId> {
 /// ⭐ **纯函数**：从"待录的轨 ＋ 选中的轨"解析出本次录音的目标轨（T-FIX-239）。
 ///
 /// 优先级（**第一条**命中的胜出）：
-/// 1. **待录**的音频轨（`armed` 里按调用方给的顺序 —— 调用方传 UI 行序）；
-///    多条待录时选中轨在待录集合里就按选中轨消歧，不在集合里 ⇒ `NoSelection`
-///    （T-FIX-331：⛔ 不按行序猜第一条）；
+/// 1. **待录**的音频轨（`armed` 与工程音频轨的交集，按工程 `BTreeMap` 键序）：
+///    - 多条待录 ⇒ [`RecordTarget::Tracks`]：同一 take 同起点落到全部待录轨
+///      （T-FIX-2005295；⛔ 不再用选中轨消歧，也不按界面行序猜）；
+///    - 恰好一条 ⇒ [`RecordTarget::Track`]；
 /// 2. **选中**的音频轨（`selected`）；
-/// 3. 工程里**恰好只有一条**音频轨 ⇒ 就是它（没得选 ⇒ 不是"静默猜"）；
+/// 3. 工程里**恰好只有一条**音频轨 ⇒ 就是它（没得选 ⇒ 不是“静默猜”）；
 /// 4. 否则 [`RecordTarget::NoSelection`]（响亮地拒绝，⛔ 不落到第一条）。
 ///
 /// ⛔ **非音频轨（MIDI／Aux／Master）与不存在的 id 一律跳过**：把音频片段摆到
@@ -467,15 +479,17 @@ pub fn resolve_record_target(
     if audio.is_empty() {
         return RecordTarget::NoAudioTrack;
     }
-    // ⭐ T-FIX-331：多条待录 ⇒ 选中轨在待录集合里就按选中轨消歧；
-    // 不在集合里 ⇒ 拒绝，⛔ 不按行序猜。
-    if armed.iter().filter(|id| audio.contains(id)).count() > 1 {
-        return selected
-            .filter(|selected| armed.contains(selected) && audio.contains(selected))
-            .map(RecordTarget::Track)
-            .unwrap_or(RecordTarget::NoSelection);
+    // ⭐ T-FIX-2005295：多条音频轨同时待录 ⇒ 全部落录（不再用选中轨消歧）。
+    // 去重按 `audio` 的 BTreeMap 顺序，保证跨进程/跨次录音的批次顺序稳定。
+    let armed_audio: Vec<EntityId> = audio
+        .iter()
+        .filter(|id| armed.contains(id))
+        .copied()
+        .collect();
+    if armed_audio.len() > 1 {
+        return RecordTarget::Tracks(armed_audio);
     }
-    if let Some(track) = armed.iter().find(|id| audio.contains(id)) {
+    if let Some(track) = armed_audio.first() {
         return RecordTarget::Track(*track);
     }
     if let Some(track) = selected.filter(|id| audio.contains(id)) {
@@ -485,6 +499,38 @@ pub fn resolve_record_target(
         return RecordTarget::Track(audio[0]);
     }
     RecordTarget::NoSelection
+}
+
+/// ⭐ T-FIX-2005295：把**输入延迟**从起录 tick 里减掉，返回
+/// `(补偿后的落点 tick, 实际应用的延迟 tick)`。
+///
+/// `latency_samples == None` ⇒ 未测量：原样返回 `(raw_tick, 0)`，由调用方
+/// **响亮**提示"未补偿"；`Some(n)` ⇒ 按当前速度把 `n` 帧换成 tick 并向前移。
+/// 起录点在工程开头、延迟大于播放头时，落点饱和到 0，`applied_ticks` 如实
+/// 只记真正减掉的部分（⛔ 不假装整段都补偿了）。
+///
+/// 速度病态（`bpm <= 0` / 采样率 0）⇒ `None`；调用方必须响亮拒绝，⛔ 不静默
+/// 把延迟当成 0。
+#[must_use]
+pub fn compensated_start_tick(
+    project: &YebanProjectV1,
+    raw_tick: u64,
+    latency_samples: Option<u32>,
+) -> Option<(u64, u64)> {
+    let Some(samples) = latency_samples else {
+        return Some((raw_tick, 0));
+    };
+    if samples == 0 {
+        return Some((raw_tick, 0));
+    }
+    let requested = yeban_model::time_math::frames_to_ticks_ceil(
+        u64::from(samples),
+        PPQ,
+        project.bpm,
+        project.audio_config.sample_rate.hz(),
+    )?;
+    let applied = requested.min(raw_tick);
+    Some((raw_tick.saturating_sub(applied), applied))
 }
 
 /// ⭐ **停录成功之后的落地函数**（播放头取 0、无目标轨的兼容形态）。
@@ -633,11 +679,28 @@ pub fn land_recording_at(
     if target == RecordTarget::NoAudioTrack {
         return Err(RecordLandingError::NoAudioTrack);
     }
-    let mut placement = plan_placement(&project, &plan, start_tick, target)?;
-    let punch_removals = match &mut placement {
-        Some(placed) => apply_punch_interval(&project, &plan, placed)?,
-        None => Vec::new(),
+    // punch 区间会先移除旧 take ⇒ 有 punch 时不能先按原工程查重叠；
+    // 无 punch 时直接走带重叠检查的普通入口（保留 T-FIX-839 的既有错误形态）。
+    let punch_active = project.transport.punch_out_tick.is_some();
+    let mut placements = if punch_active {
+        plan_placements_without_overlap_check(&project, &plan, start_tick, target)?
+    } else {
+        plan_placements(&project, &plan, start_tick, target)?
     };
+    let mut punch_removals = Vec::new();
+    for placed in &mut placements {
+        punch_removals.extend(apply_punch_interval(&project, &plan, placed)?);
+    }
+    // punch 区间内整条旧摆放会在同一次提交里被移除 ⇒ 重叠检查必须把它们排除，
+    // 否则“punch 替换旧 take”会被误判成新增重叠（T-FIX-840 的既有行为）。
+    let removed: std::collections::BTreeSet<EntityId> = punch_removals
+        .iter()
+        .filter_map(|op| match op {
+            Op::RemoveClipPlacement { placement_id, .. } => Some(*placement_id),
+            _ => None,
+        })
+        .collect();
+    ensure_no_overlap(&project, &placements, &removed)?;
     let mut ops = plan.ops;
     // 整条落在 punch 区间内的旧摆放：与 AddClip 同一次提交 ⇒ 一步撤销恢复。
     ops.extend(punch_removals);
@@ -682,7 +745,7 @@ pub fn land_recording_at(
             },
         );
     }
-    if let Some(placed) = &placement {
+    for placed in &placements {
         ops.push(Op::AddClipPlacement {
             track_id: placed.track_id,
             placement: placed.placement,
@@ -699,6 +762,7 @@ pub fn land_recording_at(
     };
     // 资产池登记（幂等；同键不重复）。放在提交**之后**，理由见函数头。
     port.insert_asset(plan.asset.clone(), plan.bytes.clone());
+    let placement = placements.first().cloned();
     Ok(RecordedClip {
         path: plan.path,
         asset: plan.asset,
@@ -707,6 +771,7 @@ pub fn land_recording_at(
         clip_name: plan.clip.name,
         facts: plan.facts,
         placement,
+        placements,
         committed: commit.is_some(),
         commit,
     })
@@ -735,26 +800,31 @@ pub fn land_recording_at(
 ///
 /// **没有音频轨** ⇒ [`RecordLandingError::NoAudioTrack`]：工程里无处可摆，
 /// 响亮地拒绝（⛔ 不登记片段、⛔ 不硬塞到别的轨）。
-fn plan_placement(
+fn plan_placements_without_overlap_check(
     project: &YebanProjectV1,
     plan: &RecordingPlan,
     start_tick: u64,
     target: RecordTarget,
-) -> Result<Option<PlacedRecording>, RecordLandingError> {
-    let track_id = match target {
-        RecordTarget::Track(id) => {
-            let is_audio = project
-                .tracks
-                .get(&id)
-                .is_some_and(|track| track.kind == TrackKind::Audio);
-            if !is_audio || id == project.master_bus_track_id {
-                return Err(RecordLandingError::TargetTrack { track: id });
-            }
-            id
+) -> Result<Vec<PlacedRecording>, RecordLandingError> {
+    let track_ids = match target {
+        RecordTarget::Track(id) => vec![id],
+        // 空集合不能静默成功；多轨集合必须逐条校验，任何一条坏 ⇒ 整批拒绝。
+        RecordTarget::Tracks(ids) if ids.is_empty() => {
+            return Err(RecordLandingError::NoTargetTrack);
         }
+        RecordTarget::Tracks(ids) => ids,
         RecordTarget::NoAudioTrack => return Err(RecordLandingError::NoAudioTrack),
         RecordTarget::NoSelection => return Err(RecordLandingError::NoTargetTrack),
     };
+    for track_id in &track_ids {
+        let is_audio = project
+            .tracks
+            .get(track_id)
+            .is_some_and(|track| track.kind == TrackKind::Audio);
+        if !is_audio || *track_id == project.master_bus_track_id {
+            return Err(RecordLandingError::TargetTrack { track: *track_id });
+        }
+    }
     let duration_ticks = project
         .tempo()
         .ticks_for_frames_from(
@@ -769,48 +839,80 @@ fn plan_placement(
             sample_rate: plan.facts.sample_rate,
             frames: plan.facts.frames,
         })?;
-    // ⭐ T-FIX-839：落地前查目标轨的**时间重叠**。
-    // 区间按半开 [start, start+duration) 比较；静音摆放不发声，不算冲突。
-    // 现有模型 Op 只能整条移除 / 改长度 / 平移起点，无法把"旧 take 的头部"
-    // 按任意 tick 从素材里裁掉（`SetClipPlacementOffset` 只给 ±100ms 相位偏移，
-    // 不是内容裁剪）⇒ 按任务给的另一条口径：**响亮拒绝并列出冲突 id**，
-    // ⛔ 不静默新增同时段摆放。
-    let end_tick = start_tick.saturating_add(duration_ticks);
-    let conflicts: Vec<EntityId> = project
-        .tracks
-        .get(&track_id)
-        .into_iter()
-        .flat_map(|track| track.clips.iter())
-        .filter(|(_, existing)| !existing.muted && existing.duration_ticks > 0)
-        .filter(|(_, existing)| {
-            let existing_end = existing.start_tick.saturating_add(existing.duration_ticks);
-            existing.start_tick < end_tick && start_tick < existing_end
-        })
-        .map(|(id, _)| *id)
-        .collect();
-    if !conflicts.is_empty() {
-        return Err(RecordLandingError::OverlappingPlacements {
-            track: track_id,
-            start_tick,
-            end_tick,
-            conflicts,
+    let mut placements = Vec::with_capacity(track_ids.len());
+    for track_id in track_ids {
+        placements.push(PlacedRecording {
+            track_id,
+            placement: ClipPlacement {
+                id: EntityId::new(),
+                clip_id: plan.clip.id,
+                start_tick,
+                duration_ticks,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
         });
     }
-    Ok(Some(PlacedRecording {
-        track_id,
-        placement: ClipPlacement {
-            id: EntityId::new(),
-            clip_id: plan.clip.id,
-            start_tick,
-            duration_ticks,
-            loop_config: LoopConfig::default(),
-            muted: false,
-            offset_samples: None,
-            fade_in_ticks: None,
-            fade_out_ticks: None,
-            source_start_samples: None,
-        },
-    }))
+    Ok(placements)
+}
+
+/// 普通落地路径的规划入口：先算摆放，再按**未受 punch 影响**的工程检查重叠。
+fn plan_placements(
+    project: &YebanProjectV1,
+    plan: &RecordingPlan,
+    start_tick: u64,
+    target: RecordTarget,
+) -> Result<Vec<PlacedRecording>, RecordLandingError> {
+    let placements = plan_placements_without_overlap_check(project, plan, start_tick, target)?;
+    ensure_no_overlap(project, &placements, &std::collections::BTreeSet::new())?;
+    Ok(placements)
+}
+
+/// ⭐ T-FIX-839：落地前查目标轨的**时间重叠**。
+///
+/// 区间按半开 `[start, start+duration)` 比较；静音摆放不发声，不算冲突。
+/// 现有模型 Op 只能整条移除 / 改长度 / 平移起点，无法把“旧 take 的头部”按任意
+/// tick 从素材里裁掉（`SetClipPlacementOffset` 只给 ±100ms 相位偏移，不是内容裁剪）
+/// ⇒ **响亮拒绝并列出冲突 id**，⛔ 不静默新增同时段摆放。
+///
+/// `ignored` 是本批次会先移除的旧摆放（punch 区间内整条覆盖的 take）；
+/// 它们不算冲突，否则 punch 替换会被误拒。
+fn ensure_no_overlap(
+    project: &YebanProjectV1,
+    placements: &[PlacedRecording],
+    ignored: &std::collections::BTreeSet<EntityId>,
+) -> Result<(), RecordLandingError> {
+    for placed in placements {
+        let track_id = placed.track_id;
+        let start_tick = placed.placement.start_tick;
+        let end_tick = start_tick.saturating_add(placed.placement.duration_ticks);
+        let conflicts: Vec<EntityId> = project
+            .tracks
+            .get(&track_id)
+            .into_iter()
+            .flat_map(|track| track.clips.iter())
+            .filter(|(id, _)| !ignored.contains(id))
+            .filter(|(_, existing)| !existing.muted && existing.duration_ticks > 0)
+            .filter(|(_, existing)| {
+                let existing_end = existing.start_tick.saturating_add(existing.duration_ticks);
+                existing.start_tick < end_tick && start_tick < existing_end
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        if !conflicts.is_empty() {
+            return Err(RecordLandingError::OverlappingPlacements {
+                track: track_id,
+                start_tick,
+                end_tick,
+                conflicts,
+            });
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -914,25 +1016,20 @@ mod tests {
         );
     }
 
-    /// ⭐ T-FIX-331：多条待录 ⇒ 选中轨在待录集合里就按选中轨消歧；
-    /// 不在集合里 ⇒ 拒绝，⛔ 不按行序猜。
+    /// ⭐ T-FIX-2005295：多条待录 ⇒ **全部落录**（一条 take 同起点到每一轨），
+    /// 不再用选中轨消歧。顺序按工程音频轨键序，保证可复现。
     #[test]
-    fn multiple_armed_tracks_use_selection_then_refuse() {
+    fn multiple_armed_tracks_land_on_all_tracks() {
         let (project, first, second) = two_audio_tracks_project();
         assert_eq!(
-            resolve_record_target(&project, &[first, second], Some(second)),
-            RecordTarget::Track(second),
-            "⭐ 两条待录 + 选中第二条 ⇒ 按选中轨消歧"
-        );
-        assert_eq!(
-            resolve_record_target(&project, &[first, second], Some(first)),
-            RecordTarget::Track(first),
-            "⭐ 两条待录 + 选中第一条 ⇒ 按选中轨消歧"
+            resolve_record_target(&project, &[second, first], Some(second)),
+            RecordTarget::Tracks(vec![first, second]),
+            "⭐ 两条待录 ⇒ 两条都要落录，⛔ 不许只挑选中轨"
         );
         assert_eq!(
             resolve_record_target(&project, &[first, second], None),
-            RecordTarget::NoSelection,
-            "⭐ 两条待录但没有选中 ⇒ 拒绝，⛔ 不静默取第一条"
+            RecordTarget::Tracks(vec![first, second]),
+            "⭐ 两条待录、没有选中 ⇒ 仍然两条都落录"
         );
     }
 
@@ -1021,6 +1118,60 @@ mod tests {
         );
     }
 
+    /// ⭐ T-FIX-2005295：两轨待录 ⇒ 同一 plan 产两条摆放，起点/素材/clip 完全一致；
+    /// 输入延迟补偿再把这个**共同起点**一起前移。
+    #[test]
+    fn two_tracks_land_synchronously_and_latency_moves_both() {
+        let (mut project, first, second) = two_audio_tracks_project();
+        project.audio_config.sample_rate = yeban_model::SampleRate::Hz48000;
+        project.bpm = 120.0;
+        let dir = scratch_dir();
+        let path = dir.join("sync-take.wav");
+        write_wav(&path, &vec![0i16; 4_800]);
+        let plan = plan_recording(&path, &project).expect("规划");
+        let placements = plan_placements(
+            &project,
+            &plan,
+            1_200,
+            RecordTarget::Tracks(vec![first, second]),
+        )
+        .expect("两轨都合法");
+        assert_eq!(placements.len(), 2, "两条待录轨必须各有一条摆放");
+        assert_eq!(
+            placements[0].placement.start_tick, placements[1].placement.start_tick,
+            "⭐ 多轨同步录音的起点必须一致"
+        );
+        assert_eq!(
+            placements[0].placement.clip_id, placements[1].placement.clip_id,
+            "同一 take 的所有摆放共享同一份素材"
+        );
+
+        // 120 BPM / 48 kHz：1 200 采样 = 25 ms = 48 tick；起点 1 200 → 1 152。
+        let (compensated, applied) =
+            compensated_start_tick(&project, 1_200, Some(1_200)).expect("速度合法");
+        assert_eq!(applied, 48);
+        assert_eq!(compensated, 1_152);
+        let shifted = plan_placements(
+            &project,
+            &plan,
+            compensated,
+            RecordTarget::Tracks(vec![first, second]),
+        )
+        .expect("两轨都合法");
+        assert!(
+            shifted
+                .iter()
+                .all(|placed| placed.placement.start_tick == 1_152)
+        );
+
+        // 未测量 ⇒ 不偏移，但调用方会负责响亮提示。
+        assert_eq!(
+            compensated_start_tick(&project, 1_200, None),
+            Some((1_200, 0))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// T-FIX-833：录音落点长度按 `tempo_map` 从起录 tick 起分段积分。
     ///
     /// 120 BPM 起、tick 960 后 240 BPM；起录 tick 0、录 36 000 帧（48 kHz）：
@@ -1036,8 +1187,10 @@ mod tests {
         let path = dir.join("tempo-take.wav");
         write_wav(&path, &vec![0i16; 36_000]);
         let plan = plan_recording(&path, &project).expect("规划");
-        let placed = plan_placement(&project, &plan, 0, RecordTarget::Track(track))
+        let placed = plan_placements(&project, &plan, 0, RecordTarget::Track(track))
             .expect("落点必须可计算")
+            .into_iter()
+            .next()
             .expect("有目标轨 ⇒ 必须摆");
         assert_eq!(
             placed.placement.duration_ticks, 1_920,

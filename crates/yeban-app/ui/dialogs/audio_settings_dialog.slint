@@ -33,7 +33,7 @@
 // 一位不变。打开后是整帧遮罩（与 `dialogs/export_wav_dialog.slint` 同款，
 // 含 D-UI-21 的遮罩吞鼠标）。
 
-import { Tokens, UiText, UiTitleText } from "../tokens.slint";
+import { Tokens, UiText, UiTitleText, ImeAwareTextInput } from "../tokens.slint";
 
 export component AudioSettingsDialog inherits Rectangle {
     // ---- 宿主供数（唯一写者 = 宿主；选择经回调上抛，宿主落盘并应用）--------
@@ -44,6 +44,8 @@ export component AudioSettingsDialog inherits Rectangle {
     in property <string> status-text: "";
     in property <float> input-level: 0.0;
     in property <string> input-level-text: "";
+    /// ⭐ T-FIX-2005295：输入延迟（毫秒）的**手填**文本；空串 = 未测量。
+    in-out property <string> input-latency-text: "";
 
     // 哪一个选择器的清单正展开：0 = 都没展开 / 1 = 输出 / 2 = 输入。
     // 纯视图态（⛔ 不进宿主、不落盘）：选择本身走下面的回调。
@@ -54,6 +56,8 @@ export component AudioSettingsDialog inherits Rectangle {
     callback input-picked(int);
     callback refresh-devices();
     callback play-test-tone();
+    /// ⭐ T-FIX-2005295：手填输入延迟（毫秒）后由宿主解析/落盘；空串 = 未测量。
+    callback input-latency-edited(string);
 
     // 当前选择的安全读数（下标越界 ⇒ 空串，⛔ 不让界面下标炸掉渲染）。
     out property <string> output-current:
@@ -107,7 +111,7 @@ export component AudioSettingsDialog inherits Rectangle {
         Rectangle {
             // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(472px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(520px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -515,13 +519,59 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
-            // ------------------------------------------------------------ 说明行
-            // T-FIX-153：原文案约 100 字，在 30px（2 行）里 word-wrap 首行就被
-            // 挤掉/裁断。下移到 y=352 并加高到 84px（约 5 行 10px 字），整段
-            // 说明能完整换行显示；352+84=436 < 面板底 472，不越界。
+            // ------------------------------------------------------------ 输入延迟（T-FIX-2005295）
             UiText {
                 x: Tokens.space-6;
                 y: 352px;
+                width: 140px;
+                height: 24px;
+                text: @tr("输入延迟（毫秒）");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                accessible-role: text;
+                accessible-id: "audio-input-latency-label";
+                accessible-label: @tr("输入延迟（毫秒）");
+            }
+
+            audio-input-latency-field := ImeAwareTextInput {
+                x: Tokens.space-6 + 148px;
+                y: 352px;
+                width: 96px;
+                height: 24px;
+                text <=> root.input-latency-text;
+                single-line: true;
+                font-family: Tokens.font-mono;
+                color: Tokens.gold;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                accessible-role: text-input;
+                accessible-id: "audio-input-latency-field";
+                accessible-label: @tr("输入延迟（毫秒；留空表示未测量）");
+                accepted => { root.input-latency-edited(self.text); }
+                edited => { root.input-latency-edited(self.text); }
+            }
+
+            UiText {
+                x: Tokens.space-6 + 252px;
+                y: 352px;
+                width: parent.width - 300px;
+                height: 24px;
+                text: @tr("留空 = 未测量（录音时不补偿并响亮提示）；填入后按本机采样率换算并前移落点。");
+                color: Tokens.ink-2;
+                font-size: 9px;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+
+            // ------------------------------------------------------------ 说明行
+            // T-FIX-153：原文案约 100 字，在 30px（2 行）里 word-wrap 首行就被
+            // 挤掉/裁断。下移到 y=420 并加高到 84px（约 5 行 10px 字），整段
+            // 说明能完整换行显示；420+84=504 < 面板底 520，不越界。
+            UiText {
+                x: Tokens.space-6;
+                y: 420px;
                 width: parent.width - 48px;
                 height: 84px;
                 text: @tr("设备选择会存入设置，下次启动按所选设备打开；所选设备不在场时会响亮报错，不会静默改用默认设备。状态行中的缓冲毫秒为名义值（缓冲帧数 ÷ 采样率），非实测往返延迟。");

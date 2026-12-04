@@ -3496,6 +3496,21 @@ impl ElementRegistry {
             "输入电平标签（T-FIX-153：与读数分行，不再重叠）",
             false,
         );
+        // ⭐ T-FIX-2005295：输入延迟手填（毫秒；空串 = 未测量）。
+        registry.add(
+            "audio-input-latency-label",
+            ElementKind::Text,
+            "dialogs/audio_settings_dialog.slint",
+            "输入延迟手填标签（毫秒）",
+            false,
+        );
+        registry.add(
+            "audio-input-latency-field",
+            ElementKind::TextInput,
+            "dialogs/audio_settings_dialog.slint",
+            "输入延迟手填框（毫秒；空串 = 未测量，录音时响亮提示未补偿）",
+            false,
+        );
         registry.add(
             "audio-settings-explainer",
             ElementKind::Text,
