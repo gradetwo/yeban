@@ -83,9 +83,10 @@ Vista, Diagnóstico, Ajustes y Ayuda. La barra de transporte, en la parte superi
 reproducir/pausa (Espacio), detener, volver a \texttt{001.01.000}, conmutador de
 ciclo (C) y metrónomo, además de la pantalla de tempo (BPM) y la
 entrada por pulsación (tap). La cuenta de entrada se cicla con el botón de cuenta de entrada de la barra de
-transporte (0/1/2 compases) o desde el menú «Transporte» (Ctrl+Alt+D); al grabar, aquí solo se muestra el
+transporte (0/1/2 compases) o desde el menú «Transporte» (Cmd/Ctrl+Alt+D); al grabar, aquí solo se muestra el
 tiempo restante. A su derecha está el selector de espacio de trabajo:
-Vista general, Lanzamiento en directo, Arreglo lineal y Consola del mezclador, que se cambian con los cuatro botones de espacio de trabajo de la barra de transporte (las teclas numéricas 1--5 seleccionan las cinco herramientas del piano roll, no los espacios de trabajo).
+Vista general, Lanzamiento en directo, Arreglo lineal y Consola del mezclador.
+El selector de áreas de trabajo no tiene atajo numérico; las teclas 1--5 solas cambian de herramienta en el piano roll (1 Selección, 2 Lápiz, 3 Tijeras, 4 Velocidad, 5 Borrador).
 
 \screenshot{ch01-main-window}{La ventana principal con el proyecto de demostración integrado abierto, con la barra de menús, la barra de transporte, el área de arreglo, el inspector y la consola inferior etiquetados}
 
@@ -122,7 +123,7 @@ control aparece un tooltip; T los conmuta.
 
 \begin{table}[htbp]
 \centering
-\caption{Teclas usadas en este capítulo (etiquetas canónicas; Cmd+ en macOS, Ctrl+ en el resto)}
+\caption{Teclas usadas en este capítulo (etiquetas canónicas; Cmd+ en macOS, Cmd/Ctrl+ en el resto)}
 \label{tab:ch01-keys}
 \begin{tabular}{ll}
 \hline
@@ -139,8 +140,8 @@ X / F8 & Consola del mezclador \\
 F9 & Rack de dispositivos \\
 I & Conmutar el inspector izquierdo \\
 Cmd/Ctrl+S & Guardar proyecto \\
-Cmd/Ctrl+Mayús+S & Guardar como \\
-Cmd/Ctrl+Z / Cmd/Ctrl+Mayús+Z & Deshacer / rehacer \\
+Cmd/Ctrl+Shift+S & Guardar como \\
+Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z & Deshacer / rehacer \\
 Cmd/Ctrl+T & Dividir el clip seleccionado en el cabezal de reproducción \\
 \hline
 \end{tabular}
@@ -173,7 +174,7 @@ dividirlo en el cabezal de reproducción, selecciónalo y pulsa Cmd/Ctrl+T.
 \subsection{Guardar y exportar}
 
 Archivo $\to$ Guardar proyecto (Cmd/Ctrl+S) escribe de nuevo en el archivo original;
-Archivo $\to$ Guardar como (Cmd/Ctrl+Mayús+S) cambia el nombre o la ubicación.
+Archivo $\to$ Guardar como (Cmd/Ctrl+Shift+S) cambia el nombre o la ubicación.
 Guardar es atómico, así que un corte de corriente a mitad de escritura no puede dejar
 un archivo a medio escribir.
 

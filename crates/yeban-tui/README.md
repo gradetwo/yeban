@@ -144,7 +144,7 @@ Vi 层。
 | 工程速度 | （GUI 走带区 BPM 框） | `:tempo <BPM>` | TUI 命令（经撤销端口） |
 | 强制保存 | `ui/force_save`（GUI 保存按钮） | `:w!`（无路径响亮报错；有路径原子落盘） | 已接（T-FIX-81；与 `save_to` 同一落点） |
 | 重载音频引擎 | `ui/reload_engine`（GUI 控制面动作） | `:reload` / `:reload-engine` | 已接（T-FIX-81；`EngineHost::reload`，回执带代数/版本/轨数） |
-| 新建轨道 | `Ctrl+N`（GUI 轨头「+」同源） | `Ctrl+N`（同）＋ `:track [midi|audio|aux]` | 已接（T-FIX-1491；与 `:track midi` 共用 `bridge::track_create_ops`，建完自动选中） |
+| 新建轨道 | `Cmd/Ctrl+Shift+N`（GUI 新建 MIDI 轨，与轨头「+」同类入口） | `Ctrl+Shift+N`（MIDI）＋ `:track [midi|audio|aux]` | 已接（T-FIX-1491；与 `:track midi` 共用 `bridge::track_create_ops`，建完自动选中） |
 | 删除轨道 | 轨头/菜单 `track-delete` | 轨道焦点 `Delete` / `Backspace`；或 `:track delete` | 已接（T-FIX-799；与 GUI 同一 `bridge::track_delete_ops_on`，主总线响亮拒绝，整批一步撤销） |
 | 轨道改名 | `F2` | `F2`（选中轨进 Insert；片段网格的 `i` 仍改片段名） | 已接（T-FIX-1470；既有 `Op::SetTrackName` 提交面） |
 | 轨道右键菜单 | `Shift+F10` | 同键 → 日志说明 `:track delete` / `:track midi\|audio\|aux` / `F2` | TUI 无菜单对象：响亮说明替代路径，不假装弹出菜单 |
@@ -322,7 +322,7 @@ Command 命令集：`q`、`q!`、`w [path]`、`wq [path]`、`play`、`stop`、`s
 | 能力 | v1 状态 | 证据 |
 | --- | --- | --- |
 | 录音开/关（`R` / `:record`） | 已接：无输入设备时起录失败响亮回执，停录落盘并尝试进工程 | `src/app.rs:836-838`、`:7073`；`tests/tui_fixes.rs:243,266,305` |
-| 新建轨道（`:track`） | 已接：MIDI/音频/辅助轨，建完选中；TUI 用 `Ctrl+N` 或 `:track`，与 GUI 新建轨同源 | `src/app.rs:4699-4703`、`:7378` |
+| 新建轨道（`:track`） | 已接：MIDI/音频/辅助轨，建完选中；TUI 用 `Ctrl+Shift+N`（MIDI）或 `:track`，与 GUI `Cmd/Ctrl+Shift+N` 同源 | `src/app.rs:4699-4703`、`:7378` |
 | 实时输出：默认 | 已接：默认控制面模式，墙钟泵送、**无声**；播放头按真实时间推进 | `src/app.rs:910`、`:1775` |
 | 实时输出：`:device on` 成功后 | 已接：音频线程由真实设备时钟驱动；打开失败**响亮报错**并留在墙钟泵送；TUI 不自动开设备腿，需显式 `:device on` | `src/app.rs:5963`、`:5980`；`tests/tui_p6.rs:414-439` |
 | 新建工程 | 已接：`:new` 新建空白工程、`:template` 从模板新建；脏时拦 | `src/app.rs:6989`、`:6998`；`src/app.rs:1102-1105` |

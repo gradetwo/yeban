@@ -54,7 +54,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
   \item[Space] 播放 / 暂停；Shift+Space 从光标处续播。
   \item[Enter] 回到起点；C 循环播放开关。
   \item[Cmd/Ctrl+T] 在播放头处切分选中的剪辑。
-  \item[Cmd/Ctrl+C / V / X] 复制 / 粘贴 / 剪切片段。
+  \item[Cmd/Ctrl+C / V / X] 复制 / 粘贴 / 剪切音符或片段。
   \item[Cmd/Ctrl+A] 全选当前卷帘作用域里的音符。
   \item[Cmd/Ctrl+= / -] 时间轴水平放大 / 缩小。
   \item[Cmd/Ctrl+↑ / ↓] 音轨垂直缩小 / 放大。
@@ -65,7 +65,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \subsection{底部控制台与面板}
 
 \begin{description}
-  \item[P / F7] 钢琴卷帘；X / F8 混音控制台；F9 设备机架；F3 控制台设备堆叠。
+  \item[P / F7] 钢琴卷帘；X / F8 混音控制台；D / F9 设备机架（D 会打开控制台并切到设备机架，F9 只切页签，不重开已关闭的控制台）；F3 控制台设备堆叠。
   \item[Alt+S / Shift+Tab] Alt+S 设备堆叠（与 F3 同动作）；Shift+Tab 设备机架（与 F9 同动作）。
   \item[F4] 显隐右侧监听控制室（Control Room）。
   \item[I] 显隐左侧检查器。
@@ -141,6 +141,8 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 在文本输入与 IME 合成态下，除 F5/F6 之外的键都被输入法吞掉，不会触发上面的
 动作——这是刻意的，避免打字时误触快捷键。策略表专门有两列说明「画布聚焦」
 与「文本输入 + IME 合成态」的差别。
+
+文本输入但未进入 IME 合成态时，Cmd/Ctrl+Shift+S 仍触发另存为，这是第二个例外。
 
 \screenshot{ch09-shortcuts-panel}{「帮助 → 快捷键速查」面板，显示规范写法、键位、说明与落地状态列}
 

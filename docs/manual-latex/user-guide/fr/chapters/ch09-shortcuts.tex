@@ -43,7 +43,7 @@ Les raccourcis ci-dessous proviennent tous du tableau des stratégies, regroupé
 \subsection{Projets et édition}
 
 \begin{description}
-  \item[Cmd/Ctrl+N] Nouveau projet vierge.
+  \item[Cmd/Ctrl+N] Nouveau projet vide.
   \item[Cmd/Ctrl+Shift+N] Nouvelle piste de synthétiseur MIDI.
   \item[Cmd/Ctrl+O] Ouvrir le projet.
   \item[Cmd/Ctrl+S] Enregistrer le projet ; Cmd/Ctrl+Maj+S enregistrer sous.
@@ -57,7 +57,7 @@ Les raccourcis ci-dessous proviennent tous du tableau des stratégies, regroupé
   \item[Space] Lecture / pause ; Maj+Espace reprendre depuis le curseur.
   \item[Enter] Revenir au début ; C : activer/désactiver la lecture en boucle.
   \item[Cmd/Ctrl+T] Découper le clip sélectionné à la tête de lecture.
-  \item[Cmd/Ctrl+C / V / X] Copier / coller / couper des clips.
+  \item[Cmd/Ctrl+C / V / X] Copier / coller / couper des notes ou des clips.
   \item[Cmd/Ctrl+A] Tout sélectionner : les notes dans la portée du piano roll courant.
   \item[Cmd/Ctrl+= / -] Zoom avant / arrière sur la ligne de temps (horizontalement).
   \item[Cmd/Ctrl+↑ / ↓] Zoom arrière / avant sur les pistes (verticalement).
@@ -68,7 +68,7 @@ Les raccourcis ci-dessous proviennent tous du tableau des stratégies, regroupé
 \subsection{Console inférieure et panneaux}
 
 \begin{description}
-  \item[P / F7] Piano roll ; X / F8 Console de mixage ; F9 rack de périphériques ; F3 pile de périphériques de la console.
+  \item[P / F7] Piano roll ; X / F8 Console de mixage ; D / F9 rack d’appareils (D ouvre la console et bascule sur le rack ; F9 ne fait que changer d’onglet et ne rouvre pas une console fermée); F3 pile de périphériques de la console.
   \item[Alt+S / Shift+Tab] Alt+S : pile de périphériques (même action que F3) ; Maj+Tab : rack de périphériques (même action que F9).
   \item[F4] Afficher / masquer la salle de contrôle à droite (Control Room).
   \item[I] Afficher / masquer l'inspecteur de gauche.
@@ -146,6 +146,8 @@ En mode texte et en composition IME, chaque touche sauf F5/F6 est avalée par la
 pas les actions ci-dessus — c'est voulu, pour éviter de déclencher accidentellement un raccourci en tapant. Le
 tableau des stratégies comporte deux colonnes distinctes qui expliquent la différence entre « focus sur le canevas »
 et « saisie de texte + composition IME ».
+
+En saisie de texte sans composition IME, Cmd/Ctrl+Shift+S déclenche encore « Enregistrer sous » ; c'est la seconde exception.
 
 \screenshot{ch09-shortcuts-panel}{Panneau « Aide $\to$ Raccourcis clavier » montrant la notation canonique, les touches, les actions et les colonnes d'état de mise en œuvre}
 

@@ -60,19 +60,20 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
   \item[Enter] 先頭へ戻る；C ループ再生のオン／オフ。
   \item[Cmd/Ctrl+Alt+N] メトロノームのオン／オフ。
   \item[Cmd/Ctrl+T] 選択中のクリップを再生ヘッド位置で分割。
-  \item[Cmd/Ctrl+C / V / X] クリップをコピー／ペースト／カット。
-  \item[Cmd/Ctrl+Alt+D] カウントインのオン/オフ。
-  \item[Cmd/Ctrl+M] 選択中のクリップをミュートする。
-  \item[Cmd/Ctrl+Alt+D] カウントインのオン/オフ。
-  \item[Cmd/Ctrl+M] 選択中のクリップをミュートする。
+  \item[Cmd/Ctrl+C / V / X] ノートまたはクリップをコピー／ペースト／カット。
+  \item[Cmd/Ctrl+A] 現在のピアノロール範囲のノートをすべて選択。
   \item[Cmd/Ctrl+= / -] タイムラインを水平方向に拡大／縮小。
   \item[Cmd/Ctrl+Up/Down] トラックを垂直方向に縮小／拡大。
+  \item[1--5] ピアノロールのツール切替：1 選択、2 鉛筆、3 はさみ、4 ベロシティ、5 消しゴム。
+  \item[Q / H] 下部コンソールがピアノロールタブのときだけ：Q でクオンタイズ、H でヒューマナイズを開く。ロール外では H がホットスポット表示を切り替える。
 \end{description}
 
 \subsection{下部コンソールとパネル}
 
 \begin{description}
-  \item[P / F7] ピアノロール；X / F8 ミキサーコンソール；F9 デバイスラック；F3 コンソール・デバイススタック。
+  \item[P / F7] ピアノロール；X / F8 ミキサーコンソール；D / F9 デバイスラック（D はコンソールを開いてラックに切り替え、F9 はタブだけを切り替える）；F3 コンソール・デバイススタック。
+  \item[Alt+S / Shift+Tab] Alt+S デバイススタック（F3 と同じ）；Shift+Tab デバイスラック（F9 と同じ）。
+  \item[F4] 右側のモニタリングコンソール（Control Room）を表示／非表示。
   \item[I] 左インスペクターの表示切替。
   \item[Cmd/Ctrl+Shift+A] オートメーションレーンを表示。
   \item[Cmd/Ctrl+Shift+B] 統合ブラウザ（サウンド／サンプル／プリセット／エフェクト）を開く。
@@ -88,12 +89,62 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
   \item[F1/Ctrl+Q] 未割り当て：ヘルプを開かず、アプリも終了しません。
 \end{description}
 
+\clearpage
+\subsection{よく使うキー（30）}
+
+本表はこの章で既に説明したキーを補うものです。完全な一覧はアプリ内リファレンスを参照してください。
+
+\begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
+\caption{この章に追加した常用 30 キー}\label{tab:ch09-common-30}\\
+\toprule
+キー & 動作 \\
+\midrule
+\endfirsthead
+\toprule
+キー & 動作 \\
+\midrule
+\endhead
+\texttt{F2} & 現在のトラック名を変更 \\
+\texttt{Shift+F10} & トラックのコンテキストメニュー \\
+\texttt{Delete/Backspace} & 削除 \\
+\texttt{B} & 矢印／鉛筆ツールを切り替え \\
+\texttt{Cmd/Ctrl+F} & 左サイドバーの検索欄にフォーカス \\
+\texttt{Z} & 選択範囲をビューポート全体にズーム \\
+\texttt{Shift+Z} & 曲全体を表示 \\
+\texttt{Cmd/Ctrl+Alt+N} & メトロノームのオン／オフ \\
+\texttt{←} & 選択範囲をグリッド 1 つ分左へ移動 \\
+\texttt{→} & 選択範囲をグリッド 1 つ分右へ移動 \\
+\texttt{Alt+←} & 選択範囲を 1 tick 左へ移動 \\
+\texttt{Alt+→} & 選択範囲を 1 tick 右へ移動 \\
+\texttt{Shift+←} & 長さをグリッド 1 つ分短縮（音符選択時は音符、未選択時は選択クリップ） \\
+\texttt{Shift+→} & 長さをグリッド 1 つ分延長（音符選択時は音符、未選択時は選択クリップ） \\
+\texttt{Cmd/Ctrl+Alt+↑} & 選択トラックの音量 +1.0 dB \\
+\texttt{Cmd/Ctrl+Alt+↓} & 選択トラックの音量 -1.0 dB \\
+\texttt{Cmd/Ctrl+Alt+→} & 選択トラックのパン右 0.1 \\
+\texttt{Cmd/Ctrl+Alt+←} & 選択トラックのパン左 0.1 \\
+\texttt{Cmd/Ctrl+Alt+A} & AI ドロワー開／閉 \\
+\texttt{Alt+↑} & 前のトラックを選択 \\
+\texttt{Alt+↓} & 次のトラックを選択 \\
+\texttt{Cmd/Ctrl+Shift+↑} & 選択トラックを 1 段上へ移動 \\
+\texttt{Cmd/Ctrl+Shift+↓} & 選択トラックを 1 段下へ移動 \\
+\texttt{Cmd/Ctrl+Shift+←} & 選択オーディオクリップを 1 ms 左へ移動 \\
+\texttt{Cmd/Ctrl+Shift+→} & 選択オーディオクリップを 1 ms 右へ移動 \\
+\texttt{Cmd/Ctrl+Shift+Alt+←} & 選択オーディオクリップを 0.1 ms 左へ移動 \\
+\texttt{Cmd/Ctrl+Shift+Alt+→} & 選択オーディオクリップを 0.1 ms 右へ移動 \\
+\texttt{Shift+Enter} & AI 提案を採用 \\
+\texttt{[} & メインを試聴 \\
+\texttt{]} & AI 提案ブランチを試聴 \\
+\bottomrule
+\end{longtable}
+
 \subsection{IME の例外}
 
 テキスト入力および IME 変換中（コンポジションモード）では、F5／F6 を除くすべてのキーが入力メソッドに
 吸収され、上記のアクションは発動しない——文字入力中にショートカットが誤爆するのを防ぐための意図的な
 設計である。ポリシー表には「キャンバスフォーカス」と「テキスト入力＋IME 変換中」の違いを示す独立した
 列が設けられている。
+
+テキスト入力中でも IME 合成状態でない場合、Cmd/Ctrl+Shift+S は引き続き「名前を付けて保存」を開きます。これが 2 つ目の例外です。
 
 \screenshot{ch09-shortcuts-panel}{「ヘルプ $\to$ ショートカット一覧」パネル：正規表記、キー、アクション、実装状況の各列を表示}
 

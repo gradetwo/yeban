@@ -59,17 +59,20 @@ Die folgenden Tasten stammen alle aus der Richtlinientabelle, gruppiert in der R
   \item[Enter] Zum Anfang zurückkehren; C Wechsel der Wiedergabeschleife.
   \item[Cmd/Ctrl+Alt+N] Metronom ein-/ausschalten.
   \item[Cmd/Ctrl+T] Ausgewählten Clip am Playhead teilen.
-  \item[Cmd/Ctrl+C / V / X] Clips kopieren / einfügen / ausschneiden.
-  \item[Cmd/Ctrl+Alt+D] Count-in ein-/ausschalten.
-  \item[Cmd/Ctrl+M] Ausgewählten Clip stummschalten.
+  \item[Cmd/Ctrl+C / V / X] Noten oder Clips kopieren / einfügen / ausschneiden.
+  \item[Cmd/Ctrl+A] Alle Noten im aktuellen Piano-Roll-Bereich auswählen.
   \item[Cmd/Ctrl+= / -] Timeline horizontal hinein-/herauszoomen.
   \item[Cmd/Ctrl+Up/Down] Spuren vertikal heraus-/hineinzoomen.
+  \item[1--5] Piano-Roll-Werkzeug wechseln: 1 Auswahl, 2 Stift, 3 Messer, 4 Velocity, 5 Radierer.
+  \item[Q / H] Nur bei aktivem Piano-Roll-Tab: Q öffnet Quantisieren, H öffnet Humanize; außerhalb des Roll schaltet H die Hotspot-Überlagerung um.
 \end{description}
 
 \subsection{Untere Konsole und Panels}
 
 \begin{description}
-  \item[P / F7] Piano-Rolle; X / F8 Mixer-Konsole; F9 Geräte-Rack; F3 Konsole-Geräte-Stapel.
+  \item[P / F7] Piano-Rolle; X / F8 Mixer-Konsole; D / F9 Geräte-Rack (D öffnet die Konsole und wechselt zum Rack; F9 wechselt nur den Tab); F3 Konsole-Geräte-Stapel.
+  \item[Alt+S / Shift+Tab] Alt+S Geräte-Stapel (wie F3); Shift+Tab Geräte-Rack (wie F9).
+  \item[F4] Rechte Monitoring-Konsole (Control Room) ein-/ausblenden.
   \item[I] Linken Inspektor ein-/ausblenden.
   \item[Cmd/Ctrl+Shift+A] Automationsspuren anzeigen.
   \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Sounds/Samples/Presets/Effekte).
@@ -85,12 +88,62 @@ Die folgenden Tasten stammen alle aus der Richtlinientabelle, gruppiert in der R
   \item[F1/Ctrl+Q] Nicht belegt: öffnet keine Hilfe und beendet das Programm nicht.
 \end{description}
 
+\clearpage
+\subsection{Häufige Tasten (30)}
+
+Die Tabelle ergänzt die bereits in diesem Kapitel genannten Tasten; die vollständige Liste steht in der In-App-Referenz.
+
+\begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
+\caption{30 häufige Tasten, die in dieses Kapitel aufgenommen wurden}\label{tab:ch09-common-30}\\
+\toprule
+Taste & Aktion \\
+\midrule
+\endfirsthead
+\toprule
+Taste & Aktion \\
+\midrule
+\endhead
+\texttt{F2} & Aktuelle Spur umbenennen \\
+\texttt{Shift+F10} & Kontextmenü der Spur \\
+\texttt{Delete/Backspace} & Löschen \\
+\texttt{B} & Pfeil-/Stiftwerkzeug umschalten \\
+\texttt{Cmd/Ctrl+F} & Suchfeld in der linken Leiste fokussieren \\
+\texttt{Z} & Auswahl auf die Viewport-Größe zoomen \\
+\texttt{Shift+Z} & Gesamten Song einpassen \\
+\texttt{Cmd/Ctrl+Alt+N} & Metronom ein-/ausschalten \\
+\texttt{←} & Auswahl um ein Raster nach links verschieben \\
+\texttt{→} & Auswahl um ein Raster nach rechts verschieben \\
+\texttt{Alt+←} & Auswahl um 1 Tick nach links verschieben \\
+\texttt{Alt+→} & Auswahl um 1 Tick nach rechts verschieben \\
+\texttt{Shift+←} & Dauer um ein Raster verkürzen (ausgewählte Noten; ohne Notenauswahl den ausgewählten Clip) \\
+\texttt{Shift+→} & Dauer um ein Raster verlängern (ausgewählte Noten; ohne Notenauswahl den ausgewählten Clip) \\
+\texttt{Cmd/Ctrl+Alt+↑} & Lautstärke der ausgewählten Spur +1,0 dB \\
+\texttt{Cmd/Ctrl+Alt+↓} & Lautstärke der ausgewählten Spur -1,0 dB \\
+\texttt{Cmd/Ctrl+Alt+→} & Panning der ausgewählten Spur um 0,1 nach rechts \\
+\texttt{Cmd/Ctrl+Alt+←} & Panning der ausgewählten Spur um 0,1 nach links \\
+\texttt{Cmd/Ctrl+Alt+A} & KI-Schublade ein-/ausblenden \\
+\texttt{Alt+↑} & Vorherige Spur auswählen \\
+\texttt{Alt+↓} & Nächste Spur auswählen \\
+\texttt{Cmd/Ctrl+Shift+↑} & Ausgewählte Spur eine Position nach oben verschieben \\
+\texttt{Cmd/Ctrl+Shift+↓} & Ausgewählte Spur eine Position nach unten verschieben \\
+\texttt{Cmd/Ctrl+Shift+←} & Ausgewählten Audio-Clip um 1 ms nach links verschieben \\
+\texttt{Cmd/Ctrl+Shift+→} & Ausgewählten Audio-Clip um 1 ms nach rechts verschieben \\
+\texttt{Cmd/Ctrl+Shift+Alt+←} & Ausgewählten Audio-Clip um 0,1 ms nach links verschieben \\
+\texttt{Cmd/Ctrl+Shift+Alt+→} & Ausgewählten Audio-Clip um 0,1 ms nach rechts verschieben \\
+\texttt{Shift+Enter} & KI-Vorschlag übernehmen \\
+\texttt{[} & Hauptversion vorhören \\
+\texttt{]} & KI-Vorschlagszweig vorhören \\
+\bottomrule
+\end{longtable}
+
 \subsection{Die IME-Ausnahme}
 
 Im Texteingabe- und IME-Kompositionsmodus wird jede Taste außer F5/F6 von der
 Eingabemethode verschluckt und löst die obigen Aktionen nicht aus — absichtlich, damit Tippen keine
 Kurzbefehle auslöst. Die Richtlinientabelle hat getrennte Spalten, die „Canvas-Fokus“
 gegen „Texteingabe + IME-Komposition“ erklären.
+
+Bei Texteingabe ohne IME-Komposition löst Cmd/Ctrl+Shift+S weiterhin „Speichern unter“ aus; das ist die zweite Ausnahme.
 
 \screenshot{ch09-shortcuts-panel}{Das Panel Hilfe $\to$ Kurzbefehle mit den Spalten kanonische Form, Tasten, Aktionen und Implementierungsstatus}
 

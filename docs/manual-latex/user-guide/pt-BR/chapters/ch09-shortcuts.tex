@@ -44,7 +44,7 @@ trabalhar.
 \subsection{Projetos e edição}
 
 \begin{description}
-  \item[Cmd/Ctrl+N] Novo projeto em branco.
+  \item[Cmd/Ctrl+N] Novo projeto vazio.
   \item[Cmd/Ctrl+Shift+N] Nova faixa de sintetizador MIDI.
   \item[Cmd/Ctrl+O] Abrir projeto.
   \item[Cmd/Ctrl+S] Salvar projeto; Cmd/Ctrl+Shift+S salvar como.
@@ -63,19 +63,20 @@ trabalhar.
   \item[Enter] Voltar ao início; C alternância de reprodução em ciclo.
   \item[Cmd/Ctrl+Alt+N] Ativar/desativar o metrônomo.
   \item[Cmd/Ctrl+T] Dividir o clip selecionado no playhead.
-  \item[Cmd/Ctrl+C / V / X] Copiar / colar / recortar clips.
-  \item[Cmd/Ctrl+Alt+D] Ativar/desativar a contagem regressiva (count-in).
-  \item[Cmd/Ctrl+M] Silenciar o clipe selecionado.
-  \item[Cmd/Ctrl+Alt+D] Ativar/desativar a contagem regressiva (count-in).
-  \item[Cmd/Ctrl+M] Silenciar o clipe selecionado.
+  \item[Cmd/Ctrl+C / V / X] Copiar / colar / recortar notas ou clipes.
+  \item[Cmd/Ctrl+A] Selecionar todas as notas no escopo atual do piano roll.
   \item[Cmd/Ctrl+= / -] Aproximar/afastar o zoom da linha do tempo.
   \item[Cmd/Ctrl+Up/Down] Afastar/aproximar o zoom das faixas verticalmente.
+  \item[1--5] Trocar a ferramenta do piano roll: 1 Seleção, 2 Lápis, 3 Tesoura, 4 Velocidade, 5 Borracha.
+  \item[Q / H] Apenas com a aba Piano Roll ativa: Q abre quantizar, H abre humanizar; fora do roll, H alterna a visualização de hotspots.
 \end{description}
 
 \subsection{Console inferior e painéis}
 
 \begin{description}
-  \item[P / F7] Piano Roll; X / F8 console do Mixer; F9 rack de dispositivos; F3 pilha de dispositivos do console.
+  \item[P / F7] Piano Roll; X / F8 console do Mixer; D / F9 rack de dispositivos (D abre a console e muda para o rack; F9 apenas troca a aba); F3 pilha de dispositivos do console.
+  \item[Alt+S / Shift+Tab] Alt+S pilha de dispositivos (igual a F3); Shift+Tab rack de dispositivos (igual a F9).
+  \item[F4] Mostrar/ocultar o console de monitoração à direita (Control Room).
   \item[I] Alternar o inspetor esquerdo.
   \item[Cmd/Ctrl+Shift+A] Mostrar pistas de automação.
   \item[Cmd/Ctrl+Shift+B] Abrir o navegador unificado (sons/samples/presets/efeitos).
@@ -91,12 +92,62 @@ trabalhar.
   \item[F1/Ctrl+Q] Sem vínculo: não abre a Ajuda nem encerra o aplicativo.
 \end{description}
 
+\clearpage
+\subsection{Teclas comuns (30)}
+
+A tabela complementa as teclas já citadas neste capítulo; a lista completa está na referência in-app.
+
+\begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
+\caption{30 teclas comuns adicionadas a este capítulo}\label{tab:ch09-common-30}\\
+\toprule
+Tecla & Ação \\
+\midrule
+\endfirsthead
+\toprule
+Tecla & Ação \\
+\midrule
+\endhead
+\texttt{F2} & Renomear a faixa atual \\
+\texttt{Shift+F10} & Menu de contexto da faixa \\
+\texttt{Delete/Backspace} & Excluir \\
+\texttt{B} & Alternar ferramenta seta/lápis \\
+\texttt{Cmd/Ctrl+F} & Focar a busca da barra lateral esquerda \\
+\texttt{Z} & Ajustar a seleção ao viewport \\
+\texttt{Shift+Z} & Ajustar a música inteira \\
+\texttt{Cmd/Ctrl+Alt+N} & Alternar o metrônomo \\
+\texttt{←} & Mover a seleção um grid para a esquerda \\
+\texttt{→} & Mover a seleção um grid para a direita \\
+\texttt{Alt+←} & Mover a seleção 1 tick para a esquerda \\
+\texttt{Alt+→} & Mover a seleção 1 tick para a direita \\
+\texttt{Shift+←} & Encurtar a duração em um grid (notas selecionadas; sem seleção de notas, o clipe selecionado) \\
+\texttt{Shift+→} & Alongar a duração em um grid (notas selecionadas; sem seleção de notas, o clipe selecionado) \\
+\texttt{Cmd/Ctrl+Alt+↑} & Volume da faixa selecionada +1,0 dB \\
+\texttt{Cmd/Ctrl+Alt+↓} & Volume da faixa selecionada -1,0 dB \\
+\texttt{Cmd/Ctrl+Alt+→} & Pan da faixa selecionada 0,1 à direita \\
+\texttt{Cmd/Ctrl+Alt+←} & Pan da faixa selecionada 0,1 à esquerda \\
+\texttt{Cmd/Ctrl+Alt+A} & Alternar a gaveta de IA \\
+\texttt{Alt+↑} & Selecionar a faixa anterior \\
+\texttt{Alt+↓} & Selecionar a próxima faixa \\
+\texttt{Cmd/Ctrl+Shift+↑} & Mover a faixa selecionada uma posição para cima \\
+\texttt{Cmd/Ctrl+Shift+↓} & Mover a faixa selecionada uma posição para baixo \\
+\texttt{Cmd/Ctrl+Shift+←} & Mover o clipe de áudio selecionado 1 ms para a esquerda \\
+\texttt{Cmd/Ctrl+Shift+→} & Mover o clipe de áudio selecionado 1 ms para a direita \\
+\texttt{Cmd/Ctrl+Shift+Alt+←} & Mover o clipe de áudio selecionado 0,1 ms para a esquerda \\
+\texttt{Cmd/Ctrl+Shift+Alt+→} & Mover o clipe de áudio selecionado 0,1 ms para a direita \\
+\texttt{Shift+Enter} & Aceitar a sugestão de IA \\
+\texttt{[} & Audicionar a versão principal \\
+\texttt{]} & Audicionar o ramo de proposta de IA \\
+\bottomrule
+\end{longtable}
+
 \subsection{A exceção do IME}
 
 Na entrada de texto e no modo de composição do IME, todas as teclas, exceto F5/F6, são
 absorvidas pelo método de entrada e não disparam as ações acima — deliberadamente, para que
 digitar não dispare atalhos. A tabela de política tem colunas separadas explicando ``foco
 no canvas'' versus ``entrada de texto + composição do IME''.
+
+Em entrada de texto sem composição IME, Cmd/Ctrl+Shift+S ainda aciona "Salvar como"; é a segunda exceção.
 
 \screenshot{ch09-shortcuts-panel}{O painel Ajuda $\to$ Atalhos mostrando forma canônica, teclas, ações e colunas de status de implementação}
 

@@ -58,7 +58,8 @@ The keys below all come from the policy table, grouped in the order you tend to 
   \item[Space] Play/pause; Shift+Space resume from cursor.
   \item[Enter] Return to start; C cycle playback toggle.
   \item[Cmd/Ctrl+T] Split selected clip at the playhead.
-  \item[Cmd/Ctrl+C / V / X] Copy / paste / cut clips.
+  \item[Cmd/Ctrl+C / V / X] Copy / paste / cut notes or clips.
+  \item[Cmd/Ctrl+A] Select all notes in the current piano-roll scope.
   \item[Cmd/Ctrl+= / -] Zoom the timeline horizontally in/out.
   \item[Cmd/Ctrl+Up/Down] Zoom tracks vertically out/in.
   \item[1--5] Piano roll tools: 1 Select, 2 Pencil, 3 Knife, 4 Velocity, 5 Eraser.
@@ -68,7 +69,8 @@ The keys below all come from the policy table, grouped in the order you tend to 
 \subsection{Bottom console and panels}
 
 \begin{description}
-  \item[P / F7] Piano roll; X / F8 mixer console; F9 device rack; F3 console device stack.
+  \item[P / F7] Piano roll; X / F8 mixer console; D / F9 device rack (D opens the console and switches to the device rack; F9 only switches the tab and does not reopen a closed console); F3 console device stack.
+  \item[Alt+S / Shift+Tab] Alt+S device stack (same as F3); Shift+Tab device rack (same as F9).
   \item[F4] Toggle the right-hand Control Room panel.
   \item[I] Toggle the left inspector.
   \item[Cmd/Ctrl+Shift+A] Show automation lanes.
@@ -148,6 +150,8 @@ In text input and IME composition mode, every key except F5/F6 is swallowed by t
 input method and does not trigger the actions above — deliberately, so typing does not
 fire shortcuts. The policy table has separate columns explaining "canvas focus"
 versus "text input + IME composition".
+
+In text input without IME composition, Cmd/Ctrl+Shift+S still triggers Save As; this is the second exception.
 
 \screenshot{ch09-shortcuts-panel}{The Help $\to$ Shortcuts panel showing canonical form, keys, actions and implementation status columns}
 
