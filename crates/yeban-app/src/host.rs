@@ -35443,15 +35443,6 @@ fn auto_pencil_ops_for_selected_with_base(
     let plan = view
         .pencil_plan_with_base(scroll_x, pos.0, pos.1, grid_ticks, base_pitch)
         .ok_or(PencilRefusal::NoPlan)?;
-    // `T-FIX-583`：模型层最后一道门 —— 即使调用方绕过 hit 测试，也**不许**
-    // 同一 `(pitch, tick)` 再 AddNote。⛔ 不是只在 UI 上过滤：MCP / 脚本同样走这里。
-    if view
-        .notes
-        .iter()
-        .any(|note| note.pitch == plan.pitch && note.start_tick == plan.start_tick)
-    {
-        return Err(PencilRefusal::NoteAlreadyExists);
-    }
     let pitch = plan.pitch;
     let note = yeban_model::MidiNote::new(
         yeban_model::EntityId::new(),
@@ -35459,8 +35450,30 @@ fn auto_pencil_ops_for_selected_with_base(
         plan.pitch,
         plan.duration_ticks,
     );
+    // 先算出本次落笔的目标片段（`build_roll_note_insert_ops` 已按 display track
+    // 解析：优先选中的覆盖片段，否则该轨第一个覆盖的 MIDI 片段，否则新建），
+    // 再判重复 —— 建 ops 是纯构造、无副作用，判重复仍在提交之前。
     let inserted = build_roll_note_insert_ops(project, selected_track, selected_clip, note)
         .map_err(|_| PencilRefusal::NoDisplayedTrack)?;
+    // `T-FIX-583`：模型层最后一道门 —— 即使调用方绕过 hit 测试，也**不许**
+    // 同一 `(pitch, tick)` 再 AddNote。⛔ 不是只在 UI 上过滤：MCP / 脚本同样走这里。
+    // ⭐ `T-FIX-2005210`：判据只限**目标片段** —— 别轨同拍同音不得阻止本轨落笔；
+    // 同一目标片段内同 pitch/tick 仍拒绝。目标片段取自本次要提交的 AddNote；
+    // 新建片段时它不在 `view.notes` 里，判据自然通过。
+    let target_clip_id = inserted.ops.iter().find_map(|op| match op {
+        yeban_model::ops::Op::AddNote { clip_id, .. } => Some(clip_id),
+        _ => None,
+    });
+    if let Some(target_clip_id) = target_clip_id {
+        let target_clip_id = target_clip_id.to_canonical_string();
+        if view.notes.iter().any(|note| {
+            note.clip_id.as_str() == target_clip_id.as_str()
+                && note.pitch == plan.pitch
+                && note.start_tick == plan.start_tick
+        }) {
+            return Err(PencilRefusal::NoteAlreadyExists);
+        }
+    }
     Ok((inserted, pitch))
 }
 
@@ -45901,6 +45914,200 @@ mod pencil_op_tests {
         assert!(
             matches!(result, Err(PencilRefusal::NoteAlreadyExists)),
             "同一 (pitch, tick) 必须先被拒绝，⛔ 不能生成重叠 AddNote"
+        );
+    }
+
+    /// `T-FIX-2005210` 判据：跨轨同拍同音可各写一颗；同轨同片段重复仍拒绝。
+    ///
+    /// 夹具：`filled_project`（Lead 轨 MIDI 片段 0..3840，含 (0, 60) 等 4 颗）＋
+    /// 新加第二条 MIDI 轨（同 0..3840 的空 MIDI 片段）。
+    /// 红对照：修前第二轨落笔返回 `Err(NoteAlreadyExists)`（门不分轨）。
+    #[test]
+    fn pencil_same_beat_same_pitch_writes_one_note_per_track() {
+        use yeban_model::project::{ClipContent, ClipPlacement, ClipPoolEntry, LoopConfig};
+        use yeban_model::project::{TrackKind, TrackV3};
+        use yeban_model::{EntityId, MidiNote};
+
+        let mut project = filled_project();
+        let lead_track_id = project
+            .tracks
+            .values()
+            .find(|track| track.kind == TrackKind::Midi)
+            .expect("夹具至少一条 MIDI 轨")
+            .id;
+        let lead_clip_id = project
+            .tracks
+            .get(&lead_track_id)
+            .and_then(|track| track.clips.values().next())
+            .expect("Lead 轨至少一个片段")
+            .clip_id;
+
+        // 第二条 MIDI 轨：同范围空片段。
+        let second_track_id = EntityId::new();
+        let second_clip_id = EntityId::new();
+        let second_placement_id = EntityId::new();
+        project.clip_pool.insert(
+            second_clip_id,
+            ClipPoolEntry {
+                id: second_clip_id,
+                name: "Second Clip".to_owned(),
+                content: ClipContent::Midi {
+                    notes: std::collections::BTreeMap::new(),
+                },
+            },
+        );
+        let mut second_track = TrackV3 {
+            id: second_track_id,
+            name: "Second Track".to_owned(),
+            kind: TrackKind::Midi,
+            ..TrackV3::default()
+        };
+        second_track.clips.insert(
+            second_placement_id,
+            ClipPlacement {
+                id: second_placement_id,
+                clip_id: second_clip_id,
+                start_tick: 0,
+                duration_ticks: 3840,
+                loop_config: LoopConfig::default(),
+                muted: false,
+                offset_samples: None,
+                fade_in_ticks: None,
+                fade_out_ticks: None,
+                source_start_samples: None,
+            },
+        );
+        project.tracks.insert(second_track_id, second_track);
+
+        // 取 Lead 第一颗音符的落笔点（tick 0、pitch 60，落在吸附网格上）。
+        let view = ViewState::from_project(&project).expect("双轨夹具可投影");
+        let lead_note = view
+            .notes
+            .iter()
+            .find(|note| note.start_tick == 0 && note.pitch == 60)
+            .expect("夹具 Lead 片段须含 (0, 60)")
+            .clone();
+        let second_track_id_str = second_track_id.to_canonical_string();
+        let lead_track_id_str = lead_track_id.to_canonical_string();
+        let notes_in =
+            |project: &yeban_model::YebanProjectV1, clip_id: EntityId| -> Vec<MidiNote> {
+                project
+                    .clip_pool
+                    .get(&clip_id)
+                    .and_then(|entry| entry.content.notes())
+                    .expect("片段须存在")
+                    .values()
+                    .cloned()
+                    .collect()
+            };
+
+        // ① 第二轨同拍同音可写：返回 Ok，AddNote 进第二轨片段。
+        let result = auto_pencil_ops_for_selected_with_base(
+            &project,
+            Some(second_track_id_str.as_str()),
+            None,
+            0.0,
+            (lead_note.x, lead_note.y),
+            ROLL_SNAP_GRID_TICKS,
+            crate::bridge::PITCH_LANE_BASE,
+        );
+        let (inserted, _pitch) = result.expect("别轨同拍同音不得阻止本轨落笔");
+        let (target_track, target_clip, new_note) = inserted
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                yeban_model::ops::Op::AddNote {
+                    track_id,
+                    clip_id,
+                    note,
+                } => Some((*track_id, *clip_id, note.clone())),
+                _ => None,
+            })
+            .expect("落笔必须产生一条 AddNote");
+        assert_eq!(target_track, second_track_id, "必须写进第二轨");
+        assert_eq!(target_clip, second_clip_id, "必须写进第二轨的片段");
+        assert_eq!(new_note.start_tick, 0, "片段内 tick 须为 0");
+        assert_eq!(new_note.pitch, 60, "音高须为 60");
+
+        // ② 同轨同片段重复仍拒绝。
+        let refused = auto_pencil_ops_for_selected_with_base(
+            &project,
+            Some(lead_track_id_str.as_str()),
+            None,
+            0.0,
+            (lead_note.x, lead_note.y),
+            ROLL_SNAP_GRID_TICKS,
+            crate::bridge::PITCH_LANE_BASE,
+        );
+        assert!(
+            matches!(refused, Err(PencilRefusal::NoteAlreadyExists)),
+            "同一目标片段内同 (pitch, tick) 仍须拒绝"
+        );
+
+        // ③ 提交后两轨各有一颗 (0, 60)，身份不同。
+        let mut mutated = project.clone();
+        for op in &inserted.ops {
+            op.apply(&mut mutated).expect("落笔 ops 必须可提交");
+        }
+        let lead_notes = notes_in(&mutated, lead_clip_id);
+        let second_notes = notes_in(&mutated, second_clip_id);
+        assert_eq!(lead_notes.len(), 4, "Lead 片段仍为原来 4 颗");
+        assert_eq!(second_notes.len(), 1, "第二轨片段新增 1 颗");
+        assert_eq!(second_notes[0].start_tick, 0);
+        assert_eq!(second_notes[0].pitch, 60);
+        let lead_first_id = lead_notes
+            .iter()
+            .find(|note| note.start_tick == 0 && note.pitch == 60)
+            .expect("Lead 须仍有 (0, 60)")
+            .id;
+        assert_ne!(second_notes[0].id, lead_first_id, "两颗音符身份须不同");
+
+        // ④ 两轨可分别静音：静音第二轨不影响第一轨。
+        mutated
+            .tracks
+            .get_mut(&second_track_id)
+            .expect("第二轨须存在")
+            .mute = true;
+        assert!(
+            !mutated
+                .tracks
+                .get(&lead_track_id)
+                .expect("Lead 轨须存在")
+                .mute,
+            "静音第二轨不得波及第一轨"
+        );
+
+        // ⑤ 保存往返：两颗 (0, 60) 都在。
+        let json = serde_json::to_string(&mutated).expect("工程须可序列化");
+        let reloaded: yeban_model::YebanProjectV1 =
+            serde_json::from_str(&json).expect("工程须可反序列化");
+        assert_eq!(
+            notes_in(&reloaded, second_clip_id).len(),
+            1,
+            "保存往返后第二轨仍有 1 颗"
+        );
+        assert_eq!(
+            notes_in(&reloaded, lead_clip_id).len(),
+            4,
+            "保存往返后 Lead 仍为 4 颗"
+        );
+
+        // ⑥ 撤销：只去掉新音符，Lead 不动。
+        let add_op = inserted
+            .ops
+            .iter()
+            .find(|op| matches!(op, yeban_model::ops::Op::AddNote { .. }))
+            .expect("须有 AddNote 可撤销");
+        add_op.apply_inverse(&mut mutated).expect("撤销须成功");
+        assert_eq!(
+            notes_in(&mutated, second_clip_id).len(),
+            0,
+            "撤销后第二轨片段须为空"
+        );
+        assert_eq!(
+            notes_in(&mutated, lead_clip_id).len(),
+            4,
+            "撤销后 Lead 仍为 4 颗"
         );
     }
 
