@@ -813,7 +813,7 @@
 | :--- | :--- | :--- |
 | ⭐ `mod-mcp` | ⭐ **能力 → 用户路径** | ⭐ 引擎有能力、⭐ ⭐ **工具面摸不到**（⭐ 实例: ⭐ A/B 试听，⭐ `grep -ric audition crates/yeban-mcp/src/` ＝ **0**、⭐ 而引擎 ≈2000 行） |
 | ⭐ `mod-model` | ⭐ **设置 → 消费者** | ⭐ 字段存在、⭐ ⭐ **没人读**（⭐ 死设置；⭐ 三类: ⭐ 甲有读者且影响行为／⭐ 乙只有读数镜像／⭐ ⭐ **丙无读者**） |
-| ⭐ `mod-app` | ⭐ **设置 → UI 控件** | ⭐ 节拍器可改、⭐ ⭐ **UI 摸不到**（⭐ 引擎 `crate::metronome::render_quantum` 已实现、⭐ 模型三字段齐全） |
+| ⭐ `mod-app` | ⭐ **设置 → UI 控件** | ⭐ 节拍器可改、⭐ ⭐ **UI 已可操作**（⭐ 引擎 `crate::metronome::render_quantum` 已实现、⭐ 模型三字段齐全；开关 `transport-metronome-button` 与音量控件 `MetronomeVolumeControl` 均已接线，2026-12-05 回填，T-FIX-2005560） |
 | ⭐ `mod-engine` | ⭐ **能力 → 真实入口** | ⭐ ⭐ **输入流不存在** ⇒ ⭐ 录到静音（⭐ `default_input_device`／⭐ `build_input_stream`／⭐ `open_input` 命中 **0**） |
 ⇒ ⭐ ⭐ **即本仓此前有四类"⭐ 可用性"缺口**、⭐ **而它们的共同点是: ⭐ 既有守卫**全都看不见****（⭐ `op_reachability` 只查"⭐ 构造点是否存在"；⭐ 闸门只查"⭐ 是否接线"）✓ ⭐ ⚠ **故本轮的审计舰队是**补一类守卫**的前置工作**（⭐ 表到手后才能写守卫）✓
 

@@ -415,6 +415,14 @@ pub struct MidiNote {
 
 > **备选方案**：若在低功耗笔记本或 USB 声卡上实测总时延超过 6ms，系统提供自动降级建议：将缓冲提升至 128 采样点，此时输入+输出缓冲合计为 5.33ms，总时延约为 8ms，但 XRun 风险显著降低。用户可在设置中切换。
 
+### 3.6 节拍器链路：开关、快照、拍栅格与重音、音量、混音位置
+
+- **开关（三入口）**：走带栏 `transport-metronome-button`（`crates/yeban-app/ui/transport_bar.slint:1631`）、主菜单「节拍器开关 (Cmd/Ctrl+Alt+N)」（`crates/yeban-app/ui/app.slint:1979`）、快捷键 `Cmd/Ctrl+Alt+N`（`crates/yeban-app/src/input.rs:1294`）；三者都翻转工程字段 `transport.metronome_enabled`（`crates/yeban-app/src/metronome.rs:116` 的 `set_enabled`），落盘进工程文件。
+- **快照**：`EngineSnapshot::from_project` 把 `transport.metronome_enabled` 投影成 `Option<MetronomePlan>`（`crates/yeban-engine/src/snapshot.rs:1249`）；`None` = 关（`metronome_enabled = false`，默认）⇒ 实时侧整段咔哒声代码跳过，输出逐位不变；`EngineHost::publish_metronome_override` 可强制一份节拍器计划（预备拍）。
+- **拍栅格与重音**：`MetronomePlan::accent_at` 按拍号栅格给重音（`crates/yeban-engine/src/metronome.rs:292`）：小节第一拍强拍、其余拍弱拍（`accent_gain`，`ticks_per_beat` / `beats_per_bar`，重音跟随拍号映射）；`render_quantum` 每量子按当前快照的计划渲染拍点，定位后由下一次 `render_quantum` 用当前计划重对齐，改速度不会让拍点跳一格。
+- **音量**：`transport.metronome_volume`（`u8`，范围 0–100，默认 100 = `METRONOME_VOLUME_MAX`，`crates/yeban-model/src/project.rs:426`；旧工程无此字段时读满音量）；快照里乘进 `MetronomePlan`（`with_volume(metronome_volume / 100.0)`），即线性倍率；UI 控件 `MetronomeVolumeControl`（`crates/yeban-app/ui/transport_bar.slint:6`）做 ±5 步进，宿主回调 `on_set_metronome_volume`（`crates/yeban-app/src/host.rs:12182`）再夹紧一次；音量只是文档字段，不换引擎、不停走带，发声交给 60 Hz 发布腿。
+- **混音位置**：咔哒声在实时路径（`crates/yeban-engine/src/rt.rs`，`render_metronome_quantum`）里混入输出块，顺序在主总线插入链（EQ → 混响 → 卷积）之后、主总线推子与 `BusLimiter` 之前：不经过轨道通道条与母线插入链，但受主推子与峰值限制约束；关掉时整段跳过。
+
 ---
 
 ## 4. 离线/无头渲染管线与声学自愈 (Rayon & De-clicking)
