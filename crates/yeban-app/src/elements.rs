@@ -2390,6 +2390,13 @@ impl ElementRegistry {
                 false,
             );
             registry.add(
+                &format!("track-{track_index}-automation-badge"),
+                ElementKind::Text,
+                "console/mixer_console.slint",
+                &format!("轨道 {} 自动化角标", track.name),
+                false,
+            );
+            registry.add(
                 &format!("track-{track_index}-meter"),
                 ElementKind::ProgressIndicator,
                 "console/mixer_console.slint",
