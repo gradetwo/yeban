@@ -1431,7 +1431,7 @@ fn exercised_error_codes() -> Vec<String> {
             &mut dispatcher,
             &auth,
             "yeban_render_master",
-            json!({ "format": "mp3", "sampleRate": 48000 }),
+            json!({ "format": "flac", "sampleRate": 48000 }),
         ));
         record(&call(
             &mut dispatcher,
@@ -1543,7 +1543,7 @@ fn not_implemented_never_appears_in_a_tool_response() {
         &mut dispatcher,
         &auth,
         "yeban_render_master",
-        json!({ "format": "mp3", "sampleRate": 48000 }),
+        json!({ "format": "flac", "sampleRate": 48000 }),
     );
     assert_domain_error(&bad, "INVALID_PARAMETER_RANGE", "坏格式");
 }

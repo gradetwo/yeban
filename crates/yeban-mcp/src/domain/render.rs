@@ -571,7 +571,54 @@ use super::store;
 use crate::tools::ErrorCode;
 
 /// 允许的输出容器/编码。
-pub const FORMATS: [&str; 3] = ["wav", "rf64", "bw64"];
+///
+/// 前三种是无损 PCM 容器（`wav` 在超过 4 GiB 时由 `yeban-render` 自动升级成 RF64），
+/// 后两种是**有损编码**（`T-FIX-2005108`）：`mp3`（MPEG-1/2 Layer III, CBR 192 kbps）与
+/// `ogg`（Ogg Vorbis, quality 4.0）。有损路径**不量化、不抖动**，直接把渲染出来的
+/// f32 母带喂给 `yeban_render::lossy`（与 GUI / CLI 同一份实现），因此
+/// `bitDepth` 报的是编码器**输入**的精度 32，`headerBytes` 报 0（编码器不暴露
+/// "头字节"这一读数，⛔ 不编一个假数）。
+pub const FORMATS: [&str; 5] = ["wav", "rf64", "bw64", "mp3", "ogg"];
+
+/// 交付容器的规范名字：WAV 家族三种来自 [`ContainerKind`]，两种有损编码各占一个
+/// （它们**不是** RIFF 容器，⛔ 折叠成 `RIFF` 会把回执变成假话）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContainerName {
+    /// 普通 RIFF WAV。
+    Riff,
+    /// RF64（`ds64` 头）。
+    Rf64,
+    /// BW64（ETSI BS.2088，可带 ADM）。
+    Bw64,
+    /// MPEG Layer III。
+    Mp3,
+    /// Ogg Vorbis。
+    Ogg,
+}
+
+impl ContainerName {
+    /// 回执里的规范字符串（`details().container` / `Debug` 共用）。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Riff => "RIFF",
+            Self::Rf64 => "RF64",
+            Self::Bw64 => "BW64",
+            Self::Mp3 => "MP3",
+            Self::Ogg => "OGG",
+        }
+    }
+
+    /// 无损路径从实际写出的 [`ContainerKind`] 映射（可能被 4 GiB 升级改写）。
+    #[must_use]
+    pub const fn from_kind(kind: ContainerKind) -> Self {
+        match kind {
+            ContainerKind::Riff => Self::Riff,
+            ContainerKind::Rf64 => Self::Rf64,
+            ContainerKind::Bw64 => Self::Bw64,
+        }
+    }
+}
 
 /// 母带声道数（规范把 Master 定义为立体声总线；工程模型里没有声道数字段）。
 pub const MASTER_CHANNELS: usize = 2;
@@ -2527,7 +2574,7 @@ pub fn validate_with_sample_rate(
                         "reason": "missingRenderFormat",
                         "supportedFormats": FORMATS,
                         "expected": "one of supportedFormats",
-                        "hint": "`format` 是必填项：wav（24-bit PCM 母带）/ rf64 / bw64",
+                        "hint": "`format` 是必填项：wav（24-bit PCM 母带）/ rf64 / bw64 / mp3（CBR 192 kbps）/ ogg（Vorbis q4.0）",
                     }),
                 );
             }
@@ -2543,10 +2590,37 @@ pub fn validate_with_sample_rate(
                     "received": format,
                     "supportedFormats": FORMATS,
                     "expected": "one of supportedFormats",
-                    "hint": "把 format 改成 wav / rf64 / bw64 之一；wav 是默认母带路径",
+                    "hint": "把 format 改成 wav / rf64 / bw64 / mp3 / ogg 之一；wav 是默认母带路径",
                 }),
             )
         })?;
+    // ⭐ `T-FIX-2005108`：有损编码的采样率在**任何渲染之前**拒绝（MP3 只有 MPEG 九种；
+    // 96 kHz 工程想导出 MP3 必须先自己重采样 —— ⛔ 不在这里偷偷重采样）。
+    if yeban_render::lossy::is_lossy(format) {
+        let requested = arguments
+            .get("sampleRate")
+            .and_then(Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .or_else(|| project_sample_rate.map(SampleRate::hz));
+        if let Some(rate) = requested
+            && !yeban_render::lossy::supports_sample_rate(format, rate)
+        {
+            return Err(Fault::domain_with_data(
+                ErrorCode::InvalidParameterRange,
+                format!(
+                    "`{format}` 不支持 {rate} Hz：MP3 只接受 MPEG 九种采样率 (8/11.025/12/16/22.05/24/32/44.1/48 kHz), ⛔ 不重采样"
+                ),
+                serde_json::json!({
+                    "field": "sampleRate",
+                    "reason": "lossyUnsupportedSampleRate",
+                    "received": rate,
+                    "supportedFormats": [format],
+                    "supportedSampleRates": [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000],
+                    "hint": "换 44.1/48 kHz 的导出采样率, 或先把工程重采样到大采样率再导出",
+                }),
+            ));
+        }
+    }
     let sample_rate = match arguments.get("sampleRate") {
         // 省略 ⇒ 回落工程采样率（唯一来源是 audio_config.sample_rate）。
         None => project_sample_rate.ok_or_else(|| {
@@ -2827,6 +2901,24 @@ pub fn validate_with_sample_rate(
     // ⭐ 区间 × 逐轨贡献互斥：贡献按**全程**口径逐轨各渲一次（基线帧数钉成
     //    母带长度），与"只交付一个区间"的口径没有合成语义 ⇒ 同给响亮拒绝，
     //    ⛔ 不悄悄选一个、不悄悄忽略另一个。
+    // ⭐ `T-FIX-2005108`：逐轨贡献对基线的做法是"解回 24-bit PCM 负载逐样本做差"
+    // （`decode_master_payload`），有损编码解不回那条负载 ⇒ 响亮拒绝，⛔ 不假装量过。
+    if contributions && yeban_render::lossy::is_lossy(FORMATS[format_index]) {
+        return Err(Fault::domain_with_data(
+            ErrorCode::InvalidParameterRange,
+            format!(
+                "`contributions` 只支持无损 PCM 容器 (wav / rf64 / bw64); 当前 format = `{}` 是有损编码, 无法解回样本做逐轨差值",
+                FORMATS[format_index]
+            ),
+            serde_json::json!({
+                "field": "contributions",
+                "reason": "contributionsRequiresPcmContainer",
+                "received": FORMATS[format_index],
+                "supportedFormats": ["wav", "rf64", "bw64"],
+                "hint": "要么把 format 改成 wav / rf64 / bw64, 要么去掉 contributions",
+            }),
+        ));
+    }
     if contributions && (start_tick.is_some() || end_tick.is_some()) {
         return Err(Fault::domain_with_data(
             ErrorCode::InvalidParameterRange,
@@ -3677,8 +3769,9 @@ pub struct RenderArtifact {
     pub request: RenderRequest,
     /// 产物路径（原子落盘的目标）。
     pub path: PathBuf,
-    /// 实际容器种类（`wav` 在超过 4 GiB 时会被 `yeban-render` 升级为 RF64）。
-    pub container: ContainerKind,
+    /// 实际交付容器（`wav` 在超过 4 GiB 时会被 `yeban-render` 升级为 RF64；
+    /// `mp3` / `ogg` 报各自的编码名）。
+    pub container: ContainerName,
     /// 采样率 (Hz)。
     pub sample_rate: u32,
     /// 声道数。
@@ -3932,11 +4025,7 @@ impl RenderArtifact {
     /// 容器种类的规范字符串。
     #[must_use]
     pub const fn container_name(&self) -> &'static str {
-        match self.container {
-            ContainerKind::Riff => "RIFF",
-            ContainerKind::Rf64 => "RF64",
-            ContainerKind::Bw64 => "BW64",
-        }
+        self.container.as_str()
     }
 
     /// 实测数字（`dryRun` 预览与真调用响应共用的主体）。
@@ -5219,35 +5308,93 @@ pub fn build(
     //    为 0 ⇒ 编码逐字节不变；Float32 无抖动，该值被忽略。
     let dither_skip_samples =
         render_range.map_or(0, |range| range.start_frame * MASTER_CHANNELS as u64);
+    // ⭐ `T-FIX-2005108`：有损编码（`mp3` / `ogg`）**不走**量化和容器写入器 ——
+    // 它们吃的是渲染出来的 f32 母带，编码器自己负责成帧。无损三兄弟的口径一位不改。
+    // ⛔ 有损路径没有 `bext`/ADM（校验期已拒绝 `adm` 与它们同给），四个 BWF 回显
+    // 字段如实留空；`headerBytes` 报 0（编码器不暴露这个读数）。
     let (
         bytes,
-        container_kind,
+        container,
         header_bytes,
         payload_bytes,
         origination_date,
         origination_time,
         originator_reference,
         coding_history,
-    ) = match request.sample_format {
-        SampleFormat::Pcm24 => write_master_container(
+        bit_depth,
+    ) = if yeban_render::lossy::is_lossy(request.format()) {
+        let settings = yeban_render::lossy::LossySettings::default();
+        let bytes = yeban_render::lossy::encode(
+            request.format(),
             &output.samples,
             sample_rate,
-            project,
-            request.format(),
-            // 母带导出写 BWF 元数据（与 SFZ 导出刻意不同的**唯一**一处，见该函数的表）。
-            true,
-            dither_skip_samples,
-            &request.adm,
-        )?,
-        // ⭐ `ADR-0030` D2：分轨 = 32-bit IEEE 浮点、无抖动、**不写 `bext`**
-        // （`coding history` 里的 W 随之如实写成 32）。
-        SampleFormat::Float32 => write_stem_container(
-            &output.samples,
-            sample_rate,
-            project,
-            request.format(),
-            dither_skip_samples,
-        )?,
+            u16::try_from(MASTER_CHANNELS).unwrap_or(2),
+            settings,
+        )
+        .map_err(|error| {
+            Fault::domain_with_data(
+                ErrorCode::InvalidParameterRange,
+                format!("`{}` 编码失败: {error}", request.format()),
+                serde_json::json!({
+                    "field": "format",
+                    "reason": "lossyEncodeFailed",
+                    "received": request.format(),
+                    "supportedFormats": FORMATS,
+                    "sampleRate": sample_rate,
+                    "detail": error.to_string(),
+                }),
+            )
+        })?;
+        let container = match request.format() {
+            "mp3" => ContainerName::Mp3,
+            _ => ContainerName::Ogg,
+        };
+        let len = bytes.len();
+        (
+            bytes,
+            container,
+            0,
+            len,
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            32,
+        )
+    } else {
+        let (bytes, kind, headers, payload, date, time, reference, history) =
+            match request.sample_format {
+                SampleFormat::Pcm24 => write_master_container(
+                    &output.samples,
+                    sample_rate,
+                    project,
+                    request.format(),
+                    // 母带导出写 BWF 元数据（与 SFZ 导出刻意不同的**唯一**一处，见该函数的表）。
+                    true,
+                    dither_skip_samples,
+                    &request.adm,
+                )?,
+                // ⭐ `ADR-0030` D2：分轨 = 32-bit IEEE 浮点、无抖动、**不写 `bext`**
+                // （`coding history` 里的 W 随之如实写成 32）。
+                SampleFormat::Float32 => write_stem_container(
+                    &output.samples,
+                    sample_rate,
+                    project,
+                    request.format(),
+                    dither_skip_samples,
+                )?,
+            };
+        (
+            bytes,
+            ContainerName::from_kind(kind),
+            headers,
+            payload,
+            date,
+            time,
+            reference,
+            history,
+            request.sample_format.bit_depth(),
+        )
     };
     let project_digest = store::digest_of(store::serialize_project(project)?.as_bytes());
     // 逐件链未应用数（期 3）：声明 − 本次渲染真的建了分组源的组数。
@@ -5263,10 +5410,10 @@ pub fn build(
     Ok(RenderArtifact {
         request: request.clone(),
         path,
-        container: container_kind,
+        container,
         sample_rate,
         channels: MASTER_CHANNELS,
-        bit_depth: request.sample_format.bit_depth(),
+        bit_depth,
         frames: output.frames,
         blocks: output.blocks,
         block_size: L1_BLOCK_SIZE,
@@ -8007,7 +8154,7 @@ mod tests {
     #[test]
     fn unknown_format_and_sample_rate_are_invalid_parameter_range() {
         let fault = validate(&args(
-            serde_json::json!({"format": "mp3", "sampleRate": 48000}),
+            serde_json::json!({"format": "flac", "sampleRate": 48000}),
         ))
         .expect_err("未知格式");
         assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
@@ -9603,6 +9750,81 @@ mod tests {
             normalize_true_peak_unverified_warning(true, false, None, 0.0).is_none(),
             "全零信号 applied=false 不走这条"
         );
+    }
+
+    /// ⭐ `T-FIX-2005108`：`mp3` / `ogg` 进了白名单（`FORMATS`），且回执容器名不再折叠成
+    /// `ContainerKind` 的三值 —— 两种有损编码各有一个诚实名字。
+    #[test]
+    fn lossy_formats_are_accepted_and_named_honestly() {
+        assert_eq!(FORMATS, ["wav", "rf64", "bw64", "mp3", "ogg"]);
+        let mp3 = validate(&args(
+            serde_json::json!({"format": "mp3", "sampleRate": 48000}),
+        ))
+        .expect("mp3 必须被接受");
+        assert_eq!(mp3.format(), "mp3");
+        let ogg = validate(&args(
+            serde_json::json!({"format": "ogg", "sampleRate": 48000}),
+        ))
+        .expect("ogg 必须被接受");
+        assert_eq!(ogg.format(), "ogg");
+        assert_eq!(ContainerName::Mp3.as_str(), "MP3");
+        assert_eq!(ContainerName::Ogg.as_str(), "OGG");
+        assert_eq!(
+            ContainerName::from_kind(ContainerKind::Riff).as_str(),
+            "RIFF"
+        );
+    }
+
+    /// 不支持的采样率在有损编码上**在渲染之前**就被拒绝（MP3 只有 MPEG 九种）。
+    #[test]
+    fn an_mp3_at_96k_is_refused_before_any_rendering() {
+        let fault = validate(&args(
+            serde_json::json!({"format": "mp3", "sampleRate": 96000}),
+        ))
+        .expect_err("96 kHz 不在 MPEG 的九种采样率里");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        let response = fault.to_tool_response().expect("领域失败");
+        assert_eq!(response["status"], "error");
+        let data = &response["error"]["data"];
+        assert_eq!(data["field"], "sampleRate");
+        assert_eq!(data["reason"], "lossyUnsupportedSampleRate");
+        // 红对照：同一份请求换 48 kHz 通过（拒绝是采样率造成的，不是格式造成的）。
+        assert!(
+            validate(&args(
+                serde_json::json!({"format": "mp3", "sampleRate": 48000}),
+            ))
+            .is_ok(),
+            "48 kHz 必须通过"
+        );
+    }
+
+    /// `contributions` 要解回 24-bit PCM 负载做差，有损编码解不回 ⇒ 响亮拒绝。
+    #[test]
+    fn contributions_are_refused_on_a_lossy_format() {
+        let fault = validate(&args(serde_json::json!({
+            "format": "ogg",
+            "sampleRate": 48000,
+            "contributions": true,
+        })))
+        .expect_err("有损编码不支持逐轨贡献");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
+        let response = fault.to_tool_response().expect("领域失败");
+        assert_eq!(response["status"], "error");
+        let data = &response["error"]["data"];
+        assert_eq!(data["field"], "contributions");
+        assert_eq!(data["reason"], "contributionsRequiresPcmContainer");
+    }
+
+    /// `adm` 只允许 BW64：有损格式即使带 ADM 也必须被拒绝。
+    #[test]
+    fn adm_is_refused_on_a_lossy_format() {
+        let fault = validate(&args(serde_json::json!({
+            "format": "mp3",
+            "sampleRate": 48000,
+            "adm": {"axml": "<ebuCoreMain/>"},
+        })))
+        .expect_err("ADM 只允许 BW64");
+        assert_eq!(fault.domain_code(), Some(ErrorCode::InvalidParameterRange));
     }
 }
 

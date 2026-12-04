@@ -100,10 +100,17 @@ flate2 = { workspace = true, optional = true, features = ["rust_backend"] }
 
 # Publish a completed WAV without replacing a competing target.
 tempfile.workspace = true
+# T-FIX-2005108：有损编码（MP3 / Ogg Vorbis）。两者都是纯 Rust、Apache-2.0
+# （见根清单注释）；只被 `src/lossy.rs` 使用，⛔ 不进实时路径、⛔ 不进解码栈。
+rusty_mp3.workspace = true
+rusty_vorbis.workspace = true
 
 [dev-dependencies]
 # 属性测试 (ARCH-DET-002 的"任意线程数 → 逐位相同")。
 proptest.workspace = true
+# T-FIX-2005108：**独立解码 oracle** —— 用 lewton（第三方、纯 Rust）把我们写出的
+# `.ogg` 解回来。⛔ 不用 `rusty_vorbis` 自己的解码器做自证（那是同一条实现闭环）。
+lewton.workspace = true
 
 [lints]
 workspace = true

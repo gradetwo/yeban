@@ -143,20 +143,22 @@ fn export_stems_file_as_out_dir_names_the_conflict_and_fix() {
 }
 
 #[test]
-fn render_master_bad_format_lists_the_three_formats() {
+fn render_master_bad_format_lists_the_five_formats() {
+    // T-FIX-2005108：`mp3` / `ogg` 已是合法格式 ⇒ 用真正不支持的 `flac` 触发拒绝。
     let err = render::validate(
-        json!({"format": "mp3", "sampleRate": 48_000})
+        json!({"format": "flac", "sampleRate": 48_000})
             .as_object()
             .unwrap(),
     )
-    .expect_err("mp3 不在支持格式里");
+    .expect_err("flac 不在支持格式里");
     let data = data(&err);
     assert_eq!(data["reason"], "unsupportedRenderFormat");
     assert_eq!(data["field"], "format");
     let formats = data["supportedFormats"]
         .as_array()
         .expect("supportedFormats");
-    for format in ["wav", "rf64", "bw64"] {
+    assert_eq!(formats.len(), 5, "合法格式是五种: {formats:?}");
+    for format in ["wav", "rf64", "bw64", "mp3", "ogg"] {
         assert!(
             formats.iter().any(|item| item == format),
             "{format} 必须在清单里"

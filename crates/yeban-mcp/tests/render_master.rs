@@ -3001,7 +3001,7 @@ fn every_impossible_request_returns_a_contract_error_code() {
     let cases: Vec<(&str, Value, &str)> = vec![
         (
             "不支持的格式",
-            json!({"format": "mp3", "sampleRate": 48000}),
+            json!({"format": "flac", "sampleRate": 48000}),
             "INVALID_PARAMETER_RANGE",
         ),
         (

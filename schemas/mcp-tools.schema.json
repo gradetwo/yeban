@@ -2957,7 +2957,7 @@
               "type": "integer"
             },
             "format": {
-              "description": "输出容器/编码 (wav / rf64 / bw64)",
+              "description": "输出容器/编码 (wav / rf64 / bw64 / mp3 / ogg)。mp3 = MPEG-1/2/2.5 Layer III CBR 192 kbps (采样率只接受 MPEG 的九种: 8/11.025/12/16/22.05/24/32/44.1/48 kHz; 88.2/96/192 kHz 由编码器响亮拒绝, ⛔ 不重采样), ogg = Ogg Vorbis quality 4.0。两种有损编码不量化/不抖动, 直接编码 f32 母带: 回执 container = MP3/OGG、bitDepth = 32 (编码器输入精度)、headerBytes = 0; ⛔ 不接受 adm, 也⛔ 与 contributions 同给",
               "type": "string"
             },
             "frames": {
@@ -9330,7 +9330,7 @@
               "type": "integer"
             },
             "format": {
-              "description": "输出容器/编码 (wav / rf64 / bw64)",
+              "description": "输出容器/编码 (wav / rf64 / bw64 / mp3 / ogg)。mp3 = MPEG-1/2/2.5 Layer III CBR 192 kbps (采样率只接受 MPEG 的九种: 8/11.025/12/16/22.05/24/32/44.1/48 kHz; 88.2/96/192 kHz 由编码器响亮拒绝, ⛔ 不重采样), ogg = Ogg Vorbis quality 4.0。两种有损编码不量化/不抖动, 直接编码 f32 母带: 回执 container = MP3/OGG、bitDepth = 32 (编码器输入精度)、headerBytes = 0; ⛔ 不接受 adm, 也⛔ 与 contributions 同给",
               "type": "string"
             },
             "frames": {

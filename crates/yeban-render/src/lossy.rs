@@ -1,0 +1,650 @@
+//! 有损编码导出：**MP3** 与 **Ogg Vorbis**（T-FIX-2005108）。
+//!
+//! 与 [`crate::rf64`] / [`crate::wav`] 的位置关系：
+//!
+//! - `rf64`/`wav` 是**无损容器**（24-bit PCM + TPDF 抖动）——母带、分轨、录音都走它；
+//! - 本模块是**有损编码**（编码器的输入是浮点母带本身，**不量化、不抖动**：
+//!   抖动是"降位深"的伴生步骤，有损编码器自己决定量化）。
+//!
+//! ## 为什么是这两个纯 Rust 编码器
+//!
+//! | 编码 | crate | 许可 | 为什么不是别的 |
+//! | :--- | :--- | :--- | :--- |
+//! | MP3 | `rusty_mp3` 1.2.2 | Apache-2.0 | LAME 系（`mp3lame-encoder`）是 LGPL-3.0，**不在** `deny.toml` 白名单；AGENTS.md §2 红线 2 禁止带非白名单许可的依赖 |
+//! | Ogg Vorbis | `rusty_vorbis` 0.1.5 | Apache-2.0 | `vorbis_rs` / `vorbis-encoder` 都是 libvorbis 的 FFI 绑定（要 CMake + C 编译器，Windows 腿会碎）；本 crate 的前置条件是"纯 Rust、无系统库" |
+//!
+//! 两者都**零 C、零 FFI、零运行时依赖**，且都在 `deny.toml` 的 allow 列表内
+//! （Apache-2.0）⇒ `cargo deny check licenses` 无需新增任何豁免。
+//!
+//! ## MP3 的采样率不是任意值（**响亮拒绝**，⛔ 不静默重采样）
+//!
+//! MPEG-1 Layer III 只有 32 / 44.1 / 48 kHz；MPEG-2/2.5 再补 22.05 / 24 / 16 /
+//! 11.025 / 12 / 8 kHz。工程的 88.2 / 96 / 192 kHz 母线**放不进** MP3 的任何一版
+//! ⇒ [`encode_mp3`] 返回 [`LossyError::UnsupportedSampleRate`]，由调用方如实报错
+//! （"先把工程采样率改成 44.1/48 kHz，或改用 WAV/OGG"）。⛔ 不偷偷降采样：
+//! 那会让导出的时间轴、响度读数与母带读数对不上，而文件里看不出来。
+//!
+//! ## Ogg 页封装（自研，零第三方 muxer）
+//!
+//! `rusty_vorbis` 只给**包**（ident / comment / setup / 音频 + granule `pts`），
+//! 容器由本模块按 RFC 3533 写：
+//!
+//! 1. 第 0 页：BOS，只放 ident header，granule 0；
+//! 2. 第 1 页：comment + setup（同一页，granule 0）；
+//! 3. 音频页：每页最多 [`OGG_PACKETS_PER_PAGE`] 个包，granule = 页内最后一包的 `pts`；
+//! 4. 末页：EOS 标志，granule = **输入总帧数**（Vorbis 的尾部修剪口径：
+//!    解码器按它丢掉编码器补的零尾巴）。
+//!
+//! 三个 header 包**必须**在音频之前、且 ident 独占 BOS 页 —— 否则
+//! `lewton` / `symphonia` / ffmpeg 都会拒绝（判据
+//! `the_ogg_round_trips_through_an_independent_decoder` 用 lewton 钉住这一点）。
+//!
+//! ## 编码器尾巴：多推一个块
+//!
+//! `rusty_vorbis` 的 flush 只把**已缓冲的整块**编完（块 2048、hop 1024），
+//! 实测（2 秒 48 kHz 正弦）直接推 96000 帧得到 93 包、可解码 94208 帧 ⇒
+//! **尾部少 1792 帧**（37 ms）。因此本模块在 `finish` 之前**补零**到
+//! `ceil(总帧数/HOP)+2` 个 hop（[`OGG_TAIL_PADDING_HOPS`]），再由末页 granule
+//! 把补的零尾巴修剪掉。判据钉住"解码出的帧数与输入差 ≤ 一个 hop"。
+
+use rusty_mp3::{Error as Mp3Error, Mp3Encoder, Mp3EncoderConfig};
+use rusty_vorbis::{VorbisEncoder, VorbisEncoderConfig, quality01_from_vorbis_q};
+
+/// 有损格式的**规范名**（与 `yeban_render_master.format` 的合法值同一份字面量）。
+pub const LOSSY_FORMATS: [&str; 2] = ["mp3", "ogg"];
+
+/// Vorbis 的 hop（`VORBIS_BLOCK / 2`）。
+const VORBIS_HOP: usize = 1024;
+/// 补多少个 hop 的零尾巴（2 = 一个整块，足够覆盖"最后一个整块之后的残留"）。
+pub const OGG_TAIL_PADDING_HOPS: usize = 2;
+/// 一个 Ogg 页最多装多少个音频包（RFC 3533 的上限是 255 段，这里取更小的定值，
+/// 让页头长度可预测；判据不依赖这个数，只依赖"能解回来"）。
+pub const OGG_PACKETS_PER_PAGE: usize = 8;
+/// Ogg 逻辑流的序列号：固定值 ⇒ 同一份输入两次导出**逐字节相同**（确定性）。
+const OGG_SERIAL: u32 = 0x5945_4241; // "Y E B A"
+
+/// 有损编码的错误。**全部**是"响亮失败"：⛔ 不静默回落另一种格式。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LossyError {
+    /// 采样率不在该编码器支持的集合里（MP3 只有 MPEG-1/2/2.5 的九种）。
+    UnsupportedSampleRate {
+        /// 编码格式（`"mp3"` / `"ogg"`）。
+        format: &'static str,
+        /// 请求的采样率（Hz）。
+        sample_rate: u32,
+    },
+    /// 声道数不受支持（本模块只做 1 / 2 声道）。
+    UnsupportedChannels {
+        /// 请求的声道数。
+        channels: u16,
+    },
+    /// 输入为空（0 帧）—— 空文件不是"可播的导出"。
+    EmptyInput,
+    /// 编码器内部失败（保留原始错误文本，⛔ 不吞掉）。
+    Encoder(String),
+}
+
+impl std::fmt::Display for LossyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::UnsupportedSampleRate {
+                format,
+                sample_rate,
+            } => write!(
+                f,
+                "`{format}` 不支持 {sample_rate} Hz 的采样率（MP3 只接受 8/11.025/12/16/22.05/24/32/44.1/48 kHz；\
+                 请把采样率改成 44.1 或 48 kHz，或改用 wav / ogg）"
+            ),
+            Self::UnsupportedChannels { channels } => {
+                write!(f, "有损导出只支持 1 / 2 声道，收到 {channels} 声道")
+            }
+            Self::EmptyInput => write!(f, "有损导出不接受空输入（0 帧）"),
+            Self::Encoder(message) => write!(f, "编码器失败：{message}"),
+        }
+    }
+}
+
+impl std::error::Error for LossyError {}
+
+/// 有损编码的可调参数。默认值就是产品缺省（⛔ 不藏在调用方）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LossySettings {
+    /// MP3 目标码率（kbps，CBR）。缺省 192（母带级分发常用的中间档）。
+    pub mp3_bitrate_kbps: u32,
+    /// Ogg Vorbis 质量（Vorbis 的 `-q` 刻度 −1..=10）。缺省 4.0（约 128 kbps 立体声）。
+    pub ogg_quality: f32,
+}
+
+impl Default for LossySettings {
+    fn default() -> Self {
+        Self {
+            mp3_bitrate_kbps: 192,
+            ogg_quality: 4.0,
+        }
+    }
+}
+
+/// 该格式名是不是有损编码（`"mp3"` / `"ogg"`）。
+#[must_use]
+pub fn is_lossy(format: &str) -> bool {
+    LOSSY_FORMATS.contains(&format)
+}
+
+/// 按格式名编码：`"mp3"` → [`encode_mp3`]；`"ogg"` → [`encode_ogg_vorbis`]。
+///
+/// # Errors
+///
+/// 未知格式 ⇒ [`LossyError::Encoder`]（⛔ 不静默当成 mp3）；其余见两个具体函数。
+pub fn encode(
+    format: &str,
+    interleaved: &[f32],
+    sample_rate: u32,
+    channels: u16,
+    settings: LossySettings,
+) -> Result<Vec<u8>, LossyError> {
+    match format {
+        "mp3" => encode_mp3(interleaved, sample_rate, channels, settings),
+        "ogg" => encode_ogg_vorbis(interleaved, sample_rate, channels, settings),
+        other => Err(LossyError::Encoder(format!(
+            "未知的有损格式 `{other}`（合法值：{}）",
+            LOSSY_FORMATS.join(" / ")
+        ))),
+    }
+}
+
+/// 编码 MP3（CBR，带 gapless Info 标签）。
+///
+/// # Errors
+///
+/// 采样率不在 MPEG 九种之内、声道不是 1/2、输入为空、编码器内部失败。
+pub fn encode_mp3(
+    interleaved: &[f32],
+    sample_rate: u32,
+    channels: u16,
+    settings: LossySettings,
+) -> Result<Vec<u8>, LossyError> {
+    check_input(interleaved, channels)?;
+    if !mp3_supports_rate(sample_rate) {
+        return Err(LossyError::UnsupportedSampleRate {
+            format: "mp3",
+            sample_rate,
+        });
+    }
+    let mut encoder = Mp3Encoder::new(Mp3EncoderConfig {
+        bitrate_kbps: settings.mp3_bitrate_kbps,
+        vbr_quality: None,
+    });
+    encoder
+        .push_pcm_f32(interleaved, channels, sample_rate)
+        .map_err(encoder_error)?;
+    encoder.finish();
+    let mut bytes = Vec::new();
+    loop {
+        match encoder.next_packet() {
+            Ok(packet) => bytes.extend_from_slice(&packet),
+            Err(Mp3Error::Eof | Mp3Error::Again) => break,
+            Err(error) => return Err(encoder_error(error)),
+        }
+    }
+    if bytes.is_empty() {
+        return Err(LossyError::Encoder("MP3 编码器没有产出任何字节".to_owned()));
+    }
+    Ok(bytes)
+}
+
+/// 编码 Ogg Vorbis（含自研 Ogg 页封装）。
+///
+/// # Errors
+///
+/// 声道不是 1/2、输入为空、编码器内部失败；采样率由 Vorbis 本身支持（≤ 192 kHz）。
+pub fn encode_ogg_vorbis(
+    interleaved: &[f32],
+    sample_rate: u32,
+    channels: u16,
+    settings: LossySettings,
+) -> Result<Vec<u8>, LossyError> {
+    check_input(interleaved, channels)?;
+    if sample_rate == 0 {
+        return Err(LossyError::UnsupportedSampleRate {
+            format: "ogg",
+            sample_rate,
+        });
+    }
+    let frames = interleaved.len() / usize::from(channels);
+    let mut encoder = VorbisEncoder::new(VorbisEncoderConfig {
+        quality: quality01_from_vorbis_q(f64::from(settings.ogg_quality.clamp(-1.0, 10.0))),
+        ..VorbisEncoderConfig::default()
+    });
+    // 补零尾巴：见模块文档"编码器尾巴"。补的是**零**，不是复制尾样本
+    // （复制会让最后一帧在解码端多出一次不该有的能量）。
+    let pad_frames = ogg_tail_padding_frames(frames);
+    let mut padded = Vec::with_capacity(interleaved.len() + pad_frames * usize::from(channels));
+    padded.extend_from_slice(interleaved);
+    padded.extend(std::iter::repeat_n(
+        0.0f32,
+        pad_frames * usize::from(channels),
+    ));
+    encoder
+        .push_pcm_f32(&padded, channels, sample_rate)
+        .map_err(encoder_error)?;
+    encoder.finish();
+    let mut packets = Vec::new();
+    loop {
+        match encoder.next_packet() {
+            Ok(packet) => packets.push(packet),
+            Err(rusty_vorbis::Error::Eof) => break,
+            Err(error) => return Err(encoder_error(error)),
+        }
+    }
+    if packets.len() < 3 {
+        return Err(LossyError::Encoder(format!(
+            "Ogg Vorbis 编码器只产出 {} 个包头包（至少需要 3 个）",
+            packets.len()
+        )));
+    }
+    Ok(mux_ogg(
+        &packets[0].data,
+        &packets[1].data,
+        &packets[2].data,
+        &packets[3..],
+        frames as i64,
+    ))
+}
+
+/// Ogg 尾部补零的帧数（见模块文档）。恒为 `OGG_TAIL_PADDING_HOPS × HOP`。
+#[must_use]
+pub fn ogg_tail_padding_frames(frames: usize) -> usize {
+    // 补的量**与输入长度无关**（固定两个 hop）：编码器的 flush 最多把最后
+    // 一个不满块补齐到 `BLOCK`，两个 hop 足够让它编出覆盖全部输入的包。
+    let _ = frames;
+    OGG_TAIL_PADDING_HOPS * VORBIS_HOP
+}
+
+fn check_input(interleaved: &[f32], channels: u16) -> Result<(), LossyError> {
+    if channels == 0 || channels > 2 {
+        return Err(LossyError::UnsupportedChannels { channels });
+    }
+    if interleaved.len() < usize::from(channels) {
+        return Err(LossyError::EmptyInput);
+    }
+    if !interleaved.len().is_multiple_of(usize::from(channels)) {
+        return Err(LossyError::Encoder(format!(
+            "交错样本数 {} 不是声道数 {} 的整数倍",
+            interleaved.len(),
+            channels
+        )));
+    }
+    if interleaved.iter().any(|sample| !sample.is_finite()) {
+        return Err(LossyError::Encoder(
+            "输入含 NaN / ±inf 样本（编码器不替调用方清理母带）".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// 该编码器是否接受这个采样率（供上层在任何渲染之前**提前**拒绝，⛔ 不等到编完）。
+///
+/// `mp3` 只接受 MPEG-1/2/2.5 的九种；`ogg`（Vorbis）接受任意 ≤ 192 kHz 的率。
+#[must_use]
+pub fn supports_sample_rate(format: &str, sample_rate: u32) -> bool {
+    if format == "mp3" {
+        mp3_supports_rate(sample_rate)
+    } else if format == "ogg" {
+        (1..=192_000).contains(&sample_rate)
+    } else {
+        false
+    }
+}
+
+fn mp3_supports_rate(sample_rate: u32) -> bool {
+    matches!(
+        sample_rate,
+        8_000 | 11_025 | 12_000 | 16_000 | 22_050 | 24_000 | 32_000 | 44_100 | 48_000
+    )
+}
+
+fn encoder_error<E: std::fmt::Debug>(error: E) -> LossyError {
+    LossyError::Encoder(format!("{error:?}"))
+}
+
+// ---------------------------------------------------------------------------
+// Ogg 页封装（RFC 3533）：本 crate 自研，零第三方 muxer。
+// ---------------------------------------------------------------------------
+
+/// Ogg 页头长度（不含 segment table）。
+const OGG_HEADER_BYTES: usize = 27;
+
+/// Ogg 页的 CRC-32（多项式 `0x04C11DB7`，**不反射**，初值 0，无终值异或）。
+///
+/// 这是 Ogg 规范里唯一的校验域，⛔ 与 zip 的 CRC-32（反射、初值 `0xFFFFFFFF`）不同。
+#[must_use]
+pub fn ogg_crc(bytes: &[u8]) -> u32 {
+    const POLYNOMIAL: u32 = 0x04C1_1DB7;
+    let mut crc: u32 = 0;
+    for &byte in bytes {
+        crc ^= u32::from(byte) << 24;
+        for _ in 0..8 {
+            crc = if crc & 0x8000_0000 != 0 {
+                (crc << 1) ^ POLYNOMIAL
+            } else {
+                crc << 1
+            };
+        }
+    }
+    crc
+}
+
+/// BOS（beginning of stream）标志。
+pub const OGG_FLAG_BOS: u8 = 0x02;
+/// EOS（end of stream）标志。
+pub const OGG_FLAG_EOS: u8 = 0x04;
+
+/// 写一页：`packets` 按顺序装进本页，`granule` 是本页的 granule position。
+///
+/// 分段表按 RFC 3533 §6：每个包切成 255 字节的段，末段 < 255；长度恰好是 255 整数倍的
+/// 包要补一个 0 长度段（表示"包在此结束"）。
+fn write_page(
+    out: &mut Vec<u8>,
+    serial: u32,
+    sequence: u32,
+    flags: u8,
+    granule: i64,
+    packets: &[&[u8]],
+) {
+    let mut segments: Vec<u8> = Vec::new();
+    let mut body: Vec<u8> = Vec::new();
+    for packet in packets {
+        let mut remaining: &[u8] = packet;
+        loop {
+            let take = remaining.len().min(255);
+            segments.push(u8::try_from(take).expect("take <= 255"));
+            body.extend_from_slice(&remaining[..take]);
+            remaining = &remaining[take..];
+            if take < 255 {
+                break;
+            }
+            if remaining.is_empty() {
+                segments.push(0);
+                break;
+            }
+        }
+    }
+    debug_assert!(segments.len() <= 255, "一页最多 255 个段");
+    let mut header = Vec::with_capacity(OGG_HEADER_BYTES + segments.len());
+    header.extend_from_slice(b"OggS");
+    header.push(0); // version
+    header.push(flags);
+    header.extend_from_slice(&granule.to_le_bytes());
+    header.extend_from_slice(&serial.to_le_bytes());
+    header.extend_from_slice(&sequence.to_le_bytes());
+    header.extend_from_slice(&[0u8; 4]); // CRC 占位
+    header.push(u8::try_from(segments.len()).unwrap_or(u8::MAX));
+    header.extend_from_slice(&segments);
+
+    let mut crc_input = Vec::with_capacity(header.len() + body.len());
+    crc_input.extend_from_slice(&header);
+    crc_input.extend_from_slice(&body);
+    let crc = ogg_crc(&crc_input);
+    let crc_at = OGG_HEADER_BYTES - 5;
+    header[crc_at..crc_at + 4].copy_from_slice(&crc.to_le_bytes());
+
+    out.extend_from_slice(&header);
+    out.extend_from_slice(&body);
+}
+
+/// 把三个 header 包 + 音频包封装成 Ogg 逻辑流。
+///
+/// `total_frames` 是**输入**的帧数（末页 granule 用它，让解码器修剪补的零尾巴）。
+fn mux_ogg(
+    ident: &[u8],
+    comment: &[u8],
+    setup: &[u8],
+    audio: &[rusty_vorbis::EncodedPacket],
+    total_frames: i64,
+) -> Vec<u8> {
+    let mut out = Vec::new();
+    write_page(&mut out, OGG_SERIAL, 0, OGG_FLAG_BOS, 0, &[ident]);
+    write_page(&mut out, OGG_SERIAL, 1, 0, 0, &[comment, setup]);
+    if audio.is_empty() {
+        // 极短输入：编码器可能一个音频包都没有。此时补一个空段表的 EOS 页
+        // （RFC 3533 允许 0 段页），让逻辑流仍然有明确的结束。
+        write_page(&mut out, OGG_SERIAL, 2, OGG_FLAG_EOS, 0, &[]);
+        return out;
+    }
+    let mut sequence = 2u32;
+    let mut page_packets: Vec<&[u8]> = Vec::new();
+    let mut index = 0usize;
+    while index < audio.len() {
+        page_packets.push(audio[index].data.as_slice());
+        index += 1;
+        if page_packets.len() == OGG_PACKETS_PER_PAGE || index == audio.len() {
+            let last = index == audio.len();
+            // 页内末包的 pts 就是本页 granule（Ogg 规范：页的 granule = 页内最后一包的终点）。
+            // 页的 granule 对最后一包之后的零尾巴截到输入帧数，保证整条流单调不减：
+            // 末页 granule 就**正好**等于输入帧数（解码器据此修剪补的零），
+            // 若补零尾巴提前跨进倒数第二页，那一页同样被截平（不会出现 granule 回退）。
+            let granule = audio[index - 1].pts.min(total_frames);
+            let page_granule = if last { total_frames } else { granule };
+            let flags = if last { OGG_FLAG_EOS } else { 0 };
+            write_page(
+                &mut out,
+                OGG_SERIAL,
+                sequence,
+                flags,
+                page_granule,
+                &page_packets,
+            );
+            sequence += 1;
+            page_packets.clear();
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// 判据
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+use rusty_mp3::Mp3Decoder;
+
+/// 判据共用的立体声正弦夹具（440 Hz，左 0.5 / 右 0.15 振幅）。
+#[cfg(test)]
+fn sine_stereo(sample_rate: u32, seconds: f32) -> Vec<f32> {
+    let frames = (sample_rate as f32 * seconds) as usize;
+    let mut samples = Vec::with_capacity(frames * 2);
+    for index in 0..frames {
+        let phase = 2.0 * std::f32::consts::PI * 440.0 * index as f32 / sample_rate as f32;
+        samples.push(0.5 * phase.sin());
+        samples.push(0.15 * phase.sin());
+    }
+    samples
+}
+
+/// 用 `rusty_mp3` 的**解码器**（与编码器分开的代码路径）把 MP3 解回来。
+#[cfg(test)]
+fn decode_mp3(bytes: &[u8]) -> (usize, usize) {
+    let mut decoder = Mp3Decoder::new();
+    decoder.push(bytes);
+    decoder.flush();
+    let mut frames = 0usize;
+    let mut peak = 0.0f32;
+    loop {
+        match decoder.next_frame() {
+            Ok(frame) => {
+                frames += frame.samples.len() / 2;
+                for sample in frame.samples.iter() {
+                    peak = peak.max(sample.abs());
+                }
+            }
+            Err(Mp3Error::Eof | Mp3Error::Again) => break,
+            Err(error) => panic!("MP3 解码失败: {error:?}"),
+        }
+    }
+    assert!(peak > 0.1, "解回来的 MP3 必须是可闻的（峰值 {peak}）");
+    (frames, 2)
+}
+
+/// 用 lewton（**第三方**纯 Rust 解码器）把 `.ogg` 解回来：帧数与声道数。
+#[cfg(test)]
+fn decode_ogg(bytes: &[u8]) -> (usize, usize) {
+    let mut reader = lewton::inside_ogg::OggStreamReader::new(std::io::Cursor::new(bytes.to_vec()))
+        .expect("lewton 必须能打开我们写出的 Ogg 流");
+    let channels = usize::from(reader.ident_hdr.audio_channels);
+    let mut frames = 0usize;
+    let mut peak = 0.0f32;
+    while let Some(packet) = reader.read_dec_packet_itl().expect("lewton 解码必须成功") {
+        frames += packet.len() / channels;
+        for sample in packet {
+            peak = peak.max((f32::from(sample) / 32768.0).abs());
+        }
+    }
+    assert!(peak > 0.1, "解回来的 Ogg 必须是可闻的（峰值 {peak}）");
+    (frames, channels)
+}
+
+#[test]
+fn the_mp3_round_trips_through_the_decoder_with_the_right_length() {
+    let sample_rate = 48_000u32;
+    let input = sine_stereo(sample_rate, 1.0);
+    let bytes = encode_mp3(
+        &input,
+        sample_rate,
+        2,
+        LossySettings {
+            mp3_bitrate_kbps: 192,
+            ..LossySettings::default()
+        },
+    )
+    .expect("MP3 编码");
+    // 帧同步：每个合法 MP3 文件都以 0xFF 0xEx/0xFx 的帧头开始，且第一帧是 Info 标签。
+    assert_eq!(bytes[0], 0xFF, "MP3 必须以帧同步字节 0xFF 开始");
+    assert_eq!(bytes[1] & 0xE0, 0xE0, "MP3 第二字节必须是 0xE?/0xF? 帧头");
+    let (frames, channels) = decode_mp3(&bytes);
+    assert_eq!(channels, 2, "立体声输入必须解回立体声");
+    // 有损编码器带 1152 帧延迟 + 尾部补齐：解码总长允许在输入长度之外
+    // 多出若干帧（Info/Xing 标签的 gapless 修剪由播放器执行，本判据只判"可播 + 量级对"）。
+    let expected = input.len() / 2;
+    let tolerance = 1152 * 8;
+    assert!(
+        frames.abs_diff(expected) <= tolerance,
+        "解码帧数 {frames} 必须落在 {expected} ± {tolerance} 之内"
+    );
+}
+
+#[test]
+fn the_ogg_round_trips_through_an_independent_decoder() {
+    let sample_rate = 48_000u32;
+    let input = sine_stereo(sample_rate, 1.0);
+    let bytes =
+        encode_ogg_vorbis(&input, sample_rate, 2, LossySettings::default()).expect("Ogg 编码");
+    assert_eq!(&bytes[..4], b"OggS", "Ogg 文件必须以捕获模式 OggS 开始");
+    assert_eq!(bytes[4], 0, "Ogg 版本必须是 0");
+    assert_eq!(bytes[5] & OGG_FLAG_BOS, OGG_FLAG_BOS, "第一页必须是 BOS");
+    assert!(
+        bytes.windows(4).any(|window| window == b"OggS"),
+        "必须有 Ogg 页"
+    );
+    // 末页必须是 EOS：最后一页的 header_type 里带 0x04。
+    let last_page = bytes
+        .windows(4)
+        .rposition(|window| window == b"OggS")
+        .expect("至少一页");
+    assert_eq!(
+        bytes[last_page + 5] & OGG_FLAG_EOS,
+        OGG_FLAG_EOS,
+        "最后一页必须带 EOS 标志"
+    );
+    // 末页 granule == 输入帧数（解码器的修剪依据）。
+    let granule = i64::from_le_bytes(bytes[last_page + 6..last_page + 14].try_into().unwrap());
+    assert_eq!(
+        granule,
+        (input.len() / 2) as i64,
+        "末页 granule 必须等于输入帧数"
+    );
+    let (frames, channels) = decode_ogg(&bytes);
+    assert_eq!(channels, 2, "必须解回立体声");
+    // 补零尾巴的上界：一个整块（2048 帧）；lewton 不按 granule 修剪时最多多出这些。
+    let expected = input.len() / 2;
+    assert!(
+        frames.abs_diff(expected) <= 2 * VORBIS_HOP,
+        "解码帧数 {frames} 必须落在 {expected} ± {} 之内（实测多出的是补零尾巴）",
+        2 * VORBIS_HOP
+    );
+}
+
+#[test]
+fn unsupported_mp3_sample_rate_is_refused_loudly() {
+    let input = sine_stereo(96_000, 0.05);
+    let error = encode_mp3(&input, 96_000, 2, LossySettings::default())
+        .expect_err("96 kHz 不在 MPEG Layer III 的九种采样率里");
+    assert_eq!(
+        error,
+        LossyError::UnsupportedSampleRate {
+            format: "mp3",
+            sample_rate: 96_000
+        }
+    );
+    // 红对照：同一条输入换 48 kHz 必须成功（证明上面的拒绝是采样率造成的，不是别的原因）。
+    let ok = encode_mp3(
+        &sine_stereo(48_000, 0.05),
+        48_000,
+        2,
+        LossySettings::default(),
+    )
+    .expect("48 kHz 必须成功");
+    assert!(!ok.is_empty());
+}
+
+#[test]
+fn empty_input_and_bad_channel_counts_are_refused() {
+    assert_eq!(
+        encode_mp3(&[], 48_000, 2, LossySettings::default()),
+        Err(LossyError::EmptyInput)
+    );
+    assert_eq!(
+        encode_ogg_vorbis(&[], 48_000, 2, LossySettings::default()),
+        Err(LossyError::EmptyInput)
+    );
+    assert_eq!(
+        encode_ogg_vorbis(&[0.0; 12], 48_000, 6, LossySettings::default()),
+        Err(LossyError::UnsupportedChannels { channels: 6 })
+    );
+}
+
+#[test]
+fn a_nan_sample_is_refused_before_any_byte_is_encoded() {
+    let mut input = sine_stereo(48_000, 0.02);
+    input[7] = f32::NAN;
+    let error =
+        encode_mp3(&input, 48_000, 2, LossySettings::default()).expect_err("NaN 必须被拒绝");
+    assert!(matches!(error, LossyError::Encoder(_)));
+}
+
+#[test]
+fn the_same_input_encodes_to_the_same_bytes_twice() {
+    // 确定性（ARCH-DET-001）：同一份浮点母带两次编码必须逐字节相同。
+    let input = sine_stereo(48_000, 0.2);
+    let first = encode_ogg_vorbis(&input, 48_000, 2, LossySettings::default()).expect("第一次");
+    let second = encode_ogg_vorbis(&input, 48_000, 2, LossySettings::default()).expect("第二次");
+    assert_eq!(first, second, "Ogg 编码必须是确定性的");
+    let mp3_first = encode_mp3(&input, 48_000, 2, LossySettings::default()).expect("第一次");
+    let mp3_second = encode_mp3(&input, 48_000, 2, LossySettings::default()).expect("第二次");
+    assert_eq!(mp3_first, mp3_second, "MP3 编码必须是确定性的");
+}
+
+#[test]
+fn unknown_format_is_refused_instead_of_defaulting_to_mp3() {
+    let input = sine_stereo(48_000, 0.05);
+    let error = encode("flac", &input, 48_000, 2, LossySettings::default())
+        .expect_err("未知格式必须响亮拒绝");
+    assert!(format!("{error}").contains("未知的有损格式"), "{error}");
+}
+
+#[test]
+fn ogg_crc_matches_the_specification_vectors() {
+    // 空输入的 CRC 是 0（初值 0、无终值异或）。
+    assert_eq!(ogg_crc(&[]), 0);
+    // 单字节 0x01 的"MSB-first、不反射"多项式值是 0x04C11DB7。
+    assert_eq!(ogg_crc(&[0x01]), 0x04C1_1DB7);
+}

@@ -2454,7 +2454,7 @@ mod tests {
                         adm: render::AdmMetadata::empty(),
                     },
                     path,
-                    container: yeban_render::rf64::ContainerKind::Riff,
+                    container: render::ContainerName::Riff,
                     sample_rate: 48_000,
                     channels: 2,
                     bit_depth: 32,

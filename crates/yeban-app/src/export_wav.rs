@@ -88,6 +88,7 @@ use yeban_render::mastering::{
 // ⭐ `ADR-0011`：引擎音色源已搬到 `yeban-render`（CLI 与 MCP 共用同一份，⛔ 不写第二份）。
 #[cfg(test)]
 use yeban_render::engine_source::EngineTrackSource;
+use yeban_render::lossy::{self as lossy_encoder, LossySettings};
 use yeban_render::render::{AudioSource, BlockContext, RenderError, RenderOutput};
 use yeban_render::rf64::{AdmMetadata, ContainerKind, ContainerPlan, PcmFormat, write_container};
 use yeban_render::rng::DeterministicDitherRng;
@@ -115,7 +116,9 @@ pub(crate) fn parse_wav_bit_depth_token(input: &str) -> Option<BitDepth> {
     }
 }
 
-/// 导出容器。`Wav` 是缺省（与改动前逐字节相同）；`Bw64` 才允许 ADM。
+/// 导出容器。`Wav` 是缺省（与改动前逐字节相同）；`Bw64` 才允许 ADM；
+/// `Mp3` / `Ogg` 是**有损编码**（`T-FIX-2005108`），⛔ 不是容器 —— 它们没有
+/// chunk 头、没有 `bext`、也不接受 ADM。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ExportContainer {
     /// 普通 RIFF/RF64 WAV（缺省）。
@@ -123,6 +126,45 @@ pub enum ExportContainer {
     Wav,
     /// BW64（ETSI BS.2088），可携带 ADM 四个 XML/binary 块。
     Bw64,
+    /// MPEG-1 Layer III（CBR 192 kbps，采样率须是 MPEG 的九种之一）。
+    Mp3,
+    /// Ogg Vorbis（quality 4.0）。
+    Ogg,
+}
+
+impl ExportContainer {
+    /// 回执里的规范名字（`WavExportReport.container` 的唯一来源）。
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Wav => "WAV",
+            Self::Bw64 => "BW64",
+            Self::Mp3 => "MP3",
+            Self::Ogg => "OGG",
+        }
+    }
+
+    /// 是否有损编码（没有位深/抖动语义，`WavExportReport.bits` 因此报编码器输入精度）。
+    #[must_use]
+    pub const fn is_lossy(self) -> bool {
+        matches!(self, Self::Mp3 | Self::Ogg)
+    }
+}
+
+/// 由输出文件名的后缀推导有损容器：`.mp3` / `.ogg`（大小写不敏感）。
+///
+/// ⭐ 这是 GUI / CLI 的**唯一**容器选择入口（两者都经
+/// [`write_interleaved_wav_to_target_with_adm`] 落盘）：文件名后缀就是格式，
+/// 因此不需要给导出对话框加下拉框（也就不会牵动 `export_wav_dialog.slint` 的
+/// 焦点索引判据）。未知后缀 ⇒ `None` ⇒ 沿用调用方给的 [`ExportContainer`]。
+#[must_use]
+pub fn lossy_container_for_path(path: &std::path::Path) -> Option<ExportContainer> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    match extension.as_str() {
+        "mp3" => Some(ExportContainer::Mp3),
+        "ogg" => Some(ExportContainer::Ogg),
+        _ => None,
+    }
 }
 
 /// 导出参数（秒数／采样率／声道／位深／种子）。
@@ -356,7 +398,7 @@ pub struct WavLoudestSource {
 pub struct WavExportReport {
     /// 落盘路径。
     pub path: PathBuf,
-    /// 实际容器（`"WAV"` 或 `"BW64"`）。
+    /// 实际容器（`"WAV"` / `"BW64"` / `"MP3"` / `"OGG"`）。
     pub container: &'static str,
     /// 实际写入的 ADM 块名（空 = 没有写，回执由 [`Self::adm_note`] 明说）。
     pub adm_chunks: Vec<&'static str>,
@@ -368,7 +410,8 @@ pub struct WavExportReport {
     pub sample_rate: u32,
     /// 声道数。
     pub channels: usize,
-    /// 位深（bit）。
+    /// 位深（bit）。有损编码（MP3 / OGG）没有固定位深，这里报**编码器输入**的精度
+    /// 32（f32 母带），⛔ 不是"32-bit 整数输出"。
     pub bits: u16,
     /// 文件字节数。
     pub bytes: u64,
@@ -525,7 +568,8 @@ impl WavExportReport {
     #[must_use]
     pub fn summary(&self) -> String {
         let legacy = format!(
-            "WAV 已写出: {}（{} 帧 / {} Hz / {} 声道 / {} bit / {} 字节 / 音源 {} / digest {}）",
+            "{} 已写出: {}（{} 帧 / {} Hz / {} 声道 / {} bit / {} 字节 / 音源 {} / digest {}）",
+            self.container,
             self.path.display(),
             self.frames,
             self.sample_rate,
@@ -536,6 +580,9 @@ impl WavExportReport {
             self.digest
         );
         let mut text = legacy;
+        if let Some(note) = self.lossy_note() {
+            text = format!("{text}\n{note}");
+        }
         if let Some(note) = self.loudness_note() {
             text = format!("{text}\n{note}");
         }
@@ -549,6 +596,26 @@ impl WavExportReport {
             Some(note) => format!("{text}\n{note}"),
             None => text,
         }
+    }
+
+    /// ⭐ `T-FIX-2005108`：**有损编码提示行**（恰好一行；无损容器 ⇒ `None`）。
+    ///
+    /// 有损交付**不是母带**：抖动、位深、BWF/ADM 元数据都在编码器里没有位置。
+    /// 用户拿到 `.mp3` / `.ogg` 时该知道这件事，而不是以为拿到的是换了个壳的 WAV。
+    #[must_use]
+    pub fn lossy_note(&self) -> Option<String> {
+        if self.container != "MP3" && self.container != "OGG" {
+            return None;
+        }
+        let settings = if self.container == "MP3" {
+            "MPEG-1 Layer III, CBR 192 kbps"
+        } else {
+            "Ogg Vorbis, quality 4.0"
+        };
+        Some(format!(
+            "⚠ 有损编码（{settings}）：交付物不是母带 —— 抖动 / 位深 / BWF 与 ADM 元数据都不适用；\
+             要母带请导出 wav / rf64 / bw64"
+        ))
     }
 
     /// ⭐ T-FIX-338：**插件执行行**（恰好一行；两张表都空 ⇒ `None`）。
@@ -1607,6 +1674,9 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     let overwritten =
         matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
     let adm: Option<AdmMetadata> = None;
+    // ⭐ `T-FIX-2005108`：文件名后缀 `.mp3` / `.ogg` 决定有损编码（GUI / CLI 同一条规则，
+    // 见 [`lossy_container_for_path`]）；其余后缀沿用调用方给的容器。
+    let planned_container = lossy_container_for_path(path).unwrap_or(options.container);
     let (bytes, bits, durability_warning) = write_interleaved_wav_to_target_with_adm(
         target,
         &samples,
@@ -1614,15 +1684,12 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
         options.sample_rate,
         options.seed,
         options.bit_depth,
-        options.container,
+        planned_container,
         adm.as_ref(),
     )?;
     Ok(WavExportReport {
         path: path.to_path_buf(),
-        container: match options.container {
-            ExportContainer::Wav => "WAV",
-            ExportContainer::Bw64 => "BW64",
-        },
+        container: planned_container.name(),
         adm_chunks: adm
             .as_ref()
             .map(AdmMetadata::chunk_names)
@@ -1986,6 +2053,9 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
     let overwritten =
         matches!(target, WavWriteTarget::Replace(_)) && path.symlink_metadata().is_ok();
     let adm = load_adm_metadata(adm_dir)?;
+    // ⭐ `T-FIX-2005108`：同 [`lossy_container_for_path`]；带了 ADM 目录却把后缀写成
+    // `.mp3` / `.ogg` 会被写入器响亮拒绝（ADM 只允许 BW64）。
+    let planned_container = lossy_container_for_path(path).unwrap_or(options.container);
     let (bytes, bits, durability_warning) = write_interleaved_wav_to_target_with_adm(
         target,
         &samples,
@@ -1993,15 +2063,12 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
         options.sample_rate,
         options.seed,
         options.bit_depth,
-        options.container,
+        planned_container,
         adm.as_ref(),
     )?;
     let report = WavExportReport {
         path: path.to_path_buf(),
-        container: match options.container {
-            ExportContainer::Wav => "WAV",
-            ExportContainer::Bw64 => "BW64",
-        },
+        container: planned_container.name(),
         adm_chunks: adm
             .as_ref()
             .map(AdmMetadata::chunk_names)
@@ -2192,6 +2259,35 @@ fn write_interleaved_wav_to_target_with_adm(
     container: ExportContainer,
     adm: Option<&AdmMetadata>,
 ) -> Result<(u64, u16, Option<String>), WavExportError> {
+    // ⭐ `T-FIX-2005108`：有损编码分支 —— **在量化之前**返回（编码器吃 f32 母带，
+    // 抖动与位深都没有语义）。ADM 只允许 BW64 ⇒ 这里响亮拒绝，⛔ 不写任何字节。
+    if container.is_lossy() {
+        if let Some(_metadata) = adm {
+            return Err(WavExportError::Write(
+                "ADM 元数据只允许写进 BW64 容器；当前目标后缀是有损编码（.mp3 / .ogg），\
+                 拒绝在任何字节落地前执行"
+                    .to_owned(),
+            ));
+        }
+        let codec = match container {
+            ExportContainer::Mp3 => "mp3",
+            _ => "ogg",
+        };
+        let encoded = lossy_encoder::encode(
+            codec,
+            samples,
+            sample_rate,
+            channels.max(1),
+            LossySettings::default(),
+        )
+        .map_err(|error| WavExportError::Write(format!("{codec} 编码失败: {error}")))?;
+        let durability = write_lossy_to_target(target, &encoded)?;
+        let bytes = std::fs::metadata(target.path())
+            .map_err(|error| WavExportError::Io(error.to_string()))?
+            .len();
+        // 位深报编码器输入的精度（见 [`WavExportReport::bits`] 的说明）。
+        return Ok((bytes, 32, durability.warning().map(str::to_owned)));
+    }
     let mut rng =
         DeterministicDitherRng::new(u32::try_from(seed & u64::from(u32::MAX)).unwrap_or(1));
     let buffer = quantize(samples, bit_depth, &mut rng);
@@ -2202,6 +2298,7 @@ fn write_interleaved_wav_to_target_with_adm(
         ));
     }
     let durability = match container {
+        // 有损两种已在上面的分支返回；这里只剩 WAV 家族。
         ExportContainer::Wav => {
             write_plain_wav_to_target(target, &format, &buffer).map_err(|error| match error {
                 WavPublishError::TargetExists { path } => WavExportError::TargetExists { path },
@@ -2210,6 +2307,9 @@ fn write_interleaved_wav_to_target_with_adm(
         }
         ExportContainer::Bw64 => {
             write_bw64_to_target(target, &format, &buffer, samples.len(), channels, adm)?
+        }
+        ExportContainer::Mp3 | ExportContainer::Ogg => {
+            unreachable!("有损编码分支已在量化之前返回")
         }
     };
     let bytes = std::fs::metadata(target.path())
@@ -2220,6 +2320,74 @@ fn write_interleaved_wav_to_target_with_adm(
         format.bits_per_sample,
         durability.warning().map(str::to_owned),
     ))
+}
+
+/// 写有损编码（MP3 / OGG）：临时同目录文件 → `sync_all` → 发布（与 BW64 同一条范式）。
+///
+/// `CreateNew` 的"只发布到还没被占用的名字"语义照 WAV 发布器的口径：先 `persist_noclobber`
+/// 式的排他发布，占用即 [`WavExportError::TargetExists`]（推迟到发布时刻判定，而不是
+/// 提前查存在性 —— 提前查与真正发布之间的窗口会让两个并发导出互相覆盖）。
+fn write_lossy_to_target(
+    target: WavWriteTarget<'_>,
+    encoded: &[u8],
+) -> Result<WavDurability, WavExportError> {
+    use std::io::Write as _;
+    let path = target.path().to_path_buf();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_nanos());
+    let temp = path.with_file_name(format!(
+        ".{}.yeban-lossy-tmp-{}-{}",
+        path.file_name()
+            .map_or("export", |name| name.to_str().unwrap_or("export")),
+        std::process::id(),
+        nanos
+    ));
+    let outcome = (|| -> Result<(), WavExportError> {
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+            .map_err(|error| WavExportError::Write(format!("创建临时编码文件失败: {error}")))?;
+        let mut writer = std::io::BufWriter::new(file);
+        writer
+            .write_all(encoded)
+            .map_err(|error| WavExportError::Write(format!("写编码文件失败: {error}")))?;
+        writer
+            .flush()
+            .map_err(|error| WavExportError::Write(format!("刷编码文件失败: {error}")))?;
+        writer
+            .into_inner()
+            .map_err(|error| WavExportError::Write(format!("收尾编码文件失败: {error}")))?
+            .sync_all()
+            .map_err(|error| WavExportError::Write(format!("同步编码文件失败: {error}")))?;
+        match target {
+            WavWriteTarget::Replace(_) => {
+                std::fs::rename(&temp, &path)
+                    .map_err(|error| WavExportError::Write(format!("发布编码文件失败: {error}")))?;
+            }
+            WavWriteTarget::CreateNew(_) => {
+                let staged = tempfile::TempPath::try_from_path(temp.clone()).map_err(|error| {
+                    WavExportError::Write(format!("准备发布编码文件失败: {error}"))
+                })?;
+                staged.persist_noclobber(&path).map_err(|error| {
+                    if error.error.kind() == std::io::ErrorKind::AlreadyExists {
+                        WavExportError::TargetExists { path: path.clone() }
+                    } else {
+                        WavExportError::Write(format!("原子发布编码文件失败: {}", error.error))
+                    }
+                })?;
+                // 某些文件系统经硬链接发布，旧名可能还在；清一次（清不掉不影响已发布的内容）。
+                let _ = std::fs::remove_file(&temp);
+            }
+        }
+        Ok(())
+    })();
+    if outcome.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    outcome?;
+    Ok(WavDurability::Durable)
 }
 
 /// 写 BW64：临时同目录文件 → `sync_all` → rename（与普通 WAV 的发布顺序一致）。
@@ -3583,5 +3751,178 @@ mod tests {
             "缺失的 sample= 原文必须进报告"
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+/// ⭐ `T-FIX-2005108`：有损导出（MP3 / OGG）的判据。
+///
+/// 三条：
+/// 1. `.mp3` / `.ogg` 后缀真的产出一个**该格式**的文件（帧同步/OggS + 非 RIFF），
+///    并有红对照：`.wav` 仍然产出 RIFF（后缀推导没有劫持无损路径）；
+/// 2. ADM 元数据 + 有损后缀在**任何字节落地之前**被拒绝；
+/// 3. `CreateNew` 语义在编码路径上同样成立（已存在的目标不许被覆盖）。
+#[cfg(test)]
+mod lossy_export_tests {
+    use std::fs;
+
+    use yeban_model::EntityId;
+    use yeban_render::dither::BitDepth;
+    use yeban_render::rf64::AdmMetadata;
+    use yeban_render::wav::WavWriteTarget;
+
+    use super::{
+        ExportContainer, WavExportError, lossy_container_for_path,
+        write_interleaved_wav_to_target_with_adm,
+    };
+
+    fn scratch(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("yeban-lossy-{tag}-{}", EntityId::new()));
+        fs::create_dir_all(&dir).expect("临时目录");
+        dir
+    }
+
+    fn sine(sample_rate: u32, seconds: f32) -> Vec<f32> {
+        let frames = (sample_rate as f32 * seconds) as usize;
+        let mut samples = Vec::with_capacity(frames * 2);
+        for index in 0..frames {
+            let phase = 2.0 * std::f32::consts::PI * 440.0 * index as f32 / sample_rate as f32;
+            samples.push(0.5 * phase.sin());
+            samples.push(0.12 * phase.sin());
+        }
+        samples
+    }
+
+    fn write(samples: &[f32], path: &std::path::Path, container: Option<ExportContainer>) {
+        let derived = lossy_container_for_path(path).unwrap_or(ExportContainer::Wav);
+        let container = container.unwrap_or(derived);
+        let (bytes, bits, _warning) = write_interleaved_wav_to_target_with_adm(
+            WavWriteTarget::CreateNew(path),
+            samples,
+            2,
+            48_000,
+            7,
+            BitDepth::Int24,
+            container,
+            None,
+        )
+        .expect("导出必须成功");
+        assert!(bytes > 0, "报告的文件字节数必须是真实的");
+        if container.is_lossy() {
+            assert_eq!(bits, 32, "有损导出报编码器输入精度 32");
+        }
+    }
+
+    #[test]
+    fn the_extension_picks_the_encoder_and_case_does_not_matter() {
+        let upper = std::path::Path::new("/tmp/x.MP3");
+        assert_eq!(lossy_container_for_path(upper), Some(ExportContainer::Mp3));
+        let ogg = std::path::Path::new("/tmp/x.Ogg");
+        assert_eq!(lossy_container_for_path(ogg), Some(ExportContainer::Ogg));
+        assert_eq!(
+            lossy_container_for_path(std::path::Path::new("/tmp/x.wav")),
+            None
+        );
+        assert_eq!(
+            lossy_container_for_path(std::path::Path::new("/tmp/x")),
+            None
+        );
+        assert_eq!(ExportContainer::Mp3.name(), "MP3");
+        assert_eq!(ExportContainer::Ogg.name(), "OGG");
+        assert_eq!(ExportContainer::Bw64.name(), "BW64");
+    }
+
+    #[test]
+    fn an_mp3_name_writes_an_mp3_not_a_renamed_wav() {
+        let dir = scratch("mp3");
+        let path = dir.join("mix.mp3");
+        let samples = sine(48_000, 0.5);
+        write(&samples, &path, None);
+        let raw = fs::read(&path).expect("读产物");
+        assert_eq!(raw[0], 0xFF, "MP3 必须以 0xFF 帧同步开始");
+        assert_eq!(raw[1] & 0xE0, 0xE0, "MP3 第二字节必须是 0xE?/0xF?");
+        assert_ne!(&raw[..4], b"RIFF", "⛔ 不许是改了后缀的 WAV");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_ogg_name_writes_an_ogg_not_a_renamed_wav() {
+        let dir = scratch("ogg");
+        let path = dir.join("mix.ogg");
+        let samples = sine(48_000, 0.5);
+        write(&samples, &path, None);
+        let raw = fs::read(&path).expect("读产物");
+        assert_eq!(&raw[..4], b"OggS", "Ogg 必须以捕获模式开始");
+        assert_ne!(&raw[..4], b"RIFF", "⛔ 不许是改了后缀的 WAV");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_wav_name_still_writes_riff() {
+        // 红对照：后缀推导只接管 `.mp3` / `.ogg`，无损路径一位不改。
+        let dir = scratch("wav");
+        let path = dir.join("mix.wav");
+        let samples = sine(48_000, 0.25);
+        write(&samples, &path, None);
+        let raw = fs::read(&path).expect("读产物");
+        assert_eq!(&raw[..4], b"RIFF", "WAV 必须仍是 RIFF");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn adm_metadata_on_a_lossy_name_is_refused_before_any_byte() {
+        let dir = scratch("adm");
+        let path = dir.join("adm.ogg");
+        let samples = sine(48_000, 0.2);
+        let metadata = AdmMetadata {
+            axml: Some(b"<ebuCoreMain/>".to_vec()),
+            ..AdmMetadata::default()
+        };
+        let error = write_interleaved_wav_to_target_with_adm(
+            WavWriteTarget::CreateNew(&path),
+            &samples,
+            2,
+            48_000,
+            7,
+            BitDepth::Int24,
+            ExportContainer::Ogg,
+            Some(&metadata),
+        )
+        .expect_err("ADM 只允许 BW64");
+        assert!(
+            matches!(&error, WavExportError::Write(message) if message.contains("ADM")),
+            "拒绝文案必须点名 ADM：{error:?}"
+        );
+        assert!(!path.exists(), "拒绝阶段不许留下任何字节");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn create_new_refuses_an_existing_lossy_target() {
+        let dir = scratch("exists");
+        let path = dir.join("taken.mp3");
+        let samples = sine(48_000, 0.2);
+        write(&samples, &path, None);
+        let before = fs::read(&path).expect("第一次产物");
+        let error = write_interleaved_wav_to_target_with_adm(
+            WavWriteTarget::CreateNew(&path),
+            &samples,
+            2,
+            48_000,
+            7,
+            BitDepth::Int24,
+            ExportContainer::Mp3,
+            None,
+        )
+        .expect_err("CreateNew 不许覆盖");
+        assert!(
+            matches!(error, WavExportError::TargetExists { .. }),
+            "必须是 TargetExists：{error:?}"
+        );
+        assert_eq!(
+            fs::read(&path).expect("原文件还在"),
+            before,
+            "被拒时字节不许变"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -612,11 +612,11 @@ fn invalid_render_format_exposes_supported_formats_and_corrected_step() {
         &mut dispatcher,
         &auth,
         "yeban_render_master",
-        json!({"format": "mp3", "sampleRate": 48000}),
+        json!({"format": "flac", "sampleRate": 48000}),
     );
     let data = domain_data(&value);
     assert_envelope(data, "invalidParameterRange");
-    assert_eq!(data["received"], "mp3", "{data}");
+    assert_eq!(data["received"], "flac", "{data}");
     let accepted = data["accepted"].as_array().expect("accepted");
     assert_eq!(data["accepted"], data["supportedFormats"], "{data}");
     assert_eq!(

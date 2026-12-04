@@ -1552,7 +1552,7 @@ mod tests {
         // 坏参数 ⇒ **带内**领域失败 (200), 校验先于渲染。
         let bad = server.handle_text(&request(
             Some(&bearer(&server)),
-            r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"yeban_render_master","arguments":{"format":"mp3","sampleRate":48000}}}"#,
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"yeban_render_master","arguments":{"format":"flac","sampleRate":48000}}}"#,
         ));
         assert_eq!(bad.status, 200);
         let value: Value = serde_json::from_str(&bad.body).expect("JSON");

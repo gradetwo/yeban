@@ -14290,7 +14290,7 @@ mod tests {
             &mut domain,
             &call(
                 "yeban_render_master",
-                serde_json::json!({"format": "mp3", "sampleRate": 48000}),
+                serde_json::json!({"format": "flac", "sampleRate": 48000}),
             ),
         )
         .expect("带内");
