@@ -628,6 +628,5 @@ fn r6_sizes_stay_under_the_200_kib_red_line() {
     assert_eq!(
         region, 6_664,
         "PreparedRegion 必须仍是 6160 B ＋ round-robin 的 8 B ＋ #331 off_time f32 的 8 B ＋ 随机轮替 lorand/hirand 两个 f32 的 8 B ＋ 键盘跟踪 amp_keytrack/amp_keycenter 两字段的 8 B ＋ 滤波片滤波六字段的 24 B ＋ 包络族片 ampeg_delay/ampeg_start 两 f32 与 fileg_eg/pitcheg_eg 两 u16 下标的 32 B ＝ 6256 B（本片：`offset_random` `u32` ＋ `amp_random` `f32` 再 ＋8）＋ 声像族建模补全片 position/width 两 f32 再 ＋8（本链未逐项列出的释放掩码片 40 B 与 stage 19 片 8 B 在内）＝ 6312 B → ⭐ `ADR-0077` 效果总线修订：`effect_sends: [f32; 4]`（＋16 B）⇒ 6328 B → ⭐ T-FIX-278 增益型滤波片修订：`fil_gain: f32`（＋4 B，8 字节对齐后 ＋8）⇒ **6336 B → ⭐ T-FIX-282 循环次数片修订：loop_count u32 ＋ loop_crossfade_frames u32 ＝ ＋8 ⇒ 6344 B ＋ ⭐ T-FIX-645 `count` 片（count: Option<u32> ＋8）⇒ 6352 B ＋ ⭐ 释放族片区域字段 ＋24 B ＋ 本单前合入片累计 ＋80 B（polyphony ＋8、AMPEG_MOD_CAP 20→21 ＋72）⇒ 6456 B ＋ ⭐ 本单 T-FIX-2004937 EQ eq: [EqBand; 3] ＋168 B ⇒ **6624 B**"
-
     );
 }
