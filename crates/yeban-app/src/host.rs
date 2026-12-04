@@ -3454,7 +3454,11 @@ fn publish_recovery_scan(
     for foreign in &report.foreign {
         notices.push(format!("未处理（不属于当前工程）: {}", foreign.display()));
     }
+    // T-FIX-2005436：本工程残缺/过期草稿仍要让用户看见；别家文件只进
+    // notices，不能单独把恢复模态框顶开。
+    let mut own_attention = false;
     for corrupt in &report.corrupt_drafts {
+        own_attention = true;
         match crate::autosave::quarantine(corrupt) {
             Ok(target) => notices.push(format!(
                 "残缺草稿已隔离: {} → {}",
@@ -3468,6 +3472,7 @@ fn publish_recovery_scan(
         }
     }
     for stale in &report.stale_drafts {
+        own_attention = true;
         match crate::autosave::discard(stale) {
             Ok(()) => notices.push(format!("过期自动保存草稿已清理: {}", stale.display())),
             Err(error) => notices.push(error),
@@ -3499,12 +3504,14 @@ fn publish_recovery_scan(
             complete.push(sidecar);
         }
         crate::recovery::RecoveryState::Invalid { sidecar, reason } => {
+            own_attention = true;
             notices.push(format!(
                 "发现旧版恢复副本但无法读取: {}（{reason}）· 已保留现场，未自动删除；请手工检查或删除它。",
                 sidecar.display()
             ));
         }
         crate::recovery::RecoveryState::Stale { sidecar, reason } => {
+            own_attention = true;
             notices.push(format!(
                 "发现已过期的旧版恢复副本但清理失败: {}（{reason}）· 主文件更新，不会用它恢复；请手动删除它或检查目录权限。",
                 sidecar.display()
@@ -3539,7 +3546,10 @@ fn publish_recovery_scan(
         complete.len(),
         foreign_note
     )));
-    ui.set_recovery_prompt_open(!complete.is_empty() || !notices.is_empty());
+    // T-FIX-2005436：恢复提示只认**本工程**的草稿。同目录别的工程的
+    // `.autosave` 只进 notices/foreign 报告，不能单独弹模态框把重开挡住；
+    // 本工程残缺/过期草稿仍提示（own_attention），但不提供恢复入口。
+    ui.set_recovery_prompt_open(!complete.is_empty() || own_attention);
     complete
 }
 
