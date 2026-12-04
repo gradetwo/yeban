@@ -32,8 +32,28 @@ vous pouvez lire la courbe directement contre les positions du clip.
 
 La polyligne d'une voie est faite de sommets. L'ajout d'un donne au paramètre une valeur à un
 point dans le temps; les sommets voisins sont interpolés. Faites glisser un vertex pour changer son
-temps ou valeur; supprimer un et la courbe se reconnecte à travers l'écart. Les courbes sont sauvegardées
-avec le projet, les paramètres d'entraînement pendant la lecture et prendre effet sur l'exportation aussi.
+temps ou valeur; supprimer un et la courbe se reconnecte à travers l'écart. Les courbes sont sauvegardées avec le projet et prennent effet sur l'exportation aussi. Pendant la lecture, seule une voie appliquée (lecture activée et cible raccordée au moteur temps réel) pilote son paramètre depuis la courbe ; une voie non appliquée est marquée « non raccordée (export seulement) » et ne pilote pas le paramètre pendant la lecture.
+
+Sur une voie, la touche modificatrice décide de l'action ; atteindre un sommet existant se juge avec une tolérance de 8 pixels :
+
+\begin{table}[htbp]
+\centering
+\caption{Gestes sur une voie}
+\label{tab:ch06-lane-gestures}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
+\hline
+Geste & Effet \\
+\hline
+Cliquer un sommet & Modifier la valeur de ce sommet sur place (même temps, courbe inchangée) et écrire un reçu de modification ; cliquer dans le vide ajoute un nouveau sommet (linéaire) \\
+Glisser un sommet & Modifier son temps et sa valeur en une fois, validé une seule fois au relâcher ; annuler restaure le sommet d'origine \\
+Maj+clic & Ajouter toujours un nouveau sommet, même près d'un sommet existant — sa valeur reste intacte \\
+Alt+clic & Supprimer le sommet le plus proche dans la tolérance ; rien ne se passe s'il n'y a pas de sommet à proximité \\
+Ctrl+clic & Faire défiler la courbe de ce sommet : Linéaire $\to$ Exponentielle $\to$ Logarithmique $\to$ Courbe en S $\to$ Linéaire (courbe seulement) \\
+\hline
+\end{tabular}
+\end{table}
+
+Appuyer et glisser dans le vide n'est pas un geste de sommet : cela lance une sélection de clips par rectangle.
 
 \subsection{Les quatre modes d'écriture}
 
@@ -42,9 +62,9 @@ vous ne vouliez pas :
 
 \begin{description}
   \item[Off] Par défaut. Rien n'est écrit pendant la lecture; les modifications manuelles des paramètres ne modifient pas la courbe.
-  \item[Write] Une fois le paramètre modifié pendant la lecture, l'écriture continue jusqu'à ce que vous arrêtiez explicitement.
+  \item[Write] Le modèle définit ce mode, mais l'interface ne fait défiler que Off $\leftrightarrow$ Touch ; un mode Write relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touch.
   \item[Touch] Écrit seulement pendant que vous touchez physiquement le paramètre; la libération s'arrête immédiatement. Bon pour un seul coup correct.
-  \item[Latch] Une fois touché, l'écriture continue même après la sortie, jusqu'à ce que explicitement arrêté. Bon pour verrouiller un mouvement de fader.
+  \item[Latch] Comme Write : le modèle définit ce mode, mais l'interface ne le propose pas ; un mode Latch relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touch.
 \end{description}
 
 \begin{table}[htbp]
@@ -56,9 +76,9 @@ vous ne vouliez pas :
 Mode & After you release \\
 \hline
 Off & No writing \\
-Write & Keeps writing (explicit stop) \\
+Write & Pas de comportement réel (traité comme Touch) \\
 Touch & Stops immediately \\
-Latch & Keeps writing (explicit stop) \\
+Latch & Pas de comportement réel (traité comme Touch) \\
 \hline
 \end{tabular}
 \end{table}
@@ -67,19 +87,12 @@ Latch & Keeps writing (explicit stop) \\
 
 \subsection{Lier un paramètre}
 
-Une voie d'automatisation se lie à un paramètre spécifique sur une piste donnée : choisissez le
-cible, puis tirez sur cette voie. Paramètres de l'appareil (par exemple\ sur un effet d'insertion) peut également
-être des cibles d'automatisation; insérer l'appareil, puis choisir son paramètre dans la cible de la voie
-liste. Les changements de paramètres et l'automatisation écrit partager un chemin de commit, donc annuler restaure
-pas à pas — vous n'obtiendrez pas de changement de courbe que le projet n'a pas enregistré.
+Une voie d'automatisation se lie à un paramètre spécifique sur une piste donnée, et la cible est fixée dès la création de la voie — il n'y a pas de sélecteur de cible dans la voie : la première voie d'un paramètre apparaît quand son premier sommet est validé (par exemple en appelant \texttt{yeban\_edit\_automation} avec la cible) ; glisser un fader pendant la lecture (enregistrement Touch) ne crée pas de voie. Paramètres de l'appareil (par exemple\ sur un effet d'insertion) peut également être des cibles d'automatisation ; insérer l'appareil, puis créer une voie pour son paramètre de la même façon. La cible d'une voie existante ne peut pas être changée dans l'interface — pour automatiser un autre paramètre, créez une voie pour ce paramètre. Les changements de paramètres et l'automatisation écrit partager un chemin de commit, donc annuler restaure pas à pas — vous n'obtiendrez pas de changement de courbe que le projet n'a pas enregistré.
 
 \subsection{La vraie limite de LFO}
 
 Le noyau DSP de Yeban implémente un \textbf{LFO global} (oscillateur basse fréquence) : un LFO
-partagé par toutes les voix, évalué par bloc, avec des formes d'onde sélectionnables. Mais notez
-soigneusement: c'est \textbf{pas encore connecté aux entrées de modulation du synthétiseur}.
-Ne vous attendez pas à tourner un bouton LFO dans l'interface graphique et obtenir vibrato ou filtre balayage; ceux
-Les voies de modulation sont toujours en évolution.
+partagé par toutes les voix, évalué par bloc, avec des formes d'onde sélectionnables ; et il \textbf{est connecté aux entrées de modulation du synthétiseur}, par quatre paramètres d'appareil : \texttt{lfo\_wave} (forme d'onde), \texttt{lfo\_rate\_hz} (vitesse, 5,0\,Hz par défaut), \texttt{lfo\_depth} (profondeur, 0,0 par défaut, c'est-à-dire arrêté) et \texttt{lfo\_target} (cible). Il y a trois cibles : \texttt{Pitch} (vibrato, profondeur en cents, 0--1200), \texttt{Amplitude} (trémolo) et \texttt{Cutoff} (balayage de filtre) ; le LFO est actif tant que la profondeur est supérieure à 0. Il n'y a pas de bouton LFO dédié dans l'interface graphique — réglez ces quatre paramètres d'appareil.
 
 \begin{figure}[htbp]
 \centering
@@ -89,17 +102,16 @@ Les voies de modulation sont toujours en évolution.
   \node[box, right=of a] (b) {Pick write mode};
   \node[box, right=of b] (c) {Draw / record};
   \node[box, right=of c] (d) {Playback drives param};
-  \node[box, below=of c] (e) {LFO: in DSP, not wired to synth};
+  \node[box, below=of c] (e) {LFO: connecté via paramètres};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
-  \draw[dashed,->] (c)--(e);
+  \draw[->] (c)--(e);
 \end{tikzpicture}
-\caption{Débit d'automatisation et limite LFO : solide = chemin disponible, en tirets = modulation non encore câblée}
+\caption{Débit d'automatisation et limite LFO : solide = chemin disponible ; le LFO passe par les paramètres d'appareil, pas par un bouton dédié}
 \label{fig:ch06-automation-flow}
 \end{figure}
 
-Pour cette raison, le présent chapitre ne décrit pas le vibrato ni le balayage des filtres disponibles.
-caractéristiques. Si vous ne trouvez pas le contrôle dans l'interface graphique, il n'est pas encore branché — vous avez
-Ça ne l'a pas manqué.
+Pour cette raison, le présent chapitre décrit le vibrato et le balayage des filtres comme disponibles
+par les paramètres d'appareil. Il n'y a pas de bouton LFO dédié dans l'interface graphique — pour activer la modulation, réglez \texttt{lfo\_depth} et les paramètres associés de l'appareil ; vous n'avez manqué aucun contrôle.
 
 \section{Cartographie des sujets d'aide}
 
@@ -120,10 +132,10 @@ La vraie limite de LFO & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Ce que vous pourrez faire} Afficher et modifier les courbes d'automatisation, expliquer Off/Write/Touch/Latch, et savoir que le LFO existe dans le noyau DSP mais n'est pas encore connecté au synthétiseur.
+\paragraph{Ce que vous pourrez faire} Afficher et modifier les courbes d'automatisation, expliquer Off/Write/Touch/Latch, et savoir que le LFO est connecté au synthétiseur et se règle par les paramètres d'appareil (\texttt{lfo\_depth} et associés).
 
 \begin{exercise}
-Étendre une voie d'automatisation sur une piste, sélectionner le paramètre volume, utiliser le mode Touch pour bouder le volume tout en jouant et confirmer seulement que le segment touché a été écrit; revenir à Off, glisser un vertex manuellement et comparer par oreille; enfin chercher un contrôle vibrato LFO et confirmer qu'il n'est pas actuellement fourni.
+Étendre une voie d'automatisation sur une piste, sélectionner le paramètre volume, utiliser le mode Touch pour bouder le volume tout en jouant et confirmer seulement que le segment touché a été écrit; revenir à Off, glisser un vertex manuellement et comparer par oreille; enfin régler \texttt{lfo\_depth} au-dessus de 0 avec la cible Pitch sur l'appareil et confirmer que vous obtenez un vibrato (il n'y a pas de bouton LFO dédié dans l'interface).
 \end{exercise}
 
 \section*{Further Reading}

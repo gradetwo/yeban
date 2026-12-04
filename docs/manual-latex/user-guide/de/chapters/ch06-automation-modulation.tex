@@ -33,8 +33,28 @@ Sie die Kurve direkt gegen die Clip-Positionen lesen können.
 
 Der Streckenzug einer Spur besteht aus Scheitelpunkten. Einen hinzuzufügen gibt dem Parameter einen Wert
 zu einem Zeitpunkt; benachbarte Scheitelpunkte werden interpoliert. Ziehen Sie einen Scheitelpunkt, um seine
-Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden
-mit dem Projekt gespeichert, treiben die Parameter während der Wiedergabe und wirken auch beim Export.
+Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden mit dem Projekt gespeichert und wirken auch beim Export. Während der Wiedergabe treibt nur eine gelandete Spur (Lesen eingeschaltet und Ziel in der Echtzeit-Engine gelandet) ihren Parameter aus der Kurve; eine nicht gelandete Spur wird als „nicht gelandet (nur Export)“ markiert und treibt den Parameter während der Wiedergabe nicht.
+
+Auf einer Spur entscheidet die Modifikatortaste, was geschieht; ein vorhandener Scheitelpunkt wird mit 8 Pixeln Toleranz getroffen:
+
+\begin{table}[htbp]
+\centering
+\caption{Gesten auf einer Spur}
+\label{tab:ch06-lane-gestures}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
+\hline
+Geste & Wirkung \\
+\hline
+Klick auf einen Scheitelpunkt & Ändert den Wert dieses Scheitelpunkts an Ort und Stelle (gleicher Tick, Kurve unverändert) und schreibt einen Änderungsbeleg; ein Klick auf leere Fläche fügt einen neuen Scheitelpunkt hinzu (linear) \\
+Scheitelpunkt ziehen & Ändert Zeit und Wert dieses Scheitelpunkts in einem Schritt, einmalig beim Loslassen übernommen; Rückgängig stellt den ursprünglichen Scheitelpunkt wieder her \\
+Umschalt+Klick & Fügt unbedingt einen neuen Scheitelpunkt hinzu, auch in der Nähe eines vorhandenen — dessen Wert bleibt unberührt \\
+Alt+Klick & Löscht den nächsten Scheitelpunkt innerhalb der Toleranz; in der Nähe keines Scheitelpunkts geschieht nichts \\
+Strg+Klick & Wechselt die Kurve dieses Scheitelpunkts im Kreis: Linear $\to$ Exponentiell $\to$ Logarithmisch $\to$ S-förmig $\to$ Linear (nur die Kurve) \\
+\hline
+\end{tabular}
+\end{table}
+
+Drücken und Ziehen auf leerer Fläche ist keine Scheitelpunktgeste: Es startet eine Clip-Rechteckauswahl (Marquee).
 
 \subsection{Die vier Schreibmodi}
 
@@ -43,9 +63,9 @@ von Kurven, die Sie nicht wollten:
 
 \begin{description}
   \item[Off] Der Standard. Während der Wiedergabe wird nichts geschrieben; manuelle Parameteränderungen ändern die Kurve nicht.
-  \item[Write] Sobald der Parameter während der Wiedergabe geändert wird, läuft das Schreiben weiter, bis Sie ausdrücklich stoppen.
+  \item[Write] Das Modell definiert diesen Modus, aber die GUI wechselt nur zwischen Off und Touch; ein aus einem alten Projekt gelesener Write-Modus hat kein reales Verhalten und wird als Touch behandelt.
   \item[Touch] Schreibt nur, solange Sie den Parameter physisch berühren; das Loslassen stoppt sofort. Gut für einen einzelnen Korrekturimpuls.
-  \item[Latch] Nach dem Berühren läuft das Schreiben auch nach dem Loslassen weiter, bis Sie ausdrücklich stoppen. Gut, um eine ganze Faderbewegung festzuhalten.
+  \item[Latch] Wie Write: Das Modell definiert diesen Modus, aber die GUI bietet ihn nicht an; ein aus einem alten Projekt gelesener Latch-Modus hat kein reales Verhalten und wird als Touch behandelt.
 \end{description}
 
 \begin{table}[htbp]
@@ -57,9 +77,9 @@ von Kurven, die Sie nicht wollten:
 Modus & Nach dem Loslassen \\
 \hline
 Off & Kein Schreiben \\
-Write & Schreibt weiter (ausdrücklicher Stopp) \\
+Write & Kein reales Verhalten (als Touch behandelt) \\
 Touch & Stoppt sofort \\
-Latch & Schreibt weiter (ausdrücklicher Stopp) \\
+Latch & Kein reales Verhalten (als Touch behandelt) \\
 \hline
 \end{tabular}
 \end{table}
@@ -68,18 +88,12 @@ Latch & Schreibt weiter (ausdrücklicher Stopp) \\
 
 \subsection{Einen Parameter binden}
 
-Eine Automationsspur bindet an einen bestimmten Parameter auf einer bestimmten Spur: Wählen Sie das
-Ziel, dann zeichnen Sie auf dieser Spur. Geräteparameter (z. B.\ an einem Insert-Effekt) können ebenfalls
-Automatisierungsziele sein; fügen Sie das Gerät ein und wählen Sie seinen Parameter in der Zielliste der Spur. Parameteränderungen und Automationsschreibvorgänge teilen einen Commit-Pfad, sodass Rückgängig sie
-Schritt für Schritt wiederherstellt — Sie erhalten keine Kurvenänderung, die das Projekt nicht aufgezeichnet hat.
+Eine Automationsspur bindet an einen bestimmten Parameter auf einer bestimmten Spur, und das Ziel steht bei der Erstellung der Spur fest — in der Spur gibt es keine Zielauswahl: Die erste Spur für einen Parameter entsteht, wenn ihr erster Scheitelpunkt übernommen wird (zum Beispiel durch den Aufruf von \texttt{yeban\_edit\_automation} mit dem Ziel); das Ziehen eines Faders während der Wiedergabe (Touch-Aufnahme) erstellt keine Spur. Geräteparameter (z. B.\ an einem Insert-Effekt) können ebenfalls Automatisierungsziele sein; fügen Sie das Gerät ein und erstellen Sie eine Spur für seinen Parameter auf die gleiche Weise. Das Ziel einer vorhandenen Spur lässt sich in der GUI nicht ändern — um einen anderen Parameter zu automatisieren, erstellen Sie eine Spur für diesen Parameter. Parameteränderungen und Automationsschreibvorgänge teilen einen Commit-Pfad, sodass Rückgängig sie Schritt für Schritt wiederherstellt — Sie erhalten keine Kurvenänderung, die das Projekt nicht aufgezeichnet hat.
 
 \subsection{Die tatsächliche LFO-Grenze}
 
 Der DSP-Kern von Yeban implementiert tatsächlich einen \textbf{globalen LFO} (Niederfrequenz-Oszillator): einen,
-den alle Stimmen teilen, pro Block ausgewertet, mit wählbaren Wellenformen. Beachten Sie aber
-genau: Er ist \textbf{noch nicht in die Modulations-Eingänge des Synthesizers verdrahtet}.
-Erwarten Sie nicht, einen LFO-Regler in der GUI zu drehen und Vibrato oder Filter-Sweep zu erhalten; diese
-Modulationspfade entwickeln sich noch.
+den alle Stimmen teilen, pro Block ausgewertet, mit wählbaren Wellenformen; und er \textbf{ist in die Modulations-Eingänge des Synthesizers verdrahtet}, über vier Geräteparameter: \texttt{lfo\_wave} (Wellenform), \texttt{lfo\_rate\_hz} (Rate, Standard 5,0\,Hz), \texttt{lfo\_depth} (Tiefe, Standard 0,0, d. h. aus) und \texttt{lfo\_target} (Ziel). Es gibt drei Ziele: \texttt{Pitch} (Vibrato, Tiefe in Cent, 0--1200), \texttt{Amplitude} (Tremolo) und \texttt{Cutoff} (Filter-Wobble); der LFO ist aktiv, solange die Tiefe größer als 0 ist. In der GUI gibt es keinen eigenen LFO-Regler — stellen Sie stattdessen diese vier Geräteparameter ein.
 
 \begin{figure}[htbp]
 \centering
@@ -89,17 +103,15 @@ Modulationspfade entwickeln sich noch.
   \node[box, right=of a] (b) {Pick write mode};
   \node[box, right=of b] (c) {Draw / record};
   \node[box, right=of c] (d) {Playback drives param};
-  \node[box, below=of c] (e) {LFO: in DSP, not wired to synth};
+  \node[box, below=of c] (e) {LFO: verdrahtet via Geräteparameter};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
-  \draw[dashed,->] (c)--(e);
+  \draw[->] (c)--(e);
 \end{tikzpicture}
-\caption{Automationsfluss und die LFO-Grenze: durchgezogen = verfügbarer Pfad, gestrichelt = Modulation noch nicht verdrahtet}
+\caption{Automationsfluss und die LFO-Grenze: durchgezogen = verfügbarer Pfad; der LFO wird über Geräteparameter erreicht, nicht über einen eigenen Regler}
 \label{fig:ch06-automation-flow}
 \end{figure}
 
-Aus diesem Grund beschreibt dieses Kapitel Vibrato oder Filter-Sweep nicht als verfügbare
-Funktionen. Wenn Sie das Bedienelement in der GUI nicht finden, ist es noch nicht verdrahtet — Sie haben
-es nicht übersehen.
+Aus diesem Grund beschreibt dieses Kapitel Vibrato und Filter-Sweep als Funktionen, die über Geräteparameter verfügbar sind. In der GUI gibt es keinen eigenen LFO-Regler — um die Modulation einzuschalten, stellen Sie \texttt{lfo\_depth} und die zugehörigen Parameter des Geräts ein; Sie haben kein Bedienelement übersehen.
 
 \section{Zuordnung zu Hilfethemen}
 
@@ -120,6 +132,6 @@ LFO-Grenze & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Was Sie danach können} Automationskurven anzeigen und bearbeiten, Off/Write/Touch/Latch erklären und wissen, dass der LFO im DSP-Kern existiert, aber noch nicht in den Synthesizer verdrahtet ist.
+\paragraph{Was Sie danach können} Automationskurven anzeigen und bearbeiten, Off/Write/Touch/Latch erklären und wissen, dass der LFO in den Synthesizer verdrahtet ist und über Geräteparameter (\texttt{lfo\_depth} und zugehörige) gesteuert wird.
 
-\paragraph{Praktische Übung} Klappen Sie eine Automationsspur auf einer Spur auf, wählen Sie den Lautstärkeparameter, nutzen Sie den Touch-Modus, um die Lautstärke während der Wiedergabe anzustoßen, und bestätigen Sie, dass nur dieser berührte Abschnitt geschrieben wurde; wechseln Sie zurück auf Off, ziehen Sie einen Scheitelpunkt manuell und vergleichen Sie nach Gehör; suchen Sie schließlich ein LFO-Vibrato-Bedienelement und bestätigen Sie, dass es derzeit nicht angeboten wird.
+\paragraph{Praktische Übung} Klappen Sie eine Automationsspur auf einer Spur auf, wählen Sie den Lautstärkeparameter, nutzen Sie den Touch-Modus, um die Lautstärke während der Wiedergabe anzustoßen, und bestätigen Sie, dass nur dieser berührte Abschnitt geschrieben wurde; wechseln Sie zurück auf Off, ziehen Sie einen Scheitelpunkt manuell und vergleichen Sie nach Gehör; stellen Sie schließlich \texttt{lfo\_depth} des Geräts über 0 und das Ziel auf Pitch und bestätigen Sie, dass Sie ein Vibrato erhalten (in der GUI gibt es keinen eigenen LFO-Regler).

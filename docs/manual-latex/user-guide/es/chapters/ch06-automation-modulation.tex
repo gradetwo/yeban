@@ -35,8 +35,28 @@ curva directamente contra las posiciones de los clips.
 La polilínea de un carril está hecha de vértices. Añadir uno da al parámetro un valor
 en un momento dado; los vértices vecinos se interpolan. Arrastra un vértice para
 cambiar su tiempo o su valor; elimina uno y la curva se vuelve a conectar a través
-del hueco. Las curvas se guardan con el proyecto, mueven los parámetros durante la
-reproducción y también surten efecto en la exportación.
+del hueco. Las curvas se guardan con el proyecto y también surten efecto en la exportación. Durante la reproducción, solo un carril aplicado (lectura activada y objetivo conectado al motor en tiempo real) mueve su parámetro según la curva; un carril no aplicado se marca como «no aplicado (solo exportación)» y no mueve el parámetro durante la reproducción.
+
+En un carril, la tecla modificadora decide la acción; alcanzar un vértice existente se juzga con una tolerancia de 8 píxeles:
+
+\begin{table}[htbp]
+\centering
+\caption{Gestos en un carril}
+\label{tab:ch06-lane-gestures}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
+\hline
+Gesto & Acción \\
+\hline
+Clic en un vértice & Cambia el valor de ese vértice en su sitio (mismo tick, curva sin cambios) y escribe un recibo del cambio; hacer clic en un espacio vacío añade un vértice nuevo (lineal) \\
+Arrastrar un vértice & Cambia su tiempo y su valor en un solo paso, confirmado una sola vez al soltar; deshacer restaura el vértice original \\
+Mayús+clic & Añade siempre un vértice nuevo, incluso cerca de un vértice existente — su valor queda intacto \\
+Alt+clic & Elimina el vértice más cercano dentro de la tolerancia; si no hay ningún vértice cerca, no ocurre nada \\
+Ctrl+clic & Cambia la curva de ese vértice en ciclo: Lineal $\to$ Exponencial $\to$ Logarítmica $\to$ Curva en S $\to$ Lineal (solo la curva) \\
+\hline
+\end{tabular}
+\end{table}
+
+Pulsar y arrastrar en un espacio vacío no es un gesto de vértice: inicia una selección de clips por rectángulo (marquee).
 
 \subsection{Los cuatro modos de escritura}
 
@@ -45,9 +65,9 @@ evita grabar curvas que no querías:
 
 \begin{description}
   \item[Desactivado] El predeterminado. No se escribe nada durante la reproducción; los cambios manuales de parámetro no alteran la curva.
-  \item[Escritura] Una vez cambiado el parámetro durante la reproducción, la escritura continúa hasta que la detienes explícitamente.
+  \item[Escritura] El modelo define este modo, pero la interfaz solo alterna entre Desactivado y Toque; un modo Escritura leído de un proyecto antiguo no tiene comportamiento real y se trata como Toque.
   \item[Toque] Escribe solo mientras tocas físicamente el parámetro; al soltarlo se detiene de inmediato. Bueno para un único retoque correctivo.
-  \item[Retención] Una vez tocado, la escritura continúa incluso después de soltar, hasta detenerla explícitamente. Bueno para fijar todo un movimiento de fader.
+  \item[Retención] Como Escritura: el modelo define este modo, pero la interfaz no lo ofrece; un modo Retención leído de un proyecto antiguo no tiene comportamiento real y se trata como Toque.
 \end{description}
 
 \begin{table}[htbp]
@@ -59,9 +79,9 @@ evita grabar curvas que no querías:
 Modo & Después de soltar \\
 \hline
 Desactivado & No escribe \\
-Escritura & Sigue escribiendo (parada explícita) \\
+Escritura & Sin comportamiento real (se trata como Toque) \\
 Toque & Se detiene de inmediato \\
-Retención & Sigue escribiendo (parada explícita) \\
+Retención & Sin comportamiento real (se trata como Toque) \\
 \hline
 \end{tabular}
 \end{table}
@@ -70,22 +90,13 @@ Retención & Sigue escribiendo (parada explícita) \\
 
 \subsection{Vincular un parámetro}
 
-Un carril de automatización se vincula a un parámetro concreto en una pista
-concreta: elige el objetivo y luego dibuja en ese carril. Los parámetros de
-dispositivo (p.\ ej.\ en un efecto de inserción) también pueden ser objetivos de
-automatización; inserta el dispositivo y luego elige su parámetro en la lista de
-objetivos del carril. Los cambios de parámetro y las escrituras de automatización
-comparten una misma ruta de confirmación, así que deshacer los restaura paso a paso
-— no obtendrás un cambio de curva que el proyecto no haya registrado.
+Un carril de automatización se vincula a un parámetro concreto en una pista concreta, y el objetivo queda fijado cuando se crea el carril — no hay un selector de objetivo en el carril: el primer carril de un parámetro aparece cuando se confirma su primer vértice (por ejemplo, llamando a \texttt{yeban\_edit\_automation} con el objetivo); arrastrar un fader mientras se reproduce (grabación por Toque) no crea un carril. Los parámetros de dispositivo (p.\ ej.\ en un efecto de inserción) también pueden ser objetivos de automatización; inserta el dispositivo y crea un carril para su parámetro de la misma manera. El objetivo de un carril existente no puede cambiarse en la interfaz — para automatizar otro parámetro, crea un carril para ese parámetro. Los cambios de parámetro y las escrituras de automatización comparten una misma ruta de confirmación, así que deshacer los restaura paso a paso — no obtendrás un cambio de curva que el proyecto no haya registrado.
 
 \subsection{El límite real del LFO}
 
 El núcleo DSP de Yeban sí implementa un \textbf{LFO global} (oscilador de baja
 frecuencia): uno compartido por todas las voces, evaluado por bloque, con formas de
-onda seleccionables. Pero tenlo muy en cuenta: \textbf{aún no está conectado a las
-entradas de modulación del sintetizador}. No esperes girar un mando de LFO en la
-interfaz y obtener vibrato o barrido de filtro; esas rutas de modulación siguen en
-evolución.
+onda seleccionables; y \textbf{sí está conectado a las entradas de modulación del sintetizador}, a través de cuatro parámetros de dispositivo: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidad, 5,0\,Hz por defecto), \texttt{lfo\_depth} (profundidad, 0,0 por defecto, es decir, apagado) y \texttt{lfo\_target} (objetivo). Hay tres objetivos: \texttt{Pitch} (vibrato, profundidad en cents, 0--1200), \texttt{Amplitude} (trémolo) y \texttt{Cutoff} (barrido de filtro); el LFO está activo mientras la profundidad sea mayor que 0. No hay un mando de LFO dedicado en la interfaz — ajusta estos cuatro parámetros de dispositivo.
 
 \begin{figure}[htbp]
 \centering
@@ -95,17 +106,15 @@ evolución.
   \node[box, right=of a] (b) {Pick write mode};
   \node[box, right=of b] (c) {Draw / record};
   \node[box, right=of c] (d) {Playback drives param};
-  \node[box, below=of c] (e) {LFO: in DSP, not wired to synth};
+  \node[box, below=of c] (e) {LFO: conectado vía parámetros};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
-  \draw[dashed,->] (c)--(e);
+  \draw[->] (c)--(e);
 \end{tikzpicture}
-\caption{Flujo de automatización y el límite del LFO: sólido = ruta disponible, discontinuo = modulación aún no conectada}
+\caption{Flujo de automatización y el límite del LFO: sólido = ruta disponible; el LFO se alcanza a través de los parámetros de dispositivo, no con un mando dedicado}
 \label{fig:ch06-automation-flow}
 \end{figure}
 
-Por esa razón, este capítulo no describe el vibrato ni el barrido de filtro como
-funcionalidades disponibles. Si no encuentras el control en la interfaz, es que aún
-no está conectado — no es que se te haya pasado.
+Por esa razón, este capítulo describe el vibrato y el barrido de filtro como funcionalidades disponibles a través de los parámetros de dispositivo. No hay un mando de LFO dedicado en la interfaz — para activar la modulación, ajusta \texttt{lfo\_depth} y los parámetros asociados del dispositivo; no se te ha pasado ningún control.
 
 \section{Mapa de temas de ayuda}
 
@@ -126,6 +135,6 @@ Límite del LFO & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Qué sabrás hacer} Mostrar y editar curvas de automatización, explicar Desactivado/Escritura/Toque/Retención, y saber que el LFO existe en el núcleo DSP pero aún no está conectado al sintetizador.
+\paragraph{Qué sabrás hacer} Mostrar y editar curvas de automatización, explicar Desactivado/Escritura/Toque/Retención, y saber que el LFO está conectado al sintetizador y se controla a través de los parámetros de dispositivo (\texttt{lfo\_depth} y asociados).
 
-\paragraph{Ejercicio práctico} Expande un carril de automatización en una pista, selecciona el parámetro de volumen, usa el modo Toque para empujar el volumen mientras reproduces y confirma que solo se escribió ese segmento tocado; vuelve a Desactivado, arrastra un vértice a mano y compara de oído; por último busca un control de vibrato de LFO y confirma que actualmente no se ofrece.
+\paragraph{Ejercicio práctico} Expande un carril de automatización en una pista, selecciona el parámetro de volumen, usa el modo Toque para empujar el volumen mientras reproduces y confirma que solo se escribió ese segmento tocado; vuelve a Desactivado, arrastra un vértice a mano y compara de oído; por último ajusta \texttt{lfo\_depth} del dispositivo por encima de 0 con el objetivo Pitch y confirma que obtienes vibrato (no hay un mando de LFO dedicado en la interfaz).

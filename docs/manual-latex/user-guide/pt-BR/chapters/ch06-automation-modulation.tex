@@ -32,8 +32,28 @@ possível ler a curva diretamente em relação às posições dos clips.
 
 A polilinha de uma pista é feita de vértices. Adicionar um dá ao parâmetro um valor em um
 ponto no tempo; vértices vizinhos são interpolados. Arraste um vértice para mudar seu tempo
-ou valor; exclua um e a curva se reconecta através do vão. As curvas são salvas com o
-projeto, comandam os parâmetros durante a reprodução e também valem na exportação.
+ou valor; exclua um e a curva se reconecta através do vão. As curvas são salvas com o projeto e também valem na exportação. Durante a reprodução, só uma pista aplicada (leitura ligada e alvo conectado ao motor em tempo real) comanda seu parâmetro pela curva; uma pista não aplicada é marcada como «não aplicada (só exportação)» e não comanda o parâmetro durante a reprodução.
+
+Em uma pista, a tecla modificadora decide a ação; atingir um vértice existente é julgado com uma tolerância de 8 pixels:
+
+\begin{table}[htbp]
+\centering
+\caption{Gestos em uma pista}
+\label{tab:ch06-lane-gestures}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
+\hline
+Gesto & Ação \\
+\hline
+Clicar em um vértice & Muda o valor desse vértice no lugar (mesmo tick, curva sem alteração) e escreve um recibo da mudança; clicar em um espaço vazio adiciona um vértice novo (linear) \\
+Arrastar um vértice & Muda seu tempo e seu valor em um só passo, confirmado uma só vez ao soltar; desfazer restaura o vértice original \\
+Shift+clique & Adiciona sempre um vértice novo, mesmo perto de um vértice existente — seu valor fica intacto \\
+Alt+clique & Exclui o vértice mais próximo dentro da tolerância; se não houver nenhum vértice por perto, nada acontece \\
+Ctrl+clique & Alterna a curva desse vértice em ciclo: Linear $\to$ Exponencial $\to$ Logarítmica $\to$ Curva em S $\to$ Linear (só a curva) \\
+\hline
+\end{tabular}
+\end{table}
+
+Pressionar e arrastar em um espaço vazio não é um gesto de vértice: inicia uma seleção de clips por retângulo (marquee).
 
 \subsection{Os quatro modos de escrita}
 
@@ -42,9 +62,9 @@ curvas que você não pretendia:
 
 \begin{description}
   \item[Desativado] O padrão. Nada é escrito durante a reprodução; mudanças manuais de parâmetro não alteram a curva.
-  \item[Escrita] Uma vez que o parâmetro é alterado durante a reprodução, a escrita continua até você parar explicitamente.
+  \item[Escrita] O modelo define este modo, mas a interface só alterna entre Desativado e Toque; um modo Escrita lido de um projeto antigo não tem comportamento real e é tratado como Toque.
   \item[Toque] Escreve apenas enquanto você está tocando fisicamente o parâmetro; soltar para imediatamente. Bom para um único ajuste corretivo.
-  \item[Retenção] Uma vez tocado, a escrita continua mesmo depois de soltar, até ser parada explicitamente. Bom para fixar um movimento inteiro de fader.
+  \item[Retenção] Como Escrita: o modelo define este modo, mas a interface não o oferece; um modo Retenção lido de um projeto antigo não tem comportamento real e é tratado como Toque.
 \end{description}
 
 \begin{table}[htbp]
@@ -56,9 +76,9 @@ curvas que você não pretendia:
 Modo & Depois que você solta \\
 \hline
 Desativado & Nada é escrito \\
-Escrita & Continua escrevendo (parada explícita) \\
+Escrita & Sem comportamento real (tratado como Toque) \\
 Toque & Para imediatamente \\
-Retenção & Continua escrevendo (parada explícita) \\
+Retenção & Sem comportamento real (tratado como Toque) \\
 \hline
 \end{tabular}
 \end{table}
@@ -67,20 +87,12 @@ Retenção & Continua escrevendo (parada explícita) \\
 
 \subsection{Vincular um parâmetro}
 
-Uma pista de automação se vincula a um parâmetro específico em uma faixa específica: escolha
-o alvo e desenhe naquela pista. Os parâmetros de dispositivo (por exemplo, em um efeito de
-insert) também podem ser alvos de automação; insira o dispositivo e escolha seu parâmetro na
-lista de alvos da pista. Mudanças de parâmetro e gravações de automação compartilham um único
-caminho de commit, então desfazer as restaura passo a passo — você não terá uma mudança de
-curva que o projeto não conseguiu registrar.
+Uma pista de automação se vincula a um parâmetro específico em uma faixa específica, e o alvo fica fixado quando a pista é criada — não há um seletor de alvo na pista: a primeira pista de um parâmetro aparece quando seu primeiro vértice é confirmado (por exemplo, chamando \texttt{yeban\_edit\_automation} com o alvo); arrastar um fader durante a reprodução (gravação por Toque) não cria uma pista. Os parâmetros de dispositivo (por exemplo, em um efeito de insert) também podem ser alvos de automação; insira o dispositivo e crie uma pista para seu parâmetro da mesma maneira. O alvo de uma pista existente não pode ser mudado na interface — para automatizar outro parâmetro, crie uma pista para esse parâmetro. Mudanças de parâmetro e gravações de automação compartilham um único caminho de commit, então desfazer as restaura passo a passo — você não terá uma mudança de curva que o projeto não conseguiu registrar.
 
 \subsection{O limite real do LFO}
 
 O núcleo DSP do Yeban implementa um \textbf{LFO global} (oscilador de baixa frequência): um
-só compartilhado por todas as vozes, avaliado por bloco, com formas de onda selecionáveis.
-Mas note com cuidado: ele \textbf{ainda não está conectado às entradas de modulação do
-sintetizador}. Não espere girar um botão de LFO na GUI e obter vibrato ou varredura de
-filtro; esses caminhos de modulação ainda estão em evolução.
+só compartilhado por todas as vozes, avaliado por bloco, com formas de onda selecionáveis; e ele \textbf{já está conectado às entradas de modulação do sintetizador}, através de quatro parâmetros de dispositivo: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidade, 5,0\,Hz por padrão), \texttt{lfo\_depth} (profundidade, 0,0 por padrão, isto é, desligado) e \texttt{lfo\_target} (alvo). Há três alvos: \texttt{Pitch} (vibrato, profundidade em cents, 0--1200), \texttt{Amplitude} (tremolo) e \texttt{Cutoff} (varredura de filtro); o LFO fica ativo enquanto a profundidade for maior que 0. Não há um botão de LFO dedicado na GUI — ajuste esses quatro parâmetros de dispositivo.
 
 \begin{figure}[htbp]
 \centering
@@ -90,17 +102,15 @@ filtro; esses caminhos de modulação ainda estão em evolução.
   \node[box, right=of a] (b) {Pick write mode};
   \node[box, right=of b] (c) {Draw / record};
   \node[box, right=of c] (d) {Playback drives param};
-  \node[box, below=of c] (e) {LFO: in DSP, not wired to synth};
+  \node[box, below=of c] (e) {LFO: conectado via parâmetros};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
-  \draw[dashed,->] (c)--(e);
+  \draw[->] (c)--(e);
 \end{tikzpicture}
-\caption{Fluxo de automação e o limite do LFO: sólido = caminho disponível, tracejado = modulação ainda não conectada}
+\caption{Fluxo de automação e o limite do LFO: sólido = caminho disponível; o LFO é alcançado através dos parâmetros de dispositivo, não por um botão dedicado}
 \label{fig:ch06-automation-flow}
 \end{figure}
 
-Por isso, este capítulo não descreve vibrato nem varredura de filtro como recursos
-disponíveis. Se você não encontrar o controle na GUI, é porque ele ainda não está conectado
-— você não o deixou passar.
+Por isso, este capítulo descreve vibrato e varredura de filtro como recursos disponíveis através dos parâmetros de dispositivo. Não há um botão de LFO dedicado na GUI — para ligar a modulação, ajuste \texttt{lfo\_depth} e os parâmetros associados do dispositivo; você não deixou passar nenhum controle.
 
 \section{Mapeamento de tópicos de ajuda}
 
@@ -121,6 +131,6 @@ Limite do LFO & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{O que você será capaz de fazer} Mostrar e editar curvas de automação, explicar Desativado/Escrita/Toque/Retenção e saber que o LFO existe no núcleo DSP, mas ainda não está conectado ao sintetizador.
+\paragraph{O que você será capaz de fazer} Mostrar e editar curvas de automação, explicar Desativado/Escrita/Toque/Retenção e saber que o LFO está conectado ao sintetizador e é controlado através dos parâmetros de dispositivo (\texttt{lfo\_depth} e associados).
 
-\paragraph{Exercício prático} Expanda uma pista de automação em uma faixa, selecione o parâmetro de volume, use o modo Toque para empurrar o volume durante a reprodução e confirme que apenas aquele trecho tocado foi escrito; volte para Desativado, arraste um vértice manualmente e compare de ouvido; por fim, procure um controle de vibrato por LFO e confirme que ele não é oferecido no momento.
+\paragraph{Exercício prático} Expanda uma pista de automação em uma faixa, selecione o parâmetro de volume, use o modo Toque para empurrar o volume durante a reprodução e confirme que apenas aquele trecho tocado foi escrito; volte para Desativado, arraste um vértice manualmente e compare de ouvido; por fim, ajuste \texttt{lfo\_depth} do dispositivo acima de 0 com o alvo Pitch e confirme que você obtém vibrato (não há um botão de LFO dedicado na GUI).

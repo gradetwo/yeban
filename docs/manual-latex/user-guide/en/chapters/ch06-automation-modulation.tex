@@ -33,7 +33,28 @@ you can read the curve directly against clip positions.
 A lane's polyline is made of vertices. Adding one gives the parameter a value at a
 point in time; neighbouring vertices are interpolated. Drag a vertex to change its
 time or value; delete one and the curve re-connects across the gap. Curves are saved
-with the project, drive parameters during playback and take effect on export too.
+with the project and take effect on export too. During playback, only an applied lane (read enabled and its target landed in the realtime engine) drives its parameter from the curve; an unapplied lane is marked ``not landed (export only)'' and does not drive the parameter during playback.
+
+On a lane, the modifier key decides what happens; hitting an existing vertex uses an 8-pixel tolerance:
+
+\begin{table}[htbp]
+\centering
+\caption{Gestures on a lane}
+\label{tab:ch06-lane-gestures}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.74\textwidth}@{}}
+\hline
+Gesture & What it does \\
+\hline
+Click a vertex & Change that vertex's value in place (same tick, curve unchanged) and write a value-change receipt; clicking empty space adds a new vertex (linear) \\
+Drag a vertex & Change that vertex's time and value in one step, committed once on release; undo restores the original vertex \\
+Shift+click & Always add a new vertex, even when clicking near an existing vertex — its value is left untouched \\
+Alt+click & Delete the nearest vertex within tolerance; nothing happens when no vertex is near \\
+Ctrl+click & Cycle that vertex's curve: Linear $\to$ Exponential $\to$ Logarithmic $\to$ SCurve $\to$ Linear (curve only) \\
+\hline
+\end{tabular}
+\end{table}
+
+Pressing and dragging on empty space is not a vertex gesture: it starts a clip marquee selection.
 
 \subsection{The four write modes}
 
@@ -42,9 +63,9 @@ curves you did not mean to:
 
 \begin{description}
   \item[Off] The default. Nothing is written during playback; manual parameter changes do not alter the curve.
-  \item[Write] Once the parameter is changed during playback, writing continues until you explicitly stop.
+  \item[Write] The model defines this mode, but the UI only cycles Off $\leftrightarrow$ Touch; a Write mode read back from an old project has no real behavior and is treated as Touch.
   \item[Touch] Writes only while you are physically touching the parameter; releasing stops immediately. Good for a single corrective nudge.
-  \item[Latch] Once touched, writing continues even after you release, until explicitly stopped. Good for locking in a whole fader move.
+  \item[Latch] Like Write: the model defines this mode, but the UI does not offer it; a Latch mode read back from an old project has no real behavior and is treated as Touch.
 \end{description}
 
 \begin{table}[htbp]
@@ -56,9 +77,9 @@ curves you did not mean to:
 Mode & After you release \\
 \hline
 Off & No writing \\
-Write & Keeps writing (explicit stop) \\
+Write & No real behavior (treated as Touch) \\
 Touch & Stops immediately \\
-Latch & Keeps writing (explicit stop) \\
+Latch & No real behavior (treated as Touch) \\
 \hline
 \end{tabular}
 \end{table}
@@ -67,19 +88,12 @@ Latch & Keeps writing (explicit stop) \\
 
 \subsection{Bind a parameter}
 
-An automation lane binds to a specific parameter on a specific track: choose the
-target, then draw on that lane. Device parameters (e.g.\ on an insert effect) can also
-be automation targets; insert the device, then pick its parameter in the lane's target
-list. Parameter changes and automation writes share one commit path, so undo restores
-them step by step — you will not get a curve change that the project failed to record.
+An automation lane binds to a specific parameter on a specific track, and the target is fixed when the lane is created — there is no target picker in the lane: the first lane for a parameter appears when its first vertex is committed (for example by calling \texttt{yeban\_edit\_automation} with the target); dragging a fader while playing (Touch recording) does not create a lane. Device parameters (e.g.\ on an insert effect) can also be automation targets; insert the device, then create a lane for its parameter the same way. An existing lane's target cannot be changed in the UI — to automate another parameter, create a lane for that parameter. Parameter changes and automation writes share one commit path, so undo restores them step by step — you will not get a curve change that the project failed to record.
 
 \subsection{The real LFO boundary}
 
 Yeban's DSP core does implement a \textbf{global LFO} (low-frequency oscillator): one
-shared by all voices, evaluated per block, with selectable waveforms. But note
-carefully: it is \textbf{not yet wired into the synthesizer's modulation inputs}.
-Do not expect to turn an LFO knob in the GUI and get vibrato or filter sweep; those
-modulation paths are still evolving.
+shared by all voices, evaluated per block, with selectable waveforms; and it \textbf{is wired into the synthesizer's modulation inputs}, through four device parameters: \texttt{lfo\_wave} (waveform), \texttt{lfo\_rate\_hz} (rate, default 5.0\,Hz), \texttt{lfo\_depth} (depth, default 0.0, i.e.\ off) and \texttt{lfo\_target} (target). There are three targets: \texttt{Pitch} (vibrato, depth in cents, 0--1200), \texttt{Amplitude} (tremolo) and \texttt{Cutoff} (filter wobble); the LFO is active while depth is greater than 0. There is no dedicated LFO knob in the GUI — set these four device parameters instead.
 
 \begin{figure}[htbp]
 \centering
@@ -89,17 +103,15 @@ modulation paths are still evolving.
   \node[box, right=of a] (b) {Pick write mode};
   \node[box, right=of b] (c) {Draw / record};
   \node[box, right=of c] (d) {Playback drives param};
-  \node[box, below=of c] (e) {LFO: in DSP, not wired to synth};
+  \node[box, below=of c] (e) {LFO: wired via device params};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
-  \draw[dashed,->] (c)--(e);
+  \draw[->] (c)--(e);
 \end{tikzpicture}
-\caption{Automation flow and the LFO boundary: solid = available path, dashed = modulation not yet wired}
+\caption{Automation flow and the LFO boundary: solid = available path; the LFO is reached through device parameters, not a dedicated knob}
 \label{fig:ch06-automation-flow}
 \end{figure}
 
-For that reason this chapter does not describe vibrato or filter sweep as available
-features. If you cannot find the control in the GUI, it is not wired up yet — you have
-not missed it.
+For that reason this chapter describes vibrato and filter sweep as available through device parameters. There is no dedicated LFO knob in the GUI — to turn modulation on, set the device's \texttt{lfo\_depth} and related parameters; you have not missed a control.
 
 \section{Help Topic Mapping}
 
@@ -120,10 +132,10 @@ LFO boundary & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{What you will be able to do} Show and edit automation curves, explain Off, Write, Touch and Latch, and know that the LFO exists in the DSP core but is not yet wired into the synthesizer.
+\paragraph{What you will be able to do} Show and edit automation curves, explain Off, Write, Touch and Latch, and know that the LFO is wired into the synthesizer and controlled through device parameters (\texttt{lfo\_depth} and friends).
 
 \begin{exercise}
-Expand an automation lane on a track, select the volume parameter, use Touch mode to nudge the volume while playing and confirm only that touched segment was written; switch back to Off, drag a vertex manually and compare by ear; finally look for an LFO vibrato control and confirm it is not currently provided.
+Expand an automation lane on a track, select the volume parameter, use Touch mode to nudge the volume while playing and confirm only that touched segment was written; switch back to Off, drag a vertex manually and compare by ear; finally set the device's \texttt{lfo\_depth} above 0 with target Pitch and confirm you get vibrato (there is no dedicated LFO knob in the GUI).
 \end{exercise}
 
 \section*{Further Reading}
