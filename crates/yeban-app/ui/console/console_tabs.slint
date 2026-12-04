@@ -82,6 +82,8 @@ export component ConsoleTabs inherits Rectangle {
     in property <[string]> track-volumes: [];
     in property <[float]> track-volume-fractions: [];
     in property <[string]> track-pans: [];
+    // ⭐ T-FIX-2005111：通道条自动化角标（纯透传，界面不做任何判断）。
+    in property <[string]> track-automation-badges: [];
     in property <[bool]> track-mutes: [];
     in property <[bool]> track-solos: [];
     // ⭐ SFZ 采样器路径（`TrackV3::sampler` 的路径原文；`None` ⇒ `""`）——
@@ -518,6 +520,7 @@ export component ConsoleTabs inherits Rectangle {
         track-volumes: root.track-volumes;
         track-volume-fractions: root.track-volume-fractions;
         track-pans: root.track-pans;
+        track-automation-badges: root.track-automation-badges;
         track-mutes: root.track-mutes;
         track-solos: root.track-solos;
         track-sampler-paths: root.track-sampler-paths;

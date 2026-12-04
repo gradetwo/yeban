@@ -546,6 +546,8 @@ export component MainWindow inherits Window {
     in-out property <[string]> track-volumes: [];
     in-out property <[float]> track-volume-fractions: [];
     in-out property <[string]> track-pans: [];
+    // ⭐ T-FIX-2005111：通道条自动化角标（`"READ"` / `"AUTO"` / `""`），与 `track-names` 同索引。
+    in-out property <[string]> track-automation-badges: [];
     in-out property <[float]> track-pan-values: [];
     in-out property <[bool]> track-mutes: [];
     in-out property <[bool]> track-solos: [];
@@ -5015,6 +5017,7 @@ export component MainWindow inherits Window {
             track-volumes: root.track-volumes;
             track-volume-fractions: root.track-volume-fractions;
             track-pans: root.track-pans;
+            track-automation-badges: root.track-automation-badges;
             track-mutes: root.track-mutes;
             track-solos: root.track-solos;
             track-sampler-paths: root.track-sampler-paths;

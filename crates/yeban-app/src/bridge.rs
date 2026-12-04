@@ -1763,6 +1763,24 @@ pub struct TrackView {
     pub pan_millis: i32,
     /// 声相的显示文本（`"C"` / `"L50"` / `"R30"`）—— `.slint` 直接画它，界面不做任何算术。
     pub pan_display: String,
+    /// ⭐ T-FIX-2005111：**读开投影**（`AutomationLane::read_enabled` 为真且有音量/声相泳道时）。
+    ///
+    /// 为真时，混音台通道条的推子位置 / 音量文本 / 声相文本读的是
+    /// [`Self::effective_volume_fraction`] 等"求值后的"字段，⛔ 不是工程里的静态值；
+    /// 为假时两者**逐位相等**于静态投影（旧行为不变）。
+    pub automation_read: bool,
+    /// 通道条上的自动化角标文本：`"READ"`（读开）/ `"AUTO"`（有泳道但读关）/ `""`（无泳道）。
+    pub automation_badge: String,
+    /// 求值后的音量 (dB)：读开且该 tick 有值 ⇒ 自动化值；否则等于 [`Self::volume_db`]。
+    pub effective_volume_db: f32,
+    /// 求值后的音量显示文本（`"{:.1}"`）。
+    pub effective_volume_display: String,
+    /// 求值后的推子位置（0.0–1.0）。
+    pub effective_volume_fraction: f32,
+    /// 求值后的声相千分之一（读开且有声相泳道时取自动化值）。
+    pub effective_pan_millis: i32,
+    /// 求值后的声相显示文本。
+    pub effective_pan_display: String,
     /// 该轨道上的摆放数量（`TrackV3::clips` 的长度）。
     pub clip_count: usize,
     /// 该轨真实设备链的显示名（`TrackV3::devices` 的 `DeviceDefinition::name`，链序）。
@@ -6970,11 +6988,13 @@ impl ViewState {
         // 主总线单独挑出（不进 `tracks`，不占行）。
         if let Some(track) = project.tracks.get(&project.master_bus_track_id) {
             master = Some(track_view(
+                project,
                 track,
                 0,
                 true,
                 None,
                 resolve_track_bus_name(project, track, true),
+                cursor_tick,
             ));
         }
         // 轨道顺序 = **显示顺序**（`YebanProjectV1::display_track_ids`：显式 `Vec`，
@@ -6999,7 +7019,15 @@ impl ViewState {
                 )?);
             }
             let bus_name = resolve_track_bus_name(project, track, false);
-            tracks.push(track_view(track, index, false, row, bus_name));
+            tracks.push(track_view(
+                project,
+                track,
+                index,
+                false,
+                row,
+                bus_name,
+                cursor_tick,
+            ));
         }
         for (index, clip) in clips.iter_mut().enumerate() {
             clip.index = index;
@@ -7436,9 +7464,11 @@ impl ViewState {
     /// 非主总线轨道的音量显示文本（`TrackV3::volume_db` 的 `{:.1}` 形态）。
     #[must_use]
     pub fn track_volumes(&self) -> Vec<String> {
+        // ⭐ T-FIX-2005111：读开时这一格是**求值后**的文本（播放头处的自动化值），
+        // 读关 / 无泳道时它与 `volume_display` 逐位相同 ⇒ 旧投影不变。
         self.tracks
             .iter()
-            .map(|track| track.volume_display.clone())
+            .map(|track| track.effective_volume_display.clone())
             .collect()
     }
 
@@ -8803,27 +8833,39 @@ impl ViewState {
     /// 混音台通道条的声相文本源：界面只做"取数组下标"，不做任何算术或格式化。
     #[must_use]
     pub fn track_pans(&self) -> Vec<String> {
+        // ⭐ T-FIX-2005111：同上，读开时返回求值后的声相文本。
         self.tracks
             .iter()
-            .map(|track| track.pan_display.clone())
+            .map(|track| track.effective_pan_display.clone())
             .collect()
     }
 
     /// 非主总线轨道的归一化声相数值（`-1.0..=1.0`，由 `TrackView::pan_millis` 派生）。
     #[must_use]
     pub fn track_pan_values(&self) -> Vec<f32> {
+        // ⭐ T-FIX-2005111：声相滑块的读数与文本同源（都取求值后的千分值）。
         self.tracks
             .iter()
-            .map(|track| (track.pan_millis as f32 / 1000.0).clamp(-1.0, 1.0))
+            .map(|track| (track.effective_pan_millis as f32 / 1000.0).clamp(-1.0, 1.0))
+            .collect()
+    }
+
+    /// 通道条上的自动化角标（`"READ"` / `"AUTO"` / `""`），与 `track-names` 同索引集。
+    #[must_use]
+    pub fn track_automation_badges(&self) -> Vec<String> {
+        self.tracks
+            .iter()
+            .map(|track| track.automation_badge.clone())
             .collect()
     }
 
     /// 非主总线轨道的推子位置（0.0–1.0，由 `TrackV3::volume_db` 派生）。
     #[must_use]
     pub fn track_volume_fractions(&self) -> Vec<f32> {
+        // ⭐ T-FIX-2005111：推子帽位置读求值后的音量；读关 / 无泳道时逐位等于旧值。
         self.tracks
             .iter()
-            .map(|track| track.volume_fraction)
+            .map(|track| track.effective_volume_fraction)
             .collect()
     }
 
@@ -9236,14 +9278,46 @@ fn resolve_track_bus_name(project: &YebanProjectV1, track: &TrackV3, is_master: 
 ///
 /// `row` 是这条轨道在编排视图里的行几何（`None` = 主总线，它没有编排行）。
 fn track_view(
+    project: &YebanProjectV1,
     track: &TrackV3,
     index: usize,
     is_master: bool,
     row: Option<RowGeometry>,
     bus_name: String,
+    cursor_tick: u64,
 ) -> TrackView {
     #[allow(clippy::cast_possible_truncation)]
     let pan_millis = (f64::from(track.pan) * 1000.0).round() as i32;
+    // ⭐ T-FIX-2005111：读开时混音台的推子/声相要反映**播放头处的自动化值**。
+    //
+    // 求值只走模型那一个入口（`YebanProjectV1::automation_value_at`）：它已经遵守
+    // `read_enabled` / 空泳道 / 目标对账三条语义 ⇒ 读关或没有泳道时返回 `None`，
+    // 下面逐位回落到静态值，旧投影（含 `two_projections_are_byte_identical`）一位不动。
+    let volume_target = AutomationTarget::TrackVolume { track_id: track.id };
+    let pan_target = AutomationTarget::TrackPan { track_id: track.id };
+    let volume_automation = project
+        .automation_value_at(&volume_target, cursor_tick)
+        .ok()
+        .flatten();
+    let pan_automation = project
+        .automation_value_at(&pan_target, cursor_tick)
+        .ok()
+        .flatten();
+    let automation_read = track
+        .automation_lanes
+        .values()
+        .any(|lane| lane.read_enabled);
+    let automation_badge = if automation_read {
+        "READ".to_owned()
+    } else if track.automation_lanes.is_empty() {
+        String::new()
+    } else {
+        "AUTO".to_owned()
+    };
+    let effective_volume_db = volume_automation.unwrap_or(track.volume_db);
+    #[allow(clippy::cast_possible_truncation)]
+    let effective_pan_millis =
+        pan_automation.map_or(pan_millis, |pan| (f64::from(pan) * 1000.0).round() as i32);
     // 色标：**在这里**（唯一一处）解析 + 回退；界面与判据都只读解析结果。
     let color_rgb = track_color_or_default(track.color.as_deref());
     // 编排行几何：主总线没有行 ⇒ 宽高与整数行高恒 0（界面也不会画它 ——
@@ -9274,6 +9348,13 @@ fn track_view(
         volume_fraction: volume_fraction(track.volume_db),
         pan_millis,
         pan_display: pan_display(pan_millis),
+        automation_read,
+        automation_badge,
+        effective_volume_db,
+        effective_volume_display: format!("{effective_volume_db:.1}"),
+        effective_volume_fraction: volume_fraction(effective_volume_db),
+        effective_pan_millis,
+        effective_pan_display: pan_display(effective_pan_millis),
         clip_count: track.clips.len(),
         devices: track
             .devices

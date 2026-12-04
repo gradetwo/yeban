@@ -388,31 +388,38 @@ const MIXER_CONTROLS: &[&str] = &[
     "mixer-master-fader",
     "track-0-fader",
     "track-0-pan",
+    "track-0-automation-badge",
     "track-0-mixer-mute-button",
     "track-0-mixer-solo-button",
     "track-1-fader",
     "track-1-pan",
+    "track-1-automation-badge",
     "track-1-mixer-mute-button",
     "track-1-mixer-solo-button",
     "track-2-fader",
     "track-2-pan",
+    "track-2-automation-badge",
     "track-2-mixer-mute-button",
     "track-2-mixer-solo-button",
     "track-3-fader",
     "track-3-pan",
+    "track-3-automation-badge",
     "track-3-mixer-mute-button",
     "track-3-mixer-solo-button",
     "track-4-fader",
     "track-4-pan",
+    "track-4-automation-badge",
     "track-4-mixer-mute-button",
     "track-4-mixer-solo-button",
     "track-5-fader",
     "track-5-pan",
+    "track-5-automation-badge",
     "track-5-mixer-mute-button",
     "track-5-mixer-solo-button",
 ];
 
-/// 调音台的 73 个控件：3 个模块入口 ＋ 6 个主控控件 ＋ 4 个素材池控件 ＋ 6 条通道条 × 10。
+/// 调音台的 79 个控件：3 个模块入口 ＋ 6 个主控控件 ＋ 4 个素材池控件 ＋ 6 条通道条 × 11
+/// （T-FIX-2005111 给每条通道条加了 `track-{i}-automation-badge` 角标）。
 fn mixer_controls() -> Vec<String> {
     MIXER_CONTROLS.iter().map(|id| (*id).to_owned()).collect()
 }

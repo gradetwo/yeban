@@ -44,6 +44,9 @@ export component MixerConsole inherits Rectangle {
     in property <[string]> track-volumes: [];
     in property <[float]> track-volume-fractions: [];
     in property <[string]> track-pans: [];
+    // ⭐ T-FIX-2005111：通道条自动化角标文本（`"READ"` / `"AUTO"` / `""`，由投影给出）。
+    // 界面只画这一格文本，⛔ 不判断"读开/读关"—— 那是投影的事（`bridge::TrackView`）。
+    in property <[string]> track-automation-badges: [];
     in property <[bool]> track-mutes: [];
     in property <[bool]> track-solos: [];
     // ⭐ **SFZ 采样器路径**（任务单 `#82`）：`TrackV3::sampler` 的路径原文，`None` ⇒ `""`。
@@ -687,6 +690,27 @@ export component MixerConsole inherits Rectangle {
                 accessible-role: image;
                 accessible-id: "track-" + track_index + "-mixer-color-swatch";
                 accessible-label: @tr("轨道色标 {}", root.track-color-labels[track_index]);
+            }
+
+            // ⭐ T-FIX-2005111：自动化角标（`READ` / `AUTO` / 空）。
+            //
+            // 座位：色标右缘 (44px + 10px) 到通道条右缘之间那一格（`56px..92px`），
+            // 与上面的名字行（`y 0..18`）、下面的 M 按钮（`y 38..54`）都不重叠；
+            // 文本**只读** `track-automation-badges[track_index]`，界面不做判断。
+            // `"READ"` 表示该轨有读开的自动化泳道且推子/声相已按播放头求值；
+            // `"AUTO"` 表示有泳道但读关（推子仍显示静态值）；空串表示没有泳道。
+            UiMonoText {
+                x: 56px;
+                y: 20px;
+                width: 36px;
+                height: 14px;
+                text: root.track-automation-badges[track_index];
+                color: Tokens.gold;
+                font-size: Tokens.font-size-xs;
+                overflow: elide;
+                accessible-role: text;
+                accessible-id: "track-" + track_index + "-automation-badge";
+                accessible-label: @tr("轨道 {} 自动化角标 {}", track_name, root.track-automation-badges[track_index]);
             }
 
             // 静音 —— `accessible-checked` 来自工程的 `TrackV3::mute`

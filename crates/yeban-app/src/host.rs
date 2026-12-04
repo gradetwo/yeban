@@ -767,6 +767,13 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     write_strings_if_changed(ui.get_track_pans(), &view.track_pans(), |model| {
         ui.set_track_pans(model)
     });
+    // ⭐ T-FIX-2005111：通道条自动化角标（`READ` / `AUTO` / `""`）。与 `track-names`
+    // 同索引集、同一次注入 ⇒ 换工程后角标不会留下一份过期副本。
+    write_strings_if_changed(
+        ui.get_track_automation_badges(),
+        &view.track_automation_badges(),
+        |model| ui.set_track_automation_badges(model),
+    );
     write_slice_if_changed(
         ui.get_track_pan_values(),
         &view.track_pan_values(),
