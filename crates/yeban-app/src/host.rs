@@ -22528,6 +22528,43 @@ mod export_wav_failure_next_tests {
         assert!(!next.contains("磁盘"));
     }
 
+    /// T-FIX-2005341：TargetExists 的实测行/结果行必须与回执同源，不得再夹带磁盘/范围文案。
+    #[test]
+    fn target_exists_dialog_lines_share_next_and_keep_no_disk_guidance() {
+        let error = WavExportError::TargetExists {
+            path: std::path::PathBuf::from("/tmp/yeban-export.wav"),
+        };
+        let reason = error.to_string();
+        let next = export_wav_failure_next(&error);
+        assert_eq!(next, "更换导出文件名或路径后重试。");
+        let measurement = super::export_failure_measurement(&reason, next);
+        let result = format!("导出失败：{reason} · 下一步：{next}");
+        for (label, line) in [("实测行", &measurement), ("结果行", &result)] {
+            assert!(
+                line.contains("更换导出文件名或路径"),
+                "{label}必须指向改名/换路径：{line}"
+            );
+            assert!(
+                !line.contains("磁盘空间") && !line.contains("范围设置"),
+                "{label}⛔ 不能再把 TargetExists 指向磁盘/范围：{line}"
+            );
+        }
+    }
+
+    /// 旧硬编码通用磁盘串不得回到 host.rs（否则 TargetExists 的两条人话行会再次漂移）。
+    #[test]
+    fn target_exists_old_disk_guidance_is_gone_from_host_source() {
+        let old = [
+            "检查目标文件夹是否可写、磁盘空间是否足够、范围设置是否",
+            "有效；换一个可写目录后重试。",
+        ]
+        .concat();
+        assert!(
+            !include_str!("host.rs").contains(&old),
+            "host.rs 仍含 TargetExists 的旧硬编码通用磁盘文案: {old}"
+        );
+    }
+
     /// 判据 2：写入/读结果失败仍是磁盘文案，且与既有原文逐字一致。
     #[test]
     fn write_and_io_next_keep_disk_guidance() {
@@ -32115,7 +32152,8 @@ pub fn wire_module_actions_with_shared(
                         }
                         Err(error) => {
                             let reason = error.to_string();
-                            let next = "检查目标文件夹是否可写、磁盘空间是否足够、范围设置是否有效；换一个可写目录后重试。";
+                            // 人话行与结构化回执同源：同一分支只取一次 next，⛔ 不再另写磁盘/范围文案。
+                            let next = export_wav_failure_next(&error);
                             (
                                 module_receipt(
                                     "export-wav",
@@ -32123,7 +32161,7 @@ pub fn wire_module_actions_with_shared(
                                         "export-wav",
                                         error.code(),
                                         &reason,
-                                        export_wav_failure_next(&error),
+                                        next,
                                     ),
                                 ),
                                 false,
