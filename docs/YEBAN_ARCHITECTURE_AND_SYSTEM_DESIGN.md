@@ -741,14 +741,17 @@ yeban/
 ## 9. 面向未来的预留接口与解耦规范 (Extensibility & Future-Proofing)
 
 ### 9.1 跨进程崩溃隔离商业插件宿主 (`yeban-plugin-host`) [v2.0.0]
-- **[ARCH-PLUG-001] 架构澄清：崩溃隔离宿主 (Crash Isolation Host)** ：
-  - 本模块定位为**进程级崩溃隔离宿主**，旨在防范第三方专有插件发生段错误（SIGSEGV）、空指针异常或内存泄漏时拖垮 DAW 宿主主进程；
-  - **明确声明**：该模块**非操作系统级安全沙箱 (Not an OS Security Sandbox)** ，不防范恶意插件对宿主环境发起提权反弹 Shell 攻击，仅提供进程边界防护与稳定性看门狗；
-- **插件格式支持策略**：
-  - `clack` 作为 CLAP 格式的首选宿主实现（MIT/Apache-2.0，零 C++ FFI 开销）。加载专有商业 CLAP 插件遵循本项目根目录 `LICENSE` 中的 GPLv3 §7 附加许可例外条款；
-  - VST3 格式通过 `vst3-sys` FFI 绑定支持。**Steinberg 已于 2025 年 10 月 20 日将 VST3 SDK 从 GPLv3/专有双许可正式切换为 MIT 许可（版本 3.8.0 起）** ，GPLv3 与专有双许可已终止。夜半项目锁定最低依赖版本为 VST3 SDK 3.8.0+，优先走 MIT 路径彻底消除上游许可证传染风险。两者共用同一跨进程隔离基础设施，格式差异仅在插件加载与参数适配层处理；
-- **POSIX `shm_open` / Windows MMF 共享内存通信**：宿主与插件独立 worker 进程间通过共享内存交换 32-bit Float 音频采样块与 MIDI 事件，往返时延 **< 0.3ms**；
-- **绝对崩溃防护与热重启**：第三方插件段错误崩溃仅导致独立 worker 退出，主工程 100% 稳定运行，界面弹出原地一键热重启并恢复崩溃前参数。
+
+> 本节是 **v2.0.0 规划口径**，不是已支持能力声明。一期 VST3 进程内宿主、扫描/验证探针隔离与实时探针通道已经在 `crates/yeban-plugin-host` 落地；常驻崩溃隔离 worker + 看门狗、CLAP 与热重启仍未实现。
+
+- **[ARCH-PLUG-001] 架构澄清：崩溃隔离宿主 (Crash Isolation Host)**（规划）：
+  - 目标是把第三方专有插件的段错误（SIGSEGV）、空指针异常或内存泄漏限制在独立 worker，避免拖垮 DAW 宿主主进程；
+  - **明确声明**：该模块**非操作系统级安全沙箱 (Not an OS Security Sandbox)**，不防范恶意插件对宿主环境发起提权反弹 Shell 攻击，仅提供进程边界防护与稳定性看门狗；
+- **插件格式支持策略（规划）**：
+  - CLAP：规划以 `clack` 作为首选宿主实现（MIT/Apache-2.0）。**当前 `Cargo.toml` 的 `[dependencies]` 为空**（仅 macOS `objc2*` 编辑器桥接），`lib.rs` 明写“零新增第三方依赖：只用 std＋手写 FFI”，**CLAP 无实现代码**；
+  - VST3：规划用 std + 手写 FFI 直接绑定（`dlopen` / `LoadLibrary` + COM 虚表），**不引入 `vst3-sys`**。VST3 SDK 3.8.0+ 的 MIT 许可仍是分发前提；格式差异只在插件加载与参数适配层处理；
+- **POSIX `shm_open` / Windows MMF 共享内存通信（规划目标）**：宿主与插件 worker 进程间通过共享内存交换 32-bit Float 音频块与 MIDI 事件，往返时延目标 **< 0.3ms**。当前实时探针通道（`realtime::RealtimeHost`）已有固定槽共享内存环、超时/崩溃 kill 与计数，但**未接入实时播放引擎/GUI**，上述时延不是已验收读数；
+- **崩溃防护与热重启（规划）**：目标是第三方插件崩溃只让独立 worker 退出、主工程保持运行，界面提供原地一键热重启并恢复崩溃前参数。**当前 `crates/` 内“热重启”0 命中，也没有重启 UI**；`crates/yeban-plugin-host/src/lib.rs:9-28` 的现状声明是：离线渲染仍在调用线程直接调插件虚表，`Host::load`/`load_effect` 的验证激活仍在进程内；已落地的只有扫描/验证的独立探针子进程隔离，以及尚未接入实际播放的实时探针通道。
 
 > **实现状态（2026-11-29）**：§9.2/§9.3 只是 v1.1.0 规划，不是已支持能力声明。
 > `crates/yeban-services` 当前为零实现 scaffold；按 Wang 2026-11-29 裁决，v1.1.0

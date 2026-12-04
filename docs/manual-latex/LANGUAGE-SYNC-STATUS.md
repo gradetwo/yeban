@@ -54,3 +54,18 @@
 - 五册共 84 个截图名需求；74 张实图入库；10 项不可达（见 `SCREENSHOT-STATUS.md`）。
 - 网站每语五册章节页共引用 74 张图，`figures/` 中 74 张图全部被引用；10 项不可达保留占位，不复制其他图充数。
 - 逐册计数：user-guide 20、instruments 13、music-theory 9、arrangement 11、mixing 21。
+
+## 已知内容缺口：user-guide 插件与 ARA 小节（2026-12-05 登记）
+
+以下语言已有 `user-guide/*/chapters/ch03-tracks-clips.tex`，但**没有** VST3/ARA 的扫描、装载、绑定小节；这些语言目前只能通过 `SFZ 与采样库管理` 节了解音源，无法从手册看到插件登记、验证加载、实时播放不执行插件、离线导出执行插件链与 ARA 会话上限：
+
+- de `ch03-tracks-clips.tex`：插件/VST3/ARA 关键词 0 命中（`SFZ` 节存在）。
+- es 同文件：0 命中。
+- ja 同文件：0 命中。
+- ko 同文件：0 命中。
+- pt-BR 同文件：0 命中。
+- ru 同文件：0 命中。
+
+已覆盖的语言：en、zh、fr 的 `ch03-tracks-clips.tex` 有 `Plugins, SFZ and the Sample Library` / `插件、SFZ 与采样库` / `Plugins, SFZ et bibliothèque d'échantillons` 小节，已按 `plugin_panel.rs` 的 `PLUGIN_REGISTRATION_NOTE` 统一口径（实时不执行、离线执行每轨一台乐器 + 全部效果器的插件链）。
+
+补写这六语种时以 en 小节为结构母本，不要另造第二套行为描述；插件宿主现状与 v2.0.0 边界见 `docs/ledger/feature-alignment.md` 第 157/216 行与 `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §9.1。

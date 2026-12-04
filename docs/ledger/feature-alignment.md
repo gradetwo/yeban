@@ -31,7 +31,7 @@
   `系统有` 且三侧都暴露 ⇒ **四方齐全**；GUI∧MCP 暴露 ⇒ **系统+GUI+MCP（TUI无）**；GUI∧TUI ⇒ **系统+GUI+TUI（MCP无）**；MCP∧TUI ⇒ **系统+MCP+TUI（GUI无）**；仅 GUI ⇒ **系统+GUI**；仅 MCP ⇒ **系统+MCP**；仅 TUI ⇒ **系统+TUI**；否则 ⇒ **仅系统**。
 
 - 四方齐全：24 行
-- 系统+GUI+MCP（TUI无）：33 行
+- 系统+GUI+MCP（TUI无）：35 行
 - 系统+GUI+TUI（MCP无）：5 行
 - 系统+MCP+TUI（GUI无）：3 行
 - 系统+GUI（MCP、TUI无）：2 行
@@ -39,7 +39,7 @@
 - 系统+TUI（GUI、MCP无）：1 行
 - 仅系统：12 行
 - 仅计划（系统也未实现）：2 行
-- 前端独有（系统没有）：3 行
+- 前端独有（系统没有）：1 行
 - **合计：99 行**
 
 > ⚠ 只改表格不改这一节 ⇒ `check_feature_alignment.py` 立刻变红（第 4 条判据）。数字要么能被命令复核，要么别写。
@@ -154,7 +154,7 @@
 | 用 SFZ 音色离线导出 WAV（`yeban_render_sfz_wav`） | 已实现｜区域选择 / 播放速率 / 总增益**全部**调用 `yeban-sfz`（`Region::matches_key` / `playback_rate` / `playback_spec(..).total_gain()`，见 `crates/yeban-mcp/src/domain/sfz.rs` 的 `render`）；容器编码与 TPDF 抖动**复用** `crates/yeban-mcp/src/domain/render.rs` 的 `write_master_container`；落盘走 `ARCH-SEC-004` 的 `store::write_project_atomic` | 无｜无 SFZ 导出控件 | 有｜`yeban_render_sfz_wav`（`instrumentId` / `velocity` / `frames` / `sampleRate` / `toneHz` / `path` / `note`；24-bit RIFF WAV） | 部分｜:export wav 走 render_core（app.rs:1144）；无 SFZ 音色选择界面 | 原因：**当时**工具面**没有**任何通路让 SFZ 音色参与导出 —— `yeban_render_master` 的 `unsupported` **当时**明写 `sfzSampler`（**当时** `DeviceKind` 没有 SFZ 变体 ⇒ 所以这个工具被造出来）；⚠ 那个键**现已退役**（`#221`；现行全集以 `KNOWN_UNSUPPORTED_KEYS` 为唯一事实源），且 SFZ 采样器**两侧共用同一条支路**：离线 `crates/yeban-render/src/engine_source.rs:213-224`（`with_sfz` 武装入口：`SfzPlan::prepare_with_samples` 摊平后取代待摊平项；⚠ **就地更正（2026-11-07，本线）**：旧记 `:213-224`，行号漂移 ⇒ `with_sfz` **现位于第 235 行** —— 本线给 `ArmedSfzInput` 加 `sfz_text` 字段，在其之前插入 `+22` 行）＋ 实时 `crates/yeban-engine/src/rt.rs:1802`；计划：MCP 侧的导出已由本线落地（**`sample=<path>` 的 WAV 真读**也在其中：能读到文件就用文件样本，读不到才回退内存正弦，并如实分列 `notesUsingFileSample` / `notesUsingSineFallback`）；**实时侧摊平**已于 2026-10-16 接线（`79516b7c` ＝ 任务单 `#80`）：`crates/yeban-app/src/engine_host.rs:842` 的 `arm_pending_sfz_into_snapshot` 在 `reload`（`:1074`）／`publish_project`（`:1311`）两处把待摊平表 arm 成摊平表，实时侧 `crates/yeban-engine/src/rt.rs:1802` 只读那张表、⛔ 不读盘；判据 `crates/yeban-app/tests/sfz_realtime_cache.rs:224`（`the_publish_points_arm_the_flattened_table`；⚠ **就地更正（2026-11-17，本线）**：旧记 `:224`，行号漂移 ⇒ 该判据**现位于第 225 行**）＋ `crates/yeban-app/tests/sfz_ui_selector.rs:422`（`a_ui_commit_arms_the_flattened_sfz_table_in_the_live_engine`；⚠ **就地更正（2026-12-04，本线）**：旧记 `:324`，行号漂移 ⇒ 该判据**现位于第 422 行**）；已核实（2026-10-31）；状态：待接线（实时侧已于 2026-10-16 接线；剩 UI 导出控件） |
 | 录音（`yeban_record_wav`，`ARCH-REC-001` 的三段） | 部分｜环与抽干在 `crates/yeban-record/src/lib.rs`（预分配无锁 SPSC + 整帧原子推送 + `RecordDrain`；原住 `yeban-engine/src/record.rs`，提交 `f90a7609` 下移成独立轻量 crate，`yeban-engine` 保留 `pub use` 再导出），设备输入源在 `crates/yeban-app/src/record_device.rs`（`cpal` 回调 → `record::push_input_block` → `DeviceInputSource`，设备环与录音环之间的唯一接口；默认真设备，`YEBAN_RECORD_SOURCE=silence` 才是静音腿），MCP 侧装配在 `crates/yeban-mcp/src/domain/record_wav.rs` | 有｜录音键 `crates/yeban-app/ui/transport.slint:71` / `:202`（`toggle-record` / `transport-record-button`）→ `host::wire_record_at` | 有｜`yeban_record_wav`（`path` / `seconds` / `sampleRate` / `channels` / `capacityFrames` / `drainBatch` / `toneHz`；**该工具自己的**样本来源如实标 `in-memory-sine(440Hz)` —— 是工具的测试音，不是产品录音键的源） | 有｜`App::start_record` / `stop_record`（`crates/yeban-tui/src/app.rs:1492` / `:1555`）+ 命令 `:record`（`:6923`） | 原因：旧登记「设备输入流仍未接」「GUI 按钮无 callback」「TUI 无录音」三条**均已过期**（`record_device.rs` 的 `DeviceInputSource`、`transport.slint` 的 `toggle-record`、TUI 的 `RecordSession` 都在）；仍存在的差异只有「MCP 工具的样本是内存正弦」（设计如此：stdio 形态没有设备腿）；计划：如要让 MCP 也能录真设备，需先裁决「领域侧能否开设备腿」（`HD-*` 待登记）；状态：PENDING（2026-12-01 按尖端 `8193be5cf` 实测重写） |
 | 物理 MIDI 输入端口探针（`yeban_midi_input_probe`） | 已实现｜`crates/yeban-midi-io/src/input.rs`（`enumerate_input_ports` / `open_input` / `MidiInputSession` / `event_channel` / `jitter_reading`；`ADR-0006` D1–D6：宿主 `midir` 钉死 0.11.1、feature `midi-input` **默认关**、回调零分配零锁零 I/O）；MCP 侧装配在 `crates/yeban-mcp/src/domain/midi_input.rs` | 无｜无 MIDI 输入控件（`crates/yeban-app/ui/` 没有任何端口选择界面） | 有｜`yeban_midi_input_probe`（`port` / `seconds`；**只读**；未启用 `midi-input`／枚举到 0 个端口／宿主不可用／连接失败 ⇒ **结构化不可用** `CONFLICT` ＋ `data.reason`，⛔ 不假装"收到 0 条事件"；端口下标越界／名字未知／名字歧义／未点名与 `seconds` 越界 ⇒ `INVALID_PARAMETER_RANGE` ＋ `data.reason`） | 无｜无 MIDI 端口界面 | 原因：硬件 MIDI 输入在此前**没有任何 MCP 入口**（工具面只有 SMF **导出**）；计划：本线已落地端口枚举＋会话＋事件窗口＋抖动读数，⚠ **更正（2026-10-13）**：本行只描述**只读的 MCP 探针**；**物理 MIDI 输入 ⇒ 音符 ＋ 可听渲染**已于 2026-10-12 落地（`386537db`／`e363105d`：事件⇒音符走既有 `Op::AddNote`、事件⇒声音经 `EngineEvent` 环到合成器，均有判据），**现存的唯一缺口是**连续性**（无持久会话、无连续泵 ⇒ 事件被缓存 N 秒后才处理）**；此前记的闭环断点**设备输入流**已于 2026-12-01 复查为**已落地**（`crates/yeban-app/src/record_device.rs` 的 `DeviceInputSource`：`cpal` 回调 → `record::push_input_block`；默认真设备，`YEBAN_RECORD_SOURCE=silence` 才是静音腿）；状态：待接线 |
-| 外部插件宿主（CLAP / VST3 + 崩溃看门狗） | 无｜`crates/yeban-plugin-host/src/lib.rs` 是 12 行纯文档占位（`grep -c "pub fn\|pub struct"` 命中 0） | 部分｜`crates/yeban-app/ui/console/device_rack.slint` 的 `device-plugin-host-placeholder-card`（占位卡，不是真宿主） | 无｜无工具 | 无｜未到期；TUI 无插件管理 | 原因：`[v2.0.0]` 范围；计划：v2.0.0 插件宿主线；状态：未到期 |
+| 外部插件宿主（VST3 + 崩溃看门狗；CLAP 规划） | 部分｜`crates/yeban-plugin-host` 已是 12,815 行实现（`src/lib.rs` 80 行 crate 文档 + `host.rs` / `ara.rs` / `isolated.rs` / `realtime.rs` 等）：扫描、验证加载、乐器/效果器实例化、`process_audio`、参数与状态往返；扫描/验证已有独立探针子进程隔离，实时探针通道有架构与判据。**未落地**：v2.0.0 常驻 worker + 看门狗沙箱；离线渲染期仍在调用线程直接调插件虚表；`Host::load`/`load_effect` 验证激活仍在进程内；实时探针未接播放引擎/GUI | 有｜`crates/yeban-app/ui/dialogs/plugin_panel.slint`（841 行；`plugin-scan-button` / `plugin-load-button` / ARA 按钮）+ `crates/yeban-app/src/host.rs:56610`（`wire_plugin_panel`；`on_plugin_scan` / `on_plugin_load` 都已接线） | 有｜`yeban_scan_plugins` / `yeban_load_plugin` / `yeban_ara_bind` / `yeban_ara_query` / `yeban_ara_render` 工具已存在；VST3 扫描/装载按 Wang 2026-11-24 裁决返回 `vst3GuiOnly`，MCP 不扫描、不加载 | 无｜TUI 无插件管理 | 原因：CLAP 仅有规划、无实现代码；v2.0.0 的常驻崩溃隔离 worker + 看门狗与实时引擎/GUI 接线未落地；计划：v2.0.0 插件宿主线补齐沙箱 worker，CLAP 随后；状态：PENDING（部分实现，GUI 已接线；VST3 MCP 硬禁用） |
 
 ## 11. 分组 I —— 离线渲染
 
@@ -213,7 +213,7 @@
 
 | 功能 | 系统（实现/计划 + 证据） | GUI 暴露（有/无 + 载体） | MCP 暴露（有/无 + 工具·参数） | TUI 暴露（有/无 + 载体） | 缺口：原因 / 计划 / 状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| CLAP / VST3 插件宿主与崩溃看门狗 | 无｜`crates/yeban-plugin-host/src/lib.rs` 是 12 行纯文档占位（`pub fn` / `pub struct` 命中 0） | 部分｜`crates/yeban-app/ui/console/device_rack.slint` 的 `device-plugin-host-placeholder-card`（占位卡，不是真宿主） | 无｜无工具 | 无｜同 153，未到期 | 原因：`[v2.0.0]` 范围（`crates/yeban-plugin-host/src/lib.rs` 的 crate 文档自带 `[v2.0.0]` 标记）；计划：v2.0.0 插件宿主线；状态：未到期 |
+| CLAP / VST3 插件宿主与崩溃看门狗 | 部分｜同第 157 行：`crates/yeban-plugin-host` 12,815 行真实实现，VST3 扫描/验证/加载/渲染/ARA 已落地；CLAP 无实现代码；v2.0.0 常驻崩溃隔离 worker + 看门狗未落地，离线渲染仍进程内调虚表 | 有｜同第 157 行：`plugin_panel.slint` 841 行 + `host.rs:56610` `wire_plugin_panel`；`device_rack.slint` 的占位卡不是唯一载体 | 有｜`yeban_scan_plugins` / `yeban_load_plugin` 已存在但按 2026-11-24 裁决返回 `vst3GuiOnly`；`yeban_ara_bind` / `yeban_ara_query` / `yeban_ara_render` 仍可用 | 无｜同 153，TUI 无插件管理 | 原因：只剩 v2.0.0 的常驻崩溃隔离沙箱 worker/看门狗与实时接线；CLAP 规划未实现；计划：v2.0.0 插件宿主线；状态：PENDING（VST3 一期已实现，GUI 已接线） |
 | 外部软件联动（如 iZotope RX）与 `notify` 热重载（≤500ms） | 部分｜`crates/yeban-services/src/lib.rs`（**286 行**，不是 10 行占位）：`:98` 逐字 `pub struct FileWatcher {`（只盯 `WatchKind::{Assets, Samples, Sfz, Presets}` 四类目录的轮询检测，`:118` 逐字 `pub fn poll(&mut self) -> Vec<FileChange>`）、`:184` 逐字 `pub struct ReloadPrompt {`（`:198` 逐字 `pub fn message(&self) -> String`，文案明写「需要用户确认后才重载；本程序不会自动重载工程或采样字节，也不会替换 Take」）；crate 文档与 `docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md:457` 同口径「仅『热重载提示』已落地」；`ARCH-EXT-*` 里的 RX 联动、自动重载执行、MLS Ping 校准仍未实现 | 无｜`crates/yeban-app` **没有依赖** `yeban-services`（`grep -rn "yeban-services" crates/*/Cargo.toml` 只命中它自身与根清单 `Cargo.toml:176`）⇒ 无提示横幅、无「重载 / 忽略」确认按钮 | 无｜规范十工具与扩展工具都没有热重载/外部文件变化面（`grep -rn "FileWatcher\|ReloadPrompt" crates/yeban-mcp/src` 命中 0） | 无｜`crates/yeban-tui` 同样未依赖 `yeban-services`（同上 `grep` 读数），无变化提示 | 原因：旧登记「10 行纯文档占位、`pub fn` / `pub struct` 命中 0、完全未实现」已被实测推翻（286 行、两个 `pub struct`、`poll` 与 `message` 都在）；**仍成立的真实缺口**：① 只提示、不重载 —— crate 不持有工程状态，没有触发重载的接口；② 三个前端都没有消费者（依赖图未接）；③ RX 联动 / 自动重载 / MLS Ping 校准未实现；计划：①把 `FileWatcher::poll` 接到宿主心跳、`ReloadPrompt` 接到一条确认后走既有换工程/重扫路径的提示（属代码单，另立项）；②按 v1.1.0 裁决不实现（Wang 2026-11-29）；状态：PENDING（2026-12-01 按尖端 `8193be5cf` 实测重写） |
 | MLS Ping 声学脉冲延迟校准 | 无｜`crates/yeban-services/src/lib.rs` 只有文档占位；`grep -rn -i "mls\|ping" docs/ledger/audio-latency-notes.md` 命中 0 | 无｜无 | 无｜无 | 无｜未到期 | 原因：完全未实现（与 `BASELINE-005` 的"机器就绪、门禁仍 PENDING"是两件事）；计划：v1.1.0 **不实现**；后续排序最后，须有真实声卡、扬声器与麦克风验收；状态：未到期（v1.1.0 不实现；后续线待排期） |
 | ASIO 可选特性与反向 VST3 打包（`yeban-vst`） | 无｜`grep -rn -i asio crates/*/Cargo.toml Cargo.toml` 命中 0（`docs/ledger/phase-status.md` §1 `ROAD-M-1-004`）；`crates/yeban-vst/src/lib.rs` 是 11 行占位且 `[dependencies]` 为空（`ROAD-M-1-003`） | 无｜无 | 无｜无 | 无｜人类决策中 | 原因：法务确认未做（`HD-34`），且没有 `asio` 特性可标 `unverified`；反向打包属 `[v2.0.0]`；计划：人类法务签字 + v2.0.0；状态：人类决策中 ⚠ **2026-10-22 就地更正（读数）**：`grep -rn -i asio crates/*/Cargo.toml Cargo.toml` 实测 **1** 命中（`crates/yeban-midi-io/Cargo.toml:18` 的注释「`asio`/`experimental-*` 同族处理」），**不是 0**。**结论与读数分开**：结论「`asio` 未定义、不引入」**仍成立**（唯一命中是说明性注释，不是特性声明）；而「命中 0」为假。 |
@@ -499,12 +499,12 @@
 | 205 | 能力发现（工具目录与方法目录） | TUI 真缺口（backlog） | 台账第 205 行既有读数 |
 | 208 | 错误码契约（21 值） | 待人类追认（`ADR-0001 D25` 仍 `Proposed`） | 台账第 208 行既有读数 |
 
-### C.3 其他（裁决：1 行待接线 / 1 行未到期 / 1 行待人类批准）
+### C.3 其他（裁决：1 行待接线 / 1 行部分实现 / 1 行待人类批准）
 
 | 台账行 | 功能 | 裁决 | 复核证据（2026-11-22 实测） |
 | :--- | :--- | :--- | :--- |
 | 83 | AI 提案分支（Musical PR）GUI 部分 | 待接线（UI callback 未接；界面侧无"提案身份"表示） | 台账第 83 行既有读数 |
-| 216 | CLAP / VST3 插件宿主 GUI 部分（与 T-FIX-93 第 2 项对表） | 未到期（`[v2.0.0]` 范围） | `crates/yeban-plugin-host` 骨架在 |
+| 216 | CLAP / VST3 插件宿主 GUI 部分（与 T-FIX-93 第 2 项对表） | 部分实现（VST3 一期宿主与 GUI 已接线；v2.0.0 常驻崩溃隔离 worker/看门狗未落地） | `crates/yeban-plugin-host` 12,815 行实现；`plugin_panel.slint` 841 行；`host.rs:56610` `wire_plugin_panel` |
 | 194 | 分平台 Golden 基准图集与 SSIM | 待人类批准（UI golden 现为禁用状态，基准需重录后恢复） | `crates/yeban-ui-test-port/src/golden.rs:8,21`（路径形状与 `GOLDEN_ROOT`），基准重录受红线 9 尺寸约束 |
 
 ### C.4 本批复核中就地更正的三处读数

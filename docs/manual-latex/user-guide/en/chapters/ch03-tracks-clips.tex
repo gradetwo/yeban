@@ -125,10 +125,10 @@ panel puts VST3 on the left and ARA on the right:
   \item \textbf{Load}: select a Usable row and click Load to current track. Loading
         performs a validation load; the original error appears in the red error row
         and no other default plugin is substituted.
-  \item \textbf{Real-time limit}: the panel states: "Registration only: real-time
-        playback does not execute this plugin; offline export and full-song preview
-        execute the first loaded plugin." Do not read "loaded" as "already
-        processing your live performance".
+  \item \textbf{Real-time limit}: the panel states: "Registration only: this plugin
+        is not executed during live playback; offline export and full-song preview run
+        the loaded plugin chain (one instrument + all effects per track)." Do not read
+        "loaded" as "already processing your live performance".
   \item \textbf{ARA}: on the right, fill the plugin path, input WAV path, tempo
         (BPM), loop count and optional mute, then click Bind. Select a session and
         click Query to see analysis status, regions, head/tail and note count. Set
