@@ -238,14 +238,15 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 > ### ⚠ 两条同样重要：§5.1–§5.3 是"该收紧的"，**§5.4 是"绝不能收紧的"**
 >
 > 集成者明确要求把豁免清单放在显眼位置（原话：**豁免比收紧更容易出错：收紧了语义上可选的字段就是 bug**）。
-> 因此：**§5.4 的字段一律不得进任何 `required`** —— 今天共 **41** 项（历史 18 项 ＋ 任务单 `#76`
+> 因此：**§5.4 的字段一律不得进任何 `required`** —— 今天共 **44** 项（历史 18 项 ＋ 任务单 `#76`
 > 新增的 `tracks[*].sampler` ＋ 采样内嵌线新增的根 `embedded_samples` ＋ UI 轨道交互线新增的根
 > `track_order` ＋ 夜半原生预制线新增的 `tracks[*].preset` 一组 9 条 ＋ 歌词轨线新增的根 `lyrics`
 > ＋ 音名八度统一线阶段 2 新增的 `tracks[*].sampler.note_octave_override`
 > ＋ 逐件处理线期 2 新增的 `tracks[*].lane_chains` 一组 3 条
 > ＋ 多 take 线新增的根 `take_groups` 与其 `comp_regions`
 > ＋ T-FIX-2004534 新增的 `tracks[*].tune_offset_cents`、`scenes[*].slots`
-> 与 `tracks[*].lane_chains[*].gain_db` 3 条 ＋ 冻结 S1 线（T-FIX-2005087）新增的 `tracks[*].frozen` 1 条），其中 38 个本写入器**会在默认值上省略**
+> 与 `tracks[*].lane_chains[*].gain_db` 3 条 ＋ 冻结 S1 线（T-FIX-2005087）新增的 `tracks[*].frozen` 1 条
+> ＋ 录音待命/punch 线新增的 `tracks[*].armed`、`transport.punch_in_tick` / `punch_out_tick` 3 条），其中 41 个本写入器**会在默认值上省略**
 > （`Option::None` 或空集 + `skip_serializing_if`），另 3 个（`author` / `description` / `tags`）本写入器总是写出但**读取器接受缺失**。
 > （注：常量 `D43_EXEMPT_REQUIRED_PATHS` 另含 `#348` 的 `channel` 与任务单 `#350` 的 `key_signature`
 > 两项未入本表 —— 此前已漂移，本线只标注、不替旧账改数。）
@@ -349,6 +350,8 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 | `tracks[*]` | `delay_samples`, `invert_polarity` | `None` ⇒ **不落盘**（**手动相位对齐线新增**；`Option<i32>` = "轨延时（采样，±4800）"，`Option<bool>` = "极性反转"，缺省即旧行为：0 延时、不反转） |
 | `tracks[*]` | `tune_offset_cents` | `None` ⇒ **不落盘**（**T-FIX-2004534 补登记**；`Option<f64>` = "轨级调律偏移（音分，±100）"，缺省即旧行为：无偏移；此前 schema 与常量双双漏登） |
 | `tracks[*]` | `frozen` | `None` ⇒ **不落盘**（**冻结 S1 线（T-FIX-2005087）新增**；`Option<bool>` = "轨道冻结（S1 模型地基：`true` = 该轨已冻结，渲染旁路由 S2 落实），缺省即旧行为：未冻结） |
+| `tracks[*]` | `armed` | `None` ⇒ **不落盘**（**录音待命/punch 线新增**；`Option<bool>` = "录音待录（true ⇒ 录音路由到这条轨，待录目标解析的第一优先级）"，写入器只在 `true` 时落盘；只在音频轨上有待录语义，字段本身不限制轨道种类） |
+| `transport` | `punch_in_tick`, `punch_out_tick` | `None` ⇒ **不落盘**（**录音待命/punch 线新增**；`Option<u64>` = "录音打点区间（tick）"，两者同时存在且 `out > in` 才构成合法区间，未设 = 录音走整段旧口径） |
 | `tracks[*].clips[*]` | `offset_samples` | `None` ⇒ **不落盘**（**手动相位对齐线新增**；`Option<i32>` = "摆放偏移（采样，±4800）"，缺省即旧行为：0 偏移） |
 | `tracks[*].clips[*]` | `fade_in_ticks`, `fade_out_ticks` | `None` ⇒ **不落盘**（**T-FIX-374 新增**；`Option<u64>` = "显式淡入/淡出 tick"，`Some(0)` 与"单边或两边之和 > `duration_ticks`"由 `ClipPlacement::validate` 拒绝） |
 | `sections[*]` | `color` | `None` ⇒ **不落盘** |
@@ -398,9 +401,19 @@ cargo test -p yeban-model --test no_compat -- --ignored --nocapture
 （同一项已同步进 `docs/ledger/schema-ratchet-notes.md` §3 与 `tests/schema_ratchet.rs` 的常量表，
 常量现共 46 项）。
 
+⚠ **录音待命/punch 三项的机械后果**（照实登记，与第 19 项同一理由）：`tracks[*].armed`
+（`Option<bool>`，只在 `true` 时落盘）与 `transport.punch_in_tick` / `punch_out_tick`
+（`Option<u64>`，未设 = 无打点区间）在既有夹具 `samples::filled_project()` 里**一处都不落盘**
+—— 那正是"默认不改变既有工程"这条判据本身。补登记前，判据 ⑥ 在基线 `2ca010ab9` 上已红
+（契约声明了三条路径、夹具一处不落盘；schema_ratchet 12/1；补丁后 schema_ratchet 13/0、
+全量 715/0 全绿）。不登记进 `D43_EXEMPT_REQUIRED_PATHS` 就会**变红**（"棘轮盲区"），而"把它们填进夹具"会改掉
+`project.filled.json` 的冻结 sha256。⇒ 唯一正确的出路同样是**登记**
+（同一组已同步进 `docs/ledger/schema-ratchet-notes.md` §3 与 `tests/schema_ratchet.rs` 的常量表，
+常量现共 49 项）。
+
 ⚠ **T-FIX-374 fade 两字段的边界**：`tracks[*].clips[*].fade_in_ticks` / `fade_out_ticks` 同样是
 `Option` 省略字段，但当前 `schemas/project.schema.json` 与 `tests/schema_ratchet.rs` 的
-`D43_EXEMPT_REQUIRED_PATHS`（现 45 项）都还没有它们；本行只登记模型写入侧的省略语义，
+`D43_EXEMPT_REQUIRED_PATHS`（现 49 项）都还没有它们；本行只登记模型写入侧的省略语义，
 **不声称** schema / 棘轮已声明。补齐 schema 与常量需另立 schema 票。
 
 一句话记忆法：**"写入器会省略的键，schema 一律不得 required"**；反过来，"schema required 的键，写入器必须总是写出、读取器必须要求存在"。判据 ④ 是这条原则的机械形式。
