@@ -80,17 +80,18 @@
 //! 离线／控制侧**：`--export-wav` 是离线批处理，`record_wav::record_project` 只在**喂环之前**
 //! 调它。⛔ **绝不可**在音频回调里调用；录音侧只有 `push_frame` 那一段是"禁止分配／加锁／I/O"的。
 //!
-//! ## ⭐ 插件宿主（T-FIX-338）：离线导出与 MCP 共用同一套装配
+//! ## ⭐ 插件宿主（T-FIX-338／T-FIX-2005373）：GUI 导出全链，MCP 保持 first-source
 //!
-//! 插件乐器／效果器只在**离线**渲染里执行（与 MCP `domain/render.rs` 同一条
-//! first-source 装配，见 [`yeban_render::plugin_hosting`]）：
+//! 插件乐器／效果器只在**离线**渲染里执行。GUI 离线导出（本模块）是
+//! **乐器首台胜出 ＋ 效果器全链**（T-FIX-2005373）；MCP 的旧离线装配仍是
+//! first-source，见 [`yeban_render::plugin_hosting`] 的两套收据函数：
 //!
 //! - 引擎分支里，首台非旁通、带绑定的外置乐器走 [`PluginTrackSource`]
 //!   （胜过引擎音色与采样器绑定）；加载／激活失败 ⇒
 //!   [`WavExportError::Plugin`] 响亮失败，⛔ 不回退到引擎音色；
-//! - 音频片段叠加之后，首台非旁通、带绑定的外置效果器由
-//!   [`PluginEffectSource`] 包在轨源求和输出之外；无源总线轨不接；
-//! - 已执行与未执行（未绑定／第二台绑定设备／无源总线轨）分两张表进
+//! - 音频片段叠加之后，**全部**非旁通、带绑定的外置效果器按设备表顺序由
+//!   [`PluginEffectSource`] 串在轨源求和输出之外；无源总线轨不接；
+//! - 已执行与未执行（未绑定／第二台绑定乐器／无源总线轨）分两张表进
 //!   [`RenderProjectOutput`]（`plugins_executed`／`plugins_not_executed`），
 //!   由 [`WavExportReport`] 如实转发，⛔ 不出现“装了插件、导出却静默没跑”的分叉。
 //!
@@ -475,9 +476,11 @@ pub struct RenderProjectOutput {
     /// ⭐ T-FIX-338：本次渲染里**真的执行了**的插件（`"轨名: 设备名 [乐器|效果器]"`，
     /// 按轨确定序）。空 = 本次没有插件参与渲染（此时 `source_label` 逐字不变）。
     pub plugins_executed: Vec<String>,
-    /// ⭐ T-FIX-338：本次渲染里**没有执行**的外置设备（同形 ＋ `(未执行: 原因)`，
-    /// 原因见 [`yeban_render::plugin_hosting::unhosted_external_devices`]：
-    /// 未绑定插件／第二台绑定设备／无源总线轨）。空 = 没有外置设备被跳过。
+    /// ⭐ T-FIX-338／T-FIX-2005373：本次渲染里**没有执行**的外置设备（同形 ＋
+    /// `(未执行: 原因)`，原因见
+    /// [`yeban_render::plugin_hosting::unhosted_external_devices_for_chain`]：
+    /// 未绑定插件／第二台绑定乐器／无源总线轨）。空 = 没有外置设备被跳过。
+    /// 第二台及以后**绑定效果器已经进链**，不再出现在本表。
     /// 旁通的设备不在此列（旁通是显式选择，不是装配失败）。
     pub plugins_not_executed: Vec<String>,
     /// ⭐ T-FIX-1144：同轨 sampler 与乐器器件并存时的发声源说明（逐轨一句）。
@@ -735,12 +738,13 @@ pub(crate) fn render_project_f32_with_plans_under_cancellable(
 
 /// 工程里是否有会走进程外隔离的外部插件（乐器或效果器绑定）。
 ///
-/// 与渲染路径同一条判据：`hosted_instrument_index` / `hosted_effect_index` 命中
-/// 才谈得上"实例活在子进程"；没有绑定的工程不需要预检，导出字节逐位不变。
+/// 与渲染路径同一条判据：`hosted_instrument_index` 命中或任一
+/// `hosted_effect_indices` 命中才谈得上"实例活在子进程"；没有绑定的工程不需要
+/// 预检，导出字节逐位不变。
 fn project_has_isolated_plugins(project: &YebanProjectV1) -> bool {
     project.tracks.values().any(|track| {
         plugin_hosting::hosted_instrument_index(track).is_some()
-            || plugin_hosting::hosted_effect_index(track).is_some()
+            || !plugin_hosting::hosted_effect_indices(track).is_empty()
     })
 }
 
@@ -1539,20 +1543,19 @@ fn render_project_f32_with_plans_under_impl(
         ));
     }
 
-    // ---- 2b-ter. 宿主效果器（T-FIX-338）：首台已装载的效果器包在轨源求和输出之外 ----
+    // ---- 2b-ter. 宿主效果器全链（T-FIX-2005373）：按设备表顺序串在轨源输出之外 ----
     //
-    // 与 MCP 离线渲染同一条装配（`PluginEffectSource` 包轨源、首台胜出）。
-    // 挂点在音频片段叠加（2b）之后、音量自动化门（2b-bis）之前 ⇒ 效果器处理
-    // “乐器＋片段”的求和输出，自动化再乘 effected 的和（与 MCP 的源内顺序同序）。
-    // 只对 `sourced` 里的轨包（有真源的轨）；无源总线轨的效果器不接（仍登记）。
-    // 未绑定／第二台效果器与未绑定／第二台乐器一律进 `plugins_not_executed`
-    // （旁通的设备除外：旁通是显式选择，不是装配失败）。加载／激活失败 ⇒
-    // `WavExportError::Plugin` 响亮失败，⛔ 不静默按干声混过去。
+    // 挂点在音频片段叠加（2b）之后、音量自动化门（2b-bis）之前 ⇒ 全部效果器
+    // 处理“乐器＋片段”的求和输出，自动化再乘 effected 的和。
+    // 只对 `sourced` 里的轨串（有真源）；无源总线轨的效果器不接（逐台登记）。
+    // 未绑定的效果器与未绑定／第二台乐器一律进 `plugins_not_executed`；第二台
+    // 及以后**绑定效果器不再进未执行表**（它们真的在链里）。旁通设备不进收据。
+    // 任一加载／激活失败 ⇒ `WavExportError::Plugin` 响亮失败，⛔ 不回退干声。
     for track_id in renderable.clone() {
         let Some(track) = project.tracks.get(&track_id) else {
             continue;
         };
-        for unhosted in plugin_hosting::unhosted_external_devices(track) {
+        for unhosted in plugin_hosting::unhosted_external_devices_for_chain(track) {
             plugins_not_executed.push(plugin_hosting::not_executed_label(
                 &track.name,
                 &unhosted.name,
@@ -1560,37 +1563,44 @@ fn render_project_f32_with_plans_under_impl(
                 unhosted.reason,
             ));
         }
-        let Some(index) = plugin_hosting::hosted_effect_index(track) else {
+        let effect_indices = plugin_hosting::hosted_effect_indices(track);
+        if effect_indices.is_empty() {
+            continue;
+        }
+        if !sourced.contains(&track_id) {
+            for index in effect_indices {
+                plugins_not_executed.push(plugin_hosting::not_executed_label(
+                    &track.name,
+                    &track.devices[index].name,
+                    yeban_model::DeviceKind::ExternalEffect,
+                    "无源总线轨，效果器不接",
+                ));
+            }
+            continue;
+        }
+        let Some(mut base) = sources.remove(&track_id) else {
             continue;
         };
-        if !sourced.contains(&track_id) {
-            plugins_not_executed.push(plugin_hosting::not_executed_label(
+        for index in effect_indices {
+            let instance =
+                plugin_hosting::load_hosted_effect(track, index).map_err(WavExportError::Plugin)?;
+            base = Box::new(
+                PluginEffectSource::new(
+                    instance,
+                    base,
+                    track_id,
+                    f64::from(options.sample_rate),
+                    PLUGIN_MAX_BLOCK,
+                )
+                .map_err(|error| WavExportError::Plugin(error.to_string()))?,
+            );
+            plugins_executed.push(plugin_hosting::executed_label(
                 &track.name,
                 &track.devices[index].name,
                 yeban_model::DeviceKind::ExternalEffect,
-                "无源总线轨，效果器不接",
             ));
-            continue;
         }
-        let Some(base) = sources.remove(&track_id) else {
-            continue;
-        };
-        let instance =
-            plugin_hosting::load_hosted_effect(track, index).map_err(WavExportError::Plugin)?;
-        let wrapped = PluginEffectSource::new(
-            instance,
-            base,
-            track_id,
-            f64::from(options.sample_rate),
-            PLUGIN_MAX_BLOCK,
-        )
-        .map_err(|error| WavExportError::Plugin(error.to_string()))?;
-        plugins_executed.push(plugin_hosting::executed_label(
-            &track.name,
-            &track.devices[index].name,
-            yeban_model::DeviceKind::ExternalEffect,
-        ));
-        sources.insert(track_id, Box::new(wrapped));
+        sources.insert(track_id, base);
     }
 
     // ---- 2b-bis. ⭐ 音量自动化（`TrackVolume`）：每条可渲染轨一个门 ----

@@ -1989,11 +1989,11 @@ pub struct DeviceRowView {
     /// 无障碍 ID，属另一单的契约变更；本单只统一用户可见错误文案的拼写。
     pub unrecognised: String,
     /// ⭐ **实时执行口径**（ISS-MX4ODDR1-B73574）：外置插件在本仓**只离线执行**，
-    /// 本字段是设备卡的可见标记 —— `"仅离线渲染"`（首台离线执行）/ `"不执行（…）"`
-    /// （旁通、未绑定、第二台起）；内建设备为空串。
+    /// 本字段是设备卡的可见标记 —— `"仅离线渲染"`（首台乐器、全部效果器）/
+    /// `"不执行（…）"`（旁通、未绑定、第二台乐器起）；内建设备为空串。
     ///
     /// 判定与离线装配**同一份**口径（[`yeban_render::plugin_hosting`] 的
-    /// `hosted_instrument_index` / `hosted_effect_index`），⛔ 不在界面另算首台。
+    /// `hosted_instrument_index` / `hosted_effect_indices`），⛔ 不在界面另算。
     pub live_note: String,
     /// ⭐ T-FIX-2005134：外置插件的**延迟读数** —— `"延迟 0 采样"`（`DeviceDefinition::
     /// latency_samples` 的原值）；内建设备为空串（本单只投影插件通道，⛔ 不给内置
@@ -8880,16 +8880,17 @@ fn device_curve_svg(device: &DeviceDefinition) -> String {
 /// 一台设备在**实时播放**里的执行口径（设备卡可见标记的唯一来源）。
 ///
 /// 本仓实时回调不执行外置插件（见 `plugin_panel::PLUGIN_REGISTRATION_NOTE` 与
-/// `yeban_render::plugin_hosting` 的模块文档）；离线导出 / 整曲预览只执行
-/// **每类首台**非旁通、已绑定的外置设备。因此：
+/// `yeban_render::plugin_hosting` 的模块文档）；离线导出 / 整曲预览执行
+/// **首台外置乐器 ＋ 全部已绑定外置效果器链**（T-FIX-2005373）。因此：
 ///
 /// * 内建设备（乐器 / 效果器 / 鼓机…）⇒ 空串（它们在实时引擎里照常执行）；
-/// * 首台外置乐器 / 效果器 ⇒ `"仅离线渲染"`；
+/// * 首台外置乐器、任一已绑定外置效果器 ⇒ `"仅离线渲染"`；
 /// * 旁通 ⇒ `"不执行（已旁通）"`；未绑定 ⇒ `"不执行（未绑定）"`；
-/// * 第二台及以后 ⇒ `"不执行（首台胜出）"`。
+/// * 第二台及以后的外置乐器 ⇒ `"不执行（首台胜出）"`。
 ///
-/// 首台判定直接复用离线装配的 [`yeban_render::plugin_hosting::hosted_instrument_index`]
-/// / [`hosted_effect_index`]，⛔ 不在界面复制一张"谁先谁后"的表。
+/// 首台乐器与效果器全链判定直接复用离线装配的
+/// [`yeban_render::plugin_hosting::hosted_instrument_index`] /
+/// [`hosted_effect_indices`]，⛔ 不在界面复制一张"谁先谁后"的表。
 fn live_execution_note(
     track: &TrackV3,
     index: usize,
@@ -8909,7 +8910,9 @@ fn live_execution_note(
             yeban_render::plugin_hosting::hosted_instrument_index(track)
         }
         yeban_model::DeviceKind::ExternalEffect => {
-            yeban_render::plugin_hosting::hosted_effect_index(track)
+            yeban_render::plugin_hosting::hosted_effect_indices(track)
+                .contains(&index)
+                .then_some(index)
         }
         _ => None,
     };

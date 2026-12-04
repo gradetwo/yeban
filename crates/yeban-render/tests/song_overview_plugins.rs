@@ -9,7 +9,9 @@
 //! | ② 插件胜出 | 同工程、设备旁通后预览字节**不同** | 证声音来自插件（不是引擎）：插件被忽略时两版应逐字节相同 |
 //! | ③ 未绑定仍跳过 | 无绑定的 `ExternalInstrument` 轨进收据（`PluginInstrument`），整曲静音 | 证“没东西可实例化”时仍如实跳过，⛔ 不是悄悄用引擎顶上 |
 //! | ④ 效果器改增益 | `stub:gain`（状态增益 0.5）轨预览峰值 ≈ 干声 × 0.5 | 证效果器真的处理了音频；⛔ 不证参数自动化 |
-//! | ⑤ 第二台不执行 | 两台绑定效果器：峰值 == 只有首台的峰值，且收据有一条 `PluginEffect` | 证 first-source 语义；第二台的钱没白花在静默里 |
+//! | ⑤ 两台串联 | 0.5 × 0.25 两台绑定效果器：峰值 ≈ 干声 × 0.125，且收据无 `PluginEffect` | 证全链两台都执行；⛔ 不证参数自动化 |
+//! | ⑥ 旁通一致 | 串联链旁通第二台：峰值 == 只有首台的峰值 | 证旁通只去掉该级，不吞掉首台 |
+//! | ⑦ 失败响亮 | 未知 `stub:` 绑定：预览返回 Err，报文含装载失败 | 证失败不从链里静默跳过 |
 //!
 //! # 边界（⛔ 不声称）
 //!
@@ -28,7 +30,9 @@ use yeban_model::{
 };
 use yeban_plugin_host::{PluginInstance, StubEffect, StubInstrument};
 use yeban_render::engine_source::ArmedSfzInput;
-use yeban_render::song_overview::{RenderSettings, SkippedReason, render_project_to_buffer};
+use yeban_render::song_overview::{
+    RenderSettings, SkippedReason, SongOverviewError, render_project_to_buffer,
+};
 
 /// 音符／摆放长度（tick）：240 tick = 0.5 拍 = 0.25 秒 @ 120 BPM / 480 PPQ。
 const NOTE_TICKS: u64 = 240;
@@ -182,6 +186,12 @@ fn render(project: &YebanProjectV1) -> yeban_render::song_overview::RenderedAudi
         .expect("夹具工程必须能预览")
 }
 
+fn try_render(
+    project: &YebanProjectV1,
+) -> Result<yeban_render::song_overview::RenderedAudio, SongOverviewError> {
+    render_project_to_buffer(project, &RenderSettings::default(), never_called_provider())
+}
+
 /// 桩本身的形状（测试前置核验）：`stub:sine` 发声、`stub:gain` 乘增益。
 /// 这两个断言红了 ⇒ 夹具桩坏了，⛔ 不是本单的接线坏了。
 #[test]
@@ -275,23 +285,69 @@ fn hosted_gain_effect_halves_the_preview_peak() {
 }
 
 #[test]
-fn second_bound_effect_is_reported_not_executed() {
+fn two_bound_effects_are_chained() {
+    let dry = render(&project_with_devices(vec![]));
     let single = render(&project_with_devices(vec![gain_device(0.5)]));
     let double = render(&project_with_devices(vec![
         gain_device(0.5),
-        gain_device(0.5),
+        gain_device(0.25),
     ]));
-    assert_eq!(
-        single.samples, double.samples,
-        "第二台绑定效果器必须不改变输出（首台胜出）"
-    );
-    let track_id = double
-        .skipped_tracks
-        .iter()
-        .find(|s| s.reason == SkippedReason::PluginEffect);
+    assert!(dry.peak() > 0.01, "干声对照组必须出声");
+    let single_ratio = single.peak() / dry.peak();
     assert!(
-        track_id.is_some(),
-        "第二台绑定效果器必须进收据（PluginEffect），实测 skipped={:?}",
+        (0.45..=0.55).contains(&single_ratio),
+        "单台增益 0.5 的峰值应减半，实测 {single_ratio:.3}"
+    );
+    let double_ratio = double.peak() / dry.peak();
+    assert!(
+        (0.10..=0.15).contains(&double_ratio),
+        "0.5 × 0.25 两台串联的峰值应约为 0.125，实测 dry={} double={} ratio={double_ratio:.3}",
+        dry.peak(),
+        double.peak()
+    );
+    assert!(
+        double.skipped_tracks.is_empty(),
+        "全链两台绑定效果器都执行，不能进 PluginEffect 收据，实测 {:?}",
         double.skipped_tracks
+    );
+}
+
+#[test]
+fn bypassing_the_second_stage_keeps_the_first_stage() {
+    let single = render(&project_with_devices(vec![gain_device(0.5)]));
+    let mut second = gain_device(0.25);
+    second.bypassed = true;
+    let bypassed = render(&project_with_devices(vec![gain_device(0.5), second]));
+    assert_eq!(
+        single.samples, bypassed.samples,
+        "旁通第二台后必须等价于只有首台（不能吞掉首台）"
+    );
+}
+
+#[test]
+fn chain_render_is_deterministic() {
+    let devices = || vec![gain_device(0.5), gain_device(0.25)];
+    let first = render(&project_with_devices(devices()));
+    let second = render(&project_with_devices(devices()));
+    assert_eq!(
+        first.samples, second.samples,
+        "同一工程、同一插件链两次预览必须逐字节一致"
+    );
+}
+
+#[test]
+fn failed_chain_stage_is_loud() {
+    let mut broken = gain_device(0.5);
+    broken.plugin = Some(PluginBinding {
+        path: "stub:missing-effect".to_owned(),
+        class: Some("stub:missing-effect".to_owned()),
+        state: Vec::new(),
+    });
+    let error = try_render(&project_with_devices(vec![gain_device(0.5), broken]))
+        .expect_err("链上第二台未知插件桩必须让预览响亮失败");
+    let text = format!("{error:?}");
+    assert!(
+        text.contains("效果器装载失败") && text.contains("未知测试桩"),
+        "失败必须点名装载失败，实为 {text}"
     );
 }

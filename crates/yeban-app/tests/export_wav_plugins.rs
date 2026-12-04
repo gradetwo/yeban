@@ -1,6 +1,7 @@
 //! T-FIX-338：GUI 离线导出（`render_core`，`--export-wav` / UI 导出 / 录音共用）
-//! 与 MCP 离线渲染共用同一套插件装配 —— 首台已装载的插件乐器／效果器真的
-//! 执行，其余进收据（`plugins_executed`／`plugins_not_executed`）。
+//! 与 MCP 离线渲染共用同一套插件装配 —— 首台已装载的插件乐器与**全部**
+//! 已装载效果器真的执行（T-FIX-2005373 效果器全链），其余进收据
+//! （`plugins_executed`／`plugins_not_executed`）。
 //!
 //! # 判据表（本文件）
 //!
@@ -9,10 +10,11 @@
 //! | ① 插件乐器出声 | `stub:sine` 轨导出峰值 > 0.01，`plugins_executed` 有该行，`source_label` 带 `plugins(executed=1 …)` | 证已装载的插件乐器在 GUI 导出里真的发声；⛔ 不证音色对 |
 //! | ② 插件胜出 | 同工程、设备旁通后导出字节**不同** | 证声音来自插件（不是引擎） |
 //! | ③ 效果器改增益 | `stub:gain`（状态增益 0.5）导出峰值 ≈ 干声 × 0.5 | 证效果器真的处理了音频 |
-//! | ④ 第二台不执行 | 两台绑定效果器：字节 == 只有首台的字节；`plugins_not_executed` 有“第二台绑定设备，首台胜出”行 | 证 first-source 语义 |
+//! | ④ 两台串联 | 0.5 × 0.25 两台绑定效果器：峰值 ≈ 干声 × 0.125；`plugins_executed` 两行、未执行表空 | 证全链两台都执行 |
 //! | ⑤ 未绑定不执行 | 未绑定效果器：字节 == 干声字节；`plugins_not_executed` 有“未绑定插件”行 | 证“没东西可实例化”时如实登记，⛔ 不是悄悄用干声顶上 |
-//! | ⑥ 旁通等于没有 | 旁通的效果器：字节 == 干声字节；两张插件表都空 | 证旁通是显式选择，不进收据 |
-//! | ⑦ 导出报告分流 | `export_wav` 的 `WavExportReport` 含两张表，`summary()` 多一行“插件执行: …” | 证 loaded/executed 分离落到了用户看得到的回执 |
+//! | ⑥ 旁通一致 | 串联链旁通第二台：字节 == 只有首台的字节；首台仍执行 | 证旁通只去掉该级，不吞掉首台 |
+//! | ⑦ 失败响亮 | 未知 `stub:` 绑定：导出返回 Err，报文含装载失败 | 证失败不从链里静默跳过 |
+//! | ⑧ 导出报告分流 | `export_wav` 的 `WavExportReport` 含两张表，`summary()` 多一行“插件执行: …” | 证 loaded/executed 分离落到了用户看得到的回执 |
 //!
 //! # 边界（⛔ 不声称）
 //!
@@ -26,7 +28,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Command;
 
-use yeban_app::export_wav::{WavExportOptions, export_wav};
+use yeban_app::export_wav::{WavExportError, WavExportOptions, export_wav};
 use yeban_app::render_core::{RenderProjectOutput, render_project_f32_with_assets_under};
 use yeban_model::project::{DeviceDefinition, DeviceKind, ParameterValue, PluginBinding};
 use yeban_model::{
@@ -206,12 +208,18 @@ fn unbound_effect_device() -> DeviceDefinition {
 }
 
 fn render(project: &YebanProjectV1, fixture: &Fixture) -> RenderProjectOutput {
+    try_render(project, fixture).expect("夹具工程必须能渲染")
+}
+
+fn try_render(
+    project: &YebanProjectV1,
+    fixture: &Fixture,
+) -> Result<RenderProjectOutput, WavExportError> {
     let options = WavExportOptions {
         frames: FRAMES,
         ..WavExportOptions::default()
     };
     render_project_f32_with_assets_under(project, options, None, &[], Some(fixture.dir.as_path()))
-        .expect("夹具工程必须能渲染")
 }
 
 fn peak(samples: &[f32]) -> f32 {
@@ -295,23 +303,88 @@ fn hosted_gain_effect_halves_the_export_peak() {
 }
 
 #[test]
-fn second_bound_effect_is_reported_not_executed() {
-    let fixture = Fixture::new("second");
+fn two_bound_effects_are_chained() {
+    let fixture = Fixture::new("chain");
+    let dry = render(&project_with_devices(vec![]), &fixture);
     let single = render(&project_with_devices(vec![gain_device(0.5)]), &fixture);
     let double = render(
-        &project_with_devices(vec![gain_device(0.5), gain_device(0.5)]),
+        &project_with_devices(vec![gain_device(0.5), gain_device(0.25)]),
+        &fixture,
+    );
+    assert!(peak(&dry.samples) > 0.01, "干声对照组必须出声");
+    let single_ratio = peak(&single.samples) / peak(&dry.samples);
+    assert!(
+        (0.45..=0.55).contains(&single_ratio),
+        "单台增益 0.5 的峰值应减半，实测 {single_ratio:.3}"
+    );
+    let double_ratio = peak(&double.samples) / peak(&dry.samples);
+    assert!(
+        (0.10..=0.15).contains(&double_ratio),
+        "0.5 × 0.25 两台串联的峰值应约为 0.125，实测 dry={} double={} ratio={double_ratio:.3}",
+        peak(&dry.samples),
+        peak(&double.samples)
+    );
+    assert_eq!(
+        double.plugins_executed,
+        vec![
+            "Plugin: stub:gain [效果器]".to_owned(),
+            "Plugin: stub:gain [效果器]".to_owned()
+        ],
+        "全链两台绑定效果器都必须进已执行表"
+    );
+    assert!(
+        double.plugins_not_executed.is_empty(),
+        "全链两台都执行，未执行表必须为空，实为 {:?}",
+        double.plugins_not_executed
+    );
+}
+
+#[test]
+fn bypassing_the_second_stage_keeps_the_first_stage() {
+    let fixture = Fixture::new("chain-bypass");
+    let single = render(&project_with_devices(vec![gain_device(0.5)]), &fixture);
+    let mut second = gain_device(0.25);
+    second.bypassed = true;
+    let bypassed = render(
+        &project_with_devices(vec![gain_device(0.5), second]),
         &fixture,
     );
     assert_eq!(
-        single.samples, double.samples,
-        "第二台绑定效果器必须不改变输出（首台胜出）"
+        single.samples, bypassed.samples,
+        "旁通第二台后必须等价于只有首台（不能吞掉首台）"
     );
-    assert_eq!(double.plugins_executed.len(), 1);
-    assert_eq!(double.plugins_not_executed.len(), 1);
+    assert_eq!(bypassed.plugins_executed.len(), 1);
+    assert_eq!(bypassed.plugins_executed[0], "Plugin: stub:gain [效果器]");
+}
+
+#[test]
+fn chain_export_is_deterministic() {
+    let fixture = Fixture::new("chain-determinism");
+    let devices = || vec![gain_device(0.5), gain_device(0.25)];
+    let first = render(&project_with_devices(devices()), &fixture);
+    let second = render(&project_with_devices(devices()), &fixture);
+    assert_eq!(first.samples, second.samples, "两次导出样本必须一致");
+    assert_eq!(first.digest, second.digest, "两次导出 digest 必须一致");
+}
+
+#[test]
+fn failed_chain_stage_is_loud() {
+    let fixture = Fixture::new("chain-failure");
+    let mut broken = gain_device(0.5);
+    broken.plugin = Some(PluginBinding {
+        path: "stub:missing-effect".to_owned(),
+        class: Some("stub:missing-effect".to_owned()),
+        state: Vec::new(),
+    });
+    let error = try_render(
+        &project_with_devices(vec![gain_device(0.5), broken]),
+        &fixture,
+    )
+    .expect_err("链上第二台未知插件桩必须让导出响亮失败");
+    let text = error.to_string();
     assert!(
-        double.plugins_not_executed[0].contains("第二台绑定设备，首台胜出"),
-        "未执行原因必须写清，实为 {}",
-        double.plugins_not_executed[0]
+        text.contains("效果器装载失败") && text.contains("未知测试桩"),
+        "失败必须点名装载失败，实为 {text}"
     );
 }
 

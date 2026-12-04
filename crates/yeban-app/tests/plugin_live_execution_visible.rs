@@ -1,8 +1,9 @@
 //! ISS-MX4ODDR1-B73574：实时播放/录音不执行 VST3，但界面**不得**把它呈现成可用设备。
 //!
 //! 本单选方案 ②（本阶段明确只支持离线）：三处可见标记必须齐全 ——
-//! ① 首台插件卡「仅离线渲染」；② 起播时浮动提示；③ 第二台起 / 未绑定 / 旁通的
-//! 插件卡「不执行（…）」。
+//! ① 首台乐器与全部效果器卡「仅离线渲染」；② 起播时浮动提示；
+//! ③ 第二台乐器 / 未绑定 / 旁通的插件卡「不执行（…）」。
+//! T-FIX-2005373 起离线执行效果器全链，第二台绑定效果器不再标“首台胜出”。
 //!
 //! 红（修前）：`ViewState` 没有 `device_live_notes`、`MainWindow` 没有
 //! `device-live-notes`、`on_toggle_play` 不产生插件提示 —— 本判据三处全红。
@@ -50,20 +51,18 @@ fn project_with_plugin_chain() -> YebanProjectV1 {
     track
         .devices
         .push(bound(DeviceKind::ExternalEffect, "VST3 效果器 A", false));
-    track.devices.push(bound(
-        DeviceKind::ExternalEffect,
-        "VST3 效果器 B（不执行）",
-        false,
-    ));
+    track
+        .devices
+        .push(bound(DeviceKind::ExternalEffect, "VST3 效果器 B", false));
     track
         .devices
         .push(bound(DeviceKind::ExternalEffect, "VST3 旁通效果器", true));
     project
 }
 
-/// ① + ③：投影逐台给出可见口径，且首台判定与离线装配同源。
+/// ① + ③：投影逐台给出可见口径，且乐器首台／效果器全链判定与离线装配同源。
 #[test]
-fn device_projection_marks_first_plugin_offline_and_the_rest_not_executed() {
+fn device_projection_marks_first_instrument_and_all_effects_offline() {
     let project = project_with_plugin_chain();
     let view = ViewState::from_project(&project).expect("投影");
     let notes = view.device_live_notes();
@@ -79,10 +78,10 @@ fn device_projection_marks_first_plugin_offline_and_the_rest_not_executed() {
             "仅离线渲染",
             "不执行（首台胜出）",
             "仅离线渲染",
-            "不执行（首台胜出）",
+            "仅离线渲染",
             "不执行（已旁通）",
         ],
-        "首台外置乐器/效果器只离线执行；第二台起与旁通必须标不执行"
+        "首台外置乐器与全部效果器只离线执行；第二台乐器与旁通必须标不执行"
     );
     // 内建设备不背“不执行”的锅。
     for (name, note) in view.device_names().iter().zip(&notes) {
@@ -110,15 +109,15 @@ fn live_window_marks_plugins_and_warns_at_playback() {
     host::apply_language(&ui, yeban_app::cli::Language::ZhCn);
     host::apply_view(&ui, &view, 1440.0, 0.0);
 
-    // ① 设备卡：首台仅离线渲染；后续 / 旁通不执行。Slint 徽标读同一数组。
+    // ① 设备卡：首台乐器与全部效果器仅离线渲染；第二台乐器 / 旁通不执行。Slint 徽标读同一数组。
     let notes = ui.get_device_live_notes();
     assert!(
         notes.iter().any(|note| note == "仅离线渲染"),
-        "首台插件卡必须标仅离线渲染"
+        "首台乐器与全部效果器卡必须标仅离线渲染"
     );
     assert!(
         notes.iter().any(|note| note.starts_with("不执行")),
-        "后续插件卡必须标不执行"
+        "第二台乐器 / 旁通卡必须标不执行"
     );
     // 活控件树里的设备卡住在 lower_dock（ConsoleTabs 是 `if false` 的死组件）。
     let slint = include_str!("../ui/lower_dock.slint");

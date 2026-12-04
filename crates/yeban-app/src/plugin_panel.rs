@@ -47,41 +47,40 @@ pub fn ara_bind_preflight(path: &Path, active_bytes: u64) -> Result<u64, String>
 /// 插件装载的执行口径（T-FIX-338）：装载只做验证并写设备定义（“仅登记”）。
 ///
 /// 实时播放不执行插件（实时回调内禁分配／锁／IO，见 AGENTS.md §2 红线 7，
-/// 引擎没有插件实例的无锁生命周期）；离线导出与整曲预览执行首台已装载的
-/// 插件（与 MCP 离线渲染同一套装配）。本常量是面板提示的**唯一**来源：
+/// 引擎没有插件实例的无锁生命周期）；离线导出与整曲预览执行已装载的插件链
+/// （每轨一台乐器 + 全部效果器）。本常量是面板提示的**唯一**来源：
 /// 打开面板时与装载成功后都显示它，⛔ 不在 Slint 里另写一份（两份迟早漂移）。
-pub const PLUGIN_REGISTRATION_NOTE: &str =
-    "仅登记：实时播放不执行该插件；离线导出与整曲预览执行首台已装载的插件。";
+pub const PLUGIN_REGISTRATION_NOTE: &str = "仅登记：实时播放不执行该插件；离线导出与整曲预览执行已装载的插件链（每轨一台乐器 + 全部效果器）。";
 
-/// 在 `lang` 下的插件登记说明。中文态与旧常量逐字相同；其余八语不得残留中文。
+/// 在 `lang` 下的插件登记说明。中文态直接返回常量；其余八语不得残留中文。
 #[must_use]
 pub fn plugin_registration_note_in(lang: Language) -> &'static str {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     match lang {
         ZhCn => PLUGIN_REGISTRATION_NOTE,
         EnUs => {
-            "Registration only: this plugin is not executed during live playback; offline export and full-song preview run the first loaded plugin."
+            "Registration only: this plugin is not executed during live playback; offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)."
         }
         FrFr => {
-            "Enregistrement uniquement : ce plugin n'est pas exécuté pendant la lecture en direct ; l'export hors ligne et la prévisualisation du morceau complet exécutent le premier plugin chargé."
+            "Enregistrement uniquement : ce plugin n'est pas exécuté pendant la lecture en direct ; l'export hors ligne et la prévisualisation du morceau complet exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste)."
         }
         EsEs => {
-            "Solo registro: este plugin no se ejecuta durante la reproducción en directo; la exportación sin conexión y la vista previa de la canción completa ejecutan el primer plugin cargado."
+            "Solo registro: este plugin no se ejecuta durante la reproducción en directo; la exportación sin conexión y la vista previa de la canción completa ejecutan la cadena de plugins cargados (un instrumento + todos los efectos por pista)."
         }
         PtBr => {
-            "Apenas registro: este plugin não é executado durante a reprodução ao vivo; a exportação offline e a prévia da música completa executam o primeiro plugin carregado."
+            "Apenas registro: este plugin não é executado durante a reprodução ao vivo; a exportação offline e a prévia da música completa executam a cadeia de plugins carregados (um instrumento + todos os efeitos por faixa)."
         }
         JaJp => {
-            "登録のみ：リアルタイム再生ではこのプラグインを実行しません。オフライン書き出しと曲全体のプレビューでは、最初に読み込まれたプラグインを実行します。"
+            "登録のみ：リアルタイム再生ではこのプラグインを実行しません。オフライン書き出しと曲全体のプレビューでは、読み込まれたプラグインチェーン（トラックごとに1つの楽器＋すべてのエフェクト）を実行します。"
         }
         KoKr => {
-            "등록만: 실시간 재생 중에는 이 플러그인을 실행하지 않습니다. 오프라인 내보내기와 곡 전체 미리보기에서는 처음 로드된 플러그인을 실행합니다."
+            "등록만: 실시간 재생 중에는 이 플러그인을 실행하지 않습니다. 오프라인 내보내기와 곡 전체 미리보기에서는 로드된 플러그인 체인(트랙당 악기 1개 + 모든 이펙트)을 실행합니다."
         }
         RuRu => {
-            "Только регистрация: во время воспроизведения в реальном времени этот плагин не выполняется; при офлайн-экспорте и предпросмотре всей песни выполняется первый загруженный плагин."
+            "Только регистрация: во время воспроизведения в реальном времени этот плагин не выполняется; при офлайн-экспорте и предпросмотре всей песни выполняется цепочка загруженных плагинов (один инструмент + все эффекты на дорожку)."
         }
         DeDe => {
-            "Nur Registrierung: Dieses Plugin wird während der Live-Wiedergabe nicht ausgeführt; Offline-Export und Vorschau des gesamten Songs führen das erste geladene Plugin aus."
+            "Nur Registrierung: Dieses Plugin wird während der Live-Wiedergabe nicht ausgeführt; Offline-Export und Vorschau des gesamten Songs führen die geladene Plug-in-Kette aus (ein Instrument + alle Effekte pro Spur)."
         }
     }
 }
@@ -909,8 +908,8 @@ pub fn load_device_with_jsfx(
 ///
 /// 本函数只做**验证加载**：实例在返回前被丢弃，落进工程的只有设备定义
 /// （名、延迟、插件绑定与装载时刻的状态快照）。实时播放不执行该插件
-/// （见 [`PLUGIN_REGISTRATION_NOTE`]）；离线导出与整曲预览执行首台已装载
-/// 的插件（与 MCP 离线渲染同一套装配）。
+/// （见 [`PLUGIN_REGISTRATION_NOTE`]）；离线导出与整曲预览执行已装载的插件链
+/// （每轨一台乐器 + 全部效果器）。
 ///
 /// # Errors
 ///
@@ -1623,7 +1622,7 @@ mod tests {
             "{PLUGIN_REGISTRATION_NOTE}"
         );
         assert!(
-            PLUGIN_REGISTRATION_NOTE.contains("首台"),
+            PLUGIN_REGISTRATION_NOTE.contains("插件链"),
             "{PLUGIN_REGISTRATION_NOTE}"
         );
     }

@@ -39,14 +39,15 @@
 //!   见 `#270` 的禁区），因此音频片段不出声；相关轨进收据的
 //!   [`SkippedTrack`]（[`SkippedReason::AudioClipsOnly`]），源位填静音。
 //! - **外置乐器轨**（`ExternalInstrument` 设备）：首台非旁通、带插件绑定的
-//!   设备由 [`PluginTrackSource`] 实例化执行（与 MCP 离线渲染同一条
-//!   first-source 装配）；未绑定（没有 `plugin` 绑定可实例化）的仍进收据
+//!   设备由 [`PluginTrackSource`] 实例化执行（乐器首台胜出，与 MCP 同一条
+//!   乐器语义）；未绑定（没有 `plugin` 绑定可实例化）的仍进收据
 //!   （[`SkippedReason::PluginInstrument`]），源位填静音；加载／激活失败 ⇒
 //!   响亮失败，⛔ 不静默回退到干声或引擎音色。
-//! - **外置效果器**：首台非旁通、带插件绑定的效果器由 [`PluginEffectSource`]
-//!   包在轨源求和输出之外（与 MCP 同一条装配）；其余（未绑定、第二台绑定
-//!   设备、无源总线轨）进收据（[`SkippedReason::PluginEffect`]），相关轨按
-//!   干声渲染。
+//! - **外置效果器**：**全部**非旁通、带插件绑定的效果器按设备表顺序由
+//!   [`PluginEffectSource`] 串在轨源求和输出之外（GUI 离线全链，
+//!   T-FIX-2005373）；未绑定或无源总线轨进收据
+//!   （[`SkippedReason::PluginEffect`]）。MCP 旧离线渲染仍走 first-source，
+//!   不用本函数。
 //! - **混响 / 释放尾巴**：帧数只到谱面末端，不加尾巴（与 `yeban_render_master`
 //!   的缺省口径一致）。
 //!
@@ -254,7 +255,7 @@ pub enum SkippedReason {
     AudioClipsOnly,
     /// 挂了外置乐器设备但未绑定（没有 `plugin` 绑定可实例化）：源位填静音。
     PluginInstrument,
-    /// 外置效果器未执行：未绑定、第二台绑定设备（首台胜出）或无源总线轨。
+    /// 外置效果器未执行：未绑定或无源总线轨。第二台及以后绑定效果器已进链。
     PluginEffect,
 }
 
@@ -672,9 +673,9 @@ where
     // 4. 逐轨装源：插件乐器轨（首台已装载的胜出）走插件源，有排程音符的轨
     //    走引擎源（声相 + CC 探针）；未绑定的外置乐器轨与纯音频轨进收据、源位
     //    填静音；无音符的叶节点填静音；无音符的总线节点不需要源（`execute`
-    //    只要求无入边节点有源）。首台已装载的效果器包在基源之外（与 MCP
-    //    离线渲染同一条装配）；无基源可包的效果器（静音占位／无源总线轨）
-    //    与未绑定／第二台效果器一律进收据，⛔ 不静默按干声混过去。
+    //    只要求无入边节点有源）。**全部**已装载的效果器按设备表顺序串在基源
+    //    之外（GUI 全链）；无基源可包的效果器（静音占位／无源总线轨）与未绑定
+    //    效果器一律进收据，⛔ 不静默按干声混过去。
     let mut sources: BTreeMap<EntityId, Box<dyn AudioSource>> = BTreeMap::new();
     let mut skipped_tracks = Vec::new();
     for node in plan.nodes() {
@@ -682,8 +683,8 @@ where
             continue;
         };
         let has_incoming = has_audio_incoming(project, &kept, node);
-        let hosted_effect = plugin_hosting::hosted_effect_index(track);
-        let has_unhosted_effect = plugin_hosting::unhosted_external_devices(track)
+        let effect_indices = plugin_hosting::hosted_effect_indices(track);
+        let has_unhosted_effect = plugin_hosting::unhosted_external_devices_for_chain(track)
             .iter()
             .any(|device| device.kind == DeviceKind::ExternalEffect);
         // 1. 选基源（插件乐器胜出 > 引擎源 > 静音占位）；未绑定的外置乐器进收据。
@@ -733,44 +734,38 @@ where
         if base.is_none() && !has_incoming {
             base = Some(Box::new(Silence));
         }
-        // 2. 效果器包在基源之外；无基源可包（静音占位／无源总线轨）或未绑定／
-        //    第二台效果器 ⇒ 进收据（每轨最多一条 `PluginEffect`）。
-        let mut effect_reported = false;
-        match (base, hosted_effect) {
-            (Some(source), Some(index)) if base_is_real => {
-                let instance =
-                    plugin_hosting::load_hosted_effect(track, index).map_err(|error| {
-                        SongOverviewError::Render(RenderError::Source {
-                            node,
-                            message: error,
-                        })
-                    })?;
-                let wrapped = PluginEffectSource::new(
-                    instance,
-                    source,
-                    node,
-                    f64::from(sample_rate),
-                    PLUGIN_MAX_BLOCK,
-                )?;
-                sources.insert(node, Box::new(wrapped));
-            }
-            (Some(source), _) => {
+        // 2. 全部效果器按设备表顺序包在基源之外；无基源可包（静音占位／
+        //    无源总线轨）或未绑定效果器 ⇒ 进收据（每轨最多一条 `PluginEffect`）。
+        if base_is_real {
+            if let Some(mut source) = base {
+                for index in effect_indices {
+                    let instance =
+                        plugin_hosting::load_hosted_effect(track, index).map_err(|error| {
+                            SongOverviewError::Render(RenderError::Source {
+                                node,
+                                message: error,
+                            })
+                        })?;
+                    source = Box::new(PluginEffectSource::new(
+                        instance,
+                        source,
+                        node,
+                        f64::from(sample_rate),
+                        PLUGIN_MAX_BLOCK,
+                    )?);
+                }
                 sources.insert(node, source);
             }
-            (None, Some(_)) => {
+        } else {
+            if let Some(source) = base {
+                sources.insert(node, source);
+            }
+            if !effect_indices.is_empty() || has_unhosted_effect {
                 skipped_tracks.push(SkippedTrack {
                     track: node,
                     reason: SkippedReason::PluginEffect,
                 });
-                effect_reported = true;
             }
-            (None, None) => {}
-        }
-        if !effect_reported && ((hosted_effect.is_some() && !base_is_real) || has_unhosted_effect) {
-            skipped_tracks.push(SkippedTrack {
-                track: node,
-                reason: SkippedReason::PluginEffect,
-            });
         }
     }
 

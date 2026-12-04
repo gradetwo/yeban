@@ -1,19 +1,25 @@
-//! 离线渲染的插件宿主装配（`plugin_hosting`）：**首台胜出**的设备选择、
-//! 验证加载与状态恢复。
+//! 离线渲染的插件宿主装配（`plugin_hosting`）：乐器的 **首台胜出**、效果的
+//! **全链执行**、验证加载与状态恢复。
 //!
 //! 本模块是 GUI 侧两条离线路径（`yeban-app` 的导出／录音核心与本 crate 的
-//! 整曲预览）共用的**唯一**装配口径，与 MCP 离线渲染
-//! （`crates/yeban-mcp/src/domain/render.rs` 的 `hosted_plugin_index`／
-//! `hosted_effect_index`）逐条同义，⛔ 不另立第二套规则：
+//! 整曲预览）共用的**唯一**装配口径。MCP 的旧离线装配仍走
+//! `hosted_effect_index`／`unhosted_external_devices` 的 first-source 口径
+//! （MCP 不接 VST3 全链，见 T-FIX-2005292 的边界）；GUI 离线路径用
+//! [`hosted_effect_indices`] 与 [`unhosted_external_devices_for_chain`]：
 //!
-//! 1. **首台胜出**：每轨至多一台已装载的乐器与一台已装载的效果器执行 ——
-//!    各取首个**非旁通、带插件绑定**的设备；其余外置设备（未绑定、第二台
-//!    及以上绑定设备）一律不执行，进未执行收据（[`unhosted_external_devices`]）。
-//!    旁通的设备不进收据（旁通是显式选择，不是装配失败，与 MCP 同口径）。
-//! 2. **加载即验证**：绑定路径在 `dlopen` 之前先过 [`Host::validate_plugin_path`]
+//! 1. **乐器首台胜出**：每轨至多一台已装载的乐器执行 —— 取首个**非旁通、带
+//!    插件绑定**的外置乐器；其余绑定乐器进未执行收据（
+//!    [`unhosted_external_devices_for_chain`]）。
+//! 2. **效果器全链**：每轨**全部**非旁通、带插件绑定的外置效果器按设备表
+//!    顺序串联执行；未绑定的效果器进未执行收据。旁通的设备不进收据
+//!    （旁通是显式选择，不是装配失败）。
+//! 3. GUI 全链与 MCP first-source 的旧收据**分开命名**：`unhosted_external_devices`
+//!    保持 MCP 的“第二台绑定设备，首台胜出”语义，避免 MCP 静默丢掉第二台；
+//!    GUI 用 `_for_chain` 版本，第二台效果器不再被误报为未执行。
+//! 4. **加载即验证**：绑定路径在 `dlopen` 之前先过 [`Host::validate_plugin_path`]
 //!    白名单；加载／状态恢复失败 ⇒ 调用方响亮失败，⛔ 不静默回退到默认插件
 //!    或干声（与 MCP 的 `RENDER_FAILED` 同一条纪律）。
-//! 3. **状态恢复**：T-FIX-345 起装载时刻抓的状态快照随绑定进工程；渲染前
+//! 5. **状态恢复**：T-FIX-345 起装载时刻抓的状态快照随绑定进工程；渲染前
 //!    恢复（空 = 默认）。状态损坏／恢复失败 ⇒ 响亮失败，⛔ 不按默认状态渲染。
 //!
 //! ## 实时播放不在此列
@@ -49,6 +55,25 @@ pub fn hosted_effect_index(track: &TrackV3) -> Option<usize> {
     })
 }
 
+/// 本轨全部非旁通、带插件绑定的外置效果器下标（按设备表顺序）。
+///
+/// GUI 离线导出／整曲预览用它把**全部**效果器按链序串起来；MCP 的
+/// first-source 旧路径仍用 [`hosted_effect_index`]（只取首个）。
+#[must_use]
+pub fn hosted_effect_indices(track: &TrackV3) -> Vec<usize> {
+    track
+        .devices
+        .iter()
+        .enumerate()
+        .filter_map(|(index, device)| {
+            (!device.bypassed
+                && device.kind == DeviceKind::ExternalEffect
+                && device.plugin.is_some())
+            .then_some(index)
+        })
+        .collect()
+}
+
 /// 一台没有被宿主的外置设备（进未执行收据）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnhostedExternal {
@@ -62,13 +87,34 @@ pub struct UnhostedExternal {
     pub reason: &'static str,
 }
 
-/// 本轨全部**未被宿主**的非旁通外置设备（按设备表顺序）。
+/// 本轨全部**未被宿主**的非旁通外置设备（按设备表顺序；MCP first-source 口径）。
 ///
 /// 旁通的设备不在内（旁通是显式选择）；已被宿主的那一台（首台胜出）也不在内。
 /// 原因只有两种：`"未绑定插件"`（没有 `plugin` 绑定可实例化）与
 /// `"第二台绑定设备，首台胜出"`（绑定了，但 first-source 语义只执行首台）。
+///
+/// ⚠ 这是 MCP 旧离线装配的收据口径；GUI 全链用
+/// [`unhosted_external_devices_for_chain`]，不要把本函数的“第二台效果器”
+/// 误接到 GUI 全链。
 #[must_use]
 pub fn unhosted_external_devices(track: &TrackV3) -> Vec<UnhostedExternal> {
+    unhosted_external_devices_impl(track, false)
+}
+
+/// 本轨全部**未被宿主**的非旁通外置设备（GUI 全链口径，按设备表顺序）。
+///
+/// 与 [`unhosted_external_devices`] 的唯一区别：**全部**绑定的外置效果器都算
+/// 已宿主（[`hosted_effect_indices`]），不再把第二台效果器报成“首台胜出”；
+/// 外置乐器仍是首台胜出。旁通设备不进收据。
+#[must_use]
+pub fn unhosted_external_devices_for_chain(track: &TrackV3) -> Vec<UnhostedExternal> {
+    unhosted_external_devices_impl(track, true)
+}
+
+fn unhosted_external_devices_impl(
+    track: &TrackV3,
+    full_effect_chain: bool,
+) -> Vec<UnhostedExternal> {
     let hosted_instrument = hosted_instrument_index(track);
     let hosted_effect = hosted_effect_index(track);
     track
@@ -81,6 +127,9 @@ pub fn unhosted_external_devices(track: &TrackV3) -> Vec<UnhostedExternal> {
             }
             let hosted = match device.kind {
                 DeviceKind::ExternalInstrument => hosted_instrument,
+                DeviceKind::ExternalEffect if full_effect_chain && device.plugin.is_some() => {
+                    Some(index)
+                }
                 DeviceKind::ExternalEffect => hosted_effect,
                 _ => return None,
             };
@@ -265,7 +314,7 @@ mod tests {
     }
 
     #[test]
-    fn effect_and_instrument_are_independent_first_wins() {
+    fn effects_form_a_chain_while_instrument_stays_first_wins() {
         let track = track(vec![
             device(
                 DeviceKind::ExternalEffect,
@@ -284,10 +333,59 @@ mod tests {
             ),
         ]);
         assert_eq!(hosted_effect_index(&track), Some(0));
+        assert_eq!(hosted_effect_indices(&track), vec![0, 2]);
         assert_eq!(hosted_instrument_index(&track), Some(1));
-        let unhosted = unhosted_external_devices(&track);
+        // GUI 全链：两台绑定效果器都执行，不再报第二台未执行。
+        assert!(unhosted_external_devices_for_chain(&track).is_empty());
+        // MCP 旧 first-source 收据保持原语义（本单不替 MCP 静默改口径）。
+        let legacy = unhosted_external_devices(&track);
+        assert_eq!(legacy.len(), 1);
+        assert_eq!(legacy[0].name, "fx2");
+    }
+
+    #[test]
+    fn chain_indices_keep_device_order_and_skip_bypassed_or_unbound() {
+        let mut bypassed = device(
+            DeviceKind::ExternalEffect,
+            "fx-bypassed",
+            Some(binding("stub:gain")),
+        );
+        bypassed.bypassed = true;
+        let track = track(vec![
+            device(
+                DeviceKind::ExternalEffect,
+                "fx-first",
+                Some(binding("stub:gain")),
+            ),
+            bypassed,
+            device(DeviceKind::ExternalEffect, "fx-unbound", None),
+            device(
+                DeviceKind::ExternalEffect,
+                "fx-last",
+                Some(binding("stub:gain")),
+            ),
+        ]);
+        assert_eq!(
+            hosted_effect_indices(&track),
+            vec![0, 3],
+            "链序必须按设备表顺序，且跳过旁通／未绑定"
+        );
+    }
+
+    #[test]
+    fn chain_receipt_still_names_unbound_effects() {
+        let track = track(vec![
+            device(
+                DeviceKind::ExternalEffect,
+                "fx-bound",
+                Some(binding("stub:gain")),
+            ),
+            device(DeviceKind::ExternalEffect, "fx-unbound", None),
+        ]);
+        let unhosted = unhosted_external_devices_for_chain(&track);
         assert_eq!(unhosted.len(), 1);
-        assert_eq!(unhosted[0].name, "fx2");
+        assert_eq!(unhosted[0].name, "fx-unbound");
+        assert_eq!(unhosted[0].reason, "未绑定插件");
     }
 
     #[test]
