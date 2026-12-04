@@ -4719,6 +4719,17 @@ fn commit_mixer_fader_volume(
             is_auto_record = true;
         }
     }
+    if !is_auto_record
+        && let Some(project) = port.try_project()
+        && let Some(lane_op) =
+            crate::bridge::fader_shift_volume_lane_op(&project, automation_target, old_db, new_db)
+    {
+        // T-FIX-2005340：推子落盘必须同时平移已读启用的音量自动化曲线。
+        // 渲染侧按 R55 比率保留静态推子的贡献；只改 volume_db 而泳道不动时，
+        // 比率会反向抵消推子改动。平移保留曲线形状，且与 SetParam 同一次
+        // commit ⇒ 一次 Undo 同时还原推子与曲线。
+        ops.push(lane_op);
+    }
     let res = if is_auto_record {
         port.commit_ops_with_origin(
             now_ms(),

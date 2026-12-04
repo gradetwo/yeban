@@ -11272,6 +11272,56 @@ pub fn record_automation_points_ops(
     ops
 }
 
+/// 推子改动时，把该轨**已读启用**的 `TrackVolume` 自动化泳道整体平移同一个 dB 增量。
+///
+/// 背景（T-FIX-2005340）：渲染侧对音量自动化走 R55 比率
+/// （`db_to_linear(自动化 dB) / db_to_linear(静态 dB)`，见
+/// `yeban_render::automation`）。源里已经乘过静态推子 ⇒ 只改 `volume_db` 时，
+/// 泳道若仍停在旧值，比率会**反向抵消**这次推子改动，听感与导出都几乎不变。
+/// 因此推子落盘必须同时把这根曲线整体平移，才能既保留曲线形状、又让推子真的
+/// 作用于播放与离线渲染。
+///
+/// 只在“泳道存在、`read_enabled`、有点”时生成；关掉的泳道本来就走静态推子
+/// （不生成任何 op）。平移后越出 `[-60, 12]` dB 的点按模型固有域夹紧。
+#[must_use]
+pub fn fader_shift_volume_lane_op(
+    project: &YebanProjectV1,
+    target: AutomationTarget,
+    old_db: f32,
+    new_db: f32,
+) -> Option<Op> {
+    if old_db.to_bits() == new_db.to_bits() || !old_db.is_finite() || !new_db.is_finite() {
+        return None;
+    }
+    let AutomationTarget::TrackVolume { track_id } = target else {
+        return None;
+    };
+    let lane = project
+        .tracks
+        .get(&track_id)?
+        .automation_lanes
+        .get(&target)?;
+    if !lane.read_enabled || lane.points.is_empty() {
+        return None;
+    }
+    let delta = new_db - old_db;
+    let mut shifted = lane.clone();
+    for point in shifted.points.values_mut() {
+        point.value = (point.value + delta).clamp(
+            yeban_model::NOMINAL_GAIN_MIN_DB,
+            yeban_model::NOMINAL_GAIN_MAX_DB,
+        );
+    }
+    if shifted == *lane {
+        return None;
+    }
+    Some(Op::SetAutomationLane {
+        target,
+        old_lane: Some(lane.clone()),
+        new_lane: shifted,
+    })
+}
+
 /// 检查给定目标是否处于自动化录制激活态 (G-A2)，并在有效模式下生成单点写入操作。
 #[must_use]
 pub fn record_automation_touch_ops(
