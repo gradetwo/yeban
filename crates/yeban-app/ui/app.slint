@@ -991,6 +991,11 @@ export component MainWindow inherits Window {
     // 界面只画这一条 —— 以前 30 个写者写了属性、0 个读者，回执等于不存在。
     in-out property <string> module-status-text: "";
     in-out property <bool> module-status-succeeded: false;
+    // ⭐ T-FIX-2005213：导入回执行的**两个可点动作**。`available` 由宿主只在
+    // `import-audio` 成功回执上置真；`clip` 是那两个按钮寻址的片段身份
+    // （26 字符 ULID 原文）——界面只透传，⛔ 不自己从素材池里挑“最后一条”。
+    in-out property <bool> module-audio-placement-available: false;
+    in-out property <string> module-audio-placement-clip: "";
     // ⭐ T-FIX-428：打开工程的**加载行**（后台读盘 / 解码 / 核对时亮起；读数只由
     // 宿主写，⛔ 不进回执通道 —— 回执仍是 `module-status` 那一条）。
     in-out property <bool> open-project-loading: false;
@@ -1473,6 +1478,11 @@ export component MainWindow inherits Window {
     callback ime-composition-changed(bool);
     callback ime-focus-changed(bool);
     callback import-audio();
+    // T-FIX-2005213：导入回执上的两个动作（都按 `module-audio-placement-clip` 寻址）。
+    callback module-audio-place-current();
+    callback module-audio-place-new-track();
+    // 素材池条目双击：参数是投影行号，宿主换成稳定身份后再查权威工程。
+    callback asset-pool-place(int);
     callback import-midi();
     callback instrument-install(int);
     callback instrument-probe-drain-requested();
@@ -1844,6 +1854,7 @@ export component MainWindow inherits Window {
             MenuItem { title: Tokens.is-macos ? @tr("+ 新建 MIDI 合成器轨 (Cmd+Shift+N)") : @tr("+ 新建 MIDI 合成器轨 (Ctrl+Shift+N)"); activated => { root.command-execute("track-add-midi"); } }
             MenuItem { title: @tr("+ 新建音频轨"); activated => { root.command-execute("track-add-audio"); } }
             MenuItem { title: @tr("将最新导入音频摆放到当前音频轨"); activated => { root.command-execute("place-audio-clip"); } }
+            MenuItem { title: @tr("将最新导入音频摆放到新音频轨（播放头）"); activated => { root.command-execute("place-audio-clip-new-track"); } }
             MenuItem { title: @tr("+ 新建辅助总线轨"); activated => { root.command-execute("track-add-aux"); } }
             MenuItem { title: @tr("删除当前选中轨道"); activated => { root.command-execute("track-delete"); } }
             MenuSeparator {}
@@ -2938,6 +2949,7 @@ export component MainWindow inherits Window {
                 asset-pool-kinds: root.asset-pool-kinds;
                 asset-pool-details: root.asset-pool-details;
                 import-audio => { root.import-audio(); }
+                asset-pool-place(index) => { root.asset-pool-place(index); }
                 console-maximized: root.console-maximized;
                 piano-roll-grid-height-changed(h) => { root.piano-roll-grid-height = h; }
                 piano-roll-grid-width-changed(w) => { root.piano-roll-grid-width = w; }
@@ -3190,7 +3202,7 @@ export component MainWindow inherits Window {
                 Text {
                     x: 10px;
                     y: 0px;
-                    width: parent.width - 46px;
+                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px);
                     height: parent.height;
                     text: root.receipt-line;
                     color: root.receipt-is-error ? Tokens.record-red : Tokens.ink-2;
@@ -3198,6 +3210,78 @@ export component MainWindow inherits Window {
                     font-size: 10px;
                     vertical-alignment: center;
                     overflow: TextOverflow.elide;
+                }
+
+                // ⭐ T-FIX-2005213：导入回执的**两个动作**。只在 `import-audio` 成功
+                // 那一帧出现；点「放当前轨」= 放到当前音频轨，「新轨+播放头」= 新建
+                // 一条音频轨并在播放头摆放。两者都按 `module-audio-placement-clip`
+                // 的片段身份寻址（宿主唯一落点 `place_imported_audio_clip`）。
+                Rectangle {
+                    x: parent.width - 32px - 82px - 4px - 64px;
+                    y: 3px;
+                    width: 64px;
+                    height: 18px;
+                    visible: root.module-audio-placement-available;
+                    background: Tokens.bg-panel-alt;
+                    border-radius: Tokens.radius-sm;
+                    border-width: 1px;
+                    border-color: Tokens.line;
+                    accessible-role: button;
+                    accessible-id: "module-receipt-place-current";
+                    accessible-label: @tr("放到当前音频轨");
+                    accessible-action-default => { root.module-audio-place-current(); }
+
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: @tr("放当前轨");
+                        color: Tokens.ink-0;
+                        font-family: Tokens.font-ui;
+                        font-size: 10px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => { root.module-audio-place-current(); }
+                    }
+                }
+
+                Rectangle {
+                    x: parent.width - 32px - 82px;
+                    y: 3px;
+                    width: 82px;
+                    height: 18px;
+                    visible: root.module-audio-placement-available;
+                    background: Theme.accent.with-alpha(0.18);
+                    border-radius: Tokens.radius-sm;
+                    border-width: 1px;
+                    border-color: Theme.accent;
+                    accessible-role: button;
+                    accessible-id: "module-receipt-place-new-track";
+                    accessible-label: @tr("新建音频轨并放到播放头");
+                    accessible-action-default => { root.module-audio-place-new-track(); }
+
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: @tr("新轨+播放头");
+                        color: Tokens.ink-0;
+                        font-family: Tokens.font-ui;
+                        font-size: 10px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => { root.module-audio-place-new-track(); }
+                    }
                 }
 
                 // 收起（把四个读数清空；下一次动作又会写回来）。
@@ -3220,6 +3304,8 @@ export component MainWindow inherits Window {
                         root.module-clipping-warning = "";
                         root.module-import-losses = "";
                         root.module-midi-in-status = "";
+                        root.module-audio-placement-available = false;
+                        root.module-audio-placement-clip = "";
                     }
 
                     TouchArea {
@@ -3228,6 +3314,8 @@ export component MainWindow inherits Window {
                             root.module-clipping-warning = "";
                             root.module-import-losses = "";
                             root.module-midi-in-status = "";
+                            root.module-audio-placement-available = false;
+                            root.module-audio-placement-clip = "";
                         }
                     }
                 }

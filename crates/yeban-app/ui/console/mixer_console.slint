@@ -229,6 +229,8 @@ export component MixerConsole inherits Rectangle {
     // `crate::import_audio::import_audio_file` ＋ 资产字节登记 ⇒ 重投影），
     // 回执走**既有**的 `module-status` 通道。
     callback import-audio();
+    // T-FIX-2005213：素材池行双击 / 无障碍默认动作（本组件只上抛行号）。
+    callback asset-pool-place(int);
 
     // ---- 主控通道条的**写入面**（本切片新增）----
     //
@@ -581,6 +583,7 @@ export component MixerConsole inherits Rectangle {
             // ⭐ **导入音频**：面板只报"按了"，本组件原样上抛（宿主 `host::wire_import_audio`
             // 是唯一落点）。
             import-audio => { root.import-audio(); }
+            asset-pool-place(index) => { root.asset-pool-place(index); }
         }
 
         // ---------------------------------------------------------------- 通道条

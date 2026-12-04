@@ -8949,6 +8949,19 @@ fn create_track(ui: &MainWindow, port: &UndoPort, kind: crate::bridge::NewTrackK
                 // 回执里直接给出**两条低成本退路**（Ctrl+Z 撤销 / 删除当前轨）。
                 // 正常路径仍是"一次点击建一条"，没有新增交互。
                 ui.set_selected_track_id(id.to_string().into());
+                // ⭐ T-FIX-2005213：只写身份不够——轨道头高亮 / 检查器 / 卷帘读的是
+                // `selected-track-index`。当场把它切到新轨，⛔ 不等下一次重投影
+                // （那会把「新建第二条 MIDI 轨后焦点仍在第一轨」留成可见状态）。
+                if let Some(index) = port.try_project().and_then(|project| {
+                    project
+                        .tracks
+                        .values()
+                        .filter(|track| track.id != project.master_bus_track_id)
+                        .position(|track| track.id == id)
+                        .and_then(|position| i32::try_from(position + 1).ok())
+                }) {
+                    ui.set_selected_track_index(index);
+                }
                 toast_track(
                     ui,
                     &format!("已新建轨道：{name}（Ctrl+Z 撤销，Del 删除当前轨）"),
@@ -20471,10 +20484,11 @@ pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::
                 ),
                 // 回读：`false` 只说明池里已有同哈希（幂等命中），不是失败。
                 format!("asset_registered={asset_registered}"),
-                // ⭐ T-FIX-353：一句话说清「只进素材池、没有摆放」，并带上片段名/路径
-                // 供用户核对；⛔ 本轮不改摆放语义（不写 `Op::AddClipPlacement`）。
+                // ⭐ T-FIX-2005213：不再只留一句「尚未摆放」——回执本身必须给出
+                // 两条可执行动作（回执行上的按钮），并把素材池双击也写在同一句里。
+                // 「尚未摆放」仍在，但它现在描述的是**当前事实**，不是终点。
                 format!(
-                    "message=\"已加入素材池，尚未摆放到轨道 · {}（{}）\"",
+                    "message=\"已加入素材池，尚未摆放到轨道 · 双击素材池条目，或点下方「放当前轨」/「新轨+播放头」 · {}（{}）\"",
                     report.name,
                     report.path.display()
                 ),
@@ -20491,8 +20505,50 @@ pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::
         ),
     };
     apply_module_receipt(ui, &receipt, ok);
+    if ok {
+        // 按钮只服务**这一条**刚导入的片段：按身份寻址，⛔ 不按「池里最后一条」猜。
+        if let Some(clip) = receipt_field(&receipt, "clip") {
+            ui.set_module_audio_placement_clip(clip.into());
+            ui.set_module_audio_placement_available(true);
+        }
+    }
     module_trace("import-audio", started, &receipt);
     let _ = started;
+}
+
+/// T-FIX-2005213：素材池双击与导入回执两个动作的接线。
+///
+/// 与 [`wire_import_audio`] 分开，是因为无头执行面（`live_surface`）没有文件选择器，
+/// 但仍要能注入「双击素材」与「回执动作」；导入按钮自己仍只由 [`wire_import_audio`]
+/// 接。三处回调共用同一个 `UndoPort`，⛔ 不另造事实源。
+pub fn wire_asset_pool_placement(ui: &MainWindow, port: Rc<UndoPort>) {
+    let weak_current = ui.as_weak();
+    let port_current = Rc::clone(&port);
+    ui.on_module_audio_place_current(move || {
+        let Some(ui) = weak_current.upgrade() else {
+            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return;
+        };
+        place_imported_audio_clip(&ui, &port_current, AudioPlacementMode::Current);
+    });
+    let weak_new_track = ui.as_weak();
+    let port_new_track = Rc::clone(&port);
+    ui.on_module_audio_place_new_track(move || {
+        let Some(ui) = weak_new_track.upgrade() else {
+            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return;
+        };
+        place_imported_audio_clip(&ui, &port_new_track, AudioPlacementMode::NewTrack);
+    });
+
+    let weak_pool = ui.as_weak();
+    ui.on_asset_pool_place(move |index| {
+        let Some(ui) = weak_pool.upgrade() else {
+            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return;
+        };
+        place_asset_pool_clip(&ui, &port, index);
+    });
 }
 
 /// T-FIX-2002002：问一次对话框后把选中的 WAV 交给 `import_audio_path`。
@@ -20502,6 +20558,7 @@ pub fn wire_import_audio(
     picker: Rc<dyn crate::file_picker::FilePicker>,
 ) {
     let weak = ui.as_weak();
+    let port_import = Rc::clone(&port);
     ui.on_import_audio(move || {
         let Some(ui) = weak.upgrade() else {
             debug_assert!(false, "MainWindow 在回调执行期间被销毁");
@@ -20513,8 +20570,9 @@ pub fn wire_import_audio(
             return;
         };
         // ② 复用按路径导入的唯一实现（T-FIX-2002002）。
-        import_audio_path(&ui, Rc::clone(&port), &path);
+        import_audio_path(&ui, Rc::clone(&port_import), &path);
     });
+    wire_asset_pool_placement(ui, port);
 }
 
 /// 「打开之前先保存」——**复用**已有的保存入口（`save-project` 回调 / [`wire_save`]）。
@@ -21797,6 +21855,9 @@ pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
     ui.set_module_status(text.into());
     ui.set_module_status_text(text.into());
     ui.set_module_status_succeeded(!error);
+    // T-FIX-2005213：新提示覆盖回执行时，导入回执上的两个摆放按钮必须一起撤掉。
+    ui.set_module_audio_placement_available(false);
+    ui.set_module_audio_placement_clip("".into());
     // ⭐ T-FIX-970 管理侧复验修正：新回执覆盖横幅时收起上一条的动作键，
     // ⛔ 不把「定位到片段起点」留到无关提示上。
     ui.set_toast_action_visible(false);
@@ -22691,6 +22752,11 @@ fn apply_module_receipt_with_alerts(
     ui.set_module_status_succeeded(ok);
     ui.set_module_clipping_warning(clipping_warning.into());
     ui.set_module_import_losses(import_losses.into());
+    // T-FIX-2005213：回执行上的「放到音频轨」按钮只属于**当前这条**导入回执。
+    // 任何别的模块动作都会换掉回执 ⇒ 同时撤掉按钮与它寻址的片段身份，⛔ 不让旧按钮
+    // 指向一条早已不再显示的导入。导入成功路径在本函数之后**再**把这两格写回。
+    ui.set_module_audio_placement_available(false);
+    ui.set_module_audio_placement_clip("".into());
 }
 
 /// 母带削波警示行的**可见短句**（`""` = 不削波 ⇒ 不显示）。
@@ -47181,56 +47247,296 @@ pub fn report_roll_edit_rejected(ui: &MainWindow, reason: impl Into<SharedString
     report_notice(ui, &reason, true);
 }
 
-fn place_latest_audio_clip(ui: &MainWindow, port: &UndoPort) {
-    let plan = {
-        let project = port.project();
-        let selected = selected_track_id(ui);
-        let target = crate::bridge::target_audio_track(&project, selected.as_deref());
-        let start_tick = playhead_tick(ui);
-        let latest_asset =
+/// T-FIX-2005213：导入回执上的两个摆放按钮 / 素材池双击 / 菜单命令共用的落点。
+///
+/// - `Current`：放到**当前音频轨**（选中轨是 `Audio` 就用它，否则项目里第一条
+///   `Audio` 轨；一条都没有 ⇒ 响亮拒绝并指向 `NewTrack`）；
+/// - `NewTrack`：**新建一条音频轨**并在播放头摆放（一个用户动作 = 一次提交，
+///   建轨与摆放同批，撤销一步就回到导入后的状态）；
+/// - `Auto`：素材池双击。有音频轨就放当前音频轨，没有就退回 `NewTrack`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AudioPlacementMode {
+    Current,
+    NewTrack,
+    Auto,
+}
+
+fn audio_clip_duration_ticks(
+    port: &UndoPort,
+    project: &yeban_model::YebanProjectV1,
+    clip_id: Option<&str>,
+) -> Option<u64> {
+    let asset = match clip_id {
+        Some(text) => {
+            let id = text.parse::<yeban_model::EntityId>().ok()?;
+            match &project.clip_pool.get(&id)?.content {
+                yeban_model::ClipContent::Audio { asset, .. } => asset.clone(),
+                yeban_model::ClipContent::Midi { .. } => return None,
+            }
+        }
+        None => project
+            .clip_pool
+            .iter()
+            .rev()
+            .find_map(|(_, entry)| match &entry.content {
+                yeban_model::ClipContent::Audio { asset, .. } => Some(asset.clone()),
+                _ => None,
+            })?,
+    };
+    let bytes = port.asset_bytes(&asset)?;
+    let (samples, sample_rate, _) =
+        yeban_render::wav::read_plain_wav_mono_f32_from_bytes(&bytes, "pool-audio").ok()?;
+    yeban_model::time_math::frames_to_ticks_ceil(
+        samples.len() as u64,
+        yeban_model::ids::PPQ,
+        project.bpm,
+        sample_rate,
+    )
+}
+
+fn current_audio_track<'a>(
+    project: &'a yeban_model::YebanProjectV1,
+    selected: Option<&str>,
+) -> Option<&'a yeban_model::TrackV3> {
+    selected
+        .filter(|text| !text.is_empty())
+        .and_then(|text| text.parse::<yeban_model::EntityId>().ok())
+        .and_then(|id| project.tracks.get(&id))
+        .filter(|track| {
+            track.kind == yeban_model::TrackKind::Audio && track.id != project.master_bus_track_id
+        })
+        .or_else(|| {
             project
-                .clip_pool
-                .iter()
-                .rev()
-                .find_map(|(_, entry)| match &entry.content {
-                    yeban_model::ClipContent::Audio { asset, .. } => Some(asset.clone()),
-                    _ => None,
-                });
-        let duration_ticks = latest_asset
-            .and_then(|hash| port.asset_bytes(&hash))
-            .and_then(|bytes| {
-                yeban_render::wav::read_plain_wav_mono_f32_from_bytes(&bytes, "pool-audio").ok()
+                .tracks
+                .values()
+                .find(|track| track.kind == yeban_model::TrackKind::Audio)
+        })
+}
+
+/// 提交成功后把**新轨 / 落点片段**变成当前编辑对象：轨道头高亮、检查器与卷帘都跟着它。
+fn focus_audio_placement(
+    ui: &MainWindow,
+    port: &UndoPort,
+    track_id: yeban_model::EntityId,
+    placement_id: Option<yeban_model::EntityId>,
+) {
+    ui.set_selected_track_id(track_id.to_canonical_string().into());
+    if let Some(project) = port.try_project() {
+        let index = project
+            .tracks
+            .values()
+            .filter(|track| track.id != project.master_bus_track_id)
+            .position(|track| track.id == track_id)
+            .and_then(|position| i32::try_from(position + 1).ok());
+        if let Some(index) = index {
+            ui.set_selected_track_index(index);
+        }
+    }
+    if let Some(placement_id) = placement_id {
+        ui.set_selected_clip_ulid(placement_id.to_canonical_string().into());
+    }
+}
+
+fn add_clip_placement_identity(
+    ops: &[yeban_model::Op],
+) -> Option<(
+    yeban_model::EntityId,
+    yeban_model::EntityId,
+    yeban_model::EntityId,
+)> {
+    ops.iter().find_map(|op| match op {
+        yeban_model::Op::AddClipPlacement {
+            track_id,
+            placement,
+        } => Some((placement.id, placement.clip_id, *track_id)),
+        _ => None,
+    })
+}
+
+/// 回执里某个字段的原文（引号值取到闭合引号，非引号值按 `:` 切）。
+fn receipt_field(receipt: &str, key: &str) -> Option<String> {
+    let marker = format!("{key}=");
+    let start = receipt.find(&marker)? + marker.len();
+    let tail = &receipt[start..];
+    if let Some(quoted) = tail.strip_prefix('"') {
+        let end = quoted.find('"')?;
+        Some(quoted[..end].to_owned())
+    } else {
+        Some(tail.split(':').next()?.to_owned())
+    }
+}
+
+/// 把回执最后那条 `message="…"` 换掉（导入回执的字段顺序里 `message` 是最后一项）。
+fn receipt_with_message(receipt: &str, message: &str) -> String {
+    match receipt.find(":message=") {
+        Some(start) => format!("{}:message=\"{message}\"", &receipt[..start]),
+        None => format!("{receipt}:message=\"{message}\""),
+    }
+}
+
+/// ⭐ T-FIX-2005213：摆放成功后，若底部回执还是**同一条素材**的导入回执，
+/// 就地把「尚未摆放到轨道」换成「已摆放」——⛔ 不另起一条新回执、⛔ 不留矛盾双行。
+fn refresh_import_receipt_after_placement(
+    ui: &MainWindow,
+    clip_id: yeban_model::EntityId,
+    track_name: &str,
+    start_tick: u64,
+    new_track: bool,
+) {
+    let current = ui.get_module_status().to_string();
+    if !current.contains("action=import-audio:")
+        || receipt_field(&current, "clip").as_deref()
+            != Some(clip_id.to_canonical_string().as_str())
+    {
+        // 底部展示的不是这条素材的导入回执（已经换了动作）⇒ 没有旧提示可改。
+        return;
+    }
+    let where_text = if new_track {
+        format!("新建音频轨「{track_name}」并摆放到播放头（第 {start_tick} tick）")
+    } else {
+        format!("摆放到音频轨「{track_name}」的播放头（第 {start_tick} tick）")
+    };
+    let message = format!("已加入素材池，并{where_text} · 双击素材池条目可再次摆放");
+    let updated = receipt_with_message(&current, &message);
+    apply_module_receipt(ui, &updated, true);
+}
+
+fn place_pool_audio_clip(
+    ui: &MainWindow,
+    port: &UndoPort,
+    clip_id: Option<&str>,
+    mode: AudioPlacementMode,
+) {
+    let Some(project) = port.try_project() else {
+        report_notice(ui, "[音频] 无法摆放：当前没有活跃工程", true);
+        return;
+    };
+    let selected = selected_track_id(ui);
+    let start_tick = playhead_tick(ui);
+    let duration_ticks = audio_clip_duration_ticks(port, &project, clip_id);
+    let resolved_mode = match mode {
+        AudioPlacementMode::Auto
+            if current_audio_track(&project, selected.as_deref()).is_some() =>
+        {
+            AudioPlacementMode::Current
+        }
+        AudioPlacementMode::Auto => AudioPlacementMode::NewTrack,
+        other => other,
+    };
+    let plan = match resolved_mode {
+        AudioPlacementMode::Current => {
+            let target = current_audio_track(&project, selected.as_deref());
+            crate::bridge::audio_clip_placement_ops_for_clip_on(
+                &project,
+                clip_id,
+                target,
+                start_tick,
+                duration_ticks,
+            )
+            .map(|(ops, clip_name, track_name)| (ops, clip_name, track_name, None, false))
+        }
+        AudioPlacementMode::NewTrack | AudioPlacementMode::Auto => {
+            crate::bridge::audio_clip_placement_ops_on_new_audio_track(
+                &project,
+                clip_id,
+                start_tick,
+                duration_ticks,
+            )
+            .map(|(ops, track_id, clip_name, track_name)| {
+                (ops, clip_name, track_name, Some(track_id), true)
             })
-            .and_then(|(samples, sample_rate, _)| {
-                yeban_model::time_math::frames_to_ticks_ceil(
-                    samples.len() as u64,
-                    yeban_model::ids::PPQ,
-                    project.bpm,
-                    sample_rate,
-                )
-            });
-        crate::bridge::audio_clip_placement_ops_on(&project, target, start_tick, duration_ticks)
+        }
     };
     match plan {
-        Ok((ops, clip_name, track_name)) => {
-            if let Err(err) = port.commit_ops(
-                now_ms(),
-                &format!("摆放音频片段「{clip_name}」到「{track_name}」"),
-                ops,
-            ) {
-                update_toast(ui, format!("[音频] 摆放失败: {err}"));
+        Ok((ops, clip_name, track_name, new_track_id, new_track)) => {
+            let label = if new_track {
+                format!("新建音频轨并摆放「{clip_name}」")
+            } else {
+                format!("摆放音频片段「{clip_name}」到「{track_name}」")
+            };
+            if let Err(err) = port.commit_ops(now_ms(), &label, ops.clone()) {
+                report_notice(ui, &format!("[音频] 摆放失败：{err}"), true);
                 return;
             }
             refresh_undo_window(ui, port, true);
+            let (placement_id, placed_clip_id, target_track_id) =
+                match add_clip_placement_identity(&ops) {
+                    Some((placement, clip, track)) => (Some(placement), Some(clip), Some(track)),
+                    None => (None, None, None),
+                };
+            // 落点轨就是当前编辑轨：新建轨取当前提交里的 `AddTrack`，放到当前音频轨
+            // 则取 `AddClipPlacement` 的目标。⛔ 不按“项目里第一条音频轨”猜。
+            let focus_track = new_track_id.or(target_track_id);
+            if let Some(track_id) = focus_track {
+                focus_audio_placement(ui, port, track_id, placement_id);
+            }
+            if let Some(clip_id) = placed_clip_id {
+                refresh_import_receipt_after_placement(
+                    ui,
+                    clip_id,
+                    &track_name,
+                    start_tick,
+                    new_track,
+                );
+            }
             update_toast(
                 ui,
-                format!("[音频] 已将「{clip_name}」摆放到轨道「{track_name}」"),
+                format!(
+                    "[音频] 已将「{clip_name}」{}{}",
+                    if new_track {
+                        "新建音频轨并摆放到播放头"
+                    } else {
+                        "摆放到音频轨"
+                    },
+                    if new_track {
+                        format!("「{track_name}」")
+                    } else {
+                        format!("「{track_name}」的播放头")
+                    }
+                ),
             );
         }
         Err(reason) => {
-            update_toast(ui, format!("[音频] 无法摆放: {reason}"));
+            let next = if resolved_mode == AudioPlacementMode::Current
+                && reason.contains("没有可用的目标音轨")
+            {
+                "；请用「新建音频轨并放到播放头」"
+            } else {
+                ""
+            };
+            report_notice(ui, &format!("[音频] 无法摆放：{reason}{next}"), true);
         }
     }
+}
+
+fn place_latest_audio_clip(ui: &MainWindow, port: &UndoPort) {
+    place_pool_audio_clip(ui, port, None, AudioPlacementMode::Current);
+}
+
+fn place_latest_audio_clip_on_new_track(ui: &MainWindow, port: &UndoPort) {
+    place_pool_audio_clip(ui, port, None, AudioPlacementMode::NewTrack);
+}
+
+fn place_imported_audio_clip(ui: &MainWindow, port: &UndoPort, mode: AudioPlacementMode) {
+    let clip = ui.get_module_audio_placement_clip().to_string();
+    let clip = if clip.is_empty() { None } else { Some(clip) };
+    place_pool_audio_clip(ui, port, clip.as_deref(), mode);
+}
+
+fn place_asset_pool_clip(ui: &MainWindow, port: &UndoPort, index: i32) {
+    let Some(project) = port.try_project() else {
+        report_notice(ui, "[音频] 无法摆放：当前没有活跃工程", true);
+        return;
+    };
+    let Ok(index) = usize::try_from(index) else {
+        report_notice(ui, "[音频] 无法摆放：素材池行号无效", true);
+        return;
+    };
+    let Some(clip_id) = crate::bridge::asset_pool_clip_id_at(&project, index) else {
+        report_notice(ui, "[音频] 无法摆放：素材池里没有这一行", true);
+        return;
+    };
+    place_pool_audio_clip(ui, port, Some(&clip_id), AudioPlacementMode::Auto);
 }
 
 /// 重构 UI 传统钢琴卷帘的 16 行音高名称(高音在上)。
@@ -50015,6 +50321,10 @@ pub fn wire_aether_actions(
                         }
                     }
                     "place-audio-clip" => place_latest_audio_clip(&ui, &port),
+                    // T-FIX-2005213：与回执上的「新轨+播放头」落同一条实现。
+                    "place-audio-clip-new-track" => {
+                        place_latest_audio_clip_on_new_track(&ui, &port)
+                    }
                     // ⭐ 分轨导出 GUI 入口（ADR-0076 B5）：后端与 CLI / MCP **同一份**
                     // （`crate::export_stems::export_stems`）；这里只补「定输出目录 + 线程 + 回执」。
                     // ⚠ 本回调（`wire_aether_actions`）没有 `ModulePaths` 捕获 ⇒ 目录按

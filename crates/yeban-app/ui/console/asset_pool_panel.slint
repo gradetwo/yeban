@@ -33,6 +33,10 @@ export component AssetPoolPanel inherits Rectangle {
     // 座位：标题行右侧、条目数同一行（面板宽 216，条目数让出 64px）—— 不新增一行，
     // 因此空池/行循环的既有几何一位不动。面板住在控制台 Tab 1 ⇒ 默认帧不画它。
     callback import-audio();
+    // ⭐ T-FIX-2005213：素材池条目**双击**摆放到时间轴。`.slint` 只报行号；
+    // 宿主按行号换稳定片段身份，有音频轨就放当前音频轨，没有就新建一条音频轨
+    // 并在播放头摆放（⛔ 界面不猜轨、不提交 `Op`）。
+    callback asset-pool-place(int);
 
     background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
     border-radius: Tokens.radius-md;
@@ -142,6 +146,15 @@ export component AssetPoolPanel inherits Rectangle {
         accessible-role: list-item;
         accessible-id: "asset-pool-row-" + row_index + "-row";
         accessible-label: asset_name + " · " + root.asset-pool-kinds[row_index] + " · " + root.asset-pool-details[row_index];
+        // 无障碍默认动作与双击落同一段代码（屏读器与鼠标不可能分叉）。
+        accessible-action-default => { root.asset-pool-place(row_index); }
+
+        TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            width: parent.width;
+            height: parent.height;
+            double-clicked => { root.asset-pool-place(row_index); }
+        }
 
         UiText {
             x: 0;

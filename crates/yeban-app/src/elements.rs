@@ -2140,6 +2140,21 @@ impl ElementRegistry {
             "收起这条提示",
             false,
         );
+        // T-FIX-2005213：导入回执行上的两个动作（只在 `import-audio` 成功回执上出现）。
+        registry.add(
+            "module-receipt-place-current",
+            ElementKind::Button,
+            "app.slint",
+            "放到当前音频轨",
+            false,
+        );
+        registry.add(
+            "module-receipt-place-new-track",
+            ElementKind::Button,
+            "app.slint",
+            "新建音频轨并放到播放头",
+            false,
+        );
         // 引擎错误横幅上的「去音源管理」：只在横幅出现时存在（默认帧不存在）。
         registry.add(
             "engine-error-open-sound-library",

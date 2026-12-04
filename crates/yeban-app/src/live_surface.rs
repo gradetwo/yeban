@@ -2582,6 +2582,9 @@ pub fn build_live_ui_with(
         // （`main.rs` 的 `wire_callbacks`）调的是**同一个** `host::wire_track_strip`，
         // 因此无头端口注入的建轨 / 删轨手势与用户点击走同一条链（`Op` + `UndoPort`）。
         host::wire_track_strip(&window, undo);
+        // T-FIX-2005213：素材池双击 / 导入回执动作的写入面。与产品进程调同一个
+        // `host::wire_asset_pool_placement`，因此无头判据注入的摆放与用户点击同链。
+        host::wire_asset_pool_placement(&window, Rc::clone(undo));
         // ⭐ 建空的 MIDI 片段（控制台 Tab 3 的**同一面板**，任务单 `#163`）：与产品进程
         // （`main.rs` 的 `wire_callbacks`）调的是**同一个** `host::wire_clip_create`，
         // 因此无头端口注入的建片段手势与用户点击走同一条链（`Op` + `UndoPort`）。

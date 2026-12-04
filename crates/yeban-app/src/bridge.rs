@@ -4482,31 +4482,50 @@ pub fn target_audio_track<'a>(
         .or_else(|| device_rack_track(project))
 }
 
-/// 把素材池里最近一条音频片段摆放到目标 `Audio` 轨（`place-audio-clip` 命令计划）。
+/// 素材池里要摆放的那一条音频片段。
+///
+/// `clip_id = None` ⇒ 最近一条（`place-audio-clip` 的既有语义）；`Some(text)`
+/// ⇒ 素材池面板那一行的片段身份（双击 / 行动作按身份寻址，⛔ 不按下标猜）。
 ///
 /// # Errors
 ///
-/// 目标轨不存在、不是 `TrackKind::Audio`、或素材池中尚无音频片段时返回人读原因。
-pub fn audio_clip_placement_ops_on(
+/// 身份非法、身份不在池里、或那一条不是 `ClipContent::Audio`。
+fn audio_pool_clip_for_placement<'a>(
+    project: &'a YebanProjectV1,
+    clip_id: Option<&str>,
+) -> Result<(EntityId, &'a ClipPoolEntry), &'static str> {
+    let Some(id_text) = clip_id else {
+        return project
+            .clip_pool
+            .iter()
+            .rev()
+            .find(|(_, entry)| matches!(entry.content, ClipContent::Audio { .. }))
+            .map(|(id, entry)| (*id, entry))
+            .ok_or("素材池中尚无音频片段，请先导入音频文件");
+    };
+    let id = id_text
+        .parse::<EntityId>()
+        .map_err(|_| "素材池条目身份无效，请重新打开素材池")?;
+    let entry = project
+        .clip_pool
+        .get(&id)
+        .ok_or("素材池里没有这条片段，请刷新后重试")?;
+    if !matches!(entry.content, ClipContent::Audio { .. }) {
+        return Err("仅音频片段可以摆放到音频轨");
+    }
+    Ok((id, entry))
+}
+
+/// 构造一条音频摆放 `Op`（目标轨按身份／名字给出，⛔ 不再借用临时 `TrackV3`）。
+fn audio_clip_placement_op(
     project: &YebanProjectV1,
-    track: Option<&TrackV3>,
+    clip_id: Option<&str>,
+    track_id: EntityId,
+    track_name: &str,
     start_tick: u64,
     duration_ticks: Option<u64>,
-) -> Result<(Vec<Op>, String, String), &'static str> {
-    let Some(track) = track else {
-        return Err("没有可用的目标音轨");
-    };
-    if track.kind != TrackKind::Audio {
-        return Err("仅 Audio 轨可摆放音频片段，请先选中一条音频轨");
-    }
-    let Some((clip_id, clip_entry)) = project
-        .clip_pool
-        .iter()
-        .rev()
-        .find(|(_, entry)| matches!(entry.content, ClipContent::Audio { .. }))
-    else {
-        return Err("素材池中尚无音频片段，请先导入音频文件");
-    };
+) -> Result<(Op, String, String), &'static str> {
+    let (clip_id, clip_entry) = audio_pool_clip_for_placement(project, clip_id)?;
     let duration_ticks = duration_ticks.filter(|&d| d > 0).unwrap_or_else(|| {
         bar_length_ticks(project.time_signature)
             .unwrap_or(yeban_model::ids::PPQ * 4)
@@ -4515,7 +4534,7 @@ pub fn audio_clip_placement_ops_on(
     });
     let placement = ClipPlacement {
         id: EntityId::new(),
-        clip_id: *clip_id,
+        clip_id,
         start_tick,
         duration_ticks,
         loop_config: LoopConfig::default(),
@@ -4526,13 +4545,92 @@ pub fn audio_clip_placement_ops_on(
         source_start_samples: None,
     };
     Ok((
-        vec![Op::AddClipPlacement {
-            track_id: track.id,
+        Op::AddClipPlacement {
+            track_id,
             placement,
-        }],
+        },
         clip_entry.name.clone(),
-        track.name.clone(),
+        track_name.to_owned(),
     ))
+}
+
+/// 把素材池里的一条音频片段摆放到目标 `Audio` 轨（`place-audio-clip` 命令计划）。
+///
+/// `clip_id = None` ⇒ 最近一条（与旧行为逐字相同）。`Some(text)` ⇒ 指定行。
+///
+/// # Errors
+///
+/// 目标轨不存在、不是 `TrackKind::Audio`、或素材池中尚无音频片段时返回人读原因。
+pub fn audio_clip_placement_ops_on(
+    project: &YebanProjectV1,
+    track: Option<&TrackV3>,
+    start_tick: u64,
+    duration_ticks: Option<u64>,
+) -> Result<(Vec<Op>, String, String), &'static str> {
+    audio_clip_placement_ops_for_clip_on(project, None, track, start_tick, duration_ticks)
+}
+
+/// [`audio_clip_placement_ops_on`] 的指定片段版本（素材池行双击 / 行动作）。
+pub fn audio_clip_placement_ops_for_clip_on(
+    project: &YebanProjectV1,
+    clip_id: Option<&str>,
+    track: Option<&TrackV3>,
+    start_tick: u64,
+    duration_ticks: Option<u64>,
+) -> Result<(Vec<Op>, String, String), &'static str> {
+    let Some(track) = track else {
+        return Err("没有可用的目标音轨");
+    };
+    if track.kind != TrackKind::Audio {
+        return Err("仅 Audio 轨可摆放音频片段，请先选中一条音频轨");
+    }
+    let (op, clip_name, track_name) = audio_clip_placement_op(
+        project,
+        clip_id,
+        track.id,
+        &track.name,
+        start_tick,
+        duration_ticks,
+    )?;
+    Ok((vec![op], clip_name, track_name))
+}
+
+/// **新建一条音频轨并在播放头摆放**一条素材池音频片段（一个用户动作 = 一次提交）。
+///
+/// 返回 `(ops, 新轨身份, 片段名, 轨名)`。`ops` 里依次是
+/// `track_create_ops` 的建轨批次（`AddTrack` ＋ 路由节点/边）与一条指向**这条新轨**
+/// 的 `AddClipPlacement` ⇒ 不需要先提交建轨、再提交摆放（那会把一步撤销拆成两步）。
+///
+/// # Errors
+///
+/// 同 [`track_create_ops`]（没有主总线）以及 [`audio_pool_clip_for_placement`]
+/// （池里没有这条音频）。
+pub fn audio_clip_placement_ops_on_new_audio_track(
+    project: &YebanProjectV1,
+    clip_id: Option<&str>,
+    start_tick: u64,
+    duration_ticks: Option<u64>,
+) -> Result<(Vec<Op>, EntityId, String, String), &'static str> {
+    let mut ops = track_create_ops(project, NewTrackKind::Audio)?;
+    let (track_id, track_name) = ops
+        .iter()
+        .find_map(|op| match op {
+            Op::AddTrack { track, .. } if track.kind == TrackKind::Audio => {
+                Some((track.id, track.name.clone()))
+            }
+            _ => None,
+        })
+        .ok_or("新建音频轨失败：建轨批次里没有音频轨")?;
+    let (placement_op, clip_name, _) = audio_clip_placement_op(
+        project,
+        clip_id,
+        track_id,
+        &track_name,
+        start_tick,
+        duration_ticks,
+    )?;
+    ops.push(placement_op);
+    Ok((ops, track_id, clip_name, track_name))
 }
 
 // ---------------------------------------------------------------------------
@@ -8527,6 +8625,19 @@ fn asset_pool_rows(project: &YebanProjectV1) -> Vec<AssetPoolRowView> {
             }
         })
         .collect()
+}
+
+/// 素材池面板第 `index` 行对应的片段身份（与 [`asset_pool_rows`] **同一键序**）。
+///
+/// 面板行只报下标（Slint `for` 循环），宿主在提交前用本函数把下标换成稳定身份，
+/// 再按身份从权威工程重查。⛔ 宿主不自己数 `clip_pool`，避免第二份键序。
+#[must_use]
+pub fn asset_pool_clip_id_at(project: &YebanProjectV1, index: usize) -> Option<String> {
+    project
+        .clip_pool
+        .keys()
+        .nth(index)
+        .map(EntityId::to_canonical_string)
 }
 
 /// **兜底**展示轨 —— 身份序（`BTreeMap` 键序）第一条**非主总线**轨。

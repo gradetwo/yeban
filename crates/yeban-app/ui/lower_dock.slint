@@ -118,6 +118,8 @@ export component UnifiedLowerDock inherits Rectangle {
     in property <[string]> asset-pool-kinds: [];
     in property <[string]> asset-pool-details: [];
     callback import-audio();
+    // T-FIX-2005213：素材池行双击 / 无障碍默认动作 —— 行号由投影给出。
+    callback asset-pool-place(int);
 
     callback device-bypass-toggle(string);
     callback device-remove(string);
@@ -3569,6 +3571,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         asset-pool-kinds: root.asset-pool-kinds;
                         asset-pool-details: root.asset-pool-details;
                         import-audio => { root.import-audio(); }
+                        asset-pool-place(index) => { root.asset-pool-place(index); }
                     }
                 }
             }
