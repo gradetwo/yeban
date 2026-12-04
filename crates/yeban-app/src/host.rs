@@ -1049,6 +1049,11 @@ pub fn apply_view(ui: &MainWindow, view: &ViewState, viewport_width: f32, scroll
     ui.set_master_device_eq_device_id(view.master_device_eq_device_id().into());
     ui.set_device_eq_available(view.device_eq_available());
     ui.set_device_eq_gain_db(view.device_eq_gain_db());
+    // T-FIX-2005349：下坞 LOW 快读与设备摘要同源。只在 EQ 真的可用时同步：
+    // 没有 EQ 时保留旧默认（2.4），装上/重插时一律落到投影的当前值（默认 0.0）。
+    if view.device_eq_available() {
+        ui.set_eq_low_gain_db(view.device_eq_gain_db());
+    }
     ui.set_device_eq_min_db(view.device_eq_min_db());
     ui.set_device_eq_max_db(view.device_eq_max_db());
     ui.set_device_eq_device_id(view.device_eq_device_id().into());
