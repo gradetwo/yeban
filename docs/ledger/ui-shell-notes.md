@@ -14,7 +14,7 @@
 | :--- | :--- | :--- |
 | `ui/tokens.slint` | 规范缺口（§1 几何、§7.4/§10.2 语义色、品牌色） | 网格几何 / 间距 / 圆角 / 字号 / 字体栈 / 品牌色的唯一事实源 |
 | `ui/app.slint` | `UI-GRID-001` `UI-GRID-002` `UI-GRID-003` `UI-GRID-004` `ARCH-UI-001` `ARCH-TOP-002` `ARCH-UI-003` | 主窗口 + 全局网格 + 覆盖层（compact 抽屉 / Musical PR / 时光机） |
-| `ui/transport.slint` | `UI-GRID-001`（48px 顶栏）`UI-TEST-001` `UI-A11Y-003` `ARCH-UI-002` | 走带 / BPM / 时间码 / 分支与提交 / AI 提案徽章 / 视图切换 |
+| `ui/transport_bar.slint`（`TransportHeaderBar`） | `UI-GRID-001`（48px 顶栏）`UI-TEST-001` `UI-A11Y-003` `ARCH-UI-002` | 走带 / BPM / 时间码 / 工具切换 / 面板开关 / 工作区按钮 / 打点 |
 | `ui/status_bar.slint` | `UI-GRID-001`（24px 状态栏）`UI-A11Y-003` | ADR-0001 D2 新增的组件 |
 | `ui/sidebar.slint` | `UI-GRID-001` `UI-GRID-002`（36px 图标导轨）`UI-TEST-001` | 左侧资源栏 / 分类 / 资源条目 |
 | `ui/workspace/session_view.slint` | 规范 §2.2 §2.3 `UI-TEST-001` | 剪辑矩阵 + 场景激发 + Back to Arrangement |
@@ -427,10 +427,7 @@ error[rejected]: failed to satisfy license requirements
 1. **"能编译"未证实**：本机禁止编译 slint，`.slint` 语法、`slint_build` 生成代码、
    `main.rs` 对接生成 API 全部只经过文档核验 + 静态 linter。**编译与测试由 CI 判定。**
 2. **从未在真实显示器上看过界面**：没有截图、没有 SSIM、没有控件树断言。无头路径故意不构造窗口。
-3. **无任何真实绑定**：全部是演示数据。走带 / Op 归约 / AI 采纳 / 撤销栈 / 电平 SPSC（`ARCH-UI-002`）/
-   视口裁剪与 R-Tree（§3.1）/ 960 PPQ 吸附（§3.2）/ 指针捕获状态机（§6.1）
-   / 双重 rid 焦点闭环（`UI-A11Y-003`）均未实现。回调只打一行 stderr，**故意**不做本地状态翻转
-   （假实现比空实现更危险）。
+3. **真实绑定现状（2026-12-04 实测；旧记“无任何真实绑定：全部是演示数据”已过期）**：已接线——走带（`host::apply_transport`，`host.rs:11556`）、Op 归约（`UndoPort::commit_ops`，`host.rs` 内 `commit_ops(` 91 处）、AI 采纳（`accept-ai-proposal` / `reject-ai-proposal` 由 `wire_proposal_drawer` 注册，`host.rs:14777`，`on_accept_ai_proposal` 在 `:14820`）、撤销栈（`host::apply_undo`，`host.rs:36176`）、电平 SPSC（`host::apply_meters`，`host.rs:9905`）、960 PPQ 吸附（`bridge::ViewState::snapped_tick_at`）；未接线——R-Tree（全仓 0 命中；卷帘视口裁剪由 Slint `clip: true` 承担）、指针捕获状态机（`input.rs`/`host.rs` 中 `DragState`/`capture` 0 命中，无独立状态机）、双重 rid 焦点闭环（`UI-A11Y-003`；`rid` 一词在 `src/` 中 0 命中，未核实到对应实现）。
    （2026-10-30 splitter 切片：`拖拽 splitter（UI-GRID-002）`已从本条**删除** ——
    指针状态机 + `220..=600` 宿主钳位 + 真实高度读数已落地，判据 `tests/splitter_drag.rs`。）
 4. **演示 ULID / 轨道名在两处重复**：`ui/workspace/arrangement_view.slint` 与
