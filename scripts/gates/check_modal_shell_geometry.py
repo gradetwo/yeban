@@ -51,11 +51,17 @@ DESIGN = [
     ("dialogs/drum_gen_dialog.slint", 680, 520),
     ("dialogs/otcp_dialog.slint", 680, 520),
     ("dialogs/template_chooser.slint", 640, 520),
-    ("dialogs/audio_settings_dialog.slint", 560, 472),
+    # T-FIX-2005451：472 -> 520。T-FIX-2005100 的缓冲档位选择器与 T-FIX-2005295
+    # 的输入延迟手填把底部内容推到 y=508（文件内 659 行有同一读数）⇒ 旧 cap 472
+    # 会裁掉状态行；小视口仍由 root.height - inset*2 收缩保护，故上调契约上限。
+    ("dialogs/audio_settings_dialog.slint", 560, 520),
     ("dialogs/humanize_dialog.slint", 560, 460),
     ("dialogs/save_as_template.slint", 560, 400),
     ("dialogs/export_wav_dialog.slint", 560, 440),
     ("dialogs/phase_align_dialog.slint", 560, 330),
+    # T-FIX-2005451：此前未登记，裸居中 + 固定 960px 宽在窄工作区被裁；
+    # 纳入契约后按同一套收缩 / 夹取公式验收。
+    ("dialogs/silence_checklist.slint", 960, 600),
 ]
 # 布局居中：只要求尺寸项（见判据 2 的例外说明）
 LAYOUT_CENTRED = [("modals.slint", 560, 400)]

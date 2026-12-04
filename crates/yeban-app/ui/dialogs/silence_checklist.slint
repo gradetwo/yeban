@@ -28,10 +28,12 @@ export component SilenceChecklistDialog inherits Rectangle {
     }
 
     Rectangle {
-        x: (root.width - 960px) / 2;
-        y: Math.max(12px, (root.height - 600px) / 2);
-        width: 960px;
-        height: Math.min(600px, root.height - 24px);
+        // T-FIX-2005451：x 方向同 y 方向一样收缩 + 两端夹取。旧写法宽度固定
+        // 960px、x = (root.width - 960px)/2 ⇒ 小工作区变负、标题与操作区被裁。
+        width: Math.max(Tokens.modal-inset, Math.min(960px, root.width - Tokens.modal-inset * 2));
+        height: Math.max(Tokens.modal-inset, Math.min(600px, root.height - Tokens.modal-inset * 2));
+        x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
+        y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
         background: Tokens.bg-panel;
         border-radius: Tokens.radius-lg;
         border-width: 1px;
