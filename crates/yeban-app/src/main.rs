@@ -699,8 +699,8 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
                             device_rate,
                         },
                     ) => format!(
-                        "音频设备采样率 {device_rate} Hz 与工程 {want_rate} Hz 不一致 · 播放将静音；\
-                         请换用支持 {want_rate} Hz 的输出设备，或把工程采样率改为 {device_rate} Hz"
+                        "音频设备采样率 {device_rate} Hz 与工程 {want_rate} Hz 不一致 · 已按设备率实时转换（不会静音）；\
+                         如需原生速率请换用支持 {want_rate} Hz 的输出设备"
                     ),
                     // ⭐ ISS-MX332WJQ-6484E9：点名设备不在场时必须回显**设备名**
                     // 与**可用清单**，⛔ 不再套用"没有可用设备"的通用文案（那会把

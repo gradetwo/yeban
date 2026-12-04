@@ -93,6 +93,10 @@ counts as pending, never as "passed". Also avoid treating an overall "success" a
 that the target assertions actually ran — confirm the job executed (non-zero duration)
 and its log contains test-result lines.
 
+\section{Device Disconnect and Automatic Reconnect}
+
+Endpoint watchdog polls at 1 Hz: when the system default output changes, a device is unplugged, or the stream stalls, it confirms over several beats (default-change / device-gone 2 beats, unknown 3, stalled 2) before showing "reconnecting..." or "switching output..." in the status line. Failed reconnects back off 1 → 2 → 4 … seconds, capped at 30 s, with a notice that editing and export are unaffected. Whether sound actually returns depends on the endpoint itself: on Windows, a COM-blocked endpoint can keep reconnecting forever — this is not project corruption; editing, rendering and export still work. After switching devices, the next recording uses the new input.
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]

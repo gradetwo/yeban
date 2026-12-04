@@ -6379,7 +6379,10 @@ fn refresh_audio_panel(
 #[must_use]
 pub fn device_watch_user_notice(machine_line: &str) -> Option<(String, bool)> {
     if machine_line.contains("action=reopen ok=1") {
-        return Some(("音频设备已重新连接，声音已恢复".to_owned(), false));
+        return Some((
+            "音频设备已重新连接；是否恢复出声取决于端点状态（编辑与导出不受影响）".to_owned(),
+            false,
+        ));
     }
     if machine_line.contains("action=reopen ok=0") {
         return Some((

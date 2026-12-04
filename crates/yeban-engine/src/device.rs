@@ -847,10 +847,9 @@ pub enum DeviceError {
     /// 其原文仍可用于需要"点名两侧数值 + 补救办法"的场合。
     #[error(
         "device does not support the requested sample rate: want {want_rate} Hz, \
-         the device would fall back to {device_rate} Hz; the realtime path has no \
-         sample-rate conversion, so audio would run at the wrong speed and pitch. \
-         Use a device that supports {want_rate} Hz, or change the project sample \
-         rate to {device_rate} Hz"
+         device negotiated {device_rate} Hz; current policy keeps the device rate and \
+         converts in realtime (no silence, no wrong pitch). Use a device supporting \
+         {want_rate} Hz only if native-rate playback is required"
     )]
     SampleRateMismatch {
         /// 请求的采样率（工程采样率）。
