@@ -147,9 +147,10 @@ básicos para el proyecto vacío; se escriben en el proyecto nuevo:
 Estos datos rigen las conversiones posteriores: la longitud del compás procede de la
 indicación de compás, y la rejilla de código de tiempo, de la indicación de compás
 del proyecto. Cuando una indicación de compás no es válida, la aplicación informa
-del motivo literalmente (p.\ ej.\ «indicación de compás no válida, no se puede
-calcular la longitud del clip») en lugar de sustituir un valor por defecto en
+del motivo literalmente (p.\ ej.\ «拍号非法，无法计算片段长度», texto de la interfaz en chino) en lugar de sustituir un valor por defecto en
 silencio.
+
+Después de abrir un proyecto, la única forma de cambiar la indicación de compás es mediante MCP: `setTimeSignature` (indicación de compás de nivel superior) y `setTimeSignaturePoint` (un punto del mapa de indicación de compás); la GUI no tiene entrada para editar la indicación de compás.
 
 \screenshot{ch02-new-project-details}{La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo}
 

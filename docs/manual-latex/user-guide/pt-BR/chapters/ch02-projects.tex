@@ -141,8 +141,9 @@ projeto vazio; eles são gravados no novo projeto:
 
 Elas orientam conversões posteriores: a duração do compasso vem da fórmula de compasso, e a
 grade de timecode vem da fórmula de compasso do projeto. Quando uma fórmula de compasso é
-inválida, o aplicativo informa o motivo literalmente (por exemplo, ``invalid time signature, cannot compute
-clip length'') em vez de substituir silenciosamente por um padrão.
+inválida, o aplicativo informa o motivo literalmente (por exemplo, ``拍号非法，无法计算片段长度'', texto da interface em chinês) em vez de substituir silenciosamente por um padrão.
+
+Depois de abrir um projeto, a única forma de alterar a fórmula de compasso é via MCP: `setTimeSignature` (fórmula de compasso de nível superior) e `setTimeSignaturePoint` (um ponto do mapa de fórmula de compasso); a GUI não tem entrada para editar a fórmula de compasso.
 
 \screenshot{ch02-new-project-details}{A aba Novo projeto mostrando as quatro entradas: andamento, armadura de clave, fórmula de compasso e taxa de amostragem}
 

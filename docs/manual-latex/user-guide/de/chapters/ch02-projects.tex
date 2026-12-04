@@ -139,8 +139,10 @@ leere Projekt festlegen; sie werden in das neue Projekt geschrieben:
 
 Diese treiben spätere Umrechnungen: Die Taktlänge ergibt sich aus der Taktart, und das
 Timecode-Raster aus der Taktart des Projekts. Bei ungültiger Taktart
-meldet die App den Grund wörtlich (z. B. „ungültige Taktart, Clip-Länge nicht berechenbar“), statt still
+meldet die App den Grund wörtlich (z. B. „拍号非法，无法计算片段长度“ — Text der chinesischen UI), statt still
 einen Standardwert einzusetzen.
+
+Nach dem Öffnen eines Projekts ist der einzige Weg, die Taktart zu ändern, MCP: `setTimeSignature` (Taktart auf oberster Ebene) und `setTimeSignaturePoint` (ein Punkt in der Taktartkarte); die GUI hat keinen Eintrag zum Bearbeiten der Taktart.
 
 \screenshot{ch02-new-project-details}{Der Tab „Neues Projekt“ mit den vier Eingaben: Tempo, Tonart, Taktart und Sample-Rate}
 

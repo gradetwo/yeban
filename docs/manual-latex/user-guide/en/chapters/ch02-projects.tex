@@ -141,8 +141,9 @@ empty project; they are written into the new project:
 
 These drive later conversions: bar length comes from the time signature, and the
 timecode grid from the project's time signature. When a time signature is invalid,
-the app reports the reason literally (e.g.\ ``invalid time signature, cannot compute
-clip length'') instead of quietly substituting a default.
+the app reports the reason literally (e.g.\ ``拍号非法，无法计算片段长度'', Chinese UI text) instead of quietly substituting a default.
+
+After opening a project, the only way to change the time signature is via MCP: `setTimeSignature` (top-level time signature) and `setTimeSignaturePoint` (a point in the time-signature map); the GUI has no time-signature editing entry.
 
 \screenshot{ch02-new-project-details}{The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate}
 

@@ -345,7 +345,7 @@ $ bash scripts/dev/ci-verdict.sh line/transport-engine
 | 3 | **录音**（`ARCH-REC-*`） | ⭐ **已实现（2026-11-29 登记，T-FIX-748 复核）**：入口为 `RecordControl::toggle`（`host.rs`），Recorder 落盘 + 起录 tick 判据齐全（`record_landing_start_tick_and_target` 8 条）。本表原写“没有任何入口”已过期。 | —— |
 | 4 | **循环播放 / Back to Arrangement**（`ClipPlacement::loop_config`） | 未实现：走带是线性时钟 | `ROAD-M3-005`；需要"循环区间"进快照 + 走带回绕语义 |
 | 5 | **BPM 自动化 / 速度曲线** | 未实现：走带支持**常速度**（快照边界 `arm`），不支持速度自动化 | 需要模型侧的 tempo map；`arm` 已经是它的接入点 |
-| 6 | **拍号（时间码口径）** | 未实现：`host::timecode_for_ticks` 按 **4/4** 格式化，因为 `TimeSignature` **没有被投影进 `ViewState`** | **needs**：把 `time_signature` 投影进 `ViewState`（模型字段已在，改动属投影层） |
+| 6 | **拍号（时间码口径）** | ⭐ **已完成（projection + TimecodeGrid 已消费）**：`time_signature` 已投影进 `ViewState`（`bridge.rs` 三字段 `time_signature_numerator` / `time_signature_denominator` / `time_signature_display` + `bar_length_ticks`），`TimecodeGrid`（`bridge.rs:1114`）消费投影，`timecode_for_ticks` 按投影的拍号格式化（唯一换算在投影层）。 | —— |
 | 7 | **由 cpal 设备回调驱动** | 未实现：本切片与 `engine_host` 的既有边界一致 —— 命令后由控制面显式 `pump(1)` | **代价**：点一次播放会推进 1 个量子（128 帧 ≈ 2.7 ms）。设备接管后由设备时钟推进，**命令通道不变** |
 | 8 | **走带位置进 MCP 工具面** | 未实现：十个 `yeban_*` 工具里没有走带位（`feature-alignment.md` 的"走带"行仍记 MCP 无） | 需要人类裁决是否扩工具集（与音频导入同类问题） |
 | 9 | **`Shift+Space`（从当前位置继续）** | 未接线：快捷键策略表在 `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §7.4，`src/input.rs` 只做判定、无 `Transport` 动作 | `input.rs` 的调用点属于 UI 事件循环（本线的 `wire_transport` 是它的落点） |
@@ -353,8 +353,7 @@ $ bash scripts/dev/ci-verdict.sh line/transport-engine
 | 11 | **`ui/reload_engine` 与 GUI 路径的走带初始状态一致性** | 已知接缝：GUI 路径 `reload + stop()`；`ui/reload_engine` **不碰**走带（保持"推 N 个量子"契约） | **needs**：由 live-port 线裁决 `ui/reload_engine` 是否应当同时停住走带（本线不改它的语义） |
 | 12 | **场景启动（量化）**（`TransportConfig::launch_quantization`） | ⭐ ⭐ **已接通（`#283`）**：Session View 的 `scene-launch-<i>-button` → `host::wire_scene_launch` → `EngineHost::queue_scene_launch`；控制驱动直调运行时，设备腿走既有 `EngineEvent::SceneLaunch`（同一个 `arm_scene_launch`）。`Off`/`Bar`/`TwoBars`/`FourBars` 四档均有判据（`rt.rs` 5 条 ＋ `tests/scene_launch_wiring.rs` 5 条）。⚠ **仍未实现**：① 场景在引擎里只有 **tempo 覆盖**这一条可执行语义（不启动剪辑、不停止其它场景）；② "当前场景"是**点击时**写入的会话读数（量化到点前就显示）；③ 设备腿下控制面读不到 `scene_launches_applied`（`EngineRuntime` 在 cpal 回调线程上，既有统计限制）；④ UI 没有取消入口（`cancel_scene_launch` 无按钮）；⑤ 场景启动不进撤销/自动保存（会话运行态） | **needs**：剪辑触发语义、设备腿 `EngineStats` 跨线程镜像、取消按钮 |
 
-**需要别人做的事**：`models`/`bridge` 把 `time_signature` 投影进 `ViewState`（未实现项 6）；
-集成者裁决 §6.2 的本机纪律越界是否接受。
+**需要别人做的事**：集成者裁决 §6.2 的本机纪律越界是否接受。
 
 ---
 

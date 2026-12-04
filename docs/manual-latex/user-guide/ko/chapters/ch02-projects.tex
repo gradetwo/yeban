@@ -138,7 +138,9 @@ Open / Restore Project...는 복구에도 쓰입니다. 컨테이너 파일을 �
 
 이 값들은 이후 변환을 이끕니다. 마디 길이는 박자에서 나오고, 타임코드 격자는
 프로젝트 박자에서 나옵니다. 박자가 잘못되면 앱은 기본값을 조용히 대입하지 않고
-이유를 그대로 알립니다(예: ``invalid time signature, cannot compute clip length'').
+이유를 그대로 알립니다(예: ``拍号非法，无法计算片段长度'' — 중국어 UI 텍스트).
+
+프로젝트를 연 뒤 박자를 변경하는 유일한 방법은 MCP입니다. `setTimeSignature`(최상위 박자)와 `setTimeSignaturePoint`(박자 맵의 한 지점)를 사용하며, GUI에는 박자 편집 진입점이 없습니다.
 
 \screenshot{ch02-new-project-details}{New Project 탭. 템포, 조표, 박자, 샘플 레이트 네 입력을 표시}
 

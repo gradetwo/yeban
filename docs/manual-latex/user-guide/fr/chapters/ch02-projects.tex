@@ -141,8 +141,9 @@ projet vide; ils sont inscrits dans le nouveau projet:
 
 Ces conversions plus tard: la longueur de la barre vient de la signature de temps, et la
 grille de timecode depuis la signature du projet. Lorsqu'une signature temporelle est invalide,
-l'application rapporte littéralement la raison (par exemple\ ``invalid time signature, ne peut pas calculer
-longueur du clip'') au lieu de remplacer discrètement un défaut.
+l'application rapporte littéralement la raison (par exemple\ ``拍号非法，无法计算片段长度'', texte de l'interface en chinois) au lieu de remplacer discrètement un défaut.
+
+Après l'ouverture d'un projet, le seul moyen de modifier la signature temporelle est MCP : `setTimeSignature` (signature temporelle de niveau supérieur) et `setTimeSignaturePoint` (un point de la carte des signatures temporelles) ; la GUI n'a pas d'entrée pour modifier la signature temporelle.
 
 \screenshot{ch02-new-project-details}{L'onglet Nouveau projet montrant les quatre entrées : tempo, signature clé, signature temporelle et taux d'échantillonnage}
 
