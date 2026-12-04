@@ -44,7 +44,8 @@ The keys below all come from the policy table, grouped in the order you tend to 
 \subsection{Projects and editing}
 
 \begin{description}
-  \item[Cmd/Ctrl+N] New MIDI synth track.
+  \item[Cmd/Ctrl+N] New blank project.
+  \item[Cmd/Ctrl+Shift+N] New MIDI synth track.
   \item[Cmd/Ctrl+O] Open project.
   \item[Cmd/Ctrl+S] Save project; Cmd/Ctrl+Shift+S save as.
   \item[Cmd/Ctrl+Z] Undo; Cmd/Ctrl+Shift+Z redo.
@@ -67,12 +68,12 @@ The keys below all come from the policy table, grouped in the order you tend to 
 \subsection{Bottom console and panels}
 
 \begin{description}
-  \item[P / F7] Piano roll; X / F8 mixer console; D / F9 device rack (D performs the same action as F9); F3 console device stack.
+  \item[P / F7] Piano roll; X / F8 mixer console; F9 device rack; F3 console device stack.
   \item[F4] Toggle the right-hand Control Room panel.
   \item[I] Toggle the left inspector.
   \item[Cmd/Ctrl+Shift+A] Show automation lanes.
   \item[Cmd/Ctrl+Shift+B] Open the unified browser (sounds/samples/presets/effects).
-  \item[E] Toggle editor view.
+  \item[P / E] Toggle editor view (P and E perform the same action).
 \end{description}
 
 \subsection{Recording and other}
@@ -86,15 +87,15 @@ The keys below all come from the policy table, grouped in the order you tend to 
 
 % Start on a fresh page so the longtable caption/header never collide with the running head.
 \clearpage
-\subsection{Thirty-key completion table}
+\subsection{Thirty-five-key completion table}
 
-The table below lists the 30 implemented bindings that were previously absent from
+The table below lists the 35 implemented bindings that were previously absent from
 this chapter. Key names keep the policy-table canonical form; platform folding is
 the same as above. The in-app reference remains authoritative for the full table
 and implementation status.
 
 \begin{longtable}{@{}p{4.8cm}p{9.9cm}@{}}
-\caption{Thirty implemented shortcuts added to this chapter from the policy table}\label{tab:ch09-common-30}\\
+\caption{Thirty-five implemented shortcuts added to this chapter from the policy table}\label{tab:ch09-common-35}\\
 \toprule
 Key & Action \\
 \midrule
@@ -133,6 +134,11 @@ Key & Action \\
 \texttt{Shift+Enter} & Accept AI suggestion \\
 \texttt{[} & Audition the main line \\
 \texttt{]} & Audition the AI proposal branch \\
+\texttt{Cmd/Ctrl+K} & Open the command palette \\
+\texttt{Alt+1} & Switch to the Session view \\
+\texttt{Alt+2} & Switch to the Arrangement view \\
+\texttt{Cmd/Ctrl+Alt+D} & Toggle count-in \\
+\texttt{Cmd/Ctrl+M} & Mute the selected clip \\
 \bottomrule
 \end{longtable}
 
@@ -173,7 +179,7 @@ Projects and editing & \texttt{shortcuts-project-edit} \\
 Arranging and clips & \texttt{shortcuts-arrange} \\
 Console and panels & \texttt{shortcuts-panels} \\
 Recording and other & \texttt{shortcuts-record-misc} \\
-Thirty-key completion table & \texttt{shortcuts-policy-table} \\
+Thirty-five-key completion table & \texttt{shortcuts-policy-table} \\
 IME exception & \texttt{shortcuts-ime-exception} \\
 \hline
 \end{tabular}

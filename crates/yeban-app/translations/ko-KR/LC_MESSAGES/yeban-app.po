@@ -257,8 +257,8 @@ msgstr "재생 / 일시 정지 (Space)"
 msgid "停止播放"
 msgstr "정지"
 
-msgid "归零至 001.01.000"
-msgstr "001.01.000으로 복귀"
+msgid "归零至 001.01.000 (Enter)"
+msgstr "001.01.000으로 복귀 (Enter)"
 
 msgid "循环播放开关 (C)"
 msgstr "반복 재생 전환 (C)"
@@ -290,8 +290,8 @@ msgstr "믹스"
 msgid "打开底部 混音控制台 (X)"
 msgstr "하단 믹서 콘솔 열기 (X)"
 
-msgid "打开底部 设备机架"
-msgstr "하단 디바이스 랙 열기"
+msgid "打开底部 设备机架 (F9)"
+msgstr "하단 디바이스 랙 열기 (F9)"
 
 msgid "主控推子归 0 dB"
 msgstr "마스터 버스 페이더 0 dB로 재설정"
@@ -311,8 +311,11 @@ msgstr "믹서 콘솔 (X)"
 msgid "设备机架"
 msgstr "디바이스 랙"
 
-msgid "设备堆叠 (Stacked)"
-msgstr "디바이스 스택 (Stacked)"
+msgid "设备机架 (F9)"
+msgstr "디바이스 랙 (F9)"
+
+msgid "设备堆叠 (Stacked) (F3)"
+msgstr "디바이스 스택 (Stacked) (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "하단 콘솔 최대화 / 복원"
@@ -2877,8 +2880,8 @@ msgstr "▶ 재생 중"
 msgid "为当前轨新建发送"
 msgstr "현재 트랙에 새 센드"
 
-msgid "声像：当前轨归中 (Pan C)"
-msgstr "팬: 현재 트랙 중앙 (Pan C)"
+msgid "声像：当前轨归中"
+msgstr "팬: 현재 트랙 중앙"
 
 msgid "已排队"
 msgstr "대기열에 있음"

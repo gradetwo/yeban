@@ -43,7 +43,8 @@ Les raccourcis ci-dessous proviennent tous du tableau des stratégies, regroupé
 \subsection{Projets et édition}
 
 \begin{description}
-  \item[Cmd/Ctrl+N] Nouvelle piste de synthétiseur MIDI.
+  \item[Cmd/Ctrl+N] Nouveau projet vierge.
+  \item[Cmd/Ctrl+Shift+N] Nouvelle piste de synthétiseur MIDI.
   \item[Cmd/Ctrl+O] Ouvrir le projet.
   \item[Cmd/Ctrl+S] Enregistrer le projet ; Cmd/Ctrl+Maj+S enregistrer sous.
   \item[Cmd/Ctrl+Z] Annuler ; Cmd/Ctrl+Maj+Z rétablir.
@@ -67,13 +68,13 @@ Les raccourcis ci-dessous proviennent tous du tableau des stratégies, regroupé
 \subsection{Console inférieure et panneaux}
 
 \begin{description}
-  \item[P / F7] Piano roll ; X / F8 Console de mixage ; D / F9 rack de périphériques (D et F9 ont la même action) ; F3 pile de périphériques de la console.
+  \item[P / F7] Piano roll ; X / F8 Console de mixage ; F9 rack de périphériques ; F3 pile de périphériques de la console.
   \item[Alt+S / Shift+Tab] Alt+S : pile de périphériques (même action que F3) ; Maj+Tab : rack de périphériques (même action que F9).
   \item[F4] Afficher / masquer la salle de contrôle à droite (Control Room).
   \item[I] Afficher / masquer l'inspecteur de gauche.
   \item[Cmd/Ctrl+Shift+A] Afficher les voies d'automatisation.
   \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (sons / échantillons / préréglages / effets).
-  \item[E] Basculer la vue de l'éditeur.
+  \item[P / E] Basculer la vue de l'éditeur (P et E ont la même action).
 \end{description}
 
 \subsection{Enregistrement et autres}
@@ -85,14 +86,14 @@ Les raccourcis ci-dessous proviennent tous du tableau des stratégies, regroupé
   \item[F1/Ctrl+Q] Aucune liaison : n'ouvre pas l'aide et ne quitte pas le programme.
 \end{description}
 
-\subsection{Tableau complémentaire des raccourcis courants (30 entrées)}
+\subsection{Tableau complémentaire des raccourcis courants (35 entrées)}
 
-Le tableau ci-dessous énumère les 30 liaisons courantes déjà mises en œuvre qui ne figuraient pas encore dans ce
+Le tableau ci-dessous énumère les 35 liaisons courantes déjà mises en œuvre qui ne figuraient pas encore dans ce
 chapitre ; les noms de touches conservent la notation canonique du tableau des stratégies, avec la même règle de
 repli par plateforme. Pour la liste complète et l'état de mise en œuvre, se reporter à la référence in-app.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{30 raccourcis déjà mis en œuvre ajoutés à ce chapitre depuis le tableau des stratégies}\label{tab:ch09-common-30}\\
+\caption{35 raccourcis déjà mis en œuvre ajoutés à ce chapitre depuis le tableau des stratégies}\label{tab:ch09-common-35}\\
 \toprule
 Touche & Action \\
 \midrule
@@ -131,6 +132,11 @@ Touche & Action \\
 \texttt{Shift+Enter} & Accepter la suggestion de l'IA \\
 \texttt{[} & Écouter la ligne principale \\
 \texttt{]} & Écouter la branche proposée par l'IA \\
+\texttt{Cmd/Ctrl+K} & Ouvrir la palette de commandes \\
+\texttt{Alt+1} & Basculer vers la vue Session \\
+\texttt{Alt+2} & Basculer vers la vue Arrangement \\
+\texttt{Cmd/Ctrl+Alt+D} & Activer/désactiver le compte à rebours (count-in) \\
+\texttt{Cmd/Ctrl+M} & Couper le son du clip sélectionné \\
 \bottomrule
 \end{longtable}
 
@@ -171,7 +177,7 @@ Projets et édition & \texttt{shortcuts-project-edit} \\
 Arrangement et montage de clips & \texttt{shortcuts-arrange} \\
 Console inférieure et panneaux & \texttt{shortcuts-panels} \\
 Enregistrement et autres & \texttt{shortcuts-record-misc} \\
-Tableau complémentaire des raccourcis courants (30 entrées) & \texttt{shortcuts-policy-table} \\
+Tableau complémentaire des raccourcis courants (35 entrées) & \texttt{shortcuts-policy-table} \\
 Exception IME & \texttt{shortcuts-ime-exception} \\
 \hline
 \end{tabular}

@@ -257,8 +257,8 @@ msgstr "再生／一時停止 (Space)"
 msgid "停止播放"
 msgstr "停止"
 
-msgid "归零至 001.01.000"
-msgstr "001.01.000へ戻る"
+msgid "归零至 001.01.000 (Enter)"
+msgstr "001.01.000へ戻る (Enter)"
 
 msgid "循环播放开关 (C)"
 msgstr "ループ再生切替 (C)"
@@ -290,8 +290,8 @@ msgstr "ミックス"
 msgid "打开底部 混音控制台 (X)"
 msgstr "下部ミキサーコンソールを開く (X)"
 
-msgid "打开底部 设备机架"
-msgstr "下部デバイスラックを開く"
+msgid "打开底部 设备机架 (F9)"
+msgstr "下部デバイスラックを開く (F9)"
 
 msgid "主控推子归 0 dB"
 msgstr "マスターバスフェーダーを0 dBへ"
@@ -311,8 +311,11 @@ msgstr "ミキサーコンソール (X)"
 msgid "设备机架"
 msgstr "デバイスラック"
 
-msgid "设备堆叠 (Stacked)"
-msgstr "デバイススタック (Stacked)"
+msgid "设备机架 (F9)"
+msgstr "デバイスラック (F9)"
+
+msgid "设备堆叠 (Stacked) (F3)"
+msgstr "デバイススタック (Stacked) (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "下部コンソールを最大化／復元"
@@ -2877,8 +2880,8 @@ msgstr "▶ 再生中"
 msgid "为当前轨新建发送"
 msgstr "現在のトラックに新規センド"
 
-msgid "声像：当前轨归中 (Pan C)"
-msgstr "パン：現在のトラックを中央に (Pan C)"
+msgid "声像：当前轨归中"
+msgstr "パン：現在のトラックを中央に"
 
 msgid "已排队"
 msgstr "キュー済み"

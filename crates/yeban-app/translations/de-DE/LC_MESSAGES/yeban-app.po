@@ -257,8 +257,8 @@ msgstr "Wiedergabe / Pause (Space)"
 msgid "停止播放"
 msgstr "Stopp"
 
-msgid "归零至 001.01.000"
-msgstr "Auf 001.01.000 zurücksetzen"
+msgid "归零至 001.01.000 (Enter)"
+msgstr "Auf 001.01.000 zurücksetzen (Enter)"
 
 msgid "循环播放开关 (C)"
 msgstr "Schleife umschalten (C)"
@@ -290,8 +290,8 @@ msgstr "Mix"
 msgid "打开底部 混音控制台 (X)"
 msgstr "Unteres Mischpult öffnen (X)"
 
-msgid "打开底部 设备机架"
-msgstr "Unteres Geräte-Rack öffnen"
+msgid "打开底部 设备机架 (F9)"
+msgstr "Unteres Geräte-Rack öffnen (F9)"
 
 msgid "主控推子归 0 dB"
 msgstr "Master-Fader auf 0 dB zurücksetzen"
@@ -311,8 +311,11 @@ msgstr "Mischpult (X)"
 msgid "设备机架"
 msgstr "Geräte-Rack"
 
-msgid "设备堆叠 (Stacked)"
-msgstr "Geräte-Stapel (Stacked)"
+msgid "设备机架 (F9)"
+msgstr "Geräte-Rack (F9)"
+
+msgid "设备堆叠 (Stacked) (F3)"
+msgstr "Geräte-Stapel (Stacked) (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Untere Konsole maximieren / wiederherstellen"
@@ -2877,8 +2880,8 @@ msgstr "▶ Wiedergabe"
 msgid "为当前轨新建发送"
 msgstr "Neuer Send für aktuelle Spur"
 
-msgid "声像：当前轨归中 (Pan C)"
-msgstr "Panorama: aktuelle Spur zentrieren (Pan C)"
+msgid "声像：当前轨归中"
+msgstr "Panorama: aktuelle Spur zentrieren"
 
 msgid "已排队"
 msgstr "In Warteschlange"

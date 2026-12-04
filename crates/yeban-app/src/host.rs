@@ -53160,6 +53160,10 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
         //   · 声相归中 = `commit_mixer_reset(Pan)`（混音条双击归中的同一个提交）；
         //   · 插入 EQ = `device-insert-eq`（轨道菜单「插入参量均衡 EQ」的同一条）；
         //   · 新建发送 = `send-create`（发送条「新建发送」的同一条）。
+        // T-FIX-2005499 A-10：`mixer-insert-eq` 与 `insert-eq` 是**有意同义别名**，
+        // 行为逐字节相同（同调 `ui.invoke_device_insert_eq()`），仅入口不同
+        // （轨道菜单 vs 混音菜单），保留两入口以便两处菜单各自直达；判据见
+        // `crates/yeban-app/tests/mixer_menu_direct_commands.rs`。
         "mixer-pan-center" => {
             // ⚠ 不能用 `ui.get_selected_track_index()` 直接喂混音条：那是**可见轨道表**
             // 里 1-based 的位置（含主总线），与"当前编辑轨"不是同一套口径；拿错一格
@@ -53320,6 +53324,10 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
         "tab-stacked" => {
             ui.set_show_lower_dock(true);
             ui.invoke_apply_dock_tab("stacked".into());
+        }
+        "tab-routing" => {
+            ui.set_show_lower_dock(true);
+            ui.invoke_apply_dock_tab("routing".into());
         }
         "run-acoustic-diagnosis" => ui.invoke_run_acoustic_diagnosis(),
         "export-diagnostics" => ui.invoke_export_diagnostics(),

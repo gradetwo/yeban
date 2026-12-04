@@ -31,7 +31,8 @@
 
 | GUI 键 | 动作 | TUI 落点 |
 | --- | --- | --- |
-| `Ctrl+N` | 新建 MIDI 轨 | `create_track_from_kind(NewTrackKind::Midi, "MIDI")` |
+| `Ctrl+N` | 新建空白工程 | `:new` 同一入口（`start_blank`，脏工程保护） |
+| `Ctrl+Shift+N` | 新建 MIDI 合成器轨 | `create_track_from_kind(NewTrackKind::Midi, "MIDI")` |
 | `Ctrl+Shift+↑/↓` | 选中轨移一格 | `move_selected_track(±1)` |
 | `Ctrl+↑/↓` | 垂直缩放 | `nudge_vertical_zoom(±)` |
 | `Ctrl+M` | 片段静音 | `dispatch_gui_action` 的片段静音臂 |
@@ -63,7 +64,7 @@
 `crates/yeban-tui/tests/tui_key_alignment.rs`，四条：
 
 1. 节拍器/预备拍按键改文档，再撤销回原档。
-2. `Ctrl+N` 建轨并选中；`F2` 改的是**轨**（不是片段）；`Ctrl+Shift+↓` 移轨并撤销。
+2. `Ctrl+Shift+N` 建轨并选中；`Ctrl+N` 新建空白工程（脏工程保护）；`F2` 改的是**轨**（不是片段）；`Ctrl+Shift+↓` 移轨并撤销。
 3. `Ctrl+M` 片段静音、`Ctrl+D` 原位复制、`Ctrl+Shift+→` 音频 +1 ms（48 kHz =
    +48 采样）、MIDI 片段毫秒微移被拒且日志含“只作用于音频片段”；全部一步撤销。
 4. `Ctrl+↑/↓` 改全局高度乘子并回原值；`Shift+F10` 必须记“TUI 无轨道右键菜单”

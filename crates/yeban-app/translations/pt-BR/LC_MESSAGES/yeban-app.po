@@ -257,8 +257,8 @@ msgstr "Reproduzir / Pausar (Space)"
 msgid "停止播放"
 msgstr "Parar"
 
-msgid "归零至 001.01.000"
-msgstr "Voltar a 001.01.000"
+msgid "归零至 001.01.000 (Enter)"
+msgstr "Voltar a 001.01.000 (Enter)"
 
 msgid "循环播放开关 (C)"
 msgstr "Ativar/desativar loop (C)"
@@ -290,8 +290,8 @@ msgstr "Mixagem"
 msgid "打开底部 混音控制台 (X)"
 msgstr "Abrir o mixer inferior (X)"
 
-msgid "打开底部 设备机架"
-msgstr "Abrir o rack de dispositivos inferior"
+msgid "打开底部 设备机架 (F9)"
+msgstr "Abrir o rack de dispositivos inferior (F9)"
 
 msgid "主控推子归 0 dB"
 msgstr "Redefinir o fader master para 0 dB"
@@ -311,8 +311,11 @@ msgstr "Mixer (X)"
 msgid "设备机架"
 msgstr "Rack de dispositivos"
 
-msgid "设备堆叠 (Stacked)"
-msgstr "Pilha de dispositivos (Stacked)"
+msgid "设备机架 (F9)"
+msgstr "Rack de dispositivos (F9)"
+
+msgid "设备堆叠 (Stacked) (F3)"
+msgstr "Pilha de dispositivos (Stacked) (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Maximizar/restaurar o console inferior"
@@ -2877,8 +2880,8 @@ msgstr "▶ Reproduzindo"
 msgid "为当前轨新建发送"
 msgstr "Novo envio para a faixa atual"
 
-msgid "声像：当前轨归中 (Pan C)"
-msgstr "Pan: centralizar faixa atual (Pan C)"
+msgid "声像：当前轨归中"
+msgstr "Pan: centralizar faixa atual"
 
 msgid "已排队"
 msgstr "Na fila"
