@@ -294,7 +294,8 @@ fn fnv1a_64(samples: &[f32]) -> u64 {
 // T-FIX-2004827: EngineRuntime 现读 52_704 B = 52_656 + 48 B（T-FIX-2004761 场景启动字段 active_scene_id/scene_slots_applied，提交 c84d56d63；实测）。
 // T-FIX-2005109: pitch-bend 运行态再 +48 B ⇒ 52_752 B。
 // T-FIX-2005372: 输入监听片再 +32 B ⇒ 52_784 B（EngineRuntime 新增 input_monitor: Arc<InputMonitorControls> 8 B ＋ input_monitor_receiver: Option<RecordReceiver> 32 B；字段本体 40 B，8 B 落进既有对齐填充；字段探针实测：Arc<InputMonitorControls> 8 B、Option<RecordReceiver> 32 B）。
-const ENGINE_RUNTIME_BYTES: usize = 52_784;
+// T-FIX-2005449: 交接片再 +128 B ⇒ 57_488 B（EngineRuntime 新增 input_monitor_handover: Option<InputMonitorHandoverConsumer> 24 B ＋ input_monitor_retire: Option<InputMonitorRetireProducer> 24 B ＋ input_monitor_staged / input_monitor_pending_retire: Option<RecordReceiver> 各 32 B ＋ input_monitor_handover_stats 24 B；字段本体 136 B，8 B 落进既有对齐填充；字段探针实测）。⚠ 基线 94c8ba102 实测已是 57_360 B（旧钉在基线上已红）：相对 2005372 交货时的 52_784 B，+4,576 B 来自其间合入 —— T-FIX-2005298 +4,560 B（归因见 rt_new_boxed.rs）与 T-FIX-2005372 的字段在新基线上 +48 B（其自有基线上为 +32 B，对齐填充随基线不同）；本单未动那些字段。
+const ENGINE_RUNTIME_BYTES: usize = 57_488;
 
 /// S5 夹具：两个音符（1 tick = 25 样本）。⭐ 本夹具与**接线前**测指纹时**一字不差**。
 const SFZ_NOTES: [NoteSpec; 2] = [

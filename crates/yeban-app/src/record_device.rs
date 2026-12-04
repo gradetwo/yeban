@@ -49,11 +49,16 @@
 //! 纯函数、可判）或直接注入自己的工厂实现。
 
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
 use yeban_engine::device::{
-    EndpointHealth, EngineConfig, InputStreamHandle, ShareMode, open_input_named,
+    EndpointHealth, EngineConfig, InputStreamHandle, ShareMode, open_input_named_monitored,
+};
+use yeban_engine::input_monitor::{
+    INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, InputMonitorControls, InputMonitorHandoverProducer,
+    InputMonitorProducer, input_monitor_channel,
 };
 use yeban_engine::record::{RecordReceiver, RecordSender, record_channel};
 
@@ -95,6 +100,127 @@ fn endpoint_reason(health: &EndpointHealth) -> String {
         EndpointHealth::Unknown => "unknown".to_owned(),
     }
 }
+
+/// ⭐ **输入监听交接的抽头**（T-FIX-2005449）：录制端生产者跨流开关的交接点。
+///
+/// 宿主（`EngineHost`）在构造期建好它（连同交接通道的生产端），经
+/// [`DeviceInputFactory::with_monitor_tap`] 交给输入源工厂；工厂每次打开／重建
+/// 输入流时新建一对监听抽头（生产端进捕获闭包、接收端经这里投递进运行时）。
+///
+/// ## 线程纪律
+///
+/// * `offer` / `retry_pending` 只在**控制线程**（打开／重建）与**录音工作线程**
+///   （`next_block` 的重试）上跑，⛔ 不在音频回调里 —— 因此这里的 `Mutex` 与
+///   "暂存满时丢掉旧接收端"都是合法的（旧接收端在非 RT 线程上释放，正是退役
+///   队列的本职；音频线程上旧接收端只经退役环离开，见
+///   [`yeban_engine::input_monitor`] 的安装步）。
+/// * 锁中毒 ⇒ 拿里面的值继续用（`into_inner()`），⛔ 不 panic —— 抽头
+///   绝不能把一次录音拖垮。
+/// * `controls` 的 Arc 由宿主换代时经 [`Self::set_controls`] 更新（见
+///   [`crate::engine_host::EngineHost`] 的 `sync_input_monitor_controls`）：
+///   宿主的 Arc 每代换一次，抽头必须跟上**当前**那份 —— 旧 Arc 上的开关写入
+///   再也到不了引擎，新流的监听门会按旧值错开／错关。
+pub struct InputMonitorTap {
+    /// 生产端门控读的开关 Arc（宿主换代时更新）。
+    controls: Mutex<Arc<InputMonitorControls>>,
+    /// 交接生产端 ＋ 暂存的接收端（一把锁管两样：重试与投递是同一段临界区）。
+    handover: Mutex<InputMonitorHandoverState>,
+}
+
+/// `InputMonitorTap` 的可变态（锁内）。
+struct InputMonitorHandoverState {
+    /// 交接通道的生产端（宿主持有消费端，装进每一代运行时）。
+    producer: InputMonitorHandoverProducer,
+    /// 交接环满时暂存的接收端（至多一份 —— 新的取代旧的，⛔ 不排队）。
+    pending: Option<RecordReceiver>,
+}
+
+impl std::fmt::Debug for InputMonitorTap {
+    /// 手写 `Debug`：只暴露暂存的在场与否（接收端本身不展开）。
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let pending = self
+            .handover
+            .lock()
+            .map(|state| state.pending.is_some())
+            .unwrap_or(false);
+        formatter
+            .debug_struct("InputMonitorTap")
+            .field("pending", &pending)
+            .finish_non_exhaustive()
+    }
+}
+
+/// 锁中毒也照常用（拿里面的值继续，⛔ 不 panic）。
+fn tap_lock<'lock, T>(mutex: &'lock Mutex<T>) -> std::sync::MutexGuard<'lock, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl InputMonitorTap {
+    /// 建一个抽头（宿主构造期调）：`controls` 必须是宿主当时那份 Arc
+    /// （⛔ 不是另建一份 —— 开关写入只认宿主那一份）。
+    #[must_use]
+    pub fn new(
+        controls: Arc<InputMonitorControls>,
+        producer: InputMonitorHandoverProducer,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            controls: Mutex::new(controls),
+            handover: Mutex::new(InputMonitorHandoverState {
+                producer,
+                pending: None,
+            }),
+        })
+    }
+
+    /// 当前的开关 Arc（建抽头对时用 —— 每次现取，⛔ 不缓存旧 Arc）。
+    #[must_use]
+    pub fn controls(&self) -> Arc<InputMonitorControls> {
+        Arc::clone(&tap_lock(&self.controls))
+    }
+
+    /// 换代时跟上宿主的新 Arc（宿主 `sync_input_monitor_controls` 调）。
+    pub fn set_controls(&self, controls: Arc<InputMonitorControls>) {
+        *tap_lock(&self.controls) = controls;
+    }
+
+    /// 把一份新接收端投递进交接环。
+    ///
+    /// 先把暂存的那份重试投出去，再投新的；新的投不进去（环满）⇒ 暂存它。
+    /// 暂存重试失败 ⇒ 旧的那份被新的取代（`Err` 里的接收端直接丢 ——
+    /// 非 RT 线程，合法；旧流的接收端反正再也不会被装上，留着它只是占位）。
+    /// **调用方（打开／重建／`next_block`）⛔ 不用检查返回值** —— 投不进去
+    /// 自有暂存顶着，`next_block` 每拍重试。
+    pub fn offer(&self, receiver: RecordReceiver) {
+        let mut state = tap_lock(&self.handover);
+        if let Some(pending) = state.pending.take() {
+            // 重试失败 ⇒ 旧的被新的取代（见文档）；成功 ⇒ 继续投新的。
+            let _ = state.producer.offer_or_return(pending);
+        }
+        if let Some(returned) = state.producer.offer_or_return(receiver) {
+            state.pending = Some(returned);
+        }
+    }
+
+    /// 重试暂存的那份（`next_block` 每拍调一次；空时是快路径空操作）。
+    pub fn retry_pending(&self) {
+        let mut state = tap_lock(&self.handover);
+        if let Some(pending) = state.pending.take()
+            && let Some(returned) = state.producer.offer_or_return(pending)
+        {
+            state.pending = Some(returned);
+        }
+    }
+
+    /// 暂存里有没有接收端（诊断读数：0/1）。
+    #[must_use]
+    pub fn pending_count(&self) -> usize {
+        usize::from(tap_lock(&self.handover).pending.is_some())
+    }
+}
+
+const _: () = assert_send::<Arc<InputMonitorTap>>();
 
 /// ⭐ **输入源工厂**（本单新增的**唯一**接线缝）。
 ///
@@ -162,6 +288,11 @@ pub struct DeviceInputFactory {
     /// `open_input_named` 精确命中；不在场 ⇒ 响亮报错点名
     /// （走本工厂既有的 `Err(String)` 通道），⛔ 不静默改用默认设备。
     device_name: Option<String>,
+    /// ⭐ 输入监听交接的抽头（T-FIX-2005449）：宿主在构造期建好、经
+    /// [`Self::with_monitor_tap`] 交进来；`None` = 宿主没接监听
+    /// （`Default` 直接构造 / 判据工厂）⇒ 本工厂的行为与修前**逐位相同**
+    /// （开普通输入流，不建监听抽头、不投递）。
+    monitor_tap: Option<Arc<InputMonitorTap>>,
 }
 
 impl DeviceInputFactory {
@@ -169,7 +300,34 @@ impl DeviceInputFactory {
     /// 输入设备名；`None` = 系统默认输入设备。
     #[must_use]
     pub fn with_device_name(device_name: Option<String>) -> Self {
-        Self { device_name }
+        Self {
+            device_name,
+            monitor_tap: None,
+        }
+    }
+
+    /// 接上输入监听交接的抽头（T-FIX-2005449；宿主调，见
+    /// [`crate::engine_host::EngineHost::input_monitor_tap`]）。
+    #[must_use]
+    pub fn with_monitor_tap(mut self, tap: Arc<InputMonitorTap>) -> Self {
+        self.monitor_tap = Some(tap);
+        self
+    }
+
+    /// 建一对监听抽头（生产端 + 接收端）；没接抽头 ⇒ `None`。
+    ///
+    /// 声道数是**调用方给的**（打开时 = 请求值，重开时 = 协商值 —— 与
+    /// [`device_ring`] 同一条"环宽 = 协商值"纪律）；生产端进
+    /// `open_input_named_monitored`，接收端由调用方在流 `play()` 成功后
+    /// 经抽头投递（失败／未起播的流那一对直接丢，⛔ 不投递）。
+    fn monitor_pair(&self, channels: u16) -> Option<(InputMonitorProducer, RecordReceiver)> {
+        let tap = self.monitor_tap.as_ref()?;
+        let controls = tap.controls();
+        Some(input_monitor_channel(
+            &controls,
+            INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES,
+            channels.max(1),
+        ))
     }
 
     /// 本工厂打开输入流时要用的设备名（`None` = 系统默认）。
@@ -232,9 +390,17 @@ impl InputSourceFactory for DeviceInputFactory {
         // 第一次那条流**从未 `play()`** ⇒ 丢掉它不占用设备（引擎自己的
         // `opening_the_default_input_device_never_panics` 用的就是这条生命期口径）。
         let (sender, receiver) = device_ring(options, requested);
-        let handle = open_input_named(
+        // ⭐ T-FIX-2005449：监听抽头对与录音环**同时**建（声道数 = 请求值）；
+        // 生产端进捕获闭包（`monitor = None` ⇒ 与旧 `open_input_named` 逐位相同），
+        // 接收端在流 `play()` 成功后才经抽头投递（见下面的投递点）。
+        let (monitor_producer, monitor_receiver) = match self.monitor_pair(requested) {
+            Some((producer, receiver)) => (Some(producer), Some(receiver)),
+            None => (None, None),
+        };
+        let handle = open_input_named_monitored(
             &Self::engine_config_for(options, requested),
             sender,
+            monitor_producer,
             self.device_name.as_deref(),
         )
         .map_err(|error| format!("打开输入设备失败（{error}）"))?;
@@ -262,16 +428,28 @@ impl InputSourceFactory for DeviceInputFactory {
         //    线程上（⛔ 不在音频回调里，不受红线 7 约束）。转换状态由协商
         //    结果如实携带（`resampling()`），⛔ 不是静默转换。
         let negotiated = *handle.negotiated();
-        let (receiver, handle, negotiated) = if negotiated.channels.max(1) == requested {
-            (receiver, handle, negotiated)
+        let (receiver, handle, negotiated, monitor_receiver) = if negotiated.channels.max(1)
+            == requested
+        {
+            (receiver, handle, negotiated, monitor_receiver)
         } else {
             // ① 的第一半：设备的声道数与请求值不同 ⇒ **按协商值重建环**。
             let channels = negotiated.channels.max(1);
             drop(handle);
+            // ⭐ T-FIX-2005449：第一对监听抽头**不投递** —— 它的生产端随
+            // 未起播的流一起丢（流从未 `play()`，一帧都没推过监听环）。
+            drop(monitor_receiver);
             let (sender, receiver) = device_ring(options, channels);
-            let handle = open_input_named(
+            // ⭐ 第二对按**协商值**建（与录音环同宽 —— 回调按设备声道数切块推监听环，
+            // 宽度差一位 ⇒ 监听帧逐帧拒收，与 `#130` 同一条缺陷）。
+            let (monitor_producer, monitor_receiver) = match self.monitor_pair(channels) {
+                Some((producer, receiver)) => (Some(producer), Some(receiver)),
+                None => (None, None),
+            };
+            let handle = open_input_named_monitored(
                 &Self::engine_config_for(options, channels),
                 sender,
+                monitor_producer,
                 self.device_name.as_deref(),
             )
             .map_err(|error| format!("按设备协商到的 {channels} 声道重开输入流失败（{error}）"))?;
@@ -293,12 +471,18 @@ impl InputSourceFactory for DeviceInputFactory {
                     negotiated.source_rate
                 ));
             }
-            (receiver, handle, again)
+            (receiver, handle, again, monitor_receiver)
         };
         // ⚠ **必须 `play()`**：`InputStreamHandle` 只是"流在场"，不起播 ⇒ 回调一帧都不来。
         handle
             .play()
             .map_err(|error| format!("启动输入流失败（{error}）"))?;
+        // ⭐ T-FIX-2005449：流已起播 ⇒ 现在才把最终的监听接收端投递进交接环
+        // （投不进去时抽头暂存它，`next_block` 每拍重试；`open` 本身不因此失败 ——
+        //  监听是叠加路，⛔ 不许因为交接环一时满了就让整次录音打不开）。
+        if let (Some(tap), Some(receiver)) = (self.monitor_tap.as_ref(), monitor_receiver) {
+            tap.offer(receiver);
+        }
         // ⭐ 声道数**取自环本身**（`DeviceInputSource::new`）：源报的宽度与环的宽度
         // 因此在结构上不可能分叉 ⇒ `#130` 那条"逐帧拒收"的缺陷无法再出现。
         //
@@ -306,6 +490,11 @@ impl InputSourceFactory for DeviceInputFactory {
         // 看护仍能读端点健康。
         let probe = handle.endpoint_probe();
         let mut source = DeviceInputSource::new(receiver, handle);
+        // ⭐ T-FIX-2005449：把抽头交给源 —— `next_block`（录音工作线程）每拍
+        // 重试暂存的投递（交接环满时那一拍的 `offer` 没进去）。
+        if let Some(tap) = self.monitor_tap.as_ref() {
+            source.attach_monitor_tap(Arc::clone(tap));
+        }
         // ⭐ 转换器按**最终**协商结果挂：设备率 → 请求率；等率 ⇒ `None`（直通）。
         source.attach_converter(yeban_engine::resample::RateConverter::new(
             negotiated.sample_rate,
@@ -318,14 +507,31 @@ impl InputSourceFactory for DeviceInputFactory {
         let rebuild_options = *options;
         let rebuild_device = self.device_name.clone();
         let expected = negotiated;
+        let rebuild_tap = self.monitor_tap.clone();
         source.attach_supervisor(
             move || probe.poll(),
             Box::new(
                 move |channels: u16| -> Result<(RecordReceiver, InputStreamHandle), String> {
                     let (sender, receiver) = device_ring(&rebuild_options, channels);
-                    let handle = open_input_named(
+                    // ⭐ T-FIX-2005449：重建流也新建一对监听抽头（与 `open` 同款：
+                    // 生产端进捕获闭包，接收端在 `play()` 成功后投递；重建失败／
+                    // 协商不一致 ⇒ 这一对直接丢，⛔ 不投递）。
+                    let (monitor_producer, monitor_receiver) = match rebuild_tap.as_ref() {
+                        Some(tap) => {
+                            let controls = tap.controls();
+                            let (producer, receiver) = input_monitor_channel(
+                                &controls,
+                                INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES,
+                                channels.max(1),
+                            );
+                            (Some(producer), Some(receiver))
+                        }
+                        None => (None, None),
+                    };
+                    let handle = open_input_named_monitored(
                         &DeviceInputFactory::engine_config_for(&rebuild_options, channels),
                         sender,
+                        monitor_producer,
                         rebuild_device.as_deref(),
                     )
                     .map_err(|error| format!("重建输入流失败（{error}）"))?;
@@ -348,6 +554,9 @@ impl InputSourceFactory for DeviceInputFactory {
                     handle
                         .play()
                         .map_err(|error| format!("重建后启动输入流失败（{error}）"))?;
+                    if let (Some(tap), Some(receiver)) = (rebuild_tap.as_ref(), monitor_receiver) {
+                        tap.offer(receiver);
+                    }
                     Ok((receiver, handle))
                 },
             ),
@@ -396,6 +605,10 @@ pub struct DeviceInputSource<H> {
     /// [`DeviceInputSource::attach_converter`] 挂上；`next_block` 据此把
     /// **设备率**帧换成**请求率**帧再交出去。`None` = 等率直通（现行为）。
     converter: Option<yeban_engine::resample::RateConverter>,
+    /// ⭐ **输入监听交接的抽头**（T-FIX-2005449）：工厂在打开后经
+    /// [`DeviceInputSource::attach_monitor_tap`] 装上；`None` = 没接监听
+    /// （判据假源 / 静音腿 / 旧工厂）⇒ `next_block` 只做拉帧，行为与修前逐字相同。
+    monitor_tap: Option<Arc<InputMonitorTap>>,
     /// ⭐ **端点健康探针**（T-FIX-538）：真设备腿由工厂经
     /// [`DeviceInputSource::attach_supervisor`] 装上；判据/静音腿没有。
     ///
@@ -435,6 +648,7 @@ impl<H: std::fmt::Debug> std::fmt::Debug for DeviceInputSource<H> {
             .field("handle", &self.handle)
             .field("resampling", &self.converter.is_some())
             .field("supervised", &self.probe.is_some())
+            .field("monitor_tap", &self.monitor_tap.is_some())
             .field("capture", &self.capture)
             .finish()
     }
@@ -455,6 +669,7 @@ impl<H> DeviceInputSource<H> {
             handle,
             channels,
             converter: None,
+            monitor_tap: None,
             probe: None,
             rebuild: None,
             capture: CaptureHealth::default(),
@@ -464,6 +679,15 @@ impl<H> DeviceInputSource<H> {
             rebuild_backoff_ms: 0,
             awaiting_recovery: None,
         }
+    }
+
+    /// ⭐ **装上监听抽头**（T-FIX-2005449）：真设备腿由工厂在打开后调；
+    /// 判据的假源、显式静音腿不装 ⇒ 它们的 `next_block` 只做拉帧。
+    ///
+    /// 装上之后，`next_block`（录音工作线程，⛔ 不是音频回调）每拍重试一次
+    /// 暂存的投递 —— 交接环满的那一拍 `offer` 没进去的接收端，在这里补上。
+    pub fn attach_monitor_tap(&mut self, tap: Arc<InputMonitorTap>) {
+        self.monitor_tap = Some(tap);
     }
 
     /// ⭐ **装上看护**（T-FIX-538）：端点探针 ＋ 重建器。
@@ -569,6 +793,11 @@ impl<H: InputBackendHealthReader> InputSource for DeviceInputSource<H> {
 
     fn next_block(&mut self, frames: usize, out: &mut [f32]) -> usize {
         let got = self.pull_block(frames, out);
+        // ⭐ T-FIX-2005449：拉完这一拍重试暂存的监听投递（录音工作线程上跑，
+        // ⛔ 不在音频回调里；空时是快路径空操作）。
+        if let Some(tap) = self.monitor_tap.as_ref() {
+            tap.retry_pending();
+        }
         // ⭐ T-FIX-538：拉完这一拍立刻过一遍捕获看护（零帧计时 → 端点健康 → 重建）。
         self.track_capture(got);
         got
@@ -771,6 +1000,21 @@ pub fn input_factory_with_selection(
     }
 }
 
+/// ⭐ 同 [`input_factory_with_selection`]，外加**输入监听交接的抽头**
+/// （T-FIX-2005449）：真设备工厂接上抽头，打开／重建输入流时新建监听抽头对
+/// 并投递接收端；静音腿不带抽头（它不打开任何设备 ⇒ 没有生产端可接）。
+#[must_use]
+pub fn input_factory_with_selection_and_tap(
+    selector: Option<&str>,
+    device_name: Option<String>,
+    tap: Arc<InputMonitorTap>,
+) -> Rc<dyn InputSourceFactory> {
+    match selector.map(str::trim) {
+        Some("silence") => Rc::new(SilenceFactory),
+        _ => Rc::new(DeviceInputFactory::with_device_name(device_name).with_monitor_tap(tap)),
+    }
+}
+
 /// ⭐ **产品默认的输入源工厂**：真设备源（`YEBAN_RECORD_SOURCE=silence` ⇒ 显式静音腿）。
 ///
 /// ⭐ T-FIX-71：真设备腿带上设置里存过的输入设备名（没存过 ⇒ 系统默认
@@ -781,6 +1025,15 @@ pub fn default_input_factory() -> Rc<dyn InputSourceFactory> {
     let selector = std::env::var(RECORD_SOURCE_ENV).ok();
     let stored = crate::settings::load();
     input_factory_with_selection(selector.as_deref(), stored.audio_input_device)
+}
+
+/// ⭐ 同 [`default_input_factory`]，外加**输入监听交接的抽头**
+/// （T-FIX-2005449；宿主调，见 [`crate::engine_host::EngineHost::input_monitor_tap`]）。
+#[must_use]
+pub fn default_input_factory_with_tap(tap: Arc<InputMonitorTap>) -> Rc<dyn InputSourceFactory> {
+    let selector = std::env::var(RECORD_SOURCE_ENV).ok();
+    let stored = crate::settings::load();
+    input_factory_with_selection_and_tap(selector.as_deref(), stored.audio_input_device, tap)
 }
 
 #[cfg(test)]
@@ -935,5 +1188,145 @@ mod tests {
         assert_eq!(accepted, 44_100, "整秒设备帧必须全部进环");
         let mut out = vec![0.0f32; 48_000 * 2];
         let _ = source.next_block(100, &mut out);
+    }
+
+    // ── T-FIX-2005449：`InputMonitorTap` 的投递／暂存／重试语义（无设备）──
+
+    /// 建一个抽头（判据用）：交接环容量 2、开关开 ＋ 已武装；消费端留给判据读。
+    fn tap_with_consumer() -> (Arc<InputMonitorTap>, InputMonitorHandoverConsumer) {
+        use yeban_engine::input_monitor::{
+            INPUT_MONITOR_HANDOVER_CAPACITY, InputMonitorHandoverConsumer,
+            input_monitor_handover_channel,
+        };
+        let controls = Arc::new(InputMonitorControls::new());
+        controls.set_enabled(true);
+        controls.set_armed(true);
+        let (producer, consumer) = input_monitor_handover_channel(INPUT_MONITOR_HANDOVER_CAPACITY);
+        let tap = InputMonitorTap::new(controls, producer);
+        (tap, consumer)
+    }
+
+    /// 建一枚接收端令牌（判据用）：生产端直接丢 —— 接收端本身是有效的环消费端，
+    /// 投递进交接环后能原样取出来（帧路不走这里）。
+    fn receiver_token() -> RecordReceiver {
+        let controls = Arc::new(InputMonitorControls::new());
+        controls.set_enabled(true);
+        controls.set_armed(true);
+        let (_producer, receiver) =
+            input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+        receiver
+    }
+
+    /// ⭐⭐ **判据（T-FIX-2005449）**：抽头 `offer` ⇒ 接收端立刻进交接环；
+    /// 环满 ⇒ 新的暂存（`pending_count == 1`），⛔ 不丢、⛔ 不 panic；
+    /// 消费端腾出位置后 `retry_pending` ⇒ 暂存的那份进去。
+    ///
+    /// 反向腿：把 `offer` 的暂存分支删掉 ⇒ 本判据在 `pending_count`
+    /// （实得 0）处红；把 `retry_pending` 删掉 ⇒ 暂存的那份永远取不出来。
+    #[test]
+    fn monitor_tap_parks_when_the_handover_ring_is_full_and_retries() {
+        let (tap, mut consumer) = tap_with_consumer();
+        assert_eq!(tap.pending_count(), 0, "前提：暂存一开始是空的");
+        tap.offer(receiver_token());
+        tap.offer(receiver_token());
+        assert_eq!(tap.pending_count(), 0, "环容量 2，前两份必须直接进去");
+        tap.offer(receiver_token());
+        assert_eq!(tap.pending_count(), 1, "第三份进不去 ⇒ 必须暂存（⛔ 不丢）");
+        // 消费端取走一份 ⇒ 环里腾出一个位置。
+        assert!(consumer.take().is_some(), "环里必须有第一份接收端可取");
+        tap.retry_pending();
+        assert_eq!(tap.pending_count(), 0, "腾出位置后重试 ⇒ 暂存必须被清掉");
+        // 三份都在环里（取走一份 + 暂存补进去的一份 + 原来第二份）。
+        assert!(consumer.take().is_some(), "环里必须有第二份接收端可取");
+        assert!(consumer.take().is_some(), "环里必须有第三份接收端可取");
+        assert!(consumer.take().is_none(), "三份都取走后环必须是空的");
+    }
+
+    /// ⭐⭐ **判据（T-FIX-2005449）**：`offer` 先重试暂存的那份，再投新的 ——
+    /// 顺序是先进先出（暂存的在前、新的在后），⛔ 不是新的插队。
+    ///
+    /// 反向腿：把 `offer` 开头的重试删掉 ⇒ 本判据在取出的顺序（新的先出来）
+    /// 处红。
+    #[test]
+    fn monitor_tap_offer_retries_the_parked_receiver_before_the_new_one() {
+        let (tap, mut consumer) = tap_with_consumer();
+        let controls = Arc::new(InputMonitorControls::new());
+        controls.set_enabled(true);
+        controls.set_armed(true);
+        let (mut producer_a, receiver_a) =
+            input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+        let (mut producer_b, receiver_b) =
+            input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+        let (mut producer_c, receiver_c) =
+            input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+        // A、B、C 各喂一帧不同的左声道值（0.1/0.2/0.3）—— 接收端本身没有 id，
+        // 喂帧是最直接的身份标记。
+        for (producer, value) in [
+            (&mut producer_a, 0.1f32),
+            (&mut producer_b, 0.2f32),
+            (&mut producer_c, 0.3f32),
+        ] {
+            assert_eq!(
+                producer.push(&[value, 0.0], 2),
+                1,
+                "前提：每份接收端必须喂进一帧身份标记"
+            );
+        }
+        tap.offer(receiver_a);
+        tap.offer(receiver_b);
+        tap.offer(receiver_c);
+        assert_eq!(tap.pending_count(), 1, "前提：C 必须暂存");
+        assert!(consumer.take().is_some(), "前提：先取走 A 腾位置");
+        // `offer` 一枚新的 D（无标记）：它先重试暂存的 C，再投 D ⇒ D 暂存下来。
+        tap.offer(receiver_token());
+        assert_eq!(tap.pending_count(), 1, "D 必须暂存（C 已先进环）");
+        // 环里现在是 B、C（按先进先出）：取出来读左声道值验证顺序。
+        let mut first = consumer.take().expect("环里必须有 B");
+        let mut frames = Vec::new();
+        first.drain_frames(1, |frame| frames.extend_from_slice(frame));
+        assert_eq!(
+            frames.first().copied(),
+            Some(0.2f32),
+            "第二份取出的必须是 B（0.2），⛔ 不是 C 或 D"
+        );
+        let mut second = consumer.take().expect("环里必须有 C");
+        frames.clear();
+        second.drain_frames(1, |frame| frames.extend_from_slice(frame));
+        assert_eq!(
+            frames.first().copied(),
+            Some(0.3f32),
+            "第三份取出的必须是 C（0.3）—— 暂存的先于新的进环"
+        );
+        // D 还在暂存里：重试 ⇒ 进环。
+        tap.retry_pending();
+        assert_eq!(tap.pending_count(), 0, "重试后暂存必须是空的");
+        assert!(
+            consumer.take().is_some(),
+            "环里必须有 D（重试投进去的那份）"
+        );
+    }
+
+    /// ⭐⭐ **判据（T-FIX-2005449）**：`set_controls` 换掉抽头的开关 Arc
+    /// （宿主换代时的跟进动作）—— 之后建的抽头对用新 Arc 的开关值。
+    ///
+    /// 反向腿：把 `set_controls` 的赋值删掉 ⇒ 本判据在 `controls()` 返回的
+    /// 还是旧 Arc（新 Arc 上的 `enabled` 读不到）处红。
+    #[test]
+    fn monitor_tap_follows_the_host_controls_arc_on_generation_change() {
+        let (tap, _consumer) = tap_with_consumer();
+        let fresh = Arc::new(InputMonitorControls::new());
+        fresh.set_enabled(true);
+        fresh.set_armed(false);
+        tap.set_controls(Arc::clone(&fresh));
+        let current = tap.controls();
+        assert!(
+            Arc::ptr_eq(&current, &fresh),
+            "set_controls 之后抽头必须持有新的 Arc（⛔ 不是旧的那份）"
+        );
+        assert_eq!(
+            current.snapshot(),
+            (true, false, 1.0, false),
+            "新 Arc 的开关值必须原样可读（开、未武装、增益 1、不丢设备）"
+        );
     }
 }

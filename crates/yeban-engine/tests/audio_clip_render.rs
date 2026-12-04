@@ -588,8 +588,9 @@ fn the_shape_costs_are_read_not_hand_written() {
     // T-FIX-2005358: EngineRuntime 现读 52_752 B = 52_704 + 48 B（b33ada06c 实时弯音片：SynthEngine.live_bend: Option<(EntityId, u8)>；bisect + 字段探针实测，归因见本判据注释）。
     // T-FIX-2005298: EngineRuntime 现读 57_312 B = 52_752 + 4_560 B（归因见 tests/rt_new_boxed.rs 同名钉住点）。
     // T-FIX-2005372: EngineRuntime 现读 57_360 B = 57_312 + 48 B（输入监听片字段本体 40 B，叠加后对齐填充 +8 B，实测 +48 B；红线 204800 不变，余量 147440 B）。
+    // T-FIX-2005449: EngineRuntime 现读 57_488 B = 57_360 + 128 B（交接片字段本体 136 B：交接消费端 24 + 退役生产端 24 + 暂存／待退 Option<RecordReceiver> 各 32 + 统计 24；8 B 落进既有对齐填充；字段探针实测；红线 204800 不变，余量 147312 B）。
     assert_eq!(
-        runtime, 57_360,
+        runtime, 57_488,
         "EngineRuntime 的现读值。⭐ T-FIX-2004937 返工重钉：52_656 → 52_704（T-FIX-2004761 场景启动片后基线实测已是 52704 B，原钉值过期；本单 EQ 不动 EngineRuntime）。**T-FIX-68 两容量计数 ＋16 ⇒ 47904；T-FIX-238 回调观测 ＋16 ⇒ 47920**；**`P2`（轨道槽可配）之后从 200112 降到 45648**：\
          声部池（默认 1024 槽）、插入池（65 槽）、混响池、卷积池、声相表、键抽头表\
          全部改成**构造期堆分配**（`Box<[_]>`）⇒ 结构体本身只剩瘦指针，\

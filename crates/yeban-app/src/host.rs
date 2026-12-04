@@ -11996,7 +11996,13 @@ fn wire_transport_with_wiring(
             let playhead_engine = Rc::clone(&engine);
             RecordWiring {
                 plan: crate::record_wav::RecordPlan::production(),
-                factory: crate::record_device::default_input_factory(),
+                // ⭐ T-FIX-2005449：宿主接了监听抽头 ⇒ 真设备工厂也接上它
+                // （打开／重建输入流时新建监听抽头对、投递接收端进运行时）；
+                // 没接（`Default` 直接构造的宿主）⇒ 旧工厂，行为逐位相同。
+                factory: match engine.borrow().input_monitor_tap() {
+                    Some(tap) => crate::record_device::default_input_factory_with_tap(tap),
+                    None => crate::record_device::default_input_factory(),
+                },
                 outcome: Rc::new(UiRecordOutcome),
                 playhead_tick: Rc::new(move || playhead_engine.borrow().transport().position_ticks),
                 // ⭐ T-FIX-748：默认接线给真端口 ⇒ 预备拍发声。

@@ -258,7 +258,9 @@ use crate::cc_state::ControlChangeState;
 use crate::fpu::{self, FtzDazOutcome};
 use crate::graph::{CompensationBank, EdgeBank, PhaseBank};
 use crate::input_monitor::{
-    InputMonitorControls, InputMonitorStatus, discard_input_monitor, drain_input_monitor,
+    InputMonitorControls, InputMonitorHandoverCarry, InputMonitorHandoverConsumer,
+    InputMonitorHandoverStats, InputMonitorRetireProducer, InputMonitorStatus,
+    discard_input_monitor, drain_input_monitor,
 };
 use crate::insert::{
     ChannelStrip, ChannelStripParams, CompressorParams, ConvolutionReverb, ConvolutionReverbParams,
@@ -1034,6 +1036,12 @@ pub struct EngineStats {
     /// 它与 [`Self::retire_drained`] 是退役回收的**两条**路径：读者交回的那一份 vs
     /// 写者 anchor 淘汰的那一份。只看一条会把"另一条在涨"误读成健康。
     pub retire_pruned: u64,
+    /// ⭐ 输入监听交接（T-FIX-2005449）：累计装进运行时的新接收端条数（单调不减，饱和）。
+    pub input_monitor_receivers_installed: u64,
+    /// ⭐ 输入监听交接（T-FIX-2005449）：累计交回退役通道的旧接收端条数（单调不减，饱和）。
+    pub input_monitor_receivers_retired: u64,
+    /// ⭐ 输入监听交接（T-FIX-2005449）：交接时从旧接收端排空丢掉的陈旧帧数（单调不减，饱和）。
+    pub input_monitor_stale_frames_discarded: u64,
     /// **释放线程归属**：首个执行退役释放的线程是否就是创建退役队列的那个线程
     /// （= 控制线程 / 释放归属线程；尚无释放时为 `true`）。
     ///
@@ -3966,10 +3974,47 @@ pub struct EngineRuntime {
     ///
     /// `None` ⇒ 没有抽头 ⇒ 监听不出声（判据 IM7 钉住这一点）；`Some` 时
     /// `process_quantum` 在 `!monitor_bypass` 块里排空混入（监听声 ⛔ 不进导出）。
-    /// 换代时宿主先用 [`Self::take_input_monitor_receiver`] 把它取回来，再装进新运行时。
+    /// 换代时宿主先用 [`Self::take_input_monitor_receiver`] 把它取回来，再经交接面
+    /// 重投进新运行时（见 [`Self::attach_input_monitor_handover`]）。
     ///
     /// * **尺寸**：`Option<RecordReceiver>`（见 `tests/bus_insert.rs` 的 B5 钉数归因）。
     input_monitor_receiver: Option<RecordReceiver>,
+    /// ⭐ **输入监听交接面的运行侧（T-FIX-2005449）**：控制面投递新接收端的无锁环消费端。
+    ///
+    /// 由 [`Self::attach_input_monitor_handover`] 在运行时被 move 走之前装入（与
+    /// `input_monitor_retire` 成对出现，⛔ 不拆开）；换代时宿主用
+    /// [`Self::take_input_monitor_handover`] 取回、装进新运行时。
+    /// `None` ⇒ 没有交接面（旧的直接 attach 路径照旧工作；`process_quantum` 的安装步直接跳过）。
+    ///
+    /// * **尺寸**：`Option<rtrb::Consumer<RecordReceiver>>`（见 `tests/sfz_instrument.rs` 的钉数归因）。
+    input_monitor_handover: Option<InputMonitorHandoverConsumer>,
+    /// ⭐ **输入监听退役面的运行侧（T-FIX-2005449）**：换下来的旧接收端经它交回控制线程。
+    ///
+    /// 与 [`Self::input_monitor_handover`] 成对 attach；`None` ⇒ 没有退役通道
+    /// （旧接收端暂存在 [`Self::input_monitor_pending_retire`] 里，⛔ 不在音频线程释放）。
+    ///
+    /// * **尺寸**：`Option<rtrb::Producer<RecordReceiver>>`（见钉数归因）。
+    input_monitor_retire: Option<InputMonitorRetireProducer>,
+    /// ⭐ **暂存的新接收端（T-FIX-2005449）**：已从交接环取走、还没装进运行时的那一份。
+    ///
+    /// 只有一格：交接环容量是 2，安装步每量子只留最新的一份 —— 暂存里永远只有“最新”，
+    /// 被取代的旧份当场退役。旧接收端退不出去时新的一并留在这里，下量子再装。
+    ///
+    /// * **尺寸**：`Option<RecordReceiver>` 32 B（见钉数归因）。
+    input_monitor_staged: Option<RecordReceiver>,
+    /// ⭐ **暂存的退役接收端（T-FIX-2005449）**：已换下、还没送进退役环的那一份。
+    ///
+    /// 只有一格：退役环满（或没接退役通道）时旧接收端先放这里，下量子开头重试；
+    /// 安装步在它没送走之前不装新的 —— 旧接收端**一定**有去处，⛔ 不在音频线程释放。
+    ///
+    /// * **尺寸**：`Option<RecordReceiver>` 32 B（见钉数归因）。
+    input_monitor_pending_retire: Option<RecordReceiver>,
+    /// ⭐ **输入监听交接计数（T-FIX-2005449）**：累计安装 / 退役 / 排空的陈旧帧数。
+    ///
+    /// 经 [`Self::stats`] + 镜像响亮上报（控制面在设备腿上也能读）。单调不减（饱和加）。
+    ///
+    /// * **尺寸**：`InputMonitorHandoverStats` 24 B（见钉数归因）。
+    input_monitor_handover_stats: InputMonitorHandoverStats,
     scratch_events: [EngineEvent; SCRATCH_EVENTS],
     scratch_meters: [MeterFrame; SCRATCH_METERS],
     /// 单轨渲染结果（声相之前、单声道）。复用同一个缓冲，避免每轨一份。
@@ -5048,6 +5093,14 @@ impl EngineRuntime {
             // `EngineHost::sync_input_monitor_controls`）。
             put!(input_monitor, Arc::new(InputMonitorControls::new()));
             put!(input_monitor_receiver, None);
+            put!(input_monitor_handover, None);
+            put!(input_monitor_retire, None);
+            put!(input_monitor_staged, None);
+            put!(input_monitor_pending_retire, None);
+            put!(
+                input_monitor_handover_stats,
+                InputMonitorHandoverStats::default()
+            );
             put!(scratch_events, [EngineEvent::IDLE; SCRATCH_EVENTS]);
             put!(scratch_meters, [MeterFrame::default(); SCRATCH_METERS]);
             put!(track_scratch, [0.0; DEFAULT_BLOCK_FRAMES]);
@@ -5602,6 +5655,145 @@ impl EngineRuntime {
         self.input_monitor_receiver.take()
     }
 
+    /// 把输入监听交接面装进运行时（T-FIX-2005449）。
+    ///
+    /// 必须在运行时被 move 走（装机 / 交给设备回调）**之前**调：之后控制面就再也
+    /// 拿不到 `&mut EngineRuntime` 了（与 `attach_input_monitor_receiver` 同一条纪律）。
+    /// 换代时宿主先用 [`Self::take_input_monitor_handover`] 把交接件取回来，再装进新运行时。
+    /// 两件成对出现（⛔ 不拆开）：只有交接环没有退役环时，旧接收端无处可去、安装会停滞。
+    pub fn attach_input_monitor_handover(
+        &mut self,
+        consumer: InputMonitorHandoverConsumer,
+        retire: InputMonitorRetireProducer,
+    ) {
+        self.input_monitor_handover = Some(consumer);
+        self.input_monitor_retire = Some(retire);
+    }
+
+    /// 把输入监听交接件从运行时取回来（换代时宿主用；`None` ⇒ 没装过交接面）。
+    ///
+    /// 连同已暂存的新接收端（`staged`）与暂存的退役接收端（`pending_retire`）一起交回；
+    /// 已装的接收端**不在**这里 —— 宿主另调 [`Self::take_input_monitor_receiver`] 取。
+    pub fn take_input_monitor_handover(&mut self) -> Option<InputMonitorHandoverCarry> {
+        if self.input_monitor_handover.is_none() || self.input_monitor_retire.is_none() {
+            return None;
+        }
+        Some(InputMonitorHandoverCarry {
+            consumer: self
+                .input_monitor_handover
+                .take()
+                .expect("上面已判交接面在场"),
+            retire: self
+                .input_monitor_retire
+                .take()
+                .expect("上面已判退役面在场"),
+            staged: self.input_monitor_staged.take(),
+            pending_retire: self.input_monitor_pending_retire.take(),
+        })
+    }
+
+    /// 输入监听交接的累计计数（控制面读口；设备腿上读镜像里的同一份数）。
+    #[must_use]
+    pub const fn input_monitor_handover_stats(&self) -> InputMonitorHandoverStats {
+        self.input_monitor_handover_stats
+    }
+
+    /// 输入监听交接：把控制面投递的新接收端在量子边界装进运行时（T-FIX-2005449）。
+    ///
+    /// 每 `process_quantum` 调用一次（量子开头、渲染之前），顺序固定：
+    /// 1. 暂存的退役对象先送走（退役环满 ⇒ 本量子不动，新接收端留在交接环里）；
+    /// 2. 从交接环取走全部待装（容量 2 ⇒ 最多两份）：只留最新的一份进暂存，
+    ///    其余排空后退役（退不出去的进暂存 —— 此时暂存一定是空的，见步骤 1 的返回路径）；
+    /// 3. 暂存的新接收端装进运行时：已装的旧接收端先排空（陈旧帧计数）再退役；
+    ///    退役环满 ⇒ 旧的进暂存、新的留在暂存，下量子再装。
+    ///
+    /// ⛔ 零分配、零锁、零阻塞 I/O、零日志：只有无锁 `pop`/`push` + 排空（`read_chunk`）。
+    /// 旧接收端只经退役环（或暂存槽）离开音频线程，⛔ 不在这里 `Drop`。
+    fn install_pending_input_monitor_receivers(&mut self) {
+        if self.input_monitor_handover.is_none() {
+            return;
+        }
+        // 1. 暂存的退役对象先送走；送不走 ⇒ 本量子不动。
+        if let Some(old) = self.input_monitor_pending_retire.take()
+            && !self.try_retire_input_monitor_receiver(old)
+        {
+            return;
+        }
+        // 2. 取走全部待装：只留最新的一份进暂存，其余排空后退役。
+        //    防御上限 4 拍：交接环容量是 2，超过的部分只可能是投递线程在安装中途
+        //    又投了新的 —— 剩下的留给下量子，⛔ 不在音频线程里打转。
+        //    （每次 `take` 都重新借：`try_retire` 要 `&mut self`，不能跨调用借住消费端。）
+        for _ in 0..4 {
+            let Some(rx) = self
+                .input_monitor_handover
+                .as_mut()
+                .and_then(InputMonitorHandoverConsumer::take)
+            else {
+                break;
+            };
+            if let Some(mut prev) = self.input_monitor_staged.replace(rx) {
+                let stale = discard_input_monitor(&mut prev);
+                self.input_monitor_handover_stats.stale_frames_discarded = self
+                    .input_monitor_handover_stats
+                    .stale_frames_discarded
+                    .saturating_add(stale as u64);
+                if !self.try_retire_input_monitor_receiver(prev) {
+                    return;
+                }
+            }
+        }
+        // 3. 暂存的新接收端装进运行时（暂存空 ⇒ 步骤 2 没取到新的，直接返回）。
+        //    暂存被占 ⇒ 本量子不装新的（见步骤 1 的返回路径 —— 暂存非空只可能来自步骤 2 的失败返回，
+        //    而那条路已经 return 了；这里的 early return 只是防御）。
+        if self.input_monitor_pending_retire.is_some() {
+            return;
+        }
+        let Some(new) = self.input_monitor_staged.take() else {
+            return;
+        };
+        if let Some(mut old) = self.input_monitor_receiver.take() {
+            let stale = discard_input_monitor(&mut old);
+            self.input_monitor_handover_stats.stale_frames_discarded = self
+                .input_monitor_handover_stats
+                .stale_frames_discarded
+                .saturating_add(stale as u64);
+            if !self.try_retire_input_monitor_receiver(old) {
+                // 退不出去：旧的已进暂存槽（`try_retire` 负责放），新的放回暂存，下量子再装。
+                self.input_monitor_staged = Some(new);
+                return;
+            }
+        }
+        self.input_monitor_receiver = Some(new);
+        self.input_monitor_handover_stats.installed = self
+            .input_monitor_handover_stats
+            .installed
+            .saturating_add(1);
+    }
+
+    /// 把一份旧接收端推进退役环；环满（或没接退役通道）⇒ 暂存进 `pending_retire`、返回 `false`。
+    ///
+    /// 成功 ⇒ `retired` +1。调用方在失败时**不要**再碰这份接收端 —— 它已经在暂存槽里，
+    /// 下量子开头由安装步的步骤 1 重试。
+    fn try_retire_input_monitor_receiver(&mut self, receiver: RecordReceiver) -> bool {
+        match self.input_monitor_retire.as_mut() {
+            Some(producer) => match producer.retire(receiver) {
+                Ok(()) => {
+                    self.input_monitor_handover_stats.retired =
+                        self.input_monitor_handover_stats.retired.saturating_add(1);
+                    true
+                }
+                Err(rtrb::PushError::Full(returned)) => {
+                    self.input_monitor_pending_retire = Some(returned);
+                    false
+                }
+            },
+            None => {
+                self.input_monitor_pending_retire = Some(receiver);
+                false
+            }
+        }
+    }
+
     /// 当前是否有排队的场景启动。
     #[must_use]
     pub const fn has_pending_scene_launch(&self) -> bool {
@@ -5801,6 +5993,9 @@ impl EngineRuntime {
     /// 本函数是实时路径：零分配、零锁、零阻塞 I/O [红线 7]。
     pub fn process_quantum(&mut self, output: &mut [f32], channels: u16) {
         self.arm_fpu_once();
+        // ⭐ 输入监听交接（T-FIX-2005449）：量子开头先装待装接收端（无锁交接 + 旧端退役；
+        // 旁通与否不影响安装 —— 安装本身不碰输出，混入仍由下面的 `!monitor_bypass` 块门控）。
+        self.install_pending_input_monitor_receivers();
         let channels = usize::from(channels.max(1));
         let total_frames = output.len() / channels;
         let mut offset = 0usize;
@@ -6037,6 +6232,11 @@ impl EngineRuntime {
             retire_drained: retire.drained(),
             retire_drain_calls: retire.drain_calls(),
             retire_pruned: self.snapshot.pruned(),
+            input_monitor_receivers_installed: self.input_monitor_handover_stats.installed,
+            input_monitor_receivers_retired: self.input_monitor_handover_stats.retired,
+            input_monitor_stale_frames_discarded: self
+                .input_monitor_handover_stats
+                .stale_frames_discarded,
             release_thread_is_main: retire.release_thread_is_owner(),
             foreign_drains: retire.foreign_drains(),
         }

@@ -12,6 +12,10 @@
 //! | IM7 | 监听开 ＋ 已武装 ＋ 喂抽头、但**没装接收端** ⇒ 输出与基线逐位相同、状态 `Idle`（⛔ 不崩、不出声、不假装） | 未装接收端时崩溃或幻听 |
 //! | IM8 | 有声工程 ＋ 监听开 ⇒ 输出逐位 `== 基线 + 监听信号`（监听叠加不扰动混音） | 监听混入改了原混音 |
 //! | IM9 | `capture_callback_with_monitor`：录音环与监听抽头双路推入；`None` ⇒ 只推录音环；开关关 ⇒ 监听路 0 帧 | 扇出漏路 / 门控漏了生产端 |
+//! | IM10 | 两代流开关：q0 装 A 响、q2 同边界投 B 又投 C ⇒ q2 起只响 C（最新者胜、B 从未装上）；统计 `installed=2, retired=2, stale=256` | 旧接收端没退役 / 陈旧帧漏进输出 / 超出的旧代被装上 |
+//! | IM11 | 声道数变化：立体声 A → 单声道 B ⇒ 切换后左右声道逐位 `== 0.5`（单声道映射双耳） | 声道数变化后静默 / 只响一边 / 崩溃 |
+//! | IM12 | 设备丢失：q2 丢设备 ＋ 投 B ⇒ q2–q3 全 0、状态 `DeviceLost`；q4 恢复后响 B（交接熬过丢失） | 丢设备后放陈旧帧 / 恢复后还响 A / 交接受丢失打断 |
+//! | IM13 | 关／未武装时投 A：推入 0 帧、q0 全 0；q1 开开关 ＋ 武装后喂 ⇒ q1 起响（安装不分开关态，门在生产端） | 关态也装帧 / 开开关后不响（安装被开关门控） |
 //!
 //! 夹具与 `tests/monitor_bus.rs` 同款（`support::render_with`；`at` 闭包在每个量子
 //! 边界上写开关、装接收端、喂抽头 —— 与控制面写原子标志是**同一只**
@@ -34,8 +38,10 @@ use std::sync::Arc;
 use support::render_with;
 use yeban_engine::device::capture_callback_with_monitor;
 use yeban_engine::input_monitor::{
-    INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, InputMonitorControls, InputMonitorProducer,
-    InputMonitorStatus, input_monitor_channel,
+    INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, INPUT_MONITOR_HANDOVER_CAPACITY,
+    INPUT_MONITOR_RETIRE_CAPACITY, InputMonitorControls, InputMonitorHandoverProducer,
+    InputMonitorProducer, InputMonitorRetireQueue, InputMonitorStatus, input_monitor_channel,
+    input_monitor_handover_channel, input_monitor_retire_channel,
 };
 use yeban_engine::record::record_channel;
 use yeban_model::{
@@ -633,5 +639,471 @@ fn capture_callback_fans_out_to_both_rings_and_gates_monitor() {
         got[0],
         vec![1.0f32, 1.0f32],
         "IM9(c) 录音环帧内容必须逐位一致"
+    );
+}
+
+// ── T-FIX-2005449：交接面判据 ────────────────────────────────────────────────
+
+/// 往生产端喂一整块（128 帧）常量信号；返回实际接受的帧数（测试线程上分配，无妨）。
+fn feed_block(producer: &mut InputMonitorProducer, left: f32, right: f32, channels: u16) -> usize {
+    let block: Vec<f32> = match channels {
+        1 => vec![left; 128],
+        _ => [left, right].repeat(128),
+    };
+    producer.push(&block, channels)
+}
+
+/// 交接 rig 的 q0 固定动作：在运行时上装交接面、开开关、武装。
+///
+/// 调用方在 q0 先调这个（它克隆运行时的那份 `Arc` 作控制面），再开抽头对、投递、
+/// 喂入。`handover_tx` 与 `retire_queue` 由调用方持有 —— 前者投递新接收端，
+/// 后者是控制面侧的退役队列（测试在每个 `at` 里排空它，模拟宿主心跳）。
+fn attach_handover_at_zero(
+    rig: &mut support::Runtime,
+    handover_tx: &mut Option<InputMonitorHandoverProducer>,
+    retire_queue: &mut Option<InputMonitorRetireQueue>,
+) -> Arc<InputMonitorControls> {
+    let controls = Arc::clone(rig.runtime.input_monitor_controls());
+    let (tx, rx) = input_monitor_handover_channel(INPUT_MONITOR_HANDOVER_CAPACITY);
+    let (retire_producer, queue) = input_monitor_retire_channel(INPUT_MONITOR_RETIRE_CAPACITY);
+    *handover_tx = Some(tx);
+    *retire_queue = Some(queue);
+    rig.runtime
+        .attach_input_monitor_handover(rx, retire_producer);
+    controls.set_enabled(true);
+    controls.set_armed(true);
+    controls
+}
+
+/// 断言渲染的某段量子逐位等于一对常量信号（左、右）。
+fn assert_quanta_signal(
+    heard: &support::Render,
+    from_quantum: usize,
+    quanta: usize,
+    left: f32,
+    right: f32,
+    label: &str,
+) {
+    let from = from_quantum * 128;
+    let to = (from_quantum + quanta) * 128;
+    for index in from..to {
+        assert_eq!(
+            heard.left[index].to_bits(),
+            left.to_bits(),
+            "{label} 第 {index} 帧：左声道必须逐位 == {left}"
+        );
+        assert_eq!(
+            heard.right[index].to_bits(),
+            right.to_bits(),
+            "{label} 第 {index} 帧：右声道必须逐位 == {right}"
+        );
+    }
+}
+
+/// IM10：两代流开关 —— q0 装 A 响，q2 同边界投 B 又投 C ⇒ q2 起只响 C。
+///
+/// B 也喂了 128 帧，但它从未被装上；A 在 q2 边界又被多喂了 128 帧 —— 两份
+/// 陈旧帧都必须在安装时排空计数（`stale_frames_discarded = 256`），
+/// 而不是混进输出。两份旧接收端都必须经退役环到达控制面（`retired = 2`）。
+#[test]
+fn two_generation_switch_sounds_only_the_newest_receiver() {
+    const SWITCH_AT: usize = 2;
+    const NEW_LEFT: f32 = 0.5;
+    const NEW_RIGHT: f32 = -0.5;
+    let mut handover_tx: Option<InputMonitorHandoverProducer> = None;
+    let mut retire_queue: Option<InputMonitorRetireQueue> = None;
+    let mut tx_a: Option<InputMonitorProducer> = None;
+    let mut tx_b: Option<InputMonitorProducer> = None;
+    let mut tx_c: Option<InputMonitorProducer> = None;
+    let heard = render_with(&silent_project(), QUANTA, 1, |quantum, rig| {
+        // 控制面心跳：排空退役队列（退役的接收端在这里被释放 —— 控制线程，不是音频线程）。
+        if let Some(queue) = retire_queue.as_mut() {
+            queue.drain(INPUT_MONITOR_RETIRE_CAPACITY);
+        }
+        match quantum {
+            0 => {
+                let controls = attach_handover_at_zero(rig, &mut handover_tx, &mut retire_queue);
+                let (mut producer, receiver) =
+                    input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+                handover_tx
+                    .as_mut()
+                    .unwrap()
+                    .offer(receiver)
+                    .expect("IM10 q0：交接环空着，投递 A 必须成功");
+                assert_eq!(
+                    feed_block(&mut producer, FEED_LEFT, FEED_RIGHT, 2),
+                    128,
+                    "IM10 q0：A 必须喂满一整块"
+                );
+                tx_a = Some(producer);
+            }
+            1 => {
+                assert_eq!(
+                    feed_block(tx_a.as_mut().unwrap(), FEED_LEFT, FEED_RIGHT, 2),
+                    128,
+                    "IM10 q1：A 必须喂满一整块"
+                );
+            }
+            SWITCH_AT => {
+                // A 又被多喂一整块 —— 安装 C 时它已是陈旧帧（计入 stale）。
+                assert_eq!(
+                    feed_block(tx_a.as_mut().unwrap(), FEED_LEFT, FEED_RIGHT, 2),
+                    128,
+                    "IM10 q2：A 的最后一整块必须喂进去（安装时排空计数）"
+                );
+                let controls = Arc::clone(rig.runtime.input_monitor_controls());
+                let (mut producer_b, receiver_b) =
+                    input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+                handover_tx
+                    .as_mut()
+                    .unwrap()
+                    .offer(receiver_b)
+                    .expect("IM10 q2：交接环有空位，投递 B 必须成功");
+                assert_eq!(
+                    feed_block(&mut producer_b, FEED_LEFT, FEED_RIGHT, 2),
+                    128,
+                    "IM10 q2：B 也必须喂满一整块（它从未被装上，帧全是陈旧帧）"
+                );
+                tx_b = Some(producer_b);
+                let (mut producer_c, receiver_c) =
+                    input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+                handover_tx
+                    .as_mut()
+                    .unwrap()
+                    .offer(receiver_c)
+                    .expect("IM10 q2：交接环还有空位，投递 C 必须成功");
+                assert_eq!(
+                    feed_block(&mut producer_c, NEW_LEFT, NEW_RIGHT, 2),
+                    128,
+                    "IM10 q2：C 必须喂满一整块"
+                );
+                tx_c = Some(producer_c);
+            }
+            _ => {
+                assert_eq!(
+                    feed_block(tx_c.as_mut().unwrap(), NEW_LEFT, NEW_RIGHT, 2),
+                    128,
+                    "IM10 q{quantum}：C 必须喂满一整块"
+                );
+            }
+        }
+    });
+    assert_quanta_signal(&heard, 0, SWITCH_AT, FEED_LEFT, FEED_RIGHT, "IM10");
+    assert_quanta_signal(
+        &heard,
+        SWITCH_AT,
+        QUANTA - SWITCH_AT,
+        NEW_LEFT,
+        NEW_RIGHT,
+        "IM10",
+    );
+    println!(
+        "[input-monitor IM10] installed={} retired={} stale={}",
+        heard.stats.input_monitor_receivers_installed,
+        heard.stats.input_monitor_receivers_retired,
+        heard.stats.input_monitor_stale_frames_discarded
+    );
+    assert_eq!(
+        heard.stats.input_monitor_receivers_installed, 2,
+        "IM10 必须正好装了 2 个接收端（A、C；B 从未装上）"
+    );
+    assert_eq!(
+        heard.stats.input_monitor_receivers_retired, 2,
+        "IM10 必须正好退役 2 个接收端（被取代的 B ＋ 被换下的 A）"
+    );
+    assert_eq!(
+        heard.stats.input_monitor_stale_frames_discarded, 256,
+        "IM10 必须正好丢掉 256 帧陈旧帧（A 的 128 ＋ B 的 128）"
+    );
+    assert_eq!(
+        retire_queue.as_ref().unwrap().retired(),
+        2,
+        "IM10 两份旧接收端必须都经退役环到达控制面"
+    );
+}
+
+/// IM11：声道数变化 —— 立体声 A → 单声道 B，切换后左右声道逐位 == 0.5。
+#[test]
+fn channel_count_change_maps_mono_to_both_ears() {
+    const SWITCH_AT: usize = 2;
+    const MONO: f32 = 0.5;
+    let mut handover_tx: Option<InputMonitorHandoverProducer> = None;
+    let mut retire_queue: Option<InputMonitorRetireQueue> = None;
+    let mut tx_a: Option<InputMonitorProducer> = None;
+    let mut tx_b: Option<InputMonitorProducer> = None;
+    let heard = render_with(&silent_project(), QUANTA, 1, |quantum, rig| {
+        if let Some(queue) = retire_queue.as_mut() {
+            queue.drain(INPUT_MONITOR_RETIRE_CAPACITY);
+        }
+        match quantum {
+            0 => {
+                let controls = attach_handover_at_zero(rig, &mut handover_tx, &mut retire_queue);
+                let (mut producer, receiver) =
+                    input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+                handover_tx
+                    .as_mut()
+                    .unwrap()
+                    .offer(receiver)
+                    .expect("IM11 q0：交接环空着，投递 A 必须成功");
+                assert_eq!(
+                    feed_block(&mut producer, FEED_LEFT, FEED_RIGHT, 2),
+                    128,
+                    "IM11 q0：A 必须喂满一整块"
+                );
+                tx_a = Some(producer);
+            }
+            1 => {
+                assert_eq!(
+                    feed_block(tx_a.as_mut().unwrap(), FEED_LEFT, FEED_RIGHT, 2),
+                    128,
+                    "IM11 q1：A 必须喂满一整块"
+                );
+            }
+            SWITCH_AT => {
+                let controls = Arc::clone(rig.runtime.input_monitor_controls());
+                let (mut producer_b, receiver_b) =
+                    input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 1);
+                handover_tx
+                    .as_mut()
+                    .unwrap()
+                    .offer(receiver_b)
+                    .expect("IM11 q2：交接环空着，投递单声道 B 必须成功");
+                assert_eq!(
+                    feed_block(&mut producer_b, MONO, MONO, 1),
+                    128,
+                    "IM11 q2：单声道 B 必须喂满一整块"
+                );
+                tx_b = Some(producer_b);
+            }
+            _ => {
+                assert_eq!(
+                    feed_block(tx_b.as_mut().unwrap(), MONO, MONO, 1),
+                    128,
+                    "IM11 q{quantum}：单声道 B 必须喂满一整块"
+                );
+            }
+        }
+    });
+    assert_quanta_signal(&heard, 0, SWITCH_AT, FEED_LEFT, FEED_RIGHT, "IM11");
+    assert_quanta_signal(&heard, SWITCH_AT, QUANTA - SWITCH_AT, MONO, MONO, "IM11");
+    assert_eq!(
+        heard.stats.input_monitor_receivers_installed, 2,
+        "IM11 必须正好装了 2 个接收端（立体声 A、单声道 B）"
+    );
+    assert_eq!(
+        heard.stats.input_monitor_receivers_retired, 1,
+        "IM11 必须正好退役 1 个接收端（被换下的 A）"
+    );
+    assert_eq!(
+        heard.stats.input_monitor_stale_frames_discarded, 0,
+        "IM11 切换时 A 的环是空的，不应有陈旧帧"
+    );
+}
+
+/// IM12：设备丢失 —— q2 丢设备 ＋ 投 B ⇒ q2–q3 全 0、状态 `DeviceLost`；
+/// q4 恢复后响 B（交接熬过丢失，生产端推入被丢失门控挡住）。
+#[test]
+fn device_loss_blocks_stale_frames_but_handover_survives() {
+    const LOSE_AT: usize = 2;
+    const RECOVER_AT: usize = 4;
+    const NEW_LEFT: f32 = 0.5;
+    const NEW_RIGHT: f32 = -0.5;
+    let mut handover_tx: Option<InputMonitorHandoverProducer> = None;
+    let mut retire_queue: Option<InputMonitorRetireQueue> = None;
+    let mut tx_a: Option<InputMonitorProducer> = None;
+    let mut tx_b: Option<InputMonitorProducer> = None;
+    let heard = render_with(&silent_project(), QUANTA, 1, |quantum, rig| {
+        if let Some(queue) = retire_queue.as_mut() {
+            queue.drain(INPUT_MONITOR_RETIRE_CAPACITY);
+        }
+        match quantum {
+            0 => {
+                let controls = attach_handover_at_zero(rig, &mut handover_tx, &mut retire_queue);
+                let (mut producer, receiver) =
+                    input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+                handover_tx
+                    .as_mut()
+                    .unwrap()
+                    .offer(receiver)
+                    .expect("IM12 q0：交接环空着，投递 A 必须成功");
+                assert_eq!(
+                    feed_block(&mut producer, FEED_LEFT, FEED_RIGHT, 2),
+                    128,
+                    "IM12 q0：A 必须喂满一整块"
+                );
+                tx_a = Some(producer);
+            }
+            1 => {
+                assert_eq!(
+                    feed_block(tx_a.as_mut().unwrap(), FEED_LEFT, FEED_RIGHT, 2),
+                    128,
+                    "IM12 q1：A 必须喂满一整块"
+                );
+            }
+            LOSE_AT => {
+                rig.runtime.input_monitor_controls().set_device_lost(true);
+                let controls = Arc::clone(rig.runtime.input_monitor_controls());
+                let (mut producer_b, receiver_b) =
+                    input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+                handover_tx
+                    .as_mut()
+                    .unwrap()
+                    .offer(receiver_b)
+                    .expect("IM12 q2：丢设备时投递 B 也必须成功（交接不依赖设备态）");
+                assert_eq!(
+                    feed_block(&mut producer_b, NEW_LEFT, NEW_RIGHT, 2),
+                    0,
+                    "IM12 q2：丢设备时生产端必须一帧都不接受"
+                );
+                tx_b = Some(producer_b);
+            }
+            3 => {
+                assert_eq!(
+                    rig.runtime.input_monitor_controls().status(),
+                    InputMonitorStatus::DeviceLost,
+                    "IM12 q3：丢设备期间状态必须是 DeviceLost"
+                );
+                assert_eq!(
+                    feed_block(tx_b.as_mut().unwrap(), NEW_LEFT, NEW_RIGHT, 2),
+                    0,
+                    "IM12 q3：丢设备时生产端必须一帧都不接受"
+                );
+            }
+            RECOVER_AT => {
+                rig.runtime.input_monitor_controls().set_device_lost(false);
+                assert_eq!(
+                    feed_block(tx_b.as_mut().unwrap(), NEW_LEFT, NEW_RIGHT, 2),
+                    128,
+                    "IM12 q4：恢复后 B 必须喂满一整块"
+                );
+            }
+            _ => {
+                assert_eq!(
+                    feed_block(tx_b.as_mut().unwrap(), NEW_LEFT, NEW_RIGHT, 2),
+                    128,
+                    "IM12 q{quantum}：B 必须喂满一整块"
+                );
+            }
+        }
+    });
+    assert_quanta_signal(&heard, 0, LOSE_AT, FEED_LEFT, FEED_RIGHT, "IM12");
+    let cut = LOSE_AT * 128;
+    let recover = RECOVER_AT * 128;
+    let nonzero_lost = heard.left[cut..recover]
+        .iter()
+        .chain(heard.right[cut..recover].iter())
+        .filter(|v| **v != 0.0)
+        .count();
+    assert_eq!(
+        nonzero_lost, 0,
+        "IM12 丢设备期间必须全 0（非零帧 {nonzero_lost}）—— 陈旧帧不许当信号放出去"
+    );
+    assert_quanta_signal(
+        &heard,
+        RECOVER_AT,
+        QUANTA - RECOVER_AT,
+        NEW_LEFT,
+        NEW_RIGHT,
+        "IM12",
+    );
+    assert_eq!(
+        heard.stats.input_monitor_receivers_installed, 2,
+        "IM12 必须正好装了 2 个接收端（A、B —— 安装不因丢设备停滞）"
+    );
+    assert_eq!(
+        heard.stats.input_monitor_receivers_retired, 1,
+        "IM12 必须正好退役 1 个接收端（被换下的 A）"
+    );
+}
+
+/// IM13：关／未武装时投 A —— 推入 0 帧、q0 全 0；q1 开开关 ＋ 武装后喂 ⇒ q1 起响。
+///
+/// 安装本身不分开关态（q0 就装上了 A）；门在生产端 —— 关态时 `push` 返回 0，
+//  一帧都不进环，所以重开监听时没有陈旧突发声。
+#[test]
+fn handover_installs_while_disabled_but_feed_is_gated() {
+    const ENABLE_AT: usize = 1;
+    let mut handover_tx: Option<InputMonitorHandoverProducer> = None;
+    let mut retire_queue: Option<InputMonitorRetireQueue> = None;
+    let mut tx_a: Option<InputMonitorProducer> = None;
+    let mut controls: Option<Arc<InputMonitorControls>> = None;
+    let heard = render_with(&silent_project(), QUANTA, 1, |quantum, rig| {
+        if let Some(queue) = retire_queue.as_mut() {
+            queue.drain(INPUT_MONITOR_RETIRE_CAPACITY);
+        }
+        match quantum {
+            0 => {
+                // 关态投递：开关全关（`attach_handover_at_zero` 的开开关步骤在这里不做）。
+                let c = Arc::clone(rig.runtime.input_monitor_controls());
+                let (tx, rx) = input_monitor_handover_channel(INPUT_MONITOR_HANDOVER_CAPACITY);
+                let (retire_producer, queue) =
+                    input_monitor_retire_channel(INPUT_MONITOR_RETIRE_CAPACITY);
+                handover_tx = Some(tx);
+                retire_queue = Some(queue);
+                rig.runtime
+                    .attach_input_monitor_handover(rx, retire_producer);
+                let (mut producer, receiver) =
+                    input_monitor_channel(&c, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+                handover_tx
+                    .as_mut()
+                    .unwrap()
+                    .offer(receiver)
+                    .expect("IM13 q0：关态投递 A 也必须成功（交接不依赖开关态）");
+                assert_eq!(
+                    feed_block(&mut producer, FEED_LEFT, FEED_RIGHT, 2),
+                    0,
+                    "IM13 q0：关／未武装时生产端必须一帧都不接受"
+                );
+                tx_a = Some(producer);
+                controls = Some(c);
+            }
+            ENABLE_AT => {
+                let c = controls.as_ref().unwrap();
+                c.set_enabled(true);
+                c.set_armed(true);
+                assert_eq!(
+                    feed_block(tx_a.as_mut().unwrap(), FEED_LEFT, FEED_RIGHT, 2),
+                    128,
+                    "IM13 q1：开开关 ＋ 武装后 A 必须喂满一整块"
+                );
+            }
+            _ => {
+                assert_eq!(
+                    feed_block(tx_a.as_mut().unwrap(), FEED_LEFT, FEED_RIGHT, 2),
+                    128,
+                    "IM13 q{quantum}：A 必须喂满一整块"
+                );
+            }
+        }
+    });
+    let cut = ENABLE_AT * 128;
+    let nonzero_off = heard.left[..cut]
+        .iter()
+        .chain(heard.right[..cut].iter())
+        .filter(|v| **v != 0.0)
+        .count();
+    assert_eq!(
+        nonzero_off, 0,
+        "IM13 关／未武装期间必须全 0（非零帧 {nonzero_off}）"
+    );
+    assert_quanta_signal(
+        &heard,
+        ENABLE_AT,
+        QUANTA - ENABLE_AT,
+        FEED_LEFT,
+        FEED_RIGHT,
+        "IM13",
+    );
+    assert_eq!(
+        heard.stats.input_monitor_receivers_installed, 1,
+        "IM13 必须正好装了 1 个接收端（A 在关态的 q0 就已装上）"
+    );
+    assert_eq!(
+        heard.stats.input_monitor_receivers_retired, 0,
+        "IM13 不应有任何退役"
+    );
+    assert_eq!(
+        heard.stats.input_monitor_stale_frames_discarded, 0,
+        "IM13 关态时一帧都没进环，不应有陈旧帧"
     );
 }

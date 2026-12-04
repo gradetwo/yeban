@@ -255,6 +255,9 @@ pub struct EngineStatsMirror {
     retire_drained: AtomicU64,
     retire_drain_calls: AtomicU64,
     retire_pruned: AtomicU64,
+    input_monitor_receivers_installed: AtomicU64,
+    input_monitor_receivers_retired: AtomicU64,
+    input_monitor_stale_frames_discarded: AtomicU64,
     release_thread_is_main: AtomicBool,
     foreign_drains: AtomicU64,
 }
@@ -358,6 +361,9 @@ impl EngineStatsMirror {
             retire_drained: AtomicU64::new(0),
             retire_drain_calls: AtomicU64::new(0),
             retire_pruned: AtomicU64::new(0),
+            input_monitor_receivers_installed: AtomicU64::new(0),
+            input_monitor_receivers_retired: AtomicU64::new(0),
+            input_monitor_stale_frames_discarded: AtomicU64::new(0),
             release_thread_is_main: AtomicBool::new(true),
             foreign_drains: AtomicU64::new(0),
         }
@@ -546,6 +552,14 @@ impl EngineStatsMirror {
             .store(stats.retire_drain_calls, Ordering::Relaxed);
         self.retire_pruned
             .store(stats.retire_pruned, Ordering::Relaxed);
+        self.input_monitor_receivers_installed
+            .store(stats.input_monitor_receivers_installed, Ordering::Relaxed);
+        self.input_monitor_receivers_retired
+            .store(stats.input_monitor_receivers_retired, Ordering::Relaxed);
+        self.input_monitor_stale_frames_discarded.store(
+            stats.input_monitor_stale_frames_discarded,
+            Ordering::Relaxed,
+        );
         self.release_thread_is_main
             .store(stats.release_thread_is_main, Ordering::Relaxed);
         self.foreign_drains
@@ -661,6 +675,15 @@ impl EngineStatsMirror {
             retire_drained: self.retire_drained.load(Ordering::Relaxed),
             retire_drain_calls: self.retire_drain_calls.load(Ordering::Relaxed),
             retire_pruned: self.retire_pruned.load(Ordering::Relaxed),
+            input_monitor_receivers_installed: self
+                .input_monitor_receivers_installed
+                .load(Ordering::Relaxed),
+            input_monitor_receivers_retired: self
+                .input_monitor_receivers_retired
+                .load(Ordering::Relaxed),
+            input_monitor_stale_frames_discarded: self
+                .input_monitor_stale_frames_discarded
+                .load(Ordering::Relaxed),
             release_thread_is_main: self.release_thread_is_main.load(Ordering::Relaxed),
             foreign_drains: self.foreign_drains.load(Ordering::Relaxed),
         }
@@ -674,7 +697,7 @@ impl Default for EngineStatsMirror {
 }
 
 impl core::fmt::Debug for EngineStatsMirror {
-    /// 打印**读出来**的那一份读数（不是 84 个原子量的内部状态）。
+    /// 打印**读出来**的那一份读数（不是 92 个原子量的内部状态）。
     ///
     /// 这个数是**机械读数**（`sed -n '/^pub struct EngineStatsMirror {/,/^}/p'` 里
     /// `Atomic` 字段的行数），与 `EngineStats` 的字段数一一对应（一个字段一个原子量）。
@@ -786,6 +809,9 @@ mod tests {
             retire_drained: 35,
             retire_drain_calls: 36,
             retire_pruned: 37,
+            input_monitor_receivers_installed: 78,
+            input_monitor_receivers_retired: 79,
+            input_monitor_stale_frames_discarded: 80,
             release_thread_is_main: false,
             foreign_drains: 39,
         }
@@ -906,7 +932,7 @@ mod tests {
     /// 判据：镜像的手写 `Debug` 必须打印**读出来的那一份读数**，不是常量。
     ///
     /// `EngineStatsMirror` 的 `Debug` 是手写的：它刻意只打印 `stats: <读出来的 EngineStats>`，
-    /// 而不是 84 个原子量的内部状态。人工排障读到的就是这份文本 ⇒ 结构体名、字段名、
+    /// 而不是 92 个原子量的内部状态。人工排障读到的就是这份文本 ⇒ 结构体名、字段名、
     /// **且"里面真的是读数"**三者都是契约。
     ///
     /// **量什么**：`format!("{mirror:?}")` 的文本（单位：字符）。

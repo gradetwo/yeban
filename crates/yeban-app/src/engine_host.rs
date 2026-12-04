@@ -115,10 +115,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::audition::{self, AuditionBranch};
+use crate::record_device::InputMonitorTap;
 use yeban_engine::block::DEFAULT_BLOCK_FRAMES;
 use yeban_engine::cc_state::ControlChangeState;
 use yeban_engine::device::{DeviceError, EngineConfig, OutputStreamHandle, ShareMode};
-use yeban_engine::input_monitor::{InputMonitorControls, InputMonitorStatus};
+use yeban_engine::input_monitor::{
+    INPUT_MONITOR_HANDOVER_CAPACITY, INPUT_MONITOR_RETIRE_CAPACITY, InputMonitorControls,
+    InputMonitorHandoverConsumer, InputMonitorRetireProducer, InputMonitorRetireQueue,
+    InputMonitorStatus, input_monitor_handover_channel, input_monitor_retire_channel,
+};
 use yeban_engine::insert::strip_source_index;
 use yeban_engine::level::db_to_gain;
 use yeban_engine::meter::{DEFAULT_METER_CAPACITY, MeterCollector, meter_channel};
@@ -451,6 +456,8 @@ pub struct HeartbeatReadings {
     pub retired: usize,
     /// 心跳**之后**退役队列里还排着几条。
     pub retire_pending: usize,
+    /// **本次**监听退役队列排空真的 `Drop` 掉的旧接收端条数（T-FIX-2005449）。
+    pub monitor_retired: usize,
 }
 
 /// 快照槽的计数读数（[`EngineHost::snapshot_counts`]，没有引擎时是 `None`）。
@@ -1291,11 +1298,33 @@ pub struct EngineHost {
     /// `runtime` 是 `None` ⇒ 开关只能走这份 `Arc`（原子，⛔ 不需要 `&mut EngineRuntime`）。
     /// 默认全关 ⇒ 未开启时与“没有这个字段”**逐位相同**。
     ///
-    /// ⚠ 本字段只镜像**开关**：监听抽头的生产端／接收端不在宿主手里 —— 帧路的
-    /// `record_device` 生产端交接是 T-FIX-2005372 的**已知缺口**（见
-    /// `deliver-T-FIX-2005372/PREMISE-CHECK.md` §5），待管理侧定机制后由拆分 A
-    /// 或后续单子接；⛔ 不在本单虚构一条交接。
+    /// ⚠ 本字段只镜像**开关**：监听抽头的生产端／接收端由
+    /// [`Self::input_monitor_tap`]（T-FIX-2005449，接在下面）交接 ——
+    /// `record_device` 每次打开／重建输入流时新建生产端／接收端对，
+    /// 生产端进捕获闭包、接收端经交接面送进运行时（T-FIX-2005372 的已知缺口，
+    /// 本单按管理侧裁决的"第二条 owned receiver 交接通道"机制接上）。
     input_monitor_controls: std::sync::Arc<InputMonitorControls>,
+    /// ⭐ **输入监听交接的抽头**（T-FIX-2005449）：录制端生产者跨流开关的交接点。
+    ///
+    /// 宿主在 [`EngineHost::new`] 里建好（连同交接通道的生产端），经
+    /// [`EngineHost::input_monitor_tap`] 交给录音接线（`host.rs` 的默认接线）；
+    /// `None` = 经 `Default` 直接构造的宿主（判据用）⇒ 录音接线走旧工厂，
+    /// 行为与修前逐位相同。抽头里的开关 Arc 由
+    /// [`Self::sync_input_monitor_controls`] 在换代时跟进（⛔ 不许留旧 Arc）。
+    input_monitor_tap: Option<std::sync::Arc<InputMonitorTap>>,
+    /// ⭐ **输入监听交接的运行侧**（T-FIX-2005449）：交接环的消费端。
+    ///
+    /// 在 [`EngineHost::carry_input_monitor_handover`] 里装进每一代新运行时；
+    /// 换代时从旧运行时取回（连同暂存的新／旧接收端）再装进新运行时。
+    /// `None` = 还没建过交接面（`Default` 直接构造的宿主）。
+    input_monitor_handover_consumer: Option<InputMonitorHandoverConsumer>,
+    /// ⭐ **输入监听退役的生产端**（T-FIX-2005449）：与交接消费端成对出现
+    /// （⛔ 不拆开），在 [`EngineHost::carry_input_monitor_handover`] 里
+    /// 一起装进每一代新运行时；旧接收端经它回退役环。
+    input_monitor_retire_producer: Option<InputMonitorRetireProducer>,
+    /// ⭐ **输入监听退役的队列**（T-FIX-2005449）：宿主在 [`EngineHost::heartbeat`]
+    /// 里每跳排空（60 Hz）—— 旧接收端在**控制线程**上释放，⛔ 不在音频线程上。
+    input_monitor_retire_queue: Option<InputMonitorRetireQueue>,
     /// ⭐ **MIDI CC 会话表（T-FIX-2003135）**：设备/运行时换代的交接镜面。
     ///
     /// CC 是挥发性会话态（⛔ 不进快照），但**换代不静默归零**：宿主在这里记住
@@ -1504,7 +1533,24 @@ impl EngineHost {
     /// 还没有引擎的宿主。
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        let mut host = Self::default();
+        // ⭐ T-FIX-2005449：建输入监听交接面（控制面投递新 `RecordReceiver` 的无锁通道
+        // ＋ 运行侧交回旧接收端的退役通道）。生产端进抽头，消费端／退役生产端／
+        // 退役队列由宿主持有、在换代时装进每一代运行时。抽头拿的必须是宿主当时
+        // 那份开关 Arc（⛔ 不是另建一份 —— 开关写入只认宿主那一份；换代时由
+        // `sync_input_monitor_controls` 跟进新 Arc）。
+        let (handover_producer, handover_consumer) =
+            input_monitor_handover_channel(INPUT_MONITOR_HANDOVER_CAPACITY);
+        let (retire_producer, retire_queue) =
+            input_monitor_retire_channel(INPUT_MONITOR_RETIRE_CAPACITY);
+        host.input_monitor_tap = Some(InputMonitorTap::new(
+            std::sync::Arc::clone(&host.input_monitor_controls),
+            handover_producer,
+        ));
+        host.input_monitor_handover_consumer = Some(handover_consumer);
+        host.input_monitor_retire_producer = Some(retire_producer);
+        host.input_monitor_retire_queue = Some(retire_queue);
+        host
     }
 
     /// 当前是第几代（`0` = 从未成功重建过）。
@@ -2182,6 +2228,13 @@ impl EngineHost {
         self.sync_monitor_controls(&runtime);
         // ⭐ T-FIX-2005372：同一位置把输入监听开关拷进新运行时（同一条镜面纪律）。
         self.sync_input_monitor_controls(&runtime);
+        // ⭐ T-FIX-2005449：同一位置把输入监听交接面装进新运行时（旧一代的交接件
+        // 与已装接收端先取回、再重投，见 `carry_input_monitor_handover`）。
+        // ⚠ 必须在 `runtime` 被装机（第 4 步）之前调 —— 装机之后宿主再也拿不到 `&mut`。
+        // （借用纪律：`carry` 要 `&mut self.runtime` 读旧运行时，而 `runtime` 是
+        // 局部的 `FreshRuntime` 产物 ⇒ 两者不冲突；但 `carry` 之后 `runtime` 才被
+        // move 进 `self.runtime`，顺序不能反。）
+        self.carry_input_monitor_handover(&mut runtime);
         self.restore_band_solo(&mut runtime);
 
         // 第 4 步：装机（旧的一代在这里整体被替换；它持有的快照由 `SnapshotReader`
@@ -2339,6 +2392,12 @@ impl EngineHost {
         self.sync_monitor_controls(&runtime);
         // ⭐ T-FIX-2005372：同一位置把输入监听开关拷进新运行时（同一条镜面纪律）。
         self.sync_input_monitor_controls(&runtime);
+        // ⭐ T-FIX-2005449：同一位置把输入监听交接面装进新运行时（旧一代的交接件
+        // 与已装接收端先取回、再重投，见 `carry_input_monitor_handover`）。
+        // ⚠ 必须在 `runtime` 被 move 进设备回调（第 3 步）之前调。
+        // （`open_device_on` 里旧运行时仍在 `self.runtime` —— `self.runtime = None`
+        // 是第 5 步才做的事；设备腿换代时第 1 步取不到旧运行时，见函数文档。）
+        self.carry_input_monitor_handover(&mut runtime);
         self.restore_band_solo(&mut runtime);
 
         // ⭐ 逐格片段激发：设备腿的第二次 attach 只能发生在这里（运行时马上
@@ -2921,6 +2980,7 @@ impl EngineHost {
                 released: 0,
                 retired: 0,
                 retire_pending: 0,
+                monitor_retired: 0,
             };
         };
         let released = slot.prune();
@@ -2928,6 +2988,16 @@ impl EngineHost {
             .retire
             .as_mut()
             .map_or(0, |queue| queue.drain(RETIRE_CAPACITY));
+        // ⭐ T-FIX-2005449：监听退役队列也在同一跳排空（旧接收端在控制线程上释放）；
+        // 抽头里暂存的接收端也在这里重试一次（没在录音 ⇒ `next_block` 不跑，
+        // 光靠它重试不到；`retry_pending` 空时是快路径空操作）。
+        let monitor_retired = self
+            .input_monitor_retire_queue
+            .as_mut()
+            .map_or(0, |queue| queue.drain(INPUT_MONITOR_RETIRE_CAPACITY));
+        if let Some(tap) = self.input_monitor_tap.as_ref() {
+            tap.retry_pending();
+        }
         HeartbeatReadings {
             published: slot.published(),
             pending_len: slot.pending_len(),
@@ -2935,6 +3005,7 @@ impl EngineHost {
             released,
             retired,
             retire_pending: self.retire.as_ref().map_or(0, RetireQueue::pending),
+            monitor_retired,
         }
     }
 
@@ -3533,6 +3604,79 @@ impl EngineHost {
         std::sync::Arc::clone(&self.input_monitor_controls)
     }
 
+    /// 输入监听交接的抽头（T-FIX-2005449；录音接线读它，见 `host.rs` 的默认接线）。
+    ///
+    /// `None` = 经 `Default` 直接构造的宿主（判据用）⇒ 录音接线走旧工厂。
+    #[must_use]
+    pub fn input_monitor_tap(&self) -> Option<std::sync::Arc<InputMonitorTap>> {
+        self.input_monitor_tap.as_ref().map(std::sync::Arc::clone)
+    }
+
+    /// 把输入监听交接面装进新一代运行时（T-FIX-2005449）。
+    ///
+    /// 在 `reload` / `open_device_on` 里、`sync_input_monitor_controls` 之后、
+    /// 运行时被 move 走（装机 / 交给设备回调）之前调。顺序：
+    ///
+    /// 1. 旧运行时在手（控制驱动换代）⇒ 把它的交接件取回来（消费端 + 退役生产端
+    ///    + 暂存的新／旧接收端），再把**已装的**接收端也取回来；
+    /// 2. 已装的先重投（它最旧），暂存的后重投（它最新 ⇒ 安装时"最新者胜"），
+    ///    投不进去（交接环满）⇒ 抽头暂存它，`next_block` 与心跳里重试 ——
+    ///    重投失败**不**让换代失败；
+    /// 3. 旧运行时的暂存退役接收端 ⇒ 在控制线程上直接释放（合法 —— 那就是
+    ///    退役队列的本职；只在它真的出现时打一行 `eprintln`，因为它意味着
+    ///    换代那一刻退役环是满的）；
+    /// 4. 把（取回的或宿主持有的）消费端 + 退役生产端装进新运行时。
+    ///
+    /// 设备腿换代（`self.runtime` 是 `None`）⇒ 第 1 步取不到旧运行时：旧设备腿
+    /// 的接收端随 `close_device()` 在**后端线程**上释放（合法，⛔ 不是 RT 线程），
+    /// 监听在下一次流打开／重建时经抽头重新投递 —— 生产端自己的
+    /// `dropped_frames` 计数是响亮的信号（环的消费端没了 ⇒ 推入失败计数涨）。
+    fn carry_input_monitor_handover(&mut self, runtime: &mut EngineRuntime) {
+        // 1. 旧运行时在手（控制驱动换代）⇒ 取回交接件 + 已装的接收端。
+        //    （`take_input_monitor_handover` 返回 `None` ⇒ 旧运行时没装过交接面。）
+        let (mut handover, installed) = match self.runtime.as_mut() {
+            Some(old) => (
+                old.take_input_monitor_handover(),
+                old.take_input_monitor_receiver(),
+            ),
+            None => (None, None),
+        };
+        // 2. 已装的先重投，暂存的后重投（最新者胜）。
+        //    （没有抽头 ⇒ 取回的接收端在这里被丢 —— 控制线程，合法；产品里
+        //    没抽头就不会有人装过接收端，这条路只在判据的直接 attach 下出现。）
+        if let Some(tap) = self.input_monitor_tap.as_ref() {
+            if let Some(receiver) = installed {
+                tap.offer(receiver);
+            }
+            if let Some(staged) = handover.as_mut().and_then(|carry| carry.staged.take()) {
+                tap.offer(staged);
+            }
+        }
+        // 3. 旧运行时的暂存退役接收端 ⇒ 控制线程上直接释放（只在出现时打一行）。
+        if let Some(pending) = handover
+            .as_mut()
+            .and_then(|carry| carry.pending_retire.take())
+        {
+            eprintln!(
+                "INPUT-MONITOR-HANDOVER direction=control action=drop-pending-retire reason=retire-ring-full-at-reload"
+            );
+            drop(pending);
+        }
+        // 4. 把（取回的或宿主持有的）交接件装进新运行时。
+        //    （宿主字段在这里被 `take()` 消费 —— 它们现在活在新运行时里；
+        //    下一次换代从那一代运行时取回。）
+        let (consumer, retire) = match handover {
+            Some(carry) => (Some(carry.consumer), Some(carry.retire)),
+            None => (
+                self.input_monitor_handover_consumer.take(),
+                self.input_monitor_retire_producer.take(),
+            ),
+        };
+        if let (Some(consumer), Some(retire)) = (consumer, retire) {
+            runtime.attach_input_monitor_handover(consumer, retire);
+        }
+    }
+
     /// 输入监听总开关写进引擎（监听面板回调的落点；`&self` 即可 —— 原子，⛔ 不需要
     /// 运行时在控制线程手里；设备腿上也生效）。关 ⇒ 监听不出声（判据 IM2）。
     pub fn set_input_monitor_enabled(&self, enabled: bool) {
@@ -3576,6 +3720,11 @@ impl EngineHost {
         let controls = std::sync::Arc::clone(runtime.input_monitor_controls());
         controls.copy_from(&self.input_monitor_controls);
         self.input_monitor_controls = controls;
+        // ⭐ T-FIX-2005449：抽头跟上新 Arc —— 之后建的监听抽头对用新 Arc 的
+        // 开关值（旧 Arc 上的写入再也到不了引擎）。
+        if let Some(tap) = self.input_monitor_tap.as_ref() {
+            tap.set_controls(std::sync::Arc::clone(&self.input_monitor_controls));
+        }
     }
 
     /// 把宿主记住的监听开关拷进新运行时的那一份，并把宿主的句柄换成新运行时的
@@ -5122,6 +5271,7 @@ mod tests {
                 released: 0,
                 retired: 0,
                 retire_pending: 0,
+                monitor_retired: 0,
             }
         );
         assert!(host.snapshot_counts().is_none());

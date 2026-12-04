@@ -41,14 +41,17 @@
 //!   [`crate::rt::EngineRuntime::attach_input_monitor_receiver`]；与
 //!   `audition_branch` 同一条“只在音频线程启动前 attach”的纪律）；换代时宿主先
 //!   把它取回来（[`crate::rt::EngineRuntime::take_input_monitor_receiver`]），
-//!   再装进新运行时。
+//!   再经**交接面**重投进新运行时（见下）。
 //! * 生产端随输入流的开关附着／脱落：它由 [`input_monitor_channel`] 与消费端
 //!   配对建出，调用方（`record_device`）在打开输入流时把它移进捕获闭包。
-//!   ⚠ 已查实的架构缺口（见回执 §8）：`rtrb` 是 SPSC，生产端是单属对象，随流
-//!   关闭而丢；消费端装在播放中的运行时里，控制面拿不到 `&mut` 重装 ——
-//!   “生产端随每次开关新建、消费端随之重装”在现有机制下做不到，
-//!   `record_device` 的接线需要一次机制裁决（多生产者环／第二条 owned 对象通道／
-//!   会话常驻流三选一）。本单交付引擎总线 + 控制面镜像，不假装接线已完成。
+//!   ✅ 机制裁决（T-FIX-2005449，管理侧定）：**第二条 owned receiver 交接通道**
+//!   （不用 MPMC 环、不用会话常驻流 —— 保持现有 SPSC 实时语义；不把独占/电池/插拔
+//!   产品决策绑进本线；owned 对象交接与现有 snapshot/retire 跨线程所有权纪律同型）。
+//!   控制面经 [`input_monitor_handover_channel`] 投递新接收端，运行时在量子边界
+//!   安装/替换（见 [`crate::rt::EngineRuntime::process_quantum`]），旧接收端排空后
+//!   经 [`input_monitor_retire_channel`] 交回控制线程释放（⛔ 不在音频线程释放大对象）。
+//!   `record_device` 每次打开/重建流时新建 producer/receiver 对，producer 进捕获闭包，
+//!   receiver 经交接面送运行时（判据 IM10–IM13）。
 //!
 //! ## 实时约束（红线 7）
 //!
@@ -61,6 +64,10 @@
 //!   [`InputMonitorControls::device_lost`] 如实上报（判据 IM5）；
 //!   丢失的探测本身仍由输入侧已有的端点看护（T-FIX-538 的 `poll_endpoint` /
 //!   `endpoint_losses`）负责，本模块只提供“响亮状态”的落点，⛔ 不另起第二套探测。
+//! * 交接安装（T-FIX-2005449）：[`crate::rt::EngineRuntime::process_quantum`] 每量子开头
+//!   先装待装接收端（无锁 `pop` + 旧接收端排空 + 无锁退役 `push`），⛔ 同样零分配、
+//!   零锁、零阻塞 I/O、零日志；退役环满时旧接收端暂存在运行时的一格槽位里下量子重试，
+//!   ⛔ 不在音频线程释放。
 //!
 //! ## 术语（避免与控制室监听总线混淆）
 //!
@@ -301,6 +308,293 @@ pub fn input_monitor_channel(
         },
         receiver,
     )
+}
+
+/// 交接通道的容量（条）：控制面一次最多排队两份待装接收端。
+///
+/// 两份够覆盖“关流又立刻重开”（旧的还没装、新的已经来了）的最坏一拍；再多就不是
+/// 交接而是积压 —— 调用方（[`InputMonitorHandoverProducer::offer`]）会把接收端
+/// 原样还回去、响亮失败，⛔ 不静默排队。
+pub const INPUT_MONITOR_HANDOVER_CAPACITY: usize = 2;
+
+/// 退役通道的容量（条）：运行侧每量子最多交回两份旧接收端（已装的一份 + 排队里被
+/// 取代的一份）；控制面每跳（60 Hz）排空。16 条够扛“主线程卡住一整秒还在换流”
+/// 的极端情形 —— 再满就是控制面已死，那时运行侧的 `pending` 暂存顶着，⛔ 不丢。
+pub const INPUT_MONITOR_RETIRE_CAPACITY: usize = 16;
+
+/// 输入监听交接的**累计计数**（T-FIX-2005449；进 `EngineStats` + 镜像，控制面响亮读数）。
+///
+/// 三个数都是**单调不减**的累计量（饱和加，⛔ 不回绕）：
+/// * `installed` —— 累计装进运行时的新接收端条数（每代流开关 +1）；
+/// * `retired` —— 累计交回退役通道的旧接收端条数（已装的 + 排队里被取代的都算）；
+/// * `stale_frames_discarded` —— 交接时从旧接收端排空丢掉的陈旧帧数（旧帧 ⛔ 不当信号放出）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InputMonitorHandoverStats {
+    /// 累计装进运行时的新接收端条数。
+    pub installed: u64,
+    /// 累计交回退役通道的旧接收端条数。
+    pub retired: u64,
+    /// 交接时从旧接收端排空丢掉的陈旧帧数。
+    pub stale_frames_discarded: u64,
+}
+
+/// 输入监听交接面的**控制面**（T-FIX-2005449）。
+///
+/// 就是一条 `rtrb` SPSC 环（[`RecordReceiver`] 是 owned 对象）：
+/// 控制面（`record_device` 打开/重建流时）投递新接收端，运行时在量子边界取走安装。
+/// 与 [`crate::snapshot::retire_channel`] 同一条“owned 对象跨线程交接”纪律，
+/// 只是方向相反（控制 → 运行）。
+///
+/// `offer` 的失败是**响亮**的：环满时把接收端原样还给调用方（`Err`），调用方负责暂存
+/// 重试，⛔ 不静默丢 —— 丢了等于“这次换流监听没接上”却没人知道。
+///
+/// 本类型只在**控制面 / 工作线程**上用（`offer` 是 `&mut`，⛔ 不同步原语）；
+/// 要跨线程共享时调用方在外面包一层 `Mutex`（见 `yeban-app` 的 `InputMonitorTap`）。
+pub struct InputMonitorHandoverProducer {
+    inner: rtrb::Producer<RecordReceiver>,
+}
+
+impl InputMonitorHandoverProducer {
+    /// 投递一个新的接收端。环满 ⇒ `Err` 原样还回（见类型文档）。
+    ///
+    /// # Errors
+    ///
+    /// 环满时返回 [`rtrb::PushError::Full`]，其中带着**未被消费的接收端**。
+    pub fn offer(
+        &mut self,
+        receiver: RecordReceiver,
+    ) -> Result<(), rtrb::PushError<RecordReceiver>> {
+        self.inner.push(receiver)
+    }
+
+    /// 投递一份接收端；环满 ⇒ 把接收端原样还回来（`Some` = 没进去）。
+    ///
+    /// 给**不直接依赖 `rtrb`** 的调用方（`yeban-app` 的 `InputMonitorTap`）用：
+    /// 它们只关心"进没进"，⛔ 不用写 `rtrb::PushError` 的名字。
+    #[must_use]
+    pub fn offer_or_return(&mut self, receiver: RecordReceiver) -> Option<RecordReceiver> {
+        match self.offer(receiver) {
+            Ok(()) => None,
+            Err(rtrb::PushError::Full(returned)) => Some(returned),
+        }
+    }
+
+    /// 当前排队待装的条数（控制面读口）。
+    ///
+    /// ⚠ `rtrb::Producer::slots()` 是**空闲**槽数（⛔ 不是占用数）⇒ 这里用
+    /// `capacity() − slots()` 换算成占用数。诊断读口：并发下 `slots()` 的
+    /// 缓存尾指针可能滞后 ⇒ 读数可能比真实占用数略大，⛔ 不作实时门控。
+    #[must_use]
+    pub fn pending(&self) -> usize {
+        self.inner.buffer().capacity() - self.inner.slots()
+    }
+}
+
+impl core::fmt::Debug for InputMonitorHandoverProducer {
+    /// 手写 `Debug`：`rtrb::Producer` 的可调试性不构成本模块的契约，这里只暴露排队条数。
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("InputMonitorHandoverProducer")
+            .field("pending", &self.pending())
+            .finish_non_exhaustive()
+    }
+}
+
+/// 输入监听交接面的**运行侧**（T-FIX-2005449）：量子边界取走待装接收端。
+///
+/// 只在 [`crate::rt::EngineRuntime::process_quantum`] 里用（音频线程）；`take` 是一次
+/// 无锁 `pop`，⛔ 零分配、零锁、零阻塞 I/O、零日志。
+pub struct InputMonitorHandoverConsumer {
+    inner: rtrb::Consumer<RecordReceiver>,
+}
+
+impl InputMonitorHandoverConsumer {
+    /// 取走一份待装接收端（没有 ⇒ `None`）。
+    pub fn take(&mut self) -> Option<RecordReceiver> {
+        self.inner.pop().ok()
+    }
+
+    /// 当前排队待装的条数（运行侧读口；`take` 之前先问它，避免白跑一趟 `pop`）。
+    #[must_use]
+    pub fn pending(&self) -> usize {
+        self.inner.slots()
+    }
+}
+
+impl core::fmt::Debug for InputMonitorHandoverConsumer {
+    /// 手写 `Debug`：只暴露排队条数（见 [`InputMonitorHandoverProducer`]）。
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("InputMonitorHandoverConsumer")
+            .field("pending", &self.pending())
+            .finish_non_exhaustive()
+    }
+}
+
+/// 建一条输入监听交接通道（控制面 + 运行侧）。
+///
+/// 容量是**条**数（⛔ 不是帧数）；这里是**唯一**分配点，调用方必须在构造期／控制侧调用
+/// （⛔ 不可在音频回调里调用）。生产端由宿主持有（经 `InputMonitorTap` 共享），
+/// 消费端由宿主装进每一代运行时（见 [`crate::rt::EngineRuntime::attach_input_monitor_handover`]）。
+#[must_use]
+pub fn input_monitor_handover_channel(
+    capacity: usize,
+) -> (InputMonitorHandoverProducer, InputMonitorHandoverConsumer) {
+    let (producer, consumer) = rtrb::RingBuffer::new(capacity.max(1));
+    (
+        InputMonitorHandoverProducer { inner: producer },
+        InputMonitorHandoverConsumer { inner: consumer },
+    )
+}
+
+/// 输入监听退役面的**运行侧**（T-FIX-2005449）：把换下来的旧接收端交回控制面。
+///
+/// 与 [`crate::snapshot::RetireProducer`] 同型（owned 对象 + 无锁环 + 满则原样退回），
+/// 只是载荷是 [`RecordReceiver`] 而不是快照。音频线程只 `push`，⛔ 不 `Drop` ——
+/// 接收端背后的环缓冲（8192 帧）在最后一份 `Arc` 释放时才真正 dealloc，那一步必须
+/// 发生在控制线程（见 [`InputMonitorRetireQueue::drain`]）。
+pub struct InputMonitorRetireProducer {
+    inner: rtrb::Producer<RecordReceiver>,
+}
+
+impl InputMonitorRetireProducer {
+    /// 交回一份旧接收端。环满 ⇒ `Err` 原样还回（调用方暂存重试，⛔ 不静默丢）。
+    ///
+    /// # Errors
+    ///
+    /// 环满时返回 [`rtrb::PushError::Full`]，其中带着**未被消费的接收端**。
+    pub fn retire(
+        &mut self,
+        receiver: RecordReceiver,
+    ) -> Result<(), rtrb::PushError<RecordReceiver>> {
+        self.inner.push(receiver)
+    }
+
+    /// 当前排队待回收的条数（运行侧读口）。
+    ///
+    /// ⚠ 与 [`InputMonitorHandoverProducer::pending`] 同一条换算：
+    /// `rtrb::Producer::slots()` 是**空闲**槽数 ⇒ `capacity() − slots()` 才是占用数。
+    #[must_use]
+    pub fn pending(&self) -> usize {
+        self.inner.buffer().capacity() - self.inner.slots()
+    }
+}
+
+impl core::fmt::Debug for InputMonitorRetireProducer {
+    /// 手写 `Debug`：只暴露排队条数（见 [`InputMonitorHandoverProducer`]）。
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("InputMonitorRetireProducer")
+            .field("pending", &self.pending())
+            .finish_non_exhaustive()
+    }
+}
+
+/// 输入监听退役面的**控制面**（T-FIX-2005449）：主线程排空退役队列并真正 `Drop`。
+///
+/// 与 [`crate::snapshot::RetireQueue`] 同型：`drain` 在主线程（60 Hz 心跳）调用，
+/// 出队即 `Drop` —— “释放接收端”这件事永远不会发生在音频线程上。
+pub struct InputMonitorRetireQueue {
+    inner: rtrb::Consumer<RecordReceiver>,
+    retired: u64,
+}
+
+impl InputMonitorRetireQueue {
+    /// 一次性出队至多 `max` 条并 **Drop**，返回实际回收条数（本函数在主线程调用，允许真正的 `dealloc`）。
+    pub fn drain(&mut self, max: usize) -> usize {
+        let available = self.inner.slots();
+        let take = available.min(max);
+        let mut count = 0usize;
+        for _ in 0..take {
+            match self.inner.pop() {
+                Ok(receiver) => {
+                    drop(receiver);
+                    count += 1;
+                }
+                // `slots()` 与 `pop` 之间没有别的消费者，这里理论上不可达；
+                // 真发生了也只是“这一轮少回收一点”，下一轮再来 —— 不 panic。
+                Err(_) => break,
+            }
+        }
+        self.retired += count as u64;
+        count
+    }
+
+    /// 当前排队待回收的条数（控制面读口）。
+    #[must_use]
+    pub fn pending(&self) -> usize {
+        self.inner.slots()
+    }
+
+    /// 累计已回收（Drop）的接收端条数。
+    #[must_use]
+    pub fn retired(&self) -> u64 {
+        self.retired
+    }
+}
+
+impl core::fmt::Debug for InputMonitorRetireQueue {
+    /// 手写 `Debug`：只暴露排队条数与累计回收数（见 [`InputMonitorHandoverProducer`]）。
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("InputMonitorRetireQueue")
+            .field("pending", &self.pending())
+            .field("retired", &self.retired)
+            .finish_non_exhaustive()
+    }
+}
+
+/// 建一条输入监听退役通道（运行侧 + 控制面）。
+///
+/// 容量是**条**数（⛔ 不是帧数）；这里是**唯一**分配点，调用方必须在构造期／控制侧调用
+/// （⛔ 不可在音频回调里调用）。生产端由宿主装进每一代运行时（见
+/// [`crate::rt::EngineRuntime::attach_input_monitor_handover`]），队列由宿主持有、
+/// 在心跳里排空（见 `yeban-app` 的 `EngineHost::heartbeat`）。
+#[must_use]
+pub fn input_monitor_retire_channel(
+    capacity: usize,
+) -> (InputMonitorRetireProducer, InputMonitorRetireQueue) {
+    let (producer, consumer) = rtrb::RingBuffer::new(capacity.max(1));
+    (
+        InputMonitorRetireProducer { inner: producer },
+        InputMonitorRetireQueue {
+            inner: consumer,
+            retired: 0,
+        },
+    )
+}
+
+/// `EngineRuntime::take_input_monitor_handover` 交回宿主的交接件（T-FIX-2005449）。
+///
+/// 宿主在 `reload` / `open_device` 换代时用它把上一代运行时的交接面与接收端带到新运行时：
+/// * `consumer` / `retire` —— 交接环的运行侧与退役环的运行侧（成对出现，⛔ 不拆开）；
+/// * `staged` —— 已投递、还没装上的新接收端（下一代继续装它）；
+/// * `pending_retire` —— 已换下、还没送进退役环的旧接收端（宿主在控制线程上直接释放）。
+///
+/// 已装的接收端**不在**这里 —— 宿主另调
+/// [`crate::rt::EngineRuntime::take_input_monitor_receiver`] 取。
+pub struct InputMonitorHandoverCarry {
+    /// 交接环的运行侧（取走待装接收端）。
+    pub consumer: InputMonitorHandoverConsumer,
+    /// 退役环的运行侧（交回旧接收端）。
+    pub retire: InputMonitorRetireProducer,
+    /// 已投递、还没装上的新接收端。
+    pub staged: Option<RecordReceiver>,
+    /// 已换下、还没送进退役环的旧接收端。
+    pub pending_retire: Option<RecordReceiver>,
+}
+
+impl core::fmt::Debug for InputMonitorHandoverCarry {
+    /// 手写 `Debug`：只暴露四件的在场与否（接收端本身不展开）。
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("InputMonitorHandoverCarry")
+            .field("consumer", &self.consumer)
+            .field("retire", &self.retire)
+            .field("staged", &self.staged.is_some())
+            .field("pending_retire", &self.pending_retire.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 /// **cpal 输入回调的完整负载（含监听扇出）** —— [`crate::device::capture_callback`]
@@ -548,5 +842,73 @@ mod tests {
             left.iter().all(|v| *v == 0.0) && right.iter().all(|v| *v == 0.0),
             "排空后排空不能写坏混音"
         );
+    }
+
+    /// 编译期证明：交接/退役两面的四个类型都是 `Send`（⇒ 它们能跨线程交接 owned 对象）。
+    const fn assert_send<T: Send>() {}
+    const _: () = assert_send::<InputMonitorHandoverProducer>();
+    const _: () = assert_send::<InputMonitorHandoverConsumer>();
+    const _: () = assert_send::<InputMonitorRetireProducer>();
+    const _: () = assert_send::<InputMonitorRetireQueue>();
+    const _: () = assert_send::<RecordReceiver>();
+
+    /// 交接环：FIFO 取回；满时 `offer` 把接收端原样还回（响亮失败，⛔ 不静默丢）。
+    #[test]
+    fn handover_channel_is_fifo_and_full_offer_returns_the_receiver() {
+        let controls = Arc::new(InputMonitorControls::new());
+        let (mut producer, mut consumer) = input_monitor_handover_channel(2);
+        let (_, rx_a) = input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 1);
+        let (_, rx_b) = input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+        let (_, rx_c) = input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 1);
+        assert_eq!(producer.pending(), 0, "空环 pending 必须是 0");
+        assert!(producer.offer(rx_a).is_ok(), "第一份必须接受");
+        assert!(producer.offer(rx_b).is_ok(), "第二份必须接受");
+        assert_eq!(producer.pending(), 2, "两份投递后 pending 必须是 2");
+        // 第三份满了 ⇒ 原样还回（声道数 1 ⇒ 确实是 rx_c 那一份）。
+        match producer.offer(rx_c) {
+            Err(rtrb::PushError::Full(returned)) => {
+                assert_eq!(returned.channels(), 1, "满时还回的必须是 rx_c（1 声道）");
+            }
+            Ok(()) => panic!("环满时 offer 必须失败、把接收端原样还回"),
+        }
+        assert_eq!(consumer.pending(), 2, "消费侧 pending 必须是 2");
+        let first = consumer.take().expect("第一份必须在");
+        let second = consumer.take().expect("第二份必须在");
+        assert_eq!(
+            (first.channels(), second.channels()),
+            (1, 2),
+            "交接环必须是 FIFO（先投递的 1 声道先取回）"
+        );
+        assert!(consumer.take().is_none(), "取空后必须是 None");
+        assert_eq!(consumer.pending(), 0, "取空后 pending 必须是 0");
+    }
+
+    /// 退役环：`drain` 按量出队并 Drop，计数如实；满时 `retire` 原样还回。
+    #[test]
+    fn retire_queue_drains_in_order_and_counts() {
+        let controls = Arc::new(InputMonitorControls::new());
+        let (mut producer, mut queue) = input_monitor_retire_channel(2);
+        let (_, rx_a) = input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 1);
+        let (_, rx_b) = input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+        assert!(producer.retire(rx_a).is_ok(), "第一份必须接受");
+        assert!(producer.retire(rx_b).is_ok(), "第二份必须接受");
+        assert_eq!(queue.pending(), 2, "两份交回后 pending 必须是 2");
+        assert_eq!(queue.drain(1), 1, "drain(1) 必须只回收 1 条");
+        assert_eq!(queue.retired(), 1, "累计回收必须是 1");
+        assert_eq!(queue.pending(), 1, "回收 1 条后 pending 必须是 1");
+        assert_eq!(queue.drain(usize::MAX), 1, "剩下 1 条必须被排空");
+        assert_eq!(queue.retired(), 2, "累计回收必须是 2");
+        assert_eq!(queue.drain(8), 0, "空队列 drain 必须是 0");
+        // 满时原样还回。
+        let (mut producer, _) = input_monitor_retire_channel(1);
+        let (_, rx) = input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 1);
+        assert!(producer.retire(rx).is_ok(), "容量 1 的第一份必须接受");
+        let (_, rx2) = input_monitor_channel(&controls, INPUT_MONITOR_CHANNEL_CAPACITY_FRAMES, 2);
+        match producer.retire(rx2) {
+            Err(rtrb::PushError::Full(returned)) => {
+                assert_eq!(returned.channels(), 2, "满时还回的必须是第二份（2 声道）");
+            }
+            Ok(()) => panic!("环满时 retire 必须失败、把接收端原样还回"),
+        }
     }
 }
