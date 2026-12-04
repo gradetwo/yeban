@@ -49176,6 +49176,7 @@ mod tests {
                 line: 12 + index,
                 path: format!("missing-{index}.sfz"),
                 kind: IncludeIssueKind::NotFound,
+                tried: vec![format!("/lib/Programs/default/missing-{index}.sfz")],
             })
             .collect::<Vec<_>>();
         let fields = super::sfz_load_include_issue_fields(&issues);

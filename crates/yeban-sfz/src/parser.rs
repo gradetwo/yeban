@@ -24,7 +24,8 @@
 //!
 //! `#include` 的目标必须满足全部条件，否则返回 [`SfzError`]：
 //! - 以双引号包围（规范要求）；
-//! - **相对路径**：绝对路径（`/...`、`C:\...`）一律拒绝；
+//! - **相对路径**：绝对路径（`/...`、`C:\...`）一律拒绝；先相对主 SFZ 所在目录
+//!   解析，未命中时再回退到最近的祖先 `Programs/` 目录（两处都缺才 NotFound）；
 //! - **不含 `..` 组件**；
 //! - 规范化（`fs::canonicalize`）后仍位于基准目录之内 —— 这条同时挡住**符号链接逃逸**；
 //! - 扩展名必须是 `.sfz` / `.sfzh` / `.txt`（`#205` 语料实测：2 675 条 include 里
@@ -728,25 +729,84 @@ pub struct IncludeIssue {
     pub path: String,
     /// 跳过原因。
     pub kind: IncludeIssueKind,
+    /// 已尝试过的**全部候选绝对路径**（入口目录、最近的 `Programs/` 目录）。
+    ///
+    /// 两处都缺时必须能一眼看出找了哪些地方，⛔ 不是只回一个相对字符串。
+    pub tried: Vec<String>,
 }
 
 impl core::fmt::Display for IncludeIssue {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "line {}: `#include \"{}\"` {} (skipped)",
-            self.line, self.path, self.kind
+            "line {}: `#include \"{}\"` {} (skipped; tried {})",
+            self.line,
+            self.path,
+            self.kind,
+            if self.tried.is_empty() {
+                "-".to_owned()
+            } else {
+                self.tried.join(", ")
+            }
         )
     }
 }
 
-/// 一次容错展开的结果：已展开的片段 ＋ 被跳过的 include 记录。
+/// `#include` 命中所用的基准目录。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IncludeBase {
+    /// 入口（顶层主 SFZ）所在目录 —— 规范口径，永远先试。
+    EntryDirectory,
+    /// 最近的祖先 `Programs/` 目录 —— 只在入口目录没命中时回退。
+    ProgramsDirectory,
+}
+
+impl core::fmt::Display for IncludeBase {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::EntryDirectory => write!(f, "entry"),
+            Self::ProgramsDirectory => write!(f, "Programs"),
+        }
+    }
+}
+
+/// 一条**成功命中**的 `#include`（含实际落盘路径与所用基准）。
+///
+/// 装载报告据此写明“实际命中路径”；只有回退到 `Programs/` 的命中才需要醒目展示，
+/// 但所有命中都保留结构化记录，便于复核。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IncludeHit {
+    /// 包含该指令的文件（展示路径，相对入口目录或 `Programs/`）。
+    pub from: String,
+    /// 指令所在的 1-based 行号。
+    pub line: usize,
+    /// 请求的相对路径（glob 模式取实际匹配到的相对路径）。
+    pub path: String,
+    /// 实际命中的规范绝对路径。
+    pub resolved: String,
+    /// 命中所用的基准目录。
+    pub base: IncludeBase,
+}
+
+impl core::fmt::Display for IncludeHit {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "line {}: `#include \"{}\"` -> {} ({} base)",
+            self.line, self.path, self.resolved, self.base
+        )
+    }
+}
+
+/// 一次容错展开的结果：已展开的片段 ＋ 被跳过的 include 记录 ＋ 实际命中记录。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncludeResolution {
     /// 按粘贴顺序排列的源片段（交给 [`parse_sources`]）。
     pub sources: Vec<SfzSource>,
     /// 被跳过的 include（空 = 全部目标都读到了）。
     pub issues: Vec<IncludeIssue>,
+    /// 成功命中的 include（含实际路径与实际基准）。
+    pub hits: Vec<IncludeHit>,
 }
 
 // ---------------------------------------------------------------------------
@@ -2379,18 +2439,46 @@ pub fn parse_sources_with_external_shift<'a>(
 // #include 沙箱与 glob 展开
 // ---------------------------------------------------------------------------
 
+/// 从入口目录向上找最近的、目录名恰为 `Programs` 的祖先（大小写不敏感）。
+///
+/// 库布局是 `<instrument>/Programs/...`；入口可能在 `Programs/default/` 或
+/// `Programs/mappings/` 这类子目录里，而 include 按乐器库的 `Programs/` 为基准书写。
+fn nearest_programs_root(base: &Path) -> Option<PathBuf> {
+    let mut cursor = Some(base);
+    while let Some(dir) = cursor {
+        if dir
+            .file_name()
+            .and_then(std::ffi::OsStr::to_str)
+            .is_some_and(|name| name.eq_ignore_ascii_case("Programs"))
+        {
+            return Some(dir.to_path_buf());
+        }
+        cursor = dir.parent();
+    }
+    None
+}
+
 /// 在**基准目录沙箱**内展开 `#include`。
 ///
-/// 见模块头部的安全规则。`new` 会把基准目录规范化（解析符号链接），后续每次 include
-/// 都会把候选路径规范化并断言 `starts_with(base)`，因此符号链接无法逃逸。
+/// 见模块头部的安全规则。`new` 会把入口目录规范化（解析符号链接），后续每次
+/// include 都会把候选路径规范化并断言仍在沙箱根内（`Programs/` 回退时为该目录），
+/// 因此符号链接无法逃逸。
 #[derive(Debug, Clone)]
 pub struct IncludeResolver {
+    /// 入口（顶层主 SFZ）所在目录；第一个候选永远从这里拼。
     base: PathBuf,
+    /// 最近的祖先目录名恰为 `Programs`（大小写不敏感）；没有 ⇒ 不回退。
+    programs: Option<PathBuf>,
+    /// 沙箱根：有 `Programs/` 回退时是它，否则就是 `base`。
+    sandbox: PathBuf,
     limits: ParseLimits,
 }
 
 impl IncludeResolver {
-    /// 以 `base_dir` 为沙箱根构造解析器。`base_dir` 必须存在且是目录。
+    /// 以 `base_dir` 为**第一候选**构造解析器。`base_dir` 必须存在且是目录。
+    ///
+    /// 沙箱根取最近的祖先 `Programs/`（有回退时），否则就是 `base_dir`；
+    /// 详见 [`Self::sandbox_dir`]。
     pub fn new(base_dir: impl AsRef<Path>, limits: ParseLimits) -> Result<Self, SfzError> {
         let requested = base_dir.as_ref();
         let base = fs::canonicalize(requested).map_err(|error| SfzError::Io {
@@ -2403,13 +2491,33 @@ impl IncludeResolver {
                 detail: "include base is not a directory".to_string(),
             });
         }
-        Ok(Self { base, limits })
+        let programs = nearest_programs_root(&base).filter(|root| root != &base);
+        let sandbox = programs.clone().unwrap_or_else(|| base.clone());
+        Ok(Self {
+            base,
+            programs,
+            sandbox,
+            limits,
+        })
     }
 
     /// 沙箱基准目录的规范绝对路径。
     #[must_use]
     pub fn base_dir(&self) -> &Path {
         &self.base
+    }
+
+    /// 实际允许访问的沙箱根：有 `Programs/` 回退时是本乐器库的 `Programs/`，
+    /// 否则与 [`Self::base_dir`] 相同。
+    #[must_use]
+    pub fn sandbox_dir(&self) -> &Path {
+        &self.sandbox
+    }
+
+    /// 最近的 `Programs/` 回退目录（没有 ⇒ `None`）。
+    #[must_use]
+    pub fn programs_dir(&self) -> Option<&Path> {
+        self.programs.as_deref()
     }
 
     /// 从 `entry`（相对基准目录）开始，按粘贴顺序展开全部 `#include`。
@@ -2476,10 +2584,11 @@ impl IncludeResolver {
             files: 0,
             bytes: 0,
             issues: Vec::new(),
+            hits: Vec::new(),
             lossy,
         };
         let relative = self.check_relative(entry, 0)?;
-        let canonical = self.canonical_include(&relative, 0)?;
+        let canonical = self.canonical_entry(&relative, 0)?;
         match provided {
             Some(text) => {
                 if text.len() > self.limits.max_source_bytes {
@@ -2512,6 +2621,7 @@ impl IncludeResolver {
         Ok(IncludeResolution {
             sources: state.sources,
             issues: state.issues,
+            hits: state.hits,
         })
     }
 
@@ -2558,14 +2668,19 @@ impl IncludeResolver {
         Ok(normalized)
     }
 
-    /// 把相对路径规范化并断言仍在沙箱内。
-    fn canonical_include(&self, relative: &str, line: usize) -> Result<PathBuf, SfzError> {
-        let candidate = self.base.join(relative);
+    /// 入口文件自身：只允许在**入口目录**里找（入口不是被 include 的路径，不回退）。
+    fn canonical_entry(&self, relative: &str, line: usize) -> Result<PathBuf, SfzError> {
+        self.canonical_at(&self.base, relative, line)
+    }
+
+    /// 把某个基准目录下的相对路径规范化，并断言仍在沙箱根内。
+    fn canonical_at(&self, root: &Path, relative: &str, line: usize) -> Result<PathBuf, SfzError> {
+        let candidate = root.join(relative);
         let canonical = fs::canonicalize(&candidate).map_err(|_| SfzError::IncludeNotFound {
             line,
             path: relative.to_string(),
         })?;
-        if !canonical.starts_with(&self.base) {
+        if !canonical.starts_with(&self.sandbox) {
             return Err(SfzError::IncludeEscape {
                 line,
                 path: relative.to_string(),
@@ -2578,6 +2693,53 @@ impl IncludeResolver {
             });
         }
         Ok(canonical)
+    }
+
+    /// 依次尝试的基准：入口目录 → 最近的 `Programs/` 目录（若不同）。
+    fn candidate_roots(&self) -> Vec<(IncludeBase, &Path)> {
+        let mut roots = vec![(IncludeBase::EntryDirectory, self.base.as_path())];
+        if let Some(programs) = self.programs.as_deref() {
+            roots.push((IncludeBase::ProgramsDirectory, programs));
+        }
+        roots
+    }
+
+    /// 两个候选的**绝对路径**（用于 NotFound 的响亮报告）。
+    fn candidate_paths(&self, relative: &str) -> Vec<String> {
+        self.candidate_roots()
+            .into_iter()
+            .map(|(_, root)| root.join(relative).display().to_string())
+            .collect()
+    }
+
+    /// 按“入口目录优先、Programs/ 回退”的顺序解析一条 `#include`。
+    ///
+    /// 只有 `NotFound` 会继续试下一个候选；非文件 / 逃逸 / 其他 IO 错误立即上报。
+    fn resolve_include_candidate(
+        &self,
+        relative: &str,
+        line: usize,
+    ) -> Result<(PathBuf, IncludeBase), SfzError> {
+        for (base, root) in self.candidate_roots() {
+            match self.canonical_at(root, relative, line) {
+                Ok(canonical) => return Ok((canonical, base)),
+                Err(SfzError::IncludeNotFound { .. }) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Err(SfzError::IncludeNotFound {
+            line,
+            path: relative.to_string(),
+        })
+    }
+
+    /// 命中的展示路径：入口目录命中保持原相对路径；`Programs/` 回退加前缀，
+    /// ⛔ 不把宿主机的绝对路径当成源文件身份。
+    fn hit_display(&self, base: IncludeBase, relative: &str) -> String {
+        match base {
+            IncludeBase::EntryDirectory => relative.to_string(),
+            IncludeBase::ProgramsDirectory => format!("Programs/{relative}"),
+        }
     }
 
     /// 读取并扫描一个文件；`#include` 在原地递归展开。
@@ -2721,12 +2883,13 @@ impl IncludeResolver {
                     );
                 }
 
-                match self.expand_include_path(raw_path, line_no, depth, state) {
+                match self.expand_include_path(raw_path, display, line_no, depth, state) {
                     Ok(()) => {}
                     // 容错档：缺失只记一条，其余文本／include 照常。
                     Err(SfzError::IncludeNotFound { line, path }) if state.lossy => {
                         state.issues.push(IncludeIssue {
                             line,
+                            tried: self.candidate_paths(&path),
                             path,
                             kind: IncludeIssueKind::NotFound,
                         });
@@ -2734,6 +2897,7 @@ impl IncludeResolver {
                     Err(SfzError::IncludeNoMatch { line, pattern }) if state.lossy => {
                         state.issues.push(IncludeIssue {
                             line,
+                            tried: self.candidate_paths(&pattern),
                             path: pattern,
                             kind: IncludeIssueKind::NoMatch,
                         });
@@ -2763,6 +2927,7 @@ impl IncludeResolver {
     fn expand_include_path(
         &self,
         raw_path: &str,
+        from: &str,
         line: usize,
         depth: usize,
         state: &mut ResolveState,
@@ -2779,26 +2944,51 @@ impl IncludeResolver {
         let relative = self.check_relative(expanded.as_ref(), line)?;
 
         if relative.contains('*') || relative.contains('?') {
-            let matches = self.expand_glob(&relative, line)?;
-            if matches.is_empty() {
-                return Err(SfzError::IncludeNoMatch {
-                    line,
-                    pattern: relative,
-                });
+            for (base, root) in self.candidate_roots() {
+                let matches = self.expand_glob_in(root, &relative, line)?;
+                if matches.is_empty() {
+                    continue;
+                }
+                for matched in matches {
+                    let canonical = self.canonical_at(root, &matched, line)?;
+                    state.hits.push(IncludeHit {
+                        from: from.to_string(),
+                        line,
+                        path: matched.clone(),
+                        resolved: canonical.display().to_string(),
+                        base,
+                    });
+                    let display = self.hit_display(base, &matched);
+                    self.expand_file(&canonical, &display, depth + 1, state)?;
+                }
+                return Ok(());
             }
-            for matched in matches {
-                let canonical = self.canonical_include(&matched, line)?;
-                self.expand_file(&canonical, &matched, depth + 1, state)?;
-            }
-        } else {
-            let canonical = self.canonical_include(&relative, line)?;
-            self.expand_file(&canonical, &relative, depth + 1, state)?;
+            return Err(SfzError::IncludeNoMatch {
+                line,
+                pattern: relative,
+            });
         }
+
+        let (canonical, base) = self.resolve_include_candidate(&relative, line)?;
+        state.hits.push(IncludeHit {
+            from: from.to_string(),
+            line,
+            path: relative.clone(),
+            resolved: canonical.display().to_string(),
+            base,
+        });
+        let display = self.hit_display(base, &relative);
+        self.expand_file(&canonical, &display, depth + 1, state)?;
         Ok(())
     }
 
-    /// 从基准目录向下匹配 glob（`*` / `?` / `**`），不跟随符号链接。
-    fn expand_glob(&self, pattern: &str, line: usize) -> Result<Vec<String>, SfzError> {
+    /// 从指定基准目录向下匹配 glob（`*` / `?` / `**`），不跟随符号链接。
+    fn expand_glob_in(
+        &self,
+        root: &Path,
+        pattern: &str,
+        line: usize,
+    ) -> Result<Vec<String>, SfzError> {
         let segments: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
         let mut walker = GlobWalker {
             resolver: self,
@@ -2807,7 +2997,7 @@ impl IncludeResolver {
             matches: Vec::new(),
             scanned: 0,
         };
-        walker.walk(&self.base, "", &segments, 0)?;
+        walker.walk(root, "", &segments, 0)?;
         let mut matches = walker.matches;
         // 确定性顺序：绝不依赖文件系统枚举顺序。
         matches.sort();
@@ -2825,6 +3015,8 @@ struct ResolveState {
     bytes: usize,
     /// 容错档下被跳过的 include（严格档下永远为空）。
     issues: Vec<IncludeIssue>,
+    /// 成功命中的 include（实际路径与实际基准）。
+    hits: Vec<IncludeHit>,
     /// `true` ⇒ 缺失的 include 只记不报（见 [`IncludeResolver::resolve_lossy`]）。
     lossy: bool,
 }

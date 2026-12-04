@@ -43,31 +43,42 @@ app 侧同一语义在 `crates/yeban-app/src/sfz_load.rs::resolve_sample_path`�
 ## 2. `#include` 的沙箱纪律
 
 出处：`crates/yeban-sfz/src/parser.rs` 的 `IncludeResolver`（`check_relative` /
-`canonical_include` / `expand_file`）。装载方以**主 SFZ 文件所在目录**为基准目录构造它
+`canonical_at` / `resolve_include_candidate` / `expand_file`）。装载方以
+**主 SFZ 文件所在目录**为基准目录构造它
 （`crates/yeban-mcp/src/domain/sfz.rs::resolve_include_sources`、
 `crates/yeban-engine/src/sfz_instrument.rs`、`crates/yeban-app/src/sample_editor.rs`）。
 
-7. **基准目录**：`IncludeResolver::new(base_dir, limits)` 把基准目录
-   `fs::canonicalize` 后作为沙箱根；基准必须是已存在的目录。
+7. **基准目录与回退**：`IncludeResolver::new(base_dir, limits)` 把主 SFZ 所在目录
+   `fs::canonicalize` 后作为**第一候选**；同时从它向上找最近的、目录名恰为
+   `Programs` 的祖先（大小写不敏感），作为**第二候选**。解析顺序固定为
+   「入口目录 → `Programs/`」：入口目录命中即停止（⛔ 两个都存在时不得改用
+   `Programs/` 版本）；只有第一处 `NotFound` 才试第二处；两处都缺才记
+   `IncludeNotFound`。沙箱根随之扩到 `Programs/`（没有 `Programs` 祖先时仍是
+   入口目录），`..` 仍在词法层拒绝，符号链接规范化后仍须落在沙箱根内。
 8. **词法检查**（`check_relative`，在读任何文件之前）：路径为空 ⇒
    `IncludeEmptyPath`；含 NUL ⇒ `IncludeInvalidPath`；Windows 盘符绝对路径与
    `/` 开头的绝对路径 ⇒ `IncludeAbsolutePath`；先把 `\` 归一成 `/`，任一路径组件
    是 `..` ⇒ `IncludeEscape`；扩展名只认 `.sfz` / `.sfzh` / `.txt`（大小写不敏感），
    其余 ⇒ `IncludeUnsupportedExtension`。全部错误都带行号与路径，响亮失败。
-9. **规范化检查**（`canonical_include`）：候选路径 `fs::canonicalize` 后仍必须位于
-   基准目录之内（这条同时挡住**符号链接逃逸**）⇒ 越界是 `IncludeEscape`；
+9. **规范化检查**（`canonical_at`）：候选路径 `fs::canonicalize` 后仍必须位于
+   沙箱根之内（这条同时挡住**符号链接逃逸**）⇒ 越界是 `IncludeEscape`；
    目标不存在 ⇒ `IncludeNotFound`；不是文件 ⇒ `IncludeNotAFile`。
+   命中记录（`IncludeHit`）写明**实际落盘的规范路径**与所用基准
+   （`EntryDirectory` / `ProgramsDirectory`）；装载报告据此打印
+   `include 回退：… 命中 /abs/path（Programs 基准）`。
 10. **两档错误口径**：`IncludeResolver::resolve` 是**严格档**——缺失的 include 就是
-    错误；`resolve_lossy` / `resolve_text_lossy` 是**容错档**——目标不存在、glob
-    无匹配只记一条 `IncludeIssue`（`NotFound` / `NoMatch`）并继续展开其余部分，
-    但成环（`IncludeCycle`）、超深度（`IncludeDepthExceeded`）、超文件数、
-    非 UTF-8、沙箱逃逸仍然是错误。**装载路径走容错档**（MCP 侧经
+    错误；`resolve_lossy` / `resolve_text_lossy` 是**容错档**——两个候选都不存在、
+    glob 无匹配只记一条 `IncludeIssue`（`NotFound` / `NoMatch`）并继续展开其余部分；
+    每条 `IncludeIssue` 的 `tried` 带**两个候选的绝对路径**，`Display` 把请求路径与
+    两个候选一并写出。成环（`IncludeCycle`）、超深度（`IncludeDepthExceeded`）、
+    超文件数、非 UTF-8、沙箱逃逸仍然是错误。**装载路径走容错档**（MCP 侧经
     `resolve_include_sources`，缺失项逐条进装载回执的 `includeIssues`
     数组与 `includeIssueCount` 计数，不让整台乐器因一条坏 include 不可加载）。
 11. **纯文本解析不展开 include**：`parse_text`（无 I/O 的纯函数）遇到 `#include`
     只记 `Warning::IncludeIgnored`，⛔ 不得用它走装载路径；装载必须先经
     `IncludeResolver` 展开、再 `parse_sources`。
-12. **glob 形式**（`*` / `?` / `**`）只从基准目录向下遍历、不跟随符号链接，
+12. **glob 形式**（`*` / `?` / `**`）先从第一候选向下遍历；无匹配时才在
+    `Programs/` 第二候选再遍历一次（有匹配就停）；均不跟随符号链接，
     受 `ParseLimits` 的 `max_glob_matches` / `max_glob_scanned` / `max_glob_depth`
     三重上限约束；`#define` 宏在展开 include 路径之前先行展开，未定义宏会告警。
 

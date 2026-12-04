@@ -267,6 +267,47 @@ fn load_sfz_expands_includes_and_reports_region_and_sample_reads() {
     );
 }
 
+/// T-FIX-2005425：按 `Programs/` 书写的 include 经真 MCP 调用命中，
+/// 回执写明**实际落盘路径**与所用基准；不得再记 NotFound。
+#[test]
+fn programs_relative_include_is_reported_with_its_resolved_path() {
+    let scratch = Scratch::new("programs-fallback");
+    let entry = scratch.join("Programs/default/entry.sfz");
+    let included = scratch.join("Programs/maps/kick.sfz");
+    std::fs::create_dir_all(entry.parent().expect("entry parent")).expect("mkdir");
+    std::fs::create_dir_all(included.parent().expect("included parent")).expect("mkdir");
+    std::fs::write(
+        &entry,
+        "<region>sample=*silence key=60\n#include \"maps/kick.sfz\"\n",
+    )
+    .expect("entry");
+    std::fs::write(&included, "<region>sample=*silence key=36\n").expect("included");
+
+    let mut dispatcher = dispatcher_with_project();
+    let loaded = call_tool(
+        &mut dispatcher,
+        "yeban_load_sfz",
+        serde_json::json!({ "path": entry.display().to_string() }),
+    );
+    assert_eq!(loaded["status"], "success", "{loaded}");
+    let data = &loaded["data"];
+    assert_eq!(data["regions"], 2, "include 的 region 必须展开: {data}");
+    assert_eq!(data["includeIssueCount"], 0, "{data}");
+    assert_eq!(data["includeFallbackCount"], 1, "{data}");
+    let hits = data["includeHits"].as_array().expect("includeHits");
+    assert_eq!(hits.len(), 1, "{data}");
+    assert_eq!(hits[0]["path"], "maps/kick.sfz", "{data}");
+    assert_eq!(hits[0]["base"], "Programs", "{data}");
+    assert_eq!(
+        hits[0]["resolved"],
+        std::fs::canonicalize(&included)
+            .expect("canonical")
+            .display()
+            .to_string(),
+        "回执必须写实际落盘路径: {data}"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // 判据 b（单独）：缺失 include 不失败 ＋ 记录
 // ---------------------------------------------------------------------------

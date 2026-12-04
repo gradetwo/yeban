@@ -389,9 +389,10 @@ pub use notation::{
     NotationDetection, NotationEvidence, NotationMissReason, detect_notation_shift,
 };
 pub use parser::{
-    Header, IncludeIssue, IncludeIssueKind, IncludeResolution, IncludeResolver, OpcodeValue,
-    ParseLimits, SfzSource, Warning, parse_f32, parse_int, parse_note, parse_sources,
-    parse_sources_with_external_shift, parse_text, parse_text_with_external_shift,
+    Header, IncludeBase, IncludeHit, IncludeIssue, IncludeIssueKind, IncludeResolution,
+    IncludeResolver, OpcodeValue, ParseLimits, SfzSource, Warning, parse_f32, parse_int,
+    parse_note, parse_sources, parse_sources_with_external_shift, parse_text,
+    parse_text_with_external_shift,
 };
 pub use pitch_eg::{PitchEg, PitchEgSource};
 pub use playback::{

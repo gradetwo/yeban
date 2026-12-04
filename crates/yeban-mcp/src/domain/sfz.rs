@@ -118,8 +118,8 @@ use yeban_sfz::modulation::{
     AmpegParam, CcMod, ModTarget, bake_cc_mods, tune_ratio_with_baked, volume_ratio_with_baked,
 };
 use yeban_sfz::parser::{
-    IncludeIssue, IncludeIssueKind, IncludeResolver, ParseLimits, SfzSource, parse_sources,
-    parse_text,
+    IncludeHit, IncludeIssue, IncludeIssueKind, IncludeResolver, ParseLimits, SfzSource,
+    parse_sources, parse_text,
 };
 use yeban_sfz::playback::{LoopWindow, RenderRates};
 
@@ -1300,6 +1300,8 @@ pub struct SfzLoad {
     pub sources: Option<Arc<[SfzSource]>>,
     /// ⭐ 容错展开时被跳过的 include（空 ⇒ 全部目标都读到了）。
     pub include_issues: Vec<IncludeIssue>,
+    /// ⭐ T-FIX-2005425：成功命中的 include（含实际落盘路径与入口/Programs 基准）。
+    pub include_hits: Vec<IncludeHit>,
     /// ⭐ 解析器的非致命降级 / 钳位告警（未知 opcode、越界值钳位、丢弃的段等）。
     ///
     /// `yeban-sfz` 已经把「默认不能静默」落在自己的装载报告里；这一层**原样**
@@ -1483,10 +1485,28 @@ impl SfzLoad {
         parse_expanded(&self.text, self.sources.as_deref()).map(|instrument| f(&instrument))
     }
 
-    /// ⭐ 被跳过的 `#include` 的 JSON 形态（`line` / `path` / `kind` / `display`）。
+    /// ⭐ 被跳过的 `#include` 的 JSON 形态（`line` / `path` / `kind` / `tried` / `display`）。
     #[must_use]
     pub fn include_issues_value(&self) -> serde_json::Value {
         include_issues_value(&self.include_issues)
+    }
+
+    /// ⭐ T-FIX-2005425：成功命中的 `#include` 的 JSON 形态。
+    ///
+    /// 每条带 `from` / `line` / `path` / `resolved`（实际落盘路径）/ `base`
+    /// （`entry` 或 `Programs`），装载回执据此写明“实际命中路径”。
+    #[must_use]
+    pub fn include_hits_value(&self) -> serde_json::Value {
+        include_hits_value(&self.include_hits)
+    }
+
+    /// 经 `Programs/` 回退命中的 include 条数。
+    #[must_use]
+    pub fn include_fallback_count(&self) -> usize {
+        self.include_hits
+            .iter()
+            .filter(|hit| hit.base == yeban_sfz::IncludeBase::ProgramsDirectory)
+            .count()
     }
 
     /// ⭐ G4（`[MCP-TOOL-EXT-SFZ-LOAD]`）：样本读不到时的**非阻塞警告**。
@@ -1714,6 +1734,8 @@ impl SfzLoad {
             "regionDetails": self.regions.iter().map(RegionSummary::to_value).collect::<Vec<_>>(),
             "includeIssues": self.include_issues_value(),
             "includeIssueCount": self.include_issues.len(),
+            "includeHits": self.include_hits_value(),
+            "includeFallbackCount": self.include_fallback_count(),
             "sampleSource": self.sample_source(),
             "sampleFilesRead": !self.sample_sources.is_empty(),
             "sampleFilesReadCount": self.sample_sources.len(),
@@ -1759,6 +1781,8 @@ impl SfzLoad {
             "regionDetails": self.regions.iter().map(RegionSummary::to_value).collect::<Vec<_>>(),
             "includeIssues": self.include_issues_value(),
             "includeIssueCount": self.include_issues.len(),
+            "includeHits": self.include_hits_value(),
+            "includeFallbackCount": self.include_fallback_count(),
             "sampleSource": self.sample_source(),
             "sampleFilesRead": !self.sample_sources.is_empty(),
             "sampleFilesReadCount": self.sample_sources.len(),
@@ -1823,7 +1847,7 @@ pub(crate) fn declared_sample_paths(sfz_path: &Path) -> Result<Vec<String>, Faul
             ),
         )
     })?;
-    let Some((sources, _issues)) = resolve_include_sources(&text, sfz_path)? else {
+    let Some((sources, _issues, _hits)) = resolve_include_sources(&text, sfz_path)? else {
         let instrument = parse(&text)?;
         return Ok(instrument
             .regions()
@@ -1894,7 +1918,7 @@ pub(crate) fn choke_group_keys(sfz_path: &Path) -> Result<Vec<ChokeGroupKeys>, F
         }
         groups
     };
-    let Some((sources, _issues)) = resolve_include_sources(&text, sfz_path)? else {
+    let Some((sources, _issues, _hits)) = resolve_include_sources(&text, sfz_path)? else {
         return Ok(collect(&parse_expanded(&text, None)?));
     };
     Ok(collect(&parse_expanded(&text, Some(&sources))?))
@@ -1936,8 +1960,9 @@ fn sfz_fault(error: &yeban_sfz::SfzError) -> Fault {
     )
 }
 
-/// 一次 include 展开的结果：片段序列 ＋ 被跳过的 include（`None` ⇒ 纯文本模式）。
-type ResolvedIncludeSources = (Vec<SfzSource>, Vec<IncludeIssue>);
+/// 一次 include 展开的结果：片段序列 ＋ 被跳过的 include ＋ 实际命中记录
+/// （`None` ⇒ 纯文本模式）。
+type ResolvedIncludeSources = (Vec<SfzSource>, Vec<IncludeIssue>, Vec<IncludeHit>);
 
 /// T-FIX-661：一个 SFZ 独占组 `(off_by, 触发键集, 受害键集)`。
 type ChokeGroupKeys = (u32, Vec<u8>, Vec<u8>);
@@ -1977,10 +2002,33 @@ fn resolve_include_sources(
     let resolution = resolver
         .resolve_text_lossy(entry, text)
         .map_err(|error| sfz_fault(&error))?;
-    Ok(Some((resolution.sources, resolution.issues)))
+    Ok(Some((
+        resolution.sources,
+        resolution.issues,
+        resolution.hits,
+    )))
 }
 
-/// `include_issues` 的 JSON 形态（`line` / `path` / `kind` / `display`）。
+/// `include_issues` 的 JSON 形态（`line` / `path` / `kind` / `tried` / `display`）。
+fn include_hits_value(hits: &[IncludeHit]) -> serde_json::Value {
+    serde_json::Value::Array(
+        hits.iter()
+            .map(|hit| {
+                serde_json::json!({
+                    "from": hit.from,
+                    "line": hit.line,
+                    "path": hit.path,
+                    "resolved": hit.resolved,
+                    "base": match hit.base {
+                        yeban_sfz::IncludeBase::EntryDirectory => "entry",
+                        yeban_sfz::IncludeBase::ProgramsDirectory => "Programs",
+                    },
+                })
+            })
+            .collect(),
+    )
+}
+
 fn include_issues_value(issues: &[IncludeIssue]) -> serde_json::Value {
     serde_json::Value::Array(
         issues
@@ -1993,6 +2041,7 @@ fn include_issues_value(issues: &[IncludeIssue]) -> serde_json::Value {
                         IncludeIssueKind::NotFound => "notFound",
                         IncludeIssueKind::NoMatch => "noMatch",
                     },
+                    "tried": issue.tried,
                     "display": issue.to_string(),
                 })
             })
@@ -2279,7 +2328,7 @@ impl ProbeIssueReason {
 pub fn probe_samples(path: &Path) -> Result<SfzProbe, Fault> {
     let document = read_sfz_document(path)?;
     let instrument = match document.resolution.as_ref() {
-        Some((sources, _)) => parse_expanded(&document.text, Some(sources.as_slice())),
+        Some((sources, _, _)) => parse_expanded(&document.text, Some(sources.as_slice())),
         None => parse_expanded(&document.text, None),
     }?;
     let mut issues: BTreeMap<String, SfzProbeIssue> = BTreeMap::new();
@@ -2804,7 +2853,7 @@ fn load_with_resolved(
         parser_warnings,
     ) = {
         let instrument = match resolution.as_ref() {
-            Some((sources, _)) => parse_expanded(&text, Some(sources.as_slice())),
+            Some((sources, _, _)) => parse_expanded(&text, Some(sources.as_slice())),
             None => parse_expanded(&text, None),
         }?;
         let parser_warnings = instrument.warnings().to_vec();
@@ -2988,9 +3037,9 @@ fn load_with_resolved(
         )
     };
     // 片段序列随装载一起登记：渲染路径的 `with_instrument` 必须重放**同一份**展开结果。
-    let (sources, include_issues) = match resolution {
-        Some((sources, issues)) => (Some(Arc::from(sources)), issues),
-        None => (None, Vec::new()),
+    let (sources, include_issues, include_hits) = match resolution {
+        Some((sources, issues, hits)) => (Some(Arc::from(sources)), issues, hits),
+        None => (None, Vec::new(), Vec::new()),
     };
     Ok((
         SfzLoad {
@@ -3001,6 +3050,7 @@ fn load_with_resolved(
             text,
             sources,
             include_issues,
+            include_hits,
             regions,
             silent_regions,
             builtin_silent_regions,
@@ -3374,7 +3424,7 @@ fn embedded_text_has_include(text: &str, file_name: &str) -> Result<bool, Fault>
             Fault::domain(CODE_IO, format!("写内嵌 `#include` 探测文件失败: {error}"))
         })?;
         let resolution = resolve_include_sources(text, &probe)?;
-        Ok(resolution.is_some_and(|(sources, issues)| sources.len() > 1 || !issues.is_empty()))
+        Ok(resolution.is_some_and(|(sources, issues, _)| sources.len() > 1 || !issues.is_empty()))
     })();
     let _ = std::fs::remove_dir_all(&dir);
     outcome
@@ -3429,14 +3479,16 @@ pub(crate) fn triggered_sample_keys(
     match sfz_disk_path {
         Some(disk) => {
             let resolution = resolve_include_sources(text, disk)?;
-            if let Some((sources, issues)) = &resolution
+            if let Some((sources, issues, _hits)) = &resolution
                 && (sources.len() > 1 || !issues.is_empty())
             {
                 return Ok(None);
             }
             let instrument = parse_expanded(
                 text,
-                resolution.as_ref().map(|(sources, _)| sources.as_slice()),
+                resolution
+                    .as_ref()
+                    .map(|(sources, _, _)| sources.as_slice()),
             )?;
             Ok(Some(triggered(&instrument)))
         }

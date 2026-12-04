@@ -160,7 +160,7 @@ use yeban_sfz::error::SfzError;
 use yeban_sfz::instrument::is_builtin_silence_sample;
 use yeban_sfz::notation::{NotationDetection, NotationMissReason};
 use yeban_sfz::parser::Warning;
-use yeban_sfz::parser::{IncludeIssue, ParseLimits};
+use yeban_sfz::parser::{IncludeBase, IncludeHit, IncludeIssue, ParseLimits};
 
 /// ⭐ **控制侧读盘计数器**（任务单 `#80` 的缓存判据的**可观测量**）。
 ///
@@ -480,6 +480,11 @@ pub struct SfzLoadReport {
     /// 空 ⇒ 全部 include 都读到了。每条都带**行号 + 请求路径 + 原因**；装载本身
     /// **不会**因为一条缺失就失败（其余 include 与 inline `<region>` 照常）。
     pub include_issues: Vec<IncludeIssue>,
+    /// ⭐ T-FIX-2005425：成功命中的 `#include`（含**实际落盘路径**与所用基准）。
+    ///
+    /// `Programs/` 回退命中在 [`Self::panel_lines`] 里单独醒目展示；入口目录命中
+    /// 仍逐条保留结构化记录，⛔ 不静默。
+    pub include_hits: Vec<IncludeHit>,
     /// ⭐ T-FIX-485：解析告警的结构化摘要（未知 opcode / 截断事实）。
     ///
     /// 空摘要 ⇒ 解析器一条告警都没发（⛔ 不是"没接线"：`from_warnings` 是唯一入口）。
@@ -511,6 +516,11 @@ impl SfzLoadReport {
         // 查不了（文件被移走）⇒ 如实写 `-`，⛔ 不编 0。
         let missing_samples = missing_sample_refs(&self.path)
             .map_or_else(|_| "-".to_owned(), |missing| missing.len().to_string());
+        let include_fallback = self
+            .include_hits
+            .iter()
+            .filter(|hit| hit.base == IncludeBase::ProgramsDirectory)
+            .count();
         let probe = match self.probe {
             Some(reading) => format!(
                 "{}:{}:{}:{}",
@@ -519,11 +529,12 @@ impl SfzLoadReport {
             None => "-".to_owned(),
         };
         format!(
-            "loaded-sfz: path={} bytes={} regions={} include_issues={} missing_samples={} sample_source={} probe(note:vel:frames:energy)={probe} wired_to_export={} warnings={} unknown_opcodes={} unknown_opcode_list={} warnings_truncated={} warnings_kept={} warnings_dropped={}",
+            "loaded-sfz: path={} bytes={} regions={} include_issues={} include_fallback={} missing_samples={} sample_source={} probe(note:vel:frames:energy)={probe} wired_to_export={} warnings={} unknown_opcodes={} unknown_opcode_list={} warnings_truncated={} warnings_kept={} warnings_dropped={}",
             self.path.display(),
             self.bytes,
             self.regions,
             self.include_issues.len(),
+            include_fallback,
             missing_samples,
             self.sample_source,
             if self.wired_to_export { "yes" } else { "no" },
@@ -580,10 +591,15 @@ impl SfzLoadReport {
             }
         }
         for issue in &self.include_issues {
-            lines.push(format!(
-                "include 缺口：第 {} 行 `#include \"{}\"` {}",
-                issue.line, issue.path, issue.kind
-            ));
+            lines.push(format!("include 缺口：{issue}"));
+        }
+        for hit in &self.include_hits {
+            if hit.base == IncludeBase::ProgramsDirectory {
+                lines.push(format!(
+                    "include 回退：第 {} 行 `#include \"{}\"` 命中 {}（Programs 基准）",
+                    hit.line, hit.path, hit.resolved
+                ));
+            }
         }
         lines.extend(self.notation_lines());
         lines
@@ -771,6 +787,7 @@ pub fn load_sfz_adapted(
             // 默认 `false`（本次装载没有请求导出/录音）；调用方（CLI）在真的要用它导出/录音时改写为 `true`。
             wired_to_export: false,
             include_issues: instrument.include_issues().to_vec(),
+            include_hits: instrument.include_hits().to_vec(),
             warnings: SfzWarningsSummary::from_warnings(instrument.warnings()),
             notation: adaptation.detection,
             notation_shift: adaptation.applied_shift,
@@ -3997,6 +4014,92 @@ mod tests {
         );
         let fields = summary.receipt_fields().join(" ");
         assert!(fields.contains("clampedWarnings=2"), "{fields}");
+    }
+
+    /// ⭐ T-FIX-2005425：`Programs/` 回退命中的实际路径必须进装载报告。
+    ///
+    /// 夹具：入口 `Programs/default/fallback.sfz` 写 `#include "maps/kick.sfz"`，
+    /// 入口目录下没有 `maps/`，乐器库的 `Programs/maps/kick.sfz` 存在。
+    /// 红对照：回退前该 include 记 NotFound、region 被丢，报告里没有 `include 回退` 行。
+    #[test]
+    fn programs_fallback_hit_lands_in_the_load_report_with_its_real_path() {
+        let dir = temp_dir("include-programs-fallback");
+        let programs = dir.join("Programs");
+        let entry = programs.join("default/fallback.sfz");
+        std::fs::create_dir_all(entry.parent().expect("parent")).expect("dirs");
+        std::fs::write(
+            &entry,
+            "<region>sample=root.wav key=60\n#include \"maps/kick.sfz\"\n",
+        )
+        .expect("entry");
+        let included = programs.join("maps/kick.sfz");
+        std::fs::create_dir_all(included.parent().expect("parent")).expect("dirs");
+        std::fs::write(&included, "<region>sample=kick.wav key=36\n").expect("included");
+
+        let report = load_sfz(&entry, None, 48_000.0).expect("装载");
+        assert!(
+            report.include_issues.is_empty(),
+            "Programs/ 命中后不得再记缺口: {:?}",
+            report.include_issues
+        );
+        assert_eq!(report.regions, 2, "根 region + 回退 include 的 region");
+        let hit = report
+            .include_hits
+            .iter()
+            .find(|hit| hit.path == "maps/kick.sfz")
+            .expect("必须有一条命中记录");
+        assert_eq!(
+            hit.base,
+            IncludeBase::ProgramsDirectory,
+            "该 include 只能从 Programs/ 命中"
+        );
+        assert_eq!(
+            hit.resolved,
+            std::fs::canonicalize(&included)
+                .expect("canonical")
+                .display()
+                .to_string(),
+            "报告必须写实际落盘路径"
+        );
+        let summary = report.summary();
+        assert!(
+            summary.contains("include_fallback=1"),
+            "装载摘要必须显式写回退命中数: {summary}"
+        );
+        let panel = report.panel_lines();
+        assert!(
+            panel.iter().any(|line| {
+                line.contains("include 回退")
+                    && line.contains("maps/kick.sfz")
+                    && line.contains(&hit.resolved)
+            }),
+            "面板必须写明实际命中路径: {panel:?}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// ⭐ T-FIX-2005425：两处都缺时，装载报告必须把请求路径与两个候选都写出来。
+    #[test]
+    fn a_missing_include_names_the_request_and_both_candidate_roots_in_the_report() {
+        let dir = temp_dir("include-programs-missing");
+        let programs = dir.join("Programs");
+        let entry = programs.join("default/broken.sfz");
+        std::fs::create_dir_all(entry.parent().expect("parent")).expect("dirs");
+        std::fs::write(&entry, "#include \"maps/nope.sfz\"\n<region>sample=a.wav\n")
+            .expect("entry");
+
+        let report = load_sfz(&entry, None, 48_000.0).expect("装载");
+        assert_eq!(report.include_issues.len(), 1);
+        let issue = &report.include_issues[0];
+        assert_eq!(issue.tried.len(), 2, "入口目录 + Programs/ 两个候选");
+        let panel = report.panel_lines().join("\n");
+        assert!(panel.contains("maps/nope.sfz"), "{panel}");
+        assert!(
+            panel.contains("Programs/default/maps/nope.sfz")
+                && panel.contains("Programs/maps/nope.sfz"),
+            "两条候选路径都必须出现在报告里: {panel}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// ⭐ T-FIX-999：空报告必须明确为空（面板据此显示「无装载告警」）。

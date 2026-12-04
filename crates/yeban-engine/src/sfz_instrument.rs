@@ -2026,8 +2026,8 @@ use yeban_sfz::modulation::{
 // ⇒ 解析、离线、摊平、实时四条路读的是**同一份** `level_at` / `cents_at`。
 use yeban_sfz::notation::{NotationDetection, NotationEvidence, detect_notation_shift};
 use yeban_sfz::parser::{
-    IncludeIssue, ParseLimits, SfzSource, parse_sources, parse_sources_with_external_shift,
-    parse_text, parse_text_with_external_shift,
+    IncludeHit, IncludeIssue, ParseLimits, SfzSource, parse_sources,
+    parse_sources_with_external_shift, parse_text, parse_text_with_external_shift,
 };
 use yeban_sfz::pitch_eg::{PitchEg, PitchEgSource};
 use yeban_sfz::playback::{LoopWindow, RenderRates, SampleSpan};
@@ -2066,6 +2066,8 @@ pub struct SfzInstrument {
     sources: Option<Arc<[SfzSource]>>,
     /// 容错展开时被跳过的 `#include`（每条都带行号与路径）。
     include_issues: Vec<IncludeIssue>,
+    /// 成功命中的 `#include`（含实际落盘路径与入口/Programs 基准）。
+    include_hits: Vec<IncludeHit>,
     /// 构造期解析得到的**区域数**（元数据，供控制侧快速查询）。
     region_count: usize,
     /// ⭐ **stage 23**：解析期的**非致命警告**（`yeban_sfz::Warning`）。
@@ -2128,6 +2130,7 @@ impl SfzInstrument {
             text,
             sources: None,
             include_issues: Vec::new(),
+            include_hits: Vec::new(),
             region_count,
             warnings,
             external_shift: 0,
@@ -2175,6 +2178,7 @@ impl SfzInstrument {
             text,
             sources: Some(Arc::from(resolution.sources)),
             include_issues: resolution.issues,
+            include_hits: resolution.hits,
             region_count,
             warnings,
             external_shift: 0,
@@ -2186,6 +2190,15 @@ impl SfzInstrument {
     #[must_use]
     pub fn include_issues(&self) -> &[IncludeIssue] {
         &self.include_issues
+    }
+
+    /// 成功命中的 `#include`（含实际落盘路径与所用基准）。
+    ///
+    /// 与 [`Self::include_issues`] 同一份展开结果的两面：`issues` 回答“缺了什么”，
+    /// 本方法回答“实际读了哪里”。装载报告用后者写明 `Programs/` 回退命中路径。
+    #[must_use]
+    pub fn include_hits(&self) -> &[IncludeHit] {
+        &self.include_hits
     }
 
     /// 区域数（规范里的 `region` 条目个数）。
