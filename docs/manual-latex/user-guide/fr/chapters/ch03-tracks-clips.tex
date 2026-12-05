@@ -187,6 +187,14 @@ d'emplacements. L'état de la table de mixage n'en fait pas partie.
 
 Glisser un clip ne change pas seulement sa position horizontale : le glisser verticalement sur une autre piste effectue le changement de piste. Avec plusieurs clips sélectionnés, tout le groupe change de piste ensemble — le groupe se déplace d'un même décalage en gardant les espacements internes ; si un seul membre dépasserait la plage des pistes, le groupe entier ne change pas de piste et un accusé visible est affiché, sans qu'un clip change de piste pendant qu'un autre reste en place. Si l'interface ne peut pas lire la géométrie des lignes de piste, le comportement retombe sur un déplacement purement horizontal, sans changement de piste. Pour déplacer un groupe entier sur une autre piste, sélectionnez d'abord les clips à déplacer dans une même sélection, puis glissez verticalement l'un d'entre eux.
 
+Quand le groupe est refusé, la barre d'état en donne la raison : si un membre sortirait
+de la plage des pistes, « Glisser-déposer du groupe refusé : un membre sortirait de la
+plage des pistes (tous les clips restent en place) » ; si un membre franchirait le début
+de la timeline, « Glisser-déposer du groupe refusé : un membre franchirait le début de la
+timeline (espacements internes conservés) », avec le texte d'état « Groupe non déplacé »
+en style d'échec, et non un silence. Sans géométrie des lignes, le décalage de ligne est
+ramené à 0 (seul le recadrage horizontal s'applique) et le même accusé s'affiche.
+
 \section{Plugins, SFZ et bibliothèque d'échantillons}
 
 \subsection{VST3 et ARA : balayage, chargement et liaison}

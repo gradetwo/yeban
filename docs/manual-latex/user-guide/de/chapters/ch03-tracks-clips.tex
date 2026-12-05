@@ -207,6 +207,14 @@ nicht dazu.
 
 Das Ziehen eines Clips ändert nicht nur seine horizontale Position: Zieht man ihn vertikal auf eine andere Spur, wechselt er die Spur. Bei mehreren ausgewählten Clips wechselt die ganze Gruppe gemeinsam die Spur — sie bewegt sich um denselben Versatz und behält ihre internen Abstände; würde ein Mitglied den Spurbereich verlassen, bleibt die ganze Gruppe auf ihrer Spur und zeigt einen sichtbaren Beleg, sodass nie ein Clip wechselt und ein anderer zurückbleibt. Kann die Oberfläche die Zeilenposition der Spuren nicht lesen, fällt die Geste auf eine rein horizontale Bewegung zurück, ohne Spurwechsel. Um eine ganze Gruppe auf eine andere Spur zu verschieben, wählen Sie zuerst alle zu verschiebenden Clips in eine Auswahl und ziehen dann einen von ihnen vertikal.
 
+Wird die Gruppe abgelehnt, nennt die Statuszeile den Grund: „Gruppenziehen abgelehnt:
+ein Mitglied würde den Spurenbereich verlassen (alle Clips bleiben an Ort und Stelle)“
+bzw. „Gruppenziehen abgelehnt: ein Mitglied würde den Timeline-Anfang überschreiten
+(Abstände innerhalb der Gruppe bleiben erhalten)“; der Statustext lautet „Gruppe nicht
+bewegt“ und erscheint im Fehlerstil, nicht als stumme Nichtreaktion. Ohne Zeilen-Geometrie
+wird der Zeilenversatz auf 0 gesetzt (nur horizontales Klemmen) und derselbe Hinweis
+erscheint.
+
 
 \section{Plugins, SFZ und die Sample-Bibliothek}
 

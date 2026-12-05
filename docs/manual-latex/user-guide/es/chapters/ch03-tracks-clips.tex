@@ -207,6 +207,14 @@ de la mesa de mezclas no forma parte de él.
 
 Arrastrar un clip no solo cambia su posición horizontal: arrastrarlo verticalmente a otra pista cambia su pista. Con varios clips seleccionados, todo el grupo cambia de pista junto — se mueve con un mismo desplazamiento y mantiene sus distancias internas; si algún miembro saliera del rango de pistas, todo el grupo permanece en su pista y muestra un comprobante visible, así nunca un clip cambia de pista y otro queda atrás. Si la interfaz no puede leer la geometría de las filas de pista, el gesto se reduce a un movimiento puramente horizontal, sin cambio de pista. Para mover todo un grupo a otra pista, seleccione primero los clips a mover en una misma selección y arrastre verticalmente uno de ellos.
 
+Cuando el grupo se rechaza, la barra de estado indica el motivo: si un miembro saliera
+del rango de pistas, «Arrastre del grupo rechazado: un miembro saldría del rango de
+pistas (todos los clips se quedan donde estaban)»; si un miembro cruzara el inicio de la
+línea de tiempo, «Arrastre del grupo rechazado: un miembro cruzaría el inicio de la línea
+de tiempo (se mantienen las distancias internas)», con el texto de estado «Grupo sin
+mover» en estilo de fallo, no un silencio. Sin geometría de filas, el desplazamiento de
+fila se fija en 0 (solo se aplica el recorte horizontal) y se muestra el mismo comprobante.
+
 
 \section{Plugins, SFZ y la biblioteca de samples}
 

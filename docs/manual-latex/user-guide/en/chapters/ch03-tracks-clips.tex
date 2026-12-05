@@ -208,6 +208,14 @@ interface cannot read track row geometry, the gesture degrades to horizontal-onl
 movement with no track change. To move a group onto another track, first select the
 clips into the same selection, then drag one of them vertically.
 
+When the group is refused, the status bar names the reason: if a member would leave the
+track range it reads "Group drag refused: a member would leave the track range (all clips
+kept in place)"; if a member would cross the timeline start it reads "Group drag refused:
+a member would cross the timeline start (group spacing kept)", with the status text
+"Group not moved" in the failure style rather than a silent no-op. When row geometry is
+unavailable the row offset is clamped to 0 (horizontal clamping only) and the same
+receipt path applies.
+
 \section{Plugins, SFZ and the Sample Library}
 
 \subsection{VST3 and ARA: scan, load, bind}

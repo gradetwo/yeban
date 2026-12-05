@@ -203,6 +203,14 @@ mixagem não faz parte dele.
 
 Arrastar um clip não muda apenas sua posição horizontal: arrastá-lo verticalmente para outra faixa muda sua faixa. Com vários clips selecionados, todo o grupo muda de faixa junto — move-se com um mesmo deslocamento e mantém seus espaçamentos internos; se algum membro sair do intervalo de faixas, todo o grupo permanece em sua faixa e mostra um comprovante visível, de modo que nunca um clip muda de faixa e outro fica para trás. Se a interface não conseguir ler a geometria das linhas de faixa, o gesto se reduz a um movimento puramente horizontal, sem mudança de faixa. Para mover todo um grupo para outra faixa, selecione primeiro os clips a mover em uma mesma seleção e arraste verticalmente um deles.
 
+Quando o grupo é recusado, a barra de status informa o motivo: se um membro sairia do
+intervalo de faixas, "Arraste do grupo recusado: um membro sairia do intervalo de faixas
+(todos os clips ficam onde estavam)"; se um membro cruzaria o início da linha do tempo,
+"Arraste do grupo recusado: um membro cruzaria o início da linha do tempo (espaçamentos
+internos mantidos)", com o texto de status "Grupo não movido" no estilo de falha, e não
+um silêncio. Sem geometria das linhas, o deslocamento de linha é fixado em 0 (só o recorte
+horizontal se aplica) e o mesmo comprovante aparece.
+
 
 \section{Plugins, SFZ e biblioteca de samples}
 
