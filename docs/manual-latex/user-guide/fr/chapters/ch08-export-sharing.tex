@@ -26,12 +26,35 @@ permet de régler :
 \begin{itemize}
   \item \textbf{Chemin de sortie} : peut être choisi avec Ctrl+O.
   \item \textbf{Fréquence d'échantillonnage} : ne peut pas être spécifiée ; elle suit toujours le projet (l'interface affiche \texttt{auto}).
-  \item \textbf{Profondeur de bits} : 24 bits par défaut.
+  \item \textbf{Profondeur de bits} : \texttt{16} / \texttt{24} / \texttt{32f}, 24 bits par défaut.
   \item \textbf{Durée d'exportation} : en secondes.
   \item \textbf{Limiteur master} : désactivé par défaut ; quand il est activé, le rendu applique une limitation de crête sur le bus pour éviter l'écrêtage.
 \end{itemize}
 
 \screenshot{ch08-export-wav-dialog}{Boîte de dialogue Exporter l'audio (WAV), avec le chemin, la fréquence d'échantillonnage, la profondeur de bits, la durée et le limiteur}
+
+\subsection{Format, profondeur de bits et dither}
+
+\begin{itemize}
+  \item \textbf{Format/conteneur} : pas de liste déroulante. Un chemin se terminant
+        par \texttt{.mp3} / \texttt{.ogg} choisit le codec avec perte correspondant ;
+        tout autre chemin est sans perte : répertoire ADM vide = WAV, rempli = BW64
+        (changer le suffixe seul ne choisit pas BW64).
+  \item \textbf{Profondeur de bits} : \texttt{16} / \texttt{24} / \texttt{32f},
+        par défaut \texttt{24}. Un \texttt{32} seul est refusé : le 32 bits n'a ici que
+        le conteneur flottant, donc \texttt{32f} est l'écriture non ambiguë.
+  \item \textbf{Dither} : la sortie entière 16/24 bits reçoit toujours un dither
+        TPDF, sans interrupteur ; \texttt{32f} passe tel quel.
+  \item \textbf{ADM} : uniquement dans BW64 ; avec une cible \texttt{.mp3} /
+        \texttt{.ogg}, l'export est refusé bruyamment avant tout octet.
+\end{itemize}
+
+MP3 / OGG sont des codecs avec perte : MP3 n'accepte que les neuf taux
+8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz ; un projet à
+88.2 / 96 / 192 kHz échoue sans rééchantillonnage silencieux ; OGG accepte
+jusqu'à 192 kHz. La sortie avec perte n'a ni profondeur de bits, ni dither, ni
+BWF, ni ADM ; la profondeur du reçu n'est que la précision d'entrée de
+l'encodeur, pas un master.
 
 \subsection{Lire le reçu d'exportation}
 

@@ -31,12 +31,34 @@ diálogo oferece:
 \begin{itemize}
   \item \textbf{Caminho de saída}: navegue com Ctrl+O.
   \item \textbf{Taxa de amostragem}: não pode ser especificada; sempre a do projeto (exibida como \texttt{auto}).
-  \item \textbf{Profundidade de bits}: 24 por padrão.
+  \item \textbf{Profundidade de bits}: \texttt{16} / \texttt{24} / \texttt{32f}, 24 por padrão.
   \item \textbf{Duração}: em segundos.
   \item \textbf{Limitador de bus}: desligado por padrão; quando ligado, a renderização aplica limitação de pico no bus para evitar clipping.
 \end{itemize}
 
 \screenshot{ch08-export-wav-dialog}{A caixa de diálogo Exportar áudio (WAV) rotulando caminho, taxa de amostragem, profundidade de bits, duração e chave do limitador}
+
+\subsection{Formato, profundidade de bits e dither}
+
+\begin{itemize}
+  \item \textbf{Formato/contêiner}: sem lista suspensa de formato. Um caminho
+        terminado em \texttt{.mp3} / \texttt{.ogg} escolhe pelo sufixo o codec com
+        perda correspondente; os demais caminhos são sem perda: diretório ADM vazio =
+        WAV, preenchido = BW64 (mudar só o sufixo não escolhe BW64).
+  \item \textbf{Profundidade de bits}: \texttt{16} / \texttt{24} / \texttt{32f},
+        padrão \texttt{24}. Um \texttt{32} sozinho é recusado: 32 bits aqui só tem
+        contêiner de ponto flutuante, então \texttt{32f} é a grafia inequívoca.
+  \item \textbf{Dither}: a saída inteira de 16/24 bits sempre recebe dither TPDF,
+        sem interruptor; \texttt{32f} passa intacto.
+  \item \textbf{ADM}: somente BW64; com sufixo de destino \texttt{.mp3} /
+        \texttt{.ogg}, a exportação é recusada em voz alta antes de qualquer byte.
+\end{itemize}
+
+MP3 / OGG têm perda: o MP3 aceita apenas as nove taxas
+8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; um projeto em
+88.2 / 96 / 192 kHz falha sem reamostragem silenciosa; o OGG aceita até 192 kHz.
+A saída com perda não tem semântica de profundidade, dither, BWF ou ADM; a
+profundidade no recibo é só a precisão de entrada do codificador, não um master.
 
 \subsection{Ler o recibo de exportação}
 

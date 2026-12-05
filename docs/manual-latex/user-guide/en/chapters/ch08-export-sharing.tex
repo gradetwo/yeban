@@ -26,12 +26,34 @@ offers:
 \begin{itemize}
   \item \textbf{Output path}: browse with Ctrl+O.
   \item \textbf{Sample rate}: cannot be specified; always the project's (shown as \texttt{auto}).
-  \item \textbf{Bit depth}: 24 by default.
+  \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, 24 by default.
   \item \textbf{Duration}: in seconds.
   \item \textbf{Bus limiter}: off by default; when on, rendering applies peak limiting on the bus to prevent clipping.
 \end{itemize}
 
 \screenshot{ch08-export-wav-dialog}{The Export Audio (WAV) dialog labelling path, sample rate, bit depth, duration and limiter toggle}
+
+\subsection{Format, bit depth and dither}
+
+\begin{itemize}
+  \item \textbf{Format/container}: no format drop-down. An output path ending in
+        \texttt{.mp3} / \texttt{.ogg} selects that lossy codec by suffix; every other
+        path is lossless: an empty ADM data directory writes WAV, a filled one writes
+        BW64 (changing the suffix alone does not select BW64).
+  \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, default
+        \texttt{24}. A bare \texttt{32} is rejected: 32-bit has only a floating-point
+        container here, so \texttt{32f} is the unambiguous spelling.
+  \item \textbf{Dither}: 16/24-bit integer output always gets TPDF dither, with no
+        off switch; \texttt{32f} passes through untouched.
+  \item \textbf{ADM}: BW64 only; with a \texttt{.mp3} / \texttt{.ogg} target suffix
+        the export is refused loudly before any byte is written.
+\end{itemize}
+
+MP3 / OGG are lossy: MP3 accepts only the nine MPEG rates 8 / 11.025 / 12 / 16 /
+22.05 / 24 / 32 / 44.1 / 48 kHz, so a project at 88.2 / 96 / 192 kHz fails
+instead of being silently resampled; OGG accepts rates up to 192 kHz. Lossy
+output has no bit-depth, dither, BWF or ADM semantics; the receipt's bit depth is
+only the encoder input precision, not a master.
 
 \subsection{Read the export receipt}
 

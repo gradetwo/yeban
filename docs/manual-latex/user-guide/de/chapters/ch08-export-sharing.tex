@@ -31,12 +31,35 @@ Der Dialog bietet:
 \begin{itemize}
   \item \textbf{Ausgabepfad}: mit Ctrl+O durchsuchen.
   \item \textbf{Sample-Rate}: kann nicht angegeben werden; immer die des Projekts (angezeigt als \texttt{auto}).
-  \item \textbf{Bittiefe}: standardmäßig 24.
+  \item \textbf{Bittiefe}: \texttt{16} / \texttt{24} / \texttt{32f}, standardmäßig 24.
   \item \textbf{Dauer}: in Sekunden.
   \item \textbf{Master-Limiter}: standardmäßig aus; wenn aktiviert, wendet das Rendern eine Spitzenbegrenzung auf dem Bus an, um Clipping zu verhindern.
 \end{itemize}
 
 \screenshot{ch08-export-wav-dialog}{Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Sample-Rate, Bittiefe, Dauer und Limiter-Schalter}
+
+\subsection{Format, Bittiefe und Dither}
+
+\begin{itemize}
+  \item \textbf{Format/Container}: kein Format-Dropdown. Ein Zielpfad auf
+        \texttt{.mp3} / \texttt{.ogg} wählt per Suffix den entsprechenden verlustbehafteten
+        Codec; alle anderen Pfade sind verlustfrei: leeres ADM-Verzeichnis = WAV,
+        gefüllt = BW64 (nur die Endung ändern wählt BW64 nicht).
+  \item \textbf{Bittiefe}: \texttt{16} / \texttt{24} / \texttt{32f}, Standard
+        \texttt{24}. Ein blankes \texttt{32} wird abgelehnt: 32 Bit hat hier nur den
+        Float-Container, \texttt{32f} ist die eindeutige Schreibweise.
+  \item \textbf{Dither}: 16/24-Bit-Integer-Ausgabe bekommt immer TPDF-Dither,
+        ohne Ausschalter; \texttt{32f} wird unverändert durchgereicht.
+  \item \textbf{ADM}: nur BW64; bei Ziel-Endung \texttt{.mp3} / \texttt{.ogg} wird
+        der Export vor dem ersten Byte laut abgelehnt.
+\end{itemize}
+
+MP3 / OGG sind verlustbehaftet: MP3 akzeptiert nur die neun MPEG-Raten
+8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; ein Projekt mit
+88.2 / 96 / 192 kHz scheitert ohne stilles Resampling; OGG akzeptiert Raten bis
+192 kHz. Verlustbehaftete Ausgabe hat keine Bittiefen-, Dither-, BWF- oder
+ADM-Semantik; die Bittiefe im Receipt ist nur die Eingangspräzision des
+Encoders, kein Master.
 
 \subsection{Die Exportquittung lesen}
 

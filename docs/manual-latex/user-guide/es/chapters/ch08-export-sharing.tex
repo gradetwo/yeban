@@ -31,12 +31,34 @@ diálogo ofrece:
 \begin{itemize}
   \item \textbf{Ruta de salida}: explora con Ctrl+O.
   \item \textbf{Frecuencia de muestreo}: no se puede especificar; siempre la del proyecto (mostrada como \texttt{auto}).
-  \item \textbf{Profundidad de bits}: 24 por defecto.
+  \item \textbf{Profundidad de bits}: \texttt{16} / \texttt{24} / \texttt{32f}, 24 por defecto.
   \item \textbf{Duración}: en segundos.
   \item \textbf{Limitador de bus}: desactivado por defecto; cuando está activado, el renderizado aplica limitación de picos en el bus para evitar el recorte.
 \end{itemize}
 
 \screenshot{ch08-export-wav-dialog}{El diálogo Exportar audio (WAV) con la ruta, la frecuencia de muestreo, la profundidad de bits, la duración y el conmutador del limitador etiquetados}
+
+\subsection{Formato, profundidad de bits y dither}
+
+\begin{itemize}
+  \item \textbf{Formato/contenedor}: sin lista desplegable. Una ruta que termina en
+        \texttt{.mp3} / \texttt{.ogg} elige por sufijo el códec con pérdida; las demás
+        rutas son sin pérdida: directorio ADM vacío = WAV, relleno = BW64 (cambiar
+        solo el sufijo no elige BW64).
+  \item \textbf{Profundidad de bits}: \texttt{16} / \texttt{24} / \texttt{32f},
+        por defecto \texttt{24}. Un \texttt{32} solo se rechaza: 32 bits aquí solo
+        tiene contenedor flotante, \texttt{32f} es la grafía inequívoca.
+  \item \textbf{Dither}: la salida entera de 16/24 bits siempre lleva dither TPDF,
+        sin interruptor; \texttt{32f} pasa intacto.
+  \item \textbf{ADM}: solo BW64; con sufijo destino \texttt{.mp3} / \texttt{.ogg}
+        se rechaza ruidosamente antes de escribir cualquier byte.
+\end{itemize}
+
+MP3 / OGG son códecs con pérdida: MP3 solo acepta las nueve tasas
+8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; un proyecto a
+88.2 / 96 / 192 kHz falla sin remuestreo silencioso; OGG acepta hasta 192 kHz.
+La salida con pérdida no tiene semántica de profundidad, dither, BWF ni ADM; la
+profundidad del recibo es solo la precisión de entrada del codificador, no un máster.
 
 \subsection{Leer el recibo de exportación}
 

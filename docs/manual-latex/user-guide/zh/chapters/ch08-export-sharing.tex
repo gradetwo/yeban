@@ -25,13 +25,33 @@
 \begin{itemize}
   \item \textbf{输出路径}：可用 Ctrl+O 浏览选择。
   \item \textbf{采样率}：不可指定，恒为工程采样率（界面显示 \texttt{auto}）。
-  \item \textbf{位深}：默认 24 位。
+  \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认 24 位。
   \item \textbf{导出时长}：以秒计。
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。
   \item \textbf{ADM 数据目录}：留空 = 导出普通 WAV；填写目录 = 导出 BW64，并读该目录下的 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件（文件名即块名）。
 \end{itemize}
 
 \screenshot{ch08-export-wav-dialog}{导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关}
+
+\subsection{格式、位深与抖动}
+
+\begin{itemize}
+  \item \textbf{格式/容器}：没有格式下拉框。输出路径以 \texttt{.mp3} / \texttt{.ogg}
+        结尾时按后缀走对应有损编码；其余路径为无损：ADM 数据目录留空导出
+        WAV，填写则导出 BW64（不是靠改后缀选 BW64）。
+  \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认
+        \texttt{24}。裸写 \texttt{32} 会被拒绝：32 位在本产品只有浮点一种
+        容器，\texttt{32f} 才是无歧义写法。
+  \item \textbf{抖动}：16 / 24 位整数自动加 TPDF 抖动，没有关闭开关；
+        \texttt{32f} 原样透传，不加抖动。
+  \item \textbf{ADM}：只能写进 BW64；目标后缀是 \texttt{.mp3} / \texttt{.ogg}
+        时会响亮拒绝，一个字节都不落。
+\end{itemize}
+
+\texttt{.mp3} / \texttt{.ogg} 是有损编码：MP3 只接受 8 / 11.025 / 12 / 16 /
+22.05 / 24 / 32 / 44.1 / 48 kHz 九种采样率，工程的 88.2 / 96 / 192 kHz
+会报错且不偷偷重采样；OGG 接受不超过 192 kHz 的采样率。有损没有位深、抖动、
+BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当母带交付。
 
 \subsection{读懂导出回执}
 

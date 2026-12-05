@@ -30,12 +30,34 @@
 \begin{itemize}
   \item \textbf{출력 경로}: Ctrl+O로 찾아볼 수 있다.
   \item \textbf{샘플 레이트}: 직접 지정할 수 없으며, 항상 프로젝트를 따른다(\texttt{auto}로 표시).
-  \item \textbf{비트 뎁스}: 기본값은 24비트이다.
+  \item \textbf{비트 뎁스}: \texttt{16} / \texttt{24} / \texttt{32f}, 기본값은 24비트이다.
   \item \textbf{길이(내보내기 길이)}: 초 단위로 지정한다.
   \item \textbf{마스터 리미터}: 기본값은 꺼짐이다. 켜면 렌더링 시 버스에서 피크 리미팅을 적용해 클리핑을 방지한다.
 \end{itemize}
 
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}
+
+\subsection{형식, 비트 깊이 및 디더}
+
+\begin{itemize}
+  \item \textbf{형식/컨테이너}: 형식 드롭다운이 없습니다. 출력 경로가
+        \texttt{.mp3} / \texttt{.ogg}로 끝나면 접미사로 해당 손실 코덱을 선택합니다.
+        그 밖의 경로는 무손실입니다: ADM 데이터 디렉터리가 비어 있으면 WAV, 채워져
+        있으면 BW64(확장자만 바꿔서 BW64를 고르는 것이 아닙니다).
+  \item \textbf{비트 깊이}: \texttt{16} / \texttt{24} / \texttt{32f}, 기본
+        \texttt{24}. 맨 \texttt{32}는 거부됩니다. 여기서 32비트는 부동소수점
+        컨테이너뿐이므로 \texttt{32f}가 모호하지 않은 표기입니다.
+  \item \textbf{디더}: 16/24비트 정수 출력에는 항상 TPDF 디더가 붙고 끄는
+        스위치는 없습니다. \texttt{32f}는 그대로 통과합니다.
+  \item \textbf{ADM}: BW64에만 씁니다. 대상 접미사가 \texttt{.mp3} /
+        \texttt{.ogg}이면 바이트를 쓰기 전에 크게 거부합니다.
+\end{itemize}
+
+MP3 / OGG는 손실 코덱입니다. MP3는 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 /
+44.1 / 48 kHz 아홉 가지 샘플 레이트만 받으며, 88.2 / 96 / 192 kHz 프로젝트는
+조용한 리샘플링 없이 오류가 납니다. OGG는 192 kHz까지 받습니다. 손실
+출력에는 비트 깊이·디더·BWF·ADM 의미가 없고, 영수증의 비트 깊이는 인코더
+입력 정밀도일 뿐 마스터가 아닙니다.
 
 \subsection{내보내기 영수증 읽기}
 
