@@ -110,6 +110,21 @@ Der CLI-Pfad \texttt{--midi-in} ist eine Stapelaufnahme mit festem Fenster, kein
 
 \section{Audioclip kürzen, Ein-/Ausblenden und Überblenden}
 
+\subsection{Die Abschnittsleiste lesen}
+
+Über dem Arrangement und direkt über dem Lineal verläuft die Abschnittsleiste (18 Pixel
+hoch): Sie zeichnet nur Formabschnitte, niemals Audio. Für jeden im Projekt eingetragenen
+Abschnitt deckt ein farbiger Block seinen Taktbereich ab, eingefärbt mit der im Projekt
+gespeicherten Farbe, und der Name steht in 11-Pixel-Schrift im Block; ein zu langer Name
+wird mit Auslassungspunkten gekürzt, statt in den Nachbarabschnitt zu laufen. Die Leiste
+scrollt horizontal mit dem Arrangement und teilt sich die Scrollposition mit Lineal und
+Raster.
+
+Enthält das Projekt keinen einzigen Abschnitt, ist die Höhe der Leiste 0 und das Layout
+des Arrangements ist genau dasselbe wie ohne sie. Die Leiste ist nur eine Markierung: Sie
+ändert nichts an Wiedergabe, Aufnahme oder Einrasten, und eine Aufnahme landet weiterhin
+nach Punch-Intervall und ausgewählter Spur (siehe vorigen Unterabschnitt).
+
 \subsection{Importieren und platzieren}
 
 Datei $\to$ Audiodatei importieren... liest Audio in das Projekt ein; Spur $\to$ Neuestes importiertes

@@ -108,6 +108,20 @@ O caminho \texttt{--midi-in} da linha de comando é uma captura em lote de janel
 
 \section{Corte, fade-in/fade-out e crossfade de clips de áudio}
 
+\subsection{Como ler a faixa de seções}
+
+Acima do arranjo e logo acima da régua corre a faixa de seções (18 pixels de altura):
+ela desenha apenas seções de forma, nunca áudio. Para cada seção registrada no projeto,
+um bloco colorido cobre o seu intervalo de compassos, tingido com a cor que o projeto
+guarda para ela, e o nome é composto em 11 pixels dentro do bloco; um nome que não cabe é
+truncado com reticências em vez de invadir a seção vizinha. A faixa rola horizontalmente
+com o arranjo, compartilhando a posição de rolagem da régua e da grade.
+
+Quando o projeto não tem nenhuma seção, a altura da faixa é 0 e o layout do arranjo é
+exatamente o mesmo de quando ela não existe. A faixa é só uma marcação: não muda nada em
+reprodução, gravação ou encaixe, e uma tomada continua caindo conforme o intervalo de
+punch e a faixa selecionada (ver a subseção anterior).
+
 \subsection{Importar e colocar}
 
 Arquivo $\to$ Importar arquivo de áudio... lê áudio para dentro do projeto; Faixa $\to$

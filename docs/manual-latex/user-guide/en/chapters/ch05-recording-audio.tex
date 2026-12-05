@@ -90,6 +90,21 @@ partial take.
 The punch interval is only visible on the transport bar (it shows the IN/OUT tick
 values); the ruler and arrangement view draw no punch band.
 
+\subsection{Reading the section band}
+
+Above the arrangement and just above the ruler sits the section band (18 pixels high):
+it draws only structural sections, never audio. For each section registered in the
+project, one coloured block spans that section's bar range, tinted with the colour the
+project stores for it, with the name set in 11-pixel type inside the block; a name that
+does not fit is elided with an ellipsis instead of spilling into the next section. The
+band scrolls horizontally with the arrangement, sharing the scroll position of the ruler
+and the grid.
+
+When the project holds no section at all, the band's height is 0 and the arrangement
+layout is exactly the same as without it. The band is only a marker: it changes nothing
+about playback, recording or snapping, and a recording still lands according to the
+punch interval and the selected track (see the previous subsection).
+
 \subsection{Hardware MIDI input}
 
 GUI entry: Settings $\to$ MIDI Input... opens the MIDI Input Settings dialog, where you

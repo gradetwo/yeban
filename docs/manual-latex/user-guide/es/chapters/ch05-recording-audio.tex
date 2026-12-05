@@ -110,6 +110,21 @@ La ruta \texttt{--midi-in} de la línea de comando es una captura por lotes de v
 
 \section{Recorte, fundido de entrada/salida y fundido cruzado de clips de audio}
 
+\subsection{Cómo leer la banda de secciones}
+
+Sobre el arreglo y justo encima de la regla corre la banda de secciones (18 píxeles de
+alto): solo dibuja secciones de forma, nunca audio. Por cada sección registrada en el
+proyecto, un bloque coloreado cubre su rango de compases, teñido con el color que el
+proyecto guarda para ella, y el nombre se compone a 11 píxeles dentro del bloque; un
+nombre que no cabe se recorta con puntos suspensivos en lugar de invadir la sección
+vecina. La banda se desplaza horizontalmente con el arreglo, compartiendo la posición de
+desplazamiento de la regla y de la rejilla.
+
+Cuando el proyecto no tiene ninguna sección, la altura de la banda es 0 y la disposición
+del arreglo es exactamente la misma que sin ella. La banda es solo una marca: no cambia
+nada en reproducción, grabación ni ajuste, y una toma sigue cayendo según el intervalo de
+punch y la pista seleccionada (véase la subsección anterior).
+
 \subsection{Importar y colocar}
 
 Archivo $\to$ Importar archivo de audio... lee audio en el proyecto; Pista $\to$

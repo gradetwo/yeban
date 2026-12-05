@@ -82,6 +82,22 @@ L'intervalle de punch n'est visible que sur la barre de transport (elle affiche 
 valeurs en ticks de IN et OUT) ; la règle et la vue d'arrangement ne dessinent aucune
 bande de punch.
 
+\subsection{Lire la bande de sections}
+
+Au-dessus de l'arrangement, juste au-dessus de la règle, court la bande de sections
+(18 pixels de haut) : elle ne dessine que les sections de forme, jamais l'audio. Pour
+chaque section enregistrée dans le projet, un bloc coloré couvre sa plage de mesures,
+teinté de la couleur que le projet stocke pour elle, avec le nom composé en 11 pixels
+dans le bloc ; un nom trop long est élidé par des points de suspension au lieu de
+déborder sur la section voisine. La bande défile horizontalement avec l'arrangement, en
+partageant la position de défilement de la règle et de la grille.
+
+Quand le projet ne contient aucune section, la hauteur de la bande est de 0 et la mise
+en page de l'arrangement est exactement la même qu'en son absence. La bande n'est qu'un
+repère : elle ne change rien à la lecture, à l'enregistrement ni à l'aimantation, et une
+prise atterrit toujours selon l'intervalle de punch et la piste sélectionnée (voir la
+sous-section précédente).
+
 \subsection{Entrée MIDI matérielle}
 
 Entrée graphique : Paramètres $\to$ Entrée MIDI... ouvre la boîte « Paramètres d’entrée MIDI »,
