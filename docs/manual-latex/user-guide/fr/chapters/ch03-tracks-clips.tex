@@ -169,6 +169,14 @@ Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que 
 
 Note pour les développeurs : \texttt{clip-mutes} est une \textbf{projection en lecture seule} (\texttt{host.rs:948-953} : le seul écrivain est \texttt{host::apply\_view}, l'interface n'écrit jamais ; même famille que \texttt{track-mutes}) ; \texttt{old\_muted} de \texttt{SetClipPlacementMuted} est lu \textbf{valeur par valeur} dans le document courant (\texttt{host.rs:43352-43370}) ; si le modèle refuse, l'application ne réessaie pas.
 
+\subsection{Mettre un clip en sourdine}
+
+Un clip sélectionné se met en sourdine avec \texttt{Cmd/Ctrl+M}, et une seconde pression rétablit le son. Le raccourci n'agit que dans la vue Arrangement (dans la vue Session, la sélection n'est que la dernière lecture laissée par l'autre vue, et le raccourci ne modifiera pas un objet que vous ne voyez pas). En sélection multiple, chaque clip bascule selon sa propre valeur actuelle, tout le lot est validé atomiquement et annulé en une seule étape ; la sélection reste (sourdine n'est pas suppression), une seconde pression rétablit donc le son.
+
+L'état se voit dans l'arrangement : le fond de l'en-tête du clip s'assombrit et la ligne du nom reçoit le suffixe « (muet) ». La sourdine de clip est indépendante du mute/solo de piste : le mute de piste coupe toute la piste, la sourdine de clip ne touche que ce placement et les autres clips de la piste continuent de sonner ; les deux se cumulent, et chacun a sa propre annulation.
+
+Le repère affiché n'est qu'une projection en lecture seule : la seule source de vérité est \texttt{ClipPlacement::muted} dans le projet, l'interface n'en garde pas une seconde copie ; à la validation de \texttt{SetClipPlacementMuted}, \texttt{old\_muted} doit être égal, valeur par valeur, à l'état courant du projet (chaque clip utilise la sienne dans un lot), sinon une seule annulation basculerait le mauvais état.
+
 \subsection{Lancement de scène par ligne et emplacements}
 
 La matrice Session dispose les pistes en colonnes et les scènes en lignes. La colonne

@@ -192,6 +192,14 @@ Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht d
 
 Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host.rs:948-953}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host.rs:43352-43370}); lehnt das Modell ab, wird nicht wiederholt.
 
+\subsection{Clips stummschalten}
+
+Mit einem ausgewählten Clip schaltet \texttt{Cmd/Ctrl+M} diesen Clip stumm; ein zweiter Druck hebt die Stummschaltung wieder auf. Die Taste wirkt nur in der Arrangement-Ansicht (in der Session-Ansicht ist die Auswahl nur der zuletzt hinterlassene Stand der anderen Ansicht, und der Kurzbefehl ändert kein Objekt, das man gerade nicht sieht). Bei Mehrfachauswahl kippt jeder Clip von seinem eigenen aktuellen Wert aus, die ganze Charge wird atomar übergeben und in einem Schritt rückgängig gemacht; die Auswahl bleibt bestehen (Stumm ist nicht Löschen), ein zweiter Druck hebt sie also wieder auf.
+
+Der Zustand ist in der Arrangement-Ansicht sichtbar: Der Hintergrund des Clip-Kopfs wird dunkler, und an die Namenszeile wird "(stumm)" angehängt. Clip-Stummschaltung ist unabhängig von Spur-Stumm/Solo: Spur-Stumm schaltet die ganze Spur stumm, Clip-Stumm nur diese eine Platzierung, die übrigen Clips der Spur klingen weiter; beides lässt sich kombinieren, und jede Änderung hat ihren eigenen Rückgängig-Schritt.
+
+Die Markierung in der Oberfläche ist nur eine schreibgeschützte Projektion: Einzige Quelle der Wahrheit ist \texttt{ClipPlacement::muted} im Projekt, die Oberfläche führt keine zweite Kopie; beim Übergeben von \texttt{SetClipPlacementMuted} muss \texttt{old\_muted} Wert für Wert dem aktuellen Projektstand entsprechen (in einer Charge jeder Clip seinem eigenen), sonst würde ein einzelnes Rückgängig den falschen Zustand kippen.
+
 \subsection{Szenenstart pro Zeile und Slots}
 
 Die Session-Matrix ordnet Spuren als Spalten und Szenen als Zeilen an. Die Spalte
