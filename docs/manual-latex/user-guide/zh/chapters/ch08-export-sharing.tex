@@ -39,6 +39,26 @@
 数字来自实际渲染，不是从输入框抄回来的；限制器开没开、有没有削波，看回执
 而不是凭感觉。
 
+\section{导出预设与批量导出}
+
+导出预设只在命令行上：图形界面没有导出预设管理器，也没有地方保存一套「响度 + 母带」参数复用；界面里的「文件 $\to$ 预制库...」管的是音色与效果预制，不是导出。
+
+\subsection{响度目标、真峰值上限与母带削波段}
+
+给 \texttt{--export-wav} 配上这三个开关，就等于套用一份导出预设（与 MCP 的 \texttt{render\_master} 同口径）：
+
+\begin{itemize}
+  \item \texttt{--loudness-target <lufs>}：响度归一化目标，取值 $-70$ 到 $0$；渲染后施加增益达到目标，偏离超过 $0.5$ LU 时响亮失败且不写文件；不给就不归一化。
+  \item \texttt{--true-peak-ceiling <dbtp>}：真峰值上限，必须 $\le 0$；上限赢时减小增益（目标没达到是预期，回执如实报告）。只给上限不给目标时只做上限，不抬响度。
+  \item \texttt{--mastering-clipper <spec>}：母带削波段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，回执里的 \texttt{reachableIntegratedLufs} 给出当前参数的可达上限。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。
+\end{itemize}
+
+\subsection{批量导出：一次调用跑完多个输出}
+
+批处理路径一次调用可以给多个动作开关（例如 \texttt{--export-wav} 与 \texttt{--export-midi} 同时给）：进程按顺序执行全部请求，每个输出打印自己的报告行，跑完就退出，不起界面。同一路径冲突在参数校验阶段就被拒绝，不会让后一个输出覆盖前一个——\texttt{--export-wav} 与另一个输出共用一个落点、或 \texttt{--export-midi} 与 \texttt{--save-as} 同路径，都按用法错误拒绝。批处理里「先 MIDI、后保存工程」的顺序是固定的，所以这两者绝不能指向同一路径。
+
+批量导出的落点各自独立：每份输出写到自己的路径，没有任何一份是「顺带」写出的；报告行逐份列出实际写了什么，没写的一律显式报错，不静默跳过。
+
 \section{分轨导出（Stems）}
 
 \subsection{什么时候用分轨}

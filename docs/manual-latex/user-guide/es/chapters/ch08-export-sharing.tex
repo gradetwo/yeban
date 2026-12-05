@@ -45,6 +45,26 @@ la carga de trabajo del limitador, además de la ubicación de salida. Estos nú
 proceden del renderizado real, no de copiar de vuelta los campos de entrada; si el
 limitador estaba activado y si hubo recorte debe leerse en el recibo, no adivinarse.
 
+\section{Ajustes predefinidos de exportación y exportación por lotes}
+
+Los ajustes predefinidos de exportación existen solo en la línea de comandos: la interfaz gráfica no tiene gestor de ajustes de exportación ni un lugar donde guardar un conjunto reutilizable de «loudness + mastering»; «Archivo $\to$ Biblioteca de ajustes\ldots» gestiona ajustes de instrumentos y efectos, no la exportación.
+
+\subsection{Objetivo de loudness, techo de pico real y clipper de mastering}
+
+Pasar estos tres interruptores a \texttt{--export-wav} equivale a aplicar un ajuste predefinido de exportación (misma definición que \texttt{render\_master} en MCP):
+
+\begin{itemize}
+  \item \texttt{--loudness-target <lufs>}: objetivo de normalización de loudness, de $-70$ a $0$; tras el render se aplica ganancia para alcanzarlo, y una desviación superior a $0{,}5$ LU falla de forma ruidosa sin escribir archivo; sin él no se normaliza.
+  \item \texttt{--true-peak-ceiling <dbtp>}: techo de pico real, obligatoriamente $\le 0$; cuando gana el techo, la ganancia se reduce (no alcanzar el objetivo es lo esperado y se informa con honestidad). Dado solo, solo limita el techo y nunca sube el loudness.
+  \item \texttt{--mastering-clipper <spec>}: etapa de clipper de mastering, subclaves separadas por comas \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); las subclaves omitidas toman los valores por defecto (drive 6, ceiling $-1$, knee 3, mix 1, x4). Con \texttt{mix} por debajo de 1, parte de la señal seca rodea el clipper, así que el objetivo de loudness puede ser físicamente inalcanzable; \texttt{reachableIntegratedLufs} en el informe da el techo alcanzable con estos parámetros. Este interruptor debe darse junto con \texttt{--loudness-target} (la etapa de clipper va antes de la ganancia de loudness).
+\end{itemize}
+
+\subsection{Exportación por lotes: varias salidas en una llamada}
+
+La ruta por lotes acepta varios interruptores de acción en una misma llamada (por ejemplo \texttt{--export-wav} junto con \texttt{--export-midi}): el proceso ejecuta todas las peticiones en orden, imprime una línea de informe por salida y termina sin abrir la interfaz. Los destinos en conflicto se rechazan ya en la validación de argumentos, de modo que una salida posterior nunca sobrescribe una anterior: \texttt{--export-wav} compartiendo destino con otra salida, o \texttt{--export-midi} compartiendo ruta con \texttt{--save-as}, son errores de uso. En un lote el orden «primero MIDI, luego guardar el proyecto» es fijo, y por eso esas dos salidas nunca deben apuntar a la misma ruta.
+
+Cada salida de un lote escribe en su propio destino; nada se escribe «de paso», y cada línea de informe dice qué se escribió realmente. Lo que no se escribió se reporta de forma explícita y nunca se omite en silencio.
+
 \section{Exportación de stems}
 
 \subsection{Cuándo usar stems}

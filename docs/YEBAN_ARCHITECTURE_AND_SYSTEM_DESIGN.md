@@ -512,6 +512,16 @@ pub struct MidiNote {
 ### 5.6 专有格式清理与开源透明
 - 明确清理并移除 NKI、EXS24、RVC 等封闭专有私有格式直接解析器，采样资产严格基于公开 SFZ v2 规范与开放标准 PCM WAV/FLAC 资源，确保全链条开源合规与格式透明。
 
+### 5.7 导出预设与批量导出（CLI 一次性路径）
+
+- **[ARCH-FMT-004] 导出预设只存在于 CLI / MCP 口径**：
+  - 导出预设由 `--export-wav` 的三个修饰开关组成：`--loudness-target <lufs>`（$-70$ 到 $0$，偏离超过 $0.5$ LU 响亮失败、不写盘）、`--true-peak-ceiling <dbtp>`（必须 $\le 0$，上限赢时减小增益、不抬响度）、`--mastering-clipper <spec>`（`driveDb` 0--24 / `ceilingDb` $-6$--0 / `kneeDb` 0--6 / `mix` 0--1 / `oversample` 1|2|4|8；必须与 `--loudness-target` 同给，`mix<1` 时可声称的响度受 `reachableIntegratedLufs` 约束）。
+  - **GUI 无导出预设管理器**：界面里的「文件 $	o$ 预制库...」（`ui/dialogs/preset_library.slint`）只管音色与效果预制，不含导出预设；导出预设不进界面状态、不落盘复用。这是有意的单出口设计，不是待补的 UI 缺口。
+- **[ARCH-FMT-005] 批量导出是一次性批处理，不是排队任务**：
+  - 一次调用可给多个动作开关（`--export-wav` / `--export-midi` / `--export-stems` 等），由 `run_batch` 顺序执行、逐份打印报告行、跑完退出，不起 GUI、不建 Slint 对象（`crates/yeban-app/src/cli.rs:7479`）。
+  - 输出落点冲突在**参数校验阶段**拒绝：`--export-wav` 与其它输出共用同一落点、`--export-midi` 与 `--save-as` 同路径，均按用法错误处理（`ExportWavOutputSamePath`、`ExportMidiSaveAsSamePath`），因为批处理顺序是「先 MIDI、后保存工程」，同路径会让后者覆盖前者。
+  - 每个输出只写自己的路径，未写的输出必须显式报告，不得静默跳过。
+
 ---
 
 ## 6. 编曲时光机、领域操作日志与版本图谱架构 (Ops Log, Commit DAG & Musical PR)

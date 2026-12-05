@@ -39,6 +39,26 @@ Le reçu d'exportation donne des valeurs mesurées : nombre de trames, pic réel
 ainsi que l'emplacement de sortie. Ces chiffres proviennent du rendu réel, et non des champs de saisie recopiés ;
 que le limiteur soit activé ou non, qu'il y ait eu écrêtage ou non, c'est le reçu qu'il faut lire, et non deviner.
 
+\section{Préréglages d'export et export par lots}
+
+Les préréglages d'export n'existent qu'en ligne de commande : l'interface graphique n'a pas de gestionnaire de préréglages d'export, ni d'endroit où enregistrer un jeu « loudness + mastering » réutilisable ; « Fichier $\to$ Bibliothèque de préréglages\ldots » gère les préréglages d'instruments et d'effets, pas l'export.
+
+\subsection{Cible de loudness, plafond de crête réelle et clipper de mastering}
+
+Passer ces trois commutateurs à \texttt{--export-wav} revient à appliquer un préréglage d'export (même définition que \texttt{render\_master} côté MCP) :
+
+\begin{itemize}
+  \item \texttt{--loudness-target <lufs>} : cible de normalisation de loudness, de $-70$ à $0$ ; un gain est appliqué après le rendu pour l'atteindre, et un écart supérieur à $0{,}5$ LU échoue bruyamment sans écrire de fichier ; sans ce commutateur, aucune normalisation.
+  \item \texttt{--true-peak-ceiling <dbtp>} : plafond de crête réelle, obligatoirement $\le 0$ ; quand le plafond l'emporte, le gain est réduit (manquer la cible est alors attendu et rapporté honnêtement). Donné seul, il ne fait que plafonner, sans jamais remonter la loudness.
+  \item \texttt{--mastering-clipper <spec>} : étage de clipper de mastering, sous-clés séparées par des virgules \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8) ; les sous-clés omises prennent les valeurs par défaut (drive 6, ceiling $-1$, knee 3, mix 1, x4). Avec un \texttt{mix} inférieur à 1, une partie du signal sec contourne le clipper : la cible de loudness peut être physiquement hors d'atteinte, et \texttt{reachableIntegratedLufs} dans le rapport donne le plafond atteignable pour ces paramètres. Ce commutateur doit être donné avec \texttt{--loudness-target} (l'étage de clipper précède le gain de loudness).
+\end{itemize}
+
+\subsection{Export par lots : plusieurs sorties en un appel}
+
+Le chemin par lots accepte plusieurs commutateurs d'action dans un même appel (par exemple \texttt{--export-wav} avec \texttt{--export-midi}) : le processus exécute toutes les demandes dans l'ordre, imprime une ligne de rapport par sortie puis quitte sans ouvrir l'interface. Les destinations en conflit sont refusées dès la validation des arguments, de sorte qu'une sortie ultérieure n'écrase jamais une précédente — \texttt{--export-wav} partageant une destination avec une autre sortie, ou \texttt{--export-midi} partageant un chemin avec \texttt{--save-as}, sont des erreurs d'usage. Dans un lot, l'ordre « MIDI d'abord, enregistrement du projet ensuite » est fixe : c'est précisément pourquoi ces deux sorties ne doivent jamais viser le même chemin.
+
+Chaque sortie d'un lot écrit à sa propre destination ; rien n'est écrit « au passage », et chaque ligne de rapport dit ce qui a réellement été écrit. Ce qui n'a pas été écrit est signalé explicitement, jamais sauté en silence.
+
 \section{Exportation des Stems}
 
 \subsection{Quand utiliser les stems}

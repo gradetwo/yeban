@@ -46,6 +46,26 @@ tatsächlichen Rendern, nicht aus dem Zurückkopieren der Eingabefelder; ob der
 Limiter aktiv war und ob Clipping auftrat, sollte aus der Quittung gelesen und
 nicht geraten werden.
 
+\section{Export-Voreinstellungen und Stapel-Export}
+
+Export-Voreinstellungen gibt es nur auf der Kommandozeile: Die grafische Oberfläche hat keinen Verwalter für Export-Voreinstellungen und keinen Ort, um ein wiederverwendbares „Loudness + Mastering“-Set zu speichern; „Datei $\to$ Preset-Bibliothek\ldots“ verwaltet Instrument- und Effekt-Presets, nicht den Export.
+
+\subsection{Loudness-Ziel, True-Peak-Deckel und Mastering-Clipper}
+
+Diese drei Schalter an \texttt{--export-wav} sind die Export-Voreinstellung (gleiche Definition wie \texttt{render\_master} im MCP):
+
+\begin{itemize}
+  \item \texttt{--loudness-target <lufs>}: Ziel der Loudness-Normalisierung, $-70$ bis $0$; nach dem Rendern wird Verstärkung angewendet, um es zu erreichen, und eine Abweichung über $0{,}5$ LU scheitert laut, ohne eine Datei zu schreiben; ohne den Schalter wird nicht normalisiert.
+  \item \texttt{--true-peak-ceiling <dbtp>}: True-Peak-Deckel, muss $\le 0$ sein; gewinnt der Deckel, wird die Verstärkung verringert (das Ziel zu verfehlen ist dann erwartet und wird ehrlich berichtet). Allein gegeben deckelt er nur und hebt die Loudness nie an.
+  \item \texttt{--mastering-clipper <spec>}: Mastering-Clipper-Stufe, kommagetrennte \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); fehlende Schlüssel nehmen die Vorgaben (drive 6, ceiling $-1$, knee 3, mix 1, x4). Bei \texttt{mix} unter 1 umgeht ein Teil des trockenen Signals den Clipper, sodass das Loudness-Ziel physisch unerreichbar sein kann; \texttt{reachableIntegratedLufs} im Bericht nennt die erreichbare Obergrenze für diese Parameter. Dieser Schalter muss zusammen mit \texttt{--loudness-target} gegeben werden (die Clipper-Stufe liegt vor der Loudness-Verstärkung).
+\end{itemize}
+
+\subsection{Stapel-Export: mehrere Ausgaben in einem Aufruf}
+
+Der Stapelpfad nimmt mehrere Aktionsschalter in einem Aufruf an (etwa \texttt{--export-wav} zusammen mit \texttt{--export-midi}): Der Prozess führt alle Anfragen der Reihe nach aus, druckt je Ausgabe eine Berichtszeile und beendet sich, ohne die Oberfläche zu starten. Kollidierende Ziele werden schon bei der Argumentprüfung abgelehnt, sodass eine spätere Ausgabe nie eine frühere überschreibt — \texttt{--export-wav} mit demselben Ziel wie eine andere Ausgabe oder \texttt{--export-midi} mit demselben Pfad wie \texttt{--save-as} sind Bedienfehler. Im Stapel ist die Reihenfolge „erst MIDI, dann Projekt speichern“ fest, weshalb diese beiden nie auf denselben Pfad zeigen dürfen.
+
+Jede Ausgabe eines Stapels schreibt an ihr eigenes Ziel; nichts wird „nebenbei“ geschrieben, und jede Berichtszeile sagt, was tatsächlich geschrieben wurde. Was nicht geschrieben wurde, wird ausdrücklich gemeldet und nie stillschweigend übersprungen.
+
 \section{Stem-Export}
 
 \subsection{Wann Stems verwenden}

@@ -40,6 +40,26 @@ workload, plus the output location. These numbers come from the actual render, n
 from copying back the input fields; whether the limiter was on and whether clipping
 occurred should be read from the receipt, not guessed.
 
+\section{Export Presets and Batch Export}
+
+Export presets live only on the command line: the graphical interface has no export preset manager and no place to save a reusable "loudness + mastering" set; ``File $\to$ Preset Library\ldots'' in the interface manages instrument and effect presets, not export.
+
+\subsection{Loudness target, true-peak ceiling and mastering clipper}
+
+Giving \texttt{--export-wav} these three switches is the export preset (same definition as MCP \texttt{render\_master}):
+
+\begin{itemize}
+  \item \texttt{--loudness-target <lufs>}: loudness normalisation target, $-70$ to $0$; gain is applied after rendering to reach it, and a miss beyond $0.5$ LU fails loudly without writing a file; leave it out and nothing is normalised.
+  \item \texttt{--true-peak-ceiling <dbtp>}: true-peak ceiling, must be $\le 0$; when the ceiling wins, gain is reduced (missing the target is expected and reported honestly). With the ceiling alone, only the ceiling is enforced and loudness is never raised.
+  \item \texttt{--mastering-clipper <spec>}: mastering clipper stage, comma-separated \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); omitted keys take defaults (drive 6, ceiling $-1$, knee 3, mix 1, x4). Below \texttt{mix} 1 part of the dry signal bypasses the clipper, so the loudness target may be physically unreachable; the report's \texttt{reachableIntegratedLufs} gives the reachable ceiling for the current parameters. This switch must be given together with \texttt{--loudness-target} (the clipper stage sits before the loudness gain).
+\end{itemize}
+
+\subsection{Batch export: several outputs in one invocation}
+
+The batch path accepts several action switches in one invocation (for example \texttt{--export-wav} together with \texttt{--export-midi}): the process runs every request in order, prints one report line per output and exits without starting the interface. Colliding destinations are rejected during argument validation, so a later output never overwrites an earlier one — \texttt{--export-wav} sharing a destination with another output, or \texttt{--export-midi} sharing a path with \texttt{--save-as}, is a usage error. In a batch the order "MIDI first, save the project after" is fixed, which is exactly why those two must never point at the same path.
+
+Each output in a batch writes to its own destination; nothing is written "on the side", and every report line states what was actually written. Anything not written is reported explicitly rather than silently skipped.
+
 \section{Stem Export}
 
 \subsection{When to use stems}

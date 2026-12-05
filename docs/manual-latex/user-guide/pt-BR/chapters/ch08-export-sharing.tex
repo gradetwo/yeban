@@ -45,6 +45,26 @@ do limitador, além do local de saída. Esses números vêm da renderização re
 de volta os campos de entrada; se o limitador estava ligado e se houve clipping deve ser
 lido no recibo, não adivinhado.
 
+\section{Preajustes de exportação e exportação em lote}
+
+Preajustes de exportação existem apenas na linha de comando: a interface gráfica não tem gerenciador de preajustes de exportação nem um lugar para guardar um conjunto reutilizável de «loudness + mastering»; «Arquivo $\to$ Biblioteca de preajustes\ldots» cuida de preajustes de timbres e efeitos, não de exportação.
+
+\subsection{Alvo de loudness, teto de pico real e clipper de mastering}
+
+Passar estes três interruptores a \texttt{--export-wav} é o preajuste de exportação (mesma definição de \texttt{render\_master} no MCP):
+
+\begin{itemize}
+  \item \texttt{--loudness-target <lufs>}: alvo de normalização de loudness, de $-70$ a $0$; após a renderização aplica-se ganho para alcançá-lo, e um desvio acima de $0{,}5$ LU falha ruidosamente sem gravar arquivo; sem ele, nada é normalizado.
+  \item \texttt{--true-peak-ceiling <dbtp>}: teto de pico real, obrigatoriamente $\le 0$; quando o teto vence, o ganho é reduzido (não alcançar o alvo é esperado e é relatado com honestidade). Dado sozinho, apenas limita o teto e nunca eleva o loudness.
+  \item \texttt{--mastering-clipper <spec>}: estágio de clipper de mastering, subchaves separadas por vírgulas \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); subchaves omitidas assumem os padrões (drive 6, ceiling $-1$, knee 3, mix 1, x4). Com \texttt{mix} abaixo de 1, parte do sinal seco contorna o clipper, então o alvo de loudness pode ser fisicamente inalcançável; \texttt{reachableIntegratedLufs} no relatório indica o teto alcançável com esses parâmetros. Este interruptor deve ser dado junto com \texttt{--loudness-target} (o estágio de clipper fica antes do ganho de loudness).
+\end{itemize}
+
+\subsection{Exportação em lote: várias saídas em uma chamada}
+
+O caminho em lote aceita vários interruptores de ação em uma mesma chamada (por exemplo \texttt{--export-wav} junto com \texttt{--export-midi}): o processo executa todas as solicitações em ordem, imprime uma linha de relatório por saída e termina sem abrir a interface. Destinos em conflito são recusados já na validação de argumentos, de modo que uma saída posterior nunca sobrescreve uma anterior — \texttt{--export-wav} dividindo destino com outra saída, ou \texttt{--export-midi} dividindo caminho com \texttt{--save-as}, são erros de uso. No lote a ordem «primeiro MIDI, depois salvar o projeto» é fixa, e é exatamente por isso que essas duas nunca podem apontar para o mesmo caminho.
+
+Cada saída de um lote grava no seu próprio destino; nada é gravado «de passagem», e cada linha de relatório diz o que realmente foi gravado. O que não foi gravado é reportado explicitamente, nunca pulado em silêncio.
+
 \section{Exportação de stems}
 
 \subsection{Quando usar stems}
