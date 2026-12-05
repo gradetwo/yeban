@@ -11,7 +11,7 @@
 `sfzSamplesUnreadable`；绑到采样器轨后 `yeban_render_master` **整轨数字静音**——
 采样器路径没有正弦回退。要出声，必须先按下面的步骤把字节取回来。
 
-## 1. 取一个乐器（git 溯源形态，28 款）
+## 1. 取一个乐器（有 repo+pin 的 28 款：其中 26 款纯 git、2 款 Karoryfer 同时有 archive）
 
 清单字段：`instruments[].repo` + `pin`（提交 SHA）+ `prefix`；每个文件的落点 =
 `items[].relative_path`（= `assets/samples/<prefix>/<仓库内路径>`，上游树是**整体镜像**，
@@ -28,12 +28,14 @@ git clone --bare --single-branch "https://github.com/$repo" "/tmp/$id.git"
 git --git-dir="/tmp/$id.git" archive "$pin" | tar -xc "assets/samples/$prefix"
 ```
 
-## 2. 取一个乐器（archive 溯源形态，4 款：2 个 FreePats 风琴 + 2 个 Karoryfer）
+## 2. 取一个乐器（archive 溯源形态，4 款：2 个 FreePats 风琴 + 2 个 Karoryfer，其中 2 个 Karoryfer 与第 1 节重叠）
 
 这些条目没有可直接按文件取回的 repo+pin（或压缩包成员路径 ≠ 镜像路径），走
 `instruments[].archive = {asset, url, bytes, sha256}`：先下载**整个压缩包**并按登记的
 `sha256`/字节校验，再解出成员放进 `relative_root`。生成器当年的成员映射原文见
 `docs/ledger/samples-attribution-notes.md` §转换规则与附录。
+
+注意：4 款中的 2 个 Karoryfer（karoryfer-emilyguitar、karoryfer-meatbass）同时有 repo+pin，已计入第 1 节的 28 款；按 `provenance_form` 计，26 款纯 git + 4 款 archive = 30 件乐器，第 1 节的 28 是 repo+pin 口径（含这 2 款重叠），不要把 28 与 4 相加。
 
 ## 3. 校验（无论哪种形态，落地后都必须做）
 
