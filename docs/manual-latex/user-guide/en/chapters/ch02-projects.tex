@@ -221,6 +221,9 @@ it. Only the drawn nodes are versions you can click back to.
 
 If you edit after undoing, the edit forks a new branch: the versions you had undone on the old branch are no longer reachable — neither by redo nor by clicking them in the Time Machine; the panel only draws the active branch's first-parent chain.
 
+
+A node's label is the commit message --- not a version number, a date, or an index; commits with identical or empty messages are indistinguishable on the graph. Reopening a project puts the cursor back at the head of the active branch: a state undone but not yet redone before closing cannot be redone after reopening. A new project starts with an empty history, and opening another project swaps in that project's own graph; there is no ``clear history'' action. The panel's ``rollback not wired'' does not contradict the manual's ``click a node to return to that version'': clicking a node only moves the cursor --- older commits stay redoable --- while ``rollback'' in the panel means submitting a rollback or branch-switch action, which is not wired. The 10,000-step cap on a single undo or redo applies only to the MCP \texttt{yeban\_undo}/\texttt{yeban\_redo} \texttt{steps} parameter; the GUI cannot reach it (node jumps are at most 6 steps, keyboard moves one step at a time).
+
 \screenshot{ch02-undo-tree}{The Undo Tree graph with a historical node selected and highlighted}
 
 \section{Help Topic Mapping}
