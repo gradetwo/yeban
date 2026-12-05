@@ -108,6 +108,17 @@ depósito é recusado em vez de depositar uma tomada parcial.
 O intervalo de punch só é visível na barra de transporte (ela mostra os valores em
 ticks de IN e OUT); a régua e a vista de arranjo não desenham nenhuma faixa de punch.
 
+\subsection{Metrônomo, contagem de entrada e gravação}
+
+Os cliques da contagem de entrada são os do metrônomo: mesmo som, mesmo volume, definido pelo
+volume do metrônomo da barra de transporte ($-$ , porcentagem, $+$ , passo 5, faixa 0--100,
+padrão 100; em barra estreita vai para o menu «\ldots»). A contagem de entrada só conta compassos
+\textbf{antes} de gravar; a reprodução normal nunca conta, porque é o pré-roll de uma tomada.
+Por isso ela soa mesmo com o metrônomo desligado: iniciar uma gravação com 1 ou 2 compassos de
+contagem produz exatamente esses cliques (o host força um plano de metrônomo para o pré-roll e
+restaura o estado anterior ao começar a tomada). Para ter um clique em cada tempo durante a gravação,
+deixe o metrônomo ligado.
+
 \subsection{Entrada MIDI por hardware}
 
 Entrada gráfica: Configurações $\to$ Entrada MIDI... abre a caixa «Configurações de entrada MIDI», onde é possível atualizar e escolher uma porta de entrada MIDI física. Escolher uma porta a conecta imediatamente; o nome do dispositivo é lembrado e restaurado na próxima inicialização. «Desativar entrada MIDI» desconecta. Durante a conexão, os eventos chegam ao motor assim que aparecem e podem ser ouvidos diretamente. O botão «Entrada MIDI (hardware)» da barra de módulos faz uma captura separada de 3 segundos e escreve as notas emparelhadas na primeira trilha que não é o bus principal.

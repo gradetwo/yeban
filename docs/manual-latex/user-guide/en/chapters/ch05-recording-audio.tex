@@ -110,6 +110,17 @@ partial take.
 The punch interval is only visible on the transport bar (it shows the IN/OUT tick
 values); the ruler and arrangement view draw no punch band.
 
+\subsection{Metronome, count-in and recording}
+
+The count-in clicks are metronome clicks: the same sound at the same volume, set by the
+metronome volume control in the transport bar ($-$ button, percentage readout, $+$ button,
+step 5, range 0--100, default 100; on a narrow bar it folds into the ``\ldots'' popup).
+The count-in counts bars only \textbf{before} recording; normal playback never counts, because it
+is the pre-roll of a take. That is also why the clicks still sound when the metronome switch is off:
+starting a recording with a 1- or 2-bar count-in plays exactly that many clicks (the host forces a
+metronome plan for the pre-roll and restores the pre-recording state when the take starts).
+To have a click on every beat while recording, leave the metronome switch on.
+
 \subsection{Reading the section band}
 
 Above the arrangement and just above the ruler sits the section band (18 pixels high):

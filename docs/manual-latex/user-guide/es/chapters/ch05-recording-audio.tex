@@ -110,6 +110,17 @@ rechaza en lugar de depositar una toma parcial.
 El intervalo de punch solo se ve en la barra de transporte (muestra los valores en
 ticks de IN y OUT); la regla y la vista de arreglo no dibujan ninguna banda de punch.
 
+\subsection{Metrónomo, cuenta previa y grabación}
+
+Los clics de la cuenta previa son los del metrónomo: mismo sonido y mismo volumen, fijado por el
+volumen del metrónomo de la barra de transporte ($-$ , porcentaje, $+$ , paso 5, rango 0--100,
+valor por defecto 100; en barra estrecha pasa al menú «\ldots»). La cuenta previa solo cuenta compases
+\textbf{antes} de grabar; la reproducción normal nunca cuenta, porque es el pre-roll de una toma.
+Por eso también suena con el metrónomo apagado: iniciar una grabación con 1 o 2 compases de cuenta
+previa produce exactamente esos clics (el host fuerza un plan de metrónomo para el pre-roll y restaura
+el estado anterior al empezar la toma). Para tener un clic en cada pulso durante la grabación, deje el
+metrónomo encendido.
+
 \subsection{Entrada MIDI por hardware}
 
 Entrada gráfica: Ajustes $\to$ Entrada MIDI... abre el cuadro «Configuración de entrada MIDI», donde se puede actualizar y elegir un puerto de entrada MIDI físico. Elegir un puerto lo conecta de inmediato; el nombre del dispositivo se recuerda y se restaura en el próximo inicio. «Desactivar entrada MIDI» desconecta. Mientras dura la conexión, los eventos llegan al motor en cuanto aparecen y se pueden escuchar directamente. El botón «Entrada MIDI (hardware)» de la barra de módulos hace una captura separada de 3 segundos y escribe las notas emparejadas en la primera pista que no es el bus principal.

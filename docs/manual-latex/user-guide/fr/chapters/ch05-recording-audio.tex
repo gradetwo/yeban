@@ -103,6 +103,17 @@ L'intervalle de punch n'est visible que sur la barre de transport (elle affiche 
 valeurs en ticks de IN et OUT) ; la règle et la vue d'arrangement ne dessinent aucune
 bande de punch.
 
+\subsection{Métronome, décompte et enregistrement}
+
+Les clics du décompte sont ceux du métronome : même son, même volume, réglé par le volume du
+métronome de la barre de transport ($-$ , pourcentage, $+$ , pas de 5, plage 0--100, défaut 100 ;
+en barre étroite, il passe dans le menu « \ldots »). Le décompte ne compte des mesures que
+\textbf{avant} l'enregistrement ; la lecture normale ne compte jamais, car il sert de pré-roulis à la prise.
+C'est aussi pourquoi il sonne même métronome coupé : lancer un enregistrement avec 1 ou 2 mesures de
+décompte produit exactement ces clics (l'hôte force un plan de métronome pour le pré-roulis puis rétablit
+l'état d'avant la prise au départ de celle-ci). Pour un clic sur chaque temps pendant l'enregistrement,
+laissez le métronome activé.
+
 \subsection{Lire la bande de sections}
 
 Au-dessus de l'arrangement, juste au-dessus de la règle, court la bande de sections

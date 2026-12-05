@@ -110,6 +110,16 @@ verweigert, statt einen Teil-Take abzulegen.
 Das Punch-Intervall ist nur auf der Transportleiste sichtbar (sie zeigt die Tick-Werte
 von IN und OUT); Lineal und Arrangement-Ansicht zeichnen kein Punch-Band.
 
+\subsection{Metronom, Count-in und Aufnahme}
+
+Die Count-in-Klicks sind Metronom-Klicks: gleicher Klang, gleiche Lautstärke, gesteuert über die
+Metronom-Lautstärke der Transportleiste ($-$-Taste, Prozentanzeige, $+$-Taste, Schrittweite 5,
+Bereich 0--100, Vorgabe 100; bei schmaler Leiste im „\ldots“-Popup). Der Count-in zählt Takte nur
+\textbf{vor} der Aufnahme; die normale Wiedergabe zählt nie, weil er der Vorlauf einer Aufnahme ist.
+Deshalb klickt er auch bei ausgeschaltetem Metronom: Ein Start mit 1 oder 2 Takten Count-in spielt genau
+diese Klicks (der Host erzwingt dafür einen Metronom-Plan und stellt den Zustand vor der Aufnahme beim
+Aufnahmebeginn wieder her). Wer während der Aufnahme auf jedem Schlag einen Klick will, lässt das Metronom an.
+
 \subsection{Hardware-MIDI-Eingang}
 
 GUI-Einstieg: Einstellungen $\to$ MIDI-Eingang... öffnet den Dialog „MIDI-Eingangseinstellungen“, in dem man einen physikalischen MIDI-Eingangsport aktualisieren und auswählen kann. Einen Port auszuwählen verbindet ihn sofort; der Gerätename wird gemerkt und beim nächsten Start wiederhergestellt. „MIDI-Eingang aus“ trennt die Verbindung. Während der Verbindung werden Ereignisse bei ihrem Eintreffen an die Engine gesendet und sind direkt hörbar. Die Schaltfläche „MIDI-Eingang (Hardware)“ in der Modulleiste führt eine separate 3-Sekunden-Aufnahme durch und schreibt die gepaarten Noten auf die erste Spur, die kein Master-Bus ist.
