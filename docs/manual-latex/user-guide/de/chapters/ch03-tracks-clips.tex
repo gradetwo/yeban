@@ -121,6 +121,13 @@ Das Arrangement-Raster ist kein fester Pixelmaßstab: Es wechselt die Stufe mit 
 
 Die Schlagzahl ist der Zähler der Projekt-Taktart --- 4/4 ist nicht fest verdrahtet. Solange die Taktbreite noch unbekannt ist (etwa im ersten Bild nach einem Kaltstart), fällt das Raster auf die vorsichtigste Stufe zurück: Schritt und Einheit 1, keine Schlagmarken, keine Unterteilungen.
 
+\subsection{Snapping beim Clip-Ziehen: Schalter und Raster}
+Die Werkzeugleiste der Arrangement-Ansicht hat ihr eigenes Paar: den Snap-Schalter (\texttt{arr-snap-enabled}, standardmäßig an, Beschriftung „Snap“) und die Rastergenauigkeit (\texttt{arr-grid-note}, 0..6 für 1/1..1/64, Standard 4 = 1/16; jeder Klick schaltet weiter).
+
+Ein Clip-Zug landet nach diesem Paar: ist Snapping an, wird der Ziel-Tick auf das Raster gerundet, das aus \emph{derselben} Notenwert-Tabelle wie im Klavierrolleneditor berechnet wird (\texttt{arr\_snap\_ticks\_from\_ui}); ist es aus, ist das Raster 0, \texttt{snap\_tick} gibt den Tick unverändert zurück, und das Ziel ist der rohe Tick aus den Zeigerpixeln — der Clip folgt dem Zeiger frei.
+
+„Immer auf 1/16 gesnappt und nicht abschaltbar“ ist damit veraltet: Das war die alte Implementierung. Die feste 240-Tick-Umrechnung bleibt nur für Tests und Nicht-UI-Aufrufer; jeder UI-Pfad geht über dieses Paar.
+
 \section{Dehnen, Zusammenführen und Bearbeiten mit Mehrfachauswahl}
 
 Das Ziehen an der Kante eines Clips ändert nur seine Zeitspanne, nicht die Tonhöhe oder

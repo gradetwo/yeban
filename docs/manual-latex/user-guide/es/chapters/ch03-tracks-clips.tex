@@ -122,6 +122,13 @@ La rejilla del arreglo no es una regla de píxeles fija: cambia de escalón seg�
 
 El número de tiempos es el numerador de la indicación del proyecto: 4/4 no está fijado en el código. Mientras no se conozca el ancho de compás (por ejemplo, el primer fotograma tras un arranque en frío), la rejilla vuelve al escalón más prudente: paso y unidad en 1, sin marcas de tiempo y sin subdivisiones.
 
+\subsection{Ajuste al arrastrar clips: interruptor y rejilla}
+La barra de herramientas del arreglo tiene su propio par de controles: el interruptor de ajuste (\texttt{arr-snap-enabled}, activado por omisión, rótulo «Ajustar») y la precisión de rejilla (\texttt{arr-grid-note}, 0..6 para 1/1..1/64, por omisión 4 = 1/16; cada clic pasa al valor siguiente).
+
+Al arrastrar un clip, el destino sale de ese par: con el ajuste activado, el tick destino se redondea a la rejilla calculada con la \emph{misma} tabla de valores de nota que usa el piano roll (\texttt{arr\_snap\_ticks\_from\_ui}); con el ajuste desactivado la rejilla es 0, \texttt{snap\_tick} devuelve el tick tal cual y el destino es el tick crudo de los píxeles del puntero, así que el clip sigue libremente al puntero.
+
+«Siempre ajusta a 1/16 y no se puede desactivar» es, por tanto, una afirmación obsoleta: era la implementación anterior. La conversión fija de 240 ticks queda solo para pruebas y llamadores sin interfaz; toda ruta de interfaz pasa por este par.
+
 \section{Estirar, fusionar y editar con multiselección}
 
 Arrastrar el borde de un clip cambia solo su extensión temporal, no la altura ni el

@@ -122,6 +122,13 @@ The arrangement grid is not a fixed pixel ruler: it changes step with the bar pi
 
 The beat count is the project time signature's numerator --- 4/4 is not hard-coded. While the bar width is still unknown (for example the first frame after a cold start), the grid falls back to the most conservative step: stride and unit both 1, no beat ticks, no subdivisions.
 
+\subsection{Snapping while dragging clips: the switch and the grid}
+The arrangement toolbar carries its own pair of controls: the snap switch (\texttt{arr-snap-enabled}, on by default, labelled ``Snap'') and the grid precision (\texttt{arr-grid-note}, 0..6 for 1/1..1/64, default 4 = 1/16; each click steps to the next value).
+
+A clip drag lands on that pair: with snapping on, the target tick is rounded onto the grid computed from the \emph{same} note-value table the piano roll uses (\texttt{arr\_snap\_ticks\_from\_ui}); with snapping off the grid is 0, \texttt{snap\_tick} returns the tick unchanged, and the target is the raw tick from pointer pixels, so the clip follows the pointer freely.
+
+``Always snaps to 1/16 and cannot be turned off'' is therefore out of date: that was the old implementation. The fixed 240-tick conversion is kept only for tests and non-UI callers; every UI path goes through this pair.
+
 \section{Stretch, Merge and Multi-select Editing}
 
 Dragging a clip's edge changes only its time span, not the pitch or relative timing of

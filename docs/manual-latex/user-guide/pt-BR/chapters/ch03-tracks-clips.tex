@@ -119,6 +119,13 @@ A grade do arranjo não é uma régua de pixels fixa: ela muda de degrau conform
 
 A contagem de tempos é o numerador da indicação do projeto --- 4/4 não está fixado no código. Enquanto a largura do compasso não for conhecida (por exemplo, o primeiro quadro após uma inicialização a frio), a grade volta ao degrau mais prudente: passo e unidade em 1, sem marcas de tempo e sem subdivisões.
 
+\subsection{Ajuste ao arrastar clipes: o interruptor e a grade}
+A barra de ferramentas do arranjo tem o seu próprio par de controles: o interruptor de ajuste (\texttt{arr-snap-enabled}, ligado por padrão, rótulo «Ajustar») e a precisão da grade (\texttt{arr-grid-note}, 0..6 para 1/1..1/64, padrão 4 = 1/16; cada clique passa ao próximo valor).
+
+Ao arrastar um clipe, o destino sai desse par: com o ajuste ligado, o tick de destino é arredondado para a grade calculada com a \emph{mesma} tabela de valores de nota que o piano roll usa (\texttt{arr\_snap\_ticks\_from\_ui}); com o ajuste desligado a grade é 0, \texttt{snap\_tick} devolve o tick como está e o destino é o tick bruto dos pixels do ponteiro, de modo que o clipe segue o ponteiro livremente.
+
+«Sempre ajusta em 1/16 e não dá para desligar» é, portanto, afirmação obsoleta: era a implementação antiga. A conversão fixa de 240 ticks hoje fica só para testes e chamadores fora da interface; todo caminho de interface passa por este par.
+
 \section{Esticar, mesclar e edição com multisseleção}
 
 Arrastar a borda de um clip muda apenas seu intervalo de tempo, não a altura nem o tempo

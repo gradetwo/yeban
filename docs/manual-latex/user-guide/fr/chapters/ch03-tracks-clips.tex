@@ -109,6 +109,13 @@ La grille d'arrangement n'est pas une règle à pixels fixes : elle change de cr
 
 Le nombre de temps est le numérateur de la signature du projet --- 4/4 n'est pas codé en dur. Tant que la largeur de mesure n'est pas connue (première image au démarrage à froid, par exemple), la grille retombe sur le cran le plus prudent : pas et unité à 1, aucune graduation de temps, aucune subdivision.
 
+\subsection{Accrochage lors du déplacement des clips : l'interrupteur et la grille}
+La barre d'outils de l'arrangement porte sa propre paire de contrôles : l'interrupteur d'accrochage (\texttt{arr-snap-enabled}, actif par défaut, libellé « Accrocher ») et la précision de grille (\texttt{arr-grid-note}, 0..6 pour 1/1..1/64, défaut 4 = 1/16 ; chaque clic passe à la valeur suivante).
+
+Le déplacement d'un clip atterrit selon cette paire : accrochage actif, le tick cible est arrondi sur la grille calculée à partir de la \emph{même} table de valeurs de note que le rouleau de piano (\texttt{arr\_snap\_ticks\_from\_ui}) ; accrochage coupé, la grille vaut 0, \texttt{snap\_tick} renvoie le tick tel quel et la cible est le tick brut dérivé des pixels du pointeur : le clip suit librement le pointeur.
+
+« Toujours accroché au 1/16, impossible à désactiver » est donc périmé : c'était l'ancienne implémentation. La conversion fixe de 240 ticks ne sert plus qu'aux tests et aux appelants hors interface ; tout chemin d'interface passe par cette paire.
+
 \section{Étirement, fusion et multi-sélection}
 
 Étirer le bord d'un clip ne change que sa durée, pas la hauteur ni le timing relatif de ses notes (pour l'audio, cela change la plage de lecture). Pour joindre des clips adjacents en un seul morceau continu, alignez d'abord leurs limites, puis fusionnez ; les deux clips deviennent un seul, et annuler permet de revenir en arrière. La fusion ne prend en charge que les placements MIDI simples, bout à bout sur la même piste ; les placements audio et ceux avec boucle, sourdine, fondu, décalage ou point de départ interne au matériau ne peuvent pas être fusionnés, et l'entrée indique la raison lorsque les conditions ne sont pas remplies.
