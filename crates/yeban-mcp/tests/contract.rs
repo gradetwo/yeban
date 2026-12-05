@@ -204,12 +204,12 @@ fn implementation_error_codes_equal_the_contract_enum_exactly() {
     );
     assert_eq!(
         ErrorCode::SCHEMA_ONLY.len(),
-        4,
-        "schema 原有而表格未列的 4 个"
+        3,
+        "schema 原有而表格未列的 3 个"
     );
-    assert_eq!(ErrorCode::DOCUMENTED_TOOL_CODES.len(), 16, "架构 §7.2 表格");
+    assert_eq!(ErrorCode::DOCUMENTED_TOOL_CODES.len(), 17, "架构 §7.2 表格");
 
-    // 表格的 16 个全部落在契约里 (缺口已关闭)。
+    // 表格的 17 个全部落在契约里 (缺口已关闭)。
     for code in ErrorCode::DOCUMENTED_TOOL_CODES {
         assert!(
             code.is_schema_contract(),
