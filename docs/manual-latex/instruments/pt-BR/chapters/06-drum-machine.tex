@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Tradução: O tambor não tem lugar entre os cinco tons, mas sem ele os cinco tons não podem estar em harmonia. Nota: uma drum machine não carrega melodia, mas decide se o groove se sustenta.}
 
-A "drum machine" do Yeban é atualmente um caminho de geração, não uma drum machine de hardware com editor de 16 passos: você escolhe um estilo, define complexidade/intensidade/swing/compassos/semente, e ela gera um padrão de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.
+A "drum machine" do Yeban é um caminho de geração, mas também oferece um editor de grade de 16 passos para o pattern gerado (\texttt{Editar $\to$ Grade de passos da máquina de bateria (Pattern)...}): você escolhe um estilo, define complexidade/intensidade/swing/compassos/semente, e ela gera um padrão de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.
 
 \begin{itemize}
   \item \textbf{T-FIX-2005552 correção}: há \textbf{26} estilos de fábrica (não os antigos 14), registrados em \texttt{FACTORY\_SOURCES}. A tabela de famílias lista apenas os 14 iniciais; 12 novos são anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage e tech-house.
@@ -87,6 +87,8 @@ O fill só tem efeito quando "fill solicitado, preset tem fill e total de compas
 
 O determinismo é um contrato rígido: mesmo estilo, mesmos parâmetros, mesma semente $\Rightarrow$ clip idêntico byte a byte. A única fonte aleatória é a decisão de ghost note, um hash puro de semente, tecla GM e passo global; ela não lê relógio nem estado global.
 
+\paragraph{Edição na grade de passos.} \texttt{Editar $\to$ Grade de passos da máquina de bateria (Pattern)...} abre a grade do pattern gerado. Cada linha é uma faixa de bateria (ou tecla GM), e cada página é um compasso $\times$ 16 passos de semicolcheia (\texttt{GRID\_STEPS\_PER\_BAR = 16}, \texttt{drum\_pattern.rs:19}). O comprimento do pattern (1..=16 compassos) é o comprimento da colocação — altera apenas a janela de reprodução e \textbf{não apaga} as notas do pool de clipes; encurtar e depois estender restaura as notas. Esse comprimento é distinto do número de compassos gerados ao criar um clipe novo.
+
 \section{Presets de bateria e o que a geração produz}
 
 Há 26 presets de estilo de fábrica compilados no programa e listados pela interface em ordem fixa; não há entrada de "importar arquivo de estilo" nem de "salvar estilo personalizado". Um estilo não é "um loop"; é uma receita contendo pistas de bateria, níveis, ratchets, camadas, fill, cadeias por pista, efeitos e bus.
@@ -155,7 +157,7 @@ Escolher um estilo preenche o campo de swing com o valor fixo daquele estilo; co
 \section{O que o Yeban não tem}
 
 \begin{itemize}
-  \item \textbf{Sem editor de 16 passos.} A geração de bateria é "modelo + transformação por regra", não uma grade que se acende passo a passo; o clip MIDI gerado pode ser editado no arranjo e no piano roll, mas não há uma grade dedicada de passos de bateria.
+  \item \textbf{Sem imitação de hardware dedicado.} A geração de bateria é "modelo + transformação por regra", mas o pattern gerado pode ser editado na grade de 16 passos dedicada (ver a seção Sequenciamento por passos abaixo).
   \item \textbf{Sem entrada para salvar kits/estilos personalizados.} Os 26 estilos são somente leitura de fábrica; o cartão de dispositivo mostra os parâmetros de bateria, mas não pode girar a afinação do bumbo nem o decaimento da caixa.
   \item \textbf{Sem modelagem de circuito 808/909.} As 14 vozes são receitas de síntese; "808/909" é uma receita em nível de parâmetro, não modelagem analógica em nível de transistor, e não há dispersão de componentes.
   \item \textbf{Sem saídas independentes por voz, sends por voz ou compressão paralela.} A drum machine é uma saída somada (com pan por voz), não uma caixa com saídas separadas.
