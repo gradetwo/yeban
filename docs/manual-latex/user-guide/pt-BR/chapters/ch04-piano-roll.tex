@@ -79,14 +79,7 @@ altura, ou com a ferramenta lápis (2) para mudar a duração.
 
 \subsection{Selecionar e arrastar}
 
-Clicar em uma nota a seleciona. Com várias notas selecionadas, arrastar qualquer uma
-delas com a ferramenta de seleção (1) move todo o grupo pelo mesmo deslocamento;
-arrastar qualquer uma delas com a ferramenta lápis (2) altera a duração de todo o
-grupo — cada nota com o mesmo incremento em ticks, cada uma limitada à sua própria
-duração mínima, de modo que os espaçamentos do grupo se mantêm. Uma operação de
-grupo é confirmada uma vez e desfeita em um único passo. Se a nota pressionada estiver
-fora da seleção, apenas ela se move ou é alterada. Para editar várias notas juntas,
-primeiro selecione-as na mesma seleção e depois arraste uma delas.
+Clicar em uma nota a seleciona. O arrasto age apenas na nota sob o ponteiro: com várias notas selecionadas, arrastar uma delas com a ferramenta de seleção (1) move só essa e as demais ficam paradas; com o lápis (2), só a duração dela muda. Para mover a seleção inteira, use o teclado: \texttt{←}/\texttt{→} deslocam a seleção uma grade, \texttt{Alt+←}/\texttt{Alt+→} um tick, \texttt{↑}/\texttt{↓} um semitom e \texttt{Shift+↑}/\texttt{Shift+↓} uma oitava. A seleção se move com um mesmo deslocamento comum e, nas bordas, o grupo inteiro é limitado junto para preservar a forma relativa; \texttt{Shift+←}/\texttt{Shift+→} encurtam ou alongam cada nota selecionada em uma grade, cada uma limitada à sua duração mínima. Uma tecla = uma confirmação e um passo de desfazer.
 
 Com a ferramenta de seleção (1), pressione e arraste sobre um espaço vazio para traçar
 um retângulo de seleção: ao soltar, todas as notas cujo quadro o retângulo tocar ficam
@@ -168,7 +161,7 @@ Seção & Tópico de ajuda \\
 Abrir o Piano Roll / duas dimensões & \texttt{roll-open-view} \\
 Zoom e rolagem & \texttt{roll-zoom-framing} \\
 Desenhar notas e seleção & \texttt{roll-note-entry} \\
-Selecionar e arrastar (movimento de grupo / alteração de duração em grupo) & \texttt{roll-note-drag} \\
+Selecionar e arrastar (arrastar uma nota / grupo pelo teclado) & \texttt{roll-note-drag} \\
 Pista de velocidade & \texttt{roll-velocity-lane} \\
 Quantizar e humanizar & \texttt{roll-quantize-humanize} \\
 Ferramentas de escala / edição por passos & \texttt{roll-scale-step} \\
@@ -176,6 +169,6 @@ Ferramentas de escala / edição por passos & \texttt{roll-scale-step} \\
 \end{tabular}
 \end{table}
 
-\paragraph{O que você será capaz de fazer} Desenhar uma melodia, editar a velocidade, quantizar para 1/16 e explicar como uma seleção de várias notas se move e muda de duração em grupo; e usar o retângulo de seleção (com Shift para somar) para selecionar várias notas de uma vez.
+\paragraph{O que você será capaz de fazer} Desenhar uma melodia, editar a velocidade, quantizar para 1/16 e explicar que o arrasto só move a nota sob o ponteiro, enquanto o teclado move a seleção inteira (e muda as durações) em grupo; e usar o retângulo de seleção (com Shift para somar) para selecionar várias notas de uma vez.
 
-\paragraph{Exercício prático} Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, quantize com Quantizar notas para 1/16 e pressione Espaço para ouvir; por fim, arraste uma das notas selecionadas e confirme que todo o grupo se move junto e que um único desfazer restaura tudo. Depois arraste um retângulo de seleção sobre um grupo de notas com a ferramenta de seleção (1) para selecioná-las de uma vez e mantenha Shift enquanto arrasta um segundo retângulo para somar mais notas à mesma seleção.
+\paragraph{Exercício prático} Abra o Piano Roll em um clip de faixa MIDI, desenhe uma escala de dó maior de um compasso com a tecla numérica 2, deixe a primeira nota mais forte na pista de velocidade, quantize com Quantizar notas para 1/16 e pressione Espaço para ouvir; por fim, arraste uma das notas selecionadas e confirme que só essa nota se move e que um único desfazer a restaura; pressione então ← para deslocar a seleção inteira uma grade à esquerda e confirme que as duas notas se movem juntas e que um único desfazer basta. Depois arraste um retângulo de seleção sobre um grupo de notas com a ferramenta de seleção (1) para selecioná-las de uma vez e mantenha Shift enquanto arrasta um segundo retângulo para somar mais notas à mesma seleção.

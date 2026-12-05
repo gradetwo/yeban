@@ -81,15 +81,7 @@ mit dem Auswahlwerkzeug (1), um Zeit oder Tonhöhe zu ändern, oder mit dem Blei
 
 \subsection{Auswählen und ziehen}
 
-Ein Klick auf eine Note wählt sie aus. Sind mehrere Noten ausgewählt, verschiebt
-das Ziehen einer beliebigen von ihnen mit dem Auswahlwerkzeug (1) die ganze Gruppe
-um denselben Versatz; das Ziehen einer beliebigen von ihnen mit dem Bleistiftwerkzeug
-(2) ändert die Länge der ganzen Gruppe — jede Note um denselben Tick-Zuwachs, jede
-auf ihre eigene Mindestlänge begrenzt, sodass die Abstände innerhalb der Gruppe
-erhalten bleiben. Eine Gruppenoperation wird einmal bestätigt und in einem Schritt
-rückgängig gemacht. Liegt die Note, auf die man drückt, außerhalb der Auswahl, wird
-nur diese eine Note bewegt bzw. geändert. Um mehrere Noten gemeinsam zu bearbeiten,
-wählen Sie sie zuerst in dieselbe Auswahl und ziehen Sie dann eine von ihnen.
+Ein Klick auf eine Note wählt sie aus. Ein Ziehen wirkt nur auf die Note unter dem Zeiger: Sind mehrere Noten ausgewählt, verschiebt das Ziehen einer von ihnen mit dem Auswahlwerkzeug (1) nur diese eine, die übrigen bleiben stehen; mit dem Bleistiftwerkzeug (2) ändert sich nur ihre Länge. Für die ganze Auswahl nimmt man die Tastatur: \texttt{←}/\texttt{→} verschieben die Auswahl um ein Raster, \texttt{Alt+←}/\texttt{Alt+→} um einen Tick, \texttt{↑}/\texttt{↓} um einen Halbton und \texttt{Shift+↑}/\texttt{Shift+↓} um eine Oktave. Die Auswahl bewegt sich um einen gemeinsamen Versatz und wird an den Rändern als ganze Gruppe begrenzt, damit ihre relative Form erhalten bleibt; \texttt{Shift+←}/\texttt{Shift+→} verkürzen bzw. verlängern jede ausgewählte Note um ein Raster, jede auf ihre Mindestlänge begrenzt. Ein Tastendruck = ein Commit und ein Rückgängig-Schritt.
 
 Mit dem Auswahlwerkzeug (1) auf eine leere Stelle drücken und ziehen, um ein
 Auswahlrechteck aufzuziehen: Beim Loslassen werden alle Noten ausgewählt, deren
@@ -177,7 +169,7 @@ Abschnitt & Hilfethema \\
 Rolle öffnen / zwei Dimensionen & \texttt{roll-open-view} \\
 Zoomen und Scrollen & \texttt{roll-zoom-framing} \\
 Noten zeichnen und Auswahl & \texttt{roll-note-entry} \\
-Auswählen und ziehen (Gruppenverschiebung / Gruppendauer ändern) & \texttt{roll-note-drag} \\
+Auswählen und ziehen (eine Note ziehen / Gruppe per Tastatur) & \texttt{roll-note-drag} \\
 Velocity-Bahn & \texttt{roll-velocity-lane} \\
 Quantisieren und Humanisieren & \texttt{roll-quantize-humanize} \\
 Tonleiterwerkzeuge / Schritt-Editing & \texttt{roll-scale-step} \\
@@ -185,6 +177,6 @@ Tonleiterwerkzeuge / Schritt-Editing & \texttt{roll-scale-step} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Was Sie können werden} Eine Melodie zeichnen, die Velocity bearbeiten, auf 1/16 quantisieren und erklären, wie eine Mehrfachauswahl als Gruppe verschoben wird und als Gruppe ihre Länge ändert; außerdem mit dem Auswahlrechteck (und Shift zum Hinzufügen) mehrere Noten auf einmal auswählen.
+\paragraph{Was Sie können werden} Eine Melodie zeichnen, die Velocity bearbeiten, auf 1/16 quantisieren und erklären, dass ein Ziehen nur die Note unter dem Zeiger bewegt, während die Tastatur die ganze Auswahl als Gruppe verschiebt (und ihre Längen ändert); außerdem mit dem Auswahlrechteck (und Shift zum Hinzufügen) mehrere Noten auf einmal auswählen.
 
-\paragraph{Praktische Übung} Öffnen Sie die Rolle auf einem MIDI-Spur-Clip, zeichnen Sie mit Zifferntaste 2 eine C-Dur-Tonleiter über einen Takt, machen Sie die erste Note in der Velocity-Bahn stärker, quantisieren Sie mit Noten quantisieren auf 1/16 und hören Sie dann mit Leertaste an; ziehen Sie zum Schluss eine der ausgewählten Noten und bestätigen Sie, dass sich die ganze Gruppe gemeinsam bewegt und ein einziger Rückgängig-Schritt alles wiederherstellt. Ziehen Sie dann mit dem Auswahlwerkzeug (1) ein Rechteck über eine Gruppe von Noten, um sie auf einmal auszuwählen, und halten Sie Shift gedrückt, während Sie ein zweites Rechteck ziehen, um weitere Noten derselben Auswahl hinzuzufügen.
+\paragraph{Praktische Übung} Öffnen Sie die Rolle auf einem MIDI-Spur-Clip, zeichnen Sie mit Zifferntaste 2 eine C-Dur-Tonleiter über einen Takt, machen Sie die erste Note in der Velocity-Bahn stärker, quantisieren Sie mit Noten quantisieren auf 1/16 und hören Sie dann mit Leertaste an; ziehen Sie zum Schluss eine der ausgewählten Noten und bestätigen Sie, dass sich nur diese Note bewegt und ein einziger Rückgängig-Schritt sie wiederherstellt; drücken Sie dann ←, um die ganze Auswahl um ein Raster nach links zu verschieben, und bestätigen Sie, dass beide Noten gemeinsam wandern und ein Rückgängig-Schritt genügt. Ziehen Sie dann mit dem Auswahlwerkzeug (1) ein Rechteck über eine Gruppe von Noten, um sie auf einmal auszuwählen, und halten Sie Shift gedrückt, während Sie ein zweites Rechteck ziehen, um weitere Noten derselben Auswahl hinzuzufügen.

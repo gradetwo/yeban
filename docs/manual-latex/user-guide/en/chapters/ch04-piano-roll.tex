@@ -78,14 +78,7 @@ change time or pitch, or with the pencil tool (2) to change duration.
 
 \subsection{Select and drag}
 
-Clicking a note selects it. With several notes selected, dragging any one of them
-with the select tool (1) moves the whole group by the same offset; dragging any one
-of them with the pencil tool (2) changes the duration of the whole group — every note
-gets the same tick increment, each clamped
-to its own minimum duration, so the group keeps its spacing. A group operation is
-committed once and undone in one step. If you press a note outside the selection,
-only that note moves. To edit several notes together, first select them into the
-same selection, then drag one of them.
+Clicking a note selects it. A drag only acts on the note under the pointer: with several notes selected, dragging one of them with the select tool (1) moves only that note and the rest stay put; dragging one with the pencil tool (2) changes only its duration. To move the whole selection, use the keyboard: \texttt{←}/\texttt{→} shift the selection one grid left/right, \texttt{Alt+←}/\texttt{Alt+→} one tick, \texttt{↑}/\texttt{↓} one semitone up/down and \texttt{Shift+↑}/\texttt{Shift+↓} one octave. The selection moves by one common offset and, at the edges, the whole group is clamped together so its relative shape is preserved; \texttt{Shift+←}/\texttt{Shift+→} shorten or lengthen each selected note by one grid, clamped per note to its minimum duration. One key press is one commit and one undo step.
 
 With the select tool (1), press and drag on empty space to draw a rectangular
 marquee: on release, every note whose box the rectangle touches is selected.
@@ -195,7 +188,7 @@ Section & Help topic \\
 Open roll / two dimensions & \texttt{roll-open-view} \\
 Zoom and scrolling & \texttt{roll-zoom-framing} \\
 Draw notes and selection & \texttt{roll-note-entry} \\
-Select and drag (group move / group resize) & \texttt{roll-note-drag} \\
+Select and drag (drag one note / keyboard moves the group) & \texttt{roll-note-drag} \\
 Velocity lane & \texttt{roll-velocity-lane} \\
 Quantize and humanize & \texttt{roll-quantize-humanize} \\
 Scale tools / step editing & \texttt{roll-scale-step} \\
@@ -204,10 +197,10 @@ Drum generation: quick start and troubleshooting & \texttt{drum-generation} \\
 \end{tabular}
 \end{table}
 
-\paragraph{What you will be able to do} Draw a melody, edit velocity, quantize to 1/16, and explain how a multi-note selection moves and changes duration as a group, and use the marquee (with Shift to add to a selection) to select a batch of notes at once.
+\paragraph{What you will be able to do} Draw a melody, edit velocity, quantize to 1/16, and explain that a drag moves only the note under the pointer while the keyboard moves the whole selection (and changes its durations) as a group, and use the marquee (with Shift to add to a selection) to select a batch of notes at once.
 
 \begin{exercise}
-Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, quantize with Note Quantize to 1/16, then press Space to audition; finally select two notes and drag one of them, confirming the whole group moves and one undo restores it. Then drag a marquee over a group of notes with the select tool (1) to select them in one stroke, and hold Shift while dragging a second marquee to add more notes to the same selection.
+Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key 2, make the first note stronger in the velocity lane, quantize with Note Quantize to 1/16, then press Space to audition; finally select two notes and drag one of them, confirming that only that note moves and one undo restores it; then press ← to shift the whole selection one grid left, confirming both notes move together and one undo restores it. Then drag a marquee over a group of notes with the select tool (1) to select them in one stroke, and hold Shift while dragging a second marquee to add more notes to the same selection.
 \end{exercise}
 
 \section*{Further Reading}

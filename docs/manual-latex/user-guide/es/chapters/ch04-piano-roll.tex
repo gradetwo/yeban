@@ -80,15 +80,7 @@ o con la herramienta lápiz (2) para cambiar la duración.
 
 \subsection{Seleccionar y arrastrar}
 
-Hacer clic en una nota la selecciona. Con varias notas seleccionadas, arrastrar
-cualquiera de ellas con la herramienta de selección (1) mueve todo el grupo con el
-mismo desplazamiento; arrastrar cualquiera de ellas con la herramienta lápiz (2)
-cambia la duración de todo el grupo — cada nota con el mismo incremento en ticks,
-cada una limitada a su propia duración mínima, de modo que los intervalos del grupo
-se conservan. Una operación de grupo se confirma una vez y se deshace en un solo
-paso. Si la nota pulsada está fuera de la selección, solo esa nota se mueve o cambia.
-Para editar varias notas juntas, selecciónalas primero en la misma selección y luego
-arrastra una de ellas.
+Hacer clic en una nota la selecciona. Arrastrar solo afecta a la nota bajo el puntero: con varias notas seleccionadas, arrastrar una con la herramienta de selección (1) mueve solo esa y las demás se quedan; con el lápiz (2) solo cambia su duración. Para mover toda la selección se usa el teclado: \texttt{←}/\texttt{→} desplazan la selección una cuadrícula, \texttt{Alt+←}/\texttt{Alt+→} un tick, \texttt{↑}/\texttt{↓} un semitono y \texttt{Shift+↑}/\texttt{Shift+↓} una octava. La selección se mueve con un mismo desplazamiento común y, en los bordes, todo el grupo se recorta junto para conservar su forma relativa; \texttt{Shift+←}/\texttt{Shift+→} acortan o alargam cada nota seleccionada una cuadrícula, cada una limitada a su duración mínima. Una pulsación = una confirmación y un paso de deshacer.
 
 Con la herramienta de selección (1), pulsa y arrastra sobre un espacio vacío para
 trazar un rectángulo de selección: al soltar, quedan seleccionadas todas las notas
@@ -173,7 +165,7 @@ Sección & Tema de ayuda \\
 Abrir el rollo / dos dimensiones & \texttt{roll-open-view} \\
 Zoom y desplazamiento & \texttt{roll-zoom-framing} \\
 Dibujar notas y selección & \texttt{roll-note-entry} \\
-Seleccionar y arrastrar (movimiento de grupo / cambio de duración en grupo) & \texttt{roll-note-drag} \\
+Seleccionar y arrastrar (arrastrar una nota / grupo con el teclado) & \texttt{roll-note-drag} \\
 Carril de velocidad & \texttt{roll-velocity-lane} \\
 Cuantizar y humanizar & \texttt{roll-quantize-humanize} \\
 Herramientas de escala / edición por pasos & \texttt{roll-scale-step} \\
@@ -181,6 +173,6 @@ Herramientas de escala / edición por pasos & \texttt{roll-scale-step} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Qué sabrás hacer} Dibujar una melodía, editar la velocidad, cuantizar a 1/16 y explicar cómo una selección de varias notas se mueve y cambia de duración en grupo; y usar el rectángulo de selección (con Shift para añadir) para seleccionar varias notas de una vez.
+\paragraph{Qué sabrás hacer} Dibujar una melodía, editar la velocidad, cuantizar a 1/16 y explicar que el arrastre solo mueve la nota bajo el puntero, mientras el teclado mueve toda la selección (y cambia sus duraciones) en grupo; y usar el rectángulo de selección (con Shift para añadir) para seleccionar varias notas de una vez.
 
-\paragraph{Ejercicio práctico} Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un compás con la tecla numérica 2, haz más fuerte la primera nota en el carril de velocidad, cuantiza con Cuantizar notas a 1/16 y luego pulsa Espacio para escuchar; por último arrastra una de las notas seleccionadas y confirma que todo el grupo se mueve junto y que un solo deshacer lo restaura todo. Después arrastra un rectángulo de selección sobre un grupo de notas con la herramienta de selección (1) para seleccionarlas de una vez, y mantén Shift mientras arrastras un segundo rectángulo para añadir más notas a la misma selección.
+\paragraph{Ejercicio práctico} Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un compás con la tecla numérica 2, haz más fuerte la primera nota en el carril de velocidad, cuantiza con Cuantizar notas a 1/16 y luego pulsa Espacio para escuchar; por último arrastra una de las notas seleccionadas y confirma que solo esa nota se mueve y que un solo deshacer la restaura; pulsa luego ← para desplazar toda la selección una cuadrícula a la izquierda y confirma que las dos notas se mueven juntas y que un solo deshacer basta. Después arrastra un rectángulo de selección sobre un grupo de notas con la herramienta de selección (1) para seleccionarlas de una vez, y mantén Shift mientras arrastras un segundo rectángulo para añadir más notas a la misma selección.
