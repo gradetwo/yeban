@@ -21,7 +21,7 @@ palabra «completo» por sí sola no significa que se exportara bien.
 
 «Archivo $\to$ Importar archivo MIDI...» lee un archivo SMF. El clip de destino es el clip MIDI seleccionado o, si no hay ninguno, el primer placement de la primera pista que no sea master. \textbf{Por defecto se divide por MTrk}: a partir de la segunda pista con notas, cada una crea una pista, un clip MIDI, un placement y una ruta al máster nueva. Los canales MIDI no se dividen: varios canales de un mismo MTrk siguen en el mismo clip y el canal se conserva nota por nota. La interfaz y la línea de órdenes usan este valor sin opción para desactivarlo; solo MCP puede poner \texttt{splitTracks=false} para juntar todas las notas en el clip de destino. Si el archivo trae tempo, el BPM y el \texttt{tempo\_map} se adoptan incluso en un proyecto no vacío y se eliminan los puntos antiguos; la métrica solo se adopta en un proyecto vacío. La importación se puede deshacer y muestra un resumen de pérdidas. La importación lee la misma ruta de módulo que la exportación (por defecto \texttt{ui-import.mid}, sustituible con \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). Para nombrar directamente el archivo de origen, usa \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
-\section{Exportación WAV}
+\section{Exportación de audio (WAV / MP3 / OGG)}
 
 \subsection{Exportar la mezcla completa}
 
@@ -35,6 +35,8 @@ diálogo ofrece:
   \item \textbf{Duración}: en segundos.
   \item \textbf{Limitador de bus}: desactivado por defecto; cuando está activado, el renderizado aplica limitación de picos en el bus para evitar el recorte.
 \end{itemize}
+
+La extensión del archivo determina el contenedor: además de WAV se admiten \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) y \texttt{.ogg} (Ogg Vorbis, calidad 4.0). El diálogo no tiene selector de formato; escriba la extensión manualmente en el campo de ruta, porque el explorador solo produce \texttt{.wav}. La profundidad de bits y el dithering TPDF, así como las opciones de frecuencia 88.2/96/192 kHz, solo se aplican a WAV; MP3 acepta únicamente las nueve frecuencias MPEG y nunca se remuestrea. MCP \texttt{yeban\_render\_master} acepta cinco formatos: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
 \screenshot{ch08-export-wav-dialog}{El diálogo Exportar audio (WAV) con la ruta, la frecuencia de muestreo, la profundidad de bits, la duración y el conmutador del limitador etiquetados}
 

@@ -568,15 +568,16 @@ pub fn usage_text() -> String {
                            ⚠ 只在**无窗口路径**上执行: 只给本开关 (不给 --save-as /
                            --export-* / --headless 等) 会进 GUI 路径, 导入**不会发生**
                            (与 --import-midi 同一条既存口径)
-  --export-wav <path>      把当前工程**离线渲染**成 WAV (默认 24-bit 立体声, 时长取工程可闻末端): 音源默认
+  --export-wav <path>      把当前工程**离线渲染**成音频 (默认 24-bit 立体声 WAV, 时长取工程可闻末端):
+                           输出后缀决定容器: .wav / .mp3 (CBR 192 kbps) / .ogg (Vorbis q4.0); 音源默认
                            是**引擎音源** (与实时同一条装配; 给 `--sfz` 时改用该 SFZ); 最小音源
                            (**方波 + 首尾包络**) 仅作回退/判据对照, 不是默认音源;
                            与 --export-midi 同族: 不给 --open 时导出演示工程;
                            位深 / 采样率 / 时长 / 帧数由下面四条选
-  --wav-bit-depth <d>      --export-wav 的位深: 16 | 24 | 32f (默认 24)
+  --wav-bit-depth <d>      --export-wav 的 WAV 位深(仅 .wav 生效): 16 | 24 | 32f (默认 24)
                            (16/24 走 TPDF 抖动; 32f 是浮点**透传**, 不抖动;
                             ⛔ 写 `32` 是用法错误 —— 本仓 32 位只有浮点一种容器)
-  --wav-sample-rate <hz>   --export-wav 的输出采样率, 只接受工程采样率, 其余值会被拒收:
+  --wav-sample-rate <hz>   --export-wav 的输出采样率, 只接受工程采样率, 其余值会被拒收 (MP3 只接受九种 MPEG 采样率):
                            (工程率须是规范枚举之一: 44100 | 48000 | 88200 | 96000 | 192000;
                            默认**跟随工程** audio_config.sample_rate; 显式给工程率等价于默认)
   --wav-seconds <秒>       --export-wav 的**时长** (不给时按工程可闻末端推导,

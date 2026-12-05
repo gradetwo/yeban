@@ -20,7 +20,7 @@
 
 「ファイル $\to$ MIDI ファイルを読み込む...」は SMF ファイルを読み込みます。読み込み先は、選択中の MIDI クリップ、なければ最初の非マスタートラックの最初の配置です。\textbf{既定では MTrk ごとに分割}され、音符を持つ 2 番目以降のトラックごとに新しいトラック・MIDI クリップ・配置・マスターへのルートが作られます。MIDI チャンネルは分割されず、同じ MTrk 内の複数チャンネルは同じクリップに入り、チャンネル値は音符ごとに保持されます。GUI とコマンドラインはこの既定値を使い、解除するスイッチはありません。MCP だけが \texttt{splitTracks=false} を指定してすべての音符を読み込み先にまとめられます。テンポ情報があるファイルを読み込むと、空でないプロジェクトでも BPM と \texttt{tempo\_map} が採用され、古いテンポ点は削除されます。拍子は空のプロジェクトでのみ採用されます。読み込みは取り消し可能で、損失の要約が表示されます。 読み込みは書き出しと同じモジュールパスを読みます（既定は \texttt{ui-import.mid}、\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} で上書き可能）。読み込み元のファイルを直接指定するには \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban} を使います。
 
-\section{WAV 書き出し}
+\section{オーディオ書き出し（WAV / MP3 / OGG）}
 
 \subsection{フルミックスを書き出す}
 
@@ -34,6 +34,8 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \textbf{長さ（書き出し長さ）}：秒単位で指定。
   \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。
 \end{itemize}
+
+出力ファイルの拡張子がコンテナを決めます。WAV に加えて \texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）と \texttt{.ogg}（Ogg Vorbis、quality 4.0）に対応します。ダイアログに形式選択はありません。参照ボタンでは \texttt{.wav} しか選べないため、パス欄に拡張子を手入力してください。ビット深度と TPDF ディザ、および 88.2/96/192 kHz のサンプリングレート選択は WAV 専用です。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} の 5 形式に対応します。
 
 \screenshot{ch08-export-wav-dialog}{「オーディオを書き出し (WAV)」ダイアログ：出力パス、サンプルレート、ビット深度、長さ、リミッター切替を表示}
 

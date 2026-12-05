@@ -21,7 +21,7 @@ bedeutet nicht, dass der Export korrekt war.
 
 „Datei $\to$ MIDI-Datei importieren..." liest eine SMF-Datei. Zielclip ist der ausgewählte MIDI-Clip, sonst der erste Placement der ersten Nicht-Master-Spur. \textbf{Standardmäßig wird nach MTrk aufgeteilt}: ab der zweiten Spur mit Noten entstehen jeweils eine neue Spur, ein MIDI-Clip, ein Placement und eine Route zum Master. MIDI-Kanäle werden nicht aufgeteilt; mehrere Kanäle eines MTrk landen im selben Clip und der Kanalwert wird pro Note gespeichert. Oberfläche und Kommandozeile nutzen diesen Standard ohne Schalter; nur MCP kann mit \texttt{splitTracks=false} alle Noten in den Zielclip zusammenführen. Enthält die Datei Tempoinformationen, werden BPM und \texttt{tempo\_map} auch in einem nicht leeren Projekt übernommen und alte Tempo-Punkte entfernt; die Taktart wird nur in einem leeren Projekt übernommen. Der Import ist rückgängig zu machen und zeigt eine Verlustzusammenfassung. Der Import liest denselben Modulpfad wie der Export (Standard \texttt{ui-import.mid}, überschreibbar mit \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}). Um die Quelldatei direkt zu benennen: \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
-\section{WAV-Export}
+\section{Audioexport (WAV / MP3 / OGG)}
 
 \subsection{Den Gesamtmix exportieren}
 
@@ -35,6 +35,8 @@ Der Dialog bietet:
   \item \textbf{Dauer}: in Sekunden.
   \item \textbf{Master-Limiter}: standardmäßig aus; wenn aktiviert, wendet das Rendern eine Spitzenbegrenzung auf dem Bus an, um Clipping zu verhindern.
 \end{itemize}
+
+Die Dateiendung bestimmt den Container: Neben WAV werden \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) und \texttt{.ogg} (Ogg Vorbis, Qualität 4.0) unterstützt. Im Dialog gibt es keine Formatauswahl; die Endung muss im Pfadfeld manuell eingegeben werden, da die Dateiauswahl nur \texttt{.wav} erzeugt. Bitteufe und TPDF-Dither sowie die Optionen 88.2/96/192 kHz gelten nur für WAV; MP3 akzeptiert nur die neun MPEG-Samplingraten und wird nie resampled. MCP \texttt{yeban\_render\_master} akzeptiert fünf Formate: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
 \screenshot{ch08-export-wav-dialog}{Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Sample-Rate, Bittiefe, Dauer und Limiter-Schalter}
 

@@ -71,7 +71,7 @@
 | 边 `gain_db` / 固定顺序串行归约 | `yeban-render`（复用） | `yeban-render` 自己的判据 + 本线端到端 |
 | Master 轨 `volume_db` / `mute` | `build` 后乘 | 端到端字节自洽 |
 | TPDF 抖动 + 24-bit 量化（种子 = 工程 `rng_seed` × Master 身份） | `dither::quantize` + `rng::dither_rng_for` | e2e 确定性 + **钉死常量哈希** |
-| RIFF / RF64 / BW64 + `bext`（工程 ULID、真实 `CodingHistory`） | `rf64`（复用） | e2e 三种容器 + 独立头部长度对账 |
+| RIFF / RF64 / BW64 + `bext`，另有 MP3 / OGG 有损编码（工程 ULID、真实 `CodingHistory`） | `rf64`（复用） | e2e 三种容器 + 独立头部长度对账 |
 | 峰值归一化（目标满量程；全零信号为恒等） | `render_math::normalize_gain` | 纯逻辑 + e2e（±1e-6） |
 | **原子落盘**（同目录 tmp + `sync_all` + rename） | 复用 `store::write_project_atomic` | e2e 只读目录 ⇒ `IO_ERROR` 且旧产物逐字节不变、无残留 |
 | 实测可观测性（12 个字段） | `RenderArtifact::details` | e2e `one_second_...` 逐项断言 |
@@ -155,7 +155,7 @@ arguments.path 存在        → 原样使用（空串/纯空白 ⇒ INVALID_PAR
 | `longestPathFrames`（无设备夹具） | 0 |
 | `durationSeconds` | 1.0 |
 
-`masterDigest` 与容器无关（三种格式相同）—— 这本身是一条判据
+`masterDigest` 与容器无关（三种无损 RIFF 容器相同；MP3 / OGG 另有编码结果）—— 这本身是一条判据
 （`the_requested_format_changes_the_container_but_not_the_audio`）。
 前三个哈希已**钉进判据**（`two_renders_of_the_same_project_are_byte_identical`）：
 夹具确定 ⇒ 它们是跨机器可比的常量（L1 位级一致的可比形式）。

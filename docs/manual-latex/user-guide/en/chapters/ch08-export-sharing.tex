@@ -16,7 +16,7 @@ Once a piece is finished it needs to leave Yeban: for mixing elsewhere, for mast
 or simply as a playable file. This chapter covers what each export route produces and
 how to verify the result — the word "complete" alone does not mean it exported right.
 
-\section{WAV Export}
+\section{Audio Export (WAV / MP3 / OGG)}
 
 \subsection{Export the full mix}
 
@@ -30,6 +30,8 @@ offers:
   \item \textbf{Duration}: in seconds.
   \item \textbf{Bus limiter}: off by default; when on, rendering applies peak limiting on the bus to prevent clipping.
 \end{itemize}
+
+The output file suffix selects the container: \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) and \texttt{.ogg} (Ogg Vorbis, quality 4.0) are supported in addition to WAV. There is no format selector in the dialog; type the suffix manually in the path field, because browsing only produces \texttt{.wav}. Bit depth and TPDF dither, and the 88.2/96/192 kHz sample-rate options, apply to WAV only; MP3 accepts only the nine MPEG sample rates and is never resampled. MCP \texttt{yeban\_render\_master} accepts five formats: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
 \screenshot{ch08-export-wav-dialog}{The Export Audio (WAV) dialog labelling path, sample rate, bit depth, duration and limiter toggle}
 

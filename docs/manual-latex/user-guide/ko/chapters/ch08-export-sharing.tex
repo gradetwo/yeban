@@ -20,7 +20,7 @@
 
 「파일 $\to$ MIDI 파일 가져오기...」는 SMF 파일을 읽습니다. 대상 클립은 선택된 MIDI 클립이며, 없으면 첫 번째 비마스터 트랙의 첫 배치입니다. \textbf{기본값은 MTrk별 분할}로, 음표가 있는 두 번째 트랙부터 각기 새 트랙·MIDI 클립·배치·마스터 라우팅이 만들어집니다. MIDI 채널은 분할하지 않으며 같은 MTrk의 여러 채널은 같은 클립에 들어가고 채널 값은 음표마다 보존됩니다. GUI와 명령줄은 이 기본값을 쓰며 해제 스위치가 없습니다. MCP만 \texttt{splitTracks=false}로 모든 음표를 대상 클립에 합칠 수 있습니다. 템포 정보가 있는 파일을 가져오면 비어 있지 않은 프로젝트에서도 BPM과 \texttt{tempo\_map}이 적용되고 오래된 템포 점은 삭제됩니다. 박자는 빈 프로젝트에서만 적용됩니다. 가져오기는 실행 취소가 가능하며 손실 요약이 표시됩니다. 가져오기는 내보내기와 같은 모듈 경로를 읽습니다(기본값 \texttt{ui-import.mid}, \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}로 재정의 가능). 원본 파일을 직접 지정하려면 \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}을 사용하십시오.
 
-\section{WAV 내보내기}
+\section{오디오 내보내기 (WAV / MP3 / OGG)}
 
 \subsection{전체 믹스 내보내기}
 
@@ -34,6 +34,8 @@
   \item \textbf{길이(내보내기 길이)}: 초 단위로 지정한다.
   \item \textbf{마스터 리미터}: 기본값은 꺼짐이다. 켜면 렌더링 시 버스에서 피크 리미팅을 적용해 클리핑을 방지한다.
 \end{itemize}
+
+출력 파일 확장자가 컨테이너를 결정합니다. WAV 외에 \texttt{.mp3}(MPEG-1/2 Layer III, CBR 192 kbps)과 \texttt{.ogg}(Ogg Vorbis, quality 4.0)를 지원합니다. 대화상자에는 형식 선택기가 없습니다. 찾아보기에서는 \texttt{.wav}만 생성하므로 경로 입력란에 확장자를 직접 입력해야 합니다. 비트 깊이와 TPDF 디더, 그리고 88.2/96/192 kHz 샘플링 레이트 옵션은 WAV에만 적용됩니다. MP3는 MPEG의 9가지 샘플링 레이트만 허용하며 리샘플링하지 않습니다. MCP \texttt{yeban\_render\_master}는 \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg} 다섯 형식을 지원합니다.
 
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}
 

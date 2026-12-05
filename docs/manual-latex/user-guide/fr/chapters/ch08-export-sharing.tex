@@ -16,7 +16,7 @@ Une fois la pièce terminée, elle doit quitter Yeban : pour être mixée ailleu
 ou simplement comme un fichier à écouter. Ce chapitre porte sur ce que chaque route d'exportation produit et
 sur la façon de vérifier le résultat — le seul mot « terminé » ne signifie pas que l'exportation est correcte.
 
-\section{Exportation WAV}
+\section{Export audio (WAV / MP3 / OGG)}
 
 \subsection{Exporter le mixage complet}
 
@@ -30,6 +30,8 @@ permet de régler :
   \item \textbf{Durée d'exportation} : en secondes.
   \item \textbf{Limiteur master} : désactivé par défaut ; quand il est activé, le rendu applique une limitation de crête sur le bus pour éviter l'écrêtage.
 \end{itemize}
+
+L'extension du fichier détermine le conteneur : en plus du WAV, \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) et \texttt{.ogg} (Ogg Vorbis, qualité 4.0) sont pris en charge. Aucun sélecteur de format dans la boîte de dialogue ; saisissez l'extension manuellement dans le champ du chemin, car la navigation ne produit que du \texttt{.wav}. La profondeur de bits et le dithering TPDF, ainsi que les options de fréquence 88.2/96/192 kHz, ne s'appliquent qu'au WAV ; MP3 n'accepte que les neuf fréquences MPEG et n'est jamais rééchantillonné. MCP \texttt{yeban\_render\_master} accepte cinq formats : \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
 
 \screenshot{ch08-export-wav-dialog}{Boîte de dialogue Exporter l'audio (WAV), avec le chemin, la fréquence d'échantillonnage, la profondeur de bits, la durée et le limiteur}
 

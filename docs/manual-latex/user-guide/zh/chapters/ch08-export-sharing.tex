@@ -16,7 +16,7 @@
 文件。这一章讲三种出口各导出什么，以及怎么核对导出的结果——「完成」两个字
 不等于真的导对了。
 
-\section{WAV 导出}
+\section{音频导出（WAV / MP3 / OGG）}
 
 \subsection{导出整轨混音}
 
@@ -30,6 +30,8 @@
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。
   \item \textbf{ADM 数据目录}：留空 = 导出普通 WAV；填写目录 = 导出 BW64，并读该目录下的 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件（文件名即块名）。
 \end{itemize}
+
+输出文件的后缀决定容器：除 WAV 外还支持 \texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框没有格式选择器；因为浏览只能生成 \texttt{.wav}，需要在路径栏手工改后缀。位深与 TPDF 抖动，以及 88.2/96/192 kHz 采样率选项只适用于 WAV；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} 五种格式。
 
 \screenshot{ch08-export-wav-dialog}{导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关}
 

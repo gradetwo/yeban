@@ -112,7 +112,7 @@
 
 | CLI 开关 | 做什么 | MCP 对应 | feature 门 |
 | :--- | :--- | :--- | :--- |
-| `--export-wav` | 母带 WAV 导出（`export_wav.rs`） | `yeban_render_master`（同一渲染口径；母带缺省 24-bit） | 无（常开） |
+| `--export-wav` | 母带音频导出（`export_wav.rs`，后缀决定 `.wav`/`.mp3`/`.ogg`） | `yeban_render_master`（同一渲染口径；`format` 白名单五种 `wav`/`rf64`/`bw64`/`mp3`/`ogg`；母带缺省 24-bit） | 无（常开） |
 | `--export-midi` | SMF 导出（字节由 `yeban-render` 编码器产出，app 只做薄封装） | `yeban_export_midi`（响应契约 `{encoding:"base64", content, bytes, sha256}`） | 无（常开） |
 | `--export-elements` / `--dump-elements` | 无头元素树导出 | 无对应工具（UI 内省面） | 无（常开） |
 | `--export-song-overview` | 整曲总览 JSON；内容与 `get_song_overview` 响应 `data` **逐字节相同** | `get_song_overview`（`format:"json"`） | `in-process-mcp`（缺省开） |
