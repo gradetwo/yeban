@@ -23,7 +23,21 @@
 - 限制器默认关；打开后只在主总线推子/自动化之后、量化之前工作，
   自带 33 帧前瞻并做等量补偿，所以导出长度不变。
 - 限制器打开后，渲染会在总线上做峰值限制，防止削波；
-  导出回执会报出帧数、真峰值与限制器的工作量。
+  导出回执会报出帧数、真峰值与限制器的工作量——但只限 GUI 回执：
+  GUI 结构化回执另有 `true_peak_dbtp`、`limiter_reductions`、`headroom_db`、
+  `integrated_lufs`、`loudness_range_lu` 与音频片段渲染/跳过计数；
+  CLI 的 `exported-wav:` 一行没有真峰值、限制器与响度读数。
+- 回执字段（GUI 与 CLI 口径不同）：
+  - GUI：`outcome`、`path`、`frames`、`sample_rate`、`channels`、`bits`、
+    `bytes`、`source`、`digest`、`container`、`adm_chunks`、`adm_note`、
+    `overwritten`、`audio_clips_rendered`、`audio_clips_skipped`、`limiter`、
+    `limiter_reductions`、`true_peak_dbtp`、`headroom_db`、`integrated_lufs`、
+    `loudness_range_lu`；只有非全曲导出才追加 `range`、`range_start_seconds`、
+    `range_seconds`（全曲回执逐字保持旧形）。
+  - CLI `exported-wav:`：`path`、`bytes`、`frames`、`sample_rate`、`channels`、
+    `bits`、`digest`、`source`、`secondsSource`、`projectEndSeconds`、
+    `overwritten`、`from`；按需追加 `sfz(...)`、fallback 与 silent 段，写盘持久化
+    存疑时末尾再加一句 durability 提示——这三类都不含真峰值、限制器与响度读数。
 - ADM 数据目录：留空 = 导出普通 WAV；填写目录 = 导出 BW64，并读该目录下的 `axml` / `bxml` / `sxml` / `chna` 四个文件（文件名即块名）。
 
 ## 导出分轨（Stems）
@@ -85,10 +99,12 @@
   `yeban-diagnostics-<unix 时间戳>-<sha256 前 7 位>.zip`。
 - GUI 的 Toast **不再只说「已成功导出」**：它显示导出器的完整回执句子
   「诊断包已写出：<完整路径>（<字节数> 字节；包含工程文档 JSON / 不含工程文件（默认隐私口径））」，
-  即路径、字节数与是否含工程 JSON 三样都在弹窗里（`crates/yeban-app/src/undo.rs:900`，
-  由 `crates/yeban-app/src/host.rs:27021` 的 `report_notice` 原样显示）；同一句同时
-  `eprintln!` 到启动终端的 stderr（`crates/yeban-app/src/undo.rs:909`），失败时改为
-  「诊断包导出失败：<原因>」并同样进 Toast 与 stderr。
+  即路径、字节数与是否含工程 JSON 三样都在弹窗里（回执句子由
+  `crates/yeban-app/src/undo.rs:974-984` 构造并 `eprintln!`，经
+  `crates/yeban-app/src/host.rs:37175-37192` 的 `show_diagnostics_export`
+  用 `report_notice` 原样显示到 Toast）；失败时改为
+  「诊断包导出失败：<原因>」（`crates/yeban-app/src/undo.rs:994-995`），
+  并同样进 Toast 与 stderr。
   记不住路径也没关系，仍可去临时目录取最新的 `yeban-diagnostics-*.zip`。
 - GUI 默认包内是 `env.txt`、`git.txt`、`config.json` 和 `MANIFEST.txt`，
   不含作品音频；需要日志、崩溃或工程内容时，找排障同学走 CLI / MCP 入口补输入。
