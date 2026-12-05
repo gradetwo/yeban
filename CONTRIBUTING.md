@@ -45,12 +45,17 @@ cargo test -p <crate>
 
 # 3. 运行代码格式化与 Clippy 静态检查
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy -p <crate> --all-targets -- -D warnings
+
+# 注意：本机勿用 `--workspace` 全量形态（AGENTS.md §5 禁止本机全量构建，
+# 守卫脚本 scripts/dev/cargo-local.sh 会直接拒绝）；完整工作区 Clippy 交给 CI。
 
 # 4. 运行无头模式 (Headless) 与 UI 自动化测试
 SLINT_BACKEND=headless \
 SLINT_MCP_PORT=9315 \
 cargo test -p yeban-app --features "slint/mcp,slint/renderer-skia"
+
+# 注意：Slint / MCP 等重依赖形态属 CI 范围、本机勿跑全量。
 
 # 5. 启动开发版 GUI
 cargo run -p yeban-app
