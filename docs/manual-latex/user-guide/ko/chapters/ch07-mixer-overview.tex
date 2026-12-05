@@ -119,6 +119,19 @@ Mix $\to$ Show/Hide Control Room(단축키 F4)은 별도의 마스터 모니터�
 
 \screenshot{ch07-control-room}{마스터 버스 레벨과 라우드니스 수치를 보여 주는 Control Room 패널}
 
+\subsection{레벨 미터와 클리핑 표시}
+
+모든 채널 스트립과 마스터에는 레벨 바가 있고, 그 높이는 \textbf{해당 프레임의 피크를 $0$--$1$ 비율로 바꾼 값}입니다. 과부하라도 바는 $1.0$에서 멈출 뿐 넘치지 않습니다. 색은 세 단계이며 임계값은 서로 다릅니다.
+
+\begin{itemize}[leftmargin=1.5em]
+\item 채널 스트립: 이번 프레임 또는 유지 중인 과부하 $\to$ 경고 빨강. 아니면 바가 $0.8$ 초과 $\to$ 주의 앰버. 나머지 $\to$ 정상(\texttt{lower\_dock.slint:2799}).
+\item 마스터 바: 과부하 $\to$ 경고 빨강. 아니면 $0.85$ 초과 $\to$ 경고 빨강, $0.70$ 초과 $\to$ 주의 앰버, 나머지 $\to$ 정상(\texttt{control\_room.slint:378}). 마스터가 스트립보다 먼저 색이 바뀌는 것은 의도된 비대칭입니다.
+\end{itemize}
+
+\textbf{클리핑 판정}은 「피크가 $0$ dBFS 초과」이며 프레임마다 계산합니다. 발생하면 그 노드의 과부하 상태가 \textbf{유지}되어 레벨이 0 아래로 내려가도 바는 빨간색으로 남습니다(정의 \texttt{meters.rs:105-108}, 유지 \texttt{:712-720}, 해제 \texttt{:746-753}). 트랙과 마스터는 \textbf{각각 독립적으로 유지}되므로 마스터가 빨강이라고 트랙도 빨강인 것은 아니고 그 반대도 마찬가지입니다.
+
+\textbf{해제 시점}: ① 마스터 레벨 바를 클릭할 때(UI의 \texttt{meter-over-clear}). ② \textbf{트랜스포트가 멈출 때} — 갱신마다 재생 중인지 확인하고 아니면 해제합니다(\texttt{host.rs:11589-11593}). 해제는 컨트롤 룸의 적분값과 트루 피크 유지도 초기화하므로 다음 재생은 그 시점부터 다시 유지합니다.
+
 \subsection{마스터 버스 음소거와 솔로}
 
 마스터 채널 스트립에도 음소거(\texttt{mixer-master-mute-button})와 솔로(\texttt{mixer-master-solo-button}) 버튼이 있지만, 둘의 동작은 대칭이 아닙니다. 여기서 분명히 적습니다.

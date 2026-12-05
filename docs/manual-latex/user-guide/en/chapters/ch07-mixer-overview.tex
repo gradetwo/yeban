@@ -121,6 +121,19 @@ The three readings carry units: INTEGRATED and SHORT-TERM are in LUFS, TRUE PEAK
 
 \screenshot{ch07-control-room}{The Control Room panel showing master-bus level and loudness readings}
 
+\subsection{Meters and Clip Indication}
+
+Every channel strip and the master have a meter bar whose height is \textbf{that frame's peak folded to a $0$--$1$ fraction}: even an overload only pins the bar at $1.0$ instead of bursting it. Colours come in three tiers (and they are not the same thresholds):
+
+\begin{itemize}[leftmargin=1.5em]
+\item Channel strips: this frame or a latched overload $\to$ alert red; otherwise a bar above $0.8$ $\to$ warning amber; else normal (\texttt{lower\_dock.slint:2799}).
+\item Master bar: overload $\to$ alert red; otherwise above $0.85$ $\to$ alert red, above $0.70$ $\to$ warning amber, else normal (\texttt{control\_room.slint:378}) — the master turns colour earlier than the strips, deliberately so.
+\end{itemize}
+
+\textbf{Clip detection} means ``peak above $0$ dBFS'', evaluated per frame; once it fires, that node's overload state is \textbf{latched}: the level may fall back below zero and the bar stays red (\texttt{meters.rs:105-108} defines it, \texttt{:712-720} latches, \texttt{:746-753} clears). Tracks and the master \textbf{latch independently} — a red master does not imply a red track and vice versa.
+
+\textbf{When it clears}: (1) clicking the master meter bar (the UI's \texttt{meter-over-clear}); (2) \textbf{the transport stopping} — every refresh checks whether playback is running and clears when it is not (\texttt{host.rs:11589-11593}). Clearing also resets the Control Room's integrated and true-peak holds, so the next playback latches anew from that moment.
+
 \subsection{Master Bus Mute and Solo}
 
 The master channel strip carries mute (\texttt{mixer-master-mute-button}) and solo (\texttt{mixer-master-solo-button}) buttons too, but the two behave asymmetrically and that must be stated plainly:

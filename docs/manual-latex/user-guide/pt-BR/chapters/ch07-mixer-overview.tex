@@ -126,6 +126,19 @@ As três leituras trazem unidade: INTEGRATED e SHORT-TERM em LUFS, TRUE PEAK em 
 
 \screenshot{ch07-control-room}{O painel da Sala de Controle mostrando o nível do master bus e as leituras de loudness}
 
+\subsection{Medidores e indicação de clipping}
+
+Cada tira de canal e o master têm uma barra de nível cuja altura é \textbf{o pico daquele quadro convertido em fração $0$--$1$}: mesmo uma sobrecarga apenas deixa a barra travada em $1.0$, sem estourá-la. As cores vêm em três faixas (e não com os mesmos limiares):
+
+\begin{itemize}[leftmargin=1.5em]
+\item Tiras de canal: sobrecarga neste quadro ou retida $\to$ vermelho de alerta; caso contrário, barra acima de $0.8$ $\to$ âmbar de aviso; o resto $\to$ normal (\texttt{lower\_dock.slint:2799}).
+\item Barra master: sobrecarga $\to$ vermelho de alerta; caso contrário, acima de $0.85$ $\to$ vermelho de alerta, acima de $0.70$ $\to$ âmbar de aviso, o resto $\to$ normal (\texttt{control\_room.slint:378}) — o master muda de cor antes das tiras, de propósito.
+\end{itemize}
+
+A \textbf{detecção de clipping} é «pico acima de $0$ dBFS», avaliada por quadro; quando ocorre, o estado de sobrecarga daquele nó é \textbf{retido}: o nível pode cair abaixo de zero e a barra continua vermelha (\texttt{meters.rs:105-108} define, \texttt{:712-720} retém, \texttt{:746-753} limpa). Faixas e master \textbf{retêm separadamente}: um master vermelho não implica faixa vermelha nem o contrário.
+
+\textbf{Quando limpa}: (1) ao clicar na barra de nível master (o \texttt{meter-over-clear} da interface); (2) \textbf{ao parar o transporte} — cada atualização verifica se há reprodução e limpa quando não há (\texttt{host.rs:11589-11593}). A limpeza também reinicia as retenções de integrado e de pico real da Sala de Controle, então a próxima reprodução volta a reter a partir daquele instante.
+
 \subsection{Mudo e solo do bus master}
 
 A tira de canal master também tem botões de mudo (\texttt{mixer-master-mute-button}) e solo (\texttt{mixer-master-solo-button}), mas os dois se comportam de forma assimétrica — e isso precisa ficar explícito:

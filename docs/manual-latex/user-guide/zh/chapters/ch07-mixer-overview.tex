@@ -108,6 +108,19 @@ Freeverb），新设备一律追加到链尾。每台可以单独旁通、上下
 
 \screenshot{ch07-control-room}{监听控制室面板，显示主总线电平与响度读数}
 
+\subsection{电平表与削波指示}
+
+每条通道条与主控各有一根电平柱，柱高是**每帧的峰值折成 $0$--$1$ 的比例**：过载也只会顶格到 $1.0$，不会撑破柱子。配色分三档（不是同一套阈值）：
+
+\begin{itemize}[leftmargin=1.5em]
+\item 通道条：本帧或历史锁存的过载 $\to$ 告警红；否则柱高 $> 0.8$ $\to$ 警示金；其余 $\to$ 正常（\texttt{lower\_dock.slint:2799}）。
+\item 主控柱：过载 $\to$ 告警红；否则柱高 $> 0.85$ $\to$ 告警红、$> 0.70$ $\to$ 警示金、其余 $\to$ 正常（\texttt{control\_room.slint:378}）—— 主控比通道条更早变色，这是刻意的不对称。
+\end{itemize}
+
+\textbf{削波的判定}是「峰值 $> 0$ dBFS」，每帧算一次；命中后该节点的过载态\textbf{锁存}：电平回落到 0 以下，柱子仍然红（\texttt{meters.rs:105-108} 定义、\texttt{:712-720} 锁存、\texttt{:746-753} 清零）。轨道与主总线\textbf{各自独立锁存}，主控红不代表某条轨红，反之亦然。
+
+\textbf{什么时候清零}：（1）点击主控电平条（界面的 \texttt{meter-over-clear}）；（2）\textbf{走带停止}——每次刷新都会检查「是否在播放」，停了就清（\texttt{host.rs:11589-11593}）。清零同时重置控制室的积分与真峰值保持，下一次播放从当下重新锁存。
+
 \subsection{主总线静音与独奏}
 
 主总线通道条上同样有静音（\texttt{mixer-master-mute-button}）与独奏（\texttt{mixer-master-solo-button}）两个按钮，但两者的行为不对称，必须写清楚：
