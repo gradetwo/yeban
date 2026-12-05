@@ -266,6 +266,8 @@ Wenn Sie nach einem Rückgängig weiterbearbeiten, zweigt die Bearbeitung einen 
 
 Die Beschriftung eines Knotens ist die Commit-Nachricht --- keine Versionsnummer, kein Datum, keine laufende Nummer; Commits mit gleicher oder leerer Nachricht sind auf dem Graphen nicht unterscheidbar. Beim erneuten Öffnen springt der Cursor an den Kopf des aktiven Zweigs zurück: Ein Zustand, der vor dem Schließen rückgängig gemacht, aber noch nicht wiederholt wurde, lässt sich nach dem Öffnen nicht mehr wiederholen. Ein neues Projekt beginnt mit leerer Historie, und das Öffnen eines anderen Projekts wechselt auf dessen eigenen Graphen; es gibt keine Aktion „Verlauf löschen“. Die Panel-Anzeige „Rollback nicht verdrahtet“ widerspricht dem Handbuch nicht: Ein Klick auf einen Knoten bewegt nur den Cursor --- ältere Commits bleiben wiederholbar ---, während „Rollback“ im Panel das Einreichen einer Rollback- oder Zweigwechsel-Aktion meint, die nicht verdrahtet ist. Die Grenze von 10.000 Schritten je Undo- oder Redo-Aktion gilt nur für den \texttt{steps}-Parameter von MCP-\texttt{yeban\_undo}/\texttt{yeban\_redo}; die GUI kann sie nicht erreichen (Knotensprünge höchstens 6 Schritte, Tastatur Schritt für Schritt).
 
+Wenn es nichts rückgängig zu machen oder zu wiederholen gibt, bleiben die Schaltflächen klickbar; ein Klick zeigt einen Ablehnungsbescheid, statt still nichts zu tun oder deaktiviert zu sein.
+
 \screenshot{ch02-undo-tree}{Der Undo-Tree-Graph mit einem ausgewählten und hervorgehobenen historischen Knoten}
 
 \section{Zuordnung zu Hilfethemen}

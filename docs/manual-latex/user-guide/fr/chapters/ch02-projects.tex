@@ -266,6 +266,9 @@ Si vous modifiez après avoir annulé, la modification ouvre une nouvelle branch
 
 L'étiquette d'un nœud est le message du commit, et non un numéro de version, une date ou un rang ; deux commits au message identique ou vide sont indiscernables sur le graphe. À la réouverture, le curseur revient à la tête de la branche active : un état annulé mais non rétabli avant la fermeture ne peut plus être rétabli après la réouverture. Un nouveau projet part d'un historique vide, et ouvrir un autre projet bascule sur le graphe de ce projet ; il n'existe aucune action « effacer l'historique ». Le libellé « annulation non câblée » du panneau ne contredit pas le manuel : cliquer sur un nœud déplace seulement le curseur — les anciens commits restent rétablissables — alors que « annulation » dans le panneau désignerait la soumission d'une action d'annulation ou de bascule de branche, qui n'est pas câblée. La limite de 10\,000 pas par action d'annulation ou de rétablissement ne concerne que les appels MCP \texttt{yeban\_undo}/\texttt{yeban\_redo} : l'interface graphique ne peut pas l'atteindre (saut de nœud limité à 6 pas, clavier pas à pas).
 
+Lorsqu'il n'y a rien à annuler ou à rétablir, les boutons restent cliquables ; un clic
+affiche un reçu de refus au lieu de ne rien faire en silence ou d'être désactivé.
+
 \screenshot{ch02-undo-tree}{Le graphique Undo Tree avec un noeud historique sélectionné et surligné}
 
 \section{Cartographie des sujets d'aide}

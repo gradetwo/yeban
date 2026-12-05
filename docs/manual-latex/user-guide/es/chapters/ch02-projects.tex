@@ -275,6 +275,8 @@ Si editas después de deshacer, la edición abre una rama nueva: las versiones q
 
 La etiqueta de un nodo es el mensaje del commit, no un número de versión, una fecha ni un índice; los commits con mensaje idéntico o vacío son indistinguibles en el grafo. Al reabrir un proyecto, el cursor vuelve a la cabeza de la rama activa: un estado deshecho pero aún no rehecho antes de cerrar no se puede rehacer tras reabrir. Un proyecto nuevo empieza con el historial vacío, y abrir otro proyecto cambia al grafo propio de ese proyecto; no existe ninguna acción de «borrar historial». El «revertir no conectado» del panel no contradice el «haz clic en un nodo para devolver el proyecto a ese estado» del manual: hacer clic en un nodo solo mueve el cursor --- los commits antiguos siguen siendo rehacibles ---, mientras que «revertir» en el panel significa enviar una acción de revertir o de cambio de rama, que no está conectada. El límite de 10.000 pasos por acción de deshacer o rehacer solo afecta al parámetro \texttt{steps} de \texttt{yeban\_undo}/\texttt{yeban\_redo} por MCP; la GUI no puede alcanzarlo (los saltos de nodo son de 6 pasos como máximo, el teclado avanza de uno en uno).
 
+Cuando no hay nada que deshacer o rehacer, los botones siguen activos; al pulsarlos aparece un recibo de rechazo en lugar de no hacer nada en silencio o quedar deshabilitados.
+
 \screenshot{ch02-undo-tree}{El grafo del árbol de deshacer con un nodo histórico seleccionado y resaltado}
 
 \section{Mapa de temas de ayuda}

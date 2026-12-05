@@ -252,6 +252,8 @@ Se você editar depois de desfazer, a edição abre um novo ramo: as versões qu
 
 O rótulo de um nó é a mensagem do commit, e não um número de versão, uma data ou um índice; commits com mensagem idêntica ou vazia são indistinguíveis no grafo. Ao reabrir um projeto, o cursor volta para a cabeça da branch ativa: um estado desfeito mas ainda não refeito antes de fechar não pode ser refeito depois de reabrir. Um projeto novo começa com o histórico vazio, e abrir outro projeto troca para o grafo próprio daquele projeto; não existe nenhuma ação de «limpar histórico». O «reverter não conectado» do painel não contradiz o «clique em um nó para devolver o projeto a esse estado» do manual: clicar em um nó apenas move o cursor --- os commits antigos continuam refazíveis ---, enquanto «reverter» no painel significa enviar uma ação de reverter ou de troca de branch, que não está conectada. O limite de 10.000 passos por ação de desfazer ou refazer só afeta o parâmetro \texttt{steps} de \texttt{yeban\_undo}/\texttt{yeban\_redo} via MCP; a GUI não consegue alcançá-lo (saltos de nó de no máximo 6 passos, teclado de um em um).
 
+Quando não há nada para desfazer ou refazer, os botões continuam clicáveis; ao pressioná-los, aparece um recibo de recusa em vez de não fazer nada em silêncio ou ficarem desabilitados.
+
 \screenshot{ch02-undo-tree}{O grafo da Árvore de desfazer com um nó histórico selecionado e destacado}
 
 \section{Mapeamento de tópicos de ajuda}
