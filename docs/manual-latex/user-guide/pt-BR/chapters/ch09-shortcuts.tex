@@ -106,6 +106,8 @@ O campo de pesquisa da barra lateral esquerda apenas filtra a exibição e não 
   \item[Cmd/Ctrl+Shift+H] Time Machine.
   \item[Esc] Fechar a paleta de comandos / a sobreposição de hotspot.
   \item[F1/Ctrl+Q] Sem vínculo: não abre a Ajuda nem encerra o aplicativo.
+  \item \texttt{[} Audição cega da linha principal
+  \item \texttt{]} Audição cega do ramo de proposta de IA
 \end{description}
 
 \clearpage
@@ -188,6 +190,8 @@ Ao lado do botão do metrônomo na barra de transporte há um controle escalonad
 A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:35169-35175}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele.
 
 \section{Mapeamento de tópicos de ajuda}
+
+\paragraph{A/B blind audition} Audição cega A/B: as teclas [ e ] alternam o mesmo interruptor; pressionar novamente volta à linha principal. A proposta padrão é o último estado salvo. Sentido das mensagens: "sem proposta" significa que não há ramificação de comparação; "igual ao estado salvo" significa que o lado da proposta não tem diferença audível; "ainda sem ponto de salvamento" significa que é preciso salvar o projeto primeiro.
 
 \begin{table}[htbp]
 \centering

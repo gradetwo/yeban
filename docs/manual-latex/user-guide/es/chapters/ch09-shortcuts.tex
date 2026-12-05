@@ -106,6 +106,8 @@ El campo de búsqueda de la barra lateral izquierda solo filtra la vista y no es
   \item[Cmd/Ctrl+Mayús+H] Time Machine.
   \item[Esc] Cerrar la paleta de comandos / superposición de zonas activas.
   \item[F1/Ctrl+Q] Sin enlace: no abre la Ayuda ni cierra la aplicación.
+  \item \texttt{[} Audición de la línea principal
+  \item \texttt{]} Audición de la rama de propuesta de IA
 \end{description}
 
 \clearpage
@@ -189,6 +191,8 @@ Junto al botón del metrónomo en la barra de transporte hay un control escalona
 La cuenta atrás no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:35169-35175}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él.
 
 \section{Mapa de temas de ayuda}
+
+\paragraph{A/B blind audition} Audición ciega A/B: las teclas [ y ] conmutan el mismo interruptor; volver a pulsarlas regresa a la línea principal. La propuesta predeterminada es el último estado guardado. Significado de los avisos: «sin propuesta» indica que no hay rama de comparación; «igual al estado guardado» indica que el lado de la propuesta no presenta diferencias audibles; «aún no hay punto de guardado» indica que primero debe guardar el proyecto.
 
 \begin{table}[htbp]
 \centering

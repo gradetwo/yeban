@@ -100,6 +100,8 @@ Das Suchfeld der linken Seitenleiste filtert nur die Anzeige und schreibt nicht 
   \item[Cmd/Ctrl+Shift+H] Zeitmaschine.
   \item[Esc] Befehlspalette / Hotspot-Overlay schließen.
   \item[F1/Ctrl+Q] Nicht belegt: öffnet keine Hilfe und beendet das Programm nicht.
+  \item \texttt{[} Blindabhörung der Hauptlinie
+  \item \texttt{]} Blindabhörung des KI-Vorschlagszweigs
 \end{description}
 
 \clearpage
@@ -182,6 +184,8 @@ Neben der Metronom-Taste in der Transportleiste sitzt ein dreiteiliger Stepper: 
 Count-in ist kein Schalter, sondern ein \textbf{0 → 1 → 2 → 0}-Zyklus in drei Stufen (\texttt{next\_count\_in\_bars}, \texttt{host.rs:35169-35175}: nach 2 geht es auf 0, nicht zurück auf 1). Er wirkt \textbf{nur beim Start einer Aufnahme}: Die Aufnahmetaste liest \texttt{transport.count\_in\_bars} für die Vorzähl-Länge, die normale Wiedergabe liest dieses Feld nie und wartet oder verschiebt ihren Start nicht.
 
 \section{Zuordnung zu Hilfethemen}
+
+\paragraph{A/B-Blindabhörung} A/B-Blindabhörung: Die beiden Tasten [ und ] schalten denselben Umschalter; erneutes Drücken kehrt zur Hauptlinie zurück. Als Standardvorschlag dient der zuletzt gespeicherte Zustand. Hinweise: „kein Vorschlag“ bedeutet, dass es keinen Vergleichszweig gibt; „identisch zum gespeicherten Zustand“ bedeutet, dass die Vorschlagsseite keine hörbaren Unterschiede enthält; „noch kein Speicherpunkt“ bedeutet, dass zuerst gespeichert werden muss.
 
 \begin{table}[htbp]
 \centering

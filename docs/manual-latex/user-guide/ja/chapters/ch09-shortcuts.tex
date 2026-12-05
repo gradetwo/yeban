@@ -103,6 +103,8 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
   \item[Cmd/Ctrl+Shift+H] タイムマシン。
   \item[Esc] コマンドパレット／ホットスポットオーバーレイを閉じる。
   \item[F1/Ctrl+Q] 未割り当て：ヘルプを開かず、アプリも終了しません。
+  \item \texttt{[} メインラインをブラインド試聴
+  \item \texttt{]} AI 提案ブランチをブラインド試聴
 \end{description}
 
 \clearpage
@@ -185,6 +187,8 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 カウントインはスイッチではなく \textbf{0 → 1 → 2 → 0} の三段循環です（\texttt{next\_count\_in\_bars}、\texttt{host.rs:35169-35175}：2 の次は 1 ではなく 0）。効くのは\textbf{録音開始時だけ}で、録音キーが \texttt{transport.count\_in\_bars} を読んで前置きの長さを決めます。通常の再生はこのフィールドを読まず、段階のせいで待ったり開始位置がずれたりすることはありません。
 
 \section{ヘルプトピック対応表}
+
+\paragraph{A/B blind audition} A/B ブラインド試聴：[ と ] は同じスイッチを切り替えます。もう一度押すとメインラインに戻ります。既定の提案は最後に保存した状態です。メッセージの意味：「提案なし」は比較ブランチがないこと、「保存状態と同じ」は提案側に聴覚的な差がないこと、「保存点がまだない」は先にプロジェクトを保存する必要があることを示します。
 
 \begin{table}[htbp]
 \centering

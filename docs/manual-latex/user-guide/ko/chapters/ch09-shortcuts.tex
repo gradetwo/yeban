@@ -89,6 +89,8 @@ Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움�
   \item[Cmd/Ctrl+Shift+H] 타임머신(Time Machine)을 연다.
   \item[Esc] 명령 팔레트 / 핫스팟 오버레이를 닫는다.
   \item[F1/Ctrl+Q] 미바인딩: 도움말을 열지 않고 앱도 종료하지 않는다.
+  \item \texttt{[} 메인 라인 블라인드 청취
+  \item \texttt{]} AI 제안 브랜치 블라인드 청취
 \end{description}
 
 \clearpage
@@ -168,6 +170,8 @@ Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움�
 카운트인은 스위치가 아니라 \textbf{0 → 1 → 2 → 0} 세 단계 순환입니다(\texttt{next\_count\_in\_bars}, \texttt{host.rs:35169-35175}: 2 다음은 1이 아니라 0). \textbf{녹음 시작 때만} 적용되며, 녹음 키가 \texttt{transport.count\_in\_bars} 를 읽어 앞 카운트 길이를 정합니다. 일반 재생은 이 필드를 읽지 않으므로 단계 때문에 기다리거나 시작 지점이 밀리지 않습니다.
 
 \section{도움말 토픽 매핑}
+
+\paragraph{A/B blind audition} A/B 블라인드 청취： [ 와 ] 는 동일한 스위치를 전환하며, 다시 누르면 메인 라인으로 돌아갑니다. 기본 제안은 마지막으로 저장한 상태입니다. 메시지 의미: «제안 없음»은 비교 브랜치가 없음, «저장 상태와 동일»은 제안 측에 들을 수 있는 차이가 없음, «저장 지점 없음»은 프로젝트를 먼저 저장해야 함을 뜻합니다.
 
 \begin{table}[htbp]
 \centering
