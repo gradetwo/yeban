@@ -666,7 +666,24 @@ mod tests {
             .stderr(Stdio::null())
             .spawn()
             .expect("启动短命子进程");
-        std::thread::sleep(Duration::from_millis(150));
+        // 有界轮询替代固定 150 ms 睡眠：慢机上子进程可能尚未退出（还不是僵尸），
+        // 固定睡眠会把“机器慢”误报成“pid_alive 语义错”。5 ms 间隔在快机上通常
+        // 一轮就够；2 s 期限远高于旧固定等待，足以覆盖慢机调度延迟，同时保证
+        // 永远 bounded —— 超时响亮失败并写明实际等待时长与间隔。
+        let poll_interval = Duration::from_millis(5);
+        let poll_deadline = Duration::from_secs(2);
+        let wait_started = Instant::now();
+        while crate::discovery::pid_alive(child.id()) {
+            let waited = wait_started.elapsed();
+            assert!(
+                waited < poll_deadline,
+                "前置：等待子进程进入僵尸/退出态超时：已等 {:?}（上限 {:?}，间隔 {:?}）；不放宽 pid_alive 语义，也不删除前置断言",
+                waited,
+                poll_deadline,
+                poll_interval
+            );
+            std::thread::sleep(poll_interval);
+        }
         assert!(
             !crate::discovery::pid_alive(child.id()),
             "前置：未 wait 的子进程应处于僵尸态，pid_alive 必须判死"
