@@ -505,6 +505,8 @@ impl Default for TransportConfig {
             launch_quantization: LaunchQuantization::default(),
             punch_in_tick: None,
             punch_out_tick: None,
+            cycle_start_tick: None,
+            cycle_end_tick: None,
         }
     }
 }
