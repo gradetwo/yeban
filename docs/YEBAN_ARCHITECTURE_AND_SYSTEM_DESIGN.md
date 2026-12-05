@@ -685,7 +685,7 @@ pub struct Commit {
 | **[MCP-TOOL-009]** | `yeban_merge_proposal` | `proposalId: EntityId, commitMessage: String` | 将审查通过的 AI 提案分支以原子 `Op::Batch` 合并至主分支并广播重绘 | 幂等；`PROPOSAL_NOT_FOUND`, `CONFLICT` |
 | **[MCP-TOOL-010]** | `yeban_reject_proposal` | `proposalId: EntityId, reason: String` | 拒绝并归档指定提案分支，释放无用内存快照 | 幂等；`PROPOSAL_NOT_FOUND` |
 
-> `yeban_render_master` 的响度两参口径（实现常量现读）：`targetLufs` 域 `TARGET_LUFS_RANGE = [-70, 0]`（`crates/yeban-mcp/src/domain/render.rs:740`），不给 ⇒ `verdict = "noTarget"`、只报实测读数、**没有施加级**；判定容差固定 `0.5 LU`（`tolerance_lu`），不开放为参数。`truePeakCeilingDbtp` 域 `≤ 0`（上限高于满量程没有语义），缺省 `mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP = -1.0`（`crates/yeban-render/src/mastering.rs:158`），只在给了 `targetLufs` 时生效；`masteringClipper` 必须与 `targetLufs` 同给，缺省为 `ClipperParams::DEFAULT`。越域一律 `INVALID_PARAMETER_RANGE`，不夹紧。
+> `yeban_render_master` 的响度两参口径（实现常量现读）：`targetLufs` 域 `TARGET_LUFS_RANGE = [-70, 0]`（`crates/yeban-mcp/src/domain/render.rs:740`），不给 ⇒ `verdict = "noTarget"`、只报实测读数、**没有施加级**；判定容差固定 `0.5 LU`（`tolerance_lu`），不开放为参数。`truePeakCeilingDbtp` 域 `≤ 0`（上限高于满量程没有语义），缺省 `mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP = -1.0`（`crates/yeban-render/src/mastering.rs:158`），只在给了 `targetLufs` 时生效；`masteringClipper` 必须与 `targetLufs` 同给，缺省为 `ClipperParams::DEFAULT`。越域一律按参数范围错误拒绝，不夹紧。
 
 ### 7.3 双 MCP 自动化开发与自测闭环 (Dual MCP Architecture)
 
