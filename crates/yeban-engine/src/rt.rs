@@ -1778,6 +1778,10 @@ struct BranchShare<'a> {
     /// 构造期预分配、逐块复用 ⇒ 零分配；每量子起点由 `render_branch` 清零
     /// `key_tap_filled`（抽头本身不清零：未填充的槽位永不被读）。
     key_taps: &'a mut [[f32; DEFAULT_BLOCK_FRAMES]],
+    /// [`BranchShare::key_taps`] 的右声道（⭐ T-FIX-2006223：抽头池改为立体声，
+    /// 与 lane 抽头 `lane_key_taps_l/r` 同款；离线 `process_with_key` 的键本来
+    /// 就是立体声交错信号 ⇒ 左右分开抄才与离线同口径）。
+    key_taps_r: &'a mut [[f32; DEFAULT_BLOCK_FRAMES]],
     /// 本量子各抽头槽位是否已写满（`render_branch` 起点清零）。
     key_tap_filled: &'a mut [bool],
     /// ⭐ **lane 组链武装表**（逐件处理，期 5）：统一槽位，身份 `(轨, 组首键)`
@@ -1930,11 +1934,19 @@ fn process_insert_chain(
         let before_frames = strip.processed_frames();
         // 键模式（侧链 v1）：路由表给了键源槽位、且本量子该槽位已写满抽头时，
         // 检波器读键；否则（槽位未写满：源轨因电平容量跳过等）优雅降级为节目检波。
-        // 借用合法：`key` 只读 `key_taps`/`key_tap_filled`，与 `strip`（`armed_strips`
-        // 的一台）与 `track_scratch` 是不相交的字段。
-        let key = key_slot
+        // 借用合法：`key_pair` 只读 `key_taps`/`key_taps_r`/`key_tap_filled`，与
+        // `strip`（`armed_strips` 的一台）与 `track_scratch` 是不相交的字段。
+        // ⭐ T-FIX-2006223：键是立体声对（与离线 `process_with_key` 同口径，左右
+        // 分开喂检波器；`process_stereo_with_key` 的检波取 `max(kl², kr²)`）。
+        // 单声道分支仍读左抽头（与改前同一条单声道信号，逐位不变）。
+        let key_pair = key_slot
             .filter(|&slot| share.key_tap_filled[slot])
-            .map(|slot| &share.key_taps[slot][..frames]);
+            .map(|slot| {
+                (
+                    &share.key_taps[slot][..frames],
+                    &share.key_taps_r[slot][..frames],
+                )
+            });
         if stereo {
             // ⭐ stage 11：通道条的真立体声入口 —— EQ/低切/动态各级都按"左/右
             // 各自一份状态、一次推进"处理（`only_strip_armed` 已保证另外三级未武装）。
@@ -1946,12 +1958,12 @@ fn process_insert_chain(
             // 会让立体声轨/总线的实时侧链压缩静默失效（与离线
             // `inserts.rs::process_stereo_with_key` 分叉）。无键时逐位保留
             // `process_stereo` 原路径。
-            if let Some(key) = key {
-                strip.process_stereo_with_key(left, right, key, key);
+            if let Some((key, key_r)) = key_pair {
+                strip.process_stereo_with_key(left, right, key, key_r);
             } else {
                 strip.process_stereo(left, right);
             }
-        } else if let Some(key) = key {
+        } else if let Some((key, _)) = key_pair {
             strip.process_mono_with_key(&mut share.track_scratch[..frames], key);
         } else {
             strip.process_mono(&mut share.track_scratch[..frames]);
@@ -2847,12 +2859,16 @@ fn render_branch(
         // * 摊平表里真的需要分声道 —— 静态 `pan`、`pan_onccN`，**或**样本本身
         //   带多声道（`has_multichannel_samples()`）：后者即使区域声相全中性，
         //   单声道通路也只读声道 0，右声道会整段丢失（T-FIX-242）；
-        // * 没有音频摆放（`audio_clip_schedule` 为 `None`）：片段源是单声道的，
-        //   分成两条要额外决定"片段怎么进立体声图"，不属于本片；
-        // * 没有已武装插入器件 / 不是处理型总线：插入链与压缩器都是**有状态**的
-        //   单声道处理器，对两条缓冲各跑一次会让状态**推进两次**（声音会错），
-        //   复制状态也做不到 ⇒ 有插入的轨保持单声道（**已知偏差**，登记在案）；
-        // * 没有侧链键抽头：抽头只复制单声道，右声道会静默丢掉；
+        // * ~~没有音频摆放（`audio_clip_schedule` 为 `None`）~~：⭐ **stage 17 解除**
+        //   —— 片段累加已是立体声口径（`audio_clip::mix_into` 吃左右对，单声道片段
+        //   同值写左右；T-FIX-2006223）：立体声分支在源渲染后也累加片段（3a⁰⁰ 同位）。
+        // * ~~没有已武装插入器件 / 不是处理型总线~~：⭐ **stage 17 解除** —— 四级插入
+        //   器件的立体声入口在 stage 11–14 已接通，处理型总线的转发段（3a⁗）也是
+        //   立体声（stage 15）；只剩自有声源进总线槽那一步仍走单声道
+        //   `render_panned_into`，本片改为成对版（T-FIX-2006223）。
+        // * ~~没有侧链键抽头~~：⭐ **stage 17 解除** —— 抽头池改为立体声
+        //   （`key_taps` + `key_taps_r`，与 lane 抽头同款；离线 `process_with_key`
+        //   的键本来就是立体声交错信号；T-FIX-2006223）。
         // * ~~参数表对本轨**恒等**~~：⭐ **stage 7 解除** —— 轨参数（音量/平移的增益塔）
         //   是**同一条标量曲线**，左右可以共用（`ParamTable::apply_pair` 一次
         //   `process()` 写到两条缓冲，⛔ 不让平滑器推进两次）⇒ 带 `SetParam` 自动化的轨
@@ -2877,11 +2893,8 @@ fn render_branch(
                     // 否则单声道通路只取声道 0，右声道整段丢失。
                     || plan.has_multichannel_samples()
             })
-            && current.audio_clip_schedule(&track).is_none()
-            // ⭐ stage 11–14：四级插入器件（通道条／混响／卷积／采样延迟）**全部**
-            // 有立体声入口 ⇒ 不再按"有无插入"排除；只剩"处理型总线"这一条。
-            && !process_bus_inserts
-            && routing.key_tap_slot(&track).is_none()
+            // ⭐ stage 17（T-FIX-2006223）：音频摆放 / 处理型总线 / 侧链键抽头
+            // 不再排除分声道 —— 三类回退已消除（见上方的解除注记）。
             // ⭐ **stage 16**：路由形状**不再是**分声道的前提 —— 慢路
             // （发送／多目的地／边增益）的声相段现在也按左右分别施加
             // （`render_panned_pair_into`），`route_panned` 本来就吃立体声源
@@ -2953,6 +2966,17 @@ fn render_branch(
                 right,
                 cc,
             );
+            // ⭐ T-FIX-2006223：立体声轨上的音频片段也累加进左右对（与单声道分支
+            // 的 3a⁰⁰ 同口径；基座已是立体声 ⇒ 不复制，直接按 L/R 累加；单声道
+            // 片段由 `mix_into` 同值写左右）。
+            if let Some(clips) = current.audio_clip_schedule(&track) {
+                crate::audio_clip::mix_into(
+                    clips,
+                    block_start_frame,
+                    &mut share.track_scratch[..frames],
+                    &mut share.track_scratch_r[..frames],
+                );
+            }
             // ⭐ stage 18：覆盖度见证（每轨每量子至多一次）。
             *share.stereo_track_frames = share.stereo_track_frames.wrapping_add(frames as u64);
         } else if running {
@@ -3070,7 +3094,15 @@ fn render_branch(
         // 为真时这里的 `track_scratch` 还只是它自己的声源，不是链后信号）⇒ v1
         // 不抽总线源（离线渲染覆盖这类源）。
         if !process_bus_inserts && let Some(slot) = routing.key_tap_slot(&track) {
+            // ⭐ T-FIX-2006223：抽头抄立体声对（左 → `key_taps`、右 → `key_taps_r`）。
+            // 单声道源的右暂存未被写过（是上一条轨的残留），抄它会污染检波器 ⇒
+            // 只在源是立体声对（`pair_track`）时抄右缓冲，否则右抽头填 0。
             share.key_taps[slot][..frames].copy_from_slice(&share.track_scratch[..frames]);
+            if pair_track {
+                share.key_taps_r[slot][..frames].copy_from_slice(&share.track_scratch_r[..frames]);
+            } else {
+                share.key_taps_r[slot][..frames].fill(0.0);
+            }
             share.key_tap_filled[slot] = true;
         }
         // ⭐ 任务单 `#158`：**处理型总线**的电平帧改在 3a⁗ **插入之后**计量
@@ -3352,17 +3384,32 @@ fn render_branch(
             //
             // 位置：PDC 之后（与普通轨同一条纪律）、插入链**之前** —— 因为链必须在
             // **求和之后**跑（与离线渲染的插入点同口径），而且每量子只跑一次。
+            // ⭐ T-FIX-2006223：自有声源是立体声对（`pair_track`）时用成对版 ——
+            // 左乘左增益、右乘右增益（与慢路 `render_panned_pair_into` 同一把尺子），
+            // SFZ 的区域声相 / 多声道右声道不再被单声道下混丢掉。单声道源仍走
+            // 旧的 `render_panned_into*`（逐位不变）。
             if let Some(index) = pan_index.filter(|index| share.armed_pan_armed[*index]) {
                 // 声相自动化：平滑器**每帧只推进一次**，与普通轨的暂存路径同款。
                 {
                     let (first, second) = share.reverb_scratch.split_at_mut(1);
-                    render_panned_into_smoothed(
-                        &mut first[0][..frames],
-                        &mut second[0][..frames],
-                        &share.track_scratch[..frames],
-                        &mut share.armed_pan_l[index],
-                        &mut share.armed_pan_r[index],
-                    );
+                    if pair_track {
+                        render_panned_pair_into_smoothed(
+                            &mut first[0][..frames],
+                            &mut second[0][..frames],
+                            &share.track_scratch[..frames],
+                            &share.track_scratch_r[..frames],
+                            &mut share.armed_pan_l[index],
+                            &mut share.armed_pan_r[index],
+                        );
+                    } else {
+                        render_panned_into_smoothed(
+                            &mut first[0][..frames],
+                            &mut second[0][..frames],
+                            &share.track_scratch[..frames],
+                            &mut share.armed_pan_l[index],
+                            &mut share.armed_pan_r[index],
+                        );
+                    }
                 }
                 *share.pan_automation_frames =
                     share.pan_automation_frames.wrapping_add(frames as u64);
@@ -3374,13 +3421,24 @@ fn render_branch(
                 });
                 {
                     let (first, second) = share.reverb_scratch.split_at_mut(1);
-                    render_panned_into(
-                        &mut first[0][..frames],
-                        &mut second[0][..frames],
-                        &share.track_scratch[..frames],
-                        gain_l,
-                        gain_r,
-                    );
+                    if pair_track {
+                        render_panned_pair_into(
+                            &mut first[0][..frames],
+                            &mut second[0][..frames],
+                            &share.track_scratch[..frames],
+                            &share.track_scratch_r[..frames],
+                            gain_l,
+                            gain_r,
+                        );
+                    } else {
+                        render_panned_into(
+                            &mut first[0][..frames],
+                            &mut second[0][..frames],
+                            &share.track_scratch[..frames],
+                            gain_l,
+                            gain_r,
+                        );
+                    }
                 }
             }
             // `has_incoming_audio(&track)` 为真 ⇒ 它一定在总线池里；这里的 `if let`
@@ -4086,6 +4144,10 @@ pub struct EngineRuntime {
     /// 构造期分配一次。值尺寸因此只 +32 B（指针 8 B ＋ `key_tap_filled` 16 B ＋
     /// 布局对齐填充 8 B），仍在 192 KiB 门槛内（判据见 `tests/rt_new_boxed.rs`）。
     key_taps: Box<[[f32; DEFAULT_BLOCK_FRAMES]]>,
+    /// [`Self::key_taps`] 的右声道（⭐ T-FIX-2006223）。又一个瘦指针，值尺寸
+    /// 实测再 +16 B（指针 8 B ＋ 布局对齐填充 8 B；钉值见 `tests/rt_new_boxed.rs`
+    /// 的注记）；堆上再 +8192 B。
+    key_taps_r: Box<[[f32; DEFAULT_BLOCK_FRAMES]]>,
     /// 本量子各抽头槽位是否已写满（`render_branch` 起点清零）。
     key_tap_filled: Box<[bool]>,
     /// 每节点电平状态机（峰值保持 / 平滑 RMS）。
@@ -5158,6 +5220,11 @@ impl EngineRuntime {
             // 到堆上 ⇒ 回调内零分配；每量子起点由 `render_branch` 清零填充标记。
             put!(
                 key_taps,
+                vec![[0.0; DEFAULT_BLOCK_FRAMES]; MAX_TRACK_SLOTS].into_boxed_slice()
+            );
+            // ⭐ T-FIX-2006223：右声道抽头池（与 `key_taps` 同纪律）。
+            put!(
+                key_taps_r,
                 vec![[0.0; DEFAULT_BLOCK_FRAMES]; MAX_TRACK_SLOTS].into_boxed_slice()
             );
             put!(
@@ -7147,6 +7214,7 @@ impl EngineRuntime {
             active_scene_id,
             scene_slots_applied,
             key_taps,
+            key_taps_r,
             key_tap_filled,
             ..
         } = self;
@@ -8620,6 +8688,7 @@ impl EngineRuntime {
                     meter_capacity_drops: &mut *meter_capacity_drops,
                     pan_gains: &mut pan_gains,
                     key_taps: &mut *key_taps,
+                    key_taps_r: &mut *key_taps_r,
                     key_tap_filled: &mut key_tap_filled[..],
                     armed_lane_strips: &mut *armed_lane_strips,
                     armed_lane_slots: &mut *armed_lane_slots,
@@ -13030,6 +13099,7 @@ mod tests {
                 pan_automation_frames,
                 meter_capacity_drops,
                 key_taps,
+                key_taps_r,
                 key_tap_filled,
                 armed_lane_strips,
                 armed_lane_slots,
@@ -13135,6 +13205,7 @@ mod tests {
                 meter_capacity_drops,
                 pan_gains: &mut pan_gains,
                 key_taps,
+                key_taps_r,
                 key_tap_filled,
                 armed_lane_strips,
                 armed_lane_slots,

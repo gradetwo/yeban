@@ -295,9 +295,10 @@ fn boxed_constructor_is_bit_identical_to_by_value() {
     // T-FIX-2005298: EngineRuntime 现读 57_312 B = 52_752 + 4_560 B（磁带块 3_364：池/武装表 44 + tape_io 1_024 + tape_upsampled 1_024 + tape_scratch 1_272；延迟块 1_084：池/武装表/参数 60 + delay_scratch 1_024；5 个新计数 40；lane 池/武装表 80；字段合计 4_568，布局重排抵消 8）。
     // T-FIX-2005372: EngineRuntime 现读 57_360 B = 57_312 + 48 B（输入监听片：input_monitor: Arc<InputMonitorControls> 8 B + input_monitor_receiver: Option<RecordReceiver> 32 B；字段本体 40 B，叠加后对齐填充 +8 B，实测 +48 B）。红线 204_800 B 不变，余量 147_440 B。
     // T-FIX-2005449: EngineRuntime 现读 57_488 B = 57_360 + 128 B（交接片：input_monitor_handover: Option<InputMonitorHandoverConsumer> 24 B + input_monitor_retire: Option<InputMonitorRetireProducer> 24 B + input_monitor_staged / input_monitor_pending_retire: Option<RecordReceiver> 各 32 B + input_monitor_handover_stats 24 B；字段本体 136 B，8 B 落进既有对齐填充；字段探针实测）。红线 204_800 B 不变，余量 147_312 B。
+    // T-FIX-2006223: EngineRuntime 现读 57_504 B = 57_488 + 16 B（右声道键抽头池 key_taps_r: Box<[[f32; 128]; 16]> 瘦指针 8 B ＋ 布局对齐填充 8 B，实测；堆上 8192 B 不计入值尺寸）。红线 204_800 B 不变，余量 147_296 B。
     assert_eq!(
         core::mem::size_of::<EngineRuntime>(),
-        57_488,
+        57_504,
         "⭐ T-FIX-2004937 返工重钉：52_656 → 52_704（T-FIX-2004761 场景启动片后基线实测已是 52704 B，原钉值过期；本单 EQ 不动 EngineRuntime）。**T-FIX-68 两容量计数 ＋16 ⇒ 47904；T-FIX-238 回调观测 ＋16 ⇒ 47920**；**`P2`（轨道槽可配）之后从 200112 降到 45648，`P6` 之后为 45680**：声部池/插入池/混响池/卷积池/\
          声相表/键抽头表改成构造期堆分配（`Box<[_]>`）⇒ 结构体只剩瘦指针。\
          ⚠ 逐位相等判据仍然成立：它比的是**音频输出与统计**，⛔ 不是结构体字节。\

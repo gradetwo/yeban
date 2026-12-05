@@ -553,7 +553,7 @@ fn pcm_injection_rejects_unsupported_shapes() {
 /// | [`AudioPcm`] | 32 | `Arc<[f32]>` 16（胖指针）＋ `frames` 8 ＋ `sample_rate` 4 ＋ `channels` 2 ＋ 2 填充 |
 /// | [`AudioClipSpan`] | 72 | `start` 8 ＋ `end` 8 ＋ `gain` 4 ＋ `AssetHash`(`String`) 24 ＋ `Option<Arc<AudioPcm>>` 8 ＋ `source_offset` 8（`#249`）＋ `Option<Arc<ClipFadeWindow>>` 8（T-FIX-374）＋ 4 填充 |
 /// | [`AudioClipSchedule`] | 48 | 一个 `Vec<AudioClipSpan>` 的头部（24）＋ `placements` 计数 8（`#249`）＋ `dropped_spans` 计数 8（T-FIX-247）＋ `stereo_spans` 计数 8（T-FIX-574） |
-/// | `EngineSnapshot` | 4944 | 现读（`Tests/sfz_instrument.rs` 的 S9 打印）；T-FIX-2005408 节拍器音量片 ＋16 B（`MetronomePlan.volume: f32`，字段 ＋8 B，16 B 对齐后 ＋16 B）＋ CLAP 外置插件片 ＋16 B（新增 `external_effects: Vec<Arc<ExternalEffectSlot>>` 24 B，8 B 落进既有填充）⇒ 4912 → 4944；重数据仍在堆上（`Arc`/`Vec`/`BTreeMap`），`EngineRuntime` 57488 B，余量 204800 − 57488 = 147312 B 不变 |
+/// | `EngineSnapshot` | 4944 | 现读（`Tests/sfz_instrument.rs` 的 S9 打印）；T-FIX-2005408 节拍器音量片 ＋16 B（`MetronomePlan.volume: f32`，字段 ＋8 B，16 B 对齐后 ＋16 B）＋ CLAP 外置插件片 ＋16 B（新增 `external_effects: Vec<Arc<ExternalEffectSlot>>` 24 B，8 B 落进既有填充）⇒ 4912 → 4944；重数据仍在堆上（`Arc`/`Vec`/`BTreeMap`），`EngineRuntime` 57504 B，余量 204800 − 57504 = 147296 B 不变 |
 /// | `EngineRuntime` | 180144 | **＋0 B**（⛔ 没有游标表；余量 196608 − 180144 = 16464 B 不动） |
 ///
 /// ⚠ PCM 本体按 `4 B / 帧`计（`f32` 交织），**每个素材只存一份**：多个摆放共享
@@ -589,8 +589,9 @@ fn the_shape_costs_are_read_not_hand_written() {
     // T-FIX-2005298: EngineRuntime 现读 57_312 B = 52_752 + 4_560 B（归因见 tests/rt_new_boxed.rs 同名钉住点）。
     // T-FIX-2005372: EngineRuntime 现读 57_360 B = 57_312 + 48 B（输入监听片字段本体 40 B，叠加后对齐填充 +8 B，实测 +48 B；红线 204800 不变，余量 147440 B）。
     // T-FIX-2005449: EngineRuntime 现读 57_488 B = 57_360 + 128 B（交接片字段本体 136 B：交接消费端 24 + 退役生产端 24 + 暂存／待退 Option<RecordReceiver> 各 32 + 统计 24；8 B 落进既有对齐填充；字段探针实测；红线 204800 不变，余量 147312 B）。
+    // T-FIX-2006223: EngineRuntime 现读 57_504 B = 57_488 + 16 B（右声道键抽头池 key_taps_r: Box<[[f32; 128]; 16]> 瘦指针 8 B ＋ 布局对齐填充 8 B，实测；堆上 8192 B 不计入值尺寸）。红线 204800 不变，余量 147296 B。
     assert_eq!(
-        runtime, 57_488,
+        runtime, 57_504,
         "EngineRuntime 的现读值。⭐ T-FIX-2004937 返工重钉：52_656 → 52_704（T-FIX-2004761 场景启动片后基线实测已是 52704 B，原钉值过期；本单 EQ 不动 EngineRuntime）。**T-FIX-68 两容量计数 ＋16 ⇒ 47904；T-FIX-238 回调观测 ＋16 ⇒ 47920**；**`P2`（轨道槽可配）之后从 200112 降到 45648**：\
          声部池（默认 1024 槽）、插入池（65 槽）、混响池、卷积池、声相表、键抽头表\
          全部改成**构造期堆分配**（`Box<[_]>`）⇒ 结构体本身只剩瘦指针，\
@@ -604,7 +605,7 @@ fn the_shape_costs_are_read_not_hand_written() {
     );
     assert!(
         (4_496..=4_944).contains(&snapshot),
-        "EngineSnapshot 上限随逐件＋侧链期 5 放宽到 4896，T-FIX-2005372 输入监听片再 +16 B 放宽到 4912（4736 ＋ lane_chains／lane_schedules 两表各 24 B ＋ RoutingPlan 的 lane 键路由两表各 24 B 与声明/求值计数 16 B；⭐ T-FIX-2004761 场景启动片（c84d56d63）新增 scene_slots 表等再 ＋48 B；⭐ T-FIX-2005408 节拍器音量片（cfa176c87）`MetronomePlan` 新增 `volume: f32`，字段探针实测 `MetronomePlan` 4136 → 4144 B（＋8 B），快照 16 B 对齐后 ＋16 B ⇒ 4928 B；⭐ CLAP 外置插件片（d3c2d270f）新增 `external_effects: Vec<Arc<ExternalEffectSlot>>`（24 B，8 B 落进既有填充），字段表核对为 0ec11c53c→活尖端唯一快照字段增量，实测 ＋16 B ⇒ 4944 B；两处增长均为合法小字段、无重数据，`EngineRuntime` 57488 B，余量 204800 − 57488 = 147312 B 不变；实测 {snapshot} B；门槛不是本单的约束，但⛔ 不许长出重数据）"
+        "EngineSnapshot 上限随逐件＋侧链期 5 放宽到 4896，T-FIX-2005372 输入监听片再 +16 B 放宽到 4912（4736 ＋ lane_chains／lane_schedules 两表各 24 B ＋ RoutingPlan 的 lane 键路由两表各 24 B 与声明/求值计数 16 B；⭐ T-FIX-2004761 场景启动片（c84d56d63）新增 scene_slots 表等再 ＋48 B；⭐ T-FIX-2005408 节拍器音量片（cfa176c87）`MetronomePlan` 新增 `volume: f32`，字段探针实测 `MetronomePlan` 4136 → 4144 B（＋8 B），快照 16 B 对齐后 ＋16 B ⇒ 4928 B；⭐ CLAP 外置插件片（d3c2d270f）新增 `external_effects: Vec<Arc<ExternalEffectSlot>>`（24 B，8 B 落进既有填充），字段表核对为 0ec11c53c→活尖端唯一快照字段增量，实测 ＋16 B ⇒ 4944 B；两处增长均为合法小字段、无重数据，`EngineRuntime` 57504 B，余量 204800 − 57504 = 147296 B 不变；实测 {snapshot} B；门槛不是本单的约束，但⛔ 不许长出重数据）"
     );
 }
 
