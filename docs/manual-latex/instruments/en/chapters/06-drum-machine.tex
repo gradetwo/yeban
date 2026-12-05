@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{a drum machine carries no melody, but it decides whether the groove stands.}[The drum has no place among the five tones, yet without it the five tones cannot be in harmony.]
 
-Yeban's "drum machine" is currently a \textbf{generation path}, not a hardware-style drum machine with a 16-step editor: you choose a style, set complexity/intensity/swing/bars/seed, and it generates an editable MIDI drum pattern, installing the kit and effect chain along the way. There are two timbre routes: the acoustic family binds an SFZ sampled kit, and the electronic family installs a built-in synth drum machine. This chapter first explains drum timbre and step sequencing, then what Yeban can actually do and what it cannot.
+Yeban's "drum machine" has two entries: a \textbf{generation path} (pick a style, generate a new clip) and a \textbf{16-step grid editor} (edit an existing drum pattern). On the generation path you choose a style, set complexity/intensity/swing/bars/seed, and it generates an editable MIDI drum pattern, installing the kit and effect chain along the way. There are two timbre routes: the acoustic family binds an SFZ sampled kit, and the electronic family installs a built-in synth drum machine. This chapter first explains drum timbre and step sequencing, then what Yeban can actually do and what it cannot.
 
 \begin{itemize}
   \item \textbf{T-FIX-2005552 correction}: there are \textbf{26} factory styles (not the old 14), registered in \texttt{FACTORY\_SOURCES}. The family table lists only the original 14; 12 newer styles are anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage and tech-house.
@@ -152,10 +152,21 @@ Picking a style seeds the swing field with that style's fixed value; blank compl
 
 \screenshot{drum-clip-piano-roll}{The generated drum clip appears as a column of MIDI notes in the piano roll, editable by key and velocity.}
 
+\subsection{The drum step grid (editing an existing pattern)}
+
+The entry is Edit $\to$ Drum Step Grid (Pattern)... . It edits a drum clip that already exists in the project; it does not generate a new one:
+
+\begin{itemize}
+  \item \textbf{One row = one drum lane (one GM key).} Each row on the left of the grid is one lane of the preset phrase; the row label is the voice name of that GM key.
+  \item \textbf{One page = one bar $\times$ 16 sixteenth steps.} Every page has exactly 16 cells (\texttt{GRID\_STEPS\_PER\_BAR = 16}); one step is 240 ticks (960 PPQ, 4/4). The dialog title "bar N / M" is the page readout.
+  \item \textbf{Pattern length 1..=16 only changes the placement/playback window.} Shortening it does not delete notes from the clip pool; lengthening it again restores the trimmed steps.
+\end{itemize}
+
+"Bars (1--16, default 4)" in the Drum Generation dialog decides \textbf{how long the generated clip is}; "Pattern length (bars)" here only decides \textbf{how long the editing and playback window is}. They are different fields.
+
 \section{What Yeban does not have}
 
 \begin{itemize}
-  \item \textbf{No 16-step editor.} Drum generation is "template + rule transformation", not a grid you light step by step; the generated MIDI clip can be edited in the arrangement and piano roll, but there is no dedicated drum-step grid.
   \item \textbf{No save entry for custom kits/styles.} The 26 styles are factory read-only; the device card shows drum parameters but cannot turn kick tune or snare decay.
   \item \textbf{No 808/909 circuit modeling.} The 14 voices are synthesis recipes; "808/909" is a parameter-level recipe, not transistor-level analog modeling, and there is no component spread.
   \item \textbf{No per-voice independent outputs, per-voice sends, or parallel compression.} The drum machine is a summed output (with per-voice pan), not a box with separate outputs.

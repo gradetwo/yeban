@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Traduction: Le tambour n'a pas sa place parmi les cinq tons, mais sans lui les cinq tons ne peuvent pas être en harmonie. Note: une boîte à rythmes ne porte pas de mélodie, mais elle décide si la rainure est debout.}
 
-La "boîte à rythmes" de Yeban est actuellement une \textbf{chemin de génération}, pas une boîte à rythmes de style matériel avec un éditeur 16 étapes : vous choisissez un style, définissez la complexité/intensité/swing/bars/seed, et il génère un modèle de tambour MIDI modifiable, installant le kit et la chaîne d'effet le long du chemin. Il y a deux parcours de timbres : la famille acoustique relie un kit échantillonné SFZ, et la famille électronique installe une batterie de synths intégrée. Ce chapitre explique d'abord le timbre de tambour et le séquençage de pas, puis ce que Yeban peut réellement faire et ce qu'il ne peut pas faire.
+La "boîte à rythmes" de Yeban a deux entrées : un \textbf{chemin de génération} (choisir un style, générer un nouveau clip) et un \textbf{éditeur en grille de 16 pas} (éditer un motif de batterie existant). Sur le chemin de génération, vous choisissez un style, définissez la complexité/intensité/swing/bars/seed, et il génère un modèle de tambour MIDI modifiable, installant le kit et la chaîne d'effet le long du chemin. Il y a deux parcours de timbres : la famille acoustique relie un kit échantillonné SFZ, et la famille électronique installe une batterie de synths intégrée. Ce chapitre explique d'abord le timbre de tambour et le séquençage de pas, puis ce que Yeban peut réellement faire et ce qu'il ne peut pas faire.
 
 \begin{itemize}
   \item \textbf{T-FIX-2005552 correction} : il y a \textbf{26} styles d'usine (et non les 14 anciens), enregistrés dans \texttt{FACTORY\_SOURCES}. Le tableau des familles ne liste que les 14 initiaux ; 12 nouveaux styles sont anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage et tech-house.
@@ -191,10 +191,21 @@ Choisir un style graines le champ oscillant avec la valeur fixe de ce style; la 
 
 \screenshot{drum-clip-piano-roll}{Le clip de tambour généré apparaît comme une colonne de notes MIDI dans le rouleau de piano, modifiable par clé et vitesse.}
 
+\subsection{La grille de pas de la boîte à rythmes (édition d'un motif existant)}
+
+L'entrée est Édition $\to$ Grille de pas (Pattern)... . Elle édite un clip de batterie déjà présent dans le projet ; elle ne génère pas un nouveau clip :
+
+\begin{itemize}
+  \item \textbf{Une ligne = une voie de batterie (une touche GM).} Chaque ligne à gauche de la grille correspond à une voie de la phrase d'usine ; le libellé de la ligne est le nom du timbre de cette touche GM.
+  \item \textbf{Une page = une mesure $\times$ 16 pas de seizième.} Chaque page comporte exactement 16 cases (\texttt{GRID\_STEPS\_PER\_BAR = 16}) ; un pas vaut 240 ticks (960 PPQ, 4/4). Le titre « mesure N / M » de la boîte de dialogue est la lecture de page.
+  \item \textbf{La longueur du motif 1..=16 ne change que la fenêtre de placement/lecture.} La raccourcir ne supprime pas les notes du pool de clips ; la rallonger restitue les pas rognés.
+\end{itemize}
+
+« Nombre de mesures (1--16, défaut 4) » dans la boîte de dialogue de génération décide \textbf{de la longueur du clip généré} ; « Longueur du motif (mesures) » ici ne décide que \textbf{de la fenêtre d'édition et de lecture}. Ce sont deux champs différents.
+
 \section{Ce que Yeban n'a pas}
 
 \begin{itemize}
-\item \textbf{No 16-step editor.} La génération de tambours est "template + rule transformation", pas une grille que vous allumez étape par étape; le clip MIDI généré peut être édité dans l'arrangement et le rouleau de piano, mais il n'y a pas de grille dédiée à l'étape du tambour.
 \item \textbf{Aucune entrée de sauvegarde pour les kits/styles personnalisés.} Les 26 styles sont en lecture seule en usine; la carte de périphérique affiche les paramètres du tambour mais ne peut pas tourner la désintégration ou la désintégration du snare.
 \item \textbf{No 808/909 modélisation de circuits.} Les 14 voix sont des recettes de synthèse; "808/909" est une recette au niveau des paramètres, pas de modélisation analogique au niveau des transistors, et il n'y a pas de propagation des composants.
 \item \textbf{Aucune sortie indépendante par voix, envoi par voix ou compression parallèle.} La boîte à rythmes est une sortie résumée (avec le panoramique par voix), pas une boîte avec des sorties séparées.
