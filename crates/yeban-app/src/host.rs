@@ -25377,10 +25377,87 @@ fn sfz_load_sample_warning(
     } else {
         String::new()
     };
+    // T-FIX-2005478：警告只列文件名不够——原因文本须含系统错误信息。
+    // 首条缺样本的读取器原文（自带 os error，如 `No such file or directory
+    // (os error 2)`）一并给出；其余见回执与详情面板。
+    let reason = table
+        .missing
+        .first()
+        .map_or_else(String::new, |(sample, detail)| {
+            format!("。原因：{sample}：{detail}")
+        });
     Some(format!(
-        "⚠ 装载失败：{} 个采样读不到（音色无法装载）：{names}{more}",
+        "⚠ 装载失败：{} 个采样读不到（音色无法装载）：{names}{more}{reason}",
         table.missing.len()
     ))
+}
+
+/// 缺样本失败的人话行 + 回执字段（纯函数；判据见同名单元测试）。
+///
+/// T-FIX-2005478：失败原因必须说清，**不只列文件名**。人话行带首条诊断行
+/// （`MissingSample::diagnostic_line`，含失败分类与读取器原文，如
+/// `No such file or directory (os error 2)`）；回执另带
+/// `missing_sample_reasons` 字段（前 5 条诊断行），供详情面板展示。
+/// 此前人话行与回执都只列文件名，验证单 T-WIN-VAL-20261204-130 的 P3
+/// 正是「原因文本未明确 os error」。
+fn sfz_missing_samples_failure(
+    table: &crate::sfz_load::RegionSampleTable,
+) -> (String, Vec<String>) {
+    const PREVIEW: usize = 5;
+    let missing_total = table.missing.len();
+    let preview = table
+        .missing
+        .iter()
+        .take(PREVIEW)
+        .map(|(sample, _)| sample.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let reasons = table
+        .missing_reasons
+        .iter()
+        .take(PREVIEW)
+        .map(|missing| missing.diagnostic_line())
+        .collect::<Vec<_>>()
+        .join("; ");
+    let reason_clause = table.missing_reasons.first().map(|first| {
+        if missing_total > PREVIEW {
+            format!("原因（首条）：{}（其余见详情）。", first.diagnostic_line())
+        } else {
+            format!("原因：{}。", first.diagnostic_line())
+        }
+    });
+    let next = "下载采样库 / 修正 sample= 路径 / 更换音源";
+    let message = if missing_total == 0 {
+        format!(
+            "SFZ 样本不可用：{} 份样本都没解出 PCM。下一步：{next}",
+            table.samples.len()
+        )
+    } else if missing_total > PREVIEW {
+        format!(
+            "SFZ 样本不全：缺 {missing_total} 个文件；前 {PREVIEW} 个：{preview}。{}下一步：{next}",
+            reason_clause.as_deref().unwrap_or("")
+        )
+    } else {
+        format!(
+            "SFZ 样本不全：缺 {missing_total} 个文件：{preview}。{}下一步：{next}",
+            reason_clause.as_deref().unwrap_or("")
+        )
+    };
+    let mut fields = module_error_fields_with_next("sfz-missing-samples", &message, next);
+    fields.push(format!("missing_samples={missing_total}"));
+    if !preview.is_empty() {
+        fields.push(format!(
+            "missing_sample_files=\"{}\"",
+            receipt_quoted_text(&preview)
+        ));
+    }
+    if !reasons.is_empty() {
+        fields.push(format!(
+            "missing_sample_reasons=\"{}\"",
+            receipt_quoted_text(&reasons)
+        ));
+    }
+    (message, fields)
 }
 
 /// 缺样本/静音区域的**可见警告**（`None` = 不需要显示）。
@@ -34196,17 +34273,20 @@ pub fn wire_module_actions_with_shared(
                             ) {
                                 Ok(table) => table,
                                 Err(error) => {
+                                    // T-FIX-2005478：解析/读盘失败也要响亮提示（P2）——
+                                    // 此前这条臂只贴回执、不发 notice，详情面板也没有原因行，
+                                    // 损坏 SFZ 的解析错误只留在回执行小字里。
+                                    // `sample_warning` 是排空时 `report_notice` 的唯一通道，
+                                    // 失败臂同样走它（与缺样本臂同一条）。
+                                    let reason = error.to_string();
                                     break 'load (
                                         None,
                                         module_receipt(
                                             "load-sfz",
-                                            &module_error_fields(
-                                                "sfz-region-replay",
-                                                &error.to_string(),
-                                            ),
+                                            &module_error_fields("sfz-region-replay", &reason),
                                         ),
                                         false,
-                                        None,
+                                        Some(format!("SFZ 装载失败：{reason}")),
                                     );
                                 }
                             };
@@ -34218,37 +34298,8 @@ pub fn wire_module_actions_with_shared(
                             // 不进成功臂，也不写 loaded_sfz。判据与 bridge 的字节探测同源。
                             let missing_total = sample_table.missing.len();
                             if sample_table.samples.is_empty() || missing_total > 0 {
-                                const PREVIEW: usize = 5;
-                                let preview = sample_table
-                                    .missing
-                                    .iter()
-                                    .take(PREVIEW)
-                                    .map(|(sample, _)| sample.as_str())
-                                    .collect::<Vec<_>>()
-                                    .join(", ");
-                                let next = "下载采样库 / 修正 sample= 路径 / 更换音源";
-                                let message = if missing_total == 0 {
-                                    format!(
-                                        "SFZ 样本不可用：{} 份样本都没解出 PCM。下一步：{next}",
-                                        sample_table.samples.len()
-                                    )
-                                } else if missing_total > PREVIEW {
-                                    format!("SFZ 样本不全：缺 {missing_total} 个文件；前 {PREVIEW} 个：{preview}。下一步：{next}")
-                                } else {
-                                    format!("SFZ 样本不全：缺 {missing_total} 个文件：{preview}。下一步：{next}")
-                                };
-                                let mut fields = module_error_fields_with_next(
-                                    "sfz-missing-samples",
-                                    &message,
-                                    next,
-                                );
-                                fields.push(format!("missing_samples={missing_total}"));
-                                if !preview.is_empty() {
-                                    fields.push(format!(
-                                        "missing_sample_files=\"{}\"",
-                                        receipt_quoted_text(&preview)
-                                    ));
-                                }
+                                let (_message, fields) =
+                                    sfz_missing_samples_failure(&sample_table);
                                 break 'load (
                                     None,
                                     module_receipt("load-sfz", &fields),
@@ -34284,14 +34335,21 @@ pub fn wire_module_actions_with_shared(
                             fields.extend(sfz_load_include_issue_fields(&report.include_issues));
                             (loaded, module_receipt("load-sfz", &fields), true, sample_warning)
                         }
-                        Err(error) => (
-                            None,                            module_receipt(
-                                "load-sfz",
-                                &module_error_fields("sfz-load", &error.to_string()),
-                            ),
-                            false,
-                            None,
-                        ),
+                        Err(error) => {
+                            // T-FIX-2005478：解析/读盘失败也要响亮提示（P2）——
+                            // 此前这条臂只贴回执、不发 notice，详情面板也没有原因行，
+                            // 损坏 SFZ 的解析错误只留在回执行小字里。
+                            let reason = error.to_string();
+                            (
+                                None,
+                                module_receipt(
+                                    "load-sfz",
+                                    &module_error_fields("sfz-load", &reason),
+                                ),
+                                false,
+                                Some(format!("SFZ 装载失败：{reason}")),
+                            )
+                        }
                     }
                 };
                 if let Ok(mut slot) = SFZ_LOAD_SLOT.lock() {
@@ -34312,7 +34370,9 @@ pub fn wire_module_actions_with_shared(
             }
         });
     }
-    // UI 线程排空后台 `load-sfz` 结果：落乐器槽、挂缺样本可见警告（report_notice）、写回执。
+    // UI 线程排空后台 `load-sfz` 结果：落乐器槽、挂可见警告（report_notice）、写回执。
+    // 可见警告不只挂缺样本：解析/读盘失败臂同样经 `sample_warning` 递一句
+    // 「SFZ 装载失败：<原因>」（T-FIX-2005478，P2），不再只留回执行小字。
     {
         let weak = ui.as_weak();
         let loaded_sfz = Rc::clone(&loaded_sfz);
@@ -49812,6 +49872,12 @@ mod tests {
             "警告必须带缺样本数: {warning}"
         );
         assert!(warning.contains("kick.wav"), "警告必须带文件名: {warning}");
+        // T-FIX-2005478：警告也要带首条原因（P3）——只列文件名时用户不知道
+        // 文件为什么读不到。红对照：删掉警告里的原因，下一条断言即红。
+        assert!(
+            warning.contains("原因：kick.wav：not found"),
+            "警告必须带首条缺样本原因: {warning}"
+        );
         assert!(
             warning.contains("装载失败") && !warning.contains("装载成功"),
             "T-FIX-2003037 字节门槛之后不得再谎报装载成功: {warning}"
@@ -49827,6 +49893,77 @@ mod tests {
         assert!(
             warning.contains("samples_checked=no"),
             "警告必须说明未核对: {warning}"
+        );
+    }
+
+    /// T-FIX-2005478：缺样本失败的人话行与回执字段必须含每条原因与 os error（P3）。
+    /// 红对照：删掉 `sfz_missing_samples_failure` 里的原因子句 / `missing_sample_reasons`
+    /// 字段，下面断言即红（人话行与字段只剩文件名）。
+    #[test]
+    fn gui_load_sfz_missing_samples_failure_names_os_error() {
+        use crate::sfz_load::{MissingSample, RegionSampleTable, SampleReadFailure};
+
+        let table = RegionSampleTable {
+            samples: std::sync::Arc::new(std::collections::BTreeMap::from([(
+                "kick.wav".to_owned(),
+                yeban_engine::sfz_instrument::InMemorySample::sine(440.0, 48_000.0, 1),
+            )])),
+            missing: vec![
+                (
+                    "missing.wav".to_owned(),
+                    "样本读取失败: `/tmp/x/missing.wav`: hound 失败: No such file or directory (os error 2)".to_owned(),
+                ),
+                (
+                    "also_gone.wav".to_owned(),
+                    "样本读取失败: `/tmp/x/also_gone.wav`: hound 失败: No such file or directory (os error 2)".to_owned(),
+                ),
+            ],
+            missing_reasons: vec![
+                MissingSample {
+                    sample: "missing.wav".to_owned(),
+                    path: "/tmp/x/missing.wav".to_owned(),
+                    reason: SampleReadFailure::NotFound,
+                    detail: "`/tmp/x/missing.wav`: hound 失败: No such file or directory (os error 2)".to_owned(),
+                },
+                MissingSample {
+                    sample: "also_gone.wav".to_owned(),
+                    path: "/tmp/x/also_gone.wav".to_owned(),
+                    reason: SampleReadFailure::NotFound,
+                    detail: "`/tmp/x/also_gone.wav`: hound 失败: No such file or directory (os error 2)".to_owned(),
+                },
+            ],
+            ..RegionSampleTable::default()
+        };
+        let (message, fields) = super::sfz_missing_samples_failure(&table);
+        assert!(
+            message.contains("os error 2"),
+            "缺样本失败人话行必须含 os error 文本: {message}"
+        );
+        assert!(
+            message.contains("missing.wav"),
+            "缺样本失败人话行必须点名文件: {message}"
+        );
+        assert!(
+            fields.iter().any(|field| field == "missing_samples=2"),
+            "回执必须带缺样本数: {fields:?}"
+        );
+        let reasons = fields
+            .iter()
+            .find(|field| field.starts_with("missing_sample_reasons="))
+            .expect("回执必须带 missing_sample_reasons 字段");
+        assert!(
+            reasons.contains("os error 2"),
+            "missing_sample_reasons 字段必须含 os error 文本: {reasons}"
+        );
+        assert!(
+            reasons.contains("文件不存在"),
+            "missing_sample_reasons 字段必须含失败分类: {reasons}"
+        );
+        assert!(
+            fields
+                .iter()
+                .any(|field| field == "missing_sample_files=\"missing.wav, also_gone.wav\""),
+            "回执仍须点名前几条文件名: {fields:?}"
         );
     }
 

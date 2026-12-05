@@ -13,7 +13,8 @@
 /// 面板里的一行：`label` 固定，`value` 来自回执，`warn` 决定警示色。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DetailRow {
-    /// 检查项名（regions 数量 / 样本来源 / 缺失样本 / #include / probe）。
+    /// 检查项名（regions 数量 / 样本来源 / 缺失样本 / #include / probe；
+    /// 失败时首行另加「失败原因」）。
     pub label: &'static str,
     /// 回执里的值，或明确的「未提供 / 不可用 / 未核对 / 无法解析」。
     pub value: String,
@@ -26,7 +27,7 @@ pub struct DetailRow {
 pub struct Details {
     /// 面板标题里的动作状态（ok / pending / error 等）。空 ⇒ 未提供。
     pub outcome: String,
-    /// 五行详情，顺序固定。
+    /// 五行详情，顺序固定；失败时首行另加「失败原因」（回执 `message` 字段原文）。
     pub rows: Vec<DetailRow>,
 }
 
@@ -101,6 +102,22 @@ pub fn from_receipt(receipt: &str) -> Option<Details> {
             warn: probe.1,
         },
     ];
+    // T-FIX-2005478：失败时首行写清**原因**（回执 `message` 字段原文）。
+    // 此前失败态五行全是「不可用（装载未成功）」，解析错误原文从不进面板 ——
+    // 验证单 T-WIN-VAL-20261204-130 的 P2 正是「空窗 60 秒无解析报错」。
+    if failed {
+        let reason = field(receipt, "message")
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "未提供（回执无 message 字段）".to_owned());
+        rows.insert(
+            0,
+            DetailRow {
+                label: "失败原因",
+                value: reason,
+                warn: true,
+            },
+        );
+    }
     rows.shrink_to_fit();
     Some(Details { outcome, rows })
 }
@@ -119,6 +136,9 @@ fn missing_samples(
     }
     // 成功回执用 samples_missing + samples_missing_first；
     // 失败回执只有 missing_samples + missing_sample_files。
+    // T-FIX-2005478：失败回执另带 missing_sample_reasons（每条缺样本的诊断行，
+    // 含失败分类与读取器原文，如 `No such file or directory (os error 2)`）——
+    // 有它时行里展示原因，不只列文件名（验证单 P3：原因文本须含 os error）。
     let count = field(receipt, "samples_missing")
         .or_else(|| field(receipt, "missing_samples"))
         .and_then(|value| value.parse::<usize>().ok());
@@ -128,22 +148,47 @@ fn missing_samples(
     if count == 0 {
         return ("0 个".to_owned(), false);
     }
+    let reasons = field(receipt, "missing_sample_reasons")
+        .filter(|value| value != "-")
+        .map(|value| value.trim_matches('"').to_owned());
     let names = field(receipt, "samples_missing_first")
         .or_else(|| field(receipt, "missing_sample_files"))
         .filter(|value| value != "-")
         .map(|value| value.trim_matches('"').to_owned());
-    let value = names.map_or_else(
-        || format!("{count} 个（回执未列文件名）"),
-        |names| {
-            let listed = names.split(';').filter(|name| !name.is_empty()).count();
+    let listed = reasons
+        .as_ref()
+        .map(|reasons| {
+            reasons
+                .split(';')
+                .filter(|part| !part.trim().is_empty())
+                .count()
+        })
+        .or_else(|| {
+            names
+                .as_ref()
+                .map(|names| names.split(';').filter(|name| !name.is_empty()).count())
+        });
+    let value = match (reasons, names) {
+        (Some(reasons), _) => {
+            let suffix = match listed {
+                Some(listed) if listed < count => {
+                    format!("…（回执只列前 {listed} 条原因）")
+                }
+                _ => String::new(),
+            };
+            format!("{count} 个：{reasons}{suffix}")
+        }
+        (None, Some(names)) => {
+            let listed = listed.unwrap_or(0);
             let suffix = if listed < count {
                 format!("…（回执只列前 {listed} 个）")
             } else {
                 String::new()
             };
             format!("{count} 个：{names}{suffix}")
-        },
-    );
+        }
+        (None, None) => format!("{count} 个（回执未列文件名）"),
+    };
     (value, true)
 }
 
@@ -318,6 +363,54 @@ mod tests {
         assert!(row(&details, "缺失样本").warn);
         assert_eq!(row(&details, "#include").value, "不可用（装载未成功）");
         assert_eq!(row(&details, "probe").value, "不可用（装载未成功）");
+    }
+
+    // T-FIX-2005478：失败态首行必须写清解析错误原文（P2），缺样本行必须带
+    // 每条原因与 os error（P3）。红对照：删掉「失败原因」行 / 缺样本原因分支，
+    // 下面两条判据即红。
+    #[test]
+    fn failed_receipt_shows_failure_reason_first() {
+        let receipt = "module:action=load-sfz:outcome=error:error=sfz-load:message=\"SFZ 非法: line 3: `lovel` value 99999 out of range 0..=127\"";
+        let details = from_receipt(receipt).expect("load-sfz error");
+        assert_eq!(details.outcome, "error");
+        assert_eq!(details.rows.len(), 6);
+        assert_eq!(details.rows[0].label, "失败原因");
+        assert!(
+            details.rows[0].value.contains("lovel"),
+            "失败原因行必须带解析错误原文: {}",
+            details.rows[0].value
+        );
+        assert!(details.rows[0].warn);
+        assert_eq!(row(&details, "regions 数量").value, "不可用（装载未成功）");
+    }
+
+    #[test]
+    fn failed_receipt_without_message_says_unprovided() {
+        let receipt = "module:action=load-sfz:outcome=error:error=sfz-load";
+        let details = from_receipt(receipt).expect("load-sfz error");
+        assert_eq!(
+            row(&details, "失败原因").value,
+            "未提供（回执无 message 字段）"
+        );
+        assert!(row(&details, "失败原因").warn);
+    }
+
+    #[test]
+    fn missing_sample_reasons_surface_os_error() {
+        let receipt = "module:action=load-sfz:outcome=error:error=sfz-missing-samples:message=\"SFZ 样本不全\":missing_samples=2:missing_sample_files=\"missing.wav;also_gone.wav\":missing_sample_reasons=\"/tmp/x/missing.wav：文件不存在 [not_found] `/tmp/x/missing.wav`: hound 失败: No such file or directory (os error 2); /tmp/x/also_gone.wav：文件不存在 [not_found] `/tmp/x/also_gone.wav`: hound 失败: No such file or directory (os error 2)\"";
+        let details = from_receipt(receipt).expect("load-sfz error");
+        let missing = row(&details, "缺失样本");
+        assert!(
+            missing.value.contains("os error 2"),
+            "缺失样本行必须含 os error 文本: {}",
+            missing.value
+        );
+        assert!(
+            missing.value.contains("文件不存在"),
+            "缺失样本行必须含失败分类: {}",
+            missing.value
+        );
+        assert!(missing.warn);
     }
 
     #[test]
