@@ -247,7 +247,7 @@ export component SilenceChecklistDialog inherits Rectangle {
                         y: 8px;
                         width: 276px;
                         height: 80px;
-                        text: row.action == "" ? "—" : "下一步：" + row.action;
+                        text: row.action == "" ? "—" : @tr("下一步：{}", row.action);
                         color: row.action == "" ? Tokens.ink-2 : Tokens.gold;
                         font-size: Tokens.font-size-sm;
                         wrap: word-wrap;

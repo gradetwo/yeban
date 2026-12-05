@@ -14213,7 +14213,9 @@ mod tests {
         let fractions = view.track_volume_fractions();
         assert_eq!(fractions.len(), view.tracks.len());
         for (track, fraction) in view.tracks.iter().zip(&fractions) {
-            assert_eq!(*fraction, volume_fraction(track.volume_db));
+            // T-FIX-2005111：推子帽读求值后的音量；静态字段仍与 volume_db 同源。
+            assert_eq!(*fraction, track.effective_volume_fraction);
+            assert_eq!(track.volume_fraction, volume_fraction(track.volume_db));
             assert!((0.0..=1.0).contains(fraction), "推子位置必须归一化");
         }
     }

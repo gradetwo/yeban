@@ -3123,12 +3123,6 @@ msgstr "주파수 응답 데이터 없음"
 msgid "第 {} 件"
 msgstr "{} 번"
 
-msgid "位置 {}%"
-msgstr "위치 {}%"
-
-msgid "低频 {}"
-msgstr "저음 {}"
-
 msgid "截止 {} Hz"
 msgstr "컷오프 {} Hz"
 
@@ -3321,12 +3315,6 @@ msgstr "밴드"
 msgid "频段层开关"
 msgstr "밴드 레이어 스위치"
 
-msgid "可调参数"
-msgstr "조정 가능한 매개변수"
-
-msgid "POS 鼓机位置"
-msgstr "POS 드럼 위치"
-
 msgid "取消分轨导出"
 msgstr "스템 내보내기 취소"
 
@@ -3485,33 +3473,439 @@ msgid "提高节拍器音量"
 msgstr "메트로놈 볼륨 높이기"
 # --- T-FIX-636: clip context menu (arrangement.slint) ---
 #: crates/yeban-app/ui/arrangement.slint
-msgid "切分于播放头"
-msgstr "재생 헤드에서 분할"
-
-msgid "修剪起点至播放头"
-msgstr "시작점을 재생 헤드까지 자르기"
-
-msgid "修剪终点至播放头"
-msgstr "끝점을 재생 헤드까지 자르기"
-
-msgid "淡入 1 拍"
-msgstr "1박 페이드 인"
-
-msgid "淡出 1 拍"
-msgstr "1박 페이드 아웃"
-
-msgid "淡入 1 小节"
-msgstr "1마디 페이드 인"
-
-msgid "淡出 1 小节"
-msgstr "1마디 페이드 아웃"
-
-msgid "移除淡入淡出"
-msgstr "페이드 제거"
-
-# --- T-FIX-1056: primary / secondary clip selection ---
 msgid "主选中"
 msgstr "주 선택"
 
 msgid "次选中"
 msgstr "보조 선택"
+
+# --- pack59 integration ---
+
+msgid "ADM 数据目录（axml/bxml/sxml/chna 文件名即块名）"
+msgstr "ADM 데이터 디렉터리(axml/bxml/sxml/chna 파일명이 청크 이름)"
+
+msgid "ADM 数据目录（空 = 不写；填写即导出 BW64）"
+msgstr "ADM 데이터 디렉터리(비우면 기록 안 함; 입력 시 BW64 내보내기)"
+
+msgid "EQ 级已关闭（eq_enabled=0）· 参数可编辑，但 DSP 当前旁路"
+msgstr "EQ 단계 꺼짐(eq_enabled=0) · 파라미터 편집 가능, DSP 바이패스 중"
+
+msgid "Pattern 长度 {} 小节"
+msgstr "패턴 길이 {} 마디"
+
+msgid "Pattern 长度（小节）"
+msgstr "패턴 길이(마디)"
+
+msgid "SFZ 装载详情"
+msgstr "SFZ 로드 상세"
+
+msgid "{} 第 {} 步：关"
+msgstr "{} 스텝 {}: 끔"
+
+msgid "{} 第 {} 步：开"
+msgstr "{} 스텝 {}: 켬"
+
+msgid "上一小节"
+msgstr "이전 마디"
+
+msgid "上移设备 {}"
+msgstr "장치 {} 위로"
+
+msgid "下一小节"
+msgstr "다음 마디"
+
+msgid "下一步动作"
+msgstr "다음 동작"
+
+msgid "下移设备 {}"
+msgstr "장치 {} 아래로"
+
+msgid "中峰"
+msgstr "미드 피크"
+
+msgid "为这条轨装入通道 EQ（四段，含 eq_mid2_*）"
+msgstr "이 트랙에 채널 EQ 로드(4밴드, eq_mid2_* 포함)"
+
+msgid "低架"
+msgstr "로우 셸프"
+
+msgid "保存并打开"
+msgstr "저장하고 열기"
+
+msgid "先生成一条 loop，再在这里开关步进。"
+msgstr "먼저 루프를 생성한 뒤 여기서 스텝을 전환하세요."
+
+msgid "全曲"
+msgstr "전체 곡"
+
+msgid "关闭 SFZ 装载详情"
+msgstr "SFZ 상세 닫기"
+
+msgid "关闭步进网格"
+msgstr "스텝 그리드 닫기"
+
+msgid "关闭通道 EQ 编辑面"
+msgstr "채널 EQ 편집기 닫기"
+
+msgid "关闭静音排查清单"
+msgstr "무음 체크리스트 닫기"
+
+msgid "力度数值（0–127，选中音符）"
+msgstr "벨로시티(0–127, 선택 노트)"
+
+msgid "启用设备 {}"
+msgstr "장치 {} 활성화"
+
+msgid "吸附"
+msgstr "스냅"
+
+msgid "在设备链中上移一台"
+msgstr "장치 체인에서 위로"
+
+msgid "在设备链中下移一台"
+msgstr "장치 체인에서 아래로"
+
+msgid "实测 · 尚未导出（导出前预检，完成后显示真峰值与 LUFS）"
+msgstr "실측 · 아직 내보내지 않음(사전 검사, 완료 후 트루 피크와 LUFS)"
+
+msgid "导出前峰值预检"
+msgstr "내보내기 전 피크 검사"
+
+msgid "导出结果：路径 / 范围 / 真峰值 / LUFS"
+msgstr "내보내기 결과: 경로 / 범위 / 트루 피크 / LUFS"
+
+msgid "导出范围（选循环 / 选中片段可自动带出时长）"
+msgstr "내보내기 범위(루프 / 선택 클립이 길이 채움)"
+
+msgid "导出范围：全曲"
+msgstr "범위: 전체 곡"
+
+msgid "导出范围：当前循环区间"
+msgstr "범위: 현재 루프"
+
+msgid "导出范围：当前选中片段"
+msgstr "범위: 선택 클립"
+
+msgid "将最新导入音频摆放到新音频轨（播放头）"
+msgstr "최신 가져온 오디오를 새 오디오 트랙에 배치(플레이헤드)"
+
+msgid "展开 SFZ 装载详情"
+msgstr "SFZ 상세 펼치기"
+
+msgid "工程拍号 分子/分母"
+msgstr "박자 분자/분모"
+
+msgid "工程拍号： 点击编辑 (分子/分母)；改后小节线按新拍号重排，已有片段 tick 不变"
+msgstr "박자: 클릭해 편집(분자/분모); 마디선은 따르고 클립 tick은 불변"
+
+msgid "工程拍号： 点击编辑输入 (分子/分母, 如 3/4)"
+msgstr "박자: 클릭해 편집(분자/분모, 예 3/4)"
+
+msgid "应用通道 EQ 第 1 段并关闭编辑面"
+msgstr "EQ 밴드 1 적용하고 닫기"
+
+msgid "应用通道 EQ 第 2 段并关闭编辑面"
+msgstr "EQ 밴드 2 적용하고 닫기"
+
+msgid "应用通道 EQ 第 3 段并关闭编辑面"
+msgstr "EQ 밴드 3 적용하고 닫기"
+
+msgid "应用通道 EQ 第 4 段并关闭编辑面"
+msgstr "EQ 밴드 4 적용하고 닫기"
+
+msgid "延长 pattern 长度"
+msgstr "패턴 연장"
+
+msgid "弹性 · 拉伸 5% / 音高 10 音分"
+msgstr "엘라스틱 · 스트레치 5% / 피치 10센트"
+
+msgid "弹性拉伸与音高移动"
+msgstr "엘라스틱 스트레치와 피치 이동"
+
+msgid "当前导出范围"
+msgstr "현재 내보내기 범위"
+
+msgid "总输出静音 (导出不受影响)"
+msgstr "마스터 뮤트(내보내기에 영향 없음)"
+
+msgid "总输出静音： 只静音监听，电平表仍显示信号，导出自动旁通"
+msgstr "마스터 뮤트: 모니터링만 무음; 미터는 신호 표시; 내보내기는 바이패스"
+
+msgid "打开工程前要先保存吗？直接打开会丢掉这次未保存的改动。"
+msgstr "열기 전에 저장할까요? 바로 열면 저장 안 된 변경이 사라집니다."
+
+msgid "打开步进网格"
+msgstr "스텝 그리드 열기"
+
+msgid "打开输出目录"
+msgstr "출력 폴더 열기"
+
+msgid "打开输出目录（仅最近一次成功导出）"
+msgstr "출력 폴더 열기(최근 성공 내보내기만)"
+
+msgid "拉伸"
+msgstr "스트레치"
+
+msgid "按契约缺省值装一台内置 EQ（含 T-FIX-2005119 的 eq_mid2_*）"
+msgstr "계약 기본값으로 내장 EQ 로드(T-FIX-2005119의 eq_mid2_* 포함)"
+
+msgid "放到当前音频轨"
+msgstr "현재 오디오 트랙에 배치"
+
+msgid "放弃并打开"
+msgstr "버리고 열기"
+
+msgid "放当前轨"
+msgstr "현재 트랙"
+
+msgid "数值来自已有 module-status 回执；未提供或不可用的字段会明写原因。"
+msgstr "값은 module-status 영수증에서 옴; 사용 불가 항목은 이유 명시."
+
+msgid "新建音频轨并放到播放头"
+msgstr "플레이헤드에 새 오디오 트랙"
+
+msgid "新轨+播放头"
+msgstr "새 트랙+플레이헤드"
+
+msgid "旁路设备 {}"
+msgstr "장치 {} 바이패스"
+
+msgid "未接入：这条轨没有通道 EQ 设备，DSP 不会处理这四段"
+msgstr "미연결: 이 트랙에 채널 EQ가 없어 DSP가 처리하지 않음"
+
+msgid "检查项"
+msgstr "검사 항목"
+
+msgid "步进网格"
+msgstr "스텝 그리드"
+
+msgid "每项都来自当前运行状态；未播放或取不到读数时会明确标为未检测。"
+msgstr "각 항목은 현재 상태에서 옴; 미검사는 명시됨."
+
+msgid "点击方块开关该步；所有编辑立即写入工程，可用撤销恢复。"
+msgstr "셀을 클릭해 스텝 전환; 편집은 즉시 반영되고 되돌릴 수 있음."
+
+msgid "片段右缘裁剪"
+msgstr "클립 오른쪽 트림"
+
+msgid "片段左缘裁剪"
+msgstr "클립 왼쪽 트림"
+
+msgid "留空 = 未测量（录音时不补偿并响亮提示）；填入后按本机采样率换算并前移落点。"
+msgstr "비움 = 미측정(보정 없음, 명시 경고); 입력 시 샘플레이트 환산해 앞당김."
+
+msgid "第 {} / {} 小节"
+msgstr "{} / {} 마디"
+
+msgid "第 {} 步"
+msgstr "스텝 {}"
+
+msgid "第二中峰"
+msgstr "미드 피크 2"
+
+msgid "结果 · 尚未导出"
+msgstr "결과 · 아직 내보내지 않음"
+
+msgid "结论"
+msgstr "결론"
+
+msgid "编排层吸附开关"
+msgstr "편곡 스냅"
+
+msgid "编排层吸附： 开时剪辑按所选网格拖动，关时自由拖动"
+msgstr "스냅: 켜면 그리드 흡착, 끄면 자유 드래그"
+
+msgid "编排层网格精度"
+msgstr "편곡 그리드 정밀도"
+
+msgid "编排层网格精度： 点击循环 1/1 ... 1/64（与卷帘同一张音符值表）"
+msgstr "그리드: 클릭해 1/1 ... 1/64 순환(피아노롤과 같은 표)"
+
+msgid "缩短 pattern 长度"
+msgstr "패턴 단축"
+
+msgid "范围：全曲"
+msgstr "범위: 전체 곡"
+
+msgid "裁剪右缘"
+msgstr "오른쪽 트림"
+
+msgid "裁剪左缘"
+msgstr "왼쪽 트림"
+
+msgid "装入通道 EQ"
+msgstr "채널 EQ 로드"
+
+msgid "设备 {} · 读数来自工程设备参数"
+msgstr "장치 {} · 값은 프로젝트 장치 파라미터에서 옴"
+
+msgid "读数 / 原因"
+msgstr "값 / 이유"
+
+msgid "路由图"
+msgstr "라우팅 그래프"
+
+msgid "路由图：节点与连线的可视编辑面"
+msgstr "라우팅 그래프: 노드와 연결의 시각 편집기"
+
+msgid "轨道 {} 自动化角标 {}"
+msgstr "트랙 {} 자동화 배지 {}"
+
+msgid "轨道 {} 通道 EQ 四段编辑"
+msgstr "트랙 {} 채널 EQ 4밴드 편집"
+
+msgid "输入延迟（毫秒）"
+msgstr "입력 지연(ms)"
+
+msgid "输入延迟（毫秒；留空表示未测量）"
+msgstr "입력 지연(ms; 비우면 미측정)"
+
+msgid "选中片段"
+msgstr "선택 클립"
+
+msgid "通道 EQ · {}"
+msgstr "채널 EQ · {}"
+
+msgid "通道 EQ 中峰 Q"
+msgstr "채널 EQ 미드 피크 Q"
+
+msgid "通道 EQ 中峰 增益（dB）"
+msgstr "채널 EQ 미드 피크 게인(dB)"
+
+msgid "通道 EQ 中峰 频率（Hz）"
+msgstr "채널 EQ 미드 피크 주파수(Hz)"
+
+msgid "通道 EQ 低架 增益（dB）"
+msgstr "채널 EQ 로우 셸프 게인(dB)"
+
+msgid "通道 EQ 低架 频率（Hz）"
+msgstr "채널 EQ 로우 셸프 주파수(Hz)"
+
+msgid "通道 EQ 四段编辑面"
+msgstr "채널 EQ 4밴드 편집기"
+
+msgid "通道 EQ 第二中峰 Q"
+msgstr "채널 EQ 미드 피크 2 Q"
+
+msgid "通道 EQ 第二中峰 增益（dB）"
+msgstr "채널 EQ 미드 피크 2 게인(dB)"
+
+msgid "通道 EQ 第二中峰 频率（Hz）"
+msgstr "채널 EQ 미드 피크 2 주파수(Hz)"
+
+msgid "通道 EQ 高架 增益（dB）"
+msgstr "채널 EQ 하이 셸프 게인(dB)"
+
+msgid "通道 EQ 高架 频率（Hz）"
+msgstr "채널 EQ 하이 셸프 주파수(Hz)"
+
+msgid "通道 EQ：四段增益 / 频率 / Q"
+msgstr "채널 EQ: 4밴드 게인 / 주파수 / Q"
+
+msgid "重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)"
+msgstr "다시 실행 (Cmd/Ctrl+Shift+Z / Ctrl+Y)"
+
+msgid "重新检测"
+msgstr "다시 검사"
+
+msgid "重新检测静音排查清单"
+msgstr "무음 체크리스트 다시 검사"
+
+msgid "静音排查清单"
+msgstr "무음 체크리스트"
+
+msgid "静音排查清单面板"
+msgstr "무음 체크리스트 패널"
+
+msgid "音高"
+msgstr "피치"
+
+msgid "高架"
+msgstr "하이 셸프"
+
+msgid "鼓机步进网格"
+msgstr "드럼 스텝 그리드"
+
+msgid "鼓机步进网格 (Pattern)..."
+msgstr "드럼 스텝 그리드 (Pattern)..."
+
+msgid "鼓机步进网格面板"
+msgstr "드럼 스텝 그리드 패널"
+
+msgid "节点与连线来自工程路由图；改线后引擎按新路由出声，非法连线会被拒绝并说明原因。"
+msgstr "노드와 연결은 프로젝트 라우팅에서 옴; 엔진은 새 경로를 따르고 잘못된 연결은 이유와 함께 거부됨."
+
+msgid "节点"
+msgstr "노드"
+
+msgid "没有路由节点"
+msgstr "라우팅 노드 없음"
+
+msgid "连线"
+msgstr "연결"
+
+msgid "没有路由连线"
+msgstr "연결 없음"
+
+msgid "断开 {}"
+msgstr "{} 연결 끊기"
+
+msgid "断开"
+msgstr "연결 끊기"
+
+msgid "改目标 {}"
+msgstr "{} 대상 변경"
+
+msgid "改目标"
+msgstr "대상 변경"
+
+msgid "改到："
+msgstr "변경 대상:"
+
+msgid "改到 {}"
+msgstr "{}로 변경"
+
+msgid "新建连接"
+msgstr "새 연결"
+
+msgid "没有可用的源轨道（请先选中一条轨道）"
+msgstr "소스 트랙 없음(먼저 트랙 선택)"
+
+msgid "为 {} 添加连接："
+msgstr "{}에 연결 추가:"
+
+msgid "为 {} 添加连接"
+msgstr "{}에 연결 추가"
+
+msgid "工程里没有可用的目标（总线或主输出）"
+msgstr "프로젝트에 대상 없음(버스 또는 마스터)"
+
+msgid "设为输出 {}"
+msgstr "{}를 출력으로 설정"
+
+msgid "设为输出"
+msgstr "출력으로 설정"
+
+msgid "添加发送 {}"
+msgstr "{}에 센드 추가"
+
+msgid "添加发送"
+msgstr "센드 추가"
+
+msgid "下一步：{}"
+msgstr "다음: {}"
+
+msgid "已接入"
+msgstr "연결됨"
+
+msgid "未接入 eq_low_*"
+msgstr "미연결 eq_low_*"
+
+msgid "未接入 eq_mid_*"
+msgstr "미연결 eq_mid_*"
+
+msgid "未接入 eq_mid2_*"
+msgstr "미연결 eq_mid2_*"
+
+msgid "未接入 eq_high_*"
+msgstr "미연결 eq_high_*"

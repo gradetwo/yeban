@@ -3123,12 +3123,6 @@ msgstr "周波数応答データなし"
 msgid "第 {} 件"
 msgstr "{} 番目"
 
-msgid "位置 {}%"
-msgstr "ポジション {}%"
-
-msgid "低频 {}"
-msgstr "低域 {}"
-
 msgid "截止 {} Hz"
 msgstr "カットオフ {} Hz"
 
@@ -3321,12 +3315,6 @@ msgstr "バンド"
 msgid "频段层开关"
 msgstr "バンドレイヤー切り替え"
 
-msgid "可调参数"
-msgstr "調整可能なパラメーター"
-
-msgid "POS 鼓机位置"
-msgstr "POS ドラム位置"
-
 msgid "取消分轨导出"
 msgstr "ステム書き出しをキャンセル"
 
@@ -3485,33 +3473,439 @@ msgid "提高节拍器音量"
 msgstr "メトロノームの音量を上げる"
 # --- T-FIX-636: clip context menu (arrangement.slint) ---
 #: crates/yeban-app/ui/arrangement.slint
-msgid "切分于播放头"
-msgstr "再生ヘッド位置で分割"
-
-msgid "修剪起点至播放头"
-msgstr "先頭を再生ヘッドまでトリム"
-
-msgid "修剪终点至播放头"
-msgstr "終端を再生ヘッドまでトリム"
-
-msgid "淡入 1 拍"
-msgstr "1拍のフェードイン"
-
-msgid "淡出 1 拍"
-msgstr "1拍のフェードアウト"
-
-msgid "淡入 1 小节"
-msgstr "1小節のフェードイン"
-
-msgid "淡出 1 小节"
-msgstr "1小節のフェードアウト"
-
-msgid "移除淡入淡出"
-msgstr "フェードを削除"
-
-# --- T-FIX-1056: primary / secondary clip selection ---
 msgid "主选中"
 msgstr "主選択"
 
 msgid "次选中"
 msgstr "副選択"
+
+# --- pack59 integration ---
+
+msgid "ADM 数据目录（axml/bxml/sxml/chna 文件名即块名）"
+msgstr "ADM データディレクトリ（axml/bxml/sxml/chna ファイル名がチャンク名）"
+
+msgid "ADM 数据目录（空 = 不写；填写即导出 BW64）"
+msgstr "ADM データディレクトリ（空 = 書かない；入力で BW64 書き出し）"
+
+msgid "EQ 级已关闭（eq_enabled=0）· 参数可编辑，但 DSP 当前旁路"
+msgstr "EQ 段オフ（eq_enabled=0）· パラメータ編集可、DSP はバイパス中"
+
+msgid "Pattern 长度 {} 小节"
+msgstr "パターン長 {} 小節"
+
+msgid "Pattern 长度（小节）"
+msgstr "パターン長（小節）"
+
+msgid "SFZ 装载详情"
+msgstr "SFZ 読み込み詳細"
+
+msgid "{} 第 {} 步：关"
+msgstr "{} ステップ {}：オフ"
+
+msgid "{} 第 {} 步：开"
+msgstr "{} ステップ {}：オン"
+
+msgid "上一小节"
+msgstr "前の小節"
+
+msgid "上移设备 {}"
+msgstr "デバイス {} を上へ"
+
+msgid "下一小节"
+msgstr "次の小節"
+
+msgid "下一步动作"
+msgstr "次のアクション"
+
+msgid "下移设备 {}"
+msgstr "デバイス {} を下へ"
+
+msgid "中峰"
+msgstr "ミッドピーク"
+
+msgid "为这条轨装入通道 EQ（四段，含 eq_mid2_*）"
+msgstr "このトラックにチャンネル EQ を読み込む（4バンド、eq_mid2_* 含む）"
+
+msgid "低架"
+msgstr "ローシェルフ"
+
+msgid "保存并打开"
+msgstr "保存して開く"
+
+msgid "先生成一条 loop，再在这里开关步进。"
+msgstr "まずループを生成し、ここでステップを切り替えます。"
+
+msgid "全曲"
+msgstr "曲全体"
+
+msgid "关闭 SFZ 装载详情"
+msgstr "SFZ 詳細を閉じる"
+
+msgid "关闭步进网格"
+msgstr "ステップグリッドを閉じる"
+
+msgid "关闭通道 EQ 编辑面"
+msgstr "チャンネル EQ エディタを閉じる"
+
+msgid "关闭静音排查清单"
+msgstr "無音チェックリストを閉じる"
+
+msgid "力度数值（0–127，选中音符）"
+msgstr "ベロシティ（0–127、選択ノート）"
+
+msgid "启用设备 {}"
+msgstr "デバイス {} を有効化"
+
+msgid "吸附"
+msgstr "スナップ"
+
+msgid "在设备链中上移一台"
+msgstr "デバイスチェーンで上へ"
+
+msgid "在设备链中下移一台"
+msgstr "デバイスチェーンで下へ"
+
+msgid "实测 · 尚未导出（导出前预检，完成后显示真峰值与 LUFS）"
+msgstr "実測 · 未書き出し（事前チェック、完了後にトゥルーピークと LUFS）"
+
+msgid "导出前峰值预检"
+msgstr "書き出し前ピークチェック"
+
+msgid "导出结果：路径 / 范围 / 真峰值 / LUFS"
+msgstr "書き出し結果：パス / 範囲 / トゥルーピーク / LUFS"
+
+msgid "导出范围（选循环 / 选中片段可自动带出时长）"
+msgstr "書き出し範囲（ループ / 選択クリップで長さ自動）"
+
+msgid "导出范围：全曲"
+msgstr "範囲：曲全体"
+
+msgid "导出范围：当前循环区间"
+msgstr "範囲：現在のループ"
+
+msgid "导出范围：当前选中片段"
+msgstr "範囲：選択クリップ"
+
+msgid "将最新导入音频摆放到新音频轨（播放头）"
+msgstr "最新の取り込み音声を新規オーディオトラックへ（再生ヘッド）"
+
+msgid "展开 SFZ 装载详情"
+msgstr "SFZ 詳細を展開"
+
+msgid "工程拍号 分子/分母"
+msgstr "拍子 分子/分母"
+
+msgid "工程拍号： 点击编辑 (分子/分母)；改后小节线按新拍号重排，已有片段 tick 不变"
+msgstr "拍子：クリックで編集（分子/分母）；小節線は追従、クリップ tick は不変"
+
+msgid "工程拍号： 点击编辑输入 (分子/分母, 如 3/4)"
+msgstr "拍子：クリックで編集（分子/分母、例 3/4）"
+
+msgid "应用通道 EQ 第 1 段并关闭编辑面"
+msgstr "EQ バンド1を適用して閉じる"
+
+msgid "应用通道 EQ 第 2 段并关闭编辑面"
+msgstr "EQ バンド2を適用して閉じる"
+
+msgid "应用通道 EQ 第 3 段并关闭编辑面"
+msgstr "EQ バンド3を適用して閉じる"
+
+msgid "应用通道 EQ 第 4 段并关闭编辑面"
+msgstr "EQ バンド4を適用して閉じる"
+
+msgid "延长 pattern 长度"
+msgstr "パターンを延長"
+
+msgid "弹性 · 拉伸 5% / 音高 10 音分"
+msgstr "エラスティック · ストレッチ 5% / ピッチ 10 セント"
+
+msgid "弹性拉伸与音高移动"
+msgstr "エラスティック・ストレッチとピッチ移動"
+
+msgid "当前导出范围"
+msgstr "現在の書き出し範囲"
+
+msgid "总输出静音 (导出不受影响)"
+msgstr "マスターミュート（書き出しに影響なし）"
+
+msgid "总输出静音： 只静音监听，电平表仍显示信号，导出自动旁通"
+msgstr "マスターミュート：モニターのみ無音；メーターは信号表示；書き出しはバイパス"
+
+msgid "打开工程前要先保存吗？直接打开会丢掉这次未保存的改动。"
+msgstr "開く前に保存しますか？直接開くと未保存の変更は失われます。"
+
+msgid "打开步进网格"
+msgstr "ステップグリッドを開く"
+
+msgid "打开输出目录"
+msgstr "出力フォルダを開く"
+
+msgid "打开输出目录（仅最近一次成功导出）"
+msgstr "出力フォルダを開く（直近の成功書き出しのみ）"
+
+msgid "拉伸"
+msgstr "ストレッチ"
+
+msgid "按契约缺省值装一台内置 EQ（含 T-FIX-2005119 的 eq_mid2_*）"
+msgstr "契約デフォルトで内蔵 EQ を読み込む（T-FIX-2005119 の eq_mid2_* 含む）"
+
+msgid "放到当前音频轨"
+msgstr "現在のオーディオトラックへ配置"
+
+msgid "放弃并打开"
+msgstr "破棄して開く"
+
+msgid "放当前轨"
+msgstr "現在のトラック"
+
+msgid "数值来自已有 module-status 回执；未提供或不可用的字段会明写原因。"
+msgstr "値は module-status 領収書由来；利用不可の項目は理由を明記。"
+
+msgid "新建音频轨并放到播放头"
+msgstr "再生ヘッドに新規オーディオトラック"
+
+msgid "新轨+播放头"
+msgstr "新規トラック+再生ヘッド"
+
+msgid "旁路设备 {}"
+msgstr "デバイス {} をバイパス"
+
+msgid "未接入：这条轨没有通道 EQ 设备，DSP 不会处理这四段"
+msgstr "未接続：このトラックにチャンネル EQ がなく、DSP は処理しません"
+
+msgid "检查项"
+msgstr "チェック項目"
+
+msgid "步进网格"
+msgstr "ステップグリッド"
+
+msgid "每项都来自当前运行状态；未播放或取不到读数时会明确标为未检测。"
+msgstr "各項目は現在の状態由来；未検出は明示されます。"
+
+msgid "点击方块开关该步；所有编辑立即写入工程，可用撤销恢复。"
+msgstr "セルをクリックでステップ切替；編集は即時反映され取り消し可能。"
+
+msgid "片段右缘裁剪"
+msgstr "クリップ右端トリム"
+
+msgid "片段左缘裁剪"
+msgstr "クリップ左端トリム"
+
+msgid "留空 = 未测量（录音时不补偿并响亮提示）；填入后按本机采样率换算并前移落点。"
+msgstr "空 = 未測定（補正なし、明示警告）；入力時はサンプルレート換算で前倒し。"
+
+msgid "第 {} / {} 小节"
+msgstr "{} / {} 小節"
+
+msgid "第 {} 步"
+msgstr "ステップ {}"
+
+msgid "第二中峰"
+msgstr "ミッドピーク2"
+
+msgid "结果 · 尚未导出"
+msgstr "結果 · 未書き出し"
+
+msgid "结论"
+msgstr "結論"
+
+msgid "编排层吸附开关"
+msgstr "アレンジ・スナップ"
+
+msgid "编排层吸附： 开时剪辑按所选网格拖动，关时自由拖动"
+msgstr "スナップ：オンでグリッド吸着、オフで自由ドラッグ"
+
+msgid "编排层网格精度"
+msgstr "アレンジ・グリッド精度"
+
+msgid "编排层网格精度： 点击循环 1/1 ... 1/64（与卷帘同一张音符值表）"
+msgstr "グリッド：クリックで 1/1 ... 1/64 循環（ピアノロールと同じ表）"
+
+msgid "缩短 pattern 长度"
+msgstr "パターンを短縮"
+
+msgid "范围：全曲"
+msgstr "範囲：曲全体"
+
+msgid "裁剪右缘"
+msgstr "右端トリム"
+
+msgid "裁剪左缘"
+msgstr "左端トリム"
+
+msgid "装入通道 EQ"
+msgstr "チャンネル EQ を読み込む"
+
+msgid "设备 {} · 读数来自工程设备参数"
+msgstr "デバイス {} · 値はプロジェクトのデバイスパラメータ由来"
+
+msgid "读数 / 原因"
+msgstr "値 / 理由"
+
+msgid "路由图"
+msgstr "ルーティンググラフ"
+
+msgid "路由图：节点与连线的可视编辑面"
+msgstr "ルーティンググラフ：ノードと接続の視覚エディタ"
+
+msgid "轨道 {} 自动化角标 {}"
+msgstr "トラック {} オートメーション {}"
+
+msgid "轨道 {} 通道 EQ 四段编辑"
+msgstr "トラック {} チャンネル EQ 4バンド編集"
+
+msgid "输入延迟（毫秒）"
+msgstr "入力レイテンシ（ms）"
+
+msgid "输入延迟（毫秒；留空表示未测量）"
+msgstr "入力レイテンシ（ms；空 = 未測定）"
+
+msgid "选中片段"
+msgstr "選択クリップ"
+
+msgid "通道 EQ · {}"
+msgstr "チャンネル EQ · {}"
+
+msgid "通道 EQ 中峰 Q"
+msgstr "チャンネル EQ ミッドピーク Q"
+
+msgid "通道 EQ 中峰 增益（dB）"
+msgstr "チャンネル EQ ミッドピーク ゲイン（dB）"
+
+msgid "通道 EQ 中峰 频率（Hz）"
+msgstr "チャンネル EQ ミッドピーク 周波数（Hz）"
+
+msgid "通道 EQ 低架 增益（dB）"
+msgstr "チャンネル EQ ローシェルフ ゲイン（dB）"
+
+msgid "通道 EQ 低架 频率（Hz）"
+msgstr "チャンネル EQ ローシェルフ 周波数（Hz）"
+
+msgid "通道 EQ 四段编辑面"
+msgstr "チャンネル EQ 4バンドエディタ"
+
+msgid "通道 EQ 第二中峰 Q"
+msgstr "チャンネル EQ ミッドピーク2 Q"
+
+msgid "通道 EQ 第二中峰 增益（dB）"
+msgstr "チャンネル EQ ミッドピーク2 ゲイン（dB）"
+
+msgid "通道 EQ 第二中峰 频率（Hz）"
+msgstr "チャンネル EQ ミッドピーク2 周波数（Hz）"
+
+msgid "通道 EQ 高架 增益（dB）"
+msgstr "チャンネル EQ ハイシェルフ ゲイン（dB）"
+
+msgid "通道 EQ 高架 频率（Hz）"
+msgstr "チャンネル EQ ハイシェルフ 周波数（Hz）"
+
+msgid "通道 EQ：四段增益 / 频率 / Q"
+msgstr "チャンネル EQ：4バンド ゲイン / 周波数 / Q"
+
+msgid "重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)"
+msgstr "やり直し (Cmd/Ctrl+Shift+Z / Ctrl+Y)"
+
+msgid "重新检测"
+msgstr "再チェック"
+
+msgid "重新检测静音排查清单"
+msgstr "無音チェックリストを再実行"
+
+msgid "静音排查清单"
+msgstr "無音チェックリスト"
+
+msgid "静音排查清单面板"
+msgstr "無音チェックリストパネル"
+
+msgid "音高"
+msgstr "ピッチ"
+
+msgid "高架"
+msgstr "ハイシェルフ"
+
+msgid "鼓机步进网格"
+msgstr "ドラム・ステップグリッド"
+
+msgid "鼓机步进网格 (Pattern)..."
+msgstr "ドラム・ステップグリッド (Pattern)..."
+
+msgid "鼓机步进网格面板"
+msgstr "ドラム・ステップグリッドパネル"
+
+msgid "节点与连线来自工程路由图；改线后引擎按新路由出声，非法连线会被拒绝并说明原因。"
+msgstr "ノードと接続はプロジェクトのルーティング由来；エンジンは新経路に従い、不正な接続は理由付きで拒否されます。"
+
+msgid "节点"
+msgstr "ノード"
+
+msgid "没有路由节点"
+msgstr "ルーティングノードなし"
+
+msgid "连线"
+msgstr "接続"
+
+msgid "没有路由连线"
+msgstr "接続なし"
+
+msgid "断开 {}"
+msgstr "{} を切断"
+
+msgid "断开"
+msgstr "切断"
+
+msgid "改目标 {}"
+msgstr "{} の宛先変更"
+
+msgid "改目标"
+msgstr "宛先変更"
+
+msgid "改到："
+msgstr "変更先："
+
+msgid "改到 {}"
+msgstr "{} へ変更"
+
+msgid "新建连接"
+msgstr "新規接続"
+
+msgid "没有可用的源轨道（请先选中一条轨道）"
+msgstr "ソーストラックなし（まずトラックを選択）"
+
+msgid "为 {} 添加连接："
+msgstr "{} に接続を追加："
+
+msgid "为 {} 添加连接"
+msgstr "{} に接続を追加"
+
+msgid "工程里没有可用的目标（总线或主输出）"
+msgstr "プロジェクトに宛先なし（バスまたはマスター）"
+
+msgid "设为输出 {}"
+msgstr "{} を出力に設定"
+
+msgid "设为输出"
+msgstr "出力に設定"
+
+msgid "添加发送 {}"
+msgstr "{} へセンド追加"
+
+msgid "添加发送"
+msgstr "センド追加"
+
+msgid "下一步：{}"
+msgstr "次：{}"
+
+msgid "已接入"
+msgstr "接続済み"
+
+msgid "未接入 eq_low_*"
+msgstr "未接続 eq_low_*"
+
+msgid "未接入 eq_mid_*"
+msgstr "未接続 eq_mid_*"
+
+msgid "未接入 eq_mid2_*"
+msgstr "未接続 eq_mid2_*"
+
+msgid "未接入 eq_high_*"
+msgstr "未接続 eq_high_*"

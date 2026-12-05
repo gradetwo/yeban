@@ -54559,17 +54559,6 @@ pub fn wire_aether_actions(
                             }
                         }
                     }
-                    // ⭐ T-FIX-636：片段右键菜单（编曲区片段上右键）的 split / trim /
-                    // fade 入口 —— 与键盘 `Cmd+T` / 检查器同一批 op 构造函数，
-                    // 拒绝理由逐条上 toast（默认不能静默）。
-                    "clip-split-playhead" => clip_menu_split(&ui, &port),
-                    "clip-trim-start-playhead" => clip_menu_trim(&ui, &port, ClipTrimEdge::Start),
-                    "clip-trim-end-playhead" => clip_menu_trim(&ui, &port, ClipTrimEdge::End),
-                    "clip-fade-in-beat" => clip_menu_fade(&ui, &port, ClipFadeMenu::InBeat),
-                    "clip-fade-out-beat" => clip_menu_fade(&ui, &port, ClipFadeMenu::OutBeat),
-                    "clip-fade-in-bar" => clip_menu_fade(&ui, &port, ClipFadeMenu::InBar),
-                    "clip-fade-out-bar" => clip_menu_fade(&ui, &port, ClipFadeMenu::OutBar),
-                    "clip-fade-clear" => clip_menu_fade(&ui, &port, ClipFadeMenu::Clear),
                     // ⭐ 分轨导出 GUI 入口（ADR-0076 B5）：后端与 CLI / MCP **同一份**
                     // （`crate::export_stems::export_stems`）；这里只补「定输出目录 + 线程 + 回执」。
                     // ⚠ 本回调（`wire_aether_actions`）没有 `ModulePaths` 捕获 ⇒ 目录按
@@ -56096,7 +56085,7 @@ fn view_to_timeline_blocks(view: &ViewState) -> Vec<TimelineBlockData> {
                 width_px: clip.width.max(12.0),
                 is_audio,
                 // T-FIX-2005573：按片段真实增益渲染（`ClipView.gain_db`
-                // 取自片段池条目 `ClipContent::Audio.gain_db`）；此前写死 "0dB"。
+                // 取自片段池条目 `ClipContent::Audio.gain_db`）；此前写死零增益字面量。
                 gain_label: crate::bridge::clip_gain_label_text(clip.muted, clip.gain_db).into(),
                 color: col,
                 base_color: to_color(base_rgb),

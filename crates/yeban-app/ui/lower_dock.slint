@@ -3853,13 +3853,13 @@ export component UnifiedLowerDock inherits Rectangle {
                         Text { x: 260px; y: 16px; width: 60px; height: 22px; text: "—"; color: Tokens.skin-text-dim; font-size: 9px; vertical-alignment: center; }
                         Text {
                             x: 330px; y: 16px; width: Math.max(80px, parent.width - 406px); height: 22px;
-                            text: root.eq-connected(root.eq-open-track, 0) ? "已接入" : "未接入 eq_low_*";
+                            text: root.eq-connected(root.eq-open-track, 0) ? @tr("已接入") : @tr("未接入 eq_low_*");
                             color: root.eq-connected(root.eq-open-track, 0) ? Theme.status-ok : Theme.status-warn;
                             font-size: 9px; vertical-alignment: center; overflow: elide;
                         }
                         Rectangle {
                             x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Theme.accent; background: Theme.accent.with-alpha(0.12);
-                            Text { text: "应用"; width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: @tr("应用"); width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
                             eq0_apply_touch := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
                                 accessible-role: button;
@@ -3895,13 +3895,13 @@ export component UnifiedLowerDock inherits Rectangle {
                         }
                         Text {
                             x: 330px; y: 16px; width: Math.max(80px, parent.width - 406px); height: 22px;
-                            text: root.eq-connected(root.eq-open-track, 1) ? "已接入" : "未接入 eq_mid_*";
+                            text: root.eq-connected(root.eq-open-track, 1) ? @tr("已接入") : @tr("未接入 eq_mid_*");
                             color: root.eq-connected(root.eq-open-track, 1) ? Theme.status-ok : Theme.status-warn;
                             font-size: 9px; vertical-alignment: center; overflow: elide;
                         }
                         Rectangle {
                             x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Theme.accent; background: Theme.accent.with-alpha(0.12);
-                            Text { text: "应用"; width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: @tr("应用"); width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
                             eq1_apply_touch := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
                                 accessible-role: button;
@@ -3937,13 +3937,13 @@ export component UnifiedLowerDock inherits Rectangle {
                         }
                         Text {
                             x: 330px; y: 16px; width: Math.max(80px, parent.width - 406px); height: 22px;
-                            text: root.eq-connected(root.eq-open-track, 2) ? "已接入" : "未接入 eq_mid2_*";
+                            text: root.eq-connected(root.eq-open-track, 2) ? @tr("已接入") : @tr("未接入 eq_mid2_*");
                             color: root.eq-connected(root.eq-open-track, 2) ? Theme.status-ok : Theme.status-warn;
                             font-size: 9px; vertical-alignment: center; overflow: elide;
                         }
                         Rectangle {
                             x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Theme.accent; background: Theme.accent.with-alpha(0.12);
-                            Text { text: "应用"; width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: @tr("应用"); width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
                             eq2_apply_touch := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
                                 accessible-role: button;
@@ -3977,13 +3977,13 @@ export component UnifiedLowerDock inherits Rectangle {
                         Text { x: 260px; y: 16px; width: 60px; height: 22px; text: "—"; color: Tokens.skin-text-dim; font-size: 9px; vertical-alignment: center; }
                         Text {
                             x: 330px; y: 16px; width: Math.max(80px, parent.width - 406px); height: 22px;
-                            text: root.eq-connected(root.eq-open-track, 3) ? "已接入" : "未接入 eq_high_*";
+                            text: root.eq-connected(root.eq-open-track, 3) ? @tr("已接入") : @tr("未接入 eq_high_*");
                             color: root.eq-connected(root.eq-open-track, 3) ? Theme.status-ok : Theme.status-warn;
                             font-size: 9px; vertical-alignment: center; overflow: elide;
                         }
                         Rectangle {
                             x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Theme.accent; background: Theme.accent.with-alpha(0.12);
-                            Text { text: "应用"; width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: @tr("应用"); width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
                             eq3_apply_touch := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
                                 accessible-role: button;

@@ -35,22 +35,22 @@ export component RoutingGraphView inherits VerticalLayout {
 
     accessible-role: region;
     accessible-id: "routing-graph";
-    accessible-label: "路由图";
+    accessible-label: @tr("路由图");
     spacing: Tokens.space-5;
     padding: Tokens.space-5;
 
     Text {
-        text: "路由图";
+        text: @tr("路由图");
         font-family: Tokens.font-ui;
         font-size: Tokens.font-size-lg;
         font-weight: 700;
         color: Tokens.skin-text-strong;
         accessible-role: text;
-        accessible-label: "路由图";
+        accessible-label: @tr("路由图");
     }
 
     Text {
-        text: "节点与连线来自工程路由图；改线后引擎按新路由出声，非法连线会被拒绝并说明原因。";
+        text: @tr("节点与连线来自工程路由图；改线后引擎按新路由出声，非法连线会被拒绝并说明原因。");
         font-family: Tokens.font-ui;
         font-size: Tokens.font-size-sm;
         color: Tokens.skin-text-dim;
@@ -61,16 +61,16 @@ export component RoutingGraphView inherits VerticalLayout {
     VerticalLayout {
         spacing: Tokens.space-2;
         Text {
-            text: "节点";
+            text: @tr("节点");
             font-family: Tokens.font-ui;
             font-size: Tokens.font-size-md;
             font-weight: 700;
             color: Tokens.skin-text-strong;
             accessible-role: text;
-            accessible-label: "节点";
+            accessible-label: @tr("节点");
         }
         if routing-node-labels.length == 0: Text {
-            text: "没有路由节点";
+            text: @tr("没有路由节点");
             font-family: Tokens.font-ui;
             font-size: Tokens.font-size-sm;
             color: Tokens.skin-text-dim;
@@ -92,16 +92,16 @@ export component RoutingGraphView inherits VerticalLayout {
     VerticalLayout {
         spacing: Tokens.space-2;
         Text {
-            text: "连线";
+            text: @tr("连线");
             font-family: Tokens.font-ui;
             font-size: Tokens.font-size-md;
             font-weight: 700;
             color: Tokens.skin-text-strong;
             accessible-role: text;
-            accessible-label: "连线";
+            accessible-label: @tr("连线");
         }
         if routing-edge-labels.length == 0: Text {
-            text: "没有路由连线";
+            text: @tr("没有路由连线");
             font-family: Tokens.font-ui;
             font-size: Tokens.font-size-sm;
             color: Tokens.skin-text-dim;
@@ -124,12 +124,12 @@ export component RoutingGraphView inherits VerticalLayout {
                 // 断开：立即提交。
                 TouchArea {
                     accessible-role: button;
-                    accessible-label: "断开 " + label;
+                    accessible-label: @tr("断开 {}", label);
                     accessible-id: "routing-" + i + "-disconnect-button";
                     accessible-action-default => { root.route-disconnect(routing-edge-ids[i]); }
                     clicked => { root.route-disconnect(routing-edge-ids[i]); }
                     Text {
-                        text: "断开";
+                        text: @tr("断开");
                         font-family: Tokens.font-ui;
                         font-size: Tokens.font-size-sm;
                         color: Tokens.accent;
@@ -138,7 +138,7 @@ export component RoutingGraphView inherits VerticalLayout {
                 // 改目标：侧链边不在路由图里改目标（桥 planner 也会拒）。
                 if routing-edge-kinds[i] != "sidechain": TouchArea {
                     accessible-role: button;
-                    accessible-label: "改目标 " + label;
+                    accessible-label: @tr("改目标 {}", label);
                     accessible-id: "routing-" + i + "-rewire-button";
                     accessible-action-default => {
                         if (root.rewiring-edge-id == routing-edge-ids[i]) {
@@ -155,7 +155,7 @@ export component RoutingGraphView inherits VerticalLayout {
                         }
                     }
                     Text {
-                        text: "改目标";
+                        text: @tr("改目标");
                         font-family: Tokens.font-ui;
                         font-size: Tokens.font-size-sm;
                         color: Tokens.accent;
@@ -166,14 +166,14 @@ export component RoutingGraphView inherits VerticalLayout {
             if root.rewiring-edge-id == routing-edge-ids[i]: VerticalLayout {
                 spacing: Tokens.space-2;
                 Text {
-                    text: "改到：";
+                    text: @tr("改到：");
                     font-family: Tokens.font-ui;
                     font-size: Tokens.font-size-sm;
                     color: Tokens.skin-text-dim;
                 }
                 for dest-name[j] in routing-destination-names: TouchArea {
                     accessible-role: button;
-                    accessible-label: "改到 " + dest-name;
+                    accessible-label: @tr("改到 {}", dest-name);
                     accessible-id: "routing-rewire-dest-" + j + "-button";
                     accessible-action-default => {
                         root.route-rewire(routing-edge-ids[i], routing-destination-ids[j]);
@@ -198,30 +198,30 @@ export component RoutingGraphView inherits VerticalLayout {
     VerticalLayout {
         spacing: Tokens.space-2;
         Text {
-            text: "新建连接";
+            text: @tr("新建连接");
             font-family: Tokens.font-ui;
             font-size: Tokens.font-size-md;
             font-weight: 700;
             color: Tokens.skin-text-strong;
             accessible-role: text;
-            accessible-label: "新建连接";
+            accessible-label: @tr("新建连接");
         }
         if routing-source-label == "": Text {
-            text: "没有可用的源轨道（请先选中一条轨道）";
+            text: @tr("没有可用的源轨道（请先选中一条轨道）");
             font-family: Tokens.font-ui;
             font-size: Tokens.font-size-sm;
             color: Tokens.skin-text-dim;
         }
         if routing-source-label != "": Text {
-            text: "为 " + routing-source-label + " 添加连接：";
+            text: @tr("为 {} 添加连接：", routing-source-label);
             font-family: Tokens.font-ui;
             font-size: Tokens.font-size-sm;
             color: Tokens.skin-text-body;
             accessible-role: text;
-            accessible-label: "为 " + routing-source-label + " 添加连接";
+            accessible-label: @tr("为 {} 添加连接", routing-source-label);
         }
         if routing-source-label != "" && routing-destination-names.length == 0: Text {
-            text: "工程里没有可用的目标（总线或主输出）";
+            text: @tr("工程里没有可用的目标（总线或主输出）");
             font-family: Tokens.font-ui;
             font-size: Tokens.font-size-sm;
             color: Tokens.skin-text-dim;
@@ -238,12 +238,12 @@ export component RoutingGraphView inherits VerticalLayout {
             }
             TouchArea {
                 accessible-role: button;
-                accessible-label: "设为输出 " + dest-name;
+                accessible-label: @tr("设为输出 {}", dest-name);
                 accessible-id: "routing-dest-" + j + "-output-button";
                 accessible-action-default => { root.route-connect(routing-destination-ids[j], "output"); }
                 clicked => { root.route-connect(routing-destination-ids[j], "output"); }
                 Text {
-                    text: "设为输出";
+                    text: @tr("设为输出");
                     font-family: Tokens.font-ui;
                     font-size: Tokens.font-size-sm;
                     color: Tokens.accent;
@@ -251,12 +251,12 @@ export component RoutingGraphView inherits VerticalLayout {
             }
             TouchArea {
                 accessible-role: button;
-                accessible-label: "添加发送 " + dest-name;
+                accessible-label: @tr("添加发送 {}", dest-name);
                 accessible-id: "routing-dest-" + j + "-send-button";
                 accessible-action-default => { root.route-connect(routing-destination-ids[j], "send"); }
                 clicked => { root.route-connect(routing-destination-ids[j], "send"); }
                 Text {
-                    text: "添加发送";
+                    text: @tr("添加发送");
                     font-family: Tokens.font-ui;
                     font-size: Tokens.font-size-sm;
                     color: Tokens.accent;

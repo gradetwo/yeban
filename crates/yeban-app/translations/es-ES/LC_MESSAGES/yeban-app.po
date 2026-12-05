@@ -3123,12 +3123,6 @@ msgstr "Sin datos de respuesta en frecuencia"
 msgid "第 {} 件"
 msgstr "Unidad {}"
 
-msgid "位置 {}%"
-msgstr "Posición {} %"
-
-msgid "低频 {}"
-msgstr "Graves {}"
-
 msgid "截止 {} Hz"
 msgstr "Corte {} Hz"
 
@@ -3321,12 +3315,6 @@ msgstr "Banda"
 msgid "频段层开关"
 msgstr "Interruptor de capa de banda"
 
-msgid "可调参数"
-msgstr "Parámetros ajustables"
-
-msgid "POS 鼓机位置"
-msgstr "Posición POS de batería"
-
 msgid "取消分轨导出"
 msgstr "Cancelar exportación de stems"
 
@@ -3485,33 +3473,439 @@ msgid "提高节拍器音量"
 msgstr "Subir el volumen del metrónomo"
 # --- T-FIX-636: clip context menu (arrangement.slint) ---
 #: crates/yeban-app/ui/arrangement.slint
-msgid "切分于播放头"
-msgstr "Dividir en el cabezal"
-
-msgid "修剪起点至播放头"
-msgstr "Recortar inicio al cabezal"
-
-msgid "修剪终点至播放头"
-msgstr "Recortar fin al cabezal"
-
-msgid "淡入 1 拍"
-msgstr "Fundido de entrada 1 pulso"
-
-msgid "淡出 1 拍"
-msgstr "Fundido de salida 1 pulso"
-
-msgid "淡入 1 小节"
-msgstr "Fundido de entrada 1 compás"
-
-msgid "淡出 1 小节"
-msgstr "Fundido de salida 1 compás"
-
-msgid "移除淡入淡出"
-msgstr "Quitar fundidos"
-
-# --- T-FIX-1056: primary / secondary clip selection ---
 msgid "主选中"
 msgstr "Selección principal"
 
 msgid "次选中"
 msgstr "Selección secundaria"
+
+# --- pack59 integration ---
+
+msgid "ADM 数据目录（axml/bxml/sxml/chna 文件名即块名）"
+msgstr "Directorio de datos ADM (axml/bxml/sxml/chna: los nombres de archivo son nombres de chunk)"
+
+msgid "ADM 数据目录（空 = 不写；填写即导出 BW64）"
+msgstr "Directorio de datos ADM (vacío = no se escribe; con valor = exporta BW64)"
+
+msgid "EQ 级已关闭（eq_enabled=0）· 参数可编辑，但 DSP 当前旁路"
+msgstr "Etapa EQ desactivada (eq_enabled=0) · parámetros editables, DSP en bypass"
+
+msgid "Pattern 长度 {} 小节"
+msgstr "Longitud del pattern: {} compases"
+
+msgid "Pattern 长度（小节）"
+msgstr "Longitud del pattern (compases)"
+
+msgid "SFZ 装载详情"
+msgstr "Detalles de carga SFZ"
+
+msgid "{} 第 {} 步：关"
+msgstr "{} paso {}: off"
+
+msgid "{} 第 {} 步：开"
+msgstr "{} paso {}: on"
+
+msgid "上一小节"
+msgstr "Compás anterior"
+
+msgid "上移设备 {}"
+msgstr "Subir dispositivo {}"
+
+msgid "下一小节"
+msgstr "Compás siguiente"
+
+msgid "下一步动作"
+msgstr "Acción siguiente"
+
+msgid "下移设备 {}"
+msgstr "Bajar dispositivo {}"
+
+msgid "中峰"
+msgstr "Pico medio"
+
+msgid "为这条轨装入通道 EQ（四段，含 eq_mid2_*）"
+msgstr "Cargar EQ de canal en esta pista (4 bandas, incl. eq_mid2_*)"
+
+msgid "低架"
+msgstr "Shelf grave"
+
+msgid "保存并打开"
+msgstr "Guardar y abrir"
+
+msgid "先生成一条 loop，再在这里开关步进。"
+msgstr "Genera primero un loop y luego activa los pasos aquí."
+
+msgid "全曲"
+msgstr "Canción completa"
+
+msgid "关闭 SFZ 装载详情"
+msgstr "Cerrar detalles SFZ"
+
+msgid "关闭步进网格"
+msgstr "Cerrar rejilla de pasos"
+
+msgid "关闭通道 EQ 编辑面"
+msgstr "Cerrar editor EQ de canal"
+
+msgid "关闭静音排查清单"
+msgstr "Cerrar lista de silencio"
+
+msgid "力度数值（0–127，选中音符）"
+msgstr "Velocidad (0-127, nota seleccionada)"
+
+msgid "启用设备 {}"
+msgstr "Activar dispositivo {}"
+
+msgid "吸附"
+msgstr "Snap"
+
+msgid "在设备链中上移一台"
+msgstr "Subir en la cadena de dispositivos"
+
+msgid "在设备链中下移一台"
+msgstr "Bajar en la cadena de dispositivos"
+
+msgid "实测 · 尚未导出（导出前预检，完成后显示真峰值与 LUFS）"
+msgstr "Medido · aún no exportado (control previo; true peak y LUFS después)"
+
+msgid "导出前峰值预检"
+msgstr "Control de pico antes de exportar"
+
+msgid "导出结果：路径 / 范围 / 真峰值 / LUFS"
+msgstr "Resultado: ruta / rango / true peak / LUFS"
+
+msgid "导出范围（选循环 / 选中片段可自动带出时长）"
+msgstr "Rango de exportación (loop / clip seleccionado rellena la duración)"
+
+msgid "导出范围：全曲"
+msgstr "Rango: canción completa"
+
+msgid "导出范围：当前循环区间"
+msgstr "Rango: loop actual"
+
+msgid "导出范围：当前选中片段"
+msgstr "Rango: clip seleccionado"
+
+msgid "将最新导入音频摆放到新音频轨（播放头）"
+msgstr "Colocar el audio importado en una pista nueva (playhead)"
+
+msgid "展开 SFZ 装载详情"
+msgstr "Expandir detalles SFZ"
+
+msgid "工程拍号 分子/分母"
+msgstr "Compás numerador/denominador"
+
+msgid "工程拍号： 点击编辑 (分子/分母)；改后小节线按新拍号重排，已有片段 tick 不变"
+msgstr "Compás: clic para editar (numerador/denominador); las barras siguen, los ticks no cambian"
+
+msgid "工程拍号： 点击编辑输入 (分子/分母, 如 3/4)"
+msgstr "Compás: clic para editar (numerador/denominador, ej. 3/4)"
+
+msgid "应用通道 EQ 第 1 段并关闭编辑面"
+msgstr "Aplicar banda 1 del EQ y cerrar"
+
+msgid "应用通道 EQ 第 2 段并关闭编辑面"
+msgstr "Aplicar banda 2 del EQ y cerrar"
+
+msgid "应用通道 EQ 第 3 段并关闭编辑面"
+msgstr "Aplicar banda 3 del EQ y cerrar"
+
+msgid "应用通道 EQ 第 4 段并关闭编辑面"
+msgstr "Aplicar banda 4 del EQ y cerrar"
+
+msgid "延长 pattern 长度"
+msgstr "Alargar el pattern"
+
+msgid "弹性 · 拉伸 5% / 音高 10 音分"
+msgstr "Elástico · estiramiento 5% / tono 10 cents"
+
+msgid "弹性拉伸与音高移动"
+msgstr "Estiramiento elástico y transposición"
+
+msgid "当前导出范围"
+msgstr "Rango de exportación actual"
+
+msgid "总输出静音 (导出不受影响)"
+msgstr "Mute master (la exportación no se afecta)"
+
+msgid "总输出静音： 只静音监听，电平表仍显示信号，导出自动旁通"
+msgstr "Mute master: solo silencia la escucha; los medidores muestran señal; la exportación lo omite"
+
+msgid "打开工程前要先保存吗？直接打开会丢掉这次未保存的改动。"
+msgstr "¿Guardar antes de abrir? Abrir directamente descarta los cambios."
+
+msgid "打开步进网格"
+msgstr "Abrir rejilla de pasos"
+
+msgid "打开输出目录"
+msgstr "Abrir carpeta de salida"
+
+msgid "打开输出目录（仅最近一次成功导出）"
+msgstr "Abrir carpeta de salida (solo última exportación)"
+
+msgid "拉伸"
+msgstr "Estiramiento"
+
+msgid "按契约缺省值装一台内置 EQ（含 T-FIX-2005119 的 eq_mid2_*）"
+msgstr "Cargar EQ integrado con valores del contrato (incl. eq_mid2_* de T-FIX-2005119)"
+
+msgid "放到当前音频轨"
+msgstr "Colocar en la pista actual"
+
+msgid "放弃并打开"
+msgstr "Descartar y abrir"
+
+msgid "放当前轨"
+msgstr "Pista actual"
+
+msgid "数值来自已有 module-status 回执；未提供或不可用的字段会明写原因。"
+msgstr "Valores de recibos module-status; los campos no disponibles indican el motivo."
+
+msgid "新建音频轨并放到播放头"
+msgstr "Nueva pista de audio en el playhead"
+
+msgid "新轨+播放头"
+msgstr "Pista nueva + playhead"
+
+msgid "旁路设备 {}"
+msgstr "Bypass dispositivo {}"
+
+msgid "未接入：这条轨没有通道 EQ 设备，DSP 不会处理这四段"
+msgstr "No conectado: esta pista no tiene EQ de canal; el DSP omite estas bandas"
+
+msgid "检查项"
+msgstr "Punto de control"
+
+msgid "步进网格"
+msgstr "Rejilla de pasos"
+
+msgid "每项都来自当前运行状态；未播放或取不到读数时会明确标为未检测。"
+msgstr "Cada punto viene del estado en vivo; los no verificados se marcan."
+
+msgid "点击方块开关该步；所有编辑立即写入工程，可用撤销恢复。"
+msgstr "Haz clic en una celda para alternar el paso; los cambios son inmediatos y deshacibles."
+
+msgid "片段右缘裁剪"
+msgstr "Trim borde derecho"
+
+msgid "片段左缘裁剪"
+msgstr "Trim borde izquierdo"
+
+msgid "留空 = 未测量（录音时不补偿并响亮提示）；填入后按本机采样率换算并前移落点。"
+msgstr "Vacío = no medido (sin compensación, aviso claro); con valor se convierte por sample rate."
+
+msgid "第 {} / {} 小节"
+msgstr "Compás {} / {}"
+
+msgid "第 {} 步"
+msgstr "Paso {}"
+
+msgid "第二中峰"
+msgstr "Pico medio 2"
+
+msgid "结果 · 尚未导出"
+msgstr "Resultado · aún no exportado"
+
+msgid "结论"
+msgstr "Veredicto"
+
+msgid "编排层吸附开关"
+msgstr "Snap de arreglo"
+
+msgid "编排层吸附： 开时剪辑按所选网格拖动，关时自由拖动"
+msgstr "Snap: los clips siguen la rejilla si está activo, libres si no"
+
+msgid "编排层网格精度"
+msgstr "Tamaño de rejilla"
+
+msgid "编排层网格精度： 点击循环 1/1 ... 1/64（与卷帘同一张音符值表）"
+msgstr "Rejilla: clic para ciclar 1/1 ... 1/64 (misma tabla que el piano roll)"
+
+msgid "缩短 pattern 长度"
+msgstr "Acortar el pattern"
+
+msgid "范围：全曲"
+msgstr "Rango: canción completa"
+
+msgid "裁剪右缘"
+msgstr "Trim borde derecho"
+
+msgid "裁剪左缘"
+msgstr "Trim borde izquierdo"
+
+msgid "装入通道 EQ"
+msgstr "Cargar EQ de canal"
+
+msgid "设备 {} · 读数来自工程设备参数"
+msgstr "Dispositivo {} · lecturas de parámetros del proyecto"
+
+msgid "读数 / 原因"
+msgstr "Lectura / motivo"
+
+msgid "路由图"
+msgstr "Grafo de ruteo"
+
+msgid "路由图：节点与连线的可视编辑面"
+msgstr "Grafo de ruteo: editor visual de nodos y conexiones"
+
+msgid "轨道 {} 自动化角标 {}"
+msgstr "Pista {} insignia de automatización {}"
+
+msgid "轨道 {} 通道 EQ 四段编辑"
+msgstr "Pista {} editor EQ 4 bandas"
+
+msgid "输入延迟（毫秒）"
+msgstr "Latencia de entrada (ms)"
+
+msgid "输入延迟（毫秒；留空表示未测量）"
+msgstr "Latencia de entrada (ms; vacío = no medida)"
+
+msgid "选中片段"
+msgstr "Clip seleccionado"
+
+msgid "通道 EQ · {}"
+msgstr "EQ de canal · {}"
+
+msgid "通道 EQ 中峰 Q"
+msgstr "EQ canal pico medio Q"
+
+msgid "通道 EQ 中峰 增益（dB）"
+msgstr "EQ canal pico medio ganancia (dB)"
+
+msgid "通道 EQ 中峰 频率（Hz）"
+msgstr "EQ canal pico medio frecuencia (Hz)"
+
+msgid "通道 EQ 低架 增益（dB）"
+msgstr "EQ canal shelf grave ganancia (dB)"
+
+msgid "通道 EQ 低架 频率（Hz）"
+msgstr "EQ canal shelf grave frecuencia (Hz)"
+
+msgid "通道 EQ 四段编辑面"
+msgstr "Editor EQ de canal 4 bandas"
+
+msgid "通道 EQ 第二中峰 Q"
+msgstr "EQ canal pico medio 2 Q"
+
+msgid "通道 EQ 第二中峰 增益（dB）"
+msgstr "EQ canal pico medio 2 ganancia (dB)"
+
+msgid "通道 EQ 第二中峰 频率（Hz）"
+msgstr "EQ canal pico medio 2 frecuencia (Hz)"
+
+msgid "通道 EQ 高架 增益（dB）"
+msgstr "EQ canal shelf agudo ganancia (dB)"
+
+msgid "通道 EQ 高架 频率（Hz）"
+msgstr "EQ canal shelf agudo frecuencia (Hz)"
+
+msgid "通道 EQ：四段增益 / 频率 / Q"
+msgstr "EQ de canal: ganancia / frecuencia / Q 4 bandas"
+
+msgid "重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)"
+msgstr "Rehacer (Cmd/Ctrl+Shift+Z / Ctrl+Y)"
+
+msgid "重新检测"
+msgstr "Reverificar"
+
+msgid "重新检测静音排查清单"
+msgstr "Repetir lista de silencio"
+
+msgid "静音排查清单"
+msgstr "Lista de silencio"
+
+msgid "静音排查清单面板"
+msgstr "Panel de lista de silencio"
+
+msgid "音高"
+msgstr "Tono"
+
+msgid "高架"
+msgstr "Shelf agudo"
+
+msgid "鼓机步进网格"
+msgstr "Rejilla de batería"
+
+msgid "鼓机步进网格 (Pattern)..."
+msgstr "Rejilla de batería (Pattern)..."
+
+msgid "鼓机步进网格面板"
+msgstr "Panel de rejilla de batería"
+
+msgid "节点与连线来自工程路由图；改线后引擎按新路由出声，非法连线会被拒绝并说明原因。"
+msgstr "Nodos y conexiones vienen del grafo del proyecto; el motor sigue las rutas nuevas, las inválidas se rechazan con motivo."
+
+msgid "节点"
+msgstr "Nodos"
+
+msgid "没有路由节点"
+msgstr "Sin nodos de ruteo"
+
+msgid "连线"
+msgstr "Conexiones"
+
+msgid "没有路由连线"
+msgstr "Sin conexiones"
+
+msgid "断开 {}"
+msgstr "Desconectar {}"
+
+msgid "断开"
+msgstr "Desconectar"
+
+msgid "改目标 {}"
+msgstr "Redirigir {}"
+
+msgid "改目标"
+msgstr "Redirigir"
+
+msgid "改到："
+msgstr "Redirigir a:"
+
+msgid "改到 {}"
+msgstr "Redirigir a {}"
+
+msgid "新建连接"
+msgstr "Nueva conexión"
+
+msgid "没有可用的源轨道（请先选中一条轨道）"
+msgstr "Sin pista fuente (selecciona una pista primero)"
+
+msgid "为 {} 添加连接："
+msgstr "Añadir conexión para {}:"
+
+msgid "为 {} 添加连接"
+msgstr "Añadir conexión para {}"
+
+msgid "工程里没有可用的目标（总线或主输出）"
+msgstr "Sin destino en el proyecto (bus o master)"
+
+msgid "设为输出 {}"
+msgstr "Definir como salida {}"
+
+msgid "设为输出"
+msgstr "Definir como salida"
+
+msgid "添加发送 {}"
+msgstr "Añadir envío {}"
+
+msgid "添加发送"
+msgstr "Añadir envío"
+
+msgid "下一步：{}"
+msgstr "Siguiente: {}"
+
+msgid "已接入"
+msgstr "Conectado"
+
+msgid "未接入 eq_low_*"
+msgstr "No conectado eq_low_*"
+
+msgid "未接入 eq_mid_*"
+msgstr "No conectado eq_mid_*"
+
+msgid "未接入 eq_mid2_*"
+msgstr "No conectado eq_mid2_*"
+
+msgid "未接入 eq_high_*"
+msgstr "No conectado eq_high_*"

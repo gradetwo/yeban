@@ -349,9 +349,29 @@ const TRANSPORT_NARROW: &[&str] = &[
     "transport-tool-range-button",
     "transport-tool-split-button",
     "transport-overflow-button",
+    "transport-count-in-button",
+    "transport-launch-quantization-button",
+    "transport-metronome-volume",
+    "transport-metronome-volume-down",
+    "transport-metronome-volume-readout",
+    "transport-metronome-volume-up",
+    "transport-midi-entry-button",
+    "transport-punch-in-button",
+    "transport-punch-out-button",
+    "transport-redo-button",
+    "transport-time-signature-button",
+    "transport-time-signature-value",
+    "transport-undo-button",
 ];
 
 const PIANO_CONTROLS: &[&str] = &[
+    "piano-roll-meter-label",
+    "piano-roll-velocity-number",
+    "piano-roll-zoom-h-in",
+    "piano-roll-zoom-h-out",
+    "piano-roll-zoom-reset",
+    "piano-roll-zoom-v-in",
+    "piano-roll-zoom-v-out",
     "piano-roll-grid-mode-button",
     "piano-roll-grid-note-button",
     "piano-roll-playhead",
@@ -1081,6 +1101,7 @@ const ROUTING_MASTER_ONLY: &[&str] = &[
 /// ③ 只有主总线：多一条"不可删除的逐字原因"，仍与四键不相交。
 /// ⑤ 状态栏：默认（没按过保存）⇒ 快捷键提示那一格在场。
 const STATUS_BAR_DEFAULT: &[&str] = &[
+    "status-bar-marquee-hint",
     "status-bar-selection",
     "status-bar-chord",
     "status-bar-shortcut-tip",
@@ -1089,6 +1110,7 @@ const STATUS_BAR_DEFAULT: &[&str] = &[
 
 /// ⑤ 状态栏：保存回执态 ⇒ 提示格换成回执格（两者 `visible` 互斥）。
 const STATUS_BAR_SAVED: &[&str] = &[
+    "status-bar-marquee-hint",
     "status-bar-selection",
     "status-bar-chord",
     "status-bar-save-status",
@@ -1880,6 +1902,7 @@ const CONSOLE_RAIL: &[&str] = &[
     "dock-tab-pianoroll",
     "dock-tab-mixer",
     "dock-tab-devices",
+    "dock-tab-routing",
     "dock-insert-eq-button",
     "dock-insert-reverb-button",
     "plugin-panel-open-button",
