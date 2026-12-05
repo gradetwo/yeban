@@ -64255,7 +64255,7 @@ mod piano_step_pitch_tests {
         // row = 84 - 64 => pitch 64（CI 判据落在 step=40 / 9600 的 64 号音）
         assert_eq!(piano_step_pitch(84 - 64), Some(64));
         assert_eq!(piano_step_pitch(84 - 60), Some(60));
-        assert_eq!(piano_step_pitch(84 - 5), Some(79));
+        assert_eq!(piano_step_pitch(5), Some(79));
         // 越界：行<0 或 >84 都不静默夹取。
         assert_eq!(piano_step_pitch(-1), None);
         assert_eq!(piano_step_pitch(85), None);

@@ -4209,6 +4209,7 @@ export component MainWindow inherits Window {
                         TouchArea {
                             accessible-role: button; accessible-id: "export-stems-overwrite-confirm";
                             accessible-label: @tr("确认覆盖");
+                            accessible-action-default => { root.confirm-export-stems-overwrite(); }
                             width: 90px; height: 28px;
                             clicked => { root.confirm-export-stems-overwrite(); }
                             Rectangle { background: Tokens.bg-lane2; Text { text: @tr("确认覆盖"); } }
@@ -4216,6 +4217,7 @@ export component MainWindow inherits Window {
                         TouchArea {
                             accessible-role: button; accessible-id: "export-stems-overwrite-cancel";
                             accessible-label: @tr("取消");
+                            accessible-action-default => { root.cancel-export-stems-overwrite(); }
                             width: 90px; height: 28px;
                             clicked => { root.cancel-export-stems-overwrite(); }
                             Rectangle { background: Tokens.bg-lane2; Text { text: @tr("取消"); } }
