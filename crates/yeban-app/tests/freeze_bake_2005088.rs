@@ -277,6 +277,7 @@ fn stem_digest_for(
         project,
         &fixture_project_path(),
         &StemRequest {
+            include_buses: false,
             out_dir: std::env::temp_dir(),
             track_ids: Some(vec![track]),
         },
