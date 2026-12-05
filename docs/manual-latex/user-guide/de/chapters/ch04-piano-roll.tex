@@ -185,6 +185,16 @@ installieren dort das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktue
 angezeigte MIDI- oder Melodiespur wird nie wiederverwendet, nur MCP mit explizitem
 \texttt{trackId} nutzt eine bestehende Spur.
 
+\subsection{Trommelgenerierung: Schnellstart und Fehlerbehebung}
+
+„Bearbeiten $\to$ Trommel generieren (Drums)...\" öffnet den Trommel-Dialog. Die Zielspur-Anzeige nennt das Ziel: GUI und TUI erzeugen immer eine neue Trommelspur und installieren darauf das Standard-Drum-Kit (Projekt-BPM bleibt erhalten); die aktive MIDI- oder Melodiespur wird nie wiederverwendet. Nur MCP mit expliziter \texttt{trackId} landet auf einer vorhandenen Spur, sodass ein Trommel-Clip nie in eine Audiospur oder den Master-Bus gezwängt wird.
+
+Fünf Eingaben und ein Schalter: Stil (einer), Komplexität (0--100), Intensität (0--100), Swing (500--700‰), Takte (1--16), Basis-Seed (standardmäßig der Projekt-Seed) sowie Füllen im letzten Takt. Die Wahl eines Stils übernimmt dessen festen Swing-Wert in das Swing-Feld. Gleicher Seed und gleiche Parameter erzeugen beim zweiten Lauf einen byte-identischen Clip.
+
+Die Generierung wird als rückgängig machende Änderung übernommen. Hat die Zielspur bereits eine Klangquelle (Sampler oder Gerätekette), wird Ihr Kit nicht ersetzt; vorhandene Effekte derselben Familie oder Automationsspuren bleiben ebenfalls unangetastet — Benutzereinstellungen haben Vorrang.
+
+\paragraph{Fehlerbehebung Trommelgenerierung} Ein Wert außerhalb des Bereichs schließt den Dialog nicht; die Fehlerzeile nennt das betroffene Feld. Ohne Rückgängig-Session meldet der Dialog „Keine Rückgängig-Session, Generierung nicht möglich\". Wenn nach der Generierung kein Ton kommt, folgen Sie der Checkliste für stumme Ausgabe in Kapitel 11: Ist die Spur stummgeschaltet, ist die Klangquelle wirklich geladen, ist die Sample-Bibliothek vollständig, ist der Master-Bus ganz nach unten gezogen? Für einen anderen Groove ändern Sie Seed oder Parameter und generieren erneut — ein manuelles Löschen des Clips ist nicht nötig.
+
 \section{Schritt-Editing und Akkordhilfe}
 
 „Schritt-Editing“ bedeutet hier, Noten einen festen Schritt nach dem anderen zu

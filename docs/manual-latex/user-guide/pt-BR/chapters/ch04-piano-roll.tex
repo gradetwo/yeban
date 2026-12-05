@@ -176,6 +176,16 @@ existem ferramentas autônomas de geração de escalas/acordes depende da compil
 usa — não presuma uma entrada que não esteja presente. Editar $\to$ Geração de bateria
 (Bateria)... existe e pode gerar um clip de bateria a partir de estilo, complexidade e semente.
 
+\subsection{Geração de bateria: início rápido e solução de problemas}
+
+«Edição $\to$ Gerar bateria (Drums)...» abre a caixa de diálogo de bateria. A linha de faixa destino no painel indica onde o resultado cai: a interface e o TUI sempre criam uma nova faixa de bateria e nela instalam o kit padrão (BPM do projeto preservado); nunca reaproveitam a faixa MIDI ou melódica atual. Somente MCP com um \texttt{trackId} explícito cai numa faixa existente, de modo que um clip de bateria nunca é forçado numa faixa de áudio nem no bus mestre.
+
+Cinco entradas e uma chave: estilo (um), complexidade (0--100), intensidade (0--100), swing (500--700‰), compassos (1--16), semente base (por padrão a do projeto) e preenchimento do último compasso. Escolher um estilo coloca o valor de swing fixo daquele estilo no campo de swing. A mesma semente e os mesmos parâmetros produzem na segunda execução um clip idêntico byte a byte.
+
+A geração é enviada como uma edição desfazível. Se a faixa destino já tem uma fonte sonora (amostrador ou cadeia de dispositivos), seu kit não é substituído; efeitos da mesma família ou faixas de automação existentes também não são sobrescritos — as configurações do usuário têm prioridade.
+
+\paragraph{Solução de problemas da bateria} Um valor fora do intervalo não fecha a caixa de diálogo; a linha de erro nomeia o campo afetado. Sem sessão de desfazer, a caixa informa «Sem sessão de desfazer, não é possível gerar». Se não houver som após gerar, siga a lista de verificação de saída silenciosa no capítulo 11: a faixa está muda, a fonte sonora está realmente carregada, a biblioteca de amostras está completa, o bus mestre está puxado ao máximo? Para tentar outro estilo, mude a semente ou os parâmetros e gere novamente; não é preciso apagar o clip manualmente.
+
 \section{Edição por passos e auxílio de acordes}
 
 ``Edição por passos'' aqui significa escrever notas um passo fixo de cada vez: coloque uma

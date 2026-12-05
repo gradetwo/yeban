@@ -182,6 +182,16 @@ escalas o acordes depende de la compilación que uses — no des por sentada una
 que no esté presente. Editar $\to$ Generación de batería (Batería)... sí existe y
 puede generar un clip de batería a partir de estilo, complejidad y semilla.
 
+\subsection{Generación de batería: inicio rápido y resolución de problemas}
+
+«Edición $\to$ Generar batería (Drums)...» abre el diálogo de batería. La línea de pista destino del panel indica dónde aterriza el resultado: la interfaz y el TUI siempre crean una nueva pista de batería e instalan en ella el kit por defecto (se conserva el BPM del proyecto); nunca reutilizan la pista MIDI o melódica activa. Solo MCP con un \texttt{trackId} explícito aterriza en una pista existente, de modo que un clip de batería nunca se fuerza en una pista de audio ni en el bus maestro.
+
+Cinco entradas y un interruptor: estilo (uno), complejidad (0--100), intensidad (0--100), swing (500--700‰), compases (1--16), semilla base (por defecto la del proyecto) y relleno del último compás. Elegir un estilo coloca su valor de swing fijo en el campo de swing. La misma semilla y los mismos parámetros producen en la segunda ejecución un clip idéntico byte a byte.
+
+La generación se envía como una edición deshacible. Si la pista destino ya tiene una fuente sonora (muestreador o cadena de dispositivos), su kit no se sustituye; tampoco se sobrescriben los efectos de la misma familia ni las pistas de automatización existentes: los ajustes del usuario tienen prioridad.
+
+\paragraph{Resolución de problemas de la batería} Un valor fuera de rango no cierra el diálogo; la línea de error nombra el campo afectado. Sin sesión de deshacer, el diálogo informa «Sin sesión de deshacer, no se puede generar». Si tras generar no hay sonido, siga la lista de comprobación de salida silenciosa del capítulo 11: ¿está la pista silenciada, está realmente cargada la fuente sonora, está completa la biblioteca de muestras, está el bus maestro bajado al máximo? Para probar otro estilo, cambie la semilla o los parámetros y genere de nuevo; no hace falta borrar el clip a mano.
+
 \section{Edición por pasos y ayuda con acordes}
 
 «Edición por pasos» significa aquí escribir notas un paso fijo cada vez: coloca una
