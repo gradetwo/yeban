@@ -2050,7 +2050,7 @@
         "yeban_export_stems": {
           "title": "yeban_export_stems",
           "type": "object",
-          "description": "一次调用把活跃工程的每条源节点轨与有喂入的总线轨弹成一个独立的 32-bit IEEE float WAV 分轨（ADR-0030；母带的 24-bit 整数 + TPDF 抖动路径逐字节不变）。实现 = 克隆工程 → 只留目标轨可闻 → 复用 yeban_render_master 的渲染器，因此代价是 N + 1 次整工程长度渲染（多出的 1 次是批次公共帧数的基线探针，见响应 data.stemsBasis）。分轨不抖动、不归一化、母带插入不进文件；试听状态 mute/solo 不参与批次选取，每条如实回报 sourceMute/sourceSolo 且批次级回报 auditionStateIgnored。文件名 = <index>.<清洗后的轨名>.wav（只保留 0-9 A-Z a-z . _ -，其余换 _，首尾的 . 与 _ 去掉，空结果回退 track）⇒ 同一工程两次导出逐字节同名。outDir 不存在时在写盘时创建（规划与 dryRun 不创建）；已存在但不是目录 ⇒ INVALID_PARAMETER_RANGE。Windows 传统 MAX_PATH（260 个 UTF-16 单元，含结尾 NUL）下，完整落点路径超 259 个单元时在逐轨渲染前拒绝（INVALID_PARAMETER_RANGE + data.rule=stemPathTooLong，带 outputPath/pathChars/maxPathChars）：文件名虽已封顶 255 字节，长 outDir 仍可能越线，不能等到第 k 条再报 IO_ERROR。目标文件已在盘上 ⇒ 整批拒绝（INVALID_PARAMETER_RANGE + data.conflictingPaths），不隐式改名、不覆盖。主总线不出文件，在 data.skippedTracks 里点名；有喂入且能到达主总线的总线/分组轨出总线 stem（喂入求和经其自身通路在主总线上的实际贡献，与源轨同一条克隆隔离渲染）；无通路/无内容的轨在 data.skippedTracks 里点名。写盘中途失败是一等公民：IO_ERROR + data.errorKind=stemWriteFailed 带 completedStems / failedTrackId / failedReason / 实测的 orphanedFiles / 可直接回放的 resumeFrom。dryRun 给全部实测读数但一个字节都不写。陌生 trackIds ⇒ TRACK_NOT_FOUND + data.unknownTrackIds。",
+          "description": "一次调用把活跃工程的每条源节点轨与有喂入的非 AuxReturn 总线轨弹成一个独立的 32-bit IEEE float WAV 分轨（ADR-0030；母带的 24-bit 整数 + TPDF 抖动路径逐字节不变）。实现 = 克隆工程 → 只留目标轨可闻 → 复用 yeban_render_master 的渲染器，因此代价是 N + 1 次整工程长度渲染（多出的 1 次是批次公共帧数的基线探针，见响应 data.stemsBasis）。分轨不抖动、不归一化、母带插入不进文件；试听状态 mute/solo 不参与批次选取，每条如实回报 sourceMute/sourceSolo 且批次级回报 auditionStateIgnored。文件名 = <index>.<清洗后的轨名>.wav（只保留 0-9 A-Z a-z . _ -，其余换 _，首尾的 . 与 _ 去掉，空结果回退 track）⇒ 同一工程两次导出逐字节同名。outDir 不存在时在写盘时创建（规划与 dryRun 不创建）；已存在但不是目录 ⇒ INVALID_PARAMETER_RANGE。Windows 传统 MAX_PATH（260 个 UTF-16 单元，含结尾 NUL）下，完整落点路径超 259 个单元时在逐轨渲染前拒绝（INVALID_PARAMETER_RANGE + data.rule=stemPathTooLong，带 outputPath/pathChars/maxPathChars）：文件名虽已封顶 255 字节，长 outDir 仍可能越线，不能等到第 k 条再报 IO_ERROR。目标文件已在盘上 ⇒ 整批拒绝（INVALID_PARAMETER_RANGE + data.conflictingPaths），不隐式改名、不覆盖。主总线不出文件，在 data.skippedTracks 里点名；AuxReturn 总线缺省不导（与单喂入源轨逐字节重复），在 data.skippedTracks 里以 auxReturnBus 点名，确需导出时传 includeBuses: true；有喂入且能到达主总线的总线/分组轨出总线 stem（喂入求和经其自身通路在主总线上的实际贡献，与源轨同一条克隆隔离渲染）；无通路/无内容的轨在 data.skippedTracks 里点名。写盘中途失败是一等公民：IO_ERROR + data.errorKind=stemWriteFailed 带 completedStems / failedTrackId / failedReason / 实测的 orphanedFiles / 可直接回放的 resumeFrom。dryRun 给全部实测读数但一个字节都不写。陌生 trackIds ⇒ TRACK_NOT_FOUND + data.unknownTrackIds。",
           "properties": {
             "outDir": {
               "maxLength": 1024,
@@ -2063,6 +2063,11 @@
                 "type": "string"
               },
               "description": "可选：只导这些轨（26 字符 ULID 数组，顺序无关，重复去重）。缺省 = 工程里每一条源节点轨。点名不改变公共帧数 ⇒ 子集与全集里同一条轨的 stem 逐字节相同。"
+            },
+            "includeBuses": {
+              "type": "boolean",
+              "default": false,
+              "description": "可选：`true` 时把 AuxReturn 总线也当成一等分轨导出（逐轨隔离渲染、取其在主总线上的实际贡献）；缺省 `false`：AuxReturn 总线不占序号、不出文件，在 `data.skippedTracks[]` 以 `auxReturnBus` 点名。"
             },
             "dryRun": {
               "type": "boolean",

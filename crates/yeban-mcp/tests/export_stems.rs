@@ -201,7 +201,7 @@ fn dispatcher_with(project: &YebanProjectV1, path: &Path) -> (Dispatcher, String
 
 /// 走真实 `tools/call` 管线。
 fn call(dispatcher: &mut Dispatcher, auth: &str, arguments: Value) -> Value {
-    let response = call_raw(dispatcher, auth, arguments);
+    let response = call_tool(dispatcher, auth, "yeban_export_stems", arguments);
     match (response.result, response.error) {
         (Some(result), None) => result,
         (None, Some(error)) => panic!("工具路径上不该有 JSON-RPC 错误: {error:?}"),
@@ -214,11 +214,22 @@ fn call(dispatcher: &mut Dispatcher, auth: &str, arguments: Value) -> Value {
 /// 需要它是因为 `outDir` 是 schema 里的**必填**实参 —— 缺失时由参数校验层先拒
 /// （`-32602`），请求根本走不到领域层，于是"参数问题"在这里有**两个合法的落点**。
 fn call_raw(dispatcher: &mut Dispatcher, auth: &str, arguments: Value) -> yeban_mcp::Response {
+    call_tool(dispatcher, auth, "yeban_export_stems", arguments)
+}
+
+/// 任意工具的 `tools/call`（不拆包）：`call` / `call_raw` 都是它的特化。
+/// ⭐ T-FIX-1932：鼓总线判据要先调 `yeban_generate_drum_pattern` 生成 trap 鼓组。
+fn call_tool(
+    dispatcher: &mut Dispatcher,
+    auth: &str,
+    tool: &str,
+    arguments: Value,
+) -> yeban_mcp::Response {
     let line = json!({
         "jsonrpc": "2.0",
         "id": "t",
         "method": "tools/call",
-        "params": {"name": "yeban_export_stems", "arguments": arguments}
+        "params": {"name": tool, "arguments": arguments}
     })
     .to_string();
     let outcome = dispatcher.handle_line(Channel::Http, Some(auth), &line);
@@ -902,6 +913,7 @@ fn streaming_export_writes_the_same_bytes_and_releases_the_buffers() {
         &StemRequest {
             out_dir: deferred_dir.clone(),
             track_ids: None,
+            include_buses: false,
         },
         now_ms,
         &assets,
@@ -934,6 +946,7 @@ fn streaming_export_writes_the_same_bytes_and_releases_the_buffers() {
         &StemRequest {
             out_dir: streamed_dir.clone(),
             track_ids: None,
+            include_buses: false,
         },
         now_ms,
         &assets,
@@ -1032,6 +1045,7 @@ fn streaming_failure_keeps_completed_files_and_reports_the_true_remainder() {
         let request = StemRequest {
             out_dir: out_dir.clone(),
             track_ids: None,
+            include_buses: false,
         };
         let fault = if streaming {
             stems::export_streaming(&project, &project_path, &request, now_ms, &assets)
@@ -1593,5 +1607,142 @@ fn chinese_duplicate_and_empty_track_names_are_deduped_and_reported() {
     assert!(
         out_dir.join("0001.主唱.wav").exists() && out_dir.join("0002.主唱.wav").exists(),
         "两条同名轨必须各自落盘"
+    );
+}
+
+/// ⭐ T-FIX-1932：manifest 里的每条 stem 标 `trackKind`；字节互不重复时没有
+/// `duplicateOf` 键；两条轨渲染字节逐字相同时，后来者在 manifest 里标出首条轨。
+#[test]
+fn manifest_marks_track_kind_and_duplicate_of() {
+    let scratch = Scratch::new("manifest-kind");
+    let out_dir = scratch.stems_dir();
+    // 复本轨：与 Lead 同音（48）、同拍（0..1920）⇒ 渲染字节理应与 Lead 逐字节相同。
+    let mut project = three_track_project();
+    let mut twin = project.tracks.get(&id(2)).expect("Lead 在夹具里").clone();
+    twin.id = id(7);
+    twin.name = "LeadTwin".to_owned();
+    project.tracks.insert(id(7), twin);
+    project.routing_graph.nodes.push(id(7));
+    project.routing_graph.edges.insert(
+        id(47),
+        RoutingEdge {
+            id: id(47),
+            source_node: id(7),
+            destination_node: id(1),
+            kind: RoutingKind::TrackToBus,
+            gain_db: None,
+            source_lane: None,
+            dest_lane: None,
+        },
+    );
+    project
+        .validate()
+        .unwrap_or_else(|error| panic!("复本轨夹具必须合法: {error}"));
+    let (mut dispatcher, auth) = dispatcher_with(&project, &scratch.project_path());
+
+    let data = export(&mut dispatcher, &auth, &out_dir, Value::Null);
+    assert_eq!(data["stemCount"], json!(4));
+
+    let manifest: Value = serde_json::from_str(
+        &fs::read_to_string(out_dir.join("stems-manifest.json")).expect("读 manifest"),
+    )
+    .expect("manifest 是合法 JSON");
+    let batch = manifest["stems"].as_array().expect("数组");
+    assert_eq!(batch.len(), 4, "四条源轨 ⇒ 四条 stem: {batch:?}");
+    for row in batch {
+        assert_eq!(
+            row["trackKind"],
+            json!("Midi"),
+            "源轨的 trackKind 必须是 Midi: {row}"
+        );
+    }
+    let lead = batch
+        .iter()
+        .find(|row| row["name"] == json!("Lead"))
+        .expect("Lead 必须在 manifest 里");
+    assert!(
+        lead.get("duplicateOf").is_none(),
+        "首条不许出现 duplicateOf: {lead}"
+    );
+    let twin_row = batch
+        .iter()
+        .find(|row| row["name"] == json!("LeadTwin"))
+        .expect("LeadTwin 必须在 manifest 里");
+    assert_eq!(
+        twin_row["duplicateOf"],
+        json!(id(2).to_canonical_string()),
+        "复本轨必须标出首条轨（Lead）: {twin_row}"
+    );
+}
+
+/// ⭐ T-FIX-1932：trap 预置生成的鼓总线（AuxReturn）缺省不导，且源鼓轨的 stem
+/// 与它逐字节相同（证明"不导"没有丢信号 —— 总线只是源轨的复本）。
+#[test]
+fn generated_drum_aux_bus_is_skipped_by_default_and_never_duplicates_stem_bytes() {
+    let scratch = Scratch::new("drum-aux-bus");
+    let out_dir = scratch.stems_dir();
+    let (mut dispatcher, auth) = dispatcher_with(&three_track_project(), &scratch.project_path());
+
+    // 先在夹具工程里生成 trap 鼓组（新建 "Trap Drums" MIDI 鼓轨 + "Trap Drum Bus" AuxReturn 总线）。
+    let generated = call_tool(
+        &mut dispatcher,
+        &auth,
+        "yeban_generate_drum_pattern",
+        json!({ "style": "trap", "autoMerge": true }),
+    )
+    .result
+    .expect("必须有 result");
+    assert_eq!(
+        generated["status"],
+        json!("success"),
+        "生成 trap 鼓组必须成功: {generated}"
+    );
+    let bus_id = generated["data"]["busTrackId"]
+        .as_str()
+        .expect("trap 必须带鼓总线");
+    let bus_track_id = EntityId::from_str(bus_id).expect("合法 bus id");
+
+    // 缺省导出：鼓总线不占序号、不出文件，在 skippedTracks 里以 auxReturnBus 点名。
+    let data = export(&mut dispatcher, &auth, &out_dir, Value::Null);
+    let skipped = data["skippedTracks"].as_array().expect("数组");
+    let bus_skip = skipped
+        .iter()
+        .find(|row| row["trackId"] == json!(bus_track_id.to_canonical_string()))
+        .expect("鼓总线必须在 skippedTracks 里");
+    assert_eq!(bus_skip["reason"], json!("auxReturnBus"));
+    assert_eq!(bus_skip["name"], json!("Trap Drum Bus"));
+
+    // 源鼓轨出了文件；且盘上不存在与它逐字节相同的文件（总线没有偷偷再出一份）。
+    let stems = data["stems"].as_array().expect("数组");
+    assert!(
+        stems.iter().any(|row| row["name"] == json!("Trap Drums")),
+        "源鼓轨必须在 stems 里: {stems:?}"
+    );
+    let mut seen: BTreeMap<String, String> = BTreeMap::new();
+    for name in entries(&out_dir) {
+        if !name.ends_with(".wav") {
+            continue;
+        }
+        let hash = file_sha256(&out_dir.join(&name));
+        if let Some(first) = seen.insert(hash, name.clone()) {
+            panic!("{name} 与 {first} 逐字节重复（鼓总线偷偷又出了一份 stem）");
+        }
+    }
+
+    // 显式包含总线时它才出文件（includeBuses:true 的反向口径）。
+    let out_dir2 = scratch.dir.join("stems-included");
+    fs::create_dir_all(&out_dir2).expect("建第二输出目录");
+    let data2 = export(
+        &mut dispatcher,
+        &auth,
+        &out_dir2,
+        json!({ "includeBuses": true }),
+    );
+    let stems2 = data2["stems"].as_array().expect("数组");
+    assert!(
+        stems2
+            .iter()
+            .any(|row| row["trackId"] == json!(bus_track_id.to_canonical_string())),
+        "includeBuses:true 时鼓总线必须出文件: {stems2:?}"
     );
 }

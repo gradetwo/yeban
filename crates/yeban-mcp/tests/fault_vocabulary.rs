@@ -45,7 +45,7 @@
 //!
 //! | 面 | reason 数 | 规范行数 | SHA-256 |
 //! | :--- | ---: | ---: | :--- |
-//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 401 | 1868 | `524d8cd0fbb6e907a2b648dbafa6c101794208c197e180d369cac9e0bab1eabb` |
+//! | `reason`（**可分类**面：字面量 ＋ 可解析的字面量 `let` ＋ **调用点传播**，含顺序） | 404 | 1881 | `7c898207b5951d2eb4b8262ad6c022d8296bf9e77e57d116843d1906a8946b42` |
 //!
 //! ⚠ T-FIX-1086（2026-11-29，活尖端 `495f9102`）：`yeban_render_sfz_wav` 的全静音回执
 //! 新增 `silentRender` 对象（`reason` 两值 `allNotesBuiltinSilence` / `allNotesSilent`，
@@ -273,7 +273,7 @@ const SCANNER_BLIND_LITERAL_REASONS: [&str; 1] = ["engineSource"];
 const SCANNER_BLIND_LITERAL_PAYLOADS: [(&str, &[&str]); 1] =
     [("engineSource", &["cause", "hint", "reason"])];
 
-pub const GOLDEN_REASONS: [&str; 398] = [
+pub const GOLDEN_REASONS: [&str; 401] = [
     // ⭐ T-FIX-2005347：`domain/notes.rs` 的 AddTrack 身份推导 —— 未给 `trackId` 时
     // 先校验其类型，非字符串即拒（`addTrackIdMustBeString`）。
     "addTrackIdMustBeString",
@@ -399,6 +399,10 @@ pub const GOLDEN_REASONS: [&str; 398] = [
     // ⭐ `ADR-0030`：`yeban_export_stems` 的 D4 豁免点名（主总线 / 路由图里的非源节点轨）。
     "masterBusTrack",
     "notASourceNode",
+    // ⭐ T-FIX-1932（本支，返工）：AuxReturn 总线缺省不导（与单喂入源轨逐字节重复）。
+    "auxReturnBus",
+    // ⭐ 冻结 S4（本支补登）：解冻未冻结的轨被拒（生产站点 `domain/mod.rs:6955` 已在，黄金表漏登）。
+    "notFrozen",
     // ⭐ 批量合入 batch1（T-FIX-1090）：无可导出 MIDI 内容。
     "noMidiContent",
     // ⭐ 自动相位对齐第二层：`maxLagMs` 非有限正数，或换算后超出 ±4800 采用窗。
@@ -446,6 +450,8 @@ pub const GOLDEN_REASONS: [&str; 398] = [
     "placementAlreadyAtStartTick",
     // ⭐ MoveTrack MCP 工具（本支）：目标位置就是当前位置 ⇒ 无操作可做。
     "alreadyAtTargetIndex",
+    // ⭐ 冻结 S4（本支补登）：重复冻结被拒（生产站点 `domain/mod.rs:6920` 已在，黄金表漏登）。
+    "alreadyFrozen",
     "placementAlreadyExists",
     "placementClipMismatch",
     // ⭐ T-FIX-726：摆放引用的片段不在片段池里，改淡入淡出必须响亮拒绝。
@@ -2364,7 +2370,13 @@ const REASON_ARGUMENT_NAME_USES: [ReasonArgumentNameUse; 10] = [
 // 字面站点 449 → **457**（＋8：6 条新 reason 的字面站点 —— `audioClipTransform` 3 处，
 // 其余 5 条各 1 处）。恒等式仍闭合：485 = 字面 457 ＋ 可解析 `let` 3 ＋ 运行时 21 ＋ 传播 4；
 // 499 = 485 ＋ 参数名 12 ＋ 未分类登记 2。数值均取自 `print_fault_vocabulary_metrics` 的实测读数，不手算。
-const REASON_OCCURRENCES_TOTAL: usize = 499;
+// ⭐ T-FIX-2004882（本支，返工 T-FIX-1932，活尖端 `5a02a39e`）：出现 499 → **502**、
+// 键站点 485 → **488**、字面站点 457 → **460**（＋3：`auxReturnBus` 1 处字面站点 ＋
+// 补登冻结 S4 的 `alreadyFrozen` / `notFrozen` 各 1 处 —— 后两者生产站点在尖端已在、
+// 黄金表漏登，基线实测 `left:` 键站点 487、reason 数 403）。恒等式仍闭合：
+// 488 = 字面 460 ＋ 可解析 `let` 3 ＋ 运行时 21 ＋ 传播 4；502 = 488 ＋ 参数名 12 ＋
+// 未分类登记 2。数值以本判据的 `left:` 报出值为准（⛔ 不手算）。
+const REASON_OCCURRENCES_TOTAL: usize = 502;
 // ⭐ T-FIX-885（2026-11-27，活尖端 `6a3375f2`）：字面 356 ＋ 可解析 `let` 2 ＋
 // 运行时 14 ＋ 传播 3 ＝ 键站点 375；总出现 386 ＝ 375 ＋ 参数名 9 ＋
 // 未分类登记 2（`recovery.rs` 的 `.entry("reason".to_owned())`，见
@@ -2377,8 +2389,8 @@ const REASON_OCCURRENCES_TOTAL: usize = 499;
 // `domain/notes.rs` / `tools.rs` 里新增的 8 处字面 `"reason"` 站点
 // （tick 0、`bpmOutOfRange` 复用、`tempoPointNotFound`、`timeSignaturePointNotFound`
 // 与描述文本里的键形状；逐文件拆分以扫描器读数为准，此处不手数）。
-const REASON_KEY_SITES_TOTAL: usize = 485;
-const REASON_LITERAL_SITES_TOTAL: usize = 457;
+const REASON_KEY_SITES_TOTAL: usize = 488;
+const REASON_LITERAL_SITES_TOTAL: usize = 460;
 const REASON_RESOLVED_SITES_TOTAL: usize = 3;
 const REASON_DYNAMIC_SITES_TOTAL: usize = 21;
 const REASON_PROPAGATED_SITES_TOTAL: usize = 4;
@@ -2748,7 +2760,7 @@ fn every_reason_is_asserted_somewhere() {
 /// 每条 `reason` 在生产区**字面 `json!` 对象**里带的同级键（排序）。
 /// ⚠ 口径：只收字面 `json!` 里的键；运行时 `map.insert(...)` 加进去的键不在内。
 /// 空数组 = 该 reason 的 `data` 里**没有**同级键（或 Data 由别的构造方式给出）。
-pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 398] = [
+pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 401] = [
     // ⭐ T-FIX-2005347：键取自 `domain/notes.rs:7775` 的字面站点（实测）。
     (
         "addTrackIdMustBeString",
@@ -3065,6 +3077,16 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 398] = [
     ("masterBusTrack", &["name", "reason", "trackId"]),
     ("notASourceNode", &["name", "reason", "trackId"]),
     (
+        // ⭐ T-FIX-1932（本支，返工）：键取自 `domain/stems.rs` 的 `auxReturnBus` 字面站点（实测）。
+        "auxReturnBus",
+        &["hint", "name", "reason", "trackId"],
+    ),
+    (
+        // ⭐ 冻结 S4（本支补登）：键取自 `domain/mod.rs:6955` 的字面站点（实测）。
+        "notFrozen",
+        &["hint", "reason", "trackId"],
+    ),
+    (
         // ⭐ 自动相位对齐第二层：两处站点的并集
         // （非有限分支只有 `maxLagMs` / `reason` 两键）。
         "maxLagOutOfRange",
@@ -3237,6 +3259,11 @@ pub const GOLDEN_REASON_PAYLOADS: [(&str, &[&str]); 398] = [
     (
         "alreadyAtTargetIndex",
         &["newIndex", "oldIndex", "reason", "trackId"],
+    ),
+    (
+        // ⭐ 冻结 S4（本支补登）：键取自 `domain/mod.rs:6920` 的字面站点（实测）。
+        "alreadyFrozen",
+        &["hint", "reason", "trackId"],
     ),
     (
         "placementAlreadyExists",
@@ -4857,8 +4884,13 @@ fn the_reason_payload_shape_is_the_published_table() {
 /// `audioClipTransformOnLoop` / `contributionsRequiresPcmContainer` / `lossyEncodeFailed` /
 /// `lossyUnsupportedSampleRate`，6 reason 行 ＋ 31 键行）。
 /// 新摘要由本判据的 `left:` 报出值照抄（⛔ 不手算）。
+/// ⭐ T-FIX-2004882（本支，返工 T-FIX-1932，活尖端 `5a02a39e`）：reason 数 401 → **404**、
+/// 规范行数 1868 → **1881**（3 条新 reason 的字面站点：冻结 S4 的 `alreadyFrozen` /
+/// `notFrozen` 各 3 键 ＋ `auxReturnBus` 4 键，3 reason 行 ＋ 10 键行）。
+/// 新摘要 `7c898207b5951d2eb4b8262ad6c022d8296bf9e77e57d116843d1906a8946b42`
+/// 由本判据的 `left:` 报出值照抄（⛔ 不手算）。
 pub const FROZEN_REASON_SURFACE_SHA256: &str =
-    "524d8cd0fbb6e907a2b648dbafa6c101794208c197e180d369cac9e0bab1eabb";
+    "7c898207b5951d2eb4b8262ad6c022d8296bf9e77e57d116843d1906a8946b42";
 
 /// ⭐ T-FIX-744（本支，活尖端 79550b3）：`production_region` / `test_region` 改成
 /// 抹除/只保留全部 `#[cfg(test)]` 条目后，冻结面暴露此前被首个测试模块截断的
@@ -4867,9 +4899,9 @@ pub const FROZEN_REASON_SURFACE_SHA256: &str =
 /// 由本判据 `left:` 报出值照抄。
 ///
 /// 规范形式里的 reason 数 / 规范行数（与摘要一起构成"两端"读数）。
-pub const REASON_SURFACE_REASONS: usize = 401;
+pub const REASON_SURFACE_REASONS: usize = 404;
 /// 规范行数（每个 reason 一行 ＋ 每个键一行）。
-pub const REASON_SURFACE_LINES: usize = 1868;
+pub const REASON_SURFACE_LINES: usize = 1881;
 
 /// 单文件里的 `reason` 面：**保留出现顺序**的 `(reason, keys)`。
 ///

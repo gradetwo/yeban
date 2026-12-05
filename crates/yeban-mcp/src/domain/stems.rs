@@ -54,13 +54,13 @@
 //! 超过 1.0 时条件出现 `peakWarning`（见 [`StemRow::peak_warning`]，P3⑥）：
 //! 只点名、不改字节，不超限的轨不长这个键。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::str::FromStr as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Map, Value, json};
-use yeban_model::{EntityId, RoutingKind, YebanProjectV1};
+use yeban_model::{EntityId, RoutingKind, TrackKind, YebanProjectV1};
 
 use super::error::Fault;
 use super::{render, store};
@@ -167,6 +167,9 @@ pub struct StemRequest {
     pub out_dir: PathBuf,
     /// 选中的轨；`None` = 工程里**全部**非 master 轨（D4：批次内容不随试听状态漂移）。
     pub track_ids: Option<Vec<EntityId>>,
+    /// 缺省不导 AuxReturn 总线（T-FIX-1932：它与单喂入源轨逐字节重复）；
+    /// `true` 时把 AuxReturn 总线也当成一等分轨导出。
+    pub include_buses: bool,
 }
 
 impl StemRequest {
@@ -182,6 +185,7 @@ impl StemRequest {
                         .collect::<Vec<_>>(),
                 )
             }),
+            "includeBuses": self.include_buses,
         })
     }
 }
@@ -192,7 +196,7 @@ impl StemRequest {
 ///
 /// - `INVALID_PARAMETER_RANGE`：`outDir` 缺失/空/非字符串，或已存在但不是目录
 ///   （不存在**不再**拒绝 —— 目录由写盘口创建，见 [`StemRequest::out_dir`]）；
-///   `trackIds` 不是字符串数组或含非法 ULID。
+///   `trackIds` 不是字符串数组或含非法 ULID；`includeBuses` 非布尔值。
 pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
     let out_dir = match arguments.get("outDir") {
         Some(Value::String(text)) if !text.trim().is_empty() => PathBuf::from(text),
@@ -287,7 +291,23 @@ pub fn validate(arguments: &Map<String, Value>) -> Result<StemRequest, Fault> {
             ));
         }
     };
-    Ok(StemRequest { out_dir, track_ids })
+    // T-FIX-1932：`includeBuses` 缺省 `false`（AuxReturn 总线不导、不占序号）。
+    let include_buses = match arguments.get("includeBuses") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(other) => {
+            return Err(Fault::domain_with_data(
+                ErrorCode::InvalidParameterRange,
+                "`includeBuses` 必须是布尔值",
+                json!({ "field": "includeBuses", "received": other }),
+            ));
+        }
+    };
+    Ok(StemRequest {
+        out_dir,
+        track_ids,
+        include_buses,
+    })
 }
 
 /// 一条轨**不出文件**的原因 —— 封闭枚举，每支都在
@@ -301,6 +321,9 @@ pub enum SkipReason {
     /// ⭐ 有喂入且能到达主总线的总线/分组/Aux 轨**不在此列**：它们是总线 stem
     /// 的一等类别（见 [`export_with_sink`] 的总线隔离渲染）。
     NotASourceNode,
+    /// T-FIX-1932：AuxReturn 总线缺省不导 —— 它与单喂入源轨逐字节重复；
+    /// `includeBuses: true` 时才当成一等分轨导出。
+    AuxReturnBus,
     /// 该轨**没有 clip、也没有绑采样器** ⇒ 它确定输出静音，弹出来会是一个
     /// 时长与母带相同、样本全 0 的文件。
     ///
@@ -341,6 +364,12 @@ impl SkippedTrack {
                 "trackId": track_id,
                 "name": self.name,
                 "reason": "notASourceNode",
+            }),
+            SkipReason::AuxReturnBus => json!({
+                "trackId": track_id,
+                "name": self.name,
+                "reason": "auxReturnBus",
+                "hint": "AuxReturn 总线缺省不导：它与单喂入源轨逐字节重复；确需导出时传 includeBuses: true",
             }),
             SkipReason::EmptyTrack => json!({
                 "trackId": track_id,
@@ -400,6 +429,12 @@ pub struct StemRow {
     /// 把别轨的遮挡也挂到本行上）。`None` ⇒ 本轨干净，`to_value` 里**没有这个键**
     /// （与 `peakWarning` 同一条"条件键"纪律）；`Some` ⇒ 逐字照搬母带那条预警。
     pub strip_warning: Option<Value>,
+    /// T-FIX-1932：本轨的轨种（manifest 里以 `trackKind` 标注：`Midi` / `Audio` /
+    /// `AuxReturn` / `Master`）。
+    pub track_kind: TrackKind,
+    /// T-FIX-1932：本条分轨的字节与哪条已出分轨**逐字节重复**（`None` ⇒ 首条；
+    /// `Some` ⇒ manifest 里以 `duplicateOf` 标出首条轨的身份）。
+    pub duplicate_of: Option<EntityId>,
 }
 
 impl StemRow {
@@ -617,7 +652,7 @@ impl StemBatch {
             "stemIndexRule": STEM_INDEX_RULE,
             "stemIndexRuleNote": STEM_INDEX_RULE_NOTE,
             "stemsBasis": self.stems_basis(),
-            "stems": completed.iter().map(StemRow::to_value).collect::<Vec<_>>(),
+            "stems": completed.iter().map(manifest_stem_value).collect::<Vec<_>>(),
             "skippedTracks": self.skipped.iter().map(SkippedTrack::to_value).collect::<Vec<_>>(),
         });
         if let Some(gaps) = stem_index_gaps(completed.iter().map(|row| row.file_name.as_str()))
@@ -754,6 +789,28 @@ impl StemBatch {
     fn preview_skipped(&self) -> Value {
         Value::Array(self.skipped.iter().map(SkippedTrack::to_value).collect())
     }
+}
+
+/// T-FIX-1932：manifest 里的分轨行 = 响应行（[`StemRow::to_value`]）＋两处标注。
+///
+/// - `trackKind`：本轨的轨种（`Midi` / `Audio` / `AuxReturn` / `Master`）。
+/// - `duplicateOf`：**条件键** —— 本条分轨的字节与某条已出分轨逐字节重复时才出现，
+///   值为首条轨的身份；首条与不重复的轨没有这个键。调用方凭它判定"这条 stem
+///   是另一条的复本"，而不必自己对两份几十 MB 的字节做哈希比对。
+fn manifest_stem_value(row: &StemRow) -> Value {
+    let mut value = row.to_value();
+    let object = value.as_object_mut().expect("分轨行是对象");
+    let kind = match row.track_kind {
+        TrackKind::Midi => "Midi",
+        TrackKind::Audio => "Audio",
+        TrackKind::AuxReturn => "AuxReturn",
+        TrackKind::Master => "Master",
+    };
+    object.insert("trackKind".to_owned(), json!(kind));
+    if let Some(first) = &row.duplicate_of {
+        object.insert("duplicateOf".to_owned(), json!(first.to_canonical_string()));
+    }
+    value
 }
 
 /// 往警告表里追加一条（T-FIX-691）：同文案去重 —— 同目录多文件刷目录失败时
@@ -1228,6 +1285,21 @@ fn export_with_sink(
             ));
             continue;
         }
+        // T-FIX-1932：AuxReturn 总线缺省不导 —— 它与单喂入源轨逐字节重复；
+        // `includeBuses: true` 时才当成一等分轨导出。不导时在 `skippedTracks`
+        // 里以 `auxReturnBus` 点名（⛔ 不静默消失、不占序号）。
+        if !request.include_buses && track.kind == TrackKind::AuxReturn {
+            skipped.push((
+                order,
+                SkippedTrack {
+                    track_id,
+                    name: track.name.clone(),
+                    reason: SkipReason::AuxReturnBus,
+                    hint: None,
+                },
+            ));
+            continue;
+        }
         let index = next_index;
         next_index = next_index.saturating_add(1);
         if selected
@@ -1376,6 +1448,9 @@ fn export_with_sink(
     // 随批次带回（[`StemBatch::durability_warnings`]）。
     let mut durability_warnings: Vec<String> = Vec::new();
     let mut renders = 1_usize;
+    // T-FIX-1932：已出分轨的逐字节哈希（`artifact.sha256` = 盘上文件字节的哈希）
+    // → 首条轨的身份；后来者字节重复时在 manifest 里标 `duplicateOf`。
+    let mut seen_hashes: BTreeMap<String, EntityId> = BTreeMap::new();
     // T-FIX-936：逐轨循环起时报一次起始采样（总数已定）；此后每条分轨
     // 渲染＋落盘完成后报一次。基线渲染本身没有单独的采样 —— 它在第一个
     // 可数单位之前，宿主侧的同步"正在导出"写态覆盖那一段。
@@ -1494,8 +1569,18 @@ fn export_with_sink(
             // T-FIX-647：本轨的通道条遮挡预警 —— 按**原工程**逐轨现算（见字段注释）。
             // 判定与 `artifact` 无关，在挪走它之前算好。
             strip_warning: render::ignored_strip_devices_warning(&project.tracks, &[track_id]),
+            track_kind: source.kind,
+            duplicate_of: None,
             artifact,
         };
+        // T-FIX-1932：逐字节重复 ⇒ 后来者标 `duplicateOf`（前者不动）。
+        // `artifact.sha256` 是盘上文件字节的哈希（manifest 判据已核对过二者一致），
+        // 不必对几十 MB 的字节再算一次哈希；⛔ 必须在流式落盘清空 `bytes` 之前读。
+        let duplicate_of = seen_hashes.get(&row.artifact.sha256).copied();
+        if duplicate_of.is_none() {
+            seen_hashes.insert(row.artifact.sha256.clone(), track_id);
+        }
+        row.duplicate_of = duplicate_of;
         if let Some(write) = sink.as_mut() {
             match (**write)(&row.path, &row.artifact.bytes) {
                 Ok(durability) => {
@@ -2285,6 +2370,7 @@ mod tests {
             request: StemRequest {
                 out_dir: PathBuf::from("/tmp/stems-out"),
                 track_ids: Some(vec![track_id]),
+                include_buses: false,
             },
             stems: Vec::new(),
             skipped: vec![SkippedTrack {
@@ -2360,6 +2446,7 @@ mod tests {
             request: StemRequest {
                 out_dir: dir.clone(),
                 track_ids: None,
+                include_buses: false,
             },
             stems: Vec::new(),
             skipped: Vec::new(),
@@ -2529,6 +2616,8 @@ mod tests {
                     unsupported_counts: std::collections::BTreeMap::new(),
                 },
                 strip_warning: None,
+                track_kind: yeban_model::TrackKind::Midi,
+                duplicate_of: None,
             }
         }
         let dir =
@@ -2540,6 +2629,7 @@ mod tests {
             request: StemRequest {
                 out_dir: dir.clone(),
                 track_ids: None,
+                include_buses: false,
             },
             stems: vec![
                 landed_row(&dir, "0001.Lead.wav", "01J8ZR00000000000000000001"),
@@ -2597,6 +2687,7 @@ mod tests {
             request: StemRequest {
                 out_dir: PathBuf::from("/tmp/stems-out"),
                 track_ids: Some(vec![track_id]),
+                include_buses: false,
             },
             stems: Vec::new(),
             skipped: Vec::new(),
@@ -2660,6 +2751,7 @@ mod tests {
             request: StemRequest {
                 out_dir: dir.clone(),
                 track_ids: None,
+                include_buses: false,
             },
             stems: Vec::new(),
             skipped: vec![SkippedTrack {
@@ -2803,6 +2895,7 @@ mod tests {
         let request = StemRequest {
             out_dir: out_dir.clone(),
             track_ids: None,
+            include_buses: false,
         };
         let assets: std::collections::BTreeMap<AssetHash, Vec<u8>> =
             std::collections::BTreeMap::new();
@@ -2871,6 +2964,7 @@ mod tests {
         let request = StemRequest {
             out_dir: out_dir.clone(),
             track_ids: None,
+            include_buses: false,
         };
         let assets: std::collections::BTreeMap<AssetHash, Vec<u8>> =
             std::collections::BTreeMap::new();
