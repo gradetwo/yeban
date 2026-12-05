@@ -275,6 +275,15 @@ impl ElementRegistry {
         ] {
             registry.add(id, ElementKind::Button, "transport_bar.slint", label, false);
         }
+        // T-FIX-2005379：播放标记点四键（加 / 上一个 / 下一个 / 删）。
+        for (id, label) in [
+            ("marker-add", "添加标记"),
+            ("marker-jump-prev", "上一个标记"),
+            ("marker-jump-next", "下一个标记"),
+            ("marker-delete", "删除标记"),
+        ] {
+            registry.add(id, ElementKind::Button, "transport_bar.slint", label, false);
+        }
         // T-FIX-918：顶栏独立 MIDI 录入入口（红色音频录音键之外的按钮；空工程可发现）。
         registry.add(
             "transport-midi-entry-button",
