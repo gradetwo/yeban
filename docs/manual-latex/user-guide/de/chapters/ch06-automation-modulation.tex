@@ -32,7 +32,7 @@ Sie die Kurve direkt gegen die Clip-Positionen lesen können.
 \subsection{Kurve zeichnen und bearbeiten}
 
 Die Kurve einer Spur besteht aus Scheitelpunkten in zeitlicher Reihenfolge. Benachbarte Scheitelpunkte sind durch ein Kurvensegment verbunden, dessen Form eine von vier ist --- Linear (gerade), Exponentiell, Logarithmisch oder S-Kurve (weiches Ein- und Auslaufen); ein neuer Scheitelpunkt beginnt als Linear. Einen hinzuzufügen gibt dem Parameter einen Wert zu einem Zeitpunkt. Ziehen Sie einen Scheitelpunkt, um seine
-Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden mit dem Projekt gespeichert und wirken auch beim Export. Während der Wiedergabe treibt nur eine gelandete Spur (Lesen eingeschaltet und Ziel in der Echtzeit-Engine gelandet) ihren Parameter aus der Kurve; eine nicht gelandete Spur wird als „nicht gelandet (nur Export)“ markiert und treibt den Parameter während der Wiedergabe nicht.
+Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden mit dem Projekt gespeichert und wirken auch beim Export. Während der Wiedergabe treibt nur eine gelandete Spur (Lesen eingeschaltet und Ziel in der Echtzeit-Engine gelandet) ihren Parameter aus der Kurve; eine nicht gelandete Spur wird als „nicht gelandet (nur Export)“ markiert und treibt den Parameter während der Wiedergabe nicht. Automationsspuren mit Ziel Macro oder MIDI CC sind während der Echtzeitwiedergabe immer „nicht gelandet (nur Export)“: Sie wirken nur auf den Export und treiben in Echtzeit keinen Parameter.
 
 Auf einer Spur entscheidet die Modifikatortaste, was geschieht; ein vorhandener Scheitelpunkt wird mit 8 Pixeln Toleranz getroffen:
 
