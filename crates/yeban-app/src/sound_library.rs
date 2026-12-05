@@ -795,9 +795,10 @@ pub fn install_pack_archive(
     if pack.sha256.trim().is_empty() {
         // 本仓没有 `log` 依赖（判据也不许新增依赖边），保持与既有安装腿同款：
         // 终端一行说明 + 界面状态行如实写"未校验"（不静默、也不假装校验过）。
-        eprintln!(
+        crate::etr!(
             "yeban-app: 安装 {}：该包没有上游 SHA-256（{}），已跳过摘要校验，仅做结构校验",
-            pack.id, pack.url
+            pack.id,
+            pack.url
         );
     }
     fs::create_dir_all(&roots.library_root).map_err(|err| {
@@ -931,7 +932,7 @@ fn extract_and_place(
     }
     if had_old && fs::remove_dir_all(&backup).is_err() {
         // 备份删除失败不影响安装成功（新包已就位），但如实提示，等下次安装再清。
-        eprintln!(
+        crate::etr!(
             "yeban-app: 安装 {}：旧备份 {} 清理失败，将在下次安装时重试",
             pack.id,
             backup.display()

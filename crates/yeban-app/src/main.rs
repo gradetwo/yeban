@@ -112,7 +112,7 @@ fn main() -> ExitCode {
                     // 不可达（默认构建的 `parse_inspect_logic` 已返回
                     // `InspectLogicNotCompiled`）；保留响亮的兜底而不是静默成功。
                     let _ = dir;
-                    eprintln!(
+                    yeban_app::etr!(
                         "yeban-app: `{}` 需要本次构建带 `--features {}`",
                         cli::LOGIC_INSPECT_SWITCH,
                         cli::LOGIC_INSPECT_FEATURE
@@ -138,7 +138,11 @@ fn main() -> ExitCode {
                     match yeban_app::import_logic::run(&input, &output) {
                         Ok(lines) => cli::finish(Ok(lines)),
                         Err(error) => {
-                            eprintln!("yeban-app: {error} · 下一步：{}", error.next_action());
+                            yeban_app::etr!(
+                                "yeban-app: {} · 下一步：{}",
+                                error,
+                                error.next_action()
+                            );
                             ExitCode::from(error.exit_code())
                         }
                     }
@@ -148,7 +152,7 @@ fn main() -> ExitCode {
                     // 不可达（默认构建的 `parse_import_logic` 已返回
                     // `ImportLogicNotCompiled`）；保留响亮的兜底而不是静默成功。
                     let _ = (input, output);
-                    eprintln!(
+                    yeban_app::etr!(
                         "yeban-app: `{}` 需要本次构建带 `--features {}`",
                         cli::IMPORT_LOGIC_SWITCH,
                         cli::IMPORT_LOGIC_FEATURE

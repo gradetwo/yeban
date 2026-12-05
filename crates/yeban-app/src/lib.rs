@@ -101,6 +101,8 @@ pub mod autosave;
 pub mod dirty_guard;
 pub mod elements;
 pub mod engine_host;
+/// Rust 侧用户可见错误的词表查询层（T-FIX-2003067）。
+pub mod i18n;
 // ⭐ 冻结烘焙（T-FIX-2005088，冻结 S2）：离线渲染入口住在 `yeban-mcp`，那条依赖边
 // 只在 `in-process-mcp`（默认开）下存在 ⇒ 本模块同门；未编译该 feature 的构建里
 // 冻结轨回退 live 声源（见 `engine_host::arm_frozen_tracks_into_snapshot` 的另一臂）。

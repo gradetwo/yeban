@@ -2,12 +2,12 @@
 //!
 //! 产品口径（Wang 2026-11-17 定，与偃师 web 端 i18n 对齐）：界面文案走单一
 //! 词表、按中文原文键、默认中文、其余八语显式切换、**漏一条当场红**。本文件是
-//! 这条口径在 Slint 侧的机械形态，共三层，各自能独立变红：
+//! 这条口径在 Slint 侧与 Rust 用户可见错误侧的机械形态，共三层，各自能独立变红：
 //!
 //! | # | 判据 | 观测面 |
 //! | :-- | :--- | :--- |
 //! | ① | `ui/**/*.slint` 里任何含汉字的字符串字面量，只要不是 `@tr(...)` 的直接参数、也不在白名单内 ⇒ 红（报文件:行号 + 原文） | 全部 `.slint` 源码文本 |
-//! | ② | 源码 `@tr` 的 msgid 集合与**全部八个目标语言**词表的 msgid 集合**精确相等**（按解析值比，转义两侧同规），且每条 `msgstr` 非空；缺条 / 孤儿条 / 空译都红。同一 msgid 出现两次（重复条）也红，点名 msgid 与语种。另逐语做删词条变异：每语删 `选区 无` 一条，判据必须当场点名该条（变异可抽样，全量对账在判据本体） | `.slint` 源码 + 八份 `.po` 文本 |
+//! | ② | 源码 `@tr` 与 Rust `tr!/trf!/etr!` 的 msgid 集合与**全部八个目标语言**词表的 msgid 集合**精确相等**（按解析值比，转义两侧同规），且每条 `msgstr` 非空；缺条 / 孤儿条 / 空译都红。同一 msgid 出现两次（重复条）也红，点名 msgid 与语种。另逐语做删词条变异：每语删 `选区 无` 一条，判据必须当场点名该条（变异可抽样，全量对账在判据本体） | `.slint` 源码 + 八份 `.po` 文本 |
 //! | ③ | 判据自身的合成变异自检：喂一段带假硬编码中文的合成源码，①必须抓住；同一段改走 `@tr` 后必须放行 | 本文件的检查函数 |
 //!
 //! ## 白名单（逐条带理由，只许按值精确匹配）
@@ -166,7 +166,7 @@ fn unrouted_violations(files: &[(String, String)]) -> Vec<String> {
     violations
 }
 
-/// 源码侧 `@tr` msgid 集合（解析值）。
+/// 源码侧 `@tr` + Rust 用户可见错误宏的 msgid 集合（解析值）。
 fn source_msgids(files: &[(String, String)]) -> BTreeSet<String> {
     let mut ids = BTreeSet::new();
     for (_, source) in files {
@@ -176,7 +176,138 @@ fn source_msgids(files: &[(String, String)]) -> BTreeSet<String> {
             }
         }
     }
+    for (_, source) in rust_source_files() {
+        ids.extend(scan_rust_msgids(&source));
+    }
+    ids.insert(yeban_app::i18n::MODULE_ERROR_FALLBACK_MSGID.to_owned());
+    ids.insert(yeban_app::i18n::MODULE_ERROR_NEXT_FALLBACK_MSGID.to_owned());
     ids
+}
+
+/// `src/**/*.rs`（相对路径名, 内容）。只扫 crate 源；测试里的探针字面量不算词表。
+fn rust_source_files() -> Vec<(String, String)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(dir) = stack.pop() {
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("读 src 目录失败 {}: {e}", dir.display()))
+            .map(|e| e.expect("src 目录项").path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let name = path
+                    .strip_prefix(&root)
+                    .expect("src 子路径")
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let content = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|e| panic!("读 {} 失败: {e}", path.display()));
+                files.push((format!("src/{name}"), content));
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// 扫 Rust `crate::tr!` / `crate::trf!` / `crate::etr!` 的第一参数。
+/// 跳过注释；字符串按 Rust 规则还原（含 `\` 换行续行）。
+fn scan_rust_msgids(source: &str) -> BTreeSet<String> {
+    let bytes: Vec<char> = source.chars().collect();
+    let mut ids = BTreeSet::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == '/' && i + 1 < bytes.len() && bytes[i + 1] == '/' {
+            while i < bytes.len() && bytes[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if bytes[i] == '/' && i + 1 < bytes.len() && bytes[i + 1] == '*' {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == '*' && bytes[i + 1] == '/') {
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+            continue;
+        }
+        let crate_prefix =
+            i + 7 <= bytes.len() && bytes[i..i + 7] == ['c', 'r', 'a', 't', 'e', ':', ':'];
+        let app_prefix = i + 11 <= bytes.len()
+            && bytes[i..i + 11] == ['y', 'e', 'b', 'a', 'n', '_', 'a', 'p', 'p', ':', ':'];
+        if crate_prefix || app_prefix {
+            let mut j = i + if crate_prefix { 7 } else { 11 };
+            let mut name = String::new();
+            while j < bytes.len() && (bytes[j].is_ascii_alphanumeric() || bytes[j] == '_') {
+                name.push(bytes[j]);
+                j += 1;
+            }
+            if (name == "tr" || name == "trf" || name == "etr")
+                && j + 1 < bytes.len()
+                && bytes[j] == '!'
+                && bytes[j + 1] == '('
+            {
+                let mut k = j + 2;
+                while k < bytes.len() && bytes[k].is_whitespace() {
+                    k += 1;
+                }
+                if k < bytes.len() && bytes[k] == '"' {
+                    let mut raw = String::new();
+                    k += 1;
+                    while k < bytes.len() {
+                        match bytes[k] {
+                            '\\' if k + 1 < bytes.len() => {
+                                raw.push(bytes[k]);
+                                raw.push(bytes[k + 1]);
+                                k += 2;
+                            }
+                            '"' => break,
+                            c => {
+                                raw.push(c);
+                                k += 1;
+                            }
+                        }
+                    }
+                    ids.insert(rust_unescape(&raw));
+                }
+            }
+            i = j;
+            continue;
+        }
+        i += 1;
+    }
+    ids
+}
+
+fn rust_unescape(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some('\n') => {
+                while let Some(c) = chars.clone().next() {
+                    if c.is_whitespace() {
+                        chars.next();
+                    } else {
+                        break;
+                    }
+                }
+            }
+            Some(other) => out.push(other),
+            None => out.push('\\'),
+        }
+    }
+    out
 }
 
 /// 解析 .po 文本：返回 (msgid 集合, 空 msgstr 的 msgid 清单, 重复 msgid 清单)。

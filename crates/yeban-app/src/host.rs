@@ -20582,7 +20582,7 @@ pub fn wire_open_project(
                     "open-project",
                     &module_error_fields(
                         "busy",
-                        "已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消",
+                        &crate::tr!("已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消"),
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -20705,7 +20705,7 @@ fn begin_open_project(
             "open-project",
             &module_error_fields(
                 "busy",
-                "已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消",
+                &crate::tr!("已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消"),
             ),
         );
         apply_module_receipt(ui, &receipt, false);
@@ -20726,7 +20726,7 @@ fn begin_open_project(
             "open-project",
             &module_error_fields(
                 "busy",
-                "已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消",
+                &crate::tr!("已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消"),
             ),
         );
         apply_module_receipt(ui, &receipt, false);
@@ -21037,9 +21037,11 @@ pub fn wire_new_project(
                     "new-project",
                     &module_error_fields(
                         "no-picker",
-                        "新建工程需要先问『新工程存到哪里』，但本装配没有可用的文件对话框\
+                        &crate::tr!(
+                            "新建工程需要先问『新工程存到哪里』，但本装配没有可用的文件对话框\
                      （`FilePicker::can_prompt() = false`）⇒ 拒绝创建（⛔ 不静默、\
-                     ⛔ 不猜一个文件名，当前工程一位没动）",
+                     ⛔ 不猜一个文件名，当前工程一位没动）"
+                        ),
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -21085,7 +21087,10 @@ pub fn wire_new_project(
                 Err(message) => {
                     let receipt = module_receipt(
                         "new-project",
-                        &module_error_fields("create", &format!("{message}（当前工程一位没动）")),
+                        &module_error_fields(
+                            "create",
+                            &crate::trf!("{}（当前工程一位没动）", message),
+                        ),
                     );
                     apply_module_receipt(&ui, &receipt, false);
                     raise_new_project_error_toast(
@@ -21122,9 +21127,11 @@ pub fn wire_new_project(
                         "new-project",
                         &module_error_fields(
                             "swap",
-                            &format!(
-                                "已写出 `{}`（{bytes} 字节），但换成新工程失败: {message}",
-                                path.display()
+                            &crate::trf!(
+                                "已写出 `{}`（{} 字节），但换成新工程失败: {}",
+                                path.display(),
+                                bytes,
+                                message
                             ),
                         ),
                     ),
@@ -21457,9 +21464,9 @@ pub fn wire_project_templates(
                     "new-from-template",
                     &module_error_fields(
                         "template-index",
-                        &format!(
-                            "选择器给的下标 {index} 在当前模板清单里不存在\
-                             （当前工程一位没动）"
+                        &crate::trf!(
+                            "选择器给的下标 {} 在当前模板清单里不存在（当前工程一位没动）",
+                            index
                         ),
                     ),
                 );
@@ -21476,9 +21483,10 @@ pub fn wire_project_templates(
                     "new-from-template",
                     &module_error_fields(
                         "template-preflight",
-                        &format!(
-                            "模板 `{}` 未通过工程容器预检：{reason}（当前工程一位没动）",
-                            entry.name
+                        &crate::trf!(
+                            "模板 `{}` 未通过工程容器预检：{}（当前工程一位没动）",
+                            entry.name,
+                            reason
                         ),
                     ),
                 );
@@ -23360,8 +23368,9 @@ fn wire_startup_chooser_with_scan(
                     "startup-chooser",
                     &module_error_fields(
                         "tempo",
-                        &format!(
-                            "速度「{tempo_text}」不是数字，新工程没有创建（当前工程一位没动）"
+                        &crate::trf!(
+                            "速度「{}」不是数字，新工程没有创建（当前工程一位没动）",
+                            tempo_text
                         ),
                     ),
                 );
@@ -24777,6 +24786,7 @@ pub fn selected_track_entity(ui: &MainWindow) -> Option<yeban_model::EntityId> {
 }
 
 fn module_error_fields(code: &str, message: &str) -> Vec<String> {
+    let message = crate::i18n::module_error_message(code, message);
     vec![
         "outcome=error".to_owned(),
         format!("error={code}"),
@@ -24791,6 +24801,7 @@ fn module_error_fields(code: &str, message: &str) -> Vec<String> {
 fn module_error_fields_with_next(code: &str, message: &str, next: &str) -> Vec<String> {
     let mut fields = module_error_fields(code, message);
     let next = next.replace('"', "'").replace('\n', " ");
+    let next = crate::i18n::module_error_next(&next);
     fields.push(format!("next=\"{next}\""));
     fields
 }
@@ -24923,6 +24934,7 @@ fn export_error_fields_with_next(
 }
 
 /// WAV 导出失败的磁盘面下一步（`Write` / `Io` 与其余变体的既有文案，逐字保留）。
+#[cfg(test)]
 const WAV_EXPORT_DISK_NEXT: &str =
     "检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。";
 
@@ -24937,17 +24949,19 @@ const WAV_EXPORT_SFZ_NEXT: &str = "先修 sample= 相对路径并确认样本字
 ///
 /// `Sfz`（模型 SFZ 链条读不到 / 全缺样本拒绝）⇒ sample=/采样器面；
 /// `SampleRateMismatch` 指向工程及导出采样率，`Write` 和 `Io` 指向落盘路径。
-fn export_wav_failure_next(error: &crate::export_wav::WavExportError) -> &'static str {
+fn export_wav_failure_next(error: &crate::export_wav::WavExportError) -> String {
     match error {
-        crate::export_wav::WavExportError::Sfz(_) => WAV_EXPORT_SFZ_NEXT,
+        crate::export_wav::WavExportError::Sfz(_) => WAV_EXPORT_SFZ_NEXT.to_owned(),
         crate::export_wav::WavExportError::SampleRateMismatch { .. } => {
-            "把 WAV 导出采样率设为工程采样率（对话框里选 auto）；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。"
+            "把 WAV 导出采样率设为工程采样率（对话框里选 auto）；如需其他采样率，新建工程时在启动选择器里选定，当前工程的采样率不可改。".to_owned()
         }
-        crate::export_wav::WavExportError::TargetExists { .. } => "更换导出文件名或路径后重试。",
+        crate::export_wav::WavExportError::TargetExists { .. } => {
+            "更换导出文件名或路径后重试。".to_owned()
+        }
         crate::export_wav::WavExportError::Write(_) | crate::export_wav::WavExportError::Io(_) => {
-            WAV_EXPORT_DISK_NEXT
+            crate::tr!("检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。")
         }
-        _ => WAV_EXPORT_DISK_NEXT,
+        _ => crate::tr!("检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。"),
     }
 }
 
@@ -25080,7 +25094,7 @@ mod export_wav_failure_next_tests {
         let reason = error.to_string();
         let next = export_wav_failure_next(&error);
         assert_eq!(next, "更换导出文件名或路径后重试。");
-        let measurement = super::export_failure_measurement(&reason, next);
+        let measurement = super::export_failure_measurement(&reason, &next);
         let result = format!("导出失败：{reason} · 下一步：{next}");
         for (label, line) in [("实测行", &measurement), ("结果行", &result)] {
             assert!(
@@ -25141,7 +25155,7 @@ fn apply_module_receipt(ui: &MainWindow, receipt: &str, ok: bool) {
 /// 启动的用户**看不到终端**，于是他看到的是"拖了没反应 / 推子回弹 / 静音键不亮"。
 /// 现在同一句话落到**界面上**（提示条 ＋ 模块回执行两处可见区），并给出下一步。
 pub fn report_rejected(ui: &MainWindow, action: &str) {
-    eprintln!("[yeban-app] {action} 提交被拒绝（工程未改）");
+    crate::etr!("[yeban-app] {} 提交被拒绝（工程未改）", action);
     report_notice(
         ui,
         &format!(
@@ -35001,7 +35015,7 @@ pub fn wire_module_actions_with_shared(
                     &module_error_fields_with_next(
                         NO_ACTIVE_PROJECT_CODE,
                         reason,
-                        "先打开或新建一个工程，再导出 WAV。",
+                        &crate::tr!("先打开或新建一个工程，再导出 WAV。"),
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -35581,13 +35595,13 @@ pub fn wire_module_actions_with_shared(
                                         "export-wav",
                                         error.code(),
                                         &reason,
-                                        next,
+                                        &next,
                                     ),
                                 ),
                                 false,
                                 String::new(),
                                 None,
-                                export_failure_measurement(&reason, next),
+                                export_failure_measurement(&reason, &next),
                                 format!("导出失败：{reason} · 下一步：{next}"),
                                 format!("预检未完成 · {reason}"),
                             )
@@ -35669,8 +35683,10 @@ pub fn wire_module_actions_with_shared(
                     "export-midi",
                     &module_error_fields_with_next(
                         NO_ACTIVE_PROJECT_CODE,
-                        "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数",
-                        "先打开或新建一个工程，再导出 MIDI。",
+                        &crate::tr!(
+                            "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数"
+                        ),
+                        &crate::tr!("先打开或新建一个工程，再导出 MIDI。"),
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -35771,7 +35787,9 @@ pub fn wire_module_actions_with_shared(
                                     "export-midi",
                                     error.code(),
                                     &error.to_string(),
-                                    "检查目标文件夹是否可写、文件是否被占用；换一个可写目录后重试。",
+                                    &crate::tr!(
+                                    "检查目标文件夹是否可写、文件是否被占用；换一个可写目录后重试。"
+                                ),
                                 ),
                             ),
                             false,
@@ -35853,7 +35871,9 @@ pub fn wire_module_actions_with_shared(
                     "export-als",
                     &module_error_fields(
                         NO_ACTIVE_PROJECT_CODE,
-                        "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数",
+                        &crate::tr!(
+                            "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数"
+                        ),
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -35939,7 +35959,9 @@ pub fn wire_module_actions_with_shared(
                     "export-logic",
                     &module_error_fields(
                         NO_ACTIVE_PROJECT_CODE,
-                        "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数",
+                        &crate::tr!(
+                            "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数"
+                        ),
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -35991,8 +36013,8 @@ pub fn wire_module_actions_with_shared(
                     "import-midi",
                     &module_error_fields_with_next(
                         "no-undo-port",
-                        "当前工程未处于可编辑状态，无法导入 MIDI。",
-                        "请重新打开工程后再试",
+                        &crate::tr!("当前工程未处于可编辑状态，无法导入 MIDI。"),
+                        &crate::tr!("请重新打开工程后再试"),
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -36006,8 +36028,8 @@ pub fn wire_module_actions_with_shared(
                     "import-midi",
                     &module_error_fields_with_next(
                         NO_ACTIVE_PROJECT_CODE,
-                        "当前工程已被关闭，无法导入 MIDI。",
-                        "请先打开或新建一个工程，再重新导入",
+                        &crate::tr!("当前工程已被关闭，无法导入 MIDI。"),
+                        &crate::tr!("请先打开或新建一个工程，再重新导入"),
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -36309,7 +36331,7 @@ pub fn wire_module_actions_with_shared(
                     "load-sfz",
                     &module_error_fields(
                         "sfz-missing",
-                        &format!(
+                        &crate::trf!(
                             "还没有指定 SFZ 文件（缺省路径 {} 不存在）",
                             source.display()
                         ),
@@ -36653,7 +36675,9 @@ pub fn wire_module_actions_with_shared(
                     "midi-in",
                     &module_error_fields(
                         "capture-in-progress",
-                        "上一次硬件 MIDI 采集还没结束 —— 本次点击被拒绝（⛔ 不排队、⛔ 不并发）",
+                        &crate::tr!(
+                            "上一次硬件 MIDI 采集还没结束 —— 本次点击被拒绝（⛔ 不排队、⛔ 不并发）"
+                        ),
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);

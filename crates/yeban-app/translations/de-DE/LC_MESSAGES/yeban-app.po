@@ -4075,3 +4075,90 @@ msgstr "Monitoring aus"
 msgid "无分支"
 msgstr "Kein Branch"
 
+# --- Rust user-facing errors (T-FIX-2003067) ---
+msgid "  …… 另有 {} 个，未列出"
+msgstr "  …… weitere {} nicht aufgeführt"
+
+msgid "YEBAN_TRACK_SLOTS=`{}` 不是合法槽位数（{}）⇒ 退回默认 {}"
+msgstr "YEBAN_TRACK_SLOTS=`{}` ist keine gültige Slot-Anzahl ({}) ⇒ Rückfall auf den Standardwert {}"
+
+msgid "[yeban-app] {} 提交被拒绝（工程未改）"
+msgstr "[yeban-app] {}-Commit abgelehnt (Projekt unverändert)"
+
+msgid "render-empty: 可渲染轨上没有任何 clip 或采样器（主总线轨上有 {} 个 clip，按设计**不参与渲染**）—— 导出会是全静音。请检查素材是否挂在了主总线轨上。"
+msgstr "render-empty: Auf keiner renderbaren Spur gibt es Clips oder Sampler (die Master-Bus-Spur hat {} Clips, die konstruktionsbedingt **nicht am Rendern teilnehmen**) — der Export wird völlig stumm sein. Prüfe, ob das Material am Master-Bus hängt."
+
+msgid "sample-missing: {} 个区域的采样读不到，已**回退为 440 Hz 正弦**（音色会完全不对）："
+msgstr "sample-missing: Samples für {} Regionen sind nicht lesbar; **Rückfall auf eine 440-Hz-Sinuskurve** (die Klangfarbe wird völlig falsch sein):"
+
+msgid "yeban-app: `{}` 需要本次构建带 `--features {}`"
+msgstr "yeban-app: `{}` erfordert diesen Build mit `--features {}`"
+
+msgid "yeban-app: {} · 下一步：{}"
+msgstr "yeban-app: {} · Nächster Schritt: {}"
+
+msgid "yeban-app: 安装 {}：旧备份 {} 清理失败，将在下次安装时重试"
+msgstr "yeban-app: Installation von {}: alte Sicherung {} konnte nicht entfernt werden, erneuter Versuch bei der nächsten Installation"
+
+msgid "yeban-app: 安装 {}：该包没有上游 SHA-256（{}），已跳过摘要校验，仅做结构校验"
+msgstr "yeban-app: Installation von {}: Das Paket hat keinen Upstream-SHA-256 ({}); die Prüfsummenprüfung wurde übersprungen, nur die Struktur wurde geprüft"
+
+msgid "{}（当前工程一位没动）"
+msgstr "{} (das aktuelle Projekt wurde überhaupt nicht verändert)"
+
+msgid "上一次硬件 MIDI 采集还没结束 —— 本次点击被拒绝（⛔ 不排队、⛔ 不并发）"
+msgstr "Die vorherige Hardware-MIDI-Aufnahme ist noch nicht beendet — dieser Klick wurde abgelehnt (⛔ keine Warteschlange, ⛔ keine Parallelität)"
+
+msgid "先打开或新建一个工程，再导出 MIDI。"
+msgstr "Öffne oder erstelle zuerst ein Projekt und exportiere dann MIDI."
+
+msgid "先打开或新建一个工程，再导出 WAV。"
+msgstr "Öffne oder erstelle zuerst ein Projekt und exportiere dann WAV."
+
+msgid "已写出 `{}`（{} 字节），但换成新工程失败: {}"
+msgstr "`{}` wurde geschrieben ({} Bytes), aber der Wechsel zum neuen Projekt ist fehlgeschlagen: {}"
+
+msgid "已有工程正在打开（⛔ 不并发、⛔ 不排队），请等它完成或取消"
+msgstr "Ein Projekt wird bereits geöffnet (⛔ keine Parallelität, ⛔ keine Warteschlange); warte auf den Abschluss oder brich ab"
+
+msgid "当前工程已被关闭，无法导入 MIDI。"
+msgstr "Das aktuelle Projekt wurde geschlossen; MIDI kann nicht importiert werden."
+
+msgid "当前工程未处于可编辑状态，无法导入 MIDI。"
+msgstr "Das aktuelle Projekt ist nicht bearbeitbar; MIDI kann nicht importiert werden."
+
+msgid "控制面已关闭当前工程（`yeban_close_project`）⇒ 没有可导出的工程读数"
+msgstr "Die Steuerungsebene hat das aktuelle Projekt geschlossen (`yeban_close_project`) ⇒ keine Projektdaten für den Export verfügbar"
+
+msgid "操作失败（错误码：{}）。详细原因已写入日志。"
+msgstr "Der Vorgang ist fehlgeschlagen (Fehlercode: {}). Einzelheiten wurden im Protokoll gespeichert."
+
+msgid "新建工程需要先问『新工程存到哪里』，但本装配没有可用的文件对话框（`FilePicker::can_prompt() = false`）⇒ 拒绝创建（⛔ 不静默、⛔ 不猜一个文件名，当前工程一位没动）"
+msgstr "Zum Erstellen eines Projekts muss gefragt werden, wohin es gespeichert werden soll, aber diese Montage hat keinen nutzbaren Dateidialog (`FilePicker::can_prompt() = false`) ⇒ Erstellung abgelehnt (⛔ kein Schweigen, ⛔ kein geratener Dateiname, das aktuelle Projekt bleibt unverändert)"
+
+msgid "检查目标文件夹是否可写、文件是否被占用；换一个可写目录后重试。"
+msgstr "Prüfe, ob der Zielordner beschreibbar und die Datei nicht in Benutzung ist; versuche es erneut mit einem beschreibbaren Verzeichnis."
+
+msgid "检查目标文件夹是否可写、磁盘空间是否足够；换一个可写目录后重试。"
+msgstr "Prüfe, ob der Zielordner beschreibbar ist und genügend Speicherplatz vorhanden ist; versuche es erneut mit einem beschreibbaren Verzeichnis."
+
+msgid "模板 `{}` 未通过工程容器预检：{}（当前工程一位没动）"
+msgstr "Vorlage `{}` hat die Vorprüfung des Projektcontainers nicht bestanden: {} (das aktuelle Projekt wurde überhaupt nicht verändert)"
+
+msgid "请先打开或新建一个工程，再重新导入"
+msgstr "Öffne oder erstelle zuerst ein Projekt und importiere dann erneut"
+
+msgid "请检查输入后重试；详细原因已写入日志。"
+msgstr "Prüfe die Eingabe und versuche es erneut; Einzelheiten wurden im Protokoll gespeichert."
+
+msgid "请重新打开工程后再试"
+msgstr "Öffne das Projekt erneut und versuche es noch einmal"
+
+msgid "还没有指定 SFZ 文件（缺省路径 {} 不存在）"
+msgstr "Es wurde noch keine SFZ-Datei angegeben (der Standardpfad {} existiert nicht)"
+
+msgid "选择器给的下标 {} 在当前模板清单里不存在（当前工程一位没动）"
+msgstr "Der vom Auswahldialog gelieferte Index {} existiert nicht in der aktuellen Vorlagenliste (das aktuelle Projekt wurde überhaupt nicht verändert)"
+
+msgid "速度「{}」不是数字，新工程没有创建（当前工程一位没动）"
+msgstr "Das Tempo „{}“ ist keine Zahl; das neue Projekt wurde nicht erstellt (das aktuelle Projekt wurde überhaupt nicht verändert)"

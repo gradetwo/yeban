@@ -1201,9 +1201,10 @@ fn render_project_f32_with_plans_under_impl(
             .tracks
             .get(&project.master_bus_track_id)
             .map_or(0, |track| track.clips.len());
-        eprintln!(
-            "render-empty: 可渲染轨上没有任何 clip 或采样器（主总线轨上有 {master_clips} 个 clip，\
-             按设计**不参与渲染**）—— 导出会是全静音。请检查素材是否挂在了主总线轨上。"
+        crate::etr!(
+            "render-empty: 可渲染轨上没有任何 clip 或采样器（主总线轨上有 {} 个 clip，\
+             按设计**不参与渲染**）—— 导出会是全静音。请检查素材是否挂在了主总线轨上。",
+            master_clips
         );
     }
     // ⭐ T-FIX-1125：模型 SFZ 链条的「全静音轨」拒绝（1049 口径的 CLI 接线）。
@@ -1298,7 +1299,7 @@ fn render_project_f32_with_plans_under_impl(
         if let Some(table) = shared_samples.as_ref() {
             if !table.missing.is_empty() {
                 const SHOWN: usize = 10;
-                eprintln!(
+                crate::etr!(
                     "sample-missing: {} 个区域的采样读不到，已**回退为 440 Hz 正弦**（音色会完全不对）：",
                     table.missing.len()
                 );
@@ -1306,7 +1307,7 @@ fn render_project_f32_with_plans_under_impl(
                     eprintln!("  - {raw}: {why}");
                 }
                 if table.missing.len() > SHOWN {
-                    eprintln!("  …… 另有 {} 个，未列出", table.missing.len() - SHOWN);
+                    crate::etr!("  …… 另有 {} 个，未列出", table.missing.len() - SHOWN);
                 }
             }
             // ⭐ T-FIX-2003038：stderr 只是一半 —— 同步产出结构化读数进 `sfz_decoded`，
