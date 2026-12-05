@@ -60,6 +60,16 @@
 
 色を変えるには MCP の \texttt{setTrackColor}（\texttt{null} でクリアし、\texttt{\#2C3A63} に戻る）を使うか、\texttt{project.json} の該当トラックの \texttt{TrackV3.color} を直接編集します。
 
+\subsection{トラックのグループ化と折りたたみ}
+
+各トラックには表示上の親トラック（\texttt{folder\_id}）があります。これを別のトラックに向けると、そのトラックは親トラックの下に折りたたまれます。親子関係はインターフェースのツリー折りたたみのためだけにあり、オーディオ信号は一切変わりません——ミュート、ソロ、音量、ルーティング、クリップのいずれも親子関係の影響を受けません（\texttt{crates/yeban-model/src/project.rs:1988}）。
+
+表示上の親トラックはトラックの \texttt{folder\_id} フィールドにあります（\texttt{project.rs:2100}）。\texttt{None} はどのフォルダーにも折りたたまれていないこと、すなわちルートトラックであることを意味します。親の設定と解除にはモデル操作 \texttt{SetTrackFolder} を使います（\texttt{crates/yeban-model/src/ops.rs:1462}）。これは \texttt{folder\_id} フィールドだけを書き、オーディオの意味を持つフィールドには一切触れません（\texttt{ops.rs:5222}）。各トラックの親は最大で1つなので、親子関係は常にフォレスト（森）になります。
+
+不正な親は大声で拒否され、黙って保存されることはありません。存在しない親は \texttt{TrackNotFound} を報告し、親が自分自身である場合は \texttt{FolderCycle} を報告し、親チェーンをさかのぼって自分自身に戻る場合（間接的なサイクル）も同じ \texttt{FolderCycle} を報告します（\texttt{ops.rs:3129} の前提条件、\texttt{project.rs:3131} のダングリング参照チェック、\texttt{:3223} のサイクルチェック）。
+
+現在のバージョンには親を設定するインターフェースの入口がありません。グループ化メニューもボタンも折りたたみ矢印もなく、MCP ツール面にも対応する形態がありません。入口と折りたたみ矢印の挙動は T-FIX-2005609 が着地してから追記します。本節では、すでに着地しているモデル動作だけを書きます。
+
 \section{クリップの作成・移動・コピー・分割}
 
 色の変更は MCP 経由のみです。色は \texttt{yeban\_edit\_notes} の \texttt{ops[]} にある \texttt{setTrackColor} 形態で書き込みます（\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}）。\texttt{color} は必須で、\texttt{null} はクリアしてテーマ既定色に戻します。画面にはカラーピッカーも「色を変更」ボタンもありません。

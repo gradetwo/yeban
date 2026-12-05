@@ -72,6 +72,16 @@ On the desktop interface an illegal or missing value always falls back to the br
 
 To change a color, use MCP \texttt{setTrackColor} (\texttt{null} clears it, falling back to \texttt{\#2C3A63}), or edit the track's \texttt{TrackV3.color} in \texttt{project.json}.
 
+\subsection{Track Grouping and Folding}
+
+Every track has a display parent (\texttt{folder\_id}): pointing it at another track folds this track under that track. The parent-child relation exists only for tree folding in the interface; it changes no audio signal — mute, solo, volume, routing and clips are all unaffected by the parent-child relation (\texttt{crates/yeban-model/src/project.rs:1988}).
+
+The display parent lives in the track's \texttt{folder\_id} field (\texttt{project.rs:2100}); \texttt{None} means the track is not folded into any folder, i.e. it is a root track. Setting or clearing the parent uses the model operation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1462}): it writes only the \texttt{folder\_id} field and touches no audio-semantics field (\texttt{ops.rs:5222}). Each track has at most one parent, so the parent-child relations always form a forest.
+
+An illegal parent is rejected loudly and never saved silently: a missing parent reports \texttt{TrackNotFound}; a parent that is the track itself reports \texttt{FolderCycle}; walking up the parent chain back to the track itself (an indirect cycle) reports the same \texttt{FolderCycle} (precondition at \texttt{ops.rs:3129}; dangling check at \texttt{project.rs:3131}, cycle check at \texttt{:3223}).
+
+The current version has no interface entry for setting a parent: no grouping menu, button or fold arrow, and the MCP tool surface has no form for it either; the entry and the fold-arrow behaviour will be documented once T-FIX-2005609 lands. This section documents only the model behaviour that has already landed.
+
 \section{Create, Move, Copy and Split Clips}
 
 Recolouring goes through MCP only: the colour is written by the \texttt{setTrackColor} form inside \texttt{ops[]} of \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} is required, and \texttt{null} clears it back to the theme default. The interface has no colour picker and no "change colour" button.

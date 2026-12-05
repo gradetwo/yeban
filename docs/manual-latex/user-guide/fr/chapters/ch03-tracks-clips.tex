@@ -64,6 +64,16 @@ Dans l'interface de bureau, une valeur illégale ou absente retombe toujours sur
 
 Pour changer une couleur, utilisez \texttt{setTrackColor} via MCP (\texttt{null} efface, avec retour à \texttt{\#2C3A63}), ou modifiez \texttt{TrackV3.color} de la piste dans \texttt{project.json}.
 
+\subsection{Regroupement et repli des pistes}
+
+Chaque piste a une piste parente d'affichage (\texttt{folder\_id}) : la pointer vers une autre piste replie cette piste sous celle-là. La relation parent-enfant n'existe que pour le repli en arborescence dans l'interface ; elle ne change aucun signal audio — muet, solo, volume, routage et clips ne sont pas affectés par la relation parent-enfant (\texttt{crates/yeban-model/src/project.rs:1988}).
+
+La piste parente d'affichage vit dans le champ \texttt{folder\_id} de la piste (\texttt{project.rs:2100}) ; \texttt{None} signifie que la piste n'est repliée dans aucun dossier, c'est-à-dire qu'il s'agit d'une piste racine. Définir ou effacer la piste parente utilise l'opération de modèle \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1462}) : elle n'écrit que le champ \texttt{folder\_id} et ne touche aucun champ à sémantique audio (\texttt{ops.rs:5222}). Chaque piste a au plus une piste parente, de sorte que les relations parent-enfant forment toujours une forêt.
+
+Une piste parente illégale est rejetée à voix haute et jamais enregistrée silencieusement : une piste parente manquante signale \texttt{TrackNotFound} ; une piste parente qui est la piste elle-même signale \texttt{FolderCycle} ; remonter la chaîne des parents jusqu'à revenir à la piste elle-même (un cycle indirect) signale le même \texttt{FolderCycle} (précondition dans \texttt{ops.rs:3129} ; contrôle de référence pendante dans \texttt{project.rs:3131}, contrôle de cycle dans \texttt{:3223}).
+
+La version actuelle n'a aucune entrée d'interface pour définir une piste parente : ni menu de regroupement, ni bouton, ni flèche de repli, et la surface d'outils MCP n'a pas non plus de formulaire pour cela ; l'entrée et le comportement de la flèche de repli seront documentés une fois T-FIX-2005609 livré. Cette section documente uniquement le comportement de modèle déjà livré.
+
 \section{Créer, déplacer, copier et diviser des clips}
 
 Le changement de couleur passe uniquement par MCP : la couleur est écrite par la forme \texttt{setTrackColor} dans \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} est obligatoire, et \texttt{null} l'efface pour revenir à la couleur par défaut du thème. L'interface n'offre ni pipette ni bouton « changer la couleur ».

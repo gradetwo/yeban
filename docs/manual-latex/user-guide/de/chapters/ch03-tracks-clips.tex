@@ -70,6 +70,16 @@ In der Desktop-Oberfläche fällt ein ungültiger oder fehlender Wert immer auf 
 
 Zum Ändern nutzen Sie MCP \texttt{setTrackColor} (\texttt{null} löscht und fällt auf \texttt{\#2C3A63} zurück) oder bearbeiten \texttt{TrackV3.color} der Spur in \texttt{project.json}.
 
+\subsection{Spurgruppierung und Einklappen}
+
+Jede Spur hat eine Anzeige-Elternspur (\texttt{folder\_id}): Zeigt sie auf eine andere Spur, wird diese Spur unter jener Spur eingeklappt. Die Eltern-Kind-Beziehung dient nur dem Einklappen im Spurenbaum der Oberfläche; sie ändert kein Audiosignal — Stummschaltung, Solo, Lautstärke, Routing und Clips bleiben von der Eltern-Kind-Beziehung unberührt (\texttt{crates/yeban-model/src/project.rs:1988}).
+
+Die Anzeige-Elternspur steht im Feld \texttt{folder\_id} der Spur (\texttt{project.rs:2100}); \texttt{None} bedeutet, dass die Spur in keinen Ordner eingeklappt ist, also eine Wurzelspur ist. Das Setzen oder Löschen der Elternspur erfolgt mit der Modelloperation \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1462}): Sie schreibt nur das Feld \texttt{folder\_id} und berührt kein Feld mit Audiosemantik (\texttt{ops.rs:5222}). Jede Spur hat höchstens eine Elternspur, sodass die Eltern-Kind-Beziehungen stets einen Wald bilden.
+
+Eine unzulässige Elternspur wird laut abgelehnt und niemals still gespeichert: Eine fehlende Elternspur meldet \texttt{TrackNotFound}; eine Elternspur, die die Spur selbst ist, meldet \texttt{FolderCycle}; läuft man die Elternkette hinauf und kehrt zur Spur selbst zurück (ein indirekter Zyklus), meldet sie denselben \texttt{FolderCycle} (Vorbedingung in \texttt{ops.rs:3129}; Prüfung hängender Verweise in \texttt{project.rs:3131}, Zyklusprüfung in \texttt{:3223}).
+
+Die aktuelle Version hat keinen Oberflächeneinstieg zum Setzen einer Elternspur: kein Gruppierungsmenü, keine Schaltfläche, keinen Klapp-Pfeil, und auch die MCP-Werkzeugfläche hat keine Form dafür; Einstieg und Klapp-Pfeil-Verhalten werden dokumentiert, sobald T-FIX-2005609 landet. Dieser Abschnitt beschreibt nur das bereits gelandete Modellverhalten.
+
 \section{Clips erstellen, verschieben, kopieren und teilen}
 
 Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form \texttt{setTrackColor} in \texttt{ops[]} von \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} ist Pflicht, \texttt{null} löscht sie und stellt die Themenfarbe wieder her. Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.

@@ -68,6 +68,16 @@
 
 색을 바꾸려면 MCP의 \texttt{setTrackColor}를 쓰거나(\texttt{null}은 지우며 \texttt{\#2C3A63}으로 돌아감), \texttt{project.json}에서 해당 트랙의 \texttt{TrackV3.color}를 직접 고칩니다.
 
+\subsection{트랙 묶음과 접기}
+
+각 트랙에는 표시용 부모 트랙(\texttt{folder\_id})이 있습니다. 이를 다른 트랙으로 지정하면 해당 트랙은 그 트랙 아래에 접힙니다. 부모-자식 관계는 인터페이스의 트리 접기를 위해서만 존재하며, 오디오 신호는 전혀 바뀌지 않습니다. 음소거, 솔로, 볼륨, 라우팅, 클립은 모두 부모-자식 관계의 영향을 받지 않습니다(\texttt{crates/yeban-model/src/project.rs:1988}).
+
+표시용 부모 트랙은 트랙의 \texttt{folder\_id} 필드에 있습니다(\texttt{project.rs:2100}). \texttt{None}은 어떤 폴더에도 접혀 있지 않다는 뜻, 즉 루트 트랙이라는 뜻입니다. 부모를 설정하거나 지우려면 모델 연산 \texttt{SetTrackFolder}를 사용합니다(\texttt{crates/yeban-model/src/ops.rs:1462}). 이는 \texttt{folder\_id} 필드만 쓰고 오디오 의미를 가진 필드에는 일절 손대지 않습니다(\texttt{ops.rs:5222}). 각 트랙의 부모는 최대 하나이므로, 부모-자식 관계는 항상 숲을 이룹니다.
+
+잘못된 부모는 큰 소리로 거부되며 조용히 저장되지 않습니다. 존재하지 않는 부모는 \texttt{TrackNotFound}를 보고하고, 부모가 자기 자신인 경우는 \texttt{FolderCycle}을 보고하며, 부모 체인을 따라 올라가 자기 자신으로 돌아오는 경우(간접 사이클)에도 같은 \texttt{FolderCycle}을 보고합니다(\texttt{ops.rs:3129} 전제 조건, \texttt{project.rs:3131} 매달린 참조 검사, \texttt{:3223} 사이클 검사).
+
+현재 버전에는 부모를 설정하는 인터페이스 진입점이 없습니다. 묶음 메뉴도, 버튼도, 접기 화살표도 없으며, MCP 도구 면에도 대응하는 형태가 없습니다. 진입점과 접기 화살표 동작은 T-FIX-2005609가 착지한 뒤에 보충합니다. 이 절에서는 이미 착지한 모델 동작만 적습니다.
+
 \section{클립 만들기, 이동, 복사, 분할}
 
 색 변경은 MCP로만 가능합니다. 색은 \texttt{yeban\_edit\_notes}의 \texttt{ops[]} 안에 있는 \texttt{setTrackColor} 형태로 기록됩니다(\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color}는 필수이며 \texttt{null}은 지우고 테마 기본색으로 돌립니다. 화면에는 색상 선택기나 '색 변경' 버튼이 없습니다.

@@ -67,6 +67,16 @@ Na interface de desktop, um valor ilegal ou ausente sempre cai no azul-acinzenta
 
 Para mudar uma cor, use \texttt{setTrackColor} do MCP (\texttt{null} limpa e cai em \texttt{\#2C3A63}), ou edite \texttt{TrackV3.color} da faixa em \texttt{project.json}.
 
+\subsection{Agrupamento e recolhimento de faixas}
+
+Cada faixa tem uma faixa pai de exibição (\texttt{folder\_id}): apontá-la para outra faixa recolhe esta faixa sob aquela. A relação pai-filha existe apenas para o recolhimento em árvore na interface; ela não altera nenhum sinal de áudio — mudo, solo, volume, roteamento e clips não são afetados pela relação pai-filha (\texttt{crates/yeban-model/src/project.rs:1988}).
+
+A faixa pai de exibição vive no campo \texttt{folder\_id} da faixa (\texttt{project.rs:2100}); \texttt{None} significa que a faixa não está recolhida em nenhuma pasta, ou seja, é uma faixa raiz. Definir ou limpar a faixa pai usa a operação de modelo \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1462}): ela só escreve o campo \texttt{folder\_id} e não toca nenhum campo com semântica de áudio (\texttt{ops.rs:5222}). Cada faixa tem no máximo uma faixa pai, de modo que as relações pai-filha sempre formam uma floresta.
+
+Uma faixa pai inválida é rejeitada em voz alta e nunca salva em silêncio: uma faixa pai inexistente informa \texttt{TrackNotFound}; uma faixa pai que é a própria faixa informa \texttt{FolderCycle}; subir pela cadeia de pais e voltar à própria faixa (um ciclo indireto) informa o mesmo \texttt{FolderCycle} (pré-condição em \texttt{ops.rs:3129}; verificação de referência pendente em \texttt{project.rs:3131}, verificação de ciclo em \texttt{:3223}).
+
+A versão atual não tem nenhuma entrada de interface para definir uma faixa pai: nem menu de agrupamento, nem botão, nem seta de recolhimento, e a superfície de ferramentas MCP também não tem um formulário para isso; a entrada e o comportamento da seta de recolhimento serão documentados quando T-FIX-2005609 aterrissar. Esta seção documenta apenas o comportamento de modelo que já aterrissou.
+
 \section{Criar, mover, copiar e dividir clips}
 
 Recolorir só passa pelo MCP: a cor é gravada pela forma \texttt{setTrackColor} dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} é obrigatório e \texttt{null} limpa e volta à cor padrão do tema. A interface não tem conta-gotas nem botão de «mudar cor».

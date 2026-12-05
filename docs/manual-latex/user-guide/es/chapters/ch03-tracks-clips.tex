@@ -69,6 +69,16 @@ En la interfaz de escritorio, un valor ilegal o ausente siempre cae en el azul-g
 
 Para cambiar un color, use \texttt{setTrackColor} de MCP (\texttt{null} borra y cae en \texttt{\#2C3A63}), o edite \texttt{TrackV3.color} de la pista en \texttt{project.json}.
 
+\subsection{Agrupación y plegado de pistas}
+
+Cada pista tiene una pista padre de visualización (\texttt{folder\_id}): apuntarla a otra pista pliega esta pista bajo aquella. La relación padre-hija solo existe para el plegado en árbol de la interfaz; no cambia ninguna señal de audio — el silencio, el solo, el volumen, el enrutado y los clips no se ven afectados por la relación padre-hija (\texttt{crates/yeban-model/src/project.rs:1988}).
+
+La pista padre de visualización vive en el campo \texttt{folder\_id} de la pista (\texttt{project.rs:2100}); \texttt{None} significa que la pista no está plegada en ninguna carpeta, es decir, es una pista raíz. Establecer o limpiar la pista padre usa la operación de modelo \texttt{SetTrackFolder} (\texttt{crates/yeban-model/src/ops.rs:1462}): solo escribe el campo \texttt{folder\_id} y no toca ningún campo con semántica de audio (\texttt{ops.rs:5222}). Cada pista tiene como máximo una pista padre, así que las relaciones padre-hija siempre forman un bosque.
+
+Una pista padre no válida se rechaza en voz alta y nunca se guarda en silencio: una pista padre inexistente informa \texttt{TrackNotFound}; una pista padre que es la propia pista informa \texttt{FolderCycle}; subir por la cadena de padres y volver a la propia pista (un ciclo indirecto) informa el mismo \texttt{FolderCycle} (precondición en \texttt{ops.rs:3129}; comprobación de referencia colgante en \texttt{project.rs:3131}, comprobación de ciclo en \texttt{:3223}).
+
+La versión actual no tiene ninguna entrada de interfaz para establecer una pista padre: ni menú de agrupación, ni botón, ni flecha de plegado, y la superficie de herramientas MCP tampoco tiene un formulario para ello; la entrada y el comportamiento de la flecha de plegado se documentarán cuando aterrice T-FIX-2005609. Esta sección documenta solo el comportamiento de modelo que ya ha aterrizado.
+
 \section{Crear, mover, copiar y dividir clips}
 
 Recolorear solo pasa por MCP: el color lo escribe la forma \texttt{setTrackColor} dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} es obligatorio y \texttt{null} lo borra y vuelve al color por defecto del tema. La interfaz no tiene cuentagotas ni botón de «cambiar color».

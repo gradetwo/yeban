@@ -66,6 +66,16 @@
 
 改色用 MCP 的 \texttt{setTrackColor}（\texttt{null} 清除，清除后回退 \texttt{\#2C3A63}），或直接编辑 \texttt{project.json} 中对应轨道的 \texttt{TrackV3.color}。
 
+\subsection{轨道分组与折叠}
+
+每条轨道都有一个显示父级（\texttt{folder\_id}）：把它指向另一条轨道，就是把这条轨道折进那条轨道之下。父子关系只用于界面层的树状折叠，不改变任何音频信号——静音、独奏、音量、路由与片段都不受父子关系影响（\texttt{crates/yeban-model/src/project.rs:1988}）。
+
+显示父级存在轨道的 \texttt{folder\_id} 字段里（\texttt{project.rs:2100}），\texttt{None} 表示不折叠进任何文件夹，即根轨。设置或清除父级用模型操作 \texttt{SetTrackFolder}（\texttt{crates/yeban-model/src/ops.rs:1462}）：它只写 \texttt{folder\_id} 这一个字段，不碰任何音频语义字段（\texttt{ops.rs:5222}）。每条轨道至多一个父级，父子关系始终是一片森林。
+
+非法父级会被响亮拒绝，不会静默落盘：父级不存在时报 \texttt{TrackNotFound}；父级就是自身时报 \texttt{FolderCycle}；沿父链上行回到自身（间接成环）时同样报 \texttt{FolderCycle}（\texttt{ops.rs:3129} 前置条件；\texttt{project.rs:3131} 悬空检查、\texttt{:3223} 判环）。
+
+当前版本还没有设置父级的界面入口：没有分组菜单、按钮或折叠箭头，MCP 工具面也没有对应的形态；入口与折叠箭头行为待 T-FIX-2005609 落地后补写。本节只写已经落地的模型行为。
+
 \section{片段的创建、移动、复制与分割}
 
 改色只能经 MCP：颜色由 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 里 \texttt{kind} 为 \texttt{setTrackColor} 的形态写入（\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}），\texttt{color} 必填，\texttt{null} 表示清除、回到主题默认色；界面侧没有任何拾色器或“改色”按钮。
