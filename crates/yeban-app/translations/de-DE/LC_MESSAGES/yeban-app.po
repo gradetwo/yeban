@@ -275,13 +275,13 @@ msgstr "Metronom-Schalter: Ein (Cmd/Ctrl+Alt+N)"
 msgid "节拍器开关：关 (Cmd/Ctrl+Alt+N)"
 msgstr "Metronom-Schalter: Aus (Cmd/Ctrl+Alt+N)"
 
-msgid "预备拍开关：关 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：关 (Cmd/Ctrl+Alt+D)"
 msgstr "Einzähler: Aus (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：1 小节 (Cmd/Ctrl+Alt+D)"
 msgstr "Einzähler: 1 Takt (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：2 小节 (Cmd/Ctrl+Alt+D)"
 msgstr "Einzähler: 2 Takte (Cmd/Ctrl+Alt+D)"
 
 msgid "混音"

@@ -27,9 +27,9 @@ fn menu_uses_cross_platform_shortcut_spelling() {
         "剪切片段 (Cmd/Ctrl+X)",
         "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)",
         "节拍器开关 (Cmd/Ctrl+Alt+N)",
-        "预备拍开关：关 (Cmd/Ctrl+Alt+D)",
-        "预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)",
-        "预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)",
+        "预备拍：关 (Cmd/Ctrl+Alt+D)",
+        "预备拍：1 小节 (Cmd/Ctrl+Alt+D)",
+        "预备拍：2 小节 (Cmd/Ctrl+Alt+D)",
         "打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)",
     ] {
         assert!(

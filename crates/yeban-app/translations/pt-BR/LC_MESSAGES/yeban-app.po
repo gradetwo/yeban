@@ -275,13 +275,13 @@ msgstr "Interruptor do metrônomo: ativado (Cmd/Ctrl+Alt+N)"
 msgid "节拍器开关：关 (Cmd/Ctrl+Alt+N)"
 msgstr "Interruptor do metrônomo: desativado (Cmd/Ctrl+Alt+N)"
 
-msgid "预备拍开关：关 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：关 (Cmd/Ctrl+Alt+D)"
 msgstr "Contagem de entrada: desativada (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：1 小节 (Cmd/Ctrl+Alt+D)"
 msgstr "Contagem de entrada: 1 compasso (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：2 小节 (Cmd/Ctrl+Alt+D)"
 msgstr "Contagem de entrada: 2 compassos (Cmd/Ctrl+Alt+D)"
 
 msgid "混音"

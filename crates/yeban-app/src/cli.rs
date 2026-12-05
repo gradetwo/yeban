@@ -6203,7 +6203,7 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         implemented: true,
     },
     ShortcutRow {
-        label: "Cmd/Ctrl+Alt+D → 预备拍开关",
+        label: "Cmd/Ctrl+Alt+D → 预备拍三档循环",
         action: Action::ToggleCountIn,
         key: PhysicalKey::KeyD,
         modifiers: Modifiers::ctrl_alt(),

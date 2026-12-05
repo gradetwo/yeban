@@ -275,13 +275,13 @@ msgstr "Metronome Switch: On (Cmd/Ctrl+Alt+N)"
 msgid "节拍器开关：关 (Cmd/Ctrl+Alt+N)"
 msgstr "Metronome Switch: Off (Cmd/Ctrl+Alt+N)"
 
-msgid "预备拍开关：关 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：关 (Cmd/Ctrl+Alt+D)"
 msgstr "Count-In: Off (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：1 小节 (Cmd/Ctrl+Alt+D)"
 msgstr "Count-In: 1 bar (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：2 小节 (Cmd/Ctrl+Alt+D)"
 msgstr "Count-In: 2 bars (Cmd/Ctrl+Alt+D)"
 
 msgid "混音"

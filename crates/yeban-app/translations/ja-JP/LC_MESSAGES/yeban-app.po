@@ -275,13 +275,13 @@ msgstr "メトロノームスイッチ：オン (Cmd/Ctrl+Alt+N)"
 msgid "节拍器开关：关 (Cmd/Ctrl+Alt+N)"
 msgstr "メトロノームスイッチ：オフ (Cmd/Ctrl+Alt+N)"
 
-msgid "预备拍开关：关 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：关 (Cmd/Ctrl+Alt+D)"
 msgstr "カウントイン：オフ (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：1 小节 (Cmd/Ctrl+Alt+D)"
 msgstr "カウントイン：1 小節 (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：2 小节 (Cmd/Ctrl+Alt+D)"
 msgstr "カウントイン：2 小節 (Cmd/Ctrl+Alt+D)"
 
 msgid "混音"

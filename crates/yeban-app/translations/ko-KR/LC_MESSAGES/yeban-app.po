@@ -275,13 +275,13 @@ msgstr "메트로놈 스위치: 켬 (Cmd/Ctrl+Alt+N)"
 msgid "节拍器开关：关 (Cmd/Ctrl+Alt+N)"
 msgstr "메트로놈 스위치: 끔 (Cmd/Ctrl+Alt+N)"
 
-msgid "预备拍开关：关 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：关 (Cmd/Ctrl+Alt+D)"
 msgstr "카운트인: 꺼짐 (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：1 小节 (Cmd/Ctrl+Alt+D)"
 msgstr "카운트인: 1마디 (Cmd/Ctrl+Alt+D)"
 
-msgid "预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：2 小节 (Cmd/Ctrl+Alt+D)"
 msgstr "카운트인: 2마디 (Cmd/Ctrl+Alt+D)"
 
 msgid "混音"

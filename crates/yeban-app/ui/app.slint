@@ -2111,7 +2111,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("循环播放开关 (C)"); activated => { root.command-execute("transport-loop"); } }
             MenuItem { title: @tr("跳转到循环起点"); activated => { root.command-execute("transport-jump-to-loop-start"); } }
             MenuItem { title: @tr("节拍器开关 (Cmd/Ctrl+Alt+N)"); activated => { root.command-execute("transport-metronome"); } }
-            MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍开关：关 (Cmd/Ctrl+Alt+D)") : root.count-in-bars == 1 ? @tr("预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)") : @tr("预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"); activated => { root.command-execute("transport-count-in"); } }
+            MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍：关 (Cmd/Ctrl+Alt+D)") : root.count-in-bars == 1 ? @tr("预备拍：1 小节 (Cmd/Ctrl+Alt+D)") : @tr("预备拍：2 小节 (Cmd/Ctrl+Alt+D)"); activated => { root.command-execute("transport-count-in"); } }
             // ⭐ T-FIX-2006051：输入监听开关（与走带栏按钮同一分派点）。
             MenuItem { title: root.input-monitor-enabled ? @tr("输入监听开关：开") : @tr("输入监听开关：关"); activated => { root.command-execute("transport-input-monitor"); } }
         }
