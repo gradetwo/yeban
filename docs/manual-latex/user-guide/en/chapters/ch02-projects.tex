@@ -18,9 +18,9 @@ be able to save work confidently, find it again, and return to any past state.
 
 \section{Create, Open and Save}
 
-\subsection{Five entries in the File menu}
+\subsection{Seven entries in the File menu}
 
-The File menu has five project-related items:
+The File menu has seven project-related items:
 
 \begin{itemize}
   \item \textbf{New Empty Project}: a project with only the master bus.
@@ -28,6 +28,8 @@ The File menu has five project-related items:
   \item \textbf{Open / Restore Project...}: pick a \texttt{.yeban} file in the file dialog.
   \item \textbf{Save Project (Cmd/Ctrl+S)}: write the current project back to its file.
   \item \textbf{Save As (Cmd/Ctrl+Shift+S)}: save under a different name or location.
+  \item \textbf{Save as Template...}: save the current project as a user template.
+  \item \textbf{Rename Project...}: change the current project's name.
 \end{itemize}
 
 You can also open directly from the command line: \texttt{yeban-app --open <path>}.
@@ -231,7 +233,7 @@ If you edit after undoing, the edit forks a new branch: the versions you had und
 \hline
 Section & Help topic \\
 \hline
-Five entries in the File menu & \texttt{project-file-menu} \\
+Seven entries in the File menu & \texttt{project-file-menu} \\
 Startup project chooser & \texttt{project-startup-chooser} \\
 Saving is atomic & \texttt{project-atomic-save} \\
 Project files and asset pool & \texttt{project-container-assets} \\

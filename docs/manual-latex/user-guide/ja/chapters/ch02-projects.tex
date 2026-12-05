@@ -12,9 +12,9 @@
 
 \section{作成・オープン・保存}
 
-\subsection{ファイルメニューの5つの項目}
+\subsection{ファイルメニューの7つの項目}
 
-「ファイル」メニューにはプロジェクト関連の項目が5つあります。
+「ファイル」メニューにはプロジェクト関連の項目が7つあります。
 
 \begin{itemize}
   \item \textbf{新規空プロジェクト}：マスターバスだけのプロジェクト。
@@ -22,11 +22,13 @@
   \item \textbf{プロジェクトを開く／復元...}：ファイルダイアログで \texttt{.yeban} ファイルを選びます。
   \item \textbf{プロジェクトを保存（Cmd/Ctrl+S）}：現在のプロジェクトを元のファイルへ書き戻します。
   \item \textbf{名前を付けて保存（Cmd/Ctrl+Shift+S）}：別の名前や場所で保存します。
+  \item \textbf{テンプレートとして保存...}：現在のプロジェクトをユーザーテンプレートとして保存します。
+  \item \textbf{プロジェクト名を変更...}：現在のプロジェクトの名前を変更します。
 \end{itemize}
 
 コマンドラインから直接開くこともできます：\texttt{yeban-app --open <path>}。
 
-\screenshot{ch02-file-menu}{展開した「ファイル」メニュー。新規空プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存にラベルを付けた図}
+\screenshot{ch02-file-menu}{展開した「ファイル」メニュー。新規空プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存、テンプレートとして保存、プロジェクト名を変更にラベルを付けた図}
 
 \subsection{プロジェクト名の変更}
 
@@ -175,7 +177,7 @@ Yeban には独立した「履歴バージョン」機能はありません。�
 \hline
 節 & ヘルプトピック \\
 \hline
-ファイルメニューの5つの項目 & \texttt{project-file-menu} \\
+ファイルメニューの7つの項目 & \texttt{project-file-menu} \\
 起動時プロジェクト選択画面 & \texttt{project-startup-chooser} \\
 保存はアトミック & \texttt{project-atomic-save} \\
 プロジェクトファイルとアセットプール & \texttt{project-container-assets} \\
