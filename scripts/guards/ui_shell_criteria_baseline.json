@@ -17,6 +17,12 @@
     "runtime_signals": 5,
     "shell_tests": 2
   },
+  "arrangement_snap.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
   "arrangement_track_context_menu.rs": {
     "class": "mixed_runtime_and_shell",
     "markers": 0,
@@ -209,6 +215,12 @@
     "runtime_signals": 5,
     "shell_tests": 3
   },
+  "empty_state_drop_import.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
   "engine_error_banner.rs": {
     "class": "mixed_runtime_and_shell",
     "markers": 3,
@@ -323,6 +335,12 @@
     "runtime_signals": 11,
     "shell_tests": 5
   },
+  "master_mute.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
   "master_mute_solo.rs": {
     "class": "mixed_runtime_and_shell",
     "markers": 1,
@@ -432,6 +450,12 @@
     "shell_tests": 1
   },
   "plugin_state_refresh.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 1
+  },
+  "preset_scope_focus.rs": {
     "class": "shell_only",
     "markers": 0,
     "runtime_signals": 0,

@@ -1,3 +1,4 @@
+// @ui-declaration-guard: 本文件含声明面契约判据（编曲视口/根窗口/宿主三处主选中标志 timeline-block-primary 的声明与转发接线，以及多选角标的只读投影约束），行为面由同文件 marquee_marks_all_selected_and_exactly_one_primary 的运行时判据覆盖；声明判据以 primary_visual_contract_ 命名。
 //! **多选片段：主选中 vs 次选中**（T-FIX-1056，返工 T-FIX-2004821）—— 判据。
 //!
 //! 任务要求：
