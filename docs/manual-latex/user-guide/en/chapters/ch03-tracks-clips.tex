@@ -53,6 +53,12 @@ Track color is currently a read-only projection: the swatch is display-only, wit
 
 \section{Create, Move, Copy and Split Clips}
 
+Recolouring goes through MCP only: the colour is written by the \texttt{setTrackColor} form inside \texttt{ops[]} of \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} is required, and \texttt{null} clears it back to the theme default. The interface has no colour picker and no "change colour" button.
+
+Track type is shown by a text badge and a colour strip only: the track header carries a type swatch (MIDI gold, AUD deep gold, AUX accent) with a \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} badge on top (\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}); there is no separate icon glyph.
+
+Section, scene and master swatches share the same rule (display only, same colour-string syntax): the section swatch sits on the section bar in the arrangement (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), the scene swatch on the scene row in the Session view (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), and the master swatch on the mixer master strip (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1217}). Writing them, too, is MCP-only (\texttt{color} field of the \texttt{setSection} / \texttt{setScene} payloads, \texttt{notes.rs:3054}, \texttt{:3104}); the interface cannot change them.
+
 \subsection{Create a clip}
 
 Once a clip is created on a track it appears on the timeline. Its content depends on

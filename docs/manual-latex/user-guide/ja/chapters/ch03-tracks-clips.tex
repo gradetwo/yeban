@@ -44,6 +44,12 @@
 
 \section{クリップの作成・移動・コピー・分割}
 
+色の変更は MCP 経由のみです。色は \texttt{yeban\_edit\_notes} の \texttt{ops[]} にある \texttt{setTrackColor} 形態で書き込みます（\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}）。\texttt{color} は必須で、\texttt{null} はクリアしてテーマ既定色に戻します。画面にはカラーピッカーも「色を変更」ボタンもありません。
+
+トラック種別は文字バッジと色帯だけで示します。トラックヘッダーには種別の色ブロック（MIDI は金、AUD は濃い金、AUX はアクセント色）があり、その上に \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} のバッジを重ねます（\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}、\texttt{:883}）。独立したアイコンの字形はありません。
+
+セクション・シーン・マスターの色標は同じ規律です（表示専用、同じ色文字列の書き方）。セクション色標はアレンジのセクションバー上（\texttt{section-\{i\}-color-swatch}、\texttt{arrangement\_view.slint:559}）、シーン色標は Session ビューのシーン行（\texttt{scene-\{i\}-color-swatch}、\texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}）、マスター色標はミキサーのマスター帯（\texttt{mixer-master-color-swatch}、\texttt{crates/yeban-app/ui/console/mixer\_console.slint:1217}）に表示されます。書き込みも MCP のみです（\texttt{setSection} / \texttt{setScene} の \texttt{color} フィールド、\texttt{notes.rs:3054}、\texttt{:3104}）。画面からは変更できません。
+
 \subsection{クリップを作成する}
 
 トラック上にクリップを作成すると、タイムライン上に現れます。その内容はトラック種別によって異なり、MIDI トラックではノート（ピアノロールで記述、第4章）、オーディオトラックではオーディオ素材となります。空の MIDI クリップは既定で4小節で、そのティック長はプロジェクトの拍子から算出されます。拍子が不正な場合、アプリは長さをでっち上げるのではなく「拍号非法，无法计算片段长度」（中国語 UI の表示）と報告します。

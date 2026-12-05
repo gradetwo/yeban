@@ -48,6 +48,12 @@ La couleur de piste est actuellement une projection en lecture seule : le repèr
 
 \section{Créer, déplacer, copier et diviser des clips}
 
+Le changement de couleur passe uniquement par MCP : la couleur est écrite par la forme \texttt{setTrackColor} dans \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} est obligatoire, et \texttt{null} l'efface pour revenir à la couleur par défaut du thème. L'interface n'offre ni pipette ni bouton « changer la couleur ».
+
+Le type de piste n'est indiqué que par un badge texte et une bande de couleur : l'en-tête porte une pastille de type (MIDI or, AUD or profond, AUX couleur d'accent) surmontée d'un badge \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} (\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}) ; aucun glyphe d'icône séparé n'existe.
+
+Les pastilles de section, de scène et de master suivent la même discipline (affichage seul, même syntaxe de chaîne de couleur) : la pastille de section est sur la barre de section de l'arrangement (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), celle de scène sur la ligne de scène de la vue Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), celle de master sur la tranche master de la console de mixage (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1217}). Leur écriture passe elle aussi uniquement par MCP (champ \texttt{color} des charges \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:3054}, \texttt{:3104}) ; l'interface ne peut pas les modifier.
+
 \subsection{Créer un clip}
 
 Une fois un clip créé sur une piste, il apparaît sur la timeline. Son contenu dépend du type de piste : des notes sur une piste MIDI (à écrire dans le piano roll, chapitre 4), du matériau audio sur une piste audio. Un clip MIDI vide mesure par défaut quatre mesures, sa longueur en ticks étant calculée à partir de la signature temporelle du projet ; si la signature temporelle est invalide, l'application signale « 拍号非法，无法计算片段长度 » (texte de l'interface en chinois) au lieu d'inventer une longueur.

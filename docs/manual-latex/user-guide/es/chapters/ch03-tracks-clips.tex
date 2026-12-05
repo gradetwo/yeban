@@ -54,6 +54,12 @@ El color de pista es actualmente una proyección de solo lectura: la muestra es 
 
 \section{Crear, mover, copiar y dividir clips}
 
+Recolorear solo pasa por MCP: el color lo escribe la forma \texttt{setTrackColor} dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} es obligatorio y \texttt{null} lo borra y vuelve al color por defecto del tema. La interfaz no tiene cuentagotas ni botón de «cambiar color».
+
+El tipo de pista se muestra solo con una insignia de texto y una banda de color: la cabecera lleva una pastilla de tipo (MIDI oro, AUD oro profundo, AUX color de acento) con una insignia \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} encima (\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}); no hay glifo de icono aparte.
+
+Las pastillas de sección, escena y master siguen la misma disciplina (solo visualización, misma sintaxis de cadena de color): la de sección está en la barra de sección del arreglo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), la de escena en la fila de escena de la vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}) y la de master en la tira master de la consola de mezcla (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1217}). Escribirlas también es solo por MCP (campo \texttt{color} de las cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:3054}, \texttt{:3104}); la interfaz no puede cambiarlas.
+
 \subsection{Crear un clip}
 
 Una vez creado un clip en una pista, aparece en la línea de tiempo. Su contenido

@@ -56,6 +56,12 @@
 
 \section{Создание, перемещение, копирование и разрезание клипов}
 
+Перекраска идёт только через MCP: цвет записывает форма \texttt{setTrackColor} внутри \texttt{ops[]} у \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} обязателен, а \texttt{null} очищает цвет и возвращает тему по умолчанию. В интерфейсе нет ни пипетки, ни кнопки «сменить цвет».
+
+Тип дорожки показывают только текстовым бейджем и цветной полосой: в заголовке дорожки есть плашка типа (MIDI — золото, AUD — тёмное золото, AUX — акцентный цвет), поверх неё бейдж \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} (\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}); отдельного глифа-иконки нет.
+
+Плашки секции, сцены и мастера следуют той же дисциплине (только показ, та же запись цвета строкой): плашка секции — на полосе секции в аранжировке (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), сцены — в строке сцены вида Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), мастера — на мастер-полосе микшера (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1217}). Запись тоже только через MCP (поле \texttt{color} в нагрузке \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:3054}, \texttt{:3104}); из интерфейса их не изменить.
+
 \subsection{Создание клипа}
 
 После создания клип на дорожке появляется на таймлайне. Его содержимое зависит от типа

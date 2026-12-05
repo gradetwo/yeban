@@ -52,6 +52,12 @@ A cor da faixa é atualmente uma projeção somente leitura: a marca serve apena
 
 \section{Criar, mover, copiar e dividir clips}
 
+Recolorir só passa pelo MCP: a cor é gravada pela forma \texttt{setTrackColor} dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} é obrigatório e \texttt{null} limpa e volta à cor padrão do tema. A interface não tem conta-gotas nem botão de «mudar cor».
+
+O tipo de faixa aparece só como badge de texto e faixa de cor: o cabeçalho da faixa traz uma pastilha de tipo (MIDI dourado, AUD dourado escuro, AUX cor de destaque) com um badge \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} por cima (\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}); não existe glifo de ícone separado.
+
+As pastilhas de seção, cena e master seguem a mesma disciplina (só exibição, mesma sintaxe de string de cor): a de seção fica na barra de seção do arranjo (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), a de cena na linha de cena da vista Session (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}) e a de master na tira master do mixer (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1217}). Gravá-las também é só via MCP (campo \texttt{color} das cargas \texttt{setSection} / \texttt{setScene}, \texttt{notes.rs:3054}, \texttt{:3104}); a interface não as altera.
+
 \subsection{Criar um clip}
 
 Uma vez criado um clip em uma faixa, ele aparece na linha do tempo. Seu conteúdo depende

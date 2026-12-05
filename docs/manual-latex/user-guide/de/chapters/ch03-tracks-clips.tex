@@ -54,6 +54,12 @@ Spurfarben sind derzeit eine reine Lese-Projektion: das Farbfeld dient nur der A
 
 \section{Clips erstellen, verschieben, kopieren und teilen}
 
+Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form \texttt{setTrackColor} in \texttt{ops[]} von \texttt{yeban\_edit\_notes} (\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}). \texttt{color} ist Pflicht, \texttt{null} löscht sie und stellt die Themenfarbe wieder her. Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.
+
+Der Spurztyp wird nur durch ein Text-Badge und einen Farbstreifen gezeigt: Der Spurkopf trägt ein Typ-Feld (MIDI Gold, AUD dunkles Gold, AUX Akzentfarbe), darüber ein \texttt{MIDI} / \texttt{AUD} / \texttt{AUX}-Badge (\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}, \texttt{:883}); ein eigenes Icon-Glyph gibt es nicht.
+
+Abschnitts-, Szenen- und Master-Felder folgen derselben Regel (nur Anzeige, gleiche Farbsyntax): Das Abschnittsfeld sitzt auf dem Abschnittsbalken der Arrangement-Ansicht (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement\_view.slint:559}), das Szenenfeld auf der Szenenzeile der Session-Ansicht (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}), das Master-Feld am Master-Streifen des Mixers (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:1217}). Auch sie werden nur über MCP geschrieben (\texttt{color}-Feld der \texttt{setSection}- / \texttt{setScene}-Ladung, \texttt{notes.rs:3054}, \texttt{:3104}); die Oberfläche kann sie nicht ändern.
+
 \subsection{Einen Clip erstellen}
 
 Sobald ein Clip auf einer Spur erstellt ist, erscheint er auf der Zeitleiste. Sein Inhalt

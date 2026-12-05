@@ -51,6 +51,12 @@
 
 \section{片段的创建、移动、复制与分割}
 
+改色只能经 MCP：颜色由 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 里 \texttt{kind} 为 \texttt{setTrackColor} 的形态写入（\texttt{crates/yeban-mcp/src/domain/notes.rs:4224}），\texttt{color} 必填，\texttt{null} 表示清除、回到主题默认色；界面侧没有任何拾色器或“改色”按钮。
+
+轨道类型只用文字徽标与色带表示：轨道头左侧是类型色块（MIDI 金、AUD 深金、AUX 强调色），旁边叠 \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} 徽标（\texttt{crates/yeban-app/ui/workspace/arrangement\_view.slint:864}、\texttt{:883}），没有另配图标字形。
+
+场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement\_view.slint:559}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:267}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:1217}）；写入同样只经 MCP（\texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段，\texttt{notes.rs:3054}、\texttt{:3104}），界面不可改。
+
 \subsection{创建片段}
 
 在一条轨上建立片段后，它出现在时间轴上。片段的内容取决于轨道类型：MIDI 轨上
