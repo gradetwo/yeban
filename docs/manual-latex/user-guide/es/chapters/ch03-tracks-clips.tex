@@ -568,6 +568,10 @@ silencio, y el informe nombra la pista y el motivo exacto. Un bake ausente es,
 por tanto, un estado visible, no una pérdida silenciosa de datos.
 
 
+\section{Agrupación y plegado de pistas}
+
+La agrupación de pistas cambia solo la **relación padre-hijo de visualización** (\texttt{TrackV3.folder\_id}); no tiene semántica de audio y nunca toca mute, solo, volumen, enrutamiento ni clips. La capa de modelo fija o borra un padre con \texttt{Op::SetTrackFolder}; el padre debe existir y no puede ser la propia pista, y un padre ausente o un ciclo se rechazan antes de escribir como \texttt{TrackNotFound} o \texttt{FolderCycle}. La entrada de la interfaz aún no está implementada (su ruta se documentará cuando llegue T-FIX-2005609).
+
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]

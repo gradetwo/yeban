@@ -563,6 +563,10 @@ the report names the track and the exact reason. A missing bake is therefore a
 visible state, not silent data loss.
 
 
+\section{Track Grouping and Collapsing}
+
+Track grouping changes only the **display parent-child relation** (\texttt{TrackV3.folder\_id}); it has zero audio semantics and never touches mute, solo, volume, routing or clips. The model layer sets or clears a parent with \texttt{Op::SetTrackFolder}; the parent must exist and must not be the track itself, and a missing parent or a cycle is rejected before persisting as \texttt{TrackNotFound} or \texttt{FolderCycle} respectively. The GUI entry is not implemented yet (its path will be documented once T-FIX-2005609 lands).
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]

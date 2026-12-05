@@ -539,6 +539,10 @@ SFZ가 참조하는 샘플이 빠져 있으면 불러오기 입구는 \textbf{�
 밝힙니다. 따라서 bake 부재는 보이는 상태이지 조용한 데이터 손실이 아닙니다.
 
 
+\section{트랙 그룹화 및 접기}
+
+트랙 그룹화는 **표시상의 부모-자식 관계**(\texttt{TrackV3.folder\_id})만 바꾸며 오디오 의미는 없습니다. 뮤트, 솔로, 볼륨, 라우팅, 클립은 건드리지 않습니다. 모델 계층은 \texttt{Op::SetTrackFolder}로 부모를 설정하거나 해제하며, 부모는 존재해야 하고 트랙 자신일 수 없습니다. 부모 누락과 순환은 기록 전에 각각 \texttt{TrackNotFound}, \texttt{FolderCycle}로 거부됩니다. GUI 진입점은 아직 구현되지 않았습니다(T-FIX-2005609 완료 후 본절에 경로를 추가합니다).
+
 \section{도움말 항목 매핑}
 
 \begin{table}[htbp]

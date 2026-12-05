@@ -581,6 +581,10 @@ geschaltet; der Bericht nennt die Spur und den genauen Grund. Ein fehlender Bake
 ist also ein sichtbarer Zustand, kein stiller Datenverlust.
 
 
+\section{Pistenordner und Ein-/Ausklappen}
+
+Die Pistenordnergruppierung ändert nur die **Anzeige-Elternbeziehung** (\texttt{TrackV3.folder\_id}) und hat keine Audio-Semantik: Sie berührt weder Mute, Solo, Lautstärke, Routing noch Clips. Die Modellebene setzt oder löscht einen Elternteil mit \texttt{Op::SetTrackFolder}; der Elternteil muss existieren und darf nicht die Piste selbst sein; fehlender Elternteil bzw. Zyklus werden vor dem Schreiben als \texttt{TrackNotFound} bzw. \texttt{FolderCycle} abgewiesen. Der GUI-Einstieg ist noch nicht umgesetzt (der Pfad wird nach T-FIX-2005609 ergänzt).
+
 \section{Zuordnung der Hilfethemen}
 
 \begin{table}[htbp]

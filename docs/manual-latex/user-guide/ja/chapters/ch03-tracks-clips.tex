@@ -526,6 +526,10 @@ GUI 入口が入るまでは、MCP ツール \texttt{yeban\_unfreeze\_track} で
 示します。ベイク欠落は可視状態であり、静かなデータ損失ではありません。
 
 
+\section{トラックのグループ化と折りたたみ}
+
+トラックのグループ化は**表示上の親子関係**（\texttt{TrackV3.folder\_id}）だけを変え、音声的な意味はありません。ミュート・ソロ・音量・ルーティング・クリップには触れません。モデル層は \texttt{Op::SetTrackFolder} で親を設定または解除し、親は存在しかつ自分自身であってはなりません。親の欠落と循環は書き込み前にそれぞれ \texttt{TrackNotFound}、\texttt{FolderCycle} として拒否されます。GUI の入口は未実装です（T-FIX-2005609 の完了後に本節へ入口を追記します）。
+
 \section{ヘルプトピックの対応}
 
 \begin{table}[htbp]

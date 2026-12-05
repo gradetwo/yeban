@@ -542,6 +542,10 @@ et le rapport nomme la piste et la raison exacte. Un bake absent est donc un ét
 visible, pas une perte silencieuse de données.
 
 
+\section{Groupes de pistes et repli}
+
+Le groupement de pistes ne change que la **relation parent-enfant d'affichage** (\texttt{TrackV3.folder\_id}) ; il n'a aucune sémantique audio et ne touche ni mute, ni solo, ni volume, ni routage, ni clips. La couche modèle pose ou efface un parent avec \texttt{Op::SetTrackFolder} ; le parent doit exister et ne peut pas être la piste elle-même, un parent absent ou un cycle étant refusé avant écriture par \texttt{TrackNotFound} ou \texttt{FolderCycle}. L'entrée graphique n'est pas encore implémentée (son chemin sera documenté quand T-FIX-2005609 arrivera).
+
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]

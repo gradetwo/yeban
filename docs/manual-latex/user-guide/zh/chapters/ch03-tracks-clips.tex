@@ -503,6 +503,10 @@ SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写�
 不是静默的数据丢失。
 
 
+\section{轨道分组与折叠}
+
+轨道分组只改**显示父子关系**（\texttt{TrackV3.folder\_id}），不改音频行为：不碰静音、独奏、音量、路由与剪辑。模型层用 \texttt{Op::SetTrackFolder} 设置或清除父级；父级必须存在且不能是自身，缺失父级与成环在落盘前分别以 \texttt{TrackNotFound}、\texttt{FolderCycle} 拒绝。图形界面入口尚未落地（待 T-FIX-2005609 完成后补写本节入口路径）。
+
 \section{帮助主题映射}
 
 \begin{table}[htbp]

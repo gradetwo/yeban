@@ -559,6 +559,10 @@ a faixa e o motivo exato. Um bake ausente é, portanto, um estado visível, não
 perda silenciosa de dados.
 
 
+\section{Agrupamento e recolhimento de faixas}
+
+O agrupamento de faixas altera apenas a **relação pai-filho de exibição** (\texttt{TrackV3.folder\_id}); não tem semântica de áudio e nunca toca mute, solo, volume, roteamento ou clipes. A camada de modelo define ou limpa um pai com \texttt{Op::SetTrackFolder}; o pai precisa existir e não pode ser a própria faixa, e pai ausente ou ciclo são recusados antes da gravação como \texttt{TrackNotFound} ou \texttt{FolderCycle}. A entrada gráfica ainda não está implementada (o caminho será documentado quando T-FIX-2005609 chegar).
+
 \section{Mapeamento de tópicos de ajuda}
 
 \begin{table}[htbp]
