@@ -65,11 +65,13 @@ AI Agent 严禁执行以下操作，违者将被自动化 CI 与代码审查机�
 - `ARCH-DET-*`：L1/L2 声学确定性契约需求（001–002）
 - `ARCH-PDC-*`：内部插件延迟补偿与时延预算（001–002）
 - `ARCH-DSP-*`：去爆音、重采样、冻结/分轨、弹性拉伸（001–004）
+- `ARCH-QUANT-*`：量化与摇摆：网格档位与修饰、量化参数、摇摆落点、已贴格与微时值、作用范围与空展开（001–005）
 - `ARCH-UI-*`：局部脏矩形、电平 SPSC 解耦、无头配置、元素树内省安全、Testing Backend 使用约束（001–005）
 - `ARCH-SLINT-*`：Slint 上游能力核验与三层自研兜底（001）
 - `ARCH-OPS-*`：领域操作日志与提交图谱（001–002）
 - `ARCH-FMT-*`：RF64/BW64 与实验性 DAW 互操作导出（`.als` / `.logicx`）（001–002）
 - `ARCH-PLUG-*` / `ARCH-REC-*` / `ARCH-EXT-*` / `ARCH-SYS-*`：插件宿主 / 录音 / 外部协同 / 自动保存
+- `ARCH-MASTER-CHAIN-*`：主总线设备链：入口与投影、插入/删除/旁通/移动/EQ（001）
 - `MODEL-ISO-001`：持久化 / 会话运行态 / 本机配置三层状态物理隔离
 - `MODEL-AST-001..005, 007`：960 PPQ 与 `EntityId`、`YebanProjectV1`、`BTreeMap` 确定性、`RoutingGraph`、`MidiNote`、CAS 哈希
   （**注意：`MODEL-AST-006` 在规范中缺号**，实现时不得凭空发明该编号）
