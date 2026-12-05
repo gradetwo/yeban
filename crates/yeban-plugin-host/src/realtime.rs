@@ -47,6 +47,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::error::HostError;
+#[cfg(unix)]
 use crate::probe::{PROBE_BIN_ENV, PROBE_BIN_NAME};
 use crate::types::{PluginInstance, PluginKind};
 
@@ -572,6 +573,7 @@ fn rt_timeout() -> Duration {
         .unwrap_or(DEFAULT_TIMEOUT)
 }
 
+#[cfg(unix)]
 fn probe_path() -> Result<PathBuf, HostError> {
     if let Ok(path) = std::env::var(PROBE_BIN_ENV) {
         let path = PathBuf::from(path);
@@ -655,10 +657,19 @@ impl RealtimeHost {
     fn spawn_command(mode: ProbeMode<'_>, frames: usize, slots: usize) -> Result<Self, HostError> {
         #[cfg(not(unix))]
         {
-            let _ = (mode, frames, slots);
-            return Err(HostError::IsolationUnavailable(
+            // 非 Unix：探测参数无处可读，显式消费各字段（行为不变，仍报不支持），
+            // 否则 `ProbeMode` 字段在 Windows 下成死代码；末尾表达式作函数返回值。
+            match mode {
+                ProbeMode::Plugin { path, class, kind } => {
+                    let _ = (path, class, kind, frames, slots);
+                }
+                ProbeMode::Stub { scenario } => {
+                    let _ = (scenario, frames, slots);
+                }
+            }
+            Err(HostError::IsolationUnavailable(
                 "实时插件宿主当前只在 Unix 落地；⛔ 不回退进程内".to_owned(),
-            ));
+            ))
         }
         #[cfg(unix)]
         {
