@@ -124,7 +124,7 @@ envía una partitura y consulta el trabajo por HTTP. Un envío fallido informa
 
 \begin{table}[htbp]
 \centering
-\caption{Secciones de este capítulo $\to$ anclas de ayuda en la aplicación}
+\caption{Secciones de este capítulo $\to$ temas de ayuda (fuera de la aplicación)}
 \label{tab:ch10-help}
 \begin{tabular}{ll}
 \hline
@@ -142,3 +142,8 @@ MCP: recuentos de herramientas y proveedores & \texttt{entry-mcp-tools} \\
 \paragraph{Qué sabrás hacer} Elegir la entrada adecuada para cada situación, conocer los interruptores habituales de la CLI y las características condicionales, y explicar que ambas formas de MCP comparten un registro mientras la escucha de red se vincula solo a loopback.
 
 \paragraph{Ejercicio práctico} Usa \texttt{yeban-app --help} para encontrar el interruptor exacto de exportación de stems, exporta stems desde la interfaz gráfica y desde la CLI para el mismo proyecto y compara los recibos; ejecuta \texttt{yeban-app --print-shortcuts} y contrástalo con el panel de la interfaz; por último confirma que sin \texttt{--enable-mcp-http} el puerto HTTP de MCP no está escuchando.
+
+\section*{Lecturas adicionales}
+\begin{itemize}
+  \item \url{https://clig.dev/}——Command Line Interface Guidelines: principios generales de diseño de interfaces de línea de comandos que complementan la lectura de interruptores, códigos de salida y textos de ayuda.
+\end{itemize}

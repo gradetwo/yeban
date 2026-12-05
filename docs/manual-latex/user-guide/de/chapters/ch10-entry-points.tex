@@ -118,7 +118,7 @@ externen Lingren-SVS-Dienstes, kein vom Host injizierter Provider: der MCP-Serve
 
 \begin{table}[htbp]
 \centering
-\caption{Abschnitte dieses Kapitels $\to$ Hilfeanker in der App}
+\caption{Abschnitte dieses Kapitels $\to$ Hilfethemen (außerhalb der App)}
 \label{tab:ch10-help}
 \begin{tabular}{ll}
 \hline
@@ -136,3 +136,8 @@ MCP: Werkzeugzahlen und Provider & \texttt{entry-mcp-tools} \\
 \paragraph{Was Sie danach können} Den richtigen Einstieg für die Situation wählen, häufige CLI-Schalter und Feature-Gates kennen und erklären, dass beide MCP-Formen eine Registry teilen, während Netzwerk-Lauschen nur Loopback bindet.
 
 \paragraph{Praktische Übung} Finden Sie mit \texttt{yeban-app --help} den genauen Stem-Export-Schalter, exportieren Sie Stems für dasselbe Projekt aus GUI und CLI und vergleichen Sie die Abrechnungen; führen Sie \texttt{yeban-app --print-shortcuts} gegen das GUI-Panel aus; bestätigen Sie schließlich, dass ohne \texttt{--enable-mcp-http} der MCP-HTTP-Port nicht lauscht.
+
+\section*{Weiterführende Literatur}
+\begin{itemize}
+  \item \url{https://clig.dev/}——Command Line Interface Guidelines: allgemeine Gestaltungsprinzipien für Befehlszeilenschnittstellen, die das Lesen von CLI-Schaltern, Exit-Codes und Hilfetexten ergänzen.
+\end{itemize}

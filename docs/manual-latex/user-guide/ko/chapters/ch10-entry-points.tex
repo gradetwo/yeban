@@ -90,7 +90,7 @@ SVS 보컬 합성 도구(\texttt{synthesize_singing} / \texttt{svs_job})는 호�
 
 \begin{table}[htbp]
 \centering
-\caption{이 장의 각 절 $\to$ 앱 내부 도움말 앵커}
+\caption{이 장의 각 절 $\to$ 도움말 주제 (앱 외부)}
 \label{tab:ch10-help}
 \begin{tabular}{ll}
 \hline
@@ -108,3 +108,8 @@ MCP: 도구 개수와 프로바이더 & \texttt{entry-mcp-tools} \\
 \paragraph{할 수 있게 되는 것} 상황에 맞는 진입점을 선택하고, 주요 CLI 스위치와 피처 게이트를 파악하며, 두 MCP 형태가 하나의 레지스트리를 공유하고 네트워크 수신 대기는 루프백에만 바인딩된다는 점을 설명할 수 있다.
 
 \paragraph{실습 과제} \texttt{yeban-app --help}를 사용해 정확한 스템 내보내기 스위치를 찾고, 동일한 프로젝트에 대해 GUI와 CLI 양쪽에서 스템을 내보낸 뒤 영수증(receipt)을 비교해 보자. \texttt{yeban-app --print-shortcuts}를 실행해 GUI 패널과 대조해 보고, 마지막으로 \texttt{--enable-mcp-http} 없이는 MCP HTTP 포트가 수신 대기하지 않음을 확인하라.
+
+\section*{추가 자료}
+\begin{itemize}
+  \item \url{https://clig.dev/}——Command Line Interface Guidelines: 명령줄 인터페이스 설계의 일반 원칙으로, CLI 스위치, 종료 코드, 도움말 텍스트를 읽는 방법을 보완한다.
+\end{itemize}
