@@ -57038,8 +57038,9 @@ pub fn wire_aether_actions(
     });
 
     // ---- 轨道 / 混音 (新 UI 传 1-based TrackData.id, 旧回调要 0-based 索引) ----
-    // 推子: 没有同义旧回调, 直接提交 Op::SetParam(TrackVolume), 与 wire_mixer_edit
-    // 的松手提交同一条模型路径(ADR-0005: 一次手势 = 一步可撤销编辑)。
+    // 推子: 与 wire_mixer_edit 的松手提交走**同一个** commit_mixer_fader_volume,
+    // 否则只写 volume_db 而漏掉已读启用音量曲线的平移 —— 自动化比率会把推子改动
+    // 反向抵消, 实机表现就是推子动了、电平表不动 (T-FIX-2006349)。
     ui.on_track_volume_changed({
         let w = weak.clone();
         let port = Rc::clone(&port);
@@ -57050,23 +57051,20 @@ pub fn wire_aether_actions(
             let Some(track_id) = track_id_at(&ui, id - 1) else {
                 return;
             };
-            let Ok(tid) = track_id.parse::<yeban_model::EntityId>() else {
-                return;
-            };
             let old_val = mixer_track_state(&port, &track_id).map_or(0.0, |state| state.volume_db);
-            let op = yeban_model::Op::SetParam {
-                target: yeban_model::AutomationTarget::TrackVolume { track_id: tid },
+            if !commit_mixer_fader_volume(
+                &ui,
+                &port,
+                &MixerTarget::Track {
+                    index: id - 1,
+                    track_id,
+                },
                 old_val,
-                new_val: db,
-            };
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |elapsed| elapsed.as_millis() as u64);
-            if let Err(err) = port.commit_ops(now, "aether: 推子", vec![op]) {
-                eprintln!("[yeban-app] 推子提交被拒绝：{err}");
+                db,
+                "aether: 推子",
+                "推子",
+            ) {
                 report_commit_rejected(&ui, CommitRejectionAction::Fader);
-            } else {
-                refresh_undo_window(&ui, &port, true);
             }
         }
     });
