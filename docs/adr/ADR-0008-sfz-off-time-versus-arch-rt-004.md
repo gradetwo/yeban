@@ -30,6 +30,8 @@ SFZ 的 `off_time` 管的是**`off_by` 独占组路 / `off_mode=time` 路**（�
    生效值 `effective_off_time()`（`:784`）、解析 `:1402-1412`（负/NaN/inf ⇒ `Err`，见 `error.rs:279-289`）。
 2. ⭐ **播放层一个字节都没带它**：`crates/yeban-engine/src/` 里 `off_time` **只出现在注释**（`:259-262`/`:391`/`:1046-1049`）。
    今天的实现是：**不读 per-region `off_time`**，`off_mode=time` **按 `normal` 处理**（`#94` 登记的书面偏离）。
+
+   > ⚠ **本条事实已过期（2026-12-06，审计 T-AUDIT-20261206-044 F-01）。** per-region `off_time` 现已建模并被 `off_mode=time` 路消费，见「后续状态」。上面保留的是当时的现状（留痕用，⛔ 不是现行实现）。
 3. ⭐ ⭐ **那条「按 `normal`」的偏离依赖一个**不合规范的措辞****：台账与模块头把 `off_time` 写成"`off_mode=time` 的**延迟**"
    （`sfz-core-notes.md:452`、`sfz_instrument.rs:260-261`/`:391`/`:1046-1049`），而规范说的是**一段淡出**。
    ⇒ 按规范实现等于**用一条新的、仍不合规范的偏离换掉旧的那条**。
@@ -59,8 +61,25 @@ SFZ 的 `off_time` 管的是**`off_by` 独占组路 / `off_mode=time` 路**（�
 ⚠ 若负责人要**真支持** `off_mode=time` ⇒ 选 **A ＋ D**（并把 `off_shape`/`off_curve` 一并排期），
 ⚠ 且必须**同时**回答"缺省 6 ms 是否要 'equivalent to `fast` in end result'"（规范说等价、而本仓 `fast` 是硬停）。
 
+> ⚠ **建议 C 的前提已变（2026-12-06）。** C 建立在"播放层一个字节都没带它"之上；现 `off_time` 已建模并被 `off_mode=time` 路消费，引擎侧模块头已明言"ADR-0008 裁决 C 就此撤销"（`crates/yeban-engine/src/sfz_instrument.rs` 模块头 `#331` 修订段），见「后续状态」。A/B 的代价分析仍作留痕。
+
 ## 不决定的后果
 
 `off_mode=time` 继续按 `normal` 处理、per-region `off_time` 继续不被读取；**4 个文件的 `time` 语义与规范不同**，
 但已**逐条登记**在 `sfz-core-notes.md` 与模块头（⛔ 不是静默偏离）。⇒ **不构成阻塞**：功能可继续推进，
 本条只决定"要不要为 4 个文件引入 per-voice 淡出状态 ＋ 改测试签名"。
+
+## 后续状态（2026-12-06，审计 T-AUDIT-20261206-044 F-01）
+
+⚠ **本 ADR 的建议 C 已撤销（不是"暂缓"）。** 引擎侧模块头已明言（`crates/yeban-engine/src/sfz_instrument.rs` 模块头 `#331` 修订段）："`ADR-0008` **裁决 C 就此撤销**"。
+
+现行状态（逐条有据）：
+
+1. **per-region `off_time` 已建模**：`Region::off_time: Option<f32>`（`crates/yeban-sfz/src/instrument.rs:1174`），生效值 `effective_off_time()`（`:2434`，源文件给出则原样，否则规范缺省 0.006 s）。
+2. **MCP 侧已消费**：`off_mode=time` 路按生效值算淡出帧数（`crates/yeban-mcp/src/domain/sfz.rs:5522`，`frames = effective_off_time() × engine_hz`）。
+3. **引擎侧已落地**：`PreparedRegion::off_time: f32`（`crates/yeban-engine/src/sfz_instrument.rs:5371`，摊平期取 `Region::effective_off_time()`，`:8536`）→ `stop_off_by_victims` 的 `OffMode::Time` 分支 → `FadeRamp`；`off_time == 0` 显式硬停（判据 `sfz_off_time::a_zero_off_time_hard_stops`）。
+4. **`off_mode=time` 不再按 `normal` 处理**：`time` 现在铺一段 `off_time` 长的独立淡出，不动 `end_sample`、不动 `AmpegRun` 的 release 段（规范"independent of the sample release time"）。
+5. **与 `ARCH-RT-004` 仍不冲突**：3 ms 管窃取路（池满抢占），`off_time` 管 `off_by` 独占组路／`off_mode=time` 路，两条路不同（模块头同段已澄清）。
+6. 另：`off_shape`／`off_curve` 在 stage 29 之后也已求值（五族进 `FadeRamp`，模块头同段）；本 ADR"事实 4"的"曲线部分要动解析面"已过期。
+
+上面"事实 2"与"建议 C"的原文保留作留痕（⛔ 不是现行实现／现行建议）；台账 `docs/ledger/sfz-core-notes.md` 第 3 条的 `off_time` 表述已同步订正（T-FIX-2006385）。

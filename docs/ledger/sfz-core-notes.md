@@ -139,6 +139,7 @@ keyswitch / include / define / CC gate / 轮替的**语义**，全部用 Rust �
    给出（且 `> 0`）时生效模式强制 `one_shot`（`Region::effective_loop_mode`）、窗口恒 `None`、
    包络重播时不重新触发；`count=0` 取 **ARIA 口径**（等价于未给出，`loop_mode` 照旧生效；
    规范页 "Practical Considerations" 逐字）；非法值响亮 `Err`。本条其余部分逐字成立。
+   ⭐ **修订（T-FIX-2006385）—— 被修订的是本条里 "`off_time` 未建模 / 不读 per-region `off_time`" 那一支**（⛔ 原文一字未删）：`off_time` 已建模（`Region::off_time: Option<f32>`，`instrument.rs:1174`；生效值 `effective_off_time()`，`:2434`，缺省 0.006 s）且 `off_mode=time` 路已消费它（MCP 侧 `crates/yeban-mcp/src/domain/sfz.rs:5522`，淡出帧数 ＝ `effective_off_time() × engine_hz`；引擎侧 `PreparedRegion::off_time`，`crates/yeban-engine/src/sfz_instrument.rs:5371`，摊平期取生效值 `:8536`）⇒ "`off_time` 未建模"与"不读 per-region `off_time`"两句**不再成立**；"本实现按 Normative 的 3 ms"那句**继续成立**（3 ms 管的是 `ARCH-RT-004` 窃取路，与 `off_time` 路不同，见 ADR-0008「后续状态」）；本条其余部分（`loop_count`／`count` 的两段修订）逐字成立。
 4. **`trigger` 的 release 家族只做事件门控**：`release` / `release_key` 的
    「是否存在对应的 attack region」「`rt_decay` 音量缩放」未实现。规范自己写明这一族行为
    「varies considerably between SFZ players」（ARIA / DropZone / rgc 三套语义各不相同），

@@ -51,6 +51,8 @@
    - 当为 `true` 时，在段落中自动追加一条旋律主音乐轨 `"{section_name} · Melody"`；
    - 旋律内容由 `melody_over_chords` 基于当前段落展开的和弦区段（`ChordSpan`）、目标调式与流派节奏网格生成；
    - 音高符合 `MelodyConstraints::DEFAULT`（60..=84，中央 C 到高八度 C，最大跳进 7 半音）；
+
+   > ⚠ **本条音域/跳进已过期（2026-12-06，审计 T-AUDIT-20261206-044 F-02）。** 现行缺省为 48..=84、最大跳进 12 半音（ADR-0038/ADR-0039），见「后续状态」。
    - 时值与起点与网格 onset 严格对齐，力度按 `chord_tone` 分级（和弦音 112，经过音 96）；
    - 该音轨通过 `Op::AddRoutingEdge` 直连主总线，保证整图为 DAG。
 
@@ -59,6 +61,8 @@
 - `includeDrums` 与 `includeMelody` 缺省均为 `false`（或 `None`）；
 - 当两项均未指定或为 `false` 时，`plan` 产出的 `SectionPlan`、操作列表 `ops`、声部音轨与身份与原有逻辑**逐字节相同**；
 - 若 `materialSource: "project"` 且显式指定 `includeDrums: true` 或 `includeMelody: true`，返回 `INVALID_PARAMETER_RANGE` 并给出明确的 `hint`："旋律与鼓组理论生成仅在 materialSource: 'theory' 时支持"。
+
+> ⚠ **本条拒绝口径已放宽（2026-12-06，审计 T-AUDIT-20261206-044 F-02）。** 鼓组两条材料源都放行；`project` 源旋律带显式 `scale` 时放行，见「后续状态」。
 
 ### D3 确定性身份派生与整图无环
 
@@ -72,3 +76,14 @@
 
 - 理论生成中的任何错误（走向无法展开、节奏网格非法、和弦音生成失败等）统一捕获并映射为 `BuildCode::InvalidParameterRange`（MCP 错误码 `INVALID_PARAMETER_RANGE`）；
 - 错误负载中附带 `theoryStep`（如 `"GenreRule::drum_pattern"` 或 `"melody_over_chords"`）与 `theoryError` 详细说明，严禁泄漏未经处理的底层 `TheoryError`。
+
+## 后续状态（2026-12-06，审计 T-AUDIT-20261206-044 F-02）
+
+⚠ **D1 的音域/跳进与 D2 的 `project` 拒绝口径均已过期。** 原文保留作留痕（⛔ 不是现行契约）。
+
+现行状态（逐条有据）：
+
+1. **音域**：`MELODY_LOWER_BOUND = 48`、`MELODY_UPPER_BOUND = 84`（`crates/yeban-theory/src/melody.rs:62`、`:65`），不是 D1 的 60..=84。改动来源：ADR-0038（把 `MelodyConstraints` 的音高窗口开放为 `melodyLower`／`melodyUpper`，缺省逐字节 = 48 / 84）。
+2. **最大跳进**：`MELODY_MAX_LEAP = 12`（`melody.rs:68`），不是 D1 的 7 半音。改动来源：ADR-0039（把 `max_leap` 开放为 `melodyMaxLeap`，缺省逐字节 = 12）。
+3. **D2 拒绝已放宽**：鼓组生成不读和声材料 ⇒ 两条材料源（`theory`／`project`）都放行；旋律需要和弦跨度，`project` 源上改由 `material_spans` 逐小节判出，但音阶没有可判出的来源 ⇒ `includeMelody` 在 `project` 上要求 `scale` 显式指名，否则响亮拒（`crates/yeban-mcp/src/domain/section_build.rs:2819-2826`）。"旋律与鼓组理论生成仅在 materialSource: 'theory' 时支持"那句 hint 不再准确。
+4. 前向指针：音域见 ADR-0038《生成旋律的音域》，跳进见 ADR-0039《生成旋律的跳进上界》；两者均在"关联"中反向引用本 ADR 的 D1。
