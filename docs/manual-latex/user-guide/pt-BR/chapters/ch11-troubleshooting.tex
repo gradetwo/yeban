@@ -54,6 +54,8 @@ Nesta versão a entrada MIDI só oferece seleção de porta e execução ao vivo
 
 \subsection{Saída e latência}
 
+Ao trocar o dispositivo de saída em Configurações $\to$ Áudio..., o seletor acompanha o dispositivo que realmente abre: uma troca bem-sucedida aponta para o aparelho real (não necessariamente a linha "Padrão do sistema" clicada) e uma falha reverte juntos a configuração salva, o dispositivo ativo e o seletor, de modo que uma entrada desconectada como "No Such Device ... (não conectado)" nunca fica selecionada. Refresh relê o dispositivo ativo e realinha o seletor; edição e exportação continuam funcionando nos dois casos.
+
 Se o medidor do lado do projeto mostra nível, mas você não ouve nada, verifique o dispositivo
 de saída do sistema e a leitura do master bus da Sala de Controle. O Yeban busca determinismo
 de baixa latência e cuida da compensação interna de atraso de plug-ins; para trabalhos

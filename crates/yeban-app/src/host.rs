@@ -6428,6 +6428,24 @@ pub fn audio_device_choices(enumerated: &[String], selected: Option<&str>) -> Au
     }
 }
 
+/// ⭐ T-FIX-2006221：按**实际设备名**在下拉表里反查选择器下标（纯函数）。
+///
+/// 失败回滚时⛔ 不能信界面里那个可能已经过期的旧下标（WIN-VAL-131：上一次
+/// 切到不存在设备失败后，"No Such Device …（未连接）" 留在选择器里，下一次
+/// 拿它当 previous_index 回退就会再次指错）。必须从回退后**实际**设备名反查；
+/// `None` = 系统默认，固定位于 0；名字不在表里才用 `fallback`（⛔ 不静默当 0）。
+#[must_use]
+pub fn audio_output_index_for_device(
+    names: &[Option<String>],
+    device: Option<&str>,
+    fallback: i32,
+) -> i32 {
+    names
+        .iter()
+        .position(|name| name.as_deref() == device)
+        .map_or(fallback, |index| index as i32)
+}
+
 /// ⭐ **纯函数**（T-FIX-71）：音频设置面板的**状态行** —— 实际打开的那台
 /// 输出设备。数据只来自引擎宿主的活读数（`device_name` +
 /// `device_negotiated`），⛔ 不从工程采样率推算（工程率 ≠ 设备率时推算
@@ -7511,7 +7529,16 @@ pub fn wire_audio_settings(
                         Ok(_) => {
                             // T-FIX-2005441：切换成功立即把选择器下标与标签对齐到新设备；
                             // 旧实现只刷状态行，面板要关掉重开才看到新标签。
-                            ui.set_audio_output_device_index(index);
+                            // ⭐ T-FIX-2006221：以**实际打开的设备**反查下标（WIN-VAL-131：
+                            // "系统默认" 与实际扬声器不是同一个下拉项），⛔ 不直接照抄点击下标。
+                            let actual =
+                                production.borrow().audio_output_device().map(str::to_owned);
+                            let actual_index = audio_output_index_for_device(
+                                &state.borrow().output_names,
+                                actual.as_deref(),
+                                index,
+                            );
+                            ui.set_audio_output_device_index(actual_index);
                             refresh_audio_status_line(&ui, &production, &notice);
                         }
                         Err(error) => {
@@ -7526,7 +7553,15 @@ pub fn wire_audio_settings(
                             production
                                 .borrow_mut()
                                 .set_audio_output_device(previous_output.clone());
-                            ui.set_audio_output_device_index(previous_index);
+                            // ⭐ T-FIX-2006221：回滚下标从**回退后的实际设备**反查；
+                            // 旧代码直接写回 previous_index（界面里的旧值），
+                            // 那可能正是上次失败留下的 "未连接" 项 ⇒ 选择器与设备持续不同步。
+                            let rollback_index = audio_output_index_for_device(
+                                &state.borrow().output_names,
+                                previous_output.as_deref(),
+                                previous_index,
+                            );
+                            ui.set_audio_output_device_index(rollback_index);
                             let text = format!("切换输出设备失败：{error}；已回退到原输出设备");
                             ui.set_audio_device_status(text.clone().into());
                             ui.set_toast_message(text.into());
@@ -7537,7 +7572,13 @@ pub fn wire_audio_settings(
                 }
                 None => {
                     // 无工程时也走同一口径：活值已经写进 ProductionLoop，界面必须立刻跟。
-                    ui.set_audio_output_device_index(index);
+                    let actual = production.borrow().audio_output_device().map(str::to_owned);
+                    let actual_index = audio_output_index_for_device(
+                        &state.borrow().output_names,
+                        actual.as_deref(),
+                        index,
+                    );
+                    ui.set_audio_output_device_index(actual_index);
                     let notice = state.borrow().panel_notice.clone();
                     refresh_audio_status_line(&ui, &production, &notice);
                 }
@@ -50645,6 +50686,29 @@ mod tests {
         let choices = super::audio_device_choices(&[], None);
         assert_eq!(choices.labels, vec!["系统默认".to_owned()]);
         assert_eq!(choices.selected, 0);
+    }
+
+    /// ⭐ T-FIX-2006221：回滚下标必须由实际设备反查，不能沿用界面里可能过期的旧值。
+    #[test]
+    fn audio_output_index_for_device_uses_actual_device_not_stale_ui_index() {
+        let names = vec![
+            None,
+            Some("Speakers".to_owned()),
+            Some("System Default".to_owned()),
+            Some("No Such Device 131（未连接）".to_owned()),
+        ];
+        // 界面旧值是 3（未连接项），但实际设备是 Speakers ⇒ 必须回到 1。
+        assert_eq!(
+            super::audio_output_index_for_device(&names, Some("Speakers"), 3),
+            1
+        );
+        // 系统默认固定在 0。
+        assert_eq!(super::audio_output_index_for_device(&names, None, 3), 0);
+        // 名字不在表里 ⇒ 用 fallback，⛔ 不静默当 0。
+        assert_eq!(
+            super::audio_output_index_for_device(&names, Some("Missing"), 2),
+            2
+        );
     }
 
     /// ⭐⭐ **判据（T-FIX-1910，面板不静默）**：枚举失败必须出现在

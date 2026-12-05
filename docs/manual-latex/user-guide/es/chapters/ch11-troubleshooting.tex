@@ -55,6 +55,8 @@ En esta versión la entrada MIDI solo admite la selección de puerto y la interp
 
 \subsection{Salida y latencia}
 
+Al cambiar el dispositivo de salida en Ajustes $\to$ Audio..., el selector sigue al dispositivo que realmente se abre: un cambio correcto coloca el selector en el dispositivo real (no necesariamente en la fila «Predeterminado del sistema» pulsada) y un fallo revierte juntos el ajuste guardado, el dispositivo activo y el selector, de modo que una entrada desconectada como «No Such Device ... (no conectado)» no queda seleccionada. Refresh vuelve a leer el dispositivo activo y realinea el selector; la edición y la exportación siguen funcionando en ambos casos.
+
 Si el medidor del lado del proyecto muestra nivel pero no oyes nada, comprueba el
 dispositivo de salida del sistema y la lectura del bus maestro de la sala de
 control. Yeban apunta a un determinismo de baja latencia y gestiona la compensación

@@ -47,6 +47,8 @@ In this version MIDI input only supports port selection and live playing; there 
 
 \subsection{Output and latency}
 
+Switching the output device in Settings $\to$ Audio... keeps the selector in step with the device that actually opens: a successful switch moves the selector to the real device (not necessarily the clicked ``System default row), and a failed switch rolls back the saved setting, the live device and the selector together, so a disconnected entry such as ``No Such Device ... (not connected) is never left selected. Refresh re-reads the active device and realigns the selector; editing and export keep working either way.
+
 If the project-side meter shows level but you hear nothing, check the system output
 device and the Control Room's master-bus reading. Yeban targets low-latency
 determinism and handles internal plug-in delay compensation; for latency-sensitive

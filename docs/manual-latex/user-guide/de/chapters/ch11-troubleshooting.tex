@@ -53,6 +53,8 @@ In dieser Version unterstützt die MIDI-Eingabe nur die Portauswahl und das live
 
 \subsection{Ausgang und Latenz}
 
+Beim Wechsel des Ausgangsgeräts unter Einstellungen $\to$ Audio... bleibt die Auswahl mit dem tatsächlich geöffneten Gerät synchron: Nach einem erfolgreichen Wechsel zeigt der Selektor auf das echte Gerät (nicht zwingend auf die angeklickte Zeile ``Systemstandard), bei einem Fehlschlag werden gespeicherte Einstellung, aktives Gerät und Selektor gemeinsam zurückgerollt, sodass ein nicht mehr vorhandener Eintrag wie ``No Such Device ... (nicht verbunden) nicht ausgewählt bleibt. Refresh liest das aktive Gerät erneut und richtet den Selektor danach aus; Bearbeitung und Export funktionieren in beiden Fällen weiter.
+
 Wenn das projektseitige Meter Pegel zeigt, Sie aber nichts hören, prüfen Sie das System-Ausgabegerät
 und den Master-Bus-Wert des Control Room. Yeban zielt auf niedrige Latenz und
 Determiniertheit und behandelt interne Plug-in-Verzögerungskompensation; bei latenzkritischer
