@@ -833,13 +833,13 @@ yeban/
 - **[ARCH-DSP-002] 高精多相重采样**：当用户声卡工作在 44.1kHz / 96kHz 而工程设定为 48kHz 时，实时通路以自研 `RateConverter` 多相窗化 sinc（Blackman 窗、逐相位行归一化保证直流精确，相位步长用约分后的 `in_rate / out_rate` 精确有理数累加保证长跑零漂移）在输入输出端自动完成重采样，消除音调失真；该实现的状态与缓冲在打开设备时预分配、推进时只做定长乘加，以满足回调稳态零分配 / 零锁 / 零 I/O 契约（红线 7 / `MUST-GATE-001`），故不引入流式重采样依赖。高精 `rubato` sinc 仅用于离线解码腿 `yeban-decode`，不参与实时通路。
 
 ### 10.3 音轨冻结 (Freeze) 与分轨母带导出 (Stem Export)
-- **[ARCH-DSP-003] 音轨冻结与母带分轨**：**冻结是规划能力，当前未完整可用**——一键将复杂乐器轨与效果链快速离线烘焙为单个 32-bit Float 广播级 WAV 音频文件、释放实时 CPU 负荷，是冻结功能的目标形态，**不是**当前已交付的能力。分轨导出（Stem Export）**已交付**（「文件 $\to$ 导出分轨 (Stems)...」菜单入口、`--export-stems` CLI）；本节标题并列两者，但「未交付」仅指冻结。分期现状（2026-12-04，尖端 `69ad469f` 实测）：
+- **[ARCH-DSP-003] 音轨冻结与母带分轨**：**冻结已具备模型地基、烘焙引擎与 MCP 出口，唯独界面入口（S3）未接线，故对 GUI 用户仍不可用**——一键将复杂乐器轨与效果链快速离线烘焙为单个 32-bit Float 广播级 WAV 音频文件、释放实时 CPU 负荷，是冻结功能的目标形态；分轨导出（Stem Export）**已交付**（「文件 $\to$ 导出分轨 (Stems)...」菜单入口、`--export-stems` CLI）。分期现状（2026-12-05，尖端 `5a02a39e4` 实测）：
   - **S1 模型地基（已做）**：`Op::SetTrackFrozen`（`crates/yeban-model/src/ops.rs`，apply 臂）与 `TrackV3.frozen` 字段（`crates/yeban-model/src/project.rs`），落盘 + 可撤销的一等模型状态；
   - **S2 烘焙引擎（已做并接线）**：`crates/yeban-app/src/freeze_bake.rs`，渲染前由 `engine_host.rs` 的 `arm_frozen_tracks_into_snapshot` 按轨烘焙（缓存键 + 摘要校验）并注入渲染快照；
   - **S3 GUI 入口（待做）**：界面上冻结 / 解冻轨道的操作入口——当前 GUI / CLI / TUI 均无冻结入口；
-  - **S4 MCP 冻结 / 解冻工具（待做，未建）**：`crates/yeban-mcp/src/tools.rs` 当前 0 处 freeze 命中，MCP 尚无冻结 / 解冻工具。
-  - 当前**无人 / 无界面能执行冻结**：没有任何生产路径可以构造 `SetTrackFrozen`（唯一写入是 ops apply 臂；构造点只在测试夹具 `ops.rs` 的 `mod tests` 内）。
-  > ⚠ **陷阱 F-02**：随工程文件载入的 `frozen: true` 轨道在现有界面下**无法解冻**——冻结轨只接受混音改动（mute/solo）与 `SetTrackFrozen` 本身（`ops.rs` 冻结门），改动冻结轨内容前须先解冻，但界面、CLI、MCP 均无解冻入口。手动清除方法：关闭工程后在工程文件里删掉该轨的 `"frozen": true` 键（`None` 即未冻结，落盘默认形状），再重新打开。S3 / S4 建设本身不在本文档范围，由管理侧另行裁决。
+  - **S4 MCP 冻结 / 解冻工具（已做）**：`crates/yeban-mcp/src/tools.rs` 现有 **8 处** freeze 命中，`yeban_freeze_track`（目录 `:219`、定义 `:3394`）与 `yeban_unfreeze_track`（目录 `:220`、定义 `:3434`）均已注册；分发在 `crates/yeban-mcp/src/domain/mod.rs:3581-3582`，plan 实现为 `plan_freeze_track`（`:6908`）与 `plan_unfreeze_track`（`:6943`）。两条工具都是 `Op::SetTrackFrozen` 的 MCP 出口：`oldFrozen` 由服务端从当前工程读、调用方不传；重复冻结 ⇒ `CONFLICT` + `reason:"alreadyFrozen"`，对未冻结轨解冻 ⇒ `CONFLICT` + `reason:"notFrozen"`；缺省建提案，`autoMerge:true` 可同次合并落工程。
+  - 当前**MCP 已有生产构造路径，GUI / CLI / TUI 仍无入口**：没有任何界面能执行冻结——`SetTrackFrozen` 的构造点不再只存在于 ops apply 臂与 `ops.rs` 的测试夹具，MCP 侧的 `plan_freeze_track` / `plan_unfreeze_track`（`crates/yeban-mcp/src/domain/mod.rs:6908` / `:6943`）已是生产构造路径；界面侧（GUI / CLI / TUI）的入口仍属 S3 待做。
+  > ⚠ **陷阱 F-02**：随工程文件载入的 `frozen: true` 轨道在 GUI 下**无法解冻**——冻结轨只接受混音改动（mute/solo）与 `SetTrackFrozen` 本身（`ops.rs` 冻结门），改动冻结轨内容前须先解冻。**MCP 侧已有 `yeban_unfreeze_track`**（`crates/yeban-mcp/src/tools.rs:3434`）可以解冻；GUI 用户仍然只能走下面的手动方法。手动清除方法：关闭工程后在工程文件里删掉该轨的 `"frozen": true` 键（`None` 即未冻结，落盘默认形状），再重新打开。S3 建设本身不在本文档范围，由管理侧另行裁决。
 
 ### 10.4 弹性拉伸 (Time-Stretching) 算法
 - **[ARCH-DSP-004] 弹性算法集成**：采用宽松商业友好的 **`signalsmith-stretch`**（MIT 协议）纯 Rust/C++ 绑定，实现高质量瞬态保留、共振峰平移与速度弹性拉伸。
