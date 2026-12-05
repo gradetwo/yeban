@@ -3900,3 +3900,14 @@ msgstr "미연결 eq_mid2_*"
 
 msgid "未接入 eq_high_*"
 msgstr "미연결 eq_high_*"
+
+# T-FIX-2005576: clip peak normalize + numeric gain
+#: crates/yeban-app/ui/arrangement.slint
+msgid "峰值归一化（-1 dB）"
+msgstr "피크 정규화(-1 dB)"
+
+msgid "片段增益（dB）"
+msgstr "클립 게인(dB)"
+
+msgid "应用片段增益"
+msgstr "클립 게인 적용"

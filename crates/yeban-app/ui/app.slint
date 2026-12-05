@@ -1551,6 +1551,8 @@ export component MainWindow inherits Window {
     // T-FIX-2004668（返工 T-FIX-451）：片段重命名：`(片段身份, 新名称)`；宿主提交
     // `Op::SetClipName`。
     callback clip-rename(string, string);
+    // T-FIX-2005576：片段数值增益入口（摆放入口身份, dB 文本），宿主走 Op::SetClipGain。
+    callback clip-gain-apply(string, string);
     // ⭐ ISS-MX334N2G-6D50B5：淡入/淡出手柄直接上抛宿主。
     callback clip-fade-handle-step(string, string);
     // T-FIX-2005389：fade 把手拖动（grab 返回是否接管；松手一次性提交 fade）。
@@ -2996,6 +2998,8 @@ export component MainWindow inherits Window {
                     // T-FIX-2004668（返工 T-FIX-451）：片段右键“重命名”确认 → 根回调 →
                     // 宿主提交 `Op::SetClipName`。
                     clip-rename(clip-id, new-name) => { root.clip-rename(clip-id, new-name); }
+                    // T-FIX-2005576：片段右键“应用片段增益” → 根回调 → 宿主 SetClipGain。
+                    clip-gain-apply(clip-id, gain-text) => { root.clip-gain-apply(clip-id, gain-text); }
                     // ⭐ T-FIX-227：泳道点击的落点是宿主既有 `wire_automation_lane_click`。
                     // ⭐ T-FIX-1438：Shift+单击新增的落点是宿主 `wire_automation_lane_add_point`。
                     automation-lane-add-point(x, y) => { root.automation-lane-add-point(x, y); }

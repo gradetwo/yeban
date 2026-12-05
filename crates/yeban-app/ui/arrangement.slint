@@ -519,6 +519,8 @@ export component ArrangementViewport inherits Rectangle {
     // 不落第二份工程状态。
     property <string> clip-context-clip-ulid: "";
     property <string> clip-context-label: "";
+    // T-FIX-2005576：片段右键菜单里的增益数值草稿（TextInput 与“应用”共用）。
+    property <string> clip-gain-draft: "0.0";
     property <string> rename-clip-ulid: "";
     property <string> rename-clip-draft: "";
     property <length> clip-context-menu-x: 0px;
@@ -537,10 +539,9 @@ export component ArrangementViewport inherits Rectangle {
         root.clip-context-clip-ulid = clip-ulid;
         root.clip-context-label = clip-label;
         root.clip-context-menu-x = Math.min(root.width - 250px, Math.max(0px, local-x));
-        // T-FIX-2005067：菜单从 1 项长到 9 项（高 278px），夹紧仍按旧的 44px
-        // 会把底部条目顶出画布 ⇒ 用户点了「淡出/移除」也看不见。夹紧须与弹窗
-        // 实际高度同源（250×278）。
-        root.clip-context-menu-y = Math.min(root.height - 278px, Math.max(0px, local-y));
+        // T-FIX-2005067 / T-FIX-2005576：菜单从 1 项长到 11 项（高 386px），
+        // 夹紧必须与弹窗实际高度同源，否则底部「应用片段增益」会被顶出画布。
+        root.clip-context-menu-y = Math.min(root.height - 386px, Math.max(0px, local-y));
         root.clip-context-open = true;
     }
     function close-clip-context-menu() {
@@ -612,6 +613,8 @@ export component ArrangementViewport inherits Rectangle {
     callback clip-select(string);
     /// 片段重命名：`(片段身份, 新名称)`；宿主提交 `Op::SetClipName`。
     callback clip-rename(string, string);
+    // T-FIX-2005576：片段的数值增益入口（摆放身份, dB 文本）；宿主走 Op::SetClipGain。
+    callback clip-gain-apply(string, string);
     // ⭐ ISS-MX334N2G-6D50B5：音频片段淡入/淡出手柄（单击 = 一步，复用宿主 clip_fade_ops_for_many）。
     callback clip-fade-step(string, string);
     // ⭐ T-FIX-232：活视图的轨道头手势（从死文件 `workspace/arrangement_view.slint` 搬进活视图）。
@@ -4477,7 +4480,7 @@ export component ArrangementViewport inherits Rectangle {
             x: root.clip-context-menu-x;
             y: root.clip-context-menu-y;
             width: 250px;
-            height: 278px;
+            height: 386px;
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
             border-width: 1px;
             border-color: Tokens.gold-deep;
@@ -4532,6 +4535,52 @@ export component ArrangementViewport inherits Rectangle {
                     a11y-id: "arrangement-clip-context-fade-clear";
                     label: @tr("移除淡入淡出");
                     activate => { root.execute-action("clip-fade-clear"); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-normalize-peak";
+                    label: @tr("峰值归一化（-1 dB）");
+                    activate => { root.execute-action("clip-normalize-peak"); }
+                }
+                // T-FIX-2005576：片段增益数值入口。输入非法（空 / NaN / inf）时宿主
+                // 响亮拒绝，不写工程；有效值走与归一化同一条 Op::SetClipGain。
+                Rectangle {
+                    height: 48px;
+                    Text {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        height: 16px;
+                        text: @tr("片段增益（dB）");
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-xs;
+                        color: Tokens.ink-1;
+                        vertical-alignment: center;
+                    }
+                    ImeAwareTextInput {
+                        accessible-id: "arrangement-clip-gain-input";
+                        accessible-role: text-input;
+                        accessible-label: @tr("片段增益（dB）");
+                        accessible-value: root.clip-gain-draft;
+                        accessible-read-only: false;
+                        x: 8px;
+                        y: 16px;
+                        width: parent.width - 16px;
+                        height: 30px;
+                        text <=> root.clip-gain-draft;
+                        font-size: Tokens.font-size-xs;
+                        init => { self.focus(); self.select-all(); }
+                        accepted => {
+                            root.close-clip-context-menu();
+                            root.clip-gain-apply(root.clip-context-clip-ulid, root.clip-gain-draft);
+                        }
+                    }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-clip-context-gain-apply";
+                    label: @tr("应用片段增益");
+                    activate => {
+                        root.close-clip-context-menu();
+                        root.clip-gain-apply(root.clip-context-clip-ulid, root.clip-gain-draft);
+                    }
                 }
 
             }

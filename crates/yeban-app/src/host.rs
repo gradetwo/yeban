@@ -2862,6 +2862,48 @@ pub fn wire_track_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
 }
 
+/// 峰值 → 归一化后的片段增益（dB）：`old + (-1.0 - 20·log10(peak))`。
+///
+/// 非有限 / 非正峰值返回 `None`（调用方响亮拒绝）；⛔ 不返回静默 1.0 或旧值。
+fn normalized_gain_db_for_peak(peak: f32, old_gain_db: f32) -> Option<f32> {
+    if !peak.is_finite() || peak <= 0.0 || !old_gain_db.is_finite() {
+        return None;
+    }
+    let candidate = old_gain_db + (-1.0 - 20.0 * peak.log10());
+    candidate.is_finite().then_some(candidate)
+}
+
+/// 增益文本 → 有限 `f32` dB；允许尾缀 `dB`（大小写不敏感）与首尾空白。
+fn parse_clip_gain_db(text: &str) -> Option<f32> {
+    let trimmed = text.trim();
+    let numeric = trimmed
+        .strip_suffix("dB")
+        .or_else(|| trimmed.strip_suffix("db"))
+        .unwrap_or(trimmed)
+        .trim();
+    numeric
+        .parse::<f32>()
+        .ok()
+        .filter(|value| value.is_finite())
+}
+
+/// T-FIX-2005576：片段右键菜单的数值增益入口。
+///
+/// 与峰值归一化共用 [`commit_clip_gain`]（同一条 `Op::SetClipGain`）；非法输入由
+/// [`clip_menu_set_gain`] 写成可见 toast，⛔ 不静默吞掉。
+pub fn wire_clip_gain_apply(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_clip_gain_apply(
+        move |clip_ulid: slint::SharedString, gain_text: slint::SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            clip_menu_set_gain(&ui, &port, clip_ulid.as_str(), gain_text.as_str());
+        },
+    );
+}
+
 /// 片段重命名：从编曲区片段右键菜单提交 `Op::SetClipName`。
 ///
 /// 界面传来的是**摆放身份**（`ClipPlacement::id`，即 `timeline-blocks` 的
@@ -2869,6 +2911,7 @@ pub fn wire_track_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
 ///（`clip_pool` 的键）读旧名、提交改名。空名照模型现状允许，模型
 /// `ClipPoolEntry` 不查空名，因此这里不额外发明非空约束。
 /// T-FIX-2004668（返工 T-FIX-451）：与 `wire_track_rename` 同型。
+/// 片段重命名入口：解析摆放到片段并提交 `RenameClip`。
 pub fn wire_clip_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let port = Rc::clone(port);
@@ -45186,6 +45229,137 @@ fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFadeMenu) {
     }
 }
 
+/// 选中片段 → `clip_pool` 里的音频增益与资产哈希（非音频 / 无摆放 ⇒ 带原因的拒绝）。
+fn selected_audio_clip(
+    project: &YebanProjectV1,
+    ui: &MainWindow,
+) -> Result<(EntityId, f32, String), String> {
+    let selected = selected_clip_ulids_or_primary(ui);
+    let Some(primary) = selected.first() else {
+        return Err("[编曲] 先选中一个音频片段".to_owned());
+    };
+    let Some((_track_id, _placement_id, placement)) = clip_placement_for(project, primary) else {
+        return Err("[编曲] 选中的片段已不在工程里".to_owned());
+    };
+    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+        return Err("[编曲] 片段内容已不在内容池里".to_owned());
+    };
+    match &entry.content {
+        yeban_model::project::ClipContent::Audio { asset, gain_db, .. } => {
+            Ok((placement.clip_id, *gain_db, asset.0.clone()))
+        }
+        yeban_model::project::ClipContent::Midi { .. } => {
+            Err("[编曲] 该片段是 MIDI，峰值归一化与增益调整只对音频片段有效".to_owned())
+        }
+    }
+}
+
+/// 片段增益的唯一 GUI 写路径（归一化与数值调整共用）：`Op::SetClipGain`。
+fn commit_clip_gain(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    clip_id: EntityId,
+    old: f32,
+    new: f32,
+    action: &str,
+) -> bool {
+    if !new.is_finite() {
+        update_toast(ui, format!("[编曲] {action}失败：目标增益不是有限数值"));
+        return false;
+    }
+    let op = yeban_model::ops::Op::SetClipGain {
+        clip_id,
+        old_gain_db: old,
+        new_gain_db: new,
+    };
+    if port
+        .commit_ops(now_ms(), "set clip gain", vec![op])
+        .is_err()
+    {
+        report_rejected(ui, action);
+        return false;
+    }
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 「峰值归一化（-1 dB）」：按片段峰值把增益调到 -1.0 dBFS，不改音频本体。
+///
+/// 峰值与波形绘制**同一数据源**（`waveform_cache::peaks`）；缓存未命中 / 空包络 /
+/// 峰值为 0 全部响亮拒绝，⛔ 不照抄 `normalize_gain` 的静默 1.0 退路。
+fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let Some(project) = port.try_project() else {
+        update_toast(ui, "[编曲] 峰值归一化失败：没有打开的工程");
+        return;
+    };
+    let (clip_id, old_gain_db, asset) = match selected_audio_clip(&project, ui) {
+        Ok(values) => values,
+        Err(message) => {
+            update_toast(ui, &message);
+            return;
+        }
+    };
+    // `peaks` 的 bin 数会被夹到包络最高分辨率；`usize::MAX` 即“要全部”。
+    let peaks = crate::waveform_cache::peaks(&asset, usize::MAX);
+    let peak = peaks.iter().copied().fold(0.0_f32, f32::max);
+    if peaks.is_empty() {
+        update_toast(
+            ui,
+            "[编曲] 峰值归一化失败：该片段的波形尚未测出（资产缺失或未分析）",
+        );
+        return;
+    }
+    if !peak.is_finite() || peak <= 0.0 {
+        update_toast(ui, "[编曲] 峰值归一化失败：该片段是静默源（峰值 0）");
+        return;
+    }
+    let Some(new_gain_db) = normalized_gain_db_for_peak(peak, old_gain_db) else {
+        update_toast(ui, "[编曲] 峰值归一化失败：峰值不是有限正数");
+        return;
+    };
+    if commit_clip_gain(ui, port, clip_id, old_gain_db, new_gain_db, "峰值归一化") {
+        update_toast(
+            ui,
+            format!(
+                "[编曲] 已按峰值归一化到 -1.0 dBFS（峰值 {peak:.4}，增益 {old_gain_db:+.2} → {new_gain_db:+.2} dB）"
+            ),
+        );
+    }
+}
+
+/// 片段右键「片段增益（dB）」的提交：文本必须解析成**有限** `f32`，否则响亮拒绝。
+fn clip_menu_set_gain(ui: &MainWindow, port: &Rc<UndoPort>, clip_ulid: &str, gain_text: &str) {
+    let Some(project) = port.try_project() else {
+        update_toast(ui, "[编曲] 设置增益失败：没有打开的工程");
+        return;
+    };
+    let Some((_track_id, _placement_id, placement)) = clip_placement_for(&project, clip_ulid)
+    else {
+        update_toast(ui, "[编曲] 设置增益失败：目标片段已不在工程里");
+        return;
+    };
+    let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+        update_toast(ui, "[编曲] 设置增益失败：片段内容已不在内容池里");
+        return;
+    };
+    let yeban_model::project::ClipContent::Audio { gain_db, .. } = &entry.content else {
+        update_toast(ui, "[编曲] 设置增益失败：该片段不是音频片段");
+        return;
+    };
+    let old_gain_db = *gain_db;
+    let Some(new_gain_db) = parse_clip_gain_db(gain_text) else {
+        update_toast(ui, "[编曲] 设置增益失败：请输入有限数值（dB）");
+        return;
+    };
+    let clip_id = placement.clip_id;
+    if commit_clip_gain(ui, port, clip_id, old_gain_db, new_gain_db, "设置增益") {
+        update_toast(
+            ui,
+            format!("[编曲] 片段增益已设为 {new_gain_db:+.2} dB（原 {old_gain_db:+.2} dB）"),
+        );
+    }
+}
+
 /// 松手：**至多一次**原子提交（吸附后起点没变、行也没换 ⇒ 一次都没有）。
 ///
 /// 手势读数在函数**入口处**条件清零（身份对得上才清）：无论下面走哪条出口，
@@ -54145,6 +54319,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_arrangement_hscroll(ui, port);
     wire_track_rename(ui, port);
     wire_clip_rename(ui, port);
+    wire_clip_gain_apply(ui, port);
     wire_track_arm(ui);
     wire_automation_lane_click(ui, port);
     wire_automation_lane_add_point(ui, port);
@@ -54706,6 +54881,8 @@ pub fn wire_aether_actions(
                     "clip-fade-in-bar" => clip_menu_fade(&ui, &port, ClipFadeMenu::InBar),
                     "clip-fade-out-bar" => clip_menu_fade(&ui, &port, ClipFadeMenu::OutBar),
                     "clip-fade-clear" => clip_menu_fade(&ui, &port, ClipFadeMenu::Clear),
+                    // T-FIX-2005576：片段右键「峰值归一化（-1 dB）」。
+                    "clip-normalize-peak" => clip_menu_normalize_peak(&ui, &port),
                     // T-FIX-2005213：与回执上的「新轨+播放头」落同一条实现。
                     "place-audio-clip-new-track" => {
                         place_latest_audio_clip_on_new_track(&ui, &port)
@@ -61062,6 +61239,40 @@ mod clip_edit_ops_tests {
             super::clip_placement_for(&f.project, &right_id).is_some(),
             "切分必须返回右半的新身份"
         );
+    }
+    #[test]
+    fn tfix2005576_peak_normalization_matches_the_documented_formula() {
+        // peak=0.5 (-6.0206 dBFS), old=-2 dB ⇒ 新增益 = -2 + (-1 + 6.0206) = 3.0206
+        let new = super::normalized_gain_db_for_peak(0.5, -2.0).expect("有限正峰值必须可算");
+        let expected = -2.0 + (-1.0 - 20.0 * 0.5_f32.log10());
+        assert!(
+            (new - expected).abs() < 1e-5,
+            "公式失配: {new} vs {expected}"
+        );
+        // 满幅源 ⇒ 只把增益压到 -1 dB。
+        let unity = super::normalized_gain_db_for_peak(1.0, 0.0).expect("满幅可算");
+        assert!((unity - -1.0).abs() < 1e-6, "满幅源应落到 -1 dB: {unity}");
+        // 静默 / 非有限全部拒绝，⛔ 不给静默 1.0。
+        for bad in [0.0_f32, -0.1, f32::NAN, f32::INFINITY] {
+            assert!(
+                super::normalized_gain_db_for_peak(bad, 0.0).is_none(),
+                "非法峰值 {bad} 必须拒绝"
+            );
+        }
+        assert!(super::normalized_gain_db_for_peak(0.5, f32::NAN).is_none());
+    }
+
+    #[test]
+    fn tfix2005576_numeric_gain_text_rejects_non_finite_and_accepts_db_suffix() {
+        assert_eq!(super::parse_clip_gain_db(" -3.5 dB "), Some(-3.5));
+        assert_eq!(super::parse_clip_gain_db("+2db"), Some(2.0));
+        assert_eq!(super::parse_clip_gain_db("0"), Some(0.0));
+        for bad in ["", " ", "nan", "NaN dB", "inf", "-inf", "abc", "1.0 dBx"] {
+            assert!(
+                super::parse_clip_gain_db(bad).is_none(),
+                "非法增益文本 {bad:?} 必须拒绝"
+            );
+        }
     }
 }
 

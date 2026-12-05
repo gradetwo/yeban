@@ -3900,3 +3900,14 @@ msgstr "Не подключено eq_mid2_*"
 
 msgid "未接入 eq_high_*"
 msgstr "Не подключено eq_high_*"
+
+# T-FIX-2005576: clip peak normalize + numeric gain
+#: crates/yeban-app/ui/arrangement.slint
+msgid "峰值归一化（-1 dB）"
+msgstr "Нормализовать пик (-1 дБ)"
+
+msgid "片段增益（dB）"
+msgstr "Усиление клипа (дБ)"
+
+msgid "应用片段增益"
+msgstr "Применить усиление клипа"

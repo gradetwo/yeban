@@ -5722,6 +5722,14 @@ impl ElementRegistry {
                 "arrangement-clip-context-fade-clear",
                 "编曲片段右键菜单：移除淡入淡出",
             ),
+            (
+                "arrangement-clip-context-normalize-peak",
+                "编曲片段右键菜单：峰值归一化（-1 dB）",
+            ),
+            (
+                "arrangement-clip-context-gain-apply",
+                "编曲片段右键菜单：应用片段增益",
+            ),
         ] {
             registry.add(id, ElementKind::Button, "arrangement.slint", label, false);
         }
@@ -5746,6 +5754,14 @@ impl ElementRegistry {
             ElementKind::TextInput,
             "arrangement.slint",
             "编曲片段内联重命名输入",
+            false,
+        );
+        // T-FIX-2005576：片段右键菜单里的增益数值输入。
+        registry.add(
+            "arrangement-clip-gain-input",
+            ElementKind::TextInput,
+            "arrangement.slint",
+            "编曲片段右键菜单：片段增益（dB）输入",
             false,
         );
 

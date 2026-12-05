@@ -13,19 +13,28 @@ use live::{LiveControlPlane, LiveWiringOptions, build_live_ui_with};
 use serde_json::json;
 use slint::Model as _;
 use std::rc::Rc;
-use yeban_app::undo::{UndoPort, UndoSession};
+use yeban_app::undo::{UiAction, UndoPort, UndoSession};
+use yeban_app::waveform_cache;
+use yeban_model::project::ClipContent;
 use yeban_model::samples::filled_project;
+use yeban_model::{AssetHash, EntityId, YebanProjectV1};
 use yeban_ui_mcp::live::request_line;
 use yeban_ui_mcp::methods::{
     METHOD_DISPATCH_KEY_PRESS, METHOD_DISPATCH_POINTER_DOWN, METHOD_DISPATCH_POINTER_UP,
     METHOD_NODE,
 };
+use yeban_ui_test_port::inspect::find_by_accessible_id;
 use yeban_ui_test_port::port::Permission;
 
 const NOW_MS: u64 = 1_760_000_000_000;
 
 fn assemble() -> (yeban_app::ui::MainWindow, Rc<UndoPort>, LiveControlPlane) {
-    let project = filled_project();
+    assemble_project(filled_project())
+}
+
+fn assemble_project(
+    project: YebanProjectV1,
+) -> (yeban_app::ui::MainWindow, Rc<UndoPort>, LiveControlPlane) {
     let port = Rc::new(UndoPort::new(
         UndoSession::open(
             "<arrangement-clip-context-menu>",
@@ -45,6 +54,7 @@ fn assemble() -> (yeban_app::ui::MainWindow, Rc<UndoPort>, LiveControlPlane) {
     )
     .expect("真实界面 + Tier-1 执行面");
     let view = yeban_app::bridge::ViewState::from_project(&project).expect("投影");
+    yeban_app::host::wire_clip_gain_apply(ui.ui(), &port);
     yeban_app::host::wire_aether_actions(
         ui.ui(),
         Rc::clone(&port),
@@ -110,6 +120,117 @@ fn pool_name(port: &Rc<UndoPort>, placement_ulid: &str) -> String {
         .expect("片段仍在池里")
         .name
         .clone()
+}
+
+/// 单声道 f32 恒定值 WAV（48 kHz，便于 `waveform_cache` 解码出已知峰值）。
+fn constant_wav(frames: usize, value: f32) -> Vec<u8> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "yeban-5576-{}-{}.wav",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    yeban_render::wav::write_plain_wav(
+        &path,
+        &yeban_render::rf64::PcmFormat::float(1, 48_000, 32),
+        &yeban_render::dither::PcmBuffer::Float32(vec![value; frames]),
+    )
+    .expect("写判据 WAV");
+    let bytes = std::fs::read(&path).expect("读判据 WAV");
+    std::fs::remove_file(&path).expect("删判据 WAV");
+    bytes
+}
+
+/// 把演示工程的第一条音频片段指向给定字节，返回该摆放身份。
+fn project_with_audio_bytes(bytes: &[u8]) -> (YebanProjectV1, String) {
+    let mut project = filled_project();
+    let (placement_id, clip_id) = project
+        .tracks
+        .values()
+        .flat_map(|track| track.clips.iter())
+        .find_map(|(pid, placement)| {
+            matches!(
+                project.clip_pool.get(&placement.clip_id)?.content,
+                ClipContent::Audio { .. }
+            )
+            .then_some((*pid, placement.clip_id))
+        })
+        .expect("演示工程必须有音频片段");
+    let hash = AssetHash::of_bytes(bytes);
+    let yeban_model::project::ClipContent::Audio { asset, .. } =
+        &mut project.clip_pool.get_mut(&clip_id).expect("池条目").content
+    else {
+        unreachable!("上面已筛过 Audio");
+    };
+    *asset = hash;
+    (project, placement_id.to_string())
+}
+
+/// 摆放身份 → 当前 `clip_gain_db`（音频片段）。
+fn clip_gain(port: &Rc<UndoPort>, placement_ulid: &str) -> f32 {
+    let placement_id = placement_ulid.parse::<EntityId>().expect("摆放身份");
+    let project = port.project();
+    let clip_id = project
+        .tracks
+        .values()
+        .find_map(|track| track.clips.get(&placement_id).map(|p| p.clip_id))
+        .expect("摆放必须在某轨上");
+    let ClipContent::Audio { gain_db, .. } = &project
+        .clip_pool
+        .get(&clip_id)
+        .expect("片段仍在池里")
+        .content
+    else {
+        panic!("判据目标必须是音频片段");
+    };
+    *gain_db
+}
+
+/// 把给定资产包络送进会话波形缓存并等到可查（`peaks` 与归一化同源）。
+fn install_peak(asset: &AssetHash, bytes: Vec<u8>) {
+    waveform_cache::spawn_batch(vec![(asset.0.clone(), bytes)]);
+    for _ in 0..500 {
+        if waveform_cache::is_cached(&asset.0) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("波形缓存未在 5s 内产出 {}", asset.0);
+}
+
+/// 按摆放身份右键其片段中心，返回 `timeline-blocks` 行下标。
+fn right_click_clip(
+    plane: &mut LiveControlPlane,
+    seq: i64,
+    window: &yeban_app::ui::MainWindow,
+    target: &str,
+) -> usize {
+    let blocks = window.get_timeline_blocks();
+    let index = (0..blocks.row_count())
+        .find(|i| {
+            blocks
+                .row_data(*i)
+                .is_some_and(|blk| blk.clip_ulid == target)
+        })
+        .expect("目标片段必须出现在时间线模型里");
+    let body_id = format!("clip-{target}-body");
+    let bounds = node_bounds(plane, seq, &body_id);
+    let x = bounds["width"].as_f64().expect("width") / 2.0;
+    let y = bounds["height"].as_f64().expect("height") / 2.0;
+    let down = plane.plane().try_line(&request_line(
+        seq + 1,
+        METHOD_DISPATCH_POINTER_DOWN,
+        Some(json!({ "elementId": body_id, "xOffset": x, "yOffset": y, "button": "right" })),
+    ));
+    assert!(!down.is_error(), "目标片段右键必须落到真实窗口: {down:?}");
+    let up = plane.plane().try_line(&request_line(
+        seq + 2,
+        METHOD_DISPATCH_POINTER_UP,
+        Some(json!({ "button": "right" })),
+    ));
+    assert!(!up.is_error(), "右键松手必须成功: {up:?}");
+    index
 }
 
 /// 在片段拖动面中心右键，返回 `(clip 下标, 片段身份, 旧标签)`。
@@ -312,4 +433,169 @@ fn clip_header_right_click_menu_is_in_main_window_tree() {
         old_label,
         "取消不得改名"
     );
+}
+
+/// 1:1 菜单可见性：新项进入运行时树，底部「应用片段增益」不被裁掉；
+/// 设 `YEBAN_5576_SHOT` 时把真实像素写到该路径。
+#[test]
+fn clip_context_menu_exposes_normalize_and_gain_at_one_to_one() {
+    let (window, _port, mut plane) = assemble();
+    let (_, clip_id, _) = right_click_first_clip(&mut plane, 1, &window);
+    for id in [
+        "arrangement-clip-context-normalize-peak",
+        "arrangement-clip-gain-input",
+        "arrangement-clip-context-gain-apply",
+    ] {
+        assert!(tree_has(&mut plane, 4, id), "1:1 右键菜单必须包含 `{id}`");
+        let bounds = node_bounds(&mut plane, 5, id);
+        let bottom = bounds["y"].as_f64().unwrap() + bounds["height"].as_f64().unwrap();
+        assert!(bottom <= 900.0, "`{id}` 底部 {bottom} 超出 1:1 画布");
+    }
+    assert_eq!(
+        window.get_timeline_blocks().row_data(0).unwrap().clip_ulid,
+        clip_id,
+        "右键必须选中目标片段"
+    );
+    if let Some(path) = std::env::var_os("YEBAN_5576_SHOT") {
+        let image = plane.capture().expect("抓 1:1 像素");
+        std::fs::write(&path, image.pixels()).expect("写原始 RGB");
+        std::fs::write(
+            format!("{}.size", path.to_string_lossy()),
+            format!("{}x{}", image.width(), image.height()),
+        )
+        .expect("写尺寸");
+    }
+}
+
+/// 已知峰值 0.5：归一化写入 `old + (-1 - 20·log10(peak))`，撤销回原增益。
+#[test]
+fn clip_normalize_peak_writes_the_formula_and_undo_restores_gain() {
+    let bytes = constant_wav(48_000, 0.5);
+    let (project, placement) = project_with_audio_bytes(&bytes);
+    let asset = match &project
+        .clip_pool
+        .values()
+        .find(|entry| matches!(entry.content, ClipContent::Audio { .. }))
+        .expect("音频条目")
+        .content
+    {
+        ClipContent::Audio { asset, .. } => asset.clone(),
+        ClipContent::Midi { .. } => unreachable!(),
+    };
+    install_peak(&asset, bytes.clone());
+    let (window, port, mut plane) = assemble_project(project);
+    let old = clip_gain(&port, &placement);
+    let peaks = waveform_cache::peaks(&asset.0, usize::MAX);
+    let peak = peaks.iter().copied().fold(0.0_f32, f32::max);
+    assert!((peak - 0.5).abs() < 1e-3, "夹具峰值必须已知: {peak}");
+
+    right_click_clip(&mut plane, 1, &window, &placement);
+    find_by_accessible_id(&window, "arrangement-clip-context-normalize-peak")
+        .expect("归一化项可寻址")
+        .invoke_accessible_default_action();
+    let new = clip_gain(&port, &placement);
+    let expected = old + (-1.0 - 20.0 * peak.log10());
+    assert!(
+        (new - expected).abs() < 1e-4,
+        "归一化增益必须按公式: {new} vs {expected}"
+    );
+    assert!(
+        window.get_toast_message().contains("-1.0 dBFS"),
+        "成功回执必须可见: {}",
+        window.get_toast_message()
+    );
+    assert_eq!(port.display().undoable, 1, "归一化必须走一次可撤销提交");
+
+    let _ = port.perform(UiAction::Undo);
+    assert!(
+        (clip_gain(&port, &placement) - old).abs() < f32::EPSILON,
+        "撤销必须回到原增益 {old}"
+    );
+}
+
+/// 静默源（峰值 0）：响亮拒绝、增益不变、不产生提交。
+#[test]
+fn clip_normalize_silent_source_is_rejected_without_writing() {
+    let bytes = constant_wav(48_000, 0.0);
+    let (project, placement) = project_with_audio_bytes(&bytes);
+    let asset = match &project
+        .clip_pool
+        .values()
+        .find(|entry| matches!(entry.content, ClipContent::Audio { .. }))
+        .expect("音频条目")
+        .content
+    {
+        ClipContent::Audio { asset, .. } => asset.clone(),
+        ClipContent::Midi { .. } => unreachable!(),
+    };
+    install_peak(&asset, bytes);
+    let (window, port, mut plane) = assemble_project(project);
+    let old = clip_gain(&port, &placement);
+    right_click_clip(&mut plane, 1, &window, &placement);
+    find_by_accessible_id(&window, "arrangement-clip-context-normalize-peak")
+        .expect("归一化项可寻址")
+        .invoke_accessible_default_action();
+    assert!(
+        window.get_toast_message().contains("静默源"),
+        "必须给出可见原因: {}",
+        window.get_toast_message()
+    );
+    assert_eq!(clip_gain(&port, &placement), old, "静默源不得写增益");
+    assert_eq!(port.display().undoable, 0, "拒绝不得产生提交");
+}
+
+/// 峰值不可测（波形缓存无该资产）：响亮拒绝、增益不变。
+#[test]
+fn clip_normalize_without_waveform_peaks_is_rejected_without_writing() {
+    // 用不与其它判据共享的字节，保证缓存里没有它。
+    let bytes = constant_wav(48_000, 0.125);
+    let (project, placement) = project_with_audio_bytes(&bytes);
+    let (window, port, mut plane) = assemble_project(project);
+    let old = clip_gain(&port, &placement);
+    right_click_clip(&mut plane, 1, &window, &placement);
+    find_by_accessible_id(&window, "arrangement-clip-context-normalize-peak")
+        .expect("归一化项可寻址")
+        .invoke_accessible_default_action();
+    assert!(
+        window.get_toast_message().contains("波形尚未测出"),
+        "必须给出可见原因: {}",
+        window.get_toast_message()
+    );
+    assert_eq!(clip_gain(&port, &placement), old, "不可测不得写增益");
+    assert_eq!(port.display().undoable, 0, "拒绝不得产生提交");
+}
+
+/// 数值入口：有限值经 `SetClipGain` 写入且可撤销；非有限文本响亮拒绝。
+#[test]
+fn clip_numeric_gain_entry_writes_and_rejects_non_finite() {
+    let bytes = constant_wav(48_000, 0.5);
+    let (project, placement) = project_with_audio_bytes(&bytes);
+    let (window, port, mut plane) = assemble_project(project);
+    let old = clip_gain(&port, &placement);
+    right_click_clip(&mut plane, 1, &window, &placement);
+    let input = find_by_accessible_id(&window, "arrangement-clip-gain-input")
+        .expect("增益输入必须进入运行时树");
+    input.set_accessible_value("-3.5 dB");
+    find_by_accessible_id(&window, "arrangement-clip-context-gain-apply")
+        .expect("应用项可寻址")
+        .invoke_accessible_default_action();
+    assert_eq!(clip_gain(&port, &placement), -3.5, "数值入口必须写入");
+    assert_eq!(port.display().undoable, 1, "数值写入必须可撤销");
+    let _ = port.perform(UiAction::Undo);
+    assert_eq!(clip_gain(&port, &placement), old, "撤销必须回原增益");
+
+    right_click_clip(&mut plane, 8, &window, &placement);
+    let input = find_by_accessible_id(&window, "arrangement-clip-gain-input")
+        .expect("增益输入必须再次进入运行时树");
+    input.set_accessible_value("NaN");
+    find_by_accessible_id(&window, "arrangement-clip-context-gain-apply")
+        .expect("应用项可寻址")
+        .invoke_accessible_default_action();
+    assert!(
+        window.get_toast_message().contains("请输入有限数值"),
+        "非有限输入必须响亮拒绝: {}",
+        window.get_toast_message()
+    );
+    assert_eq!(clip_gain(&port, &placement), old, "非法输入不得写工程");
+    assert_eq!(port.display().undoable, 0, "非法输入不得产生提交");
 }
