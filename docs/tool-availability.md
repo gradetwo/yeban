@@ -53,8 +53,8 @@
 
 ### 2.1 缺省构建里有什么
 
-- `default = ["in-process-mcp"]`。**2026-11-12 负责人裁决（ADR-0072）**：
-  `in-process-mcp` 默认开；它转发 `yeban-mcp/mcp-http`，即形态 A 的监听代码
+- `default = ["in-process-mcp", "midi-input"]`。**2026-11-12 负责人裁决（ADR-0072）**：
+  `in-process-mcp` 默认开；`midi-input` 自 2026-12-03（T-FIX-2005101）起也默认开；它转发 `yeban-mcp/mcp-http`，即形态 A 的监听代码
   **编译进**缺省构建。`--no-default-features` 仍可整组关掉。
 - ⚠ 编译进来 ≠ 在监听。运行时还有**第二道开关**：不给 `--enable-mcp-http`
   也不设 `YEBAN_MCP_HTTP=1` 就不监听（`mcp_mount.rs` / `transport`）。
@@ -115,7 +115,7 @@
 | `--export-wav` | 母带音频导出（`export_wav.rs`，后缀决定 `.wav`/`.mp3`/`.ogg`） | `yeban_render_master`（同一渲染口径；`format` 白名单五种 `wav`/`rf64`/`bw64`/`mp3`/`ogg`；母带缺省 24-bit） | 无（常开） |
 | `--export-midi` | SMF 导出（字节由 `yeban-render` 编码器产出，app 只做薄封装） | `yeban_export_midi`（响应契约 `{encoding:"base64", content, bytes, sha256}`） | 无（常开） |
 | `--export-elements` / `--dump-elements` | 无头元素树导出 | 无对应工具（UI 内省面） | 无（常开） |
-| `--export-song-overview` | 整曲总览 JSON；内容与 `get_song_overview` 响应 `data` **逐字节相同** | `get_song_overview`（`format:"json"`） | `in-process-mcp`（缺省开） |
+| `--export-song-overview` | 整曲总览 JSON；内容与 `get_song_overview` 响应 `data` 语义相同，但落盘有四处刻意差异（pretty 缩进 / 不带 `pngPath`·`pngNote` / 不带 `commitModel` / 多一个 `renderMode`）；删掉 `commitModel` 与 `renderMode` 并排序后才逐字节相同，见 `song_overview_export.rs` 模块注释 | `get_song_overview`（`format:"json"`） | `in-process-mcp`（缺省开） |
 | `--export-song-overview-html` | 同一份总览的单文件 HTML 报告 | `get_song_overview`（`format:"html"`） | `in-process-mcp`（缺省开） |
 | `--export-stems` | 分轨导出；后端与工具同一份（`stems::export` / `stems::write`），值是输出目录（不存在时写盘时创建） | `yeban_export_stems` | `in-process-mcp`（缺省开） |
 | `--apply-ops` | 批量执行 ops 文件；文件格式就是 `yeban_edit_notes` 的实参对象，执行管线（`parse_ops` / `compile` / 提交）住在 `yeban-mcp`；`--dry-run` 是它的修饰器 | `yeban_edit_notes` | `in-process-mcp`（缺省开） |

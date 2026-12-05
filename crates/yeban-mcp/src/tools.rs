@@ -1281,7 +1281,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "bars",
                 "integer",
                 true,
-                "小节数 (正整数; 越界 ⇒ `INVALID_PARAMETER_RANGE`)",
+                "小节数 (正整数; 越界 → `OUT_OF_RANGE`)",
             ),
             bounded_param("scale", "string", false, "音阶", None, Some(200)),
             param(

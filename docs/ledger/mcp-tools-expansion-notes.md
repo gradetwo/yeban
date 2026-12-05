@@ -26,7 +26,11 @@
 
 | 实参 | 必填 | 语义 |
 | :--- | :--- | :--- |
-| `trackId` | ✅ | 目标音轨 `EntityId` |
+| `trackId` / `trackName` / `trackIndex` | 三选一 | 目标音轨寻址（T-FIX-563：三者三选一，并存须指向同一轨，不一致响亮拒绝） |
+| `trackName` | 可选 | 按名寻址（与 `trackId`/`trackIndex` 三选一） |
+| `trackIndex` | 可选 | 按序号寻址（与 `trackId`/`trackName` 三选一） |
+| `controller` | 可选 | 设备参数目标控制器 |
+| `paramName` | 可选 | 设备参数目标名字 |
 | `lane` | ✅ | `TrackVolume` / `TrackPan` / `SendGain` / `DeviceParam` / `Macro`（**与 `project.json` 逐字相同**，不接受 `trackVolume` 这类别名） |
 | `edgeId` | `SendGain` 必填 | 路由边身份 |
 | `slotIndex` / `paramIndex` | `DeviceParam`（默认 0） | 设备链插槽 / 参数下标 |
@@ -56,6 +60,12 @@
 | `path` | 与 `assetHash` **恰好一个** | 磁盘音频（WAV/FLAC/OGG…） |
 | `gainDb` | 可选（默认 0.0） | 片段增益 |
 | `clipId` | 可选 | 显式片段身份；缺省由 `(来源, 名字, 增益)` 确定性派生 |
+| `license` | ✅ | 资产许可标识（非空、白名单校验；MUST-GATE-014，缺失 → `licenseNotAllowed`） |
+| `trackId` | 可选 | 给了就摆放片段 |
+| `startTick` | 可选 | 摆放起点 tick（缺省 0） |
+| `durationTicks` | 可选 | 摆放时值（缺省由素材全长换算） |
+| `placementId` | 可选 | 显式摆放身份 |
+| `muted` | 可选 | 摆放静音标记 |
 
 两条来源都会**真的解码一遍**（`DecodeOptions::default()`，与 `yeban_render_master` 的音频片段
 路径同一个预算、同一个 `render::AssetStore` 池读法），随后**丢弃 PCM** ——登记进 CAS 池的是
