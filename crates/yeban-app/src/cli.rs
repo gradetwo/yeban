@@ -5740,7 +5740,7 @@ const SHORTCUTS: [ShortcutRow; 86] = [
         implemented: true,
     },
     ShortcutRow {
-        label: "Shift+Space → 从光标处续播",
+        label: "Shift+Space → 与 Space 相同（播放/暂停）",
         action: Action::ResumeFromCursor,
         key: PhysicalKey::Space,
         modifiers: Modifiers::shift(),
