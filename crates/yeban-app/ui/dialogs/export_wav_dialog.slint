@@ -129,10 +129,6 @@ export component ExportWavDialog inherits Rectangle {
     /// T-FIX-2005303：ADM 数据目录。非空 ⇒ 导出 BW64，并读该目录下的
     /// `axml` / `bxml` / `sxml` / `chna` 四个文件；空 ⇒ 普通 WAV 且不写 ADM。
     in-out property <string> adm-dir: "";
-    // ⭐ T-FIX-2005443：显式容器格式选择（"wav" / "bw64"）。此前格式由
-    // `adm-dir` 是否为空**隐式**决定，用户看不到也选不了；现在与声道二选一同款
-    // 按钮形态，只有这两个值能进导出参数，非法组合由宿主响亮拒绝。
-    in-out property <string> format: "wav";
     in-out property <string> seconds: "";
     // ⭐ `D-EX-1`：主总线限制器开关。第五格，但**不是**文本框 —— 它是布尔量，
     // 用 `switch` 而不是"再开一个能填错的输入框"。默认 `false` 逐字等于 CLI 不给
@@ -471,67 +467,11 @@ export component ExportWavDialog inherits Rectangle {
             UiText {
                 x: Tokens.space-6;
                 y: 100px;
-                width: parent.width - 48px - 156px;
+                width: parent.width - 48px;
                 height: 16px;
                 text: @tr("ADM 数据目录（空 = 不写；填写即导出 BW64）");
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
-            }
-
-            // ⭐ T-FIX-2005443：容器格式二选一（WAV / BW64）。与声道二选一同款按钮形态，
-            // 事实源是本组件的 `format` 属性；BW64 必须同时给出 ADM 数据目录，
-            // WAV 不得带 ADM 目录 —— 宿主对此响亮拒绝并给可执行提示。
-            Rectangle {
-                x: parent.width - 48px - 156px;
-                y: 100px;
-                width: 76px;
-                height: 16px;
-                background: root.format == "wav" ? Tokens.gold : Tokens.bg-panel;
-                border-width: 1px;
-                border-color: root.format == "wav" ? Tokens.gold : Tokens.line-strong;
-                accessible-role: button;
-                accessible-id: "export-wav-format-wav";
-                accessible-label: "WAV";
-                accessible-checkable: true;
-                accessible-checked: root.format == "wav";
-                accessible-action-default => { root.format = "wav"; }
-                UiText {
-                    x: 0; y: 0; width: parent.width; height: parent.height;
-                    text: "WAV";
-                    font-size: Tokens.font-size-xs;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                TouchArea {
-                    width: parent.width; height: parent.height;
-                    clicked => { root.format = "wav"; }
-                }
-            }
-            Rectangle {
-                x: parent.width - 48px - 76px;
-                y: 100px;
-                width: 76px;
-                height: 16px;
-                background: root.format == "bw64" ? Tokens.gold : Tokens.bg-panel;
-                border-width: 1px;
-                border-color: root.format == "bw64" ? Tokens.gold : Tokens.line-strong;
-                accessible-role: button;
-                accessible-id: "export-wav-format-bw64";
-                accessible-label: "BW64";
-                accessible-checkable: true;
-                accessible-checked: root.format == "bw64";
-                accessible-action-default => { root.format = "bw64"; }
-                UiText {
-                    x: 0; y: 0; width: parent.width; height: parent.height;
-                    text: "BW64";
-                    font-size: Tokens.font-size-xs;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                TouchArea {
-                    width: parent.width; height: parent.height;
-                    clicked => { root.format = "bw64"; }
-                }
             }
 
             export-wav-adm-dir-input := ImeAwareTextInput {
@@ -568,18 +508,26 @@ export component ExportWavDialog inherits Rectangle {
                 wrap: word-wrap;
             }
 
-            // ⭐ T-FIX-2005443：采样率改为**选择器**（auto + 实现接受的固定 Hz 档），
-            // ⛔ 不再是能填错的自由文本。两向绑定仍写同一份 `root.sample-rate`，
-            // 宿主 `parse_wav_export_options` 的解析口径一位不变。
-            export-wav-sample-rate-input := ComboBox {
+            export-wav-sample-rate-input := ImeAwareTextInput {
                 x: Tokens.space-6;
                 y: 156px;
                 width: 200px;
                 height: 24px;
-                model: ["auto", "44100", "48000", "88200", "96000", "192000"];
-                current-value <=> root.sample-rate;
+                // [PATCH export-wav-dialog-binding] 两向绑定：`text:` 是**单向**赋值，
+                // 用户一敲键，TextInput 自己的 text 就与 root.sample-rate 脱钩，root 永远停在
+                // 宿主播种的初值 ⇒ 导出恒用初值（8 秒 / 跟随工程的采样率）。
+                text <=> root.sample-rate;
+                single-line: true;
+                font-family: Tokens.font-mono;
+                color: Tokens.gold;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                accessible-role: text-input;
                 accessible-id: "export-wav-sample-rate-input";
                 accessible-label: @tr("采样率（auto 或 Hz）");
+                accessible-value: root.sample-rate;
+                accessible-read-only: false;
+                accepted => { root.run(); } // 同「导出」钮（见路径框那条注释）
             }
 
             // ------------------------------------------------------------ 位深
@@ -593,18 +541,29 @@ export component ExportWavDialog inherits Rectangle {
                 font-size: Tokens.font-size-xs;
             }
 
-            // ⭐ T-FIX-2005443：位深改为**选择器**（auto / 16 / 24 / 32f，与 CLI 的
-            // `WAV_BIT_DEPTH_CHOICES` 同一闭集），⛔ 不再是能填 `32` 这种歧义值的自由文本。
-            // 宿主解析口径不变；用户亲手选择时关掉"跟随工程位深"旗标。
-            export-wav-bit-depth-input := ComboBox {
+            export-wav-bit-depth-input := ImeAwareTextInput {
                 x: Tokens.space-6 + 216px;
                 y: 156px;
                 width: parent.width - 48px - 216px;
                 height: 24px;
-                model: ["auto", "16", "24", "32f"];
-                current-value <=> root.bit-depth;
+                // [PATCH export-wav-dialog-binding] 两向绑定：`text:` 是**单向**赋值，
+                // 用户一敲键，TextInput 自己的 text 就与 root.bit-depth 脱钩，root 永远停在
+                // 宿主播种的初值 ⇒ 导出恒用初值（8 秒 / 跟随工程的采样率）。
+                text <=> root.bit-depth;
+                // ⭐ `T-FIX-2006155`：用户亲手改位深 ⇒ 关掉"跟随工程位深"的旗标；
+                // 未改（`bit-depth-auto` 仍真）⇒ 打开时按工程 `audio_config.bit_depth` 重播。
+                edited => { root.bit-depth-auto = false; }
+                single-line: true;
+                font-family: Tokens.font-mono;
+                color: Tokens.gold;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                accessible-role: text-input;
                 accessible-id: "export-wav-bit-depth-input";
                 accessible-label: @tr("位深（16 / 24 / 32f）");
+                accessible-value: root.bit-depth;
+                accessible-read-only: false;
+                accepted => { root.run(); } // 同「导出」钮
             }
 
             // ------------------------------------------------------------ 声道

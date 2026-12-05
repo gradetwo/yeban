@@ -24300,27 +24300,6 @@ type WavExportOverrides = (
 /// [`yeban_model::project::SampleRate::from_hz`] 的唯一校验；时长必须是**有限正数**；
 /// 声道只接受 `1`（单声道）/ `2`（立体声）。
 /// 解析失败返回用户可读的原因（回执 `error=invalid-options`），⛔ 不猜测意图。
-/// ⭐ T-FIX-2005443：容器格式与 ADM 目录的**唯一**合法性口径（纯函数，有判据）。
-///
-/// GUI 现在有显式的 WAV / BW64 格式选择（⛔ 不再由 ADM 目录是否为空隐式推断）。
-/// 两者必须一致：BW64 需要 ADM 目录里的四个块文件，WAV 不得带 ADM 目录；
-/// 任何非法组合都响亮拒绝并给可执行提示，⛔ 不静默选一个容器。
-#[must_use]
-pub fn export_format_requires_bw64(format: &str, adm_dir: Option<&str>) -> Result<bool, String> {
-    let has_adm = adm_dir.is_some_and(|dir| !dir.trim().is_empty());
-    match format.trim().to_ascii_lowercase().as_str() {
-        "wav" if has_adm => {
-            Err("WAV 格式不能同时指定 ADM 数据目录；请切换到 BW64 或清空目录".to_owned())
-        }
-        "wav" => Ok(false),
-        "bw64" if !has_adm => {
-            Err("BW64 需要 ADM 数据目录（axml/bxml/sxml/chna）；请先选择目录或切回 WAV".to_owned())
-        }
-        "bw64" => Ok(true),
-        other => Err(format!("未知导出格式 {other}；只接受 wav 或 bw64")),
-    }
-}
-
 fn parse_wav_export_options(ui: &MainWindow) -> Result<WavExportOverrides, String> {
     let sample_rate_text = ui.get_export_wav_sample_rate();
     let sample_rate_text = sample_rate_text.trim();
@@ -35140,35 +35119,7 @@ pub fn wire_module_actions_with_shared(
             );
             wav_options.limiter = limiter_requested;
             wav_options.channels = channels.unwrap_or(2);
-            // ⭐ T-FIX-2005443：格式选择器是唯一事实源，与 ADM 目录逐项对账；
-            // 非法组合响亮拒绝（⛔ 不静默推断容器、不落半成品文件）。
-            let format_text = ui.get_export_wav_format();
-            let use_bw64 = match export_format_requires_bw64(
-                &format_text,
-                adm_dir_requested.as_ref().and_then(|path| path.to_str()),
-            ) {
-                Ok(value) => value,
-                Err(message) => {
-                    let receipt = module_receipt(
-                        "export-wav",
-                        &module_error_fields_with_next(
-                            "invalid-options",
-                            &message,
-                            "在导出对话框选择 WAV 或 BW64；BW64 须给出 ADM 数据目录，WAV 须清空它。",
-                        ),
-                    );
-                    apply_module_receipt(&ui, &receipt, false);
-                    ui.set_export_wav_preflight(format!("预检未完成 · {message}").into());
-                    ui.set_export_wav_result(
-                        format!("导出失败：{message} · 下一步：检查格式与 ADM 数据目录后重试。")
-                            .into(),
-                    );
-                    ui.set_export_wav_has_output(false);
-                    module_trace("export-wav", started, &receipt);
-                    return;
-                }
-            };
-            wav_options.container = if use_bw64 {
+            wav_options.container = if adm_dir_requested.is_some() {
                 crate::export_wav::ExportContainer::Bw64
             } else {
                 crate::export_wav::ExportContainer::Wav
@@ -64803,26 +64754,5 @@ mod piano_step_pitch_tests {
         // 越界：行<0 或 >84 都不静默夹取。
         assert_eq!(piano_step_pitch(-1), None);
         assert_eq!(piano_step_pitch(85), None);
-    }
-
-    /// ⭐ T-FIX-2005443 红对照判据（格式选择器）：非法组合必须响亮拒绝。
-    #[test]
-    fn export_format_validation_rejects_illegal_container_combinations() {
-        use super::export_format_requires_bw64;
-
-        assert_eq!(export_format_requires_bw64("wav", None), Ok(false));
-        assert_eq!(export_format_requires_bw64("WAV", Some("   ")), Ok(false));
-        assert_eq!(
-            export_format_requires_bw64("bw64", Some("C:/adm")),
-            Ok(true)
-        );
-        assert_eq!(
-            export_format_requires_bw64(" BW64 ", Some("C:/adm")),
-            Ok(true)
-        );
-        // WAV + ADM / BW64 无 ADM / 未知格式：全部拒绝且不静默推断。
-        assert!(export_format_requires_bw64("wav", Some("C:/adm")).is_err());
-        assert!(export_format_requires_bw64("bw64", None).is_err());
-        assert!(export_format_requires_bw64("rf64", None).is_err());
     }
 }
