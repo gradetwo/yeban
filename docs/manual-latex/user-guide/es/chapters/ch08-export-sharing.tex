@@ -106,6 +106,81 @@ identidad de pista, el nombre, el recuento de bytes y el hash de cada archivo.
 
 \screenshot{ch08-stems-toast}{El mensaje de finalización de la exportación de stems mostrando el recuento de escritos, el recuento de omitidos y el directorio de salida}
 
+\subsection{Nombres de archivo: reglas exactas de nombrado}
+
+Los archivos de stem se llaman \texttt{<índice>.<nombre-de-pista>.wav}; por ejemplo,
+\texttt{0001.Drums.wav}. Las reglas son fijas, así que el mismo proyecto siempre
+produce los mismos nombres:
+
+\begin{itemize}
+  \item \textbf{Índice}: el orden de pistas no maestras del proyecto
+        (\texttt{globalTrackOrder}), empezando en 0001. El índice tiene al menos
+        4 dígitos y se ensancha con el número de pistas (con 10.000 pistas o más,
+        5 dígitos).
+  \item \textbf{Los huecos son normales}: las pistas filtradas por \texttt{trackIds} u
+        omitidas no renumeran al resto, así que los números de archivo pueden no ser
+        consecutivos (\texttt{0001}, \texttt{0003}, \ldots). El recibo y el manifiesto
+        informan los números que faltan como \texttt{stemIndexGaps}; un hueco no es un
+        archivo perdido.
+  \item \textbf{Limpieza}: los nombres de pista conservan letras y dígitos Unicode además
+        de \texttt{.}, \texttt{\_} y \texttt{-}; cualquier otro carácter se convierte en
+        \texttt{\_} uno a uno. Los \texttt{.} y \texttt{\_} iniciales y finales se eliminan,
+        un resultado vacío recae en \texttt{track} y el nombre de archivo completo tiene un
+        tope de 255 bytes (cortado en un límite de carácter).
+  \item \textbf{El nombre de archivo no es un ID estable}: la misma pista conserva su nombre
+        solo mientras su posición en el proyecto no cambie. Los scripts que asocian stems con
+        pistas deben usar el \texttt{trackId} del manifiesto, no el nombre de archivo.
+\end{itemize}
+
+\subsection{Directorio de salida: dónde caen los archivos}
+
+Todos los stems y el manifiesto se escriben en plano en un único directorio de salida,
+sin subdirectorios. El directorio se crea cuando empieza la escritura si aún no existe;
+la planificación y \texttt{dryRun} nunca lo crean. Si la ruta ya existe pero es un archivo,
+la exportación se rechaza en voz alta en lugar de escribir dentro de él. Si algún archivo
+de destino ya existe, se rechaza todo el lote: nada se renombra ni se sobrescribe, y no
+queda ningún lote parcial. En Windows, la ruta de salida completa se comprueba antes de
+cualquier renderizado contra el límite clásico de \texttt{MAX\_PATH} (259 unidades UTF-16),
+así que un directorio de salida largo falla de inmediato en lugar de fallar en el archivo
+$k$-ésimo.
+
+\subsection{Qué hay en un stem: alcance de los efectos}
+
+No hay interruptor seco/procesado para los stems: cada stem se renderiza clonando el
+proyecto, dejando audible solo la pista objetivo y reutilizando el renderizador maestro.
+Eso significa que un stem contiene la cadena de dispositivos propia de la pista (sus
+inserciones están en el archivo), pero no las inserciones del bus maestro: un stem no es
+la mezcla masterizada ni una señal seca. No lo confunda con \texttt{dryRun}: eso es solo
+una ejecución de vista previa que renderiza en memoria y no escribe ni un byte en disco.
+
+Una excepción se informa por pista en el recibo como \texttt{stripWarning}: la regla del
+channel strip solo reconoce el primer dispositivo de cada pista que lleva un nombre de
+channel strip, así que los parámetros de channel strip de los demás dispositivos de la
+misma pista no tienen ruta offline y se ignoran. La advertencia nombra el dispositivo
+afectado y sus parámetros ignorados; fusione los parámetros en el primer dispositivo de
+la pista, o reordene los dispositivos, y vuelva a exportar.
+
+\subsection{Directorio de salida en la GUI: selector y ruta fija}
+
+En la GUI, Archivo $\to$ Exportar stems... primero pide una carpeta: se abre un selector
+de carpetas en el directorio fijo predeterminado de abajo, y puede elegir otra carpeta.
+Cancelar el selector cancela la exportación en silencio: no se escribe nada y no se informa
+ningún error. Los stems no tienen diálogo de opciones de formato, profundidad de bits ni
+frecuencia de muestreo (a diferencia de la exportación WAV de la mezcla completa); los únicos
+parámetros viven en la ruta CLI/MCP (\texttt{--export-stems}, \texttt{--stems-track-ids},
+\texttt{trackIds}, \texttt{dryRun}).
+
+Cuando no hay selector de carpetas disponible (compilaciones headless y ejecuciones
+dirigidas por MCP), la exportación recurre a un directorio fijo:
+
+\begin{itemize}
+  \item Windows con \texttt{USERPROFILE} definido:
+        \texttt{\%USERPROFILE\%\textbackslash Documents\textbackslash Yeban\textbackslash stems}.
+  \item En todos los demás casos, incluidos macOS y Linux: la carpeta \texttt{yeban-stems}
+        del directorio temporal del sistema. Los archivos allí pueden ser eliminados por la
+        limpieza del sistema, así que mueva a tiempo los stems que quiera conservar.
+\end{itemize}
+
 \subsection{Comprueba el recibo, no solo «completo»}
 
 El recibo de stems empieza con una línea de resumen \texttt{exported-stems:},

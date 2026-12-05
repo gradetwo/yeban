@@ -109,6 +109,81 @@ Namen, Byteanzahl und Hash jeder Datei auf.
 
 \screenshot{ch08-stems-toast}{Die Abschlussmeldung des Stem-Exports mit Anzahl der geschriebenen und übersprungenen Stems sowie dem Ausgabeverzeichnis}
 
+\subsection{Dateinamen: genaue Benennungsregeln}
+
+Stem-Dateien heißen \texttt{<Index>.<Spurname>.wav} — zum Beispiel
+\texttt{0001.Drums.wav}. Die Regeln sind fest, sodass dasselbe Projekt immer
+dieselben Dateinamen erzeugt:
+
+\begin{itemize}
+  \item \textbf{Index}: die Nicht-Master-Spurreihenfolge des Projekts
+        (\texttt{globalTrackOrder}), beginnend bei 0001. Der Index ist mindestens
+        4 Stellen breit und wird mit der Spuranzahl breiter (ab 10.000 Spuren
+        5 Stellen).
+  \item \textbf{Lücken sind normal}: Spuren, die durch \texttt{trackIds} herausgefiltert
+        oder übersprungen wurden, werden nicht neu nummeriert, sodass die Dateinummern
+        nicht aufeinanderfolgen müssen (\texttt{0001}, \texttt{0003}, \ldots). Quittung
+        und Manifest melden die fehlenden Nummern als \texttt{stemIndexGaps}; eine Lücke
+        ist keine fehlende Datei.
+  \item \textbf{Bereinigung}: Spurnamen behalten Unicode-Buchstaben und -Ziffern sowie
+        \texttt{.}, \texttt{\_} und \texttt{-}; jedes andere Zeichen wird einzeln zu
+        \texttt{\_}. Führende und abschließende \texttt{.} und \texttt{\_} werden entfernt,
+        ein leeres Ergebnis fällt auf \texttt{track} zurück, und der gesamte Dateiname ist
+        auf 255 Bytes begrenzt (Schnitt an einer Zeichengrenze).
+  \item \textbf{Der Dateiname ist keine stabile ID}: Dieselbe Spur behält ihren Namen nur,
+        solange sich ihre Position im Projekt nicht ändert. Skripte, die Stems Spuren zuordnen,
+        sollten die \texttt{trackId} des Manifests verwenden, nicht den Dateinamen.
+\end{itemize}
+
+\subsection{Ausgabeverzeichnis: wohin die Dateien kommen}
+
+Alle Stems und das Manifest werden flach in ein einziges Ausgabeverzeichnis geschrieben,
+ohne Unterverzeichnisse. Das Verzeichnis wird beim Schreibbeginn angelegt, falls es noch
+nicht existiert; Planung und \texttt{dryRun} legen es nie an. Existiert der Pfad bereits,
+ist aber eine Datei, wird der Export laut abgelehnt, statt in die Datei zu schreiben.
+Existiert eine Zieldatei bereits, wird der gesamte Stapel abgelehnt — nichts wird
+umbenannt oder überschrieben, und es bleibt kein Teilstapel zurück. Unter Windows wird
+der vollständige Ausgabepfad vor jedem Rendern gegen das klassische
+\texttt{MAX\_PATH}-Limit (259 UTF-16-Einheiten) vorgeprüft, sodass ein langes
+Ausgabeverzeichnis sofort fehlschlägt, statt erst bei der $k$-ten Datei.
+
+\subsection{Was in einem Stem steckt: Effektumfang}
+
+Für Stems gibt es keinen Dry/Wet-Schalter: Jeder Stem wird gerendert, indem das Projekt
+geklont, nur die Zielspur hörbar gelassen und der Master-Renderer wiederverwendet wird.
+Ein Stem enthält also die eigene Gerätekette der Spur (ihre Inserts sind in der Datei),
+aber nicht die Inserts des Master-Busses — ein Stem ist weder der gemasterte Mix noch ein
+trockenes Signal. Verwechseln Sie das nicht mit \texttt{dryRun}: Das ist nur ein
+Probelauf, der im Speicher rendert und kein Byte auf die Platte schreibt.
+
+Eine Ausnahme wird pro Spur in der Quittung als \texttt{stripWarning} gemeldet: Die
+Channel-Strip-Regel erkennt nur das erste Gerät jeder Spur, das einen Channel-Strip-Namen
+trägt, sodass die Channel-Strip-Parameter weiterer Geräte derselben Spur keinen
+Offline-Pfad haben und ignoriert werden. Die Warnung nennt das betroffene Gerät und seine
+ignorierten Parameter; führen Sie die Parameter in das erste Gerät der Spur zusammen oder
+ändern Sie die Gerätereihenfolge und exportieren Sie erneut.
+
+\subsection{GUI-Ausgabeverzeichnis: Auswahl und fester Rückfall}
+
+In der GUI fragt Datei $\to$ Stems exportieren... zuerst nach einem Ordner: Ein
+Ordnerdialog öffnet sich im unten stehenden festen Standardverzeichnis, und Sie können
+einen anderen Ordner wählen. Ein Abbruch des Dialogs bricht den Export lautlos ab — es
+wird nichts geschrieben und kein Fehler gemeldet. Stems haben keinen Dialog für Format,
+Bittiefe oder Sample-Rate (anders als der Gesamtmix-WAV-Export); die einzigen Parameter
+leben auf dem CLI-/MCP-Pfad (\texttt{--export-stems}, \texttt{--stems-track-ids},
+\texttt{trackIds}, \texttt{dryRun}).
+
+Wenn kein Ordnerdialog verfügbar ist (Headless-Builds und MCP-gesteuerte Läufe), fällt
+der Export auf ein festes Verzeichnis zurück:
+
+\begin{itemize}
+  \item Windows mit gesetztem \texttt{USERPROFILE}:
+        \texttt{\%USERPROFILE\%\textbackslash Documents\textbackslash Yeban\textbackslash stems}.
+  \item Überall sonst, einschließlich macOS und Linux: der Ordner \texttt{yeban-stems} im
+        temporären Verzeichnis des Systems. Dateien dort können von der Systembereinigung
+        entfernt werden — verschieben Sie Stems, die Sie behalten wollen, rechtzeitig.
+\end{itemize}
+
 \subsection{Die Quittung prüfen, nicht nur „fertig“}
 
 Die Stem-Quittung beginnt mit einer \texttt{exported-stems:}-Summenzeile, gefolgt

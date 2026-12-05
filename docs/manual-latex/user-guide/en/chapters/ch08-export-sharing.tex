@@ -100,6 +100,80 @@ file's track identity, name, byte count and hash.
 
 \screenshot{ch08-stems-toast}{The stem-export completion message showing written count, skipped count and output directory}
 
+\subsection{File names: exact naming rules}
+
+Stem files are named \texttt{<index>.<track-name>.wav} — for example,
+\texttt{0001.Drums.wav}. The rules are fixed, so the same project always
+produces the same names:
+
+\begin{itemize}
+  \item \textbf{Index}: the project's non-master track order (\texttt{globalTrackOrder}),
+        starting at 0001. The index is at least 4 digits wide and widens with the
+        track count (a project with 10,000 tracks or more uses 5 digits).
+  \item \textbf{Gaps are normal}: tracks filtered out by \texttt{trackIds} or skipped
+        do not renumber the rest, so file numbers can be non-consecutive
+        (\texttt{0001}, \texttt{0003}, \ldots). The receipt and the manifest report
+        the missing numbers as \texttt{stemIndexGaps}; a gap is not a missing file.
+  \item \textbf{Cleaning}: track names keep Unicode letters and digits plus
+        \texttt{.}, \texttt{\_} and \texttt{-}; every other character becomes
+        \texttt{\_} one by one. Leading and trailing \texttt{.} and \texttt{\_}
+        are stripped, an empty result falls back to \texttt{track}, and the whole
+        file name is capped at 255 bytes (cut at a character boundary).
+  \item \textbf{The file name is not a stable ID}: the same track keeps the same
+        name only as long as its position in the project does not change. Scripts
+        that match stems to tracks should use the manifest's \texttt{trackId},
+        not the file name.
+\end{itemize}
+
+\subsection{Output directory: where the files land}
+
+All stems and the manifest are written flat into one output directory, with no
+subdirectories. The directory is created when writing starts if it does not exist
+yet; planning and \texttt{dryRun} never create it. If the path already exists but
+is a file, the export is rejected loudly instead of writing into it. If any target
+file already exists, the whole batch is rejected — nothing is renamed or
+overwritten, and no partial batch is left behind. On Windows, the full output path
+is pre-checked against the classic \texttt{MAX\_PATH} limit (259 UTF-16 units) before
+any rendering starts, so a long output directory fails fast instead of failing on
+the $k$-th file.
+
+\subsection{What is in a stem: effects scope}
+
+There is no dry/wet switch for stems: every stem is rendered by cloning the
+project, leaving only the target track audible, and reusing the master renderer.
+That means a stem contains the track's own device chain (its inserts are in the
+file), but the master-bus inserts are not — a stem is not the mastered mix, and it
+is not a dry signal either. Do not confuse this with \texttt{dryRun}: that is only
+a preview run that renders in memory and writes nothing to disk.
+
+One exception is reported per track in the receipt as \texttt{stripWarning}: the
+channel-strip rule only recognises the first device on each track that carries a
+channel-strip name, so the channel-strip parameters of other devices on the same
+track have no offline path and are ignored. The warning names the affected device
+and its ignored parameters; merge the parameters into the track's first device, or
+reorder the devices, and re-export.
+
+\subsection{GUI output directory: picker and fixed fallback}
+
+In the GUI, File $\to$ Export Stems... first asks for a folder: a folder picker
+opens at the fixed default directory below, and you may pick another folder.
+Cancelling the picker cancels the export silently — nothing is written and no
+error is reported. Stems have no format, bit-depth or sample-rate options dialog
+(unlike the full-mix WAV export); the only parameters live on the CLI/MCP path
+(\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds},
+\texttt{dryRun}).
+
+When no folder picker is available (headless builds and MCP-driven runs), the
+export falls back to a fixed directory:
+
+\begin{itemize}
+  \item Windows with a \texttt{USERPROFILE} set:
+        \texttt{\%USERPROFILE\%\textbackslash Documents\textbackslash Yeban\textbackslash stems}.
+  \item Everywhere else, including macOS and Linux: the system temporary directory's
+        \texttt{yeban-stems} folder. Files there can be removed by system cleanup, so
+        move stems you want to keep.
+\end{itemize}
+
 \subsection{Check the receipt, not just "complete"}
 
 The stem receipt starts with a \texttt{exported-stems:} summary line, followed by one

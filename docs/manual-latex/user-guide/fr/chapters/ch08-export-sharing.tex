@@ -100,6 +100,78 @@ consignant pour chaque fichier l'identité de la piste, le nom de fichier, le no
 
 \screenshot{ch08-stems-toast}{Message d'état à la fin de l'exportation des stems, indiquant le nombre exporté, le nombre ignoré et le répertoire de sortie}
 
+\subsection{Noms de fichiers : règles de nommage exactes}
+
+Les fichiers de stems se nomment \texttt{<index>.<nom-de-piste>.wav} — par exemple
+\texttt{0001.Drums.wav}. Les règles sont fixes, donc le même projet produit toujours
+les mêmes noms :
+
+\begin{itemize}
+  \item \textbf{Index} : l'ordre des pistes non master du projet (\texttt{globalTrackOrder}),
+        à partir de 0001. L'index fait au moins 4 chiffres et s'élargit avec le nombre de
+        pistes (5 chiffres à partir de 10\,000 pistes).
+  \item \textbf{Les trous sont normaux} : les pistes filtrées par \texttt{trackIds} ou ignorées
+        ne renumérotent pas les autres, donc les numéros de fichiers peuvent ne pas se suivre
+        (\texttt{0001}, \texttt{0003}, \ldots). Le reçu et le manifeste signalent les numéros
+        manquants sous \texttt{stemIndexGaps} ; un trou n'est pas un fichier manquant.
+  \item \textbf{Nettoyage} : les noms de pistes conservent les lettres et chiffres Unicode ainsi
+        que \texttt{.}, \texttt{\_} et \texttt{-} ; tout autre caractère devient \texttt{\_} un
+        par un. Les \texttt{.} et \texttt{\_} en début et fin de nom sont retirés, un résultat vide
+        retombe sur \texttt{track}, et le nom de fichier complet est plafonné à 255 octets
+        (coupé à une frontière de caractère).
+  \item \textbf{Le nom de fichier n'est pas un ID stable} : une même piste ne garde son nom que
+        tant que sa position dans le projet ne change pas. Les scripts qui associent des stems à
+        des pistes doivent utiliser le \texttt{trackId} du manifeste, pas le nom de fichier.
+\end{itemize}
+
+\subsection{Répertoire de sortie : où atterrissent les fichiers}
+
+Tous les stems et le manifeste sont écrits à plat dans un seul répertoire de sortie, sans
+sous-répertoires. Le répertoire est créé au début de l'écriture s'il n'existe pas encore ;
+la planification et \texttt{dryRun} ne le créent jamais. Si le chemin existe déjà mais qu'il
+s'agit d'un fichier, l'exportation est rejetée bruyamment au lieu d'écrire dedans. Si un
+fichier cible existe déjà, tout le lot est rejeté — rien n'est renommé ni écrasé, et aucun
+lot partiel n'est laissé derrière. Sous Windows, le chemin de sortie complet est vérifié
+avant tout rendu par rapport à la limite classique \texttt{MAX\_PATH} (259 unités UTF-16),
+donc un long répertoire de sortie échoue immédiatement au lieu d'échouer au $k$-ième fichier.
+
+\subsection{Ce que contient un stem : portée des effets}
+
+Il n'y a pas de commutateur dry/wet pour les stems : chaque stem est rendu en clonant le
+projet, en ne laissant audible que la piste cible, et en réutilisant le moteur de rendu
+master. Un stem contient donc la chaîne d'appareils propre à la piste (ses inserts sont
+dans le fichier), mais pas les inserts du bus master — un stem n'est ni le mixage
+masterisé ni un signal sec. Ne confondez pas cela avec \texttt{dryRun} : ce n'est qu'une
+exécution d'aperçu qui rend en mémoire et n'écrit pas un seul octet sur disque.
+
+Une exception est signalée par piste dans le reçu sous \texttt{stripWarning} : la règle
+de channel strip ne reconnaît que le premier appareil de chaque piste qui porte un nom de
+channel strip, donc les paramètres de channel strip des autres appareils de la même piste
+n'ont pas de chemin hors ligne et sont ignorés. L'avertissement nomme l'appareil concerné
+et ses paramètres ignorés ; fusionnez les paramètres dans le premier appareil de la piste,
+ou réordonnez les appareils, puis exportez à nouveau.
+
+\subsection{Répertoire de sortie de l'interface : sélecteur et repli fixe}
+
+Dans l'interface, Fichier $\to$ Exporter les stems… demande d'abord un dossier : un
+sélecteur de dossier s'ouvre dans le répertoire fixe par défaut ci-dessous, et vous pouvez
+choisir un autre dossier. Annuler le sélecteur annule l'exportation silencieusement — rien
+n'est écrit et aucune erreur n'est signalée. Les stems n'ont pas de boîte de dialogue
+d'options de format, de profondeur de bits ou de fréquence d'échantillonnage (contrairement
+à l'exportation WAV du mixage complet) ; les seuls paramètres vivent sur le chemin CLI/MCP
+(\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds}, \texttt{dryRun}).
+
+Quand aucun sélecteur de dossier n'est disponible (versions headless et exécutions pilotées
+par MCP), l'exportation retombe sur un répertoire fixe :
+
+\begin{itemize}
+  \item Windows avec \texttt{USERPROFILE} défini :
+        \texttt{\%USERPROFILE\%\textbackslash Documents\textbackslash Yeban\textbackslash stems}.
+  \item Partout ailleurs, y compris macOS et Linux : le dossier \texttt{yeban-stems} du
+        répertoire temporaire du système. Les fichiers qui s'y trouvent peuvent être supprimés
+        par le nettoyage du système — déplacez à temps les stems que vous voulez garder.
+\end{itemize}
+
 \subsection{Vérifier le reçu, pas seulement « terminé »}
 
 Le reçu des stems commence par une ligne de résumé \texttt{exported-stems:}, suivie d'une ligne par stem et par
