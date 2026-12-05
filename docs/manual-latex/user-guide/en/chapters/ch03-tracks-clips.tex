@@ -156,12 +156,32 @@ at once; unbind one before adding more.
 Settings $\to$ Sound Library Manager... separates installed content from downloads:
 
 \begin{itemize}
-  \item \textbf{Download}: the download area shows version, size and description.
-        Downloads report progress, failures can be retried, and installation happens
-        only after verification. An installed item can be sent to the current track
-        with one click.
-  \item \textbf{Delete}: built-in libraries show a Built-in badge and cannot be
-        deleted; deletable user libraries use a two-step confirmation.
+  \item \textbf{Download and verification}: the download area shows version, size
+        and description. A package is first written to the \texttt{.incoming}
+        staging area under the library root and only moved into place after success.
+        A catalog entry with a SHA-256 is hard-verified before install; a mismatch
+        refuses the install and leaves installed content untouched. Built-in entries
+        without an upstream digest get structural validation only (zip opens, no path
+        escape, size caps), then a post-install file-count/total-byte check; a mismatch
+        rolls the whole package back, and the status line says ``not verified''.
+        An installed item can be sent to the current track with one click.
+  \item \textbf{Download control}: a download can be paused, resumed or cancelled.
+        Pause keeps the \texttt{.part} checkpoint; Resume continues from that byte
+        with an HTTP Range request; Cancel removes the checkpoint. A recoverable
+        transport failure leaves a ``resumable'' row and Retry continues from the
+        checkpoint; only Cancel or a definitively unusable failure clears it.
+  \item \textbf{Built-in sounds (factory sample library)}: the list comes from
+        \texttt{assets/samples/manifest.json}, not the remote catalog; entries offer
+        GitHub archive links. A release package with a SHA-256 is hard-verified; a
+        commit archive has no upstream digest, so it gets structural validation plus
+        a post-install file-count/total-byte reconciliation. Non-zip archives
+        (for example \texttt{.tar.xz}) are marked Manual download.
+  \item \textbf{Delete}: built-in ids cannot be deleted. A user library uses a
+        two-step confirmation; confirming recursively removes the whole directory
+        under the library root, including its sample bytes, and cannot be undone.
+        If tracks in the project use it, the receipt names those tracks and warns
+        they will be silent, filters the download list to that pack, and offers
+        reinstall. A background rescan follows.
   \item \textbf{SFZ Doctor}: unofficial libraries prompt for a check. After you
         confirm, SFZ Doctor inspects and attempts automatic repair; a declined check
         is remembered and is not prompted again.
@@ -170,21 +190,17 @@ Settings $\to$ Sound Library Manager... separates installed content from downloa
 A single SFZ has two more entries: File $\to$ Load SFZ Instrument... loads one SFZ,
 reports the region count and probes one note; the mixer channel strip's SFZ path
 field binds with SET and unbinds with CLR. The menu entry reads the module path
- (default \texttt{ui-instrument.sfz} in the project directory, overridable with
+(default \texttt{ui-instrument.sfz} in the project directory, overridable with
 \texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH}; with no project location it falls back to
-\texttt{Yeban/ui-instrument.sfz} under the documents directory, and only a
-relative name if that directory is unknowable); to pick an arbitrary file, the mixer path
-field and its browse button are more direct.
+\texttt{Yeban/ui-instrument.sfz} under the documents directory). To pick an
+arbitrary file, the mixer path field and its browse button are more direct.
 
 If samples referenced by an SFZ are missing, the load entry \textbf{refuses the load}:
-the receipt says "SFZ samples incomplete: N files missing (the first 5 are named)"
-and offers the next step "download the sample library / fix the sample= paths /
-switch instruments"; a half-broken instrument is never attached to the track, and
+the receipt says ``SFZ samples incomplete: N files missing (the first 5 are named)''
+and offers the next step ``download the sample library / fix the sample= paths /
+switch instruments''; a half-broken instrument is never attached to the track, and
 the project still opens. The pre-load probe plays a 440 Hz in-memory sine; it only
-answers "will this note sound", not what the real timbre is. For a few unreadable
-samples, read the missing list in the instrument table first, then decide whether
-to fix paths or switch libraries.
-
+answers ``will this note sound'', not what the real timbre is.
 
 \section{Help Topic Mapping}
 

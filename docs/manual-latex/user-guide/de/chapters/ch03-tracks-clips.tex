@@ -114,6 +114,97 @@ Arrangements. F5 wechselt ebenfalls zur Session-Ansicht; F6 kehrt zur Arrangiera
 
 Das Ziehen eines Clips ändert nicht nur seine horizontale Position: Zieht man ihn vertikal auf eine andere Spur, wechselt er die Spur. Bei mehreren ausgewählten Clips wechselt die ganze Gruppe gemeinsam die Spur — sie bewegt sich um denselben Versatz und behält ihre internen Abstände; würde ein Mitglied den Spurbereich verlassen, bleibt die ganze Gruppe auf ihrer Spur und zeigt einen sichtbaren Beleg, sodass nie ein Clip wechselt und ein anderer zurückbleibt. Kann die Oberfläche die Zeilenposition der Spuren nicht lesen, fällt die Geste auf eine rein horizontale Bewegung zurück, ohne Spurwechsel. Um eine ganze Gruppe auf eine andere Spur zu verschieben, wählen Sie zuerst alle zu verschiebenden Clips in eine Auswahl und ziehen dann einen von ihnen vertikal.
 
+
+\section{Plugins, SFZ und die Sample-Bibliothek}
+
+\subsection{VST3 und ARA: scannen, laden, binden}
+
+Der Plugin-Eingang ist das Geräterack im Mixer: die Schaltfläche „Plugins“ in der
+lokalen Aktionszeile oder „+ Plugin und ARA…“ an einer leeren Gerätekette. Der
+Dialog „Plugins und ARA“ zeigt links VST3 und rechts ARA.
+
+\begin{enumerate}
+  \item \textbf{Scannen}: in „Zusätzliche Scan-Verzeichnisse“ ein oder mehrere
+        Verzeichnisse eintragen (durch Semikolons getrennt) und „Scannen“ drücken.
+        Die App liest auch die Standard-VST3-Orte; ein defektes Modul bricht den
+        ganzen Scan nicht ab, sondern bleibt als rote Zeile „Fehlgeschlagen“ mit
+        Grund in der Liste.
+  \item \textbf{Laden}: eine Zeile „Verfügbar“ auswählen und „Auf aktuelle Spur
+        laden“ drücken. Das Laden macht ein Validierungsladen; der Originalfehler
+        erscheint in der roten Fehlerzeile, und kein anderes Standard-Plugin wird
+        ersetzt.
+  \item \textbf{Echtzeit-Grenze}: das Panel sagt „Nur registriert: Echtzeit-
+        Wiedergabe führt dieses Plugin nicht aus; Offline-Export und
+        Gesamtvorschau führen die geladene Kette aus“. „Geladen“ heißt nicht,
+        dass die Live-Wiedergabe schon durch das Plugin läuft.
+  \item \textbf{ARA}: rechts Plugin-Pfad, Eingabe-WAV, Tempo (BPM), Schleifen und
+        optional Stumm einfüllen, dann „Binden“; eine Sitzung auswählen und
+        „Abfragen“ zeigt Analysestatus, Regionen, Kopf/Ende und Notenzahl. Mit
+        Ausgabepfad und Blockgröße „Rendern“ nach WAV; Fortschritt und Ergebnis
+        bleiben im Panel.
+\end{enumerate}
+
+In dieser Version gibt es den VST3-Scan- und Ladeeingang nur in der GUI; die CLI
+hat keinen Schalter. Höchstens 64 ARA-Sitzungen bleiben gleichzeitig; vorher eine
+lösen.
+
+\subsection{SFZ und Sample-Bibliothek verwalten}
+
+„Einstellungen $\to$ Sound Library Manager...“ trennt installierte Inhalte von Downloads:
+
+\begin{itemize}
+  \item \textbf{Download und Prüfung}: der Download-Bereich zeigt Version, Größe und
+        Beschreibung. Ein Paket wird zuerst in den temporären Bereich
+        \texttt{.incoming} unter der Bibliothekswurzel geschrieben und erst nach
+        Erfolg an seinen Platz verschoben. Ein Katalogeintrag mit SHA-256 wird vor der
+        Installation hart geprüft; bei Abweichung wird nicht installiert und
+        Installiertes bleibt unangetastet. Eingebaute Einträge ohne Upstream-Digest
+        erhalten nur eine Strukturprüfung (Zip lesbar, kein Pfad-Ausbruch,
+        Größenlimits), danach eine Prüfung von Dateizahl und Gesamtbytes; bei
+        Abweichung wird das ganze Paket zurückgerollt, und die Statuszeile sagt
+        „nicht geprüft“. Ein installiertes Element lässt sich mit einem Klick auf die
+        aktuelle Spur legen.
+  \item \textbf{Download-Steuerung}: ein Download lässt sich pausieren, fortsetzen
+        oder abbrechen. Pause behält den \texttt{.part}-Stand; Fortsetzen lädt ab
+        diesem Byte per HTTP-Range weiter; Abbrechen löscht den Stand. Ein
+        behebbarer Übertragungsfehler hinterlässt eine Zeile „fortsetzbar“, und
+        „Erneut versuchen“ setzt am Stand fort; nur Abbrechen oder ein endgültig
+        unbrauchbarer Fehler löscht ihn.
+  \item \textbf{Eingebaute Sounds (Factory-Sample-Bibliothek)}: die Liste kommt aus
+        \texttt{assets/samples/manifest.json}, nicht aus dem Remote-Katalog; die
+        Einträge liefern GitHub-Archivlinks. Ein Release-Paket mit SHA-256 wird hart
+        geprüft; ein Commit-Archiv ohne Upstream-Digest erhält nur eine
+        Strukturprüfung und danach eine Prüfung von Dateizahl und Gesamtbytes.
+        Nicht-Zip-Archive (zum Beispiel \texttt{.tar.xz}) sind als „manuell
+        herunterladen“ markiert.
+  \item \textbf{Löschen}: eingebaute IDs sind nicht löschbar. Eine Nutzerbibliothek
+        braucht eine zweistufige Bestätigung; danach wird das ganze Verzeichnis unter
+        der Bibliothekswurzel rekursiv entfernt, einschließlich der Sample-Bytes, und
+        das ist nicht rückgängig zu machen. Wenn Spuren im Projekt sie verwenden,
+        nennt der Bericht diese Spuren und warnt, dass sie stumm werden, filtert die
+        Download-Liste auf das Paket und bietet Neuinstallation an. Danach folgt ein
+        Hintergrund-Rescan.
+  \item \textbf{SFZ Doctor}: nicht offizielle Soundquellen bitten um eine Prüfung;
+        nach Bestätigung prüft SFZ Doctor und versucht eine automatische Reparatur;
+        eine abgelehnte Prüfung wird gemerkt und nicht erneut gefragt.
+\end{itemize}
+
+Ein einzelnes SFZ hat zwei weitere Eingänge: „Datei $\to$ SFZ-Instrument laden...“
+lädt ein SFZ, meldet die Regionszahl und testet einen Ton; das SFZ-Pfadfeld im
+Mixer-Kanalzug bindet mit SET und löst mit CLR. Der Menüeintrag liest den Modulpfad
+(standardmäßig \texttt{ui-instrument.sfz} im Projektverzeichnis, überschreibbar mit
+\texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH}; ohne Projektplatz Rückfall auf
+\texttt{Yeban/ui-instrument.sfz} im Dokumentenverzeichnis). Für eine beliebige Datei
+sind das Pfadfeld im Mixer und seine Schaltfläche zum Durchsuchen direkter.
+
+Fehlen von einem SFZ referenzierte Samples, \textbf{verweigert der Ladeingang das
+Laden}: der Bericht sagt „SFZ-Samples unvollständig: N Dateien fehlen (die ersten 5
+werden genannt)“ und bietet „Sample-Bibliothek herunterladen / sample=-Pfade
+korrigieren / anderes Instrument wählen“; ein halbes Instrument wird nie an eine Spur
+gehängt, und das Projekt lässt sich weiter öffnen. Die Probe vor dem Laden spielt eine
+440-Hz-Sinuswelle im Speicher; sie beantwortet nur „Wird dieser Ton klingen?“, nicht
+den echten Klang.
+
 \section{Zuordnung der Hilfethemen}
 
 \begin{table}[htbp]
@@ -130,6 +221,8 @@ Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen & \texttt{clips-mo
 Zusammenführen und Bearbeiten mit Mehrfachauswahl & \texttt{clips-merge-multiselect} \\
 Clip-Parameter / Launch-Matrix & \texttt{clips-launch-matrix} \\
 Spurübergreifendes Ziehen und Spurwechsel & \texttt{clips-cross-track} \\
+Plugins und ARA: scannen, laden, binden & \texttt{plugins-ara-panel} \\
+SFZ und Sample-Bibliothek & \texttt{sfz-sample-library} \\
 \hline
 \end{tabular}
 \end{table}

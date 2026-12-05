@@ -108,17 +108,61 @@ Dans cette version, l'entrée de balayage et de chargement VST3 n'existe que dan
 
 \subsection{SFZ et gestion de la bibliothèque d'échantillons}
 
-« Réglages $\to$ Gestion des sources sonores... » ouvre le gestionnaire de sources sonores, où les éléments installés et téléchargeables sont listés séparément :
+« Réglages $\to$ Sound Library Manager... » sépare les éléments installés des téléchargements :
 
 \begin{itemize}
-  \item \textbf{Téléchargement} : la zone téléchargeable affiche la version, la taille et la description ; le téléchargement a une progression, un échec peut être réessayé, et l'installation n'a lieu qu'après vérification. Un élément installé peut être appliqué à la piste courante en un clic (« Utiliser sur la piste courante »).
-  \item \textbf{Suppression} : une bibliothèque intégrée n'affiche que la marque « Intégré » et ne peut pas être supprimée ; une bibliothèque utilisateur supprimable passe par une confirmation en deux étapes, elle ne disparaît pas d'un seul clic.
-  \item \textbf{SFZ Doctor} : une source sonore non officielle incite à un contrôle dans la liste ; après confirmation, SFZ Doctor inspecte et tente une réparation automatique ; un refus de contrôle est conservé et ne sera plus redemandé.
+  \item \textbf{Téléchargement et vérification} : la zone de téléchargement affiche
+        version, taille et description. Le paquet est d'abord écrit dans la zone
+        temporaire \texttt{.incoming} sous la racine de la bibliothèque, puis déplacé
+        seulement après succès. Une entrée de catalogue avec un SHA-256 est vérifiée
+        strictement avant installation ; en cas d'écart, rien n'est installé et
+        l'existant reste intact. Les entrées intégrées sans empreinte amont ne
+        reçoivent qu'une vérification structurelle (zip lisible, pas d'évasion de
+        chemin, limites de taille), puis un contrôle du nombre de fichiers et du total
+        d'octets après installation ; en cas d'écart, tout le paquet est annulé et la
+        ligne d'état affiche « non vérifié ». Un élément installé peut être envoyé à la
+        piste courante en un clic.
+  \item \textbf{Contrôle du téléchargement} : un téléchargement peut être mis en
+        pause, repris ou annulé. La pause garde le point de reprise \texttt{.part} ;
+        Reprendre continue depuis cet octet avec une requête HTTP Range ; Annuler
+        supprime le point de reprise. Un échec de transport récupérable laisse une
+        ligne « reprenable » et Réessayer continue depuis le point de reprise ; seule
+        une annulation ou un échec définitivement inutilisable l'efface.
+  \item \textbf{Sons intégrés (bibliothèque d'échantillons d'usine)} : la liste vient
+        de \texttt{assets/samples/manifest.json}, pas du catalogue distant ; chaque
+        entrée fournit un lien d'archive GitHub. Un paquet de publication avec SHA-256
+        est vérifié strictement ; une archive de commit sans empreinte amont ne reçoit
+        qu'une vérification structurelle, puis un contrôle du nombre de fichiers et du
+        total d'octets après installation. Les archives non zip (par exemple
+        \texttt{.tar.xz}) sont marquées « téléchargement manuel ».
+  \item \textbf{Suppression} : les id intégrés ne sont pas supprimables. Une
+        bibliothèque utilisateur demande deux confirmations ; ensuite tout le dossier
+        sous la racine de la bibliothèque est supprimé récursivement, y compris les
+        octets d'échantillons, sans possibilité d'annulation. Si des pistes du projet
+        l'utilisent, le reçu nomme ces pistes et avertit qu'elles deviendront muettes,
+        filtre la liste de téléchargement sur ce paquet et propose de le réinstaller.
+        Un nouveau balayage en arrière-plan suit.
+  \item \textbf{SFZ Doctor} : une source sonore non officielle incite à un contrôle ;
+        après confirmation, SFZ Doctor inspecte et tente une réparation automatique ;
+        un refus de contrôle est conservé et ne sera plus redemandé.
 \end{itemize}
 
-Un SFZ seul a deux autres entrées : « Fichier $\to$ Charger la bibliothèque de sons SFZ... » charge un SFZ, rapporte le nombre de régions et sonde une note ; la zone de chemin SFZ de la tranche de console de mixage permet de saisir un chemin puis de lier avec SET, ou de délier avec CLR. La première entrée de menu lit le chemin du module  (par défaut \texttt{ui-instrument.sfz} dans le répertoire du projet, remplaçable par \texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH} ; sans emplacement de projet, retour à \texttt{Yeban/ui-instrument.sfz} dans le répertoire des documents, et nom relatif seulement si ce répertoire est inconnu) ; pour choisir un fichier quelconque, la zone de chemin de la console de mixage et son bouton de navigation sont plus directs.
+Un SFZ seul a deux autres entrées : « Fichier $\to$ Charger la bibliothèque de sons SFZ... »
+charge un SFZ, rapporte le nombre de régions et sonde une note ; la zone de chemin SFZ
+de la tranche de console permet de saisir un chemin puis de lier avec SET, ou de délier
+avec CLR. L'entrée de menu lit le chemin du module (par défaut
+\texttt{ui-instrument.sfz} dans le répertoire du projet, remplaçable par
+\texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH} ; sans emplacement de projet, retour à
+\texttt{Yeban/ui-instrument.sfz} dans le répertoire des documents). Pour choisir un
+fichier quelconque, la zone de chemin et son bouton de navigation sont plus directs.
 
-Quand des échantillons référencés par un SFZ sont manquants, l'entrée de chargement \textbf{refuse le chargement} : le reçu indique « échantillons SFZ incomplets : N fichiers manquants (les 5 premiers sont nommés) » et propose l'étape suivante « télécharger la bibliothèque d'échantillons / corriger les chemins sample= / changer d'instrument » ; un instrument à moitié cassé n'est jamais attaché à la piste, et le projet s'ouvre toujours. La sonde avant chargement joue une sinusoïde 440 Hz en mémoire : elle répond seulement « cette note sonnera-t-elle », pas au timbre réel. Pour quelques échantillons illisibles, lisez d'abord la liste missing du tableau d'instruments, puis décidez s'il faut corriger les chemins ou changer de bibliothèque.
+Quand des échantillons référencés par un SFZ sont manquants, l'entrée de chargement
+\textbf{refuse le chargement} : le reçu indique « échantillons SFZ incomplets : N fichiers
+manquants (les 5 premiers sont nommés) » et propose « télécharger la bibliothèque
+d'échantillons / corriger les chemins sample= / changer d'instrument » ; un instrument
+à moitié cassé n'est jamais attaché à la piste, et le projet s'ouvre toujours. La sonde
+avant chargement joue une sinusoïde 440 Hz en mémoire : elle répond seulement « cette
+note sonnera-t-elle », pas au timbre réel.
 
 \section{Cartographie des sujets d'aide}
 

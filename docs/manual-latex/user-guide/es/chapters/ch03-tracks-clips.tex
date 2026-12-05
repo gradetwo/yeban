@@ -114,6 +114,94 @@ cambia a la vista de sesión; F6 vuelve a la vista de arreglo.
 
 Arrastrar un clip no solo cambia su posición horizontal: arrastrarlo verticalmente a otra pista cambia su pista. Con varios clips seleccionados, todo el grupo cambia de pista junto — se mueve con un mismo desplazamiento y mantiene sus distancias internas; si algún miembro saliera del rango de pistas, todo el grupo permanece en su pista y muestra un comprobante visible, así nunca un clip cambia de pista y otro queda atrás. Si la interfaz no puede leer la geometría de las filas de pista, el gesto se reduce a un movimiento puramente horizontal, sin cambio de pista. Para mover todo un grupo a otra pista, seleccione primero los clips a mover en una misma selección y arrastre verticalmente uno de ellos.
 
+
+\section{Plugins, SFZ y la biblioteca de samples}
+
+\subsection{VST3 y ARA: escanear, cargar, vincular}
+
+La entrada de plugins es el rack de dispositivos del mixer: el botón «Plugins» de
+la fila de acciones local, o «+ Plugin y ARA…» en una cadena de dispositivos
+vacía. El diálogo «Plugins y ARA» muestra VST3 a la izquierda y ARA a la derecha.
+
+\begin{enumerate}
+  \item \textbf{Escanear}: escriba uno o varios directorios en «Directorios de
+        escaneo adicionales» (separados por punto y coma) y pulse «Escanear». La
+        app también lee las ubicaciones VST3 estándar; un módulo roto no aborta
+        todo el escaneo, sino que queda como fila roja «Fallido» con su motivo.
+  \item \textbf{Cargar}: seleccione una fila «Disponible» y pulse «Cargar en la
+        pista actual». La carga hace una carga de validación; el error original
+        aparece en la fila roja y no se sustituye por otro plugin predeterminado.
+  \item \textbf{Límite en tiempo real}: el panel dice «Solo registro: la
+        reproducción en tiempo real no ejecuta este plugin; la exportación offline
+        y la previsualización completa ejecutan la cadena cargada». «Cargado» no
+        significa que la interpretación en vivo ya pasa por el plugin.
+  \item \textbf{ARA}: a la derecha, rellene ruta del plugin, WAV de entrada, tempo
+        (BPM), repeticiones y silencio opcional, y pulse «Vincular»; seleccione una
+        sesión y «Consultar» muestra estado del análisis, regiones, cabeza/cola y
+        número de notas. Con ruta de salida y tamaño de bloque, «Renderizar» a WAV;
+        progreso y resultado se quedan en el panel.
+\end{enumerate}
+
+En esta versión la entrada de escaneo y carga VST3 existe solo en la GUI; la CLI
+no tiene interruptor. Se conservan como máximo 64 sesiones ARA a la vez; desvincule
+una antes de añadir otra.
+
+\subsection{Gestión de SFZ y de la biblioteca de samples}
+
+«Ajustes $\to$ Sound Library Manager...» separa lo instalado de las descargas:
+
+\begin{itemize}
+  \item \textbf{Descarga y verificación}: la zona de descarga muestra versión,
+        tamaño y descripción. El paquete se escribe primero en la zona temporal
+        \texttt{.incoming} bajo la raíz de la biblioteca y solo se mueve a su lugar
+        tras el éxito. Una entrada de catálogo con SHA-256 se verifica de forma estricta
+        antes de instalar; si no coincide, no se instala nada y lo instalado no se toca.
+        Las entradas integradas sin huella upstream solo reciben verificación
+        estructural (zip legible, sin escape de ruta, límites de tamaño), y después
+        una comprobación de número de archivos y bytes totales; si no coincide, se
+        revierte todo el paquete y la línea de estado dice «no verificado». Un elemento
+        instalado puede enviarse a la pista actual con un clic.
+  \item \textbf{Control de descarga}: una descarga se puede pausar, reanudar o
+        cancelar. Pausar conserva el punto \texttt{.part}; Reanudar continúa desde
+        ese byte con una petición HTTP Range; Cancelar elimina el punto. Un fallo de
+        transporte recuperable deja una fila «reanudable» y Reintentar continúa
+        desde el punto; solo Cancelar o un fallo definitivamente inutilizable lo
+        borra.
+  \item \textbf{Sonidos integrados (biblioteca de samples de fábrica)}: la lista sale
+        de \texttt{assets/samples/manifest.json}, no del catálogo remoto; las entradas
+        ofrecen enlaces de archivo de GitHub. Un paquete de publicación con SHA-256 se
+        verifica estrictamente; un archivo de commit sin huella upstream recibe solo
+        verificación estructural y luego comprobación de número de archivos y bytes
+        totales. Los archivos que no son zip (por ejemplo \texttt{.tar.xz}) se marcan
+        como «descarga manual».
+  \item \textbf{Borrar}: los id integrados no se pueden borrar. Una biblioteca de
+        usuario pide confirmación en dos pasos; al confirmar se elimina
+        recursivamente todo el directorio bajo la raíz de la biblioteca, incluidos los
+        bytes de samples, y no se puede deshacer. Si hay pistas del proyecto que la
+        usan, el recibo nombra esas pistas y avisa que quedarán mudas, filtra la lista
+        de descargas a ese paquete y ofrece reinstalarlo. Después se hace un nuevo
+        escaneo en segundo plano.
+  \item \textbf{SFZ Doctor}: las fuentes no oficiales piden una revisión; tras
+        confirmar, SFZ Doctor inspecciona e intenta reparar automáticamente; una
+        revisión rechazada se recuerda y no se vuelve a preguntar.
+\end{itemize}
+
+Un SFZ suelto tiene dos entradas más: «Archivo $\to$ Cargar instrumento SFZ...»
+carga un SFZ, informa el número de regiones y prueba una nota; el campo de ruta SFZ
+del canal de mezcla vincula con SET y desvincula con CLR. La entrada de menú lee la
+ruta del módulo (por defecto \texttt{ui-instrument.sfz} en el directorio del proyecto,
+sobrescribible con \texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH}; sin ubicación de proyecto,
+vuelve a \texttt{Yeban/ui-instrument.sfz} en el directorio de documentos). Para
+escoger cualquier archivo, el campo de ruta del mixer y su botón de examinar son más
+directos.
+
+Si faltan samples referenciados por un SFZ, la entrada de carga \textbf{rechaza la
+carga}: el recibo dice «samples SFZ incompletos: faltan N archivos (se nombran los
+5 primeros)» y ofrece «descargar la biblioteca de samples / corregir las rutas
+sample= / cambiar de instrumento»; un instrumento a medias nunca se engancha a una
+pista, y el proyecto sigue abriéndose. La prueba antes de cargar usa una senoide de
+440 Hz en memoria: solo responde «¿sonará esta nota?», no al timbre real.
+
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]
@@ -130,6 +218,8 @@ Mover, redimensionar, cortar/copiar/pegar & \texttt{clips-move-resize} \\
 Fusionar y editar con multiselección & \texttt{clips-merge-multiselect} \\
 Parámetros de clip / matriz de lanzamiento & \texttt{clips-launch-matrix} \\
 Arrastre entre pistas y cambio de pista & \texttt{clips-cross-track} \\
+Plugins y ARA: escanear, cargar, vincular & \texttt{plugins-ara-panel} \\
+SFZ y biblioteca de samples & \texttt{sfz-sample-library} \\
 \hline
 \end{tabular}
 \end{table}
