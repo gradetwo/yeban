@@ -154,6 +154,41 @@ Clip mute acts on \textbf{one clip only}. It is a different thing from track mut
 
 Developer note: \texttt{clip-mutes} is a \textbf{read-only projection} (\texttt{host.rs:948-953}: the only writer is \texttt{host::apply\_view}, the UI never writes it, same family as \texttt{track-mutes}); the \texttt{old\_muted} of \texttt{SetClipPlacementMuted} is taken \textbf{value by value} from the current document (\texttt{host.rs:43352-43370}); if the model rejects the op, the app gives up instead of retrying.
 
+\subsection{Row-level scene launch and slots}
+
+The Session matrix uses tracks as columns and scenes as rows. The Scene column sits to
+the right of the matrix, with one Scene button per row. Clicking that button launches the
+whole scene: the host computes the effective point from the Launch quantization setting in
+the transport bar (Off = immediately; other settings wait for the next beat subdivision,
+bar, or 2/4/8-bar line). If transport is stopped it starts at that point; if it is already
+playing the request waits in the queue for the next boundary. At the boundary the scene's
+own tempo override is applied; without an override the project tempo is kept. The current
+scene is marked by the button highlight and the column-header readout.
+
+In the current version a row launch executes only the tempo override and current-scene
+readout; it does not automatically fire every slot in that scene row, nor stop clips that
+are already playing in other scenes. To hear a clip in a cell, click that cell to fire it
+individually. The current scene is a session readout only: it is not written to the project
+file or undo stack, and it clears when the project is reopened.
+
+Each cell is a (scene, track) slot. Whether a slot is occupied is determined only by the
+\texttt{slots} reference in \texttt{SceneV3}: the key is a track id and the value is an
+existing placement on that track; the cell shows the clip name the placement points to,
+and shows Empty slot when there is no reference. Slots store references, not copies:
+timing, length, mute and take group still have one source of truth in the placement.
+Project validation requires the track to exist, the placement to belong to that track, and
+the clip-pool entry to exist. The current UI has no drag-to-load entry for slots.
+
+Clicking an occupied cell sends a per-cell clip-launch request; an empty cell only writes
+the reason to the status line below the matrix and sends nothing to the engine. Delivery
+also requires the engine to be attached, the second branch to be mounted, no audition or
+other cell launch in progress, a non-zero clip span, and a successful projection. A full
+event ring is reported loudly in the status line instead of pretending success.
+
+Session does not save or recall mixer snapshots; the project stores only scene name, tempo
+override, color and slot references. Mixer state is not part of it.
+
+
 \section{Cross-track Drag and Track Change}
 
 Dragging a clip is not limited to horizontal movement: dragging it vertically onto

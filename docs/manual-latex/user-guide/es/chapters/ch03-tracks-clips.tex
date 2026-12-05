@@ -155,6 +155,46 @@ Silenciar un clip actúa sobre \textbf{un solo clip}. No es lo mismo que silenci
 
 Nota para desarrollo: \texttt{clip-mutes} es una \textbf{proyección de solo lectura} (\texttt{host.rs:948-953}: el único escritor es \texttt{host::apply\_view}, la interfaz nunca escribe, misma familia que \texttt{track-mutes}); \texttt{old\_muted} de \texttt{SetClipPlacementMuted} se lee \textbf{valor por valor} del documento actual (\texttt{host.rs:43352-43370}); si el modelo rechaza, no se reintenta.
 
+\subsection{Lanzamiento de escena por fila y ranuras}
+
+La matriz Session ordena las pistas como columnas y las escenas como filas. La columna
+«Escena» está a la derecha de la matriz; cada fila tiene un botón de Escena. Al pulsarlo
+se lanza la escena completa: el anfitrión calcula el punto efectivo según el ajuste
+«Cuantización del lanzamiento» de la barra de transporte (Desactivado = inmediato; las demás
+esperan la siguiente subdivisión de pulso, el compás o la línea de 2/4/8 compases). Si el
+transporte está detenido, arranca en ese punto; si ya está reproduciendo, la petición
+espera el siguiente límite. En el límite se aplica la afinación de tempo propia de la
+escena; sin ella se mantiene el tempo del proyecto. La escena actual se marca con el
+botón resaltado y la lectura del encabezado de columna.
+
+En la versión actual, un lanzamiento de fila solo ejecuta la afinación de tempo y la
+lectura de la escena actual. No dispara automáticamente todas las ranuras de esa fila ni
+detiene clips que ya suenan en otras escenas. Para escuchar un clip de una celda, pulsa
+esa celda para dispararlo individualmente. La escena actual es solo una lectura de
+sesión: no se escribe en el archivo del proyecto ni en la pila de deshacer, y se borra al
+volver a abrir el proyecto.
+
+Cada celda es una ranura (escena, pista). Que una ranura esté ocupada lo determina
+únicamente la referencia en los \texttt{slots} de \texttt{SceneV3}: la clave es el ID de
+pista y el valor una colocación existente en esa pista. La celda muestra el nombre del
+clip al que apunta la colocación; sin referencia muestra «Ranura vacía». Las ranuras
+guardan referencias, no copias: posición, longitud, silencio y grupo de tomas siguen
+teniendo una sola fuente en la colocación. La validación del proyecto exige que la pista
+exista, que la colocación pertenezca a esa pista y que exista la entrada del pool de
+clips. La interfaz actual no ofrece arrastrar y soltar para cargar ranuras.
+
+Al pulsar una celda ocupada se envía una petición de disparo de clip para esa celda; una
+celda vacía solo escribe el motivo en la línea de estado bajo la matriz y no envía nada
+al motor. Para que la petición llegue al motor, este debe estar conectado, la segunda
+rama montada, no debe haber una audición ni otro disparo de celda en curso, la duración
+del clip debe ser distinta de cero y la proyección debe tener éxito. Un anillo de eventos
+lleno se informa con claridad en la línea de estado, sin fingir éxito.
+
+Session no guarda ni recupera instantáneas de la mesa de mezclas; el proyecto solo
+guarda nombre de escena, afinación de tempo, color y referencias de ranuras. El estado
+de la mesa de mezclas no forma parte de él.
+
+
 \section{Arrastre entre pistas y cambio de pista}
 
 Arrastrar un clip no solo cambia su posición horizontal: arrastrarlo verticalmente a otra pista cambia su pista. Con varios clips seleccionados, todo el grupo cambia de pista junto — se mueve con un mismo desplazamiento y mantiene sus distancias internas; si algún miembro saliera del rango de pistas, todo el grupo permanece en su pista y muestra un comprobante visible, así nunca un clip cambia de pista y otro queda atrás. Si la interfaz no puede leer la geometría de las filas de pista, el gesto se reduce a un movimiento puramente horizontal, sin cambio de pista. Para mover todo un grupo a otra pista, seleccione primero los clips a mover en una misma selección y arrastre verticalmente uno de ellos.

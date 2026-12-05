@@ -155,6 +155,46 @@ Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht d
 
 Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host.rs:948-953}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host.rs:43352-43370}); lehnt das Modell ab, wird nicht wiederholt.
 
+\subsection{Szenenstart pro Zeile und Slots}
+
+Die Session-Matrix ordnet Spuren als Spalten und Szenen als Zeilen an. Die Spalte
+„Szene“ liegt rechts neben der Matrix; jede Zeile hat eine Szene-Schaltfläche. Ein Klick
+darauf startet die ganze Szene: Der Host berechnet den Wirksamkeitspunkt aus der
+Einstellung „Start-Quantisierung“ in der Transportleiste (Aus = sofort; andere Werte
+warten auf die nächste Unterteilung eines Schlags, einen Takt oder eine 2/4/8-Takt-Linie).
+Bei gestopptem Transport startet er an diesem Punkt; läuft der Transport bereits, wartet
+die Anfrage bis zur nächsten Grenze. Zur Grenze wird das eigene Tempo-Override der Szene
+angewendet; ohne Override bleibt das Projekt-Tempo erhalten. Die aktuelle Szene wird
+durch Hervorhebung der Schaltfläche und die Anzeige im Spaltenkopf markiert.
+
+In der aktuellen Version führt ein Zeilenstart nur das Tempo-Override und die Anzeige
+der aktuellen Szene aus. Er löst nicht automatisch alle Slots dieser Szenenzeile aus und
+stoppt auch keine Clips, die in anderen Szenen bereits laufen. Um einen Clip in einer
+Zelle zu hören, klickt man diese Zelle einzeln an. Die aktuelle Szene ist nur ein
+Sitzungszustand: Sie wird nicht in die Projektdatei oder den Undo-Stapel geschrieben und
+beim erneuten Öffnen des Projekts geleert.
+
+Jede Zelle ist ein Slot für (Szene, Spur). Ob ein Slot belegt ist, bestimmt allein die
+Referenz in den \texttt{slots} von \texttt{SceneV3}: Der Schlüssel ist die Spur-ID, der
+Wert eine vorhandene Platzierung auf dieser Spur. Die Zelle zeigt den Clipnamen, auf den
+die Platzierung zeigt; ohne Referenz steht dort „Leerer Slot“. Slots speichern
+Referenzen, keine Kopien: Zeitposition, Länge, Stummschaltung und Take-Gruppe haben
+weiterhin nur eine Quelle in der Platzierung. Die Projektprüfung verlangt, dass die Spur
+existiert, die Platzierung zu dieser Spur gehört und der Clip-Pool-Eintrag existiert. Die
+aktuelle Oberfläche bietet keinen Drag-and-drop-Eintrag zum Belegen von Slots.
+
+Ein Klick auf eine belegte Zelle sendet eine Clip-Startanfrage für genau diese Zelle;
+eine leere Zelle schreibt nur den Grund in die Statuszeile unter der Matrix und sendet
+nichts an die Engine. Damit die Anfrage die Engine erreicht, muss die Engine
+angeschlossen sein, der zweite Zweig montiert sein, keine Audition oder ein anderer
+Zellenstart laufen, die Clip-Spanne ungleich null sein und die Projektion gelingen. Ein
+voller Event-Ring wird in der Statuszeile deutlich gemeldet, statt Erfolg vorzutäuschen.
+
+Session speichert keine Mixer-Snapshots und ruft auch keine auf; das Projekt speichert
+nur Szenenname, Tempo-Override, Farbe und Slot-Referenzen. Der Mixer-Zustand gehört
+nicht dazu.
+
+
 \section{Spurübergreifendes Ziehen und Spurwechsel}
 
 Das Ziehen eines Clips ändert nicht nur seine horizontale Position: Zieht man ihn vertikal auf eine andere Spur, wechselt er die Spur. Bei mehreren ausgewählten Clips wechselt die ganze Gruppe gemeinsam die Spur — sie bewegt sich um denselben Versatz und behält ihre internen Abstände; würde ein Mitglied den Spurbereich verlassen, bleibt die ganze Gruppe auf ihrer Spur und zeigt einen sichtbaren Beleg, sodass nie ein Clip wechselt und ein anderer zurückbleibt. Kann die Oberfläche die Zeilenposition der Spuren nicht lesen, fällt die Geste auf eine rein horizontale Bewegung zurück, ohne Spurwechsel. Um eine ganze Gruppe auf eine andere Spur zu verschieben, wählen Sie zuerst alle zu verschiebenden Clips in eine Auswahl und ziehen dann einen von ihnen vertikal.

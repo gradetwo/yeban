@@ -152,6 +152,45 @@ O mudo do clipe age sobre \textbf{um único clipe}. Não é a mesma coisa que o 
 
 Nota para desenvolvimento: \texttt{clip-mutes} é uma \textbf{projeção somente leitura} (\texttt{host.rs:948-953}: o único escritor é \texttt{host::apply\_view}, a interface nunca escreve, mesma família de \texttt{track-mutes}); o \texttt{old\_muted} de \texttt{SetClipPlacementMuted} é lido \textbf{valor por valor} do documento atual (\texttt{host.rs:43352-43370}); se o modelo recusar, não há nova tentativa.
 
+\subsection{Disparo de cena por linha e slots}
+
+A matriz Session organiza as faixas como colunas e as cenas como linhas. A coluna
+«Cena» fica à direita da matriz; cada linha tem um botão Cena. Clicar nele dispara a cena
+inteira: o host calcula o ponto efetivo a partir do ajuste «Quantização do lançamento» da
+barra de transporte (Desligado = imediato; os demais esperam a próxima subdivisão de pulso,
+o compasso ou a linha de 2/4/8 compassos). Se o transporte estiver parado, ele inicia
+nesse ponto; se já estiver tocando, o pedido espera o próximo limite. No limite, o override
+de andamento da cena é aplicado; sem override, o andamento do projeto é mantido. A cena
+atual é marcada pelo botão realçado e pela leitura no cabeçalho da coluna.
+
+Na versão atual, um disparo de linha executa apenas o override de andamento e a leitura
+da cena atual. Ele não dispara automaticamente todos os slots daquela linha nem para
+clipes que já estejam tocando em outras cenas. Para ouvir um clipe de uma célula, clique
+na célula para disparar individualmente. A cena atual é apenas uma leitura de sessão:
+não é gravada no arquivo do projeto nem na pilha de desfazer, e é apagada ao reabrir o
+projeto.
+
+Cada célula é um slot (cena, faixa). A ocupação de um slot é determinada apenas pela
+referência nos \texttt{slots} de \texttt{SceneV3}: a chave é o ID da faixa e o valor é
+uma colocação existente nessa faixa. A célula mostra o nome do clipe para o qual a
+colocação aponta; sem referência, mostra «Slot vazio». Slots guardam referências, não
+cópias: posição, duração, mute e grupo de takes continuam tendo uma única fonte na
+colocação. A validação do projeto exige que a faixa exista, que a colocação pertença a
+essa faixa e que a entrada do pool de clipes exista. A interface atual não oferece
+arrastar e soltar para carregar slots.
+
+Clicar num slot ocupado envia um pedido de disparo de clipe para aquela célula; uma
+célula vazia apenas escreve o motivo na linha de status abaixo da matriz e não envia
+nada ao motor. Para o pedido chegar ao motor, é preciso que o motor esteja conectado, o
+segundo ramo montado, não haja audição nem outro disparo de célula em curso, a duração
+do clipe seja diferente de zero e a projeção tenha sucesso. Um anel de eventos cheio é
+informado com clareza na linha de status, sem fingir sucesso.
+
+O Session não salva nem recupera snapshots da mesa de mixagem; o projeto guarda apenas
+nome da cena, override de andamento, cor e referências de slots. O estado da mesa de
+mixagem não faz parte dele.
+
+
 \section{Arraste entre faixas e mudança de faixa}
 
 Arrastar um clip não muda apenas sua posição horizontal: arrastá-lo verticalmente para outra faixa muda sua faixa. Com vários clips selecionados, todo o grupo muda de faixa junto — move-se com um mesmo deslocamento e mantém seus espaçamentos internos; se algum membro sair do intervalo de faixas, todo o grupo permanece em sua faixa e mostra um comprovante visível, de modo que nunca um clip muda de faixa e outro fica para trás. Se a interface não conseguir ler a geometria das linhas de faixa, o gesto se reduz a um movimento puramente horizontal, sem mudança de faixa. Para mover todo um grupo para outra faixa, selecione primeiro os clips a mover em uma mesma seleção e arraste verticalmente um deles.

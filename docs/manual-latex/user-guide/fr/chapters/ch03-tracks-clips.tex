@@ -132,6 +132,49 @@ Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que 
 
 Note pour les développeurs : \texttt{clip-mutes} est une \textbf{projection en lecture seule} (\texttt{host.rs:948-953} : le seul écrivain est \texttt{host::apply\_view}, l'interface n'écrit jamais ; même famille que \texttt{track-mutes}) ; \texttt{old\_muted} de \texttt{SetClipPlacementMuted} est lu \textbf{valeur par valeur} dans le document courant (\texttt{host.rs:43352-43370}) ; si le modèle refuse, l'application ne réessaie pas.
 
+\subsection{Lancement de scène par ligne et emplacements}
+
+La matrice Session dispose les pistes en colonnes et les scènes en lignes. La colonne
+« Scène » se trouve à droite de la matrice ; chaque ligne possède un bouton Scène. Un
+clic sur ce bouton lance la scène entière : l'hôte calcule le point d'application à
+partir du réglage « Quantification du lancement » de la barre de transport (Désactivé =
+immédiat ; les autres valeurs attendent la prochaine subdivision de temps, la mesure ou
+la ligne de 2/4/8 mesures). Si le transport est arrêté, il démarre à ce point ; s'il lit
+déjà, la demande attend la prochaine limite. À la limite, l'override de tempo de la scène
+est appliqué ; sans override, le tempo du projet est conservé. La scène courante est
+signalée par le bouton en surbrillance et par l'affichage dans l'en-tête de colonne.
+
+Dans la version actuelle, un lancement de ligne n'exécute que l'override de tempo et
+l'affichage de la scène courante. Il ne déclenche pas automatiquement tous les
+emplacements de cette ligne et n'arrête pas les clips déjà en lecture dans d'autres
+scènes. Pour entendre un clip dans une cellule, cliquez sur cette cellule pour le
+déclencher individuellement. La scène courante n'est qu'un état de session : elle n'est
+ni écrite dans le fichier projet ni dans la pile d'annulation, et elle est effacée à la
+réouverture du projet.
+
+Chaque cellule est un emplacement (scène, piste). Le caractère occupé d'un emplacement
+est déterminé uniquement par la référence dans les \texttt{slots} de \texttt{SceneV3} :
+la clé est l'ID de piste, la valeur une pose existante sur cette piste. La cellule affiche
+le nom du clip vers lequel pointe la pose ; sans référence, elle affiche « Emplacement
+vide ». Les emplacements stockent des références, pas des copies : position, longueur,
+mute et groupe de prises n'ont qu'une seule source dans la pose. La validation du projet
+exige que la piste existe, que la pose appartienne à cette piste et que l'entrée du pool
+de clips existe. L'interface actuelle n'offre pas d'entrée par glisser-déposer pour
+charger un emplacement.
+
+Un clic sur une cellule occupée envoie une demande de lancement de clip pour cette
+cellule ; une cellule vide écrit seulement la raison dans la ligne d'état sous la matrice
+et n'envoie rien au moteur. Pour que la demande atteigne le moteur, il faut que le moteur
+soit connecté, que la seconde branche soit montée, qu'aucune audition ni aucun autre
+lancement de cellule ne soit en cours, que la durée du clip soit non nulle et que la
+projection réussisse. Un anneau d'événements plein est signalé clairement dans la ligne
+d'état, sans prétendre au succès.
+
+Session n'enregistre ni ne rappelle de snapshots de la table de mixage ; le projet ne
+stocke que le nom de la scène, l'override de tempo, la couleur et les références
+d'emplacements. L'état de la table de mixage n'en fait pas partie.
+
+
 \section{Glisser-déposer inter-pistes et changement de piste}
 
 Glisser un clip ne change pas seulement sa position horizontale : le glisser verticalement sur une autre piste effectue le changement de piste. Avec plusieurs clips sélectionnés, tout le groupe change de piste ensemble — le groupe se déplace d'un même décalage en gardant les espacements internes ; si un seul membre dépasserait la plage des pistes, le groupe entier ne change pas de piste et un accusé visible est affiché, sans qu'un clip change de piste pendant qu'un autre reste en place. Si l'interface ne peut pas lire la géométrie des lignes de piste, le comportement retombe sur un déplacement purement horizontal, sans changement de piste. Pour déplacer un groupe entier sur une autre piste, sélectionnez d'abord les clips à déplacer dans une même sélection, puis glissez verticalement l'un d'entre eux.
