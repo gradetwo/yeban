@@ -159,6 +159,16 @@ Prérequis de build : la build par défaut de \texttt{yeban-app} inclut la fonct
 \subsection{Importer et placer}
 
 « Fichier $\to$ Importer un fichier audio... » lit l'audio dans le projet ; « Piste $\to$ Placer le dernier audio importé sur la piste audio actuelle » le met sur la timeline de la piste audio actuelle. Le point de chute du clip dépend de la tête de lecture et de la piste sélectionnée : vérifiez donc la position de la tête de lecture et la piste sélectionnée avant de placer, pour éviter de déposer le matériel sur la mauvaise piste ou au mauvais endroit.
+\subsection{Ce qu'est réellement un fondu}
+
+Un fondu n'est pas une courbe d'enveloppe de gain que l'on dessine librement : chaque clip
+audio n'a que deux fenêtres, fondu d'entrée et fondu de sortie, dont la longueur vient des
+durées de fondu en ticks ; la courbe est fixée à la loi d'égalité de puissance et
+l'interface n'offre aucun contrôle pour la redessiner. Quand les fenêtres de deux clips
+adjacents se chevauchent, le rendu réalise le fondu enchaîné sur cette même courbe. Un
+fondu ne change que le gain à la lecture et ne touche jamais les octets d'origine du
+pool d'assets.
+
 
 \subsection{Rognage et fondus}
 

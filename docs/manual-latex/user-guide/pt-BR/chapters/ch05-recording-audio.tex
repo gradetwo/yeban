@@ -162,6 +162,15 @@ da faixa de áudio atual. O ponto de chegada segue o playhead e a faixa selecion
 confira ambos antes de colocar para não pôr material na faixa errada ou na posição errada.
 
 \subsection{Cortar e aplicar fade}
+\subsection{O que um fade realmente é}
+
+Um fade não é uma curva de envelope de ganho desenhada livremente: cada clipe de áudio
+tem apenas duas janelas, fade-in e fade-out, cujo comprimento vem das durações de fade
+em ticks; a curva é fixa em lei de potência igual e a interface não oferece controle para
+redesenhá-la. Quando as janelas de dois clipes adjacentes se sobrepõem, a renderização
+completa o crossfade nessa mesma curva. Um fade muda apenas o ganho de reprodução e nunca
+os bytes originais do pool de assets.
+
 
 Uma vez colocado, arrastar a borda esquerda ou direita de um clip muda seu intervalo de
 tempo: cortar o silêncio inicial ou o excesso final é a limpeza de áudio mais comum. Um

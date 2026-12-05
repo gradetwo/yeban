@@ -165,6 +165,15 @@ dem Platzieren, um Material nicht auf die falsche Spur oder an die falsche Posit
 
 \subsection{Kürzen und Ein-/Ausblenden}
 
+\subsection{Was ein Fade tatsächlich ist}
+
+Ein Fade ist keine frei zeichenbare Gain-Hüllkurve: jeder Audioclip hat genau zwei
+Fenster, Ein- und Ausblenden, deren Länge aus den Fade-Dauern in Ticks folgt; die Kurve
+ist fest auf gleiche Leistung gelegt, und die Oberfläche bietet keine Möglichkeit, sie
+umzuzeichnen. Überlappen sich die Fenster zweier benachbarter Clips, führt das Rendering
+die Überblendung auf derselben Kurve aus. Ein Fade ändert nur die Wiedergangsverstärkung
+und nie die Originalbytes im Asset-Pool.
+
 Nach dem Platzieren ändert das Ziehen an der linken oder rechten Kante eines Clips seine Zeitspanne: führende
 Stille oder überhängenden Rest zu kürzen ist die häufigste Audio-Aufräumarbeit. Ein Einblenden holt
 den Anfang aus der Stille; ein Ausblenden lässt das Ende ausklingen; eine automatische Überblendung über die Überlappung zweier benachbarter Clips entsteht nur, wenn mindestens ein Clip auf derselben Spur bereits ein explizites Ein- oder Ausblenden hat; sonst wird die Überlappung hart summiert.

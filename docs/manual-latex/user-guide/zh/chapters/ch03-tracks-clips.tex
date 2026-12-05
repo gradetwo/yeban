@@ -169,6 +169,17 @@ F6 回到 Arrangement（线性编曲）视图。
 
 编曲时间线上的片段块右端（标题右侧）显示增益标签：读数就是片段的真实增益 \texttt{ClipContent::Audio.gain\_db}，格式如 \texttt{-1.5dB}、\texttt{0dB}；静音片段显示 \texttt{Muted}，MIDI 片段不显示 dB 值。片段块宽度不足 110 px 时标签自动隐藏，优先完整显示标题。
 
+\subsection{片段增益}
+
+片段增益只对音频片段有意义：MIDI 片段没有这个参数，对 MIDI 片段发设置增益的请求
+会被明确拒绝，不会静默当成 0 dB。写入入口是 MCP 的 \texttt{yeban\_edit\_notes}：
+在提案的 \texttt{ops} 里放一条 \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}}，
+提案合并后才落到工程。
+
+取值是 dB，只要求有限数，没有 dB 上下限（不做 ±12 dB 之类的夹取）；播放时按
+「片段增益 + 轨道音量」在 dB 上相加后换成线性增益。时间线标签显示片段的真实增益
+（例如 \texttt{-1.5dB}）；静音片段显示 Muted，MIDI 片段不显示 dB 值。
+
 \section{片段静音}
 
 片段静音只作用于\textbf{单个片段}，与轨级静音是两件事：轨级静音让整条轨道不出声，片段静音只静掉被选中的那一个片段。

@@ -176,6 +176,20 @@ As entradas recusam em voz alta (a notificação indica o motivo) em vez de igno
 
 Na extremidade direita do bloco do clipe na linha do tempo (à direita do título), o rótulo de ganho mostra o ganho real do clipe, \texttt{ClipContent::Audio.gain\_db}, no formato \texttt{-1.5dB} ou \texttt{0dB}; um clipe silenciado mostra \texttt{Muted} e um clipe MIDI não mostra valor em dB. Quando o bloco tem menos de 110 px de largura, o rótulo se oculta automaticamente para que o título permaneça totalmente visível.
 
+\subsection{Ganho do clipe}
+
+O ganho de clipe só faz sentido para clipes de áudio: um clipe MIDI não tem esse
+parâmetro, e um pedido de ganho dirigido a um clipe MIDI é recusado de forma explícita,
+nunca tratado em silêncio como 0 dB. A entrada de escrita é a ferramenta MCP
+\texttt{yeban\_edit\_notes}: coloque uma operação
+\texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} nas \texttt{ops} da
+proposta; o valor só chega ao projeto quando a proposta é mesclada.
+
+O valor é em dB e só precisa ser finito: não há piso nem teto em dB (nada de limitar a
+±12 dB). A reprodução soma o ganho do clipe e o volume da faixa em dB e então converte
+para ganho linear. O rótulo na linha do tempo mostra o ganho real (por exemplo
+\texttt{-1.5dB}); um clipe silenciado mostra Muted, e um clipe MIDI não mostra dB algum.
+
 \section{Mudo do clipe}
 
 O mudo do clipe age sobre \textbf{um único clipe}. Não é a mesma coisa que o mudo da pista: o mudo da pista silencia a pista inteira, o do clipe silencia apenas o clipe selecionado.

@@ -157,6 +157,19 @@ Les entrées refusent bruyamment (la notification indique la raison) au lieu d'i
 
 À l'extrémité droite du bloc de clip dans la timeline (à droite du titre), l'étiquette de gain affiche le gain réel du clip, \texttt{ClipContent::Audio.gain\_db}, au format \texttt{-1.5dB} ou \texttt{0dB} ; un clip muet affiche \texttt{Muted} et un clip MIDI n'affiche aucune valeur en dB. Quand le bloc fait moins de 110 px de large, l'étiquette se masque automatiquement pour que le titre reste entièrement visible.
 
+\subsection{Gain du clip}
+
+Le gain de clip n'a de sens que pour les clips audio : un clip MIDI n'a pas ce paramètre,
+et une demande de gain visant un clip MIDI est refusée explicitement, jamais traitée
+silencieusement comme 0 dB. Le point d'écriture est l'outil MCP \texttt{yeban\_edit\_notes} :
+placez une opération \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} dans
+les \texttt{ops} de la proposition ; la valeur n'atteint le projet qu'après fusion.
+
+La valeur est en dB et doit seulement être finie : il n'y a ni plancher ni plafond dB
+(pas d'écrêtage à ±12 dB). La lecture additionne le gain du clip et le volume de la piste
+en dB, puis convertit en gain linéaire. L'étiquette de la timeline affiche le gain réel
+(par exemple \texttt{-1.5dB}) ; un clip muet affiche Muted, un clip MIDI n'affiche aucun dB.
+
 \section{Muet du clip}
 
 Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que le muet de la piste : le muet de piste rend toute la piste silencieuse, le muet du clip ne rend muet que le clip sélectionné.

@@ -167,6 +167,15 @@ para no poner material en la pista equivocada o en la posición equivocada.
 
 \subsection{Recortar y fundir}
 
+\subsection{Qué es realmente un fundido}
+
+Un fundido no es una curva de envolvente de ganancia que se dibuja libremente: cada clip
+de audio tiene solo dos ventanas, fundido de entrada y de salida, cuya longitud sale de
+las duraciones de fundido en ticks; la curva está fijada a la ley de igual potencia y la
+interfaz no ofrece ningún control para redibujarla. Cuando las ventanas de dos clips
+adyacentes se solapan, el render completa el fundido cruzado con esa misma curva. Un
+fundido cambia solo la ganancia de reproducción y nunca los bytes originales del banco.
+
 Una vez colocado, arrastrar el borde izquierdo o derecho de un clip cambia su
 extensión temporal: recortar el silencio inicial o el exceso final es la limpieza de
 audio más habitual. Un fundido de entrada sube la cabeza desde el silencio; un

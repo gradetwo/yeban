@@ -167,6 +167,15 @@ The landing point follows the playhead and the selected track, so check both bef
 placing to avoid putting material on the wrong track or at the wrong position.
 
 \subsection{Trim and fade}
+\subsection{What a fade actually is}
+
+A fade is not a gain-envelope curve you can freely draw: each audio clip has exactly two
+windows, fade-in and fade-out, whose lengths come from the fade-in/fade-out durations in
+ticks; the curve is fixed to equal power, and the interface offers no control to reshape
+it. When the windows of two adjacent clips overlap, the renderer completes the crossfade
+on the same equal-power curve. A fade changes only playback gain and never touches the
+original bytes in the asset pool.
+
 
 Once placed, dragging a clip's left or right edge changes its time span: trimming
 leading silence or trailing excess is the most common audio cleanup. A fade-in brings

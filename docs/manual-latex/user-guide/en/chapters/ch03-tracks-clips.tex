@@ -182,6 +182,19 @@ The entries refuse loudly (the toast states the reason) instead of silently skip
 
 At the right end of the timeline clip block (to the right of the title) the gain label shows the clip's real gain \texttt{ClipContent::Audio.gain\_db}, formatted like \texttt{-1.5dB} or \texttt{0dB}; a muted clip shows \texttt{Muted} and a MIDI clip shows no dB value. When the block is narrower than 110 px the label hides automatically so the title stays fully visible.
 
+\subsection{Clip Gain}
+
+Clip gain only means something for audio clips: MIDI clips have no such parameter, and a
+gain request aimed at a MIDI clip is rejected outright rather than silently treated as
+0 dB. The write entry point is the MCP tool \texttt{yeban\_edit\_notes}: put one op of the
+form \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} into the proposal's
+\texttt{ops}; the value only reaches the project when the proposal is merged.
+
+The value is in dB and only has to be finite: there is no dB floor or ceiling (no ±12 dB
+clamping). Playback adds clip gain and track volume in dB and then converts to linear
+gain. The timeline label shows the clip's real gain (for example \texttt{-1.5dB}); a muted
+clip shows Muted, and a MIDI clip shows no dB value at all.
+
 \section{Clip Mute}
 
 Clip mute acts on \textbf{one clip only}. It is a different thing from track mute: track mute silences the whole track, whereas clip mute silences just the selected clip.

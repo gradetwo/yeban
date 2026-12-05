@@ -180,6 +180,19 @@ Die Einträge verweigern laut (der Hinweis nennt den Grund) statt still zu über
 
 Am rechten Ende des Clip-Blocks in der Arrangieransicht (rechts neben dem Titel) zeigt das Gain-Label die echte Verstärkung des Clips, \texttt{ClipContent::Audio.gain\_db}, formatiert wie \texttt{-1.5dB} oder \texttt{0dB}; ein stummgeschalteter Clip zeigt \texttt{Muted}, ein MIDI-Clip keinen dB-Wert. Ist der Block schmaler als 110 px, blendet sich das Label automatisch aus, damit der Titel vollständig sichtbar bleibt.
 
+\subsection{Clip-Gain}
+
+Clip-Gain gilt nur für Audioclips: MIDI-Clips kennen diesen Parameter nicht, und eine
+Gain-Anforderung an einen MIDI-Clip wird ausdrücklich abgelehnt, nicht stillschweigend
+als 0 dB behandelt. Der Schreibweg ist das MCP-Werkzeug \texttt{yeban\_edit\_notes}: eine
+Operation \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} in die
+\texttt{ops} des Vorschlags legen; der Wert erreicht das Projekt erst mit dem Merge.
+
+Der Wert ist in dB und muss nur endlich sein: es gibt keine dB-Unter- oder Obergrenze
+(kein Begrenzen auf ±12 dB). Die Wiedergabe addiert Clip-Gain und Spurlautstärke in dB
+und rechnet dann in linearen Gain um. Das Timeline-Label zeigt den echten Gain (etwa
+\texttt{-1.5dB}); ein stummgeschalteter Clip zeigt Muted, ein MIDI-Clip gar keinen dB-Wert.
+
 \section{Clip-Stummschaltung}
 
 Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht dasselbe wie die Spur-Stummschaltung: Letztere schaltet die ganze Spur stumm, Erstere nur den ausgewählten Clip.

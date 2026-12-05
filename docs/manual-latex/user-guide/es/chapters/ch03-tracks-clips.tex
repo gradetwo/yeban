@@ -179,6 +179,20 @@ Las entradas rechazan en voz alta (el aviso indica el motivo) en lugar de omitir
 
 En el extremo derecho del bloque del clip en la línea de tiempo (a la derecha del título), la etiqueta de ganancia muestra la ganancia real del clip, \texttt{ClipContent::Audio.gain\_db}, con formato como \texttt{-1.5dB} o \texttt{0dB}; un clip silenciado muestra \texttt{Muted} y un clip MIDI no muestra valor en dB. Cuando el bloque es más estrecho que 110 px, la etiqueta se oculta automáticamente para que el título permanezca totalmente visible.
 
+\subsection{Ganancia del clip}
+
+La ganancia de clip solo tiene sentido para clips de audio: un clip MIDI no tiene ese
+parámetro, y una petición de ganancia dirigida a un clip MIDI se rechaza de forma
+explícita, nunca se trata en silencio como 0 dB. La entrada de escritura es la herramienta
+MCP \texttt{yeban\_edit\_notes}: pon una operación
+\texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} en las \texttt{ops} de la
+propuesta; el valor solo llega al proyecto cuando la propuesta se fusiona.
+
+El valor está en dB y solo debe ser finito: no hay suelo ni techo en dB (no se recorta a
+±12 dB). La reproducción suma la ganancia del clip y el volumen de la pista en dB y luego
+convierte a ganancia lineal. La etiqueta de la línea de tiempo muestra la ganancia real
+(por ejemplo \texttt{-1.5dB}); un clip silenciado muestra Muted y un clip MIDI no muestra dB.
+
 \section{Silenciar un clip}
 
 Silenciar un clip actúa sobre \textbf{un solo clip}. No es lo mismo que silenciar la pista: el silencio de pista apaga toda la pista, el del clip apaga solo el clip seleccionado.
