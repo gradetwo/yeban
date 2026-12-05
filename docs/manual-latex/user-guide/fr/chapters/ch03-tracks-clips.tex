@@ -31,6 +31,10 @@ Le menu Track propose trois entrées de création :
 
 Le côté gauche de chaque piste est l'en-tête : nom, commutateurs mute/solo, volume, et le bouton « Menu de piste » tout devant (qui regroupe les opérations de la piste). Mute coupe le son de la piste, solo ne laisse écouter que celle-ci ; les deux peuvent aussi être actionnés dans la console de mixage (chapitre 7).
 
+La préparation à l'enregistrement (Arm) ne concerne que les pistes audio. Dans l'en-tête, à droite de Mute/Solo et à gauche du volume, se trouve un petit bouton Arm : vide à l'arrêt ; un clic le passe au rouge et affiche \texttt{R}, ce qui indique que cette piste audio recevra l'enregistrement ; un second clic l'annule. Chaque clic est une édition annulable, enregistrée avec le projet. Au même endroit sur une piste MIDI ou aux, aucun état ne change. Arm n'a pas de raccourci propre : la touche \texttt{R} seule est la touche d'enregistrement de la barre de transport (démarrer/arrêter), pas ce bouton.
+
+La panoramique (pan) n'est pas placée dans l'en-tête de piste de l'arrangement ; la lecture et la surface de glissement de la même piste se trouvent dans la bande de canal du mixer (chapitre 7). Sous le nom de la piste, la bande affiche toujours une valeur telle que \texttt{PAN C}, \texttt{PAN L50} ou \texttt{PAN R50} : \texttt{C} est le centre, \texttt{L}/\texttt{R} la gauche/la droite, et le nombre le pourcentage d'écart par rapport au centre (0--100, calculé depuis la valeur de panoramique en millièmes du projet). Appuyez sur cette valeur et faites glisser horizontalement pour changer la panoramique ; environ 36 pixels couvrent toute la plage et les extrémités sont bloquées. Le changement n'est validé qu'au relâchement, comme une édition annulable ; un double-clic sur la valeur ramène à \texttt{C}. La valeur est aussi un curseur d'accessibilité réglable directement de -100 à 100.
+
 \screenshot{ch03-track-header}{Gros plan d'un en-tête de piste indiquant le bouton Menu de piste, le nom, mute/solo et le volume}
 
 \section{Créer, déplacer, copier et diviser des clips}

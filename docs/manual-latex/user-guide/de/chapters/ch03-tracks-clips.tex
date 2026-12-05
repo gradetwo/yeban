@@ -37,6 +37,10 @@ die Spurmenü-Schaltfläche ganz vorne (die die Operationen dieser Spur sammelt)
 schaltet die Spur stumm; Solo hört nur sie; beides lässt sich auch im Mischpult bedienen
 (Kapitel 7).
 
+Die Aufnahmebereitschaft (Arm) gilt nur für Audiospuren. Im Header, rechts von Stumm/Solo und links von der Lautstärkeanzeige, sitzt eine kleine Arm-Schaltfläche: leer im Ruhezustand; ein Klick färbt sie rot und zeigt \texttt{R}, womit diese Audiospur die Aufnahme annimmt; ein weiterer Klick hebt sie auf. Jeder Klick ist eine rückgängig machbare, mit dem Projekt gespeicherte Bearbeitung. An derselben Stelle einer MIDI- oder Aux-Spur ändert sich nichts. Arm hat keine eigene Tastenkombination: Die bloße Taste \texttt{R} ist die Aufnahmetaste der Transportleiste (Start/Stopp), nicht diese Schaltfläche.
+
+Die Panoramaeinstellung sitzt nicht im Arrangement-Spur-Header; Anzeige und Ziehfläche derselben Spur befinden sich im Mischpult-Kanalzug (Kapitel 7). Unter dem Spurnamen zeigt der Kanalzug stets einen Wert wie \texttt{PAN C}, \texttt{PAN L50} oder \texttt{PAN R50}: \texttt{C} ist die Mitte, \texttt{L}/\texttt{R} links/rechts, und die Zahl der Prozentabstand von der Mitte (0--100, aus dem Pan-Wert des Projekts in Tausendsteln). Auf dieser Anzeige drücken und horizontal ziehen ändert das Panorama; etwa 36 Pixel decken den ganzen Bereich ab, die Enden werden begrenzt. Die Änderung wird erst beim Loslassen als eine rückgängig machbare Bearbeitung übernommen; ein Doppelklick auf die Anzeige setzt auf \texttt{C} zurück. Die Anzeige ist zugleich ein Barrierefreiheits-Regler, der direkt von -100 bis 100 gesetzt werden kann.
+
 \screenshot{ch03-track-header}{Nahaufnahme eines Spur-Headers mit Beschriftung der Spurmenü-Schaltfläche, des Namens, von Stumm/Solo und der Lautstärke}
 
 \section{Clips erstellen, verschieben, kopieren und teilen}

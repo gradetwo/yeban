@@ -37,6 +37,10 @@ silencio/solo, volumen y el botón de menú de pista al principio de todo (que r
 las operaciones de esa pista). Silencio enmudece la pista; solo escucha solo a esa
 pista; ambos también se pueden operar en la consola del mezclador (capítulo 7).
 
+La preparación para grabar (Arm) solo se aplica a pistas de audio. En la cabecera, a la derecha de Silencio/Solo y a la izquierda del volumen, hay un pequeño botón Arm: vacío cuando está apagado; un clic lo pone rojo y muestra \texttt{R}, lo que indica que esa pista de audio recibirá la grabación; otro clic lo cancela. Cada clic es una edición deshacible que se guarda con el proyecto. En el mismo sitio de una pista MIDI o auxiliar no cambia nada. Arm no tiene atajo propio: la tecla \texttt{R} sola es la tecla de grabación de la barra de transporte (iniciar/detener), no este botón.
+
+El panorama no está en la cabecera de pista del arreglo; la lectura y la superficie de arrastre de la misma pista están en la tira de canal del mezclador (capítulo 7). Bajo el nombre de la pista, la tira muestra siempre un valor como \texttt{PAN C}, \texttt{PAN L50} o \texttt{PAN R50}: \texttt{C} es el centro, \texttt{L}/\texttt{R} izquierda/derecha, y el número es el porcentaje de desviación del centro (0--100, calculado a partir del valor de panorama del proyecto en milésimas). Pulsa sobre esa lectura y arrastra horizontalmente para cambiar el panorama; unos 36 píxeles recorren toda la gama y los extremos se recortan. El cambio se confirma al soltar como una edición deshacible; al hacer doble clic en la lectura vuelve a \texttt{C}. La lectura también es un control deslizante de accesibilidad que se puede ajustar directamente de -100 a 100.
+
 \screenshot{ch03-track-header}{Primer plano de una cabecera de pista con el botón de menú de pista, el nombre, silencio/solo y volumen etiquetados}
 
 \section{Crear, mover, copiar y dividir clips}

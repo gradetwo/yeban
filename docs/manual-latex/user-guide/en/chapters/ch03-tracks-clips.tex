@@ -36,6 +36,10 @@ Menu button at the very front (collecting that track's operations). Mute silence
 track; solo listens only to it; both can also be operated in the mixer console
 (Chapter 7).
 
+Record-ready (Arm) applies only to audio tracks. In the header, to the right of Mute/Solo and to the left of the volume readout, sits a small Arm button: blank when off; one click turns it red and shows \texttt{R}, meaning this audio track will receive recording; another click clears it. Each click is one undoable edit, saved with the project. The same spot on a MIDI or aux track changes no state. Arm has no shortcut of its own: a bare \texttt{R} is the transport record key (start/stop recording), not this button.
+
+Pan is not placed in the arrangement track header; the same track's pan readout and drag surface live in the mixer channel strip (Chapter 7). Below the track name, the strip always shows a value such as \texttt{PAN C}, \texttt{PAN L50}, or \texttt{PAN R50}: \texttt{C} is centre, \texttt{L}/\texttt{R} is left/right, and the number is the percentage away from centre (0--100, derived from the project's per-mille pan value). Press on that readout and drag horizontally to change pan; about 36 pixels cover the full range and the ends clamp. The change is committed on release as one undoable edit; double-click the readout to return to \texttt{C}. The readout is also an accessibility slider that can be set directly from -100 to 100.
+
 \screenshot{ch03-track-header}{Close-up of a track header labelling the Track Menu button, name, mute/solo and volume}
 
 \section{Create, Move, Copy and Split Clips}
