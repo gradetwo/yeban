@@ -6644,6 +6644,319 @@ fn relabel_audio_input_level_text(text: &str, lang: Language) -> Option<String> 
     None
 }
 
+/// 输入监听 A 的窗口级运行态（T-FIX-2005371）。
+///
+/// 只持有 **UI 面**事实：开关意图、本机输入探测源、最近一次失败原因、常驻电平。
+/// 引擎监听开关由 [`EngineHost::set_input_monitor_enabled`] 镜像；⛔ 不在这里
+/// 另存一份“已听到”的假状态。
+struct InputMonitorRuntime {
+    enabled: bool,
+    /// 常驻电平表的输入源；与音频设置面板里那次临时测试流**同一条**设备工厂，
+    /// 但寿命跟开关走（关监听才拆），因此面板关着也能看到电平。
+    probe: Option<Box<dyn crate::record_wav::InputSource + Send>>,
+    /// 最近一次打开输入设备失败的人话原因；成功即清空。
+    probe_error: Option<String>,
+    level: f32,
+    timer: slint::Timer,
+}
+
+thread_local! {
+    /// 进程内唯一一份输入监听 UI 态。`wire_input_monitor` 覆盖旧的（旧 Timer 随
+    /// `Rc` 归零而停），换工程不会重复起多个 50 ms 表。
+    static INPUT_MONITOR_RUNTIME: RefCell<Option<Rc<RefCell<InputMonitorRuntime>>>> =
+        const { RefCell::new(None) };
+    /// 当前撤销端口。换工程后由 [`set_input_monitor_port`] 换代；Timer 每拍现读，
+    /// ⛔ 不把旧端口的工程当成 Arm 事实。
+    static INPUT_MONITOR_PORT: RefCell<Option<Rc<UndoPort>>> = const { RefCell::new(None) };
+}
+
+/// 打开本机输入设备作为常驻电平表的源。与录音/面板测试流同一个
+/// [`crate::record_device::DeviceInputFactory`]，⛔ 不另造“监听专用”设备腿。
+fn open_input_monitor_probe() -> Result<Box<dyn crate::record_wav::InputSource + Send>, String> {
+    let stored = crate::settings::load();
+    let factory = crate::record_device::DeviceInputFactory::with_device_name(
+        stored.audio_input_device.clone(),
+    );
+    <crate::record_device::DeviceInputFactory as crate::record_device::InputSourceFactory>::open(
+        &factory,
+        &crate::record_wav::RecordOptions::default(),
+    )
+    .map_err(|error| format!("输入设备打不开：{error}"))
+}
+
+/// 抽一次电平（最多 8 块，避免 50 ms 拍里无限读）。输入源环空返回 0 ⇒ 表保持
+/// `-∞`，⛔ 不补静音冒充“有信号”。
+fn read_input_monitor_peak(source: &mut (dyn crate::record_wav::InputSource + Send)) -> f32 {
+    let channels = usize::from(source.channels().max(1));
+    let mut buffer = vec![0.0_f32; 4096];
+    let mut peak = 0.0_f32;
+    for _ in 0..8 {
+        let max_frames = (buffer.len() / channels).min(2048);
+        let frames = source.next_block(max_frames, &mut buffer);
+        if frames == 0 {
+            break;
+        }
+        for sample in &buffer[..frames * channels] {
+            peak = peak.max(sample.abs());
+        }
+    }
+    peak
+}
+
+/// 工程里是否至少有一条**音频轨**处于录音准备（Arm）——引擎 `armed` 的聚合口径。
+fn input_monitor_armed_from_current_port() -> bool {
+    let port = INPUT_MONITOR_PORT.with(|slot| slot.borrow().as_ref().map(Rc::clone));
+    port.is_some_and(|port| {
+        port.try_project().is_some_and(|project| {
+            project
+                .tracks
+                .values()
+                .any(|track| track.kind == yeban_model::TrackKind::Audio && track.is_armed())
+        })
+    })
+}
+
+/// 换工程后把输入监听读 Arm 的端口换成新端口（由
+/// [`rewire_aether_actions_after_project_switch`] 调）。开关与电平不重置。
+pub fn set_input_monitor_port(port: &Rc<UndoPort>) {
+    INPUT_MONITOR_PORT.with(|slot| {
+        *slot.borrow_mut() = Some(Rc::clone(port));
+    });
+}
+
+/// 把一次读数映射成界面三格：状态、人话原因、是否给恢复入口。
+///
+/// 优先级：开关关 > 设备失败（探测或引擎丢失）> 引擎总线未接 > 未 Arm > 已接。
+/// `bus_connected` 只表示“有引擎运行时”；监听能否真的出声仍由引擎帧路负责，
+/// 本函数⛔ 不返回“已听到”。
+pub fn input_monitor_view_text(
+    enabled: bool,
+    probe_error: Option<&str>,
+    engine_lost: bool,
+    bus_connected: bool,
+    armed: bool,
+) -> (String, String, bool) {
+    if !enabled {
+        return ("监听关".to_owned(), String::new(), false);
+    }
+    if let Some(error) = probe_error {
+        let bus_suffix = if bus_connected {
+            ""
+        } else {
+            "；此外没有音频引擎输入总线，监听不会出声。"
+        };
+        return (
+            format!("输入设备不可用 · {error}"),
+            format!("{error}。修好设备或改选输入后点“重试”。{bus_suffix}"),
+            true,
+        );
+    }
+    if engine_lost {
+        let bus_suffix = if bus_connected {
+            ""
+        } else {
+            "；且没有音频引擎输入总线，监听不会出声。"
+        };
+        return (
+            "输入设备丢失".to_owned(),
+            format!(
+                "引擎报告输入设备已丢失：监听已静默；检查连接或改选输入后点“重试”。{bus_suffix}"
+            ),
+            true,
+        );
+    }
+    if !bus_connected {
+        return (
+            "监听开 · 引擎总线未接".to_owned(),
+            "没有可用的音频引擎输入总线：监听不会出声；下面的电平只反映本机输入设备。".to_owned(),
+            false,
+        );
+    }
+    if !armed {
+        return (
+            "监听开 · 等待音频轨 Arm".to_owned(),
+            "没有已录音准备的音频轨：引擎不会把输入送到监听；先给一条音频轨点 R。".to_owned(),
+            false,
+        );
+    }
+    ("监听开 · 引擎总线已接".to_owned(), String::new(), false)
+}
+
+/// 把当前输入监听态写进常驻条。公开给判据按拍驱动；生产由 50 ms Timer 调。
+pub fn refresh_input_monitor_view(ui: &MainWindow, engine: Option<&Rc<RefCell<EngineHost>>>) {
+    let runtime = INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().as_ref().map(Rc::clone));
+    let Some(runtime) = runtime else {
+        return;
+    };
+    let (enabled, probe_error, level, engine_lost, bus_connected) = {
+        let mut state = runtime.borrow_mut();
+        let mut level = state.level;
+        if state.enabled
+            && let Some(source) = state.probe.as_mut()
+        {
+            level = read_input_monitor_peak(source.as_mut());
+        }
+        let mut lost = false;
+        let mut bus = false;
+        if let Some(engine) = engine {
+            let engine = engine.borrow();
+            bus = engine.has_engine();
+            lost = engine.input_monitor_controls().device_lost();
+        }
+        (state.enabled, state.probe_error.clone(), level, lost, bus)
+    };
+    let armed = input_monitor_armed_from_current_port();
+    if let Some(engine) = engine {
+        engine.borrow().set_input_monitor_armed(armed);
+    }
+    let (status, reason, retry_visible) = input_monitor_view_text(
+        enabled,
+        probe_error.as_deref(),
+        engine_lost,
+        bus_connected,
+        armed,
+    );
+    let level_text = if !enabled || probe_error.is_some() {
+        "—".to_owned()
+    } else if level > 0.0 {
+        format!("{:.1} dBFS", 20.0 * f64::from(level).log10())
+    } else {
+        "-∞ dBFS".to_owned()
+    };
+    ui.set_input_monitor_enabled(enabled);
+    ui.set_input_monitor_armed(armed);
+    ui.set_input_monitor_level(level);
+    ui.set_input_monitor_level_text(level_text.into());
+    ui.set_input_monitor_status(status.into());
+    ui.set_input_monitor_reason(reason.into());
+    ui.set_input_monitor_bus_connected(bus_connected);
+    ui.set_input_monitor_retry_visible(retry_visible);
+    runtime.borrow_mut().level = level;
+}
+
+/// 输入监听常驻条的宿主接线（T-FIX-2005371）。
+///
+/// - 开关落点：UI 意图 + `EngineHost::set_input_monitor_enabled` 同一拍写；
+/// - 电平：常驻输入源 50 ms 抽峰值，面板关着也继续；
+/// - Arm 聚合：每拍从工程读音频轨 `is_armed`，写引擎 `armed`；
+/// - 设备失败：探测失败 / 引擎 `device_lost` 都给人话原因与“重试”入口；
+/// - 无引擎：界面明说“引擎总线未接”，⛔ 不把电平表冒充“已监听”。
+pub fn wire_input_monitor(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    engine: Option<Rc<RefCell<EngineHost>>>,
+) {
+    set_input_monitor_port(port);
+    let runtime = Rc::new(RefCell::new(InputMonitorRuntime {
+        enabled: false,
+        probe: None,
+        probe_error: None,
+        level: 0.0,
+        timer: slint::Timer::default(),
+    }));
+    INPUT_MONITOR_RUNTIME.with(|slot| {
+        *slot.borrow_mut() = Some(Rc::clone(&runtime));
+    });
+
+    {
+        let weak = ui.as_weak();
+        let runtime = Rc::clone(&runtime);
+        let engine = engine.clone();
+        ui.on_input_monitor_toggle(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let enabled = {
+                let mut state = runtime.borrow_mut();
+                state.enabled = !state.enabled;
+                state.enabled
+            };
+            if let Some(engine) = engine.as_ref() {
+                engine.borrow().set_input_monitor_enabled(enabled);
+            }
+            if enabled {
+                let opened = open_input_monitor_probe();
+                let mut state = runtime.borrow_mut();
+                match opened {
+                    Ok(source) => {
+                        state.probe = Some(source);
+                        state.probe_error = None;
+                        report_notice(&ui, "输入监听：已开启（电平表常驻）", false);
+                    }
+                    Err(error) => {
+                        state.probe = None;
+                        state.probe_error = Some(error.clone());
+                        report_notice(&ui, &format!("输入监听未接通：{error}"), true);
+                    }
+                }
+            } else {
+                let mut state = runtime.borrow_mut();
+                state.probe = None;
+                state.probe_error = None;
+                state.level = 0.0;
+                report_notice(&ui, "输入监听：已关闭", false);
+            }
+            refresh_input_monitor_view(&ui, engine.as_ref());
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let runtime = Rc::clone(&runtime);
+        let engine = engine.clone();
+        ui.on_input_monitor_retry(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let enabled = runtime.borrow().enabled;
+            if !enabled {
+                report_notice(&ui, "输入监听是关的；先打开监听再重试输入设备", true);
+                return;
+            }
+            if let Some(engine) = engine.as_ref() {
+                engine.borrow().set_input_monitor_device_lost(false);
+            }
+            match open_input_monitor_probe() {
+                Ok(source) => {
+                    let mut state = runtime.borrow_mut();
+                    state.probe = Some(source);
+                    state.probe_error = None;
+                    report_notice(&ui, "输入监听：已重新探测到输入设备", false);
+                }
+                Err(error) => {
+                    let mut state = runtime.borrow_mut();
+                    state.probe = None;
+                    state.probe_error = Some(error.clone());
+                    report_notice(&ui, &format!("输入监听仍未接通：{error}"), true);
+                }
+            }
+            refresh_input_monitor_view(&ui, engine.as_ref());
+        });
+    }
+
+    // 50 ms：电平与状态常驻刷新。闭包只持 Weak UI + 运行态弱引用；
+    // 运行态持 Timer 本体，强持会成环。
+    let tick_weak = ui.as_weak();
+    let tick_runtime = Rc::downgrade(&runtime);
+    let tick_engine = engine.clone();
+    runtime.borrow().timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(50),
+        move || {
+            let Some(ui) = tick_weak.upgrade() else {
+                return;
+            };
+            let Some(runtime) = tick_runtime.upgrade() else {
+                return;
+            };
+            if !runtime.borrow().enabled {
+                return;
+            }
+            refresh_input_monitor_view(&ui, tick_engine.as_ref());
+        },
+    );
+    refresh_input_monitor_view(ui, engine.as_ref());
+}
+
 /// 语言切换时只重标正在显示的输入读数；面板没开或已是数字 ⇒ 不动。
 fn refresh_audio_input_language(ui: &MainWindow) {
     if !ui.get_audio_settings_open() {
@@ -54606,6 +54919,7 @@ pub fn rewire_aether_actions_after_project_switch(
     // 混音台写入面（MUTE/SOLO/推子）闭包着 `UndoPort`，也必须换成换工程后的新端口；
     // 否则 aether 层的 `on_track_toggle_mute` 会转发给旧端口上的 `on_mixer_mute_toggle`。
     wire_mixer_edit(ui, &port);
+    set_input_monitor_port(&port);
     wire_aether_actions(ui, port, engine, view, picker);
 }
 

@@ -1,0 +1,128 @@
+// 输入监听常驻条（T-FIX-2005371，T-FIX-2005077 拆分 A）。
+//
+// 只做 app/UI 面：开关、持久电平、失败人话与恢复入口。音频是否真的从引擎
+// 输入总线听到，由 T-FIX-2005372 的引擎侧负责；本组件不把“开关开”说成“已听到”。
+
+import { Tokens, Theme } from "tokens.slint";
+
+export component InputMonitorBar inherits Rectangle {
+    in-out property <bool> enabled: false;
+    in-out property <bool> armed: false;
+    in-out property <float> level: 0.0;
+    in-out property <string> level-text: "—";
+    in-out property <string> status: "监听关";
+    in-out property <string> reason: "";
+    in-out property <bool> bus-connected: false;
+    in-out property <bool> retry-visible: false;
+
+    callback toggle();
+    callback retry();
+
+    height: 28px;
+    background: Tokens.bg-panel;
+    border-width: 0px;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        alignment: start;
+
+        // 开关本身：点击即翻，视觉回执由 enabled 直接驱动。
+        Rectangle {
+            width: 86px;
+            height: 22px;
+            border-radius: 3px;
+            background: root.enabled ? Theme.accent.with-alpha(0.22) : Tokens.skin-chip;
+            border-width: 1px;
+            border-color: root.enabled ? Theme.accent : Tokens.divider-row;
+            accessible-role: button;
+            accessible-id: "input-monitor-toggle";
+            accessible-label: root.enabled ? @tr("关闭输入监听") : @tr("打开输入监听");
+            accessible-action-default => { root.toggle(); }
+
+            Text {
+                text: root.enabled ? @tr("监听 开") : @tr("监听 关");
+                color: root.enabled ? Theme.accent : Tokens.skin-text-body;
+                font-size: 11px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea { clicked => { root.toggle(); } }
+        }
+
+        // 持久电平条：宽度按 0..1 振幅缩放，数值文本来自宿主。
+        Rectangle {
+            width: 88px;
+            height: 8px;
+            border-radius: 2px;
+            background: Tokens.skin-chip;
+            clip: true;
+            Rectangle {
+                width: parent.width * Math.min(1.0, Math.max(0.0, root.level));
+                height: parent.height;
+                background: root.level > 0.89 ? Theme.status-warn : Theme.status-ok;
+            }
+        }
+
+        Text {
+            text: root.level-text;
+            color: Tokens.skin-text-body;
+            font-size: 11px;
+            width: 74px;
+            accessible-id: "input-monitor-level-text";
+            accessible-label: @tr("输入监听电平");
+            accessible-value: root.level-text;
+        }
+
+        Text {
+            text: root.status;
+            color: root.reason == "" ? Tokens.skin-text-body : Theme.status-warn;
+            font-size: 11px;
+            overflow: elide;
+            horizontal-stretch: 1;
+            accessible-id: "input-monitor-status";
+            accessible-label: @tr("输入监听状态");
+            accessible-value: root.status;
+        }
+
+        Text {
+            text: root.reason;
+            color: Tokens.skin-text-dim;
+            font-size: 10px;
+            overflow: elide;
+            horizontal-stretch: 1;
+            visible: root.reason != "";
+        }
+
+        Rectangle {
+            width: 46px;
+            height: 20px;
+            border-radius: 3px;
+            visible: root.retry-visible;
+            background: Tokens.skin-chip;
+            border-width: 1px;
+            border-color: Theme.status-warn;
+            accessible-role: button;
+            accessible-id: "input-monitor-retry";
+            accessible-label: @tr("重新探测输入设备");
+            accessible-action-default => { root.retry(); }
+            Text {
+                text: @tr("重试");
+                color: Theme.status-warn;
+                font-size: 10px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea { clicked => { root.retry(); } }
+        }
+
+        // 总线读数：明确区分“UI 电平表”和“引擎是否接通”，⛔ 不混成一句“已监听”。
+        Text {
+            text: root.bus-connected ? @tr("引擎总线已接") : @tr("引擎总线未接");
+            color: root.bus-connected ? Theme.status-ok : Theme.status-warn;
+            font-size: 10px;
+            width: 96px;
+        }
+    }
+}

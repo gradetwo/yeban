@@ -18,6 +18,7 @@ import { ControlRoomMeters } from "control_room.slint";
 import { UnifiedLowerDock } from "lower_dock.slint";
 import { ConsoleTabs } from "console/console_tabs.slint";
 import { StatusBar } from "status_bar.slint";
+import { InputMonitorBar } from "input_monitor_bar.slint";
 import { MusicalPrDrawer } from "dialogs/musical_pr_drawer.slint";
 import { MacroPanel } from "dialogs/macro_panel.slint";
 // T-FIX-2005132：MCP 控制面状态面板（纯视图态抽屉；默认关）。
@@ -468,6 +469,9 @@ export component MainWindow inherits Window {
     callback recovery-discard(int);
     callback normalize-track-heights();
     callback monitor-switch(string);
+    // ⭐ T-FIX-2005371：输入监听开关与设备失败恢复入口（host `wire_input_monitor`）。
+    callback input-monitor-toggle();
+    callback input-monitor-retry();
     callback device-param-changed(string, string, float);
     callback piano-step-toggle(int, int);
     callback piano-note-select(int);
@@ -672,6 +676,17 @@ export component MainWindow inherits Window {
     in-out property <[string]> audio-input-device-labels: [];
     in-out property <float> audio-input-level: 0.0;
     in-out property <string> audio-input-level-text: "";
+    // ⭐ T-FIX-2005371（输入监听 A）：常驻监听条。开关/预录聚合/电平/失败原因全部由
+    // host 的 `wire_input_monitor` 写；`input-monitor-bus-connected=false` 时界面必须
+    // 如实说“引擎总线未接”，⛔ 不把开关开当成已听到。
+    in-out property <bool> input-monitor-enabled: false;
+    in-out property <bool> input-monitor-armed: false;
+    in-out property <float> input-monitor-level: 0.0;
+    in-out property <string> input-monitor-level-text: "—";
+    in-out property <string> input-monitor-status: "监听关";
+    in-out property <string> input-monitor-reason: "";
+    in-out property <bool> input-monitor-bus-connected: false;
+    in-out property <bool> input-monitor-retry-visible: false;
     /// ⭐ T-FIX-2005295：音频设置里的输入延迟手填文本（空 = 未测量）。
     in-out property <string> audio-input-latency-text: "";
     in-out property <int> audio-output-device-index: 0;
@@ -3192,6 +3207,20 @@ export component MainWindow inherits Window {
                 }
             }
 
+
+            // ⭐ T-FIX-2005371：常驻输入监听条（编辑面/音频设置面板之外也能看见开关与电平）。
+            InputMonitorBar {
+                enabled: root.input-monitor-enabled;
+                armed: root.input-monitor-armed;
+                level: root.input-monitor-level;
+                level-text: root.input-monitor-level-text;
+                status: root.input-monitor-status;
+                reason: root.input-monitor-reason;
+                bus-connected: root.input-monitor-bus-connected;
+                retry-visible: root.input-monitor-retry-visible;
+                toggle => { root.input-monitor-toggle(); }
+                retry => { root.input-monitor-retry(); }
+            }
 
             // 3. BOTTOM UNIFIED MULTI-MODAL DOCK (Resizable Height & Fullscreen Maximize)
             if (root.show-lower-dock || root.console-maximized) && !root.song-overview-fullscreen : lower-dock := UnifiedLowerDock {

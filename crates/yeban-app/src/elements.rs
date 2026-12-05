@@ -3849,6 +3849,35 @@ impl ElementRegistry {
             "输入电平读数（dB，面板打开期间由临时输入流喂）",
             false,
         );
+        // ⭐ `T-FIX-2005371`（输入监听 A）：常驻监听条的四个可寻址节点。
+        registry.add(
+            "input-monitor-toggle",
+            ElementKind::Button,
+            "input_monitor_bar.slint",
+            "输入监听开关",
+            false,
+        );
+        registry.add(
+            "input-monitor-retry",
+            ElementKind::Button,
+            "input_monitor_bar.slint",
+            "输入设备失败后的重新探测入口",
+            false,
+        );
+        registry.add(
+            "input-monitor-level-text",
+            ElementKind::Text,
+            "input_monitor_bar.slint",
+            "常驻输入监听电平读数",
+            false,
+        );
+        registry.add(
+            "input-monitor-status",
+            ElementKind::Text,
+            "input_monitor_bar.slint",
+            "输入监听状态（开关/未 Arm/设备失败/引擎未接）",
+            false,
+        );
         // ⭐ `T-FIX-153`：标签与读数拆成两行（原来同一行长错误会重叠），
         // 标签与说明行各给语义 ID 供运行时几何判据寻址。
         registry.add(
@@ -6064,10 +6093,12 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 /// `console/asset_pool_panel.slint`（15 号）是**任务单 `#133`** 加的素材池面板：
 /// 独立组件（住在 `MixerConsole` 里，Tab 1 才可见）⇒ 默认帧像素不变。它与上面
 /// 那一族同一条纪律：UI 加一个文件就必须在清单里显式改。
-pub const SLINT_MANIFEST: [&str; 54] = [
+pub const SLINT_MANIFEST: [&str; 55] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
+    // ⭐ T-FIX-2005371：常驻输入监听条。
+    "input_monitor_bar.slint",
     // ⭐ T-FIX-218：`sidebar.slint` 已删（旧侧栏组件，无人 import、不参与编译）。
     // 主题层: 规范缺口, 由本工作线登记 (不在 ADR-0001 D2 的 11 个之内)
     "tokens.slint",

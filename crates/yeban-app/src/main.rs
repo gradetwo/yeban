@@ -1590,6 +1590,12 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
     // 设置文件）、实际设备状态行、播放测试音、面板期间的输入电平。
     // 输出选择的活值住在 `production` 里（与启动时从设置读入的是同一个）。
     host::wire_audio_settings(&ui, Rc::clone(&production), Rc::clone(&undo_port));
+    // ⭐ T-FIX-2005371：输入监听常驻条（开关/电平/设备失败）。引擎只提供监听开关
+    // 总线（T-FIX-2005372）；本单不把电平表冒充“已听到”。
+    {
+        let engine = production.borrow().engine_handle();
+        host::wire_input_monitor(&ui, &undo_port, Some(engine));
+    }
     // ⭐ 把刚建好的实时腿句柄填进心跳的共享槽（见上面 `midi_live_state` 的注释）：
     // 从这一刻起，硬件 MIDI 会话在窗口内采到的事件就会在 60Hz 心跳里进引擎的音符路径。
     // ⭐ 实时腿的落点（音轨 ＋ 片段）也一并记下：提交音符时按它构造 `Op::AddNote`。
