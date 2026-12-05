@@ -100,19 +100,29 @@ Projekteinstellungen & Tempo / Tonart / Taktart / Sample-Rate \\
 
 Datei $\to$ Neu aus Vorlage... öffnet die Vorlagenauswahl mit zwei Arten:
 \textbf{Projektvorlagen} (mit der App geliefert) und \textbf{Meine Vorlagen} (von Ihnen
-gespeicherte). Die Auswahl einer Vorlage erstellt ein neues Projekt aus diesem Skelett. Wenn die Liste
-lang ist, meldet die Auswahl die Anzahl der ausgeblendeten Zeilen, statt Einträge stillschweigend
-zu verwerfen.
+gespeicherte). Die Auswahl einer Vorlage erstellt ein neues Projekt aus diesem Skelett.
+Die Auswahl gruppiert die Einträge nach Quelle, dann Stil, dann Unterstil, und bietet
+ein Suchfeld, das beim Tippen filtert. Alle Einträge werden aufgelistet — nichts wird
+ausgeblendet; eine lange Liste scrollt, statt Einträge zu verwerfen.
 
 \subsection{Als Vorlage speichern}
 
-Datei $\to$ Als Vorlage speichern... öffnet einen Dialog: Namen eingeben, dann bestätigen, um
-in das Benutzervorlagenverzeichnis zu schreiben. Wenn eine Vorlage mit diesem Namen bereits existiert,
-überschreibt die App sie nicht direkt — sie hält an und fragt nach Bestätigung; Abbrechen
-schreibt nichts. Das Benutzervorlagenverzeichnis wird beim ersten Gebrauch angelegt; ist es
-nicht verfügbar, zeigt der Dialog den Fehler, statt still zu scheitern.
+Datei $\to$ Als Vorlage speichern... öffnet einen Dialog mit drei Feldern: Stil
+(Kategorie der obersten Ebene), Unterstil (Kategorie der zweiten Ebene) und
+Vorlagenname. Die drei zusammen bilden den Pfad der Vorlage im
+Benutzervorlagenverzeichnis; zwei Vorlagen kollidieren nur, wenn alle drei
+übereinstimmen. Existiert bereits eine Vorlage mit demselben dreiteiligen Pfad,
+schreibt der erste Klick nichts: Der Dialog bleibt offen und die Schaltfläche wird
+zu „Vorhandene Vorlage überschreiben“; ein zweiter Klick ersetzt die alte Vorlage
+atomar. Das Ändern eines der drei Felder hebt den Überschreibzustand sofort auf
+(das ist bereits ein anderer Pfad). Das Benutzervorlagenverzeichnis wird beim ersten
+Gebrauch angelegt; ist es nicht verfügbar, zeigt der Dialog den Fehler, statt still
+zu scheitern. Eine gespeicherte Vorlage ist ein sauberer Ausgangspunkt: Sie behält
+nur die Assets, auf die das aktuelle Projekt tatsächlich verweist, und verwirft den
+Undo-Verlauf (und unzusammengeführte Vorschläge), sodass ein daraus erstelltes
+Projekt mit einem leeren Undo-Stapel beginnt.
 
-\screenshot{ch02-template-dialog}{Der Dialog „Als Vorlage speichern“ mit Namensfeld, Hinweiszeile und Bestätigungszustand bei gleichem Namen}
+\screenshot{ch02-template-dialog}{Der Dialog „Als Vorlage speichern“ mit drei Feldern, Hinweiszeile und Bestätigungszustand bei gleichem Namen}
 
 \section{Zuletzt geöffnete Projekte und Wiederherstellung}
 

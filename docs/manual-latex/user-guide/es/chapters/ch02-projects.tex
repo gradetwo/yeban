@@ -106,19 +106,29 @@ Ajustes del proyecto & Tempo / tonalidad / indicación de compás / frecuencia d
 Archivo $\to$ Nuevo desde plantilla... abre el selector de plantillas, que lista dos
 tipos: \textbf{plantillas de fábrica} (incluidas con la aplicación) y
 \textbf{plantillas de usuario} (las que guardaste). Al seleccionar una se crea un
-proyecto nuevo a partir de ese esqueleto. Cuando la lista es larga, el selector
-informa del número de filas ocultas en lugar de descartar entradas en silencio.
+proyecto nuevo a partir de ese esqueleto. El selector agrupa las entradas por origen,
+luego por estilo y luego por subestilo, y ofrece un campo de búsqueda que filtra
+mientras escribes. Todas las entradas se listan — nada se pliega; una lista larga
+se desplaza en lugar de descartar entradas.
 
 \subsection{Guardar como plantilla}
 
-Archivo $\to$ Guardar como plantilla... abre un diálogo: introduce un nombre y
-confirma para escribir en el directorio de plantillas de usuario. Si ya existe una
-plantilla con ese nombre, la aplicación no la sobrescribe directamente — se detiene
-y pide confirmación; cancelar no escribe nada. El directorio de plantillas de usuario
-se crea en el primer uso; si no está disponible, el diálogo muestra el error en lugar
-de fallar en silencio.
+Archivo $\to$ Guardar como plantilla... abre un diálogo con tres campos a rellenar:
+Estilo (categoría de primer nivel), Subestilo (categoría de segundo nivel) y Nombre
+de la plantilla. Los tres juntos forman la ruta de la plantilla en el directorio de
+plantillas de usuario, así que dos plantillas solo entran en conflicto cuando
+coinciden los tres. Si ya existe una plantilla con la misma ruta en tres partes, el
+primer clic no escribe nada: el diálogo permanece abierto y el botón cambia a
+«Sobrescribir plantilla existente»; un segundo clic reemplaza la plantilla antigua
+de forma atómica. Cambiar cualquiera de los tres campos cancela el estado de
+sobrescritura de inmediato (eso ya es otra ruta). El directorio de plantillas de
+usuario se crea en el primer uso; si no está disponible, el diálogo muestra el error
+en lugar de fallar en silencio. Una plantilla guardada es un punto de partida limpio:
+conserva solo los recursos a los que el proyecto actual hace referencia y descarta el
+historial de deshacer (y las propuestas sin fusionar), de modo que un proyecto creado
+a partir de ella empieza con la pila de deshacer vacía.
 
-\screenshot{ch02-template-dialog}{El diálogo Guardar como plantilla mostrando el campo de nombre, la línea de sugerencia y el estado de confirmación por mismo nombre}
+\screenshot{ch02-template-dialog}{El diálogo Guardar como plantilla mostrando los tres campos, la línea de sugerencia y el estado de confirmación por mismo nombre}
 
 \section{Proyectos recientes y recuperación}
 

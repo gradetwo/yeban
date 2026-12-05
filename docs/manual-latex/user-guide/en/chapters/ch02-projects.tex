@@ -100,19 +100,28 @@ Project settings & Tempo / key / time signature / sample rate \\
 
 File $\to$ New from Template... opens the template chooser, listing two kinds:
 \textbf{factory templates} (shipped with the app) and \textbf{user templates} (ones
-you saved). Selecting one creates a new project from that skeleton. When the list is
-long, the chooser reports the number of hidden rows rather than silently dropping
-entries.
+you saved). Selecting one creates a new project from that skeleton. The chooser
+groups entries by source, then style, then sub-style, and offers a search field
+that filters as you type. Every entry is listed — nothing is folded away; a long
+list scrolls instead of dropping entries.
 
 \subsection{Save as template}
 
-File $\to$ Save As Template... opens a dialog: enter a name, then confirm to write
-into the user template directory. If a template with that name already exists, the
-app does not overwrite it directly — it stops and asks for confirmation; cancelling
-writes nothing. The user template directory is created on first use; if it is
-unavailable, the dialog shows the error rather than failing silently.
+File $\to$ Save As Template... opens a dialog with three fields to fill: Style
+(top-level category), Sub-style (second-level category), and Template name. The
+three together form the template's path under the user template directory, so two
+templates only conflict when all three match. If a template with the same
+three-part path already exists, the first click does not write anything: the
+dialog stays open and the button changes to ``Overwrite Existing Template'';
+clicking it again replaces the old template atomically. Editing any of the three
+fields cancels the overwrite state at once (that is already a different path).
+The user template directory is created on first use; if it is unavailable, the
+dialog shows the error rather than failing silently. A saved template is a clean
+starting point: it keeps only the assets the current project actually references
+and drops the undo history (and any unmerged proposals), so a project created
+from it starts with an empty undo stack.
 
-\screenshot{ch02-template-dialog}{The Save As Template dialog showing the name field, hint line and same-name confirmation state}
+\screenshot{ch02-template-dialog}{The Save As Template dialog showing the three fields, hint line and same-name confirmation state}
 
 \section{Recent Projects and Recovery}
 

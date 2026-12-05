@@ -101,19 +101,28 @@ Configurações do projeto & Andamento / tonalidade / fórmula de compasso / tax
 
 Arquivo $\to$ Novo a partir de modelo... abre o seletor de modelos, listando dois tipos:
 \textbf{modelos de fábrica} (fornecidos com o aplicativo) e \textbf{modelos do usuário} (os
-que você salvou). Selecionar um cria um novo projeto a partir desse esqueleto. Quando a lista
-é longa, o seletor informa o número de linhas ocultas em vez de descartar entradas
-silenciosamente.
+que você salvou). Selecionar um cria um novo projeto a partir desse esqueleto. O seletor
+agrupa as entradas por origem, depois por estilo e depois por subestilo, e oferece um campo
+de busca que filtra enquanto você digita. Todas as entradas são listadas — nada é dobrado;
+uma lista longa rola em vez de descartar entradas.
 
 \subsection{Salvar como modelo}
 
-Arquivo $\to$ Salvar como modelo... abre uma caixa de diálogo: digite um nome e confirme para
-gravar no diretório de modelos do usuário. Se já existir um modelo com esse nome, o
-aplicativo não o sobrescreve diretamente — ele para e pede confirmação; cancelar não grava
-nada. O diretório de modelos do usuário é criado no primeiro uso; se estiver indisponível, a
-caixa de diálogo mostra o erro em vez de falhar silenciosamente.
+Arquivo $\to$ Salvar como modelo... abre uma caixa de diálogo com três campos a preencher:
+Estilo (categoria de primeiro nível), Subestilo (categoria de segundo nível) e Nome do
+modelo. Os três juntos formam o caminho do modelo no diretório de modelos do usuário, de
+modo que dois modelos só entram em conflito quando os três coincidem. Se já existir um
+modelo com o mesmo caminho em três partes, o primeiro clique não grava nada: a caixa de
+diálogo permanece aberta e o botão muda para «Substituir modelo existente»; um segundo
+clique substitui o modelo antigo atomicamente. Alterar qualquer um dos três campos cancela
+o estado de substituição imediatamente (isso já é outro caminho). O diretório de modelos
+do usuário é criado no primeiro uso; se estiver indisponível, a caixa de diálogo mostra o
+erro em vez de falhar silenciosamente. Um modelo salvo é um ponto de partida limpo: ele
+mantém apenas os recursos aos quais o projeto atual realmente faz referência e descarta o
+histórico de desfazer (e as propostas não mescladas), de modo que um projeto criado a partir
+dele começa com a pilha de desfazer vazia.
 
-\screenshot{ch02-template-dialog}{A caixa de diálogo Salvar como modelo mostrando o campo de nome, a linha de dica e o estado de confirmação de mesmo nome}
+\screenshot{ch02-template-dialog}{A caixa de diálogo Salvar como modelo mostrando os três campos, a linha de dica e o estado de confirmação de mesmo nome}
 
 \section{Projetos recentes e recuperação}
 

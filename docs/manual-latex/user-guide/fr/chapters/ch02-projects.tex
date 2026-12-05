@@ -100,19 +100,29 @@ Project settings & Tempo / key / time signature / sample rate \\
 
 Fichier $\to$ Nouveau depuis Template... ouvre le sélecteur de gabarit, en énumérant deux types :
 \textbf{modèles d'usine} (livré avec l'application) et \textbf{modèles d'utilisateur} (les
-vous avez sauvé). La sélection d'un projet crée un nouveau projet à partir de ce squelette. Lorsque la liste est
-long, le sélecteur signale le nombre de lignes cachées plutôt que de tomber silencieusement
-entrées.
+vous avez sauvé). La sélection d'un projet crée un nouveau projet à partir de ce squelette.
+Le sélecteur regroupe les entrées par source, puis style, puis sous-style, et propose un
+champ de recherche qui filtre au fil de la frappe. Toutes les entrées sont listées — rien
+n'est replié ; une longue liste défile au lieu de perdre des entrées.
 
 \subsection{Enregistrer comme modèle}
 
-Fichier $\to$ Enregistrer sous modèle... ouvre une boîte de dialogue : saisissez un nom, puis validez pour écrire
-dans le répertoire du modèle d'utilisateur. Si un modèle avec ce nom existe déjà, le
-app ne l'écrase pas directement — il s'arrête et demande confirmation; annulation
-n'écrit rien. Le répertoire des modèles d'utilisateur est créé lors de la première utilisation; s'il est
-non disponible, le dialogue affiche l'erreur plutôt que d'échouer silencieusement.
+Fichier $\to$ Enregistrer sous modèle... ouvre une boîte de dialogue à trois champs à
+remplir : Style (catégorie de premier niveau), Sous-style (catégorie de deuxième niveau)
+et Nom du modèle. Les trois forment ensemble le chemin du modèle dans le répertoire des
+modèles d'utilisateur ; deux modèles ne se heurtent que si les trois correspondent. Si un
+modèle avec le même chemin en trois parties existe déjà, le premier clic n'écrit rien :
+la boîte de dialogue reste ouverte et le bouton devient « Écraser le modèle existant » ;
+un second clic remplace l'ancien modèle atomiquement. Modifier l'un des trois champs
+annule immédiatement l'état d'écrasement (c'est déjà un autre chemin). Le répertoire des
+modèles d'utilisateur est créé lors de la première utilisation ; s'il est non disponible,
+le dialogue affiche l'erreur plutôt que d'échouer silencieusement. Un modèle enregistré
+est un point de départ propre : il ne conserve que les ressources réellement référencées
+par le projet actuel et abandonne l'historique d'annulation (ainsi que les propositions
+non fusionnées), de sorte qu'un projet créé à partir de lui démarre avec une pile
+d'annulation vide.
 
-\screenshot{ch02-template-dialog}{La boîte de dialogue Enregistrer sous le modèle montrant le champ nom, la ligne d'indice et l'état de confirmation du même nom}
+\screenshot{ch02-template-dialog}{La boîte de dialogue Enregistrer sous le modèle montrant les trois champs, la ligne d'indice et l'état de confirmation du même nom}
 
 \section{Projets récents et redressement}
 
