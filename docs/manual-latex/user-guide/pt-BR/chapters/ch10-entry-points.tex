@@ -51,7 +51,7 @@ capítulo é um guia, não um substituto. Entradas comuns:
 
 \begin{description}
   \item[\texttt{--open <path>}] Abrir um determinado projeto diretamente (GUI ou lote).
-  \item[\texttt{--export-wav}] Exportar a mixagem completa; combine com \texttt{--loudness-target} e \texttt{--true-peak-ceiling} para masterização. Um alvo inalcançável falha ruidosamente em vez de degradar silenciosamente.
+  \item[\texttt{--export-wav}] Exportar a mixagem completa; combine com \texttt{--loudness-target} e \texttt{--true-peak-ceiling} para masterização. Um alvo errado por mais de 0,5 LU falha ruidosamente e não grava arquivo; quando o teto de pico verdadeiro limita o ganho, não atingir o alvo é esperado e a exportação termina com um recibo informando \texttt{bound=TruePeakCeiling} — nunca uma degradação silenciosa.
   \item[\texttt{--export-stems <dir>}] Exportar stems com o mesmo backend da ferramenta MCP; chaves de seleção de faixa podem limitá-lo a faixas nomeadas.
   \item[\texttt{--apply-ops}] Confirmar um arquivo de operações de edição como um lote.
   \item[\texttt{--export-song-overview}] Exportar a visão geral da música inteira (energia/frequência/densidade/emoção com um resumo de anomalias).
@@ -110,9 +110,10 @@ A contagem de ferramentas deve ser lida ao vivo a partir das três constantes em
 repetidamente, e manuais antigos discordam entre si. Este capítulo deliberadamente não
 fornece nenhum número concreto.
 
-Algumas ferramentas dependem de um provedor injetado pelo host (por exemplo, um serviço
-externo de canto SVS). A Forma B não tem injetor, então chamar uma ferramenta dessas retorna
-o contrato \texttt{providerUnavailable} em vez de fingir sucesso.
+As ferramentas de canto SVS (\texttt{synthesize_singing} / \texttt{svs_job}) são um cliente MCP de um
+serviço Lingren SVS externo, não um provedor injetado pelo host: o servidor MCP envia
+uma partitura e consulta o trabalho por HTTP. Uma submissão com falha informa
+\texttt{IO_ERROR}, não o contrato \texttt{providerUnavailable}; sucesso nunca é fingido.
 
 \section{Mapeamento de tópicos de ajuda}
 

@@ -49,7 +49,7 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
 
 \begin{description}
   \item[\texttt{--open <path>}] 指定したプロジェクトを直接開く（GUI・バッチの双方で利用可能）。
-  \item[\texttt{--export-wav}] フルミックスを書き出す。\texttt{--loudness-target} および \texttt{--true-peak-ceiling} と組み合わせることでマスタリングを行う。到達不能なターゲットは黙って劣化させるのではなく、明示的にエラーで失敗する。
+  \item[\texttt{--export-wav}] フルミックスを書き出す。\texttt{--loudness-target} および \texttt{--true-peak-ceiling} と組み合わせることでマスタリングを行う。0.5 LU を超えて外れたターゲットは明示的に失敗しファイルを書かない。ただし True Peak 上限がゲインを制限する場合、ターゲットに達しないのは想定内で、\texttt{bound=TruePeakCeiling} を報告する回執付きで書き出しは成功する。黙って劣化させることはない。
   \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを書き出す。トラック選択スイッチで指定トラックのみに絞ることもできる。
   \item[\texttt{--apply-ops}] 編集操作ファイルを1つのバッチとしてコミットする。
   \item[\texttt{--export-song-overview}] 楽曲全体の概要（エネルギー／周波数／密度／エモーションの4層と異常サマリー）を書き出す。
@@ -105,8 +105,10 @@ MCP には2つの形態があり、単一の \texttt{TOOLS} レジストリと�
 \texttt{schemas/mcp-tools.schema.json} の enum からライブで読み取る必要がある。文書内の数値は
 これまで何度も古くなり、旧マニュアル間で互いに矛盾してきた。そのため本章では意図的に具体的な数値を記載しない。
 
-一部のツールはホストが注入するプロバイダー（外部の SVS 歌声合成サービスなど）に依存している。形態 B には
-注入元がないため、そうしたツールを呼び出すと成功を装うのではなく \texttt{providerUnavailable} 契約を返す。
+SVS 歌声ツール（\texttt{synthesize_singing} / \texttt{svs_job}）は外部の Lingren SVS サービスに対する
+MCP クライアントであり、ホストが注入するプロバイダーではない。MCP サーバーが楽譜を
+送信し HTTP でジョブを問い合わせる。送信失敗は \texttt{providerUnavailable} ではなく
+\texttt{IO_ERROR} を報告し、成功を装うことはない。
 
 \section{ヘルプトピック対応表}
 

@@ -47,7 +47,7 @@ MCP & AI agent 通过工具调用编辑与查询 \\
 
 \begin{description}
   \item[\texttt{--open <路径>}] 直接打开指定工程（GUI 或批处理都可接）。
-  \item[\texttt{--export-wav}] 导出整轨 WAV，可配 \texttt{--loudness-target} 与 \texttt{--true-peak-ceiling} 做母带化；目标不可达时响亮失败，不静默降级。
+  \item[\texttt{--export-wav}] 导出整轨 WAV，可配 \texttt{--loudness-target} 与 \texttt{--true-peak-ceiling} 做母带化；目标偏离超过 0.5 LU 时响亮失败且不写文件；若因真实峰值上限压低增益，目标未达属预期结果，导出仍成功并在回执里如实写 \texttt{bound=TruePeakCeiling}——绝不静默降级。
   \item[\texttt{--export-stems <目录>}] 用与 MCP 同一份后端导出分轨；可配选轨开关只导点名的轨。
   \item[\texttt{--apply-ops}] 把一份编辑操作文件当作一个批次提交。
   \item[\texttt{--export-song-overview}] 导出整曲概览（能量/频率/密度/情绪四层与异常摘要）。
@@ -101,8 +101,9 @@ MCP 有两形态，共用同一份 \texttt{TOOLS} 注册表与同一个领域实
 \path{schemas/mcp-tools.schema.json} 的 enum 现读为准：文档里的数字曾多次过期，
 历史手册里写的值互相矛盾。本章刻意不写具体数字。
 
-部分工具依赖宿主注入的 provider（例如外部 SVS singing 服务）；在形态 B 里没有
-注入方，调用这类工具会得到 \texttt{providerUnavailable} 契约的回复，而不是假装成功。
+SVS 歌唱工具（\texttt{synthesize_singing} / \texttt{svs_job}）是外部 Lingren SVS 服务的 MCP 客户端，
+不是宿主注入的 provider：MCP 服务端提交乐谱并通过 HTTP 查询任务。提交失败报
+\texttt{IO_ERROR}，而不是 \texttt{providerUnavailable} 契约；不会假装成功。
 
 \section{帮助主题映射}
 

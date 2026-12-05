@@ -50,7 +50,7 @@ chapitre est un guide, pas un remplacement. Entrées communes:
 
 \begin{description}
   \item[\texttt{--open <path>}] Ouvrir directement un projet donné (GUI ou lot).
-  \item[\texttt{--export-wav}] Exporter le mélange complet; couple avec \texttt{--loudness-target} et \texttt{--true-peak-ceiling} pour la maîtrise. Une cible inaccessible échoue fort plutôt qu'en silence.
+  \item[\texttt{--export-wav}] Exporter le mélange complet; couple avec \texttt{--loudness-target} et \texttt{--true-peak-ceiling} pour la maîtrise. Une cible manquée de plus de 0,5 LU échoue bruyamment et n'écrit aucun fichier ; lorsque le plafond de crête réelle limite le gain, ne pas atteindre la cible est attendu et l'export réussit avec un reçu indiquant \texttt{bound=TruePeakCeiling} — jamais une dégradation silencieuse.
   \item[\texttt{--export-stems <dir>}] Exporter les tiges avec le même moteur que l'outil MCP; les commutateurs de sélection des pistes peuvent limiter les pistes nommées.
   \item[\texttt{--apply-ops}] Commit un fichier d'opérations d'édition en un seul lot.
   \item[\texttt{--export-song-overview}] Exporter l'ensemble de la chanson (énergie/fréquence/densité/émotion avec un résumé d'anomalie).
@@ -109,9 +109,10 @@ Le nombre d'outils doit être lu en direct à partir des trois constantes suivan
 plusieurs fois et les vieux manuels ne sont pas d'accord. Ce chapitre donne délibérément
 Pas de numéro concret.
 
-Certains outils dépendent d'un fournisseur injecté par l'hôte (p. ex.\ un chant SVS externe
-service). Le formulaire B n'a pas d'injecteur, donc appeler un tel outil renvoie le
-\texttt{providerUnavailable} le contrat plutôt que de faire semblant de succès.
+Les outils de chant SVS (\texttt{synthesize_singing} / \texttt{svs_job}) sont un client MCP d'un service
+Lingren SVS externe, et non un fournisseur injecté par l'hôte : le serveur MCP soumet
+une partition et interroge le travail via HTTP. Un échec de soumission signale
+\texttt{IO_ERROR}, pas le contrat \texttt{providerUnavailable} ; aucun succès n'est simulé.
 
 \section{Cartographie des sujets d'aide}
 

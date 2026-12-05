@@ -53,7 +53,7 @@ habituales:
 
 \begin{description}
   \item[\texttt{--open <path>}] Abrir un proyecto dado directamente (interfaz gráfica o por lotes).
-  \item[\texttt{--export-wav}] Exportar la mezcla completa; combínalo con \texttt{--loudness-target} y \texttt{--true-peak-ceiling} para masterizar. Un objetivo inalcanzable falla de forma ruidosa en lugar de degradarse en silencio.
+  \item[\texttt{--export-wav}] Exportar la mezcla completa; combínalo con \texttt{--loudness-target} y \texttt{--true-peak-ceiling} para masterizar. Un objetivo fallado por más de 0,5 LU falla de forma ruidosa y no escribe archivo; cuando el techo de pico verdadero limita la ganancia, no alcanzar el objetivo es esperado y la exportación termina con un recibo que indica \texttt{bound=TruePeakCeiling}, nunca una degradación silenciosa.
   \item[\texttt{--export-stems <dir>}] Exportar stems con el mismo backend que la herramienta MCP; los interruptores de selección de pista pueden limitarlo a pistas nombradas.
   \item[\texttt{--apply-ops}] Confirmar un archivo de operaciones de edición como un solo lote.
   \item[\texttt{--export-song-overview}] Exportar la vista general de toda la canción (energía/frecuencia/densidad/emoción con un resumen de anomalías).
@@ -115,10 +115,10 @@ El recuento de herramientas debe leerse en vivo de las tres constantes de
 quedado obsoletos repetidamente y los manuales antiguos no coinciden entre sí. Este
 capítulo no da deliberadamente ningún número concreto.
 
-Algunas herramientas dependen de un proveedor inyectado por el host (p.\ ej.\ un
-servicio externo de canto SVS). La forma B no tiene inyector, así que llamar a una
-herramienta así devuelve el contrato \texttt{providerUnavailable} en lugar de fingir
-éxito.
+Las herramientas de canto SVS (\texttt{synthesize_singing} / \texttt{svs_job}) son un cliente MCP de un
+servicio externo Lingren SVS, no un proveedor inyectado por el host: el servidor MCP
+envía una partitura y consulta el trabajo por HTTP. Un envío fallido informa
+\texttt{IO_ERROR}, no el contrato \texttt{providerUnavailable}; no se finge éxito.
 
 \section{Mapa de temas de ayuda}
 

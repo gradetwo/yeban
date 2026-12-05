@@ -50,7 +50,7 @@ chapter is a guide, not a replacement. Common entries:
 
 \begin{description}
   \item[\texttt{--open <path>}] Open a given project directly (GUI or batch).
-  \item[\texttt{--export-wav}] Export the full mix; pair with \texttt{--loudness-target} and \texttt{--true-peak-ceiling} for mastering. An unreachable target fails loudly rather than silently degrading.
+  \item[\texttt{--export-wav}] Export the full mix; pair with \texttt{--loudness-target} and \texttt{--true-peak-ceiling} for mastering. A target missed by more than 0.5 LU fails loudly and writes no file; when the true-peak ceiling caps the gain, not reaching the target is expected and the export succeeds with a receipt reporting \texttt{bound=TruePeakCeiling} — never a silent degradation.
   \item[\texttt{--export-stems <dir>}] Export stems with the same backend as the MCP tool; track-selection switches can limit it to named tracks.
   \item[\texttt{--apply-ops}] Commit a file of edit operations as one batch.
   \item[\texttt{--export-song-overview}] Export the whole-song overview (energy/frequency/density/emotion with an anomaly summary).
@@ -109,9 +109,10 @@ The tool count must be read live from the three constants in
 repeatedly and old manuals disagree with each other. This chapter deliberately gives
 no concrete number.
 
-Some tools depend on a provider injected by the host (e.g.\ an external SVS singing
-service). Form B has no injector, so calling such a tool returns the
-\texttt{providerUnavailable} contract rather than pretending success.
+The SVS singing tools (\texttt{synthesize_singing} / \texttt{svs_job}) are an MCP client of
+an external Lingren SVS service, not a provider injected by the host: the MCP
+server submits a score and polls the job over HTTP. A failed submission reports
+\texttt{IO_ERROR}, not the \texttt{providerUnavailable} contract; no success is faked.
 
 \section{Help Topic Mapping}
 

@@ -50,7 +50,7 @@ Kapitel ist ein Leitfaden, kein Ersatz. Häufige Einträge:
 
 \begin{description}
   \item[\texttt{--open <path>}] Ein angegebenes Projekt direkt öffnen (GUI oder Batch).
-  \item[\texttt{--export-wav}] Den vollen Mix exportieren; für Mastering mit \texttt{--loudness-target} und \texttt{--true-peak-ceiling} kombinieren. Ein unerreichbares Ziel scheitert laut, statt still herabzustufen.
+  \item[\texttt{--export-wav}] Den vollen Mix exportieren; für Mastering mit \texttt{--loudness-target} und \texttt{--true-peak-ceiling} kombinieren. Ein Ziel, das um mehr als 0,5 LU verfehlt wird, scheitert laut und schreibt keine Datei; wenn die True-Peak-Obergrenze den Gain begrenzt, ist das Verfehlen erwartet und der Export gelingt mit einem Beleg, der \texttt{bound=TruePeakCeiling} meldet — nie eine stille Herabstufung.
   \item[\texttt{--export-stems <dir>}] Stems mit demselben Backend wie das MCP-Werkzeug exportieren; Spur-Auswahlschalter können ihn auf benannte Spuren begrenzen.
   \item[\texttt{--apply-ops}] Eine Datei mit Bearbeitungsoperationen als einen Batch festschreiben.
   \item[\texttt{--export-song-overview}] Die Übersicht des ganzen Songs exportieren (Energie/Frequenz/Dichte/Emotion mit einer Anomaliezusammenfassung).
@@ -109,9 +109,10 @@ Die Werkzeugzahl muss live aus den drei Konstanten in
 veraltet, und alte Handbücher widersprechen einander. Dieses Kapitel nennt absichtlich
 keine konkrete Zahl.
 
-Einige Werkzeuge hängen von einem vom Host injizierten Provider ab (z. B.\ einem externen SVS-Gesangs-
-dienst). Form B hat keinen Injector, daher liefert der Aufruf eines solchen Werkzeugs den
-\texttt{providerUnavailable}-Vertrag, statt Erfolg vorzutäuschen.
+Die SVS-Gesangswerkzeuge (\texttt{synthesize_singing} / \texttt{svs_job}) sind ein MCP-Client eines
+externen Lingren-SVS-Dienstes, kein vom Host injizierter Provider: der MCP-Server
+übermittelt eine Partitur und fragt den Auftrag per HTTP ab. Eine fehlgeschlagene
+Übermittlung meldet \texttt{IO_ERROR}, nicht den \texttt{providerUnavailable}-Vertrag; Erfolg wird nicht vorgetäuscht.
 
 \section{Zuordnung zu Hilfethemen}
 
