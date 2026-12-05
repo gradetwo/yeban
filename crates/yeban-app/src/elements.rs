@@ -6448,11 +6448,11 @@ mod tests {
         let app = std::fs::read_to_string(ui.join("app.slint")).expect("读取 app.slint 失败");
 
         assert!(
-            bar.contains("in-out property <string> branch-name: \"无分支\";"),
+            bar.contains("in-out property <string> branch-name: @tr(\"无分支\");"),
             "TransportHeaderBar 必须声明 branch-name 属性（无分支回退，⛔ 不用 \"main\"）"
         );
         assert!(
-            app.contains("in-out property <string> branch-name: \"无分支\";"),
+            app.contains("in-out property <string> branch-name: @tr(\"无分支\");"),
             "MainWindow 的 branch-name 初始回退必须是“无分支”，不能是 \"main\" 占位假值"
         );
         assert!(
