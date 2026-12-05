@@ -193,6 +193,8 @@ desfazer/refazer apenas se movem ao longo dessa cadeia de commits.
   \item \textbf{Máquina do tempo do arranjo (Undo Tree)}: Editar $\to$ Máquina do tempo do arranjo (Undo Tree)...; Cmd/Ctrl+Shift+H também a abre.
 \end{itemize}
 
+Quando não há nada para desfazer nem nada para refazer, os botões \textbf{Desfazer} e \textbf{Refazer} da barra de transporte ficam esmaecidos e não podem ser clicados: o estado ativo usa a cor de destaque do tema e o inativo o tom esmaecido (\texttt{skin-text-dim}); a ação padrão de acessibilidade também fica bloqueada, então um leitor de tela não a dispara enquanto o botão está desativado. O estado não é adivinhado pela interface: a cada commit o host grava os dois booleanos ``pode desfazer'' e ``pode refazer'' a partir da leitura da pilha de desfazer, e os botões apenas seguem esses valores.
+
 A Time Machine desenha apenas a cadeia de primeiros pais da ramificação atual (um histórico linear de desfazer), no máximo 6 nós: clique em qualquer nó de
 versão desenhado para retornar o projeto àquele estado; versões em ramificações anônimas não são desenhadas. Se houver versões mais antigas demais para
 caber, o painel informa quantas não foram desenhadas em vez de fingir que todas aparecem. A visão de branches não está conectada (\texttt{commitModel: none}) — não se pode trocar de branch nem criar commits aqui. O grafo de histórico é salvo com o projeto, mas por padrão mantém no máximo \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) e remove os mais antigos a cada escrita; versões antigas, portanto, não ficam preservadas para sempre.

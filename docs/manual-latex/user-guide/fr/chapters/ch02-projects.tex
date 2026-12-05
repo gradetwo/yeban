@@ -204,6 +204,8 @@ Yeban n'a pas de fonction « historique des versions » à part : chaque modific
   \item \textbf{Machine à remonter le temps (arbre d'annulation)}: Édition $\to$ Machine à remonter le temps (arbre d'annulation)…; Cmd/Ctrl+Shift+H l'ouvre également.
 \end{itemize}
 
+Quand il n'y a rien à annuler ni rien à refaire, les boutons \textbf{Annuler} et \textbf{Refaire} de la barre de transport s'assombrissent et ne sont pas cliquables : l'état actif utilise la couleur d'accent du thème, l'état inactif le ton atténué (\texttt{skin-text-dim}) ; l'action par défaut d'accessibilité est également bloquée, si bien qu'un lecteur d'écran ne la déclenche pas tant que le bouton est désactivé. L'état n'est pas deviné par l'interface : après chaque commit, l'hôte écrit les deux booléens « annulation possible » et « rétablissement possible » à partir de la lecture de la pile d'annulation, et les boutons ne suivent que ces valeurs.
+
 Le Time Machine ne dessine que la chaîne des premiers parents de la branche courante (un historique linéaire d'annulation), 6 nœuds au maximum: cliquez sur n'importe quel nœud de version dessiné pour
 rendre le projet à cet état; les versions des branches anonymes ne sont pas dessinées. S'il y a trop de versions anciennes à adapter, la
 les rapports des panels combien n'ont pas été dessinés plutôt que de faire semblant de tous sont montrés. La vue des branches n'est pas câblée (\texttt{commitModel: none}) : impossible ici de changer de branche ou de créer un commit. Le graphe d'historique est sauvegardé avec le projet, mais ne conserve par défaut que \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) et élimine les plus anciens à chaque écriture ; les anciennes versions ne sont donc pas conservées indéfiniment.
