@@ -90,6 +90,18 @@ arrastre sin dejar un estado a medio terminar.
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+\subsection{Densidad de la rejilla del arreglo}
+
+La rejilla del arreglo no es una regla de píxeles fija: cambia de escalón según el ancho de compás en píxeles y el numerador de la indicación de compás, y sus subdivisiones solo toman tres valores: 0, 2 o 4.
+
+\begin{itemize}
+  \item Números de compás: el paso de numeración parte de 1 y se duplica hasta que paso $\times$ ancho de compás llegue a 96 px; la unidad de las líneas de compás se duplica igual desde 1 hasta 15 px.
+  \item Marcas de tiempo: solo cuando la unidad de líneas es 1 y cada tiempo mide al menos 8 px; las líneas de tiempo en las pistas además requieren 24 px por tiempo.
+  \item Subdivisiones: 4 por tiempo (semicorcheas) desde 32 px por tiempo, 2 por tiempo (corcheas) desde 16 px, ninguna por debajo.
+\end{itemize}
+
+El número de tiempos es el numerador de la indicación del proyecto: 4/4 no está fijado en el código. Mientras no se conozca el ancho de compás (por ejemplo, el primer fotograma tras un arranque en frío), la rejilla vuelve al escalón más prudente: paso y unidad en 1, sin marcas de tiempo y sin subdivisiones.
+
 \section{Estirar, fusionar y editar con multiselección}
 
 Arrastrar el borde de un clip cambia solo su extensión temporal, no la altura ni el

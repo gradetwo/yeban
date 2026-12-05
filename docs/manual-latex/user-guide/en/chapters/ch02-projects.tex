@@ -159,6 +159,10 @@ the app reports the reason literally (e.g.\ ``拍号非法，无法计算片段�
 
 After opening a project, there are two ways to change the time signature: the time-signature readout in the transport bar (click to edit, type numerator/denominator such as 3/4; bar lines reflow to the new signature while existing clips keep their ticks) and MCP: `setTimeSignature` (top-level time signature) and `setTimeSignaturePoint` (a point in the time-signature map).
 
+Timecode readouts are fixed-width: 3 digits for the bar (from 1), 2 for the beat (from 1) and 3 for the in-beat tick (from 0), separated by dots --- ``001.02.240'' means bar 1, beat 2, tick 240. A bar number longer than three digits is written in full, not truncated.
+
+Where the invalid-meter error can come from: the meter in the New Project tab is a stepper --- the numerator is clamped to 1--32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 --- so ``invalid time signature, cannot compute clip length'' cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e.\ inputs that are not the new-project form.
+
 \screenshot{ch02-new-project-details}{The New Project tab showing the four inputs: tempo, key signature, time signature and sample rate}
 
 \section{Undo Is Versioning: the Time Machine}

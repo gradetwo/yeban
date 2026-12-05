@@ -169,6 +169,10 @@ silencio.
 
 Después de abrir un proyecto, hay dos formas de cambiar la indicación de compás: la lectura de indicación de compás en la barra de transporte (haz clic para editar, escribe numerador/denominador, por ejemplo 3/4; las líneas de compás se reordenan según la nueva indicación mientras los clips existentes conservan sus ticks) y MCP: `setTimeSignature` (indicación de compás de nivel superior) y `setTimeSignaturePoint` (un punto del mapa de indicación de compás).
 
+Las lecturas de timecode tienen ancho fijo: 3 dígitos para el compás (desde 1), 2 para el tiempo (desde 1) y 3 para el tick dentro del tiempo (desde 0), separados por puntos --- «001.02.240» significa compás 1, tiempo 2, tick 240. Un número de compás de más de tres dígitos se escribe completo, sin truncar.
+
+De dónde puede venir el error de compás inválido: la indicación de compás en la pestaña Nuevo proyecto es un paso a paso --- el numerador está limitado a 1--32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 ---, así que «invalid time signature, cannot compute clip length» no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.
+
 \screenshot{ch02-new-project-details}{La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo}
 
 \section{Deshacer es versionar: la Time Machine}

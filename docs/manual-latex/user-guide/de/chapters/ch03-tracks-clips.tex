@@ -89,6 +89,18 @@ abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+\subsection{Dichte des Arrangement-Rasters}
+
+Das Arrangement-Raster ist kein fester Pixelmaßstab: Es wechselt die Stufe mit der Taktbreite in Pixeln und dem Zähler der Taktart, und seine Unterteilungen kennen nur drei Werte --- 0, 2 oder 4.
+
+\begin{itemize}
+  \item Taktnummern: Die Nummerierungsschrittweite beginnt bei 1 und verdoppelt sich, bis Schritt $\times$ Taktbreite mindestens 96 px erreicht; die Einheit der Taktlinien verdoppelt sich ebenso ab 1, bis Einheit $\times$ Taktbreite 15 px erreicht.
+  \item Schlagmarken: nur wenn die Linieneinheit 1 ist und ein Schlag mindestens 8 px breit ist; Schlaglinien in den Spuren brauchen zusätzlich 24 px pro Schlag.
+  \item Unterteilungen: 4 pro Schlag (Sechzehntel) ab 32 px pro Schlag, 2 pro Schlag (Achtel) ab 16 px, darunter keine.
+\end{itemize}
+
+Die Schlagzahl ist der Zähler der Projekt-Taktart --- 4/4 ist nicht fest verdrahtet. Solange die Taktbreite noch unbekannt ist (etwa im ersten Bild nach einem Kaltstart), fällt das Raster auf die vorsichtigste Stufe zurück: Schritt und Einheit 1, keine Schlagmarken, keine Unterteilungen.
+
 \section{Dehnen, Zusammenführen und Bearbeiten mit Mehrfachauswahl}
 
 Das Ziehen an der Kante eines Clips ändert nur seine Zeitspanne, nicht die Tonhöhe oder

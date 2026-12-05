@@ -90,6 +90,18 @@ leaving a half-finished state.
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+\subsection{Arrangement Grid Density}
+
+The arrangement grid is not a fixed pixel ruler: it changes step with the bar pixel width and the time-signature numerator, and its subdivisions only ever take three values --- 0, 2 or 4.
+
+\begin{itemize}
+  \item Bar numbers: the numbering stride starts at 1 and doubles until stride $\times$ bar width is at least 96 px; the bar-line unit doubles from 1 the same way until unit $\times$ bar width reaches 15 px.
+  \item Beat ticks: only when the bar-line unit is 1 and each beat is at least 8 px wide; beat lines inside lanes additionally need 24 px per beat.
+  \item Subdivisions: 4 per beat (16ths) from 32 px per beat, 2 per beat (8ths) from 16 px, nothing below that.
+\end{itemize}
+
+The beat count is the project time signature's numerator --- 4/4 is not hard-coded. While the bar width is still unknown (for example the first frame after a cold start), the grid falls back to the most conservative step: stride and unit both 1, no beat ticks, no subdivisions.
+
 \section{Stretch, Merge and Multi-select Editing}
 
 Dragging a clip's edge changes only its time span, not the pitch or relative timing of

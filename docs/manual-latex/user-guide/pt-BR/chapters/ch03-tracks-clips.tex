@@ -87,6 +87,18 @@ arraste sem deixar um estado pela metade.
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+\subsection{Densidade da grade do arranjo}
+
+A grade do arranjo não é uma régua de pixels fixa: ela muda de degrau conforme a largura do compasso em pixels e o numerador da indicação de compasso, e suas subdivisões assumem apenas três valores --- 0, 2 ou 4.
+
+\begin{itemize}
+  \item Números de compasso: o passo de numeração começa em 1 e dobra até passo $\times$ largura do compasso chegar a 96 px; a unidade das linhas de compasso dobra do mesmo modo a partir de 1 até 15 px.
+  \item Marcas de tempo: só quando a unidade das linhas é 1 e cada tempo tem pelo menos 8 px; as linhas de tempo dentro das pistas exigem ainda 24 px por tempo.
+  \item Subdivisões: 4 por tempo (semicolcheias) a partir de 32 px por tempo, 2 por tempo (colcheias) a partir de 16 px, nada abaixo disso.
+\end{itemize}
+
+A contagem de tempos é o numerador da indicação do projeto --- 4/4 não está fixado no código. Enquanto a largura do compasso não for conhecida (por exemplo, o primeiro quadro após uma inicialização a frio), a grade volta ao degrau mais prudente: passo e unidade em 1, sem marcas de tempo e sem subdivisões.
+
 \section{Esticar, mesclar e edição com multisseleção}
 
 Arrastar a borda de um clip muda apenas seu intervalo de tempo, não a altura nem o tempo

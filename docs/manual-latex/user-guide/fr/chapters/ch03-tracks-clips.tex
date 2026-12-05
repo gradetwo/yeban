@@ -77,6 +77,18 @@ Le glisser-déposer offre un aperçu : l'application montre où le clip va atter
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+\subsection{Densité de la grille d'arrangement}
+
+La grille d'arrangement n'est pas une règle à pixels fixes : elle change de cran selon la largeur d'une mesure en pixels et le numérateur de la signature rythmique, et ses subdivisions ne prennent que trois valeurs --- 0, 2 ou 4.
+
+\begin{itemize}
+  \item Numéros de mesure : le pas de numérotation part de 1 et double jusqu'à ce que pas $\times$ largeur de mesure atteigne 96 px ; l'unité des lignes de mesure double de la même façon à partir de 1 jusqu'à 15 px.
+  \item Graduations de temps : seulement si l'unité des lignes vaut 1 et qu'un temps fait au moins 8 px ; les lignes de temps dans les pistes exigent en plus 24 px par temps.
+  \item Subdivisions : 4 par temps (doubles-croches) à partir de 32 px par temps, 2 par temps (croches) à partir de 16 px, rien en dessous.
+\end{itemize}
+
+Le nombre de temps est le numérateur de la signature du projet --- 4/4 n'est pas codé en dur. Tant que la largeur de mesure n'est pas connue (première image au démarrage à froid, par exemple), la grille retombe sur le cran le plus prudent : pas et unité à 1, aucune graduation de temps, aucune subdivision.
+
 \section{Étirement, fusion et multi-sélection}
 
 Étirer le bord d'un clip ne change que sa durée, pas la hauteur ni le timing relatif de ses notes (pour l'audio, cela change la plage de lecture). Pour joindre des clips adjacents en un seul morceau continu, alignez d'abord leurs limites, puis fusionnez ; les deux clips deviennent un seul, et annuler permet de revenir en arrière.
