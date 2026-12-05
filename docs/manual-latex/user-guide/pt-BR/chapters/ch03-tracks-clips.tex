@@ -285,6 +285,19 @@ terminou…»; o pedido não entra na fila nem é descartado em silêncio.
 …» e nenhum outro plugin é posto no lugar. Ao abrir um projeto não há aviso de
 plugin ausente: isso só aparece quando você realmente carrega naquela pista.
 
+Mais três regras regem a hospedagem de plugins nos renders offline. Os efeitos não são
+«somente o primeiro»: todo efeito externo não contornado e com vínculo de plugin roda na
+ordem da tabela de dispositivos, efeitos sem vínculo entram no recibo de não executados e os
+dispositivos **contornados** ficam fora do recibo — contornar é escolha explícita, não falha
+de hospedagem. O recibo de cadeia completa da interface e o recibo antigo do MCP são
+**nomeados separadamente**: a interface usa
+\texttt{unhosted\_external\_devices\_for\_chain}, então um segundo efeito deixa de ser
+informado por engano como não executado, enquanto o \texttt{unhosted\_external\_devices} do
+MCP mantém o sentido «segundo dispositivo vinculado, o primeiro vence» (o MCP não hospeda a
+cadeia VST3). O estado dos plugins também tem destino: o instantâneo tirado no carregamento
+viaja para o projeto com o vínculo e é restaurado antes de renderizar; instantâneo danificado
+ou restauração falha é falha ruidosa, nunca um render silencioso com o estado padrão.
+
 \subsection{Gestão de SFZ e da biblioteca de samples}
 
 «Ajustes $\to$ Sound Library Manager...» separa o conteúdo instalado dos downloads:

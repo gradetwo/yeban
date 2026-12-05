@@ -255,6 +255,19 @@ chargement refusé : … » et aucun autre plugin ne prend sa place. À l'ouvert
 d'un projet, aucun avis de plugin manquant : on ne le découvre qu'en chargeant
 réellement sur cette piste.
 
+Trois autres règles régissent l'hébergement des plugins dans les rendus hors ligne. Les
+effets ne sont pas «~seulement le premier~» : tous les effets externes non contournés et
+liés à un plugin s'exécutent dans l'ordre du tableau des périphériques, les effets non liés
+entrent dans le reçu des non-exécutés, et les périphériques **contournés** restent hors du
+reçu — le contournement est un choix explicite, pas un échec d'hébergement. Le reçu de
+chaîne complète de l'interface et l'ancien reçu MCP sont **nommés séparément~: l'interface
+utilise \texttt{unhosted\_external\_devices\_for\_chain}, si bien qu'un second effet n'est
+plus signalé à tort comme non exécuté, tandis que \texttt{unhosted\_external\_devices} de
+MCP garde son sens «~second périphérique lié, le premier gagne~» (MCP n'héberge pas la
+chaîne VST3). L'état des plugins a aussi sa place : l'instantané pris au chargement voyage
+dans le projet avec la liaison et est restauré avant le rendu ; un instantané abîmé ou une
+restauration échouée est un échec bruyant, jamais un rendu silencieux avec l'état par défaut.
+
 \subsection{SFZ et gestion de la bibliothèque d'échantillons}
 
 « Réglages $\to$ Sound Library Manager... » sépare les éléments installés des téléchargements :

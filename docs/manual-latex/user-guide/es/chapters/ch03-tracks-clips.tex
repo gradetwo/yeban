@@ -290,6 +290,20 @@ terminado…»; la petición no se encola ni se descarta en silencio.
 rechazada: …» y no se sustituye por otro plugin. Al abrir un proyecto no hay
 aviso de plugins ausentes: solo se descubre al cargar de verdad en esa pista.
 
+Tres reglas más gobiernan el alojamiento de plugins en los renders sin conexión. Los efectos
+no son «solo el primero»: todos los efectos externos no puenteados y con enlace de plugin se
+ejecutan en el orden de la tabla de dispositivos, los efectos sin enlace entran en el recibo
+de no ejecutados y los dispositivos **puenteados** quedan fuera del recibo — puentear es una
+elección explícita, no un fallo de alojamiento. El recibo de cadena completa de la interfaz y
+el recibo antiguo de MCP se **nombran por separado**: la interfaz usa
+\texttt{unhosted\_external\_devices\_for\_chain}, así que un segundo efecto ya no se informa
+por error como no ejecutado, mientras que \texttt{unhosted\_external\_devices} de MCP
+conserva su sentido de «segundo dispositivo enlazado, gana el primero» (MCP no aloja la
+cadena VST3). El estado de los plugins también tiene destino: la instantánea tomada al
+cargar viaja al proyecto con el enlace y se restaura antes de renderizar; una instantánea
+dañada o una restauración fallida es un fallo ruidoso, nunca un render silencioso con el
+estado por defecto.
+
 \subsection{Gestión de SFZ y de la biblioteca de samples}
 
 «Ajustes $\to$ Sound Library Manager...» separa lo instalado de las descargas:

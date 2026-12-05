@@ -290,6 +290,18 @@ row is refused; the red row reads ``plugin unavailable, load refused: ...'' and 
 other plugin is substituted. Opening a project gives no missing-plugin notice —
 you only find out when you actually load on that track.
 
+Three more rules govern plugin hosting in offline renders. Effects are not
+"first only": every non-bypassed external effect with a plugin binding on a track runs in
+device-table order, unbound effects land in the not-executed receipt, and **bypassed**
+devices stay out of the receipt — bypass is an explicit choice, not a hosting failure. The
+GUI full-chain receipt and the MCP legacy receipt are **named separately**: the GUI uses
+\texttt{unhosted\_external\_devices\_for\_chain}, so a second effect is no longer
+misreported as not executed, while the MCP \texttt{unhosted\_external\_devices} keeps its
+"second bound device, first wins" meaning (MCP does not host the VST3 chain). Plugin state
+also has a home: the state snapshot taken at load time travels into the project with the
+binding and is restored before rendering; a damaged snapshot or a failed restore is a loud
+failure, never a silent render with default state.
+
 \subsection{SFZ and sample-library management}
 
 Settings $\to$ Sound Library Manager... separates installed content from downloads:

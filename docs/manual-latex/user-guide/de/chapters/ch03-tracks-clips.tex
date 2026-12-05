@@ -294,6 +294,19 @@ beendet…“; die Anfrage wird weder eingereiht noch stillschweigend verworfen.
 ein. Beim Öffnen eines Projekts gibt es keinen Hinweis auf fehlende Plugins —
 das fällt erst auf, wenn Sie auf dieser Spur tatsächlich laden.
 
+Drei weitere Regeln gelten für das Plugin-Hosting in Offline-Renders. Effekte werden nicht
+„nur der erste``: jeder nicht umgangene externe Effekt mit Plugin-Bindung läuft in der
+Reihenfolge der Gerätetabelle, ungebundene Effekte landen im Nicht-ausgeführt-Beleg, und
+**umgangene** Geräte bleiben aus dem Beleg heraus — Umgehen ist eine ausdrückliche Wahl,
+kein Hosting-Fehler. Der Ganzketten-Beleg der GUI und der alte MCP-Beleg sind **getrennt
+benannt**: die GUI nutzt \texttt{unhosted\_external\_devices\_for\_chain}, ein zweiter
+Effekt wird also nicht mehr fälschlich als nicht ausgeführt gemeldet, während MCPs
+\texttt{unhosted\_external\_devices} seine Bedeutung „zweites gebundenes Gerät, das erste
+gewinnt`` behält (MCP hostet die VST3-Kette nicht). Auch der Plugin-Zustand hat einen Ort:
+der beim Laden genommene Schnappschuss wandert mit der Bindung ins Projekt und wird vor dem
+Rendern wiederhergestellt; ein beschädigter Schnappschuss oder eine fehlgeschlagene
+Wiederherstellung ist ein lauter Fehler, nie ein stilles Rendern mit Standardzustand.
+
 \subsection{SFZ und Sample-Bibliothek verwalten}
 
 „Einstellungen $\to$ Sound Library Manager...“ trennt installierte Inhalte von Downloads:
