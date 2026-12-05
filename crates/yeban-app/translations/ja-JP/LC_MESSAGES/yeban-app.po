@@ -290,8 +290,8 @@ msgstr "ミックス"
 msgid "打开底部 混音控制台 (X)"
 msgstr "下部ミキサーコンソールを開く (X)"
 
-msgid "打开底部 设备机架 (F9)"
-msgstr "下部デバイスラックを開く (F9)"
+msgid "打开底部 设备机架 (D / F9)"
+msgstr "下部デバイスラックを開く (D / F9)"
 
 msgid "主控推子归 0 dB"
 msgstr "マスターバスフェーダーを0 dBへ"
@@ -311,11 +311,11 @@ msgstr "ミキサーコンソール (X)"
 msgid "设备机架"
 msgstr "デバイスラック"
 
-msgid "设备机架 (F9)"
-msgstr "デバイスラック (F9)"
+msgid "设备机架 (D / F9)"
+msgstr "デバイスラック (D / F9)"
 
-msgid "设备堆叠 (Stacked) (F3)"
-msgstr "デバイススタック (Stacked) (F3)"
+msgid "设备堆叠 (F3)"
+msgstr "デバイススタック (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "下部コンソールを最大化／復元"
@@ -2874,8 +2874,8 @@ msgstr "▶ 再生中"
 msgid "为当前轨新建发送"
 msgstr "現在のトラックに新規センド"
 
-msgid "声像：当前轨归中"
-msgstr "パン：現在のトラックを中央に"
+msgid "声像归中"
+msgstr "パンを中央に"
 
 msgid "已排队"
 msgstr "キュー済み"

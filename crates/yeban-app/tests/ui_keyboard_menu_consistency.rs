@@ -183,7 +183,9 @@ fn device_rack_menu_naming_is_consistent() {
     let s = code_lines(APP);
     assert!(!s.contains("DSP 效果器机架"));
     assert!(!s.contains("打开底部 设备机架 (DSP)"));
-    assert!(s.contains("title: @tr(\"设备机架\")")); // i18n 后源码表示为 @tr 形式（line/ui-i18n）
+    // T-FIX-2005498 A-07：视图菜单「设备机架」补了 (D / F9) 键位提示，标题随之改名；
+    // 命名统一的本意（不用「DSP 效果器机架」）不变。
+    assert!(s.contains("title: @tr(\"设备机架 (D / F9)\")")); // i18n 后源码表示为 @tr 形式（line/ui-i18n）
 }
 
 /// **判据 ⑦**：`on_trigger_shortcut` 不再与界面分支重复处理功能键。

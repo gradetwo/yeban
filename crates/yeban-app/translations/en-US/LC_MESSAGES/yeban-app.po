@@ -290,8 +290,8 @@ msgstr "Mix"
 msgid "打开底部 混音控制台 (X)"
 msgstr "Open Lower Mixer Console (X)"
 
-msgid "打开底部 设备机架 (F9)"
-msgstr "Open Lower Device Rack (F9)"
+msgid "打开底部 设备机架 (D / F9)"
+msgstr "Open Lower Device Rack (D / F9)"
 
 msgid "主控推子归 0 dB"
 msgstr "Reset Master Fader to 0 dB"
@@ -311,11 +311,11 @@ msgstr "Mixer Console (X)"
 msgid "设备机架"
 msgstr "Device Rack"
 
-msgid "设备机架 (F9)"
-msgstr "Device Rack (F9)"
+msgid "设备机架 (D / F9)"
+msgstr "Device Rack (D / F9)"
 
-msgid "设备堆叠 (Stacked) (F3)"
-msgstr "Device Stack (Stacked) (F3)"
+msgid "设备堆叠 (F3)"
+msgstr "Device Stack (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Maximize / Restore Lower Console"
@@ -2880,8 +2880,8 @@ msgstr "▶ Playing"
 msgid "为当前轨新建发送"
 msgstr "New send for current track"
 
-msgid "声像：当前轨归中"
-msgstr "Pan: center current track"
+msgid "声像归中"
+msgstr "Center Pan"
 
 msgid "已排队"
 msgstr "Queued"

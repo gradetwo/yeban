@@ -290,8 +290,8 @@ msgstr "Mixage"
 msgid "打开底部 混音控制台 (X)"
 msgstr "Ouvrir la console de mixage inférieure (X)"
 
-msgid "打开底部 设备机架 (F9)"
-msgstr "Ouvrir le rack d'appareils inférieur (F9)"
+msgid "打开底部 设备机架 (D / F9)"
+msgstr "Ouvrir le rack d'appareils inférieur (D / F9)"
 
 msgid "主控推子归 0 dB"
 msgstr "Remettre le fader master à 0 dB"
@@ -311,11 +311,11 @@ msgstr "Console de mixage (X)"
 msgid "设备机架"
 msgstr "Rack d'appareils"
 
-msgid "设备机架 (F9)"
-msgstr "Rack d'appareils (F9)"
+msgid "设备机架 (D / F9)"
+msgstr "Rack d'appareils (D / F9)"
 
-msgid "设备堆叠 (Stacked) (F3)"
-msgstr "Pile d'appareils (Stacked) (F3)"
+msgid "设备堆叠 (F3)"
+msgstr "Pile d'appareils (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Agrandir / restaurer la console inférieure"
@@ -2874,8 +2874,8 @@ msgstr "▶ Lecture"
 msgid "为当前轨新建发送"
 msgstr "Nouvel envoi pour la piste actuelle"
 
-msgid "声像：当前轨归中"
-msgstr "Panoramique : centrer la piste actuelle"
+msgid "声像归中"
+msgstr "Centrer le panoramique"
 
 msgid "已排队"
 msgstr "En file"

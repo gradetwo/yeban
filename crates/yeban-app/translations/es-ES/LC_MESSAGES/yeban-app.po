@@ -290,8 +290,8 @@ msgstr "Mezcla"
 msgid "打开底部 混音控制台 (X)"
 msgstr "Abrir el mezclador inferior (X)"
 
-msgid "打开底部 设备机架 (F9)"
-msgstr "Abrir el rack de dispositivos inferior (F9)"
+msgid "打开底部 设备机架 (D / F9)"
+msgstr "Abrir el rack de dispositivos inferior (D / F9)"
 
 msgid "主控推子归 0 dB"
 msgstr "Restablecer el fader maestro a 0 dB"
@@ -311,11 +311,11 @@ msgstr "Mezclador (X)"
 msgid "设备机架"
 msgstr "Rack de dispositivos"
 
-msgid "设备机架 (F9)"
-msgstr "Rack de dispositivos (F9)"
+msgid "设备机架 (D / F9)"
+msgstr "Rack de dispositivos (D / F9)"
 
-msgid "设备堆叠 (Stacked) (F3)"
-msgstr "Pila de dispositivos (Stacked) (F3)"
+msgid "设备堆叠 (F3)"
+msgstr "Pila de dispositivos (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Maximizar / restaurar la consola inferior"
@@ -2874,8 +2874,8 @@ msgstr "▶ Reproduciendo"
 msgid "为当前轨新建发送"
 msgstr "Nuevo envío para la pista actual"
 
-msgid "声像：当前轨归中"
-msgstr "Panorámica: centrar pista actual"
+msgid "声像归中"
+msgstr "Centrar panorama"
 
 msgid "已排队"
 msgstr "En cola"

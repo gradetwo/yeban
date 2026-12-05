@@ -2075,7 +2075,7 @@ export component MainWindow inherits Window {
         Menu {
             title: @tr("混音");
             MenuItem { title: @tr("打开底部 混音控制台 (X)"); activated => { root.command-execute("tab-mixer"); } }
-            MenuItem { title: @tr("打开底部 设备机架 (F9)"); activated => { root.command-execute("tab-devices"); } }
+            MenuItem { title: @tr("打开底部 设备机架 (D / F9)"); activated => { root.command-execute("tab-devices"); } }
             MenuSeparator {}
             MenuItem { title: @tr("主控推子归 0 dB"); activated => { root.command-execute("master-reset-fader"); } }
             MenuItem { title: @tr("显隐 监听控制室 (Control Room)"); activated => { root.command-execute("toggle-control-room"); } }
@@ -2085,8 +2085,8 @@ export component MainWindow inherits Window {
             //   · 声像 → 与混音条双击归中同一条提交（宿主 `commit_mixer_reset(Pan)`）；
             //   · EQ   → `device-insert-eq`（与轨道菜单「插入参量均衡 EQ」同一条）；
             //   · 发送 → `send-create`（与发送条「新建发送」同一条）。
-            MenuItem { title: @tr("声像：当前轨归中"); activated => { root.command-execute("mixer-pan-center"); } }
-            MenuItem { title: @tr("给当前轨插入 参量均衡 EQ"); activated => { root.command-execute("mixer-insert-eq"); } }
+            MenuItem { title: @tr("声像归中"); activated => { root.command-execute("mixer-pan-center"); } }
+            MenuItem { title: @tr("给当前轨插入 参量均衡 EQ"); activated => { root.command-execute("insert-eq"); } }
             MenuItem { title: @tr("为当前轨新建发送"); activated => { root.command-execute("mixer-new-send"); } }
         }
         Menu {
@@ -2095,8 +2095,8 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("混音控制台 (X)"); activated => { root.command-execute("tab-mixer"); } }
             // ⭐ T-FIX-994：素材池专用入口 —— 与混音控制台同一页，但直接点名面板。
             MenuItem { title: @tr("素材池"); activated => { root.open-asset-pool(); } }
-            MenuItem { title: @tr("设备机架 (F9)"); activated => { root.command-execute("tab-devices"); } }
-            MenuItem { title: @tr("设备堆叠 (Stacked) (F3)"); activated => { root.command-execute("tab-stacked"); } }
+            MenuItem { title: @tr("设备机架 (D / F9)"); activated => { root.command-execute("tab-devices"); } }
+            MenuItem { title: @tr("设备堆叠 (F3)"); activated => { root.command-execute("tab-stacked"); } }
             MenuItem { title: @tr("路由图"); activated => { root.command-execute("tab-routing"); } }
             MenuItem { title: @tr("全曲总览 Fit Arrangement (Shift+Z)"); activated => { root.command-execute("zoom-to-fit"); } }
             MenuSeparator {}

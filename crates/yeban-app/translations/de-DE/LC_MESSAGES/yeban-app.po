@@ -290,8 +290,8 @@ msgstr "Mix"
 msgid "打开底部 混音控制台 (X)"
 msgstr "Unteres Mischpult öffnen (X)"
 
-msgid "打开底部 设备机架 (F9)"
-msgstr "Unteres Geräte-Rack öffnen (F9)"
+msgid "打开底部 设备机架 (D / F9)"
+msgstr "Unteres Geräte-Rack öffnen (D / F9)"
 
 msgid "主控推子归 0 dB"
 msgstr "Master-Fader auf 0 dB zurücksetzen"
@@ -311,11 +311,11 @@ msgstr "Mischpult (X)"
 msgid "设备机架"
 msgstr "Geräte-Rack"
 
-msgid "设备机架 (F9)"
-msgstr "Geräte-Rack (F9)"
+msgid "设备机架 (D / F9)"
+msgstr "Geräte-Rack (D / F9)"
 
-msgid "设备堆叠 (Stacked) (F3)"
-msgstr "Geräte-Stapel (Stacked) (F3)"
+msgid "设备堆叠 (F3)"
+msgstr "Geräte-Stapel (F3)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Untere Konsole maximieren / wiederherstellen"
@@ -2874,8 +2874,8 @@ msgstr "▶ Wiedergabe"
 msgid "为当前轨新建发送"
 msgstr "Neuer Send für aktuelle Spur"
 
-msgid "声像：当前轨归中"
-msgstr "Panorama: aktuelle Spur zentrieren"
+msgid "声像归中"
+msgstr "Pan zentrieren"
 
 msgid "已排队"
 msgstr "In Warteschlange"
