@@ -1254,10 +1254,33 @@ impl RenderPlan {
 
         // 侧链声明（`#337` 的另一半：边本身不搬音频，但声明要留给键挂接）。
         // `BTreeMap` 值迭代 = 边身份升序 ⇒ 挂接时"第一条生效"即按此顺序。
+        //
+        // ⭐ T-FIX-2006279（审计 431 F-02）：**只有音轨能当键源**。辅助返回轨
+        // 可由 `BusToMaster` 边的源端识别，主总线由 `master` 参数给出；来自
+        // 这两类总线的侧链边在此不求值，并**响亮告警**（⛔ 不静默吞掉）。
+        // 模型 `Op::ConnectRouting` 已在落盘前拒绝这种边，UI 候选面也不给选，
+        // 这里是第三道闸：经手改工程 / 旧工程绕过前两层时仍不会悄悄求值。
+        let bus_key_sources: BTreeSet<EntityId> = graph
+            .edges
+            .values()
+            .filter(|edge| edge.kind == RoutingKind::BusToMaster)
+            .map(|edge| edge.source_node)
+            .collect();
         let sidechain_edges: Vec<SidechainEdgeDecl> = graph
             .edges
             .values()
             .filter(|edge| edge.kind == RoutingKind::Sidechain)
+            .filter(|edge| {
+                let is_bus = edge.source_node == master
+                    || bus_key_sources.contains(&edge.source_node);
+                if is_bus {
+                    eprintln!(
+                        "[yeban-render] WARN: sidechain edge {} ignored: key source {} is a bus, not a track",
+                        edge.id, edge.source_node
+                    );
+                }
+                !is_bus
+            })
             .map(|edge| {
                 (
                     edge.id,
@@ -4605,5 +4628,31 @@ mod tests {
                 baseline = Some(out.digest);
             }
         }
+    }
+
+    /// ⭐ T-FIX-2006279 红对照判据（渲染挂接层）：总线键源的侧链边不求值。
+    #[test]
+    fn sidechain_edges_from_bus_sources_are_not_evaluated() {
+        let master = ulid(0xFFFF);
+        let key_bus = ulid(2);
+        let lead = ulid(3);
+        let mut side = edge(key_bus, lead, None);
+        side.kind = RoutingKind::Sidechain;
+        let mut bus_to_master = edge(key_bus, master, None);
+        bus_to_master.kind = RoutingKind::BusToMaster;
+        let g = graph(&[master, key_bus, lead], vec![side, bus_to_master]);
+        let plan = RenderPlan::compile_with_latencies(
+            &g,
+            master,
+            RenderOptions::default(),
+            &BTreeMap::new(),
+        )
+        .expect("compile");
+        assert!(
+            plan.sidechain_edges
+                .iter()
+                .all(|(_, source, ..)| *source != key_bus),
+            "总线键源的侧链边不得进入求值挂接"
+        );
     }
 }

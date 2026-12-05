@@ -2845,6 +2845,22 @@ impl Op {
                         return Err(ModelError::RoutingNodeNotFound { id: endpoint });
                     }
                 }
+                // ⭐ T-FIX-2006279（审计 431 F-02）：侧链键源只能是音轨。
+                // 经 MCP / 工程文件传入的辅助返回 / 主总线键源在落盘前响亮拒绝，
+                // 错误给出可执行的稳定短语（UI 候选面与渲染挂接同口径）。
+                if edge.kind == RoutingKind::Sidechain
+                    && doc.tracks.get(&edge.source_node).is_some_and(|track| {
+                        matches!(
+                            track.kind,
+                            crate::project::TrackKind::AuxReturn
+                                | crate::project::TrackKind::Master
+                        )
+                    })
+                {
+                    return Err(ModelError::SidechainSourceIsBus {
+                        source: edge.source_node,
+                    });
+                }
                 if doc.routing_graph.edges.contains_key(&edge.id) {
                     return Err(ModelError::DuplicateEntityId { id: edge.id });
                 }
@@ -14869,5 +14885,46 @@ mod tests {
             shrink.apply(&mut doc).expect("缩长度必须成");
             assert_eq!(doc.tracks[&f.lead].clips[&f.placement].duration_ticks, 1000);
         }
+    }
+
+    /// ⭐ T-FIX-2006279 红对照判据（模型校验层）：总线键源在落盘前拒绝。
+    #[test]
+    fn connect_sidechain_from_bus_is_rejected_before_write() {
+        let mut doc = YebanProjectV1::default();
+        let bus = EntityId::new();
+        let lead = EntityId::new();
+        doc.tracks.insert(
+            bus,
+            TrackV3 {
+                id: bus,
+                kind: TrackKind::AuxReturn,
+                ..TrackV3::default()
+            },
+        );
+        doc.tracks.insert(
+            lead,
+            TrackV3 {
+                id: lead,
+                ..TrackV3::default()
+            },
+        );
+        doc.routing_graph.nodes = vec![bus, lead];
+        let op = Op::ConnectRouting {
+            edge: RoutingEdge {
+                id: EntityId::new(),
+                source_node: bus,
+                destination_node: lead,
+                kind: RoutingKind::Sidechain,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        };
+        assert_eq!(
+            op.apply(&mut doc),
+            Err(ModelError::SidechainSourceIsBus { source: bus }),
+            "来自总线的侧链键源必须响亮拒绝"
+        );
+        assert!(doc.routing_graph.edges.is_empty(), "拒绝时工程零改动");
     }
 }

@@ -434,6 +434,18 @@ pub enum ModelError {
         edge: EntityId,
     },
 
+    /// 侧链键源是总线（辅助返回 / 主总线）：**只有音轨能当键源**。
+    ///
+    /// `Op::ConnectRouting` 在落盘前就拒绝这种边；UI 候选面同样排除总线，
+    /// 渲染挂接则忽略并告警 —— 三层同口径，⛔ 不静默吞掉。
+    #[error(
+        "sidechain key source `{source}` is a bus; only audio/MIDI tracks may drive a sidechain"
+    )]
+    SidechainSourceIsBus {
+        /// 被当作键源的总线身份。
+        source: EntityId,
+    },
+
     /// 同一集合中出现了重复身份。
     #[error("duplicate entity id `{id}`")]
     DuplicateEntityId {

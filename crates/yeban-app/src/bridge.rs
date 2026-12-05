@@ -11121,11 +11121,21 @@ pub fn project_sidechain_info(project: &YebanProjectV1, track: Option<&TrackV3>)
 /// 循环切换展示轨的侧链键源 (G-S1)。
 #[must_use]
 pub fn sidechain_cycle_ops(project: &YebanProjectV1, track_id: EntityId) -> Vec<Op> {
+    // ⭐ T-FIX-2006279（审计 431 F-02）：键源只能是**音轨**——辅助返回轨与主总线
+    // 都是总线，即使经 MCP / 工程文件以其它途径连上，v1 也不求值。候选面就把它们
+    // 排除：UI 不可选 ⇒ 不会误会"选上了却没效果"。模型前置条件与渲染挂接另行拒绝/
+    // 忽略来自总线的键边（三处同口径，⛔ 不靠单一层兜底）。
     let candidates: Vec<EntityId> = project
         .tracks
         .keys()
         .copied()
-        .filter(|&id| id != track_id && id != project.master_bus_track_id)
+        .filter(|&id| {
+            id != track_id
+                && id != project.master_bus_track_id
+                && project.tracks.get(&id).is_none_or(|candidate| {
+                    !matches!(candidate.kind, TrackKind::AuxReturn | TrackKind::Master)
+                })
+        })
         .collect();
 
     let mut choices: Vec<Option<EntityId>> = Vec::with_capacity(candidates.len() + 1);
@@ -16759,5 +16769,29 @@ mod tests {
             7,
             "尾部 100 个响样本必须落进最后 7 个 bin：{peaks:?}"
         );
+    }
+
+    /// ⭐ T-FIX-2006279 红对照判据（UI 候选层）：辅助返回轨不得成为侧链键源。
+    #[test]
+    fn sidechain_candidates_exclude_bus_tracks() {
+        let mut project = filled_project();
+        let ids: Vec<EntityId> = project
+            .tracks
+            .keys()
+            .copied()
+            .filter(|&id| id != project.master_bus_track_id)
+            .collect();
+        assert!(ids.len() >= 2);
+        let key_bus = ids[1];
+        if let Some(track) = project.tracks.get_mut(&key_bus) {
+            track.kind = TrackKind::AuxReturn;
+        }
+        let ops = sidechain_cycle_ops(&project, ids[0]);
+        for op in &ops {
+            let Op::ConnectRouting { edge } = op else {
+                continue;
+            };
+            assert_ne!(edge.source_node, key_bus, "辅助返回轨不得成为侧链键源");
+        }
     }
 }
