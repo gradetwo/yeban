@@ -142,6 +142,14 @@ view; F6 returns to the Arrangement view.
 
 \screenshot{ch03-clip-matrix}{The Clip Launch Matrix with cells arranged by track, one cell firing}
 
+\subsection{Clip Peak Normalization and the Gain Label}
+
+The clip context menu offers ``Normalize peak (-1 dB)'' and ``Clip gain (dB)'', both audio-only. Peak normalization computes a new clip gain from the clip's measured peak (the same data source as the drawn waveform) so the peak lands at -1.0 dBFS: the new value is the old gain plus the dB difference between -1.0 dB and the peak (\texttt{new = old + (-1.0 - 20*log10(peak))}). It only changes the clip gain (the single write path \texttt{Op::SetClipGain}) and never touches the audio itself; on success the toast reports the peak and the gain change, for example peak 0.5000, gain +0.00 → +5.02 dB. The sibling entry ``Clip gain (dB)'' sets the gain directly from the typed value, which must be a finite number and may carry a \texttt{dB} suffix and surrounding whitespace.
+
+The entries refuse loudly (the toast states the reason) instead of silently skipping, when: no project is open; the selected clip is a MIDI clip; the clip content is no longer in the content pool; the waveform has not been analyzed yet (empty peak cache: missing or unanalyzed asset); the peak is 0 (a silent source) or not a finite positive number; the typed gain fails to parse; or the undo commit fails.
+
+At the right end of the timeline clip block (to the right of the title) the gain label shows the clip's real gain \texttt{ClipContent::Audio.gain\_db}, formatted like \texttt{-1.5dB} or \texttt{0dB}; a muted clip shows \texttt{Muted} and a MIDI clip shows no dB value. When the block is narrower than 110 px the label hides automatically so the title stays fully visible.
+
 \section{Clip Mute}
 
 Clip mute acts on \textbf{one clip only}. It is a different thing from track mute: track mute silences the whole track, whereas clip mute silences just the selected clip.

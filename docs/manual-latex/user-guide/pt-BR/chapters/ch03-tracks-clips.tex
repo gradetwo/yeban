@@ -140,6 +140,14 @@ de Arranjo.
 
 \screenshot{ch03-clip-matrix}{A Matriz de Disparo de Clips com as células organizadas por faixa, uma célula disparando}
 
+\subsection{Normalização de pico do clipe e rótulo de ganho}
+
+O menu de contexto do clipe oferece «Normalizar pico (-1 dB)» e «Ganho do clipe (dB)», ambos só para clipes de áudio. A normalização de pico calcula um novo ganho de clipe a partir do pico medido do clipe (a mesma fonte de dados da forma de onda desenhada) para que o pico caia em -1,0 dBFS: o novo valor é o ganho anterior mais a diferença em dB entre -1,0 dB e o pico (\texttt{new = old + (-1.0 - 20*log10(peak))}). Ela só muda o ganho do clipe (o único caminho de escrita, \texttt{Op::SetClipGain}) e nunca toca o áudio em si; em caso de sucesso, a notificação informa o pico e a mudança de ganho, por exemplo pico 0,5000, ganho +0,00 → +5,02 dB. A entrada vizinha «Ganho do clipe (dB)» define o ganho diretamente a partir do valor digitado, que deve ser um número finito e pode trazer o sufixo \texttt{dB} e espaços em branco ao redor.
+
+As entradas recusam em voz alta (a notificação indica o motivo) em vez de ignorar em silêncio, quando: nenhum projeto está aberto; o clipe selecionado é um clipe MIDI; o conteúdo do clipe não está mais no pool de conteúdo; a forma de onda ainda não foi analisada (cache de picos vazio: asset ausente ou não analisado); o pico é 0 (uma fonte silenciosa) ou não é um número positivo finito; o valor de ganho digitado não pode ser interpretado; ou falha a confirmação de desfazer.
+
+Na extremidade direita do bloco do clipe na linha do tempo (à direita do título), o rótulo de ganho mostra o ganho real do clipe, \texttt{ClipContent::Audio.gain\_db}, no formato \texttt{-1.5dB} ou \texttt{0dB}; um clipe silenciado mostra \texttt{Muted} e um clipe MIDI não mostra valor em dB. Quando o bloco tem menos de 110 px de largura, o rótulo se oculta automaticamente para que o título permaneça totalmente visível.
+
 \section{Mudo do clipe}
 
 O mudo do clipe age sobre \textbf{um único clipe}. Não é a mesma coisa que o mudo da pista: o mudo da pista silencia a pista inteira, o do clipe silencia apenas o clipe selecionado.

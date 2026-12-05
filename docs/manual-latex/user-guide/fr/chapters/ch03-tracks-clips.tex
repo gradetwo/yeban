@@ -120,6 +120,14 @@ Sélectionner un clip montre son identité (nom, piste d'appartenance) et les pa
 
 \screenshot{ch03-clip-matrix}{La matrice de lancement Clip, avec des cellules disposées par piste, dont une en cours de déclenchement}
 
+\subsection{Normalisation de crête du clip et étiquette de gain}
+
+Le menu contextuel du clip propose « Normaliser le pic (-1 dB) » et « Gain du clip (dB) », tous deux réservés aux clips audio. La normalisation de crête calcule un nouveau gain de clip à partir du pic mesuré du clip (la même source de données que la forme d'onde affichée) pour que le pic tombe à -1,0 dBFS : la nouvelle valeur est l'ancien gain plus la différence en dB entre -1,0 dB et le pic (\texttt{new = old + (-1.0 - 20*log10(peak))}). Elle ne modifie que le gain du clip (le seul chemin d'écriture, \texttt{Op::SetClipGain}) et ne touche jamais l'audio lui-même ; en cas de réussite, la notification indique le pic et la variation de gain, par exemple pic 0,5000, gain +0,00 → +5,02 dB. L'entrée voisine « Gain du clip (dB) » fixe le gain directement d'après la valeur saisie, qui doit être un nombre fini et peut porter le suffixe \texttt{dB} et des espaces autour.
+
+Les entrées refusent bruyamment (la notification indique la raison) au lieu d'ignorer silencieusement, quand : aucun projet n'est ouvert ; le clip sélectionné est un clip MIDI ; le contenu du clip n'est plus dans le pool de contenu ; la forme d'onde n'a pas encore été analysée (cache de pics vide : asset absent ou non analysé) ; le pic vaut 0 (source silencieuse) ou n'est pas un nombre positif fini ; la valeur de gain saisie ne s'interprète pas ; ou la validation d'annulation échoue.
+
+À l'extrémité droite du bloc de clip dans la timeline (à droite du titre), l'étiquette de gain affiche le gain réel du clip, \texttt{ClipContent::Audio.gain\_db}, au format \texttt{-1.5dB} ou \texttt{0dB} ; un clip muet affiche \texttt{Muted} et un clip MIDI n'affiche aucune valeur en dB. Quand le bloc fait moins de 110 px de large, l'étiquette se masque automatiquement pour que le titre reste entièrement visible.
+
 \section{Muet du clip}
 
 Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que le muet de la piste : le muet de piste rend toute la piste silencieuse, le muet du clip ne rend muet que le clip sélectionné.

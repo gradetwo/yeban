@@ -143,6 +143,14 @@ cambia a la vista de sesión; F6 vuelve a la vista de arreglo.
 
 \screenshot{ch03-clip-matrix}{La matriz de lanzamiento de clips con las celdas dispuestas por pista, una celda disparando}
 
+\subsection{Normalización de pico del clip y etiqueta de ganancia}
+
+El menú contextual del clip ofrece «Normalizar pico (-1 dB)» y «Ganancia del clip (dB)», solo para clips de audio. La normalización de pico calcula una nueva ganancia del clip a partir del pico medido del clip (la misma fuente de datos que la forma de onda dibujada) para que el pico quede en -1,0 dBFS: el nuevo valor es la ganancia anterior más la diferencia en dB entre -1,0 dB y el pico (\texttt{new = old + (-1.0 - 20*log10(peak))}). Solo cambia la ganancia del clip (la única ruta de escritura, \texttt{Op::SetClipGain}) y nunca toca el audio en sí; si tiene éxito, el aviso informa el pico y el cambio de ganancia, por ejemplo pico 0,5000, ganancia +0,00 → +5,02 dB. La entrada vecina «Ganancia del clip (dB)» fija la ganancia directamente desde el valor escrito, que debe ser un número finito y puede llevar el sufijo \texttt{dB} y espacios en blanco alrededor.
+
+Las entradas rechazan en voz alta (el aviso indica el motivo) en lugar de omitir en silencio, cuando: no hay ningún proyecto abierto; el clip seleccionado es un clip MIDI; el contenido del clip ya no está en el pool de contenido; la forma de onda aún no se ha analizado (caché de picos vacía: asset ausente o sin analizar); el pico es 0 (una fuente silenciosa) o no es un número positivo finito; el valor de ganancia escrito no se puede interpretar; o falla la confirmación de deshacer.
+
+En el extremo derecho del bloque del clip en la línea de tiempo (a la derecha del título), la etiqueta de ganancia muestra la ganancia real del clip, \texttt{ClipContent::Audio.gain\_db}, con formato como \texttt{-1.5dB} o \texttt{0dB}; un clip silenciado muestra \texttt{Muted} y un clip MIDI no muestra valor en dB. Cuando el bloque es más estrecho que 110 px, la etiqueta se oculta automáticamente para que el título permanezca totalmente visible.
+
 \section{Silenciar un clip}
 
 Silenciar un clip actúa sobre \textbf{un solo clip}. No es lo mismo que silenciar la pista: el silencio de pista apaga toda la pista, el del clip apaga solo el clip seleccionado.

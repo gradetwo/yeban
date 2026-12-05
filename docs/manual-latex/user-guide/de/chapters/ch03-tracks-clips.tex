@@ -143,6 +143,14 @@ Arrangements. F5 wechselt ebenfalls zur Session-Ansicht; F6 kehrt zur Arrangiera
 
 \screenshot{ch03-clip-matrix}{Die Clip-Launch-Matrix mit Zellen, nach Spur angeordnet, eine Zelle startet gerade}
 
+\subsection{Peak-Normalisierung und Gain-Label des Clips}
+
+Das Kontextmenü eines Clips bietet „Peak normalisieren (-1 dB)“ und „Clip-Verstärkung (dB)“, beides nur für Audioclips. Die Peak-Normalisierung berechnet aus dem gemessenen Peak des Clips (dieselbe Datenquelle wie die gezeichnete Wellenform) eine neue Clip-Verstärkung, sodass der Peak bei -1,0 dBFS landet: Der neue Wert ist die alte Verstärkung plus die dB-Differenz zwischen -1,0 dB und dem Peak (\texttt{new = old + (-1.0 - 20*log10(peak))}). Sie ändert nur die Clip-Verstärkung (der einzige Schreibweg \texttt{Op::SetClipGain}) und berührt die Audiodaten nicht; bei Erfolg meldet der Hinweis Peak und Verstärkungsänderung, zum Beispiel Peak 0,5000, Verstärkung +0,00 → +5,02 dB. Der benachbarte Eintrag „Clip-Verstärkung (dB)“ setzt die Verstärkung direkt aus dem eingegebenen Wert, der endlich sein muss und ein \texttt{dB}-Suffix sowie umgebende Leerzeichen tragen darf.
+
+Die Einträge verweigern laut (der Hinweis nennt den Grund) statt still zu überspringen, wenn: kein Projekt geöffnet ist; der gewählte Clip ein MIDI-Clip ist; der Clip-Inhalt nicht mehr im Inhaltspool ist; die Wellenform noch nicht analysiert wurde (leerer Peak-Zwischenspeicher: fehlendes oder nicht analysiertes Asset); der Peak 0 ist (stumme Quelle) oder keine endliche positive Zahl; der eingegebene Verstärkungswert sich nicht parsen lässt; oder das Undo-Commit fehlschlägt.
+
+Am rechten Ende des Clip-Blocks in der Arrangieransicht (rechts neben dem Titel) zeigt das Gain-Label die echte Verstärkung des Clips, \texttt{ClipContent::Audio.gain\_db}, formatiert wie \texttt{-1.5dB} oder \texttt{0dB}; ein stummgeschalteter Clip zeigt \texttt{Muted}, ein MIDI-Clip keinen dB-Wert. Ist der Block schmaler als 110 px, blendet sich das Label automatisch aus, damit der Titel vollständig sichtbar bleibt.
+
 \section{Clip-Stummschaltung}
 
 Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht dasselbe wie die Spur-Stummschaltung: Letztere schaltet die ganze Spur stumm, Erstere nur den ausgewählten Clip.
