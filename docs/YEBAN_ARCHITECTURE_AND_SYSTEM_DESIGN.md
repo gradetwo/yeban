@@ -423,6 +423,15 @@ pub struct MidiNote {
 - **音量**：`transport.metronome_volume`（`u8`，范围 0–100，默认 100 = `METRONOME_VOLUME_MAX`，`crates/yeban-model/src/project.rs:426`；旧工程无此字段时读满音量）；快照里乘进 `MetronomePlan`（`with_volume(metronome_volume / 100.0)`），即线性倍率；UI 控件 `MetronomeVolumeControl`（`crates/yeban-app/ui/transport_bar.slint:6`）做 ±5 步进，宿主回调 `on_set_metronome_volume`（`crates/yeban-app/src/host.rs:12182`）再夹紧一次；音量只是文档字段，不换引擎、不停走带，发声交给 60 Hz 发布腿。
 - **混音位置**：咔哒声在实时路径（`crates/yeban-engine/src/rt.rs`，`render_metronome_quantum`）里混入输出块，顺序在主总线插入链（EQ → 混响 → 卷积）之后、主总线推子与 `BusLimiter` 之前：不经过轨道通道条与母线插入链，但受主推子与峰值限制约束；关掉时整段跳过。
 
+### 3.7 主总线设备链（Master Bus Insert Chain）
+
+- **[ARCH-MASTER-CHAIN-001] 入口与投影**：设备机架（`crates/yeban-app/ui/console/device_rack.slint:162-195`）第二段固定指向主总线，栏标题由投影给出（`crates/yeban-app/src/bridge.rs:3017 master_device_track_label`：有主总线 ⇒ `主总线 {name} · 设备链`，无主总线 ⇒ 逐字原因）；插入/删除/旁通/移动/EQ 六条回调在 `:306-320`，按钮文案 `装 EQ`（`device_rack.slint:1711`）与 `装混响`（`:1747`）。
+- **可装的面**：只有 `BuiltinEffect::Eq` 与 `BuiltinEffect::Reverb` 有主总线入口（`bridge.rs:3490-3497` 的枚举里 `Compressor` 暂无对应回调）；两条腿共用唯一 Op 构造点 `insert_device_op_on`（`bridge.rs:3975`），`slot_index = devices.len()` ⇒ **一律追加到链尾**；主语固定 `master_bus_track_id`（`master_device_insert_ops` `:3953`），⛔ 不复用 `device_rack_track`（那条规则排除主总线）。
+- **不可用原因逐字**：无主总线 ⇒ `MASTER_DEVICE_INSERT_NO_MASTER_REASON`（`bridge.rs:3550`「工程没有主总线，无法给主总线装设备」），删除同源（`:3553`）；界面不出现"空栏 + 禁用按钮但不说为什么"。
+- **链内顺序与渲染**：主总线链在实时路径上固定 `EQ → 混响 → 卷积`（`crates/yeban-engine/src/rt.rs:40` 下混 → `process_insert_chain` → 复制两路；`:144` 汇流后同序），与离线/导出对齐的是"有/没有插入"与**链内顺序**（`rt.rs:172`），不是逐位一致（离线是真立体声插入）。
+- **每量子恰好一次**：链只在主线那次 `render_branch`（`process_master_chain = true`，`rt.rs:3837`）里跑；A/B 试听的第二分支传 `false`，否则混响尾巴会两倍速衰减（`rt.rs:178`）。
+- **声学代价（如实登记）**：主总线只要挂着已武装器件（哪怕 `reverb_wet: 0`），母线即下混为单声道再复制回两路 ⇒ 硬声相不再逐位保留（`rt.rs:172` 附近第 4 条），判据 `tests/master_insert.rs` 的 M5。
+
 ---
 
 ## 4. 离线/无头渲染管线与声学自愈 (Rayon & De-clicking)

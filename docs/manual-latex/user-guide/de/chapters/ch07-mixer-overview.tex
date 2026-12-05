@@ -64,6 +64,35 @@ angewendet (Kapitel 6).
 \label{fig:ch07-signal-flow}
 \end{figure}
 
+\subsection{Gerätekette des Hauptbusses}
+
+Der Geräte-Rack der Konsole (F9) hat zwei Hälften: oben die gewählte Spur, unten immer
+der Hauptbus, überschrieben mit „主总线 Master · 设备链“ (eine verbatim projizierte
+Zeichenkette, in jeder UI-Sprache chinesisch). Das ist eine zweite, eigene Kette: Wer
+dort ein Gerät hinzufügt oder entfernt, ändert nur den Hauptbus, nie eine Spur.
+
+Auf den Hauptbus lassen sich nur zwei eingebaute Effekte laden: die Schaltflächen „EQ
+laden“ und „Reverb laden“ (vierbändiger Formungs-EQ und eingefügter Freeverb). Neue
+Geräte werden immer ans Kettenende gehängt. Jede Einheit lässt sich einzeln bypassen,
+nach oben oder unten verschieben und löschen; diese Schaltflächen adressieren das Gerät
+über seine Identität, nicht über den Zeilenindex – ein Einfügen oder Löschen lässt einen
+Griff also nie auf der Nachbareinheit landen. Die EQ-Zelle ist ein ziehbarer
+\texttt{eq\_low\_gain}-Schieber, dessen Wertebereich aus dem Effektvertrag kommt; das
+Programm erfindet keinen zweiten.
+
+Die Reihenfolge in der Kette ist fest: EQ $\to$ Reverb $\to$ Faltung – dieselbe
+Insert-Kette wie bei Export und Offline-Rendering. Der Preis gehört dazu: Solange der
+Hauptbus eine scharfe Einheit trägt, bewahrt der Bus keine Links/Rechts-Unterschiede
+mehr (er wird nach Mono heruntergemischt und auf zwei Kanäle zurückkopiert), hart
+gepanntes Material klingt also etwas anders. Wer keine Busbearbeitung braucht, sollte
+die Einheiten bypassen oder löschen statt sie auf Null stehen zu lassen.
+
+Hat das Projekt keinen Hauptbus, tut diese Spalte nicht so: Titel und die Schaltflächen
+„EQ laden / Reverb laden“ nennen den Grund verbatim („工程没有主总线，无法给主总线装设备“ –
+das Projekt hat keinen Hauptbus, also lassen sich dort keine Geräte laden), und das
+Löschen sagt dasselbe über Geräte am Hauptbus. Keine leere Spalte mit ausgegrauten
+Schaltflächen ohne Begründung.
+
 \section{Sends, Busse und der Kontrollraum}
 
 \subsection{Sends und Aux-Busse}

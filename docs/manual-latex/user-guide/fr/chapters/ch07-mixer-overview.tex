@@ -45,6 +45,36 @@ Le menu « Piste » permet d'insérer trois appareils courants directement dans 
 \label{fig:ch07-signal-flow}
 \end{figure}
 
+\subsection{Chaîne d'insertion du bus principal}
+
+Le Rack d'appareils de la console (F9) a deux moitiés : la moitié haute suit la piste
+sélectionnée, la moitié basse est toujours le bus principal, intitulée « 主总线 Master · 设备链 » (chaîne projetée verbatim, en chinois
+dans toutes les langues d'interface). C'est une seconde chaîne, indépendante : y ajouter ou y
+retirer un appareil ne touche que le bus principal, jamais une piste.
+
+Deux effets internes seulement peuvent être chargés sur le bus principal : les boutons
+« Charger un EQ » et « Charger une réverbération » (EQ de mise en forme à quatre bandes
+et Freeverb inséré). Les nouveaux appareils vont toujours en fin de chaîne. Chaque unité
+peut être contournée (Bypass), déplacée vers le haut ou le bas et supprimée ; ces boutons
+adressent l'appareil par identité, pas par numéro de ligne, si bien qu'un ajout ou une
+suppression ne fait jamais tomber un geste sur l'unité voisine. La cellule EQ est un
+curseur \texttt{eq\_low\_gain} déplaçable, dont la plage vient du contrat d'effet ; le
+programme n'en invente pas une seconde.
+
+L'ordre interne est fixe : EQ $\to$ réverbération $\to$ convolution, la même chaîne
+d'insertion que l'export et le rendu hors ligne. Le coût mérite d'être dit : tant que le
+bus principal porte un appareil armé, le bus ne conserve plus les différences
+gauche/droite (il est ramené en mono puis recopié sur deux canaux) ; le matériel
+fortement panoramiqué change donc légèrement. Quand le traitement de bus n'est pas
+nécessaire, contournez ou supprimez les unités plutôt que de les laisser à zéro.
+
+Sans bus principal dans le projet, cette colonne ne fait pas semblant : le titre et les
+boutons « Charger un EQ / Charger une réverbération » énoncent la raison mot pour mot
+(« 工程没有主总线，无法给主总线装设备 » — le projet n'a pas de bus principal,
+impossible d'y charger des appareils), et la
+suppression dit de même pour les appareils du bus principal ; pas de colonne vide avec
+des boutons grisés sans explication.
+
 \section{Envois, bus et salle de contrôle}
 
 \subsection{Envois et bus auxiliaires}

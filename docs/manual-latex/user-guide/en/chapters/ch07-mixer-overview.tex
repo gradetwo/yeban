@@ -62,6 +62,34 @@ with the project and applied on export (Chapter 6).
 \label{fig:ch07-signal-flow}
 \end{figure}
 
+\subsection{Master Bus Device Chain}
+
+The console's Device Rack (F9) has two halves: the upper half follows the selected
+track, the lower half is always the master bus, titled ``主总线 Master · 设备链'' (a verbatim projected string, in Chinese in
+every UI language). It is a second, independent chain: adding or removing a device there touches
+only the master bus, never a track.
+
+Only two built-in effects can be loaded on the master bus: the ``Load EQ'' and ``Load
+Reverb'' buttons (a four-band shaping EQ and an insert-style Freeverb). New devices
+always go to the end of the chain. Each unit can be bypassed, moved up or down, and
+removed; those buttons address the device by identity rather than row index, so an
+insert or delete never makes a gesture land on the neighbouring unit. The EQ cell is a
+draggable \texttt{eq\_low\_gain} slider whose range comes from the effect contract;
+this program does not invent a second range.
+
+The in-chain order is fixed: EQ $\to$ reverb $\to$ convolution, the same insert chain
+used by export and offline rendering. The cost is worth stating: as long as the master
+bus carries an armed device, the bus no longer keeps left/right differences (it is
+downmixed to mono and copied back to two channels), so hard panned material changes
+slightly. When you do not need master processing, bypass or remove the units instead of
+leaving them at all-zero settings.
+
+When the project has no master bus, this column does not pretend: the title and the
+``Load EQ / Load Reverb'' buttons state the reason verbatim (``工程没有主总线，无法给主总线装设备'' — the
+project has no master bus, so devices cannot be loaded on it), and removal says the same about deleting
+``devices on the master bus''; there is no blank column with disabled buttons and no
+explanation.
+
 \section{Sends, Buses and the Control Room}
 
 \subsection{Sends and aux buses}

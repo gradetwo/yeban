@@ -67,6 +67,35 @@ con el proyecto y se aplican en la exportación (capítulo 6).
 \label{fig:ch07-signal-flow}
 \end{figure}
 
+\subsection{Cadena de dispositivos del bus principal}
+
+El Rack de dispositivos de la consola (F9) tiene dos mitades: la superior sigue la pista
+seleccionada, la inferior es siempre el bus principal, titulada «主总线 Master · 设备链»
+(texto proyectado verbatim, en chino en todos los idiomas de la interfaz). Es una segunda
+cadena, independiente: añadir o quitar un dispositivo allí solo afecta al bus principal,
+nunca a una pista.
+
+En el bus principal solo se pueden cargar dos efectos internos: los botones «Cargar EQ» y
+«Cargar reverb» (un EQ de modelado de cuatro bandas y un Freeverb insertado). Los
+dispositivos nuevos van siempre al final de la cadena. Cada unidad se puede bypassar,
+subir o bajar de posición y eliminar; esos botones direccionan el dispositivo por
+identidad, no por índice de fila, así que un gesto nunca cae en la unidad vecina. La celda
+de EQ es un deslizador \texttt{eq\_low\_gain} arrastrable cuyo rango viene del contrato
+del efecto; el programa no inventa un segundo rango.
+
+El orden interno es fijo: EQ $\to$ reverb $\to$ convolución, la misma cadena de inserción
+que usan la exportación y el renderizado offline. El coste conviene decirlo: mientras el
+bus principal lleve una unidad armada, el bus ya no conserva las diferencias
+izquierda/derecha (se baja a mono y se copia de vuelta a dos canales), así que el material
+muy paneado cambia ligeramente. Si no hace falta procesar el bus, bypassa o elimina las
+unidades en lugar de dejarlas a cero.
+
+Cuando el proyecto no tiene bus principal, esta columna no disimula: el título y los
+botones «Cargar EQ / Cargar reverb» dicen el motivo verbatim («工程没有主总线，无法给主总线
+装设备» — el proyecto no tiene bus principal, no se pueden cargar dispositivos en él), y
+la eliminación dice lo mismo sobre los dispositivos del bus principal. No hay columna
+vacía con botones deshabilitados sin explicación.
+
 \section{Envíos, buses y la sala de control}
 
 \subsection{Envíos y buses auxiliares}

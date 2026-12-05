@@ -64,6 +64,35 @@ com o projeto e aplicadas na exportação (Capítulo 6).
 \label{fig:ch07-signal-flow}
 \end{figure}
 
+\subsection{Cadeia de dispositivos do barramento principal}
+
+O Rack de dispositivos do console (F9) tem duas metades: a de cima segue a faixa
+selecionada, a de baixo é sempre o barramento principal, com o título «主总线 Master ·
+设备链» (texto projetado verbatim, em chinês em qualquer idioma da interface). É uma
+segunda cadeia, independente: acrescentar ou remover um dispositivo ali afeta apenas o
+barramento principal, nunca uma faixa.
+
+No barramento principal só dá para carregar dois efeitos internos: os botões «Carregar EQ»
+e «Carregar reverb» (um EQ de modelagem de quatro bandas e um Freeverb inserido). Todo
+dispositivo novo entra no fim da cadeia. Cada unidade pode ser bypassada, movida para
+cima ou para baixo e removida; esses botões endereçam o dispositivo pela identidade, não
+pelo índice da linha, então um gesto nunca cai na unidade vizinha. A célula de EQ é um
+controle \texttt{eq\_low\_gain} arrastável, cuja faixa vem do contrato do efeito; o
+programa não inventa uma segunda faixa.
+
+A ordem interna é fixa: EQ $\to$ reverb $\to$ convolução, a mesma cadeia de inserção
+usada pela exportação e pelo render offline. O custo precisa ser dito: enquanto o
+barramento principal carrega uma unidade armada, o barramento deixa de preservar as
+diferenças esquerda/direita (é reduzido a mono e copiado de volta para dois canais), de
+modo que material com pan rígido muda um pouco. Quando não precisar de processamento de
+barramento, bypasse ou remova as unidades em vez de deixá-las em zero.
+
+Quando o projeto não tem barramento principal, esta coluna não finge: o título e os
+botões «Carregar EQ / Carregar reverb» dizem o motivo verbatim («工程没有主总线，无法给
+主总线装设备» — o projeto não tem barramento principal, então não dá para carregar
+dispositivos nele), e a remoção diz o mesmo sobre dispositivos do barramento principal.
+Não existe coluna vazia com botões desativados e sem explicação.
+
 \section{Sends, buses e a Sala de Controle}
 
 \subsection{Sends e buses auxiliares}
