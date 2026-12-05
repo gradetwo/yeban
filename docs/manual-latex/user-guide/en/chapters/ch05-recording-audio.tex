@@ -191,6 +191,10 @@ Two step sizes are deliberately different: the fade-in/fade-out stepper on the i
 
 The UI draws only the handle itself: there is no separate fade curve and no fade-length readout — what the clip shows is the handle, the waveform peak bars and the 0 dB reference line. Confirm that a fade took effect by listening and by the values in the inspector on the right. Fade-in/fade-out apply to audio clips only; MIDI clips neither render fades nor accept fade values. Fade-in plus fade-out may not exceed the clip duration; at the cap, further clicks do not increase the value, and an out-of-range write is rejected loudly.
 
+Crossfades use a fixed equal-power curve: fade-in rises as $\sqrt{t}$, fade-out falls as $\sqrt{1-t}$, so the two sources' powers always sum to 1 across the overlap; this is not a linear fade, and the midpoint does not dip in level.
+
+Fades change only the gain envelope, never the original bytes in the asset pool.
+
 \screenshot{ch05-audio-clip-edges}{An audio clip with draggable left/right edges and fade handles labelled}
 
 \subsection{Don't be misled by a "complete" message}

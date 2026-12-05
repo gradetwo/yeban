@@ -188,6 +188,10 @@ Zwei Schrittweiten sind absichtlich verschieden: Der Fade-Schrittknopf auf der C
 
 Die Oberfläche zeichnet nur den Griff: keine eigene Fade-Kurve und keine Daueranzeige — auf dem Clip sieht man den Griff, die Wellenform-Spitzenbalken und die 0-dB-Referenzlinie. Ob ein Fade wirkt, prüft man am Gehör und an den Werten im Inspektor rechts. Ein-/Ausblendungen gelten nur für Audioclips; MIDI-Clips rendern keine Fades und nehmen keine Fade-Werte an. Einblenden plus Ausblenden darf die Cliplänge nicht überschreiten; am Limit erhöhen weitere Klicks den Wert nicht, und ein Schreibversuch außerhalb des Bereichs wird laut abgelehnt.
 
+Crossfades verwenden eine feste Equal-Power-Kurve: Einblenden steigt mit $\sqrt{t}$, Ausblenden fällt mit $\sqrt{1-t}$; die Leistungen der beiden Quellen summieren sich über die Überlappung stets zu 1. Es ist kein linearer Fade, die Mitte fällt also nicht im Pegel ab.
+
+Ein-/Ausblendungen ändern nur die Gain-Hüllkurve, nie die Originalbytes im Asset-Pool.
+
 \screenshot{ch05-audio-clip-edges}{Ein Audioclip mit ziehbaren linken/rechten Kanten und beschrifteten Fade-Griffen}
 
 \subsection{Lassen Sie sich nicht von einer „vollständig“-Meldung täuschen}

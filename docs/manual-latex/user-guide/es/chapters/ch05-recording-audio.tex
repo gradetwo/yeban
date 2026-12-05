@@ -191,6 +191,10 @@ Hay dos tamaños de paso deliberadamente distintos: el botón de paso de fundido
 
 La interfaz solo dibuja el tirador: no hay curva de fundido aparte ni lectura de duración — en el clip se ve el tirador, las barras de pico de la forma de onda y la línea de referencia 0 dB. Compruebe que un fundido actúa escuchando y con los valores del inspector a la derecha. El fundido de entrada/salida solo se aplica a clips de audio; los clips MIDI no renderizan fundidos ni aceptan valores de fundido. Fundido de entrada más fundido de salida no puede superar la duración del clip; al llegar al límite, más clics no aumentan el valor, y una escritura fuera de rango se rechaza de forma visible.
 
+Los fundidos cruzados usan una curva fija de igual potencia: el fundido de entrada sube como $\sqrt{t}$ y el de salida baja como $\sqrt{1-t}$; las potencias de las dos fuentes siempre suman 1 en la superposición. No es un fundido lineal, así que el punto medio no pierde nivel.
+
+Los fundidos solo cambian la envolvente de ganancia, nunca los bytes originales del banco de recursos.
+
 \screenshot{ch05-audio-clip-edges}{Un clip de audio con los bordes izquierdo/derecho arrastrables y los tiradores de fundido etiquetados}
 
 \subsection{No te dejes engañar por un mensaje de «completo»}

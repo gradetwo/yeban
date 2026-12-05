@@ -184,6 +184,10 @@ Deux pas différents, volontairement : le bouton de pas de fondu de la carte de 
 
 L'interface ne dessine que la poignée : pas de courbe de fondu séparée, pas de lecture de durée — sur le clip on voit la poignée, les barres de crête de la forme d'onde et la ligne de référence 0 dB. Vérifiez qu'un fondu agit à l'écoute et d'après les valeurs de l'inspecteur à droite. Les fondus entrant/sortant ne s'appliquent qu'aux clips audio ; les clips MIDI ne rendent pas de fondus et n'acceptent aucune valeur de fondu. Fondu entrant plus fondu sortant ne peut pas dépasser la durée du clip ; à la limite, d'autres clics n'augmentent plus la valeur et une écriture hors plage est refusée explicitement.
 
+Les fondus enchaînés utilisent une courbe fixe à puissance égale : le fondu entrant monte en $\sqrt{t}$, le fondu sortant descend en $\sqrt{1-t}$ ; les puissances des deux sources totalisent toujours 1 sur le chevauchement. Ce n'est pas un fondu linéaire, le point médian ne perd donc pas de niveau.
+
+Les fondus ne modifient que l'enveloppe de gain, jamais les octets d'origine dans le pool d'assets.
+
 \screenshot{ch05-audio-clip-edges}{Un clip audio avec des bords gauche/droite déplaçables et des poignées de fondu étiquetées}
 
 \subsection{Ne vous laissez pas tromper par le message « terminé »}

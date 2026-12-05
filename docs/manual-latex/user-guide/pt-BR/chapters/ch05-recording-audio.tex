@@ -186,6 +186,10 @@ Há dois tamanhos de passo deliberadamente diferentes: o botão de passo de fade
 
 A interface desenha apenas a alça: não há curva de fade separada nem leitura de duração — no clip vê-se a alça, as barras de pico da forma de onda e a linha de referência de 0 dB. Confirme que o fade atua ouvindo e pelos números do inspetor à direita. Fade-in/fade-out aplicam-se apenas a clips de áudio; clips MIDI não renderizam fades nem aceitam valores de fade. Fade-in mais fade-out não pode exceder a duração do clip; no limite, novos cliques não aumentam o valor, e uma escrita fora do intervalo é rejeitada de forma explícita.
 
+Os crossfades usam uma curva fixa de potência igual: o fade-in sobe como $\sqrt{t}$ e o fade-out desce como $\sqrt{1-t}$; as potências das duas fontes sempre somam 1 na sobreposição. Não é um fade linear, então o ponto médio não perde nível.
+
+Os fades alteram apenas a envolvente de ganho, nunca os bytes originais no pool de ativos.
+
 \screenshot{ch05-audio-clip-edges}{Um clip de áudio com bordas esquerda/direita arrastáveis e alças de fade rotuladas}
 
 \subsection{Não se deixe enganar por uma mensagem de ``concluído''}
