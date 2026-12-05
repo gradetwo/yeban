@@ -4428,6 +4428,7 @@ pub fn fader_db_from_text(text: &str) -> Option<f32> {
 /// `MIN_GAIN_DB` / `MAX_GAIN_DB` 逐位对齐（`channel_strip.rs:135,138`）。
 /// ⚠ 与推子 `[−60,+6]`（`FADER_MIN_DB` / `FADER_MAX_DB`）**不同域**。
 pub const TRIM_MIN_DB: f32 = -60.0;
+/// trim dB 域上端（与 `TRIM_MIN_DB` 同组）。
 pub const TRIM_MAX_DB: f32 = 24.0;
 
 /// trim 数值输入文本 → `(落点 dB, 是否钳位)`。
