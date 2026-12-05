@@ -1934,6 +1934,20 @@ pub struct ClipView {
     /// MIDI / 未知内容 ⇒ `None`（没有增益概念）；音频片段 ⇒ `Some(db)`，
     /// `0.0` 是真实单位增益，不是"未填"。
     pub gain_db: Option<f32>,
+    /// 音频片段在素材内的起始帧（`ClipPlacement::source_start_samples`，`None` ⇒ 0）。
+    ///
+    /// 播放侧从这一帧开始读；波形取数必须同口径（审计 102 F5），否则切分后的右半段
+    /// 波形仍从素材第 0 帧画起，与播放不一致。MIDI / 未知内容 ⇒ 0。
+    pub source_start_samples: u64,
+    /// 这次摆放消费的素材帧数（`duration_ticks` 由 `ticks_to_frames` 换算）。
+    /// `0` = 无素材帧概念（MIDI / 未知内容 / 换算失败），波形按整段资产显示。
+    pub source_frames: u64,
+    /// 循环是否启用（`ClipPlacement::loop_config.enabled`）。
+    pub loop_enabled: bool,
+    /// 循环起点 tick（未启用时仍如实带出配置值）。
+    pub loop_start_tick: u64,
+    /// 循环终点 tick（未启用时仍如实带出配置值）。
+    pub loop_end_tick: u64,
 }
 
 /// 视图里的一个曲式段落（`SectionV3`）。
@@ -9618,6 +9632,27 @@ fn clip_view(
     #[allow(clippy::cast_possible_truncation)]
     let lane = track_index as i32;
     let (y, height) = row.map_or((0.0, 0.0), |row| (row.clip_y(), row.clip_height()));
+    // ⭐ 审计 102 F5：波形取数要按播放侧的素材内起点切段 ⇒ 起点、消费帧数与循环配置
+    // 随投影带出。帧数走 `ticks_to_frames`，与播放侧 tick→帧换算共用唯一实现。
+    let (source_start_samples, source_frames, loop_enabled, loop_start_tick, loop_end_tick) =
+        if content == "audio" {
+            let frames = yeban_model::time_math::ticks_to_frames(
+                placement.duration_ticks,
+                project.bpm,
+                PPQ,
+                project.audio_config.sample_rate.hz(),
+            )
+            .unwrap_or(0);
+            (
+                placement.source_start_samples.unwrap_or(0),
+                frames,
+                placement.loop_config.enabled,
+                placement.loop_config.start_tick,
+                placement.loop_config.end_tick,
+            )
+        } else {
+            (0, 0, false, 0, 0)
+        };
     Ok(ClipView {
         index: 0,
         placement_id: placement.id.to_canonical_string(),
@@ -9638,6 +9673,11 @@ fn clip_view(
         lane,
         muted: placement.muted,
         gain_db,
+        source_start_samples,
+        source_frames,
+        loop_enabled,
+        loop_start_tick,
+        loop_end_tick,
     })
 }
 
@@ -10605,15 +10645,15 @@ pub fn compute_waveform_peaks(pcm: &[f32], bins: usize) -> Vec<f32> {
     if bins == 0 || pcm.is_empty() {
         return Vec::new();
     }
-    let per = pcm.len().div_ceil(bins).max(1);
+    // 审计 102 F6：每个 bin 必须覆盖一个**真实存在**的样本区间，按 bin 边界精确切分。
+    // 旧写法 `per = ceil(len/bins)` 让尾部若干 bin 的 start >= len 并被填 0，
+    // 在短素材尾部画出假静音（0.1 s/48 kHz 约 6.25%）。这里用整数边界等比划分，
+    // 每个 bin 至少拿 1 个样本，⛔ 不补 0。
+    let len = pcm.len();
     let mut out = Vec::with_capacity(bins);
     for bin in 0..bins {
-        let start = bin * per;
-        if start >= pcm.len() {
-            out.push(0.0);
-            continue;
-        }
-        let end = (start + per).min(pcm.len());
+        let start = bin * len / bins;
+        let end = ((bin + 1) * len / bins).max(start + 1).min(len);
         let peak = pcm[start..end]
             .iter()
             .fold(0.0_f32, |acc, s| acc.max(s.abs()));
@@ -16266,5 +16306,49 @@ mod tests {
             .expect("显示轨在投影里");
         let playing = view.track_volume_mirror_at(&read_off, 1920, true);
         assert_eq!(playing[index], -6.0, "读关时播放也不得显示自动化值");
+    }
+
+    /// 审计 102 F6 红对照：旧实现 `per = ceil(len/bins)` 在短素材尾部补 0，
+    /// 新实现必须给每个 bin 一个真实样本区间。1500 样本 / 1024 bin：
+    /// 旧实现 750..1024 共 274 个尾 bin 为 0；新实现尾部不得出现假 0。
+    #[test]
+    fn waveform_peaks_do_not_append_fake_silence_to_short_assets() {
+        let pcm: Vec<f32> = (0..1500)
+            .map(|i| if i % 2 == 0 { 0.8 } else { -0.6 })
+            .collect();
+        let peaks = compute_waveform_peaks(&pcm, 1024);
+        assert_eq!(peaks.len(), 1024);
+        let old_per = pcm.len().div_ceil(1024);
+        let old_trailing_zeros = (750..1024).filter(|&b| b * old_per >= pcm.len()).count();
+        assert_eq!(
+            old_trailing_zeros, 274,
+            "红对照：旧实现必须在尾部补 274 个 0"
+        );
+        assert_eq!(
+            peaks.iter().filter(|&&v| v == 0.0).count(),
+            0,
+            "新实现不得出现假静音尾"
+        );
+        assert!(
+            peaks[1023] > 0.5,
+            "最后一个 bin 必须来自真实样本：{}",
+            peaks[1023]
+        );
+    }
+
+    /// 审计 102 F6 红对照：非整除长度的 bin 边界必须覆盖全部样本，
+    /// 旧实现会丢掉尾部 500 个样本中的一部分并补 0。
+    #[test]
+    fn waveform_peaks_cover_all_samples_with_exact_bin_boundaries() {
+        let mut pcm = vec![0.0_f32; 1500];
+        for value in pcm.iter_mut().skip(1400) {
+            *value = 0.9;
+        }
+        let peaks = compute_waveform_peaks(&pcm, 100);
+        assert_eq!(
+            peaks.iter().filter(|&&v| v > 0.8).count(),
+            7,
+            "尾部 100 个响样本必须落进最后 7 个 bin：{peaks:?}"
+        );
     }
 }

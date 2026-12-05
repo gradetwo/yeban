@@ -44,11 +44,22 @@ pub const ENVELOPE_BINS: usize = 1024;
 /// ⛔ 不是工程内容，清掉只会让下一批重新分析一次。
 const MAX_CACHED_ASSETS: usize = 512;
 
+/// 一份已分析的资产包络：最高分辨率峰值 + 解码得到的**总帧数**。
+///
+/// 帧数是审计 102 F5 切段的比例尺：`source_start_samples` / 消费帧数按
+/// `frame * ENVELOPE_BINS / frames` 映射到包络 bin。⛔ 没有它就只能画整段资产，
+/// 切分右半段的波形会与播放区间不一致。
+#[derive(Clone)]
+struct Envelope {
+    peaks: Vec<f32>,
+    frames: u64,
+}
+
 /// 缓存与批次状态。
 #[derive(Default)]
 struct Store {
     /// 已算好的包络（按资产规范文本索引，内容寻址 ⇒ 同键必同值）。
-    envelopes: BTreeMap<String, Arc<Vec<f32>>>,
+    envelopes: BTreeMap<String, Arc<Envelope>>,
     /// 解码**被拒绝**的资产：⛔ 泵不再为它起批次。
     failed: BTreeSet<String>,
     /// 有批次在飞。
@@ -80,9 +91,48 @@ pub fn peaks(asset: &str, bins: usize) -> Vec<f32> {
     }
     let envelope = store().envelopes.get(asset).cloned();
     match envelope {
-        Some(envelope) => downsample(&envelope, bins.min(ENVELOPE_BINS)),
+        Some(envelope) => downsample(&envelope.peaks, bins.min(ENVELOPE_BINS)),
         None => Vec::new(),
     }
+}
+
+/// 资产在 `[start_frame, start_frame + frame_count)` 这一段的峰值。
+///
+/// 审计 102 F5：切分 / 裁剪后的音频摆放从素材内起点播放，波形必须取**同一段**包络，
+/// ⛔ 不能把整段资产从第 0 帧压缩到片段宽度。区间按包络 bin 等比映射后再降采样。
+/// `frame_count == 0` / 未分析 / 资产帧数不明 ⇒ 按 [`peaks`] 的整段口径显示（诚实降级）。
+#[must_use]
+pub fn peaks_for_span(asset: &str, bins: usize, start_frame: u64, frame_count: u64) -> Vec<f32> {
+    if asset.is_empty() || bins == 0 {
+        return Vec::new();
+    }
+    let Some(envelope) = store().envelopes.get(asset).cloned() else {
+        return Vec::new();
+    };
+    if envelope.frames == 0 || envelope.peaks.is_empty() {
+        return downsample(&envelope.peaks, bins);
+    }
+    // `frame_count == 0` = 无素材帧概念（MIDI/未知内容/换算失败）⇒ 整段诚实降级，
+    // ⛔ 不能在这里得到一个空区间并把波形抹掉。
+    if frame_count == 0 {
+        return downsample(&envelope.peaks, bins.min(ENVELOPE_BINS));
+    }
+    let total_frames = envelope.frames;
+    let total_bins = u64::try_from(envelope.peaks.len()).unwrap_or(u64::MAX);
+    let start = start_frame.min(total_frames);
+    let end = start_frame.saturating_add(frame_count).min(total_frames);
+    if end <= start {
+        return Vec::new();
+    }
+    let first = usize::try_from(start * total_bins / total_frames).unwrap_or(usize::MAX);
+    let last = usize::try_from(
+        (end * total_bins / total_frames)
+            .max(start * total_bins / total_frames + 1)
+            .min(total_bins),
+    )
+    .unwrap_or(usize::MAX);
+    let hi = last.max(first + 1).min(envelope.peaks.len());
+    downsample(&envelope.peaks[first.min(hi)..hi], bins.min(ENVELOPE_BINS))
 }
 
 /// 这个资产的包络是否已经在缓存里（泵据此跳过重复分析）。
@@ -173,13 +223,18 @@ pub fn clear() {
 /// 多声道交错 PCM 先按**帧**取各声道 `|s|` 的最大值（降成单声道包络），再交给
 /// [`compute_waveform_peaks`]：这样立体声素材的左右差异不会互相抵消，画出来的是
 /// 「这一刻有多响」而不是「这一声道有多响」。
-fn decode_envelope(bytes: &[u8]) -> Option<Vec<f32>> {
+fn decode_envelope(bytes: &[u8]) -> Option<Envelope> {
     let decoded =
         yeban_decode::decode_bytes(bytes, &yeban_decode::DecodeOptions::default()).ok()?;
     let channels = usize::from(decoded.channels()).max(1);
     let mono = fold_channels(decoded.samples(), channels);
+    let frames = u64::try_from(mono.len()).unwrap_or(0);
     let peaks = compute_waveform_peaks(&mono, ENVELOPE_BINS);
-    if peaks.is_empty() { None } else { Some(peaks) }
+    if peaks.is_empty() {
+        None
+    } else {
+        Some(Envelope { peaks, frames })
+    }
 }
 
 /// 交错 PCM ⇒ 每帧一个 `|s|` 最大值（单声道包络）。
@@ -228,8 +283,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        clear, downsample, fold_channels, is_cached, is_failed, is_idle, peaks, spawn_batch,
-        take_finished,
+        clear, downsample, fold_channels, is_cached, is_failed, is_idle, peaks, peaks_for_span,
+        spawn_batch, take_finished,
     };
 
     /// 判据之间共享同一份全局状态 ⇒ 串行执行（⛔ 不靠"应该不会撞"）。
@@ -351,5 +406,39 @@ mod tests {
         assert!(peaks(&hash, 8).is_empty());
         assert!(!is_cached(&hash));
         assert!(!is_failed(&hash));
+    }
+
+    /// 审计 102 F5 红对照：同一份资产，整段 `peaks` 与按素材内起点切段的
+    /// `peaks_for_span` 必须不同；旧路径（只按 hash）画的是整段资产，切分右半段
+    /// 显示与播放不一致。这里用「前半响、后半静」的 WAV 钉住两者差异。
+    #[test]
+    fn peaks_for_span_follows_source_start_samples() {
+        let _guard = serial();
+        clear();
+        let mut samples = vec![30_000_i16; 64];
+        samples.extend(std::iter::repeat_n(0_i16, 64));
+        let hash = "d".repeat(64);
+        spawn_batch(vec![(hash.clone(), wav_pcm16_mono(&samples))]);
+        assert!(wait_finished(), "批次 5 s 内必须结束");
+
+        let whole = peaks(&hash, 4);
+        let right_span = peaks_for_span(&hash, 4, 64, 64);
+        assert!(
+            whole[0] > 0.8 && whole[3] == 0.0,
+            "整段包络：前响后静 {whole:?}"
+        );
+        assert!(
+            right_span.iter().all(|&v| v == 0.0),
+            "右半段从素材第 64 帧开始 ⇒ 全静，旧路径会错误地画成前响后静 {right_span:?}"
+        );
+        assert_ne!(whole, right_span, "红对照：旧路径与新路径必须不同");
+
+        let left_span = peaks_for_span(&hash, 4, 0, 64);
+        assert!(left_span[0] > 0.8, "左半段仍应响：{left_span:?}");
+        assert!(
+            !peaks_for_span(&hash, 4, 0, 0).is_empty(),
+            "frame_count=0 走整段诚实降级，不得返回空"
+        );
+        clear();
     }
 }

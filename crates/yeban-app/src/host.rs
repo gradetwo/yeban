@@ -56564,7 +56564,13 @@ fn waveform_peaks_for(clip: &crate::bridge::ClipView) -> Vec<f32> {
     let Some(hash) = clip.asset_hash.as_deref() else {
         return Vec::new();
     };
-    crate::waveform_cache::peaks(hash, waveform_bins_for_width(clip.width))
+    // 审计 102 F5：按播放侧的素材内起点 / 消费帧数切段取包络，⛔ 不再按 hash 取整段。
+    crate::waveform_cache::peaks_for_span(
+        hash,
+        waveform_bins_for_width(clip.width),
+        clip.source_start_samples,
+        clip.source_frames,
+    )
 }
 
 fn view_to_timeline_blocks(view: &ViewState) -> Vec<TimelineBlockData> {
