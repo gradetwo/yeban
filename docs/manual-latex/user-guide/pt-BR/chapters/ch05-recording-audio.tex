@@ -133,12 +133,13 @@ confira ambos antes de colocar para não pôr material na faixa errada ou na pos
 
 Uma vez colocado, arrastar a borda esquerda ou direita de um clip muda seu intervalo de
 tempo: cortar o silêncio inicial ou o excesso final é a limpeza de áudio mais comum. Um
-fade-in traz o início a partir do silêncio; um fade-out deixa a cauda morrer; um crossfade
-na sobreposição de dois clips adjacentes remove uma emenda abrupta.
+fade-in traz o início a partir do silêncio; um fade-out deixa a cauda morrer; um crossfade automático na sobreposição de dois clips adjacentes remove uma emenda abrupta somente quando pelo menos um clip da mesma faixa já tem fade-in ou fade-out explícito; caso contrário, a sobreposição é somada diretamente.
 
 Os pontos de entrada exatos dessas operações (área de parâmetros do clip, menu de contexto
 ou menu Editar) dependem da compilação que você usa; não presuma um controle que não esteja
 presente. Os fades mudam apenas o envelope de ganho, nunca os bytes originais no pool de assets.
+
+Os fades são editados em clips de áudio: há uma alça de 8 px perto do canto superior nas bordas esquerda e direita de cada clip. Um clique avança esse lado em 24 ticks; arrastar ajusta continuamente. Fade-in/fade-out aplicam-se apenas a clips de áudio; clips MIDI não renderizam fades nem aceitam valores de fade. Fade-in mais fade-out não pode exceder a duração do clip; no limite, novos cliques não aumentam o valor, e uma escrita fora do intervalo é rejeitada de forma explícita.
 
 \screenshot{ch05-audio-clip-edges}{Um clip de áudio com bordas esquerda/direita arrastáveis e alças de fade rotuladas}
 

@@ -138,13 +138,14 @@ para no poner material en la pista equivocada o en la posición equivocada.
 Una vez colocado, arrastrar el borde izquierdo o derecho de un clip cambia su
 extensión temporal: recortar el silencio inicial o el exceso final es la limpieza de
 audio más habitual. Un fundido de entrada sube la cabeza desde el silencio; un
-fundido de salida deja que la cola se apague; un fundido cruzado sobre la
-superposición de dos clips adyacentes elimina una costura brusca.
+fundido de salida deja que la cola se apague; un fundido cruzado automático sobre la superposición de dos clips adyacentes elimina una costura brusca solo cuando al menos un clip de la misma pista ya tiene un fundido de entrada o salida explícito; de lo contrario, la superposición se suma en seco.
 
 Los puntos de entrada exactos de estas operaciones (área de parámetros de clip, menú
 contextual o menú Editar) dependen de la compilación que uses; no des por sentado un
 control que no esté presente. Los fundidos cambian solo la envolvente de ganancia,
 nunca los bytes originales del banco de recursos.
+
+Los fundidos se editan en clips de audio: en los bordes izquierdo y derecho de cada clip hay un tirador de 8 px cerca de la esquina superior. Un clic avanza ese lado 24 ticks; arrastrar lo ajusta de forma continua. El fundido de entrada/salida solo se aplica a clips de audio; los clips MIDI no renderizan fundidos ni aceptan valores de fundido. Fundido de entrada más fundido de salida no puede superar la duración del clip; al llegar al límite, más clics no aumentan el valor, y una escritura fuera de rango se rechaza de forma visible.
 
 \screenshot{ch05-audio-clip-edges}{Un clip de audio con los bordes izquierdo/derecho arrastrables y los tiradores de fundido etiquetados}
 

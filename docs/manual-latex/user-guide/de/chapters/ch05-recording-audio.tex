@@ -136,12 +136,13 @@ dem Platzieren, um Material nicht auf die falsche Spur oder an die falsche Posit
 
 Nach dem Platzieren ändert das Ziehen an der linken oder rechten Kante eines Clips seine Zeitspanne: führende
 Stille oder überhängenden Rest zu kürzen ist die häufigste Audio-Aufräumarbeit. Ein Einblenden holt
-den Anfang aus der Stille; ein Ausblenden lässt das Ende ausklingen; eine Überblendung über
-die Überlappung zweier benachbarter Clips entfernt eine abrupte Naht.
+den Anfang aus der Stille; ein Ausblenden lässt das Ende ausklingen; eine automatische Überblendung über die Überlappung zweier benachbarter Clips entsteht nur, wenn mindestens ein Clip auf derselben Spur bereits ein explizites Ein- oder Ausblenden hat; sonst wird die Überlappung hart summiert.
 
 Die genauen Einstiegspunkte für diese Operationen (Clip-Parameterbereich, Kontextmenü oder
 Bearbeiten-Menü) hängen von der verwendeten Build ab; setzen Sie kein Bedienelement voraus, das nicht vorhanden ist.
 Ein-/Ausblendungen ändern nur die Gain-Hüllkurve, nie die Originalbytes im Asset-Pool.
+
+Ein-/Ausblendungen werden an Audioclips bearbeitet: an der linken und rechten Kante jedes Clips sitzt nahe der oberen Ecke ein 8 px breiter Fade-Griff. Ein Klick verschiebt diese Seite um 24 Ticks; Ziehen passt sie kontinuierlich an. Ein-/Ausblendungen gelten nur für Audioclips; MIDI-Clips rendern keine Fades und nehmen keine Fade-Werte an. Einblenden plus Ausblenden darf die Cliplänge nicht überschreiten; am Limit erhöhen weitere Klicks den Wert nicht, und ein Schreibversuch außerhalb des Bereichs wird laut abgelehnt.
 
 \screenshot{ch05-audio-clip-edges}{Ein Audioclip mit ziehbaren linken/rechten Kanten und beschrifteten Fade-Griffen}
 

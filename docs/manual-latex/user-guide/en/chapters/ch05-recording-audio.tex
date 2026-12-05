@@ -137,12 +137,13 @@ placing to avoid putting material on the wrong track or at the wrong position.
 
 Once placed, dragging a clip's left or right edge changes its time span: trimming
 leading silence or trailing excess is the most common audio cleanup. A fade-in brings
-the head up from silence; a fade-out lets the tail die away; a crossfade across the
-overlap of two adjacent clips removes an abrupt seam.
+the head up from silence; a fade-out lets the tail die away; an automatic crossfade across the overlap of two adjacent clips removes an abrupt seam only when at least one placement on the same track already has an explicit fade-in or fade-out; otherwise the overlap is summed hard.
 
 The exact entry points for these operations (clip parameter area, context menu or
 Edit menu) depend on the build you use; do not assume a control that is not present.
 Fades change only the gain envelope, never the original bytes in the asset pool.
+
+Fades are edited on audio clips: an 8 px handle sits near the top corner of each clip's left and right edge. A single click advances that side by 24 ticks; dragging adjusts it continuously. Fade-in/fade-out apply to audio clips only; MIDI clips neither render fades nor accept fade values. Fade-in plus fade-out may not exceed the clip duration; at the cap, further clicks do not increase the value, and an out-of-range write is rejected loudly.
 
 \screenshot{ch05-audio-clip-edges}{An audio clip with draggable left/right edges and fade handles labelled}
 

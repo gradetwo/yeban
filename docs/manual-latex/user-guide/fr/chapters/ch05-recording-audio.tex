@@ -128,9 +128,11 @@ connexion temps réel de l’interface décrite ci-dessus.
 
 \subsection{Rognage et fondus}
 
-Une fois le clip placé, glisser son bord gauche ou droit change sa plage temporelle : couper le silence de tête ou l'excédent de queue est la retouche audio la plus courante. Un fondu entrant fait monter le début du clip depuis le silence, un fondu sortant fait mourir la fin en douceur ; deux clips adjacents qui se chevauchent reçoivent un fondu enchaîné sur leur zone de recouvrement, pour que la jonction ne présente pas de rupture brutale.
+Une fois le clip placé, glisser son bord gauche ou droit change sa plage temporelle : couper le silence de tête ou l'excédent de queue est la retouche audio la plus courante. Un fondu entrant fait monter le début du clip depuis le silence, un fondu sortant fait mourir la fin en douceur ; un fondu enchaîné automatique sur la zone de recouvrement de deux clips adjacents n'est activé que si au moins un clip de la même piste a déjà un fondu entrant ou sortant explicite ; sinon, le recouvrement est additionné sans fondu.
 
 Les points d'entrée exacts de ces opérations (zone des paramètres du clip, menu contextuel ou menu Édition) dépendent de l'interface de la version que vous utilisez ; ils peuvent varier d'une version à l'autre, et un contrôle absent ne doit pas être tenu pour fourni. Les fondus ne changent que l'enveloppe de gain, jamais les octets originaux du pool d'actifs.
+
+Les fondus se règlent sur les clips audio : sur les bords gauche et droit de chaque clip, près du coin supérieur, se trouve une poignée de 8 px. Un clic avance ce côté de 24 ticks ; un glissement l'ajuste en continu. Les fondus entrant/sortant ne s'appliquent qu'aux clips audio ; les clips MIDI ne rendent pas de fondus et n'acceptent aucune valeur de fondu. Fondu entrant plus fondu sortant ne peut pas dépasser la durée du clip ; à la limite, d'autres clics n'augmentent plus la valeur et une écriture hors plage est refusée explicitement.
 
 \screenshot{ch05-audio-clip-edges}{Un clip audio avec des bords gauche/droite déplaçables et des poignées de fondu étiquetées}
 
