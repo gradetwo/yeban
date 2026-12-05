@@ -57,8 +57,10 @@ const OPS: &str = include_str!("../src/ops.rs");
 /// - `audio_config`：采样率／块长／位深／pan law 四个字段无 `Op`（很可能是产品边界，
 ///   ⚠ 未裁）；
 /// - `folder_id`：已由 `SetTrackFolder`（T-FIX-2005608）获得写者，移出本表；
-/// - `solo_safe`：同上，只在注释里出现，没有触点。
-const ZERO_TOUCH_FIELDS: [(&str, &str); 4] = [
+/// - `solo_safe`：同上，只在注释里出现，没有触点；
+/// - `playhead_ticks`：只在保存时由宿主从活走带写下（T-FIX-2006185），不进 `Op`／撤销栈；
+///   打开时读回恢复走带。
+const ZERO_TOUCH_FIELDS: [(&str, &str); 5] = [
     (
         "metadata",
         "只能改顶层 title/author；description/tags/时间戳无 Op",
@@ -69,6 +71,10 @@ const ZERO_TOUCH_FIELDS: [(&str, &str); 4] = [
         "采样率/块长/位深/pan law 无 Op（产品边界未裁）",
     ),
     ("solo_safe", "只出现在注释里，没有任何触点"),
+    (
+        "playhead_ticks",
+        "只在保存时由宿主从活走带写下（T-FIX-2006185），不进 Op/撤销栈",
+    ),
 ];
 
 /// **探针字段**：这些字段**有**触点，用来证明扫描器不是瞎的（非真空下界）。

@@ -268,6 +268,11 @@
           "type": "integer",
           "minimum": 0,
           "description": "Optional exclusive recording punch-out marker in project ticks."
+        },
+        "playhead_ticks": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Optional saved playhead position in project ticks; restored on open, 0 when absent."
         }
       }
     },

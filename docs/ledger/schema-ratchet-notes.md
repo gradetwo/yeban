@@ -213,6 +213,7 @@ if serde_json::from_value::<YebanProjectV1>(document).is_ok() {
 | 40 | `#.tracks.*.armed` | `TrackV3::armed` | 已声明、非 required；**夹具里不落盘**（录音待命线新增，见下） |
 | 41 | `#.transport.punch_in_tick` | `TransportConfig::punch_in_tick` | 已声明、非 required；**夹具里不落盘**（录音 punch 线新增，见下） |
 | 42 | `#.transport.punch_out_tick` | `TransportConfig::punch_out_tick` | 已声明、非 required；**夹具里不落盘**（录音 punch 线新增，见下） |
+| 43 | `#.transport.playhead_ticks` | `TransportConfig::playhead_ticks` | 已声明、非 required；**夹具里不落盘**（播放头保存位新增，见下） |
 
 ⚠ **第 36–38 项（T-FIX-2004534，2026-12-02 追加）**：`LaneChainDef::gain_db`
 （`Option<f32>`，−60..=24 dB）、`TrackV3::tune_offset_cents`（`Option<f64>`，±100 音分）
@@ -248,6 +249,15 @@ schema_ratchet 12/1；补丁后 schema_ratchet 13/0、全量 715/0 全绿）。
 ⇒ 不登记 ⇒ 判据 ⑥ 报"棘轮盲区"；唯一出路是登记。本次与该三行同时更新了
 `model-no-compat-notes.md` §5.4 与 `tests/schema_ratchet.rs` 的常量表（常量现共 49 项）。
 它们同样受 ④/⑤ 双向反证：删键必须读成功、且不得进任何 `required`。
+
+⚠ **第 43 项（T-FIX-2006185，2026-12-05）**：`TransportConfig::playhead_ticks`
+（`Option<u64>`，`None` = 未保存过 ⇒ 打开恢复到 0；宿主保存时从活走带写下、打开时读回），
+为 `#[serde(default)]` + `skip_serializing_if`，与第 19/20/21 项**同形** ⇒ 契约里只能声明为可选属性，
+而既有夹具**刻意不落盘**它（填进夹具会改变 `project.filled.json` 的冻结 sha256）。
+补登记前判据 ⑥ 在基线 `b3b1fd94` 上已红（"棘轮盲区"：契约声明了一条路径、夹具一处不落盘；
+schema_ratchet 12/1）。⇒ 不登记 ⇒ 判据 ⑥ 报"棘轮盲区"；唯一出路是登记。本次与该行同时更新了
+`model-no-compat-notes.md` §5.4 与 `tests/schema_ratchet.rs` 的常量表（常量现共 50 项）。
+它同样受 ④/⑤ 双向反证：删键必须读成功、且不得进任何 `required`。
 （注：本表编号仍与常量实际长度脱节——见上注，本线只标注、不替旧账改数。）
 
 ⚠ **第 19 项（任务单 `#76`，2026-10-16 追加）**：`TrackV3::sampler`

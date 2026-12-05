@@ -458,8 +458,9 @@ pub struct PlaybackMarker {
 /// 缺 `launch_quantization` 会静默换成一小节量化。这里的默认值不是"空值"，
 /// 而是**伪造一个作者从未做过的选择**。
 ///
-/// 后两个 punch 打点是**后来追加的可选区间** [ADR-0001 D43 对 `Option<T>` 的豁免]：
-/// `None` 是"未设 punch"的一等状态，旧工程没有这两个键时按未设读取，逐字节行为不变。
+/// 后几组可选字段是**后来追加的** [ADR-0001 D43 对 `Option<T>` 的豁免]：punch 打点对、
+/// cycle 区间对与播放头保存位。`None` 是"未设"的一等状态，旧工程没有这些键时按未设读取，
+/// 逐字节行为不变。
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TransportConfig {
     /// 节拍器是否默认开启。
@@ -491,6 +492,13 @@ pub struct TransportConfig {
     /// ⭐ 播放循环（cycle）区间终点（tick）。`None` = 未设区间。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cycle_end_tick: Option<u64>,
+    /// ⭐ 保存的播放头位置（tick）。`None` = 未保存过 ⇒ 打开时恢复到 0。
+    ///
+    /// 由宿主在保存时从活走带写下、打开时读回（T-FIX-2006185，参考 Logic Pro 保存播放头
+    /// 的做法）；⛔ 不是会话态 —— 活播放头仍在 `SessionRuntimeState::playhead_ticks`
+    /// （`session.rs`，MODEL-ISO-001），本字段只是跨会话的恢复点，不进提交图谱、不进撤销栈。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playhead_ticks: Option<u64>,
 }
 
 /// 手工 `Default`：`metronome_volume` 必须取文档缺省 100，而不是 `u8` 的
@@ -507,6 +515,7 @@ impl Default for TransportConfig {
             punch_out_tick: None,
             cycle_start_tick: None,
             cycle_end_tick: None,
+            playhead_ticks: None,
         }
     }
 }

@@ -9447,11 +9447,12 @@ fn parse_transport_config(object: &Map<String, Value>) -> Result<TransportConfig
         metronome_volume: yeban_model::project::METRONOME_VOLUME_DEFAULT,
         count_in_bars: read_required_u8(object, TRANSPORT_COUNT_IN_FIELD)?,
         launch_quantization: read_required_launch_quantization(object, TRANSPORT_LAUNCH_FIELD)?,
-        // MCP 的 setTransportConfig 仍只接受原三字段；punch 由 UI 打点写入。
+        // MCP 的 setTransportConfig 仍只接受原三字段；punch 由 UI 打点写入，playhead 由保存时写入。
         punch_in_tick: None,
         punch_out_tick: None,
         cycle_start_tick: None,
         cycle_end_tick: None,
+        playhead_ticks: None,
     })
 }
 
@@ -12336,6 +12337,8 @@ fn compile_inner(
                         metronome_volume: project.transport.metronome_volume,
                         punch_in_tick: project.transport.punch_in_tick,
                         punch_out_tick: project.transport.punch_out_tick,
+                        // playhead 同样不在入参里 ⇒ 从当前文档继承，⛔ 不让一次改开关悄悄抹掉已保存的播放头。
+                        playhead_ticks: project.transport.playhead_ticks,
                         ..*new_config
                     },
                 }
@@ -27050,6 +27053,8 @@ mod tests {
         let mut project = filled_project();
         project.transport.punch_in_tick = Some(960);
         project.transport.punch_out_tick = Some(1920);
+        // ⭐ T-FIX-2006185：已保存的播放头同样不得被一次改开关抹掉。
+        project.transport.playhead_ticks = Some(4800);
         let (track, clip) = lead_clip(&project);
         let compiled = compile(&project, &track, &clip, &ops).expect("编译");
         assert_eq!(compiled.len(), 1);
@@ -27061,6 +27066,7 @@ mod tests {
                 assert_eq!(*old_config, project.transport, "old 必须等于文档现值");
                 assert_eq!(new_config.punch_in_tick, Some(960));
                 assert_eq!(new_config.punch_out_tick, Some(1920));
+                assert_eq!(new_config.playhead_ticks, Some(4800));
                 assert!(new_config.metronome_enabled);
                 assert_eq!(new_config.count_in_bars, 2);
                 assert_eq!(new_config.launch_quantization, LaunchQuantization::TwoBars);

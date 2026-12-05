@@ -17849,6 +17849,11 @@ pub fn wire_save_with_engine(
                         true,
                     );
                 }
+                // ⭐ T-FIX-2006185：保存前把当前播放头位置写进工程（`transport.playhead_ticks`）。
+                // `project` 是活会话的克隆（`try_project()` 深拷贝），只改保存的这一份，
+                // 不动活文档、不动撤销栈；`Some(0)` 也写（回 0 本身就是一次明确的保存选择，
+                // 旧文件里的陈旧值必须被覆盖）。旧工程无该键时读回 `None` ⇒ 打开恢复到 0。
+                project.transport.playhead_ticks = Some(playhead_tick(&ui));
                 crate::save_action::SaveRequest::with_history_dag_and_assets(
                     target,
                     project,
@@ -18678,6 +18683,16 @@ impl PortOpenProject {
                                         ui.set_show_floating_toast(true);
                                     }
                                 }
+                            }
+                            // ⭐ T-FIX-2006185：换工程后把走带恢复到工程里保存的播放头位置。
+                            // `reload` 建的是全新一代运行时，走带从 0 起；工程 `transport.playhead_ticks`
+                            // 有值（> 0）时直接 seek 引擎，随后 `apply_transport` 按 seek 后的读数注入界面
+                            // —— ⛔ 只改界面属性会被下一次心跳读数按引擎 0 位拉回。`None` / 0 ⇒ 不动
+                            // （旧工程兼容：缺键按 0 读，响亮不报错；`seek(0)` 与停在 0 等价，不必多此一举）。
+                            if let Some(saved) =
+                                project.transport.playhead_ticks.filter(|tick| *tick > 0)
+                            {
+                                let _ = engine.borrow_mut().seek(saved);
                             }
                             let reading = engine.borrow().transport();
                             apply_transport(ui, reading);

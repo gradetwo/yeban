@@ -1045,13 +1045,18 @@ impl LiveAdminSurface {
         // `D-UI-1` 追加的一拍：取到端口那一版时**同时**投影进界面 ⇒ 画面 / 控件树 /
         // 磁盘同源（只写盘不重投影的话，保存成功了界面还挂在旧缓存上）。
         let from_port = self.undo.as_ref().and_then(|port| port.try_project());
-        let (save_source, written_from_undo_port) = match &from_port {
+        let (mut save_source, written_from_undo_port) = match &from_port {
             Some(project) => {
                 self.apply_project(project).map_err(wiring_rejected)?;
                 (project.clone(), true)
             }
             None => (self.project.clone(), false),
         };
+        // ⭐ T-FIX-2006185：控制面保存同样把当前播放头写进工程（与 GUI 保存同一条口径）。
+        // `save_source` 是端口/缓存工程的克隆，只改写盘的这一份。权威分支（上面已 return）
+        // 走权威自己的字节，不经这里 —— 该路径的保存位由权威会话负责，见 REPORT。
+        save_source.transport.playhead_ticks =
+            Some(u64::try_from(self.window.get_playhead_ticks()).unwrap_or(0));
         let (saved, asset_count, embedded_count) = if let Some(port) = self.undo.as_ref() {
             // ⭐ 保真写：这条腿以前调 `save_project_file`（= 工程 + **空**图谱 + **空**资产池），
             // 于是"控制面打开一个带资产的工程 → `ui/force_save`"会把 `assets/{sha256}`

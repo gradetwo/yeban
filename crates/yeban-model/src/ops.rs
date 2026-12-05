@@ -6510,6 +6510,7 @@ mod tests {
                     punch_out_tick: None,
                     cycle_start_tick: None,
                     cycle_end_tick: None,
+                    playhead_ticks: None,
                 },
             },
             // 速度：夹具的 `bpm` 是 `DEFAULT_BPM`（`YebanProjectV1::default()`）⇒
