@@ -176,6 +176,26 @@ Nesta versão a entrada de varredura e carregamento VST3 existe só na GUI; a CL
 tem chave correspondente. No máximo 64 sessões ARA ficam abertas ao mesmo tempo;
 desvincule uma antes de adicionar outra.
 
+A linha de estado acima da lista resume cada varredura em números: «N classes
+varridas: X disponíveis, Y com falha, Z ignoradas (controladores/compatibilidade),
+W desativadas». As partes de ignoradas e desativadas são omitidas por padrão; assim que houver
+um plugin desativado, as duas aparecem juntas (o número de ignoradas pode ser 0); diretórios de varredura extras inexistentes são nomeados um a um.
+
+\textbf{Desativar e reativar}: toda linha «disponível» tem um interruptor
+«Desativar». Desativada, a entrada passa a «desativada», deixa de contar como
+disponível e não pode ser carregada; clicar em «Ativar» numa linha desativada
+dispara na hora uma nova varredura para que ela volte a contar.
+
+\textbf{Varrer de novo}: não há um botão «Varrer novamente» separado — clicar de
+novo em «Varrer» depois de mudar os diretórios é a nova varredura. Se uma varredura
+ainda estiver em curso, o segundo clique é recusado com «varredura ainda não
+terminou…»; o pedido não entra na fila nem é descartado em silêncio.
+
+\textbf{Como é um plugin inutilizável}: carregar uma linha «com falha» ou
+«desativada» é recusado; a linha vermelha diz «plugin indisponível, carga recusada:
+…» e nenhum outro plugin é posto no lugar. Ao abrir um projeto não há aviso de
+plugin ausente: isso só aparece quando você realmente carrega naquela pista.
+
 \subsection{Gestão de SFZ e da biblioteca de samples}
 
 «Ajustes $\to$ Sound Library Manager...» separa o conteúdo instalado dos downloads:

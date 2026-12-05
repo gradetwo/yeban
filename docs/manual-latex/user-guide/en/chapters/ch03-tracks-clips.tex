@@ -184,6 +184,27 @@ In this version the VST3 scan and load entry exists only in the GUI Plugin and A
 panel; the CLI has no corresponding plugin switch. At most 64 ARA sessions are kept
 at once; unbind one before adding more.
 
+The status line above the list sums every scan in numbers: ``scanned N classes:
+X available, Y failed, Z skipped (controllers/compatibility), W disabled''. The
+skipped and disabled parts are omitted by default; once any plugin is disabled,
+both are printed together (the skipped count may be 0); extra scan
+directories that do not exist are named one by one.
+
+\textbf{Disable and re-enable}: every ``available'' row has a ``Disable'' switch.
+A disabled entry becomes ``disabled''; it no longer counts as available and cannot
+be loaded. Pressing ``Enable'' on a disabled row starts a new scan right away so
+the entry counts again.
+
+\textbf{Scanning again}: there is no separate ``Rescan'' button — pressing
+``Scan'' again after changing the directories is the rescan. If a scan is still
+running, the second click is refused with ``scan not finished yet...''; the request
+is neither queued nor silently dropped.
+
+\textbf{What an unusable plugin looks like}: loading a ``failed'' or ``disabled''
+row is refused; the red row reads ``plugin unavailable, load refused: ...'' and no
+other plugin is substituted. Opening a project gives no missing-plugin notice —
+you only find out when you actually load on that track.
+
 \subsection{SFZ and sample-library management}
 
 Settings $\to$ Sound Library Manager... separates installed content from downloads:

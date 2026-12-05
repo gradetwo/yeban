@@ -139,6 +139,29 @@ L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage
 
 Dans cette version, l'entrée de balayage et de chargement VST3 n'existe que dans le panneau « Plugins et ARA » de l'interface graphique ; la ligne de commande n'a pas de commutateur de plugin correspondant. Les sessions ARA sont conservées au maximum 64 à la fois ; au-delà, il faut d'abord en délier une.
 
+La ligne d'état au-dessus de la liste résume chaque balayage en chiffres :
+« N classes balayées : X disponibles, Y en échec, Z ignorées
+(contrôleurs/compatibilité), W désactivées ». Les mentions ignorées et désactivées sont omises par défaut ; dès qu'un plugin
+est désactivé, les deux apparaissent ensemble (le nombre d'ignorées peut être 0) ; les répertoires de
+balayage supplémentaires inexistants sont nommés un par un.
+
+\textbf{Désactiver et réactiver} : chaque ligne « disponible » a un commutateur
+« Désactiver ». Une entrée désactivée devient « désactivée », ne compte plus comme
+disponible et ne peut plus être chargée ; un clic sur « Activer » sur une ligne
+désactivée relance aussitôt un balayage pour qu'elle compte de nouveau.
+
+\textbf{Balayer à nouveau} : il n'y a pas de bouton « Rebalayer » séparé — appuyer
+de nouveau sur « Balayer » après avoir changé les répertoires, c'est le nouveau
+balayage. Si un balayage est encore en cours, le second clic est refusé avec
+« balayage pas encore terminé… » ; la demande n'est ni mise en file ni perdue
+silencieusement.
+
+\textbf{À quoi ressemble un plugin inutilisable} : charger une ligne « en échec »
+ou « désactivée » est refusé ; la ligne rouge affiche « plugin indisponible,
+chargement refusé : … » et aucun autre plugin ne prend sa place. À l'ouverture
+d'un projet, aucun avis de plugin manquant : on ne le découvre qu'en chargeant
+réellement sur cette piste.
+
 \subsection{SFZ et gestion de la bibliothèque d'échantillons}
 
 « Réglages $\to$ Sound Library Manager... » sépare les éléments installés des téléchargements :

@@ -179,6 +179,27 @@ En esta versión la entrada de escaneo y carga VST3 existe solo en la GUI; la CL
 no tiene interruptor. Se conservan como máximo 64 sesiones ARA a la vez; desvincule
 una antes de añadir otra.
 
+La línea de estado sobre la lista resume cada escaneo en cifras: «N clases
+escaneadas: X disponibles, Y fallidas, Z omitidas (controladores/compatibilidad),
+W desactivadas». Las partes de omitidas y desactivadas se omiten por defecto; en cuanto haya
+un plugin desactivado, ambas aparecen juntas (el número de omitidas puede ser 0); los directorios de escaneo adicionales que no existen se nombran
+uno por uno.
+
+\textbf{Desactivar y reactivar}: cada fila «disponible» tiene un interruptor
+«Desactivar». Al desactivarla, la entrada pasa a «desactivada», deja de contar
+como disponible y no se puede cargar; pulsar «Activar» en una fila desactivada
+lanza de inmediato un nuevo escaneo para que vuelva a contar.
+
+\textbf{Escanear de nuevo}: no hay un botón «Volver a escanear» aparte — pulsar
+«Escanear» otra vez tras cambiar los directorios es el nuevo escaneo. Si aún hay
+un escaneo en curso, el segundo clic se rechaza con «el escaneo aún no ha
+terminado…»; la petición no se encola ni se descarta en silencio.
+
+\textbf{Cómo se ve un plugin inservible}: cargar una fila «fallida» o
+«desactivada» se rechaza; la fila roja dice «plugin no disponible, carga
+rechazada: …» y no se sustituye por otro plugin. Al abrir un proyecto no hay
+aviso de plugins ausentes: solo se descubre al cargar de verdad en esa pista.
+
 \subsection{Gestión de SFZ y de la biblioteca de samples}
 
 «Ajustes $\to$ Sound Library Manager...» separa lo instalado de las descargas:

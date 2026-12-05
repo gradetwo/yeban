@@ -181,6 +181,29 @@ In dieser Version gibt es den VST3-Scan- und Ladeeingang nur in der GUI; die CLI
 hat keinen Schalter. Höchstens 64 ARA-Sitzungen bleiben gleichzeitig; vorher eine
 lösen.
 
+Die Statuszeile über der Liste fasst jeden Scan in Zahlen zusammen: „N Klassen
+gescannt: X verfügbar, Y fehlgeschlagen, Z übersprungen (Controller/Kompatibilität),
+W deaktiviert“. Übersprungen- und Deaktiviert-Angabe entfallen standardmäßig; sobald ein Plugin
+deaktiviert ist, erscheinen beide zusammen (die Übersprungen-Zahl kann 0 sein); zusätzliche Scan-Verzeichnisse, die es nicht gibt, werden
+einzeln beim Namen genannt.
+
+\textbf{Deaktivieren und wieder aktivieren}: jede Zeile „Verfügbar“ hat einen
+Schalter „Deaktivieren“. Deaktiviert wird der Eintrag zu „Deaktiviert“, zählt nicht
+mehr als verfügbar und lässt sich nicht laden; ein Klick „Aktivieren“ auf einer
+deaktivierten Zeile startet sofort einen neuen Scan, damit der Eintrag wieder in
+die Zählung eingeht.
+
+\textbf{Erneut scannen}: es gibt keine eigene Schaltfläche „Neu scannen“ — nach
+geänderten Verzeichnissen noch einmal „Scannen“ zu drücken ist der erneute Scan.
+Läuft noch ein Scan, wird der zweite Klick abgelehnt mit „Scan noch nicht
+beendet…“; die Anfrage wird weder eingereiht noch stillschweigend verworfen.
+
+\textbf{Wie ein unbrauchbares Plugin aussieht}: das Laden einer Zeile
+„Fehlgeschlagen“ oder „Deaktiviert“ wird abgelehnt; die rote Zeile schreibt
+„Plugin nicht verfügbar, Laden abgelehnt: …“, und kein anderes Plugin springt
+ein. Beim Öffnen eines Projekts gibt es keinen Hinweis auf fehlende Plugins —
+das fällt erst auf, wenn Sie auf dieser Spur tatsächlich laden.
+
 \subsection{SFZ und Sample-Bibliothek verwalten}
 
 „Einstellungen $\to$ Sound Library Manager...“ trennt installierte Inhalte von Downloads:
