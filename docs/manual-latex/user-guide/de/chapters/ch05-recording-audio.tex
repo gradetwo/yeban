@@ -62,6 +62,14 @@ tut nicht so, als sei ein Commit passiert; das ist das bestehende Headless-/Diag
 \label{fig:ch05-record-flow}
 \end{figure}
 
+\subsection{Gleichzeitige Mehrspuraufnahme}
+
+Mehrere Audiospuren können gleichzeitig scharf geschaltet werden: Klicken Sie dazu nacheinander auf „Aufnahmebereitschaft (Arm)“ im Spurkopf jeder Spur — das Scharfschalten einer Spur hebt die Bereitschaft der anderen nicht auf. Nur Audiospuren können scharf geschaltet werden; MIDI-Spuren, Aux-Busse und der Master-Bus werden beim Scharfschalten direkt abgelehnt.
+
+Eine Aufnahme erzeugt nur einen Take: Es gibt nur einen Eingangsstrom von einem einzigen Eingangsgerät, und derselbe Take landet auf allen scharf geschalteten Spuren — die Spuren erhalten keine unabhängigen Eingänge, sondern dasselbe Audio. Die Clips auf den Spuren teilen sich eine Asset-Kennung und denselben Start-Tick.
+
+Das Landungsziel wird nach folgender Priorität entschieden, der erste Treffer gewinnt: scharf geschaltete Audiospuren; die ausgewählte Audiospur; das Projekt hat genau eine Audiospur; andernfalls wird die Aufnahme lautstark abgelehnt und landet niemals stillschweigend auf der ersten Spur. Es gibt drei Ablehnungsfälle: Das Projekt hat keine Audiospur; es gibt mehrere Audiospuren, aber keine ist scharf geschaltet und keine ausgewählt; eine scharf geschaltete Spur hat bereits einen nicht stummgeschalteten Clip im Landungsintervall — dann wird die gesamte Landung abgelehnt, ohne Teil-Commit. Punch-Regeln lassen sich mit Mehrspur kombinieren: Das Ersetzen alter Clips innerhalb des Punch-Intervalls wird pro scharf geschalteter Spur angewendet.
+
 \subsection{Punch-Aufnahme (Punch-in / Punch-out)}
 
 Die Transportleiste hat drei Punch-Tasten: \texttt{IN}, \texttt{OUT} und Löschen (×).

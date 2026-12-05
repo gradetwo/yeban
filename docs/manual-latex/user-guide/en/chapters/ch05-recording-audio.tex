@@ -65,6 +65,14 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.
 \label{fig:ch05-record-flow}
 \end{figure}
 
+\subsection{Simultaneous multi-track recording}
+
+You can arm several audio tracks at once: click the Arm button in each track's header, one by one --- arming one track does not disarm the others. Only audio tracks can be armed; arming a MIDI track, an aux bus, or the master bus is refused outright.
+
+One recording produces a single take: there is only one input stream from a single input device, and the same take lands on every armed track --- the tracks do not get independent inputs, they get the same audio. The clips on the tracks share one asset id and the same start tick.
+
+The landing target is decided by the following priority, first match wins: armed audio tracks; the selected audio track; the project has exactly one audio track; otherwise the recording is refused loudly and never silently lands on the first track. There are three refusal cases: the project has no audio track; there are several audio tracks but none armed and none selected; any armed track already has an unmuted clip overlapping the landing interval --- then the whole landing is refused, with no partial commit. Punch rules combine with multi-track: the replacement of old clips inside the punch interval is applied per armed track.
+
 \subsection{Punch-in / Punch-out recording}
 
 The transport bar has three punch buttons: \texttt{IN}, \texttt{OUT} and Clear (×).

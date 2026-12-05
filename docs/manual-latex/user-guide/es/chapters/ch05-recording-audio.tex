@@ -63,6 +63,14 @@ se haya confirmado nada; ese es el comportamiento existente sin interfaz/diagnó
 \label{fig:ch05-record-flow}
 \end{figure}
 
+\subsection{Grabación simultánea en varias pistas}
+
+Se pueden armar varias pistas de audio a la vez: pulse el botón «Armado (Arm)» en la cabecera de cada pista, una por una; armar una pista no desarma las demás. Solo las pistas de audio se pueden armar; armar una pista MIDI, un bus auxiliar o el bus maestro se rechaza directamente.
+
+Una grabación produce una sola toma: hay una única corriente de entrada de un solo dispositivo de entrada, y la misma toma cae en todas las pistas armadas — las pistas no reciben entradas independientes, sino el mismo audio. Los clips de las pistas comparten un mismo identificador de recurso y el mismo tick de inicio.
+
+El destino se decide por la siguiente prioridad, gana la primera coincidencia: pistas de audio armadas; la pista de audio seleccionada; el proyecto tiene exactamente una pista de audio; en caso contrario la grabación se rechaza con un aviso y nunca cae silenciosamente en la primera pista. Hay tres casos de rechazo: el proyecto no tiene pistas de audio; hay varias pistas de audio pero ninguna armada ni seleccionada; alguna pista armada ya tiene un clip sin silenciar que se solapa con el intervalo de caída — entonces se rechaza toda la caída, sin confirmación parcial. Las reglas de punch se combinan con la multipista: el reemplazo de clips antiguos dentro del intervalo de punch se aplica por cada pista armada.
+
 \subsection{Grabación con punch-in / punch-out}
 
 La barra de transporte tiene tres botones de punch: \texttt{IN}, \texttt{OUT} y Borrar

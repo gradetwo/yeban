@@ -54,6 +54,14 @@ Après un arrêt réussi, les octets enregistrés entrent dans le pool d'actifs 
 \label{fig:ch05-record-flow}
 \end{figure}
 
+\subsection{Enregistrement simultané multipiste}
+
+Vous pouvez armer plusieurs pistes audio à la fois : cliquez sur le bouton « Armement (Arm) » dans l'en-tête de chaque piste, l'une après l'autre — armer une piste ne désarme pas les autres. Seules les pistes audio peuvent être armées ; armer une piste MIDI, un bus auxiliaire ou le bus master est refusé directement.
+
+Un enregistrement ne produit qu'une seule prise : il n'y a qu'un seul flux d'entrée provenant d'un seul périphérique d'entrée, et la même prise atterrit sur toutes les pistes armées — les pistes ne reçoivent pas des entrées indépendantes, mais le même audio. Les clips des pistes partagent un même identifiant de ressource et le même tick de départ.
+
+La cible est décidée selon la priorité suivante, la première correspondance gagne : pistes audio armées ; piste audio sélectionnée ; le projet ne compte qu'une seule piste audio ; sinon l'enregistrement est refusé bruyamment et ne tombe jamais silencieusement sur la première piste. Il y a trois cas de refus : le projet n'a aucune piste audio ; il y a plusieurs pistes audio mais aucune armée ni sélectionnée ; une piste armée contient déjà un clip non muet qui chevauche l'intervalle de chute — alors toute la chute est refusée, sans validation partielle. Les règles de punch se combinent avec le multipiste : le remplacement des anciens clips à l'intérieur de l'intervalle de punch s'applique par piste armée.
+
 \subsection{Enregistrement punch-in / punch-out}
 
 La barre de transport porte trois boutons de punch : \texttt{IN}, \texttt{OUT} et

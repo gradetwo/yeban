@@ -62,6 +62,14 @@ que uma confirmação aconteceu; isso é comportamento existente de headless/dia
 \label{fig:ch05-record-flow}
 \end{figure}
 
+\subsection{Gravação simultânea em várias faixas}
+
+É possível armar várias faixas de áudio ao mesmo tempo: pressione o botão «Armado (Arm)» no cabeçalho de cada faixa, uma por uma — armar uma faixa não desarma as outras. Somente faixas de áudio podem ser armadas; armar uma faixa MIDI, um bus auxiliar ou o bus master é recusado diretamente.
+
+Uma gravação produz apenas um take: há uma única corrente de entrada de um único dispositivo de entrada, e o mesmo take cai em todas as faixas armadas — as faixas não recebem entradas independentes, e sim o mesmo áudio. Os clips das faixas compartilham um mesmo identificador de recurso e o mesmo tick de início.
+
+O destino é decidido pela seguinte prioridade, vence a primeira coincidência: faixas de áudio armadas; a faixa de áudio selecionada; o projeto tem exatamente uma faixa de áudio; caso contrário a gravação é recusada com um aviso e nunca cai silenciosamente na primeira faixa. Há três casos de recusa: o projeto não tem faixas de áudio; há várias faixas de áudio, mas nenhuma armada nem selecionada; alguma faixa armada já tem um clip sem mudo que se sobrepõe ao intervalo de queda — então toda a queda é recusada, sem confirmação parcial. As regras de punch combinam com a multipista: a substituição de clips antigos dentro do intervalo de punch é aplicada por cada faixa armada.
+
 \subsection{Gravação com punch-in / punch-out}
 
 A barra de transporte tem três botões de punch: \texttt{IN}, \texttt{OUT} e Limpar (×).
