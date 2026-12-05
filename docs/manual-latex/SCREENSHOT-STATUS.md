@@ -138,6 +138,6 @@
 
 > 2026-12-03 T-FIX-2005132：`user-guide/ch10-mcp-modes` 的产品界面已落地——诊断菜单 →「MCP 状态面板...」显示连接/模式/监听/在途请求四格，读数来自真实 `InProcessMcp` 挂载与 `HttpServer::active_connections`。截图本身**仍未重拍**，本行不改上面的阻塞计数，重拍由管理侧另派。
 
-> 2026-12-02 T-FIX-2004297：ch03 的「多选三片段」截图八语章节引用已全部移除（仍未拍到，未用假图），该图不再计入需求；需求 26→25、总计 84→83、阻塞 6→5 / 10→9。
+> 2026-12-02 T-FIX-2004297：ch03 的「多选三片段」截图九语章节引用已全部移除（仍未拍到，未用假图），该图不再计入需求；需求 26→25、总计 84→83、阻塞 6→5 / 10→9。
 
 > 2026-12-03 T-FIX-2005134：`instruments/device-rack-plugin-instrument` 已用真实 VST3 乐器拍到——TAL-NoiseMaker（官方 5.0.6，`https://tal-software.com/downloads/plugins/install_TAL-NoiseMaker.zip`，VST3 64bit，装进标准根 `C:\Program Files\Common Files\VST3`）。装到示例工程「铺底」轨后按 F9 打开设备机架拍摄：设备卡只显示插件名 `TAL-NoiseMaker` 与 `延迟 0 采样`（外置插件无参数行，无旋钮）。原始帧 1920×1080，入库按既有口径缩为 560×315。本单同时补了设备卡延迟投影与两处装载缺陷（v1/v2 类名别名匹配、`getState` 的 `kNotImplemented` 属合法缺省），否则该图在 main 尖端无法拍出。
