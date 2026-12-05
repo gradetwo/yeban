@@ -4207,7 +4207,8 @@ export component MainWindow inherits Window {
                     HorizontalLayout {
                         spacing: 8px;
                         TouchArea {
-                            accessible-role: button; accessible-id: "export-stems-overwrite-confirm";
+                            accessible-role: button;
+                            accessible-id: "export-stems-overwrite-confirm";
                             accessible-label: @tr("确认覆盖");
                             accessible-action-default => { root.confirm-export-stems-overwrite(); }
                             width: 90px; height: 28px;
@@ -4215,7 +4216,8 @@ export component MainWindow inherits Window {
                             Rectangle { background: Tokens.bg-lane2; Text { text: @tr("确认覆盖"); } }
                         }
                         TouchArea {
-                            accessible-role: button; accessible-id: "export-stems-overwrite-cancel";
+                            accessible-role: button;
+                            accessible-id: "export-stems-overwrite-cancel";
                             accessible-label: @tr("取消");
                             accessible-action-default => { root.cancel-export-stems-overwrite(); }
                             width: 90px; height: 28px;
