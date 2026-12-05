@@ -171,6 +171,12 @@ A aba «Grafo de roteamento» no dock inferior (ou «Exibir $\to$ Grafo de rotea
 
 Para criar uma conexão, selecione a faixa de origem e use «Definir como saída» ou «Adicionar send» no destino: faixas de áudio/MIDI podem sair para um bus ou o master, um retorno auxiliar só para o master; um send liga uma faixa de áudio/MIDI a um retorno auxiliar; um bus só sai para o master. Auto-laços, duplicatas de origem/destino/tipo e ciclos são recusados; sidechains não mudam de destino aqui. O motivo aparece na linha de status, nunca em silêncio.
 
+\subsection{Controles dos buses master e auxiliares}
+
+A tira do master bus no console do Mixer (X): arraste o master fader para cima e para baixo para o volume geral; clique duas vezes para voltar a 0 dB, o mesmo commit que Mixagem $\to$ Redefinir master fader para 0 dB. O botão de pan ao lado é arrastado de lado a lado; clique duas vezes para voltar ao centro. O medidor é somente leitura. Crie uma faixa de bus auxiliar em Faixa $\to$ + Nova faixa de bus auxiliar; quando ainda não existe nenhuma faixa de bus auxiliar, o botão ``Novo send'' da tira de sends vira ``Novo envio (retorno aux automático)'' e cria a faixa e conecta o send em um só passo.
+
+A tira de sends fica na aba inferior Rack de dispositivos (F9): uma linha por send, com o bus de destino ($\to$ nome de destino), um fader de ganho e um botão de remover ($\times$); a área de criação tem um seletor de destino e o botão ``Novo send'', e o painel informa o motivo quando as condições de criação não são atendidas.
+
 \subsection{Sala de Controle}
 
 Mixagem $\to$ Mostrar/Ocultar Sala de Controle (atalho F4) abre uma área separada de

@@ -168,6 +168,12 @@ The Routing Graph tab in the lower dock (also View $\to$ Routing Graph) lists th
 
 To create an edge, select the source track, then use Set as output or Add send on the destination: an audio/MIDI track may output to a bus or the master, an aux return only to the master; a send connects an audio/MIDI track to an aux return; a bus outputs only to the master. Self-loops, duplicates of the same source/destination/kind, and cycles are rejected; sidechain destinations are not changed here. The rejection reason is written to the status line and never fails silently.
 
+\subsection{Master-bus and aux-bus controls}
+
+The master strip in the mixer console (X): drag the master fader up and down for overall volume; double-click it to return to 0dB, the same commit as Mix $\to$ Reset Master Fader to 0 dB. The pan knob beside it drags sideways; double-click it to return to centre. The meter is read-only. Create an aux bus track from Track $\to$ + New Aux Bus Track; when no aux bus track exists yet, the New Send button on the send strip becomes New send (auto-create aux return), creating the track and wiring the send in one step.
+
+The send strip lives in the bottom Device Rack tab (F9): one row per send, showing the destination bus ($\to$ destination name), a gain fader and a remove button ($\times$); the create area has a destination selector and the New Send button, and the panel states the reason when creation conditions are not met.
+
 \subsection{Control Room}
 
 Mix $\to$ Show/Hide Control Room (shortcut F4) opens a separate master-monitoring

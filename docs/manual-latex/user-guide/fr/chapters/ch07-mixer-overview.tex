@@ -157,6 +157,12 @@ L'onglet « Graphe de routage » du dock inférieur (ou « Affichage $\to$ Graph
 
 Pour créer une liaison, sélectionnez la piste source, puis « Définir comme sortie » ou « Ajouter un send » sur la destination : une piste audio/MIDI peut sortir vers un bus ou le master, un retour auxiliaire uniquement vers le master ; un send relie une piste audio/MIDI à un retour auxiliaire ; un bus ne sort que vers le master. Les boucles sur soi-même, les doublons de source/destination/type et les cycles sont refusés ; les sidechains ne changent pas de destination ici. Le refus est écrit dans la ligne d'état, jamais silencieux.
 
+\subsection{Commandes des bus principal et auxiliaires}
+
+La tranche du bus principal dans la console de mixage (X) : faites glisser le fader master de haut en bas pour le volume global ; double-cliquez dessus pour revenir à 0 dB, le même commit que « Mixage $\to$ Remettre le fader master à 0 dB ». Le bouton de panoramique à côté se fait glisser latéralement ; double-cliquez dessus pour revenir au centre. Le bargraphe est en lecture seule. Créez une piste de bus auxiliaire par « Piste $\to$ + Nouvelle piste de bus auxiliaire » ; quand aucune piste de bus auxiliaire n'existe encore, le bouton « Nouvel envoi » de la bande d'envois devient « Nouvel envoi (retour aux automatique) » et crée la piste puis raccorde l'envoi en une seule étape.
+
+La bande d'envois se trouve dans l'onglet « Rack d'appareils » en bas (F9) : une ligne par envoi, avec le bus de destination ($\to$ nom de destination), un fader de gain et un bouton de suppression ($\times$) ; la zone de création comporte un sélecteur de destination et le bouton « Nouvel envoi », et le panneau indique le motif quand les conditions de création ne sont pas remplies.
+
 \subsection{Salle de contrôle}
 
 « Mixage $\to$ Afficher / Masquer la salle de contrôle (Control Room) » (raccourci F4) ouvre une zone de monitoring principal indépendante : on y lit le niveau du bus principal et les mesures de sonie, et on y règle le volume global sans toucher aucun fader de piste. Elle est distincte de la console de mixage inférieure : la première régit « ce que vous entendez globalement », la seconde « comment chaque piste est équilibrée ».

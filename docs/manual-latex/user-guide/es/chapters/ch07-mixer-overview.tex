@@ -176,6 +176,12 @@ La pestaña «Grafo de routing» del dock inferior (o «Ver $\to$ Grafo de routi
 
 Para crear una conexión, selecciona la pista de origen y usa «Establecer como salida» o «Añadir envío» en el destino: las pistas de audio/MIDI pueden salir a un bus o al master, un retorno auxiliar solo al master; un envío conecta una pista de audio/MIDI a un retorno auxiliar; un bus solo sale al master. Los bucles sobre sí mismo, los duplicados de origen/destino/tipo y los ciclos se rechazan; las sidechains no cambian de destino aquí. El motivo se escribe en la línea de estado, nunca falla en silencio.
 
+\subsection{Controles de los buses maestro y auxiliares}
+
+La tira del bus maestro en la consola del mezclador (X): arrastra el fader maestro hacia arriba y hacia abajo para el volumen general; haz doble clic para volver a 0 dB, el mismo commit que Mezcla $\to$ Restablecer el fader maestro a 0 dB. La perilla de panorama de al lado se arrastra de lado a lado; haz doble clic para volver al centro. El medidor es de solo lectura. Crea una pista de bus auxiliar desde Pista $\to$ + Nueva pista de bus auxiliar; cuando aún no existe ninguna pista de bus auxiliar, el botón «Nuevo envío» de la tira de envíos se convierte en «Nuevo envío (retorno aux automático)» y crea la pista y conecta el envío en un solo paso.
+
+La tira de envíos está en la pestaña inferior Rack de dispositivos (F9): una fila por envío, con el bus de destino ($\to$ nombre de destino), un fader de ganancia y un botón de eliminar ($\times$); la zona de creación tiene un selector de destino y el botón «Nuevo envío», y el panel indica el motivo cuando no se cumplen las condiciones de creación.
+
 \subsection{Sala de control}
 
 Mezcla $\to$ Mostrar/Ocultar sala de control (atajo F4) abre una zona separada de

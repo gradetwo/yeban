@@ -173,6 +173,12 @@ Der Reiter „Routing-Graph“ im unteren Dock (alternativ „Ansicht $\to$ Rout
 
 Zum Verbinden zuerst die Quellspur wählen, dann beim Ziel „Als Ausgang setzen“ oder „Send hinzufügen“: Audio-/MIDI-Spuren dürfen auf einen Bus oder den Master ausgehen, ein Aux-Return nur auf den Master; ein Send verbindet eine Audio-/MIDI-Spur mit einem Aux-Return; ein Bus geht nur auf den Master. Selbstschleifen, doppelte gleiche Quelle/Ziel/Art und Zyklen werden abgelehnt; Sidechain-Ziele werden hier nicht geändert. Der Grund steht in der Statuszeile, nie stilles Scheitern.
 
+\subsection{Bedienelemente für Master- und Aux-Busse}
+
+Der Master-Zug im Mischpult (X): Ziehen Sie den Master-Fader vertikal für die Gesamtlautstärke; ein Doppelklick stellt ihn auf 0 dB zurück — derselbe Commit wie Mix $\to$ Master-Fader auf 0 dB zurücksetzen. Der Panorama-Regler daneben wird horizontal gezogen; ein Doppelklick stellt ihn auf Mitte zurück. Die Pegelanzeige ist nur lesbar. Eine Aux-Bus-Spur legen Sie über Spur $\to$ + Neue Aux-Bus-Spur an; solange noch keine Aux-Bus-Spur existiert, wird die Schaltfläche „Neuer Send“ auf der Send-Leiste zu „Neuer Send (Aux-Return automatisch)“ und legt Spur an und verdrahtet den Send in einem Schritt.
+
+Die Send-Leiste liegt in der unteren Registerkarte Geräte-Rack (F9): eine Zeile je Send mit Zielbus ($\to$ Zielname), Gain-Fader und Löschen-Schaltfläche ($\times$); der Erstellungsbereich hat einen Ziel-Auswähler und die Schaltfläche „Neuer Send“, und das Panel nennt den Grund, wenn die Bedingungen für das Erstellen nicht erfüllt sind.
+
 \subsection{Kontrollraum}
 
 Mix $\to$ Kontrollraum ein-/ausblenden (Tastenkürzel F4) öffnet einen separaten
