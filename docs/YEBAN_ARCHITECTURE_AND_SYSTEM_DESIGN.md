@@ -785,7 +785,7 @@ yeban/
 - **[ARCH-EXT-002] 硬件插入校准**：插入 `ExternalHardwareInsert` 设备，发射 MLS（最大长度序列）声学脉冲测算往返样本延迟，内核自动**超前延迟其他所有并行数字音轨（PDC 自动延迟补偿）** ，确保绝对零相位抵消。
 
 ### 9.4 Linux Wayland 窗口定位降级规范
-- 在 Linux Wayland 环境下，因 `xdg-shell` 协议严格禁止客户端自主设定绝对屏幕坐标，弹出的菜单、右键列表及浮动插件窗口通过 `xdg-positioner` 与 Slint/winit subsurface 子表面机制进行相对定位；若底层合成器不支持复杂子表面，系统平滑降级为工作区内部平铺悬浮窗。
+- 在 Linux Wayland 环境下，因 `xdg-shell` 协议严格禁止客户端自主设定绝对屏幕坐标，弹出的菜单、右键列表及浮动插件窗口（规划，当前未实现）通过 `xdg-positioner` 与 Slint/winit subsurface 子表面机制进行相对定位；若底层合成器不支持复杂子表面，系统平滑降级为工作区内部平铺悬浮窗。当前插件编辑器实现为 VST3 `IPlugView` + macOS `NSView` 模态窗口，未见 Wayland 定位接线。
 
 ---
 

@@ -118,7 +118,7 @@ A plugin you do not want can be disabled from the panel: toggle the selected row
 
 \begin{itemize}
   \item \textbf{No real-time execution.} Plugins run only in offline export/full-song preview; real-time monitoring plays a built-in source, possibly the default poly synth.
-  \item \textbf{No resident plugin editor.} The panel only scans, loads, and snapshots state; the plugin's own GUI does not appear, and Yeban has no parameter mapping. You cannot "open the plugin and tweak it" after loading.
+  \item \textbf{No resident plugin editor (inside the GUI).} The panel only scans, loads, and snapshots state; the plugin's own GUI does not appear, and Yeban has no parameter mapping. You cannot "open the plugin and tweak it" after loading. On macOS, the command line can open a modal editor with \texttt{--open-plugin-editor <plugin path>} (the plugin's real VST3 GUI; macOS only in phase one); on other platforms the flag fails loudly. A plugin window resizes only when the plugin requests it and the host accepts it; you cannot resize it by hand.
   \item \textbf{State captured only at load.} Internal plugin changes after loading are not written back automatically; reload or wait for a later editor.
   \item \textbf{No cross-process crash isolation.} Phase 1 is an in-process host; the architecture's cross-process isolation/shared memory/watchdog is phase 2. A bad plugin during scan/offline render can affect the application process; do not treat it as a sandbox.
   \item \textbf{CLAP/AU not provided.} Only VST3 is listed; do not infer format support from architecture license notes.

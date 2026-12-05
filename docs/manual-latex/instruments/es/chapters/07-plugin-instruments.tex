@@ -173,10 +173,14 @@ Un plugin que no quiera puede desactivarse desde el panel: cambie la fila selecc
         exportación sin conexión/la vista previa de toda la canción; la monitorización
         en tiempo real reproduce una fuente integrada, posiblemente el polisintetizador
         predeterminado.
-  \item \textbf{Sin editor de plugin residente.} El panel solo escanea, carga y toma
+  \item \textbf{Sin editor de plugin residente (dentro de la GUI).} El panel solo escanea, carga y toma
         instantáneas de estado; la propia GUI del plugin no aparece, y Yeban no tiene
         asignación de parámetros. No puedes ``abrir el plugin y ajustarlo'' después de
-        cargarlo.
+        cargarlo. En macOS, la línea de comandos puede abrir un editor modal con
+        \texttt{--open-plugin-editor <ruta del plugin>} (la GUI VST3 real del plugin;
+        solo macOS en la primera fase); en otras plataformas la opción falla ruidosamente.
+        La ventana de un plugin solo cambia de tamaño cuando el plugin lo pide y el host
+        lo acepta; no puedes redimensionarla a mano.
   \item \textbf{Estado capturado solo en la carga.} Los cambios internos del plugin
         posteriores a la carga no se reescriben automáticamente; recarga o espera a un
         editor posterior.
