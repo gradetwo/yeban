@@ -575,6 +575,8 @@ pub enum Op {
     // 4. 设备链与宏参数操作
     InsertDevice { track_id: EntityId, slot_index: usize, device: DeviceDefinition },
     RemoveDevice { track_id: EntityId, slot_index: usize, previous_device: DeviceDefinition },
+    MoveDevice { track_id: EntityId, from_slot: usize, to_slot: usize },
+    SetDeviceBypassed { track_id: EntityId, device_id: EntityId, old_bypassed: bool, new_bypassed: bool },
     SetParam { target: AutomationTarget, old_val: f32, new_val: f32 },
     SetMacro { track_id: EntityId, macro_index: usize, old_val: f32, new_val: f32 },
 
@@ -664,9 +666,11 @@ pub struct Commit {
 | **[MCP-TOOL-005]** | `yeban_propose_section` | `sectionName: String, stylePreset: String, bars: u32, scale: String, dryRun: bool` | 在隔离分支 `ai/proposal-{ulid}` 创建章节配器骨架与声部连接 | 幂等；`STYLE_NOT_FOUND`, `CYCLE_DETECTED` |
 | **[MCP-TOOL-006]** | `yeban_edit_notes` | `trackId: EntityId, clipId: EntityId, ops: Vec<NoteOp>, idempotencyKey: String` | 在指定片段执行音符增删改，自动进行音域与发声数合法性校验 | 幂等；`CLIP_NOT_FOUND`, `OUT_OF_RANGE` |
 | **[MCP-TOOL-007]** | `yeban_set_macro` | `trackId: EntityId, macroIndex: usize, value: f32` | 调节乐器宏旋钮，触发级联平滑自动化展开 | 幂等；`TRACK_NOT_FOUND`, `INDEX_OUT_OF_BOUNDS` |
-| **[MCP-TOOL-008]** | `yeban_render_master` | `format: String, sampleRate: u32, normalize: bool` | 触发 `yeban-render` 多核并行导出广播级 WAV 并返回哈希与路径 | 幂等；`RENDER_FAILED`, `BUSY` |
+| **[MCP-TOOL-008]** | `yeban_render_master` | `format: String, sampleRate: u32, normalize: bool, targetLufs?: f32 (−70…0), truePeakCeilingDbtp?: f32 (≤0)` | 触发 `yeban-render` 多核并行导出广播级 WAV 并返回哈希与路径 | 幂等；`RENDER_FAILED`, `BUSY` |
 | **[MCP-TOOL-009]** | `yeban_merge_proposal` | `proposalId: EntityId, commitMessage: String` | 将审查通过的 AI 提案分支以原子 `Op::Batch` 合并至主分支并广播重绘 | 幂等；`PROPOSAL_NOT_FOUND`, `CONFLICT` |
 | **[MCP-TOOL-010]** | `yeban_reject_proposal` | `proposalId: EntityId, reason: String` | 拒绝并归档指定提案分支，释放无用内存快照 | 幂等；`PROPOSAL_NOT_FOUND` |
+
+> `yeban_render_master` 的响度两参口径（实现常量现读）：`targetLufs` 域 `TARGET_LUFS_RANGE = [-70, 0]`（`crates/yeban-mcp/src/domain/render.rs:740`），不给 ⇒ `verdict = "noTarget"`、只报实测读数、**没有施加级**；判定容差固定 `0.5 LU`（`tolerance_lu`），不开放为参数。`truePeakCeilingDbtp` 域 `≤ 0`（上限高于满量程没有语义），缺省 `mastering::DEFAULT_TRUE_PEAK_CEILING_DBTP = -1.0`（`crates/yeban-render/src/mastering.rs:158`），只在给了 `targetLufs` 时生效；`masteringClipper` 必须与 `targetLufs` 同给，缺省为 `ClipperParams::DEFAULT`。越域一律 `INVALID_PARAMETER_RANGE`，不夹紧。
 
 ### 7.3 双 MCP 自动化开发与自测闭环 (Dual MCP Architecture)
 
