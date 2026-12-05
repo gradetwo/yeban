@@ -26,9 +26,29 @@ L'axe horizontal est le temps (en ticks, converti en mesures et en temps selon l
 
 \screenshot{ch04-roll-overview}{Vue d'ensemble du rouleau de piano, avec la règle temporelle, les voies de hauteur et leurs étiquettes de touches, et la piste de vélocité}
 
-\subsection{Zoom et plage visible}
+\subsection{Zoom et défilement}
 
-Cmd/Ctrl+Haut/Bas zoome verticalement ; Cmd/Ctrl+=/- zoome horizontalement sur la chronologie. Le rouleau ne montre que le clip actuellement sélectionné ; la fenêtre de hauteur compte 16 voies, déplacées avec les boutons de décalage d'octave. Les hauteurs hors de la fenêtre visible ne sont pas dessinées.
+\paragraph{Dans l'arrangement} L'extrémité droite de la règle porte cinq boutons : dézoomer et zoomer
+horizontalement, dézoomer et zoomer verticalement, et « Ajuster ». L'horizontal change la densité de la
+ligne de temps, le vertical la hauteur des pistes, et Ajuster élargit la vue à tout le morceau. Les
+raccourcis sont \texttt{Cmd/Ctrl+=} et \texttt{Cmd/Ctrl+-} en horizontal, \texttt{Cmd/Ctrl+$\downarrow$}
+et \texttt{Cmd/Ctrl+$\uparrow$} en vertical, et \texttt{Shift+Z} pour Ajuster. L'interface actuelle n'a
+\textbf{aucun curseur de zoom}, seulement ces boutons : il n'y a rien à faire glisser. Les deux axes ont
+une barre de défilement déplaçable : l'horizontale en bas, la verticale à droite. La molette défile
+verticalement, \texttt{Shift+molette} fait défiler la ligne de temps latéralement,
+\texttt{Alt+molette} zoome verticalement et \texttt{Shift+Alt+molette} zoome horizontalement.
+
+\paragraph{Dans le piano roll} L'extrémité droite de la règle du roll porte cinq boutons : dézoomer et
+zoomer horizontalement, dézoomer et zoomer verticalement, et une remise à \texttt{1:1}. Ici le zoom
+vertical change la hauteur de ligne des couloirs de hauteur (\texttt{1,0} à \texttt{2,0}, pas de
+\texttt{0,25}) ; il ne touche pas à la hauteur des pistes de l'arrangement. La remise à zéro ramène les
+deux axes à la vue par défaut et, contrairement aux autres boutons, n'a pas de raccourci. Le roll
+affiche une fenêtre de seize demi-tons ancrée sur C4 et allant jusqu'à Eb5 ; la fenêtre parcourt tout
+l'ambitus MIDI et le nombre de lignes visibles suit la hauteur du panneau : seize lignes ne sont donc
+pas une limite fixe. Le roll n'a pas de barres de défilement visibles : \texttt{Shift+molette} ou le
+geste horizontal du trackpad font défiler le temps, la molette simple déplace la fenêtre de hauteurs,
+faire glisser sur un couloir vide défile latéralement et les boutons d'octave décalent la fenêtre de
+douze demi-tons.
 
 \section{Saisie, sélection et déplacement des notes}
 
@@ -115,7 +135,7 @@ Pour les accords, l'approche disponible consiste à dessiner plusieurs hauteurs 
 Section & Sujet d'aide \\
 \hline
 Ouvrir le rouleau / deux dimensions & \texttt{roll-open-view} \\
-Zoom et plage visible & \texttt{roll-zoom-framing} \\
+Zoom et défilement & \texttt{roll-zoom-framing} \\
 Dessiner des notes et sélection & \texttt{roll-note-entry} \\
 Sélectionner et glisser (déplacement de groupe / changement de durée en groupe) & \texttt{roll-note-drag} \\
 Piste de vélocité & \texttt{roll-velocity-lane} \\

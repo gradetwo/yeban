@@ -34,12 +34,28 @@ pista de velocidade, onde a velocidade de cada nota aparece como uma barra verti
 
 \screenshot{ch04-roll-overview}{O Piano Roll por inteiro, rotulando a régua de tempo, as pistas de altura com rótulos de teclas e a pista de velocidade}
 
-\subsection{Zoom e faixa visível}
+\subsection{Zoom e rolagem}
 
-Cmd/Ctrl+Up/Down amplia as faixas verticalmente; Cmd/Ctrl+=/-- amplia a linha do tempo
-horizontalmente. O Piano Roll mostra apenas o clip atualmente selecionado; a janela de
-alturas tem 16 pistas, movidas com os botões de mudança de oitava. Alturas fora da
-janela visível não são desenhadas.
+\paragraph{No arranjo} A extremidade direita da régua tem cinco botões: diminuir e aumentar na
+horizontal, diminuir e aumentar na vertical e «Ajustar». O horizontal muda a densidade da linha do
+tempo, o vertical muda a altura das faixas e Ajustar amplia a visão para a música inteira. Os atalhos
+são \texttt{Cmd/Ctrl+=} e \texttt{Cmd/Ctrl+-} na horizontal, \texttt{Cmd/Ctrl+$\downarrow$} e
+\texttt{Cmd/Ctrl+$\uparrow$} na vertical e \texttt{Shift+Z} para Ajustar. A interface atual
+\textbf{não tem controle deslizante de zoom}, apenas esses botões: não há nada para arrastar. Os dois
+eixos têm barra de rolagem arrastável: a horizontal embaixo e a vertical à direita. A roda rola na
+vertical, \texttt{Shift+roda} rola a linha do tempo na horizontal, \texttt{Alt+roda} faz zoom vertical
+e \texttt{Shift+Alt+roda} faz zoom horizontal.
+
+\paragraph{No piano roll} A extremidade direita da régua do roll também tem cinco botões: diminuir e
+aumentar na horizontal, diminuir e aumentar na vertical e um reinício \texttt{1:1}. Aqui o zoom
+vertical muda a altura das linhas das raias de altura (\texttt{1,0} a \texttt{2,0}, passos de
+\texttt{0,25}) e não altera a altura das faixas do arranjo. O reinício devolve os dois eixos à visão
+padrão e, ao contrário dos outros botões, não tem atalho. O roll mostra uma janela de dezesseis
+semitons ancorada em C4 e que chega a Eb5; a janela percorre toda a faixa MIDI e o número de linhas
+visíveis acompanha a altura do painel, então não é fixo em dezesseis linhas. O roll não tem barras de
+rolagem visíveis: \texttt{Shift+roda} ou o gesto horizontal do trackpad rolam o tempo, a roda simples
+move a janela de alturas, arrastar sobre uma raia vazia rola na horizontal e os botões de oitava
+deslocam a janela em doze semitons.
 
 \section{Entrada, seleção e movimento de notas}
 
@@ -148,7 +164,7 @@ Editar $\to$ Geração de bateria (Drums)... abre a caixa: escolha um estilo, aj
 Seção & Tópico de ajuda \\
 \hline
 Abrir o Piano Roll / duas dimensões & \texttt{roll-open-view} \\
-Zoom e faixa visível & \texttt{roll-zoom-framing} \\
+Zoom e rolagem & \texttt{roll-zoom-framing} \\
 Desenhar notas e seleção & \texttt{roll-note-entry} \\
 Selecionar e arrastar (movimento de grupo / alteração de duração em grupo) & \texttt{roll-note-drag} \\
 Pista de velocidade & \texttt{roll-velocity-lane} \\

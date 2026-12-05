@@ -35,12 +35,29 @@ liegt die Velocity-Bahn, in der die Velocity jeder Note als senkrechter Balken e
 
 \screenshot{ch04-roll-overview}{Die vollständige Piano-Rolle mit beschriftetem Taktlineal, Tonhöhenbahnen mit Tastenbezeichnungen und Velocity-Bahn}
 
-\subsection{Zoomen und sichtbarer Bereich}
+\subsection{Zoomen und Scrollen}
 
-Cmd/Strg+Pfeil oben/unten zoomt die Spuren senkrecht; Cmd/Strg+=/-- zoomt die Timeline
-waagerecht. Die Rolle zeigt nur den aktuell ausgewählten Clip; das Tonhöhenfenster hat
-16 Bahnen, die mit den Oktavverschiebungs-Tasten bewegt werden. Tonhöhen außerhalb des
-sichtbaren Fensters werden nicht gezeichnet.
+\paragraph{Im Arrangement} Am rechten Ende der Linealleiste sitzen fünf Schaltflächen: horizontal
+verkleinern und vergrößern, vertikal verkleinern und vergrößern sowie „Einpassen``. Horizontal ändert
+die Dichte der Zeitleiste, vertikal die Spurenhöhe, Einpassen weitet die Ansicht auf das ganze Stück.
+Die Tastenkürzel sind \texttt{Cmd/Ctrl+=} und \texttt{Cmd/Ctrl+-} für horizontal,
+\texttt{Cmd/Ctrl+$\downarrow$} und \texttt{Cmd/Ctrl+$\uparrow$} für vertikal und \texttt{Shift+Z} fürs
+Einpassen. Die aktuelle Oberfläche hat \textbf{keinen Zoom-Regler}, nur diese Schaltflächen --- es gibt
+nichts zu ziehen. Beide Achsen haben einen ziehbaren Scrollbalken: horizontal unten, vertikal rechts.
+Das Rad scrollt vertikal, \texttt{Shift+Rad} scrollt die Zeitleiste seitwärts, \texttt{Alt+Rad} zoomt
+vertikal und \texttt{Shift+Alt+Rad} zoomt horizontal.
+
+\paragraph{Im Klavierrolleneditor} Am rechten Ende der Rollenlinealleiste liegen fünf Schaltflächen:
+horizontal verkleinern und vergrößern, vertikal verkleinern und vergrößern sowie ein
+\texttt{1:1}-Zurücksetzen. Das vertikale Zoomen ändert hier die Zeilenhöhe der Tonhöhenspuren
+(\texttt{1,0} bis \texttt{2,0}, Schritte von \texttt{0,25}); die Spurenhöhe im Arrangement bleibt
+unberührt. Zurücksetzen stellt beide Achsen auf die Standardansicht und hat, anders als die übrigen
+Schaltflächen, kein Tastenkürzel. Die Rolle zeigt ein sechzehn Halbtöne breites Fenster ab C4 bis Eb5;
+das Fenster wandert durch den gesamten MIDI-Bereich, und die Zahl der sichtbaren Zeilen richtet sich
+nach der Panelhöhe --- sechzehn Zeilen sind keine feste Grenze. Sichtbare Scrollbalken gibt es in der
+Rolle nicht: \texttt{Shift+Rad} oder eine horizontale Trackpad-Geste scrollt die Zeit, das einfache Rad
+verschiebt das Tonhöhenfenster, Ziehen auf einer leeren Spur scrollt seitwärts, und die
+Oktavschaltflächen verschieben das Fenster um zwölf Halbtöne.
 
 \section{Noteneingabe, Auswahl und Bewegung}
 
@@ -156,7 +173,7 @@ Bearbeiten $\to$ Drum-Generierung (Drums)... öffnet den Dialog: Stil wählen, K
 Abschnitt & Hilfethema \\
 \hline
 Rolle öffnen / zwei Dimensionen & \texttt{roll-open-view} \\
-Zoomen und sichtbarer Bereich & \texttt{roll-zoom-framing} \\
+Zoomen und Scrollen & \texttt{roll-zoom-framing} \\
 Noten zeichnen und Auswahl & \texttt{roll-note-entry} \\
 Auswählen und ziehen (Gruppenverschiebung / Gruppendauer ändern) & \texttt{roll-note-drag} \\
 Velocity-Bahn & \texttt{roll-velocity-lane} \\

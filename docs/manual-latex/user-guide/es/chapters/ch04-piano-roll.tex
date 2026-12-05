@@ -35,12 +35,28 @@ de cada nota aparece como una barra vertical.
 
 \screenshot{ch04-roll-overview}{El Piano Roll completo, con la regla de tiempo, los carriles de altura con etiquetas de tecla y el carril de velocidad etiquetados}
 
-\subsection{Zoom y rango visible}
+\subsection{Zoom y desplazamiento}
 
-Cmd/Ctrl+Arriba/Abajo acerca las pistas en vertical; Cmd/Ctrl+=/-- acerca la línea
-de tiempo en horizontal. El rollo solo muestra el clip actualmente seleccionado; la
-ventana de alturas tiene 16 carriles, que se mueven con los botones de cambio de
-octava. Las alturas fuera de la ventana visible no se dibujan.
+\paragraph{En el arreglo} El extremo derecho de la regla tiene cinco botones: alejar y acercar en
+horizontal, alejar y acercar en vertical, y «Ajustar». El horizontal cambia la densidad de la línea de
+tiempo, el vertical cambia la altura de las pistas, y Ajustar ensancha la vista hasta la pieza entera.
+Los atajos son \texttt{Cmd/Ctrl+=} y \texttt{Cmd/Ctrl+-} en horizontal, \texttt{Cmd/Ctrl+$\downarrow$}
+y \texttt{Cmd/Ctrl+$\uparrow$} en vertical, y \texttt{Shift+Z} para Ajustar. La interfaz actual
+\textbf{no tiene control deslizante de zoom}, solo estos botones: no hay nada que arrastrar. Ambos ejes
+tienen barra de desplazamiento arrastrable: la horizontal abajo y la vertical a la derecha. La rueda
+desplaza en vertical, \texttt{Shift+rueda} desplaza la línea de tiempo en horizontal,
+\texttt{Alt+rueda} hace zoom vertical y \texttt{Shift+Alt+rueda} zoom horizontal.
+
+\paragraph{En el piano roll} El extremo derecho de la regla del roll tiene cinco botones: alejar y
+acercar en horizontal, alejar y acercar en vertical, y un reinicio \texttt{1:1}. Aquí el zoom vertical
+cambia la altura de fila de los carriles de altura tonal (\texttt{1,0} a \texttt{2,0}, pasos de
+\texttt{0,25}); no cambia la altura de las pistas del arreglo. El reinicio devuelve ambos ejes a la
+vista predeterminada y, a diferencia de los demás botones, no tiene atajo. El roll muestra una ventana
+de dieciséis semitonos anclada en C4 y que llega a Eb5; la ventana recorre todo el ámbito MIDI y el
+número de filas visibles depende de la altura del panel, así que no está fijado en dieciséis filas. El
+roll no tiene barras de desplazamiento visibles: \texttt{Shift+rueda} o el gesto horizontal del trackpad
+desplazan el tiempo, la rueda normal mueve la ventana de alturas, arrastrar sobre un carril vacío
+desplaza en horizontal y los botones de octava mueven la ventana doce semitonos.
 
 \section{Entrada de notas, selección y movimiento}
 
@@ -153,7 +169,7 @@ Archivo $\to$ Generación de batería (Drums)... abre el diálogo: elige un esti
 Sección & Tema de ayuda \\
 \hline
 Abrir el rollo / dos dimensiones & \texttt{roll-open-view} \\
-Zoom y rango visible & \texttt{roll-zoom-framing} \\
+Zoom y desplazamiento & \texttt{roll-zoom-framing} \\
 Dibujar notas y selección & \texttt{roll-note-entry} \\
 Seleccionar y arrastrar (movimiento de grupo / cambio de duración en grupo) & \texttt{roll-note-drag} \\
 Carril de velocidad & \texttt{roll-velocity-lane} \\

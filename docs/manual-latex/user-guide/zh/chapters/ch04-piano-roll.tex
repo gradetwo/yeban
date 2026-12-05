@@ -30,11 +30,21 @@
 
 \screenshot{ch04-roll-overview}{钢琴卷帘全景，标出时间标尺、音高车道与键标签、力度泳道}
 
-\subsection{缩放与显示范围}
+\subsection{缩放与滚动}
 
-Cmd/Ctrl+↑ / ↓ 做音轨垂直缩放，Cmd/Ctrl+= / - 做时间轴水平缩放。卷帘只显示
-当前选中片段；音高窗口 16 车道，用八度移位按钮移动。超出可见范围的高音或
-低音不会在窗口里画出。
+\paragraph{编曲区} 标尺带右端有五颗按钮：横向缩小 / 放大、纵向缩小 / 放大和「适配全曲」。横向缩放
+改变时间轴疏密，纵向缩放改变音轨高度，适配把视野铺到整首。快捷键：横向 \texttt{Cmd/Ctrl+=} 放大、
+\texttt{Cmd/Ctrl+-} 缩小；纵向 \texttt{Cmd/Ctrl+$\downarrow$} 放大、\texttt{Cmd/Ctrl+$\uparrow$} 缩小；
+全曲总览 \texttt{Shift+Z}。当前界面\textbf{没有缩放滑块}，只有这些按钮——没有可拖的东西。两个方向
+各有可拖滚动条：横向在底部，纵向在右侧。滚轮纵向滚动，\texttt{Shift+滚轮} 横向滚动时间轴，
+\texttt{Alt+滚轮} 纵向缩放，\texttt{Shift+Alt+滚轮} 横向缩放。
+
+\paragraph{卷帘} 卷帘标尺右端同样是五颗按钮：横向缩小 / 放大、纵向缩小 / 放大和 \texttt{1:1} 复位。
+这里的纵向缩放改的是音高车道（每个音高格子）的行高，范围 \texttt{1.0}–\texttt{2.0}、步进 \texttt{0.25}，
+\emph{不}改变编曲音轨高度。复位把两个方向都还原到默认视野，且没有对应快捷键。卷帘显示一个以 C4
+为基准、上到 Eb5 的十六半音音高窗口；窗口可在整个 MIDI 音域内移动，可见行数随面板高度变化，
+并不是固定十六行。卷帘没有可见滚动条：\texttt{Shift+滚轮} 或触控板横滑滚动时间，普通滚轮移动
+音高窗口，在空白车道拖拽可横向滚动，八度按钮按十二个半音平移窗口。
 
 \section{音符录入、选择与移动}
 
@@ -149,7 +159,7 @@ Cmd/Ctrl+↑ / ↓ 做音轨垂直缩放，Cmd/Ctrl+= / - 做时间轴水平缩�
 本章小节 & 帮助主题 \\
 \hline
 打开卷帘 / 两个维度 & \texttt{roll-open-view} \\
-缩放与显示范围 & \texttt{roll-zoom-framing} \\
+缩放与滚动 & \texttt{roll-zoom-framing} \\
 画音符与选择 & \texttt{roll-note-entry} \\
 选择与拖动（整组移动 / 整组改时值） & \texttt{roll-note-drag} \\
 力度泳道 & \texttt{roll-velocity-lane} \\

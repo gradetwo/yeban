@@ -34,12 +34,28 @@ velocity appears as a vertical bar.
 
 \screenshot{ch04-roll-overview}{The piano roll in full, labelling the time ruler, pitch lanes with key labels and the velocity lane}
 
-\subsection{Zoom and visible range}
+\subsection{Zoom and scrolling}
 
-Cmd/Ctrl+Up/Down zooms tracks vertically; Cmd/Ctrl+=/-- zooms the timeline
-horizontally. The roll only shows the currently selected clip; the pitch window has
-16 lanes, moved with the octave shift buttons. Pitches outside the visible window
-are not drawn.
+\paragraph{In the arrangement} The right end of the ruler row carries five buttons: horizontal zoom
+out and in, vertical zoom out and in, and Fit. Horizontal zoom changes how dense the timeline is,
+vertical zoom changes track height, and Fit widens the view to the whole song. The shortcuts are
+\texttt{Cmd/Ctrl+=} and \texttt{Cmd/Ctrl+-} for horizontal, \texttt{Cmd/Ctrl+$\downarrow$} and
+\texttt{Cmd/Ctrl+$\uparrow$} for vertical, and \texttt{Shift+Z} for Fit. The current interface has
+\textbf{no zoom slider}, only these buttons --- there is nothing to drag. Both axes have a draggable
+scroll bar: horizontal at the bottom, vertical on the right. A plain wheel scrolls vertically,
+\texttt{Shift+wheel} scrolls the timeline sideways, \texttt{Alt+wheel} zooms vertically and
+\texttt{Shift+Alt+wheel} zooms horizontally.
+
+\paragraph{In the piano roll} The right end of the roll ruler has five buttons: horizontal zoom out
+and in, vertical zoom out and in, and a \texttt{1:1} reset. Vertical zoom here changes the row height
+of the pitch lanes (\texttt{1.0} to \texttt{2.0}, steps of \texttt{0.25}); it does not change the
+height of arrangement tracks. Reset returns both axes to the default framing and, unlike the other
+buttons, has no keyboard shortcut. The roll shows a sixteen-semitone window anchored at C4 and
+reaching Eb5; the window moves through the MIDI range and the number of visible rows follows the
+panel height, so it is not fixed at sixteen rows. The roll has no visible scroll bars:
+\texttt{Shift+wheel} or a trackpad's horizontal gesture scrolls time, a plain wheel moves the pitch
+window, dragging an empty lane scrolls sideways, and the octave buttons shift the window by twelve
+semitones.
 
 \section{Note Entry, Selection and Movement}
 
@@ -175,7 +191,7 @@ Edit $\to$ Drum Generation (Drums)... opens the drum dialog: pick a style, set c
 Section & Help topic \\
 \hline
 Open roll / two dimensions & \texttt{roll-open-view} \\
-Zoom and visible range & \texttt{roll-zoom-framing} \\
+Zoom and scrolling & \texttt{roll-zoom-framing} \\
 Draw notes and selection & \texttt{roll-note-entry} \\
 Select and drag (group move / group resize) & \texttt{roll-note-drag} \\
 Velocity lane & \texttt{roll-velocity-lane} \\
