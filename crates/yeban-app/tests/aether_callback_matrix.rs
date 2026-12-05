@@ -745,6 +745,24 @@ fn all_registered_aether_callbacks_reach_real_handlers_in_a_live_window() {
         format!("engine event writes {before} -> {after}; project unchanged")
     );
 
+    // 47 open-module-output-directory -> 无导出目录时的兜底浮动提示。
+    // 本判据不做分轨导出, `last_stems_output_dir` 恒为 None, 回调走
+    // host.rs 的兜底分支: 中性提示 + 非错误级 + 浮动提示条可见。
+    // (T-FIX-2006149: CI 50/49, 只缺这一名。)
+    ui.invoke_open_module_output_directory();
+    hit!(
+        "open-module-output-directory",
+        ui.get_show_floating_toast()
+            && !ui.get_toast_is_error()
+            && ui.get_toast_message().as_str() == "尚无分轨导出结果；先完成一次导出再打开目录",
+        format!(
+            "toast = {}, is-error = {}, shown = {}",
+            ui.get_toast_message(),
+            ui.get_toast_is_error(),
+            ui.get_show_floating_toast()
+        )
+    );
+
     #[cfg(debug_assertions)]
     {
         {
