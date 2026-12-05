@@ -1,17 +1,27 @@
 //! T-FIX-2005608：Op::SetTrackFolder 写入口与响亮拒绝判据（纯模型、无头）。
+use std::str::FromStr;
 use yeban_model::ops::Op;
-use yeban_model::{EntityId, ModelError, YebanProjectV1};
+
+use yeban_model::{EntityId, ModelError, TrackKind, TrackV3, YebanProjectV1};
 
 fn doc_with_two_tracks() -> (YebanProjectV1, EntityId, EntityId) {
-    let doc = yeban_model::samples::default_project();
-    let ids: Vec<EntityId> = doc
-        .tracks
-        .keys()
-        .copied()
-        .filter(|id| *id != doc.master_bus_track_id)
-        .collect();
-    assert!(ids.len() >= 2, "夹具至少要有两条非主总线轨");
-    (doc, ids[0], ids[1])
+    // default_project carries only the master bus, so add two audio tracks.
+    let mut doc = yeban_model::samples::default_project();
+    let child = EntityId::from_str("01J8ZQ00000000000000000002").expect("fixture ulid");
+    let parent = EntityId::from_str("01J8ZQ00000000000000000003").expect("fixture ulid");
+    for (id, name) in [(child, "Child"), (parent, "Parent")] {
+        doc.tracks.insert(
+            id,
+            TrackV3 {
+                id,
+                name: name.to_owned(),
+                kind: TrackKind::Audio,
+                ..TrackV3::default()
+            },
+        );
+        doc.routing_graph.nodes.push(id);
+    }
+    (doc, child, parent)
 }
 
 #[test]
