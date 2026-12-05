@@ -4387,6 +4387,62 @@ fn preview_track_volume(ui: &MainWindow, index: i32, volume_db: f32) {
     }
 }
 
+/// 播放期的**推子跟随**写入面：把每一轨的当前 dB 一次写进三个消费面
+/// （`track-volumes` 文本 / `track-volume-fractions` 位置 / repeater 行的 `volume_db`）。
+///
+/// 为什么不用 [`preview_track_volume`] 逐轨循环：那个函数每次都会重读并重写整份数组、
+/// 还把行值量化到 0.1 dB；播放跟随要保留**模型求值原值**（停止时应逐位回到静态值），
+/// 也不能让 N 条轨在同一跳里重复写 N 次数组。这里只写**值真的变了**的行，数组整份写一次。
+///
+/// 长度不一致时**什么都不做**（投影与界面正在换工程，等下一跳对齐；⛔ 不猜下标）。
+fn apply_track_volume_mirror(ui: &MainWindow, volumes_db: &[f32]) {
+    let mut volumes = read_strings(&ui.get_track_volumes());
+    let mut fractions = read_lengths(&ui.get_track_volume_fractions());
+    if volumes.len() != volumes_db.len() || fractions.len() != volumes_db.len() {
+        return;
+    }
+    let tracks_model = ui.get_tracks();
+    let Some(tracks) = tracks_model
+        .as_any()
+        .downcast_ref::<VecModel<crate::ui::TrackData>>()
+    else {
+        return;
+    };
+    if tracks.row_count() != volumes_db.len() {
+        return;
+    }
+    let mut strings_changed = false;
+    let mut fractions_changed = false;
+    for (index, volume_db) in volumes_db.iter().enumerate() {
+        if !volume_db.is_finite() {
+            continue;
+        }
+        let display = volume_display_of(*volume_db);
+        if volumes[index] != display {
+            volumes[index] = display;
+            strings_changed = true;
+        }
+        let fraction = crate::bridge::volume_fraction(*volume_db);
+        if fractions[index].to_bits() != fraction.to_bits() {
+            fractions[index] = fraction;
+            fractions_changed = true;
+        }
+        let Some(mut row) = tracks.row_data(index) else {
+            continue;
+        };
+        if row.volume_db.to_bits() != volume_db.to_bits() {
+            row.volume_db = *volume_db;
+            tracks.set_row_data(index, row);
+        }
+    }
+    if strings_changed {
+        ui.set_track_volumes(strings(&volumes));
+    }
+    if fractions_changed {
+        ui.set_track_volume_fractions(lengths(&fractions));
+    }
+}
+
 /// 同 [`preview_track_volume`]，写声相数组（文本与千分位整数同源）。
 fn preview_track_pan(ui: &MainWindow, index: i32, pan: f32) {
     let Ok(index) = usize::try_from(index) else {
@@ -10532,6 +10588,13 @@ pub struct ProductionLoop {
     /// 变了就按新位置重算标签（几何不动）。装配态是 0 —— 与投影的默认
     /// `AUTOMATION_CURSOR_TICK` 同值 ⇒ 第一跳不会产生无谓的重写。
     automation_cursor: u64,
+    /// 上一次把**推子镜像**对齐到的走带状态（是否正在播放）。
+    ///
+    /// 与 [`Self::automation_cursor`] 分开：标签只在位置变时重算，推子还要在
+    /// 「播放 ⇄ 停止」那一步恢复静态值（停止时位置通常不变）。
+    /// 用户正在拖推子（`mixer-drag-active`）时**不推进**这个读数，
+    /// 让松手后的下一跳必然重算一次，不会把拖动预览卡死。
+    fader_running: bool,
     /// ⭐ 用户选定的**输出设备名**（T-FIX-71）：「设置 → 音频」的**活值**，
     /// 装配点从 [`crate::settings`] 读入、面板改选时经
     /// [`Self::set_audio_output_device`] 更新（面板同时写回设置文件）。
@@ -10851,6 +10914,7 @@ impl ProductionLoop {
             engine: Rc::new(RefCell::new(engine)),
             meters,
             automation_cursor: crate::automation::AUTOMATION_CURSOR_TICK,
+            fader_running: false,
             audio_output_device: None,
             follow: ArrangementFollow::new(),
             last_device_config: None,
@@ -10873,6 +10937,7 @@ impl ProductionLoop {
             engine: Rc::new(RefCell::new(EngineHost::new())),
             meters: MeterRuntime::empty(),
             automation_cursor: crate::automation::AUTOMATION_CURSOR_TICK,
+            fader_running: false,
             audio_output_device: None,
             follow: ArrangementFollow::new(),
             last_device_config: None,
@@ -11351,9 +11416,8 @@ impl ProductionLoop {
         //
         // 工程取自 `EngineHost` 的**同一份**缓存（上面 `publish_automation` 刚写过）：
         // "标记没变"的跳（`project` 是 `None`）也必须能算 —— 与 R68 同因。
-        let cursor_labels = if !view.automation_lanes.is_empty()
-            && transport.position_ticks != self.automation_cursor
-        {
+        let position_changed = transport.position_ticks != self.automation_cursor;
+        let cursor_labels = if !view.automation_lanes.is_empty() && position_changed {
             self.automation_cursor = transport.position_ticks;
             engine.automation_project().map(|project| {
                 crate::automation::labels_at_cursor(
@@ -11361,6 +11425,26 @@ impl ProductionLoop {
                     &view.automation_lanes,
                     transport.position_ticks,
                 )
+            })
+        } else {
+            None
+        };
+        // ⭐ **推子跟随自动化**：`T-FIX-2005432` 现场是「泳道数值在动、推子停在
+        // -15.0 dB」。`track-volumes` / `track-volume-fractions` / `tracks[].volume_db`
+        // 只由 `apply_view` 写，而播放推进期间**不重投影**（每帧重投影会重建
+        // Repeater、丢掉拖拽抓取，也被 `perf_draw_budget` 钉住）⇒ 必须在心跳里
+        // 单独写这三个消费面，且与泳道标签用**同一个**模型求值入口。
+        //
+        // 触发条件：位置变了，或播放状态变了（停止时位置通常不变，仍要回静态值）。
+        // `mixer-drag-active` 时跳过：用户拖动期的预览归 `preview_track_volume`，
+        // 心跳不许和手指抢同一个格子。
+        let fader_values = if !ui.get_mixer_drag_active()
+            && !view.automation_lanes.is_empty()
+            && (position_changed || running_now != self.fader_running)
+        {
+            self.fader_running = running_now;
+            engine.automation_project().map(|project| {
+                view.track_volume_mirror_at(project, transport.position_ticks, running_now)
             })
         } else {
             None
@@ -11426,6 +11510,11 @@ impl ProductionLoop {
         apply_transport(ui, transport);
         // ⭐ T-FIX-2004162：结尾态**持久可读**（停住才为真；Restart/Seek 后下一跳归零）。
         ui.set_transport_at_end(transport_at_end);
+        // 推子镜像与时间码同一次读数：`fader-values` 已经在引擎借内算好，
+        // 这里只写界面（⛔ 不重新借引擎，`#212`）。
+        if let Some(values) = fader_values {
+            apply_track_volume_mirror(ui, &values);
+        }
         // ⭐ T-FIX-1122：到结尾自动停的**可见回执**（只在真停的那一跳写一次）。
         // 借鉴 Logic："播放头抵达工程内容末尾即停、位置保留"——界面给一条非错误级
         // 提示 + 模块回执，用户明白"是自动停了"而不是"卡住/没反应"。

@@ -8912,6 +8912,44 @@ impl ViewState {
             .collect()
     }
 
+    /// 非主总线轨道**推子应当显示的 dB**：播放期跟随 `TrackVolume` 自动化当前值，
+    /// 停止后回到工程静态值（`TrackV3::volume_db`）。
+    ///
+    /// 为什么放在投影层：`TrackVolume` 是 `AutomationTarget` 的一种，求值必须走
+    /// 模型唯一入口 [`YebanProjectV1::automation_value_at`]；界面层不得自己插值。
+    ///
+    /// 回落口径：
+    /// - `playing == false` ⇒ 一律返回静态值（停止 / 暂停后恢复工程值）；
+    /// - 该轨没有泳道、或泳道 `read_enabled == false` ⇒ `automation_value_at` 给
+    ///   `None` ⇒ 同样返回静态值；
+    /// - 目标对账失败（轨道被删 / 主总线不在 `tracks` 里）⇒ 同上，不发明读数。
+    ///
+    /// 返回顺序与 [`Self::track_volumes`] / [`Self::track_volume_fractions`] 同索引集。
+    #[must_use]
+    pub fn track_volume_mirror_at(
+        &self,
+        project: &YebanProjectV1,
+        cursor_tick: u64,
+        playing: bool,
+    ) -> Vec<f32> {
+        self.tracks
+            .iter()
+            .map(|track| {
+                if !playing {
+                    return track.volume_db;
+                }
+                let Ok(track_id) = track.id.parse::<EntityId>() else {
+                    return track.volume_db;
+                };
+                project
+                    .automation_value_at(&AutomationTarget::TrackVolume { track_id }, cursor_tick)
+                    .ok()
+                    .flatten()
+                    .unwrap_or(track.volume_db)
+            })
+            .collect()
+    }
+
     /// 非主总线轨道的规范化色标文本（`#RRGGBB`，回退色也在内）。
     ///
     /// 这一份同时进 `.slint` 的 `track-color-labels` 与语义注册表的标签 ——
@@ -16153,5 +16191,80 @@ mod tests {
             &["kick.wav".to_owned(), "snare.wav".to_owned()],
         );
         assert_eq!(status, swapped);
+    }
+
+    /// 夹具：第一条非主总线轨静态 `-6 dB`，`TrackVolume` 泳道在 0/3840 tick
+    /// 都是 `-18 dB`（平坦曲线，避免把本判据变成插值测试）。
+    fn volume_automation_fixture(read_enabled: bool) -> (YebanProjectV1, EntityId) {
+        let mut project = filled_project();
+        let track_id = project.display_track_ids()[0];
+        let track = project.tracks.get_mut(&track_id).expect("显示轨存在");
+        track.volume_db = -6.0;
+        let target = AutomationTarget::TrackVolume { track_id };
+        let mut points = BTreeMap::new();
+        for tick in [0_u64, 3840] {
+            let point_id = EntityId::new();
+            points.insert(
+                point_id,
+                AutomationPoint {
+                    id: point_id,
+                    tick,
+                    value: -18.0,
+                    curve: yeban_model::CurveType::Linear,
+                },
+            );
+        }
+        track.automation_lanes.insert(
+            target,
+            AutomationLane {
+                target,
+                points,
+                read_enabled,
+                write_mode: AutomationWriteMode::Off,
+                domain: None,
+            },
+        );
+        (project, track_id)
+    }
+
+    /// 判据 ①（播放跟随）：播放到 1920 tick 时，推子读数取 `TrackVolume` 自动化
+    /// 当前值 `-18.0 dB`，而不是工程静态 `-6.0`。
+    #[test]
+    fn fader_mirror_follows_track_volume_automation_during_playback() {
+        let (project, track_id) = volume_automation_fixture(true);
+        let view = ViewState::from_project(&project).expect("投影");
+        let index = view
+            .tracks
+            .iter()
+            .position(|track| track.id == track_id.to_canonical_string())
+            .expect("显示轨在投影里");
+        let values = view.track_volume_mirror_at(&project, 1920, true);
+        assert_eq!(values.len(), view.tracks.len());
+        assert_eq!(values[index], -18.0, "播放期推子必须跟自动化当前值");
+    }
+
+    /// 判据 ②（停止恢复）：同一份投影在 `playing = false` 时回到工程静态
+    /// `-6.0 dB`；读关的泳道同样回落静态值（自动化不生效）。
+    #[test]
+    fn fader_mirror_restores_static_value_when_transport_stops() {
+        let (project, track_id) = volume_automation_fixture(true);
+        let view = ViewState::from_project(&project).expect("投影");
+        let index = view
+            .tracks
+            .iter()
+            .position(|track| track.id == track_id.to_canonical_string())
+            .expect("显示轨在投影里");
+        let stopped = view.track_volume_mirror_at(&project, 1920, false);
+        assert_eq!(stopped[index], -6.0, "停止后推子必须回工程静态值");
+
+        let (read_off, track_id) = volume_automation_fixture(false);
+        let view = ViewState::from_project(&read_off).expect("投影");
+        let index = view
+            .tracks
+            .iter()
+            .position(|track| track.id == track_id.to_canonical_string())
+            .expect("显示轨在投影里");
+        let playing = view.track_volume_mirror_at(&read_off, 1920, true);
+        assert_eq!(playing[index], -6.0, "读关时播放也不得显示自动化值");
     }
 }
