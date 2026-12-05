@@ -92,6 +92,10 @@ Aux Bus Track)은 그런 센드를 받아 합산하거나 그룹 처리합니다
 만들고 지우며 게인을 조정할 수 있습니다. 생성 조건이 맞지 않으면 인터페이스는 조용히
 실패하지 않고 이유를 밝힙니다.
 
+보조 버스는 \textbf{한 단계로 고정}되어 있습니다. 센드는 MIDI/오디오 트랙에서 보조 버스 트랙으로만 보낼 수 있고(\texttt{bridge.rs:2804-2806}), 보조 버스 트랙의 출력은 마스터 버스로만 갈 수 있습니다(\texttt{bridge.rs:2808-2810}, 그 외에는 \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). 따라서 \textbf{버스에서 버스로 보내는 센드는 지원하지 않습니다}. 한 보조 버스의 결과를 다른 보조 버스로 보내려면 인서트 효과를 거치거나 트랙을 하나 더 만드십시오. 이 사유 문자열이 화면이 거부할 때 그대로 보여 주는 문구입니다.
+
+센드 게인의 범위는 \textbf{$-$60 \ldots{} +12 dB}입니다(\texttt{automation.rs:61-64}의 \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). 트랙 볼륨과 같은 고유 범위를 공유하지만(둘 다 페이더 계열 대상), 화면 눈금과 정규화의 출처는 다르므로 페이더 위치로 센드 게인을 추정하지 마십시오.
+
 \screenshot{ch07-sends}{하부 독의 '장치' 탭 안의 센드／트랙 라우팅 영역. 대상 버스, 게인, 만들기/지우기 항목을 표시}
 
 \subsection{사이드체인 키 소스: 다른 트랙으로 컴프레서를 구동하기}
@@ -114,6 +118,16 @@ Mix $\to$ Show/Hide Control Room(단축키 F4)은 별도의 마스터 모니터�
 세 가지 표시에는 단위가 붙습니다. INTEGRATED와 SHORT-TERM은 LUFS, TRUE PEAK는 dBTP이며 숫자 자체에 단위가 포함됩니다. 측정값이 없거나 데이터가 오래되면 \texttt{--}가 표시됩니다. 마스터 레벨 미터는 과부하를 최상단 빨간색으로 래치합니다. 레벨이 내려가도 빨간색이 유지되며, 마스터 미터를 클릭하거나 재생을 중지해야 지워집니다. 지울 때 적분값과 트루 피크 유지도 함께 초기화됩니다.
 
 \screenshot{ch07-control-room}{마스터 버스 레벨과 라우드니스 수치를 보여 주는 Control Room 패널}
+
+\subsection{마스터 버스 음소거와 솔로}
+
+마스터 채널 스트립에도 음소거(\texttt{mixer-master-mute-button})와 솔로(\texttt{mixer-master-solo-button}) 버튼이 있지만, 둘의 동작은 대칭이 아닙니다. 여기서 분명히 적습니다.
+
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{마스터 음소거}: 음소거하면 마스터 게인이 \texttt{0.0}이 됩니다(\texttt{snapshot.rs:1296-1302}, 오프라인 렌더링 \texttt{render\_core.rs}과 같은 규칙). 재생과 내보내기가 일치하므로 모니터도, 내보낸 파일도 무음입니다.
+\item \textbf{마스터 솔로}: 버튼 상태는 바뀌지만 Logic Pro 기준으로 마스터는 \textbf{프로젝트 전체 \texttt{any\_solo} 스캔에서 제외}됩니다(\texttt{host.rs:4117-4123}: 호출부는 \texttt{any\_solo\_excluding\_master}를 써야 합니다). 따라서 마스터 솔로를 눌러도 다른 트랙이 \textbf{무음이 되지 않으며}, 「다른 트랙이 솔로 중」 경고도 뜨지 않아야 합니다.
+\item 요약: 마스터 음소거 = 버스 전체를 0으로(내보내기에도 적용), 마스터 솔로 = 램프만 바뀌고 누가 들리는지는 그대로.
+\end{itemize}
 
 \section{믹싱 매뉴얼과의 역할 분담}
 

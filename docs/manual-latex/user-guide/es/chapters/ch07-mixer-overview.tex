@@ -100,6 +100,10 @@ procesar en grupo. Los envíos se pueden crear y eliminar desde la interfaz y aj
 su ganancia; cuando no se cumplen las condiciones de creación, la interfaz indica el
 motivo en lugar de fallar en silencio.
 
+El bus auxiliar es \textbf{de un solo nivel fijo}: un envío solo puede ir de una pista MIDI o de audio a una pista de bus auxiliar (\texttt{bridge.rs:2804-2806}), y la salida de una pista de bus auxiliar solo puede llegar al bus maestro (\texttt{bridge.rs:2808-2810}; en caso contrario se emite \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). Por tanto \textbf{no se admiten envíos de bus a bus}: para alimentar un bus auxiliar desde otro, hay que pasar por un efecto de inserción o añadir otra pista. Ese texto de motivo es exactamente lo que muestra la interfaz al rechazar la operación.
+
+La ganancia de envío abarca \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Comparte ese dominio nominal con el volumen de pista (ambos son destinos tipo fader), pero la escala en pantalla y su normalización vienen de otra fuente: no deduzcas la ganancia de envío de la posición de un fader.
+
 \screenshot{ch07-sends}{La zona de envíos y enrutamiento de pistas en la pestaña «Dispositivos» del muelle inferior, con buses de destino, ganancia y entradas de crear/eliminar}
 
 \subsection{Fuente de sidechain: controlar el compresor desde otra pista}
@@ -123,6 +127,16 @@ consola inferior del mezclador: la primera rige «lo que oyes en general», la s
 Las tres lecturas llevan unidad: INTEGRATED y SHORT-TERM en LUFS, TRUE PEAK en dBTP; los números ya incluyen la unidad. Cuando no hay medición o los datos están obsoletos, la lectura muestra \texttt{--}. El medidor maestro retiene una sobrecarga en rojo a tope: sigue rojo aunque el nivel baje, y solo se borra al hacer clic en el medidor maestro o detener la reproducción; borrarlo también reinicia la integración y la retención de pico real.
 
 \screenshot{ch07-control-room}{El panel de la sala de control mostrando el nivel del bus maestro y las lecturas de sonoridad}
+
+\subsection{Silencio y solo del bus maestro}
+
+La tira de canal maestra también tiene botones de silencio (\texttt{mixer-master-mute-button}) y solo (\texttt{mixer-master-solo-button}), pero se comportan de forma asimétrica y conviene decirlo sin rodeos:
+
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{Silencio del bus maestro}: al silenciar, la ganancia maestra pasa a \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, misma regla que el renderizado offline en \texttt{render\_core.rs}); reproducción y exportación coinciden: silencio en los monitores y silencio en el archivo exportado.
+\item \textbf{Solo del bus maestro}: el botón cambia de estado, pero por la regla de Logic Pro el maestro queda \textbf{excluido del barrido \texttt{any\_solo} del proyecto} (\texttt{host.rs:4117-4123}: las llamadas deben usar \texttt{any\_solo\_excluding\_master}). Por eso el solo maestro \textbf{no} silencia las demás pistas ni debe disparar el aviso de «otras pistas en solo».
+\item Regla práctica: silencio maestro = toda la suma a cero (afecta a la exportación); solo maestro = cambia la luz, no quién suena.
+\end{itemize}
 
 \section{Reparto de trabajo con el manual de mezcla}
 

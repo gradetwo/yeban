@@ -81,6 +81,10 @@ des boutons grisés sans explication.
 
 Un envoi (Send) envoie une copie du signal d'une piste vers un autre chemin ; une piste de bus auxiliaire (« Piste $\to$ Nouvelle piste de bus auxiliaire ») reçoit ces envois pour les sommer ou les traiter en groupe. Les envois peuvent être créés et supprimés depuis l'interface, et leur gain est réglable ; quand les conditions de création ne sont pas remplies, l'interface en indique la raison au lieu d'échouer silencieusement.
 
+Le bus auxiliaire est \textbf{fixé à un seul niveau} : un envoi ne peut aller que d'une piste MIDI ou audio vers une piste de bus auxiliaire (\texttt{bridge.rs:2804-2806}), et la sortie d'une piste de bus auxiliaire ne peut aboutir que sur le bus principal (\texttt{bridge.rs:2808-2810}, sinon \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). Les \textbf{envois de bus à bus ne sont donc pas pris en charge} : pour alimenter un bus auxiliaire depuis un autre, passez par un effet d'insertion ou ajoutez une piste. Cette chaîne de raison est exactement ce que l'interface affiche lorsqu'elle refuse.
+
+Le gain d'envoi s'étend de \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Il partage ce domaine nominal avec le volume de piste (tous deux sont des cibles de type fader), mais l'échelle affichée et sa normalisation viennent d'une autre source : ne déduisez pas le gain d'envoi de la position d'un fader.
+
 \screenshot{ch07-sends}{La zone d'envoi et de routage de pistes dans l'onglet « Appareils » du dock inférieur, avec les bus de destination, le gain et les entrées de création/suppression}
 
 \subsection{Source sidechain : piloter le compresseur depuis une autre piste}
@@ -100,6 +104,16 @@ Remarque : les anciens projets qui ont déjà un côté sidechain et un compress
 Les trois lectures portent leur unité : INTEGRATED et SHORT-TERM en LUFS, TRUE PEAK en dBTP ; les valeurs incluent déjà l'unité. Sans mesure ou si les données sont périmées, l'affichage indique \texttt{--}. Le mètre master mémorise une surcharge en rouge plein : il reste rouge après la baisse du niveau et ne s'efface qu'en cliquant sur le mètre master ou en arrêtant la lecture ; cet effacement réinitialise aussi l'intégration et la mémoire du pic réel.
 
 \screenshot{ch07-control-room}{Le panneau de la salle de contrôle, avec le niveau du bus principal et les mesures de sonie}
+
+\subsection{Muet et solo du bus master}
+
+La tranche de canal master possède elle aussi un bouton de muet (\texttt{mixer-master-mute-button}) et un bouton de solo (\texttt{mixer-master-solo-button}), mais leur comportement n'est pas symétrique et doit être dit clairement :
+
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{Muet du bus master} : le muet ramène le gain master à \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, même règle que le rendu hors ligne dans \texttt{render\_core.rs}) — lecture et export concordent : silence dans les moniteurs, silence dans le fichier exporté.
+\item \textbf{Solo du bus master} : le bouton change d'état, mais selon la règle Logic Pro le master est \textbf{exclu du balayage \texttt{any\_solo} du projet} (\texttt{host.rs:4117-4123} : les appelants doivent utiliser \texttt{any\_solo\_excluding\_master}). Le solo master ne rend donc \textbf{pas} les autres pistes muettes et ne doit pas déclencher l'avertissement « d'autres pistes sont en solo ».
+\item Règle courte : muet master = toute la somme à zéro (cela agit sur l'export) ; solo master = seule la lampe change, pas qui s'entend.
+\end{itemize}
 
 \section{Division du travail avec le manuel de mixage}
 

@@ -98,6 +98,10 @@ zur Gruppenbearbeitung. Sends lassen sich über die Oberfläche erstellen und en
 und ihr Gain anpassen; wenn die Bedingungen für das Erstellen nicht erfüllt sind, nennt
 die Oberfläche den Grund, statt still zu scheitern.
 
+Der Aux-Bus ist \textbf{auf eine Stufe festgelegt}: ein Send darf nur von einer MIDI- oder Audiospur zu einer Aux-Bus-Spur gehen (\texttt{bridge.rs:2804-2806}), und der Ausgang einer Aux-Bus-Spur darf nur am Master-Bus landen (\texttt{bridge.rs:2808-2810}, sonst \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). \textbf{Bus-zu-Bus-Sends gibt es daher nicht} — um einen Aux-Bus in einen anderen zu speisen, führen Sie über einen Insert-Effekt oder eine weitere Spur. Genau dieser Begründungstext erscheint in der Oberfläche, wenn sie ablehnt.
+
+Der Send-Gain liegt zwischen \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Er teilt diesen nominellen Bereich mit der Spurlautstärke (beide sind Fader-Ziele), doch Skala und Normierung stammen aus einer anderen Quelle — schließen Sie nicht von der Faderposition auf den Send-Gain.
+
 \screenshot{ch07-sends}{Der Send- und Track-Routing-Bereich im Register „Geräte“ des unteren Docks mit Zielbussen, Gain und Einträgen zum Erstellen/Entfernen}
 
 \subsection{Sidechain-Quelle: den Kompressor von einer anderen Spur aus steuern}
@@ -121,6 +125,16 @@ jede Spur ausbalanciert ist".
 Die drei Messwerte tragen Einheiten: INTEGRATED und SHORT-TERM in LUFS, TRUE PEAK in dBTP; die Zahlen enthalten die Einheit bereits. Ohne Messwert oder bei veralteten Daten zeigt die Anzeige \texttt{--}. Der Master-Pegel latcht eine Übersteuerung als vollständig roten Balken: Er bleibt rot, nachdem der Pegel gefallen ist, und wird erst durch Klick auf den Master-Pegelbalken oder Stopp der Wiedergabe gelöscht; das Löschen setzt auch den integrierten Wert und den True-Peak-Halt zurück.
 
 \screenshot{ch07-control-room}{Das Kontrollraum-Panel mit Master-Bus-Pegel und Lautheitswerten}
+
+\subsection{Stummschaltung und Solo des Master-Busses}
+
+Auch der Master-Kanalzug hat Stumm- (\texttt{mixer-master-mute-button}) und Solo-Schalter (\texttt{mixer-master-solo-button}), aber die beiden verhalten sich unsymmetrisch — das gehört ausdrücklich hierher:
+
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{Master-Stummschaltung}: Stumm schaltet den Master-Gain auf \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, dieselbe Regel wie beim Offline-Rendern in \texttt{render\_core.rs}) — Wiedergabe und Export sind gleich: Stille im Ohr, Stille in der Datei.
+\item \textbf{Master-Solo}: der Schalter schaltet um, aber nach der Logic-Pro-Regel ist der Master \textbf{vom projektweiten \texttt{any\_solo}-Scan ausgenommen} (\texttt{host.rs:4117-4123}: Aufrufer müssen \texttt{any\_solo\_excluding\_master} verwenden). Master-Solo macht die anderen Spuren daher \textbf{nicht} stumm und darf die Warnung „andere Spuren sind solo`` nicht auslösen.
+\item Merksatz: Master-Stumm = die ganze Summe auf null (wirkt auf den Export); Master-Solo = nur die Lampe ändert sich, nicht wer zu hören ist.
+\end{itemize}
 
 \section{Arbeitsteilung mit dem Misch-Handbuch}
 

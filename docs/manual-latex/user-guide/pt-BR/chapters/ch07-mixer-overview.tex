@@ -98,6 +98,10 @@ processamento em grupo. Os sends podem ser criados e removidos pela interface e 
 ajustado; quando as condições de criação não são atendidas, a interface informa o motivo em
 vez de falhar silenciosamente.
 
+O bus auxiliar é \textbf{de um único nível fixo}: um send só pode ir de uma faixa MIDI ou de áudio para uma faixa de bus auxiliar (\texttt{bridge.rs:2804-2806}), e a saída de uma faixa de bus auxiliar só pode chegar ao bus master (\texttt{bridge.rs:2808-2810}; caso contrário, \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}). Portanto \textbf{não há send de bus para bus}: para alimentar um bus auxiliar a partir de outro, passe por um efeito de inserção ou crie outra faixa. Esse texto de motivo é exatamente o que a interface mostra ao recusar.
+
+O ganho de send vai de \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Ele compartilha esse domínio nominal com o volume da faixa (ambos são destinos do tipo fader), mas a escala na tela e sua normalização vêm de outra fonte: não deduza o ganho de send pela posição do fader.
+
 \screenshot{ch07-sends}{A área de sends e roteamento de faixas na aba «Dispositivos» do dock inferior, com os buses de destino, o ganho e as entradas de criar/remover}
 
 \subsection{Fonte de sidechain: acionar o compressor a partir de outra faixa}
@@ -121,6 +125,16 @@ equilibrada''.
 As três leituras trazem unidade: INTEGRATED e SHORT-TERM em LUFS, TRUE PEAK em dBTP; os números já incluem a unidade. Sem medição ou com dados obsoletos, a leitura mostra \texttt{--}. O medidor master retém uma sobrecarga em vermelho no topo: continua vermelho depois que o nível cai e só é limpo ao clicar no medidor master ou parar a reprodução; a limpeza também reinicia a integração e a retenção de pico real.
 
 \screenshot{ch07-control-room}{O painel da Sala de Controle mostrando o nível do master bus e as leituras de loudness}
+
+\subsection{Mudo e solo do bus master}
+
+A tira de canal master também tem botões de mudo (\texttt{mixer-master-mute-button}) e solo (\texttt{mixer-master-solo-button}), mas os dois se comportam de forma assimétrica — e isso precisa ficar explícito:
+
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{Mudo do bus master}: ao silenciar, o ganho master vai para \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, a mesma regra da renderização offline em \texttt{render\_core.rs}); reprodução e exportação coincidem: silêncio nos monitores e silêncio no arquivo exportado.
+\item \textbf{Solo do bus master}: o botão troca de estado, mas pela regra do Logic Pro o master fica \textbf{fora da varredura \texttt{any\_solo} do projeto} (\texttt{host.rs:4117-4123}: as chamadas devem usar \texttt{any\_solo\_excluding\_master}). Por isso o solo master \textbf{não} silencia as demais faixas nem deve disparar o aviso de «outras faixas em solo».
+\item Regra prática: mudo master = toda a soma em zero (afeta a exportação); solo master = muda a luz, não quem soa.
+\end{itemize}
 
 \section{Divisão de trabalho com o manual de mixagem}
 
