@@ -34,7 +34,9 @@
 //! | `yeban_import_audio` | 音频素材登记成 `clip_pool` 条目（`yeban-decode`） | `MCP-TOOL-EXT-IMPORT-AUDIO` |
 //! | `yeban_export_diagnostics` | 诊断包采集（zip） | `MCP-TOOL-EXT-DIAGNOSTICS` |
 //! | `yeban_export_midi` | 共享 SMF 映射导出（base64 内联 / 可选 `path` 落盘） | `MCP-TOOL-EXT-EXPORT-MIDI` |
+//! | `yeban_export_musicxml` | 共享 MusicXML 映射导出（UTF-8 文本内联 / 可选 `path` 落盘） | `MCP-TOOL-EXT-EXPORT-MUSICXML` |
 //! | `yeban_import_midi` | 导入 SMF 文件到空 MIDI 音轨/片段并上报损失 | `MCP-TOOL-EXT-IMPORT-MIDI` |
+//! | `yeban_import_musicxml` | 导入 MusicXML / .mxl 文件到空 MIDI 片段并上报损失 | `MCP-TOOL-EXT-IMPORT-MUSICXML` |
 //! | `yeban_load_sfz` | 装载 SFZ 乐器进会话 registry（读盘 + 解析 + 区域摘要） | `MCP-TOOL-EXT-SFZ-LOAD` |
 //! | `yeban_render_sfz_wav` | 用已装载的 SFZ 区域把活跃工程的 MIDI 音符导出成 24-bit WAV | `MCP-TOOL-EXT-SFZ-WAV` |
 //! | `yeban_record_wav` | `ARCH-REC-001` 三段（无锁环 + 后台抽干）录一段测试音成 24-bit WAV | `MCP-TOOL-EXT-RECORD-WAV` |
@@ -123,13 +125,15 @@ pub const INCLUDE_OPS_PARAM: &str = "includeOps";
 pub const COMMIT_MODEL_KEY: &str = "commitModel";
 
 /// 工具集规模（规范表格的 10 个 + `ADR-0001` D45/D46 的扩展 + 插件扫描／装载 2 条 + ARA 4 条 + 伶人 SVS 2 条 + 原生预制 4 条 + 整曲总览 1 条 + OTCP 音高校正 3 条 + 移轨 1 条 + 快照对比 1 条 + 自动相位对齐 1 条 + 鼓机生成 1 条 + 异步母带渲染 2 条）。
-pub const TOOL_COUNT: usize = 52;
+pub const TOOL_COUNT: usize = 54;
 
 /// **规范表格**里的工具数（`MCP-TOOL-001..010`）。
 pub const DOCUMENTED_TOOL_COUNT: usize = 10;
 
 /// 扩展工具数（`MCP-TOOL-EXT-*`）：D45 的撤销入口 2 条 + D46 的三类能力 3 条
 /// + D56 的诊断包 1 条 + SMF 导出 1 条 + SMF 导入 1 条 + SFZ 装载 / SFZ 音色导出 2 条
+/// + **MusicXML 导出 / 导入 2 条**（T-FIX-2005996：`yeban_export_musicxml` /
+///   `yeban_import_musicxml`，映射复用 `yeban-midi` 的共享 MusicXML 实现）。
 /// + 录音导出 1 条 + **物理 MIDI 输入探针 1 条**（`ADR-0006`，`midi-input` 默认关）
 /// + **未合并提案清单 1 条**（`#176`，`#174` 坑②）+ **场景启动 1 条**（`#290`）
 /// + **分轨导出 1 条**（`ADR-0030`，一次调用弹完 N 条轨）
@@ -162,7 +166,7 @@ pub const DOCUMENTED_TOOL_COUNT: usize = 10;
 /// + **异步母带渲染 2 条**（T-FIX-2004726：`yeban_render_master_start` 启动
 ///   后台渲染并立即返回 `renderId` + `yeban_render_master_status` 按 id 续查，
 ///   与同步 `yeban_render_master` 同一条渲染路径）。
-pub const EXTENSION_TOOL_COUNT: usize = 42;
+pub const EXTENSION_TOOL_COUNT: usize = 44;
 
 /// 扩展工具的规范 ID 前缀。
 ///
@@ -183,7 +187,9 @@ pub const EXTENSION_NAMES: [&str; EXTENSION_TOOL_COUNT] = [
     "yeban_import_audio",
     "yeban_export_diagnostics",
     "yeban_export_midi",
+    "yeban_export_musicxml",
     "yeban_import_midi",
+    "yeban_import_musicxml",
     "yeban_load_sfz",
     "yeban_render_sfz_wav",
     "yeban_record_wav",
@@ -2010,6 +2016,26 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         ],
     },
     ToolSpec {
+        spec_id: "MCP-TOOL-EXT-EXPORT-MUSICXML",
+        name: "yeban_export_musicxml",
+        summary: "把活跃工程经 yeban-midi 的共享映射导出成 MusicXML 文本。不给 `path` 时以 UTF-8 文本内联回传（readOnly，不落盘，调用方自行写盘）；给 `path` 时复用同一份 XML 文本原子落盘并回执 `path`/`bytes`/`sha256`。静音摆放/音频轨/主总线轨跳过并计数，循环摆放不展开，表现力字段只计数；响应字段见 `domain/export_musicxml.rs` 的 `data()`。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::Disk,
+        params: &[bounded_param(
+            "path",
+            "string",
+            false,
+            "可选落盘目标 (.musicxml); 不给则维持 UTF-8 文本内联回传不落盘; 给定则复用共享 XML 文本原子写盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件)",
+            None,
+            Some(1024),
+        )],
+        errors: &[
+            ErrorCode::NoActiveProject,
+            ErrorCode::InvalidParameterRange,
+            ErrorCode::IoError,
+        ],
+    },
+    ToolSpec {
         spec_id: "MCP-TOOL-EXT-IMPORT-MIDI",
         name: "yeban_import_midi",
         summary: "从磁盘导入 Standard MIDI File (.mid) 到指定空 MIDI 片段，采纳头元数据并原子提交撤销历史。多轨拆分 (`splitTracks:true`) 自动新建轨并连 master (单位增益)；未采纳元数据原因见 `data.losses.aux_events`，响应字段见 `domain/import_midi.rs` 的 `describe()`。",
@@ -2041,6 +2067,44 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "可选的目标行为：是否将多轨 SMF 中的后续音符轨道拆分到新轨道，缺省为 true",
+            ),
+        ],
+        errors: &[
+            ErrorCode::NoActiveProject,
+            ErrorCode::FileNotFound,
+            ErrorCode::IoError,
+            ErrorCode::InvalidParameterRange,
+            ErrorCode::TrackNotFound,
+            ErrorCode::ClipNotFound,
+            ErrorCode::Conflict,
+        ],
+    },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-IMPORT-MUSICXML",
+        name: "yeban_import_musicxml",
+        summary: "从磁盘导入 MusicXML / .mxl 文件到指定空 MIDI 片段，采纳速度/拍号并原子提交撤销历史。部件不分轨（全部音符合成单轨）；未采纳元数据原因见 `data.losses.aux_events`，响应字段见 `domain/import_musicxml.rs` 的 `describe()`。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::ProjectState,
+        params: &[
+            bounded_param(
+                "path",
+                "string",
+                true,
+                "源 MusicXML (.musicxml) 或压缩 (.mxl) 文件磁盘路径",
+                None,
+                Some(1024),
+            ),
+            param(
+                "trackId",
+                "string",
+                false,
+                "可选的目标音轨 EntityId (26 字符 ULID)；缺省由 destination 选择第一条**带 MIDI 片段**的非 master 音轨（与 app CLI 的 --import-musicxml 同一条规则；音频片段不会成为目标）",
+            ),
+            param(
+                "clipId",
+                "string",
+                false,
+                "可选的目标片段 EntityId (26 字符 ULID)；缺省取目标音轨上的第一个 **MIDI** 摆放（音频摆放跳过）；显式指定 `clipId` 时：音频片段 ⇒ 拒绝，非空 MIDI ⇒ CONFLICT；缺省时若默认目标非空则自动新建空片段（T-FIX-364），不报 CONFLICT",
             ),
         ],
         errors: &[

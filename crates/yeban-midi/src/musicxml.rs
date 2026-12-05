@@ -119,7 +119,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::midi::{DEFAULT_PPQ, MidiTempo};
+use crate::midi::{
+    DEFAULT_PPQ, MidiAuxEventCounts, MidiAuxEventKind, MidiFormat, MidiTempo, ParsedMidi,
+    ParsedNote,
+};
 
 /// 解析时使用的**默认力度**（无任何 `<dynamics>` / `<sound dynamics>` 时的初值）。
 ///
@@ -228,6 +231,72 @@ impl MusicXmlScore {
             });
         }
         range
+    }
+}
+
+/// T-FIX-2005996：把已解析的 [`MusicXmlScore`] 合成一份 [`ParsedMidi`]，
+/// 供 [`crate::import::plan_midi_import`] 消费（`yeban-app` 的 CLI/GUI
+/// 导入与 `yeban-mcp` 的 `yeban_import_musicxml` 共用同一份合成口径，
+/// ⛔ 不在各 crate 里各写一份）。
+///
+/// 合成口径（与 `yeban-app` 的 `score_to_notes` 扁平化提取一致）：
+/// - 全部音符 `track = 0`、`format = SingleTrack`，按
+///   `(start_tick, channel, key, velocity)` 排序（`ParsedMidi`
+///   的文档不变量）；`channel` 恒为 0（MusicXML 音符不带通道）；
+/// - `ppq = score.ppq`（恒为 [`DEFAULT_PPQ`]），`scale_ticks`
+///   因此是恒等映射；
+/// - `tempos` 原样取 `score.tempos`（速度/拍号由规划层落进工程）；
+/// - `aux_events` 按 `score.tempos` 计数（带 `mpqn` 的记一条
+///   `Tempo`，带拍号的记一条 `TimeSignature`）—— 这样规划层的
+///   丢失读数与采纳回退与 `parse_smf` 的口径一致；
+/// - 其余事件类（歌词 / CC / 弯音 / 调号 / 轨名）MusicXML 解析层
+///   不产出，恒为空 —— 不是"丢弃"，是"来源里没有"。
+#[must_use]
+pub fn score_to_parsed_midi(score: &MusicXmlScore) -> ParsedMidi {
+    let mut notes: Vec<ParsedNote> = score
+        .parts
+        .iter()
+        .flat_map(|part| part.notes.iter())
+        .map(|note| ParsedNote {
+            track: 0,
+            channel: 0,
+            key: note.key,
+            velocity: note.velocity,
+            start_tick: note.start_tick,
+            end_tick: note.end_tick(),
+        })
+        .collect();
+    notes.sort_by_key(|note| (note.start_tick, note.channel, note.key, note.velocity));
+    let end_tick = notes.iter().map(|note| note.end_tick).max().unwrap_or(0);
+    let mut aux_events = MidiAuxEventCounts::default();
+    for record in &score.tempos {
+        if record.microseconds_per_quarter.is_some() {
+            aux_events.record(MidiAuxEventKind::Tempo);
+        }
+        if record.numerator.is_some() {
+            aux_events.record(MidiAuxEventKind::TimeSignature);
+        }
+    }
+    ParsedMidi {
+        format: MidiFormat::SingleTrack,
+        ppq: score.ppq,
+        tracks: 1,
+        aux_events,
+        tempos: score.tempos.clone(),
+        track_names: Vec::new(),
+        copyrights: Vec::new(),
+        texts: Vec::new(),
+        instrument_names: Vec::new(),
+        program_names: Vec::new(),
+        markers: Vec::new(),
+        end_tick,
+        notes,
+        lyrics: Vec::new(),
+        non_utf8_lyrics: 0,
+        empty_lyrics: 0,
+        key_signatures: Vec::new(),
+        pitch_bends: Vec::new(),
+        control_changes: Vec::new(),
     }
 }
 

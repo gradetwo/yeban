@@ -558,6 +558,11 @@ pub fn usage_text() -> String {
                            来源标记是 `OpOrigin::MidiInput`; 在导出与 --save-as **之前**执行
                            (同一命令里的导出/保存都能看到导入的音符); 非法输入不改坏工程;
                            多轨拆分时新建音轨自动连 master (单位增益), 无需手动接线即可出声
+  --import-musicxml <path> 把 MusicXML / .mxl 文件里的音符导入**第一条非 master 音轨**,
+                           来源标记是 `OpOrigin::Import`; 在导出与 --save-as **之前**执行
+                           (同一命令里的导出/保存都能看到导入的音符); 非法输入不改坏工程;
+                           速度/拍号随文件落进工程; 只在**无窗口路径**上执行
+                           (与 --import-midi 同一条既存口径)
   --import-audio <path>    把一份音频文件导入工程的片段池 (clip_pool), 来源标记是
                            `OpOrigin::Import`; 字节按内容寻址 (源字节的 SHA-256) 落进
                            --save-as 容器的 `assets/{{sha256}}`; 与 --import-midi 同位置
@@ -614,6 +619,11 @@ pub fn usage_text() -> String {
                            无则用槽位); **PPQ 与工程一致 (960)**;
                            字节由 yeban-render 的**唯一** SMF 编码器产出 (ADR-0001 D47),
                            与 --export-elements / --save-as 共用同一份**原子**落盘实现
+  --export-musicxml <path> 把当前工程导出成 **MusicXML** (.musicxml 文本): 每条可闻且实际
+                           有音符的 MIDI 轨一个部件 (音符时间 = 摆放起点 + 音符起点, 960 PPQ);
+                           速度/拍号落在 tick 0, tempo_map / time_signature_map 逐 tick 输出;
+                           静音摆放/音频轨/主总线轨跳过并计数; 循环摆放不展开 (只导出第一遍);
+                           与 --export-midi 同族: 拒绝覆盖已存在目标, 落盘走**原子**实现
   --export-song-overview <path.json>
                            把当前工程的**整曲总览图**算出来落成 JSON (设计稿 §8.2 的 `data`):
                            内容与 `tools/call get_song_overview` 的响应 `data` 对应 —— 同一份
@@ -1697,6 +1707,15 @@ pub struct Options {
     /// ⇒ 同一命令里的 `--export-midi` / `--export-wav` / `--save-as` 都能看到导入的音符。
     /// 解析与映射全部完成后**才**发出一次提交 ⇒ 非法输入不会改坏工程。
     pub import_midi: Option<PathBuf>,
+    /// `--import-musicxml <path>`：把一份 MusicXML / `.mxl` 文件里的音符**导入**当前工程的
+    /// 第一条非 master 音轨，每个音符的来源标记是 `OpOrigin::Import`
+    /// （⛔ 不是 `MidiInput` —— 这是格式导入，不是 MIDI 输入）。
+    ///
+    /// **执行顺序**：与 `--import-midi` 同一条契约（导入是**编辑**，在导出与 `--save-as`
+    /// **之前**执行）⇒ 同一命令里的 `--export-musicxml` / `--export-midi` / `--save-as`
+    /// 都能看到导入的音符。解析与映射全部完成后**才**发出一次提交 ⇒ 非法输入不会改坏工程。
+    /// 速度/拍号随文件落进工程；部件不分轨（全部音符合成单轨落缺省目标）。
+    pub import_musicxml: Option<PathBuf>,
     /// `--import-audio <path>`：把一份音频文件**导入**当前工程的 `clip_pool`（音频片段），
     /// 来源标记是 `OpOrigin::Import`（⛔ 不是 `UserUi` —— 来源是一等公民元数据）。
     ///
@@ -1833,6 +1852,11 @@ pub struct Options {
     pub midi_in_track: Option<String>,
     /// `--export-midi <path>`：当前工程导出成标准 MIDI 文件（SMF 1）[ADR-0001 **D47**]。
     pub export_midi: Option<PathBuf>,
+    /// `--export-musicxml <path>`：当前工程导出成 MusicXML 文本（`.musicxml`）。
+    /// 每条可闻且实际有音符的 MIDI 轨一个部件；速度/拍号落在 tick 0，
+    /// `tempo_map` / `time_signature_map` 逐 tick 输出；静音摆放、音频轨、主总线轨
+    /// 跳过并计数；循环摆放不展开（只导出第一遍）。
+    pub export_musicxml: Option<PathBuf>,
     /// `--export-song-overview <path.json>`：把当前工程的**整曲总览图**算出来落成 JSON。
     ///
     /// 内容 = `tools/call get_song_overview` 响应里的 `data`（§8.2 的 structs），
@@ -2278,6 +2302,13 @@ pub const ACTION_SWITCHES: &[ActionSwitch] = &[
         grant: |options| options.export_midi = Some(PathBuf::from("probe")),
         path: SwitchPath::Batch,
     },
+    // ⭐ T-FIX-2005996：与 `--export-midi` 同族（写一份文件、跑完就退出）。
+    ActionSwitch {
+        name: "--export-musicxml",
+        present: |options| options.export_musicxml.is_some(),
+        grant: |options| options.export_musicxml = Some(PathBuf::from("probe")),
+        path: SwitchPath::Batch,
+    },
     // ⭐ `--export-song-overview`：与 `--export-midi` 同族（写一份文件、跑完就退出）。
     // 它**自己**就把进程推离 GUI 路径 —— 这正是它的价值（无显示器也能算总览）。
     ActionSwitch {
@@ -2419,6 +2450,14 @@ pub const ACTION_SWITCHES: &[ActionSwitch] = &[
         name: "--import-midi",
         present: |options| options.import_midi.is_some(),
         grant: |options| options.import_midi = Some(PathBuf::from("probe")),
+        path: SwitchPath::WindowlessOnly,
+    },
+    // ⭐ T-FIX-2005996：与 `--import-midi` 同档（`WindowlessOnly`）：给出它自己不选路径，
+    // 但动作只在无窗口路径上执行。
+    ActionSwitch {
+        name: "--import-musicxml",
+        present: |options| options.import_musicxml.is_some(),
+        grant: |options| options.import_musicxml = Some(PathBuf::from("probe")),
         path: SwitchPath::WindowlessOnly,
     },
     ActionSwitch {
@@ -2726,6 +2765,10 @@ pub enum ParseError {
     /// `.yeban` 容器（扩展名还骗人地留在 `.mid`），用户只拿到一份被覆盖的文件。
     /// 这不是"哪一个优先"的口径问题，而是两个输出必须在**参数校验阶段**就不同。
     ExportMidiSaveAsSamePath,
+    /// `--export-musicxml` 与 `--save-as` 指向同一个输出（与
+    /// `ExportMidiSaveAsSamePath` 同一条纪律：批处理先写 MusicXML、后写工程，
+    /// 后者会把 `.musicxml` 换成 `.yeban` 容器）。
+    ExportMusicxmlSaveAsSamePath,
     /// WAV and another output in this batch share the same destination.
     ExportWavOutputSamePath {
         /// The output flag that conflicts with `--export-wav`.
@@ -3030,6 +3073,11 @@ impl fmt::Display for ParseError {
             Self::ExportMidiSaveAsSamePath => write!(
                 formatter,
                 "`--export-midi` 与 `--save-as` 指向同一路径 ⇒ 拒绝: 批处理先写 MIDI、\
+                 后写工程, 后者会覆盖前者; 两个输出路径必须不同"
+            ),
+            Self::ExportMusicxmlSaveAsSamePath => write!(
+                formatter,
+                "`--export-musicxml` 与 `--save-as` 指向同一路径 ⇒ 拒绝: 批处理先写 MusicXML、\
                  后写工程, 后者会覆盖前者; 两个输出路径必须不同"
             ),
             Self::InspectLogicNotCompiled => write!(
@@ -3418,6 +3466,14 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                     PathBuf::from(value),
                 )?;
             }
+            "--import-musicxml" => {
+                let value = take_value("--import-musicxml", inline, args, &mut cursor)?;
+                set_once(
+                    &mut options.import_musicxml,
+                    "--import-musicxml",
+                    PathBuf::from(value),
+                )?;
+            }
             "--import-audio" => {
                 let value = take_value("--import-audio", inline, args, &mut cursor)?;
                 set_once(
@@ -3431,6 +3487,14 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
                 set_once(
                     &mut options.export_midi,
                     "--export-midi",
+                    PathBuf::from(value),
+                )?;
+            }
+            "--export-musicxml" => {
+                let value = take_value("--export-musicxml", inline, args, &mut cursor)?;
+                set_once(
+                    &mut options.export_musicxml,
+                    "--export-musicxml",
                     PathBuf::from(value),
                 )?;
             }
@@ -3912,9 +3976,11 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             (options.print_shortcuts, "--print-shortcuts"),
             (options.export_elements.is_some(), "--export-elements"),
             (options.import_midi.is_some(), "--import-midi"),
+            (options.import_musicxml.is_some(), "--import-musicxml"),
             (options.import_audio.is_some(), "--import-audio"),
             (options.midi_in.is_some(), "--midi-in"),
             (options.export_midi.is_some(), "--export-midi"),
+            (options.export_musicxml.is_some(), "--export-musicxml"),
             (options.export_wav.is_some(), "--export-wav"),
             (options.export_song_overview.is_some(), SONG_OVERVIEW_SWITCH),
             (
@@ -3960,9 +4026,11 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             (options.print_shortcuts, "--print-shortcuts"),
             (options.export_elements.is_some(), "--export-elements"),
             (options.import_midi.is_some(), "--import-midi"),
+            (options.import_musicxml.is_some(), "--import-musicxml"),
             (options.import_audio.is_some(), "--import-audio"),
             (options.midi_in.is_some(), "--midi-in"),
             (options.export_midi.is_some(), "--export-midi"),
+            (options.export_musicxml.is_some(), "--export-musicxml"),
             (options.export_wav.is_some(), "--export-wav"),
             (options.export_song_overview.is_some(), SONG_OVERVIEW_SWITCH),
             (
@@ -3997,9 +4065,11 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             (options.print_shortcuts, "--print-shortcuts"),
             (options.export_elements.is_some(), "--export-elements"),
             (options.import_midi.is_some(), "--import-midi"),
+            (options.import_musicxml.is_some(), "--import-musicxml"),
             (options.import_audio.is_some(), "--import-audio"),
             (options.midi_in.is_some(), "--midi-in"),
             (options.export_midi.is_some(), "--export-midi"),
+            (options.export_musicxml.is_some(), "--export-musicxml"),
             (options.export_wav.is_some(), "--export-wav"),
             (options.export_song_overview.is_some(), SONG_OVERVIEW_SWITCH),
             (
@@ -4089,10 +4159,17 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
     {
         return Err(ParseError::ExportMidiSaveAsSamePath);
     }
+    // T-FIX-2005996：`--export-musicxml` 与 `--save-as` 同路径 ⇒ 同一条纪律（ISS-MX3391V3-E96320）。
+    if let (Some(musicxml), Some(save_as)) = (&options.export_musicxml, &options.save_as)
+        && same_output_target(musicxml, save_as)
+    {
+        return Err(ParseError::ExportMusicxmlSaveAsSamePath);
+    }
     if let Some(wav) = &options.export_wav {
         for (other, destination) in [
             ("--save-as", &options.save_as),
             ("--export-midi", &options.export_midi),
+            ("--export-musicxml", &options.export_musicxml),
         ] {
             if let Some(destination) = destination
                 && same_output_target(wav, destination)
@@ -4899,6 +4976,13 @@ pub enum CliError {
         /// 导入层的原样裁决（含 `yeban-midi` 解析器的拒绝原因）。
         source: crate::import_midi::MidiImportError,
     },
+    /// `--import-musicxml` 失败（读文件 / 解析 / 没有目标 / 提交被拒）。
+    ImportMusicxml {
+        /// 源文件路径。
+        path: PathBuf,
+        /// 导入层的原样裁决（含 `yeban-midi` 解析器的拒绝原因）。
+        source: crate::import_musicxml::MusicXmlImportError,
+    },
     /// `--import-audio` 失败（读文件 / 超上限 / 解码 / 提交被拒）。
     ImportAudio {
         /// 源文件路径。
@@ -4912,6 +4996,13 @@ pub enum CliError {
         path: PathBuf,
         /// 导出层的原样裁决（含 `yeban-render` 编码器的拒绝原因）。
         source: MidiExportError,
+    },
+    /// `--export-musicxml` 失败（写出 / 落盘）。
+    ExportMusicxml {
+        /// 目标路径。
+        path: PathBuf,
+        /// 导出层的原样裁决。
+        source: crate::export_musicxml::MusicXmlExportError,
     },
     /// `--export-wav` 失败（渲染 / 量化 / 落盘）。
     ExportWav {
@@ -5083,6 +5174,7 @@ impl CliError {
             Self::InspectLogic { .. } => EXIT_OPEN,
             Self::Open { .. }
             | Self::ImportMidi { .. }
+            | Self::ImportMusicxml { .. }
             | Self::ImportAudio { .. }
             | Self::Sfz { .. }
             | Self::TrackSampler { .. }
@@ -5096,6 +5188,7 @@ impl CliError {
             Self::Record { .. } => EXIT_EXPORT,
             Self::Export { .. }
             | Self::ExportMidi { .. }
+            | Self::ExportMusicxml { .. }
             | Self::ExportWav { .. }
             | Self::SongOverviewExport { .. }
             | Self::ExportStems { .. }
@@ -5159,6 +5252,14 @@ impl fmt::Display for CliError {
                     source.next_action()
                 )
             }
+            Self::ImportMusicxml { path, source } => {
+                write!(
+                    formatter,
+                    "从 `{}` 导入 MusicXML 失败: {source} · 下一步：{}",
+                    path.display(),
+                    source.next_action()
+                )
+            }
             Self::ImportAudio { path, source } => {
                 write!(
                     formatter,
@@ -5171,6 +5272,13 @@ impl fmt::Display for CliError {
                 write!(
                     formatter,
                     "导出 MIDI 到 `{}` 失败: {source}",
+                    path.display()
+                )
+            }
+            Self::ExportMusicxml { path, source } => {
+                write!(
+                    formatter,
+                    "导出 MusicXML 到 `{}` 失败: {source}",
                     path.display()
                 )
             }
@@ -5289,6 +5397,7 @@ impl std::error::Error for CliError {
         match self {
             Self::Open { source, .. } => Some(source),
             Self::ImportMidi { source, .. } => Some(source),
+            Self::ImportMusicxml { source, .. } => Some(source),
             Self::ImportAudio { source, .. } => Some(source),
             Self::Sfz { source, .. } => Some(source),
             Self::MidiIn { source } => Some(source),
@@ -5297,6 +5406,7 @@ impl std::error::Error for CliError {
             Self::Projection { source } => Some(source),
             Self::Save { source, .. } | Self::Export { source, .. } => Some(source),
             Self::ExportMidi { source, .. } => Some(source),
+            Self::ExportMusicxml { source, .. } => Some(source),
             Self::ExportWav { source, .. } => Some(source),
             Self::ExportAls { source, .. } => Some(source),
             Self::ExportLogic { source, .. } => Some(source),
@@ -7879,6 +7989,38 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
         lines.push(report.summary());
     }
 
+    // T-FIX-2005996：`--import-musicxml` —— 与 `--import-midi` **同一条**位置与失败语义
+    // （导入是编辑 ⇒ 先于导出与保存；失败 ⇒ 直接 `Err`，⛔ 不继续保存）。
+    // 来源标记是 `OpOrigin::Import`（⛔ 不是 `MidiInput` —— 这是格式导入，不是 MIDI 输入）。
+    if let Some(path) = options.import_musicxml.as_ref() {
+        // ⭐ T-FIX-461：与 `--import-midi` 同一条搬法（见上）：工程搬进共享句柄，⛔ 不克隆。
+        let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+        let session = crate::undo::UndoSession::open_from_shared(
+            "<cli:import-musicxml>",
+            "yeban-app",
+            Rc::clone(&project),
+            crate::host::now_ms(),
+        )
+        .map_err(|error| CliError::ImportMusicxml {
+            path: path.clone(),
+            source: crate::import_musicxml::MusicXmlImportError::Import(
+                crate::import_midi::MidiImportError::Refused(error.to_string()),
+            ),
+        })?;
+        let port = crate::undo::UndoPort::new(session);
+        let report =
+            crate::import_musicxml::import_musicxml_file(&port, path, crate::host::now_ms())
+                .map_err(|source| CliError::ImportMusicxml {
+                    path: path.clone(),
+                    source,
+                })?;
+        // 会话是权威 ⇒ 把导入后的工程落回归档，后续导出/保存看的是这一份。
+        // 工程直接从共享句柄里搬出来，⛔ 不克隆；端口已用完，随即 drop。
+        drop(port);
+        loaded.archive.project = std::mem::take(&mut *project.borrow_mut());
+        lines.push(crate::import_musicxml::imported_musicxml_line(&report));
+    }
+
     // ⭐ 任务单 `#210`：`--track-sampler` —— **装乐器**是编辑 ⇒ 与两条导入同一位次
     // （导出与保存都能看到它）。一次装 ＝ **恰好一次** `Op::SetTrackSampler` ＋ 一次提交。
     // ⭐ 任务单 `#239`：应用逻辑唯一实现在 [`apply_track_samplers`] —— 录音块在**副本**上先用
@@ -7971,6 +8113,26 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             })?;
         lines.push(exported_midi_line(&report, &loaded));
         // T-FIX-691：MIDI 导出的持久化警告进回执（修前回执里没有它）。
+        if let Some(warning) = report.durability_warning.as_deref() {
+            lines.push(format!("committed=true durability=warning {warning}"));
+            durability_warnings.push((path.clone(), warning.to_owned()));
+        }
+    }
+
+    // T-FIX-2005996：`--export-musicxml` —— 与 `--export-midi` 同位置、同一条失败语义
+    // （失败 ⇒ 直接 `Err`，⛔ 不继续保存）与同一条拒绝覆盖策略（T-FIX-2002193）。
+    if let Some(path) = options.export_musicxml.as_ref() {
+        let report = crate::export_musicxml::write_project_musicxml_with_policy(
+            &loaded.archive.project,
+            path,
+            false,
+        )
+        .map_err(|source| CliError::ExportMusicxml {
+            path: path.clone(),
+            source,
+        })?;
+        lines.push(crate::export_musicxml::exported_musicxml_line(&report));
+        // T-FIX-691：MusicXML 导出的持久化警告进回执（与 MIDI 导出同一条纪律）。
         if let Some(warning) = report.durability_warning.as_deref() {
             lines.push(format!("committed=true durability=warning {warning}"));
             durability_warnings.push((path.clone(), warning.to_owned()));
@@ -10526,6 +10688,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// T-FIX-2005996：`--export-musicxml` 与 `--save-as` 同路径 ⇒ 解析期拒绝
+    /// （与 `ExportMidiSaveAsSamePath` 同一条纪律）。
+    #[test]
+    fn export_musicxml_and_save_as_same_target_is_a_usage_error_at_parse() {
+        let dir = scratch_dir("musicxml-save-same-path");
+        let same = dir.join("collide.musicxml");
+        let error = parse(&[
+            "--headless".to_owned(),
+            "--project-sample".to_owned(),
+            "default".to_owned(),
+            "--export-musicxml".to_owned(),
+            same.display().to_string(),
+            "--save-as".to_owned(),
+            same.display().to_string(),
+        ])
+        .expect_err("同路径必须在 parse 阶段拒绝");
+        assert_eq!(error, ParseError::ExportMusicxmlSaveAsSamePath);
+        let text = error.to_string();
+        assert!(
+            text.contains("--export-musicxml")
+                && text.contains("--save-as")
+                && text.contains("不同"),
+            "错误文案必须点名两个输出并说明必须不同，实际: {text}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn export_midi_and_save_as_distinct_targets_parse() {
         let dir = scratch_dir("midi-save-distinct");
@@ -12342,6 +12531,86 @@ mod tests {
         );
     }
 
+    /// T-FIX-2005996：`--import-musicxml` 把 MusicXML 里的音符导入工程，
+    /// 来源标记是 `OpOrigin::Import`（⛔ 不是 `MidiInput`）。
+    #[test]
+    fn import_musicxml_adds_the_notes_and_marks_the_origin_as_import() {
+        let dir = scratch_dir("import-musicxml");
+        let (source, project) = write_container_file(&dir, "song.yeban");
+        let xml = dir.join("take.musicxml");
+        run_batch(
+            &parse(&[
+                "--open".to_owned(),
+                source.display().to_string(),
+                "--export-musicxml".to_owned(),
+                xml.display().to_string(),
+            ])
+            .expect("解析"),
+        )
+        .expect("先导出一份 MusicXML 当输入");
+
+        let before: usize = project
+            .clip_pool
+            .values()
+            .filter_map(|entry| entry.content.notes())
+            .map(std::collections::BTreeMap::len)
+            .sum();
+        assert!(before > 0, "夹具必须有音符（实际 {before}）");
+
+        let saved = dir.join("imported.yeban");
+        let lines = run_batch(
+            &parse(&[
+                "--open".to_owned(),
+                source.display().to_string(),
+                "--import-musicxml".to_owned(),
+                xml.display().to_string(),
+                "--save-as".to_owned(),
+                saved.display().to_string(),
+            ])
+            .expect("解析"),
+        )
+        .expect("导入必须成功");
+
+        let line = lines
+            .iter()
+            .find(|line| line.starts_with("imported-musicxml:"))
+            .expect("必须有 imported-musicxml 报告行");
+        assert!(
+            line.contains(&format!("notes={before}")),
+            "导入条数必须等于文件里的音符数（期望 {before}）: {line}"
+        );
+        assert!(
+            line.contains("origin=import"),
+            "来源标记必须是 `Import`（⛔ 不是 `MidiInput`）: {line}"
+        );
+        assert!(
+            line.contains(&format!("path={}", xml.display())),
+            "报告行必须写出来源文件: {line}"
+        );
+
+        // `--save-as` 保存的必须是**导入后**的工程：把保存的文件重新导出成 MusicXML，
+        // 数它里面的音符 —— 期望 = 原来的 ＋ 导入的（走**公开入口**回读，⛔ 不碰内部字段）。
+        let probe = dir.join("probe.musicxml");
+        run_batch(
+            &parse(&[
+                "--open".to_owned(),
+                saved.display().to_string(),
+                "--export-musicxml".to_owned(),
+                probe.display().to_string(),
+            ])
+            .expect("解析"),
+        )
+        .expect("保存的工程必须能重新打开并导出");
+        let after = crate::import_musicxml::read_score(&probe)
+            .expect("回读")
+            .note_count();
+        assert_eq!(
+            after,
+            before * 2,
+            "保存的工程里音符数必须是原来的两倍（原 {before}）"
+        );
+    }
+
     /// `--import-midi` 的**拒绝不留半成品**：非 SMF 字节 ⇒ 与 `--open` 同族的退出码，
     /// 且 `--save-as` 的目标**一个字节都不写**。
     #[test]
@@ -12371,6 +12640,40 @@ mod tests {
         );
         assert!(
             error.to_string().contains("解析 MIDI 失败"),
+            "必须转达解析器的精确裁决: {error}"
+        );
+        assert!(!target.exists(), "失败 ⇒ 一个字节都不许写出去");
+    }
+
+    /// T-FIX-2005996：`--import-musicxml` 的**拒绝不留半成品**：非 MusicXML 字节
+    /// ⇒ 与 `--open` 同族的退出码，且 `--save-as` 的目标**一个字节都不写**。
+    #[test]
+    fn import_musicxml_refuses_a_bad_file_without_writing_or_editing_anything() {
+        let dir = scratch_dir("import-musicxml-bad");
+        let (source, _project) = write_container_file(&dir, "song.yeban");
+        let junk = dir.join("junk.musicxml");
+        std::fs::write(&junk, b"not a musicxml file at all").expect("写垃圾");
+        let target = dir.join("never.yeban");
+
+        let error = run_batch(
+            &parse(&[
+                "--open".to_owned(),
+                source.display().to_string(),
+                "--import-musicxml".to_owned(),
+                junk.display().to_string(),
+                "--save-as".to_owned(),
+                target.display().to_string(),
+            ])
+            .expect("解析"),
+        )
+        .expect_err("非 MusicXML 必须失败");
+        assert_eq!(
+            error.exit_code(),
+            EXIT_OPEN,
+            "与 `--open` 同族：输入文件被拒"
+        );
+        assert!(
+            error.to_string().contains("MusicXML 解析失败"),
             "必须转达解析器的精确裁决: {error}"
         );
         assert!(!target.exists(), "失败 ⇒ 一个字节都不许写出去");
@@ -13068,6 +13371,98 @@ mod tests {
             .collect();
         assert!(leftovers.is_empty(), "残留临时文件: {leftovers:?}");
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-FIX-2005996：`--export-musicxml` 写出的文件能被导入侧原样读回，
+    /// 音符逐项一致（导出 → 导入往返）。
+    #[test]
+    fn export_musicxml_writes_a_parseable_musicxml_whose_notes_match_the_project() {
+        let dir = scratch_dir("export-musicxml");
+        let (source, project) = write_container_file(&dir, "song.yeban");
+        let target = dir.join("song.musicxml");
+
+        let lines = run_batch(
+            &parse(&[
+                "--open".to_owned(),
+                source.display().to_string(),
+                "--export-musicxml".to_owned(),
+                target.display().to_string(),
+            ])
+            .expect("解析"),
+        )
+        .expect("导出必须成功");
+        let text = joined(&lines);
+        let exported = lines
+            .iter()
+            .find(|line| line.starts_with("exported-musicxml:"))
+            .expect("必须有 exported-musicxml: 行");
+
+        // 报告行**自描述**：落点 / 部件数 / 音符数。
+        assert!(exported.contains("song.musicxml"), "{exported}");
+        assert_eq!(field(exported, "parts").as_deref(), Some("1"), "{exported}");
+        assert_eq!(
+            field(exported, "notes").as_deref(),
+            Some("6"),
+            "演示夹具的六颗音符\n{exported}"
+        );
+        assert!(
+            exported.contains(crate::save::TEMP_INFIX),
+            "必须用临时文件 (原子落盘): {exported}"
+        );
+
+        // 导入侧读回：音高 / 起始 / 时值逐项一致（起始 = 摆放起点 + 音符起点）。
+        let score = crate::import_musicxml::read_score(&target).expect("导入侧必须能读回");
+        let mut actual: Vec<(u8, u64, u64)> = crate::import_musicxml::score_to_notes(&score)
+            .iter()
+            .map(|note| (note.pitch, note.start_tick, note.duration_ticks))
+            .collect();
+        let mut expected: Vec<(u8, u64, u64)> = Vec::new();
+        for track in project.tracks.values() {
+            for placement in track.clips.values() {
+                if placement.muted {
+                    continue;
+                }
+                let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
+                    continue;
+                };
+                if let yeban_model::ClipContent::Midi { notes } = &entry.content {
+                    for note in notes.values() {
+                        expected.push((
+                            note.pitch,
+                            placement.start_tick + note.start_tick,
+                            note.duration_ticks,
+                        ));
+                    }
+                }
+            }
+        }
+        actual.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(actual, expected, "六颗音符逐项一致");
+        assert_eq!(actual.len(), 6, "演示夹具的音符数变了 ⇒ 本判据需同步");
+
+        // 同一工程两次导出 ⇒ 逐字节相同（`ARCH-DET-*` 口径）。
+        let second = dir.join("song-again.musicxml");
+        run_batch(
+            &parse(&[
+                "--open".to_owned(),
+                source.display().to_string(),
+                "--export-musicxml".to_owned(),
+                second.display().to_string(),
+            ])
+            .expect("解析"),
+        )
+        .expect("第二次导出必须成功");
+        assert_eq!(
+            std::fs::read(&target).expect("读第一次"),
+            std::fs::read(&second).expect("读第二次"),
+            "同一工程的两次导出必须逐字节相同"
+        );
+        assert!(
+            text.contains("headless ok"),
+            "无窗口路径必须打印握手行:\n{text}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

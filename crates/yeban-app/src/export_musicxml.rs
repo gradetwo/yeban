@@ -18,153 +18,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use yeban_midi::midi::MidiTempo;
-use yeban_midi::musicxml::{MusicXmlNote, MusicXmlPart};
-use yeban_midi::musicxml_export::{
-    ExportTimeSignature, MusicXmlExport, MusicXmlExportScore, export_musicxml,
-};
-use yeban_model::{ClipContent, TrackKind, YebanProjectV1};
-
-/// 工程里**不能**进 MusicXML 的项 ⇒ 次数（与写出器报告合并后返回）。
-type Counts = BTreeMap<String, u64>;
-
-fn count(counts: &mut Counts, reason: &str) {
-    *counts.entry(reason.to_owned()).or_insert(0) += 1;
-}
-
-/// BPM → 每四分音符微秒（与导入侧 `mpqn = round(60_000_000 / bpm)` 同一条口径）。
-fn bpm_to_mpqn(bpm: f64) -> u32 {
-    (60_000_000.0 / bpm).round().clamp(1.0, 16_777_215.0) as u32
-}
-
-/// 把工程摊成写出侧分数；同时给出被跳过的项计数。
-#[must_use]
-pub fn project_to_export_score(project: &YebanProjectV1) -> (MusicXmlExportScore, Counts) {
-    let mut counts: Counts = BTreeMap::new();
-
-    let signature = project.time_signature;
-    let mut tempos = vec![MidiTempo {
-        tick: 0,
-        microseconds_per_quarter: Some(bpm_to_mpqn(project.bpm)),
-        numerator: Some(signature.numerator),
-        denominator_pow2: Some(signature.denominator.trailing_zeros() as u8),
-    }];
-    for (tick, bpm) in &project.tempo_map {
-        if *tick == 0 {
-            count(&mut counts, "tempo-map-at-zero-ignored");
-            continue;
-        }
-        tempos.push(MidiTempo {
-            tick: *tick,
-            microseconds_per_quarter: Some(bpm_to_mpqn(*bpm)),
-            numerator: None,
-            denominator_pow2: None,
-        });
-    }
-    for (tick, signature) in &project.time_signature_map {
-        if *tick == 0 {
-            count(&mut counts, "time-signature-map-at-zero-ignored");
-            continue;
-        }
-        tempos.push(MidiTempo {
-            tick: *tick,
-            microseconds_per_quarter: None,
-            numerator: Some(signature.numerator),
-            denominator_pow2: Some(signature.denominator.trailing_zeros() as u8),
-        });
-    }
-
-    let mut parts: Vec<MusicXmlPart> = Vec::new();
-    for track_id in project.display_track_ids() {
-        let Some(track) = project.tracks.get(&track_id) else {
-            count(&mut counts, "track-missing");
-            continue;
-        };
-        if track.kind == TrackKind::Master {
-            if !track.clips.is_empty() {
-                count(&mut counts, "master-track-clips-not-exported");
-            }
-            continue;
-        }
-        if track.kind == TrackKind::Audio {
-            count(&mut counts, "audio-track-not-exported");
-            continue;
-        }
-
-        let mut notes: Vec<MusicXmlNote> = Vec::new();
-        for placement in track.clips.values() {
-            if placement.muted {
-                count(&mut counts, "muted-placement-skipped");
-                continue;
-            }
-            let Some(entry) = project.clip_pool.get(&placement.clip_id) else {
-                count(&mut counts, "missing-clip-pool-entry");
-                continue;
-            };
-            match &entry.content {
-                ClipContent::Midi {
-                    notes: source_notes,
-                } => {
-                    if placement.loop_config.enabled {
-                        count(&mut counts, "loop-not-unrolled");
-                    }
-                    for note in source_notes.values() {
-                        if note.probability.is_some() {
-                            count(&mut counts, "note-probability-not-exported");
-                        }
-                        if note.ratchet.is_some_and(|value| value > 1) {
-                            count(&mut counts, "note-ratchet-not-exported");
-                        }
-                        if note.micro_timing_ticks.is_some_and(|value| value != 0) {
-                            count(&mut counts, "note-micro-timing-not-exported");
-                        }
-                        if note.slide.is_some() {
-                            count(&mut counts, "note-slide-not-exported");
-                        }
-                        if !note.pitch_bend_curve.is_empty() {
-                            count(&mut counts, "note-pitch-bend-not-exported");
-                        }
-                        if note.syllable.is_some() || !note.phonemes.is_empty() {
-                            count(&mut counts, "note-lyrics-not-exported");
-                        }
-                        notes.push(MusicXmlNote {
-                            key: note.pitch,
-                            velocity: note.velocity,
-                            start_tick: placement.start_tick.saturating_add(note.start_tick),
-                            duration_ticks: note.duration_ticks,
-                            voice: 1,
-                            staff: 1,
-                        });
-                    }
-                }
-                ClipContent::Audio { .. } => {
-                    count(&mut counts, "audio-clip-not-exported");
-                }
-            }
-        }
-        if notes.is_empty() {
-            continue;
-        }
-        parts.push(MusicXmlPart {
-            id: format!("P{}", parts.len() + 1),
-            name: track.name.clone(),
-            notes,
-        });
-    }
-
-    let score = MusicXmlExportScore {
-        title: project.title.clone(),
-        composer: (!project.author.trim().is_empty()).then(|| project.author.clone()),
-        divisions: yeban_midi::musicxml_export::DEFAULT_DIVISIONS,
-        time_signature: ExportTimeSignature {
-            numerator: signature.numerator,
-            denominator: signature.denominator,
-        },
-        tempos,
-        parts,
-    };
-    (score, counts)
-}
+use yeban_midi::musicxml_export::{MusicXmlExport, export_musicxml};
+use yeban_model::YebanProjectV1;
 
 /// 工程 → MusicXML 文本（含报告）。
 ///
@@ -172,7 +27,7 @@ pub fn project_to_export_score(project: &YebanProjectV1) -> (MusicXmlExportScore
 ///
 /// 结构与拍号参数非法时返回可读原因（见 [`yeban_midi::musicxml_export::MusicXmlExportError`]）。
 pub fn export_project_musicxml(project: &YebanProjectV1) -> Result<MusicXmlExport, String> {
-    let (score, skipped) = project_to_export_score(project);
+    let (score, skipped) = yeban_midi::musicxml_export::project_to_export_score(project);
     let mut export =
         export_musicxml(&score).map_err(|error| format!("写出 MusicXML 失败: {error}"))?;
     for (reason, occurrences) in skipped {
@@ -196,10 +51,127 @@ pub fn write_project_musicxml(
     Ok(export)
 }
 
+/// T-FIX-2005996：MusicXML 导出的文件落点报告（与 `MidiExportReport`
+/// 同形状；`bytes` 是 `write_file_atomically` 的容器字节数）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MusicXmlExportFileReport {
+    /// 最终落点。
+    pub path: std::path::PathBuf,
+    /// 写出的容器字节数。
+    pub bytes: usize,
+    /// 用过的临时文件名。
+    pub temp_name: String,
+    /// 持久化警告（T-FIX-691：刷目录失败时不静默报成功）。
+    pub durability_warning: Option<String>,
+    /// 是否替换了已存在的文件（拒绝策略下恒 false）。
+    pub overwritten: bool,
+    /// 写出的部件数。
+    pub parts: u64,
+    /// 写出的音符数。
+    pub notes: u64,
+    /// 写出的休止符数。
+    pub rests: u64,
+    /// 不支持 / 被降级的项 ⇒ 次数。
+    pub unsupported: BTreeMap<String, u64>,
+}
+
+/// T-FIX-2005996：`exported-musicxml:` 回执行（与 `exported-midi:` 同格式族）。
+#[must_use]
+pub fn exported_musicxml_line(report: &MusicXmlExportFileReport) -> String {
+    let unsupported = if report.unsupported.is_empty() {
+        "-".to_owned()
+    } else {
+        report
+            .unsupported
+            .iter()
+            .map(|(reason, count)| format!("{reason}:{count}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    format!(
+        "exported-musicxml: path={} bytes={} parts={} notes={} rests={} temp={} overwritten={} durabilityWarning={} unsupported={}",
+        report.path.display(),
+        report.bytes,
+        report.parts,
+        report.notes,
+        report.rests,
+        report.temp_name,
+        report.overwritten,
+        report.durability_warning.as_deref().unwrap_or("-"),
+        unsupported,
+    )
+}
+
+/// T-FIX-2005996：MusicXML 导出的文件落点失败原因。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MusicXmlExportError {
+    /// 拒绝策略下目标已存在（一个字节都不写）。
+    TargetExists {
+        /// 已存在的目标路径。
+        path: std::path::PathBuf,
+    },
+    /// 写出失败（结构/拍号参数非法）。
+    Export(String),
+    /// 原子写盘失败。
+    Save(String),
+}
+
+impl std::fmt::Display for MusicXmlExportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TargetExists { path } => {
+                write!(f, "目标已存在，拒绝覆盖：{}", path.display())
+            }
+            Self::Export(detail) => write!(f, "{detail}"),
+            Self::Save(detail) => write!(f, "{detail}"),
+        }
+    }
+}
+
+impl std::error::Error for MusicXmlExportError {}
+
+/// T-FIX-2005996：工程 → `.musicxml` 文件（带 T-FIX-2002193
+/// 拒绝策略 + T-FIX-691 原子写盘 + 持久化警告）。
+///
+/// 与 `export_midi::export_project_to_file_with_policy` 同口径：
+/// `overwrite=false` 且目标已存在 ⇒ 返回 [`MusicXmlExportError::TargetExists`]，
+/// 一个字节都不写；否则原子写盘（同目录临时文件 + 重命名）。
+///
+/// # Errors
+///
+/// 目标已存在 / 写出失败 / 落盘失败时返回可读原因。
+pub fn write_project_musicxml_with_policy(
+    project: &YebanProjectV1,
+    path: &Path,
+    overwrite: bool,
+) -> Result<MusicXmlExportFileReport, MusicXmlExportError> {
+    let existed = path.exists();
+    if existed && !overwrite {
+        return Err(MusicXmlExportError::TargetExists {
+            path: path.to_path_buf(),
+        });
+    }
+    let export = export_project_musicxml(project).map_err(MusicXmlExportError::Export)?;
+    let saved = crate::save::write_file_atomically(export.xml.as_bytes(), path)
+        .map_err(|error| MusicXmlExportError::Save(error.to_string()))?;
+    Ok(MusicXmlExportFileReport {
+        path: saved.path,
+        bytes: saved.bytes,
+        temp_name: saved.temp_name,
+        durability_warning: saved.durability.warning().map(str::to_owned),
+        overwritten: existed,
+        parts: export.report.parts,
+        notes: export.report.notes,
+        rests: export.report.rests,
+        unsupported: export.report.unsupported,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use yeban_midi::musicxml::parse_musicxml;
+    use yeban_model::ClipContent;
 
     #[test]
     fn filled_project_roundtrips_pitch_and_duration() {
@@ -261,5 +233,62 @@ mod tests {
                 .get("note-pitch-bend-not-exported"),
             Some(&1)
         );
+    }
+    /// 判据：拒绝策略下目标已存在 ⇒ 一个字节都不写；`overwrite=true` 可替换。
+    #[test]
+    fn write_with_policy_refuses_existing_target() {
+        let dir =
+            std::env::temp_dir().join(format!("yeban-musicxml-test-{}-refuse", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let path = dir.join("out.musicxml");
+        let project = yeban_model::samples::filled_project();
+        let first = write_project_musicxml_with_policy(&project, &path, false).expect("首次写出");
+        assert!(!first.overwritten, "首次写出不是替换");
+        assert!(first.bytes > 0, "必须写出非空文件");
+        let before = std::fs::read(&path).expect("读回首次写出");
+        // 拒绝策略：再次写出必须失败，且文件内容逐字节不变。
+        assert!(
+            matches!(
+                write_project_musicxml_with_policy(&project, &path, false),
+                Err(MusicXmlExportError::TargetExists { .. })
+            ),
+            "目标已存在时必须拒绝"
+        );
+        assert_eq!(
+            std::fs::read(&path).expect("读回"),
+            before,
+            "拒绝时文件必须逐字节不变"
+        );
+        // 显式覆盖：成功，且 overwritten 为真。
+        let second =
+            write_project_musicxml_with_policy(&project, &path, true).expect("显式覆盖必须成功");
+        assert!(second.overwritten, "显式覆盖必须报 overwritten");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 判据：写出的文件能被导入侧原样读回（导出 → 导入往返）。
+    #[test]
+    fn write_with_policy_roundtrips_through_import() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-musicxml-test-{}-roundtrip",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let path = dir.join("out.musicxml");
+        let project = yeban_model::samples::filled_project();
+        let report = write_project_musicxml_with_policy(&project, &path, false).expect("写出");
+        assert!(report.notes > 0, "样例工程应当导出音符");
+        assert!(
+            exported_musicxml_line(&report).starts_with("exported-musicxml: "),
+            "回执行必须以 `exported-musicxml: ` 开头"
+        );
+        let score = crate::import_musicxml::read_score(&path).expect("导入侧必须能读回");
+        let notes = crate::import_musicxml::score_to_notes(&score);
+        assert_eq!(
+            notes.len() as u64,
+            report.notes,
+            "读回的音符数必须与导出报告一致"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

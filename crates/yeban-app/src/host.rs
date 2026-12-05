@@ -23317,6 +23317,8 @@ pub struct ModulePaths {
     pub export_logic: std::path::PathBuf,
     /// `导入 MIDI` 的来源文件。
     pub import_midi: std::path::PathBuf,
+    /// `导入 MusicXML` 的来源文件。
+    pub import_musicxml: std::path::PathBuf,
     /// `装载 SFZ` 的来源文件。
     pub load_sfz: std::path::PathBuf,
     /// `录音` 的落盘路径。
@@ -23340,6 +23342,7 @@ impl Default for ModulePaths {
             export_als: std::path::PathBuf::from("ui-export.als"),
             export_logic: std::path::PathBuf::from("ui-export.logicx"),
             import_midi: std::path::PathBuf::from("ui-import.mid"),
+            import_musicxml: std::path::PathBuf::from("ui-import.musicxml"),
             load_sfz: std::path::PathBuf::from("ui-instrument.sfz"),
             record_wav: std::path::PathBuf::from("ui-record.wav"),
             record_seconds: 8.0,
@@ -23559,6 +23562,11 @@ impl ModulePaths {
                 "YEBAN_UI_IMPORT_MIDI_PATH",
                 "ui-import.mid",
                 defaults.import_midi,
+            ),
+            import_musicxml: tiered_absolute(
+                "YEBAN_UI_IMPORT_MUSICXML_PATH",
+                "ui-import.musicxml",
+                defaults.import_musicxml,
             ),
             load_sfz: tiered_absolute(
                 "YEBAN_UI_LOAD_SFZ_PATH",
@@ -25475,6 +25483,7 @@ fn humanize_module_receipt(receipt: &str) -> String {
         "export-als" => "导出 Ableton Live Set",
         "export-logic" => "导出 Logic Pro 工程",
         "import-midi" => "导入 MIDI",
+        "import-musicxml" => "导入 MusicXML",
         // ⭐ T-FIX-353：导入音频此前不在表里 ⇒ 成功只显示「上一步操作完成」，
         // 用户看不出文件去了素材池（时间线零变化），会误判导入失败。
         "import-audio" => "导入音频",
@@ -35241,6 +35250,161 @@ pub fn wire_module_actions_with_shared(
             }
             apply_module_receipt_with_alerts(&ui, &receipt, ok, "", &loss_line);
             module_trace("import-midi", started, &receipt);
+        });
+    }
+
+    // ------------------------------------------------------------ 导入 MusicXML
+    {
+        let weak = ui.as_weak();
+        let port = port.clone();
+        let paths = Rc::clone(&paths);
+        let picker = Rc::clone(&picker);
+        ui.on_import_musicxml(move || {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let started = std::time::Instant::now();
+            let Some(port) = port.as_ref() else {
+                let receipt = module_receipt(
+                    "import-musicxml",
+                    &module_error_fields_with_next(
+                        "no-undo-port",
+                        "当前工程未处于可编辑状态，无法导入 MusicXML。",
+                        "请重新打开工程后再试",
+                    ),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("import-musicxml", started, &receipt);
+                return;
+            };
+            // ⭐ 同上：工程被控制面关掉 ⇒ 没有落点可写，如实拒绝
+            //（⛔ 不用会 panic 的 `port.project()`）。
+            let Some(project) = port.try_project() else {
+                let receipt = module_receipt(
+                    "import-musicxml",
+                    &module_error_fields_with_next(
+                        NO_ACTIVE_PROJECT_CODE,
+                        "当前工程已被关闭，无法导入 MusicXML。",
+                        "请先打开或新建一个工程，再重新导入",
+                    ),
+                );
+                apply_module_receipt(&ui, &receipt, false);
+                module_trace("import-musicxml", started, &receipt);
+                return;
+            };
+            // ⭐ T-FIX-355：GUI 导入**必须**吃当前选中的轨 / 片段，而不是永远用
+            // 「第一条非主轨的第一个摆放」。选中片段若不是 MIDI（或是别的轨上的），
+            // 交给 `destination` 的缺省分支回退到该轨第一个 MIDI 摆放。
+            let selected_track = selected_track_entity(&ui);
+            let selected_clip = ui
+                .get_selected_clip_ulid()
+                .as_str()
+                .parse::<yeban_model::EntityId>()
+                .ok()
+                .filter(|id| crate::import_midi::is_midi_clip(&project, *id));
+            let import_options = crate::import_midi::MidiImportOptions {
+                track_id: selected_track,
+                clip_id: selected_clip,
+                ..Default::default()
+            };
+            // ⭐ T-FIX-719：GUI 先问一次原生文件选择器（与 `wire_import_audio`
+            // 同一条口径：`PickerRequest::open("导入 MusicXML 文件").with_extensions(["musicxml", "mxl"])`）。
+            // 取消 ⇒ 一位不动（⛔ 不写回执、不动工程 —— `file_picker` 模块契约第 2 条：
+            // \"我不想\"不是错误）。`picker.can_prompt()` 为假（`NoPicker`：无头 /
+            // 装配期已定路径那一档）⇒ 回落到 `paths.import_midi` 既有缺省
+            // （测试 / 无头唯一缺省；⛔ 不再是 GUI 唯一入口）。
+            // 顺序：端口 / 工程检查在前（已有的响亮拒绝一位不动；没落点时不白弹一个框）。
+            // ⭐ 重入核查（T-FIX-692 的结论）：`choose_open` 本身在 Slint 回调内是安全的
+            // （692 的探针 A/B/D 均为绿）；74f 的 panic 来自 `after` 在运行中的回调上
+            // 重注册（`set_handler`）。本回调的后续只有回执写属性 + `module_trace`，
+            // `import_musicxml_file_with_options` 经 `UndoPort` 提交、不注册任何回调 ⇒ 没有那条重入链，
+            // 不需要 T-FIX-428 式的后台线程 + 排空回调。
+            let source = if picker.can_prompt() {
+                let request = crate::file_picker::PickerRequest::open("导入 MusicXML 文件")
+                    .with_extensions(["musicxml", "mxl"]);
+                let Some(path) = picker.choose_open(&request) else {
+                    return;
+                };
+                path
+            } else {
+                paths.borrow().import_musicxml.clone()
+            };
+            let (receipt, ok, loss_line) =
+                match crate::import_musicxml::import_musicxml_file_with_options(
+                    port,
+                    &source,
+                    &import_options,
+                    now_ms(),
+                ) {
+                    Ok(report) => {
+                        // GUI 的第二个出口（与 `#319`／`#320` 的 MIDI 回执同一做法）。
+                        // 读的是**同一份** `report.losses` 与 `report.lyrics`（同一个
+                        // `MidiImportLosses`／`MidiLyricCounts`，⛔ 不重解析 MusicXML、⛔ 不重数事件）：
+                        // ① 回执末尾三个**明细字段**（引号包住，`=`/空格不参与回执语法）；
+                        // ② 界面那条**可见摘要行**（`module-import-losses`）。
+                        // 明细与 CLI 的 `imported-musicxml:` 行尾部共用
+                        // `MidiImportLosses::loss_detail()`／`aux_fields()`；歌词五字段共用
+                        // `MidiLyricCounts` 的 `Display` ⇒ 没有第二份格式化。
+                        let loss_line = report.losses.loss_summary(report.lyrics);
+                        let receipt = module_receipt(
+                            "import-musicxml",
+                            &[
+                                "outcome=ok".to_owned(),
+                                format!(
+                                    "path={}",
+                                    report.path.as_ref().map_or_else(
+                                        || "<bytes>".to_owned(),
+                                        |path| path.display().to_string()
+                                    )
+                                ),
+                                format!("notes={}", report.notes),
+                                // ⭐ T-FIX-354：时长/可听读数（与 CLI 行、MCP `describe`
+                                // 同一份 `MusicXmlImportReport`；⛔ 不重算）。
+                                format!("audibleNotes={}", report.audible_notes),
+                                format!("clippedNotes={}", report.clipped_notes),
+                                format!("targetDurationTicks={}", report.target_duration_ticks),
+                                format!("requiredDurationTicks={}", report.required_duration_ticks),
+                                format!("track={}", report.track_id.to_canonical_string()),
+                                format!("clip={}", report.clip_id.to_canonical_string()),
+                                format!("commit={}", report.commit.to_canonical_string()),
+                                format!(
+                                    "origin={}",
+                                    match report.origin {
+                                        yeban_model::OpOrigin::Import => "import",
+                                        _ => "other",
+                                    }
+                                ),
+                                format!("losses=\"{loss_line}\""),
+                                format!("loss_detail=\"{}\"", report.losses.loss_detail()),
+                                // 五个歌词读数恒为零（MusicXML 无歌词事件）；格式与 MIDI 回执
+                                // 同一份 `MidiLyricCounts` 的 `Display`，⛔ 不是第二份格式化。
+                                format!("lyrics_detail=\"{}\"", report.lyrics),
+                            ],
+                        );
+                        (receipt, true, loss_line)
+                    }
+                    Err(error) => (
+                        module_receipt(
+                            "import-musicxml",
+                            &module_error_fields_with_next(
+                                "import-musicxml",
+                                &error.to_string(),
+                                error.next_action(),
+                            ),
+                        ),
+                        false,
+                        String::new(),
+                    ),
+                };
+            // ⭐ T-FIX-2005120：导入改了工程 ⇒ 与 `import_audio_path` 和其它所有改工程
+            // 回调同款，成功后走提交后统一重投影漏斗（`refresh_undo_window` 经 `apply_view`
+            // 重注 `tracks`）；否则新轨只进模型、轨道列表须保存重开才出现。失败分支一位不动。
+            if ok {
+                refresh_undo_window(&ui, port, true);
+            }
+            apply_module_receipt_with_alerts(&ui, &receipt, ok, "", &loss_line);
+            module_trace("import-musicxml", started, &receipt);
         });
     }
 
@@ -55025,6 +55189,7 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
         "export-als" => ui.invoke_export_als(),
         "export-logic" => ui.invoke_export_logic(),
         "import-midi" => ui.invoke_import_midi(),
+        "import-musicxml" => ui.invoke_import_musicxml(),
         "import-audio" => ui.invoke_import_audio(),
         "load-sfz" => ui.invoke_load_sfz(),
         "record-wav" => ui.invoke_record_wav(),

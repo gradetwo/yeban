@@ -57,6 +57,8 @@
             "yeban_export_diagnostics",
             "yeban_export_midi",
             "yeban_import_midi",
+            "yeban_export_musicxml",
+            "yeban_import_musicxml",
             "yeban_load_sfz",
             "yeban_render_sfz_wav",
             "yeban_record_wav",
@@ -448,6 +450,44 @@
             "properties": {
               "arguments": {
                 "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_import_midi"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_export_musicxml"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_export_musicxml"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_import_musicxml"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_import_musicxml"
               }
             }
           }
@@ -1796,6 +1836,57 @@
               "type": "boolean",
               "default": true,
               "description": "可选的目标行为：是否将多轨 SMF 中的后续音符轨道拆分到新轨道，缺省为 true。"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "path"
+          ]
+        },
+        "yeban_export_musicxml": {
+          "title": "yeban_export_musicxml",
+          "type": "object",
+          "description": "MCP-TOOL-EXT-EXPORT-MUSICXML — 把活跃工程经 yeban-midi 的共享映射 (project_to_export_score + export_musicxml) 投影成 MusicXML 文本 (响应里同时给出部件数 / 音符数 / 休止符数 / SHA-256)。不给 path 时以 UTF-8 文本内联回传, 回执标 inline=true/landed=false, 不落盘、不改工程状态; 给 path 时复用同一份 XML 文本原子落盘 (护栏同 render/stems: 拒绝覆盖工程/锁文件, 失败不留半文件), 回执带 path/bytes/sha256/durabilityWarning, 标 inline=false/landed=true。副作用按最坏情况声明为 disk, dryRun 只预览将写目标不落盘。",
+          "properties": {
+            "path": {
+              "maxLength": 1024,
+              "type": "string",
+              "description": "可选落盘目标 (.musicxml 路径)。不给则维持 UTF-8 文本内联回传; 给定则复用共享 XML 文本原子写盘, 拒绝覆盖工程文件/锁文件, 失败不留半文件。"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          }
+        },
+        "yeban_import_musicxml": {
+          "title": "yeban_import_musicxml",
+          "type": "object",
+          "description": "MCP-TOOL-EXT-IMPORT-MUSICXML — 导入磁盘上的 MusicXML (.musicxml) 或压缩 (.mxl) 文件到指定的空 MIDI 片段，采纳速度/拍号并上报非音符损失。部件不分轨（全部音符合成单轨）。歌词五桶在 data.lyricCounts：恒为零（MusicXML 无歌词事件）。",
+          "properties": {
+            "path": {
+              "maxLength": 1024,
+              "type": "string",
+              "description": "源 MusicXML (.musicxml) 或压缩 (.mxl) 文件磁盘路径。"
+            },
+            "trackId": {
+              "type": "string",
+              "description": "可选的目标音轨 EntityId (26 字符 ULID)；缺省由 destination 选择第一条**带 MIDI 片段**的非 master 音轨（与 app CLI 的 --import-musicxml 同一条规则；音频片段不会成为目标）。"
+            },
+            "clipId": {
+              "type": "string",
+              "description": "可选的目标片段 EntityId (26 字符 ULID)；缺省取目标音轨上的第一个 **MIDI** 摆放（音频摆放跳过）；该摆放的片段必须是空的 MIDI 片段（音频片段 ⇒ 拒绝，非空 MIDI ⇒ CONFLICT）。"
             },
             "dryRun": {
               "type": "boolean",

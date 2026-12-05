@@ -1660,6 +1660,7 @@ export component MainWindow inherits Window {
     // 素材池条目双击：参数是投影行号，宿主换成稳定身份后再查权威工程。
     callback asset-pool-place(int);
     callback import-midi();
+    callback import-musicxml();
     callback instrument-install(int);
     callback instrument-probe-drain-requested();
     callback key-action(string, bool, bool, bool, bool) -> bool;
@@ -1983,6 +1984,7 @@ export component MainWindow inherits Window {
             }
             MenuSeparator {}
             MenuItem { title: @tr("导入 MIDI 文件..."); activated => { root.command-execute("import-midi"); } }
+            MenuItem { title: @tr("导入 MusicXML 文件..."); activated => { root.command-execute("import-musicxml"); } }
             MenuItem { title: @tr("导入音频文件..."); activated => { root.command-execute("import-audio"); } }
             MenuItem { title: @tr("装载 SFZ 音色库..."); activated => { root.command-execute("load-sfz"); } }
             MenuSeparator {}

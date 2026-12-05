@@ -21,6 +21,6 @@
 ## 接口边界
 
 - `audio_clip` [以公开模块声明暴露名称](https://github.com/gradetwo/yeban/blob/bdccf1ed75c28eca33b2e63d41fe8411a0e70ccc/crates/yeban-app/src/lib.rs#L74)，片段解析、资产解码和声相计算函数均用 `pub(crate)`。离线渲染调用片段解析，控制侧音频注入复用资产解码。
-- `import_musicxml` 已有文件解析及音符转换，仓库内的 Rust 和 Slint 用点限于模块声明、实现与测试，CLI 和界面仍缺导入入口。当期主线新增了 [`write_project_musicxml`](https://github.com/gradetwo/yeban/blob/bdccf1ed75c28eca33b2e63d41fe8411a0e70ccc/crates/yeban-app/src/export_musicxml.rs#L189)，旧[模块一审计](https://github.com/gradetwo/yeban/blob/bdccf1ed75c28eca33b2e63d41fe8411a0e70ccc/docs/audit-module1-gap-recheck-20261201.md#L52)记录的导出实现缺口已发生变化，导出也仍缺应用入口。
+- `import_musicxml` 已有文件解析及音符转换，T-FIX-2005996 已补全链路接线：CLI（`--import-musicxml` / `--export-musicxml`，`crates/yeban-app/src/cli.rs`）、MCP（`yeban_import_musicxml` / `yeban_export_musicxml`，`crates/yeban-mcp`）、界面（文件菜单「导入 MusicXML 文件...」经 `host::on_import_musicxml` 接线）。当期主线新增了 [`write_project_musicxml`](https://github.com/gradetwo/yeban/blob/bdccf1ed75c28eca33b2e63d41fe8411a0e70ccc/crates/yeban-app/src/export_musicxml.rs#L189)，旧[模块一审计](https://github.com/gradetwo/yeban/blob/bdccf1ed75c28eca33b2e63d41fe8411a0e70ccc/docs/audit-module1-gap-recheck-20261201.md#L52)记录的导出实现缺口已发生变化，导出应用入口已由同一任务补齐。
 - `bridge` 提供刻度和像素换算，也生成片段编辑操作。以新建 MIDI 片段为例，`host` 的 `wire_clip_create` 通过 `UndoPort` 原子提交操作。波形由 `host` 调度分析并取缓存，投影携带用于查询的资产哈希。
 - 若复查引用范围，`crate::<mod>` 和 `yeban_app::<mod>` 两种限定写法都要覆盖，并同时查接口名以识别经导入或别名形成的调用。表格只列代表性入口。

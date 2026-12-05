@@ -44,7 +44,9 @@
 //! | [`scene_launch`] | `yeban_launch_scene`：解析场景并把启动请求交给宿主（引擎无关；`#290`） |
 //! | [`project_create`] | `yeban_open_project` 的 **`create: true`** 分支：从零建一个可渲染、可配器的工程（主总线在路由图里） |
 //! | [`import_audio`] | `yeban_import_audio`：`yeban-decode` + `PcmBudget` + `Op::AddClip` |
+//! | [`import_musicxml`] | `yeban_import_musicxml`：磁盘 MusicXML / .mxl → 指定空 MIDI 片段（共享映射） |
 //! | [`export_midi`] | `yeban_export_midi`：`yeban-midi` 共享映射 → SMF 字节（base64 内联 / 可选 `path` 落盘） |
+//! | [`export_musicxml`] | `yeban_export_musicxml`：`yeban-midi` 共享映射 → MusicXML 文本（UTF-8 内联 / 可选 `path` 落盘） |
 //! | [`extension_pure`] | 三个扩展工具的**零第三方依赖**纯逻辑（词表 / 来源二选一 / 确定性标签），本机可单独验证 |
 //! | [`extension_audit`] | **零依赖**文本守卫：写路径 / `dryRun` 入口 / 错误码词表 / 无孤儿模块，本机可单独验证 |
 //! | [`sfz`] | `yeban_load_sfz` / `yeban_render_sfz_wav`：`yeban-sfz` 装载 + 用 SFZ 区域离线导出 WAV |
@@ -66,12 +68,14 @@ pub mod error;
 pub mod export_als;
 pub mod export_logic;
 pub mod export_midi;
+pub mod export_musicxml;
 pub mod extension_audit;
 pub mod extension_pure;
 pub mod humanize;
 pub mod ids;
 pub mod import_audio;
 pub mod import_midi;
+pub mod import_musicxml;
 pub mod lock;
 pub mod macros;
 pub mod midi_input;
@@ -1750,8 +1754,21 @@ pub enum Plan {
         /// 可选落盘目标（已过 `guard_output_path` 预检）。
         path: Option<PathBuf>,
     },
+    /// `yeban_export_musicxml`：已经编好的 MusicXML 文本 + 全部实测读数。
+    ///
+    /// T-FIX-1131 的 MusicXML 版：`path` 为 `None` 时维持只读 UTF-8 文本内联契约
+    /// （apply 原样回传）；`Some` 时 apply 把同一份文本原子落盘。落盘目标在 plan
+    /// 阶段过护栏预检，但**不在 plan 落盘**（dryRun 只走 describe ⇒ 不写盘）。
+    ExportMusicxml {
+        /// 规划的产物（MusicXML 文本 + 计数 + SHA-256 + 可选落盘目标）。
+        export: Box<export_musicxml::MusicXmlExportArtifact>,
+        /// 可选落盘目标（已过 `guard_output_path` 预检）。
+        path: Option<PathBuf>,
+    },
     /// `yeban_import_midi` [MCP-TOOL-EXT-IMPORT-MIDI]
     ImportMidi(Box<import_midi::MidiImport>),
+    /// `yeban_import_musicxml` [MCP-TOOL-EXT-IMPORT-MUSICXML]
+    ImportMusicxml(Box<import_musicxml::MusicXmlImport>),
     /// `yeban_load_sfz`：装载一份 SFZ 乐器进**会话态**（不改工程、不落盘）。
     LoadSfz {
         /// 已经解析好的装载产物（`apply` 把它登记进会话 registry）。
@@ -1973,7 +1990,9 @@ impl Plan {
             Self::SavePreset { .. } => "save_preset",
             Self::ImportAudio { .. } => "import_audio",
             Self::ExportMidi { .. } => "export_midi",
+            Self::ExportMusicxml { .. } => "export_musicxml",
             Self::ImportMidi(_) => "import_midi",
+            Self::ImportMusicxml(_) => "import_musicxml",
             Self::LoadSfz { .. } => "load_sfz",
             Self::RenderSfzWav { .. } => "render_sfz_wav",
             Self::AraBind { .. } => "ara_bind",
@@ -2018,6 +2037,7 @@ impl Plan {
                 .as_ref()
                 .map_or(0, |import| usize::from(!import.ops.is_empty())),
             Self::ImportMidi(_) => 1,
+            Self::ImportMusicxml(_) => 1,
             // 宿主动作：提交恰好一条 `Op::Batch`；撤销 / 重做不动图谱。
             Self::Host(action) => match action {
                 HostAction::Commit { ops, .. } => usize::from(!ops.is_empty()),
@@ -2048,6 +2068,8 @@ impl Plan {
             | Self::SavePreset { .. }
             // SMF 导出也是**只读**的（字节只回传，不落盘、不改工程）。
             | Self::ExportMidi { .. }
+            // MusicXML 导出也是**只读**的（文本只回传，不落盘、不改工程）。
+            | Self::ExportMusicxml { .. }
             // SFZ 装载只动**会话态** registry（不是工程文档）；SFZ 导出与录音只写盘。
             | Self::LoadSfz { .. }
             | Self::RenderSfzWav { .. }
@@ -2121,6 +2143,7 @@ impl Plan {
                 .as_ref()
                 .is_some_and(|import| !import.ops.is_empty()),
             Self::ImportMidi(import) => !import.ops.is_empty(),
+            Self::ImportMusicxml(import) => !import.ops.is_empty(),
             // 宿主动作：撤销 / 重做真的动工程字节；提交在携带 op 时才算（空批不改文档）。
             Self::Host(action) => match action {
                 HostAction::Commit { ops, .. } => !ops.is_empty(),
@@ -2151,6 +2174,8 @@ impl Plan {
             | Self::SavePreset { .. }
             // SMF 导出也是**只读**的（字节只回传，不落盘、不改工程）。
             | Self::ExportMidi { .. }
+            // MusicXML 导出也是**只读**的（文本只回传，不落盘、不改工程）。
+            | Self::ExportMusicxml { .. }
             // SFZ 装载只动会话态 registry（不是工程文档）；SFZ 导出与录音只写盘。
             | Self::LoadSfz { .. }
             | Self::RenderSfzWav { .. }
@@ -2277,6 +2302,18 @@ impl Plan {
                 }
                 Ok(Some(simulated))
             }
+            Self::ImportMusicxml(import) => {
+                if import.ops.is_empty() {
+                    return Ok(None);
+                }
+                let current = domain.active_project().ok_or_else(no_active_project)?;
+                let mut simulated = current.clone();
+                for op in &import.ops {
+                    op.apply(&mut simulated)
+                        .map_err(|failure| error::from_model("MusicXML 导入模拟", &failure))?;
+                }
+                Ok(Some(simulated))
+            }
             // 宿主动作的差异预览：与真做**共用**同一个 `undo_session` / `Op::apply`
             // （尽管 `plan` 永不产出这个变体，这里的口径仍与真做一致）。
             Self::Host(action) => match action {
@@ -2346,6 +2383,7 @@ impl Plan {
             // 用户预制另存不改工程内容 ⇒ `dryRun` 的“工程差异”是 `None`。
             | Self::SavePreset { .. }
             | Self::ExportMidi { .. }
+            | Self::ExportMusicxml { .. }
             | Self::LoadSfz { .. }
             | Self::RenderSfzWav { .. }
             // ARA 绑定只动会话态 registry；ARA 渲染只写盘（两者都不改工程文档）。
@@ -2889,8 +2927,29 @@ impl Plan {
                 }
                 preview.insert("result".to_owned(), data);
             }
+            // MusicXML 导出：与 SMF 导出同一个做法（共用 `MusicXmlExportArtifact::data()`，
+            // 预览与真做逐字段一致；dryRun 不落盘只预览目标）。
+            Self::ExportMusicxml { export, .. } => {
+                let data = export.data();
+                if let Value::Object(fields) = data.clone() {
+                    for (key, value) in fields {
+                        preview.insert(key, value);
+                    }
+                }
+                preview.insert("result".to_owned(), data);
+            }
             Self::ImportMidi(import) => {
                 let data = import_midi::describe(import);
+                if let Value::Object(fields) = data {
+                    for (key, value) in fields {
+                        preview.insert(key, value);
+                    }
+                }
+                preview.insert("wouldApply".to_owned(), Value::from(true));
+            }
+            // MusicXML 导入：与 SMF 导入同一个做法（共用 `MusicXmlImport::describe()`）。
+            Self::ImportMusicxml(import) => {
+                let data = import_musicxml::describe(import);
                 if let Value::Object(fields) = data {
                     for (key, value) in fields {
                         preview.insert(key, value);
@@ -3560,7 +3619,9 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_import_audio" => plan_import_audio(domain, call),
         "yeban_export_diagnostics" => plan_export_diagnostics(domain, call),
         "yeban_export_midi" => plan_export_midi(domain, call),
+        "yeban_export_musicxml" => plan_export_musicxml(domain, call),
         "yeban_import_midi" => plan_import_midi(domain, call),
+        "yeban_import_musicxml" => plan_import_musicxml(domain, call),
         "yeban_load_sfz" => plan_load_sfz(domain, call),
         "yeban_render_sfz_wav" => plan_render_sfz_wav(domain, call),
         "yeban_record_wav" => plan_record_wav(domain, call),
@@ -8427,11 +8488,50 @@ fn plan_export_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     })
 }
 
-/// `yeban_import_midi`：把磁盘上的 SMF 导入进空的 MIDI 片段。
+/// `yeban_export_musicxml`：把活跃工程交给 `yeban-midi` 的**共享**映射层写 MusicXML 文本。
+///
+/// 本函数只拿 `&Domain`，且**不碰文件系统**：文本留在 [`Plan::ExportMusicxml`] 里；
+/// 给了 `path` 也只是在这里过护栏预检，真正的落盘是 `apply` 的事。
+/// （与 `plan_export_midi` 同一条口径，T-FIX-1131 的 MusicXML 版。）
+/// 落盘目标只接受 `.musicxml` —— 写出器产出的是 MusicXML **文本**，不是 `.mxl` zip，
+/// 把文本写进 `.mxl` 路径会造出一个打不开的压缩文件。
+fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    let project = require_active(domain)?;
+    let mut export = export_musicxml::plan(project)?;
+    let path = match arg_str(call, "path") {
+        Some(raw) if !raw.trim().is_empty() => {
+            let path = PathBuf::from(raw);
+            store::guard_file_output_with_extensions(
+                &path,
+                Some(domain.active_path().expect("require_active 已保证")),
+                &["musicxml"],
+            )?;
+            export.land_path = Some(path.clone());
+            Some(path)
+        }
+        _ => None,
+    };
+    Ok(Plan::ExportMusicxml {
+        export: Box::new(export),
+        path,
+    })
+}
+
+/// `yeban_import_midi`：从磁盘导入一个 SMF 文件到指定的空 MIDI 片段。
 fn plan_import_midi(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
     let import = import_midi::plan(project, &call.arguments)?;
     Ok(Plan::ImportMidi(Box::new(import)))
+}
+
+/// `yeban_import_musicxml`：从磁盘导入 MusicXML / `.mxl` 文件到指定的空 MIDI 片段。
+///
+/// 部件不分轨：全部音符合成单轨（`score_to_parsed_midi` 的 `format=SingleTrack`），
+/// 与 app CLI 的 `--import-musicxml` 同一条映射。
+fn plan_import_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    let project = require_active(domain)?;
+    let import = import_musicxml::plan(project, &call.arguments)?;
+    Ok(Plan::ImportMusicxml(Box::new(import)))
 }
 
 // ---------------------------------------------------------------------------
@@ -9076,6 +9176,7 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::Redo { .. }
         | Plan::ImportAudio { .. }
         | Plan::ImportMidi(_)
+        | Plan::ImportMusicxml(_)
         | Plan::LoadSfz { .. }
         | Plan::AraBind { .. }
         | Plan::AraUnbind { .. } => "direct",
@@ -9126,6 +9227,7 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::ListInstruments { .. }
         | Plan::SavePreset { .. }
         | Plan::ExportMidi { .. }
+        | Plan::ExportMusicxml { .. }
         | Plan::RenderSfzWav { .. }
         | Plan::AraRender { .. }
         | Plan::ExportStems { .. }
@@ -9323,7 +9425,15 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
             }
             None => Ok(ToolResponse::success(export.data())),
         },
+        Plan::ExportMusicxml { export, path } => match path {
+            Some(path) => {
+                let data = export.data();
+                apply_export_artifact(&path, export.xml.as_bytes(), data)
+            }
+            None => Ok(ToolResponse::success(export.data())),
+        },
         Plan::ImportMidi(import) => import_midi::apply(domain, &import),
+        Plan::ImportMusicxml(import) => import_musicxml::apply(domain, &import),
         // 只读：读数在 `plan` 里就收完了，`apply` 原样回传（一位都不改、不落盘）。
         Plan::MidiInputProbe { report } => Ok(ToolResponse::success(report.data())),
         Plan::LoadSfz { load } => apply_load_sfz(domain, *load),
@@ -12586,6 +12696,8 @@ mod tests {
             ("yeban_export_diagnostics", serde_json::json!({})),
             // SMF 导出：**只读**且没有可调参数 —— `filled_project` 有 MIDI 内容 ⇒ 规划成功。
             ("yeban_export_midi", serde_json::json!({})),
+            // MusicXML 导出：**只读**且没有可调参数 —— `filled_project` 有 MIDI 内容 ⇒ 规划成功。
+            ("yeban_export_musicxml", serde_json::json!({})),
             // SMF 导入：⭐ T-FIX-364 之后默认目标不再因"非空"而 CONFLICT ——
             // 夹具 `filled_project` 的目标片段非空时导入会自建空片段当落点，
             // 于是规划走到读盘这一步；`path` 指向不存在的文件 ⇒ `FILE_NOT_FOUND`。
@@ -12593,6 +12705,13 @@ mod tests {
             // `tests/import_midi_tool.rs` 的 `test_import_midi_fault_handling` 钉。）
             (
                 "yeban_import_midi",
+                serde_json::json!({"path": unique_path()}),
+            ),
+            // MusicXML 导入：与 SMF 导入同一口径 —— 规划走到读盘这一步；`path`
+            // 指向不存在的文件 ⇒ `FILE_NOT_FOUND`（读盘先于扩展名分流，
+            // 与扩展名无关；正向通路由 `tests/extension_tools.rs` 覆盖）。
+            (
+                "yeban_import_musicxml",
                 serde_json::json!({"path": unique_path()}),
             ),
             // SFZ 装载：指向一份**真 SFZ 文件** ⇒ 规划成功（真的读盘 + 解析）。
@@ -12868,6 +12987,10 @@ mod tests {
                     assert_eq!(fault.domain_code(), Some(ErrorCode::FileNotFound));
                 }
                 "yeban_import_midi" => {
+                    let fault = outcome.expect_err("路径不存在");
+                    assert_eq!(fault.domain_code(), Some(ErrorCode::FileNotFound));
+                }
+                "yeban_import_musicxml" => {
                     let fault = outcome.expect_err("路径不存在");
                     assert_eq!(fault.domain_code(), Some(ErrorCode::FileNotFound));
                 }

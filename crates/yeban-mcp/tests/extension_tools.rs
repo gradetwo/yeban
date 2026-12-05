@@ -2562,3 +2562,186 @@ fn diagnostics_include_project_without_an_active_project_is_a_loud_rejection() {
     );
     std::fs::remove_dir_all(&out_dir).ok();
 }
+
+// ---------------------------------------------------------------------------
+// MusicXML 导入 / 导出（T-FIX-2005996）—— 与上面 SMF 一组同一口径。
+// ---------------------------------------------------------------------------
+
+/// 构造一份真实的 MusicXML 文件并返回其路径：用共享映射把 `filled_project`
+/// 导出成 XML 再落盘（与 `create_test_smf_file` 同一条思路：夹具由同一份
+/// 映射产出，⛔ 不是手写第二份样本）。
+fn create_test_musicxml_file() -> PathBuf {
+    let project = filled_project();
+    let (score, _) = yeban_midi::musicxml_export::project_to_export_score(&project);
+    let export = yeban_midi::musicxml_export::export_musicxml(&score).expect("导出映射");
+    let path = std::env::temp_dir().join(format!(
+        "yeban-test-import-{}-{}.musicxml",
+        std::process::id(),
+        EntityId::new().to_canonical_string()
+    ));
+    std::fs::write(&path, &export.xml).expect("写测试 MusicXML 文件");
+    path
+}
+
+/// 工程里全部 MIDI 音符条数（跨 `clip_pool` 求和）。
+fn count_project_notes(project: &YebanProjectV1) -> usize {
+    project
+        .clip_pool
+        .values()
+        .filter_map(|entry| entry.content.notes())
+        .map(|notes| notes.len())
+        .sum()
+}
+
+/// MusicXML 导出往返：工具回传的 XML 必须**逐字节等于**共享映射写出的 XML，
+/// 且能被导入侧读回同一音符数；全程只读（不落盘、不改工程）。
+#[test]
+fn export_musicxml_round_trips_in_memory_through_the_shared_mapping() {
+    // 独立事实源 ①：共享映射层自己报的音符数（不是从工具响应里抄的）。
+    let project = filled_project();
+    let (score, _) = yeban_midi::musicxml_export::project_to_export_score(&project);
+    let export =
+        yeban_midi::musicxml_export::export_musicxml(&score).expect("filled 样本必须可映射");
+    let expected_notes = export.report.notes as usize;
+    assert_eq!(
+        expected_notes, 4,
+        "filled 样本的 MusicXML 事实：四颗音符（与 SMF 侧同一夹具）"
+    );
+
+    let mut dispatcher = dispatcher_with_project(project);
+    let digest_before = dispatcher.domain().project_digest();
+    let commits_before = dispatcher.domain().commit_count();
+
+    let response = call_tool(
+        &mut dispatcher,
+        "yeban_export_musicxml",
+        serde_json::json!({}),
+    );
+    assert_eq!(response["status"], "success", "{response}");
+    let data = &response["data"];
+    assert_eq!(data["parts"], export.report.parts);
+    assert_eq!(data["notes"], expected_notes);
+    assert_eq!(data["encoding"], "utf-8");
+    assert_eq!(
+        data["source"],
+        "yeban_midi::musicxml_export::project_to_export_score + export_musicxml"
+    );
+    assert_eq!(data["readOnly"], true);
+    assert_eq!(data["inline"], true);
+    assert_eq!(data["landed"], false);
+
+    // 独立事实源 ②：回传的 XML 文本必须**逐字节等于**共享映射写出的 XML。
+    let xml = data["content"].as_str().expect("content");
+    assert_eq!(
+        xml, export.xml,
+        "工具回传的 XML 必须与共享映射逐字节相同（不许有第二份实现）"
+    );
+    assert_eq!(data["sha256"], AssetHash::of_bytes(xml.as_bytes()).as_str());
+
+    // 独立事实源 ③：MusicXML 读取面把文本读回来 —— 音符数必须与导出侧一致。
+    let parsed = yeban_midi::musicxml::parse_musicxml(xml.as_bytes())
+        .expect("导出的 XML 必须能被导入侧解析");
+    assert_eq!(
+        parsed.note_count() as usize,
+        expected_notes,
+        "音符数必须与共享映射一致"
+    );
+
+    // 只读：工程状态一位都没改（本判据全程没有落盘）。
+    assert_eq!(dispatcher.domain().project_digest(), digest_before);
+    assert_eq!(dispatcher.domain().commit_count(), commits_before);
+}
+
+/// MusicXML 导入：4 颗音符落进工程（目标片段非空时自建空片段，T-FIX-364），
+/// 撤销后工程逐字节回退（与 `yeban_import_midi` 同一条口径）。
+#[test]
+fn import_musicxml_lands_notes_and_undo_restores_byte_for_byte() {
+    let xml_path = create_test_musicxml_file();
+    let project = filled_project();
+    let mut dispatcher = dispatcher_with_project(project);
+    let before_bytes = project_bytes(&dispatcher);
+    let before_notes = count_project_notes(dispatcher.domain().active_project().expect("活跃工程"));
+    assert_eq!(before_notes, 4, "filled 样本先有 4 颗音符");
+
+    let response = call_tool(
+        &mut dispatcher,
+        "yeban_import_musicxml",
+        serde_json::json!({"path": xml_path.display().to_string()}),
+    );
+    assert_eq!(response["status"], "success", "{response}");
+    let data = &response["data"];
+    assert_eq!(data["noteCount"], 4, "夹具 4 颗音符必须全数落点: {data}");
+    // MusicXML 部件不分轨 ⇒ 不新建音轨。
+    assert_eq!(
+        data["createdTracks"],
+        serde_json::json!([]),
+        "单部件不分轨 ⇒ createdTracks 恒为空: {data}"
+    );
+    assert_eq!(
+        count_project_notes(dispatcher.domain().active_project().expect("活跃工程")),
+        before_notes + 4,
+        "工程音符数必须 +4"
+    );
+
+    // 撤销：工程逐字节回退。
+    let undo = call_tool(
+        &mut dispatcher,
+        "yeban_undo",
+        serde_json::json!({"steps": 1}),
+    );
+    assert_eq!(undo["status"], "success", "{undo}");
+    assert_eq!(project_bytes(&dispatcher), before_bytes);
+    assert_eq!(
+        count_project_notes(dispatcher.domain().active_project().expect("活跃工程")),
+        before_notes
+    );
+    let _ = std::fs::remove_file(&xml_path);
+}
+
+/// 给 `path`：文件真实存在、MusicXML 可解析、文件字节 sha256 与回执一致且回执含 path。
+#[test]
+fn export_musicxml_with_path_lands_a_parseable_musicxml_matching_the_receipt() {
+    let scratch = MidiScratch::new("musicxml-basic");
+    let project_path = scratch.project_path();
+    let mut dispatcher = dispatcher_for_landing(&project_path);
+    let out = scratch.join("song.musicxml");
+    let response = call_tool(
+        &mut dispatcher,
+        "yeban_export_musicxml",
+        serde_json::json!({"path": out.display().to_string()}),
+    );
+    assert_eq!(response["status"], "success", "{response}");
+    let data = &response["data"];
+    // 回执字段齐全：path / bytes / sha256 / inline / landed。
+    assert_eq!(
+        data["path"].as_str(),
+        Some(out.display().to_string().as_str()),
+        "回执必须含实际落盘路径"
+    );
+    assert_eq!(data["inline"], false);
+    assert_eq!(data["landed"], true);
+    assert_eq!(data["readOnly"], false);
+    // 文件真的在，且字节 = 回传的 XML 文本。
+    let bytes = std::fs::read(&out).expect("落盘文件必须存在");
+    assert_eq!(
+        bytes,
+        data["content"].as_str().expect("XML 正文").as_bytes(),
+        "文件字节必须逐字节等于回传的 XML 文本"
+    );
+    assert_eq!(
+        u64::try_from(bytes.len()).unwrap(),
+        data["bytes"].as_u64().expect("bytes"),
+        "bytes 必须与文件长度一致"
+    );
+    assert_eq!(
+        data["sha256"].as_str(),
+        Some(AssetHash::of_bytes(&bytes).as_str()),
+        "回执 sha256 必须与落盘文件字节一致"
+    );
+    // MusicXML 可解析，音符数与回执一致（不新增第二份编码：仍是共享映射的文本）。
+    let parsed = yeban_midi::musicxml::parse_musicxml(&bytes).expect("MusicXML 可解析");
+    assert_eq!(
+        parsed.note_count() as u64,
+        data["notes"].as_u64().expect("notes")
+    );
+}
