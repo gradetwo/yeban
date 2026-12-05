@@ -114,6 +114,12 @@ Para que a chave tenha efeito real, a faixa de destino precisa ter um compressor
 
 Nota: projetos antigos que já têm um lado de sidechain e um compressor ativado vão realmente ``bombear'' quando a entrada de chave for conectada, então as exportações mudam; projetos sem lado de sidechain não são afetados.
 
+\subsection{Grafo de roteamento}
+
+A aba «Grafo de roteamento» no dock inferior (ou «Exibir $\to$ Grafo de roteamento») lista os nós e as conexões do projeto ativo. Cada conexão oferece «Desconectar» e «Alterar destino»; desconectar é imediato. Conexões sidechain não têm «Alterar destino»: clique em «Alterar destino», depois em um destino; a confirmação é imediata e só uma conexão fica em alteração por vez. A alteração é um único passo de desfazer: remove a conexão antiga e adiciona uma nova do mesmo tipo e mesmo ganho.
+
+Para criar uma conexão, selecione a faixa de origem e use «Definir como saída» ou «Adicionar send» no destino: faixas de áudio/MIDI podem sair para um bus ou o master, um retorno auxiliar só para o master; um send liga uma faixa de áudio/MIDI a um retorno auxiliar; um bus só sai para o master. Auto-laços, duplicatas de origem/destino/tipo e ciclos são recusados; sidechains não mudam de destino aqui. O motivo aparece na linha de status, nunca em silêncio.
+
 \subsection{Sala de Controle}
 
 Mixagem $\to$ Mostrar/Ocultar Sala de Controle (atalho F4) abre uma área separada de

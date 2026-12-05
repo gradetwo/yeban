@@ -110,6 +110,12 @@ For the key to actually take effect, the destination track must have an enabled 
 
 Note: old projects that already have a sidechain edge and an enabled compressor will really duck once the key input is connected, so exports change; projects without a sidechain edge are unaffected.
 
+\subsection{Routing graph}
+
+The Routing Graph tab in the lower dock (also View $\to$ Routing Graph) lists the active project's nodes and edges. Each edge row offers Disconnect and Change target; disconnecting commits immediately. Sidechain edges have no Change target: click Change target, then a destination button; the change commits immediately, and at most one edge can be in change state at a time. A rewire is one undo step: the old edge is removed and a new edge of the same kind and gain is added.
+
+To create an edge, select the source track, then use Set as output or Add send on the destination: an audio/MIDI track may output to a bus or the master, an aux return only to the master; a send connects an audio/MIDI track to an aux return; a bus outputs only to the master. Self-loops, duplicates of the same source/destination/kind, and cycles are rejected; sidechain destinations are not changed here. The rejection reason is written to the status line and never fails silently.
+
 \subsection{Control Room}
 
 Mix $\to$ Show/Hide Control Room (shortcut F4) opens a separate master-monitoring

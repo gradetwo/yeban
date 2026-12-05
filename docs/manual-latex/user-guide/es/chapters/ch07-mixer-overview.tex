@@ -116,6 +116,12 @@ Para que la clave tenga efecto real, la pista de destino debe tener un compresor
 
 Nota: los proyectos antiguos que ya tienen un lado de sidechain y un compresor activado realmente «bombearán» una vez conectada la entrada de clave, así que las exportaciones cambian; los proyectos sin lado de sidechain no se ven afectados.
 
+\subsection{Grafo de routing}
+
+La pestaña «Grafo de routing» del dock inferior (o «Ver $\to$ Grafo de routing») lista los nodos y las conexiones del proyecto activo. Cada conexión ofrece «Desconectar» y «Cambiar destino»; desconectar se confirma al instante. Las conexiones sidechain no tienen «Cambiar destino»: pulsa «Cambiar destino», luego un destino; la confirmación es inmediata y solo una conexión puede estar en cambio a la vez. El cambio es un solo paso de deshacer: quita la conexión antigua y añade una nueva del mismo tipo y misma ganancia.
+
+Para crear una conexión, selecciona la pista de origen y usa «Establecer como salida» o «Añadir envío» en el destino: las pistas de audio/MIDI pueden salir a un bus o al master, un retorno auxiliar solo al master; un envío conecta una pista de audio/MIDI a un retorno auxiliar; un bus solo sale al master. Los bucles sobre sí mismo, los duplicados de origen/destino/tipo y los ciclos se rechazan; las sidechains no cambian de destino aquí. El motivo se escribe en la línea de estado, nunca falla en silencio.
+
 \subsection{Sala de control}
 
 Mezcla $\to$ Mostrar/Ocultar sala de control (atajo F4) abre una zona separada de

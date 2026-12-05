@@ -97,6 +97,12 @@ Pour que la clé ait vraiment effet, la piste de destination doit avoir un compr
 
 Remarque : les anciens projets qui ont déjà un côté sidechain et un compresseur activé vont vraiment « pomper » une fois l'entrée de clé connectée, donc les exports changent ; les projets sans côté sidechain ne sont pas affectés.
 
+\subsection{Graphe de routage}
+
+L'onglet « Graphe de routage » du dock inférieur (ou « Affichage $\to$ Graphe de routage ») liste les nœuds et les liaisons du projet actif. Chaque liaison propose « Déconnecter » et « Changer la destination » ; la déconnexion est immédiate. Les liaisons sidechain n'ont pas « Changer la destination » : cliquez sur « Changer la destination », puis sur une destination ; la validation est immédiate et une seule liaison peut être en cours de changement. Le changement est une seule étape d'annulation : l'ancienne liaison est retirée et une nouvelle liaison de même type et de même gain est ajoutée.
+
+Pour créer une liaison, sélectionnez la piste source, puis « Définir comme sortie » ou « Ajouter un send » sur la destination : une piste audio/MIDI peut sortir vers un bus ou le master, un retour auxiliaire uniquement vers le master ; un send relie une piste audio/MIDI à un retour auxiliaire ; un bus ne sort que vers le master. Les boucles sur soi-même, les doublons de source/destination/type et les cycles sont refusés ; les sidechains ne changent pas de destination ici. Le refus est écrit dans la ligne d'état, jamais silencieux.
+
 \subsection{Salle de contrôle}
 
 « Mixage $\to$ Afficher / Masquer la salle de contrôle (Control Room) » (raccourci F4) ouvre une zone de monitoring principal indépendante : on y lit le niveau du bus principal et les mesures de sonie, et on y règle le volume global sans toucher aucun fader de piste. Elle est distincte de la console de mixage inférieure : la première régit « ce que vous entendez globalement », la seconde « comment chaque piste est équilibrée ».

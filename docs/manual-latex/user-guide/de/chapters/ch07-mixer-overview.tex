@@ -114,6 +114,12 @@ Damit die Schlüsselung wirklich wirkt, muss die Zielspur einen aktivierten Komp
 
 Hinweis: Alte Projekte, die bereits eine Sidechain-Kante und einen aktivierten Kompressor haben, werden nach dem Anschluss des Schlüsseleingangs wirklich pumpen, sodass sich Exporte ändern; Projekte ohne Sidechain-Kante sind nicht betroffen.
 
+\subsection{Routing-Graph}
+
+Der Reiter „Routing-Graph“ im unteren Dock (alternativ „Ansicht $\to$ Routing-Graph“) listet Knoten und Verbindungen des aktiven Projekts. Jede Verbindung bietet „Trennen“ und „Ziel ändern“; Trennen wird sofort übernommen. Bei Sidechain-Verbindungen fehlt „Ziel ändern“. Nach „Ziel ändern“ folgt ein Zielknopf, der sofort übernimmt; höchstens eine Verbindung ist gleichzeitig im Änderungszustand. Das Umlegen ist ein Undo-Schritt: alte Verbindung weg, neue Verbindung mit gleicher Art und gleichem Gain hinzu.
+
+Zum Verbinden zuerst die Quellspur wählen, dann beim Ziel „Als Ausgang setzen“ oder „Send hinzufügen“: Audio-/MIDI-Spuren dürfen auf einen Bus oder den Master ausgehen, ein Aux-Return nur auf den Master; ein Send verbindet eine Audio-/MIDI-Spur mit einem Aux-Return; ein Bus geht nur auf den Master. Selbstschleifen, doppelte gleiche Quelle/Ziel/Art und Zyklen werden abgelehnt; Sidechain-Ziele werden hier nicht geändert. Der Grund steht in der Statuszeile, nie stilles Scheitern.
+
 \subsection{Kontrollraum}
 
 Mix $\to$ Kontrollraum ein-/ausblenden (Tastenkürzel F4) öffnet einen separaten
