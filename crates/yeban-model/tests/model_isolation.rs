@@ -125,10 +125,23 @@ use yeban_model::{EntityId, PPQ, YebanProjectV1};
 ///   这一条（临时探针实测：default 样本含该路径且值为 0，filled 样本无此路径），
 ///   无新键面，不是 MODEL-ISO-001 违规（字段带 serde default，旧工程照读；
 ///   顶层键 23 项一位没动）。
+///
+/// ⚠ 2026-12-05 重钉（T-FIX-2006150，`214cc139a` T-FIX-2005583 的后续）：
+/// - `project.default.json`：`e76557a5…` → `83c2a5da…`；原因 =
+///   `TransportConfig::default()` 改为手工实现，`metronome_volume` 取文档缺省 100
+///   （`project.rs:496`，`214cc139a`），于是 `samples::default_project()` 经
+///   `YebanProjectV1::default()` 取到 100，命中 `skip_serializing_if`，默认样本
+///   不再写出 `"metronome_volume": 0` 一键 —— 字节恰好回到该字段加入之前的状态。
+/// - `project.filled.json`：不变（样本显式填 `METRONOME_VOLUME_DEFAULT` = 100，
+///   本来就不落盘）。
+///   键路径集合 236 → 235 条、摘要随之换钉：减少的恰为 `transport.metronome_volume`
+///   这一条（临时探针实测：把默认样本的该值强行写回 0，字节摘要恰好回到冻结值
+///   `e76557a5…`；union 差集仅此一条，无其他增减），无新键面，不是 MODEL-ISO-001
+///   违规（字段带 serde default，旧工程缺键照读满音量；顶层键 23 项一位没动）。
 const FROZEN_PROJECT_JSON_SHA256: [(&str, &str); 2] = [
     (
         "project.default.json",
-        "e76557a5ee38b74c48951da17ae91314a6fe1bf668d66d807c452d6693b8d5d3",
+        "83c2a5da9adca5857d9432304ea5bc3bc43eb5b192e7ad75aec8920cc1d35e74",
     ),
     (
         "project.filled.json",
@@ -165,10 +178,10 @@ const FROZEN_PROJECT_TOP_LEVEL_KEYS: [&str; 23] = [
 
 /// 工程 JSON 的**递归键路径集合**（`a.b.*` 形式，已排序）的 SHA-256。
 const FROZEN_PROJECT_KEY_PATH_SHA256: &str =
-    "c06884c3c8bfcc47776b1f2cc9e2891705739d983ee17322fc673f8386096145";
+    "a54071f460e6325e7db3b1b690b38c8c52dd0bcddac511c3613930f8366ed6e4";
 
 /// 上面那个集合的元素个数（防止"哈希对了但集合空了"这类退化）。
-const FROZEN_PROJECT_KEY_PATH_COUNT: usize = 236;
+const FROZEN_PROJECT_KEY_PATH_COUNT: usize = 235;
 
 /// 本机配置 JSON 的键集合（冻结：加字段即红）。
 const FROZEN_LOCAL_CONFIG_KEYS: [&str; 4] = [
