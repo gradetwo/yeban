@@ -11,6 +11,7 @@
 //! | ③ 红对照：空泳道 / 容差外 ⇒ 空 `Vec`（宿主据此响亮拒绝，绝不静默误删） | `empty_lane_and_out_of_tolerance_never_produce_deletes` |
 //! | ④ UI 三件套（arrangement 手势 / app 转发 / host 接线）在位 | `ui_entry_and_host_wiring_present` |
 //! | ⑤ Alt 优先于 Ctrl，删点手势不与切曲线手势冲突 | `alt_delete_wins_over_ctrl_cycle` |
+//! | ⑥ WIN-151：Alt 按在**点中心**也不得转交既有点拖动，松手必须走删除 | `alt_click_on_point_center_bypasses_point_drag` |
 //!
 //! 纯函数判据调用真实 `bridge` / `yeban_model`（本机可编译、零 Slint 依赖）；
 //! 装配判据按 `AGENTS.md` §5 以源码文本核对（GUI 实测交 CI），与 `curve_cycle_guard.rs`
@@ -151,6 +152,55 @@ fn empty_lane_and_out_of_tolerance_never_produce_deletes() {
 }
 
 // ---------- 装配判据（源码文本级，抗重依赖；GUI 实测交 CI） ----------
+
+/// WIN-151 回归：旧手势机在 `down` 时先问 `automation-lane-drag-hit`，
+/// 而它按 8px 双容差命中既有点 ⇒ Alt+单击点中心被当成拖动，松手只改值不删点。
+/// 修复把 Alt 判定提到最前（gesture-mode = 4），并在 move/up 各接一支。
+#[test]
+fn alt_click_on_point_center_bypasses_point_drag() {
+    let lane_start = ARR
+        .find("lane-touch := TouchArea")
+        .expect("编曲视图缺少 automation lane-touch");
+    let lane = &ARR[lane_start..];
+    let down_start = lane
+        .find("if event.kind == PointerEventKind.down && event.button == PointerEventButton.left")
+        .expect("泳道 pointer-event 缺少 down 分支");
+    let down_end = lane[down_start..]
+        .find("} else if event.kind == PointerEventKind.move")
+        .map(|offset| down_start + offset)
+        .expect("泳道 pointer-event 缺少 move 分支");
+    let down = &lane[down_start..down_end];
+    let alt = down
+        .find("if event.modifiers.alt")
+        .expect("WIN-151：down 必须先判 Alt，否则点中心会被拖动抢走");
+    let drag = down
+        .find("root.automation-lane-drag-hit(")
+        .expect("既有点拖动分支应仍在（非 Alt 手势继续可拖）");
+    assert!(
+        alt < drag,
+        "Alt 判定必须在 automation-lane-drag-hit 之前：Alt+单击点中心应删点，不是拖点"
+    );
+    assert!(
+        down.contains("self.gesture-mode = 4"),
+        "Alt 按下必须钉成 mode 4（只读删点手势）"
+    );
+
+    let up_start = lane
+        .find("} else if event.kind == PointerEventKind.up")
+        .expect("泳道 pointer-event 缺少 up 分支");
+    let up_end = lane[up_start..]
+        .find("} else if event.kind == PointerEventKind.cancel")
+        .map(|offset| up_start + offset)
+        .expect("泳道 pointer-event 缺少 cancel 分支");
+    let up = &lane[up_start..up_end];
+    let mode4 = up
+        .find("if self.gesture-mode == 4")
+        .expect("WIN-151：up 必须先处理 Alt 删点手势");
+    let delete = up
+        .find("root.automation-lane-delete(")
+        .expect("mode 4 松手必须调用删除回调");
+    assert!(mode4 < delete, "mode 4 分支内必须先判手势再删除");
+}
 
 const BRIDGE: &str = include_str!("../src/bridge.rs");
 const ARR: &str = include_str!("../ui/arrangement.slint");

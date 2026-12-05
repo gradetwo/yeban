@@ -2542,6 +2542,7 @@ export component ArrangementViewport inherits Rectangle {
                                     property <bool> gesture-pressed: false;
                                     property <bool> gesture-active: false;
                                     // T-FIX-975：1 = 泳道自身手势（单击 / 框选），2 = 已转交片段拖动。
+                                    // WIN-151：4 = Alt 删点手势（按下在点上也不得转交既有点拖动）。
                                     property <int> gesture-mode: 0;
                                     property <string> drag-clip-ulid: "";
                                     // T-FIX-1437：3 = 自动化既有点拖动，记下按下的内容帧坐标。
@@ -2555,7 +2556,15 @@ export component ArrangementViewport inherits Rectangle {
                                                 self.mouse-x + root.scroll-x,
                                                 root.automation-lane-band-ys[lane_index] + self.mouse-y);
                                             let row-y = root.automation-lane-band-ys[lane_index] + self.mouse-y;
-                                            if hit != "" && root.clip-drag-grab(hit, self.mouse-x + root.timeline-origin-x, row-y) {
+                                            // WIN-151：Alt 是删点手势。直接按在点中心时
+                                            // `automation-lane-drag-hit` 也命中（8px 双容差），
+                                            // 若先转交点拖动，松手只会走 drag-release（改值不删点）。
+                                            // ⇒ Alt 按下先钉成 mode 4，整段手势只读，松手走删除。
+                                            if event.modifiers.alt {
+                                                self.gesture-mode = 4;
+                                                self.gesture-pressed = true;
+                                                self.gesture-active = false;
+                                            } else if hit != "" && root.clip-drag-grab(hit, self.mouse-x + root.timeline-origin-x, row-y) {
                                                 self.drag-clip-ulid = hit;
                                                 self.gesture-mode = 2;
                                                 self.gesture-pressed = true;
@@ -2583,7 +2592,9 @@ export component ArrangementViewport inherits Rectangle {
                                                 self.gesture-active = false;
                                             }
                                         } else if event.kind == PointerEventKind.move && self.gesture-pressed {
-                                            if self.gesture-mode == 3 {
+                                            if self.gesture-mode == 4 {
+                                                // WIN-151：Alt 删点不随移动改值、也不起框选。
+                                            } else if self.gesture-mode == 3 {
                                                 // T-FIX-1437：拖动期不提交、不改工程；落点留给松手一次性提交。
                                             } else if self.gesture-mode == 2 {
                                                 root.clip-drag-move(
@@ -2607,7 +2618,13 @@ export component ArrangementViewport inherits Rectangle {
                                                 }
                                             }
                                         } else if event.kind == PointerEventKind.up {
-                                            if self.gesture-mode == 3 {
+                                            if self.gesture-mode == 4 {
+                                                // WIN-151：Alt+单击（含点中心）⇒ 删除命中的既有点。
+                                                root.select-track(trk.id);
+                                                root.automation-lane-delete(
+                                                    self.mouse-x,
+                                                    root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                            } else if self.gesture-mode == 3 {
                                                 // T-FIX-1437：一次手势一条 SetAutomationPoint，撤销逐字复原。
                                                 root.automation-lane-drag-release(
                                                     self.drag-point-grab-x,
