@@ -67,6 +67,8 @@ Chaque sortie d'un lot écrit à sa propre destination ; rien n'est écrit « au
 dans un autre programme ou pour le mastering. Le bus principal ne produit pas de fichier, mais il est nommé dans
 la liste des pistes ignorées — ce n'est pas une piste perdue.
 
+Chaque stem rend la contribution réelle de la piste source au bus principal (y compris sa chaîne d'effets) ; cette version n'offre pas de commutateur dry/wet, et le \texttt{dryRun} du MCP est un aperçu de simulation en lecture seule, sans rapport avec le signal dry.
+
 L'exportation s'exécute sur un thread d'arrière-plan, donc l'interface reste réactive ; une fois terminée,
 le message d'état indique combien de stems ont été exportés, combien ont été ignorés, et le répertoire de sortie.
 Chaque stem est un WAV 32 bits flottant à la fréquence d'échantillonnage du projet, avec un préfixe numérique

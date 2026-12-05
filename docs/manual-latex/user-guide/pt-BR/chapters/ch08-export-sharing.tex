@@ -73,6 +73,8 @@ Arquivo $\to$ Exportar stems... renderiza cada faixa de nó de origem em seu pr�
 para mixar em outro programa ou para masterizar. O master bus não produz arquivo, mas é
 nomeado na lista de ignorados — isso não é uma faixa descartada.
 
+Cada stem renderiza a contribuição real da faixa de origem para o master bus (incluindo sua cadeia de efeitos); esta versão não oferece seletor dry/wet, e o \texttt{dryRun} do MCP é uma prévia de simulação somente de leitura, sem relação com o sinal dry.
+
 A exportação roda em uma thread em segundo plano para que a interface continue responsiva;
 quando termina, a mensagem de status informa quantos stems foram gravados, quantos
 ignorados e onde. Cada stem é um WAV Float de 32 bits na taxa de amostragem do projeto, com

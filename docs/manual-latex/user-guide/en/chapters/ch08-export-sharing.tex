@@ -68,6 +68,8 @@ File $\to$ Export Stems... renders each source-node track into its own WAV, for 
 in another program or for mastering. The master bus produces no file but is named in
 the skipped list — that is not a dropped track.
 
+Each stem renders that source track's actual contribution to the master bus (including the track's effect chain); this version offers no dry/wet switch, and the MCP \texttt{dryRun} is a read-only simulation preview, unrelated to dry signal.
+
 Export runs on a background thread so the interface stays responsive; when it finishes
 the status message reports how many stems were written, how many skipped and where.
 Each stem is a 32-bit Float WAV at the project's sample rate, with a numbered filename

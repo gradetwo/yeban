@@ -75,6 +75,8 @@ Datei, zum Abmischen in einem anderen Programm oder zum Mastering. Der Master-Bu
 erzeugt keine Datei, wird aber in der Liste der übersprungenen Spuren genannt —
 das ist keine verworfene Spur.
 
+Jeder Stem rendert den tatsächlichen Beitrag der Quellspur zum Master-Bus (einschließlich ihrer Effektkette); diese Version bietet keinen Dry/Wet-Umschalter, und \texttt{dryRun} im MCP ist eine rein lesende Simulationsvorschau, die nichts mit dem trockenen Signal zu tun hat.
+
 Der Export läuft in einem Hintergrundthread, damit die Oberfläche responsiv
 bleibt; nach Abschluss meldet die Statusmeldung, wie viele Stems geschrieben,
 wie viele übersprungen wurden und wohin. Jeder Stem ist eine 32-Bit-Float-WAV-Datei

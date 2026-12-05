@@ -73,6 +73,8 @@ Archivo $\to$ Exportar stems... renderiza cada pista de nodo fuente en su propio
 WAV, para mezclar en otro programa o para masterizar. El bus maestro no produce
 ningún archivo, pero aparece en la lista de omitidos — eso no es una pista perdida.
 
+Cada stem renderiza la contribución real de la pista de origen al bus maestro (incluida su cadena de efectos); esta versión no ofrece selector seco/húmedo, y \texttt{dryRun} en MCP es una vista previa de simulación de solo lectura, sin relación con la señal seca.
+
 La exportación corre en un hilo en segundo plano para que la interfaz siga
 respondiendo; cuando termina, el mensaje de estado informa de cuántos stems se
 escribieron, cuántos se omitieron y dónde. Cada stem es un WAV Float de 32 bits a la
