@@ -1,3 +1,6 @@
+> **时效声明**：本文是基线 `495f9102` 时点的历史快照，**不是当前规范**。当前尖端 `5a02a39e` 的实测为顶层 29 键（含 flatten）、Track 22 字段，
+> 且 `tracks.*` 漏的 3 字段已补进 `schemas/project.schema.json`；架构文档伪代码亦已同步。请以当前实现与契约为准。
+
 # 工程文件（`.yeban`）序列化字段 ⇔ docs 一致性审计
 
 > 工作线：`line/audit-project-doc-consistency`（基线 `main` `495f9102a9b147e8a13491ba856740e61cd60730`）

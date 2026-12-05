@@ -307,7 +307,7 @@ pub struct AssetHash(pub String); // 音频采样等不可变原始资产 SHA-25
 pub struct ContentHash(pub String); // 提交历史快照树 SHA-256 哈希
 
 /// [MODEL-AST-002] 顶层工程文档 (ProjectDocument) - 唯一权威持久化结构
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug)] // Default 为手写 impl（见 project.rs:2821-2856）
 pub struct YebanProjectV1 {
     pub schema_version: u32,       // 文档格式主版本（= project.rs 的 SCHEMA_VERSION，现为 1；ADR-0001 D3）
     pub min_reader_version: u32,   // 打开本文档所需的最低读取器版本（= MIN_READER_VERSION，现为 1）
@@ -315,7 +315,6 @@ pub struct YebanProjectV1 {
     pub id: EntityId,
     pub audio_config: ProjectAudioConfig, // [MODEL-AST-002] 唯一音频硬件与采样率配置源 (无顶层冗余 sample_rate)
     pub rng_seed: u64,             // 确定性随机发生器种子 (确保 probability 等算法跨机位级一致)
-    pub pan_law: PanLaw,           // 声相衰减律
     pub metadata: ProjectMetadata,
     pub transport: TransportConfig,
     pub sections: BTreeMap<EntityId, SectionV3>,     // [MODEL-AST-003] 确定性 BTreeMap 集合
@@ -325,6 +324,10 @@ pub struct YebanProjectV1 {
     pub scenes: BTreeMap<EntityId, SceneV3>,         // [MODEL-AST-003]
     pub clip_pool: BTreeMap<EntityId, ClipPoolEntry>,// [MODEL-AST-003]
     pub assets: BTreeMap<AssetHash, AssetMetadata>,  // [MODEL-AST-003]
+    // 其余 13 个已序列化顶层字段（类型以 project.rs 为准）：title / author / license /
+    // attribution / bpm / tempo_map / time_signature / time_signature_map /
+    // key_signature / track_order / take_groups / embedded_samples / lyrics。
+    // pan_law 位于 audio_config 内，顶层无此字段。
 }
 
 段落（`SectionV3`）随工程持久化，但当前创建、改名与删除只有 MCP 写侧
@@ -515,7 +518,7 @@ pub struct MidiNote {
 ### 5.3 标准 `.yeban` 归档容器与安全性防护
 
 - **[ARCH-SEC-003] 标准 ZIP 容器存储与解包安全防护**：
-  - 标准 ZIP 容器存储 `project.json`（BTreeMap 保证键排序字典序确定）、`history.dag`（版本提交树）与 `assets/{sha256}`（CAS 资产池）；
+  - 标准 ZIP 容器存储 `project.json`（BTreeMap 保证键排序字典序确定）、`history.dag`（版本提交树）、`assets/{sha256}`（CAS 资产池），以及可选的 `proposals.json`（提案）与 `presets/user/<ulid>.json`（用户预设）；
   - **Zip-Slip 路径遍历防御 (MUST)** ：解包与导入 `.yeban` 归档时，必须对每个 Zip 内部条目的目标路径进行 `canonicalize()` 规范化检查，严禁包含 `..`、绝对根路径或跨卷符号链接，杜绝路径穿越任意文件覆盖漏洞；
   - **解压炸弹防御 (Decompression Bomb, MUST)** ：限制单个解压条目体积上限（≤ 2 GB），同时限制整体压缩膨胀比率上限（最大不超过 100:1），超限立即拒绝解包并报错，防范恶意归档造成的 DoS 内存耗尽攻击；
 - **[ARCH-SEC-004] 原子落盘与崩溃安全保存策略 (Atomic Temp-File Replace)** ：
