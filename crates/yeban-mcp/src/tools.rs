@@ -898,6 +898,76 @@ pub fn proposal_kind_enum() -> Vec<String> {
         .collect()
 }
 
+/// `get_song_overview.resolution` 的完整合法值集合 —— **直接**由
+/// `domain::song_overview::Resolution::ALL` 生成（与 `plan_song_overview` 的
+/// 接受值同一张表），供 `tools/list` 的 `enum` 与契约
+/// `schemas/mcp-tools.schema.json` 的 `enum` 共用（T-FIX-2005431）。
+#[must_use]
+pub fn song_overview_resolutions() -> Vec<String> {
+    crate::domain::song_overview::Resolution::ALL
+        .iter()
+        .map(|value| value.as_str().to_owned())
+        .collect()
+}
+
+/// `get_song_overview.profile` 的完整合法值集合 —— **直接**由
+/// `domain::song_overview::Profile::ALL` 生成（与 `Profile::from_name` 的
+/// 接受值同一张表），供 `tools/list` 的 `enum` 与契约的 `enum` 共用（T-FIX-2005431）。
+#[must_use]
+pub fn song_overview_profiles() -> Vec<String> {
+    crate::domain::song_overview::Profile::ALL
+        .iter()
+        .map(|value| value.as_str().to_owned())
+        .collect()
+}
+
+/// `get_song_overview.format` 的完整合法值集合 —— **直接**由
+/// `domain::song_overview::OverviewFormat::ALL` 生成（与 `plan_song_overview` 的
+/// 接受值同一张表），供 `tools/list` 的 `enum` 与契约的 `enum` 共用（T-FIX-2005431）。
+#[must_use]
+pub fn song_overview_formats() -> Vec<String> {
+    crate::domain::song_overview::OverviewFormat::ALL
+        .iter()
+        .map(|value| value.as_str().to_owned())
+        .collect()
+}
+
+/// `yeban_correct_pitch.scale` 的完整合法值集合 —— **直接**由
+/// `yeban_otcp::VALID_SCALES` 生成（与 `domain::otcp::validate_scale` 的
+/// 接受值同一张表），供 `tools/list` 的 `enum` 与契约的 `enum` 共用（T-FIX-2005431）。
+#[must_use]
+pub fn correct_pitch_scales() -> Vec<String> {
+    yeban_otcp::VALID_SCALES
+        .iter()
+        .map(|value| (*value).to_owned())
+        .collect()
+}
+
+/// `yeban_correct_pitch.mode` 的完整合法值集合 —— **直接**由
+/// `domain::otcp::CORRECT_PITCH_MODES` 生成（与 `validate_mode` 的
+/// 接受值同一张表），供 `tools/list` 的 `enum` 与契约的 `enum` 共用（T-FIX-2005431）。
+#[must_use]
+pub fn correct_pitch_modes() -> Vec<String> {
+    crate::domain::otcp::CORRECT_PITCH_MODES
+        .iter()
+        .map(|value| (*value).to_owned())
+        .collect()
+}
+
+/// `yeban_record_wav.sampleRate` 的完整合法值集合（整数 enum）—— **直接**由
+/// `yeban_model::SampleRate::ALL` 生成（与 `domain::record_wav` 的校验同一张表），
+/// 供 `tools/list` 的 `enum` 与契约的 `enum` 共用（T-FIX-2005431）。
+/// 整数 enum 走 `extra_schema` 广播（`enum_values` 只支持 string）。
+#[must_use]
+pub fn sample_rate_enum_schema() -> Value {
+    serde_json::json!({
+        "enum": yeban_model::SampleRate::ALL
+            .iter()
+            .map(|rate| rate.hz())
+            .collect::<Vec<u32>>(),
+    })
+}
+
 /// `beatGrouping` 的 item schema（`ADR-0046` D5）：逐项 = 该组的拍数，正整数。
 ///
 /// ⛔ 写 `maximum`、⛔ 写数组级 `maxItems`：两者的上界都是**该拍号的拍数**
@@ -930,7 +1000,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
     enum_param(
         "format",
         true,
-        "**必填**：输出容器/编码，合法值 `wav` / `rf64` / `bw64`；建议 `wav`（PCM 24-bit，兼容性最好）。**没有缺省值**，必须显式给出；缺参错误会给出可直接照抄的合法值。",
+        "**必填**：输出容器/编码，合法值 `wav` / `rf64` / `bw64` / `mp3` / `ogg`；建议 `wav`（PCM 24-bit，兼容性最好）。**没有缺省值**，必须显式给出；缺参错误会给出可直接照抄的合法值。",
         render_master_formats,
     ),
     param(
@@ -2135,11 +2205,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "录制秒数 (> 0; 上限 3600 秒, 且 seconds × sampleRate ≤ 11520000 帧); 缺省 2.0。实际写出帧数由环与抽干决定, 响应分列 `requestedFrames` / `framesWritten` / `dropped`",
             ),
-            param(
+            schema_param(
                 "sampleRate",
                 "integer",
                 false,
                 "采样率 (Hz): 只接受工程支持的 44100 / 48000 / 88200 / 96000 / 192000; 缺省 48000。其它值 ⇒ `INVALID_PARAMETER_RANGE`",
+                sample_rate_enum_schema,
             ),
             param(
                 "channels",
@@ -2827,17 +2898,17 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             // `definitions.ExtensionToolArguments.$defs.get_song_overview` 逐字段一致
             // （判据 `tests/contract.rs::extension_argument_constraints_match_the_registry`
             // 双向核对属性集合 / 类型 / 必填集合）。
-            param(
+            enum_param(
                 "resolution",
-                "string",
                 false,
                 "时间分辨率：\"bar\"（缺省，一小节一行）或 \"beat\"（一拍一行）；其它值 ⇒ `INVALID_PARAMETER_RANGE`",
+                song_overview_resolutions,
             ),
-            param(
+            enum_param(
                 "profile",
-                "string",
                 false,
                 "曲风预设档: 缺省 `default` (均衡流行摇滚); `orchestral` (管弦/原声叙事: 音区与和声权重调高); `electronic` (电子/律动: 响度与密度权重调高)。方差自适应: 某特征全曲标准差 σ ≤ 0.05 时该权重衰减 50% 并按比例重分配。其它值 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"unknownProfile\"`, `accepted:[\"default\",\"orchestral\",\"electronic\"]`)",
+                song_overview_profiles,
             ),
             param(
                 "expected_levels",
@@ -2851,11 +2922,11 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 false,
                 "是否返回 PNG 路径（缺省 false）。Phase 1 只接受参数、不产 PNG：给 true 时响应带 `pngPath: null` + 一句 Phase 2 说明（设计稿 §8.1）",
             ),
-            param(
+            enum_param(
                 "format",
-                "string",
                 false,
                 "响应形态: `\"json\"` (缺省) 或 `\"html\"` (单文件自包含 HTML 报告字符串, 与 JSON 同一份数); 其它值 ⇒ `INVALID_PARAMETER_RANGE` (`reason:\"unknownFormat\"`); 与 `include_png_path:true` 同给 ⇒ 同码 (`reason:\"includePngPathRequiresJson\"`)",
+                song_overview_formats,
             ),
             param(
                 "scoreOnly",
@@ -2895,19 +2966,19 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 true,
                 "目标调性根音 0–11（C=0）；越界 ⇒ `INVALID_PARAMETER_RANGE`",
             ),
-            bounded_param(
+            enum_bounded_param(
                 "scale",
-                "string",
                 true,
                 "音阶名：`major` | `minor` | `chromatic` | `harmonicMinor` | `dorian` | `mixolydian` | `pentatonicMajor` | `pentatonicMinor`；其它值 ⇒ `INVALID_PARAMETER_RANGE`",
+                correct_pitch_scales,
                 None,
                 Some(200),
             ),
-            param(
+            enum_param(
                 "mode",
-                "string",
                 false,
                 "校正模式：`snapNotes`（缺省，v1 只执行它）；`regenerate` / `notesOnly` 须先探针验证，给了即 `INVALID_PARAMETER_RANGE`",
+                correct_pitch_modes,
             ),
             param("tuningHz", "number", false, "A4 频率 Hz（缺省 440）"),
             param(

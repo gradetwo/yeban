@@ -873,19 +873,30 @@ fn parse_mode(call: &ToolCall) -> Result<String, Fault> {
     validate_mode(super::arg_str(call, "mode").unwrap_or("snapNotes"))
 }
 
+/// `mode` 的全部合法取值（契约枚举与 `tools/list` 广播的单一真相，T-FIX-2005431）。
+///
+/// 注意：`regenerate` / `notesOnly` 是值域的合法成员（契约枚举与广播都包含），
+/// 但在 v1 未开放执行（`validate_mode` 另有一道版本门）——“值域合法”与“v1 可执行”是两回事。
+pub const CORRECT_PITCH_MODES: [&str; 3] = ["snapNotes", "regenerate", "notesOnly"];
+
 /// 与 [`parse_mode`] 同一个值域与同一条错误原文。
 pub fn validate_mode(mode: &str) -> Result<String, Fault> {
+    if !CORRECT_PITCH_MODES.contains(&mode) {
+        return Err(Fault::domain(
+            ErrorCode::InvalidParameterRange,
+            format!(
+                "`mode` 非法：{mode}（须为 {}）",
+                CORRECT_PITCH_MODES.join(" | ")
+            ),
+        ));
+    }
     match mode {
         "snapNotes" => Ok(mode.to_owned()),
-        "regenerate" | "notesOnly" => Err(Fault::domain(
+        _ => Err(Fault::domain(
             ErrorCode::InvalidParameterRange,
             format!(
                 "模式 {mode} 未在 v1 开放（只执行 snapNotes；regenerate / notesOnly 须先在无头环境探针验证，见设计稿 §9）"
             ),
-        )),
-        other => Err(Fault::domain(
-            ErrorCode::InvalidParameterRange,
-            format!("`mode` 非法：{other}（须为 snapNotes | regenerate | notesOnly）"),
         )),
     }
 }

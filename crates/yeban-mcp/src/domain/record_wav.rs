@@ -46,6 +46,11 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use yeban_model::AssetHash;
+
+// T-FIX-2005431：把 `SampleRate` 重导出，供判据
+// `tests/contract.rs::enum_broadcast_matches_the_contract_for_d3_and_d4`
+// 直接读领域层单一真相 `SampleRate::ALL`（广播与契约的对照源）。
+pub use yeban_model::SampleRate;
 use yeban_record::{RecordDrain, record_channel, record_channel_preflight};
 
 use super::error::Fault;

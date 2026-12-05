@@ -1046,3 +1046,239 @@ fn track_name_max_length_matches_the_registry_bound() {
         );
     }
 }
+
+#[test]
+fn enum_broadcast_matches_the_contract_for_d3_and_d4() {
+    // T-FIX-2005431：D3（6 个参数只在契约侧有枚举）+ D4（3 个参数只在实现侧有枚举）。
+    // 判据覆盖两侧枚举集合相等；动态值集（stylePreset）除外，理由见本函数末尾。
+    // 口径与 `list_proposals_kind_enum_equals_the_implementation_table` 同款：
+    // 领域层单一真相 → tools/list 广播 → 契约 enum，三边逐字相等（顺序也相同）。
+    fn strings(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
+    // 读广播 enum（string 参数）。
+    fn broadcast_enum(tool: &str, param: &str) -> Vec<String> {
+        let spec = tools::TOOLS
+            .iter()
+            .find(|spec| spec.name == tool)
+            .unwrap_or_else(|| panic!("注册表里必须有 {tool}"));
+        let spec_param = spec
+            .param(param)
+            .unwrap_or_else(|| panic!("{tool} 必须声明 {param}"));
+        spec_param
+            .enum_values
+            .unwrap_or_else(|| panic!("{tool}.{param} 必须广播 enum"))()
+    }
+    // 读契约 enum（string 参数）。
+    fn contract_enum(section: &str, tool: &str, param: &str) -> Vec<String> {
+        contract()["definitions"][section]["$defs"][tool]["properties"][param]["enum"]
+            .as_array()
+            .unwrap_or_else(|| panic!("契约 {section}.{tool}.{param}.enum 必须是数组"))
+            .iter()
+            .map(|value| {
+                value
+                    .as_str()
+                    .unwrap_or_else(|| panic!("enum 元素是字符串"))
+                    .to_owned()
+            })
+            .collect()
+    }
+    // 读广播整数 enum（sampleRate，走 extra_schema）。
+    fn broadcast_int_enum(tool: &str, param: &str) -> Vec<u64> {
+        let spec = tools::TOOLS
+            .iter()
+            .find(|spec| spec.name == tool)
+            .unwrap_or_else(|| panic!("注册表里必须有 {tool}"));
+        let spec_param = spec
+            .param(param)
+            .unwrap_or_else(|| panic!("{tool} 必须声明 {param}"));
+        let schema = spec_param
+            .extra_schema
+            .unwrap_or_else(|| panic!("{tool}.{param} 必须广播整数 enum（extra_schema）"))(
+        );
+        schema["enum"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{tool}.{param} 的 extra_schema 必须含 enum 数组"))
+            .iter()
+            .map(|value| {
+                value
+                    .as_u64()
+                    .unwrap_or_else(|| panic!("整数 enum 元素必须是整数"))
+            })
+            .collect()
+    }
+    // 读契约整数 enum。
+    fn contract_int_enum(section: &str, tool: &str, param: &str) -> Vec<u64> {
+        contract()["definitions"][section]["$defs"][tool]["properties"][param]["enum"]
+            .as_array()
+            .unwrap_or_else(|| panic!("契约 {section}.{tool}.{param}.enum 必须是数组"))
+            .iter()
+            .map(|value| {
+                value
+                    .as_u64()
+                    .unwrap_or_else(|| panic!("整数 enum 元素必须是整数"))
+            })
+            .collect()
+    }
+
+    // D3-1：yeban_record_wav.sampleRate —— 整数 enum，单一真相 = SampleRate::ALL。
+    let sample_rates: Vec<u64> = yeban_mcp::domain::record_wav::SampleRate::ALL
+        .iter()
+        .map(|rate| u64::from(rate.hz()))
+        .collect();
+    assert_eq!(sample_rates, vec![44_100, 48_000, 88_200, 96_000, 192_000]);
+    assert_eq!(
+        broadcast_int_enum("yeban_record_wav", "sampleRate"),
+        sample_rates,
+        "yeban_record_wav.sampleRate 的广播整数 enum 必须等于 SampleRate::ALL"
+    );
+    assert_eq!(
+        contract_int_enum("ExtensionToolArguments", "yeban_record_wav", "sampleRate"),
+        sample_rates,
+        "契约 yeban_record_wav.sampleRate 的整数 enum 必须等于 SampleRate::ALL"
+    );
+
+    // D3-2/3/4：get_song_overview.resolution / profile / format。
+    let resolutions: Vec<String> = yeban_mcp::domain::song_overview::Resolution::ALL
+        .iter()
+        .map(|value| value.as_str().to_owned())
+        .collect();
+    assert_eq!(resolutions, strings(&["bar", "beat"]));
+    assert_eq!(
+        broadcast_enum("get_song_overview", "resolution"),
+        resolutions,
+        "get_song_overview.resolution 的广播 enum 必须等于 Resolution::ALL"
+    );
+    assert_eq!(
+        contract_enum("ExtensionToolArguments", "get_song_overview", "resolution"),
+        resolutions,
+        "契约 get_song_overview.resolution 的 enum 必须等于 Resolution::ALL"
+    );
+    let profiles: Vec<String> = yeban_mcp::domain::song_overview::Profile::ALL
+        .iter()
+        .map(|value| value.as_str().to_owned())
+        .collect();
+    assert_eq!(profiles, strings(&["default", "orchestral", "electronic"]));
+    assert_eq!(
+        broadcast_enum("get_song_overview", "profile"),
+        profiles,
+        "get_song_overview.profile 的广播 enum 必须等于 Profile::ALL"
+    );
+    assert_eq!(
+        contract_enum("ExtensionToolArguments", "get_song_overview", "profile"),
+        profiles,
+        "契约 get_song_overview.profile 的 enum 必须等于 Profile::ALL"
+    );
+    let formats: Vec<String> = yeban_mcp::domain::song_overview::OverviewFormat::ALL
+        .iter()
+        .map(|value| value.as_str().to_owned())
+        .collect();
+    assert_eq!(formats, strings(&["json", "html"]));
+    assert_eq!(
+        broadcast_enum("get_song_overview", "format"),
+        formats,
+        "get_song_overview.format 的广播 enum 必须等于 OverviewFormat::ALL"
+    );
+    assert_eq!(
+        contract_enum("ExtensionToolArguments", "get_song_overview", "format"),
+        formats,
+        "契约 get_song_overview.format 的 enum 必须等于 OverviewFormat::ALL"
+    );
+
+    // D3-5：yeban_correct_pitch.scale —— 单一真相 = yeban_otcp::VALID_SCALES。
+    let scales: Vec<String> = yeban_otcp::VALID_SCALES
+        .iter()
+        .map(|value| (*value).to_owned())
+        .collect();
+    assert_eq!(
+        scales,
+        strings(&[
+            "major",
+            "minor",
+            "chromatic",
+            "harmonicMinor",
+            "dorian",
+            "mixolydian",
+            "pentatonicMajor",
+            "pentatonicMinor",
+        ])
+    );
+    assert_eq!(
+        broadcast_enum("yeban_correct_pitch", "scale"),
+        scales,
+        "yeban_correct_pitch.scale 的广播 enum 必须等于 VALID_SCALES"
+    );
+    assert_eq!(
+        contract_enum("ExtensionToolArguments", "yeban_correct_pitch", "scale"),
+        scales,
+        "契约 yeban_correct_pitch.scale 的 enum 必须等于 VALID_SCALES"
+    );
+
+    // D3-6：yeban_correct_pitch.mode —— 单一真相 = CORRECT_PITCH_MODES。
+    // 注意：regenerate / notesOnly 是值域的合法成员（广播与契约都包含），
+    // 但在 v1 未开放执行（validate_mode 的版本门）——“值域合法”与“v1 可执行”是两回事。
+    let modes: Vec<String> = yeban_mcp::domain::otcp::CORRECT_PITCH_MODES
+        .iter()
+        .map(|value| (*value).to_owned())
+        .collect();
+    assert_eq!(modes, strings(&["snapNotes", "regenerate", "notesOnly"]));
+    assert_eq!(
+        broadcast_enum("yeban_correct_pitch", "mode"),
+        modes,
+        "yeban_correct_pitch.mode 的广播 enum 必须等于 CORRECT_PITCH_MODES"
+    );
+    assert_eq!(
+        contract_enum("ExtensionToolArguments", "yeban_correct_pitch", "mode"),
+        modes,
+        "契约 yeban_correct_pitch.mode 的 enum 必须等于 CORRECT_PITCH_MODES"
+    );
+
+    // D4（render format ×2）：单一真相 = domain::render::FORMATS（活尖端 5 值，含 mp3/ogg）。
+    let render_formats: Vec<String> = yeban_mcp::domain::render::FORMATS
+        .iter()
+        .map(|value| (*value).to_owned())
+        .collect();
+    assert_eq!(
+        render_formats,
+        strings(&["wav", "rf64", "bw64", "mp3", "ogg"]),
+        "FORMATS 必须是活尖端的 5 值（审计时的 3 值已过期）"
+    );
+    assert_eq!(
+        broadcast_enum("yeban_render_master", "format"),
+        render_formats,
+        "yeban_render_master.format 的广播 enum 必须等于 FORMATS"
+    );
+    assert_eq!(
+        contract_enum("RegisteredToolArguments", "yeban_render_master", "format"),
+        render_formats,
+        "契约 yeban_render_master.format 的 enum 必须等于 FORMATS"
+    );
+    assert_eq!(
+        broadcast_enum("yeban_render_master_start", "format"),
+        render_formats,
+        "yeban_render_master_start.format 的广播 enum 必须等于 FORMATS"
+    );
+    assert_eq!(
+        contract_enum(
+            "ExtensionToolArguments",
+            "yeban_render_master_start",
+            "format"
+        ),
+        render_formats,
+        "契约 yeban_render_master_start.format 的 enum 必须等于 FORMATS"
+    );
+
+    // D4（stylePreset，动态值集）：**除外**，理由如下——
+    // 值集由曲风库动态生成（GenreLibrary::ids()，字典序），契约硬抄一份静态清单
+    // 会像 T-FIX-2005397 D1（kind 枚举过期）那样漂移；因此契约只写明生成来源，
+    // 不写 enum。广播侧仍是真相（由 T-FIX-655 判据
+    // `style_preset_enum_is_same_source_as_style_not_found_list` 钉住与 STYLE_NOT_FOUND 同源）。
+    // 这里钉住“契约确实没写 enum”——有人以后硬抄一份静态清单进来，本判据就红。
+    assert!(
+        contract()["definitions"]["RegisteredToolArguments"]["$defs"]
+            ["yeban_propose_section"]["properties"]["stylePreset"]
+            .get("enum")
+            .is_none(),
+        "契约 yeban_propose_section.stylePreset 不得硬抄 enum（动态值集，见上注记）"
+    );
+}

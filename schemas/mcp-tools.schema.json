@@ -3002,7 +3002,8 @@
             },
             "format": {
               "description": "输出容器/编码 (wav / rf64 / bw64 / mp3 / ogg)。mp3 = MPEG-1/2/2.5 Layer III CBR 192 kbps (采样率只接受 MPEG 的九种: 8/11.025/12/16/22.05/24/32/44.1/48 kHz; 88.2/96/192 kHz 由编码器响亮拒绝, ⛔ 不重采样), ogg = Ogg Vorbis quality 4.0。两种有损编码不量化/不抖动, 直接编码 f32 母带: 回执 container = MP3/OGG、bitDepth = 32 (编码器输入精度)、headerBytes = 0; ⛔ 不接受 adm, 也⛔ 与 contributions 同给",
-              "type": "string"
+              "type": "string",
+              "enum": ["wav", "rf64", "bw64", "mp3", "ogg"]
             },
             "frames": {
               "description": "⭐ 显式总帧数 (整数, 1..=172800000 即 1 小时 @ 48 kHz)。缺省 = 按工程末端推导 (默认路径, 与加这个实参之前逐字节相同)。⭐ 用途: 把本工具与 CLI `--export-wav --wav-frames` 的帧数**逐帧**对齐 (帧数是 `#250` 的 `C1` 判据\"两侧同 masterDigest\"的六个前置条件之一)。与 `durationSeconds` 二选一: 同给必须指向同一个帧数, 否则 INVALID_PARAMETER_RANGE。大于工程末端 ⇒ 末尾补静音; 小于 ⇒ 裁掉末端",
@@ -3450,7 +3451,7 @@
             },
             "stylePreset": {
               "maxLength": 200,
-              "description": "风格预设",
+              "description": "风格预设：合法值由曲风库动态生成（yeban-theory::genre::GenreLibrary::ids()，字典序；总数 = tools/list 广播的 enum 数组长度）；契约不硬抄值集（动态值集，硬抄会过期——见 T-FIX-2005397 D1 教训），tools/list 广播即真相；未知值由领域层 STYLE_NOT_FOUND 拒绝并给出同源清单",
               "type": "string"
             },
             "swingPermille": {
@@ -9550,7 +9551,8 @@
             },
             "format": {
               "description": "输出容器/编码 (wav / rf64 / bw64 / mp3 / ogg)。mp3 = MPEG-1/2/2.5 Layer III CBR 192 kbps (采样率只接受 MPEG 的九种: 8/11.025/12/16/22.05/24/32/44.1/48 kHz; 88.2/96/192 kHz 由编码器响亮拒绝, ⛔ 不重采样), ogg = Ogg Vorbis quality 4.0。两种有损编码不量化/不抖动, 直接编码 f32 母带: 回执 container = MP3/OGG、bitDepth = 32 (编码器输入精度)、headerBytes = 0; ⛔ 不接受 adm, 也⛔ 与 contributions 同给",
-              "type": "string"
+              "type": "string",
+              "enum": ["wav", "rf64", "bw64", "mp3", "ogg"]
             },
             "frames": {
               "description": "⭐ 显式总帧数 (整数, 1..=172800000 即 1 小时 @ 48 kHz)。缺省 = 按工程末端推导 (默认路径, 与加这个实参之前逐字节相同)。⭐ 用途: 把本工具与 CLI `--export-wav --wav-frames` 的帧数**逐帧**对齐 (帧数是 `#250` 的 `C1` 判据\"两侧同 masterDigest\"的六个前置条件之一)。与 `durationSeconds` 二选一: 同给必须指向同一个帧数, 否则 INVALID_PARAMETER_RANGE。大于工程末端 ⇒ 末尾补静音; 小于 ⇒ 裁掉末端",

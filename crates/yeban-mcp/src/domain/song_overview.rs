@@ -154,6 +154,9 @@ impl Profile {
         }
     }
 
+    /// 全部合法取值（`as_str` 顺序；`tools/list` 广播与契约枚举的单一真相，T-FIX-2005431）。
+    pub const ALL: [Self; 3] = [Self::Default, Self::Orchestral, Self::Electronic];
+
     /// 按档名解析；未知档名返回 `None`（handler 响亮拒绝，不静默回退）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
@@ -185,6 +188,9 @@ impl Resolution {
             Self::Beat => "beat",
         }
     }
+
+    /// 全部合法取值（`as_str` 顺序；`tools/list` 广播与契约枚举的单一真相，T-FIX-2005431）。
+    pub const ALL: [Self; 2] = [Self::Bar, Self::Beat];
 }
 
 /// 传给 provider 的请求（分辨率 + Phase 2 的曲风档与期望等级表；
@@ -423,6 +429,20 @@ pub enum OverviewFormat {
     Json,
     /// 单文件 HTML 报告（[`overview_html_report`]）。
     Html,
+}
+
+impl OverviewFormat {
+    /// 响应形态名（进响应与契约枚举）。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::Html => "html",
+        }
+    }
+
+    /// 全部合法取值（`as_str` 顺序；`tools/list` 广播与契约枚举的单一真相，T-FIX-2005431）。
+    pub const ALL: [Self; 2] = [Self::Json, Self::Html];
 }
 
 /// `u64` 小节号 → dsp 的 `u32`（饱和截断；小节号是小整数，截断臂不可达）。
