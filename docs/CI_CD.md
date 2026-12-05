@@ -10,10 +10,10 @@
 | 文件 | 触发 | 用途 |
 | :--- | :--- | :--- |
 | `.github/workflows/ci.yml` | **自动**：`push` 到 `main` / `line/**`；`pull_request` 到 `main`；另加 `workflow_dispatch` | 主门禁：计划 → 格式/红线/schema → MCP stdio 端到端复跑（`e2e`，条件同 windows/macos 的 `contains(crates,'yeban-mcp')`）→ 受影响 crate 的 clippy+test → 锁文件 → cargo-deny |
-| `.github/workflows/gates-manual.yml` | **手动**：`workflow_dispatch`（下拉选择门禁）；另加 **自动**：每日 03:17 UTC（`cron: '17 3 * * *'`）定时跑 `inventory` 档 | 昂贵/专项门禁：`inventory`（门禁清单）、`all-features`（全 feature 组合编译）、`bench`、`determinism`、`pending` |
+| `.github/workflows/gates-manual.yml` | **手动**：`workflow_dispatch`（下拉选择门禁）；另加 **自动**：每日 03:17 UTC（`cron: '17 3 * * *'`）定时跑 `inventory` 档 | 昂贵/专项门禁：`inventory`（门禁清单）、`all-features`（全 feature 组合编译）、`bench`、`fuzz`、`arm`、`windows`、`determinism`、`pending`、`goldens`、`fps`（共 10 档） |
 | `.github/workflows/nightly.yml` | **自动**：`push` 到 `main`（`paths-ignore: **/*.md`）；另加 `workflow_dispatch` | 每日打包：把 `main` 的树用**默认 feature** 真编译一次 → 打 DMG/MSI/DEB + 归档并自验 → 删后重建 nightly Release（不重跑 `release.yml` 的重门禁；`concurrency` 组只编最新） |
-| `.github/workflows/release.yml` | **自动**：`push` 标签 `v*` / `v[0-9]*`；另加 `workflow_dispatch`（`version` / `dry_run`（默认开）/ `draft` / `target`） | 正式发布：MUST-GATE-009 三重证明 + 版本三处对账 + 打包自验 + **发布隐私门**（`dist/` 归档扫绝对路径/家目录/私钥/key/token，命中即不发）→ draft Release，publish 由负责人手动 |
-| `.github/workflows/docs-manual.yml` | **自动**：`push` / `pull_request` 命中 `docs/manual-latex/**`、`scripts/gates/check_manual_*.py` 或本文件自身；另加 `workflow_dispatch`（可选 `check_links`，默认开） | 手册门禁：XeLaTeX 编 10 册 PDF（缺字须为 0）→ 手册质量门禁（外链可达、术语表、截图、帮助映射） |
+| `.github/workflows/release.yml` | **自动**：`push` 标签 `v*` / `v[0-9]*`；另加 `workflow_dispatch`（`version` / `dry_run`（默认开）/ `draft` / `target`） | 正式发布：MUST-GATE-009 三重证明 + 版本三处对账 + 打包自验 + **发布隐私门**（`dist/` 归档扫绝对路径/家目录/私钥/key/token，命中即不发）→ 默认自动公开发布（tag push 时 `DRAFT=false`；`workflow_dispatch` 的 `draft` 缺省也是 `false`），只有显式勾选 `draft` 才先建 draft Release、由负责人复核后手动 publish |
+| `.github/workflows/docs-manual.yml` | **自动**：`push` / `pull_request` 命中 `docs/manual-latex/**`、`scripts/gates/check_manual_*.py` 或本文件自身；另加 `workflow_dispatch`（可选 `check_links`，默认开） | 手册门禁：XeLaTeX 编 5 卷 × 8 语 = 40 个构建目标（缺字须为 0）→ 手册质量门禁（外链可达、术语表、截图、帮助映射） |
 | `.github/workflows/site-deploy.yml` | **自动**：`push` 到 `website`；另加 `workflow_dispatch`（可选 ref） | 官网 `yeban.wangda.today`：站点静态契约检查 → Chromium 浏览器核验（含截图归档）→ `wrangler deploy` 到 Cloudflare Workers |
 
 ### 为什么自动档只跑这些
@@ -48,7 +48,8 @@
 `CLOUDFLARE_API_TOKEN` 需要的权限：**Workers Scripts:Edit**（读取 account 需要 Account Settings:Read）。
 
 `wrangler.toml` 里的自定义域（`yeban.wangda.today`）与 account 归属由管理员按需填写；
-未填写时 `wrangler deploy` 会发到默认 `*.workers.dev` 地址，仍然可用。
+注意 `wrangler.toml` 设了 `workers_dev = false` 且 `routes`/`custom_domain` 全部注释——
+未配置自定义域时不会发布到默认 `*.workers.dev`，需先在 Cloudflare 控制台接入自定义域并取消注释。
 
 ---
 
@@ -102,8 +103,8 @@ grep -nE "panicked at|^test result:|error: could not compile" /tmp/job.log
 
 | job | 脚本 | 检查什么 |
 | :--- | :--- | :--- |
-| `check` | `scripts/check-site.mjs`（纯 Node，零依赖） | 10 组静态契约：词典键集相同、用到的键都存在、无死键、站内引用真实存在、无明文 http、切换控件与语义锚点齐全、必备文件与格式、`lang`/`hreflang`/`canonical`、品牌资产非空、无白名单外外部主机 |
-| `visual` | `scripts/visual-check.mjs`（Playwright + Chromium） | 8 组浏览器断言：无控制台错误、i18n 无空占位、自动模式跟随系统配色、三态主题切换立刻生效、`?lang=en` 真的换语言与 `<html lang>`、390px 无横向溢出、区块锚点齐全、404 语义正确；并把全页截图上传为 artifact（保留 30 天） |
+| `check` | `scripts/check-site.mjs`（纯 Node，零依赖） | 5 组静态契约（C1..C5）：必备文件存在、站内引用真实存在、无明文 http、文档入口与区块锚点、title 含品牌名 |
+| `visual` | `scripts/visual-check.mjs`（Playwright + Chromium） | 5 组浏览器断言（A1..A5）：无控制台错误与失败请求、关键区块锚点齐全、文档入口可达（200）、390px 无横向溢出、404 页面可访问；并把全页截图上传为 artifact（保留 30 天） |
 
 截图 artifact 的意义：**"没在渲染器里看过"就是没验证过**。有了 artifact，任何人（包括下一个 Agent）
 都能事后回看版面，而不是只能相信断言。
