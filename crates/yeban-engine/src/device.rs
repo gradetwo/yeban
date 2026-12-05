@@ -49,8 +49,14 @@ use std::time::Duration;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{
     BufferSize, Device, Host, SampleFormat, StreamConfig, SupportedBufferSize,
-    SupportedStreamConfig, SupportedStreamConfigRange,
+    SupportedStreamConfigRange,
 };
+// CI 的 windows 腿：唯一用到 `SupportedStreamConfig` 的生产/测试代码都在
+// `#[cfg(not(windows))]` 之下（select_test_tone_config 与三条测试），
+// Windows 非测试构建里这个 import 未被使用 ⇒ clippy -D warnings 报红。
+// 按平台 cfg 收窄 import（⛔ 不用全局 allow 掩盖；非 Windows 路径不受影响）。
+#[cfg(not(windows))]
+use cpal::SupportedStreamConfig;
 use thiserror::Error;
 use yeban_model::{SampleRate, YebanProjectV1};
 
