@@ -133,6 +133,8 @@ clip audio ; les événements sont d’abord mis en mémoire tampon et traités 
 de la capture (« capturer un passage, traiter une fois »). C’est une entrée distincte de la
 connexion temps réel de l’interface décrite ci-dessus.
 
+Prérequis de build : la build par défaut de \texttt{yeban-app} inclut la fonctionnalité \texttt{midi-input} ; seul un binaire construit soi-même qui retire les fonctionnalités par défaut avec \texttt{--no-default-features} renvoie l’erreur structurée et explique comment recompiler.
+
 \section{Rognage, fondus et fondus enchaînés des clips audio}
 
 \subsection{Importer et placer}
