@@ -7,6 +7,8 @@
 
 合法保留项必须逐条写进 ALLOWLIST 并给出理由（专名、通用缩略、单位/数值标记）；
 不按"整类英文"静默豁免。判据带合成变异自检：把一处已修文案改回硬编码必须变红。
+另带白名单对齐自检：每个白名单键必须在源码字面量中逐字出现，错位/过期键使门禁变红
+（T-FIX-2006000：旧键 "IN: 0.0dB" 与源码 "IN: 0.0 dB" 差一个空格，长期未被发现）。
 
 用法: python3 scripts/guards/check_hardcoded_english_ui.py [ui_root]
 退出码 0 = 无残留；1 = 有点名残留。
@@ -28,16 +30,18 @@ ALLOWLIST: dict[str, str] = {
     # 通用缩略、单位与面板固定标注：九语通用写法，翻译反而丢失行业可读性
     "MIDI": "通用协议专名", "EQ": "通用缩略（equalizer）", "SFZ": "采样格式专名",
     "WAV": "导出格式专名", "MID": "导出格式专名（MIDI 的文件扩展名写法）", "STEM": "分轨导出格式缩略",
-    "Songmap": "功能专名，词表译文保留原文", "PAN": "通用缩略（pan）", "PAN ": "通用缩略（pan，带尾部排版空格）",
-    "dB": "单位符号", "dBFS": "单位符号", "dBTP": "单位符号",
-    "A/B": "功能缩写（A/B 对比）", "L/R": "声道缩写",
+    "PAN": "通用缩略（pan）", "PAN ": "通用缩略（pan，带尾部排版空格）",
     "BPM": "速度单位通用缩略", "DSP": "数字信号处理通用缩略", "ESC": "键名（Esc 键）",
     "SET": "面板按钮通用缩略（设定）", "CLR": "面板按钮通用缩略（清除）",
     "VEL": "力度通用缩略（velocity）", "DIM": "监听控制通用术语", "MONO": "声道模式通用术语",
     "OUT": "打点标记缩略（与 IN 配对的 punch-out）",
     "SIDE": "侧链通用术语", "EBU R128": "响度标准专名",
-    "BUS": "总线通用术语", "CH 0": "通道编号标注", "POS: ": "位置标注", "LOW: ": "低频标注",
-    "IN: 0.0dB": "输入增益数值标注", "TRIM: 0.0dB": "微调数值标注",
+    "BUS": "总线通用术语", "CH 0": "通道编号标注",
+    # T-FIX-2006000：白名单键必须与源码字面量逐字一致（本文件自检核对）；下列键因在
+    # 源码中无对应字面量已移除——"Songmap"/"A/B"/"L/R"/"dB"/"dBFS"/"dBTP"（防御性条目，
+    # 从未作为精确字面量出现）、"POS: "/"LOW: "（所指快控排已被 T-FIX-2005327 删除）。
+    # 若某值将来重新出现为字面量，按正常流程凭理由重新加回。
+    "IN: 0.0 dB": "输入增益数值标注", "TRIM: 0.0 dB": "微调数值标注",
     "GAIN dB": "均衡器频段列头单位标注", "FREQ Hz": "均衡器频段列头单位标注",
     "BUS 1+2": "总线编号标注", "MASTER 2-BUS": "主总线专名", "midi": "MIDI 的小写写法，协议专名",
     # 设备/效果器专名：按产品既定写法保留原文，词表译文同样保留
@@ -105,12 +109,34 @@ def self_test(root: Path) -> bool:
     return True
 
 
+def allowlist_alignment_gaps(root: Path) -> list[str]:
+    """白名单对齐自检（T-FIX-2006000）：每个白名单键必须在源码字面量中逐字出现。
+
+    门禁按值精确匹配（`value in ALLOWLIST`），键与源码差一个空格就会同时造成
+    两处坏结果：源码真值被当成残留报红、白名单键本身永远不生效。旧版自检只测
+    字面量提取，从不核对白名单与源码的对齐，错位键（"IN: 0.0dB" vs 源码
+    "IN: 0.0 dB"）长期未被发现。本函数返回未在源码字面量中出现的键；空表为通过。
+    """
+    seen: set[str] = set()
+    for p in sorted(Path(root).rglob("*.slint")):
+        for line in p.read_text(encoding="utf-8").splitlines():
+            for value, _ in literals(line):
+                seen.add(value)
+    return [k for k in ALLOWLIST if k not in seen]
+
+
 def main() -> int:
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_ROOT
     if not root.is_dir():
         print(f"missing ui root: {root}", file=sys.stderr)
         return 2
     assert self_test(root), "判据自身变异自检失败"
+    gaps = allowlist_alignment_gaps(root)
+    if gaps:
+        print("allowlist keys missing from UI literals (misaligned/stale):")
+        for k in gaps:
+            print(f"  {k!r}: {ALLOWLIST[k]}")
+        return 1
     hits = violations(root)
     if hits:
         print(f"hardcoded English UI literals: {len(hits)}")
