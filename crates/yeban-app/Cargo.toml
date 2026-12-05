@@ -429,6 +429,12 @@ yeban-ui-test-port = { workspace = true }
 # Cargo 支持的写法；`cargo tree -e normal --no-default-features` 仍为 0。
 yeban-mcp = { workspace = true, features = ["mcp-http"] }
 
+# yeban-engine: 测试目标直接使用它的领域类型（`input_monitor::InputMonitorStatus`，
+# `input_monitor_entry.rs` 判据 `input_monitor_status_text` 的四态映射）。
+# 普通依赖段已有同一条（`features = ["device"]`）；这条 dev 边只给测试目标，
+# 与上面 `yeban-mcp` 的 dev 边同款写法。
+yeban-engine = { workspace = true }
+
 # ⭐ 自引用 dev-dependency（T-FIX-303）：**只为测试目标**打开 `test-support`。
 # Cargo 支持包把自身列为 dev-dependency；它只参与 test/example/bench 目标的构建，
 # ⛔ 不进 `cargo build` / `--release` 的依赖图（核验：`cargo tree -p yeban-app -e normal`

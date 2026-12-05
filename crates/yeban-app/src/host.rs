@@ -12369,6 +12369,33 @@ fn wire_transport_with_wiring(
         // ⭐ 作用域纪律：**借在这里放掉**（体内只剩属性写入，`apply_action` 已经写完镜面）。
     });
 
+    // ⭐ T-FIX-2006051：输入监听开关（GUI 补入口；引擎控制面自 T-FIX-2005372 已就绪、
+    // `input_monitor_status()` 是控制面读口）。按钮与走带菜单项共用同一个命令分派点
+    // （`command-execute("transport-input-monitor")`），⛔ 不另写 toggle 逻辑。
+    // 翻转的是引擎开关；是否出声还看武装聚合（`write_track_arms` 同步）与接收端。
+    let monitor_engine = Rc::clone(&engine);
+    let monitor_ui = slint::ComponentHandle::as_weak(ui);
+    ui.on_toggle_input_monitor(move || {
+        let Some(ui) = monitor_ui.upgrade() else {
+            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return;
+        };
+        let next = {
+            let host = monitor_engine.borrow();
+            !host.input_monitor_controls().enabled()
+        };
+        monitor_engine.borrow().set_input_monitor_enabled(next);
+        sync_input_monitor_view(&ui, &monitor_engine);
+        update_toast(
+            &ui,
+            if next {
+                "输入监听已开启：武装一条音频轨后即可听到输入（监听中）"
+            } else {
+                "输入监听已关闭"
+            },
+        );
+    });
+
     // ⭐ **节拍器音量**（T-FIX-2005099）：与开关走**同一份** `TransportConfig` 提交
     // （[`commit_transport_config`] 是 `Op::SetTransportConfig` 的唯一构造点）。
     // 音量只是文档字段：⛔ 不换引擎、⛔ 不停走带，发声交给 60 Hz 发布腿
@@ -12433,7 +12460,8 @@ fn wire_transport_with_wiring(
             }
         }
     };
-    let (_recorder, _control) = install_record_control(ui, project, undo, wiring);
+    let (_recorder, _control) =
+        install_record_control(ui, project, undo, wiring, Some(Rc::clone(&engine)));
     _recorder
 }
 
@@ -12927,6 +12955,9 @@ pub fn wire_record_at(
             // ⭐ T-FIX-748：直连接线没有引擎 ⇒ 无声预备拍（起录时 stderr 响亮登记）。
             count_in_engine: None,
         },
+        // ⭐ T-FIX-2006051：直连接线没有引擎 ⇒ 监听武装聚合与状态镜面不接
+        // （开关回调本身在 `wire_transport_with_wiring` 持另一份引擎）。
+        None,
     );
     recorder
 }
@@ -13144,6 +13175,41 @@ type PendingLanding = (
 ///
 /// 三个入口共用它：录音键（再次按下）、停止按钮、空格/播放键。它们都只做
 /// “在录 ⇒ 停录 ＋ 落地 ＋ `recording=false`”，⛔ 不各自复制一份停录/落地逻辑。
+/// ⭐ T-FIX-2006051：引擎监听状态 → 界面中文（`input-monitor-status` 的唯一译法）。
+///
+/// 与引擎 `InputMonitorStatus` 的四态一一对应；`DeviceLost` 今天在产品代码里
+/// 尚无人写（端点看护未接线），先留译法、记 REPORT §6 残差。
+pub fn input_monitor_status_text(
+    status: yeban_engine::input_monitor::InputMonitorStatus,
+) -> &'static str {
+    use yeban_engine::input_monitor::InputMonitorStatus;
+    match status {
+        InputMonitorStatus::Disabled => "未开启",
+        InputMonitorStatus::Idle => "待武装",
+        InputMonitorStatus::Active => "监听中",
+        InputMonitorStatus::DeviceLost => "设备丢失",
+    }
+}
+
+/// ⭐ T-FIX-2006051：输入监听开关＋状态文本的**唯一镜面写者**。
+///
+/// 引擎 `InputMonitorStatus` → 界面：开关只反映 `enabled`，状态文本按
+/// [`input_monitor_status_text`] 译成中文。调用点：`on_toggle_input_monitor`
+/// 翻转后、`write_track_arms` 武装变化后、100 ms live 轮询（见
+/// [`RecordControl::refresh_record_live_status`]）。
+/// 变化守卫：100 ms 轮询每跳都调这里，⛔ 不每跳都写属性（写属性会触发布局）。
+fn sync_input_monitor_view(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>) {
+    let host = engine.borrow();
+    let enabled = host.input_monitor_controls().enabled();
+    let status = input_monitor_status_text(host.input_monitor_status());
+    if ui.get_input_monitor_enabled() != enabled {
+        ui.set_input_monitor_enabled(enabled);
+    }
+    if ui.get_input_monitor_status().as_str() != status {
+        ui.set_input_monitor_status(status.into());
+    }
+}
+
 struct RecordControl {
     recorder: Rc<RefCell<crate::record_wav::Recorder>>,
     ui: slint::Weak<MainWindow>,
@@ -13160,6 +13226,9 @@ struct RecordControl {
     playhead_tick: Rc<dyn Fn() -> u64>,
     /// ⭐ T-FIX-748：预备拍发声的引擎端口（`None` ⇒ 无声预备拍，见 `CountInEnginePort`）。
     count_in_engine: Option<Rc<dyn CountInEnginePort>>,
+    /// ⭐ T-FIX-2006051：输入监听的引擎端口（`None` ⇒ 直连接线没有引擎，
+    /// 武装聚合与状态镜面不接；开关回调本身在 `wire_transport_with_wiring` 持另一份引擎）。
+    engine: Option<Rc<RefCell<EngineHost>>>,
     /// ⭐ T-FIX-748：进行中的预备拍会话（`None` ⇒ 不在预备拍里）。
     count_in_session: RefCell<Option<CountInSession>>,
     /// ⭐ T-FIX-748：预备拍边界轮询（25 ms；只在会话进行中启动）。
@@ -13249,6 +13318,14 @@ impl RecordControl {
         let Some(ui) = self.ui.upgrade() else {
             return;
         };
+        // ⭐ T-FIX-2006051：100 ms live 轮询里的监听镜面（变化守卫在
+        // `sync_input_monitor_view` 内，只在（开关，状态文本）变化时写界面）。
+        // 接住 GUI 事件之外的变化：撤销/重做改武装（`Op::SetTrackArmed` 不经
+        // `write_track_arms`）、MCP/TUI 改武装、端点看护将来写 `device_lost`。
+        // 放在 `live == None` 的早退之前 —— 空闲时也要镜面。
+        if let Some(engine) = &self.engine {
+            sync_input_monitor_view(&ui, engine);
+        }
         let live = match self.recorder.try_borrow() {
             Ok(recorder) => recorder.live_status(),
             Err(_) => return,
@@ -14252,6 +14329,38 @@ impl RecordControl {
             }
         }
         ui.set_track_arms(booleans(arms));
+        // ⭐ T-FIX-2006051：武装聚合 —— 监听是否出声的第二条件（第一条件是引擎开关）。
+        // `arms` 只含音频轨的武装态（切换拒绝非音频轨、播种只取音频轨），这里按模型
+        // 再卡一次 kind（与引擎 `InputMonitorControls::armed` 的注释口径一致）。
+        // 直连接线没有引擎（`engine == None`）时只写界面，不写引擎。
+        if let Some(engine) = &self.engine {
+            engine
+                .borrow()
+                .set_input_monitor_armed(self.any_armed_audio_track(ids, arms));
+            sync_input_monitor_view(ui, engine);
+        }
+    }
+
+    /// ⭐ T-FIX-2006051：按模型算"有已武装音频轨"（监听出声的武装条件）。
+    ///
+    /// 有工程可读时按 `TrackV3::is_armed() && kind == Audio` 聚合（与引擎
+    /// `InputMonitorControls::armed` 注释口径一致）；读不到工程时退回 `arms` 的
+    /// 任一武装（`arms` 本身只含音频轨，见播种处的过滤）。
+    fn any_armed_audio_track(&self, ids: &[yeban_model::EntityId], arms: &[bool]) -> bool {
+        if let Some(any) = self.undo.as_ref().and_then(|port| {
+            port.with_project(|project| {
+                ids.iter().zip(arms.iter()).any(|(id, armed)| {
+                    *armed
+                        && project
+                            .tracks
+                            .get(id)
+                            .is_some_and(|track| track.kind == yeban_model::TrackKind::Audio)
+                })
+            })
+        }) {
+            return any;
+        }
+        arms.iter().any(|armed| *armed)
     }
 
     /// 起录结果的产品落点：失败 ⇒ `recording` 保持 false，错误照常上报。
@@ -14344,6 +14453,8 @@ fn install_record_control(
     // ⭐ T-FIX-748：录音端口收进 `RecordWiring`（`clippy::too_many_arguments`
     // 的硬线是 7；automation.rs 同款做法）。
     wiring: RecordWiring,
+    // ⭐ T-FIX-2006051：输入监听的引擎端口（`None` ⇒ 直连接线没有引擎）。
+    engine: Option<Rc<RefCell<EngineHost>>>,
 ) -> (Rc<RefCell<crate::record_wav::Recorder>>, Rc<RecordControl>) {
     let recorder = Rc::new(RefCell::new(crate::record_wav::Recorder::new()));
     RECORDER_FOR_SWITCH.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&recorder)));
@@ -14396,6 +14507,7 @@ fn install_record_control(
         outcome: wiring.outcome,
         playhead_tick: wiring.playhead_tick,
         count_in_engine: wiring.count_in_engine,
+        engine,
         // ⭐ T-FIX-748：起录时才建会话；此前不在预备拍里。
         count_in_session: RefCell::new(None),
         count_in_watch: slint::Timer::default(),
@@ -53859,6 +53971,9 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
         "transport-count-in" => {
             let _ = ui.invoke_key_action("d".into(), false, true, true, false);
         }
+        // ⭐ T-FIX-2006051：输入监听开关 —— 走带栏按钮与菜单项共用同一个分派点
+        // （`toggle-input-monitor` 回调），⛔ 不另写 toggle 逻辑。
+        "transport-input-monitor" => ui.invoke_toggle_input_monitor(),
         "master-reset-fader" => ui.invoke_mixer_master_fader_reset(),
         "master-toggle-mono" => {
             ui.set_control_room_mono(!ui.get_control_room_mono());

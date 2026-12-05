@@ -271,6 +271,14 @@ impl ElementRegistry {
             "预备拍小节数（0 = 关）",
             false,
         );
+        // ⭐ T-FIX-2006051：走带栏输入监听开关（与菜单同一分派点）。
+        registry.add(
+            "transport-input-monitor-button",
+            ElementKind::Button,
+            "transport_bar.slint",
+            "输入监听开关",
+            false,
+        );
         for (id, label) in [
             ("transport-punch-in-button", "设置 Punch-in 打点"),
             ("transport-punch-out-button", "设置 Punch-out 打点"),

@@ -1054,6 +1054,10 @@ export component MainWindow inherits Window {
     // （见 `bridge::MACRO_MAPPING_PANEL_NOT_WIRED` 与判据 `the_op_enum_has_a_macro_mapping_write_path`）。
     in-out property <[string]> macro-mapping-summaries: [];
     in-out property <bool> metronome-on: false;
+    // ⭐ T-FIX-2006051：输入监听开关镜面（唯一写者是宿主 `sync_input_monitor_view`）。
+    in-out property <bool> input-monitor-enabled: false;
+    // 输入监听状态文本（宿主按引擎 `InputMonitorStatus` 译成中文：未开启/待武装/监听中/设备丢失）。
+    in property <string> input-monitor-status: "";
     // 节拍器音量（0..=100 百分比）：文档 `transport.metronome_volume` 的镜面，
     // 唯一写者是宿主（装配读一次 / 提交后 / 快照发布那一跳校正）。
     in-out property <int> metronome-volume: 100;
@@ -1884,6 +1888,7 @@ export component MainWindow inherits Window {
     callback preset-bypass-toggle(bool);
     callback toggle-ai-drawer();
     callback toggle-metronome();
+    callback toggle-input-monitor();
     // T-FIX-2005379：播放标记点入口（与工程模型同源，宿主提交 op）。
     callback marker-add();
     callback marker-jump-next();
@@ -2045,6 +2050,8 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("跳转到循环起点"); activated => { root.command-execute("transport-jump-to-loop-start"); } }
             MenuItem { title: @tr("节拍器开关 (Cmd/Ctrl+Alt+N)"); activated => { root.command-execute("transport-metronome"); } }
             MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍开关：关 (Cmd/Ctrl+Alt+D)") : root.count-in-bars == 1 ? @tr("预备拍开关：1 小节 (Cmd/Ctrl+Alt+D)") : @tr("预备拍开关：2 小节 (Cmd/Ctrl+Alt+D)"); activated => { root.command-execute("transport-count-in"); } }
+            // ⭐ T-FIX-2006051：输入监听开关（与走带栏按钮同一分派点）。
+            MenuItem { title: root.input-monitor-enabled ? @tr("输入监听开关：开") : @tr("输入监听开关：关"); activated => { root.command-execute("transport-input-monitor"); } }
         }
         Menu {
             title: @tr("混音");
@@ -2565,6 +2572,9 @@ export component MainWindow inherits Window {
                 is-recording: root.is-recording;
                 // ⭐ T-FIX-2005061：预备拍档位下传走带栏按钮（镜面，见 transport_bar.slint）。
                 count-in-bars: root.count-in-bars;
+                // ⭐ T-FIX-2006051：输入监听开关＋状态文本镜面（宿主唯一写者）。
+                input-monitor-enabled: root.input-monitor-enabled;
+                input-monitor-status: root.input-monitor-status;
                 record-count-in-visible: root.record-count-in-visible;
                 record-count-in-seconds: root.record-count-in-seconds;
                 record-gap-warning-visible: root.record-gap-warning-visible;
@@ -2627,6 +2637,9 @@ export component MainWindow inherits Window {
                 // `command-execute("transport-count-in")` 分派点（`Action::ToggleCountIn`），
                 // ⛔ 不另写 toggle 逻辑。
                 cycle-count-in => { root.command-execute("transport-count-in"); }
+                // ⭐ T-FIX-2006051：走带栏监听按钮 → 与菜单同一个
+                // `command-execute("transport-input-monitor")` 分派点，⛔ 不另写 toggle 逻辑。
+                toggle-input-monitor => { root.command-execute("transport-input-monitor"); }
                 // ⭐ T-FIX-918：顶栏 MIDI 入口 → 同一命令落点（与文件菜单同一条）。
                 midi-entry => { root.command-execute("midi-quickstart"); }
                 toggle-loop() => { root.transport-toggle-loop(); }

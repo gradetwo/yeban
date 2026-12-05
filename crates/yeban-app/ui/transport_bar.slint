@@ -768,6 +768,14 @@ export component TransportHeaderBar inherits Rectangle {
     //     `command-execute("transport-count-in")` 落点，⛔ 不另写 toggle 逻辑。
     in-out property <int> count-in-bars: 0;
     callback cycle-count-in();
+    // ⭐ T-FIX-2006051：输入监听开关镜面（引擎 `InputMonitorControls` 的 UI 面）。
+    //    唯一写者是宿主（`set_input_monitor_enabled` 翻转后 `sync_input_monitor_view`
+    //    回填；`input-monitor-status` 由宿主按 `InputMonitorStatus` 译成中文）。
+    //    按钮与走带菜单项共用同一个 `command-execute("transport-input-monitor")` 落点，
+    //    ⛔ 不另写 toggle 逻辑。增益不做 UI 入口（引擎默认 unity，见 REPORT §6 残差）。
+    in-out property <bool> input-monitor-enabled: false;
+    in property <string> input-monitor-status: "";
+    callback toggle-input-monitor();
     in-out property <bool> is-looping: true;
     // 节拍器开/关镜面：唯一写者是 `host::apply_action` 的 `ToggleMetronome` 臂
     // （`ui.set_metronome_on`）；按钮与 `Cmd/Ctrl+Alt+N` 共用同一个落点。
@@ -1392,6 +1400,46 @@ export component TransportHeaderBar inherits Rectangle {
                             clicked => { root.cycle-count-in(); }
                         }
                         TooltipBubble { text: @tr("预备拍小节数（点击循环 0/1/2）"); is-visible: btn_count_in_touch.has-hover; }
+                    }
+
+                    // 4c. ⭐ T-FIX-2006051：输入监听开关（此前 GUI 无入口，用户无法开启输入监听；
+                    //     引擎控制面 `InputMonitorControls` 自 T-FIX-2005372 已就绪、零调用）。
+                    //     按钮与走带菜单项共用同一个 `command-execute("transport-input-monitor")`
+                    //     分派点；开态 = 引擎开关已开（是否出声还看有无已武装音频轨，见 tooltip）。
+                    //     宽度跟译文走（与预备拍同款 `preferred-width` 口径）：中文 56px 下限，
+                    //     de/fr 长译文不裁字；⛔ 不许退回固定宽度。
+                    btn_input_monitor := Rectangle {
+                        width: Math.max(56px, monitor_label.preferred-width + 16px);
+                        height: 24px;
+                        border-radius: 3px;
+                        accessible-role: button;
+                        accessible-id: "transport-input-monitor-button";
+                        accessible-label: @tr("输入监听开关");
+                        // T-FIX-2003167 同款口径：把引擎监听状态暴露给屏读器。
+                        accessible-value: root.input-monitor-status;
+                        accessible-action-default => { root.toggle-input-monitor(); }
+                        background: root.input-monitor-enabled
+                            ? Tokens.skin-arm.with-alpha(0.32)
+                            : (btn_input_monitor_touch.has-hover ? Tokens.bg-lane2 : transparent);
+                        border-width: (root.input-monitor-enabled || btn_input_monitor_touch.has-hover) ? 1px : 0px;
+                        border-color: root.input-monitor-enabled
+                            ? Tokens.skin-arm.with-alpha(0.70)
+                            : Tokens.line-strong;
+                        monitor_label := Text {
+                            text: @tr("监听");
+                            color: root.input-monitor-enabled ? Theme.accent : Tokens.skin-text-dim;
+                            font-size: 11px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        btn_input_monitor_touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.toggle-input-monitor(); }
+                        }
+                        TooltipBubble {
+                            text: @tr("输入监听：") + root.input-monitor-status;
+                            is-visible: btn_input_monitor_touch.has-hover;
+                        }
                     }
 
                     // ⭐ T-FIX-840：Punch-in / Punch-out 真打点入口（此前只有假承诺注释）。
