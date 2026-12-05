@@ -192,6 +192,8 @@ Versions on anonymous branches are not drawn in the Time Machine, so they cannot
 clicked either — to continue from such a version you must switch to the branch that holds
 it. Only the drawn nodes are versions you can click back to.
 
+If you edit after undoing, the edit forks a new branch: the versions you had undone on the old branch are no longer reachable — neither by redo nor by clicking them in the Time Machine; the panel only draws the active branch's first-parent chain.
+
 \screenshot{ch02-undo-tree}{The Undo Tree graph with a historical node selected and highlighted}
 
 \section{Help Topic Mapping}
@@ -217,7 +219,7 @@ Undo is versioning: Time Machine & \texttt{project-undo-tree} \\
 \end{tabular}
 \end{table}
 
-\paragraph{What you will be able to do} Create, open, save and reuse a project, return to any historical version with the Time Machine, and explain what a \texttt{.yeban} container holds.
+\paragraph{What you will be able to do} Create, open, save and reuse a project, return to any reachable historical version with the Time Machine, and explain what a \texttt{.yeban} container holds.
 
 \begin{exercise}
 Create a project from a template, set tempo to 96 BPM and time signature 3/4; save it, then save it as a template; make several edits, undo with Cmd/Ctrl+Z and jump back to the earliest version with the Time Machine; finally quit, reopen from Recent Projects in the startup chooser and verify the settings survived.
