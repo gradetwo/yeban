@@ -45,12 +45,13 @@
 //!    音符的**绝对 tick** 仍按 `ppq` 换算后**原样**落到工程上，⛔ 不做与速度有关的换算。
 //! 3. **不量化**：[`scale_ticks`] 是**纯比例**换算（`tick × MODEL_PPQ ÷ ppq`），
 //!    ⛔ 不吸附到工程网格；`ppq` 除不尽时按整数除法**截断**。
-//! 4. **默认按文件轨道拆分**：[`MidiImportOptions::split_tracks`] 缺省 `true`，
-//!    从第二条含音符的 MTrk 起各新建音轨、空 MIDI 片段、摆放与到 master 的路由；
-//!    目标片段由 [`MidiImportOptions`] 决定（`None` 时取第一条非 master 音轨、该轨的
-//!    第一个摆放），仅首条 MTrk 用它。⛔ 不按**通道**拆分：同一 MTrk 的不同通道仍进
-//!    同一片段，通道值逐音符保留。GUI / CLI 都用缺省值且无关闭开关，只有 MCP 能显式
-//!    传 `splitTracks=false` 合并进目标片段。
+//! 4. **默认按文件轨道拆分；单 MTrk 跨通道时按通道拆**：[`MidiImportOptions::split_tracks`]
+//!    缺省 `true`——多 MTrk 文件从第二条含音符的 MTrk 起各新建音轨、空 MIDI 片段、摆放与
+//!    到 master 的路由，仅首条 MTrk 使用目标片段；⚠ T-FIX-2005387 起，**只有 1 条 MTrk 且
+//!    音符跨多个通道**时改为按通道拆，轨名带 ` · Channel N`（1 基）。目标片段由
+//!    [`MidiImportOptions`] 决定（`None` 时取第一条非 master 音轨、该轨的第一个摆放）。
+//!    `split_tracks=false` 时全部音符仍进同一个目标片段，通道值逐音符保留。GUI / CLI 都用
+//!    缺省值且无关闭开关，只有 MCP 能显式传 `splitTracks=false`。
 //! 5. **歌词只做"唯一才归属"**（⭐ `#317`）：按**文件 tick** 看，恰 1 颗**起点**音符
 //!    ∧ 恰 1 条非空严格 UTF-8 歌词 ⇒ 写进那颗音符的 `syllable`；其余逐条计入
 //!    [`MidiLyricCounts::dropped`]。⛔ 按文件序猜和弦、⛔ 一颗词复制给多颗、
@@ -173,6 +174,17 @@ pub fn cc10_to_pan(value: u8) -> f32 {
     }
 }
 
+/// 拆轨分区：普通文件按 MTrk；单 MTrk 多通道文件按通道。
+///
+/// `channel: None` 表示按文件轨拆分（MTrk 粒度），`Some(ch)` 表示同一 MTrk 内
+/// 的通道粒度。两种分区不混用：只有「格式 0/单 MTrk ∧ 音符跨多个通道」才按通道，
+/// 其余输入逐字保持原按轨行为。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct ImportPartition {
+    track: usize,
+    channel: Option<u8>,
+}
+
 /// 导入选项。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MidiImportOptions {
@@ -180,7 +192,9 @@ pub struct MidiImportOptions {
     pub track_id: Option<EntityId>,
     /// 目标片段；`None` = 目标音轨的**第一个**摆放（`placement`）。
     pub clip_id: Option<EntityId>,
-    /// 是否拆分多轨（若为 true 且为多轨文件，含有音符的后续轨道将自动创建新音轨/片段/摆放/路由；若为 false，所有音符塞入目标片段）。
+    /// 是否拆分（默认 true）。多 MTrk 文件按文件轨拆；单 MTrk 且音符跨多个
+    /// 通道的文件按通道拆（T-FIX-2005387），新轨名带 ` · Channel N`。含音符的
+    /// 后续分区自动创建新音轨/片段/摆放/路由；false 时所有音符塞入目标片段。
     ///
     /// ⭐ 自动连 master：每个新建音轨都会在路由图里连一条到 master 的边
     /// （`ConnectRouting`，`TrackToBus`，单位增益），导入的音符无需手动接线即可出声；
@@ -1728,8 +1742,9 @@ fn plan_sections(
 ///
 /// ## 归属与换算
 ///
-/// - **音轨归属**与音符走**同一条** `track_destinations` 规则（拆分开启时按 `MTrk`，
-///   否则统一进目标轨）⇒ CC 与它所在那条轨的音符落在同一个 `track_id` 上；
+/// - **音轨归属**与音符走**同一条** `track_destinations` 规则（拆分开启时按 `MTrk`；
+///   单 MTrk 多通道时按 `(MTrk, 通道)`，否则统一进目标轨）⇒ CC 与它所在那条轨的
+///   音符落在同一个 `track_id` 上；
 /// - **数值换算**：CC 7 / CC 10 走 D2 的声学换算（见 [`cc7_to_decibels`] /
 ///   [`cc10_to_pan`]）；**其余控制器（D4）不换算**，原始 7 位值 `0..=127` 原样进
 ///   `AutomationTarget::MidiCc` 泳道 —— 渲染侧的 `CcProbe` 与 SFZ 的 `*_onccN` /
@@ -1754,8 +1769,9 @@ fn plan_sections(
 fn plan_cc_lanes(
     parsed: &ParsedMidi,
     project: &YebanProjectV1,
-    track_destinations: &BTreeMap<usize, (EntityId, EntityId)>,
+    track_destinations: &BTreeMap<ImportPartition, (EntityId, EntityId)>,
     dest_track_id: EntityId,
+    split_by_channel: bool,
 ) -> (Vec<Op>, usize) {
     // ① 折成 (目标 → tick → 值)：`BTreeMap` 的键序给出确定顺序，后到者覆盖同 tick。
     let mut curves: BTreeMap<AutomationTarget, BTreeMap<u64, f32>> = BTreeMap::new();
@@ -1765,8 +1781,18 @@ fn plan_cc_lanes(
     let mut lane_channels: BTreeMap<AutomationTarget, u8> = BTreeMap::new();
     let mut attached = 0usize;
     for cc in &parsed.control_changes {
+        let partition = ImportPartition {
+            track: cc.track,
+            channel: split_by_channel.then_some(cc.channel),
+        };
         let track_id = track_destinations
-            .get(&cc.track)
+            .get(&partition)
+            .or_else(|| {
+                track_destinations.get(&ImportPartition {
+                    track: cc.track,
+                    channel: None,
+                })
+            })
             .map_or(dest_track_id, |(id, _)| *id);
         let (target, value) = match cc.controller {
             CC_CHANNEL_VOLUME => (
@@ -2119,6 +2145,11 @@ fn split_track_name(parsed: &ParsedMidi, track_index: usize) -> (String, Option<
     (format!("Track {}", track_index + 1), None)
 }
 
+/// 通道拆轨的轨名：保留 MTrk 名/乐器名/程序名回退结果，再补 1 基通道号。
+fn channel_labeled_name(base: &str, channel: u8) -> String {
+    format!("{base} · Channel {}", u16::from(channel) + 1)
+}
+
 /// ADR-0013 D3：某个 `MTrk` 上文本等于已采纳名字的事件条数（这些条目已落地）。
 ///
 /// 去重后只有一个候选值时，该轨所有有效条目的文本都等于它 ⇒ 全部算 attached。
@@ -2158,29 +2189,50 @@ pub fn plan_midi_import(
     // ⭐ ADR-0014 D2：弯音的逐音符归属（唯一发声才归属）。
     let (bend_curves, bends_attached) = attach_pitch_bends(parsed);
 
-    let note_tracks: Vec<usize> = {
-        let mut set = BTreeSet::new();
-        for note in &parsed.notes {
-            set.insert(note.track);
-        }
-        set.into_iter().collect()
-    };
-
-    let mut ops: Vec<Op> = Vec::with_capacity(parsed.notes.len() + note_tracks.len() * 5);
-
-    let mut track_destinations: BTreeMap<usize, (EntityId, EntityId)> = BTreeMap::new();
-    // ⭐ T-FIX-2003160：纯 CC 文件 `note_tracks` 为空 —— 用 CC 事件里最小的 MTrk 下标当
-    //   首轨（⛔ 不再 `note_tracks[0]` 越界 panic）。它只为 `dest_imported_end` 的过滤与
-    //   `track_destinations` 的缺省条目服务；纯 CC 时前者为空集、后者让 CC 落目标轨。
-    let first_track = note_tracks.first().copied().unwrap_or_else(|| {
-        parsed
-            .control_changes
+    // ⭐ T-FIX-2005387：单 MTrk 多通道文件按通道拆轨。只有「文件只有 1 条轨 ∧
+    //   音符跨多个通道」才切到通道粒度；多轨文件仍按 MTrk，单通道文件仍不拆，
+    //   旧行为逐字不变。`split_tracks=false` 是显式不拆，通道粒度也不启用。
+    let split_by_channel = options.split_tracks
+        && parsed.tracks == 1
+        && parsed
+            .notes
             .iter()
-            .map(|cc| cc.track)
-            .min()
-            .unwrap_or(0)
-    });
-    track_destinations.insert(first_track, (dest_track_id, dest_clip_id));
+            .map(|note| note.channel)
+            .collect::<BTreeSet<_>>()
+            .len()
+            > 1;
+    let partition_of = |note: &ParsedNote| ImportPartition {
+        track: note.track,
+        channel: split_by_channel.then_some(note.channel),
+    };
+    let note_partitions: Vec<ImportPartition> = parsed
+        .notes
+        .iter()
+        .map(partition_of)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+
+    let mut ops: Vec<Op> = Vec::with_capacity(parsed.notes.len() + note_partitions.len() * 5);
+
+    let mut track_destinations: BTreeMap<ImportPartition, (EntityId, EntityId)> = BTreeMap::new();
+    // ⭐ T-FIX-2003160：纯 CC 文件 `note_partitions` 为空 —— 用 CC 事件里最小的 MTrk 下标
+    //   当首轨（⛔ 不再 `[0]` 越界 panic）。它只为 `dest_imported_end` 的过滤与
+    //   `track_destinations` 的缺省条目服务；纯 CC 时前者为空集、后者让 CC 落目标轨。
+    let first_partition = note_partitions
+        .first()
+        .copied()
+        .unwrap_or_else(|| ImportPartition {
+            track: parsed
+                .control_changes
+                .iter()
+                .map(|cc| cc.track)
+                .min()
+                .unwrap_or(0),
+            channel: None,
+        });
+    let first_track = first_partition.track;
+    track_destinations.insert(first_partition, (dest_track_id, dest_clip_id));
 
     // ⭐ T-FIX-354：先算目标摆放要不要撑长（⛔ 不是事后补救：扩展 op 必须与音符
     // 在**同一批次**里，否则中途失败会留下一个"音符已进、摆放仍短"的半成品）。
@@ -2189,7 +2241,7 @@ pub fn plan_midi_import(
     let dest_imported_end = parsed
         .notes
         .iter()
-        .filter(|note| !options.split_tracks || note.track == first_track)
+        .filter(|note| !options.split_tracks || partition_of(note) == first_partition)
         .map(|note| model_note_span(note, parsed.ppq).1)
         .max()
         .unwrap_or(0);
@@ -2223,7 +2275,7 @@ pub fn plan_midi_import(
         // ⭐ T-FIX-1010：主总线节点**只发一次**。旧写法在轨道循环里按未变更的
         // routing_graph.nodes 判断 ⇒ 第二轨再发一次 AddRoutingNode(master_bus)
         // 触发 DuplicateEntityId，整批导入事务失败。
-        if note_tracks.len() > 1
+        if note_partitions.len() > 1
             && !project
                 .routing_graph
                 .nodes
@@ -2233,31 +2285,37 @@ pub fn plan_midi_import(
                 node: project.master_bus_track_id,
             });
         }
-        // ⭐ T-FIX-2003160：纯 CC 文件 `note_tracks` 为空 ⇒ `[1..]` 会越界 panic；
+        // ⭐ T-FIX-2003160：纯 CC 文件分区为空 ⇒ `[1..]` 会越界 panic；
         //   `iter().skip(1)` 对空切片安全（零次迭代），有音符轨时行为逐字不变。
-        for &track_index in note_tracks.iter().skip(1) {
+        for &partition in note_partitions.iter().skip(1) {
+            let track_index = partition.track;
             let new_track_id = derive_note_id();
             let new_clip_id = derive_note_id();
             let placement_id = derive_note_id();
             let edge_id = derive_note_id();
 
             // ⭐ ADR-0013：D1/D2 回退链（FF 03 → FF 04 → FF 08 → 机器名）。
-            let (track_name, adopted_kind) = split_track_name(parsed, track_index);
+            let (base_name, adopted_kind) = split_track_name(parsed, track_index);
+            let track_name = partition.channel.map_or_else(
+                || base_name.clone(),
+                |channel| channel_labeled_name(&base_name, channel),
+            );
             // ⭐ ADR-0013 D3：只有真正被采纳为轨名的那一类才记 attached。
             match adopted_kind {
                 Some(MidiAuxEventKind::TrackName) => {
                     // M1-D11①：分轨采纳的 FF 03 轨名同样记 attached（此前漏记，
-                    // 损失表把已落地的轨名也报丢）。
+                    // 损失表把已落地的轨名也报丢）。通道拆轨的最终名带通道后缀，
+                    // 记账仍按**源名**，避免把已采纳的 FF 03 误报成丢失。
                     track_names_attached +=
-                        adopted_name_events(&parsed.track_names, track_index, &track_name);
+                        adopted_name_events(&parsed.track_names, track_index, &base_name);
                 }
                 Some(MidiAuxEventKind::InstrumentName) => {
                     instrument_names_attached +=
-                        adopted_name_events(&parsed.instrument_names, track_index, &track_name);
+                        adopted_name_events(&parsed.instrument_names, track_index, &base_name);
                 }
                 Some(MidiAuxEventKind::ProgramName) => {
                     program_names_attached +=
-                        adopted_name_events(&parsed.program_names, track_index, &track_name);
+                        adopted_name_events(&parsed.program_names, track_index, &base_name);
                 }
                 _ => {}
             }
@@ -2265,7 +2323,7 @@ pub fn plan_midi_import(
             let track_duration = parsed
                 .notes
                 .iter()
-                .filter(|n| n.track == track_index)
+                .filter(|note| partition_of(note) == partition)
                 .map(|n| scale_ticks(n.end_tick.max(n.start_tick.saturating_add(1)), parsed.ppq))
                 .max()
                 .unwrap_or(MODEL_PPQ)
@@ -2325,13 +2383,13 @@ pub fn plan_midi_import(
                 },
             });
 
-            track_destinations.insert(track_index, (new_track_id, new_clip_id));
+            track_destinations.insert(partition, (new_track_id, new_clip_id));
         }
     }
 
     ops.extend(parsed.notes.iter().enumerate().map(|(note_index, note)| {
         let (target_track_id, target_clip_id) = track_destinations
-            .get(&note.track)
+            .get(&partition_of(note))
             .copied()
             .unwrap_or((dest_track_id, dest_clip_id));
 
@@ -2360,8 +2418,13 @@ pub fn plan_midi_import(
 
     // ⭐ ADR-0015 D2/D4：CC ⇒ 自动化泳道。排在**新建轨 ops 之后**（拆分开启时
     // `SetAutomationLane` 的 `old_lane` 前置检查要求目标音轨已存在），⛔ 不新建音轨。
-    let (lane_ops, cc_attached) =
-        plan_cc_lanes(parsed, project, &track_destinations, dest_track_id);
+    let (lane_ops, cc_attached) = plan_cc_lanes(
+        parsed,
+        project,
+        &track_destinations,
+        dest_track_id,
+        split_by_channel,
+    );
     ops.extend(lane_ops);
 
     // 分桶自检：既不重叠也不漏（`read == attached + dropped`）。
@@ -2376,6 +2439,28 @@ pub fn plan_midi_import(
     let mut tempo = tempo_adoption_op(parsed, project, target_empty);
     let mut time_signature = time_signature_adoption_op(parsed, project, target_empty);
     let mut track_name = track_name_adoption_op(parsed, project, dest_track_id, first_track);
+    if split_by_channel {
+        // 首通道落在调用方目标轨上：同样把通道号写进轨名。若文件有唯一轨名，
+        // 以它为基名；否则沿用目标轨现名（⛔ 不静默改名成空串）。
+        let channel = first_partition
+            .channel
+            .expect("按通道拆分时首分区必有通道号");
+        let current_name = project
+            .tracks
+            .get(&dest_track_id)
+            .map(|track| track.name.clone())
+            .unwrap_or_default();
+        let base_name = match track_name.op.as_ref() {
+            Some(Op::SetTrackName { new_name, .. }) => new_name.clone(),
+            _ => current_name.clone(),
+        };
+        let final_name = channel_labeled_name(&base_name, channel);
+        track_name.op = (current_name != final_name).then_some(Op::SetTrackName {
+            track_id: dest_track_id,
+            old_name: current_name,
+            new_name: final_name,
+        });
+    }
     let mut key_signature = key_signature_adoption_op(parsed, project, target_empty);
     // ⭐ [ARCH-EXT-002]：导体轨名 / `FF 01` 文本 ⇒ `project.title`；`FF 02` ⇒ `project.author`。
     let mut title = adopt_title(parsed, project, target_empty);
@@ -2461,7 +2546,7 @@ pub fn plan_midi_import(
     let mut audible_notes = 0usize;
     for note in &parsed.notes {
         let (_, target_clip_id) = track_destinations
-            .get(&note.track)
+            .get(&partition_of(note))
             .copied()
             .unwrap_or((dest_track_id, dest_clip_id));
         let (start, end) = model_note_span(note, parsed.ppq);
@@ -4557,6 +4642,128 @@ pub mod tests {
             !volume.1.points.values().any(|point| point.tick == 480),
             "ch10 的 tick 480 点不得落进泳道"
         );
+    }
+    /// T-FIX-2005387 主判据：单 MTrk、两个通道 ⇒ 按通道拆成两条模型轨；
+    /// 新轨名带 1 基通道号；目标轨也带首通道号；音符按通道各归其轨。
+    #[test]
+    fn a_single_mtrk_with_multiple_channels_splits_by_channel() {
+        let mut ch0_a = note(60, 100, 0, 480);
+        ch0_a.channel = 0;
+        let mut ch1 = note(62, 90, 240, 720);
+        ch1.channel = 1;
+        let mut ch0_b = note(64, 80, 480, 960);
+        ch0_b.channel = 0;
+        let project = yeban_model::samples::filled_project();
+        let plan = plan_midi_import(
+            &project,
+            &parsed(960, vec![ch0_a, ch1, ch0_b]),
+            &MidiImportOptions::default(),
+        )
+        .expect("单 MTrk 多通道必须能导入");
+
+        let mut added_tracks = plan.ops.iter().filter_map(|op| match op {
+            Op::AddTrack { track, .. } => Some(track.name.as_str()),
+            _ => None,
+        });
+        let new_name = added_tracks.next().expect("第二通道必须新建一条轨");
+        assert!(
+            new_name.contains("Channel 2"),
+            "新轨名必须带通道信息: {new_name}"
+        );
+        assert!(added_tracks.next().is_none(), "两个通道只许多一条轨");
+
+        let dest_rename = plan.ops.iter().find_map(|op| match op {
+            Op::SetTrackName { new_name, .. } => Some(new_name.as_str()),
+            _ => None,
+        });
+        assert!(
+            dest_rename.is_some_and(|name| name.contains("Channel 1")),
+            "首通道目标轨名必须带通道信息: {dest_rename:?}"
+        );
+
+        let mut by_channel: BTreeMap<Option<u8>, BTreeSet<EntityId>> = BTreeMap::new();
+        for op in &plan.ops {
+            if let Op::AddNote { track_id, note, .. } = op {
+                by_channel
+                    .entry(note.channel)
+                    .or_default()
+                    .insert(*track_id);
+            }
+        }
+        assert_eq!(
+            by_channel[&Some(0)],
+            BTreeSet::from([dest_rename_target(&plan)]),
+            "通道 0 的两颗音符必须都进目标轨"
+        );
+        assert_eq!(by_channel[&Some(1)].len(), 1, "通道 1 必须恰进一条新轨");
+        assert_ne!(
+            by_channel[&Some(1)].first().copied(),
+            Some(dest_rename_target(&plan)),
+            "通道 0/1 不能落同一条轨"
+        );
+    }
+
+    fn dest_rename_target(plan: &MidiImportPlan) -> EntityId {
+        // `SetTrackName` 的目标就是导入目标轨；用它避开报告字段（报告只给 clip）。
+        plan.ops
+            .iter()
+            .find_map(|op| match op {
+                Op::SetTrackName { track_id, .. } => Some(*track_id),
+                _ => None,
+            })
+            .expect("主判据必须有首轨重命名")
+    }
+
+    /// T-FIX-2005387 负对照：同一个单 MTrk 只有通道 0 ⇒ 不拆轨、不重命名，
+    /// 所有音符仍进调用方目标片段。
+    #[test]
+    fn a_single_channel_mtrk_keeps_the_existing_single_track_behavior() {
+        let project = yeban_model::samples::filled_project();
+        let plan = plan_midi_import(
+            &project,
+            &parsed(960, vec![note(60, 100, 0, 480), note(62, 90, 240, 720)]),
+            &MidiImportOptions::default(),
+        )
+        .expect("单通道必须能导入");
+        assert!(
+            !plan.ops.iter().any(|op| matches!(op, Op::AddTrack { .. })),
+            "单通道不得新建轨"
+        );
+        assert!(
+            !plan
+                .ops
+                .iter()
+                .any(|op| matches!(op, Op::SetTrackName { .. })),
+            "单通道不得改写目标轨名"
+        );
+        for op in &plan.ops {
+            if let Op::AddNote { clip_id, .. } = op {
+                assert_eq!(*clip_id, plan.clip_id, "单通道音符必须全进目标片段");
+            }
+        }
+    }
+
+    /// T-FIX-2005387 回归：多 MTrk 文件仍按文件轨拆，不因通道逻辑改道。
+    #[test]
+    fn multiple_mtrks_still_split_by_file_track_not_channel() {
+        let mut track0 = note(60, 100, 0, 480);
+        track0.track = 0;
+        let mut track1 = note(62, 90, 240, 720);
+        track1.track = 1;
+        let mut source = parsed(960, vec![track0, track1]);
+        source.tracks = 2;
+        let project = yeban_model::samples::filled_project();
+        let plan = plan_midi_import(&project, &source, &MidiImportOptions::default())
+            .expect("多轨必须能导入");
+        let names: Vec<&str> = plan
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::AddTrack { track, .. } => Some(track.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(names, vec!["Track 2"], "多轨仍按 MTrk 命名且不带通道后缀");
     }
 }
 
