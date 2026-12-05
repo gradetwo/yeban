@@ -119,8 +119,7 @@ são wow e flutter do transporte: modulam o sinal inteiro (seco incluído),
 e não um delay modulado só do molhado, estilo chorus. Sua fase e deriva
 são funções puras de \texttt{(seed, frame)}, então a mesma semente
 renderiza bit a bit igual. O estágio de fita tem 31 amostras de latência
-de ida e volta de oversampling, reportadas ao dispositivo e incluídas no
-PDC.
+de ida e volta de oversampling, derivadas pelo renderizador offline da latência informada pelo próprio estágio de fita e incluídas no PDC; não são gravadas na declaração de latência do dispositivo do modelo (ADR-0078).
 
 Aviso: o channel strip também tem \texttt{filter\_drive}; isso é drive de
 filtro (um estágio de filtro do channel strip), não saturação de fita. Ele
