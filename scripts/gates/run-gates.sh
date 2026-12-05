@@ -108,6 +108,11 @@ gate_docs() {
   # + 3 个 #[path] 判据包装）逐条登记，且每条都做机检（包装链里必须有 #[test] / [[test]]
   # 段仍写 harness=false）；新增未登记文件或例外变了性质 ⇒ 红。
   run "test-criteria-presence" python3 scripts/gates/check_test_criteria_presence.py
+  # UI 空心判据门禁（T-FIX-2006116）：行为判据名义下的源码 contains 空壳
+  # （只读仓库源码再 `.contains`、无运行时信号）—— 新增/加厚即红；债务台账
+  # `scripts/guards/ui_shell_criteria_baseline.json` 逐文件登记数量，只许降不许升。
+  # 纯 Python 标准库、零编译，属 light 档。
+  run "ui-shell-criteria" python3 scripts/guards/check_ui_shell_criteria.py
   # 纪律检查表门（账本 R261「五组」里**可无歧义机械化**的 3 条）:
   #   C1  `scripts/**` 里真代码含 `git commit` 的脚本必须由显式开关（--commit / DRY_RUN）把关
   #   C3  ci.yml 的上传步必须保留 `if-no-files-found: error`（⛔ 退回 `warn` 会让"没产出"变成绿）

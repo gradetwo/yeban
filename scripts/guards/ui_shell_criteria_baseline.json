@@ -755,6 +755,12 @@
     "runtime_signals": 3,
     "shell_tests": 2
   },
+  "undo_redo_wiring.rs": {
+    "class": "shell_only",
+    "markers": 0,
+    "runtime_signals": 0,
+    "shell_tests": 2
+  },
   "undo_tree_close_button.rs": {
     "class": "mixed_runtime_and_shell",
     "markers": 0,

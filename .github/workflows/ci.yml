@@ -236,6 +236,15 @@ jobs:
           # （4 个 harness=false 运行期腿 / 3 个 #[path] 判据包装）。
           python3 scripts/gates/check_test_criteria_presence.py
 
+      # T-FIX-2006116：UI 空心判据门禁 —— 行为判据名义下的源码 contains 空壳
+      # （只读仓库源码再 `.contains`、无运行时信号）新增/加厚即红；债务台账
+      # `scripts/guards/ui_shell_criteria_baseline.json` 逐文件登记数量，只许降不许升。
+      # ⚠ 必须逐条直调（§22.6）：只把文件丢进 scripts/guards/ 不进 CI。
+      - name: UI 空心判据门禁（shell-only 判据债务台账）
+        run: |
+          set -euo pipefail
+          python3 scripts/guards/check_ui_shell_criteria.py
+
       # §21: `verify/audio_pins.py` 此前只 print 三个摘要、**零断言**、且全库无执行者 ——
       # 于是「三个常量是独立推导出来的」只是文档里的一句话，没人能判它是真是假。
       # 本步把它变成**有退出码**的判据：三个摘要必须与 `tests/render_audio_clips.rs`
