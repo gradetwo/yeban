@@ -158,7 +158,7 @@ Timecode-Raster aus der Taktart des Projekts. Bei ungültiger Taktart
 meldet die App den Grund wörtlich (z. B. „拍号非法，无法计算片段长度“ — Text der chinesischen UI), statt still
 einen Standardwert einzusetzen.
 
-Nach dem Öffnen eines Projekts ist der einzige Weg, die Taktart zu ändern, MCP: `setTimeSignature` (Taktart auf oberster Ebene) und `setTimeSignaturePoint` (ein Punkt in der Taktartkarte); die GUI hat keinen Eintrag zum Bearbeiten der Taktart.
+Nach dem Öffnen eines Projekts gibt es zwei Wege, die Taktart zu ändern: die Taktart-Anzeige in der Transportleiste (zum Bearbeiten anklicken, Zähler/Nenner eingeben, z.\,B. 3/4; die Taktstriche ordnen sich nach der neuen Taktart neu, vorhandene Clips behalten ihre Ticks) und MCP: `setTimeSignature` (Taktart auf oberster Ebene) und `setTimeSignaturePoint` (ein Punkt in der Taktartkarte).
 
 \screenshot{ch02-new-project-details}{Der Tab „Neues Projekt“ mit den vier Eingaben: Tempo, Tonart, Taktart und Sample-Rate}
 
