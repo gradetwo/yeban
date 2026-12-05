@@ -453,8 +453,11 @@ pub struct WavExportReport {
     pub bits: u16,
     /// 文件字节数。
     pub bytes: u64,
-    /// 渲染输出的位级摘要（十六进制；来自 `RenderOutput::digest`）。
+    /// 导出文件**字节**的 SHA256（小写十六进制）；读不到文件时如实退回渲染摘要。
+    /// 口径见 [`Self::digest_kind`]。
     pub digest: String,
+    /// 摘要口径：`"file-sha256"` = 导出文件字节；`"render-output"` = 渲染摘要（文件读取失败）。
+    pub digest_kind: &'static str,
     /// 本次导出用的音源名（如实登记；文件样本会写出路径／帧数／采样率）。
     pub source: String,
     /// 真的进了母带的**音频摆放个数**（`ClipContent::Audio`；0 = 没有音频片段发声）。
@@ -895,6 +898,19 @@ fn apply_loudness_preset(
     // 摘要描述的是**最终**样本（与 `render_core` 的"主推子后重算"同款纪律）。
     *digest = hex_digest(&RenderOutput::digest_of(samples));
     Ok(WavLoudnessReport::from_preset_and_outcome(preset, &outcome))
+}
+
+/// 导出文件**字节**的 SHA256（小写十六进制）。读不到文件 ⇒ `None`（⛔ 不编摘要）。
+fn file_sha256_hex(path: &std::path::Path) -> Option<String> {
+    use sha2::Digest;
+    let bytes = std::fs::read(path).ok()?;
+    let digest = sha2::Sha256::digest(&bytes);
+    let mut text = String::with_capacity(64);
+    for byte in digest.iter() {
+        use core::fmt::Write;
+        let _ = write!(text, "{byte:02x}");
+    }
+    Some(text)
 }
 
 /// `RenderOutput::digest`（`[u8; 32]`）→ 小写十六进制（与 `render_core` 同款编码）。
@@ -1754,6 +1770,12 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
         planned_container,
         adm.as_ref(),
     )?;
+    // 审计 122：digest 口径改为导出文件字节的 SHA256（不是渲染样本的摘要）。
+    // 已写出的文件读不到 ⇒ 如实退回原来的渲染摘要，并用 digest_kind 标明口径。
+    let (digest, digest_kind) = match file_sha256_hex(path) {
+        Some(hex) => (hex, "file-sha256"),
+        None => (digest, "render-output"),
+    };
     Ok(WavExportReport {
         path: path.to_path_buf(),
         container: planned_container.name(),
@@ -1772,6 +1794,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
         bits,
         bytes,
         digest,
+        digest_kind,
         source: source_label,
         audio_clips_rendered: rendered.audio_clips_rendered,
         audio_clip_spans: rendered.audio_clip_spans,
@@ -2141,6 +2164,12 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
         planned_container,
         adm.as_ref(),
     )?;
+    // 审计 122：digest 口径改为导出文件字节的 SHA256（不是渲染样本的摘要）。
+    // 已写出的文件读不到 ⇒ 如实退回原来的渲染摘要，并用 digest_kind 标明口径。
+    let (digest, digest_kind) = match file_sha256_hex(path) {
+        Some(hex) => (hex, "file-sha256"),
+        None => (digest, "render-output"),
+    };
     let report = WavExportReport {
         path: path.to_path_buf(),
         container: planned_container.name(),
@@ -2159,6 +2188,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm(
         bits,
         bytes,
         digest,
+        digest_kind,
         source: source_label,
         audio_clips_rendered,
         audio_clip_spans,
