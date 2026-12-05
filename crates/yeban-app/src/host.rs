@@ -55184,9 +55184,10 @@ const PIANO_STEP_PITCH_BASE: i32 = 84;
 
 #[must_use]
 fn piano_step_pitch(row: i32) -> Option<u8> {
-    u8::try_from(PIANO_STEP_PITCH_BASE - row)
-        .ok()
-        .filter(|pitch| *pitch <= 127)
+    if !(0..=PIANO_STEP_PITCH_BASE).contains(&row) {
+        return None;
+    }
+    u8::try_from(PIANO_STEP_PITCH_BASE - row).ok()
 }
 
 fn roll_base_pitch(ui: &MainWindow) -> u8 {
