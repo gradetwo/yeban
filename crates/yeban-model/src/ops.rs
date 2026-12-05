@@ -3784,7 +3784,7 @@ impl Op {
     }
 
     /// 纯结构化逆操作：只使用本操作自带的载荷，不读文档。
-    fn structural_inverse(&self) -> Result<Self, ModelError> {
+    pub fn structural_inverse(&self) -> Result<Self, ModelError> {
         let inverse = match self {
             Self::AddNote {
                 track_id,

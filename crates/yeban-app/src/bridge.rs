@@ -7477,8 +7477,6 @@ impl ViewState {
         timecode_for_ticks_with_grid(self.timecode_grid(), self.bar_grid.as_deref(), ticks)
     }
 
-    /// 非主总线轨道的名称（`[UI-GRID-001]` 轨道包头列的文本源）。
-    #[must_use]
     /// T-FIX-2005608：每轨在父子森林中的深度（与 `tracks` 同序同长）。
     #[must_use]
     pub fn track_folder_depths(&self) -> Vec<i32> {
@@ -7498,6 +7496,8 @@ impl ViewState {
             *flag = collapsed;
         }
     }
+    /// 非主总线轨道的名称（`[UI-GRID-001]` 轨道包头列的文本源）。
+    #[must_use]
     pub fn track_names(&self) -> Vec<String> {
         self.tracks.iter().map(|track| track.name.clone()).collect()
     }
