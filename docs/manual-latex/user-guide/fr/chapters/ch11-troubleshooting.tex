@@ -85,6 +85,21 @@ Les millisecondes de tampon de la ligne d'état sont une valeur **nominale** (im
 négociées $\div$ taux d'échantillonnage), pas une latence aller-retour mesurée ; une mesure
 aller-retour demande une mesure en boucle.
 
+Dans la ligne d’état « Sortie actuelle : appareil · taux Hz · canaux · tampon … », le taux
+en Hz est la valeur négociée par l’appareil, qui peut différer du taux du projet. Le sélecteur
+de taux d’échantillonnage des réglages audio commence par « Suivre le projet (taux du projet) »
+puis liste les taux standard pris en charge par l’appareil ; si l’appareil en prend en charge
+moins de deux, le panneau affiche « Cet appareil ne prend pas en charge le changement de taux
+d’échantillonnage » au lieu du sélecteur, et en cas d’écart entre projet et appareil le panneau
+l’indique séparément. Si le changement de périphérique de sortie échoue, l’application ramène
+ensemble le fichier de réglages, la valeur vive utilisée par la boucle de production et l’index
+à l’écran vers l’ancienne sortie, et affiche le toast « Échec du changement de périphérique de
+sortie : … ; retour à la sortie précédente » : un appareil simplement absent ne devient donc
+jamais un mauvais choix par défaut au prochain démarrage. Les millisecondes de tampon sont une
+valeur nominale (nombre de trames divisé par le taux), pas une latence aller-retour mesurée.
+
+Les réglages audio n'offrent aucun commutateur de fréquence d'échantillonnage : elle est décidée par la négociation avec la carte de sortie et suit l'appareil.
+
 \subsection{Valeurs sûres par défaut}
 
 Les services d'écoute réseau (MCP HTTP) ne se lient qu'à l'adresse de loopback \texttt{127.0.0.1},

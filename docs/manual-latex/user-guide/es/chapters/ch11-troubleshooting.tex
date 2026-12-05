@@ -85,6 +85,19 @@ marcha y el índice seleccionado en el panel — y avisa «~Error al cambiar la 
 volvió al dispositivo anterior~». Un cambio fallido nunca deja el estado a medias en el que
 los ajustes dicen A y en realidad suena B.
 
+En la línea de estado «Salida actual: dispositivo · Hz · canales · búfer …», el valor en
+Hz es la tasa negociada con el dispositivo y puede diferir de la tasa del proyecto. El selector
+de tasa de muestreo de los ajustes de audio empieza por «Seguir proyecto (tasa del proyecto)» y
+luego lista las tasas estándar que admite el dispositivo; si admite menos de dos, el panel
+muestra «Este dispositivo no admite cambiar la tasa de muestreo» en lugar del selector, y si
+proyecto y dispositivo difieren el panel lo indica aparte. Si falla el cambio de dispositivo de
+salida, la aplicación revierte a la vez el archivo de ajustes, el valor vivo de la producción y
+el índice en pantalla al dispositivo anterior, y muestra el toast «Error al cambiar el
+dispositivo de salida: …; se ha vuelto al dispositivo anterior», de modo que un dispositivo
+ausente en ese momento nunca queda como mal valor por defecto en el próximo arranque.
+
+Los ajustes de audio no ofrecen ningún selector de frecuencia de muestreo: la fija la negociación con el dispositivo de salida y sigue al dispositivo.
+
 \subsection{Valores seguros por defecto}
 
 Los servicios de escucha de red (MCP HTTP) se vinculan solo a la dirección de

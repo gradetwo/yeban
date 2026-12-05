@@ -80,6 +80,19 @@ Ausgabe und den gewählten Index im Panel — und meldet „Ausgabegerät wechse
 ...; auf das vorherige Ausgabegerät zurückgefallen``. Ein gescheiterter Wechsel hinterlässt
 also nie den halben Zustand, in dem die Einstellungen A sagen und tatsächlich B spielt.
 
+In der Statuszeile „Aktuelle Ausgabe: Gerät · Hz · Kanäle · Puffer …“ ist der Hz-Wert die
+vom Gerät ausgehandelte Rate und kann von der Projekt-Sample-Rate abweichen. Der
+Sample-Rate-Wähler in den Audio-Einstellungen beginnt mit „Projekt folgen (Projekt-Rate)“ und
+listet danach die vom Gerät unterstützten Standardraten; unterstützt das Gerät weniger als zwei,
+zeigt das Panel „Dieses Gerät unterstützt keinen Sample-Rate-Wechsel“ statt des Wählers, und
+bei Abweichung zwischen Projekt und Gerät erscheint ein eigener Hinweis. Scheitert der Wechsel
+des Ausgabegeräts, rollt die Anwendung Einstellungsdatei, den Live-Wert der Produktionsschleife
+und den Anzeigeindex gemeinsam auf das vorherige Ausgabegerät zurück und zeigt den Toast
+„Wechsel des Ausgabegeräts fehlgeschlagen: …; auf das vorherige Ausgabegerät zurückgesetzt“ —
+ein nur gerade abwesendes Gerät wird so nie zum schlechten Standard beim nächsten Start.
+
+In den Audioeinstellungen gibt es keinen Samplerate-Umschalter: Die Rate wird beim Aushandeln mit dem Ausgabegerät festgelegt und folgt dem Gerät.
+
 \subsection{Sichere Standardwerte}
 
 Netzwerk-Lauschdienste (MCP HTTP) binden nur die Loopback-Adresse \texttt{127.0.0.1},

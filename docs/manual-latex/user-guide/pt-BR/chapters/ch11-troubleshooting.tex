@@ -83,6 +83,19 @@ selecionado no painel — e avisa «~Falha ao trocar o dispositivo de saída: ..
 o dispositivo anterior~». Uma troca falha nunca deixa o estado pela metade em que as
 configurações dizem A e o áudio de fato sai em B.
 
+Na linha de status «Saída atual: dispositivo · Hz · canais · buffer …», o valor em Hz é
+a taxa negociada com o dispositivo e pode diferir da taxa do projeto. O seletor de taxa de
+amostragem dos ajustes de áudio começa por «Seguir projeto (taxa do projeto)» e depois lista as
+taxas padrão aceitas pelo dispositivo; se ele aceitar menos de duas, o painel mostra «Este
+dispositivo não permite trocar a taxa de amostragem» no lugar do seletor, e se projeto e
+dispositivo diferirem o painel avisa à parte. Se a troca do dispositivo de saída falhar, o app
+reverte juntos o arquivo de ajustes, o valor vivo da produção e o índice na tela para o
+dispositivo anterior, e mostra o toast «Falha ao trocar o dispositivo de saída: …; revertido ao
+dispositivo anterior», de modo que um dispositivo apenas ausente agora nunca vira um padrão ruim
+na próxima inicialização.
+
+As configurações de áudio não oferecem troca de taxa de amostragem: ela é decidida na negociação com o dispositivo de saída e acompanha o dispositivo.
+
 \subsection{Padrões seguros}
 
 Serviços de escuta de rede (MCP HTTP) vinculam somente o endereço de loopback

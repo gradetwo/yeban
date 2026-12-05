@@ -78,6 +78,21 @@ The buffer milliseconds in the status line are a **nominal** value (negotiated b
 $\div$ sample rate), not a measured round-trip latency; a measured round trip needs a
 loopback measurement.
 
+In the status line "Current output: device · sample rate Hz · channels · buffer …", the Hz
+value is the rate the device negotiated, which may differ from the project sample rate. The
+sample-rate selector in Audio Settings starts with "Follow project (the project rate)" and then
+lists the standard rates the device supports; when the device supports fewer than two standard
+rates, the panel shows "This device does not support sample-rate switching" instead of a
+selector, and when project and device rates differ the panel shows a separate notice. If
+switching the output device fails, the app rolls back the settings file, the live value used by
+the production loop, and the on-screen index to the previous output device together, and shows
+the toast "Switching output device failed: …; reverted to the previous output device", so a
+device that is merely absent right now never becomes a bad default on the next launch. The
+buffer milliseconds are a nominal value obtained by dividing the buffer frame count by the
+sample rate, not a measured round-trip latency.
+
+The audio settings offer no sample-rate switch: the rate is decided by negotiation with the output device and follows the device.
+
 \subsection{Safe defaults}
 
 Network-listening services (MCP HTTP) bind only the loopback address \texttt{127.0.0.1},
