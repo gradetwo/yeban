@@ -147,7 +147,7 @@
 //! - `docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md` §3（`ARCH-RT-001..005`、
 //!   `ARCH-PDC-001..002`、`ARCH-TOP-002`、`ARCH-DET-001`）
 //! - `docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md` `ROAD-M2-001..008`
-//! - `docs/ledger/engine-rt-notes.md`（API 核验出处与 TODO 清单）
+//! - `docs/ledger/engine-rt-notes.md`（API 核验出处）
 #![deny(missing_docs)]
 // 红线 8 [AGENTS.md §2] 只对 model/theory/dsp/render 强制 forbid(unsafe_code)。
 // 本 crate 需要 FTZ/DAZ 的 MXCSR/FPCR 写入与快照指针的引用计数操作, 因此**不能**
