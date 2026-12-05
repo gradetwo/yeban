@@ -11256,7 +11256,7 @@ $ python3 scripts/gates/check_phase_status.py   # 退出 0
 - **实施**:
   - `crates/yeban-mcp/src/domain/import_midi.rs`:
     - `MidiImport` 结构体新增字段 `adopted_tempo_map: Option<std::collections::BTreeMap<u64, f64>>` 与 `adopted_time_signature_map: Option<std::collections::BTreeMap<u64, (u8, u8)>>`。
-    - `plan()` 中从生成的 `Op::SetTempoPoint` 与 `Op::SetTimeSignaturePoint` 收集变速与拍号点；当目标为空且整类零丢失时，若未产生增量 op 则回退读工程现值 `tempo_map` / `time_signature_map`。
+    - `plan()` 中从生成的 `Op::SetTempoPoint` 与 `Op::SetTimeSignaturePoint` 收集变速与拍号点；当目标为空且整类零丢失时，若未产生增量 op 则回退读工程现值 `tempo_map` / `time_signature_map`。⚠ 2026-12-04 更正：tempo 现已改为**非空工程也采纳**（T-FIX-2005325）；本句只记录当时的实现。
     - `describe()` 中向返回 JSON 对象新增 `adoptedTempoMap` 与 `adoptedTimeSignatureMap`（以 tick 为字符串键的字典形式呈现）。
   - `crates/yeban-mcp/src/tools.rs`:
     - 同步更新 `yeban_import_midi` 的 summary，明确记录 `adoptedTempoMap` 与 `adoptedTimeSignatureMap` 的字段形态与口径。
@@ -14556,18 +14556,29 @@ deny／lockfile 四作业真跑，四条代码腿全 **skipped steps=0** ⇒ **�
 
 ### 文档对账：MIDI 导入的 tempo / 拍号口径（2026-10-29，⭐ 只改注释，0 行为改动）
 
+> ⚠ **2026-12-04 更正（T-FIX-2005325 之后）**：本节 2026-10-29 的“非空工程整类
+> `dropped` tempo”与所列旧判据名**已过期**。当前行为是：**非空工程也采纳**文件里的
+> tempo（tick 0 落标量、tick > 0 落 map），只把拍号继续当内容门槛并响亮报损失。
+> 现行判据是 `crates/yeban-midi/src/import.rs:4719` 的
+> `a_non_empty_project_adopts_tempo_but_keeps_meter_and_names_the_meter_it_did_not_adopt`；
+> `adopt_tempo` 的 `_target_empty` 参数已不使用，`adopt_time_signature` 才守空工程门槛
+> （`import.rs:1132-1156`）。下列原文保留为 2026-10-29 的历史记录。
+
 **触发**：接手时核 handover §10.7 D2（"tempo map 不导入／工程速度模型是单一标量／没有判据钉住"），
 现读代码发现三句前提**都不成立**（`#349`／`c34679a5` 之后的现状）：
 
 1. `yeban-model` 已有 `project.tempo_map` / `time_signature_map`（`project.rs:1649` 起），
    写入走 `Op::SetTempoPoint`（`ops.rs:3183`）；tick 0 不许进 map（`project.rs:2276` 判 `TempoMapZeroTick`）。
 2. `yeban-midi::import::adopt_tempo`（:741）/ `adopt_time_signature`（:917）**确实读 `parsed.tempos`**：
-   目标工程**没有内容**（`import_target_is_empty` :662）时 tick 0 落标量、tick > 0 落 map；
-   **有**内容时整类 `dropped` 并点名每个值与 tick。
-3. **判据已在**：`yeban-midi/src/import.rs` 的 `multi_tempo_and_meter_changes_are_adopted_into_maps_with_zero_loss`
-   （:3886）与 `two_tempo_and_meter_changes_are_loud_losses_that_name_every_value`（:3800）；
-   `yeban-app/src/import_midi.rs` 的 `a_single_tick_zero_tempo_is_adopted_into_the_project_bpm`（:328）、
-   `a_tempo_map_does_not_touch_the_project_bpm_and_names_every_value`（:386，非空工程、拒收理由是内容门槛）。
+   **当时（2026-10-29）**的做法是目标工程**没有内容**（`import_target_is_empty` :662）时 tick 0 落标量、
+   tick > 0 落 map；**有**内容时整类 `dropped` 并点名每个值与 tick。⚠ 该“有内容整类
+   `dropped`”已被 2026-12-04 的更正在本节顶部推翻；tempo 现在无条件采纳，拍号才守门槛。
+3. **判据在（2026-12-04 现行）**：`yeban-midi/src/import.rs:5379` 的
+   `multi_tempo_and_meter_changes_are_adopted_into_maps_with_zero_loss`；
+   `import.rs:4719` 的 `a_non_empty_project_adopts_tempo_but_keeps_meter_and_names_the_meter_it_did_not_adopt`；
+   `yeban-app/src/import_midi.rs:775` 的 `a_single_tick_zero_tempo_is_adopted_into_the_project_bpm`。
+   2026-10-29 原列的 `a_tempo_map_does_not_touch_the_project_bpm_and_names_every_value`
+   与 `two_tempo_and_meter_changes_are_loud_losses_that_name_every_value` 均已不存在。
 
 **本批改动（全部是注释/文档，⛔ 无策略变更、⛔ 无判据改名）**：
 

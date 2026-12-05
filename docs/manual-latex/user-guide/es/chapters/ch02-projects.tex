@@ -173,6 +173,18 @@ Las lecturas de timecode tienen ancho fijo: 3 dígitos para el compás (desde 1)
 
 De dónde puede venir el error de compás inválido: la indicación de compás en la pestaña Nuevo proyecto es un paso a paso --- el numerador está limitado a 1--32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 ---, así que «invalid time signature, cannot compute clip length» no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.
 
+\subsection{Mapa de tempo y límite en tiempo real}
+
+El valor Tempo de la pestaña Nuevo proyecto es solo el BPM base (tick 0). Un proyecto
+también guarda un mapa de tempo (\texttt{tempo\_map}): el tick 0 usa el BPM base y un
+punto en tick $>0$ cambia el tempo desde ese tick. La interfaz actual no tiene editor
+de mapa de tempo; el mapa solo puede escribirse mediante la llamada MCP
+\texttt{setTempoPoint} o adoptarse en una importación MIDI. La exportación fuera de
+línea y el renderizado master MCP usan el mapa para convertir tick a fotograma. El
+transporte en tiempo real sigue a BPM base constante; al abrir un proyecto con un mapa
+de tempo no vacío aparece el aviso «el tiempo real no cambia el tempo» y la
+reproducción no sigue el mapa.
+
 \screenshot{ch02-new-project-details}{La pestaña Nuevo proyecto mostrando las cuatro entradas: tempo, armadura, indicación de compás y frecuencia de muestreo}
 
 \section{Deshacer es versionar: la Time Machine}

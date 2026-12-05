@@ -86,7 +86,9 @@ tick → 帧换算**只乘 `project.bpm`** ⇒ 变速工程在母带里**静默�
 
 1. **实时走带尚未变速**：`EngineRuntime` 的位置推进、节拍器
    （`MetronomePlan`）、循环边界、UI 拍格仍按 `project.bpm` 恒定速度。
-   `yeban-app` 的 `render_core` / `engine_host` 仍调用 `from_project`。
+   实时槽的 `engine_host` 仍走 `from_project`；**离线侧已经接上**：
+   `yeban-app` 的 `render_core` 调 `EngineSnapshot::from_project_with_tempo`
+   （`render_core.rs:835-840`），`yeban-render::EngineTimbre` 也走同一入口。
 2. **`time_signature_map` 仍不可闻**：本仓库没有"拍号影响 tick 时间"的语义
    （拍号只影响拍格显示与节拍器重音），因此不存在需要接的 tick→帧路径。
    若将来接入节拍器重音，另立切片。

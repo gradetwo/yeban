@@ -164,6 +164,18 @@ Les lectures de timecode sont à largeur fixe : 3 chiffres pour la mesure (dès 
 
 D'où peut venir l'erreur de signature invalide : dans l'onglet Nouveau projet, la signature est un pas-à-pas --- le numérateur est borné à 1--32 et le dénominateur ne parcourt que 1, 2, 4, 8, 16 et 32 --- donc « invalid time signature, cannot compute clip length » ne peut pas être déclenchée par le flux de création lui-même. Elle vient de fichiers de projet modifiés à la main, d'écritures via une API externe ou de la création de clips, c'est-à-dire d'entrées autres que le formulaire de création.
 
+\subsection{Carte de tempo et limite du temps réel}
+
+La valeur Tempo de l'onglet Nouveau Projet n'est que le BPM de base (tick 0). Un projet
+conserve aussi une carte de tempo (\texttt{tempo\_map}) : le tick 0 utilise le BPM de base,
+et un point au tick $>0$ change le tempo à partir de ce tick. L'interface actuelle n'a pas
+d'éditeur de carte de tempo ; la carte ne peut être écrite que par l'appel MCP
+\texttt{setTempoPoint} ou adoptée lors d'un import MIDI. L'export hors ligne et le rendu
+master MCP utilisent la carte pour la conversion tick--frame. Le transport temps réel
+reste à vitesse constante selon le BPM de base ; ouvrir un projet dont la carte de tempo
+n'est pas vide affiche l'avis « le temps réel ne change pas de tempo », et la lecture ne
+suit pas la carte.
+
 \screenshot{ch02-new-project-details}{L'onglet Nouveau projet montrant les quatre entrées : tempo, signature clé, signature temporelle et taux d'échantillonnage}
 
 \section{Annuler, c'est versionner : la machine à remonter le temps}

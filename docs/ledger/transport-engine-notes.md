@@ -344,7 +344,7 @@ $ bash scripts/dev/ci-verdict.sh line/transport-engine
 | 2 | **预备拍 count-in**（`count_in_bars`） | ⭐ **已实现（2026-11-29，T-FIX-748）**：起录时 app 侧 `RecordControl` 武装预备拍（强制节拍器计划 + 启动走带），预备拍点击在渲染输出里可观测，边界自动进入录音、恢复起录前状态；引擎本层仍不持有预备拍状态。 | —— |
 | 3 | **录音**（`ARCH-REC-*`） | ⭐ **已实现（2026-11-29 登记，T-FIX-748 复核）**：入口为 `RecordControl::toggle`（`host.rs`），Recorder 落盘 + 起录 tick 判据齐全（`record_landing_start_tick_and_target` 8 条）。本表原写“没有任何入口”已过期。 | —— |
 | 4 | **循环播放 / Back to Arrangement**（`ClipPlacement::loop_config`） | 未实现：走带是线性时钟 | `ROAD-M3-005`；需要"循环区间"进快照 + 走带回绕语义 |
-| 5 | **BPM 自动化 / 速度曲线** | 未实现：走带支持**常速度**（快照边界 `arm`），不支持速度自动化 | 需要模型侧的 tempo map；`arm` 已经是它的接入点 |
+| 5 | **BPM 自动化 / 速度曲线** | 未实现：走带支持**常速度**（快照边界 `arm`），不支持速度自动化 | 模型侧 `tempo_map` / `TempoMap` / `Op::SetTempoPoint` / MCP `setTempoPoint` **已存在**，离线渲染已消费；剩余待办是实时走带接线与速度曲线编辑 UI，不是模型容器 |
 | 6 | **拍号（时间码口径）** | ⭐ **已完成（projection + TimecodeGrid 已消费）**：`time_signature` 已投影进 `ViewState`（`bridge.rs` 三字段 `time_signature_numerator` / `time_signature_denominator` / `time_signature_display` + `bar_length_ticks`），`TimecodeGrid`（`bridge.rs:1114`）消费投影，`timecode_for_ticks` 按投影的拍号格式化（唯一换算在投影层）。 | —— |
 | 7 | **由 cpal 设备回调驱动** | 未实现：本切片与 `engine_host` 的既有边界一致 —— 命令后由控制面显式 `pump(1)` | **代价**：点一次播放会推进 1 个量子（128 帧 ≈ 2.7 ms）。设备接管后由设备时钟推进，**命令通道不变** |
 | 8 | **走带位置进 MCP 工具面** | 未实现：十个 `yeban_*` 工具里没有走带位（`feature-alignment.md` 的"走带"行仍记 MCP 无） | 需要人类裁决是否扩工具集（与音频导入同类问题） |

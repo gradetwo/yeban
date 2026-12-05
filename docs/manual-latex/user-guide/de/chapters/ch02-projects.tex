@@ -165,6 +165,17 @@ Timecode-Anzeigen haben feste Breite: 3 Stellen für den Takt (ab 1), 2 für den
 
 Woher der Fehler bei ungültiger Taktart kommen kann: Die Taktart im Tab „Neues Projekt“ ist ein Stepper --- der Zähler ist auf 1--32 begrenzt, der Nenner läuft nur durch 1, 2, 4, 8, 16 und 32 ---, daher kann „ungültige Taktart, Clip-Länge nicht berechenbar“ nicht vom Neuanlage-Fluss selbst ausgelöst werden. Er stammt aus von Hand geänderten Projektdateien, Schreibzugriffen über eine externe API oder dem Anlegen von Clips, also aus Eingaben außerhalb des Neuanlage-Formulars.
 
+\subsection{Tempo-map und Echtzeitgrenze}
+
+Der Tempo-Wert im Tab „Neues Projekt“ ist nur der Basis-BPM (Tick 0). Ein Projekt
+speichert zusätzlich eine Tempo-map (\texttt{tempo\_map}): Tick 0 nutzt den Basis-BPM,
+ein Punkt bei Tick $>0$ ändert das Tempo ab diesem Tick. Die aktuelle GUI hat keinen
+Tempo-map-Editor; die Map kann nur über den MCP-Aufruf \texttt{setTempoPoint} geschrieben
+oder beim MIDI-Import übernommen werden. Offline-Export und MCP-Master-Rendering nutzen
+die Map für die Tick-zu-Frame-Umrechnung. Der Echtzeit-Transport läuft weiterhin mit
+konstantem Basis-BPM; beim Öffnen eines Projekts mit nicht leerer Tempo-map erscheint
+der Hinweis „Echtzeit ändert das Tempo nicht“, und die Wiedergabe folgt der Map nicht.
+
 \screenshot{ch02-new-project-details}{Der Tab „Neues Projekt“ mit den vier Eingaben: Tempo, Tonart, Taktart und Sample-Rate}
 
 \section{Rückgängig ist Versionierung: die Zeitmaschine}

@@ -1,6 +1,6 @@
 # 调研：Beat This! 方法、许可与「夜半速度图」的落地路线
 
-- 结论先行：**夜半已有速度图容器与播放/渲染投影（`tempo_map` + `TempoMap`，#339），缺的是"从音频里测出速度变化"这一段作者工具**。Beat This! 是目前最合适的外部方法（MIT、权重公开、无 DBN、对变速友好），但它是 **~20M 参数 / 78 MB 的神经网络**，不能塞进实时音频线程，只能作为**离线分析**跑，产出 beat/downbeat 时间戳再喂给现有的 `SetTempoPoint` 通道。
+- 结论先行：**夜半已有速度图容器，离线渲染/导出已消费；实时走带仍未接线（`tempo_map` + `TempoMap`，#339）**，缺的是“从音频里测出速度变化”这一段作者工具。Beat This! 是目前最合适的外部方法（MIT、权重公开、无 DBN、对变速友好），但它是 **~20M 参数 / 78 MB 的神经网络**，不能塞进实时音频线程，只能作为**离线分析**跑，产出 beat/downbeat 时间戳再喂给现有的 `SetTempoPoint` 通道。
 - 本单只做方法调研与接入点建议，不搬代码、不改产品代码。
 
 ## 1. Beat This! 是什么（出处）
@@ -28,11 +28,11 @@
 ## 3. 夜半现状（唯一事实源，逐条 `file:line`）
 | 能力 | 现状 | 位置 |
 | --- | --- | --- |
-| 工程级速度 | `bpm` + `tempo_map: BTreeMap<u64, f64>`（tick>0 的变速点）+ `time_signature` / `time_signature_map` | `crates/yeban-model/src/project.rs:2555-2561` |
-| 速度图投影 | `TempoMap`：`new` / `constant` / `bpm_at_tick` / `frames_at_tick` / `frames_between_ticks` / `ticks_for_frames_from` / `micros_at_tick` / `ticks_at_micros`；空表逐位委托旧换算 | `crates/yeban-model/src/time_math.rs:123-425`，注释 `:66-79` |
-| 播放/渲染已消费速度图 | 引擎快照、合成器 tick→帧、音频片段、离线渲染、Logic 导出 | `crates/yeban-engine/src/snapshot.rs:979-981`、`synth.rs:4285-4289`、`audio_clip.rs:395`；`crates/yeban-render/src/engine_source.rs:279`、`logic.rs:3407/4728-4781` |
-| 写入通道 | `Op::SetTempoPoint`；MCP 的 `setTempoPoint` 形态；MIDI 导入会写 `tempo_map` | `crates/yeban-model/src/ops.rs:3054/4757`；`crates/yeban-mcp/src/domain/notes.rs:2265/4056`；`crates/yeban-mcp/src/domain/import_midi.rs:393` |
-| 界面 | 只有**单一 bpm 输入**与启动页 **tap tempo**，**没有速度图编辑器** | `crates/yeban-app/ui/app.slint:296/404/680/1393/1709` |
+| 工程级速度 | `bpm` + `tempo_map: BTreeMap<u64, f64>`（tick>0 的变速点）+ `time_signature` / `time_signature_map` | `crates/yeban-model/src/project.rs:2705-2711`；`tempo()` 在 `:2903-2905` |
+| 速度图投影 | `TempoMap`：`new` / `constant` / `bpm_at_tick` / `frames_at_tick` / `frames_between_ticks` / `ticks_for_frames_from` / `micros_at_tick` / `ticks_at_micros`；空表逐位委托旧换算 | `crates/yeban-model/src/time_math.rs:102-454`，注释 `:92-100` |
+| 离线渲染/导出的消费面 | 引擎快照、合成器 tick→帧、音频片段、离线渲染、Logic 导出已消费速度图；**实时走带没有消费** | `crates/yeban-engine/src/snapshot.rs:1132-1149`、`synth.rs:4293-4303`、`audio_clip.rs:479-484`；`crates/yeban-app/src/render_core.rs:835-840`、`crates/yeban-render/src/engine_source.rs:231-234`、`crates/yeban-render/src/logic.rs:1638-1640/5006-5049`；实时边界 `crates/yeban-app/src/engine_host.rs:281-289` |
+| 写入通道 | `Op::SetTempoPoint`；MCP 的 `setTempoPoint` 形态；MIDI 导入会写 `tempo_map` | `crates/yeban-model/src/ops.rs:1234-1241/3184-3211/5159-5169`；`crates/yeban-mcp/src/domain/notes.rs:2263`；schema `schemas/mcp-tools.schema.json:8266-8298`；`crates/yeban-mcp/src/domain/import_midi.rs:393` |
+| 界面 | 只有**单一 bpm 输入**与启动页 **tap tempo**，**没有速度图编辑器** | `crates/yeban-app/ui/app.slint:312/718` |
 | **音频测速** | **完全没有**（`grep -iE "beat.?detect|beatgrid|detect_bpm|tempo_detect"` = 0 命中） | 全仓 |
 
 ⇒ 缺口被精确界定为：**"音频 → beat/beat-grid → `SetTempoPoint` 序列"** 这一跳。**不是**播放层缺能力，也不是模型缺容器。
