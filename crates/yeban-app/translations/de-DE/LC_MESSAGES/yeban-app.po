@@ -1178,9 +1178,6 @@ msgstr "Klaviertasten-Spalte"
 msgid "音符网格画布"
 msgstr "Notenraster-Arbeitsfläche"
 
-msgid "音符 {}"
-msgstr "Note {}"
-
 msgid "力度泳道"
 msgstr "Anschlagstärke-Spur"
 
@@ -2542,9 +2539,6 @@ msgstr "B speichern"
 msgid "对比 A→B"
 msgstr "A→B vergleichen"
 
-msgid "实测 · 尚未导出（导出后显示真峰值与 LUFS）"
-msgstr "Gemessen · noch nicht exportiert (True Peak und LUFS erscheinen nach dem Export)"
-
 msgid "导出实测：真峰值 / 积分响度 / LRA"
 msgstr "Export-Messwerte: True Peak / integrierte Lautheit / LRA"
 
@@ -3122,9 +3116,6 @@ msgstr "Keine Frequenzgangdaten"
 
 msgid "第 {} 件"
 msgstr "Gerät {}"
-
-msgid "截止 {} Hz"
-msgstr "Grenzfrequenz {} Hz"
 
 msgid "扫描失败"
 msgstr "Scan fehlgeschlagen"

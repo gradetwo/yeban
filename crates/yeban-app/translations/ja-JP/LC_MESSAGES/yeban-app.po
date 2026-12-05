@@ -1178,9 +1178,6 @@ msgstr "ピアノ鍵盤列"
 msgid "音符网格画布"
 msgstr "ノートグリッドキャンバス"
 
-msgid "音符 {}"
-msgstr "ノート{}"
-
 msgid "力度泳道"
 msgstr "ベロシティレーン"
 
@@ -2542,9 +2539,6 @@ msgstr "Bを保存"
 msgid "对比 A→B"
 msgstr "A→B を比較"
 
-msgid "实测 · 尚未导出（导出后显示真峰值与 LUFS）"
-msgstr "実測 · 未書き出し（書き出し後に真のピークと LUFS を表示）"
-
 msgid "导出实测：真峰值 / 积分响度 / LRA"
 msgstr "書き出し実測：真のピーク / 積分ラウドネス / LRA"
 
@@ -3122,9 +3116,6 @@ msgstr "周波数応答データなし"
 
 msgid "第 {} 件"
 msgstr "{} 番目"
-
-msgid "截止 {} Hz"
-msgstr "カットオフ {} Hz"
 
 msgid "扫描失败"
 msgstr "スキャン失敗"

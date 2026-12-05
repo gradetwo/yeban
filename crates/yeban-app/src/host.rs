@@ -61014,7 +61014,7 @@ mod clip_edit_ops_fade_drag_tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static SEQ: AtomicU64 = AtomicU64::new(0);
         let path = std::env::temp_dir().join(format!(
-            "yeban-t636-{}-{}.wav",
+            "yeban-t636-drag-{}-{}.wav",
             std::process::id(),
             SEQ.fetch_add(1, Ordering::Relaxed)
         ));

@@ -1178,9 +1178,6 @@ msgstr "Piano Key Column"
 msgid "音符网格画布"
 msgstr "Note Grid Canvas"
 
-msgid "音符 {}"
-msgstr "Note {}"
-
 msgid "力度泳道"
 msgstr "Velocity Lane"
 
@@ -2548,9 +2545,6 @@ msgstr "Save B"
 msgid "对比 A→B"
 msgstr "Compare A→B"
 
-msgid "实测 · 尚未导出（导出后显示真峰值与 LUFS）"
-msgstr "Measured · not exported yet (true peak and LUFS appear after export)"
-
 msgid "导出实测：真峰值 / 积分响度 / LRA"
 msgstr "Export measurements: true peak / integrated loudness / LRA"
 
@@ -3122,9 +3116,6 @@ msgstr "No Frequency Response Data"
 
 msgid "第 {} 件"
 msgstr "Unit {}"
-
-msgid "截止 {} Hz"
-msgstr "Cutoff {} Hz"
 
 msgid "扫描失败"
 msgstr "Scan failed"

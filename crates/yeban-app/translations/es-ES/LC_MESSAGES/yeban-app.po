@@ -1178,9 +1178,6 @@ msgstr "Columna de teclas de piano"
 msgid "音符网格画布"
 msgstr "Lienzo de rejilla de notas"
 
-msgid "音符 {}"
-msgstr "Nota {}"
-
 msgid "力度泳道"
 msgstr "Carril de velocidad"
 
@@ -2542,9 +2539,6 @@ msgstr "Guardar B"
 msgid "对比 A→B"
 msgstr "Comparar A→B"
 
-msgid "实测 · 尚未导出（导出后显示真峰值与 LUFS）"
-msgstr "Medido · aún sin exportar (el pico real y los LUFS aparecen tras exportar)"
-
 msgid "导出实测：真峰值 / 积分响度 / LRA"
 msgstr "Mediciones de exportación: pico real / sonoridad integrada / LRA"
 
@@ -3122,9 +3116,6 @@ msgstr "Sin datos de respuesta en frecuencia"
 
 msgid "第 {} 件"
 msgstr "Unidad {}"
-
-msgid "截止 {} Hz"
-msgstr "Corte {} Hz"
 
 msgid "扫描失败"
 msgstr "Error de escaneo"

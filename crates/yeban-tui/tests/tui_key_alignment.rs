@@ -103,8 +103,12 @@ fn new_track_f2_rename_and_move_track_have_tui_landings() {
     let mut app = App::with_demo().expect("demo app");
     let before = app.track_ids.len();
     let before_ids = app.track_ids.clone();
-    app.handle_key(key_with(KeyCode::Char('n'), KeyModifiers::CONTROL));
-    assert_eq!(app.track_ids.len(), before + 1, "Ctrl+N 应新建一条轨");
+    // GUI 键位：Ctrl+N = 新建工程，Ctrl+Shift+N = 新建轨（TUI 跟随 GUI）。
+    app.handle_key(key_with(
+        KeyCode::Char('n'),
+        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+    ));
+    assert_eq!(app.track_ids.len(), before + 1, "Ctrl+Shift+N 应新建一条轨");
     let new_ids: Vec<_> = app
         .track_ids
         .iter()

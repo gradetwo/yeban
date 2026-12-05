@@ -1178,9 +1178,6 @@ msgstr "피아노 키 열"
 msgid "音符网格画布"
 msgstr "노트 그리드 캔버스"
 
-msgid "音符 {}"
-msgstr "노트 {}"
-
 msgid "力度泳道"
 msgstr "벨로시티 레인"
 
@@ -2542,9 +2539,6 @@ msgstr "B 저장"
 msgid "对比 A→B"
 msgstr "A→B 비교"
 
-msgid "实测 · 尚未导出（导出后显示真峰值与 LUFS）"
-msgstr "실측 · 아직 내보내지 않음(내보낸 뒤 트루 피크와 LUFS 표시)"
-
 msgid "导出实测：真峰值 / 积分响度 / LRA"
 msgstr "내보내기 실측: 트루 피크 / 통합 라우드니스 / LRA"
 
@@ -3122,9 +3116,6 @@ msgstr "주파수 응답 데이터 없음"
 
 msgid "第 {} 件"
 msgstr "{} 번"
-
-msgid "截止 {} Hz"
-msgstr "컷오프 {} Hz"
 
 msgid "扫描失败"
 msgstr "스캔 실패"
