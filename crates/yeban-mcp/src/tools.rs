@@ -368,16 +368,17 @@ impl ErrorCode {
         Self::TrackNotFound,
     ];
 
-    /// 契约里的 20 个减去规范表格的 17 个 = **3 个 schema 原有码**
+    /// 契约里的 20 个减去规范表格的 16 个 = **4 个 schema 原有码**
     /// （架构 §7.2 表格未列，但 ADR-0001 D25 裁决保留）。
-    pub const SCHEMA_ONLY: [Self; 3] = [
+    pub const SCHEMA_ONLY: [Self; 4] = [
         Self::RoutingCycleDetected,
         Self::EntityNotFound,
+        Self::InvalidParameterRange,
         Self::PermissionDenied,
     ];
 
-    /// 架构 §7.2 表格里的 17 个领域错误码（表格顺序）。
-    pub const DOCUMENTED_TOOL_CODES: [Self; 17] = [
+    /// 架构 §7.2 表格里的 16 个领域错误码（表格顺序）。
+    pub const DOCUMENTED_TOOL_CODES: [Self; 16] = [
         Self::ProjectLocked,
         Self::FileNotFound,
         Self::IoError,
@@ -394,7 +395,6 @@ impl ErrorCode {
         Self::Busy,
         Self::ProposalNotFound,
         Self::Conflict,
-        Self::InvalidParameterRange,
     ];
 
     /// 规范字符串。

@@ -154,8 +154,8 @@ fn track_flag_kind(flag: TrackFlag) -> &'static str {
 fn the_error_code_tables_are_probed_without_a_wildcard() {
     assert_eq!(ErrorCode::ALL.len(), 21, "全部错误码");
     assert_eq!(ErrorCode::SCHEMA_CONTRACT.len(), 20, "契约 enum");
-    assert_eq!(ErrorCode::SCHEMA_ONLY.len(), 3);
-    assert_eq!(ErrorCode::DOCUMENTED_TOOL_CODES.len(), 17);
+    assert_eq!(ErrorCode::SCHEMA_ONLY.len(), 4);
+    assert_eq!(ErrorCode::DOCUMENTED_TOOL_CODES.len(), 16);
     // 探针命名的名字必须与 `as_str` 一致（21 个都要走一遍）。
     let mut names = BTreeSet::new();
     for code in ErrorCode::ALL {
@@ -177,8 +177,8 @@ fn the_error_code_tables_are_probed_without_a_wildcard() {
         .map(|c| code_name(*c))
         .collect();
     assert_eq!(contract.len(), 20, "表内不得重复");
-    assert_eq!(schema_only.len(), 3);
-    assert_eq!(documented.len(), 17);
+    assert_eq!(schema_only.len(), 4);
+    assert_eq!(documented.len(), 16);
     assert!(
         schema_only.is_subset(&contract),
         "SCHEMA_ONLY ⊆ SCHEMA_CONTRACT"
