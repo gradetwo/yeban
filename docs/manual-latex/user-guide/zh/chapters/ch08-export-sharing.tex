@@ -219,18 +219,21 @@ GUI 这条入口没有文件选择框，按模块路径约定落盘：已保存�
 可用 \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} 覆盖。要指定任意路径，走命令行
 \texttt{--export-midi <path>}；命令行不给 \texttt{--open} 时导出的是演示工程。
 
-导入侧，「文件 $	o$ 导入 MIDI 文件...」先弹原生文件选择框（	exttt{.mid}/
-	exttt{.midi}），取消则不写工程；无头/测试（NoPicker）才回落到模块路径（默认
-	exttt{ui-import.mid}，可用 	exttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} 覆盖）。
-目标片段优先当前选中的 MIDI 片段，否则取第一条非主轨及其第一个摆放；
-	extbf{默认按文件里的 MTrk 拆轨}：从第二条含音符的 MTrk 起，每条各新建音轨、
+导入侧，「文件 $\to$ 导入 MIDI 文件...」先弹原生文件选择框（\texttt{.mid}/
+\texttt{.midi}），取消则不写工程；无头/测试（NoPicker）才回落到模块路径（默认
+\texttt{ui-import.mid}，可用 \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} 覆盖）。
+目标片段优先当前选中的 MIDI 片段，否则取第一条\textbf{带 MIDI 摆放}的非主轨及其
+第一个 MIDI 摆放（音频摆放跳过）；目标轨一条摆放都没有时，按整段内容先自建空
+MIDI 片段与摆放；只有工程里根本没有非主轨（真正的空工程）才自建 MIDI 轨、片段
+与连线；非主轨都有摆放却没有一条 MIDI 摆放时，导入响亮拒绝，不会悄悄新建音轨。
+\textbf{默认按文件里的 MTrk 拆轨}：从第二条含音符的 MTrk 起，每条各新建音轨、
 MIDI 片段、摆放并接到主总线；同一 MTrk 的不同 MIDI 通道仍进同一片段，
 通道值逐音符保留（不按通道拆）。GUI 与命令行都用这个默认，没有关闭拆分的
-开关；只有 MCP 的 	exttt{yeban\_import\_midi} 可显式设
-	exttt{splitTracks=false} 让全部音符落进目标片段。导入是可撤销编辑，
+开关；只有 MCP 的 \texttt{yeban\_import\_midi} 可显式设
+\texttt{splitTracks=false} 让全部音符落进目标片段。导入是可撤销编辑，
 界面会显示丢失摘要。
 注意：导入带速度的 MIDI 时，即便工程已有内容，文件的 BPM 与
-	exttt{tempo\_map} 也会被采纳：tick 0 写 	exttt{bpm}，tick $>$ 0 写变更点，
+\texttt{tempo\_map} 也会被采纳：tick 0 写 \texttt{bpm}，tick $>$ 0 写变更点，
 工程里文件没有的旧速度点会被删除；已有音符绝对 tick 不变，但听感时长随新
 速度改变。拍号不同——只在空工程采纳。要直接指定来源文件，用
 \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}。

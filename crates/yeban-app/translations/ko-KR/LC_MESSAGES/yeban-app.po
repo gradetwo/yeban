@@ -1500,8 +1500,8 @@ msgstr "WAV 내보내기 (샘플 레이트 / 비트 뎁스 / 길이 옵션 열�
 msgid "导出 WAV"
 msgstr "WAV 내보내기"
 
-msgid "导入 MIDI（把 SMF 的音符导入第一条非主总线轨道）"
-msgstr "MIDI 가져오기 (SMF 노트를 첫 번째 비마스터 트랙으로 가져오기)"
+msgid "导入 MIDI（落进当前 MIDI 片段，否则第一条带 MIDI 摆放的非主轨；空轨先建片段，空工程才建轨）"
+msgstr "MIDI 가져오기 (현재 MIDI 클립으로, 없으면 MIDI 배치가 있는 첫 번째 비마스터 트랙으로; 빈 트랙은 클립을, 빈 프로젝트만 트랙을 만듭니다)"
 
 msgid "导入 MIDI"
 msgstr "MIDI 가져오기"

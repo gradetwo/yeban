@@ -554,7 +554,10 @@ pub fn usage_text() -> String {
                            同一套 (全十进制 ⇒ 序号; 否则名字子串, 大小写敏感; 命中 0 个 ⇒
                            列出可用音轨; 命中 >1 个 ⇒ 列出候选, 不猜);
                            缺省 = **第一条非 master 音轨**
-  --import-midi <path>     把标准 MIDI 文件里的音符导入**第一条非 master 音轨**, 每个音符的
+  --import-midi <path>     把标准 MIDI 文件里的音符导入目标: 当前选中的 MIDI 片段, 否则
+                           第一条**带 MIDI 摆放**的非主轨及其第一个 MIDI 摆放(音频摆放跳过);
+                           目标轨无摆放时先建空 MIDI 片段与摆放, 只有没有任何非主轨的空工程
+                           才新建 MIDI 轨; 非主轨都有摆放却无 MIDI 时响亮拒绝; 每个音符的
                            来源标记是 `OpOrigin::MidiInput`; 在导出与 --save-as **之前**执行
                            (同一命令里的导出/保存都能看到导入的音符); 非法输入不改坏工程;
                            多轨拆分时新建音轨自动连 master (单位增益), 无需手动接线即可出声
@@ -1699,8 +1702,11 @@ pub struct Options {
     pub print_shortcuts: bool,
     /// `--export-elements <path>`：元素注册表原子写到文件。
     pub export_elements: Option<PathBuf>,
-    /// `--import-midi <path>`：把一段标准 MIDI 文件（SMF）里的音符**导入**当前工程的
-    /// 第一条非 master 音轨，每个音符的来源标记是 `OpOrigin::MidiInput`
+    /// `--import-midi <path>`：把一段标准 MIDI 文件（SMF）里的音符**导入**目标：
+    /// 当前选中的 MIDI 片段，否则第一条带 MIDI 摆放的非主轨及其第一个 MIDI 摆放
+    /// （音频摆放跳过）；目标轨无摆放时先建空 MIDI 片段与摆放，只有没有任何非主轨
+    /// 的空工程才新建 MIDI 轨；非主轨都有摆放却无 MIDI 时响亮拒绝。
+    /// 每个音符的来源标记是 `OpOrigin::MidiInput`
     /// （⛔ 不是 `UserUi` —— 来源是一等公民元数据）。
     ///
     /// **执行顺序**：导入是**编辑**，所以在导出与 `--save-as` **之前**执行

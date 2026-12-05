@@ -156,7 +156,7 @@ export component ModuleActions inherits Rectangle {
         border-radius: Tokens.radius-md;
         accessible-role: button;
         accessible-id: "module-import-midi-button";
-        accessible-label: @tr("导入 MIDI（把 SMF 的音符导入第一条非主总线轨道）");
+        accessible-label: @tr("导入 MIDI（落进当前 MIDI 片段，否则第一条带 MIDI 摆放的非主轨；空轨先建片段，空工程才建轨）");
         accessible-action-default => { root.import-midi(); }
 
         UiText {

@@ -1500,8 +1500,8 @@ msgstr "Exporter WAV (ouvre les options de fréquence d'échantillonnage / profo
 msgid "导出 WAV"
 msgstr "Exporter WAV"
 
-msgid "导入 MIDI（把 SMF 的音符导入第一条非主总线轨道）"
-msgstr "Importer MIDI (importe les notes SMF sur la première piste non master)"
+msgid "导入 MIDI（落进当前 MIDI 片段，否则第一条带 MIDI 摆放的非主轨；空轨先建片段，空工程才建轨）"
+msgstr "Importer MIDI (dans le clip MIDI courant, sinon la première piste non principale avec un placement MIDI ; une piste vide reçoit un clip, seul un projet vide reçoit une piste)"
 
 msgid "导入 MIDI"
 msgstr "Importer MIDI"
