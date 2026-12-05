@@ -59,6 +59,23 @@ Rolle nicht: \texttt{Shift+Rad} oder eine horizontale Trackpad-Geste scrollt die
 verschiebt das Tonhöhenfenster, Ziehen auf einer leeren Spur scrollt seitwärts, und die
 Oktavschaltflächen verschieben das Fenster um zwölf Halbtöne.
 
+\subsection{Der Abspielkopf folgt der Engine}
+
+Der Abspielkopf ist die senkrechte Linie unter dem Zeitlineal der Rolle. Seine
+Position ist keine von der Oberfläche berechnete Animation: der Host schreibt sie
+aus dem Messwert der Engine (Fenster-Eigenschaft \texttt{playhead-ticks}), und die
+Oberfläche teilt diesen Tick nur durch die Ticks pro Pixel und zieht den
+Scroll-Versatz ab, um die x-Position auf dem Bildschirm zu erhalten. Beim Abspielen
+wandert er mit der Engine; im Stillstand bleibt er dort, wo die Engine steht, und
+driftet nie mit dem Zeiger. Um ihn zu versetzen, klicken Sie ins Lineal oder setzen
+einen Timecode (die Sprachausgabe schreibt den Wert); beides geht als
+Positionierungsanfrage an die Engine, und die Anzeige zeigt weiterhin deren Antwort.
+Ein Klick ins Rollenlineal landet auf der nächsten Taktstrichlinie, berechnet aus
+der Taktkarte; das gilt auch nach Taktartwechseln. Noten und Abspielkopf teilen
+dieselbe Ganzzahldivision und denselben Scroll-Messwert, deshalb liegen sie
+aufeinander. Der von der Sprachausgabe gelesene Timecode und die Position der Linie
+stammen aus demselben Engine-Messwert; Zahl und Linie widersprechen sich nie.
+
 \section{Noteneingabe, Auswahl und Bewegung}
 
 \subsection{Noten zeichnen}
@@ -109,6 +126,35 @@ Eine ausgewählte Note ist an einem 2px-Rahmen in der Auswahlfarbe zu erkennen, 
 \caption{Üblicher Ablauf in der Rolle: Clip wählen $\to$ zeichnen $\to$ Tonhöhe/Länge bearbeiten $\to$ quantisieren $\to$ anhören (Ausgewählte Noten sind an einem 2px-Rahmen in der Auswahlfarbe zu erkennen — siehe „Auswählen und ziehen“.)}
 \label{fig:ch04-roll-flow}
 \end{figure}
+
+\subsection{Einrasten und Raster}
+
+Drei Bedienelemente im Kopf der Rolle bestimmen, wo eine Bearbeitung landet: die
+Rasterwert-Schaltfläche (sie zeigt den aktuellen Wert, etwa \texttt{1/16}, und
+öffnet die Liste von 1/1 bis 1/64), die Modifikator-Schaltfläche (Gleichmäßig,
+Punktiert, Triolisch) und der Schalter „Piano-Roll-Einrasten“ (an/aus). Gerechnet
+wird in 960 PPQ: im Standard-4/4 ist ein gleichmäßiges 1/16-Raster 240 Ticks wert,
+ein punktiertes 1,5-mal so viel, ein triolisches 2/3. Die Statuszeile unten in der
+Rolle zeigt „Einrasten 1/16 $\cdot$ PPQ 960 $\cdot$ Tonhöhenbereich“ und liest
+\texttt{OFF}, sobald das Einrasten aus ist.
+960 PPQ ist die Genauigkeit des Koordinatensystems: die Einraststufe folgt
+immer dem aktuellen Rasterwert, und 240 Ticks ist nur der Wert der
+vorgegebenen 1/16-Stufe, keine feste Stufe.
+
+Mit eingeschaltetem Einrasten runden der Ablagepunkt des Stifts, das Ziehen und
+Ändern der Notenlänge, der Schnittpunkt der Schere, das Duplizieren und das
+Raster-Weiterschieben per Pfeiltasten auf die nächste Rasterlinie; genau zwischen
+zwei Linien gewinnt die spätere. Während des Ziehens springt die Note als Vorschau
+von Rasterlinie zu Rasterlinie und wird erst beim Loslassen in einem Schritt
+festgeschrieben; überschreitet die Bewegung keine Linie, ändert das Loslassen
+nichts. Bei ausgeschaltetem Einrasten wird nicht mehr gerundet: Stift und Ziehen
+nehmen den Tick aus dem Zeigerpixel, und die Rasterstufe der Pfeiltasten wird 0
+(mit Alt+←/→, der Tick-Stufe, lassen sich Noten weiter bewegen).
+
+Das Quantisieren liest diesen Schalter nicht: die 1/16 in „Noten quantisieren
+(Quantize 1/16)...“ ist nur der Vorgabewert, und das im Dialog gewählte Raster ist
+derselbe Messwert wie das aktuelle Rollenraster; Noten werden auch bei
+ausgeschaltetem Einrasten darauf gezogen.
 
 \section{Velocity, Quantisieren und Tonleiter-Werkzeuge}
 

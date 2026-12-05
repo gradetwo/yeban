@@ -57,6 +57,23 @@ rolagem visíveis: \texttt{Shift+roda} ou o gesto horizontal do trackpad rolam o
 move a janela de alturas, arrastar sobre uma raia vazia rola na horizontal e os botões de oitava
 deslocam a janela em doze semitons.
 
+\subsection{O playhead segue o motor}
+
+O playhead é a linha vertical sob a régua de tempo do Piano Roll. Sua posição não
+é uma animação calculada pela interface: o host a escreve a partir da leitura do
+motor (propriedade de janela \texttt{playhead-ticks}), e a interface apenas divide
+esse tick pelos ticks por pixel e subtrai o deslocamento de rolagem para obter o x
+na tela. Ele avança com o motor durante a reprodução; parado, fica onde o motor
+está e nunca se desloca com o ponteiro. Para movê-lo, clique na régua ou defina um
+timecode (o leitor de tela escreve o valor): o pedido vai ao motor como
+posicionamento, e a tela continua mostrando a resposta do motor. Um clique na régua
+do Piano Roll cai na linha de compasso mais próxima, calculada pelo mapa de
+compassos; vale também depois de trocar a fórmula de compasso. Notas e playhead
+compartilham a mesma divisão inteira e a mesma leitura de rolagem, por isso se
+alinham.
+O timecode lido pelo leitor de tela e a posição da linha vêm da mesma leitura
+do motor: o número e a linha nunca se contradizem.
+
 \section{Entrada, seleção e movimento de notas}
 
 \subsection{Desenhar notas}
@@ -106,6 +123,33 @@ Uma nota selecionada é marcada por uma borda de 2px na cor de seleção, que va
 \caption{Fluxo comum do Piano Roll: selecionar clip $\to$ desenhar $\to$ editar altura/duração $\to$ quantizar $\to$ ouvir (As notas selecionadas são marcadas por uma borda de 2px na cor de seleção; ver “Selecionar e arrastar”.)}
 \label{fig:ch04-roll-flow}
 \end{figure}
+
+\subsection{Snap e grade}
+
+Três controles no cabeçalho do Piano Roll decidem onde uma edição cai: o botão de
+valor da grade (mostra o valor atual, por exemplo \texttt{1/16}, e abre a lista de
+1/1 a 1/64), o botão de modificador (Regular, Pontuada, Quiáltera) e o interruptor
+Snap do piano roll (ligado/desligado). Tudo é calculado em 960 PPQ: no 4/4 padrão,
+uma grade 1/16 regular vale 240 ticks, uma pontuada 1,5 vez isso e uma quiáltera
+2/3. A linha de status na base do Piano Roll mostra “Snap 1/16 $\cdot$ PPQ 960
+$\cdot$ faixa de alturas” e passa a \texttt{OFF} quando o snap está desligado.
+960 PPQ é a precisão do sistema de coordenadas: o passo de snap segue sempre o
+valor de grade atual, e 240 ticks é apenas o valor do passo 1/16 padrão, não
+um passo fixo.
+
+Com o snap ligado, o ponto de queda do lápis, o arraste e a mudança de duração das
+notas, o ponto de corte da tesoura, a duplicação e o deslocamento por grade com as
+setas são arredondados para a linha de grade mais próxima; exatamente entre duas
+linhas vence a mais tardia. Durante o arraste a nota pula de linha em linha como
+prévia e só é confirmada ao soltar, em uma única operação; se o deslocamento não
+cruza nenhuma linha, soltar não muda nada. Com o snap desligado nada é arredondado:
+o lápis e o arraste usam o tick derivado do pixel do ponteiro, e o passo de grade
+das setas vira 0 (use Alt+←/→, o passo em ticks, para continuar movendo notas).
+
+O quantize não lê esse interruptor: o 1/16 de “Editar $\to$ Quantizar notas
+(Quantizar 1/16)...” é apenas o valor padrão, e a grade escolhida na caixa de
+diálogo é a mesma leitura da grade atual do Piano Roll; as notas são alinhadas a
+ela mesmo com o snap desligado.
 
 \section{Velocidade, quantização e ferramentas de escala}
 

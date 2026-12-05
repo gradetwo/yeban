@@ -50,6 +50,25 @@ geste horizontal du trackpad font défiler le temps, la molette simple déplace 
 faire glisser sur un couloir vide défile latéralement et les boutons d'octave décalent la fenêtre de
 douze demi-tons.
 
+\subsection{La tête de lecture suit le moteur}
+
+La tête de lecture est la ligne verticale sous la règle temporelle du rouleau. Sa
+position n'est pas une animation calculée par l'interface : l'hôte l'écrit d'après
+la lecture du moteur (propriété de fenêtre \texttt{playhead-ticks}), et l'interface
+se contente de diviser ce tick par le nombre de ticks par pixel puis de retrancher
+le décalage de défilement pour obtenir l'abscisse à l'écran. Elle avance avec le
+moteur pendant la lecture ; à l'arrêt elle reste là où se trouve le moteur et ne
+dérive jamais avec le pointeur. Pour la déplacer, cliquez sur la règle ou saisissez
+un code temporel (le lecteur d'écran écrit la valeur) : la demande part au moteur
+comme une demande de positionnement, et l'affichage montre toujours la réponse du
+moteur. Un clic sur la règle du rouleau tombe sur la ligne de mesure la plus proche,
+calculée d'après la carte des mesures ; cela vaut aussi après un changement de
+métrique. Notes et tête de lecture partagent la même division entière et le même
+défilement, d'où leur alignement.
+Le code temporel lu par le lecteur d'écran et la position de la ligne
+proviennent de la même lecture du moteur : le nombre et la ligne ne se
+contredisent jamais.
+
 \section{Saisie, sélection et déplacement des notes}
 
 \subsection{Dessiner des notes}
@@ -87,6 +106,36 @@ Une note sélectionnée est marquée par une bordure de 2px dans la couleur de s
 \caption{Flux courant dans le rouleau : sélectionner le clip $\to$ dessiner $\to$ modifier la hauteur / la durée $\to$ quantifier $\to$ écouter (Les notes sélectionnées sont marquées par une bordure de 2px dans la couleur de sélection ; voir « Sélectionner et glisser ».)}
 \label{fig:ch04-roll-flow}
 \end{figure}
+
+\subsection{Aimantation et grille}
+
+Trois contrôles dans l'en-tête du rouleau décident où tombe une édition : le bouton
+de valeur de grille (il affiche la valeur courante, par exemple \texttt{1/16}, et
+ouvre la liste de 1/1 à 1/64), le bouton de modulation (Uniforme, Pointé, Triolet)
+et l'interrupteur « Aimantation du piano roll » (marche/arrêt). Tout se calcule en
+960 PPQ : en 4/4 par défaut, une grille 1/16 uniforme vaut 240 ticks, une grille
+pointée 1,5 fois plus, une grille de triolet 2/3. La ligne d'état au bas du rouleau
+affiche « Aimantation 1/16 $\cdot$ PPQ 960 $\cdot$ plage de hauteurs », et
+\texttt{OFF} quand l'aimantation est coupée.
+960 PPQ est la précision du système de coordonnées : le pas d'aimantation suit
+toujours la valeur de grille courante, et 240 ticks n'est que la valeur du pas
+1/16 par défaut, pas un pas figé.
+
+Quand l'aimantation est active, le point de chute du crayon, le glissement et le
+changement de durée des notes, le point de coupe des ciseaux, la duplication et le
+décalage à la grille par les flèches s'arrondissent tous à la ligne de grille la
+plus proche ; pile entre deux lignes, c'est la plus tardive qui gagne. Pendant le
+glissement, la note avance de ligne en ligne en aperçu et n'est validée qu'au
+relâchement, en une seule opération ; si le déplacement ne franchit aucune ligne,
+rien ne change au relâchement. Aimantation coupée, plus rien n'est arrondi : le
+crayon et le glissement prennent le tick tiré du pixel du pointeur, et le pas
+« grille » des flèches devient 0 (utilisez Alt+←/→, le pas en ticks, pour déplacer encore les
+notes).
+
+La quantification ne lit pas cet interrupteur : le 1/16 de « Édition $\to$
+Quantifier les notes (1/16)… » n'est que la valeur par défaut, et la grille choisie
+dans la boîte de dialogue est la même lecture que la grille courante du rouleau ;
+les notes sont alignées dessus même aimantation coupée.
 
 \section{Vélocité, quantification et outils de gamme}
 

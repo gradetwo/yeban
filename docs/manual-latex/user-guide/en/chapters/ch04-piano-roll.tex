@@ -57,6 +57,23 @@ panel height, so it is not fixed at sixteen rows. The roll has no visible scroll
 window, dragging an empty lane scrolls sideways, and the octave buttons shift the window by twelve
 semitones.
 
+\subsection{The playhead follows the engine}
+
+The playhead is the vertical line under the roll's time ruler. Its position is
+not an animation computed by the interface: the host writes it from the engine
+reading (window property \texttt{playhead-ticks}), and the interface only divides
+that tick by the ticks-per-pixel value and subtracts the scroll offset to obtain
+the on-screen x. It advances with the engine during playback; when transport is
+stopped it stays where the engine is and never drifts with the pointer. To move
+it, click the ruler or set a timecode (the screen reader writes the value): the
+request goes to the engine as a positioning, and the display still shows the
+engine's answer. A click on the roll ruler lands on the nearest bar line,
+computed from the meter map, so it also holds after time-signature changes. Notes
+and the playhead use the same integer division and the same scroll reading, which
+is why they line up.
+The timecode the screen reader reads and the position of the line come from
+the same engine reading, so the number and the line never disagree.
+
 \section{Note Entry, Selection and Movement}
 
 \subsection{Draw notes}
@@ -105,6 +122,34 @@ A selected note is marked by a 2px border in the selection colour, which varies 
 \caption{Common roll flow: select clip $\to$ draw $\to$ edit pitch/length $\to$ quantize $\to$ audition (Selected notes are marked by a 2px selection-colour border — see “Select and drag”.)}
 \label{fig:ch04-roll-flow}
 \end{figure}
+
+\subsection{Snapping and the grid}
+
+Three controls in the roll header decide where an edit lands: the grid value
+button (it shows the current value, for example \texttt{1/16}, and opens the list
+from 1/1 down to 1/64), the modifier button (Straight, Dotted, Triplet) and the
+Piano Roll Snap toggle (on/off). All values are computed at 960 PPQ: in the
+default 4/4, a straight 1/16 grid is 240 ticks, a dotted grid 1.5$\times$ that and
+a triplet grid 2/3. The status line at the foot of the roll reads
+``Snap 1/16 $\cdot$ PPQ 960 $\cdot$ pitch range'', and reads \texttt{OFF} once
+snapping is switched off.
+960 PPQ is the precision of the coordinate system: the snap step always
+follows the current grid value, and 240 ticks is merely the value of the
+default 1/16 step, not a fixed step.
+
+With snapping on, the pencil's drop point, note dragging and duration changes,
+the scissors' cut point, duplication and grid-step nudging with the arrow keys
+all round to the nearest grid line; a point exactly between two lines goes to the
+later one. While dragging, the note jumps from grid line to grid line as a
+preview and is committed once on release; if the movement does not cross a grid
+line, nothing changes on release. With snapping off nothing is rounded any more:
+the pencil and dragging use the tick derived from the pointer pixel, and the grid
+step of the arrow keys becomes 0 (use Alt+←/→, the tick step, to move notes again).
+
+Quantize does not read this toggle: the 1/16 in ``Note Quantize (Quantize
+1/16)...'' is only the default value, and the grid chosen in the dialog is the
+same reading as the roll's current grid; notes are pulled onto it even when
+snapping is off.
 
 \section{Velocity, Quantize and Scale Tools}
 

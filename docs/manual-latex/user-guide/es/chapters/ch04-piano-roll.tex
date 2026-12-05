@@ -58,6 +58,24 @@ roll no tiene barras de desplazamiento visibles: \texttt{Shift+rueda} o el gesto
 desplazan el tiempo, la rueda normal mueve la ventana de alturas, arrastrar sobre un carril vacío
 desplaza en horizontal y los botones de octava mueven la ventana doce semitonos.
 
+\subsection{El cabezal de reproducción sigue al motor}
+
+El cabezal de reproducción es la línea vertical bajo la regla temporal del rollo.
+Su posición no es una animación calculada por la interfaz: el host la escribe a
+partir de la lectura del motor (propiedad de ventana \texttt{playhead-ticks}), y
+la interfaz solo divide ese tick entre los ticks por píxel y resta el desplazamiento
+de scroll para obtener la x en pantalla. Avanza con el motor durante la
+reproducción; detenido, se queda donde está el motor y nunca se desplaza con el
+puntero. Para moverlo, haga clic en la regla o escriba un código de tiempo (el
+lector de pantalla escribe el valor): la petición va al motor como un
+posicionamiento, y la pantalla sigue mostrando la respuesta del motor. Un clic en
+la regla del rollo cae en la línea de compás más cercana, calculada con el mapa de
+compases; también vale tras cambiar de compás. Notas y cabezal comparten la misma
+división entera y el mismo scroll, por eso coinciden.
+El código de tiempo que lee el lector de pantalla y la posición de la línea
+vienen de la misma lectura del motor: el número y la línea nunca se
+contradicen.
+
 \section{Entrada de notas, selección y movimiento}
 
 \subsection{Dibujar notas}
@@ -108,6 +126,35 @@ Una nota seleccionada se marca con un borde de 2px en el color de selección, qu
 \caption{Flujo habitual del rollo: seleccionar clip $\to$ dibujar $\to$ editar altura/longitud $\to$ cuantizar $\to$ escuchar (Las notas seleccionadas se marcan con un borde de 2px en el color de selección; véase «Seleccionar y arrastrar».)}
 \label{fig:ch04-roll-flow}
 \end{figure}
+
+\subsection{Ajuste y rejilla}
+
+Tres controles en la cabecera del rollo deciden dónde cae una edición: el botón de
+valor de rejilla (muestra el valor actual, por ejemplo \texttt{1/16}, y abre la
+lista de 1/1 a 1/64), el botón de modificador (Regular, Con puntillo, Tresillo) y
+el interruptor Snap del piano roll (activado/desactivado). Todo se calcula a
+960 PPQ: en 4/4 por omisión, una rejilla 1/16 regular vale 240 ticks, una con
+puntillo 1,5 veces más y una de tresillo 2/3. La línea de estado al pie del rollo
+dice «Ajuste 1/16 $\cdot$ PPQ 960 $\cdot$ rango de alturas», y muestra \texttt{OFF}
+cuando el ajuste está apagado.
+960 PPQ es la precisión del sistema de coordenadas: el paso de ajuste sigue
+siempre el valor de rejilla actual, y 240 ticks es solo el valor del paso 1/16
+por omisión, no un paso fijo.
+
+Con el ajuste encendido, el punto donde cae el lápiz, el arrastre y el cambio de
+duración de las notas, el punto de corte de las tijeras, la duplicación y el
+desplazamiento por rejilla con las flechas se redondean a la línea de rejilla más
+cercana; justo entre dos líneas gana la más tardía. Durante el arrastre la nota
+salta de línea en línea como vista previa y solo se confirma al soltar, en una sola
+operación; si el desplazamiento no cruza ninguna línea, al soltar no cambia nada.
+Con el ajuste apagado ya no se redondea: el lápiz y el arrastre toman el tick
+derivado del píxel del puntero, y el paso de rejilla de las flechas pasa a 0 (use
+Alt+←/→, el paso en ticks, para seguir moviendo notas).
+
+La cuantización no lee este interruptor: el 1/16 de «Editar $\to$ Cuantizar notas
+(Cuantizar a 1/16)...» es solo el valor por omisión, y la rejilla elegida en el
+diálogo es la misma lectura que la rejilla actual del rollo; las notas se alinean
+a ella aunque el ajuste esté apagado.
 
 \section{Velocidad, cuantización y herramientas de escala}
 
