@@ -12,6 +12,7 @@
 | 压缩 | compression | compressor（TERMS.tsv） | 保留压缩/compression；设备名另立“压缩器 / compressor” |
 | 门限 | gate | 门限器（CH04） | 保留“门限 / gate”；设备语境可用“门限器” |
 | 发送 | send | 发送式（CH05） | 保留“发送 / send”；路由方式用“发送式” |
+| 蓝音 | blue note | 蓝调音（GLOSSARY-ZH） | 保留“蓝音 / blue note”；“蓝调音”作同义别名，不另立 \index |
 | 主总线 | master bus | 母线（CH10） | 保留“主总线 / master bus”；“母线”为同义简称 |
 | 增益结构 | gain structure | gain staging（CH09/CH10） | 保留首包 `gain structure`；正文两种说法并存，不强行替换 |
 | 中频峰 | mid peak | 中峰（CH03） | 保留“中频峰 / mid peak”；“中峰”为简称 |
