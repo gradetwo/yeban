@@ -67,6 +67,8 @@ ser automatizados: expanda uma pista de automação na área de arranjo
 (Cmd/Ctrl+Shift+A) e as mudanças de parâmetro ao longo do tempo são registradas
 com o projeto e aplicadas na exportação (Capítulo 6).
 
+Reordene a cadeia com os botões ↑/↓ no cartão do dispositivo: um clique move apenas um dispositivo e conta como um passo desfazível, então um único desfazer restaura a ordem anterior. O movimento mira o dispositivo pela identidade, não pela linha que ele ocupa. Se o dispositivo já estiver no início ou no fim, o botão correspondente fica esmaecido e o clique devolve uma recusa (o dispositivo já está nesta extremidade e não pode se mover mais) sem alterar a cadeia. A cadeia do barramento principal usa os mesmos botões e se reordena do mesmo jeito.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,

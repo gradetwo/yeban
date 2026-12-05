@@ -62,6 +62,8 @@ Parámetro & Función & Rango & Valor predeterminado \\
 
 El gráfico de respuesta del rack de dispositivos se calcula a partir de parámetros reales, no es decoración. El eje horizontal es de 20 Hz a 20 kHz en escala logarítmica, el eje vertical es de $\pm18$ dB y la línea central es 0 dB. La etiqueta de accesibilidad del gráfico dice «respuesta de EQ de 4 bandas», y eso ahora coincide con la implementación: estante de graves, pico de medios, segundo pico de medios y estante de agudos. Las cuatro bandas están en la cadena de procesamiento, pero solo tres zonas se arrastran directamente en el gráfico (estante de graves, pico de medios, estante de agudos); el segundo pico de medios no tiene punto arrastrable y solo se cambia por valores numéricos en el editor de EQ de canal. La línea de lectura bajo la curva lista estante de graves, medios y estante de agudos, con el valor de \(Q\) colgado de la entrada de medios.
 
+Reordena la cadena con los botones ↑/↓ de la tarjeta del dispositivo: un clic mueve un solo dispositivo y cuenta como un paso deshacible, así que un solo deshacer restaura el orden anterior. El movimiento apunta al dispositivo por su identidad, no por la fila que ocupa. Si el dispositivo ya está al principio o al final, el botón correspondiente se atenúa y el clic devuelve un rechazo (el dispositivo ya está en este extremo y no puede moverse más) sin cambiar la cadena. La cadena del bus principal usa los mismos botones y se reordena igual.
+
 \screenshot{device-rack-eq-curve}{La pista actual tiene una EQ insertada; el rack de dispositivos muestra la curva de respuesta, el deslizador de ganancia de graves está visible y la curva no es plana.}
 
 \section{Arrastrar sobre la curva}

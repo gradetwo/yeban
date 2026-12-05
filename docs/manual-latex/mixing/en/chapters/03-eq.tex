@@ -62,6 +62,8 @@ Parameter & Role & Range & Default \\
 
 The response graph in the device rack is computed from real parameters, not decoration. The horizontal axis is 20 Hz–20 kHz logarithmic, the vertical axis is $\pm18$ dB, and the center line is 0 dB. The graph's accessibility label says "4-band EQ response", and that now matches the implementation: low shelf, mid peak, second mid peak and high shelf. All four bands are in the processing chain, but only three zones can be dragged directly on the graph (low shelf, mid peak, high shelf); the second mid peak has no draggable point and can only be changed numerically in the channel EQ editor. The read-out line under the curve lists low shelf, mid and high shelf, with the \(Q\) value attached to the mid entry.
 
+Reorder the chain with the ↑/↓ buttons on the device card: one click moves a single device and is recorded as one undoable step, so one undo restores the previous order. The move targets the device by identity, not by the row it currently occupies. When a device is already first or last, the matching button dims and clicking it reports a refusal (the device is already at this end and cannot move further) while the chain stays unchanged. The master bus device chain uses the same buttons and reorders the same way.
+
 \screenshot{device-rack-eq-curve}{The current track has an EQ inserted; the device rack shows the response curve, the low-gain slider is visible, and the curve is not flat.}
 
 \section{Dragging on the curve}
@@ -128,7 +130,7 @@ On the same vocal, EQ-first and compression-first sound and behave differently. 
 \textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
 \midrule
 Corrective EQ, then compression & Remove masking and resonances first; the compressor sees a cleaner signal and its threshold judgement is more reliable. & Some energy is lost before dynamics; new peaks can still appear after compression and need another listen. & Common in pop mixing: subtractive EQ before dynamics; basis is the widespread split between correction and dynamic control. & Rack: install EQ first, then Compressor; verify the actual chain order. \\
-Compression, then tone EQ & Peaks are controlled before boosts, so later EQ moves do not keep retriggering the compressor. & Compression changes the spectral balance; a later EQ can over-compensate. & Common on buses and dense material: control dynamics before shaping; basis is bus/mastering practice. & Install Compressor first, then EQ; if the rack cannot reorder, verify on a duplicated track. \\
+Compression, then tone EQ & Peaks are controlled before boosts, so later EQ moves do not keep retriggering the compressor. & Compression changes the spectral balance; a later EQ can over-compensate. & Common on buses and dense material: control dynamics before shaping; basis is bus/mastering practice. & Install Compressor first, then EQ; use the rack's up/down buttons to reorder the chain, then compare. \\
 Two EQ stages & One stage corrects problems, one shapes tone; diagnosis and rollback stay clear. & Two EQs, more parameters, and a longer inspection chain. & Common in professional mixing: corrective and tone EQ as separate stages; basis is standard EQ teaching and practice. & Multiple EQs on one track; the second handles tone only, not peak repair. \\
 \bottomrule
 \end{tabular}

@@ -55,6 +55,8 @@ Chaque piste a une chaîne d'appareils : les instruments d'abord, les effets apr
 
 Le menu « Piste » permet d'insérer trois appareils courants directement dans la piste active : l'égaliseur paramétrique (EQ, pour façonner les fréquences), la réverbération spatiale (Reverb, pour le sens de l'espace) et le compresseur dynamique (Compressor, pour dompter la dynamique et mettre le son en avant). Les paramètres des appareils peuvent être automatisés : déployez une voie d'automatisation dans la zone d'arrangement (Cmd/Ctrl+Shift+A) ; les variations des paramètres dans le temps sont enregistrées avec le projet et appliquées à l'exportation (chapitre 6).
 
+Réorganisez la chaîne avec les boutons ↑/↓ de la carte d'appareil : un clic ne déplace qu'un seul appareil et compte pour une étape annulable, donc une annulation restaure l'ordre précédent. Le déplacement cible l'appareil par son identité, pas par la ligne qu'il occupe. Si l'appareil est déjà en tête ou en queue, le bouton correspondant s'atténue et le clic renvoie un refus (l'appareil est déjà à cette extrémité et ne peut plus bouger) sans modifier la chaîne. La chaîne du bus principal utilise les mêmes boutons et se réorganise de la même façon.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,

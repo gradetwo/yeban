@@ -71,6 +71,8 @@ un carril de automatización en el área de arreglo
 (Cmd/Ctrl+Mayús+A) y los cambios de parámetro a lo largo del tiempo se registran
 con el proyecto y se aplican en la exportación (capítulo 6).
 
+Reordena la cadena con los botones ↑/↓ de la tarjeta del dispositivo: un clic mueve un solo dispositivo y cuenta como un paso deshacible, así que un solo deshacer restaura el orden anterior. El movimiento apunta al dispositivo por su identidad, no por la fila que ocupa. Si el dispositivo ya está al principio o al final, el botón correspondiente se atenúa y el clic devuelve un rechazo (el dispositivo ya está en este extremo y no puede moverse más) sin cambiar la cadena. La cadena del bus principal usa los mismos botones y se reordena igual.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,

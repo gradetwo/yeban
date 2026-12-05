@@ -65,6 +65,8 @@ automated: expand an automation lane in the arrangement area
 (Cmd/Ctrl+Shift+A) and parameter-over-time changes are recorded
 with the project and applied on export (Chapter 6).
 
+Reorder the chain with the ↑/↓ buttons on the device card: one click moves a single device and is recorded as one undoable step, so one undo restores the previous order. The move targets the device by identity, not by the row it currently occupies. When a device is already first or last, the matching button dims and clicking it reports a refusal (the device is already at this end and cannot move further) while the chain stays unchanged. The master bus device chain uses the same buttons and reorders the same way.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=0.8cm, >=stealth,
