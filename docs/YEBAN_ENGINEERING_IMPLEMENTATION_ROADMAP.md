@@ -130,7 +130,7 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
    - **[ROAD-M-1-004] ASIO SDK 合规策略（修订）** ：Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。夜半项目以 GPLv3 发布，在法务确认后可合规使用 ASIO GPLv3 版本。但为降低 Windows 用户的构建门槛，**官方默认构建仍首选 WASAPI 独占模式**；ASIO 支持作为可选特性，须在法务确认 GPLv3 条款兼容性后方可启用。**严禁将 ASIO SDK 头文件与源码打包入仓库**；
    - 移除所有未授权专有格式解析代码（NKI, EXS24, RVC 等私有模型），仅保留开放的 SFZ v2 与标准 PCM WAV/FLAC。
 3. **[ROAD-M-1-005] 样本资产指纹核验与 Git 仓库大扫除**：
-   - 编制 `assets/samples/ATTRIBUTION.md`，核验 323 款原声乐器音色素材（CC0 / CC-BY / MIT）的来源与署名；
+   - 编制 `assets/samples/ATTRIBUTION.md`，核验原声乐器音色素材（CC0 / CC-BY / MIT）的来源与署名；规范目标 323 款，现已登记 30 款（27 CC0 + 3 CC-BY），差 293 款；
    - 检查并清理 Git 历史记录中的大于 10MB 的非代码大文件，确保工程克隆体积轻巧且纯净。
 4. **[ROAD-M-1-006] 必要人类法务与知识产权审核关卡 (Human Approval Checkpoints)** ：
    - **法律顾问文本复核**：由人类法务专家签署确认 GPLv3 §7 CLAP 附加许可与 Slint 双授权声明法律效力；
@@ -191,8 +191,8 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
    - 落地标准 `.yeban` 本地 ZIP 归档容器与内容寻址池（CAS）；
    - **安全强化**：严格实现 Zip-Slip 路径规范化校验与解压炸弹（Decompression Bomb）体积/比率上限拦截；
    - 实施临时文件落盘 + `fsync` + 原子重命名替换策略，确保硬断电零工程损坏。
-5. **[ROAD-M1-005] 历史数据迁移器**：
-   - 交付 `crates/yeban-model/src/migration/` 模块，将历史工程无损升格为合法 v1.0.0 AST。
+5. **[ROAD-M1-005] 历史数据迁移器（本阶段有意不做，条目保留为路线图记录）**：
+   - 迁移模块未交付：`crates/yeban-model/src/migration/` 不存在，`lib.rs` 无 `mod migration`；按 ADR-0009 建议（状态 Proposed，待人类裁决，登记为 HD-64），本阶段有意不做，路径 `src/migration/` 仅预留，不建模块、不注册任何迁移步骤，该建议 pending 人类确认，不得擅自宣布裁决已定。
 6. **[ROAD-M1-006] 属性测试自动化验证 (`proptest`)** ：
    - 覆盖 10,000 步随机操作序列，验证应用与逆操作后状态完全守恒。
 
@@ -210,7 +210,7 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
    - 为提前到流的短路径音轨自动插入样本环形延迟缓冲（Delay Buffer），实现全总线微秒级绝对同相累加。
 3. **[ROAD-M2-005] 静态预分配声部池与 SFZ 引擎 (`crates/yeban-sfz`)** ：
    - 落地 `crates/yeban-sfz` 零拷贝解析器与预分配语音池（Voice Allocation Pool），实时处理中彻底禁绝堆内存分配；
-   - **[ROAD-M2-006]** 实现 5.0ms 升余弦声学自愈平滑淡出，消除语音偷取（Voice Stealing）瞬态爆音；加载内置 323 款原声乐器与 PolySynth，实现单轨音符触发低时延稳定发声。
+   - **[ROAD-M2-006]** 实现 5.0ms 升余弦声学自愈平滑淡出，消除语音偷取（Voice Stealing）瞬态爆音；加载内置原声乐器与 PolySynth，实现单轨音符触发低时延稳定发声（规范目标 323 款原声乐器，现已登记 30 款，差 293 款）。
 4. **[ROAD-M2-007] 批量无锁环形队列与计量解耦**：
    - 主线程与音频线程间批量数据交换强制遵循 `rtrb` 批量 API（`bulk_push` / `bulk_pop` 结合栈分配 `[f32; 128]`）；
    - **[ROAD-M2-008]** VU / 峰值电平计量独立走专门的高容量 SPSC 队列，UI 主线程以 60Hz 频率批量抽干（Drain）更新，禁止阻塞音频线程。
@@ -311,7 +311,7 @@ flowchart TD
 | **RSK-11** | Linux Wayland 环境下弹窗和菜单无法设置绝对屏幕坐标 | 高 | 中 | 基于 `xdg-positioner` 与 Slint/winit subsurface 机制相对父窗口定位，不支持时降级为内部平铺悬浮窗 | Wayland 弹窗定位发生协议错误 |
 | **RSK-12** | AI 编曲模型权重或训练数据版权污染开源协议 | 低 | 高 | 严格隔离算法逻辑与外置模型；内核仅集成确定性符号乐理规则库（`yeban-theory`）；神经音频模型以可选独立包分发 | 发现未授权商用权重或数据集 |
 | **RSK-13** | 无头视觉回归测试因动态元素（电平表、走带指针）发生误报抖动 | 高 | 中 | 截图比对前对 VU 电平表、走带光标与时间码区域应用动态遮罩（Masking），主要断言 UI 控件树与静态布局 | 相同代码在不同机器视觉测试报红 |
-| **RSK-14** | 323 款原声乐器采样音色素材再分发侵权风险 | 中 | 高 | 建立 `assets/samples/ATTRIBUTION.md` 逐条核验资产指纹，仅限 CC0 / CC-BY / MIT 资产，CI 校验全匹配 | 采样素材指纹与开源许可不符 |
+| **RSK-14** | 原声乐器采样音色素材再分发侵权风险（规范目标 323 款，现已登记 30 款） | 中 | 高 | 建立 `assets/samples/ATTRIBUTION.md` 逐条核验资产指纹，仅限 CC0 / CC-BY / MIT 资产，CI 校验全匹配 | 采样素材指纹与开源许可不符 |
 | **RSK-15** | 复杂拓扑内部 PDC 延迟补偿引发内存突增与相位计算环路 | 中 | 中 | 在构建 `RoutingGraph` 时执行严格的有向无环图（DAG）环路检测；对静态延迟分配预置容量环形缓冲 | 检测到路由环路或延迟缓冲区溢出 |
 | **RSK-16** | 数据模型 Schema 升级导致旧版 `.yeban` 工程无法反序列化 | 中 | 高 | 引入 `schema_version`、`min_reader_version` 与 `writer_version` 三重控制；建立自动化迁移测试套件 | 旧工程反序列化报错 |
 | **RSK-17** | 无桌面 Linux CI 环境缺失 CJK 字体导致 Slint 界面文字渲染乱码 | 中 | 中 | 在发布容器与测试镜像中打包开源 Noto Sans CJK 字体；配置 Slint 字体降级链 | 视觉回归出现空白方块 (Tofu) |
@@ -390,7 +390,7 @@ flowchart TD
 11. **[MUST-GATE-011] 格式解析零崩溃 (`cargo-fuzz`)** ：SFZ 词法解析器与 `.yeban` JSON 反序列化经历千万次随机变异输入注入，零崩溃；
 12. **[MUST-GATE-012] 音频退役回收队列零泄漏**：高频交换压测下，音频线程无任何堆释放，所有旧快照均在主线程 60Hz 循环中安全释放；
 13. **[MUST-GATE-013] ASIO 专有 SDK 源码隔离**：代码仓库绝不包含任何 Steinberg ASIO SDK 头文件与专有代码；
-14. **[MUST-GATE-014] 原声乐器采样署名全匹配**：323 款原声乐器指纹与 `assets/samples/ATTRIBUTION.md` 逐条 100% 吻合，仅限 CC0/CC-BY/MIT 协议；
+14. **[MUST-GATE-014] 原声乐器采样署名全匹配**：已登记原声乐器指纹（现 30 款；规范目标 323 款，差 293 款）与 `assets/samples/ATTRIBUTION.md` 逐条 100% 吻合，仅限 CC0/CC-BY/MIT 协议；
 15. **[MUST-GATE-015] 视觉回归 Golden 图产出方式验证**：CI 中增加断言，Golden 图必须由 Tier 1 软件光栅化方案（`SoftwareRenderer` + Framebuffer 捕获）产出，禁止使用 `i-slint-backend-testing`（该后端不渲染像素）；Golden 图尺寸非零且非全黑。
 
 #### 二、基准性能达标线 (Baseline Targets) —— 性能退化报警与回归防护
@@ -428,7 +428,7 @@ AI Agent 必须执行八重自动化质量保障防线：
    - 在 CI 节点上运行无头全功能测试，AI Agent 联动双 MCP 注入复杂工程并抓取 Framebuffer 截图；比对前动态遮罩电平表与时间码区域，像素偏差容差 < 0.1%，自动阻断 UI 元素重叠、错位与文字截断；
    - Golden 图必须由 `SoftwareRenderer` + Framebuffer 捕获产出（MUST-GATE-015）。
 8. **GPLv3 源码分发包完备性与样本资产审计**：
-   - CI 自动运行 `cargo vendor` 验证纯离线构建；核验发布包内完整包含所有 `.slint` 声明式源文件、`Cargo.lock` 确定性依赖锁定文件与 `LICENSE` (含 CLAP 例外条款)；自动运行脚本对 323 款原声乐器进行资产指纹对比，确保与 `assets/samples/ATTRIBUTION.md` 逐条吻合，零未授权专有样本混入。
+   - CI 自动运行 `cargo vendor` 验证纯离线构建；核验发布包内完整包含所有 `.slint` 声明式源文件、`Cargo.lock` 确定性依赖锁定文件与 `LICENSE` (含 CLAP 例外条款)；自动运行脚本对已登记原声乐器（现 30 款；规范目标 323 款，差 293 款）进行资产指纹对比，确保与 `assets/samples/ATTRIBUTION.md` 逐条吻合，零未授权专有样本混入。
 
 ---
 
@@ -442,7 +442,7 @@ AI Agent 必须执行八重自动化质量保障防线：
 | - Slint 现代化原生桌面 GUI (120 FPS 响应，<35MB 极轻量常驻内存)                                       |
 | - cpal 极低时延声卡驱动与无锁 SPSC 声学调度管线，集成退役回收队列与内部 PDC 拓扑                       |
 | - 统一 960 PPQ 数据总线与 ULID BTreeMap 结构，RoutingGraph 单一声学权威，操作日志非线性撤销树         |
-| - 内置 323 款 SFZ 原声乐器引擎 + 纯 Rust 建模合成器 (PolySynth, GS-1, 808/909)                        |
+| - 内置 SFZ 原声乐器引擎（规范目标 323 款，现已登记 30 款）+ 纯 Rust 建模合成器 (PolySynth, GS-1, 808/909) |
 | - 双形态 Yeban Intent API v2 (桌面内嵌 HTTP attach + 独立 CLI) 与走带不停 30ms 等功率 A/B 盲听        |
 | - 实验性 Ableton ALS 导出 (带映射损失对照表与音频冻结兜底)，历史工程导入器                             |
 | - GPLv3 完整开源发布，附带 CLAP 插件加载豁免条款与 assets/samples/ATTRIBUTION.md 完备声明             |
@@ -490,6 +490,6 @@ AI Agent 必须执行八重自动化质量保障防线：
 
 | 原措辞（已不准确） | 修订后的措辞 | 裁决 | 依据 |
 | :--- | :--- | :--- | :--- |
-| `MUST-GATE-014` 要求"323 款采样指纹对账" | 门禁的**机制**（清单 + SHA-256 + 许可/署名对账 + `--repo-assets` 校验）已可运行，但**入库哪些素材是付费/许可决策**，必须由负责人选定。在选定之前 `assets/samples/` 为空、该门禁记 **PENDING**；**不得**用自造夹具冒充"323 款采样" | HD-31 | `scripts/gates/validate_schemas.py --repo-assets` 与 `assets/samples/` 现状 |
+| `MUST-GATE-014` 要求"323 款采样指纹对账" | 门禁的**机制**（清单 + SHA-256 + 许可/署名对账 + `--repo-assets` 校验）已可运行并**已接线**；已登记 30 款（27 CC0 + 3 CC-BY），323 为规范目标数，差 293 款；`assets/samples/` 不再为空（登记式清单已入库）；**不得**用自造夹具冒充"323 款采样" | HD-31 | `scripts/gates/validate_schemas.py --repo-assets` 与 `assets/samples/` 现状 |
 | BASELINE 系列"在 CI 上跑" | 其中 **BASELINE-005（音频往返时延）必须参考硬件**（托管 runner 没有声卡）⇒ 其**绝对值**在 CI 上不可判定；**BASELINE-003** 自 2026-10-07 起正式口径 = **绘制回调耗时（不含呈现）≤ 2ms**，它同样只在**参考机**上取正式读数（托管 runner 不是规范指定的参考硬件），而其**前提不再是"固定刷新率"** —— 面板的自适应节奏只影响已降级为**环境记录**的墙钟帧周期；**BASELINE-001（渲染吞吐）与 004（单步撤销 p99）**可以在 CI 上给**数量级**读数，达标判定仍需参考机复跑。自托管 runner 的接入是**预算决策**，未接入前这些门禁按 PENDING/部分记录，**不许**用托管 runner 读数宣布达标 | HD-38, D7, HD-59 | `docs/ledger/gate-status.md` 的 BASELINE 各行 |
 | 手动门禁"按需触发" | 手动档的**默认时长/次数**要与规范的目标对齐：`fuzz` 档现按**执行次数**（默认 **10 000 000**，即规范说的"千万次"）而不是秒数 —— 实测稳态速率随语料增长而下降（10 415 → 3 519 → 2 126 exec/s），**按秒数估次数必然估错**；作业超时相应提到 180 分钟 | HD-40 | `.github/workflows/gates-manual.yml` + 三轮 fuzz 实测读数 |
