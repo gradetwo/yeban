@@ -8,7 +8,7 @@ relativo das faixas de frequência. Cortar um acúmulo em 300 Hz e levantar
 a presença em 3 kHz pode transformar a mesma tomada, mas nenhum dos dois
 substitui nível, pan ou performance corretos. Este capítulo constrói
 primeiro um mapa de frequências, e depois explica o que o EQ de modelagem
-de três bandas do Yeban pode e não pode fazer.
+de quatro bandas do Yeban pode e não pode fazer.
 
 \section{Um mapa de frequências e o mascaramento}
 
@@ -52,20 +52,24 @@ competição, não dar a cada faixa uma curva bonita.
 
 Uma varredura comum: empurre o ganho de médios para +9–12 dB, mova o
 centro devagar, pare no ponto mais desconfortável, devolva o ganho a 0 e
-corte 2–4 dB ali. Hoje o Yeban não tem um botão separado de Q; um EQ
-recém-inserido usa o Q de médios padrão de 0,9, e arrastar a curva muda
-apenas ganho e frequência central. Portanto, uma sonda verdadeiramente
-estreita não está disponível neste rack; a sonda é mais larga do que em
-um EQ dedicado, e o julgamento deve se apoiar na mixagem inteira, e não
-em um único número de frequência.
+corte 2–4 dB ali. O Q é editável no editor de EQ de canal: o pico de
+médios e o segundo pico de médios têm cada um um campo de Q (0,3–6,
+0,9 por padrão ao inserir), então suba o Q para uma sonda mais estreita e
+desça-o para uma mais larga. Arrastar a curva, porém, continua mudando
+apenas ganho e frequência central e nunca toca no Q; uma sonda feita só
+arrastando é mais larga do que em um EQ dedicado. Para uma varredura
+realmente estreita, suba primeiro o Q daquela banda no editor e depois
+varra. Julgue pela mixagem inteira, e não por um único número de
+frequência.
 
-\section{O EQ de modelagem de três bandas do Yeban}
+\section{O EQ de modelagem de quatro bandas do Yeban}
 
 Clique em "Inserir EQ" no rack de dispositivos para adicionar um EQ de
-modelagem de três bandas à cadeia de dispositivos da faixa atual. São três
-biquads RBJ em série: prateleira de graves, pico de médios e prateleira de
+modelagem de quatro bandas à cadeia de dispositivos da faixa atual. São
+quatro biquads RBJ em série: prateleira de graves, pico de médios, segundo
+pico de médios (high-mid, parâmetros \texttt{eq\_mid2\_*}) e prateleira de
 agudos. Quando o ganho de uma banda é 0 dB, aquela banda é matematicamente
-identidade; quando as três estão em 0 dB, o EQ inteiro é um bypass
+identidade; quando as quatro estão em 0 dB, o EQ inteiro é um bypass
 verdadeiro, não aproximado.
 
 \begin{table}[htbp]
@@ -80,21 +84,29 @@ Parâmetro & Função & Faixa & Padrão \\
 \texttt{eq\_mid\_gain} & Ganho do pico de médios & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_mid\_freq} & Centro dos médios & 200–8000 Hz & 1000 Hz \\
 \texttt{eq\_mid\_q} & Fator de qualidade dos médios & 0.3–6 & 0.9 \\
+\texttt{eq\_mid2\_gain} & Ganho do segundo pico de médios & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_mid2\_freq} & Centro do segundo pico de médios & 200–8000 Hz & 3000 Hz \\
+\texttt{eq\_mid2\_q} & Fator de qualidade do segundo pico de médios & 0.3–6 & 0.9 \\
 \texttt{eq\_high\_gain} & Ganho da prateleira de agudos & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_high\_freq} & Frequência de corte da prateleira de agudos & 1000–16000 Hz & 4000 Hz \\
 \hline
 \end{tabular}
-\caption{Contrato de parâmetros do EQ de modelagem de três bandas do Yeban}
+\caption{Contrato de parâmetros do EQ de modelagem de quatro bandas do Yeban}
 \label{tab:eq-params}
 \end{table}
 
 O gráfico de resposta no rack de dispositivos é calculado a partir de
 parâmetros reais, não é decoração. O eixo horizontal é 20 Hz–20 kHz
 logarítmico, o eixo vertical é $\pm18$ dB, e a linha central é 0 dB. O
-rótulo de acessibilidade do gráfico ainda diz "4-band EQ response", mas
-o contrato e a implementação atuais são de três bandas: prateleira de
-graves, um pico de médios e prateleira de agudos. Não há uma quarta banda
-nem um quarto ponto arrastável.
+rótulo de acessibilidade do gráfico diz "4-band EQ response", e isso agora
+coincide com a implementação: prateleira de graves, pico de médios, segundo
+pico de médios e prateleira de agudos. As quatro bandas estão na cadeia de
+processamento, mas só três zonas podem ser arrastadas diretamente no
+gráfico (prateleira de graves, pico de médios, prateleira de agudos); o
+segundo pico de médios não tem ponto arrastável e só muda por valores
+numéricos no editor de EQ de canal. A linha de leitura sob a curva lista
+prateleira de graves, médios e prateleira de agudos, com o valor de \(Q\)
+preso à entrada de médios.
 
 \screenshot{device-rack-eq-curve}{A faixa atual tem um EQ inserido; o rack de dispositivos mostra a curva de resposta, o controle deslizante de ganho de graves está visível e a curva não está plana.}
 
@@ -124,8 +136,13 @@ o ganho é arredondado para 0,1 dB. Horizontalmente, a frequência é
 $20\times10^{3x}$ Hz, depois limitada à faixa legal daquela banda. A
 extremidade esquerda nunca fica abaixo de 20 Hz; o terço de graves para
 em 1000 Hz na fronteira, o do meio em 8000 Hz e o de agudos em 16000 Hz.
-Arrastar a curva \emph{não} muda \texttt{eq\_mid\_q}; o Q permanece no
-padrão ou no valor que o arquivo já carrega.
+As três zonas são uma \textbf{limitação deliberada}: arrastar grava apenas
+ganho e frequência central da prateleira de graves, do pico de médios e da
+prateleira de agudos. \texttt{eq\_mid2\_*} (o segundo pico de médios) fica
+fora do alcance do arraste, e o \(Q\) de qualquer banda também: arrastar a
+curva \emph{não} muda \texttt{eq\_mid\_q} nem \texttt{eq\_mid2\_q}; o
+\(Q\) mantém o valor que o arquivo já carrega. Para mudar o segundo pico de
+médios ou qualquer \(Q\), use os campos numéricos do editor.
 
 O ganho da prateleira de graves também tem um controle deslizante
 separado (\texttt{eq\_low\_gain}); ele muda apenas o ganho, não a
@@ -135,6 +152,16 @@ frequência de corte também precisar se mover. O master bus também pode
 receber um EQ e oferece o mesmo controle deslizante de ganho de graves;
 o processamento do master afeta o projeto inteiro, então termine a faixa
 de exibição antes de tocá-lo.
+
+O \(Q\) é editado no editor de EQ de canal, que lista um bloco numérico por
+banda: prateleira de graves = ganho e frequência de corte, pico de médios =
+ganho, frequência e \(Q\), segundo pico de médios = ganho, frequência e
+\(Q\), prateleira de agudos = ganho e frequência de corte. As bandas de
+prateleira não têm \(Q\) (graves e agudos só têm canto e ganho); o \(Q\)
+pertence às duas bandas de pico. Cada bloco tem um botão "aplicar" que
+confirma a mudança como um único passo desfazível; se faltarem os
+parâmetros de uma banda no dispositivo, esse bloco mostra "não conectado" e
+os campos ficam desativados, em vez de fingir que funciona.
 
 \section{Correções comuns por banda}
 
@@ -180,10 +207,11 @@ ferramenta.
   \item \textbf{O EQ do master é global}: o ganho da prateleira de graves
         do master afeta o projeto inteiro; não recorra a ele para corrigir
         um problema de uma só faixa.
-  \item \textbf{Sem botão de Q na interface}: o Q de médios existe no
-        contrato de parâmetros, mas o rack atual não tem controle separado
-        de Q. Se for preciso uma banda mais estreita ou mais larga, esta
-        interface não consegue; não finja que arrastar a curva muda o Q.
+  \item \textbf{O \(Q\) é campo numérico, não botão}: o pico de médios e o
+        segundo pico de médios expõem o \(Q\) como campo no editor de EQ de
+        canal (0,3–6); arrastar a curva não muda \(Q\) nenhum. Mude o campo
+        para estreitar ou alargar, e não finja que arrastar a curva muda o
+        \(Q\).
 \end{itemize}
 
 \section{Faixa de referência e dica de engenheiro de mixagem}
@@ -201,7 +229,7 @@ passe-altas na energia de sub desnecessária das faixas que não são de
 baixo; com muita frequência, uma mixagem soa opaca porque o acúmulo de
 graves mascara os médios-altos.\\
 \textbf{No Yeban}: Corte primeiro os graves desnecessários em vocais,
-guitarras e teclados com o EQ de modelagem de 3 bandas, e depois
+guitarras e teclados com o EQ de modelagem de 4 bandas, e depois
 reavalie a clareza geral antes de aumentar os agudos.
 \end{tipbox}
 
@@ -227,7 +255,7 @@ Seção & Âncora de ajuda no aplicativo \\
 \hline
 Um mapa de frequências e o mascaramento & \texttt{eq-frequency-map} \\
 Subtraia primeiro, some depois & \texttt{eq-subtract-first} \\
-O EQ de modelagem de três bandas do Yeban & \texttt{eq-three-band} \\
+O EQ de modelagem de quatro bandas do Yeban & \texttt{eq-three-band} \\
 Arrastar na curva & \texttt{eq-curve-drag} \\
 Correções comuns por banda & \texttt{eq-common-bands} \\
 Limites e erros comuns & \texttt{eq-boundaries} \\

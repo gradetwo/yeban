@@ -92,7 +92,7 @@ The listening test for rough balance: in verse 1, every word of the lead vocal i
 
 \section{EQ, dynamics and space}
 
-The first EQ rule is ``cut before boost''. Yeban's EQ device has three bands: low shelf, mid peak and high shelf. The ranges are low-shelf gain $-18$ to $+18$ dB and low-shelf corner $20$ to $1000$ Hz; mid gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz and $Q$ $0.3$ to $6$; high-shelf gain $-18$ to $+18$ dB and corner $1000$ to $16000$ Hz. The defaults are all $0$ dB, with low shelf at $200$ Hz, mid at $1000$ Hz with $Q=0.9$, and high shelf at $4000$ Hz.
+The first EQ rule is ``cut before boost''. Yeban's EQ device has four bands: low shelf, mid peak, second mid peak and high shelf. The ranges are low-shelf gain $-18$ to $+18$ dB and low-shelf corner $20$ to $1000$ Hz; mid gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz and $Q$ $0.3$ to $6$; second-mid gain $-18$ to $+18$ dB, centre $200$ to $8000$ Hz and $Q$ $0.3$ to $6$; high-shelf gain $-18$ to $+18$ dB and corner $1000$ to $16000$ Hz. The defaults are all $0$ dB, with low shelf at $200$ Hz, mid at $1000$ Hz with $Q=0.9$, second mid at $3000$ Hz with $Q=0.9$, and high shelf at $4000$ Hz.
 
 The GUI, however, exposes only one low-shelf gain slider. After inserting an EQ, the device rack lets you drag \texttt{eq\_low\_gain}; the low-shelf corner stays at the default $200$ Hz. Mid, high, frequency and $Q$ have no GUI controls and must be written through MCP or the project JSON. Do not read ``insert EQ'' as ``all four bands are adjustable in the GUI''; there are no four knobs and no frequency readout.
 

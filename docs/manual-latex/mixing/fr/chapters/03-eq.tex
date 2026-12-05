@@ -3,7 +3,7 @@
 
 \classquote{若以水济水，谁能食之？若琴瑟之专壹，谁能听之？}{《左传·昭公二十年》 / Zuo Zhuan, "20th Year of Duke Zhao"}{Traduction : Si l'on assaisonne l'eau avec de l'eau, qui pourra la boire ? Si le qin et le se jouent d'une seule voix, qui pourra les écouter ? Note : l'EQ est comme l'assaisonnement : les bandes de fréquences ne s'entendent que par contraste ; si on les relève toutes, c'est comme si on n'avait rien relevé.}
 
-L'égalisation n'est pas un bouton magique pour « rendre le son meilleur » ; elle modifie le niveau relatif des bandes de fréquences. Couper l'accumulation à 300 Hz et rehausser la brillance à 3 kHz peut transformer la même prise, mais aucune des deux ne remplace un niveau, un panoramique et une interprétation corrects. Ce chapitre construit d'abord une carte des fréquences, puis explique ce que l'égaliseur à trois bandes de Yeban peut et ne peut pas faire.
+L'égalisation n'est pas un bouton magique pour « rendre le son meilleur » ; elle modifie le niveau relatif des bandes de fréquences. Couper l'accumulation à 300 Hz et rehausser la brillance à 3 kHz peut transformer la même prise, mais aucune des deux ne remplace un niveau, un panoramique et une interprétation corrects. Ce chapitre construit d'abord une carte des fréquences, puis explique ce que l'égaliseur à quatre bandes de Yeban peut et ne peut pas faire.
 
 \section{Carte des fréquences et masquage}
 
@@ -31,11 +31,11 @@ Les graves portent le poids et les fondations ; les bas-médiums portent le corp
 \item \textbf{Revenir à l'écoute du mix complet} : un son en solo ne prouve pas qu'il fonctionne dans le contexte. Après chaque geste, vérifiez si d'autres éléments sont repoussés.
 \end{enumerate}
 
-Un balayage courant : poussez le gain médian à +9–12 dB, déplacez le centre lentement, arrêtez-vous au point le plus inconfortable, ramenez le gain à 0, puis atténuez de 2–4 dB à cet endroit. Yeban n'a actuellement pas de bouton Q séparé ; un EQ nouvellement inséré utilise le Q médian par défaut de 0,9, et le glisser sur la courbe ne modifie que le gain et la fréquence centrale. Une sonde vraiment étroite n'est donc pas disponible sur ce rack ; la sonde est plus large que sur un égaliseur dédié, et le jugement doit reposer sur l'ensemble du mix plutôt que sur un numéro de fréquence.
+Un balayage courant : poussez le gain médian à +9–12 dB, déplacez le centre lentement, arrêtez-vous au point le plus inconfortable, ramenez le gain à 0, puis atténuez de 2–4 dB à cet endroit. Le Q se règle dans l'éditeur d'EQ de canal : le pic médian et le deuxième pic médian ont chacun un champ Q (0,3–6, 0,9 par défaut à l'insertion), donc montez le Q pour une sonde plus étroite et baissez-le pour une plus large. Le glisser sur la courbe, lui, ne modifie toujours que le gain et la fréquence centrale et ne touche jamais au Q ; une sonde faite uniquement en glissant est donc plus large que sur un égaliseur dédié. Pour un vrai balayage étroit, montez d'abord le Q de cette bande dans l'éditeur, puis balayez. Jugez par l'ensemble du mix plutôt que par un numéro de fréquence.
 
-\section{L'égaliseur de modelage à trois bandes de Yeban}
+\section{L'égaliseur de modelage à quatre bandes de Yeban}
 
-Cliquez sur « Insérer EQ » dans le rack d'appareils pour ajouter un égaliseur à trois bandes à la chaîne de périphériques de la piste actuelle. Il s'agit de trois biquads RBJ en série : plateau bas, pic médian, plateau haut. Quand le gain d'une bande est de 0 dB, cette bande est mathématiquement l'identité ; quand les trois sont à 0 dB, l'ensemble de l'EQ est un vrai contournement, pas un contournement approximatif.
+Cliquez sur « Insérer EQ » dans le rack d'appareils pour ajouter un égaliseur à quatre bandes à la chaîne de périphériques de la piste actuelle. Il s'agit de quatre biquads RBJ en série : plateau bas, pic médian, deuxième pic médian (high-mid, paramètres \texttt{eq\_mid2\_*}), plateau haut. Quand le gain d'une bande est de 0 dB, cette bande est mathématiquement l'identité ; quand les quatre sont à 0 dB, l'ensemble de l'EQ est un vrai contournement, pas un contournement approximatif.
 
 \begin{table}[htbp]
 \centering
@@ -49,15 +49,18 @@ Paramètre & Rôle & Plage & Défaut \\
 \texttt{eq\_mid\_gain} & Gain du pic médian & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_mid\_freq} & Fréquence centrale du médium & 200–8000 Hz & 1000 Hz \\
 \texttt{eq\_mid\_q} & Facteur de qualité du médium & 0.3–6 & 0.9 \\
+\texttt{eq\_mid2\_gain} & Gain du deuxième pic médian & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_mid2\_freq} & Fréquence centrale du deuxième pic médian & 200–8000 Hz & 3000 Hz \\
+\texttt{eq\_mid2\_q} & Facteur de qualité du deuxième pic médian & 0.3–6 & 0.9 \\
 \texttt{eq\_high\_gain} & Gain du plateau haut & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_high\_freq} & Fréquence de coupure du plateau haut & 1000–16000 Hz & 4000 Hz \\
 \hline
 \end{tabular}
-\caption{Contrat de paramètres de l'égaliseur de modelage à trois bandes de Yeban}
+\caption{Contrat de paramètres de l'égaliseur de modelage à quatre bandes de Yeban}
 \label{tab:eq-params}
 \end{table}
 
-Le graphique de réponse dans le rack d'appareils est calculé à partir des paramètres réels, et non une décoration. L'axe horizontal va de 20 Hz à 20 kHz en échelle logarithmique, l'axe vertical de $\pm18$ dB, et la ligne centrale est à 0 dB. L'étiquette d'accessibilité du graphique indique toujours « courbe de réponse de l'EQ à 4 bandes », mais le contrat et la mise en œuvre actuels sont à trois bandes : un plateau bas, un pic médian, un plateau haut. Il n'y a pas de quatrième bande ni de quatrième point déplaçable.
+Le graphique de réponse dans le rack d'appareils est calculé à partir des paramètres réels, et non une décoration. L'axe horizontal va de 20 Hz à 20 kHz en échelle logarithmique, l'axe vertical de $\pm18$ dB, et la ligne centrale est à 0 dB. L'étiquette d'accessibilité du graphique indique « courbe de réponse de l'EQ à 4 bandes », et cela correspond désormais à la mise en œuvre : plateau bas, pic médian, deuxième pic médian et plateau haut. Les quatre bandes sont bien dans la chaîne de traitement, mais seules trois zones se déplacent directement sur le graphique (plateau bas, pic médian, plateau haut) ; le deuxième pic médian n'a pas de point déplaçable et ne se règle qu'en valeurs numériques dans l'éditeur d'EQ de canal. La ligne de lecture sous la courbe liste plateau bas, médium et plateau haut, la valeur de \(Q\) étant attachée au médium.
 
 \screenshot{device-rack-eq-curve}{La piste actuelle porte un EQ inséré ; le rack d'appareils montre la courbe de réponse, le curseur de gain du plateau bas est visible et la courbe n'est pas plate.}
 
@@ -81,9 +84,11 @@ Tiers droit ($x\ge0.667$) & \texttt{eq\_high\_gain} & \texttt{eq\_high\_freq} \\
 \label{tab:eq-drag}
 \end{table}
 
-Verticalement, la ligne centrale est à 0 dB et les extrémités à $\pm18$ dB ; le gain est arrondi à 0,1 dB. Horizontalement, la fréquence est de $20\times10^{3x}$ Hz, puis limitée à la plage légale de cette bande. L'extrême gauche ne descend jamais en dessous de 20 Hz ; le grave s'arrête à 1000 Hz, le médium à 8000 Hz et l'aigu à 16000 Hz. Le glisser sur la courbe ne change \emph{pas} \texttt{eq\_mid\_q} ; le Q reste à sa valeur par défaut ou à la valeur déjà portée par le fichier.
+Verticalement, la ligne centrale est à 0 dB et les extrémités à $\pm18$ dB ; le gain est arrondi à 0,1 dB. Horizontalement, la fréquence est de $20\times10^{3x}$ Hz, puis limitée à la plage légale de cette bande. L'extrême gauche ne descend jamais en dessous de 20 Hz ; le grave s'arrête à 1000 Hz, le médium à 8000 Hz et l'aigu à 16000 Hz. Les trois zones sont une \textbf{limite assumée} : le glisser n'écrit que le gain et la fréquence centrale du plateau bas, du pic médian et du plateau haut. \texttt{eq\_mid2\_*} (deuxième pic médian) est hors de la zone de glisser, et le \(Q\) de toute bande aussi : le glisser ne change \emph{pas} \texttt{eq\_mid\_q} ni \texttt{eq\_mid2\_q} ; le \(Q\) garde la valeur déjà portée par le fichier. Pour changer le deuxième pic médian ou un \(Q\), utilisez les champs numériques de l'éditeur.
 
 Le gain du plateau bas a aussi un curseur séparé (\texttt{eq\_low\_gain}) ; il ne change que le gain, pas la fréquence de coupure. Pour l'accumulation quotidienne de graves, le curseur est plus direct ; utilisez le tiers gauche de la courbe quand la coupure doit aussi se déplacer. Le bus principal peut aussi accueillir un EQ et fournit le même curseur de gain du plateau bas ; le traitement du bus principal affecte l'ensemble du projet, donc réglez d'abord l'EQ de la piste à afficher avant d'y toucher.
+
+Le \(Q\) se règle dans l'éditeur d'EQ de canal, qui liste un bloc numérique par bande : plateau bas = gain et fréquence de coupure, pic médian = gain, fréquence et \(Q\), deuxième pic médian = gain, fréquence et \(Q\), plateau haut = gain et fréquence de coupure. Les bandes en plateau n'ont pas de \(Q\) (plateau bas et haut n'ont qu'une coupure et un gain) ; le \(Q\) appartient aux deux bandes en pic. Chaque bloc a un bouton « appliquer » qui valide la modification en une seule étape annulable ; si les paramètres d'une bande manquent sur l'appareil, ce bloc affiche « non connecté » et ses champs sont désactivés, sans faire semblant de fonctionner.
 
 \section{Corrections courantes par bande}
 
@@ -141,7 +146,7 @@ EQ correctif et EQ de modelage sur deux appareils & Un appareil ne corrige que l
 \item \textbf{Ne pas mixer avec les yeux} : une courbe plate n'est pas automatiquement bonne, et une courbe incurvée n'est pas automatiquement mauvaise ; revenez au mix complet.
 \item \textbf{Plusieurs EQ : seule la première courbe est tracée} : le graphique du rack suit le premier appareil de la chaîne qui porte les paramètres d'EQ. Un second EQ reste actif, mais sa courbe n'est pas tracée.
 \item \textbf{L'EQ du bus principal est global} : le gain du plateau bas du bus principal affecte l'ensemble du projet ; ne l'utilisez pas pour résoudre un problème sur une seule piste.
-\item \textbf{Pas de bouton Q dans l'interface} : le Q médian existe dans le contrat de paramètres, mais le rack actuel n'a pas de contrôle Q séparé. Si une bande plus étroite ou plus large est nécessaire, cette interface ne peut pas le faire ; ne prétendez pas que le glisser sur la courbe change le Q.
+\item \textbf{Le \(Q\) est un champ numérique, pas un bouton} : le pic médian et le deuxième pic médian exposent leur \(Q\) comme champ dans l'éditeur d'EQ de canal (0,3–6) ; le glisser sur la courbe ne change aucun \(Q\). Modifiez le champ pour obtenir plus étroit ou plus large, et ne prétendez pas que glisser la courbe change le \(Q\).
 \end{itemize}
 
 \section{Analyse d'un titre de référence et astuces d'ingénieur du mix}
@@ -150,7 +155,7 @@ EQ correctif et EQ de modelage sur deux appareils & Un appareil ne corrige que l
 
 \begin{tipbox}
 \textbf{Approche de Dave Pensado} (source : \emph{Pensado's Place}, série « Into The Lair ») : avant de rehausser les aigus pour la brillance, utilisez un filtre passe-haut pour nettoyer les sous-graves inaudibles mais gourmands en réserve sur les pistes qui ne sont pas des basses ; très souvent, un mix sonne terne parce que l'accumulation de graves masque le haut du spectre.\\
-\textbf{Dans Yeban} : coupez d'abord les graves inutiles sur les voix, les guitares et les claviers avec l'égaliseur de modelage à trois bandes, puis réévaluez la clarté globale avant de rehausser les aigus.
+\textbf{Dans Yeban} : coupez d'abord les graves inutiles sur les voix, les guitares et les claviers avec l'égaliseur de modelage à quatre bandes, puis réévaluez la clarté globale avant de rehausser les aigus.
 \end{tipbox}
 
 \section{Exercices}
@@ -175,7 +180,7 @@ Rubrique & Ancre d'aide \\
 \hline
 Carte des fréquences et masquage & \texttt{eq-frequency-map} \\
 D'abord soustraire, puis ajouter & \texttt{eq-subtract-first} \\
-L'égaliseur de modelage à trois bandes de Yeban & \texttt{eq-three-band} \\
+L'égaliseur de modelage à quatre bandes de Yeban & \texttt{eq-three-band} \\
 Glisser sur la courbe & \texttt{eq-curve-drag} \\
 Corrections courantes par bande & \texttt{eq-common-bands} \\
 Limites et erreurs courantes & \texttt{eq-boundaries} \\

@@ -42,16 +42,16 @@ Les limites de Yeban sont importantes : les « LUFS » du compteur principal du 
 
 \section{Balayage, EQ dynamique et approche multibande}
 
-Un balayage \term{fréquence} pousse temporairement une bande étroite à un niveau exagéré, puis déplace lentement la fréquence centrale pour que vous puissiez trouver « où cela fait le plus mal ». C'est seulement une sonde : après avoir localisé le problème, ramenez le boost à zéro et utilisez une petite coupure. L'EQ à trois bandes d'Yeban n'a pas de bouton Q séparé ; la courbe de balayage ne change que le gain et la fréquence centrale, donc la sonde est plus large qu'un EQ dédié. Jugez par le mélange complet, pas par un seul numéro de fréquence.
+Un balayage \term{fréquence} pousse temporairement une bande étroite à un niveau exagéré, puis déplace lentement la fréquence centrale pour que vous puissiez trouver « où cela fait le plus mal ». C'est seulement une sonde : après avoir localisé le problème, ramenez le boost à zéro et utilisez une petite coupure. L'EQ à quatre bandes d'Yeban expose le \(Q\) comme champ numérique dans l'éditeur d'EQ de canal (pic médian et deuxième pic médian, 0,3–6, 0,9 par défaut), donc montez le \(Q\) d'abord pour un balayage étroit ; le glisser sur la courbe ne change que le gain et la fréquence centrale et ne touche jamais au \(Q\), donc une sonde faite uniquement en glissant reste plus large qu'un EQ dédié. Jugez par le mélange complet, pas par un seul numéro de fréquence.
 
-\term{Dynamic EQ} ne change le gain d'une bande que lorsque cette bande dépasse un seuil. La différence par rapport à un EQ statique n'est pas la forme de la courbe mais le déclencheur : un EQ statique coupe tout le temps ; un EQ dynamique coupe seulement au besoin. La bande de canal Yeban contient un étage d'EQ dynamique (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), placé après EQ et avant le filtre; la carte de périphérique n'a actuellement pas de boutons séparés pour ces cinq champs, donc ils sont écrits à travers la voie MCP \texttt{DeviceParam}, non en traînant la courbe à trois bandes. L'EQ à trois bandes est un biquad statique ; l'EQ dynamique est un autre étage. Ne les mélangez pas.
+\term{Dynamic EQ} ne change le gain d'une bande que lorsque cette bande dépasse un seuil. La différence par rapport à un EQ statique n'est pas la forme de la courbe mais le déclencheur : un EQ statique coupe tout le temps ; un EQ dynamique coupe seulement au besoin. La bande de canal Yeban contient un étage d'EQ dynamique (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), placé après EQ et avant le filtre; la carte de périphérique n'a actuellement pas de boutons séparés pour ces cinq champs, donc ils sont écrits à travers la voie MCP \texttt{DeviceParam}, non en traînant la courbe à quatre bandes ni en modifiant son \texttt{eq\_mid2\_q}. L'EQ à quatre bandes est un biquad statique ; l'EQ dynamique est un autre étage. Ne les mélangez pas.
 
 \term{Compresseur multibande} divise le spectre en bandes, compresse chaque bande indépendamment et les résume. Il peut réduire les pics de basse fréquence sans toucher les hauts, mais il ajoute une phase de croisement et une interaction de bande. Yeban n'a actuellement aucun dispositif de compresseur multibande; le rack a un compresseur monobande. Pour tester « un seul bas de gamme », utilisez d'abord un EQ statique pour rendre le bas de gamme acceptable, puis utilisez le compresseur à bande unique pour le contrôle global, ou dirigez le bas de gamme vers une voie séparée si le projet permet le fractionnement; n'appelez pas un compresseur à bande unique « multiband ».
 
 \subsection{Experiment 2: balayage pour la boue et la dureté}
 
 \begin{enumerate}
-\item Choisissez une voix ou une basse, en solo, et insérez la EQ à trois bandes. Poussez temporairement le gain moyen sur $+9$ dB.
+\item Choisissez une voix ou une basse, en solo, et insérez l'EQ à quatre bandes. Poussez temporairement le gain moyen sur $+9$ dB.
 \item Déplacez lentement de 200 Hz vers 2 kHz et arrêtez-vous au point le plus ``boxy/muddy''. Ramenez le gain à zéro, puis coupez 2-3 dB.
 \item Déplacez la sonde à 2-6 kHz et trouvez le point le plus dur/sibilant. Ramenez à zéro et coupez 1-2 dB. Ne pas augmenter fortement les hauts en même temps pour « restaurer la brillance ».
 \item Revenez au mélange complet et comparez « bon en solo » avec « bon en contexte ». Si le mélange devient mince, réduisez la coupe de moitié.
@@ -151,7 +151,7 @@ Chaque expérience change une variable et revient au mélange complet. Écrivez 
 
 \begin{enumerate}
 \item Enregistrez le véritable pic, le LUFS intégré et la LRA d'une exportation WAV sans limiteur ; enregistrez une exportation limitée aussi, et expliquez la différence.
-\item Utilisez le balayage EQ à trois bandes pour trouver une accumulation de 250--500 Hz et une dureté de 2--5 kHz, coupées chacune de 1--3 dB, et expliquez pourquoi ne pas augmenter.
+\item Utilisez le balayage EQ à quatre bandes pour trouver une accumulation de 250--500 Hz et une dureté de 2--5 kHz, coupées chacune de 1--3 dB, et expliquez pourquoi ne pas augmenter.
 \item Utilisez un retour et un compresseur pour une passe de compression parallèle ; comparez sec, parallèle et « juste plus fort » ; enregistrez le gain d'envoi.
 \item Choisissez une piste avec largeur et comparez \texttt{strip\_width}=0.6/1.0/1.4 sous MONO (via MCP si disponible); n'utilisez jamais le niveau d'écoute MONO comme niveau d'exportation.
 \item Faites une saturation de bande A/B, en utilisant \texttt{tape\_trim\_db} pour rétablir le niveau ; notez les transitoires, les basses fréquences et le bruit.

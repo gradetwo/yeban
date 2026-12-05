@@ -3,7 +3,7 @@
 
 \classquote{若以水济水，谁能食之？若琴瑟之专壹，谁能听之？}{Zuo Zhuan, Duke Zhao, Year 20}{EQ is seasoning: contrast between bands makes each one audible; boosting everything equally makes nothing audible.}[If you season water with water, who can eat it? If a zither and lute play only one note, who can listen?]
 
-EQ is not a magic "make it sound better" knob; it changes the relative level of frequency ranges. Cutting a 300 Hz buildup and lifting presence at 3 kHz can transform the same take, but neither replaces correct level, pan, or performance. This chapter builds a frequency map first, then explains what Yeban's three-band shaping EQ can and cannot do.
+EQ is not a magic "make it sound better" knob; it changes the relative level of frequency ranges. Cutting a 300 Hz buildup and lifting presence at 3 kHz can transform the same take, but neither replaces correct level, pan, or performance. This chapter builds a frequency map first, then explains what Yeban's four-band shaping EQ can and cannot do.
 
 \section{A frequency map and masking}
 
@@ -31,11 +31,11 @@ Lows carry weight and foundation; low-mids carry body; mids carry melody and spe
   \item \textbf{Return to the full mix}: a solo track sounding good does not prove it works in context. After each move, check whether other elements get pushed away.
 \end{enumerate}
 
-A common sweep: push the mid gain to +9–12 dB, move the center slowly, stop at the most uncomfortable point, return the gain to 0, and cut 2–4 dB there. Yeban currently has no separate Q knob; a newly inserted EQ uses the default mid Q of 0.9, and curve dragging changes gain and center frequency only. So a truly narrow probe is not available on this rack; the probe is wider than a dedicated EQ, and judgment should rely on the whole mix rather than one frequency number.
+A common sweep: push the mid gain to +9–12 dB, move the center slowly, stop at the most uncomfortable point, return the gain to 0, and cut 2–4 dB there. Q is editable in the channel EQ editor: the mid peak and the second mid peak each have a Q field (0.3–6, new devices default to 0.9), so raise Q for a narrower probe and lower it for a wider one. Curve dragging itself still changes gain and center frequency only and never touches Q; a drag-only probe is therefore wider than a dedicated EQ. For a genuinely narrow sweep, raise that band's Q in the editor first, then sweep. Judge by the whole mix rather than one frequency number.
 
-\section{Yeban's three-band shaping EQ}
+\section{Yeban's four-band shaping EQ}
 
-Click "Insert EQ" in the device rack to add a three-band shaping EQ to the current track's device chain. It is three series RBJ biquads: low shelf, mid peak, high shelf. When a band's gain is 0 dB, that band is mathematically identity; when all three are 0 dB, the whole EQ is a true bypass, not an approximate one.
+Click "Insert EQ" in the device rack to add a four-band shaping EQ to the current track's device chain. It is four series RBJ biquads: low shelf, mid peak, a second mid peak (high-mid, parameter names \texttt{eq\_mid2\_*}), and high shelf. When a band's gain is 0 dB, that band is mathematically identity; when all four are 0 dB, the whole EQ is a true bypass, not an approximate one.
 
 \begin{table}[htbp]
 \centering
@@ -49,15 +49,18 @@ Parameter & Role & Range & Default \\
 \texttt{eq\_mid\_gain} & Mid-peak gain & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_mid\_freq} & Mid center & 200–8000 Hz & 1000 Hz \\
 \texttt{eq\_mid\_q} & Mid quality factor & 0.3–6 & 0.9 \\
+\texttt{eq\_mid2\_gain} & Second mid-peak gain & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_mid2\_freq} & Second mid center & 200–8000 Hz & 3000 Hz \\
+\texttt{eq\_mid2\_q} & Second mid quality factor & 0.3–6 & 0.9 \\
 \texttt{eq\_high\_gain} & High-shelf gain & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_high\_freq} & High-shelf corner & 1000–16000 Hz & 4000 Hz \\
 \hline
 \end{tabular}
-\caption{Parameter contract of Yeban's three-band shaping EQ}
+\caption{Parameter contract of Yeban's four-band shaping EQ}
 \label{tab:eq-params}
 \end{table}
 
-The response graph in the device rack is computed from real parameters, not decoration. The horizontal axis is 20 Hz–20 kHz logarithmic, the vertical axis is $\pm18$ dB, and the center line is 0 dB. The graph's accessibility label still says "4-band EQ response", but the current contract and implementation are three bands: low shelf, one mid peak, high shelf. There is no fourth band and no fourth draggable point.
+The response graph in the device rack is computed from real parameters, not decoration. The horizontal axis is 20 Hz–20 kHz logarithmic, the vertical axis is $\pm18$ dB, and the center line is 0 dB. The graph's accessibility label says "4-band EQ response", and that now matches the implementation: low shelf, mid peak, second mid peak and high shelf. All four bands are in the processing chain, but only three zones can be dragged directly on the graph (low shelf, mid peak, high shelf); the second mid peak has no draggable point and can only be changed numerically in the channel EQ editor. The read-out line under the curve lists low shelf, mid and high shelf, with the \(Q\) value attached to the mid entry.
 
 \screenshot{device-rack-eq-curve}{The current track has an EQ inserted; the device rack shows the response curve, the low-gain slider is visible, and the curve is not flat.}
 
@@ -81,9 +84,11 @@ Right third ($x\ge0.667$) & \texttt{eq\_high\_gain} & \texttt{eq\_high\_freq} \\
 \label{tab:eq-drag}
 \end{table}
 
-Vertically, the center line is 0 dB and the ends are $\pm18$ dB; gain is rounded to 0.1 dB. Horizontally, frequency is $20\times10^{3x}$ Hz, then clamped to that band's legal range. The far left never goes below 20 Hz; the low third stops at 1000 Hz at the boundary, the middle at 8000 Hz, and the high third at 16000 Hz. Curve dragging does \emph{not} change \texttt{eq\_mid\_q}; Q stays at its default or whatever value the file already carries.
+Vertically, the center line is 0 dB and the ends are $\pm18$ dB; gain is rounded to 0.1 dB. Horizontally, frequency is $20\times10^{3x}$ Hz, then clamped to that band's legal range. The far left never goes below 20 Hz; the low third stops at 1000 Hz at the boundary, the middle at 8000 Hz, and the high third at 16000 Hz. The three zones are a \textbf{deliberate limitation}: dragging writes only the gain and center frequency of the low shelf, the mid peak and the high shelf. \texttt{eq\_mid2\_*} (the second mid peak) is outside the drag range, and so is the \(Q\) of any band: curve dragging does \emph{not} change \texttt{eq\_mid\_q} or \texttt{eq\_mid2\_q}; \(Q\) keeps whatever value the file already carries. To change the second mid peak or any \(Q\), use the numeric fields in the editor.
 
 The low-shelf gain also has a separate slider (\texttt{eq\_low\_gain}); it changes gain only, not the corner frequency. For everyday low-end buildup, the slider is more direct; use the left third of the curve when the corner also needs to move. The master bus can host an EQ too and provides the same low-gain slider; master processing affects the whole project, so finish the display track before touching it.
+
+\(Q\) is edited in the channel EQ editor, which lists one numeric block per band: low shelf takes gain and corner frequency, the mid peak takes gain, frequency and \(Q\), the second mid peak likewise takes gain, frequency and \(Q\), and the high shelf takes gain and corner frequency. The shelving bands have no \(Q\) (low and high shelves only have a corner and a gain); \(Q\) belongs to the two peak bands. Each block has an apply button that commits the change as one undoable step; if a band's parameters are missing from the device, that block shows ``not connected'' and its fields are disabled instead of pretending to work.
 
 \section{Common band fixes}
 
@@ -141,7 +146,7 @@ Two EQ stages & One stage corrects problems, one shapes tone; diagnosis and roll
   \item \textbf{Do not mix with your eyes}: a flat curve is not automatically good, and a curved one is not automatically wrong; return to the full mix.
   \item \textbf{Multiple EQs: only the first curve is drawn}: the rack graph follows the first device in the chain that carries EQ parameters. A second EQ still processes, but may not be drawn.
   \item \textbf{Master EQ is global}: the master low-shelf gain affects the whole project; do not reach for it to fix a single-track problem.
-  \item \textbf{No Q knob in the UI}: mid Q exists in the parameter contract, but the current rack has no separate Q control. If a narrower or wider band is needed, this UI cannot do it; do not pretend curve dragging changes Q.
+  \item \textbf{\(Q\) is a numeric field, not a knob}: the mid peak and second mid peak expose their \(Q\) as a field in the channel EQ editor (0.3–6); curve dragging changes no \(Q\) at all. Change the field when you need narrower or wider, and do not pretend dragging the curve changes \(Q\).
 \end{itemize}
 
 \section{Reference track and mixing-engineer tip}
@@ -150,7 +155,7 @@ Two EQ stages & One stage corrects problems, one shapes tone; diagnosis and roll
 
 \begin{tipbox}
 \textbf{Dave Pensado approach} (source: \emph{Pensado's Place} ``Into The Lair'' series): Before boosting treble for brightness, high-pass unnecessary sub-energy on non-bass tracks; very often a mix sounds dull because low-end buildup masks the upper midrange.\\
-\textbf{In Yeban}: Cut unneeded lows on vocals, guitars and keys with the 3-band sculpting EQ first, then reassess overall clarity before boosting highs.
+\textbf{In Yeban}: Cut unneeded lows on vocals, guitars and keys with the 4-band sculpting EQ first, then reassess overall clarity before boosting highs.
 \end{tipbox}
 
 \section{Exercise}
@@ -175,7 +180,7 @@ Section & Help anchor \\
 \hline
 A frequency map and masking & \texttt{eq-frequency-map} \\
 Subtract first, add later & \texttt{eq-subtract-first} \\
-Yeban's three-band shaping EQ & \texttt{eq-three-band} \\
+Yeban's four-band shaping EQ & \texttt{eq-three-band} \\
 Dragging on the curve & \texttt{eq-curve-drag} \\
 Common band fixes & \texttt{eq-common-bands} \\
 Boundaries and common mistakes & \texttt{eq-boundaries} \\

@@ -103,7 +103,7 @@ before the high-pass stage.
 Parameter & Role & Range & Default \\
 \hline
 \texttt{input\_gain\_db} & Input trim before the high-pass stage & $-60$–$24$ dB & 0 dB \\
-\texttt{eq\_enabled} & 0 = bypass the shaping EQ; 1 = run it & 0/1 & 1 \\
+\texttt{eq\_enabled} & 0 = bypass the four-band shaping EQ; 1 = run it & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = bypass the low-pass filter; 1 = run it & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = bypass the dynamics stage; 1 = run it & 0/1 & 1 \\
 \texttt{hpf\_hz} & High-pass corner; $\le 0$ bypass, 20–1000 Hz active & 0–1000 Hz & 0 \\
@@ -128,7 +128,7 @@ buttons: 1 is the default and runs the stage; 0 bypasses it. The high-pass
 parameter uses frequency as its on/off sentinel, so 0 means bypass and 20 Hz is
 a real filter, not ``off''. The dynamic-EQ stage sits after the shaping EQ and
 before the low-pass filter; its four \texttt{deq\_*} fields plus \texttt{deq\_cut\_db}
-are separate from the three-band shaping EQ in Chapter 3.
+are separate from the four-band shaping EQ in Chapter 3.
 
 \section{Three principles of gain structure}
 

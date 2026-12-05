@@ -42,16 +42,16 @@ El límite de Yeban importa: la «LUFS» del mezclador es una lectura momentáne
 
 \section{Barrido, EQ dinámica y pensamiento multibanda}
 
-Un \term{barrido de frecuencia} realza temporalmente una banda estrecha hasta una cantidad exagerada y luego mueve despacio la frecuencia central para que puedas encontrar «dónde duele más». Es solo una sonda: después de localizar el problema, devuelve el realce a cero y usa un pequeño corte. La EQ de tres bandas de Yeban no tiene un mando independiente de Q; arrastrar la curva solo cambia la ganancia y la frecuencia central, así que la sonda es más ancha que en una EQ dedicada. Juzga por la mezcla completa, no por un solo número de frecuencia.
+Un \term{barrido de frecuencia} realza temporalmente una banda estrecha hasta una cantidad exagerada y luego mueve despacio la frecuencia central para que puedas encontrar «dónde duele más». Es solo una sonda: después de localizar el problema, devuelve el realce a cero y usa un pequeño corte. La EQ de cuatro bandas de Yeban expone la \(Q\) como campo numérico en el editor de EQ de canal (pico de medios y segundo pico de medios, 0,3–6, 0,9 por defecto), así que sube la \(Q\) primero cuando quieras un barrido estrecho; arrastrar la curva solo cambia la ganancia y la frecuencia central y nunca toca la \(Q\), así que una sonda hecha solo arrastrando sigue más ancha que en una EQ dedicada. Juzga por la mezcla completa, no por un solo número de frecuencia.
 
-La \term{EQ dinámica} cambia la ganancia de una banda solo cuando esa banda supera un umbral. La diferencia con una EQ estática no es la forma de la curva sino el disparador: una EQ estática corta todo el tiempo; una EQ dinámica corta solo cuando hace falta. La tira de canal de Yeban sí contiene una etapa de EQ dinámica (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), situada después de la EQ y antes del filtro; la tarjeta del dispositivo actualmente no tiene mandos independientes para estos cinco campos, así que se escriben mediante el carril \texttt{DeviceParam} de MCP, no arrastrando la curva de tres bandas. La EQ de modelado de tres bandas es una bicuadrada estática; la EQ dinámica es otra etapa. No las confundas.
+La \term{EQ dinámica} cambia la ganancia de una banda solo cuando esa banda supera un umbral. La diferencia con una EQ estática no es la forma de la curva sino el disparador: una EQ estática corta todo el tiempo; una EQ dinámica corta solo cuando hace falta. La tira de canal de Yeban sí contiene una etapa de EQ dinámica (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), situada después de la EQ y antes del filtro; la tarjeta del dispositivo actualmente no tiene mandos independientes para estos cinco campos, así que se escriben mediante el carril \texttt{DeviceParam} de MCP, no arrastrando la curva de cuatro bandas ni editando su \texttt{eq\_mid2\_q}. La EQ de modelado de cuatro bandas es una bicuadrada estática; la EQ dinámica es otra etapa. No las confundas.
 
 La \term{compresión multibanda} divide el espectro en bandas, comprime cada una de forma independiente y las suma. Puede reducir los picos de bajas frecuencias sin tocar los agudos, pero añade fase de cruce e interacción entre bandas. Yeban actualmente no tiene un dispositivo de compresor multibanda; el rack tiene un compresor de una sola banda. Para probar «solo graves», usa primero una EQ estática para que los graves sean aceptables, luego usa el compresor de una sola banda para el control general, o enruta los graves a una pista auxiliar independiente si el proyecto permite dividir; no llames «multibanda» a un compresor de una sola banda.
 
 \subsection{Experimento 2: barrido en busca de barro y aspereza}
 
 \begin{enumerate}
-  \item Elige una voz o un bajo, ponlo en solo e inserta la EQ de tres bandas. Sube temporalmente la ganancia de medios a $+9$ dB.
+  \item Elige una voz o un bajo, ponlo en solo e inserta la EQ de cuatro bandas. Sube temporalmente la ganancia de medios a $+9$ dB.
   \item Muévete de 200 Hz despacio hacia 2 kHz y detente en el punto más «encajonado/fangoso». Devuelve la ganancia a cero y luego corta 2--3 dB.
   \item Mueve la sonda a 2--6 kHz y encuentra el punto más áspero/sibilante. Vuelve a cero y corta 1--2 dB. No realces los agudos al mismo tiempo para «restaurar el brillo».
   \item Vuelve a la mezcla completa y compara «bien en solo» con «bien en contexto». Si la mezcla se vuelve delgada, reduce el corte a la mitad.
@@ -151,7 +151,7 @@ Cada experimento cambia una variable y vuelve a la mezcla completa. Escribe el r
 
 \begin{enumerate}
   \item Anota el pico verdadero, la sonoridad integrada LUFS y la LRA de una exportación WAV sin limitar; anota también una exportación limitada, y explica la diferencia.
-  \item Usa el barrido de la EQ de tres bandas para encontrar una acumulación de 250--500 Hz y una aspereza de 2--5 kHz, corta cada una 1--3 dB, y explica por qué no realzar.
+  \item Usa el barrido de la EQ de cuatro bandas para encontrar una acumulación de 250--500 Hz y una aspereza de 2--5 kHz, corta cada una 1--3 dB, y explica por qué no realzar.
   \item Usa un retorno auxiliar y un compresor para una pasada de compresión paralela; compara seco, paralelo y «simplemente más fuerte»; anota la ganancia de envío.
   \item Elige una pista con anchura y compara \texttt{strip\_width}=0,6/1,0/1,4 en MONO (mediante MCP si está disponible); nunca uses el nivel de monitorización MONO como nivel de exportación.
   \item Haz una A/B de saturación de cinta, usando \texttt{tape\_trim\_db} para restaurar el nivel; anota transitorios, graves y ruido.

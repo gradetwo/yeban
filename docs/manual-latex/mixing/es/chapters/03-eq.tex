@@ -3,7 +3,7 @@
 
 \classquote{八音克谐，无相夺伦，神人以和。}{《尚书·舜典》 / The Book of Documents, "Canon of Shun" (Shun Dian)}{Traducción: Los ocho tonos pueden armonizar sin robarse el lugar unos a otros, y los dioses y las personas quedan en acuerdo. Nota: la EQ moldea las relaciones relativas de frecuencia; no hace que todas las pistas suenen brillantes.}
 
-La EQ no es un mando mágico de «haz que suene mejor»; cambia el nivel relativo de los rangos de frecuencia. Cortar una acumulación de 300 Hz y levantar la presencia a 3 kHz puede transformar la misma toma, pero ninguna de las dos cosas sustituye un nivel, un panorama o una interpretación correctos. Este capítulo construye primero un mapa de frecuencias y luego explica lo que la EQ de modelado de tres bandas de Yeban puede y no puede hacer.
+La EQ no es un mando mágico de «haz que suene mejor»; cambia el nivel relativo de los rangos de frecuencia. Cortar una acumulación de 300 Hz y levantar la presencia a 3 kHz puede transformar la misma toma, pero ninguna de las dos cosas sustituye un nivel, un panorama o una interpretación correctos. Este capítulo construye primero un mapa de frecuencias y luego explica lo que la EQ de modelado de cuatro bandas de Yeban puede y no puede hacer.
 
 \section{Un mapa de frecuencias y el enmascaramiento}
 
@@ -31,11 +31,11 @@ Los graves aportan peso y base; los medios-graves aportan cuerpo; los medios apo
   \item \textbf{Vuelve a la mezcla completa}: que una pista en solo suene bien no prueba que funcione en contexto. Después de cada movimiento, comprueba si otros elementos quedan desplazados.
 \end{enumerate}
 
-Un barrido común: sube la ganancia de medios a +9–12 dB, mueve el centro despacio, detente en el punto más incómodo, devuelve la ganancia a 0 y corta 2–4 dB ahí. Yeban actualmente no tiene un mando independiente de Q; una EQ recién insertada usa la Q de medios predeterminada de 0,9, y arrastrar la curva solo cambia la ganancia y la frecuencia central. Así que una sonda realmente estrecha no está disponible en este rack; la sonda es más ancha que en una EQ dedicada, y el juicio debe apoyarse en toda la mezcla y no en un solo número de frecuencia.
+Un barrido común: sube la ganancia de medios a +9–12 dB, mueve el centro despacio, detente en el punto más incómodo, devuelve la ganancia a 0 y corta 2–4 dB ahí. La Q sí se puede editar en el editor de EQ de canal: el pico de medios y el segundo pico de medios tienen cada uno un campo de Q (0,3–6, 0,9 por defecto al insertar), así que sube la Q para una sonda más estrecha y bájala para una más ancha. Arrastrar la curva, en cambio, sigue cambiando solo la ganancia y la frecuencia central y nunca toca la Q; una sonda hecha solo arrastrando es por tanto más ancha que en una EQ dedicada. Para un barrido realmente estrecho, sube primero la Q de esa banda en el editor y luego barre. Juzga por toda la mezcla y no por un solo número de frecuencia.
 
-\section{La EQ de modelado de tres bandas de Yeban}
+\section{La EQ de modelado de cuatro bandas de Yeban}
 
-Haz clic en «Insertar EQ» en el rack de dispositivos para añadir una EQ de modelado de tres bandas a la cadena de dispositivos de la pista actual. Son tres bicuadrados RBJ en serie: estante de graves, pico de medios y estante de agudos. Cuando la ganancia de una banda es 0 dB, esa banda es matemáticamente identidad; cuando las tres están a 0 dB, toda la EQ es un bypass verdadero, no aproximado.
+Haz clic en «Insertar EQ» en el rack de dispositivos para añadir una EQ de modelado de cuatro bandas a la cadena de dispositivos de la pista actual. Son cuatro bicuadrados RBJ en serie: estante de graves, pico de medios, segundo pico de medios (high-mid, parámetros \texttt{eq\_mid2\_*}) y estante de agudos. Cuando la ganancia de una banda es 0 dB, esa banda es matemáticamente identidad; cuando las cuatro están a 0 dB, toda la EQ es un bypass verdadero, no aproximado.
 
 \begin{table}[htbp]
 \centering
@@ -49,15 +49,18 @@ Parámetro & Función & Rango & Valor predeterminado \\
 \texttt{eq\_mid\_gain} & Ganancia del pico de medios & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_mid\_freq} & Centro de medios & 200–8000 Hz & 1000 Hz \\
 \texttt{eq\_mid\_q} & Factor de calidad de medios & 0,3–6 & 0,9 \\
+\texttt{eq\_mid2\_gain} & Ganancia del segundo pico de medios & $-18$–$+18$ dB & 0 dB \\
+\texttt{eq\_mid2\_freq} & Centro del segundo pico de medios & 200–8000 Hz & 3000 Hz \\
+\texttt{eq\_mid2\_q} & Factor de calidad del segundo pico de medios & 0,3–6 & 0,9 \\
 \texttt{eq\_high\_gain} & Ganancia del estante de agudos & $-18$–$+18$ dB & 0 dB \\
 \texttt{eq\_high\_freq} & Esquina del estante de agudos & 1000–16000 Hz & 4000 Hz \\
 \hline
 \end{tabular}
-\caption{Contrato de parámetros de la EQ de modelado de tres bandas de Yeban}
+\caption{Contrato de parámetros de la EQ de modelado de cuatro bandas de Yeban}
 \label{tab:eq-params}
 \end{table}
 
-El gráfico de respuesta del rack de dispositivos se calcula a partir de parámetros reales, no es decoración. El eje horizontal es de 20 Hz a 20 kHz en escala logarítmica, el eje vertical es de $\pm18$ dB y la línea central es 0 dB. La etiqueta de accesibilidad del gráfico sigue diciendo «respuesta de EQ de 4 bandas», pero el contrato y la implementación actuales son de tres bandas: estante de graves, un pico de medios y estante de agudos. No hay una cuarta banda ni un cuarto punto arrastrable.
+El gráfico de respuesta del rack de dispositivos se calcula a partir de parámetros reales, no es decoración. El eje horizontal es de 20 Hz a 20 kHz en escala logarítmica, el eje vertical es de $\pm18$ dB y la línea central es 0 dB. La etiqueta de accesibilidad del gráfico dice «respuesta de EQ de 4 bandas», y eso ahora coincide con la implementación: estante de graves, pico de medios, segundo pico de medios y estante de agudos. Las cuatro bandas están en la cadena de procesamiento, pero solo tres zonas se arrastran directamente en el gráfico (estante de graves, pico de medios, estante de agudos); el segundo pico de medios no tiene punto arrastrable y solo se cambia por valores numéricos en el editor de EQ de canal. La línea de lectura bajo la curva lista estante de graves, medios y estante de agudos, con el valor de \(Q\) colgado de la entrada de medios.
 
 \screenshot{device-rack-eq-curve}{La pista actual tiene una EQ insertada; el rack de dispositivos muestra la curva de respuesta, el deslizador de ganancia de graves está visible y la curva no es plana.}
 
@@ -81,9 +84,11 @@ Tercio derecho ($x\ge0,667$) & \texttt{eq\_high\_gain} & \texttt{eq\_high\_freq}
 \label{tab:eq-drag}
 \end{table}
 
-En vertical, la línea central es 0 dB y los extremos son $\pm18$ dB; la ganancia se redondea a 0,1 dB. En horizontal, la frecuencia es $20\times10^{3x}$ Hz, y luego se limita al rango legal de esa banda. El extremo izquierdo nunca baja de 20 Hz; el tercio de graves se detiene en 1000 Hz en el límite, el central en 8000 Hz y el tercio de agudos en 16000 Hz. Arrastrar la curva \emph{no} cambia \texttt{eq\_mid\_q}; la Q se mantiene en su valor predeterminado o en el valor que el archivo ya trae.
+En vertical, la línea central es 0 dB y los extremos son $\pm18$ dB; la ganancia se redondea a 0,1 dB. En horizontal, la frecuencia es $20\times10^{3x}$ Hz, y luego se limita al rango legal de esa banda. El extremo izquierdo nunca baja de 20 Hz; el tercio de graves se detiene en 1000 Hz en el límite, el central en 8000 Hz y el tercio de agudos en 16000 Hz. Las tres zonas son una \textbf{limitación deliberada}: arrastrar solo escribe la ganancia y la frecuencia central del estante de graves, del pico de medios y del estante de agudos. \texttt{eq\_mid2\_*} (el segundo pico de medios) queda fuera del rango de arrastre, y la \(Q\) de cualquier banda también: arrastrar la curva \emph{no} cambia \texttt{eq\_mid\_q} ni \texttt{eq\_mid2\_q}; la \(Q\) conserva el valor que el archivo ya trae. Para cambiar el segundo pico de medios o cualquier \(Q\), usa los campos numéricos del editor.
 
 La ganancia del estante de graves también tiene un deslizador independiente (\texttt{eq\_low\_gain}); cambia solo la ganancia, no la frecuencia de esquina. Para la acumulación cotidiana de graves, el deslizador es más directo; usa el tercio izquierdo de la curva cuando la esquina también necesite moverse. El bus maestro también puede alojar una EQ y ofrece el mismo deslizador de ganancia de graves; el procesamiento maestro afecta a todo el proyecto, así que termina la pista en pantalla antes de tocarlo.
+
+La \(Q\) se edita en el editor de EQ de canal, que lista un bloque numérico por banda: estante de graves = ganancia y esquina; pico de medios = ganancia, frecuencia y \(Q\); segundo pico de medios = ganancia, frecuencia y \(Q\); estante de agudos = ganancia y esquina. Las bandas de estante no tienen \(Q\) (graves y agudos solo tienen esquina y ganancia); la \(Q\) pertenece a las dos bandas de pico. Cada bloque tiene un botón «aplicar» que confirma el cambio como un solo paso deshacible; si faltan los parámetros de una banda en el dispositivo, ese bloque muestra «no conectado» y sus campos quedan deshabilitados, en lugar de fingir que funciona.
 
 \section{Correcciones comunes por banda}
 
@@ -117,7 +122,7 @@ Estos números son puntos de partida, no recetas. Lo que importa es si una fuent
   \item \textbf{No mezcles con los ojos}: una curva plana no es automáticamente buena, y una curva con forma no es automáticamente mala; vuelve a la mezcla completa.
   \item \textbf{Varias EQ: solo se dibuja la primera curva}: el gráfico del rack sigue al primer dispositivo de la cadena que lleva parámetros de EQ. Una segunda EQ sigue procesando, pero puede no dibujarse.
   \item \textbf{La EQ maestra es global}: la ganancia del estante de graves maestro afecta a todo el proyecto; no recurras a ella para corregir un problema de una sola pista.
-  \item \textbf{No hay mando de Q en la interfaz}: la Q de medios existe en el contrato de parámetros, pero el rack actual no tiene un control independiente de Q. Si se necesita una banda más estrecha o más ancha, esta interfaz no puede hacerlo; no finjas que arrastrar la curva cambia la Q.
+  \item \textbf{La \(Q\) es un campo numérico, no un mando}: el pico de medios y el segundo pico de medios exponen su \(Q\) como campo en el editor de EQ de canal (0,3–6); arrastrar la curva no cambia ninguna \(Q\). Cambia el campo para más estrecho o más ancho, y no finjas que arrastrar la curva cambia la \(Q\).
 \end{itemize}
 
 \section{Pista de referencia y consejo de ingeniero de mezcla}
@@ -126,7 +131,7 @@ Estos números son puntos de partida, no recetas. Lo que importa es si una fuent
 
 \begin{tipbox}
 \textbf{Enfoque de Dave Pensado} (fuente: serie «Into The Lair» de \emph{Pensado's Place}): Antes de realzar los agudos para dar brillo, pasa por alto la energía innecesaria de subgraves en las pistas que no son de bajo; muy a menudo una mezcla suena apagada porque la acumulación de graves enmascara el rango de medios-altos.\\
-\textbf{En Yeban}: Corta primero los graves innecesarios en voces, guitarras y teclados con la EQ de modelado de 3 bandas, y luego reevalúa la claridad general antes de realzar los agudos.
+\textbf{En Yeban}: Corta primero los graves innecesarios en voces, guitarras y teclados con la EQ de modelado de 4 bandas, y luego reevalúa la claridad general antes de realzar los agudos.
 \end{tipbox}
 
 \section{Ejercicio}
@@ -151,7 +156,7 @@ Sección & Ancla de ayuda en la aplicación \\
 \hline
 Un mapa de frecuencias y el enmascaramiento & \texttt{eq-frequency-map} \\
 Primero restar, después sumar & \texttt{eq-subtract-first} \\
-La EQ de modelado de tres bandas de Yeban & \texttt{eq-three-band} \\
+La EQ de modelado de cuatro bandas de Yeban & \texttt{eq-three-band} \\
 Arrastrar sobre la curva & \texttt{eq-curve-drag} \\
 Correcciones comunes por banda & \texttt{eq-common-bands} \\
 Límites y errores comunes & \texttt{eq-boundaries} \\

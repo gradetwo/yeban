@@ -42,16 +42,16 @@ O limite do Yeban importa: o ``LUFS'' do mixer é uma leitura momentânea BS.177
 
 \section{Varredura, EQ dinâmico e pensamento multibanda}
 
-Uma \term{varredura de frequência} aumenta temporariamente uma banda estreita até um valor exagerado e depois move a frequência central devagar, para você encontrar ``onde dói mais''. É apenas uma sonda: depois de localizar o problema, volte o aumento a zero e use um corte pequeno. O EQ de três bandas do Yeban não tem knob de Q separado; arrastar a curva muda só o ganho e a frequência central, então a sonda é mais larga que a de um EQ dedicado. Julgue pela mixagem completa, e não por um único número de frequência.
+Uma \term{varredura de frequência} aumenta temporariamente uma banda estreita até um valor exagerado e depois move a frequência central devagar, para você encontrar ``onde dói mais''. É apenas uma sonda: depois de localizar o problema, volte o aumento a zero e use um corte pequeno. O EQ de quatro bandas do Yeban expõe o \(Q\) como campo numérico no editor de EQ de canal (pico de médios e segundo pico de médios, 0,3–6, 0,9 por padrão), então suba o \(Q\) primeiro quando quiser uma varredura estreita; arrastar a curva muda só o ganho e a frequência central e nunca toca no \(Q\), então uma sonda feita só arrastando continua mais larga que a de um EQ dedicado. Julgue pela mixagem completa, e não por um único número de frequência.
 
-O \term{EQ dinâmico} muda o ganho de uma banda só quando aquela banda passa de um limiar. A diferença em relação a um EQ estático não é o formato da curva, e sim o gatilho: um EQ estático corta o tempo todo; um EQ dinâmico corta só quando necessário. O channel strip do Yeban contém um estágio de EQ dinâmico (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), colocado depois do EQ e antes do filtro; o cartão do dispositivo atualmente não tem knobs separados para esses cinco campos, então eles são escritos pela via \texttt{DeviceParam} do MCP, e não arrastando a curva de três bandas. O EQ de modelagem de três bandas é um biquad estático; o EQ dinâmico é outro estágio. Não os confunda.
+O \term{EQ dinâmico} muda o ganho de uma banda só quando aquela banda passa de um limiar. A diferença em relação a um EQ estático não é o formato da curva, e sim o gatilho: um EQ estático corta o tempo todo; um EQ dinâmico corta só quando necessário. O channel strip do Yeban contém um estágio de EQ dinâmico (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), colocado depois do EQ e antes do filtro; o cartão do dispositivo atualmente não tem knobs separados para esses cinco campos, então eles são escritos pela via \texttt{DeviceParam} do MCP, e não arrastando a curva de quatro bandas nem editando seu \texttt{eq\_mid2\_q}. O EQ de modelagem de quatro bandas é um biquad estático; o EQ dinâmico é outro estágio. Não os confunda.
 
 A \term{compressão multibanda} divide o espectro em bandas, comprime cada uma de forma independente e soma tudo. Ela pode reduzir picos de baixa frequência sem tocar os agudos, mas adiciona fase de crossover e interação entre bandas. O Yeban atualmente não tem dispositivo de compressor multibanda; o rack tem um compressor de banda única. Para testar ``só os graves'', primeiro use um EQ estático para deixar os graves aceitáveis, depois use o compressor de banda única para o controle geral, ou encaminhe os graves para uma faixa auxiliar separada se o projeto permitir a divisão; não chame um compressor de banda única de ``multibanda''.
 
 \subsection{Experimento 2: varredura para embolamento e aspereza}
 
 \begin{enumerate}
-  \item Escolha um vocal ou um baixo, deixe-o em solo e insira o EQ de três bandas. Empurre o ganho de médios temporariamente para $+9$ dB.
+  \item Escolha um vocal ou um baixo, deixe-o em solo e insira o EQ de quatro bandas. Empurre o ganho de médios temporariamente para $+9$ dB.
   \item Mova de 200 Hz devagar em direção a 2 kHz e pare no ponto mais ``papelão/embolado''. Volte o ganho a zero e corte 2--3 dB.
   \item Mova a sonda para 2--6 kHz e encontre o ponto mais áspero/sibilante. Volte a zero e corte 1--2 dB. Não aumente os agudos ao mesmo tempo para ``restaurar o brilho''.
   \item Volte à mixagem completa e compare ``bom em solo'' com ``bom no contexto''. Se a mixagem ficar fina, reduza o corte pela metade.
@@ -151,7 +151,7 @@ Cada experimento muda uma variável e volta à mixagem completa. Escreva o resul
 
 \begin{enumerate}
   \item Registre o true peak, o LUFS integrado e a LRA de uma exportação WAV sem limitador; registre também uma exportação com limitador e explique a diferença.
-  \item Use a varredura do EQ de três bandas para encontrar um acúmulo de 250--500 Hz e uma aspereza de 2--5 kHz, corte cada um em 1--3 dB e explique por que não aumentar.
+  \item Use a varredura do EQ de quatro bandas para encontrar um acúmulo de 250--500 Hz e uma aspereza de 2--5 kHz, corte cada um em 1--3 dB e explique por que não aumentar.
   \item Use um retorno auxiliar e um compressor para uma passada de compressão paralela; compare seco, paralelo e ``só mais alto''; registre o ganho do send.
   \item Escolha uma faixa com largura e compare \texttt{strip\_width}=0.6/1.0/1.4 no MONO (via MCP, se disponível); nunca use o nível de monitoração MONO como nível de exportação.
   \item Faça um A/B de saturação de fita, usando \texttt{tape\_trim\_db} para restaurar o nível; anote transientes, graves e ruído.

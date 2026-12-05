@@ -42,16 +42,16 @@ Yeban's boundary matters: the mixer's ``LUFS'' is a BS.1770 momentary reading (K
 
 \section{Sweeping, dynamic EQ, and multiband thinking}
 
-A \term{frequency sweep} temporarily boosts a narrow band to an exaggerated amount, then moves the center frequency slowly so you can find ``where it hurts most.'' It is only a probe: after locating the problem, return the boost to zero and use a small cut. Yeban's three-band EQ has no separate Q knob; curve dragging changes only gain and center frequency, so the probe is wider than a dedicated EQ. Judge by the full mix, not by a single frequency number.
+A \term{frequency sweep} temporarily boosts a narrow band to an exaggerated amount, then moves the center frequency slowly so you can find ``where it hurts most.'' It is only a probe: after locating the problem, return the boost to zero and use a small cut. Yeban's four-band EQ exposes \(Q\) as a numeric field in the channel EQ editor (mid peak and second mid peak, 0.3–6, default 0.9), so raise \(Q\) first when you want a narrow sweep; curve dragging changes only gain and center frequency and never touches \(Q\), so a drag-only probe is wider than a dedicated EQ. Judge by the full mix, not by a single frequency number.
 
-\term{Dynamic EQ} changes a band's gain only when that band exceeds a threshold. The difference from a static EQ is not the curve shape but the trigger: a static EQ cuts all the time; a dynamic EQ cuts only when needed. Yeban's channel strip does contain a dynamic EQ stage (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), placed after EQ and before the filter; the device card currently has no separate knobs for these five fields, so they are written through the MCP \texttt{DeviceParam} lane, not by dragging the three-band curve. The three-band shaping EQ is a static biquad; the dynamic EQ is another stage. Do not mix them up.
+\term{Dynamic EQ} changes a band's gain only when that band exceeds a threshold. The difference from a static EQ is not the curve shape but the trigger: a static EQ cuts all the time; a dynamic EQ cuts only when needed. Yeban's channel strip does contain a dynamic EQ stage (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), placed after EQ and before the filter; the device card currently has no separate knobs for these five fields, so they are written through the MCP \texttt{DeviceParam} lane, not by dragging the four-band curve or editing its \texttt{eq\_mid2\_q}. The four-band shaping EQ is a static biquad; the dynamic EQ is another stage. Do not mix them up.
 
 \term{Multiband compression} splits the spectrum into bands, compresses each independently, and sums them. It can reduce low-frequency peaks without touching highs, but it adds crossover phase and band interaction. Yeban currently has no multiband compressor device; the rack has a single-band compressor. To test ``low-end only,'' first use a static EQ to make the low end acceptable, then use the single-band compressor for overall control, or route the low end to a separate aux track if the project allows splitting; do not call a single-band compressor ``multiband.''
 
 \subsection{Experiment 2: sweep for mud and harshness}
 
 \begin{enumerate}
-  \item Choose a vocal or bass, solo it, and insert the three-band EQ. Push the mid gain temporarily to $+9$ dB.
+  \item Choose a vocal or bass, solo it, and insert the four-band EQ. Push the mid gain temporarily to $+9$ dB.
   \item Move from 200 Hz slowly toward 2 kHz and stop at the most ``boxy/muddy'' point. Return the gain to zero, then cut 2--3 dB.
   \item Move the probe to 2--6 kHz and find the harshest/sibilant point. Return to zero and cut 1--2 dB. Do not boost highs at the same time to ``restore brightness.''
   \item Return to the full mix and compare ``good in solo'' with ``good in context.'' If the mix becomes thin, halve the cut.
@@ -151,7 +151,7 @@ Every experiment changes one variable and returns to the full mix. Write the res
 
 \begin{enumerate}
   \item Record true peak, integrated LUFS, and LRA from an unlimited WAV export; record a limited export too, and explain the difference.
-  \item Use the three-band EQ sweep to find one 250--500 Hz buildup and one 2--5 kHz harshness, cut each by 1--3 dB, and explain why not boost.
+  \item Use the four-band EQ sweep to find one 250--500 Hz buildup and one 2--5 kHz harshness, cut each by 1--3 dB, and explain why not boost.
   \item Use an aux return and compressor for one parallel-compression pass; compare dry, parallel, and ``just louder''; record the send gain.
   \item Choose a track with width and compare \texttt{strip\_width}=0.6/1.0/1.4 under MONO (via MCP if available); never use the MONO monitoring level as the export level.
   \item Do a tape-saturation A/B, using \texttt{tape\_trim\_db} to restore level; note transients, low end, and noise.

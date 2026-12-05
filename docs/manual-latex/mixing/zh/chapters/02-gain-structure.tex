@@ -93,7 +93,7 @@ GUI 控件：用 MCP 的 \texttt{DeviceParam} 通道写入，或直接编辑工�
 参数 & 作用 & 值域 & 缺省 \\
 \hline
 \texttt{input\_gain\_db} & 高通级之前的输入增益 & −60–24 dB & 0 dB \\
-\texttt{eq\_enabled} & 0 = 旁通三段塑形 EQ；1 = 启用 & 0/1 & 1 \\
+\texttt{eq\_enabled} & 0 = 旁通四段塑形 EQ；1 = 启用 & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = 旁通低通滤波；1 = 启用 & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = 旁通动态级；1 = 启用 & 0/1 & 1 \\
 \texttt{hpf\_hz} & 高通转折；$\le 0$ 旁通，20–1000 Hz 为实际滤波 & 0–1000 Hz & 0 \\
@@ -116,7 +116,7 @@ GUI 控件：用 MCP 的 \texttt{DeviceParam} 通道写入，或直接编辑工�
 三个 \texttt{*\_enabled} 字段是级开关，不是另一组界面按钮：1 为缺省并执行该级，
 0 为旁通。高通以频率本身当开关哨兵，所以 0 是旁通，20 Hz 是真实滤波而不是“关”。
 动态 EQ 位于塑形 EQ 之后、低通之前；四个 \texttt{deq\_*} 字段加
-\texttt{deq\_cut\_db} 与第 3 章的三段塑形 EQ 是两套参数。
+\texttt{deq\_cut\_db} 与第 3 章的四段塑形 EQ 是两套参数。
 
 \section{增益结构的三条原则}
 

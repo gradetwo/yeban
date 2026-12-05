@@ -42,16 +42,16 @@ Yebans Grenze ist wichtig: Die „LUFS“ des Mixers ist ein BS.1770-Momentanwer
 
 \section{Sweeps, dynamischer EQ und Multiband-Denken}
 
-Ein \term{Frequenz-Sweep} hebt vorübergehend ein schmales Band stark an und bewegt dann die Mittenfrequenz langsam, damit Sie finden, „wo es am meisten weh tut“. Er ist nur eine Sonde: Nach dem Lokalisieren des Problems setzen Sie die Anhebung auf null zurück und verwenden eine kleine Absenkung. Der dreiteilige EQ von Yeban hat keinen separaten Q-Regler; das Ziehen der Kurve ändert nur Gain und Mittenfrequenz, daher ist die Sonde breiter als ein dedizierter EQ. Beurteilen Sie nach dem ganzen Mix, nicht nach einer einzelnen Frequenzzahl.
+Ein \term{Frequenz-Sweep} hebt vorübergehend ein schmales Band stark an und bewegt dann die Mittenfrequenz langsam, damit Sie finden, „wo es am meisten weh tut“. Er ist nur eine Sonde: Nach dem Lokalisieren des Problems setzen Sie die Anhebung auf null zurück und verwenden eine kleine Absenkung. Der vierteilige EQ von Yeban bietet die \(Q\) als Zahlenfeld im Kanal-EQ-Editor (Mid-Peak und zweiter Mid-Peak, 0,3–6, Standard 0,9); für einen schmalen Sweep zuerst die \(Q\) erhöhen. Das Ziehen der Kurve ändert nur Gain und Mittenfrequenz und rührt die \(Q\) nie an, daher bleibt eine nur gezogene Sonde breiter als ein dedizierter EQ. Beurteilen Sie nach dem ganzen Mix, nicht nach einer einzelnen Frequenzzahl.
 
-\term{Dynamischer EQ} ändert den Gain eines Bands nur, wenn dieses Band eine Schwelle überschreitet. Der Unterschied zum statischen EQ ist nicht die Kurvenform, sondern der Auslöser: Ein statischer EQ senkt immer ab; ein dynamischer EQ senkt nur bei Bedarf ab. Der Kanalzug von Yeban enthält eine dynamische EQ-Stufe (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), hinter dem EQ und vor dem Filter; die Gerätekarte hat derzeit keine separaten Regler für diese fünf Felder, sie werden über den MCP-\texttt{DeviceParam}-Kanal geschrieben, nicht durch Ziehen der Dreiband-Kurve. Der formende Dreiband-EQ ist ein statisches Biquad; der dynamische EQ ist eine weitere Stufe. Verwechseln Sie sie nicht.
+\term{Dynamischer EQ} ändert den Gain eines Bands nur, wenn dieses Band eine Schwelle überschreitet. Der Unterschied zum statischen EQ ist nicht die Kurvenform, sondern der Auslöser: Ein statischer EQ senkt immer ab; ein dynamischer EQ senkt nur bei Bedarf ab. Der Kanalzug von Yeban enthält eine dynamische EQ-Stufe (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), hinter dem EQ und vor dem Filter; die Gerätekarte hat derzeit keine separaten Regler für diese fünf Felder, sie werden über den MCP-\texttt{DeviceParam}-Kanal geschrieben, nicht durch Ziehen der Viertband-Kurve und nicht über deren \texttt{eq\_mid2\_q}. Der formende Viertband-EQ ist ein statisches Biquad; der dynamische EQ ist eine weitere Stufe. Verwechseln Sie sie nicht.
 
 \term{Multiband-Kompression} teilt das Spektrum in Bänder, komprimiert jedes unabhängig und summiert sie. Sie kann Tieftonspitzen reduzieren, ohne die Höhen anzufassen, fügt aber Crossover-Phase und Bandinteraktion hinzu. Yeban hat derzeit kein Multiband-Kompressor-Gerät; das Rack hat einen Einband-Kompressor. Um „nur den Tiefton“ zu testen, machen Sie den Tiefton zuerst mit einem statischen EQ akzeptabel, verwenden dann den Einband-Kompressor für die Gesamtkontrolle oder routen den Tiefton auf eine separate Aux-Spur, wenn das Projekt eine Aufteilung erlaubt; nennen Sie einen Einband-Kompressor nicht „multiband“.
 
 \subsection{Experiment 2: Sweep für Matsch und Härte}
 
 \begin{enumerate}
-  \item Wählen Sie Gesang oder Bass, schalten Sie die Spur solo und fügen Sie den Dreiband-EQ ein. Schieben Sie den Mid-Gain vorübergehend auf $+9$ dB.
+  \item Wählen Sie Gesang oder Bass, schalten Sie die Spur solo und fügen Sie den Viertband-EQ ein. Schieben Sie den Mid-Gain vorübergehend auf $+9$ dB.
   \item Bewegen Sie sich langsam von 200 Hz nach 2 kHz und halten Sie beim „boxigsten/matschigsten“ Punkt an. Setzen Sie den Gain auf null zurück und senken Sie dann um 2--3 dB ab.
   \item Bewegen Sie die Sonde auf 2--6 kHz und finden Sie den härtesten/zischlautesten Punkt. Kehren Sie auf null zurück und senken Sie um 1--2 dB ab. Heben Sie die Höhen nicht gleichzeitig an, um „Helligkeit wiederherzustellen“.
   \item Kehren Sie zum vollen Mix zurück und vergleichen Sie „im Solo gut“ mit „im Kontext gut“. Wenn der Mix dünn wird, halbieren Sie die Absenkung.
@@ -151,7 +151,7 @@ Jedes Experiment ändert eine Variable und kehrt zum vollen Mix zurück. Schreib
 
 \begin{enumerate}
   \item Notieren Sie True Peak, integrierte Lautheit und LRA aus einem unbegrenzten WAV-Export; notieren Sie auch einen begrenzten Export und erklären Sie den Unterschied.
-  \item Finden Sie mit dem Dreiband-EQ-Sweep eine Ansammlung bei 250--500 Hz und eine Härte bei 2--5 kHz, senken Sie jede um 1--3 dB ab und erklären Sie, warum nicht angehoben wird.
+  \item Finden Sie mit dem Viertband-EQ-Sweep eine Ansammlung bei 250--500 Hz und eine Härte bei 2--5 kHz, senken Sie jede um 1--3 dB ab und erklären Sie, warum nicht angehoben wird.
   \item Verwenden Sie einen Aux-Return und einen Kompressor für einen Parallelkompressions-Durchgang; vergleichen Sie Dry, Parallel und „nur lauter“; notieren Sie den Send-Gain.
   \item Wählen Sie eine Spur mit Breite und vergleichen Sie \texttt{strip\_width}=0.6/1.0/1.4 unter MONO (über MCP, falls verfügbar); verwenden Sie den MONO-Monitoring-Pegel niemals als Exportpegel.
   \item Machen Sie ein Tape-Sättigungs-A/B und stellen Sie den Pegel mit \texttt{tape\_trim\_db} wieder her; notieren Sie Transienten, Tiefton und Rauschen.
