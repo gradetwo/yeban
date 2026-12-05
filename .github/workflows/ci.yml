@@ -196,9 +196,9 @@ jobs:
       - name: 文档契约（链接 / 规范 ID / ID 字典 / 决策清单 / 门禁状态表 / 阶段状态表 / 三方对齐矩阵）
         run: |
           set -euo pipefail
-          # 为什么**逐条列出**而不是调用 `run-gates.sh light`: CI 的 checks job 从来只直调脚本
-          # （实测 `grep -rn "run-gates" .github/workflows/` = 0 命中）⇒ 新加的守卫**默认不会在 CI 里跑**,
-          # 于是"本地绿"与"CI 绿"覆盖的判据不同。这条由 `line/phase-status` 指出, 现在补齐。
+          # 为什么**逐条列出**而不是调用 `run-gates.sh light`: CI 的 checks job 从不直调该脚本
+          # （只直调具体门禁）⇒ 复刻 light 档的实际脚本集合只能靠显式直调；覆盖关系由下一步
+          # `check_light_gate_ci_parity.py` 机检，新增门禁漏接 CI 即红。
           # 八条都必须**逐个退出码检查**（用 `set -e` 直调; 不要指望 shell 函数返回值替你传递失败 ——
           # 本地 `run-gates.sh` 就曾在这一点上把三条守卫的失败屏蔽掉）。
           python3 scripts/gates/check_docs_links.py
@@ -211,6 +211,22 @@ jobs:
           # 三方对齐矩阵: schemas 的每个 yeban_* 工具与 methods.rs 的每条 ui/* 方法都必须被点名;
           # 表里不许出现 crates/ 里 grep 不到的名字; 汇总计数必须与逐行统计相等。
           python3 scripts/gates/check_feature_alignment.py
+
+      - name: light 档八条门禁与 CI 覆盖元判据
+        run: |
+          set -euo pipefail
+          # 这八条只在 scripts/gates/run-gates.sh light 里跑过，checks 此前没有直调 ⇒
+          # 本地绿 / CI 绿覆盖不同（T-FIX-2006117）。逐条直调，最后由元判据
+          # 机检 `run-gates.sh light` 可达脚本集合是 ci.yml 的子集；缺一条即红。
+          python3 scripts/gates/check_latex_table_terminators.py
+          python3 scripts/gates/check_handoff_snapshot.py
+          python3 scripts/gates/check_diagnostics_single_implementation.py
+          python3 scripts/gates/check_viewport_bounds_wiring.py
+          python3 scripts/gates/check_modal_shell_geometry.py
+          python3 scripts/gates/check_golden_manifest.py
+          python3 scripts/gates/check_mcp_dependency_direction.py
+          python3 scripts/gates/check_discipline_checklist.py
+          python3 scripts/gates/check_light_gate_ci_parity.py
 
       - name: 集成测试文件零判据守卫（tests/*.rs 必须自带判据或为具名例外）
         run: |

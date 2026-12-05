@@ -287,7 +287,7 @@ jobs:
           echo "pinned=$want actual=$got"
           [ "$want" = "$got" ] || { echo "::error::工具链漂移, L1 声学确定性要求锁定工具链"; exit 1; }
 
-      - name: 仓库 light 档 (fmt / 14 条红线守卫 / 文档契约 / 依赖许可漂移)
+      - name: 仓库 light 档 (fmt / 20 条红线守卫 / 文档契约 / 依赖许可漂移)
         run: |
           set -euo pipefail
           bash scripts/gates/run-gates.sh light

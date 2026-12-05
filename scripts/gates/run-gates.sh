@@ -117,6 +117,9 @@ gate_docs() {
   # 该门首版直接在原文上 grep, 把 `worktree.sh` heredoc 里的**提示文字**当成真调用 ⇒
   # 已知绿喂变红（= A5/R264① 的"语料太宽"）⇒ 修法是扫前剥 heredoc 正文与整行注释。
   run "discipline-checklist" python3 scripts/gates/check_discipline_checklist.py
+  # CI 覆盖元判据：`light` 可达的每个 python3 门禁都必须在 `.github/workflows/ci.yml`
+  # 的 checks 里直调；新增门禁只进 run-gates、漏接 CI 即红（T-FIX-2006117）。
+  run "light-gate-ci-parity" python3 scripts/gates/check_light_gate_ci_parity.py
 }
 
 gate_schemas() {
