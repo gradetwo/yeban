@@ -65,6 +65,7 @@ fn the_time_machine_claims_linear_undo_only_and_names_commit_model_none() {
         "无障碍名称必须把未接线范围说全"
     );
     let visible = tr_texts(UNDO_TREE);
+    assert!(!visible.is_empty(), "撤销树必须有可见文案");
     for banned in ["版本 DAG", "版本图谱", "分支 {}", "提交 {} 条"] {
         assert!(
             visible.iter().all(|text| !text.contains(banned)),

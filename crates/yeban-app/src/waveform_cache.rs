@@ -427,6 +427,7 @@ mod tests {
             whole[0] > 0.8 && whole[3] == 0.0,
             "整段包络：前响后静 {whole:?}"
         );
+        assert_eq!(right_span.len(), 4, "右半段包络必须有 4 桶");
         assert!(
             right_span.iter().all(|&v| v == 0.0),
             "右半段从素材第 64 帧开始 ⇒ 全静，旧路径会错误地画成前响后静 {right_span:?}"

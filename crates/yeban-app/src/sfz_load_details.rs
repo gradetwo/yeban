@@ -425,6 +425,7 @@ mod tests {
     fn pending_receipt_says_loading_in_every_row() {
         let receipt = "module:action=load-sfz:outcome=pending:path=/tmp/a.sfz";
         let details = from_receipt(receipt).expect("load-sfz pending");
+        assert!(!details.rows.is_empty(), "pending 回执必须有行");
         assert!(details.rows.iter().all(|row| row.value == "装载中…"));
     }
 

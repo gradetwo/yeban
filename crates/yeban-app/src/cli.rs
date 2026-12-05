@@ -910,7 +910,7 @@ pub fn usage_text() -> String {
   yeban-app --open a.yeban 用打开的那个工程启动 GUI
   任一\"无窗口开关\"(--headless / --dump-elements / --print-shortcuts /
   --print-theme / --export-elements / --export-midi / --export-wav /
-  --export-song-overview / --export-song-overview-html / --apply-ops / --export-stems / --edit-samples / --slice-audio / --export-lyrics / --export-als / --export-logic / --save-as /
+  --export-song-overview / --export-song-overview-html / --apply-ops / --export-stems / --edit-samples / --slice-audio / --export-lyrics / --export-musicxml / --export-als / --export-logic / --save-as /
   --record-wav / --sfz /
   --track-sampler / --midi-in / --midi-in-render / --midi-in-write-notes)
   都不构造窗口、不进事件循环, 并打印握手行 `{handshake}`。
@@ -11042,10 +11042,10 @@ mod tests {
     }
 
     /// 判据 A 的**例外**（`SwitchPath::WindowlessOnly`）: 例外必须**恰好**是
-    /// 两条导入，且"只给导入 = 走 GUI ⇒ 导入不会发生"的既存口径仍然成立
-    /// （⛔ 本切片**不改**这两条的路径: 它们的行为已被 `--help` 与既有判据钉住）。
+    /// 三条导入，且"只给导入 = 走 GUI ⇒ 导入不会发生"的既存口径仍然成立
+    /// （⛔ 本切片**不改**这三条的路径: 它们的行为已被 `--help` 与既有判据钉住）。
     #[test]
-    fn the_two_imports_are_the_only_named_windowless_only_exception() {
+    fn the_imports_are_the_only_named_windowless_only_exception() {
         let exceptions: Vec<&str> = Options::action_switches()
             .iter()
             .filter(|switch| !switch.selects_batch())
@@ -11053,12 +11053,12 @@ mod tests {
             .collect();
         assert_eq!(
             exceptions,
-            vec!["--import-midi", "--import-audio"],
-            "⛔ 例外必须**恰好**是两条导入: 多一条 = 悄悄少了一条无窗口动作; 少一条 = 悄悄换了例外"
+            vec!["--import-midi", "--import-musicxml", "--import-audio"],
+            "⛔ 例外必须**恰好**是三条导入: 多一条 = 悄悄少了一条无窗口动作; 少一条 = 悄悄换了例外"
         );
 
         // 只给导入: 不选批处理路径 ⇒ 进程走 GUI ⇒ 导入不会发生（既存口径）。
-        for name in ["--import-midi", "--import-audio"] {
+        for name in ["--import-midi", "--import-musicxml", "--import-audio"] {
             let entry = Options::action_switches()
                 .iter()
                 .find(|switch| switch.name == name)
@@ -11070,7 +11070,7 @@ mod tests {
         }
 
         // 无窗口路径上的**执行**仍然成立: 导入 + `--save-as` = 批处理路径。
-        for name in ["--import-midi", "--import-audio"] {
+        for name in ["--import-midi", "--import-musicxml", "--import-audio"] {
             let parsed = parse(&argv(&[name, "take.bin", "--save-as", "song.yeban"]))
                 .expect("导入 + --save-as 是合法组合");
             assert!(

@@ -245,13 +245,79 @@ const SOURCES: &[(&str, &str)] = &[
         "tests/send_save_reopen.rs",
         include_str!("send_save_reopen.rs"),
     ),
+    (
+        "src/silence_check.rs",
+        include_str!("../src/silence_check.rs"),
+    ),
+    ("src/import_midi.rs", include_str!("../src/import_midi.rs")),
+    (
+        "src/import_musicxml.rs",
+        include_str!("../src/import_musicxml.rs"),
+    ),
+    (
+        "src/record_landing.rs",
+        include_str!("../src/record_landing.rs"),
+    ),
+    (
+        "src/plugin_panel.rs",
+        include_str!("../src/plugin_panel.rs"),
+    ),
+    (
+        "src/sfz_load_details.rs",
+        include_str!("../src/sfz_load_details.rs"),
+    ),
+    (
+        "src/waveform_cache.rs",
+        include_str!("../src/waveform_cache.rs"),
+    ),
+    ("src/macos_drop.rs", include_str!("../src/macos_drop.rs")),
+    (
+        "src/bin/macos_drop_smoke.rs",
+        include_str!("../src/bin/macos_drop_smoke.rs"),
+    ),
+    (
+        "tests/shortcut_coverage.rs",
+        include_str!("shortcut_coverage.rs"),
+    ),
+    (
+        "tests/drum_gen_style_preview.rs",
+        include_str!("drum_gen_style_preview.rs"),
+    ),
+    (
+        "tests/export_wav_receipt_sha256.rs",
+        include_str!("export_wav_receipt_sha256.rs"),
+    ),
+    (
+        "tests/export_stems_directory_picker_2005214.rs",
+        include_str!("export_stems_directory_picker_2005214.rs"),
+    ),
+    (
+        "tests/eq_mixer_roundtrip_2005086.rs",
+        include_str!("eq_mixer_roundtrip_2005086.rs"),
+    ),
+    (
+        "tests/eq_mixer_4band_2005121.rs",
+        include_str!("eq_mixer_4band_2005121.rs"),
+    ),
+    (
+        "tests/time_signature_edit.rs",
+        include_str!("time_signature_edit.rs"),
+    ),
+    (
+        "tests/record_starts_transport_706e.rs",
+        include_str!("record_starts_transport_706e.rs"),
+    ),
+    (
+        "tests/version_dag_honesty.rs",
+        include_str!("version_dag_honesty.rs"),
+    ),
 ];
 
 /// 被扫文件数的下界（R93：**下界绑在同一集合根上**，且**等于当前行数**）。
 ///
 /// 主判据是"无界站点数 == 基线"；整组删掉一个被扫文件**不会**让无界站点数增加 ⇒
 /// 本判据仍绿，而 R115 的覆盖面已静默缩水。只有本下界能拦住这种**单向**偷工。
-const MIN_SOURCES: usize = 70;
+const MIN_SOURCES: usize = 88;
 
 /// 注册基线：允许存在的"无界断言站点"数。⭐ **棘轮** —— 只能减，不能增。
 const UNBOUNDED_BASELINE: usize = 0;
@@ -282,6 +348,46 @@ const ALLOWLIST: &[(&str, &str, &str)] = &[
         "src/bridge.rs",
         ".all(|p| p.curve == yeban_model::CurveType::SCurve),",
         "鼓机预置 automation 展开测试：同一测试内先把 new_lane.points 收集成 points 并 assert_eq 钉死为 [(0, 0.10), (3840, 0.15), (7680, 0.22)]（定长 3 元、非空），.all 迭代的集合已被相邻断言钉死，空集真空风险不存在；审计的 has_bound 只认同一断言体内的界，故登记为例外。",
+    ),
+    (
+        "src/host.rs",
+        ".all(|token| token.contains('=') || token.starts_with(\"DEVICE-ENDPOINT\")),",
+        "设备端点日志测试：同一测试内先断言 line 含 attempts=4 与 device=USB_声卡_(2-_输出)，line 非空且 split 至少产出 DEVICE-ENDPOINT 段，.all 迭代的集合已被相邻断言钉死非空，空集真空风险不存在；审计的 has_bound 只认同一断言体内的界，故登记为例外。",
+    ),
+    (
+        "src/host.rs",
+        "fields.iter().all(|field| !field.starts_with(\"partial=\")),",
+        "分轨取消回执测试：同一测试内先 assert_eq fields[0] 为 outcome=cancelled 并断言 fields 含 missing=1，fields 已被相邻断言钉死非空，.all 迭代的集合非空确定，空集真空风险不存在；审计的 has_bound 只认同一断言体内的界，故登记为例外。",
+    ),
+    (
+        "tests/record_landing_start_tick_and_target.rs",
+        "ui.get_track_arms().iter().all(|armed| !armed),",
+        "旧式 armed 夹具测试：工程由 two_audio_tracks_project 定长构造两条音轨，同一测试内先断言目标行 armed 为真，track_arms 长度随音轨数确定非空，.all 迭代的集合已被夹具与相邻断言钉死，空集真空风险不存在；审计的 has_bound 只认同一断言体内的界，故登记为例外。",
+    ),
+    (
+        "tests/startup_chooser.rs",
+        ".all(|demo| demo.download.is_some() || demo.path.is_file()),",
+        "演示清单测试：同一测试内紧随的 assert_eq 把带下载态的演示数钉死为 DEMOS.len()（8 首官方演示），demos 集合非空确定，.all 迭代的集合已被相邻断言钉死，空集真空风险不存在；审计的 has_bound 只认同一断言体内的界，故登记为例外。",
+    ),
+    (
+        "tests/export_stems_directory_picker_2005214.rs",
+        "files.iter().all(|(n, _)| !n.ends_with(\".wav\")),",
+        "分轨选择器取消测试：断言语义就是目录里不得出现 WAV，空目录正是期望的成功形态，同一测试内另有 manifest 不存在的独立断言；空集真空在此不是风险而是被测结论本身，故登记为例外。",
+    ),
+    (
+        "tests/eq_mixer_4band_2005121.rs",
+        "|| project.tracks[&track_id].devices.iter().all(|device| device",
+        "EQ 装配前提断言：语义是 Lead 轨装配前没有 EQ 设备，devices 为空时前提成立，同一断言以 is_empty() 短路显式写明空集臂；空集真空在此是被测前提的一部分，故登记为例外。",
+    ),
+    (
+        "tests/eq_mixer_4band_2005121.rs",
+        ".all(|param| !param.name.starts_with(\"eq_\"))),",
+        "EQ 装配前提断言内层：外层断言已以 is_empty() 短路显式处理空设备集，params 为空的设备同样满足无 eq_ 参数的前提语义；空集真空在此是被测前提的一部分，故登记为例外。",
+    ),
+    (
+        "tests/record_starts_transport_706e.rs",
+        "ticks.windows(2).all(|pair| pair[0] < pair[1]),",
+        "录音起点递增测试：同一测试内先 assert_eq placed.len() 为 3，ticks 由 placed 映射而来长度同为 3，windows(2) 集合已被相邻断言钉死非空，空集真空风险不存在；审计的 has_bound 只认同一断言体内的界，故登记为例外。",
     ),
 ];
 

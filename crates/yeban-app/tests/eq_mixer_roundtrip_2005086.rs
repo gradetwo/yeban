@@ -167,6 +167,7 @@ fn four_band_edits_survive_save_reopen_and_render_the_same_audio() {
         assert_eq!(param(eq, name), expected, "重开后 {name} 必须同值");
     }
     let reopened_view = channel_eq_view(reopened_track).expect("EQ 投影");
+    assert_eq!(reopened_view.bands.len(), 4, "EQ 投影必须有四段");
     assert!(reopened_view.bands.iter().all(|band| band.connected));
 
     // ④ 渲染一致性：同一份 EQ 参数 ⇒ 重开后的离线渲染 digest 与落盘前相同。

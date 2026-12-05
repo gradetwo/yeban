@@ -1319,6 +1319,7 @@ mod tests {
             RecordTarget::Tracks(vec![first, second]),
         )
         .expect("两轨都合法");
+        assert_eq!(shifted.len(), 2, "两轨都必须落位");
         assert!(
             shifted
                 .iter()
