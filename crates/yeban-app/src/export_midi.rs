@@ -30,6 +30,17 @@ pub enum MidiExportError {
         /// 已存在的目标路径。
         path: PathBuf,
     },
+    /// T-FIX-2002237（ISS-MX332B9V-8460F2）：输出路径已有扩展名，但不是 SMF 的 `.mid`/`.midi`。
+    ///
+    /// 有扩展名却既非 `mid` 也非 `midi`（大小写不敏感）⇒ 拒绝，`received` 是原扩展名文本。
+    /// ⛔ 不自动改写非 mid 扩展名、⛔ 不把 SMF 字节写进 `.wav`/`.txt` 这类外部工具会误判的文件。
+    /// 无扩展名的路径不进这里——它由 [`prepare_midi_output_path`] 补上默认 `.mid`。
+    InvalidExtension {
+        /// 用户给出的原始输出路径（原样回显，便于定位）。
+        path: PathBuf,
+        /// 原路径上的扩展名文本（不含前导点）。
+        received: String,
+    },
     /// 原子落盘失败（I/O）。
     Save(crate::save::SaveError),
 }
@@ -41,6 +52,8 @@ impl MidiExportError {
         match self {
             Self::Export(_) | Self::Encode(_) => "INVALID_PARAMETER_RANGE",
             Self::TargetExists { .. } => "CONFLICT",
+            // 与 MCP `guard_file_output_with_extensions` 同词汇：扩展名不符是参数范围错，不是 I/O。
+            Self::InvalidExtension { .. } => "INVALID_PARAMETER_RANGE",
             Self::Save(error) => crate::export_failure_code::save_error_code(error),
         }
     }
@@ -56,6 +69,11 @@ impl core::fmt::Display for MidiExportError {
                 "目标文件已存在 `{}` ⇒ 拒绝静默覆盖（要覆盖请走显式 overwrite 入口）",
                 path.display()
             ),
+            Self::InvalidExtension { path, received } => write!(
+                f,
+                "MIDI 导出路径扩展名与产物不符：{}（实际 .{received}，期望 .mid 或 .midi，大小写不敏感）",
+                path.display()
+            ),
             Self::Save(e) => write!(f, "{e}"),
         }
     }
@@ -66,6 +84,43 @@ impl std::error::Error for MidiExportError {}
 impl From<yeban_midi::export::MidiExportError> for MidiExportError {
     fn from(error: yeban_midi::export::MidiExportError) -> Self {
         Self::Export(error)
+    }
+}
+
+/// MIDI 导出接受的扩展名（与 MCP `plan_export_midi` 的 `["mid", "midi"]` 同口径）。
+/// 大小写不敏感——与 MCP guard 的 `eq_ignore_ascii_case` 一致。
+const MIDI_EXPORT_EXTENSIONS: [&str; 2] = ["mid", "midi"];
+
+/// 归一化 MIDI 导出路径（T-FIX-2002237 / ISS-MX332B9V-8460F2）。
+///
+/// - 无扩展名 ⇒ 补默认 `.mid`；
+/// - 有扩展名且大小写不敏感命中 [`MIDI_EXPORT_EXTENSIONS`] ⇒ 原样保留；
+/// - 其它扩展名 ⇒ [`MidiExportError::InvalidExtension`]。
+///
+/// ⚠ 与 MCP `yeban_export_midi` 的 `guard_file_output_with_extensions(&path, ..,
+/// &["mid","midi"])` **同一组扩展名**：CLI / GUI / TUI 走本函数，MCP 走那把尺子，
+/// 两侧口径一致。⛔ 本函数只处理扩展名，不碰父目录、工程/锁文件护栏。
+fn prepare_midi_output_path(path: &Path) -> Result<PathBuf, MidiExportError> {
+    match path.extension() {
+        None => {
+            let mut normalized = path.to_path_buf();
+            normalized.set_extension("mid");
+            Ok(normalized)
+        }
+        Some(ext) => {
+            let ext = ext.to_string_lossy();
+            if MIDI_EXPORT_EXTENSIONS
+                .iter()
+                .any(|expected| ext.eq_ignore_ascii_case(expected))
+            {
+                Ok(path.to_path_buf())
+            } else {
+                Err(MidiExportError::InvalidExtension {
+                    path: path.to_path_buf(),
+                    received: ext.into_owned(),
+                })
+            }
+        }
     }
 }
 
@@ -83,7 +138,9 @@ pub fn export_project_to_file_with_policy(
     path: impl AsRef<Path>,
     overwrite: bool,
 ) -> Result<MidiExportReport, MidiExportError> {
-    let path = path.as_ref();
+    // T-FIX-2002237：先用扩展名门归一化路径；非 mid 扩展名在这里就被拒，⛔ 一个字节都不写。
+    let path = prepare_midi_output_path(path.as_ref())?;
+    let path = path.as_path();
     // T-FIX-2002193：落盘前先看目标。拒绝策略下已存在 ⇒ 一个字节都不写。
     let existed = path.exists();
     if existed && !overwrite {
@@ -425,6 +482,72 @@ mod tests {
             "回读的 CC 全是 CC 7: {:?}",
             parsed.control_changes
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ---- T-FIX-2002237：导出路径扩展名校验（ISS-MX332B9V-8460F2）----
+
+    /// 红对照①：非 `.mid`/`.midi` 扩展名必须被拒，⛔ 不写任何字节。
+    /// 修前 `export_project_to_file*` 不校验扩展名 ⇒ 会把 SMF 字节写进 `.wav`，本测试红。
+    #[test]
+    fn a_non_midi_extension_is_rejected_and_writes_nothing() {
+        let dir = scratch_dir("bad-ext");
+        let target = dir.join("song.wav");
+        let result = export_project_to_file(&crate::bridge::demo_project(), &target);
+        assert!(
+            result.is_err(),
+            "非 mid 扩展名必须被拒，修前会成功落盘: {result:?}"
+        );
+        assert!(!target.exists(), "被拒的导出不许留下任何文件");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 拒绝策略下同样先过扩展名门：`.wav` 明确拒绝，且错误码是参数范围错而不是 I/O。
+    #[test]
+    fn the_policy_entry_rejects_a_foreign_extension_with_a_stable_code() {
+        let dir = scratch_dir("bad-ext-policy");
+        let target = dir.join("song.txt");
+        let error =
+            export_project_to_file_with_policy(&crate::bridge::demo_project(), &target, false)
+                .expect_err("非 mid 扩展名必须被拒");
+        assert_eq!(
+            error.code(),
+            "INVALID_PARAMETER_RANGE",
+            "错误码与 MCP 同词汇"
+        );
+        assert!(
+            error.to_string().contains("song.txt"),
+            "回显原路径便于定位: {error}"
+        );
+        assert!(!target.exists(), "被拒的导出不许留下任何文件");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 红对照②：无扩展名的路径补 `.mid` 后落盘；原路径本身不得被写。
+    /// 修前直接写在无扩展名路径上 ⇒ 本测试红。
+    #[test]
+    fn a_missing_extension_is_defaulted_to_mid() {
+        let dir = scratch_dir("no-ext");
+        let bare = dir.join("song");
+        let report = export_project_to_file(&crate::bridge::demo_project(), &bare)
+            .expect("无扩展名应补 .mid 后成功");
+        let expected = dir.join("song.mid");
+        assert_eq!(report.path, expected, "回执路径必须是补过 .mid 的实际落点");
+        assert!(expected.exists(), "补出的 .mid 文件必须存在");
+        assert!(!bare.exists(), "无扩展名的原路径不许被写");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 对照：`.midi` 与大写扩展名都被接受（与 MCP guard 的大小写不敏感口径一致）。
+    #[test]
+    fn midi_extension_and_uppercase_are_accepted() {
+        let dir = scratch_dir("ok-ext");
+        for name in ["song.midi", "SONG.MID"] {
+            let target = dir.join(name);
+            export_project_to_file(&crate::bridge::demo_project(), &target)
+                .unwrap_or_else(|e| panic!("{name} 必须被接受: {e}"));
+            assert!(target.exists(), "{name} 必须落地");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
