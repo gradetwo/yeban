@@ -228,11 +228,11 @@ Yeban no tiene una función separada de «historial de versiones»: cada edició
 commit, y deshacer/rehacer solo se mueve por esa cadena de commits.
 
 \begin{itemize}
-  \item \textbf{Deshacer}: Cmd/Ctrl+Z; \textbf{Rehacer}: Cmd/Ctrl+Mayús+Z.
+  \item \textbf{Deshacer}: Cmd/Ctrl+Z; \textbf{Rehacer}: Cmd/Ctrl+Mayús+Z (en Windows/Linux, Ctrl+Y también rehace).
   \item \textbf{Máquina del tiempo de versiones (árbol de deshacer)}: Editar $\to$ Máquina del tiempo de versiones (árbol de deshacer)...; Cmd/Ctrl+Mayús+H también la abre.
 \end{itemize}
 
-Cuando no hay nada que deshacer ni nada que rehacer, los botones \textbf{Deshacer} y \textbf{Rehacer} de la barra de transporte se atenúan y no se pueden pulsar: el estado activo usa el color de acento del tema y el inactivo el tono atenuado (\texttt{skin-text-dim}); la acción predeterminada de accesibilidad también queda bloqueada, así que el lector de pantalla no la dispara mientras el botón está desactivado. El estado no lo adivina la interfaz: tras cada commit el host escribe los dos valores booleanos «se puede deshacer» y «se puede rehacer» a partir de la lectura de la pila de deshacer, y los botones solo siguen esos valores.
+Cuando no hay nada que deshacer ni nada que rehacer, los botones \textbf{Deshacer} y \textbf{Rehacer} de la barra de transporte se atenúan y no se pueden pulsar: el estado activo usa el color de acento del tema y el inactivo el tono atenuado (\texttt{skin-text-dim}); la acción predeterminada de accesibilidad también queda bloqueada, así que el lector de pantalla no la dispara mientras el botón está desactivado. El estado no lo adivina la interfaz: tras cada commit el host escribe los dos valores booleanos «se puede deshacer» y «se puede rehacer» a partir de la lectura de la pila de deshacer, y los botones solo siguen esos valores. Las etiquetas de lector de pantalla son ``Deshacer (Cmd/Ctrl+Z)'' y ``Rehacer (Cmd/Ctrl+Mayús+Z / Ctrl+Y)''.
 
 La Time Machine dibuja solo la cadena de primeros padres de la rama actual (un historial lineal de deshacer), como máximo 6 nodos: haz clic en
 cualquier nodo de versión dibujado para devolver el proyecto a ese estado; las versiones de ramas anónimas no se dibujan. Si hay demasiadas

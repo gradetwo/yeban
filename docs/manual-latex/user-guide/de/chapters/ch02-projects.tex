@@ -219,11 +219,11 @@ Yeban hat keine separate Funktion „Versionsverlauf“: Jede Bearbeitung ist ei
 Wiederholen bewegen sich nur entlang dieser Commit-Kette.
 
 \begin{itemize}
-  \item \textbf{Rückgängig}: Cmd/Strg+Z; \textbf{Wiederholen}: Cmd/Strg+Shift+Z.
+  \item \textbf{Rückgängig}: Cmd/Strg+Z; \textbf{Wiederholen}: Cmd/Strg+Shift+Z (unter Windows/Linux wiederholt auch Ctrl+Y).
   \item \textbf{Arrangement-Zeitmaschine (Undo-Tree)}: Bearbeiten $\to$ Arrangement-Zeitmaschine (Undo-Tree)...; Cmd/Strg+Shift+H öffnet sie ebenfalls.
 \end{itemize}
 
-Gibt es nichts rückgängig zu machen und nichts zu wiederholen, werden die Schaltflächen \textbf{Rückgängig} und \textbf{Wiederholen} in der Transportleiste gedimmt und lassen sich nicht anklicken: aktiv nutzt die Akzentfarbe des Themes, deaktiviert den gedimmten Token (\texttt{skin-text-dim}); auch die Standardaktion für Screenreader ist gesperrt, sie löst im deaktivierten Zustand nichts aus. Der Zustand wird nicht von der Oberfläche geraten: Nach jedem Commit schreibt der Host die beiden Wahrheitswerte „rückgängig möglich“ und „wiederholen möglich“ aus dem Undo-Stack, und die Schaltflächen folgen nur diesen Werten.
+Gibt es nichts rückgängig zu machen und nichts zu wiederholen, werden die Schaltflächen \textbf{Rückgängig} und \textbf{Wiederholen} in der Transportleiste gedimmt und lassen sich nicht anklicken: aktiv nutzt die Akzentfarbe des Themes, deaktiviert den gedimmten Token (\texttt{skin-text-dim}); auch die Standardaktion für Screenreader ist gesperrt, sie löst im deaktivierten Zustand nichts aus. Der Zustand wird nicht von der Oberfläche geraten: Nach jedem Commit schreibt der Host die beiden Wahrheitswerte „rückgängig möglich“ und „wiederholen möglich“ aus dem Undo-Stack, und die Schaltflächen folgen nur diesen Werten. Die Screenreader-Beschriftungen lauten ``Rückgängig (Cmd/Strg+Z) und ``Wiederholen (Cmd/Strg+Shift+Z / Ctrl+Y).
 
 Die Zeitmaschine zeichnet nur die First-Parent-Kette des aktuellen Zweigs (eine lineare Undo-Historie), höchstens 6 Knoten: Klicken Sie auf einen gezeichneten Versionsknoten,
 um das Projekt in diesen Zustand zurückzuversetzen; Versionen auf anonymen Zweigen werden nicht gezeichnet. Wenn zu viele ältere Versionen nicht passen,

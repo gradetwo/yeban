@@ -207,11 +207,11 @@ O Yeban não tem um recurso separado de ``histórico de versões'': cada ediçã
 desfazer/refazer apenas se movem ao longo dessa cadeia de commits.
 
 \begin{itemize}
-  \item \textbf{Desfazer}: Cmd/Ctrl+Z; \textbf{Refazer}: Cmd/Ctrl+Shift+Z.
+  \item \textbf{Desfazer}: Cmd/Ctrl+Z; \textbf{Refazer}: Cmd/Ctrl+Shift+Z (no Windows/Linux, Ctrl+Y também refaz).
   \item \textbf{Máquina do tempo do arranjo (Undo Tree)}: Editar $\to$ Máquina do tempo do arranjo (Undo Tree)...; Cmd/Ctrl+Shift+H também a abre.
 \end{itemize}
 
-Quando não há nada para desfazer nem nada para refazer, os botões \textbf{Desfazer} e \textbf{Refazer} da barra de transporte ficam esmaecidos e não podem ser clicados: o estado ativo usa a cor de destaque do tema e o inativo o tom esmaecido (\texttt{skin-text-dim}); a ação padrão de acessibilidade também fica bloqueada, então um leitor de tela não a dispara enquanto o botão está desativado. O estado não é adivinhado pela interface: a cada commit o host grava os dois booleanos ``pode desfazer'' e ``pode refazer'' a partir da leitura da pilha de desfazer, e os botões apenas seguem esses valores.
+Quando não há nada para desfazer nem nada para refazer, os botões \textbf{Desfazer} e \textbf{Refazer} da barra de transporte ficam esmaecidos e não podem ser clicados: o estado ativo usa a cor de destaque do tema e o inativo o tom esmaecido (\texttt{skin-text-dim}); a ação padrão de acessibilidade também fica bloqueada, então um leitor de tela não a dispara enquanto o botão está desativado. O estado não é adivinhado pela interface: a cada commit o host grava os dois booleanos ``pode desfazer'' e ``pode refazer'' a partir da leitura da pilha de desfazer, e os botões apenas seguem esses valores. Os rótulos de leitor de tela são ``Desfazer (Cmd/Ctrl+Z)'' e ``Refazer (Cmd/Ctrl+Shift+Z / Ctrl+Y)''.
 
 A Time Machine desenha apenas a cadeia de primeiros pais da ramificação atual (um histórico linear de desfazer), no máximo 6 nós: clique em qualquer nó de
 versão desenhado para retornar o projeto àquele estado; versões em ramificações anônimas não são desenhadas. Se houver versões mais antigas demais para

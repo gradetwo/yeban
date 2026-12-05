@@ -216,11 +216,11 @@ Yeban has no separate "version history" feature: every edit is a commit, and und
 redo merely move along that commit chain.
 
 \begin{itemize}
-  \item \textbf{Undo}: Cmd/Ctrl+Z; \textbf{Redo}: Cmd/Ctrl+Shift+Z.
+  \item \textbf{Undo}: Cmd/Ctrl+Z; \textbf{Redo}: Cmd/Ctrl+Shift+Z (Ctrl+Y also redoes on Windows/Linux).
   \item \textbf{Arrangement Time Machine (Undo Tree)}: Edit $\to$ Arrangement Time Machine (Undo Tree)...; Cmd/Ctrl+Shift+H also opens it.
 \end{itemize}
 
-When there is nothing to undo or nothing to redo, the \textbf{Undo} and \textbf{Redo} buttons in the transport bar dim and cannot be clicked: the enabled state uses the theme accent colour and the disabled state the dim token (\texttt{skin-text-dim}); the buttons' accessibility default action is gated as well, so a screen reader will not fire it while the button is disabled. The state is not guessed by the UI: after every commit the host writes the two booleans ``can undo'' and ``can redo'' from the undo stack reading, and the buttons only follow those readings.
+When there is nothing to undo or nothing to redo, the \textbf{Undo} and \textbf{Redo} buttons in the transport bar dim and cannot be clicked: the enabled state uses the theme accent colour and the disabled state the dim token (\texttt{skin-text-dim}); the buttons' accessibility default action is gated as well, so a screen reader will not fire it while the button is disabled. The state is not guessed by the UI: after every commit the host writes the two booleans ``can undo'' and ``can redo'' from the undo stack reading, and the buttons only follow those readings. The screen-reader labels are ``Undo (Cmd/Ctrl+Z) and ``Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y).
 
 The Time Machine draws only the first-parent chain of the current branch (a linear undo history), at most 6 nodes: click any drawn version node to
 return the project to that state. If there are too many older versions to fit, the
