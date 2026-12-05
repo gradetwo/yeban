@@ -53,6 +53,14 @@ Strg+Klick & Wechselt die Kurve dieses Scheitelpunkts im Kreis: Linear $\to$ Exp
 \end{tabular}
 \end{table}
 
+Scheitelpunkte tragen keine sichtbare Markierung: Die Kurve ist ein einzelner 1,5\,px breiter
+Pfadstrich und ein Scheitelpunkt nur eine Ecke, ohne Punkt oder Griff; die Trefferprüfung nutzt
+weiter 8 px, also nach Position klicken. Auch die Rückmeldung ist unsymmetrisch: Nur ein
+erfolgreicher Klick, der einen Wert ändert, schreibt Tick und „alt $\to$ neu“; erfolgreiches
+Ziehen, Löschen oder Kurvenwechseln schreibt nichts, nur Fehler werden gemeldet. Die
+Achsenbeschriftung am Spurkopf ist „Einheit + Bereich“; ein fester Bereich hat kein Suffix,
+adaptive und entartete Bereiche tragen „自适应“ und „退化“, z. B. \texttt{dB [-60.0, 12.0]}.
+
 Drücken und Ziehen auf leerer Fläche ist keine Scheitelpunktgeste: Es startet eine Clip-Rechteckauswahl (Marquee).
 
 \subsection{Die vier Schreibmodi}

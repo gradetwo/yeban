@@ -52,6 +52,14 @@ Ctrl+clic & Faire défiler la courbe de ce sommet : Linéaire $\to$ Exponentiell
 \end{tabular}
 \end{table}
 
+Les sommets n'ont aucune marque visible : la courbe est un seul chemin tracé de 1,5\,px et un
+sommet n'est qu'un angle, sans pastille ni poignée ; le test de proximité reste à 8 px, donc on
+clique à la position. Le retour est asymétrique lui aussi : seul un clic qui modifie une valeur
+écrit la tique et « ancienne $\to$ nouvelle » ; un glissement, une suppression ou un changement
+de courbe réussi n'écrit rien et seuls les échecs sont signalés. L'étiquette d'axe en tête de voie
+est « unité + plage » ; une plage fixe n'a pas de suffixe, les plages adaptative et dégénérée
+portent « 自适应 » et « 退化 », par exemple \texttt{dB [-60.0, 12.0]}.
+
 Appuyer et glisser dans le vide n'est pas un geste de sommet : cela lance une sélection de clips par rectangle.
 
 \subsection{Les quatre modes d'écriture}

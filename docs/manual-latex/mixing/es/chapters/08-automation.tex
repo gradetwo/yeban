@@ -75,6 +75,26 @@ Carril vacío & un carril sin puntos no persiste; la interfaz solo dibuja los ca
 
 Hacer clic en una banda de carril añade o edita un punto en esa posición: la posición horizontal se convierte en un tick, la posición vertical se convierte en un valor dentro del rango efectivo de pantalla del carril, y un punto nuevo es lineal por defecto. Si un punto existente se encuentra a menos de 8 píxeles del clic, su valor se actualiza y se conservan su curva original y su identidad; no se crea un segundo punto en el mismo tick. Este punto de entrada por clic solo puede editar puntos de un carril existente; no puede crear un carril. Un punto alcanzado también se puede arrastrar: nada se confirma durante el arrastre y al soltar una sola escritura fija el nuevo tick y el nuevo valor, con la curva sin cambios; Alt+clic elimina el punto alcanzado; Ctrl+clic solo cicla la curva de ese punto (lineal → exponencial → logarítmica → curva en S) sin cambiar el tick ni el valor.
 
+Un Mayús+clic en el mismo sitio toma la vía «alta explícita»: se crea un punto tanto si el clic cae
+dentro de la tolerancia de 8 px de un punto existente como si no, y ese punto conserva su valor: es la
+vía pensada para «poner otro punto junto al que ya tengo ajustado».
+
+Los vértices no llevan marca visible: toda la curva es un único trazo de 1,5\,px, y un vértice es solo
+una esquina de ese trazo, sin punto ni tirador. Si aquí hay un punto solo se deduce de si la curva
+dobla en esa posición; la detección sigue usando una tolerancia de 8 px, así que se hace clic por
+posición, no por forma.
+
+La confirmación es asimétrica: un clic que cambia un valor escribe en la barra de estado y en un aviso
+flotante el tick y «valor antiguo $\to$ valor nuevo», mientras que arrastrar, borrar o cambiar la curva
+con éxito no escribe nada; solo se avisan los fallos (punto fuera de tolerancia, carril oculto,
+confirmación rechazada).
+
+La etiqueta de eje en la cabecera del carril es «unidad + rango»: un rango fijo no lleva sufijo, un
+rango adaptativo tomado de los extremos de la curva lleva el sufijo literal «\ 自适应» de la interfaz
+y un rango degenerado «\ 退化», por ejemplo \texttt{dB [-60.0, 12.0]} o
+\texttt{[200.0, 4000.0]}\ 自适应. El rango solo afecta la conversión vertical y el texto del eje; no
+es un límite de escritura.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -85,6 +105,7 @@ Acción & Punto de entrada & Límite \\
 Mostrar/ocultar & \texttt{Cmd/\allowbreak Ctrl+Shift+A}; menú Ver & visibles por defecto; sin filtro «solo pista seleccionada» \\
 Añadir/editar punto & clic dentro de una banda de carril & solo carriles existentes; a menos de 8 px cuenta como el mismo punto; el punto nuevo es lineal \\
 Eliminar punto & Alt+clic en el punto alcanzado (tolerancia de 8 px) & también mediante MCP \texttt{removeAutomationPoint} \\
+Mayús+clic & añadir un punto explícito & crea un punto incluso dentro de la tolerancia de 8 px; el punto existente conserva su valor \\
 Cambiar curva & Ctrl+clic en el punto alcanzado para ciclar su curva & lineal → exponencial → logarítmica → curva en S → lineal; también mediante MCP \texttt{curve} o JSON del proyecto \\
 Crear carril & sin entrada en la interfaz & escribe el primer punto (MCP \texttt{yeban\_edit\_automation}) o edita el JSON del proyecto \\
 Indicadores de lectura/escritura & un botón «modo de escritura» por carril, que alterna entre \texttt{Off} y \texttt{Touch}; sin entrada en la interfaz para el interruptor de lectura & el interruptor de lectura y los atributos del modo de escritura siguen cambiándose mediante MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\

@@ -75,6 +75,25 @@ Leere Spur & eine Spur ohne Punkte wird nicht persistiert; die UI zeichnet nur S
 
 Ein Klick in ein Spurband fügt an dieser Position einen Punkt hinzu oder bearbeitet ihn: Die horizontale Position wird ein Tick, die vertikale ein Wert im effektiven Anzeigebereich der Spur, und ein neuer Punkt ist standardmäßig linear. Liegt ein vorhandener Punkt innerhalb von 8 Pixeln zum Klick, wird sein Wert aktualisiert und seine ursprüngliche Kurve und Identität bleiben erhalten; ein zweiter Punkt am gleichen Tick wird nicht erzeugt. Dieser Klick-Einstieg kann nur Punkte auf einer bestehenden Spur bearbeiten; er kann keine Spur erzeugen. Ein getroffener Punkt lässt sich auch ziehen: Während des Ziehens wird nichts übernommen, beim Loslassen schreibt ein einziger Vorgang den neuen Tick und Wert, die Kurve bleibt; Alt+Klick löscht den getroffenen Punkt; Strg+Klick wechselt nur die Kurve dieses Punkts (linear → exponentiell → logarithmisch → S-Kurve), ohne Tick oder Wert zu ändern.
 
+Ein Umschalt+Klick auf dieselbe Stelle nimmt den Weg „ausdrücklich hinzufügen“: Es wird ein Punkt
+angelegt, ob der Klick innerhalb der 8-px-Toleranz eines bestehenden Punktes liegt oder nicht, und
+dieser Punkt behält seinen Wert — der Weg für „neben dem schon eingestellten Punkt noch einen setzen“.
+
+Scheitelpunkte tragen keine sichtbare Markierung: Die ganze Kurve ist ein einziger 1,5\,px breiter
+Pfadstrich, und ein Scheitelpunkt ist nur eine Ecke dieses Pfades — weder Punkt noch Ziehgriff. Ob hier
+ein Punkt liegt, ist nur daran zu erkennen, ob die Kurve an dieser Stelle abknickt; die Trefferprüfung
+nutzt weiter 8 px Toleranz, also nach Position klicken, nicht nach Form.
+
+Die Rückmeldung ist unsymmetrisch: Ein erfolgreicher Klick, der einen Wert ändert, schreibt Tick und
+„alter Wert $\to$ neuer Wert“ in die Statuszeile und ein schwebendes Toast; ein erfolgreiches Ziehen,
+Löschen oder Kurvenwechseln schreibt nichts, nur Fehler (Punkt außerhalb der Toleranz, Spur
+ausgeblendet, Commit abgelehnt) werden gemeldet.
+
+Die Achsenbeschriftung am Spurkopf ist „Einheit + Bereich“: Ein fester Bereich trägt kein Suffix, ein
+adaptiver Bereich aus den Kurvenextrema trägt das Suffix „\ 自适应“ im UI-Originaltext, ein entarteter
+Bereich „\ 退化“, z. B. \texttt{dB [-60.0, 12.0]} oder \texttt{[200.0, 4000.0]}\ 自适应. Der Bereich
+betrifft nur die senkrechte Abbildung und den Achsentext; er ist keine Schreibbegrenzung.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -85,6 +104,7 @@ Aktion & Einstieg & Grenze \\
 Ein-/Ausblenden & \texttt{Cmd/\allowbreak Ctrl+Shift+A}; View-Menü & standardmäßig sichtbar; kein Filter „nur ausgewählte Spur“ \\
 Punkt hinzufügen/bearbeiten & Klick in ein Spurband & nur bestehende Spuren; innerhalb 8 px gilt als derselbe Punkt; neuer Punkt linear \\
 Punkt löschen & Alt+Klick auf den getroffenen Punkt (Toleranz 8 px) & auch über MCP \texttt{removeAutomationPoint} \\
+Umschalt+Klick & Punkt ausdrücklich hinzufügen & legt auch innerhalb der 8-px-Toleranz einen neuen Punkt an; der bestehende behält seinen Wert \\
 Kurve ändern & Strg+Klick auf den getroffenen Punkt wechselt die Kurve & linear → exponentiell → logarithmisch → S-Kurve → linear; auch über MCP \texttt{curve} oder Projekt-JSON \\
 Spur erzeugen & kein UI-Einstieg & ersten Punkt schreiben (MCP \texttt{yeban\_edit\_automation}) oder Projekt-JSON bearbeiten \\
 Lese-/Schreibflags & eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet; kein UI-Einstieg für den Leseschalter & Leseschalter und Schreibmodus-Attribute weiterhin über MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\

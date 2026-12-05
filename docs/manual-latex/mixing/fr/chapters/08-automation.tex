@@ -75,6 +75,26 @@ Empty lane & a lane with no points is not persisted; the UI draws only lanes tha
 
 Cliquer sur une bande de voie ajoute ou modifie un point à cette position : la position horizontale devient une tique, la position verticale devient une valeur dans la plage d'affichage effective de la voie, et un nouveau point par défaut vers la ligne. Si un point existant se trouve à moins de 8 pixels du clic, sa valeur est mise à jour et sa courbe et son identité d'origine sont préservées; un deuxième point à la même tique n'est pas créé. Ce point d'entrée de clic ne peut modifier des points que sur une voie existante ; il ne peut pas créer une voie. Un point touché peut aussi être glissé : rien n'est validé pendant le glissement, et au relâchement une seule écriture fixe la nouvelle tique et la nouvelle valeur, courbe inchangée ; Alt+clic supprime le point touché ; Ctrl+clic fait seulement tourner la courbe de ce point (linéaire → exponentielle → logarithmique → courbe en S) sans changer la tique ni la valeur.
 
+Un Maj+clic au même endroit emprunte la voie « ajout explicite » : un point est créé, que le clic tombe
+ou non dans la tolérance de 8 px d'un point existant, et ce point garde sa valeur — c'est la voie prévue
+pour « poser un point de plus à côté d'un point déjà réglé ».
+
+Les sommets ne portent aucune marque visible : la courbe entière est un seul chemin tracé de 1,5\,px,
+et un sommet n'est qu'un angle de ce chemin — ni pastille ni poignée de glissement. Savoir s'il existe
+un point ici ne se lit qu'au changement de direction à cet endroit ; le test de proximité reste à 8 px,
+donc on clique à la position, pas à la forme.
+
+Le retour est asymétrique : un clic qui modifie une valeur écrit la tique et « ancienne valeur $\to$
+nouvelle valeur » dans la barre d'état et une infobulle flottante, tandis qu'un glissement, une
+suppression ou un changement de courbe réussi n'écrit rien ; seuls les échecs (point hors tolérance,
+voie masquée, commit refusé) sont signalés.
+
+L'étiquette d'axe en tête de voie est « unité + plage » : une plage fixe n'a pas de suffixe, une plage
+adaptative tirée des extrêmes de la courbe porte le suffixe littéral «\ 自适应 » de l'interface, une
+plage dégénérée porte «\ 退化 », par exemple \texttt{dB [-60.0, 12.0]} ou
+\texttt{[200.0, 4000.0]}\ 自适应. La plage ne sert qu'au calcul vertical et au texte d'axe ; ce n'est
+pas un écrêtage d'écriture.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -85,6 +105,7 @@ Action & Entry point & Boundary \\
 Show/hide & \texttt{Cmd/\allowbreak Ctrl+Shift+A}; View menu & visible by default; no ``selected track only'' filter \\
 Add/edit point & click inside a lane band & existing lanes only; within 8 px counts as the same point; new point is linear \\
 Delete point & Alt+clic sur le point touché (tolérance 8 px) & aussi via MCP \texttt{removeAutomationPoint} \\
+Maj+clic & ajouter un point explicitement & crée un point même dans la tolérance de 8 px ; le point existant garde sa valeur \\
 Change curve & Ctrl+clic sur le point touché pour faire tourner sa courbe & linéaire → exponentielle → logarithmique → courbe en S → linéaire ; aussi via MCP \texttt{curve} ou JSON du projet \\
 Create lane & no UI entry & write the first point (MCP \texttt{yeban\_edit\_automation}) or edit project JSON \\
 Read/write flags & un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} ; pas d'entrée UI pour le commutateur de lecture & le commutateur de lecture et les attributs du mode d'écriture se modifient toujours via MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\

@@ -53,6 +53,13 @@ Ctrl+click & Cycle that vertex's curve: Linear $\to$ Exponential $\to$ Logarithm
 \end{tabular}
 \end{table}
 
+Vertices have no visible marker: the curve is a single 1.5\,px stroked path and a vertex is only
+a corner, with no dot or handle; hit-testing still uses the 8 px tolerance, so click by position.
+Feedback is asymmetric too: only a successful click-to-edit writes the tick and ``old $\to$ new'';
+a successful drag, delete or curve cycle writes nothing and only failures are reported. The axis
+label at the lane head is ``unit + range''; a fixed range has no suffix, while adaptive and
+degenerate ranges carry ``自适应'' and ``退化'', e.g. \texttt{dB [-60.0, 12.0]}.
+
 Pressing and dragging on empty space is not a vertex gesture: it starts a clip marquee selection.
 
 \subsection{The four write modes}

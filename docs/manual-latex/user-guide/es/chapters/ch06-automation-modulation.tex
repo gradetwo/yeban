@@ -55,6 +55,14 @@ Ctrl+clic & Cambia la curva de ese vértice en ciclo: Lineal $\to$ Exponencial $
 \end{tabular}
 \end{table}
 
+Los vértices no llevan marca visible: la curva es un único trazo de 1,5\,px y un vértice es solo
+una esquina, sin punto ni tirador; la detección sigue usando 8 px, así que se hace clic por
+posición. La confirmación también es asimétrica: solo un clic que cambia un valor escribe el tick
+y «antiguo $\to$ nuevo»; arrastrar, borrar o cambiar la curva con éxito no escribe nada y solo se
+avisan los fallos. La etiqueta de eje en la cabecera del carril es «unidad + rango»; un rango fijo
+no lleva sufijo, y los rangos adaptativo y degenerado llevan «自适应» y «退化», por ejemplo
+\texttt{dB [-60.0, 12.0]}.
+
 Pulsar y arrastrar en un espacio vacío no es un gesto de vértice: inicia una selección de clips por rectángulo (marquee).
 
 \subsection{Los cuatro modos de escritura}

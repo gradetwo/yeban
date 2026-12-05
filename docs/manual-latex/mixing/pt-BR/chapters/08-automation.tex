@@ -106,6 +106,25 @@ atualizado e sua curva e identidade originais são preservadas; um segundo
 ponto no mesmo tick não é criado. Este ponto de entrada por clique só pode
 editar pontos em uma faixa existente; não pode criar uma faixa. Um ponto atingido também pode ser arrastado: nada é confirmado durante o arraste e, ao soltar, uma única escrita fixa o novo tick e o novo valor, com a curva inalterada; Alt+clique exclui o ponto atingido; Ctrl+clique apenas cicla a curva desse ponto (linear → exponencial → logarítmica → curva em S) sem mudar o tick nem o valor.
 
+Um Shift+clique no mesmo ponto usa a via "adição explícita": cria um ponto esteja ou não dentro da
+tolerância de 8 px de um ponto existente, e esse ponto mantém o valor — é a via para "colocar mais um
+ponto ao lado do que já está ajustado".
+
+Os vértices não têm marca visível: a curva inteira é um único traço de 1,5\,px, e um vértice é apenas
+uma quina desse traço — nem ponto nem alça de arraste. Saber se existe um ponto ali só se lê por a
+curva virar naquela posição; o teste de acerto continua usando tolerância de 8 px, então clique pela
+posição, não pela forma.
+
+O retorno é assimétrico: um clique que muda um valor escreve na barra de status e num toast flutuante
+o tick e "valor antigo $\to$ valor novo", enquanto arrastar, excluir ou trocar a curva com sucesso não
+escreve nada; só as falhas (ponto fora da tolerância, faixa oculta, commit recusado) são avisadas.
+
+O rótulo de eixo no cabeçalho da faixa é "unidade + faixa de valores": uma faixa fixa não leva sufixo,
+uma faixa adaptativa tirada dos extremos da curva leva o sufixo literal "\ 自适应" da interface e uma
+faixa degenerada leva "\ 退化", por exemplo \texttt{dB [-60.0, 12.0]} ou
+\texttt{[200.0, 4000.0]}\ 自适应. A faixa só afeta a conversão vertical e o texto do eixo; não é um
+limite de escrita.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -116,6 +135,7 @@ Ação & Ponto de entrada & Limite \\
 Mostrar/ocultar & \texttt{Cmd/\allowbreak Ctrl+Shift+A}; menu Exibir & visível por padrão; sem filtro ``somente a faixa selecionada'' \\
 Adicionar/editar ponto & clique dentro de uma banda de faixa & somente faixas existentes; até 8 px conta como o mesmo ponto; ponto novo é linear \\
 Excluir ponto & Alt+clique no ponto atingido (tolerância de 8 px) & também pelo MCP \texttt{removeAutomationPoint} \\
+Shift+clique & adicionar um ponto explicitamente & cria um ponto mesmo dentro da tolerância de 8 px; o ponto existente mantém seu valor \\
 Mudar curva & Ctrl+clique no ponto atingido para ciclar sua curva & linear → exponencial → logarítmica → curva em S → linear; também pela \texttt{curve} do ponto no MCP ou JSON do projeto \\
 Criar faixa & sem entrada na interface & escreva o primeiro ponto (MCP \texttt{yeban\_edit\_automation}) ou edite o JSON do projeto \\
 Flags de leitura/escrita & um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch}; sem entrada na interface para a chave de leitura & a chave de leitura e os atributos do modo de escrita continuam sendo alterados pelo MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
