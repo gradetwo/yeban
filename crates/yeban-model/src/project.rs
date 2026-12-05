@@ -433,7 +433,22 @@ fn is_default_metronome_volume(value: &u8) -> bool {
     *value == METRONOME_VOLUME_DEFAULT
 }
 
-/// 传输控制配置 [MODEL-AST-002]。
+/// 通用播放标记点：时间轴上的命名位置，随工程持久化。
+///
+/// 与 [`TransportConfig::punch_in_tick`] / `punch_out_tick` 的区别：punch 只约束录音落点，
+/// 标记点是纯播放导航位置，可任意增删。身份用 `EntityId`（ULID）保证保存重开后仍稳定。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PlaybackMarker {
+    /// 稳定身份（26 字符 Crockford Base32 ULID）。
+    pub id: EntityId,
+    /// 位置（tick）。
+    pub tick: u64,
+    /// 用户可见名称（可空）。
+    #[serde(default)]
+    pub label: String,
+}
+
+/// 走带/录音配置 [ARCH-TR-001]。
 ///
 /// 有意**不含** `bpm`/`time_signature`（顶层唯一权威）与播放头位置
 /// （属于 `MODEL-ISO-001` 的挥发性运行态，严禁持久化）。
@@ -468,6 +483,14 @@ pub struct TransportConfig {
     /// 区间（打点时由宿主响亮校验，⛔ 不存非法区间）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub punch_out_tick: Option<u64>,
+    /// ⭐ 播放循环（cycle）区间起点（tick）。`None` = 未设区间。
+    ///
+    /// 与 punch 区间**刻意分开**：punch 约束录音落点，cycle 约束播放循环。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cycle_start_tick: Option<u64>,
+    /// ⭐ 播放循环（cycle）区间终点（tick）。`None` = 未设区间。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cycle_end_tick: Option<u64>,
 }
 
 /// 手工 `Default`：`metronome_volume` 必须取文档缺省 100，而不是 `u8` 的
@@ -2744,6 +2767,12 @@ pub struct YebanProjectV1 {
     ///
     /// **必需** [ADR-0001 D43]：走带/录音配置必须被显式陈述（见 [`TransportConfig`]）。
     pub transport: TransportConfig,
+    /// 通用播放标记点（按 tick 升序）。
+    ///
+    /// `#[serde(default, skip_serializing_if = "Vec::is_empty")]` ⇒ 空表不写出，
+    /// 旧工程逐字节不变；第一次添加标记时才物化该键。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<PlaybackMarker>,
     /// 曲式段落集合。
     ///
     /// **必需** [ADR-0001 D43]：缺键等于静默清空全部段落。
@@ -2853,6 +2882,34 @@ pub struct YebanProjectV1 {
     pub unknown_fields: BTreeMap<String, serde_json::Value>,
 }
 
+impl YebanProjectV1 {
+    /// 从 `from_tick` 出发的下一个标记点（`tick` 严格大于当前位置）。
+    ///
+    /// 不环绕：到末尾后返回 `None`，由调用方决定停在末尾还是回到开头。
+    #[must_use]
+    pub fn marker_after(&self, from_tick: u64) -> Option<&PlaybackMarker> {
+        self.markers.iter().find(|marker| marker.tick > from_tick)
+    }
+
+    /// 从 `from_tick` 出发的上一个标记点（`tick` 严格小于当前位置）。
+    #[must_use]
+    pub fn marker_before(&self, from_tick: u64) -> Option<&PlaybackMarker> {
+        self.markers
+            .iter()
+            .rev()
+            .find(|marker| marker.tick < from_tick)
+    }
+
+    /// 当前 cycle 区间是否合法（两端都在且终点严格大于起点）。
+    #[must_use]
+    pub const fn has_valid_cycle(&self) -> bool {
+        matches!(
+            (self.transport.cycle_start_tick, self.transport.cycle_end_tick),
+            (Some(start), Some(end)) if end > start
+        )
+    }
+}
+
 impl Default for YebanProjectV1 {
     /// 一个**合法且可读**的空工程（无音轨、无片段、4/4、120 BPM、48 kHz）。
     fn default() -> Self {
@@ -2875,6 +2932,7 @@ impl Default for YebanProjectV1 {
             metadata: ProjectMetadata::default(),
             take_groups: BTreeMap::new(),
             transport: TransportConfig::default(),
+            markers: Vec::new(),
             sections: BTreeMap::new(),
             tracks: BTreeMap::new(),
             track_order: Vec::new(),

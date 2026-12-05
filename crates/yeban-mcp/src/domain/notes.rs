@@ -9450,6 +9450,8 @@ fn parse_transport_config(object: &Map<String, Value>) -> Result<TransportConfig
         // MCP 的 setTransportConfig 仍只接受原三字段；punch 由 UI 打点写入。
         punch_in_tick: None,
         punch_out_tick: None,
+        cycle_start_tick: None,
+        cycle_end_tick: None,
     })
 }
 

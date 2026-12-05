@@ -486,7 +486,10 @@ pub fn filled_project() -> YebanProjectV1 {
             launch_quantization: LaunchQuantization::Bar,
             punch_in_tick: None,
             punch_out_tick: None,
+            cycle_start_tick: None,
+            cycle_end_tick: None,
         },
+        markers: Vec::new(),
         sections: BTreeMap::from([
             (
                 fixture_id(70),

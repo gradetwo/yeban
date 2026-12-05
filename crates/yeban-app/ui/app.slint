@@ -1879,6 +1879,11 @@ export component MainWindow inherits Window {
     callback preset-bypass-toggle(bool);
     callback toggle-ai-drawer();
     callback toggle-metronome();
+    // T-FIX-2005379：播放标记点入口（与工程模型同源，宿主提交 op）。
+    callback marker-add();
+    callback marker-jump-next();
+    callback marker-jump-prev();
+    callback marker-delete();
     // 节拍器音量绝对目标值（0..=100）：走带栏步进 → 宿主 `set-metronome-volume` 臂，
     // 由宿主夹紧并提交 `Op::SetTransportConfig`（与开关同一个走带配置事实源）。
     callback set-metronome-volume(int);
@@ -2622,6 +2627,10 @@ export component MainWindow inherits Window {
                 // ⭐ T-FIX-889：「按选区设循环」—— 走带栏按钮 → 根回调 → 宿主。
                 set-loop-from-selection() => { root.set-loop-from-selection(); }
                 toggle-metronome() => { root.toggle-metronome(); }
+                marker-add => { root.marker-add(); }
+                marker-jump-next => { root.marker-jump-next(); }
+                marker-jump-prev => { root.marker-jump-prev(); }
+                marker-delete => { root.marker-delete(); }
                 set-metronome-volume(value) => { root.set-metronome-volume(value); }
                 rewind() => { root.transport-rewind(); }
                 revert-to-last-commit => { root.revert-to-last-commit(); }

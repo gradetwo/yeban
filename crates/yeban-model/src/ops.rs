@@ -55,8 +55,8 @@ use crate::project::TrackKind;
 use crate::project::{
     AssetMetadata, AutomationLane, AutomationPoint, AutomationTarget, ClipContent, ClipPlacement,
     ClipPoolEntry, DeviceDefinition, KeySignature, LaneChainDef, LoopConfig, MAX_BPM, MIN_BPM,
-    PluginBinding, RoutingEdge, SamplerBinding, SceneV3, SectionV3, TakeGroup, TimeSignature,
-    TrackV3, TransportConfig, YebanProjectV1, validate_lane_chains,
+    PlaybackMarker, PluginBinding, RoutingEdge, SamplerBinding, SceneV3, SectionV3, TakeGroup,
+    TimeSignature, TrackV3, TransportConfig, YebanProjectV1, validate_lane_chains,
 };
 
 /// 操作来源 [ARCH-OPS-001]。
@@ -1671,6 +1671,16 @@ pub enum Op {
         /// 删除前的场景。
         previous_scene: SceneV3,
     },
+    /// 添加通用播放标记点。
+    AddPlaybackMarker {
+        /// 完整标记（自带身份 ⇒ 删除逆操作无需读文档）。
+        marker: PlaybackMarker,
+    },
+    /// 删除通用播放标记点（自带撤销载荷）。
+    DeletePlaybackMarker {
+        /// 被删除的完整标记。
+        marker: PlaybackMarker,
+    },
     /// 原子批处理：整体成功或整体不生效。
     Batch {
         /// 子操作（按顺序应用）。
@@ -1980,6 +1990,8 @@ impl Op {
             Self::RemoveSection { .. } => "RemoveSection",
             Self::SetScene { .. } => "SetScene",
             Self::RemoveScene { .. } => "RemoveScene",
+            Self::AddPlaybackMarker { .. } => "AddPlaybackMarker",
+            Self::DeletePlaybackMarker { .. } => "DeletePlaybackMarker",
             Self::Batch { .. } => "Batch",
         }
     }
@@ -3488,6 +3500,21 @@ impl Op {
             // 批量的前置条件刻意是"真空真"：原子性由 `commit` 在克隆体上
             // 整体模拟成功后一次性提交来保证（见 `Op::commit`），
             // 在这里重复模拟只会让每次 `apply` 多做一次全文档克隆。
+            Self::AddPlaybackMarker { marker } => {
+                if doc.markers.iter().any(|m| m.id == marker.id) {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                Ok(())
+            }
+            Self::DeletePlaybackMarker { marker } => {
+                let Some(current) = doc.markers.iter().find(|m| m.id == marker.id) else {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                };
+                if current.tick != marker.tick || current.label != marker.label {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                Ok(())
+            }
             Self::Batch { .. } => Ok(()),
         }
     }
@@ -4517,6 +4544,12 @@ impl Op {
                 old_scene: None,
                 new_scene: previous_scene.clone(),
             },
+            Self::AddPlaybackMarker { marker } => Self::DeletePlaybackMarker {
+                marker: marker.clone(),
+            },
+            Self::DeletePlaybackMarker { marker } => Self::AddPlaybackMarker {
+                marker: marker.clone(),
+            },
             Self::Batch { ops, description } => {
                 let mut inverted = Vec::with_capacity(ops.len());
                 for op in ops.iter().rev() {
@@ -5321,6 +5354,15 @@ impl Op {
                 doc.scenes.remove(scene_id);
                 Ok(())
             }
+            Self::AddPlaybackMarker { marker } => {
+                doc.markers.push(marker.clone());
+                doc.markers.sort_by_key(|m| (m.tick, m.id));
+                Ok(())
+            }
+            Self::DeletePlaybackMarker { marker } => {
+                doc.markers.retain(|m| m.id != marker.id);
+                Ok(())
+            }
             Self::Batch { ops, .. } => {
                 // 原子性不再靠整份文档深拷贝：逐条施加并记录每条 op 的
                 // **结构化逆操作**；任一条失败就按相反顺序回放已施加的逆操作。
@@ -5938,6 +5980,12 @@ mod tests {
                     source_start_samples: None,
                 },
             );
+        // 一条常驻标记点：让 `DeletePlaybackMarker` 在标准夹具上单步可达。
+        project.markers.push(PlaybackMarker {
+            id: fixture_id(600),
+            tick: 960,
+            label: "fixture".to_owned(),
+        });
         project.validate().expect("夹具文档必须合法");
         project
     }
@@ -6256,6 +6304,20 @@ mod tests {
                     },
                 },
             },
+            Op::AddPlaybackMarker {
+                marker: PlaybackMarker {
+                    id: fixture_id(601),
+                    tick: 2880,
+                    label: "New marker".to_owned(),
+                },
+            },
+            Op::DeletePlaybackMarker {
+                marker: PlaybackMarker {
+                    id: fixture_id(600),
+                    tick: 960,
+                    label: "fixture".to_owned(),
+                },
+            },
             Op::AddRoutingNode {
                 node: fresh_placement,
             },
@@ -6378,6 +6440,8 @@ mod tests {
                     launch_quantization: LaunchQuantization::TwoBars,
                     punch_in_tick: None,
                     punch_out_tick: None,
+                    cycle_start_tick: None,
+                    cycle_end_tick: None,
                 },
             },
             // 速度：夹具的 `bpm` 是 `DEFAULT_BPM`（`YebanProjectV1::default()`）⇒
@@ -13576,15 +13640,17 @@ mod tests {
     #[test]
     fn op_write_differential_root_keys_match_frozen_table() {
         /// 冻结读数：变体名 → 它改动的**顶层字段**（每行右侧已按字典序）。
-        const FROZEN: [(&str, &[&str]); 75] = [
+        const FROZEN: [(&str, &[&str]); 77] = [
             ("AddClip", &["clip_pool"]),
             ("AddClipPlacement", &["tracks"]),
             ("AddNote", &["clip_pool"]),
+            ("AddPlaybackMarker", &["markers"]),
             ("AddRoutingNode", &["routing_graph"]),
             ("AddTrack", &["tracks"]),
             ("Batch", &["clip_pool", "routing_graph"]),
             ("ConnectRouting", &["routing_graph"]),
             ("DeleteNote", &["clip_pool"]),
+            ("DeletePlaybackMarker", &["markers"]),
             ("DisconnectRouting", &["routing_graph"]),
             ("InsertDevice", &["tracks"]),
             ("MergeClipPlacements", &["clip_pool", "tracks"]),
@@ -13861,15 +13927,17 @@ mod tests {
         ///
         /// 空表 `&[]` 的 14 行⛔ 表示"这个变体什么都不改"，而表示"它改的是**一条容器记录**
         /// （新增／删除），末端段是那条记录的身份"—— 上面第 2 条断言就是用来证明这一点的。
-        const FROZEN_LEAVES: [(&str, &[&str]); 75] = [
+        const FROZEN_LEAVES: [(&str, &[&str]); 77] = [
             ("AddClip", &[]),
             ("AddClipPlacement", &[]),
             ("AddNote", &[]),
+            ("AddPlaybackMarker", &["markers"]),
             ("AddRoutingNode", &["nodes"]),
             ("AddTrack", &[]),
             ("Batch", &["gain_db", "velocity"]),
             ("ConnectRouting", &["edges"]),
             ("DeleteNote", &[]),
+            ("DeletePlaybackMarker", &["markers"]),
             ("DisconnectRouting", &["edges"]),
             ("InsertDevice", &["devices"]),
             ("MergeClipPlacements", &[]),

@@ -879,6 +879,11 @@ export component TransportHeaderBar inherits Rectangle {
     // ⭐ T-FIX-889：「按选区设循环」—— 按钮 → app.slint 根回调 → 宿主落点。
     callback set-loop-from-selection();
     callback toggle-metronome();
+    // T-FIX-2005379：播放标记点四个入口。
+    callback marker-add();
+    callback marker-jump-next();
+    callback marker-jump-prev();
+    callback marker-delete();
     // 节拍器音量步进落点：参数是**绝对目标值**（0..=100），宿主负责夹紧与提交
     // `Op::SetTransportConfig`；⛔ 与开关共用同一份走带配置，不另存一份音量。
     callback set-metronome-volume(int);
@@ -1676,6 +1681,42 @@ export component TransportHeaderBar inherits Rectangle {
                                 : @tr("节拍器开关：关 (Cmd/Ctrl+Alt+N)");
                             is-visible: btn_metronome_touch.has-hover;
                         }
+                    // T-FIX-2005379：播放标记点：加 / 上一个 / 下一个 / 删。
+                    HorizontalLayout {
+                        spacing: 2px;
+                        TouchArea {
+                            accessible-role: button;
+                            accessible-id: "marker-add";
+                            accessible-label: @tr("添加标记");
+                            width: 22px; height: 24px;
+                            clicked => { root.marker-add(); }
+                            Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: "+"; font-size: 10px; } }
+                        }
+                        TouchArea {
+                            accessible-role: button;
+                            accessible-id: "marker-jump-prev";
+                            accessible-label: @tr("上一个标记");
+                            width: 22px; height: 24px;
+                            clicked => { root.marker-jump-prev(); }
+                            Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: "<"; font-size: 10px; } }
+                        }
+                        TouchArea {
+                            accessible-role: button;
+                            accessible-id: "marker-jump-next";
+                            accessible-label: @tr("下一个标记");
+                            width: 22px; height: 24px;
+                            clicked => { root.marker-jump-next(); }
+                            Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: ">"; font-size: 10px; } }
+                        }
+                        TouchArea {
+                            accessible-role: button;
+                            accessible-id: "marker-delete";
+                            accessible-label: @tr("删除标记");
+                            width: 22px; height: 24px;
+                            clicked => { root.marker-delete(); }
+                            Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: "-"; font-size: 10px; } }
+                        }
+                    }
                     }
 
                     // 宽档：节拍器音量紧挨开关，− / 百分比 / + 三键步进。

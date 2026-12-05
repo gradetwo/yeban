@@ -15323,7 +15323,7 @@ pub fn loop_range_is_valid(start: u64, end: u64) -> bool {
 /// 选区读 `selected-clip-ulids` 的**实时值**（与 `on_clip_select` 同源）；跨度
 /// 算在**当前**工程上（有撤销端口时 fresh 重投影，无端口时退回装配快照 —— 与
 /// `wire_clip_scope` 的 fresh/fallback 同一手法）。
-fn apply_loop_range_from_selection(ui: &MainWindow, view: &ViewState) {
+fn apply_loop_range_from_selection(ui: &MainWindow, view: &ViewState, port: Option<&UndoPort>) {
     use slint::Model as _;
     let selected: Vec<String> = ui
         .get_selected_clip_ulids()
@@ -15353,6 +15353,15 @@ fn apply_loop_range_from_selection(ui: &MainWindow, view: &ViewState) {
     ui.set_cycle_enabled(true);
     sync_aether_display(ui);
     ui.set_cycle_range_readout(format!("{start} - {end}").into());
+    // T-FIX-2005379：cycle 区间随工程持久化（与 UI 镜像同源的一次提交）。
+    if let Some(port) = port
+        && let Some(old) = port.try_project().map(|project| project.transport)
+    {
+        let mut new = old;
+        new.cycle_start_tick = Some(start);
+        new.cycle_end_tick = Some(end);
+        commit_transport_config(ui, port, "set cycle range", old, new);
+    }
     report_notice(
         ui,
         &format!("[循环区间] 已按选区设置循环区间：{start} - {end} ticks。"),
@@ -15387,6 +15396,91 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
     let view_for_loop = view.clone();
     let undo_for_loop = undo.clone();
     let view_for_marquee = view.clone();
+    let undo_for_marker = undo.clone();
+    ui.on_marker_add({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(port) = undo.as_ref() else { return };
+            let tick = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let label = port.try_project().map_or_else(
+                || "Marker".to_owned(),
+                |p| format!("Marker {}", p.markers.len() + 1),
+            );
+            let op = yeban_model::Op::AddPlaybackMarker {
+                marker: yeban_model::PlaybackMarker {
+                    id: yeban_model::EntityId::new(),
+                    tick,
+                    label,
+                },
+            };
+            if port
+                .commit_ops(now_ms(), "add playback marker", vec![op])
+                .is_ok()
+            {
+                refresh_undo_window(&ui, port, true);
+            } else {
+                report_rejected(&ui, "添加标记");
+            }
+        }
+    });
+    ui.on_marker_jump_next({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(port) = undo.as_ref() else { return };
+            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let target = port
+                .try_project()
+                .and_then(|p| p.marker_after(from).map(|m| m.tick));
+            if let Some(tick) = target {
+                ui.set_playhead_ticks(i32::try_from(tick).unwrap_or(i32::MAX));
+            }
+        }
+    });
+    ui.on_marker_jump_prev({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(port) = undo.as_ref() else { return };
+            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let target = port
+                .try_project()
+                .and_then(|p| p.marker_before(from).map(|m| m.tick));
+            if let Some(tick) = target {
+                ui.set_playhead_ticks(i32::try_from(tick).unwrap_or(i32::MAX));
+            }
+        }
+    });
+    ui.on_marker_delete({
+        let weak = ui.as_weak();
+        let undo = undo_for_marker;
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(port) = undo.as_ref() else { return };
+            let from = u64::try_from(ui.get_playhead_ticks().max(0)).unwrap_or(0);
+            let target = port.try_project().and_then(|p| {
+                p.markers
+                    .iter()
+                    .find(|m| m.tick == from)
+                    .cloned()
+                    .or_else(|| p.marker_before(from + 1).cloned())
+            });
+            let Some(marker) = target else { return };
+            let op = yeban_model::Op::DeletePlaybackMarker { marker };
+            if port
+                .commit_ops(now_ms(), "delete playback marker", vec![op])
+                .is_ok()
+            {
+                refresh_undo_window(&ui, port, true);
+            } else {
+                report_rejected(&ui, "删除标记");
+            }
+        }
+    });
     let undo_for_marquee = undo.clone();
     ui.on_clip_select(move |clip_ulid| {
         use slint::Model as _;
@@ -15558,7 +15652,7 @@ pub fn wire_clip_scope(ui: &MainWindow, view: Rc<RefCell<ViewState>>, undo: Opti
             });
             let snapshot = view_for_loop.borrow().clone();
             let state = fresh.as_ref().unwrap_or(&snapshot);
-            apply_loop_range_from_selection(&ui, state);
+            apply_loop_range_from_selection(&ui, state, undo_for_loop.as_deref());
         }
     });
 }

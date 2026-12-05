@@ -622,6 +622,8 @@ fn migrate_bytes(
             launch_quantization: LaunchQuantization::Bar,
             punch_in_tick: None,
             punch_out_tick: None,
+            cycle_start_tick: None,
+            cycle_end_tick: None,
         },
         ..YebanProjectV1::default()
     };

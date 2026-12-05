@@ -829,6 +829,26 @@
               "type": "object"
             }
           }
+        },
+        {
+          "required": [
+            "AddPlaybackMarker"
+          ],
+          "properties": {
+            "AddPlaybackMarker": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
+            "DeletePlaybackMarker"
+          ],
+          "properties": {
+            "DeletePlaybackMarker": {
+              "type": "object"
+            }
+          }
         }
       ],
       "description": "Domain reversible operation. oneOf must cover every Op variant: exactly one branch may match."
