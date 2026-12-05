@@ -137,6 +137,10 @@ Les connexions d'envoi et de bus se modifient aussi sur le graphe de routage : l
 
 \screenshot{ch07-sends}{La zone d'envoi et de routage de pistes dans l'onglet « Appareils » du dock inférieur, avec les bus de destination, le gain et les entrées de création/suppression}
 
+Il n'est pas nécessaire de créer d'abord une piste de retour auxiliaire : quand le projet ne compte aucune piste de retour auxiliaire, le bouton devient « Nouvel envoi (retour aux automatique) » (\texttt{lower\_dock.slint:1339}). Un clic crée d'abord la piste de retour auxiliaire, puis l'envoi, dans le même lot d'opérations (\texttt{bridge.rs:3342-3395}, \texttt{host.rs:9888}) ; l'annulation se fait aussi en une seule étape.
+
+Le dock inférieur propose aussi un onglet « Graphe de routage » qui montre l'ensemble du routage sous forme de nœuds et d'arêtes (\texttt{routing\_graph.slint}) : déconnecter une arête, la réaiguiller vers une nouvelle destination (cliquer sur la destination envoie immédiatement) ou ajouter une connexion pour la piste affichée (sortie ou envoi). Une connexion invalide est rejetée par le modèle à l'envoi, avec le motif dans la ligne d'état ; les arêtes de sidechain ne peuvent pas être réaiguillées ici.
+
 \subsection{Source sidechain : piloter le compresseur depuis une autre piste}
 
 La carte de la piste affichée dans le rack d'appareils (D) comporte une ligne « Source sidechain » qui indique la source de clé actuelle (« aucune » signifie non connectée). Cliquez sur cette ligne pour faire défiler les sources de clé : aucune, puis les autres pistes une à une, puis retour à aucune. Le bus master ne peut être ni source de clé ni destination ; sans piste sélectionnée, la ligne est indisponible. Chaque clic est une étape annulable.

@@ -151,6 +151,10 @@ As conexões de send e de bus também podem ser editadas no grafo de roteamento:
 
 \screenshot{ch07-sends}{A área de sends e roteamento de faixas na aba «Dispositivos» do dock inferior, com os buses de destino, o ganho e as entradas de criar/remover}
 
+Não é preciso criar antes uma faixa de retorno auxiliar: quando o projeto não tem nenhuma faixa de retorno auxiliar, o botão passa a se chamar «Novo envio (retorno aux automático)» (\texttt{lower\_dock.slint:1339}). Um clique cria primeiro a faixa de retorno auxiliar e depois o envio, no mesmo lote de operações (\texttt{bridge.rs:3342-3395}, \texttt{host.rs:9888}); desfazer também é um único passo.
+
+O dock inferior tem ainda uma aba «Grafo de roteamento» que mostra todo o roteamento como nós e arestas (\texttt{routing\_graph.slint}): desconectar uma aresta, redirecioná-la para um novo destino (clicar no destino envia imediatamente) ou adicionar uma conexão nova para a faixa exibida (saída ou envio). Uma conexão inválida é rejeitada pelo modelo ao enviar, com o motivo na linha de status; arestas de sidechain não podem ser redirecionadas aqui.
+
 \subsection{Fonte de sidechain: acionar o compressor a partir de outra faixa}
 
 O cartão da faixa exibida no rack de dispositivos (D) tem uma linha ``Fonte de sidechain'' que mostra a fonte de chave atual (``nenhuma'' significa sem conexão). Clique na linha para alternar a fonte de chave: nenhuma, depois as outras faixas uma a uma, e de volta a nenhuma. O bus master não pode ser fonte de chave nem destino; sem faixa selecionada, a linha fica indisponível. Cada clique é um passo que pode ser desfeito.

@@ -148,6 +148,10 @@ Send and bus connections can also be edited on the routing graph: the graph in t
 
 \screenshot{ch07-sends}{The sends and track-routing area inside the lower dock's Devices tab, showing destination buses, gain and create/remove entries}
 
+You do not need an aux return track first: when the project has no aux return track at all, the button changes to ``New send (auto-create aux return)'' (\texttt{lower\_dock.slint:1339}). One click creates the aux return track first and then the send, in the same batch of operations (\texttt{bridge.rs:3342-3395}, \texttt{host.rs:9888}), and undoing takes a single step.
+
+The lower dock also has a ``Routing graph'' tab showing the whole routing as nodes and edges (\texttt{routing\_graph.slint}): disconnect an edge, rewire an edge to a new destination (clicking the destination submits immediately), or add a new connection for the current track (output or send). An invalid connection is rejected by the model at submit time, with the reason in the status line; sidechain edges cannot be rewired here.
+
 \subsection{Sidechain Key: Drive the Compressor from Another Track}
 
 The device rack (D) card of the display track has a "Sidechain Key" row showing the current key source ("None" means not connected). Click the row to cycle the key source: None, then the other tracks one by one, then back to None. The master bus can be neither a key source nor a destination; with no track selected the row is unavailable. Each click is one undoable step.

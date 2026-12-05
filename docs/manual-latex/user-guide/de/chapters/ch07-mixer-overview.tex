@@ -153,6 +153,10 @@ Send- und Busverbindungen lassen sich auch im Routing-Graphen bearbeiten: der Gr
 
 \screenshot{ch07-sends}{Der Send- und Track-Routing-Bereich im Register „Geräte“ des unteren Docks mit Zielbussen, Gain und Einträgen zum Erstellen/Entfernen}
 
+Eine Aux-Bus-Spur muss nicht zuerst angelegt werden: Gibt es im Projekt noch gar keine Aux-Bus-Spur, ändert sich die Schaltfläche zu „Neuer Send (Aux-Return automatisch)“ (\texttt{lower\_dock.slint:1339}). Ein Klick legt zuerst die Aux-Bus-Spur und dann den Send an, im selben Vorgangsstapel (\texttt{bridge.rs:3342-3395}, \texttt{host.rs:9888}); auch das Rückgängigmachen ist ein einziger Schritt.
+
+Das untere Dock hat außerdem einen Reiter „Routing-Graph“, der das gesamte Routing als Knoten und Kanten zeigt (\texttt{routing\_graph.slint}): eine Kante trennen, eine Kante auf ein neues Ziel umlegen (ein Klick auf das Ziel übermittelt sofort) oder für die angezeigte Spur eine neue Verbindung anlegen (Ausgang oder Send). Eine unzulässige Verbindung weist das Modell beim Übermitteln ab und nennt den Grund in der Statuszeile; Sidechain-Kanten lassen sich hier nicht umlegen.
+
 \subsection{Sidechain-Quelle: den Kompressor von einer anderen Spur aus steuern}
 
 Die Karte der angezeigten Spur im Geräterack (D) enthält eine Zeile „Sidechain-Quelle", die die aktuelle Schlüsselquelle anzeigt („Keine" bedeutet: nicht verbunden). Klicken Sie auf die Zeile, um die Schlüsselquelle umzuschalten: Keine, dann die anderen Spuren der Reihe nach, dann wieder Keine. Der Master-Bus kann weder Schlüsselquelle noch Ziel sein; ohne ausgewählte Spur ist die Zeile nicht verfügbar. Jeder Klick ist ein rückgängig machbarer Schritt.

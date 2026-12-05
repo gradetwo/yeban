@@ -156,6 +156,10 @@ Las conexiones de envío y de bus también se editan desde el grafo de rutado: e
 
 \screenshot{ch07-sends}{La zona de envíos y enrutamiento de pistas en la pestaña «Dispositivos» del muelle inferior, con buses de destino, ganancia y entradas de crear/eliminar}
 
+No hace falta crear antes una pista de retorno auxiliar: cuando el proyecto no tiene ninguna pista de retorno auxiliar, el botón pasa a llamarse «Nuevo envío (retorno aux automático)» (\texttt{lower\_dock.slint:1339}). Un clic crea primero la pista de retorno auxiliar y después el envío, en el mismo lote de operaciones (\texttt{bridge.rs:3342-3395}, \texttt{host.rs:9888}); deshacerlo también es un solo paso.
+
+El muelle inferior tiene además una pestaña «Grafo de ruteo» que muestra todo el ruteo como nodos y aristas (\texttt{routing\_graph.slint}): desconectar una arista, reenrutarla a un nuevo destino (hacer clic en el destino lo envía de inmediato) o añadir una conexión nueva para la pista visible (salida o envío). Una conexión no válida es rechazada por el modelo al enviarla, con el motivo en la línea de estado; las aristas de sidechain no pueden reenrutarse aquí.
+
 \subsection{Fuente de sidechain: controlar el compresor desde otra pista}
 
 La tarjeta de la pista visible en el rack de dispositivos (D) tiene una fila «Fuente de sidechain» que muestra la fuente de clave actual («ninguna» significa sin conectar). Haga clic en la fila para cambiar la fuente de clave: ninguna, luego las demás pistas una a una, y de nuevo ninguna. El bus maestro no puede ser fuente de clave ni destino; sin pista seleccionada, la fila no está disponible. Cada clic es un paso que se puede deshacer.
