@@ -55175,6 +55175,20 @@ fn roll_focus_on_clip(
     true
 }
 
+/// ⭐ T-FIX-2006233：step sequencer 的行号↔音高是**固定 84 基**（`row = 84 - pitch`），
+/// ⛔ 不跟卷帘的 `roll_base_pitch` 滚动窗口。后者随取景/上下翻页变化，用它换算会让
+/// 「同一个 step 上已有音符」因音高算错而漏判，进而在 `clip_start > 0` 的已有音符上
+/// 叠加一颗重复音符（CI `piano_roll_post_gap_auto_clip_aligns_ui_projection_split_and_audio`）。
+/// 越界行（算出音高不在 0..=127）返回 `None`，由调用方响亮放弃，不静默夹到某个音高。
+const PIANO_STEP_PITCH_BASE: i32 = 84;
+
+#[must_use]
+fn piano_step_pitch(row: i32) -> Option<u8> {
+    u8::try_from(PIANO_STEP_PITCH_BASE - row)
+        .ok()
+        .filter(|pitch| *pitch <= 127)
+}
+
 fn roll_base_pitch(ui: &MainWindow) -> u8 {
     let raw = ui.get_roll_base_pitch();
     u8::try_from(raw.clamp(0, 112)).unwrap_or(crate::bridge::PITCH_LANE_BASE)
@@ -57564,8 +57578,11 @@ pub fn wire_aether_actions(
                 return;
             };
             let start_tick = u64::try_from(step.max(0)).unwrap_or(0) * 240;
-            let pitch =
-                crate::bridge::pitch_for_roll_row_with_base(row, roll_base_pitch(&ui)).unwrap_or(0);
+            // ⭐ T-FIX-2006233：固定 84 基（见 `piano_step_pitch`），与卷帘滚动基音无关；
+            // 算不出合法音高就响亮放弃（不静默用 0 去匹配/插入）。
+            let Some(pitch) = piano_step_pitch(row) else {
+                return;
+            };
             let existing = if let Ok((track_id, fallback_clip_id)) =
                 resolve_roll_target(&ui, &project)
             {
@@ -64226,5 +64243,21 @@ mod clip_edit_ops_fade_drag_tests {
             super::clip_placement_for(&f.project, &right_id).is_some(),
             "切分必须返回右半的新身份"
         );
+    }
+}
+
+#[cfg(test)]
+mod piano_step_pitch_tests {
+    use super::*;
+
+    #[test]
+    fn step_row_uses_fixed_84_base_not_the_scrollable_roll_base() {
+        // row = 84 - 64 => pitch 64（CI 判据落在 step=40 / 9600 的 64 号音）
+        assert_eq!(piano_step_pitch(84 - 64), Some(64));
+        assert_eq!(piano_step_pitch(84 - 60), Some(60));
+        assert_eq!(piano_step_pitch(84 - 5), Some(79));
+        // 越界：行<0 或 >84 都不静默夹取。
+        assert_eq!(piano_step_pitch(-1), None);
+        assert_eq!(piano_step_pitch(85), None);
     }
 }
