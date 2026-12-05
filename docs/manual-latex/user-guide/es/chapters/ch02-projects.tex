@@ -184,8 +184,7 @@ commit, y deshacer/rehacer solo se mueve por esa cadena de commits.
 La Time Machine dibuja solo la cadena de primeros padres de la rama actual (un historial lineal de deshacer), como máximo 6 nodos: haz clic en
 cualquier nodo de versión dibujado para devolver el proyecto a ese estado; las versiones de ramas anónimas no se dibujan. Si hay demasiadas
 versiones antiguas para caber, el panel informa de cuántas no se dibujaron en lugar
-de fingir que se muestran todas. El DAG de historial se guarda con el proyecto, así
-que sigue ahí la próxima vez que lo abras.
+de fingir que se muestran todas. La vista de ramas no está conectada (\texttt{commitModel: none}): aquí no se pueden cambiar ramas ni crear commits. El grafo de historial se guarda con el proyecto, pero por defecto conserva como máximo \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) y poda los más antiguos en cada escritura; por tanto, las versiones antiguas no se conservan para siempre.
 
 Seguir editando después de deshacer deriva una \textbf{rama anónima} desde la versión a la que
 volviste (llamada \texttt{anon-<ULID de commit>}): la cabeza de rama anterior se queda donde

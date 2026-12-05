@@ -173,8 +173,7 @@ Yeban n'a pas de fonction « historique des versions » à part : chaque modific
 
 Le Time Machine ne dessine que la chaîne des premiers parents de la branche courante (un historique linéaire d'annulation), 6 nœuds au maximum: cliquez sur n'importe quel nœud de version dessiné pour
 rendre le projet à cet état; les versions des branches anonymes ne sont pas dessinées. S'il y a trop de versions anciennes à adapter, la
-les rapports des panels combien n'ont pas été dessinés plutôt que de faire semblant de tous sont montrés. Les
-historique DAG est sauvé avec le projet, donc il est toujours là la prochaine fois que vous l'ouvrez.
+les rapports des panels combien n'ont pas été dessinés plutôt que de faire semblant de tous sont montrés. La vue des branches n'est pas câblée (\texttt{commitModel: none}) : impossible ici de changer de branche ou de créer un commit. Le graphe d'historique est sauvegardé avec le projet, mais ne conserve par défaut que \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) et élimine les plus anciens à chaque écriture ; les anciennes versions ne sont donc pas conservées indéfiniment.
 
 Continuer à éditer après une annulation dérive une \textbf{branche anonyme} depuis la version
 où vous êtes revenu (nommée \texttt{anon-<ULID de commit>}) : l'ancienne tête de branche

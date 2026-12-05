@@ -175,8 +175,7 @@ desfazer/refazer apenas se movem ao longo dessa cadeia de commits.
 
 A Time Machine desenha apenas a cadeia de primeiros pais da ramificação atual (um histórico linear de desfazer), no máximo 6 nós: clique em qualquer nó de
 versão desenhado para retornar o projeto àquele estado; versões em ramificações anônimas não são desenhadas. Se houver versões mais antigas demais para
-caber, o painel informa quantas não foram desenhadas em vez de fingir que todas aparecem. A
-DAG de histórico é salva com o projeto, então continua lá na próxima vez que você o abrir.
+caber, o painel informa quantas não foram desenhadas em vez de fingir que todas aparecem. A visão de branches não está conectada (\texttt{commitModel: none}) — não se pode trocar de branch nem criar commits aqui. O grafo de histórico é salvo com o projeto, mas por padrão mantém no máximo \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) e remove os mais antigos a cada escrita; versões antigas, portanto, não ficam preservadas para sempre.
 
 Continuar editando depois de desfazer deriva um \textbf{ramo anônimo} da versão para a qual você
 voltou (nomeada \texttt{anon-<ULID do commit>}): a cabeça antiga do ramo fica onde está como
