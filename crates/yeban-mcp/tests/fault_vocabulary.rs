@@ -5087,7 +5087,10 @@ fn the_reason_surface_digest_is_frozen_and_documented() {
     // ⭐ T-FIX-563：新增 `src/domain/name_refs.rs`（带 `reason` 键）⇒ 断言 60 → 61，但真值已是 62
     // （上次摘要钉亦以 61 文件计，滞后一名）。
     // ⭐ T-FIX-2005347（本支）：分母对齐真值 62；reason 数 385 → 395、规范行数 1773 → 1831、摘要同批重钉。
-    assert_eq!(files.len(), 62, "生产区 `.rs` 文件数（规范形式的分母之一）");
+    // ⭐ T-FIX-2006322（本支）：新增 `src/domain/export_musicxml.rs` 与
+    // `src/domain/import_musicxml.rs` ⇒ 62 → 64（两文件均不含 `reason`
+    // 键；摘要逐位不变）。
+    assert_eq!(files.len(), 64, "生产区 `.rs` 文件数（规范形式的分母之一）");
     let canonical = reason_surface(&files);
     let digest = yeban_model::AssetHash::of_bytes(canonical.as_bytes())
         .as_str()

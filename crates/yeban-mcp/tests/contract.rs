@@ -962,7 +962,7 @@ fn list_proposals_kind_enum_equals_the_implementation_table() {
         .iter()
         .map(|kind| (*kind).to_owned())
         .collect();
-    assert_eq!(implementation.len(), 8, "实现侧类别表必须是 8 个规范值");
+    assert_eq!(implementation.len(), 9, "实现侧类别表必须是 9 个规范值");
 
     // `tools/list` 真的广播同一张表（不是只写在领域层）。
     let spec = tools::TOOLS

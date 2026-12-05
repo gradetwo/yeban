@@ -56,8 +56,8 @@
             "yeban_import_audio",
             "yeban_export_diagnostics",
             "yeban_export_midi",
-            "yeban_import_midi",
             "yeban_export_musicxml",
+            "yeban_import_midi",
             "yeban_import_musicxml",
             "yeban_load_sfz",
             "yeban_render_sfz_wav",
@@ -442,14 +442,14 @@
             ],
             "properties": {
               "name": {
-                "const": "yeban_import_midi"
+                "const": "yeban_export_musicxml"
               }
             }
           },
           "then": {
             "properties": {
               "arguments": {
-                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_import_midi"
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_export_musicxml"
               }
             }
           }
@@ -461,14 +461,14 @@
             ],
             "properties": {
               "name": {
-                "const": "yeban_export_musicxml"
+                "const": "yeban_import_midi"
               }
             }
           },
           "then": {
             "properties": {
               "arguments": {
-                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_export_musicxml"
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_import_midi"
               }
             }
           }
@@ -2102,9 +2102,10 @@
                 "preset",
                 "move_track",
                 "generate_drum_pattern",
-                "otcp-correct"
+                "otcp-correct",
+                "freeze"
               ],
-              "description": "只看某一类提案（合法值 = 本参数 enum，8 个规范值，与实现侧 `PROPOSAL_KINDS` 同源）；缺省 = 全部未合并的提案。其余取值 ⇒ INVALID_PARAMETER_RANGE（⛔ 不静默返回全部）。"
+              "description": "只看某一类提案（合法值 = 本参数 enum，9 个规范值，与实现侧 `PROPOSAL_KINDS` 同源）；缺省 = 全部未合并的提案。其余取值 ⇒ INVALID_PARAMETER_RANGE（⛔ 不静默返回全部）。"
             },
             "dryRun": {
               "type": "boolean",

@@ -1659,6 +1659,15 @@ fn no_tool_answers_with_a_blanket_not_implemented() {
             "yeban_import_midi",
             json!({ "path": scratch.text("missing.mid") }),
         ),
+        // MusicXML 导出：只读且无参数（活跃工程有 MIDI 内容 ⇒ 带内成功，
+        // UTF-8 文本内联回传；与 `yeban_export_midi` 同一位置、同一写法）。
+        ("yeban_export_musicxml", json!({})),
+        // MusicXML 导入：`path` 不存在 ⇒ 带内 `FILE_NOT_FOUND`
+        // （与 `yeban_import_midi` 同一写法）。
+        (
+            "yeban_import_musicxml",
+            json!({ "path": scratch.text("missing.musicxml") }),
+        ),
         // SFZ 装载：指向 scratch 里一份**真 SFZ** ⇒ 带内成功（真的读盘 + 解析）。
         (
             "yeban_load_sfz",
