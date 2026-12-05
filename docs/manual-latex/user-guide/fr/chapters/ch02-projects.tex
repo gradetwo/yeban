@@ -70,6 +70,21 @@ projet — vous obtenez la nouvelle version ou la précédente.
 \label{fig:ch02-lifecycle}
 \end{figure}
 
+\subsection{Version du format et compatibilité}
+
+Chaque fichier de projet enregistre trois numéros de version : \texttt{schema\_version}
+(la version du format du document, actuellement 1), \texttt{min\_reader\_version}
+(le plus ancien lecteur autorisé à l'ouvrir) et \texttt{writer\_version} (la
+compilation qui l'a écrit). Un projet écrit dans un format plus récent, ou exigeant
+un lecteur plus récent, est refusé avec une invite à mettre Yeban à jour ; le
+programme ne réécrit jamais un tel fichier avec une version plus ancienne. Une
+version de format 0 ou un ancien numéro falsifié sont également refusés. Un fichier
+au format actuel mais écrit par une autre compilation s'ouvre normalement, sans
+migration de champs, et l'interface affiche un avis de compatibilité de projet
+ancien. Si un complément ou une migration automatique a eu lieu à l'ouverture,
+l'avis précise le nombre d'éléments et si le fichier a été réécrit ; le fichier
+lui-même reste inchangé jusqu'au prochain enregistrement.
+
 \section{Fichiers de projet et le groupe d'actifs}
 
 Un projet utilise \texttt{.yeban} extension et est le seul format de projet. Une

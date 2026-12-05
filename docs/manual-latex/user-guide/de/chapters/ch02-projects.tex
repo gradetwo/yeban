@@ -70,6 +70,21 @@ Projekt hinterlassen — Sie erhalten entweder die neue Version oder die vorheri
 \label{fig:ch02-lifecycle}
 \end{figure}
 
+\subsection{Formatversion und Kompatibilität}
+
+Jede Projektdatei führt drei Versionsnummern: \texttt{schema\_version} (das
+Dokumentformat, derzeit 1), \texttt{min\_reader\_version} (der älteste Leser, der
+sie öffnen darf) und \texttt{writer\_version} (der Build, der sie geschrieben hat).
+Ein Projekt aus einem neueren Format oder eines, das einen neueren Leser verlangt,
+wird nicht geöffnet; stattdessen erscheint der Hinweis, Yeban zu aktualisieren. Das
+Programm schreibt solche Dateien nie mit einer älteren Version um. Eine
+Formatversion 0 oder eine gefälschte ältere Nummer wird ebenfalls abgelehnt.
+Eine Datei im aktuellen Format, aber von einem anderen Build geschrieben, öffnet
+normal und ohne Feldmigration; die Oberfläche zeigt den Kompatibilitätshinweis für
+Altprojekte. Fand beim Öffnen eine automatische Nachpflege oder Migration statt,
+nennt der Hinweis die Anzahl der Einträge und ob die Datei umgeschrieben wurde; die
+Datei selbst bleibt bis zum nächsten Speichern unverändert.
+
 \section{Projektdateien und der Asset-Pool}
 
 Ein Projekt verwendet die Erweiterung \texttt{.yeban} und ist das einzige Projektformat. Ein

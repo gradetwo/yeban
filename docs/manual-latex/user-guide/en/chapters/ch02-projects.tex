@@ -70,6 +70,20 @@ project — you get either the new version or the previous one.
 \label{fig:ch02-lifecycle}
 \end{figure}
 
+\subsection{Format Version and Compatibility}
+
+Every project file records three version numbers: \texttt{schema\_version} (the
+document format, currently 1), \texttt{min\_reader\_version} (the oldest reader
+allowed to open it), and \texttt{writer\_version} (the build that wrote it). A
+project written in a newer format, or one that demands a newer reader, is refused
+with a prompt to upgrade Yeban; the program never rewrites such a file with an
+older version. A format version of 0, or a counterfeit older number, is refused as
+well. A file in the current format but written by another build opens normally,
+with no field migration, and the interface shows a legacy-project compatibility
+notice. If an automatic back-fill or migration happens while opening, the notice
+states how many items were involved and whether the file was rewritten; the file
+itself stays unchanged until the next save.
+
 \section{Project Files and the Asset Pool}
 
 A project uses the \texttt{.yeban} extension and is the only project format. One

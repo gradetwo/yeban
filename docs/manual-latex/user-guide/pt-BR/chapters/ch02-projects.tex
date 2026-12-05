@@ -71,6 +71,20 @@ projeto escrito pela metade — você fica com a versão nova ou com a anterior.
 \label{fig:ch02-lifecycle}
 \end{figure}
 
+\subsection{Versão do formato e compatibilidade}
+
+Todo arquivo de projeto registra três números de versão: \texttt{schema\_version}
+(a versão do formato do documento, atualmente 1), \texttt{min\_reader\_version}
+(o leitor mais antigo autorizado a abri-lo) e \texttt{writer\_version} (a compilação
+que o escreveu). Um projeto escrito em formato mais novo, ou que exige um leitor mais
+novo, é recusado com um aviso para atualizar o Yeban; o programa nunca regrava esse
+arquivo com uma versão mais antiga. Versão de formato 0 ou um número antigo
+falsificado também são recusados. Um arquivo no formato atual mas escrito por outra
+compilação abre normalmente, sem migração de campos, e a interface mostra um aviso de
+compatibilidade de projeto antigo. Se houve preenchimento ou migração automática ao
+abrir, o aviso informa quantos itens e se o arquivo já foi regravado; o arquivo em si
+permanece intacto até o próximo salvamento.
+
 \section{Arquivos de projeto e o pool de assets}
 
 Um projeto usa a extensão \texttt{.yeban} e é o único formato de projeto. Um
