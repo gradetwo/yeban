@@ -6748,6 +6748,9 @@ mod tests {
         // ⛔ 不是"UI 加了 id 却忘了登记"：`.slint` 里 `for … in root.rows` 明写在那儿，
         // 用户存下第一条预制后同一模板就会实例化。
         ("preset-apply-", ""),
+        // Same preset rows loop: rename/delete row buttons instantiate with the first saved preset.
+        ("preset-rename-", ""),
+        ("preset-delete-", ""),
         // MIDI device rows come from the machine, outside the project view.
         ("midi-input-port-", ""),
         // 左栏预设行的试听 / 选择按钮（`preset-preview-` / `preset-pick-` + preset-id）：
