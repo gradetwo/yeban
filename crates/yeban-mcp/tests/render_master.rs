@@ -11243,6 +11243,11 @@ fn bw64_writes_and_reads_back_adm_metadata_blocks() {
             order.iter().position(|chunk| *chunk == id).expect("块存在")
         })
         .collect();
+    assert_eq!(
+        positions.len(),
+        4,
+        "ADM 四块必须全部在 chunk 顺序里落位: {order:?}"
+    );
     assert!(
         positions.windows(2).all(|pair| pair[0] < pair[1]),
         "ADM 块顺序必须是 axml -> bxml -> sxml -> chna: {order:?}"
