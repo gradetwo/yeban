@@ -66,7 +66,7 @@
 | 32 | `automation_lane_wiring.rs` | 1 | 0 | 是 | — | 否 |
 | 33 | `automation_recording_and_controls.rs` | 4 | 0 | 否 | — | 是 |
 | 34 | `automation_unapplied.rs` | 9 | 0 | 否 | — | 是 |
-| 35 | `autosave_recovery_guard.rs` | 4 | 0 | 否 | — | 是 |
+| 35 | `autosave_recovery_guard.rs` | 8 | 0 | 否 | — | 是 |（T-FIX-2005444 按尖端 `0ec11c53` 实测更正：原记 4 为其基线 `495f9102` 的快照，尖端现有 8 个 `#[test]`）
 | 36 | `builtin_install_live.rs` | 2 | 2 | 否 | — | 是 |
 | 37 | `bus_comp_real_curve.rs` | 2 | 0 | 否 | — | 是 |
 | 38 | `bus_pan_mute_solo.rs` | 5 | 0 | 否 | — | 是 |
