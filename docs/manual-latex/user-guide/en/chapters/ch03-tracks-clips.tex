@@ -236,7 +236,7 @@ kept in place)"; if a member would cross the timeline start it reads "Group drag
 a member would cross the timeline start (group spacing kept)", with the status text
 "Group not moved" in the failure style rather than a silent no-op. When row geometry is
 unavailable the row offset is clamped to 0 (horizontal clamping only) and the same
-receipt path applies.
+receipt path applies. The criterion is that the row indices of the member tracks must all be readable: if even one member track's row index is unreadable, the vertical offset is zeroed.
 
 \section{Plugins, SFZ and the Sample Library}
 
