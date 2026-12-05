@@ -22136,7 +22136,10 @@ fn wire_startup_chooser_with_scan(
             let Some(flag) = flags_cancel.borrow().get(&idx).cloned() else {
                 let receipt = module_receipt(
                     "startup-chooser",
-                    &module_error_fields("demo-download", "没有在飞的下载可取消"),
+                    &module_error_fields(
+                        "demo-download",
+                        ModuleFailureText::DownloadCancelNoInFlight.message(current_language()),
+                    ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
                 module_trace("startup-chooser", started, &receipt);
@@ -23722,6 +23725,106 @@ fn module_error_fields_with_next(code: &str, message: &str, next: &str) -> Vec<S
     let next = next.replace('"', "'").replace('\n', " ");
     fields.push(format!("next=\"{next}\""));
     fields
+}
+
+/// T-FIX-2005997：本单三类失败回执的九语文案。
+///
+/// 这三类语义不能合并成一条泛化兜底：取消下载、撤销端口缺失、音源装载忙
+/// 分别描述不同事实与不同下一步。中文列是源语言，必须与改动前逐字一致；
+/// 其余八列按 [`crate::cli::Language::ALL`] 的顺序排列，写法沿用模块内
+/// `match Language` / 闭集表，不进 `.po` 词表。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ModuleFailureText {
+    DownloadCancelNoInFlight,
+    UndoPortMissing,
+    InstrumentLoadBusy,
+}
+
+/// 三行 × 九语；行序与 [`ModuleFailureText`] 的判别值一致。
+const MODULE_FAILURE_TEXTS: [[&str; 9]; 3] = [
+    [
+        "没有在飞的下载可取消",
+        "No download is in flight to cancel",
+        "Aucun téléchargement en cours à annuler",
+        "No hay ninguna descarga en curso que cancelar",
+        "Nenhum download em andamento para cancelar",
+        "キャンセルできる進行中のダウンロードはありません",
+        "취소할 진행 중인 다운로드가 없습니다",
+        "Нет активной загрузки, которую можно отменить",
+        "Kein laufender Download zum Abbrechen",
+    ],
+    [
+        "没有撤销端口 ⇒ 拿不到当前工程的权威读数",
+        "No undo port: cannot obtain the authoritative project reading",
+        "Aucun port d'annulation : impossible d'obtenir la lecture de référence du projet",
+        "No hay puerto de deshacer: no se puede obtener la lectura autorizada del proyecto",
+        "Sem porta de desfazer: não é possível obter a leitura autoritativa do projeto",
+        "アンドゥポートがないため、現在のプロジェクトの正規の読み取りを取得できません",
+        "실행 취소 포트가 없어 현재 프로젝트의 공식 읽기를 가져올 수 없습니다",
+        "Нет порта отмены — невозможно получить достоверные данные текущего проекта",
+        "Kein Undo-Port: die verbindliche Projektlesung ist nicht verfügbar",
+    ],
+    [
+        "已有音源装载正在进行中，请稍候",
+        "A sound-source load is already in progress; please wait",
+        "Un chargement de source sonore est déjà en cours ; veuillez patienter",
+        "Ya hay una carga de fuente de sonido en curso; espera por favor",
+        "Já há um carregamento de fonte sonora em andamento; aguarde",
+        "音源の読み込みがすでに進行中です。しばらくお待ちください",
+        "음원 로딩이 이미 진행 중입니다. 잠시 기다리십시오",
+        "Загрузка источника звука уже выполняется; подождите",
+        "Eine Klangquellen-Ladung läuft bereits; bitte warten",
+    ],
+];
+
+impl ModuleFailureText {
+    /// 当前语言下的失败原因；中文逐字等于本单改前的回执原文。
+    fn message(self, lang: crate::cli::Language) -> &'static str {
+        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+        let lang_index = match lang {
+            ZhCn => 0,
+            EnUs => 1,
+            FrFr => 2,
+            EsEs => 3,
+            PtBr => 4,
+            JaJp => 5,
+            KoKr => 6,
+            RuRu => 7,
+            DeDe => 8,
+        };
+        MODULE_FAILURE_TEXTS[self as usize][lang_index]
+    }
+}
+
+/// 导出侧“先打开或新建工程”的九语下一步；`target_format` 是 `WAV` / `MIDI`
+/// 这类格式名（不翻译）。
+fn export_open_project_next_in(lang: crate::cli::Language, target_format: &str) -> String {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => format!("先打开或新建一个工程，再导出 {target_format}。"),
+        EnUs => format!("Open or create a project first, then export {target_format}."),
+        FrFr => format!("Ouvrez ou créez d'abord un projet, puis exportez {target_format}."),
+        EsEs => format!("Abre o crea primero un proyecto y luego exporta {target_format}."),
+        PtBr => format!("Abra ou crie um projeto primeiro e depois exporte {target_format}."),
+        JaJp => format!(
+            "先にプロジェクトを開くか新規作成してから、{target_format} を書き出してください。"
+        ),
+        KoKr => format!("먼저 프로젝트를 열거나 새로 만든 뒤 {target_format}를 내보내십시오."),
+        RuRu => {
+            format!("Сначала откройте или создайте проект, затем экспортируйте {target_format}.")
+        }
+        DeDe => format!(
+            "Öffnen oder erstellen Sie zuerst ein Projekt und exportieren Sie dann {target_format}."
+        ),
+    }
+}
+
+/// 提示条句末标点：中日文用全角句号，其余语言用 ASCII 句点。
+fn sentence_terminal_in(lang: crate::cli::Language) -> &'static str {
+    match lang {
+        crate::cli::Language::ZhCn | crate::cli::Language::JaJp => "。",
+        _ => ".",
+    }
 }
 
 /// T-FIX-1147：导出失败回执在人类可读文案之外一并带冻结 `code=`，
@@ -33726,8 +33829,8 @@ pub fn wire_module_actions_with_shared(
                     "export-wav",
                     &module_error_fields_with_next(
                         "no-project",
-                        reason,
-                        "先打开或新建一个工程，再导出 WAV。",
+                        ModuleFailureText::UndoPortMissing.message(current_language()),
+                        &export_open_project_next_in(current_language(), "WAV"),
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -34378,8 +34481,8 @@ pub fn wire_module_actions_with_shared(
                     "export-midi",
                     &module_error_fields_with_next(
                         "no-project",
-                        "没有撤销端口 ⇒ 拿不到当前工程的权威读数",
-                        "先打开或新建一个工程，再导出 MIDI。",
+                        ModuleFailureText::UndoPortMissing.message(current_language()),
+                        &export_open_project_next_in(current_language(), "MIDI"),
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
@@ -34563,7 +34666,10 @@ pub fn wire_module_actions_with_shared(
             let Some(port) = port.as_ref() else {
                 let receipt = module_receipt(
                     "export-als",
-                    &module_error_fields("no-undo-port", "没有撤销端口 ⇒ 拿不到当前工程的权威读数"),
+                    &module_error_fields(
+                        "no-undo-port",
+                        ModuleFailureText::UndoPortMissing.message(current_language()),
+                    ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
                 module_trace("export-als", started, &receipt);
@@ -34646,7 +34752,10 @@ pub fn wire_module_actions_with_shared(
             let Some(port) = port.as_ref() else {
                 let receipt = module_receipt(
                     "export-logic",
-                    &module_error_fields("no-undo-port", "没有撤销端口 ⇒ 拿不到当前工程的权威读数"),
+                    &module_error_fields(
+                        "no-undo-port",
+                        ModuleFailureText::UndoPortMissing.message(current_language()),
+                    ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
                 module_trace("export-logic", started, &receipt);
@@ -34893,11 +35002,13 @@ pub fn wire_module_actions_with_shared(
                 .map(|mut slot| slot.try_begin(source.clone()))
                 .unwrap_or(false);
             if !began {
+                let lang = current_language();
+                let busy = ModuleFailureText::InstrumentLoadBusy.message(lang);
                 let receipt = module_receipt(
                     "load-sfz",
-                    &module_error_fields("busy", "已有音源装载正在进行中，请稍候"),
+                    &module_error_fields("busy", busy),
                 );
-                report_notice(&ui, "已有音源装载正在进行中，请稍候。", true);
+                report_notice(&ui, &format!("{busy}{}", sentence_terminal_in(lang)), true);
                 apply_module_receipt(&ui, &receipt, false);
                 module_trace("load-sfz", started, &receipt);
                 return;
@@ -47914,6 +48025,78 @@ mod tests {
     use super::track_audibility_warning;
     use std::cell::RefCell;
     use std::rc::Rc;
+
+    /// T-FIX-2005997：三类失败回执在中文态逐字不变，在英文态必须给出英文；
+    /// 九语闭集都要有非空分支。这里直接测 `module_error_fields` 的成包形状，
+    /// 不只测文案常量。
+    #[test]
+    fn module_failure_texts_are_localized_without_changing_chinese() {
+        use super::ModuleFailureText::{
+            DownloadCancelNoInFlight, InstrumentLoadBusy, UndoPortMissing,
+        };
+        use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+
+        assert_eq!(
+            DownloadCancelNoInFlight.message(ZhCn),
+            "没有在飞的下载可取消"
+        );
+        assert_eq!(
+            UndoPortMissing.message(ZhCn),
+            "没有撤销端口 ⇒ 拿不到当前工程的权威读数"
+        );
+        assert_eq!(
+            InstrumentLoadBusy.message(ZhCn),
+            "已有音源装载正在进行中，请稍候"
+        );
+
+        let zh_fields =
+            super::module_error_fields("demo-download", DownloadCancelNoInFlight.message(ZhCn));
+        assert_eq!(
+            zh_fields[2], "message=\"没有在飞的下载可取消\"",
+            "中文回执必须逐字不变"
+        );
+
+        let en_cancel = DownloadCancelNoInFlight.message(EnUs);
+        assert_eq!(en_cancel, "No download is in flight to cancel");
+        let en_fields = super::module_error_fields("demo-download", en_cancel);
+        assert_eq!(
+            en_fields[2],
+            "message=\"No download is in flight to cancel\""
+        );
+        assert!(
+            !en_cancel
+                .chars()
+                .any(|c| matches!(c as u32, 0x4E00..=0x9FFF)),
+            "英文回执不得混入中文"
+        );
+
+        for lang in [EnUs, FrFr, EsEs, PtBr, JaJp, KoKr, RuRu, DeDe] {
+            assert!(!DownloadCancelNoInFlight.message(lang).is_empty());
+            assert!(!UndoPortMissing.message(lang).is_empty());
+            assert!(!InstrumentLoadBusy.message(lang).is_empty());
+        }
+
+        let zh_next = super::export_open_project_next_in(ZhCn, "MIDI");
+        assert_eq!(zh_next, "先打开或新建一个工程，再导出 MIDI。");
+        let en_next = super::export_open_project_next_in(EnUs, "MIDI");
+        assert_eq!(en_next, "Open or create a project first, then export MIDI.");
+        let en_receipt = super::module_error_fields_with_next(
+            "no-project",
+            UndoPortMissing.message(EnUs),
+            &en_next,
+        );
+        assert_eq!(
+            en_receipt[2],
+            "message=\"No undo port: cannot obtain the authoritative project reading\""
+        );
+        assert_eq!(
+            en_receipt[3],
+            "next=\"Open or create a project first, then export MIDI.\""
+        );
+
+        assert_eq!(super::sentence_terminal_in(ZhCn), "。");
+        assert_eq!(super::sentence_terminal_in(EnUs), ".");
+    }
 
     /// ⭐ T-FIX-2005454：主控 Solo 不得让全工程静音，也不得触发“其它轨正在 Solo”警告。
     ///
