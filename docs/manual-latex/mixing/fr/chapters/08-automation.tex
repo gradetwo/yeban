@@ -61,7 +61,7 @@ Dans la vue de l'arrangement, une piste peut avoir plusieurs voies d'automatisat
 UI element & Fact \\
 \hline
 Lane label & volume shows ``Volume'', pan shows ``Pan'', send shows ``Send <routing-edge ID>'', device parameter shows the parameter name, macro shows the macro name, MIDI CC shows ``CC <number>'' \\
-Read/write badge & read-off shows ``Read off''; a non-\texttt{Off} write mode shows ``$\bullet$ Write/Touch/Latch''; both can appear together \\
+Read/write badge & read-off shows ``Read off''; a non-\texttt{Off} write mode shows ``● Touch''; both can appear together \\
 Curve colour & bright when read is on; dim when read is off, but the points remain \\
 Master bus & lanes on the master-bus track are not drawn in the arrangement; master mixing stays on the console strip \\
 Empty lane & a lane with no points is not persisted; the UI draws only lanes that already exist in the project \\
@@ -73,7 +73,7 @@ Empty lane & a lane with no points is not persisted; the UI draws only lanes tha
 
 \screenshot{automation-lane-overview}{Arrangement avec plusieurs voies d'automatisation visibles, y compris les bandes de volume, de panoramique et de paramètres de périphérique avec badges lecture/écriture}
 
-Cliquer sur une bande de voie ajoute ou modifie un point à cette position : la position horizontale devient une tique, la position verticale devient une valeur dans la plage d'affichage effective de la voie, et un nouveau point par défaut vers la ligne. Si un point existant se trouve à moins de 8 pixels du clic, sa valeur est mise à jour et sa courbe et son identité d'origine sont préservées; un deuxième point à la même tique n'est pas créé. Ce point d'entrée de clic ne peut modifier des points que sur une voie existante. Il ne peut pas créer une voie, glisser un point, supprimer un point, ou changer une forme de courbe.
+Cliquer sur une bande de voie ajoute ou modifie un point à cette position : la position horizontale devient une tique, la position verticale devient une valeur dans la plage d'affichage effective de la voie, et un nouveau point par défaut vers la ligne. Si un point existant se trouve à moins de 8 pixels du clic, sa valeur est mise à jour et sa courbe et son identité d'origine sont préservées; un deuxième point à la même tique n'est pas créé. Ce point d'entrée de clic ne peut modifier des points que sur une voie existante ; il ne peut pas créer une voie. Un point touché peut aussi être glissé : rien n'est validé pendant le glissement, et au relâchement une seule écriture fixe la nouvelle tique et la nouvelle valeur, courbe inchangée ; Alt+clic supprime le point touché ; Ctrl+clic fait seulement tourner la courbe de ce point (linéaire → exponentielle → logarithmique → courbe en S) sans changer la tique ni la valeur.
 
 \begin{table}[htbp]
 \centering
@@ -84,10 +84,10 @@ Action & Entry point & Boundary \\
 \hline
 Show/hide & \texttt{Cmd/\allowbreak Ctrl+Shift+A}; View menu & visible by default; no ``selected track only'' filter \\
 Add/edit point & click inside a lane band & existing lanes only; within 8 px counts as the same point; new point is linear \\
-Delete point & no UI entry & use MCP \texttt{removeAutomationPoint} \\
-Change curve & no UI entry & write the point's \texttt{curve} through MCP, or edit project JSON \\
+Delete point & Alt+clic sur le point touché (tolérance 8 px) & aussi via MCP \texttt{removeAutomationPoint} \\
+Change curve & Ctrl+clic sur le point touché pour faire tourner sa courbe & linéaire → exponentielle → logarithmique → courbe en S → linéaire ; aussi via MCP \texttt{curve} ou JSON du projet \\
 Create lane & no UI entry & write the first point (MCP \texttt{yeban\_edit\_automation}) or edit project JSON \\
-Read/write flags & no UI entry & badges are display-only; change attributes through MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+Read/write flags & un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} ; pas d'entrée UI pour le commutateur de lecture & le commutateur de lecture et les attributs du mode d'écriture se modifient toujours via MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
 \hline
 \end{tabular}
 \caption{UI edit entry points for automation points}
@@ -165,7 +165,7 @@ Write mode & Designed meaning & Current implementation \\
 \label{tab:automation-write-modes}
 \end{table}
 
-L'interface utilisateur peint actuellement l'état de lecture/écriture comme un badge seulement. Il n'y a pas de commutateur, de bras d'enregistrement ou de sélecteur de mode. Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
+L'interface utilisateur peint l'état de lecture comme un badge seulement : il n'y a pas de commutateur de lecture ni de bras d'enregistrement. Le mode d'écriture a bien un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « ● Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
 
 \subsection{Enregistrement écrit en fait un point}
 
@@ -332,7 +332,7 @@ Target & Live monitoring & Offline export \\
 \texttt{TrackPan} & applies & applies \\
 \texttt{SendGain} & applies when the edge carries audio & applies; an edge without a live landing applies only in export \\
 \texttt{DeviceParam} & only \texttt{output\_gain\_db} on the channel-strip source applies & insert-chain scalar parameters apply; unknown names do not \\
-\texttt{Macro} & does not apply & does not apply \\
+\texttt{Macro} & does not apply & applies when the conditions hold: the macro exists, has at least one mapping, and every mapping target lands \\
 \texttt{MidiCc} & does not apply & applies \\
 \hline
 \end{tabular}
@@ -352,9 +352,11 @@ Cela signifie que « j'ai tourné l'étagère basse de l'EQ pendant la surveilla
 Request & Current state in Yeban \\
 \hline
 Create/delete lanes in the UI & only by writing a point or editing the project; no ``add automation target'' menu \\
-Drag points, marquee-select, batch delete & none; clicking only adds/edits one point \\
-Change point curve & none; clicking preserves the curve, new points are linear \\
-Read/write switches and mode selector & none; badges are read-only, attributes change through MCP \\
+Drag points & yes; dragging a hit point writes back the new tick and value once on release, with no live preview while dragging \\
+Marquee-select points & none; dragging an empty band only marquee-selects clips, not points \\
+Batch delete & none; points are deleted one at a time with Alt+click \\
+Change point curve & yes; Ctrl+click cycles the curve; clicking preserves the curve, new points are linear \\
+Read/write switches and mode selector & write-mode button: yes (one per lane, \texttt{Off}↔\texttt{Touch}); read switch: none; badges are read-only, read attributes change through MCP \\
 \texttt{Write}/\texttt{Touch}/\texttt{Latch} separation & none; all three non-\texttt{Off} modes write one point on release \\
 Continuous fader recording & none; one release writes one point \\
 Send-gain slider recording & none; the slider only changes the static routing gain \\

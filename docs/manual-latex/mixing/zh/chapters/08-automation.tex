@@ -61,7 +61,7 @@
 界面元素 & 事实 \\
 \hline
 泳道标签 & 音量显示“音量”，声相显示“声相”，发送显示“发送 <路由边 ID>”，设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-读/写角标 & 读关闭时显示“读关”；写模式非 \texttt{Off} 时显示“$\bullet$ 写入/触碰/锁存”；两者可同时出现 \\
+读/写角标 & 读关闭时显示“读关”；写模式非 \texttt{Off} 时显示“● 触碰”；两者可同时出现 \\
 曲线颜色 & 读打开时用亮色；读关闭时用暗色，但点仍在 \\
 主总线 & 主总线轨的泳道不在编排视图绘制；主总线的混音在调音台通道条上做 \\
 空泳道 & 没有点的泳道不持久化；界面只画工程里已经存在的泳道 \\
@@ -73,7 +73,7 @@
 
 \screenshot{automation-lane-overview}{编排视图展开多条自动化泳道，可见音量、声相与设备参数带及读/写角标}
 
-点击泳道带会在该位置增/改一个点：横坐标换算成 tick，纵坐标按该泳道的有效显示域换算成值，新增点的曲线缺省为线性。已经有点落在点击位置 8 像素以内时，改的是既有点的值，保留它原来的曲线和身份；不会堆出第二个同 tick 的点。这个点击入口只能改“已存在泳道”的点，不能新建泳道，也不能拖动点、删点或改曲线形状。
+点击泳道带会在该位置增/改一个点：横坐标换算成 tick，纵坐标按该泳道的有效显示域换算成值，新增点的曲线缺省为线性。已经有点落在点击位置 8 像素以内时，改的是既有点的值，保留它原来的曲线和身份；不会堆出第二个同 tick 的点。这个点击入口只能改“已存在泳道”的点，不能新建泳道。命中既有点时也可以拖动它：拖动期间不提交，松手时一次写回新 tick 与新值，曲线不变；Alt+单击删掉命中的点；Ctrl+单击只切该点的曲线（线性→指数→对数→S 曲线循环），不改 tick 与值。
 
 \begin{table}[htbp]
 \centering
@@ -84,10 +84,10 @@
 \hline
 显示/隐藏 & \texttt{Cmd/\allowbreak Ctrl+Shift+A}；视图菜单 & 默认展开；没有“只显示选中轨”的过滤 \\
 增/改点 & 在泳道带内点击 & 只能改已存在泳道；8 像素内算同一点；新点为线性 \\
-删点 & 无界面入口 & 走 MCP 的 \texttt{removeAutomationPoint} \\
-改曲线 & 无界面入口 & 走 MCP 写点的 \texttt{curve}，或工程 JSON \\
+删点 & Alt+单击命中的点（8 像素容差） & 也可走 MCP 的 \texttt{removeAutomationPoint} \\
+改曲线 & Ctrl+单击命中的点切曲线 & 线性→指数→对数→S 曲线循环；也可走 MCP 写点的 \texttt{curve}，或工程 JSON \\
 新建泳道 & 无界面入口 & 先写第一个点（MCP \texttt{yeban\_edit\_automation}）或改工程 JSON \\
-读/写开关 & 无界面入口 & 角标只显示；改属性走 MCP 的 \texttt{set\allowbreak Automation\allowbreak Lane} \\
+读/写开关 & 每条泳道一个“写入模式”按钮，点按在 \texttt{Off} 与 \texttt{Touch} 间切换；读开关无界面入口 & 读开关与写模式属性仍可走 MCP 的 \texttt{set\allowbreak Automation\allowbreak Lane} 改 \\
 \hline
 \end{tabular}
 \caption{自动化点的界面编辑入口}
@@ -165,7 +165,7 @@
 \label{tab:automation-write-modes}
 \end{table}
 
-界面目前只把读/写状态画成角标，没有开关、录制臂或模式选择器。要改 \texttt{readEnabled}、\texttt{writeMode} 或显式 \texttt{domain}，走 MCP 的 \texttt{yeban\_edit\_notes}，在 \texttt{ops} 里给 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}；把整条泳道取走用同一条里的 \texttt{remove: true}。新建泳道不能先建一条空泳道：模型拒绝持久化“无点、读开、Off、无覆盖”的隐式形状；先用 \texttt{yeban\_edit\_automation} 写第一个点，泳道随点出现，再改属性。
+界面把读状态只画成角标：没有读开关，也没有录制臂；写模式则有入口——每条泳道一个“写入模式”按钮，点按在 \texttt{Off} 与 \texttt{Touch} 间切换（角标只显示“● 触碰”）。要改 \texttt{readEnabled}、\texttt{writeMode} 或显式 \texttt{domain}，走 MCP 的 \texttt{yeban\_edit\_notes}，在 \texttt{ops} 里给 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}；把整条泳道取走用同一条里的 \texttt{remove: true}。新建泳道不能先建一条空泳道：模型拒绝持久化“无点、读开、Off、无覆盖”的隐式形状；先用 \texttt{yeban\_edit\_automation} 写第一个点，泳道随点出现，再改属性。
 
 \subsection{录制实际只写一个点}
 
@@ -332,7 +332,7 @@ tick & 小节 & 值 & 意图 \\
 \texttt{TrackPan} & 生效 & 生效 \\
 \texttt{SendGain} & 边能搬运音频时生效 & 生效；边无实时落点时只在导出里生效 \\
 \texttt{DeviceParam} & 只有通道条来源的 \texttt{output\_gain\_db} 生效 & 插入链标量参数生效；未知名字不生效 \\
-\texttt{Macro} & 不生效 & 不生效 \\
+\texttt{Macro} & 不生效 & 满足条件时生效：宏存在、有 ≥1 个映射、且每个映射目标都落地 \\
 \texttt{MidiCc} & 不生效 & 生效 \\
 \hline
 \end{tabular}
@@ -352,9 +352,11 @@ tick & 小节 & 值 & 意图 \\
 需求 & 夜半现状 \\
 \hline
 在界面上新建/删除泳道 & 只能先写点或改工程；没有“添加自动化目标”的菜单 \\
-拖点、框选多点、批量删除 & 没有；点击只能增/改单点 \\
-改点曲线形状 & 没有；点击保留原曲线，新点固定线性 \\
-读/写开关与模式选择器 & 没有；角标只读，改属性走 MCP \\
+拖点 & 有；命中既有点时拖动，松手一次写回新 tick 与新值，拖动期无实时预览 \\
+框选多点 & 没有；空带拖动只框选片段，不选点 \\
+批量删除 & 没有；只能 Alt+单击逐个删点 \\
+改点曲线形状 & 有；Ctrl+单击切曲线；单击保留原曲线，新点固定线性 \\
+读/写开关与模式选择器 & 写模式按钮有（每条泳道一个，\texttt{Off}↔\texttt{Touch}）；读开关没有，角标只读，读属性走 MCP \\
 \texttt{Write}/\texttt{Touch}/\texttt{Latch} 分流 & 没有；三种非 \texttt{Off} 模式都只走松手写一点 \\
 连续录制一条推子曲线 & 没有；一次松手只写一个点 \\
 发送增益推子录制 & 没有；只改路由边静态增益 \\
