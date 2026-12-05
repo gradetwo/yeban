@@ -37989,7 +37989,10 @@ fn commit_roll_auto_draw(
             } else {
                 ui.set_roll_edit_status("".into());
             }
-            ui.invoke_piano_key_audition(midi_pitch_name(pitch).into(), 84 - i32::from(pitch));
+            ui.invoke_piano_key_audition(
+                midi_pitch_name(pitch).into(),
+                roll_row_for_pitch(ui, pitch),
+            );
         }
         Err(refusal) => {
             if let Some(reason) = refusal.reason() {
@@ -39294,7 +39297,7 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                 {
                     ui.invoke_piano_key_audition(
                         midi_pitch_name(pitch).into(),
-                        84 - i32::from(pitch),
+                        roll_row_for_pitch(&ui, pitch),
                     );
                 } else {
                     // T-FIX-764：越界行不静默忽略。
@@ -39439,7 +39442,7 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                         let pitch = view.notes[index].pitch;
                         ui.invoke_piano_key_audition(
                             midi_pitch_name(pitch).into(),
-                            84 - i32::from(pitch),
+                            roll_row_for_pitch(&ui, pitch),
                         );
                     } else if double_click
                         && hit.is_none()
@@ -39457,7 +39460,7 @@ fn install_roll_click(ui: &MainWindow, fallback_view: Rc<ViewState>, port: Optio
                         ui.set_roll_edit_status(PENCIL_EXISTING_NOTE_SELECTED_STATUS.into());
                         ui.invoke_piano_key_audition(
                             midi_pitch_name(pitch).into(),
-                            84 - i32::from(pitch),
+                            roll_row_for_pitch(&ui, pitch),
                         );
                         return;
                     }
@@ -40384,7 +40387,7 @@ fn preview_note_drag(
             // 变成两步撤销、一次来回微拖多一条空步。
             ui.invoke_piano_key_audition_preview(
                 midi_pitch_name(preview_pitch).into(),
-                84 - i32::from(preview_pitch),
+                roll_row_for_pitch(ui, preview_pitch),
             );
         }
     }
@@ -52888,6 +52891,14 @@ fn roll_base_pitch(ui: &MainWindow) -> u8 {
     u8::try_from(raw.clamp(0, 112)).unwrap_or(crate::bridge::PITCH_LANE_BASE)
 }
 
+/// 音高 → 卷帘行号：`pitch_for_roll_row_with_base` 的逆映射。
+///
+/// ⛔ 不再用硬编码的 `84 - pitch`：卷帘音高窗口会随 `roll_base_pitch` 上下移动，
+/// 用固定 84 计算会让试听行号与实际画出的音符错位（T-FIX-2005601）。
+fn roll_row_for_pitch(ui: &MainWindow, pitch: u8) -> i32 {
+    i32::from(roll_base_pitch(ui)) + (crate::bridge::PITCH_LANE_COUNT - 1) - i32::from(pitch)
+}
+
 fn apply_roll_pitch_range(ui: &MainWindow, next: u8) -> String {
     ui.set_roll_base_pitch(i32::from(next));
     // 纵向窗口读数与 base 同步：滚轮/八度平移只经这里改 base，若 min/max
@@ -53264,7 +53275,11 @@ fn dispatch_aether_audition(
     };
     if device_active {
         let engine_weak = Rc::downgrade(engine);
-        slint::Timer::single_shot(std::time::Duration::from_millis(260), move || {
+        // T-FIX-2005610：试听音必须在**设备真正消费到 NoteOff 之前**活过至少一个
+        // 音频回调周期。260 ms 在云桌面/WASAPI 共享缓冲（回调周期可达数百 ms）上会
+        // 让 NoteOn 与 NoteOff 落进同一个回调，引擎先建声部、随即释放 ⇒ 听不见。
+        // 800 ms 实机验证可听（回环 peak 13581），低延迟设备上仍在正常试听长度内。
+        slint::Timer::single_shot(std::time::Duration::from_millis(800), move || {
             if let Some(host_rc) = engine_weak.upgrade() {
                 let _ = host_rc.borrow_mut().send_engine_events(&off_events);
             }
@@ -54502,7 +54517,8 @@ pub fn wire_aether_actions(
             let Some(project) = port.try_project() else {
                 return;
             };
-            let pitch = (84 - row).clamp(0, 127) as u8;
+            let pitch =
+                crate::bridge::pitch_for_roll_row_with_base(row, roll_base_pitch(&ui)).unwrap_or(0);
             let start_tick = u64::try_from(step.max(0)).unwrap_or(0) * 240;
             let note =
                 yeban_model::MidiNote::new(yeban_model::EntityId::new(), start_tick, pitch, 240);
@@ -55226,7 +55242,8 @@ pub fn wire_aether_actions(
                 return;
             };
             let start_tick = u64::try_from(step.max(0)).unwrap_or(0) * 240;
-            let pitch = (84 - row).clamp(0, 127) as u8;
+            let pitch =
+                crate::bridge::pitch_for_roll_row_with_base(row, roll_base_pitch(&ui)).unwrap_or(0);
             let existing = if let Ok((track_id, fallback_clip_id)) =
                 resolve_roll_target(&ui, &project)
             {
@@ -55429,8 +55446,9 @@ pub fn wire_aether_actions(
             let Some(ui) = w.upgrade() else {
                 return;
             };
-            let pitch =
-                parse_pitch_name(key.as_str()).unwrap_or_else(|| (84 - row).clamp(0, 127) as u8);
+            let pitch = parse_pitch_name(key.as_str()).unwrap_or_else(|| {
+                crate::bridge::pitch_for_roll_row_with_base(row, roll_base_pitch(&ui)).unwrap_or(0)
+            });
             let Some((track, warning)) =
                 resolve_and_prepare_audition_target(&ui, &port, &engine, &[pitch], true)
             else {
@@ -55455,8 +55473,9 @@ pub fn wire_aether_actions(
             let Some(ui) = w.upgrade() else {
                 return;
             };
-            let pitch =
-                parse_pitch_name(key.as_str()).unwrap_or_else(|| (84 - row).clamp(0, 127) as u8);
+            let pitch = parse_pitch_name(key.as_str()).unwrap_or_else(|| {
+                crate::bridge::pitch_for_roll_row_with_base(row, roll_base_pitch(&ui)).unwrap_or(0)
+            });
             let Some((track, warning)) =
                 resolve_and_prepare_audition_target(&ui, &port, &engine, &[pitch], false)
             else {
