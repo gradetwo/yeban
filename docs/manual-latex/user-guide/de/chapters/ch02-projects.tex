@@ -45,7 +45,7 @@ Sie können auch direkt von der Kommandozeile öffnen: \texttt{yeban-app --open 
 Wenn Sie ohne angegebenes Projekt starten, erscheint die Start-Projektauswahl.
 Sie gruppiert Einstiegspunkte in \textbf{Zuletzt geöffnete Projekte}, \textbf{Demo-Projekte},
 \textbf{Projektvorlagen}, \textbf{Meine Vorlagen} und einen Eintrag für ein leeres Projekt
-im Tab „Neues Projekt“. Eine Demo lässt Sie ohne Eingriff in Ihre Arbeit stöbern;
+im Tab „Neues Projekt“. Eine Demo muss zuerst heruntergeladen werden (23--269 MB); nach dem Herunterladen öffnet sie sich automatisch und lässt Sie ohne Eingriff in Ihre Arbeit stöbern;
 ein zuletzt geöffnetes Projekt bringt Sie dorthin zurück, wo Sie aufgehört haben.
 
 \screenshot{ch02-startup-chooser}{Die Start-Projektauswahl mit ihren vier Kategorie-Tabs und dem Tab „Neues Projekt“}
@@ -147,9 +147,9 @@ Projekt mit einem leeren Undo-Stapel beginnt.
 
 \section{Zuletzt geöffnete Projekte und Wiederherstellung}
 
-Nur ein Öffnen über einen Pfad wird unter „Zuletzt geöffnete Projekte“ aufgezeichnet: Öffnen aus „Zuletzt geöffnete Projekte“ oder über „Vorhandenes Projekt öffnen…“ zeichnet den Pfad auf, während Öffnen aus einer Vorlage oder einer Demo eine unbenannte Kopie öffnet und nicht aufgezeichnet wird. Sie finden ihn
-im Tab „Zuletzt geöffnet“ der Startauswahl und öffnen ihn mit einem Klick; die Liste
-bietet auch einen Eintrag zum Entfernen nicht mehr benötigter Aufzeichnungen. Zuletzt geöffnete Projekte,
+Jedes erfolgreiche Öffnen zeichnet den Pfad unter „Zuletzt geöffnete Projekte“ auf. Sie finden ihn
+im Tab „Zuletzt geöffnet“ der Startauswahl: Ein Klick wählt ihn nur aus — Doppelklick, Eingabetaste oder die Schaltfläche „Öffnen“ in der Fußzeile öffnet ihn; die Liste
+bietet keinen Eintrag zum Entfernen einzelner Aufzeichnungen. Zuletzt geöffnete Projekte,
 Sprache und Layout teilen sich einen lokalen Einstellungsspeicher, sodass ein Sprach- oder Layoutwechsel die zuletzt
 geöffneten Projekte nicht verdrängt.
 
@@ -165,7 +165,7 @@ Im Tab „Neues Projekt“ der Startauswahl können Sie einige Grundlagen für d
 leere Projekt festlegen; sie werden in das neue Projekt geschrieben:
 
 \begin{itemize}
-  \item \textbf{Tempo (BPM)}: zulässiger Bereich 20--999; Eingaben außerhalb des Bereichs oder ungültige Eingaben werden abgewiesen; der vorherige Wert bleibt erhalten.
+  \item \textbf{Tempo (BPM)}: zulässiger Bereich 20--999; Eingaben außerhalb des Bereichs oder ungültige Eingaben werden laut abgelehnt (es wird kein neues Projekt erstellt, der Fehler landet im Beleg), nicht still in den zulässigen Bereich zurückgeführt.
   \item \textbf{Tonart (Vorzeichen)}: kann nicht gesetzt sein (der Werkszustand eines kanonischen leeren Projekts) oder Kreuze/Bemolungen von $-7$ bis $+7$ verwenden.
   \item \textbf{Taktart}: Zähler 1--32; Nenner nur 1, 2, 4, 8, 16 oder 32.
   \item \textbf{Sample-Rate}: die Audio-Sample-Rate des Projekts (Hz).

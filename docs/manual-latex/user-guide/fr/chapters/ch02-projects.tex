@@ -45,7 +45,7 @@ Vous pouvez également ouvrir directement depuis la ligne de commande : \texttt{
 Lorsque vous lancez un projet sans en spécifier un, le sélecteur de projet de démarrage apparaît.
 Elle regroupe les points d'entrée \textbf{Projets récents}, \textbf{Projets de démonstration},
 \textbf{Modèles d'usine}, \textbf{Modèles d'utilisateur}, et une entrée de projet vide gauche
-sur l'onglet «Nouveau projet». Une démo vous permet de regarder autour de vous sans toucher votre travail;
+sur l'onglet «Nouveau projet». Une démo doit d'abord être téléchargée (23--269 Mo) ; une fois téléchargée, elle s'ouvre automatiquement et vous permet de regarder autour de vous sans toucher votre travail ;
 Un projet récent vous renvoie là où vous avez quitté.
 
 \screenshot{ch02-startup-chooser}{Le choix du projet de démarrage avec ses quatre onglets de catégorie et l'onglet "Nouveau projet"}
@@ -147,9 +147,9 @@ d'annulation vide.
 
 \section{Projets récents et redressement}
 
-Seule une ouverture par chemin est enregistrée dans Projets récents : ouvrir depuis Projets récents ou par Ouvrir un projet existant… enregistre le chemin, tandis qu'ouvrir depuis un modèle ou une démonstration ouvre une copie sans titre et n'est pas enregistré. Tu le trouves sous la
-onglet ``Projets récents'' du sélectionneur de démarrage et l'ouvrir en un seul clic; la liste
-aussi offre une entrée de suppression pour les enregistrements dont vous n'avez plus besoin. Projets récents, langue
+Chaque ouverture réussie enregistre le chemin dans Projets récents. Tu le trouves sous la
+onglet ``Projets récents'' du sélectionneur de démarrage : un seul clic le sélectionne seulement — double-clic, Entrée ou le bouton « Ouvrir » du pied de page l'ouvre ; la liste
+n'offre aucune entrée de suppression par enregistrement. Projets récents, langue
 et la mise en page partagent un magasin de paramètres locaux, donc changer la langue ou la mise en page ne
 repousser les projets récents.
 
@@ -182,7 +182,7 @@ Sur l'onglet ``Nouveau Projet'' du sélecteur de démarrage, vous pouvez défini
 projet vide; ils sont inscrits dans le nouveau projet:
 
 \begin{itemize}
-  \item \textbf{Tempo (BPM)}: plage acceptée 20--999; une entrée hors plage ou invalide est refusée ; la valeur précédente est conservée.
+  \item \textbf{Tempo (BPM)}: plage acceptée 20--999; une entrée hors gamme ou invalide est rejetée avec un message d'erreur (aucun nouveau projet n'est créé, l'erreur est écrite dans le reçu), et non ramenée silencieusement dans le domaine autorisé.
   \item \textbf{Signature clé}: il peut être débranché (l'état d'usine d'un projet canonique vide), ou utiliser des pointes/plates de $-7$ to $+7$.
   \item \textbf{Signature temporelle}: numérateur 1--32; dénominateur seulement 1, 2, 4, 8, 16 ou 32.
   \item \textbf{Taux d'échantillonnage}: taux d'échantillonnage audio du projet (Hz).

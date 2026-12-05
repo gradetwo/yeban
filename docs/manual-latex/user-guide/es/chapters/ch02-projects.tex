@@ -47,7 +47,7 @@ Cuando arrancas sin especificar un proyecto, aparece el selector de proyectos al
 arrancar. Agrupa los puntos de entrada en \textbf{Proyectos recientes},
 \textbf{Proyectos de demostración}, \textbf{Plantillas de fábrica},
 \textbf{Plantillas de usuario}, y una entrada de proyecto vacío que queda en la
-pestaña «Nuevo proyecto». Una demostración te permite mirar sin tocar tu trabajo;
+pestaña «Nuevo proyecto». Una demostración hay que descargarla primero (23--269 MB); una vez descargada se abre automáticamente y te permite mirar sin tocar tu trabajo;
 un proyecto reciente te devuelve a donde lo dejaste.
 
 \screenshot{ch02-startup-chooser}{El selector de proyectos al arrancar con sus cuatro pestañas de categorías y la pestaña «Nuevo proyecto»}
@@ -153,9 +153,9 @@ a partir de ella empieza con la pila de deshacer vacía.
 
 \section{Proyectos recientes y recuperación}
 
-Solo se registra en Proyectos recientes una apertura por ruta: abrir desde Proyectos recientes o con Abrir proyecto existente… registra la ruta, mientras que abrir desde una plantilla o una demostración abre una copia sin título y no se registra. La encuentras en la
-pestaña «Proyectos recientes» del selector de arranque y la abres con un clic; la
-lista también ofrece una entrada para eliminar registros que ya no necesitas. Los
+Cada apertura correcta registra la ruta en Proyectos recientes. La encuentras en la
+pestaña «Proyectos recientes» del selector de arranque: un clic solo la selecciona; el doble clic, Enter o el botón «Abrir» del pie la abre; la
+lista no ofrece ninguna entrada para eliminar registros individuales. Los
 proyectos recientes, el idioma y el diseño comparten un mismo almacén local de
 ajustes, así que cambiar el idioma o el diseño no expulsa a los proyectos recientes.
 
@@ -172,7 +172,7 @@ En la pestaña «Nuevo proyecto» del selector de arranque puedes fijar algunos 
 básicos para el proyecto vacío; se escriben en el proyecto nuevo:
 
 \begin{itemize}
-  \item \textbf{Tempo (BPM)}: rango aceptado de 20--999; una entrada fuera de rango o no válida se rechaza; se conserva el valor anterior.
+  \item \textbf{Tempo (BPM)}: rango aceptado de 20--999; una entrada fuera de rango o no válida se rechaza de forma explícita (no se crea ningún proyecto nuevo y el error queda en el recibo), no se repliega silenciosamente al dominio legal.
   \item \textbf{Armadura}: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de $-7$ a $+7$.
   \item \textbf{Indicación de compás}: numerador de 1--32; denominador solo 1, 2, 4, 8, 16 o 32.
   \item \textbf{Frecuencia de muestreo}: la frecuencia de muestreo de audio del proyecto (Hz).

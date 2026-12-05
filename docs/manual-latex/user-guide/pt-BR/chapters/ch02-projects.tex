@@ -46,7 +46,7 @@ Também é possível abrir diretamente pela linha de comando: \texttt{yeban-app 
 Quando você executa sem especificar um projeto, aparece o seletor de projeto inicial.
 Ele agrupa os pontos de entrada em \textbf{Projetos recentes}, \textbf{Projetos de
 demonstração}, \textbf{Modelos de fábrica}, \textbf{Modelos do usuário} e uma entrada de
-projeto vazio deixada na aba ``Novo projeto''. Uma demonstração permite explorar sem tocar
+projeto vazio deixada na aba ``Novo projeto''. Uma demonstração precisa ser baixada primeiro (23--269 MB); depois de baixada, abre automaticamente e permite explorar sem tocar
 no seu trabalho; um projeto recente devolve você a onde parou.
 
 \screenshot{ch02-startup-chooser}{O seletor de projeto inicial com suas quatro abas de categorias e a aba ``Novo projeto''}
@@ -146,9 +146,9 @@ dele começa com a pilha de desfazer vazia.
 
 \section{Projetos recentes e recuperação}
 
-Somente uma abertura por caminho é registrada em Projetos recentes: abrir em Projetos recentes ou via Abrir projeto existente… registra o caminho, enquanto abrir de um modelo ou de uma demonstração abre uma cópia sem título e não é registrado. Você o encontra na
-aba ``Projetos recentes'' do seletor inicial e o abre com um clique; a lista também oferece
-uma entrada de remoção para registros de que você não precisa mais. Projetos recentes, idioma
+Cada abertura bem-sucedida registra o caminho em Projetos recentes. Você o encontra na
+aba ``Projetos recentes'' do seletor inicial: um clique apenas o seleciona — o duplo clique, Enter ou o botão ``Abrir'' do rodapé o abre; a lista não oferece
+nenhuma entrada de remoção por registro. Projetos recentes, idioma
 e layout compartilham um único armazenamento local de configurações, então mudar o idioma ou
 o layout não expulsa os projetos recentes.
 
@@ -165,7 +165,7 @@ Na aba ``Novo projeto'' do seletor inicial, você pode definir alguns conceitos 
 projeto vazio; eles são gravados no novo projeto:
 
 \begin{itemize}
-  \item \textbf{Andamento (BPM)}: faixa aceita de 20--999; entradas fora da faixa ou inválidas são rejeitadas; o valor anterior é mantido.
+  \item \textbf{Andamento (BPM)}: faixa aceita de 20--999; entradas fora da faixa ou inválidas são rejeitadas explicitamente (nenhum projeto novo é criado e o erro fica no recibo), e não trazidas de volta silenciosamente ao domínio legal.
   \item \textbf{Armadura de clave}: pode ficar sem definição (o estado de fábrica de um projeto vazio canônico) ou usar sustenidos/bemóis de $-7$ a $+7$.
   \item \textbf{Fórmula de compasso}: numerador 1--32; denominador apenas 1, 2, 4, 8, 16 ou 32.
   \item \textbf{Taxa de amostragem}: a taxa de amostragem de áudio do projeto (Hz).
