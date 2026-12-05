@@ -36,6 +36,8 @@ La curva de un carril está hecha de vértices en orden cronológico. Los vérti
 cambiar su tiempo o su valor; elimina uno y la curva se vuelve a conectar a través
 del hueco. Las curvas se guardan con el proyecto y también surten efecto en la exportación. Durante la reproducción, solo un carril aplicado (lectura activada y objetivo conectado al motor en tiempo real) mueve su parámetro según la curva; un carril no aplicado se marca como «no aplicado (solo exportación)» y no mueve el parámetro durante la reproducción. Los carriles de automatización con objetivo Macro o MIDI CC siempre están «no aplicados (solo exportación)» durante la reproducción en tiempo real: solo afectan a la exportación y nunca mueven un parámetro en tiempo real.
 
+Durante la reproducción, la etiqueta del valor actual del carril sigue al cabezal de reproducción y se actualiza tick a tick: la lectura es el valor de automatización en el tick del cabezal.
+
 En un carril, la tecla modificadora decide la acción; alcanzar un vértice existente se juzga con una tolerancia de 8 píxeles:
 
 \begin{table}[htbp]

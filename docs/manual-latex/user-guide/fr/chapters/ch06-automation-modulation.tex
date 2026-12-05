@@ -33,6 +33,8 @@ vous pouvez lire la courbe directement contre les positions du clip.
 La courbe d'une voie est faite de sommets dans l'ordre chronologique. Les sommets voisins sont reliés par un segment de courbe dont la forme est l'une des quatre suivantes --- Linéaire (droite), Exponentielle, Logarithmique ou S (entrée et sortie douces) ; un nouveau sommet commence en Linéaire. L'ajout d'un donne au paramètre une valeur à un point dans le temps. Faites glisser un vertex pour changer son
 temps ou valeur; supprimer un et la courbe se reconnecte à travers l'écart. Les courbes sont sauvegardées avec le projet et prennent effet sur l'exportation aussi. Pendant la lecture, seule une voie appliquée (lecture activée et cible raccordée au moteur temps réel) pilote son paramètre depuis la courbe ; une voie non appliquée est marquée « non raccordée (export seulement) » et ne pilote pas le paramètre pendant la lecture. Les voies d'automatisation ciblant Macro ou MIDI CC sont toujours « non raccordées (export seulement) » pendant la lecture en temps réel : elles n'affectent que l'exportation et ne pilotent jamais un paramètre en temps réel.
 
+Pendant la lecture, l'étiquette de la valeur actuelle de la voie suit la tête de lecture et se met à jour à chaque tique : la lecture est la valeur d'automatisation à la tique de la tête de lecture.
+
 Sur une voie, la touche modificatrice décide de l'action ; atteindre un sommet existant se juge avec une tolérance de 8 pixels :
 
 \begin{table}[htbp]
