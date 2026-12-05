@@ -206,23 +206,24 @@ die Meldung zu einer Warnung herabgestuft werden, statt weiterhin nur „Stems
 fertig“ zu sagen. Wenn „fertig“ erscheint, ist ein Gegencheck der Clip-Anzahlen
 in der Quittung gute Praxis.
 
+Die dauerhafte GUI-Quittung ist \textbf{eine} strukturierte Zeile \texttt{module:action=export-stems:outcome=ok:...} mit den Feldern \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}, \texttt{stem\_index\_rule} (bei Bedarf \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}). Sie nennt keine Spur einzeln: die namentliche Liste \texttt{skippedTracks} gibt es nur in MCP/CLI-Quittungen, die GUI meldet nur Zaehler.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=0.5cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
   \node[box] (a) {Route wählen};
-  \node[box, right=of a] (b) {Optionen setzen};
-  \node[box, right=of b] (c) {Im Hintergrund rendern};
+  \node[box, right=of a] (c) {Im Hintergrund rendern};
   \node[box, right=of c] (d) {Schreiben + Manifest};
   \node[box, right=of d] (e) {Mit Quittung prüfen};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Exportablauf: Route wählen $\to$ Optionen setzen $\to$ rendern $\to$ schreiben $\to$ mit der Quittung prüfen}
+\caption{Exportablauf: Route wählen $\to$ rendern $\to$ schreiben $\to$ mit der Quittung prüfen}
 \label{fig:ch08-export-flow}
 \end{figure}
 
 Die CLI kann ebenfalls Stems exportieren: \texttt{yeban-app --open X.yeban --export-stems stems/};
-kein Fenster, keine MCP-Sitzung und dieselbe Quittungskonvention wie in der GUI.
+kein Fenster, keine MCP-Sitzung. Ihre Quittung ist die Zeile \texttt{exported-stems:} plus je einer Zeile \texttt{stem:} und \texttt{stem-skipped:} pro Spur (nur CLI/MCP; die GUI nutzt die strukturierte Zeile \texttt{module:action=export-stems}...).
 
 \section{MIDI, Logic und ALS: Austausch mit anderen DAWs}
 

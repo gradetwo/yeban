@@ -196,23 +196,24 @@ a stem was skipped, the message should downgrade to a warning rather than still 
 merely ``stems complete''. When you see ``complete'', cross-checking the clip counts
 in the receipt is a good habit.
 
+The persistent GUI receipt is \textbf{one} structured line \texttt{module:action=export-stems:outcome=ok:...} carrying \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} and \texttt{stem\_index\_rule} (optionally \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}). It names no track individually: the per-track \texttt{skippedTracks} list exists only in MCP/CLI receipts, the GUI reports counts only.
+
 \begin{figure}[htbp]
 \centering
 \resizebox{\textwidth}{!}{\begin{tikzpicture}[node distance=0.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
   \node[box] (a) {Pick route};
-  \node[box, right=of a] (b) {Set options};
-  \node[box, right=of b] (c) {Render in background};
+  \node[box, right=of a] (c) {Render in background};
   \node[box, right=of c] (d) {Write + manifest};
   \node[box, right=of d] (e) {Verify via receipt};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}}
-\caption{Export flow: route $\to$ options $\to$ render $\to$ write $\to$ verify}
+\caption{Export flow: route $\to$ render $\to$ write $\to$ verify}
 \label{fig:ch08-export-flow}
 \end{figure}
 
 The CLI can export stems too: \texttt{yeban-app --open X.yeban --export-stems stems/};
-no window, no MCP session, and the same receipt convention as the GUI.
+no window and no MCP session. Its receipt is the \texttt{exported-stems:} line plus one \texttt{stem:} and one \texttt{stem-skipped:} line per track (CLI/MCP only; the GUI uses the structured \texttt{module:action=export-stems}... line).
 
 \subsection{While exporting: progress and cancel}
 

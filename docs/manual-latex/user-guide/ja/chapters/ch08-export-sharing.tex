@@ -199,23 +199,24 @@ GUI では、「ファイル $\to$ ステムを書き出し…」を選ぶと、
 注目してほしい。あるステム内のオーディオクリップがすべてスキップされた場合、メッセージは単なる「ステム完了」ではなく
 警告へと格下げされるべきである。「完了」と表示されたときも、レシート内のクリップ数を照合する習慣をつけるとよい。
 
+GUI の常駐レシートは\textbf{1 行}の構造化行 \texttt{module:action=export-stems:outcome=ok:...} で、\texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（必要に応じ \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}）を持つ。トラックを個別に列挙しない。\texttt{skippedTracks} のトラック別列挙は MCP/CLI のレシートだけで、GUI は件数だけを出す。
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=0.5cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.8cm}]
   \node[box] (a) {ルート選択};
-  \node[box, right=of a] (b) {オプション設定};
-  \node[box, right=of b] (c) {背景でレンダー};
+  \node[box, right=of a] (c) {背景でレンダー};
   \node[box, right=of c] (d) {書込 + manifest};
   \node[box, right=of d] (e) {レシートで検証};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{書き出しフロー：ルート選択 $\to$ オプション設定 $\to$ レンダリング $\to$ 書き込み $\to$ レシートによる検証}
+\caption{書き出しフロー：ルート選択 $\to$ レンダリング $\to$ 書き込み $\to$ レシートによる検証}
 \label{fig:ch08-export-flow}
 \end{figure}
 
 CLI からも同様にステムを書き出せる。\texttt{yeban-app --open X.yeban --export-stems stems/} を実行すれば、
-ウィンドウを開かず MCP セッションも張らずに、GUI と同じレシート規約で出力される。
+ウィンドウも MCP セッションも不要。CLI のレシートは \texttt{exported-stems:} 行と、トラックごとの \texttt{stem:}／\texttt{stem-skipped:} 行（CLI/MCP のみ。GUI は構造化された \texttt{module:action=export-stems}... 行）。
 
 \section{MIDI、Logic、ALS：他の DAW との交換}
 

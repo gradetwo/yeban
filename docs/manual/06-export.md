@@ -51,13 +51,17 @@
 - GUI 默认落点由 `USERPROFILE` 环境变量决定：已设置时落在
   `%USERPROFILE%\Documents\Yeban\stems`（Windows 上通常如此）；未设置时落在
   `TEMP/yeban-stems`；目录不存在会创建。
-- 主总线、空轨和无通路轨不出分轨文件，但 GUI 回执会逐条以 `stem-skipped:` 点名；
-  `skippedTracks`（`masterBusTrack` / `emptyTrack` / `notASourceNode`）是 MCP 响应与 `stems-manifest.json` 里的字段名；
+- 主总线、空轨和无通路轨不出分轨文件。GUI 的结构化回执只报计数（`skipped=N`，有主总线
+  跳过时再带 `skipped_master=N`），**不逐轨点名**；逐轨点名只在 CLI 回执（每条跳过轨
+  一行 `stem-skipped:`）与 MCP 响应（`skippedTracks`：`masterBusTrack` / `emptyTrack` /
+  `notASourceNode`）里，`stems-manifest.json` 记同一批轨的 `trackId` / 轨名 / 跳过原因；
   成功时还会在输出目录写 `stems-manifest.json`，记录每条分轨的
   `trackId`、轨名、文件名、`sha256` 与字节数。
 - 目标文件已存在时整批在渲染前拒绝，不覆盖、不跳过、不改名。
-- 导出在后台线程进行，完成后状态提示会报出导了几条、跳过几条
-  与输出目录。
+- 导出在后台线程进行，完成后常驻回执写一条结构化行
+  `module:action=export-stems:outcome=ok:dir=…:stems=…:skipped=…:bytes=…:renders=…:manifest=…:audio_clips_rendered=…:audio_clips_skipped=…:stem_index_rule=…`，
+  并配一句人话提示「分轨导出完成 · N 条（跳过 M 条） → 目录」；CLI 那一行 `exported-stems:`
+  汇总只在 `--export-stems` 里出。
 
 ## 导出 MIDI 文件
 

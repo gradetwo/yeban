@@ -172,25 +172,26 @@ GUI 里「文件 $\to$ 导出分轨 (Stems)...」会先问文件夹：文件夹�
 计数：如果某条分轨里的音频片段全被跳过，提示应降级为警告，而不是仍然只说
 「分轨完成」。看到「完成」时，对照回执里的片段计数核对一遍是稳妥习惯。
 
+GUI 的常驻回执是\textbf{一条}结构化单行 \texttt{module:action=export-stems:outcome=ok:...}，字段为 \texttt{dir}、\texttt{stems}、\texttt{skipped}、\texttt{bytes}、\texttt{renders}、\texttt{manifest}、\texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped}、\texttt{stem\_index\_rule}（按需再带 \texttt{skipped\_master}、\texttt{stem\_index\_gaps}、\texttt{missing}）。它不逐轨点名：逐轨的 \texttt{skippedTracks} 只在 MCP/CLI 回执里，GUI 只报跳过条数。
+
 \begin{figure}[htbp]
 \centering
 \resizebox{\textwidth}{!}{\begin{tikzpicture}[node distance=1.1cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.8cm}]
   \node[box] (a) {选出口};
-  \node[box, right=of a] (b) {设参数};
-  \node[box, right=of b] (c) {后台渲染};
+  \node[box, right=of a] (c) {后台渲染};
   \node[box, right=of c] (d) {落盘 + manifest};
   \node[box, right=of d] (e) {读回执核对};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}}
-\caption{导出流程：选出口 $\to$ 设参数 $\to$ 渲染 $\to$ 落盘 $\to$ 核对}
+\caption{导出流程：选出口 $\to$ 渲染 $\to$ 落盘 $\to$ 核对}
 \label{fig:ch08-export-flow}
 \end{figure}
 
 GUI 的目录选择与固定落点见上文「GUI 输出目录」一节。
 
 命令行同样可以导出分轨：\texttt{yeban-app --open X.yeban --export-stems stems/}；
-不开窗口、不建 MCP 会话，回执口径与 GUI 一致。
+不开窗口、不建 MCP 会话。CLI 回执是 \texttt{exported-stems:} 汇总行，加每条分轨一行 \texttt{stem:}、每条跳过轨一行 \texttt{stem-skipped:}（仅 CLI/MCP；GUI 用的是结构化 \texttt{module:action=export-stems} 单行）。
 
 \subsection{导出进行中：进度与取消}
 

@@ -414,12 +414,12 @@ impl From<Fault> for ExportStemsError {
 ///
 /// * `project`：要分轨的工程（`--open` 的那份，或 `--project-sample`）；
 /// * `project_path`：工程文件路径（SFZ 解析根＋输出护栏基准；样本工程时取 cwd）；
-/// * `out_dir`：输出目录（**必须已存在**且是目录）；
+/// * `out_dir`：输出目录（不存在时写盘时创建；已存在则必须是目录）；
 /// * `assets`：归档资产池（`assets/{sha256}`，SFZ 文本与样本从这里取）。
 ///
 /// # Errors
 ///
-/// [`ExportStemsError::Fault`]（目录不存在/不是目录、目标已存在、渲染失败、
+/// [`ExportStemsError::Fault`]（路径不是目录、目标已存在、渲染失败、
 /// 落盘失败——落盘失败时 `Fault` 的 `data` 里有 D5 的部分成功回执）。
 pub fn export_stems(
     project: &YebanProjectV1,

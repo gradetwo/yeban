@@ -1054,7 +1054,7 @@ pub fn usage_text() -> String {
   {save} --save-as 失败 (临时文件 / 刷盘 / 原子重命名任一步失败, 或容器写出被拒)
   {open} --apply-ops 失败 (读文件 / ops JSON 非法 / 未知 kind / 缺顶层身份 /
       编译失败 / 提交被拒)
-  {export} --export-stems 失败 (目录不存在或不是目录 / 目标文件已存在 /
+  {export} --export-stems 失败 (路径不是目录 / 目标文件已存在 /
       渲染失败 / 落盘失败; 错误行里带稳定码; 落盘失败时带 D5 部分成功回执)
   {export} --export-elements 失败 / --export-midi 失败 / --export-wav 失败 /
       {overview_switch} 失败 (采样器读不到 / 渲染失败 / 落盘失败; 错误行里带稳定码) /
@@ -1089,7 +1089,7 @@ pub fn usage_text() -> String {
   yeban-app --open song.yeban --export-song-overview overview.json --export-song-overview-html overview.html  # JSON 与 HTML 两份都出
   yeban-app --open song.yeban --apply-ops ops.json --save-as edited.yeban  # 无显示器也能批量改工程
   yeban-app --open song.yeban --apply-ops ops.json --dry-run  # 只模拟, 不写盘
-  yeban-app --open song.yeban --export-stems stems/  # 无显示器也能取分轨 (目录须已存在)
+  yeban-app --open song.yeban --export-stems stems/  # 无显示器也能取分轨 (目录不存在时写盘时创建)
   yeban-app --open song.yeban --export-lyrics song.lrc  # 歌词时间轴导出成 LRC
   yeban-app --open song.yeban --export-wav shaped.wav --wav-bit-depth 16 --wav-seconds 4  # --wav-sample-rate 只接受工程采样率
   yeban-app --open song.yeban --export-wav exact.wav --wav-frames 192000  # 与 MCP render_master.frames 对齐
@@ -5127,7 +5127,7 @@ pub enum CliError {
         /// 人话原因（领域 `Fault` 的原文，逐字带出去）。
         reason: String,
     },
-    /// `--export-stems` 失败（目录不存在 / 目标已存在 / 渲染失败 / 落盘失败）。
+    /// `--export-stems` 失败（路径不是目录 / 目标已存在 / 渲染失败 / 落盘失败）。
     ///
     /// 它是一次**导出**（像 `--export-wav`）：退出码是 [`EXIT_EXPORT`]。
     /// 落盘失败时 `code` 是 `IO_ERROR`，`reason` 里带 D5 的部分成功回执

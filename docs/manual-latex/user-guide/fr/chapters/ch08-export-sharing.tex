@@ -193,23 +193,24 @@ ignorés : si tous les clips audio d'un stem ont été ignorés, le message devr
 plutôt que de continuer à dire simplement « stems terminés ». Quand vous voyez « terminé », il est prudent de
 vérifier le compte des clips dans le reçu.
 
+Le reçu persistant de la GUI est \textbf{une} ligne structurée \texttt{module:action=export-stems:outcome=ok:...} portant \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} et \texttt{stem\_index\_rule} (au besoin \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}). Elle ne nomme aucune piste : la liste par piste \texttt{skippedTracks} n'existe que dans les reçus MCP/CLI, la GUI ne donne que des comptes.
+
 \begin{figure}[htbp]
 \centering
 \resizebox{\textwidth}{!}{\begin{tikzpicture}[node distance=1.1cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.8cm}]
   \node[box] (a) {Pick route};
-  \node[box, right=of a] (b) {Set options};
-  \node[box, right=of b] (c) {Render in background};
+  \node[box, right=of a] (c) {Render in background};
   \node[box, right=of c] (d) {Write + manifest};
   \node[box, right=of d] (e) {Verify via receipt};
-  \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+  \draw[->] (a)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}}
-\caption{Flux d'exportation : choisir la sortie $\to$ régler les paramètres $\to$ rendre $\to$ écrire $\to$ vérifier}
+\caption{Flux d'exportation : choisir la sortie $\to$ rendre $\to$ écrire $\to$ vérifier}
 \label{fig:ch08-export-flow}
 \end{figure}
 
 La CLI peut aussi exporter des stems : \texttt{yeban-app --open X.yeban --export-stems stems/} ;
-pas de fenêtre, pas de session MCP, et la même convention de reçu que l'interface graphique.
+pas de fenêtre, pas de session MCP. Son reçu est la ligne \texttt{exported-stems:} plus une ligne \texttt{stem:} et une \texttt{stem-skipped:} par piste (CLI/MCP seulement ; la GUI utilise la ligne structurée \texttt{module:action=export-stems}...).
 
 \subsection{Pendant l'exportation : progression et annulation}
 
