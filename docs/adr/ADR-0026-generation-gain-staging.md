@@ -2,7 +2,7 @@
 
 - **状态**: **Accepted（集成者依 2026-10-25 人类常设授权裁定）**
 - **决定者**: 集成者（Agent）
-- **关联**: `MCP-TOOL-005`（`yeban_propose_section`）、`MCP-TOOL-001`（`yeban_create_project`）、
+- **关联**: `MCP-TOOL-005`（`yeban_propose_section`）、`MCP-TOOL-001`（`yeban_create_project`（⚠ 旧名，见上方「工具名勘误」，现名 `yeban_open_project`））、
   `ARCH-DET-001`（L1 确定性：默认值是文档的一部分）；
   `crates/yeban-mcp/src/domain/section_build.rs`（`VOLUME_*_DB`、`part_volume_db`）、
   `crates/yeban-mcp/src/domain/project_create.rs`（`SEED_TRACK_VOLUME_DB`）、
@@ -10,10 +10,16 @@
   （判据 `generated_sections_arrive_pre_staged_and_render_without_clipping`）
 - **日期**: 2026-10-27
 
+> ⚠ **工具名勘误（2026-12-05 补注；不改上文任何决策）**：本文正文里的 `yeban_create_project`
+> **不是现行 MCP 工具名**。`MCP-TOOL-001` 现为 **`yeban_open_project`**
+> （`crates/yeban-mcp/src/tools.rs:1097-1098`）；从零建工程走它的 `create: true` 参数
+> （`crates/yeban-mcp/src/tools.rs:1137`），并不存在另一个叫 create 的工具。正文保留旧名以维持决策
+> 可追溯性；**请勿把 `yeban_create_project` 当作可调用工具**。
+
 ## 背景
 
 2026-10-27 的 MCP 创作链路审计（G6）实测：一个 8 小节理论段
-（`yeban_create_project` → `yeban_propose_section` → `yeban_render_master`）
+（`yeban_create_project`（⚠ 旧名，见上方「工具名勘误」） → `yeban_propose_section` → `yeban_render_master`）
 直接渲染 **`clippedSamples 527020/768000`（68.6%）、`truePeakDbfs +14.79`**
 （鼓 +9.02 dBFS、各声部约 0 dBFS）。原因是**两级默认都是 0 dBFS 出厂**：
 
