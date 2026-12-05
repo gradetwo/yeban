@@ -4,7 +4,7 @@
 哪些工具还依赖**宿主注入的 provider**。每条都给出代码出处，与代码不一致时以代码为准。
 
 工具注册表的唯一事实源是 `crates/yeban-mcp/src/tools.rs` 的 `TOOLS`
-（现读：`TOOL_COUNT = 44` ＝ `DOCUMENTED_TOOL_COUNT 10` ＋ `EXTENSION_TOOL_COUNT 34`；
+（现读：`TOOL_COUNT = 52` ＝ `DOCUMENTED_TOOL_COUNT 10` ＋ `EXTENSION_TOOL_COUNT 42`；
 ⛔ 不要引用任何文档里手抄的旧数字，工具数以这三个常量与注册表为准）。
 
 ---
@@ -102,7 +102,7 @@
 ⛔ **绝不返回估算值、占位值或假测量**——没有 provider 就是响亮地不可用。
 
 **推论**：形态 B（独立 stdio 二进制）在当前主干没有任何注入方 ⇒ 上表两个工具
-在形态 B 里恒报 `providerUnavailable`；其余工具（现 46 个）不依赖 provider，
+在形态 B 里恒报 `providerUnavailable`；其余工具（现 50 个）不依赖 provider，
 两种形态行为一致（`yeban_export_logic` / `yeban_export_als` 需显式开 feature）。
 
 ## 4. CLI 导出开关 ↔ MCP 工具对应表
