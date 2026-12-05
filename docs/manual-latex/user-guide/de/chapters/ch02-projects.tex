@@ -176,6 +176,8 @@ Timecode-Raster aus der Taktart des Projekts. Bei ungültiger Taktart
 meldet die App den Grund wörtlich (z. B. „拍号非法，无法计算片段长度“ — Text der chinesischen UI), statt still
 einen Standardwert einzusetzen.
 
+Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.01); während des Aufnahme-Count-ins zeigt er „预备“ (Bereit); diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link/MIDI Clock). Die Timecode-Umrechnung hängt von der TimecodeGrid-Projektion ab: Bei ungültiger Taktart oder fehlender Projektion fällt der Timecode auf Tick-Text zurück und erfindet niemals eine 4/4-Anzeige.
+
 Nach dem Öffnen eines Projekts gibt es zwei Wege, die Taktart zu ändern: die Taktart-Anzeige in der Transportleiste (zum Bearbeiten anklicken, Zähler/Nenner eingeben, z.\,B. 3/4; die Taktstriche ordnen sich nach der neuen Taktart neu, vorhandene Clips behalten ihre Ticks) und MCP: `setTimeSignature` (Taktart auf oberster Ebene) und `setTimeSignaturePoint` (ein Punkt in der Taktartkarte).
 
 Timecode-Anzeigen haben feste Breite: 3 Stellen für den Takt (ab 1), 2 für den Schlag (ab 1) und 3 für den Tick im Schlag (ab 0), durch Punkte getrennt --- „001.02.240“ bedeutet Takt 1, Schlag 2, Tick 240. Eine Taktnummer mit mehr als drei Stellen wird vollständig geschrieben, nicht abgeschnitten.
