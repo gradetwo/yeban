@@ -153,6 +153,31 @@ fn new_track_f2_rename_and_move_track_have_tui_landings() {
 }
 
 #[test]
+fn ctrl_n_starts_a_blank_project() {
+    let mut app = App::with_demo().expect("demo app");
+    let before_project_id = app.project.id;
+    let before_ids = app.track_ids.clone();
+    assert!(!before_ids.is_empty(), "演示工程应有轨");
+    app.handle_key(key_with(KeyCode::Char('n'), KeyModifiers::CONTROL));
+    // Ctrl+N = 新建空白工程（T-FIX-1482 / T-FIX-2002043），不是建轨：
+    // 整个会话被空白工程替换，演示工程的轨一条也不剩。
+    assert_ne!(app.project.id, before_project_id, "Ctrl+N 应替换为新建工程");
+    assert!(
+        app.track_ids.iter().all(|id| !before_ids.contains(id)),
+        "新建空白工程后演示工程的轨应一条不剩，实得 {:?}（原 {:?}）",
+        app.track_ids,
+        before_ids
+    );
+    assert!(!app.dirty, "新建空白工程后应为干净会话");
+    assert!(app.project_path.is_none(), "空白工程尚未落盘");
+    assert!(
+        app.log.iter().any(|line| line.contains("已新建空白工程")),
+        "应记新建回执，实得 {:?}",
+        app.log
+    );
+}
+
+#[test]
 fn clip_mute_duplicate_and_ms_nudge_use_shared_op_constructors() {
     let mut app = App::with_demo().expect("demo app");
     let midi = midi_clip_id(&app);
