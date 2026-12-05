@@ -43,6 +43,16 @@ ganancia de entrada del canal (primera etapa de la cadena de inserts).
 El motor sí tiene una ruta de monitorización de entrada: la derivación solo empuja tramas cuando «monitorización activada + armado + dispositivo presente», las mezcla en la etapa de monitorización (DIM / MONO / SIDE y el trim de bus actúan sobre ellas) y el renderizado offline se salta todo el bloque con \texttt{monitor\_bypass}, así que el sonido monitorizado \textbf{nunca llega a la exportación}. Pero hoy \textbf{ninguna entrada de interfaz ni de CLI} escribe esos tres interruptores (\texttt{set\_input\_monitor\_*} está definido en \texttt{engine\_host.rs:3702-3719} y no tiene ninguna llamada en todo el repositorio) y vienen desactivados por defecto, de modo que no se oye monitorización directa. Para confirmar que la entrada lleva señal usa el medidor de nivel de entrada de Ajustes $\to$ Audio: \textbf{solo mide, no suena}, y existe únicamente mientras el panel está abierto (al cerrarlo no hay monitorización en segundo plano; el flujo de entrada temporal se desmonta).
 >>>>>>> theirs
 
+Al abrir Ajustes → Audio..., la app abre un flujo temporal de prueba de
+entrada para la entrada elegida y la lectura muestra primero «Prueba de
+entrada en curso · -∞ dBFS»: -∞ significa que aún no se ha leído ningún pico,
+no que no haya señal; la lectura numérica aparece en cuanto se lee el primer
+pico. Si la entrada no se puede abrir, el medidor queda en 0 y la lectura
+muestra «Entrada no disponible: » seguida del texto del error del dispositivo,
+tal cual. No hay un botón de prueba de entrada independiente: la prueba se
+ejecuta automáticamente al abrir el diálogo, así que confirma la señal en el
+medidor en vivo del panel.
+
 \subsection{Dónde caen las grabaciones}
 
 Tras una parada correcta, los bytes caen en el banco de recursos del proyecto con

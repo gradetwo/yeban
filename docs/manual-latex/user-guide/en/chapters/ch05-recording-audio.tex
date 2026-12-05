@@ -26,7 +26,7 @@ the panel is open) to confirm a signal is coming in. Then arm the target track w
 the Arm [R] button in its track header. Finally press the record button (\ensuremath{\bullet}) in the
 transport bar to start recording, and press it again to stop. The recording path uses
 the project's sample rate (48 kHz by default). Transport keys are recording-aware:
-stopping ends the write rather than quietly carrying on.
+stopping ends the write rather than quietly carrying on. There is no “Record WAV in real time” menu — only “File → Generate Test Tone WAV...”, which produces a 440 Hz test tone, not microphone input.
 
 <<<<<<< ours
 \subsection{Reading the input level meter}
@@ -45,6 +45,15 @@ adjust gain at the channel strip's input gain (the first stage of the insert cha
 \paragraph{About input monitoring: the engine has a path, the interface has no entry}
 The engine does contain an input-monitor path: the tap pushes frames only when ``monitor on + armed + device present'', mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under \texttt{monitor\_bypass} — so monitored sound \textbf{never reaches the export}. But today \textbf{no interface or CLI entry} writes those three switches (\texttt{set\_input\_monitor\_*} is defined at \texttt{engine\_host.rs:3702-3719} and has zero callers repository-wide), and the switches default to off, so no direct-output monitoring is actually audible. To confirm the input carries a signal, use the input level meter in Settings $\to$ Audio: it \textbf{meters only, it does not sound}, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).
 >>>>>>> theirs
+
+When the Settings → Audio... panel opens, the app opens a temporary input test
+stream for the selected input, and the readout first shows “Input test running
+· -∞ dBFS”: -∞ means no peak has been read yet, not that there is no signal;
+the numeric readout appears once the first peak is read. If the input cannot
+be opened, the meter stays at 0 and the readout shows “Input unavailable: ”
+followed by the device's own error text, kept verbatim. There is no separate
+input-test button: the test runs automatically when the panel opens, so check
+a signal on the panel's live meter.
 
 \subsection{Where recordings land}
 

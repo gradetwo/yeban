@@ -43,6 +43,16 @@ Eingangsgain des Kanalzugs ein (erste Stufe der Insert-Kette).
 Der Motor enthält tatsächlich einen Eingangs-Monitoring-Pfad: Der Abgriff schiebt nur bei „Monitoring an + scharf + Gerät vorhanden“ Frames ein, mischt sie in die Monitoring-Stufe (DIM / MONO / SIDE und Bus-Trim wirken darauf) und das Offline-Rendern überspringt den ganzen Block über \texttt{monitor\_bypass} — überwachter Klang \textbf{landet also nie im Export}. Heute schreibt jedoch \textbf{kein Oberflächen- oder CLI-Einstieg} diese drei Schalter (\texttt{set\_input\_monitor\_*} ist in \texttt{engine\_host.rs:3702-3719} definiert und hat repoweit null Aufrufer), und die Schalter stehen standardmäßig aus — hörbares Monitoring auf den Ausgang gibt es also nicht. Ob am Eingang ein Signal anliegt, zeigt nur das Eingangspegelmeter unter Einstellungen $\to$ Audio: Es \textbf{misst nur und klingt nicht} und existiert nur, solange das Fenster offen ist (danach gibt es kein Hintergrund-Monitoring, der temporäre Eingangsstream wird abgebaut).
 >>>>>>> theirs
 
+Beim Öffnen des Dialogs Einstellungen → Audio... öffnet die App einen
+temporären Eingangstest-Stream für den gewählten Eingang; die Anzeige zeigt
+zunächst „Eingangstest läuft · -∞ dBFS“: -∞ heißt, dass noch kein Spitzenwert
+gelesen wurde, nicht dass kein Signal anliegt; die Zahlenanzeige erscheint,
+sobald der erste Spitzenwert gelesen ist. Lässt sich der Eingang nicht öffnen,
+bleibt das Meter auf 0 und die Anzeige zeigt „Eingang nicht verfügbar: “
+gefolgt vom Wortlaut des Gerätefehlers, unverändert übernommen. Es gibt keinen
+eigenen Eingangstest-Knopf: Der Test läuft beim Öffnen des Dialogs
+automatisch; prüfen Sie ein Signal am Live-Meter des Dialogs.
+
 \subsection{Wo Aufnahmen landen}
 
 Nach einem erfolgreichen Stopp landen die Bytes im Asset-Pool des Projekts mit ihren tatsächlich
