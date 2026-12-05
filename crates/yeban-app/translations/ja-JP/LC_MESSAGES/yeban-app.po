@@ -204,8 +204,8 @@ msgstr "ノートをペースト (Cmd/Ctrl+V)"
 msgid "剪切音符 (Cmd/Ctrl+X)"
 msgstr "ノートをカット (Cmd/Ctrl+X)"
 
-msgid "音符量化 (Quantize 1/16)..."
-msgstr "ノートをクオンタイズ (1/16)…"
+msgid "音符量化 (Quantize)..."
+msgstr "ノートをクオンタイズ (Quantize)…"
 
 msgid "音符人性化 (Humanize)..."
 msgstr "ノートをヒューマナイズ…"

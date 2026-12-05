@@ -147,8 +147,7 @@ line, nothing changes on release. With snapping off nothing is rounded any more:
 the pencil and dragging use the tick derived from the pointer pixel, and the grid
 step of the arrow keys becomes 0 (use Alt+←/→, the tick step, to move notes again).
 
-Quantize does not read this toggle: the 1/16 in ``Note Quantize (Quantize
-1/16)...'' is only the default value, and the grid chosen in the dialog is the
+Quantize does not read this toggle: ``Edit $\to$ Quantize Notes (Quantize)...'' names no fixed grid, and the grid chosen in the dialog is the
 same reading as the roll's current grid; notes are pulled onto it even when
 snapping is off.
 
@@ -161,7 +160,7 @@ With several notes selected, drag one velocity bar to change all selected notes 
 
 \subsection{Quantize and humanize}
 
-Edit $\to$ Quantize Notes (1/16)... opens the Quantize dialog. In the Quantize section, choose a ``Grid note value'' from 1/1 to 1/64, switch ``Grid feel'' between ``Straight / Dotted / Triplet'', and set ``Swing (0--100\%)'' and ``Strength (0--100\%)''. The defaults are 1/16, Straight, Swing 0 and Strength 100; Strength 100 fully snaps to the grid while 0 leaves the position unchanged. Quantize affects only the current selection; with no selected notes it affects the whole clip, and the dialog states ``Applies to the whole clip'' before applying.
+Edit $\to$ Quantize Notes (Quantize)... opens the Quantize dialog. In the Quantize section, choose a ``Grid note value'' from 1/1 to 1/64, switch ``Grid feel'' between ``Straight / Dotted / Triplet'', and set ``Swing (0--100\%)'' and ``Strength (0--100\%)''. The defaults are 1/16, Straight, Swing 0 and Strength 100; Strength 100 fully snaps to the grid while 0 leaves the position unchanged. Quantize affects only the current selection; with no selected notes it affects the whole clip, and the dialog states ``Applies to the whole clip'' before applying.
 
 Edit $\to$ Humanize Notes... opens the Humanize dialog with ``Timing Jitter (Ticks)'', ``Velocity Jitter (±n)'' and ``Base Seed (Default: Project Seed)'' to make mechanical quantized results feel more natural. Strength belongs only to the Quantize section, not to the Humanize parameters. Both operations affect only the current selection, or the whole clip when no notes are selected.
 

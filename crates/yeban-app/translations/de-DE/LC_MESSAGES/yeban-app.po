@@ -204,8 +204,8 @@ msgstr "Noten einfügen (Cmd/Ctrl+V)"
 msgid "剪切音符 (Cmd/Ctrl+X)"
 msgstr "Noten ausschneiden (Cmd/Ctrl+X)"
 
-msgid "音符量化 (Quantize 1/16)..."
-msgstr "Noten quantisieren (1/16)..."
+msgid "音符量化 (Quantize)..."
+msgstr "Noten quantisieren (Quantize)..."
 
 msgid "音符人性化 (Humanize)..."
 msgstr "Noten humanisieren..."

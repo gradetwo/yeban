@@ -204,8 +204,8 @@ msgstr "Pegar notas (Cmd/Ctrl+V)"
 msgid "剪切音符 (Cmd/Ctrl+X)"
 msgstr "Cortar notas (Cmd/Ctrl+X)"
 
-msgid "音符量化 (Quantize 1/16)..."
-msgstr "Cuantizar notas (1/16)..."
+msgid "音符量化 (Quantize)..."
+msgstr "Cuantizar notas (Quantize)..."
 
 msgid "音符人性化 (Humanize)..."
 msgstr "Humanizar notas..."

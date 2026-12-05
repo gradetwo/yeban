@@ -204,8 +204,8 @@ msgstr "Paste Notes (Cmd/Ctrl+V)"
 msgid "剪切音符 (Cmd/Ctrl+X)"
 msgstr "Cut Notes (Cmd/Ctrl+X)"
 
-msgid "音符量化 (Quantize 1/16)..."
-msgstr "Quantize Notes (1/16)..."
+msgid "音符量化 (Quantize)..."
+msgstr "Quantize Notes (Quantize)..."
 
 msgid "音符人性化 (Humanize)..."
 msgstr "Humanize Notes..."

@@ -2073,7 +2073,7 @@ export component MainWindow inherits Window {
                 activated => { root.command-execute("merge-clips"); }
             }
             MenuSeparator {}
-            MenuItem { title: @tr("音符量化 (Quantize 1/16)..."); activated => { root.command-execute("open-quantize"); } }
+            MenuItem { title: @tr("音符量化 (Quantize)..."); activated => { root.command-execute("open-quantize"); } }
             MenuItem { title: @tr("音符人性化 (Humanize)..."); activated => { root.command-execute("open-humanize"); } }
             MenuItem {
                 title: @tr("卷帘吸附") + (root.roll-snap-enabled ? " ✓" : " ✗");
