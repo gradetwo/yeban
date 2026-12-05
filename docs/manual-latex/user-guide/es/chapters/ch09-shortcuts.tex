@@ -79,6 +79,7 @@ en que sueles trabajar.
   \item[Cmd/Ctrl+Arriba/Abajo] Acercar/alejar las pistas en vertical.
   \item[1--5] Cambiar de herramienta en el piano roll: 1 Selección, 2 Lápiz, 3 Tijeras, 4 Velocidad, 5 Borrador.
   \item[Q / H] Solo con la pestaña Piano Roll activa: Q abre cuantizar, H abre humanizar; fuera del roll, H alterna la vista de zonas activas.
+  \item[\texttt{transport-jump-to-loop-start}] Ir al inicio del bucle: mueve el cabezal de reproducción al inicio del rango del bucle sin cambiar el estado de reproducción; si no hay un rango de bucle definido, pide definir uno primero (con «Establecer bucle desde la selección»). Sin atajo predeterminado; se invoca desde la entrada de comandos.
 \end{description}
 
 \subsection{Consola inferior y paneles}
@@ -88,10 +89,13 @@ en que sueles trabajar.
   \item[Alt+S / Shift+Tab] Alt+S pila de dispositivos (igual que F3); Shift+Tab rack de dispositivos (igual que F9).
   \item[F4] Mostrar/ocultar la consola de monitorización derecha (Control Room).
   \item[I] Conmutar el inspector izquierdo.
+  \item[Cmd/Ctrl+F] Enfocar el campo de búsqueda del inspector izquierdo.
   \item[Cmd/Ctrl+Mayús+A] Mostrar carriles de automatización.
   \item[Cmd/Ctrl+Mayús+B] Abrir el navegador unificado (sonidos/muestras/presets/efectos).
   \item[P / E] Conmutar la vista del editor (P y E realizan la misma acción).
 \end{description}
+
+El campo de búsqueda de la barra lateral izquierda solo filtra la vista y no escribe en el proyecto: la cadena de búsqueda, la categoría y la selección son solo estado de vista; no entran en ninguna Op, en el archivo \texttt{.yeban} ni en la pila de deshacer.
 
 \subsection{Grabación y otros}
 

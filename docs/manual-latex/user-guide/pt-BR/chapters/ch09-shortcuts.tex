@@ -79,6 +79,7 @@ trabalhar.
   \item[Cmd/Ctrl+Up/Down] Afastar/aproximar o zoom das faixas verticalmente.
   \item[1--5] Trocar a ferramenta do piano roll: 1 Seleção, 2 Lápis, 3 Tesoura, 4 Velocidade, 5 Borracha.
   \item[Q / H] Apenas com a aba Piano Roll ativa: Q abre quantizar, H abre humanizar; fora do roll, H alterna a visualização de hotspots.
+  \item[\texttt{transport-jump-to-loop-start}] Ir para o início do loop: move o cabeçote de reprodução para o início do intervalo do loop, sem alterar o estado de reprodução; se nenhum intervalo de loop estiver definido, pede para definir um primeiro (com «Definir loop a partir da seleção»). Sem atalho padrão; invoque pela entrada de comandos.
 \end{description}
 
 \subsection{Console inferior e painéis}
@@ -88,10 +89,13 @@ trabalhar.
   \item[Alt+S / Shift+Tab] Alt+S pilha de dispositivos (igual a F3); Shift+Tab rack de dispositivos (igual a F9).
   \item[F4] Mostrar/ocultar o console de monitoração à direita (Control Room).
   \item[I] Alternar o inspetor esquerdo.
+  \item[Cmd/Ctrl+F] Focar o campo de pesquisa do inspetor esquerdo.
   \item[Cmd/Ctrl+Shift+A] Mostrar pistas de automação.
   \item[Cmd/Ctrl+Shift+B] Abrir o navegador unificado (sons/samples/presets/efeitos).
   \item[P / E] Alternar visualização do editor (P e E executam a mesma ação).
 \end{description}
+
+O campo de pesquisa da barra lateral esquerda apenas filtra a exibição e não escreve no projeto: a cadeia de pesquisa, a categoria e a seleção são apenas estado de vista; não entram em nenhuma Op, no arquivo \texttt{.yeban} nem na pilha de desfazer.
 
 \subsection{Gravação e outros}
 

@@ -76,6 +76,7 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
   \item[Cmd/Ctrl+Up/Down] トラックを垂直方向に縮小／拡大。
   \item[1--5] ピアノロールのツール切替：1 選択、2 鉛筆、3 はさみ、4 ベロシティ、5 消しゴム。
   \item[Q / H] 下部コンソールがピアノロールタブのときだけ：Q でクオンタイズ、H でヒューマナイズを開く。ロール外では H がホットスポット表示を切り替える。
+  \item[\texttt{transport-jump-to-loop-start}] ループ開始位置へ移動：再生ヘッドをループ範囲の開始位置へ移動させる。再生状態は変わらない。ループ範囲が未設定の場合は、先に「選択範囲からループを設定」で範囲を設定するよう促される。既定のショートカットはなく、コマンド入口から呼び出す。
 \end{description}
 
 \subsection{下部コンソールとパネル}
@@ -85,10 +86,13 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
   \item[Alt+S / Shift+Tab] Alt+S デバイススタック（F3 と同じ）；Shift+Tab デバイスラック（F9 と同じ）。
   \item[F4] 右側のモニタリングコンソール（Control Room）を表示／非表示。
   \item[I] 左インスペクターの表示切替。
+  \item[Cmd/Ctrl+F] 左インスペクターの検索欄にフォーカスする。
   \item[Cmd/Ctrl+Shift+A] オートメーションレーンを表示。
   \item[Cmd/Ctrl+Shift+B] 統合ブラウザ（サウンド／サンプル／プリセット／エフェクト）を開く。
   \item[P / E] エディタービューの切替（P と E は同じ動作）。
 \end{description}
+
+左サイドバーの検索欄は表示を絞り込むだけで、プロジェクトには書き込まない。検索文字列・分類・選択はビュー状態にすぎず、Op や \texttt{.yeban} ファイル、取り消しスタックには入らない。
 
 \subsection{録音とその他}
 

@@ -63,6 +63,7 @@ Les raccourcis ci-dessous proviennent tous du tableau des stratégies, regroupé
   \item[Cmd/Ctrl+↑ / ↓] Zoom arrière / avant sur les pistes (verticalement).
   \item[1–5] Basculer d'outil dans le piano roll : 1 sélection, 2 crayon, 3 ciseaux, 4 vélocité, 5 gomme.
   \item[Q / H] Seulement quand la console inférieure est sur l'onglet du piano roll : Q ouvre la quantification, H ouvre l'humanisation ; en dehors du piano roll, H bascule la vue des zones actives de l'architecture.
+  \item[\texttt{transport-jump-to-loop-start}] Aller au début de la boucle : déplace la tête de lecture au début de la plage de boucle sans changer l'état de lecture ; si aucune plage de boucle n'est définie, il invite à en définir une d'abord (avec « Définir la boucle à partir de la sélection »). Pas de raccourci par défaut ; à appeler depuis l'entrée de commande.
 \end{description}
 
 \subsection{Console inférieure et panneaux}
@@ -76,6 +77,8 @@ Les raccourcis ci-dessous proviennent tous du tableau des stratégies, regroupé
   \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (sons / échantillons / préréglages / effets).
   \item[P / E] Basculer la vue de l'éditeur (P et E ont la même action).
 \end{description}
+
+Le champ de recherche de la colonne de gauche ne fait que filtrer l'affichage, sans écrire dans le projet : la chaîne recherchée, la catégorie et la sélection ne sont que de l'état de vue ; elles n'entrent ni dans une Op, ni dans le fichier \texttt{.yeban}, ni dans la pile d'annulation.
 
 \subsection{Enregistrement et autres}
 

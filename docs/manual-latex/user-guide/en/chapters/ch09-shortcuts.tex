@@ -64,6 +64,7 @@ The keys below all come from the policy table, grouped in the order you tend to 
   \item[Cmd/Ctrl+Up/Down] Zoom tracks vertically out/in.
   \item[1--5] Piano roll tools: 1 Select, 2 Pencil, 3 Knife, 4 Velocity, 5 Eraser.
   \item[Q / H] Only when the bottom console is open on the Piano Roll tab: Q opens Quantize, H opens Humanize; outside the Piano Roll, H toggles the hotspot overlay.
+  \item[\texttt{transport-jump-to-loop-start}] Jump to loop start: moves the playhead to the start of the loop range without changing playback state; if no loop range is set, it prompts you to set one first (with ``Set loop from selection''). No default shortcut; invoke it through the command entry.
 \end{description}
 
 \subsection{Bottom console and panels}
@@ -77,6 +78,8 @@ The keys below all come from the policy table, grouped in the order you tend to 
   \item[Cmd/Ctrl+Shift+B] Open the unified browser (sounds/samples/presets/effects).
   \item[P / E] Toggle editor view (P and E perform the same action).
 \end{description}
+
+The left sidebar search box only filters the display and does not write to the project: the search string, category and selection are view state only; they never enter an Op, the \texttt{.yeban} file or the undo stack.
 
 \subsection{Recording and other}
 

@@ -73,6 +73,7 @@ Die folgenden Tasten stammen alle aus der Richtlinientabelle, gruppiert in der R
   \item[Cmd/Ctrl+Up/Down] Spuren vertikal heraus-/hineinzoomen.
   \item[1--5] Piano-Roll-Werkzeug wechseln: 1 Auswahl, 2 Stift, 3 Messer, 4 Velocity, 5 Radierer.
   \item[Q / H] Nur bei aktivem Piano-Roll-Tab: Q öffnet Quantisieren, H öffnet Humanize; außerhalb des Roll schaltet H die Hotspot-Überlagerung um.
+  \item[\texttt{transport-jump-to-loop-start}] Zum Loop-Anfang springen: setzt den Playhead an den Anfang des Schleifenbereichs, ohne den Wiedergabestatus zu ändern; ist kein Schleifenbereich gesetzt, fordert er dazu auf, zuerst einen zu setzen (mit „Schleife aus Auswahl setzen“). Kein Standard-Kurzbefehl; Aufruf über den Befehlseingang.
 \end{description}
 
 \subsection{Untere Konsole und Panels}
@@ -82,10 +83,13 @@ Die folgenden Tasten stammen alle aus der Richtlinientabelle, gruppiert in der R
   \item[Alt+S / Shift+Tab] Alt+S Geräte-Stapel (wie F3); Shift+Tab Geräte-Rack (wie F9).
   \item[F4] Rechte Monitoring-Konsole (Control Room) ein-/ausblenden.
   \item[I] Linken Inspektor ein-/ausblenden.
+  \item[Cmd/Ctrl+F] Suchfeld des linken Inspektors fokussieren.
   \item[Cmd/Ctrl+Shift+A] Automationsspuren anzeigen.
   \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Sounds/Samples/Presets/Effekte).
   \item[P / E] Editor-Ansicht ein-/ausblenden (P und E sind dieselbe Aktion).
 \end{description}
+
+Das Suchfeld der linken Seitenleiste filtert nur die Anzeige und schreibt nicht ins Projekt: Suchbegriff, Kategorie und Auswahl sind reiner Ansichtsstatus und landen weder in einer Op noch in der \texttt{.yeban}-Datei oder im Undo-Stapel.
 
 \subsection{Aufnahme und Sonstiges}
 
