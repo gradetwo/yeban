@@ -88,7 +88,9 @@
   `unsupportedCounts`；落盘时另附 `path`，`inline` / `landed` / `readOnly`
   为 `false` / `true` / `false`，有鼓轨强制换道时另报 `drumChannelOverrides`
   与 `drumChannelWarning`。歌词条数（`lyrics`）与文件 SHA-256 只在 MCP
-  回执里，GUI 与 CLI 回执不报这两项。
+  回执里，GUI 与 CLI 回执不报这两项。`tempos` 是 conductor 轨上合并后的事件条数：
+  tick 0 基准、`tempo_map` 的变速点和 `time_signature_map` 的拍号点同一 tick 合并；
+  因此“只有拍号变化、速度不变”的工程也会让 `tempos > 1`，它不只计变速。
 - MIDI 带音符、力度、速度、拍号、调号，另带可导出的 CC 与弯音、歌词、标题
   与版权；不带音频、插件、设备状态。音符的 `phonemes`（SVS 对齐数据）、
   `probability` / `ratchet`（触发概率与连击）、`loop_config`（循环重复）

@@ -28,15 +28,15 @@
 helper 调用 `ops.rs:3043` `doc.insert_track(...)`／局部绑定后赋值 `SetMacro`）。
 要判"能不能改"得走**语义差分**（施加每个 `Op` 变体后逐字段比对序列化），那是另一片的设计活。
 
-**读面是通的**：`crates/yeban-mcp/src/domain/view.rs:36` 的 `SELECTORS: [&str; 28]` 现读**含**
+**读面是通的**：`crates/yeban-mcp/src/domain/view.rs:43` 的 `SELECTORS: [&str; 37]` 现读**含**
 `rng_seed`／`audio_config`／`metadata`，且 `project_view` 是整档序列化后按根键挑选（`view.rs:229`）
 ⇒ 这四个字段**调用方读得到**，写不了。
 
-**写面上"工程头/轨道级"已经开放了什么**（现读 `op_schema.rs` 的 `kind("…")` 去重集，共 **53** 个）：
+**写面上"工程头/轨道级"已经开放了什么**（现读 `op_schema.rs` 的 `kind("…")` 去重集，共 **59** 个）：
 
 | 层 | 已有可写通路（`kind` 名） | 同层⛔ 没有通路的字段 |
 | --- | --- | --- |
-| 工程头 | `setTitle`／`setAuthor`／`setTempo`／`setTimeSignature`／`setKeySignature`／`setTransportConfig` | `audio_config`、`rng_seed`、`metadata.description`、`metadata.tags` |
+| 工程头 | `setTitle`／`setAuthor`／`setTempo`／`setTempoPoint`／`setTimeSignature`／`setTimeSignaturePoint`／`setKeySignature`／`setTransportConfig` | `audio_config`、`rng_seed`、`metadata.description`、`metadata.tags` |
 | 轨道（混音三开关族） | `setTrackMute`／`setTrackSolo` | `solo_safe`（同族第三档） |
 | 轨道（增益族） | 走自动化泳道 `AutomationTarget::TrackVolume`/`TrackPan`（`ops.rs:3388`/`:3392` 实写） | ⛔ 无"一次性设音量"的 kind（只有自动化目标这条形态） |
 

@@ -169,13 +169,27 @@ empty project; they are written into the new project:
   \item \textbf{Sample rate}: the project's audio sample rate; only five enum values are accepted: 44.1 / 48 / 88.2 / 96 / 192 kHz — not an arbitrary Hz value (the new-project dropdown offers exactly these five).
 \end{itemize}
 
-These drive later conversions: bar length comes from the time signature, and the
-timecode grid from the project's time signature. When a time signature is invalid,
+These set the tick-0 baseline: bar length and timecode are computed from the meter;
+after a meter change, \texttt{BarGrid} takes the meter of each segment (see below).
+When a time signature is invalid,
 the app reports the reason literally (e.g.\ ``拍号非法，无法计算片段长度'', Chinese UI text) instead of quietly substituting a default.
 
 The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.01); during the record count-in it shows ``预备'' (getting ready); this version has no external timecode sync (MTC/SMPTE/Ableton Link/MIDI Clock). Timecode conversion depends on the TimecodeGrid projection: when the time signature is invalid or there is no projection, the timecode falls back to tick text and never fabricates a 4/4 readout.
 
 After opening a project, there are two ways to change the time signature: the time-signature readout in the transport bar (click to edit, type numerator/denominator such as 3/4; bar lines reflow to the new signature while existing clips keep their ticks) and MCP: `setTimeSignature` (top-level time signature) and `setTimeSignaturePoint` (a point in the time-signature map).
+
+\subsection{Time-signature changes and the overview boundary}
+
+A project uses the top-level time signature at tick 0; points in
+\texttt{time\_signature\_map} at tick $>0$ change the meter from that tick onward.
+Bar lines and timecode read \texttt{BarGrid} segment by segment, so after a 4/4 to
+3/4 change, bar length and timecode follow the new meter from that point. The
+top-bar meter readout and the piano-roll meter label still show only the top-level
+value; the current GUI has no meter-change editor --- writes come through the MCP
+\texttt{setTimeSignaturePoint} call or a MIDI / Logic import. Meter changes do not
+alter audio duration or clip length, and do not move existing notes or clips. The
+song overview's note beat axis still uses the top-level meter; a non-empty map
+shows the ``meter gap'' notice. This is a registered limitation, not a failure.
 
 Timecode readouts are fixed-width: 3 digits for the bar (from 1), 2 for the beat (from 1) and 3 for the in-beat tick (from 0), separated by dots --- ``001.02.240'' means bar 1, beat 2, tick 240. A bar number longer than three digits is written in full, not truncated.
 

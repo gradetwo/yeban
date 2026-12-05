@@ -180,6 +180,20 @@ Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.01)
 
 Nach dem Öffnen eines Projekts gibt es zwei Wege, die Taktart zu ändern: die Taktart-Anzeige in der Transportleiste (zum Bearbeiten anklicken, Zähler/Nenner eingeben, z.\,B. 3/4; die Taktstriche ordnen sich nach der neuen Taktart neu, vorhandene Clips behalten ihre Ticks) und MCP: `setTimeSignature` (Taktart auf oberster Ebene) und `setTimeSignaturePoint` (ein Punkt in der Taktartkarte).
 
+\subsection{Taktartänderungen und die Grenze der Gesamtübersicht}
+
+Ein Projekt verwendet die oberste Taktart bei Tick 0; Punkte in
+\texttt{time\_signature\_map} bei Tick $>0$ ändern die Taktart ab diesem Tick. Taktlinien
+und Timecode lesen \texttt{BarGrid} abschnittsweise; nach einem Wechsel von 4/4 zu 3/4
+folgen Taktlänge und Timecode ab diesem Punkt der neuen Taktart. Die obere Taktart-Anzeige
+und das Taktart-Label im Piano Roll zeigen weiterhin nur den obersten Wert; die aktuelle
+GUI hat keinen Editor für Taktartänderungen --- geschrieben wird über den MCP-Aufruf
+\texttt{setTimeSignaturePoint} oder einen MIDI-/Logic-Import. Eine Taktartänderung ändert
+weder Audiodauer noch Clip-Länge und verschiebt keine vorhandenen Noten oder Clips. Die
+Noten-Taktachse der Gesamtübersicht verwendet weiterhin die oberste Taktart; bei nicht
+leerer Map erscheint der Hinweis „Taktart-Lücke“. Das ist eine registrierte Einschränkung,
+kein Fehler.
+
 Timecode-Anzeigen haben feste Breite: 3 Stellen für den Takt (ab 1), 2 für den Schlag (ab 1) und 3 für den Tick im Schlag (ab 0), durch Punkte getrennt --- „001.02.240“ bedeutet Takt 1, Schlag 2, Tick 240. Eine Taktnummer mit mehr als drei Stellen wird vollständig geschrieben, nicht abgeschnitten.
 
 Woher der Fehler bei ungültiger Taktart kommen kann: Die Taktart im Tab „Neues Projekt“ ist ein Stepper --- der Zähler ist auf 1--32 begrenzt, der Nenner läuft nur durch 1, 2, 4, 8, 16 und 32 ---, daher kann „ungültige Taktart, Clip-Länge nicht berechenbar“ nicht vom Neuanlage-Fluss selbst ausgelöst werden. Er stammt aus von Hand geänderten Projektdateien, Schreibzugriffen über eine externe API oder dem Anlegen von Clips, also aus Eingaben außerhalb des Neuanlage-Formulars.

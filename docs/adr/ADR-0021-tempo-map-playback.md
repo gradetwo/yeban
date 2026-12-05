@@ -89,9 +89,11 @@ tick → 帧换算**只乘 `project.bpm`** ⇒ 变速工程在母带里**静默�
    实时槽的 `engine_host` 仍走 `from_project`；**离线侧已经接上**：
    `yeban-app` 的 `render_core` 调 `EngineSnapshot::from_project_with_tempo`
    （`render_core.rs:835-840`），`yeban-render::EngineTimbre` 也走同一入口。
-2. **`time_signature_map` 仍不可闻**：本仓库没有"拍号影响 tick 时间"的语义
-   （拍号只影响拍格显示与节拍器重音），因此不存在需要接的 tick→帧路径。
-   若将来接入节拍器重音，另立切片。
+2. **`time_signature_map` 已驱动拍格与重音，但不参与 tick→帧**：节拍器重音与
+   录音预备拍已按 `BarGrid` 逐段取拍号（`crates/yeban-engine/src/metronome.rs:196-207/292-303`；
+   预备拍走同一引擎节拍器计划，`crates/yeban-engine/src/snapshot.rs:1258-1262`）；音频时值/片段长度仍按 tick→帧换算，变拍不移动音符或
+   摆放。因此不存在“拍号影响 tick 时间”的路径，这一点仍成立；原句“只影响显示、
+   将来另立切片”已过期。
 3. **`yeban_import_audio` 的 `durationTicks` 推导**仍按 `project.bpm` 单速
    （`frames_to_ticks_ceil`）。在变速工程里导入音频且不显式给时长时，
    推导值与摆放起点的速度段无关 —— 登记为待办，本轮不改。

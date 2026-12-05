@@ -196,6 +196,20 @@ Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par 
 
 Après l'ouverture d'un projet, il y a deux moyens de modifier la signature temporelle : la lecture de la signature temporelle dans la barre de transport (cliquer pour modifier, saisir numérateur/dénominateur, par exemple 3/4 ; les barres de mesure se réorganisent selon la nouvelle signature tandis que les clips existants conservent leurs ticks) et MCP : `setTimeSignature` (signature temporelle de niveau supérieur) et `setTimeSignaturePoint` (un point de la carte des signatures temporelles).
 
+\subsection{Changements de signature rythmique et limite du panorama}
+
+Un projet utilise la signature rythmique de niveau supérieur au tick 0 ; les points de
+\texttt{time\_signature\_map} au tick $>0$ changent la mesure à partir de ce tick. Les
+barres de mesure et le timecode lisent \texttt{BarGrid} segment par segment : après un
+passage de 4/4 à 3/4, la longueur de mesure et le timecode suivent la nouvelle mesure à
+partir de ce point. L'indicateur supérieur et l'étiquette de mesure du piano roll
+affichent toujours la valeur supérieure ; l'interface actuelle n'a pas d'éditeur de
+changement de mesure --- l'écriture passe par l'appel MCP \texttt{setTimeSignaturePoint}
+ou un import MIDI / Logic. Un changement de mesure ne modifie pas la durée audio ni la
+longueur des clips, et ne déplace pas les notes ou clips existants. L'axe des temps du
+panorama utilise encore la mesure supérieure ; une carte non vide affiche l'avis
+« lacune de mesure ». C'est une limitation enregistrée, pas une panne.
+
 Les lectures de timecode sont à largeur fixe : 3 chiffres pour la mesure (dès 1), 2 pour le temps (dès 1) et 3 pour le tick dans le temps (dès 0), séparés par des points --- « 001.02.240 » désigne mesure 1, temps 2, tick 240. Un numéro de mesure de plus de trois chiffres est écrit en entier, sans troncature.
 
 D'où peut venir l'erreur de signature invalide : dans l'onglet Nouveau projet, la signature est un pas-à-pas --- le numérateur est borné à 1--32 et le dénominateur ne parcourt que 1, 2, 4, 8, 16 et 32 --- donc « invalid time signature, cannot compute clip length » ne peut pas être déclenchée par le flux de création lui-même. Elle vient de fichiers de projet modifiés à la main, d'écritures via une API externe ou de la création de clips, c'est-à-dire d'entrées autres que le formulaire de création.

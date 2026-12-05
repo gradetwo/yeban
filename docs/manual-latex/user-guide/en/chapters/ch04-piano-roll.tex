@@ -26,8 +26,9 @@ that clip.
 
 \subsection{Read the two dimensions}
 
-The horizontal axis is time (in ticks, converted to bars/beats from the project's time
-signature); the vertical axis is pitch, arranged as pitch lanes from high to low, with
+The horizontal axis is time (in ticks, converted to bars/beats by the current segment's
+meter through \texttt{BarGrid}; after a meter change the new meter applies, while the top
+readout still shows only the top-level meter); the vertical axis is pitch, arranged as pitch lanes from high to low, with
 key labels on the left (e.g.\ C4, Eb5) as references. A readout at the top shows the
 currently visible pitch range. At the bottom is the velocity lane, where each note's
 velocity appears as a vertical bar.

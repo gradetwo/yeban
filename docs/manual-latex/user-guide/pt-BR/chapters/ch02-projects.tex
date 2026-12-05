@@ -179,6 +179,20 @@ O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (po
 
 Depois de abrir um projeto, há duas formas de alterar a fórmula de compasso: a leitura da fórmula de compasso na barra de transporte (clique para editar, digite numerador/denominador, por exemplo 3/4; as linhas de compasso se reordenam conforme a nova fórmula enquanto os clips existentes mantêm seus ticks) e via MCP: `setTimeSignature` (fórmula de compasso de nível superior) e `setTimeSignaturePoint` (um ponto do mapa de fórmula de compasso).
 
+\subsection{Mudanças de fórmula de compasso e limite do panorama}
+
+O projeto usa a fórmula de compasso superior no tick 0; pontos em
+\texttt{time\_signature\_map} no tick $>0$ mudam a fórmula a partir desse tick. As
+linhas de compasso e o timecode leem \texttt{BarGrid} por trechos: depois de uma
+mudança de 4/4 para 3/4, a duração do compasso e o timecode seguem a nova fórmula
+a partir desse ponto. O indicador superior e o rótulo de compasso no piano roll
+continuam mostrando apenas o valor superior; a interface atual não tem editor de
+mudanças de compasso --- a escrita vem da chamada MCP \texttt{setTimeSignaturePoint}
+ou de uma importação MIDI / Logic. A mudança de compasso não altera a duração de
+áudio nem a duração dos clipes, e não move notas ou clipes existentes. O eixo de
+pulsos do panorama ainda usa a fórmula superior; um mapa não vazio mostra o aviso
+``lacuna de compasso''. É uma limitação registrada, não uma falha.
+
 As leituras de timecode têm largura fixa: 3 dígitos para o compasso (a partir de 1), 2 para o tempo (a partir de 1) e 3 para o tick dentro do tempo (a partir de 0), separados por pontos --- «001.02.240» significa compasso 1, tempo 2, tick 240. Um número de compasso com mais de três dígitos é escrito por inteiro, sem truncamento.
 
 De onde pode vir o erro de compasso inválido: a indicação de compasso na aba Novo projeto é um passo a passo --- o numerador fica limitado a 1--32 e o denominador só percorre 1, 2, 4, 8, 16 e 32 ---, então «invalid time signature, cannot compute clip length» não pode ser disparada pelo próprio fluxo de criação. Ela vem de arquivos de projeto editados à mão, gravações via API externa ou criação de clips, isto é, de entradas que não são o formulário de criação.
