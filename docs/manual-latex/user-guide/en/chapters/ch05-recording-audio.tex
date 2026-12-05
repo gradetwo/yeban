@@ -161,11 +161,15 @@ Once placed, dragging a clip's left or right edge changes its time span: trimmin
 leading silence or trailing excess is the most common audio cleanup. A fade-in brings
 the head up from silence; a fade-out lets the tail die away; an automatic crossfade across the overlap of two adjacent clips removes an abrupt seam only when at least one placement on the same track already has an explicit fade-in or fade-out; otherwise the overlap is summed hard.
 
-Fade entry points are fixed: each audio clip has an 8 px handle at its left and right end, above the trim edge. A click without dragging advances that side by one 24-tick step; a horizontal drag changes it continuously by pixels and commits once on release. The value stops at the cap (one side $\leq$ clip duration; fade-in + fade-out $\leq$ duration).
+Fade entry points are fixed: each audio clip has an 8 px handle at its left and right end, above the trim edge. A click without dragging sets that side to exactly 24 ticks (a new absolute value, not an increment; clicking again when it is already 24 does nothing); a horizontal drag changes it continuously by pixels and commits once on release. The value stops at the cap (one side $\leq$ clip duration; fade-in + fade-out $\leq$ duration).
 
 Right-click the clip and choose Fade In 1 Beat / Fade Out 1 Beat / Fade In 1 Bar / Fade Out 1 Bar; each sets that side from the current meter and keeps the other side, while Remove Fades clears both. Fades apply to audio clips only; a MIDI clip is refused explicitly, not given a fake switch.
 
-Fades are edited on audio clips: an 8 px handle sits near the top corner of each clip's left and right edge. A single click advances that side by 24 ticks; dragging adjusts it continuously. Fade-in/fade-out apply to audio clips only; MIDI clips neither render fades nor accept fade values. Fade-in plus fade-out may not exceed the clip duration; at the cap, further clicks do not increase the value, and an out-of-range write is rejected loudly.
+Fades are edited on audio clips: an 8 px handle sits near the top corner of each clip's left and right edge. A single click sets that side to 24 ticks (an absolute value, not an increment); dragging adjusts it continuously.
+
+Two step sizes are deliberately different: the fade-in/fade-out stepper on the inspector clip card moves 120 ticks per press (a quarter note at 480 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), whereas a click on the fade handle of the clip jumps to 24 ticks (an absolute value). The two paths are not interchangeable and the UI offers no conversion.
+
+The UI draws only the handle itself: there is no separate fade curve and no fade-length readout — what the clip shows is the handle, the waveform peak bars and the 0 dB reference line. Confirm that a fade took effect by listening and by the values in the inspector on the right. Fade-in/fade-out apply to audio clips only; MIDI clips neither render fades nor accept fade values. Fade-in plus fade-out may not exceed the clip duration; at the cap, further clicks do not increase the value, and an out-of-range write is rejected loudly.
 
 \screenshot{ch05-audio-clip-edges}{An audio clip with draggable left/right edges and fade handles labelled}
 

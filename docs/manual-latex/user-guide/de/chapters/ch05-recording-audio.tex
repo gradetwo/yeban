@@ -159,11 +159,15 @@ Nach dem Platzieren ändert das Ziehen an der linken oder rechten Kante eines Cl
 Stille oder überhängenden Rest zu kürzen ist die häufigste Audio-Aufräumarbeit. Ein Einblenden holt
 den Anfang aus der Stille; ein Ausblenden lässt das Ende ausklingen; eine automatische Überblendung über die Überlappung zweier benachbarter Clips entsteht nur, wenn mindestens ein Clip auf derselben Spur bereits ein explizites Ein- oder Ausblenden hat; sonst wird die Überlappung hart summiert.
 
-Die Fade-Einstiege sind fest: Jeder Audioclip hat am linken und rechten Ende einen 8-px-Griff oberhalb der Trim-Kante. Ein Klick ohne Ziehen erhöht diese Seite um einen Schritt von 24 Ticks; horizontales Ziehen ändert den Wert pixelweise und übernimmt beim Loslassen einmal. Der Wert stoppt an der Obergrenze (eine Seite $\leq$ Clipdauer; Einblenden + Ausblenden $\leq$ Dauer).
+Die Fade-Einstiege sind fest: Jeder Audioclip hat am linken und rechten Ende einen 8-px-Griff oberhalb der Trim-Kante. Ein Klick ohne Ziehen setzt diese Seite auf genau 24 Ticks (neuer absoluter Wert, kein Zuwachs; steht sie schon auf 24, bewirkt ein weiterer Klick nichts); horizontales Ziehen ändert den Wert pixelweise und übernimmt beim Loslassen einmal. Der Wert stoppt an der Obergrenze (eine Seite $\leq$ Clipdauer; Einblenden + Ausblenden $\leq$ Dauer).
 
 Rechtsklick auf den Clip: „Einblenden 1 Schlag“, „Ausblenden 1 Schlag“, „Einblenden 1 Takt“, „Ausblenden 1 Takt“ setzen diese Seite nach dem aktuellen Metrum und behalten die andere; „Fades entfernen“ setzt beide auf null. Fades gelten nur für Audioclips; ein MIDI-Clip wird ausdrücklich abgelehnt, kein Scheinschalter.
 
-Ein-/Ausblendungen werden an Audioclips bearbeitet: an der linken und rechten Kante jedes Clips sitzt nahe der oberen Ecke ein 8 px breiter Fade-Griff. Ein Klick verschiebt diese Seite um 24 Ticks; Ziehen passt sie kontinuierlich an. Ein-/Ausblendungen gelten nur für Audioclips; MIDI-Clips rendern keine Fades und nehmen keine Fade-Werte an. Einblenden plus Ausblenden darf die Cliplänge nicht überschreiten; am Limit erhöhen weitere Klicks den Wert nicht, und ein Schreibversuch außerhalb des Bereichs wird laut abgelehnt.
+Ein-/Ausblendungen werden an Audioclips bearbeitet: an der linken und rechten Kante jedes Clips sitzt nahe der oberen Ecke ein 8 px breiter Fade-Griff. Ein Klick setzt diese Seite auf 24 Ticks (absoluter Wert, keine Addition); Ziehen passt sie kontinuierlich an.
+
+Zwei Schrittweiten sind absichtlich verschieden: Der Fade-Schrittknopf auf der Clip-Karte im Inspektor rückt pro Druck um 120 Ticks vor (eine Viertelnote bei 480 PPQ, \texttt{CLIP\_FADE\_STEP\_TICKS}), während ein Klick auf den Fade-Griff auf 24 Ticks setzt (absoluter Wert). Die beiden Wege sind nicht austauschbar, und die Oberfläche bietet keine Umrechnung.
+
+Die Oberfläche zeichnet nur den Griff: keine eigene Fade-Kurve und keine Daueranzeige — auf dem Clip sieht man den Griff, die Wellenform-Spitzenbalken und die 0-dB-Referenzlinie. Ob ein Fade wirkt, prüft man am Gehör und an den Werten im Inspektor rechts. Ein-/Ausblendungen gelten nur für Audioclips; MIDI-Clips rendern keine Fades und nehmen keine Fade-Werte an. Einblenden plus Ausblenden darf die Cliplänge nicht überschreiten; am Limit erhöhen weitere Klicks den Wert nicht, und ein Schreibversuch außerhalb des Bereichs wird laut abgelehnt.
 
 \screenshot{ch05-audio-clip-edges}{Ein Audioclip mit ziehbaren linken/rechten Kanten und beschrifteten Fade-Griffen}
 
