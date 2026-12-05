@@ -58,6 +58,12 @@ Les pastilles de section, de scène et de master suivent la même discipline (af
 
 Une fois un clip créé sur une piste, il apparaît sur la timeline. Son contenu dépend du type de piste : des notes sur une piste MIDI (à écrire dans le piano roll, chapitre 4), du matériau audio sur une piste audio. Un clip MIDI vide mesure par défaut quatre mesures, sa longueur en ticks étant calculée à partir de la signature temporelle du projet ; si la signature temporelle est invalide, l'application signale « 拍号非法，无法计算片段长度 » (texte de l'interface en chinois) au lieu d'inventer une longueur.
 
+\subsection{Affichage et zoom de la forme d'onde des clips audio}
+
+Un clip audio dessine de vraies barres de crête : la hauteur de chaque barre est le maximum de $|sample|$ sur son intervalle, et la ligne horizontale au centre est la ligne de base 0 dB. Quand l'élément n'a pas encore été analysé, n'est pas dans le pool de la session ou n'a pas pu être décodé, aucune fausse forme d'onde n'est dessinée : seule la ligne de base 0 dB subsiste avec l'étiquette « Forme d'onde en attente d'analyse · Aperçu ». Cela ne signifie pas le silence ; sur un clip de moins de 88 px, même l'étiquette est masquée pour qu'un mot tronqué ne puisse pas induire en erreur.
+
+Le nombre de barres suit la largeur en pixels du clip : environ une barre pour 3 px, limité à 8..200. Le zoom horizontal change le nombre de barres et l'intervalle échantillonné, jamais le contenu de l'élément. Chaque élément conserve une seule enveloppe de 1024 bins, sous-échantillonnée à la demande pour l'affichage ; avec le plafond de 200 barres, zoomer élargit les barres au lieu de les subdiviser davantage --- il n'existe pas de niveau de détail 1:1.
+
 \subsection{Déplacer, étirer et couper/copier/coller}
 
 \begin{itemize}

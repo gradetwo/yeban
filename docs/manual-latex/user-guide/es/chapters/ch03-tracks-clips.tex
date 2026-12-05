@@ -70,6 +70,12 @@ del proyecto; si la indicación de compás no es válida, la aplicación informa
 «拍号非法，无法计算片段长度» (texto de la interfaz en chino) en lugar
 de inventar una longitud.
 
+\subsection{Visualización y zoom de la forma de onda en clips de audio}
+
+Un clip de audio dibuja barras de pico reales: la altura de cada barra es el máximo de $|sample|$ en su intervalo de tiempo, y la línea horizontal del centro es la línea de base de 0 dB. Cuando el recurso aún no se ha analizado, no está en el pool de la sesión o no se pudo decodificar, no se dibuja ninguna forma de onda falsa: solo queda la línea de base de 0 dB con la etiqueta «Forma de onda pendiente de análisis · marcador». Eso no significa silencio; en un clip de menos de 88 px ni siquiera se muestra la etiqueta, para que una palabra cortada no induzca a error.
+
+El número de barras sigue la anchura en píxeles del clip: aproximadamente una barra por cada 3 px, limitado a 8..200. El zoom horizontal cambia el número de barras y el intervalo muestreado, nunca el contenido del recurso. Cada recurso conserva una única envolvente de 1024 bins, reducida bajo demanda para la pantalla; con el tope de 200 barras, al ampliar las barras se ensanchan en lugar de subdividirse más: no existe un nivel de detalle 1:1.
+
 \subsection{Mover, redimensionar y cortar/copiar/pegar}
 
 \begin{itemize}

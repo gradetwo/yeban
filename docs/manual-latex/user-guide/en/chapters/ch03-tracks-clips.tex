@@ -68,6 +68,12 @@ derived from the project's time signature; if the time signature is invalid the 
 reports ``拍号非法，无法计算片段长度'' (Chinese UI text) instead of inventing
 a length.
 
+\subsection{Waveform display and zoom for audio clips}
+
+An audio clip draws real peak bars: each bar's height is the maximum $|sample|$ over its time span, and the horizontal line through the middle is the 0 dB baseline. When the asset has not been analysed yet, is not in the session pool, or failed to decode, no fake waveform is drawn --- only the 0 dB baseline with the label ``Waveform Pending Analysis · Placeholder''. That label does not mean silence; on a clip narrower than 88 px even the label is hidden so a clipped half-word cannot mislead.
+
+The bar count follows the clip's pixel width: about one bar per 3 px, clamped to 8..200. Horizontal zoom changes the bar count and the sampled span, never the asset itself. Each asset keeps a single 1024-bin envelope, downsampled on demand for display; with the 200-bar cap, zooming in makes the bars wider instead of splitting them further --- there is no 1:1 detail level.
+
 \subsection{Move, resize and cut/copy/paste}
 
 \begin{itemize}

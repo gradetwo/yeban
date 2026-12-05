@@ -69,6 +69,12 @@ seine Tick-Länge leitet sich aus der Taktart des Projekts ab; ist die Taktart u
 meldet die Anwendung ``拍号非法，无法计算片段长度'' (Text der chinesischen UI) statt eine
 Länge zu erfinden.
 
+\subsection{Wellenformanzeige und -zoom bei Audioclips}
+
+Ein Audioclip zeichnet echte Spitzenbalken: Die Höhe jedes Balkens ist das Maximum von $|sample|$ über seinen Zeitabschnitt; die waagerechte Linie in der Mitte ist die 0-dB-Basislinie. Wenn das Asset noch nicht analysiert wurde, nicht im Session-Pool ist oder nicht dekodiert werden konnte, wird keine falsche Wellenform gezeichnet --- nur die 0-dB-Basislinie mit der Kennzeichnung „Wellenform wartet auf Analyse · Platzhalter“. Das bedeutet nicht Stille; bei Clips unter 88 px Breite wird selbst diese Kennzeichnung ausgeblendet, damit kein abgeschnittener Halbtext irreführt.
+
+Die Balkenanzahl folgt der Pixelbreite des Clips: etwa ein Balken je 3 px, begrenzt auf 8..200. Horizontales Zoomen ändert Balkenanzahl und abgetasteten Bereich, nie den Asset-Inhalt. Jedes Asset behält eine einzige 1024-Bin-Hüllkurve, die für die Anzeige bei Bedarf heruntergerechnet wird; mit der Obergrenze von 200 Balken werden die Balken beim Hineinzoomen breiter statt feiner --- eine 1:1-Detailstufe gibt es nicht.
+
 \subsection{Verschieben, Größe ändern und Ausschneiden/Kopieren/Einfügen}
 
 \begin{itemize}

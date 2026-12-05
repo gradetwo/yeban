@@ -67,6 +67,12 @@ duração em ticks deriva da fórmula de compasso do projeto; se a fórmula de c
 inválida, o aplicativo informa ``拍号非法，无法计算片段长度'' (texto da interface em chinês) em
 vez de inventar uma duração.
 
+\subsection{Exibição e zoom da forma de onda em clipes de áudio}
+
+Um clipe de áudio desenha barras de pico reais: a altura de cada barra é o máximo de $|sample|$ em seu intervalo de tempo, e a linha horizontal no centro é a linha de base de 0 dB. Quando o recurso ainda não foi analisado, não está no pool da sessão ou não pôde ser decodificado, nenhuma forma de onda falsa é desenhada: resta apenas a linha de base de 0 dB com o rótulo «Forma de onda aguardando análise · ilustrativa». Isso não significa silêncio; num clipe com menos de 88 px, nem o rótulo aparece, para que uma palavra cortada não induza a erro.
+
+O número de barras segue a largura em pixels do clipe: cerca de uma barra a cada 3 px, limitado a 8..200. O zoom horizontal muda o número de barras e o intervalo amostrado, nunca o conteúdo do recurso. Cada recurso mantém um único envelope de 1024 bins, reduzido sob demanda para a exibição; com o teto de 200 barras, ampliar alarga as barras em vez de subdividi-las mais: não existe nível de detalhe 1:1.
+
 \subsection{Mover, redimensionar e recortar/copiar/colar}
 
 \begin{itemize}
