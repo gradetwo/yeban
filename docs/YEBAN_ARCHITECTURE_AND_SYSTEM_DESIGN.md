@@ -347,6 +347,14 @@ pub struct MidiNote {
 //      AssetMetadata, AiGenerationMetadata, ContinuousControllerEvent 保持不变)
 ```
 
+### 2.3 钢琴卷帘量化规范 (Quantize)
+
+- **[ARCH-QUANT-001] 网格档位与修饰**：`roll-grid-note` 取 0..=6，依次对应 1/1、1/2、1/4、1/8、1/16、1/32、1/64；以 PPQ 960、4/4 为基准，1/1 = 3840 ticks，逐档右移一位（÷2）。`roll-grid-mode` 的 0/1/2 分别为均分（×1）、附点（×3/2）、三连音（×2/3）；`roll_grid_ticks_for` 是 UI 视图态、吸附与量化共用的唯一换算入口，非法下标按 1/16 直拍处理。
+- **[ARCH-QUANT-002] 量化参数**：量化对话框的 `quantize-swing-input` 与 `quantize-strength-input` 都接受 0..=100%；宿主按 ×10 转成 0..=1000 的 permille 后再进入算法，越界文本写入 `humanize-error` 且不提交。量化不读取吸附开关：吸附关闭只影响跟随手势的编辑路径，显式量化仍落到当前网格。
+- **[ARCH-QUANT-003] 摇摆落点**：`swing_permille == 0` 时直接走模型既有的 `quantize_tick`，保证 240 tick 直拍逐位零回归。非零时，每一对网格的后一格（奇数格）后移 `grid_ticks × swing_permille / 2000` ticks：0 = 直拍，1000 = 后移半格；音符吸附到最近落点，等距时取较晚者，再按 `strength_permille` 在原始起点与落点之间线性插值（`start + (snapped - start) × strength / 1000`）。
+- **[ARCH-QUANT-004] 已贴格与微时值**：只有吸附后起点发生变化的音符才产生 `Op::SetNoteTiming`；已经在网格上的音符不产生起点 op（不制造空撤销步）。微时值按同一强度缩放：`(1000 - strength) / 1000`，100% 时清为 `None`；只有缩放结果变化时才追加 `Op::SetNoteExpression`。同一颗音符的两条 op 固定为起点在前、微时值在后，整批经一次 `commit_ops` 提交，因此一步撤销。对话框另有 `clear-micro-timing-button`（`clear_micro_timing_ops_for`）：只对作用域内 `micro_timing_ticks != None` 的音符产 `SetNoteExpression(new_micro_timing_ticks=None)`，已是 `None` 的不产 op；空展开不提交，一次提交仍是一步撤销。
+- **[ARCH-QUANT-005] 作用范围与空展开**：`selected_note_ids` 非空时只处理与片段音符的交集；为空时作用于整片段（与人性化同一口径）。空展开不提交：无音符时明示“选中的片段里没有音符”；强度为 0 时提示“量化未改动：强度为 0”；全部已在网格上时提示“量化完成：已对齐，无变化”。
+
 ---
 
 ## 3. 实时音频引擎与内部 PDC 拓扑 (cpal, SPSC & PDC)
