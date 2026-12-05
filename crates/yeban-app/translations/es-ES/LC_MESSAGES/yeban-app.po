@@ -3429,6 +3429,18 @@ msgstr "Fundido de salida 1 compás"
 msgid "移除淡入淡出"
 msgstr "Quitar fundidos"
 
+msgid "整轨快照"
+msgstr "Instantánea de pista completa"
+
+msgid "乐器调优"
+msgstr "Ajuste del instrumento"
+
+msgid "重命名"
+msgstr "Renombrar"
+
+msgid "作用域"
+msgstr "Alcance"
+
 msgid "取消扫描"
 msgstr "Cancelar escaneo"
 

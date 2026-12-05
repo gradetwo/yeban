@@ -3429,6 +3429,18 @@ msgstr "Fade out de 1 compasso"
 msgid "移除淡入淡出"
 msgstr "Remover fades"
 
+msgid "整轨快照"
+msgstr "Instantâneo da faixa inteira"
+
+msgid "乐器调优"
+msgstr "Ajuste do instrumento"
+
+msgid "重命名"
+msgstr "Renomear"
+
+msgid "作用域"
+msgstr "Escopo"
+
 msgid "取消扫描"
 msgstr "Cancelar verificação"
 

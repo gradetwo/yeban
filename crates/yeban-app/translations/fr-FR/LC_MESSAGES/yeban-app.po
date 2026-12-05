@@ -3429,6 +3429,18 @@ msgstr "Fondu de sortie 1 mesure"
 msgid "移除淡入淡出"
 msgstr "Supprimer les fondus"
 
+msgid "整轨快照"
+msgstr "Instantané de piste complète"
+
+msgid "乐器调优"
+msgstr "Réglage de l’instrument"
+
+msgid "重命名"
+msgstr "Renommer"
+
+msgid "作用域"
+msgstr "Portée"
+
 msgid "取消扫描"
 msgstr "Annuler l’analyse"
 

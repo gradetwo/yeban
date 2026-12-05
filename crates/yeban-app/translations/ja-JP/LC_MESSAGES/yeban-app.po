@@ -3429,6 +3429,18 @@ msgstr "1小節のフェードアウト"
 msgid "移除淡入淡出"
 msgstr "フェードを削除"
 
+msgid "整轨快照"
+msgstr "トラック全体のスナップショット"
+
+msgid "乐器调优"
+msgstr "楽器チューニング"
+
+msgid "重命名"
+msgstr "名前を変更"
+
+msgid "作用域"
+msgstr "スコープ"
+
 msgid "取消扫描"
 msgstr "スキャンをキャンセル"
 

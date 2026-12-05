@@ -30280,15 +30280,38 @@ pub fn preset_scope_for_track(
     }
 }
 
+/// 预制清单的测试接缝（T-FIX-2005388）：生产为 `None`；判据可按住清单线程，
+/// 证明应用/保存回调不等待磁盘扫描。只在 `#[cfg(feature = "in-process-mcp")]`
+/// 的接线里读取。
+#[cfg(feature = "in-process-mcp")]
+pub type PresetListHook = std::sync::Arc<dyn Fn() + Send + Sync>;
+
+#[cfg(feature = "in-process-mcp")]
+static PRESET_LIST_HOOK: std::sync::Mutex<Option<PresetListHook>> = std::sync::Mutex::new(None);
+
+/// 安装/清除清单线程接缝（测试用；⛔ 生产路径不调用）。
+#[cfg(feature = "in-process-mcp")]
+pub fn set_preset_list_hook(hook: Option<PresetListHook>) {
+    *PRESET_LIST_HOOK.lock().expect("预制清单接缝锁") = hook;
+}
+
+#[cfg(feature = "in-process-mcp")]
+fn preset_list_hook() -> Option<PresetListHook> {
+    PRESET_LIST_HOOK.lock().expect("预制清单接缝锁").clone()
+}
+
 /// **原生预制库的 GUI 接线（T-FIX-77）**。
 ///
-/// 四个动作与 MCP 工具共用同一份构造：
+/// 六个动作与 MCP 工具共用同一份构造：
 /// - 列出：工厂 + 用户库（`preset::list_presets_json("all", None)`)，
 ///   再并入**当前工程内嵌副本**（T-FIX-807）——同一份 `embedded` 表既供列表
-///   又供 resolve / bypass，⛔ 不再使用空表；
+///   又供 resolve / bypass，⛔ 不再使用空表；清单在后台线程构建（T-FIX-2005388），
+///   ⛔ 不在 UI 线程扫样本目录；
 /// - 应用：`preset::resolve_preset` + `preset::build_apply_ops`（缺省五类）；
 /// - 另存：`preset::build_save_preset` + `preset::write_user_preset_file`
 ///   （同名未显式覆盖时，`Conflict` 的原文直接回到面板的 `error` 行）；
+/// - 删除/重命名：`preset::delete_user_preset` / `preset::rename_user_preset`
+///   （只管 `user:` 文件；被当前工程引用的预制拒绝删除）；
 /// - 旁通：`preset::build_bypass_ops`。
 ///
 /// 所有失败都不吞：`Fault` 的 Display 文本原样写进 `preset-error`，面板不关。
@@ -30349,10 +30372,13 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         ))
     }
 
-    fn rows(
-        port: Option<&Rc<UndoPort>>,
-    ) -> Result<(Vec<crate::ui::PresetRowData>, Option<String>, bool, String), String> {
-        let embedded = embedded_table(port)?;
+    type RowsResult = (Vec<crate::ui::PresetRowData>, Option<String>, bool, String);
+
+    /// 纯数据：不碰 Slint、不碰 `UndoPort`，可在工作线程上跑（T-FIX-2005388）。
+    /// `list_presets_json` 会对六个工厂 SFZ 递归盘点样本（Windows 冷盘可达
+    /// 数十秒），因此**绝不能**在 UI 线程同步调用；内嵌副本由调用方先在
+    /// UI 线程拷出来传进来。
+    fn rows_for(embedded: BTreeMap<String, yeban_model::Preset>) -> Result<RowsResult, String> {
         let listing = preset::list_presets_json("all", None);
         let skipped = skipped_notice(&listing);
         let (sample_library_missing, sample_library_message) =
@@ -30439,28 +30465,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         ))
     }
 
-    fn refresh(ui: &MainWindow, port: Option<&Rc<UndoPort>>) {
-        let mut sample_library_missing = false;
-        let mut sample_library_message = String::new();
-        let rows = match rows(port) {
-            Ok((rows, skipped, missing, message)) => {
-                sample_library_missing = missing;
-                sample_library_message = message;
-                if let Some(message) = skipped {
-                    ui.set_preset_error(message.clone().into());
-                    ui.set_toast_message(format!("[预制] {message}").into());
-                }
-                rows
-            }
-            Err(message) => {
-                ui.set_preset_error(message.clone().into());
-                ui.set_toast_message(format!("[预制] {message}").into());
-                Vec::new()
-            }
-        };
-        ui.set_preset_sample_library_missing(sample_library_missing);
-        ui.set_preset_sample_library_message(sample_library_message.into());
-        ui.set_preset_rows(ModelRc::new(VecModel::from(rows)));
+    fn refresh_current_track(ui: &MainWindow, port: Option<&Rc<UndoPort>>) {
         let Some(project) = port.and_then(|port| port.try_project()) else {
             ui.set_preset_current_track("当前轨：没有打开的工程".into());
             ui.set_preset_has_current(false);
@@ -30486,6 +30491,79 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         );
         ui.set_preset_has_current(state.is_some());
         ui.set_preset_current_bypassed(state.is_some_and(|state| state.bypassed));
+        // 作用域缺省跟当前目标走：绑了采样器的轨默认「乐器调优」，
+        // 内置合成器 / 音频轨默认「整轨快照」；用户仍可随时改。
+        ui.set_preset_save_scope(if track.sampler.is_some() {
+            "instrument".into()
+        } else {
+            "track".into()
+        });
+    }
+
+    /// 行清单在**工作线程**上构建（T-FIX-2005388）。
+    ///
+    /// `list_presets_json` 会为六个工厂 SFZ 递归扫样本目录；Windows 冷盘上实测
+    /// 可到 30 秒以上。修复前「应用工厂预制」成功后同步 `refresh()` 又扫一遍，
+    /// 窗口因此卡死。这里 UI 线程只做三件便宜事：拷内嵌字节、登记 generation、
+    /// 起线程；结果经 `invoke_from_event_loop` 回到 UI 线程，旧 generation 丢弃。
+    fn refresh_rows_async(
+        ui: &MainWindow,
+        port: Option<&Rc<UndoPort>>,
+        generation: &std::sync::Arc<std::sync::atomic::AtomicU64>,
+    ) {
+        let embedded = match embedded_table(port) {
+            Ok(table) => table,
+            Err(message) => return fail(ui, message),
+        };
+        let generation_now = generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let generation_for_worker = std::sync::Arc::clone(generation);
+        let weak = ui.as_weak();
+        let spawn = std::thread::Builder::new()
+            .name("preset-library-list".to_owned())
+            .spawn(move || {
+                if let Some(hook) = preset_list_hook() {
+                    hook();
+                }
+                let result = rows_for(embedded);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if generation_for_worker.load(std::sync::atomic::Ordering::SeqCst)
+                        != generation_now
+                    {
+                        return;
+                    }
+                    let Some(ui) = weak.upgrade() else {
+                        return;
+                    };
+                    match result {
+                        Ok((rows, skipped, missing, message)) => {
+                            if let Some(message) = skipped {
+                                ui.set_preset_error(message.clone().into());
+                                ui.set_toast_message(format!("[预制] {message}").into());
+                            }
+                            ui.set_preset_sample_library_missing(missing);
+                            ui.set_preset_sample_library_message(message.into());
+                            ui.set_preset_rows(ModelRc::new(VecModel::from(rows)));
+                        }
+                        Err(message) => {
+                            ui.set_preset_error(message.clone().into());
+                            ui.set_toast_message(format!("[预制] {message}").into());
+                            ui.set_preset_rows(ModelRc::new(VecModel::from(Vec::new())));
+                        }
+                    }
+                });
+            });
+        if let Err(error) = spawn {
+            fail(ui, format!("预制库清单工作线程启动失败：{error}"));
+        }
+    }
+
+    fn refresh(
+        ui: &MainWindow,
+        port: Option<&Rc<UndoPort>>,
+        generation: &std::sync::Arc<std::sync::atomic::AtomicU64>,
+    ) {
+        refresh_current_track(ui, port);
+        refresh_rows_async(ui, port, generation);
     }
 
     fn fail(ui: &MainWindow, message: String) {
@@ -30498,17 +30576,21 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         ui.set_toast_message(format!("[预制] {message}").into());
     }
 
+    // 清单 refresh 的 generation：慢线程回来时只认最新一次，旧结果直接丢。
+    let generation = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+
     // 打开面板：先投影当前清单与当前轨状态（不缓存陈旧行）。
     {
         let weak = ui.as_weak();
         let port_open = port.clone();
+        let generation = std::sync::Arc::clone(&generation);
         ui.on_open_preset_library(move || {
             let Some(ui) = weak.upgrade() else {
                 debug_assert!(false, "MainWindow 在回调执行期间被销毁");
                 return;
             };
             ui.set_preset_error("".into());
-            refresh(&ui, port_open.as_ref());
+            refresh(&ui, port_open.as_ref(), &generation);
             ui.set_preset_library_open(true);
         });
     }
@@ -30517,6 +30599,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         let port_apply = port.clone();
+        let generation = std::sync::Arc::clone(&generation);
         ui.on_preset_apply(move |preset_id| {
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -30554,7 +30637,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             ) {
                 return fail(&ui, format!("提交被拒：{refusal}"));
             }
-            refresh(&ui, Some(port));
+            refresh(&ui, Some(port), &generation);
             let mut message = format!("已应用「{}」到 {track_id}", preset.name);
             if !sends_skipped.is_empty() {
                 message.push_str(&format!("；跳过发送：{}", sends_skipped.join(", ")));
@@ -30570,7 +30653,8 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     {
         let weak = ui.as_weak();
         let port_save = port.clone();
-        ui.on_preset_save(move |name| {
+        let generation = std::sync::Arc::clone(&generation);
+        ui.on_preset_save(move |name, scope| {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
@@ -30597,7 +30681,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 return fail(&ui, fault_text(&error));
             }
             ui.set_preset_save_name("".into());
-            refresh(&ui, Some(port));
+            refresh(&ui, Some(port), &generation);
             succeed(
                 &ui,
                 &format!(
@@ -30613,10 +30697,157 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         });
     }
 
+    // 删除：只删用户库文件（工厂预制是编译期内嵌表，不可删）。
+    // 当前工程正在引用该预制 ⇒ 响亮拒绝，避免把轨上的引用删成悬空。
+    {
+        let weak = ui.as_weak();
+        let port_delete = port.clone();
+        let generation = std::sync::Arc::clone(&generation);
+        ui.on_preset_delete(move |preset_id| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Some(port) = port_delete.as_ref() else {
+                return fail(&ui, "当前没有可提交的工程会话".to_owned());
+            };
+            let Some(project) = port.try_project() else {
+                return fail(&ui, "当前没有打开的工程".to_owned());
+            };
+            if let Some(track) = project.tracks.values().find(|track| {
+                track
+                    .preset
+                    .as_ref()
+                    .and_then(|state| state.preset_id.as_deref())
+                    == Some(preset_id.as_str())
+            }) {
+                return fail(
+                    &ui,
+                    format!(
+                        "预制 `{preset_id}` 正被当前工程的音轨「{}」引用；先换掉该轨的预制再删",
+                        track.name
+                    ),
+                );
+            }
+            let entry = yeban_model::preset::embedded_entry_name(preset_id.as_str());
+            let mut entries = port.embedded_presets();
+            let had_embedded = entry
+                .as_ref()
+                .is_some_and(|entry| entries.iter().any(|(known, _)| known == entry));
+            match preset::delete_user_preset(preset_id.as_str()) {
+                Ok(path) => {
+                    entries.retain(|(known, _)| Some(known.as_str()) != entry.as_deref());
+                    port.replace_embedded_presets(entries);
+                    refresh(&ui, Some(port), &generation);
+                    succeed(
+                        &ui,
+                        &format!("已删除用户预制 `{preset_id}`（{}）", path.display()),
+                    );
+                }
+                Err(error)
+                    if had_embedded
+                        && matches!(
+                            error,
+                            yeban_mcp::domain::error::Fault::Domain {
+                                code: yeban_mcp::tools::ErrorCode::EntityNotFound,
+                                ..
+                            }
+                        ) =>
+                {
+                    // 只在工程内嵌副本里、用户库从未写过：仍然允许删掉内嵌那一份。
+                    entries.retain(|(known, _)| Some(known.as_str()) != entry.as_deref());
+                    port.replace_embedded_presets(entries);
+                    refresh(&ui, Some(port), &generation);
+                    succeed(&ui, &format!("已删除工程内嵌预制 `{preset_id}`"));
+                }
+                Err(error) => fail(&ui, fault_text(&error)),
+            }
+        });
+    }
+
+    // 重命名：只改显示名，标识与文件名不动（工程引用继续有效）。
+    // 用户库文件与工程内嵌副本若同时存在，两份一起改，避免列表与 resolve 分叉。
+    {
+        let weak = ui.as_weak();
+        let port_rename = port.clone();
+        let generation = std::sync::Arc::clone(&generation);
+        ui.on_preset_rename(move |preset_id, name| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let Some(port) = port_rename.as_ref() else {
+                return fail(&ui, "当前没有可提交的工程会话".to_owned());
+            };
+            let trimmed = name.trim();
+            if trimmed.is_empty() {
+                return fail(&ui, "预制名不得为空".to_owned());
+            }
+            let entry = yeban_model::preset::embedded_entry_name(preset_id.as_str());
+            let mut entries = port.embedded_presets();
+            let embedded_preset = entry.as_ref().and_then(|entry| {
+                entries
+                    .iter()
+                    .find(|(known, _)| known == entry)
+                    .and_then(|(_, bytes)| yeban_model::Preset::parse(bytes).ok())
+            });
+            let library_path = preset::user_preset_path(preset_id.as_str()).ok();
+            let library_exists = library_path.as_ref().is_some_and(|path| path.is_file());
+            if !library_exists && embedded_preset.is_none() {
+                return fail(
+                    &ui,
+                    format!("预制 `{preset_id}` 既不在用户库，也不在工程内嵌副本里"),
+                );
+            }
+            if library_exists {
+                match preset::rename_user_preset(preset_id.as_str(), trimmed) {
+                    Ok((_, path)) => {
+                        // 改完的内嵌副本必须跟着换名，否则列表仍显示旧名。
+                        if let Some(entry) = entry.as_ref()
+                            && let Some(index) =
+                                entries.iter().position(|(known, _)| known == entry)
+                            && let Ok(mut preset) = yeban_model::Preset::parse(&entries[index].1)
+                        {
+                            preset.name = trimmed.to_owned();
+                            if let Ok(bytes) = serde_json::to_vec(&preset) {
+                                entries[index].1 = bytes;
+                            }
+                        }
+                        port.replace_embedded_presets(entries);
+                        refresh(&ui, Some(port), &generation);
+                        succeed(
+                            &ui,
+                            &format!("已重命名为「{trimmed}」（{}）", path.display()),
+                        );
+                    }
+                    Err(error) => fail(&ui, fault_text(&error)),
+                }
+            } else if let Some(entry) = entry.as_ref() {
+                let index = entries
+                    .iter()
+                    .position(|(known, _)| known == entry)
+                    .expect("已在上面确认内嵌副本存在");
+                let mut preset = yeban_model::Preset::parse(&entries[index].1)
+                    .expect("上面已成功解析过同一份字节");
+                preset.name = trimmed.to_owned();
+                match serde_json::to_vec(&preset) {
+                    Ok(bytes) => {
+                        entries[index].1 = bytes;
+                        port.replace_embedded_presets(entries);
+                        refresh(&ui, Some(port), &generation);
+                        succeed(&ui, &format!("已重命名工程内嵌预制为「{trimmed}」"));
+                    }
+                    Err(error) => fail(&ui, format!("内嵌预制序列化失败：{error}")),
+                }
+            } else {
+                fail(&ui, "预制重命名路径缺失".to_owned());
+            }
+        });
+    }
+
     // 旁通：只作用于当前轨；没有预制状态时构造层会给出原文。
     {
         let weak = ui.as_weak();
         let port_bypass = port.clone();
+        let generation = std::sync::Arc::clone(&generation);
         ui.on_preset_bypass_toggle(move |bypassed| {
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -30646,7 +30877,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             if let Err(refusal) = port.commit_ops(now_ms(), &message, ops) {
                 return fail(&ui, format!("提交被拒：{refusal}"));
             }
-            refresh(&ui, Some(port));
+            refresh(&ui, Some(port), &generation);
             let mut message = if bypassed {
                 format!("已旁通 {track_id} 的预制处理")
             } else {

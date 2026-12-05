@@ -1580,6 +1580,103 @@ pub fn write_user_preset_file(path: &std::path::Path, preset: &Preset) -> Result
     Ok(())
 }
 
+/// 删除用户库里的一份 `user:` 预制（T-FIX-2005388）。
+///
+/// 只认用户库文件：`sys:` 工厂预制是编译期内嵌的发行表，**不是**可删文件；
+/// 文件不存在 ⇒ `ENTITY_NOT_FOUND`（⛔ 不把“已经没了”静默成成功）。
+///
+/// 目录安全：路径只由 `user_preset_path` 从标识派生，标识先过
+/// [`validate_preset_id`]（用户标识不得含 `:` / `/`），因此不会越出用户库。
+///
+/// # Errors
+///
+/// 标识不是 `user:`、文件不存在、删除失败。
+pub fn delete_user_preset(id: &str) -> Result<PathBuf, Fault> {
+    if !id.starts_with("user:") {
+        return Err(Fault::domain(
+            ErrorCode::InvalidParameterRange,
+            format!("只能删除用户预制（`user:`），工厂预制 `{id}` 是内嵌发行表，不可删"),
+        ));
+    }
+    validate_preset_id(id).map_err(|_| {
+        Fault::domain(
+            ErrorCode::InvalidParameterRange,
+            format!("预制标识 `{id}` 不合法"),
+        )
+    })?;
+    let path = user_preset_path(id)?;
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(path),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Fault::domain(
+            ErrorCode::EntityNotFound,
+            format!("用户预制 `{id}` 不存在（{}）", path.display()),
+        )),
+        Err(error) => Err(Fault::domain(
+            ErrorCode::IoError,
+            format!("删除用户预制 {} 失败：{error}", path.display()),
+        )),
+    }
+}
+
+/// 重命名用户库里的一份 `user:` 预制（T-FIX-2005388）。
+///
+/// 只改显示名，**不换标识、不换文件**（标识由 `user:` + ULID 派生，引用它的
+/// 工程与内嵌副本继续有效）。新名为空 / 与库里其它预制重名 ⇒ 响亮拒绝；
+/// 原名不存在 ⇒ `ENTITY_NOT_FOUND`。写盘复用 [`write_user_preset_file`] 的
+/// 同目录临时文件 + fsync + rename，失败时旧文件不受影响。
+///
+/// # Errors
+///
+/// 非用户标识、文件不存在、新名为空、重名、读写盘失败、序列化超限。
+pub fn rename_user_preset(id: &str, new_name: &str) -> Result<(Preset, PathBuf), Fault> {
+    if !id.starts_with("user:") {
+        return Err(Fault::domain(
+            ErrorCode::InvalidParameterRange,
+            format!("只能重命名用户预制（`user:`），工厂预制 `{id}` 是内嵌发行表，不可改"),
+        ));
+    }
+    validate_preset_id(id).map_err(|_| {
+        Fault::domain(
+            ErrorCode::InvalidParameterRange,
+            format!("预制标识 `{id}` 不合法"),
+        )
+    })?;
+    let name = new_name.trim();
+    if name.is_empty() {
+        return Err(preset_fault("`name` 不得为空".to_owned()));
+    }
+    let path = user_preset_path(id)?;
+    if !path.is_file() {
+        return Err(Fault::domain(
+            ErrorCode::EntityNotFound,
+            format!("用户预制 `{id}` 不存在（{}）", path.display()),
+        ));
+    }
+    let bytes = super::store::read_bounded(&path, 16 * 1024 * 1024, "用户预制")?;
+    let mut preset = Preset::parse(&bytes).map_err(|error| {
+        Fault::domain(
+            ErrorCode::InvalidParameterRange,
+            format!("用户预制 `{id}` 解析失败：{error}"),
+        )
+    })?;
+    let (existing, _) = user_library_presets();
+    if let Some((other, _)) = existing
+        .iter()
+        .find(|(candidate, _)| candidate.name == name && candidate.id != id)
+    {
+        return Err(Fault::domain(
+            ErrorCode::Conflict,
+            format!(
+                "用户库里已有同名预制 `{name}`（{}），重命名会撞名",
+                other.id
+            ),
+        ));
+    }
+    preset.name = name.to_owned();
+    write_user_preset_file(&path, &preset)?;
+    Ok((preset, path))
+}
+
 /// 保存时要内嵌进工程包的用户预制（设计稿 §5）：轨引用的每个 `user:` 预制
 /// 先查会话内嵌副本，再查用户库；`include = false` 时一个都不带（接收方
 /// 打开缺预制会响亮报错）；查不到 ⇒ 响亮拒绝保存，不静默写出缺件工程。

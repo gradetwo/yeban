@@ -26,10 +26,16 @@ export component PresetLibraryDialog inherits Rectangle {
     in property <string> sample-library-status: "";
     in property <bool> sample-library-downloading: false;
     in-out property <string> save-name: "";
+    // T-FIX-2005388：另存作用域由目标选择，不再固定 `instrument`。
+    // `track` = 整轨快照（设备链 / 推子声相 / 宏都带走，内置合成器轨也能存）；
+    // `instrument` = 乐器调优（要求轨绑定已知采样器）。
+    in-out property <string> save-scope: "track";
     in-out property <string> error: "";
 
     callback apply-preset(string);
-    callback save-preset(string);
+    callback save-preset(string, string);
+    callback delete-preset(string);
+    callback rename-preset(string, string);
     callback bypass-toggle(bool);
     callback download-sample-library();
     callback close();
@@ -255,10 +261,98 @@ export component PresetLibraryDialog inherits Rectangle {
             }
         }
 
-        // 另存行
+        // 作用域选择行（T-FIX-2005388）：`track` / `instrument` 二选一。
         Rectangle {
             x: Tokens.space-6;
             y: root.sample-library-missing ? 172px : 108px;
+            width: parent.width - 48px;
+            height: 24px;
+            background: transparent;
+
+            UiText {
+                x: 0;
+                y: 0;
+                width: 64px;
+                height: parent.height;
+                text: @tr("作用域");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                x: 72px;
+                y: 0;
+                width: 104px;
+                height: parent.height;
+                background: root.save-scope == "track" ? Tokens.gold-deep : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: root.save-scope == "track" ? Tokens.gold-deep : Tokens.line;
+                accessible-role: button;
+                accessible-id: "preset-save-scope-track";
+                accessible-label: @tr("整轨快照");
+                accessible-action-default => { root.save-scope = "track"; }
+
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("整轨快照");
+                    color: root.save-scope == "track" ? Tokens.gold-bright : Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.save-scope = "track"; }
+                }
+            }
+
+            Rectangle {
+                x: 184px;
+                y: 0;
+                width: 104px;
+                height: parent.height;
+                background: root.save-scope == "instrument" ? Tokens.gold-deep : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
+                border-radius: Tokens.radius-sm;
+                border-width: 1px;
+                border-color: root.save-scope == "instrument" ? Tokens.gold-deep : Tokens.line;
+                accessible-role: button;
+                accessible-id: "preset-save-scope-instrument";
+                accessible-label: @tr("乐器调优");
+                accessible-action-default => { root.save-scope = "instrument"; }
+
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("乐器调优");
+                    color: root.save-scope == "instrument" ? Tokens.gold-bright : Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.save-scope = "instrument"; }
+                }
+            }
+        }
+
+        // 另存行
+        Rectangle {
+            x: Tokens.space-6;
+            y: root.sample-library-missing ? 200px : 136px;
             width: parent.width - 48px;
             height: 36px;
             background: transparent;
@@ -292,7 +386,7 @@ export component PresetLibraryDialog inherits Rectangle {
                     accessible-value: root.save-name;
                     accessible-read-only: false;
                     edited => { root.error = ""; }
-                    accepted => { root.save-preset(root.save-name); }
+                    accepted => { root.save-preset(root.save-name, root.save-scope); }
                 }
                 // T-FIX-2005458：鼠标点名称栏显式取焦。遮罩/外层 TouchArea 会先
                 // 收到指针事件，TextInput 自身没拿到 ⇒ 看得见但打不了字。
@@ -315,7 +409,7 @@ export component PresetLibraryDialog inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "preset-save-button";
                 accessible-label: @tr("另存当前轨为预制");
-                accessible-action-default => { root.save-preset(root.save-name); }
+                accessible-action-default => { root.save-preset(root.save-name, root.save-scope); }
 
                 UiText {
                     x: 0;
@@ -335,7 +429,7 @@ export component PresetLibraryDialog inherits Rectangle {
                     mouse-cursor: MouseCursor.pointer;
                     width: parent.width;
                     height: parent.height;
-                    clicked => { root.save-preset(root.save-name); }
+                    clicked => { root.save-preset(root.save-name, root.save-scope); }
                 }
             }
         }
@@ -343,7 +437,7 @@ export component PresetLibraryDialog inherits Rectangle {
         // 失败原文（空串 = 不占位；有失败就响亮摆在这里，弹窗不关）
         if root.error != "" : Rectangle {
             x: Tokens.space-6;
-            y: root.sample-library-missing ? 214px : 150px;
+            y: root.sample-library-missing ? 242px : 178px;
             width: parent.width - 48px;
             height: 32px;
             background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
@@ -367,7 +461,7 @@ export component PresetLibraryDialog inherits Rectangle {
         // 列表
         Rectangle {
             x: Tokens.space-6;
-            y: (root.sample-library-missing ? 64px : 0px) + (root.error != "" ? 190px : 154px);
+            y: (root.sample-library-missing ? 64px : 0px) + (root.error != "" ? 218px : 182px);
             width: parent.width - 48px;
             height: parent.height - self.y - 24px;
             background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
@@ -409,12 +503,47 @@ export component PresetLibraryDialog inherits Rectangle {
                     clip: true;
                     background: Tokens.texture-physical ? (row-touch.has-hover ? Tokens.raised-brush : transparent) : (row-touch.has-hover ? Tokens.bg-raised : transparent);
 
-                    UiText {
+                    row-touch := TouchArea {
+                        x: 0;
+                        y: 0;
+                        width: parent.width - 120px;
+                        height: parent.height;
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.apply-preset(row.id); }
+                    }
+
+                    // 用户预制名可直接编辑：回车提交即重命名（标识与文件不动）。
+                    if row.kind == "user" : ImeAwareTextInput {
                         x: Tokens.space-4;
                         y: 5px;
-                        width: parent.width - 112px;
+                        width: parent.width - 128px;
                         height: 18px;
-                        text: row.name + (row.kind == "system" ? @tr("  ·  工厂") : @tr("  ·  用户"));
+                        text: row.name;
+                        single-line: true;
+                        font-family: Tokens.font-ui;
+                        color: Tokens.ink-1;
+                        font-size: Tokens.font-size-sm;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        accessible-role: text-input;
+                        accessible-id: "preset-rename-" + row-index;
+                        accessible-label: @tr("重命名");
+                        accessible-value: row.name;
+                        accessible-read-only: false;
+                        edited => { root.error = ""; }
+                        accepted => {
+                            if (self.text != row.name) {
+                                root.rename-preset(row.id, self.text);
+                            }
+                        }
+                    }
+
+                    if row.kind != "user" : UiText {
+                        x: Tokens.space-4;
+                        y: 5px;
+                        width: parent.width - 128px;
+                        height: 18px;
+                        text: row.name + @tr("  ·  工厂");
                         color: Tokens.ink-1;
                         font-size: Tokens.font-size-sm;
                         font-weight: 600;
@@ -424,7 +553,7 @@ export component PresetLibraryDialog inherits Rectangle {
                     UiText {
                         x: Tokens.space-4;
                         y: 23px;
-                        width: parent.width - 112px;
+                        width: parent.width - 120px;
                         height: 14px;
                         text: row.detail;
                         color: Tokens.ink-2;
@@ -433,9 +562,9 @@ export component PresetLibraryDialog inherits Rectangle {
                     }
 
                     Rectangle {
-                        x: parent.width - 92px;
+                        x: parent.width - 108px;
                         y: 10px;
-                        width: 80px;
+                        width: 48px;
                         height: 24px;
                         background: Tokens.gold-deep;
                         border-radius: Tokens.radius-sm;
@@ -464,13 +593,39 @@ export component PresetLibraryDialog inherits Rectangle {
                         }
                     }
 
-                    row-touch := TouchArea {
-                        x: 0;
-                        y: 0;
-                        width: parent.width - 100px;
-                        height: parent.height;
-                        mouse-cursor: MouseCursor.pointer;
-                        clicked => { root.apply-preset(row.id); }
+                    // 删除入口只对用户库文件出现；工厂预制是内嵌发行表，没有删除按钮。
+                    if row.kind == "user" : Rectangle {
+                        x: parent.width - 56px;
+                        y: 10px;
+                        width: 46px;
+                        height: 24px;
+                        background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
+                        border-radius: Tokens.radius-sm;
+                        border-width: 1px;
+                        border-color: Tokens.record-red;
+                        accessible-role: button;
+                        accessible-id: "preset-delete-" + row-index;
+                        accessible-label: row.name + " · " + @tr("删除");
+                        accessible-action-default => { root.delete-preset(row.id); }
+
+                        UiText {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: @tr("删除");
+                            color: Tokens.record-red;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            width: parent.width;
+                            height: parent.height;
+                            clicked => { root.delete-preset(row.id); }
+                        }
                     }
                 }
             }

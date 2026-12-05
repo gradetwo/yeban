@@ -3429,6 +3429,18 @@ msgstr "1 Takt ausblenden"
 msgid "移除淡入淡出"
 msgstr "Fades entfernen"
 
+msgid "整轨快照"
+msgstr "Gesamter-Track-Snapshot"
+
+msgid "乐器调优"
+msgstr "Instrumentabstimmung"
+
+msgid "重命名"
+msgstr "Umbenennen"
+
+msgid "作用域"
+msgstr "Bereich"
+
 msgid "取消扫描"
 msgstr "Scan abbrechen"
 

@@ -3429,6 +3429,18 @@ msgstr "Fade out 1 bar"
 msgid "移除淡入淡出"
 msgstr "Remove fades"
 
+msgid "整轨快照"
+msgstr "Whole-track snapshot"
+
+msgid "乐器调优"
+msgstr "Instrument tuning"
+
+msgid "重命名"
+msgstr "Rename"
+
+msgid "作用域"
+msgstr "Scope"
+
 msgid "取消扫描"
 msgstr "Cancel scan"
 

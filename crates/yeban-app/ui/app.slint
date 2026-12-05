@@ -1409,6 +1409,8 @@ export component MainWindow inherits Window {
     in-out property <bool> preset-has-current: false;
     in-out property <bool> preset-current-bypassed: false;
     in-out property <string> preset-save-name: "";
+    // T-FIX-2005388：另存作用域（"track" = 整轨快照 / "instrument" = 乐器调优）。
+    in-out property <string> preset-save-scope: "track";
     in-out property <string> preset-error: "";
     // T-FIX-2004885（重做 T-FIX-1924）：采样库整库缺失时，面板不逐条画
     // `FileNotFound`，改为一条结构化说明 + “下载采样库”按钮。
@@ -1899,7 +1901,9 @@ export component MainWindow inherits Window {
     callback template-search-changed(string);
     callback open-preset-library();
     callback preset-apply(string);
-    callback preset-save(string);
+    callback preset-save(string, string);
+    callback preset-delete(string);
+    callback preset-rename(string, string);
     callback preset-bypass-toggle(bool);
     callback toggle-ai-drawer();
     callback toggle-metronome();
@@ -4468,6 +4472,7 @@ export component MainWindow inherits Window {
             has-current-preset: root.preset-has-current;
             current-bypassed: root.preset-current-bypassed;
             save-name <=> root.preset-save-name;
+            save-scope <=> root.preset-save-scope;
             error <=> root.preset-error;
             sample-library-missing: root.preset-sample-library-missing;
             sample-library-message: root.preset-sample-library-message;
@@ -4475,7 +4480,9 @@ export component MainWindow inherits Window {
             sample-library-downloading: root.sample-library-downloading;
             download-sample-library => { root.sample-library-download(); }
             apply-preset(id) => { root.preset-apply(id); }
-            save-preset(name) => { root.preset-save(name); }
+            save-preset(name, scope) => { root.preset-save(name, scope); }
+            delete-preset(id) => { root.preset-delete(id); }
+            rename-preset(id, name) => { root.preset-rename(id, name); }
             bypass-toggle(bypassed) => { root.preset-bypass-toggle(bypassed); }
             close => { root.preset-library-open = false; }
         }

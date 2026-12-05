@@ -11,8 +11,7 @@ use yeban_app::host;
 use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
 use yeban_model::Preset;
-use yeban_ui_test_port::Size;
-use yeban_ui_test_port::render::Tier1Window;
+use yeban_ui_test_port::inspect::install_testing_backend_with_event_loop;
 
 const NOW_MS: u64 = 1_760_000_000_000;
 const GOOD_ID: &str = "user:01J810GOODPRESET0000000000";
@@ -63,7 +62,7 @@ fn skipped_broken_user_preset_is_reported_while_other_rows_still_list() {
     std::fs::write(library.join(BAD_NAME), b"{ this is not a preset").expect("写坏预制");
 
     let project = yeban_model::samples::demo_project();
-    let _tier1 = Tier1Window::install(Size::new(1440, 900)).expect("装 Tier-1 无头平台");
+    install_testing_backend_with_event_loop();
     let view = ViewState::from_project(&project).expect("投影");
     let scene = DemoScene::from_view(&view);
     let ui = host::build_main_window_with_console_tab(&view, &scene, 1).expect("构造窗口");
@@ -73,6 +72,19 @@ fn skipped_broken_user_preset_is_reported_while_other_rows_still_list() {
     host::wire_preset_library(&ui, Some(port));
 
     ui.invoke_open_preset_library();
+    // 行清单在后台线程构建（T-FIX-2005388）⇒ 必须排空事件循环直到坏文件冒出来。
+    for _ in 0..3000 {
+        slint::quit_event_loop().expect("无头平台必须提供事件循环 proxy");
+        slint::run_event_loop().expect("无头事件循环必须正常返回");
+        let rows = ui.get_preset_rows();
+        if (0..rows.row_count()).any(|index| {
+            rows.row_data(index)
+                .is_some_and(|row| row.id.as_str() == GOOD_ID)
+        }) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     let rows = ui.get_preset_rows();
     assert!(
         rows.iter().any(|row| row.id.as_str() == GOOD_ID),

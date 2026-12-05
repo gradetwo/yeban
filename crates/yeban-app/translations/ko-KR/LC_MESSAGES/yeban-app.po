@@ -3429,6 +3429,18 @@ msgstr "1마디 페이드 아웃"
 msgid "移除淡入淡出"
 msgstr "페이드 제거"
 
+msgid "整轨快照"
+msgstr "트랙 전체 스냅샷"
+
+msgid "乐器调优"
+msgstr "악기 튜닝"
+
+msgid "重命名"
+msgstr "이름 바꾸기"
+
+msgid "作用域"
+msgstr "범위"
+
 msgid "取消扫描"
 msgstr "검사 취소"
 
