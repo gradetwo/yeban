@@ -146,7 +146,7 @@ On the ``New Project'' tab of the startup chooser you can set a few basics for t
 empty project; they are written into the new project:
 
 \begin{itemize}
-  \item \textbf{Tempo (BPM)}: accepted range 20--999; out-of-range or invalid input is folded back into the legal domain.
+  \item \textbf{Tempo (BPM)}: accepted range 20--999; out-of-range or invalid input is rejected; the previous value is kept.
   \item \textbf{Key signature}: it can be unset (the factory state of a canonical empty project), or use sharps/flats from $-7$ to $+7$.
   \item \textbf{Time signature}: numerator 1--32; denominator only 1, 2, 4, 8, 16 or 32.
   \item \textbf{Sample rate}: the project's audio sample rate; only five enum values are accepted: 44.1 / 48 / 88.2 / 96 / 192 kHz — not an arbitrary Hz value (the new-project dropdown offers exactly these five).
