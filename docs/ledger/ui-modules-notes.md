@@ -12,7 +12,7 @@
 | :--- | :--- | :--- |
 | `ui/app.slint` 的 `export-diagnostics` 导出什么格式？ | `crates/yeban-app/src/host.rs:2869`（改前）`ui.on_export_diagnostics(move \|\| { port.perform(UiAction::ExportDiagnostics) })`；`crates/yeban-app/src/undo.rs:470` 落到 `yeban_diagnostics::export_diagnostics(&dir, inputs)` | **不是** WAV。是 env / git / 日志的诊断 **zip**（`[D56]`） |
 | 界面里有没有 WAV 导出？ | `grep -rn "wav\|WAV" crates/yeban-app/ui/` 只命中 `transport.slint` 的录音键注释与 `tokens.slint` 的 `record-red` 色标 —— **零** WAV 入口 | **没有**。`--export-wav` 只有 CLI |
-| 界面里有没有录音入口？ | `elements.rs` 的 `the_record_button_has_no_click_handler_and_recording_is_unimplemented` 把 `transport-record-button` 的**无点击处理器**钉成机械事实（`rec_area` 无 `clicked`、`transport.slint` 不声明 `callback record`、`app.slint` 不转发 `record =>`） | **没有**。而且既有的那个键承载的是 `[ARCH-REC-001]` 的**声卡**录音缺口，与 `record_wav.rs` 的"控制侧测试音录成 WAV"**不是同一件事** |
+| 界面里有没有录音入口？ | `elements.rs` 的 `the_record_button_has_a_click_handler_and_a_wired_record_callback` 钉着顶栏 `transport-record-button` 的点击落到 `root.toggle-record()`（`wire_record_at`：设备源 / 停录落盘 / 回执）；裸 `R`（`Action::ToggleRecord`）是同一回调的键盘入口（见 §0 附记） | **有**。顶栏录音键（走带栏 ●）与裸 `R` 都是录音入口；`record_wav.rs` 的"控制侧测试音录成 WAV"仍是另一件事（见 §6 第 2 条） |
 | 界面里有没有 SFZ / MIDI 导入？ | `grep -rn "sfz\|midi" crates/yeban-app/ui/`：`sidebar.slint:29` 只有一条**演示字符串** `"SFZ · 323 款采样预置"`（不是入口）；`piano_roll.slint` 的注释提到 MIDI 只是"这是 MIDI 卷帘" | **没有** |
 
 ⇒ 四个模块的 **Rust 侧实现都已存在**（`export_wav.rs` / `import_midi.rs` / `sfz_load.rs` /
@@ -193,10 +193,15 @@ python3 scripts/gates/measure_rss.py --label ui-module-actions-floor-no-render \
 1. **没有原生文件对话框**：四个入口的目标路径只能由宿主的环境变量给出
    （`YEBAN_UI_*_PATH`）。用户**不能**在界面上挑文件 / 挑目录。这是**另一票**
    （需要新的 platform 侧能力；本票的边界）。
-2. **`record-wav` 是"控制侧测试音录成 WAV"**，⛔ **不是**声卡录音。
-   `[ARCH-REC-001]` 要求的"点击录音 Arm 后从声卡物理输入捕获 PCM"在仓库里**仍不存在**，
-   由 `elements.rs` 的 `the_record_button_has_no_click_handler_and_recording_is_unimplemented`
-   继续钉着（顶栏 `transport-record-button` 本票**一位未改**）。
+2. **`record-wav` 是"控制侧测试音录成 WAV"**，⛔ **不是**声卡录音（这一点仍成立）。
+   但本条旧结论的后半句已过期：**录音键已有点击处理与接线**——`elements.rs` 的判据现为
+   `the_record_button_has_a_click_handler_and_a_wired_record_callback`（顶栏
+   `transport-record-button` 的 `clicked` 落到 `root.toggle-record()`，`wire_record_at`：
+   设备源 / 停录落盘 / 回执；裸 `R` 是同一回调的键盘入口，见 §0 附记）；声卡录音的
+   输入源也已落地——`record_device.rs` 的 `DeviceInputSource` 是真设备源（cpal 回调线程
+   喂给 `Recorder` 的后台线程），不再是写死的静音源。`[ARCH-REC-001]` 的“点 Arm 即从
+   声卡捕获 PCM”仍失实（见 ARCH-REC-001 已修正条目）：Arm 只提交 `Op::SetTrackArmed`，
+   录音键才开流。
 3. **本机 macOS 的 `engine_device_leg` 栈溢出**（既有测试，与本票改动无因果关系证据）：
    `cargo test -p yeban-app --all-targets` 在默认 8 MiB 线程栈下，
    `the_device_leg_carries_the_transport_position_of_the_control_driven_engine`

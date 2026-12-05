@@ -17,7 +17,6 @@
 | ch03-tracks-clips | `ch03-clip-matrix` | Clip 激发矩阵，格子按轨排列，其中一格正在触发 |
 | ch04-piano-roll | `ch04-roll-overview` | 钢琴卷帘全景，标出时间标尺、音高车道与键标签、力度泳道 |
 | ch04-piano-roll | `ch04-humanize-dialog` | 人性化对话框，显示时间抖动、力度抖动与强度输入 |
-| ch05-recording-audio | `ch05-record-panel` | 录音面板，显示就绪开关、输入设备选择与电平监测 |
 | ch05-recording-audio | `ch05-audio-clip-edges` | 一个音频片段，标出左右可拖边缘与淡化手柄 |
 | ch05-recording-audio | `ch05-asset-pool` | 资产池面板，列出工程内音频资产与内容哈希 |
 | ch06-automation-modulation | `ch06-automation-lanes` | 编曲区展开的自动化泳道，显示一条带顶点的参数曲线 |
