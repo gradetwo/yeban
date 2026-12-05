@@ -635,6 +635,8 @@ pub enum Op {
 }
 ```
 
+> ⚠ 上面代码块是**节选**（只示 23 个常用变体）；活尖端全量为 **79 个变体**（`crates/yeban-model/src/ops.rs:162`），契约 `schemas/ops.schema.json` 的 `properties.op.oneOf` 为 **80 个分支、79 个唯一名**（`SetTrackFolder` 重复一次，去重另有专单）。
+
 **力度编辑面（velocity editing surface）**：钢琴卷帘底部力度泳道以竖条表示每个音符的
 `MidiNote.velocity`（0..=127，缺省 `music.rs::DEFAULT_VELOCITY = 100`）。拖动一根力度柱时，
 若当前有多个选中音符，则对所有选中音符一并写出 `Op::ModifyNoteVelocity`（一步撤销），
@@ -774,7 +776,7 @@ yeban/
 ├── LEGAL.md                        # 商标免责声明、Slint 双授权政策与合规政策
 ├── CONTRIBUTING.md                 # DCO 贡献协议、代码门禁与 cargo vendor 分发规范
 ├── SECURITY.md                     # 安全政策与漏洞披露通道
-├── assets/                         # 323 款原声乐器采样图谱与出厂预设
+├── assets/                         # 原声乐器采样图谱与出厂预设（已登记 30 款 / 规范目标 323 款，缺口 293）
 │   └── samples/
 │       ├── ATTRIBUTION.md          # 采样资产开源许可与署名清单
 │       └── manifest.json
@@ -790,10 +792,19 @@ yeban/
     │   └── src/                    # Slint 属性绑定与后台事件调度 (支持无头跳过 run_event_loop)
     │
     ├── yeban-model/                # [引擎核心] 960 PPQ 数据模型、ULID、Op 操作日志与撤销树 (零 GUI 依赖)
-    ├── yeban-theory/               # [引擎核心] 159 种流派规则、和弦走向展开与声部连接算法 (零 GUI 依赖)
+    ├── yeban-theory/               # [引擎核心] 182 种流派规则、和弦走向展开与声部连接算法 (零 GUI 依赖)
     ├── yeban-dsp/                  # [引擎核心] 纯数学 DSP 库 (真峰值限制器, SSL 压缩, 通道条, 808/909) (零 GUI 依赖)
     ├── yeban-engine/               # [引擎核心] cpal 声卡直驱、音频实时调度与 SPSC 环形队列 (零 GUI 依赖)
     ├── yeban-sfz/                  # [引擎核心] 零拷贝 SFZ v2 词法解析器与预分配语音池 (零 GUI 依赖)
+    ├── yeban-mix/                   # [引擎核心] 混音台通道条、电平表与控制室表口径
+    ├── yeban-record/                # [引擎核心] 录音会话、输入监控与磁带式 overdub
+    ├── yeban-midi/                  # [引擎核心] MIDI 消息编解码与端口枚举
+    ├── yeban-midi-io/               # [引擎核心] MIDI 设备 I/O 与时钟同步
+    ├── yeban-diagnostics/           # [业务服务] 运行时诊断与健康报告
+    ├── yeban-tui/                   # [业务服务] 终端界面与无头操作入口
+    ├── yeban-otcp/                  # [业务服务] 开放时间码协议（OTCP）实现
+    ├── yeban-ui-mcp/                # [业务服务] UI 侧 MCP 方法层（14 个 ui/* 方法）
+    ├── yeban-ui-test-port/          # [业务服务] 无头 UI 测试适配层（端口 9315）
     ├── yeban-decode/               # [引擎核心] 基于 symphonia 的全格式解码与 rubato 重采样 (零 GUI 依赖)
     ├── yeban-render/               # [引擎核心] Rayon 多核并行离线母带渲染器与 RF64/MIDI 导出 (零 GUI 依赖)
     ├── yeban-mcp/                  # [业务服务] 兼具库 (供 yeban-app 内嵌) 与独立二进制 (stdio 批处理) (零 GUI 依赖)
@@ -926,7 +937,7 @@ yeban/
 
 | 原措辞（已不准确） | 修订后的措辞 | 裁决 | 实测依据 |
 | :--- | :--- | :--- | :--- |
-| §6.1 的 `Op` 全集 | 实测全集为 **31 个变体**（在架构原文基础上依次扩展）：`RemoveSection`/`RemoveScene`（D12）、`AddClip`/`RemoveClip`/`AddRoutingNode`/`RemoveRoutingNode`（D27）、`SetAutomationLane`/`RemoveAutomationLane`（D42/HD-42）、`SetTrackMute`/`SetTrackSolo`（2026-10-08 混音切片）。⚠ 本行是**事实性读数**更正（29 → 31）：**规范要求本身与棘轮判据一字未改**。契约 `schemas/ops.schema.json` 的 `op.oneOf` 与枚举**逐变体对账**（2026-10-08 实测读数：`ops.rs` 的 `enum Op` = **31** 个变体；`schemas/ops.schema.json` 的 `properties.op.oneOf` = **31** 个分支），且有**棘轮判据**（`enum − contract == PENDING_CONTRACT_OPS`，两集合不相交）保证欠账不会静默漂移 | D12, D27, HD-42 | `crates/yeban-model` 的 `op_variants_match_ops_schema_exactly` |
+| §6.1 的 `Op` 全集 | 实测全集为 **79 个变体**（在架构原文基础上依次扩展）：`RemoveSection`/`RemoveScene`（D12）、`AddClip`/`RemoveClip`/`AddRoutingNode`/`RemoveRoutingNode`（D27）、`SetAutomationLane`/`RemoveAutomationLane`（D42/HD-42）、`SetTrackMute`/`SetTrackSolo`（2026-10-08 混音切片）。⚠ 本行是**事实性读数**更正（29 → 31）：**规范要求本身与棘轮判据一字未改**。契约 `schemas/ops.schema.json` 的 `op.oneOf` 与枚举**逐变体对账**（2026-10-08 实测读数：`ops.rs:162` 的 `enum Op` = **79** 个变体；`schemas/ops.schema.json` 的 `properties.op.oneOf` = **80** 个分支、**79** 个唯一名（`SetTrackFolder` 重复一次，去重另有专单）），且有**棘轮判据**（`enum − contract == PENDING_CONTRACT_OPS`，两集合不相交）保证欠账不会静默漂移 | D12, D27, HD-42 | `crates/yeban-model` 的 `op_variants_match_ops_schema_exactly` |
 | 错误码里同时出现 `CYCLE_DETECTED` 与 `ROUTING_CYCLE_DETECTED` | 二者**同义**（都指路由图成环）。对外契约取**联集 20 值**并保留二者以兼容既有样本；**新代码一律用 `ROUTING_CYCLE_DETECTED`**（更准确），`CYCLE_DETECTED` 仅作为既有样本的兼容别名 | D25 | `schemas/mcp-tools.schema.json` 的 `error.code` 联集 |
 | §3.3 的窗函数措辞（"Hann"） | 实现采用**周期 Hann**（`w[n] = 0.5 - 0.5·cos(2πn/N)`，分母是 `N` 而非 `N-1`）。规范若意在**对称 Hann**，需明确写出；当前以**周期 Hann**为准（STFT 重建常数叠加更自然） | D16 | `crates/yeban-dsp` 的窗函数判据 |
 | 重采样 API 点名 `SincFixedIn` / `FftFixedIn` | `rubato 5.0.1` **没有**这两个名字（实际为 `Async::new_sinc` 等）；`symphonia 0.6` 的 EOF/类型名也与旧文档不同。规范按**实际锁定版本**修订 | D26 | `Cargo.toml` 锁定版本 + `yeban-decode` 实测 |
