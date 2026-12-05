@@ -70,6 +70,8 @@ Abhörschalter DIM ($-20$ dB), MONO und SIDE ($S=L-R$). Diese Schalter ändern n
 die Abhöre; sie bewegen keinen Spur-Fader. Der Master-Fader bleibt weiterhin
 Projektzustand, und Änderungen daran werden gespeichert.
 
+Die Lautsprechermatrix wählt außerdem zwischen zwei Abhörbussen: A, das nahfeldstereo-Vollbereichspaar, behält seinen Stereopfad bitgenau unverändert; B, die Einzelmembran-Mono-Referenz, wendet zuerst die amplitudengleiche Summierung $m=(L+R)/2$ an, dann den B-Bus-Gain. B summiert vor DIM/MONO/SIDE, bleibt also immer links = rechts; der Wechsel zu B ändert nur die Abhöre und geht nie in die exportierte Datei.
+
 \screenshot{mixer-console}{Die Mischpult-Konsole ist geöffnet, mindestens drei Kanalzüge sind sichtbar; Master-Fader und Meter sind zu sehen.}
 
 \screenshot{control-room}{Der Kontrollraum ist aufgeklappt; integrierte/kurzzeitige LUFS und dBTP-Spitzenwerte sind sichtbar.}

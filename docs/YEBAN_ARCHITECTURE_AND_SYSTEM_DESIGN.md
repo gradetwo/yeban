@@ -434,6 +434,13 @@ pub struct MidiNote {
 
 ---
 
+### 3.7 控制室监听链：A/B 总线与 DIM/MONO/SIDE
+
+- **[ARCH-RT-006] 控制室监听是导出旁路，不是导出处理**：监听链只在 `EngineRuntime::process_quantum` 的声卡写出前生效；离线/无头渲染置 `monitor_bypass`，监听总线选择、trim、静音与 DIM/MONO/SIDE 全部跳过，导出文件逐位不受影响。
+- **A/B 总线口径**：`MonitorBus::A`（main）是近场全频立体声，保持 T-FIX-191 的旧路径：静音写 0，trim `== 1.0` 一个样本都不碰，否则双声道各乘 trim；A 路不做任何下混。`MonitorBus::B`（alt）是“小振膜单声道参考”，每帧先写等幅下混 `m = (L + R) * 0.5`（不是等功率，不额外加 3 dB），再令 `L = R = m * gain`；B 路因此始终左右相等，静音仍全写 0。
+- **处理顺序**：总线选择与总线级 trim/mute 先跑，B 路下混也在这一级完成；随后才跑全局 SIDE、MONO、DIM。顺序是契约：SIDE 先做差分、MONO 再做下混、DIM 最后乘标量；B 路已在总线级变为单声道，所以 SIDE 之后只剩零差分，MONO 不再改变它。
+- **判据锚点**：`crates/yeban-engine/tests/monitor_bus.rs` 的 B1–B6 逐位钉住 A 路不变、B 路单声道、两路 gain 独立、B 静音/取消静音、绕过与默认 B 单声道；`crates/yeban-engine/src/mixer.rs` 的单元判据同时覆盖 A 路 unity 跳过与 B 路等幅下混。
+
 ## 4. 离线/无头渲染管线与声学自愈 (Rayon & De-clicking)
 
 ### 4.1 多核并行离线母带渲染器 (`crates/yeban-render`)

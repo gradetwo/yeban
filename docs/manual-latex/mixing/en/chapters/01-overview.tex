@@ -67,6 +67,8 @@ short-term loudness, and peak reading, and offers DIM ($-20$ dB), MONO, and SIDE
 not move any track fader. The master fader is still project state, and changes to
 it are saved.
 
+The speaker matrix also selects between two monitor buses: A, the near-field full-range stereo pair, keeps its stereo path bit-for-bit unchanged; B, the single-membrane mono reference, first applies the equal-amplitude downmix $m=(L+R)/2$, then the B-bus gain. B mixes before DIM/MONO/SIDE, so it is always left = right; switching to B changes monitoring only and never enters the exported file.
+
 \screenshot{mixer-console}{The mixer console is open with at least three track channel strips; the master fader and meter are visible.}
 
 \screenshot{control-room}{The control room is expanded and the integrated/short-term LUFS and peak dBTP readings are visible.}

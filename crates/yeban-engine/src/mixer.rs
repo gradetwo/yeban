@@ -577,23 +577,35 @@ pub fn apply_monitor(left: &mut [f32], right: &mut [f32], dim: bool, mono: bool,
     }
 }
 
-/// 监听总线级（T-FIX-191）：把**当前选中总线**的增益 trim／静音作用到一对立体声缓冲上。
+/// 监听总线级（T-FIX-191 / 审计 050）：把**当前选中总线**的增益 trim／静音与
+/// B 路的单声道参考口径作用到一对立体声缓冲上。
 ///
 /// 落点与 [`apply_monitor`] 同一处（`process_quantum`，监听总线最末端），跑在
 /// DIM/MONO/SIDE **之前**：总线增益是该路监听的校准 trim、静音是该路的 mute；
 /// 下游的 DIM/MONO/SIDE 是监听段的全局处理，对选中的那一路生效。
-/// 顺序是**约定**（判据逐位钉住组合结果）：标量增益与 DIM/MONO/SIDE 在数学上
-/// 可交换（只差 1 ulp 以内的浮点舍入），故定死"总线级先定走哪路、该路多响，
-/// 监听开关再对选中的路做差分／下混／衰减" —— 路由在前、处理在后，读起来
-/// 就是信号链本身。
 ///
-/// * `gain`：选中总线的 trim（默认 1.0；`== 1.0` 时整段跳过、一个样本都不碰）；
+/// * **A 路（main，近场全频立体声）**：逐位保持 T-FIX-191 的旧路径 —— 静音写 0、
+///   增益 `== 1.0` 时一个样本都不碰，否则双声道各乘 `gain`。
+/// * **B 路（alt，单声道参考）**：先写 `m = (L+R) * 0.5`（**等幅**下混，不是
+///   等功率；不额外加 3 dB），再令 `L = R = m * gain`。静音仍全写 0。
+///   B 路因此永远是单声道；A 路没有被这套下混碰到。
+///
+/// 顺序是**约定**（判据逐位钉住组合结果）：总线级先定走哪路、该路多响，监听
+/// 开关再对选中的路做差分／下混／衰减 —— 路由在前、处理在后。
+///
+/// * `gain`：选中总线的 trim（默认 1.0）；
 /// * `mute`：选中总线静音 ⇒ 双声道写 0（⛔ 不是"跳过" —— 静音必须真的出 0）。
 ///
-/// 实时约束与 [`apply_monitor`] 同条：逐样本只有乘法／写 0，**零分配、零锁、
+/// 实时约束与 [`apply_monitor`] 同条：逐样本只有加／乘／写 0，**零分配、零锁、
 /// 零 I/O、零除法、零超越函数** [MUST-GATE-001]。两缓冲长度不同时只处理共同
 /// 前缀（`zip` 语义）。
-pub fn apply_monitor_bus(left: &mut [f32], right: &mut [f32], gain: f32, mute: bool) {
+pub fn apply_monitor_bus(
+    left: &mut [f32],
+    right: &mut [f32],
+    bus: MonitorBus,
+    gain: f32,
+    mute: bool,
+) {
     if mute {
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             *l = 0.0;
@@ -601,12 +613,23 @@ pub fn apply_monitor_bus(left: &mut [f32], right: &mut [f32], gain: f32, mute: b
         }
         return;
     }
-    if gain == 1.0 {
-        return;
-    }
-    for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-        *l *= gain;
-        *r *= gain;
+    match bus {
+        MonitorBus::A => {
+            if gain == 1.0 {
+                return;
+            }
+            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                *l *= gain;
+                *r *= gain;
+            }
+        }
+        MonitorBus::B => {
+            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                let m = (*l + *r) * 0.5;
+                *l = m * gain;
+                *r = m * gain;
+            }
+        }
     }
 }
 
@@ -1424,30 +1447,56 @@ mod tests {
         assert!(!next.bus_mute(MonitorBus::B));
     }
 
-    /// T-FIX-191：`apply_monitor_bus` 的公式逐位校验（增益乘法、静音写 0、
-    /// unity 跳过）。
+    /// 审计 050：`apply_monitor_bus` 的公式逐位校验。
+    ///
+    /// A 路保持旧路径（增益乘法、静音写 0、unity 跳过）；B 路是单声道参考，
+    /// 等幅下混 `(L+R)*0.5` 后再乘该路 gain，左右必须逐位相等。
     #[test]
-    fn monitor_bus_gain_mute_and_unity_skip_are_bit_exact() {
+    fn monitor_bus_a_is_bit_exact_and_b_is_true_mono() {
         let orig_left = [0.4f32, -0.8, 0.0, 1.0];
         let orig_right = [-0.2f32, 0.6, 0.0, -1.0];
         let bits = |buf: &[f32]| buf.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
 
-        // 增益 0.5 ⇒ 双声道逐位 == 原值 × 0.5。
+        // A 路：增益 0.5 ⇒ 双声道逐位 == 原值 × 0.5。
         let (mut left, mut right) = (orig_left, orig_right);
-        apply_monitor_bus(&mut left, &mut right, 0.5, false);
+        apply_monitor_bus(&mut left, &mut right, MonitorBus::A, 0.5, false);
         assert_eq!(bits(&left), bits(&[0.2f32, -0.4, 0.0, 0.5]));
         assert_eq!(bits(&right), bits(&[-0.1f32, 0.3, 0.0, -0.5]));
 
-        // 静音 ⇒ 双声道全写 0（与增益无关）。
+        // A 路：静音 ⇒ 双声道全写 0（与增益无关）。
         let (mut left, mut right) = (orig_left, orig_right);
-        apply_monitor_bus(&mut left, &mut right, 0.5, true);
+        apply_monitor_bus(&mut left, &mut right, MonitorBus::A, 0.5, true);
         assert_eq!(bits(&left), bits(&[0.0f32; 4]));
         assert_eq!(bits(&right), bits(&[0.0f32; 4]));
 
-        // unity 且不静音 ⇒ 一个样本都不碰。
+        // A 路：unity 且不静音 ⇒ 一个样本都不碰。
         let (mut left, mut right) = (orig_left, orig_right);
-        apply_monitor_bus(&mut left, &mut right, 1.0, false);
+        apply_monitor_bus(&mut left, &mut right, MonitorBus::A, 1.0, false);
         assert_eq!(bits(&left), bits(&orig_left));
         assert_eq!(bits(&right), bits(&orig_right));
+
+        // B 路：unity 下混 ⇒ 每帧 (L+R)*0.5，左右逐位相等。
+        let mono: Vec<f32> = orig_left
+            .iter()
+            .zip(orig_right.iter())
+            .map(|(l, r)| (*l + *r) * 0.5)
+            .collect();
+        let (mut left, mut right) = (orig_left, orig_right);
+        apply_monitor_bus(&mut left, &mut right, MonitorBus::B, 1.0, false);
+        assert_eq!(bits(&left), bits(&mono));
+        assert_eq!(bits(&right), bits(&mono));
+
+        // B 路：gain 0.5 在下混之后乘 ⇒ 每帧 == ((L+R)*0.5)*0.5。
+        let half: Vec<f32> = mono.iter().map(|m| *m * 0.5).collect();
+        let (mut left, mut right) = (orig_left, orig_right);
+        apply_monitor_bus(&mut left, &mut right, MonitorBus::B, 0.5, false);
+        assert_eq!(bits(&left), bits(&half));
+        assert_eq!(bits(&right), bits(&half));
+
+        // B 路：静音仍全写 0。
+        let (mut left, mut right) = (orig_left, orig_right);
+        apply_monitor_bus(&mut left, &mut right, MonitorBus::B, 0.5, true);
+        assert_eq!(bits(&left), bits(&[0.0f32; 4]));
+        assert_eq!(bits(&right), bits(&[0.0f32; 4]));
     }
 }

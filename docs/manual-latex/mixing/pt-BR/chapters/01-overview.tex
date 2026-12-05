@@ -71,6 +71,8 @@ master bus, e oferece as chaves de audição DIM ($-20$ dB), MONO e SIDE
 nenhum fader de faixa. O master fader continua sendo estado do projeto, e
 mudanças nele são salvas.
 
+A matriz de alto-falantes também escolhe entre dois buses de escuta: A, o par estéreo near-field de faixa completa, mantém o caminho estéreo intacto bit a bit; B, a referência mono de membrana pequena, aplica primeiro a mistura de igual amplitude $m=(L+R)/2$ e depois o ganho do bus B. A mistura de B ocorre antes de DIM/MONO/SIDE, então B fica sempre esquerda = direita; mudar para B só altera a monitoração e nunca entra no arquivo exportado.
+
 \screenshot{mixer-console}{O Mixer está aberto com pelo menos três channel strips de faixa; o master fader e o medidor estão visíveis.}
 
 \screenshot{control-room}{A sala de controle está expandida e as leituras de LUFS integrado/de curto prazo e de pico em dBTP estão visíveis.}

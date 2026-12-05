@@ -47,6 +47,8 @@ La consola del mezclador (X / F8) muestra cada pista como una tira de canal: fad
 
 La sala de control (F4, o Mezcla $\rightarrow$ Mostrar/Ocultar sala de control) es un área independiente de monitorización maestra. Muestra la sonoridad integrada, la sonoridad a corto plazo y la lectura de pico del bus maestro, y ofrece los interruptores de audición DIM ($-20$ dB), MONO y SIDE ($S=L-R$). Estos interruptores solo cambian cómo monitorizas; no mueven ningún fader de pista. El fader maestro sigue siendo estado del proyecto, y los cambios que se le hacen se guardan.
 
+La matriz de altavoces también elige entre dos buses de escucha: A, el par estéreo near-field de rango completo, mantiene su camino estéreo intacto bit a bit; B, la referencia mono de membrana pequeña, aplica primero la mezcla de igual amplitud $m=(L+R)/2$ y luego la ganancia del bus B. La mezcla de B ocurre antes de DIM/MONO/SIDE, así que B siempre queda izquierda = derecha; cambiar a B solo afecta la escucha y nunca entra en el archivo exportado.
+
 \screenshot{mixer-console}{La consola del mezclador está abierta con al menos tres tiras de canal de pista; el fader maestro y el medidor están visibles.}
 
 \screenshot{control-room}{La sala de control está expandida y las lecturas de LUFS integrada/a corto plazo y de pico en dBTP están visibles.}

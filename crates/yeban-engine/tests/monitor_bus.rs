@@ -2,12 +2,12 @@
 //!
 //! | 编号 | 判据 | 怎么变红（注入） |
 //! | :--- | :--- | :--- |
-//! | B1 | B 路增益 0.5 ＋ 选中 B ⇒ 每帧逐位 `== 基线 × 0.5` | 总线级没接 / 选路没生效 |
-//! | B2 | B 路静音 ⇒ 全写 0；100 个量子后取消静音 ⇒ 之后与基线**逐位相同** | 静音没接 / 关不断 |
-//! | B3 | A 路增益 0.25、B 路增益 0.5 ⇒ 选 A 得 ×0.25、选 B 得 ×0.5（两路独立） | 两路共用一份增益 |
+//! | B1 | B 路增益 0.5 ＋ 选中 B ⇒ 每帧逐位 `== ((L+R)·0.5)×0.5`，左右相等 | 总线级没接 / B 路没下混 |
+//! | B2 | B 路静音 ⇒ 全写 0；100 个量子后取消静音 ⇒ 之后逐位等于基线单声道下混 | 静音没接 / 关不断 |
+//! | B3 | A 路增益 0.25、B 路增益 0.5 ⇒ 选 A 得 ×0.25（立体声不变）、选 B 得单声道 ×0.5（两路独立） | 两路共用一份增益 / A 被下混 |
 //! | B4 | B 路开 100 个量子后切回 A ⇒ 切回后的帧与基线**逐位相同** | 切路带状态 / 切不回去 |
 //! | B5 | `monitor_bypass = true` ＋ B 路选中＋静音＋增益 ⇒ 输出与基线**逐位相同**（离线渲染旁通） | 旁通漏了总线级 |
-//! | B6 | 默认增益 unity 下选中 B ⇒ 输出与基线**逐位相同**（未校准前切换透明） | 默认增益不是 1.0 |
+//! | B6 | 默认增益 unity 下选中 B ⇒ 左右逐位相等且等于 `(L+R)·0.5`；A 仍立体声 | B 路不是单声道 / A 被误下混 |
 //!
 //! 夹具与 `tests/monitor_controls.rs` 同款（一条 MIDI 轨，声相偏左 ⇒ `L ≠ R`；
 //! 120 BPM / 48 kHz / 960 PPQ ⇒ 1 tick = 25 样本；4 拍 C4 音，渲染 200 量子）。
@@ -168,9 +168,9 @@ fn baseline_is_audible_and_stereo_asymmetric() {
     );
 }
 
-/// B1：B 路增益 0.5 ＋ 选中 B ⇒ 每帧逐位 `== 基线 × 0.5`。
+/// B1：B 路增益 0.5 ＋ 选中 B ⇒ 每帧逐位 `== ((L+R)·0.5)×0.5`，且左右相等。
 #[test]
-fn bus_b_with_half_gain_scales_every_frame_bit_exactly() {
+fn bus_b_with_half_gain_is_mono_and_scaled_bit_exactly() {
     let base = baseline();
     let alt = render_with(&project(), QUANTA, 1, |quantum, rig| {
         if quantum == 0 {
@@ -200,22 +200,23 @@ fn bus_b_with_half_gain_scales_every_frame_bit_exactly() {
         .zip(alt.left.iter().zip(alt.right.iter()))
         .enumerate()
     {
+        let expected = ((bl + br) * 0.5f32) * 0.5f32;
         assert_eq!(
             al.to_bits(),
-            (bl * 0.5f32).to_bits(),
-            "B1 第 {index} 帧：B 路左声道必须逐位 == 基线×0.5"
+            expected.to_bits(),
+            "B1 第 {index} 帧：B 路左声道必须逐位 == 基线单声道×0.5"
         );
         assert_eq!(
             ar.to_bits(),
-            (br * 0.5f32).to_bits(),
-            "B1 第 {index} 帧：B 路右声道必须逐位 == 基线×0.5"
+            expected.to_bits(),
+            "B1 第 {index} 帧：B 路右声道必须逐位 == 基线单声道×0.5"
         );
     }
 }
 
-/// B2：B 路静音 ⇒ 全写 0；100 个量子后取消静音 ⇒ 之后与基线逐位相同。
+/// B2：B 路静音 ⇒ 全写 0；100 个量子后取消静音 ⇒ 之后逐位等于基线单声道下混。
 #[test]
-fn bus_b_mute_silences_and_unmute_restores_bit_exactly() {
+fn bus_b_mute_silences_and_unmute_restores_mono_bit_exactly() {
     const OFF_AT: usize = 100;
     let base = baseline();
     let muted = render_with(&project(), QUANTA, 1, |quantum, rig| {
@@ -244,27 +245,26 @@ fn bus_b_mute_silences_and_unmute_restores_bit_exactly() {
         muted_nonzero, 0,
         "B2 静音段必须全写 0（非零帧 {muted_nonzero}）"
     );
+    let expected: Vec<u32> = base.left[cut..]
+        .iter()
+        .zip(base.right[cut..].iter())
+        .map(|(l, r)| ((*l + *r) * 0.5f32).to_bits())
+        .collect();
     assert_eq!(
-        base.left[cut..]
-            .iter()
-            .map(|v| v.to_bits())
-            .collect::<Vec<_>>(),
+        expected,
         muted.left[cut..]
             .iter()
             .map(|v| v.to_bits())
             .collect::<Vec<_>>(),
-        "B2 取消静音后的左声道必须与基线逐位相同"
+        "B2 取消静音后的左声道必须逐位等于基线单声道下混"
     );
     assert_eq!(
-        base.right[cut..]
-            .iter()
-            .map(|v| v.to_bits())
-            .collect::<Vec<_>>(),
+        expected,
         muted.right[cut..]
             .iter()
             .map(|v| v.to_bits())
             .collect::<Vec<_>>(),
-        "B2 取消静音后的右声道必须与基线逐位相同"
+        "B2 取消静音后的右声道必须逐位等于基线单声道下混"
     );
 }
 
@@ -313,15 +313,16 @@ fn bus_gains_are_independent_per_bus() {
         .zip(via_b.left.iter().zip(via_b.right.iter()))
         .enumerate()
     {
+        let expected = ((bl + br) * 0.5f32) * 0.5f32;
         assert_eq!(
             al.to_bits(),
-            (bl * 0.5f32).to_bits(),
-            "B3 第 {index} 帧：B 路左声道必须逐位 == 基线×0.5"
+            expected.to_bits(),
+            "B3 第 {index} 帧：B 路左声道必须逐位 == 基线单声道×0.5"
         );
         assert_eq!(
             ar.to_bits(),
-            (br * 0.5f32).to_bits(),
-            "B3 第 {index} 帧：B 路右声道必须逐位 == 基线×0.5"
+            expected.to_bits(),
+            "B3 第 {index} 帧：B 路右声道必须逐位 == 基线单声道×0.5"
         );
     }
 }
@@ -412,23 +413,39 @@ fn monitor_bypass_keeps_offline_render_bit_identical() {
     );
 }
 
-/// B6：默认增益 unity 下选中 B ⇒ 输出与基线逐位相同（未校准前切换透明）。
+/// B6：默认增益 unity 下选中 B ⇒ 左右逐位相等且等于基线 `(L+R)·0.5`。
 #[test]
-fn selecting_bus_b_with_default_unity_gain_is_transparent() {
+fn selecting_bus_b_with_default_unity_gain_is_true_mono() {
     let base = baseline();
     let alt = render_with(&project(), QUANTA, 1, |quantum, rig| {
         if quantum == 0 {
             rig.runtime.monitor_controls().set_bus(MonitorBus::B);
         }
     });
-    assert_eq!(
-        base.left.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
-        alt.left.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
-        "B6 默认 unity 下选中 B，左声道必须与基线逐位相同"
-    );
-    assert_eq!(
-        base.right.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
-        alt.right.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
-        "B6 默认 unity 下选中 B，右声道必须与基线逐位相同"
-    );
+    for (index, ((bl, br), (al, ar))) in base
+        .left
+        .iter()
+        .zip(base.right.iter())
+        .zip(alt.left.iter().zip(alt.right.iter()))
+        .enumerate()
+    {
+        let expected = (bl + br) * 0.5f32;
+        assert_eq!(
+            al.to_bits(),
+            expected.to_bits(),
+            "B6 第 {index} 帧：B 路左声道必须逐位 == 基线单声道下混"
+        );
+        assert_eq!(
+            ar.to_bits(),
+            expected.to_bits(),
+            "B6 第 {index} 帧：B 路右声道必须逐位 == 基线单声道下混"
+        );
+    }
+    let asymmetric = alt
+        .left
+        .iter()
+        .zip(alt.right.iter())
+        .filter(|(l, r)| **l != **r)
+        .count();
+    assert_eq!(asymmetric, 0, "B6 B 路输出必须处处左右相等（单声道）");
 }

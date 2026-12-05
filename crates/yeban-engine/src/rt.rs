@@ -6080,8 +6080,8 @@ impl EngineRuntime {
                         let _ = discard_input_monitor(receiver);
                     }
                 }
-                let (_bus, bus_gain, bus_mute) = self.monitor.snapshot_bus();
-                apply_monitor_bus(&mut left[..n], &mut right[..n], bus_gain, bus_mute);
+                let (bus, bus_gain, bus_mute) = self.monitor.snapshot_bus();
+                apply_monitor_bus(&mut left[..n], &mut right[..n], bus, bus_gain, bus_mute);
                 let (dim, mono, side) = self.monitor.snapshot();
                 apply_monitor(&mut left[..n], &mut right[..n], dim, mono, side);
             }

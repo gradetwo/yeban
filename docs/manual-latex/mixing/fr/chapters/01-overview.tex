@@ -67,6 +67,8 @@ crête vraie du bus principal, et propose les commutateurs d'écoute DIM ($-20$ 
 aucun fader de piste. Le fader du bus principal reste un état du projet, et ses modifications
 sont enregistrées.
 
+La matrice de haut-parleurs propose aussi deux bus d'écoute : A, la paire stéréo plein spectre de proximité, garde son trajet stéréo inchangé au bit près ; B, la référence mono à petite membrane, applique d'abord le mélange d'amplitude égale $m=(L+R)/2$, puis le gain du bus B. Le mélange B se fait avant DIM/MONO/SIDE, donc B reste toujours gauche = droite ; passer à B ne change que l'écoute et n'entre jamais dans le fichier exporté.
+
 \screenshot{mixer-console}{La console de mixage est ouverte avec au moins trois tranches de console ; le fader du bus principal et le niveau sont visibles.}
 
 \screenshot{control-room}{La salle de contrôle est déployée et les lectures de sonie intégrée / à court terme (LUFS) et de crête vraie (dBTP) sont visibles.}
