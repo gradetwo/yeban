@@ -22,6 +22,25 @@ Appuyez sur X, ou passez la console inférieure sur son onglet de mixage (F8 est
 
 « Mixage $\to$ Remettre le fader master à 0 dB » remet le fader master à zéro en une seule action — c'est un raccourci pour le bus principal, qui ne touche aucun fader de piste. L'inspecteur de gauche (I) affiche les mêmes détails de tranche de console pour la piste sélectionnée ; c'est le même état que la console de mixage, donc les modifications faites d'un côté comme de l'autre sont identiques.
 
+Le badge READ / AUTO d'une tranche de console indique si l'automation est lue :
+READ signifie que la piste possède une lane de volume ou de panoramique et que la
+lecture est active — la position du fader et la valeur en dB viennent alors du
+résultat d'automatisation à la tête de lecture ; AUTO signifie qu'une lane existe
+mais que la lecture est coupée, la valeur affichée restant celle du projet ; pas de
+badge signifie qu'aucune lane n'existe encore. Le badge ne fait que rapporter l'état
+et ne modifie aucun paramètre.
+
+Pour que « régler en écoutant » soit réellement enregistré, vérifiez d'abord le mode
+d'écriture : il vaut Off par défaut (pas d'enregistrement), et dans cet état une
+modification pendant la lecture n'est qu'une édition statique — une modification
+ordinaire, jamais une courbe dans le temps. La couche d'étiquette de chaque lane
+porte un bouton de mode d'écriture (identifiant d'accessibilité de la forme
+\texttt{track-0-automation-volume-write-mode}) : un clic bascule entre Off et Touch,
+et Touch n'écrit que pendant que le paramètre est tenu, en s'arrêtant au relâchement.
+Le modèle connaît aussi Write et Latch ; cette version n'a aucun comportement
+d'enregistrement derrière eux : les lanes qui portent ces valeurs depuis d'anciens
+projets s'affichent comme Touch et le clic suivant les ramène à Off.
+
 \screenshot{ch07-mixer-console}{La console de mixage en entier, avec les tranches de console, les faders, mute/solo et le bus principal}
 
 \subsection{Lecture et gestes du panoramique}

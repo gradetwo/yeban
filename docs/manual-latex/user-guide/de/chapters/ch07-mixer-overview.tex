@@ -27,6 +27,24 @@ auf null — das ist eine Abkürzung für den Master-Bus und berührt keinen Spu
 linke Inspektor (I) zeigt dieselben Kanalzug-Details für die ausgewählte Spur; es ist
 derselbe Zustand wie im Mischpult, sodass Änderungen an beiden Stellen übereinstimmen.
 
+Das READ-/AUTO-Abzeichen am Kanalzug sagt, ob Automation gelesen wird: READ
+bedeutet, die Spur hat eine Lautstärke- oder Panorama-Lane und das Lesen ist an —
+Faderposition und dB-Anzeige stammen dann vom Automationswert an der Abspielposition;
+AUTO bedeutet, eine Lane existiert, das Lesen ist aber aus, die Anzeige bleibt der
+statische Projektwert; kein Abzeichen bedeutet, die Spur hat noch keine Lane. Das
+Abzeichen meldet nur Zustand und ändert keinen Parameter.
+
+Damit „beim Hören drehen“ wirklich im Projekt landet, zählt zuerst der Schreibmodus:
+Er ist standardmäßig Off (keine Aufzeichnung); in diesem Zustand ist eine
+Parameteränderung während der Wiedergabe nur eine statische Bearbeitung — eine
+gewöhnliche Änderung, nie eine Kurve über die Zeit. Die Beschriftungsebene jeder Lane
+trägt einen Schreibmodus-Knopf (Barrierefreiheits-ID der Form
+\texttt{track-0-automation-volume-write-mode}): ein Klick schaltet zwischen Off und
+Touch, und Touch schreibt nur, solange der Parameter gehalten wird, und hört beim
+Loslassen auf. Das Modell kennt außerdem Write und Latch; diese Version hat dahinter
+kein Aufzeichnungsverhalten, sodass Lanes mit diesen Werten aus älteren Projekten als
+Touch erscheinen und der nächste Klick sie auf Off zurückführt.
+
 \screenshot{ch07-mixer-console}{Das Mischpult in voller Ansicht, mit Beschriftung von Kanalzügen, Fadern, Stumm/Solo und dem Master-Bus}
 
 \subsection{Panoramaanzeige und Gesten}

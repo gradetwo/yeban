@@ -28,6 +28,23 @@ atalho para o master bus e não toca nenhum fader de faixa. O inspetor esquerdo 
 os mesmos detalhes do channel strip para a faixa selecionada; é o mesmo estado que o do
 Mixer, então mudanças em qualquer um dos lugares concordam.
 
+O selo READ / AUTO de uma tira de canal informa se a automação está sendo lida:
+READ significa que a faixa tem uma lane de volume ou de pan e a leitura está ligada,
+então a posição do fader e a leitura em dB vêm do valor de automação na cabeça de
+reprodução; AUTO significa que existe lane mas a leitura está desligada, e a leitura
+continua sendo o valor estático do projeto; sem selo, a faixa ainda não tem lane. O
+selo apenas informa o estado e não altera nenhum parâmetro.
+
+Para que «ajustar enquanto ouve» realmente fique no projeto, veja primeiro o modo de
+gravação: ele vem em Off por padrão (sem gravar), e nesse estado uma mudança durante
+a reprodução é só uma edição estática — uma alteração comum, nunca uma curva ao longo
+do tempo. A camada de rótulo de cada lane tem um botão de modo de gravação (id de
+acessibilidade no formato \texttt{track-0-automation-volume-write-mode}): um clique
+alterna entre Off e Touch, e Touch grava apenas enquanto o parâmetro está sendo
+segurado, parando ao soltar. O modelo também conhece Write e Latch; esta versão não
+tem comportamento de gravação por trás deles, então lanes com esses valores vindas de
+projetos antigos aparecem como Touch e o próximo clique as devolve para Off.
+
 \screenshot{ch07-mixer-console}{O console do Mixer por inteiro, rotulando channel strips, faders, mudo/solo e o master bus}
 
 \subsection{Leitura e gestos de pan}

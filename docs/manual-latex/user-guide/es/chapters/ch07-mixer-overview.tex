@@ -29,6 +29,25 @@ inspector izquierdo (I) muestra los mismos detalles de la tira de canal de la pi
 seleccionada; es el mismo estado que el mezclador, así que los cambios en cualquiera
 de los dos lados coinciden.
 
+La insignia READ / AUTO de una tira de canal indica si se está leyendo la
+automatización: READ significa que la pista tiene una lane de volumen o de panorama y
+la lectura está activa, así que la posición del fader y la lectura en dB vienen del
+valor de automatización en la cabeza de reproducción; AUTO significa que hay lane
+pero la lectura está apagada, y la lectura sigue siendo el valor estático del
+proyecto; sin insignia, la pista aún no tiene lane. La insignia solo informa del
+estado y no cambia ningún parámetro.
+
+Para que «ajustar mientras escuchas» quede de verdad en el proyecto, mira primero el
+modo de escritura: viene en Off por defecto (sin grabar), y en ese estado un cambio
+durante la reproducción es solo una edición estática —un cambio normal, nunca una
+curva en el tiempo. La capa de etiqueta de cada lane lleva un botón de modo de
+escritura (id de accesibilidad con la forma
+\texttt{track-0-automation-volume-write-mode}): un clic alterna entre Off y Touch, y
+Touch escribe solo mientras se mantiene el parámetro, deteniéndose al soltar. El
+modelo conoce además Write y Latch; esta versión no tiene comportamiento de grabación
+detrás de ellos, así que las lanes que traen esos valores de proyectos antiguos se
+muestran como Touch y el siguiente clic las devuelve a Off.
+
 \screenshot{ch07-mixer-console}{La consola del mezclador completa, con las tiras de canal, los faders, silencio/solo y el bus maestro etiquetados}
 
 \subsection{Lectura y gestos de panorama}

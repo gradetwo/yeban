@@ -27,6 +27,23 @@ shortcut for the master bus and does not touch any track fader. The left inspect
 shows the same channel-strip details for the selected track; it is the same state as
 the mixer, so changes in either place agree.
 
+The READ / AUTO badge on a channel strip reports whether automation is being read:
+READ means the track has a volume or pan lane and reading is on, so the fader
+position and dB readout come from the automation value at the playhead; AUTO means a
+lane exists but reading is off, so the readout is still the project's static value;
+no badge means the track has no lane yet. The badge only reports state and changes
+no parameter.
+
+For "tweak while listening" to actually land in the project, check the write mode
+first: it defaults to Off (not recording), and in that state a parameter change
+during playback is just a static edit — one ordinary change, never a curve over
+time. Each lane's label layer carries a write-mode button (accessibility id shaped
+like \texttt{track-0-automation-volume-write-mode}); one click toggles between Off
+and Touch, and Touch writes only while that parameter is being held, stopping when
+you let go. The model also has Write and Latch; this version has no recording
+behaviour behind them, so lanes carrying those values from older projects display
+as Touch and the next click returns them to Off.
+
 \screenshot{ch07-mixer-console}{The mixer console in full, labelling channel strips, faders, mute/solo and the master bus}
 
 \subsection{Pan readout and gestures}
