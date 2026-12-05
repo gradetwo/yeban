@@ -241,6 +241,18 @@
    - **Testing Backend 行为边界**：默认不渲染像素，文本以固定字号测量。因此该后端**仅适用于组件属性断言与逻辑测试**，不适用于视觉回归截图（视觉回归必须走 Tier 1 软件光栅化方案）；
    - 单元测试与 CI 流水线通过 `slint::testing::send_mouse_click()` 与 `slint::testing::send_keyboard_char()` 在内存中直接分发事件，断言组件属性同步，零物理显示器依赖，零网络中间协议，极度稳定快速。
 
+### 1.4 播放头两层分离：引擎位置读数 vs 视图滚动策略
+
+「播放头在哪」与「视图怎么跟着滚」是两层，必须分开看：
+
+- **引擎位置读数（唯一事实源）**：引擎以音频时钟推进，向 UI 发布 `TransportReading::position_ticks`（`host.rs:11412` 注释的口径：RT→UI 镜面 = 音频时钟）。播放头竖线、自动化求值时点（`host.rs:10628` 记录"上一次对齐到的求值 tick"）、`playhead_follows_transport` / `automation_labels_follow_playhead` 两条判据读的都是这个读数。停止/暂停不改它（`Stop` 是暂停语义，`host.rs:11314`）。
+- **视图滚动策略（纯策略层，不碰工程与引擎）**：`ArrangementFollow`（`host.rs:10546`）是一个三字段状态机 —— `engaged`（是否挂上）、`written`（上一次自己写下的偏移，用来识别"用户手动滚过"）、`was_playing`（认播放上升沿用）；外加 `centered`（模式位，`host.rs:10551`）。策略只有两条纯函数：
+  - `follow_scroll`（`host.rs:10471`）= 经典 Catch：视图不动，播放头越过右缘才整页翻，落在左缘（提前量取左缘，`host.rs:10450-10452` 记录了 T-FIX-110 的裁决）；
+  - `follow_scroll_centered`（`host.rs:10507`）= Scroll in Play：播放头钉在可见区中央，新偏移 = 播放头 − 半可视宽，夹到 ≥0；只在偏移真需要变化（差值 > `FOLLOW_SCROLL_EPSILON = 0.5`，`host.rs:10457`）时才 `Some`，避免每跳重写属性（`tests/perf_draw_budget.rs`）。
+- **挂/脱语义**：停止/暂停视图不动；偏移不等于 `written`（容差 0.5 像素）即判用户手动滚开 ⇒ `engaged=false`，直到下次播放上升沿才恢复（`observe`，`host.rs:10540` 文档）。容差存在的理由是 `length` 是 `f32`：自己写回再读出的值必须能对上，否则每一跳都把自己判成"用户滚过"而永久脱开。
+- **模式选择与持久化**：`scroll_in_play` 是设置项（`settings.rs:634/944-945/1687-1688`，写入 `save_scroll_in_play` `settings.rs:1813`），装配时 `host.rs:6735` 恢复、每跳 `host.rs:11589-11599` 按开关选函数。切换命令 `transport-scroll-in-play` / `toggle-scroll-in-play` 在 `host.rs:53840-53849`（切换 + 保存 + toast）。
+- **已知边界（如实登记）**：该切换命令在活尖端**没有界面调用者**（全仓 grep 只有 `host.rs:53840` 一处），`app.slint:1060` 只有 `scroll-in-play` 属性、无控件；因此当前版本只能靠设置项选模式，界面入口缺失属实现缺口，不是文档可绕过的点。九语手册 ch03 已按此口径写"界面尚未提供开关"，不在文档里编造位置。
+
 ---
 
 ## 2. 核心数据模型规范 (960 PPQ AST & BTreeMap 确定性状态)

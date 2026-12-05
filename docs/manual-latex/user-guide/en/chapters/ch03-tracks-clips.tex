@@ -235,6 +235,22 @@ switch instruments''; a half-broken instrument is never attached to the track, a
 the project still opens. The pre-load probe plays a 440 Hz in-memory sine; it only
 answers ``will this note sound'', not what the real timbre is.
 
+\section{Playhead and View Following}
+
+The playhead position comes from the engine: every frame the engine publishes \texttt{transport.position\_ticks} (the audio clock), and the arrangement view only draws the line at that reading and decides how to scroll. Keeping the two layers apart means stopping, pausing, seeking and manual scrolling never change the engine's playback position; they only re-align the view.
+
+The arrangement has two following modes:
+\begin{itemize}
+  \item Classic Catch (default): the view stays put until the playhead reaches the right edge of the visible area, then it flips one page and the playhead resumes from the left edge. The flip is a jump, not continuous scrolling.
+  \item Scroll in Play (centred playhead): the playhead is pinned to the centre of the visible area and the view scrolls smoothly with every step. Near the start of the project the offset is clamped to 0, so the playhead never drifts left of the timeline.
+\end{itemize}
+
+Both modes share one attach/detach rule: while stopped or paused the view never moves by itself; once you scroll manually (the offset no longer equals the value this loop wrote, with a tolerance of 0.5 pixels) following detaches and stops fighting you, and it resumes on the next start of playback. After a seek (dragging or jumping the playhead) the view re-aligns in the current mode.
+
+Automation lane labels follow the playhead too: each lane's current value is recomputed on every step from the engine reading, and after a seek it follows the engine's actual reading rather than the project start or a stale value.
+
+Where the switch lives: this version selects the mode through the setting \texttt{scroll\_in\_play} (\texttt{false} = Classic Catch, the default; \texttt{true} = Scroll in Play) and persists it to the settings file. The current interface exposes no clickable switch and no shortcut, so this manual does not invent a location; this paragraph will be updated once a UI entry exists.
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]

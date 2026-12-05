@@ -238,6 +238,22 @@ gehängt, und das Projekt lässt sich weiter öffnen. Die Probe vor dem Laden sp
 440-Hz-Sinuswelle im Speicher; sie beantwortet nur „Wird dieser Ton klingen?“, nicht
 den echten Klang.
 
+\section{Abspielkopf und Ansichts-Folgen}
+
+Die Position des Abspielkopfs kommt vom Motor: jede Frame veröffentlicht er \texttt{transport.position\_ticks} (die Audio-Uhr), und die Arrange-Ansicht zeichnet die Linie nur an diesem Wert und entscheidet, wie sie scrollt. Die Trennung beider Schichten sorgt dafür, dass Stopp, Pause, Positionieren und manuelles Scrollen die Wiedergabeposition des Motors nie verändern — sie richten die Ansicht nur neu aus.
+
+Die Arrange-Ansicht hat zwei Folgemodi:
+\begin{itemize}
+  \item Klassisches Catch (Vorgabe): die Ansicht bleibt stehen, bis der Abspielkopf den rechten Rand des sichtbaren Bereichs erreicht; dann springt sie eine Seite weiter und der Kopf läuft wieder vom linken Rand. Der Sprung ist ein Seitenwechsel, kein kontinuierliches Scrollen.
+  \item Scroll in Play (Kopf zentriert): der Abspielkopf bleibt in der Mitte des sichtbaren Bereichs, und die Ansicht scrollt bei jedem Schritt gleichmäßig mit. Nahe dem Projektanfang wird der Offset auf 0 begrenzt, sodass der Kopf nie links aus der Timeline läuft.
+\end{itemize}
+
+Beide Modi teilen dieselbe Anhäng-/Ablöse-Regel: bei Stopp oder Pause bewegt sich die Ansicht nie von selbst; sobald Sie manuell scrollen (der Offset ist nicht mehr der von dieser Schleife geschriebene Wert, Toleranz 0,5 Pixel), löst sich das Folgen und kämpft nicht gegen Sie; beim nächsten Start der Wiedergabe folgt es wieder. Nach einem Positionieren (Ziehen oder Springen des Kopfs) richtet sich die Ansicht im aktuellen Modus neu aus.
+
+Auch die Automationsspur-Beschriftungen folgen dem Abspielkopf: der „aktuelle Wert“ jeder Spur wird bei jedem Schritt aus dem Motorwert neu berechnet und folgt nach einem Positionieren dem tatsächlichen Motorwert — nicht dem Projektanfang und keinem veralteten Wert.
+
+Wo der Schalter sitzt: Diese Version wählt den Modus über die Einstellung \texttt{scroll\_in\_play} (\texttt{false} = klassisches Catch, Vorgabe; \texttt{true} = Scroll in Play) und schreibt sie in die Einstellungsdatei. Die aktuelle Oberfläche bietet weder einen anklickbaren Schalter noch eine Tastenkombination; dieses Handbuch erfindet keinen Ort und aktualisiert den Absatz, sobald ein UI-Einstieg existiert.
+
 \section{Zuordnung der Hilfethemen}
 
 \begin{table}[htbp]

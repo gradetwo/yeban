@@ -197,6 +197,22 @@ d'échantillons / corriger les chemins sample= / changer d'instrument » ; un in
 avant chargement joue une sinusoïde 440 Hz en mémoire : elle répond seulement « cette
 note sonnera-t-elle », pas au timbre réel.
 
+\section{Tête de lecture et suivi de la vue}
+
+La position de la tête de lecture vient du moteur : à chaque frame il publie \texttt{transport.position\_ticks} (l'horloge audio), et la vue d'arrangement se contente de tracer la ligne à cette valeur et de décider comment défiler. Séparer les deux couches garantit qu'arrêt, pause, positionnement et défilement manuel ne changent jamais la position de lecture du moteur ; ils ne font que réaligner la vue.
+
+L'arrangement propose deux modes de suivi :
+\begin{itemize}
+  \item Catch classique (par défaut) : la vue ne bouge pas tant que la tête de lecture n'atteint pas le bord droit de la zone visible ; elle saute alors d'une page et la tête repart du bord gauche. Le saut est un saut de page, pas un défilement continu.
+  \item Scroll in Play (tête centrée) : la tête est fixée au centre de la zone visible et la vue défile régulièrement à chaque pas. Près du début du projet, l'offset est ramené à 0 : la tête ne sort jamais à gauche de la timeline.
+\end{itemize}
+
+Les deux modes partagent la même règle d'accroche et de décrochage : à l'arrêt ou en pause, la vue ne bouge jamais seule ; dès que vous faites défiler à la main (l'offset n'est plus la valeur écrite par cette boucle, tolérance 0,5 pixel), le suivi se décroche et ne vous dispute plus la vue ; il reprend au prochain démarrage de la lecture. Après un positionnement (glisser ou saut de la tête), la vue se réaligne selon le mode courant.
+
+Les étiquettes de voies d'automation suivent aussi la tête de lecture : la « valeur courante » de chaque voie est recalculée à chaque pas depuis la lecture du moteur, et après un positionnement elle suit la valeur réelle du moteur, pas le début du projet ni une valeur périmée.
+
+Où se trouve le commutateur : cette version choisit le mode par le réglage \texttt{scroll\_in\_play} (\texttt{false} = Catch classique, par défaut ; \texttt{true} = Scroll in Play) et l'écrit dans le fichier de réglages. L'interface actuelle n'offre ni commutateur cliquable ni raccourci : ce manuel n'invente pas d'emplacement et mettra ce paragraphe à jour dès qu'une entrée d'interface existera.
+
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]

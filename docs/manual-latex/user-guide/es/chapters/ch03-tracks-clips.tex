@@ -235,6 +235,22 @@ sample= / cambiar de instrumento»; un instrumento a medias nunca se engancha a 
 pista, y el proyecto sigue abriéndose. La prueba antes de cargar usa una senoide de
 440 Hz en memoria: solo responde «¿sonará esta nota?», no al timbre real.
 
+\section{Cabeza de reproducción y seguimiento de la vista}
+
+La posición de la cabeza de reproducción la da el motor: en cada frame publica \texttt{transport.position\_ticks} (el reloj de audio), y la vista de arreglo solo dibuja la línea en esa lectura y decide cómo desplazarse. Separar las dos capas garantiza que parar, pausar, posicionar y desplazar a mano nunca cambien la posición de reproducción del motor; solo realinean la vista.
+
+El arreglo tiene dos modos de seguimiento:
+\begin{itemize}
+  \item Catch clásico (por defecto): la vista no se mueve hasta que la cabeza llega al borde derecho de la zona visible; entonces salta una página y la cabeza vuelve a avanzar desde el borde izquierdo. El salto es un cambio de página, no un desplazamiento continuo.
+  \item Scroll in Play (cabeza centrada): la cabeza queda fijada en el centro de la zona visible y la vista se desplaza suavemente en cada paso. Cerca del inicio del proyecto el offset se limita a 0, así la cabeza nunca se sale por la izquierda de la línea de tiempo.
+\end{itemize}
+
+Ambos modos comparten la misma regla de enganche y desenganche: parado o en pausa la vista nunca se mueve sola; en cuanto desplazas a mano (el offset ya no es el valor que escribió este bucle, con tolerancia de 0,5 píxeles), el seguimiento se desengancha y deja de pelearse contigo, y se reanuda en el siguiente inicio de reproducción. Tras un posicionamiento (arrastrar o saltar la cabeza), la vista se realinea según el modo actual.
+
+Las etiquetas de los carriles de automatización también siguen la cabeza: el «valor actual» de cada carril se recalcula en cada paso a partir de la lectura del motor y, tras un posicionamiento, sigue la lectura real del motor, no el inicio del proyecto ni un valor obsoleto.
+
+Dónde está el conmutador: esta versión elige el modo con el ajuste \texttt{scroll\_in\_play} (\texttt{false} = Catch clásico, por defecto; \texttt{true} = Scroll in Play) y lo guarda en el archivo de ajustes. La interfaz actual no ofrece ni conmutador pulsable ni atajo, así que este manual no inventa una ubicación y actualizará este párrafo cuando exista una entrada de interfaz.
+
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]

@@ -229,6 +229,22 @@ caminhos sample= / trocar de instrumento»; um instrumento pela metade nunca é 
 uma faixa, e o projeto continua abrindo. O teste antes do carregamento usa uma senoide
 de 440 Hz em memória: responde só «esta nota vai soar?», não ao timbre real.
 
+\section{Cabeça de reprodução e acompanhamento da vista}
+
+A posição da cabeça de reprodução vem do motor: a cada frame ele publica \texttt{transport.position\_ticks} (o relógio de áudio), e a vista de arranjo apenas desenha a linha nessa leitura e decide como rolar. Separar as duas camadas garante que parar, pausar, posicionar e rolar manualmente nunca mudem a posição de reprodução do motor; apenas realinham a vista.
+
+O arranjo tem dois modos de acompanhamento:
+\begin{itemize}
+  \item Catch clássico (padrão): a vista não se move até a cabeça atingir a borda direita da área visível; então salta uma página e a cabeça recomeça da borda esquerda. O salto é uma virada de página, não uma rolagem contínua.
+  \item Scroll in Play (cabeça centralizada): a cabeça fica fixada no centro da área visível e a vista rola suavemente a cada passo. Perto do início do projeto o offset é limitado a 0, então a cabeça nunca sai para a esquerda da linha do tempo.
+\end{itemize}
+
+Os dois modos compartilham a mesma regra de engate e desengate: parado ou em pausa a vista nunca se move sozinha; assim que você rola manualmente (o offset deixa de ser o valor que este laço escreveu, com tolerância de 0,5 pixel), o acompanhamento se desengata e para de disputar a vista, voltando no próximo início de reprodução. Depois de um posicionamento (arrastar ou saltar a cabeça), a vista se realinha no modo atual.
+
+Os rótulos das pistas de automação também seguem a cabeça: o «valor atual» de cada pista é recalculado a cada passo a partir da leitura do motor e, após um posicionamento, segue a leitura real do motor, não o início do projeto nem um valor antigo.
+
+Onde fica o interruptor: esta versão escolhe o modo pelo ajuste \texttt{scroll\_in\_play} (\texttt{false} = Catch clássico, padrão; \texttt{true} = Scroll in Play) e grava no arquivo de ajustes. A interface atual não oferece interruptor clicável nem atalho, então este manual não inventa uma localização e atualizará este parágrafo quando existir uma entrada de interface.
+
 \section{Mapeamento de tópicos de ajuda}
 
 \begin{table}[htbp]
