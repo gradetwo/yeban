@@ -996,11 +996,13 @@
 //!   victim 自己那只、退休时复位直通。一次性路径（离线/摊平）每
 //!   region 新建一只（状态自零起 ＝ note-on 语义）。
 //! * ⭐ **类型支持（T-FIX-278）**：规范 23 个 `fil_type` 值**全部能解析**；
-//!   其中 15 个有 DSP 实现（v1 六个 ＋ `lpf_4p`/`hpf_4p`/`lpf_6p`/`hpf_6p`
-//!   级联 ＋ `apf_1p` ＋ `pkf_2p`/`lsh`/`hsh`/`peq`）；另 8 个（`*_sv` /
-//!   `bpf_1p` / `brf_1p` / `comb` / `pink`）**已识别但未实现** ⇒ 本层
-//!   **直通**，控制面装载回执的 `unsupportedFilterTypes[]` 点名（⛔ 不静默
-//!   近似，⛔ 也不再让整份乐器装载失败）。规范外字符串仍是解析期响亮
+//!   全部 23 个都有 DSP 实现：v1 六个 ＋ `lpf_4p`/`hpf_4p`/`lpf_6p`/`hpf_6p`
+//!   级联 ＋ `apf_1p` ＋ `pkf_2p`/`lsh`/`hsh`/`peq`，以及本次补上的
+//!   `bpf_1p` / `brf_1p`（一阶带通/带阻）、`*_sv` 四型（TPT/SVF 拓扑）、
+//!   `comb`（梳状基模共振）与 `pink`（三极点粉噪整形）。`comb` 的单节
+//!   基模取舍、`pink` 的并联求和在 `yeban_dsp::voice_filter` 模块文档
+//!   中显式写明（⛔ 不静默近似）。`unsupportedFilterTypes[]` 现在恒为空
+//!   （⛔ 也不再让整份乐器装载失败）。规范外字符串仍是解析期响亮
 //!   `InvalidOption`。清单与理由见 [`FilterType`]。
 //! * **不在本线**：`fil2_*` 第二滤波器（兄弟单 T-FIX-279）、`fil_random`、
 //!   `fil_mode`、EQ 族 —— 审计报告 §8 子集外，不扩围。`fil_gain` 已随
@@ -9285,14 +9287,14 @@ fn voice_filter_kind(fil_type: FilterType) -> Option<VoiceFilterKind> {
         FilterType::LowShelf => Some(VoiceFilterKind::LowShelf),
         FilterType::HighShelf => Some(VoiceFilterKind::HighShelf),
         FilterType::Peaking => Some(VoiceFilterKind::Peaking),
-        FilterType::Bpf1p
-        | FilterType::Brf1p
-        | FilterType::Lpf2pSv
-        | FilterType::Hpf2pSv
-        | FilterType::Bpf2pSv
-        | FilterType::Brf2pSv
-        | FilterType::Comb
-        | FilterType::Pink => None,
+        FilterType::Bpf1p => Some(VoiceFilterKind::Bandpass1p),
+        FilterType::Brf1p => Some(VoiceFilterKind::Bandreject1p),
+        FilterType::Lpf2pSv => Some(VoiceFilterKind::Lowpass2pSv),
+        FilterType::Hpf2pSv => Some(VoiceFilterKind::Highpass2pSv),
+        FilterType::Bpf2pSv => Some(VoiceFilterKind::Bandpass2pSv),
+        FilterType::Brf2pSv => Some(VoiceFilterKind::Bandreject2pSv),
+        FilterType::Comb => Some(VoiceFilterKind::Comb),
+        FilterType::Pink => Some(VoiceFilterKind::Pink),
     }
 }
 

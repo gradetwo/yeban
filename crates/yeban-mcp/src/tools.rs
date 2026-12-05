@@ -2129,7 +2129,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
     ToolSpec {
         spec_id: "MCP-TOOL-EXT-SFZ-LOAD",
         name: "yeban_load_sfz",
-        summary: "装载 SFZ v2 乐器并返回区域数与会话内 instrumentId。`data.silentRegionCount` 为静音区域数（缺样本 + 内建静音）。样本读不到时 status 仍是 success，但 `warnings[]` 点名 `sfzSamplesUnreadable`（采样器轨没有正弦回退，绑轨即整轨静音）。解析器非致命降级逐条进 `warnings[]`；CC 门控普查非 0 时点名 `sfzCcGatedSilence`；样本被预算跳过时 `data.sampleTruncation` 记账。23 个 `fil_type` 全部可装载；未实现的 8 个在 `data.unsupportedFilterTypes[]` 点名。",
+        summary: "装载 SFZ v2 乐器并返回区域数与会话内 instrumentId。`data.silentRegionCount` 为静音区域数（缺样本 + 内建静音）。样本读不到时 status 仍是 success，但 `warnings[]` 点名 `sfzSamplesUnreadable`（采样器轨没有正弦回退，绑轨即整轨静音）。解析器非致命降级逐条进 `warnings[]`；CC 门控普查非 0 时点名 `sfzCcGatedSilence`；样本被预算跳过时 `data.sampleTruncation` 记账。23 个 `fil_type` 全部可装载且全部有 DSP 实现（`unsupportedFilterTypes[]` 恒为空）。",
         scope: Scope::AppAdmin,
         // ⭐ T-FIX-2003007：装载改变会话态 registry（SFZ 乐器登记），不是纯只读。
         // 不改工程、不落盘、不进提交图谱，但 `dryRun` 必须短路这次登记 ⇒ SessionState。

@@ -1444,7 +1444,7 @@ fn load_sfz_census_follows_set_cc_initial_values() {
 
 // ---------------------------------------------------------------------------
 // 判据 h：⭐ T-FIX-278 —— 规范 23 个 fil_type 全部可装载，
-//          未实现的 8 个按类型点名（⛔ 不是装载失败），未知值仍响亮拒绝
+//          23 个全部实现、unsupportedFilterTypes 为空，未知值仍响亮拒绝
 // ---------------------------------------------------------------------------
 
 /// 规范 23 个 `fil_type` 的**规范名**（顺序即 sfzformat 的列出序）。
@@ -1475,11 +1475,11 @@ const SPEC_FILTER_TYPES: [&str; 23] = [
 ];
 
 /// ⭐ 修前这 12 个规范值落进 `InvalidOption` ⇒ **整份乐器无法装载**；
-/// 修后：23 个全部 `loaded:true`，逐区域读数正确；8 个未实现类型在
-/// `data.unsupportedFilterTypes[]` 里按类型点名（区域下标指向 regionDetails），
-/// 4 个增益型（pkf_2p/lsh/hsh/peq）**不**出现在该表里（它们有 DSP 实现）。
+/// 修后：23 个全部 `loaded:true`，逐区域读数正确；T-FIX-2006225 补齐
+/// 最后 8 个类型的 DSP ⇒ `filterImplemented` 全为 true，
+/// `data.unsupportedFilterTypes[]` 恒为空（⛔ 不再有点名的未实现类型）。
 #[test]
-fn every_spec_filter_type_loads_and_only_unimplemented_ones_are_named() {
+fn every_spec_filter_type_loads_and_all_are_implemented() {
     let scratch = Scratch::new("filter-types");
     let mut body = String::new();
     for (index, name) in SPEC_FILTER_TYPES.iter().enumerate() {
@@ -1508,66 +1508,19 @@ fn every_spec_filter_type_loads_and_only_unimplemented_ones_are_named() {
             details[index]["filterGainDb"], 3.0,
             "第 {index} 条 fil_gain 原样带出"
         );
-        let implemented = !matches!(
-            *name,
-            "bpf_1p"
-                | "brf_1p"
-                | "lpf_2p_sv"
-                | "hpf_2p_sv"
-                | "bpf_2p_sv"
-                | "brf_2p_sv"
-                | "comb"
-                | "pink"
-        );
         assert_eq!(
-            details[index]["filterImplemented"], implemented,
-            "`{name}` 的实现标记"
+            details[index]["filterImplemented"], true,
+            "`{name}` 必须已实现（T-FIX-2006225 后无未实现类型）"
         );
     }
 
-    // 未实现的 8 个：按类型名升序（BTreeMap），每条指向自己的区域下标。
-    let unsupported = data["unsupportedFilterTypes"]
-        .as_array()
-        .unwrap_or_else(|| panic!("必须出现 unsupportedFilterTypes: {data}"));
-    let named: Vec<&str> = unsupported
-        .iter()
-        .map(|entry| entry["type"].as_str().expect("type"))
-        .collect();
-    assert_eq!(
-        named,
-        vec![
-            "bpf_1p",
-            "bpf_2p_sv",
-            "brf_1p",
-            "brf_2p_sv",
-            "comb",
-            "hpf_2p_sv",
-            "lpf_2p_sv",
-            "pink"
-        ],
-        "⛔ 只点名未实现的 8 个（实现过的 pkf_2p/lsh/hsh/peq 不许出现）"
+    // T-FIX-2006225：23 个全部有 DSP ⇒ 能力报告的未实现清单为空。
+    // 字段只在命中时出现（domain/sfz.rs）；无未实现类型时缺失即空。
+    let unsupported = data["unsupportedFilterTypes"].as_array();
+    assert!(
+        unsupported.is_none_or(|v| v.is_empty()),
+        "⛔ 不应再有点名的未实现类型: {unsupported:?}"
     );
-    for entry in unsupported {
-        assert_eq!(entry["regionCount"], 1, "{entry}");
-        assert_eq!(entry["supported"], false, "{entry}");
-        let region = entry["regions"][0].as_u64().expect("regions[0]");
-        let expected_type = SPEC_FILTER_TYPES[region as usize];
-        assert_eq!(entry["type"], expected_type, "区域下标必须指回自己的类型");
-        assert!(
-            entry["hint"]
-                .as_str()
-                .is_some_and(|hint| hint.contains(expected_type)),
-            "hint 必须点名类型: {entry}"
-        );
-    }
-
-    // 反向对照：统一文件里的 4 个增益型**全都有 DSP 实现**（不该被点名）。
-    for name in ["pkf_2p", "lsh", "hsh", "peq"] {
-        assert!(
-            !named.contains(&name),
-            "`{name}` 有 DSP 实现，不许进 unsupportedFilterTypes"
-        );
-    }
 
     // 规范外未知值仍然是**响亮**的领域错误（⛔ 与规范内未实现混为一谈）。
     let bogus = scratch.write_sfz(

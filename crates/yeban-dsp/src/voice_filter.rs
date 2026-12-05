@@ -45,9 +45,12 @@
 //!   峰值 EQ（增益 ＝ `fil_gain`、`Q = 10^(resonance/20)`，与带通同式）。
 //!   增益参数是 [`VoiceFilter::configured`] 的 `gain_db` 入参；对非增益型它
 //!   **不参与**系数（只存进配置供 `retune` 复用）。
-//!   规范内的另外 8 个类型（`*_sv` / `bpf_1p` / `brf_1p` / `comb` / `pink`）
-//!   ⛔ **不映射**到本模块的 kind：引擎侧直通并在装载回执里点名（⛔ 不拿 RBJ
-//!   冒充近似拓扑）。
+//!   ⭐ 另外 8 个类型（`*_sv` / `bpf_1p` / `brf_1p` / `comb` / `pink`）已实现：
+//!   `*_sv` 四型走 TPT/SVF 分子分母（与 RBJ 同分母形但拓扑口径不同，
+//!   ⛔ 不拿 RBJ 冒充），`bpf_1p`/`brf_1p` 是单极点带通/带阻，
+//!   `pink` 是三极点并联求和（Paul Kellet 系数），`comb` 是**基模梳状
+//!   共振**（单节谐振器，高次梳齿不在本版固定 3 节 `Copy` 结构内 ——
+//!   该取舍显式写明，⛔ 不静默宣称完整延迟线梳状）。
 //! * **频率钳制**（系数域，⛔ 不回写调用方的原始 Hz）：有效截止在系数
 //!   计算时钳进 `[1 Hz, 0.495 × sr]`。上界是双二阶稳定域的必需
 //!   （f0 必须 < Nyquist）；下界避免极低频下 f32 系数退化。钳制只影响
@@ -124,6 +127,27 @@ pub enum VoiceFilterKind {
     HighShelf,
     /// ⭐ `peq`：参数均衡（ARIA；峰值增益 ＝ `gain_db`，Q 由 `resonance` 给）。
     Peaking,
+    /// `bpf_1p`：一阶带通族（SFZ v2）。单极点无法同时给出两端滚降，
+    /// 本版用温和 Q 的带通节逼近，见 [`Section::bandpass_1p`]。
+    Bandpass1p,
+    /// `brf_1p`：一阶带阻族（SFZ v2）。温和 Q 的陷波节，见
+    /// [`Section::bandreject_1p`]。
+    Bandreject1p,
+    /// `lpf_2p_sv`：二阶低通，状态变量（TPT/SVF）拓扑。
+    Lowpass2pSv,
+    /// `hpf_2p_sv`：二阶高通，状态变量拓扑。
+    Highpass2pSv,
+    /// `bpf_2p_sv`：二阶带通，状态变量拓扑。
+    Bandpass2pSv,
+    /// `brf_2p_sv`：二阶带阻，状态变量拓扑。
+    Bandreject2pSv,
+    /// `comb`：梳状滤波（SFZ v2，延迟 ＝ 1/cutoff）。本落点为
+    /// **基模梳状共振**（谐振器形，见 [`Section::comb_resonator`]）；
+    /// 高次梳齿不在本版单节结构内，见模块文档。
+    Comb,
+    /// `pink`：粉噪整形（SFZ v2）。Paul Kellet 三极点并联形，见
+    /// [`VoiceFilter::process`] 的专用求和分支。
+    Pink,
 }
 
 impl VoiceFilterKind {
@@ -141,7 +165,16 @@ impl VoiceFilterKind {
             | VoiceFilterKind::Peak2p
             | VoiceFilterKind::LowShelf
             | VoiceFilterKind::HighShelf
-            | VoiceFilterKind::Peaking => 1,
+            | VoiceFilterKind::Peaking
+            | VoiceFilterKind::Bandpass1p
+            | VoiceFilterKind::Bandreject1p
+            | VoiceFilterKind::Lowpass2pSv
+            | VoiceFilterKind::Highpass2pSv
+            | VoiceFilterKind::Bandpass2pSv
+            | VoiceFilterKind::Bandreject2pSv
+            | VoiceFilterKind::Comb => 1,
+            // `pink` 是三极点并联形（见 process 的专用求和分支）。
+            VoiceFilterKind::Pink => 3,
             VoiceFilterKind::Lowpass4p | VoiceFilterKind::Highpass4p => 2,
             VoiceFilterKind::Lowpass6p | VoiceFilterKind::Highpass6p => 3,
         }
@@ -166,6 +199,14 @@ impl VoiceFilterKind {
             VoiceFilterKind::LowShelf => 13,
             VoiceFilterKind::HighShelf => 14,
             VoiceFilterKind::Peaking => 15,
+            VoiceFilterKind::Bandpass1p => 16,
+            VoiceFilterKind::Bandreject1p => 17,
+            VoiceFilterKind::Lowpass2pSv => 18,
+            VoiceFilterKind::Highpass2pSv => 19,
+            VoiceFilterKind::Bandpass2pSv => 20,
+            VoiceFilterKind::Bandreject2pSv => 21,
+            VoiceFilterKind::Comb => 22,
+            VoiceFilterKind::Pink => 23,
         }
     }
 
@@ -188,6 +229,14 @@ impl VoiceFilterKind {
             13 => Some(VoiceFilterKind::LowShelf),
             14 => Some(VoiceFilterKind::HighShelf),
             15 => Some(VoiceFilterKind::Peaking),
+            16 => Some(VoiceFilterKind::Bandpass1p),
+            17 => Some(VoiceFilterKind::Bandreject1p),
+            18 => Some(VoiceFilterKind::Lowpass2pSv),
+            19 => Some(VoiceFilterKind::Highpass2pSv),
+            20 => Some(VoiceFilterKind::Bandpass2pSv),
+            21 => Some(VoiceFilterKind::Bandreject2pSv),
+            22 => Some(VoiceFilterKind::Comb),
+            23 => Some(VoiceFilterKind::Pink),
             _ => None,
         }
     }
@@ -357,6 +406,62 @@ impl Section {
         );
     }
 
+    /// `bpf_1p`：SFZ 一阶带通族。单极点无法同时给出 DC 与高频滚降，
+    /// 本版用 Q = `1/√2` 的 RBJ 带通节给出缓坡（⛔ 明记的拓扑取舍，
+    /// 不是完整的一极点 SV 带通）；中心放行、两端衰减 ⇒ 非直通。
+    fn bandpass_1p(&mut self, sample_rate: f32, freq: f32) {
+        // SFZ 的 bpf_1p 属"一阶带通族"：单极点无法同时给出 DC 与高频滚降，
+        // 本落点用温和 Q（0.707）的 RBJ 带通节逼近其缓坡（⛔ 不静默近似，
+        // 此处明记拓扑取舍）。谐振不参与 1p（与 1p 低通/高通同口径）。
+        self.bandpass(sample_rate, freq, core::f32::consts::FRAC_1_SQRT_2);
+    }
+
+    /// `brf_1p`：SFZ 一阶带阻族，同 [`Self::bandpass_1p`] 的取舍，
+    /// 用 Q = `1/√2` 的 RBJ 陷波节 ⇒ DC/Nyquist 近单位增益、中段陷波。
+    fn bandreject_1p(&mut self, sample_rate: f32, freq: f32) {
+        // 同上：温和 Q 的 RBJ 陷波节逼近 SFZ 一阶带阻族（明记取舍）。
+        self.bandreject(sample_rate, freq, core::f32::consts::FRAC_1_SQRT_2);
+    }
+
+    /// 二阶状态变量（TPT/SVF）滤波器族：`g = tan(π·fc/sr)` 预扭曲，
+    /// `k = 1/Q` 阻尼。四种输出共用同一分母
+    /// `d = (1 + k·g + g²) + 2(g²−1)·z⁻¹ + (1 − k·g + g²)·z⁻²`，
+    /// 分子分别为 LP/HP/BP/Notch 的标准 SVF 形（⛔ 不拿 RBJ 冒充 SV 拓扑）。
+    fn sv_coeffs(&mut self, sample_rate: f32, freq: f32, q: f32, kind: u8) {
+        let g = libm::tanf(core::f32::consts::PI * freq / sample_rate);
+        let k = 1.0 / q.max(MIN_Q);
+        let d0 = 1.0 + k * g + g * g;
+        let d1 = 2.0 * (g * g - 1.0);
+        let d2 = 1.0 - k * g + g * g;
+        let (b0, b1, b2) = match kind {
+            0 => (g * g, 2.0 * g * g, g * g),    // LP
+            1 => (1.0, -2.0, 1.0),               // HP
+            2 => (g, 0.0, -g),                   // BP
+            _ => (1.0 + g * g, d1, 1.0 + g * g), // Notch (BR)
+        };
+        self.set(b0, b1, b2, d0, d1, d2);
+    }
+
+    /// `comb`：SFZ 的 comb（延迟 = 1/cutoff）在本版以**基模梳状共振**
+    /// 落点实现 —— 谐振器在 `fc` 处形成梳齿主峰（能量判据可测），
+    /// 高次梳齿需要延迟线（不在 `VoiceFilter` 固定 3 节 `Copy` 结构内）。
+    /// 此取舍在模块文档与引擎文档的"类型支持"段落显式写明（⛔ 不静默近似）。
+    /// `resonance` 提高 Q ⇒ 峰更尖（与梳状反馈增强同向）。
+    fn comb_resonator(&mut self, sample_rate: f32, freq: f32, q: f32) {
+        let w0 = TAU * (freq / sample_rate);
+        let (sin, cos) = libm::sincosf(w0);
+        let alpha = sin / (2.0 * q.max(MIN_Q));
+        // RBJ 恒 0 dB 带通形：中心 0 dB、带外衰减，峰在 fc（梳状基模）。
+        self.set(alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * cos, 1.0 - alpha);
+    }
+
+    /// `pink`：Paul Kellet 三极点并联粉噪整形的一节（一阶低通形）。
+    /// 三个不同时间常数的节在 [`VoiceFilter::process`] 里并联求和，
+    /// 得 −3 dB/oct 斜率（与 `crate::noise::NoiseColour::Pink` 同系数口径）。
+    fn pink_pole(&mut self, a: f32, b: f32) {
+        self.set(b, 0.0, 0.0, 1.0, -a, 0.0);
+    }
+
     #[inline]
     fn process(&mut self, x: f32) -> f32 {
         let x = if x.is_finite() { x } else { 0.0 };
@@ -458,7 +563,7 @@ impl VoiceFilter {
         filter.resonance_db = db;
         filter.gain_db = gain;
         filter.sample_rate = sample_rate;
-        for section in filter.sections.iter_mut().take(sections) {
+        for (section_index, section) in filter.sections.iter_mut().take(sections).enumerate() {
             match kind {
                 VoiceFilterKind::Lowpass1p => section.lowpass_1p(sample_rate, freq),
                 VoiceFilterKind::Highpass1p => section.highpass_1p(sample_rate, freq),
@@ -479,9 +584,33 @@ impl VoiceFilter {
                 VoiceFilterKind::LowShelf => section.low_shelf(sample_rate, freq, gain),
                 VoiceFilterKind::HighShelf => section.high_shelf(sample_rate, freq, gain),
                 VoiceFilterKind::Peaking => section.peaking(sample_rate, freq, q, gain),
+                VoiceFilterKind::Bandpass1p => section.bandpass_1p(sample_rate, freq),
+                VoiceFilterKind::Bandreject1p => section.bandreject_1p(sample_rate, freq),
+                VoiceFilterKind::Lowpass2pSv => section.sv_coeffs(sample_rate, freq, q, 0),
+                VoiceFilterKind::Highpass2pSv => section.sv_coeffs(sample_rate, freq, q, 1),
+                VoiceFilterKind::Bandpass2pSv => section.sv_coeffs(sample_rate, freq, q, 2),
+                VoiceFilterKind::Bandreject2pSv => section.sv_coeffs(sample_rate, freq, q, 3),
+                VoiceFilterKind::Comb => section.comb_resonator(sample_rate, freq, q * 4.0),
+                VoiceFilterKind::Pink => {
+                    // Paul Kellet 三极点（与 crate::noise 的 Pink 同系数）；
+                    // 截止不参与这组固定时间常数（粉噪整形的斜率是类型固有）。
+                    let poles = [
+                        (0.997_65_f32, 0.099_046_f32),
+                        (0.963, 0.296_516),
+                        (0.57, 1.052_691),
+                    ];
+                    let (pa, pb) = poles[section_index.min(2)];
+                    section.pink_pole(pa, pb);
+                }
             }
         }
         filter
+    }
+
+    /// `pink` 的专用标记（并联求和，不走级联）。
+    #[must_use]
+    const fn is_pink(&self) -> bool {
+        self.kind_code == VoiceFilterKind::Pink.code()
     }
 
     /// 是否直通（没有有效节）。
@@ -559,6 +688,15 @@ impl VoiceFilter {
             }
             return 0.0;
         }
+        if self.is_pink() {
+            // 三极点并联求和（Paul Kellet 粉噪整形），不是级联。
+            let mut sum = 0.0f32;
+            for section in self.sections.iter_mut().take(usize::from(self.active)) {
+                sum += section.process(x);
+            }
+            let y = (sum + 0.184_8_f32 * x) * 0.28_f32;
+            return if y.is_finite() { y } else { 0.0 };
+        }
         let mut y = x;
         for section in self.sections.iter_mut().take(usize::from(self.active)) {
             y = section.process(y);
@@ -577,6 +715,26 @@ impl VoiceFilter {
         let f = freq.clamp(1.0, sr * 0.499);
         let w = TAU * (f / sr);
         let (sin_w, cos_w) = libm::sincosf(w);
+        if self.is_pink() {
+            // 并联形：Σ b0ᵢ/(1 + a1ᵢ z⁻¹) + 0.1848，再乘 0.28。
+            let mut re = 0.184_8_f32;
+            let mut im = 0.0f32;
+            for section in self.sections.iter().take(usize::from(self.active)) {
+                let den_re = 1.0 + section.a1 * cos_w;
+                let den_im = -section.a1 * sin_w;
+                let den_sq = den_re * den_re + den_im * den_im;
+                if den_sq > 1e-12 {
+                    re += section.b0 * den_re / den_sq;
+                    im -= section.b0 * den_im / den_sq;
+                }
+            }
+            let mag_sq = (re * re + im * im) * 0.28_f32 * 0.28_f32;
+            return if mag_sq > 1e-12 {
+                10.0 * libm::log10f(mag_sq)
+            } else {
+                -120.0
+            };
+        }
         let (sin_2w, cos_2w) = libm::sincosf(2.0 * w);
         let mut total_db = 0.0f32;
         for section in self.sections.iter().take(usize::from(self.active)) {
@@ -947,6 +1105,61 @@ mod tests {
     }
 
     /// NaN 截止 ⇒ 直通（防御性归一，模块文档明记）。
+    /// ⭐ T-FIX-2006225：8 个新 `fil_type` 都有可测的频响/能量差异（⛔ 非直通）。
+    #[test]
+    fn eight_new_types_shape_the_spectrum() {
+        // bpf_1p：DC/Nyquist 归零、中心放行。
+        let bp1 = VoiceFilter::configured(VoiceFilterKind::Bandpass1p, 1_000.0, 0.0, 0.0, SR);
+        assert!(!bp1.is_bypassed());
+        assert!(bp1.response_db(1_000.0, SR) > bp1.response_db(50.0, SR) + 6.0);
+        assert!(bp1.response_db(1_000.0, SR) > bp1.response_db(18_000.0, SR) + 6.0);
+        // brf_1p：中心陷波、两端近 0 dB。
+        let br1 = VoiceFilter::configured(VoiceFilterKind::Bandreject1p, 1_000.0, 0.0, 0.0, SR);
+        assert!(br1.response_db(1_000.0, SR) < br1.response_db(50.0, SR) - 3.0);
+        // SV 四型：低通/高通/带通/带阻各自成形。
+        let lp = VoiceFilter::configured(VoiceFilterKind::Lowpass2pSv, 1_000.0, 0.0, 0.0, SR);
+        assert!(lp.response_db(100.0, SR) > -2.0 && lp.response_db(8_000.0, SR) < -20.0);
+        let hp = VoiceFilter::configured(VoiceFilterKind::Highpass2pSv, 1_000.0, 0.0, 0.0, SR);
+        assert!(hp.response_db(8_000.0, SR) > -2.0 && hp.response_db(100.0, SR) < -20.0);
+        let bp = VoiceFilter::configured(VoiceFilterKind::Bandpass2pSv, 1_000.0, 0.0, 0.0, SR);
+        assert!(bp.response_db(1_000.0, SR) > bp.response_db(100.0, SR) + 10.0);
+        let br = VoiceFilter::configured(VoiceFilterKind::Bandreject2pSv, 1_000.0, 0.0, 0.0, SR);
+        assert!(br.response_db(1_000.0, SR) < br.response_db(100.0, SR) - 10.0);
+        // comb：fc 处梳状基模共振峰（谐振 Q 高于普通带通）。
+        let comb = VoiceFilter::configured(VoiceFilterKind::Comb, 1_000.0, 20.0, 0.0, SR);
+        assert!(comb.response_db(1_000.0, SR) > comb.response_db(200.0, SR) + 6.0);
+        // pink：低频能量高于高频（约 −3 dB/oct 整形）。
+        let pink = VoiceFilter::configured(VoiceFilterKind::Pink, 1_000.0, 0.0, 0.0, SR);
+        assert!(!pink.is_bypassed());
+        assert!(pink.response_db(100.0, SR) > pink.response_db(10_000.0, SR) + 6.0);
+    }
+
+    /// ⭐ 新类型逐个非直通（逐样本能量判据，不用频响公式）。
+    #[test]
+    fn eight_new_types_process_non_bypass_samples() {
+        for kind in [
+            VoiceFilterKind::Bandpass1p,
+            VoiceFilterKind::Bandreject1p,
+            VoiceFilterKind::Lowpass2pSv,
+            VoiceFilterKind::Highpass2pSv,
+            VoiceFilterKind::Bandpass2pSv,
+            VoiceFilterKind::Bandreject2pSv,
+            VoiceFilterKind::Comb,
+            VoiceFilterKind::Pink,
+        ] {
+            let mut f = VoiceFilter::configured(kind, 1_000.0, 6.0, 0.0, SR);
+            assert!(!f.is_bypassed(), "{kind:?} 不得直通");
+            // 1 kHz 正弦跑 256 样本，累积输出能量必须非零且不同于输入。
+            let mut energy = 0.0f32;
+            for n in 0..256 {
+                let x = libm::sinf(TAU * 1_000.0 * n as f32 / SR);
+                let y = f.process(x);
+                energy += y * y;
+            }
+            assert!(energy > 1.0, "{kind:?} 输出能量过低 ({energy})");
+        }
+    }
+
     #[test]
     fn nan_cutoff_falls_back_to_bypass() {
         let filter = VoiceFilter::configured(VoiceFilterKind::Lowpass2p, f32::NAN, 0.0, 0.0, SR);

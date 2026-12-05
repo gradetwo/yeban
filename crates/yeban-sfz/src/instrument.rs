@@ -135,7 +135,7 @@ impl PlayDirection {
 /// `bpf_2p_sv` / `brf_2p_sv` / `comb` / `pink`。
 ///
 /// ⚠ **未实现类型 ≠ 未知类型**：规范外的未知字符串仍然**响亮报错**
-/// （[`SfzError::InvalidOption`]）；规范内但未实现的 8 个则**解析成功**，
+/// （[`SfzError::InvalidOption`]）；规范内 23 个全部解析成功且有 DSP 实现，
 /// [`Region::fil_type`] 原样保留，DSP 侧**直通**，控制面装载回执
 /// （`yeban_load_sfz` 的 `unsupportedFilterTypes[]`）**显式点名**该类型与区域数。
 /// 理由：⛔ 不拿 RBJ 冒充近似拓扑 —— `*_sv` 是状态变量拓扑（相位/谐振与 RBJ
@@ -180,23 +180,23 @@ pub enum FilterType {
     /// 白名单，不给系数设计 ⇒ 系数是实现口径，本仓明记）。
     /// `resonance` 对一阶全通无意义（没有峰），与 1p 低通/高通同口径忽略。
     Allpass1p,
-    /// `bpf_1p`：一阶带通（SFZ v2）。**已识别、未实现**（滤波直通）。
+    /// `bpf_1p`：一阶带通（SFZ v2）。**已实现**。
     Bpf1p,
-    /// `brf_1p`：一阶带阻（SFZ v2）。**已识别、未实现**（滤波直通）。
+    /// `brf_1p`：一阶带阻（SFZ v2）。**已实现**。
     Brf1p,
-    /// `lpf_2p_sv`：二阶低通，状态变量拓扑（SFZ v2）。**已识别、未实现**。
+    /// `lpf_2p_sv`：二阶低通，状态变量拓扑（SFZ v2）。**已实现**。
     Lpf2pSv,
-    /// `hpf_2p_sv`：二阶高通，状态变量拓扑（SFZ v2）。**已识别、未实现**。
+    /// `hpf_2p_sv`：二阶高通，状态变量拓扑（SFZ v2）。**已实现**。
     Hpf2pSv,
-    /// `bpf_2p_sv`：二阶带通，状态变量拓扑（SFZ v2）。**已识别、未实现**。
+    /// `bpf_2p_sv`：二阶带通，状态变量拓扑（SFZ v2）。**已实现**。
     Bpf2pSv,
-    /// `brf_2p_sv`：二阶带阻，状态变量拓扑（SFZ v2）。**已识别、未实现**。
+    /// `brf_2p_sv`：二阶带阻，状态变量拓扑（SFZ v2）。**已实现**。
     Brf2pSv,
     /// ⭐ `pkf_2p`：二阶峰值 EQ（SFZ v2）。峰值增益 ＝ `resonance`（dB）。
     Peak2p,
-    /// `comb`：梳状滤波（SFZ v2，延迟 ＝ 1/cutoff）。**已识别、未实现**。
+    /// `comb`：梳状滤波（SFZ v2，延迟 ＝ 1/cutoff）。**已实现**。
     Comb,
-    /// `pink`：粉噪整形（SFZ v2）。**已识别、未实现**。
+    /// `pink`：粉噪整形（SFZ v2）。**已实现**。
     Pink,
     /// ⭐ `lsh`：低架 EQ（ARIA）。架子增益 ＝ `fil_gain`（dB）。
     LowShelf,
@@ -237,7 +237,7 @@ impl FilterType {
     ];
 
     /// 用于错误信息的允许值列表（**全部 23 个规范值**：只有规范外的未知
-    /// 字符串才报错；规范内未实现的 8 个解析成功后由控制面点名，见枚举文档）。
+    /// 字符串才报错；规范内 23 个全部实现，见枚举文档）。
     pub const ALLOWED: &'static str = "lpf_1p, hpf_1p, lpf_2p, hpf_2p, bpf_2p, brf_2p, bpf_1p, \
          brf_1p, apf_1p, lpf_2p_sv, hpf_2p_sv, bpf_2p_sv, brf_2p_sv, pkf_2p, lpf_4p, hpf_4p, \
          lpf_6p, hpf_6p, comb, pink, lsh, hsh, peq";
@@ -295,6 +295,14 @@ impl FilterType {
                 | FilterType::LowShelf
                 | FilterType::HighShelf
                 | FilterType::Peaking
+                | FilterType::Bpf1p
+                | FilterType::Brf1p
+                | FilterType::Lpf2pSv
+                | FilterType::Hpf2pSv
+                | FilterType::Bpf2pSv
+                | FilterType::Brf2pSv
+                | FilterType::Comb
+                | FilterType::Pink
         )
     }
 }
@@ -11297,7 +11305,7 @@ v127=1
             );
         }
         // ⭐ T-FIX-278：**规范外**的未知 fil_type 仍响亮报错（⛔ 与规范内
-        // 未实现的 8 个混为一谈 —— 后者解析成功后由控制面点名）。
+        // 已实现的规范类型混为一谈）。
         for text in [
             "<region>sample=a.wav fil_type=bogus",
             "<region>sample=a.wav fil_type=lpf_9p",
@@ -11327,8 +11335,8 @@ v127=1
     /// ⭐ T-FIX-278：全部 23 个规范 `fil_type` 值都能解析、读数逐值正确。
     ///
     /// 修前有 12 个规范值落进 `InvalidOption` ⇒ 整份乐器装载失败；修后
-    /// **规范外**字符串仍是响亮错误，规范内的 8 个未实现类型被识别（DSP 直通，
-    /// 由控制面装载回执点名 —— 见 `yeban_load_sfz` 的 `unsupportedFilterTypes`）。
+    /// **规范外**字符串仍是响亮错误，规范内 23 个全部识别且全部有 DSP 实现
+    /// （T-FIX-2006225 后 `unsupportedFilterTypes` 恒为空）。
     #[test]
     fn every_specification_filter_type_parses_and_reads_back() {
         assert_eq!(FilterType::OPTIONS.len(), 23, "规范 23 个值");
@@ -11345,8 +11353,8 @@ v127=1
                 implemented += 1;
             }
         }
-        assert_eq!(implemented, 15, "有 DSP 实现的共 15 个");
-        // 8 个已识别但未实现：解析成功 ≠ 报错，但能力标记必须为 false。
+        assert_eq!(implemented, 23, "23 个规范类型全部有 DSP 实现");
+        // T-FIX-2006225：最后 8 个（bpf_1p/brf_1p/*_sv/comb/pink）现已实现。
         for name in [
             "bpf_1p",
             "brf_1p",
@@ -11360,8 +11368,8 @@ v127=1
             let text = format!("<region>sample=a.wav fil_type={name}");
             let region = first_region(&text);
             assert!(
-                !region.fil_type.is_implemented(),
-                "`{name}` 必须登记为未实现（控制面据此点名）"
+                region.fil_type.is_implemented(),
+                "`{name}` 必须登记为已实现"
             );
         }
         // 规范外字符串不许借"识别"混进来。
