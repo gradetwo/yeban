@@ -349,6 +349,8 @@ export component ArrangementViewport inherits Rectangle {
     callback track-select(int);
     callback toggle-mute(int);
     callback toggle-solo(int);
+    // T-FIX-2005645：独奏安全（solo_safe）不是独奏；单独一条回调。
+    callback toggle-solo-safe(int);
     callback toggle-arm(int);
     callback add-track();
     callback audition-chord(string);
@@ -2200,6 +2202,45 @@ export component ArrangementViewport inherits Rectangle {
                                             }
                                         }
 
+                                        // 独奏安全（`TrackV3::solo_safe`；T-FIX-2005645 / 审计 201 F2）：
+                                        // 别的轨独奏时本轨仍发声。MIDI 导入自动置真 ⇒ 必须有可见开关。
+                                        Rectangle {
+                                            width: 20px;
+                                            height: 20px;
+                                            border-radius: 3px;
+                                            background: trk.solo_safe ? Tokens.skin-solo : (ss-btn-touch.has-hover ? Tokens.skin-chip : Tokens.bg-panel);
+                                            border-width: 1px;
+                                            border-color: trk.solo_safe ? Tokens.skin-solo : Tokens.skin-hairline;
+                                            accessible-role: button;
+                                            accessible-id: "track-" + idx + "-solo-safe-button";
+                                            accessible-label: @tr("轨道 {} 独奏安全", trk.name);
+                                            accessible-checkable: true;
+                                            accessible-checked: trk.solo_safe;
+                                            accessible-action-default => { root.toggle-solo-safe(trk.id); }
+                                            Text {
+                                                text: "SS";
+                                                font-family: Tokens.font-mono;
+                                                font-size: 10px;
+                                                font-weight: 400;
+                                                color: trk.solo_safe ? Tokens.bg-lane2 : Tokens.skin-text-body;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            ss-btn-touch := TouchArea {
+                                                mouse-cursor: MouseCursor.pointer;
+                                                clicked => { root.toggle-solo-safe(trk.id); }
+                                                scroll-event(event) => {
+                                                    root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, true, self.absolute-position.x, self.absolute-position.y)
+                                                }
+                                            }
+                                            TooltipBubble {
+                                                text: trk.solo_safe ? @tr("关闭独奏安全") : @tr("独奏安全：别的轨独奏时仍发声");
+                                                is-visible: ss-btn-touch.has-hover;
+                                                tip-offset-y: 24px;
+                                            }
+                                        }
+
+
                                         Rectangle {
                                             width: 20px;
                                             height: 20px;
@@ -3703,6 +3744,45 @@ export component ArrangementViewport inherits Rectangle {
                                                 tip-offset-y: 24px;
                                             }
                                         }
+
+                                        // 独奏安全（`TrackV3::solo_safe`；T-FIX-2005645 / 审计 201 F2）：
+                                        // 别的轨独奏时本轨仍发声。MIDI 导入自动置真 ⇒ 必须有可见开关。
+                                        Rectangle {
+                                            width: 20px;
+                                            height: 20px;
+                                            border-radius: 3px;
+                                            background: trk.solo_safe ? Tokens.skin-solo : (ss-btn-r-touch.has-hover ? Tokens.skin-chip : Tokens.bg-panel);
+                                            border-width: 1px;
+                                            border-color: trk.solo_safe ? Tokens.skin-solo : Tokens.skin-hairline;
+                                            accessible-role: button;
+                                            accessible-id: "track-" + idx + "-solo-safe-button";
+                                            accessible-label: @tr("轨道 {} 独奏安全", trk.name);
+                                            accessible-checkable: true;
+                                            accessible-checked: trk.solo_safe;
+                                            accessible-action-default => { root.toggle-solo-safe(trk.id); }
+                                            Text {
+                                                text: "SS";
+                                                font-family: Tokens.font-mono;
+                                                font-size: 10px;
+                                                font-weight: 400;
+                                                color: trk.solo_safe ? Tokens.bg-lane2 : Tokens.skin-text-body;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            ss-btn-r-touch := TouchArea {
+                                                mouse-cursor: MouseCursor.pointer;
+                                                clicked => { root.toggle-solo-safe(trk.id); }
+                                                scroll-event(event) => {
+                                                    root.handle-arr-scroll(event.delta-x, event.delta-y, event.modifiers.shift, event.modifiers.alt, true, self.absolute-position.x, self.absolute-position.y)
+                                                }
+                                            }
+                                            TooltipBubble {
+                                                text: trk.solo_safe ? @tr("关闭独奏安全") : @tr("独奏安全：别的轨独奏时仍发声");
+                                                is-visible: ss-btn-r-touch.has-hover;
+                                                tip-offset-y: 24px;
+                                            }
+                                        }
+
                                         Rectangle {
                                             width: 20px;
                                             height: 20px;

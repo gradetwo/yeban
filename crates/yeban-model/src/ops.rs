@@ -1441,6 +1441,19 @@ pub enum Op {
         /// 修改后独奏。
         new_solo: bool,
     },
+    /// 设置音轨**独奏安全**（[`TrackV3::solo_safe`]；T-FIX-2005645 / 审计 201 F2）。
+    ///
+    /// 与 [`Op::SetTrackSolo`] 同族：`solo_safe` 也是 `bool`，但语义不同 ——
+    /// 它是"别的轨独奏时我也继续发声"的例外开关，不是独奏本身。
+    /// 本变体只写这一个字段，⛔ 不碰 `solo` / `mute` / 音量 / 路由。
+    SetTrackSoloSafe {
+        /// 目标音轨。
+        track_id: EntityId,
+        /// 修改前独奏安全。
+        old_solo_safe: bool,
+        /// 修改后独奏安全。
+        new_solo_safe: bool,
+    },
     /// 设置音轨的**显示父级**（`TrackV3::folder_id`，T-FIX-2005608）。
     ///
     /// ⚠ 只改显示父子关系，零音频语义：不碰 `mute` / `solo` / 音量 / 路由 /
@@ -1988,6 +2001,7 @@ impl Op {
             Self::SetAsset { .. } => "SetAsset",
             Self::RemoveAsset { .. } => "RemoveAsset",
             Self::SetTrackSolo { .. } => "SetTrackSolo",
+            Self::SetTrackSoloSafe { .. } => "SetTrackSoloSafe",
             Self::SetTrackFolder { .. } => "SetTrackFolder",
             Self::SetTrackArmed { .. } => "SetTrackArmed",
             Self::SetTrackFrozen { .. } => "SetTrackFrozen",
@@ -3128,6 +3142,16 @@ impl Op {
                         }
                         cursor = doc.tracks.get(&id).and_then(|track| track.folder_id);
                     }
+                }
+                Ok(())
+            }
+            Self::SetTrackSoloSafe {
+                track_id,
+                old_solo_safe,
+                ..
+            } => {
+                if doc.track(track_id)?.solo_safe != *old_solo_safe {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
                 }
                 Ok(())
             }
@@ -4423,6 +4447,15 @@ impl Op {
                 old_solo: *new_solo,
                 new_solo: *old_solo,
             },
+            Self::SetTrackSoloSafe {
+                track_id,
+                old_solo_safe,
+                new_solo_safe,
+            } => Self::SetTrackSoloSafe {
+                track_id: *track_id,
+                old_solo_safe: *new_solo_safe,
+                new_solo_safe: *old_solo_safe,
+            },
             Self::SetTrackFolder {
                 track_id,
                 old_folder,
@@ -5169,6 +5202,15 @@ impl Op {
                 track_id, new_solo, ..
             } => {
                 doc.track_mut(track_id)?.solo = *new_solo;
+                Ok(())
+            }
+            // 只写那**一个**独奏安全字段：⛔ 不碰 `solo` / `mute` / 音量 / 路由。
+            Self::SetTrackSoloSafe {
+                track_id,
+                new_solo_safe,
+                ..
+            } => {
+                doc.track_mut(track_id)?.solo_safe = *new_solo_safe;
                 Ok(())
             }
             // 只写显示父级一个字段；⛔ 不碰任何音频语义字段。
@@ -6457,6 +6499,12 @@ mod tests {
                 track_id: f.bass,
                 old_solo: false,
                 new_solo: true,
+            },
+            // T-FIX-2005645：独奏安全与 solo 独立；夹具起点 false。
+            Op::SetTrackSoloSafe {
+                track_id: f.lead,
+                old_solo_safe: false,
+                new_solo_safe: true,
             },
             // 夹具的 bass 是**音频轨**且 `armed = None`（解出 false）⇒ 前置条件成立
             // （`SetTrackArmed` 只接受 `TrackKind::Audio`）。
@@ -7921,6 +7969,52 @@ mod tests {
         };
         assert_eq!(noop.apply(&mut noop_doc), Ok(()), "无操作必须被放行");
         assert_eq!(noop_doc, fixture_document(), "无操作不得改变文档的任何一位");
+    }
+
+    /// T-FIX-2005645 / 审计 201 F2：`SetTrackSoloSafe` 是**独立**于 `solo` 的开关。
+    ///
+    /// 怎么变红：把 `commit()` 里写 `solo_safe` 的那一句删掉（或改成写 `solo`）⇒
+    /// 第一段断言红；把 `precondition()` 的比较删掉 ⇒ 第二段断言红；把
+    /// `structural_inverse()` 两个字段都写成 `*new_*` ⇒ 逆应用的前置条件不成立。
+    #[test]
+    fn set_track_solo_safe_writes_only_that_field_and_inverts() {
+        let f = fixture();
+        let mut doc = fixture_document();
+        assert!(!doc.track(&f.lead).expect("lead").solo_safe);
+        assert!(!doc.track(&f.lead).expect("lead").solo);
+        let before = doc.clone();
+        let op = Op::SetTrackSoloSafe {
+            track_id: f.lead,
+            old_solo_safe: false,
+            new_solo_safe: true,
+        };
+        op.apply(&mut doc).expect("独奏安全必须可应用");
+        assert!(
+            doc.track(&f.lead).expect("lead").solo_safe,
+            "必须真的写成 true"
+        );
+        assert!(
+            !doc.track(&f.lead).expect("lead").solo,
+            "⛔ 不得顺手打开独奏"
+        );
+        op.invert(&doc)
+            .expect("求逆")
+            .apply(&mut doc)
+            .expect("逆应用");
+        assert_eq!(doc, before, "独奏安全的逆必须逐位还原");
+
+        assert_eq!(
+            Op::SetTrackSoloSafe {
+                track_id: f.lead,
+                old_solo_safe: true,
+                new_solo_safe: false,
+            }
+            .apply(&mut doc),
+            Err(ModelError::OpStateMismatch {
+                op: "SetTrackSoloSafe"
+            }),
+            "文档现值 false 而载荷说 true ⇒ 必须拒绝"
+        );
     }
 
     /// 判据（手动相位对齐第一层 ＋ 轨级调律 B8）：`SetTrackDelay` / `SetTrackPolarity` /
@@ -13672,7 +13766,7 @@ mod tests {
             serde_json::to_value(fixture_document_for_differential()).expect("夹具可序列化");
         //  left this registry when SetTrackFolder (T-FIX-2005608)
         // became its writer; the remaining four fields still have no writer.
-        for field in ["audio_config", "rng_seed", "metadata", "solo_safe"] {
+        for field in ["audio_config", "rng_seed", "metadata"] {
             // ⚠ **先证存在**再证"没人写"：否则"字段根本不在树里"会免费提供同一个空集
             //   （`§6.3` 第 4 条的同型陷阱——空集既可能是结论也可能是扫描器坏了）。
             assert!(
@@ -13706,7 +13800,7 @@ mod tests {
     #[test]
     fn op_write_differential_root_keys_match_frozen_table() {
         /// 冻结读数：变体名 → 它改动的**顶层字段**（每行右侧已按字典序）。
-        const FROZEN: [(&str, &[&str]); 78] = [
+        const FROZEN: [(&str, &[&str]); 79] = [
             ("AddClip", &["clip_pool"]),
             ("AddClipPlacement", &["tracks"]),
             ("AddNote", &["clip_pool"]),
@@ -13780,6 +13874,8 @@ mod tests {
             ("SetTrackLaneChains", &["tracks"]),
             ("SetTrackPreset", &["tracks"]),
             ("SetTrackSolo", &["tracks"]),
+            ("SetTrackSoloSafe", &["tracks"]),
+            ("SetTrackSoloSafe", &["tracks"]),
             ("SetTrackFolder", &["tracks"]),
             ("SetTrackArmed", &["tracks"]),
             ("SetTrackFrozen", &["tracks"]),
@@ -13994,7 +14090,7 @@ mod tests {
         ///
         /// 空表 `&[]` 的 14 行⛔ 表示"这个变体什么都不改"，而表示"它改的是**一条容器记录**
         /// （新增／删除），末端段是那条记录的身份"—— 上面第 2 条断言就是用来证明这一点的。
-        const FROZEN_LEAVES: [(&str, &[&str]); 78] = [
+        const FROZEN_LEAVES: [(&str, &[&str]); 79] = [
             ("AddClip", &[]),
             ("AddClipPlacement", &[]),
             ("AddNote", &[]),
@@ -14074,6 +14170,8 @@ mod tests {
             ("SetTrackLaneChains", &["lane_chains"]),
             ("SetTrackPreset", &["preset"]),
             ("SetTrackSolo", &["solo"]),
+            ("SetTrackSoloSafe", &["solo_safe"]),
+            ("SetTrackSoloSafe", &["solo_safe"]),
             ("SetTrackFolder", &["folder_id"]),
             ("SetTrackArmed", &["armed"]),
             ("SetTrackFrozen", &["frozen"]),

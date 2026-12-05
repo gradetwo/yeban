@@ -33,8 +33,11 @@ Delete Selected Track removes the selected track from the menu.
 
 Each track's left side is the header: name, mute/solo switches, volume, and the Track
 Menu button at the very front (collecting that track's operations). Mute silences the
-track; solo listens only to it; both can also be operated in the mixer console
-(Chapter 7).
+track. Solo does not mean “listen only to this track”: when any track is soloed, every
+track that is neither soloed nor solo-safe is muted. The SS button in the header toggles
+solo-safe — that track keeps sounding while others solo — and MIDI import may turn it on
+for a track, in which case click SS to switch it off. Both mute and solo also work in the
+mixer console (Chapter 7).
 
 Record-ready (Arm) applies only to audio tracks. In the header, to the right of Mute/Solo and to the left of the volume readout, sits a small Arm button: blank when off; one click turns it red and shows \texttt{R}, meaning this audio track will receive recording; another click clears it. Each click is one undoable edit, saved with the project. The same spot on a MIDI or aux track changes no state. Arm has no shortcut of its own: a bare \texttt{R} is the transport record key (start/stop recording), not this button.
 

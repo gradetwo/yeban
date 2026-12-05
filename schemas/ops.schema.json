@@ -682,6 +682,16 @@
         },
         {
           "required": [
+            "SetTrackSoloSafe"
+          ],
+          "properties": {
+            "SetTrackSoloSafe": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "required": [
             "SetTrackArmed"
           ],
           "properties": {

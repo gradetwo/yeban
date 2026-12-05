@@ -1549,6 +1549,13 @@ impl ElementRegistry {
                 false,
             );
             registry.add(
+                &format!("track-{track_index}-solo-safe-button"),
+                ElementKind::Button,
+                "arrangement.slint",
+                &format!("轨道 {} 独奏安全", track.name),
+                false,
+            );
+            registry.add(
                 &format!("track-{track_index}-arm-button"),
                 ElementKind::Button,
                 "arrangement.slint",
@@ -6389,6 +6396,7 @@ mod tests {
                 "header",
                 "mute-button",
                 "solo-button",
+                "solo-safe-button",
                 "arm-button",
                 "channel-strip",
                 "meter",

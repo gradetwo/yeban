@@ -434,6 +434,8 @@ export component MainWindow inherits Window {
     callback track-selected(int);
     callback track-toggle-mute(int);
     callback track-toggle-solo(int);
+    // T-FIX-2005645：独奏安全切换（与独奏分开；走 Op::SetTrackSoloSafe）。
+    callback track-solo-safe-toggle(int);
     callback track-toggle-arm(int);
     callback track-volume-changed(int, float);
     callback track-add-requested();
@@ -3068,6 +3070,7 @@ export component MainWindow inherits Window {
                     automation-lane-drag-release(gx, gy, dx, dy) => { root.automation-lane-drag-release(gx, gy, dx, dy); }
                     toggle-mute(t-id) => { root.track-toggle-mute(t-id); }
                     toggle-solo(t-id) => { root.track-toggle-solo(t-id); }
+                    toggle-solo-safe(t-id) => { root.track-solo-safe-toggle(t-id); }
                     toggle-arm(t-id) => { root.track-toggle-arm(t-id); }
                     add-track() => { root.track-add-requested(); }
                     request-focus-shortcut-layer() => { root.focus-shortcut-layer(); }

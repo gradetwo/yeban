@@ -4704,6 +4704,7 @@ fn mixer_track_state(port: &UndoPort, track_id: &str) -> Option<MixerTrackState>
             pan: track.pan,
             mute: track.mute,
             solo: track.solo,
+            solo_safe: track.solo_safe,
         })
 }
 
@@ -4718,6 +4719,8 @@ struct MixerTrackState {
     mute: bool,
     /// `TrackV3::solo`。
     solo: bool,
+    /// `TrackV3::solo_safe`（T-FIX-2005645）。
+    solo_safe: bool,
 }
 
 /// **开始**一次混音手势：把记录写进宿主，最后写"进行中"标志。
@@ -5868,6 +5871,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     // ---------------------------------------------------------------- 两个开关
     wire_mixer_switch(ui, port, &weak, MixerSwitch::Mute);
     wire_mixer_switch(ui, port, &weak, MixerSwitch::Solo);
+    wire_track_solo_safe(ui, port, &weak);
     // ⭐ 主控通道条的同一对开关：目标不是下标而是**主总线身份**（见函数文档）。
     wire_mixer_master_switch(ui, port, &weak, MixerSwitch::Mute);
     wire_mixer_master_switch(ui, port, &weak, MixerSwitch::Solo);
@@ -7962,6 +7966,47 @@ fn wire_mixer_master_switch(
         MixerSwitch::Mute => ui.on_mixer_master_mute_toggle(handler),
         MixerSwitch::Solo => ui.on_mixer_master_solo_toggle(handler),
     }
+}
+
+/// 轨道头「SS」独奏安全开关（T-FIX-2005645 / 审计 201 F2）。
+///
+/// 与 [`wire_mixer_switch`] 同一条提交路径：读工程现值 → 恰好一条
+/// `Op::SetTrackSoloSafe` → `commit_ops` → 重投影。可撤销、可落盘；⛔ 不写
+/// `solo` / `mute`，也⛔ 不碰其它轨。失败经 [`report_rejected`] 响亮回报。
+fn wire_track_solo_safe(ui: &MainWindow, port: &Rc<UndoPort>, weak: &slint::Weak<MainWindow>) {
+    let weak = weak.clone();
+    let port = Rc::clone(port);
+    ui.on_track_solo_safe_toggle(move |index: i32| {
+        let Some(ui) = weak.upgrade() else {
+            debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+            return;
+        };
+        let Some(track_id) = track_id_at(&ui, index) else {
+            report_rejected(&ui, "独奏安全");
+            return;
+        };
+        let Some(state) = mixer_track_state(&port, &track_id) else {
+            report_rejected(&ui, "独奏安全");
+            return;
+        };
+        let Ok(id) = track_id.parse::<yeban_model::EntityId>() else {
+            report_rejected(&ui, "独奏安全");
+            return;
+        };
+        let op = yeban_model::Op::SetTrackSoloSafe {
+            track_id: id,
+            old_solo_safe: state.solo_safe,
+            new_solo_safe: !state.solo_safe,
+        };
+        if port
+            .commit_ops(now_ms(), "toggle track solo safe", vec![op])
+            .is_err()
+        {
+            report_rejected(&ui, "独奏安全");
+            return;
+        }
+        refresh_undo_window(&ui, &port, true);
+    });
 }
 
 fn wire_mixer_switch(
@@ -58390,6 +58435,8 @@ fn view_to_tracks(view: &ViewState) -> Vec<TrackData> {
                 pan: trk.pan_display.clone().into(),
                 muted: trk.mute,
                 soloed: trk.solo,
+                // T-FIX-2005645：独奏安全来自模型投影，与 solo 分列两个字段。
+                solo_safe: trk.solo_safe,
                 // ⭐ T-FIX-2005076：待录来自**模型投影**（`TrackV3::is_armed`），
                 // ⛔ 不再是写死的 `false` —— 那一行让 R 键永远不红，正是本单的现场。
                 armed: trk.armed,

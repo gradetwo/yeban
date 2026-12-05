@@ -1511,6 +1511,8 @@ export struct TrackData {
     pan: string,
     muted: bool,
     soloed: bool,
+    // T-FIX-2005645：独奏安全（`TrackV3::solo_safe`）——与 `soloed` 分开显示。
+    solo_safe: bool,
     armed: bool,
     insert1: string,
     insert2: string,

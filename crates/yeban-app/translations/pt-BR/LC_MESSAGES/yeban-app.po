@@ -3922,6 +3922,15 @@ msgstr "Não conectado eq_mid2_*"
 msgid "未接入 eq_high_*"
 msgstr "Não conectado eq_high_*"
 
+msgid "轨道 {} 独奏安全"
+msgstr "Faixa {} solo seguro"
+
+msgid "关闭独奏安全"
+msgstr "Desligar solo seguro"
+
+msgid "独奏安全：别的轨独奏时仍发声"
+msgstr "Solo seguro: continua soando enquanto outras faixas estão em solo"
+
 # T-FIX-2005576: clip peak normalize + numeric gain
 #: crates/yeban-app/ui/arrangement.slint
 msgid "峰值归一化（-1 dB）"
