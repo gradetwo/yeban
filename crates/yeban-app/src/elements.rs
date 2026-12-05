@@ -3217,6 +3217,15 @@ impl ElementRegistry {
                 &format!("设备 {}", row.label()),
                 false,
             );
+            // T-FIX-2005343：左栏通道条插槽行的「移除」入口，与 `.slint` 的
+            // `for ins[idx] in root.selected-track-inserts` 同索引集。
+            registry.add(
+                &format!("inspector-insert-remove-{device_index}"),
+                ElementKind::Button,
+                "left_panel.slint",
+                &format!("移除设备 {}", row.name),
+                false,
+            );
             // T-FIX-2005113：活实例在活下坞（`lower_dock.slint`），注册指针随活实例
             // 重指向（T-FIX-402/566 同款口径）；死代码 `console/device_rack.slint`
             // 那份声明不动，静态对账两边都认。
