@@ -1689,6 +1689,7 @@ export component TransportHeaderBar inherits Rectangle {
                             accessible-id: "marker-add";
                             accessible-label: @tr("添加标记");
                             width: 22px; height: 24px;
+                            accessible-action-default => { root.marker-add(); }
                             clicked => { root.marker-add(); }
                             Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: "+"; font-size: 10px; } }
                         }
@@ -1697,6 +1698,7 @@ export component TransportHeaderBar inherits Rectangle {
                             accessible-id: "marker-jump-prev";
                             accessible-label: @tr("上一个标记");
                             width: 22px; height: 24px;
+                            accessible-action-default => { root.marker-jump-prev(); }
                             clicked => { root.marker-jump-prev(); }
                             Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: "<"; font-size: 10px; } }
                         }
@@ -1705,6 +1707,7 @@ export component TransportHeaderBar inherits Rectangle {
                             accessible-id: "marker-jump-next";
                             accessible-label: @tr("下一个标记");
                             width: 22px; height: 24px;
+                            accessible-action-default => { root.marker-jump-next(); }
                             clicked => { root.marker-jump-next(); }
                             Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: ">"; font-size: 10px; } }
                         }
@@ -1713,6 +1716,7 @@ export component TransportHeaderBar inherits Rectangle {
                             accessible-id: "marker-delete";
                             accessible-label: @tr("删除标记");
                             width: 22px; height: 24px;
+                            accessible-action-default => { root.marker-delete(); }
                             clicked => { root.marker-delete(); }
                             Rectangle { background: Tokens.bg-lane2; border-radius: 3px; Text { text: "-"; font-size: 10px; } }
                         }
