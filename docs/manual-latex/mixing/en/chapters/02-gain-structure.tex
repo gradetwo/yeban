@@ -65,7 +65,7 @@ Control/readout & Range and default & Behaviour \\
 Track fader \texttt{volume\_db} & −60.0 to +6.0 dB; default 0.0 dB & Linear fader travel; 0 dB sits at about 90.9\% of travel; double-click resets to 0 dB \\
 Pan \texttt{pan} & −1.0 to +1.0; default 0.0 & Drag left/right; double-click centres \\
 Mute / solo & Boolean; default false & Audition tools; they do not delete content \\
-Track meter & Normalised 0.0–1.0 & Comes from the engine \texttt{MeterFrame}; above 0.8 turns to the warning colour \\
+Track meter & Normalised 0.0–1.0 & Comes from the engine 	exttt{MeterFrame}; in the dock strip, above 0.8 turns to the warning colour (per-view thresholds below) \\
 Master meters & Left/right, each 0.0–1.0 & Mirrored from the master frame at 60 Hz \\
 Monitoring loudness & Integrated/short-term LUFS, peak dBTP & Shown in the control room; labelled EBU R128 \\
 \texttt{IN: 0.0dB} / \texttt{Ø} & Shown when the mixer is maximised & Currently a static display; no editable input gain or polarity-invert action is wired \\
@@ -83,9 +83,7 @@ by very little; only near the bottom of travel does it reach −60 dB. Read the
 number, not just the cap height.
 
 The track meter is a normalised value, not a dBFS number. Use it to see whether a
-signal exists and whether it is running hot; read precise peak and loudness in the
-control room. Above 0.8 the meter changes to the warning colour, meaning ``near
-the top'', not ``already clipping''. If it stays in the warning zone, fix it
+signal exists and whether it is running hot; read precise peak and loudness in the control room — the control room shows precise readings for the master bus only (integrated/short-term LUFS and peak dBTP); track-level precise peak/RMS are visible only in the accessibility attributes. Warning-colour thresholds differ by view: in the dock strip the meter turns to the warning colour above 0.8; in the arrangement track rows, above 0.6 takes the middle band and above 0.8 the top band; the mixer 	exttt{LedMeter} colours by segment (green below 0.65, amber below 0.85, red at or above 0.85; flat mode uses a fixed injected colour with no threshold switch); in the control room, above 0.70 is the warning colour and above 0.85 the alert colour. The warning colour means ``near the top'', not ``already clipping''. If it stays in the warning zone, fix it
 before export.
 
 \subsection{Complete channel-strip device parameters}

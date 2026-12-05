@@ -3,9 +3,10 @@
 //!
 //! ## 规范来源 (Normative)
 //!
-//! - `[ARCH-UI-002]`（架构 §1.2 原文）：**"UI 线程绝不直接读取音频实时上下文。实时线程以
-//!   60Hz 速度向无锁 Meter SPSC 压入真峰值与 RMS 电平，UI 线程定时器批量出队更新
-//!   Slint Properties。"** —— 本模块就是"UI 线程定时器批量出队"的落地：
+//! - `[ARCH-UI-002]`（架构 §1.2 原文）：**"UI 线程绝不直接读取音频实时上下文。实时线程每量子
+//!   恰好一次向无锁 Meter SPSC 批量发布本量子的真峰值与 RMS 电平帧（默认量子 128 帧 / 48 kHz，
+//!   约 375 次/秒）；UI 线程以 60 Hz 定时器批量抽干更新 Slint Properties。"** —— 本模块就是
+//!   "UI 线程定时器批量抽干"的落地：
 //!   [`MeterRuntime::poll`] 是定时器腿，[`MeterSnapshot`] 是"更新 Slint Properties"的载荷。
 //! - `[ARCH-TOP-002]` / `[ARCH-RT-001]`：线程边界。**实时线程**持 `MeterPublisher`
 //!   （由 `yeban_engine::meter::meter_channel` 建立），**UI 线程**持 [`MeterRuntime`]。

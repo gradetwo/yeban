@@ -50,7 +50,7 @@ Control/lectura & Rango y valor predeterminado & Comportamiento \\
 Fader de pista \texttt{volume\_db} & −60,0 a +6,0 dB; predeterminado 0,0 dB & Recorrido lineal del fader; 0 dB se sitúa alrededor del 90,9 \% del recorrido; doble clic para restablecer a 0 dB \\
 Panorama \texttt{pan} & −1,0 a +1,0; predeterminado 0,0 & Arrastra a izquierda/derecha; doble clic para centrar \\
 Silencio / solo & Booleano; predeterminado falso & Herramientas de audición; no eliminan contenido \\
-Medidor de pista & Normalizado 0,0–1,0 & Proviene del \texttt{MeterFrame} del motor; por encima de 0,8 pasa al color de advertencia \\
+Medidor de pista & Normalizado 0,0–1,0 & Proviene del 	exttt{MeterFrame} del motor; en la tira del dock inferior, por encima de 0,8 pasa al color de advertencia (umbrales por vista abajo) \\
 Medidores maestros & Izquierdo/derecho, cada uno 0,0–1,0 & Reflejan el fotograma maestro a 60 Hz \\
 Sonoridad de monitorización & LUFS integrada/a corto plazo, pico en dBTP & Se muestra en la sala de control; etiquetada como EBU R128 \\
 \texttt{IN: 0.0dB} / \texttt{Ø} & Se muestra cuando el mezclador está maximizado & Actualmente es una pantalla estática; no hay ninguna acción cableada de ganancia de entrada editable ni de inversión de polaridad \\
@@ -64,7 +64,7 @@ Sonoridad de monitorización & LUFS integrada/a corto plazo, pico en dBTP & Se m
 
 La posición del fader y los dB no guardan una relación exponencial; el recorrido se mapea linealmente a −60,0 a +6,0 dB. Bajar el fader ligeramente desde 0 dB cambia los dB muy poco; solo cerca de la parte inferior del recorrido llega a −60 dB. Lee el número, no solo la altura de la tapa.
 
-El medidor de pista es un valor normalizado, no un número en dBFS. Úsalo para ver si hay señal y si va demasiado alta; lee el pico preciso y la sonoridad en la sala de control. Por encima de 0,8 el medidor cambia al color de advertencia, que significa «cerca del tope», no «ya está recortando». Si se mantiene en la zona de advertencia, corrígelo antes de exportar.
+El medidor de pista es un valor normalizado, no un número en dBFS. Úsalo para ver si hay señal y si va demasiado alta; lee el pico preciso y la sonoridad en la sala de control — la sala de control solo muestra lecturas precisas del bus maestro (LUFS integrado/a corto plazo y pico dBTP); el pico/RMS preciso por pista solo es visible en los atributos de accesibilidad. Los umbrales del color de advertencia varían según la vista: en la tira del dock inferior el medidor pasa al color de advertencia por encima de 0,8; en las filas de pista del arreglo, por encima de 0,6 toma la banda media y por encima de 0,8 la banda superior; el 	exttt{LedMeter} de la mesa colorea por segmentos (verde por debajo de 0,65, ámbar por debajo de 0,85, rojo a partir de 0,85; en modo plano usa un color fijo inyectado, sin cambio por umbral); en la sala de control, por encima de 0,70 es color de advertencia y por encima de 0,85 color de alerta. El color de advertencia significa «cerca del tope», no «ya está recortando». Si se mantiene en la zona de advertencia, corrígelo antes de exportar.
 
 \section{Tres principios de la estructura de ganancia}
 

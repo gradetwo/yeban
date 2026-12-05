@@ -71,7 +71,7 @@ Controle/leitura & Faixa e padrão & Comportamento \\
 Fader da faixa \texttt{volume\_db} & −60.0 a +6.0 dB; padrão 0.0 dB & Curso linear do fader; 0 dB fica em cerca de 90.9\% do curso; clique duplo restaura 0 dB \\
 Pan \texttt{pan} & −1.0 a +1.0; padrão 0.0 & Arraste para esquerda/direita; clique duplo centraliza \\
 Mudo / solo & Booleano; padrão falso & Ferramentas de audição; não apagam conteúdo \\
-Medidor da faixa & Normalizado 0.0–1.0 & Vem do \texttt{MeterFrame} do motor; acima de 0.8 muda para a cor de aviso \\
+Medidor da faixa & Normalizado 0.0–1.0 & Vem do 	exttt{MeterFrame} do motor; na tira do dock inferior, acima de 0.8 muda para a cor de aviso (limiares por vista abaixo) \\
 Medidores do master & Esquerdo/direito, cada um 0.0–1.0 & Espelhados do quadro do master a 60 Hz \\
 Loudness de monitoração & LUFS integrado/de curto prazo, pico em dBTP & Mostrada na sala de controle; rotulada EBU R128 \\
 \texttt{IN: 0.0dB} / \texttt{Ø} & Mostrado quando o Mixer está maximizado & Hoje apenas uma exibição estática; nenhuma ação editável de ganho de entrada ou inversão de polaridade está ligada \\
@@ -89,9 +89,7 @@ a partir de 0 dB muda os dB muito pouco; só perto do fim do curso ele
 chega a −60 dB. Leia o número, não apenas a altura da tampa.
 
 O medidor da faixa é um valor normalizado, não um número em dBFS. Use-o
-para ver se há sinal e se ele está quente demais; leia o pico preciso e a
-loudness na sala de controle. Acima de 0,8 o medidor muda para a cor de
-aviso, significando ``perto do topo'', e não ``já clipando''. Se ele ficar
+para ver se há sinal e se ele está quente demais; leia o pico preciso e a loudness na sala de controle — a sala de controle só mostra leituras precisas do master bus (LUFS integrado/de curto prazo e pico dBTP); o pico/RMS preciso por faixa só é visível nos atributos de acessibilidade. Os limiares da cor de aviso variam por vista: na tira do dock inferior o medidor muda para a cor de aviso acima de 0,8; nas linhas de faixa do arranjo, acima de 0,6 toma a banda do meio e acima de 0,8 a banda superior; o 	exttt{LedMeter} da mesa colore por segmento (verde abaixo de 0,65, âmbar abaixo de 0,85, vermelho a partir de 0,85; no modo plano usa uma cor fixa injetada, sem troca por limiar); na sala de controle, acima de 0,70 é cor de aviso e acima de 0,85 cor de alerta. A cor de aviso significa ``perto do topo'', e não ``já clipando''. Se ele ficar
 na zona de aviso, corrija antes de exportar.
 
 \section{Três princípios da estrutura de ganho}

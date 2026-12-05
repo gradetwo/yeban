@@ -50,7 +50,7 @@ Regler/Anzeige & Bereich und Vorgabe & Verhalten \\
 Spur-Fader \texttt{volume\_db} & −60.0 bis +6.0 dB; Vorgabe 0.0 dB & linearer Faderweg; 0 dB liegt bei etwa 90,9\,\% des Wegs; Doppelklick setzt auf 0 dB zurück \\
 Pan \texttt{pan} & −1.0 bis +1.0; Vorgabe 0.0 & links/rechts ziehen; Doppelklick zentriert \\
 Stumm / Solo & boolesch; Vorgabe false & Abhörwerkzeuge; sie löschen keine Inhalte \\
-Spur-Meter & normalisiert 0.0–1.0 & kommt aus dem Engine-\texttt{MeterFrame}; über 0.8 wechselt es in die Warnfarbe \\
+Spur-Meter & normalisiert 0.0–1.0 & kommt aus dem Engine-	exttt{MeterFrame}; in der unteren Dock-Leiste wechselt es über 0.8 in die Warnfarbe (Schwellen je Ansicht unten) \\
 Master-Meter & links/rechts, je 0.0–1.0 & mit 60 Hz aus dem Master-Frame gespiegelt \\
 Abhörlautheit & integriert/kurzzeitig LUFS, Peak dBTP & im Control Room angezeigt; als EBU R128 gekennzeichnet \\
 \texttt{IN: 0.0dB} / \texttt{Ø} & sichtbar, wenn der Mixer maximiert ist & derzeit eine statische Anzeige; kein editierbarer Eingangsgain und keine Polaritätsumkehr verdrahtet \\
@@ -64,7 +64,7 @@ Abhörlautheit & integriert/kurzzeitig LUFS, Peak dBTP & im Control Room angezei
 
 Faderposition und dB stehen nicht in exponentieller Beziehung; der Weg bildet linear auf −60.0 bis +6.0 dB ab. Bewegt man den Fader von 0 dB leicht nach unten, ändert sich der dB-Wert nur sehr wenig; erst nahe dem unteren Ende des Wegs werden −60 dB erreicht. Lesen Sie die Zahl, nicht nur die Kappenhöhe.
 
-Das Spur-Meter ist ein normalisierter Wert, keine dBFS-Zahl. Nutzen Sie es, um zu sehen, ob ein Signal existiert und ob es heiß läuft; präzise Spitzen und Lautheit lesen Sie im Control Room. Über 0.8 wechselt das Meter in die Warnfarbe, was „nahe am oberen Rand“ bedeutet, nicht „bereits übersteuert“. Bleibt es in der Warnzone, beheben Sie das vor dem Export.
+Das Spur-Meter ist ein normalisierter Wert, keine dBFS-Zahl. Nutzen Sie es, um zu sehen, ob ein Signal existiert und ob es heiß läuft; präzise Spitzen und Lautheit lesen Sie im Control Room — der Control Room zeigt genaue Messwerte nur für den Master-Bus (integrierte/kurzzeitige LUFS und Peak dBTP); genaue Peak-/RMS-Werte auf Spurebene sind nur in den Barrierefreiheits-Attributen sichtbar. Die Warnfarben-Schwellen unterscheiden sich je nach Ansicht: in der unteren Dock-Leiste wechselt das Meter über 0.8 in die Warnfarbe; in den Spurzeilen des Arrangements liegt ab 0.6 das mittlere Band und ab 0.8 das obere Band; das 	exttt{LedMeter} des Mischpults färbt nach Segmenten (grün unter 0.65, bernsteinfarben unter 0.85, rot ab 0.85; im Flat-Modus eine feste injizierte Farbe ohne Schwellenwechsel); im Control Room gilt ab 0.70 die Warnfarbe und ab 0.85 die Alarmfarbe. Die Warnfarbe bedeutet „nahe am oberen Rand“, nicht „bereits übersteuert“. Bleibt es in der Warnzone, beheben Sie das vor dem Export.
 
 \section{Drei Prinzipien der Aussteuerung}
 
