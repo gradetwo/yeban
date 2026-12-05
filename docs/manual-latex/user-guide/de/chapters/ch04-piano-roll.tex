@@ -101,6 +101,8 @@ aktuell sichtbaren Tonhöhenfenster werden erfasst; Tonhöhen außerhalb des Fen
 werden nie ausgewählt, auch wenn das Rechteck sie überdeckt. Ein Klick in den leeren
 Raum ohne Ziehen leert weiterhin die Auswahl.
 
+Eine ausgewählte Note ist an einem 2px-Rahmen in der Auswahlfarbe zu erkennen, die sich mit dem Theme ändert; die Füllung bleibt unverändert und richtet sich weiterhin nach der Velocity. Shift/Cmd+Klicken auf eine Note schaltet sie einzeln zur Auswahl hinzu oder aus ihr heraus; Cmd/Ctrl+A wählt alle Noten im aktuellen Piano-Roll-Bereich aus — nur die Noten innerhalb des sichtbaren Tonhöhenfensters.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=0.35cm, >=stealth,
@@ -112,7 +114,7 @@ Raum ohne Ziehen leert weiterhin die Auswahl.
   \node[box, right=of d] (e) {Anhören};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Üblicher Ablauf in der Rolle: Clip wählen $\to$ zeichnen $\to$ Tonhöhe/Länge bearbeiten $\to$ quantisieren $\to$ anhören}
+\caption{Üblicher Ablauf in der Rolle: Clip wählen $\to$ zeichnen $\to$ Tonhöhe/Länge bearbeiten $\to$ quantisieren $\to$ anhören (Ausgewählte Noten sind an einem 2px-Rahmen in der Auswahlfarbe zu erkennen — siehe „Auswählen und ziehen“.)}
 \label{fig:ch04-roll-flow}
 \end{figure}
 

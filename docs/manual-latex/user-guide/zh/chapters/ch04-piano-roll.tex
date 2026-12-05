@@ -78,6 +78,8 @@
 但只有当前可见音高窗口里的音符才会被选中；窗口外的音高即使被矩形盖住也不会
 进选区。只在空白处点一下而不拖动，仍是清空选区。
 
+被选中的音符以 2px 选中色边框标出，边框颜色随主题变化；填充不变，仍按力度三档上色。Shift/Cmd+单击一颗音符可把它加入选区或从选区去掉；Cmd/Ctrl+A 选中当前卷帘作用域内可见的全部音符，只覆盖当前可见音高窗口里的音符。
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=0.5cm, >=stealth,
@@ -89,7 +91,7 @@
   \node[box, right=of d] (e) {试听};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{卷帘里的常用流程：选片段 $\to$ 画音符 $\to$ 改音高/时值 $\to$ 量化 $\to$ 试听}
+\caption{卷帘里的常用流程：选片段 $\to$ 画音符 $\to$ 改音高/时值 $\to$ 量化 $\to$ 试听（选中音符以 2px 选中色边框标出，见“选择与拖动”一节）}
 \label{fig:ch04-roll-flow}
 \end{figure}
 

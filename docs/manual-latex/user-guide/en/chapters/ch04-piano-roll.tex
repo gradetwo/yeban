@@ -96,6 +96,8 @@ notes inside the currently visible pitch window are hit; pitches outside the win
 are never selected even if the rectangle covers them. Clicking empty space without
 dragging still clears the selection.
 
+A selected note is marked by a 2px border in the selection colour, which varies with the theme; its fill stays the same, still shaded by velocity. Shift/Cmd+clicking a note toggles it in or out of the selection; Cmd/Ctrl+A selects all notes in the current piano-roll scope — only the notes inside the currently visible pitch window.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=0.5cm, >=stealth,
@@ -107,7 +109,7 @@ dragging still clears the selection.
   \node[box, right=of d] (e) {Audition};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Common roll flow: select clip $\to$ draw $\to$ edit pitch/length $\to$ quantize $\to$ audition}
+\caption{Common roll flow: select clip $\to$ draw $\to$ edit pitch/length $\to$ quantize $\to$ audition (Selected notes are marked by a 2px selection-colour border — see “Select and drag”.)}
 \label{fig:ch04-roll-flow}
 \end{figure}
 

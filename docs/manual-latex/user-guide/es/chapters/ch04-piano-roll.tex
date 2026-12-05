@@ -100,6 +100,8 @@ notas dentro de la ventana de alturas visible en ese momento; las alturas fuera 
 ventana nunca se seleccionan, aunque el rectángulo las cubra. Hacer clic en el vacío
 sin arrastrar sigue limpiando la selección.
 
+Una nota seleccionada se marca con un borde de 2px en el color de selección, que cambia con el tema; su relleno no cambia y sigue indicando la velocidad. Hacer Shift/Cmd+clic en una nota la añade a la selección o la quita de ella; Cmd/Ctrl+A selecciona todas las notas del ámbito actual del piano roll, solo las que están dentro de la ventana de alturas visible.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=0.5cm, >=stealth,
@@ -111,7 +113,7 @@ sin arrastrar sigue limpiando la selección.
   \node[box, right=of d] (e) {Audition};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Flujo habitual del rollo: seleccionar clip $\to$ dibujar $\to$ editar altura/longitud $\to$ cuantizar $\to$ escuchar}
+\caption{Flujo habitual del rollo: seleccionar clip $\to$ dibujar $\to$ editar altura/longitud $\to$ cuantizar $\to$ escuchar (Las notas seleccionadas se marcan con un borde de 2px en el color de selección; véase «Seleccionar y arrastrar».)}
 \label{fig:ch04-roll-flow}
 \end{figure}
 

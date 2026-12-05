@@ -71,6 +71,8 @@ Cliquer sur une note la sélectionne. Une fois plusieurs notes sélectionnées, 
 
 Avec l'outil de sélection (1), appuyez et glissez sur un espace vide pour tracer un rectangle de sélection : au relâcher, toutes les notes dont le cadre touche le rectangle sont sélectionnées. Sans Shift, le rectangle remplace la sélection actuelle ; en maintenant Shift pendant le glisser, les notes encadrées s'ajoutent à la sélection existante — les notes déjà sélectionnées restent sélectionnées. Le rectangle peut être étendu jusque dans la piste de vélocité en bas, mais seules les notes de la fenêtre de hauteurs visible sont prises en compte ; les hauteurs hors de la fenêtre ne sont jamais sélectionnées, même si le rectangle les recouvre. Cliquer dans le vide sans glisser efface toujours la sélection.
 
+Une note sélectionnée est marquée par une bordure de 2px dans la couleur de sélection, qui varie selon le thème ; son remplissage ne change pas et reflète toujours la vélocité. Maj/Cmd+clic sur une note l'ajoute à la sélection ou l'en retire ; Cmd/Ctrl+A sélectionne toutes les notes de la portée du piano roll courant — uniquement les notes de la fenêtre de hauteurs visible.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=0.5cm, >=stealth,
@@ -82,7 +84,7 @@ Avec l'outil de sélection (1), appuyez et glissez sur un espace vide pour trace
   \node[box, right=of d] (e) {Audition};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Flux courant dans le rouleau : sélectionner le clip $\to$ dessiner $\to$ modifier la hauteur / la durée $\to$ quantifier $\to$ écouter}
+\caption{Flux courant dans le rouleau : sélectionner le clip $\to$ dessiner $\to$ modifier la hauteur / la durée $\to$ quantifier $\to$ écouter (Les notes sélectionnées sont marquées par une bordure de 2px dans la couleur de sélection ; voir « Sélectionner et glisser ».)}
 \label{fig:ch04-roll-flow}
 \end{figure}
 
