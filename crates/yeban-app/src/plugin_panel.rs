@@ -813,6 +813,36 @@ pub fn guard_plugin_path(path: &str) -> Result<(), String> {
         .map_err(|error| format!("插件路径校验失败，拒绝加载: {error}"))
 }
 
+/// CLAP 选择入口的路径门：保留扩展名、存在性、文件类型与规范化检查，
+/// 但**不**要求落在 VST3 插件根内。
+///
+/// CLAP 走 GUI 进程内实例，扫描入口本来就接受用户显式给出的目录
+/// （见 [`scan_paths`]）；装载必须与扫描同一口径，否则扫描能列出、装载却被
+/// VST3 的根 containment 挡回。⛔ 不把这个放宽用于 `.vst3`／平台动态库。
+///
+/// # Errors
+///
+/// 为空、后缀不是 `.clap`、不存在、不是文件或规范化失败时返回可读错误。
+fn guard_clap_path(path: &str) -> Result<(), String> {
+    if path.trim().is_empty() {
+        return Err("CLAP 插件路径为空：请选择一个 .clap 文件".to_owned());
+    }
+    let candidate = Path::new(path);
+    let is_clap = candidate
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
+    if !is_clap {
+        return Err(format!("不是 .clap 文件: {path}"));
+    }
+    if !candidate.is_file() {
+        return Err(format!("CLAP 插件路径不存在或不是文件: {path}"));
+    }
+    candidate
+        .canonicalize()
+        .map(|_| ())
+        .map_err(|error| format!("CLAP 插件路径规范化失败（{path}）: {error}"))
+}
+
 /// JSFX 选择入口的路径门（GUI 专用；MCP 不接 VST3，见 T-FIX-362 的关单裁决）。
 ///
 /// 规则：必须存在、必须是文件、后缀必须是 `.jsfx`（大小写不敏感）；通过后返回
@@ -918,15 +948,21 @@ pub fn load_device_with_jsfx(
     kind: &str,
     jsfx_path: &str,
 ) -> Result<DeviceDefinition, String> {
-    guard_plugin_path(path)?;
+    // T-FIX-2005304 验收：CLAP 与扫描同口径（见 `guard_clap_path`）；
+    // `.vst3`／平台动态库继续走 VST3 根 containment。
+    let is_clap = std::path::Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
+    if is_clap {
+        guard_clap_path(path)?;
+    } else {
+        guard_plugin_path(path)?;
+    }
     // ⭐ T-FIX-2004125：GUI「装载到当前轨」与离线导出共用同一句隔离预检。
     // 平台没有共享内存后端（或探针定位不到）⇒ 在**登记成功之前**响亮拒绝，
     // 而不是先把设备写进工程、等导出才 exit 5；⛔ 不回退进程内。
     // CLAP 只走 GUI 进程内实例（本单边界），没有 VST3 的进程外隔离探针；
     // ⛔ 不能拿 VST3 预检把 CLAP 挡在门外，也不能把 CLAP 冒充成隔离子进程。
-    let is_clap = std::path::Path::new(path)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
     if !is_clap {
         yeban_plugin_host::isolated::isolation_preflight()
             .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
@@ -1002,15 +1038,21 @@ pub fn load_device(
     class: Option<&str>,
     kind: &str,
 ) -> Result<DeviceDefinition, String> {
-    guard_plugin_path(path)?;
+    // T-FIX-2005304 验收：CLAP 与扫描同口径（见 `guard_clap_path`）；
+    // `.vst3`／平台动态库继续走 VST3 根 containment。
+    let is_clap = std::path::Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
+    if is_clap {
+        guard_clap_path(path)?;
+    } else {
+        guard_plugin_path(path)?;
+    }
     // ⭐ T-FIX-2004125：GUI「装载到当前轨」与离线导出共用同一句隔离预检。
     // 平台没有共享内存后端（或探针定位不到）⇒ 在**登记成功之前**响亮拒绝，
     // 而不是先把设备写进工程、等导出才 exit 5；⛔ 不回退进程内。
     // CLAP 只走 GUI 进程内实例（本单边界），没有 VST3 的进程外隔离探针；
     // ⛔ 不能拿 VST3 预检把 CLAP 挡在门外，也不能把 CLAP 冒充成隔离子进程。
-    let is_clap = std::path::Path::new(path)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
     if !is_clap {
         yeban_plugin_host::isolated::isolation_preflight()
             .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
