@@ -220,4 +220,7 @@ Exceção do IME & \texttt{shortcuts-ime-exception} \\
 
 \paragraph{O que você será capaz de fazer} Encontrar as teclas de alta frequência por fluxo de trabalho, entender a adaptação por plataforma do \texttt{Cmd/Ctrl+} e saber que a lista completa vive na referência no aplicativo, não neste capítulo.
 
+\paragraph{Ajuste desligado: o passo de grade é zero}
+Com o interruptor de ajuste do piano roll desligado (\texttt{roll\_snap\_ticks\_from\_ui} devolve 0), o passo «uma grade» de $\leftarrow$/$\rightarrow$ e de Shift+$\leftarrow$/Shift+$\rightarrow$ vale 0 tick: esses pares de teclas não movem nada e \emph{não} caem para 1 tick. Para micromover use Alt+$\leftarrow$/Alt+$\rightarrow$ (1 tick fixo), ou religue o ajuste.
+
 \paragraph{Exercício prático} Abra Ajuda $\to$ Atalhos e escolha três teclas deste capítulo que você usa com frequência, mas conhece menos; execute \texttt{yeban-app --print-shortcuts} e confirme que mostra as mesmas vinculações; por fim, usando apenas o teclado, faça ``abrir projeto $\to$ dividir um clip $\to$ salvar''.

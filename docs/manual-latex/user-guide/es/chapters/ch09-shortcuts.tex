@@ -221,4 +221,7 @@ Excepción del IME & \texttt{shortcuts-ime-exception} \\
 
 \paragraph{Qué sabrás hacer} Encontrar las teclas de alta frecuencia por flujo de trabajo, entender el plegado por plataforma de \texttt{Cmd/Ctrl+} y saber que la lista completa vive en la referencia en la aplicación, no en este capítulo.
 
+\paragraph{Ajuste desactivado: el paso de rejilla es cero}
+Con el interruptor de ajuste del piano roll desactivado (\texttt{roll\_snap\_ticks\_from\_ui} devuelve 0), el paso «una rejilla» de $\leftarrow$/$\rightarrow$ y de Shift+$\leftarrow$/Shift+$\rightarrow$ vale 0 tick: esos pares de teclas no mueven nada y \emph{no} caen a 1 tick. Para micromover use Alt+$\leftarrow$/Alt+$\rightarrow$ (1 tick fijo), o vuelva a activar el ajuste.
+
 \paragraph{Ejercicio práctico} Abre Ayuda $\to$ Atajos y elige tres teclas de este capítulo que uses a menudo pero conozcas menos bien; ejecuta \texttt{yeban-app --print-shortcuts} y confirma que muestra los mismos enlaces; por último, usando solo el teclado, haz «abrir proyecto $\to$ dividir un clip $\to$ guardar».

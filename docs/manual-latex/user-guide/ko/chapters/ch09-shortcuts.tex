@@ -200,4 +200,7 @@ IME 입력 예외 & \texttt{shortcuts-ime-exception} \\
 
 \paragraph{할 수 있게 되는 것} 작업 흐름별로 고빈도 단축키를 찾고, \texttt{Cmd/Ctrl+} 플랫폼 치환 규칙을 이해하며, 전체 목록은 이 장이 아니라 앱 내부 레퍼런스에 있음을 파악한다.
 
+\paragraph{스냅이 꺼져 있으면 그리드 간격은 0}
+피아노 롤 스냅 스위치가 꺼져 있으면(\texttt{roll\_snap\_ticks\_from\_ui}가 0), $\leftarrow$/$\rightarrow$와 Shift+$\leftarrow$/Shift+$\rightarrow$의 「한 그리드」는 0 tick입니다. 이 두 조합은 아무것도 움직이지 않으며 1 tick으로 \emph{되돌아가지 않습니다}. 이때 미세 이동은 Alt+$\leftarrow$/Alt+$\rightarrow$(고정 1 tick)를 쓰거나 스냅을 다시 켜십시오.
+
 \paragraph{실습 과제} 도움말 $\to$ 단축키를 열어 이 장에 나온 키 중 자주 쓰지만 덜 익숙했던 키 세 개를 골라 보자. \texttt{yeban-app --print-shortcuts}를 실행해 동일한 바인딩이 출력되는지 확인하고, 마지막으로 키보드만 사용해 ``프로젝트 열기 $\to$ 클립 분할 $\to$ 저장''을 수행해 보라.

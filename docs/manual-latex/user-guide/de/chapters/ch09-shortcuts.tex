@@ -216,4 +216,7 @@ IME-Ausnahme & \texttt{shortcuts-ime-exception} \\
 
 \paragraph{Was Sie danach können} Häufige Tasten nach Arbeitsablauf finden, die Plattform-Faltung von \texttt{Cmd/Ctrl+} verstehen und wissen, dass die vollständige Liste in der In-App-Referenz und nicht in diesem Kapitel liegt.
 
+\paragraph{Snapping aus: der Rasterschritt ist null}
+Ist der Snap-Schalter des Klavierrolleneditors aus (\texttt{roll\_snap\_ticks\_from\_ui} liefert 0), ist der Schritt „ein Raster“ bei $\leftarrow$/$\rightarrow$ und Shift+$\leftarrow$/Shift+$\rightarrow$ gleich 0 Tick: Diese beiden Tastenpaare bewegen nichts und fallen \emph{nicht} auf 1 Tick zurück. Zum Feinnicken nutzen Sie dann Alt+$\leftarrow$/Alt+$\rightarrow$ (feste 1 Tick) oder schalten Snapping wieder ein.
+
 \paragraph{Praktische Übung} Öffnen Sie Hilfe $\to$ Kurzbefehle und wählen Sie drei Tasten aus diesem Kapitel, die Sie oft nutzen, aber weniger gut kennen; führen Sie \texttt{yeban-app --print-shortcuts} aus und bestätigen Sie, dass dieselben Bindungen angezeigt werden; führen Sie schließlich nur mit der Tastatur „Projekt öffnen $\to$ einen Clip teilen $\to$ speichern“ aus.

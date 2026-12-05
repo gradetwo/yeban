@@ -377,6 +377,13 @@ pub struct MidiNote {
 - **[ARCH-QUANT-004] 已贴格与微时值**：只有吸附后起点发生变化的音符才产生 `Op::SetNoteTiming`；已经在网格上的音符不产生起点 op（不制造空撤销步）。微时值按同一强度缩放：`(1000 - strength) / 1000`，100% 时清为 `None`；只有缩放结果变化时才追加 `Op::SetNoteExpression`。同一颗音符的两条 op 固定为起点在前、微时值在后，整批经一次 `commit_ops` 提交，因此一步撤销。对话框另有 `clear-micro-timing-button`（`clear_micro_timing_ops_for`）：只对作用域内 `micro_timing_ticks != None` 的音符产 `SetNoteExpression(new_micro_timing_ticks=None)`，已是 `None` 的不产 op；空展开不提交，一次提交仍是一步撤销。
 - **[ARCH-QUANT-005] 作用范围与空展开**：`selected_note_ids` 非空时只处理与片段音符的交集；为空时作用于整片段（与人性化同一口径）。空展开不提交：无音符时明示“选中的片段里没有音符”；强度为 0 时提示“量化未改动：强度为 0”；全部已在网格上时提示“量化完成：已对齐，无变化”。
 
+### 2.4 吸附口径（Snap）
+
+- **[ARCH-SNAP-001] 落点即"最近倍数"，平局向更晚取整**：吸附的统一入口是 `bridge::snap_tick(tick, grid_ticks)`（`crates/yeban-app/src/bridge.rs:1052`）。判据写成 `remainder >= grid_ticks - remainder`（等价于 `2*rem >= grid`），所以正好落在两格中点时**取更晚的那一格**；`snap_tick(480, 960)` 得 960 而不是 0。用减法而非 `rem * 2` 是为了避免 `grid` 很大时的乘法溢出，奇数网格下 `rem == grid - rem` 不成立，"更近一侧"自动正确。
+- **[ARCH-SNAP-002] `grid_ticks == 0` 即不吸附**：`snap_tick` 在网格为 0 时原样返回 `tick`（`bridge.rs:1053-1055`）。所有界面路径都靠"把网格算成 0"来表达关闭吸附，而不是另立一条无吸附分支。
+- **[ARCH-SNAP-003] 编曲吸附跟 `arr-grid-note` 选择器，与卷帘共用同一张音符值表**：编曲层的网格由 `app.slint:1174-1175` 的 `arr-snap-enabled`（缺省 true）与 `arr-grid-note`（缺省 4 = 1/16，0..6 = 1/1..1/64）决定；`host::arr_snap_ticks_from_ui`（`crates/yeban-app/src/host.rs:42356`）按 `arr_grid_note` 走与卷帘同一张表换算，⛔ 不自立精度表；拖动落点走 `host::clip_drag_target_tick_with_grid`（`host.rs:42326`）→ `bridge::snap_tick`。
+- **[ARCH-SNAP-004] 固定 240 tick 的旧换算只留判据与非 UI 调用方**：`host::clip_drag_target_tick`（`host.rs:42349`）保留 `ROLL_SNAP_GRID_TICKS`（240）只为判据与不走界面的调用方；界面拖动一律传 `arr_snap_ticks_from_ui`。因此"编曲永远按 1/16 吸附且无法关闭"已随 `85ede6f38` 过期。
+
 ---
 
 ## 3. 实时音频引擎与内部 PDC 拓扑 (cpal, SPSC & PDC)

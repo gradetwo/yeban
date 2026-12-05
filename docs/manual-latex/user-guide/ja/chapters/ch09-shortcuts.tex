@@ -217,4 +217,7 @@ IME の例外 & \texttt{shortcuts-ime-exception} \\
 
 \paragraph{本章でできるようになること} ワークフロー別に頻出キーを見つけ、\texttt{Cmd/Ctrl+} のプラットフォーム折りたたみを理解し、完全な一覧は本章ではなくアプリ内リファレンスにあることを把握できる。
 
+\paragraph{吸着オフではグリッドの刻みが 0}
+ピアノロールの吸着スイッチがオフのとき（\texttt{roll\_snap\_ticks\_from\_ui} が 0）、$\leftarrow$/$\rightarrow$ と Shift+$\leftarrow$/Shift+$\rightarrow$ の「1 グリッド」は 0 tick です。この 2 組のキーは何も動かさず、1 tick に\emph{退避しません}。微調整には Alt+$\leftarrow$/Alt+$\rightarrow$（固定 1 tick）を使うか、吸着をオンに戻してください。
+
 \paragraph{ハンズオン演習} 「ヘルプ $\to$ ショートカット一覧」を開き、本章からよく使うがまだ慣れていないキーを3つ選ぶ。次に \texttt{yeban-app --print-shortcuts} を実行して同じバインドが表示されることを確認し、最後にキーボードだけで「プロジェクトを開く $\to$ クリップを分割 $\to$ 保存」を行ってみよう。

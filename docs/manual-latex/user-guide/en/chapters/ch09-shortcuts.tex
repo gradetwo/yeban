@@ -206,6 +206,9 @@ IME exception & \texttt{shortcuts-ime-exception} \\
 \end{tabular}
 \end{table}
 
+\paragraph{With snapping off, the grid step is zero}
+When the piano-roll snap switch is off (\texttt{roll\_snap\_ticks\_from\_ui} returns 0), the ``one grid'' step of $\leftarrow$/$\rightarrow$ and Shift+$\leftarrow$/Shift+$\rightarrow$ is 0 ticks: those key pairs move nothing, and they do \emph{not} fall back to 1 tick. To nudge in that state use Alt+$\leftarrow$/Alt+$\rightarrow$ (a fixed 1 tick), or turn snapping back on.
+
 \paragraph{What you will be able to do} Find high-frequency keys by workflow, understand the \texttt{Cmd/Ctrl+} platform folding, and know that the full list lives in the in-app reference, not this chapter.
 
 \begin{exercise}
