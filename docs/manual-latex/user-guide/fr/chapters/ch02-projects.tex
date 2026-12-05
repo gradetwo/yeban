@@ -72,6 +72,9 @@ projet — vous obtenez la nouvelle version ou la précédente.
 \label{fig:ch02-lifecycle}
 \end{figure}
 
+
+La case d'enregistrement de la barre d'état reflète l'état sur disque. Avec un chemin cible elle affiche « Ouvert : <chemin> » ; ici \texttt{save-succeeded=true} signifie seulement que la case n'est pas en erreur, pas que le contenu a été écrit. Sans chemin cible elle affiche « Non enregistré (le projet n'a pas encore été enregistré sur disque) » avec \texttt{save-succeeded=false}, et la case est dessinée en rouge. À l'ouverture d'un brouillon récupéré après un plantage, le contenu récupéré prend le head courant comme point d'enregistrement : il n'est pas pris pour une modification non enregistrée du seul fait qu'il vient du disque.
+
 \subsection{Version du format et compatibilité}
 
 Chaque fichier de projet enregistre trois numéros de version : \texttt{schema\_version}

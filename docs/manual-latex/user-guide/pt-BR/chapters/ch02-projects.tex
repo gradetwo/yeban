@@ -73,6 +73,9 @@ projeto escrito pela metade — você fica com a versão nova ou com a anterior.
 \label{fig:ch02-lifecycle}
 \end{figure}
 
+
+A célula de salvamento da barra de status reflete o estado em disco. Com um caminho de destino ela mostra «Aberto: <caminho>»; aqui \texttt{save-succeeded=true} apenas indica que a célula não está em estado de falha, não que o conteúdo foi gravado. Sem caminho de destino ela mostra «Não salvo (o projeto ainda não foi salvo em disco)» com \texttt{save-succeeded=false}, e a célula é desenhada em vermelho. Ao abrir um rascunho recuperado após uma falha, o conteúdo recuperado usa o head atual como ponto de salvamento, então não é confundido com alterações não salvas só porque veio do disco.
+
 \subsection{Versão do formato e compatibilidade}
 
 Todo arquivo de projeto registra três números de versão: \texttt{schema\_version}
