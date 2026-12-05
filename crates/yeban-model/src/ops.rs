@@ -13665,17 +13665,13 @@ mod tests {
     /// 时，差异路径是 `metadata.description`，末端段是 `description` —— 只看末端会漏掉整族
     /// "写子字段"的形态（实测差分器就是这么归因的，见判据六）。
     #[test]
-    fn the_write_differential_finds_no_writer_for_the_five_registered_fields() {
+    fn the_write_differential_finds_no_writer_for_the_registered_fields() {
         let rows = op_write_differential();
         let fixture_tree =
             serde_json::to_value(fixture_document_for_differential()).expect("夹具可序列化");
-        for field in [
-            "audio_config",
-            "rng_seed",
-            "metadata",
-            "folder_id",
-            "solo_safe",
-        ] {
+        //  left this registry when SetTrackFolder (T-FIX-2005608)
+        // became its writer; the remaining four fields still have no writer.
+        for field in ["audio_config", "rng_seed", "metadata", "solo_safe"] {
             // ⚠ **先证存在**再证"没人写"：否则"字段根本不在树里"会免费提供同一个空集
             //   （`§6.3` 第 4 条的同型陷阱——空集既可能是结论也可能是扫描器坏了）。
             assert!(

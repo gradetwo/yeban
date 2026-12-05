@@ -56,10 +56,9 @@ const OPS: &str = include_str!("../src/ops.rs");
 ///   开完工程就固定；
 /// - `audio_config`：采样率／块长／位深／pan law 四个字段无 `Op`（很可能是产品边界，
 ///   ⚠ 未裁）；
-/// - `folder_id`：轨道文件夹结构——`SetTrackName`／`SetTrackMute`／`SetTrackSolo` 三处
-///   注释明文「⛔ 不碰 `folder_id`」；
+/// - `folder_id`：已由 `SetTrackFolder`（T-FIX-2005608）获得写者，移出本表；
 /// - `solo_safe`：同上，只在注释里出现，没有触点。
-const ZERO_TOUCH_FIELDS: [(&str, &str); 5] = [
+const ZERO_TOUCH_FIELDS: [(&str, &str); 4] = [
     (
         "metadata",
         "只能改顶层 title/author；description/tags/时间戳无 Op",
@@ -69,7 +68,6 @@ const ZERO_TOUCH_FIELDS: [(&str, &str); 5] = [
         "audio_config",
         "采样率/块长/位深/pan law 无 Op（产品边界未裁）",
     ),
-    ("folder_id", "三处注释明文 ⛔ 不碰；文件夹结构不可表达"),
     ("solo_safe", "只出现在注释里，没有任何触点"),
 ];
 

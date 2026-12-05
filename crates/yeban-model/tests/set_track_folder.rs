@@ -30,7 +30,9 @@ fn set_track_folder_writes_only_display_parent_and_inverts_exactly() {
 
     // 逆操作逐位还原，且音频语义字段一位未动。
     let before = doc.track(&child).unwrap().clone();
-    let inverse = op.structural_inverse().expect("inverse must be constructible");
+    let inverse = op
+        .structural_inverse()
+        .expect("inverse must be constructible");
     inverse.apply(&mut doc).expect("逆操作必须成功");
     assert_eq!(doc.track(&child).unwrap().folder_id, old);
     let after = doc.track(&child).unwrap();
