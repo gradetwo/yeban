@@ -88,6 +88,14 @@ benachbarte Clips zu einem durchgehenden Stück zu verbinden, richten Sie zuerst
 Grenzen aus und führen Sie sie dann zusammen; die beiden Clips werden zu einem, und
 Rückgängig stellt sie wieder her.
 
+Zusammengeführt wird nicht beliebig: Die Aktion gilt nur für einfache MIDI-Platzierungen
+auf derselben Spur, mindestens zwei an der Zahl, mit strikt aneinanderliegenden Grenzen
+(das Ende des einen Clips ist genau der Anfang des nächsten). Jede Platzierung mit Loop,
+Mute, Ein-/Ausblendungen, Sample-Offset oder einem Startpunkt innerhalb des Materials
+wird abgelehnt, und Audioclips lassen sich gar nicht zusammenführen. Sind die
+Bedingungen nicht erfüllt, passiert nichts – es wird auch nicht stillschweigend zu einer
+"ungefähren" Zusammenführung abgeschwächt.
+
 Sind mehrere Clips ausgewählt, gelten Kopieren, Ausschneiden und Löschen für die ganze
 Gruppe. Ist nur ein Teil einer Gruppe ausgewählt, folgt die Operation der Auswahl und
 berührt keine nicht ausgewählten Clips.

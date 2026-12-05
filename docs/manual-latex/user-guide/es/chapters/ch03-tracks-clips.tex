@@ -88,6 +88,13 @@ tiempo relativo de sus notas (en audio, cambia el rango de reproducción). Para 
 clips adyacentes en una sola pieza continua, alinea primero sus límites y luego
 fusiona; los dos clips se convierten en uno y deshacer los restaura.
 
+Fusionar no es libre: solo se aplica a colocaciones MIDI simples, en la misma pista, al
+menos dos y estrictamente pegadas de extremo a extremo (el final de un clip es
+exactamente el inicio del siguiente). Se rechaza cualquier colocación con bucle, silencio,
+fundidos, desplazamiento de muestra o punto de inicio dentro del material, y los clips de
+audio no se pueden fusionar. Si no se cumplen las condiciones no se fusiona nada y nada
+se degrada en silencio a una fusión aproximada.
+
 Con varios clips seleccionados, copiar, cortar y eliminar se aplican a todo el
 grupo. Si solo está seleccionada una parte de un grupo, la operación sigue a la
 selección y no toca los clips no seleccionados.

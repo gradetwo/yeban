@@ -85,6 +85,13 @@ relativo de suas notas (para áudio, muda o intervalo de reprodução). Para uni
 adjacentes em uma peça contínua, alinhe primeiro suas fronteiras e depois mescle; os dois
 clips se tornam um, e desfazer os restaura.
 
+Mesclar não é livre: só vale para colocações MIDI simples, na mesma faixa, no mínimo
+duas, e estritamente encostadas de ponta a ponta (o fim de um clipe é exatamente o
+início do seguinte). Qualquer colocação com loop, mudo, fades, deslocamento de amostra
+ou ponto de início dentro do material é recusada, e clipes de áudio não podem ser
+mesclados. Se as condições não se cumprem, nada é mesclado e nada é rebaixado em silêncio
+para uma mesclagem aproximada.
+
 Com vários clips selecionados, copiar, recortar e excluir aplicam-se a todo o grupo. Se
 apenas parte de um grupo estiver selecionada, a operação segue a seleção e não toca nos
 clips não selecionados.

@@ -72,6 +72,13 @@ Le glisser-déposer offre un aperçu : l'application montre où le clip va atter
 
 Étirer le bord d'un clip ne change que sa durée, pas la hauteur ni le timing relatif de ses notes (pour l'audio, cela change la plage de lecture). Pour joindre des clips adjacents en un seul morceau continu, alignez d'abord leurs limites, puis fusionnez ; les deux clips deviennent un seul, et annuler permet de revenir en arrière.
 
+La fusion n'est pas libre : elle ne s'applique qu'à des placements MIDI simples, sur la
+même piste, au nombre d'au moins deux, et strictement bout à bout (la fin d'un clip est
+exactement le début du suivant). Tout placement portant une boucle, un mute, des fondus,
+un décalage d'échantillon ou un point de départ dans la source est refusé, et les clips
+audio ne peuvent pas être fusionnés. Si les conditions ne sont pas réunies, rien n'est
+fusionné et rien n'est discrètement dégradé en fusion approximative.
+
 Avec plusieurs clips sélectionnés, copier, couper et supprimer s'appliquent à l'ensemble du groupe. Si seulement une partie d'un groupe est sélectionnée, l'opération suit la sélection et ne touche pas les clips non sélectionnés.
 
 \section{Paramètres du clip et matrice de lancement du clip}

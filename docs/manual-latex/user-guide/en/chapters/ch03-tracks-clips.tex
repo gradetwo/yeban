@@ -88,6 +88,13 @@ its notes (for audio, it changes the playback range). To join adjacent clips int
 continuous piece, align their boundaries first, then merge; the two clips become one
 and undo restores them.
 
+Merging is not free-for-all: it only applies to plain MIDI placements that sit on the
+same track, number at least two, and abut strictly end to start (one clip's end tick is
+exactly the next one's start tick). Any placement carrying a loop, mute, fades, a sample
+offset or a source start point is refused, and audio clips cannot be merged at all. When
+the conditions fail nothing is merged, and nothing is silently downgraded into an
+approximate merge.
+
 With several clips selected, copy, cut and delete apply to the whole group. If only
 part of a group is selected, the operation follows the selection and does not touch
 unselected clips.
