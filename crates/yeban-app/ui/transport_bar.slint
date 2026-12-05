@@ -810,7 +810,7 @@ export component TransportHeaderBar inherits Rectangle {
     // T-FIX-2005575：会话/提交图谱分支名（宿主 `UndoDisplay::branch_label()` 真值）。
     // 只读展示；无会话时宿主写 `NO_BRANCH_LABEL`（“无分支”）。⛔ 不是 git 分支，
     // 也没有分支切换 API —— 本属性只喂下面的只读 Text，不做可点选控件。
-    in-out property <string> branch-name: "无分支";
+    in-out property <string> branch-name: @tr("无分支");
     // ⭐ T-FIX-889：循环区间只读读数（`"{start} - {end}"`，未设为 `"—"`）。
     //    根 → 走带栏单向（app.slint 绑 `root.cycle-range-readout`）；唯一写者是
     //    宿主的「按选区设循环」落点，栏内只读展示（语言无关的纯数字）。

@@ -2910,12 +2910,6 @@ msgstr "Fader-Wert von Spur {} (dB)"
 msgid "新建空白工程"
 msgstr "Neues leeres Projekt"
 
-msgid "新建空白工程 (Ctrl+N)"
-msgstr "Neues leeres Projekt (Ctrl+N)"
-
-msgid "+ 新建 MIDI 合成器轨 (Ctrl+Shift+N)"
-msgstr "+ Neue MIDI-Synth-Spur (Ctrl+Shift+N)"
-
 msgid "下载并打开这首 demo？"
 msgstr "Dieses Demo herunterladen und öffnen?"
 
@@ -2931,9 +2925,6 @@ msgstr "Ohne Speichern fortfahren (Änderungen verwerfen)"
 
 msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
 msgstr "Vor dem Erstellen eines neuen Projekts speichern? Wenn Sie jetzt fortfahren, gehen Ihre ungespeicherten Änderungen verloren."
-
-msgid "+ 新建 MIDI 合成器轨 (Cmd+Shift+N)"
-msgstr "+ Neue MIDI-Synth-Spur (Cmd+Shift+N)"
 
 msgid "WAV 导出仍在后台进行"
 msgstr "WAV-Export läuft noch im Hintergrund"
@@ -2970,9 +2961,6 @@ msgstr "Aufnahme läuft"
 
 msgid "播放中"
 msgstr "Wiedergabe läuft"
-
-msgid "新建空白工程 (Cmd+N)"
-msgstr "Neues leeres Projekt (Cmd+N)"
 
 msgid "无"
 msgstr "Keine"
@@ -3989,3 +3977,107 @@ msgstr "Mapping-Tiefe"
 
 msgid "删除映射"
 msgstr "Mapping löschen"
+
+# --- pack67 integration additions ---
+msgid "新建空白工程 (Cmd/Ctrl+N)"
+msgstr "Neues leeres Projekt (Cmd/Ctrl+N)"
+
+msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+Shift+N)"
+msgstr "+ Neue MIDI-Synth-Spur (Cmd/Ctrl+Shift+N)"
+
+msgid "上一个标记"
+msgstr "Vorherige Markierung"
+
+msgid "下一个标记"
+msgstr "Nächste Markierung"
+
+msgid "主时间码输入"
+msgstr "Eingabe des Haupt-Timecodes"
+
+msgid "主时间码： 点击编辑输入 (小节:拍 或 时:分:秒)"
+msgstr "Haupt-Timecode: Klicken zum Eingeben (Takt:Schlag oder Std.:Min.:Sek.)"
+
+msgid "关闭输入监听"
+msgstr "Eingangsmonitoring ausschalten"
+
+msgid "删除标记"
+msgstr "Markierung löschen"
+
+msgid "单声道"
+msgstr "Mono"
+
+msgid "声道（单声道 / 立体声）"
+msgstr "Kanäle (Mono / Stereo)"
+
+msgid "声道：单声道"
+msgstr "Kanäle: Mono"
+
+msgid "声道：立体声"
+msgstr "Kanäle: Stereo"
+
+msgid "导入 MusicXML 文件..."
+msgstr "MusicXML-Datei importieren..."
+
+msgid "引擎总线已接"
+msgstr "Engine-Bus verbunden"
+
+msgid "引擎总线未接"
+msgstr "Engine-Bus nicht verbunden"
+
+msgid "录音准备此轨道"
+msgstr "Diese Spur aufnahmebereit machen"
+
+msgid "总输出独奏"
+msgstr "Master-Solo"
+
+msgid "总输出独奏： 只换灯，不参与 any_solo，不静音轨道"
+msgstr "Master-Solo: nur Anzeige, nicht Teil von any_solo, stummschaltet keine Spuren"
+
+msgid "打开输入监听"
+msgstr "Eingangsmonitoring einschalten"
+
+msgid "添加标记"
+msgstr "Markierung hinzufügen"
+
+msgid "独奏"
+msgstr "Solo"
+
+msgid "监听 关"
+msgstr "Monitoring aus"
+
+msgid "监听 开"
+msgstr "Monitoring ein"
+
+msgid "立体声"
+msgstr "Stereo"
+
+msgid "输入监听开关"
+msgstr "Schalter für Eingangsmonitoring"
+
+msgid "输入监听开关：关"
+msgstr "Eingangsmonitoring: aus"
+
+msgid "输入监听开关：开"
+msgstr "Eingangsmonitoring: ein"
+
+msgid "输入监听状态"
+msgstr "Status des Eingangsmonitorings"
+
+msgid "输入监听电平"
+msgstr "Pegel des Eingangsmonitorings"
+
+msgid "输入监听："
+msgstr "Eingangsmonitoring:"
+
+msgid "采样率选择"
+msgstr "Auswahl der Abtastrate"
+
+msgid "重新探测输入设备"
+msgstr "Eingabegeräte erneut erkennen"
+
+msgid "监听关"
+msgstr "Monitoring aus"
+
+msgid "无分支"
+msgstr "Kein Branch"
+

@@ -2916,12 +2916,6 @@ msgstr "Track {} fader value (dB)"
 msgid "新建空白工程"
 msgstr "New Blank Project"
 
-msgid "新建空白工程 (Ctrl+N)"
-msgstr "New Blank Project (Ctrl+N)"
-
-msgid "+ 新建 MIDI 合成器轨 (Ctrl+Shift+N)"
-msgstr "+ New MIDI Synth Track (Ctrl+Shift+N)"
-
 msgid "下载并打开这首 demo？"
 msgstr "Download and open this demo?"
 
@@ -2937,9 +2931,6 @@ msgstr "Continue Without Saving (Discard Changes)"
 
 msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
 msgstr "Save before creating a new project? Continuing now will discard your unsaved changes."
-
-msgid "+ 新建 MIDI 合成器轨 (Cmd+Shift+N)"
-msgstr "+ New MIDI Synth Track (Cmd+Shift+N)"
 
 msgid "WAV 导出仍在后台进行"
 msgstr "WAV export is still running in the background"
@@ -2976,9 +2967,6 @@ msgstr "Recording"
 
 msgid "播放中"
 msgstr "Playing"
-
-msgid "新建空白工程 (Cmd+N)"
-msgstr "New Empty Project (Cmd+N)"
 
 msgid "无"
 msgstr "None"
@@ -3989,3 +3977,107 @@ msgstr "Mapping depth"
 
 msgid "删除映射"
 msgstr "Delete mapping"
+
+# --- pack67 integration additions ---
+msgid "新建空白工程 (Cmd/Ctrl+N)"
+msgstr "New Blank Project (Cmd/Ctrl+N)"
+
+msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+Shift+N)"
+msgstr "+ New MIDI Synth Track (Cmd/Ctrl+Shift+N)"
+
+msgid "上一个标记"
+msgstr "Previous Marker"
+
+msgid "下一个标记"
+msgstr "Next Marker"
+
+msgid "主时间码输入"
+msgstr "Main Timecode Input"
+
+msgid "主时间码： 点击编辑输入 (小节:拍 或 时:分:秒)"
+msgstr "Main timecode: click to edit (bar:beat or h:m:s)"
+
+msgid "关闭输入监听"
+msgstr "Turn Off Input Monitoring"
+
+msgid "删除标记"
+msgstr "Delete Marker"
+
+msgid "单声道"
+msgstr "Mono"
+
+msgid "声道（单声道 / 立体声）"
+msgstr "Channels (Mono / Stereo)"
+
+msgid "声道：单声道"
+msgstr "Channels: Mono"
+
+msgid "声道：立体声"
+msgstr "Channels: Stereo"
+
+msgid "导入 MusicXML 文件..."
+msgstr "Import MusicXML File..."
+
+msgid "引擎总线已接"
+msgstr "Engine Bus Connected"
+
+msgid "引擎总线未接"
+msgstr "Engine Bus Not Connected"
+
+msgid "录音准备此轨道"
+msgstr "Arm This Track for Recording"
+
+msgid "总输出独奏"
+msgstr "Master Solo"
+
+msgid "总输出独奏： 只换灯，不参与 any_solo，不静音轨道"
+msgstr "Master solo: indicator only, not part of any_solo, does not mute tracks"
+
+msgid "打开输入监听"
+msgstr "Turn On Input Monitoring"
+
+msgid "添加标记"
+msgstr "Add Marker"
+
+msgid "独奏"
+msgstr "Solo"
+
+msgid "监听 关"
+msgstr "Monitoring Off"
+
+msgid "监听 开"
+msgstr "Monitoring On"
+
+msgid "立体声"
+msgstr "Stereo"
+
+msgid "输入监听开关"
+msgstr "Input Monitoring Switch"
+
+msgid "输入监听开关：关"
+msgstr "Input Monitoring: Off"
+
+msgid "输入监听开关：开"
+msgstr "Input Monitoring: On"
+
+msgid "输入监听状态"
+msgstr "Input Monitoring Status"
+
+msgid "输入监听电平"
+msgstr "Input Monitoring Level"
+
+msgid "输入监听："
+msgstr "Input Monitoring:"
+
+msgid "采样率选择"
+msgstr "Sample Rate Selection"
+
+msgid "重新探测输入设备"
+msgstr "Re-probe Input Devices"
+
+msgid "监听关"
+msgstr "Monitoring Off"
+
+msgid "无分支"
+msgstr "No Branch"
+

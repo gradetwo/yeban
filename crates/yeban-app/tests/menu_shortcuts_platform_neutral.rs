@@ -25,7 +25,7 @@ fn menu_uses_cross_platform_shortcut_spelling() {
         "粘贴片段 (Cmd/Ctrl+V)",
         "剪切音符 (Cmd/Ctrl+X)",
         "剪切片段 (Cmd/Ctrl+X)",
-        "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+N)",
+        "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+Shift+N)",
         "节拍器开关 (Cmd/Ctrl+Alt+N)",
         "预备拍：关 (Cmd/Ctrl+Alt+D)",
         "预备拍：1 小节 (Cmd/Ctrl+Alt+D)",
@@ -52,6 +52,9 @@ fn menu_has_no_platform_specific_shortcut_literals() {
         "(Ctrl+V)",
         "(Ctrl+X)",
         "(Ctrl+N)",
+        "(Ctrl+Shift+N)",
+        "(Cmd+Shift+N)",
+        "(Cmd+N)",
         "(Ctrl+Alt+N)",
         "(Ctrl+Alt+D)",
         "(⇧⌘B)",
@@ -67,11 +70,11 @@ fn menu_has_no_platform_specific_shortcut_literals() {
 #[test]
 fn lessons_use_cross_platform_shortcut_spelling() {
     assert!(
-        LESSONS.contains("（Cmd/Ctrl+N）"),
-        "课程正文必须使用 `Cmd/Ctrl+N` 规范写法"
+        LESSONS.contains("（Cmd/Ctrl+Shift+N）"),
+        "课程正文必须使用 `Cmd/Ctrl+Shift+N` 规范写法"
     );
     assert!(
-        !LESSONS.contains("（Ctrl+N）"),
-        "课程正文不得写死 `Ctrl+N`（macOS 上应为 Cmd）"
+        !LESSONS.contains("（Ctrl+Shift+N）") && !LESSONS.contains("（Ctrl+N）"),
+        "课程正文不得写死单平台快捷键（macOS 上应为 Cmd）"
     );
 }

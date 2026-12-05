@@ -4644,7 +4644,7 @@ mod tests {
         let plan = RenderPlan::compile_with_latencies(
             &g,
             master,
-            RenderOptions::default(),
+            RenderOptions::l1(1_024, 2, 48_000, 0),
             &BTreeMap::new(),
         )
         .expect("compile");

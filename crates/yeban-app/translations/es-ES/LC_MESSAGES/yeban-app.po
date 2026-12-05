@@ -2910,12 +2910,6 @@ msgstr "Valor del fader de la pista {} (dB)"
 msgid "新建空白工程"
 msgstr "Nuevo proyecto en blanco"
 
-msgid "新建空白工程 (Ctrl+N)"
-msgstr "Nuevo proyecto en blanco (Ctrl+N)"
-
-msgid "+ 新建 MIDI 合成器轨 (Ctrl+Shift+N)"
-msgstr "+ Nueva pista MIDI de sintetizador (Ctrl+Shift+N)"
-
 msgid "下载并打开这首 demo？"
 msgstr "¿Descargar y abrir esta demo?"
 
@@ -2931,9 +2925,6 @@ msgstr "Continuar sin guardar (descartar cambios)"
 
 msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
 msgstr "¿Guardar antes de crear un proyecto nuevo? Si continúa ahora, perderá los cambios sin guardar."
-
-msgid "+ 新建 MIDI 合成器轨 (Cmd+Shift+N)"
-msgstr "+ Nueva pista de sintetizador MIDI (Cmd+Shift+N)"
 
 msgid "WAV 导出仍在后台进行"
 msgstr "La exportación WAV sigue en segundo plano"
@@ -2970,9 +2961,6 @@ msgstr "Grabando"
 
 msgid "播放中"
 msgstr "Reproduciendo"
-
-msgid "新建空白工程 (Cmd+N)"
-msgstr "Nuevo proyecto vacío (Cmd+N)"
 
 msgid "无"
 msgstr "Ninguno"
@@ -3989,3 +3977,107 @@ msgstr "Profundidad de la asignación"
 
 msgid "删除映射"
 msgstr "Eliminar asignación"
+
+# --- pack67 integration additions ---
+msgid "新建空白工程 (Cmd/Ctrl+N)"
+msgstr "Nuevo proyecto en blanco (Cmd/Ctrl+N)"
+
+msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+Shift+N)"
+msgstr "+ Nueva pista MIDI de sintetizador (Cmd/Ctrl+Shift+N)"
+
+msgid "上一个标记"
+msgstr "Marcador anterior"
+
+msgid "下一个标记"
+msgstr "Marcador siguiente"
+
+msgid "主时间码输入"
+msgstr "Entrada de código de tiempo principal"
+
+msgid "主时间码： 点击编辑输入 (小节:拍 或 时:分:秒)"
+msgstr "Código de tiempo principal: haz clic para editar (compás:tiempo o h:m:s)"
+
+msgid "关闭输入监听"
+msgstr "Desactivar la monitorización de entrada"
+
+msgid "删除标记"
+msgstr "Eliminar marcador"
+
+msgid "单声道"
+msgstr "Mono"
+
+msgid "声道（单声道 / 立体声）"
+msgstr "Canales (mono / estéreo)"
+
+msgid "声道：单声道"
+msgstr "Canales: mono"
+
+msgid "声道：立体声"
+msgstr "Canales: estéreo"
+
+msgid "导入 MusicXML 文件..."
+msgstr "Importar archivo MusicXML..."
+
+msgid "引擎总线已接"
+msgstr "Bus del motor conectado"
+
+msgid "引擎总线未接"
+msgstr "Bus del motor no conectado"
+
+msgid "录音准备此轨道"
+msgstr "Preparar esta pista para grabar"
+
+msgid "总输出独奏"
+msgstr "Solo de la salida principal"
+
+msgid "总输出独奏： 只换灯，不参与 any_solo，不静音轨道"
+msgstr "Solo de la salida principal: solo el indicador, no forma parte de any_solo, no silencia pistas"
+
+msgid "打开输入监听"
+msgstr "Activar la monitorización de entrada"
+
+msgid "添加标记"
+msgstr "Añadir marcador"
+
+msgid "独奏"
+msgstr "Solo"
+
+msgid "监听 关"
+msgstr "Monitorización desactivada"
+
+msgid "监听 开"
+msgstr "Monitorización activada"
+
+msgid "立体声"
+msgstr "Estéreo"
+
+msgid "输入监听开关"
+msgstr "Interruptor de monitorización de entrada"
+
+msgid "输入监听开关：关"
+msgstr "Monitorización de entrada: desactivada"
+
+msgid "输入监听开关：开"
+msgstr "Monitorización de entrada: activada"
+
+msgid "输入监听状态"
+msgstr "Estado de la monitorización de entrada"
+
+msgid "输入监听电平"
+msgstr "Nivel de monitorización de entrada"
+
+msgid "输入监听："
+msgstr "Monitorización de entrada:"
+
+msgid "采样率选择"
+msgstr "Selección de frecuencia de muestreo"
+
+msgid "重新探测输入设备"
+msgstr "Volver a detectar dispositivos de entrada"
+
+msgid "监听关"
+msgstr "Monitorización desactivada"
+
+msgid "无分支"
+msgstr "Sin rama"
+
