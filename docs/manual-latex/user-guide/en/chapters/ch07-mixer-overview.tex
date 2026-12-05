@@ -101,6 +101,16 @@ conditions are not met, the interface states the reason rather than failing sile
 
 \screenshot{ch07-sends}{The sends and track-routing area inside the lower dock's Devices tab, showing destination buses, gain and create/remove entries}
 
+\subsection{Sidechain Key: Drive the Compressor from Another Track}
+
+The device rack (D) card of the display track has a "Sidechain Key" row showing the current key source ("None" means not connected). Click the row to cycle the key source: None, then the other tracks one by one, then back to None. The master bus can be neither a key source nor a destination; with no track selected the row is unavailable. Each click is one undoable step.
+
+A sidechain is a key input, not an audio connection: the key signal never enters the destination track's mix. It only drives the destination compressor's detector --- when the key signal is loud, the compressor presses deeper; the key signal itself is not heard in the destination track.
+
+For the key to actually take effect, the destination track must have an enabled compressor. Without a compressor, or with the compressor not enabled, the sidechain edge is only declared, not evaluated, and rendering is unchanged. Each destination track takes at most one sidechain edge (clicking again replaces the old edge). The key tap sits after the key source track's insert chain, before pan and fader: the detector reads the post-chain signal, unaffected by the source track's pan and fader. Only tracks can be key sources: a bus cannot be a key source, and even if one is connected by other means, v1 does not evaluate it.
+
+Note: old projects that already have a sidechain edge and an enabled compressor will really duck once the key input is connected, so exports change; projects without a sidechain edge are unaffected.
+
 \subsection{Control Room}
 
 Mix $\to$ Show/Hide Control Room (shortcut F4) opens a separate master-monitoring

@@ -108,6 +108,16 @@ motivo en lugar de fallar en silencio.
 
 \screenshot{ch07-sends}{La zona de envíos y enrutamiento de pistas en la pestaña «Dispositivos» del muelle inferior, con buses de destino, ganancia y entradas de crear/eliminar}
 
+\subsection{Fuente de sidechain: controlar el compresor desde otra pista}
+
+La tarjeta de la pista visible en el rack de dispositivos (D) tiene una fila «Fuente de sidechain» que muestra la fuente de clave actual («ninguna» significa sin conectar). Haga clic en la fila para cambiar la fuente de clave: ninguna, luego las demás pistas una a una, y de nuevo ninguna. El bus maestro no puede ser fuente de clave ni destino; sin pista seleccionada, la fila no está disponible. Cada clic es un paso que se puede deshacer.
+
+La sidechain es una entrada de clave, no una conexión de audio: la señal de clave nunca entra en la mezcla de la pista de destino. Solo acciona el detector del compresor de destino --- cuando la señal de clave es fuerte, el compresor comprime más; la señal de clave en sí no se escucha en la pista de destino.
+
+Para que la clave tenga efecto real, la pista de destino debe tener un compresor activado. Sin compresor, o con el compresor desactivado, el lado de sidechain solo está declarado, no evaluado, y el renderizado no cambia. Cada pista de destino acepta como máximo un lado de sidechain (otro clic reemplaza el anterior). La toma de clave está después de la cadena de inserción de la pista fuente, antes del panorama y del fader: el detector lee la señal posterior a la cadena, sin que le afecten el panorama ni el fader de la pista fuente. Solo las pistas pueden ser fuentes de clave: un bus no puede ser fuente de clave y, aunque se conecte por otro medio, la v1 no lo evalúa.
+
+Nota: los proyectos antiguos que ya tienen un lado de sidechain y un compresor activado realmente «bombearán» una vez conectada la entrada de clave, así que las exportaciones cambian; los proyectos sin lado de sidechain no se ven afectados.
+
 \subsection{Sala de control}
 
 Mezcla $\to$ Mostrar/Ocultar sala de control (atajo F4) abre una zona separada de

@@ -105,6 +105,16 @@ die Oberfläche den Grund, statt still zu scheitern.
 
 \screenshot{ch07-sends}{Der Send- und Track-Routing-Bereich im Register „Geräte“ des unteren Docks mit Zielbussen, Gain und Einträgen zum Erstellen/Entfernen}
 
+\subsection{Sidechain-Quelle: den Kompressor von einer anderen Spur aus steuern}
+
+Die Karte der angezeigten Spur im Geräterack (D) enthält eine Zeile „Sidechain-Quelle", die die aktuelle Schlüsselquelle anzeigt („Keine" bedeutet: nicht verbunden). Klicken Sie auf die Zeile, um die Schlüsselquelle umzuschalten: Keine, dann die anderen Spuren der Reihe nach, dann wieder Keine. Der Master-Bus kann weder Schlüsselquelle noch Ziel sein; ohne ausgewählte Spur ist die Zeile nicht verfügbar. Jeder Klick ist ein rückgängig machbarer Schritt.
+
+Eine Sidechain ist ein Schlüsseleingang, keine Audioverbindung: Das Schlüsselsignal gelangt nie in den Mix der Zielspur. Es steuert nur den Detektor des Kompressors der Zielspur --- ist das Schlüsselsignal laut, komprimiert der Kompressor stärker; das Schlüsselsignal selbst ist in der Zielspur nicht zu hören.
+
+Damit die Schlüsselung wirklich wirkt, muss die Zielspur einen aktivierten Kompressor haben. Ohne Kompressor oder mit deaktiviertem Kompressor ist die Sidechain-Kante nur deklariert, nicht ausgewertet, und das Rendering bleibt unverändert. Jede Zielspur nimmt höchstens eine Sidechain-Kante auf (ein weiterer Klick ersetzt die alte Kante). Der Schlüsselabgriff liegt nach der Insert-Kette der Quellspur, vor Panorama und Fader: Der Detektor liest das Signal nach der Kette, unbeeinflusst von Panorama und Fader der Quellspur. Nur Spuren können Schlüsselquellen sein: Ein Bus kann keine Schlüsselquelle sein, und selbst wenn er auf anderem Wege verbunden wird, wertet die v1 ihn nicht aus.
+
+Hinweis: Alte Projekte, die bereits eine Sidechain-Kante und einen aktivierten Kompressor haben, werden nach dem Anschluss des Schlüsseleingangs wirklich pumpen, sodass sich Exporte ändern; Projekte ohne Sidechain-Kante sind nicht betroffen.
+
 \subsection{Kontrollraum}
 
 Mix $\to$ Kontrollraum ein-/ausblenden (Tastenkürzel F4) öffnet einen separaten
