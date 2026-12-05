@@ -208,6 +208,8 @@ Le Time Machine ne dessine que la chaîne des premiers parents de la branche cou
 rendre le projet à cet état; les versions des branches anonymes ne sont pas dessinées. S'il y a trop de versions anciennes à adapter, la
 les rapports des panels combien n'ont pas été dessinés plutôt que de faire semblant de tous sont montrés. La vue des branches n'est pas câblée (\texttt{commitModel: none}) : impossible ici de changer de branche ou de créer un commit. Le graphe d'historique est sauvegardé avec le projet, mais ne conserve par défaut que \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) et élimine les plus anciens à chaque écriture ; les anciennes versions ne sont donc pas conservées indéfiniment.
 
+Tous les 256 commits, une référence d'instantané est également inscrite (\texttt{SNAPSHOT\_INTERVAL}) : ce n'est qu'un condensé déterministe des ops, sans charge d'instantané, et il n'existe aucun chemin de restauration depuis un instantané — l'annulation profonde rejoue les ops une à une le long du premier parent.
+
 Continuer à éditer après une annulation dérive une \textbf{branche anonyme} depuis la version
 où vous êtes revenu (nommée \texttt{anon-<ULID de commit>}) : l'ancienne tête de branche
 reste en place comme un îlot en lecture seule, et les opérations annulées sont conservées

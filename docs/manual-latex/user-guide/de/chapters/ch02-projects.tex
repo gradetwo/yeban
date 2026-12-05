@@ -209,6 +209,8 @@ Die Zeitmaschine zeichnet nur die First-Parent-Kette des aktuellen Zweigs (eine 
 um das Projekt in diesen Zustand zurückzuversetzen; Versionen auf anonymen Zweigen werden nicht gezeichnet. Wenn zu viele ältere Versionen nicht passen,
 meldet das Panel, wie viele nicht gezeichnet wurden, statt vorzutäuschen, alle seien sichtbar. Die Zweigansicht ist nicht verdrahtet (\texttt{commitModel: none}); hier lassen sich keine Zweige wechseln oder Commits erstellen. Der History-Graph wird mit dem Projekt gespeichert, behält aber standardmäßig höchstens \textbf{1024 Commits} (\texttt{DEFAULT\_MAX\_COMMITS}) und beschneidet beim Schreiben die ältesten — alte Versionen sind also nicht dauerhaft erhalten.
 
+Alle 256 Commits wird zusätzlich eine Snapshot-Platzhalterreferenz geschrieben (\texttt{SNAPSHOT\_INTERVAL}): Sie ist nur eine deterministische Prüfsumme der Ops, enthält keine Snapshot-Nutzlast, und es gibt keinen Pfad zum Wiederherstellen aus einem Snapshot — tiefes Rückgängig spielt die Ops weiterhin einzeln entlang des ersten Parents ab.
+
 Wer nach einem Rückgängig weiter editiert, leitet von der Version, zu der er zurückgekehrt
 ist, einen \textbf{anonymen Zweig} ab (Name \texttt{anon-<Commit-ULID>}): der alte Zweigkopf
 bleibt als schreibgeschützte Insel stehen, und die rückgängig gemachten Operationen bleiben

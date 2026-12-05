@@ -206,6 +206,8 @@ The Time Machine draws only the first-parent chain of the current branch (a line
 return the project to that state. If there are too many older versions to fit, the
 panel reports how many were not drawn rather than pretending all are shown. The branch view is not wired up (\texttt{commitModel: none}) — do not expect to switch branches or commit here. The history graph is saved with the project; by default it keeps at most \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) and prunes the oldest on each append, so old versions are not preserved forever.
 
+Every 256 commits also records a snapshot placeholder reference (\texttt{SNAPSHOT\_INTERVAL}): it is only a deterministic digest of the ops, carries no snapshot payload, and there is no restore-from-snapshot path — deep undo still replays ops one by one along the first parent.
+
 Continuing to edit after undoing derives an \textbf{anonymous branch} from the version you
 returned to (named \texttt{anon-<commit ULID>}): the old branch head stays where it is as a
 read-only island, and the undone operations are preserved for good rather than thrown away.

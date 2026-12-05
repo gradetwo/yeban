@@ -219,6 +219,8 @@ cualquier nodo de versión dibujado para devolver el proyecto a ese estado; las 
 versiones antiguas para caber, el panel informa de cuántas no se dibujaron en lugar
 de fingir que se muestran todas. La vista de ramas no está conectada (\texttt{commitModel: none}): aquí no se pueden cambiar ramas ni crear commits. El grafo de historial se guarda con el proyecto, pero por defecto conserva como máximo \textbf{1024 commits} (\texttt{DEFAULT\_MAX\_COMMITS}) y poda los más antiguos en cada escritura; por tanto, las versiones antiguas no se conservan para siempre.
 
+Cada 256 commits se registra además una referencia de instantánea de marcador (\texttt{SNAPSHOT\_INTERVAL}): es solo un resumen determinista de las ops, no lleva carga de instantánea y no existe una ruta de restauración desde instantánea — el deshacer profundo sigue reproduciendo las ops una a una por el primer padre.
+
 Seguir editando después de deshacer deriva una \textbf{rama anónima} desde la versión a la que
 volviste (llamada \texttt{anon-<ULID de commit>}): la cabeza de rama anterior se queda donde
 está como una isla de solo lectura, y las operaciones deshechas se conservan para siempre en
