@@ -161,6 +161,21 @@ A tira de canal master também tem botões de mudo (\texttt{mixer-master-mute-bu
 \item Regra prática: mudo master = toda a soma em zero (afeta a exportação); solo master = muda a luz, não quem soa.
 \end{itemize}
 
+\section{Biblioteca nativa de presets}
+
+«Arquivo $\rightarrow$ Biblioteca nativa de presets...» abre um painel de presets independente. O
+painel faz quatro coisas: listar presets (os de fábrica e a biblioteca do usuário lado a lado),
+aplicar um à faixa atual, salvar a faixa atual como preset e contornar (bypass) o preset da faixa
+atual. Antes de aplicar, ele tira um instantâneo da faixa atual; o bypass só afeta a faixa atual,
+desliga os dispositivos trazidos pelo preset e pode ser desfeito --- não apaga nada.
+
+Seis presets de fábrica acompanham o aplicativo: Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. Se o pacote de instalação não
+trouxer a biblioteca de amostras, o painel oferece um download; quando o download terminar, reabra
+o painel e os seis presets de fábrica voltarão a ser audíveis e aplicáveis.
+
+Um preset salvo vai para a biblioteca de presets do usuário, não para o contêiner do projeto;
+abra outro projeto e a mesma biblioteca de usuário continuará lá. Esta versão não tem favoritos.
+
 \section{Divisão de trabalho com o manual de mixagem}
 
 Este capítulo é apenas uma visão geral: onde encontrar os controles, mais ou menos como um

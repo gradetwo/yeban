@@ -39,6 +39,9 @@
   动态压缩 Compressor（压动态、让声音更靠前）。
 - 预设加载不在设备机架内：用「文件 → 原生预制库...」打开独立面板，
   可列出 / 应用 / 另存当前轨的预制，并对当前轨做旁通。
+  出厂自带六个工厂预制：Piano Warm Room、Cello Warm Hall、Guitar Warm Room、Flute Airy Hall、
+  Sax Warm Room、Drums Punchy Room；采样库缺失时面板提示下载，下载后重开面板恢复可试听、可应用。
+  另存的预制写进用户预制库，不进工程容器；本版本没有收藏夹。
 - 设备参数可以录自动化，但 GUI 里没有新建泳道的入口：展开自动化泳道
   （Cmd/Ctrl+Shift+A）只能编辑已有的泳道，展开本身不会产生可录的设备参数
   目标。首条泳道由 MCP、TUI、预置或 MIDI 导入产生（MCP 的 SetAutomationPoint

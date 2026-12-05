@@ -156,6 +156,21 @@ The master channel strip carries mute (\texttt{mixer-master-mute-button}) and so
 \item Rule of thumb: master mute = zero the whole bus (it affects export); master solo = the lamp changes, not who is heard.
 \end{itemize}
 
+\section{Native Preset Library}
+
+``File $\rightarrow$ Native Preset Library...'' opens a standalone preset panel. The panel does
+four things: list presets (factory presets and the user library side by side), apply one to the
+current track, save the current track as a preset, and bypass the preset on the current track.
+Applying first takes a snapshot of the current track; bypass only affects the current track,
+switches off the devices the preset brought in, and can be undone --- it deletes nothing.
+
+Six factory presets ship with the app: Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. If the installer does not include the
+sample library, the panel offers a download; once the download finishes, reopen the panel and
+the six factory presets become audible and applicable again.
+
+A saved preset is written to the user preset library, not into the project container; open
+another project and the same user library is still there. This version has no favourites.
+
 \section{Division of Labour with the Mixing Manual}
 
 This chapter is an overview only: where to find controls, roughly how a signal flows,

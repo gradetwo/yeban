@@ -140,6 +140,24 @@ La tranche de canal master possède elle aussi un bouton de muet (\texttt{mixer-
 \item Règle courte : muet master = toute la somme à zéro (cela agit sur l'export) ; solo master = seule la lampe change, pas qui s'entend.
 \end{itemize}
 
+\section{Bibliothèque de préréglages native}
+
+« Fichier $\rightarrow$ Bibliothèque de préréglages native... » ouvre un panneau de préréglages
+indépendant. Le panneau fait quatre choses : lister les préréglages (préréglages d'usine et
+bibliothèque utilisateur côte à côte), en appliquer un à la piste courante, enregistrer la piste
+courante comme préréglage, et contourner le préréglage de la piste courante. L'application prend
+d'abord un instantané de la piste courante ; le contournement ne touche que la piste courante,
+coupe les appareils apportés par le préréglage, et peut être annulé --- il ne supprime rien.
+
+Six préréglages d'usine sont livrés avec l'application : Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. Si le paquet
+d'installation ne contient pas la bibliothèque d'échantillons, le panneau propose un
+téléchargement ; une fois le téléchargement terminé, rouvrez le panneau et les six préréglages
+d'usine redeviennent audibles et applicables.
+
+Un préréglage enregistré est écrit dans la bibliothèque utilisateur, pas dans le conteneur du
+projet ; ouvrez un autre projet et la même bibliothèque utilisateur est toujours là. Cette version
+n'a pas de favoris.
+
 \section{Division du travail avec le manuel de mixage}
 
 Ce chapitre n'est qu'un aperçu : où trouver les commandes, comment un signal circule à peu près, et comment les envois et les bus sont raccordés. Les paramètres, les plages et les usages typiques de chaque effet font partie du manuel distinct « Mixage et effets », qui les documente en regard des noms de paramètres du code. Les deux ouvrages s'accordent : ce chapitre dit « où », le volume de mixage dit « comment régler ».

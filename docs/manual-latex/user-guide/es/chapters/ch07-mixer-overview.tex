@@ -163,6 +163,22 @@ La tira de canal maestra también tiene botones de silencio (\texttt{mixer-maste
 \item Regla práctica: silencio maestro = toda la suma a cero (afecta a la exportación); solo maestro = cambia la luz, no quién suena.
 \end{itemize}
 
+\section{Biblioteca nativa de presets}
+
+«Archivo $\rightarrow$ Biblioteca nativa de presets...» abre un panel de presets independiente. El
+panel hace cuatro cosas: listar presets (los de fábrica y la biblioteca de usuario lado a lado),
+aplicar uno a la pista actual, guardar la pista actual como preset y omitir (bypass) el preset de
+la pista actual. Antes de aplicar se toma una instantánea de la pista actual; la omisión solo
+afecta a la pista actual, apaga los dispositivos que trajo el preset y se puede deshacer --- no
+borra nada.
+
+Se incluyen seis presets de fábrica: Piano Warm Room, Cello Warm Hall, Guitar Warm Room, Flute Airy Hall, Sax Warm Room, Drums Punchy Room. Si el paquete de instalación no trae la
+biblioteca de muestras, el panel ofrece una descarga; al terminar la descarga, vuelva a abrir el
+panel y los seis presets de fábrica volverán a ser audibles y aplicables.
+
+Un preset guardado se escribe en la biblioteca de usuario, no en el contenedor del proyecto;
+abra otro proyecto y la misma biblioteca de usuario seguirá ahí. Esta versión no tiene favoritos.
+
 \section{Reparto de trabajo con el manual de mezcla}
 
 Este capítulo es solo una vista general: dónde encontrar los controles, a grandes
