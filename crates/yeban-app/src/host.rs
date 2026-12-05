@@ -9604,13 +9604,15 @@ fn insert_builtin_device(
     effect: crate::bridge::BuiltinEffect,
     target: DeviceTarget,
 ) {
-    let Some(project) = port.try_project() else {
-        eprintln!("[yeban-app] 装设备：权威会话此刻没有活跃工程");
-        return;
-    };
     let (commit_label, log_label) = match target {
         DeviceTarget::DisplayTrack => ("insert device", "装设备"),
         DeviceTarget::Master => ("insert master device", "给主总线装设备"),
+    };
+    let Some(project) = port.try_project() else {
+        // T-FIX-2005412：空态点击必须响亮失败 —— 只写 stderr 时桌面用户
+        // 看不到任何反馈，正是实机「点了没反应、也不报错」的现场。
+        report_rejected_with_reason(ui, log_label, "此刻没有活跃工程");
+        return;
     };
     let ops = match target {
         // ⭐ `#192`：展示轨那条腿的主语 = 选中轨 or 兜底（与投影同一次解析的口径）。
@@ -9633,6 +9635,17 @@ fn insert_builtin_device(
     if port.commit_ops(now_ms(), commit_label, ops).is_err() {
         // T-FIX-2005113：提交失败的动作标签是“装设备”，不是“设备参数调整”。
         report_rejected(ui, log_label);
+    } else {
+        // T-FIX-2005412：成功也要有可见反馈 —— 设备机架可能在另一个 Tab，
+        // 只改工程不弹回执时，顶栏/菜单点击的用户会以为「点了没反应」。
+        let target_label = match target {
+            DeviceTarget::DisplayTrack => "当前轨",
+            DeviceTarget::Master => "主总线",
+        };
+        update_toast(
+            ui,
+            format!("[设备] 已装 {} 到{}", effect.display_name(), target_label),
+        );
     }
     refresh_undo_window(ui, port, true);
 }
