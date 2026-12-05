@@ -1,0 +1,260 @@
+\clearpage
+\chapter{Complément : texture, section rythmique et synthèse}
+\label{ch:supplement-texture-groove-capstone}
+
+\classquote{凡音之起，由人心生也。}{《礼记·乐记》}{« Tout son naît du c\oe ur humain. » Ce chapitre complète trois points que les neuf premiers n'avaient pas développés : la texture, la section rythmique et les exercices de synthèse. Ce n'est ni une réécriture ni un remplacement : les notions déjà vues (hauteur, rythme, intervalles, gammes, accords, fonctions, mélodie, forme, lecture de notation) restent définies dans leur chapitre d'origine. Le complément n'apporte que du nouveau et précise les limites du produit : Yeban propose une boîte de dialogue de génération de batterie et des préréglages de style, dont l'accès et les paramètres relèvent du manuel des instruments et de l'arrangement ; Yeban ne propose pas encore de reconnaissance automatique des accords ni de génération automatique de mélodie ou de progression — ces capacités sont signalées comme « non fournies ».}
+
+\section{La texture : d'une ligne à plusieurs couches}
+
+\term{Texture}{texture} désigne l'organisation verticale de la musique : combien de lignes sonnent en même temps, si ces lignes sont mélodiques ou d'accompagnement, et comment elles se cèdent la place. Elle diffère de la \emph{forme} : la forme organise les segments dans le temps, la texture organise les couches à un instant donné.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Quatre textures courantes}
+  \label{tab:texture-types}
+  \begin{tabular}{p{0.20\linewidth}p{0.33\linewidth}p{0.33\linewidth}}
+    \toprule
+    Texture & perception et écriture & risques courants \\
+    \midrule
+    \term{Texture monophonique}{monophonic texture} & une seule ligne mélodique : voix, solo, ou plusieurs instruments à l'unisson & peu de couches, passage long monotone ; soutenir par le rythme, le timbre et la dynamique \\
+    \term{Texture homophonique}{homophonic texture} & une mélodie principale + accompagnement d'accords ou rythmique ; la plus courante dans la chanson pop & l'accompagnement couvre la mélodie, graves trop épais, tous les sauts simultanés \\
+    \term{Texture polyphonique}{polyphonic texture} & au moins deux lignes mélodiques indépendantes en relation contrapuntique & les voix se masquent, rythmes qui se heurtent, hiérarchie peu claire \\
+    \term{Texture hétérophonique}{heterophonic texture} & plusieurs lignes de même origine, mais avec ornements, variations ou décalages & trop d'ornements deviennent du désordre ; garder une ossature claire \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+    % monophonique
+    \draw (0,0) rectangle (3.4,3.0);
+    \node at (1.7,2.6) {Monophonique};
+    \draw[thick,color=yebanblue] (0.35,1.0) .. controls (0.8,1.8) and (1.2,1.0) .. (1.7,1.5)
+      .. controls (2.2,2.0) and (2.7,1.3) .. (3.05,1.7);
+    \foreach \x/\y in {0.35/1.0,0.95/1.45,1.7/1.5,2.35/1.7,3.05/1.7} {
+      \fill[yebanblue] (\x,\y) circle (0.07);
+    }
+    % homophonique
+    \draw (4.2,0) rectangle (7.6,3.0);
+    \node at (5.9,2.6) {Homophonique};
+    \draw[thick,color=yebanblue] (4.55,1.9) .. controls (5.0,2.3) and (5.3,1.8) .. (5.8,2.1)
+      .. controls (6.3,2.4) and (6.9,2.0) .. (7.25,2.2);
+    \foreach \x in {4.6,5.35,6.1,6.85} {
+      \draw[fill=black!12] (\x,0.55) rectangle ++(0.32,0.55);
+      \draw[fill=black!12] (\x,1.15) rectangle ++(0.32,0.55);
+      \draw[fill=black!12] (\x,1.75) rectangle ++(0.32,0.40);
+    }
+    % polyphonique
+    \draw (8.4,0) rectangle (11.8,3.0);
+    \node at (10.1,2.6) {Polyphonique};
+    \draw[thick,color=yebanblue] (8.75,1.0) -- (9.4,1.7) -- (10.0,1.2) -- (10.6,2.0) -- (11.35,1.6);
+    \draw[thick,color=orange] (8.75,2.0) -- (9.4,1.35) -- (10.0,2.1) -- (10.6,1.15) -- (11.35,1.9);
+    \draw[thick,color=black!55] (8.75,1.5) -- (9.4,1.95) -- (10.0,1.55) -- (10.6,1.65) -- (11.35,1.2);
+  \end{tikzpicture}
+  \caption{Trois organisations verticales : monophonique, homophonique, polyphonique ; l'hétérophonie est un « ornement de même origine » et n'est pas dessinée ici}
+  \label{fig:texture-types}
+\end{figure}
+
+\subsection{Densité : verticale, horizontale et timbrique}
+
+\term{Densité de texture}{texture density} ne signifie pas « le plus de notes possible », mais combien de couches sonnent en même temps, à quelle densité et sur quelle étendue. On distingue quatre quantités :
+
+\begin{itemize}
+  \item \textbf{Couches verticales} : nombre de voix ou de groupes d'instruments indépendants qui sonnent ensemble.
+  \item \textbf{Densité horizontale} : subdivision de la mesure ; une grille de croches est plus dense qu'une grille de noires.
+  \item \textbf{Densité harmonique} : nombre de notes par accord, presence de septièmes, neuvièmes ou autres extensions, et doublages à l'octave.
+  \item \textbf{Registre et timbre} : répartition entre graves, médiums et aigus ; changer d'instrument pour une même mélodie change aussi la sensation de densité.
+\end{itemize}
+
+La densité est relative : quatre couches en couplet et six en refrain donnent un refrain « plus plein » ; mais si les six couches sont dans le grave, le résultat devient boueux. Quand vous écrivez une section, décidez d'abord « quelle couche porte la ligne principale, quelle couche ne fait que soutenir », puis ajustez le nombre de couches au lieu de remplir toutes les pistes.
+
+\section{La section rythmique : lire et écrire la batterie}
+
+\term{Section rythmique}{rhythm section} désigne le groupe d'instruments qui porte la charpente temporelle : batterie, basse, et guitare ou clavier rythmique. La batterie ne « tape pas simplement le temps » : elle précise la mesure, les contretemps et l'énergie de la section grâce à quelques rôles fixes.
+
+\subsection{Rôles de la batterie}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Rôles courants de la batterie}
+  \label{tab:drum-roles}
+  \begin{tabular}{p{0.18\linewidth}p{0.34\linewidth}p{0.34\linewidth}}
+    \toprule
+    Rôle & fonction principale & conseil d'écriture \\
+    \midrule
+    \term{Grosse caisse}{kick drum} & marque le centre de gravité de la mesure ; pop/rock souvent sur 1 et 3, danse sur chaque temps & ne pas se battre avec la basse dans le grave ; décidez d'abord « qui mène la pulsation grave » \\
+    \term{Caisse claire}{snare drum} & frappe les contretemps (2 et 4), ou ghost notes et fills & le contretemps est l'ossature de la chanson pop ; trop de caisse claire l'affaiblit \\
+    \term{Charleston}{hi-hat} & maintient la grille de croches ou de doubles croches, donne la « continuité du temps » & la différence entre droit et swing s'entend souvent d'abord au charleston \\
+    \term{Cymbale crash}{crash cymbal} & entrées et sorties de sections, accents forts, transitions & ne pas en frapper à chaque mesure ; réserver aux frontières de section \\
+    \term{Toms}{tom drum} & fills, transitions, montées du grave à l'aigu & un fill dure généralement un à deux temps, sans voler le premier temps de la section suivante \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\term{Pocket}{pocket} désigne la stabilité relative des voix sur la grille : batterie, basse et mélodie ne jouent pas chacune de leur côté, elles partagent la même sensation de temps. On ne juge pas le pocket sur une note isolée, mais sur « si les accents tombent aux mêmes positions, si les silences coïncident, si le tempo a la même souplesse ». Ce n'est pas une affaire de mystique : cela se vérifie avec la grille et la réécoute.
+
+\subsection{Motif de batterie à 16 cases}
+
+Découpez une mesure de 4/4 en 16 doubles croches : la batterie devient une « partition en cases ». Voici le motif droit le plus simple :
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=0.46cm,y=0.55cm,font=\scriptsize]
+    \foreach \x in {0,...,16} {
+      \draw[black!25] (\x,0) -- (\x,3);
+    }
+    \foreach \y in {0,...,3} {
+      \draw[black!25] (0,\y) -- (16,\y);
+    }
+    \foreach \x in {0,...,15} {
+      \node[above] at (\x+0.5,3.05) {\x};
+    }
+    \node[left] at (0,2.5) {Grosse caisse};
+    \node[left] at (0,1.5) {Caisse claire};
+    \node[left] at (0,0.5) {Charleston};
+    % kick on 1 and 3 (16th positions 0 and 8)
+    \foreach \x in {0,8} {
+      \fill[yebanblue] (\x+0.5,2.5) circle (0.16);
+    }
+    % snare on 2 and 4 (positions 4 and 12)
+    \foreach \x in {4,12} {
+      \fill[orange] (\x+0.5,1.5) circle (0.16);
+    }
+    % hi-hat every eighth (positions 0,2,4,...,14)
+    \foreach \x in {0,2,4,6,8,10,12,14} {
+      \fill[black!55] (\x+0.5,0.5) circle (0.10);
+    }
+    \node[right] at (16.1,2.5) {\tiny 1, 3};
+    \node[right] at (16.1,1.5) {\tiny 2, 4};
+    \node[right] at (16.1,0.5) {\tiny croches};
+  \end{tikzpicture}
+  \caption{Batterie droite en 4/4 : grosse caisse 1/3, caisse claire 2/4, charleston en croches}
+  \label{fig:drum-grid}
+\end{figure}
+
+Lecture : comptez d'abord les 16 cases, puis regardez quelles cases portent un point sur chaque ligne ; les vides entre les points sont des silences. À l'écriture, posez d'abord l'ossature grosse caisse et caisse claire, puis ajoutez le charleston ; ne remplissez pas les 16 cases d'un coup.
+
+\subsection{Rapport de swing}
+
+Les croches droites se partagent 50:50 ; le swing joue les deux croches d'un temps « longue--courte », souvent dans un rapport 2:1, soit environ 66,7\,\% pour la longue et 33,3\,\% pour la courte. En pour mille : 667:333 ; en pourcentage : environ 67/33. Ce rapport ne change pas la mesure : la partition note toujours des croches, l'écart vient de l'interprétation ou du traitement.
+
+\term{Rapport de swing}{swing ratio} ne décrit que la répartition du temps, pas la « qualité du style ». Plus le rapport approche 50:50, plus c'est droit ; plus il approche 2:1, plus c'est swung ; au-delà de 2:1, on frôle le « traînage », qui demande un style pour tenir. Yeban propose une boîte de dialogue de génération de batterie et des préréglages de style ; le chapitre 2 rattache le paramètre swing du générateur au manuel des instruments et de l'arrangement. Ce volume ne traite que de la lecture et de l'écriture : pour les accès et les paramètres, reportez-vous à ce manuel, sans décrire une deuxième série de boutons.
+
+\subsection{Limites des styles}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Quatre styles de batterie courants (ossature seulement, pas de modèles de style)}
+  \label{tab:drum-styles}
+  \begin{tabular}{p{0.16\linewidth}p{0.28\linewidth}p{0.30\linewidth}p{0.18\linewidth}}
+    \toprule
+    Style & Grosse caisse & Caisse claire / charleston & perception \\
+    \midrule
+    Rock/Pop & surtout 1 et 3 & caisse claire 2, 4 ; charleston en croches droites & stable, contretemps clair \\
+    Funk & 1 et syncopes sur temps faibles & ghost notes de caisse claire ; charleston en doubles croches & haché, poussé, beaucoup de silences \\
+    Jazz & « coups » sur temps faibles et balayage de caisse claire & cymbale ride pour le swing ; caisse claire pas fixée sur 2, 4 & souple, balancé, interactif \\
+    Électronique & pulsation à chaque temps ou demi-temps & caisse claire/clap sur 2, 4 ; charleston syncopé & mécanique, dense, graves puissants \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Un style ne se copie pas depuis un tableau : la même ossature change de sensation selon le timbre, le rapport de swing et la longueur des fills. Yeban propose une boîte de dialogue de génération de batterie, des préréglages de style et des paramètres de génération ; accès, noms des préréglages et graduations sont dans le manuel des instruments et de l'arrangement. Ce volume ne prend en charge que « lire la batterie, écrire l'ossature », sans dupliquer une deuxième notice opérationnelle.
+
+\section{Exercice de synthèse : écoute, analyse, écriture}
+
+Cette section relie les compétences des neuf premiers chapitres. Les exercices n'introduisent aucune fonction nouvelle : les gestes du piano-roll, les symboles d'accord et les tableaux de forme des chapitres 1--9 suffisent.
+
+\subsection{Transcription à l'oreille}
+
+Prenez un extrait de quatre mesures avec une seule mélodie (ou jouez-le sur un instrument), sans regarder la partition, et procédez dans cet ordre :
+
+\begin{enumerate}
+  \item Confirmez la mesure et le tempo en frappant dans les mains ou avec le métronome ; notez la position des temps forts dans chaque mesure.
+  \item Notez d'abord l'ossature rythmique : combien de notes par temps, où sont les silences et les syncopes ; ne vous arrêtez pas aux noms de notes au début.
+  \item Ensuite seulement, notez les hauteurs : prenez la tonique ou la première note comme référence, écrivez les intervalles relatifs, puis convertissez en noms de notes / MIDI.
+  \item Réécoutez en comparant : ne corrigez qu'une seule note ou une seule durée, puis réécoutez ; ne réécrivez pas tout le passage.
+\end{enumerate}
+
+Auto-contrôle : le nombre de temps est-il le même dans les quatre mesures ? Les accents tombent-ils sur les mêmes positions ? Les noms écrits correspondent-ils aux numéros MIDI ? Si les trois réponses sont « oui », la transcription tient.
+
+\subsection{Analyser quatre mesures}
+
+Soit la progression de quatre mesures : C--Am--F--G (4/4, do majeur). Répondez dans l'ordre :
+
+\begin{enumerate}
+  \item Indiquez les chiffres romains de chaque mesure : I--vi--IV--V.
+  \item Identifiez la cadence : elle se termine sur V, c'est une cadence imparfaite ; elle ne « rentre pas à la maison » et convient au milieu d'une section.
+  \item Cherchez les notes communes : C→Am garde C et E ? L'accord de C (C/E/G) et Am (A/C/E) partagent C et E ; F→G n'a pas de note commune, on privilégie le mouvement conjoint.
+  \item Repérez un point modifiable : remplacez F par F/A, la basse va de F à A puis à G, et la ligne de basse devient plus fluide.
+\end{enumerate}
+
+Si l'on prend plutôt Dm--G--C--C, on a ii--V--I--I avec une cadence parfaite à la fin ; les deux progressions n'ont pas le même « sens de point final » : analysez d'abord la fonction, puis l'émotion.
+
+\subsection{Écrire huit mesures}
+
+Écrivez huit mesures en ii--V--I, 4/4, do majeur :
+
+\begin{enumerate}
+  \item Mesures 1--4 : Dm--G--C--C ; mesures 5--8 : Dm--G--C--C, ou remplacez le second C par C/E pour varier la basse.
+  \item Écrivez d'abord un motif de quatre mesures (2--5 notes) ; la seconde phrase utilise séquence, renversement ou variation rythmique, sans introduire un matériau étranger.
+  \item Sur les temps forts, posez une note de l'accord ; sur les temps faibles, utilisez notes de passage ou notes auxiliaires ; terminez la phrase sur la tonique ou la dominante, pas toujours sur une note de tension.
+  \item Une fois écrit, chantez en pointant la partition ; là où le chant bute, corrigez d'abord la mélodie avant d'accuser les accords.
+\end{enumerate}
+
+\section{Auto-contrôle et suite}
+
+\subsection{Liste d'auto-contrôle du volume}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Liste d'auto-contrôle de théorie musicale}
+  \label{tab:self-check}
+  \begin{tabular}{p{0.06\linewidth}p{0.62\linewidth}p{0.22\linewidth}}
+    \toprule
+    N\textdegree & point vérifié & critère de réussite \\
+    \midrule
+    1 & convertir entre nom de note, fréquence et MIDI & connaissant deux valeurs, trouver la troisième ; C4=60, A4=440 Hz \\
+    2 & octave, demi-ton, cent & expliquer 2:1, 100 cents par demi-ton, 1200 cents par octave \\
+    3 & degré et qualité d'intervalle & compter les degrés, distinguer majeur/mineur/juste/augmenté/diminué, ne pas confondre demi-tons et degrés \\
+    4 & gammes majeures et mineures, modes, armures & écrire une gamme, lire une armure, distinguer relatif et homonyme \\
+    5 & accords de trois et sept notes, renversements & écrire la formule en demi-tons, la basse en slash, entendre la différence entre position fondamentale et renversement \\
+    6 & fonctions et cadences & annoter I--vi--IV--V, ii--V--I ; expliquer cadence imparfaite et cadence parfaite \\
+    7 & conduite des voix & privilégier les notes communes et le mouvement conjoint ; repérer les risques de quintes et octaves parallèles \\
+    8 & rythme et batterie & compter 16 cases, lire l'ossature grosse caisse/caisse claire/charleston, expliquer le rapport de swing \\
+    9 & forme et texture & décomposer AABA / couplet-refrain ; distinguer monophonique, homophonique, polyphonique, hétérophonique \\
+    10 & limites du produit & savoir que la génération de batterie et les préréglages de style sont dans le manuel des instruments et de l'arrangement ; la reconnaissance automatique d'accords et la génération automatique de mélodie ou de progression ne sont pas fournies — ne pas prendre les données de démonstration pour une fonction \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Chaque case ne peut prendre qu'une valeur : « je le fais seul », « je dois revoir mes notes », « pas encore ». Au-delà de trois réponses du second type, revenez au chapitre correspondant au lieu d'empiler de nouveaux concepts.
+
+\subsection{Suite}
+
+\begin{itemize}
+  \item Pour continuer à composer : passez au manuel d'arrangement, pour porter l'ossature théorique sur les pistes, les registres, l'instrumentation et les sections.
+  \item Pour continuer le son : passez au manuel des instruments et synthétiseurs, en étudiant d'abord les rôles d'instruments et les timbres avant la conception sonore.
+  \item Pour continuer la postproduction : passez au manuel de mixage, en commençant par la panoramique, la dynamique et les bus.
+  \item Pour un terme mal assuré : revenez à l'annexe terminologique ; ne remplacez pas une définition par « cela sonne à peu près pareil ».
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{ll}
+\toprule
+Section & ancre d'aide \\
+\midrule
+Types de texture & \texttt{music-theory-texture-types} \\
+Densité de texture & \texttt{music-theory-texture-density} \\
+Rôles de la batterie et pocket & \texttt{music-theory-drum-kit-roles} \\
+Motif à 16 cases & \texttt{music-theory-drum-patterns} \\
+Rapport de swing & \texttt{music-theory-swing-ratio} \\
+Limites des styles & \texttt{music-theory-drum-styles} \\
+Transcription à l'oreille & \texttt{music-theory-capstone-transcribe} \\
+Analyse de quatre mesures & \texttt{music-theory-capstone-analyze} \\
+Écriture de huit mesures & \texttt{music-theory-capstone-compose} \\
+Auto-contrôle du volume & \texttt{music-theory-self-check} \\
+Suite & \texttt{music-theory-next-steps} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
