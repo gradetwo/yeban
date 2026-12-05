@@ -502,7 +502,7 @@ pub struct MidiNote {
   夜半 (Yeban) 摒弃不严谨的"绝对跨架构 100% Bit-Exact"口号，确立分级声学确定性工程契约：
 
   - **L1 级确定性（同平台同编译器位级一致，Bit-Exact）** ：
-    - 条件：相同操作系统与 CPU 架构、锁定 Rust 编译器版本、固定基准指令集（如 `target-cpu=x86-64-v3` 或 Apple Silicon）、统一启用纯 Rust `libm` 数学库、禁用编译器硬件 FMA 融合乘加展开（`-C target-feature=-fma` 或显式严格算子顺序）、固定统一处理块大小（128 采样点）、使用固定种子 PRNG（`rand_xoshiro`）；
+    - 条件：相同操作系统与 CPU 架构、锁定 Rust 编译器版本、固定基准指令集（如 `target-cpu=x86-64-v3` 或 Apple Silicon）、统一启用纯 Rust `libm` 数学库、禁用编译器硬件 FMA 融合乘加展开（`-C target-feature=-fma` 或显式严格算子顺序）、固定统一处理块大小（128 采样点）、使用固定种子 PRNG（实际为 `yeban\_dsp::noise::Rng` 的 xorshift32；根 `Cargo.toml:55` 已注明 `rand\_xoshiro` 没有任何成员引用）；
     - 保证：离线母带渲染器与实时录音渲染达成立体声 24-bit / 32-bit Float PCM 样本 **100.000% 位级哈希全同 (Bit-Exact)** ，杜绝任何偶发随机性。
   - **L2 级确定性（跨平台/跨 CPU 架构确定性）** ：
     - 条件：x86_64 与 AArch64 跨架构场景下；
@@ -583,6 +583,7 @@ pub enum OpOrigin {
     UserUi,
     MidiInput,
     McpProposal { proposal_id: EntityId, agent_name: String },
+    McpEdit { agent_name: String }, // MCP 代理直接编辑活跃工程（不创建提案）
     UndoRedo,
     AutomationRecord,
     Import,
@@ -707,7 +708,7 @@ pub struct Commit {
 
 ### 7.2 完整意图工具集规范 (yeban-mcp 核心工具)
 
-所有意图工具对应 JSON Schema 统一定义于 `schemas/mcp-tools.schema.json`。工具一律支持 `dryRun: bool`（只读模拟校验）与 `idempotencyKey: String`（幂等重放校验）：
+所有意图工具对应 JSON Schema 统一定义于 `schemas/mcp-tools.schema.json`。绝大多数工具声明 `dryRun: bool`（只读模拟校验）与 `idempotencyKey: String`（幂等重放校验），但**不是一律**：`DocumentedToolArguments` 分支下 `yeban_propose_section`、`yeban_edit_notes`、`yeban_render_master` 三者两者皆无（其余 54 个均声明两者）；实现侧的 `RegisteredToolArguments` 为这三个工具也给了两字段，调用方以 schema 声明为准，⛔ 不假定一定可用。三个例外在下表对应行原样登记，不改写其参数概要：
 
 | 规范 ID | 工具名称 | 输入参数概要 | 领域语义与副作用 | 幂等性与错误码 |
 | :--- | :--- | :--- | :--- | :--- |
