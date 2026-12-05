@@ -438,6 +438,18 @@ pub enum TriggerEvent {
         /// 延音踏板此刻是否踩下。
         pedal_down: bool,
     },
+    /// ⭐ **CC 事件跨过 `on_loccN` / `on_hiccN` 触发门**（T-FIX-2006224）。
+    ///
+    /// `old` / `new` 是同一条 CC 变化前后的 7 位值。只报**跨入**闭区间的那一步
+    /// （旧值在区间外、新值在区间内）；区间内继续走同向消息不重复触发。
+    ControlChange {
+        /// 控制器号（`0..=127`）。
+        controller: u8,
+        /// 变化前的 7 位值。
+        old: u8,
+        /// 变化后的 7 位值。
+        new: u8,
+    },
     /// ⭐ **延音踏板松开**（CC64 从 >= 64 落到 < 64；本片）。
     ///
     /// 与 `NoteOff { pedal_down: false }` 的**唯一**差别：它不是「某个键松开」，而是
@@ -504,7 +516,12 @@ impl Trigger {
     #[must_use]
     pub fn responds_to(self, event: TriggerEvent) -> bool {
         match self {
-            Trigger::Attack | Trigger::First | Trigger::Legato => event == TriggerEvent::NoteOn,
+            Trigger::Attack | Trigger::First | Trigger::Legato => {
+                matches!(
+                    event,
+                    TriggerEvent::NoteOn | TriggerEvent::ControlChange { .. }
+                )
+            }
             // 踏板踩下时 `release` 不发声，等踏板松开 —— **键松开**或**踏板松开**都算。
             Trigger::Release => matches!(
                 event,
@@ -2323,6 +2340,20 @@ impl<'a> Region<'a> {
         self.cc_gates
             .iter()
             .all(|gate| (gate.lo..=gate.hi).contains(&cc(gate.cc)))
+    }
+
+    /// ⭐ **CC 触发门是否被这次变化跨入**（T-FIX-2006224）。
+    ///
+    /// 只认 `on_loccN` / `on_hiccN`（[`Self::cc_triggers`]），⛔ 不把
+    /// `loccN` / `hiccN` 的区域门控误当触发器。判定：存在本控制器的门，
+    /// 旧值在闭区间外、新值在区间内；`old == new` 恒 `false`。
+    #[must_use]
+    pub fn cc_trigger_crosses(&self, controller: u8, old: u8, new: u8) -> bool {
+        self.cc_triggers.iter().any(|gate| {
+            gate.cc == controller
+                && !(gate.lo..=gate.hi).contains(&old)
+                && (gate.lo..=gate.hi).contains(&new)
+        })
     }
 
     /// ⭐ **CC 触发门**（`on_loccN` / `on_hiccN`）是否满足。`cc` 返回某个

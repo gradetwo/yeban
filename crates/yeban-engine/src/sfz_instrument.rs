@@ -3104,7 +3104,8 @@ impl SfzInstrument {
                     | yeban_sfz::instrument::TriggerEvent::PedalUp => rt_decay_held_frames
                         .map(|held| region.rt_decay_gain(held as f32 / engine_hz.max(1.0)))
                         .unwrap_or(1.0),
-                    yeban_sfz::instrument::TriggerEvent::NoteOn => 1.0,
+                    yeban_sfz::instrument::TriggerEvent::NoteOn
+                    | yeban_sfz::instrument::TriggerEvent::ControlChange { .. } => 1.0,
                 };
                 let gain = region.playback_spec_with(&query, rates).total_gain()
                     * amplitude_gain
@@ -5300,6 +5301,13 @@ pub struct PreparedRegion {
     /// ⚠ `u8`（⛔ 不是 `u16`）：结构性上界是 **128**，`u8` 恰好装得下（`128` 落
     /// `u8` 内）；`usize` 会白占 7 字节填充。
     cc_gate_count: u8,
+    /// ⭐ **该区域是否由 MIDI 音符触发**（`key=-1` ⇒ `false`；T-FIX-2006224）。
+    trigger_by_note: bool,
+    /// ⭐ **`on_loccN` / `on_hiccN` 原始触发门**（T-FIX-2006224）。
+    ///
+    /// ⛔ 与 [`Self::cc_gates`] 分开：后者是触发门与 `loccN`/`hiccN` 门控的求交合并表，
+    /// 拿它当触发器会把纯门控区域误触发。`Vec` 只在真有触发门的区域分配；回调只读。
+    cc_triggers: Vec<CcGate>,
     /// ⭐ **独占组号**（`group`，缺省 `0`；别名 `polyphony_group`）。
     ///
     /// 语义（SFZ v1 逐字，见 <https://sfzformat.com/opcodes/group/>）：
@@ -5622,6 +5630,31 @@ impl PreparedRegion {
     /// 同一条）—— ⛔ 本仓不去替调用方发明规范缺省（那是 `set_ccN` 播种那一族的事，
     /// 登记见模块头）。没有门控的区域⛔ 不看探针 ⇒ `None` 下逐位不变。
     ///
+    /// ⭐ **这次 CC 变化是否跨入本区域某个触发门**（T-FIX-2006224）。
+    ///
+    /// 只认 `on_loccN` / `on_hiccN`（[`Self::cc_triggers`]），⛔ 不把 `loccN`/`hiccN`
+    /// 门控当触发器。旧值在闭区间外、新值在区间内 ⇒ `true`；`old == new` 恒 `false`。
+    #[must_use]
+    pub fn cc_trigger_crosses(&self, controller: u8, old: u8, new: u8) -> bool {
+        self.cc_triggers.iter().any(|gate| {
+            gate.cc == controller
+                && !(gate.lo..=gate.hi).contains(&old)
+                && (gate.lo..=gate.hi).contains(&new)
+        })
+    }
+
+    /// 本区域是否由 MIDI 音符触发（`key=-1` ⇒ `false`；T-FIX-2006224）。
+    #[must_use]
+    pub const fn trigger_by_note(&self) -> bool {
+        self.trigger_by_note
+    }
+
+    /// `on_loccN` / `on_hiccN` 原始触发门（T-FIX-2006224；判据回读用）。
+    #[must_use]
+    pub fn cc_trigger_gates(&self) -> &[CcGate] {
+        &self.cc_triggers
+    }
+
     /// **零分配、零锁、零 I/O**：≤ [`CC_GATE_CAP`] 条定长数组读 ＋ 每条一次整数区间测试。
     #[must_use]
     pub fn cc_gates_ok(&self, cc: Option<&dyn Fn(u8) -> u8>) -> bool {
@@ -8474,6 +8507,9 @@ fn flatten_regions(
                 // ⛔ 不进实时对象。求值点在**触发期**（`cc_gates_ok(probe)`）。
                 cc_gates: baked_cc_gates,
                 cc_gate_count: baked_cc_gate_count,
+                // ⭐ T-FIX-2006224：音符触发标志与原始 CC 触发门。
+                trigger_by_note: region.trigger_by_note,
+                cc_triggers: region.cc_triggers.clone(),
                 // ⭐ 独占组（任务单 `#94`）：三个**每区域**字段原样搬进摊平表。
                 // `group` / `off_by` 的解析与域（`0..=u32::MAX`）在 `yeban-sfz` 里早已有
                 // 判据（`instrument.rs` 的 `read_u32` 一族）⇒ 本片只**搬运**，⛔ 不新增解析。
@@ -11178,6 +11214,11 @@ impl SfzVoicePool {
         // ⭐ 事件族（本片）：一次调用只服务**一个**事件 ⇒ 下面所有"选区域 / 计轮替 /
         // 记按住起点"的分支都由它唯一决定（⛔ 不再有第二条触发实现）。
         let is_note_on = event == yeban_sfz::instrument::TriggerEvent::NoteOn;
+        // ⭐ T-FIX-2006224：CC 直触发是第三族事件（既不是 note-on，也不是释放族）。
+        let is_cc = matches!(
+            event,
+            yeban_sfz::instrument::TriggerEvent::ControlChange { .. }
+        );
         // ⭐ **portamento 的 key delta**（CC140 的引擎侧来源）：当前音 − 上一个触发音。
         // 首个音没有"上一个" ⇒ `0`（⇒ 包络乘子恒 `1.0`，首音不滑）。
         // ⚠ 位置在**任何** `continue` 之前：delta 是"这次触发"的事实，与哪条区域命中无关。
@@ -11263,6 +11304,14 @@ impl SfzVoicePool {
             // 是为了让"踏板语义"这一层留在**触发期**（掩码只编码事件族，不编码踏板）。
             let accepted = if is_note_on {
                 region.accepts(note, velocity)
+            } else if let yeban_sfz::instrument::TriggerEvent::ControlChange {
+                controller,
+                old,
+                new,
+            } = event
+            {
+                // ⭐ 只有这次 CC 真的跨入本区域的闭区间才触发（区间内续走不重复）。
+                region.cc_trigger_crosses(controller, old, new)
             } else {
                 region.release_accepts(note, velocity)
             };
@@ -11346,7 +11395,7 @@ impl SfzVoicePool {
             // ⭐ 释放族再乘 `rt_decay`（格式页逐字 "Applies only to regions that triggered
             // through `trigger=release`"）：「按住时长」= 本帧 − 该键最近一次 note-on 的帧。
             // `is_note_on == false` 时 `start_sample` 就是 note-off 帧。
-            let held_seconds = if is_note_on {
+            let held_seconds = if is_note_on || is_cc {
                 0.0
             } else {
                 let held_frames = start_sample.saturating_sub(self.key_on_frame[n]);
@@ -11443,6 +11492,42 @@ impl SfzVoicePool {
             }
         }
         created
+    }
+
+    /// ⭐ **CC 跨门限直接触发**（T-FIX-2006224）：实时/离线共用。
+    ///
+    /// 区域选择与建声部复用 [`Self::trigger_event`] 的同一条实现。`note` 固定 60
+    /// （`key=-1` 区域的音高比由 `pitch_keycenter` 决定，缺省 60 ⇒ 速率 1.0）；
+    /// `velocity` 固定 127（CC 没有力度轴，取上界避免被区域力度门挡掉）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn trigger_cc(
+        &mut self,
+        plan: &PreparedSfz,
+        controller: u8,
+        old: u8,
+        new: u8,
+        start_sample: u64,
+        end_sample: u64,
+        track_gain: f32,
+        cc: Option<&dyn Fn(u8) -> u8>,
+    ) -> usize {
+        let event = yeban_sfz::instrument::TriggerEvent::ControlChange {
+            controller,
+            old,
+            new,
+        };
+        self.trigger_event(
+            plan,
+            60,
+            127,
+            start_sample,
+            end_sample,
+            track_gain,
+            cc,
+            NO_PITCH_SHAPE,
+            0.0,
+            event,
+        )
     }
 
     /// ⭐ **`off_by` 关断**（任务单 `#94`）：把 `active_before` 里那些"其区域的

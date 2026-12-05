@@ -2396,6 +2396,54 @@ impl SynthEngine {
         self.note_on_with_sources(track, pitch, velocity, None, None, true)
     }
 
+    /// ⭐ **CC 跨门限直接触发**（T-FIX-2006224）：实时与离线共用的引擎入口。
+    ///
+    /// 只服务带 `on_loccN` / `on_hiccN` 的区域；`key=-1` 的区域因此获得唯一的发声路径。
+    /// 返回本次新建的声部数；零分配、零锁、零 I/O，可在音频回调调用。
+    #[allow(clippy::too_many_arguments)]
+    pub fn trigger_cc(
+        &mut self,
+        track: EntityId,
+        plan: &PreparedSfz,
+        controller: u8,
+        old: u8,
+        new: u8,
+        cc: Option<&dyn Fn(u8) -> u8>,
+        running: bool,
+    ) -> usize {
+        let Some(index) = self.slot_index(track) else {
+            return 0;
+        };
+        if !self.slots[index].present {
+            return 0;
+        }
+        if !running && !self.has_live_source_at(index) {
+            self.slots[index].live_position = self.position;
+        }
+        let start_clock = if running {
+            self.position
+        } else {
+            self.slots[index].live_position
+        };
+        let created = self.slots[index].sfz.trigger_cc(
+            plan,
+            controller,
+            old,
+            new,
+            start_clock,
+            u64::MAX,
+            self.slots[index].gain_scale,
+            cc,
+        );
+        if created > 0 {
+            self.slots[index].live_sfz = true;
+            self.notes_triggered = self
+                .notes_triggered
+                .saturating_add(u64::try_from(created).unwrap_or(u64::MAX));
+        }
+        created
+    }
+
     /// ⭐ **松一个活音符**（环事件 `EngineEvent::NoteOff` 的落地）。
     ///
     /// 返回"⭐ 是否找到了匹配的活跃声部"：⭐ `false` ⇒ ⭐ 调用方按**合并口径**登记

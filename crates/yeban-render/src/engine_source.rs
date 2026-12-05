@@ -511,6 +511,9 @@ pub struct EngineTrackSource {
     /// **没接 `with_cc` 的调用点，CC 泳道不生效**（这是有意的：探针要工程，
     /// 而 `new()` 只拿得到快照）。
     cc: Option<CcProbe>,
+    /// ⭐ T-FIX-2006224：上一块的 128 项 CC 表，用于检出**跨入** `on_loccN`/`on_hiccN`
+    /// 的那一步并直触发区域。`None` = 本轨没有 CC 来源（快路径，与接线前逐位相同）。
+    prev_cc: Option<[u8; 128]>,
     /// ⭐ `#274`：**声部窃取**读数（引擎 SFZ 声部池 16 槽，池满 ⇒ 窃取最老的声部）。
     ///
     /// 为什么是 `Arc<AtomicU64>`：本值在**渲染之后**才有意义，而渲染期间本结构体被
@@ -571,6 +574,9 @@ impl EngineTrackSource {
             pan: (1.0, 1.0),
             // ⭐ `#341`：默认**没有** CC 探针 ⇒ `render_track`（逐位等于接线前）。
             cc: None,
+            // ⭐ T-FIX-2006224：MIDI CC 规范缺省 0 ⇒ 首块从全 0 起算，
+            // 泳道在 0 帧就落在门限内时同样产生一次"跨入"。
+            prev_cc: Some([0u8; 128]),
             steals: Arc::new(AtomicU64::new(0)),
             chase_from: None,
         })
@@ -709,6 +715,9 @@ impl AudioSource for EngineTrackSource {
     /// 前提：定位发生在任何一块渲染之前（引擎槽位游标仍为 0，
     /// 与调度表对齐）—— `RenderPlan::execute` 的调用点满足。
     fn seek_to(&mut self, frame: u64) -> Result<(), String> {
+        // ⭐ T-FIX-2006224：定位重置跨门限差分到规范缺省 0，
+        // 避免把定位前的旧表当成一次跨越，同时不吞掉定位点上的第一次跨入。
+        self.prev_cc = Some([0u8; 128]);
         let chase_from = self.schedule.as_ref().and_then(|schedule| {
             schedule
                 .notes()
@@ -813,6 +822,35 @@ impl AudioSource for EngineTrackSource {
             .cc
             .as_mut()
             .and_then(|cc| cc.table_at(context.first_frame));
+        // ⭐ T-FIX-2006224：CC 跨门限直触发（离线腿）。表是逐块探针；与本轨上一块
+        // 逐控制器比较，只把**跨入**闭区间的那一步交给引擎。`prev_cc` 同步更新，
+        // 因此同值重复消息不会重复触发。快路径（无 CC 来源）整段跳过。
+        if let Some(table) = cc_table {
+            let prev = self.prev_cc.replace(table);
+            if let Some(prev) = prev
+                && let Some(plan) = sfz
+            {
+                let probe =
+                    |controller: u8| table.get(usize::from(controller)).copied().unwrap_or(0);
+                for controller in 0..128u8 {
+                    let old = prev[usize::from(controller)];
+                    let new = table[usize::from(controller)];
+                    if old != new {
+                        self.engine.trigger_cc(
+                            self.track,
+                            plan,
+                            controller,
+                            old,
+                            new,
+                            Some(&probe),
+                            true,
+                        );
+                    }
+                }
+            }
+        } else {
+            self.prev_cc = None;
+        }
         // ⭐ **stage 2**：这张摊平表里有**非中性**区域 `pan` ⇒ 走分声道通路
         //    （`render_track_stereo`），源侧声相按区域施加；否则走原来的单声道通路
         //    （`pan` 全 0 的语料 ⇒ 与接线前逐位相同）。
@@ -2417,6 +2455,7 @@ mod tests {
         );
         let mut legacy = EngineTrackSource {
             cc: None,
+            prev_cc: None,
             engine,
             track: last,
             schedule: snapshot.schedules().get(&last).cloned(),

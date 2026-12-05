@@ -7212,6 +7212,10 @@ impl EngineRuntime {
         // ⭐ **CC64 的踏板跃变**（本片）：出队点只写 CC 表（拿不到摊平表）⇒ 这里只记
         // `Option<bool>`，等快照借出后按轨应用 [`SynthEngine::set_sustain_pedal`]。
         let mut pedal_transition: Option<bool> = None;
+        // ⭐ T-FIX-2006224：本量子收到的 CC 变化（定长栈缓冲；实时路径 ⛔ 不分配）。
+        // 真正的区域跨越判定在快照借出之后、逐轨派发段里做。
+        let mut cc_crossings = [(0u8, 0u8, 0u8); 8];
+        let mut cc_crossing_count = 0usize;
         // ⭐ 任务单 `#231`：本量子有没有**定位**（`SeekTicks`）。定位只搬了播放头，
         // 音频侧的音符游标还得在快照借出来之后**逐轨搬回**（见下面的
         // [`SynthEngine::realign_cursors`]）—— ⛔ 不在这里重建游标：游标表的
@@ -7407,7 +7411,19 @@ impl EngineRuntime {
                 } else {
                     false
                 };
+                // ⭐ T-FIX-2006224：记下变化前的 7 位值（未收到过 ⇒ 规范缺省 0），
+                // 供快照借出后逐轨判 `on_loccN`/`on_hiccN` 是否被**跨入**。
+                let cc_old = if control_change.is_received(controller & 0x7F) {
+                    control_change.value(controller & 0x7F)
+                } else {
+                    0
+                };
                 let _ = control_change.apply(controller, value);
+                let cc_new = value & 0x7F;
+                if cc_old != cc_new && cc_crossing_count < cc_crossings.len() {
+                    cc_crossings[cc_crossing_count] = (controller & 0x7F, cc_old, cc_new);
+                    cc_crossing_count += 1;
+                }
                 if controller & 0x7F == 64 {
                     let pedal_after = (value & 0x7F) >= 64;
                     if pedal_before != pedal_after {
@@ -8515,6 +8531,21 @@ impl EngineRuntime {
                         )
                     {
                         *orphan_note_offs = orphan_note_offs.wrapping_add(1);
+                    }
+                }
+                // ⭐ T-FIX-2006224：CC 事件直触发。没有轨号的会话级 CC 按当前快照
+                // 广播给每条有摊平表的轨；区域自身的 `on_loccN`/`on_hiccN` 决定谁响。
+                for &(controller, old, new) in &cc_crossings[..cc_crossing_count] {
+                    for (track, plan) in current.sfz() {
+                        synth.trigger_cc(
+                            *track,
+                            plan.prepared(),
+                            controller,
+                            old,
+                            new,
+                            cc,
+                            running,
+                        );
                     }
                 }
             }

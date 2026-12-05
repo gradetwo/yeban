@@ -17795,3 +17795,93 @@ fn bend_range_is_carried_into_prepared_regions() {
     assert_eq!(region.bend_cents(64), 0.0, "中位 ⇒ 0 音分");
     assert_eq!(region.bend_cents(0), -100.0, "最左 ⇒ -bend_down");
 }
+
+// ---------------------------------------------------------------------------
+// ⭐ T-FIX-2006224：CC 事件直触发（`on_loccN` / `on_hiccN`，`key=-1` 区域）
+// ---------------------------------------------------------------------------
+
+/// `key=-1` 的踏板噪声类区域：只有 `CC1` **跨入** `[127, 127]` 才发声。
+const CC_TRIGGER_FIXTURE: &str = "<region> sample=a.wav key=-1 pitch_keycenter=60 \
+                                  amp_veltrack=0 on_locc1=127 on_hicc1=127\n";
+
+/// ⭐ T2006224（T-FIX-2006224）：**CC 跨门限直触发**。
+///
+/// 对象 ＝ [`CC_TRIGGER_FIXTURE`] 经实时声部池 `trigger_cc` / `trigger_note` 的
+/// **声部数**（个）与 **512 帧非零帧数**（帧）。
+///
+/// * `CC1: 0 → 127` ⇒ 1 个声部、512 帧全非零（跨入触发）；
+/// * `CC1: 100 → 127` ⇒ 1（旧值在区间外）；
+/// * `CC1: 127 → 127` / `127 → 0` / `0 → 126` ⇒ 0（未跨入 / 离开 / 未到门限）；
+/// * `note-on 60` ⇒ 0（`key=-1` **不**由音符触发，原门控口径不变）。
+#[test]
+fn t2006224_cc_crossing_triggers_key_minus_one_regions() {
+    const HZ: f32 = 48_000.0;
+    const FRAMES: usize = 512;
+    let instrument = SfzInstrument::load(CC_TRIGGER_FIXTURE.to_owned(), &Default::default())
+        .expect("夹具必须解析成功");
+    let sample = constant_sample(4_096);
+    let plan = prepare_with(CC_TRIGGER_FIXTURE, &sample);
+
+    // ⛔ 不是另造几何：摊平表里的触发门与解析层的 `cc_triggers` 逐字相同。
+    let parsed = instrument
+        .with_instrument(|parsed| parsed.regions()[0].cc_triggers.clone())
+        .expect("闭包式访问");
+    assert_eq!(
+        plan.regions()[0].cc_trigger_gates(),
+        parsed.as_slice(),
+        "⭐ 摊平表必须原样承载 `on_locc1`/`on_hicc1`（⛔ 不把 locc/hicc 门控当触发器）"
+    );
+
+    let render_cc = |old: u8, new: u8| -> (usize, usize) {
+        let probe = |controller: u8| -> u8 { if controller == 1 { new } else { 0 } };
+        let cc_arg: Option<&dyn Fn(u8) -> u8> = Some(&probe);
+        let mut pool = SfzVoicePool::new(HZ);
+        let voices = pool.trigger_cc(&plan, 1, old, new, 0, u64::MAX, 1.0, cc_arg);
+        let mut out = vec![0.0f32; FRAMES];
+        pool.render_into_with_cc(&plan, 0, &mut out, cc_arg);
+        (voices, nonzero_frames(&out))
+    };
+
+    let (voices_enter, nonzero_enter) = render_cc(0, 127);
+    let (voices_from_100, _) = render_cc(100, 127);
+    let (voices_same, _) = render_cc(127, 127);
+    let (voices_leave, _) = render_cc(127, 0);
+    let (voices_short, _) = render_cc(0, 126);
+
+    // 同一条区域**不得**由 note-on 触发（`key=-1`，note-on 门控口径不变）。
+    let mut pool = SfzVoicePool::new(HZ);
+    let note_voices = pool.trigger_note(&plan, 60, 127, u64::MAX, 1.0, None);
+
+    println!(
+        "[engine-sfz/T2006224] 跨入 0→127：声部 {voices_enter}、非零 {nonzero_enter}；\
+         100→127：{voices_from_100}；127→127：{voices_same}；127→0：{voices_leave}；\
+         0→126：{voices_short}；note-on 60：{note_voices}"
+    );
+    assert_eq!(voices_enter, 1, "⭐ CC 跨入 [127,127] ⇒ 恰好 1 个声部");
+    assert_eq!(nonzero_enter, FRAMES, "⭐ 跨入 ⇒ 512 帧全非零（真的发声）");
+    assert_eq!(voices_from_100, 1, "⭐ 只要旧值在区间外，跨入就触发");
+    assert_eq!(voices_same, 0, "⭐ 区间内同值重复 ⇒ 不重复触发");
+    assert_eq!(voices_leave, 0, "⭐ 离开区间不是触发边沿");
+    assert_eq!(voices_short, 0, "⭐ 未到门限 ⇒ 不发声");
+    assert_eq!(
+        note_voices, 0,
+        "⭐ `key=-1` 区域不得由 note-on 触发（原口径不变）"
+    );
+
+    // ⭐ 实时引擎入口：`SynthEngine::trigger_cc` 建声部，`render_track_with_cc` 出声。
+    let track = EntityId::new();
+    let mut engine = engine_with_track(track);
+    let live_probe = |controller: u8| -> u8 { if controller == 1 { 127 } else { 0 } };
+    let live_cc: Option<&dyn Fn(u8) -> u8> = Some(&live_probe);
+    let live_created = engine.trigger_cc(track, &plan, 1, 0, 127, live_cc, true);
+    println!(
+        "[engine-sfz/T2006224] 实时引擎：建声部 {live_created}、活跃声部 {:?}",
+        engine.sfz_active_voices(track)
+    );
+    assert_eq!(live_created, 1, "⭐ 实时入口同样只按 CC 跨越建声部");
+    assert_eq!(
+        engine.sfz_active_voices(track),
+        Some(1),
+        "⭐ 实时入口的声部已进池（发声读数由上面的池级 512 帧判据钉住）"
+    );
+}
