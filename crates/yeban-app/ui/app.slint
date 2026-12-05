@@ -920,8 +920,10 @@ export component MainWindow inherits Window {
     in-out property <string> export-wav-bit-depth: "24";
     // T-FIX-2006155: export channels ("1" mono / "2" stereo, default "2").
     in-out property <string> export-wav-channels: "2";
-    // T-FIX-2005303：ADM 数据目录（空 = 不写 ADM；非空 = BW64 + 四个块文件）。
+    // T-FIX-2005303：ADM 数据目录（空 = 不写 ADM；BW64 时必填 + 四个块文件）。
     in-out property <string> export-wav-adm-dir: "";
+    // ⭐ T-FIX-2005443：显式容器格式（"wav" / "bw64"），与对话框 format 两向绑定。
+    in-out property <string> export-wav-format: "wav";
     /// T-FIX-2003175：后台 WAV 导出是否在途（宿主写；关闭/Esc 据此弹「取消还是继续后台」）。
     in-out property <bool> export-wav-exporting: false;
     in-out property <int> export-wav-focused-control: export-wav-dialog.focused-control;
@@ -4258,6 +4260,7 @@ export component MainWindow inherits Window {
             channels <=> root.export-wav-channels;
             bit-depth-auto <=> root.export-wav-bit-depth-auto;
             adm-dir <=> root.export-wav-adm-dir;
+            format <=> root.export-wav-format;
             seconds <=> root.export-wav-seconds;
             limiter <=> root.export-wav-limiter;
             measurement <=> root.export-wav-measurement;
