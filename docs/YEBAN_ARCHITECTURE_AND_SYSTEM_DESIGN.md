@@ -868,6 +868,25 @@ yeban/
 - **[ARCH-SYS-003] 自动保存定时器的五道跳过门**：每跳写盘前依次过五道门，任一成立即跳过本跳——①指纹门（`autosave::draft_needs_write`：工程指纹未变或算不出时不写）；②录音保护（录音中不写草稿，跳过原因写进回执）；③无落点跳过（没有当前工程落点——未命名工程或从草稿恢复出的会话——时不写，绝不回落到装配期旧路径）；④保存后代际门（`autosave::note_saved` 在每次成功保存后抬代际并删草稿，定时器见代际变化只重取基线，不把刚存过的内容再写一份草稿）；⑤恢复候选让路门（`autosave::save_draft_unless_recovery_pending`：恢复面板有未决候选时整跳让路，候选字节原样保留，跳过原因写进回执与状态栏）。
 
 
+### 10.6 走带循环区间 (Transport Loop Range / `LoopPlan`)
+
+走带循环区间以**界面属性为事实源**：用户通过「按选区设循环」写入
+`MainWindow` 的 `cycle-enabled` / `cycle-start-ticks` / `cycle-end-ticks`，引擎侧
+`LoopPlan` 只读这三个属性。同一操作还会把区间以 `Op::SetTransportConfig`
+提交进工程（T-FIX-2005379），但换工程时界面循环复位为关 / 0..0，持久化值
+不恢复到界面，因此生效的播放循环仍只在当前会话有效。架构约束如下：
+
+- **事实源**：`crates/yeban-app/src/engine_host.rs:1212` 的 `LoopPlan` 由上述三个界面属性构造；
+  ⛔ 引擎不另读第二份状态——`TransportConfig` 里的持久化副本只写不读。
+- **心跳搬运**：宿主以 60 Hz 心跳把界面三属性搬进 `LoopPlan`，不另起一条状态通路。
+- **越界回卷**：起止 tick 越界（负数、超出工程长度或 `end <= start`）时回卷到合法域，而不是静默接受。
+- **有效判据 `is_active`**：仅当 `enabled && end > start` 时构成活动循环；否则走带按整段播放。
+- **持久化边界**：循环区间经 `commit_transport_config` 以 `Op::SetTransportConfig`
+  写进 `.yeban`（与 UI 镜像同源的一次提交），进 `Op` 日志与撤销栈；但换工程时
+  `reset_session_view_state_for_project_switch` 把界面循环清零且不恢复持久化值，
+  所以生效的循环仍是会话内的。它与 punch IN/OUT 不同——
+  punch 是 `TransportConfig` 中持久化**且会恢复到界面**的**录音落点**区间，循环区间只是**播放导航**区间，两者不得混用。
+
 ---
 
 ## 附：桌面 UI/UX 布局与交互重构设计规范（**已去重** —— 正文见独立文件）
