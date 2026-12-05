@@ -325,6 +325,17 @@ const TRANSPORT_WIDE: &[&str] = &[
     "transport-persona-arrange-button",
     "transport-persona-mix-button",
     "transport-persona-live-button",
+    "transport-count-in-button",
+    "transport-launch-quantization-button",
+    "transport-metronome-volume-down",
+    "transport-metronome-volume-readout",
+    "transport-metronome-volume-up",
+    "transport-midi-entry-button",
+    "transport-punch-in-button",
+    "transport-punch-out-button",
+    "transport-redo-button",
+    "transport-time-signature-button",
+    "transport-undo-button",
 ];
 
 const TRANSPORT_NARROW: &[&str] = &[
@@ -351,7 +362,6 @@ const TRANSPORT_NARROW: &[&str] = &[
     "transport-overflow-button",
     "transport-count-in-button",
     "transport-launch-quantization-button",
-    "transport-metronome-volume",
     "transport-metronome-volume-down",
     "transport-metronome-volume-readout",
     "transport-metronome-volume-up",
@@ -360,7 +370,6 @@ const TRANSPORT_NARROW: &[&str] = &[
     "transport-punch-out-button",
     "transport-redo-button",
     "transport-time-signature-button",
-    "transport-time-signature-value",
     "transport-undo-button",
 ];
 
@@ -830,6 +839,10 @@ fn check_transport(width: u32, height: u32) -> (usize, usize) {
         Selection::Intersect,
         &expected,
         &[
+            // 节拍器音量组容器按设计包住 down/readout/up 三个子控件。
+            "transport-metronome-volume".to_owned(),
+            // 拍号读数是拍号按钮的子节点（与 tempo-value 同口径）。
+            "transport-time-signature-value".to_owned(),
             "transport-tempo-value".to_owned(),
             "workspace-export-midi-button".to_owned(),
             "workspace-export-stems-button".to_owned(),
@@ -1589,11 +1602,18 @@ fn check_status_bar(width: u32, height: u32, save_status: bool) {
         "状态栏必须贴着窗口底沿"
     );
 
-    let expected = if save_status {
+    let expected_full = if save_status {
         STATUS_BAR_SAVED
     } else {
         STATUS_BAR_DEFAULT
     };
+    // marquee 提示只在余量 >= 120px 时出现（1024 档按设计隐藏）。
+    let expected_owned: Vec<&str> = expected_full
+        .iter()
+        .copied()
+        .filter(|id| *id != "status-bar-marquee-hint" || width >= 1440)
+        .collect();
+    let expected: &[&str] = &expected_owned;
     // ⚠ `status-bar` 本身是这一段的**段根**（`accessible-role: content-info`，不在
     // `is_container_role` 的容器表里）⇒ 按"段盒子本身不参与两两"的口径逐条摘掉；
     // 它是 `content-info`，⛔ 不是叶子控件。
