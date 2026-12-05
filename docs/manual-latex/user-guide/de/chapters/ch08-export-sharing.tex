@@ -91,6 +91,14 @@ Der Stapelpfad nimmt mehrere Aktionsschalter in einem Aufruf an (etwa \texttt{--
 
 Jede Ausgabe eines Stapels schreibt an ihr eigenes Ziel; nichts wird „nebenbei“ geschrieben, und jede Berichtszeile sagt, was tatsächlich geschrieben wurde. Was nicht geschrieben wurde, wird ausdrücklich gemeldet und nie stillschweigend übersprungen.
 
+\subsection{Während des Exports: Sekundenzähler und Abbrechen}
+
+Beim Start eines WAV-Exports erscheint eine Zeile: „WAV-Export läuft… · Zielpfad“. Während des Renderns aktualisiert ein Ticker sie alle 2 Sekunden zu „WAV-Export läuft… (N s vergangen) · Zielpfad“, damit zu sehen ist, dass der Export noch läuft. Hinweis: Es gibt keine prozentuale Fortschrittsanzeige — die Oberfläche weiß nur, ob ein Export läuft; erwarte keinen Fortschrittsbalken und keine Prozentzahl.
+
+Während ein WAV-Export läuft, schließen Esc oder das Schließen des Dialogs das Fenster nicht direkt — zuerst erscheint eine Bestätigungsebene mit zwei Möglichkeiten: „Export abbrechen und schließen“ und „Im Hintergrund fortfahren und Einstellungen schließen“. „Export abbrechen und schließen“ zeigt „正在取消 WAV 导出…“ („WAV-Export wird abgebrochen…“); das Abbrechen setzt nur ein Flag, der Worker stoppt am nächsten Prüfpunkt, die temporäre Datei wird gelöscht, und es bleibt keine fertige WAV-Datei zurück. Ist der Export bereits beendet, lautet die Meldung „WAV 导出已经结束，没有可取消的任务“ („Der WAV-Export ist bereits beendet; es gibt nichts abzubrechen“). Hinweis: Diese beiden Abbruchmeldungen werden derzeit unabhängig von der Oberflächensprache auf Chinesisch angezeigt.
+
+Ein erneuter Klick auf Exportieren während eines laufenden WAV-Exports wird laut abgelehnt: „Ein WAV-Export läuft bereits. Warte den Abschluss ab, bevor du erneut exportierst.“ Warte erst ab, bis dieser Export fertig ist.
+
 \section{Stem-Export}
 
 \subsection{Wann Stems verwenden}
@@ -188,8 +196,7 @@ der Export auf ein festes Verzeichnis zurück:
 
 \subsection{Die Quittung prüfen, nicht nur „fertig“}
 
-Die Stem-Quittung beginnt mit einer \texttt{exported-stems:}-Summenzeile, gefolgt
-von je einer Zeile pro Stem und pro übersprungener Spur. Neben der Anzahl
+Die Stem-Quittung ist eine Gruppe strukturierter Felder (outcome/dir/stems/skipped/bytes/manifest und Audio-Clip-Anzahlen…); die lesbare Zeile lautet „Stem-Export abgeschlossen · N Stems (M übersprungen) → Ausgabeverzeichnis“. Das Präfix \texttt{exported-stems:} steht nur in der Kommandozeilen-Quittung, nicht in der GUI-Quittung. Neben der Anzahl
 übersprungener Spuren ist die Audio-Clip-Dimension zu prüfen: die Anzahl gerenderter und
 übersprungener Clips. Wurde in einem Stem jeder Audio-Clip übersprungen, sollte
 die Meldung zu einer Warnung herabgestuft werden, statt weiterhin nur „Stems
@@ -242,6 +249,16 @@ Um diese experimentellen Features zu nutzen, neu bauen wie in den Build-Hinweise
 \end{itemize}
 Für den alltäglichen Austausch MIDI und \texttt{.yeban} bevorzugen; einen experimentellen Export nicht als stabiles Format behandeln.
 
+
+\subsection{Während des Exports: Fortschritt und Abbrechen}
+
+Zu Beginn eines Stem-Exports erscheint zuerst eine Zeile: „Stem-Export läuft…“; mit jedem fertigen Stem aktualisiert sie sich zu „Stem-Export fertig/gesamt · Trackname“, sodass jederzeit zu sehen ist, wie viele fertig sind und welcher Track gerade fertig wurde.
+
+Während ein Stem-Export läuft, wird die Export-Schaltfläche in der Transportleiste vor Ort zu STOP („Stem-Export abbrechen“). Ein Klick darauf bricht ab: „Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)“ erscheint. Der Abbruch greift erst am nächsten Prüfpunkt; bereits vollständig geschriebene Stems bleiben erhalten, das Manifest vermerkt \texttt{cancelled:true} und die Liste fehlender Tracks \texttt{missingTracks}, und die Abschlusszeile lautet „Stem-Export abgebrochen · N fertig, M fehlend · Ausgabeverzeichnis“. Läuft kein Export, meldet das Stoppen: „Der Stem-Export ist bereits beendet; es gibt nichts abzubrechen.“
+
+Ein erneutes Auslösen während eines laufenden Exports wird laut abgelehnt: „Ein Stem-Export läuft bereits. Warte auf das Ende oder brich ihn zuerst ab.“
+
+Abbrechen gibt es nur in der Oberfläche; Kommandozeile und MCP nehmen den Weg ohne Abbruch, mit unverändertem Verhalten.
 
 \section{Projektverpackung und Archivierung}
 

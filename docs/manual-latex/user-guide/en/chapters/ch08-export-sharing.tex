@@ -84,6 +84,14 @@ The batch path accepts several action switches in one invocation (for example \t
 
 Each output in a batch writes to its own destination; nothing is written "on the side", and every report line states what was actually written. Anything not written is reported explicitly rather than silently skipped.
 
+\subsection{While exporting: elapsed seconds and cancel}
+
+When a WAV export starts, one line appears: ``Exporting WAV… · target path''. While rendering, a ticker refreshes it every 2 seconds to ``Exporting WAV… (N s elapsed) · target path'', so you can see the export is still moving. Note: there is no percentage progress — the interface only knows whether an export is running; do not expect a progress bar or a percent.
+
+While a WAV export is running, pressing Esc or closing the dialog does not close the window directly — a confirmation layer appears with two choices: ``Cancel Export and Close'' and ``Continue in Background and Close Settings''. Choosing ``Cancel Export and Close'' shows ``正在取消 WAV 导出…'' (``Cancelling the WAV export…''); cancelling only sets a flag, the worker stops at the next checkpoint, the temporary file is deleted, and no finished WAV is left behind. If the export has already finished, the message is ``WAV 导出已经结束，没有可取消的任务'' (``The WAV export has already ended; there is nothing to cancel''). Note: these two cancel prompts are currently shown in Chinese regardless of the interface language.
+
+Clicking export again while a WAV export is in progress is loudly refused: ``A WAV export is already in progress. Wait for it to finish before exporting again.'' Wait for this one to finish first.
+
 \section{Stem Export}
 
 \subsection{When to use stems}
@@ -178,8 +186,7 @@ export falls back to a fixed directory:
 
 \subsection{Check the receipt, not just "complete"}
 
-The stem receipt starts with a \texttt{exported-stems:} summary line, followed by one
-line per stem and per skipped track. Beyond the track-level "skipped" count, look at
+The stem receipt is a set of structured fields (outcome/dir/stems/skipped/bytes/manifest and audio-clip counts…), and the human line reads ``Stem export complete · N stems (M skipped) → output directory''; the \texttt{exported-stems:} prefix appears only in the command-line receipt, not in the GUI receipt. Beyond the track-level "skipped" count, look at
 the \textbf{audio-clip} dimension: rendered/skipped clip counts. If every audio clip in
 a stem was skipped, the message should downgrade to a warning rather than still saying
 merely ``stems complete''. When you see ``complete'', cross-checking the clip counts
@@ -202,6 +209,16 @@ in the receipt is a good habit.
 
 The CLI can export stems too: \texttt{yeban-app --open X.yeban --export-stems stems/};
 no window, no MCP session, and the same receipt convention as the GUI.
+
+\subsection{While exporting: progress and cancel}
+
+When a stem export starts, one line appears first: ``Exporting stems…''; as each stem finishes, the line refreshes to ``Exporting stems done/total · track name'', so you always see how many are done and which track just finished.
+
+While a stem export is running, the export button in the transport bar turns into STOP (``Cancel stem export''). Clicking it cancels: ``Cancelling stem export… (finished stems will be kept)'' appears. Cancelling only takes effect at the next checkpoint; stems already written in full are kept, the manifest records \texttt{cancelled:true} and the missing-track list \texttt{missingTracks}, and the final line reads ``Stem export cancelled · N completed, M missing · output directory''. If no export is running, pressing stop reports ``The stem export has already ended; there is nothing to cancel.''
+
+Triggering another export while one is in progress is loudly refused: ``A stem export is already in progress. Wait for it to finish or cancel it first.''
+
+Cancelling is available only in the GUI; the command line and MCP take the no-cancel path, with unchanged behaviour.
 
 \section{MIDI, Logic and ALS: exchanging with other DAWs}
 

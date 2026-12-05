@@ -89,6 +89,14 @@ O caminho em lote aceita vários interruptores de ação em uma mesma chamada (p
 
 Cada saída de um lote grava no seu próprio destino; nada é gravado «de passagem», e cada linha de relatório diz o que realmente foi gravado. O que não foi gravado é reportado explicitamente, nunca pulado em silêncio.
 
+\subsection{Durante a exportação: segundos decorridos e cancelamento}
+
+Ao iniciar uma exportação WAV, aparece uma linha: «Exportando WAV… · caminho de destino». Durante a renderização, um temporizador a atualiza a cada 2 segundos para «Exportando WAV… (N s decorridos) · caminho de destino», para que se veja que a exportação continua avançando. Nota: não há progresso em porcentagem — a interface só sabe se há uma exportação em andamento; não espere barra de progresso nem porcentagem.
+
+Enquanto uma exportação WAV está em andamento, pressionar Esc ou fechar a caixa de diálogo não fecha a janela diretamente — primeiro aparece uma camada de confirmação com duas opções: «Cancelar exportação e fechar» e «Continuar em segundo plano e fechar Configurações». «Cancelar exportação e fechar» mostra «正在取消 WAV 导出…» («Cancelando a exportação WAV…»); cancelar apenas ativa uma flag, o worker para no próximo ponto de verificação, o arquivo temporário é excluído e nenhum WAV final é deixado. Se a exportação já terminou, a mensagem é «WAV 导出已经结束，没有可取消的任务» («A exportação WAV já terminou; não há nada para cancelar»). Nota: essas duas mensagens de cancelamento são exibidas atualmente em chinês, independentemente do idioma da interface.
+
+Clicar novamente em exportar enquanto uma exportação WAV está em andamento é recusado em voz alta: «Já há uma exportação WAV em andamento. Aguarde a conclusão antes de exportar novamente.» Aguarde o término desta primeiro.
+
 \section{Exportação de stems}
 
 \subsection{Quando usar stems}
@@ -182,8 +190,7 @@ a exportação recai em um diretório fixo:
 
 \subsection{Confira o recibo, não apenas ``concluído''}
 
-O recibo de stems começa com uma linha de resumo \texttt{exported-stems:}, seguida de uma
-linha por stem e por faixa ignorada. Além da contagem ``ignorado'' no nível da faixa,
+O recibo de stems é um conjunto de campos estruturados (outcome/dir/stems/skipped/bytes/manifest e contagens de clips de áudio…); a linha legível diz «Exportação de stems concluída · N stems (M ignorados) → diretório de saída». O prefixo \texttt{exported-stems:} aparece apenas no recibo da linha de comando, não no da interface. Além da contagem ``ignorado'' no nível da faixa,
 observe a dimensão dos \textbf{clips de áudio}: contagens de clips renderizados/ignorados.
 Se todos os clips de áudio de um stem foram ignorados, a mensagem deve ser rebaixada para
 um aviso em vez de continuar dizendo apenas ``stems complete''. Quando você vir
@@ -235,6 +242,16 @@ Para usar esses recursos experimentais, recompile conforme as notas de compilaç
 \end{itemize}
 Para a troca do dia a dia, prefira MIDI e \texttt{.yeban}; não trate uma exportação experimental como um formato estável.
 
+
+\subsection{Durante a exportação: progresso e cancelamento}
+
+Ao iniciar uma exportação de stems, aparece primeiro uma linha: «Exportando stems…»; a cada stem concluído, a linha é atualizada para «Exportando stems concluídos/total · nome da faixa», de modo que sempre se vê quantos foram feitos e qual faixa acabou de terminar.
+
+Enquanto uma exportação de stems está em andamento, o botão de exportação na barra de transporte se transforma em STOP («Cancelar exportação de stems»). Clicar nele cancela: aparece «Cancelando a exportação de stems… (os stems concluídos serão mantidos)». O cancelamento só surte efeito no próximo ponto de verificação; os stems já gravados por completo são mantidos, o manifest registra \texttt{cancelled:true} e a lista de faixas ausentes \texttt{missingTracks}, e a linha final diz «Exportação de stems cancelada · N concluídos, M ausentes · diretório de saída». Se não houver exportação em andamento, pressionar parar informa: «A exportação de stems já terminou; não há nada para cancelar.»
+
+Disparar outra exportação enquanto uma está em andamento é recusado em voz alta: «Já existe uma exportação de stems em andamento. Aguarde ou cancele primeiro.»
+
+O cancelamento só está disponível na interface; a linha de comando e o MCP tomam o caminho sem cancelamento, com comportamento inalterado.
 
 \section{Empacotamento e arquivamento de projetos}
 

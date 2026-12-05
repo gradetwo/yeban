@@ -84,6 +84,14 @@ Le chemin par lots accepte plusieurs commutateurs d'action dans un même appel (
 
 Chaque sortie d'un lot écrit à sa propre destination ; rien n'est écrit « au passage », et chaque ligne de rapport dit ce qui a réellement été écrit. Ce qui n'a pas été écrit est signalé explicitement, jamais sauté en silence.
 
+\subsection{Pendant l'exportation : secondes écoulées et annulation}
+
+Au démarrage d'un export WAV, une ligne apparaît : « Export WAV en cours… · chemin cible ». Pendant le rendu, un minuteur la rafraîchit toutes les 2 secondes en « Export WAV en cours… (N s écoulées) · chemin cible », pour montrer que l'export avance toujours. Remarque : il n'y a pas de progression en pourcentage — l'interface sait seulement si un export est en cours ; n'attendez ni barre de progression ni pourcentage.
+
+Pendant un export WAV, appuyer sur Échap ou fermer la boîte de dialogue ne ferme pas directement la fenêtre — une couche de confirmation apparaît d'abord, avec deux choix : « Annuler l'export et fermer » et « Continuer en arrière-plan et fermer les Réglages ». « Annuler l'export et fermer » affiche « 正在取消 WAV 导出… » (« Annulation de l'export WAV… ») ; l'annulation ne fait que poser un drapeau, le travailleur s'arrête au point de contrôle suivant, le fichier temporaire est supprimé et aucun WAV terminé n'est laissé. Si l'export est déjà terminé, le message est « WAV 导出已经结束，没有可取消的任务 » (« L'export WAV est déjà terminé ; rien à annuler »). Remarque : ces deux messages d'annulation s'affichent actuellement en chinois, quelle que soit la langue de l'interface.
+
+Cliquer de nouveau sur exporter pendant un export WAV en cours est refusé haut et fort : « Un export WAV est déjà en cours. Attendez sa fin avant d'en relancer un. » Attendez d'abord la fin de celui-ci.
+
 \section{Exportation des Stems}
 
 \subsection{Quand utiliser les stems}
@@ -176,8 +184,7 @@ par MCP), l'exportation retombe sur un répertoire fixe :
 
 \subsection{Vérifier le reçu, pas seulement « terminé »}
 
-Le reçu des stems commence par une ligne de résumé \texttt{exported-stems:}, suivie d'une ligne par stem et par
-piste ignorée. Au-delà du nombre de pistes ignorées, regardez aussi le compte des \textbf{clips audio} rendus ou
+Le reçu des stems est un ensemble de champs structurés (outcome/dir/stems/skipped/bytes/manifest et comptes de clips audio…) ; la ligne lisible dit « Export des stems terminé · N stems (M ignorés) → répertoire de sortie ». Le préfixe \texttt{exported-stems:} n'apparaît que dans le reçu de la ligne de commande, pas dans celui de l'interface. Au-delà du nombre de pistes ignorées, regardez aussi le compte des \textbf{clips audio} rendus ou
 ignorés : si tous les clips audio d'un stem ont été ignorés, le message devrait être rétrogradé en avertissement
 plutôt que de continuer à dire simplement « stems terminés ». Quand vous voyez « terminé », il est prudent de
 vérifier le compte des clips dans le reçu.
@@ -199,6 +206,16 @@ vérifier le compte des clips dans le reçu.
 
 La CLI peut aussi exporter des stems : \texttt{yeban-app --open X.yeban --export-stems stems/} ;
 pas de fenêtre, pas de session MCP, et la même convention de reçu que l'interface graphique.
+
+\subsection{Pendant l'exportation : progression et annulation}
+
+Au démarrage d'un export de stems, une ligne apparaît d'abord : « Export des stems en cours… » ; à chaque stem terminé, elle se rafraîchit en « Export des stems terminés/total · nom de piste », pour voir en permanence combien sont faits et quelle piste vient de se terminer.
+
+Pendant un export de stems, le bouton d'export de la barre de transport devient STOP (« Annuler l'export des stems »). Un clic dessus annule : « Annulation de l'export des stems… (les stems terminés seront conservés) » apparaît. L'annulation ne prend effet qu'au point de contrôle suivant ; les stems déjà écrits en entier sont conservés, le manifest consigne \texttt{cancelled:true} et la liste des pistes manquantes \texttt{missingTracks}, et la ligne finale dit « Export des stems annulé · N terminés, M manquants · répertoire de sortie ». Si aucun export n'est en cours, appuyer sur stop indique : « L'export des stems est déjà terminé ; rien à annuler. »
+
+Relancer un export pendant qu'un autre est en cours est refusé haut et fort : « Un export de stems est déjà en cours. Attendez la fin ou annulez-le d'abord. »
+
+L'annulation n'existe que dans l'interface ; la ligne de commande et MCP prennent le chemin sans annulation, au comportement inchangé.
 
 \section{MIDI, Logic et ALS : échanger avec d'autres DAW}
 
