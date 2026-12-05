@@ -48,6 +48,16 @@ The far left edge of the header also carries a 3.5 px color bar (5 px when the t
 \screenshot{ch03-track-header}{Close-up of a track header labelling the left-edge color bar, Track Menu button, name, mute/solo and volume}
 
 
+\subsection{Track height}
+
+Each track's row height can be adjusted individually: first set a base height for a track (a per-track override), then apply a global percentage on top, and finally clamp the result to 44--320 pixels. The formula is \texttt{clamp(base × percent / 100, 44, 320)}: the override comes first, the percent multiplies after it, and the clamp happens last — all three happen exactly once, in this one formula.
+
+Per-track overrides are addressed by the track's identity (EntityId), not by its index in the track list: inserting or deleting a track cannot silently misassign heights to other tracks. A track with no override uses the default base of 56 pixels, and the global percent defaults to 100\%.
+
+The degenerate value 0 is not a height: setting 0 is rejected on the view side (equivalent to deleting that track's override), so a row height can never compute to 0.
+
+Track height is session state: it lives only in the current process. After restarting the application, all per-track overrides and the global multiplier are lost and return to their defaults (base 56 pixels, percent 100\%); it is not stored in the project, so saving the project does not keep it.
+
 \subsection{Track colors}
 
 A track color is a swatch saved in the project to tell tracks apart at a glance. It appears in two places: the vertical strip on the left of the track header in the arrangement view (slightly wider for the selected track), and the small swatch on each channel strip in the mixer console. Clip body colors are derived from the track color, not set separately.

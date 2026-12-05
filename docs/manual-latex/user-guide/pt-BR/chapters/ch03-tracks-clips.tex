@@ -43,6 +43,16 @@ A borda esquerda do cabeçalho também traz uma barra de cor de 3,5 px (5 px qua
 \screenshot{ch03-track-header}{Close-up do cabeçalho de uma faixa rotulando a barra de cor da borda esquerda, o botão Menu da faixa, o nome, mudo/solo e o volume}
 
 
+\subsection{Altura da faixa}
+
+A altura de linha de cada faixa pode ser ajustada individualmente: primeiro define-se uma altura base para uma faixa (uma substituição por faixa), depois aplica-se uma porcentagem global sobre ela e, por fim, o resultado é limitado a 44--320 pixels. A fórmula é \texttt{clamp(base × porcentagem / 100, 44, 320)}: a substituição vem primeiro, a porcentagem multiplica depois e o limite é aplicado por último; os três passos acontecem exatamente uma vez, nesta única fórmula.
+
+As substituições por faixa são endereçadas pela identidade da faixa (EntityId), e não pelo seu índice na lista de faixas: inserir ou excluir uma faixa não pode reatribuir alturas a outras faixas em silêncio. Uma faixa sem substituição usa a base padrão de 56 pixels, e a porcentagem global é 100\% por padrão.
+
+O valor degenerado 0 não é uma altura: definir 0 é rejeitado no lado da visão (equivale a excluir a substituição daquela faixa), portanto a altura de uma linha nunca pode resultar em 0.
+
+A altura da faixa é estado de sessão: existe apenas no processo atual. Após reiniciar o aplicativo, todas as substituições por faixa e o multiplicador global são perdidos e voltam aos seus valores padrão (base 56 pixels, porcentagem 100\%); ela não é salva no projeto, portanto salvar o projeto não a preserva.
+
 \subsection{Cores das faixas}
 
 A cor da faixa é uma marca de cor salva no projeto para distinguir as faixas rapidamente. Ela aparece em dois lugares: a faixa vertical à esquerda do cabeçalho na vista de arranjo (um pouco mais larga quando a faixa está selecionada) e a pequena marca de cor em cada canal do console de mixagem. A cor do corpo dos clips é derivada da cor da faixa e não é uma configuração separada.

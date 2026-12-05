@@ -45,6 +45,16 @@ El borde izquierdo de la cabecera también lleva una barra de color de 3,5 px (5
 \screenshot{ch03-track-header}{Primer plano de una cabecera de pista con la barra de color del borde izquierdo, el botón de menú de pista, el nombre, silencio/solo y volumen etiquetados}
 
 
+\subsection{Altura de pista}
+
+La altura de fila de cada pista se puede ajustar individualmente: primero se establece una altura base para una pista (una anulación por pista), luego se aplica un porcentaje global encima, y por último el resultado se limita a 44--320 píxeles. La fórmula es \texttt{clamp(base × porcentaje / 100, 44, 320)}: la anulación va primero, el porcentaje multiplica después y el límite se aplica al final; los tres pasos ocurren exactamente una vez, en esta única fórmula.
+
+Las anulaciones por pista se direccionan por la identidad de la pista (EntityId), no por su índice en la lista de pistas: insertar o eliminar una pista no puede reasignar alturas a otras pistas en silencio. Una pista sin anulación usa la base predeterminada de 56 píxeles y el porcentaje global es 100\% por defecto.
+
+El valor degenerado 0 no es una altura: establecer 0 es rechazado en el lado de la vista (equivale a eliminar la anulación de esa pista), por lo que la altura de una fila nunca puede resultar 0.
+
+La altura de pista es estado de sesión: solo existe en el proceso actual. Tras reiniciar la aplicación, todas las anulaciones por pista y el multiplicador global se pierden y vuelven a sus valores predeterminados (base 56 píxeles, porcentaje 100\%); no se guarda en el proyecto, por lo que guardar el proyecto no la conserva.
+
 \subsection{Colores de pista}
 
 El color de pista es una marca de color guardada en el proyecto para distinguir las pistas de un vistazo. Aparece en dos lugares: la franja vertical a la izquierda de la cabecera de pista en la vista de arreglo (un poco más ancha cuando la pista está seleccionada) y la pequeña muestra de color en cada canal de la consola de mezcla. El color de los clips se deriva del color de pista y no es un ajuste independiente.

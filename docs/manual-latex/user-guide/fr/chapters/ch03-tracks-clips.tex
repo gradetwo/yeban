@@ -40,6 +40,16 @@ Le bord gauche de l'en-tête porte aussi une barre de couleur de 3,5 px (5 px lo
 \screenshot{ch03-track-header}{Gros plan d'un en-tête de piste indiquant la barre de couleur au bord gauche, le bouton Menu de piste, le nom, mute/solo et le volume}
 
 
+\subsection{Hauteur de piste}
+
+La hauteur de ligne de chaque piste peut être réglée individuellement : on définit d'abord une hauteur de base pour une piste (une surcharge par piste), puis on applique un pourcentage global, et enfin on borne le résultat entre 44 et 320 pixels. La formule est \texttt{clamp(base × pourcentage / 100, 44, 320)} : la surcharge vient en premier, le pourcentage multiplie ensuite, et la borne est appliquée en dernier — les trois étapes ont lieu exactement une fois, dans cette seule formule.
+
+Les surcharges par piste sont adressées par l'identité de la piste (EntityId), et non par son index dans la liste des pistes : insérer ou supprimer une piste ne peut pas réassigner silencieusement les hauteurs à d'autres pistes. Une piste sans surcharge utilise la base par défaut de 56 pixels, et le pourcentage global vaut 100\% par défaut.
+
+La valeur dégénérée 0 n'est pas une hauteur : définir 0 est rejeté côté vue (cela équivaut à supprimer la surcharge de cette piste), donc la hauteur d'une ligne ne peut jamais valoir 0.
+
+La hauteur de piste est un état de session : elle n'existe que dans le processus en cours. Après le redémarrage de l'application, toutes les surcharges par piste et le multiplicateur global sont perdus et reviennent à leurs valeurs par défaut (base 56 pixels, pourcentage 100\%) ; elle n'est pas enregistrée dans le projet, donc enregistrer le projet ne la conserve pas.
+
 \subsection{Couleurs de piste}
 
 La couleur de piste est un repère de couleur enregistré dans le projet pour distinguer les pistes d'un coup d'œil. Elle apparaît à deux endroits : la bande verticale à gauche de l'en-tête de piste dans la vue d'arrangement (un peu plus large lorsque la piste est sélectionnée) et le petit repère de couleur sur chaque tranche de la console de mixage. La couleur des clips est dérivée de la couleur de piste et ne constitue pas un réglage distinct.

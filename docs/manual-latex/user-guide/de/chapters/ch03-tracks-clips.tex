@@ -46,6 +46,16 @@ Am linken Rand des Headers sitzt außerdem ein 3,5 px breiter Farbbalken (5 px b
 \screenshot{ch03-track-header}{Nahaufnahme eines Spur-Headers mit Beschriftung des Farbbalkens am linken Rand, der Spurmenü-Schaltfläche, des Namens, von Stumm/Solo und der Lautstärke}
 
 
+\subsection{Spurhöhe}
+
+Die Zeilenhöhe jeder Spur lässt sich einzeln einstellen: Zuerst wird eine Basishöhe für eine Spur gesetzt (eine spurbezogene Überschreibung), dann ein globaler Prozentsatz darauf angewendet, und das Ergebnis schließlich auf 44--320 Pixel begrenzt. Die Formel lautet \texttt{clamp(Basis × Prozent / 100, 44, 320)}: Die Überschreibung kommt zuerst, der Prozentsatz multipliziert danach, und die Begrenzung erfolgt zuletzt — alle drei Schritte finden genau einmal in dieser einen Formel statt.
+
+Spurbezogene Überschreibungen werden über die Identität der Spur (EntityId) adressiert, nicht über ihren Index in der Spurliste: Das Einfügen oder Löschen einer Spur kann Höhen nicht stillschweigend anderen Spuren zuordnen. Eine Spur ohne Überschreibung verwendet die Standardbasis von 56 Pixeln, der globale Prozentsatz ist standardmäßig 100\%.
+
+Der entartete Wert 0 ist keine Höhe: Das Setzen von 0 wird auf der Ansichtsseite abgelehnt (entspricht dem Löschen der Überschreibung dieser Spur), sodass eine Zeilenhöhe niemals 0 ergeben kann.
+
+Die Spurhöhe ist Sitzungszustand: Sie existiert nur im aktuellen Prozess. Nach einem Neustart der Anwendung gehen alle spurbezogenen Überschreibungen und der globale Multiplikator verloren und kehren zu ihren Standardwerten zurück (Basis 56 Pixel, Prozent 100\%); sie wird nicht im Projekt gespeichert, das Speichern des Projekts bewahrt sie also nicht.
+
 \subsection{Spurfarben}
 
 Die Spurfarbe ist ein im Projekt gespeicherter Farbmarkierer, um Spuren schnell zu unterscheiden. Sie erscheint an zwei Stellen: als senkrechter Farbstreifen links im Spur-Header der Arrangement-Ansicht (bei ausgewählter Spur etwas breiter) und als kleines Farbfeld auf jedem Kanalzug im Mischpult. Die Clip-Farbe wird aus der Spurfarbe abgeleitet und ist keine eigene Einstellung.
