@@ -242,7 +242,10 @@ impl ElementRegistry {
             "transport-undo-button",
             ElementKind::Button,
             "transport_bar.slint",
-            "撤销 (Cmd/Ctrl+Z)",
+            // T-FIX-2005568（d_ui_26 ⑤）：与菜单（app.slint:1958）及走廊钮
+            // label/tooltip（transport_bar.slint:2179/2194）逐字一致的「撤销上一步」，
+            // 注册表旧名「撤销」是唯一离群者；和弦本身不变。
+            "撤销上一步 (Cmd/Ctrl+Z)",
             false,
         );
         registry.add(

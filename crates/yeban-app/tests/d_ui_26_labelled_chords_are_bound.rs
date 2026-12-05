@@ -17,11 +17,16 @@
 //! ## 两个承诺源，一套解析器
 //!
 //! `src/elements.rs` 的 `registry.add(id, kind, file, name, ..)` 里那份 `name` 是**第二个**
-//! 承诺源（`yeban-ui-test-port` 的控件树读数，屏读与 AI 都从这里取键位）。实测它带**7 句**键位
-//! 承诺：3 句和弦（`transport-metronome-button` / `musical-pr-accept-button` /
-//! `undo-tree-undo-button`）＋ 4 句裸键（`播放 / 暂停 (Space)` / `Session 触发矩阵 (F5)` /
-//! `Arrangement 时间轴 (F6)` / `切换 Session / Arrangement (Tab, 仅画布聚焦时)`），
-//! 七句都**逐字等于**对应 `.slint` 里的那条字面 ⇒ 今天一致，但它是**下一个** `D-UI-26` 的温床
+//! 承诺源（`yeban-ui-test-port` 的控件树读数，屏读与 AI 都从这里取键位）。实测它带**11 句**键位
+//! 承诺：10 句和弦（`transport-undo-button` / `transport-redo-button` /
+//! `transport-metronome-button` / `transport-save-button` /
+//! `arrangement-zoom-h-out-button` / `arrangement-zoom-h-in-button` /
+//! `arrangement-zoom-fit-button` / `musical-pr-accept-button` /
+//! `undo-tree-undo-button` / `undo-tree-redo-button`）＋ 1 句裸键（`播放 / 暂停 (Space)`）。
+//! （视图切换三键 F5/F6/Tab 的登记名在 `add_known_absent` 里——缺席元素，不进本守卫扫描面，
+//! 故不计入本句；其裸键承诺仍由 `.slint` 一侧扫出并钉在 ⑨ 里。）
+//! 十一句都**逐字等于**对应 `.slint` 里的那条字面（节拍器一格按开/关两态分别比对）⇒ 今天一致，
+//! 但它是**下一个** `D-UI-26` 的温床
 //! （改 label 忘改登记名 ⇒ 界面与控件树各说一把键）。本守卫把两边**一起**扫，并把"不许漂移"
 //! 钉成 ⑤。
 //! Rust 侧只扫 `registry.add(..)` 的参数区间：`elements.rs` 的**说明文字**里也提到
@@ -35,11 +40,11 @@
 //! | ②（兑现） | 每一把和弦喂给 `InputContext::resolve_logical`（画布焦点）都解析出**期望的那个** `Action`；`Cmd/Ctrl` 一律**两种形态都验**（`Modifiers::command()` 就是 `ctrl` 或 `meta`） |
 //! | ③（反面事实） | `Cmd/Ctrl + \\` 在键表里 ⇒ `PassThrough`，且扫出的和弦⛔ 含反斜杠键 ⇒ 那句假承诺⛔ 许回来 |
 //! | ④（本票那一格） | AI 抽屉按钮的 label 逐字 = 真绑的那把；登记名那一格⛔ 携带任何和弦（不带 ⇒ ⛔ 是第二处假承诺） |
-//! | ⑤（两源不漂移） | 登记名里**携带键位承诺**（和弦 3 句 ＋ 裸键 4 句 = 实测 7 句）的每一条，必须与某条 `.slint` 字面**逐字相同** ⇒ 界面与控件树不会各说一把键 |
+//! | ⑤（两源不漂移） | 登记名里**携带键位承诺**（和弦 10 句 ＋ 裸键 1 句 = 实测 11 句）的每一条，必须与某条 `.slint` 字面**逐字相同** ⇒ 界面与控件树不会各说一把键 |
 //! | ⑥（扫描面完整） | 磁盘 `ui/` 下真实存在的 `.slint` 集合必须恰好等于 `SLINT_MANIFEST`（主体扫描按清单读盘，`read_dir` 只做完整性对账） |
 //! | ⑦（承诺写全） | 字符串字面里出现修饰词却没有 `+ 键名` ⇒ 红；出现词表不认识的键名 ⇒ 红（⛔ 的口径是"认不出就当它不是承诺"，那会静默漏网） |
 //! | ⑧（上下文口径） | 同一把和弦在 `Focus::TextInput` 下必须仍 ⇒ `PassThrough` —— 文本框里 DAW 热键整体放行是**现状**（`ADR-0068` 未决），本守卫⛔ 把它算成"承诺兑现" |
-//! | ⑨（裸键承诺） | **括号里的裸键**（`(Space)` / `(F5)` / `(F6)` / `(Tab, 仅画布聚焦时)`）同样是承诺：每一把在画布焦点下都必须解析出钉住的 `Action`（实测 **7** 处、**4** 把） |
+//! | ⑨（裸键承诺） | **括号里的裸键**（`(Space)` / `(Enter)` / `(F5)` / `(F6)` / `(F9)` / `(Tab, 仅画布聚焦时)`）同样是承诺：每一把在画布焦点下都必须解析出钉住的 `Action`（实测 **10** 处、**6** 把） |
 //! | ⑩（限定语兑现） | 文案里写了焦点限定语（`仅画布聚焦时`）⇒ 键表在**非画布**焦点下必须真的⛔ 吞键；⛔ 写限定语的裸键则在 `MainCanvas` 与 `Other` 两条腿上都兑现（只验画布会把"哪儿都生效"的承诺读成"只在画布生效"） |
 //! | ⑪（Clip 矩阵文案） | 任何 `Clip 激发矩阵` 提示⛔ 带 `Tab`；`transport_bar.slint` 必须保留恰好一条无键位的 `Clip 激发矩阵` 提示（⛔ 用删除提示换绿） |
 //!
@@ -123,12 +128,15 @@ const KEY_WORDS: &[(&str, LogicalKey)] = &[
     ("→", LogicalKey::RightArrow),
 ];
 
-/// 键名 token 的终止字符集：空白、成对括号（半角与全角）、中点（`·` 是仓库里分隔提示的写法）、引号、分号。
-const KEY_STOPS: &[char] = &[' ', '(', ')', '（', '）', '[', ']', '·', '"', ';'];
+/// 键名 token 的终止字符集：空白、成对括号（半角与全角）、中点（`·` 是仓库里分隔提示的写法）、
+/// 全角冒号（`：` 是中文提示里分隔手势与说明的写法，如 `Shift+单击：新增点`）、引号、分号。
+const KEY_STOPS: &[char] = &[' ', '(', ')', '（', '）', '[', ']', '·', '：', '"', ';'];
 
-/// 手势词表：`修饰词 + 手势词` 是**手势承诺**（⛔ 键位承诺）——兑现面是宿主的滚轮处理，
-/// ⛔ 键表。手势承诺单独清点（⑪），⛔ 混进和弦清单、⛔ 当未知键名放过。
-const GESTURE_WORDS: &[&str] = &["滚轮"];
+/// 手势词表：`修饰词 + 手势词` 是**手势承诺**（⛔ 键位承诺）——兑现面是宿主的指针处理，
+/// ⛔ 键表。`滚轮` 走滚轮回调（`on_arrangement_wheel`）；`单击` 走自动化车道点处理
+/// （`wire_automation_lane_add_point` / `wire_automation_lane_cycle_curve`）。
+/// 手势承诺单独清点（⑪），⛔ 混进和弦清单、⛔ 当未知键名放过。
+const GESTURE_WORDS: &[&str] = &["滚轮", "单击"];
 
 /// **裸键**承诺词表（⑨/⑩ 的对象：括号里单独一把不带修饰词的键）。
 ///
@@ -208,6 +216,8 @@ struct Occurrence {
     file: &'static str,
     line: usize,
     printed: String,
+    /// 装着这处提示的**整条**字符串字面（⑦ 的显式排除按它比对）。
+    literal: String,
 }
 
 #[derive(Debug, Default)]
@@ -504,6 +514,7 @@ fn chords_in_literal(file: &'static str, line: usize, literal: &str) -> Evidence
                 file,
                 line,
                 printed,
+                literal: literal.to_owned(),
             });
             i = pos.max(i + 1);
             continue;
@@ -527,6 +538,7 @@ fn chords_in_literal(file: &'static str, line: usize, literal: &str) -> Evidence
                 file,
                 line,
                 printed: format!("{printed}（词表不认识的键名 {token_str:?}）"),
+                literal: literal.to_owned(),
             });
             i = pos.max(i + 1);
             continue;
@@ -535,6 +547,7 @@ fn chords_in_literal(file: &'static str, line: usize, literal: &str) -> Evidence
             file,
             line,
             printed,
+            literal: literal.to_owned(),
         });
         i += 1;
     }
@@ -625,40 +638,55 @@ fn resolve_on_canvas(chord: &Chord) -> Vec<(&'static str, Resolution)> {
 /// ①/② 的钉值清单：`(界面上印出来的原话, 次数, 期望动作)`。
 ///
 /// ⚠ 这张表是**棘轮**：新增一处印出来的和弦，就必须在这里添一行（否则 ① 的多重集对账先红）。
-/// 期望动作逐条现读 `src/input.rs` 的键表（第 3 步 `command()` 分支、第 5 步 `shift` 分支），
-/// ⛔ 靠文案猜。次数按**两个承诺源**合并算：`elements.rs` 的登记名与 `.slint` 的 label 各一份。
+/// 期望动作逐条现读 `src/input.rs` 的键表（第 3 步 `command()` 分支、第 4 步 `alt` 分支、
+/// 第 5 步 `shift` 分支），⛔ 靠文案猜。次数按**两个承诺源**合并算：`elements.rs` 的登记名与
+/// `.slint` 的 label 各一份。
+/// ⚠ 2026-12-05 T-FIX-2005713（返工 T-FIX-2005568）：全表按尖端 `94472a94` 实测多重集重钉
+/// （29 种原话、71 处；相对 2005568 的 69 处，T-FIX-2005492 已合入——pack59 重贴 `f6a05f4bd`：
+/// 时光机撤销/重做钮文案对齐为 `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z`，`Cmd+Z` 3→1、
+/// `Cmd/Ctrl+Z` 4→6、`Cmd/Ctrl+Shift+Z` 4→6——原单预言的漂移已发生，本表即按漂移后钉）。
 const PINNED_PROMISES: &[(&str, usize, Action)] = &[
-    ("Cmd/Ctrl + Alt + N", 2, Action::ToggleMetronome),
     ("Alt+S", 1, Action::SelectConsoleTab { index: 3 }),
-    ("Cmd/Ctrl + Alt + A", 1, Action::ToggleAiDrawer),
+    // T-FIX-1482 / T-FIX-2002043：`Cmd/Ctrl+N` = 新建空白工程（文件菜单 + 命令面板），
+    // 新建 MIDI 轨同族移到 `Cmd/Ctrl+Shift+N`；自动化泳道入口是 `Cmd/Ctrl+Shift+A`。
+    // 双平台三元标签（app.slint:1920/2010/2075 与 modals.slint:13/14）使 `Cmd+*` 与
+    // `Ctrl+*` 两形各计——两形是同一动作的两面，次数分开钉。
+    ("Cmd+N", 2, Action::NewProject),
+    ("Cmd+Shift+A", 1, Action::ToggleAutomation),
+    ("Cmd+Shift+N", 2, Action::NewTrack),
     // T-FIX-2005492（F-02）：时光机撤销钮文案与菜单对齐为 `Cmd/Ctrl+Z`
     // （`.slint` 1 处 + 注册表 1 处）；提示语 1 处仍写 `Cmd+Z`。
     ("Cmd+Z", 1, Action::Undo),
-    ("Cmd/Ctrl+Z", 6, Action::Undo),
-    ("Shift+Enter", 3, Action::AcceptAiSuggestion),
-    ("Cmd/Ctrl+Alt+M", 1, Action::ToggleConsoleMaximize),
-    ("Ctrl+Alt+D", 3, Action::ToggleCountIn),
-    ("Ctrl+Alt+M", 1, Action::ToggleConsoleMaximize),
-    ("Ctrl+Alt+N", 5, Action::ToggleMetronome),
-    ("Ctrl+C", 2, Action::CopyClipboard),
-    // T-FIX-1482 / T-FIX-2002043：Ctrl+N = 新建空白工程（文件菜单 1 处），
-    // 新建 MIDI 轨同族移到 Ctrl+Shift+N（菜单 + 命令面板 2 处）。
-    ("Ctrl+N", 1, Action::NewProject),
-    ("Ctrl+Shift+N", 2, Action::NewTrack),
-    ("Ctrl+S", 4, Action::SaveProject),
-    ("Ctrl+Shift+S", 1, Action::SaveProjectAs),
-    ("Ctrl+Shift+Z", 1, Action::Redo),
+    ("Cmd/Ctrl + Alt + A", 1, Action::ToggleAiDrawer),
+    ("Cmd/Ctrl + Alt + N", 2, Action::ToggleMetronome),
+    ("Cmd/Ctrl+-", 4, Action::ZoomOut),
+    ("Cmd/Ctrl+=", 4, Action::ZoomIn),
+    ("Cmd/Ctrl+Alt+D", 3, Action::ToggleCountIn),
+    ("Cmd/Ctrl+Alt+M", 2, Action::ToggleConsoleMaximize),
+    ("Cmd/Ctrl+Alt+N", 6, Action::ToggleMetronome),
+    ("Cmd/Ctrl+C", 2, Action::CopyClipboard),
+    ("Cmd/Ctrl+S", 4, Action::SaveProject),
+    ("Cmd/Ctrl+Shift+B", 1, Action::ToggleBrowser),
+    ("Cmd/Ctrl+Shift+S", 1, Action::SaveProjectAs),
     // T-FIX-2005492（F-02）：时光机重做钮文案与菜单对齐为 `Cmd/Ctrl+Shift+Z`
     // （`.slint` 1 处 + 注册表 1 处；其余 4 处为菜单与走廊按钮既有印字）。
     ("Cmd/Ctrl+Shift+Z", 6, Action::Redo),
-    ("Ctrl+V", 2, Action::PasteClipboard),
-    ("Ctrl+X", 2, Action::CutClipboard),
-    ("Ctrl+Z", 1, Action::Undo),
+    ("Cmd/Ctrl+V", 2, Action::PasteClipboard),
+    ("Cmd/Ctrl+X", 2, Action::CutClipboard),
+    // T-FIX-2005492（F-02）：同上，撤销对齐新增的 2 处（时光机弹窗按钮 + 注册表
+    // `undo-tree-undo-button`）使 `Cmd/Ctrl+Z` 由 4 处增至 6 处。
+    ("Cmd/Ctrl+Z", 6, Action::Undo),
+    // 卷帘纵向缩放（piano_roll.slint:673/691）：`Cmd/Ctrl+↑` 缩小、`Cmd/Ctrl+↓` 放大
+    //（2026-11-07 按 Logic Pro 对调后的口径，现读 `src/input.rs` 第 3 步）。
+    ("Cmd/Ctrl+↑", 1, Action::VerticalZoomOut),
+    ("Cmd/Ctrl+↓", 1, Action::VerticalZoomIn),
+    ("Ctrl+N", 2, Action::NewProject),
+    ("Ctrl+Shift+A", 1, Action::ToggleAutomation),
+    ("Ctrl+Shift+N", 2, Action::NewTrack),
+    ("Ctrl+Y", 2, Action::Redo),
+    ("Shift+Enter", 3, Action::AcceptAiSuggestion),
     ("Shift+Tab", 1, Action::SelectConsoleTab { index: 2 }),
-    ("Shift+Z", 1, Action::ZoomToFit),
-    ("Cmd/Ctrl+=", 4, Action::ZoomIn),
-    ("Cmd/Ctrl+-", 4, Action::ZoomOut),
-    ("⇧⌘B", 1, Action::ToggleBrowser),
+    ("Shift+Z", 5, Action::ZoomToFit),
 ];
 
 fn pinned_counts() -> BTreeMap<&'static str, usize> {
@@ -682,8 +710,14 @@ fn expected_action(printed: &str) -> Option<Action> {
 /// `Space` ⇒ `PlayPause`、`Tab` ⇒ **只在 `Focus::MainCanvas`** `ToggleView`（其余焦点交给焦点系统）。
 const PINNED_BARE_PROMISES: &[(&str, usize, Action)] = &[
     ("Space", 4, Action::PlayPause),
+    // T-FIX-2005713：pack59 新增菜单项——`归零至 001.01.000 (Enter)`（app.slint:2029）；
+    // 键表第 6 步裸 Enter = 回到起点（任务单 #227，input.rs:1724）。
+    ("Enter", 1, Action::GoToBeginning),
     ("F5", 1, Action::ShowView(View::Session)),
     ("F6", 1, Action::ShowView(View::Arrangement)),
+    // T-FIX-2005713：pack59 新增菜单项——`打开底部 设备机架 (F9)` / `设备机架 (F9)`
+    // （app.slint:2039/:2059）；键表第 6 步裸 F9 = 直达控制台设备效果链标签（input.rs:1709）。
+    ("F9", 2, Action::SelectConsoleTab { index: 2 }),
     ("Tab", 1, Action::ToggleView),
 ];
 
@@ -919,14 +953,33 @@ fn every_slint_file_on_disk_is_in_the_embedded_inventory() {
     }
 }
 
+/// ⑦ 的显式排除：修饰词 + 鼠标框选提示（⛔ 键盘和弦承诺）。
+///
+/// `status_bar.slint` 的框选提示 `Shift 加选 · Ctrl/Cmd 减选`：Shift / Ctrl/Cmd 在这里
+/// 是配合鼠标框选的修饰键（按住 Shift 加选、按住 Ctrl/Cmd 减选），⛔ 是键盘和弦；
+/// 这句文案无法写成 `修饰词 + 键名` 而不改意（`Shift+框选` 之类既改用户可见文案、
+/// 又把框选说成一个键），故逐字排除这一条字面（文件 + 原话双钉；任何其他字面的
+/// 不完整修饰词仍红）。
+const MODIFIER_MOUSE_HINT_EXCLUSIONS: &[(&str, &str)] =
+    &[("status_bar.slint", "Shift 加选 · Ctrl/Cmd 减选")];
+
 /// ⑦（承诺写全）：字面里出现修饰词就必须写成完整的 `修饰词 + 键名`；键名必须在词表里。
 #[test]
 fn every_key_hint_is_a_complete_promise() {
     let evidence = scan_corpus();
+    let incomplete: Vec<&Occurrence> = evidence
+        .incomplete
+        .iter()
+        .filter(|occ| {
+            !MODIFIER_MOUSE_HINT_EXCLUSIONS
+                .iter()
+                .any(|(file, literal)| occ.file == *file && occ.literal == *literal)
+        })
+        .collect();
     assert!(
-        evidence.incomplete.is_empty(),
+        incomplete.is_empty(),
         "这些字面提到了修饰词却没接上 `+ 键名`（承诺写坏了，或本守卫的词表需要扩）：{:?}",
-        evidence.incomplete
+        incomplete
     );
     assert!(
         evidence.unknown_keys.is_empty(),
@@ -953,7 +1006,8 @@ fn the_promise_is_scored_against_the_canvas_context_only() {
         };
         // 例外（T-FIX-1505）：`Cmd/Ctrl+Shift+S` 在文本焦点下单独放行到 SaveProjectAs，
         // 否则搜索框聚焦时另存为永远打不开；其余和弦仍整体 PassThrough。
-        let expected = if chord.printed == "Ctrl+Shift+S" {
+        // T-FIX-2005568：例外键控串随印字同步（旧串 `Ctrl+Shift+S` 已无印字）。
+        let expected = if chord.printed == "Cmd/Ctrl+Shift+S" {
             Resolution::Action(Action::SaveProjectAs)
         } else {
             Resolution::PassThrough
@@ -1078,15 +1132,26 @@ fn the_clip_matrix_hint_never_promises_tab() {
     );
 }
 
-/// ⑪（手势承诺）：`修饰词 + 滚轮` 是手势承诺，兑现面是宿主滚轮处理而非键表。
-/// 清单与 ① 同口径（两承诺源合并计数）；宿主侧必须留有对应的滚轮分支证据，
-/// ⛔ 让手势承诺只印不用。
+/// ⑪（手势承诺）：`修饰词 + 手势词`（`滚轮` / `单击`）是手势承诺，兑现面是宿主的指针处理
+/// 而非键表。清单与 ① 同口径（两承诺源合并计数）；宿主侧必须留有对应的分支证据，
+/// ⛔ 让手势承诺只印不用：滚轮走 `on_arrangement_wheel`，单击走自动化车道点处理。
 #[test]
 fn gesture_counts_evidence_matches_the_pinned_inventory_and_host_source_names_both_branches() {
     let evidence = scan_corpus();
-    let expected: BTreeMap<&str, usize> = [("Shift+Alt+滚轮", 6), ("Alt+滚轮", 6)]
-        .into_iter()
-        .collect();
+    let expected: BTreeMap<&str, usize> = [
+        ("Shift+Alt+滚轮", 6),
+        // T-FIX-2005568：`Alt+滚轮` 旧钉 6 已过期——注册表纵向缩放两钮
+        //（`arrangement-zoom-v-out-button` / `arrangement-zoom-v-in-button`，
+        // elements.rs:1587/1601）各带 1 处，与 .slint 6 处合计 8 处。
+        // 00:31 的扫描脚本丢弃了手势计数，故 issue 正文未列出本项；此处一并重钉。
+        ("Alt+滚轮", 8),
+        // T-FIX-2005568：自动化泳道手势提示（arrangement.slint:2688）——
+        // Shift+单击新增点、Ctrl+单击切换曲线。
+        ("Shift+单击", 1),
+        ("Ctrl+单击", 1),
+    ]
+    .into_iter()
+    .collect();
     assert_eq!(
         evidence.gesture_counts(),
         expected,
@@ -1104,5 +1169,13 @@ fn gesture_counts_evidence_matches_the_pinned_inventory_and_host_source_names_bo
     assert!(
         host.contains("} else if alt {"),
         "Alt+滚轮（纵向缩放）的宿主分支不在 ⇒ 手势承诺落空"
+    );
+    assert!(
+        host.contains("wire_automation_lane_add_point"),
+        "Shift+单击（新增自动化点）的宿主落点不在 ⇒ 手势承诺落空"
+    );
+    assert!(
+        host.contains("wire_automation_lane_cycle_curve"),
+        "Ctrl+单击（切换曲线，T-FIX-715）的宿主落点不在 ⇒ 手势承诺落空"
     );
 }
