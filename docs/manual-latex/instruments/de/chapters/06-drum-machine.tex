@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Übersetzung: Die Trommel hat keinen Platz unter den fünf Tönen, doch ohne sie können die fünf Töne nicht zusammenklingen. Anmerkung: Eine Drum Machine trägt keine Melodie, aber sie entscheidet, ob der Groove steht.}
 
-Yebans „Drum Machine“ ist derzeit ein \textbf{Generierungspfad}, keine hardwareähnliche Drum Machine mit 16-Step-Editor: Du wählst einen Stil, stellst Komplexität/Intensität/Swing/Takte/Seed ein, und sie erzeugt ein editierbares MIDI-Schlagzeugmuster, wobei sie das Kit und die Effektkette gleich mitinstalliert. Es gibt zwei Klangwege: Die akustische Familie bindet ein SFZ-Sample-Kit ein, die elektronische Familie installiert eine integrierte Synth-Drum-Machine. Dieses Kapitel erklärt zuerst Klang und Step-Sequencing und dann, was Yeban tatsächlich kann und was nicht.
+Yebans „Drum Machine“ ist ein \textbf{Generierungspfad}, bietet aber auch einen 16-Step-Rastereditor für das generierte Pattern (\texttt{Datei $\to$ Drum-Step-Raster (Pattern)...}): Du wählst einen Stil, stellst Komplexität/Intensität/Swing/Takte/Seed ein, und sie erzeugt ein editierbares MIDI-Schlagzeugmuster, wobei sie das Kit und die Effektkette gleich mitinstalliert. Es gibt zwei Klangwege: Die akustische Familie bindet ein SFZ-Sample-Kit ein, die elektronische Familie installiert eine integrierte Synth-Drum-Machine. Dieses Kapitel erklärt zuerst Klang und Step-Sequencing und dann, was Yeban tatsächlich kann und was nicht.
 
 \begin{itemize}
   \item \textbf{T-FIX-2005552 Korrektur}: Es gibt \textbf{26} Factory-Stile (nicht die alten 14), registriert in \texttt{FACTORY\_SOURCES}. Die Familientabelle listet nur die ursprünglichen 14; 12 neuere Stile sind anison, afro-house, amapiano, bedroom-pop, city-pop, guofeng-pop, kpop, melodic-techno, pluggnb, rage, speed-garage und tech-house.
@@ -87,6 +87,8 @@ Fill wirkt nur, wenn „Fill angefordert, Preset hat Fill und Gesamttakte $\geq$
 
 Determinismus ist ein harter Vertrag: gleicher Stil, gleiche Parameter, gleicher Seed $\Rightarrow$ byte-identischer Clip. Einzige Zufallsquelle ist die Ghost-Note-Entscheidung, ein reiner Hash aus Seed, GM-Taste und globalem Schritt; sie liest keine Uhr und keinen globalen Zustand.
 
+\paragraph{Bearbeitung im Step-Raster.} \texttt{Datei $\to$ Drum-Step-Raster (Pattern)...} öffnet das Raster des generierten Patterns. Eine Zeile entspricht einer Drum-Spur (oder GM-Taste), eine Seite einem Takt $\times$ 16 Sechzehntel-Schritten (\texttt{GRID\_STEPS\_PER\_BAR = 16}, \texttt{drum\_pattern.rs:19}). Die Pattern-Länge (1..=16 Takte) ist die Platzierungslänge: sie ändert nur das Wiedergabefenster und \textbf{löscht keine} Noten im Clip-Pool; nach Verkürzen und erneutem Verlängern sind die Noten wieder da. Diese Länge ist von der Anzahl neu generierter Takte zu unterscheiden.
+
 \section{Drum-Presets und was die Generierung erzeugt}
 
 Es gibt 26 in das Programm kompilierte Factory-Stil-Presets, die die UI in fester Reihenfolge auflistet; einen Eintrag „Stildatei importieren“ oder „eigenen Stil speichern“ gibt es nicht. Ein Stil ist keine „Loop“; er ist ein Rezept aus Drum-Lanes, Stufen, Ratchets, Layern, Fill, Ketten pro Lane, Effekten und Bus.
@@ -155,7 +157,7 @@ Die Wahl eines Stils füllt das Swing-Feld mit dem festen Wert dieses Stils vor;
 \section{Was Yeban nicht hat}
 
 \begin{itemize}
-  \item \textbf{Keinen 16-Step-Editor.} Die Drum-Generierung ist „Vorlage + Regeltransformation“, kein Raster, das du Schritt für Schritt beleuchtest; der generierte MIDI-Clip lässt sich im Arrangement und in der Piano-Rolle bearbeiten, aber es gibt kein eigenes Drum-Step-Raster.
+  \item \textbf{Keine eigene Hardware-Imitation.} Die Drum-Generierung ist „Vorlage + Regeltransformation“, aber das generierte Pattern lässt sich im eigenen 16-Step-Raster bearbeiten (siehe Abschnitt Step-Sequencing).
   \item \textbf{Keinen Speichereintrag für eigene Kits/Stile.} Die 26 Stile sind Factory-schreibgeschützt; die Gerätekarte zeigt Drum-Parameter, kann aber Kick-Tune oder Snare-Decay nicht verändern.
   \item \textbf{Keine 808/909-Schaltungsmodellierung.} Die 14 Stimmen sind Synthese-Rezepte; „808/909“ ist ein Rezept auf Parameterebene, keine analoge Modellierung auf Transistorebene, und es gibt keine Bauteilstreuung.
   \item \textbf{Keine unabhängigen Ausgänge pro Stimme, keine Sends pro Stimme und keine parallele Kompression.} Die Drum Machine ist ein summierter Ausgang (mit Pan pro Stimme), keine Kiste mit getrennten Ausgängen.

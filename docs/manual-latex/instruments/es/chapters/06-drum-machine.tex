@@ -4,7 +4,7 @@
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Traducción: El tambor no tiene lugar entre los cinco tonos, y sin embargo sin él los cinco tonos no pueden estar en armonía. Nota: una caja de ritmos no lleva melodía, pero decide si el groove se sostiene.}
 
 La ``caja de ritmos'' de Yeban es actualmente una \textbf{ruta de generación}, no una
-caja de ritmos estilo hardware con un editor de 16 pasos: eliges un estilo, ajustas
+caja de ritmos de hardware, pero también ofrece un editor de rejilla de 16 pasos para el patrón generado (\texttt{Archivo $\to$ Rejilla de pasos de la caja de ritmos (Pattern)...}): eliges un estilo, ajustas
 complejidad/intensidad/swing/compases/semilla, y genera un patrón de batería MIDI
 editable, instalando el kit y la cadena de efectos en el camino. Hay dos rutas de
 timbre: la familia acústica vincula un kit SFZ muestreado, y la familia electrónica
@@ -143,6 +143,8 @@ semilla $\Rightarrow$ clip idéntico bit a bit. La única fuente aleatoria es la
 de nota fantasma, un hash puro de semilla, tecla GM y paso global; no lee ningún reloj
 ni estado global.
 
+\paragraph{Edición en la rejilla de pasos.} \texttt{Archivo $\to$ Rejilla de pasos de la caja de ritmos (Pattern)...} abre la rejilla del patrón generado. Cada fila es una pista de batería (o tecla GM) y cada página un compás $\times$ 16 pasos de semicorchea (\texttt{GRID\_STEPS\_PER\_BAR = 16}, \texttt{drum\_pattern.rs:19}). La longitud del patrón (1..=16 compases) es la longitud de la colocación: solo cambia la ventana de reproducción y \textbf{no borra} notas del pool de clips; acortar y volver a alargar restaura las notas. Esta longitud es distinta del número de compases generados al crear un clip nuevo.
+
 \section{Presets de batería y qué produce la generación}
 
 Hay 26 presets de estilo de fábrica compilados en el programa y enumerados por la
@@ -233,7 +235,7 @@ veces con el mismo estilo y parámetros produce un contenido de clip idéntico b
 \section{Lo que Yeban no tiene}
 
 \begin{itemize}
-  \item \textbf{Sin editor de 16 pasos.} La generación de batería es ``plantilla + transformación por reglas'', no una rejilla que se enciende paso a paso; el clip MIDI generado puede editarse en el arreglo y el piano roll, pero no hay una rejilla dedicada de pasos de batería.
+  \item \textbf{Sin imitación de hardware dedicado.} La generación de batería es ``plantilla + transformación por reglas'', pero el patrón generado se edita en una rejilla de 16 pasos dedicada (ver la sección Seguenciación por pasos).
   \item \textbf{Sin entrada para guardar kits/estilos personalizados.} Los 26 estilos son de solo lectura de fábrica; la tarjeta de dispositivo muestra los parámetros de batería pero no puede girar la afinación del bombo ni la caída de la caja.
   \item \textbf{Sin modelado de circuito 808/909.} Las 14 voces son recetas de síntesis; ``808/909'' es una receta a nivel de parámetros, no un modelado analógico a nivel de transistor, y no hay dispersión de componentes.
   \item \textbf{Sin salidas independientes por voz, envíos por voz ni compresión paralela.} La caja de ritmos es una salida sumada (con panorama por voz), no una caja con salidas separadas.
