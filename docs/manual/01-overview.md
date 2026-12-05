@@ -64,7 +64,7 @@
 - 展开 / 收起自动化泳道：Cmd/Ctrl+Shift+A。
 - 切换选中片段的静音：Cmd/Ctrl+M；作用域是选中的摆放，整条轨静音用 M。
 - 钢琴卷帘：P 或 F7；混音台：X 或 F8；设备机架：D 或 F9；设备堆叠：F3；监听控制室：F4。
-- 从光标处续播：Shift+Space。
+- Shift+Space 与 Space 同效：播放 / 暂停。
 - 回到起点：Enter。
 - 复制到下一格：Cmd/Ctrl+D。
 - 打开工程：Cmd/Ctrl+O。
