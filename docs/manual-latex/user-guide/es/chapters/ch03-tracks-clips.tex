@@ -367,6 +367,8 @@ sample= / cambiar de instrumento»; un instrumento a medias nunca se engancha a 
 pista, y el proyecto sigue abriéndose. La prueba antes de cargar usa una senoide de
 440 Hz en memoria: solo responde «¿sonará esta nota?», no al timbre real.
 
+\textbf{Samples faltantes en un instrumento ya montado}: cuando faltan samples después de que el instrumento ya está asignado a una pista, el proyecto se abre con normalidad. El motor marca esas regiones con un centinela de ``sin sample'': cada región afectada se \textbf{silencia individualmente} y se contabiliza en \texttt{silentRegionCount}, mientras las demás siguen sonando (sin sample sustituto, sin redirigir al primer sample). El recibo de carga/asignación lista cada nombre de sample ausente con un motivo distinguishable en cuatro clases: \texttt{not\_found} (archivo inexistente), \texttt{unsupported} (formato no soportado --- el decodificador no reconoce el contenedor, o esta compilación no habilitó ese códec), \texttt{escape} (la ruta escapa del sandbox de la biblioteca de samples; \texttt{sample=} cruza la raíz del instrumento), \texttt{other} (archivo presente pero falló la lectura/analítica: truncamiento, campos inválidos, tramas dañadas, E/S). Cada entrada incluye el mensaje original del lector (nunca reducido a una línea genérica de ``ilegible'').
+
 \section{Cabeza de reproducción y seguimiento de la vista}
 
 La posición de la cabeza de reproducción la da el motor: en cada frame publica \texttt{transport.position\_ticks} (el reloj de audio), y la vista de arreglo solo dibuja la línea en esa lectura y decide cómo desplazarse. Separar las dos capas garantiza que parar, pausar, posicionar y desplazar a mano nunca cambien la posición de reproducción del motor; solo realinean la vista.

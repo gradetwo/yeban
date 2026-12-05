@@ -360,6 +360,8 @@ switch instruments''; a half-broken instrument is never attached to the track, a
 the project still opens. The pre-load probe plays a 440 Hz in-memory sine; it only
 answers ``will this note sound'', not what the real timbre is.
 
+\textbf{Missing samples in an already-mounted instrument}: when samples are missing after the instrument is already attached to a track, the whole project still opens normally. The engine marks such regions with a ``no sample'' sentinel: each affected region is \textbf{silenced individually} and counted in \texttt{silentRegionCount}, while other regions keep sounding (no substitute sample, no broadcast to the first sample). The load/bind receipt lists each missing sample name with a distinguishable reason in four classes: \texttt{not\_found} (file absent), \texttt{unsupported} (format unsupported --- the decoder cannot recognise the container, or this build did not enable that codec), \texttt{escape} (the path escapes the sample-library sandbox; \texttt{sample=} crosses the instrument root), \texttt{other} (file present but read/parse failed: truncation, invalid fields, bad frames, I/O). Every entry carries the reader's original message (never collapsed to one generic ``unreadable'' line).
+
 \section{Playhead and View Following}
 
 The playhead position comes from the engine: every frame the engine publishes \texttt{transport.position\_ticks} (the audio clock), and the arrangement view only draws the line at that reading and decides how to scroll. Keeping the two layers apart means stopping, pausing, seeking and manual scrolling never change the engine's playback position; they only re-align the view.

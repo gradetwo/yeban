@@ -358,6 +358,8 @@ caminhos sample= / trocar de instrumento»; um instrumento pela metade nunca é 
 uma faixa, e o projeto continua abrindo. O teste antes do carregamento usa uma senoide
 de 440 Hz em memória: responde só «esta nota vai soar?», não ao timbre real.
 
+\textbf{Amostras ausentes em um instrumento já montado}: quando faltam amostras depois que o instrumento já está preso a uma faixa, o projeto ainda abre normalmente. O motor marca essas regiões com um sentinela de ``sem amostra'': cada região afetada é \textbf{silenciada individualmente} e contada em \texttt{silentRegionCount}, enquanto as demais continuam soando (sem amostra substituta, sem redirecionamento para a primeira amostra). O recibo de carregamento/vinculação lista cada nome de amostra ausente com um motivo distinguível em quatro classes: \texttt{not\_found} (arquivo inexistente), \texttt{unsupported} (formato não suportado --- o decodificador não reconhece o contêiner, ou esta compilação não habilitou o codec), \texttt{escape} (o caminho escapa do sandbox da biblioteca de amostras; \texttt{sample=} cruza a raiz do instrumento), \texttt{other} (arquivo presente, mas falha de leitura/análise: truncamento, campos inválidos, quadros corrompidos, E/S). Cada entrada traz a mensagem original do leitor (nunca reduzida a uma linha genérica de ``ilegível'').
+
 \section{Cabeça de reprodução e acompanhamento da vista}
 
 A posição da cabeça de reprodução vem do motor: a cada frame ele publica \texttt{transport.position\_ticks} (o relógio de áudio), e a vista de arranjo apenas desenha a linha nessa leitura e decide como rolar. Separar as duas camadas garante que parar, pausar, posicionar e rolar manualmente nunca mudem a posição de reprodução do motor; apenas realinham a vista.

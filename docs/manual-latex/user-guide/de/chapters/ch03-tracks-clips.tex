@@ -371,6 +371,8 @@ gehängt, und das Projekt lässt sich weiter öffnen. Die Probe vor dem Laden sp
 440-Hz-Sinuswelle im Speicher; sie beantwortet nur „Wird dieser Ton klingen?“, nicht
 den echten Klang.
 
+\textbf{Fehlende Samples in einem bereits geladenen Instrument}: Fehlen Samples, nachdem das Instrument bereits an einer Spur hängt, öffnet sich das Projekt trotzdem normal. Der Engine kennzeichnet betroffene Regionen mit einem ``kein Sample''-Sentinel: jede solche Region wird \textbf{einzeln stummgeschaltet} und in \texttt{silentRegionCount} gezählt, während andere Regionen weiterklingen (kein Ersatzsample, keine Umleitung auf das erste Sample). Die Lade-/Bindungs-Bestätigung listet jeden fehlenden Sample-Namen mit einem unterscheidbaren Grund in vier Klassen: \texttt{not\_found} (Datei fehlt), \texttt{unsupported} (Format nicht unterstützt --- Decoder erkennt den Container nicht, oder dieser Build hat den Codec nicht aktiviert), \texttt{escape} (Pfad verlässt die Sample-Bibliothekssandbox; \texttt{sample=} überschreitet das Instrument-Wurzelverzeichnis), \texttt{other} (Datei vorhanden, aber Lese-/Parsefehler: abgeschnitten, ungültige Felder, fehlerhafte Frames, I/O). Jeder Eintrag enthält die Originalmeldung des Lesers (nie auf eine allgemeine ``nicht lesbar''-Zeile reduziert).
+
 \section{Abspielkopf und Ansichts-Folgen}
 
 Die Position des Abspielkopfs kommt vom Motor: jede Frame veröffentlicht er \texttt{transport.position\_ticks} (die Audio-Uhr), und die Arrange-Ansicht zeichnet die Linie nur an diesem Wert und entscheidet, wie sie scrollt. Die Trennung beider Schichten sorgt dafür, dass Stopp, Pause, Positionieren und manuelles Scrollen die Wiedergabeposition des Motors nie verändern — sie richten die Ansicht nur neu aus.
