@@ -89,7 +89,7 @@ The keys below all come from the policy table, grouped in the order you tend to 
 
 % Start on a fresh page so the longtable caption/header never collide with the running head.
 \clearpage
-\subsection{Thirty-five-key completion table}
+\subsection{Thirty-seven-key completion table}
 
 The table below lists the 37 implemented bindings that were previously absent from
 this chapter. Key names keep the policy-table canonical form; platform folding is
@@ -139,7 +139,7 @@ Key & Action \\
 \texttt{Cmd/Ctrl+K} & Open the command palette \\
 \texttt{Alt+1} & Switch to the Session view \\
 \texttt{Alt+2} & Switch to the Arrangement view \\
-\texttt{Cmd/Ctrl+Alt+D} & Toggle count-in \\
+\texttt{Cmd/Ctrl+Alt+D} & Cycle count-in bars 0/1/2 \\
 \texttt{Cmd/Ctrl+M} & Mute the selected clip \\
 \texttt{M} & Mute the selected track \\
 \texttt{S} & Solo the selected track \\
@@ -170,6 +170,12 @@ In text input without IME composition, Cmd/Ctrl+Shift+S still triggers Save As; 
 \label{fig:ch09-shortcut-source}
 \end{figure}
 
+\subsection{Metronome Volume and Count-In Positions}
+
+Next to the metronome button in the transport bar sits a three-part stepper: \texttt{$-$} on the left, a readout in the middle, \texttt{$+$} on the right (accessibility ids \texttt{transport-metronome-volume} plus \texttt{-down} / \texttt{-readout}). The readout spans \textbf{0--100} (percent) with a default of \textbf{100}; each press moves by $\pm$5 and the host clamps out-of-range values once more. The volume is only a project field (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}); changes go through the same \texttt{Op::SetTransportConfig} construction point, so they are \textbf{undoable and saved with the project}. It does not swap engines or stop the transport — the engine snapshot multiplies the percentage into the metronome plan.
+
+Count-in is not a switch but a \textbf{0 → 1 → 2 → 0} three-position cycle (\texttt{next\_count\_in\_bars}, \texttt{host.rs:35169-35175}: after 2 it returns to 0, not to 1). It \textbf{only takes effect when recording starts}: the record key reads \texttt{transport.count\_in\_bars} to size the pre-roll, while ordinary playback never reads that field and does not wait or shift its start because of it.
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]
@@ -185,7 +191,7 @@ Projects and editing & \texttt{shortcuts-project-edit} \\
 Arranging and clips & \texttt{shortcuts-arrange} \\
 Console and panels & \texttt{shortcuts-panels} \\
 Recording and other & \texttt{shortcuts-record-misc} \\
-Thirty-five-key completion table & \texttt{shortcuts-policy-table} \\
+Thirty-seven-key completion table & \texttt{shortcuts-policy-table} \\
 IME exception & \texttt{shortcuts-ime-exception} \\
 \hline
 \end{tabular}

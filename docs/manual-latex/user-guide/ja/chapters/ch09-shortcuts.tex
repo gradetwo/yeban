@@ -65,9 +65,9 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
   \item[Cmd/Ctrl+A] 現在のピアノロール範囲のノートをすべて選択。
 =======
   \item[Cmd/Ctrl+C / V / X] クリップをコピー／ペースト／カット。
-  \item[Cmd/Ctrl+Alt+D] カウントインのオン/オフ。
+  \item[Cmd/Ctrl+Alt+D] カウントインを 0/1/2 小節で切り替える。
   \item[Cmd/Ctrl+M] 選択中のクリップをミュートする。
-  \item[Cmd/Ctrl+Alt+D] カウントインのオン/オフ。
+  \item[Cmd/Ctrl+Alt+D] カウントインを 0/1/2 小節で切り替える。
   \item[Cmd/Ctrl+M] 選択中のクリップをミュートする。
   \item[M] 選択中のトラックをミュートする。
   \item[S] 選択中のトラックをソロにする。
@@ -170,6 +170,12 @@ Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バ�
 \caption{唯一の権威ソースはアプリ内リファレンスと \texttt{--print-shortcuts} の背後にある同一のポリシー表であり、本章はガイドにすぎない}
 \label{fig:ch09-shortcut-source}
 \end{figure}
+
+\subsection{メトロノーム音量とカウントインの段階}
+
+トランスポートバーのメトロノームボタンの隣に三段のステッパーがあります。左が \texttt{$-$}、中央が読み値、右が \texttt{$+$} です（アクセシビリティ id は \texttt{transport-metronome-volume} と \texttt{-down} / \texttt{-readout}）。読み値は \textbf{0--100}（パーセント）で既定は \textbf{100}、1 回の押下で $\pm$5 動き、範囲外はホスト側でもう一度クランプされます。音量はあくまでプロジェクトのフィールド（\texttt{TransportConfig.metronome\_volume}、\texttt{project.rs:424-432}）で、変更は同じ \texttt{Op::SetTransportConfig} の構築点を通るため\textbf{取り消し可能でプロジェクトと一緒に保存}されます。エンジンを差し替えず、走帯も止めません。発音側はエンジンスナップショットがパーセントをメトロノーム計画に掛けます。
+
+カウントインはスイッチではなく \textbf{0 → 1 → 2 → 0} の三段循環です（\texttt{next\_count\_in\_bars}、\texttt{host.rs:35169-35175}：2 の次は 1 ではなく 0）。効くのは\textbf{録音開始時だけ}で、録音キーが \texttt{transport.count\_in\_bars} を読んで前置きの長さを決めます。通常の再生はこのフィールドを読まず、段階のせいで待ったり開始位置がずれたりすることはありません。
 
 \section{ヘルプトピック対応表}
 

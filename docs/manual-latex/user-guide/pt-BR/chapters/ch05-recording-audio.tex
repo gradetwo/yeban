@@ -16,7 +16,7 @@ Este capítulo cobre como trazer som de fora para dentro de um projeto: gravar, 
 colocar clips de áudio em faixas e fazer cortes e fades básicos. O material gravado e
 importado vai para o pool de assets do projeto e viaja com ele.
 
-\section{Fluxo de gravação e monitoração de entrada}
+\section{Fluxo de gravação e conferência do nível de entrada}
 
 \subsection{Iniciar a gravação}
 
@@ -24,6 +24,7 @@ A gravação não é feita em um painel próprio; são três passos. Primeiro es
 
 \screenshot{ch05-record-panel}{O diálogo «Configurações de áudio» com seleção de dispositivo de entrada e nível de entrada ao vivo (sem chave Arm; Arm fica no cabeçalho da faixa)}
 
+<<<<<<< ours
 \subsection{Como ler o medidor de nível de entrada}
 
 O medidor de audição é atualizado a cada 50 ms, e cada leitura é o pico de amostra sobre
@@ -37,6 +38,10 @@ breve pode passar despercebida; julgue o clipping pela contagem de amostras reco
 e pela redução sugerida no relatório de exportação. Não há controle de ganho de entrada
 no painel de gravação nem em Ajustes $\to$ Áudio...; ajuste o ganho no ganho de entrada
 da faixa de canal (primeiro estágio da cadeia de inserts).
+=======
+\paragraph{Sobre a monitoração de entrada: o motor tem caminho, a interface não tem entrada}
+O motor de fato tem um caminho de monitoração de entrada: o tap só empurra quadros quando «monitoração ligada + armado + dispositivo presente», mistura-os no estágio de monitoração (DIM / MONO / SIDE e o trim de bus atuam sobre eles) e a renderização offline pula o bloco inteiro com \texttt{monitor\_bypass}, então o som monitorado \textbf{nunca entra na exportação}. Hoje, porém, \textbf{nenhuma entrada de interface ou de CLI} escreve esses três interruptores (\texttt{set\_input\_monitor\_*} está definido em \texttt{engine\_host.rs:3702-3719} e não tem nenhuma chamada no repositório) e eles vêm desligados por padrão — não há monitoração audível na saída. Para confirmar que a entrada tem sinal, use o medidor de nível de entrada em Configurações $\to$ Áudio: ele \textbf{só mede, não soa}, e existe apenas enquanto o painel está aberto (ao fechar não há monitoração em segundo plano; o fluxo de entrada temporário é desmontado).
+>>>>>>> theirs
 
 \subsection{Onde as gravações vão parar}
 
@@ -52,13 +57,13 @@ que uma confirmação aconteceu; isso é comportamento existente de headless/dia
 \begin{tikzpicture}[node distance=0.5cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
   \node[box] (a) {Pick input};
-  \node[box, right=of a] (b) {Arm + monitor};
+  \node[box, right=of a] (b) {Armar + conferir nível};
   \node[box, right=of b] (c) {Record / stop};
   \node[box, right=of c] (d) {Bytes to asset pool};
   \node[box, right=of d] (e) {Clip on timeline};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Caminho da gravação: escolher entrada $\to$ armar/monitorar $\to$ gravar/parar $\to$ pool de assets $\to$ clip na linha do tempo}
+\caption{Caminho da gravação: escolher entrada $\to$ armar/conferir nível $\to$ gravar/parar $\to$ pool de assets $\to$ clip na linha do tempo}
 \label{fig:ch05-record-flow}
 \end{figure}
 

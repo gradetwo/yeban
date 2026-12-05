@@ -135,7 +135,7 @@ Touche & Action \\
 \texttt{Cmd/Ctrl+K} & Ouvrir la palette de commandes \\
 \texttt{Alt+1} & Basculer vers la vue Session \\
 \texttt{Alt+2} & Basculer vers la vue Arrangement \\
-\texttt{Cmd/Ctrl+Alt+D} & Activer/désactiver le compte à rebours (count-in) \\
+\texttt{Cmd/Ctrl+Alt+D} & Faire défiler le compte à rebours par paliers 0/1/2 mesures \\
 \texttt{Cmd/Ctrl+M} & Couper le son du clip sélectionné \\
 \texttt{M} & Muet de la piste sélectionnée \\
 \texttt{S} & Solo de la piste sélectionnée \\
@@ -165,6 +165,12 @@ En saisie de texte sans composition IME, Cmd/Ctrl+Shift+S déclenche encore « E
 \caption{La source faisant autorité est le tableau unique des stratégies derrière la référence in-app et \texttt{--print-shortcuts} ; ce chapitre n'est qu'un guide}
 \label{fig:ch09-shortcut-source}
 \end{figure}
+
+\subsection{Volume du métronome et paliers du compte à rebours}
+
+À côté du bouton de métronome dans la barre de transport se trouve un sélecteur à trois parties : \texttt{$-$} à gauche, la valeur au centre, \texttt{$+$} à droite (ids d'accessibilité \texttt{transport-metronome-volume} avec \texttt{-down} / \texttt{-readout}). La valeur va de \textbf{0--100} (pour cent) avec \textbf{100} par défaut ; chaque appui bouge de $\pm$5 et l'hôte borne à nouveau les valeurs hors plage. Le volume n'est qu'un champ du projet (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}) ; les changements passent par le même point de construction \texttt{Op::SetTransportConfig}, donc ils sont \textbf{annulables et enregistrés avec le projet}. Il ne change pas de moteur et n'arrête pas le transport : l'instantané du moteur multiplie le pourcentage dans le plan du métronome.
+
+Le compte à rebours n'est pas un interrupteur mais un cycle à trois positions \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:35169-35175} : après 2 il revient à 0, pas à 1). Il n'agit \textbf{qu'au départ d'un enregistrement} : la touche d'enregistrement lit \texttt{transport.count\_in\_bars} pour dimensionner le décompte, tandis que la lecture normale ne lit jamais ce champ et n'attend ni ne décale son départ à cause de lui.
 
 \section{Cartographie des sujets d'aide}
 

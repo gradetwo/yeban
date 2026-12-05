@@ -16,7 +16,7 @@ This chapter covers getting outside sound into a project: recording, importing,
 placing audio clips on tracks, and basic trimming and fading. Recorded and imported
 material goes into the project's asset pool and travels with it.
 
-\section{Recording Flow and Input Monitoring}
+\section{Recording Flow and Input Level Checks}
 
 \subsection{Start recording}
 
@@ -28,6 +28,7 @@ transport bar to start recording, and press it again to stop. The recording path
 the project's sample rate (48 kHz by default). Transport keys are recording-aware:
 stopping ends the write rather than quietly carrying on.
 
+<<<<<<< ours
 \subsection{Reading the input level meter}
 
 The audition meter refreshes every 50 ms, and each reading is the sample peak over at
@@ -40,6 +41,10 @@ The input meter has no peak hold and no clipping lamp: a brief overload can go u
 judge clipping from the clipped-sample count and suggested trim in the export report.
 There is no input-gain control on the recording panel or in Settings $\to$ Audio...;
 adjust gain at the channel strip's input gain (the first stage of the insert chain).
+=======
+\paragraph{About input monitoring: the engine has a path, the interface has no entry}
+The engine does contain an input-monitor path: the tap pushes frames only when ``monitor on + armed + device present'', mixes them into the monitor stage (so DIM / MONO / SIDE and the bus trim apply), and offline rendering skips the whole block under \texttt{monitor\_bypass} — so monitored sound \textbf{never reaches the export}. But today \textbf{no interface or CLI entry} writes those three switches (\texttt{set\_input\_monitor\_*} is defined at \texttt{engine\_host.rs:3702-3719} and has zero callers repository-wide), and the switches default to off, so no direct-output monitoring is actually audible. To confirm the input carries a signal, use the input level meter in Settings $\to$ Audio: it \textbf{meters only, it does not sound}, and it exists only while the panel is open (close the panel and there is no background monitoring — the temporary input stream is torn down).
+>>>>>>> theirs
 
 \subsection{Where recordings land}
 
@@ -55,13 +60,13 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.
 \resizebox{\textwidth}{!}{\begin{tikzpicture}[node distance=0.5cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
   \node[box] (a) {Pick input};
-  \node[box, right=of a] (b) {Arm + monitor};
+  \node[box, right=of a] (b) {Arm + check level};
   \node[box, right=of b] (c) {Record / stop};
   \node[box, right=of c] (d) {Bytes to asset pool};
   \node[box, right=of d] (e) {Clip on timeline};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}}
-\caption{Recording path: input $\to$ monitor $\to$ record $\to$ assets $\to$ timeline}
+\caption{Recording path: input $\to$ level check $\to$ record $\to$ assets $\to$ timeline}
 \label{fig:ch05-record-flow}
 \end{figure}
 

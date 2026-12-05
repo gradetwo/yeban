@@ -68,9 +68,9 @@ trabalhar.
   \item[Cmd/Ctrl+A] Selecionar todas as notas no escopo atual do piano roll.
 =======
   \item[Cmd/Ctrl+C / V / X] Copiar / colar / recortar clips.
-  \item[Cmd/Ctrl+Alt+D] Ativar/desativar a contagem regressiva (count-in).
+  \item[Cmd/Ctrl+Alt+D] Percorrer a contagem regressiva em níveis 0/1/2 compassos.
   \item[Cmd/Ctrl+M] Silenciar o clipe selecionado.
-  \item[Cmd/Ctrl+Alt+D] Ativar/desativar a contagem regressiva (count-in).
+  \item[Cmd/Ctrl+Alt+D] Percorrer a contagem regressiva em níveis 0/1/2 compassos.
   \item[Cmd/Ctrl+M] Silenciar o clipe selecionado.
   \item[M] Silenciar a faixa selecionada.
   \item[S] Colocar a faixa selecionada em solo.
@@ -173,6 +173,12 @@ Em entrada de texto sem composição IME, Cmd/Ctrl+Shift+S ainda aciona "Salvar 
 \caption{A fonte oficial é a única tabela de política por trás da referência no aplicativo e do \texttt{--print-shortcuts}; este capítulo é apenas um guia}
 \label{fig:ch09-shortcut-source}
 \end{figure}
+
+\subsection{Volume do metrônomo e níveis da contagem regressiva}
+
+Ao lado do botão do metrônomo na barra de transporte há um controle escalonado de três partes: \texttt{$-$} à esquerda, a leitura no meio, \texttt{$+$} à direita (ids de acessibilidade \texttt{transport-metronome-volume} com \texttt{-down} / \texttt{-readout}). A leitura vai de \textbf{0--100} (por cento), padrão \textbf{100}; cada toque anda $\pm$5 e o host volta a limitar valores fora da faixa. O volume é apenas um campo do projeto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}); as mudanças passam pelo mesmo ponto de construção \texttt{Op::SetTransportConfig}, portanto são \textbf{desfazíveis e salvas com o projeto}. Não troca de motor nem para o transporte: o snapshot do motor multiplica a porcentagem no plano do metrônomo.
+
+A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:35169-35175}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele.
 
 \section{Mapeamento de tópicos de ajuda}
 

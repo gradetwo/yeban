@@ -16,7 +16,7 @@ Dieses Kapitel behandelt, wie Klang von außen in ein Projekt gelangt: Aufnahme,
 Platzieren von Audioclips auf Spuren sowie grundlegendes Kürzen und Ein-/Ausblenden. Aufgenommenes und importiertes
 Material geht in den Asset-Pool des Projekts über und reist mit ihm.
 
-\section{Aufnahmefluss und Eingangsmonitoring}
+\section{Aufnahmefluss und Eingangspegel-Kontrolle}
 
 \subsection{Aufnahme starten}
 
@@ -24,6 +24,7 @@ Aufnahme läuft nicht über ein eigenes Fenster; sie besteht aus drei Schritten.
 
 \screenshot{ch05-record-panel}{Das Dialogfeld „Audio-Einstellungen" mit Eingangsgerät-Auswahl und live Eingangspegel (kein Arm-Schalter; Arm sitzt im Spurkopf)}
 
+<<<<<<< ours
 \subsection{Das Eingangspegel-Meter lesen}
 
 Das Abhör-Meter wird alle 50 ms aktualisiert, und jeder Messwert ist die Sample-Spitze
@@ -37,6 +38,10 @@ kann unbemerkt bleiben; beurteilen Sie Clipping über die Zahl übersteuerter Sa
 die vorgeschlagene Absenkung im Exportbericht. Weder im Aufnahmepanel noch unter
 Einstellungen $\to$ Audio... gibt es einen Eingangsgain-Regler; stellen Sie den Gain am
 Eingangsgain des Kanalzugs ein (erste Stufe der Insert-Kette).
+=======
+\paragraph{Zum Eingangsmonitoring: Der Motor hat einen Pfad, die Oberfläche keinen Einstieg}
+Der Motor enthält tatsächlich einen Eingangs-Monitoring-Pfad: Der Abgriff schiebt nur bei „Monitoring an + scharf + Gerät vorhanden“ Frames ein, mischt sie in die Monitoring-Stufe (DIM / MONO / SIDE und Bus-Trim wirken darauf) und das Offline-Rendern überspringt den ganzen Block über \texttt{monitor\_bypass} — überwachter Klang \textbf{landet also nie im Export}. Heute schreibt jedoch \textbf{kein Oberflächen- oder CLI-Einstieg} diese drei Schalter (\texttt{set\_input\_monitor\_*} ist in \texttt{engine\_host.rs:3702-3719} definiert und hat repoweit null Aufrufer), und die Schalter stehen standardmäßig aus — hörbares Monitoring auf den Ausgang gibt es also nicht. Ob am Eingang ein Signal anliegt, zeigt nur das Eingangspegelmeter unter Einstellungen $\to$ Audio: Es \textbf{misst nur und klingt nicht} und existiert nur, solange das Fenster offen ist (danach gibt es kein Hintergrund-Monitoring, der temporäre Eingangsstream wird abgebaut).
+>>>>>>> theirs
 
 \subsection{Wo Aufnahmen landen}
 
@@ -52,13 +57,13 @@ tut nicht so, als sei ein Commit passiert; das ist das bestehende Headless-/Diag
 \begin{tikzpicture}[node distance=0.5cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
   \node[box] (a) {Pick input};
-  \node[box, right=of a] (b) {Arm + monitor};
+  \node[box, right=of a] (b) {Arm + Pegel prüfen};
   \node[box, right=of b] (c) {Record / stop};
   \node[box, right=of c] (d) {Bytes to asset pool};
   \node[box, right=of d] (e) {Clip on timeline};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}
-\caption{Aufnahmepfad: Eingang wählen $\to$ Arm/Monitor $\to$ aufnehmen/stoppen $\to$ Asset-Pool $\to$ Timeline-Clip}
+\caption{Aufnahmepfad: Eingang wählen $\to$ Arm/Pegel prüfen $\to$ aufnehmen/stoppen $\to$ Asset-Pool $\to$ Timeline-Clip}
 \label{fig:ch05-record-flow}
 \end{figure}
 

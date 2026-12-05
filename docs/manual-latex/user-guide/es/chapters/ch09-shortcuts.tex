@@ -68,9 +68,9 @@ en que sueles trabajar.
   \item[Cmd/Ctrl+A] Seleccionar todas las notas del ámbito actual del piano roll.
 =======
   \item[Cmd/Ctrl+C / V / X] Copiar / pegar / cortar clips.
-  \item[Cmd/Ctrl+Alt+D] Activar/desactivar la cuenta atrás (count-in).
+  \item[Cmd/Ctrl+Alt+D] Recorrer la cuenta atrás en niveles 0/1/2 compases.
   \item[Cmd/Ctrl+M] Silenciar el clip seleccionado.
-  \item[Cmd/Ctrl+Alt+D] Activar/desactivar la cuenta atrás (count-in).
+  \item[Cmd/Ctrl+Alt+D] Recorrer la cuenta atrás en niveles 0/1/2 compases.
   \item[Cmd/Ctrl+M] Silenciar el clip seleccionado.
   \item[M] Silenciar la pista seleccionada.
   \item[S] Poner en solo la pista seleccionada.
@@ -174,6 +174,12 @@ En entrada de texto sin composición IME, Cmd/Ctrl+Shift+S sigue activando «Gua
 \caption{La fuente autoritativa es la única tabla de política detrás de la referencia en la aplicación y de \texttt{--print-shortcuts}; este capítulo es solo una guía}
 \label{fig:ch09-shortcut-source}
 \end{figure}
+
+\subsection{Volumen del metrónomo y niveles de cuenta atrás}
+
+Junto al botón del metrónomo en la barra de transporte hay un control escalonado de tres partes: \texttt{$-$} a la izquierda, la lectura en el centro, \texttt{$+$} a la derecha (ids de accesibilidad \texttt{transport-metronome-volume} con \texttt{-down} / \texttt{-readout}). La lectura va de \textbf{0--100} (por ciento) con valor por defecto \textbf{100}; cada pulsación avanza $\pm$5 y el host vuelve a acotar los valores fuera de rango. El volumen es solo un campo del proyecto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs:424-432}); los cambios pasan por el mismo punto de construcción \texttt{Op::SetTransportConfig}, así que son \textbf{deshacibles y se guardan con el proyecto}. No cambia de motor ni detiene el transporte: la instantánea del motor multiplica el porcentaje en el plan del metrónomo.
+
+La cuenta atrás no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs:35169-35175}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él.
 
 \section{Mapa de temas de ayuda}
 

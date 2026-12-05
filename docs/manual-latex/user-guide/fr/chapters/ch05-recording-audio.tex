@@ -14,12 +14,13 @@
 
 Ce chapitre explique comment faire entrer le son extérieur dans un projet : enregistrer, importer, placer des clips audio sur les pistes, et les opérations de base que sont le rognage et les fondus. Les sons enregistrés ou importés entrent dans le pool d'actifs du projet et voyagent avec lui.
 
-\section{Flux d'enregistrement et monitoring d'entrée}
+\section{Flux d'enregistrement et contrôle du niveau d'entrée}
 
 \subsection{Commencer l'enregistrement}
 
 Yeban n'a pas d'interface d'enregistrement séparée : l'enregistrement se fait en trois étapes. D'abord, allez dans « Paramètres $\to$ Audio... » pour choisir le périphérique d'entrée et vérifiez que le signal arrive en regardant le « Niveau d'entrée » (affiché en temps réel pendant que le panneau est ouvert). Ensuite, cliquez sur « Armement (Arm) [R] » dans l'en-tête de la piste cible. Enfin, appuyez sur le bouton d'enregistrement (\ensuremath{\bullet}) de la barre de transport pour commencer, puis appuyez une seconde fois pour arrêter. Le chemin d'enregistrement utilise la même fréquence d'échantillonnage que le projet (48 kHz par défaut). Les touches de transport sont elles aussi affectées par l'état d'enregistrement : arrêter met fin à l'écriture au lieu de continuer à enregistrer en douce.
 
+<<<<<<< ours
 \subsection{Lire l'indicateur de niveau d'entrée}
 
 L'indicateur d'écoute se rafraîchit toutes les 50 ms, et chaque lecture est la crête
@@ -34,6 +35,10 @@ brève peut passer inaperçue ; jugez l'écrêtage d'après le nombre d'échanti
 écrêtés et la réduction suggérée dans le rapport d'export. Il n'y a pas de réglage de
 gain d'entrée sur le panneau d'enregistrement ni dans Réglages $\to$ Audio... ; réglez
 le gain sur le gain d'entrée de la tranche de canal (premier étage de la chaîne d'inserts).
+=======
+\paragraph{À propos du monitoring d'entrée : le moteur a un chemin, l'interface n'a pas d'entrée}
+Le moteur possède bien un chemin de monitoring d'entrée : le prélèvement ne pousse des trames que si « monitoring activé + armé + appareil présent », les mélange à l'étage de monitoring (DIM / MONO / SIDE et le trim de bus s'y appliquent) et le rendu hors ligne saute tout le bloc via \texttt{monitor\_bypass} — le son monitoré \textbf{n'entre donc jamais dans l'export}. Mais aujourd'hui \textbf{aucune entrée d'interface ni de CLI} n'écrit ces trois commutateurs (\texttt{set\_input\_monitor\_*} est défini en \texttt{engine\_host.rs:3702-3719} et n'a aucun appelant dans tout le dépôt), et ils sont désactivés par défaut : aucun monitoring audible vers la sortie. Pour vérifier que l'entrée porte un signal, utilisez le vu-mètre d'entrée de Réglages $\to$ Audio : il \textbf{ne fait que mesurer, il ne sonne pas}, et il n'existe que pendant que le panneau est ouvert (fermé, il n'y a pas de monitoring d'arrière-plan ; le flux d'entrée temporaire est démonté).
+>>>>>>> theirs
 
 \subsection{Où vont les enregistrements}
 
@@ -44,13 +49,13 @@ Après un arrêt réussi, les octets enregistrés entrent dans le pool d'actifs 
 \resizebox{\textwidth}{!}{\begin{tikzpicture}[node distance=0.5cm, >=stealth,
     box/.style={draw, rounded corners, align=center, font=\small, minimum width=2.0cm, minimum height=0.9cm}]
   \node[box] (a) {Pick input};
-  \node[box, right=of a] (b) {Arm + monitor};
+  \node[box, right=of a] (b) {Armer + vérifier le niveau};
   \node[box, right=of b] (c) {Record / stop};
   \node[box, right=of c] (d) {Bytes to asset pool};
   \node[box, right=of d] (e) {Clip on timeline};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
 \end{tikzpicture}}
-\caption{Chaîne d'enregistrement : périphérique $\to$ monitoring $\to$ enregistrement/arrêt $\to$ pool d'actifs $\to$ timeline}
+\caption{Chaîne d'enregistrement : périphérique $\to$ contrôle du niveau $\to$ enregistrement/arrêt $\to$ pool d'actifs $\to$ timeline}
 \label{fig:ch05-record-flow}
 \end{figure}
 
