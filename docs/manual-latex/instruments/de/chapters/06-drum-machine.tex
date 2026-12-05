@@ -36,7 +36,7 @@ Die akustische Tastenbelegung folgt dem gebundenen SFZ-Programm; die elektronisc
 
 \section{Wie die Drum-Klänge synthetisiert werden}
 
-Die elektronische Drum Machine hat 13 Stimmen, alle \textbf{Synthese-Rezepte}, keine schaltungsgenauen 808/909-Modelle. Es gibt keine Transistoren, Operationsverstärker, Knotenimpedanzen oder Bauteiltoleranzen; dieselben Parameter erzeugen immer dasselbe Ergebnis. Das muss klar gesagt werden: „808-artig klingen“ ist nicht dasselbe wie „eine 808 modellieren“.
+Die elektronische Drum Machine hat 14 Stimmen, alle \textbf{Synthese-Rezepte}, keine schaltungsgenauen 808/909-Modelle. Es gibt keine Transistoren, Operationsverstärker, Knotenimpedanzen oder Bauteiltoleranzen; dieselben Parameter erzeugen immer dasselbe Ergebnis. Das muss klar gesagt werden: „808-artig klingen“ ist nicht dasselbe wie „eine 808 modellieren“.
 
 \begin{table}[htbp]
 \centering
@@ -51,7 +51,7 @@ Hi-hat & Sechs inharmonische Rechtecke summiert → Bandpass-Näherung → sehr 
 Clap & Bandgefiltertes weißes Rauschen × mehrere kurze Onsets; der letzte Onset trägt einen langen Ausklang & Kanten, Burst-Anzahl, Burst-Abstand/-decay, Tail-Decay \\
 \hline
 \end{tabular}
-\caption{Synthesestrukturen der vier Kernstimmen}
+\caption{Synthesestrukturen der fünf Kernstimmen}
 \label{tab:drum-core-voices}
 \end{table}
 
@@ -157,7 +157,7 @@ Die Wahl eines Stils füllt das Swing-Feld mit dem festen Wert dieses Stils vor;
 \begin{itemize}
   \item \textbf{Keinen 16-Step-Editor.} Die Drum-Generierung ist „Vorlage + Regeltransformation“, kein Raster, das du Schritt für Schritt beleuchtest; der generierte MIDI-Clip lässt sich im Arrangement und in der Piano-Rolle bearbeiten, aber es gibt kein eigenes Drum-Step-Raster.
   \item \textbf{Keinen Speichereintrag für eigene Kits/Stile.} Die 26 Stile sind Factory-schreibgeschützt; die Gerätekarte zeigt Drum-Parameter, kann aber Kick-Tune oder Snare-Decay nicht verändern.
-  \item \textbf{Keine 808/909-Schaltungsmodellierung.} Die 13 Stimmen sind Synthese-Rezepte; „808/909“ ist ein Rezept auf Parameterebene, keine analoge Modellierung auf Transistorebene, und es gibt keine Bauteilstreuung.
+  \item \textbf{Keine 808/909-Schaltungsmodellierung.} Die 14 Stimmen sind Synthese-Rezepte; „808/909“ ist ein Rezept auf Parameterebene, keine analoge Modellierung auf Transistorebene, und es gibt keine Bauteilstreuung.
   \item \textbf{Keine unabhängigen Ausgänge pro Stimme, keine Sends pro Stimme und keine parallele Kompression.} Die Drum Machine ist ein summierter Ausgang (mit Pan pro Stimme), keine Kiste mit getrennten Ausgängen.
   \item \textbf{Keine zweite Choke-Gruppe.} Nur Closed Hat erstickt Open Hat; Crash, Toms und andere haben keinen Choke.
   \item \textbf{Keine zweite Synth-Drum-Machine auf derselben Spur.} Eine Spur, eine Quelle; wer akustisch und elektronisch schichten will, nutzt zwei Spuren.

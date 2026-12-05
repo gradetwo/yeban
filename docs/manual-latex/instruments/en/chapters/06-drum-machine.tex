@@ -36,7 +36,7 @@ The acoustic key map follows the bound SFZ program; do not apply the electronic 
 
 \section{How the drum timbres are synthesized}
 
-The electronic drum machine has 13 voices, all \textbf{synthesis recipes}, not circuit-level 808/909 models. There are no transistors, op-amps, node impedances, or component tolerances; the same parameters always produce the same result. This must be stated: sounding "808-like" is not the same as "modeling an 808".
+The electronic drum machine has 14 voices, all \textbf{synthesis recipes}, not circuit-level 808/909 models. There are no transistors, op-amps, node impedances, or component tolerances; the same parameters always produce the same result. This must be stated: sounding "808-like" is not the same as "modeling an 808".
 
 \begin{table}[htbp]
 \centering
@@ -51,7 +51,7 @@ Hi-hat & Six inharmonic square waves summed → band-pass approximation → very
 Clap & Band-passed white noise × multiple short onsets; the last onset carries a long tail & Edges, burst count, burst spacing/decay, tail decay \\
 \hline
 \end{tabular}
-\caption{Synthesis structures of the four core voices}
+\caption{Synthesis structures of the five core voices}
 \label{tab:drum-core-voices}
 \end{table}
 
@@ -157,7 +157,7 @@ Picking a style seeds the swing field with that style's fixed value; blank compl
 \begin{itemize}
   \item \textbf{No 16-step editor.} Drum generation is "template + rule transformation", not a grid you light step by step; the generated MIDI clip can be edited in the arrangement and piano roll, but there is no dedicated drum-step grid.
   \item \textbf{No save entry for custom kits/styles.} The 26 styles are factory read-only; the device card shows drum parameters but cannot turn kick tune or snare decay.
-  \item \textbf{No 808/909 circuit modeling.} The 13 voices are synthesis recipes; "808/909" is a parameter-level recipe, not transistor-level analog modeling, and there is no component spread.
+  \item \textbf{No 808/909 circuit modeling.} The 14 voices are synthesis recipes; "808/909" is a parameter-level recipe, not transistor-level analog modeling, and there is no component spread.
   \item \textbf{No per-voice independent outputs, per-voice sends, or parallel compression.} The drum machine is a summed output (with per-voice pan), not a box with separate outputs.
   \item \textbf{No second choke group.} Only closed hat chokes open hat; crash, toms, and others have no choke.
   \item \textbf{No second synth drum machine on the same track.} One track, one source; to layer acoustic and electronic, use two tracks.

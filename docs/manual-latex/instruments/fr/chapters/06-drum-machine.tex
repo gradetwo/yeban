@@ -36,7 +36,7 @@ La carte acoustique suit le programme SFZ lié; n'applique pas la règle électr
 
 \section{Comment les timbres de tambour sont synthétisés}
 
-La boîte à rythmes électronique a 13 voix, toutes les recettes de \textbf{synthésis}, pas les modèles de niveau de circuit 808/909. Il n'y a pas de transistors, d'opamps, d'impédances de nœuds ou de tolérances de composants; les mêmes paramètres produisent toujours le même résultat. Cela doit être précisé : le son « 808-like » n'est pas le même que « modeler un 808 ».
+La boîte à rythmes électronique a 14 voix, toutes les recettes de \textbf{synthésis}, pas les modèles de niveau de circuit 808/909. Il n'y a pas de transistors, d'opamps, d'impédances de nœuds ou de tolérances de composants; les mêmes paramètres produisent toujours le même résultat. Cela doit être précisé : le son « 808-like » n'est pas le même que « modeler un 808 ».
 
 \begin{table}[htbp]
 \centering
@@ -51,7 +51,7 @@ Hi-hat & Six inharmonic square waves summed → band-pass approximation → very
 Clap & Band-passed white noise × multiple short onsets; the last onset carries a long tail & Edges, burst count, burst spacing/decay, tail decay \\
 \hline
 \end{tabular}
-\caption{Synthesis structures of the four core voices}
+\caption{Synthesis structures of the five core voices}
 \label{tab:drum-core-voices}
 \end{table}
 
@@ -196,7 +196,7 @@ Choisir un style graines le champ oscillant avec la valeur fixe de ce style; la 
 \begin{itemize}
 \item \textbf{No 16-step editor.} La génération de tambours est "template + rule transformation", pas une grille que vous allumez étape par étape; le clip MIDI généré peut être édité dans l'arrangement et le rouleau de piano, mais il n'y a pas de grille dédiée à l'étape du tambour.
 \item \textbf{Aucune entrée de sauvegarde pour les kits/styles personnalisés.} Les 26 styles sont en lecture seule en usine; la carte de périphérique affiche les paramètres du tambour mais ne peut pas tourner la désintégration ou la désintégration du snare.
-\item \textbf{No 808/909 modélisation de circuits.} Les 13 voix sont des recettes de synthèse; "808/909" est une recette au niveau des paramètres, pas de modélisation analogique au niveau des transistors, et il n'y a pas de propagation des composants.
+\item \textbf{No 808/909 modélisation de circuits.} Les 14 voix sont des recettes de synthèse; "808/909" est une recette au niveau des paramètres, pas de modélisation analogique au niveau des transistors, et il n'y a pas de propagation des composants.
 \item \textbf{Aucune sortie indépendante par voix, envoi par voix ou compression parallèle.} La boîte à rythmes est une sortie résumée (avec le panoramique par voix), pas une boîte avec des sorties séparées.
 \item \textbf{Aucun deuxième groupe d'étouffement.} Seul le chapeau fermé s'étouffe à l'ouverture; crash, toms, et d'autres n'ont pas d'étouffement.
 \item \textbf{Aucune deuxième batterie de synthé sur la même piste.} Une piste, une source; pour coucher acoustiquement et électroniquement, utiliser deux pistes.

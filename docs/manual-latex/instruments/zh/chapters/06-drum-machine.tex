@@ -36,7 +36,7 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 
 \section{鼓音色是怎么合成的}
 
-电子鼓机有 13 个音色，全部是\textbf{合成配方}，不是 808/909 的逐级电路建模。它没有晶体管、运放、节点阻抗，也没有元件容差；同一组参数永远给同一结果。这一点必须说清楚：听到“808 式”不等于“建模了 808”。
+电子鼓机有 14 个音色，全部是\textbf{合成配方}，不是 808/909 的逐级电路建模。它没有晶体管、运放、节点阻抗，也没有元件容差；同一组参数永远给同一结果。这一点必须说清楚：听到“808 式”不等于“建模了 808”。
 
 \begin{table}[htbp]
 \centering
@@ -51,7 +51,7 @@ amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 拍手 Clap & 带通白噪声 × 多次短促 onset，最后一个 onset 走长尾 & 上下沿、burst 数、burst 间隔/衰减、尾巴衰减 \\
 \hline
 \end{tabular}
-\caption{四个核心音色的合成结构}
+\caption{五个核心音色的合成结构}
 \label{tab:drum-core-voices}
 \end{table}
 
@@ -157,7 +157,7 @@ GUI 与 TUI 的鼓机生成一律新建一条鼓轨（保留工程 BPM，生成�
 \begin{itemize}
   \item \textbf{没有 16 格步进编辑器。} 鼓机生成是“模板 + 规则变换”，不是一台让你逐格点亮的鼓机；生成后的 MIDI 片段可以在编曲区与钢琴卷帘编辑，但没有专门的鼓步进网格。
   \item \textbf{没有自定义鼓组/风格预置的保存入口。} 26 个风格是出厂只读；设备卡显示鼓机参数，但不能拧 kick tune / snare decay。
-  \item \textbf{没有 808/909 电路建模。} 13 个音色是合成配方；所谓 808/909 只是参数级配方，不是逐级模拟电路，也没有元件离散性。
+  \item \textbf{没有 808/909 电路建模。} 14 个音色是合成配方；所谓 808/909 只是参数级配方，不是逐级模拟电路，也没有元件离散性。
   \item \textbf{没有逐音色独立输出、逐件发送或并行压缩。} 鼓机是求和输出（每音色有声像），没有每路独立插孔。
   \item \textbf{没有第二个 choke 组。} 只有闭镲掐开镲；吊镲、桶鼓等没有 choke。
   \item \textbf{没有“再来一条同一轨的合成鼓机”。} 一轨一音源；要叠加原声与电子，分两条轨。

@@ -36,7 +36,7 @@ O mapa de teclas acústico segue o programa SFZ vinculado; não aplique a regra 
 
 \section{Como os timbres de bateria são sintetizados}
 
-A drum machine eletrônica tem 13 vozes, todas receitas de síntese, não modelos de circuito 808/909. Não há transistores, amplificadores operacionais, impedâncias de nó nem tolerâncias de componentes; os mesmos parâmetros sempre produzem o mesmo resultado. Isto precisa ser dito: soar "parecido com 808" não é o mesmo que "modelar um 808".
+A drum machine eletrônica tem 14 vozes, todas receitas de síntese, não modelos de circuito 808/909. Não há transistores, amplificadores operacionais, impedâncias de nó nem tolerâncias de componentes; os mesmos parâmetros sempre produzem o mesmo resultado. Isto precisa ser dito: soar "parecido com 808" não é o mesmo que "modelar um 808".
 
 \begin{table}[htbp]
 \centering
@@ -51,7 +51,7 @@ Hi-hat & Seis ondas quadradas inarmônicas somadas → aproximação de passa-ba
 Clap & Ruído branco filtrado por passa-banda × múltiplos ataques curtos; o último ataque carrega uma cauda longa & Bordas, número de rajadas, espaçamento/decaimento das rajadas, decaimento da cauda \\
 \hline
 \end{tabular}
-\caption{Estruturas de síntese das quatro vozes principais}
+\caption{Estruturas de síntese das cinco vozes principais}
 \label{tab:drum-core-voices}
 \end{table}
 
@@ -157,7 +157,7 @@ Escolher um estilo preenche o campo de swing com o valor fixo daquele estilo; co
 \begin{itemize}
   \item \textbf{Sem editor de 16 passos.} A geração de bateria é "modelo + transformação por regra", não uma grade que se acende passo a passo; o clip MIDI gerado pode ser editado no arranjo e no piano roll, mas não há uma grade dedicada de passos de bateria.
   \item \textbf{Sem entrada para salvar kits/estilos personalizados.} Os 26 estilos são somente leitura de fábrica; o cartão de dispositivo mostra os parâmetros de bateria, mas não pode girar a afinação do bumbo nem o decaimento da caixa.
-  \item \textbf{Sem modelagem de circuito 808/909.} As 13 vozes são receitas de síntese; "808/909" é uma receita em nível de parâmetro, não modelagem analógica em nível de transistor, e não há dispersão de componentes.
+  \item \textbf{Sem modelagem de circuito 808/909.} As 14 vozes são receitas de síntese; "808/909" é uma receita em nível de parâmetro, não modelagem analógica em nível de transistor, e não há dispersão de componentes.
   \item \textbf{Sem saídas independentes por voz, sends por voz ou compressão paralela.} A drum machine é uma saída somada (com pan por voz), não uma caixa com saídas separadas.
   \item \textbf{Sem segundo grupo de choke.} Só o hi-hat fechado dá choke no hi-hat aberto; crash, toms e outros não têm choke.
   \item \textbf{Sem segunda drum machine de sintetizador na mesma faixa.} Uma faixa, uma fonte; para sobrepor acústico e eletrônico, use duas faixas.

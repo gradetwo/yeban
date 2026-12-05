@@ -52,7 +52,7 @@ este capítulo.
 
 \section{Cómo se sintetizan los timbres de batería}
 
-La caja de ritmos electrónica tiene 13 voces, todas \textbf{recetas de síntesis},
+La caja de ritmos electrónica tiene 14 voces, todas \textbf{recetas de síntesis},
 no modelos a nivel de circuito de 808/909. No hay transistores, amplificadores
 operacionales, impedancias de nodo ni tolerancias de componentes; los mismos
 parámetros producen siempre el mismo resultado. Esto debe decirse: sonar ``parecido
@@ -71,7 +71,7 @@ Hi-hat & Seis ondas cuadradas inarmónicas sumadas → aproximación de paso ban
 Clap & Ruido blanco con paso banda × varios ataques cortos; el último ataque lleva una larga cola & Bordes, recuento de ráfagas, espaciado/caída de ráfagas, caída de cola \\
 \hline
 \end{tabular}
-\caption{Estructuras de síntesis de las cuatro voces principales}
+\caption{Estructuras de síntesis de las cinco voces principales}
 \label{tab:drum-core-voices}
 \end{table}
 
@@ -235,7 +235,7 @@ veces con el mismo estilo y parámetros produce un contenido de clip idéntico b
 \begin{itemize}
   \item \textbf{Sin editor de 16 pasos.} La generación de batería es ``plantilla + transformación por reglas'', no una rejilla que se enciende paso a paso; el clip MIDI generado puede editarse en el arreglo y el piano roll, pero no hay una rejilla dedicada de pasos de batería.
   \item \textbf{Sin entrada para guardar kits/estilos personalizados.} Los 26 estilos son de solo lectura de fábrica; la tarjeta de dispositivo muestra los parámetros de batería pero no puede girar la afinación del bombo ni la caída de la caja.
-  \item \textbf{Sin modelado de circuito 808/909.} Las 13 voces son recetas de síntesis; ``808/909'' es una receta a nivel de parámetros, no un modelado analógico a nivel de transistor, y no hay dispersión de componentes.
+  \item \textbf{Sin modelado de circuito 808/909.} Las 14 voces son recetas de síntesis; ``808/909'' es una receta a nivel de parámetros, no un modelado analógico a nivel de transistor, y no hay dispersión de componentes.
   \item \textbf{Sin salidas independientes por voz, envíos por voz ni compresión paralela.} La caja de ritmos es una salida sumada (con panorama por voz), no una caja con salidas separadas.
   \item \textbf{Sin segundo grupo de choke.} Solo el hi-hat cerrado corta el hi-hat abierto; el crash, los toms y los demás no tienen choke.
   \item \textbf{Sin una segunda caja de ritmos de sinte en la misma pista.} Una pista, una fuente; para combinar lo acústico y lo electrónico, usa dos pistas.
