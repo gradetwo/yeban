@@ -83,17 +83,17 @@ le comportement de la CLI et du MCP (voir chapitre 8).
 
 \begin{table}[htbp]
 \centering
-\caption{Where things live inside a project}
+\caption{Où vit chaque chose dans un projet}
 \label{tab:ch02-container}
 \begin{tabular}{ll}
 \hline
-Content & Location in the project \\
+Contenu & Emplacement dans le projet \\
 \hline
-Tracks / clips / notes & Arrangement data \\
-Device chains & The device sequence of each track \\
-History DAG & The undo chain, saved with the project \\
-Used materials & Asset pool, addressed by content hash \\
-Project settings & Tempo / key / time signature / sample rate \\
+Pistes / clips / notes & Données d'arrangement \\
+Chaînes d'appareils & La séquence d'appareils de chaque piste \\
+DAG d'historique & La chaîne d'annulation, enregistrée avec le projet \\
+Matériaux utilisés & Réserve d'assets, adressée par empreinte de contenu \\
+Réglages du projet & Tempo / tonalité / signature rythmique / taux d'échantillonnage \\
 \hline
 \end{tabular}
 \end{table}
@@ -161,20 +161,35 @@ Après l'ouverture d'un projet, le seul moyen de modifier la signature temporell
 
 \screenshot{ch02-new-project-details}{L'onglet Nouveau projet montrant les quatre entrées : tempo, signature clé, signature temporelle et taux d'échantillonnage}
 
-\section{Undo est la version: la machine de temps}
+\section{Annuler, c'est versionner : la machine à remonter le temps}
 
-Yeban n'a pas de fonction séparée "historique de la version": chaque modification est un commit, et annuler/
-Redéplacez simplement la chaîne de commit.
+Yeban n'a pas de fonction « historique des versions » à part : chaque modification est un commit, et annuler comme refaire ne font que déplacer le long de cette chaîne de commits.
 
 \begin{itemize}
-  \item \textbf{Annuler}: Cmd/Ctrl+Z; \textbf{Refaire}Cmd/Ctrl+Shift+Z.
-  \item \textbf{Machine à remonter le temps des versions (Undo Tree)}: Édition $\to$ Machine à remonter le temps des versions (Undo Tree)…; Cmd/Ctrl+Shift+H l'ouvre également.
+  \item \textbf{Annuler}: Cmd/Ctrl+Z; \textbf{Refaire} : Cmd/Ctrl+Shift+Z.
+  \item \textbf{Machine à remonter le temps (arbre d'annulation)}: Édition $\to$ Machine à remonter le temps (arbre d'annulation)…; Cmd/Ctrl+Shift+H l'ouvre également.
 \end{itemize}
 
 Le Time Machine ne dessine que la chaîne des premiers parents de la branche courante (un historique linéaire d'annulation), 6 nœuds au maximum: cliquez sur n'importe quel nœud de version dessiné pour
 rendre le projet à cet état; les versions des branches anonymes ne sont pas dessinées. S'il y a trop de versions anciennes à adapter, la
 les rapports des panels combien n'ont pas été dessinés plutôt que de faire semblant de tous sont montrés. Les
 historique DAG est sauvé avec le projet, donc il est toujours là la prochaine fois que vous l'ouvrez.
+
+Continuer à éditer après une annulation dérive une \textbf{branche anonyme} depuis la version
+où vous êtes revenu (nommée \texttt{anon-<ULID de commit>}) : l'ancienne tête de branche
+reste en place comme un îlot en lecture seule, et les opérations annulées sont conservées
+définitivement au lieu d'être jetées. Annuler ne fait donc que reculer le curseur, cela ne
+supprime jamais l'historique.
+
+Une même opération ne peut pas être annulée deux fois : l'annulation remonte la chaîne des
+premiers parents de la tête de branche courante, où chaque opération n'apparaît qu'une
+fois ; une fois à la racine, appuyer encore sur Annuler signale honnêtement qu'il ne reste
+plus d'historique à annuler.
+
+Les versions des branches anonymes ne sont pas dessinées dans la machine à remonter le
+temps, donc elles ne sont pas cliquables non plus — pour repartir de l'une d'elles, il faut
+d'abord basculer sur la branche qui la porte. Seuls les nœuds dessinés sont des versions
+vers lesquelles on peut revenir d'un clic.
 
 \screenshot{ch02-undo-tree}{Le graphique Undo Tree avec un noeud historique sélectionné et surligné}
 

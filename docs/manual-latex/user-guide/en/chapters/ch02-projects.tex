@@ -175,6 +175,19 @@ return the project to that state. If there are too many older versions to fit, t
 panel reports how many were not drawn rather than pretending all are shown. The
 history DAG is saved with the project, so it is still there next time you open it.
 
+Continuing to edit after undoing derives an \textbf{anonymous branch} from the version you
+returned to (named \texttt{anon-<commit ULID>}): the old branch head stays where it is as a
+read-only island, and the undone operations are preserved for good rather than thrown away.
+Undo therefore only moves the cursor back; it never deletes history.
+
+The same operation cannot be undone twice: undo walks back along the first-parent chain of
+the current branch head, where each operation appears once; pressing undo again at the
+root only reports honestly that there is no history left to undo.
+
+Versions on anonymous branches are not drawn in the Time Machine, so they cannot be
+clicked either — to continue from such a version you must switch to the branch that holds
+it. Only the drawn nodes are versions you can click back to.
+
 \screenshot{ch02-undo-tree}{The Undo Tree graph with a historical node selected and highlighted}
 
 \section{Help Topic Mapping}

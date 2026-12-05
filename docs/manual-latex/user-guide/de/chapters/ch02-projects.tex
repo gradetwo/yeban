@@ -177,6 +177,22 @@ um das Projekt in diesen Zustand zurückzuversetzen; Versionen auf anonymen Zwei
 meldet das Panel, wie viele nicht gezeichnet wurden, statt vorzutäuschen, alle seien sichtbar. Der
 History-DAG wird mit dem Projekt gespeichert und ist beim nächsten Öffnen weiterhin vorhanden.
 
+Wer nach einem Rückgängig weiter editiert, leitet von der Version, zu der er zurückgekehrt
+ist, einen \textbf{anonymen Zweig} ab (Name \texttt{anon-<Commit-ULID>}): der alte Zweigkopf
+bleibt als schreibgeschützte Insel stehen, und die rückgängig gemachten Operationen bleiben
+dauerhaft erhalten, statt verworfen zu werden. Rückgängig verschiebt also nur den Cursor
+zurück; es löscht niemals Verlauf.
+
+Dieselbe Operation lässt sich nicht zweimal rückgängig machen: Rückgängig läuft die
+Erst-Eltern-Kette des aktuellen Zweigkopfs zurück, in der jede Operation genau einmal
+vorkommt; an der Wurzel angekommen meldet ein weiteres Rückgängig ehrlich, dass kein
+Verlauf mehr übrig ist.
+
+Versionen an anonymen Zweigen werden in der Zeitmaschine nicht gezeichnet und sind damit
+auch nicht anklickbar — um von einer solchen Version weiterzuarbeiten, muss man zuerst auf
+den Zweig wechseln, der sie trägt. Nur gezeichnete Knoten sind Versionen, zu denen ein Klick
+zurückführt.
+
 \screenshot{ch02-undo-tree}{Der Undo-Tree-Graph mit einem ausgewählten und hervorgehobenen historischen Knoten}
 
 \section{Zuordnung zu Hilfethemen}

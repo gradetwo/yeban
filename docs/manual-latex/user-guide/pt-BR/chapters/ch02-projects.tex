@@ -177,6 +177,20 @@ versão desenhado para retornar o projeto àquele estado; versões em ramificaç
 caber, o painel informa quantas não foram desenhadas em vez de fingir que todas aparecem. A
 DAG de histórico é salva com o projeto, então continua lá na próxima vez que você o abrir.
 
+Continuar editando depois de desfazer deriva um \textbf{ramo anônimo} da versão para a qual você
+voltou (nomeada \texttt{anon-<ULID do commit>}): a cabeça antiga do ramo fica onde está como
+uma ilha somente leitura, e as operações desfeitas são preservadas para sempre em vez de
+descartadas. Desfazer, portanto, apenas recua o cursor; nunca apaga o histórico.
+
+A mesma operação não pode ser desfeita duas vezes: desfazer percorre a cadeia de primeiros
+pais da cabeça do ramo atual, onde cada operação aparece uma única vez; ao chegar à raiz,
+pressionar desfazer de novo apenas informa com honestidade que não resta histórico para
+desfazer.
+
+As versões das ramos anônimas não são desenhadas na máquina do tempo, então também não são
+clicáveis — para continuar a partir de uma delas é preciso primeiro mudar para o ramo que a
+contém. Só os nós desenhados são versões para as quais se pode voltar com um clique.
+
 \screenshot{ch02-undo-tree}{O grafo da Árvore de desfazer com um nó histórico selecionado e destacado}
 
 \section{Mapeamento de tópicos de ajuda}

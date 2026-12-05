@@ -186,6 +186,21 @@ versiones antiguas para caber, el panel informa de cuántas no se dibujaron en l
 de fingir que se muestran todas. El DAG de historial se guarda con el proyecto, así
 que sigue ahí la próxima vez que lo abras.
 
+Seguir editando después de deshacer deriva una \textbf{rama anónima} desde la versión a la que
+volviste (llamada \texttt{anon-<ULID de commit>}): la cabeza de rama anterior se queda donde
+está como una isla de solo lectura, y las operaciones deshechas se conservan para siempre en
+lugar de tirarse. Deshacer, por tanto, solo mueve el cursor hacia atrás; nunca borra el
+historial.
+
+Una misma operación no se puede deshacer dos veces: deshacer recorre la cadena de primeros
+padres de la cabeza de rama actual, donde cada operación aparece una sola vez; al llegar a la
+raíz, volver a pulsar deshacer informa con honestidad de que ya no queda historial que
+deshacer.
+
+Las versiones de las ramas anónimas no se dibujan en la máquina del tiempo, así que tampoco
+se pueden pulsar — para seguir desde una de ellas hay que cambiar primero a la rama que la
+contiene. Solo los nodos dibujados son versiones a las que se puede volver con un clic.
+
 \screenshot{ch02-undo-tree}{El grafo del árbol de deshacer con un nodo histórico seleccionado y resaltado}
 
 \section{Mapa de temas de ayuda}
