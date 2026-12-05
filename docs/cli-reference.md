@@ -155,7 +155,7 @@ yeban-app --sampler-track <idA> --track-sampler a.sfz \
   多于一个 ⇒ 报错并列出候选（⛔ 不猜）；枚举不到 / 打不开 ⇒ 退出码 **3**（与
   `--import-midi` 同一个桶）。
 - `--midi-in-seconds <n>`：采集时长，默认 **3** 秒，上限 **600** 秒（`MAX_SECONDS`）；
-  超上限或非法数字 ⇒ 用法错误（退出码 **2**）。到点**必然退出**，不会挂住。
+  非法数字 ⇒ 用法错误（退出码 2）；超上限或 ≤ 0 ⇒ 退出码 3（MidiInError::InvalidSeconds，与端口失败同一桶）。到点**必然退出**，不会挂住。
 - `--midi-in-write-notes`：把采到的音符写进工程，每个音符一条 `Op::AddNote`（来源
   `OpOrigin::MidiInput`），**一次提交** ⇒ 可撤销、进提交史；同一命令里的导出与
   `--save-as` 看得到它们。
