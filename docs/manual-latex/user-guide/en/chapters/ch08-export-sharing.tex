@@ -237,7 +237,7 @@ but keep their channel slot. Explicit note channels are preserved per note; only
 notes without a channel fall back to the track slot, and drum tracks are forced
 to channel 9. The PPQ matches the project (960). Constructs beyond notes are not
 guaranteed to fit into SMF; keep using the \texttt{.yeban} container when you
-need the whole project.
+need the whole project. Slides fold into the pitch-bend curve (the standard E0 carrier); when a track's largest bend exceeds ±2 semitones, the encoder writes RPN pitch-bend sensitivity (CC 101/100/6/38) at tick 0 of that channel and rescales every bend to the new range, capped at 24 semitones. The export also writes the key signature (the project's key), the title (the project title, as the conductor track name) and the copyright (the project author, as FF 02); empty strings are not written.
 
 This GUI entry has no file picker and follows the module-path convention: a saved
 project writes into its project directory; an unsaved project writes to

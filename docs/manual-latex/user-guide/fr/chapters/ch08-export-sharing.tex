@@ -232,7 +232,7 @@ piste audible contenant réellement du contenu MIDI exportable (notes ou CC) don
 exportées mais conservent leur emplacement de canal ; les canaux explicites sont conservés note par note,
 seules les notes sans canal retombent sur l'emplacement de la piste, et les pistes de batterie sont forcées
 sur le canal 9 ; le PPQ est celui du projet (960). Les constructions autres que les notes ne sont pas
-garanties de tenir dans un SMF ; pour un projet complet, continuez à utiliser le conteneur \texttt{.yeban}.
+garanties de tenir dans un SMF ; pour un projet complet, continuez à utiliser le conteneur \texttt{.yeban}. Les glissés (slide) sont repliés dans la courbe de pitch bend (porteuse standard E0) ; lorsque la plus grande déviation d'une piste dépasse ±2 demi-tons, l'encodeur écrit la sensibilité de pitch bend RPN (CC 101/100/6/38) au tick 0 du canal et convertit toutes les déviations selon la nouvelle plage, plafonnée à 24 demi-tons. L'export écrit aussi l'armure (la tonalité du projet), le titre (le titre du projet, comme nom de la piste conductor) et le copyright (l'auteur du projet, en FF 02) ; les chaînes vides ne sont pas écrites.
 
 Cette entrée de l'interface n'a pas de boîte de sélection de fichier : le fichier est écrit selon la
 convention de chemin du module — pour un projet déjà enregistré, dans le répertoire du projet ; pour un
