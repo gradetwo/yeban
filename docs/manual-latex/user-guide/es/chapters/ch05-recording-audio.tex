@@ -163,10 +163,9 @@ extensión temporal: recortar el silencio inicial o el exceso final es la limpie
 audio más habitual. Un fundido de entrada sube la cabeza desde el silencio; un
 fundido de salida deja que la cola se apague; un fundido cruzado automático sobre la superposición de dos clips adyacentes elimina una costura brusca solo cuando al menos un clip de la misma pista ya tiene un fundido de entrada o salida explícito; de lo contrario, la superposición se suma en seco.
 
-Los puntos de entrada exactos de estas operaciones (área de parámetros de clip, menú
-contextual o menú Editar) dependen de la compilación que uses; no des por sentado un
-control que no esté presente. Los fundidos cambian solo la envolvente de ganancia,
-nunca los bytes originales del banco de recursos.
+Las entradas de fundido son fijas: cada clip de audio tiene un tirador de 8 px en cada extremo, por encima del borde de recorte. Un clic sin arrastrar avanza ese lado un paso de 24 ticks; arrastrar en horizontal cambia el valor de forma continua por píxeles y confirma una vez al soltar. El valor se detiene en el tope (un lado $\leq$ duración del clip; fundido de entrada + salida $\leq$ duración).
+
+Clic derecho en el clip: «Fundido de entrada 1 pulso», «Fundido de salida 1 pulso», «Fundido de entrada 1 compás», «Fundido de salida 1 compás» fijan ese lado según el compás actual y conservan el otro; «Quitar fundidos» pone ambos a cero. Los fundidos solo se aplican a clips de audio; un clip MIDI se rechaza de forma explícita, sin interruptor falso.
 
 Los fundidos se editan en clips de audio: en los bordes izquierdo y derecho de cada clip hay un tirador de 8 px cerca de la esquina superior. Un clic avanza ese lado 24 ticks; arrastrar lo ajusta de forma continua. El fundido de entrada/salida solo se aplica a clips de audio; los clips MIDI no renderizan fundidos ni aceptan valores de fundido. Fundido de entrada más fundido de salida no puede superar la duración del clip; al llegar al límite, más clics no aumentan el valor, y una escritura fuera de rango se rechaza de forma visible.
 
