@@ -42,7 +42,7 @@
 
 ## 导出分轨（Stems）
 
-- 「文件 → 导出分轨（Stems）...」：每条源节点轨导一份 WAV，交给别的软件混音、
+- 「文件 → 导出分轨（Stems）...」：每条能出信号的轨导一份 WAV，交给别的软件混音、
   或送去母带处理时用这个。**有喂入且能到达主总线的总线/分组轨也出一份总线 stem**：
   内容是该轨在主总线上实际贡献的信号（入边求和经它自己的通路），不是未经处理的输入。
   跳过范围（主总线、空轨、非源节点）见下一条的回执口径。
@@ -51,8 +51,8 @@
 - GUI 默认落点由 `USERPROFILE` 环境变量决定：已设置时落在
   `%USERPROFILE%\Documents\Yeban\stems`（Windows 上通常如此）；未设置时落在
   `TEMP/yeban-stems`；目录不存在会创建。
-- 主总线不出分轨文件，但 GUI 回执会逐条以 `stem-skipped:` 点名；
-  `skippedTracks` 是 MCP 响应与 `stems-manifest.json` 里的字段名；
+- 主总线、空轨和无通路轨不出分轨文件，但 GUI 回执会逐条以 `stem-skipped:` 点名；
+  `skippedTracks`（`masterBusTrack` / `emptyTrack` / `notASourceNode`）是 MCP 响应与 `stems-manifest.json` 里的字段名；
   成功时还会在输出目录写 `stems-manifest.json`，记录每条分轨的
   `trackId`、轨名、文件名、`sha256` 与字节数。
 - 目标文件已存在时整批在渲染前拒绝，不覆盖、不跳过、不改名。

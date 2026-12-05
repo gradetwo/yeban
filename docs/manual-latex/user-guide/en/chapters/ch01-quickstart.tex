@@ -174,10 +174,8 @@ File $\to$ Save Project (Cmd/Ctrl+S) writes back to the original file;
 File $\to$ Save As (Cmd/Ctrl+Shift+S) changes the name or location. Saving is atomic,
 so a power cut mid-write cannot leave a half-written file.
 
-Full-mix WAV export lives in the File menu. Stem export renders each source-node track
-into a 32-bit Float WAV in a fixed output directory, and produces a
-\texttt{stems-manifest.json} index plus a one-line export receipt. The master bus
-produces no file but is named in the skipped list — that is not a dropped track.
+Full-mix WAV export lives in the File menu. Stem export renders every track that can produce signal—source-node tracks plus content-bearing bus/group/Aux tracks that reach the master bus—into a 32-bit Float WAV in a fixed output directory, and produces a
+\texttt{stems-manifest.json} index plus a one-line export receipt. The master bus, empty tracks and tracks with no path produce no file but are named in the skipped list (\texttt{skippedTracks}) — that is not a dropped track.
 
 \screenshot{ch01-export-dialog}{The export dialog and the resulting receipt/toast message}
 

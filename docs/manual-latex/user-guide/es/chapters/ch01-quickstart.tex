@@ -185,10 +185,9 @@ Guardar es atómico, así que un corte de corriente a mitad de escritura no pued
 un archivo a medio escribir.
 
 La exportación WAV de la mezcla completa está en el menú Archivo. La exportación de
-stems renderiza cada pista de nodo fuente en un WAV Float de 32 bits en un directorio
+stems renderiza cada pista capaz de producir señal (pistas de nodo fuente, más pistas de bus/grupo/Aux con contenido que llegan al bus maestro) en un WAV Float de 32 bits en un directorio
 de salida fijo, y produce un índice \texttt{stems-manifest.json} además de un recibo
-de exportación de una línea. El bus maestro no produce ningún archivo, pero aparece
-en la lista de omitidos — eso no es una pista perdida.
+de exportación de una línea. El bus maestro, las pistas vacías y las pistas sin ruta no producen ningún archivo, pero aparecen en la lista de omitidos (\texttt{skippedTracks}) — eso no es una pista perdida.
 
 \screenshot{ch01-export-dialog}{El diálogo de exportación y el recibo/mensaje resultante}
 

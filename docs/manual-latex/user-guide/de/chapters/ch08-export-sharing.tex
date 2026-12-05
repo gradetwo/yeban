@@ -104,12 +104,12 @@ Ein erneuter Klick auf Exportieren während eines laufenden WAV-Exports wird lau
 
 \subsection{Wann Stems verwenden}
 
-Datei $\to$ Stems exportieren... rendert jede Quellknoten-Spur in eine eigene WAV-
+Datei $\to$ Stems exportieren... rendert jede Spur, die ein Signal liefern kann (Quellknoten-Spuren sowie inhaltsführende Bus-/Gruppen-/Aux-Spuren, die den Master-Bus erreichen), in eine eigene WAV-
 Datei, zum Abmischen in einem anderen Programm oder zum Mastering. \textbf{Für jeden Bus/Gruppen-Bus mit Zuführungen,
 der den Master-Bus erreichen kann, wird zusätzlich ein Bus-Stem geschrieben}: sein Inhalt ist der tatsächliche
 Beitrag dieser Spur am Master-Bus (die Summe der Zuführungen über ihren eigenen Pfad), nicht das Rohsignal.
 Der Master-Bus, leere Spuren und Nicht-Quellknoten erzeugen keine Datei, werden aber einzeln in der Liste
-der übersprungenen Spuren genannt — das ist keine verworfene Spur.
+der übersprungenen Spuren (\texttt{skippedTracks}) genannt — das ist keine verworfene Spur.
 
 Jeder Stem rendert den tatsächlichen Beitrag der Quellspur zum Master-Bus (einschließlich ihrer Effektkette); diese Version bietet keinen Dry/Wet-Umschalter, und \texttt{dryRun} im MCP ist eine rein lesende Simulationsvorschau, die nichts mit dem trockenen Signal zu tun hat.
 

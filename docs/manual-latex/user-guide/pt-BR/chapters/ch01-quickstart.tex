@@ -176,9 +176,8 @@ Arquivo $\to$ Salvar como (Cmd/Ctrl+Shift+S) muda o nome ou o local. Salvar é a
 então uma queda de energia no meio da gravação não pode deixar um arquivo escrito pela metade.
 
 A exportação WAV da mixagem completa fica no menu Arquivo. A exportação de stems renderiza
-cada faixa de nó de origem em um WAV Float de 32 bits em um diretório de saída fixo, e produz
-um índice \texttt{stems-manifest.json} mais um recibo de exportação de uma linha. O master bus
-não produz arquivo, mas é nomeado na lista de ignorados — isso não é uma faixa descartada.
+cada faixa capaz de produzir sinal (faixas de nó de origem, mais faixas de barramento/grupo/Aux com conteúdo que chegam ao master bus) em um WAV Float de 32 bits em um diretório de saída fixo, e produz
+um índice \texttt{stems-manifest.json} mais um recibo de exportação de uma linha. O master bus, faixas vazias e faixas sem caminho não produzem arquivo, mas são nomeados na lista de ignorados (\texttt{skippedTracks}) — isso não é uma faixa descartada.
 
 \screenshot{ch01-export-dialog}{A caixa de diálogo de exportação e o recibo/mensagem resultante}
 

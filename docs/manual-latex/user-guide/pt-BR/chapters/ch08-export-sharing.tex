@@ -102,11 +102,11 @@ Clicar novamente em exportar enquanto uma exportação WAV está em andamento é
 
 \subsection{Quando usar stems}
 
-Arquivo $\to$ Exportar stems... renderiza cada faixa de nó de origem em seu próprio WAV,
+Arquivo $\to$ Exportar stems... renderiza cada faixa capaz de produzir sinal (faixas de nó de origem, mais faixas de barramento/grupo/Aux com conteúdo que chegam ao master bus) em seu próprio WAV,
 para mixar em outro programa ou para masterizar. \textbf{Um stem de bus também é gravado para cada bus/grupo
 com entradas que consegue alcançar o master bus}: seu conteúdo é a contribuição real dessa faixa no master bus
 (a soma das entradas pelo seu próprio caminho), não a entrada bruta. O master bus, faixas vazias e nós que não
-são de origem não geram arquivo, mas são nomeados um a um na lista de ignorados — isso não é uma faixa descartada.
+são de origem não geram arquivo, mas são nomeados um a um na lista de ignorados (\texttt{skippedTracks}) — isso não é uma faixa descartada.
 
 Cada stem renderiza a contribuição real da faixa de origem para o master bus (incluindo sua cadeia de efeitos); esta versão não oferece seletor dry/wet, e o \texttt{dryRun} do MCP é uma prévia de simulação somente de leitura, sem relação com o sinal dry.
 

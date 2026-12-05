@@ -179,11 +179,8 @@ Datei $\to$ Speichern unter (Cmd/Ctrl+Shift+S) ändert den Namen oder den Speich
 ist atomar, sodass ein Stromausfall während des Schreibens keine halb geschriebene Datei
 hinterlassen kann.
 
-Der WAV-Export des Gesamtmixes befindet sich im Datei-Menü. Der Stem-Export rendert jede
-Quellknoten-Spur in ein 32-Bit-Float-WAV in einem festen Ausgabeverzeichnis und erzeugt
-einen \texttt{stems-manifest.json}-Index sowie einen einzeiligen Exportbeleg. Der Master-Bus
-erzeugt keine Datei, wird aber in der Liste der übersprungenen Spuren genannt — das ist
-keine verworfene Spur.
+Der WAV-Export des Gesamtmixes befindet sich im Datei-Menü. Der Stem-Export rendert jede Spur, die ein Signal liefern kann (Quellknoten-Spuren sowie inhaltsführende Bus-/Gruppen-/Aux-Spuren, die den Master-Bus erreichen), in ein 32-Bit-Float-WAV in einem festen Ausgabeverzeichnis und erzeugt
+einen \texttt{stems-manifest.json}-Index sowie einen einzeiligen Exportbeleg. Der Master-Bus, leere Spuren und Spuren ohne Pfad erzeugen keine Datei, werden aber in der Liste der übersprungenen Spuren (\texttt{skippedTracks}) genannt — das ist keine verworfene Spur.
 
 \screenshot{ch01-export-dialog}{Der Exportdialog und der daraus resultierende Beleg bzw. die Toast-Meldung}
 
