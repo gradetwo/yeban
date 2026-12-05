@@ -122,6 +122,8 @@ fn reset_restores_defaults_clears_stored_layout_and_keeps_language() {
         plugin_status: Vec::new(),
         // T-FIX-2005100：Settings 加字段后的机械补位（未存过缓冲档位）。
         audio_buffer_size: None,
+        // T-FIX-2005424：Settings 加字段后的机械补位（未存过采样率覆盖）。
+        audio_sample_rate: None,
     })
     .expect("预置设置文件必须写成功");
 

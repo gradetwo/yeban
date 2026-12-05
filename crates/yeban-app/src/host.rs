@@ -6307,6 +6307,10 @@ struct AudioPanelState {
     /// 最近一次枚举的降级/失败提示（枚举错误、设备默认配置降级）。
     /// 状态行每次重写都带上它，⛔ 不让定时器/切输出把提示冲掉。
     panel_notice: String,
+    /// ⭐ T-FIX-2005424：当前输出设备支持的标准采样率
+    /// （[`refresh_audio_panel`] 每次刷新重写；采样率改选时把选择器下标
+    /// 翻译成率。⛔ 不在回调里重查设备 —— 选项必须与界面上那份清单是同一份）。
+    sample_rates: Vec<u32>,
     /// 正在播的测试音句柄 + 起播时刻（定时器到点丢弃句柄收尾）。
     test_tone: Option<(yeban_engine::device::TestToneHandle, std::time::Instant)>,
     /// 面板打开期间的临时输入源（喂输入电平表；关面板即拆）。
@@ -6404,6 +6408,86 @@ pub fn apply_stored_buffer_size(
     config
 }
 
+/// ⭐ T-FIX-2005424：按已存采样率覆盖修正 `EngineConfig`（四处开设备腿共用：
+/// 启动、输出改选、缓冲改选、换工程）。未存过 ⇒ 原样（工程声明值）。
+/// 覆盖只改**设备腿的请求率**，⛔ 不改工程的 `audio_config.sample_rate`；
+/// 设备给不出该率时 `negotiate` 第 ③ 步会回落到设备首选率 + 实时转换。
+#[must_use]
+pub fn apply_stored_sample_rate(
+    mut config: yeban_engine::device::EngineConfig,
+) -> yeban_engine::device::EngineConfig {
+    if let Some(rate) = crate::settings::load().audio_sample_rate
+        && yeban_model::SampleRate::ALL
+            .iter()
+            .any(|known| known.hz() == rate)
+    {
+        config.sample_rate = rate;
+    }
+    config
+}
+
+/// ⭐ T-FIX-2005424：采样率选择器的选项显示文本（纯函数）。首项恒为
+/// “跟随工程（{project} Hz）”—— 选它 = 清除覆盖（`None`）；其后按
+/// `supported` 升序列出各标准率。`supported` 为空时不由本函数兜底：
+/// 面板改写“不支持切换”文案（见 [`audio_sample_rate_unsupported_text`]）。
+#[must_use]
+pub fn audio_sample_rate_labels(supported: &[u32], project_rate: u32) -> Vec<String> {
+    let mut labels = vec![format!("跟随工程（{project_rate} Hz）")];
+    labels.extend(supported.iter().map(|rate| format!("{rate} Hz")));
+    labels
+}
+
+/// ⭐ T-FIX-2005424：已存采样率覆盖在选择器里的下标（纯函数）。已存率在
+/// `supported` 里 ⇒ `1 + 位置`；未存过或已存率当前设备不支持 ⇒ `0`
+/// （跟随工程；覆盖仍留着，换回支持该率的设备时再生效）。
+#[must_use]
+pub fn audio_sample_rate_index(stored: Option<u32>, supported: &[u32]) -> usize {
+    stored
+        .and_then(|rate| supported.iter().position(|known| *known == rate))
+        .map(|position| position + 1)
+        .unwrap_or(0)
+}
+
+/// ⭐ T-FIX-2005424：采样率读数行（纯函数）—— 工程声明率与设备实际率并列。
+/// 任一侧缺失用 “—” / “未接线” 明说，⛔ 不留空白让人猜。
+#[must_use]
+pub fn audio_sample_rate_text(project_rate: Option<u32>, device_rate: Option<u32>) -> String {
+    let project = project_rate
+        .map(|rate| format!("{rate} Hz"))
+        .unwrap_or_else(|| "—".to_owned());
+    let device = device_rate
+        .map(|rate| format!("{rate} Hz"))
+        .unwrap_or_else(|| "未接线".to_owned());
+    format!("工程 {project} · 设备 {device}")
+}
+
+/// ⭐ T-FIX-2005424：采样率不一致的响亮提示（纯函数）。两侧率都到齐且
+/// 不等 ⇒ 点名两侧数值并说明正在实时转换；其余情况（一致 / 任一侧缺失）
+/// ⇒ 空串（面板不显示本行）。
+#[must_use]
+pub fn audio_sample_rate_notice(project_rate: Option<u32>, device_rate: Option<u32>) -> String {
+    match (project_rate, device_rate) {
+        (Some(project), Some(device)) if project != device => {
+            format!("采样率不一致：工程 {project} Hz，设备 {device} Hz，正在实时转换")
+        }
+        _ => String::new(),
+    }
+}
+
+/// ⭐ T-FIX-2005424：“不支持切换”文案（纯函数）。无输出设备 ⇒ 点名无设备；
+/// 设备在但支持的标准率不足 2 个 ⇒ 点名设备不支持切换；其余（≥2 个率）
+/// ⇒ 空串（面板改显示选择器）。
+#[must_use]
+pub fn audio_sample_rate_unsupported_text(has_device: bool, supported_count: usize) -> String {
+    if !has_device {
+        "无输出设备，无法切换采样率".to_owned()
+    } else if supported_count < 2 {
+        "此设备不支持切换采样率".to_owned()
+    } else {
+        String::new()
+    }
+}
+
 fn refresh_audio_panel(
     ui: &MainWindow,
     production: &Rc<RefCell<ProductionLoop>>,
@@ -6457,11 +6541,53 @@ fn refresh_audio_panel(
             .unwrap_or(1) as i32,
     );
     ui.set_buffer_samples(effective_buffer as i32);
+    // ⭐ T-FIX-2005424：采样率选择器的供数 —— 选项来自当前输出设备的
+    // f32 支持范围（后端线程上查）；工程率 = 工程声明值（无工程时回落到
+    // 默认率）；设备实际率 = 协商结果；不一致时响亮提示点名两侧数值。
+    // 支持切换（≥2 个标准率）⇒ 显示选择器；否则显示“不支持切换”文案。
+    let (project_rate, device_rate, has_device) = {
+        let project_rate = port
+            .try_project()
+            .map(|project| project.audio_config.sample_rate.hz());
+        let engine = production.borrow().engine_handle();
+        let engine = engine.borrow();
+        (
+            project_rate,
+            engine
+                .device_negotiated()
+                .map(|negotiated| negotiated.sample_rate),
+            engine.device_name().is_some(),
+        )
+    };
+    let supported = yeban_engine::device::output_device_supported_sample_rates(
+        production.borrow().audio_output_device(),
+    );
+    let effective_project_rate =
+        project_rate.unwrap_or(yeban_engine::device::EngineConfig::default().sample_rate);
+    if supported.len() >= 2 {
+        ui.set_audio_sample_rate_labels(strings(&audio_sample_rate_labels(
+            &supported,
+            effective_project_rate,
+        )));
+        ui.set_audio_sample_rate_index(audio_sample_rate_index(
+            crate::settings::load().audio_sample_rate,
+            &supported,
+        ) as i32);
+    } else {
+        ui.set_audio_sample_rate_labels(strings(&[]));
+        ui.set_audio_sample_rate_index(0);
+    }
+    ui.set_audio_sample_rate_text(audio_sample_rate_text(project_rate, device_rate).into());
+    ui.set_audio_sample_rate_notice(audio_sample_rate_notice(project_rate, device_rate).into());
+    ui.set_audio_sample_rate_unsupported(
+        audio_sample_rate_unsupported_text(has_device, supported.len()).into(),
+    );
     {
         let mut state_mut = state.borrow_mut();
         state_mut.output_names = output_choices.names;
         state_mut.input_names = input_choices.names;
         state_mut.panel_notice = panel_notice.clone();
+        state_mut.sample_rates = supported;
     }
     refresh_audio_status_line(ui, production, &panel_notice);
 }
@@ -7054,6 +7180,7 @@ pub fn wire_audio_settings(
         input_names: vec![None],
         input_name: stored.audio_input_device.clone(),
         panel_notice: String::new(),
+        sample_rates: Vec::new(),
         test_tone: None,
         input_test: None,
         timer: slint::Timer::default(),
@@ -7193,9 +7320,9 @@ pub fn wire_audio_settings(
             // 状态行写明原因 + 错误 toast，⛔ 不假装切换成功。
             match port.try_project() {
                 Some(project) => {
-                    let config = apply_stored_buffer_size(
+                    let config = apply_stored_sample_rate(apply_stored_buffer_size(
                         yeban_engine::device::EngineConfig::from_project(&project),
-                    );
+                    ));
                     // ⚠ **同一个坑的第三处**（前两处见下面 `reload` / `open_device` 旁的注释）：
                     // `match production.borrow_mut().open_device(..) { … }` 会让那个 `RefMut`
                     // **活着穿过整个 `match`** ⇒ `Ok` 分支里 `refresh_audio_status_line` 第一行
@@ -7300,7 +7427,11 @@ pub fn wire_audio_settings(
             ui.set_buffer_samples(frames as i32);
             match port.try_project() {
                 Some(project) => {
-                    let mut config = yeban_engine::device::EngineConfig::from_project(&project);
+                    // ⭐ T-FIX-2005424：缓冲改选重开设备腿也要套用已存采样率覆盖
+                    // （否则一次缓冲切换会把用户选的率悄悄打回工程声明值）。
+                    let mut config = apply_stored_sample_rate(
+                        yeban_engine::device::EngineConfig::from_project(&project),
+                    );
                     config.block_frames = frames;
                     // 先把结局结算成一个值，再进 `match`（同输出改选：`borrow_mut`
                     // 不能活着穿过 `match`，否则 release 构建直接 abort）。
@@ -7343,6 +7474,93 @@ pub fn wire_audio_settings(
                     report_notice(
                         &ui,
                         &format!("缓冲大小已保存为 {frames} 帧（下次打开工程时生效）。"),
+                        false,
+                    );
+                }
+            }
+        });
+    }
+
+    // ------------------------------------------------------------ 采样率改选
+    // ⭐ T-FIX-2005424：面板里的采样率选择。沿用缓冲改选同款纪律：
+    // 存设置 → 有工程时按新覆盖重开设备腿（失败两处回滚：设置 + 界面下标，
+    // 状态行写明原因）；无工程时只存设置，下次开设备腿时生效。
+    // 下标 0 = 跟随工程（清除覆盖）；下标 ≥1 = state.sample_rates 里
+    // 对应率（与界面上那份清单同一份，⛔ 不重查设备）。覆盖只改设备腿的
+    // 请求率，⛔ 不改工程的 audio_config.sample_rate。
+    {
+        let weak = ui.as_weak();
+        let production = Rc::clone(&production);
+        let state = Rc::clone(&state);
+        let port = Rc::clone(&port);
+        ui.on_audio_sample_rate_picked(move |index| {
+            let Some(ui) = weak.upgrade() else {
+                debug_assert!(false, "MainWindow 在回调执行期间被销毁");
+                return;
+            };
+            let rate = if index == 0 {
+                None
+            } else {
+                let state_ref = state.borrow();
+                let Some(rate) = state_ref.sample_rates.get(index as usize - 1).copied() else {
+                    return; // 模型已刷新 ⇒ 这一击的下标过期，忽略（⛔ 不猜）。
+                };
+                Some(rate)
+            };
+            let previous = crate::settings::load().audio_sample_rate;
+            crate::settings::save_audio_sample_rate(rate);
+            // 写回失败 ⇒ 错误级常驻提示（T-FIX-299）。
+            report_pending_settings_warnings(&ui);
+            ui.set_audio_sample_rate_index(index);
+            match port.try_project() {
+                Some(project) => {
+                    let config = apply_stored_sample_rate(apply_stored_buffer_size(
+                        yeban_engine::device::EngineConfig::from_project(&project),
+                    ));
+                    // 先把结局结算成一个值，再进 `match`（同输出改选：`borrow_mut`
+                    // 不能活着穿过 `match`，否则 release 构建直接 abort）。
+                    let opened = production.borrow_mut().open_device(config);
+                    match opened {
+                        Ok(_) => {
+                            refresh_audio_panel(&ui, &production, &state, &port);
+                            let picked = rate.map_or_else(
+                                || {
+                                    format!(
+                                        "跟随工程（{} Hz）",
+                                        project.audio_config.sample_rate.hz()
+                                    )
+                                },
+                                |rate| format!("{rate} Hz"),
+                            );
+                            report_notice(
+                                &ui,
+                                &format!("采样率已切换为 {picked}（已生效并保存）。"),
+                                false,
+                            );
+                        }
+                        Err(error) => {
+                            // 失败即回滚选择（设置 + 界面下标），
+                            // 不把“没生效的率”留成下次启动的坏默认值。
+                            crate::settings::save_audio_sample_rate(previous);
+                            report_pending_settings_warnings(&ui);
+                            ui.set_audio_sample_rate_index(audio_sample_rate_index(
+                                previous,
+                                &state.borrow().sample_rates,
+                            ) as i32);
+                            let text = format!("切换采样率失败：{error}；已回退到原采样率");
+                            ui.set_audio_device_status(text.clone().into());
+                            ui.set_toast_message(text.into());
+                            ui.set_toast_is_error(true);
+                            ui.set_show_floating_toast(true);
+                        }
+                    }
+                }
+                None => {
+                    let picked =
+                        rate.map_or_else(|| "跟随工程".to_owned(), |rate| format!("{rate} Hz"));
+                    report_notice(
+                        &ui,
+                        &format!("采样率已保存为 {picked}（下次打开工程时生效）。"),
                         false,
                     );
                 }
@@ -18250,9 +18468,9 @@ impl PortOpenProject {
                             // 只在换工程前设备腿活跃时重开：启动时就没声卡的机器不去反复试，
                             // 保持"控制驱动（无声但走带正常）"的既有降级形态。
                             if device_was_active {
-                                let config = apply_stored_buffer_size(
+                                let config = apply_stored_sample_rate(apply_stored_buffer_size(
                                     yeban_engine::device::EngineConfig::from_project(project),
-                                );
+                                ));
                                 // 同形（判据表达式里 `borrow_mut`），但两个分支都**不再借**
                                 // `production` ⇒ 当前安全。仍统一成「先结算再 match」：这个形状
                                 // 只差一行注释就会变成上面那个 abort（⛔ 不给第三次留门）。

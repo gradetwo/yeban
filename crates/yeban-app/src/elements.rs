@@ -3835,6 +3835,44 @@ impl ElementRegistry {
             "缓冲大小选择（档位 64/128/256/512/1024/2048 帧）",
             false,
         );
+        // ⭐ `T-FIX-2005424`：采样率读数 + 不一致提示 + 切换入口
+        // （工程率/设备实际率并列；不一致时点名两侧数值；设备支持切换
+        // 才给选择器，否则写明不支持）。
+        registry.add(
+            "audio-sample-rate-label",
+            ElementKind::Text,
+            "dialogs/audio_settings_dialog.slint",
+            "采样率标签",
+            false,
+        );
+        registry.add(
+            "audio-sample-rate-selector",
+            ElementKind::Combobox,
+            "dialogs/audio_settings_dialog.slint",
+            "采样率选择（首项 = 跟随工程，其后为设备支持的标准率）",
+            false,
+        );
+        registry.add(
+            "audio-sample-rate-text",
+            ElementKind::Text,
+            "dialogs/audio_settings_dialog.slint",
+            "工程/设备采样率读数（宿主供数）",
+            false,
+        );
+        registry.add(
+            "audio-sample-rate-notice",
+            ElementKind::Text,
+            "dialogs/audio_settings_dialog.slint",
+            "采样率不一致提示（一致时为空）",
+            false,
+        );
+        registry.add(
+            "audio-sample-rate-unsupported",
+            ElementKind::Text,
+            "dialogs/audio_settings_dialog.slint",
+            "设备不支持切换采样率文案（可切换时为空）",
+            false,
+        );
         registry.add(
             "audio-device-status",
             ElementKind::Text,

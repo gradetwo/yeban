@@ -52,7 +52,7 @@ use cpal::{
     SupportedStreamConfig, SupportedStreamConfigRange,
 };
 use thiserror::Error;
-use yeban_model::YebanProjectV1;
+use yeban_model::{SampleRate, YebanProjectV1};
 
 use crate::block::DEFAULT_BLOCK_FRAMES;
 use crate::input_monitor::InputMonitorProducer;
@@ -968,6 +968,44 @@ pub fn enumerate_output_devices() -> Result<Vec<DeviceInfo>, DeviceError> {
     on_audio_thread(enumerate_output_devices_here)
 }
 
+/// ⭐ T-FIX-2005424：当前输出设备支持的标准采样率（见 [`supported_sample_rates`]）。
+///
+/// 与 [`enumerate_output_devices`] 同款线程纪律：查询走**后端线程**
+/// （`on_audio_thread`；Windows 上 cpal 的进程级 `IMMDeviceEnumerator`
+/// 公寓绑死问题，见 T-FIX-225）。查不到（无后端线程 / 设备不在场 / 范围读
+/// 失败）⇒ 返回空 —— 调用方（音频设置面板）据此写明不支持切换，
+/// ⛔ 不把失败静默成“只有一个率”。
+#[must_use]
+pub fn output_device_supported_sample_rates(device_name: Option<&str>) -> Vec<u32> {
+    let name = device_name.map(str::to_owned);
+    on_audio_thread(move || output_device_supported_sample_rates_here(name.as_deref()))
+        .unwrap_or_default()
+}
+
+/// [`output_device_supported_sample_rates`] 的本体：只在后端线程上执行。
+///
+/// Windows 上由自研 WASAPI 腿回答：`probe` 给出的可协商范围只有混音格式那
+/// 一个点（`wasapi_output::supported_range`），所以结果恒为单个率 ⇒
+/// 面板写明不支持切换（共享模式下换格式要独占模式，本仓不支持独占）。
+#[cfg(windows)]
+fn output_device_supported_sample_rates_here(
+    device_name: Option<&str>,
+) -> Result<Vec<u32>, DeviceError> {
+    let target = wasapi_output::probe(device_name)?;
+    Ok(supported_sample_rates(&target.supported))
+}
+
+/// [`output_device_supported_sample_rates`] 的本体：只在后端线程上执行。
+#[cfg(not(windows))]
+fn output_device_supported_sample_rates_here(
+    device_name: Option<&str>,
+) -> Result<Vec<u32>, DeviceError> {
+    let host = cpal::default_host();
+    let device = select_output_device(&host, device_name)?;
+    let supported: Vec<SupportedStreamConfigRange> = device.supported_output_configs()?.collect();
+    Ok(supported_sample_rates(&supported))
+}
+
 /// [`enumerate_output_devices`] 的本体：只在后端线程上执行。
 ///
 /// Windows 上由自研 WASAPI 腿回答（[`wasapi_output::enumerate_outputs`]）：输出设备的
@@ -1291,6 +1329,29 @@ pub fn negotiate_traced(
         Err(error) => trace.push(format!("negotiate: failed: {error}")),
     }
     (result, trace)
+}
+
+/// ⭐ T-FIX-2005424：设备支持的标准采样率（**纯函数**，不触碰真实设备 ⇒ CI 可单测）。
+///
+/// 从一组已枚举到的 `SupportedStreamConfigRange` 里挑出本工程认识的标准率
+/// （`SampleRate::ALL`：44100/48000/88200/96000/192000，升序）：某率当选 ⇔
+/// 至少一条 **f32** 范围含它（`negotiate` 第 ①/② 步能用的率；通道数不限 ——
+/// 第 ② 步接受设备通道数）。只认标准率：cpal 范围常报 `8000..=192000` 这类
+/// 连续区间，直接全列会给用户一堆工程不支持的怪率。
+///
+/// 用途：「设置 → 音频」采样率选择器的选项来源。返回空 ⇒ 设备不可读/无 f32
+/// 范围 ⇒ 面板写明不支持切换（⛔ 不编一个率出来）。
+#[must_use]
+pub fn supported_sample_rates(supported: &[SupportedStreamConfigRange]) -> Vec<u32> {
+    SampleRate::ALL
+        .iter()
+        .map(|rate| rate.hz())
+        .filter(|rate| {
+            supported.iter().any(|range| {
+                range.sample_format() == SampleFormat::F32 && range.contains_rate(*rate)
+            })
+        })
+        .collect()
 }
 
 /// [`negotiate`] 的实现本体；`trace` 逐行记录每一步（见 [`negotiate_traced`]）。
@@ -4118,6 +4179,61 @@ mod tests {
         assert_eq!(got.channels, 4);
         // 128 在 32..=512 内 → 仍然写 Fixed
         assert_eq!(got.buffer_size, BufferSize::Fixed(128));
+    }
+
+    /// ⭐ T-FIX-2005424：只列标准率、不列怪率、非 f32 范围不算。
+    #[test]
+    fn supported_sample_rates_only_lists_standard_rates_in_f32_ranges() {
+        // 连续区间 8000..=192000（f32）⇒ 只列 5 个标准率。
+        let ranges = [fake_range(
+            2,
+            8_000,
+            192_000,
+            SupportedBufferSize::Unknown,
+            SampleFormat::F32,
+        )];
+        assert_eq!(
+            supported_sample_rates(&ranges),
+            vec![44_100, 48_000, 88_200, 96_000, 192_000]
+        );
+        // 44100-only ⇒ 只有 44100。
+        let ranges = [fake_range(
+            2,
+            44_100,
+            44_100,
+            SupportedBufferSize::Unknown,
+            SampleFormat::F32,
+        )];
+        assert_eq!(supported_sample_rates(&ranges), vec![44_100]);
+        // 非 f32 范围不算 ⇒ 空。
+        let ranges = [fake_range(
+            2,
+            8_000,
+            192_000,
+            SupportedBufferSize::Unknown,
+            SampleFormat::I16,
+        )];
+        assert!(supported_sample_rates(&ranges).is_empty());
+        // 空范围 ⇒ 空。
+        assert!(supported_sample_rates(&[]).is_empty());
+        // 两个范围各含一个率 ⇒ 并集（升序）。
+        let ranges = [
+            fake_range(
+                2,
+                44_100,
+                44_100,
+                SupportedBufferSize::Unknown,
+                SampleFormat::F32,
+            ),
+            fake_range(
+                2,
+                48_000,
+                48_000,
+                SupportedBufferSize::Unknown,
+                SampleFormat::F32,
+            ),
+        ];
+        assert_eq!(supported_sample_rates(&ranges), vec![44_100, 48_000]);
     }
 
     #[test]

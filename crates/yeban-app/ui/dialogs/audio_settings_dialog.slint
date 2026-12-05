@@ -22,7 +22,7 @@
 //
 // ## 键盘（与导出对话框同款 D-UI-19 焦点闭环）
 //
-// 六格闭环：输出选择器 / 输入选择器 / 缓冲大小选择器 / 播放测试音 / 刷新设备 / ✕ 关闭。
+// 七格闭环：输出选择器 / 输入选择器 / 缓冲大小选择器 / 采样率选择器 / 播放测试音 / 刷新设备 / ✕ 关闭。
 // `Tab` / `Shift+Tab` 在 `audio-trap` 里轮转并 `accept`；`Esc` 调既有
 // `close` 回调；选择器格上的 `Return` / `Space` 展开/收起它自己的清单。
 // 清单行可用鼠标点按，也带无障碍默认动作（读屏可达）。
@@ -49,8 +49,17 @@ export component AudioSettingsDialog inherits Rectangle {
     /// ⭐ T-FIX-2005100：缓冲档位选项（宿主供数，`N smp`）与当前下标。
     in-out property <[string]> buffer-labels: [];
     in-out property <int> buffer-index: 0;
+    /// ⭐ T-FIX-2005424：采样率选项（宿主供数）与当前下标。选项为空 ⇒
+    /// 设备不支持切换（面板改写“不支持切换”文案，不显示选择器）。
+    in-out property <[string]> sample-rate-labels: [];
+    in-out property <int> sample-rate-index: 0;
+    /// ⭐ T-FIX-2005424：工程/设备采样率读数（宿主拼出的纯文本）与
+    /// 不一致提示（一致时为空串）、“不支持切换”文案（可切换时为空串）。
+    in property <string> sample-rate-text: "";
+    in property <string> sample-rate-notice: "";
+    in property <string> sample-rate-unsupported: "";
 
-    // 哪一个选择器的清单正展开：0 = 都没展开 / 1 = 输出 / 2 = 输入 / 3 = 缓冲大小。
+    // 哪一个选择器的清单正展开：0 = 都没展开 / 1 = 输出 / 2 = 输入 / 3 = 缓冲大小 / 4 = 采样率。
     // 纯视图态（⛔ 不进宿主、不落盘）：选择本身走下面的回调。
     property <int> expanded: 0;
 
@@ -63,6 +72,9 @@ export component AudioSettingsDialog inherits Rectangle {
     callback input-latency-edited(string);
     /// ⭐ T-FIX-2005100：缓冲档位改选（下标进档位表），由宿主解析/落盘/重开设备腿。
     callback buffer-size-picked(int);
+    /// ⭐ T-FIX-2005424：采样率改选（下标进采样率选项表；0 = 跟随工程），
+    /// 由宿主解析/落盘/重开设备腿。
+    callback sample-rate-picked(int);
 
     // 当前选择的安全读数（下标越界 ⇒ 空串，⛔ 不让界面下标炸掉渲染）。
     out property <string> output-current:
@@ -74,6 +86,9 @@ export component AudioSettingsDialog inherits Rectangle {
     out property <string> buffer-current:
         root.buffer-index >= 0 && root.buffer-index < root.buffer-labels.length
             ? root.buffer-labels[root.buffer-index] : "";
+    out property <string> sample-rate-current:
+        root.sample-rate-index >= 0 && root.sample-rate-index < root.sample-rate-labels.length
+            ? root.sample-rate-labels[root.sample-rate-index] : "";
 
     background: Tokens.mask-black.with-alpha(0.65);
     clip: true;
@@ -119,7 +134,7 @@ export component AudioSettingsDialog inherits Rectangle {
         Rectangle {
             // 高 DPI（T-FIX-2003214）：设计尺寸是上限，收缩与夹取口径见 Tokens.modal-inset。
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(520px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(604px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -142,7 +157,7 @@ export component AudioSettingsDialog inherits Rectangle {
                 font-size: Tokens.font-size-xl;
             }
 
-            // 关闭（✕）：焦点闭环第 4 格。
+            // 关闭（✕）：焦点闭环第 7 格。
             Rectangle {
                 x: parent.width - 36px;
                 y: Tokens.space-4;
@@ -415,6 +430,133 @@ export component AudioSettingsDialog inherits Rectangle {
                 }
             }
 
+            // ------------------------------------------------------------ 采样率
+            // ⭐ T-FIX-2005424：工程/设备采样率读数 + 不一致提示 + 切换入口。
+            // 读数与提示由宿主供数（纯文本）；选择器是与缓冲大小同款手绘控件。
+            // 设备不支持切换（选项为空）⇒ 不显示选择器，改写“不支持切换”文案。
+            UiText {
+                x: Tokens.space-6;
+                y: 222px;
+                width: parent.width - 48px;
+                height: 16px;
+                text: @tr("采样率");
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                accessible-role: text;
+                accessible-id: "audio-sample-rate-label";
+                accessible-label: @tr("采样率");
+            }
+
+            Rectangle {
+                x: Tokens.space-6;
+                y: 242px;
+                width: parent.width - 48px;
+                height: 28px;
+                visible: root.sample-rate-labels.length > 0;
+                background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: root.expanded == 4 ? Tokens.gold : Tokens.line-strong;
+                accessible-role: combobox;
+                accessible-id: "audio-sample-rate-selector";
+                accessible-label: @tr("采样率选择");
+                accessible-action-default => { root.expanded = root.expanded == 4 ? 0 : 4; }
+
+                audio-sample-rate-selector-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Return || event.text == Key.Space) {
+                            root.expanded = root.expanded == 4 ? 0 : 4;
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+
+                UiText {
+                    x: Tokens.space-4;
+                    y: 0;
+                    width: parent.width - 96px;
+                    height: parent.height;
+                    text: root.sample-rate-current;
+                    color: Tokens.gold-bright;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                UiText {
+                    x: parent.width - 72px;
+                    y: 0;
+                    width: 60px;
+                    height: parent.height;
+                    text: @tr("更换");
+                    color: Tokens.ink-2;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.expanded = root.expanded == 4 ? 0 : 4; }
+                }
+            }
+
+            // 不支持切换：占选择器同款位置，写明原因（不显示选择器）。
+            UiText {
+                x: Tokens.space-6;
+                y: 242px;
+                width: parent.width - 48px;
+                height: 28px;
+                visible: root.sample-rate-labels.length == 0;
+                text: root.sample-rate-unsupported;
+                color: Tokens.ink-2;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                accessible-role: text;
+                accessible-id: "audio-sample-rate-unsupported";
+                accessible-label: root.sample-rate-unsupported;
+            }
+
+            // 工程/设备采样率读数（宿主拼出的纯文本）。
+            UiText {
+                x: Tokens.space-6;
+                y: 274px;
+                width: parent.width - 48px;
+                height: 16px;
+                text: root.sample-rate-text;
+                color: Tokens.ink-1;
+                font-size: Tokens.font-size-xs;
+                wrap: word-wrap;
+                accessible-role: text;
+                accessible-id: "audio-sample-rate-text";
+                accessible-label: root.sample-rate-text;
+            }
+
+            // 不一致提示（一致时为空串）。
+            UiText {
+                x: Tokens.space-6;
+                y: 292px;
+                width: parent.width - 48px;
+                height: 16px;
+                text: root.sample-rate-notice;
+                color: Tokens.gold;
+                font-size: Tokens.font-size-xs;
+                wrap: word-wrap;
+                accessible-role: text;
+                accessible-id: "audio-sample-rate-notice";
+                accessible-label: root.sample-rate-notice;
+            }
+
             // ------------------------------------------------------------ 状态行
             // T-FIX-153：状态行文本由宿主拼出（设备名 + 采样率 + 声道 + 缓冲 +
             // 名义时延 + 重采样提示），长设备名/错误会超过原来的 36px（2 行）被
@@ -422,7 +564,7 @@ export component AudioSettingsDialog inherits Rectangle {
             // 都能完整读到；仍保留 `clip` 与 `word-wrap`，超出 4 行的极端串不越界。
             Rectangle {
                 x: Tokens.space-6;
-                y: 226px;
+                y: 310px;
                 width: parent.width - 48px;
                 height: 60px;
                 clip: true;
@@ -450,7 +592,7 @@ export component AudioSettingsDialog inherits Rectangle {
             // 两者 y 相差一行高度，不再相交。
             UiText {
                 x: Tokens.space-6;
-                y: 292px;
+                y: 376px;
                 width: parent.width - 48px;
                 height: 16px;
                 text: @tr("输入电平（面板打开期间）");
@@ -463,7 +605,7 @@ export component AudioSettingsDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 310px;
+                y: 394px;
                 width: parent.width - 48px;
                 height: 16px;
 
@@ -486,7 +628,7 @@ export component AudioSettingsDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 330px;
+                y: 414px;
                 width: parent.width - 48px;
                 height: 14px;
                 background: Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void;
@@ -507,9 +649,10 @@ export component AudioSettingsDialog inherits Rectangle {
             // ------------------------------------------------------------ 测试与刷新
             // T-FIX-153：为状态行/电平拆行让位，整组下移到 y=306（仍在面板内）。
             // T-FIX-2005100：缓冲大小选择器插在输入选择器与状态行之间，下方整组下移到 y=352（仍在面板内）。
+            // T-FIX-2005424：采样率区段插在缓冲大小与状态行之间，下方整组下移到 y=436（仍在面板内）。
             Rectangle {
                 x: Tokens.space-6;
-                y: 352px;
+                y: 436px;
                 width: 160px;
                 height: 32px;
                 background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
@@ -559,7 +702,7 @@ export component AudioSettingsDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6 + 176px;
-                y: 352px;
+                y: 436px;
                 width: 140px;
                 height: 32px;
                 background: Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-raised;
@@ -610,7 +753,7 @@ export component AudioSettingsDialog inherits Rectangle {
             // ------------------------------------------------------------ 输入延迟（T-FIX-2005295）
             UiText {
                 x: Tokens.space-6;
-                y: 392px;
+                y: 476px;
                 width: 140px;
                 height: 24px;
                 text: @tr("输入延迟（毫秒）");
@@ -624,7 +767,7 @@ export component AudioSettingsDialog inherits Rectangle {
 
             audio-input-latency-field := ImeAwareTextInput {
                 x: Tokens.space-6 + 148px;
-                y: 392px;
+                y: 476px;
                 width: 96px;
                 height: 24px;
                 text <=> root.input-latency-text;
@@ -642,7 +785,7 @@ export component AudioSettingsDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6 + 252px;
-                y: 392px;
+                y: 476px;
                 width: parent.width - 300px;
                 height: 24px;
                 text: @tr("留空 = 未测量（录音时不补偿并响亮提示）；填入后按本机采样率换算并前移落点。");
@@ -655,11 +798,11 @@ export component AudioSettingsDialog inherits Rectangle {
 
             // ------------------------------------------------------------ 说明行
             // T-FIX-153：原文案约 100 字，在 30px（2 行）里 word-wrap 首行就被
-            // 挤掉/裁断。下移到 y=424 并加高到 84px（约 5 行 10px 字），整段
-            // 说明能完整换行显示；424+84=508 < 面板底 520，不越界（T-FIX-2005100：缓冲选择器挤占 4px）。
+            // 挤掉/裁断。下移到 y=508 并加高到 84px（约 5 行 10px 字），整段
+            // 说明能完整换行显示；508+84=592 < 面板底 604，不越界（T-FIX-2005424：采样率区段挤占 84px）。
             UiText {
                 x: Tokens.space-6;
-                y: 424px;
+                y: 508px;
                 width: parent.width - 48px;
                 height: 84px;
                 text: @tr("设备选择会存入设置，下次启动按所选设备打开；所选设备不在场时会响亮报错，不会静默改用默认设备。状态行中的缓冲毫秒为名义值（缓冲帧数 ÷ 采样率），非实测往返延迟。");
@@ -841,19 +984,77 @@ export component AudioSettingsDialog inherits Rectangle {
                     }
                 }
             }
+
+            // ------------------------------------------------------------ 采样率清单（展开时）
+            if root.expanded == 4 : Rectangle {
+                x: Tokens.space-6;
+                y: 272px;
+                width: parent.width - 48px;
+                height: Math.min(root.sample-rate-labels.length * 26px, 156px);
+                background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: Tokens.gold;
+                clip: true;
+
+                Flickable {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    content-height: root.sample-rate-labels.length * 26px;
+
+                    VerticalLayout {
+                        width: parent.width;
+                        for label[index] in root.sample-rate-labels : Rectangle {
+                            height: 26px;
+                            background: index == root.sample-rate-index ? Tokens.gold-deep : transparent;
+                            accessible-role: button;
+                            accessible-label: label;
+                            accessible-action-default => {
+                                root.sample-rate-picked(index);
+                                root.expanded = 0;
+                            }
+
+                            UiText {
+                                x: Tokens.space-4;
+                                y: 0;
+                                width: parent.width - 24px;
+                                height: parent.height;
+                                text: label;
+                                color: Tokens.ink-1;
+                                font-size: Tokens.font-size-xs;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => {
+                                    root.sample-rate-picked(index);
+                                    root.expanded = 0;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
     // ---- 焦点读数（D-UI-19 口径：从 Slint 自己的 has-focus 推导）--------------
-    /// 六格闭环的当前格：`0` 输出选择器 / `1` 输入选择器 / `2` 缓冲大小选择器 /
-    /// `3` 播放测试音 / `4` 刷新设备 / `5` ✕ 关闭 / `-1` 不在模态内。
+    /// 七格闭环的当前格：`0` 输出选择器 / `1` 输入选择器 / `2` 缓冲大小选择器 /
+    /// `3` 采样率选择器 / `4` 播放测试音 / `5` 刷新设备 / `6` ✕ 关闭 / `-1` 不在模态内。
     out property <int> focused-control:
         audio-output-selector-focus.has-focus ? 0
         : audio-input-selector-focus.has-focus ? 1
         : audio-buffer-size-selector-focus.has-focus ? 2
-        : audio-test-tone-focus.has-focus ? 3
-        : audio-refresh-focus.has-focus ? 4
-        : audio-settings-close-focus.has-focus ? 5
+        : audio-sample-rate-selector-focus.has-focus ? 3
+        : audio-test-tone-focus.has-focus ? 4
+        : audio-refresh-focus.has-focus ? 5
+        : audio-settings-close-focus.has-focus ? 6
         : -1;
 
     /// 打开时由宿主调用：焦点进第一格（输出选择器）。
@@ -861,7 +1062,7 @@ export component AudioSettingsDialog inherits Rectangle {
         audio-output-selector-focus.focus();
     }
 
-    /// 六格的唯一「序号 → 控件」表（轮转只做序号加减，取焦一律走这里）。
+    /// 七格的唯一「序号 → 控件」表（轮转只做序号加减，取焦一律走这里）。
     public function focus-control(index: int) {
         if (index == 0) {
             audio-output-selector-focus.focus();
@@ -870,15 +1071,17 @@ export component AudioSettingsDialog inherits Rectangle {
         } else if (index == 2) {
             audio-buffer-size-selector-focus.focus();
         } else if (index == 3) {
-            audio-test-tone-focus.focus();
+            audio-sample-rate-selector-focus.focus();
         } else if (index == 4) {
-            audio-refresh-focus.focus();
+            audio-test-tone-focus.focus();
         } else if (index == 5) {
+            audio-refresh-focus.focus();
+        } else if (index == 6) {
             audio-settings-close-focus.focus();
         }
     }
 
-    /// `Tab`：六格正向闭环；`-1` ⇒ 落回第一格。
+    /// `Tab`：七格正向闭环；`-1` ⇒ 落回第一格。
     public function focus-next-control() {
         if (root.focused-control == 0) {
             root.focus-control(1);
@@ -890,6 +1093,8 @@ export component AudioSettingsDialog inherits Rectangle {
             root.focus-control(4);
         } else if (root.focused-control == 4) {
             root.focus-control(5);
+        } else if (root.focused-control == 5) {
+            root.focus-control(6);
         } else {
             root.focus-control(0);
         }
@@ -907,8 +1112,10 @@ export component AudioSettingsDialog inherits Rectangle {
             root.focus-control(3);
         } else if (root.focused-control == 5) {
             root.focus-control(4);
-        } else {
+        } else if (root.focused-control == 6) {
             root.focus-control(5);
+        } else {
+            root.focus-control(6);
         }
     }
 }

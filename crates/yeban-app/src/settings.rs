@@ -653,6 +653,11 @@ pub struct Settings {
     /// 只接受 [`AUDIO_BUFFER_SIZE_OPTIONS`] 里的档位；键缺失/类型错/
     /// 不在档位表 ⇒ `None`。
     pub audio_buffer_size: Option<u32>,
+    /// ⭐ T-FIX-2005424：用户在「设置 → 音频」里选定的**设备采样率覆盖**
+    /// （Hz，本机配置，不进工程）。`None` = 从未选过 ⇒ 开设备腿时用工程声明的
+    /// `audio_config.sample_rate`。只接受 `SampleRate::ALL` 里的标准率；
+    /// 键缺失/类型错/非标准率 ⇒ `None`。
+    pub audio_sample_rate: Option<u32>,
 }
 
 /// T-FIX-2005008：智能下载开关的启动判决（纯函数）。从未存过 ⇒ 默认开
@@ -953,6 +958,7 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         plugin_status: parse_plugin_status(&value),
         input_latency_ms: parse_input_latency_ms(&value),
         audio_buffer_size: parse_audio_buffer_size(&value),
+        audio_sample_rate: parse_audio_sample_rate(&value),
     }
 }
 
@@ -980,6 +986,18 @@ fn parse_audio_buffer_size(root: &serde_json::Value) -> Option<u32> {
     let value = root.get("audio_buffer_size")?.as_u64()?;
     let value = u32::try_from(value).ok()?;
     AUDIO_BUFFER_SIZE_OPTIONS.contains(&value).then_some(value)
+}
+
+/// ⭐ T-FIX-2005424：解析设备采样率覆盖（Hz）。只接受 `SampleRate::ALL`
+/// 里的标准率（44100/48000/88200/96000/192000）；键缺失、类型错、非整数、
+/// 非标准率 ⇒ `None`（= 从未选过，开设备腿时用工程声明值）。
+fn parse_audio_sample_rate(root: &serde_json::Value) -> Option<u32> {
+    let value = root.get("audio_sample_rate")?.as_u64()?;
+    let value = u32::try_from(value).ok()?;
+    yeban_model::SampleRate::ALL
+        .iter()
+        .any(|rate| rate.hz() == value)
+        .then_some(value)
 }
 
 /// ⭐ T-FIX-2005100：本次开设备腿的生效缓冲帧数（纯函数）。已存档位优先
@@ -1702,6 +1720,11 @@ fn save_to_unlocked(path: &Path, settings: &Settings) -> io::Result<()> {
     if let Some(frames) = settings.audio_buffer_size {
         object.insert("audio_buffer_size".to_owned(), serde_json::json!(frames));
     }
+    // ⭐ T-FIX-2005424：采样率覆盖是"显式选择"；`None`（从未选过）不落键，
+    // `Some` 必须落键 —— 它和"没有选过"在下次启动的生效值上是两件事。
+    if let Some(rate) = settings.audio_sample_rate {
+        object.insert("audio_sample_rate".to_owned(), serde_json::json!(rate));
+    }
     if !settings.plugin_status.is_empty() {
         let items: Vec<serde_json::Value> = settings
             .plugin_status
@@ -1802,6 +1825,15 @@ pub fn save_input_latency_ms(ms: Option<f32>) {
 /// 写失败只记待发警告，不让一次面板编辑变成失败。
 pub fn save_audio_buffer_size(frames: Option<u32>) {
     if let Err(error) = update(|settings| settings.audio_buffer_size = frames) {
+        record_save_failure(SaveFailureSubject::AudioDevices, &error);
+    }
+}
+
+/// ⭐ T-FIX-2005424：保存设备采样率覆盖；`None` = 清回"从未选过"
+/// （生效值回落到工程声明值）。与 [`save_audio_buffer_size`] 同款契约：
+/// 写失败只记待发警告，不让一次面板编辑变成失败。
+pub fn save_audio_sample_rate(rate: Option<u32>) {
+    if let Err(error) = update(|settings| settings.audio_sample_rate = rate) {
         record_save_failure(SaveFailureSubject::AudioDevices, &error);
     }
 }
@@ -2423,6 +2455,7 @@ mod tests {
             plugin_status: Vec::new(),
             input_latency_ms: None,
             audio_buffer_size: None,
+            audio_sample_rate: None,
         };
         save_to(&path, &settings).expect("临时目录写设置必须成功");
         let text = std::fs::read_to_string(&path).expect("刚写的文件必须能读");
@@ -2664,6 +2697,58 @@ mod tests {
         assert_eq!(resolve_audio_buffer_frames(Some(512), 256), 512);
         assert_eq!(resolve_audio_buffer_frames(None, 256), 256);
         assert_eq!(resolve_audio_buffer_frames(Some(42), 256), 256);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ⭐⭐ **判据（T-FIX-2005424，采样率覆盖持久化）**：选过的标准率落键并原样
+    /// 读回；没选过（默认）不落键、读回 `None`；非标准率 / 类型错 ⇒
+    /// 当作没选过，且不连坐其它键。
+    ///
+    /// 反向腿：`save_to` 漏写键 ⇒ 读回那行红；`parse_audio_sample_rate`
+    /// 放行 44000 ⇒ 44000 那行红。
+    #[test]
+    fn audio_sample_rate_roundtrip_through_a_temp_file() {
+        let dir = test_dir("audio-sample-rate");
+        let path = dir.join("settings.json");
+        let _ = std::fs::remove_dir_all(&dir);
+        let settings = Settings {
+            audio_sample_rate: Some(44_100),
+            ..Settings::default()
+        };
+        save_to(&path, &settings).expect("临时目录写设置必须成功");
+        let text = std::fs::read_to_string(&path).expect("刚写的文件必须能读");
+        assert!(
+            text.contains("\"audio_sample_rate\": 44100"),
+            "选过的采样率须落键: {text}"
+        );
+        assert_eq!(load_from(&path), settings);
+        // 默认（没选过）不落键。
+        save_to(&path, &Settings::default()).expect("写默认设置");
+        let text = std::fs::read_to_string(&path).expect("读回文件");
+        assert!(
+            !text.contains("audio_sample_rate"),
+            "没选过不许写采样率键: {text}"
+        );
+        assert_eq!(load_from(&path).audio_sample_rate, None);
+        // 键形状坏（非标准率 44000 / 字符串 / 小数）⇒ 当作没选过；
+        // 同文件的语言键照常读。
+        for bad in [
+            r#"{"version":1,"language":"fr-FR","audio_sample_rate":44000}"#,
+            r#"{"version":1,"language":"fr-FR","audio_sample_rate":"48000"}"#,
+            r#"{"version":1,"language":"fr-FR","audio_sample_rate":48000.5}"#,
+        ] {
+            std::fs::write(&path, bad).expect("写坏形状");
+            let loaded = load_from(&path);
+            assert_eq!(
+                loaded.audio_sample_rate, None,
+                "坏采样率必须当没选过: {bad}"
+            );
+            assert_eq!(
+                loaded.language,
+                Some(Language::FrFr),
+                "坏采样率键不许连坐语言键: {bad}"
+            );
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3033,6 +3118,7 @@ mod tests {
             plugin_status: Vec::new(),
             input_latency_ms: None,
             audio_buffer_size: None,
+            audio_sample_rate: None,
         };
         save_to(&path, &settings).expect("临时目录写设置必须成功");
         let text = std::fs::read_to_string(&path).expect("刚写的文件必须能读");
@@ -3281,6 +3367,7 @@ mod tests {
             plugin_status: Vec::new(),
             input_latency_ms: None,
             audio_buffer_size: None,
+            audio_sample_rate: None,
         };
         save_to(&path, &initial).expect("写初始设置");
         // 改语言（save_language 的读-改-写形态）。

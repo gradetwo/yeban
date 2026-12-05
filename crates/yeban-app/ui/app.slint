@@ -694,6 +694,12 @@ export component MainWindow inherits Window {
     /// ⭐ T-FIX-2005100：音频设置里的缓冲档位选择（宿主供数，见 dialogs/audio_settings_dialog.slint）。
     in-out property <int> audio-buffer-size-index: 0;
     in-out property <[string]> audio-buffer-size-labels: [];
+    /// ⭐ T-FIX-2005424：音频设置里的采样率选择（宿主供数，见 dialogs/audio_settings_dialog.slint）。
+    in-out property <int> audio-sample-rate-index: 0;
+    in-out property <[string]> audio-sample-rate-labels: [];
+    in property <string> audio-sample-rate-text: "";
+    in property <string> audio-sample-rate-notice: "";
+    in property <string> audio-sample-rate-unsupported: "";
     // 焦点读数（T-FIX-131）：从 Slint 自己的 `has-focus` 推导，⛔ 不是第三份写态。
     // 弹窗关着 ⇒ 对应的实例不在树里 ⇒ 读数回到对话框自己的默认值（`-1` / `false`）。
     in-out property <int> audio-settings-focused-control: audio-settings-dialog.focused-control;
@@ -1515,6 +1521,8 @@ export component MainWindow inherits Window {
     callback audio-output-picked(int);
     /// ⭐ T-FIX-2005100：音频设置里的缓冲档位改选（下标进档位表）。
     callback audio-buffer-size-picked(int);
+    /// ⭐ T-FIX-2005424：音频设置里的采样率改选（下标进采样率选项表；0 = 跟随工程）。
+    callback audio-sample-rate-picked(int);
     callback audio-play-test-tone();
     /// ⭐ T-FIX-2005295：手填输入延迟（毫秒，空 = 未测量）。
     callback audio-input-latency-edited(string);
@@ -4209,6 +4217,11 @@ export component MainWindow inherits Window {
             output-index <=> root.audio-output-device-index;
             buffer-labels <=> root.audio-buffer-size-labels;
             buffer-index <=> root.audio-buffer-size-index;
+            sample-rate-labels <=> root.audio-sample-rate-labels;
+            sample-rate-index <=> root.audio-sample-rate-index;
+            sample-rate-text: root.audio-sample-rate-text;
+            sample-rate-notice: root.audio-sample-rate-notice;
+            sample-rate-unsupported: root.audio-sample-rate-unsupported;
             input-labels <=> root.audio-input-device-labels;
             input-index <=> root.audio-input-device-index;
             status-text: root.audio-device-status;
@@ -4218,6 +4231,7 @@ export component MainWindow inherits Window {
             close => { root.close-audio-settings(); }
             output-picked(i) => { root.audio-output-picked(i); }
             buffer-size-picked(i) => { root.audio-buffer-size-picked(i); }
+            sample-rate-picked(i) => { root.audio-sample-rate-picked(i); }
             input-picked(i) => { root.audio-input-picked(i); }
             refresh-devices => { root.audio-refresh-devices(); }
             play-test-tone => { root.audio-play-test-tone(); }

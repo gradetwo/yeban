@@ -6,12 +6,13 @@
 //!
 //! | 判据 | 证的事 |
 //! | :--- | :--- |
-//! | ①（控件与注册表一致） | 面板 15 个静态语义 ID 全部在 `.slint` 里以声明的角色出现，且全部登记进元素注册表、类型一致、来源文件一致 |
-//! | ②（回调链完整） | 面板 7 条回调在组件里声明、在 `app.slint` 的实例化处接上 `MainWindow` 的同名回调、`MainWindow` 声明了它们、宿主 `wire_audio_settings` 注册了全部 `on_*` 落点 |
+//! | ①（控件与注册表一致） | 面板 20 个静态语义 ID 全部在 `.slint` 里以声明的角色出现，且全部登记进元素注册表、类型一致、来源文件一致 |
+//! | ②（回调链完整） | 面板 8 条回调在组件里声明、在 `app.slint` 的实例化处接上 `MainWindow` 的同名回调、`MainWindow` 声明了它们、宿主 `wire_audio_settings` 注册了全部 `on_*` 落点 |
 //! | ③（入口真的存在） | 「设置」菜单有「音频...」项 → 命令 `open-audio-settings` → 宿主命令分发表有该臂 → `invoke_open_audio_settings`；`main.rs` 真的调用了 `wire_audio_settings` |
-//! | ④（焦点闭环六格） | 面板有 `focused-control` 推导（六格）、`focus-control` 表覆盖 0..=5、trap 里 `Tab` 轮转与 `Esc` 关闭都在 |
-//! | ⑤（持久化键） | 设置文件读写两侧都认 `audio_output_device` / `audio_input_device` / `audio_buffer_size` 三个键（往返语义由 `settings.rs` 的单测钉住，这里钉"两边都在"） |
+//! | ④（焦点闭环七格） | 面板有 `focused-control` 推导（七格）、`focus-control` 表覆盖 0..=6、trap 里 `Tab` 轮转与 `Esc` 关闭都在 |
+//! | ⑤（持久化键） | 设置文件读写两侧都认 `audio_output_device` / `audio_input_device` / `audio_buffer_size` / `audio_sample_rate` 四个键（往返语义由 `settings.rs` 的单测钉住，这里钉"两边都在"） |
 //! | ⑥（缓冲大小控件，T-FIX-2005100） | 选择器在面板里声明、回调链四环都在、宿主供数与重开腿都在、名义值标注原样保留（不冒充实测延迟） |
+//! | ⑦（采样率控件，T-FIX-2005424） | 选择器在面板里声明、回调链四环都在、宿主供数（读数/提示/选项）与重开腿都在、引擎按设备能力供选项 |
 //!
 //! ## 为什么不开窗
 //!
@@ -33,13 +34,18 @@ fn source(relative: &str) -> String {
         .unwrap_or_else(|error| panic!("读 {} 失败: {error}", path.display()))
 }
 
-const DIALOG_IDS: [(&str, ElementKind); 15] = [
+const DIALOG_IDS: [(&str, ElementKind); 20] = [
     ("audio-settings-dialog", ElementKind::Region),
     ("audio-settings-panel", ElementKind::Region),
     ("audio-output-selector", ElementKind::Combobox),
     ("audio-input-selector", ElementKind::Combobox),
     ("audio-buffer-size-label", ElementKind::Text),
     ("audio-buffer-size-selector", ElementKind::Combobox),
+    ("audio-sample-rate-label", ElementKind::Text),
+    ("audio-sample-rate-selector", ElementKind::Combobox),
+    ("audio-sample-rate-text", ElementKind::Text),
+    ("audio-sample-rate-notice", ElementKind::Text),
+    ("audio-sample-rate-unsupported", ElementKind::Text),
     ("audio-device-status", ElementKind::Text),
     ("audio-input-level-text", ElementKind::Text),
     ("audio-input-level-label", ElementKind::Text),
@@ -111,6 +117,11 @@ fn panel_callbacks_are_wired_end_to_end() {
             "audio-buffer-size-picked",
             "on_audio_buffer_size_picked",
         ),
+        (
+            "sample-rate-picked",
+            "audio-sample-rate-picked",
+            "on_audio_sample_rate_picked",
+        ),
     ];
     for (component_side, window_side, host_side) in callbacks {
         assert!(
@@ -144,6 +155,11 @@ fn panel_callbacks_are_wired_end_to_end() {
         "audio-input-device-labels",
         "audio-buffer-size-labels",
         "audio-buffer-size-index",
+        "audio-sample-rate-labels",
+        "audio-sample-rate-index",
+        "audio-sample-rate-text",
+        "audio-sample-rate-notice",
+        "audio-sample-rate-unsupported",
         "audio-device-status",
         "audio-input-level",
     ] {
@@ -179,26 +195,27 @@ fn the_settings_menu_entry_reaches_the_panel() {
     );
 }
 
-/// ④ 焦点闭环六格：推导、序号表、trap 轮转与 Esc 都在面板文件里。
+/// ④ 焦点闭环七格：推导、序号表、trap 轮转与 Esc 都在面板文件里。
 #[test]
-fn the_dialog_has_a_six_cell_focus_loop() {
+fn the_dialog_has_a_seven_cell_focus_loop() {
     let dialog = source("ui/dialogs/audio_settings_dialog.slint");
     for focus_id in [
         "audio-output-selector-focus",
         "audio-input-selector-focus",
         "audio-buffer-size-selector-focus",
+        "audio-sample-rate-selector-focus",
         "audio-test-tone-focus",
         "audio-refresh-focus",
         "audio-settings-close-focus",
     ] {
         assert!(
             dialog.contains(&format!("{focus_id} := FocusScope")),
-            "六格各自必须有取焦身份 {focus_id}"
+            "七格各自必须有取焦身份 {focus_id}"
         );
     }
     assert!(dialog.contains("out property <int> focused-control"));
     assert!(dialog.contains("public function focus-control(index: int)"));
-    for cell in 0..=5 {
+    for cell in 0..=6 {
         assert!(
             dialog.contains(&format!("root.focus-control({cell})")),
             "轮转必须能到达第 {cell} 格"
@@ -214,7 +231,7 @@ fn the_dialog_has_a_six_cell_focus_loop() {
     );
 }
 
-/// ⑤ 持久化键：settings.rs 的读、写两侧都认三个音频键。
+/// ⑤ 持久化键：settings.rs 的读、写两侧都认四个音频键。
 #[test]
 fn settings_persist_both_audio_device_keys() {
     let settings = source("src/settings.rs");
@@ -222,6 +239,7 @@ fn settings_persist_both_audio_device_keys() {
         "audio_output_device",
         "audio_input_device",
         "audio_buffer_size",
+        "audio_sample_rate",
     ] {
         assert!(
             settings.matches(key).count() >= 4,
@@ -236,6 +254,10 @@ fn settings_persist_both_audio_device_keys() {
     assert!(
         settings.contains("pub fn save_audio_buffer_size("),
         "必须有 save_audio_buffer_size 存取函数（缓冲档位写回的唯一落点）"
+    );
+    assert!(
+        settings.contains("pub fn save_audio_sample_rate("),
+        "必须有 save_audio_sample_rate 存取函数（采样率覆盖写回的唯一落点）"
     );
 }
 
@@ -288,4 +310,105 @@ fn buffer_size_control_is_declared_wired_and_keeps_the_nominal_label() {
         "状态行必须保留「名义值」措辞（⛔ 不冒充实测延迟）"
     );
     assert!(dialog.contains("名义值"), "面板头注必须保留名义值说明");
+}
+
+/// ⑦ 采样率控件（T-FIX-2005424）：选择器声明、宿主供数（读数/提示/选项）与重开腿、引擎按设备能力供选项。
+#[test]
+fn sample_rate_control_is_declared_wired_and_supplied_by_device_capability() {
+    let dialog = source("ui/dialogs/audio_settings_dialog.slint");
+    let app = source("ui/app.slint");
+    let host = source("src/host.rs");
+    let device = source("../yeban-engine/src/device.rs");
+    // 选择器本体：标签 + 控件 + 选项表/下标属性 + 当前值只读属性 + 清单展开位。
+    assert!(
+        dialog.contains("in-out property <[string]> sample-rate-labels"),
+        "面板必须声明 sample-rate-labels 选项表属性"
+    );
+    assert!(
+        dialog.contains("in-out property <int> sample-rate-index"),
+        "面板必须声明 sample-rate-index 当前选项属性"
+    );
+    assert!(
+        dialog.contains("in property <string> sample-rate-text"),
+        "面板必须声明 sample-rate-text 读数属性"
+    );
+    assert!(
+        dialog.contains("in property <string> sample-rate-notice"),
+        "面板必须声明 sample-rate-notice 不一致提示属性"
+    );
+    assert!(
+        dialog.contains("in property <string> sample-rate-unsupported"),
+        "面板必须声明 sample-rate-unsupported 不支持切换文案属性"
+    );
+    assert!(
+        dialog.contains("out property <string> sample-rate-current"),
+        "面板必须有 sample-rate-current 只读当前值（越界下标不 panic）"
+    );
+    assert!(
+        dialog.contains("root.expanded == 4"),
+        "采样率清单必须是展开位 4（输出 1 / 输入 2 / 缓冲 3 / 采样率 4）"
+    );
+    // 实例化接线：MainWindow 声明 + 实例化处接上。
+    assert!(
+        app.contains("callback audio-sample-rate-picked(int)"),
+        "MainWindow 必须声明 audio-sample-rate-picked"
+    );
+    assert!(
+        app.contains("sample-rate-picked(i) =>"),
+        "app.slint 实例化处必须接上 sample-rate-picked"
+    );
+    // 宿主供数与重开腿：选项表、读数、提示、不支持文案、已存覆盖修正、面板刷新写五处属性。
+    assert!(
+        host.contains("pub fn audio_sample_rate_labels("),
+        "宿主必须有 audio_sample_rate_labels 供数函数"
+    );
+    assert!(
+        host.contains("pub fn audio_sample_rate_index("),
+        "宿主必须有 audio_sample_rate_index 下标换算函数"
+    );
+    assert!(
+        host.contains("pub fn audio_sample_rate_text("),
+        "宿主必须有 audio_sample_rate_text 读数函数"
+    );
+    assert!(
+        host.contains("pub fn audio_sample_rate_notice("),
+        "宿主必须有 audio_sample_rate_notice 不一致提示函数"
+    );
+    assert!(
+        host.contains("pub fn audio_sample_rate_unsupported_text("),
+        "宿主必须有 audio_sample_rate_unsupported_text 不支持切换文案函数"
+    );
+    assert!(
+        host.contains("pub fn apply_stored_sample_rate("),
+        "宿主必须有 apply_stored_sample_rate（四处开设备腿共用）"
+    );
+    assert!(
+        host.contains("ui.set_audio_sample_rate_labels("),
+        "面板刷新必须写 sample-rate-labels"
+    );
+    assert!(
+        host.contains("ui.set_audio_sample_rate_index("),
+        "面板刷新必须写 sample-rate-index"
+    );
+    assert!(
+        host.contains("ui.set_audio_sample_rate_text("),
+        "面板刷新必须写 sample-rate-text"
+    );
+    assert!(
+        host.contains("ui.set_audio_sample_rate_notice("),
+        "面板刷新必须写 sample-rate-notice"
+    );
+    assert!(
+        host.contains("ui.set_audio_sample_rate_unsupported("),
+        "面板刷新必须写 sample-rate-unsupported"
+    );
+    // 引擎按设备能力供选项：纯函数筛标准率 + 后端线程上查当前设备。
+    assert!(
+        device.contains("pub fn supported_sample_rates("),
+        "引擎必须有 supported_sample_rates 纯函数（筛标准率）"
+    );
+    assert!(
+        device.contains("pub fn output_device_supported_sample_rates("),
+        "引擎必须有 output_device_supported_sample_rates（后端线程上查当前设备）"
+    );
 }

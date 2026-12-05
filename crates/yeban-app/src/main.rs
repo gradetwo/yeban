@@ -653,9 +653,11 @@ fn run_gui(options: &Options) -> Result<Vec<String>, cli::CliError> {
         engine.set_audio_output_device(yeban_app::settings::load().audio_output_device);
         // ⭐ T-FIX-2005100：启动开设备腿也要套用已存缓冲档位（与输出设备
         // 选择同款：设置里存过的值优先，未存过 ⇒ 工程声明值）。
-        let config = yeban_app::host::apply_stored_buffer_size(
-            yeban_engine::device::EngineConfig::from_project(&project_rc.borrow()),
-        );
+        // ⭐ T-FIX-2005424：同理套用已存采样率覆盖。
+        let config =
+            yeban_app::host::apply_stored_sample_rate(yeban_app::host::apply_stored_buffer_size(
+                yeban_engine::device::EngineConfig::from_project(&project_rc.borrow()),
+            ));
         // 调试明细（T-FIX-70）：打开之前先摊设备枚举（全部输出/输入设备、
         // 默认配置与支持范围），打开之后再摊这一次协商的逐步 trace。
         if yeban_app::debug_out::enabled() {
