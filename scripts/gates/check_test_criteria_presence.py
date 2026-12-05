@@ -10,9 +10,21 @@
    或函数名宣称运行时行为但函数体仅 grep 源码且与宣称行为符号无交集）。
    这些文件**不得再被静默计入「真实行为判据」覆盖读数**。
 
-## 四类互斥分类口径
+## 扫描面（T-FIX-2006063 起两份）
 
-* `behavioral`（真实行为判据）：含 `#[test]`，且不命中空心哨兵，且不是声明/接线守卫。
+* `crates/*/tests/*.rs`（顶层，与 cargo 自动发现同口径）；
+* `crates/*/src/**/*.rs`，但只分析其中的 `#[cfg(test)] mod tests` 区段
+  （含 `pub mod tests` / `pub(crate) mod tests`；异名测试模块、`#[cfg(test)]`
+  门控块/用项、整文件 `#[cfg(test)]` 工具模块不在口径内）。
+  src 面沿用同一套哨兵分类；新检出的空心克隆须逐条登记进 allowlist。
+
+## 五类互斥分类口径
+
+* `behavioral`（真实行为判据）：含已执行 `#[test]`，且不命中空心哨兵，且不是声明/接线守卫。
+  `#[ignore]` 的测试不被执行，不计入本类。
+* `ignored_only`（全忽略）：文件内测试全被 `#[ignore]`（含 `#[ignore = "..."]`），
+  无已执行判据；单列计数，不冒充行为判据，也不判空心/零判据。
+  摘要行单列 `ignored=N`（已执行判据条数已扣 ignore）。
 * `declaration_guard`（合法声明/接线守卫）：纯静态源码/契约检查，但文件名符合显式声明守卫命名约定
   （`*_guard.rs` / `*_wiring.rs` / `*_audit.rs` / `*_coverage.rs` / `*_reachability.rs` /
   `*_exists.rs` / `*_lint.rs` / `*_policy.rs` / `*_hygiene.rs` / `*_removed.rs` /
@@ -34,12 +46,14 @@
   （单向棘轮向下收敛）。
 * `zero`（零判据）：无 `#[test]`，沿用既有 `EXCEPTIONS` 机检（`path_wrapper` / `harness_false`）。
 
-退出码：0 通过；1 红（含未登记空心、陈旧条目或 `--strict-hollow` 下仍有已登记空心）。
+退出码：0 通过；1 红（含未登记空心、陈旧条目、src 面文件数跌破下界、
+ignore 占比超上限，或 `--strict-hollow` 下仍有已登记空心）。
 """
 
 from __future__ import annotations
 
 import argparse
+import bisect
 from collections import Counter
 import json
 import re
@@ -51,11 +65,25 @@ REPO = Path(__file__).resolve().parents[2]
 
 # 被扫目录：`crates/*/tests` 的**顶层** `*.rs`（与 cargo 的自动发现同口径）。
 TESTS_GLOB = "crates/*/tests/*.rs"
+# src 面：`crates/*/src/**/*.rs`，但只分析其中的 `#[cfg(test)] mod tests` 区段
+# （T-FIX-2006063：此前 src 单测完全不在门禁视野内）。
+SRC_GLOB = "crates/*/src/**/*.rs"
 HOLLOW_ALLOWLIST_PATH = Path(__file__).resolve().parent / "hollow_criteria_allowlist.json"
 
 # 下界＝防删文件偷工（单向棘轮）。
 MIN_FILES = 293
 MIN_FILES_WITH_CRITERIA = 286
+# src 面下界：pack61 活尖端 5a02a39e 实测，含 `#[cfg(test)] mod tests` 区段且区段内
+# 至少一条 `#[test]` 的 src 文件数（T-FIX-2006063 新增，与 tests 面口径同步）。
+MIN_SRC_FILES_WITH_CRITERIA = 312
+# ignore 占比上限：pack61 活尖端实测 40/11318 ≈ 0.35%，阈值 1% 留有余量
+# （T-FIX-2006063 新增；阈值以实测为据，不得拍脑袋）。
+MAX_IGNORED_RATIO = 0.01
+
+# `#[ignore]`（含 `#[ignore = "..."]`）：被忽略的测试不被执行，不计入真实行为判据。
+IGNORE_RE = re.compile(r"#\[ignore(?:\s*=|\])")
+# `#[cfg(test)] mod tests` 区段头（含 `pub mod tests` / `pub(crate) mod tests`）。
+MOD_TESTS_RE = re.compile(r"#\[cfg\(test\)\]\s*(?:pub\s*(?:\([^)]*\))?\s*)?mod\s+tests\s*\{")
 
 # 已评审零判据例外。`kind` 决定哪条机检生效。
 EXCEPTIONS: list[dict[str, str]] = [
@@ -169,12 +197,137 @@ TEMPLATE_IDENTIFIERS = {
 DOMAIN_CALL_RE = re.compile(
     r"\b(?:yeban_[a-z0-9_]+::|LiveControlPlane|build_live_ui|assemble\s*\(|"
     r"EngineHost|YebanProject|Op::|ProjectStore|Server::|UiServer::|"
-    r"ChannelStrip|Convolution|VoiceLeading|Sfz|Midi|Renderer|Recorder)"
+    r"ChannelStrip|Convolution|VoiceLeading|Sfz|Midi|Renderer|Recorder|"
+    # 设置持久化/语言检测 API（T-FIX-2006063）：settings.rs 三条 roundtrip 测试
+    # 调这些 API 并 assert_eq 真实返回值，却因不在领域调用表里被名实哨兵误判为空心。
+    r"detect_system_language_from|resolve_startup_language|"
+    r"persist_autodetected_language_at|parse_plugin_status|Settings::)"
 )
 
 
 def tests_files(repo: Path = REPO) -> list[Path]:
     return sorted(repo.glob(TESTS_GLOB))
+
+
+def _extract_braced_inner(text: str, open_idx: int) -> str | None:
+    """返回 text[open_idx]（须为 '{'）所开块的内部文本。
+
+    跳过字符串/字符/注释里的花括号（测试代码里常见 `format!("...{}...")`、
+    `contains("{")` 这类字面量，朴素数括号会把区段边界算错）。
+    处理：行注释、（可嵌套）块注释、普通/原始/字节字符串、字符字面量。
+    找不到配对闭括号时返回 None。
+    """
+    assert text[open_idx] == "{"
+    i = open_idx + 1
+    depth = 1
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c == "/" and i + 1 < n and text[i + 1] == "/":
+            nl = text.find("\n", i)
+            i = n if nl < 0 else nl + 1
+            continue
+        if c == "/" and i + 1 < n and text[i + 1] == "*":
+            d = 1
+            i += 2
+            while i < n and d > 0:
+                if text[i] == "/" and i + 1 < n and text[i + 1] == "*":
+                    d += 1
+                    i += 2
+                elif text[i] == "*" and i + 1 < n and text[i + 1] == "/":
+                    d -= 1
+                    i += 2
+                else:
+                    i += 1
+            continue
+        if c == '"':
+            i += 1
+            while i < n:
+                if text[i] == "\\":
+                    i += 2
+                    continue
+                if text[i] == '"':
+                    i += 1
+                    break
+                i += 1
+            continue
+        if c == "r" and i + 1 < n and (text[i + 1] == '"' or text[i + 1] == "#"):
+            j = i + 1
+            hashes = 0
+            while j < n and text[j] == "#":
+                hashes += 1
+                j += 1
+            if j < n and text[j] == '"':
+                close = '"' + "#" * hashes
+                k = text.find(close, j + 1)
+                i = n if k < 0 else k + len(close)
+                continue
+            i += 1
+            continue
+        if c == "'":
+            # 字符字面量必须整段跳过：'x'、'"'、'\n'、'\''、'\\'、'\x41'、'\u{...}'。
+            # （生命周期 'a 不是字符字面量：' 后的字符之后不是 '。）
+            # 旧版只跳 '{' / '}' / '\u{...}'，'"' 会被误当成字符串开头吞掉后续代码
+            # （T-FIX-2006063 实测：cli.rs/host.rs/elements.rs 的 '"' 曾导致
+            # mod tests 区段提取引擎失效，返回 None）。
+            if i + 1 < n and text[i + 1] == "\\":
+                # 转义：\n \r \t \\ \' \" \0 \xHH \u{...}
+                j = i + 2
+                if j < n and text[j] == "u":
+                    k = text.find("}", j)
+                    j = k + 1 if k != -1 else n
+                elif j < n and text[j] == "x":
+                    j += 3  # x + 两位十六进制
+                else:
+                    j += 1  # 单个转义字符
+                if j < n and text[j] == "'":
+                    j += 1
+                i = j
+                continue
+            if i + 2 < n and text[i + 2] == "'":
+                # 简单字符字面量 'x'（含 '"' 与任意单字符）
+                i += 3
+                continue
+            # 生命周期或孤立引号：只前进一步
+            i += 1
+            continue
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_idx + 1:i]
+        i += 1
+    return None
+
+
+def extract_mod_tests_sections(text: str) -> list[str]:
+    """返回文本内所有 `#[cfg(test)] mod tests` 区段的内部文本（含 pub / pub(crate) 修饰）。
+
+    只认 `mod tests` 这一名字；`mod t1103_tests` / `mod contract_tests` 等异名
+    测试模块、cfg 门控块/用项、整文件 `#[cfg(test)]` 工具模块都不在任务口径内。
+    """
+    sections: list[str] = []
+    for m in MOD_TESTS_RE.finditer(text):
+        inner = _extract_braced_inner(text, m.end() - 1)
+        if inner is not None:
+            sections.append(inner)
+    return sections
+
+
+def src_test_files(repo: Path = REPO) -> list[tuple[Path, str]]:
+    """src 面：返回 `(path, mod tests 区段拼接文本)`，仅含区段内至少一条 `#[test]` 的文件。"""
+    out: list[tuple[Path, str]] = []
+    for path in sorted(repo.glob(SRC_GLOB)):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if "#[cfg(test)]" not in text:
+            continue
+        joined = "\n".join(extract_mod_tests_sections(text))
+        if not joined:
+            continue
+        if extract_test_functions(joined):
+            out.append((path, joined))
+    return out
 
 
 def has_test_attr(path: Path) -> bool:
@@ -217,43 +370,77 @@ def harness_false_holds(path: Path) -> bool:
     return False
 
 
-def extract_test_functions(text: str) -> list[tuple[str, str]]:
-    """提取文件内所有 `#[test]` 标注的函数 `(name, full_fn_text)`。"""
-    results: list[tuple[str, str]] = []
+def extract_test_functions_detailed(text: str) -> list[tuple[str, str, bool]]:
+    """提取文件内所有 `#[test]` 标注的函数 `(name, full_fn_text, ignored)`。
+
+    `ignored` 为真当且仅当该测试带有 `#[ignore]`（含 `#[ignore = "..."]`），
+    无论 `#[ignore]` 写在 `#[test]` 之前还是之后（Rust 两种顺序都合法）。
+    被忽略的测试不被执行，因此不计入真实行为判据，须单列（T-FIX-2006063）。
+    只认属性行 `#[...]` 上的 `#[ignore]`，文档注释/普通注释里提到的不算。
+    """
+    results: list[tuple[str, str, bool]] = []
     lines = text.splitlines()
-    i = 0
+    # 每行起始偏移（用于把函数体起止映射回行号，避免逐行扫描漏测）。
+    starts: list[int] = []
+    _pos = 0
+    for _ln in lines:
+        starts.append(_pos)
+        _pos += len(_ln) + 1
     n = len(lines)
+    i = 0
     while i < n:
-        if TEST_ATTR in lines[i]:
-            j = i + 1
-            while j < n and (
-                lines[j].strip().startswith("#[")
-                or lines[j].strip() == ""
-                or lines[j].strip().startswith("//")
-            ):
-                j += 1
-            if j < n:
-                m = re.match(r"^\s*(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_]+)\s*\(", lines[j])
-                if m:
-                    name = m.group(1)
-                    brace = 0
-                    started = False
-                    body_lines: list[str] = []
-                    k = j
-                    while k < n:
-                        line = lines[k]
-                        body_lines.append(line)
-                        brace += line.count("{") - line.count("}")
-                        if "{" in line:
-                            started = True
-                        if started and brace <= 0:
-                            break
-                        k += 1
-                    results.append((name, "\n".join(body_lines)))
-                    i = k + 1
-                    continue
-        i += 1
+        if not re.match(r"#\[test\]", lines[i].strip()):
+            i += 1
+            continue
+        # 属性块：#[test] 上方的连续属性行 + 下方到 fn 之间的属性/空行/注释行。
+        start = i
+        while start - 1 >= 0 and lines[start - 1].strip().startswith("#["):
+            start -= 1
+        j = i + 1
+        while j < n and (
+            lines[j].strip().startswith("#[")
+            or lines[j].strip() == ""
+            or lines[j].strip().startswith("//")
+        ):
+            j += 1
+        ignored = any(
+            ln.strip().startswith("#[") and IGNORE_RE.search(ln)
+            for ln in lines[start:j]
+        )
+        if j >= n:
+            i += 1
+            continue
+        m = re.match(r"^\s*(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_]+)\s*\(", lines[j])
+        if not m:
+            i = j + 1
+            continue
+        name = m.group(1)
+        # 函数体：用字符串/注释感知的大括号匹配找结尾（T-FIX-2006063：
+        # 旧版逐行 naive 计数会在含 '{' 的字符串处越界，吞掉后续测试——
+        # 实测 tools_e2e.rs 的 opentune_scan_and_load_via_mcp 因此漏检）。
+        fn_off = starts[j]
+        brace_pos = text.find("{", fn_off)
+        if brace_pos == -1:
+            i = j + 1
+            continue
+        inner = _extract_braced_inner(text, brace_pos)
+        if inner is None:
+            # 大括号不平衡（编译代码不应出现）：只记签名行，不跳行。
+            results.append((name, lines[j], ignored))
+            i = j + 1
+            continue
+        end_off = brace_pos + 1 + len(inner) + 1
+        results.append((name, text[fn_off:end_off], ignored))
+        # 跳到体结束所在行的下一行（保证进度，且不重扫体内部）。
+        i = bisect.bisect_right(starts, end_off) - 1 + 1
+        if i <= j:
+            i = j + 1
     return results
+
+
+def extract_test_functions(text: str) -> list[tuple[str, str]]:
+    """提取文件内所有 `#[test]` 标注的函数 `(name, full_fn_text)`（兼容旧口径，不含 ignored 标记）。"""
+    return [(name, body) for name, body, _ in extract_test_functions_detailed(text)]
 
 
 def _normalize_body(fn_text: str) -> str:
@@ -299,16 +486,23 @@ def is_named_declaration_guard(path: Path, text: str) -> bool:
     return any(stem.endswith(sfx) for sfx in DECLARATION_GUARD_SUFFIXES)
 
 
-def analyze_test_file(path: Path, text: str | None = None) -> tuple[str, list[str]]:
-    """分析单个含 `#[test]` 的测试文件，返回 `(classification, reasons)`。
+def analyze_test_file(path: Path, text: str | None = None) -> tuple[str, list[str], list[str], int]:
+    """分析单个含 `#[test]` 的测试文件，返回 `(classification, reasons, ignored, executed_count)`。
 
-    classification ∈ {"behavioral", "declaration_guard", "hollow"}
+    classification ∈ {"behavioral", "declaration_guard", "hollow", "ignored_only"}。
+    哨兵只看已执行测试：`#[ignore]` 的测试不被执行，不计入真实行为判据，
+    也不参与空心判定；文件内测试全被忽略时单列为 `ignored_only`。
+    `ignored` 为该文件内被忽略的测试名；`executed_count` 为已执行测试条数。
     """
     if text is None:
         text = path.read_text(encoding="utf-8", errors="replace")
-    tests = extract_test_functions(text)
+    detailed = extract_test_functions_detailed(text)
+    ignored = [name for name, _, ig in detailed if ig]
+    tests = [(name, body) for name, body, ig in detailed if not ig]
+    if not detailed:
+        return "behavioral", [], [], 0
     if not tests:
-        return "behavioral", []
+        return "ignored_only", ["ignored_only"], ignored, 0
 
     reasons: list[str] = []
 
@@ -343,7 +537,7 @@ def analyze_test_file(path: Path, text: str | None = None) -> tuple[str, list[st
     all_grep_only = all(_is_source_grep_body(body) for _, body in tests) and not DOMAIN_CALL_RE.search(text)
     if all_grep_only:
         if not reasons and is_named_declaration_guard(path, text):
-            return "declaration_guard", ["declaration_guard_source_check"]
+            return "declaration_guard", ["declaration_guard_source_check"], ignored, len(tests)
         if not is_named_declaration_guard(path, text):
             reasons.append(f"unregistered_source_grep({len(tests)}/{len(tests)})")
 
@@ -355,10 +549,10 @@ def analyze_test_file(path: Path, text: str | None = None) -> tuple[str, list[st
             and not migration_hits
             and all_grep_only
         ):
-            return "declaration_guard", ["declaration_guard_source_check"]
-        return "hollow", reasons
+            return "declaration_guard", ["declaration_guard_source_check"], ignored, len(tests)
+        return "hollow", reasons, ignored, len(tests)
 
-    return "behavioral", []
+    return "behavioral", [], ignored, len(tests)
 
 
 def load_hollow_allowlist(path: Path = HOLLOW_ALLOWLIST_PATH) -> dict[str, dict[str, str]]:
@@ -393,7 +587,7 @@ fn seeking_ruler_moves_transport_playhead() {
 """,
             encoding="utf-8",
         )
-        cls1, r1 = analyze_test_file(hollow_clone)
+        cls1, r1, _, _ = analyze_test_file(hollow_clone)
         if cls1 != "hollow" or not any("isomorphic_grep_clone" in x for x in r1):
             failures.append(f"红对照1失败(同构空心克隆): got cls={cls1}, reasons={r1}")
         if not any("name_body_mismatch" in x for x in r1):
@@ -412,7 +606,7 @@ fn modal_traps_focus_on_open() {
 """,
             encoding="utf-8",
         )
-        cls2, r2 = analyze_test_file(hollow_mig)
+        cls2, r2, _, _ = analyze_test_file(hollow_mig)
         if cls2 != "hollow" or not any("migration_hollow_marker" in x for x in r2):
             failures.append(f"红对照2失败(迁移空心标记): got cls={cls2}, reasons={r2}")
 
@@ -429,7 +623,7 @@ fn tempo_map_advances_playhead_at_double_speed() {
 """,
             encoding="utf-8",
         )
-        cls3, r3 = analyze_test_file(real_beh)
+        cls3, r3, _, _ = analyze_test_file(real_beh)
         if cls3 != "behavioral":
             failures.append(f"绿对照1失败(真实行为测试被误判): got cls={cls3}, reasons={r3}")
 
@@ -446,15 +640,122 @@ fn midi_export_durability_toast_symbol_is_wired() {
 """,
             encoding="utf-8",
         )
-        cls4, r4 = analyze_test_file(decl_guard)
+        cls4, r4, _, _ = analyze_test_file(decl_guard)
         if cls4 != "declaration_guard":
             failures.append(f"绿对照2失败(合法声明守卫分类错误): got cls={cls4}, reasons={r4}")
+
+        # T-FIX-2006063 红对照 3：全是 ignore 的测试不计入行为判据，单列 ignored_only
+        all_ignored = tdir / "needs_real_hardware.rs"
+        all_ignored.write_text(
+            """
+#[test]
+#[ignore = "needs a real device"]
+fn real_device_feeds_recorder() {
+    let mut proj = yeban_model::YebanProjectV1::new("demo");
+    assert_eq!(proj.bpm(), 120.0);
+}
+""",
+            encoding="utf-8",
+        )
+        cls5, r5, ig5, _ = analyze_test_file(all_ignored)
+        if cls5 != "ignored_only" or ig5 != ["real_device_feeds_recorder"]:
+            failures.append(f"红对照3失败(全忽略文件): got cls={cls5}, reasons={r5}, ignored={ig5}")
+
+        # T-FIX-2006063 红对照 4：被忽略的空心测试不触发空心判定（文件仍为 behavioral）
+        ignored_hollow = tdir / "mixed_with_ignored_hollow.rs"
+        ignored_hollow.write_text(
+            """
+#[test]
+fn tempo_map_advances_playhead_at_double_speed() {
+    let mut proj = yeban_model::YebanProjectV1::new("demo");
+    proj.set_bpm(140.0);
+    assert_eq!(proj.bpm(), 140.0);
+}
+
+#[test]
+#[ignore]
+fn dragging_clip_updates_playhead_and_scroll() {
+    let app = std::fs::read_to_string("ui/app.slint").expect("read");
+    assert!(app.contains("> arrangement-view:"));
+}
+""",
+            encoding="utf-8",
+        )
+        cls6, r6, ig6, _ = analyze_test_file(ignored_hollow)
+        if cls6 != "behavioral" or ig6 != ["dragging_clip_updates_playhead_and_scroll"]:
+            failures.append(f"红对照4失败(被忽略空心测试须排除): got cls={cls6}, reasons={r6}, ignored={ig6}")
+
+        # T-FIX-2006063 绿对照 3：#[ignore] 写在 #[test] 之前同样识别
+        ignore_first = tdir / "ignore_before_test.rs"
+        ignore_first.write_text(
+            """
+#[ignore = "manual only"]
+#[test]
+fn manual_screenshot_needs_display() {
+    let mut proj = yeban_model::YebanProjectV1::new("demo");
+    assert_eq!(proj.bpm(), 120.0);
+}
+""",
+            encoding="utf-8",
+        )
+        cls7, r7, ig7, _ = analyze_test_file(ignore_first)
+        if cls7 != "ignored_only" or ig7 != ["manual_screenshot_needs_display"]:
+            failures.append(f"绿对照3失败(#[ignore] 在 #[test] 之前): got cls={cls7}, reasons={r7}, ignored={ig7}")
+
+        # T-FIX-2006063 绿对照 4：src 面只分析 #[cfg(test)] mod tests 区段
+        src_like = tdir / "some_module.rs"
+        src_like.write_text(
+            """
+pub fn helper() -> bool { true }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn helper_returns_true() {
+        assert!(crate::helper());
+    }
+}
+
+// 区段外的 #[test] 不在 src 面口径内（本 self-test 只验证区段内判据被看到）。
+""",
+            encoding="utf-8",
+        )
+        sections = extract_mod_tests_sections(src_like.read_text(encoding="utf-8"))
+        if len(sections) != 1:
+            failures.append(f"绿对照4失败(mod tests 区段提取): got {len(sections)} sections")
+        else:
+            cls8, r8, ig8, _ = analyze_test_file(src_like, sections[0])
+            if cls8 != "behavioral":
+                failures.append(f"绿对照4失败(src 区段内真实测试): got cls={cls8}, reasons={r8}")
+
+        # T-FIX-2006063 红对照 5：src 面注入纯 contains 空心测试须判 hollow
+        src_hollow = tdir / "src_hollow_probe.rs"
+        src_hollow.write_text(
+            """
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn mixer_console_render_track_volumes_from_projection() {
+        let source = std::fs::read_to_string("ui/mixer.slint").unwrap();
+        assert!(source.contains("root.track-volumes"));
+    }
+}
+""",
+            encoding="utf-8",
+        )
+        sections2 = extract_mod_tests_sections(src_hollow.read_text(encoding="utf-8"))
+        if len(sections2) != 1:
+            failures.append(f"红对照5失败(src 空心区段提取): got {len(sections2)} sections")
+        else:
+            cls9, r9, _, _ = analyze_test_file(src_hollow, sections2[0])
+            if cls9 != "hollow" or not any("name_body_mismatch" in x for x in r9):
+                failures.append(f"红对照5失败(src 空心测试未判 hollow): got cls={cls9}, reasons={r9}")
 
     if failures:
         for f in failures:
             print(f"[FAIL] --self-test: {f}", file=sys.stderr)
         return 1
-    print("[ok] check_test_criteria_presence --self-test: 红对照 2 组(同构克隆/名实不符/迁移标记) + 绿对照 2 组(真实行为/声明守卫)全过")
+    print("[ok] check_test_criteria_presence --self-test: 红对照 5 组 + 绿对照 4 组全过")
     return 0
 
 
@@ -463,6 +764,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--self-test", action="store_true", help="运行红/绿对照自检")
     parser.add_argument("--strict-hollow", action="store_true", help="严格模式：存在任何已登记空心克隆也返回非零")
     parser.add_argument("--list-hollow", action="store_true", help="打印全部命中的空心克隆文件清单")
+    parser.add_argument("--list-ignored", action="store_true", help="打印全部被忽略（未执行）的判据清单")
     args = parser.parse_args(argv)
 
     if args.self_test:
@@ -475,16 +777,34 @@ def main(argv: list[str] | None = None) -> int:
     behavioral: list[Path] = []
     declaration_guards: list[Path] = []
     hollow_found: dict[str, list[str]] = {}
+    ignored_only: list[Path] = []
+    ignored_list: list[tuple[str, str]] = []
+    behavioral_fns = 0
+    total_test_fns = 0
 
-    for path in with_attr:
-        cls, reasons = analyze_test_file(path)
+    def _collect(path: Path, text: str | None = None) -> None:
+        nonlocal behavioral_fns, total_test_fns
+        cls, reasons, ignored, executed = analyze_test_file(path, text)
         rel = path.relative_to(REPO).as_posix()
+        total_test_fns += executed + len(ignored)
+        ignored_list.extend((rel, name) for name in ignored)
         if cls == "behavioral":
             behavioral.append(path)
+            behavioral_fns += executed
         elif cls == "declaration_guard":
             declaration_guards.append(path)
+        elif cls == "ignored_only":
+            ignored_only.append(path)
         else:
             hollow_found[rel] = reasons
+
+    for path in with_attr:
+        _collect(path)
+
+    # src 面（T-FIX-2006063）：只分析 #[cfg(test)] mod tests 区段内的 #[test]。
+    src_files = src_test_files()
+    for path, joined in src_files:
+        _collect(path, joined)
 
     failures: list[str] = []
 
@@ -497,6 +817,20 @@ def main(argv: list[str] | None = None) -> int:
     if len(with_attr) < MIN_FILES_WITH_CRITERIA:
         failures.append(
             f"含 #[test] 的文件只有 {len(with_attr)} 个 < 下界 {MIN_FILES_WITH_CRITERIA}"
+        )
+    if len(src_files) < MIN_SRC_FILES_WITH_CRITERIA:
+        failures.append(
+            f"含单测区段的 src 文件只有 {len(src_files)} 个 < 下界 {MIN_SRC_FILES_WITH_CRITERIA}"
+            "（删/挪 src 单测是单向偷工）"
+        )
+
+    # ⑤ ignore 占比上限：未执行判据不得悄悄膨胀（阈值以 pack61 实测 0.35% 为据）。
+    ignored_total = len(ignored_list)
+    if total_test_fns > 0 and ignored_total / total_test_fns > MAX_IGNORED_RATIO:
+        failures.append(
+            f"被忽略判据占比 {ignored_total}/{total_test_fns} = "
+            f"{ignored_total / total_test_fns:.2%} > 上限 {MAX_IGNORED_RATIO:.0%}"
+            "（ignore 只能用于真机/手动/长耗时判据，不得批量逃避执行）"
         )
 
     registered = {REPO / entry["path"]: entry for entry in EXCEPTIONS}
@@ -548,17 +882,24 @@ def main(argv: list[str] | None = None) -> int:
             f"--strict-hollow: 当前仍有 {len(registered_hollow)} 个已登记空心克隆文件尚未恢复"
         )
 
+    # 摘要：真实行为判据的「条」数只计已执行测试（已扣 ignore）；ignored=N 单列，
+    # 须与独立 grep 复算一致（见 T-FIX-2006063 验收检查）。
     print(
-        f"[check-test-criteria] 扫过 {len(files)} 个 tests/*.rs；"
-        f"真实行为判据 {len(behavioral)} 个；"
+        f"[check-test-criteria] 扫过 {len(files)} 个 tests/*.rs + {len(src_files)} 个 src 单测区段文件；"
+        f"真实行为判据 {len(behavioral)} 个文件 / {behavioral_fns} 条；"
         f"合法声明守卫 {len(declaration_guards)} 个；"
         f"空心克隆 {len(hollow_found)} 个（已登记 {len(registered_hollow)} / 未登记 {len(unregistered_hollow)}，不计入行为判据）；"
-        f"零判据 {len(zero)} 个（登记例外 {len(EXCEPTIONS)} 条）"
+        f"零判据 {len(zero)} 个（登记例外 {len(EXCEPTIONS)} 条）；"
+        f"全忽略 {len(ignored_only)} 个文件；"
+        f"ignored={ignored_total}"
     )
     if args.list_hollow and hollow_found:
         for rel in sorted(hollow_found):
             tag = "registered" if rel in hollow_allowlist else "UNREGISTERED"
             print(f"  - [{tag}] {rel}: {', '.join(hollow_found[rel])}")
+    if args.list_ignored and ignored_list:
+        for rel, name in sorted(ignored_list):
+            print(f"  - [ignored] {rel} :: {name}")
 
     if failures:
         for failure in failures:
@@ -570,7 +911,7 @@ def main(argv: list[str] | None = None) -> int:
             "已从行为判据读数中剥离；传 --list-hollow 查看清单，--strict-hollow 强制拦截）"
         )
     else:
-        print("[ok] 每个 tests/*.rs 要么自带真实行为判据，要么是已登记且可机检的例外")
+        print("[ok] 每个 tests/*.rs 与 src 单测区段要么自带真实行为判据，要么是已登记且可机检的例外")
     return 0
 
 

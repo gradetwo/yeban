@@ -1,7 +1,7 @@
 {
   "baseline_sha": "e56d6b3",
   "policy": "只减不增棘轮：恢复为真实行为判据后守卫会报陈旧条目要求删除；新增空心测试不得直接加入本表。",
-  "count": 81,
+  "count": 91,
   "entries": [
     {
       "path": "crates/yeban-app/tests/arrangement_track_context_menu.rs",
@@ -754,6 +754,87 @@
       ],
       "tracking": "未编号",
       "note": "T-FIX-259（2026-11-28）盲听接线的源码契约审计（与 live_ui_mcp.rs 同款口径：新 UI 重构后行为侧判据降级为源码契约）：5 条 #[test] 中 1 条（app_slint_declares_and_host_registers_the_audition_toggle）名字含行为词 toggle 而体仅做源码 grep。这不是待恢复的空心债务 —— 该文件的运行时行为判据住在 crates/yeban-app/src/engine_host.rs 的单元判据（Started/Stopped/Refused/Unavailable 四态，见其 mod tests），本文件钉的是接线在场性（守卫：audition 公开入口的非测试调用点 ≥1）。判据名与断言内容一致，不改名。"
+    },
+    {
+      "path": "crates/yeban-app/src/bridge.rs",
+      "reasons": [
+        "name_body_mismatch(1/91)"
+      ],
+      "tracking": "未编号",
+      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：src 面扫描新增后首次检出。91 条 #[test] 中 1 条（slint_text_contracts_for_colors_and_pitch_lanes）名字含行为词 contracts 而体仅 read_to_string(ui/tokens.slint) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
+    },
+    {
+      "path": "crates/yeban-app/src/elements.rs",
+      "reasons": [
+        "name_body_mismatch(2/38)"
+      ],
+      "tracking": "未编号",
+      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：src 面扫描新增后首次检出。38 条 #[test] 中 2 条（mixer_console_is_driven_by_the_projection_and_the_meter_arrays、the_record_button_has_a_click_handler_and_a_wired_record_callback）名字含行为词而体仅 read_to_string(ui/*.slint) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
+    },
+    {
+      "path": "crates/yeban-app/tests/clip_multiselect_edit.rs",
+      "reasons": [
+        "name_body_mismatch(1/16)"
+      ],
+      "tracking": "未编号",
+      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：提取器修掉 naive 大括号计数越界漏检后首次检出。16 条 #[test] 中 1 条（edit_arms_read_the_selection_set_through_one_helper）名字含行为词 read 而体仅 include_str!(../src/host.rs) + contains/matches 计数，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
+    },
+    {
+      "path": "crates/yeban-app/tests/empty_state_drop_import.rs",
+      "reasons": [
+        "name_body_mismatch(1/2)"
+      ],
+      "tracking": "未编号",
+      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：门禁基线红（未登记空心）。2 条 #[test] 中 1 条（empty_state_wires_drop_area_and_visible_state）名字含行为词 wires 而体仅 include_str!(ui/*.slint + src/host.rs) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
+    },
+    {
+      "path": "crates/yeban-app/tests/lessons_progress_visible_5211.rs",
+      "reasons": [
+        "isomorphic_grep_clone(2/4)",
+        "name_body_mismatch(2/4)"
+      ],
+      "tracking": "未编号",
+      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：门禁基线红（未登记空心）。4 条 #[test] 中 2 条（declares_refresh_undo_window_calls_lesson_progress_refresh、declares_reproject_roll_calls_lesson_progress_refresh）同构 grep 克隆，体仅 read_to_string(src/host.rs) + 截取函数体 + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
+    },
+    {
+      "path": "crates/yeban-app/tests/onboarding_help.rs",
+      "reasons": [
+        "name_body_mismatch(1/13)"
+      ],
+      "tracking": "未编号",
+      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：提取器修掉 naive 大括号计数越界漏检后首次检出。13 条 #[test] 中 1 条（empty_piano_roll_guidance_tells_user_to_double_click_the_lane）名字含行为词 tells 而体仅 read_to_string(src/host.rs) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
+    },
+    {
+      "path": "crates/yeban-app/tests/preset_scope_focus.rs",
+      "reasons": [
+        "name_body_mismatch(1/3)"
+      ],
+      "tracking": "未编号",
+      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：门禁基线红（未登记空心）。3 条 #[test] 中 1 条（save_uses_actual_scope_and_name_field_takes_mouse_focus）名字含行为词 save/focus 而体仅 include_str!(src/host.rs + ui/dialogs/preset_library.slint) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
+    },
+    {
+      "path": "crates/yeban-app/tests/scroll_fast_path.rs",
+      "reasons": [
+        "name_body_mismatch(1/2)"
+      ],
+      "tracking": "未编号",
+      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：提取器修掉 naive 大括号计数越界漏检后首次检出。2 条 #[test] 中 1 条（both_wheel_callbacks_use_the_fast_path）名字含行为词 use 而体仅 include_str!(../src/host.rs) + 截取 install_roll_scroll 体 + matches 计数，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
+    },
+    {
+      "path": "crates/yeban-app/tests/transport_jump_to_loop_start.rs",
+      "reasons": [
+        "name_body_mismatch(1/4)"
+      ],
+      "tracking": "未编号",
+      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：门禁基线红（未登记空心）。4 条 #[test] 中 1 条（declares_jump_to_loop_start_is_wired_in_menu_callback_and_command）名字含行为词 wired 而体仅 read_to_string(ui/app.slint + src/host.rs) + contains 断言，无领域调用。已从真实行为判据读数中剥离，恢复后须从本表删除。"
+    },
+    {
+      "path": "crates/yeban-model/tests/model_isolation.rs",
+      "reasons": [
+        "name_body_mismatch(1/49)"
+      ],
+      "tracking": "未编号",
+      "note": "T-FIX-2006063（pack61 活尖端 5a02a39e）新检出：提取器修掉 naive 大括号计数越界漏检后首次检出。49 条已执行 #[test] 中 1 条（secret_material_is_wiped_on_drop）名字含行为词 wiped 而体仅 include_str!(../src/local_config.rs) + 截取 Drop 实现体 + contains 断言，无领域调用（另有 1 条 #[ignore] 已单列，不计入）。已从真实行为判据读数中剥离，恢复后须从本表删除。"
     }
   ]
 }
