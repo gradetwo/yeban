@@ -1732,6 +1732,12 @@ pub struct TrackView {
     pub solo: bool,
     /// 独奏安全（`TrackV3::solo_safe`）。
     pub solo_safe: bool,
+    /// T-FIX-2005608：显示父级（`TrackV3::folder_id` 的规范文本）。
+    /// ⚠ 纯树状折叠语义，零音频信号含义；`None` = 根轨。
+    pub folder_id: Option<String>,
+    /// T-FIX-2005608：在父子森林中的深度（根轨 = 0）。
+    /// 由 `from_project` 沿 `folder_id` 链算一次，界面只读。
+    pub folder_depth: usize,
     /// 录音就绪（`TrackV3::is_armed()`，T-FIX-2005076）。
     ///
     /// **模型投影**，⛔ 不是界面开关的第二份状态：编排行与混音台的 R 按钮只读它，
@@ -6554,6 +6560,9 @@ pub struct ViewState {
     pub content_end_tick: u64,
     /// 非主总线轨道（`BTreeMap` 键序 ⇒ 身份升序）。
     pub tracks: Vec<TrackView>,
+    /// T-FIX-2005608：每轨折叠态（**视图态**，不是工程内容；默认全 false）。
+    /// 与 `tracks` 同序同长；UI 可切换，模型层只钉口径与初值。
+    pub collapsed: Vec<bool>,
     /// 主总线轨道（`master_bus_track_id`；工程无轨道时为 `None`）。
     pub master: Option<TrackView>,
     /// 全部剪辑摆放（轨道序 → 摆放身份序）。
@@ -7338,6 +7347,7 @@ impl ViewState {
             ticks_per_pixel,
             bar_length_ticks: bar_ticks,
             content_end_tick: end_tick,
+            collapsed: vec![false; tracks.len()],
             tracks,
             master,
             clips,
@@ -7469,6 +7479,25 @@ impl ViewState {
 
     /// 非主总线轨道的名称（`[UI-GRID-001]` 轨道包头列的文本源）。
     #[must_use]
+    /// T-FIX-2005608：每轨在父子森林中的深度（与 `tracks` 同序同长）。
+    #[must_use]
+    pub fn track_folder_depths(&self) -> Vec<i32> {
+        self.tracks
+            .iter()
+            .map(|track| i32::try_from(track.folder_depth).unwrap_or(i32::MAX))
+            .collect()
+    }
+    /// T-FIX-2005608：每轨折叠态（与 `tracks` 同序同长）。
+    #[must_use]
+    pub fn track_collapsed(&self) -> Vec<bool> {
+        self.collapsed.clone()
+    }
+    /// 切换一轨的折叠态（视图态写入口；越界下标忽略）。
+    pub fn set_track_collapsed(&mut self, index: usize, collapsed: bool) {
+        if let Some(flag) = self.collapsed.get_mut(index) {
+            *flag = collapsed;
+        }
+    }
     pub fn track_names(&self) -> Vec<String> {
         self.tracks.iter().map(|track| track.name.clone()).collect()
     }
@@ -9432,6 +9461,20 @@ fn track_view(
         mute: track.mute,
         solo: track.solo,
         solo_safe: track.solo_safe,
+        folder_id: track.folder_id.map(|id| id.to_canonical_string()),
+        folder_depth: {
+            let mut depth = 0_usize;
+            let mut cursor = track.folder_id;
+            for _ in 0..project.tracks.len() {
+                let Some(parent) = cursor else { break };
+                if parent == track.id {
+                    break;
+                }
+                depth += 1;
+                cursor = project.tracks.get(&parent).and_then(|item| item.folder_id);
+            }
+            depth
+        },
         armed: track.is_armed(),
         sampler_path: track.sampler.as_ref().map(|binding| binding.path.clone()),
         sampler_octave_override: track

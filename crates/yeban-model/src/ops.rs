@@ -1441,6 +1441,19 @@ pub enum Op {
         /// 修改后独奏。
         new_solo: bool,
     },
+    /// 设置音轨的**显示父级**（`TrackV3::folder_id`，T-FIX-2005608）。
+    ///
+    /// ⚠ 只改显示父子关系，零音频语义：不碰 `mute` / `solo` / 音量 / 路由 /
+    /// 剪辑。父级必须存在且非自身；成环由前置条件响亮拒绝（既有
+    /// `ModelError::FolderCycle`）。`None` = 清除父级。
+    SetTrackFolder {
+        /// 目标音轨。
+        track_id: EntityId,
+        /// 修改前的父级（`None` = 根轨）。
+        old_folder: Option<EntityId>,
+        /// 修改后的父级（`None` = 根轨）。
+        new_folder: Option<EntityId>,
+    },
     /// 设置音轨**录音就绪**（arm，[`TrackV3::armed`]；T-FIX-2005076）。
     ///
     /// 与 [`Op::SetTrackMute`] / [`Op::SetTrackSolo`] 同族：
@@ -1975,6 +1988,7 @@ impl Op {
             Self::SetAsset { .. } => "SetAsset",
             Self::RemoveAsset { .. } => "RemoveAsset",
             Self::SetTrackSolo { .. } => "SetTrackSolo",
+            Self::SetTrackFolder { .. } => "SetTrackFolder",
             Self::SetTrackArmed { .. } => "SetTrackArmed",
             Self::SetTrackFrozen { .. } => "SetTrackFrozen",
             Self::SetTrackDelay { .. } => "SetTrackDelay",
@@ -3085,6 +3099,35 @@ impl Op {
             } => {
                 if doc.track(track_id)?.solo != *old_solo {
                     return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                Ok(())
+            }
+            Self::SetTrackFolder {
+                track_id,
+                old_folder,
+                new_folder,
+            } => {
+                if doc.track(track_id)?.folder_id != *old_folder {
+                    return Err(ModelError::OpStateMismatch { op: self.name() });
+                }
+                if let Some(parent) = new_folder {
+                    if *parent == *track_id {
+                        return Err(ModelError::FolderCycle {
+                            path: vec![*track_id, *parent, *track_id],
+                        });
+                    }
+                    doc.track(parent)?;
+                    // 沿父链上行：若回到 track_id ⇒ 这次赋值会成环，响亮拒绝。
+                    let mut cursor = Some(*parent);
+                    for _ in 0..doc.tracks.len() {
+                        let Some(id) = cursor else { break };
+                        if id == *track_id {
+                            return Err(ModelError::FolderCycle {
+                                path: vec![*track_id, *parent, *track_id],
+                            });
+                        }
+                        cursor = doc.tracks.get(&id).and_then(|track| track.folder_id);
+                    }
                 }
                 Ok(())
             }
@@ -4380,6 +4423,15 @@ impl Op {
                 old_solo: *new_solo,
                 new_solo: *old_solo,
             },
+            Self::SetTrackFolder {
+                track_id,
+                old_folder,
+                new_folder,
+            } => Self::SetTrackFolder {
+                track_id: *track_id,
+                old_folder: *new_folder,
+                new_folder: *old_folder,
+            },
             Self::SetTrackArmed {
                 track_id,
                 old_armed,
@@ -5117,6 +5169,15 @@ impl Op {
                 track_id, new_solo, ..
             } => {
                 doc.track_mut(track_id)?.solo = *new_solo;
+                Ok(())
+            }
+            // 只写显示父级一个字段；⛔ 不碰任何音频语义字段。
+            Self::SetTrackFolder {
+                track_id,
+                new_folder,
+                ..
+            } => {
+                doc.track_mut(track_id)?.folder_id = *new_folder;
                 Ok(())
             }
             // 只写那**一个**待录字段：⛔ 不碰 `mute` / `solo` / 音量 / 路由，
@@ -6860,6 +6921,7 @@ mod tests {
             "SetParam",
             "SetTrackMute",
             "SetTrackSolo",
+            "SetTrackFolder",
             "SetTrackDelay",
             "SetTrackTune",
             "SetTrackPolarity",
@@ -13640,7 +13702,7 @@ mod tests {
     #[test]
     fn op_write_differential_root_keys_match_frozen_table() {
         /// 冻结读数：变体名 → 它改动的**顶层字段**（每行右侧已按字典序）。
-        const FROZEN: [(&str, &[&str]); 77] = [
+        const FROZEN: [(&str, &[&str]); 78] = [
             ("AddClip", &["clip_pool"]),
             ("AddClipPlacement", &["tracks"]),
             ("AddNote", &["clip_pool"]),
@@ -13714,6 +13776,7 @@ mod tests {
             ("SetTrackLaneChains", &["tracks"]),
             ("SetTrackPreset", &["tracks"]),
             ("SetTrackSolo", &["tracks"]),
+            ("SetTrackFolder", &["tracks"]),
             ("SetTrackArmed", &["tracks"]),
             ("SetTrackFrozen", &["tracks"]),
             ("SetTrackTune", &["tracks"]),
@@ -13927,7 +13990,7 @@ mod tests {
         ///
         /// 空表 `&[]` 的 14 行⛔ 表示"这个变体什么都不改"，而表示"它改的是**一条容器记录**
         /// （新增／删除），末端段是那条记录的身份"—— 上面第 2 条断言就是用来证明这一点的。
-        const FROZEN_LEAVES: [(&str, &[&str]); 77] = [
+        const FROZEN_LEAVES: [(&str, &[&str]); 78] = [
             ("AddClip", &[]),
             ("AddClipPlacement", &[]),
             ("AddNote", &[]),
@@ -14007,6 +14070,7 @@ mod tests {
             ("SetTrackLaneChains", &["lane_chains"]),
             ("SetTrackPreset", &["preset"]),
             ("SetTrackSolo", &["solo"]),
+            ("SetTrackFolder", &["folder_id"]),
             ("SetTrackArmed", &["armed"]),
             ("SetTrackFrozen", &["frozen"]),
             ("SetTrackTune", &["tune_offset_cents"]),
