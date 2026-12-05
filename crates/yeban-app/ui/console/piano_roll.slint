@@ -1044,6 +1044,10 @@ export component PianoRoll inherits Rectangle {
             width: 6px;
             height: 28px * velocity_reading;
             background: Tokens.gold-deep;
+            // T-FIX-2005977 / 审计 126 F-07：选中音符的力度柱与卷帘选中音符同口径
+            // 加可辨边框；只读 `note-selected[velocity_index]`，不改力度编辑手势与提交路径。
+            border-width: root.note-selected[velocity_index] ? 2px : 0px;
+            border-color: root.note-selected[velocity_index] ? Tokens.selection : transparent;
             border-radius: Tokens.radius-sm;
             accessible-role: slider;
             accessible-id: root.velocity-a11y-prefix + "velocity-" + velocity_index + "-bar";
