@@ -190,7 +190,7 @@ Chaque tranche de canal et le master ont une barre de niveau dont la hauteur est
 
 \subsection{Muet et solo du bus master}
 
-La tranche de canal master possède elle aussi un bouton de muet (\texttt{mixer-master-mute-button}) et un bouton de solo (\texttt{mixer-master-solo-button}), mais leur comportement n'est pas symétrique et doit être dit clairement :
+La tranche de canal master possède elle aussi un bouton de muet (\texttt{dock-master-mute}) et un bouton de solo (\texttt{dock-master-solo}), mais leur comportement n'est pas symétrique et doit être dit clairement :
 
 \begin{itemize}[leftmargin=1.5em]
 \item \textbf{Muet du bus master} : le muet ramène le gain master à \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, même règle que le rendu hors ligne dans \texttt{render\_core.rs}) — lecture et export concordent : silence dans les moniteurs, silence dans le fichier exporté.

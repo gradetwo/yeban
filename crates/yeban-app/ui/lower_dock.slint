@@ -377,6 +377,9 @@ export component UnifiedLowerDock inherits Rectangle {
     // T-FIX-2005429：主输出静音镜面（唯一写者 = 宿主 apply_view 经 app.slint 下传的
     // 工程主总线 mute）；点击只发动作，⛔ 不在界面本地先翻一次。
     in-out property <bool> master-mute: false;
+    // T-FIX-2006362：主输出独奏镜面（唯一写者 = 宿主 apply_view 经 app.slint 下传的
+    // 工程主总线 solo）；点击只发动作，⛔ 不在界面本地先翻一次。
+    in-out property <bool> master-solo: false;
     in-out property <length> dock-height: 320px;
     // 矮窗紧凑档（A12）：通道条内容自然高 ≈ 180px（名称 18 + 音色插入 15 + M/S 16 + 推子 88
     // + dB 牌 17 + 行间距 16 + 内边距 10），而下坞被 `window-h - 420px` 压到 200px 时，
@@ -3494,6 +3497,32 @@ export component UnifiedLowerDock inherits Rectangle {
                                         clicked => { root.execute-action("master-mute-toggle"); }
                                     }
                                     TooltipBubble { text: @tr("总输出静音： 只静音监听，电平表仍显示信号，导出自动旁通"); is-visible: master_mute_touch.has-hover; tip-offset-y: -22px; }
+                                }
+                                // T-FIX-2006362：主输出独奏按钮。状态来自工程主总线 solo
+                                // （可撤销，进工程）；只换灯，不参与 any_solo，不静音轨道。
+                                Rectangle {
+                                    width: 28px;
+                                    height: 18px;
+                                    border-radius: 3px;
+                                    background: root.master-solo ? Tokens.gold-deep : (master_solo_touch.has-hover ? Tokens.line : Tokens.bg-panel);
+                                    accessible-role: button;
+                                    accessible-id: "dock-master-solo";
+                                    accessible-label: @tr("总输出独奏");
+                                    accessible-checkable: true;
+                                    accessible-checked: root.master-solo;
+                                    accessible-action-default => { root.execute-action("master-solo-toggle"); }
+                                    Text {
+                                        text: @tr("独奏");
+                                        font-size: 9px;
+                                        color: root.master-solo ? Tokens.bg-lane2 : Tokens.skin-text-body;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    master_solo_touch := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.execute-action("master-solo-toggle"); }
+                                    }
+                                    TooltipBubble { text: @tr("总输出独奏： 只换灯，不参与 any_solo，不静音轨道"); is-visible: master_solo_touch.has-hover; tip-offset-y: -22px; }
                                 }
                                 Text {
                                     text: "0 dBTP";

@@ -179,7 +179,7 @@ AUX リターントラックを先に作る必要はありません。プロジ�
 
 \subsection{マスターバスのミュートとソロ}
 
-マスターのチャンネルストリップにもミュート（\texttt{mixer-master-mute-button}）とソロ（\texttt{mixer-master-solo-button}）のボタンがありますが、両者の振る舞いは対称ではありません。ここで明示します。
+マスターのチャンネルストリップにもミュート（\texttt{dock-master-mute}）とソロ（\texttt{dock-master-solo}）のボタンがありますが、両者の振る舞いは対称ではありません。ここで明示します。
 
 \begin{itemize}[leftmargin=1.5em]
 \item \textbf{マスターのミュート}：ミュートするとマスターゲインが \texttt{0.0} になります（\texttt{snapshot.rs:1296-1302}、オフライン描画の \texttt{render\_core.rs} と同じ規則）。再生と書き出しは一致し、モニターも書き出したファイルも無音になります。

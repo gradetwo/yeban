@@ -197,7 +197,7 @@ Mix $\to$ Show/Hide Control Room(단축키 F4)은 별도의 마스터 모니터�
 
 \subsection{마스터 버스 음소거와 솔로}
 
-마스터 채널 스트립에도 음소거(\texttt{mixer-master-mute-button})와 솔로(\texttt{mixer-master-solo-button}) 버튼이 있지만, 둘의 동작은 대칭이 아닙니다. 여기서 분명히 적습니다.
+마스터 채널 스트립에도 음소거(\texttt{dock-master-mute})와 솔로(\texttt{dock-master-solo}) 버튼이 있지만, 둘의 동작은 대칭이 아닙니다. 여기서 분명히 적습니다.
 
 \begin{itemize}[leftmargin=1.5em]
 \item \textbf{마스터 음소거}: 음소거하면 마스터 게인이 \texttt{0.0}이 됩니다(\texttt{snapshot.rs:1296-1302}, 오프라인 렌더링 \texttt{render\_core.rs}과 같은 규칙). 재생과 내보내기가 일치하므로 모니터도, 내보낸 파일도 무음입니다.

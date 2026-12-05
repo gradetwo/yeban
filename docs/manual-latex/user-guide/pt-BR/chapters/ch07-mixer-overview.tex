@@ -207,7 +207,7 @@ A \textbf{detecção de clipping} é «pico acima de $0$ dBFS», avaliada por qu
 
 \subsection{Mudo e solo do bus master}
 
-A tira de canal master também tem botões de mudo (\texttt{mixer-master-mute-button}) e solo (\texttt{mixer-master-solo-button}), mas os dois se comportam de forma assimétrica — e isso precisa ficar explícito:
+A tira de canal master também tem botões de mudo (\texttt{dock-master-mute}) e solo (\texttt{dock-master-solo}), mas os dois se comportam de forma assimétrica — e isso precisa ficar explícito:
 
 \begin{itemize}[leftmargin=1.5em]
 \item \textbf{Mudo do bus master}: ao silenciar, o ganho master vai para \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, a mesma regra da renderização offline em \texttt{render\_core.rs}); reprodução e exportação coincidem: silêncio nos monitores e silêncio no arquivo exportado.

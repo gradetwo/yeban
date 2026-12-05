@@ -56312,6 +56312,9 @@ fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&UndoPort>) 
         // T-FIX-2005429：下坞主输出静音按钮 → 与混音台主控静音同一条
         // `Op::SetTrackMute` 落点（工程可撤销），⛔ 不另写 toggle 逻辑。
         "master-mute-toggle" => ui.invoke_mixer_master_mute_toggle(),
+        // T-FIX-2006362：下坞主输出独奏按钮 → 与混音台主控独奏同一条
+        // `Op::SetTrackSolo` 落点（工程可撤销），⛔ 不另写 toggle 逻辑。
+        "master-solo-toggle" => ui.invoke_mixer_master_solo_toggle(),
         "toggle-control-room" => {
             ui.set_show_control_room(!ui.get_show_control_room());
             ui.invoke_zone_toggle("control-room".into());

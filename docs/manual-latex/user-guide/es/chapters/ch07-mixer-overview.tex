@@ -212,7 +212,7 @@ La \textbf{detección de recorte} es «pico por encima de $0$ dBFS», evaluada p
 
 \subsection{Silencio y solo del bus maestro}
 
-La tira de canal maestra también tiene botones de silencio (\texttt{mixer-master-mute-button}) y solo (\texttt{mixer-master-solo-button}), pero se comportan de forma asimétrica y conviene decirlo sin rodeos:
+La tira de canal maestra también tiene botones de silencio (\texttt{dock-master-mute}) y solo (\texttt{dock-master-solo}), pero se comportan de forma asimétrica y conviene decirlo sin rodeos:
 
 \begin{itemize}[leftmargin=1.5em]
 \item \textbf{Silencio del bus maestro}: al silenciar, la ganancia maestra pasa a \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, misma regla que el renderizado offline en \texttt{render\_core.rs}); reproducción y exportación coinciden: silencio en los monitores y silencio en el archivo exportado.

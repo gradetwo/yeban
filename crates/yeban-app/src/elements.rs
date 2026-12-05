@@ -5426,6 +5426,14 @@ impl ElementRegistry {
             "总输出静音 (导出不受影响)",
             false,
         );
+        // T-FIX-2006362：主输出独奏按钮（工程主总线 solo 的可撤销镜面）。
+        registry.add(
+            "dock-master-solo",
+            ElementKind::Button,
+            "lower_dock.slint",
+            "总输出独奏",
+            false,
+        );
 
         // ------------------------------------------------------ 下坞主视图标签（T-FIX-177）
         // 五个标签是 `tab` 角色，选中态由 `accessible-item-selected` 朗读；

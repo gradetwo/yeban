@@ -182,7 +182,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 \subsection{主总线静音与独奏}
 
-主总线通道条上同样有静音（\texttt{mixer-master-mute-button}）与独奏（\texttt{mixer-master-solo-button}）两个按钮，但两者的行为不对称，必须写清楚：
+主总线通道条上同样有静音（\texttt{dock-master-mute}）与独奏（\texttt{dock-master-solo}）两个按钮，但两者的行为不对称，必须写清楚：
 
 \begin{itemize}[leftmargin=1.5em]
 \item \textbf{主总线静音}：静音后主总线增益折成 \texttt{0.0}（\texttt{snapshot.rs:1296-1302}，与离线渲染 \texttt{render\_core.rs} 同口径）——实时播放与导出一致：听到静音，导出的文件也是静音。

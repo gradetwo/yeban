@@ -209,7 +209,7 @@ Jeder Kanalzug und der Master haben einen Pegelbalken, dessen Höhe \textbf{die 
 
 \subsection{Stummschaltung und Solo des Master-Busses}
 
-Auch der Master-Kanalzug hat Stumm- (\texttt{mixer-master-mute-button}) und Solo-Schalter (\texttt{mixer-master-solo-button}), aber die beiden verhalten sich unsymmetrisch — das gehört ausdrücklich hierher:
+Auch der Master-Kanalzug hat Stumm- (\texttt{dock-master-mute}) und Solo-Schalter (\texttt{dock-master-solo}), aber die beiden verhalten sich unsymmetrisch — das gehört ausdrücklich hierher:
 
 \begin{itemize}[leftmargin=1.5em]
 \item \textbf{Master-Stummschaltung}: Stumm schaltet den Master-Gain auf \texttt{0.0} (\texttt{snapshot.rs:1296-1302}, dieselbe Regel wie beim Offline-Rendern in \texttt{render\_core.rs}) — Wiedergabe und Export sind gleich: Stille im Ohr, Stille in der Datei.
