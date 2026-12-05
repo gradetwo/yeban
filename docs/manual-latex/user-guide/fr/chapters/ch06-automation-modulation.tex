@@ -22,16 +22,15 @@ et la limite réelle de modulation dans la construction actuelle.
 
 Utilisez le commutateur d'automatisation du menu Affichage
 (Cmd/Ctrl+Shift+A) pour afficher les voies d'automatisation. Chaque piste non maître peut avoir sa propre
-les voies, classées par paramètre cible. Une voie tient une polyligne dont les sommets sont
-connecté dans l'ordre chronologique; son axe horizontal s'aligne sur la chronologie de l'arrangement, donc
+les voies, classées par paramètre cible. Une voie tient une courbe faite de sommets
+connectés dans l'ordre chronologique ; son axe horizontal s'aligne sur la chronologie de l'arrangement, donc
 vous pouvez lire la courbe directement contre les positions du clip.
 
 \screenshot{ch06-automation-lanes}{Voies d'automatisation élargies dans la zone d'arrangement, montrant une courbe de paramètre avec sommets}
 
 \subsection{Dessiner et modifier la courbe}
 
-La polyligne d'une voie est faite de sommets. L'ajout d'un donne au paramètre une valeur à un
-point dans le temps; les sommets voisins sont interpolés. Faites glisser un vertex pour changer son
+La courbe d'une voie est faite de sommets dans l'ordre chronologique. Les sommets voisins sont reliés par un segment de courbe dont la forme est l'une des quatre suivantes --- Linéaire (droite), Exponentielle, Logarithmique ou S (entrée et sortie douces) ; un nouveau sommet commence en Linéaire. L'ajout d'un donne au paramètre une valeur à un point dans le temps. Faites glisser un vertex pour changer son
 temps ou valeur; supprimer un et la courbe se reconnecte à travers l'écart. Les courbes sont sauvegardées avec le projet et prennent effet sur l'exportation aussi. Pendant la lecture, seule une voie appliquée (lecture activée et cible raccordée au moteur temps réel) pilote son paramètre depuis la courbe ; une voie non appliquée est marquée « non raccordée (export seulement) » et ne pilote pas le paramètre pendant la lecture.
 
 Sur une voie, la touche modificatrice décide de l'action ; atteindre un sommet existant se juge avec une tolérance de 8 pixels :
@@ -82,6 +81,8 @@ Latch & Pas de comportement réel (traité comme Touch) \\
 \hline
 \end{tabular}
 \end{table}
+
+Une exception à Off : déplacer le fader de volume d'une piste décale quand même toute la courbe de volume à lecture activée du même montant --- tous ses sommets bougent de la variation du fader en dB, dans la même étape d'annulation que le mouvement du fader --- pour que la courbe garde sa forme et que le son ne saute pas. Ce n'est pas un enregistrement ; le fader et la courbe restent synchronisés.
 
 \section{Liaison des paramètres et LFO}
 

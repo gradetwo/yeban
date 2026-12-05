@@ -24,7 +24,7 @@ modulación en la compilación actual.
 Usa el interruptor de automatización de Vista (Cmd/Ctrl+Mayús+A) para mostrar
 los carriles de automatización. Cada pista que no
 sea maestra puede tener sus propios carriles, dispuestos por parámetro objetivo. Un
-carril contiene una polilínea cuyos vértices están conectados en orden temporal; su
+carril contiene una curva formada por vértices conectados en orden temporal; su
 eje horizontal se alinea con la línea de tiempo del arreglo, así que puedes leer la
 curva directamente contra las posiciones de los clips.
 
@@ -32,8 +32,7 @@ curva directamente contra las posiciones de los clips.
 
 \subsection{Dibujar y editar la curva}
 
-La polilínea de un carril está hecha de vértices. Añadir uno da al parámetro un valor
-en un momento dado; los vértices vecinos se interpolan. Arrastra un vértice para
+La curva de un carril está hecha de vértices en orden cronológico. Los vértices vecinos se unen con un segmento de curva cuya forma es una de cuatro --- Lineal (recta), Exponencial, Logarítmica o Curva S (entrada y salida suaves); un vértice nuevo empieza como Lineal. Añadir uno da al parámetro un valor en un momento dado. Arrastra un vértice para
 cambiar su tiempo o su valor; elimina uno y la curva se vuelve a conectar a través
 del hueco. Las curvas se guardan con el proyecto y también surten efecto en la exportación. Durante la reproducción, solo un carril aplicado (lectura activada y objetivo conectado al motor en tiempo real) mueve su parámetro según la curva; un carril no aplicado se marca como «no aplicado (solo exportación)» y no mueve el parámetro durante la reproducción.
 
@@ -85,6 +84,8 @@ Retención & Sin comportamiento real (se trata como Toque) \\
 \hline
 \end{tabular}
 \end{table}
+
+Una excepción a Desactivado: mover el fader de volumen de una pista sigue desplazando toda la curva de volumen con lectura activada en la misma cantidad --- todos sus vértices se mueven según la variación del fader en dB, en el mismo paso de deshacer que el movimiento del fader --- para que la curva mantenga su forma y el sonido no salte. Esto no es una grabación; el fader y la curva se mantienen sincronizados.
 
 \section{Vinculación de parámetros y LFO}
 

@@ -23,16 +23,15 @@ und die tatsächliche Grenze der Modulation in der aktuellen Build.
 
 Verwenden Sie den Schalter „Automation anzeigen“ (Cmd/Strg+Shift+A), um
 Automationsspuren anzuzeigen. Jede Nicht-Master-Spur kann eigene
-Spuren haben, geordnet nach Zielparameter. Eine Spur enthält einen Streckenzug, dessen Scheitelpunkte
-in zeitlicher Reihenfolge verbunden sind; ihre horizontale Achse entspricht der Arrangement-Timeline, sodass
+Spuren haben, geordnet nach Zielparameter. Eine Spur enthält eine Kurve aus Scheitelpunkten,
+die in zeitlicher Reihenfolge verbunden sind; ihre horizontale Achse entspricht der Arrangement-Timeline, sodass
 Sie die Kurve direkt gegen die Clip-Positionen lesen können.
 
 \screenshot{ch06-automation-lanes}{Im Arrangement-Bereich aufgeklappte Automationsspuren mit einer Parameterkurve und Scheitelpunkten}
 
 \subsection{Kurve zeichnen und bearbeiten}
 
-Der Streckenzug einer Spur besteht aus Scheitelpunkten. Einen hinzuzufügen gibt dem Parameter einen Wert
-zu einem Zeitpunkt; benachbarte Scheitelpunkte werden interpoliert. Ziehen Sie einen Scheitelpunkt, um seine
+Die Kurve einer Spur besteht aus Scheitelpunkten in zeitlicher Reihenfolge. Benachbarte Scheitelpunkte sind durch ein Kurvensegment verbunden, dessen Form eine von vier ist --- Linear (gerade), Exponentiell, Logarithmisch oder S-Kurve (weiches Ein- und Auslaufen); ein neuer Scheitelpunkt beginnt als Linear. Einen hinzuzufügen gibt dem Parameter einen Wert zu einem Zeitpunkt. Ziehen Sie einen Scheitelpunkt, um seine
 Zeit oder seinen Wert zu ändern; löschen Sie einen, und die Kurve verbindet sich über die Lücke hinweg neu. Kurven werden mit dem Projekt gespeichert und wirken auch beim Export. Während der Wiedergabe treibt nur eine gelandete Spur (Lesen eingeschaltet und Ziel in der Echtzeit-Engine gelandet) ihren Parameter aus der Kurve; eine nicht gelandete Spur wird als „nicht gelandet (nur Export)“ markiert und treibt den Parameter während der Wiedergabe nicht.
 
 Auf einer Spur entscheidet die Modifikatortaste, was geschieht; ein vorhandener Scheitelpunkt wird mit 8 Pixeln Toleranz getroffen:
@@ -83,6 +82,8 @@ Latch & Kein reales Verhalten (als Touch behandelt) \\
 \hline
 \end{tabular}
 \end{table}
+
+Eine Ausnahme von Off: Das Bewegen des Lautstärke-Faders einer Spur verschiebt trotzdem die gesamte lesbar aktivierte Lautstärkekurve um denselben Betrag --- alle ihre Scheitelpunkte bewegen sich um die Faderänderung in dB, im selben Undo-Schritt wie die Faderbewegung --- damit die Kurve ihre Form behält und der Klang nicht springt. Das ist keine Aufnahme; Fader und Kurve bleiben im Gleichschritt.
 
 \section{Parameterbindung und LFO}
 

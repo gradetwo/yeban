@@ -22,16 +22,15 @@ and the real boundary of modulation in the current build.
 
 Use the View automation switch (Cmd/Ctrl+Shift+A) to show
 automation lanes. Each non-master track can have its own
-lanes, arranged by target parameter. A lane holds a polyline whose vertices are
-connected in time order; its horizontal axis aligns with the arrangement timeline, so
+lanes, arranged by target parameter. A lane holds a curve made of points
+in time order; its horizontal axis aligns with the arrangement timeline, so
 you can read the curve directly against clip positions.
 
 \screenshot{ch06-automation-lanes}{Automation lanes expanded in the arrangement area, showing a parameter curve with vertices}
 
 \subsection{Draw and edit the curve}
 
-A lane's polyline is made of vertices. Adding one gives the parameter a value at a
-point in time; neighbouring vertices are interpolated. Drag a vertex to change its
+A lane's curve is made of points in time order. Neighbouring points are joined by a curve segment whose shape is one of four --- Linear (straight), Exponential, Logarithmic, or SCurve (ease in and out); a new point starts as Linear. Adding one gives the parameter a value at a point in time. Drag a vertex to change its
 time or value; delete one and the curve re-connects across the gap. Curves are saved
 with the project and take effect on export too. During playback, only an applied lane (read enabled and its target landed in the realtime engine) drives its parameter from the curve; an unapplied lane is marked ``not landed (export only)'' and does not drive the parameter during playback.
 
@@ -83,6 +82,8 @@ Latch & No real behavior (treated as Touch) \\
 \hline
 \end{tabular}
 \end{table}
+
+One exception to Off: moving a track's volume fader still shifts the whole read-enabled volume curve by the same amount --- every one of its points moves by the fader's change in dB, in the same undo step as the fader move --- so the curve keeps its shape and the sound does not jump. This is not a recording; the fader and the curve stay in step.
 
 \section{Parameter Binding and LFO}
 

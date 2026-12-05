@@ -22,7 +22,7 @@ os quatro modos de escrita e o limite real da modulação na compilação atual.
 
 Use a chave de automação do menu Exibir (Cmd/Ctrl+Shift+A) para mostrar as
 pistas de automação. Cada faixa não master pode ter suas próprias pistas,
-organizadas por parâmetro-alvo. Uma pista guarda uma polilinha cujos vértices são conectados
+organizadas por parâmetro-alvo. Uma pista guarda uma curva formada por vértices conectados
 em ordem de tempo; seu eixo horizontal se alinha com a linha do tempo do arranjo, então é
 possível ler a curva diretamente em relação às posições dos clips.
 
@@ -30,8 +30,7 @@ possível ler a curva diretamente em relação às posições dos clips.
 
 \subsection{Desenhar e editar a curva}
 
-A polilinha de uma pista é feita de vértices. Adicionar um dá ao parâmetro um valor em um
-ponto no tempo; vértices vizinhos são interpolados. Arraste um vértice para mudar seu tempo
+A curva de uma pista é feita de vértices em ordem cronológica. Vértices vizinhos se unem por um segmento de curva cuja forma é uma de quatro --- Linear (reta), Exponencial, Logarítmica ou Curva S (entrada e saída suaves); um vértice novo começa como Linear. Adicionar um dá ao parâmetro um valor em um ponto no tempo. Arraste um vértice para mudar seu tempo
 ou valor; exclua um e a curva se reconecta através do vão. As curvas são salvas com o projeto e também valem na exportação. Durante a reprodução, só uma pista aplicada (leitura ligada e alvo conectado ao motor em tempo real) comanda seu parâmetro pela curva; uma pista não aplicada é marcada como «não aplicada (só exportação)» e não comanda o parâmetro durante a reprodução.
 
 Em uma pista, a tecla modificadora decide a ação; atingir um vértice existente é julgado com uma tolerância de 8 pixels:
@@ -82,6 +81,8 @@ Retenção & Sem comportamento real (tratado como Toque) \\
 \hline
 \end{tabular}
 \end{table}
+
+Uma exceção a Desativado: mover o fader de volume de uma faixa continua deslocando toda a curva de volume com leitura ativada na mesma quantidade --- todos os seus vértices se movem conforme a variação do fader em dB, no mesmo passo de desfazer que o movimento do fader --- para que a curva mantenha sua forma e o som não salte. Isso não é uma gravação; o fader e a curva se mantêm sincronizados.
 
 \section{Vinculação de parâmetros e LFO}
 
