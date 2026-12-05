@@ -1,0 +1,240 @@
+\chapter{L'orchestration des cordes : écrire cinq voix comme une seule section}
+\label{ch:strings}
+
+\classquote{声相应，故生变；变成方，谓之音。}{《礼记·乐记》 / Liji, « Mémoire sur la musique »}{Les sons se répondent, d'où naît le changement ; quand le changement prend forme, on l'appelle musique. Les cinq voix des cordes se répondent ainsi. Les cordes sonnent bien non pas parce que le timbre serait « noble », mais parce que chacune des cinq voix a son travail : l'une chante, l'une soutient l'harmonie, l'une tient la basse, les autres remplissent le milieu.}
+
+\section{La section des cordes est d'abord une équipe, pas un instrument}
+\label{sec:string-section}
+
+La \term{section des cordes}{string-section} est composée du premier violon, du second violon, de l'alto, du violoncelle et de la contrebasse. Ils diffèrent par le registre, le timbre et le rôle ; n'écrivez pas les cinq pistes comme « le même accord » :
+
+\begin{itemize}
+\item \textbf{Premier violon} : le registre le plus élevé, il porte en général la mélodie principale ou la voix la plus haute ; quand la mélodie est claire, c'est la ligne que l'auditeur entend en premier.
+\item \textbf{Second violon} : en dessous du premier violon, il remplit souvent les voix intérieures, double la mélodie principale à l'octave inférieure, ou dialogue avec l'alto.
+\item \textbf{Alto} : la « colle » du médium, qui relie les violons aigus et le violoncelle grave ; son timbre est plus sombre que celui du violon, adapté aux voix intérieures et à l'harmonie.
+\item \textbf{Violoncelle} : il peut tenir la basse comme chanter une mélodie ; dans le registre médium, c'est souvent une « deuxième mélodie ».
+\item \textbf{Contrebasse} : elle cloue la fondamentale tout en bas et donne un sol à toute la section des cordes ; elle ne convient pas aux mélodies rapides.
+\end{itemize}
+
+Pour écrire l'orchestration des cordes, la première étape n'est pas de choisir un timbre, mais d'écrire un \textbf{tableau de répartition des rôles} en cinq lignes : quelle voix chante la mélodie principale, laquelle tient la basse, lesquelles remplissent. Sans ce tableau, les cinq pistes deviennent facilement cinq partitions de piano qui se battent entre elles.
+
+\section{Registre : remettre chaque voix dans sa « zone de confort »}
+\label{sec:string-ranges}
+
+Le tableau ci-dessous donne les registres usuels, dans des limites prudentes et jouables, et non comme des limites absolues :
+
+\begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.42\textwidth}}
+\toprule
+Voix & Registre usuel & Usage en orchestration \\
+\midrule
+\endfirsthead
+\toprule
+Voix & Registre usuel & Usage en orchestration \\
+\midrule
+\endhead
+Premier violon & G3--E7 & Mélodie principale, voix la plus haute ; sous G3, il perd sa brillance \\
+Second violon & G3--C7 & Voix intérieure, mélodie principale à l'octave inférieure, dialogue avec l'alto \\
+Alto & C3--A6 & Liaison du médium, harmonie intérieure ; ne pas le laisser durablement tout en bas \\
+Violoncelle & C2--A5 & Basse, mélodie secondaire, contrepoint au refrain \\
+Contrebasse & E1--G4 & Fondamentale et ancrage grave ; l'aigu ne sert que pour de courts gestes \\
+\bottomrule
+\end{longtable}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \draw[->] (0,0) -- (9.6,0) node[right] {pitch};
+    \foreach \x/\lab in {0/E1,1.2/C2,2.4/G3,3.6/C3,4.8/C4,6.0/C5,7.2/C6,8.4/C7,9.4/E7} {
+      \draw[gray!40] (\x,0.1) -- (\x,3.6);
+      \node[font=\scriptsize, rotate=60, anchor=east] at (\x,-0.12) {\lab};
+    }
+    \fill[yebanblue!70] (0.0,2.9) rectangle (8.8,3.25);
+    \fill[yebanblue!45] (2.4,2.25) rectangle (8.2,2.55);
+    \fill[yebanblue!30] (3.2,1.6) rectangle (7.6,1.9);
+    \fill[yebanblue!55] (1.2,0.95) rectangle (7.0,1.25);
+    \fill[gray!45] (0.0,0.3) rectangle (3.5,0.6);
+    \node[font=\scriptsize, anchor=west] at (9.0,3.05) {Violin I};
+    \node[font=\scriptsize, anchor=west] at (9.0,2.38) {Violin II};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.73) {Viola};
+    \node[font=\scriptsize, anchor=west] at (9.0,1.08) {Cello};
+    \node[font=\scriptsize, anchor=west] at (9.0,0.43) {Bass};
+  \end{tikzpicture}
+  \caption{Registres usuels des cinq voix de la section des cordes ; les barres indiquent seulement « la plage où chaque voix tient », pas une obligation de remplir chaque morceau.}
+  \label{fig:string-ranges}
+\end{figure}
+
+Plus large n'est pas mieux. Un premier violon écrit sous G3 sonne étouffé ; une contrebasse écrite au-dessus de G4 peut faire un court geste, mais une longue ligne perd son soutien. Remettez d'abord chaque voix dans sa zone de confort, puis parlez d'harmonie.
+
+\section{Le squelette : mélodie principale, basse, voix intérieures}
+\label{sec:string-skeleton}
+
+La première couche de l'orchestration des cordes, ce sont trois choses :
+
+\begin{enumerate}
+\item \textbf{Mélodie principale} : en général confiée au premier violon, ou au violoncelle au refrain pour changer de couleur ; ne laissez pas les cinq voix chanter la même phrase en même temps.
+\item \textbf{Ancrage grave} : le violoncelle et la contrebasse tiennent la fondamentale ; la contrebasse ne s'ajoute que quand il faut plus d'épaisseur ; deux instruments qui répètent la même note à l'unisson sonnent lourds, la contrebasse peut jouer une octave plus bas ou seulement sur les temps forts.
+\item \textbf{Voix intérieures} : le second violon et l'alto remplissent les notes du milieu de l'accord, pour que la mélodie principale et la basse ne se coupent pas.
+\end{enumerate}
+
+Un refrain de huit mesures peut se répartir ainsi :
+
+\begin{longtable}{p{0.22\textwidth}p{0.34\textwidth}p{0.34\textwidth}}
+\toprule
+Voix & Refrain, mesures 1--4 & Refrain, mesures 5--8 \\
+\midrule
+\endfirsthead
+\toprule
+Voix & Refrain, mesures 1--4 & Refrain, mesures 5--8 \\
+\midrule
+\endhead
+Premier violon & Mélodie principale & Mélodie principale, dernière phrase à l'octave supérieure \\
+Second violon & Tierce ou sixte sous la mélodie principale & Échange les voix intérieures avec l'alto \\
+Alto & Tierce ou quinte de l'accord & Courte phrase-réponse \\
+Violoncelle & Fondamentale et points de chute sur les barres de mesure & Fondamentale, chante une fois à la dernière phrase \\
+Contrebasse & Fondamentale, temps forts & Fondamentale, temps forts ; ne vole pas la vedette sur les temps faibles \\
+\bottomrule
+\end{longtable}
+
+Ce tableau compte plus que « les accords sont-ils justes » : il décide si l'auditeur entend une mélodie avec un accompagnement derrière, ou cinq lignes qui se masquent mutuellement.
+
+\section{Disposition : large en bas, serrée en haut}
+\label{sec:string-spacing}
+
+La \term{disposition}{voicing} des cordes diffère de celle du clavier : quand cinq voix sonnent en même temps, un grave trop serré devient boueux ; un aigu trop écarté sonne creux.
+
+\begin{itemize}
+\item \textbf{Grave large} : laissez une quinte ou plus entre le violoncelle et la contrebasse, pour que la fondamentale et les voix supérieures ne se battent pas.
+\item \textbf{Aigu serré} : gardez les intervalles entre premier violon, second violon et alto dans une tierce, une sixte ou une quarte ; évitez les grands sauts qui ouvrent des trous.
+\item \textbf{Les voix intérieures cèdent le passage} : une voix intérieure ne doit pas être sur la même note et le même rythme que la mélodie principale ; elle n'entre que quand la mélodie principale se tait.
+\item \textbf{Éviter les croisements de voix} : le premier violon ne doit pas descendre sous le second violon, et l'alto ne doit pas rester durablement sous le violoncelle ; un croisement fait perdre à l'auditeur le fil de « qui est qui ».
+\item \textbf{Nombre de voix} : trois voix (mélodie principale, voix intérieure, basse) suffisent déjà ; n'ouvrez les cinq voix qu'au refrain ou au point culminant, et gardez le couplet clairsemé.
+\end{itemize}
+
+Le \term{divisi}{divisi} est une écriture propre aux cordes : une même voix se divise en deux moitiés. Il enrichit l'harmonie, mais amincit aussi chaque voix ; si vous n'êtes pas sûr, écrivez d'abord à trois voix, puis ouvrez localement au refrain.
+
+\section{Coups d'archet et texture : faire « parler » les cordes}
+\label{sec:string-bowing}
+
+Les mêmes notes, jouées avec des \term{coups d'archet}{bowing} différents, ont des caractères complètement différents. Distinguez au moins trois coups d'archet à l'écriture :
+
+\begin{itemize}
+\item \textbf{Legato} : les notes s'enchaînent sans coupure, adapté aux nappes, aux mélodies lyriques et aux longues phrases du refrain ; un long legato a besoin de respirer, n'écrivez pas huit mesures comme une ligne qui ne reprend jamais son souffle.
+\item \textbf{Pizzicato} : court, avec un grain net, adapté aux passages légers ou pour colorer la section rythmique ; n'écrivez pas le pizzicato trop dense, sinon il devient une deuxième batterie.
+\item \textbf{Staccato} : chaque note attaque et s'arrête indépendamment, adapté aux passages qui propulsent ; laissez du vide entre les notes courtes, sinon elles sonnent comme une mitraillette.
+\end{itemize}
+
+Le \term{tutti}{tutti} et le \term{style chambriste}{chamber-like} sont deux densités : le tutti fait sonner les cinq voix, adapté au refrain et au point culminant ; le style chambriste n'en garde que trois ou moins, adapté au couplet et au pont. Alterner les deux densités donne plus de relief qu'un « tutti épais du début à la fin ».
+
+La dynamique des cordes ne se tire pas au fader. À l'écriture, donnez la forme « crescendo—diminuendo » par la longueur des notes, la densité et le couloir de vélocité ; la phase de mixage ne fait que la retouche finale.
+
+
+\section{Comparer : cordes réelles, cordes échantillonnées, cordes synthétiques}
+
+Pour l'orchestration des cordes, décidez d'abord « qui joue ». Un vrai ensemble, une banque d'échantillons et un synthétiseur peuvent tous sonner, mais la fusion, la respiration et les détails entendus par l'auditeur diffèrent. N'utilisez pas des cordes synthétiques pour faire semblant d'un orchestre enregistré.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Approche} & \textbf{Avantages} & \textbf{Coût / limites} & \textbf{Pratique du métier et justification} & \textbf{Entrée dans Yeban} \\
+\midrule
+Enregistrement de cordes réelles & La respiration, les coups d'archet et la fusion de timbre d'un vrai ensemble ; le plus convaincant pour le cinéma et l'orchestre. & Coût, planning et répétitions ; chaque nouvelle version exige un nouvel enregistrement, et le mixage dépend de la qualité de la prise. & Courant au cinéma, dans les jeux vidéo et les albums haut de gamme ; fondé sur la place centrale de l'ensemble live dans la musique d'orchestre. & Enregistrement ou import sur pistes audio ; une piste par voix, en gardant les coups d'archet et la vélocité d'origine. \\
+Banque de cordes échantillonnées & Peu coûteuse, contrôlable, modifiable à volonté ; adaptée aux démos et aux petites productions. & Les articulations figées sonnent vite « mitraillette » ; la fusion d'un grand ensemble est inférieure à un vrai enregistrement. & Courante dans la production commerciale et les bandes-annonces ; fondée sur l'usage établi des cordes en banque d'échantillons. & Cordes SFZ échantillonnées ; évitez la répétition par le registre, les couches de vélocité et l'alternance de courtes phrases. \\
+Cordes synthétiques & Timbre dessinable, petite taille ; adaptées aux nappes et aux textures électroniques. & Pas réalistes ; le relief de l'ensemble et les détails des coups d'archet manquent. & Courantes dans les nappes électroniques et pop ; fondées sur l'usage des cordes de synthétiseur comme texture, et non comme substitut réaliste. & Préréglages de nappe et de cordes du synthétiseur ; ne portent que la nappe et l'ambiance, ne prétendent pas être de vraies cordes. \\
+\bottomrule
+\end{tabular}
+\caption{Cordes réelles, échantillonnées et synthétiques}
+\label{tab:arr-strings-three}
+\end{table}
+
+\noindent\textbf{Conclusion du choix :} pour un vrai ensemble, enregistrez ; pour pouvoir modifier, échantillonnez ; pour une texture, synthétisez ; à l'écriture, laissez coups d'archet et respiration pour l'interprète final, n'écrivez pas selon la facilité de la banque d'échantillons.
+
+\section{Réaliser dans Yeban}
+\label{sec:string-yeban}
+
+\begin{enumerate}
+\item \textbf{Créez d'abord cinq pistes MIDI} : nommez-les premier violon, second violon, alto, violoncelle et contrebasse ; n'écrivez pas toutes les cordes sur une même piste, sinon les voix deviennent invisibles.
+\item \textbf{Chargez un timbre SFZ} : utilisez « Fichier → Charger la bibliothèque d'instruments SFZ... » pour charger un timbre de cordes sur chaque piste ; une seule voix par piste, ne serrez pas les cinq voix dans un même timbre.
+\item \textbf{Écrivez ligne par ligne dans le rouleau de piano} : ouvrez le rouleau de piano avec P / F7, écrivez d'abord la mélodie principale du premier violon, puis la basse du violoncelle, puis les voix intérieures ; ne changez qu'une ligne à la fois.
+\item \textbf{Utilisez le couloir de vélocité pour respirer} : sous le rouleau, dessinez des crescendos et diminuendos sur les longs legatos, et laissez un demi-temps à la fin des phrases ; ne remplacez pas le phrasé par le fader de la piste.
+\item \textbf{Utilisez le couloir d'automatisation pour les changements de section} : dépliez le couloir d'automatisation dans la zone d'arrangement (Cmd/Ctrl+Shift+A), faites monter les cordes à l'entrée du refrain et les redescendre au couplet ; les paramètres s'écrivent dans le projet au fil du temps et s'appliquent à l'export.
+\item \textbf{Vérifiez l'équilibre avec Solo/Mute} : Solo d'abord le premier violon pour confirmer que la mélodie tient seule, puis rouvrez les voix intérieures une par une pour confirmer qu'elles ne volent pas la mélodie principale ; enfin rouvrez la section rythmique pour confirmer que la batterie n'enterre pas les cordes.
+\end{enumerate}
+
+\screenshot{arrangement-string-voicing}{Cinq pistes MIDI de cordes, rouleau de piano et couloir d'automatisation sur un même écran : mélodie principale du premier violon, basse du violoncelle et voix intérieures en couches visibles}
+
+\section{Erreurs courantes et corrections}
+\label{sec:string-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Erreur courante & Correction \\
+\midrule
+\endfirsthead
+\toprule
+Erreur courante & Correction \\
+\midrule
+\endhead
+Les cinq voix jouent toutes la mélodie principale & Gardez seulement le premier violon qui chante ; transformez les autres voix en voix intérieures, basse ou réponse. \\
+Le grave est entassé & Écartez le violoncelle et la contrebasse d'une quinte ou plus ; laissez la contrebasse ne tenir que la fondamentale et les temps forts. \\
+Chaque piste écrit un accord complet & Les cordes sont un groupe de voix, pas cinq pianos ; répartissez mélodie principale, voix intérieures et basse. \\
+Le premier violon est écrit sous G3 & Donnez les notes graves à l'alto ou au violoncelle ; remontez le violon au-dessus de G3. \\
+Tutti du couplet au refrain sans interruption & Trois voix au couplet, cinq voix au refrain ; la densité doit monter et descendre. \\
+Legato sans respiration & Laissez une fin de phrase toutes les quatre mesures, et donnez du relief aux longues lignes avec le couloir de vélocité. \\
+Les voix intérieures partagent le rythme de la mélodie principale & Décalez les voix intérieures d'un demi-temps ou allongez leurs notes ; elles n'entrent que quand la mélodie principale se tait. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercice}
+\label{sec:string-exercise}
+
+\begin{exercise}
+Écrivez un refrain de huit mesures pour cinq voix de cordes :
+\begin{enumerate}
+\item Écrivez d'abord seulement la mélodie principale du premier violon et la fondamentale du violoncelle ; confirmez que la mélodie et la basse tiennent chacune seules.
+\item Ajoutez le second violon et l'alto, en remplissant la tierce et la quinte de l'accord ; les voix intérieures ne doivent pas partager le rythme de la mélodie principale.
+\item Laissez la contrebasse ne jouer la fondamentale que sur les temps forts ; puis vérifiez les croisements de voix et si le grave est entassé.
+\item Enfin, ouvrez un tutti aux mesures 5--8 du refrain, en gardant trois voix dans les quatre premières mesures ; utilisez le couloir de vélocité pour laisser respirer les longs legatos.
+\end{enumerate}
+Une fois terminé, Solo chaque voix : quelle voix peut-on retirer sans changer la musique ? La voix retirable est la voix superflue de l'orchestration.
+\end{exercise}
+
+\section{Points clés du chapitre}
+\label{sec:string-takeaways}
+
+\begin{itemize}
+\item La section des cordes est une équipe de cinq rôles, pas un seul « timbre de cordes ».
+\item Répartissez d'abord les rôles : mélodie principale, ancrage grave, voix intérieures ; puis parlez d'accords.
+\item Remettez chaque voix dans son registre ; grave large, aigu serré, pas de croisement de voix.
+\item Trois voix au couplet, cinq voix au refrain ; alternez tutti et style chambriste.
+\item Le coup d'archet décide du caractère : legato, pizzicato et notes courtes ont chacun leur usage.
+\item Réalisez dans Yeban avec cinq pistes MIDI, des timbres SFZ, le couloir de vélocité et l'automatisation ; le mixage n'est que la retouche finale.
+\end{itemize}
+
+\section{Lectures complémentaires}
+\label{sec:06-strings-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/String_section}{String section（弦乐组）} : commencez par la formation standard en cinq voix.
+  \item \href{https://en.wikipedia.org/wiki/Orchestration}{Orchestration（配器）} : voyez comment les voix se partagent le travail dans un ensemble.
+  \item \href{https://www.youtube.com/watch?v=UlJ3a7xvCYI}{Tutoriel sur la conduite des voix en cordes} : consacré à la disposition des accords et à la conduite des voix, pour éviter que chacun joue dans son coin.
+  \item \href{https://www.youtube.com/watch?v=CSq3tsfYcUU}{De l'esquisse au piano à l'orchestration des cordes} : une écriture en couches réalisable même avec des échantillons gratuits.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Section & Ancrage d'aide \\
+\midrule
+La section des cordes est d'abord une équipe & \texttt{arrangement-string-section} \\
+Registre & \texttt{arrangement-string-ranges} \\
+Le squelette & \texttt{arrangement-string-skeleton} \\
+Disposition & \texttt{arrangement-string-spacing} \\
+Coups d'archet et texture & \texttt{arrangement-string-bowing} \\
+Réaliser dans Yeban & \texttt{arrangement-string-yeban} \\
+Erreurs courantes et corrections & \texttt{arrangement-string-mistakes} \\
+Exercice & \texttt{arrangement-string-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}

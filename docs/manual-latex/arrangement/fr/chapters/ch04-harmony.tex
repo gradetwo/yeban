@@ -1,0 +1,208 @@
+\chapter{La couche harmonique : faire entendre les accords sans couvrir la mélodie}
+\label{ch:harmony}
+
+\classquote{方以类聚，物以群分。}{《周易·系辞上》 / Yi Jing, « Propos annexés I »}{Les choses de même nature se rassemblent ; les êtres se distinguent par groupes. L'harmonie, c'est classer les notes par fonction en quelques « groupes » : tonique, dominante, sous-dominante. La couche harmonique ne consiste pas à entasser les notes d'accord ; son travail est de faire entendre la progression harmonique tout en laissant le milieu à la mélodie.}
+
+\section{Ce que fait la couche harmonique}
+\label{sec:harmony-job}
+
+La \term{couche harmonique}{harmony-layer} a quatre tâches :
+
+\begin{enumerate}
+\item \textbf{Rendre la progression des accords audible} : l'auditeur n'a pas besoin de connaître les noms d'accords, mais il doit sentir que « cette section n'est pas la précédente ».
+\item \textbf{Donner un appui à la mélodie} : selon la note d'accord sur laquelle tombe la mélodie principale, la phrase sonne stable, suspendue ou résolue.
+\item \textbf{Contrôler la texture} : nappe tenue, arpège, comping — trois textures donnent à la même suite d'accords trois caractères complètement différents.
+\item \textbf{Remplir l'espace sans voler de registre} : laisser le grave à la basse, le centre au chant principal, l'aigu aux cordes ou à l'instrument soliste.
+\end{enumerate}
+
+L'erreur la plus fréquente de la couche harmonique, c'est de « tout vouloir » : remplir le grave, mettre des accords épais dans le médium et ajouter des arpèges aigus. Chaque couche est là, mais la mélodie principale n'a plus de place pour se tenir.
+
+\section{Rythme harmonique : à quelle fréquence l'accord change-t-il ?}
+\label{sec:harmonic-rhythm}
+
+Le \term{rythme harmonique}{harmonic-rhythm} est la vitesse à laquelle les accords changent. Il est plus facile à sentir pour l'auditeur que « quels accords ont été utilisés ».
+
+\begin{longtable}{p{0.22\textwidth}p{0.34\textwidth}p{0.36\textwidth}}
+\toprule
+Vitesse & Impression & Usages et risques \\
+\midrule
+\endfirsthead
+\toprule
+Vitesse & Impression & Usages et risques \\
+\midrule
+\endhead
+Un accord par mesure & Stable, large, narratif & Couplet, ballade, nappe ; risque : les sections manquent de contraste. \\
+Un accord tous les deux temps & En mouvement, changement harmonique clair & Refrain pop, funk ; risque : avec la densité de la batterie, cela devient chargé. \\
+À chaque temps ou en syncope & Pulsion forte, couleurs harmoniques denses & Dance, jazz, pop complexe ; risque : la mélodie est noyée par les changements d'accords. \\
+Irrégulier & Suit les paroles ou la phrase & Narration, folk ; risque : sans régularité, l'auditeur ne repère plus les sections. \\
+\bottomrule
+\end{longtable}
+
+Une règle pratique : \textbf{le rythme harmonique du couplet ne doit pas être plus dense que celui du refrain.} Le couplet doit laisser l'auditeur entendre l'histoire ; c'est au refrain de faire monter les changements d'accords. Si le couplet change déjà d'accord à chaque temps, le refrain ne pourra contraster qu'en ajoutant des voix, et cela surcharge vite.
+
+\section{Disposition : serrée, ouverte, renversée}
+\label{sec:voicing}
+
+Les mêmes quatre notes d'accord sonnent très différemment selon leur disposition. Trois notions à distinguer d'abord :
+
+\begin{itemize}
+\item \textbf{\term{Disposition serrée}{close-voicing}} : les notes d'accord sont regroupées, adaptée au médium-aigu, aux accords de clavier et aux arpèges ; dans le grave, une disposition serrée devient boueuse.
+\item \textbf{\term{Disposition ouverte}{open-voicing}} : les notes d'accord sont écartées, le grave et le médium sont séparés ; adaptée aux nappes et aux cordes.
+\item \textbf{\term{Renversement}{inversion}} : la fondamentale quitte la voix la plus grave et l'on prend la tierce, la quinte ou la septième comme basse ; utile pour rendre la conduite des voix plus lisse, mais ne pas renverser chaque mesure juste pour sonner « avancé ».
+\end{itemize}
+
+Avant d'écrire la couche harmonique, fixez deux limites : la note la plus grave ne doit pas descendre sous le registre de fondamentale de la basse, et la note la plus aiguë ne doit pas couvrir la note la plus haute de la mélodie principale. Les notes d'accord intérieures se disposent autour de ces deux limites.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[font=\small]
+    \foreach \x/\label in {0/C,2.6/Am,5.2/F,7.8/G} {
+      \draw[gray!40] (\x,0) -- (\x,4.2);
+      \node[font=\scriptsize] at (\x,4.45) {\label};
+    }
+    \foreach \x/\y in {0/1.2,0/1.8,0/2.4,0/3.0, 2.6/1.4,2.6/2.0,2.6/2.6,2.6/3.2, 5.2/1.2,5.2/1.8,5.2/2.4,5.2/3.0, 7.8/1.4,7.8/2.0,7.8/2.6,7.8/3.2} {
+      \fill[yebanblue!70] (\x,\y) circle (0.09);
+    }
+    \draw[very thick, yebanblue] (0,3.0) -- (2.6,3.2) -- (5.2,3.0) -- (7.8,3.2);
+    \node[font=\scriptsize, anchor=west] at (8.1,3.4) {Voix supérieure};
+    \node[font=\scriptsize, anchor=west, text width=3.2cm] at (8.1,1.6) {Faire glisser la voix supérieure\\en douceur, sans sauter à chaque mesure.};
+  \end{tikzpicture}
+  \caption{Disposition des voix sur quatre accords : chaque colonne est un accord, le trait épais suit la voix supérieure ; une voix supérieure lisse laisse de la place aux voix intérieures pour la couleur.}
+  \label{fig:voicing}
+\end{figure}
+
+\begin{tipbox}
+Quand il faut une harmonie plus épaisse, élargir la disposition vaut souvent mieux qu'ajouter une octave. Passer d'une disposition serrée à une disposition ouverte est souvent plus efficace, et écrase moins le chant principal, que d'empiler une octave de plus.
+\end{tipbox}
+
+\section{Trois textures : nappe, arpège, comping}
+\label{sec:textures}
+
+\begin{longtable}{p{0.16\textwidth}p{0.30\textwidth}p{0.46\textwidth}}
+\toprule
+Texture & Écriture & Usages et risques \\
+\midrule
+\endfirsthead
+\toprule
+Texture & Écriture & Usages et risques \\
+\midrule
+\endhead
+Nappe & Notes tenues ou accords lents, en général 3—4 notes & Arrière-plan harmonique du couplet et du refrain ; risque : trop de grave ou de médium, et le chant principal est enveloppé. \\
+Arpège & Les notes d'accord jouées dans l'ordre, avec ou sans motif fixe & Électro, pop, piano narratif ; risque : répétition mécanique, chaque mesure entièrement arpégée. \\
+Comping & L'accord sur les temps clés, le vide ailleurs & Funk, pop, jazz ; risque : se disputer le même temps que la caisse claire ou la basse. \\
+\bottomrule
+\end{longtable}
+
+Les trois textures peuvent coexister, mais il faut une hiérarchie : dans une section, une seule est la « texture principale », les deux autres ne font que compléter. La texture principale décide du caractère de la section ; les textures de complément n'ajoutent que de la couleur.
+
+\section{Écrire une nappe : trois ou quatre notes suffisent}
+\label{sec:pad}
+
+Le but d'une nappe est de « porter », pas de « remplir ». Pour l'écrire :
+
+\begin{itemize}
+\item \textbf{Nombre de notes} : 3—4 notes suffisent ; même un accord de septième n'a pas besoin de ses sept notes, la fondamentale, la tierce et la septième (ou la quinte) disent déjà la couleur.
+\item \textbf{Registre} : point de départ courant, C3—C5 ; la note la plus grave ne doit pas écraser la fondamentale de la basse, la plus aiguë ne doit pas couvrir la note la plus haute de la mélodie principale.
+\item \textbf{Basse} : ne pas empiler la fondamentale au bas de chaque accord ; laissez la fondamentale à la basse, et prenez la tierce, la quinte ou la septième comme note la plus grave de la nappe.
+\item \textbf{Voix supérieure} : faites-la glisser en douceur ; si la voix supérieure saute à chaque mesure, l'auditeur la prendra pour une mélodie.
+\item \textbf{Note tenue} : ne pas laisser une longue note immobile du début à la fin ; changez de note quand l'accord change, ou laissez respirer à une limite de section.
+\end{itemize}
+
+\section{Écrire un arpège : le motif sert le groove}
+\label{sec:arpeggio}
+
+Un arpège n'est pas « l'accord découpé en notes, et c'est tout ». Il a son propre caractère rythmique :
+
+\begin{itemize}
+\item \textbf{D'abord la vitesse} : arpèges en noires, en croches ou en doubles croches, ce sont trois densités différentes ; lent au couplet, plus rapide au refrain.
+\item \textbf{D'abord le motif} : ascendant, descendant, aller-retour, saut ; un motif fixe est mémorable, mais quatre mesures sans changement deviennent mécaniques.
+\item \textbf{Laisser du vide} : laisser un temps ou un demi-temps toutes les deux mesures, pour que la batterie et la basse prennent le relais ; un arpège plein couvre la section rythmique.
+\item \textbf{Vélocité} : ne pas donner la même vélocité à toutes les notes de l'arpège ; placez les accents sur la fondamentale, la quinte ou les temps clés, pour que le squelette harmonique s'entende.
+\end{itemize}
+
+\section{Réaliser dans Yeban}
+\label{sec:harmony-yeban}
+
+\begin{enumerate}
+\item \textbf{Regarder la piste d'accords.} Sous la zone d'arrangement, on peut déplier la piste d'accords et le couloir d'automatisation ; commencez par vérifier sur la piste d'accords les points de changement d'accord de chaque section, puis décidez où tombent la nappe, l'arpège ou le comping.
+\item \textbf{Écrire les accords dans le rouleau de piano.} Sélectionnez un clip MIDI et ouvrez le rouleau de piano avec P / F7 ; écrivez d'abord le squelette de 3—4 notes d'accord, puis décidez s'il faut ajouter des notes de couleur.
+\item \textbf{Changer la disposition après la copie.} Après avoir copié un clip d'accords avec Ctrl+C / Ctrl+V, changez au moins une chose : la conduite de la voix supérieure, le renversement ou la densité de la texture ; ne copiez pas la même disposition dans toutes les sections.
+\item \textbf{Changer de timbre dans le rack d'appareils.} Nappe, arpège et clavier peuvent utiliser des timbres différents ; changez d'instrument ou d'effet dans le rack d'appareils en bas, au lieu d'empiler trois rôles sur une même piste.
+\item \textbf{Vérifier les registres avec Solo/Mute.} Solo la nappe pour entendre si elle couvre la mélodie principale ; Mute la nappe pour entendre si la basse et le comping disent encore l'harmonie.
+\item \textbf{Regarder le médium dans la console.} Ouvrez la console de mixage avec X / F8 et observez les niveaux de la nappe par rapport au chant principal ou à l'instrument soliste ; au stade de l'arrangement, évitez les collisions par le registre et la disposition, ne les tranchez pas à l'EQ.
+\end{enumerate}
+
+\screenshot{arrangement-harmony-layer-voicing}{Piste d'accords, nappe et arpège dans le rouleau de piano, niveaux du médium dans la console : voir la conduite de la voix supérieure et qui cède la place}
+
+\section{Erreurs courantes et corrections}
+\label{sec:harmony-mistakes}
+
+\begin{longtable}{p{0.34\textwidth}p{0.58\textwidth}}
+\toprule
+Erreur courante & Correction \\
+\midrule
+\endfirsthead
+\toprule
+Erreur courante & Correction \\
+\midrule
+\endhead
+Chaque accord utilise les sept notes & Écrivez d'abord la fondamentale, la tierce et la septième (ou la quinte) ; n'ajoutez les notes de couleur qu'au besoin. \\
+Le grave de la nappe écrase la basse & Montez la note la plus grave de la nappe au-dessus de la fondamentale de la basse ; laissez la fondamentale à la basse. \\
+La voix supérieure de la nappe couvre la mélodie principale & Descendez la voix supérieure sous la mélodie principale, ou passez en disposition ouverte ; ne la mettez pas dans le registre du chant. \\
+Le même rythme harmonique dans tout le morceau & Couplet clairsemé, refrain dense ; ajustez par section, ne changez pas d'accord à chaque temps du début à la fin. \\
+Le même motif d'arpège pendant quatre mesures & Changez le motif ou laissez du vide toutes les deux mesures ; un motif fixe ne sert que les sections qui ont besoin d'un repère. \\
+Tous les renversements pour sonner « avancé » & Le renversement sert la conduite des voix ; une basse qui saute à chaque mesure ne sonne qu'instable. \\
+Sauver les registres de la couche harmonique à l'EQ & Changez d'abord la disposition, le registre et la texture ; l'EQ n'est qu'une retouche finale, pas un substitut à l'arrangement. \\
+\bottomrule
+\end{longtable}
+
+\section{Exercice}
+\label{sec:harmony-exercise}
+
+\begin{exercise}
+Prenez une suite de quatre mesures (par exemple C—Am—F—G) et faites trois versions de huit mesures :
+\begin{enumerate}
+\item \textbf{Version nappe} : un accord par mesure, 3—4 notes par accord ; voix supérieure aussi lisse que possible, note la plus grave au-dessus du registre de fondamentale de la basse.
+\item \textbf{Version arpège} : transformez la même suite en arpèges de croches ; laissez un temps libre toutes les deux mesures, accents sur la fondamentale ou la quinte.
+\item \textbf{Version comping} : donnez l'accord sur les temps clés, laissez libres les temps de la caisse claire ; alignez-vous sur le squelette batterie/basse du chapitre 3.
+\end{enumerate}
+Pour chaque version, Solo la nappe ou l'arpège et vérifiez s'il couvre la mélodie principale ; puis Mute-le et vérifiez si la basse et le comping disent encore l'harmonie.
+\end{exercise}
+
+\section{Points clés du chapitre}
+\label{sec:harmony-takeaways}
+
+\begin{itemize}
+\item La couche harmonique rend la progression des accords audible, donne un appui à la mélodie, contrôle la texture et remplit l'espace sans voler de registre.
+\item Rythme harmonique : couplet clairsemé, refrain dense ; pas une seule vitesse pour tout le morceau.
+\item La disposition passe avant l'empilement : disposition serrée, ouverte et renversement servent la conduite des voix.
+\item Une nappe n'a besoin que de 3—4 notes ; laissez la fondamentale à la basse et le haut à la mélodie.
+\item Un arpège a besoin d'une vitesse, d'un motif, de vide et de vélocité ; ne le copiez pas mécaniquement.
+\item Au stade de l'arrangement, évitez les collisions par le registre et la disposition ; l'EQ n'est qu'une retouche finale.
+\end{itemize}
+
+\section{Lectures complémentaires}
+\label{sec:04-harmony-further-reading}
+\begin{itemize}
+  \item \href{https://en.wikipedia.org/wiki/Harmony}{Harmony（和声）} : pour entrer dans l'ensemble des fonctions harmoniques à partir de la définition.
+  \item \href{https://en.wikipedia.org/wiki/Counterpoint}{Counterpoint（对位）} : pour comprendre comment plusieurs lignes simultanées tiennent chacune leur place.
+  \item \href{https://www.musictheory.net/lessons}{Music Theory Lessons} : pour fixer intervalles et accords par des exercices interactifs gratuits.
+\end{itemize}
+
+\begin{helpmapping}
+\begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
+\toprule
+Section & Ancrage d'aide \\
+\midrule
+Ce que fait la couche harmonique & \texttt{arrangement-harmony-job} \\
+Rythme harmonique & \texttt{arrangement-harmonic-rhythm} \\
+Disposition : serrée, ouverte, renversée & \texttt{arrangement-voicing} \\
+Trois textures & \texttt{arrangement-textures} \\
+Écrire une nappe & \texttt{arrangement-pad} \\
+Écrire un arpège & \texttt{arrangement-arpeggio} \\
+Réaliser dans Yeban & \texttt{arrangement-harmony-yeban} \\
+Erreurs courantes et corrections & \texttt{arrangement-harmony-mistakes} \\
+Exercice & \texttt{arrangement-harmony-exercise} \\
+\bottomrule
+\end{longtable}
+\end{helpmapping}
