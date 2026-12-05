@@ -119,6 +119,18 @@ cambia a la vista de sesión; F6 vuelve a la vista de arreglo.
 
 \screenshot{ch03-clip-matrix}{La matriz de lanzamiento de clips con las celdas dispuestas por pista, una celda disparando}
 
+\section{Silenciar un clip}
+
+Silenciar un clip actúa sobre \textbf{un solo clip}. No es lo mismo que silenciar la pista: el silencio de pista apaga toda la pista, el del clip apaga solo el clip seleccionado.
+
+\begin{itemize}[leftmargin=1.5em]
+\item Selecciona el clip y pulsa \texttt{Cmd+M} (\texttt{Ctrl+M} en Windows/Linux) para alternar el silencio, o usa el mismo comando del menú contextual del clip.
+\item El clip silenciado se dibuja con el \textbf{fondo hundido} y el nombre de la cabecera lleva la etiqueta \texttt{(Silenciado)}; deshacer elimina ambos.
+\item El silencio del clip es un campo del proyecto (\texttt{ClipPlacement::muted}) y viaja con el archivo del proyecto y con la pila de deshacer; no cambia el contenido del clip, ni el nivel, ni los envíos.
+\end{itemize}
+
+Nota para desarrollo: \texttt{clip-mutes} es una \textbf{proyección de solo lectura} (\texttt{host.rs:948-953}: el único escritor es \texttt{host::apply\_view}, la interfaz nunca escribe, misma familia que \texttt{track-mutes}); \texttt{old\_muted} de \texttt{SetClipPlacementMuted} se lee \textbf{valor por valor} del documento actual (\texttt{host.rs:43352-43370}); si el modelo rechaza, no se reintenta.
+
 \section{Arrastre entre pistas y cambio de pista}
 
 Arrastrar un clip no solo cambia su posición horizontal: arrastrarlo verticalmente a otra pista cambia su pista. Con varios clips seleccionados, todo el grupo cambia de pista junto — se mueve con un mismo desplazamiento y mantiene sus distancias internas; si algún miembro saliera del rango de pistas, todo el grupo permanece en su pista y muestra un comprobante visible, así nunca un clip cambia de pista y otro queda atrás. Si la interfaz no puede leer la geometría de las filas de pista, el gesto se reduce a un movimiento puramente horizontal, sin cambio de pista. Para mover todo un grupo a otra pista, seleccione primero los clips a mover en una misma selección y arrastre verticalmente uno de ellos.

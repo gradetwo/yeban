@@ -119,6 +119,18 @@ Arrangements. F5 wechselt ebenfalls zur Session-Ansicht; F6 kehrt zur Arrangiera
 
 \screenshot{ch03-clip-matrix}{Die Clip-Launch-Matrix mit Zellen, nach Spur angeordnet, eine Zelle startet gerade}
 
+\section{Clip-Stummschaltung}
+
+Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht dasselbe wie die Spur-Stummschaltung: Letztere schaltet die ganze Spur stumm, Erstere nur den ausgewählten Clip.
+
+\begin{itemize}[leftmargin=1.5em]
+\item Clip auswählen und \texttt{Cmd+M} (\texttt{Ctrl+M} unter Windows/Linux) drücken, um stummzuschalten bzw. wieder hörbar zu machen; derselbe Befehl steht im Kontextmenü des Clips.
+\item Ein stummer Clip wird mit \textbf{abgesenktem Hintergrund} gezeichnet, hinter dem Namen im Clip-Kopf steht \texttt{(Stumm)}; Rückgängig entfernt beides.
+\item Die Clip-Stummschaltung ist ein Projektfeld (\texttt{ClipPlacement::muted}) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.
+\end{itemize}
+
+Entwicklernotiz: \texttt{clip-mutes} ist eine \textbf{Nur-Lese-Projektion} (\texttt{host.rs:948-953}: einziger Schreiber ist \texttt{host::apply\_view}, die Oberfläche schreibt nie, gleiche Familie wie \texttt{track-mutes}); \texttt{old\_muted} von \texttt{SetClipPlacementMuted} wird \textbf{Wert für Wert} aus dem aktuellen Dokument gelesen (\texttt{host.rs:43352-43370}); lehnt das Modell ab, wird nicht wiederholt.
+
 \section{Spurübergreifendes Ziehen und Spurwechsel}
 
 Das Ziehen eines Clips ändert nicht nur seine horizontale Position: Zieht man ihn vertikal auf eine andere Spur, wechselt er die Spur. Bei mehreren ausgewählten Clips wechselt die ganze Gruppe gemeinsam die Spur — sie bewegt sich um denselben Versatz und behält ihre internen Abstände; würde ein Mitglied den Spurbereich verlassen, bleibt die ganze Gruppe auf ihrer Spur und zeigt einen sichtbaren Beleg, sodass nie ein Clip wechselt und ein anderer zurückbleibt. Kann die Oberfläche die Zeilenposition der Spuren nicht lesen, fällt die Geste auf eine rein horizontale Bewegung zurück, ohne Spurwechsel. Um eine ganze Gruppe auf eine andere Spur zu verschieben, wählen Sie zuerst alle zu verschiebenden Clips in eine Auswahl und ziehen dann einen von ihnen vertikal.

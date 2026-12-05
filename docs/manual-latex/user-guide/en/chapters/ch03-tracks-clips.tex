@@ -118,6 +118,18 @@ view; F6 returns to the Arrangement view.
 
 \screenshot{ch03-clip-matrix}{The Clip Launch Matrix with cells arranged by track, one cell firing}
 
+\section{Clip Mute}
+
+Clip mute acts on \textbf{one clip only}. It is a different thing from track mute: track mute silences the whole track, whereas clip mute silences just the selected clip.
+
+\begin{itemize}[leftmargin=1.5em]
+\item Select a clip and press \texttt{Cmd+M} (\texttt{Ctrl+M} on Windows/Linux) to toggle mute, or use the same command in the clip context menu.
+\item A muted clip is drawn with a \textbf{sunken background}, and the name in the clip header gets a \texttt{(Muted)} label; undo removes both.
+\item Clip mute is a project field (\texttt{ClipPlacement::muted}) and travels with the project file and the undo stack; it changes neither the clip content, nor the level, nor the sends.
+\end{itemize}
+
+Developer note: \texttt{clip-mutes} is a \textbf{read-only projection} (\texttt{host.rs:948-953}: the only writer is \texttt{host::apply\_view}, the UI never writes it, same family as \texttt{track-mutes}); the \texttt{old\_muted} of \texttt{SetClipPlacementMuted} is taken \textbf{value by value} from the current document (\texttt{host.rs:43352-43370}); if the model rejects the op, the app gives up instead of retrying.
+
 \section{Cross-track Drag and Track Change}
 
 Dragging a clip is not limited to horizontal movement: dragging it vertically onto

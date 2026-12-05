@@ -96,6 +96,18 @@ Sélectionner un clip montre son identité (nom, piste d'appartenance) et les pa
 
 \screenshot{ch03-clip-matrix}{La matrice de lancement Clip, avec des cellules disposées par piste, dont une en cours de déclenchement}
 
+\section{Muet du clip}
+
+Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que le muet de la piste : le muet de piste rend toute la piste silencieuse, le muet du clip ne rend muet que le clip sélectionné.
+
+\begin{itemize}[leftmargin=1.5em]
+\item Sélectionnez le clip et appuyez sur \texttt{Cmd+M} (\texttt{Ctrl+M} sous Windows/Linux) pour basculer le muet, ou utilisez la même commande du menu contextuel du clip.
+\item Un clip muet est dessiné avec un \textbf{fond enfoncé} et le nom de l'en-tête reçoit l'étiquette \texttt{(Muet)} ; l'annulation retire les deux.
+\item Le muet du clip est un champ du projet (\texttt{ClipPlacement::muted}) : il suit le fichier de projet et la pile d'annulation, et ne change ni le contenu du clip, ni le niveau, ni les envois.
+\end{itemize}
+
+Note pour les développeurs : \texttt{clip-mutes} est une \textbf{projection en lecture seule} (\texttt{host.rs:948-953} : le seul écrivain est \texttt{host::apply\_view}, l'interface n'écrit jamais ; même famille que \texttt{track-mutes}) ; \texttt{old\_muted} de \texttt{SetClipPlacementMuted} est lu \textbf{valeur par valeur} dans le document courant (\texttt{host.rs:43352-43370}) ; si le modèle refuse, l'application ne réessaie pas.
+
 \section{Glisser-déposer inter-pistes et changement de piste}
 
 Glisser un clip ne change pas seulement sa position horizontale : le glisser verticalement sur une autre piste effectue le changement de piste. Avec plusieurs clips sélectionnés, tout le groupe change de piste ensemble — le groupe se déplace d'un même décalage en gardant les espacements internes ; si un seul membre dépasserait la plage des pistes, le groupe entier ne change pas de piste et un accusé visible est affiché, sans qu'un clip change de piste pendant qu'un autre reste en place. Si l'interface ne peut pas lire la géométrie des lignes de piste, le comportement retombe sur un déplacement purement horizontal, sans changement de piste. Pour déplacer un groupe entier sur une autre piste, sélectionnez d'abord les clips à déplacer dans une même sélection, puis glissez verticalement l'un d'entre eux.

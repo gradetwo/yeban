@@ -109,6 +109,18 @@ F6 回到 Arrangement（线性编曲）视图。
 
 \screenshot{ch03-clip-matrix}{Clip 激发矩阵，格子按轨排列，其中一格正在触发}
 
+\section{片段静音}
+
+片段静音只作用于\textbf{单个片段}，与轨级静音是两件事：轨级静音让整条轨道不出声，片段静音只静掉被选中的那一个片段。
+
+\begin{itemize}[leftmargin=1.5em]
+\item 选中片段后按 \texttt{Cmd+M}（Windows/Linux 为 \texttt{Ctrl+M}）切换静音，或走片段右键菜单里的同名命令。
+\item 静音片段在编曲区以\textbf{沉底背景}标识，包头名称后追加\texttt{（静音）}标签；撤销后两者同时消失。
+\item 片段静音是工程字段（\texttt{ClipPlacement::muted}），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。
+\end{itemize}
+
+开发者注：\texttt{clip-mutes} 是\textbf{只读投影}（\texttt{host.rs:948-953}：唯一写者是 \texttt{host::apply\_view}，界面只读不写，与 \texttt{track-mutes} 同族口径）；\texttt{SetClipPlacementMuted} 的 \texttt{old\_muted} \textbf{逐值}取自当前文档（\texttt{host.rs:43352-43370}），模型拒绝即放弃、不重试。
+
 \section{跨轨拖动与换轨}
 
 片段拖动不只改变横向位置：把片段纵向拖到另一条轨上即完成换轨。多选片段时整组
