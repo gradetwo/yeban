@@ -6995,6 +6995,96 @@ mod tests {
         }
     }
 
+    /// 判据: **段落色标在投影与控件树两侧一致**，并与轨道 / 场景色标同一套回退口径。
+    ///
+    /// 三条断言：
+    /// 1. 每个段落都有 `section-{i}-color-swatch`，角色是 `image`，组件是 `arrangement.slint`；
+    /// 2. 标签携带**规范化**的 `#RRGGBB`，且与 `ViewState::section_color_labels()` 逐项相等；
+    /// 3. 合法色规范化、非法色 / 缺色回退到 `DEFAULT_TRACK_COLOR_HEX`，判据覆盖两档回退。
+    #[test]
+    fn section_color_swatches_carry_the_projected_hex() {
+        let filled =
+            ViewState::from_project(&yeban_model::samples::filled_project()).expect("投影");
+        let registry = ElementRegistry::from_view(&filled);
+        assert_eq!(
+            registry
+                .with_prefix("section-")
+                .filter(|meta| meta.id.ends_with("-color-swatch"))
+                .count(),
+            filled.sections.len(),
+            "段落色标元素数必须等于段落数"
+        );
+        for (index, label) in filled.section_color_labels().iter().enumerate() {
+            let meta = registry
+                .get(&format!("section-{index}-color-swatch"))
+                .unwrap_or_else(|| panic!("缺少 section-{index}-color-swatch"));
+            assert_eq!(meta.kind, ElementKind::Image, "段落色标角色必须是 image");
+            assert_eq!(meta.component, "arrangement.slint");
+            assert!(
+                meta.label.contains(label),
+                "段落色标标签必须携带投影的规范化色标: {} vs {label}",
+                meta.label
+            );
+            assert!(
+                label.starts_with('#') && label.len() == 7,
+                "段落色标形态: {label}"
+            );
+        }
+
+        // 合法短色 `#AbC` 必须被规范化成 `#AABBCC`，控件树标签逐项跟随。
+        let mut project = yeban_model::samples::filled_project();
+        for section in project.sections.values_mut() {
+            section.color = Some("#AbC".to_owned());
+        }
+        let normalized = ViewState::from_project(&project).expect("投影");
+        assert_eq!(
+            normalized.section_color_labels(),
+            vec!["#AABBCC".to_owned(); normalized.sections.len()],
+            "合法短色必须规范化"
+        );
+        let registry = ElementRegistry::from_view(&normalized);
+        for (index, label) in normalized.section_color_labels().iter().enumerate() {
+            let meta = registry
+                .get(&format!("section-{index}-color-swatch"))
+                .unwrap_or_else(|| panic!("缺少 section-{index}-color-swatch"));
+            assert_eq!(meta.label, format!("段落色标 {label}"));
+            assert_eq!(label, "#AABBCC");
+        }
+
+        // 非法色 / 缺色与轨道色标一律回退到文档常量，不是空串、不是演示色。
+        for section in project.sections.values_mut() {
+            section.color = Some("不是颜色".to_owned());
+        }
+        let illegal = ViewState::from_project(&project).expect("投影");
+        assert_eq!(
+            illegal.section_color_labels(),
+            vec![crate::bridge::DEFAULT_TRACK_COLOR_HEX.to_owned(); illegal.sections.len()]
+        );
+        let registry = ElementRegistry::from_view(&illegal);
+        for (index, label) in illegal.section_color_labels().iter().enumerate() {
+            let meta = registry
+                .get(&format!("section-{index}-color-swatch"))
+                .unwrap_or_else(|| panic!("缺少 section-{index}-color-swatch"));
+            assert!(meta.label.contains(label));
+        }
+
+        for section in project.sections.values_mut() {
+            section.color = None;
+        }
+        let missing = ViewState::from_project(&project).expect("投影");
+        assert_eq!(
+            missing.section_color_labels(),
+            vec![crate::bridge::DEFAULT_TRACK_COLOR_HEX.to_owned(); missing.sections.len()]
+        );
+        let registry = ElementRegistry::from_view(&missing);
+        for (index, label) in missing.section_color_labels().iter().enumerate() {
+            let meta = registry
+                .get(&format!("section-{index}-color-swatch"))
+                .unwrap_or_else(|| panic!("缺少 section-{index}-color-swatch"));
+            assert!(meta.label.contains(label));
+        }
+    }
+
     /// T-FIX-394: `arrangement-ruler` 的注册指针必须指向活文件 `ui/arrangement.slint`。
     ///
     /// 曾经指向死文件 `ui/workspace/arrangement_view.slint`（内容已搬进活视图，
