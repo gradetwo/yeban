@@ -613,6 +613,12 @@ pub enum Op {
 }
 ```
 
+**力度编辑面（velocity editing surface）**：钢琴卷帘底部力度泳道以竖条表示每个音符的
+`MidiNote.velocity`（0..=127，缺省 `music.rs::DEFAULT_VELOCITY = 100`）。拖动一根力度柱时，
+若当前有多个选中音符，则对所有选中音符一并写出 `Op::ModifyNoteVelocity`（一步撤销），
+卷帘实时预览柱高；双击柱恢复缺省 100；新画音符初始化为 100；数值输入框可写入精确值。
+所有写入均经 `Op::ModifyNoteVelocity`，不绕过工程模型与撤销栈。
+
 ### 6.2 版本提交与 DAG 图谱 (`Commit`)
 
 - **[ARCH-OPS-002] 提交图谱与非线性历史分叉**：
