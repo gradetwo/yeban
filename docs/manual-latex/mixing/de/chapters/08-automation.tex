@@ -61,7 +61,7 @@ In der Arrangement-Ansicht kann eine Spur mehrere Automationsspuren haben. Mehre
 UI-Element & Fakt \\
 \hline
 Spurlabel & Volume zeigt „Volume“, Pan zeigt „Pan“, Send zeigt „Send <Routing-Edge-ID>“, Geräteparameter zeigt den Parameternamen, Makro den Makronamen, MIDI CC „CC <Nummer>“ \\
-Lese-/Schreib-Badge & Read-off zeigt „Read off“; ein Schreibmodus ungleich \texttt{Off} zeigt „● Touch“; beides kann zusammen erscheinen \\
+Lese-/Schreib-Badge & Read-off zeigt „Read off“; ein Schreibmodus ungleich \texttt{Off} zeigt „\ensuremath{\bullet} Touch“; beides kann zusammen erscheinen \\
 Kurvenfarbe & hell, wenn Lesen an ist; gedimmt, wenn Lesen aus ist, die Punkte bleiben \\
 Master-Bus & Spuren auf der Master-Bus-Spur werden im Arrangement nicht gezeichnet; Master-Mixing bleibt am Konsolenstreifen \\
 Leere Spur & eine Spur ohne Punkte wird nicht persistiert; die UI zeichnet nur Spuren, die im Projekt bereits existieren \\
@@ -185,7 +185,7 @@ Schreibmodus & Gedachte Bedeutung & Aktuelle Implementierung \\
 \label{tab:automation-write-modes}
 \end{table}
 
-Die UI malt den Lesezustand derzeit nur als Badge: Es gibt keinen Leseschalter und keine Aufnahmebereitschaft. Der Schreibmodus hat dagegen einen Einstieg — eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet (das Badge zeigt immer nur „● Touch“). Um \texttt{readEnabled}, \texttt{writeMode} oder eine explizite \texttt{domain} zu ändern, nutzen Sie MCP \texttt{yeban\_edit\_notes} mit \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; um die ganze Spur zu entfernen, \texttt{remove: true} in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das Modell verweigert die implizite Form „keine Punkte, Lesen an, Off, kein Override“ zu persistieren. Schreiben Sie den ersten Punkt über \texttt{yeban\_edit\_automation}; die Spur erscheint mit dem Punkt, dann lassen sich ihre Attribute ändern.
+Die UI malt den Lesezustand derzeit nur als Badge: Es gibt keinen Leseschalter und keine Aufnahmebereitschaft. Der Schreibmodus hat dagegen einen Einstieg — eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet (das Badge zeigt immer nur „\ensuremath{\bullet} Touch“). Um \texttt{readEnabled}, \texttt{writeMode} oder eine explizite \texttt{domain} zu ändern, nutzen Sie MCP \texttt{yeban\_edit\_notes} mit \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; um die ganze Spur zu entfernen, \texttt{remove: true} in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das Modell verweigert die implizite Form „keine Punkte, Lesen an, Off, kein Override“ zu persistieren. Schreiben Sie den ersten Punkt über \texttt{yeban\_edit\_automation}; die Spur erscheint mit dem Punkt, dann lassen sich ihre Attribute ändern.
 
 \subsection{Aufnahme schreibt tatsächlich einen Punkt}
 
@@ -376,7 +376,7 @@ Punkte ziehen & ja; das Ziehen eines getroffenen Punkts schreibt beim Loslassen 
 Punkte per Rahmen auswählen & keines; Ziehen über ein leeres Band wählt nur Clips per Rahmen aus, keine Punkte \\
 Sammellöschen & keines; Punkte werden einzeln mit Alt+Klick gelöscht \\
 Punktkurve ändern & ja; Strg+Klick wechselt die Kurve; Klicken erhält die Kurve, neue Punkte sind linear \\
-Lese-/Schreibschalter und Moduswähler & Schreibmodus-Schaltfläche: ja (eine je Spur, \texttt{Off}↔\texttt{Touch}); Leseschalter: keiner; Badges sind nur lesbar, Leseattribute über MCP \\
+Lese-/Schreibschalter und Moduswähler & Schreibmodus-Schaltfläche: ja (eine je Spur, \texttt{Off}$\leftrightarrow$\texttt{Touch}); Leseschalter: keiner; Badges sind nur lesbar, Leseattribute über MCP \\
 Trennung \texttt{Write}/\texttt{Touch}/\texttt{Latch} & keine; alle drei Nicht-\texttt{Off}-Modi schreiben einen Punkt beim Loslassen \\
 Kontinuierliche Faderaufnahme & keine; ein Loslassen schreibt einen Punkt \\
 Aufnahme des Send-Gain-Sliders & keine; der Slider ändert nur den statischen Routing-Gain \\

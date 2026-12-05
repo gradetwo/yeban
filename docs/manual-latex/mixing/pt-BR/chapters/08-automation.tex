@@ -86,7 +86,7 @@ real; pressionar apenas \texttt{A} não a alterna.
 Elemento da interface & Fato \\
 \hline
 Rótulo da faixa & volume mostra ``Volume'', pan mostra ``Pan'', send mostra ``Send <ID da aresta de roteamento>'', parâmetro de dispositivo mostra o nome do parâmetro, macro mostra o nome da macro, MIDI CC mostra ``CC <número>'' \\
-Emblema de leitura/escrita & leitura desativada mostra ``Leitura desativada''; um modo de escrita diferente de \texttt{Off} mostra «● Toque»; os dois podem aparecer juntos \\
+Emblema de leitura/escrita & leitura desativada mostra ``Leitura desativada''; um modo de escrita diferente de \texttt{Off} mostra «\ensuremath{\bullet} Toque»; os dois podem aparecer juntos \\
 Cor da curva & brilhante quando a leitura está ligada; fraca quando a leitura está desligada, mas os pontos permanecem \\
 Master bus & as faixas na faixa do master bus não são desenhadas no arranjo; a mixagem do master fica na faixa do console \\
 Faixa vazia & uma faixa sem pontos não é persistida; a interface desenha apenas faixas que já existem no projeto \\
@@ -231,7 +231,7 @@ Modo de escrita & Significado projetado & Implementação atual \\
 \label{tab:automation-write-modes}
 \end{table}
 
-Hoje a interface pinta o estado de leitura apenas como um emblema. Não há chave de leitura nem armação de gravação. O modo de escrita tem um ponto de entrada: um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch} (o emblema só mostra «● Toque»). Para mudar
+Hoje a interface pinta o estado de leitura apenas como um emblema. Não há chave de leitura nem armação de gravação. O modo de escrita tem um ponto de entrada: um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch} (o emblema só mostra «\ensuremath{\bullet} Toque»). Para mudar
 \texttt{readEnabled}, \texttt{writeMode} ou um \texttt{domain} explícito,
 use o MCP \texttt{yeban\_edit\_notes} com \texttt{kind: "set\allowbreak
 Automation\allowbreak Lane"} em \texttt{ops}; para remover a faixa inteira,
@@ -502,7 +502,7 @@ Arrastar pontos & sim; arrastar um ponto atingido escreve uma vez o novo tick e 
 Selecionar pontos por retângulo & nenhum; arrastar uma banda vazia só seleciona clipes por retângulo, não pontos \\
 Excluir em lote & nenhum; os pontos são excluídos um de cada vez com Alt+clique \\
 Mudar a curva do ponto & sim; Ctrl+clique cicla a curva; o clique preserva a curva, pontos novos são lineares \\
-Chaves de leitura/escrita e seletor de modo & botão de modo de escrita: sim (um por faixa, \texttt{Off}↔\texttt{Touch}); chave de leitura: nenhuma; os emblemas são somente leitura, os atributos de leitura mudam pelo MCP \\
+Chaves de leitura/escrita e seletor de modo & botão de modo de escrita: sim (um por faixa, \texttt{Off}$\leftrightarrow$\texttt{Touch}); chave de leitura: nenhuma; os emblemas são somente leitura, os atributos de leitura mudam pelo MCP \\
 Separação \texttt{Write}/\texttt{Touch}/\texttt{Latch} & nenhuma; os três modos diferentes de \texttt{Off} escrevem um ponto ao soltar \\
 Gravação contínua de fader & nenhuma; uma soltura escreve um ponto \\
 Gravação por controle de ganho de send & nenhuma; o controle só muda o ganho estático de roteamento \\

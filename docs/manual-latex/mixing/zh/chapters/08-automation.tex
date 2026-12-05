@@ -61,7 +61,7 @@
 界面元素 & 事实 \\
 \hline
 泳道标签 & 音量显示“音量”，声相显示“声相”，发送显示“发送 <路由边 ID>”，设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-读/写角标 & 读关闭时显示“读关”；写模式非 \texttt{Off} 时显示“● 触碰”；两者可同时出现 \\
+读/写角标 & 读关闭时显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 触碰”；两者可同时出现 \\
 曲线颜色 & 读打开时用亮色；读关闭时用暗色，但点仍在 \\
 主总线 & 主总线轨的泳道不在编排视图绘制；主总线的混音在调音台通道条上做 \\
 空泳道 & 没有点的泳道不持久化；界面只画工程里已经存在的泳道 \\
@@ -181,7 +181,7 @@ Shift+单击 & 明确新增一个点 & 落在既有点 8 像素容差内也新�
 \label{tab:automation-write-modes}
 \end{table}
 
-界面把读状态只画成角标：没有读开关，也没有录制臂；写模式则有入口——每条泳道一个“写入模式”按钮，点按在 \texttt{Off} 与 \texttt{Touch} 间切换（角标只显示“● 触碰”）。要改 \texttt{readEnabled}、\texttt{writeMode} 或显式 \texttt{domain}，走 MCP 的 \texttt{yeban\_edit\_notes}，在 \texttt{ops} 里给 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}；把整条泳道取走用同一条里的 \texttt{remove: true}。新建泳道不能先建一条空泳道：模型拒绝持久化“无点、读开、Off、无覆盖”的隐式形状；先用 \texttt{yeban\_edit\_automation} 写第一个点，泳道随点出现，再改属性。
+界面把读状态只画成角标：没有读开关，也没有录制臂；写模式则有入口——每条泳道一个“写入模式”按钮，点按在 \texttt{Off} 与 \texttt{Touch} 间切换（角标只显示“\ensuremath{\bullet} 触碰”）。要改 \texttt{readEnabled}、\texttt{writeMode} 或显式 \texttt{domain}，走 MCP 的 \texttt{yeban\_edit\_notes}，在 \texttt{ops} 里给 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}；把整条泳道取走用同一条里的 \texttt{remove: true}。新建泳道不能先建一条空泳道：模型拒绝持久化“无点、读开、Off、无覆盖”的隐式形状；先用 \texttt{yeban\_edit\_automation} 写第一个点，泳道随点出现，再改属性。
 
 \subsection{录制实际只写一个点}
 
@@ -348,7 +348,7 @@ tick & 小节 & 值 & 意图 \\
 \texttt{TrackPan} & 生效 & 生效 \\
 \texttt{SendGain} & 边能搬运音频时生效 & 生效；边无实时落点时只在导出里生效 \\
 \texttt{DeviceParam} & 只有通道条来源的 \texttt{output\_gain\_db} 生效 & 插入链标量参数生效；未知名字不生效 \\
-\texttt{Macro} & 不生效 & 满足条件时生效：宏存在、有 ≥1 个映射、且每个映射目标都落地 \\
+\texttt{Macro} & 不生效 & 满足条件时生效：宏存在、有 $\geq$1 个映射、且每个映射目标都落地 \\
 \texttt{MidiCc} & 不生效 & 生效 \\
 \hline
 \end{tabular}
@@ -372,7 +372,7 @@ tick & 小节 & 值 & 意图 \\
 框选多点 & 没有；空带拖动只框选片段，不选点 \\
 批量删除 & 没有；只能 Alt+单击逐个删点 \\
 改点曲线形状 & 有；Ctrl+单击切曲线；单击保留原曲线，新点固定线性 \\
-读/写开关与模式选择器 & 写模式按钮有（每条泳道一个，\texttt{Off}↔\texttt{Touch}）；读开关没有，角标只读，读属性走 MCP \\
+读/写开关与模式选择器 & 写模式按钮有（每条泳道一个，\texttt{Off}$\leftrightarrow$\texttt{Touch}）；读开关没有，角标只读，读属性走 MCP \\
 \texttt{Write}/\texttt{Touch}/\texttt{Latch} 分流 & 没有；三种非 \texttt{Off} 模式都只走松手写一点 \\
 连续录制一条推子曲线 & 没有；一次松手只写一个点 \\
 发送增益推子录制 & 没有；只改路由边静态增益 \\

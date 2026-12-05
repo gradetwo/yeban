@@ -61,7 +61,7 @@
 UI 要素 & 事実 \\
 \hline
 レーンラベル & 音量は「Volume」、パンは「Pan」、センドは「Send <ルーティングエッジ ID>」、デバイスパラメータはパラメータ名、マクロはマクロ名、MIDI CC は「CC <番号>」 \\
-リード／ライトバッジ & リードオフは「Read off」、ライトモードが \texttt{Off} 以外なら「● Touch」。両方が同時に現れ得る \\
+リード／ライトバッジ & リードオフは「Read off」、ライトモードが \texttt{Off} 以外なら「\ensuremath{\bullet} Touch」。両方が同時に現れ得る \\
 カーブ色 & リードオンでは明るい。リードオフでは暗いが、ポイントは残る \\
 マスターバス & マスターバストラックのレーンはアレンジメントに描かれない。マスターのミックスはコンソールストリップ上で行う \\
 空レーン & ポイントのないレーンは永続化されない。UI はプロジェクトにすでに存在するレーンだけを描く \\
@@ -184,7 +184,7 @@ Yeban はサンプルや浮動小数点秒ではなく、960 PPQ の整数クロ
 \label{tab:automation-write-modes}
 \end{table}
 
-現在の UI はリード状態をバッジとしてだけ描く。リードスイッチも録音アームもない。ライトモードには入口がある。レーンごとに「書き込みモード」ボタンが一つあり、\texttt{Off} と \texttt{Touch} を切り替える（バッジは「● Touch」だけを表示する）。\texttt{readEnabled}、\texttt{writeMode}、明示的な \texttt{domain} を変えるには、MCP \texttt{yeban\_edit\_notes} の \texttt{ops} で \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} を使う。レーン全体を削除するには、同じ形で \texttt{remove: true} を使う。レーンを空で作成できない。モデルは「ポイントなし、リードオン、Off、オーバーライドなし」という暗黙形の永続化を拒否する。最初のポイントを \texttt{yeban\_edit\_automation} で書き、ポイントとともにレーンが現れた後、その属性を変えられる。
+現在の UI はリード状態をバッジとしてだけ描く。リードスイッチも録音アームもない。ライトモードには入口がある。レーンごとに「書き込みモード」ボタンが一つあり、\texttt{Off} と \texttt{Touch} を切り替える（バッジは「\ensuremath{\bullet} Touch」だけを表示する）。\texttt{readEnabled}、\texttt{writeMode}、明示的な \texttt{domain} を変えるには、MCP \texttt{yeban\_edit\_notes} の \texttt{ops} で \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} を使う。レーン全体を削除するには、同じ形で \texttt{remove: true} を使う。レーンを空で作成できない。モデルは「ポイントなし、リードオン、Off、オーバーライドなし」という暗黙形の永続化を拒否する。最初のポイントを \texttt{yeban\_edit\_automation} で書き、ポイントとともにレーンが現れた後、その属性を変えられる。
 
 \subsection{録音が実際に書くのは一点}
 
@@ -375,7 +375,7 @@ UI でのレーン作成／削除 & ポイントを書くかプロジェクト�
 ポイントの矩形選択 & なし。空の帯のドラッグはクリップの矩形選択だけで、ポイントは選ばない \\
 一括削除 & なし。Alt+クリックで一点ずつ削除する \\
 ポイントカーブの変更 & あり。Ctrl+クリックでカーブを切り替える。クリックはカーブを保ち、新規ポイントはリニア \\
-リード／ライトスイッチとモード選択子 & 書き込みモードボタン：あり（レーンごとに一つ、\texttt{Off}↔\texttt{Touch}）。リードスイッチ：なし。バッジは読み取り専用で、リード属性は MCP で変える \\
+リード／ライトスイッチとモード選択子 & 書き込みモードボタン：あり（レーンごとに一つ、\texttt{Off}$\leftrightarrow$\texttt{Touch}）。リードスイッチ：なし。バッジは読み取り専用で、リード属性は MCP で変える \\
 \texttt{Write}／\texttt{Touch}／\texttt{Latch} の分離 & なし。\texttt{Off} 以外の三つはすべてリリース時に一点を書く \\
 連続フェーダー録音 & なし。一回のリリースが一点を書く \\
 センドゲインスライダー録音 & なし。スライダーは静的なルーティングゲインだけを変える \\

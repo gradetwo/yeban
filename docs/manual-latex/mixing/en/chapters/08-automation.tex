@@ -61,7 +61,7 @@ In the arrangement view a track can have several automation lanes. Multiple lane
 UI element & Fact \\
 \hline
 Lane label & volume shows ``Volume'', pan shows ``Pan'', send shows ``Send <routing-edge ID>'', device parameter shows the parameter name, macro shows the macro name, MIDI CC shows ``CC <number>'' \\
-Read/write badge & read-off shows ``Read off''; a non-\texttt{Off} write mode shows ``● Touch''; both can appear together \\
+Read/write badge & read-off shows ``Read off''; a non-\texttt{Off} write mode shows ``\ensuremath{\bullet} Touch''; both can appear together \\
 Curve colour & bright when read is on; dim when read is off, but the points remain \\
 Master bus & lanes on the master-bus track are not drawn in the arrangement; master mixing stays on the console strip \\
 Empty lane & a lane with no points is not persisted; the UI draws only lanes that already exist in the project \\
@@ -184,7 +184,7 @@ Write mode & Designed meaning & Current implementation \\
 \label{tab:automation-write-modes}
 \end{table}
 
-The UI paints read state as a badge only: there is no read switch and no record arm. Write mode does have an entry point — one ``write mode'' button per lane, toggling between \texttt{Off} and \texttt{Touch} (the badge only ever shows ``● Touch''). To change \texttt{readEnabled}, \texttt{writeMode} or an explicit \texttt{domain}, use MCP \texttt{yeban\_edit\_notes} with \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; to remove the whole lane, use \texttt{remove: true} in the same shape. A lane cannot be created empty: the model refuses to persist the implicit shape ``no points, read on, Off, no override''. Write the first point through \texttt{yeban\_edit\_automation}; the lane appears with the point, then its attributes can be changed.
+The UI paints read state as a badge only: there is no read switch and no record arm. Write mode does have an entry point — one ``write mode'' button per lane, toggling between \texttt{Off} and \texttt{Touch} (the badge only ever shows ``\ensuremath{\bullet} Touch''). To change \texttt{readEnabled}, \texttt{writeMode} or an explicit \texttt{domain}, use MCP \texttt{yeban\_edit\_notes} with \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; to remove the whole lane, use \texttt{remove: true} in the same shape. A lane cannot be created empty: the model refuses to persist the implicit shape ``no points, read on, Off, no override''. Write the first point through \texttt{yeban\_edit\_automation}; the lane appears with the point, then its attributes can be changed.
 
 \subsection{Recording actually writes one point}
 
@@ -375,7 +375,7 @@ Drag points & yes; dragging a hit point writes back the new tick and value once 
 Marquee-select points & none; dragging an empty band only marquee-selects clips, not points \\
 Batch delete & none; points are deleted one at a time with Alt+click \\
 Change point curve & yes; Ctrl+click cycles the curve; clicking preserves the curve, new points are linear \\
-Read/write switches and mode selector & write-mode button: yes (one per lane, \texttt{Off}↔\texttt{Touch}); read switch: none; badges are read-only, read attributes change through MCP \\
+Read/write switches and mode selector & write-mode button: yes (one per lane, \texttt{Off}$\leftrightarrow$\texttt{Touch}); read switch: none; badges are read-only, read attributes change through MCP \\
 \texttt{Write}/\texttt{Touch}/\texttt{Latch} separation & none; all three non-\texttt{Off} modes write one point on release \\
 Continuous fader recording & none; one release writes one point \\
 Send-gain slider recording & none; the slider only changes the static routing gain \\

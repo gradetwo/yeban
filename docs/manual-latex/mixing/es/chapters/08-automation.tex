@@ -61,7 +61,7 @@ En la vista de arreglo, una pista puede tener varios carriles de automatización
 Elemento de la interfaz & Hecho \\
 \hline
 Etiqueta del carril & el volumen muestra «Volumen», el panorama muestra «Panorama», el envío muestra «Envío <ID de arista de enrutado>», el parámetro de dispositivo muestra el nombre del parámetro, la macro muestra el nombre de la macro, el CC MIDI muestra «CC <número>» \\
-Insignia de lectura/escritura & lectura apagada muestra «Lectura desactivada»; un modo de escritura distinto de \texttt{Off} muestra «● Toque»; ambas pueden aparecer juntas \\
+Insignia de lectura/escritura & lectura apagada muestra «Lectura desactivada»; un modo de escritura distinto de \texttt{Off} muestra «\ensuremath{\bullet} Toque»; ambas pueden aparecer juntas \\
 Color de la curva & brillante cuando la lectura está activada; tenue cuando la lectura está desactivada, pero los puntos permanecen \\
 Bus maestro & los carriles de la pista del bus maestro no se dibujan en el arreglo; la mezcla maestra permanece en la tira de la consola \\
 Carril vacío & un carril sin puntos no persiste; la interfaz solo dibuja los carriles que ya existen en el proyecto \\
@@ -186,7 +186,7 @@ Modo de escritura & Significado diseñado & Implementación actual \\
 \label{tab:automation-write-modes}
 \end{table}
 
-La interfaz pinta el estado de lectura solo como una insignia: no hay interruptor de lectura ni armado de grabación. El modo de escritura sí tiene un punto de entrada: un botón «modo de escritura» por carril, que alterna entre \texttt{Off} y \texttt{Touch} (la insignia solo muestra «● Toque»). Para cambiar \texttt{readEnabled}, \texttt{writeMode} o un \texttt{domain} explícito, usa MCP \texttt{yeban\_edit\_notes} con \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} en \texttt{ops}; para eliminar todo el carril, usa \texttt{remove: true} en la misma forma. Un carril no puede crearse vacío: el modelo se niega a persistir la forma implícita «sin puntos, lectura activada, Off, sin anulación». Escribe el primer punto mediante \texttt{yeban\_edit\_automation}; el carril aparece con el punto, y luego se pueden cambiar sus atributos.
+La interfaz pinta el estado de lectura solo como una insignia: no hay interruptor de lectura ni armado de grabación. El modo de escritura sí tiene un punto de entrada: un botón «modo de escritura» por carril, que alterna entre \texttt{Off} y \texttt{Touch} (la insignia solo muestra «\ensuremath{\bullet} Toque»). Para cambiar \texttt{readEnabled}, \texttt{writeMode} o un \texttt{domain} explícito, usa MCP \texttt{yeban\_edit\_notes} con \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} en \texttt{ops}; para eliminar todo el carril, usa \texttt{remove: true} en la misma forma. Un carril no puede crearse vacío: el modelo se niega a persistir la forma implícita «sin puntos, lectura activada, Off, sin anulación». Escribe el primer punto mediante \texttt{yeban\_edit\_automation}; el carril aparece con el punto, y luego se pueden cambiar sus atributos.
 
 \subsection{La grabación realmente escribe un punto}
 
@@ -377,7 +377,7 @@ Arrastrar puntos & sí; arrastrar un punto alcanzado escribe una vez el nuevo ti
 Selección de puntos por marco & ninguna; arrastrar una banda vacía solo selecciona clips por marco, no puntos \\
 Borrado en lote & ninguno; los puntos se eliminan de uno en uno con Alt+clic \\
 Cambiar la curva de un punto & sí; Ctrl+clic cicla la curva; el clic conserva la curva, los puntos nuevos son lineales \\
-Interruptores de lectura/escritura y selector de modo & botón de modo de escritura: sí (uno por carril, \texttt{Off}↔\texttt{Touch}); interruptor de lectura: ninguno; las insignias son de solo lectura, los atributos de lectura cambian mediante MCP \\
+Interruptores de lectura/escritura y selector de modo & botón de modo de escritura: sí (uno por carril, \texttt{Off}$\leftrightarrow$\texttt{Touch}); interruptor de lectura: ninguno; las insignias son de solo lectura, los atributos de lectura cambian mediante MCP \\
 Separación de \texttt{Write}/\texttt{Touch}/\texttt{Latch} & ninguna; los tres modos distintos de \texttt{Off} escriben un punto al soltar \\
 Grabación continua de fader & ninguna; una soltada escribe un punto \\
 Grabación del deslizador de ganancia de envío & ninguna; el deslizador solo cambia la ganancia estática de enrutado \\
