@@ -150,6 +150,10 @@ El bus auxiliar es \textbf{de un solo nivel fijo}: un envío solo puede ir de un
 
 La ganancia de envío abarca \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Comparte ese dominio nominal con el volumen de pista (ambos son destinos tipo fader), pero la escala en pantalla y su normalización vienen de otra fuente: no deduzcas la ganancia de envío de la posición de un fader.
 
+No hace falta crear antes una pista de bus auxiliar para un envío en un paso: basta pulsar «Nuevo envío» — el host crea primero la pista de retorno auxiliar y luego conecta este envío en el mismo lote de operaciones (un clic, un paso de deshacer, no dos pasos «crear la pista y luego conectar»); si ya existe un bus auxiliar, basta elegir el destino en el selector (\texttt{lower\_dock.slint:76-77} \texttt{send-create-onestep}, \texttt{host.rs:9885-9900} llama a \texttt{send\_create\_ops\_for}).
+
+Las conexiones de envío y de bus también se editan desde el grafo de rutado: el grafo del área de envíos del dock inferior (\texttt{routing\_graph.slint}, callbacks cableados vía \texttt{host::wire\_routing\_graph}) dibuja las conexiones de cada pista hacia los buses auxiliares y el bus maestro; se pueden inspeccionar, desconectar y recablear, y esos cambios también pasan por deshacer.
+
 \screenshot{ch07-sends}{La zona de envíos y enrutamiento de pistas en la pestaña «Dispositivos» del muelle inferior, con buses de destino, ganancia y entradas de crear/eliminar}
 
 \subsection{Fuente de sidechain: controlar el compresor desde otra pista}

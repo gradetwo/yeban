@@ -131,6 +131,10 @@ Le bus auxiliaire est \textbf{fixé à un seul niveau} : un envoi ne peut aller 
 
 Le gain d'envoi s'étend de \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Il partage ce domaine nominal avec le volume de piste (tous deux sont des cibles de type fader), mais l'échelle affichée et sa normalisation viennent d'une autre source : ne déduisez pas le gain d'envoi de la position d'un fader.
 
+Pas besoin de créer d'abord une piste de bus auxiliaire pour un envoi en une étape : cliquer sur « Nouvel envoi » suffit — l'hôte crée d'abord la piste de retour auxiliaire puis câble cet envoi dans le même lot d'opérations (un clic, une étape d'annulation, et non deux étapes « créer la piste, puis connecter ») ; si un bus auxiliaire existe déjà, il suffit de choisir la destination dans le sélecteur (\texttt{lower\_dock.slint:76-77} \texttt{send-create-onestep} ; \texttt{host.rs:9885-9900} appelle \texttt{send\_create\_ops\_for}).
+
+Les connexions d'envoi et de bus se modifient aussi sur le graphe de routage : le graphe de la zone d'envoi du dock inférieur (\texttt{routing\_graph.slint}, rappels câblés via \texttt{host::wire\_routing\_graph}) dessine les connexions de chaque piste vers les bus auxiliaires et le bus maître ; on peut les inspecter, les déconnecter et les recâbler, et ces changements passent aussi par l'annulation.
+
 \screenshot{ch07-sends}{La zone d'envoi et de routage de pistes dans l'onglet « Appareils » du dock inférieur, avec les bus de destination, le gain et les entrées de création/suppression}
 
 \subsection{Source sidechain : piloter le compresseur depuis une autre piste}

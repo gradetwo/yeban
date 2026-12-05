@@ -147,6 +147,10 @@ Der Aux-Bus ist \textbf{auf eine Stufe festgelegt}: ein Send darf nur von einer 
 
 Der Send-Gain liegt zwischen \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Er teilt diesen nominellen Bereich mit der Spurlautstärke (beide sind Fader-Ziele), doch Skala und Normierung stammen aus einer anderen Quelle — schließen Sie nicht von der Faderposition auf den Send-Gain.
 
+Für einen Send in einem Schritt braucht es keine vorab angelegte Aux-Bus-Spur: Ein Klick auf „Neuer Send“ genügt — der Host legt zuerst die Aux-Return-Spur an und verdrahtet diesen Send im selben Op-Stapel (ein Klick, ein Undo-Schritt, nicht zwei Schritte „Spur anlegen, dann verbinden“); existiert bereits ein Aux-Bus, genügt die Auswahl des Ziels im Selektor (\texttt{lower\_dock.slint:76-77} \texttt{send-create-onestep}, \texttt{host.rs:9885-9900} ruft \texttt{send\_create\_ops\_for}).
+
+Send- und Busverbindungen lassen sich auch im Routing-Graphen bearbeiten: der Graph im Send-Bereich des unteren Docks (\texttt{routing\_graph.slint}, Rückrufe über \texttt{host::wire\_routing\_graph}) zeichnet die Verbindungen jeder Spur zu Aux-Bussen und zum Master-Bus; man kann sie ansehen, trennen und umverdrahten, und auch diese Änderungen laufen über Undo.
+
 \screenshot{ch07-sends}{Der Send- und Track-Routing-Bereich im Register „Geräte“ des unteren Docks mit Zielbussen, Gain und Einträgen zum Erstellen/Entfernen}
 
 \subsection{Sidechain-Quelle: den Kompressor von einer anderen Spur aus steuern}

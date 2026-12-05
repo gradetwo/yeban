@@ -145,6 +145,10 @@ O bus auxiliar é \textbf{de um único nível fixo}: um send só pode ir de uma 
 
 O ganho de send vai de \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). Ele compartilha esse domínio nominal com o volume da faixa (ambos são destinos do tipo fader), mas a escala na tela e sua normalização vêm de outra fonte: não deduza o ganho de send pela posição do fader.
 
+Não é preciso criar antes uma faixa de bus auxiliar para um send em um passo: basta clicar em «Novo send» — o host cria primeiro a faixa de retorno auxiliar e depois liga este send no mesmo lote de operações (um clique, um passo de desfazer, e não dois passos «criar a faixa e depois conectar»); se já existe um bus auxiliar, basta escolher o destino no seletor (\texttt{lower\_dock.slint:76-77} \texttt{send-create-onestep}, \texttt{host.rs:9885-9900} chama \texttt{send\_create\_ops\_for}).
+
+As conexões de send e de bus também podem ser editadas no grafo de roteamento: o grafo da área de sends do dock inferior (\texttt{routing\_graph.slint}, callbacks ligados via \texttt{host::wire\_routing\_graph}) desenha as conexões de cada faixa para os buses auxiliares e o bus master; dá para inspecionar, desconectar e religar, e essas mudanças também passam pelo desfazer.
+
 \screenshot{ch07-sends}{A área de sends e roteamento de faixas na aba «Dispositivos» do dock inferior, com os buses de destino, o ganho e as entradas de criar/remover}
 
 \subsection{Fonte de sidechain: acionar o compressor a partir de outra faixa}

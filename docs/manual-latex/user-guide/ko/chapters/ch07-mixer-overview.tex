@@ -136,6 +136,10 @@ Aux Bus Track)은 그런 센드를 받아 합산하거나 그룹 처리합니다
 
 센드 게인의 범위는 \textbf{$-$60 \ldots{} +12 dB}입니다(\texttt{automation.rs:61-64}의 \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). 트랙 볼륨과 같은 고유 범위를 공유하지만(둘 다 페이더 계열 대상), 화면 눈금과 정규화의 출처는 다르므로 페이더 위치로 센드 게인을 추정하지 마십시오.
 
+보조 버스 트랙이 없어도 센드는 한 단계로 만들 수 있습니다. 「새 보내기」를 누르면 호스트가 같은 오퍼레이션 묶음 안에서 먼저 보조 리턴 트랙을 만들고 그다음 이 센드를 연결합니다(한 번의 클릭, 한 번의 실행 취소이며 「트랙을 만든 뒤 연결」의 두 단계가 아닙니다). 보조 버스가 이미 있으면 선택기에서 대상만 고르면 됩니다(\texttt{lower\_dock.slint:76-77} \texttt{send-create-onestep}, \texttt{host.rs:9885-9900} 이 \texttt{send\_create\_ops\_for} 를 호출합니다).
+
+센드와 버스 연결은 라우팅 그래프에서도 편집할 수 있습니다. 하부 독 센드 영역의 그래프(\texttt{routing\_graph.slint}, 콜백은 \texttt{host::wire\_routing\_graph} 경유)는 각 트랙에서 보조 버스와 마스터 버스로 가는 연결을 그립니다. 확인·끊기·다시 연결이 가능하며 이런 변경도 실행 취소에 들어갑니다.
+
 \screenshot{ch07-sends}{하부 독의 '장치' 탭 안의 센드／트랙 라우팅 영역. 대상 버스, 게인, 만들기/지우기 항목을 표시}
 
 \subsection{사이드체인 키 소스: 다른 트랙으로 컴프레서를 구동하기}

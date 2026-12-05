@@ -142,6 +142,10 @@ The auxiliary bus is \textbf{fixed at one level}: a send may only go from a MIDI
 
 Send gain spans \textbf{$-$60 \ldots{} +12 dB} (\texttt{automation.rs:61-64}, \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}). It shares that nominal domain with track volume (both are fader-class targets), but the on-screen scale and its normalisation come from a different source, so do not infer a send gain from where a fader sits.
 
+No aux-bus track is needed for a one-step send: clicking "New send" alone is enough — the host first creates the aux return track and then wires this send in the same batch of operations (one click, one undo step, not a two-step "create the track, then connect"); when an aux bus already exists, just pick the destination in the selector (\texttt{lower\_dock.slint:76-77} \texttt{send-create-onestep}, \texttt{host.rs:9885-9900} calls \texttt{send\_create\_ops\_for}).
+
+Send and bus connections can also be edited on the routing graph: the graph in the lower-dock send area (\texttt{routing\_graph.slint}, callbacks wired through \texttt{host::wire\_routing\_graph}) draws each track's connections to aux buses and the master bus; you can inspect, disconnect and rewire them, and those changes go through undo as well.
+
 \screenshot{ch07-sends}{The sends and track-routing area inside the lower dock's Devices tab, showing destination buses, gain and create/remove entries}
 
 \subsection{Sidechain Key: Drive the Compressor from Another Track}

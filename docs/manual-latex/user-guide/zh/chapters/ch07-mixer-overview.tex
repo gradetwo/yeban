@@ -121,6 +121,10 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 发送增益的取值域是 \textbf{$-$60 \ldots{} +12 dB}（\texttt{automation.rs:61-64} 的 \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}）。它与音轨音量共用同一固有域（两者都算"推子类目标"），但界面刻度与归一化来源不同，别按推子的位置去推算发送增益。
 
+没有辅助总线轨时也能一步创建发送：点「新建发送」即可，宿主会在同一批操作里先建出辅助返回轨、再连上这条发送——一次点击、一步撤销，不是"先建轨再连边"的两步；已有辅助总线轨时，在目的地选择器里直接选中即可（\texttt{lower\_dock.slint:76-77} 的 \texttt{send-create-onestep}、\texttt{host.rs:9885-9900} 调 \texttt{send\_create\_ops\_for}）。
+
+发送与总线的连接也能在路由图上操作：下坞发送区的路由图（\texttt{routing\_graph.slint}，回调经 \texttt{host::wire\_routing\_graph} 接到宿主）画出每条轨到辅助总线、到主总线的连接，可查看、断开、改线；这些改动同样走撤销。
+
 \screenshot{ch07-sends}{下坞「设备机架」页签内的发送与轨路由区，显示目标总线、增益与创建/移除入口}
 
 \subsection{侧链键源：用另一条轨驱动压缩器}
